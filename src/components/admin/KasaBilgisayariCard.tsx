@@ -10,6 +10,7 @@ import { Toggle } from '@/components/ui/Field';
 import { ErrorState, Notice } from '@/components/ui/misc';
 import { errorMessage, get, put } from '@/lib/api';
 import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 
 /** Öğenin durumu; ad sözlükten (KS34; Türkçesi eski metin) */
@@ -40,7 +41,8 @@ function OgeSatiri({ o, acik, kayit, onChange }: { o: KasaBilgisayariOgeView; ac
         <Badge tone={d.tone} dot>
           {t(d.label)}
         </Badge>
-        {o.neden && <span className="text-right text-xs leading-4 text-[var(--admin-text-mute)] [overflow-wrap:anywhere] max-sm:text-left">{o.neden}</span>}
+        {/* Uygulanamama nedeni betiğin metni: bilineni ekranın dilinde (KS37), Windows'un kendi iletisi olduğu gibi */}
+        {o.neden && <span className="text-right text-xs leading-4 text-[var(--admin-text-mute)] [overflow-wrap:anywhere] max-sm:text-left">{sunucuMetni(dil, o.neden)}</span>}
       </span>
     </li>
   );

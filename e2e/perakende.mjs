@@ -115,6 +115,12 @@
  *   kategori ve ödeme türü adları); kafe sözü, taşma ve 44 px kuralı da. Bu ekranlar Türkçe taramada gezilmez: "adisyon"
  *   KP-15 listesinden düşer, Türkçe metinleri önceki sürümle bayt bayt aynı (birim testleri ve aynılık koşusu).
  *
+ * - Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı ve komut paleti şubenin dilinde (KS37; `yonetimKalanIngilizce`, akış
+ *   koşusunda da): seçimsiz cihazda patron dört görünümde bu ekranları ve Denetim kaydının üstünde açılan komut paletini
+ *   (Ctrl+K) İngilizce görür; denetimler KS36'nınkiler. Sunucunun yazdığı veri ayıklanır: denetim kaydının iletileri (ayar
+ *   kaydının Türkçe alan adlarıyla kısaltılmışı da), ağ bilgisi, hata kaydının satırları, kişi ve ürün adları. Bu ekranlar
+ *   Türkçe taramada gezilmez.
+ *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
 import Database from 'better-sqlite3';
@@ -414,6 +420,9 @@ const odemeKodAyari = state('/yonetim/odeme', 'kod-ayari', async (page) => {
 });
 
 /** Raporlar'ın mağazada açık sekmeleri, İngilizce adlarıyla (ilk görünüm Ciro, "Sales"; sekmeye dokunulur) */
+/** İngilizce taramalarda Türkçe kalan metin: Türkçe harf ya da sık Türkçe sözcük (KS36, KS37) */
+const TR_INGILIZCE = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:adisyon\p{L}*|ciro\p{L}*|kasa\p{L}*|hafta\p{L}*|saat\p{L}*|toplam\p{L}*|ikram\p{L}*|zayi|iptal\p{L}*|indirim\p{L}*|kalem\p{L}*|adet|personel|yok|ve|ile|ortalama|rapor\p{L}*|tarih\p{L}*|dakika|dk|sn|patron|kurulum\p{L}*|yedek\p{L}*|bilgi\p{L}*|kaynak\p{L}*|nakit|kart)(?![\p{L}\d])/iu;
+
 const RAPOR_SEKMELERI = { urunler: 'Products', saatlik: 'Hourly', adisyon: 'Receipts', kayip: 'Voids and discounts', personel: 'Staff', aktarim: 'Export to the Asil panel' };
 
 /** Müşteri ekranının sipariş önizlemesi (mağazada tezgâh satışı) */
@@ -450,9 +459,6 @@ const ROUTES = {
     sinif(musteriSiparisi, 'temiz'),
     sinif('/yonetim/entegrasyon', 'temiz'),
     sinif('/yonetim/baglanti-bilgileri', 'temiz'),
-    sinif('/yonetim/ag', 'temiz'),
-    sinif('/yonetim/hata-kaydi', 'temiz'),
-    sinif('/yonetim/denetim', 'veri'),
   ],
 };
 
@@ -780,6 +786,7 @@ export async function runPerakende(browser) {
       await siparislerIngilizce(browser, server, a, { yastik }, failures, denetle);
       await yonetimIngilizce(browser, server, a, yastik, failures, denetle);
       await raporlarIngilizce(browser, server, a, failures, denetle);
+      await yonetimKalanIngilizce(browser, server, a, failures, denetle);
       await kasaIngilizce(browser, server, a, denetle);
       await gunSonuIngilizce(browser, server, a, denetle);
       await zEkraniIngilizce(browser, server, a, denetle);
@@ -1152,6 +1159,8 @@ export async function runPerakende(browser) {
     await yonetimIngilizce(browser, server, a, yastik, failures, denetle);
     // Raporlar, Genel bakış ve Patron ekranı şubenin dilinde (KS36)
     await raporlarIngilizce(browser, server, a, failures, denetle);
+    // Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı ve komut paleti şubenin dilinde (KS37)
+    await yonetimKalanIngilizce(browser, server, a, failures, denetle);
     await kasaIngilizce(browser, server, a, denetle);
     await gunSonuIngilizce(browser, server, a, denetle);
     await zEkraniIngilizce(browser, server, a, denetle);
@@ -1675,7 +1684,7 @@ async function gunSonuIngilizce(browser, server, a, denetle) {
  * kategori ve ödeme türü adları); denetlenen metin sayfanın tamamı (kabuk dahil)
  */
 async function raporlarIngilizce(browser, server, a, failures, denetle) {
-  const TR = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:adisyon\p{L}*|ciro\p{L}*|kasa\p{L}*|hafta\p{L}*|saat\p{L}*|toplam\p{L}*|ikram\p{L}*|zayi|iptal\p{L}*|indirim\p{L}*|kalem\p{L}*|adet|personel|yok|ve|ile|ortalama|rapor\p{L}*|tarih\p{L}*|dakika|dk|sn|patron|kurulum\p{L}*|yedek\p{L}*|bilgi\p{L}*|kaynak\p{L}*|nakit|kart)(?![\p{L}\d])/iu;
+  const TR = TR_INGILIZCE;
   const boot = await a.call('patron', 'GET', '/bootstrap');
   const menu = await a.call('patron', 'GET', '/admin/menu');
   // Sunucunun yazdığı Türkçe veri (bilerek, KS36'nın dışında): Patron'un uyarı ve anomali satırları, karşılama
@@ -1742,6 +1751,89 @@ async function raporlarIngilizce(browser, server, a, failures, denetle) {
       }
     } catch (e) {
       failures.push(`perakende · ${viewport} · raporlar İngilizce: ${String(e?.message ?? e).split('\n')[0]}`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/**
+ * Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı ve komut paleti şubenin dilinde (KS37): seçimsiz cihazda patron dört
+ * görünümde; sayfanın dili `en`, görünen metinde, erişilebilir adlarda ve ipuçlarında Türkçe harf ve sözcük yok. Veri
+ * ayıklanır: denetim kaydının, ağ bilgisinin ve hata kaydının yanıtındaki her metin, kişi ve ürün adları; ayar kaydının
+ * satırı (Türkçe alan adlarıyla kısaltılmış ileti) veridir
+ */
+async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
+  const boot = await a.call('patron', 'GET', '/bootstrap');
+  const menu = await a.call('patron', 'GET', '/admin/menu');
+  const metinleri = (x, out = []) => {
+    if (typeof x === 'string') out.push(x);
+    else if (Array.isArray(x)) for (const v of x) metinleri(v, out);
+    else if (x && typeof x === 'object') for (const v of Object.values(x)) metinleri(v, out);
+    return out;
+  };
+  const AYAR_KAYDI = / ayarları değiştirdi(?::|$)/;
+  const sunucu = async () => [
+    ...metinleri(await a.call('patron', 'GET', '/admin/audit?severity=tum&limit=300')),
+    ...metinleri(await a.call('patron', 'GET', '/admin/network')),
+    ...metinleri(await a.call('patron', 'GET', '/admin/hata-kaydi')),
+  ];
+  // Masaüstündeki kısayolun adı (özel ad)
+  const veri = ['AsilPOS Kasa', ...boot.users.map((u) => u.name), ...menu.products.map((p) => p.name), ...menu.categories.map((c) => c.name)].filter(Boolean);
+  const metinler = (kok) =>
+    kok.evaluate((el) => {
+      const out = [];
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (n.parentElement?.closest('script, style') == null) out.push(n.nodeValue ?? '');
+      for (const e of el.querySelectorAll('[aria-label], [aria-description], [title], [placeholder]')) out.push(e.getAttribute('aria-label') ?? '', e.getAttribute('aria-description') ?? '', e.getAttribute('title') ?? '', e.getAttribute('placeholder') ?? '');
+      return out.map((x) => x.trim()).filter(Boolean);
+    });
+  const kontrol = async (page, problems, ad) => {
+    const ayikla = [...veri, ...(await sunucu())].filter((x) => x.trim().length > 2).sort((x, y) => y.length - x.length);
+    const temizle = (s) => ayikla.reduce((t, v) => t.split(v).join(' '), s);
+    if ((await page.evaluate(() => document.documentElement.lang)) !== 'en') problems.push(`${ad}: sayfanın dili İngilizce değil`);
+    const turkce = (await metinler(page.locator('body')))
+      .filter((x) => !AYAR_KAYDI.test(x))
+      .map(temizle)
+      .filter((x) => TR_INGILIZCE.test(x));
+    if (turkce.length) problems.push(`${ad}: İngilizcede Türkçe kaldı: ${[...new Set(turkce)].slice(0, 8).join(' | ')}`);
+  };
+  for (const viewport of GORUNUMLER) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron, {});
+    const adim = async (ad, sinif, fn) => {
+      problems.length = 0;
+      try {
+        await fn();
+        await settle(page);
+        await kontrol(page, problems, ad);
+      } catch (e) {
+        problems.push(`durum kurulamadı (${ad}): ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-yonetim-en-${viewport}-${ad}-hata.png`) }).catch(() => undefined);
+      }
+      await denetle(page, [...problems], { viewport, role: 'patron', ad: `yönetim İngilizce › ${ad}`, sinif, slug: `yonetim-en-${ad}` });
+    };
+    try {
+      await adim('ag', 'temiz', async () => {
+        await page.goto(`${server.base}/yonetim/ag`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Network and remote access', exact: true }).first().waitFor({ timeout: 8000 });
+      });
+      await adim('hata-kaydi', 'temiz', async () => {
+        await page.goto(`${server.base}/yonetim/hata-kaydi`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Error log', exact: true }).first().waitFor({ timeout: 8000 });
+      });
+      await adim('denetim', 'veri', async () => {
+        await page.goto(`${server.base}/yonetim/denetim`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Audit log', exact: true }).first().waitFor({ timeout: 8000 });
+      });
+      await adim('palet', 'temiz', async () => {
+        await page.keyboard.press('Control+k');
+        const palet = page.getByRole('dialog', { name: 'Command palette' });
+        await palet.waitFor({ timeout: 5000 });
+        await palet.getByRole('option').first().waitFor({ timeout: 5000 });
+      });
+      await page.keyboard.press('Escape');
+    } catch (e) {
+      failures.push(`perakende · ${viewport} · yönetim İngilizce: ${String(e?.message ?? e).split('\n')[0]}`);
     } finally {
       await context.close();
     }
@@ -3996,21 +4088,34 @@ async function aramaDarEkranda(browser, server, a, failures) {
  * "Ürün bul"da stok adedi (KS35; sahibin kararı S-03): seçimsiz cihaz (şubenin dili İngilizce), 320 px telefon ve
  * bilgisayar. Aramada yastığın satırı fiyatın altında "On hand: n" gösterir; n Yönetim › Stok'un bakiyesi (aynı kaynak).
  * Ayar kapalıyken (`PUT /urunler/stok-adedi`) aynı arama adetsiz ve yanıtta `stock` yok; ayar geri açılır. Her adımda
- * Türkçe yok, taşma ve 44 px kuralı. Bilinen tek bulgu ayrı yazılır, düşürmez: 320 px'te sonuç satırının ürün özeti
- * (nitelik · stok kodu · barkod) `title`'sız kısaltılır; tabanın satırında da böyle (ayar kapalıyken satır bayt aynı
- * kalsın diye bu dilimde değişmedi)
+ * Türkçe yok, taşma ve 44 px kuralı. Sonuç satırının ürün özeti (nitelik · stok kodu · barkod) 320 px'te de kısaltılmaz,
+ * sığmazsa alt satıra iner (KS37; KS35'te `title`'sız kısaltılıyordu ve "BİLİNEN" diye ayrı yazılıyordu): özetin tamamı
+ * satırın içinde görünür, kesilen etiket `denetle`'de sorun sayılır
  */
 async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
   for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
     const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
     const where = `perakende · ${viewport} · stok adedi`;
-    /** `denetle`'nin bu adımda eklediklerinden bilinen bulguyu ayırır (yukarıda) */
-    const BILINEN = /: kırpılan düğme: button\.flex\.min-h-12\.w-full "[^"]*": etiket kısaltılmış, title yok \("[^"]*· [^"]*"\)/;
-    const bilineniAyir = (once) => {
-      for (let i = failures.length - 1; i >= once; i--) {
-        if (!BILINEN.test(failures[i])) continue;
-        console.log(`  BİLİNEN ${failures[i]}`);
-        failures.splice(i, 1);
+    /**
+     * Ürün özetinin tamamı görünür (KS37): metni yastığın niteliği, stok kodu ve barkodu; kendi kutusunda kısaltılmaz ve
+     * satırın düğmesinin dışına taşmaz
+     */
+    const ozetTam = async (liste, ad) => {
+      const o = await liste
+        .getByRole('button', { name: /Cotton Pillow/ })
+        .first()
+        .evaluate((b) => {
+          const s = b.querySelector(':scope > span:first-child > span:nth-child(2)');
+          if (!s) return null;
+          const r = s.getBoundingClientRect();
+          const d = b.getBoundingClientRect();
+          return { metin: s.textContent, kesik: s.scrollWidth > s.clientWidth + 1 || getComputedStyle(s).textOverflow === 'ellipsis', disari: r.right > d.right + 1 || r.bottom > d.bottom + 1 };
+        });
+      if (!o) failures.push(`${where} · ${ad}: ürün özeti yok`);
+      else {
+        if (o.metin !== 'White · 50x70 · PIL-WHT-5070 · 6001234500012') failures.push(`${where} · ${ad}: ürün özeti eksik ya da farklı (${o.metin})`);
+        if (o.kesik) failures.push(`${where} · ${ad}: ürün özeti kısaltılmış (${o.metin})`);
+        if (o.disari) failures.push(`${where} · ${ad}: ürün özeti satırın dışına taşıyor`);
       }
     };
     let adim = 'satış';
@@ -4044,9 +4149,8 @@ async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
       if (!metin.includes(beklenen)) failures.push(`${where}: satırda "${beklenen}" yok (${metin})`);
       if (/[çğıöşüÇĞİÖŞÜ]|Stok/.test(metin)) failures.push(`${where}: İngilizcede Türkçe kaldı: ${metin}`);
       if (yanitlar.at(-1)?.[yastik.id] !== bakiye) failures.push(`${where}: yanıtın adedi ${JSON.stringify(yanitlar.at(-1))}, bakiye ${bakiye}`);
-      let once = failures.length;
+      await ozetTam(liste, 'açık');
       await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'İngilizce › stok adedi › açık', sinif: 'satis', slug: 'en-stok-adedi' });
-      bilineniAyir(once);
       problems.length = 0;
 
       adim = 'ayar kapalı';
@@ -4055,9 +4159,8 @@ async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
       const kapali = (await liste.innerText()).replace(/\s+/g, ' ');
       if (/On hand/.test(kapali)) failures.push(`${where}: ayar kapalıyken adet görünüyor (${kapali.slice(0, 120)})`);
       if (yanitlar.at(-1) !== null) failures.push(`${where}: ayar kapalıyken yanıtta stock var (${JSON.stringify(yanitlar.at(-1))})`);
-      once = failures.length;
+      await ozetTam(liste, 'kapalı');
       await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'İngilizce › stok adedi › kapalı', sinif: 'satis', slug: 'en-stok-adedi-kapali' });
-      bilineniAyir(once);
       problems.length = 0;
       await arama.fill('');
       await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);

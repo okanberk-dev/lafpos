@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.78.2 (19 Aralık 2026)
+
+- İngilizce mağazada Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı, komut paleti (Ctrl+K), Tükenen ürünler penceresi
+  ve kasayı şubesine bağlama adımları İngilizce. Sürüme dönüş denetimleri, güncelleme durumu ve hataları, kasa
+  bilgisayarı ayarlarının uygulanamama nedenleri ve ilk personelin atlanma nedeni de ekranın dilinde. Telefonda ürün
+  ararken sonucun renk, ebat, kod ve barkod satırı artık kesilmez, sığmazsa alt satıra iner. Türkçe kasalar değişmedi.
+
 ## 0.78.1 (19 Aralık 2026)
 
 - İngilizce mağazada Raporlar (bütün sekmeleri), Genel bakış ve Patron ekranı İngilizce. Tarihler ve sayılar da ekranın

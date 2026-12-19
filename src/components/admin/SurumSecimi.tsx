@@ -6,6 +6,7 @@ import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { Terim } from '@/components/ui/Terim';
 import { cn } from '@/lib/cn';
 import { parcala, t, useDilDegeri, useT } from '@/lib/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 
 /**
  * Listedeki sürüm ve bu kasa için denetimleri (kasada /admin/guncelleme/surumler, Uzaktan'da KontrolPaneli.surum).
@@ -15,18 +16,19 @@ export type SurumSecenegi = SurumKaydi & { denetimler: DonusDenetimi[]; engel: s
 
 const tarih = (iso: string) => (Number.isNaN(Date.parse(iso)) ? '' : fmtDateTime(Date.parse(iso)));
 
-/** Denetimlerin satırları: geçti (onay) ya da geçmedi (çarpı ve nedeni) */
+/** Denetimlerin satırları: geçti (onay) ya da geçmedi (çarpı ve nedeni); sunucunun adı ve iletisi ekranın dilinde (KS37) */
 export function DenetimListesi({ denetimler }: { denetimler: DonusDenetimi[] }) {
   const tt = useT();
+  const dil = useDilDegeri();
   return (
     <ul className="grid gap-1.5">
       {denetimler.map((d) => (
         <li key={d.kod} className="flex items-start gap-2 text-[13px] leading-5">
           {d.tamam ? <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--admin-success)]" /> : <X aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--admin-danger)]" />}
           <span className="min-w-0">
-            <span className="font-medium text-ink">{d.ad}</span>
+            <span className="font-medium text-ink">{sunucuMetni(dil, d.ad)}</span>
             <span className="sr-only">{d.tamam ? tt('surumSecimi.gecti') : tt('surumSecimi.gecmedi')}</span>
-            <span className="text-muted"> · {d.mesaj}</span>
+            <span className="text-muted"> · {sunucuMetni(dil, d.mesaj)}</span>
           </span>
         </li>
       ))}
@@ -36,7 +38,7 @@ export function DenetimListesi({ denetimler }: { denetimler: DonusDenetimi[] }) 
 
 /**
  * Önceki sürüme dönüşün onayı: hangi kasa, hangi sürüm, denetimler; neden zorunlu. Vazgeçilirse null. Metinler etkin dilde
- * (KS34; AsilPOS Uzaktan hep Türkçe). Denetimlerin adı ve iletisi sunucunun (Türkçe)
+ * (KS34; AsilPOS Uzaktan hep Türkçe). Denetimlerin adı ve iletisi sunucunun; bilinenler ekranın dilinde (KS37)
  */
 export function donusOnayi(s: SurumSecenegi, kasa: string): Promise<string | null> {
   return promptDialog({
@@ -106,11 +108,13 @@ export function SurumSecimi({
   return (
     <ul className="divide-y divide-[var(--admin-divider)]">
       {surumler.map((s, i) => {
-        const neden = kapali ?? s.engel;
+        // Sunucunun nedeni ekranın dilinde (KS37; src/lib/sunucu-metni.ts)
+        const neden = kapali ?? sunucuMetni(dil, s.engel);
         const eski = s.denetimler.find((d) => d.kod === 'surum')?.tamam ?? false;
         const secili = sabitBuild != null && sabitBuild === s.build;
         const kal = !!onKal && !eski && !secili;
-        const kalNeden = kalKapali ?? s.kalEngel ?? null;
+        const kalEngel = sunucuMetni(dil, s.kalEngel) ?? null;
+        const kalNeden = kalKapali ?? kalEngel;
         return (
           <li key={s.build} className="grid gap-1.5 py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -144,7 +148,7 @@ export function SurumSecimi({
               </ul>
             )}
             {eski && neden && <p className={cn('text-pretty text-xs leading-4 text-muted')}>{parcala(tt('surumSecimi.donulemez'), { neden })}</p>}
-            {kal && s.kalEngel && <p className="text-pretty text-xs leading-4 text-muted">{parcala(tt('surumSecimi.secilemez'), { neden: s.kalEngel })}</p>}
+            {kal && kalEngel && <p className="text-pretty text-xs leading-4 text-muted">{parcala(tt('surumSecimi.secilemez'), { neden: kalEngel })}</p>}
           </li>
         );
       })}
