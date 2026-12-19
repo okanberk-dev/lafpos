@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.77.1 (19 Aralık 2026)
+
+- Kasada günün tek şirket kartı harcaması silinirse Asil yönetim paneli de onu Aylık harcamalar'dan kaldırır; önceden
+  panelde eski kayıt kalıyordu. Kart harcaması olmayan günler ve öbür gönderimler değişmedi.
+
 ## 0.77.0 (19 Aralık 2026)
 
 - Mağaza kasasında yanlış girilen açık hesap tahsilatı aynı gün iptal edilir: Müşteriler'de tahsilatın satırındaki
