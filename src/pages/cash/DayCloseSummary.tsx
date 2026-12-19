@@ -1,6 +1,7 @@
 import { CircleCheck } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { tl } from '@shared/money';
+import { recipientShown } from '@shared/teslim';
 import { fmtTime } from '@shared/time';
 import type { ZSummary } from '@shared/types';
 import { Button } from '@/components/ui/Button';
@@ -8,7 +9,7 @@ import { Terim } from '@/components/ui/Terim';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/dil';
 import { signedTL } from './CashCount';
-import { type DayCloseMove, MOVE_ICON, type Movement, MovementList, recipientShown } from './Movements';
+import { type DayCloseMove, MOVE_ICON, type Movement, MovementList } from './Movements';
 
 /**
  * Gün sonu akışının parçaları (sahibin isteği, 25 Kasım 2026: "detaylı alındığını belli etsin, basit ve anlaşılır olsun";

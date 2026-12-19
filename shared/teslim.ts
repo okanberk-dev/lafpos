@@ -3,6 +3,7 @@
  * müdür hesabı, "Banka" ya da elle yazılan ad); gün sonu raporu, fiş ve WhatsApp metni teslimi alıcıya göre döker,
  * lafmaliyet'e satırın `recipient`'ı gider (docs/03-ENTEGRASYON.md §4.7). Saf işlevler: sunucu, ekran ve testler aynı.
  */
+import type { DilAnahtari } from './dil';
 
 /** Alıcısı yazılmadan kaydedilmiş eski teslimin adı (bu özellikten önce) */
 export const UNSPECIFIED_RECIPIENT = 'Belirtilmemiş';
@@ -13,6 +14,14 @@ export const BANK_RECIPIENT = 'Banka';
  * panelde satırı düzeltilemez yapardı
  */
 export const RECIPIENT_MAX = 60;
+
+/**
+ * Teslimin alıcısının görünen adı: "Banka" kayıtta Türkçe kalır (BANK_RECIPIENT, panele böyle gider), ekranda ve fişte
+ * dilin karşılığı yazılır; Z'nin alıcı dökümünde alıcısız eski teslimin adı ("Belirtilmemiş") da. Öbür adlar veridir.
+ * `t`: ekranın çevirisi (`useT`) ya da fişin dilinde `cevir`; Türkçede ikisi de kayıttaki adı verir
+ */
+export const recipientShown = (name: string, t: (anahtar: DilAnahtari) => string) =>
+  name === BANK_RECIPIENT ? t('kasa.teslim.banka') : name === UNSPECIFIED_RECIPIENT ? t('kasa.z.belirtilmemis') : name;
 
 /** Alıcıya göre teslim toplamı (kuruş). `userId`: alıcı kullanıcıysa kimliği, değilse null */
 export interface HandoverRecipient {

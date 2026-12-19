@@ -1,7 +1,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, Wallet } from 'lucide-react';
 import { tr } from '@shared/dil';
 import { tl } from '@shared/money';
-import { BANK_RECIPIENT, UNSPECIFIED_RECIPIENT } from '@shared/teslim';
+import { recipientShown } from '@shared/teslim';
 import { fmtTime } from '@shared/time';
 import { type CashMovePayment, isCompanyCardMove } from '@shared/types';
 import { cn } from '@/lib/cn';
@@ -40,12 +40,6 @@ export const moveLabel = (kind: MoveKind, t: Ceviri) => t(`kasa.hareket.tur.${ki
 export const MOVE_ICON = { harcama: ArrowUpFromLine, teslim: Wallet, giris: ArrowDownToLine } satisfies Record<MoveKind, unknown>;
 /** Gün sonu penceresinden açılan hareketler: gün sonunda en çok unutulanlar (giriş Kasa sayfasının şeridinde kalır) */
 export type DayCloseMove = Exclude<MoveKind, 'giris'>;
-/**
- * Teslimin alıcısının görünen adı: "Banka" kayıtta Türkçe kalır (shared/teslim.ts BANK_RECIPIENT, panele böyle gider),
- * ekranda dilin karşılığı yazılır; Z'nin alıcı dökümünde alıcısız eski teslimin adı ("Belirtilmemiş") da. Öbür adlar veridir
- */
-export const recipientShown = (name: string, t: Ceviri) => (name === BANK_RECIPIENT ? t('kasa.teslim.banka') : name === UNSPECIFIED_RECIPIENT ? t('kasa.z.belirtilmemis') : name);
-
 /**
  * Hareket satırları: paranın neye gittiği (açıklama) ilk satırda, türü, kime, kategori, kim ve saat altında; yön
  * işarette ve renkte (giriş artı ve yeşil, çıkan eksi). Tür durum değildir: renkli rozet yok, düğmesindeki ikonla
