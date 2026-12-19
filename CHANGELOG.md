@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.79.0 (20 Aralık 2026)
+
+- Mağaza kasası stok çıkışının yeni "Numune" nedenini tanır: Asil yönetim panelinde numune olarak verilen ürünün
+  çıkışı kasada stoktan düşer. Bu sürümden eski kasaya panel numune çıkışı göndermez, kasa güncellenince kendiliğinden
+  alır. Öbür çıkış nedenleri, sayım ve mal kabul değişmedi; kafede hiçbir şey değişmedi.
+
 ## 0.78.3 (20 Aralık 2026)
 
 - Mağazada aynı gün iptal edilen açık hesap tahsilatı Asil yönetim paneline ayrı işaretle gider; panel onu ödeme
