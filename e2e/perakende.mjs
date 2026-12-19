@@ -2853,12 +2853,13 @@ async function magazaninGunu(browser, server, a, { yastik: kayit }, failures) {
       await page.getByText(new RegExp(`^Day closed · Z ${gun.zNo} · `)).first().waitFor({ timeout: 10_000 });
 
       adim = 'Z ve teslim fişi';
-      // Basılanlar (doğrudan basmanın ekran dışı kopyası ve tarayıcının yazdırma alanı) sayfaya eklendikleri anda okunur
+      // Basılanlar (doğrudan basmanın ekran dışı kopyası ve tarayıcının yazdırma alanı) sayfaya eklendikleri anda okunur;
+      // çizilen kopyanın metni satırlarıyla (`innerText`), yazdırma alanınınki ekranda çizilmediği için bitişik
       await page.evaluate(() => {
         window.__fisler = [];
         new MutationObserver((kayitlar) => {
           for (const el of kayitlar.flatMap((k) => [...k.addedNodes])) {
-            if (el instanceof HTMLElement && el.matches('.rc-raster, .print-area')) window.__fisler.push({ kap: el.classList[0], lang: el.lang, metin: el.textContent });
+            if (el instanceof HTMLElement && el.matches('.rc-raster, .print-area')) window.__fisler.push({ kap: el.classList[0], lang: el.lang, metin: el.innerText || el.textContent });
           }
         }).observe(document.body, { childList: true, subtree: true });
       });
@@ -2869,7 +2870,7 @@ async function magazaninGunu(browser, server, a, { yastik: kayit }, failures) {
       // (shared/teslim.ts BANK_RECIPIENT); ekran "Bank" der (Movements.tsx `recipientShown`), ama Z fişinin "To: …" satırı ve
       // teslim fişinin "To" satırı (src/lib/print.tsx `ZReceipt`, `TeslimReceipt`) kaydı olduğu gibi basar. Sorun sayılmaz,
       // ayrı satırda bildirilir; düzelince bildirim kalkar
-      const BANKA = /(?<![\p{L}\d])Banka(?![\p{L}\d])/u;
+      const BANKA = /Banka/u;
       const tumFisler = [];
       for (const [dugme, ad, olmali] of [
         ['Print Z slip', 'Z fişi', new RegExp(`END OF DAY · Z ${gun.zNo}`)],
