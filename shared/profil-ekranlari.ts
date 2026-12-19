@@ -118,11 +118,12 @@ export const PROFIL_EKLERI = {
     isTurleri: ['perakende'],
     kapsam: 'ürünün stok kodu, grup kodu (renk ve ebat çeşitleri), nitelikleri, satış birimi ve liste fiyatı; barkod ve stok kodunun ürünler arasında tekilliği',
   },
-  // KP-15a: mağazanın satış ekranı (okutmayla satış; aynı ürünün satırında adet artırma ucu). KP-15b: beklet ve geri çağır
+  // KP-15a: mağazanın satış ekranı (okutmayla satış; aynı ürünün satırında adet artırma ucu). KP-15b: beklet ve geri çağır.
+  // KS33: açık hesap tahsilatının aynı gün iptali (önce yalnız mağazada)
   magazaSatis: {
     isTurleri: ['perakende'],
     kapsam:
-      'okuyucuyla satış ekranı, sunucuda ürün araması, aynı ürünün satırında adet artırma (POST /api/orders/:id/items/:itemId/adet), satışı bekletme ve geri çağırma (POST /api/orders/:id/beklet ve /geri-cagir, GET /api/orders/bekleyenler)',
+      'okuyucuyla satış ekranı, sunucuda ürün araması, aynı ürünün satırında adet artırma (POST /api/orders/:id/items/:itemId/adet), satışı bekletme ve geri çağırma (POST /api/orders/:id/beklet ve /geri-cagir, GET /api/orders/bekleyenler), açık hesap tahsilatının aynı gün iptali (POST /api/cash/collections/:id/void; KS33)',
   },
   // KP-16a: mağazada da yalnız şubenin `stok` özelliği açıkken (Asil yönetim panelinin şube profili; ev ve yaşamda varsayılan açık)
   magazaStok: {

@@ -15,6 +15,9 @@ import { bad, conflict, HttpError, ileti, notFound, subeTarihi } from '../lib/ht
 import { ulid } from '../lib/ids';
 import { getSettings, trainingDayNow } from '../lib/settings';
 import { getOpenDay, isEmptyOrder, requireCurrentDay, requireOpenDay } from './orders';
+import { cevir } from '@shared/dil';
+import { fisDili } from '@shared/profil';
+import { kasaProfili } from '../lib/profil';
 import { expectedOpening, OPENING_REASON_MIN, type OpeningExpectation } from './devir';
 import { dropPending } from '../sync/outbox-flight';
 import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduGirdisi } from './islem-kodu';
@@ -445,6 +448,8 @@ export function collectCustomerPayment(
       if (prev.customerId !== input.customerId || prev.methodId !== input.methodId || prev.amount !== amount || kodFarkli) {
         throw conflict(ileti('hata.request_reused.tahsilat'), 'request_reused');
       }
+      // İptal edilen tahsilatın (KS33) yinelemesi yazılmaz ve başarı da sayılmaz: ekran yenilenir, yeni deneme olur
+      if (prev.refundedAt) throw conflict(ileti('hata.request_refunded.tahsilat'), 'request_refunded');
       return;
     }
   }
@@ -488,6 +493,58 @@ export function collectCustomerPayment(
   fx.emit({ topic: 'cash', kind: 'collection', byUserId: actor.user.id });
 }
 
+/**
+ * Yanlış girilen açık hesap tahsilatının iptali (KS33; uç yalnız mağazada: server/routes/cash.ts). Ödeme silinmez, iptal
+ * olarak işaretlenir (`refundedAt`, `refundedBy`, `refundReason`; ödeme iptaliyle aynı alanlar): Z'nin tahsilat toplamı,
+ * beklenen nakit, panele giden tahsilatlar ve kart tabanı iptal edilmemiş ödemeleri saydığından tahsilat hiç olmamış gibi
+ * olur; Z iptali ayrı satırda gösterir (`cariIptalleri`). Cari ekstresine ters kayıt (`duzeltme`, +tutar) yazılır, bakiye
+ * geri gelir; kodun sorulduğu tahsilatın kodu serbest kalır (islem-kodu.ts yalnız iptal edilmemiş ödemelere bakar).
+ * Ödeme iptaliyle aynı yetki (`odeme.iade`, yoksa yetkili PIN'i) ve zorunlu neden; yalnız tahsilatın iş günü açıkken.
+ * Denetim ve yazım tek veritabanı işleminde: aynı tahsilatın ikinci (eşzamanlı da) iptali 409 `collection_voided`
+ */
+export function voidCustomerCollection(t: Tx, actor: Actor, fx: Effects, paymentId: string, reason: string) {
+  need(actor, 'cari.yonet');
+  const approverId = need(actor, 'odeme.iade', ileti('hata.onay.tahsilatIptali'), 'tahsilatIptali.baslik');
+  const why = reason.trim().slice(0, 200);
+  if (!why) throw bad(ileti('hata.reason_required.iptal'), 'reason_required');
+  const p = t
+    .select()
+    .from(schema.payments)
+    .where(and(eq(schema.payments.id, paymentId), isNull(schema.payments.orderId), isNotNull(schema.payments.customerId)))
+    .get();
+  if (!p) throw notFound('Tahsilat');
+  if (p.refundedAt) throw conflict(ileti('hata.tahsilatZatenIptal'), 'collection_voided');
+  const day = getOpenDay(t);
+  if (!day || p.dayId !== day.id) throw conflict(ileti('hata.day_closed.tahsilatIptali'), 'day_closed');
+  const cust = t.select().from(schema.customers).where(eq(schema.customers.id, p.customerId!)).get();
+  if (!cust) throw notFound('Müşteri');
+  const now = Date.now();
+  // Koşullu yazım: aynı işlemde az önce okunan durum; ikinci yazım hiçbir satırı değiştirmez
+  const yazilan = t
+    .update(schema.payments)
+    .set({ refundedAt: now, refundedBy: actor.user.id, refundReason: why })
+    .where(and(eq(schema.payments.id, p.id), isNull(schema.payments.refundedAt)))
+    .run();
+  if (yazilan.changes !== 1) throw conflict(ileti('hata.tahsilatZatenIptal'), 'collection_voided');
+  t.insert(schema.customerLedger)
+    .values({ id: ulid(now), customerId: cust.id, kind: 'duzeltme', amount: p.amount, paymentId: p.id, methodId: p.methodId, dayId: day.id, note: cevir(fisDili(kasaProfili(t)), 'tahsilatIptali.not', { neden: why }), userId: actor.user.id, createdAt: now })
+    .run();
+  t.update(schema.customers).set({ balance: sql`${schema.customers.balance} + ${p.amount}` }).where(eq(schema.customers.id, cust.id)).run();
+  fx.audit(t, {
+    userId: actor.user.id,
+    approverId,
+    action: 'customer.collect_void',
+    severity: 'uyari',
+    entity: 'customer',
+    entityId: cust.id,
+    amount: p.amount,
+    message: `${actor.user.name} ${cust.name} açık hesabından alınan ${tl(p.amount)} ${p.methodName} tahsilatını iptal etti (${why})`,
+    data: { paymentId: p.id, methodId: p.methodId, methodName: p.methodName, ...(p.reference ? { reference: p.reference } : {}) },
+  });
+  fx.emit({ topic: 'customers', kind: 'ledger', byUserId: actor.user.id });
+  fx.emit({ topic: 'cash', kind: 'collection', byUserId: actor.user.id });
+}
+
 const Z_FIELDS: ZField[] = ['cash', 'card', 'meal_card', 'online', 'other'];
 
 /**
@@ -511,6 +568,9 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
   const orderIds = orders.map((o) => o.id);
   const items = orderIds.length ? t.select().from(schema.orderItems).where(inArray(schema.orderItems.orderId, orderIds)).all() : [];
   const pays = t.select().from(schema.payments).where(and(eq(schema.payments.dayId, day.id), isNull(schema.payments.refundedAt))).all();
+  // İptal edilen açık hesap tahsilatları (KS33; iptal ucu yalnız mağazada): ciroya, beklenen nakde ve tahsilat toplamına
+  // girmez, Z'de ayrı satır. İptali olmayan günde alan yok (özet bugünkü gibi)
+  const cariIptalleri = iptalEdilenTahsilatlar(t, day.id);
   const moves = t.select().from(schema.cashMovements).where(eq(schema.cashMovements.dayId, day.id)).all();
   const methods = t.select().from(schema.paymentMethods).all();
   const users = new Map(t.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).all().map((u) => [u.id, u.name]));
@@ -643,7 +703,19 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
     byUser: [...byUser.entries()].map(([userId, v]) => ({ userId, name: users.get(userId) ?? 'Bilinmiyor', ...v })).sort((a, b) => b.amount - a.amount),
     openOrdersAtClose: posOrders.filter((o) => o.status === 'acik').length,
     ...(iadeler ? { oncekiGunIadeleri: iadeler } : {}),
+    ...(cariIptalleri ? { cariIptalleri } : {}),
   };
+}
+
+/** Günün iptal edilen açık hesap tahsilatları (KS33): sayı ve toplam; yoksa null (Z'de alan yok) */
+function iptalEdilenTahsilatlar(t: Tx | DB, dayId: string): { count: number; total: number } | null {
+  const p = schema.payments;
+  const r = t
+    .select({ count: sql<number>`count(*)`, total: sql<number>`coalesce(sum(${p.amount}), 0)` })
+    .from(p)
+    .where(and(eq(p.dayId, dayId), isNull(p.orderId), isNotNull(p.refundedAt)))
+    .get();
+  return r && r.count > 0 ? { count: Number(r.count), total: Number(r.total) } : null;
 }
 
 /**

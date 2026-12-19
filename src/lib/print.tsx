@@ -752,6 +752,8 @@ export function ZReceipt({ boot, date, zNo, s, closedAt, trainingDay }: { boot: 
       {/* Şirket kartıyla ödenen harcama kasadan çıkmaz: işaretsiz, beklenen nakde girmez (eski Z'de yok) */}
       {(s.companyCard ?? 0) > 0 && <Row l={cevir(dil, 'fis.z.sirketKarti')} r={tlPlain(s.companyCard ?? 0)} />}
       {s.cariCollections > 0 && <Row l={cevir(dil, 'fis.z.cari')} r={tlPlain(s.cariCollections)} />}
+      {/* İptal edilen açık hesap tahsilatı (KS33; yalnız iptali olan mağaza gününde): beklenen nakde girmez, bilgi */}
+      {s.cariIptalleri && <Row small l={cevir(dil, 'fis.z.cariIptal', { sayi: s.cariIptalleri.count })} r={tlPlain(s.cariIptalleri.total)} />}
       <Row strong l={cevir(dil, 'fis.z.beklenen')} r={tlPlain(s.expectedCash)} />
       {s.countedCash != null && <Row l={cevir(dil, 'fis.z.sayilan')} r={tlPlain(s.countedCash)} />}
       {s.cashDiff != null && <Row strong l={cevir(dil, 'fis.z.fark')} r={tlPlain(s.cashDiff)} />}

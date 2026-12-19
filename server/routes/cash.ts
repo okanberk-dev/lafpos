@@ -40,8 +40,10 @@ import {
   setWorkedUsers,
   shiftCountsOf,
   shiftCountToDTO,
+  voidCustomerCollection,
   workedUserIdsOf,
 } from '../services/days';
+import { profilEkKapisi } from '../lib/profil-kapisi';
 import { autoEodExpected, deviceEndOfDay } from '../okc/service';
 import { gunSonuWhatsapp } from '../sync/gun-sonu-whatsapp';
 import { afterDayClosed, anyStaffLinked, categoriesIfStale, devirIfStale, enqueueDay, expenseCategories, flushOutbox, lafmaliyetConfigured } from '../sync/lafmaliyet';
@@ -498,6 +500,19 @@ cashRoutes.post('/collect', async (c) => {
   tamBirim('hata.tutarAlani.tahsilat', input.amount);
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => collectCustomerPayment(t, actor, fx, { ...input, ...islemKoduGirdisi(input) }));
+  return c.json({ ok: true });
+});
+
+/**
+ * Yanlış girilen açık hesap tahsilatının aynı gün iptali (KS33; services/days.ts `voidCustomerCollection`). Önce yalnız
+ * mağazada (sahibin 16 Aralık yetkisiyle; kafeye açılması sahibin kararı): kafe kasasında 403 `profil_kapali`, hiçbir şey
+ * okunmaz ve yazılmaz. Neden zorunlu; ödeme iptaliyle aynı yetki ya da yetkili PIN'i
+ */
+cashRoutes.post('/collections/:id/void', async (c) => {
+  profilEkKapisi('magazaSatis');
+  const input = await body(c, z.object({ reason: z.string().max(500), approverPin: z.string().nullish() }));
+  const actor = actorFrom(c, input.approverPin);
+  write((t, fx) => voidCustomerCollection(t, actor, fx, c.req.param('id'), input.reason));
   return c.json({ ok: true });
 });
 

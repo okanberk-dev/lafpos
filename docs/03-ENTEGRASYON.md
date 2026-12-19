@@ -1677,7 +1677,9 @@ AsilPOS'ta alanlar yoktur. Tutarlar TL, iki ondalık; kişi adı ve kimliği git
   açık hesap ile havale ada bakmadan ayrılır.
 - `collections[]`: `{ name, zField, channel, kind, count, amount }`, siparişsiz iade edilmemiş ödemeler (açık hesap
   tahsilatı) ödeme türüne göre, en çok 200 satır. Hep gider (`[]`). Kart satırlarının toplamı `z.cardCollections`; nakit
-  tahsilat `z.cashIn`'in içindedir. Müşteri adı ve kimliği gitmez.
+  tahsilat `z.cashIn`'in içindedir. Müşteri adı ve kimliği gitmez. Aynı gün iptal edilen tahsilat (KS33; iptal ucu
+  yalnız mağazada, `POST /api/cash/collections/:id/void`) burada ve `z`'de yoktur (tahsilat hiç olmamış gibi);
+  `refunds[]`'ta ödeme iptali olarak, nedeniyle gider.
 - `shiftCounts[]`: `{ at, counted, expected, diff, confirmed }`, günün vardiya sayımları sırayla, en çok 50 (`diff`
   işaretli; gün başından birikir). Hep gider (`[]`). Sayan ve devralan gitmez.
 - `discountLines[]`: `{ scope: "order" | "item", posName, type: "percent" | "amount", value, amount, reason }`,

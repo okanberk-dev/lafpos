@@ -767,6 +767,7 @@ export async function runPerakende(browser) {
       await musteriAkisi(browser, server, a, yastik, failures, denetle);
       await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
+      await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
       await malKabulAkisi(browser, server, a, fake, failures, denetle);
       // Panelin belgesi (#1) arka planda uygulandı: turda tek stok özeti (KP-24)
       await stokOzetiDenetimi(fake, failures, 'belge', { enCok: 1 });
@@ -901,6 +902,8 @@ export async function runPerakende(browser) {
     await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
     // Müşteri ekranı (KS17): kasiyer Türkçe, ekran şubenin dilinde; "Kasa 2"; 320 px telefonda ve bilgisayarda
     await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
+    // Yanlış girilen açık hesap tahsilatının aynı gün iptali (KS33): İngilizce kasada, 320 px telefonda ve bilgisayarda
+    await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
     // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
     // kart ve mobil para (yemek kartı yok), devir ve özet; dört görünümde
     {
@@ -3840,6 +3843,110 @@ async function musteriAkisi(browser, server, a, yastik, failures, denetle) {
         if (o.status === 'acik') await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
       }
     }
+  }
+}
+
+/**
+ * Yanlış girilen açık hesap tahsilatının aynı gün iptali (KS33; önce yalnız mağazada): İngilizce mağazada, seçimsiz cihaz
+ * (şubenin dili), 320 px telefon ve bilgisayar. Müşterinin açık hesaba satışı ve M-Pesa kodlu tahsilatı uçtan yazılır;
+ * kasiyer Müşteriler'de bugünün tahsilatının satırında "Cancel"a basar: neden sorulur (boşken geçmez), müdürün PIN'iyle
+ * onaylanır. Bakiye, beklenen nakit ve Z'nin tahsilat toplamı tahsilattan önceki hâline döner, satır "Cancelled", ekstrede
+ * ters kayıt; Z'de iptal satırı; iptal edilen tahsilatın M-Pesa kodu yeni tahsilatta kullanılır. Pencereler İngilizce, taşma
+ * ve 44 px kuralı. Kurulan "Account" türü sonunda kapatılır
+ */
+async function tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle) {
+  const hesap = await a.call('patron', 'POST', '/admin/payment-methods', { name: 'Account', kind: 'cari', zField: 'other' });
+  const boot = await a.call('kasa', 'GET', '/bootstrap');
+  const mpesa = boot.paymentMethods.find((m) => m.name === 'M-Pesa');
+  try {
+    for (const [sira, viewport] of ['kucuk-telefon', 'bilgisayar'].entries()) {
+      const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
+      const where = `perakende · ${viewport} · tahsilat iptali`;
+      const ad = `Faith Mutua ${sira + 1}`;
+      const kod = `KS33E2E${sira}01`.padEnd(10, '0');
+      let adim = 'kurulum';
+      try {
+        const musteri = await a.call('mudur', 'POST', '/customers', { name: ad, phone: `07123459${sira}0` });
+        const satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+        const dolu = await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 1 }] });
+        await a.call('kasa', 'PATCH', `/orders/${satis.id}`, { customerId: musteri.id });
+        await a.call('kasa', 'POST', `/orders/${satis.id}/payments`, { methodId: hesap.id, amount: dolu.total });
+        const once = (await a.call('mudur', 'GET', '/cash/day')).summary;
+        await a.call('kasa', 'POST', '/cash/collect', { customerId: musteri.id, methodId: mpesa.id, amount: 50_000, reference: kod });
+        const sonra = (await a.call('mudur', 'GET', '/cash/day')).summary;
+        if (sonra.cariCollections - once.cariCollections !== 50_000) failures.push(`${where}: tahsilat Z'ye girmedi`);
+
+        adim = 'Müşteriler';
+        await page.goto(`${server.base}/musteriler`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('button', { name: new RegExp(`^${ad}`) }).first().click({ timeout: 8000 });
+        const iptalDugmesi = page.getByRole('button', { name: `Cancel the KES 500 account payment`, exact: true });
+        await iptalDugmesi.waitFor({ timeout: 8000 });
+        if ((await iptalDugmesi.innerText()).trim() !== 'Cancel') failures.push(`${where}: düğmenin metni "${(await iptalDugmesi.innerText()).trim()}"`);
+        // Açık hesaba satışın satırında düğme yok (yalnız tahsilatta)
+        if ((await page.getByRole('button', { name: /^Cancel the / }).count()) !== 1) failures.push(`${where}: birden çok iptal düğmesi`);
+        await settle(page);
+        await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'müşteriler › tahsilat iptali düğmesi', sinif: 'temiz', slug: 'tahsilat-iptali-dugme' });
+        problems.length = 0;
+
+        adim = 'neden';
+        await iptalDugmesi.click();
+        const soru = page.getByRole('dialog', { name: 'Cancel account payment' });
+        await soru.waitFor({ timeout: 5000 });
+        await soru.getByText('M-Pesa · KES 500. The balance and the expected cash go back to what they were before; the cancellation is recorded in the audit log and the end of day', { exact: true }).waitFor({ timeout: 5000 });
+        await soru.getByRole('button', { name: 'Cancel the payment', exact: true }).click();
+        await soru.getByText('Enter the reason for the cancellation', { exact: true }).waitFor({ timeout: 5000 });
+        const soruMetni = await soru.innerText();
+        if (/[çğıöşüÇĞİÖŞÜ]|İptal|Neden|Vazgeç|tahsilat/i.test(soruMetni)) failures.push(`${where}: iptal sorusunda Türkçe: ${soruMetni.replace(/\s+/g, ' ').slice(0, 200)}`);
+        await settle(page);
+        await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'müşteriler › tahsilat iptali sorusu', sinif: 'temiz', slug: 'tahsilat-iptali-soru' });
+        problems.length = 0;
+        await soru.getByRole('textbox').first().fill('Wrong customer');
+        await soru.getByRole('button', { name: 'Cancel the payment', exact: true }).click();
+
+        adim = 'yetkili onayı';
+        const onay = page.getByRole('dialog', { name: 'Manager approval' });
+        await onay.waitFor({ timeout: 8000 });
+        await onay.getByText('Cancel account payment', { exact: true }).first().waitFor({ timeout: 5000 });
+        // Pencereyi açan isteğin 403'ü (approval_required) beklenir: bir kez, yalnız bu uçta
+        await settle(page);
+        for (const b of [/^istek 403: POST \/api\/cash\/collections\/[^/]+\/void$/, /^konsol: Failed to load resource: the server responded with a status of 403/]) {
+          const i = problems.findIndex((x) => b.test(x));
+          if (i >= 0) problems.splice(i, 1);
+        }
+        for (const d of PINS.mudur) await onay.getByRole('button', { name: d, exact: true }).click();
+        await onay.getByRole('button', { name: 'Approve', exact: true }).click();
+        await page.getByText('Account payment cancelled', { exact: true }).first().waitFor({ timeout: 8000 });
+
+        adim = 'sonuç';
+        await page.getByText('Account payment cancelled: Wrong customer', { exact: true }).first().waitFor({ timeout: 8000 });
+        await page.getByText('Cancelled', { exact: true }).first().waitFor({ timeout: 8000 });
+        if (await page.getByRole('button', { name: /^Cancel the / }).count()) failures.push(`${where}: iptal edilen tahsilatta düğme kaldı`);
+        const gun = await a.call('mudur', 'GET', '/cash/day');
+        const geri = gun.summary;
+        if (geri.expectedCash !== once.expectedCash || geri.cariCollections !== once.cariCollections) failures.push(`${where}: beklenen nakit ya da tahsilat toplamı geri gelmedi (${geri.expectedCash}/${once.expectedCash}, ${geri.cariCollections}/${once.cariCollections})`);
+        if ((geri.cariIptalleri?.count ?? 0) !== sira + 1) failures.push(`${where}: Z'de iptal satırı yok ya da sayısı yanlış: ${JSON.stringify(geri.cariIptalleri)}`);
+        const kart = await a.call('kasa', 'GET', `/customers/${musteri.id}`);
+        if (kart.customer.balance !== dolu.total) failures.push(`${where}: bakiye geri gelmedi (${kart.customer.balance}, beklenen ${dolu.total})`);
+        await settle(page);
+        await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'müşteriler › tahsilat iptal edildi', sinif: 'temiz', slug: 'tahsilat-iptali-sonuc' });
+        problems.length = 0;
+
+        adim = 'M-Pesa kodu yeniden';
+        await a.call('kasa', 'POST', '/cash/collect', { customerId: musteri.id, methodId: mpesa.id, amount: 50_000, reference: kod });
+        const ikinci = await fetch(`${server.base}/api/cash/collect`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${a.tokens.kasa}` }, body: JSON.stringify({ customerId: musteri.id, methodId: mpesa.id, amount: 10_000, reference: kod }) });
+        const ikinciGovde = await ikinci.json();
+        if (ikinci.status !== 409 || ikinciGovde.code !== 'reference_taken') failures.push(`${where}: iptal edilmemiş tahsilatın kodu yeniden kullanıldı (${ikinci.status} ${ikinciGovde.code})`);
+        for (const p of problems) failures.push(`${where}: ${p}`);
+      } catch (e) {
+        failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-tahsilat-iptali-hata-${viewport}.png`) }).catch(() => undefined);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    // Sonraki adımların ödeme penceresi bugünkü türlerle (Cash, Card, M-Pesa) kalsın
+    await a.call('patron', 'PATCH', `/admin/payment-methods/${hesap.id}`, { active: false }).catch(() => undefined);
   }
 }
 

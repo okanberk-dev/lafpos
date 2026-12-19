@@ -243,6 +243,8 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
             {(summary.companyCard ?? 0) > 0 && <Line l={t('kasa.z.sirketKarti')} k={summary.companyCard ?? 0} />}
             {/* Kart ve havaleyle alınan tahsilat da bu tutarda (çekmeceye yalnız nakdi girer, beklenen nakit onu sayar) */}
             {summary.cariCollections > 0 && <Line l={t('kasa.z.cari')} k={summary.cariCollections} />}
+            {/* İptal edilen açık hesap tahsilatı (KS33; yalnız iptali olan mağaza gününde): tahsilat toplamına ve beklenen nakde girmez */}
+            {summary.cariIptalleri && <Line l={t('tahsilatIptali.zSatiri', { sayi: summary.cariIptalleri.count })} k={summary.cariIptalleri.total} />}
             {summary.kdv.length > 0 && <Group>{t('kasa.z.kdv')}</Group>}
             {summary.kdv.map((k) => (
               <Line key={vergiAnahtari(k)} l={`${vergiEtiketi(k, dil)} · ${t('kasa.z.matrah', { tutar: tlKesin(k.base) })}`} k={k.kdv} kesin />

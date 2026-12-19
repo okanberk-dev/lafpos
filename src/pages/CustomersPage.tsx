@@ -20,6 +20,7 @@ import { fmtPhone, joinMeta, telHref } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { useT } from '@/lib/dil';
 import { IslemKoduAlani, islemKoduDurumu, islemKoduGovdesi, yineDeKullanSor } from '@/components/IslemKoduAlani';
+import { useEk } from '@/lib/profilKapisi';
 
 interface Customer {
   id: string;
@@ -37,12 +38,13 @@ interface Customer {
 }
 interface Detail {
   customer: Customer;
-  ledger: { id: string; kind: 'borc' | 'tahsilat' | 'duzeltme'; amount: number; note: string | null; createdAt: number }[];
+  ledger: { id: string; kind: 'borc' | 'tahsilat' | 'duzeltme'; amount: number; note: string | null; createdAt: number; paymentId: string | null; methodId: string | null; dayId: string | null }[];
   addresses: { id: string; title: string; address: string; note: string | null }[];
   orders: { id: string; no: number; total: number; openedAt: number; status: string; type: string }[];
 }
 
-const LEDGER_LABEL = { borc: 'Borç', tahsilat: 'Tahsilat', duzeltme: 'Düzeltme' };
+/** Hesap hareketinin türü, sözlükten (Türkçesi eski metin) */
+const LEDGER_LABEL = { borc: 'musteri.hareket.borc', tahsilat: 'musteri.hareket.tahsilat', duzeltme: 'musteri.hareket.duzeltme' } as const;
 const emptyForm = () => ({ name: '', phone: '', email: '', birthday: '', note: '', creditLimit: '' });
 /** Tutar alanının ipucu; tam ana birimli para biriminde (kesir 0) kuruşsuz örnekle */
 const moneyHint = () => (paraKesri() > 0 ? 'Tutarı ör. 500 ya da 1.250,50 biçiminde yazın' : `Tutarı ör. 500 ya da ${tlPlain(125000)} biçiminde yazın`);
@@ -74,7 +76,9 @@ export default function CustomersPage() {
   const [address, setAddress] = useState<{ title: string; address: string } | null>(null);
   const [addressError, setAddressError] = useState<string | null>(null);
   // Kayıt yazan her düğme istek sürerken kilitli (ikinci dokunuş ikinci müşteriyi, tahsilatı ya da adresi yazmaz)
-  const [busy, setBusy] = useState<null | 'save' | 'collect' | 'address' | 'redeem'>(null);
+  const [busy, setBusy] = useState<null | 'save' | 'collect' | 'address' | 'redeem' | 'void'>(null);
+  // Yanlış girilen tahsilatın aynı gün iptali (KS33): önce yalnız mağazada (kafede düğme yok, uç 403)
+  const tahsilatIptali = useEk('magazaSatis');
   const nameRef = useRef<HTMLInputElement>(null);
   const fine = useFinePointer();
   const refresh = () => qc.invalidateQueries({ queryKey: ['customers'] });
@@ -199,6 +203,38 @@ export default function CustomersPage() {
     }
   };
 
+  /**
+   * Bugünün iptal edilmemiş tahsilatı (KS33): neden sorulur, yetkili onayıyla iptal edilir; bakiye ve beklenen nakit geri
+   * gelir. Ödeme türü ve tutar sorunun gövdesinde
+   */
+  const voidCollection = async (l: Detail['ledger'][number]) => {
+    if (!l.paymentId || busy) return;
+    const method = boot.paymentMethods.find((m) => m.id === l.methodId)?.name;
+    const reason = await promptDialog({
+      title: tt('tahsilatIptali.baslik'),
+      body: tt('tahsilatIptali.govde', { odeme: `${method ? `${method} · ` : ''}${tl(Math.abs(l.amount))}` }),
+      label: tt('odeme.iptal.neden'),
+      placeholder: tt('odeme.iptal.ornek'),
+      maxLength: 200,
+      required: tt('odeme.iptal.gerekli'),
+      confirmLabel: tt('tahsilatIptali.onay'),
+    });
+    if (!reason) return;
+    setBusy('void');
+    try {
+      const res = await withApproval((pin) => post(`/cash/collections/${l.paymentId}/void`, { reason, approverPin: pin }));
+      if (res === null) return;
+      toast.ok(tt('tahsilatIptali.bildirim'));
+      refresh();
+    } catch (e) {
+      toast.err(errorMessage(e));
+      // Zaten iptal edilmiş ya da gün kapanmış: hareketler yenilenir
+      if (e instanceof ApiError && e.status === 409) refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const saveAddress = async () => {
     if (!address || !selected || busy) return;
     if (address.address.trim().length < 3) {
@@ -226,6 +262,10 @@ export default function CustomersPage() {
   const collectMethods = boot.paymentMethods.filter((m) => m.kind !== 'cari' && m.kind !== 'online');
   const collectAmount = collect ? (parseTL(collect.amount) ?? 0) : 0;
   const collectMethod = collect ? boot.paymentMethods.find((m) => m.id === collect.methodId) : undefined;
+  // İptal edilen tahsilatlar: ekstrede ödemenin ters kaydı (KS33); iptal düğmesi yalnız bugünün iptal edilmemiş tahsilatında
+  const iptalEdilen = new Set((detail.data?.ledger ?? []).filter((l) => l.kind === 'duzeltme' && l.paymentId).map((l) => l.paymentId));
+  const iptalEdilebilir = (l: Detail['ledger'][number]) =>
+    tahsilatIptali && can('cari.yonet') && l.kind === 'tahsilat' && !!l.paymentId && !iptalEdilen.has(l.paymentId) && !!boot.day && l.dayId === boot.day.id;
 
   // Tek dokunuş karttaki damgaları düşürür: önce sorulur
   const redeem = async (cust: Customer) => {
@@ -453,9 +493,10 @@ export default function CustomersPage() {
                       // Açıklama üstte, tür ve tarih altında; tutar bakiyeye etkisiyle (borç artı, tahsilat eksi ve yeşil)
                       <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{l.note || LEDGER_LABEL[l.kind]}</span>
+                          <span className="block truncate font-medium">{l.note || tt(LEDGER_LABEL[l.kind])}</span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                            {l.note && <Badge>{LEDGER_LABEL[l.kind]}</Badge>}
+                            {l.note && <Badge>{tt(LEDGER_LABEL[l.kind])}</Badge>}
+                            {tahsilatIptali && l.kind === 'tahsilat' && l.paymentId && iptalEdilen.has(l.paymentId) && <Badge>{tt('tahsilatIptali.iptalEdildi')}</Badge>}
                             <span className="tabular">{fmtDateTime(l.createdAt)}</span>
                           </span>
                         </span>
@@ -463,6 +504,11 @@ export default function CustomersPage() {
                           {l.amount < 0 ? '−' : '+'}
                           {tl(Math.abs(l.amount))}
                         </span>
+                        {iptalEdilebilir(l) && (
+                          <Button size="sm" className="shrink-0" aria-label={tt('tahsilatIptali.dugmeAdi', { tutar: tl(Math.abs(l.amount)) })} loading={busy === 'void'} onClick={() => void voidCollection(l)}>
+                            {tt('tahsilatIptali.dugme')}
+                          </Button>
+                        )}
                       </li>
                     ))}
                   </ul>

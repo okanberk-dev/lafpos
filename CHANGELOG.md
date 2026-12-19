@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.77.0 (19 Aralık 2026)
+
+- Mağaza kasasında yanlış girilen açık hesap tahsilatı aynı gün iptal edilir: Müşteriler'de tahsilatın satırındaki
+  "İptal et" nedeni sorar ve yetkili onayı ister. Müşterinin bakiyesi, kasada beklenen nakit ve gün sonu tahsilat hiç
+  alınmamış gibi olur; iptal denetim kaydında ve gün sonunda ayrı satırda görünür, tahsilatın M-Pesa kodu yeniden
+  kullanılabilir. Kafe kasaları değişmedi.
+
 ## 0.76.1 (19 Aralık 2026)
 
 - Siteye bağlı olmayan şubenin kasası (mağaza, yurt dışındaki şube) açılış ekranında, sekme ve pencere simgesinde ve ana

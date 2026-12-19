@@ -930,6 +930,11 @@ export interface ZSummary {
    * günde; eski Z'lerde ve kafede yok
    */
   oncekiGunIadeleri?: OncekiGunIadeleri;
+  /**
+   * İptal edilen açık hesap tahsilatları (KS33; iptal ucu yalnız mağazada): sayı ve toplam (kuruş). `cariCollections`'a ve
+   * beklenen nakde girmez (tahsilat hiç olmamış gibi), Z'de ayrı satır. Yalnız iptali olan günde; eski Z'lerde ve kafede yok
+   */
+  cariIptalleri?: { count: number; total: number };
 }
 
 /** Z'nin önceki gün iadeleri bloğu (tutarlar kuruş, pozitif) */

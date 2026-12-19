@@ -68,6 +68,7 @@ const ACTION_LABEL: Record<string, string> = {
   'cash.shift_count': 'Vardiya sayımı',
   'cash.teslim': 'Kasa teslimi',
   'customer.collect': 'Açık hesap tahsilatı',
+  'customer.collect_void': 'Tahsilat iptali',
   'customer.stamps': 'Damga hediyesi',
   'day.auto_skip': 'Otomatik gün sonu',
   'day.close': 'Gün sonu',
