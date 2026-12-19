@@ -14,6 +14,7 @@ import { Notice } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { type Dil, type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 import { Badge, Card } from './ui';
 
@@ -192,7 +193,7 @@ function FinishDialog({ status, onClose, onBitti }: { status: DenemeStatusDTO; o
   const baslik = sonuc
     ? { title: t('deneme.basladi'), subtitle: t('deneme.ilkPersonel') }
     : adim === 'giris' || adim === 'sube'
-      ? adimBasligi({ ...acik!, adim }, 3)
+      ? adimBasligi({ ...acik!, adim }, 3, t)
       : adim === 'yukleniyor'
         ? { title: t('deneme.baslik.basla'), subtitle: t('deneme.durumSoruluyor') }
         : { title: pinBasligi, subtitle: pinBaslik?.subtitle ?? t('deneme.geriAlinmaz') };
@@ -370,7 +371,7 @@ function PinAdimi({
         )}
         {acik?.adim === 'hazir' && acik.ilkPersonelAtlanan && acik.ilkPersonelAtlanan.length > 0 && (
           <Notice tone="warn" title={t('deneme.inmeyenler')}>
-            {t('deneme.inmeyenlerNot', { liste: acik.ilkPersonelAtlanan.map((a) => `${rolAdi(t, a.rol)} (${a.ad}): ${a.neden}`).join('. ') })}
+            {t('deneme.inmeyenlerNot', { liste: acik.ilkPersonelAtlanan.map((a) => `${rolAdi(t, a.rol)} (${a.ad}): ${sunucuMetni(dil, a.neden)}`).join('. ') })}
           </Notice>
         )}
         {finalize ? (
@@ -471,6 +472,7 @@ function PinAdimi({
 /** Bitince ilk personelin sonucu: kim yeni PIN'iyle girer, kim atlandı (nedeniyle; PIN yok) */
 function IlkPersonelSonucu({ sonuc, footerEl, onClose }: { sonuc: IlkPersonelOzetiDTO; footerEl: HTMLElement | null; onClose: () => void }) {
   const t = useT();
+  const dil = useDilDegeri();
   return (
     <>
       <AdimFooter el={footerEl}>
@@ -499,7 +501,7 @@ function IlkPersonelSonucu({ sonuc, footerEl, onClose }: { sonuc: IlkPersonelOze
             <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
               {sonuc.atlanan.map((k) => (
                 <li key={k.rol}>
-                  {rolAdi(t, k.rol)} ({k.ad}): {k.neden}
+                  {rolAdi(t, k.rol)} ({k.ad}): {sunucuMetni(dil, k.neden)}
                 </li>
               ))}
             </ul>

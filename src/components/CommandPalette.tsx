@@ -11,7 +11,9 @@ import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { trapTab } from '@/lib/focus';
-import { navAllowed, navFor } from '@/lib/nav';
+import { cevir, cevirisiVar } from '@shared/dil';
+import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { navAllowed, navFor, navMetni } from '@/lib/nav';
 import { useBarEnabled, useServiceMode } from '@/lib/serviceMode';
 import { fold, useShell } from '@/lib/shell';
 import { resolveDark } from '@/lib/bootDark';
@@ -22,9 +24,12 @@ import { confirmLeave } from '@/lib/unsavedGuard';
 import { visibleSections } from './admin/sections';
 import { Button } from '@/components/ui/Button';
 
+/** Grubun kimliği; adı ekranın dilinde (`palet.grup.<kimlik>`) */
+type Grup = 'ekran' | 'yonetim' | 'yardim' | 'eylem' | 'urun' | 'kisi';
+
 interface Entry {
   id: string;
-  group: string;
+  group: Grup;
   label: string;
   hint?: string;
   icon: ReactNode;
@@ -34,7 +39,8 @@ interface Entry {
 
 /**
  * Komut paleti (⌘K / Ctrl K): ekranlara, yönetim bölümlerine, ürünlere ve personele atlar; sık eylemleri
- * çalıştırır. Innex tarifinin önerisi (§1.2 "üst çubukta ⌘K"); Türkçe harfleri katlayarak arar.
+ * çalıştırır. Innex tarifinin önerisi (§1.2 "üst çubukta ⌘K"); Türkçe harfleri katlayarak arar. Metinler ekranın dilinde
+ * (KS37; sözlükte `palet.`); ekran adları menüyle aynı (`navMetni`), yönetim bölümleri kenar çubuğuyla aynı
  */
 export function CommandPalette() {
   const open = useShell((s) => s.paletteOpen);
@@ -68,6 +74,8 @@ function Palette({ onClose }: { onClose: () => void }) {
   const profil = useProfil();
   const remoteSignOut = useRemoteSignOut();
   const erisim = useUzaktanErisim();
+  const t = useT();
+  const dil = useDilDegeri();
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -97,27 +105,28 @@ function Palette({ onClose }: { onClose: () => void }) {
     // Paletten her ekran bulunur (self serviste kullanılmayan Masalar da); uzaktan görünümde yalnız oradaki ekranlar
     for (const n of remoteNav(navFor(mode, { tablesInUse: true, bar, profil }), REMOTE, erisim)) {
       if (n.to === '/yonetim' || !navAllowed(n, can)) continue;
-      out.push({ id: `ekran:${n.to}`, group: 'Ekranlar', label: n.title, icon: <n.icon />, keywords: n.keywords, run: go(n.to) });
+      out.push({ id: `ekran:${n.to}`, group: 'ekran', label: navMetni(n, dil).title, icon: <n.icon />, keywords: n.keywords, run: go(n.to) });
     }
     // Bölümün açıklaması satırda yazılmaz (dar satırda yarım kalırdı), aramada bulunur ("süt" Seçenekler'i bulur)
     for (const s of REMOTE ? [] : visibleSections(can, !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush, profil)) {
       if (out.some((e) => e.id === `ekran:${s.to}`)) continue;
-      out.push({ id: `yonetim:${s.key}`, group: 'Yönetim', label: s.label, icon: <s.icon />, keywords: `${s.keywords ?? ''} ${s.desc}`, run: go(s.to) });
+      out.push({ id: `yonetim:${s.key}`, group: 'yonetim', label: s.label, icon: <s.icon />, keywords: `${s.keywords ?? ''} ${s.desc}`, run: go(s.to) });
     }
     // Sık sorulan sorular (kasada; uzaktan görünümde yok): "yardım", "nasıl" ve sorunun konusu ("iade") da bulur
-    if (!REMOTE) out.push({ id: 'yardim', group: 'Yardım', label: 'Sık sorulan sorular', icon: <CircleQuestionMark />, keywords: 'yardım sss soru nasıl gün sonu iade iptal ikram yazıcı pin bahşiş internet', run: go('/yardim') });
+    if (!REMOTE) out.push({ id: 'yardim', group: 'yardim', label: t('cekmece.sss'), icon: <CircleQuestionMark />, keywords: t('palet.sssAnahtar'), run: go('/yardim') });
     if (can('menu.yonet')) {
-      out.push({ id: 'eylem:urun', group: 'Eylemler', label: 'Yerel ürün ekle', icon: <Plus />, keywords: 'yeni ürün', run: go('/yonetim/menu?urun=yeni') });
+      out.push({ id: 'eylem:urun', group: 'eylem', label: t('urunler.yerelUrunEkle'), icon: <Plus />, keywords: t('palet.urunEkleAnahtar'), run: go('/yonetim/menu?urun=yeni') });
       for (const p of boot.products) {
-        out.push({ id: `urun:${p.id}`, group: 'Ürünler', label: p.name, hint: `${tlShort(p.price)}${p.active ? '' : ' · tükendi'}`, icon: <Coffee />, run: go(`/yonetim/menu?urun=${p.id}`) });
+        out.push({ id: `urun:${p.id}`, group: 'urun', label: p.name, hint: `${tlShort(p.price)}${p.active ? '' : ` · ${t('palet.tukendi')}`}`, icon: <Coffee />, run: go(`/yonetim/menu?urun=${p.id}`) });
       }
     }
     if (can('personel.yonet')) {
-      out.push({ id: 'eylem:personel', group: 'Eylemler', label: 'Personel ekle', icon: <UserPlus />, keywords: 'yeni kullanıcı pin', run: go('/yonetim/personel?kisi=yeni') });
+      out.push({ id: 'eylem:personel', group: 'eylem', label: t('personel.ekle'), icon: <UserPlus />, keywords: t('palet.personelEkleAnahtar'), run: go('/yonetim/personel?kisi=yeni') });
       // Kişi tek kişi ikonuyla ve rolüyle (aynı adlı iki kişi ayrılsın); rolüyle aynı adlı hesapta rol yinelenmez
       for (const u of users.data ?? []) {
-        const role = ROLE_LABELS[u.role];
-        out.push({ id: `kisi:${u.id}`, group: 'Personel', label: u.name, hint: [role !== u.name && role, !u.active && 'kapalı'].filter(Boolean).join(' · '), icon: <UserRound />, run: go(`/yonetim/personel?kisi=${u.id}`) });
+        const rolAnahtari = `rol.${u.role}`;
+        const role = cevirisiVar(dil, rolAnahtari) ? cevir(dil, rolAnahtari) : ROLE_LABELS[u.role];
+        out.push({ id: `kisi:${u.id}`, group: 'kisi', label: u.name, hint: [role !== u.name && role, !u.active && t('palet.kapali')].filter(Boolean).join(' · '), icon: <UserRound />, run: go(`/yonetim/personel?kisi=${u.id}`) });
       }
     }
     // Bar ekranında eylem bu cihazın bar tercihini değiştirir (kullanıcı menüsündeki satır gibi); başka ekranda genel
@@ -125,10 +134,10 @@ function Palette({ onClose }: { onClose: () => void }) {
     const dark = onBar ? barDark : resolveDark(theme, null, window.matchMedia('(prefers-color-scheme: dark)').matches);
     out.push({
       id: 'eylem:tema',
-      group: 'Eylemler',
-      label: onBar ? (dark ? 'Bar ekranını açık yap' : 'Bar ekranını koyu yap') : dark ? 'Açık temaya geç' : 'Koyu temaya geç',
+      group: 'eylem',
+      label: onBar ? (dark ? t('palet.barAcik') : t('palet.barKoyu')) : dark ? t('palet.acikTema') : t('palet.koyuTema'),
       icon: dark ? <Sun /> : <Moon />,
-      keywords: 'tema gece gündüz bar ekranı',
+      keywords: t('palet.temaAnahtar'),
       run: () => {
         onClose();
         if (onBar) setBarTheme(dark ? 'acik' : 'koyu');
@@ -140,10 +149,10 @@ function Palette({ onClose }: { onClose: () => void }) {
     if (!REMOTE || remoteSignOut) {
       out.push({
         id: 'eylem:kilit',
-        group: 'Eylemler',
-        label: REMOTE ? 'Çıkış yap' : 'Ekranı kilitle',
+        group: 'eylem',
+        label: REMOTE ? t('cekmece.cikis') : t('cekmece.kilitle'),
         icon: REMOTE ? <LogOut /> : <Lock />,
-        keywords: REMOTE ? 'oturum kapat' : 'çıkış oturum kullanıcı değiştir',
+        keywords: REMOTE ? t('palet.cikisAnahtar') : t('palet.kilitAnahtar'),
         run: async () => {
           onClose();
           // Kilitlemek sayfadan çıkmaktır: Ayarlarda kaydedilmemiş değişiklik varsa önce sorulur
@@ -155,15 +164,15 @@ function Palette({ onClose }: { onClose: () => void }) {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boot.products, users.data, theme, mode, bar, profil, onBar, barDark, remoteSignOut, erisim]);
+  }, [boot.products, users.data, theme, mode, bar, profil, onBar, barDark, remoteSignOut, erisim, dil]);
 
   const results = useMemo(() => {
     const k = fold(q.trim());
-    if (!k) return entries.filter((e) => e.group !== 'Ürünler' && e.group !== 'Personel');
+    if (!k) return entries.filter((e) => e.group !== 'urun' && e.group !== 'kisi');
     const words = k.split(/\s+/);
     const ranked = entries
       .map((e) => {
-        const hay = fold(`${e.label} ${e.keywords ?? ''} ${e.group}`);
+        const hay = fold(`${e.label} ${e.keywords ?? ''} ${t(`palet.grup.${e.group}`)}`);
         if (!words.every((w) => hay.includes(w))) return null;
         const score = fold(e.label).startsWith(words[0]) ? 0 : 1;
         return { e, score };
@@ -176,7 +185,8 @@ function Palette({ onClose }: { onClose: () => void }) {
     // ekleme sırası kalır
     const order = [...new Set(ranked.map((x) => x.e.group))];
     return ranked.sort((a, b) => order.indexOf(a.e.group) - order.indexOf(b.e.group) || a.score - b.score).map((x) => x.e);
-  }, [entries, q]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, q, dil]);
 
   useEffect(() => setActive(0), [q]);
   useEffect(() => {
@@ -198,7 +208,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     }
   };
 
-  let lastGroup = '';
+  let lastGroup: Grup | '' = '';
   return (
     // Telefonda pencere üstte başlar: ekran klavyesi açıkken sonuçların yarısı altında kalmasın
     <div className="animate-fade fixed inset-0 z-[70] flex items-start justify-center bg-[var(--scrim-soft)] p-3 pt-[min(18vh,140px)] max-sm:px-2 max-sm:pt-[max(0.5rem,env(safe-area-inset-top))]" onPointerDown={(e) => {
@@ -213,7 +223,7 @@ function Palette({ onClose }: { onClose: () => void }) {
         ref={dialog}
         role="dialog"
         aria-modal="true"
-        aria-label="Komut paleti"
+        aria-label={t('palet.ad')}
         onKeyDown={(e) => trapTab(e, dialog.current)}
         // Pano: köşe 18, kenarsız beyaz yüzey, derin yumuşak gölge (gecede saç teli kenar)
         className="animate-in flex max-h-[min(560px,80dvh)] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-transparent bg-surface shadow-[var(--shadow-pop)] dark:border-[var(--admin-border-strong)]"
@@ -227,7 +237,7 @@ function Palette({ onClose }: { onClose: () => void }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKey}
-            placeholder="Ekran, ürün ya da personel ara"
+            placeholder={t('palet.ara')}
             role="combobox"
             aria-expanded="true"
             aria-controls="palette-list"
@@ -237,14 +247,14 @@ function Palette({ onClose }: { onClose: () => void }) {
           {/* Fareyle Esc tuşu (yönetimdeki Ctrl K tuşuyla aynı); dokunmatikte kapatma düğmesi */}
           <kbd className="rounded-md border border-line bg-surface-2 px-1.5 py-px font-sans text-xs text-muted pointer-coarse:hidden">Esc</kbd>
           <Button variant="ghost" size="sm" onClick={onClose} className="-mr-2 hidden pointer-coarse:inline-flex">
-            Vazgeç
+            {t('ui.vazgec')}
           </Button>
         </div>
         <ul ref={list} id="palette-list" role="listbox" className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
           {results.length === 0 && (
             <li role="presentation" className="px-3 py-8 text-center">
-              <p className="text-sm font-medium text-ink">“{q}” için sonuç yok</p>
-              <p className="mt-0.5 text-[13px] text-muted">Ekran, ürün ya da personel adının bir bölümünü yazın</p>
+              <p className="text-sm font-medium text-ink">{parcala(t('palet.sonucYok'), { arama: q })}</p>
+              <p className="mt-0.5 text-[13px] text-muted">{t('palet.sonucYokNot')}</p>
             </li>
           )}
           {results.map((r, i) => {
@@ -252,7 +262,7 @@ function Palette({ onClose }: { onClose: () => void }) {
             lastGroup = r.group;
             return (
               <li key={r.id} role="presentation">
-                {head && <div className="px-2.5 pb-1.5 pt-3 text-xs font-medium text-muted">{r.group}</div>}
+                {head && <div className="px-2.5 pb-1.5 pt-3 text-xs font-medium text-muted">{t(`palet.grup.${r.group}`)}</div>}
                 <div
                   id={`palette-${r.id}`}
                   role="option"

@@ -36,6 +36,8 @@ import { Badge, Card, CARD, EmptyState, PageHeader, SearchField, StatusTabs, Tim
 import { Button } from '@/components/ui/Button';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { get } from '@/lib/api';
+import { cevir } from '@shared/dil';
+import { type Dil, type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { fold } from '@/lib/shell';
 
 interface AuditRow {
@@ -232,8 +234,27 @@ const PREFIX_ICON: Record<string, LucideIcon> = {
 /** Ciro dışı kaydı geri alma tek kod (`item.uncomp`); adı kaydın türünden (ödenmez ve zayi de geri alınır) */
 const UNCOMP_LABEL: Record<string, string> = { ikram: 'İkramı geri alma', odenmez: 'Ödenmezi geri alma', zayi: 'Zayiyi geri alma' };
 
-const actionLabel = (a: Pick<AuditRow, 'action' | 'data'>): string | null =>
+const actionLabelTr = (a: Pick<AuditRow, 'action' | 'data'>): string | null =>
   (a.action === 'item.uncomp' ? UNCOMP_LABEL[a.data?.kind ?? ''] : undefined) ?? ACTION_LABEL[a.action] ?? PREFIX_LABEL[a.action.split('.')[0]] ?? null;
+
+/**
+ * Eylemin adı ekranın dilinde (KS37): Türkçede yukarıdaki listeler, başka dilde sözlükte aynı kodla (`denetim.eylem.`,
+ * `denetim.onek.`, `denetim.geriAlma.`; Türkçeleri bu listelerle aynı). Hangi adın seçildiği iki dilde aynı kuralla
+ */
+function actionLabel(a: Pick<AuditRow, 'action' | 'data'>, dil: Dil): string | null {
+  if (dil === 'tr') return actionLabelTr(a);
+  const kind = a.data?.kind ?? '';
+  const onek = a.action.split('.')[0];
+  const k =
+    a.action === 'item.uncomp' && Object.hasOwn(UNCOMP_LABEL, kind)
+      ? `denetim.geriAlma.${kind}`
+      : Object.hasOwn(ACTION_LABEL, a.action)
+        ? `denetim.eylem.${a.action}`
+        : Object.hasOwn(PREFIX_LABEL, onek)
+          ? `denetim.onek.${onek}`
+          : null;
+  return k ? cevir(dil, k as DilAnahtari) : null;
+}
 
 /**
  * Ayar kaydının iletisi: "Patron ayarları değiştirdi: <adlar>". Adlar tek listeden (`@shared/settings-labels`; sunucu
@@ -260,8 +281,13 @@ function settingsText(a: AuditRow): { text: string; full: string } | null {
   return { full, text: names.length > 4 ? `${head}: ${names.slice(0, 3).join(', ')} ve ${names.length - 3} ayar daha` : full };
 }
 
-/** Denetim kaydı: Innex zaman çizelgesi (§1.5 "Zaman çizelgesi"), önem derecesine göre sayılı sekmeler */
+/**
+ * Denetim kaydı: Innex zaman çizelgesi (§1.5 "Zaman çizelgesi"), önem derecesine göre sayılı sekmeler. Ekran ekranın
+ * dilinde (KS37; sözlükte `denetim.`); kaydın iletisi sunucunun yazdığı veri (Türkçe), olduğu gibi
+ */
 export default function AuditAdmin() {
+  const t = useT();
+  const dil = useDilDegeri();
   const [severity, setSeverity] = useState<'tum' | 'uyari' | 'alarm'>('tum');
   const [q, setQ] = useState('');
   const data = useQuery({ queryKey: ['admin', 'audit'], queryFn: () => get<AuditRow[]>('/admin/audit?severity=tum&limit=300') });
@@ -269,18 +295,18 @@ export default function AuditAdmin() {
   const rows = useMemo(() => {
     const k = fold(q.trim());
     return all.filter(
-      (a) => (severity === 'tum' || a.severity === severity) && (!k || fold(`${a.message} ${settingsText(a)?.full ?? ''} ${actionLabel(a) ?? ''} ${a.action} ${a.userName ?? ''} ${a.approverName ?? ''}`).includes(k)),
+      (a) => (severity === 'tum' || a.severity === severity) && (!k || fold(`${a.message} ${settingsText(a)?.full ?? ''} ${actionLabel(a, dil) ?? ''} ${a.action} ${a.userName ?? ''} ${a.approverName ?? ''}`).includes(k)),
     );
-  }, [all, severity, q]);
+  }, [all, severity, q, dil]);
 
   // Günlere bölünür (İstanbul takvim günü): gün başlıkta bir kez ("Bugün", "Dün", "1 Kasım 2026 Pazar"), satırda yalnız saat
   const today = istanbulParts(Date.now()).date;
-  const dayName = (d: string) => (d === today ? 'Bugün' : d === addDays(today, -1) ? 'Dün' : fmtDateLong(d));
+  const dayName = (d: string) => (d === today ? t('denetim.bugun') : d === addDays(today, -1) ? t('denetim.dun') : fmtDateLong(d, dil));
   const groups: { day: string; items: TimelineItem[] }[] = [];
   for (const a of rows) {
     const st = settingsText(a);
     // Kim ve ne, tek sakin satırda: "Kasa · Hesap yazdırma · onaylayan Müdür"; ileti kişinin adıyla başlıyorsa ad yinelenmez
-    const meta = [a.userName && !a.message.startsWith(`${a.userName} `) ? a.userName : null, actionLabel(a), a.approverName && `onaylayan ${a.approverName}`].filter(Boolean).join(' · ');
+    const meta = [a.userName && !a.message.startsWith(`${a.userName} `) ? a.userName : null, actionLabel(a, dil), a.approverName && t('denetim.onaylayan', { ad: a.approverName })].filter(Boolean).join(' · ');
     const Topic = PREFIX_ICON[a.action.split('.')[0]] ?? Info;
     const item: TimelineItem = {
       key: String(a.id),
@@ -310,26 +336,26 @@ export default function AuditAdmin() {
 
   return (
     <>
-      <PageHeader title="Denetim kaydı" description="İptal, ikram, indirim, kasa hareketi, gün sonu ve ayar izi; son 300 kayıt" />
+      <PageHeader title={t('denetim.baslik')} description={t('denetim.aciklama')} />
       <StatusTabs
-        label="Önem"
+        label={t('denetim.onem')}
         value={severity}
         onChange={setSeverity}
         tabs={[
-          { value: 'tum', label: 'Tümü', count: all.length },
-          { value: 'uyari', label: 'Uyarı', count: all.filter((a) => a.severity === 'uyari').length },
-          { value: 'alarm', label: 'Alarm', count: all.filter((a) => a.severity === 'alarm').length },
+          { value: 'tum', label: t('denetim.tumu'), count: all.length },
+          { value: 'uyari', label: t('denetim.uyari'), count: all.filter((a) => a.severity === 'uyari').length },
+          { value: 'alarm', label: t('denetim.alarm'), count: all.filter((a) => a.severity === 'alarm').length },
         ]}
       />
       <div className="mb-3 flex items-center gap-2">
-        <SearchField value={q} onChange={setQ} placeholder="Kayıt, işlem ya da kişi" label="Denetim kaydında ara" />
+        <SearchField value={q} onChange={setQ} placeholder={t('denetim.ara')} label={t('denetim.araEtiket')} />
       </div>
       {data.isPending ? (
         <Card>
           <ListSkeleton rows={6} className="p-0" />
         </Card>
       ) : data.isError && !data.data ? (
-        <ErrorState className={CARD} title="Denetim kaydı alınamadı" error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
+        <ErrorState className={CARD} title={t('denetim.alinamadi')} error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
       ) : groups.length ? (
         <Card bodyClassName="[&_ol>li]:pb-4">
           <div className="space-y-6">
@@ -339,7 +365,7 @@ export default function AuditAdmin() {
                 <h2 className="mb-3 flex items-center gap-3 text-[13px] font-semibold text-[var(--admin-text-soft)]">
                   <span className="shrink-0">{dayName(g.day)}</span>
                   <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-[var(--admin-divider)]" />
-                  <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--admin-text-mute)]">{g.items.length} kayıt</span>
+                  <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--admin-text-mute)]">{parcala(t('denetim.kayitSayisi'), { sayi: g.items.length })}</span>
                 </h2>
                 <Timeline items={g.items} />
               </section>
@@ -347,14 +373,14 @@ export default function AuditAdmin() {
           </div>
         </Card>
       ) : all.length === 0 ? (
-        <EmptyState icon={<ClipboardList />} title="Henüz kayıt yok">
-          İptal, ikram, indirim, kasa hareketi ve gün sonu yapıldıkça burada listelenir
+        <EmptyState icon={<ClipboardList />} title={t('denetim.bos')}>
+          {t('denetim.bosNot')}
         </EmptyState>
       ) : query ? (
         // Sonuçsuz arama: boş fincan tabağı ve aranan söz (Ürünler'deki gibi)
         <EmptyState
           art="arama"
-          title={`“${query}” ile eşleşen kayıt yok`}
+          title={t('denetim.eslesenYok', { arama: query })}
           action={
             <Button
               onClick={() => {
@@ -362,16 +388,16 @@ export default function AuditAdmin() {
                 setSeverity('tum');
               }}
             >
-              Süzgeci temizle
+              {t('denetim.suzgeciTemizle')}
             </Button>
           }
         >
-          Başka bir kelime deneyin ya da süzgeci temizleyin
+          {t('denetim.eslesenYokNot')}
         </EmptyState>
       ) : (
         // Boş Uyarı ya da Alarm sekmesi iyi haberdir: hata gibi görünmez (Genel bakış'taki "Her şey yolunda" çizimi)
-        <EmptyState art="favori" title={severity === 'alarm' ? 'Alarm yok' : 'Uyarı yok'}>
-          Son 300 kayıtta {severity === 'alarm' ? 'alarm' : 'uyarı'} düşmedi
+        <EmptyState art="favori" title={severity === 'alarm' ? t('denetim.alarmYok') : t('denetim.uyariYok')}>
+          {parcala(t('denetim.dusmedi'), { tur: severity === 'alarm' ? t('denetim.tur.alarm') : t('denetim.tur.uyari') })}
         </EmptyState>
       )}
     </>

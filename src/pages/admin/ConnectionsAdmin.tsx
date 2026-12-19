@@ -2,12 +2,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardPaste, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { type ChangeEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { checkConnValue, CLOUD_KEY_GROUPS, CONN_GROUPS, type ConnGroup, connField, parseEnvLines } from '@shared/baglanti';
+import { alanAdi, alanIpucu, checkConnValue, CLOUD_KEY_GROUPS, CONN_GROUPS, type ConnGroup, connField, grupAciklamasi, grupAdi, parseEnvLines } from '@shared/baglanti';
+import { cevir, type Dil } from '@shared/dil';
 import { PANEL_ADI, PANEL_PLATFORMLARI, type PanelGorunumu, type PanelPlatform, panelDurumMetni, type PanelTonu } from '@shared/platform-panel';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { baglantiAcik, kapiAcik } from '@shared/profil-ekranlari';
-import { SUBE_YOK_METNI } from '@shared/sube';
-import { fmtDateTime, fmtTime } from '@shared/time';
+import { fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, Textarea } from '@/components/ui/Field';
@@ -17,7 +17,9 @@ import { Badge, Card, CARD, CODE, PageHeader } from '@/components/admin/ui';
 import { errorMessage, get, post, put } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
+import { parcala, useDilDegeri, useT } from '@/lib/dil';
 import { useProfil } from '@/lib/profilKapisi';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
 
 /** Sunucunun görünümü (server/lib/ayar-dosyasi.ts `connectionView`): gizli alanın değeri hiç gelmez */
@@ -60,23 +62,23 @@ interface SubeAnahtari {
   ad: string | null;
 }
 
-/** AsilPOS Uzaktan kartında şube anahtarının durumu; boşsa satır yok (ortak anahtar, eskisi gibi) */
-function subeAnahtariLine(s: SubeAnahtari | undefined): string | null {
+/** AsilPOS Uzaktan kartında şube anahtarının durumu; boşsa satır yok (ortak anahtar, eskisi gibi). Ekranın dilinde (KS37) */
+export function subeAnahtariLine(s: SubeAnahtari | undefined, dil: Dil = 'tr'): string | null {
   if (!s || s.durum === 'yok') return null;
-  const ad = s.ad ?? 'ASILPOS_CLOUD_SECRET_<ŞUBE>';
+  const ad = s.ad ?? cevir(dil, 'baglanti.subeAnahtari.varsayilanAd');
   switch (s.durum) {
     case 'subesiz':
-      return 'Şube anahtarı kullanılmıyor: kasanın şubesi belli değil (Ayarlar ve yedek › Şube kimliği)';
+      return cevir(dil, 'baglanti.subeAnahtari.subesiz');
     case 'kisa':
-      return 'Şube anahtarı kullanılmıyor: en az 32 karakter olmalı';
+      return cevir(dil, 'baglanti.subeAnahtari.kisa');
     case 'ortakla-ayni':
-      return `Şube anahtarı ortak anahtarla aynı, kullanılmıyor: Vercel'deki ${ad} değerini yazın`;
+      return cevir(dil, 'baglanti.subeAnahtari.ortaklaAyni', { ad });
     case 'bulutta-yok':
-      return `Şube anahtarı bulutta yok ya da farklı (Vercel'de ${ad}): şimdilik ortak anahtar kullanılıyor`;
+      return cevir(dil, 'baglanti.subeAnahtari.buluttaYok', { ad });
     case 'kullaniliyor':
-      return `Şube anahtarı kullanılıyor (Vercel'de ${ad})`;
+      return cevir(dil, 'baglanti.subeAnahtari.kullaniliyor', { ad });
     default:
-      return `Şube anahtarı tanımlı (Vercel'de ${ad}); ilk gönderimde denenir`;
+      return cevir(dil, 'baglanti.subeAnahtari.denenmedi', { ad });
   }
 }
 
@@ -85,18 +87,22 @@ const QUERY = ['admin', 'baglanti'] as const;
 /** Satırın kartı (CONN_GROUPS kimliği); bilinmeyen anahtarda boş */
 const grupOf = (key: string) => CONN_GROUPS.find((g) => g.fields.some((f) => f.key === key))?.id ?? '';
 
+/** Başlığın açıklamasındaki parçalar (`baglanti.parca.<ad>` ve ilgi ekli `<ad>Ilgi`) */
+type Parca = 'panel' | 'uzaktan' | 'site' | 'token' | 'platform';
+
 /**
- * Başlığın açıklaması: "a, b ve c'nin adresleri ve gizli kodları"; ilgi eki yalnız sonuncuda (boş öğeler atlanır). Her öğe
- * [ad, ilgi ekli ad]
+ * Başlığın açıklaması: "a, b ve c'nin adresleri ve gizli kodları"; ilgi eki yalnız sonuncuda (boş öğeler atlanır).
+ * İngilizcede "Addresses and secret codes for a, b and c"
  */
-function adresMetni(parcalar: ([string, string] | false)[]): string {
-  const p = parcalar.filter((x): x is [string, string] => !!x);
-  const son = p[p.length - 1]![1];
-  return `${p.length < 2 ? son : `${p.slice(0, -1).map((x) => x[0]).join(', ')} ve ${son}`} adresleri ve gizli kodları`;
+export function adresMetni(parcalar: (Parca | false)[], dil: Dil = 'tr'): string {
+  const p = parcalar.filter((x): x is Parca => !!x);
+  const son = cevir(dil, `baglanti.parca.${p[p.length - 1]!}Ilgi`);
+  const liste = p.length < 2 ? son : cevir(dil, 'baglanti.ikili', { liste: p.slice(0, -1).map((x) => cevir(dil, `baglanti.parca.${x}`)).join(', '), son });
+  return cevir(dil, 'baglanti.aciklama', { liste });
 }
 
 /** Kaydedince ne olur: Windows kurulumunda bekçi yeniden başlatır, değilse elle */
-const savedText = (v: ConnView) => (v.restart === 'otomatik' ? 'Kaydedildi; AsilPOS yeni bilgilerle yeniden başlıyor' : 'Kaydedildi; sunucu yeniden başlatılınca geçerli olur');
+const savedText = (v: ConnView, dil: Dil) => cevir(dil, v.restart === 'otomatik' ? 'baglanti.kaydedildiOto' : 'baglanti.kaydedildiElle');
 
 /**
  * Bir bağlantının kartı (lafmaliyet, Uzaktan, site...): adres ve kimlik alanları değeriyle, gizli anahtarlar boş gelir
@@ -104,9 +110,9 @@ const savedText = (v: ConnView) => (v.restart === 'otomatik' ? 'Kaydedildi; Asil
  * silmek satırı kaldırır. "Bağlantıyı kaldır" kartın bütün satırlarını siler
  */
 /** Platform kartında şube: Vercel'de bu şubenin anahtarları hangi adla girilir (yalnız ad, değer değil) */
-function subeLine(groupId: string, bulut: ConnView['bulut']): string {
-  if (!bulut?.sube) return 'Şube kimliği geçersiz: buluttan anahtar gelmez (Ayarlar ve yedek › Şube kimliği)';
-  return `Şube: ${bulut.sube} · Vercel'de ${groupId.toUpperCase()}_${bulut.sube}_… adıyla`;
+function subeLine(groupId: string, bulut: ConnView['bulut'], dil: Dil): string {
+  if (!bulut?.sube) return cevir(dil, 'baglanti.subeGecersiz');
+  return cevir(dil, 'baglanti.subeSatiri', { sube: bulut.sube, onek: groupId.toUpperCase() });
 }
 
 /** Asil yönetim panelinin adı (kaynak satırı; Şube ayarları › Paket servis bağlantıları'ndan girilir) */
@@ -140,23 +146,24 @@ interface PanelPull {
  * alımın saati. Hiçbiri yoksa "Bu şubede tanımlı değil" yalnız bu şube için son çekim başarılıysa
  * (Marina'da Trendyol yok); hiç çekilmediyse, son çekim olmadıysa, Uzaktan kurulu değilse ya da şube geçersizse nedeni yazar
  */
-export function cloudLine(state: FieldState[], bulut: ConnView['bulut']): string {
+export function cloudLine(state: FieldState[], bulut: ConnView['bulut'], dil: Dil = 'tr'): string {
   const fromPanel = state.some((s) => s.source === 'panel');
   const fromCloud = state.some((s) => s.source === 'bulut');
   const fromLocal = state.some((s) => s.source === 'yerel');
   const error = bulut?.ok === false && bulut.error ? bulut.error : null;
   const line = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
-  if (fromPanel) return line(fromLocal ? `Kaynak: ${PANEL_KAYNAGI} ve yerel` : `Kaynak: ${PANEL_KAYNAGI}`, bulut?.panelAt ? `son alım ${fmtTime(bulut.panelAt)}` : null);
+  const c = (k: Parameters<typeof cevir>[1], saat?: number) => cevir(dil, k, saat === undefined ? undefined : { saat: fmtTime(saat) });
+  if (fromPanel) return line(c(fromLocal ? 'baglanti.kaynak.panelYerel' : 'baglanti.kaynak.panel'), bulut?.panelAt ? c('baglanti.sonAlim', bulut.panelAt) : null);
   if (fromCloud || fromLocal) {
-    const source = fromCloud && fromLocal ? 'Kaynak: bulut ve yerel' : fromCloud ? 'Kaynak: bulut' : 'Kaynak: yerel';
-    const at = !bulut?.uzaktan ? 'AsilPOS Uzaktan kurulu değil' : bulut.at ? `son çekim ${fmtTime(bulut.at)}` : 'buluttan henüz çekilmedi';
+    const source = c(fromCloud && fromLocal ? 'baglanti.kaynak.bulutYerel' : fromCloud ? 'baglanti.kaynak.bulut' : 'baglanti.kaynak.yerel');
+    const at = !bulut?.uzaktan ? c('baglanti.uzaktanKuruluDegil') : bulut.at ? c('baglanti.sonCekim', bulut.at) : c('baglanti.henuzCekilmediKucuk');
     return line(source, at, error);
   }
-  if (!bulut?.uzaktan) return 'Tanımlı değil · AsilPOS Uzaktan kurulu değil, buluttan anahtar gelmez';
-  if (!bulut.sube) return 'Tanımlı değil · şube kimliği geçersiz';
-  if (!bulut.at) return line(bulut.ok === false ? 'Buluttan çekilemedi' : 'Buluttan henüz çekilmedi', error);
-  if (bulut.ok === false) return line('Son çekim olmadı', `son başarılı çekim ${fmtTime(bulut.at)}`, error);
-  return `Bu şubede tanımlı değil · son çekim ${fmtTime(bulut.at)}`;
+  if (!bulut?.uzaktan) return c('baglanti.tanimsizUzaktanYok');
+  if (!bulut.sube) return c('baglanti.tanimsizSubeGecersiz');
+  if (!bulut.at) return line(c(bulut.ok === false ? 'baglanti.buluttanCekilemedi' : 'baglanti.buluttanHenuzCekilmedi'), error);
+  if (bulut.ok === false) return line(c('baglanti.sonCekimOlmadi'), c('baglanti.sonBasariliCekim', bulut.at), error);
+  return c('baglanti.buSubedeYok', bulut.at);
 }
 
 function GroupCard({
@@ -177,6 +184,9 @@ function GroupCard({
   /** Yalnız patronda ve kasa panele bağlıyken: "Panelden şimdi al" */
   pull?: PanelPull;
 }) {
+  const t = useT();
+  const dil = useDilDegeri();
+  const baslik = grupAdi(group, dil);
   const cloudGroup = CLOUD_KEY_GROUPS.some((g) => g.id === group.id);
   const panelDurumu = (PANEL_PLATFORMLARI as readonly string[]).includes(group.id) ? panelLine(group.id as PanelPlatform, panel) : null;
   const initial = () => Object.fromEntries(group.fields.map((f) => [f.key, f.kind === 'secret' ? '' : (state.find((s) => s.key === f.key)?.value ?? '')]));
@@ -197,7 +207,7 @@ function GroupCard({
     try {
       const v = await put<ConnView & { changed: string[] }>('/admin/baglanti', { values });
       onSaved(v);
-      toast.ok(what === 'clear' ? `${group.title} bağlantısı kaldırıldı` : savedText(v));
+      toast.ok(what === 'clear' ? t('baglanti.kaldirildi', { ad: baslik }) : savedText(v, dil));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -209,8 +219,8 @@ function GroupCard({
     const next: Record<string, string> = {};
     const values: Record<string, string | null> = {};
     for (const f of dirty) {
-      const r = checkConnValue(f, draft[f.key] ?? '');
-      if ('error' in r) next[f.key] = r.error.replace(`${f.label}: `, '');
+      const r = checkConnValue(f, draft[f.key] ?? '', dil);
+      if ('error' in r) next[f.key] = r.error.replace(`${alanAdi(f, dil)}: `, '');
       else values[f.key] = r.value;
     }
     setErrors(next);
@@ -220,9 +230,9 @@ function GroupCard({
   const clear = async () => {
     if (busy) return;
     const ok = await confirmDialog({
-      title: `${group.title} bağlantısı kaldırılsın mı`,
-      body: 'Adres ve anahtarlar ayarlar dosyasından silinir; AsilPOS bu sisteme bağlanmaz. Bilgileri yeniden yazarak geri açarsınız',
-      confirmLabel: 'Bağlantıyı kaldır',
+      title: t('baglanti.kaldirSoru', { ad: baslik }),
+      body: t('baglanti.kaldirMetin'),
+      confirmLabel: t('baglanti.kaldir'),
       tone: 'danger',
     });
     if (ok) await send(Object.fromEntries(group.fields.map((f) => [f.key, null])), 'clear');
@@ -230,11 +240,11 @@ function GroupCard({
 
   return (
     <Card
-      title={group.title}
-      subtitle={group.desc}
+      title={baslik}
+      subtitle={grupAciklamasi(group, dil)}
       actions={
         <Badge tone={allSet ? 'success' : anySet ? 'warning' : 'neutral'} dot>
-          {allSet ? 'Tanımlı' : anySet ? 'Eksik' : 'Boş'}
+          {allSet ? t('baglanti.tanimli') : anySet ? t('baglanti.eksik') : t('baglanti.bos')}
         </Badge>
       }
       bodyClassName="space-y-4"
@@ -246,15 +256,15 @@ function GroupCard({
           void save();
         }}
       >
-        {group.id === 'uzaktan' && subeAnahtariLine(bulut?.subeAnahtari) && (
+        {group.id === 'uzaktan' && subeAnahtariLine(bulut?.subeAnahtari, dil) && (
           <p data-sube-anahtari className="text-[13px] text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">
-            {subeAnahtariLine(bulut?.subeAnahtari)}
+            {subeAnahtariLine(bulut?.subeAnahtari, dil)}
           </p>
         )}
         {cloudGroup && (
           <div className="space-y-0.5 text-[13px] text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">
-            <p data-bulut-sube>{subeLine(group.id, bulut)}</p>
-            <p data-bulut-kaynak>{cloudLine(state, bulut)}</p>
+            <p data-bulut-sube>{subeLine(group.id, bulut, dil)}</p>
+            <p data-bulut-kaynak>{cloudLine(state, bulut, dil)}</p>
             {panelDurumu && (
               <p data-panel-durum className={cn(PANEL_TON[panelDurumu.ton])}>
                 {panelDurumu.metin}
@@ -266,9 +276,9 @@ function GroupCard({
           // Sahibin panelde girdiği anahtar 10 dakikayı beklemeden alınır; iki kartta aynı düğme (tek soru)
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Button size="sm" icon={<RefreshCw className="size-4" />} loading={pull.busy} disabled={pull.waiting && !pull.busy} onClick={pull.run} data-panelden-al>
-              Panelden şimdi al
+              {t('baglanti.paneldenAl')}
             </Button>
-            <span className="text-xs text-[var(--admin-text-mute)]">{pull.waiting && !pull.busy ? 'Yarım dakikada bir alınır' : `${PANEL_ADI}nde girilen anahtarları beklemeden alır ve bağlantıyı sınar`}</span>
+            <span className="text-xs text-[var(--admin-text-mute)]">{pull.waiting && !pull.busy ? t('baglanti.yarimDakika') : t('baglanti.paneldenAlIpucu')}</span>
           </div>
         )}
         {group.fields.map((f) => {
@@ -276,7 +286,7 @@ function GroupCard({
           const secret = f.kind === 'secret';
           const cloud = st?.source === 'bulut' || st?.source === 'panel';
           return (
-            <Field key={f.key} label={f.label} hint={f.hint} error={errors[f.key] ?? null}>
+            <Field key={f.key} label={alanAdi(f, dil)} hint={alanIpucu(f, dil)} error={errors[f.key] ?? null}>
               {(() => {
                 const common = {
                   name: f.key,
@@ -286,15 +296,15 @@ function GroupCard({
                     if (errors[f.key]) setErrors({ ...errors, [f.key]: '' });
                   },
                   disabled: !editable || !!busy,
-                  placeholder: cloud ? (st?.source === 'panel' ? 'Panelden · tanımlı' : 'Buluttan · tanımlı') : secret ? (st?.set ? 'Tanımlı · değiştirmek için yazın' : 'Tanımlı değil') : (f.placeholder ?? ''),
+                  placeholder: cloud ? (st?.source === 'panel' ? t('baglanti.paneldenTanimli') : t('baglanti.buluttanTanimli')) : secret ? (st?.set ? t('baglanti.tanimliDegistir') : t('baglanti.tanimliDegil')) : (f.placeholder ?? ''),
                   autoCapitalize: 'none',
                   spellCheck: false,
                   className: 'font-mono text-[13px]',
                 };
                 // Gizli alan (anahtar, parola): şifre kutusu; gizliyken değerin karakterleri sayfaya yazılmaz
-                const noun = /parola/i.test(f.label) ? 'Parolayı' : 'Anahtarı';
+                const parola = /parola/i.test(f.label);
                 return secret ? (
-                  <PasswordInput {...common} autoComplete="new-password" showLabel={`${noun} göster`} hideLabel={`${noun} gizle`} />
+                  <PasswordInput {...common} autoComplete="new-password" showLabel={t(parola ? 'baglanti.parolayiGoster' : 'baglanti.anahtariGoster')} hideLabel={t(parola ? 'baglanti.parolayiGizle' : 'baglanti.anahtariGizle')} />
                 ) : (
                   <Input {...common} type={f.kind === 'url' ? 'url' : 'text'} autoComplete="off" />
                 );
@@ -305,11 +315,11 @@ function GroupCard({
         {editable && (
           <div className="flex flex-wrap gap-2 border-t border-[var(--admin-divider)] pt-4 max-sm:[&>*]:grow">
             <Button type="submit" variant="primary" icon={<Save className="size-4" />} loading={busy === 'save'} disabled={!dirty.length || (!!busy && busy !== 'save')}>
-              Kaydet
+              {t('baglanti.kaydet')}
             </Button>
             {anySet && (
               <Button variant="dangerGhost" icon={<Trash2 className="size-4" />} loading={busy === 'clear'} disabled={!!busy && busy !== 'clear'} onClick={() => void clear()}>
-                Bağlantıyı kaldır
+                {t('baglanti.kaldir')}
               </Button>
             )}
           </div>
@@ -320,12 +330,13 @@ function GroupCard({
 }
 
 /** Şube kurulumu kartının rozeti: kuruldu, kalıcı hata, yeniden denenecek, kod bekliyor ya da elle kurulan kasa */
-function kurulumBadge(k: KurulumView): { tone: 'success' | 'danger' | 'warning' | 'neutral'; text: string } {
-  if (k.durum?.ok) return { tone: 'success', text: 'Kuruldu' };
-  if (k.durum && k.durum.kalici) return { tone: 'danger', text: 'Kurulamadı' };
-  if (k.durum) return { tone: 'warning', text: 'Yeniden denenecek' };
-  if (k.kodBekliyor) return { tone: 'warning', text: 'Bekliyor' };
-  return k.sube ? { tone: 'neutral', text: 'Elle kuruldu' } : { tone: 'warning', text: 'Şube yok' };
+function kurulumBadge(k: KurulumView, dil: Dil): { tone: 'success' | 'danger' | 'warning' | 'neutral'; text: string } {
+  const c = (a: Parameters<typeof cevir>[1]) => cevir(dil, a);
+  if (k.durum?.ok) return { tone: 'success', text: c('baglanti.kurulum.kuruldu') };
+  if (k.durum && k.durum.kalici) return { tone: 'danger', text: c('baglanti.kurulum.kurulamadi') };
+  if (k.durum) return { tone: 'warning', text: c('baglanti.kurulum.yenidenDenenecek') };
+  if (k.kodBekliyor) return { tone: 'warning', text: c('baglanti.kurulum.bekliyor') };
+  return k.sube ? { tone: 'neutral', text: c('baglanti.kurulum.elle') } : { tone: 'warning', text: c('baglanti.kurulum.subeYok') };
 }
 
 /**
@@ -334,12 +345,14 @@ function kurulumBadge(k: KurulumView): { tone: 'success' | 'danger' | 'warning' 
  * anahtar görünmez, yazılacak bir şey yok
  */
 function KurulumCard({ k }: { k: KurulumView }) {
-  const badge = kurulumBadge(k);
+  const t = useT();
+  const dil = useDilDegeri();
+  const badge = kurulumBadge(k, dil);
   const d = k.durum;
   return (
     <Card
-      title="Şube kurulumu"
-      subtitle="Asil yönetim panelinin şubeye özel kurulum bağlantısı: şube ve bağlantılar kendiliğinden gelir"
+      title={t('baglanti.kurulum.baslik')}
+      subtitle={t('baglanti.kurulum.altBaslik')}
       actions={
         <Badge tone={badge.tone} dot>
           {badge.text}
@@ -347,24 +360,24 @@ function KurulumCard({ k }: { k: KurulumView }) {
       }
       bodyClassName="space-y-3 text-sm [overflow-wrap:anywhere]"
     >
-      <p data-kurulum-sube>{k.sube ? `Şube: ${k.subeAdi ?? k.sube} (${k.sube})` : SUBE_YOK_METNI}</p>
+      <p data-kurulum-sube>{k.sube ? t('baglanti.kurulum.sube', { ad: k.subeAdi ?? k.sube, sube: k.sube }) : t('ayarlar.sube.yok')}</p>
       {d?.ok && d.sube && (
         <p className="text-[var(--admin-text-soft)]" data-kurulum-durum>
-          Asil yönetim panelinden kuruldu: {d.sube.ad} ({d.sube.id}) · {fmtDateTime(d.at)}
+          {t('baglanti.kurulum.paneldenKuruldu', { ad: d.sube.ad, sube: d.sube.id, zaman: tarihSaat(d.at, dil) })}
         </p>
       )}
       {d && !d.ok && (
-        <Notice tone={d.kalici ? 'danger' : 'warn'} title={d.kalici ? 'Kurulum yapılamadı' : 'Kurulum henüz yapılamadı'} className="text-[13px]">
+        <Notice tone={d.kalici ? 'danger' : 'warn'} title={d.kalici ? t('baglanti.kurulum.yapilamadi') : t('baglanti.kurulum.henuzYapilamadi')} className="text-[13px]">
           <span data-kurulum-hata>
-            {d.hata ?? 'Bilinmeyen hata'} · son deneme {fmtDateTime(d.at)}
-            {d.kalici ? '' : '; kod durdukça 5 dakikada bir yeniden denenir'}
+            {t('baglanti.kurulum.hataSatiri', { hata: d.hata ?? t('baglanti.kurulum.bilinmeyenHata'), zaman: tarihSaat(d.at, dil) })}
+            {d.kalici ? '' : t('baglanti.kurulum.yenidenDenenir')}
           </span>
         </Notice>
       )}
-      {!d && k.kodBekliyor && <p className="text-[var(--admin-text-soft)]">Kurulum kodu Asil yönetim paneline verilmeyi bekliyor: AsilPOS açılınca ve 5 dakikada bir denenir</p>}
-      {!d && !k.kodBekliyor && <p className="text-[var(--admin-text-soft)]">Bu kasa Asil yönetim panelinin kurulum bağlantısıyla kurulmadı; şube Ayarlar ve yedek › Şube kimliği’nden</p>}
+      {!d && k.kodBekliyor && <p className="text-[var(--admin-text-soft)]">{t('baglanti.kurulum.kodBekliyor')}</p>}
+      {!d && !k.kodBekliyor && <p className="text-[var(--admin-text-soft)]">{t('baglanti.kurulum.elleKurulan')}</p>}
       {k.merkezUyarisi && (
-        <Notice tone="warn" title="Merkez kapalı" className="text-[13px]">
+        <Notice tone="warn" title={t('baglanti.kurulum.merkezKapali')} className="text-[13px]">
           {k.merkezUyarisi}
         </Notice>
       )}
@@ -377,6 +390,8 @@ function KurulumCard({ k }: { k: KurulumView }) {
  * ayarlar dosyasına, Pavo'nun adresi ve seri no'su yazarkasa ayarına gider; bilinmeyenler söylenir, yazılmaz
  */
 function PasteCard({ onSaved }: { onSaved: (v: ConnView) => void }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -396,14 +411,14 @@ function PasteCard({ onSaved }: { onSaved: (v: ConnView) => void }) {
     const bad: string[] = [];
     for (const [key, raw] of Object.entries(rest)) {
       if (key.startsWith('PAVO_') || kullanilmayan.includes(key)) continue;
-      const r = checkConnValue(connField(key)!, raw);
+      const r = checkConnValue(connField(key)!, raw, dil);
       if ('error' in r) bad.push(r.error);
       else if (r.value != null) conn[key] = r.value;
     }
     if (bad.length) return setNote({ tone: 'danger', text: bad.join(' · ') });
     const pavo = PAVO_URL && PAVO_SERIAL;
     if (!Object.keys(conn).length && !pavo)
-      return setNote({ tone: later.length ? 'info' : 'danger', text: later.length ? `Yalnız deneme bittikten sonra girilecek satırlar var (${later.join(', ')}); şimdi yazılmadı` : 'Tanınan bir satır yok; satırlar ANAHTAR=değer biçiminde olmalı' });
+      return setNote({ tone: later.length ? 'info' : 'danger', text: later.length ? t('baglanti.yapistir.sonraGirilecek', { liste: later.join(', ') }) : t('baglanti.yapistir.taninanYok') });
     setBusy(true);
     setNote(null);
     try {
@@ -411,18 +426,18 @@ function PasteCard({ onSaved }: { onSaved: (v: ConnView) => void }) {
       if (pavo) {
         await put('/okc/pavo', { address: PAVO_URL, serial: PAVO_SERIAL });
         void qc.invalidateQueries({ queryKey: ['okc'] });
-        done.push('Pavo cihazı');
+        done.push(t('baglanti.yapistir.pavo'));
       }
       if (Object.keys(conn).length) {
         const v = await put<ConnView & { changed: string[] }>('/admin/baglanti', { values: conn });
         onSaved(v);
-        done.push(`${v.changed.length} bilgi`);
+        done.push(t('baglanti.yapistir.bilgi', { sayi: v.changed.length }));
       }
       setText('');
-      toast.ok(`${done.join(' ve ')} kaydedildi`);
+      toast.ok(t('baglanti.yapistir.kaydedildi', { liste: done.length > 1 ? t('baglanti.ikili', { liste: done[0]!, son: done[1]! }) : done[0]! }));
       const skipped = [
-        later.length ? `Deneme bittikten sonra girilecekler şimdi yazılmadı: ${later.join(', ')}` : '',
-        unknown.length ? `Tanınmayan satırlar yazılmadı: ${unknown.join(', ')}` : '',
+        later.length ? t('baglanti.yapistir.sonraYazilmadi', { liste: later.join(', ') }) : '',
+        unknown.length ? t('baglanti.yapistir.taninmayan', { liste: unknown.join(', ') }) : '',
       ].filter(Boolean);
       if (skipped.length) setNote({ tone: 'info', text: skipped.join(' · ') });
     } catch (e) {
@@ -433,8 +448,8 @@ function PasteCard({ onSaved }: { onSaved: (v: ConnView) => void }) {
   };
 
   return (
-    <Card title="Hazır satırları yapıştır" subtitle="Size verilen ayar satırlarını (LAFMALIYET_URL=… gibi) olduğu gibi yapıştırın; hepsi tek seferde kaydedilir" bodyClassName="space-y-3">
-      <Field label="Ayar satırları">
+    <Card title={t('baglanti.yapistir.baslik')} subtitle={t('baglanti.yapistir.altBaslik')} bodyClassName="space-y-3">
+      <Field label={t('baglanti.yapistir.etiket')}>
         <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} spellCheck={false} autoCapitalize="none" placeholder={'LAFMALIYET_URL=https://…\nLAFMALIYET_SYNC_SECRET=…'} className="font-mono text-[13px]" />
       </Field>
       {note && (
@@ -444,7 +459,7 @@ function PasteCard({ onSaved }: { onSaved: (v: ConnView) => void }) {
       )}
       <div className="flex max-sm:[&>*]:grow">
         <Button icon={<ClipboardPaste className="size-4" />} loading={busy} disabled={!text.trim()} onClick={() => void apply()}>
-          Satırları kaydet
+          {t('baglanti.yapistir.kaydet')}
         </Button>
       </div>
     </Card>
@@ -457,6 +472,8 @@ function PasteCard({ onSaved }: { onSaved: (v: ConnView) => void }) {
  * bilgilerle açar, ekran o sırada durumu yoklar. Görme ayar yetkisiyle, yazma yalnız patron
  */
 export default function ConnectionsAdmin() {
+  const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const me = useAuth((s) => s.me);
   const q = useQuery({
@@ -471,8 +488,9 @@ export default function ConnectionsAdmin() {
   useEffect(() => {
     if (waiting && d && !d.pending) {
       setWaiting(false);
-      toast.ok('AsilPOS yeni bilgilerle açıldı');
+      toast.ok(t('baglanti.acildi'));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting, d]);
 
   const onSaved = (v: ConnView) => {
@@ -504,7 +522,7 @@ export default function ConnectionsAdmin() {
         const line = panelLine(p, v.panel);
         return line ? `${PLATFORM_LABEL[p]}: ${line.metin}` : null;
       }).filter(Boolean);
-      toast.ok(lines.length ? `Panelden alındı. ${lines.join(' · ')}` : `Panelden alındı; ${PANEL_ADI}nde bu şube için paket servis anahtarı yok`);
+      toast.ok(lines.length ? t('baglanti.paneldenAlindi', { liste: lines.join(' · ') }) : t('baglanti.paneldenAlindiYok'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -520,23 +538,17 @@ export default function ConnectionsAdmin() {
   const groups = CONN_GROUPS.filter((g) => (g.id === 'site' ? site : baglantiAcik(g.id, profil)));
   const token = baglantiAcik('tokenx', profil);
   const platform = ['yemeksepeti', 'getir', 'trendyol'].some((g) => baglantiAcik(g, profil));
-  const aciklama = adresMetni([
-    ['Asil yönetim paneli', 'Asil yönetim panelinin'],
-    ['AsilPOS Uzaktan', 'AsilPOS Uzaktan’ın'],
-    site && ['site', 'sitenin'],
-    token && ['Token', 'Token’ın'],
-    platform && ['paket platformları', 'paket platformlarının'],
-  ]);
-  const header = <PageHeader title="Bağlantı bilgileri" description={aciklama} />;
+  const aciklama = adresMetni(['panel', 'uzaktan', site && 'site', token && 'token', platform && 'platform'], dil);
+  const header = <PageHeader title={t('baglanti.baslik')} description={aciklama} />;
 
   if (!d)
     return (
       <div className="space-y-4">
         {header}
         {q.isError ? (
-          <ErrorState className={CARD} title="Bağlantı bilgileri alınamadı" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+          <ErrorState className={CARD} title={t('baglanti.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
         ) : (
-          <div role="status" aria-label="Yükleniyor…" className="grid items-start gap-4 lg:grid-cols-2">
+          <div role="status" aria-label={t('baglanti.yukleniyor')} className="grid items-start gap-4 lg:grid-cols-2">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-56 rounded-[var(--r-card)]" />
             ))}
@@ -550,23 +562,29 @@ export default function ConnectionsAdmin() {
     <div className="space-y-4">
       {header}
       {!d.available && (
-        <Notice tone="info" title="Bu kurulumda bilgiler ayarlar dosyasından girilir">
-          Panelden yazma Windows kurulumunda açıktır. Bu sunucuda bilgiler <code className={CODE}>.env</code> dosyasına yazılır, sunucu yeniden başlatılır
+        <Notice tone="info" title={t('baglanti.dosyadanBaslik')}>
+          {parcala(t('baglanti.dosyadanMetin'), { dosya: <code className={CODE}>.env</code> })}
         </Notice>
       )}
       {d.available && d.pending && (
-        <Notice tone={d.restart === 'otomatik' ? 'info' : 'warn'} role="status" title={d.restart === 'otomatik' ? 'AsilPOS yeni bilgilerle yeniden başlıyor' : 'Yeni bilgiler henüz geçerli değil'}>
-          {d.restart === 'otomatik' ? 'Birkaç saniye sürer; tabletler bu sırada bekler, siparişler kaybolmaz' : 'Sunucu yeniden başlatılınca geçerli olur'}
+        <Notice tone={d.restart === 'otomatik' ? 'info' : 'warn'} role="status" title={d.restart === 'otomatik' ? t('baglanti.yenidenBasliyor') : t('baglanti.henuzGecerliDegil')}>
+          {d.restart === 'otomatik' ? t('baglanti.birkacSaniye') : t('baglanti.yenidenBaslatinca')}
         </Notice>
       )}
-      {d.available && !patron && <Notice tone="info">Bilgileri yalnız patron değiştirir; burada tanımlı olup olmadıkları görünür</Notice>}
+      {d.available && !patron && <Notice tone="info">{t('baglanti.yalnizPatron')}</Notice>}
       <p className="text-sm text-muted">
         {yazarkasa && (
           <>
-            Pavo cihazının adresi ve seri numarası <Link to="/yonetim/yazarkasa" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">Yazarkasa POS</Link>’tan girilir.{' '}
+            {parcala(t('baglanti.pavoNotu'), {
+              baglanti: (
+                <Link to="/yonetim/yazarkasa" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">
+                  {t('baglanti.yazarkasaPos')}
+                </Link>
+              ),
+            })}{' '}
           </>
         )}
-        Gizli anahtarlar burada hiç gösterilmez; yalnız tanımlı olup olmadıkları
+        {t('baglanti.gizliNotu')}
       </p>
       {d.kurulum && <KurulumCard k={d.kurulum} />}
       {editable && <PasteCard onSaved={onSaved} />}

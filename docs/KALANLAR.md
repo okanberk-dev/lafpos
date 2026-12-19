@@ -196,16 +196,23 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
    zaten İngilizce, `server/lib/http.ts`; çevrilecek olan kullanıcıya giden ileti); kasa ekranları KS11 … KS14'te;
    Ürünler ekranının geri kalanı ve KP-33 KS25 … KS28'de (çekmecenin kaynak adı, düğmeler, kayıt bildirimi, simgelerin
    erişilebilir adları, liste başlığı, süzgeçler, sayaç); Raporlar (bütün sekmeleri), Genel bakış ve Patron ekranı KS36'da
-   (0.78.1; tarih ve sayı ekranın dilinde; sunucunun yazdığı uyarı, anomali ve kurulum adımı metinleri Türkçe kalır).
+   (0.78.1; tarih ve sayı ekranın dilinde; sunucunun yazdığı uyarı, anomali ve kurulum adımı metinleri Türkçe kalır);
+   Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı, Bağlantı bilgileri, Ağ'ın Telefon bildirimleri kartı, komut
+   paleti, tükendi penceresi ve kasa açılışının 1. ve 2. adımı KS37'de (0.78.2; sunucunun ve betiklerin bilinen Türkçe
+   metinleri, sürüme dönüş, güncelleme, kasa bilgisayarı ve ilk personel, istemcide kalıpla çevrilir, yanıt değişmez).
+   Kalan: Yardım içeriği (K-24), denetim kaydının iletileri ve Patron uyarıları (sunucunun verisi; KP-15 listesinde
+   kalan "raporlar İngilizce › patron/genel" bunlardan), Bağlantı bilgilerinde sunucunun yazdığı kurulum hatası, Merkez
+   uyarısı ve buluttan çekim hatası, güncelleyicinin kurulum uyarısı.
    Kabuk (KS04, 0.68.0): ekranın varsayılan dili şubenin dili;
    açılış, bağlantı, internet, güncelleme ve kabuğun şeritleri İngilizce. Bilerek kalan (Türkçe): `index.html`'de betik
    çalışmadan önce çizilen açılış yazısı ("AsilPOS açılıyor"; `tests/acilis-ekrani.test.ts` işaretlemeyi ve tek satır
-   içi betiği sabitler, React'teki açılış ve hata ekranı İngilizce); komut paleti, tükendi penceresi, gün kapanış
-   hatırlatıcısı, lisans şeridi, site gelen kutusu, kasa asistanı, Yardım içeriği ve yönetimdeki "Denemeyi bitir"
-   penceresi; müşteri ekranı ve çağrı ekranı (işletme adını aynı giriş sorgusundan alır, şube dilini kurmaz);
-   güncelleyicinin kendi hata iletisi (İngilizce ekranda yerine genel metin çıkar); Uzaktan'ın dili (plana göre Türkçe;
-   "Kafeye bağlanılıyor", "Kafenin son durumu alınıyor" ve "Çıkış") ve yönetim ekranları. S-08 kararı Uzaktan'ın mağaza
+   içi betiği sabitler, React'teki açılış ve hata ekranı İngilizce); kasa asistanı, Yardım içeriği; müşteri ekranı ve
+   çağrı ekranı (işletme adını aynı giriş sorgusundan alır, şube dilini kurmaz); güncelleyicinin bilinmeyen hata
+   iletisi (İngilizce ekranda yerine genel metin çıkar; bilinen iletisi KS37'den beri çevrilir); Uzaktan'ın dili
+   (plana göre Türkçe; "Kafeye bağlanılıyor", "Kafenin son durumu alınıyor" ve "Çıkış") ve yönetim ekranları. S-08 kararı Uzaktan'ın mağaza
    ekranlarını da şubenin dilinde istiyor; planda bunun ayrı dilimi yok (öneri: dil dilimlerinden sonra ayrı dilim).
+   Bu listeden çıkanlar: gün kapanış hatırlatıcısı ve lisans şeridi İngilizce (lisans iletisi KS34), yönetimdeki
+   "Denemeyi bitir" penceresi KS34'te; site gelen kutusu mağazada çıkmaz (site ve karaoke yalnız kafede).
    Planda adı geçmeyen bu parçalardan mağazada açık olanların KS07'nin ortak bileşenleriyle birlikte yazılması önerilir;
    Yardım koşullu (K-24, S-08'den sonra). İlk açılışta (şube dili henüz saklanmamışken) giriş ekranı yanıt gelene dek
    bir an Türkçe çizilir; saklanan şube dili bozuksa kayıt silinmez, Türkçe açılır.

@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { tr } from '@shared/dil';
 import { ALAN_ADI, ESKI_URUN_ADI, KURULUM_KLASORU, SUNUCU_GOREVI } from '@shared/eski-adlar';
 
 /**
@@ -22,6 +23,8 @@ import { ALAN_ADI, ESKI_URUN_ADI, KURULUM_KLASORU, SUNUCU_GOREVI } from '@shared
 type Mod = Record<string, any>;
 const root = new URL('../', import.meta.url);
 const K = 'scripts/kasa/windows/kurulum/';
+/** Ağ ekranının kaynağı ve sözlükteki Türkçe metinleri (KS37: ekranın metinleri `ag.` anahtarlarında) */
+const agMetni = () => [read('src/pages/admin/NetworkAdmin.tsx'), ...Object.entries(tr).filter(([k]) => k.startsWith('ag.')).map(([, v]) => v)].join('\n');
 const load = (f: string) => import(/* @vite-ignore */ new URL(`${K}${f}`, root).href) as Promise<Mod>;
 const read = (p: string) => readFileSync(new URL(p, root), 'utf8').replace(/\r\n/g, '\n');
 const between = (s: string, a: string, b: string) => {
@@ -817,14 +820,18 @@ describe('tablet ve telefon: ana ekrana ekleme (kiosku bozmadan)', () => {
       expect(t, ad).not.toContain('Ana ekrana ekle ile uygulama gibi');
       expect(t, ad).toMatch(/Android[’']de[^.]*kısayol/);
     }
-    const ag = read('src/pages/admin/NetworkAdmin.tsx');
+    // Ağ ekranının metinleri sözlükte (KS37, `ag.`): kaynak ve sözlükteki metinleri birlikte
+    const ag = agMetni();
     expect(ag).not.toContain('Chrome menüsünden');
-    expect(ag).toContain('kişi menüsündeki “Ana ekrana ekle” cihaza göre yolu söyler');
+    expect(tr['ag.yerel.okut']).toContain('kişi menüsündeki “Ana ekrana ekle” cihaza göre yolu söyler');
+    expect(ag).toContain("{t('ag.yerel.okut')}");
     // Bakım arası ekrandaki düğmenin adıyla anılır; notlar Alt+F4'ü çıkış diye vermez
     expect(metinler.benioku).not.toContain('Çıkmak için Alt+F4');
     expect(metinler.benioku.replace(/\s+/g, ' ')).toContain('Yönetim › Ağ ve uzaktan erişim › Bu bilgisayar › 15 dakika bakım arası');
-    expect(ag).toContain('<Card title="Bu bilgisayar">');
-    expect(ag).toMatch(/\n\s*15 dakika bakım arası\n/);
+    expect(tr['ag.bilgisayar.baslik']).toBe('Bu bilgisayar');
+    expect(ag).toContain("<Card title={t('ag.bilgisayar.baslik')}>");
+    expect(tr['ag.bakim.ver']).toBe('15 dakika bakım arası');
+    expect(ag).toMatch(/\n\s*\{t\('ag\.bakim\.ver'\)\}\n/);
   });
 
   it('kapatınca kapanır (#195): notlar, kurulum ve ekran "15 saniyede yeniden açılır" demez; güncelleme denetimi koddaki aralıkla', async () => {
@@ -833,7 +840,7 @@ describe('tablet ve telefon: ana ekrana ekleme (kiosku bozmadan)', () => {
       readme: tek(read('README.md')),
       benioku: tek(read(`${K}BENIOKU.txt`)),
       nsi: tek(read(`${K}asilpos.nsi`)),
-      ag: tek(read('src/pages/admin/NetworkAdmin.tsx')),
+      ag: tek(agMetni()),
       bakim: tek(read('server/lib/kasa-bakim.ts')),
       kasa: tek(read('docs/05-KASA-BILGISAYARI.md')),
     };

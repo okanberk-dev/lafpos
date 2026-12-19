@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/Button';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { get } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
+import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
 
 interface HataSatiri {
@@ -21,7 +23,10 @@ interface HataSatiri {
 
 const KAYNAK: Record<HataSatiri['kaynak'], string> = { sunucu: 'Sunucu', surec: 'Program', ekran: 'Ekran' };
 
-/** Destek için düz metin: her satır an, kaynak, yer, ileti ve yığın (kayıtta gövde, PIN ve anahtar yok) */
+/**
+ * Destek için düz metin: her satır an, kaynak, yer, ileti ve yığın (kayıtta gövde, PIN ve anahtar yok). Desteğe giden
+ * metin dışa aktarım gibi hep Türkçe (KS37; ekran ekranın dilinde)
+ */
 function metinOf(satirlar: HataSatiri[]): string {
   return satirlar
     .map((s) => [`${fmtDateTime(s.sonAt)}${s.sayi > 1 ? ` (${s.sayi} kez, ilki ${fmtDateTime(s.at)})` : ''} · ${KAYNAK[s.kaynak]}${s.yer ? ` · ${s.yer}` : ''}`, s.ileti, s.ayrinti ?? ''].filter(Boolean).join('\n'))
@@ -30,23 +35,26 @@ function metinOf(satirlar: HataSatiri[]): string {
 
 /**
  * Yönetim › Hata kaydı (HK1; server/lib/hata-kaydi.ts): kasanın beklenmeyen hataları, en yeni üstte, son 100. Destekle
- * paylaşmak için "Kopyala". Kayıtta istek gövdesi, PIN ve anahtar yok; uzun gizli görünen değerler maskelenmiş
+ * paylaşmak için "Kopyala". Kayıtta istek gövdesi, PIN ve anahtar yok; uzun gizli görünen değerler maskelenmiş. Ekran
+ * ekranın dilinde (KS37; sözlükte `hataKaydi.`); hatanın iletisi ve yığını kaydın kendisi
  */
 export default function HataKaydiAdmin() {
+  const t = useT();
+  const dil = useDilDegeri();
   const q = useQuery({ queryKey: ['admin', 'hata-kaydi'], queryFn: () => get<{ satirlar: HataSatiri[]; son24: number }>('/admin/hata-kaydi'), refetchInterval: 60_000 });
   const satirlar = q.data?.satirlar ?? [];
   const kopyala = async () => {
-    if (await copyText(metinOf(satirlar))) toast.ok('Hata kaydı panoya kopyalandı');
+    if (await copyText(metinOf(satirlar))) toast.ok(t('hataKaydi.kopyalandi'));
   };
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Hata kaydı"
-        description="Kasanın beklenmeyen hataları; destekle paylaşmak için. Satış ve gün sonu bundan etkilenmez"
+        title={t('hataKaydi.baslik')}
+        description={t('hataKaydi.aciklama')}
         actions={
           satirlar.length > 0 ? (
             <Button icon={<Copy className="size-4" />} onClick={() => void kopyala()}>
-              Kopyala
+              {t('hataKaydi.kopyala')}
             </Button>
           ) : undefined
         }
@@ -56,26 +64,26 @@ export default function HataKaydiAdmin() {
           <ListSkeleton rows={5} className="p-0" />
         </div>
       ) : q.isError ? (
-        <ErrorState className={CARD} title="Hata kaydı alınamadı" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+        <ErrorState className={CARD} title={t('hataKaydi.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : satirlar.length === 0 ? (
-        <EmptyState icon={<Bug />} title="Kayıtlı hata yok">
-          Kasada beklenmeyen bir hata olursa burada görünür
+        <EmptyState icon={<Bug />} title={t('hataKaydi.bos')}>
+          {t('hataKaydi.bosNot')}
         </EmptyState>
       ) : (
-        <Card title={`Son ${satirlar.length} kayıt`} subtitle={`Son 24 saatte ${q.data!.son24} hata`} flush>
+        <Card title={t('hataKaydi.sonKayit', { sayi: satirlar.length })} subtitle={t('hataKaydi.son24', { sayi: q.data!.son24 })} flush>
           <ul className="divide-y divide-[var(--admin-divider)]">
             {satirlar.map((s) => (
               <li key={s.id} className="px-5 py-3">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--admin-text-mute)]">
-                  <span className="tabular-nums">{fmtDateTime(s.sonAt)}</span>
-                  <Badge tone={s.kaynak === 'ekran' ? 'info' : 'warning'}>{KAYNAK[s.kaynak]}</Badge>
-                  {s.sayi > 1 && <Badge>{s.sayi} kez</Badge>}
+                  <span className="tabular-nums">{tarihSaat(s.sonAt, dil)}</span>
+                  <Badge tone={s.kaynak === 'ekran' ? 'info' : 'warning'}>{t(`hataKaydi.kaynak.${s.kaynak}`)}</Badge>
+                  {s.sayi > 1 && <Badge>{parcala(t('hataKaydi.kez'), { sayi: s.sayi })}</Badge>}
                   {s.yer && <span className="min-w-0 [overflow-wrap:anywhere]">{s.yer}</span>}
                 </div>
                 <p className="mt-1 text-sm font-medium text-[var(--admin-text)] [overflow-wrap:anywhere]">{s.ileti}</p>
                 {s.ayrinti && (
                   <details className="mt-1">
-                    <summary className="flex min-h-11 cursor-pointer items-center text-xs text-[var(--admin-text-soft)]">Ayrıntı</summary>
+                    <summary className="flex min-h-11 cursor-pointer items-center text-xs text-[var(--admin-text-soft)]">{t('hataKaydi.ayrinti')}</summary>
                     <pre className="mt-1 overflow-x-auto whitespace-pre-wrap text-[11px] leading-4 text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">{s.ayrinti}</pre>
                   </details>
                 )}

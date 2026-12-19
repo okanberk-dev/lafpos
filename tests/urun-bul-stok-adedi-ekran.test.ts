@@ -58,6 +58,15 @@ describe('AramaSonucSatiri', () => {
     expect(html).toContain('aria-current="true"');
   });
 
+  it('ürün özeti kısaltılmaz, sığmazsa alt satıra iner (KS37; 320 px telefonda da tamamı okunur)', async () => {
+    for (const html of [await ciz(YASTIK), await ciz(YASTIK, 7)]) {
+      expect(html).toContain('<span class="block text-xs text-muted [overflow-wrap:anywhere]">White · PIL-WHT-5070 · 6001234500012</span>');
+      expect(html).not.toMatch(/truncate text-xs/);
+    }
+    // Özetsiz üründe satır yok
+    expect(await ciz({ ...YASTIK, sku: null, barcode: null, attributes: [] } as unknown as ProductDTO)).not.toContain('text-xs text-muted');
+  });
+
   it('satış ekranı adedi yalnız sunucunun stock alanından verir', () => {
     const src = readFileSync(join(root, 'src/pages/order/perakende/PerakendeSatis.tsx'), 'utf8');
     expect(src).toContain('adet={sonuc.stock?.[p.id]}');

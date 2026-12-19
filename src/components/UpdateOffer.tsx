@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { sunucuCevirisi } from '@/lib/sunucu-metni';
 import { onLive } from '@/lib/live';
 import { cevir } from '@shared/dil';
 import { toast } from '@/lib/toast';
@@ -64,10 +65,10 @@ export function UpdateOffer() {
   const d = q.data;
   const installing = !!d?.yeni && d.secim === 'simdi' && (d.durum === 'bekliyor' || d.durum === 'kuruluyor' || d.durum === 'indiriliyor');
   // Kurulum başarısız olup eski sürüme dönüldüyse kasiyere söylenir (pencere kapanır, satış sürer). Güncelleyicinin
-  // iletisi Türkçedir: başka dilde genel metin
+  // iletisi Türkçedir: başka dilde bilinen iletinin çevirisi (KS37, src/lib/sunucu-metni.ts), bilinmeyende genel metin
   const wasInstalling = useRef(false);
   useEffect(() => {
-    if (wasInstalling.current && !installing && d && (d.durum === 'geri-dondu' || d.durum === 'hata')) toast.err(dil === 'tr' && d.mesaj ? d.mesaj : cevir(dil, 'guncelleme.kurulamadi'));
+    if (wasInstalling.current && !installing && d && (d.durum === 'geri-dondu' || d.durum === 'hata')) toast.err((d.mesaj && (dil === 'tr' ? d.mesaj : sunucuCevirisi(dil, d.mesaj))) || cevir(dil, 'guncelleme.kurulamadi'));
     wasInstalling.current = installing;
   }, [installing, d, dil]);
 
