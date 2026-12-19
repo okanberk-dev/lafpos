@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ESKI_URUN_ADI } from '@shared/eski-adlar';
+import { ASILPOS_ISARET, ASILPOS_KARO } from '../src/lib/imza';
 import { etkinSaatler, KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi, KULLANICI_OGELERI, MAKINE_OGELERI, ogeVarsayilani } from '@shared/kasa-bilgisayari';
 import { type Harness, startApp } from './harness';
 
@@ -490,6 +491,56 @@ describe('betik: kasa-bilgisayari.ps1', () => {
     const gorsel = between(ps1, 'function New-AsilPosGorseli', '\n}\n');
     for (const t of ['(Get-Renk 11 100 73)', '(Get-Renk 9 90 66)', '(Get-Renk 7 74 55)', 'Get-Renk 35 135 106 110', '(Get-Renk 251 246 241)', '(Get-Renk 232 200 119)', "$g.DrawString('AsilPOS'"]) expect(gorsel, t).toContain(t);
     expect(ps1).not.toMatch(/https?:\/\//);
+  });
+
+  it('duvar kâğıdı ve kilit ekranı güncel Asil Pos işaretini çizer: noktalar, renkler ve karo src/lib/imza.ts ile eş (B-07)', async () => {
+    // Tek kaynak imza.ts (ASILPOS_ISARET, ASILPOS_KARO); karonun payı ve köşesi Uzaktan'ın uygulama simgesiyle aynı
+    // (scripts/uzaktan-simge.mjs). Betiğin iki sabiti buradan yazılan satırlarla harfi harfine aynı olmalı: imza.ts
+    // değişince test düşer, betikteki satırlar aşağıdaki `beklenen` ile yenilenir (ASCII + CRLF)
+    const { KOSE, PNG_SIMGELERI } = (await import(/* @vite-ignore */ new URL('scripts/uzaktan-simge.mjs', root).href)) as { KOSE: number; PNG_SIMGELERI: { oran: number }[] };
+    const satirlar = [...new Set(ASILPOS_ISARET.map((n) => n[1]))].map((y) =>
+      ASILPOS_ISARET.filter((n) => n[1] === y)
+        .map(([x, yy, cizgi]) => `${x}, ${yy}, ${cizgi ? 1 : 0}`)
+        .join(', '),
+    );
+    const kenar = Math.round((ASILPOS_KARO.kare / PNG_SIMGELERI[0].oran) * 1e4) / 1e4;
+    const beklenen = [
+      `$ASILPOS_ISARET = @(\n${satirlar.map((s) => `  ${s}`).join(',\n')}\n)\n`,
+      `$ASILPOS_KARO = @{ kare = ${ASILPOS_KARO.kare}; r = ${ASILPOS_KARO.r}; zemin = '${ASILPOS_KARO.zemin}'; nokta = '${ASILPOS_KARO.nokta}'; cizgi = '${ASILPOS_KARO.cizgi}'; kenar = ${kenar}; kose = ${KOSE} }\n`,
+    ];
+    for (const b of beklenen) expect(ps1, b).toContain(b);
+    expect(ps1.match(/^\$ASILPOS_(ISARET|KARO) = /gm)).toHaveLength(2);
+    // Sayı dizisi işaretin bütün noktalarını taşır (üçlü: x, y, çizgi)
+    expect(satirlar.join(', ').split(', ')).toHaveLength(ASILPOS_ISARET.length * 3);
+
+    // Çizim yalnız bu iki sabitten: karo gece zemini, noktalar açık, çizgi turuncu; nokta merkezi karonun köşesinden
+    // (pay + x) birim, yarıçap r birim (karoSvg'nin görünen alanıyla aynı). Eski simge dosyası (kasanın L'Af simgesi,
+    // asilpos.ico) okunmaz, resim çizilmez
+    const gorsel = between(ps1, 'function New-AsilPosGorseli', '\n}\n');
+    for (const t of [
+      '$kose = [single]($boy * $ASILPOS_KARO.kose)',
+      '(Get-HexRenk $ASILPOS_KARO.zemin)',
+      '(Get-HexRenk $ASILPOS_KARO.nokta)',
+      '(Get-HexRenk $ASILPOS_KARO.cizgi)',
+      '$birim = [double]$boy / $ASILPOS_KARO.kenar',
+      '$pay = ($ASILPOS_KARO.kenar - $ASILPOS_KARO.kare) / 2.0',
+      '$nr = $ASILPOS_KARO.r * $birim',
+      'for ($i = 0; $i -lt $ASILPOS_ISARET.Count; $i += 3) {',
+      'if ($ASILPOS_ISARET[$i + 2] -eq 1) { $firca = $cizgiFirca }',
+      '$nx = $sx + ($pay + $ASILPOS_ISARET[$i]) * $birim',
+      '$ny = $sy + ($pay + $ASILPOS_ISARET[$i + 1]) * $birim',
+      '$g.FillEllipse($firca, [single]($nx - $nr), [single]($ny - $nr), [single](2 * $nr), [single](2 * $nr))',
+    ]) {
+      expect(gorsel, t).toContain(t);
+    }
+    for (const t of ['DrawImage', 'Get-Simge', 'icon-512', 'asilpos.ico', 'FromStream']) expect(ps1, t).not.toContain(t);
+    expect(between(ps1, 'function Get-HexRenk', '\n}\n')).toContain(
+      'return Get-Renk ([Convert]::ToInt32($hex.Substring(1, 2), 16)) ([Convert]::ToInt32($hex.Substring(3, 2), 16)) ([Convert]::ToInt32($hex.Substring(5, 2), 16))',
+    );
+    for (const renk of [ASILPOS_KARO.zemin, ASILPOS_KARO.nokta, ASILPOS_KARO.cizgi]) expect(renk).toMatch(/^#[0-9a-f]{6}$/);
+    // İki çağrı da aynı çizimi kullanır: kilit ekranı ve duvar kâğıdı
+    expect(ps1).toContain('New-AsilPosGorseli $KilitGorseli $boy[0] $boy[1] $Sube');
+    expect(ps1).toContain('New-AsilPosGorseli $DuvarKagidi $boy[0] $boy[1] $Sube');
   });
 });
 

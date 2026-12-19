@@ -1012,7 +1012,7 @@ açılıp kapanır, durumu "Uygulandı", "Bekliyor" ya da "Uygulanamadı: neden"
 | Windows Update çalışma saatleri | 07:00 ile kapanış saatinden (Yönetim › Ayarlar) bir saat sonrası arası; kapanış saati yoksa 07:00 ile 01:00 (Windows en çok 18 saat kabul eder). Kapanış saati değişince yeniden uygulanır | Sunucu bekçisi |
 | Kenardan kaydırma | Dokunmatik ekranda kenardan kaydırma kapalı (ilke) | Sunucu bekçisi |
 | Kilit ekranı | AsilPOS görseli (PersonalizationCSP); Windows Home'da "Uygulanamadı" | Sunucu bekçisi |
-| Duvar kâğıdı | Bu bilgisayarda, ekranın çözünürlüğünde çizilen PNG: ev yeşilinin degradesi (müşteriye de göründüğü için kafenin yeşilinde kalır), ortada yumuşak ışık, yuvarlak köşeli AsilPOS simgesi ve "AsilPOS", altta şubenin adı (System.Drawing; dış kaynak yok) | Kasa bekçisi (oturumdaki kullanıcı) |
+| Duvar kâğıdı | Bu bilgisayarda, ekranın çözünürlüğünde çizilen PNG: ev yeşilinin degradesi (müşteriye de göründüğü için kafenin yeşilinde kalır), ortada yumuşak ışık, yuvarlak köşeli Asil Pos karosu (gece zemininde nokta matrisli "A", çizgisi turuncu; `src/lib/imza.ts`'teki işaret, betikte `$ASILPOS_ISARET` ve `$ASILPOS_KARO`, eşliğini `tests/kasa-bilgisayari.test.ts` denetler) ve "AsilPOS", altta şubenin adı (System.Drawing; dış kaynak yok, simge dosyası okunmaz). Kilit ekranı görseli aynı çizim | Kasa bekçisi (oturumdaki kullanıcı) |
 | Ekran koruyucu | Kapalı | Kasa bekçisi |
 | Açılışta bekleme | Oturum açılınca Windows'un Başlangıç gecikmesi kalkar (kasa ekranı daha erken açılır; Windows 11'de etkisi sınırlı olabilir) | Kasa bekçisi |
 | Bildirimler | Windows bildirimleri ve güncellemeden sonraki tam ekran tanıtım kapalı | Kasa bekçisi |
