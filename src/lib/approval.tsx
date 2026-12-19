@@ -65,7 +65,7 @@ export function ApprovalHost() {
           <>
             <PinDots filled={pin.length} className="py-1" />
             {/* Mağazada pencere açıkken okutulan barkod yetkili PIN'i sayılmaz: satış ekranındaki uyarının aynısı. Düzenlenebilir
-                satışın üstünde tuşu önce satış ekranının dinleyicisi görür, okutmayı onun kuralı ayırır (algilayici.ts PIN_AYARI) */}
+                satışın üstünde de okutmayı bu korumanın kuralı ayırır, satış ekranının dinleyicisi tuşa dokunmaz (useOkuyucu.ts) */}
             <PinKorumasi
               etkin={okuyucu}
               onOkutma={() => {

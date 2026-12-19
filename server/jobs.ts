@@ -23,7 +23,7 @@ import { closeDay } from './services/days';
 import { warmProductThumbs } from './services/media';
 import { getOpenDay, isEmptyOrder } from './services/orders';
 import { afterDayClosed, flushOutbox } from './sync/lafmaliyet';
-import { stokBelgeKuyrugunuGonder, stokBelgeTetik, stokBelgeTuru } from './sync/stok-belgesi';
+import { stokBelgeKuyrugunuGonder, stokBelgeTetik, stokBelgeTuru, stokOzetiGunSonu } from './sync/stok-belgesi';
 import { stokKuyrugunuGonder } from './sync/stok-girisi';
 import { ikizOtoOncesi, ikizOtoTiki } from './sync/menu-ikiz';
 import { modposTick } from './sync/modpos';
@@ -526,6 +526,10 @@ export function onJobEvent(e: LiveEvent) {
   if (e.topic === 'cash' && (e.kind === 'day.opened' || e.kind === 'day.reopened')) void onPanelMenuDayOpened();
   // Gün açıldı: ürünü kasada olmayan stok belgesi bekliyorsa liste bir kez (KP-16b; kafe kasasında ve bekleyen yokken istek yok)
   if (e.topic === 'cash' && e.kind === 'day.opened') stokBelgeTetik('gun');
+  // Gün kapandı: mağaza kasasının stok özeti (KP-24) kuyruğa ve panele; deneme bitti: "Denemeyi bitir"in aynı işlemde
+  // yazdığı `deneme_bitti` özeti gider (kafe kasasında, stok kapalıyken ve panel bağlı değilken kayıt da istek de yok)
+  if (e.topic === 'cash' && e.kind === 'day.closed') stokOzetiGunSonu();
+  if (e.topic === 'sync' && e.kind === 'deneme.bitti') void stokBelgeKuyrugunuGonder();
   // Gün açıldı: restoran platformda (Trendyol Go) kapalıysa açılır. Yalnız günün ilk açılışında: yeniden açılan günde ve
   // kasa yeniden başlayınca dokunulmaz (gün içinde elle kapatılan restoran açılmasın; server/delivery/store-open.ts)
   if (e.topic === 'cash' && e.kind === 'day.opened') void onStoreDayOpened().catch((err) => console.error('[platform] restoran açılışı', err instanceof Error ? err.message : err));

@@ -13,6 +13,7 @@ import { Stage } from '@/components/ui/Stage';
 import { get } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
+import { type Ceviri, useT } from '@/lib/dil';
 import { cn } from '@/lib/cn';
 import { useLive } from '@/lib/live';
 import { REMOTE, REMOTE_PATHS } from '@/lib/remote';
@@ -43,11 +44,11 @@ function useCounts(): Partial<Record<AdminSection['key'], number>> {
  * sekmesinin sayısı), Site ve lafmaliyet'te gidemeyen gün ve Satışta bilgisi, menü hatası. Çıplak "N bekleyen" onay ya
  * da eşitleme bekleyen ürün gibi okunuyordu
  */
-const COUNT_TEXT: Partial<Record<AdminSection['key'], (n: number) => string>> = {
-  menu: (n) => `${n} ürün tükendi`,
-  entegrasyon: (n) => `${n} sorun`,
+const COUNT_TEXT: Partial<Record<AdminSection['key'], (t: Ceviri, n: number) => string>> = {
+  menu: (t, n) => t('yonetim.sayac.menu', { sayi: n }),
+  entegrasyon: (t, n) => t('yonetim.sayac.entegrasyon', { sayi: n }),
 };
-const countText = (key: AdminSection['key'], n: number) => COUNT_TEXT[key]?.(n) ?? String(n);
+const countText = (t: Ceviri, key: AdminSection['key'], n: number) => COUNT_TEXT[key]?.(t, n) ?? String(n);
 
 /**
  * Yönetim paneli kabuğu (AsilPOS Sahne): tablet ve bilgisayarda kasanın üst çubuğunun altında gri sahne. Geniş ekranda
@@ -65,6 +66,7 @@ export function AdminShell({ title, children }: { title: string; children: React
   const counts = useCounts();
   const home = useHomePath();
   const boot = useBoot();
+  const t = useT();
   // Uzaktan görünümde yalnız uzakta açılan bölümler (Raporlar); kasada site bağı yoksa bölüm adları site sözü geçmeden
   const profil = useProfil();
   const sections = visibleSections(can, REMOTE || !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush, profil).filter((s) => !REMOTE || REMOTE_PATHS.includes(s.to));
@@ -91,7 +93,7 @@ export function AdminShell({ title, children }: { title: string; children: React
   /** Bölümün sayacı: rakam gözle okunur, ne saydığı adın parçası olarak ekran okuyucuya ("Ürünler 3" değil) */
   const counted = (key: AdminSection['key']) => {
     const count = counts[key];
-    return count ? { count, text: countText(key, count) } : null;
+    return count ? { count, text: countText(t, key, count) } : null;
   };
   const sectionLink = (sec: AdminSection, icon: boolean) => {
     const c = counted(sec.key);
@@ -114,7 +116,7 @@ export function AdminShell({ title, children }: { title: string; children: React
   // Geniş ekran (shadcn'in Sidebar'ı gibi sade): grup başlığı küçük ve soluk, altında bölümler ikonlarıyla; seçili satır
   // beyaz yüzeyde. Bütün bölümler bir bakışta, açılıp kapanan grup yok
   const columnMenu = (
-    <nav aria-label="Yönetim" className="max-lg:hidden">
+    <nav aria-label={t('nav.yonetim.ad')} className="max-lg:hidden">
       <div className="lp-menu lp-menu-col">
         {groups.map((g) => (
           <Fragment key={g.key}>
@@ -128,7 +130,7 @@ export function AdminShell({ title, children }: { title: string; children: React
   // Tablet: bütün bölümler yatay kayan şeritte (seçili olan görünür kalır). Her bölüm zeminde kendi beyaz hapı (Keel
   // sekmesi; üst çubuğun sekmeleriyle aynı), seçili mürekkep; kenarı alttaki kartlarla aynı hizada
   const stripMenu = (
-    <nav aria-label="Yönetim" className="mx-1 max-md:hidden lg:hidden">
+    <nav aria-label={t('nav.yonetim.ad')} className="mx-1 max-md:hidden lg:hidden">
       <div ref={strip} className={cn('lp-menu', RAIL_FADE)}>
         {sections.map((x) => sectionLink(x, false))}
       </div>
@@ -142,15 +144,15 @@ export function AdminShell({ title, children }: { title: string; children: React
     <div className="flex w-full items-center gap-0.5 border-t border-[var(--admin-border)] pt-2 max-lg:hidden">
       <Link to={home} className={cn(ROW_ICON, 'min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-[13px] font-medium text-[var(--admin-text-soft)] hover:bg-hover pointer-fine:min-h-9')}>
         <ArrowLeftRight className="size-4 shrink-0" aria-hidden="true" />
-        <span className="truncate">{REMOTE ? 'Patron paneline dön' : 'Kasa ekranlarına dön'}</span>
+        <span className="truncate">{REMOTE ? t('yonetim.patronaDon') : t('yonetim.kasayaDon')}</span>
       </Link>
       {/* Aç-kapa düğmesi: adı sabit, durumu aria-pressed ve gri zemin söyler; yalnız fareyle etkili */}
       <button
         type="button"
         onClick={toggleCompact}
         aria-pressed={compact}
-        aria-label="Sıkı görünüm"
-        title={compact ? 'Sıkı görünüm açık' : 'Sıkı görünüm'}
+        aria-label={t('yonetim.sikiGorunum')}
+        title={compact ? t('yonetim.sikiGorunumAcik') : t('yonetim.sikiGorunum')}
         className={cn(ROW_ICON, 'hidden hover:bg-hover pointer-fine:inline-flex pointer-fine:min-h-9 pointer-fine:min-w-9', compact && 'bg-[var(--menu-active-bg)] text-[var(--menu-active-ink)] hover:bg-[var(--menu-active-bg)]')}
       >
         <Rows4 className="size-4" aria-hidden="true" />
@@ -163,7 +165,7 @@ export function AdminShell({ title, children }: { title: string; children: React
       {/* Telefonda (ana ekrandan açılınca) çentik ve saat başlığın üstünde kalır */}
       <header className="flex min-h-16 shrink-0 items-center gap-2 bg-[var(--admin-bg)] pl-3 pr-2 pt-[env(safe-area-inset-top)] md:hidden">
         {back ? (
-          <Link to="/yonetim" aria-label="Yönetim listesi" className={cn(TOP_BTN, 'lp-top-pill -ml-1 grid size-11 shrink-0 place-items-center rounded-full')}>
+          <Link to="/yonetim" aria-label={t('yonetim.liste')} className={cn(TOP_BTN, 'lp-top-pill -ml-1 grid size-11 shrink-0 place-items-center rounded-full')}>
             <ChevronLeft className="size-5" />
           </Link>
         ) : REMOTE ? (
@@ -173,7 +175,7 @@ export function AdminShell({ title, children }: { title: string; children: React
           <LafTile size="md" />
         )}
         <p className={cn('min-w-0 flex-1 truncate font-headline text-[18px] font-bold tracking-[-0.025em]', !back && 'pl-1')}>{current?.label ?? title}</p>
-        <button type="button" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'lp-top-pill grid size-11 shrink-0 place-items-center rounded-full')} aria-label="Ara ya da git">
+        <button type="button" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'lp-top-pill grid size-11 shrink-0 place-items-center rounded-full')} aria-label={t('kabuk.ara')}>
           <Search className="size-5 shrink-0" aria-hidden="true" />
         </button>
         {/* İnternet yokken bekleyen kayıtlar (kabuğun telefon şeridindeki rozet; her şey yolundayken boş) */}
@@ -181,16 +183,16 @@ export function AdminShell({ title, children }: { title: string; children: React
         {/* Canlı bağlantı: sağlıklıyken yalnız ekran okuyucuya; kopunca yazıyla söylenir (renk tek başına durum taşımaz) */}
         <span role="status" aria-live="polite" className="inline-flex shrink-0">
           {live === 'kopuk' ? (
-            <Badge tone="danger" title="Canlı güncellemeler gelmiyor; bağlantı gelince kendiliğinden yenilenir">
+            <Badge tone="danger" title={t('yonetim.kopukIpucu')}>
               <WifiOff aria-hidden="true" className="size-3" />
-              Kopuk
+              {t('yonetim.kopuk')}
             </Badge>
           ) : (
-            <span className="sr-only">{live === 'canli' ? 'Canlı bağlantı' : 'Bağlanıyor…'}</span>
+            <span className="sr-only">{live === 'canli' ? t('kabuk.canli') : t('kabuk.baglaniyor')}</span>
           )}
         </span>
         {/* Kişi: yuvarlak avatar (kabuğun telefon şeridiyle aynı) */}
-        <button type="button" onClick={() => setUserMenu(true)} aria-label={`${me.name} menüsü`} className="grid size-11 shrink-0 place-items-center rounded-full">
+        <button type="button" onClick={() => setUserMenu(true)} aria-label={t('cekmece.menusu', { ad: me.name })} className="grid size-11 shrink-0 place-items-center rounded-full">
           <Avatar name={me.name} color={me.color} className="size-11 text-[13px]" />
         </button>
       </header>

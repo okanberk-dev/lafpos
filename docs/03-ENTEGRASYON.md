@@ -1143,7 +1143,12 @@ reddetmez.
   `{ id, amount, description, at, categoryId }`, şirket kartıyla ödenen harcamalar (`cash_movements.payment` =
   `sirket_karti`), alanları `cashMoves` satırınınkiyle aynı anlamda. Kasadan çıkmadıkları için **`cashMoves`'ta yoktur**
   ve `z.cashOut`'a, `z.expectedCash`'e, `z.cashDiff`'e girmez: Σ harcama = `z.cashOut` kuralı korunur. **Yalnız böyle
-  harcama varken** gider (olmayan günün gövdesi bayt bayt aynı). Ayrı üst alan bilerek seçildi: alanı bilmeyen panel onu
+  harcama varken** gider (olmayan günün gövdesi bayt bayt aynı); ancak alan bir gün için panele bir kez gittiyse (200),
+  o günün sonraki gövdelerinde liste boşalınca **`[]`** gider (0.77.1, panelin B-04'ü): panel alanı taşımayan gövdede
+  günün kart kayıtlarına dokunmaz, `[]`'de hepsini kaldırır; günün tek kart harcaması silinince panelde de kalkar. İz
+  `sync_state` `lafmaliyet.kartAlani`'nde (tarihler, en çok 400), izden önceki sürümün gönderdiği gün giden kutusunun
+  gönderilmiş kaydından okunur; gövde kuyruktayken aynı günün alanlı gövdesi kabul edildiyse `[]` gönderim anında
+  eklenir. Hiç kart harcaması gitmemiş günün gövdesi yine alansız. Ayrı üst alan bilerek seçildi: alanı bilmeyen panel onu
   atar (`z.object`), kart harcamasını nakit "Kasadan çıkanlar" satırı yapamaz; bu yüzden kasa ile panelin birleşme sırası
   paranın doğruluğunu etkilemez, yalnız panel önce birleşmezse aradaki günlerin kart harcamaları panele yazılmaz.
   Kategori listesi varken (panel bağlı) kasa kartla ödenen harcamada kategori ister (400 `category_required`); panel
@@ -1677,7 +1682,14 @@ AsilPOS'ta alanlar yoktur. Tutarlar TL, iki ondalık; kişi adı ve kimliği git
   açık hesap ile havale ada bakmadan ayrılır.
 - `collections[]`: `{ name, zField, channel, kind, count, amount }`, siparişsiz iade edilmemiş ödemeler (açık hesap
   tahsilatı) ödeme türüne göre, en çok 200 satır. Hep gider (`[]`). Kart satırlarının toplamı `z.cardCollections`; nakit
-  tahsilat `z.cashIn`'in içindedir. Müşteri adı ve kimliği gitmez.
+  tahsilat `z.cashIn`'in içindedir. Müşteri adı ve kimliği gitmez. Aynı gün iptal edilen tahsilat (KS33; iptal ucu
+  yalnız mağazada, `POST /api/cash/collections/:id/void`) burada ve `z`'de yoktur (tahsilat hiç olmamış gibi);
+  `refunds[]`'ta ödeme iptali olarak, nedeniyle gider. "Aynı gün" açık gündür: Z'si alınıp panele gitmiş gün yeniden
+  açılırsa (`POST /api/cash/days/:id/reopen`, yetkili onayıyla) o günün tahsilatı yine iptal edilir; gün yeniden
+  kapanınca gövde yeniden açmanın düzeltmesiyle (`correction: { kind: "reopen" }`) öncekinin yerine gider, `collections`,
+  `refunds`, `z` ve kart tabanı iptali taşır (bilerek: yeniden açma yetkili bir işlem ve gün yeniden açık). Bilinen
+  sınırlama: `refunds[]`'ta satırın tahsilat iptali mi ödeme iptali mi olduğunu gösteren alan yok; panel tahsilat
+  iptalini "N ödeme iptali" sayısına katar (panel bu satırları yalnız gösterir, hesaba katmaz).
 - `shiftCounts[]`: `{ at, counted, expected, diff, confirmed }`, günün vardiya sayımları sırayla, en çok 50 (`diff`
   işaretli; gün başından birikir). Hep gider (`[]`). Sayan ve devralan gitmez.
 - `discountLines[]`: `{ scope: "order" | "item", posName, type: "percent" | "amount", value, amount, reason }`,
@@ -2438,8 +2450,8 @@ oranı `kdv` olmalı, değilse kalem "vergi kodu geçersiz (A)" nedeniyle atlan�
 ürünün kodu o oranda geçerliyse kalır, değilse orandan çözülür (%0 → C, %16 → B); muaf (A) ancak panelin koduyla ya da
 kasanın ürün ekranında seçilir. Kodsuz ürüne kodun ilk yazılışı sessizdir, bir koddan ötekine geçiş değişiklik listesinde
 ("vergi kodu C → A"). Türkiye kasasında alan okunmaz, ürünlere kod yazılmaz. Kasanın kendi ürün yazımı (Yönetim › Ürünler; Türkiye'de 0, 10, 20) ve AsilPOS Uzaktan'dan gelen ürün
-komutunun kasadaki doğrulaması da aynı profilden; Uzaktan'ın kendi doğrulaması Türkiye listesiyle kalır (kasa başına
-vergi listesi KP-11). Oranı listede olmayan ürün (profilden önce açılmış; Türkiye'de kip `site`e dönünce kasada
+komutunun kasadaki doğrulaması da aynı profilden; Uzaktan da kasanın özetindeki vergi görüntüsüyle (`KontrolDurumu.vergi`,
+KS23) doğrular, görüntüsü olmayan kasada Türkiye listesiyle (docs/UZAKTAN-YONETIM.md, `urun.ekle`). Oranı listede olmayan ürün (profilden önce açılmış; Türkiye'de kip `site`e dönünce kasada
 düzenlenen %1'li panel ürünü) Yönetim › Ürünler çekmecesinde kendi oranını başta ek seçenek olarak görür ve oran
 değişmedikçe çekmece onu göndermez: ürünün öteki alanları kaydedilir, yeni oran yine profilin listesinden olmalıdır.
 Profil seviyesi 5 (§4f).
@@ -3460,7 +3472,21 @@ menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yo
   [{ id, name }]`.
 - **Sunucuda arama:** `GET /api/urunler/ara?q=&limit=` (varsayılan 20, en çok 50): ad, kısa ad, barkod, stok kodu, grup
   kodu ve nitelik değerlerinde, istemcinin katlama kuralıyla (`shared/urun-arama.ts` `fold`). Sıra: tam barkod ya da stok
-  kodu, adın başı, içerik (iki harften itibaren, bütün sözcükler). Yalnız satış ekranında görünen ürünler; `{ products, more }`.
+  kodu, adın başı, içerik (iki harften itibaren, bütün sözcükler); bunlar kesin sonuçlardır. Sonra benzerler, kasa ekranının
+  aramasıyla aynı işlevlerle: Türkçe ↔ İngilizce karşılıklar (`variants`, `karsilikEslesir`: karşılığın her sözcüğü adın ya
+  da kısa adın bir sözcüğünün başında, üç ve daha az harfliyse aynen; kodlarda ve niteliklerde aranmaz) ve bunlarla bulunan
+  üçten azsa en çok sekiz yazım hatası benzeri (`similarTo`: dört-beş harfli sözcükte bir, altı ve üstünde iki harf; yalnız
+  ad ve kısa adda). Kesin sonuçlar ve sıraları değişmez, benzerler yalnız sona eklenir. Yalnız satış ekranında görünen
+  ürünler; `{ products, more, similarFrom }` (`similarFrom` benzerlerin ilk yeri, benzer yoksa listenin boyu). Satış ekranı
+  benzerleri "Benzer" başlığıyla gösterir; Enter yalnız kesin sonucu ekler, kesin sonuç yokken hiçbir şey eklemez.
+  **Stok adedi (KS35; sahibin kararı S-03):** stok defteri açık mağazada (`stok` özelliği) yanıt isteğe bağlı `stock`
+  alanını taşır: bulunan stoklu ürünlerin (hizmet değil) kimliği → stok defterinin bugünkü bakiyesi (`stock_balances`,
+  hareketsiz ürün 0; Yönetim › Stok'un ve panele giden özetin kaynağı). Alan yok: "Ürün bul'da stok adedini göster" ayarı
+  kapalı (Yönetim › Ayarlar; `GET`/`PUT /api/urunler/stok-adedi` `{ goster }`, `ayar.yonet`, yalnız stok defteri açıkken,
+  `sync_state` `stok.urunBulAdet`, varsayılan açık, yazım denetim kaydında), panelin son belge listesinde açık sayım var
+  (`acik`'te `tur: sayim`; kör sayım: sayan beklenen adedi görmez; kasa bölüm sayımının ürünlerini bitişe dek bilmediği
+  için açık her sayım bütün adetleri gizler) ya da sonuçlarda stoklu ürün yok. Alan yokken yanıt bugünküyle bayt aynı;
+  kafede uç zaten 403. Panele ve siteye yeni istek yok.
   Metin araması dizinle yapılamaz (FTS5 elle göç ister, kural 9): sunucu katlanmış satırları bellekte tutar, ürünler
   değişince bir kez yeniden kurar.
 - Eski kafe barkodları (mağazaya geçmeden önce boşluklu ya da küçük harfle yazılmış) profil mağazaya geçerken ve mağaza
@@ -3506,13 +3532,15 @@ Kafe kasasında alan hiç gitmez (yanıt bayt bayt eskisi) ve dinleyici kurulmaz
 şubenin dili `tr` değilse en sonda `dil` taşır (ekranın varsayılan dili, §4i "Dil"); profilsiz kasada gitmez. PIN istenen
 yerde okutmayı ayıran uzunluktur (`PIN_AYARI`): arada 50 ms'lik duraklama olmadan gelen en az 8 karakter (en kısa mağaza
 barkodu EAN-8, PIN en çok 6 hane) okutmadır. Klavyeden yazılan PIN en çok 50 ms gecikir, ekrandaki tuşlarda gecikme yoktur.
-4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz. Uzunluk kuralı giriş ve kilit ekranında ve
-satış ekranı dinlemezken açılan onayda (kapanmış satışı yeniden açma, iade ve öbür ekranlar) geçerlidir. İstisna:
-düzenlenebilir satış ekranının üstünde açılan yetkili onayında (satır silme, adet azaltma, indirim) tuşu önce satış ekranının
-dinleyicisi görür ve okutmayı onun kuralı ayırır (Enter ya da Tab'la biten en az 4 karakter, sessizlikle biten en az 8;
-ortalama en çok 35 ms). Orada çok hızlı yazılan PIN ve Enter okutma sayılabilir (PIN gitmez, satış ekranı uyarır, pencere
-açık kalır); tuşları 35-50 ms aralıklı yazan okuyucunun kodu ise onaya okutma diye ulaşmaz: ilk altı hanesi PIN kutusuna
-düşer, Enter onu onay denemesi olarak gönderir. İkisi de taban sürümdeki davranıştır (`tests/giris-okutma-ekran.test.ts`).
+4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den ayrılmaz. Uzunluk kuralı PIN istenen her yerde
+geçerlidir: giriş ve kilit ekranında, satış ekranı dinlemezken açılan onayda (kapanmış satışı yeniden açma, iade ve öbür
+ekranlar) ve 0.71.1'den beri düzenlenebilir satış ekranının üstünde açılan yetkili onayında da (satır silme, adet azaltma,
+indirim). Orada satış ekranının dinleyicisi önce kurulmuştur, onayınki sonra ama öncelikli kurulur: onay açıkken satış
+ekranının dinleyicisi tuşa dokunmaz. Tek istisna onay açılırken yarıda tutulan okutmadır, başladığı kuralla biter (yoksa kod
+ikiye bölünür, PIN'e düşen yarısı 8 haneden kısaysa Enter'la onaya PIN diye giderdi). Böylece çok hızlı yazılan PIN ve Enter
+onaya gider (eskiden okutma sayılıp kayboluyordu), tuşları 35-50 ms aralıklı okuyucunun kodu PIN kutusuna düşmez (eskiden
+ilk altı hanesi düşüp Enter'la onay denemesi oluyordu) (`tests/giris-okutma-ekran.test.ts`, e2e `kilitliOkutma`). Gerçek
+okuyucularla eşik denemesi yapılmadı (§7).
 Vardiya devrinde devralanın PIN'i ve yönetimdeki PIN alanları yazı kutusudur, Enter'la gönderilmez: okutma kutuda görünür,
 istek gitmez.
 
@@ -3549,13 +3577,13 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   ödeme düzeltmesi ya da yeniden kapanış görse de hareket yazılmaz, hasar satırı da yazılmaz (mal defterden önce çıkmıştı;
   rafa dönen iade sayımla düzelir). Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez: yeni satış
   yeni adisyonla yapılır, kalan fark sayımla düzelir. Baş, o anki en büyük sipariş kayıt sırasını da yazar (`sira`,
-  `orders` rowid'i; saate bakmaz, eklemeyle artar). Sipariş yalnız açılışı baştan önceyse VE sırası `sira`yı aşmıyorsa
-  dışarıdadır: defterden sonra açılan satış, kasanın saati geri alınsa da içeridedir (stoktan düşer); defterden önce saat
-  ileriyken açılmış satış ise yine saate göre içeride sayılır (bilinen açık: yeniden açılıp kapanınca ya da ödemesi
-  düzeltilince malı ikinci kez düşer, fark sayımla düzelir; saat şartı sıranın beklenmedik biçimde yeniden verilmesine
-  karşı güvencedir).
-  Deneme günlerinin silinmesi ve "Denemeyi bitir" boşalan en üst sıralar yeniden verildiği için `sira`yı kalan siparişlerin
-  en büyüğüne indirir. `sira`sız (önceki sürümün yazdığı) kayıtta yalnız saate bakılır. Sipariş numarası ve kimliği
+  `orders` rowid'i; saate bakmaz, eklemeyle artar). Sıra kaydı olan defterde yalnız sıraya bakılır: sipariş, sırası `sira`yı
+  aşmıyorsa dışarıdadır. Defterden sonra açılan satış, kasanın saati geri alınsa da içeridedir (stoktan düşer); defterden
+  önce saat ileriyken açılmış satış da sırasıyla dışarıdadır (yeniden açılıp kapanınca ya da ödemesi düzeltilince malı
+  ikinci kez düşmez). Deneme günlerinin silinmesi ve "Denemeyi bitir" boşalan en üst sıralar yeniden verildiği için `sira`yı
+  kalan siparişlerin en büyüğüne indirir; siparişi silen başka yol yoktur (testle denetlenir) ve bu daraltma şarttır
+  (yoksa yeniden verilen sıradaki yeni satış dışarıda sayılırdı). `sira`sız (önceki sürümün yazdığı) kayıtta yalnız saate
+  bakılır: açılışı baştan önceyse dışarıda. Sipariş numarası ve kimliği
   (ULID, saati taşır) kullanılmaz; rowid'i değiştiren VACUUM ve `orders`'ı yeniden kuran göç depoda yoktur (testle
   denetlenir); yedek ve geri yükleme dosyanın bütünüdür, sırayı ve kaydı birlikte taşır.
 - **Hasarlı iade** stoğa dönmez: `POST /api/orders/:id/refund-items` kaleminde `damaged: true` (yalnız stok defteri açık
@@ -3945,9 +3973,52 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   `stok.denemede`'ye yazar: panel belgeyi bildirimi alana dek listede verse de kasa onu gerçek deftere yeniden uygulamaz
   (bildirim giden kutusunda kalır ve gider). Yönetim › Stok'un kartı `GET /api/stock/belgeler` (`?ekran=1` ilk açılışta,
   liste en sık dakikada bir) ve `POST /api/stock/belgeler/al` (en sık 30 sn) uçlarıyla; ikisi `stok.yonet` ister, kafe
-  kasasında 403. Bu sürümde `ozet` (KP-24) ve `olaylar` (KP-55) gönderilmez. 16 Aralık 2026'ya (KP-22b) dek kasa perakende
+  kasasında 403. Stok özeti (KP-24) kasa 0.73.0'dan beri gider (aşağıda). 16 Aralık 2026'ya (KP-22b) dek kasa perakende
   kimliğini okumuyordu: `sayilmayanlar` boştu, bütün stoklu ürünler `disarida` sayılıyordu; şimdi panelden gelen mağaza
   ürünü kimliğiyle `sayilmayanlar`'a girer, yalnız kasada açılan (ya da kesirli birimli) stoklu ürün `disarida` kalır.
+- **Kasadan mal kabul (KP-55a, kasa 0.72.0; göç ve profil seviyesi yok):** listenin `acik`'indeki `mal_kabul` başlıkları
+  (bozuk başlık atlanır; sayım başlığının yalnız kimliği `acikSayimlar`'da: KS35'in kör sayımı, okutma KP-55b'de) `stok.belgeler`
+  `acik`'te listenin son çekimiyle saklanır ve
+  Yönetim › Stok'ta "Açık mal kabuller" olarak görünür. Okutma (`POST /api/stock/mal-kabul/:belge/okut`, `{ kod, adet }`;
+  belge açık değilse 409 `mal_kabul_kapali`) kodu panelin `aramaMetni` kuralıyla arındırır (görünmeyen Cc/Cf karakterleri
+  atılır, boşluklar düzelir; boş kalırsa 400 `kod_bos`), satış ekranının okutmasıyla aynı kuralla kasa ürününe eşler
+  (barkod ve stok kodu, GTIN denkleri; tek ürün): eşleşirse olay ürünün perakende kimliğini taşır, eşleşmezse yalnız okunan
+  kodu (panel kendi kataloğuyla eşler). Kasada birimi kesirli (metre, kg) ürün 409 `adetle_sayilmiyor` (panelin
+  `adetleSayilir`'ı). Deneme modunda (kurulum modu ya da eğitim cihazı) okutma ve geri alma 409 `training_mode`: olay
+  gövdesinde `egitim` yok, okutma panelin gerçek belgesine yazılırdı; deneme açılmadan önce kuyruğa girenler düşmez, deneme
+  sürerken gönderilmez, kapanınca gider. Olay `{ id, perakendeId, barkod, adet, geriAlinan, bolum: null, kisi, zaman }`:
+  `id` okutmada bir kez üretilen uuid, `kisi` kasadaki kişinin görünen adı, `zaman` kasanın saati. Giden kutusuna olay
+  başına bir kayıt (`kind` `olaylar`, `dedupeKey` `olay:<belge>:<id>`; ortak alanlar ve olay saklanır, gövde değil); 20
+  bekleyen olayda hemen, yoksa ilk olaydan 2 sn sonra gönderilir. Gönderim belge başına, eskisi önce, en çok 100 olaylık
+  gövdelerle; `gonderim` her denemede imzadan hemen önce yazılır. Belgenin en eski bekleyen olayının vakti gelmediyse
+  sonrakiler de beklenir (geri alma asıl olaydan önce gitmez); başarısız gövdenin sonucu belgenin kalan olaylarına da yazılır.
+  Tekrar kuralları öbür bildirimlerin aynısı (internet yokken denenmez, dönünce bekleyenlerle gider); `belge_kapali`,
+  `belge_yok` ve `baska_kasa` olayları düşürür (denetim kaydı `stok.okutma_dusuruldu` ya da `stok.baska_kasa`), pencerede
+  "Yazılmadı (N)". 200 yanıtında `yazilan + yinelenen` gönderilenden azsa (panel olay başına reddi sayıyla bildirir:
+  adetle sayılmayan ürün, çok yüksek toplam, bulunamayan geri alma) gönderimin kayıtları "Panelde denetleyin" olur
+  (`response` `{ eksik, gonderim }`; hangi olay olduğu kasada bilinmez), denetim kaydı `stok.okutma_eksik`, yeniden
+  gönderilmez. Düşürülen ve reddedilen okutma kayıtları gönderilmişler gibi 90 günden sonra silinir. "Geri al" (`POST …/geri-al`, `{ olay }`) bu kasanın okuttuğu, geri alınmamış ve yazılmamış olmayan olayın
+  eksi adedini `geriAlinan` ile gönderir. Pencere (`GET /api/stock/mal-kabul/:belge`) bu kasanın okuttuklarını, net adedi,
+  bekleyen ve yazılmayan sayısını gösterir; telefonun okuttukları panelde. Yönetim › Stok'un "panele gidecek" sayısına
+  okutmalar girmez. Uçlar mağaza kapısının ve `stok.yonet`'in arkasında; kafe kasasında 403, istek yok.
+- **Stok özeti (KP-24, kasa 0.73.0; göç ve profil seviyesi yok):** gün kapanınca (zamanlayıcının `day.closed` olayı;
+  kapanan iş gününün tarihi `gun`), belge uygulamasından sonra (uygulama olan turun sonunda bir; yarıda kalan turda da) ve
+  "Denemeyi bitir"de (iki yolda da, stok tablolarıyla aynı işlemde; `deneme_bitti`) giden kutusuna yazılır
+  (`server/sync/stok-belgesi.ts` `stokOzetiYaz`, `server/services/stok-belgesi.ts` `ozetiKuyrugaYaz`). Yalnız mağaza
+  kasasında, stok açık, panel bağlı ve şube seçiliyken; kafede kayıt da istek de yok. Kuyrukta tek özet: yeni özet önceki
+  özet kaydını (bekleyen, gönderilmiş ya da reddedilmiş) siler, yolda olan gönderimin sonucu silinen kayda yazılmaz.
+  Gövde kayıtta saklanır, her denemede aynıdır (`anahtar`, `an`): `an` bakiyenin okunduğu an, son ölçülen saat farkıyla
+  panel saatine çevrilmiş; `bakiyeler` perakende kimliği olan bütün stoklu ürünler (hizmet değil, satışta ya da bakiyeli;
+  sıfır dahil, kesirli birim kesriyle, kimliğe göre; aynı kimliğe düşen iki kasa ürününün bakiyesi toplanır), `disarida`
+  kimliksiz stoklu ürün sayısı; `gun` yalnız gün sonunda. `deneme_bitti` boş bakiye ve `disarida: 0` ile, `egitim: false`
+  gider (ayarlar aynı işlemde gerçek kullanıma döner); öbür özetlerde `egitim` kasanın o anki deneme kipi: deneme kipindeki
+  özet `egitim: true` taşır, panel onu gerçek özetin yerine koymaz ("Eğitim"). Gönderim `POST /api/panel/pos/stok/ozet`,
+  öbür bildirimlerle aynı giden kutusu turunda ve tekrar kurallarıyla (internet yokken denenmez, dönünce bir kez); panel
+  son 24 saatte bağlantı yanıtında `stok` göndermediyse (`stok.belgeler` `panelAt`) istek yok, kayıt bekler. 400 (ör.
+  `field: an`: kasanın saati panelinkinden 10 dakikadan çok ileri) ve 413 kalıcıdır: kayıt bekler, denetim kaydı
+  `stok.bildirim_reddedildi` (`entity` `stok_ozet`; `an` reddinde saati denetleme notuyla), öbür bildirimler sürer,
+  sonraki özet onun yerine geçer. Yönetim › Stok'un "panele gidecek" sayısına özet girmez. Günlüğe neden, ürün ve
+  dışarıda sayısı yazılır; bakiyeler yazılmaz.
 
 ## 5. Sıklık ve bütçe
 

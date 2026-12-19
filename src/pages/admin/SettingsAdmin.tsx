@@ -3,12 +3,13 @@ import { Armchair, BellRing, Check, DatabaseBackup, FolderOpen, HandPlatter, Har
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { paraSimgesi, parseTL, tlCompact } from '@shared/money';
 import { useEk, useKart } from '@/lib/profilKapisi';
-import { useT } from '@/lib/dil';
+import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { type Dil, type DilAnahtari, dilEtiketi } from '@shared/dil';
 import { IADE_SURESI_EN_AZ, IADE_SURESI_EN_COK } from '@shared/iade';
 import type { IadeAyarDTO } from '@shared/types';
-import { SERVICE_MODE_HINT, SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode, serviceModeOf } from '@shared/service-mode';
+import { SERVICE_MODES, type ServiceMode, serviceModeOf } from '@shared/service-mode';
 import { fmtDateTime, hmToMinutes, isGunuSaatleri } from '@shared/time';
-import { nextZNo, zStartPlaceholder } from '@shared/z-no';
+import { nextZNo } from '@shared/z-no';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, NumberInput, Segmented, Select, Textarea, Toggle } from '@/components/ui/Field';
@@ -16,7 +17,6 @@ import { ErrorState, ListSkeleton, Notice, Skeleton } from '@/components/ui/misc
 import { Badge, Card, CARD, CODE, EmptyState, IconBox, PageHeader } from '@/components/admin/ui';
 import { DenemeCard } from '@/components/admin/DenemeCard';
 import { branchSlug } from '@shared/baglanti';
-import { SUBE_YOK_METNI } from '@shared/sube';
 import { CloudBackupCard } from '@/components/admin/CloudBackupCard';
 import { UpdateCard } from '@/components/admin/UpdateCard';
 import { PrinterCard } from '@/components/admin/PrinterCard';
@@ -29,9 +29,6 @@ import { draftConflicts, fromLines, rebaseDraft } from '@/lib/settingsDraft';
 import { toast } from '@/lib/toast';
 import { REMOTE } from '@/lib/remote';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
-
-/** Panelden gelen kimlik alanının notu (TUT-1) */
-const PANELDEN = 'Asil yönetim panelindeki şube kaydından gelir; orada değişir';
 
 type Settings = Record<string, unknown> & {
   /** Asil yönetim panelinden gelen işletme ve şube kimliği (sunucu verir; kayıtta gönderilmez) */
@@ -83,8 +80,12 @@ type Settings = Record<string, unknown> & {
 const lines = (a: string[]) => a.join('\n');
 /** Kaydedilmemiş değişiklik karşılaştırması: servis modu seçilince kendisi kaydedilir, sayılmaz */
 // Servis modu ve müşteri ekranı kendi ekranlarında kaydedilir: bu taslağın değişikliği sayılmaz, kayıtla gitmez
-/** Kartın başlığı büyük harfle başlar ("Bar ekranı, karaoke, uyarılar"; bar kapalıysa "Karaoke, uyarılar") */
-const buyukBas = (t: string) => t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1);
+/** Kartın başlığı büyük harfle başlar ("Bar ekranı, karaoke, uyarılar"; bar kapalıysa "Karaoke, uyarılar"); ekranın dilinde */
+const buyukBas = (s: string, dil: Dil) => s.charAt(0).toLocaleUpperCase(dilEtiketi(dil)) + s.slice(1);
+
+/** Servis modunun ekrandaki adı ve ipucu (kayıtta `masa`, `self`… durur) */
+const modAdi = (t: (k: DilAnahtari) => string, m: ServiceMode) => t(`ayarlar.mod.${m}.ad` as DilAnahtari);
+const modIpucu = (t: (k: DilAnahtari) => string, m: ServiceMode) => t(`ayarlar.mod.${m}.ipucu` as DilAnahtari);
 
 const comparable = (x: Settings) => JSON.stringify({ ...x, serviceMode: null, customerDisplay: null });
 
@@ -179,10 +180,6 @@ const LIST_AREA = 'min-h-36 field-sizing-content';
  */
 const closingOptions = (hm: string | null) => isGunuSaatleri(hm && /^\d{2}:\d{2}$/.test(hm) ? hmToMinutes(hm) : null);
 const autoHourOptions = (h: number) => isGunuSaatleri(Math.round(h * 60));
-/** Kapanış ve otomatik gün sonu listelerinin ortak ipucu */
-const NIGHT_HINT = 'gece saatleri o gecenin kapanışıdır (01:00: günün kapanışı ertesi gece 01:00)';
-/** Kaydet tek yerde: değişiklik olunca altta yapışkan şeritte (DESIGN §5); başlıkta ikinci birincil düğme yok */
-const DESCRIPTION = 'Fiş, kasa, uyarılar ve nedenler; değişiklik yapınca Kaydet altta çıkar';
 
 /**
  * Modun seçim karosundaki ikonu: masaya servis oturan misafir, yarı self masaya götürülen tepsi, self çağrılan numara, QR
@@ -204,7 +201,10 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export default function SettingsAdmin() {
+  const t = useT();
+  const dil = useDilDegeri();
   const iadeKarti = useEk('magazaIade');
+  const stokKarti = useEk('magazaStok');
   const boot = useBoot();
   const patron = useAuth((st) => st.me?.role === 'patron');
   const qc = useQueryClient();
@@ -250,8 +250,8 @@ export default function SettingsAdmin() {
     const cur = draftRef.current;
     const conflicts = cur && prev && prev !== next ? draftConflicts(prev, cur, next) : [];
     if (conflicts.length) {
-      toast.warn(conflicts.length === 1 ? 'Değiştirdiğiniz bir ayar başka cihazda da kaydedildi; kaydederseniz sizinki geçer' : `Değiştirdiğiniz ${conflicts.length} ayar başka cihazda da kaydedildi; kaydederseniz sizinkiler geçer`, {
-        action: { label: 'Sunucudakini al', run: () => setS((d) => (d ? { ...d, ...Object.fromEntries(conflicts.map((k) => [k, next[k]])) } : d)) },
+      toast.warn(conflicts.length === 1 ? t('ayarlar.cakisma.bir') : t('ayarlar.cakisma.cok', { sayi: conflicts.length }), {
+        action: { label: t('ayarlar.cakisma.al'), run: () => setS((d) => (d ? { ...d, ...Object.fromEntries(conflicts.map((k) => [k, next[k]])) } : d)) },
       });
     }
     setS((c) => (c && prev ? rebaseDraft(prev, c, next) : next));
@@ -264,11 +264,11 @@ export default function SettingsAdmin() {
     // Başlık hemen; ayarlar gelene dek kart iskeleti, alınamazsa sonsuz yükleme yerine neden ve yeniden dene
     return (
       <div className="space-y-4">
-        <PageHeader title="Ayarlar ve yedek" description={DESCRIPTION} />
+        <PageHeader title={t('ayarlar.baslik')} description={t('ayarlar.aciklama')} />
         {data.isError ? (
-          <ErrorState className={CARD} title="Ayarlar alınamadı" error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
+          <ErrorState className={CARD} title={t('ayarlar.alinamadi')} error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
         ) : (
-          <div role="status" aria-label="Yükleniyor…" className="space-y-4">
+          <div role="status" aria-label={t('ayarlar.yukleniyor')} className="space-y-4">
             <Skeleton className="h-36 rounded-[var(--r-card)]" />
             <div className="grid gap-4 xl:grid-cols-2">
               <Skeleton className="h-80 rounded-[var(--r-card)]" />
@@ -281,18 +281,18 @@ export default function SettingsAdmin() {
   }
   const set = (patch: Partial<Settings>) => setS({ ...s, ...patch });
   const mode = serviceModeOf(s);
-  const uyariKartiBasligi = buyukBas([barKarti && 'Bar ekranı', odaKarti && 'karaoke', boot.integrations.localStamps && 'damga', 'uyarılar'].filter(Boolean).join(', '));
+  const uyariKartiBasligi = buyukBas([barKarti && t('ayarlar.uyari.bar'), odaKarti && t('ayarlar.uyari.karaoke'), boot.integrations.localStamps && t('ayarlar.uyari.damga'), t('ayarlar.uyari.uyarilar')].filter(Boolean).join(', '), dil);
   // QR + self servis sitenin masa QR'ıyla çalışır: site bağı olmayan kasada seçenek yok (DS-2; seçiliyse görünür kalır)
   const modes = SERVICE_MODES.filter((m) => m !== 'qr_self' || !!boot.integrations.laffogatoUrl || m === mode);
   // İlk Z numarası yalnız değiştiyse denetlenir (sunucu da öyle): zincir geri alınmaz
   const lastZ = zChain.data ? (zChain.data.lastZ ?? 0) : null;
   // Şube kimliği lafmaliyet'le aynı kuralda (docs/03-ENTEGRASYON.md §4): yanlış kimlik günü yanlış şubeye yazar
   // Şubesiz kasa (null) seçene dek hata yok: kayıt şube alanını göndermez
-  const branchError = s.branchId === null || /^[a-z][a-z0-9-]{1,23}$/.test(s.branchId) ? null : 'Harfle başlamalı; küçük harf, rakam ve tire (en az 2 karakter)';
+  const branchError = s.branchId === null || /^[a-z][a-z0-9-]{1,23}$/.test(s.branchId) ? null : t('ayarlar.sube.hata');
   const zError =
-    s.zNoStart != null && s.zNoStart !== data.data?.zNoStart ? (s.zNoStart < 1 ? 'Z numarası 1 ya da daha büyük olmalı' : lastZ != null && s.zNoStart <= lastZ ? `Z numarası geri alınamaz; son Z ${lastZ}` : null) : null;
+    s.zNoStart != null && s.zNoStart !== data.data?.zNoStart ? (s.zNoStart < 1 ? t('ayarlar.z.enAz') : lastZ != null && s.zNoStart <= lastZ ? t('ayarlar.z.geri', { son: lastZ }) : null) : null;
   // Alarm uyarıdan önce gelirse sarı hiç görünmez (bar ekranı önce alarma bakar): alanda hata, Kaydet göndermez
-  const kitchenError = s.kitchenAlarmMinutes <= s.kitchenWarnMinutes ? 'Alarm süresi uyarıdan uzun olmalı' : null;
+  const kitchenError = s.kitchenAlarmMinutes <= s.kitchenWarnMinutes ? t('ayarlar.bar.alarmHata') : null;
 
   // Servis modu seçilince hemen uygulanır (yalnız bu alan gider): kasalar açılış verisiyle birlikte yenilenir
   const chooseMode = async (next: ServiceMode) => {
@@ -303,7 +303,7 @@ export default function SettingsAdmin() {
       setS((cur) => (cur ? { ...cur, serviceMode: next } : cur));
       // Önbellek sunucuyla aynı kalsın: sonraki yenileme yeni nesne getirip taslağı yeniden kurmasın
       qc.setQueryData<Settings>(['admin', 'settings'], (d) => (d ? { ...d, serviceMode: next } : d));
-      toast.ok(`Servis modu: ${SERVICE_MODE_LABEL[next]}`);
+      toast.ok(t('ayarlar.mod.secildi', { mod: modAdi(t, next) }));
       qc.invalidateQueries({ queryKey: ['bootstrap'] });
     } catch (e) {
       toast.err(errorMessage(e));
@@ -329,11 +329,11 @@ export default function SettingsAdmin() {
     }
     // Alanın altında hata yazarken kayıt gitmez ("kaydedildi" ile hata yan yana kalmasın); sunucu da reddeder
     if (kitchenError) {
-      toast.err('Bar fişi alarmı uyarıdan uzun olmalı');
+      toast.err(t('ayarlar.bar.alarmKayitHata'));
       return;
     }
     if (branchError) {
-      toast.err('Şube kimliği geçersiz: harfle başlamalı, küçük harf, rakam ve tire');
+      toast.err(t('ayarlar.sube.gecersiz'));
       return;
     }
     // Kilitli şube kimliği (lafmaliyet bu kasanın gününü kabul etti) patronun ayrıca onayıyla değişir: onay ayar değil,
@@ -342,9 +342,9 @@ export default function SettingsAdmin() {
     const accepted = branchLock.data?.acceptedBranch ?? null;
     if (branchChange && patron && branchLock.data?.locked && branchChange.to !== accepted) {
       const ok = await confirmDialog({
-        title: 'Şube kimliği değişsin mi',
-        body: `Asil yönetim paneli bu kasanın günlerini ${accepted ? `“${accepted}” şubesine kaydetti` : 'kabul etti'}. Kaydederseniz bundan sonraki günler “${branchChange.to}” şubesine gider; gönderilmiş günler yerinde kalır`,
-        confirmLabel: 'Şube kimliğini değiştir',
+        title: t('ayarlar.sube.onay.baslik'),
+        body: accepted ? t('ayarlar.sube.onay.metinSubeli', { sube: accepted, yeni: branchChange.to }) : t('ayarlar.sube.onay.metin', { yeni: branchChange.to }),
+        confirmLabel: t('ayarlar.sube.onay.dugme'),
         tone: 'danger',
       });
       if (!ok) return;
@@ -356,7 +356,7 @@ export default function SettingsAdmin() {
       // Kayıt ucu kaydedilen ayarları döndürür (GET ile aynı biçim): taslak onunla yeniden kurulur. Ayrı bir yenileme
       // başarısız olsa ya da çevrimdışı diye duraklasa önbellekteki eski ayarlar taslağı geri alırdı
       const saved = await put<Settings>('/admin/settings', rest);
-      toast.ok('Ayarlar kaydedildi');
+      toast.ok(t('ayarlar.kaydedildi'));
       // Kaydedilen taslak sunucunun biçimini alır (kırpılan metin "kaydedilmemiş" kalmasın); kayıt sürerken yapılan
       // değişiklikler korunur. Taban önce yazılır: önbellek değişince çalışan eşitleme taslağa dokunmaz
       base.current = saved;
@@ -376,7 +376,7 @@ export default function SettingsAdmin() {
     setBackingUp(true);
     try {
       await post('/admin/backups');
-      toast.ok('Yedek alındı');
+      toast.ok(t('ayarlar.yedek.alindi'));
       void backups.refetch();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -388,27 +388,27 @@ export default function SettingsAdmin() {
   return (
     <div className="space-y-4">
       {/* Kaydet yalnız alttaki yapışkan şeritte, değişiklik varken (her genişlikte tek kayıt yolu) */}
-      <PageHeader title="Ayarlar ve yedek" description={DESCRIPTION} />
+      <PageHeader title={t('ayarlar.baslik')} description={t('ayarlar.aciklama')} />
       {/* Kayıtlı değerden çizilir: anahtar kapatılınca uyarı ve anahtar kaybolmaz (sayfa zıplamaz), kayıttan önce geri
           açılabilir; kapanacağı söylenir */}
       {/* Deneme modu ve "gerçek kullanıma başla" yalnız patrona (sunucu da yalnız patrona açar); patron kurulum modunu
           oradan kapatır, aşağıdaki anahtar öbür yöneticiler için */}
       {patron && !REMOTE && <DenemeCard />}
       {data.data?.demoMode && !patron && (
-        <Notice tone="warn" title={s.demoMode ? 'Kurulum modu açık' : 'Kurulum modu kaydedince kapanır'}>
+        <Notice tone="warn" title={s.demoMode ? t('ayarlar.kurulum.acik') : t('ayarlar.kurulum.kapanir')}>
           <p>
             {s.demoMode
-              ? 'Giriş ekranında örnek PIN’ler görünüyor. Canlıya geçmeden önce Personel’den PIN’leri değiştirip kurulum modunu kapatın'
-              : 'Kaydedince örnek PIN’ler giriş ekranından kalkar; vazgeçmek için anahtarı yeniden açın'}
+              ? t('ayarlar.kurulum.acikNot')
+              : t('ayarlar.kurulum.kapanirNot')}
           </p>
           {/* Uzun metin anahtarı itmesin: etiket tam genişlik, anahtar sağda */}
-          <Toggle block className="mt-2" checked={s.demoMode} onChange={(v) => set({ demoMode: v })} label="Kurulum modu" />
+          <Toggle block className="mt-2" checked={s.demoMode} onChange={(v) => set({ demoMode: v })} label={t('ayarlar.kurulum.ad')} />
         </Notice>
       )}
       {/* Mağaza şubesinde servis modu yok (KP-12): satış tezgâhta, masa yok */}
       {servisModuKarti && (
-      <Card title="Servis modu" subtitle="Seçince hemen uygulanır; açılış ekranı, menü ve tezgâh satışı buna göre değişir">
-        <div role="radiogroup" aria-label="Servis modu" className={cn('grid gap-3 sm:grid-cols-2', modes.length === 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
+      <Card title={t('ayarlar.mod.baslik')} subtitle={t('ayarlar.mod.altBaslik')}>
+        <div role="radiogroup" aria-label={t('ayarlar.mod.baslik')} className={cn('grid gap-3 sm:grid-cols-2', modes.length === 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
           {modes.map((m) => {
             const on = m === mode;
             const busy = modeBusy === m;
@@ -443,8 +443,8 @@ export default function SettingsAdmin() {
                   <Icon />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-semibold">{SERVICE_MODE_LABEL[m]}</span>
-                  <span className="mt-0.5 block text-xs leading-4 text-muted">{SERVICE_MODE_HINT[m]}</span>
+                  <span className="block text-sm font-semibold">{modAdi(t, m)}</span>
+                  <span className="mt-0.5 block text-xs leading-4 text-muted">{modIpucu(t, m)}</span>
                 </span>
                 {/* Boş halka alan kenarı tonunda (iki temada 3:1): seçilmemiş kutucuk düz metin kutusu gibi okunmasın */}
                 <span
@@ -466,45 +466,45 @@ export default function SettingsAdmin() {
       {/* Geniş ekranda iki sütun: uzun Kasa ve gün sağda iki satır boyu, solda İşletme ve fiş ile Bar ekranı alt alta.
           Nedenler beş liste yan yana olduğu için tam genişlikte, ayrı kartta (yarım kartta her liste 76 px'e iniyordu) */}
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        <Card title="İşletme ve fiş">
+        <Card title={t('ayarlar.isletme.baslik')}>
           <div className="grid gap-3">
             {/* Panelden gelen alan (TUT-1: ad ve adres tek yerden) kilitli, panelin değeriyle; kasanın kendi değeri altta saklı */}
-            <Field label="İşletme adı" hint={panelden.businessName !== undefined ? PANELDEN : undefined}>
+            <Field label={t('ayarlar.isletme.ad')} hint={panelden.businessName !== undefined ? t('ayarlar.panelden') : undefined}>
               <Input value={panelden.businessName ?? s.businessName} disabled={panelden.businessName !== undefined} onChange={(e) => set({ businessName: e.target.value })} />
             </Field>
-            <Field label="Adres" hint={panelden.businessAddress !== undefined ? PANELDEN : undefined}>
+            <Field label={t('ayarlar.isletme.adres')} hint={panelden.businessAddress !== undefined ? t('ayarlar.panelden') : undefined}>
               <Input value={panelden.businessAddress ?? s.businessAddress} disabled={panelden.businessAddress !== undefined} onChange={(e) => set({ businessAddress: e.target.value })} />
             </Field>
-            <Field label="Telefon" hint={panelden.businessPhone !== undefined ? PANELDEN : 'fişte adresin altında'}>
+            <Field label={t('ayarlar.isletme.telefon')} hint={panelden.businessPhone !== undefined ? t('ayarlar.panelden') : t('ayarlar.isletme.telefonIpucu')}>
               <Input value={panelden.businessPhone ?? s.businessPhone} disabled={panelden.businessPhone !== undefined} inputMode="tel" onChange={(e) => set({ businessPhone: e.target.value })} />
             </Field>
-            <Field label="Fiş üstü" hint={panelden.receiptHeader !== undefined ? PANELDEN : undefined}>
+            <Field label={t('ayarlar.isletme.fisUstu')} hint={panelden.receiptHeader !== undefined ? t('ayarlar.panelden') : undefined}>
               <Textarea value={panelden.receiptHeader ?? s.receiptHeader} disabled={panelden.receiptHeader !== undefined} onChange={(e) => set({ receiptHeader: e.target.value })} />
             </Field>
-            <Field label="Fiş altı" hint={panelden.receiptFooter !== undefined ? PANELDEN : 'adisyona “mali değeri yoktur” kendiliğinden yazılır'}>
+            <Field label={t('ayarlar.isletme.fisAlti')} hint={panelden.receiptFooter !== undefined ? t('ayarlar.panelden') : t('ayarlar.isletme.fisAltiIpucu')}>
               <Textarea value={panelden.receiptFooter ?? s.receiptFooter} disabled={panelden.receiptFooter !== undefined} onChange={(e) => set({ receiptFooter: e.target.value })} />
             </Field>
             <Toggle
               block
               checked={s.receiptCustomerName}
               onChange={(v) => set({ receiptCustomerName: v })}
-              label="Fişte müşteri adı"
-              hint="adisyona müşteri bağlıysa adı hesap fişine yazılır"
+              label={t('ayarlar.isletme.musteriAdi')}
+              hint={t('ayarlar.isletme.musteriAdiIpucu')}
             />
             {/* Boy ayarları bir arada, kendi bölümünde: kasadaki boy adı ve lafmaliyet'e giden adın boy eki, her alan kendi
                 etiketiyle */}
-            <Group title="Boylar">
+            <Group title={t('ayarlar.boy.baslik')}>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="M boy adı">
+                <Field label={t('ayarlar.boy.m')}>
                   <Input value={s.sizeLabels.M} onChange={(e) => set({ sizeLabels: { ...s.sizeLabels, M: e.target.value } })} />
                 </Field>
-                <Field label="L boy adı">
+                <Field label={t('ayarlar.boy.l')}>
                   <Input value={s.sizeLabels.L} onChange={(e) => set({ sizeLabels: { ...s.sizeLabels, L: e.target.value } })} />
                 </Field>
-                <Field label="Asil panelinde M eki">
+                <Field label={t('ayarlar.boy.mEki')}>
                   <Input value={s.posSizeSuffix.M} onChange={(e) => set({ posSizeSuffix: { ...s.posSizeSuffix, M: e.target.value } })} />
                 </Field>
-                <Field label="Asil panelinde L eki">
+                <Field label={t('ayarlar.boy.lEki')}>
                   <Input value={s.posSizeSuffix.L} onChange={(e) => set({ posSizeSuffix: { ...s.posSizeSuffix, L: e.target.value } })} />
                 </Field>
               </div>
@@ -513,47 +513,47 @@ export default function SettingsAdmin() {
         </Card>
         {/* Üç bölüm: kasa ekranı (başlıksız, kartın adı söyler), gün sonu ve Z, ödeme ve kilit. Anahtarlar sayfanın
             öteki anahtarları gibi yazı solda, anahtar sağda */}
-        <Card title="Kasa ve gün" className="xl:row-span-2">
+        <Card title={t('ayarlar.kasa.baslik')} className="xl:row-span-2">
           <div className="grid gap-3">
-            <Toggle block checked={s.requireDayOpen} onChange={(v) => set({ requireDayOpen: v })} label="Satış için gün açılmış olmalı" />
-            <Toggle block checked={s.keepAwake} onChange={(v) => set({ keepAwake: v })} label="Ekran kararmasın" hint={barKarti ? 'kasa bilgisayarı, bar ve tablet ekranları' : 'kasa bilgisayarı ve tablet ekranları'} />
+            <Toggle block checked={s.requireDayOpen} onChange={(v) => set({ requireDayOpen: v })} label={t('ayarlar.kasa.gunAcik')} />
+            <Toggle block checked={s.keepAwake} onChange={(v) => set({ keepAwake: v })} label={t('ayarlar.kasa.uyanik')} hint={barKarti ? t('ayarlar.kasa.uyanikBar') : t('ayarlar.kasa.uyanikIpucu')} />
             {/* Kasa içi asistan (KEL-4): varsayılan kapalı; çalışması için AsilPOS Uzaktan bağlı olmalı (docs/ASISTAN-SES.md) */}
-            <Toggle block checked={!!s.asistan} onChange={(v) => set({ asistan: v })} label="Kasa asistanı" hint="kasada yazılı asistan: soruları yanıtlar, satış yapar ve ödeme alır; AsilPOS Uzaktan bağlıyken çalışır" />
+            <Toggle block checked={!!s.asistan} onChange={(v) => set({ asistan: v })} label={t('ayarlar.kasa.asistan')} hint={t('ayarlar.kasa.asistanIpucu')} />
             {/* Görsel sitenin fotoğrafıdır (ProductPanel yalnız site bağlıyken çizer): site bağı olmayan kasada anahtar yok (DS-2) */}
             {!!boot.integrations.laffogatoUrl && (
-              <Toggle block checked={s.productImages} onChange={(v) => set({ productImages: v })} label="Ürün kartlarında görsel" hint="sitedeki fotoğraf, kasa bilgisayarında saklanır" />
+              <Toggle block checked={s.productImages} onChange={(v) => set({ productImages: v })} label={t('ayarlar.kasa.gorsel')} hint={t('ayarlar.kasa.gorselIpucu')} />
             )}
             {/* Ürün kartı ve boy düğmesi: hemen ekler ya da seçenek penceresini açar (seçenek profili, docs/02-PLAN.md) */}
             {/* Mağaza şubesinde seçenek grubu yok (KP-12): satır görünmez, kayıtlı değer yerinde (etkisi zaten yok) */}
             {seceneklerKarti && (
             <div>
-              <div className="mb-1.5 text-[13px] font-medium text-ink-2">Seçenekleri sor</div>
+              <div className="mb-1.5 text-[13px] font-medium text-ink-2">{t('ayarlar.secenek.baslik')}</div>
               <Segmented
                 wrap
-                label="Seçenekleri sor"
+                label={t('ayarlar.secenek.baslik')}
                 value={s.askOptions === 'hep' ? 'hep' : 'zorunlu'}
                 onChange={(askOptions) => set({ askOptions })}
                 options={[
-                  { value: 'zorunlu', label: 'Zorunlu seçim varsa' },
-                  { value: 'hep', label: 'Seçenekli her üründe' },
+                  { value: 'zorunlu', label: t('ayarlar.secenek.zorunlu') },
+                  { value: 'hep', label: t('ayarlar.secenek.hep') },
                 ]}
               />
               <p className="mt-1.5 text-xs text-muted">
                 {s.askOptions === 'hep'
-                  ? 'Seçeneği olan her ürün pencereyle eklenir; iki boyluda dokunulan boy seçili gelir'
-                  : 'Ürün tek dokunuşla eklenir (süt gibi isteğe bağlı seçenek varsayılanıyla); şeker gibi zorunlu seçimi olan pencereyle açılır'}
+                  ? t('ayarlar.secenek.hepNot')
+                  : t('ayarlar.secenek.zorunluNot')}
               </p>
             </div>
             )}
-            <Group title="Gün sonu ve Z">
+            <Group title={t('ayarlar.gunSonu.baslik')}>
               {/* Banknot banknot sayım (sahibin isteği, 30 Kasım 2026; varsayılan kapalı): kapalıyken Günü aç, gün sonu,
                   Kasayı devret ve Kasa föyünde yalnız toplam nakit girilir */}
               <Toggle
                 block
                 checked={!!s.banknoteCount}
                 onChange={(v) => set({ banknoteCount: v })}
-                label="Banknot banknot sayım"
-                hint="açıkken gün sonunda, kasa föyünde ve kasayı devrederken kaç tane 200’lük, 100’lük olduğu da sayılabilir; kapalıyken yalnız toplam nakit girilir"
+                label={t('ayarlar.gunSonu.banknot')}
+                hint={t('ayarlar.gunSonu.banknotIpucu')}
               />
               <div>
                 {/* Kapanış saati hatırlatması (sahibin isteği): kapanışa 30 dakika kala gün açıksa gün sonu yetkisi olanın
@@ -562,17 +562,17 @@ export default function SettingsAdmin() {
                   block
                   checked={s.closingTime != null}
                   onChange={(v) => set({ closingTime: v ? closingDraft.current : null })}
-                  label="Kapanış saati hatırlatması"
-                  hint={`kapanışa 30 dakika kala kasada sağ altta “Gün sonu al” bildirimi çıkar; gün 05:00’te döner, ${NIGHT_HINT}`}
+                  label={t('ayarlar.kapanis.ad')}
+                  hint={t('ayarlar.kapanis.ipucu', { gece: t('ayarlar.geceIpucu') })}
                 />
                 {/* Açılır liste, iş günü sırasıyla (KASA-24S): dokunmatik kasada saat alanı gece yarısından sonrasını
                     belirsiz bırakıyordu ("01:00 olunca yapamıyoruz", sahip 2 Ara 2026). Kayıt biçimi aynı ("SS:DD") */}
                 <label className="mt-2 flex items-center gap-2 text-sm text-muted">
-                  Kapanış
+                  {t('ayarlar.kapanis.kisa')}
                   <Select
                     value={s.closingTime ?? closingDraft.current}
                     disabled={s.closingTime == null}
-                    aria-label="Kapanış saati"
+                    aria-label={t('ayarlar.kapanis.saat')}
                     onChange={(e) => {
                       if (!/^\d{2}:\d{2}$/.test(e.target.value)) return;
                       closingDraft.current = e.target.value;
@@ -582,22 +582,22 @@ export default function SettingsAdmin() {
                   >
                     {closingOptions(s.closingTime ?? closingDraft.current).map((o) => (
                       <option key={o.deger} value={o.deger}>
-                        {o.etiket}
+                        {o.gece ? t('ayarlar.gece', { saat: o.deger }) : o.deger}
                       </option>
                     ))}
                   </Select>
                 </label>
               </div>
               <div>
-                <Toggle block checked={s.autoDayEnd} onChange={(v) => set({ autoDayEnd: v })} label="Otomatik gün sonu" hint={`açık adisyon varsa alınmaz; sayım sonra Kasa föyünden girilir; ${NIGHT_HINT}`} />
+                <Toggle block checked={s.autoDayEnd} onChange={(v) => set({ autoDayEnd: v })} label={t('ayarlar.otoGunSonu.ad')} hint={t('ayarlar.otoGunSonu.ipucu', { gece: t('ayarlar.geceIpucu') })} />
                 {/* Saat "06:00" diye seçilir (çıplak "6" saat mi, kaçta mı belli değildi); anahtar kapalıyken kilitli, gün sonu
                     o saatte alınıyormuş gibi görünmez. Anahtarın yazısının altında, onunla aynı hizadan */}
                 <label className="mt-2 flex items-center gap-2 text-sm text-muted">
-                  Saat
-                  <Select value={String(s.autoDayEndHour)} disabled={!s.autoDayEnd} aria-label="Otomatik gün sonu saati" onChange={(e) => set({ autoDayEndHour: Number(e.target.value) })} className="tabular w-40">
+                  {t('ayarlar.otoGunSonu.kisa')}
+                  <Select value={String(s.autoDayEndHour)} disabled={!s.autoDayEnd} aria-label={t('ayarlar.otoGunSonu.saat')} onChange={(e) => set({ autoDayEndHour: Number(e.target.value) })} className="tabular w-40">
                     {autoHourOptions(s.autoDayEndHour).map((o) => (
                       <option key={o.dakika} value={String(o.dakika / 60)}>
-                        {o.etiket}
+                        {o.gece ? t('ayarlar.gece', { saat: o.deger }) : o.deger}
                       </option>
                     ))}
                   </Select>
@@ -605,13 +605,13 @@ export default function SettingsAdmin() {
               </div>
               <div>
                 <Field
-                  label="Şube kimliği"
+                  label={t('ayarlar.sube.ad')}
                   hint={
                     ladmin
-                      ? `Yönetim konsolundan bağlandı: ${ladmin.sube.ad}. Değiştirmek için Yönetim konsolu`
+                      ? t('ayarlar.sube.konsol', { ad: ladmin.sube.ad })
                       : boot.integrations.laffogatoUrl
-                        ? "Bu kasanın şubesi: gün sonu Asil yönetim panelinde bu şubenin cirosuna yazılır; sitenin online siparişleri, masa çağrıları ve Tükendi'si bu şube adına okunur ve yazılır. Asil yönetim panelinin kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı"
-                        : 'Bu kasanın şubesi: gün sonu Asil yönetim panelinde bu şubenin cirosuna yazılır. Asil yönetim panelinin kurulum bağlantısıyla kurulan kasada kendiliğinden gelir; paneldeki kimliğin aynısı olmalı'
+                        ? t('ayarlar.sube.ipucuSite')
+                        : t('ayarlar.sube.ipucu')
                   }
                   error={branchError}
                 >
@@ -632,7 +632,7 @@ export default function SettingsAdmin() {
                 </Field>
                 {s.branchId === null && (
                   <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted" data-sube-yok>
-                    <span>{SUBE_YOK_METNI}</span>
+                    <span>{t('ayarlar.sube.yok')}</span>
                   </p>
                 )}
                 {/* lafmaliyet bir günü kabul ettiyse: yanlış değişiklik sonraki günleri başka şubeye yazar. Kayıtta onay sorulur */}
@@ -641,18 +641,16 @@ export default function SettingsAdmin() {
                     <Lock aria-hidden="true" className="mt-px size-3.5 shrink-0" />
                     <span>
                       {branchLock.data.acceptedBranch
-                        ? `Kilitli: Asil yönetim paneli bu kasanın günlerini “${branchLock.data.acceptedBranch}” şubesine kaydetti${
-                            branchLock.data.acceptedBranch !== branchLock.data.branchId
-                              ? `; kayıtlı kimlik şu an “${branchLock.data.branchId}”. O şubeye dönmek onay istemez, başka kimlik patronun ayrıca onayını ister`
-                              : '. Değiştirmek patronun ayrıca onayını ister'
-                          }`
-                        : 'Kilitli: Asil yönetim paneli bu kasanın günlerini kabul etti. Değiştirmek patronun ayrıca onayını ister'}
+                        ? branchLock.data.acceptedBranch !== branchLock.data.branchId
+                          ? t('ayarlar.sube.kilit.farkli', { sube: branchLock.data.acceptedBranch, kimlik: String(branchLock.data.branchId) })
+                          : t('ayarlar.sube.kilit.ayni', { sube: branchLock.data.acceptedBranch })
+                        : t('ayarlar.sube.kilit.kabul')}
                     </span>
                   </p>
                 )}
               </div>
               <div>
-                <Field label="İlk Z numarası" hint="Önceki kasa programının son Z numarasının bir fazlası. Geçiş gününden önce bir kez girilir; sonraki gün sonları buradan devam eder" error={zError}>
+                <Field label={t('ayarlar.z.ilk')} hint={t('ayarlar.z.ilkIpucu')} error={zError}>
                   <Input
                     value={s.zNoStart == null ? '' : String(s.zNoStart)}
                     onChange={(e) => {
@@ -661,7 +659,7 @@ export default function SettingsAdmin() {
                     }}
                     inputMode="numeric"
                     pattern="[0-9]*"
-                    placeholder={zStartPlaceholder(lastZ)}
+                    placeholder={lastZ == null ? undefined : lastZ > 0 ? t('ayarlar.z.bosSon') : t('ayarlar.z.bosBir')}
                     aria-describedby="z-chain-info"
                     className="tabular text-right sm:max-w-60"
                   />
@@ -671,24 +669,24 @@ export default function SettingsAdmin() {
                   <Skeleton className="mt-2 h-3.5 w-52 rounded" />
                 ) : (
                   <p id="z-chain-info" className="tabular mt-1.5 text-xs text-muted">
-                    {lastZ == null ? 'Son Z alınamadı' : `${lastZ ? `Son Z: ${lastZ}` : 'Henüz gün açılmadı'} · sıradaki gün: Z ${nextZNo(lastZ, zError ? data.data?.zNoStart : s.zNoStart)}`}
+                    {lastZ == null ? t('ayarlar.z.alinamadi') : `${lastZ ? t('ayarlar.z.son', { z: lastZ }) : t('ayarlar.z.gunYok')} · ${t('ayarlar.z.siradaki', { z: nextZNo(lastZ, zError ? data.data?.zNoStart : s.zNoStart) })}`}
                   </p>
                 )}
               </div>
             </Group>
-            <Group title="Ödeme ve kilit">
-              <Field label={`Hızlı nakit düğmeleri (${paraSimgesi()}, satır satır)`}>
+            <Group title={t('ayarlar.odemeKilit.baslik')}>
+              <Field label={t('ayarlar.hizliNakit', { simge: paraSimgesi() })}>
                 <LinesTextarea value={s.quickCash} format={formatQuickCash} parse={parseQuickCash} onChange={(quickCash) => set({ quickCash })} className={LIST_AREA} />
               </Field>
               {/* İkisinin açıklaması da alanın altında: etiketler tek satır kalır, alanlar her genişlikte aynı hizada */}
               <div className="grid grid-cols-2 gap-3">
                 {/* Servis ücreti Türkiye kafesinin (KP-12): oranı Türkiye KDV'siyle, masa siparişine biner */}
                 {servisUcretiKarti && (
-                  <Field label="Servis ücreti (%)" hint="masa adisyonlarına eklenir">
+                  <Field label={t('ayarlar.servisUcreti')} hint={t('ayarlar.servisUcretiIpucu')}>
                     <NumberInput commitOnChange value={s.serviceRate} min={0} max={30} fallback={0} onCommit={(serviceRate) => set({ serviceRate })} />
                   </Field>
                 )}
-                <Field label="Otomatik kilit (dk)" hint="0 yazılırsa kilitlenmez">
+                <Field label={t('ayarlar.kilit')} hint={t('ayarlar.kilitIpucu')}>
                   <NumberInput commitOnChange value={s.autoLockMinutes} min={0} max={120} fallback={0} onCommit={(autoLockMinutes) => set({ autoLockMinutes })} />
                 </Field>
               </div>
@@ -707,43 +705,43 @@ export default function SettingsAdmin() {
                   block
                   checked={s.barEnabled}
                   onChange={(v) => set({ barEnabled: v })}
-                  label="Bar ekranı ve “Bara gönder”"
-                  hint="kapalıyken sipariş bara gitmez, adisyonda “Kaydet” çıkar ve Bar menüden kalkar"
+                  label={t('ayarlar.bar.ad')}
+                  hint={t('ayarlar.bar.ipucu')}
                 />
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Bar fişi uyarısı (dk)" hint="bu süreyi geçen fiş sarıya döner">
+                  <Field label={t('ayarlar.bar.uyari')} hint={t('ayarlar.bar.uyariIpucu')}>
                     <NumberInput commitOnChange value={s.kitchenWarnMinutes} min={1} max={120} onCommit={(kitchenWarnMinutes) => set({ kitchenWarnMinutes })} />
                   </Field>
-                  <Field label="Bar fişi alarmı (dk)" hint="bu süreyi geçen fiş kırmızıya döner" error={kitchenError}>
+                  <Field label={t('ayarlar.bar.alarm')} hint={t('ayarlar.bar.alarmIpucu')} error={kitchenError}>
                     <NumberInput commitOnChange value={s.kitchenAlarmMinutes} min={1} max={240} onCommit={(kitchenAlarmMinutes) => set({ kitchenAlarmMinutes })} />
                   </Field>
                 </div>
               </>
             )}
             {odaKarti && (
-            <Group title="Karaoke odası">
+            <Group title={t('ayarlar.oda.baslik')}>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Oda ücret adımı (dk)">
+                <Field label={t('ayarlar.oda.adim')}>
                   <NumberInput commitOnChange value={s.roomBillingStepMinutes} min={1} max={120} onCommit={(roomBillingStepMinutes) => set({ roomBillingStepMinutes })} />
                 </Field>
-                <Field label="Oda en az süre (dk)">
+                <Field label={t('ayarlar.oda.enAz')}>
                   <NumberInput commitOnChange value={s.roomMinimumMinutes} min={0} max={600} fallback={0} onCommit={(roomMinimumMinutes) => set({ roomMinimumMinutes })} />
                 </Field>
               </div>
             </Group>
             )}
-            <Group title={boot.integrations.localStamps ? 'Damga ve uyarılar' : 'Uyarılar'}>
+            <Group title={boot.integrations.localStamps ? t('ayarlar.uyari.damgali') : t('ayarlar.uyari.baslik')}>
               <div className="grid grid-cols-2 gap-3">
                 {/* Yerel damga kartı varsayılan kapalı, site bağlantısı kuruluyken hiç yok (tek sadakat programı uygulamada) */}
                 {boot.integrations.localStamps && (
-                  <Field label="Hediye için damga">
+                  <Field label={t('ayarlar.uyari.damgaHedef')}>
                     <NumberInput commitOnChange value={s.stampGoal} min={1} max={50} onCommit={(stampGoal) => set({ stampGoal })} />
                   </Field>
                 )}
-                <Field label="İndirim uyarısı (%)" hint="bu oran ve üstü uyarı düşer">
+                <Field label={t('ayarlar.uyari.indirim')} hint={t('ayarlar.uyari.indirimIpucu')}>
                   <NumberInput commitOnChange value={s.alertDiscountPct} min={1} max={100} onCommit={(alertDiscountPct) => set({ alertDiscountPct })} />
                 </Field>
-                <Field label={`Kasa farkı alarmı (${paraSimgesi()})`}>
+                <Field label={t('ayarlar.uyari.kasaFarki', { simge: paraSimgesi() })}>
                   <TlInput value={s.alertCashDiffKurus} onCommit={(alertCashDiffKurus) => set({ alertCashDiffKurus })} />
                 </Field>
               </div>
@@ -751,36 +749,38 @@ export default function SettingsAdmin() {
           </div>
         </Card>
       </div>
-      <Card title="Nedenler" subtitle="Satır satır yazın; kasada bu sırayla çıkar">
+      <Card title={t('ayarlar.neden.baslik')} subtitle={t('ayarlar.neden.altBaslik')}>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          <Field label="İptal">
+          <Field label={t('ayarlar.neden.iptal')}>
             <LinesTextarea value={s.voidReasons} format={lines} parse={fromLines} onChange={(voidReasons) => set({ voidReasons })} className={LIST_AREA} />
           </Field>
-          <Field label="İkram">
+          <Field label={t('ayarlar.neden.ikram')}>
             <LinesTextarea value={s.compReasons} format={lines} parse={fromLines} onChange={(compReasons) => set({ compReasons })} className={LIST_AREA} />
           </Field>
-          <Field label="Ödenmez" hint="ör. personel yemeği, patron hesabı">
+          <Field label={t('ayarlar.neden.odenmez')} hint={t('ayarlar.neden.odenmezIpucu')}>
             <LinesTextarea value={s.odenmezReasons} format={lines} parse={fromLines} onChange={(odenmezReasons) => set({ odenmezReasons })} className={LIST_AREA} />
           </Field>
-          <Field label="Zayi" hint="ör. döküldü, yanlış hazırlandı">
+          <Field label={t('ayarlar.neden.zayi')} hint={t('ayarlar.neden.zayiIpucu')}>
             <LinesTextarea value={s.zayiReasons} format={lines} parse={fromLines} onChange={(zayiReasons) => set({ zayiReasons })} className={LIST_AREA} />
           </Field>
-          <Field label="İndirim" hint="nedene dokununca hazır yüzde yazılır">
+          <Field label={t('ayarlar.neden.indirim')} hint={t('ayarlar.neden.indirimIpucu')}>
             <LinesTextarea value={s.discountReasons} format={lines} parse={fromLines} onChange={(discountReasons) => set({ discountReasons })} className={LIST_AREA} />
           </Field>
-          <Field label="Hazır indirim yüzdesi" hint="0 yazılırsa yüzde elle girilir">
+          <Field label={t('ayarlar.neden.yuzde')} hint={t('ayarlar.neden.yuzdeIpucu')}>
             <NumberInput commitOnChange value={s.discountPresetPct} min={0} max={100} fallback={0} onCommit={(discountPresetPct) => set({ discountPresetPct })} />
           </Field>
         </div>
       </Card>
       {/* Günler arası iade süresi (KP-17a): yalnız mağazada iade açıkken; kafede kart da istek de yok */}
       {iadeKarti && <IadeSuresiKarti />}
+      {/* Ürün bul'da stok adedi (KS35; S-03): yalnız mağazada stok defteri açıkken; kafede kart da istek de yok */}
+      {stokKarti && <UrunBulAdetKarti />}
       <Card
-        title="Yedek"
-        subtitle={`Her gün kendiliğinden alınır, son ${s.backupKeep} gün tutulur`}
+        title={t('ayarlar.yedek.baslik')}
+        subtitle={t('ayarlar.yedek.altBaslik', { gun: s.backupKeep })}
         actions={
           <Button size="sm" icon={<DatabaseBackup className="size-4" />} loading={backingUp} onClick={() => void backupNow()}>
-            Şimdi yedek al
+            {t('ayarlar.yedek.simdi')}
           </Button>
         }
       >
@@ -794,19 +794,19 @@ export default function SettingsAdmin() {
             <p className="min-w-0 pt-1 text-[13px] leading-5 text-muted">
               {backups.data?.dir && (
                 <>
-                  Klasör: <code className={CODE}>{backups.data.dir}</code>.{' '}
+                  {parcala(t('ayarlar.yedek.klasor'), { klasor: <code className={CODE}>{backups.data.dir}</code> })}{' '}
                 </>
               )}
-              Bu klasörü haftada bir başka diske ya da buluta kopyalayın
+              {t('ayarlar.yedek.kopyala')}
             </p>
           </div>
           {backups.isPending ? (
             <ListSkeleton rows={3} className="rounded-[var(--r-tile)] border border-line" />
           ) : backups.isError && !backups.data ? (
-            <ErrorState compact className="rounded-[var(--r-tile)] border border-line" title="Yedek listesi alınamadı" error={backups.error} onRetry={() => void backups.refetch()} retrying={backups.isFetching} />
+            <ErrorState compact className="rounded-[var(--r-tile)] border border-line" title={t('ayarlar.yedek.alinamadi')} error={backups.error} onRetry={() => void backups.refetch()} retrying={backups.isFetching} />
           ) : !backups.data?.files.length ? (
-            <EmptyState bare icon={<HardDrive />} title="Henüz yedek alınmadı">
-              Yedek her gün kendiliğinden alınır; hemen almak için Şimdi yedek al’a basın
+            <EmptyState bare icon={<HardDrive />} title={t('ayarlar.yedek.yok')}>
+              {t('ayarlar.yedek.yokNot')}
             </EmptyState>
           ) : (
             // Satır: ikon karosu, dosya adı (en yenisinde "Son yedek" rozeti), sağda zamanı ve boyu; telefonda zaman adın
@@ -819,10 +819,10 @@ export default function SettingsAdmin() {
                   </IconBox>
                   <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="min-w-0 break-all font-medium text-[var(--admin-text)]">{f.name}</span>
-                    {i === 0 && <Badge tone="success">Son yedek</Badge>}
+                    {i === 0 && <Badge tone="success">{t('ayarlar.yedek.son')}</Badge>}
                   </span>
                   <span className="tabular shrink-0 text-[13px] max-sm:w-full max-sm:pl-10">
-                    {fmtDateTime(f.at)} <span className="text-muted">· {(f.size / 1048576).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB</span>
+                    {fmtDateTime(f.at)} <span className="text-muted">· {(f.size / 1048576).toLocaleString(dilEtiketi(dil), { maximumFractionDigits: 1 })} MB</span>
                   </span>
                 </li>
               ))}
@@ -842,18 +842,52 @@ export default function SettingsAdmin() {
           {/* Telefonda yazı yalnız ekran okuyucuya: iki düğmenin yanında iki satıra kırılıyordu. Sarı nokta: kaydedilmemiş */}
           <span className="flex items-center gap-2 text-[13px] text-[var(--admin-text-soft)] max-sm:sr-only">
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--admin-warning)]" />
-            Kaydedilmemiş değişiklik
+            {t('ayarlar.kaydedilmemis')}
           </span>
           <span className="flex-1" />
           <Button disabled={saving} onClick={() => data.data && setS({ ...data.data, serviceMode: s.serviceMode })}>
-            Vazgeç
+            {t('ayarlar.vazgec')}
           </Button>
           <Button variant="primary" icon={<Save className="size-4" />} loading={saving} onClick={() => void save()}>
-            Kaydet
+            {t('ayarlar.kaydet')}
           </Button>
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * "Ürün bul'da stok adedini göster" (KS35; sahibin kararı S-03, mağaza): satış ekranının arama sonuçlarında eldeki adet.
+ * Varsayılan açık; anahtar hemen yazar (`PUT /urunler/stok-adedi`, denetim kaydına girer). Panelde açık sayım varken
+ * sunucu adedi zaten vermez (kör sayım)
+ */
+function UrunBulAdetKarti() {
+  const t = useT();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['urunler', 'stok-adedi'], queryFn: () => get<{ goster: boolean }>('/urunler/stok-adedi') });
+  const [busy, setBusy] = useState(false);
+  const yaz = async (goster: boolean) => {
+    setBusy(true);
+    try {
+      qc.setQueryData(['urunler', 'stok-adedi'], await put<{ goster: boolean }>('/urunler/stok-adedi', { goster }));
+      toast.ok(t(goster ? 'stok.urunBul.acildi' : 'stok.urunBul.kapandi'));
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title={t('stok.urunBul.baslik')}>
+      {q.isPending ? (
+        <Skeleton className="h-11 w-40" />
+      ) : q.isError ? (
+        <ErrorState compact title={t('stok.urunBul.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+      ) : (
+        <Toggle block checked={q.data.goster} disabled={busy} onChange={(v) => void yaz(v)} label={t('stok.urunBul.goster')} hint={t('stok.urunBul.not')} />
+      )}
+    </Card>
   );
 }
 

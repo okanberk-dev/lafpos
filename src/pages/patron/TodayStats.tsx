@@ -1,10 +1,13 @@
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import { paraAyari, paraSimgeOnu, tl, tlShort } from '@shared/money';
+import { dilEtiketi, type Dil } from '@shared/dil';
 import { fmtTime } from '@shared/time';
-import { changeText, type Compare, dayLabel, monthName, type Period, type StatsMode, type todayStats } from '@shared/today-stats';
+import type { Compare, Period, StatsMode, todayStats } from '@shared/today-stats';
 import { cn } from '@/lib/cn';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { emptyCompareText } from '@/lib/compareText';
+import { ayAdi, gunAy, gunEtiketi, haftaGunu, sayiYereli, yuzde } from '@/lib/rapor-bicim';
 import { Button } from '@/components/ui/Button';
 
 /**
@@ -66,6 +69,8 @@ export function QuietRow({ children }: { children: ReactNode }) {
  * "+%83,1"; sıfır nötr "%0". Yön ok, işaret ve gizli yazıyla (renk tek başına değil)
  */
 export function Delta({ value, size = 'md' }: { value: number; size?: 'sm' | 'md' }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const up = value > 0;
   const flat = value === 0;
   const Arrow = up ? ArrowUp : ArrowDown;
@@ -80,8 +85,8 @@ export function Delta({ value, size = 'md' }: { value: number; size?: 'sm' | 'md
     >
       {!flat && <Arrow aria-hidden="true" className="size-3 stroke-[2.25]" />}
       {/* Yön okta: "+" işareti yazılmaz (karolardaki hapla aynı) */}
-      {changeText(value).replace('+', '')}
-      <span className="sr-only">{flat ? ' değişmedi' : up ? ' arttı' : ' azaldı'}</span>
+      {yuzde(Math.abs(value), dil, { maximumFractionDigits: 1 })}
+      <span className="sr-only">{t(flat ? 'patron.degisim.ayni' : up ? 'patron.degisim.artti' : 'patron.degisim.azaldi')}</span>
     </span>
   );
 }
@@ -156,15 +161,15 @@ export const Amount = ({ k }: { k: number }) => <span className="tabular whitesp
 export const signed = (k: number) => `${k > 0 ? '+' : k < 0 ? '−' : ''}${tl(Math.abs(k))}`;
 
 /** Kıyas günlerinin kısa adları: mini grafikte blokların altında (kıyas kartı ve döküm; satırlarda tam adı yazar) */
-export const COMPARE_SHORT: Record<Compare['key'], string> = { dun: 'Dün', hafta: 'G. hafta', ay: 'G. ay' };
+export const COMPARE_SHORT = { dun: 'patron.kiyas.kisa.dun', hafta: 'patron.kiyas.kisa.hafta', ay: 'patron.kiyas.kisa.ay' } as const satisfies Record<Compare['key'], string>;
 
 /** Kıyas gününün olmayan verisi: tarih takvimde yoksa ayın adıyla, iş günü yoksa nedeni */
-function missing(c: Compare, today: string) {
+function missing(c: Compare, today: string, t: ReturnType<typeof useT>, dil: Dil) {
   if (c.date == null) {
     const m = Number(today.slice(5, 7));
-    return `${monthName(`2000-${String(((m + 10) % 12) + 1).padStart(2, '0')}-01`)} ayında ${Number(today.slice(8))} yok`;
+    return t('patron.kiyas.aydaYok', { ay: ayAdi(`2000-${String(((m + 10) % 12) + 1).padStart(2, '0')}-01`, dil), gun: Number(today.slice(8)) });
   }
-  return 'O gün kafe kapalıydı ya da AsilPOS kullanılmıyordu';
+  return t('patron.kiyas.kapaliydi');
 }
 
 /**
@@ -175,14 +180,16 @@ function missing(c: Compare, today: string) {
  * grafiğe ve başlıktaki "Döküm"e dokununca ayrıntılı döküm açılır (`onOpen`)
  */
 export function CompareGroup({ compares, mode, today, now, chart, className, stack, onOpen }: { compares: Compare[]; mode: StatsMode; today: string; now: number; chart?: ReactNode; className?: string; stack?: boolean; onOpen: () => void }) {
-  const title = mode === 'live' ? `Kıyas · ${fmtTime(now)} itibarıyla` : mode === 'closed' ? 'Kıyas · gün sonu' : 'Kıyas · gün açılmadı';
+  const t = useT();
+  const dil = useDilDegeri();
+  const title = mode === 'live' ? t('patron.kiyas.baslikCanli', { saat: fmtTime(now) }) : mode === 'closed' ? t('patron.kiyas.baslikGunSonu') : t('patron.kiyas.baslikAcilmadi');
   return (
     <Group
       title={title}
-      label="Kıyas"
+      label={t('patron.kiyas.ad')}
       meta={
         <Button variant="ghost" size="sm" onClick={onOpen} className="-my-2 gap-1 px-2 text-ink">
-          Döküm
+          {t('patron.kiyas.dokum')}
           <ChevronRight aria-hidden="true" className="size-4" />
         </Button>
       }
@@ -190,7 +197,7 @@ export function CompareGroup({ compares, mode, today, now, chart, className, sta
       className={className}
     >
       {chart && (
-        <button type="button" onClick={onOpen} aria-label="Kıyas dökümünü aç" className="block w-full text-left">
+        <button type="button" onClick={onOpen} aria-label={t('patron.kiyas.dokumAc')} className="block w-full text-left">
           {chart}
         </button>
       )}
@@ -198,31 +205,31 @@ export function CompareGroup({ compares, mode, today, now, chart, className, sta
       {compares.map((c) => {
         const v = c.value;
         // Boş kıyas günü: o saate kadar satış yoktu ama gün sonunda vardıysa bunu söyler ("satış yok" yanıltırdı)
-        const empty = emptyCompareText(c, mode, now);
+        const empty = emptyCompareText(c, mode, now, dil);
         // Gün sürerken tutar aynı saate kadar; yalnız gün sonu toplamı bilinen günde not düşülür
         const dayEnd = mode === 'live' && c.grain === 'gun';
         const facts: [string, ReactNode][] = [];
         if (v && c.date) {
-          if (mode === 'live' && !dayEnd) facts.push(['Aynı saate kadar', `${tl(v.netSales)} · ${v.receipts} adisyon`]);
-          if (c.full) facts.push(['Gün sonu', `${tl(c.full.netSales)} · ${c.full.receipts} adisyon`]);
-          if (c.diff != null && c.diff !== 0) facts.push(['Fark', signed(c.diff)]);
+          if (mode === 'live' && !dayEnd) facts.push([t('patron.kiyas.ayniSaate'), t('patron.kiyas.tutarAdisyon', { tutar: tl(v.netSales), sayi: v.receipts })]);
+          if (c.full) facts.push([t('patron.dokum.gunSonu'), t('patron.kiyas.tutarAdisyon', { tutar: tl(c.full.netSales), sayi: c.full.receipts })]);
+          if (c.diff != null && c.diff !== 0) facts.push([t('patron.dokum.fark'), signed(c.diff)]);
         }
-        const note = !v ? missing(c, today) : dayEnd ? 'O günün yalnız gün sonu toplamı biliniyor; gün sürerken yüzde hesaplanmaz' : mode === 'live' && c.grain === 'saat' ? 'O gün saat saat biliniyor: tamamlanan saatlere kadar' : undefined;
+        const note = !v ? missing(c, today, t, dil) : dayEnd ? t('patron.dokum.gunNotu') : mode === 'live' && c.grain === 'saat' ? t('patron.dokum.saatNotu') : undefined;
         return (
           <Row
             key={c.key}
             stack={stack}
-            label={c.label}
+            label={t(`patron.kiyas.ad.${c.key}`)}
             detail={
               <>
-                {c.date && <p className="mb-1.5 font-medium text-ink">{dayLabel(c.date)}</p>}
+                {c.date && <p className="mb-1.5 font-medium text-ink">{gunEtiketi(c.date, dil)}</p>}
                 {facts.length > 0 && <Facts items={facts} />}
                 {note && <p className={cn('text-xs text-muted', facts.length > 0 && 'mt-1.5')}>{note}</p>}
               </>
             }
           >
             {!v ? (
-              <Faint>veri yok</Faint>
+              <Faint>{t('patron.veriYok')}</Faint>
             ) : empty ? (
               <span className="text-right text-sm leading-5 text-muted">
                 {empty.split(' · ').map((part) => (
@@ -234,7 +241,7 @@ export function CompareGroup({ compares, mode, today, now, chart, className, sta
             ) : (
               <>
                 <Amount k={v.netSales} />
-                {c.change != null ? <Delta value={c.change} /> : dayEnd && <span className="whitespace-nowrap text-xs text-muted">gün sonu</span>}
+                {c.change != null ? <Delta value={c.change} /> : dayEnd && <span className="whitespace-nowrap text-xs text-muted">{t('patron.dokum.gunSonuKucuk')}</span>}
               </>
             )}
           </Row>
@@ -245,35 +252,35 @@ export function CompareGroup({ compares, mode, today, now, chart, className, sta
   );
 }
 
-const rangeText = (from: string, to: string) => {
+const rangeText = (from: string, to: string, dil: Dil) => {
   const [, fm, fd] = from.split('-');
   const [, tm, td] = to.split('-');
-  return from === to ? `${Number(fd)} ${monthName(from)}` : fm === tm ? `${Number(fd)}-${Number(td)} ${monthName(from)}` : `${Number(fd)} ${monthName(from)} - ${Number(td)} ${monthName(to)}`;
+  return from === to ? gunAy(from, dil) : fm === tm ? `${Number(fd)}-${Number(td)} ${ayAdi(from, dil)}` : `${gunAy(from, dil)} - ${gunAy(to, dil)}`;
 };
-const DAY_NAMES = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-const weekdayOf = (date: string) => DAY_NAMES[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
 
 function PeriodRow({ p }: { p: Period }) {
-  const prevName = p.key === 'hafta' ? 'Geçen hafta' : p.key === 'son7' ? 'Önceki 7 gün' : p.wholePrev ? `${monthName(p.prev.from)} (tamamı)` : 'Geçen ay';
+  const t = useT();
+  const dil = useDilDegeri();
+  const prevName = p.key === 'hafta' ? t('patron.donem.onceki.hafta') : p.key === 'son7' ? t('patron.donem.onceki.son7') : p.wholePrev ? t('patron.donem.onceki.tamami', { ay: ayAdi(p.prev.from, dil) }) : t('patron.donem.onceki.ay');
   return (
     <Row
-      label={p.label}
+      label={t(`patron.donem.ad.${p.key}`)}
       // Önceki dönemin tutarı ve ₺ fark satırın altında hep görünür (dokunmadan); ayrıntı tarihleri ve adisyonu açar
       sub={
         p.prev.days ? (
           <>
-            {prevName.toLocaleLowerCase('tr-TR')} {tlShort(p.prev.netSales)}
-            {p.diff != null && p.diff !== 0 && <> · fark {signed(p.diff)}</>}
+            {prevName.toLocaleLowerCase(sayiYereli(dil))} {tlShort(p.prev.netSales)}
+            {p.diff != null && p.diff !== 0 && <>{t('patron.donem.fark', { fark: signed(p.diff) })}</>}
           </>
         ) : (
-          'kıyas için veri yok'
+          t('patron.donem.veriYok')
         )
       }
       detail={
         <Facts
           items={[
-            [rangeText(p.cur.from, p.cur.to), `${tl(p.cur.netSales)} · ${p.cur.receipts} adisyon · ${p.cur.days} gün`],
-            [p.prev.days ? `${prevName} · ${rangeText(p.prev.from, p.prev.to)}` : prevName, p.prev.days ? `${tl(p.prev.netSales)} · ${p.prev.receipts} adisyon · ${p.prev.days} gün` : 'veri yok'],
+            [rangeText(p.cur.from, p.cur.to, dil), t('patron.donem.ozet', { tutar: tl(p.cur.netSales), adisyon: p.cur.receipts, gun: p.cur.days })],
+            [p.prev.days ? `${prevName} · ${rangeText(p.prev.from, p.prev.to, dil)}` : prevName, p.prev.days ? t('patron.donem.ozet', { tutar: tl(p.prev.netSales), adisyon: p.prev.receipts, gun: p.prev.days }) : t('patron.veriYok')],
           ]}
         />
       }
@@ -286,28 +293,31 @@ function PeriodRow({ p }: { p: Period }) {
 
 /** Dönem kıyası: hafta başından, ay başından ve son 7 gün (önceki dönemle); gün sürerken gün sonu tahmini */
 export function PeriodGroup({ s, today }: { s: Stats; today: string }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const f = s.forecast;
+  const gun = haftaGunu(today, dil);
   return (
-    <Group title="Dönem kıyası" meta={s.mode === 'none' ? 'düne kadar' : 'bugün dahil'}>
+    <Group title={t('patron.donemKiyasi')} meta={s.mode === 'none' ? t('patron.donem.duneKadar') : t('patron.donem.bugunDahil')}>
       {s.periods.map((p) => (
         <PeriodRow key={p.key} p={p} />
       ))}
-      {!s.periods.length && <QuietRow>Dönem bugün başlıyor; kıyas ilk satışla</QuietRow>}
+      {!s.periods.length && <QuietRow>{t('patron.donem.bugunBasliyor')}</QuietRow>}
       {s.mode === 'live' && (
         <Row
-          label="Gün sonu tahmini"
+          label={t('patron.tahmin.ad')}
           detail={
             <p className="text-xs text-muted">
               {f
                 ? f.share >= 95
-                  ? `Son ${f.days} ${weekdayOf(today)} bu saatte günü neredeyse bitirmişti; gün sonu bugünkü ciroya yakın`
-                  : `Son ${f.days} ${weekdayOf(today)} bu saate kadar gün sonu cirosunun %${f.share.toLocaleString('tr-TR')} kadarını yapmıştı; bugünkü ciro bu paya bölündü`
-                : `Tahmin için erken ya da geçmiş ${weekdayOf(today)} verisi az (en az 2 gün gerekir)`}
+                  ? t('patron.tahmin.bitmis', { gun: f.days, haftagunu: gun })
+                  : t('patron.tahmin.pay', { gun: f.days, haftagunu: gun, pay: yuzde(f.share, dil) })
+                : t('patron.tahmin.erken', { haftagunu: gun })}
             </p>
           }
         >
           {/* Tahmin kuruşuyla yazılmaz (sahte kesinlik): liraya yuvarlanır */}
-          {f ? <Amount k={Math.round(f.value / 100) * 100} /> : <Faint>henüz yok</Faint>}
+          {f ? <Amount k={Math.round(f.value / 100) * 100} /> : <Faint>{t('patron.henuzYok')}</Faint>}
         </Row>
       )}
     </Group>
@@ -353,6 +363,7 @@ function niceTop(max: number) {
  * turuncu düz, geçen hafta gri kesikli; açıklama üstte, uçlarda ad; dokununca ya da oklarla saatin iki değeri
  */
 export function CumulativeChart({ s }: { s: Stats }) {
+  const t = useT();
   const c = s.curve;
   const [ref, w] = useWidth();
   const [hover, setHover] = useState<number | null>(null);
@@ -426,28 +437,28 @@ export function CumulativeChart({ s }: { s: Stats }) {
           <svg aria-hidden="true" width="18" height="6">
             <line x1="1" y1="3" x2="17" y2="3" stroke="var(--chart-accent)" strokeWidth="2.5" strokeLinecap="round" />
           </svg>
-          Bugün
+          {t('patron.bugun')}
         </span>
         {c.lastWeek ? (
           <span className="inline-flex items-center gap-1.5">
             <svg aria-hidden="true" width="18" height="6">
               <line x1="1" y1="3" x2="17" y2="3" stroke="var(--chart-context)" strokeWidth="2" strokeDasharray="4 3" />
             </svg>
-            Geçen hafta bugün
+            {t('patron.kiyas.ad.hafta')}
           </span>
         ) : (
-          <span className="text-muted">Geçen hafta bugün: veri yok</span>
+          <span className="text-muted">{t('patron.birikimli.gecenHaftaYok')}</span>
         )}
       </div>
       <div ref={ref} className="relative mt-2 min-h-[220px]">
         {!has ? (
-          <p className="grid h-[220px] place-items-center text-sm text-muted">Bugün henüz kapanan adisyon yok</p>
+          <p className="grid h-[220px] place-items-center text-sm text-muted">{t('patron.birikimli.bos')}</p>
         ) : (
           w > 0 && (
             <>
               <svg
                 role="img"
-                aria-label="Gün boyu birikimli ciro, bugün ve geçen hafta bugün; ayrıntı aşağıdaki tabloda"
+                aria-label={t('patron.birikimli.aria')}
                 width={w}
                 height={H}
                 tabIndex={0}
@@ -476,12 +487,12 @@ export function CumulativeChart({ s }: { s: Stats }) {
                 {tEnd && <circle cx={x(tEnd[0])} cy={y(tEnd[1])} r={4} fill="var(--chart-accent)" stroke="var(--surface)" strokeWidth={2} />}
                 {tEnd && (
                   <text x={x(tEnd[0]) + 8} y={tY + 4} className="fill-[var(--ink)] text-[11px] font-semibold">
-                    Bugün
+                    {t('patron.bugun')}
                   </text>
                 )}
                 {lEnd && (
                   <text x={x(lEnd[0]) + 8} y={lY + 4} className="fill-[var(--chart-context)] text-[11px]">
-                    Geçen hf.
+                    {t('patron.birikimli.gecenHf')}
                   </text>
                 )}
                 {hv && <line x1={x(hv.h)} x2={x(hv.h)} y1={padT} y2={H - padB} stroke="var(--chart-context)" strokeWidth={1} />}
@@ -492,9 +503,9 @@ export function CumulativeChart({ s }: { s: Stats }) {
                   className="pointer-events-none absolute top-1 z-10 rounded-[var(--r-tile)] bg-raised px-3 py-2 text-xs shadow-[var(--shadow-lift)]"
                   style={x(hv.h) > w / 2 ? { right: w - x(hv.h) + 8 } : { left: x(hv.h) + 8 }}
                 >
-                  <div className="font-semibold">Saat {clock(hv.h)} itibarıyla</div>
-                  <div className="tabular mt-0.5">Bugün {hv.today != null ? tl(hv.today) : '—'}</div>
-                  {c.lastWeek && <div className="tabular text-muted">Geçen hafta {hv.lw != null ? tl(hv.lw) : '—'}</div>}
+                  <div className="font-semibold">{t('patron.birikimli.saatItibariyla', { saat: clock(hv.h) })}</div>
+                  <div className="tabular mt-0.5">{t('patron.birikimli.bugunDeger', { tutar: hv.today != null ? tl(hv.today) : '—' })}</div>
+                  {c.lastWeek && <div className="tabular text-muted">{t('patron.birikimli.gecenHaftaDeger', { tutar: hv.lw != null ? tl(hv.lw) : '—' })}</div>}
                 </div>
               )}
             </>
@@ -503,12 +514,12 @@ export function CumulativeChart({ s }: { s: Stats }) {
       </div>
       {has && (
         <table className="sr-only">
-          <caption>Gün boyu birikimli ciro</caption>
+          <caption>{t('patron.birikimli.baslik')}</caption>
           <thead>
             <tr>
-              <th scope="col">Saat</th>
-              <th scope="col">Bugün</th>
-              <th scope="col">Geçen hafta bugün</th>
+              <th scope="col">{t('patron.saat')}</th>
+              <th scope="col">{t('patron.bugun')}</th>
+              <th scope="col">{t('patron.kiyas.ad.hafta')}</th>
             </tr>
           </thead>
           <tbody>
@@ -559,34 +570,42 @@ function payKindOf(p: { name: string; zField?: string }): (typeof PAY_KINDS)[num
   return /kart|kredi|banka|pos/i.test(p.name) ? 'kart' : 'diger';
 }
 
-/** Dağılım çubuğu (yatay yığılmış): patron panelinde ve kasanın X/Z raporunda aynı gruplar ve renkler; ödeme yoksa çizilmez */
+/**
+ * Dağılım çubuğu (yatay yığılmış): patron panelinde ve kasanın X/Z raporunda aynı gruplar ve renkler; ödeme yoksa çizilmez.
+ * Erişilebilir ad ve başlıklar ekranın dilinde (`kasa.z.dagilim*`, `kasa.z.grup.*`; Türkçesi eski metnin aynısı)
+ */
 export function PaymentBar({ payments, className }: { payments: { name: string; zField?: string; amount: number }[]; className?: string }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const total = payments.reduce((a, p) => a + Math.max(0, p.amount), 0);
   if (total <= 0) return null;
+  const yuzde = (n: number) => n.toLocaleString(dil === 'tr' ? 'tr-TR' : dilEtiketi(dil));
   const shown = PAY_KINDS.map((k) => {
     const amount = payments.filter((p) => payKind(p) === k.key).reduce((a, r) => a + Math.max(0, r.amount), 0);
-    return { ...k, share: Math.round((amount / total) * 1000) / 10 };
+    return { ...k, ad: t(`kasa.z.grup.${k.key}`), share: Math.round((amount / total) * 1000) / 10 };
   }).filter((g) => g.share > 0);
   return (
-    <div role="img" aria-label={`Ödeme dağılımı: ${shown.map((g) => `${g.label} yüzde ${g.share.toLocaleString('tr-TR')}`).join(', ')}`} className={cn('flex h-3.5 gap-[3px]', className)}>
+    <div role="img" aria-label={t('kasa.z.dagilim', { liste: shown.map((g) => t('kasa.z.dagilimPay', { ad: g.ad, pay: yuzde(g.share) })).join(', ') })} className={cn('flex h-3.5 gap-[3px]', className)}>
       {shown.map((g) => (
-        <span key={g.key} title={`${g.label} %${g.share.toLocaleString('tr-TR')}`} className="h-full min-w-2 rounded-full" style={{ flexGrow: g.share, flexBasis: 0, background: g.color }} />
+        <span key={g.key} title={t('kasa.z.dagilimBaslik', { ad: g.ad, pay: yuzde(g.share) })} className="h-full min-w-2 rounded-full" style={{ flexGrow: g.share, flexBasis: 0, background: g.color }} />
       ))}
     </div>
   );
 }
 
 export function PaymentMix({ payments, yemekKarti = true }: { payments: { name: string; zField?: string; amount: number; count: number }[]; yemekKarti?: boolean }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const total = payments.reduce((a, p) => a + Math.max(0, p.amount), 0);
   const groups = payKindsFor(yemekKarti).map((k) => {
     const rows = payments.filter((p) => payKind(p, yemekKarti) === k.key);
     const amount = rows.reduce((a, r) => a + r.amount, 0);
-    return { ...k, rows, amount, count: rows.reduce((a, r) => a + r.count, 0), share: total > 0 ? Math.round((Math.max(0, amount) / total) * 1000) / 10 : 0 };
+    return { ...k, ad: t(`kasa.z.grup.${k.key}`), rows, amount, count: rows.reduce((a, r) => a + r.count, 0), share: total > 0 ? Math.round((Math.max(0, amount) / total) * 1000) / 10 : 0 };
   });
   if (!payments.length || total <= 0) {
     return (
       <ul className={ROWS}>
-        <QuietRow>Bugün henüz ödeme alınmadı</QuietRow>
+        <QuietRow>{t('patron.odeme.bugunYok')}</QuietRow>
       </ul>
     );
   }
@@ -600,19 +619,19 @@ export function PaymentMix({ payments, yemekKarti = true }: { payments: { name: 
             label={
               <span className="inline-flex items-center gap-2.5">
                 <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ background: g.color }} />
-                {g.label}
+                {g.ad}
               </span>
             }
-            sub={g.count > 0 ? `${g.count} işlem` : undefined}
-            detail={g.rows.length > 1 || (g.rows.length === 1 && g.rows[0]!.name !== g.label) ? <Facts items={g.rows.map((r) => [r.name, `${tl(r.amount)} · ${r.count} işlem`])} /> : undefined}
+            sub={g.count > 0 ? t('patron.odeme.islem', { sayi: g.count }) : undefined}
+            detail={g.rows.length > 1 || (g.rows.length === 1 && g.rows[0]!.name !== g.label && g.rows[0]!.name !== g.ad) ? <Facts items={g.rows.map((r) => [r.name, t('patron.odeme.tutarIslem', { tutar: tl(r.amount), sayi: r.count })])} /> : undefined}
           >
             {g.count > 0 ? (
               <>
-                <span className="tabular whitespace-nowrap text-[13px] leading-5 text-muted">%{g.share.toLocaleString('tr-TR')}</span>
+                <span className="tabular whitespace-nowrap text-[13px] leading-5 text-muted">{yuzde(g.share, dil)}</span>
                 <Amount k={g.amount} />
               </>
             ) : (
-              <Faint>yok</Faint>
+              <Faint>{t('patron.yok')}</Faint>
             )}
           </Row>
         ))}

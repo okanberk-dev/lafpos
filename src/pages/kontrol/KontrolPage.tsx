@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History, KeyRound, ShieldCheck, Store, UserRound, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import type { KomutIstegi, KomutTuru, KontrolFiyatIzi, KontrolGecmisi, KontrolPaneli } from '@shared/kontrol';
+import { type KomutIstegi, type KomutTuru, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli, kontrolVergisiOku } from '@shared/kontrol';
 import type { Role } from '@shared/permissions';
 import { GunSatiri } from '@/components/GunSatiri';
 import { buttonClass } from '@/components/ui/Button';
@@ -185,7 +185,8 @@ export default function KontrolPage() {
   const gonder = useCallback(
     async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
       // Komut panelin gösterdiği kasaya: seçim o arada değiştiyse bulut reddeder (hedef_uyusmuyor), başka kasaya gitmez
-      const r = await komutGonder({ ...istek, ...(hedef ? { hedef } : {}) });
+      // Ürün komutu seçili kasanın vergi görüntüsüyle (KS23; Türkiye kasasında yok: bugünkü doğrulama)
+      const r = await komutGonder({ ...istek, ...(hedef ? { hedef } : {}) }, undefined, kontrolVergisiOku(durum?.vergi));
       // Satır hemen "Bekliyor" olsun; kasa çevrimiçiyse yoklama 15 sn'ye iner
       qc.setQueryData<KontrolPaneli>(kontrolAnahtari.durum, (d) => (d && !d.bekleyen.some((b) => b.id === r.komut.id) ? { ...d, bekleyen: [...d.bekleyen, r.komut] } : d));
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
@@ -206,7 +207,7 @@ export default function KontrolPage() {
       }
       return r.komut;
     },
-    [qc, panelKasa?.sonGorulme, hedef, hizli],
+    [qc, panelKasa?.sonGorulme, hedef, hizli, durum?.vergi],
   );
 
   // Bekleyen işlemi satırın kendi düğmesiyle geri almak (son niyet, yardimci.ts sonNiyet): Geçmiş'teki İptal'in ucu.

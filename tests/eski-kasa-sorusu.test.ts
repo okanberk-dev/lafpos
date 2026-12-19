@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { answerText } from '../src/lib/lafmaliyet';
+import { tr } from '@shared/dil';
 
 /**
  * Eski kasa programı (sahibin isteği, 28 Kasım 2026: "ModPOS kısımlarını kaldır, yani 'direkt başlasın mı' gibisinden"):
@@ -13,8 +14,12 @@ const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url),
 describe('eski kasa programı: ayar ve durum metinleri', () => {
   it('İlk Z numarası ipucu önceki kasa programını adıyla anmaz', () => {
     const page = src('pages/admin/SettingsAdmin.tsx');
-    expect(page).toContain('<Field label="İlk Z numarası" hint="Önceki kasa programının son Z numarasının bir fazlası. Geçiş gününden önce bir kez girilir');
+    // Metin sözlükte (KS28): alanın etiketi ve ipucu oradan, Türkçesi bugünkü metin
+    expect(page).toContain(`<Field label={t('ayarlar.z.ilk')} hint={t('ayarlar.z.ilkIpucu')} error={zError}>`);
+    expect(tr['ayarlar.z.ilk']).toBe('İlk Z numarası');
+    expect(tr['ayarlar.z.ilkIpucu']).toMatch(/^Önceki kasa programının son Z numarasının bir fazlası\. Geçiş gününden önce bir kez girilir/);
     expect(page).not.toMatch(/ModPOS/);
+    expect(Object.values(tr).filter((v) => /ModPOS/.test(v) && v.includes('Z numarası'))).toEqual([]);
   });
 
   it('geçiş günü seçilmemiş lafmaliyet yanıtı aynı bilgiyi eski programın adı olmadan verir', () => {

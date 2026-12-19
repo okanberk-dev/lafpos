@@ -157,16 +157,17 @@ describe('fişin dili şube profilinden', () => {
     for (const s of ['>Returns from earlier days<', '>Cash refunds for earlier days<', '>1 return documents<', '>VAT rate / net<']) expect(f.gunSonu).toContain(s);
   });
 
-  it('gün sonunun bölüm başlıkları kâğıtta doğru büyük harfle: çevrilmemiş Türkçe başlık İngilizce fişte de "CİRO DIŞI"', async () => {
+  it('gün sonunun bölüm başlıkları kâğıtta doğru büyük harfle: Türkçe fişte "CİRO DIŞI", İngilizce fişte sözlükten', async () => {
     const { fisKabiDili } = (await import(/* @vite-ignore */ PRINT)) as Print;
-    const SABIT = ['ÖDEMELER', 'YAZARKASADAN GEÇMEYEN', 'CİRO DIŞI', 'KASA'];
     for (const cihaz of DILLER) {
       const tr = await fisler(TR_MAGAZA, cihaz);
-      expect(kagittakiBasliklar(tr.gunSonu, fisKabiDili({ profil: TR_MAGAZA }))).toEqual([...SABIT, 'ÖNCEKİ GÜN İADELERİ']);
-      // Türkiye'nin fişinde başlık dilini kaptan alır: HTML'de öznitelik yok
+      expect(kagittakiBasliklar(tr.gunSonu, fisKabiDili({ profil: TR_MAGAZA }))).toEqual(['ÖDEMELER', 'YAZARKASADAN GEÇMEYEN', 'CİRO DIŞI', 'KASA', 'ÖNCEKİ GÜN İADELERİ']);
+      // Başlık dilini kaptan alır: HTML'de öznitelik yok
       for (const html of Object.values(tr)) expect(html).not.toContain('lang=');
       const ke = await fisler(KE_MAGAZA, cihaz);
-      expect(kagittakiBasliklar(ke.gunSonu, fisKabiDili({ profil: KE_MAGAZA }))).toEqual([...SABIT, 'RETURNS FROM EARLIER DAYS']);
+      // Kenya'da yazarkasa yok: "yazarkasadan geçmeyen" bloğu basılmaz
+      expect(kagittakiBasliklar(ke.gunSonu, fisKabiDili({ profil: KE_MAGAZA }))).toEqual(['PAYMENTS', 'NOT IN SALES', 'CASH DRAWER', 'RETURNS FROM EARLIER DAYS']);
+      for (const html of Object.values(ke)) expect(html).not.toContain('lang=');
       expect(kagittakiBasliklar(ke.iade, fisKabiDili({ profil: KE_MAGAZA }))).toEqual(['REFUNDED TO']);
     }
   });

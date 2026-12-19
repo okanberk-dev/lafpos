@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import initSqlJs from 'sql.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tr } from '@shared/dil';
 import { deviceRoute, type DeviceRouteInput, offDeviceLabel } from '@shared/odeme-fisi';
 import type { OrderDTO, PaymentMethodDTO } from '@shared/types';
 import { externalMealOperator, externalMealPlan, tahsilatYolu } from '@shared/yemek-karti';
@@ -74,8 +75,11 @@ describe('tahsilat yolu (saf)', () => {
       ['p', false],
     ]);
     const src = readFileSync(join(process.cwd(), 'src/pages/cash/CashCount.tsx'), 'utf8');
-    expect(src).toContain('Telefondaki uygulamanın toplamı');
-    expect(src).toMatch(/m\.phoneApp \? 'Uygulama' : 'Slip'/);
+    // Metinler sözlükten (KS12): ekran anahtarı kullanır, Türkçesi eski metnin aynısı
+    expect(src).toContain("t('sayim.slip.telefonToplam')");
+    expect(tr['sayim.slip.telefonToplam']).toBe('Telefondaki uygulamanın toplamı');
+    expect(src).toMatch(/m\.phoneApp \? t\('sayim\.slip\.uygulama'\) : t\('sayim\.slip\.slip'\)/);
+    expect([tr['sayim.slip.uygulama'], tr['sayim.slip.slip']]).toEqual(['Uygulama', 'Slip']);
   });
 
   it('gün sonu rehberinin yemek kartı adımı iki yolu da anlatır (basılı rehber aynı metinden)', async () => {

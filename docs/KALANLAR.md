@@ -156,7 +156,7 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
   okuyucuyla mal kabul (KP-55a; numune mal çıkışında ayrı neden, S-14).
 - **Dalga 6:** KS20 stok özeti panele (KP-24'ün kasa yarısı) → KS21 satış fişinde okutulabilir iade kodu, İade ve satış
   ekranında okutma → KS22 Uzaktan raporunda vergi kodları ayrı satır, CSV şubenin biçiminde, asistanın tek şube araçları
-  şubenin parasıyla → KS23 Uzaktan'dan %16'lı ürün ve vergi kodu (profil seviyesi artar) → KS34 mağaza satış ekranının
+  şubenin parasıyla → KS23 Uzaktan'dan %16'lı ürün ve vergi kodu (profil seviyesi artar) → KS35 mağaza satış ekranının
   "Ürün bul"unda stok adedi (S-03).
 - **Dalga 7:** KS24 önceki günlerin iadesi Patron'da, Uzaktan'da ve son gün sonu kartında; büyük kataloğun anlık
   görüntüsü bulutta sıkıştırılmış (sıkıştırma gerçek katalog yüklenmeden önce birleşmeli) → KS25 Ürünler ve menü
@@ -195,7 +195,9 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
    ekranı dışı KS08'de; `tam_birim` ("Liste fiyatı tam şilin olmalı") ve sınır iletileri KS09'da (Zod'un iç iletisi
    zaten İngilizce, `server/lib/http.ts`; çevrilecek olan kullanıcıya giden ileti); kasa ekranları KS11 … KS14'te;
    Ürünler ekranının geri kalanı ve KP-33 KS25 … KS28'de (çekmecenin kaynak adı, düğmeler, kayıt bildirimi, simgelerin
-   erişilebilir adları, liste başlığı, süzgeçler, sayaç). Kabuk (KS04, 0.68.0): ekranın varsayılan dili şubenin dili;
+   erişilebilir adları, liste başlığı, süzgeçler, sayaç); Raporlar (bütün sekmeleri), Genel bakış ve Patron ekranı KS36'da
+   (0.78.1; tarih ve sayı ekranın dilinde; sunucunun yazdığı uyarı, anomali ve kurulum adımı metinleri Türkçe kalır).
+   Kabuk (KS04, 0.68.0): ekranın varsayılan dili şubenin dili;
    açılış, bağlantı, internet, güncelleme ve kabuğun şeritleri İngilizce. Bilerek kalan (Türkçe): `index.html`'de betik
    çalışmadan önce çizilen açılış yazısı ("AsilPOS açılıyor"; `tests/acilis-ekrani.test.ts` işaretlemeyi ve tek satır
    içi betiği sabitler, React'teki açılış ve hata ekranı İngilizce); komut paleti, tükendi penceresi, gün kapanış
@@ -314,7 +316,7 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
 - S-03 kasiyer stok adedini görür mü: sahibin 16 Aralık yetkisiyle önerilen seçildi: evet; mağaza satış ekranının "Ürün
   bul"unda adet görünür, Ayarlar'da kapatılabilir (varsayılan açık, yalnız mağaza), kör sayımda kapsam dışı ürünün adedi
   gizli kalır. Gerekçe: perakendede müşteri "var mı?" diye sorar; kör sayımın amacı bozulmamalı. Sonucu: yeni dilim
-  KS34, dalga 6.
+  KS35, dalga 6.
 - S-04 değişim ve mağaza kredisi: sahibin 16 Aralık yetkisiyle önerilen seçildi: açılışta yok, yalnız iade. Gerekçe: az
   ürünle açılışta iade yeter; kredi muhasebe ve sahtecilik yükü getirir. Sonucu: `magazakredisi` özelliği `sirada`
   kalır.

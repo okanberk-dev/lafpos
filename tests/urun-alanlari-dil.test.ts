@@ -120,19 +120,21 @@ describe('ekran (İngilizce)', () => {
     expect(hatalari('', [{ name: 'Size', value: 'S' }, { name: 'SIZE', value: 'M' }]).attrError).toBe('The same attribute name can’t be used twice');
   });
 
-  it('listenin ikincil satırı mağaza kasasında İngilizce; kafe kasasında Türkçe kalır', async () => {
+  it('listenin ikincil satırı seçili dilde: mağaza kasasında ve (ekranın geri kalanı KS25\'te çevrildiği için) kafe kasasında', async () => {
     const { ProductSource } = (await load('src/pages/admin/MenuAdmin.tsx')) as Ekran;
     useDil.setState({ dil: 'en' });
     const p = urun({ sku: 'PIL-WHT-5070', attributes: [{ name: 'Colour', value: 'White' }], shortName: 'Pillow', posName: 'PILLOW' });
     expect(renderToStaticMarkup(createElement(ProductSource, { p, magaza: true }))).toContain('>Local · PIL-WHT-5070 · White · short: Pillow · Asil panel: PILLOW<');
     expect(renderToStaticMarkup(createElement(ProductSource, { p: urun({ extSource: 'panel' } as Partial<ProductDTO>), magaza: true }))).toContain('>From Asil panel<');
     expect(renderToStaticMarkup(createElement(ProductSource, { p: urun({ extSource: 'laffogato' } as Partial<ProductDTO>), magaza: true }))).toContain('>From website<');
-    expect(renderToStaticMarkup(createElement(ProductSource, { p }))).toContain('>Yerel · kısa: Pillow · Asil paneli: PILLOW<');
+    expect(renderToStaticMarkup(createElement(ProductSource, { p }))).toContain('>Local · short: Pillow · Asil panel: PILLOW<');
   });
 
-  it('arama yalnız mağaza kasasında sözlükten; kafede eski metin', () => {
+  it('arama sözlükten: mağazada barkod ve stok kodu da, kafede ad ve kısa ad (KS25)', () => {
     const kaynak = read('src/pages/admin/MenuAdmin.tsx');
-    expect(kaynak).toContain("placeholder={magaza ? t('magazaUrun.ara') : 'Ürün ya da kısa ad ara'} label={magaza ? t('magazaUrun.araEtiket') : 'Ürün ara'}");
+    expect(kaynak).toContain("placeholder={magaza ? t('magazaUrun.ara') : t('urunler.ara')} label={t('magazaUrun.araEtiket')}");
+    expect([tr['urunler.ara'], tr['magazaUrun.araEtiket']]).toEqual(['Ürün ya da kısa ad ara', 'Ürün ara']);
+    expect(en['urunler.ara']).toBe('Search name or short name');
     expect(tr['magazaUrun.ara']).toBe('Ürün, barkod ya da stok kodu ara');
     expect(en['magazaUrun.ara']).toBe('Name, barcode or SKU');
   });
@@ -232,9 +234,12 @@ describe('sunucunun hataları (mağaza kasası, Kenya)', () => {
       expect(r.json.error).toBe(cevir('tr', anahtar, { deger: 'galon' }));
       expect(ileti(r, 'en')).toBe(ingilizce);
     }
-    // Kuralsız doğrulama (sınır Zod'un kendisinden) çevrilmez: sunucunun iletisi kalır
+    // Kuralsız doğrulama (sınır Zod'un kendisinden): Türkçe metin aynı; İngilizcede cümle sözlükten, alanın yolu ve Zod'un
+    // iletisiyle (KS09)
     const dokuz = await h.call<Record<string, unknown>>('patron', 'PATCH', `/admin/products/${yastik}`, { attributes: Array.from({ length: 9 }, (_, i) => ({ name: `A${i}`, value: 'v' })) });
     expect(dokuz.json).not.toHaveProperty('kural');
-    expect(ileti(dokuz, 'en')).toBe(dokuz.json.error);
+    expect(dokuz.json.error).toBe('Geçersiz alan: attributes (Too big: expected array to have <=8 items)');
+    expect(ileti(dokuz, 'tr')).toBe(dokuz.json.error);
+    expect(ileti(dokuz, 'en')).toBe('Invalid field: attributes (Too big: expected array to have <=8 items)');
   });
 });

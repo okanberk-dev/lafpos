@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tr } from '@shared/dil';
 import type { BootstrapDTO } from '@shared/types';
 import { emptyCount } from '../src/lib/cashCount';
 import { pavoTiming } from '../server/okc/providers/pavo';
@@ -181,10 +182,13 @@ describe('kapanış ekranı: karar neye bağlı', () => {
 
   it('Günü kapat adımı: "Pavo alacak" yalnız autoEod true iken; değilse elle alma metni', () => {
     const flow = read('src/pages/cash/DayCloseFlow.tsx');
-    expect(flow).toMatch(/device === 'pavo' && boot\.integrations\.okc\.autoEod === true && <p[^>]*>Banka gün sonunu Pavo alacak<\/p>/);
+    expect(flow).toMatch(/device === 'pavo' && boot\.integrations\.okc\.autoEod === true && <p[^>]*>\{t\('gunSonu\.pavoAlacak'\)\}<\/p>/);
+    expect(tr['gunSonu.pavoAlacak']).toBe('Banka gün sonunu Pavo alacak');
     expect(flow).toMatch(/device === 'pavo' && boot\.integrations\.okc\.autoEod === false/);
     expect(flow).toContain('autoEod={boot.integrations.okc.autoEod ?? null}');
-    expect(flow).toContain('PAVO_MANUAL_TEXT');
+    // Elle alma metni CashCount'un PAVO_MANUAL_TEXT'iyle aynı anahtardan (KS12: sözlük)
+    expect(flow).toContain("t('sayim.pavo.elle')");
+    expect(read('src/pages/cash/CashCount.tsx')).toContain("PAVO_MANUAL_TEXT = tr['sayim.pavo.elle']");
     // Cihaz gün sonu olayı açılış verisini yeniler (karar bayat kalmaz)
     expect(read('src/lib/live.ts')).toMatch(/okc\.eod'\) qc\.invalidateQueries\(\{ queryKey: \['bootstrap'\] \}\)/);
   });

@@ -8,8 +8,12 @@
  *    taşmadığı denenir.
  *
  * Her fiş Türk lirasıyla ve Kenya şilini profiliyle (`kes-`; KP-5b) çizilir: KES fişinde "₺" ya da "TL" hata sayılır,
- * kodlu uzun tutar ("KES 1,234,568") aynı taşma ve kırılma denetiminden geçer. Satış fişlerinin İngilizcesi (`kes-en-`;
- * KP-19) mağaza ve kafe düzeniyle ayrıca çizilir: aynı denetimler, bir de kâğıtta Türkçe harf ve Türkçe fiş sözü kalmadığı.
+ * kodlu uzun tutar ("KES 1,234,568") aynı taşma ve kırılma denetiminden geçer. Satış, gün sonu, teslim ve deneme fişinin
+ * İngilizcesi (`kes-en-`; KP-19) mağaza ve kafe düzeniyle, eğitim gününün damgasıyla ayrıca çizilir: aynı denetimler, bir de
+ * kâğıtta Türkçe harf ve Türkçe fiş sözü kalmadığı.
+ *
+ * Mağaza fişinin iade kodu (KS21; `kes-en-iade-kodu`, `kes-en-egitim-iade-kodu`) her kâğıtta görüntüden çözülür: yazıcının
+ * çözünürlüğündeki ekran görüntüsü yazıcının eşiğiyle siyaha çevrilir, Code 128 okunur (e2e/barkod-coz.mjs).
  *
  * Hata sayılanlar: yatay taşma (öğe ya da yazı, yazı alanının dışında); tutarın (`.rc-r`) satır kırması ya da sağa
  * yaslanmaması; uzun ürün adının kırılmaması ya da tutarın üstüne binmesi; başlık ve tutarlarda 700'den ince, başlık ve
@@ -24,6 +28,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { pngdenCoz } from './barkod-coz.mjs';
 import { ROOT } from './lib.mjs';
 
 const OUT = join(ROOT, 'e2e/out');
@@ -36,7 +41,7 @@ const OUT = join(ROOT, 'e2e/out');
 async function loadPrint() {
   const built = await build({
     // Para ayarı fiş bileşenleriyle aynı modülden: Kenya şilini örnekleri aynı paketle çizilir
-    stdin: { contents: "export * from './src/lib/print.tsx'; export { paraAyarla } from './shared/money.ts'; export { paraProfiliniKur } from './src/lib/para.ts';", resolveDir: ROOT, sourcefile: 'fis-girisi.ts', loader: 'ts' },
+    stdin: { contents: "export * from './src/lib/print.tsx'; export { paraAyarla } from './shared/money.ts'; export { paraProfiliniKur } from './src/lib/para.ts'; export { fisKoduUret } from './shared/fis-kodu.ts';", resolveDir: ROOT, sourcefile: 'fis-girisi.ts', loader: 'ts' },
     bundle: true,
     write: false,
     platform: 'node',
@@ -271,13 +276,45 @@ const magazaSatisi = {
   ],
 };
 
-/** İngilizce satış fişleri: mağaza düzeni (Kenya) ve dili İngilizce kafe (masa, garson, kişi, pay, servis) */
-function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt }) {
+/**
+ * Kenya mağazasının günü (gün sonu dilimi, KP-19/1): sekiz haneli şilin, M-Pesa, iadeli olmayan gün; teslim ve sayım. Sunucu
+ * yazarkasasız kasada da `offDevice` gönderir: mağazanın Z'sinde blok basılmaz
+ */
+const kenyaGunu = {
+  ...gunSonu,
+  payments: [
+    { methodId: 'mpesa', name: 'M-Pesa', count: 812, amount: 71_234_550 },
+    { methodId: 'kart', name: 'Card', count: 403, amount: 40_000_000 },
+    { methodId: 'nakit', name: 'Cash', count: 167, amount: 12_222_239 },
+  ],
+  kdv: [
+    { rate: 16, code: 'B', base: 98_000_000, kdv: 15_680_000 },
+    { rate: 0, code: 'C', base: 7_776_789, kdv: 0 },
+    { rate: 0, code: 'A', exempt: true, base: 2_000_000, kdv: 0 },
+  ],
+  service: 0,
+  tips: 0,
+  handedOverBy: [
+    { userId: 'u1', name: 'Christabel Nyambura Wairimu (store manager, evening shift)', amount: 20_000_000 },
+    { userId: null, name: 'Bank deposit', amount: 15_000_000 },
+  ],
+  onlineOrders: 0,
+};
+
+/**
+ * İngilizce fişler: mağaza düzeni (Kenya) ve dili İngilizce kafe (masa, garson, kişi, pay, servis); Kenya'nın gün sonu, ara
+ * raporu, teslim ve deneme fişi; eğitim gününün damgalı fişleri (KP-19/2)
+ */
+function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimReceipt, TestReceipt, fisKoduUret }) {
   const ayar = { businessName: 'Casa Linen & Home', receiptHeader: 'Bedding · Kitchen · Fragrance', businessAddress: 'Village Market, Limuru Road, Gigiri, Nairobi', businessPhone: '+254 700 000 000', receiptFooter: 'Thank you for shopping with us', serviceMode: 'self', sizeLabels: { M: 'Medium', L: 'Large' } };
   const magaza = { ...boot(ayar), branch: { name: 'Village Market', code: 'VMK' }, profil: KENYA_MAGAZA };
   const kafe = { ...magaza, settings: { ...magaza.settings, serviceMode: 'masa' }, profil: { ...KENYA_MAGAZA, isTuru: 'kafe', sektor: undefined } };
   const sizeLabel = (s) => ayar.sizeLabels[s] ?? s;
   const masada = { ...magazaSatisi, type: 'masa', tableName: 'Garden 12', guests: 3, serviceRate: 10, totals: { ...magazaSatisi.totals, service: 105_800 } };
+  // Eğitim kipindeki kasa (açılış verisi: gün açık, `trainingDay` sunucunun trainingDayNow'ı)
+  const egitimGunu = { ...magaza, day: { id: 'D1', closedAt: null }, integrations: { deneme: true, trainingDay: true } };
+  // Uç değerli iki kod: en büyük Z ve fiş no, en küçükleri (Code C'de 00 ve 99 simgeleri)
+  const kodlar = [fisKoduUret({ sube: '907', kasa: '314', zNo: 99_999, no: 99_999, dogrulama: '999' }), fisKoduUret({ sube: '000', kasa: '001', zNo: 1, no: 1, dogrulama: '000' })];
   const samples = [
     ['fis', createElement(BillReceipt, { order: magazaSatisi, boot: magaza, sizeLabel })],
     ['fis-odenmemis', createElement(BillReceipt, { order: { ...magazaSatisi, paid: 0, payments: [] }, boot: magaza, sizeLabel })],
@@ -296,8 +333,20 @@ function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt }) {
         at: AT,
       }),
     ],
+    ['gun-sonu-z', createElement(ZReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, s: kenyaGunu, closedAt: AT, trainingDay: false })],
+    ['ara-rapor-x', createElement(ZReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, s: { ...kenyaGunu, handedOverBy: undefined, countedCash: null, cashDiff: null }, closedAt: null })],
+    ['kafe-gun-sonu-z', createElement(ZReceipt, { boot: kafe, date: '2026-11-30', zNo: 312, s: { ...kenyaGunu, guests: 2210, tips: 345_600 }, closedAt: AT, trainingDay: false })],
+    ['teslim', createElement(TeslimReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, closedAt: AT, by: 'Christabel Nyambura Wairimu', to: 'Bank deposit (Equity Bank, Village Market branch)', amount: 35_000_000, keep: 500_000, trainingDay: false })],
+    ['deneme-fisi', createElement(TestReceipt, { boot: magaza, printer: 'POS-80C' })],
+    // Eğitim günü: başında ve sonunda damga
+    ['egitim-fis', createElement(BillReceipt, { order: { ...magazaSatisi, dayId: egitimGunu.day.id }, boot: egitimGunu, sizeLabel })],
+    ['egitim-gun-sonu-z', createElement(ZReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, s: kenyaGunu, closedAt: AT, trainingDay: true })],
+    ['egitim-teslim', createElement(TeslimReceipt, { boot: magaza, date: '2026-11-30', zNo: 312, closedAt: AT, by: 'Christabel Nyambura Wairimu', to: 'Owner', amount: 35_000_000, keep: null, trainingDay: true })],
+    // Satış fişinin iade kodu (KS21): müşteri nüshasında ve eğitim gününün fişinde; kâğıdın görüntüsünden çözülür
+    ['iade-kodu', createElement(BillReceipt, { order: { ...magazaSatisi, status: 'kapali', closedAt: AT, paid: magazaSatisi.total, fisKodu: kodlar[0] }, boot: magaza, sizeLabel, copy: true }), kodlar[0]],
+    ['egitim-iade-kodu', createElement(BillReceipt, { order: { ...magazaSatisi, dayId: egitimGunu.day.id, fisKodu: kodlar[1] }, boot: egitimGunu, sizeLabel }), kodlar[1]],
   ];
-  return samples.map(([name, element]) => ({ name, html: renderToStaticMarkup(element) }));
+  return samples.map(([name, element, kod]) => ({ name, html: renderToStaticMarkup(element), ...(kod ? { kod } : {}) }));
 }
 
 function sampleSet({ BillReceipt, StoreCopyReceipt, ZReceipt, BankEodReceipt, TestReceipt }) {
@@ -352,9 +401,9 @@ const PAPERS = [
 ];
 
 /** Kalın olması gereken yazılar: başlıklar ve tutarlar (ESC/POS'un kalın yazısının karşılığı; fiş görüntü olarak basılır) */
-const BOLD = ['.rc-name', '.rc-title', '.rc-caption', '.rc-total', '.rc-total > *', '.rc-big-label', '.rc-big-no', '.rc-call', '.rc-r', '.rc-qty', '.rc-item-name', '.rc-strong'];
+const BOLD = ['.rc-name', '.rc-title', '.rc-caption', '.rc-total', '.rc-total > *', '.rc-big-label', '.rc-big-no', '.rc-call', '.rc-r', '.rc-qty', '.rc-item-name', '.rc-strong', '.rc-stamp'];
 /** Gövdeden büyük olması gerekenler (ESC/POS'un büyük yazısının karşılığı) */
-const BIG = ['.rc-name', '.rc-title', '.rc-total', '.rc-big-no', '.rc-call', '.rc-row.rc-strong'];
+const BIG = ['.rc-name', '.rc-title', '.rc-total', '.rc-big-no', '.rc-call', '.rc-row.rc-strong', '.rc-stamp'];
 /** Örneklerde gerçekten bulunması gerekenler: denetimler boşa geçmesin */
 const COVERED = [...BOLD, ...BIG, 'uzun-ad', 'secenek', 'toplam-alt-satirda'];
 
@@ -492,7 +541,12 @@ export async function runReceipts(browser, { css = builtCss() } = {}) {
             const host = page.locator(`[data-fis="${s.name}"]`);
             const found = await host.locator('.rc').evaluate(inspect, { text: paper.text, wide: paper.wide, bold: BOLD, big: BIG });
             for (const x of found.seen) seen.add(x);
-            await host.screenshot({ path: join(OUT, `fis-${paper.key}-${s.name}.png`) });
+            const png = await host.screenshot({ path: join(OUT, `fis-${paper.key}-${s.name}.png`) });
+            // İade kodu (KS21): kâğıdın yazıcı çözünürlüğündeki görüntüsünden Code 128 okunur (yazıcının eşiğiyle siyaha çevrilir)
+            if (s.kod) {
+              const okunan = pngdenCoz(png);
+              if (okunan.kod !== s.kod || okunan.farkli.length || okunan.satir < 20) found.problems.push(`iade kodu okunmadı: ${JSON.stringify(okunan)} (beklenen ${s.kod})`);
+            }
             if (found.problems.length) throw new Error(found.problems.slice(0, 6).join('; '));
             results.push({ name, ok: true });
           } catch (e) {

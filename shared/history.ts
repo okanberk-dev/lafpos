@@ -76,4 +76,9 @@ export interface ClosedOrderDetailDTO {
   receipts: ClosedOrderReceipt[];
   /** Adisyonun iş günü (YYYY-MM-DD) */
   date: string;
+  /**
+   * Adisyonun günü eğitim (deneme) günü (`business_days.trainingDay`): yeniden yazdırılan fişte damga (src/lib/print.tsx
+   * `egitimGunu`). Yalnız öyleyse ve fişin dili Türkçe değilse; Türkiye'nin yanıtında alan yok
+   */
+  trainingDay?: true;
 }

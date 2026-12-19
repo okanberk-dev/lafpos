@@ -118,11 +118,12 @@ export const PROFIL_EKLERI = {
     isTurleri: ['perakende'],
     kapsam: 'ürünün stok kodu, grup kodu (renk ve ebat çeşitleri), nitelikleri, satış birimi ve liste fiyatı; barkod ve stok kodunun ürünler arasında tekilliği',
   },
-  // KP-15a: mağazanın satış ekranı (okutmayla satış; aynı ürünün satırında adet artırma ucu). KP-15b: beklet ve geri çağır
+  // KP-15a: mağazanın satış ekranı (okutmayla satış; aynı ürünün satırında adet artırma ucu). KP-15b: beklet ve geri çağır.
+  // KS33: açık hesap tahsilatının aynı gün iptali (önce yalnız mağazada)
   magazaSatis: {
     isTurleri: ['perakende'],
     kapsam:
-      'okuyucuyla satış ekranı, sunucuda ürün araması, aynı ürünün satırında adet artırma (POST /api/orders/:id/items/:itemId/adet), satışı bekletme ve geri çağırma (POST /api/orders/:id/beklet ve /geri-cagir, GET /api/orders/bekleyenler)',
+      'okuyucuyla satış ekranı, sunucuda ürün araması, aynı ürünün satırında adet artırma (POST /api/orders/:id/items/:itemId/adet), satışı bekletme ve geri çağırma (POST /api/orders/:id/beklet ve /geri-cagir, GET /api/orders/bekleyenler), açık hesap tahsilatının aynı gün iptali (POST /api/cash/collections/:id/void; KS33)',
   },
   // KP-16a: mağazada da yalnız şubenin `stok` özelliği açıkken (Asil yönetim panelinin şube profili; ev ve yaşamda varsayılan açık)
   magazaStok: {
@@ -417,6 +418,24 @@ export function yetkiAdi(perm: Permission, dil: Dil, site: boolean, p: SubeProfi
 /** Yetki grubunun adı: mağazada "Bar ve mutfak" grubunda yalnız tükendi kalır */
 export function profilYetkiGrubuAdi(key: string, ad: string, p: SubeProfili | null | undefined): string {
   return key === 'bar' && !kapiAcik('mutfak', p) ? 'Ürün durumu' : ad;
+}
+
+/**
+ * Rol ve personel ekranında yetkinin adı ekranın dilinde (KS26): Türkçede bugünkü ad aynen (`profilYetkiAdi`, mağazada
+ * kafe sözü geçmeden), başka dilde `yetkiAdi` (sözlükten; mağaza ve sitesiz adları dahil)
+ */
+export function ekranYetkiAdi(perm: Permission, dil: Dil, site: boolean, p: SubeProfili | null | undefined): string {
+  return dil === VARSAYILAN_DIL ? profilYetkiAdi(perm, permissionLabel(perm, site), p) : yetkiAdi(perm, dil, site, p);
+}
+
+/**
+ * Yetki grubunun adı ekranın dilinde (KS26): Türkçede `profilYetkiGrubuAdi` aynen; başka dilde sözlükten
+ * (`yetkiGrubu.<grup>`, mağazanın tükendi grubu `yetkiGrubu.urunDurumu`). Sözlükte olmayan grup verilen adla
+ */
+export function yetkiGrubuAdi(key: string, ad: string, dil: Dil, p: SubeProfili | null | undefined): string {
+  if (dil === VARSAYILAN_DIL) return profilYetkiGrubuAdi(key, ad, p);
+  const anahtar = key === 'bar' && !kapiAcik('mutfak', p) ? 'yetkiGrubu.urunDurumu' : `yetkiGrubu.${key}`;
+  return sozlukteVar(anahtar) ? cevir(dil, anahtar) : profilYetkiGrubuAdi(key, ad, p);
 }
 
 /**

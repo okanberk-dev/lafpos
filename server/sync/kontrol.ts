@@ -71,7 +71,7 @@ import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { MIN_SECRET_LENGTH } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
 import { ozetParasi } from '../lib/para';
-import { etkinVergiOranlari, kdvOranHatasi } from '@shared/vergi';
+import { etkinKodsuzOranBelirsiz, etkinVergiKodlari, etkinVergiOranlari, etkinVergiYazimi, kdvOranHatasi } from '@shared/vergi';
 import { identity } from './merkez';
 import { panelMenuUzaktanOzeti } from './panel-menu';
 import { ikizUzaktanOzeti } from './menu-ikiz';
@@ -166,6 +166,7 @@ function yonetimOzeti(now: number): KontrolDurumu {
   const matrix = s.rolePermissions;
   const pub = anahtar().pub;
   const kafe = kontrolAnahtari();
+  const vergi = kasaProfili().vergi;
   return {
     v: KONTROL_SURUM,
     at: now,
@@ -199,6 +200,9 @@ function yonetimOzeti(now: number): KontrolDurumu {
     hizliKomut: true,
     // 0.42.0 (yalnız ekleme): `urun.duzenle`'nin `istasyon` alanı (sipariş fişinin yeri; ikiz kartının "Fişin yerini eşitle"si)
     urunIstasyon: true,
+    // KS23 (yalnız ekleme): vergi görüntüsü, yalnız profilinde vergi bölümü olan kasada (Türkiye kasasının özeti aynı).
+    // Uzaktan ürün komutunun oranları ve kodları bundan; kasa komutu yine kendi profiliyle denetler (komutIsle)
+    ...(vergi ? { vergi } : {}),
   };
 }
 
@@ -312,7 +316,7 @@ function yerelOzet(tur: KomutTuru, veri: KomutVerisi): string {
       if (p) adlar.urun = { [id]: ozetAdi(p.name) };
       // Düzenlemenin özeti eski değerle: "fiyat 400 → 450 ₺" (uygulamadan önce okunur)
       if (p && tur === 'urun.duzenle') {
-        adlar.urunOnce = { [id]: { fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, kategori: p.categoryId, istasyon: p.stationId } };
+        adlar.urunOnce = { [id]: { fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, kategori: p.categoryId, istasyon: p.stationId, kod: p.taxCode } };
         const yeniYer = (veri as UrunDuzenle).istasyon;
         if (yeniYer !== undefined) {
           const yerler = [p.stationId, yeniYer].filter((x): x is string => !!x);
@@ -441,7 +445,8 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
     }
     case 'urun.ekle': {
       const v = veri as UrunEkle;
-      return { method: 'POST', yol: '/api/admin/products', govde: { categoryId: v.kategori, name: v.ad, price: v.fiyat, kdvRate: v.kdv, groupIds: v.gruplar } };
+      // Vergi kodu (KS23) yalnız kodlu komutta: kodsuz komutun gövdesi bugünkü gibi
+      return { method: 'POST', yol: '/api/admin/products', govde: { categoryId: v.kategori, name: v.ad, price: v.fiyat, kdvRate: v.kdv, groupIds: v.gruplar, ...(v.kod ? { taxCode: v.kod } : {}) } };
     }
     case 'secenek.grubu': {
       const v = veri as SecenekGrubu;
@@ -461,6 +466,8 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       if (v.fiyat !== undefined) govde.price = v.fiyat;
       if (v.fiyatL !== undefined) govde.priceL = v.fiyatL;
       if (v.kdv !== undefined) govde.kdvRate = v.kdv;
+      // Vergi kodu (KS23): kodu oranla birlikte uç denetler (profilde yoksa ya da çelişirse 400 `vergi_kodu`)
+      if (v.kod !== undefined) govde.taxCode = v.kod;
       // Sipariş fişinin yeri (0.42.0): kasa alanı, siteden gelen üründe de yazılır; değişikliği uç denetim kaydına yazar
       if (v.istasyon !== undefined) govde.stationId = v.istasyon;
       return { method: 'PATCH', yol: `/api/admin/products/${id(v)}`, govde };
@@ -696,7 +703,10 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   if (typeof id !== 'string' || !KOMUT_ID_RE.test(id)) return null;
   const bilinen = islenenler().find((x) => x.id === id);
   const bekliyor = bekleyenler().some((s) => s.id === id);
-  const d = komutDogrula(raw.tur, raw.veri);
+  // Vergi kodlu kasa (KS23) ürün komutunun oranını ve kodunu yalnız biçimce okur: imza doğrulanmış veriden kurulur, oran ve
+  // kod imzadan sonra kendi profiliyle denetlenir (ret denetim kaydına). Profilinde vergi olmayan kasa (Türkiye) bugünkü
+  // Türkiye listesiyle doğrular, kodlu komutu reddeder
+  const d = komutDogrula(raw.tur, raw.veri, etkinVergiKodlari() ? 'kasa' : null);
   const { at, kim, rol, imza } = raw;
   const imzali =
     d.ok &&
@@ -768,12 +778,22 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   // Bilerek gizli hizmet ürünü (saatlik oda ücreti) uzaktan düzenlenmez ve kaldırılmaz: oda sayacı onu kullanır, kapanırsa
   // ücret başka bir hizmet ürününe düşerdi. Kasanın kendi Yönetim › Ürünler'i (aynı uç) bu sınırı taşımaz
   if ((d.tur === 'urun.duzenle' || d.tur === 'urun.kaldir') && gizliHizmet((d.veri as UrunDuzenle | UrunKaldir).id)) return red(GIZLI_HIZMET);
-  // KDV oranı kasanın şube profiliyle de (KP-6a; shared/vergi.ts): Uzaktan Türkiye listesiyle doğrular, Kenya kasasına %10'luk
-  // ürün yazılmasın. Türkiye'de kasanın listesi Uzaktan'ınkiyle aynı (0, 10, 20): bu denetim hiçbir komutu reddetmez
+  // KDV oranı ve vergi kodu kasanın şube profiliyle de (KP-6a, KS23; shared/vergi.ts): Uzaktan seçili kasanın vergi
+  // görüntüsüyle (yoksa Türkiye listesiyle) doğrular, görüntü eski olabilir; Kenya kasasına %10'luk ürün ya da profilde
+  // olmayan kod yazılmasın. Kodsuz oranı profilde birden çok kod paylaşıyorsa (%0: sıfır oranlı ve muaf) reddedilir: kasa
+  // orandan muaf olmayanı seçerdi, muaf ürün sessizce sıfır oranlı yazılırdı (bulut da reddeder; görüntüsü eski ya da
+  // yoksa buraya ulaşır). Tek kodlu oran kodsuz da o koda çözülür. Türkiye'de kasanın listesi Uzaktan'ınkiyle aynı
+  // (0, 10, 20) ve kod gelmez: bu denetim hiçbir komutu reddetmez
   if (d.tur === 'urun.ekle' || d.tur === 'urun.duzenle') {
-    const kdv = (d.veri as UrunEkle | UrunDuzenle).kdv;
+    const { kdv, kod } = d.veri as UrunEkle | UrunDuzenle;
     const oranlar = etkinVergiOranlari('urun');
     if (kdv !== undefined && !oranlar.includes(kdv)) return red(kdvOranHatasi(oranlar));
+    const belirsiz = kdv !== undefined && kod === undefined ? etkinKodsuzOranBelirsiz(kdv) : null;
+    if (belirsiz) return red(belirsiz.hata);
+    if (kod !== undefined) {
+      const v = etkinVergiYazimi({ oran: kdv, kod });
+      if (!v.ok) return red(v.hata);
+    }
   }
   let pin: string | null = null;
   if (d.tur === 'personel.ekle' || d.tur === 'personel.pin') {

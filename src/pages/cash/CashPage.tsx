@@ -2,10 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight, Camera, ChevronLeft, ChevronRight, Coins, EyeOff, FileText, Lock, MonitorSmartphone, PencilLine, Receipt, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { parseTL, tl, tlPlain } from '@shared/money';
+import { parseTL, tl } from '@shared/money';
 import { BANK_RECIPIENT, cleanRecipientName } from '@shared/teslim';
-import { fmtDateLong, fmtDateShort, fmtTime } from '@shared/time';
-import { type BusinessDayDTO, CASH_MOVE_PAYMENT_LABEL, CASH_MOVE_PAYMENTS, type CashMovePayment, type ShiftCountDTO, type ZSummary } from '@shared/types';
+import { fmtDateLong, fmtDateShort, fmtTime, staleBandParts } from '@shared/time';
+import { type BusinessDayDTO, CASH_MOVE_PAYMENTS, type CashMovePayment, type ShiftCountDTO, type ZSummary } from '@shared/types';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Chip, Field, Input, Label } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -18,7 +18,8 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
+import { tusMetni } from '@/lib/numpad';
 import { useEk } from '@/lib/profilKapisi';
 import { countStarted, type CountResult, emptyCount, savedCount } from '@/lib/cashCount';
 import { keepDayCloseDraftFor, takeDayCloseResume, useDayCloseDraft } from '@/lib/dayCloseDraft';
@@ -28,14 +29,14 @@ import { toast } from '@/lib/toast';
 import { TypedAmount } from '../order/TypedAmount';
 import { Illustration } from '@/components/Illustration';
 import { CashCount, signedTL } from './CashCount';
-import { HANDOVER_TITLE, ShiftCountsCard, ShiftHandoverModal } from './ShiftHandover';
+import { ShiftCountsCard, ShiftHandoverModal } from './ShiftHandover';
 import { OpeningCorrectModal } from './OpeningCorrect';
 import { ZView } from './ZView';
 import { DeleteTrialDay } from './DeleteTrialDay';
 import { DayCloseFlow, type DayCloseResult, deviceOf } from './DayCloseFlow';
 import { DayClosePhotoSlot, fotoKartiAcik } from './DayClosePhoto';
 import { WorkedStaffCard, type WorkedDTO } from './WorkedStaff';
-import { MOVE_ICON, MOVE_LABEL, type MoveKind, type Movement, MovementList } from './Movements';
+import { MOVE_ICON, type MoveKind, type Movement, MovementList, moveLabel } from './Movements';
 import { type RecipientPick, RecipientPicker, recipientsOf } from './RecipientPicker';
 
 /** Kasa hareketi düğmesi: telefonda üç eşit sütuna sığar */
@@ -103,10 +104,8 @@ interface DayDetail {
 }
 
 const MOVE_KINDS: MoveKind[] = ['harcama', 'teslim', 'giris'];
-const MOVE_HINT: Record<MoveKind, string> = { harcama: 'Kasadan nakit çıkan masraf', teslim: 'Patrona, müdüre ya da bankaya verilen nakit', giris: 'Kasaya eklenen nakit (bozuk para gibi)' };
-const MOVE_SAVE: Record<MoveKind, string> = { harcama: 'Harcamayı kaydet', teslim: 'Teslimi kaydet', giris: 'Girişi kaydet' };
-/** Şirket kartıyla ödenen harcamanın alt başlığı: kasadan çıkmaz (sahibin isteği, 6 Aralık 2026) */
-const CARD_HINT = 'Şirket kartıyla ödenen masraf; kasadaki nakitten düşmez';
+// Hareket penceresinin metinleri sözlükte (`kasa.hareket.*`): alt başlık türün ipucu, şirket kartıyla ödenen harcamada
+// kasadan çıkmadığı (sahibin isteği, 6 Aralık 2026); kaydet düğmesi ve bildirim türün adıyla
 
 /** En az bu kadar farkta (kuruş) açılışın nedeni zorunlu (sunucudaki `OPENING_REASON_MIN`, lafmaliyet'in 1 TL toleransı) */
 const OPENING_REASON_MIN = 100;
@@ -115,6 +114,8 @@ export default function CashPage() {
   const boot = useBoot();
   const can = useCan();
   const t = useT();
+  // Tarihlerin gün ve ay adları ekranın dilinde (shared/time.ts)
+  const dil = useDilDegeri();
   // Günler arası iade (KP-17a): yalnız mağazada `iade` özelliği açıkken; kafede düğme yok
   const iadeVar = useEk('magazaIade') && can('iade.yap');
   const qc = useQueryClient();
@@ -243,7 +244,7 @@ export default function CashPage() {
   const openDay = async () => {
     if (busy) return;
     if ((openingOverLimit || openingAskedNow) && !openingReason.trim()) {
-      setOpeningReasonError(openingAskedNow ? openingAsked.message : 'Farkın nedeni gerekli');
+      setOpeningReasonError(openingAskedNow ? openingAsked.message : t('kasa.farkNedeniGerekli'));
       openingReasonRef.current?.focus();
       return;
     }
@@ -251,7 +252,7 @@ export default function CashPage() {
     try {
       // Görünmeyen alanın eski yazısı gitmez
       await post('/cash/day/open', { openingCash, reason: (openingNeedsReason && openingReason.trim()) || null });
-      toast.ok('Gün açıldı, satışa hazır');
+      toast.ok(t('kasa.ac.acildi'));
       setOpening('');
       setOpeningReason('');
       setOpeningAsked(null);
@@ -260,8 +261,8 @@ export default function CashPage() {
     } catch (e) {
       // Sayım beklenenden farklı: neden alanı açılır, ileti altında (kör kasiyerde tutarsız)
       if (e instanceof ApiError && e.code === 'opening_reason_required') {
-        setOpeningAsked({ message: e.message, amount: openingCash });
-        setOpeningReasonError(e.message);
+        setOpeningAsked({ message: errorMessage(e), amount: openingCash });
+        setOpeningReasonError(errorMessage(e));
         requestAnimationFrame(() => openingReasonRef.current?.focus());
       } else toast.err(errorMessage(e));
     } finally {
@@ -273,7 +274,7 @@ export default function CashPage() {
   const reopen = async (id: string) => {
     // Neden zorunlu (Z raporuna yazılır): düğme sessizce soluk kalmaz, ileti alanın altında
     if (!reopenReason.trim()) {
-      setReasonError('Neden gerekli');
+      setReasonError(t('kasa.yenidenAc.nedenGerekli'));
       reasonRef.current?.focus();
       return;
     }
@@ -281,7 +282,7 @@ export default function CashPage() {
     try {
       const res = await withApproval((pin) => post(`/cash/days/${id}/reopen`, { reason: reopenReason, approverPin: pin }));
       if (res === null) return;
-      toast.ok('Gün yeniden açıldı; kapatınca Z raporu ve Asil yönetim panelindeki kayıt güncellenir');
+      toast.ok(t('kasa.yenidenAc.acildi'));
       setReopenReason('');
       refresh();
     } catch (e) {
@@ -317,11 +318,11 @@ export default function CashPage() {
     const recipientMissing = moveKind === 'teslim' && (!moveRecipient || (moveRecipient.kind === 'other' && !cleanRecipientName(moveRecipientText)));
     const card = moveKind === 'harcama' && movePayment === 'sirket_karti';
     const err = {
-      amount: parseTL(moveAmount || '0') ? undefined : 'Tutarı girin',
-      desc: moveKind === 'harcama' && !moveDesc.trim() ? 'Harcamanın açıklaması gerekli' : undefined,
-      recipient: recipientMissing ? (moveRecipient?.kind === 'other' ? 'Teslim alanın adını yazın' : 'Kime teslim edildiğini seçin') : undefined,
+      amount: parseTL(moveAmount || '0') ? undefined : t('kasa.hareket.tutarGirin'),
+      desc: moveKind === 'harcama' && !moveDesc.trim() ? t('kasa.hareket.aciklamaGerekli') : undefined,
+      recipient: recipientMissing ? (moveRecipient?.kind === 'other' ? t('kasa.teslim.adYazin') : t('kasa.teslim.kimeSecin')) : undefined,
       // Şirket kartı harcaması panelde Aylık harcamalar'a kategorisiyle yazılır: liste varken kategori seçilmeli
-      category: card && moveCategory == null && !!categories.data?.items.length ? 'Şirket kartı harcamasının kategorisini seçin' : undefined,
+      category: card && moveCategory == null && !!categories.data?.items.length ? t('kasa.hareket.kategoriSecin') : undefined,
     };
     if (err.amount || err.desc || err.recipient || err.category) {
       setMoveError(err);
@@ -338,7 +339,7 @@ export default function CashPage() {
       const payment = card ? { payment: movePayment } : {};
       const res = await withApproval((pin) => post('/cash/movements', { kind: moveKind, amount: parseTL(moveAmount) ?? 0, description: moveDesc, categoryId, ...payment, ...recipientBody(), approverPin: pin }));
       if (res === null) return;
-      toast.ok(card ? 'Şirket kartı harcaması kaydedildi' : `${MOVE_LABEL[moveKind]} kaydedildi`);
+      toast.ok(card ? t('kasa.hareket.kaydedildi.kart') : t(`kasa.hareket.kaydedildi.${moveKind}`));
       setMoveKind(null);
       setMoveAmount('');
       setMoveDesc('');
@@ -387,7 +388,7 @@ export default function CashPage() {
     if (!fillFor || busy) return;
     // Föy nakit sayımıyla kaydedilir: "Sayılmadı" görünen sayaç ₺0 sayılmış gibi yazılmaz
     if (!countStarted(fillCount)) {
-      toast.warn('Önce çekmecedeki nakdi girin; çekmece boşsa Toplam tutar’a 0 yazın');
+      toast.warn(t('kasa.foy.onceSay'));
       return;
     }
     setBusy(true);
@@ -404,7 +405,7 @@ export default function CashPage() {
       if (done === null) return;
       // Kör kasada fark söylenmez (yanıtta özet yok)
       const diff = done.summary?.cashDiff;
-      toast.ok(!fillFor.quick ? 'Kasa föyü kaydedildi' : diff == null ? 'Sayım kaydedildi; fark yöneticinin ekranında' : diff === 0 ? 'Sayım kaydedildi; kasa tuttu' : `Sayım kaydedildi; fark ${signedTL(diff)}`);
+      toast.ok(!fillFor.quick ? t('kasa.foy.kaydedildi') : diff == null ? t('kasa.foy.sayimKorFark') : diff === 0 ? t('kasa.foy.sayimTuttu') : t('kasa.foy.sayimFark', { fark: signedTL(diff) }));
       setFillFor(null);
       refresh();
     } catch (e) {
@@ -418,7 +419,7 @@ export default function CashPage() {
   if (current.isError && !current.data) {
     return (
       <div className="grid h-full place-items-center p-4">
-        <ErrorState title="Kasa bilgisi alınamadı" error={current.error} retrying={current.isFetching} onRetry={() => void current.refetch()} />
+        <ErrorState title={t('kasa.bilgiYok')} error={current.error} retrying={current.isFetching} onRetry={() => void current.refetch()} />
       </div>
     );
   }
@@ -428,7 +429,11 @@ export default function CashPage() {
   const blind = current.data?.blind ?? false;
   const movements = current.data?.movements ?? [];
   const shiftCounts = current.data?.shiftCounts ?? [];
-  const stale = current.data?.stale ?? null;
+  // Dünden kalan açık günün uyarısı: Türkçede sunucunun metni aynen, başka dilde aynı kuralla sözlükten (gün ve ay adı da)
+  const staleServer = current.data?.stale ?? null;
+  // Türkçede sunucunun metni aynen; öbür dillerde şerit sözlükten, kararı sunucunun (istemcinin saati geride olsa da)
+  const staleParts = dil === 'tr' ? null : staleBandParts(staleServer, day, dil);
+  const stale = staleParts && day ? t(staleParts.dun ? 'kasa.eskiGun.dun' : 'kasa.eskiGun.eski', { tarih: staleParts.tarih, z: day.zNo }) : staleServer;
   const closedDay = day ? null : (current.data?.closedToday ?? null);
   // Sayımsız kapanan son gün: "Günü aç" kartında (otomatik gün sonu 05:00'ten sonra kapattıysa bugünün kartı yok)
   const countDue = day || closedDay ? null : (current.data?.countDue ?? null);
@@ -442,12 +447,12 @@ export default function CashPage() {
   // Eylemler Bugün'ün kendi şeridinde
   const menu =
     views || simulator ? (
-      <div role="tablist" aria-label="Kasa görünümü" className="lp-menu">
+      <div role="tablist" aria-label={t('kasa.gorunum')} className="lp-menu">
         {views &&
           (
             [
-              ['bugun', 'Bugün'],
-              ['gecmis', 'Geçmiş günler'],
+              ['bugun', t('kasa.sekme.bugun')],
+              ['gecmis', t('kasa.sekme.gecmis')],
             ] as const
           ).map(([v, label]) => (
             <button
@@ -468,8 +473,8 @@ export default function CashPage() {
           ))}
         {simulator && (
           <Link to="/cihaz" className="lp-menu-item">
-            <span className="min-w-0 flex-1 truncate" data-text="Eğitim cihazı">
-              Eğitim cihazı
+            <span className="min-w-0 flex-1 truncate" data-text={t('kabuk.baslik.cihaz')}>
+              {t('kabuk.baslik.cihaz')}
             </span>
             <MonitorSmartphone aria-hidden="true" className="size-4 shrink-0" />
           </Link>
@@ -479,14 +484,18 @@ export default function CashPage() {
 
   return (
     <Stage
-      name="Kasa"
+      name={t('nav.kasa.ad')}
       sub={
         day
-          ? joinMeta([`Z ${day.zNo}`, fmtDateLong(day.date), day.reopenedAt ? `yeniden açılış ${fmtTime(day.reopenedAt)}` : [`açılış ${fmtTime(day.openedAt)}`, day.openedByName].filter(Boolean).join(', ')])
-          : 'Gün kapalı'
+          ? joinMeta([
+              `Z ${day.zNo}`,
+              fmtDateLong(day.date, dil),
+              day.reopenedAt ? t('kasa.yenidenAcilisSaati', { saat: fmtTime(day.reopenedAt) }) : [t('kasa.acilisSaati', { saat: fmtTime(day.openedAt) }), day.openedByName].filter(Boolean).join(', '),
+            ])
+          : t('kasa.gunKapali')
       }
       menu={menu}
-      leafLabel="Kasa"
+      leafLabel={t('nav.kasa.ad')}
       // Pano: kartlar zeminde yüzer, eylem çubuğu zeminin üstünde
       float
     >
@@ -499,9 +508,9 @@ export default function CashPage() {
                 <Lock className="size-6" />
               </span>
               <div>
-                <h2 className="text-lg font-semibold tracking-[-0.01em]">Bugünün gün sonu alındı</h2>
-                <p className="tabular mt-1 text-sm font-medium text-ink-2">{joinMeta([`Z ${closedDay.zNo}`, closedDay.closedAt && `kapanış ${fmtTime(closedDay.closedAt)}`])}</p>
-                <p className="mt-1 text-pretty text-sm text-muted">Yeni gün 05:00’ten sonra açılır; kapanıştan sonra satış gerekirse günü yeniden açın</p>
+                <h2 className="text-lg font-semibold tracking-[-0.01em]">{t('kasa.kapandi.baslik')}</h2>
+                <p className="tabular mt-1 text-sm font-medium text-ink-2">{joinMeta([`Z ${closedDay.zNo}`, closedDay.closedAt && t('kasa.kapanisSaati', { saat: fmtTime(closedDay.closedAt) })])}</p>
+                <p className="mt-1 text-pretty text-sm text-muted">{t('kasa.kapandi.metin')}</p>
                 {views && (
                   <Button
                     size="sm"
@@ -513,7 +522,7 @@ export default function CashPage() {
                       setSelected(closedDay.id);
                     }}
                   >
-                    Z raporunu gör
+                    {t('kasa.kapandi.zGor')}
                   </Button>
                 )}
               </div>
@@ -527,12 +536,12 @@ export default function CashPage() {
                   </div>
                 ) : (
                   <Button size="sm" variant="soft" icon={<Camera className="size-4" />} onClick={() => setPhotoOpen(true)}>
-                    Yazarkasa fişinin fotoğrafını ekle
+                    {t('kasa.kapandi.foto')}
                   </Button>
                 ))}
               {can('kasa.gun') ? (
                 <div className="space-y-4 border-t border-[var(--admin-divider)] pt-4">
-                  <Field label="Neden" hint="zorunlu, Z raporuna yazılır" className="text-left" error={reasonError}>
+                  <Field label={t('kasa.yenidenAc.neden')} hint={t('kasa.yenidenAc.nedenIpucu')} className="text-left" error={reasonError}>
                     <Input
                       ref={reasonRef}
                       value={reopenReason}
@@ -541,16 +550,16 @@ export default function CashPage() {
                         setReasonError(null);
                       }}
                       maxLength={200}
-                      placeholder="Ör. kapanıştan sonra gelen müşteri"
+                      placeholder={t('kasa.yenidenAc.ornek')}
                     />
                   </Field>
                   <Button variant="primary" size="lg" block loading={busy} onClick={() => reopen(closedDay.id)}>
-                    Günü yeniden aç
+                    {t('kasa.yenidenAc.dugme')}
                   </Button>
-                  <p className="text-xs text-muted">Yetkili onayı gerekir. Gün yeniden kapanınca Z raporu ve Asil yönetim panelindeki kayıt güncellenir</p>
+                  <p className="text-xs text-muted">{t('kasa.yenidenAc.not')}</p>
                 </div>
               ) : (
-                <p className="text-sm text-muted">Günü yeniden açma yetkiniz yok. Kasiyer, müdür ya da patron açabilir</p>
+                <p className="text-sm text-muted">{t('kasa.yenidenAc.yetkiYok')}</p>
               )}
             </div>
           </Card>
@@ -564,8 +573,8 @@ export default function CashPage() {
               {/* Gün açılmadı: sitenin kapı çizimi (açılış) */}
               <Illustration name="kapi" className="mx-auto size-20" />
               <div>
-                <h2 className="text-lg font-semibold tracking-[-0.01em]">Günü aç</h2>
-                <p className="mt-1 text-pretty text-sm text-muted">Çekmecedeki açılış nakdini girin. Gece 05:00’e kadarki satışlar bu güne yazılır</p>
+                <h2 className="text-lg font-semibold tracking-[-0.01em]">{t('kasa.ac.baslik')}</h2>
+                <p className="mt-1 text-pretty text-sm text-muted">{t('kasa.ac.metin')}</p>
               </div>
               {can('kasa.gun') ? (
                 <>
@@ -574,32 +583,33 @@ export default function CashPage() {
                     // Kasa zinciri: önceki günün devri (lafmaliyet'in kasa raporu ya da AsilPOS'un sayımı); sayım yerine geçmez
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[var(--r-tile)] bg-surface-2 px-4 py-3 text-left">
                       <div className="min-w-0">
-                        <p className="text-[13px] text-muted">Beklenen açılış</p>
+                        <p className="text-[13px] text-muted">{t('kasa.ac.beklenen')}</p>
                         <p className="tabular text-lg font-semibold">{tl(openingHint.suggested)}</p>
-                        <p className="text-pretty text-xs text-muted">{openingSourceText(openingHint)}</p>
+                        <p className="text-pretty text-xs text-muted">{openingSourceText(openingHint, dil)}</p>
                       </div>
-                      <Button variant="soft" onClick={() => typeOpening(tlPlain(openingHint.suggested).replace(/\./g, ''))}>
-                        Bu tutarı yaz
+                      {/* Tuş takımının metni şubenin parasıyla (tam şilinde ayraçsız; Türk lirasında eskisi gibi) */}
+                      <Button variant="soft" onClick={() => typeOpening(tusMetni(openingHint.suggested))}>
+                        {t('kasa.ac.tutariYaz')}
                       </Button>
                     </div>
                   )}
                   {openingHint && 'check' in openingHint && !openingAsked && (
-                    <p className="text-pretty text-sm text-muted">Çekmeceyi sayıp girin; önceki günün devriyle karşılaştırılır</p>
+                    <p className="text-pretty text-sm text-muted">{t('kasa.ac.korMetin')}</p>
                   )}
                   {/* Kasa bilgisayarında tutar klavyeyle de yazılır (rakam, virgül, Backspace, Enter: günü aç) */}
-                  <output aria-label="Açılış nakdi" aria-live="polite" className="tabular font-headline block rounded-2xl border border-line-strong bg-surface-2 px-4 py-3 text-right text-4xl font-semibold">
+                  <output aria-label={t('kasa.ac.nakit')} aria-live="polite" className="tabular font-headline block rounded-2xl border border-line-strong bg-surface-2 px-4 py-3 text-right text-4xl font-semibold">
                     <TypedAmount text={opening} />
                   </output>
                   <Numpad decimal keyboard onEnter={() => void openDay()} onKey={(k) => typeOpening(applyNumpadKey(opening, k, { decimal: true, maxLength: 9 }))} />
                   {openingNeedsReason && (
                     <Field
-                      label="Farkın nedeni"
+                      label={t('kasa.farkNedeni')}
                       hint={
                         openingOverLimit
-                          ? `Açılış beklenenden ${tl(Math.abs(openingDiff))} ${openingDiff > 0 ? 'fazla' : 'eksik'}; neden zorunlu`
+                          ? t(openingDiff > 0 ? 'kasa.ac.fazla' : 'kasa.ac.eksik', { tutar: tl(Math.abs(openingDiff)) })
                           : openingAskedNow
-                            ? 'zorunlu'
-                            : 'farkta zorunlu'
+                            ? t('kasa.zorunlu')
+                            : t('kasa.farktaZorunlu')
                       }
                       className="text-left"
                       error={openingReasonError}
@@ -616,16 +626,16 @@ export default function CashPage() {
                         }}
                         maxLength={200}
                         enterKeyHint="done"
-                        placeholder="Ör. bozuk para için kasaya para kondu"
+                        placeholder={t('kasa.farkOrnek')}
                       />
                     </Field>
                   )}
                   <Button variant="primary" size="xl" block loading={busy} onClick={openDay}>
-                    Günü aç
+                    {t('kasa.ac.dugme')}
                   </Button>
                 </>
               ) : (
-                <p className="text-sm text-muted">Günü açma yetkiniz yok. Kasiyer, müdür ya da patron açabilir</p>
+                <p className="text-sm text-muted">{t('kasa.ac.yetkiYok')}</p>
               )}
             </div>
           </Card>
@@ -636,7 +646,7 @@ export default function CashPage() {
         <div className="space-y-3">
           {stale && (
             <Notice tone="warn" role="alert" title={stale}>
-              Bu güne yeni adisyon ve ürün eklenmez; açık adisyonların ödemesi alınır. Gün sonunu aldıktan sonra yeni günü açın
+              {t('kasa.eskiGun.metin')}
             </Notice>
           )}
           {(can('kasa.hareket') || can('kasa.gun') || iadeVar) && (
@@ -649,7 +659,7 @@ export default function CashPage() {
                     const Icon = MOVE_ICON[k];
                     return (
                       <Button key={k} wrap icon={<Icon className="size-4" />} className={MOVE_BTN} onClick={() => openMove(k)}>
-                        {MOVE_LABEL[k]}
+                        {moveLabel(k, t)}
                       </Button>
                     );
                   })}
@@ -667,12 +677,12 @@ export default function CashPage() {
                       kalan günde (05:00'ten sonra) yok: önce gün sonu, sunucu da reddeder (stale_day) */}
                   {!stale && (
                     <Button icon={<ArrowLeftRight className="size-4" />} onClick={() => setHandover(true)}>
-                      {HANDOVER_TITLE}
+                      {t('kasa.devir.baslik')}
                     </Button>
                   )}
                   {/* Gün sonu rutin bir kapanıştır: birincil mürekkep; kırmızı iptal ve alarma ayrılır */}
                   <Button variant="primary" icon={<Lock className="size-4" />} className="max-sm:hidden" onClick={startClose}>
-                    Gün sonu (Z)
+                    {t('kasa.gunSonu')}
                   </Button>
                 </div>
               )}
@@ -684,23 +694,23 @@ export default function CashPage() {
             // başkası ya da devirden sonra yetkili PIN'iyle; kapanmış günde yok (yeniden açılıp düzeltilir)
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
               <span>
-                Açılış nakdi <span className="tabular font-semibold text-ink">{tl(day.openingCash)}</span>
+                {t('kasa.acilisNakdi')} <span className="tabular font-semibold text-ink">{tl(day.openingCash)}</span>
               </span>
               {/* E2: kalem simgesiyle düğme olduğu belli (yalın metin gibi duruyordu); ayraç yok, düğme tutara yakın */}
               <Button size="sm" variant="ghost" icon={<PencilLine className="size-4" />} onClick={() => setOpeningFix(true)}>
-                Düzelt
+                {t('kasa.duzelt')}
               </Button>
             </div>
           )}
 
           {summary ? (
-            <ZView day={day} summary={summary} lafmaliyet={null} title="Ara rapor (X)">
+            <ZView day={day} summary={summary} lafmaliyet={null} title={t('kasa.araRapor')}>
               <CashActivity movements={movements} counts={shiftCounts} />
             </ZView>
           ) : (
             <>
-              <Notice tone="info" icon={<EyeOff />} title={<Terim ad="kör kasa">Kör kasa</Terim>}>
-                Ara rapor ve beklenen nakit bu rolde gizli. Gün sonunda çekmeceyi sayıp girin; farkı yönetici görür
+              <Notice tone="info" icon={<EyeOff />} title={<Terim ad="kör kasa">{t('kasa.korKasa')}</Terim>}>
+                {t('kasa.korKasaMetin')}
               </Notice>
               <CashActivity movements={movements} counts={shiftCounts} />
             </>
@@ -709,7 +719,7 @@ export default function CashPage() {
           {/* Telefonda günün birincil eylemi altta: rapora bakılıp sonra kapanır */}
           {can('kasa.gun') && (
             <Button variant="primary" size="lg" block icon={<Lock className="size-4" />} className="sm:hidden" onClick={startClose}>
-              Gün sonu (Z)
+              {t('kasa.gunSonu')}
             </Button>
           )}
         </div>
@@ -720,10 +730,10 @@ export default function CashPage() {
           {days.isPending ? (
             <ListSkeleton rows={6} />
           ) : days.isError && !days.data ? (
-            <ErrorState compact title="Geçmiş günler alınamadı" error={days.error} retrying={days.isFetching} onRetry={() => void days.refetch()} />
+            <ErrorState compact title={t('kasa.gecmis.alinamadi')} error={days.error} retrying={days.isFetching} onRetry={() => void days.refetch()} />
           ) : !days.data?.length ? (
-            <EmptyState icon={<Receipt />} title="Henüz kapanmış gün yok">
-              Gün sonu alınan günler Z raporlarıyla burada listelenir
+            <EmptyState icon={<Receipt />} title={t('kasa.gecmis.bos')}>
+              {t('kasa.gecmis.bosMetin')}
             </EmptyState>
           ) : (
             <ul className="divide-y divide-[var(--admin-divider)]">
@@ -736,11 +746,11 @@ export default function CashPage() {
                   >
                     <span className="tabular font-headline text-[15px] font-bold">Z {d.zNo}</span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{fmtDateLong(d.date)}</span>
+                      <GecmisGunTarihi date={d.date} />
                       <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                        <span>{d.closedAt ? `${d.receipts ?? 0} adisyon` : 'Açık'}</span>
-                        {d.closedAt && d.cashDiff == null && <Badge tone="warn">Föy girilmedi</Badge>}
-                        {d.cashDiff != null && d.cashDiff !== 0 && <Badge tone="red">Fark {signedTL(d.cashDiff)}</Badge>}
+                        <span>{d.closedAt ? t('kasa.gecmis.adisyon', { sayi: d.receipts ?? 0 }) : t('kasa.gecmis.acik')}</span>
+                        {d.closedAt && d.cashDiff == null && <Badge tone="warn">{t('kasa.gecmis.foyYok')}</Badge>}
+                        {d.cashDiff != null && d.cashDiff !== 0 && <Badge tone="red">{t('kasa.fark', { fark: signedTL(d.cashDiff) })}</Badge>}
                       </span>
                     </span>
                     <span className="tabular text-right text-sm font-semibold">{d.netSales != null ? tl(d.netSales) : '—'}</span>
@@ -757,11 +767,11 @@ export default function CashPage() {
         // Detay gelene dek sayfa boş kalmaz: dönüş düğmesi ve iskelet ya da hata
         <div className="space-y-3">
           <Button size="sm" variant="ghost" icon={<ChevronLeft className="size-4" />} className="sm:-ml-2" onClick={() => setSelected(null)}>
-            Listeye dön
+            {t('kasa.gecmis.listeyeDon')}
           </Button>
           <Card>
             {detail.isError ? (
-              <ErrorState compact title="Gün raporu alınamadı" error={detail.error} retrying={detail.isFetching} onRetry={() => void detail.refetch()} />
+              <ErrorState compact title={t('kasa.gecmis.raporYok')} error={detail.error} retrying={detail.isFetching} onRetry={() => void detail.refetch()} />
             ) : (
               <ListSkeleton rows={6} />
             )}
@@ -773,11 +783,11 @@ export default function CashPage() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="ghost" icon={<ChevronLeft className="size-4" />} className="sm:-ml-2" onClick={() => setSelected(null)}>
-              Listeye dön
+              {t('kasa.gecmis.listeyeDon')}
             </Button>
             {detail.data.day.closedAt && can('kasa.gun') && (
               <Button icon={<Coins className="size-4" />} className="ml-auto" onClick={() => openFill(detail.data!)}>
-                {detail.data.summary.countedCash == null ? 'Kasa föyü gir' : 'Kasa föyünü düzelt'}
+                {detail.data.summary.countedCash == null ? t('kasa.foy.gir') : t('kasa.foy.duzelt')}
               </Button>
             )}
             {detail.data.day.closedAt && isPatron && (
@@ -809,13 +819,13 @@ export default function CashPage() {
         open={!!moveKind}
         onClose={() => setMoveKind(null)}
         size="sm"
-        title={moveKind ? MOVE_LABEL[moveKind] : ''}
-        subtitle={moveKind === 'harcama' && movePayment === 'sirket_karti' ? CARD_HINT : moveKind ? MOVE_HINT[moveKind] : undefined}
+        title={moveKind ? moveLabel(moveKind, t) : ''}
+        subtitle={moveKind === 'harcama' && movePayment === 'sirket_karti' ? t('kasa.hareket.ipucu.kart') : moveKind ? t(`kasa.hareket.ipucu.${moveKind}`) : undefined}
       >
         <div className="space-y-3 p-4">
           <div>
             <output
-              aria-label="Tutar"
+              aria-label={t('kasa.hareket.tutar')}
               aria-live="polite"
               aria-invalid={!!moveError.amount || undefined}
               className={cn('tabular font-headline block rounded-2xl border bg-surface-2 px-4 py-3 text-right text-3xl font-semibold', moveError.amount ? 'border-[var(--admin-danger)]' : 'border-line-strong')}
@@ -843,7 +853,7 @@ export default function CashPage() {
             // Z'de ve raporlarda ayrı görünür
             <div role="group" aria-labelledby="harcama-odeme">
               <Label>
-                <span id="harcama-odeme">Ödeme</span>
+                <span id="harcama-odeme">{t('kasa.hareket.odeme')}</span>
               </Label>
               <div className="flex flex-wrap gap-2">
                 {CASH_MOVE_PAYMENTS.map((p) => (
@@ -857,7 +867,7 @@ export default function CashPage() {
                       setMoveError((x) => ({ ...x, category: undefined }));
                     }}
                   >
-                    {CASH_MOVE_PAYMENT_LABEL[p]}
+                    {t(`kasa.hareket.odeme.${p}`)}
                   </Chip>
                 ))}
               </div>
@@ -867,8 +877,8 @@ export default function CashPage() {
             // lafmaliyet'in personel gider kategorileri: satır "Kasadan çıkanlar"a bu kategoriyle gider (isteğe bağlı);
             // şirket kartıyla ödenende zorunlu (panelde Aylık harcamalar'a kategorisiyle yazılır)
             <div role="group" aria-labelledby="harcama-kategori">
-              <Label hint={movePayment === 'sirket_karti' ? 'zorunlu' : 'isteğe bağlı'}>
-                <span id="harcama-kategori">Kategori</span>
+              <Label hint={movePayment === 'sirket_karti' ? t('kasa.zorunlu') : t('kasa.istegeBagli')}>
+                <span id="harcama-kategori">{t('kasa.hareket.kategori')}</span>
               </Label>
               <div className="flex flex-wrap gap-2">
                 {categories.data.items.map((cat) => (
@@ -908,7 +918,7 @@ export default function CashPage() {
               error={moveError.recipient}
             />
           )}
-          <Field label="Açıklama" hint={moveKind === 'harcama' ? 'zorunlu' : 'isteğe bağlı'} error={moveError.desc}>
+          <Field label={t('kasa.hareket.aciklama')} hint={moveKind === 'harcama' ? t('kasa.zorunlu') : t('kasa.istegeBagli')} error={moveError.desc}>
             <Input
               ref={descRef}
               value={moveDesc}
@@ -920,17 +930,17 @@ export default function CashPage() {
                 if (e.key === 'Enter' && !e.repeat) void addMove();
               }}
               enterKeyHint="done"
-              placeholder={moveKind === 'harcama' ? 'Ör. süt (market), fiş no' : moveKind === 'teslim' ? 'Ör. akşam teslimi' : 'Ör. bozuk para'}
+              placeholder={t(`kasa.hareket.ornek.${moveKind ?? 'giris'}`)}
             />
           </Field>
           <Button variant="primary" block loading={moveSaving} onClick={addMove}>
-            {moveKind ? MOVE_SAVE[moveKind] : 'Kaydet'}
+            {moveKind ? t(`kasa.hareket.kaydet.${moveKind}`) : t('kasa.hareket.kaydet')}
           </Button>
           {/* Harcama ve teslim lafmaliyet'in "Kasadan çıkanlar"ına satır satır gider (gün sonu paketiyle); şirket kartı
               harcaması Aylık harcamalar'a */}
           {ladminPush && moveKind !== 'giris' && (
             <p className="text-center text-xs text-muted">
-              {moveKind === 'harcama' && movePayment === 'sirket_karti' ? 'Gün sonunda Asil yönetim panelinin Aylık harcamalar’ına gider' : 'Gün sonunda Asil yönetim paneline satır satır gider'}
+              {moveKind === 'harcama' && movePayment === 'sirket_karti' ? t('kasa.hareket.paneleKart') : t('kasa.hareket.panele')}
             </p>
           )}
         </div>
@@ -960,19 +970,13 @@ export default function CashPage() {
         open={!!fillFor}
         onClose={() => setFillFor(null)}
         size="lg"
-        title={`${fillFor?.quick ? 'Sayımı gir' : 'Kasa föyü'} · Z ${fillFor?.day.zNo ?? ''}`}
-        subtitle={
-          fillFor?.quick
-            ? 'Çekmecedeki bütün nakdi sayın; sonraki açılış bununla karşılaştırılır'
-            : fillFor?.countedCash == null
-              ? 'Sayımsız kapanan günün sayımı'
-              : 'Kaydedilmiş sayımı düzeltmek yetkili onayı ister'
-        }
+        title={t(fillFor?.quick ? 'kasa.foy.sayimBaslik' : 'kasa.foy.baslik', { z: fillFor?.day.zNo ?? '' })}
+        subtitle={fillFor?.quick ? t('kasa.foy.sayimAlt') : fillFor?.countedCash == null ? t('kasa.foy.sayimsizAlt') : t('kasa.foy.duzeltAlt')}
         footer={
           <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-            <Button onClick={() => setFillFor(null)}>Vazgeç</Button>
+            <Button onClick={() => setFillFor(null)}>{t('kasa.vazgec')}</Button>
             <Button variant="primary" wrap loading={busy} onClick={saveCount}>
-              {fillFor?.quick ? 'Sayımı kaydet' : 'Föyü kaydet'}
+              {fillFor?.quick ? t('kasa.foy.sayimKaydet') : t('kasa.foy.kaydet')}
             </Button>
           </div>
         }
@@ -985,13 +989,13 @@ export default function CashPage() {
               onChange={setFillCount}
               defaultMode={fillFor.quick ? 'toplam' : undefined}
               cashOnly={fillFor.quick}
-              blindNote={fillFor.quick ? 'yöneticinin ekranında ve Z raporunda' : undefined}
+              blindNote={fillFor.quick ? t('kasa.foy.korNot') : undefined}
               // Rakam gören ama rapor yetkisi olmayan (vardiya sorumlusu): beklenen Z'siz bilinmez, fark kayıttan sonra
               // bildirimde gelir; kör kasiyere eski metin
               afterSave={fillFor.quick && !blind}
             />
           )}
-          <Field label="Not">
+          <Field label={t('kasa.not')}>
             <Input value={fillNote} onChange={(e) => setFillNote(e.target.value)} />
           </Field>
         </div>
@@ -1002,6 +1006,20 @@ export default function CashPage() {
       <ShiftHandoverModal open={handover} onClose={() => setHandover(false)} summary={summary} prevDiff={shiftCounts.at(-1)?.diff ?? 0} />
     </div>
     </Stage>
+  );
+}
+
+/**
+ * Geçmiş günler satırının tarihi. Türkçede eskisi gibi başlıksız (kafenin HTML'i aynı); öbür dillerde haftanın günüyle
+ * uzun ("Wednesday, 16 December 2026"), en dar telefonda kısalırsa tamamı başlıkta
+ */
+export function GecmisGunTarihi({ date }: { date: string }) {
+  const dil = useDilDegeri();
+  const metin = fmtDateLong(date, dil);
+  return (
+    <span className="block truncate text-sm font-medium" title={dil === 'tr' ? undefined : metin}>
+      {metin}
+    </span>
   );
 }
 
@@ -1017,11 +1035,12 @@ function CashActivity({ movements, counts, past }: { movements: Movement[]; coun
 
 /** Kasa hareketleri kartı (satırları `MovementList`, gün sonu penceresiyle ortak) */
 function MovementsCard({ movements, past }: { movements: Movement[]; past?: boolean }) {
+  const t = useT();
   return (
-    <Card title="Kasa hareketleri">
+    <Card title={t('kasa.hareket.kart')}>
       {movements.length === 0 ? (
-        <EmptyState compact icon={<Coins />} title={past ? 'Bu gün kasa hareketi yok' : 'Bugün kasa hareketi yok'}>
-          {past ? undefined : 'Harcama, teslim ve kasaya giriş burada listelenir'}
+        <EmptyState compact icon={<Coins />} title={past ? t('kasa.hareket.gunYok') : t('kasa.hareket.bugunYok')}>
+          {past ? undefined : t('kasa.hareket.bosMetin')}
         </EmptyState>
       ) : (
         <MovementList movements={movements} />
@@ -1036,14 +1055,16 @@ function MovementsCard({ movements, past }: { movements: Movement[]; past?: bool
  * yazılmaz (kör kasa)
  */
 function CountDue({ day, today, onCount }: { day: BusinessDayDTO; today?: boolean; onCount: () => void }) {
+  const t = useT();
+  const dil = useDilDegeri();
   return (
-    <div role="group" aria-label="Sayım girilmedi" className="space-y-2 rounded-[var(--r-tile)] border border-warning-line bg-warning-soft px-4 py-3 text-left">
+    <div role="group" aria-label={t('kasa.sayimYok.ad')} className="space-y-2 rounded-[var(--r-tile)] border border-warning-line bg-warning-soft px-4 py-3 text-left">
       <p className="text-pretty text-sm text-ink">
-        <span className="font-semibold">{today ? 'Gün sayım girilmeden kapandı' : `Z ${day.zNo} (${fmtDateShort(day.date)}) sayım girilmeden kapandı`}</span>
-        <span className="block text-ink-2">Çekmecedeki nakdi sayıp girin; {today ? 'yarın açılışta' : 'günü açarken'} bununla karşılaştırılır</span>
+        <span className="font-semibold">{today ? t('kasa.sayimYok.bugun') : t('kasa.sayimYok.gun', { z: day.zNo, tarih: fmtDateShort(day.date, dil) })}</span>
+        <span className="block text-ink-2">{today ? t('kasa.sayimYok.yarin') : t('kasa.sayimYok.acarken')}</span>
       </p>
       <Button size="sm" variant="soft" icon={<Coins className="size-4" />} onClick={onCount}>
-        Sayımı şimdi gir
+        {t('kasa.sayimYok.dugme')}
       </Button>
     </div>
   );

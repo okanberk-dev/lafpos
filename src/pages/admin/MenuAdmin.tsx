@@ -1,18 +1,18 @@
 import { useEk, useKapi } from '@/lib/profilKapisi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CircleCheck, Coffee, ExternalLink, Eye, EyeOff, Globe, Pencil, Plus, RefreshCw, Save, Star, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { netMarginPct, paraKesri, paraSimgesi, parseTL, tl, tlPlain } from '@shared/money';
 import { type Ulke, ulkeBuyukHarf } from '@shared/profil';
-import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
+import type { AvailabilityResultDTO } from '@shared/tukendi';
 import type { ProductDTO } from '@shared/types';
-import { menudenKaldirildi, panelMagazaUrunu, panelUrunAdresi, siteMenuIdOf, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
+import { type MenuKipi, menudenKaldirildi, panelMagazaUrunu, panelUrunAdresi, siteMenuIdOf } from '@shared/urun-kaynagi';
 import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
 import { etkinVarsayilanVergiOrani, etkinVergiKodlari, etkinVergiKodu, etkinVergiOranlari, oranSecenekleri } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 import { magazaDegisenAlanlar, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerOzeti, SATIS_BIRIMLERI, satisBirimiMi, URUN_KODU_EN_COK } from '@shared/urun-alanlari';
-import { cevir } from '@shared/dil';
+import { buyuk, cevir } from '@shared/dil';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
@@ -55,29 +55,43 @@ type Source = '' | 'site' | 'panel' | 'yerel';
 
 /** Ürünü kim yönetiyor: site eşitlemesi, Asil yönetim paneli ya da kasa (yerel) */
 const sourceOf = (p: { extSource: string | null }): Exclude<Source, ''> => (p.extSource === 'panel' ? 'panel' : p.extSource ? 'site' : 'yerel');
-const SOURCE_LABEL: Record<Exclude<Source, ''>, string> = { site: 'Siteden', panel: 'Panelden', yerel: 'Yerel' };
+/** Kaynağın adı ("Siteden", "Panelden", "Yerel"; listenin ikincil satırıyla aynı sözlük anahtarı) */
+const sourceLabel = (t: Ceviri, p: { extSource: string | null }) => t(`magazaUrun.kaynak.${sourceOf(p)}`);
 
-const CHANGE_LABEL: Record<string, string> = {
-  yeni: 'Yeni',
-  fiyat: 'Fiyat',
-  ad: 'Ad',
-  kdv: 'KDV',
-  boy: 'Boy',
-  kalkti: 'Satışta değil',
-  geri: 'Yeniden satışta',
-  kaldirildi: 'Menüden kaldırıldı',
-  menude: 'Yeniden menüde',
-  diger: 'Diğer',
-};
+/** Site menüsü önizlemesindeki değişikliğin türü (sunucunun `kind`'ı); bilinmeyen tür olduğu gibi */
+const DEGISIM_TURLERI = ['yeni', 'fiyat', 'ad', 'kdv', 'boy', 'kalkti', 'geri', 'kaldirildi', 'menude', 'diger'] as const;
+const changeLabel = (t: Ceviri, kind: string) => ((DEGISIM_TURLERI as readonly string[]).includes(kind) ? t(`urunler.degisim.${kind as (typeof DEGISIM_TURLERI)[number]}`) : kind);
 
-const status = (p: ProductDTO) =>
+const status = (p: ProductDTO, t: Ceviri) =>
   menudenKaldirildi(p)
-    ? { tone: 'neutral' as const, label: 'Menüden kaldırıldı' }
+    ? { tone: 'neutral' as const, label: t('urunler.durum.kaldirildi') }
     : p.hidden
-    ? { tone: 'neutral' as const, label: 'POS’ta gizli' }
+    ? { tone: 'neutral' as const, label: t('urunler.durum.gizli') }
     : p.active
-      ? { tone: 'success' as const, label: 'Satışta' }
-      : { tone: 'danger' as const, label: p.soldOutBy === 'site' ? 'Sitede satışta değil' : 'Tükendi' };
+      ? { tone: 'success' as const, label: t('urunDurum.satista') }
+      : { tone: 'danger' as const, label: p.soldOutBy === 'site' ? t('urunDurum.siteKapatti') : t('urunDurum.tukendi') };
+
+/**
+ * Siteden ya da panelden gelen ürünün adının, fiyatının ve KDV'sinin düzenlendiği yer (shared/urun-kaynagi.ts
+ * `urunDuzenlemeYeri`'nin sözlükteki karşılığı; Türkçesi onunla harfi harfine aynı, tests/urunler-dil.test.ts)
+ */
+export function duzenlemeYeri(t: Ceviri, extSource: string | null | undefined, kip: MenuKipi | undefined): string {
+  if (extSource === 'panel') return t('urunler.yer.panel');
+  return kip === 'karma' || kip === 'panel' ? t('urunler.yer.ikisi', { site: t('urunler.yer.site'), panel: t('urunler.yer.panel') }) : t('urunler.yer.site');
+}
+
+/**
+ * Tükendi / Satışa aç'ın Yönetim › Ürünler'deki bildirimi (shared/tukendi.ts `availabilityNotice`'in `admin` hâli; Türkçesi
+ * onunla harfi harfine aynı, tests/urunler-dil.test.ts)
+ */
+export function stokBildirimi(t: Ceviri, name: string, active: boolean, r: AvailabilityResultDTO): { tone: 'ok' | 'warn'; text: string } {
+  const durum = t(active ? 'urunler.bildirim.acildi' : 'urunler.bildirim.tukendi', { ad: name });
+  if (r.site === 'kuyrukta') return { tone: 'warn', text: t(r.neden === 'site' ? 'urunler.bildirim.kuyrukSite' : 'urunler.bildirim.kuyrukInternet', { durum }) };
+  if (r.site === 'guncellendi') return { tone: 'ok', text: t('urunler.bildirim.guncellendi', { durum }) };
+  if (r.site === 'anahtar_yok') return { tone: 'ok', text: t('urunler.bildirim.anahtarYok', { durum }) };
+  if (r.site === 'baglanti_yok') return { tone: 'ok', text: t('urunler.bildirim.baglantiYok', { durum }) };
+  return { tone: 'ok', text: durum };
+}
 
 /**
  * Ürünün baş harfleri kategori renginin açık tonunda (kasadaki ürün kartıyla aynı dil): dolu renk ve beyaz harf
@@ -112,9 +126,8 @@ function ProductMark({ name, color, ulke }: { name: string; color: string; ulke?
 /** Ürünün kaynağı ve öteki adları (tek satır): dar sütunda kısalır, tam hali ipucunda */
 export function ProductSource({ p, magaza = false }: { p: ProductDTO; magaza?: boolean }) {
   // Mağaza kasasında (KP-13) stok kodu ve nitelik özeti de ("NV-BEJ-200 · Beige · 200x220"): çeşitler listede ayrılır. Satır
-  // mağaza kasasında seçili dilde; kafe kasasında Türkçe kalır (ekranın geri kalanıyla birlikte çevrilir)
-  const secili = useT();
-  const t: Ceviri = magaza ? secili : (k, d) => cevir('tr', k, d);
+  // seçili dilde, ekranın geri kalanı gibi (KS25; kafe kasasında da)
+  const t = useT();
   const text = [
     t(`magazaUrun.kaynak.${sourceOf(p)}`),
     magaza && p.sku,
@@ -133,13 +146,20 @@ export function ProductSource({ p, magaza = false }: { p: ProductDTO; magaza?: b
 
 const EMPTY = <span className="text-[var(--admin-text-mute)]">—</span>;
 
+/** Sözlük metnindeki `{ad}` yer tutucularının yerine öğe koyar (ör. `<code>` içinde dosya adı): metin parçaları ve öğeler sırayla */
+function yerlestir(metin: string, ogeler: Record<string, ReactNode>): ReactNode[] {
+  return metin.split(/\{(\w+)\}/).map((parca, i) => (i % 2 ? <Fragment key={i}>{ogeler[parca] ?? `{${parca}}`}</Fragment> : parca)).filter((x) => x !== '');
+}
+
 /**
  * Ürünler (Innex): durum sekmeleri sayılı, tek satır araç çubuğu, kart içinde tablo, satıra tıklayınca sağdan
  * hızlı bakış ve düzenleme (Innex §3 fikir 8). Siteden gelen ürünün adı, fiyatı, boyu ve KDV'si sitede değişir;
  * burada kasa alanları düzenlenir. Adres ?urun=<id> ile açılır, geri tuşu çekmeceyi kapatır.
  */
-/** "a, b ve c" */
-const veIle = (p: string[]) => (p.length < 2 ? (p[0] ?? '') : `${p.slice(0, -1).join(', ')} ve ${p[p.length - 1]}`);
+/** "a, b ve c" (İngilizcede "a, b and c") */
+const veIle = (t: Ceviri, p: string[]) => (p.length < 2 ? (p[0] ?? '') : t('urunler.ve', { bas: p.slice(0, -1).join(', '), son: p[p.length - 1] }));
+/** İlk harf büyük, dilin kuralıyla ("satış durumu" → "Satış durumu") */
+const basBuyuk = (s: string) => buyuk(s.slice(0, 1)) + s.slice(1);
 
 export default function MenuAdmin() {
   const boot = useBoot();
@@ -215,7 +235,7 @@ export default function MenuAdmin() {
   const availability = async (p: ProductDTO, active: boolean) => {
     try {
       const r = await post<AvailabilityResultDTO>(`/sync/products/${p.id}/availability`, { active });
-      const notice = availabilityNotice(p.name, active, r, { admin: true });
+      const notice = stokBildirimi(t, p.name, active, r);
       toast[notice.tone](notice.text);
       refresh();
     } catch (e) {
@@ -234,7 +254,7 @@ export default function MenuAdmin() {
   // "Asil yönetim panelinde aç" (K8, M-A4'ün kalanı): yeni sekmede panelin Ürünler'i, ürünün kimliğiyle
   const panelLink = (p: ProductDTO) => {
     const href = panelUrunAdresi(p, boot.integrations.panel);
-    return href ? [{ key: 'panel', label: 'Asil yönetim panelinde aç', icon: <ExternalLink />, onSelect: () => void window.open(href, '_blank', 'noopener,noreferrer') }] : [];
+    return href ? [{ key: 'panel', label: t('urunler.paneldeAc'), icon: <ExternalLink />, onSelect: () => void window.open(href, '_blank', 'noopener,noreferrer') }] : [];
   };
   const syncPreview = async () => {
     setSyncing(true);
@@ -250,8 +270,8 @@ export default function MenuAdmin() {
     setSyncing(true);
     try {
       const r = await post<Preview>('/sync/menu/apply');
-      if (r.warning) toast.warn(`Menü eşitlendi; ${r.warning}`);
-      else toast.ok(r.status === 'degismedi' ? 'Site menüsü değişmemiş' : `Menü eşitlendi: ${r.result?.created ?? 0} yeni, ${r.result?.updated ?? 0} güncel`);
+      if (r.warning) toast.warn(t('urunler.esitlendiUyari', { uyari: r.warning }));
+      else toast.ok(r.status === 'degismedi' ? t('urunler.siteDegismemis') : t('urunler.esitlendi', { yeni: r.result?.created ?? 0, guncel: r.result?.updated ?? 0 }));
       setPreview(null);
       refresh();
     } catch (e) {
@@ -267,7 +287,7 @@ export default function MenuAdmin() {
   const columns: Column<ProductDTO>[] = [
     {
       key: 'urun',
-      header: 'Ürün',
+      header: t('urunler.sutun.urun'),
       cell: (p) => (
         <span className="flex items-center gap-3">
           <ProductMark name={p.name} color={catOf(p)?.color ?? ''} ulke={boot.profil?.ulke} />
@@ -277,31 +297,31 @@ export default function MenuAdmin() {
               <span className={cn('truncate', p.hidden && 'text-[var(--admin-text-soft)]')} title={p.name}>
                 {p.name}
               </span>
-              {p.hidden && <EyeOff role="img" aria-label="POS’ta gizli" className="size-3.5 shrink-0 text-[var(--admin-text-mute)]" />}
-              {p.favorite && <Star aria-label="Sık kullanılan" className="size-3.5 shrink-0 fill-[var(--admin-warning)] text-[var(--admin-warning)]" />}
+              {p.hidden && <EyeOff role="img" aria-label={t('urunler.durum.gizli')} className="size-3.5 shrink-0 text-[var(--admin-text-mute)]" />}
+              {p.favorite && <Star aria-label={t('urunler.sikKullanilan')} className="size-3.5 shrink-0 fill-[var(--admin-warning)] text-[var(--admin-warning)]" />}
             </span>
             <ProductSource p={p} magaza={magaza} />
           </span>
         </span>
       ),
     },
-    { key: 'kategori', header: 'Kategori', cell: (p) => <span className="whitespace-nowrap text-[var(--admin-text-soft)]">{catOf(p)?.name ?? EMPTY}</span>, hideOnPhone: true, hideBelow: 'xl' },
+    { key: 'kategori', header: t('urunler.sutun.kategori'), cell: (p) => <span className="whitespace-nowrap text-[var(--admin-text-soft)]">{catOf(p)?.name ?? EMPTY}</span>, hideOnPhone: true, hideBelow: 'xl' },
     {
       key: 'fiyat',
-      header: 'Fiyat',
+      header: t('urunler.sutun.fiyat'),
       align: 'right',
       cell: (p) => (
         <span className="whitespace-nowrap tabular-nums">
           {tl(p.price)}
           {p.priceL != null && <span className="text-[var(--admin-text-mute)]"> / {tl(p.priceL)}</span>}
-          {can('rapor.maliyet') && p.cost != null && <span className="block text-xs text-[var(--admin-text-mute)]">maliyet {tl(p.cost)}</span>}
+          {can('rapor.maliyet') && p.cost != null && <span className="block text-xs text-[var(--admin-text-mute)]">{t('urunler.maliyet', { tutar: tl(p.cost) })}</span>}
         </span>
       ),
     },
     // Vergi kodlu şubede (KP-6b) kod etiketiyle ("VAT B 16%", "Exempt"); Türkiye'de bugünkü gibi oran
-    { key: 'kdv', header: 'KDV', align: 'right', cell: (p) => <span className="tabular-nums">{p.taxCode ? vergiEtiketi({ rate: p.kdvRate, code: p.taxCode }) : <>%{p.kdvRate}</>}</span>, hideOnPhone: true, hideBelow: 'lg' },
-    ...(portions ? [{ key: 'porsiyon', header: 'Porsiyon', align: 'right' as const, cell: (p: ProductDTO) => <span className="tabular-nums">{p.portionsLeft ?? EMPTY}</span>, hideOnPhone: true, hideBelow: 'lg' as const }] : []),
-    { key: 'durum', header: 'Durum', cell: (p) => <Badge tone={status(p).tone}>{status(p).label}</Badge> },
+    { key: 'kdv', header: t('urunler.sutun.kdv'), align: 'right', cell: (p) => <span className="tabular-nums">{p.taxCode ? vergiEtiketi({ rate: p.kdvRate, code: p.taxCode }) : t('urunler.oran', { oran: p.kdvRate })}</span>, hideOnPhone: true, hideBelow: 'lg' },
+    ...(portions ? [{ key: 'porsiyon', header: t('urunler.sutun.porsiyon'), align: 'right' as const, cell: (p: ProductDTO) => <span className="tabular-nums">{p.portionsLeft ?? EMPTY}</span>, hideOnPhone: true, hideBelow: 'lg' as const }] : []),
+    { key: 'durum', header: t('urunler.sutun.durum'), cell: (p) => <Badge tone={status(p, t).tone}>{status(p, t).label}</Badge> },
   ];
 
   const siteUrl = boot.integrations.laffogatoUrl;
@@ -316,26 +336,26 @@ export default function MenuAdmin() {
   // Sitede ya da (geçiş döneminde) Asil yönetim panelinde az önce değişeni hemen alır; her kullanıcı (sunucu 30 sn'de bir)
   const refreshButton = boot.integrations.menuYenile ? (
     <Button icon={<RefreshCw className="size-4" />} loading={yenileniyor} onClick={() => void yenile()}>
-      Menüyü yenile
+      {t('urunler.menuyuYenile')}
     </Button>
   ) : null;
   const localButton = (primary: boolean) => (
     <Button variant={primary ? 'primary' : 'secondary'} icon={<Plus className="size-4" />} onClick={() => open('yeni')}>
-      Yerel ürün
+      {t('urunler.yerelUrun')}
     </Button>
   );
   // Kasada değişen alanlar (başlık ve notlar); mağazada istasyon ve porsiyon yok
-  const kasaAlanlari = [istasyonAcik && 'istasyon', 'kısa ad', porsiyonAcik && 'porsiyon'].filter((x): x is string => !!x);
+  const kasaAlanlari = [istasyonAcik && t('urunler.alan.istasyon'), t('urunler.alan.kisaAd'), porsiyonAcik && t('urunler.alan.porsiyon')].filter((x): x is string => !!x);
   const header = (
     <PageHeader
-      title="Ürünler"
+      title={t('urunler.baslik')}
       description={
         siteUrl
-          ? `Ad, fiyat ve KDV ${urunDuzenlemeYeri('laffogato', kip)} değişir; burada ${veIle(['satış durumu', ...kasaAlanlari])}`
+          ? t('urunler.aciklama.kaynakta', { yer: duzenlemeYeri(t, 'laffogato', kip), alanlar: veIle(t, [t('urunler.alan.satisDurumu'), ...kasaAlanlari]) })
           : // Site bağı olmayan kasa (DS-2): site sözü geçmez; menü panelden geliyorsa onu söyler
             kip === 'panel'
-            ? `Ad, fiyat ve KDV ${urunDuzenlemeYeri('panel', kip)} değişir; burada ${veIle(['satış durumu', ...kasaAlanlari, 'yerel ürünler'])}`
-            : `S${veIle(['satış durumu', ...kasaAlanlari, 'yerel ürünler']).slice(1)}`
+            ? t('urunler.aciklama.kaynakta', { yer: duzenlemeYeri(t, 'panel', kip), alanlar: veIle(t, [t('urunler.alan.satisDurumu'), ...kasaAlanlari, t('urunler.alan.yerelUrunler')]) })
+            : basBuyuk(veIle(t, [t('urunler.alan.satisDurumu'), ...kasaAlanlari, t('urunler.alan.yerelUrunler')]))
       }
       actions={
         // Site bağlantısı yokken (LAFFOGATO_URL, varsayılan kapalı) eşitleme hep "kurulmadı" der ve sitede eklenen ürün
@@ -344,12 +364,12 @@ export default function MenuAdmin() {
           <>
             {refreshButton}
             <Button icon={<RefreshCw className="size-4" />} loading={syncing} onClick={syncPreview}>
-              Siteyle eşitle
+              {t('urunler.siteyleEsitle')}
             </Button>
             {localButton(false)}
             <a href={`${siteUrl.replace(/\/+$/, '')}/admin/menu/yeni`} target="_blank" rel="noreferrer" className={buttonClass('primary')}>
               <ExternalLink className="size-4" aria-hidden="true" />
-              Sitede ürün ekle
+              {t('urunler.sitedeEkle')}
             </a>
           </>
         ) : (
@@ -373,7 +393,7 @@ export default function MenuAdmin() {
     return (
       <>
         {header}
-        <ErrorState className={CARD} title="Ürünler alınamadı" error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
+        <ErrorState className={CARD} title={t('urunler.alinamadi')} error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
       </>
     );
   const clearFilters = () => {
@@ -388,29 +408,29 @@ export default function MenuAdmin() {
       {header}
 
       <StatusTabs
-        label="Ürün durumu"
+        label={t('urunler.durumEtiketi')}
         value={tab}
         onChange={setTab}
         tabs={[
-          { value: 'tumu', label: 'Tümü', count: counts.tumu },
-          { value: 'satista', label: 'Satışta', count: counts.satista },
-          { value: 'tukendi', label: 'Tükendi', count: counts.tukendi },
-          { value: 'gizli', label: 'POS’ta gizli', count: counts.gizli },
+          { value: 'tumu', label: t('urunler.sekme.tumu'), count: counts.tumu },
+          { value: 'satista', label: t('urunDurum.satista'), count: counts.satista },
+          { value: 'tukendi', label: t('urunDurum.tukendi'), count: counts.tukendi },
+          { value: 'gizli', label: t('urunler.durum.gizli'), count: counts.gizli },
           // Yalnız kaldırılan ürün varken (ya da sekme seçiliyken): sitesiz kasada boş sekme olmasın
-          ...(counts.kaldirilan > 0 || tab === 'kaldirilan' ? [{ value: 'kaldirilan' as const, label: 'Kaldırılanlar', count: counts.kaldirilan }] : []),
+          ...(counts.kaldirilan > 0 || tab === 'kaldirilan' ? [{ value: 'kaldirilan' as const, label: t('urunler.sekme.kaldirilan'), count: counts.kaldirilan }] : []),
         ]}
       />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchField value={q} onChange={setQ} placeholder={magaza ? t('magazaUrun.ara') : 'Ürün ya da kısa ad ara'} label={magaza ? t('magazaUrun.araEtiket') : 'Ürün ara'} />
+        <SearchField value={q} onChange={setQ} placeholder={magaza ? t('magazaUrun.ara') : t('urunler.ara')} label={t('magazaUrun.araEtiket')} />
         <label className="min-w-0 flex-1 sm:w-56 sm:flex-none">
-          <span className="sr-only">Kategori</span>
+          <span className="sr-only">{t('urunler.sutun.kategori')}</span>
           <Select value={catId} onChange={(e) => setCatId(e.target.value)} className="[[data-area=admin]_&]:pointer-fine:h-9">
-            <option value="">Bütün kategoriler</option>
+            <option value="">{t('urunler.butunKategoriler')}</option>
             {cats.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
-                {c.active ? '' : ' (gizli)'}
+                {c.active ? '' : t('urunler.gizliEki')}
               </option>
             ))}
           </Select>
@@ -419,16 +439,16 @@ export default function MenuAdmin() {
             seçili kaynak da süzmez (sourceShown) */}
         {bySource && (
           <label className="hidden min-w-0 sm:block sm:w-44">
-            <span className="sr-only">Kaynak</span>
+            <span className="sr-only">{t('urunler.kaynak')}</span>
             <Select value={source} onChange={(e) => setSource(e.target.value as Source)} className="[[data-area=admin]_&]:pointer-fine:h-9">
-              <option value="">{counts.panel > 0 ? 'Bütün kaynaklar' : 'Siteden ve yerel'}</option>
-              {counts.site > 0 && <option value="site">Siteden ({counts.site})</option>}
-              {counts.panel > 0 && <option value="panel">Panelden ({counts.panel})</option>}
-              {counts.yerel > 0 && <option value="yerel">Yerel ({counts.yerel})</option>}
+              <option value="">{counts.panel > 0 ? t('urunler.butunKaynaklar') : t('urunler.sitedenVeYerel')}</option>
+              {counts.site > 0 && <option value="site">{t('urunler.kaynakSayili', { kaynak: t('magazaUrun.kaynak.site'), sayi: counts.site })}</option>}
+              {counts.panel > 0 && <option value="panel">{t('urunler.kaynakSayili', { kaynak: t('magazaUrun.kaynak.panel'), sayi: counts.panel })}</option>}
+              {counts.yerel > 0 && <option value="yerel">{t('urunler.kaynakSayili', { kaynak: t('magazaUrun.kaynak.yerel'), sayi: counts.yerel })}</option>}
             </Select>
           </label>
         )}
-        <span className="ml-auto text-xs text-[var(--admin-text-mute)] tabular-nums">{rows.length} ürün</span>
+        <span className="ml-auto text-xs text-[var(--admin-text-mute)] tabular-nums">{t('urunler.sayac', { sayi: rows.length })}</span>
       </div>
 
       {cat && (
@@ -441,7 +461,7 @@ export default function MenuAdmin() {
               () => {
                 refresh();
                 // Bütün kasalarda kategoriyi gizler ya da açar: sessiz kalmaz
-                if ('active' in body) toast.ok(body.active ? `${cat.name} POS’ta yeniden görünüyor` : `${cat.name} POS’ta gizlendi; ürünleri kasada görünmez`);
+                if ('active' in body) toast.ok(t(body.active ? 'urunler.kategoriGorunuyor' : 'urunler.kategoriGizlendi', { ad: cat.name }));
                 return true;
               },
               (e) => {
@@ -454,7 +474,7 @@ export default function MenuAdmin() {
       )}
 
       <DataTable
-        caption="Ürünler"
+        caption={t('urunler.baslik')}
         rows={rows}
         columns={columns}
         rowKey={(p) => p.id}
@@ -463,7 +483,7 @@ export default function MenuAdmin() {
         phoneTitle={(p) => columns[0].cell(p)}
         phoneMeta={(p) => (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Badge tone={status(p).tone}>{status(p).label}</Badge>
+            <Badge tone={status(p, t).tone}>{status(p, t).label}</Badge>
             {/* Fiyat satır kartının rakamı: mürekkepte ve orta kalın (masaüstündeki Fiyat sütunu gibi), L fiyatı soluk */}
             <span className="font-medium tabular-nums text-[var(--admin-text)]">
               {tl(p.price)}
@@ -473,18 +493,18 @@ export default function MenuAdmin() {
         )}
         actions={(p) => (
           <ActionMenu
-            label={`${p.name} eylemleri`}
+            label={t('urunler.eylemler', { ad: p.name })}
             items={[
-              { key: 'ac', label: 'Hızlı bakış ve düzenle', icon: <Pencil />, onSelect: () => open(p.id) },
+              { key: 'ac', label: t('urunler.hizliBakis'), icon: <Pencil />, onSelect: () => open(p.id) },
               // Şubenin menüsünden kaldırılan ürün kasadan satışa açılmaz (menüye geri konunca eşitleme açar)
               ...(menudenKaldirildi(p)
                 ? []
                 : [
                     p.active
-                      ? { key: 'tukendi', label: 'Tükendi işaretle', icon: <Ban />, onSelect: () => availability(p, false) }
-                      : { key: 'satis', label: 'Satışa aç', icon: <CircleCheck />, onSelect: () => availability(p, true) },
-                    { key: 'sik', label: p.favorite ? 'Sık kullanılandan çıkar' : 'Sık kullanılana ekle', icon: <Star />, onSelect: () => quick(p, { favorite: !p.favorite }) },
-                    { key: 'gizle', label: p.hidden ? 'POS’ta göster' : 'POS’ta gizle', icon: p.hidden ? <Eye /> : <EyeOff />, onSelect: () => quick(p, { hidden: !p.hidden }) },
+                      ? { key: 'tukendi', label: t('urunDurum.tukendiIsaretle'), icon: <Ban />, onSelect: () => availability(p, false) }
+                      : { key: 'satis', label: t('urunDurum.satisaAc'), icon: <CircleCheck />, onSelect: () => availability(p, true) },
+                    { key: 'sik', label: p.favorite ? t('urunler.siktanCikar') : t('urunler.sigaEkle'), icon: <Star />, onSelect: () => quick(p, { favorite: !p.favorite }) },
+                    { key: 'gizle', label: p.hidden ? t('urunler.posGoster') : t('urunler.posGizle'), icon: p.hidden ? <Eye /> : <EyeOff />, onSelect: () => quick(p, { hidden: !p.hidden }) },
                   ]),
               // Paneldeki ürün kartına (M-A4; `extId` ile): panelden ya da siteden gelen üründe, panel bağlıyken
               ...panelLink(p),
@@ -496,50 +516,50 @@ export default function MenuAdmin() {
             // İlk kurulum: süzgeç değil, menü boş; ürünün nereden geleceğini söyler
             <EmptyState
               icon={<Coffee />}
-              title="Menüde ürün yok"
+              title={t('urunler.bos.baslik')}
               action={
                 siteUrl ? (
                   <Button variant="primary" icon={<RefreshCw className="size-4" />} loading={syncing} onClick={syncPreview}>
-                    Siteyle eşitle
+                    {t('urunler.siteyleEsitle')}
                   </Button>
                 ) : (
                   <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => open('yeni')}>
-                    Yerel ürün ekle
+                    {t('urunler.yerelUrunEkle')}
                   </Button>
                 )
               }
             >
               {siteUrl
-                ? `Ürünler ${urunDuzenlemeYeri('laffogato', kip)} eklenir; eşitleyince buraya gelir`
+                ? t('urunler.bos.site', { yer: duzenlemeYeri(t, 'laffogato', kip) })
                 : kip === 'panel'
-                  ? `Ürünler ${urunDuzenlemeYeri('panel', kip)} eklenir; gün açıkken kasaya gelir`
-                  : 'Kasada satılan ürünleri yerel ürün olarak ekleyin'}
+                  ? t('urunler.bos.panel', { yer: duzenlemeYeri(t, 'panel', kip) })
+                  : t('urunler.bos.yerel')}
             </EmptyState>
           ) : (
-            <EmptyState art="arama" title={q.trim() ? `“${q.trim()}” ile eşleşen ürün yok` : 'Bu süzgeçte ürün yok'} action={<Button onClick={clearFilters}>Süzgeci temizle</Button>}>
-              Aramayı ya da süzgeçleri değiştirin
+            <EmptyState art="arama" title={q.trim() ? t('urunler.bos.arama', { q: q.trim() }) : t('urunler.bos.suzgec')} action={<Button onClick={clearFilters}>{t('urunler.suzgeciTemizle')}</Button>}>
+              {t('urunler.bos.ipucu')}
             </EmptyState>
           )
         }
       />
 
       <div className="mt-4">
-        <SetupNotes summary="Menü nasıl çalışır">
+        <SetupNotes summary={t('urunler.not.baslik')}>
           {siteUrl ? (
             <>
-              <p>Ürünler {urunDuzenlemeYeri('laffogato', kip)} eklenir; site, uygulama ve kasa aynı menüyü okur. Süt, şurup ve shot site kodundaki sabit listeden gelir; kasaya özel seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.</p>
-              <p>Yerel ürün yalnız kafede satılan hizmetler içindir (karaoke, etkinlik ücreti gibi).</p>
+              <p>{t('urunler.not.site', { yer: duzenlemeYeri(t, 'laffogato', kip) })}</p>
+              <p>{t('urunler.not.yerelHizmet')}</p>
               <p>
-                Site bağlantısı (<code className={CODE}>LAFFOGATO_URL</code>) yoksa sitede eklenen ürün kasaya gelmez. Ayrıntı: <code className={CODE}>docs/06-TEK-SISTEM.md</code>
+                {yerlestir(t('urunler.not.siteBaglantisi'), { adres: <code className={CODE}>LAFFOGATO_URL</code>, belge: <code className={CODE}>docs/06-TEK-SISTEM.md</code> })}
               </p>
             </>
           ) : (
             <>
               <p>
-                {kip === 'panel' ? `Ürünler ${urunDuzenlemeYeri('panel', kip)} eklenir; kasa panelin menüsünü gün açıkken alır.` : 'Ürünler kasada yerel ürün olarak eklenir.'}
-                {secenekAcik && ' Seçenek grubu Seçenekler’de ya da ürünün çekmecesinde (Yeni grup) açılır.'}
+                {kip === 'panel' ? t('urunler.not.panel', { yer: duzenlemeYeri(t, 'panel', kip) }) : t('urunler.not.yerel')}
+                {secenekAcik && t('urunler.not.secenek')}
               </p>
-              <p>{`T${veIle(['tükendi', ...kasaAlanlari]).slice(1)} her zaman kasada değişir.`}</p>
+              <p>{t('urunler.not.herZaman', { alanlar: basBuyuk(veIle(t, [t('urunler.alan.tukendi'), ...kasaAlanlari])) })}</p>
             </>
           )}
         </SetupNotes>
@@ -567,15 +587,15 @@ export default function MenuAdmin() {
         open={!!preview}
         onClose={() => setPreview(null)}
         size="lg"
-        title="Site menüsü"
-        subtitle={preview?.status === 'degismedi' ? 'Son eşitlemeden beri sitede değişiklik yok' : `${preview?.preview?.itemCount ?? 0} ürün · ${preview?.preview?.changes.length ?? 0} değişiklik`}
+        title={t('urunler.siteMenusu')}
+        subtitle={preview?.status === 'degismedi' ? t('urunler.onizleme.degisiklikYok') : t('urunler.onizleme.ozet', { urun: preview?.preview?.itemCount ?? 0, degisiklik: preview?.preview?.changes.length ?? 0 })}
         footer={
           // Telefonda eşit genişlikte düğmeler (onay penceresi gibi); geniş ekranda sağa yaslı
           <div className="flex justify-end gap-2 max-sm:[&>*]:flex-1">
-            <Button onClick={() => setPreview(null)}>Kapat</Button>
+            <Button onClick={() => setPreview(null)}>{t('ui.kapat')}</Button>
             {preview?.status === 'onizleme' && (
               <Button variant="primary" loading={syncing} onClick={syncApply}>
-                Değişiklikleri uygula
+                {t('urunler.uygula')}
               </Button>
             )}
           </div>
@@ -590,7 +610,8 @@ export default function MenuAdmin() {
           ) : null}
           {preview?.preview?.newCategories.length ? (
             <p className="mb-3 text-sm text-[var(--admin-text-soft)]">
-              Yeni kategoriler: <span className="font-medium text-[var(--admin-text)]">{preview.preview.newCategories.join(', ')}</span>
+              {t('urunler.yeniKategoriler')}
+              <span className="font-medium text-[var(--admin-text)]">{preview.preview.newCategories.join(', ')}</span>
             </p>
           ) : null}
           {preview?.preview?.changes.length ? (
@@ -598,14 +619,14 @@ export default function MenuAdmin() {
             <ul className="divide-y divide-[var(--admin-divider)] rounded-[var(--r-tile)] border border-[var(--admin-border)]">
               {preview.preview.changes.map((ch) => (
                 <li key={`${ch.extId}-${ch.kind}`} className="flex min-h-11 items-center gap-3 px-3.5 py-2.5 text-sm">
-                  <Badge tone={ch.kind === 'yeni' || ch.kind === 'geri' ? 'success' : ch.kind === 'kalkti' ? 'danger' : 'warning'}>{CHANGE_LABEL[ch.kind] ?? ch.kind}</Badge>
+                  <Badge tone={ch.kind === 'yeni' || ch.kind === 'geri' ? 'success' : ch.kind === 'kalkti' ? 'danger' : 'warning'}>{changeLabel(t, ch.kind)}</Badge>
                   <span className="min-w-0 flex-1 break-words font-medium text-[var(--admin-text)]">{ch.name}</span>
                   <span className="shrink-0 text-right text-[13px] tabular-nums text-[var(--admin-text-mute)]">{ch.detail}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-[var(--admin-text-mute)]">AsilPOS menüsü sitedekiyle aynı</p>
+            <p className="text-sm text-[var(--admin-text-mute)]">{t('urunler.ayni')}</p>
           )}
         </div>
       </Modal>
@@ -615,6 +636,7 @@ export default function MenuAdmin() {
 
 function CategoryBar({ cat, onChange }: { cat: Category; onChange: (b: Record<string, unknown>) => Promise<boolean> }) {
   const boot = useBoot();
+  const t = useT();
   // Mağaza şubesinde bar ve mutfak ekranı yok (KP-12): kategorinin istasyonu sorulmaz
   const istasyonAcik = useKapi('mutfak');
   // Renk seçici sürüklerken her harekette olay verir: renk taslakta kalır, el durunca (400 ms) bir kez yazılır. Sunucunun
@@ -630,8 +652,8 @@ function CategoryBar({ cat, onChange }: { cat: Category; onChange: (b: Record<st
       setDraft(null);
       return;
     }
-    const t = setTimeout(() => void latest.current({ color: draft }).then((ok) => !ok && setDraft(null)), 400);
-    return () => clearTimeout(t);
+    const zaman = setTimeout(() => void latest.current({ color: draft }).then((ok) => !ok && setDraft(null)), 400);
+    return () => clearTimeout(zaman);
   }, [draft, cat.color]);
   const color = draft ?? cat.color;
   return (
@@ -641,11 +663,11 @@ function CategoryBar({ cat, onChange }: { cat: Category; onChange: (b: Record<st
       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--admin-text)] sm:mr-auto">
         <span aria-hidden="true" className="size-3 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/25" style={{ background: color }} />
         <span className="truncate">{cat.name}</span>
-        {cat.extSource && <Badge tone="info">{cat.extSource === 'panel' ? 'Asil paneli kategorisi' : 'Site kategorisi'}</Badge>}
+        {cat.extSource && <Badge tone="info">{cat.extSource === 'panel' ? t('urunler.kategori.panel') : t('urunler.kategori.site')}</Badge>}
       </span>
       <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 max-sm:w-full">
         <label className="flex min-h-11 items-center gap-2 text-[13px] font-medium text-[var(--admin-text-soft)] pointer-fine:min-h-9">
-          Renk
+          {t('urunler.renk')}
           {/* Alanların kenarı ve gölgesi (3:1); renk karesi köşeleri eş merkezli: kutu 10, iç boşluk 4, kare 6 */}
           <input
             type="color"
@@ -656,9 +678,9 @@ function CategoryBar({ cat, onChange }: { cat: Category; onChange: (b: Record<st
         </label>
         {istasyonAcik && (
         <label className="flex min-w-0 flex-1 basis-40 items-center gap-2 text-[13px] font-medium text-[var(--admin-text-soft)] sm:flex-none sm:basis-auto">
-          İstasyon
+          {t('urunler.istasyon')}
           <Select value={cat.stationId ?? ''} onChange={(e) => onChange({ stationId: e.target.value || null })} className="min-w-0 flex-1 sm:w-auto sm:flex-none [[data-area=admin]_&]:pointer-fine:h-9">
-            <option value="">Yok (bara ya da mutfağa gitmez)</option>
+            <option value="">{t('urunler.istasyonYok')}</option>
             {boot.stations.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -667,7 +689,7 @@ function CategoryBar({ cat, onChange }: { cat: Category; onChange: (b: Record<st
           </Select>
         </label>
         )}
-        <Toggle checked={cat.active} onChange={(v) => onChange({ active: v })} label="POS’ta göster" />
+        <Toggle checked={cat.active} onChange={(v) => onChange({ active: v })} label={t('urunler.posGoster')} />
       </div>
     </Card>
   );
@@ -756,8 +778,8 @@ function ProductDrawer({
     listPrice: product?.listPrice != null ? String(product.listPrice / 100).replace('.', ',') : '',
     attributes: (product?.attributes ?? []).map((n) => ({ ...n })),
   }));
-  const nameError = !f.name.trim() ? 'Ad gerekli' : null;
-  const priceError = synced ? null : !parseTL(f.price || '0') ? (paraKesri() > 0 ? 'Fiyat gerekli (ör. 85 ya da 85,50)' : `Fiyat gerekli (ör. ${tlPlain(8500)})`) : null;
+  const nameError = !f.name.trim() ? t('urunler.adGerekli') : null;
+  const priceError = synced ? null : !parseTL(f.price || '0') ? (paraKesri() > 0 ? t('urunler.fiyatGerekliKesirli') : t('urunler.fiyatGerekli', { ornek: tlPlain(8500) })) : null;
   // Mağaza bilgileri: liste fiyatı satış fiyatından küçük olamaz (sunucu da denetler); nitelikte ad ve değer birlikte, ad tekil
   const listPrice = m.listPrice.trim() ? parseTL(m.listPrice) : null;
   const salePrice = synced ? (product?.price ?? 0) : (parseTL(f.price || '0') ?? 0);
@@ -800,7 +822,7 @@ function ProductDrawer({
       const links = f.groupIds.join('|') !== (product?.optionGroupIds ?? []).join('|') ? { groupIds: f.groupIds } : {};
       if (!product) await post('/admin/products', { ...own, ...pos, ...links });
       else await patch(`/admin/products/${product.id}`, { ...(synced ? pos : { ...own, ...pos }), ...links });
-      toast.ok(product ? `${f.name} kaydedildi` : `${f.name} eklendi`);
+      toast.ok(t(product ? 'urunler.kaydedildi' : 'urunler.eklendi', { ad: f.name }));
       onSaved();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -809,36 +831,36 @@ function ProductDrawer({
     }
   };
   const remove = async () => {
-    if (!product || !(await confirmDialog({ title: `${product.name} kaldırılsın mı`, body: 'Satıldıysa gizlenir, hiç satılmadıysa silinir', confirmLabel: 'Ürünü kaldır' }))) return;
+    if (!product || !(await confirmDialog({ title: t('urunler.kaldirilsin', { ad: product.name }), body: t('urunler.kaldirNot'), confirmLabel: t('urunler.urunuKaldir') }))) return;
     try {
       await del(`/admin/products/${product.id}`);
-      toast.ok(`${product.name} kaldırıldı`);
+      toast.ok(t('urunler.kaldirildi', { ad: product.name }));
       onSaved();
     } catch (e) {
       toast.err(errorMessage(e));
     }
   };
   const cat = cats.find((c) => c.id === (product?.categoryId ?? f.categoryId));
-  const st = product ? status(product) : null;
+  const st = product ? status(product, t) : null;
 
   return (
     <QuickLook
       open
       onClose={onClose}
-      label={product ? `${product.name} ayrıntısı` : 'Yeni yerel ürün'}
-      title={product ? product.name : 'Yeni yerel ürün'}
-      subtitle={product ? `${SOURCE_LABEL[sourceOf(product)]} · ${cat?.name ?? ''}` : karaokeAcik ? 'Yalnız AsilPOS’ta satılan ürün (karaoke, etkinlik ücreti gibi)' : 'Yalnız AsilPOS’ta satılan ürün'}
+      label={product ? t('urunler.ayrinti', { ad: product.name }) : t('urunler.yeniYerel')}
+      title={product ? product.name : t('urunler.yeniYerel')}
+      subtitle={product ? t('urunler.altBaslik', { kaynak: sourceLabel(t, product), kategori: cat?.name ?? '' }) : karaokeAcik ? t('urunler.yalnizAsilposKaraoke') : t('urunler.yalnizAsilpos')}
       footer={
         <>
           {product && !synced && (
             <Button variant="dangerOutline" icon={<Trash2 className="size-4" />} onClick={() => void remove()}>
-              Kaldır
+              {t('ui.kaldir')}
             </Button>
           )}
           <div className="flex-1" />
-          <Button onClick={onClose}>Vazgeç</Button>
+          <Button onClick={onClose}>{t('ui.vazgec')}</Button>
           <Button variant="primary" icon={<Save className="size-4" />} loading={saving} onClick={() => void save()}>
-            Kaydet
+            {t('urunler.kaydet')}
           </Button>
         </>
       }
@@ -849,7 +871,7 @@ function ProductDrawer({
               durum kutusu yarı boş görünürdü. Etiket 13/500 soluk, rakam 20/700 */}
           <div className="grid grid-cols-2 divide-x divide-[var(--admin-divider)] rounded-[var(--r-tile)] border border-[var(--admin-border)]">
             <div className="min-w-0 p-3.5">
-              <div className="text-[13px] font-medium text-[var(--admin-text-mute)]">Satış durumu</div>
+              <div className="text-[13px] font-medium text-[var(--admin-text-mute)]">{t('urunler.satisDurumu')}</div>
               <div className="mt-2">
                 <Badge tone={st.tone} dot>
                   {st.label}
@@ -857,52 +879,52 @@ function ProductDrawer({
               </div>
             </div>
             <div className="min-w-0 p-3.5">
-              <div className="text-[13px] font-medium text-[var(--admin-text-mute)]">{product.priceL != null ? 'Fiyat (M / L)' : 'Fiyat'}</div>
+              <div className="text-[13px] font-medium text-[var(--admin-text-mute)]">{product.priceL != null ? t('urunler.fiyatML') : t('urunler.sutun.fiyat')}</div>
               <div className="mt-1 text-xl font-bold leading-7 tracking-[-0.02em] tabular-nums text-[var(--admin-text)]">
                 {tl(product.price)}
                 {product.priceL != null && <span className="text-sm font-medium tracking-normal text-[var(--admin-text-mute)]"> / {tl(product.priceL)}</span>}
               </div>
               {/* Site ürününde KDV formda yok (sitede değişir): oran burada okunur */}
-              <div className="text-xs text-[var(--admin-text-mute)]">{product.taxCode ? vergiEtiketi({ rate: product.kdvRate, code: product.taxCode }) : <>%{product.kdvRate} KDV dahil</>}</div>
+              <div className="text-xs text-[var(--admin-text-mute)]">{product.taxCode ? vergiEtiketi({ rate: product.kdvRate, code: product.taxCode }) : t('urunler.kdvDahil', { oran: product.kdvRate })}</div>
               {oranUyarisi(product.kdvRate, okc.data?.kisim) && <div className="mt-0.5 text-xs font-medium text-[var(--admin-danger-ink)] [overflow-wrap:anywhere]">{oranUyarisi(product.kdvRate, okc.data?.kisim)}</div>}
               {/* Maliyet KDV hariç (lafmaliyet): marj KDV hariç fiyattan, M / tek boy fiyatıyla (maliyet M'nin; L'nin
                   maliyeti ayrı tutulmaz). Raporlar › Ürünler'in brüt kârıyla aynı kural */}
               {can('rapor.maliyet') && product.cost != null && (
                 <div className="text-xs text-[var(--admin-text-mute)]">
-                  maliyet {tl(product.cost)}
-                  {netMarginPct(product.price, product.kdvRate, product.cost) != null && ` · KDV hariç marj %${netMarginPct(product.price, product.kdvRate, product.cost)}${product.priceL != null ? ' (M)' : ''}`}
+                  {t('urunler.maliyet', { tutar: tl(product.cost) })}
+                  {netMarginPct(product.price, product.kdvRate, product.cost) != null && t(product.priceL != null ? 'urunler.marjM' : 'urunler.marj', { marj: netMarginPct(product.price, product.kdvRate, product.cost)! })}
                 </div>
               )}
             </div>
           </div>
           <ActionRows>
             {removed ? (
-              <ActionRow icon={<Ban />} hue="neutral" label="Bu şubenin menüsünden kaldırıldı" value="satış ekranında yok" />
+              <ActionRow icon={<Ban />} hue="neutral" label={t('urunler.menudenKaldirildi')} value={t('urunler.satisEkranindaYok')} />
             ) : product.active ? (
-              <ActionRow icon={<Ban />} hue="rose" label="Tükendi işaretle" value={onSite ? 'site de güncellenir' : undefined} onClick={() => onAvailability(product, false)} />
+              <ActionRow icon={<Ban />} hue="rose" label={t('urunDurum.tukendiIsaretle')} value={onSite ? t('urunler.siteDeGuncellenir') : undefined} onClick={() => onAvailability(product, false)} />
             ) : (
-              <ActionRow icon={<CircleCheck />} hue="green" label="Satışa aç" value={onSite ? 'site de güncellenir' : undefined} onClick={() => onAvailability(product, true)} />
+              <ActionRow icon={<CircleCheck />} hue="green" label={t('urunDurum.satisaAc')} value={onSite ? t('urunler.siteDeGuncellenir') : undefined} onClick={() => onAvailability(product, true)} />
             )}
-            <ActionRow icon={<Star />} hue="amber" label={product.favorite ? 'Sık kullanılandan çıkar' : 'Sık kullanılana ekle'} onClick={() => onQuick(product, { favorite: !product.favorite }, product.favorite ? 'Sık kullanılandan çıktı' : 'Sık kullanılana eklendi')} />
-            <ActionRow icon={product.hidden ? <Eye /> : <EyeOff />} hue="violet" label={product.hidden ? 'POS’ta göster' : 'POS’ta gizle'} value={product.hidden ? 'şu an gizli' : undefined} onClick={() => onQuick(product, { hidden: !product.hidden })} />
-            {synced && <ActionRow icon={<Globe />} hue="blue" label="Ad, fiyat ve KDV" value={urunDuzenlemeYeri(fromPanel ? 'panel' : 'laffogato', boot.integrations.menuKipi)} />}
-            {panelHref && <ActionRow icon={<ExternalLink />} hue="blue" label="Asil yönetim panelinde aç" onClick={() => void window.open(panelHref, '_blank', 'noopener,noreferrer')} />}
+            <ActionRow icon={<Star />} hue="amber" label={product.favorite ? t('urunler.siktanCikar') : t('urunler.sigaEkle')} onClick={() => onQuick(product, { favorite: !product.favorite }, product.favorite ? t('urunler.siktanCikti') : t('urunler.sigaEklendi'))} />
+            <ActionRow icon={product.hidden ? <Eye /> : <EyeOff />} hue="violet" label={product.hidden ? t('urunler.posGoster') : t('urunler.posGizle')} value={product.hidden ? t('urunler.suAnGizli') : undefined} onClick={() => onQuick(product, { hidden: !product.hidden })} />
+            {synced && <ActionRow icon={<Globe />} hue="blue" label={t('urunler.adFiyatKdv')} value={duzenlemeYeri(t, fromPanel ? 'panel' : 'laffogato', boot.integrations.menuKipi)} />}
+            {panelHref && <ActionRow icon={<ExternalLink />} hue="blue" label={t('urunler.paneldeAc')} onClick={() => void window.open(panelHref, '_blank', 'noopener,noreferrer')} />}
           </ActionRows>
         </div>
       )}
 
       <div className="space-y-3">
         {/* Bölüm başlığı kart başlığının ölçüsünde (16/600): 13 px alan etiketlerinden ayrılır */}
-        <h3 className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]">{product ? 'Kasa alanları' : 'Ürün bilgisi'}</h3>
+        <h3 className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]">{product ? t('urunler.kasaAlanlari') : t('urunler.urunBilgisi')}</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           {/* Siteden ya da Asil yönetim panelinden gelen üründe ad, kategori, KDV ve fiyat kaynağında değişir (yukarıda okunur): devre dışı beş alan kasa
               alanlarını aşağı itmesin diye hiç çizilmez; kayıt da yalnız kasa alanlarını gönderir */}
           {!synced && (
             <>
-              <Field label="Ad" className="sm:col-span-2" required error={tried ? nameError : null}>
+              <Field label={t('urunler.form.ad')} className="sm:col-span-2" required error={tried ? nameError : null}>
                 <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus={!product && fine} />
               </Field>
-              <Field label="Kategori">
+              <Field label={t('urunler.sutun.kategori')}>
                 <Select value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.target.value })}>
                   {cats.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -930,20 +952,20 @@ function ProductDrawer({
                   </Select>
                 </Field>
               ) : (
-                <Field label="KDV">
+                <Field label={t('urunler.sutun.kdv')}>
                   <Select value={f.kdvRate} onChange={(e) => setF({ ...f, kdvRate: Number(e.target.value) })}>
                     {oranSecenekleri(etkinVergiOranlari('urun'), product?.kdvRate).map((r) => (
                       <option key={r} value={r}>
-                        %{r}
+                        {t('urunler.oran', { oran: r })}
                       </option>
                     ))}
                   </Select>
                 </Field>
               )}
-              <Field label={`Fiyat (${paraSimgesi()})`} hint="M ya da tek boy" error={tried ? priceError : null}>
+              <Field label={t('urunler.form.fiyat', { simge: paraSimgesi() })} hint={t('urunler.form.fiyatIpucu')} error={tried ? priceError : null}>
                 <Input value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} inputMode="decimal" />
               </Field>
-              <Field label={`L fiyatı (${paraSimgesi()})`} hint="boşsa tek boy">
+              <Field label={t('urunler.form.fiyatL', { simge: paraSimgesi() })} hint={t('urunler.form.fiyatLIpucu')}>
                 <Input value={f.priceL} onChange={(e) => setF({ ...f, priceL: e.target.value })} inputMode="decimal" />
               </Field>
               {oranUyarisi(f.kdvRate, okc.data?.kisim) && (
@@ -951,21 +973,21 @@ function ProductDrawer({
                   {oranUyarisi(f.kdvRate, okc.data?.kisim)}
                 </Notice>
               )}
-              <Toggle block checked={f.isService} onChange={(v) => setF({ ...f, isService: v })} label="Hizmet ürünü" hint={karaokeAcik ? 'Karaoke, etkinlik ücreti gibi' : 'Montaj, teslimat ücreti gibi'} className="sm:col-span-2" />
+              <Toggle block checked={f.isService} onChange={(v) => setF({ ...f, isService: v })} label={t('urunler.form.hizmet')} hint={karaokeAcik ? t('urunler.form.hizmetKaraoke') : t('urunler.form.hizmetMagaza')} className="sm:col-span-2" />
             </>
           )}
-          <Field label="Kısa ad" hint="düğme ve fişte">
+          <Field label={t('urunler.form.kisaAd')} hint={t('urunler.form.kisaAdIpucu')}>
             <Input value={f.shortName} onChange={(e) => setF({ ...f, shortName: e.target.value })} />
           </Field>
-          <Field label="Asil paneli adı" hint={product?.priceL != null || (!synced && f.priceL) ? 'boy eki eklenir' : 'boşsa AD BOY'}>
-            <Input value={f.posName} onChange={(e) => setF({ ...f, posName: e.target.value })} placeholder="Ör. LATTE" spellCheck={false} />
+          <Field label={t('urunler.form.panelAdi')} hint={product?.priceL != null || (!synced && f.priceL) ? t('urunler.form.boyEki') : t('urunler.form.adBoy')}>
+            <Input value={f.posName} onChange={(e) => setF({ ...f, posName: e.target.value })} placeholder={t('urunler.form.panelAdiOrnek')} spellCheck={false} />
           </Field>
           {/* İpucu yok: boş seçenek zaten "Kategoriden" der. Uzun ipucu alanın altına inip satırı yanındaki Günlük
               porsiyon'dan uzatıyordu */}
           {istasyonAcik && (
-            <Field label="İstasyon">
+            <Field label={t('urunler.istasyon')}>
               <Select value={f.stationId} onChange={(e) => setF({ ...f, stationId: e.target.value })}>
-                <option value="">Kategoriden</option>
+                <option value="">{t('urunler.form.kategoriden')}</option>
                 {boot.stations.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -976,13 +998,13 @@ function ProductDrawer({
           )}
           {/* Kısa ipucu tek satırda kalır: alan yanındaki İstasyon'la aynı hizada */}
           {porsiyonAcik && (
-            <Field label="Günlük porsiyon" hint="boşsa sınırsız">
+            <Field label={t('urunler.form.porsiyon')} hint={t('urunler.form.porsiyonIpucu')}>
               <Input value={f.portionsLeft} onChange={(e) => setF({ ...f, portionsLeft: e.target.value.replace(/\D/g, '') })} inputMode="numeric" />
             </Field>
           )}
           {/* Tek sayılı son alan iki sütunu kaplar: sağında boş yarım satır kalmaz. Mağaza kasasında barkod Mağaza bilgileri'nde */}
           {!magaza && (
-            <Field label="Barkod" className="sm:col-span-2">
+            <Field label={t('magazaUrun.barkod')} className="sm:col-span-2">
               <Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} spellCheck={false} />
             </Field>
           )}
@@ -1002,7 +1024,7 @@ function ProductDrawer({
         {product && magazaIade && <HijyenAlani productId={product.id} />}
         {secenekAcik && (
         <div>
-          <Label>Seçenek grupları</Label>
+          <Label>{t('urunler.form.secenekGruplari')}</Label>
           <div className="flex flex-wrap gap-1.5">
             {groups
               .filter((g) => g.active)
@@ -1013,7 +1035,7 @@ function ProductDrawer({
                   <Chip key={g.id} on={on} onClick={() => setF({ ...f, groupIds: on ? f.groupIds.filter((x) => x !== g.id) : [...f.groupIds, g.id] })}>
                     {g.name}
                     {/* Kaynak işareti çipin renginde (soluk yazı değil); ekran okuyucuya "Siteden" */}
-                    {g.extSource && <Globe role="img" aria-label="Siteden" className="size-3.5 shrink-0" />}
+                    {g.extSource && <Globe role="img" aria-label={t('magazaUrun.kaynak.site')} className="size-3.5 shrink-0" />}
                   </Chip>
                 );
               })}
@@ -1024,7 +1046,7 @@ function ProductDrawer({
               className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--r-btn)] border border-dashed border-[var(--admin-border-field)] px-3.5 text-[13px] font-medium text-[var(--admin-text-soft)] transition-colors duration-150 hover:border-[var(--admin-text-mute)] hover:bg-surface-2 hover:text-[var(--admin-text)] active:bg-press pointer-fine:min-h-9"
             >
               <Plus aria-hidden="true" className="size-3.5" />
-              Yeni grup
+              {t('urunler.form.yeniGrup')}
             </button>
           </div>
         </div>
@@ -1034,13 +1056,13 @@ function ProductDrawer({
         <OptionGroupEditor
           initial={newGroupDraft()}
           canClose={false}
-          note="Kaydedince grup bu ürün için seçilir; ürünü kaydedince bağlanır"
+          note={t('urunler.form.grupNotu')}
           onClose={() => setNewGroup(false)}
           onSaved={({ id, name }) => {
             setF((cur) => ({ ...cur, groupIds: [...cur.groupIds, id] }));
             setNewGroup(false);
             onGroupCreated();
-            toast.ok(`${name} grubu eklendi; ürünü kaydedince bağlanır`);
+            toast.ok(t('urunler.form.grupEklendi', { ad: name }));
           }}
         />
       )}

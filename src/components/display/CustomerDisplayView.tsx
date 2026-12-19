@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { cevir, type Dil, dilEtiketi, VARSAYILAN_DIL } from '@shared/dil';
 import { tl, tlParcala } from '@shared/money';
 import { MUSTERI_GORSEL_DONME_MS } from '@shared/musteri-gorselleri';
 import { fmtTime } from '@shared/time';
@@ -9,7 +10,10 @@ import { AsilPosImza } from '@/components/AsilPosImza';
 import { QrCode } from '@/components/QrCode';
 import { cn } from '@/lib/cn';
 
-/** Sunucunun varsayılanıyla aynı (server/lib/settings.ts): ayar gelmeden ya da eski sunucuda ekran yine çizilir */
+/**
+ * Sunucunun varsayılanıyla aynı (server/lib/settings.ts): ayar gelmeden ya da eski sunucuda ekran yine çizilir. Boş bırakılan
+ * karşılama ve teşekkür buradan değil sözlükten, şubenin dilinde (`musteriEkrani.hosGeldiniz`, `musteriEkrani.tesekkurler`)
+ */
 export const DISPLAY_DEFAULTS: CustomerDisplaySettings = {
   // Varsayılan açık tema (AsilPOS Keel; sahip, 22 Kas 2026)
   theme: 'porselen',
@@ -126,6 +130,11 @@ const totalSize = (text: string): CSSProperties => ({ fontSize: `min(5.5rem, ${(
  * canlı önizleme aynı bileşeni çizer; kabını doldurur. Yerleşim ve ölçek pencereye değil kabın kendisine göre
  * (`container-type: size`; `@3xl` kabın 768 px'i, `orientation` kabın yatay ya da dikey oluşu): yönetimdeki 1280×720
  * önizleme telefonda da gerçek ekranın birebir küçüğüdür.
+ *
+ * Dil (KS17): ekranın kendi metinleri şubenin dilinde (`dil`; müşteri ekranı ayarının `dil` alanı, önizlemede açılış
+ * verisinin profili), cihazda seçilen dilde değil: kasiyer kendi ekranını başka dile çevirse de müşteri şubenin dilini
+ * görür. Verilmezse Türkçe (profilsiz kasa: çıktı eskisiyle aynı). İşletmenin yazdığı metinler (karşılama, teşekkür,
+ * duyurular, karekod yazısı) çevrilmez; yalnız boş bırakılan karşılama ve teşekkür sözlükten gelir.
  */
 export function CustomerDisplayView({
   state,
@@ -134,6 +143,7 @@ export function CustomerDisplayView({
   now,
   images = [],
   className,
+  dil = VARSAYILAN_DIL,
 }: {
   state: DisplayStateDTO;
   config: CustomerDisplaySettings;
@@ -142,12 +152,15 @@ export function CustomerDisplayView({
   /** Boştayken karşılama yerine sırayla gösterilen görsellerin adresleri (Yönetim › Müşteri ekranı › Ekran görselleri) */
   images?: readonly string[];
   className?: string;
+  /** Şubenin dili; verilmezse Türkçe */
+  dil?: Dil;
 }) {
-  const messages = config.messages.filter((m) => m.trim());
+  const metin = (anahtar: Parameters<typeof cevir>[1], degerler?: Parameters<typeof cevir>[2]) => cevir(dil, anahtar, degerler);
+  const messages = config.messages.filter((x) => x.trim());
   const shown = useRotation(messages.length);
   const style = PALETTE[config.theme] as CSSProperties;
-  const welcome = config.welcomeTitle.trim() || DISPLAY_DEFAULTS.welcomeTitle;
-  const thanks = config.thanksTitle.trim() || DISPLAY_DEFAULTS.thanksTitle;
+  const welcome = config.welcomeTitle.trim() || metin('musteriEkrani.hosGeldiniz');
+  const thanks = config.thanksTitle.trim() || metin('musteriEkrani.tesekkurler');
   const qr = config.qrUrl.trim();
 
   // Kasada eklenen kalem listenin sonuna düşer: liste kendiliğinden en alta kayar (ikinci monitörde kimse kaydırmaz).
@@ -167,7 +180,7 @@ export function CustomerDisplayView({
   const rule = <span aria-hidden="true" className="mx-auto block h-1.5 w-14 rounded-full" style={{ background: 'var(--d-rule)' }} />;
   const qrCard = qr ? (
     <div className="flex max-w-full items-center gap-4 rounded-3xl bg-white p-3 pr-5 text-[var(--d-qr-ink)] shadow-[var(--d-qr-shadow)]">
-      <QrCode value={qr} label={config.qrLabel || 'Karekod'} className="size-24 border-0 @3xl:size-28 [@container(height<36rem)]:size-20!" />
+      <QrCode value={qr} label={config.qrLabel || metin('musteriEkrani.karekod')} className="size-24 border-0 @3xl:size-28 [@container(height<36rem)]:size-20!" />
       {config.qrLabel && <p className="max-w-[18ch] text-pretty text-base font-medium leading-snug @3xl:text-lg">{config.qrLabel}</p>}
     </div>
   ) : null;
@@ -180,7 +193,12 @@ export function CustomerDisplayView({
 
   return (
     // surface-soft: Yönetim › Müşteri ekranı'ndaki önizlemede de kasanın köşeleri (gerçek ekranın birebir küçüğü)
-    <div className={cn('surface-soft relative h-full w-full overflow-hidden text-[var(--d-text)] [container-type:size]', className)} style={{ ...style, background: 'var(--d-bg)' }}>
+    <div
+      // Ekran okuyucu ve tire kuralları şubenin dilinde (yalnız Türkçe değilse: profilsiz kasanın çıktısı aynı kalır)
+      lang={dil === VARSAYILAN_DIL ? undefined : dilEtiketi(dil)}
+      className={cn('surface-soft relative h-full w-full overflow-hidden text-[var(--d-text)] [container-type:size]', className)}
+      style={{ ...style, background: 'var(--d-bg)' }}
+    >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: 'var(--d-glow)' }} />
 
       {state.kind === 'order' ? (
@@ -190,13 +208,13 @@ export function CustomerDisplayView({
           <section className="flex min-h-0 flex-col overflow-hidden rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] shadow-[var(--d-card-shadow)]">
             <header className="flex items-center gap-3 border-b border-[var(--d-line)] px-5 py-4 @3xl:px-7 @3xl:py-5 [@container(height<36rem)]:py-3!">
               {mark('h-7 shrink-0 @[100rem]:h-9')}
-              <h1 className="font-headline text-xl font-semibold tracking-[-0.02em] @3xl:text-2xl @[100rem]:text-3xl">Siparişiniz</h1>
+              <h1 className="font-headline text-xl font-semibold tracking-[-0.02em] @3xl:text-2xl @[100rem]:text-3xl">{metin('musteriEkrani.siparisiniz')}</h1>
               <span className="flex-1" />
               {state.label && <span className="truncate rounded-full bg-[var(--d-chip)] px-3 py-1 text-sm font-medium text-[var(--d-soft)] @3xl:px-3.5 @3xl:text-base @[100rem]:px-4 @[100rem]:text-lg">{state.label}</span>}
             </header>
             {state.lines.length === 0 ? (
               // Adisyon açıldı, kalem henüz yok: boş kart yerine ne olacağını söyleyen tek satır
-              <p className="m-auto max-w-[24ch] text-pretty px-6 text-center text-lg text-[var(--d-mute)] @3xl:text-xl">Ürünler eklendikçe burada görünür</p>
+              <p className="m-auto max-w-[24ch] text-pretty px-6 text-center text-lg text-[var(--d-mute)] @3xl:text-xl">{metin('musteriEkrani.bosSiparis')}</p>
             ) : (
               // Ayraçlar kartın kenarına dayanmaz (liste içerden boşluklu): fiş gibi değil, kart gibi okunur
               <ul
@@ -230,7 +248,7 @@ export function CustomerDisplayView({
                             {tlParcala(l.total)[1] && <span className="text-[var(--d-mute)]">{tlParcala(l.total)[1]}</span>}
                           </>
                         ) : (
-                          <span className="rounded-full bg-[color-mix(in_oklab,var(--d-accent)_22%,transparent)] px-3 py-1 font-sans text-sm font-medium @3xl:text-base">İkram</span>
+                          <span className="rounded-full bg-[color-mix(in_oklab,var(--d-accent)_22%,transparent)] px-3 py-1 font-sans text-sm font-medium @3xl:text-base">{metin('musteriEkrani.ikram')}</span>
                         )}
                       </span>
                     </li>
@@ -248,13 +266,13 @@ export function CustomerDisplayView({
             {/* Keel'in koyu kartındaki derinlik: sağ üstte vurgu ışıltısı */}
             <span aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 -z-10 size-72 rounded-full [background:radial-gradient(closest-side,color-mix(in_oklab,var(--d-mint)_28%,transparent),transparent)]" />
             <div className="flex items-center justify-between gap-3 text-lg font-medium text-[var(--d-panel-soft)] @lg:text-xl @2xl:text-2xl">
-              <span>{state.paid > 0 ? 'Ödeme alınıyor' : 'Hesap özeti'}</span>
+              <span>{state.paid > 0 ? metin('musteriEkrani.odemeAliniyor') : metin('musteriEkrani.hesapOzeti')}</span>
               {config.showClock && <span className="tabular font-headline font-semibold">{fmtTime(now)}</span>}
             </div>
             <div className="my-auto">
               <p className="flex items-center gap-2 text-lg text-[var(--d-panel-soft)] @lg:text-xl @2xl:text-2xl">
-                {state.paid > 0 ? 'Kalan tutar' : 'Toplam'}
-                <span className="tabular rounded-full bg-[var(--d-mint)] px-2.5 py-0.5 text-sm font-medium text-[var(--d-on-mint)] @lg:text-base @2xl:px-3 @2xl:text-lg">{count} ürün</span>
+                {state.paid > 0 ? metin('musteriEkrani.kalanTutar') : metin('musteriEkrani.toplam')}
+                <span className="tabular rounded-full bg-[var(--d-mint)] px-2.5 py-0.5 text-sm font-medium text-[var(--d-on-mint)] @lg:text-base @2xl:px-3 @2xl:text-lg">{metin(count === 1 ? 'musteriEkrani.urunSayisiTek' : 'musteriEkrani.urunSayisi', { sayi: count })}</span>
               </p>
               <p className="tabular mt-2 whitespace-nowrap font-headline font-medium leading-none tracking-[-0.045em]" style={totalSize(amount)}>
                 {/* AsilPOS Keel: tutar iri, kuruş soluk */}
@@ -265,12 +283,12 @@ export function CustomerDisplayView({
             {(state.discount > 0 || state.service > 0 || state.paid > 0) && (
               // Döküm panelin içinde bir ton ayrı kuyu: tutarla yarışmaz. Kısmi ödemede toplam, ödenen ve dolan çubuk
               <div className="space-y-2 rounded-2xl bg-[color-mix(in_oklab,var(--d-panel-text)_7%,transparent)] px-4 py-3 text-base @lg:px-5 @lg:py-4 @lg:text-lg @2xl:text-xl [@container(height<36rem)]:space-y-1! [@container(height<36rem)]:py-2!">
-                {state.discount > 0 && <PanelRow label="İndirim" value={`−${tl(state.discount)}`} />}
-                {state.service > 0 && <PanelRow label="Servis" value={tl(state.service)} />}
+                {state.discount > 0 && <PanelRow label={metin('musteriEkrani.indirim')} value={`−${tl(state.discount)}`} />}
+                {state.service > 0 && <PanelRow label={metin('musteriEkrani.servis')} value={tl(state.service)} />}
                 {state.paid > 0 && (
                   <>
-                    <PanelRow label="Toplam" value={tl(state.total)} />
-                    <PanelRow label="Ödenen" value={tl(state.paid)} />
+                    <PanelRow label={metin('musteriEkrani.toplam')} value={tl(state.total)} />
+                    <PanelRow label={metin('musteriEkrani.odenen')} value={tl(state.paid)} />
                     <div aria-hidden="true" className="!mt-3 h-1.5 overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--d-panel-text)_14%,transparent)] [@container(height<36rem)]:!mt-2">
                       <div className="h-full rounded-full bg-[var(--d-mint)]" style={{ width: `${paidShare}%` }} />
                     </div>
@@ -287,7 +305,7 @@ export function CustomerDisplayView({
                   messages.length === 0 && '[@container(orientation:portrait)]:hidden',
                 )}
               >
-                {qr && <QrCode value={qr} label={config.qrLabel || 'Karekod'} className="size-20 rounded-xl border-0 @lg:size-24 @2xl:size-28 [@container(orientation:portrait)]:hidden" />}
+                {qr && <QrCode value={qr} label={config.qrLabel || metin('musteriEkrani.karekod')} className="size-20 rounded-xl border-0 @lg:size-24 @2xl:size-28 [@container(orientation:portrait)]:hidden" />}
                 <div className="min-w-0 flex-1 space-y-1">
                   {qr && config.qrLabel && <p className="text-pretty text-base font-medium leading-snug @lg:text-lg @2xl:text-xl [@container(orientation:portrait)]:hidden">{config.qrLabel}</p>}
                   {messages.length > 0 && (
@@ -326,11 +344,11 @@ export function CustomerDisplayView({
                   {/* Tutar çıplak sayı değil, ne olduğunu söyleyen hap: "Ödeme alındı" (ikram satışta, 0 TL, yazılmaz) */}
                   {state.total > 0 && (
                     <p className="tabular mx-auto mt-5 flex w-fit max-w-full items-center gap-2.5 rounded-full border border-[var(--d-line)] bg-[var(--d-surface)] px-5 py-2 text-lg shadow-[var(--d-card-shadow)] @3xl:text-xl [@container(height<36rem)]:mt-2! [@container(height<36rem)]:py-1! [@container(height<36rem)]:text-base!">
-                      <span className="text-[var(--d-mute)]">Ödeme alındı</span>
+                      <span className="text-[var(--d-mute)]">{metin('musteriEkrani.odemeAlindi')}</span>
                       <span className="font-headline font-semibold">{tl(state.total)}</span>
                     </p>
                   )}
-                  {state.call && <CallNumber call={state.call} />}
+                  {state.call && <CallNumber call={state.call} dil={dil} />}
                 </>
               ) : (
                 <>
@@ -409,14 +427,14 @@ function PanelRow({ label, value }: { label: string; value: string }) {
  * Self servisin çağrı kimliği teşekkürde: "No 34" numara (müşteri çağrı ekranında bekler), "Masa 12" masa (personel
  * getirir). Kasa `callText` biçiminde gönderir.
  */
-function CallNumber({ call }: { call: string }) {
+function CallNumber({ call, dil }: { call: string; dil: Dil }) {
   const no = /^No (.+)$/.exec(call)?.[1];
   const shown = no ?? call;
   // Uzun kimlik ("Masa WWWWWW"): çağrı ekranındaki gibi ekranla küçülen yazı ve kırılan kelime (390 px'te taşmasın)
   const long = shown.length > 5;
   return (
     <div className="mx-auto mt-8 w-fit min-w-56 max-w-full rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] px-8 py-5 shadow-[var(--d-card-shadow)] @max-[40rem]:min-w-0 @max-[40rem]:px-5 [@container(height<36rem)]:mt-3! [@container(height<36rem)]:py-2!">
-      <p className="text-lg font-medium text-[var(--d-mute)] [@container(height<36rem)]:text-base!">{no ? 'Numaranız' : 'Siparişiniz'}</p>
+      <p className="text-lg font-medium text-[var(--d-mute)] [@container(height<36rem)]:text-base!">{cevir(dil, no ? 'musteriEkrani.numaraniz' : 'musteriEkrani.siparisiniz')}</p>
       <p
         className={cn(
           'tabular font-headline font-semibold leading-[1.05] tracking-[-0.04em] [overflow-wrap:anywhere]',
@@ -426,7 +444,7 @@ function CallNumber({ call }: { call: string }) {
         {shown}
       </p>
       {/* Bilet gibi: numara üstte, ne olacağı kesikli çizginin altında */}
-      <p className="mt-3 border-t border-dashed border-[var(--d-line)] pt-3 text-lg text-[var(--d-soft)] [@container(height<36rem)]:mt-1! [@container(height<36rem)]:pt-1! [@container(height<36rem)]:text-base!">{no ? 'Hazır olunca çağrı ekranında görünür' : 'Masanıza getirilecek'}</p>
+      <p className="mt-3 border-t border-dashed border-[var(--d-line)] pt-3 text-lg text-[var(--d-soft)] [@container(height<36rem)]:mt-1! [@container(height<36rem)]:pt-1! [@container(height<36rem)]:text-base!">{cevir(dil, no ? 'musteriEkrani.cagriEkraninda' : 'musteriEkrani.masaniza')}</p>
     </div>
   );
 }

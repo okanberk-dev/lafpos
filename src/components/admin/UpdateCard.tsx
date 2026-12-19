@@ -9,9 +9,12 @@ import { Terim } from '@/components/ui/Terim';
 import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import type { DilAnahtari } from '@shared/dil';
 import { surumEtiketi } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { licenseQuery } from '@/components/LicenseStrip';
+import { lisansMetni } from '@/lib/lisans';
 import type { Sabitleme } from '@shared/surum-donusu';
 import { donusOnayi, kalmaOnayi, sabitAciklamasi, SurumSecimi, type SurumSecenegi } from '@/components/admin/SurumSecimi';
 
@@ -48,14 +51,15 @@ interface SurumlerData {
   gunAcik: boolean;
 }
 
-const STATE: Record<UpdateState, { label: string; tone: Tone }> = {
-  guncel: { label: 'Güncel', tone: 'success' },
-  indiriliyor: { label: 'İndiriliyor', tone: 'info' },
-  bekliyor: { label: 'Gün kapanınca kurulacak', tone: 'info' },
-  kuruluyor: { label: 'Kuruluyor', tone: 'info' },
-  'geri-dondu': { label: 'Eski sürüme dönüldü', tone: 'warning' },
-  hata: { label: 'Sorun var', tone: 'warning' },
-  kapali: { label: 'Kapalı', tone: 'neutral' },
+/** Durumun adı sözlükten (`label`: anahtar) */
+const STATE: Record<UpdateState, { label: DilAnahtari; tone: Tone }> = {
+  guncel: { label: 'ayarlar.surum.durum.guncel', tone: 'success' },
+  indiriliyor: { label: 'ayarlar.surum.durum.indiriliyor', tone: 'info' },
+  bekliyor: { label: 'ayarlar.surum.durum.bekliyor', tone: 'info' },
+  kuruluyor: { label: 'ayarlar.surum.durum.kuruluyor', tone: 'info' },
+  'geri-dondu': { label: 'ayarlar.surum.durum.geriDondu', tone: 'warning' },
+  hata: { label: 'ayarlar.surum.durum.hata', tone: 'warning' },
+  kapali: { label: 'ayarlar.surum.durum.kapali', tone: 'neutral' },
 };
 
 /** Derleme numarası HEAD commit'inin zamanıdır: sahibe tarih olarak okunur */
@@ -73,6 +77,8 @@ const working = (d: UpdateData | undefined) => !!d && (!!d.request || d.status?.
  * dosyası yoktur; kart yalnız sürümü söyler
  */
 export function UpdateCard() {
+  const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const me = useAuth((s) => s.me);
   const q = useQuery({
@@ -99,7 +105,7 @@ export function UpdateCard() {
 
   const don = async (s: SurumSecenegi) => {
     if (donuluyor) return;
-    const neden = await donusOnayi(s, 'Bu kasa');
+    const neden = await donusOnayi(s, t('ayarlar.surum.buKasa'));
     if (!neden) return;
     setDonuluyor(true);
     try {
@@ -117,11 +123,11 @@ export function UpdateCard() {
 
   // "Bu sürümde kalsın" (listeden kurulu ya da daha yeni sürüm): sabitlenir; daha yenisine gün kapalıyken geçilir
   const kal = async (s: SurumSecenegi) => {
-    if (donuluyor || !(await kalmaOnayi(s, 'Bu kasa'))) return;
+    if (donuluyor || !(await kalmaOnayi(s, t('ayarlar.surum.buKasa')))) return;
     setDonuluyor(true);
     try {
       qc.setQueryData(['admin', 'guncelleme'], await post<UpdateData>('/admin/guncelleme/sabit', { sabit: true, build: s.build }));
-      toast.ok(s.kurulu ? 'Sürüm sabitlendi' : `${s.surum} seçildi; kasa bu sürüme gün kapalıyken geçer`);
+      toast.ok(s.kurulu ? t('ayarlar.surum.sabitlendi') : t('ayarlar.surum.secildi', { surum: s.surum }));
       void liste.refetch();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -134,17 +140,17 @@ export function UpdateCard() {
     if (sending) return;
     if (!sabit) {
       const ok = await confirmDialog({
-        title: 'Sürüm sabitlemesi kaldırılsın mı',
-        body: 'Otomatik güncelleme yeniden açılır: yeni sürüm gün kapalıyken kendiliğinden kurulur',
-        confirmLabel: 'Sabitlemeyi kaldır',
+        title: t('ayarlar.surum.kaldirOnay'),
+        body: t('ayarlar.surum.kaldirOnayNot'),
+        confirmLabel: t('ayarlar.surum.kaldir'),
         tone: 'primary',
       });
       if (!ok) return;
     } else {
       const ok = await confirmDialog({
-        title: 'Bu sürüm sabitlensin mi',
-        body: 'Otomatik güncelleme bu sürümde kalır; yeni sürüm “Sabitlemeyi kaldır”dan sonra kurulur',
-        confirmLabel: 'Sürümü sabitle',
+        title: t('ayarlar.surum.sabitleOnay'),
+        body: t('ayarlar.surum.sabitleOnayNot'),
+        confirmLabel: t('ayarlar.surum.sabitle'),
         tone: 'primary',
       });
       if (!ok) return;
@@ -152,7 +158,7 @@ export function UpdateCard() {
     setSending(true);
     try {
       qc.setQueryData(['admin', 'guncelleme'], await post<UpdateData>('/admin/guncelleme/sabit', { sabit }));
-      toast.ok(sabit ? 'Sürüm sabitlendi' : 'Sabitleme kaldırıldı; otomatik güncelleme yeniden açık');
+      toast.ok(sabit ? t('ayarlar.surum.sabitlendi') : t('ayarlar.surum.kaldirildi'));
       if (listeAcik) void liste.refetch();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -169,9 +175,9 @@ export function UpdateCard() {
     let simdi = false;
     if (d.dayOpen && me?.role === 'patron' && !sabitIleri) {
       simdi = await confirmDialog({
-        title: 'Gün açık: şimdi mi güncellensin',
-        body: 'Yeni sürüm varsa hemen kurulur: AsilPOS bir dakika kadar kapanır, tabletler bekler, açık adisyonlar kaybolmaz. Vazgeçerseniz gün sonundan sonra kendiliğinden kurulur',
-        confirmLabel: 'Şimdi güncelle',
+        title: t('ayarlar.surum.gunAcikOnay'),
+        body: t('ayarlar.surum.gunAcikOnayNot'),
+        confirmLabel: t('ayarlar.surum.simdi'),
         tone: 'primary',
       });
       if (!simdi) return;
@@ -182,10 +188,10 @@ export function UpdateCard() {
       qc.setQueryData(['admin', 'guncelleme'], next);
       toast.ok(
         sabitIleri
-          ? `Seçilen sürüm ${d.sabit?.surum || d.sabit?.build} ${next.dayOpen ? 'gün sonunda kurulur' : 'kuruluyor'}`
+          ? t(next.dayOpen ? 'ayarlar.surum.seciliGunSonu' : 'ayarlar.surum.seciliKuruluyor', { surum: String(d.sabit?.surum || d.sabit?.build) })
           : next.dayOpen && !simdi
-            ? 'Yeni sürüm denetleniyor; varsa gün sonunda kurulur'
-            : 'Yeni sürüm denetleniyor; varsa hemen kurulur',
+            ? t('ayarlar.surum.denetleniyorGunSonu')
+            : t('ayarlar.surum.denetleniyorHemen'),
       );
     } catch (e) {
       toast.err(errorMessage(e));
@@ -196,45 +202,45 @@ export function UpdateCard() {
 
   return (
     <Card
-      title="Sürüm ve güncelleme"
-      subtitle="Yeni sürüm kendiliğinden iner, gün kapalıyken kurulur; beklemek istemezseniz Şimdi güncelle"
-      actions={state ? <Badge tone={state.tone} dot>{state.label}</Badge> : undefined}
+      title={t('ayarlar.surum.baslik')}
+      subtitle={t('ayarlar.surum.altBaslik')}
+      actions={state ? <Badge tone={state.tone} dot>{t(state.label)}</Badge> : undefined}
     >
       {q.isPending ? (
         <Skeleton className="h-24" />
       ) : q.isError && !d ? (
-        <ErrorState compact title="Sürüm bilgisi alınamadı" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+        <ErrorState compact title={t('ayarlar.surum.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : d ? (
         <div className="text-sm">
           {updated && (
             <Notice
               tone="success"
-              title="Yeni sürüm kuruldu"
+              title={t('ayarlar.surum.kuruldu')}
               className="mb-3"
               action={
                 <Button size="sm" variant="soft" icon={<RotateCw className="size-4" />} onClick={() => window.location.reload()}>
-                  Yenile
+                  {t('ayarlar.surum.yenile')}
                 </Button>
               }
             >
-              Bu ekran eski sürümde açık; yenileyince yeni sürüm gelir
+              {t('ayarlar.surum.yenileNot')}
             </Notice>
           )}
-          <DefRow label="Kurulu sürüm">
+          <DefRow label={t('ayarlar.surum.kurulu')}>
             {surumEtiketi(d.installed.version, d.installed.commit)}
             {buildDate(d.installed.build) && <span className="font-normal text-[var(--admin-text-mute)]"> · {buildDate(d.installed.build)}</span>}
           </DefRow>
           {st ? (
             <>
-              <DefRow label="Durum">{d.request ? 'İstek gönderildi; güncelleyici birkaç saniye içinde bakar' : st.mesaj || state?.label}</DefRow>
+              <DefRow label={t('ayarlar.surum.durumEtiketi')}>{d.request ? t('ayarlar.surum.istek') : st.mesaj || (state && t(state.label))}</DefRow>
               {st.yeni && (
-                <DefRow label="Yeni sürüm">
+                <DefRow label={t('ayarlar.surum.yeni')}>
                   {st.yeni.surum} <span className="font-normal text-[var(--admin-text-mute)]">· {buildDate(st.yeni.build)}</span>
                 </DefRow>
               )}
-              <DefRow label="Son denetim">{at(st.sonBasariliKontrol) ?? 'Henüz yok'}</DefRow>
-              {d.sabit && <DefRow label={sabitIleri ? 'Seçilen sürüm' : 'Sabit sürüm'}>{sabitAciklamasi(d.sabit, d.installed.build === d.sabit.build, d.installed.build)}</DefRow>}
-              {st.sonKurulum && <DefRow label="Son güncelleme">{at(st.sonKurulum)}</DefRow>}
+              <DefRow label={t('ayarlar.surum.sonDenetim')}>{at(st.sonBasariliKontrol) ?? t('ayarlar.henuzYok')}</DefRow>
+              {d.sabit && <DefRow label={sabitIleri ? t('ayarlar.surum.secilen') : t('ayarlar.surum.sabit')}>{sabitAciklamasi(d.sabit, d.installed.build === d.sabit.build, d.installed.build)}</DefRow>}
+              {st.sonKurulum && <DefRow label={t('ayarlar.surum.sonGuncelleme')}>{at(st.sonKurulum)}</DefRow>}
               {st.kurulumUyari && <Notice tone="warn">{st.kurulumUyari}</Notice>}
               {st.sonHata && (
                 <p className="mt-2 text-[13px] leading-5 text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
@@ -245,17 +251,17 @@ export function UpdateCard() {
             </>
           ) : (
             <p className="mt-2 text-[13px] leading-5 text-[var(--admin-text-mute)]">
-              {d.canRequest ? 'Güncelleyici ilk denetimini yapınca durum burada görünür' : 'Otomatik güncelleme yalnız Windows kurulumunda çalışır; bu sunucu elle güncellenir'}
+              {d.canRequest ? t('ayarlar.surum.ilkDenetim') : t('ayarlar.surum.elle')}
             </p>
           )}
           {lic?.enabled && (
             <>
-              <DefRow label="Lisans">{lic.message}</DefRow>
-              {lic.bitis && <DefRow label="Lisans son günü">{fmtDateLong(lic.bitis)}</DefRow>}
-              {lic.kod && <DefRow label="Şube kodu">{lic.kod}</DefRow>}
-              <DefRow label="Merkez">
+              <DefRow label={t('ayarlar.lisans.ad')}>{lisansMetni(lic, dil)}</DefRow>
+              {lic.bitis && <DefRow label={t('ayarlar.lisans.sonGun')}>{fmtDateLong(lic.bitis, dil)}</DefRow>}
+              {lic.kod && <DefRow label={t('ayarlar.lisans.kod')}>{lic.kod}</DefRow>}
+              <DefRow label={t('ayarlar.lisans.merkez')}>
                 {lic.ad ? `${lic.ad} · ` : ''}
-                {lic.sonGorusme ? `son bağlantı ${fmtDateTime(lic.sonGorusme)}` : 'Henüz bağlanmadı; internet gelince kendini bildirir'}
+                {lic.sonGorusme ? t('ayarlar.lisans.sonBaglanti', { zaman: fmtDateTime(lic.sonGorusme) }) : t('ayarlar.lisans.baglanmadi')}
               </DefRow>
             </>
           )}
@@ -266,48 +272,51 @@ export function UpdateCard() {
                 icon={<RefreshCw className="size-4" />}
                 loading={sending}
                 disabled={working(d) || st?.durum === 'kuruluyor' || (!!d.sabit && !sabitIleri)}
-                title={d.sabit && !sabitIleri ? 'Sürüm sabit: önce sabitlemeyi kaldırın' : undefined}
+                title={d.sabit && !sabitIleri ? t('ayarlar.surum.sabitIpucu') : undefined}
                 onClick={() => void request()}
               >
-                Şimdi güncelle
+                {t('ayarlar.surum.simdi')}
               </Button>
               {/* Sürüm seç: kanalın son 10 sürümü; eskisine dön ya da kurulu ya da yeni bir sürümde kal (GERİ1) */}
               {yonetir && (
                 <Button variant="secondary" icon={<History className="size-4" />} aria-expanded={listeAcik} aria-controls="surum-secimi" disabled={st?.durum === 'kuruluyor'} onClick={() => setListeAcik((v) => !v)}>
-                  Sürüm seç
+                  {t('ayarlar.surum.sec')}
                 </Button>
               )}
               {yonetir &&
                 (d.sabit ? (
                   <Button variant="ghost" icon={<PinOff className="size-4" />} loading={sending} onClick={() => void sabitle(false)}>
-                    Sabitlemeyi kaldır
+                    {t('ayarlar.surum.kaldir')}
                   </Button>
                 ) : (
                   <Button variant="ghost" icon={<Pin className="size-4" />} loading={sending} onClick={() => void sabitle(true)}>
-                    Sürümü sabitle
+                    {t('ayarlar.surum.sabitle')}
                   </Button>
                 ))}
-              {working(d) && <span className="text-xs text-muted">{st?.durum === 'kuruluyor' ? 'Kuruluyor; AsilPOS bir dakika içinde yeniden açılır' : 'Denetleniyor…'}</span>}
+              {working(d) && <span className="text-xs text-muted">{st?.durum === 'kuruluyor' ? t('ayarlar.surum.kuruluyorNot') : t('ayarlar.surum.denetleniyor')}</span>}
             </div>
           )}
           {d.canRequest && yonetir && listeAcik && (
             <div id="surum-secimi" className="mt-4 border-t border-[var(--admin-divider)] pt-4">
               <p className="mb-3 text-pretty text-[13px] leading-5 text-muted">
-                <Terim ad="güncelleme kanalı">Güncelleme kanalındaki</Terim> son sürümler. Önceki sürüme dönüş yalnız gün kapalıyken yapılır; veritabanı ve menü kaynağı uyumu denetlenir, önce yedek alınır ve dönülen sürüm <Terim ad="sürüm sabitleme">sabitlenir</Terim>.
-                “Bu sürümde kalsın” kurulu ya da daha yeni bir sürümü sabitler: kasa ona gün kapalıyken geçer (“Şimdi güncelle” de gün açıkken kurmaz) ve orada kalır
+                {/* Terimlerin balonu Türkçe sözlükten: başka dilde düz metin */}
+                {parcala(t('ayarlar.surum.listeNot'), {
+                  kanal: dil === 'tr' ? <Terim ad="güncelleme kanalı">{t('ayarlar.surum.listeKanal')}</Terim> : t('ayarlar.surum.listeKanal'),
+                  sabit: dil === 'tr' ? <Terim ad="sürüm sabitleme">{t('ayarlar.surum.listeSabit')}</Terim> : t('ayarlar.surum.listeSabit'),
+                })}
               </p>
               {liste.isPending ? (
                 <Skeleton className="h-24" />
               ) : liste.isError ? (
-                <ErrorState compact title="Sürüm listesi alınamadı" error={liste.error} onRetry={() => void liste.refetch()} retrying={liste.isFetching} />
+                <ErrorState compact title={t('ayarlar.surum.listeAlinamadi')} error={liste.error} onRetry={() => void liste.refetch()} retrying={liste.isFetching} />
               ) : liste.data ? (
                 <SurumSecimi
                   surumler={liste.data.surumler}
                   onDon={(s) => void don(s)}
-                  kapali={donuluyor ? 'Gönderiliyor' : null}
+                  kapali={donuluyor ? t('ayarlar.surum.gonderiliyor') : null}
                   bekleyen={liste.data.bekleyen?.build ?? null}
                   onKal={(s) => void kal(s)}
-                  kalKapali={donuluyor ? 'Gönderiliyor' : null}
+                  kalKapali={donuluyor ? t('ayarlar.surum.gonderiliyor') : null}
                   sabitBuild={liste.data.sabit?.build ?? null}
                 />
               ) : null}

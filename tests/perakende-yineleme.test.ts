@@ -2,6 +2,8 @@ import { eq, like, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { cevir } from '@shared/dil';
+import { fisDili } from '@shared/profil';
 import type { OrderDTO } from '@shared/types';
 import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
 import { ApiError, post } from '../src/lib/api';
@@ -261,7 +263,10 @@ describe('satış ekranı (src/pages/order/perakende)', () => {
   it('okutma, adet ve azaltma istek kimliği taşır; kimlik onayla yinelenen istekte de aynı (işlevin dışında üretilir)', () => {
     // Satırın adedi (okutma ve yazılan adet) ve azaltma: kimlik `kimlikli`nin dışında, yeni okutma yeni kimlik
     expect(ekran.match(/const istek = newRequestId\(\);\s*(?:const res = await |void act\(\(\) => )kimlikli\(\(\) => post<OrderDTO>\(`\/orders\/\$\{[^}]+\}\/items\/\$\{[^}]+\}\/adet`, \{ ekle, istek \}\)\)/g)).toHaveLength(2);
-    expect(ekran).toMatch(/const istek = newRequestId\(\);\s*void act\(\(pin\) => kimlikli\(\(\) => post<OrderDTO>\(`\/orders\/\$\{order\.id\}\/items\/\$\{it\.id\}\/void`, \{ qty, reason: t\('perakende\.azaltNedeni'\), istek, approverPin: pin \}\)\)\);/);
+    expect(ekran).toMatch(/const istek = newRequestId\(\);\s*void act\(\(pin\) => kimlikli\(\(\) => post<OrderDTO>\(`\/orders\/\$\{order\.id\}\/items\/\$\{it\.id\}\/void`, \{ qty, reason: cevir\(fisDili\(boot\.profil\), 'perakende\.azaltNedeni'\), istek, approverPin: pin \}\)\)\);/);
+    // Kayda geçen neden şubenin dilinde, ekranın dilinde değil: profilsiz (Türkiye) kasada eski metin harfi harfine
+    expect(cevir(fisDili(null), 'perakende.azaltNedeni')).toBe('Adet azaltıldı');
+    expect(cevir(fisDili(MAGAZA_PROFILI), 'perakende.azaltNedeni')).toBe('Quantity reduced');
     // Yeni satır: gönderim kimliği de işlevin dışında
     expect(ekran).toMatch(/const gonderim = newBatchId\(\);\s*const res = await act\(\(pin\) => kimlikli\(\(\) => post<OrderDTO>\(`\/orders\/\$\{o\.id\}\/items`, \{ items: \[\{ productId: urunId, qty: ekle \}\], clientBatchId: gonderim,/);
     // Kimliksiz adet ya da iptal isteği kalmadı

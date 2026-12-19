@@ -1,9 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Minus, MonitorSmartphone, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Minus, MonitorSmartphone, MonitorUp, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { cevir } from '@shared/dil';
 import { tl } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
+import { fisKoduCoz } from '@shared/fis-kodu';
+import { fisDili } from '@shared/profil';
 import { fmtTime } from '@shared/time';
 import type { BekleyenSatisDTO, GeriCagirmaDTO, OrderDTO, OrderItemDTO, ProductDTO } from '@shared/types';
 import { niteliklerOzeti, satisBirimiAdi } from '@shared/urun-alanlari';
@@ -20,20 +23,24 @@ import { openCounterSale } from '@/lib/counter';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { useMediaQuery } from '@/lib/hooks';
-import { useSetNavOrigin } from '@/lib/nav';
+import { iadeDurumu, useSetNavOrigin } from '@/lib/nav';
 import { type Okutma } from '@/lib/okuyucu/algilayici';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
-import { BillReceipt, printNow } from '@/lib/print';
+import { BillReceipt, printNow, satisGunuIsareti } from '@/lib/print';
 import { useEk } from '@/lib/profilKapisi';
 import { REMOTE } from '@/lib/remote';
 import { newRequestId } from '@/lib/requestId';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
+import { CustomerModal } from '../CustomerModal';
 import { PaymentModal } from '../PaymentModal';
 import { OrderDiscountModal, ReasonModal } from '../TableOps';
 import { useOrder } from '../useOrder';
 import { BekleyenGirisi, BEKLEYENLER_KEY, BekleyenSatislar, BekletPenceresi, ekliListe, useBekleyenSatislar } from './BekleyenSatislar';
-import { adetOku, bekletmeEngeli, birlesecekSatir, EKLE_EN_COK, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
+import { AramaSonucSatiri } from './AramaSonucu';
+import { GrupPenceresi, type GrupSecimi } from './GrupPenceresi';
+import { MusteriEkraniPenceresi } from './MusteriEkraniPenceresi';
+import { adetOku, aramaBolumleri, bekletmeEngeli, birlesecekSatir, EKLE_EN_COK, enterUrunu, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
 import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
 import { baglantiHatasi, yanitGelenedek } from './yineleme';
 
@@ -58,6 +65,15 @@ import { baglantiHatasi, yanitGelenedek } from './yineleme';
  * - İndirim, ödeme ve fiş var olan pencerelerle; toplamları yalnız sunucu hesaplar. Ödemeden sonra ekran boş yeni satıştır.
  * - İşlemler › İade (KP-17; `iade` özelliği ve `iade.yap`): önceki günlerin fişinden iade kendi ekranında (IadePage). Satışın
  *   kimliği adres durumunda gider, İade "Satışa dön" ile bu satışa döner; açık satış sunucuda durur, kaybolmaz.
+ * - İşlemler › Müşteri seç (KS15; KP-15b): kafenin müşteri penceresi (CustomerModal, mağazada damga kartı ve "adisyon" sözü
+ *   yok) satışa müşteri bağlar ya da kaldırır (PATCH /api/orders/:id `customerId`; kapanmış ve bekleyen satışta sunucu 409).
+ *   Bağlı müşterinin adı başlığın altında ve fişte (dili Türkçe olmayan mağazanın fişinde ayardan bağımsız; print.tsx).
+ * - Satır › Öbür renk ve ebatlar (KS16; KP-15b): ürünün grup kodu varsa satır penceresi aynı grubun satışta görünen ürünlerini
+ *   açar (GET /api/urunler/grup; nitelik, stok kodu ve fiyatıyla); seçilen ürün aramadan seçilmiş gibi satışa eklenir. Grupsuz
+ *   üründe düğme yok.
+ * - İşlemler › Müşteri ekranı (KS17; açık E): bu cihazdaki satışlar müşteri ekranına yansısın mı, hangisine (Kasa, Kasa 2);
+ *   kafedeki pencerenin mağaza sözüyle aynısı (MusteriEkraniPenceresi). Ekrandaki satışın adı şubenin dilinde; ekranın kendi
+ *   metinleri de (CustomerDisplayView, ayarın `dil` alanı). Ekranı yalnız ödeme alan yazar: öğe ona görünür.
  * - İşlemler › Beklet (KP-15b): satış sunucuda açık kalır, "Bekleyen satışlar"a girer, ekran boş yeni satışa geçer. Geri
  *   çağırma satışı bu ekrana alır; ekrandaki satışta ürün varsa aynı işlemde o bekler. İkisinde de geçişte okutulanlar `devir`le
  *   varılan satışa eklenir; tarayıcının geçmişinde satış değişir, yenisi eklenmez (Geri bekletilen satışı açmaz). Bekleyen
@@ -75,7 +91,7 @@ export default function PerakendeSatis() {
 
 /** Kuyruğun işi: okutulan kod ya da ürün; `satirId` verilirse o satırın adedi artar (uygun değilse yeni satır), `adet` kadar */
 type Is = { kod: string } | { urunId: string; satirId?: string; adet?: number };
-type Pencere = null | 'odeme' | 'indirim' | 'menu' | 'iptal' | 'yenidenac' | 'beklet' | 'bekleyenler';
+type Pencere = null | 'odeme' | 'indirim' | 'menu' | 'iptal' | 'yenidenac' | 'beklet' | 'bekleyenler' | 'musteri' | 'ekran';
 interface Secim {
   kod: string;
   matches: { id: string; name: string }[];
@@ -159,8 +175,10 @@ function Satis({ id }: { id: string }) {
   const [pencere, setPencere] = useState<Pencere>(null);
   const [satir, setSatir] = useState<{ id: string; kip: SatirKipi; adet?: number } | null>(null);
   const [secim, setSecim] = useState<Secim | null>(null);
+  /** Açık "öbür renk ve ebatlar" penceresi (KS16): satırdaki ürünün grubu */
+  const [grup, setGrup] = useState<GrupSecimi | null>(null);
   const [ara, setAra] = useState('');
-  const [sonuc, setSonuc] = useState<{ q: string; products: ProductDTO[]; more: boolean; hata?: boolean } | null>(null);
+  const [sonuc, setSonuc] = useState<{ q: string; products: ProductDTO[]; more: boolean; similarFrom?: number; stock?: Record<string, number>; hata?: boolean } | null>(null);
   const [secili, setSecili] = useState(0);
   const [bekleyen, setBekleyen] = useState(0);
   const [sonEklenen, setSonEklenen] = useState<string | null>(null);
@@ -179,7 +197,7 @@ function Satis({ id }: { id: string }) {
   /** Okutma ve aramada gelen ürünler: ürün listesi henüz yoksa satırın niteliği bunlardan */
   const onbellek = useRef(new Map<string, ProductDTO>());
   const kuyruk = useRef<Promise<void>>(Promise.resolve());
-  const [displayCode] = useDisplayCode();
+  const [displayCode, setDisplayCode] = useDisplayCode();
   const acik = order?.status === 'acik';
   const bekliyor = acik && !!order.bekletme;
   /**
@@ -202,8 +220,10 @@ function Satis({ id }: { id: string }) {
   const devamYarim = bekletmeKalkti && yarim?.id === order?.id;
   const baskaKasada = bekletmeKalkti && !devamYarim;
   const kilitli = bekliyor || bekletmeKalkti;
-  // Bekleyen ya da başka kasadaki satış müşteri ekranında durmaz (ekran karşılamaya döner)
-  useCustomerDisplay(boot, kilitli ? undefined : order, [], order ? t('perakende.no', { no: order.no }) : '');
+  // Bekleyen ya da başka kasadaki satış müşteri ekranında durmaz (ekran karşılamaya döner). Satışın müşteri ekranındaki adı
+  // şubenin dilinde (KS17; kasiyerin cihazında seçtiği dilde değil); ekran bu ekranın durumundaki adla yansır: İşlemler ›
+  // Müşteri ekranı açınca ya da ekranı değiştirince o satışta yansımaya başlar
+  useCustomerDisplay(boot, kilitli ? undefined : order, [], order ? cevir(fisDili(boot.profil), 'perakende.no', { no: order.no }) : '', displayCode);
   useEffect(() => {
     if (kilitli) sendDisplay(displayCode, { kind: 'idle' });
   }, [kilitli, displayCode]);
@@ -217,6 +237,9 @@ function Satis({ id }: { id: string }) {
   const guncel = () => qc.getQueryData<OrderDTO>(['order', id]);
 
   const editable = !REMOTE && !!order && acik && !kilitli && order.source !== 'laffogato' && can('siparis.al');
+  // Satış düzenlenemez olduysa (başka kasada bekletildi, kapandı) açık "öbür renk ve ebatlar" penceresi kapanır: satış yeniden
+  // açılınca bayat pencere geri gelmez
+  if (grup && !editable) setGrup(null);
   // Okuyucu satış açıkken; ödeme sonucunda (satış kapandı, pencere açık) da: okutma yeni satışı açar. Yeni satışa geçerken
   // (eski satışta `geciyor`, yeni satış yüklenirken `devir` onu bekler) açık kalır: okutma kaybolmaz. Bekleyen ya da başka
   // kasadaki satışta da dinler: ürün eklenmez, kasiyer uyarılır
@@ -290,6 +313,12 @@ function Satis({ id }: { id: string }) {
 
   const bulunamadi = (kod: string) => {
     uyar();
+    // Ürün olmayan kod satış fişinin iade koduysa (KS21; KP-19/5): iade yetkisi olan kasiyere "İadeye git" (İade bu kodla
+    // aranmış açılır, "Satışa dön" bu satışa döner). Yetkisiz kasiyerde ve bozuk kodda bulunamayan ürün uyarısı
+    if (iadeVar && fisKoduCoz(kod).durum === 'gecerli') {
+      toast.warn(t('perakende.fisKodu'), { action: { label: t('perakende.iadeyeGit'), run: () => navigate('/iade', { state: iadeDurumu(id, kod) }) } });
+      return;
+    }
     toast.warn(t('perakende.bulunamadi', { kod }), {
       action: {
         label: t('perakende.aramadaAc'),
@@ -463,11 +492,11 @@ function Satis({ id }: { id: string }) {
       return;
     }
     const zaman = setTimeout(() => {
-      get<{ products: ProductDTO[]; more: boolean }>(`/urunler/ara?q=${encodeURIComponent(q)}&limit=20`).then(
+      get<{ products: ProductDTO[]; more: boolean; similarFrom?: number; stock?: Record<string, number> }>(`/urunler/ara?q=${encodeURIComponent(q)}&limit=20`).then(
         (r) => {
           if (no !== aramaNo.current) return;
           for (const p of r.products) onbellek.current.set(p.id, p);
-          setSonuc({ q, products: r.products, more: r.more });
+          setSonuc({ q, products: r.products, more: r.more, similarFrom: r.similarFrom, stock: r.stock });
           setSecili(0);
         },
         () => {
@@ -538,7 +567,16 @@ function Satis({ id }: { id: string }) {
   };
   const fisYazdir = async () => {
     const res = acik ? await act(() => post<OrderDTO>(`/orders/${order.id}/bill`)) : order;
-    if (res) printNow(<BillReceipt order={res} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} />);
+    if (!res) return;
+    // Başka günün satışı (Siparişler'den açılan kapanmış satış): o günün eğitim işareti, fişin damgası (`satisGunuIsareti`)
+    let trainingDay: boolean | undefined;
+    try {
+      trainingDay = await satisGunuIsareti(boot, res);
+    } catch (e) {
+      toast.err(errorMessage(e));
+      return;
+    }
+    printNow(<BillReceipt order={res} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} trainingDay={trainingDay} />);
   };
   /**
    * Yanıtı hata olan bekletme ve geri çağırma: ileti, ekrandaki satış ve liste güncel hâline döner (yanıt alınamadıysa da:
@@ -651,10 +689,13 @@ function Satis({ id }: { id: string }) {
     }
     azaltIstegi(it, it.qty - n);
   };
-  /** Azaltma kalemin iptalidir; kimlik onayla yinelenen istekte de aynı (onay isteyen ilk deneme kimliği harcamaz) */
+  /**
+   * Azaltma kalemin iptalidir; kimlik onayla yinelenen istekte de aynı (onay isteyen ilk deneme kimliği harcamaz). Kayda
+   * geçen neden şubenin dilinde (raporlarda görünür), kasiyerin seçtiği ekran dilinde değil
+   */
   const azaltIstegi = (it: OrderItemDTO, qty: number) => {
     const istek = newRequestId();
-    void act((pin) => kimlikli(() => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/void`, { qty, reason: t('perakende.azaltNedeni'), istek, approverPin: pin })));
+    void act((pin) => kimlikli(() => post<OrderDTO>(`/orders/${order.id}/items/${it.id}/void`, { qty, reason: cevir(fisDili(boot.profil), 'perakende.azaltNedeni'), istek, approverPin: pin })));
   };
   const azalt = (it: OrderItemDTO) => {
     if (it.qty - it.paidQty <= 1) return setSatir({ id: it.id, kip: 'sil', adet: 1 });
@@ -689,6 +730,16 @@ function Satis({ id }: { id: string }) {
           )}
         </div>
         <div className="mt-0.5 truncate text-xs text-muted">{joinMeta([order.waiterName, fmtTime(order.openedAt), adet > 0 && t('perakende.urunSayisi', { sayi: adet })])}</div>
+        {/* Satışa bağlı müşteri (KS15): adı kendi satırında, dar sütunda kırpılır; ekran okuyucuya "Müşteri: ad" */}
+        {order.customer && (
+          <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs font-medium text-ink-2">
+            <UserRound aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="sr-only">{t('perakende.musteriAdi', { ad: order.customer.name })}</span>
+            <span aria-hidden="true" className="min-w-0 truncate">
+              {order.customer.name}
+            </span>
+          </div>
+        )}
       </div>
       {editable && (
         // Geniş ekranda simge ve yazı; dikey tablette yalnız simge (yazı ekran okuyucuya), telefonda yalnız ekran okuyucuya
@@ -726,7 +777,8 @@ function Satis({ id }: { id: string }) {
         label={t('perakende.ara')}
         placeholder={t('perakende.araIpucu')}
         onKeyDown={(e) => {
-          const liste = sonuc && sonuc.q === ara.trim() ? sonuc.products : [];
+          // Ok tuşları ve Enter yalnız kesin sonuçlarda: kesin sonuç yokken Enter hiçbir şey eklemez, benzer dokunarak seçilir
+          const liste = sonuc && sonuc.q === ara.trim() ? aramaBolumleri(sonuc).kesin : [];
           if (e.key === 'ArrowDown' && liste.length) {
             e.preventDefault();
             setSecili((i) => Math.min(liste.length - 1, i + 1));
@@ -735,7 +787,7 @@ function Satis({ id }: { id: string }) {
             setSecili((i) => Math.max(0, i - 1));
           } else if (e.key === 'Enter' && !e.repeat) {
             e.preventDefault();
-            const p = liste[secili];
+            const p = enterUrunu(liste, secili);
             if (p) sec(p);
           }
         }}
@@ -748,33 +800,34 @@ function Satis({ id }: { id: string }) {
             <p role="alert" className="px-3 py-3 text-sm text-[var(--admin-danger-ink)]">
               {t('perakende.aramaHata')}
             </p>
-          ) : sonuc.products.length === 0 ? (
-            <p className="px-3 py-3 text-sm text-muted">{t('perakende.aramaYok', { ara: sonuc.q })}</p>
           ) : (
-            <ul aria-label={t('perakende.sonuclar')} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
-              {sonuc.products.map((p, i) => {
-                const ozet = joinMeta([niteliklerOzeti(p.attributes) || null, p.sku, p.barcode]);
-                return (
-                  <li key={p.id} className="min-w-0">
-                    <button
-                      type="button"
-                      aria-current={i === secili || undefined}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => sec(p)}
-                      className={cn('flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors duration-150 hover:bg-hover active:bg-press', i === secili && 'bg-hover')}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{p.name}</span>
-                        {ozet && <span className="block truncate text-xs text-muted">{ozet}</span>}
-                      </span>
-                      {!p.active && <Badge tone="red">{t('perakende.tukendi')}</Badge>}
-                      <span className="tabular shrink-0 text-sm font-semibold">{tl(p.price)}</span>
-                    </button>
-                  </li>
-                );
-              })}
-              {sonuc.more && <li className="px-3 py-2 text-xs text-muted">{t('perakende.dahaFazla')}</li>}
-            </ul>
+            (() => {
+              // Kesin sonuçlar önde; Türkçe ↔ İngilizce karşılıklar ve yazım hatası benzerleri "Benzer" başlığının altında
+              const { kesin, benzer } = aramaBolumleri(sonuc);
+              // Stok adedi (KS35): sunucu yalnız gösterilecekken verir (ayar açık, kör sayım yok, ürün stoklu)
+              const sonucSatiri = (p: ProductDTO, secik: boolean) => <AramaSonucSatiri key={p.id} p={p} secik={secik} adet={sonuc.stock?.[p.id]} onSec={sec} />;
+              return (
+                <>
+                  {kesin.length === 0 && <p className="px-3 py-3 text-sm text-muted">{t('perakende.aramaYok', { ara: sonuc.q })}</p>}
+                  {kesin.length > 0 && (
+                    <ul aria-label={t('perakende.sonuclar')} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+                      {kesin.map((p, i) => sonucSatiri(p, i === secili))}
+                    </ul>
+                  )}
+                  {benzer.length > 0 && (
+                    <section aria-labelledby="perakende-benzer">
+                      <h3 id="perakende-benzer" className="px-3 pt-2 pb-1 text-xs font-semibold text-muted">
+                        {t('perakende.benzer')}
+                      </h3>
+                      <ul aria-labelledby="perakende-benzer" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+                        {benzer.map((p) => sonucSatiri(p, false))}
+                      </ul>
+                    </section>
+                  )}
+                  {sonuc.more && <p className="px-3 py-2 text-xs text-muted">{t('perakende.dahaFazla')}</p>}
+                </>
+              );
+            })()
           )}
         </div>
       )}
@@ -798,6 +851,8 @@ function Satis({ id }: { id: string }) {
             const nitelik = niteliklerOzeti(p?.attributes) || null;
             const degisir = editable && !it.complimentary && it.qty - it.paidQty > 0;
             const tutar = satirTutari(it);
+            // Dar ekranda ad ve özet kısalır; tamamı imleç üstüne gelince görünür (e2e kırpılan etiket denetimi)
+            const satirOzeti = joinMeta([nitelik, p?.sku, birim ? t('perakende.birimFiyat', { fiyat: tl(it.unitPrice), birim }) : tl(it.unitPrice), it.discount > 0 && t('perakende.indirimli', { tutar: tl(it.discount) })]);
             return (
               <li
                 key={it.id}
@@ -814,9 +869,11 @@ function Satis({ id }: { id: string }) {
                   onClick={() => setSatir({ id: it.id, kip: 'ana' })}
                   className="col-span-2 min-h-11 min-w-0 rounded-lg text-left disabled:cursor-default @md:col-span-1"
                 >
-                  <span className="block truncate text-[15px] font-medium">{it.name}</span>
-                  <span className="block truncate text-xs text-muted">
-                    {joinMeta([nitelik, p?.sku, birim ? t('perakende.birimFiyat', { fiyat: tl(it.unitPrice), birim }) : tl(it.unitPrice), it.discount > 0 && t('perakende.indirimli', { tutar: tl(it.discount) })])}
+                  <span className="block truncate text-[15px] font-medium" title={it.name}>
+                    {it.name}
+                  </span>
+                  <span className="block truncate text-xs text-muted" title={satirOzeti}>
+                    {satirOzeti}
                   </span>
                 </button>
                 {degisir ? (
@@ -908,16 +965,39 @@ function Satis({ id }: { id: string }) {
 
   const menu: { key: string; icon: React.ReactNode; label: string; hint?: string; run: () => void; show: boolean; danger?: boolean }[] = [
     { key: 'indirim', icon: <Percent />, label: order.discountType ? t('perakende.satisIndiriminiDegistir') : t('perakende.satisIndirimi'), run: () => setPencere('indirim'), show: editable && indirimYetkisi && kalemVar },
+    {
+      key: 'musteri',
+      icon: <UserRound />,
+      label: order.customer ? t('perakende.musteriDegistir') : t('perakende.musteriSec'),
+      hint: order.customer ? order.customer.name : t('perakende.musteriIpucu'),
+      run: () => setPencere('musteri'),
+      show: editable,
+    },
     { key: 'beklet', icon: <CirclePause />, label: t('perakende.beklet'), hint: t('perakende.bekletIpucu'), run: () => setPencere('beklet'), show: editable && kalemVar && bekletmeEngeli(order) === null },
     { key: 'yeni', icon: <Plus />, label: t('perakende.yeniSatis'), run: () => void yeniSatis(), show: (bekliyor || devamYarim) && bekletmeVar },
     { key: 'fis', icon: <Printer />, label: t('perakende.fisYazdir'), run: () => void fisYazdir(), show: kalemVar && !kilitli },
     { key: 'kapat', icon: <CircleDollarSign />, label: t('perakende.kapat'), hint: t('perakende.kapatIpucu'), run: sifirKapat, show: sifirKapanis },
     { key: 'odemeler', icon: <Wallet />, label: t('perakende.alinanOdemeler'), hint: t('perakende.alinanOdemelerIpucu'), run: () => setPencere('odeme'), show: odemeGirisi },
     { key: 'yenidenac', icon: <RotateCcw />, label: t('perakende.yenidenAc'), hint: t('perakende.yenidenAcIpucu'), run: () => setPencere('yenidenac'), show: order.status === 'kapali' },
-    { key: 'iade', icon: <Undo2 />, label: t('perakende.iade'), hint: t('perakende.iadeIpucu'), run: () => navigate('/iade', { state: { satis: order.id } }), show: iadeVar },
+    { key: 'iade', icon: <Undo2 />, label: t('perakende.iade'), hint: t('perakende.iadeIpucu'), run: () => navigate('/iade', { state: iadeDurumu(order.id) }), show: iadeVar },
+    // Müşteri ekranı (KS17): cihazın ayarı, satışın durumuna bakmaz. Ekranı yalnız ödeme alan yazabildiğinden (sunucu) ona görünür
+    {
+      key: 'ekran',
+      icon: <MonitorUp />,
+      label: displayCode ? t('perakende.musteriEkraniAcik') : t('perakende.musteriEkrani'),
+      hint: t('perakende.musteriEkraniIpucu'),
+      run: () => setPencere('ekran'),
+      show: !REMOTE && odemeAlir,
+    },
     { key: 'iptal', icon: <Ban />, label: t('perakende.iptalEt'), hint: t('perakende.iptalIpucu'), run: () => setPencere('iptal'), show: editable && order.paid === 0, danger: true },
   ];
   const seciliSatir = satir ? (order.items.find((i) => i.id === satir.id && !i.voided) ?? null) : null;
+  const seciliUrun = seciliSatir ? urunu(seciliSatir.productId) : undefined;
+  // Pencereyi açan düğme (satır penceresinde) sökülmüştür, odak geri verilemez: klavyeyle gezen satırlardaki yerini yitirmesin
+  const grupKapat = () => {
+    setGrup(null);
+    setTimeout(() => satirlarRef.current?.focus({ preventScroll: true }), 0);
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -979,9 +1059,9 @@ function Satis({ id }: { id: string }) {
                 <span aria-hidden="true" className={cn('grid size-9 shrink-0 place-items-center rounded-lg [&>svg]:size-[18px]', m.danger ? 'bg-[var(--admin-danger-soft)]' : 'bg-surface-3 text-ink-2')}>
                   {m.icon}
                 </span>
-                <span>
+                <span className="min-w-0">
                   <span className="block text-sm font-medium">{m.label}</span>
-                  {m.hint && <span className="block text-xs text-muted">{m.hint}</span>}
+                  {m.hint && <span className="block text-xs text-muted [overflow-wrap:anywhere]">{m.hint}</span>}
                 </span>
               </button>
             ))}
@@ -1014,6 +1094,9 @@ function Satis({ id }: { id: string }) {
           setPencere(null);
         }}
       />
+      {/* Her açılışta baştan (arama ve yeni müşteri formu eski değerleriyle açılmaz): pencere kapanınca sökülür */}
+      {pencere === 'musteri' && <CustomerModal order={order} open onClose={() => setPencere(null)} act={act} />}
+      <MusteriEkraniPenceresi open={pencere === 'ekran'} onClose={() => setPencere(null)} code={displayCode} onCode={setDisplayCode} />
       <BekletPenceresi open={pencere === 'beklet'} onClose={() => setPencere(null)} mesgul={mesgul} onBeklet={beklet} />
       <BekleyenSatislar
         open={pencere === 'bekleyenler'}
@@ -1026,7 +1109,32 @@ function Satis({ id }: { id: string }) {
         mesgul={mesgul}
         onGeriCagir={geriCagir}
       />
-      <SatirPenceresi order={order} item={seciliSatir} kip={satir?.kip ?? 'ana'} silAdet={satir?.adet} onClose={() => setSatir(null)} act={act} kimlikli={kimlikli} />
+      <SatirPenceresi
+        order={order}
+        item={seciliSatir}
+        kip={satir?.kip ?? 'ana'}
+        silAdet={satir?.adet}
+        onClose={() => setSatir(null)}
+        act={act}
+        kimlikli={kimlikli}
+        onGrup={
+          seciliUrun?.groupCode
+            ? () => {
+                setSatir(null);
+                setGrup({ kod: seciliUrun.groupCode!, urunId: seciliUrun.id, ad: seciliSatir?.name ?? seciliUrun.name });
+              }
+            : undefined
+        }
+      />
+      <GrupPenceresi
+        grup={grup}
+        onClose={() => grupKapat()}
+        onSec={(p) => {
+          onbellek.current.set(p.id, p);
+          grupKapat();
+          sira({ urunId: p.id });
+        }}
+      />
       <Modal open={!!secim} onClose={() => setSecim(null)} title={t('perakende.secBaslik')} subtitle={secim ? t('perakende.secAlt', { kod: secim.kod }) : undefined} size="sm">
         <ul className="grid gap-1 p-3">
           {secim?.matches.map((m) => {

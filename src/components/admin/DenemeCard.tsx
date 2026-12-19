@@ -3,7 +3,7 @@ import { kapiAcik } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, FlaskConical, KeyRound, Rocket } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { type AcilisDurumDTO, DOGRULAMA_BEKLIYOR, ILK_PERSONEL_ETIKETI, type IlkPersonelOzetiDTO } from '@shared/acilis';
+import { type AcilisDurumDTO, type IlkPersonelOzetiDTO, type IlkPersonelRolu } from '@shared/acilis';
 import type { DayRangeDTO, DenemeStatusDTO } from '@shared/types';
 import { ACILIS_KEY, type AcikDurum, AdimFooter, adimBasligi, GirisAdimi, type Kimlik, SubeAdimi, useAcilis } from './AcilisAdimlari';
 import { Button } from '@/components/ui/Button';
@@ -13,15 +13,21 @@ import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
+import { type Dil, type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
 import { Badge, Card } from './ui';
 
 const n = (v: number) => v.toLocaleString('tr-TR');
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6);
 const dayMonth = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
-const fmtDay = (date: string) => dayMonth.format(new Date(`${date}T12:00:00Z`));
-/** "3 gün (14 Kasım – 16 Kasım)" */
-const rangeText = (r: DayRangeDTO) => `${n(r.days)} gün` + (r.from && r.to ? (r.from === r.to ? ` (${fmtDay(r.from)})` : ` (${fmtDay(r.from)} – ${fmtDay(r.to)})`) : '');
+const dayMonthEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
+const fmtDay = (date: string, dil: Dil) => (dil === 'en' ? dayMonthEn : dayMonth).format(new Date(`${date}T12:00:00Z`));
+type Ceviri = (k: DilAnahtari, d?: Record<string, string | number>) => string;
+/** "3 gün (14 Kasım – 16 Kasım)"; İngilizcede "3 days (14 November – 16 November)" (KS34) */
+const rangeText = (r: DayRangeDTO, t: Ceviri, dil: Dil) =>
+  t(r.days === 1 ? 'deneme.gunSayisiBir' : 'deneme.gunSayisi', { sayi: n(r.days) }) + (r.from && r.to ? (r.from === r.to ? ` (${fmtDay(r.from, dil)})` : ` (${fmtDay(r.from, dil)} – ${fmtDay(r.to, dil)})`) : '');
+/** İlk personelin rolü ("Patron", "Müdür", "Barista"; shared/acilis.ts ILK_PERSONEL_ETIKETI) sözlükten */
+const rolAdi = (t: Ceviri, rol: IlkPersonelRolu) => t(`deneme.rol.${rol}`);
 
 /**
  * Yönetim › Ayarlar ve yedek › Deneme modu (yalnız patron). Yeni kurulum deneme modunda açılır: satışlar eğitimdir.
@@ -31,6 +37,7 @@ const rangeText = (r: DayRangeDTO) => `${n(r.days)} gün` + (r.from && r.to ? (r
  * (bugünden önceki gerçek görünen günler isteğe bağlı silinir).
  */
 export function DenemeCard() {
+  const t = useT();
   const status = useQuery({ queryKey: ['admin', 'deneme'], queryFn: () => get<DenemeStatusDTO>('/admin/deneme') });
   const [open, setOpen] = useState(false);
   // İlk personelin sonucu pencerede (kim yeni PIN'iyle girer, kim atlandı): gerçek kullanım başlayınca kart kalkar ama
@@ -58,28 +65,30 @@ export function DenemeCard() {
         <Card
           title={
             <span className="inline-flex flex-wrap items-center gap-2">
-              Deneme modu <Badge tone="info">Açık</Badge>
+              {`${t('ayarlar.deneme.baslik')} `}<Badge tone="info">{t('ayarlar.deneme.acik')}</Badge>
             </span>
           }
-          subtitle={kapiAcik('masa', profil) ? 'Kafede her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz' : 'Mağazada her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz'}
+          subtitle={kapiAcik('masa', profil) ? t('ayarlar.deneme.altBaslikKafe') : t('ayarlar.deneme.altBaslik')}
         >
           <div className="grid gap-3 text-sm">
             <p className="text-ink-2">
-              Deneme sırasında açılan adisyonlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {kapiAcik('yazarkasa', profil) ? 'yazarkasa eğitim simülatöründedir, ' : ''}giriş ekranında örnek PIN’ler durur. Denemeniz bitince
-              aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kapiAcik('masa', profil) ? 'menü, personel, masalar, ayarlar' : 'menü, personel, ayarlar'}) kalır.
+              {parcala(t('ayarlar.deneme.not'), {
+                yazarkasa: kapiAcik('yazarkasa', profil) ? t('ayarlar.deneme.yazarkasa') : '',
+                kurulum: kapiAcik('masa', profil) ? t('ayarlar.deneme.kurulumMasa') : t('ayarlar.deneme.kurulum'),
+              })}
             </p>
             <p className="tabular text-[13px] text-muted">
-              Şu ana kadar: {n(c.orders)} adisyon, {n(c.payments)} ödeme, {n(c.days)} gün
+              {parcala(t('ayarlar.deneme.sayac'), { adisyon: n(c.orders), odeme: n(c.payments), gun: n(c.days) })}
             </p>
             {d.dayOpen && (
-              <Notice tone="warn" title="Açık bir gün var">
-                Önce Kasa’dan gün sonunu alın, sonra denemeyi bitirin
+              <Notice tone="warn" title={t('ayarlar.deneme.gunAcik')}>
+                {t('ayarlar.deneme.gunAcikNot')}
               </Notice>
             )}
             <div>
               {/* Telefonda etiket kartın eninden uzun: alt satıra iner, düğme karttan taşmaz */}
               <Button variant="primary" wrap className="max-w-full" icon={<Rocket className="size-4" />} disabled={blocked} onClick={() => setOpen(true)}>
-                Denemeyi bitir, gerçek kullanıma başla
+                {t('ayarlar.deneme.bitir')}
               </Button>
             </div>
           </div>
@@ -95,26 +104,26 @@ export function DenemeCard() {
  * "Geçişi tamamla" deneme günlerini siler; gerçek günler kalır (pencerede seçenek)
  */
 function FinalizeCard({ status, onOpen }: { status: DenemeStatusDTO; onOpen: () => void }) {
+  const t = useT();
   return (
-    <Card title="Gerçek kullanıma geçiş tamamlanmadı" subtitle="Gün açmadan önce geçişi tamamlayın">
+    <Card title={t('ayarlar.deneme.gecisBaslik')} subtitle={t('ayarlar.deneme.gecisAltBaslik')}>
       <div className="grid gap-3 text-sm">
         <p className="text-ink-2">
-          Deneme modu kapanmış ama “gerçek kullanıma başla” adımı yapılmamış. Geçişi tamamlayınca deneme günleri silinir, başlangıç kaydedilir, örnek PIN’li hesaplar kapanır. Ne
-          silineceğini açılan pencere tek tek yazar; önce yedek alınır.
+          {t('ayarlar.deneme.gecisNot')}
         </p>
         {status.samplePinUsers.length > 0 && (
-          <Notice tone="warn" title="Örnek PIN’li hesaplar açık">
+          <Notice tone="warn" title={t('ayarlar.deneme.ornekPin')}>
             {status.samplePinUsers.map((u) => u.name).join(', ')}
           </Notice>
         )}
         {status.dayOpen && (
-          <Notice tone="warn" title="Açık bir gün var">
-            Önce Kasa’dan gün sonunu alın, sonra geçişi tamamlayın
+          <Notice tone="warn" title={t('ayarlar.deneme.gunAcik')}>
+            {t('ayarlar.deneme.gecisGunAcikNot')}
           </Notice>
         )}
         <div>
           <Button variant="primary" icon={<Rocket className="size-4" />} disabled={status.dayOpen} onClick={onOpen}>
-            Geçişi tamamla
+            {t('ayarlar.deneme.gecisTamamla')}
           </Button>
         </div>
       </div>
@@ -127,6 +136,7 @@ function FinalizeCard({ status, onOpen }: { status: DenemeStatusDTO; onOpen: () 
  * bitirilebiliyorsa kartla aynı pencereyi açar. Açık gün ya da deneme dışı kapanmış gün varsa ne yapılacağını söyler
  */
 export function DenemeFinishLauncher({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const status = useQuery({ queryKey: ['admin', 'deneme'], queryFn: () => get<DenemeStatusDTO>('/admin/deneme') });
   const d = status.data;
   // Denemeyi bu pencere bitirdi ve ilk personelin sonucunu gösteriyor: durum yenilenince ("gerçek kullanım başlamış")
@@ -134,8 +144,8 @@ export function DenemeFinishLauncher({ onClose }: { onClose: () => void }) {
   const [bitti, setBitti] = useState(false);
   // Şerit iki durumda da bu pencereyi açar: deneme sürüyorsa "denemeyi bitirin", deneme kapanmış ama geçiş yarımsa
   // "geçişi tamamlayın" (kartlardaki uyarıyla aynı söz; e2e/flows.mjs deneme şeridinin metnini bekler)
-  const dayOpenText = d?.deneme ? 'Önce Kasa’dan gün sonunu alın, sonra denemeyi bitirin' : 'Önce Kasa’dan gün sonunu alın, sonra geçişi tamamlayın';
-  const blocked = !d || bitti ? null : d.liveSince != null ? 'Gerçek kullanım zaten başlamış' : d.dayOpen ? dayOpenText : null;
+  const dayOpenText = d?.deneme ? t('ayarlar.deneme.gunAcikNot') : t('ayarlar.deneme.gecisGunAcikNot');
+  const blocked = !d || bitti ? null : d.liveSince != null ? t('deneme.zatenBasladi') : d.dayOpen ? dayOpenText : null;
   useEffect(() => {
     if (status.isError) {
       toast.err(errorMessage(status.error));
@@ -157,6 +167,7 @@ export function DenemeFinishLauncher({ onClose }: { onClose: () => void }) {
  * (`onBitti`): gerçek kullanım başlayınca durum yenilenir, kart ve şerit kalkar; pencereyi açan onu Tamam'a dek tutar
  */
 function FinishDialog({ status, onClose, onBitti }: { status: DenemeStatusDTO; onClose: () => void; onBitti: () => void }) {
+  const t = useT();
   const qc = useQueryClient();
   // ladmin'den gelen ilk personel: bitince sonuç pencerede (işlenen ve atlanan kişiler)
   const [sonuc, setSonuc] = useState<IlkPersonelOzetiDTO | null>(null);
@@ -177,14 +188,14 @@ function FinishDialog({ status, onClose, onBitti }: { status: DenemeStatusDTO; o
   const yukleniyor = !status.finalizeOnly && acilis.isPending;
   const acik = !status.finalizeOnly && acilis.data?.gerekli ? acilis.data : null;
   const adim = yukleniyor ? 'yukleniyor' : acik && (girise || acik.adim === 'giris') ? 'giris' : acik?.adim === 'sube' ? 'sube' : 'pin';
-  const pinBasligi = status.finalizeOnly ? 'Gerçek kullanıma geçişi tamamla' : acik?.adim === 'hazir' && acik.sube ? `Gerçek kullanıma başla · ${acik.sube.ad}` : 'Gerçek kullanıma başla';
+  const pinBasligi = status.finalizeOnly ? t('deneme.baslik.gecis') : acik?.adim === 'hazir' && acik.sube ? t('deneme.baslik.baslaSube', { sube: acik.sube.ad }) : t('deneme.baslik.basla');
   const baslik = sonuc
-    ? { title: 'Gerçek kullanım başladı', subtitle: 'Yönetim konsolundan gelen ilk personel' }
+    ? { title: t('deneme.basladi'), subtitle: t('deneme.ilkPersonel') }
     : adim === 'giris' || adim === 'sube'
       ? adimBasligi({ ...acik!, adim }, 3)
       : adim === 'yukleniyor'
-        ? { title: 'Gerçek kullanıma başla', subtitle: 'Kasanın durumu soruluyor' }
-        : { title: pinBasligi, subtitle: pinBaslik?.subtitle ?? 'Bu işlem geri alınmaz; öncesinde yedek alınır' };
+        ? { title: t('deneme.baslik.basla'), subtitle: t('deneme.durumSoruluyor') }
+        : { title: pinBasligi, subtitle: pinBaslik?.subtitle ?? t('deneme.geriAlinmaz') };
   return (
     <Modal open persistent onClose={() => !busy && onClose()} title={baslik.title} subtitle={baslik.subtitle} footer={<div ref={setFooterEl} />}>
       {sonuc ? (
@@ -242,6 +253,8 @@ function PinAdimi({
   onBagla: () => void;
   onLadminGerekli: () => void;
 }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   // Mağaza ve yurt dışı şubede masa planı, istasyon ve QR yok (KP-12): kalacaklar listesi onları saymaz
   const profil = useProfil();
@@ -271,9 +284,9 @@ function PinAdimi({
       : trial;
   const needNew = status.mustChangeOwnPin;
   const showNew = needNew || kendiPin;
-  const newError = !showNew || (!needNew && !newPin) ? null : !/^\d{4,6}$/.test(newPin) ? 'Yeni PIN 4–6 hane rakam' : newPin === pin ? 'Yeni PIN eskisinden farklı olmalı' : null;
-  const repeatError = newPin && newPin2 !== newPin ? 'İki PIN aynı değil' : null;
-  const pinError = /^\d{4,6}$/.test(pin) ? null : 'Şu anki PIN’inizi yazın';
+  const newError = !showNew || (!needNew && !newPin) ? null : !/^\d{4,6}$/.test(newPin) ? t('deneme.pin.bicim') : newPin === pin ? t('deneme.pin.ayni') : null;
+  const repeatError = newPin && newPin2 !== newPin ? t('deneme.pin.eslesmiyor') : null;
+  const pinError = /^\d{4,6}$/.test(pin) ? null : t('deneme.pin.simdiki');
 
   const submit = async () => {
     setTried(true);
@@ -285,9 +298,9 @@ function PinAdimi({
         ...(showNew && newPin ? { newPin } : {}),
         ...(finalize && early && purgeReal ? { purgeReal: true } : {}),
       });
-      const done = r.finalized ? (r.purged?.days ? `Geçiş tamamlandı: ${n(r.purged.days)} deneme günü silindi` : 'Geçiş tamamlandı') : 'Gerçek kullanım başladı';
-      if (r.already) toast.info('Gerçek kullanım zaten başlamış; hiçbir şey silinmedi');
-      else toast.ok(r.closedUsers.length ? `${done}. Örnek PIN’li hesaplar kapatıldı: ${r.closedUsers.join(', ')}` : done);
+      const done = r.finalized ? (r.purged?.days ? t('deneme.bitti.gecisSilindi', { sayi: n(r.purged.days) }) : t('deneme.bitti.gecis')) : t('deneme.basladi');
+      if (r.already) toast.info(t('deneme.bitti.zaten'));
+      else toast.ok(r.closedUsers.length ? t('deneme.bitti.kapatildi', { sonuc: done, kisiler: r.closedUsers.join(', ') }) : done);
       // İlk personel işlendiyse pencere kim geçti, kim atlandı söyler; yoksa bugünkü gibi kapanır
       if (r.ilkPersonel) onSonuc(r.ilkPersonel);
       else onClose();
@@ -302,7 +315,7 @@ function PinAdimi({
   };
 
   const restarting = acik?.adim === 'hazir' && acik.yenidenBasliyor;
-  const altYazi = `${acik?.adim === 'hazir' ? 'Adım 3 / 3 · ' : ''}${finalize && gone && gone.days === 0 ? 'Hiçbir kayıt silinmez; öncesinde yedek alınır' : 'Bu işlem geri alınmaz; öncesinde yedek alınır'}`;
+  const altYazi = `${acik?.adim === 'hazir' ? t('deneme.adim3') : ''}${finalize && gone && gone.days === 0 ? t('deneme.hicbirSilinmez') : t('deneme.geriAlinmaz')}`;
   useEffect(() => {
     onBaslik({ subtitle: altYazi });
   }, [altYazi, onBaslik]);
@@ -311,158 +324,144 @@ function PinAdimi({
       <AdimFooter el={footerEl}>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" disabled={busy} onClick={onClose}>
-            Vazgeç
+            {t('ui.vazgec')}
           </Button>
           <Button variant="danger" loading={busy} disabled={restarting} icon={<Rocket className="size-4" />} onClick={() => void submit()}>
-            {finalize ? 'Geçişi tamamla' : 'Denemeyi bitir'}
+            {finalize ? t('ayarlar.deneme.gecisTamamla') : t('deneme.bitir')}
           </Button>
         </div>
       </AdimFooter>
       <div className="grid gap-4 px-5 py-4 text-sm sm:px-6">
         {acik?.adim === 'hazir' && acik.sube && (
-          <Notice tone="success" icon={<Check />} title={`Şube bağlandı: ${acik.sube.ad}`}>
-            {acik.kisi ? `${acik.kisi} hesabıyla. ` : ''}Bağlantı bilgileri kasaya yazıldı.
+          <Notice tone="success" icon={<Check />} title={t('deneme.subeBaglandi', { sube: acik.sube.ad })}>
+            {acik.kisi ? t('deneme.baglandiKisi', { kisi: acik.kisi }) : t('deneme.baglandi')}
           </Notice>
         )}
         {restarting && (
-          <Notice tone="info" role="status" title="AsilPOS yeni bağlantılarla yeniden başlıyor">
-            Birkaç saniye sürer; bitince düğme açılır
+          <Notice tone="info" role="status" title={t('deneme.yenidenBasliyor')}>
+            {t('deneme.yenidenBasliyorNot')}
           </Notice>
         )}
         {acik?.adim === 'bekliyor' && (
           <Notice
             tone="warn"
-            title={`${DOGRULAMA_BEKLIYOR.charAt(0).toUpperCase()}${DOGRULAMA_BEKLIYOR.slice(1)}`}
+            title={t('deneme.dogrulamaBekliyor')}
             action={
               <Button size="sm" variant="soft" onClick={onBagla}>
-                Şimdi bağla
+                {t('deneme.simdiBagla')}
               </Button>
             }
           >
-            İnternet yokken sonraya bıraktınız. Kasa açılır; internet gelince üstteki şeritten şubeye bağlayın
+            {t('deneme.sonrayaBirakildi')}
           </Notice>
         )}
         {ilk && ilk.length > 0 && (
           <section>
-            <h3 className="font-semibold">Yönetim konsolundan gelen ilk personel</h3>
+            <h3 className="font-semibold">{t('deneme.ilkPersonel')}</h3>
             <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
               {ilk.map((k) => (
                 <li key={k.rol}>
-                  {ILK_PERSONEL_ETIKETI[k.rol]}: <b className="font-semibold text-ink">{k.ad}</b>
+                  {rolAdi(t, k.rol)}: <b className="font-semibold text-ink">{k.ad}</b>
                 </li>
               ))}
             </ul>
-            <p className="mt-1.5 text-[13px] text-muted">PIN’leri Yönetim konsolunda girildiği gibi geçerli olur; kasada PIN’i elle değiştirilmiş hesap korunur.</p>
+            <p className="mt-1.5 text-[13px] text-muted">{t('deneme.ilkPersonelNot')}</p>
           </section>
         )}
         {acik?.adim === 'hazir' && acik.ilkPersonelAtlanan && acik.ilkPersonelAtlanan.length > 0 && (
-          <Notice tone="warn" title="Kasaya inmeyen kişiler">
-            {acik.ilkPersonelAtlanan.map((a) => `${ILK_PERSONEL_ETIKETI[a.rol]} (${a.ad}): ${a.neden}`).join('. ')}. PIN’lerini Yönetim › Personel’den verin
+          <Notice tone="warn" title={t('deneme.inmeyenler')}>
+            {t('deneme.inmeyenlerNot', { liste: acik.ilkPersonelAtlanan.map((a) => `${rolAdi(t, a.rol)} (${a.ad}): ${a.neden}`).join('. ') })}
           </Notice>
         )}
         {finalize ? (
           <>
             <section>
-              <h3 className="font-semibold">Silinecek günler</h3>
+              <h3 className="font-semibold">{t('deneme.silinecekGunler')}</h3>
               <p className="mt-1.5 text-ink-2">
                 {gone && gone.days > 0 ? (
-                  <>
-                    <b className="tabular font-semibold text-ink">{rangeText(gone)}</b> silinir: o günlerin adisyonları, ödemeleri, kasa hareketleri, vardiya sayımları, yazarkasa fişleri ve
-                    Z raporları. AsilPOS raporlarında görünmezler; Asil yönetim paneline gönderilmiş bir gün orada kalır.
-                  </>
+                  <>{parcala(t('deneme.silinecekGunlerNot'), { aralik: <b className="tabular font-semibold text-ink">{rangeText(gone, t, dil)}</b> })}</>
                 ) : (
-                  'Silinecek deneme günü yok.'
+                  t('deneme.silinecekYok')
                 )}
               </p>
-              {trial.days > 0 && <p className="tabular mt-1 text-[13px] text-muted">Deneme günleri: {rangeText(trial)}</p>}
+              {trial.days > 0 && <p className="tabular mt-1 text-[13px] text-muted">{t('deneme.denemeGunleri', { aralik: rangeText(trial, t, dil) })}</p>}
             </section>
             {early && (
               <Toggle
                 block
                 checked={purgeReal}
                 onChange={setPurgeReal}
-                label="Bugünden önceki gerçek görünen günler de denemeydi, onları da sil"
-                hint={`${rangeText(early)} gerçek kaydedilmiş görünüyor ama Pavo fişi yok, Asil yönetim paneline de gitmemiş. Yalnız bu günlerde gerçek satış yapmadıysanız işaretleyin${status.provenRealDays ? `. Pavo fişli ya da Asil yönetim paneline gitmiş ${n(status.provenRealDays)} gün silinmez` : ''}`}
+                label={t('deneme.erkenSil')}
+                hint={t('deneme.erkenSilIpucu', { aralik: rangeText(early, t, dil) }) + (status.provenRealDays ? t('deneme.erkenSilKanitli', { sayi: n(status.provenRealDays) }) : '')}
               />
             )}
             <section>
-              <h3 className="font-semibold">Kalacaklar</h3>
+              <h3 className="font-semibold">{t('deneme.kalacaklar')}</h3>
               <p className="mt-1.5 text-ink-2">
-                {!early || !purgeReal ? `Gerçek günler (${n(status.realDays)}) ve kayıtları. ` : ''}Menü ve fiyatlar, personel ve roller, {kapiAcik('masa', profil) ? 'masa planı, ' : ''}ödeme türleri, yazıcılar, müşteriler
-                ve bütün ayarlar.
+                {t('deneme.kalacaklarGecis', { gercek: !early || !purgeReal ? t('deneme.gercekGunler', { sayi: n(status.realDays) }) : '', masa: kapiAcik('masa', profil) ? t('deneme.masaPlani') : '' })}
               </p>
             </section>
             {status.samplePinUsers.length > 0 && (
-              <p className="text-ink-2">
-                Örnek PIN’iyle duran hesaplar kapatılır: <b className="font-semibold text-ink">{status.samplePinUsers.map((u) => u.name).join(', ')}</b>. Personel’den yeni PIN verip açabilirsiniz
-              </p>
+              <p className="text-ink-2">{parcala(t('deneme.ornekPinKapanir'), { kisiler: <b className="font-semibold text-ink">{status.samplePinUsers.map((u) => u.name).join(', ')}</b> })}</p>
             )}
           </>
         ) : (
           <>
         <section>
-          <h3 className="font-semibold">Silinecek deneme kayıtları</h3>
+          <h3 className="font-semibold">{t('deneme.silinecekKayitlar')}</h3>
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
-            <li>
-              Adisyonlar ve satırları ({n(c.orders)}), ödemeler ({n(c.payments)}), yazarkasa fişleri ({n(c.fiscalReceipts)})
-            </li>
-            <li>
-              İş günleri ve Z raporları ({n(c.days)}), kasa hareketleri ({n(c.cashMovements)}) ve vardiya sayımları
-            </li>
-            <li>
-              Rezervasyonlar ({n(c.reservations)}), paket platformu siparişleri ({n(c.platformOrders)})
-            </li>
-            <li>Müşteriler ve açık hesapları ({n(c.customers)})</li>
-            <li>Denetim kaydı ({n(c.audit)}); yerine bu işlemin kaydı yazılır</li>
+            <li>{t('deneme.sil.adisyonlar', { adisyon: n(c.orders), odeme: n(c.payments), fis: n(c.fiscalReceipts) })}</li>
+            <li>{t('deneme.sil.gunler', { gun: n(c.days), hareket: n(c.cashMovements) })}</li>
+            <li>{t('deneme.sil.rezervasyonlar', { rezervasyon: n(c.reservations), platform: n(c.platformOrders) })}</li>
+            <li>{t('deneme.sil.musteriler', { sayi: n(c.customers) })}</li>
+            <li>{t('deneme.sil.denetim', { sayi: n(c.audit) })}</li>
           </ul>
         </section>
         <section>
-          <h3 className="font-semibold">Kalacaklar</h3>
+          <h3 className="font-semibold">{t('deneme.kalacaklar')}</h3>
           <p className="mt-1.5 text-ink-2">
-            Menü ve fiyatlar, personel ve roller, {kapiAcik('masa', profil) ? 'masa planı ve QR kodları, ' : ''}ödeme türleri, {kapiAcik('mutfak', profil) ? 'istasyonlar, ' : ''}yazıcılar ve bütün ayarlar.
+            {t('deneme.kalacaklarDeneme', { masa: kapiAcik('masa', profil) ? t('deneme.masaPlaniQr') : '', istasyon: kapiAcik('mutfak', profil) ? t('deneme.istasyonlar') : '' })}
           </p>
         </section>
         <section>
-          <h3 className="font-semibold">Ayrıca</h3>
+          <h3 className="font-semibold">{t('deneme.ayrica')}</h3>
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
-            <li>Önce veritabanının yedeği alınır (Yedek listesinde “deneme-oncesi” adıyla durur, silinmez)</li>
-            {status.okcProvider === 'simulator' && <li>Yazarkasa eğitim simülatöründen “Kapalı”ya geçer; Pavo’yu Yönetim › Yazarkasa POS’tan seçin</li>}
-            <li>Satışlar bundan sonra gerçektir ve gün sonları Asil yönetim paneline gider; Z numarası baştan (ya da İlk Z numarasından) başlar</li>
+            <li>{t('deneme.ayrica.yedek')}</li>
+            {status.okcProvider === 'simulator' && <li>{t('deneme.ayrica.simulator')}</li>}
+            <li>{t('deneme.ayrica.gercek')}</li>
             {status.samplePinUsers.length > 0 && (
-              <li>
-                Örnek PIN’iyle duran hesaplar kapatılır: <b className="font-semibold text-ink">{status.samplePinUsers.map((u) => u.name).join(', ')}</b>. Personel’den yeni PIN verip açabilirsiniz
-              </li>
+              <li>{parcala(t('deneme.ornekPinKapanir'), { kisiler: <b className="font-semibold text-ink">{status.samplePinUsers.map((u) => u.name).join(', ')}</b> })}</li>
             )}
           </ul>
         </section>
           </>
         )}
         {needNew && (
-          <Notice tone="warn" icon={<KeyRound />} title="PIN’iniz hâlâ örnek PIN">
-            Herkesin bildiği PIN gerçek kullanımda kalamaz: yeni PIN’inizi seçin
+          <Notice tone="warn" icon={<KeyRound />} title={t('deneme.pin.ornek')}>
+            {t('deneme.pin.ornekNot')}
           </Notice>
         )}
         {!needNew && patronGelir && status.liveSince == null && (
-          <Toggle block checked={kendiPin} onChange={setKendiPin} label="Kendi yeni PIN’imi seçeceğim" hint="Seçmezseniz PIN’iniz Yönetim konsolunda Patron için girilen PIN olur" />
+          <Toggle block checked={kendiPin} onChange={setKendiPin} label={t('deneme.pin.kendi')} hint={t('deneme.pin.kendiIpucu')} />
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           {showNew && (
             <>
-              <Field label="Yeni PIN’iniz" hint="4–6 hane" error={(tried || newPin.length >= 4) && newError ? newError : null}>
-                <PasswordInput value={newPin} onChange={(e) => setNewPin(digits(e.target.value))} inputMode="numeric" autoComplete="new-password" wide showLabel="PIN’i göster" hideLabel="PIN’i gizle" />
+              <Field label={t('deneme.pin.yeni')} hint={t('deneme.pin.hane')} error={(tried || newPin.length >= 4) && newError ? newError : null}>
+                <PasswordInput value={newPin} onChange={(e) => setNewPin(digits(e.target.value))} inputMode="numeric" autoComplete="new-password" wide showLabel={t('deneme.pin.goster')} hideLabel={t('deneme.pin.gizle')} />
               </Field>
-              <Field label="Yeni PIN (tekrar)" error={tried && repeatError ? (newPin2 ? repeatError : 'Yeni PIN’i tekrar yazın') : null}>
-                <PasswordInput value={newPin2} onChange={(e) => setNewPin2(digits(e.target.value))} inputMode="numeric" autoComplete="new-password" wide showLabel="PIN’i göster" hideLabel="PIN’i gizle" />
+              <Field label={t('deneme.pin.tekrar')} error={tried && repeatError ? (newPin2 ? repeatError : t('deneme.pin.tekrarYazin')) : null}>
+                <PasswordInput value={newPin2} onChange={(e) => setNewPin2(digits(e.target.value))} inputMode="numeric" autoComplete="new-password" wide showLabel={t('deneme.pin.goster')} hideLabel={t('deneme.pin.gizle')} />
               </Field>
             </>
           )}
-          <Field label="Onay için şu anki PIN’iniz" error={tried && pinError ? pinError : null}>
-            <PasswordInput value={pin} onChange={(e) => setPin(digits(e.target.value))} inputMode="numeric" autoComplete="off" wide showLabel="PIN’i göster" hideLabel="PIN’i gizle" />
+          <Field label={t('deneme.pin.onay')} error={tried && pinError ? pinError : null}>
+            <PasswordInput value={pin} onChange={(e) => setPin(digits(e.target.value))} inputMode="numeric" autoComplete="off" wide showLabel={t('deneme.pin.goster')} hideLabel={t('deneme.pin.gizle')} />
           </Field>
         </div>
         <p className="flex items-start gap-2 text-[13px] text-muted">
           <FlaskConical aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          Deneme kayıtları yalnız yedekte kalır; gerekirse yedekten geri dönülebilir.
+          {t('deneme.yedekteKalir')}
         </p>
       </div>
     </>
@@ -471,23 +470,24 @@ function PinAdimi({
 
 /** Bitince ilk personelin sonucu: kim yeni PIN'iyle girer, kim atlandı (nedeniyle; PIN yok) */
 function IlkPersonelSonucu({ sonuc, footerEl, onClose }: { sonuc: IlkPersonelOzetiDTO; footerEl: HTMLElement | null; onClose: () => void }) {
+  const t = useT();
   return (
     <>
       <AdimFooter el={footerEl}>
         <div className="flex justify-end">
           <Button variant="primary" onClick={onClose}>
-            Tamam
+            {t('deneme.tamam')}
           </Button>
         </div>
       </AdimFooter>
       <div className="grid gap-4 px-5 py-4 text-sm sm:px-6" role="status">
         {sonuc.islenen.length > 0 && (
           <section>
-            <h3 className="font-semibold">Yeni PIN’iyle girenler</h3>
+            <h3 className="font-semibold">{t('deneme.girenler')}</h3>
             <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
               {sonuc.islenen.map((k) => (
                 <li key={k.rol}>
-                  {ILK_PERSONEL_ETIKETI[k.rol]}: <b className="font-semibold text-ink">{k.ad}</b>
+                  {rolAdi(t, k.rol)}: <b className="font-semibold text-ink">{k.ad}</b>
                 </li>
               ))}
             </ul>
@@ -495,11 +495,11 @@ function IlkPersonelSonucu({ sonuc, footerEl, onClose }: { sonuc: IlkPersonelOze
         )}
         {sonuc.atlanan.length > 0 && (
           <section>
-            <h3 className="font-semibold">Atlananlar</h3>
+            <h3 className="font-semibold">{t('deneme.atlananlar')}</h3>
             <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
               {sonuc.atlanan.map((k) => (
                 <li key={k.rol}>
-                  {ILK_PERSONEL_ETIKETI[k.rol]} ({k.ad}): {k.neden}
+                  {rolAdi(t, k.rol)} ({k.ad}): {k.neden}
                 </li>
               ))}
             </ul>

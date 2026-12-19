@@ -13,7 +13,7 @@ import { islemKoduAcik } from '@shared/profil';
 import { cevir } from '@shared/dil';
 import { csvBicimi, type CsvValue, money, toCsv } from '@shared/report-csv';
 import { islemKoduCinsAnahtari } from '@shared/islem-kodu';
-import { bad, body, HttpError, kurus, query, tamBirim } from '../lib/http';
+import { bad, body, HttpError, ileti, kurus, query, tamBirim } from '../lib/http';
 import { summaryFor } from '../lib/kor-kasa';
 import {
   addCashMovement,
@@ -40,8 +40,10 @@ import {
   setWorkedUsers,
   shiftCountsOf,
   shiftCountToDTO,
+  voidCustomerCollection,
   workedUserIdsOf,
 } from '../services/days';
+import { profilEkKapisi } from '../lib/profil-kapisi';
 import { autoEodExpected, deviceEndOfDay } from '../okc/service';
 import { gunSonuWhatsapp } from '../sync/gun-sonu-whatsapp';
 import { afterDayClosed, anyStaffLinked, categoriesIfStale, devirIfStale, enqueueDay, expenseCategories, flushOutbox, lafmaliyetConfigured } from '../sync/lafmaliyet';
@@ -165,7 +167,7 @@ cashRoutes.post('/shift-counts', async (c) => {
       approverPin: z.string().nullish(),
     }),
   );
-  tamBirim('Sayılan nakit', input.countedCash);
+  tamBirim('hata.tutarAlani.sayilanNakit', input.countedCash);
   const actor = actorFrom(c, input.approverPin);
   const row = write((t, fx) => recordShiftCount(t, actor, fx, input));
   return c.json(shiftCountsFor(c.get('user'), row.dayId).find((s) => s.id === row.id));
@@ -188,7 +190,7 @@ cashRoutes.get('/shift-counts', (c) => {
 cashRoutes.post('/day/open', async (c) => {
   // `reason`: açılış beklenenden en az ₺1,00 farklıysa zorunlu (docs/03-ENTEGRASYON.md §4.6)
   const input = await body(c, z.object({ openingCash: kurus, reason: z.string().max(200).nullish() }));
-  tamBirim('Açılış nakiti', input.openingCash);
+  tamBirim('hata.tutarAlani.acilisNakiti', input.openingCash);
   const actor = actorFrom(c);
   let day;
   try {
@@ -214,7 +216,7 @@ cashRoutes.post('/day/opening', async (c) => {
     c,
     z.object({ dayId: z.string().min(1).max(40), from: kurus, openingCash: kurus, reason: z.string().max(200).nullish(), approverPin: z.string().nullish() }),
   );
-  tamBirim('Açılış nakiti', input.openingCash);
+  tamBirim('hata.tutarAlani.acilisNakiti', input.openingCash);
   const actor = actorFrom(c, input.approverPin);
   let day;
   try {
@@ -258,7 +260,7 @@ cashRoutes.post('/day/close', async (c) => {
   const sayimTutarlari = Object.entries(input.cashCounts ?? {})
     .filter(([k]) => k.startsWith('m:'))
     .map(([, v]) => v);
-  tamBirim('Sayılan tutar', input.countedCash, handover?.amount, ...sayimTutarlari);
+  tamBirim('hata.tutarAlani.sayilanTutar', input.countedCash, handover?.amount, ...sayimTutarlari);
   const actor = actorFrom(c, approverPin);
   // Uzaktan gün sonu (kontrol komutu `gun.sonu`): kasada kişi yok, kapanış sistem kapanışı gibi (closedBy boş: personel
   // tablosuna bağlı). Denetim kaydı isteyenin adıyla, `uzaktan` kimliğiyle: otomatik gün sonuyla karışmasın (inceleme,
@@ -355,9 +357,9 @@ cashRoutes.post('/open-orders/close', async (c) => {
   // Kapanacak ürünlü adisyon varsa yetki, neden ve kişi önce: PIN ya da eksik alan yarıda sorulup bir kısmı kapanmış
   // kalmasın. Listeden sonra değişmiş olan zaten atlanır (`changed`), ona neden sorulmaz
   if ([...now.values()].some((o) => !o.manual && !o.empty && seen.get(o.id) === o.updatedAt)) {
-    if (input.mode === 'iptal') need(actor, 'siparis.iptal', 'Adisyonları iptal etmek yetkili onayı gerektirir');
+    if (input.mode === 'iptal') need(actor, 'siparis.iptal', ileti('hata.onay.satislariIptal'));
     else need(actor, 'siparis.odenmez', 'Adisyonları ödenmez kapatmak yetkili onayı gerektirir');
-    if (!reason) throw bad(input.mode === 'iptal' ? 'İptal nedeni yazılmalı' : 'Ödenmez nedeni yazılmalı', 'reason_required');
+    if (!reason) throw bad(input.mode === 'iptal' ? ileti('hata.reason_required.iptal') : 'Ödenmez nedeni yazılmalı', 'reason_required');
     if (input.mode === 'odenmez' && !input.person) throw bad('Ödenmez kayıtlı bir kişiye yazılır: personel ya da müşteri seçin', 'person_required');
   }
   const blind = !seesCashNumbers(user);
@@ -437,7 +439,7 @@ cashRoutes.post('/days/:id/count', async (c) => {
       approverPin: z.string().nullish(),
     }),
   );
-  tamBirim('Sayılan tutar', input.countedCash, ...Object.values(input.methodCounts ?? {}));
+  tamBirim('hata.tutarAlani.sayilanTutar', input.countedCash, ...Object.values(input.methodCounts ?? {}));
   const actor = actorFrom(c, input.approverPin);
   const day = write((t, fx) => recordCount(t, actor, fx, c.req.param('id'), input));
   if (enqueueDay(day.id)) void flushOutbox();
@@ -462,7 +464,7 @@ cashRoutes.post('/movements', async (c) => {
       approverPin: z.string().nullish(),
     }),
   );
-  tamBirim('Kasa hareketi tutarı', input.amount);
+  tamBirim('hata.tutarAlani.kasaHareketi', input.amount);
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => addCashMovement(t, actor, fx, input, expenseCategories()));
   return c.json({ ok: true });
@@ -495,9 +497,22 @@ cashRoutes.post('/collect', async (c) => {
       ...islemKoduGovdesi,
     }),
   );
-  tamBirim('Tahsilat tutarı', input.amount);
+  tamBirim('hata.tutarAlani.tahsilat', input.amount);
   const actor = actorFrom(c, input.approverPin);
   write((t, fx) => collectCustomerPayment(t, actor, fx, { ...input, ...islemKoduGirdisi(input) }));
+  return c.json({ ok: true });
+});
+
+/**
+ * Yanlış girilen açık hesap tahsilatının aynı gün iptali (KS33; services/days.ts `voidCustomerCollection`). Önce yalnız
+ * mağazada (sahibin 16 Aralık yetkisiyle; kafeye açılması sahibin kararı): kafe kasasında 403 `profil_kapali`, hiçbir şey
+ * okunmaz ve yazılmaz. Neden zorunlu; ödeme iptaliyle aynı yetki ya da yetkili PIN'i
+ */
+cashRoutes.post('/collections/:id/void', async (c) => {
+  profilEkKapisi('magazaSatis');
+  const input = await body(c, z.object({ reason: z.string().max(500), approverPin: z.string().nullish() }));
+  const actor = actorFrom(c, input.approverPin);
+  write((t, fx) => voidCustomerCollection(t, actor, fx, c.req.param('id'), input.reason));
   return c.json({ ok: true });
 });
 
@@ -576,7 +591,7 @@ function islemKoduGunu(c: { get: (k: 'user') => AuthUser; req: { param: (k: stri
   const user = c.get('user');
   if (!can(user, 'kasa.gun')) requirePermission(user, 'rapor.gor');
   if (!islemKoduAcik(kasaProfili())) throw new HttpError(403, 'İşlem kodu yalnız Türkiye dışındaki şubede tutulur', 'profil_kapali');
-  if (!seesNumbers(user)) throw new HttpError(403, 'İşlem listesi kasa rakamlarını gösterir; yalnız rakamları gören kullanıcı görür', 'forbidden');
+  if (!seesNumbers(user)) throw new HttpError(403, ileti('hata.forbidden.islemListesi'), 'forbidden');
   return getDay(db, c.req.param('id'));
 }
 
@@ -613,6 +628,6 @@ cashRoutes.get('/days/:id/whatsapp', (c) => {
   if (!can(user, 'kasa.gun') && !can(user, 'rapor.gor')) requirePermission(user, 'rapor.gor');
   if (!seesNumbers(user)) throw new HttpError(403, 'Gün sonu metni kasa rakamlarını gösterir; yalnız rakamları gören kullanıcı kopyalar', 'forbidden');
   const day = getDay(db, c.req.param('id'));
-  if (day.closedAt == null) throw new HttpError(409, 'Gün henüz kapanmadı', 'day_open');
+  if (day.closedAt == null) throw new HttpError(409, ileti('hata.day_open.kapanmadi'), 'day_open');
   return c.json({ text: gunSonuWhatsapp(day.id) });
 });

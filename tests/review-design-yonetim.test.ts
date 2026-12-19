@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tr } from '@shared/dil';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -67,10 +68,14 @@ describe('yönetim ekranlarının kuralları (kaynak)', () => {
 
   it('Ayarlar: alarmın hatası alandayken Kaydet göndermez ("kaydedildi" ile hata yan yana kalmaz)', () => {
     const page = src('pages/admin/SettingsAdmin.tsx');
-    expect(page).toMatch(/const kitchenError = s\.kitchenAlarmMinutes <= s\.kitchenWarnMinutes \? 'Alarm süresi uyarıdan uzun olmalı' : null;/);
-    expect(page).toMatch(/<Field label="Bar fişi alarmı \(dk\)" hint="[^"]*" error=\{kitchenError\}>/);
+    // Metinler sözlükte (KS28); Türkçesi bugünkü metin
+    expect(page).toMatch(/const kitchenError = s\.kitchenAlarmMinutes <= s\.kitchenWarnMinutes \? t\('ayarlar\.bar\.alarmHata'\) : null;/);
+    expect(tr['ayarlar.bar.alarmHata']).toBe('Alarm süresi uyarıdan uzun olmalı');
+    expect(page).toMatch(/<Field label=\{t\('ayarlar\.bar\.alarm'\)\} hint=\{t\('ayarlar\.bar\.alarmIpucu'\)\} error=\{kitchenError\}>/);
+    expect(tr['ayarlar.bar.alarm']).toBe('Bar fişi alarmı (dk)');
     const save = page.slice(page.indexOf('const save = async'), page.indexOf('const backupNow'));
-    const guard = save.search(/if \(kitchenError\) \{\s*toast\.err\('Bar fişi alarmı uyarıdan uzun olmalı'\);\s*return;\s*\}/);
+    const guard = save.search(/if \(kitchenError\) \{\s*toast\.err\(t\('ayarlar\.bar\.alarmKayitHata'\)\);\s*return;\s*\}/);
+    expect(tr['ayarlar.bar.alarmKayitHata']).toBe('Bar fişi alarmı uyarıdan uzun olmalı');
     expect(guard).toBeGreaterThan(0);
     expect(guard).toBeLessThan(save.indexOf("put<Settings>('/admin/settings'"));
   });
@@ -89,7 +94,8 @@ describe('yönetim ekranlarının kuralları (kaynak)', () => {
   it('Ürünler: kaynak seçimi gizliyken (telefon) seçili kaynak listeyi süzmez', () => {
     const page = src('pages/admin/MenuAdmin.tsx');
     // Seçim kutusu sm (40rem) altında gizli; süzgeç aynı eşikte
-    expect(page).toMatch(/<label className="hidden min-w-0 sm:block sm:w-44">\s*<span className="sr-only">Kaynak<\/span>/);
+    expect(page).toMatch(/<label className="hidden min-w-0 sm:block sm:w-44">\s*<span className="sr-only">\{t\('urunler\.kaynak'\)\}<\/span>/);
+    expect(tr['urunler.kaynak']).toBe('Kaynak');
     expect(page).toMatch(/const sourceShown = useMediaQuery\('\(min-width: 40rem\)'\);/);
     expect(page).toMatch(/const src: Source = bySource && sourceShown \? source : '';/);
   });
@@ -105,11 +111,13 @@ describe('yönetim ekranlarının kuralları (kaynak)', () => {
   it('kenar çubuğu: sayaç ne saydığını söyler ("bekleyen" değil: tükenen ürün, sorun)', () => {
     const shell = src('components/admin/AdminShell.tsx');
     expect(shell).not.toMatch(/\bbekleyen`/);
-    expect(shell).toMatch(/menu: \(n\) => `\$\{n\} ürün tükendi`/);
-    expect(shell).toMatch(/entegrasyon: \(n\) => `\$\{n\} sorun`/);
+    // Metin sözlükten (KS25); Türkçesi eskisinin aynısı
+    expect(shell).toMatch(/menu: \(t, n\) => t\('yonetim\.sayac\.menu', \{ sayi: n \}\)/);
+    expect(shell).toMatch(/entegrasyon: \(t, n\) => t\('yonetim\.sayac\.entegrasyon', \{ sayi: n \}\)/);
+    expect([tr['yonetim.sayac.menu'], tr['yonetim.sayac.entegrasyon']]).toEqual(['{sayi} ürün tükendi', '{sayi} sorun']);
     // Sahnenin numaralı menüsü (17 Kas 2026): rakam gözle okunur (ipucu ne saydığını söyler), ne saydığı adın parçası
     // olarak ekran okuyucuya ("Ürünler 3" değil "Ürünler, 3 ürün tükendi")
-    expect(shell).toMatch(/return count \? \{ count, text: countText\(key, count\) \} : null;/);
+    expect(shell).toMatch(/return count \? \{ count, text: countText\(t, key, count\) \} : null;/);
     expect(shell).toMatch(/\{c && <span className="sr-only">, \{c\.text\}<\/span>\}/);
     expect(shell).toMatch(/<span aria-hidden="true" title=\{c\.text\} className="n">/);
   });

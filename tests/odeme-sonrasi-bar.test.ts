@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { amountForItems, itemPayLines } from '@shared/order-calc';
+import { tr } from '@shared/dil';
 import { holdsUntilPaid } from '@shared/service-mode';
 import type { FloorStateDTO, KitchenTicket, OrderDTO, PickupBoardDTO } from '@shared/types';
 import { cartGroupOf, groupCartItems } from '../src/pages/order/cartGroups';
@@ -346,7 +347,9 @@ describe('ekran (kaynak)', () => {
   it('Siparişler kartı: bekleyen kalem "barda" sayılmaz, "Ödeme bekliyor" rozeti', () => {
     const list = readFileSync(new URL('../src/pages/OrdersPage.tsx', import.meta.url), 'utf8');
     expect(list).toContain("i.stationId && !i.held && (i.status === 'yeni' || i.status === 'hazirlaniyor')");
-    expect(list).toContain('{awaitingPay && <Badge tone="warn">Ödeme bekliyor</Badge>}');
+    // Metin sözlükten (KS14): Türkçesi eskisinin aynısı
+    expect(list).toContain("{awaitingPay && <Badge tone=\"warn\">{t('siparisler.odemeBekliyor')}</Badge>}");
+    expect(tr['siparisler.odemeBekliyor']).toBe('Ödeme bekliyor');
     expect(list).toMatch(/const hasBadges = [^;]*awaitingPay/);
   });
 });

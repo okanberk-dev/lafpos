@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { type DavetRolu, type DavetYaniti, type IkiAdimBaslatYaniti, type IkiAdimDurumu, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type UzaktanUye } from '@shared/kontrol';
+import { type DavetRolu, type DavetYaniti, type IkiAdimBaslatYaniti, type IkiAdimDurumu, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type KontrolVergisi, type UzaktanUye } from '@shared/kontrol';
 import { type FiyatIstegi, type FiyatYaniti, type IptalIstegi, type IptalYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
 import { ASISTAN_AYAR_YOLU, ASISTAN_GECMIS_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGecmisYaniti } from '@shared/asistan';
 import type { BootstrapDTO } from '@shared/types';
@@ -132,10 +132,12 @@ export const uyelerSorgusu = queryOptions({
  * Komutu kuyruğa koyar. Önce sözleşmenin doğrulaması burada da koşar (bulut ve kasa yeniden doğrular): eksik alan
  * istek gitmeden Türkçe iletiyle döner, veri sabit sırayla gider. `guncelle` (yalnız gün sonu) da gider: düşüyordu,
  * "Gün sonu al ve güncelle" güncellemeyi hiç istemiyordu (inceleme, 23 Kas 2026). `hedef`: panelin gösterdiği kasa
- * (KontrolPaneli.kurulum; iki şube, 29 Kas 2026): komut yalnız ona gider, seçim o arada değiştiyse bulut reddeder
+ * (KontrolPaneli.kurulum; iki şube, 29 Kas 2026): komut yalnız ona gider, seçim o arada değiştiyse bulut reddeder.
+ * `vergi`: seçili kasanın vergi görüntüsü (KS23; `KontrolDurumu.vergi`): ürün komutu bulutla aynı oran ve kodlarla
+ * doğrulanır; yoksa Türkiye listesiyle, kodsuz (bugünkü)
  */
-export async function komutGonder(istek: KomutIstegi, dukkan?: string): Promise<KomutYaniti> {
-  const v = komutDogrula(istek.tur, istek.veri);
+export async function komutGonder(istek: KomutIstegi, dukkan?: string, vergi?: KontrolVergisi | null): Promise<KomutYaniti> {
+  const v = komutDogrula(istek.tur, istek.veri, vergi);
   if (!v.ok) throw new Error(v.hata);
   // `dukkan`: istek seçili şube yerine bu kurulumla gider (Merkez'in dükkân penceresi; hedefle aynı olmalı)
   return post<KomutYaniti>(

@@ -4,7 +4,7 @@ import type { BekleyenSatisDTO, GeriCagirmaDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, needDirect } from '../lib/auth';
 import type { Effects } from '../lib/effects';
-import { HttpError, notFound } from '../lib/http';
+import { HttpError, ileti, notFound } from '../lib/http';
 import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { orderItems, orderPayments, userNameMap } from './dto';
 import { assertNoPendingDevice, cancelOrder, isEmptyOrder } from './orders';
@@ -41,6 +41,14 @@ export function bekleyenSatisaYazilmaz(t: Tx | DB, id: string): void {
   if (bekliyor(t, id) && kasadaEkAcik('magazaSatis', t)) {
     throw new HttpError(409, 'Bu satış bekliyor: ürün eklemek ya da ödeme almak için önce “Satışa devam et”e basın', 'bekleyen_satis');
   }
+}
+
+/**
+ * Bekleyen satışın müşterisi değişmez (KS15; 409 `bekleyen_satis`): satış ekranı onu salt okunur gösterir, müşteri seçimi
+ * yalnız ekrandaki satışta. Öbür yollar (eski sekme, ikinci kasa) için sunucunun kilidi; kafede (ek kapalı) bir şey yapmaz
+ */
+export function bekleyenSatisinMusterisiDegismez(t: Tx | DB, id: string): void {
+  if (bekliyor(t, id) && kasadaEkAcik('magazaSatis', t)) throw new HttpError(409, ileti('hata.bekleyen_satis.musteri'), 'bekleyen_satis');
 }
 
 function olay(fx: Effects, o: Pick<OrderRow, 'id'>, userId: string, kind: 'order.parked' | 'order.recalled') {

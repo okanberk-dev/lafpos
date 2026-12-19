@@ -63,7 +63,11 @@ ya da Tailscale ile). Kafedeki sunucu canlı özeti (`server/sync/cloud.ts`) şu
   "… itibarıyla" saati son itmenin saatidir.
 
 Bulut özeti Upstash Redis'te tutar (`api/uzaktan.ts`), ekran gün açıkken 15 sn'de bir, kapalıyken 60 sn'de bir
-yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri telefonları gitmez.
+yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri telefonları gitmez. Mağazada önceki
+günlerin satışına bugün yazılan iadeler (KS24, KP-11/6) patron özetinde `iadeler` (`{count, total}`; Z'nin
+`oncekiGunIadeleri` kuralı, belgenin yazıldığı iş günü), son gün sonu kartında (`lastClose.iadeler`) Z'nin bloğundan;
+yalnız iadesi olan günde (iadesiz gün ve kafe özeti bayt bayt aynı). Ekran ikisini "Önceki gün iadeleri" satırında,
+ciroya katmadan gösterir (`tests/iade.test.ts`).
 
 - **Upstash bütçesi** (`tests/uzaktan-kota.test.ts`): ekran gün boyu açık kalsa da ücretsiz planın komut sınırına
   yaklaşmasın diye:
@@ -82,6 +86,12 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
     ilerletir (HMGET + HSET; aynı okuma dükkânın şube bağını da getirir, §6); özetin saatleri sunulurken sürümün anına çekilir, "son güncelleme" ve "Kafeden veri
     gelmiyor" uyarısı eskisi gibi çalışır. Özetin süresi (7 gün) günde bir uzatılır; özet silinmişse sürüm düşer ve
     kasanın bir sonraki itmesi yazar. Eski ya da yeniden gönderilen özetin denetimi de yalnız sürümü okur.
+  - **Büyük özet sıkıştırılır (KS24, KP-11/7; `api/uzaktan.ts` `ozetDegeri`/`ozetOku`):** mağazanın büyük kataloğu
+    açılış verisinin içinde gider (10.000 üründe birkaç MB). JSON metni 512 KB'ı aşan özet Redis'e `gz:` önekli gzip
+    (base64) olarak yazılır, okunurken açılır; komut sayısı aynı (tek SET, tek GET), değer birkaç kat küçük. Eşiğin
+    altındaki özet (bugünkü kafeler) eskisi gibi düz JSON, bayt bayt aynı. Kasanın itmesi değişmedi. Bu sürümden önceki
+    bulut önekli değeri okuyamaz (JSON hatası, 503; sessiz yanlış okuma yok): geri alınırsa kasanın bir sonraki
+    değişikliği düz yazar.
   - **Menü işareti (tetik B; 1 Aralık 2026, `api/_menu-isareti.ts`, `tests/uzaktan-menu-isareti.test.ts`):** Asil yönetim
     paneli bir şubenin menüsünü yazınca `POST /api/uzaktan/menu-isareti {sube, isaret}` atar (imza öteki uçlarla aynı
     kural, anahtar `ASILPOS_UZAKTAN_PANEL_SECRET`; değişimde `_ONCEKI` de kabul edilir). Bulut değeri sürüm hash'ine
@@ -201,7 +211,11 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
     `shared/report-csv.ts`'ten (kasa da aynısını kullanır). Dönemde ürünün kategorisi kasadaki gibi bugünkü (itme
     bugünkü kategori haritasını taşır); gün aşırı ödeme (adisyon başka günde) dönemin içine düşüyorsa kapanmışların
     ödemesi ve adisyonun ödeme türü sayılır (`xpay`). Yalnız lafmaliyet aktarımı kafede. Kasadakiyle eşitlik
-    `tests/uzaktan-raporlar.test.ts`.
+    `tests/uzaktan-raporlar.test.ts`. CSV'nin biçimi şubenin (KP-11, 3. dilim): sürüm kaydı başka para birimi
+    söyleyen (`p`) şubede virgül ayraç, noktalı ondalık, şubenin kesri ve "2026-12-11 19:20" tarih (`csvBicimi`, kasanın
+    işlem kodları listesiyle aynı); Türk lirası şubede Excel'in Türkçe ayarı, baytı bugünkü. Ciro'nun KDV dökümü oran
+    başına; vergi kodlu şubede (günün KDV satırının beşinci öğesi) oran ve kod başına: aynı orandaki iki kod (%0 sıfır
+    oranlı ile muaf) iki satır, anahtar ve sıra kasadaki gibi (`shared/vergi.ts`). Kodsuz veride döküm bugünkü.
   - **Yeniden gönder:** Redis silinir ya da eksik kalırsa Yönetim › Ağ ve uzaktan erişim › AsilPOS Uzaktan ›
     "Raporları yeniden gönder" gönderim geçmişini sıfırlar; tarama 400 günü yaklaşık bir saatte yeniden iter.
   - **Silinen günler:** "Denemeyi bitir" ve "Geçişi tamamla" (`server/services/deneme.ts`) kasada sildiği günlerin
@@ -443,8 +457,8 @@ yenilenir (aşağıda "Upstash bütçesi"). Maliyet ve kâr, PIN'ler, müşteri 
       yeni kasanın açılış verisiyle yeniden kurulur; hızlı geçişte geç dönen önceki kasanın yanıtı yeni kasanın biçimini
       ezmez (istek anındaki kasa tutulur). "Tümü"de profil yok sayılır: Türk lirası ve kapısız (yukarıdaki toplam aynı).
       Şubeler yan yana her sütunu kendi şubesinin parasıyla yazar. Profilsiz kasada (Tuzla, Marina) çizim bugünkü gibi.
-      Henüz değil: Uzaktan'ın ürün komutunda kasanın vergi listesi (5. dilim); raporun vergi kodları ve asistanın tek şube
-      araçları (3. dilim).
+      Henüz değil: Uzaktan'ın ürün komutunda kasanın vergi listesi (5. dilim). Raporun vergi kodları, CSV'nin biçimi ve
+      asistanın tek şube araçları 3. dilimde (yukarıdaki Raporlar maddesi, docs/ASISTAN-SES.md).
     - **Uzaktan yönetimde mağaza (KP-11, 4. dilim; `tests/uzaktan-yonetim-magaza.test.ts`):** menünün fiyat penceresi
       (panel kalemi) şubenin para biçimiyle yazar ve okur: etiket "Fiyat (KES)", kutunun ilk değeri o biçimin ondalık
       ayracıyla, "5,000" beş bin şilin, alt sınır metni şilinle. Şubeler yan yana'da pencere sütunun şubesinin parasını alır:

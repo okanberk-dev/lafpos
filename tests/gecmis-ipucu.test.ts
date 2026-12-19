@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as gecmis from '@shared/gecmis';
 import { GECMIS_KEY, type HistoryDay, historyBoot } from '@shared/gecmis';
+import { tr } from '@shared/dil';
 import { VERCEL_ALANI } from '@shared/eski-adlar';
 import { signedHeaders } from '../server/lib/signature';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
@@ -30,7 +31,9 @@ describe('geçmiş özeti (shared/gecmis.ts)', () => {
     const page = readFileSync(join(__dirname, '../src/pages/reports/ReportsPage.tsx'), 'utf8');
     expect(page).not.toMatch(/historyHint|showHistoryHint|openHistory|boot\.history|Aralığı aç|Tarih seç’ten/);
     // Geçmiş günün ekrandaki adı tek ve sade; kaynak adı ve önceki programın Z'si grafik ipucuna girmez
-    expect(page).toContain('`${fmtShortDate(d.date)} · ${HISTORY_DAY_LABEL}`');
+    // Ad sözlükten (KS36): Türkçesi HISTORY_DAY_LABEL'ın aynısı, tarih Türkçede eskisi gibi kısa gün (fmtShortDate)
+    expect(page).toContain("`${kisaGun(d.date, dil)} · ${t('rapor.gecmisGun')}`");
+    expect(tr['rapor.gecmisGun']).toBe(gecmis.HISTORY_DAY_LABEL);
     expect(page).not.toMatch(/\.zText|d\.kaynak\}|\.kaynak\}/);
     expect(gecmis.HISTORY_DAY_LABEL).toBe('AsilPOS öncesi');
   });

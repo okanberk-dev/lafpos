@@ -74,6 +74,9 @@ describe('kafe kasasında (profil varsayılan)', () => {
 /** Kafe döneminde çevrilmeden yazılmış barkodlu ürünler (mağazaya geçişte çevrilir) */
 const KAFE_ESKI = { bosluklu: '01KAFEESK1BARKODBOSLUKLU0', kucuk: '01KAFEESK1BARKODKUCUKHRF0' };
 
+/** "bal" aramasının kesin sonuçları (karşılıksız arama, taban 79fcd701 ile aynı): adının başı, sonra içerik */
+const BAL_TABAN = ['Balkabağı Latte', 'Buzlu Balkabağı Latte'];
+
 describe('mağaza kasasında', () => {
   let kat = '';
   const id: Record<string, string> = {};
@@ -378,7 +381,7 @@ describe('mağaza kasasında', () => {
   });
 
   describe('sunucuda arama', () => {
-    type Ara = { products: ProductDTO[]; more: boolean };
+    type Ara = { products: ProductDTO[]; more: boolean; similarFrom: number };
     const ara = async (q: string, ek = '', kim = 'kasa') => (await h.ok<Ara>(kim, 'GET', `/urunler/ara?q=${encodeURIComponent(q)}${ek}`));
     const adlar = async (q: string, ek = '') => (await ara(q, ek)).products.map((p) => p.name);
 
@@ -421,8 +424,8 @@ describe('mağaza kasasında', () => {
     });
 
     it('boş sorgu boş liste; tek harf yalnız adın başını arar', async () => {
-      expect(await ara('')).toEqual({ products: [], more: false });
-      expect(await ara('   ')).toEqual({ products: [], more: false });
+      expect(await ara('')).toEqual({ products: [], more: false, similarFrom: 0 });
+      expect(await ara('   ')).toEqual({ products: [], more: false, similarFrom: 0 });
       const { fold } = await import('@shared/urun-arama');
       const y = await adlar('y');
       expect(y).toContain('Yastık kılıfı');
@@ -445,6 +448,83 @@ describe('mağaza kasasında', () => {
       expect(katalogSayaci.dizin).toBe(d);
       const { db } = await import('../server/db/client');
       expect(koduSorgusu(db, 'barcode', 'X', 21).toSQL().sql).toMatch(/limit \?$/i);
+    });
+
+    it('Türkçe ↔ İngilizce karşılık ve tek harf hatası kasa ekranının sözlüğü ve toleransıyla; önceki sonuçlar önde, aynı sırada', async () => {
+      const { fold, searchProducts } = await import('@shared/urun-arama');
+      await urun({ name: 'Çilekli reçel', sku: 'RC-1' });
+      await urun({ name: 'Honey jar', sku: 'HJ-1' });
+      // İngilizce adla Türkçe adlı ürün; Türkçe adla İngilizce adlı ürün, sözlüğün karşılığı adın ve içeriğin sonuçlarından sonra
+      expect(await adlar('strawberry')).toContain('Çilekli reçel');
+      const balYanit = await ara('bal');
+      const bal = balYanit.products.map((p) => p.name);
+      expect(bal.at(-1)).toBe('Honey jar');
+      expect(bal.slice(0, -1).every((n) => fold(n).includes('bal')), bal.join(', ')).toBe(true);
+      // Kesin sonuçların tamamı ve sırası tabanla (karşılıksız arama) aynı; karşılık yalnız sonda, benzer olarak
+      expect(bal.slice(0, balYanit.similarFrom)).toEqual(BAL_TABAN);
+      expect(bal.slice(balYanit.similarFrom)).toEqual(['Honey jar']);
+      // Tek harf hatası (yazım hatası toleransı): kesin sonuç yokken benzerler
+      expect(await adlar('reçek')).toEqual(['Çilekli reçel']);
+      expect(await adlar('honry')).toContain('Honey jar');
+      const yastik = await adlar('cushon');
+      expect(yastik.length).toBeGreaterThan(0);
+      expect(yastik.every((n) => n.startsWith('Cushion cover')), yastik.join(', ')).toBe(true);
+      // Kasa ekranının araması aynı ürünleri benzer bulur (aynı işlevler, shared/urun-arama.ts)
+      const tum = await liste('kasa');
+      for (const q of ['reçek', 'honry', 'cushon']) {
+        const istemci = searchProducts(tum, q);
+        expect(istemci.exact).toEqual([]);
+        expect(await adlar(q), q).toEqual(istemci.similar.map((p) => p.name));
+      }
+      // Okunan kodun bir hanesi yanlışsa başka ürünün kodu benzer çıkmaz (kodlar yazım hatası toleransına girmez)
+      expect(await adlar('6161000000018')).toEqual([]);
+    });
+
+    it('karşılık yalnız adın ve kısa adın sözcük başında; kodda, nitelikte ve sözcüğün ortasında karşılık gürültüsü yok (inceleme)', async () => {
+      await urun({ name: 'Casual shirt', sku: 'CS-1' });
+      await urun({ name: 'Tissue box', sku: 'TB-1' });
+      await urun({ name: 'Samsung charger', sku: 'SM-1' });
+      await urun({ name: 'Basketball', sku: 'BB-1' });
+      await urun({ name: 'Lip balm', sku: 'LB-1' });
+      await urun({ name: 'Leather belt', sku: 'LT-1', attributes: [{ name: 'Colour', value: 'Kahverengi' }] });
+      await urun({ name: 'Kanvas çanta', sku: 'KC-1', groupCode: 'KAHVE-1' });
+      await urun({ name: 'Teal mug', sku: 'TM-1' });
+      await urun({ name: 'Su şişesi', sku: 'SS-1' });
+      await urun({ name: 'Bal kavanozu 450 g', sku: 'BK-1' });
+      await urun({ name: 'Kahve fincanı', sku: 'KF-1' });
+      const gurultu = ['Casual shirt', 'Tissue box', 'Samsung charger', 'Basketball', 'Lip balm', 'Leather belt', 'Kanvas çanta', 'Teal mug'];
+      for (const [q, karsilik] of [['honey', 'Bal kavanozu 450 g'], ['water', 'Su şişesi'], ['coffee', 'Kahve fincanı'], ['tea', 'Çay']] as const) {
+        const r = await ara(q, '&limit=50');
+        const ad = r.products.map((p) => p.name);
+        expect(r.more, q).toBe(false);
+        // "tea" kendi adıyla "Teal mug"u kesin bulur (alt dize, bugünkü gibi); karşılığı "çay" adında Çay sözcüğü olanları benzer olarak getirir
+        for (const g of gurultu.filter((g) => !(q === 'tea' && g === 'Teal mug'))) expect(ad, q).not.toContain(g);
+        expect(ad.slice(r.similarFrom), q).toContain(karsilik);
+      }
+      // Karşılık sözcüğü üç harf ve kısaysa yalnız aynen: "çay" → "tea" "Teal mug"u, "bal" → "honey" "Honey jar"ı bulur
+      const cay = await ara('çay', '&limit=50');
+      expect(cay.products.map((p) => p.name)).not.toContain('Teal mug');
+    });
+
+    it('kısa sorgu (1–3 harf): tek harf benzer getirmez; iki ve üç harfte karşılık yalnız sözcük başında, kesin sonuçlar önde', async () => {
+      const { fold } = await import('@shared/urun-arama');
+      for (const q of ['s', 'k', 'y', 'ç']) {
+        const r = await ara(q, '&limit=50');
+        expect(r.similarFrom, q).toBe(r.products.length);
+      }
+      for (const q of ['su', 'ka', 'bal', 'çay', 'süt', 'muz']) {
+        const r = await ara(q, '&limit=50');
+        const kesin = r.products.slice(0, r.similarFrom);
+        const benzer = r.products.slice(r.similarFrom);
+        // Kesin sonuçların hepsi sorguyu adında, kısa adında, kodunda ya da niteliğinde taşır (bugünkü kural)
+        for (const p of kesin) expect(fold([p.name, p.shortName, p.barcode, p.sku, p.groupCode, ...(p.attributes ?? []).map((a) => a.value)].filter(Boolean).join(' ')), q).toContain(fold(q));
+        for (const p of benzer) expect(['Casual shirt', 'Tissue box', 'Samsung charger', 'Basketball', 'Lip balm', 'Teal mug'], q).not.toContain(p.name);
+      }
+      // "su" → "water": benzerler adı "water" sözcüğüyle başlayanlar
+      const su = await ara('su', '&limit=50');
+      const suBenzer = su.products.slice(su.similarFrom);
+      expect(suBenzer.length).toBeGreaterThan(0);
+      expect(suBenzer.every((p) => fold(p.name).split(/[^a-z0-9]+/).some((t) => t.startsWith('water'))), suBenzer.map((p) => p.name).join(', ')).toBe(true);
     });
   });
 });

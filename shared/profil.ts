@@ -71,9 +71,12 @@ const KIMLIK_RE = /^[a-z0-9_]{1,40}$/;
 const VERGI_KOD_RE = /^[A-Z0-9]{1,4}$/;
 const YEREL_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
 
-/** Vergi bölümü: kod, oran (0–100) ve varsayılan kod listede olmalı; bozuksa null */
-function vergiOku(v: Record<string, unknown>): SubeProfili['vergi'] | null {
-  if (!Array.isArray(v.kodlar) || !v.kodlar.length || v.kodlar.length > 20) return null;
+/**
+ * Vergi bölümü: kod, oran (0–100) ve varsayılan kod listede olmalı; bozuksa null. Kasanın Uzaktan özetindeki vergi
+ * görüntüsü de bununla okunur (KS23; shared/kontrol.ts `kontrolVergisiOku`)
+ */
+export function vergiBolumuOku(v: unknown): SubeProfili['vergi'] | null {
+  if (!nesne(v) || !Array.isArray(v.kodlar) || !v.kodlar.length || v.kodlar.length > 20) return null;
   const kodlar: VergiKodu[] = [];
   for (const k of v.kodlar) {
     if (!nesne(k) || typeof k.kod !== 'string' || !VERGI_KOD_RE.test(k.kod)) return null;
@@ -103,7 +106,7 @@ export function profilOku(ham: unknown): ProfilOkuma {
   if (!tanir(DILLER, ham.dil)) return { durum: 'gecersiz', neden: 'dil tanınmıyor' };
   let vergi: SubeProfili['vergi'] | undefined;
   if (ham.vergi !== undefined) {
-    const v = nesne(ham.vergi) ? vergiOku(ham.vergi) : null;
+    const v = vergiBolumuOku(ham.vergi);
     if (!v) return { durum: 'gecersiz', neden: 'vergi kodları geçersiz' };
     vergi = v;
   }
@@ -207,7 +210,12 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * fişinden iade belgesi yazılır, nakit iade beklenen nakdi düşürür, Z'de ve gün yükünde `iadeler` bloğu, iade stoğa döner;
  * bunu bilmeyen derlemeye inen kasa iade tablolarını okumaz: beklenen nakit iade kadar şaşar, gün yükünden iadeler düşer.
  * 7'den 11'e beşi ana dala birlikte, tek sürümle girdi (kasa 0.58.0, 14 Aralık 2026): profili mağaza olan kasa 0.58.0'dan
- * eski derlemeye inmez; ana dalda 7–10'u taşıyan ayrı bir derleme yoktur.
+ * eski derlemeye inmez; ana dalda 7–10'u taşıyan ayrı bir derleme yoktur. 12: AsilPOS Uzaktan'ın ürün komutunda vergi
+ * profilden (KS23, KP-11/5; shared/kontrol.ts `KontrolDurumu.vergi`, `komutDogrula`): profilinde vergi bölümü olan kasa
+ * Uzaktan özetine vergi görüntüsünü yazar, Uzaktan ürün komutunu o görüntünün oranları ve kodlarıyla (%16, muaf) kurar,
+ * kasa komutu imzadan sonra kendi profiliyle yeniden doğrular ve kodu ürüne yazar; bunu bilmeyen derlemeye inen kasa
+ * kuyruktaki kodlu komutun alanını düşürür (imza tutmaz, "imza tutmadı" uyarısı yanlış nedenle düşer), %16'lı komutu
+ * Türkiye listesiyle reddeder.
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -216,7 +224,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 11;
+export const PROFIL_SEVIYESI = 12;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {

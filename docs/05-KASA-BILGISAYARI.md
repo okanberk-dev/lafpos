@@ -406,6 +406,16 @@ garson satırı yerine fiş no ve ödemeyi alan kasiyer (bilinmiyorsa satır yok
 sayısı ve çağrı numarası yok; nakitte verilen tutar ve para üstü, ödenmemiş satışta kalan tutar yazar. Kör kasada
 ödemeden hemen sonra basılan müşteri nüshasında o ödeme (işlem kodu ve para üstüyle) görünür. İngilizce fişin tarihi
 satışın kapandığı andır, yeniden yazdırınca değişmez; Türkçe fişte yazdırma anı kalır (`tests/fis-kenya.test.ts`).
+Gün sonu (Z), ara rapor (X), teslim ve deneme fişi de şubenin dilinde; dili İngilizce mağazanın Z'sinde kişi sayısı ve
+iptalde "hazırlandıktan sonra" yok, yazarkasası olmayan şubede (Türkiye dışı) "Yazarkasadan geçmeyen" bloğu yok
+(`tests/fis-gun-sonu-en.test.ts`). Eğitim (deneme) gününün fişine, dili Türkçe değilse, başında ve sonunda çerçeveli
+"THIS IS NOT AN OFFICIAL RECEIPT" damgası (`.rc-stamp`): satış, müşteri ve işyeri nüshası, iade, X/Z, teslim ve deneme
+fişi. Gün fişin ait olduğu günden okunur: kapanmış günde günün işareti (`business_days.trainingDay`; Siparişler'de başka
+günün satışını yeniden yazdırırken, Siparişler'den açılan satışı mağaza satış ekranında ya da kafenin adisyon ekranında
+yazdırırken dökümün `trainingDay`'i, `satisGunuIsareti`; Pavo'nun banka gün sonuyla basılan Z'de kâğıdın `z.trainingDay`'i),
+açık günde açılış verisinin `integrations.trainingDay`'i
+(`trainingDayNow`). Canlıya geçmiş kasada ikisi de hep false: deneme yeniden açılsa da gerçek günün fişine damga
+basılmaz. Türkiye'nin fişi eğitimde de damgasız, bugünkü gibi (sabit dosyalar değişmez).
 
 **Kalın ve okunaklı yazı (30 Kasım 2026).** İnce yazı termal kâğıtta soluk çıkıyordu. Adisyon, müşteri ve işyeri
 nüshası, X/Z, banka gün sonu ve deneme fişinde işletme adı, fişin adı, bölüm başlıkları (Ödemeler, Kasa…), ürün adı ve
@@ -1002,7 +1012,7 @@ açılıp kapanır, durumu "Uygulandı", "Bekliyor" ya da "Uygulanamadı: neden"
 | Windows Update çalışma saatleri | 07:00 ile kapanış saatinden (Yönetim › Ayarlar) bir saat sonrası arası; kapanış saati yoksa 07:00 ile 01:00 (Windows en çok 18 saat kabul eder). Kapanış saati değişince yeniden uygulanır | Sunucu bekçisi |
 | Kenardan kaydırma | Dokunmatik ekranda kenardan kaydırma kapalı (ilke) | Sunucu bekçisi |
 | Kilit ekranı | AsilPOS görseli (PersonalizationCSP); Windows Home'da "Uygulanamadı" | Sunucu bekçisi |
-| Duvar kâğıdı | Bu bilgisayarda, ekranın çözünürlüğünde çizilen PNG: ev yeşilinin degradesi (müşteriye de göründüğü için kafenin yeşilinde kalır), ortada yumuşak ışık, yuvarlak köşeli AsilPOS simgesi ve "AsilPOS", altta şubenin adı (System.Drawing; dış kaynak yok) | Kasa bekçisi (oturumdaki kullanıcı) |
+| Duvar kâğıdı | Bu bilgisayarda, ekranın çözünürlüğünde çizilen PNG: ev yeşilinin degradesi (müşteriye de göründüğü için kafenin yeşilinde kalır), ortada yumuşak ışık, yuvarlak köşeli Asil Pos karosu (gece zemininde nokta matrisli "A", çizgisi turuncu; `src/lib/imza.ts`'teki işaret, betikte `$ASILPOS_ISARET` ve `$ASILPOS_KARO`, eşliğini `tests/kasa-bilgisayari.test.ts` denetler) ve "AsilPOS", altta şubenin adı (System.Drawing; dış kaynak yok, simge dosyası okunmaz). Kilit ekranı görseli aynı çizim | Kasa bekçisi (oturumdaki kullanıcı) |
 | Ekran koruyucu | Kapalı | Kasa bekçisi |
 | Açılışta bekleme | Oturum açılınca Windows'un Başlangıç gecikmesi kalkar (kasa ekranı daha erken açılır; Windows 11'de etkisi sınırlı olabilir) | Kasa bekçisi |
 | Bildirimler | Windows bildirimleri ve güncellemeden sonraki tam ekran tanıtım kapalı | Kasa bekçisi |

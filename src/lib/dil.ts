@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { createElement, Fragment, isValidElement, type ReactNode, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { cevir, type Degerler, type Dil, type DilAnahtari, dilEtiketi, etkinDiliKur, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import { fmtDateLong, fmtDateShort } from '@shared/time';
@@ -114,18 +114,33 @@ export function useT(): Ceviri {
   return (anahtar, degerler) => cevir(dil, anahtar, degerler);
 }
 
-const uzunTarihEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
-
-/** "2026-10-26" → Türkçede "26 Ekim 2026 Pazartesi" (fmtDateLong), İngilizcede "Monday, 26 October 2026" */
-export function uzunTarih(date: string, dil: Dil): string {
-  return dil === 'en' ? uzunTarihEn.format(new Date(`${date}T12:00:00Z`)) : fmtDateLong(date);
+/**
+ * Çevrilmiş metni yer tutucularından bölüp değerleri araya koyar (`{klasor}` yerine `<code>`, `{adisyon}` yerine sayı):
+ * parçalar JSX'te metinle ifade yan yana yazılmış gibi ayrı çizilir, Türkçe ekranın çizimi eski JSX'iyle aynı kalır.
+ * Değeri verilmeyen yer tutucu olduğu gibi kalır
+ */
+export function parcala(metin: string, degerler: Record<string, ReactNode>): ReactNode[] {
+  const out: ReactNode[] = [];
+  metin.split(/\{(\w+)\}/).forEach((p, i) => {
+    if (i % 2 === 0) {
+      if (p) out.push(p);
+    } else if (!Object.hasOwn(degerler, p)) out.push(`{${p}}`);
+    else {
+      const v = degerler[p];
+      out.push(isValidElement(v) ? createElement(Fragment, { key: i }, v) : v);
+    }
+  });
+  return out;
 }
 
-const kisaTarihEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', weekday: 'short' });
+/** "2026-10-26" → Türkçede "26 Ekim 2026 Pazartesi", İngilizcede "Monday, 26 October 2026" (shared/time.ts fmtDateLong) */
+export function uzunTarih(date: string, dil: Dil): string {
+  return fmtDateLong(date, dil);
+}
 
-/** "2026-12-09" → Türkçede "9 Ara Çar" (fmtDateShort), İngilizcede "Wed 9 Dec" */
+/** "2026-12-09" → Türkçede "9 Ara Çar", İngilizcede "Wed 9 Dec" (shared/time.ts fmtDateShort) */
 export function kisaTarih(date: string, dil: Dil): string {
-  return dil === 'en' ? kisaTarihEn.format(new Date(`${date}T12:00:00Z`)) : fmtDateShort(date);
+  return fmtDateShort(date, dil);
 }
 
 /** Bileşenin kısa tarihi (dil değişince yeniden çizilir) */

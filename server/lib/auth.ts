@@ -11,7 +11,7 @@ import { kasaProfili } from './profil';
 import { ekYetkileriniSuz } from '@shared/profil-ekranlari';
 import { db, schema, sqlite } from '../db/client';
 import { env } from '../env';
-import { HttpError } from './http';
+import { HttpError, type SozluIleti } from './http';
 import { PIN_IMZA_ONEKI } from '@shared/eski-adlar';
 
 export interface AuthUser {
@@ -534,9 +534,10 @@ export function actorFrom(c: Context<AppEnv>, approverPin?: string | null): Acto
 
 /**
  * Kullanıcının yetkisi varsa null döner; yoksa yetkilinin kimliğini döner. İkisi de yoksa 403
- * `approval_required`: istemci PIN penceresini açar ve isteği `approverPin` ile tekrarlar.
+ * `approval_required`: istemci PIN penceresini açar ve isteği `approverPin` ile tekrarlar. Neden sözlükten de verilir
+ * (`ileti(...)`, KS09): şubenin dili Türkçe değilse pencerenin iletisi o dilde
  */
-export function need(actor: Actor, perm: Permission, reason?: string, konu?: DilAnahtari): string | null {
+export function need(actor: Actor, perm: Permission, reason?: string | SozluIleti, konu?: DilAnahtari): string | null {
   if (can(actor.user, perm)) return null;
   if (actor.approver) return approverFor(actor, perm);
   // `konu`: PIN penceresinin alt başlığı (sözlük anahtarı), yetkinin adı işlemi anlatmıyorsa (ör. işlem kodunun yeniden

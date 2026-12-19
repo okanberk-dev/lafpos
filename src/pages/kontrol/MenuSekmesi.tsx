@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image as ImageIcon, PackageSearch, Pencil, Percent } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KontrolFiyatIzi, KontrolGecmisi, UrunDuzenle, UrunGorsel } from '@shared/kontrol';
+import { type KontrolFiyatIzi, type KontrolGecmisi, kontrolVergisiOku, type UrunDuzenle, type UrunGorsel } from '@shared/kontrol';
 import { tlCompact, tlShort } from '@shared/money';
 import {
   duzenleyiciOf,
@@ -566,7 +566,7 @@ export function MenuSekmesi({
         </>
       )}
     </Card>
-    <MenuDuzeni neden={neden} gonder={gonder} geriAl={geriAl} panel={panel} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={cevrimici} hizli={hizli} istasyonlu={durum?.urunIstasyon === true} paylasilan={paylasilan} />
+    <MenuDuzeni neden={neden} gonder={gonder} geriAl={geriAl} panel={panel} bekleyenler={panel.bekleyen} gecmis={panel.gecmis} cevrimici={cevrimici} hizli={hizli} istasyonlu={durum?.urunIstasyon === true} vergi={kontrolVergisiOku(durum?.vergi)} paylasilan={paylasilan} />
     {acikFiyat && pencere && (
       <FiyatPenceresi
         key={acikFiyat.id}

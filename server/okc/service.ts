@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { allocate, tl } from '@shared/money';
 import { type OrderTotals, SERVICE_KDV_RATE } from '@shared/order-calc';
+import { fisDili } from '@shared/profil';
 import type { ZSummary } from '@shared/types';
 import { db, schema, tx } from '../db/client';
 import { env } from '../env';
 import { type Actor, type AuthUser, need, needDirect, seesCashNumbers, toAuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { zSummaryFor } from '../lib/kor-kasa';
+import { kasaProfili } from '../lib/profil';
 import { bad, conflict, HttpError, notFound } from '../lib/http';
 import { getSettings, getSyncState, okcAutoOn, setSyncState, trainingMode, updateSettings } from '../lib/settings';
 import { bekleyenSatisaYazilmaz } from '../services/bekleyen-satis';
@@ -1587,7 +1589,17 @@ export interface PavoEodSlip {
    * Kapanan günün Z özeti (AsilPOS gün sonu kâğıdı banka gün sonuyla birlikte basılır). Gün kapalı değilse ya da
    * isteyen kasa rakamlarını görmüyorsa (kör kasa) null: kâğıt yalnız banka kısmıyla basılır
    */
-  z: { date: string; zNo: number; closedAt: number | null; summary: ZSummary } | null;
+  z: {
+    date: string;
+    zNo: number;
+    closedAt: number | null;
+    summary: ZSummary;
+    /**
+     * Kapanan gün eğitim (deneme) günü (`business_days.trainingDay`): Z'de damga (src/lib/print.tsx `egitimGunu`). Yalnız öyleyse
+     * ve fişin dili Türkçe değilse (Siparişler'in dökümüyle aynı koşul); Türkiye'nin yanıtında alan yok
+     */
+    trainingDay?: true;
+  } | null;
   trigger: 'otomatik' | 'elle';
   at: number;
 }
@@ -1596,13 +1608,15 @@ export interface PavoEodSlip {
 function zOf(user: AuthUser, dayId: string | null): PavoEodSlip['z'] {
   if (!dayId) return null;
   const d = db
-    .select({ date: schema.businessDays.date, zNo: schema.businessDays.zNo, closedAt: schema.businessDays.closedAt, summary: schema.businessDays.summary })
+    .select({ date: schema.businessDays.date, zNo: schema.businessDays.zNo, closedAt: schema.businessDays.closedAt, summary: schema.businessDays.summary, trainingDay: schema.businessDays.trainingDay })
     .from(schema.businessDays)
     .where(eq(schema.businessDays.id, dayId))
     .get();
   if (!d?.closedAt || d.zNo == null) return null;
   const summary = zSummaryFor(user, d.summary);
-  return summary ? { date: d.date, zNo: d.zNo, closedAt: d.closedAt, summary } : null;
+  if (!summary) return null;
+  // Eğitim gününün Z'si (damga, KP-19/2): yalnız fişin dili Türkçe değilse; Türkiye'nin kâğıdı ve yanıtı bugünkü gibi
+  return { date: d.date, zNo: d.zNo, closedAt: d.closedAt, summary, ...(d.trainingDay === true && fisDili(kasaProfili()) !== 'tr' ? { trainingDay: true as const } : {}) };
 }
 
 /** Bu süreden eski gün sonunun kâğıdı basılmaz (kasa ekranı ertesi gün açıldığında eski kâğıt çıkmasın) */

@@ -1,3 +1,6 @@
+// Yalnız tür: bu dosya Vercel'in api/ işlevlerine de girer (api/_merkez.ts), sözlük oraya taşınmaz
+import type { Dil } from './dil';
+
 /** Saat dilimi her zaman İstanbul (lafmaliyet ve laffogato ile aynı kural). */
 export const TZ = 'Europe/Istanbul';
 /** İş günü bu saatte döner: 03:00'te kapanan gece önceki günün cirosudur. */
@@ -48,16 +51,40 @@ export function businessDate(ms: number): string {
 }
 
 const dayMonthFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
+const dayMonthFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
+
+/**
+ * Açık gün bugünün iş gününden eskiyse (gün sonu alınmadan 05:00 geçti) uyarının parçaları, değilse null: dünün günü mü
+ * ve günün tarihi ("25 Ekim"; İngilizcede "25 October"). Dili Türkçe olmayan Kasa ekranı şeridi bununla sözlükten kurar
+ * (`kasa.eskiGun.*`; Türkçesi `staleDayMessage`'ın aynısı)
+ */
+export function staleDayParts(day: { date: string }, nowMs = Date.now(), dil: Dil = 'tr'): { dun: boolean; tarih: string } | null {
+  const today = businessDate(nowMs);
+  if (day.date >= today) return null;
+  return { dun: day.date === addDays(today, -1), tarih: (dil === 'en' ? dayMonthFmtEn : dayMonthFmt).format(new Date(`${day.date}T12:00:00Z`)) };
+}
+
+/** `staleDayMessage`'ın dünün günü için başı (şeridi sözlükten kuran ekran "dün mü"yü sunucunun metninden okur) */
+const STALE_DUN = 'Dünün günü açık';
 
 /**
  * Açık gün bugünün iş gününden eskiyse (gün sonu alınmadan 05:00 geçti) kasanın uyarısı, değilse null. Sunucu yeni
  * satışı bu metinle reddeder (409 `stale_day`), Kasa ekranı aynı metni bant olarak gösterir.
  */
 export function staleDayMessage(day: { date: string; zNo: number }, nowMs = Date.now()): string | null {
-  const today = businessDate(nowMs);
-  if (day.date >= today) return null;
-  const when = dayMonthFmt.format(new Date(`${day.date}T12:00:00Z`));
-  return day.date === addDays(today, -1) ? `Dünün günü açık (${when}, Z ${day.zNo}). Önce gün sonunu alın` : `${when} günü hâlâ açık (Z ${day.zNo}). Önce gün sonunu alın`;
+  const p = staleDayParts(day, nowMs);
+  if (!p) return null;
+  return p.dun ? `${STALE_DUN} (${p.tarih}, Z ${day.zNo}). Önce gün sonunu alın` : `${p.tarih} günü hâlâ açık (Z ${day.zNo}). Önce gün sonunu alın`;
+}
+
+/**
+ * Sunucunun eski gün uyarısı (`staleDayMessage`) varken şeridin parçaları: karar sunucunun, istemcinin saati sunucudan
+ * geride kalıp 05:00'ın öbür yanında olsa da (staleDayParts null) parça döner. Dün mü sunucunun metninden, tarih günün
+ * kendisinden ve dilde. Uyarı yoksa null
+ */
+export function staleBandParts(serverMessage: string | null | undefined, day: { date: string } | null | undefined, dil: Dil): { dun: boolean; tarih: string } | null {
+  if (!serverMessage || !day) return null;
+  return { dun: serverMessage.startsWith(STALE_DUN), tarih: (dil === 'en' ? dayMonthFmtEn : dayMonthFmt).format(new Date(`${day.date}T12:00:00Z`)) };
 }
 
 /** İş gününün başladığı an (o tarihin 05:00'i, İstanbul = UTC+3, yaz saati yok) */
@@ -99,6 +126,9 @@ const dateTimeFmt = new Intl.DateTimeFormat('tr-TR', {
 });
 const dateLongFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
 const dateShortFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'short', weekday: 'short' });
+// İngilizce gün ve ay adları (ekranın dili İngilizceyken; src/lib/dil.ts uzunTarih ve kisaTarih de bunlarla)
+const dateLongFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
+const dateShortFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', weekday: 'short' });
 
 export const fmtTime = (ms: number) => timeFmt.format(new Date(ms));
 export const fmtDateTime = (ms: number) => dateTimeFmt.format(new Date(ms));
@@ -113,26 +143,27 @@ export function fmtDateTimeYerel(ms: number, yerel: string): string {
   if (!fmt) yerelDateTimeFmt.set(yerel, (fmt = new Intl.DateTimeFormat(yerel, { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })));
   return fmt.format(new Date(ms));
 }
-/** "2026-10-26" -> "26 Ekim 2026 Pazartesi" */
-export const fmtDateLong = (date: string) => dateLongFmt.format(new Date(`${date}T12:00:00Z`));
-/** "2026-10-26" -> "26 Eki Pzt" (tarih adımlayıcı gibi dar yerler) */
-export const fmtDateShort = (date: string) => dateShortFmt.format(new Date(`${date}T12:00:00Z`));
+/** "2026-10-26" -> "26 Ekim 2026 Pazartesi"; İngilizcede "Monday, 26 October 2026" (virgülü ICU sürümü belirler) */
+export const fmtDateLong = (date: string, dil: Dil = 'tr') => (dil === 'en' ? dateLongFmtEn : dateLongFmt).format(new Date(`${date}T12:00:00Z`));
+/** "2026-10-26" -> "26 Eki Pzt" (tarih adımlayıcı gibi dar yerler); İngilizcede "Mon 26 Oct" */
+export const fmtDateShort = (date: string, dil: Dil = 'tr') => (dil === 'en' ? dateShortFmtEn : dateShortFmt).format(new Date(`${date}T12:00:00Z`));
 
-/** Geçen süre: "4 dk", "1 sa 12 dk" */
-export function fmtElapsed(fromMs: number, toMs = Date.now()): string {
+/** Geçen süre: "4 dk", "1 sa 12 dk"; İngilizcede "4 min", "1 h 12 min" */
+export function fmtElapsed(fromMs: number, toMs = Date.now(), dil: Dil = 'tr'): string {
   const min = Math.max(0, Math.floor((toMs - fromMs) / 60000));
-  if (min < 60) return `${min} dk`;
+  const [dk, sa] = dil === 'en' ? ['min', 'h'] : ['dk', 'sa'];
+  if (min < 60) return `${min} ${dk}`;
   const h = Math.floor(min / 60);
   const m = min % 60;
-  return m ? `${h} sa ${m} dk` : `${h} sa`;
+  return m ? `${h} ${sa} ${m} ${dk}` : `${h} ${sa}`;
 }
 
 /**
- * Meta satırı için geçen süre ("az önce", "12 dk", "1 sa 5 dk"): bir dakikadan kısa süre "0 dk" yazılmaz.
- * Bar sayaçları ve gecikme rozeti fmtElapsed'de kalır (orada 0 dk da bilgidir)
+ * Meta satırı için geçen süre ("az önce", "12 dk", "1 sa 5 dk"; İngilizcede "just now", "12 min"): bir dakikadan kısa
+ * süre "0 dk" yazılmaz. Bar sayaçları ve gecikme rozeti fmtElapsed'de kalır (orada 0 dk da bilgidir)
  */
-export function fmtAgo(fromMs: number, toMs = Date.now()): string {
-  return toMs - fromMs < 60_000 ? 'az önce' : fmtElapsed(fromMs, toMs);
+export function fmtAgo(fromMs: number, toMs = Date.now(), dil: Dil = 'tr'): string {
+  return toMs - fromMs < 60_000 ? (dil === 'en' ? 'just now' : 'az önce') : fmtElapsed(fromMs, toMs, dil);
 }
 
 /** "HH:MM" metnini dakikaya çevirir */

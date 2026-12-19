@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/Modal';
 import { applyNumpadKey, Numpad } from '@/components/ui/Numpad';
 import { ApiError, errorMessage, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { withApproval } from '@/lib/approval';
 import { toast } from '@/lib/toast';
 import { TypedAmount } from '../order/TypedAmount';
@@ -28,6 +29,7 @@ export function OpeningCorrectModal({ day, expected, open, onClose, onSaved }: {
   const [amountError, setAmountError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const reasonRef = useRef<HTMLInputElement>(null);
+  const t = useT();
 
   // Her açılış boş başlar
   useEffect(() => {
@@ -48,15 +50,15 @@ export function OpeningCorrectModal({ day, expected, open, onClose, onSaved }: {
   const save = async () => {
     if (busy) return;
     if (amount == null) {
-      setAmountError('Doğru tutarı girin');
+      setAmountError(t('kasa.acilisDuzelt.tutarGirin'));
       return;
     }
     if (amount === day.openingCash) {
-      setAmountError('Yeni tutar şimdikiyle aynı');
+      setAmountError(t('kasa.acilisDuzelt.ayni'));
       return;
     }
     if ((overLimit || askedNow) && !reason.trim()) {
-      setError(askedNow ? asked.message : 'Farkın nedeni gerekli');
+      setError(askedNow ? asked.message : t('kasa.farkNedeniGerekli'));
       reasonRef.current?.focus();
       return;
     }
@@ -66,17 +68,17 @@ export function OpeningCorrectModal({ day, expected, open, onClose, onSaved }: {
         post('/cash/day/opening', { dayId: day.id, from: day.openingCash, openingCash: amount, reason: (needsReason && reason.trim()) || null, approverPin: pin }),
       );
       if (res === null) return;
-      toast.ok(`Açılış nakdi ${tl(amount)} olarak düzeltildi`);
+      toast.ok(t('kasa.acilisDuzelt.kaydedildi', { tutar: tl(amount) }));
       onSaved();
       onClose();
     } catch (e) {
       if (e instanceof ApiError && e.code === 'opening_reason_required') {
-        setAsked({ message: e.message, amount });
-        setError(e.message);
+        setAsked({ message: errorMessage(e), amount });
+        setError(errorMessage(e));
         requestAnimationFrame(() => reasonRef.current?.focus());
       } else if (e instanceof ApiError && (e.code === 'opening_changed' || e.code === 'day_changed' || e.code === 'day_closed')) {
         // Başka cihaz ya da Uzaktan bu arada değiştirdi: ekran yenilenir, pencere kapanır
-        toast.err(e.message);
+        toast.err(errorMessage(e));
         onSaved();
         onClose();
       } else toast.err(errorMessage(e));
@@ -90,22 +92,22 @@ export function OpeningCorrectModal({ day, expected, open, onClose, onSaved }: {
       open={open}
       onClose={onClose}
       size="sm"
-      title="Açılış nakdini düzelt"
-      subtitle={`Z ${day.zNo} · şimdiki açılış ${tl(day.openingCash)}`}
+      title={t('kasa.acilisDuzelt.baslik')}
+      subtitle={t('kasa.acilisDuzelt.alt', { z: day.zNo, tutar: tl(day.openingCash) })}
       footer={
         <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-          <Button onClick={onClose}>Vazgeç</Button>
+          <Button onClick={onClose}>{t('kasa.vazgec')}</Button>
           <Button variant="primary" wrap loading={busy} onClick={() => void save()}>
-            Düzeltmeyi kaydet
+            {t('kasa.acilisDuzelt.kaydet')}
           </Button>
         </div>
       }
     >
       <div className="space-y-3 p-4">
-        <p className="text-pretty text-sm text-muted">Günü açarken yanlış yazılan tutarı düzeltin. Kim neyi değiştirdi denetim kaydına yazılır; günü açan siz değilseniz ya da kasa devredildiyse yetkili onayı gerekir</p>
+        <p className="text-pretty text-sm text-muted">{t('kasa.acilisDuzelt.metin')}</p>
         <div>
           <output
-            aria-label="Doğru açılış nakdi"
+            aria-label={t('kasa.acilisDuzelt.tutar')}
             aria-live="polite"
             aria-invalid={!!amountError || undefined}
             className={cn('tabular font-headline block rounded-2xl border bg-surface-2 px-4 py-3 text-right text-3xl font-semibold', amountError ? 'border-[var(--admin-danger)]' : 'border-line-strong')}
@@ -131,8 +133,14 @@ export function OpeningCorrectModal({ day, expected, open, onClose, onSaved }: {
         />
         {needsReason && (
           <Field
-            label="Farkın nedeni"
-            hint={overLimit && diff != null ? `Beklenenden ${tl(Math.abs(diff))} ${diff > 0 ? 'fazla' : 'eksik'}; neden zorunlu` : askedNow ? 'zorunlu' : 'farkta zorunlu'}
+            label={t('kasa.farkNedeni')}
+            hint={
+              overLimit && diff != null
+                ? t(diff > 0 ? 'kasa.acilisDuzelt.fazla' : 'kasa.acilisDuzelt.eksik', { tutar: tl(Math.abs(diff)) })
+                : askedNow
+                  ? t('kasa.zorunlu')
+                  : t('kasa.farktaZorunlu')
+            }
             error={error}
           >
             <Input
@@ -147,7 +155,7 @@ export function OpeningCorrectModal({ day, expected, open, onClose, onSaved }: {
               }}
               maxLength={200}
               enterKeyHint="done"
-              placeholder="Ör. bozuk para için kasaya para kondu"
+              placeholder={t('kasa.farkOrnek')}
             />
           </Field>
         )}

@@ -4,6 +4,190 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.78.1 (19 Aralık 2026)
+
+- İngilizce mağazada Raporlar (bütün sekmeleri), Genel bakış ve Patron ekranı İngilizce. Tarihler ve sayılar da ekranın
+  dilinde ("18 Dec", "12.5%"); tutarlar şubenin para birimiyle eskisi gibi. Rapor rakamları, CSV dosyaları ve Türkçe
+  kasalar değişmedi.
+
+## 0.78.0 (19 Aralık 2026)
+
+- Mağazanın satış ekranında ürün ararken her ürünün yanında eldeki stok adedi görünür; müşteri "var mı?" diye sorduğunda
+  kasiyer hemen söyler. Yönetim › Ayarlar'daki "Ürün bul'da stok adedini göster" ile kapatılabilir (varsayılan açık).
+  Asil yönetim panelinde bir sayım açıkken adetler gizlenir, sayan kişi beklenen adedi görmez. Kafede hiçbir şey değişmedi.
+
+## 0.77.2 (19 Aralık 2026)
+
+- İngilizce mağazada Türkçe kalan ekranlar İngilizce: Müşteriler (liste, müşteri kartı, hesap hareketleri, yeni müşteri,
+  açık hesap tahsilatı ve adres pencereleri), lisans uyarısı, "Denemeyi bitir" penceresi, sürüm seçme listesi ve onayları,
+  kasa bilgisayarı modu kartı ve tarayıcı demosunun açılamadı ekranı. Hesap hareketindeki "#12 adisyon" gibi açıklamalar
+  İngilizcede "Sale #12" olarak görünür. Türkçe kasalarda hiçbir şey değişmedi.
+
+## 0.77.1 (19 Aralık 2026)
+
+- Kasada günün tek şirket kartı harcaması silinirse Asil yönetim paneli de onu Aylık harcamalar'dan kaldırır; önceden
+  panelde eski kayıt kalıyordu. Kart harcaması olmayan günler ve öbür gönderimler değişmedi.
+
+## 0.77.0 (19 Aralık 2026)
+
+- Mağaza kasasında yanlış girilen açık hesap tahsilatı aynı gün iptal edilir: Müşteriler'de tahsilatın satırındaki
+  "İptal et" nedeni sorar ve yetkili onayı ister. Müşterinin bakiyesi, kasada beklenen nakit ve gün sonu tahsilat hiç
+  alınmamış gibi olur; iptal denetim kaydında ve gün sonunda ayrı satırda görünür, tahsilatın M-Pesa kodu yeniden
+  kullanılabilir. İptal edilen tahsilat aynı tutarla yeniden alınırken pencere hata verip takılı kalmaz. Kafe kasaları
+  değişmedi.
+
+## 0.76.2 (19 Aralık 2026)
+
+- İngilizce şubede gün sonu (Z) fişi ve teslim fişi bankaya yatırılan parayı ekrandaki gibi "Bank" yazar; alıcısı
+  yazılmamış eski teslim de "Not specified" olarak basılır. Türkçe fişler aynı kaldı.
+
+## 0.76.1 (19 Aralık 2026)
+
+- Siteye bağlı olmayan şubenin kasası (mağaza, yurt dışındaki şube) açılış ekranında, sekme ve pencere simgesinde ve ana
+  ekrana eklenen uygulamada AsilPOS işaretini gösterir; işletmenin markası görünmez. Siteye bağlı kafe kasaları aynı
+  kaldı.
+
+## 0.76.0 (19 Aralık 2026)
+
+- Tarayıcı demosunda mağaza çeşidi: demo şeridinden "Mağaza (Kenya)" seçilince kasa İngilizce, şilinle çalışan örnek bir
+  ev ve yaşam mağazası olarak açılır; ürün okutup satış, iade ve gün sonu denenebilir. Kafe demosu ve verisi olduğu gibi
+  kalır, şeritten geri dönülür. Demonun şeridi ve rol seçimi mağazada İngilizce.
+
+## 0.75.6 (19 Aralık 2026)
+
+- Yönetim › Ayarlar ve yedek ekranı İngilizce şubede İngilizce: işletme ve fiş, kasa ve gün, gün sonu ve Z, şube
+  kimliği, uyarılar, nedenler ve yedek bölümleri, fiş yazıcısı, bulut yedeği, sürüm ve güncelleme ile deneme modu
+  kartları, kaydetme şeridi ve bildirimler. Kaydedilen ayarlar dile göre değişmez; Türkçe kasada ekran aynı kaldı.
+
+## 0.75.5 (19 Aralık 2026)
+
+- Mağaza kasası: stok açılmadan önce kasanın saati ileriyken satılmış malın ödemesi düzeltilince ya da satış yeniden
+  açılıp kapanınca mal ikinci kez stoktan düşmez. Satış ekranının ürün araması Türkçe ve İngilizce karşılıkla
+  ("strawberry" ile çilekli ürün, "bal" ile honey) ve tek harf hatasıyla da bulur; bugünkü sonuçlar aynı sırada önde
+  kalır. Kafe kasası değişmedi.
+
+## 0.75.4 (19 Aralık 2026)
+
+- Yönetim › Ödeme türleri ekranı İngilizce şubede İngilizce: liste, tür ve rapor alanı adları, ödeme türünün çekmecesi
+  ve bildirimler; M-Pesa ve kartın işlem kodu ayarı "Required" olarak görünür. Türkçe kasada ekran ve kaydedilen ödeme
+  türü bilgisi değişmedi.
+
+## 0.75.3 (19 Aralık 2026)
+
+- Yönetim › Personel ve Roller ve yetkiler ekranları İngilizce şubede İngilizce: kişi listesi, kişinin çekmecesi, yetki
+  adları ve grupları, rol adları, rol matrisi ve bildirimler. Türkçe kasada ekranlar, yetki adları ve kaydedilen bilgi
+  değişmedi.
+
+## 0.75.2 (19 Aralık 2026)
+
+- Yönetim › Ürünler ekranı İngilizce şubede İngilizce: liste, süzgeçler, ürün sayısı, ürün çekmecesi, düğmeler ve kayıt
+  bildirimleri; yönetim menüsündeki bölüm adları da. Türkçe kasada ekran ve kaydedilen ürün bilgisi değişmedi.
+
+## 0.75.1 (18 Aralık 2026)
+
+- Mağazada önceki günlerin satışına yapılan iadeler patron panelinde, AsilPOS Uzaktan'da ve Uzaktan'ın son gün sonu
+  kartında ayrı satırda görünür: belge sayısı ve toplamı, gün sonu raporundakiyle aynı (ciroya dahil değil). Büyük ürün
+  listesi olan mağazanın AsilPOS Uzaktan'daki kaydı sıkıştırılarak saklanır; ekranlar aynı veriyi gösterir. İadesi
+  olmayan gün ve kafeler değişmedi.
+
+## 0.75.0 (18 Aralık 2026)
+
+- Kenya mağazasına AsilPOS Uzaktan'dan %16'lı, sıfır oranlı ve muaf ürün eklenebilir: ürün formunda KDV, kasanın vergi
+  kodlarıyla seçilir (ör. "%16 · B", "Muaf · A") ve düzenlemede kod da değişebilir. Kasa gelen ürünü kendi vergi
+  kodlarıyla yeniden denetler; güncel olmayan kasaya kodlu ürün gönderilmez, panel kasanın güncellenmesi gerektiğini
+  söyler. Kodsuz gelen %0'lı ürün (sıfır oranlı mı muaf mı belli değil) yazılmaz; Uzaktan ve kasa hangi vergi kodu
+  olduğunu sorar, muaf ürün sessizce sıfır oranlı olmaz. Türkiye şubelerinin ürün formu ve kasaya giden işlemleri
+  değişmedi.
+
+## 0.74.1 (18 Aralık 2026)
+
+- AsilPOS Uzaktan'da başka para birimiyle çalışan şubenin raporları kendi biçiminde: Ciro'nun KDV dökümünde aynı
+  orandaki vergi kodları (sıfır oranlı ve muaf) ayrı satırda görünür, raporların CSV'si şubenin biçiminde (virgül ayraç,
+  noktalı ondalık) iner, Kasa Asistanı o şubenin tutarlarını kendi parasıyla okur. Türkiye şubelerinin raporları ve
+  CSV'leri değişmedi.
+
+## 0.74.0 (18 Aralık 2026)
+
+- Mağaza fişinin altında okutulabilir iade kodu basılır. İade ekranında bu kod okutulunca satış tek adımda açılır; satış
+  ekranında okutulursa iade yetkisi olan kasiyere "İadeye git" çıkar. Bozuk okunan ya da başka şubenin fişi açık bir
+  iletiyle reddedilir. Kafe fişi ve Türkiye mağaza fişi değişmedi.
+
+## 0.73.0 (18 Aralık 2026)
+
+- Mağaza kasası stok özetini Asil yönetim paneline gönderir: gün kapanınca, panelden gelen belge stoğa işlenince ve
+  deneme bitince ürünlerin kalan adetleri panele gider. İnternet yokken özet kasada bekler, gelince bir kez gider;
+  deneme modundaki özet panelde gerçek stok sayılmaz.
+
+## 0.72.1 (18 Aralık 2026)
+
+- Kafede adisyonun İşlemler › Müşteri ekranı'ndan açılan yansıtma artık o adisyonda hemen başlar. Ekran
+  değiştirildiğinde ya da yansıtma kapatıldığında da adisyonu yeniden açmak gerekmez.
+
+## 0.72.0 (18 Aralık 2026)
+
+- Mağazada panelde açılan mal kabule kasadan okuyucuyla ürün okutulur: Yönetim › Stok'ta açık mal kabulün "Okut"
+  penceresinde okutulan ürünler ve adetleri Asil yönetim panelindeki aynı belgeye eklenir, telefondan okutulanlarla
+  toplanır. İnternet yokken okutmalar kasada bekler, gelince bir kez gider; yanlış okutma "Geri al" ile düzelir. Deneme
+  modunda okutma kapalıdır.
+
+## 0.71.1 (18 Aralık 2026)
+
+- Mağazada satışın üstünde açılan yetkili onayında okutulan barkod artık PIN kutusuna düşmez, hızlı yazılan PIN de onaya
+  gider. Adet azaltmanın kayda geçen nedeni şubenin dilinde yazılır.
+
+## 0.71.0 (18 Aralık 2026)
+
+- Mağazada müşteri ekranı şubenin dilinde açılır: kasiyer kendi ekranını başka dile çevirse de müşteri şubenin dilini
+  görür. Satış ekranının İşlemler menüsünden müşteri ekranı açılıp kapatılır, ikinci kasa "Kasa 2"yi seçer.
+
+## 0.70.0 (18 Aralık 2026)
+
+- Mağaza kasasında satırdaki ürünün öbür renk ve ebatları satırın penceresinden açılır; her biri fiyatı ve stok koduyla
+  listelenir, seçilen ürün satışa eklenir.
+
+## 0.69.0 (17 Aralık 2026)
+
+- Mağaza kasasında satışa müşteri seçilir; müşterinin adı satış ekranında ve fişte yazar.
+
+## 0.68.12 (17 Aralık 2026)
+
+- Mağazada Siparişler ekranı, kapanan satışın dökümü, kalem iadesi ve satış iptali şubenin dilinde. İade ekranında
+  bugünün fişi aranınca "bulunamadı" yerine Siparişler'e götüren ayrı bir listede gelir; kör kasada bu listede ödemeler
+  görünmez.
+
+## 0.68.11 (17 Aralık 2026)
+
+- İngilizce kullanan mağazada gün sonu özeti ve Z raporu ekranı İngilizce; banka teslimi "Bank" görünür. Mağazada kafeye
+  özgü "yazarkasadan geçmeyen" ve "hazırlandıktan sonra iptal" satırları çıkmaz.
+
+## 0.68.10 (17 Aralık 2026)
+
+- Kasa İngilizceyken gün sonu baştan sona İngilizce açılır: açık satışlar, kasa sayımı, devredilecek nakit ve günün
+  kapanışı. Sayılan tutar şilinde doğru yazılır (5,000), bankaya teslim "Bank" görünür.
+
+## 0.68.9 (17 Aralık 2026)
+
+- Patron panelinde gün gece yarısından sonra (ya da akşam son saatte) açıkken saatlik grafikteki "bu saat" etiketi
+  telefonda ekranın dışına taşmaz, sayfa yana kaymaz.
+
+## 0.68.8 (17 Aralık 2026)
+
+- İngilizce şubede Kasa ekranının günü açma, harcama, teslim ve kasaya giriş, açılış nakdini düzeltme ve kasayı devretme
+  bölümleri artık İngilizce; tarihler de şubenin dilinde. Önerilen açılış tutarı "Bu tutarı yaz" ile şubenin parasıyla
+  doğru yazılır.
+
+## 0.68.7 (17 Aralık 2026)
+
+- Mağazanın gün sonu, ara rapor, teslim ve deneme fişi şubenin dilinde basılır; İngilizce mağaza fişinde kafeye özgü
+  satırlar yok. Eğitim (deneme) gününün fişlerinde, satış ekranından ya da banka gün sonuyla yeniden basılanlar dahil,
+  "resmi fiş değildir" damgası çıkar; gerçek günün fişinde hiç çıkmaz.
+
+## 0.68.6 (17 Aralık 2026)
+
+- Mağaza kasasında reddedilen satış, ödeme, iade ve kasa işlemlerinin nedeni şubenin dilinde görünür (tam şilin kuralı,
+  indirim sınırı, onaylayanın sınırı, fazla ya da eksik ödeme, gün açma ve kapama nedenleri); Türkçe kasada iletiler
+  aynı kaldı.
+
 ## 0.68.5 (17 Aralık 2026)
 
 - Mağaza kasasında ödeme penceresi artık şubenin dilinde açılıyor; nakit, kart ve M-Pesa ödemesi, para üstü, alınan

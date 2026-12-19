@@ -893,6 +893,8 @@ describe('mağaza kasası', () => {
     expect(client.db.select().from(client.schema.stockBalances).all()).toEqual([]);
     expect(uygulananlar()).toEqual([]);
     expect(client.db.select().from(client.schema.syncState).all().find((x) => x.key === 'stok.kasa')!.value).toBe(kasaOnce);
+    // Aynı işlemde `deneme_bitti` stok özeti (KP-24): kuyrukta tek özet, boş bakiyeyle (tests/stok-ozeti.test.ts)
+    expect(kutu().filter((r) => r.kind === 'ozet').map((r) => (r.payload as { govde: Record<string, unknown> }).govde)).toEqual([expect.objectContaining({ neden: 'deneme_bitti', egitim: false, bakiyeler: [], disarida: 0 })]);
     // Panel listede hâlâ veriyor (uygulandı bildirimi yolda): gerçek deftere yazılmaz, bildirim gider
     await liste(malKabul(901, [[9002, BARKOD.havlu, null, 4]]));
     expect(client.db.select().from(client.schema.stockMoves).all()).toEqual([]);

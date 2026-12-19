@@ -9,6 +9,8 @@
  * çıkarılır; kaydın yazımı zaten her itmede olur. Eski kasa alanı göndermez, eski Uzaktan alanı atar: alan yoksa ilgili
  * parça yazılmaz (`undefined`), "yok" bilgisi `null`'dır ("bugün sipariş yok", "hiç gün kapanmadı").
  */
+// Uzaktan'ın Vercel işlevi bu dosyayı Node ESM olarak yükler: göreli yol uzantılı (tests/kontrol-sozlesme.test.ts)
+import { cevir, type Dil } from './dil/index.js';
 import { fmtTime, istanbulParts, TZ } from './time.js';
 
 /** Bir kapanmış iş günü: kapanış anı, Z no ve iş günü tarihi */
@@ -107,10 +109,11 @@ export function gunuOku(raw: unknown): SubeGunu | null {
 // ─── Görünen metin ───────────────────────────────────────────────────────────
 
 const gunAyFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: TZ, day: 'numeric', month: 'short' });
+const gunAyFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric', month: 'short' });
 
 /** İstanbul saatiyle: aynı takvim günündeyse yalnız saat ("22:41"), değilse tarihle ("30 Kas 23:12") */
-export function anMetni(ms: number, now: number): string {
-  return istanbulParts(ms).date === istanbulParts(now).date ? fmtTime(ms) : `${gunAyFmt.format(new Date(ms))} ${fmtTime(ms)}`;
+export function anMetni(ms: number, now: number, dil: Dil = 'tr'): string {
+  return istanbulParts(ms).date === istanbulParts(now).date ? fmtTime(ms) : `${(dil === 'en' ? gunAyFmtEn : gunAyFmt).format(new Date(ms))} ${fmtTime(ms)}`;
 }
 
 /** Sayının son söylenen sözcüğüne göre -dan/-den/-tan/-ten (sıfır, bir, iki, üç, dört, beş, altı, yedi, sekiz, dokuz) */
@@ -139,27 +142,29 @@ export interface GunSatirlari {
   eski: string | null;
 }
 
-const kapanisMetni = (k: GunKapanisi, now: number) => `${anMetni(k.at, now)}${k.z != null ? ` · Z ${k.z}` : ''}`;
+const kapanisMetni = (k: GunKapanisi, now: number, dil: Dil) => `${anMetni(k.at, now, dil)}${k.z != null ? ` · Z ${k.z}` : ''}`;
 
 /**
  * Şubenin satırında görünen metin. `gunAcik` ve `at` (kasanın son itmesi) kasanın özetinden; `bag` ekranın kendi saatiyle
  * (`subeDurumu`): canlı değilse bilginin hangi andan olduğu açıkça yazılır. Hiçbir bilgi yoksa null (satır gösterilmez):
  * eski kasa ve eski Uzaktan'da satır yok ya da yalnız bildiği parça
  */
-export function gunSatirlari(g: SubeGunu | null | undefined, o: { gunAcik: boolean; now: number; at: number; bag: GunBaglantisi }): GunSatirlari | null {
+export function gunSatirlari(g: SubeGunu | null | undefined, o: { gunAcik: boolean; now: number; at: number; bag: GunBaglantisi; dil?: Dil }): GunSatirlari | null {
+  const dil = o.dil ?? 'tr';
   if (!g) return null;
   const parcalar: string[] = [];
-  if (g.so === null) parcalar.push('Bugün sipariş yok');
-  else if (g.so !== undefined) parcalar.push(`Son sipariş ${anMetni(g.so, o.now)}`);
+  if (g.so === null) parcalar.push(cevir(dil, 'patron.gun.siparisYok'));
+  else if (g.so !== undefined) parcalar.push(cevir(dil, 'patron.gun.sonSiparis', { an: anMetni(g.so, o.now, dil) }));
   let onceki: string | null = null;
   if (o.gunAcik) {
-    parcalar.push(typeof g.ac === 'number' ? `Gün açık · ${anMetni(g.ac, o.now)}'${cikmaEki(g.ac)} beri` : 'Gün açık');
-    if (g.gs) onceki = `Önceki gün sonu: ${kapanisMetni(g.gs, o.now)}`;
-  } else if (g.gs) parcalar.push(`Gün sonu: ${kapanisMetni(g.gs, o.now)}`);
-  else if (g.gs === null) parcalar.push('Gün sonu alınmadı');
-  else parcalar.push('Gün kapalı');
+    // Türkçede saatin çıkma eki sesine göre (cikmaEki); başka dilde sözlüğün kalıbı
+    parcalar.push(typeof g.ac === 'number' ? cevir(dil, 'patron.gun.acikBeri', { beri: dil === 'tr' ? `${anMetni(g.ac, o.now)}'${cikmaEki(g.ac)} beri` : cevir(dil, 'patron.gun.beri', { an: anMetni(g.ac, o.now, dil) }) }) : cevir(dil, 'patron.gun.acik'));
+    if (g.gs) onceki = cevir(dil, 'patron.gun.oncekiGunSonu', { kapanis: kapanisMetni(g.gs, o.now, dil) });
+  } else if (g.gs) parcalar.push(cevir(dil, 'patron.gun.gunSonu', { kapanis: kapanisMetni(g.gs, o.now, dil) }));
+  else if (g.gs === null) parcalar.push(cevir(dil, 'patron.gun.gunSonuYok'));
+  else parcalar.push(cevir(dil, 'patron.gun.kapali'));
   // Eski kasa yalnız gün sonunu bilir; "Gün kapalı" tek başına satır olmaz (şube satırı zaten söyler)
   if (g.so === undefined && !o.gunAcik && g.gs === undefined) return null;
-  const eski = o.bag === 'canli' ? null : `Kafeden son veri ${anMetni(o.at, o.now)} · bilgi eski olabilir`;
+  const eski = o.bag === 'canli' ? null : cevir(dil, 'patron.gun.eski', { an: anMetni(o.at, o.now, dil) });
   return { ana: parcalar.join(' · '), onceki, eski };
 }

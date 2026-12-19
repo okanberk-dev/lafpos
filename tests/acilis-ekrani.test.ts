@@ -206,7 +206,9 @@ describe('index.html açılış ekranı', () => {
     expect(tr['acilis.sunucuYok']).toBe('Sunucuya bağlanılamadı');
     expect(app).not.toContain('AsilPOS açılıyor');
     expect(read('src/pages/RemoteLoginPage.tsx')).toContain("return <AcilisBekle asama={setup.isPending ? 'kurulum' : 'oturum'} />;");
-    expect(read('src/demo/DemoBar.tsx')).toMatch(/<AcilisEkrani\s+hata=\{\{\s+baslik: 'Demo açılamadı',/);
+    // Demonun hata ekranı da ekranın dilinde (KS34); Türkçesi eski metin
+    expect(read('src/demo/DemoBar.tsx')).toMatch(/<AcilisEkrani\s+hata=\{\{\s+baslik: t\('demo\.acilamadi'\),/);
+    expect(tr['demo.acilamadi']).toBe('Demo açılamadı');
     // İlk ekranın parçası ve verisi (Suspense, sayfanın PageLoading'i) açılış ekranı duruyorken onu tutar
     expect(read('src/components/ui/misc.tsx')).toContain("if (useAcilisTut('ekran')) return null;");
     // Yönlendirme karesi de tutar (titreme yok): App.tsx'te her yönlendirme `Yonlendir`den geçer; tutucu ekran kalktıysa

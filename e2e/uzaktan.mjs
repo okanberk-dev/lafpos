@@ -481,6 +481,32 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       // Ödeme dağılımı: mağazada yemek kartı yok (kapı), satırı da yok
       if (metin.includes('Yemek kartı')) problems.push('mağazanın ödeme dağılımında Yemek kartı satırı var');
     });
+    // Önceki gün iadeleri (KS24, KP-11/6): canlı özette ve gün kapalıyken son gün sonu kartında ayrı satır, belge sayısı ve
+    // toplam şilinle (kasanın özeti `iadeler` taşır; iadesiz gün ve kafe göndermez). Gün kapalı özet: iki satır birlikte
+    const iadeliPatron = async (r) => {
+      if (r.request().headers()['x-laf-dukkan'] !== SUBE_KES) return r.fallback();
+      const headers = { ...r.request().headers() };
+      delete headers['if-none-match'];
+      const res = await r.fetch({ headers });
+      const d = await res.json();
+      const lastClose = { date: d.date, zNo: 7, closedAt: d.now - 3_600_000, netSales: 52_600_000, receipts: 112, payments: [{ name: 'Cash', amount: 52_600_000, count: 112 }], iadeler: { count: 3, total: 1_890_000 }, cash: null };
+      await r.fulfill({ response: res, json: { ...d, dayOpen: false, iadeler: { count: 2, total: 1_250_000 }, lastClose } });
+    };
+    await context.route('**/api/reports/patron', iadeliPatron);
+    pages += await adim('iade', async () => {
+      await ac('/patron');
+      await page.getByText('Gün sonu · Z 7').first().waitFor({ timeout: 15_000 });
+      const metin = await ana();
+      const satirlar = metin.split('\n');
+      const iki = satirlar.filter((s) => /Önceki gün iadeleri|Returns from earlier days/.test(s)).length;
+      if (iki !== 2) problems.push(`önceki gün iadeleri ${iki} satır, beklenen 2 (canlı ve gün sonu kartı)`);
+      for (const [belge, tutar] of [[/2 (iade belgesi|return documents)/, 'KES 12,500'], [/3 (iade belgesi|return documents)/, 'KES 18,900']]) {
+        if (!belge.test(metin)) problems.push(`iade belge sayısı yok: ${belge}`);
+        if (!metin.includes(tutar)) problems.push(`iade tutarı şilinle yok: ${tutar}`);
+      }
+      if (metin.includes('₺')) problems.push('iadeli patron panelinde Türk lirası simgesi var');
+    });
+    await context.unroute('**/api/reports/patron', iadeliPatron);
     // Masalar adresi de açılmaz: patron paneline döner
     pages += await adim('masalar', async () => {
       await ac('/masalar');
@@ -496,7 +522,13 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       if ((await ana()).includes('₺')) problems.push('raporlarda Türk lirası simgesi var');
     });
     // Yerel ürünün fiyat penceresi: etiket ve özet şilinle; "5,000" beş bin şilin olarak kasaya gider
-    await context.route('**/api/kontrol/durum', connectedPanel);
+    // Kenya kasasının özeti vergi görüntüsünü taşır (KS23: profilinde vergi bölümü olan kasa yazar)
+    const kenyaPanel = async (r) => {
+      const res = await r.fetch();
+      const panel = await res.json();
+      await r.fulfill({ response: res, json: { ...panel, demo: false, durum: panel.durum ? { ...panel.durum, vergi: KE_MAGAZA.vergi } : panel.durum } });
+    };
+    await context.route('**/api/kontrol/durum', kenyaPanel);
     const kapaliPanel = (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, neden: 'Asil yönetim paneline ulaşılamadı; biraz sonra yeniden deneyin', kod: 'panel_ulasilamadi' }) });
     await context.route('**/api/kontrol/menu**', kapaliPanel);
     const giden = [];
@@ -556,9 +588,37 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       if (giden.some((g) => g.veri?.fiyatL != null)) problems.push(`vazgeçilen büyük boy kasaya gitti: ${JSON.stringify(giden)}`);
     });
     pillow = false;
+    // Uzaktan'dan %16'lı ve muaf ürün (KS23, KP-11/5): seçenekler kasanın kodları (Türkiye'nin oranları yok); giden
+    // komut oranı ve kodu taşır
+    pages += await adim('vergi-kodu', async () => {
+      await ac('/uzaktan-yonetim?sekme=menu');
+      for (const [ad, etiket, kdv, kod] of [
+        ['Kikoy Throw', '%16 · B', 16, 'B'],
+        ['Maize Seed', 'Muaf · A', 0, 'A'],
+      ]) {
+        giden.length = 0;
+        await page.getByRole('button', { name: 'Ürün ekle', exact: true }).click({ timeout: 15_000 });
+        const pencere = page.getByRole('dialog', { name: 'Ürün ekle' });
+        await pencere.waitFor({ timeout: 5000 });
+        const vergi = pencere.getByRole('combobox', { name: 'KDV (vergi kodu)' });
+        const secenekler = (await vergi.locator('option').allTextContents()).map(duz);
+        if (JSON.stringify(secenekler) !== JSON.stringify(['%16 · B', '%0 · C', 'Muaf · A'])) problems.push(`vergi kodu seçenekleri ${JSON.stringify(secenekler)}`);
+        if (duz(await vergi.locator('option:checked').textContent()) !== '%16 · B') problems.push('ilk seçim kasanın varsayılan kodu (B) değil');
+        await pencere.getByRole('textbox', { name: 'Ürün adı' }).fill(ad);
+        const kategori = pencere.getByRole('combobox', { name: 'Kategori' });
+        await kategori.selectOption({ index: 1 });
+        await pencere.getByRole('textbox', { name: /^Fiyat \(KES\)/ }).fill('5,260');
+        await vergi.selectOption({ label: etiket });
+        await check(page, viewport, problems);
+        await pencere.getByRole('button', { name: 'Kasaya ekle' }).click();
+        await pencere.waitFor({ state: 'detached', timeout: 10_000 });
+        const veri = giden[0]?.veri;
+        if (giden.length !== 1 || giden[0].tur !== 'urun.ekle' || veri?.ad !== ad || veri?.kdv !== kdv || veri?.kod !== kod || veri?.fiyat !== 526_000) problems.push(`kasaya giden ürün ${etiket} değil: ${JSON.stringify(giden)}`);
+      }
+    });
     await context.unroute('**/api/kontrol/komut', komut);
     await context.unroute('**/api/kontrol/menu**', kapaliPanel);
-    await context.unroute('**/api/kontrol/durum', connectedPanel);
+    await context.unroute('**/api/kontrol/durum', kenyaPanel);
     // "Tümü": profil kurulmaz, toplam iki kafenin ve Türk lirasıyla (KP-11/1), mağaza kendi satırında şilinle
     pages += await adim('tumu', async () => {
       await ac('/patron');
@@ -672,7 +732,7 @@ const KIMLIK = join(ROOT, 'public-uzaktan');
 const KASA_KIMLIK = join(ROOT, 'public');
 const KASA_CIKTISI = join(ROOT, 'dist/web');
 /** İşaretin noktaları ve karonun renkleri (`ASILPOS_ISARET`, `ASILPOS_KARO`) */
-const loadMark = () => tsImport(join(ROOT, 'src/lib/imza.ts'), import.meta.url);
+export const loadMark = () => tsImport(join(ROOT, 'src/lib/imza.ts'), import.meta.url);
 const filesOf = (dir, base = dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.name.startsWith('.') ? [] : e.isDirectory() ? filesOf(join(dir, e.name), base) : [relative(base, join(dir, e.name)).split(sep).join('/')]));
 const sameFile = (a, b) => existsSync(a) && existsSync(b) && readFileSync(a).equals(readFileSync(b));
@@ -730,7 +790,7 @@ const rgbOf = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2),
  * Sayfadaki açılış ekranının karosu AsilPOS mu (index.html'in ekranı `#acilis`, React'teki eşi `.acilis--sayfa`): gövde
  * noktaları ve ayrı katmanda üç turuncu nokta, L'Af yolu yok, işaret kare ve karonun %62'si, karo gece zemini
  */
-async function markProblems(page, sel, { ASILPOS_ISARET, ASILPOS_KARO }) {
+export async function markProblems(page, sel, { ASILPOS_ISARET, ASILPOS_KARO }) {
   const m = await page.evaluate((s) => {
     const karo = document.querySelector(`${s} .acilis-marka`);
     if (!karo) return null;

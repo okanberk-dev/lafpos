@@ -45,6 +45,8 @@ import {
   type MenuIkiz,
   type GunSonu,
   ISTASYON_KASA_ESKI,
+  kontrolVergisiOku,
+  VERGI_KODU_KASA_ESKI,
   type PlatformIkiz,
   type UrunDuzenle,
   type KontrolGecmisi,
@@ -316,6 +318,7 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
   const menu = menuTemiz(d.menu);
   const ayarlar = ayarOzetiTemiz(d.ayarlar);
   const ikiz = ikizOzetiTemiz(d.ikiz);
+  const vergi = kontrolVergisiOku(d.vergi);
   return {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
     // UG1 (yalnız ekleme): yalnız `true` geçer
@@ -335,6 +338,9 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
     ...(ayarlar ? { ayarlar } : {}),
     // MARINA-İKİZ (yalnız ekleme): eski kasa ve ikizi olmayan şube göndermez; bozuksa alan düşer (kart görünmez)
     ...(ikiz ? { ikiz } : {}),
+    // KS23 (yalnız ekleme): vergi görüntüsü; Türkiye kasası ve eski kasa göndermez, bozuksa alan düşer (Uzaktan ürün
+    // komutunu Türkiye listesiyle ve kodsuz kurar)
+    ...(vergi ? { vergi } : {}),
   };
 }
 
@@ -579,8 +585,14 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   if (!durumGecerli(durum) || !durum.turler.includes(tur)) return fail(409, 'Kasa güncel değil: önce Merkez’den güncelleme gönderin', 'kasa_eski');
   if (!durum.acik) return fail(409, 'Kasada uzaktan yönetim kapalı (kasada Yönetim › Ağ ve uzaktan erişim)', 'kontrol_kapali');
 
-  const d = komutDogrula(tur, body.veri);
-  if (!d.ok) return fail(400, d.hata, 'bad_body');
+  // Ürün komutunun oranları ve kodları kasanın vergi görüntüsünden (KS23, KP-11/5; yalnız profilinde vergi bölümü olan kasa
+  // bildirir); görüntü yoksa Türkiye listesi, kod yok (bugünkü doğrulama, Türkiye kasasına giden veri ve imza aynı). Kodlu
+  // komut görüntüsüz kasaya kuyruğa girmez: eski kasanın doğrulaması kodu düşürür, imza tutmaz, uygulanmaz
+  const vergi = kontrolVergisiOku(durum.vergi);
+  if ((tur === 'urun.ekle' || tur === 'urun.duzenle') && isRecord(body.veri) && body.veri.kod !== undefined && !vergi) return fail(409, VERGI_KODU_KASA_ESKI, 'kasa_eski');
+  const d = komutDogrula(tur, body.veri, vergi);
+  // Sözlükte karşılığı olan ret (kodsuz oranı birden çok kod paylaşıyor) kendi koduyla ve değerleriyle; öteki retler bugünkü gibi
+  if (!d.ok) return d.hataKodu ? json({ error: d.hata, code: d.hataKodu, ...(d.degerler ? { degerler: d.degerler } : {}) }, 400) : fail(400, d.hata, 'bad_body');
   // İstasyonlu düzenleme yalnız `urunIstasyon` bildiren kasaya: eski kasanın doğrulaması alanı düşürür, imza tutmaz; kuyruğa girmez
   if (d.tur === 'urun.duzenle' && (d.veri as UrunDuzenle).istasyon !== undefined && durum.urunIstasyon !== true) return fail(409, ISTASYON_KASA_ESKI, 'kasa_eski');
   const veri = d.veri as { id?: string; rol?: Role };
@@ -1241,7 +1253,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
 const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.68.5';
+export const DEMO_SURUM = '0.78.1';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

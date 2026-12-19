@@ -7,17 +7,19 @@ import { paraKesri, parseTL, tl, tlPlain } from '@shared/money';
 import { iadeSatirTutari } from '@shared/order-calc';
 import { islemKoduNormal } from '@shared/islem-kodu';
 import { fmtTime } from '@shared/time';
-import type { IadeAramaSatiri, IadeBelgesiDTO, IadeSiparisDTO } from '@shared/types';
+import type { IadeAramaSatiri, IadeBelgesiDTO, IadeBugunSatiri, IadeSiparisDTO } from '@shared/types';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { Chip, Field, Input, Segmented, Stepper, Toggle } from '@/components/ui/Field';
 import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice, PageHeader } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
+import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useKisaTarih, useT } from '@/lib/dil';
-import { iadeDonusu, oncekiEkranVar, useSetNavOrigin } from '@/lib/nav';
+import { iadeDonusu, iadeKodu, kapananDurumu, oncekiEkranVar, useSetNavOrigin } from '@/lib/nav';
+import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { fisKabiDili, IadeFisi, printNow } from '@/lib/print';
 import { newRequestId } from '@/lib/requestId';
 import { toast } from '@/lib/toast';
@@ -26,7 +28,8 @@ import { toast } from '@/lib/toast';
  * İade (KP-17a; docs/kenya/iade-tasarim.md): mağaza kasasında önceki günlerin fişinden iade. Fişi bul (fiş no, işlem kodu,
  * tarih ve tutar) → satırlar ve adet → neden ve stok durumu → geri ödeme yolları → yetkili onayı (PIN) → iade fişi.
  * Yalnız mağaza şubesinde ve `iade` özelliği açıkken (kafede menüde yok, adresle açılmaz, uçlar 403). Bugünün fişi burada
- * aranmaz: Siparişler › kapananlardan var olan iadeyle geri alınır. Tutarı sunucu yeniden hesaplar; ekranın hesabı aynı
+ * iade edilmez: Siparişler › kapananlardan var olan iadeyle geri alınır; aramayla eşleşirse "bulunamadı" yerine ayrı listede
+ * Siparişler › Kapanan'a bağlantıyla gelir (KS14). Tutarı sunucu yeniden hesaplar; ekranın hesabı aynı
  * saf işlevle (shared/order-calc.ts `iadeSatirTutari`). İki girişi var: Kasa › Bugün ve satış ekranının İşlemler menüsü;
  * satıştan gelince (`iadeDonusu`) ekran boyunca "Satışa dön" durur, iade bitince sonuç kartında
  */
@@ -36,7 +39,10 @@ export default function IadePage() {
   const [siparisId, setSiparisId] = useState<string | null>(null);
   const [belge, setBelge] = useState<IadeBelgesiDTO | null>(null);
   // Satış ekranından gelindiyse o satış: rayda Satış etkin görünür, "Satışa dön" ona döner
-  const donus = iadeDonusu(useLocation().state);
+  const konum = useLocation();
+  const donus = iadeDonusu(konum.state);
+  // Satış ekranında okutulan fiş kodu (KS21): ilk aramada bir kez kullanılır (dökümden geri dönünce yeniden aranmaz)
+  const [ilkKod, setIlkKod] = useState(() => iadeKodu(konum.state));
   useSetNavOrigin(donus ? '/satis' : null);
   const bitti = !!boot.day && !!belge;
 
@@ -58,7 +64,7 @@ export default function IadePage() {
         ) : siparisId ? (
           <FisDokumu orderId={siparisId} onGeri={() => setSiparisId(null)} onBitti={setBelge} />
         ) : (
-          <FisAra onSec={setSiparisId} />
+          <FisAra onSec={setSiparisId} ilkKod={ilkKod} kodKullanildi={() => setIlkKod(null)} />
         )}
         {boot.day && !siparisId && !belge && <BugununIadeleri />}
       </div>
@@ -99,7 +105,11 @@ function odemeSirasi(payments: IadeAramaSatiri['payments'], kod: string) {
   return [...payments.filter(eslesir).map((p) => ({ ...p, eslesti: true })), ...payments.filter((p) => !eslesir(p)).map((p) => ({ ...p, eslesti: false }))];
 }
 
-function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
+/**
+ * Fişi bul. Okuyucu ekranda kurulu (KS21; KP-19/4): fişin iade kodu (ya da fiş no, işlem kodu) kutuya odaklanılmadan da okutulur,
+ * kutuya yazılır ve aranır; kod tek satışa çıkınca döküm açılır. Satış ekranından kodla gelince (`ilkKod`) bir kez aranır
+ */
+function FisAra({ onSec, ilkKod, kodKullanildi }: { onSec: (orderId: string) => void; ilkKod?: string | null; kodKullanildi?: () => void }) {
   const t = useT();
   const kisaTarih = useKisaTarih();
   const [aranan, setAranan] = useState('');
@@ -112,34 +122,57 @@ function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
   const [suzgec, setSuzgec] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sonuc, setSonuc] = useState<IadeAramaSatiri[] | null>(null);
+  // Aramayla eşleşen bugünün fişleri (KS14): burada iade edilmez, Siparişler › Kapanan'a götürür
+  const [bugunku, setBugunku] = useState<IadeBugunSatiri[]>([]);
   const [hata, setHata] = useState<string | null>(null);
   const alan = useRef<HTMLInputElement>(null);
 
-  const ara = async (e?: FormEvent) => {
+  const ara = async (e?: FormEvent, metin = q) => {
     e?.preventDefault();
     setBusy(true);
     setHata(null);
     try {
       const body = {
-        q: q.trim() || null,
+        q: metin.trim() || null,
         from: from || null,
         to: to || null,
         min: min.trim() ? parseTL(min) : null,
         max: max.trim() ? parseTL(max) : null,
         sureDisi,
       };
-      const r = await withApproval((approverPin) => post<{ rows: IadeAramaSatiri[] }>('/iade/ara', { ...body, approverPin }));
+      const r = await withApproval((approverPin) => post<{ rows: IadeAramaSatiri[]; todayRows?: IadeBugunSatiri[] }>('/iade/ara', { ...body, approverPin }));
       if (!r) return;
       setSonuc(r.rows);
-      setAranan(islemKoduNormal(q));
-      // Okutulan ya da yazılan kod tek fişe çıktıysa doğrudan açılır
-      if (r.rows.length === 1 && q.trim()) onSec(r.rows[0]!.orderId);
+      setBugunku(r.todayRows ?? []);
+      setAranan(islemKoduNormal(metin));
+      // Okutulan ya da yazılan kod tek fişe çıktıysa doğrudan açılır (bugünün fişi de eşleştiyse seçim kasiyerin)
+      if (r.rows.length === 1 && metin.trim() && !r.todayRows?.length) onSec(r.rows[0]!.orderId);
     } catch (err) {
+      // Bozuk ya da başka şubenin fiş kodu (KS21): önceki aramanın sonucu kalmaz, yalnız ileti
+      if (err instanceof ApiError && err.code?.startsWith('fis_kodu_')) {
+        setSonuc(null);
+        setBugunku([]);
+      }
       setHata(errorMessage(err));
     } finally {
       setBusy(false);
     }
   };
+  const okutulanla = (kod: string) => {
+    setQ(kod);
+    void ara(undefined, kod);
+  };
+  useOkuyucu(true, (okutma) => {
+    const kod = okutma.kod.trim();
+    if (kod) okutulanla(kod);
+  });
+  const araRef = useRef(okutulanla);
+  araRef.current = okutulanla;
+  useEffect(() => {
+    if (!ilkKod) return;
+    kodKullanildi?.();
+    araRef.current(ilkKod);
+  }, [ilkKod, kodKullanildi]);
 
   return (
     <Card title={t('iade.ara.baslik')}>
@@ -187,9 +220,12 @@ function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
       )}
       {sonuc &&
         (sonuc.length === 0 ? (
-          <EmptyState icon={<Receipt />} title={t('iade.ara.bos')}>
-            {t('iade.ara.bosMetin')}
-          </EmptyState>
+          // Yalnız bugünün fişi eşleştiyse "bulunamadı" yok: aşağıdaki liste Siparişler'e götürür
+          bugunku.length > 0 ? null : (
+            <EmptyState icon={<Receipt />} title={t('iade.ara.bos')}>
+              {t('iade.ara.bosMetin')}
+            </EmptyState>
+          )
         ) : (
           <>
             <p className="border-t border-[var(--admin-divider)] px-4 pb-1 pt-3 text-xs font-medium text-muted">{t('iade.ara.sonuc', { sayi: sonuc.length })}</p>
@@ -226,7 +262,76 @@ function FisAra({ onSec }: { onSec: (orderId: string) => void }) {
             </ul>
           </>
         ))}
+      {sonuc && bugunku.length > 0 && <BugununFisleri rows={bugunku} aranan={aranan} />}
     </Card>
+  );
+}
+
+/**
+ * Aramayla eşleşen bugünün fişleri (KS14; KP-19/3): burada iade edilmez (sunucu 409 `iade_bugun`), "bulunamadı" yerine ayrı
+ * listede. Satır Siparişler › Kapanan'ı o fişin numarasıyla aranmış ve dökümü açık açar (kalem iadesi, satışın iptali);
+ * Siparişler'e giremeyen rolde (ne `siparis.al` ne `paket.yonet`) bağlantısız, notu işi yetkiliye bırakır
+ */
+export function BugununFisleri({ rows, aranan }: { rows: IadeBugunSatiri[]; aranan: string }) {
+  const t = useT();
+  const can = useCan();
+  // Siparişler'e girebilen rol (adresin koruması gibi); giremeyen özel rolde satır bağlantısız, not ne yapılacağını söyler
+  const acabilir = can('siparis.al') || can('paket.yonet');
+  return (
+    <section aria-labelledby="iade-bugunun-fisi" className="border-t border-[var(--admin-divider)]" data-iade-bugun>
+      <div className="px-4 pb-1 pt-3">
+        <h3 id="iade-bugunun-fisi" className="text-sm font-semibold">
+          {t('siparisler.bugunFis.baslik')}
+        </h3>
+        <p className="mt-0.5 text-xs text-muted">{t('siparisler.bugunFis.metin')}</p>
+      </div>
+      <ul className="divide-y divide-[var(--admin-divider)]">
+        {rows.map((r) => {
+          const icerik = (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-sm font-semibold">{t('iade.fisNo', { no: r.orderNo })}</span>
+                  {r.closedAt != null && <span className="text-xs text-muted">{t('siparisler.bugunFis.saat', { saat: fmtTime(r.closedAt) })}</span>}
+                </span>
+                {r.payments.length > 0 && (
+                  <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted" data-iade-odemeler>
+                    {odemeSirasi(r.payments, aranan).map((p, i) => (
+                      <span key={i} className={cn('min-w-0 [overflow-wrap:anywhere]', p.eslesti && 'font-semibold text-ink-2')}>
+                        {[p.name, tl(p.amount), p.reference].filter(Boolean).join(' ')}
+                      </span>
+                    ))}
+                  </span>
+                )}
+                {acabilir ? (
+                  <span className="mt-0.5 block text-xs font-semibold text-primary-ink">{t('siparisler.bugunFis.ac')}</span>
+                ) : (
+                  <span className="mt-0.5 block text-xs text-muted">{t('siparisler.bugunFis.yetkisiz')}</span>
+                )}
+              </span>
+              <span className="tabular shrink-0 text-sm font-semibold">{tl(r.total)}</span>
+              {acabilir && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />}
+            </>
+          );
+          const satir = 'flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left';
+          return (
+            <li key={r.orderId}>
+              {acabilir ? (
+                <Link
+                  to="/siparisler"
+                  state={kapananDurumu(r.orderId, r.orderNo)}
+                  className={cn(satir, 'transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none')}
+                >
+                  {icerik}
+                </Link>
+              ) : (
+                <div className={satir}>{icerik}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

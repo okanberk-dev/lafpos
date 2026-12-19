@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { tr } from '@shared/dil';
 import { imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KomutTuru } from '@shared/kontrol';
 import type { PanelMenuDurumu } from '@shared/panel-menu';
 import type { OrderDTO } from '@shared/types';
@@ -749,10 +750,12 @@ describe("'panel' kaynaklı ürün kasada ve Uzaktan'da düzenlenmez; Tükendi v
     const yerel = urunler().find((p) => !p.extSource && !p.isService)!;
     await h.ok('patron', 'PATCH', `/admin/products/${yerel.id}`, { price: yerel.price + 100 });
     expect(urunler().find((p) => p.id === yerel.id)!.price).toBe(yerel.price + 100);
-    // Yönetim › Ürünler: kaynak "Panelden" diye ayrı gösterilir
+    // Yönetim › Ürünler: kaynak "Panelden" diye ayrı gösterilir (ad sözlükten, KS25; Türkçesi eskisinin aynısı)
     const page = readFileSync(join(__dirname, '../src/pages/admin/MenuAdmin.tsx'), 'utf8');
-    expect(page).toContain("const SOURCE_LABEL: Record<Exclude<Source, ''>, string> = { site: 'Siteden', panel: 'Panelden', yerel: 'Yerel' };");
-    expect(page).toContain("value={urunDuzenlemeYeri(fromPanel ? 'panel' : 'laffogato', boot.integrations.menuKipi)}");
+    expect(page).toContain("const sourceOf = (p: { extSource: string | null }): Exclude<Source, ''> => (p.extSource === 'panel' ? 'panel' : p.extSource ? 'site' : 'yerel');");
+    expect(page).toContain('const sourceLabel = (t: Ceviri, p: { extSource: string | null }) => t(`magazaUrun.kaynak.${sourceOf(p)}`);');
+    expect([tr['magazaUrun.kaynak.site'], tr['magazaUrun.kaynak.panel'], tr['magazaUrun.kaynak.yerel']]).toEqual(['Siteden', 'Panelden', 'Yerel']);
+    expect(page).toContain("value={duzenlemeYeri(t, fromPanel ? 'panel' : 'laffogato', boot.integrations.menuKipi)}");
   });
 });
 

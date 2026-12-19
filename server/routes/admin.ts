@@ -366,7 +366,7 @@ function magazaTekilligi(t: Tx | DB, alanlar: { barcode?: string | null; sku?: s
  * 422 `list_price_below_price` (tutarlar `listPrice` ve `price` alanında da: istemci etkin dilde kurar)
  */
 function listeFiyatiKurali(m: MagazaGirdisi, price: number | undefined, p: ProductRow | null): void {
-  tamBirim('Liste fiyatı', m.listPrice);
+  tamBirim('hata.tutarAlani.listeFiyati', m.listPrice);
   if (m.listPrice == null || m.listPrice === (p?.listPrice ?? null) || !kasadaEkAcik('magazaUrun')) return;
   const liste = m.listPrice;
   const satis = price ?? p?.price ?? 0;
@@ -473,7 +473,7 @@ adminRoutes.post('/products', async (c) => {
   requirePermission(user, 'menu.yonet');
   // Seçenek grupları ürünle aynı istekte ve aynı işlemde: ikinci istek düşüp ürün grupsuz kalmasın
   const { groupIds, sku, groupCode, attributes, saleUnit, listPrice, taxCode, ...input } = await body(c, productLocal.merge(productPos).merge(productMagaza).extend({ groupIds: groupIdsShape.optional() }), magazaKurali);
-  tamBirim('Ürün fiyatı', input.price, input.priceL);
+  tamBirim('hata.tutarAlani.urunFiyati', input.price, input.priceL);
   // Vergi kodu (KP-6b): profilde vergi yoksa yazılmaz (`kod` boş), varsa gelen kod ya da orandan çözülen kod
   const vergi = urunVergisi({ kdvRate: input.kdvRate, taxCode });
   // Mağaza şubesinde seçenek grubu, istasyon ve günlük porsiyon sayacı yok (KP-12): dolu gelirse 403 `profil_kapali`
@@ -515,7 +515,7 @@ adminRoutes.patch('/products/:id', async (c) => {
     patchOf(productLocal).merge(patchOf(productPos)).merge(patchOf(productMagaza)).extend({ groupIds: groupIdsShape.optional() }),
     magazaKurali,
   );
-  tamBirim('Ürün fiyatı', input.price, input.priceL);
+  tamBirim('hata.tutarAlani.urunFiyati', input.price, input.priceL);
   // Vergi kodu (KP-6b): yalnız kod gelirse oran koddan; yalnız oran gelirse kod orandan (eski kod o oranda geçerliyse kalır).
   // Türkiye'de kod yok sayılır
   const vergi = urunVergisi({ kdvRate: input.kdvRate, taxCode }, p);
@@ -798,7 +798,7 @@ adminRoutes.post('/option-groups', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'menu.yonet');
   const input = await body(c, groupShape.extend({ items: z.array(itemShape).max(30).default([]), productIds: productIdsShape.optional() }));
-  tamBirim('Seçenek fiyatı', ...input.items.map((i) => i.price));
+  tamBirim('hata.tutarAlani.secenekFiyati', ...input.items.map((i) => i.price));
   const productNames = input.productIds ? knownIds(schema.products, input.productIds, 'ürün') : null;
   const id = ulid();
   const fx = new Effects();
@@ -823,7 +823,7 @@ adminRoutes.put('/option-groups/:id', async (c) => {
   if (!g) throw notFound('Seçenek grubu');
   if (g.extSource) throw conflict('Süt, şurup ve shot sitenin sabit listesinden gelir, site koduyla değişir; kasaya özel seçenek için yerel grup ekleyin', 'site_group');
   const input = await body(c, groupShape.extend({ items: z.array(itemShape.extend({ id: z.string().optional() })).max(30), productIds: productIdsShape.optional() }));
-  tamBirim('Seçenek fiyatı', ...input.items.map((i) => i.price));
+  tamBirim('hata.tutarAlani.secenekFiyati', ...input.items.map((i) => i.price));
   const productNames = input.productIds ? knownIds(schema.products, input.productIds, 'ürün') : null;
   const fx = new Effects();
   tx((t) => {

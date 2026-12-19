@@ -1,8 +1,8 @@
-import { en } from './en';
-import { type DilAnahtari, tr } from './tr';
+import { en } from './en.js';
+import { type DilAnahtari, tr } from './tr.js';
 
-export { tr, type DilAnahtari } from './tr';
-export { en } from './en';
+export { tr, type DilAnahtari } from './tr.js';
+export { en } from './en.js';
 
 /**
  * Arayüz dili (KP-7). Türkçe kaynak ve varsayılan; İngilizcede sözlükte olmayan anahtar Türkçe gösterilir. Sunucu

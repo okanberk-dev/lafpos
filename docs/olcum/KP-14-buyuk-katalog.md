@@ -178,5 +178,8 @@ denenecek (§9, sayım cihazı sorusu).
 - **AsilPOS Uzaktan'ın anlık görüntüsü** listeyi eskisi gibi içinde taşır (KP-11).
 - **Eski kafe barkodları** artık mağazaya geçişte ve açılışta çevrilir ("Okutma kuralları"). Çevrimde çıkan yinelenme
   kendiliğinden düzelmez: okutma o barkodda 409 verir, denetim kaydındaki uyarıyla Yönetim › Ürünler'de düzeltilir.
-- Sunucu araması istemcideki kafe sözlüğünü (Türkçe ↔ İngilizce karşılıklar) ve yazım hatası toleransını ("Benzer ürünler",
-  `shared/urun-arama.ts`) kullanmaz: katlama kuralı aynı, eşleşme tam alt dizedir.
+- Sunucu araması istemcideki kafe sözlüğünü (Türkçe ↔ İngilizce karşılıklar) ve yazım hatası toleransını ("Benzer ürünler")
+  KS31'den beri aynı işlevlerle (`shared/urun-arama.ts` `variants`, `karsilikEslesir`, `similarTo`) kullanır; karşılık
+  yalnız adın ve kısa adın sözcük başında aranır. İkisi de kesin sonuçlardan (tam kod, adın başı, içerik) sonra, benzer
+  olarak eklenir (`similarFrom`), onların sırası değişmez. 10.000 ürünlü katalogda yerelde, sonuçsuz ya da yazım
+  hatalı sorguda (bütün dizin taranır) p95 ~6 ms (hedef ≤ 20 ms).

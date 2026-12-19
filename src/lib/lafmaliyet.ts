@@ -3,6 +3,7 @@
  * `lafmaliyetStatus` ve rapor yanıtlarını okur (server/sync/lafmaliyet.ts), docs/03-ENTEGRASYON.md §4.
  */
 
+import { cevir, type Dil } from '@shared/dil';
 import { fmtDateLong } from '@shared/time';
 import { ACILIS_KASA, TEL_KAYNAK } from '@shared/eski-adlar';
 
@@ -62,14 +63,15 @@ export interface OpeningSuggestion {
 
 /**
  * "Günü aç" kartında beklenen açılışın kaynağı. Kasa raporu yalnız lafmaliyet devri gerçekten Kasa raporundan
- * hesapladıysa anılır; rapor yokken lafmaliyet kasanın sayımını geri söyler (gün sonu sayımı)
+ * hesapladıysa anılır; rapor yokken lafmaliyet kasanın sayımını geri söyler (gün sonu sayımı). Metin ve gün adı ekranın
+ * dilinde (`kasa.ac.kaynak.*`; Türkçesi eski metnin aynısı)
  */
-export function openingSourceText(o: Pick<OpeningSuggestion, 'source' | 'ladminSource' | 'fromDate'>): string {
-  const day = fmtDateLong(o.fromDate);
-  if (o.source === ACILIS_KASA) return `${day} gün sonu sayımı`;
-  if (o.ladminSource === 'kasa_raporu') return `${day} devri, Asil yönetim panelinin kasa raporundan`;
-  if (o.ladminSource === TEL_KAYNAK) return `${day} gün sonu sayımı, Asil yönetim panelinden`;
-  return `${day} devri, Asil yönetim panelinden`;
+export function openingSourceText(o: Pick<OpeningSuggestion, 'source' | 'ladminSource' | 'fromDate'>, dil: Dil = 'tr'): string {
+  const gun = fmtDateLong(o.fromDate, dil);
+  if (o.source === ACILIS_KASA) return cevir(dil, 'kasa.ac.kaynak.kasa', { gun });
+  if (o.ladminSource === 'kasa_raporu') return cevir(dil, 'kasa.ac.kaynak.rapor', { gun });
+  if (o.ladminSource === TEL_KAYNAK) return cevir(dil, 'kasa.ac.kaynak.sayim', { gun });
+  return cevir(dil, 'kasa.ac.kaynak.panel', { gun });
 }
 
 const dayFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
@@ -96,10 +98,16 @@ export function answerText(a: DayAnswer): { tone: 'ok' | 'idle'; text: string } 
   return { tone: 'idle', text: `${day} Asil yönetim paneline gönderildi (panel geçiş gününü bildirmedi)` };
 }
 
-/** "Gönder" sonrası kısa bildirim */
-export function pushToast(a: DayAnswer | null | undefined): string {
-  if (a?.counted === false) return `Gün Asil yönetim paneline gönderildi; deneme olarak saklandı (${a.switchDay ? `geçiş günü ${dayLabel(a.switchDay)}` : 'geçiş günü seçilmedi'})`;
-  return "Gün Asil yönetim paneline gönderildi";
+const dayFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
+
+/** "Gönder" sonrası kısa bildirim; ekranın dilinde (`kasa.z.gonderildi*`; Türkçesi eski metnin aynısı) */
+export function pushToast(a: DayAnswer | null | undefined, dil: Dil = 'tr'): string {
+  if (a?.counted === false) {
+    const gun = (d: string) => (dil === 'tr' ? dayLabel(d) : dayFmtEn.format(new Date(`${d}T12:00:00Z`)));
+    const gecis = a.switchDay ? cevir(dil, 'kasa.z.gecisGunu', { tarih: gun(a.switchDay) }) : cevir(dil, 'kasa.z.gecisYok');
+    return cevir(dil, 'kasa.z.gonderildiDeneme', { gecis });
+  }
+  return cevir(dil, 'kasa.z.gonderildi');
 }
 
 /**
@@ -122,8 +130,8 @@ export function unmatchedText(names: string[], total = names.length, shown = 5):
 export const COSTS_STALE_DAYS = 7;
 
 /** "Maliyetler 9 gün önce alındı": yalnız maliyet yetkisi olanın ekranında; sunucu `costsAt`'i başkasına göndermez */
-export function staleCostsText(costsAt: number | null | undefined, now = Date.now()): string | null {
+export function staleCostsText(costsAt: number | null | undefined, now = Date.now(), dil: Dil = 'tr'): string | null {
   if (!costsAt) return null;
   const days = Math.floor((now - costsAt) / 86_400_000);
-  return days > COSTS_STALE_DAYS ? `Maliyetler ${days} gün önce alındı; kâr eski reçete maliyetiyle hesaplanıyor` : null;
+  return days > COSTS_STALE_DAYS ? cevir(dil, 'rapor.maliyetEski', { gun: days }) : null;
 }

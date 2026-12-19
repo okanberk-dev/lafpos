@@ -78,10 +78,12 @@ export function sendDisplay(code: string, state: Outgoing) {
 /**
  * Açık adisyonu müşteri ekranına yansıtır: kalemler (gönderilmemişler dahil), indirim, servis ve tutar
  * (`displayOrder`). Adisyondan çıkınca ekran "hoş geldiniz"e döner. Gönderim 300 ms toplanır; ekran yalnız ad,
- * adet ve tutarı görür.
+ * adet ve tutarı görür. `kod` verilirse (mağaza satış ekranı ve kafe adisyonu) yansıtılan ekran odur: ekranı açıp kapatan
+ * pencere aynı durumu değiştirir, açılan ekran o satışta ya da adisyonda yansımaya başlar. Verilmezse cihazın tercihi.
  */
-export function useCustomerDisplay(boot: BootstrapDTO, order: OrderDTO | undefined, pending: PendingLine[], label: string) {
-  const [code] = useDisplayCode();
+export function useCustomerDisplay(boot: BootstrapDTO, order: OrderDTO | undefined, pending: PendingLine[], label: string, kod?: string) {
+  const [tercih] = useDisplayCode();
+  const code = kod ?? tercih;
   useEffect(() => {
     if (!code || !order) return;
     // Adisyon bu ekrandayken kapandı (ödeme cihazdan geldi, başka ekran kapattı): ekranda sipariş duruyorsa teşekkür

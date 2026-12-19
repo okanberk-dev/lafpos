@@ -30,10 +30,12 @@ describe('sitesiz kasada site sözü geçmeyen adlar', () => {
       const kod = oku(f);
       expect(kod, f).not.toMatch(/PERMISSIONS\[/);
       expect(kod, f).toMatch(/useSiteBagli\(\)/);
-      // Onay penceresi (KS07) adı ekranın dilinde `yetkiAdi`'ndan alır; o site bağını permissionLabel'a geçirir
-      expect(kod, f).toMatch(f === 'src/lib/approval.tsx' ? /yetkiAdi\(pending\.permission, dil, site, profil\)/ : /permissionLabel\(/);
+      // Onay penceresi (KS07) adı ekranın dilinde `yetkiAdi`'ndan alır; o site bağını permissionLabel'a geçirir. Rol ve
+      // personel ekranı (KS26) `ekranYetkiAdi`'ndan: Türkçede profilYetkiAdi(permissionLabel(…, site)), başka dilde yetkiAdi
+      expect(kod, f).toMatch(f === 'src/lib/approval.tsx' ? /yetkiAdi\(pending\.permission, dil, site, profil\)/ : f.startsWith('src/pages/admin/') ? /ekranYetkiAdi\(p, dil, site, profil\)/ : /permissionLabel\(/);
     }
     expect(oku('shared/profil-ekranlari.ts')).toMatch(/if \(dil === VARSAYILAN_DIL\) return permissionLabel\(perm, site\);/);
+    expect(oku('shared/profil-ekranlari.ts')).toMatch(/return dil === VARSAYILAN_DIL \? profilYetkiAdi\(perm, permissionLabel\(perm, site\), p\) : yetkiAdi\(perm, dil, site, p\);/);
   });
 
   it('site bağı kendi isteğini atmaz: önbellekteki açılış verisini okur, yoksa siteli sayar', () => {

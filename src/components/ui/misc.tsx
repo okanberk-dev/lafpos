@@ -107,6 +107,7 @@ export function Avatar({ name, color, className, children }: { name: string; col
  * yumuşak kırmızı, değişmeyen kuyu; yön okla ve ekran okuyucuya yazıyla (renk tek başına değil)
  */
 export function KPill({ dir, children, className }: { dir: 'up' | 'down' | 'flat'; children: ReactNode; className?: string }) {
+  const t = useT();
   const Arrow = dir === 'down' ? ArrowDown : ArrowUp;
   return (
     <span
@@ -118,7 +119,7 @@ export function KPill({ dir, children, className }: { dir: 'up' | 'down' | 'flat
     >
       {dir !== 'flat' && <Arrow aria-hidden="true" className="size-3 stroke-[2.25]" />}
       {children}
-      <span className="sr-only">{dir === 'up' ? ' arttı' : dir === 'down' ? ' azaldı' : ' değişmedi'}</span>
+      <span className="sr-only">{t(dir === 'up' ? 'patron.degisim.artti' : dir === 'down' ? 'patron.degisim.azaldi' : 'patron.degisim.ayni')}</span>
     </span>
   );
 }

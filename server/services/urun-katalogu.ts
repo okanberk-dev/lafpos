@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { ProductDTO } from '@shared/types';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { barkodDenkleri, barkodYaz, urunKoduYaz, urunMagazaAlanlari } from '@shared/urun-alanlari';
-import { fold } from '@shared/urun-arama';
+import { BENZER_EN_COK, BENZER_ESIGI, fold, karsilikEslesir, similarTo, similarTokens, similarWords, variants } from '@shared/urun-arama';
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { etkinVergiKoduAlani } from '@shared/vergi';
 import { type DB, schema, tx, type Tx } from '../db/client';
@@ -130,6 +130,9 @@ interface AramaSatiri {
   ad: string;
   /** Katlanmış ad, kısa ad, barkod, stok kodu, grup kodu ve nitelik değerleri */
   icerik: string;
+  /** Ad ve kısa adın sözcükleri (yazım hatası toleransı, `similarTokens`; kodlar ve nitelikler değil: okunan kodun bir hanesi
+   * yanlışsa başka ürünün kodu "benzer" çıkmasın) */
+  sozcukler: string[];
 }
 
 interface Bellek {
@@ -297,6 +300,44 @@ export function acilistaMagazaBarkodlari(): number {
   return n;
 }
 
+// ─── Aynı grubun ürünleri ───────────────────────────────────────────────────
+
+/** Bir grubun satış ekranına verilen ürünleri en çok bu kadar (bir türün renk ve ebat çeşitleri) */
+export const GRUP_EN_COK = 50;
+
+/**
+ * Grup koduyla satışta görünen ürünlerin kimlikleri: tek dizinli sorgu (products_group_code_idx; tests/urun-grubu
+ * EXPLAIN QUERY PLAN'ı denetler), listenin sırasıyla (eş sıra ve adda kimlikle: sınırda hangi ürünün düşeceği istekten
+ * isteğe değişmez), en çok `limit`. Kasada gizli ve şubenin menüsünden kaldırılmış ürün yok (`satistaGorunur`'ün sorgudaki
+ * karşılığı)
+ */
+export function grupSorgusu(t: Tx | DB, kod: string, limit: number) {
+  const P = schema.products;
+  return t
+    .select({ id: P.id })
+    .from(P)
+    .where(and(eq(P.groupCode, kod), eq(P.hidden, false), isNull(P.extRemovedAt)))
+    .orderBy(asc(P.sort), asc(P.name), asc(P.id))
+    .limit(limit);
+}
+
+/**
+ * Aynı grubun ürünleri (KS16; satış ekranında "öbür renk ve ebatlar"): grup kodu saklandığı biçimde aranır (`urunKoduYaz`),
+ * ürünler açılış verisindeki biçimde ve listenin sırasıyla döner; Tükendi ürün durumuyla, gizli ve menüden kaldırılmış ürün
+ * hiç (aramadaki gibi). Katalog belleği kurulmaz: kimlikler dizinden, ürünler birincil anahtardan okunur. En çok `limit`
+ * (≤ 50) ürün; `more` fazlası var mı. Boş kod boş liste
+ */
+export function grupUyeleri(t: Tx | DB, kod: string, limit: number, withCost: boolean): { products: ProductDTO[]; more: boolean } {
+  const k = urunKoduYaz(kod);
+  if (!k) return { products: [], more: false };
+  const ids = grupSorgusu(t, k, limit + 1).all().map((r) => r.id);
+  if (!ids.length) return { products: [], more: false };
+  // Sıra kimlik sorgusununki: ürün okuması eş sıra ve adda kendi sırasıyla dönebilir
+  const yer = new Map(ids.map((id, i) => [id, i]));
+  const urunler = acilisUrunleri(t, withCost, ids.slice(0, limit)).sort((a, b) => yer.get(a.id)! - yer.get(b.id)!);
+  return { products: urunler, more: ids.length > limit };
+}
+
 // ─── Sunucuda arama ─────────────────────────────────────────────────────────
 
 export const ARAMA_EN_COK = 50;
@@ -309,11 +350,10 @@ function dizinAl(t: Tx | DB, b: Bellek): { satirlar: AramaSatiri[]; gorunur: Set
   katalogSayaci.dizin += 1;
   // Kaynak liste maliyetsiz görünüm: arama alanları yetkiye bağlı değil
   const urunler = gorunumKur(t, b, false).urunler;
-  const satirlar = urunler.filter(satistaGorunur).map((p) => ({
-    id: p.id,
-    ad: fold(p.name),
-    icerik: fold([p.name, p.shortName, p.barcode, p.sku, p.groupCode, ...(p.attributes ?? []).map((a) => a.value)].filter(Boolean).join(' ')),
-  }));
+  const satirlar = urunler.filter(satistaGorunur).map((p) => {
+    const icerik = fold([p.name, p.shortName, p.barcode, p.sku, p.groupCode, ...(p.attributes ?? []).map((a) => a.value)].filter(Boolean).join(' '));
+    return { id: p.id, ad: fold(p.name), icerik, sozcukler: similarTokens(fold([p.name, p.shortName].filter(Boolean).join(' '))) };
+  });
   b.dizin = { satirlar, gorunur: new Set(satirlar.map((d) => d.id)) };
   return b.dizin;
 }
@@ -321,13 +361,19 @@ function dizinAl(t: Tx | DB, b: Bellek): { satirlar: AramaSatiri[]; gorunur: Set
 /**
  * Satış ekranının araması, sunucuda: ad, kısa ad, barkod, stok kodu, grup kodu ve nitelik değerleri; büyük/küçük harf ve
  * aksan istemcinin aramasıyla aynı kuralla (`fold`, shared/urun-arama.ts: Türkçe küçültme, ı → i, aksan atılır) gözetilmez.
- * Sıra: tam barkod ya da stok kodu (dizinli sorgu), adın başı, içerik (sorgunun bütün sözcükleri); aynı sırada listenin
- * sırası. Gizli ve menüden kaldırılmış ürün yok (satış ekranının araması gibi: `satistaGorunur`), Tükendi ürün durumuyla.
- * En çok `limit` (≤ 50) ürün; `more` fazlası var mı. Boş sorgu boş liste; tek harf yalnız adın başını ve tam kodu arar
+ * Kesin sonuçların sırası: tam barkod ya da stok kodu (dizinli sorgu), adın başı, içerik (sorgunun bütün sözcükleri). Sonra
+ * benzerler: shared/urun-arama.ts'in işlevleriyle Türkçe ↔ İngilizce karşılıklar (`variants` sorgunun karşılıkla
+ * değiştirilmiş hali; `karsilikEslesir` yalnız adın ve kısa adın sözcük başında, kodlarda ve niteliklerde değil) ve
+ * bunlarla bulunan bu kadardan azsa (`BENZER_ESIGI`) en çok `BENZER_EN_COK` yazım hatası benzeri (`similarTo`); aynı sırada
+ * listenin sırası. Kesin sonuçlar ve sıraları benzerlerden etkilenmez, benzerler yalnız sona eklenir ve `similarFrom`
+ * (benzerlerin listedeki ilk yeri; benzer yoksa listenin boyu) onları ayırır: satış ekranı benzerleri "Benzer" başlığıyla
+ * gösterir, Enter yalnız kesin sonucu ekler. Gizli ve menüden kaldırılmış ürün yok (satış ekranının araması gibi:
+ * `satistaGorunur`), Tükendi ürün durumuyla. En çok `limit` (≤ 50) ürün; `more` fazlası var mı. Boş sorgu boş liste; tek
+ * harf yalnız adın başını ve tam kodu arar
  */
-export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean): { products: ProductDTO[]; more: boolean } {
+export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean): { products: ProductDTO[]; more: boolean; similarFrom: number } {
   const k = fold(q).trim().replace(/\s+/g, ' ');
-  if (!k) return { products: [], more: false };
+  if (!k) return { products: [], more: false, similarFrom: 0 };
   const b = bellekAl(t);
   const gorunum = gorunumKur(t, b, withCost);
   const { satirlar: dizin, gorunur } = dizinAl(t, b);
@@ -354,5 +400,35 @@ export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean)
       if (sozcukler.every((w) => d.icerik.includes(w))) ekle(d.id);
     }
   }
-  return { products: secilen.slice(0, limit).flatMap((id) => gorunum.harita.get(id) ?? []), more: secilen.length > limit };
+  // Kesin sonuçlar burada biter; sonrakiler benzer (satış ekranında "Benzer" başlığıyla, Enter eklemez)
+  const kesin = secilen.length;
+  if (k.length >= ICERIK_EN_AZ) {
+    // 4. Türkçe ↔ İngilizce karşılıklar (kasa ekranının sözlüğü): adın ve kısa adın sözcük başı (`karsilikEslesir`)
+    for (const v of variants(k).slice(1)) {
+      for (const d of dizin) {
+        if (secilen.length > limit) break;
+        if (karsilikEslesir(v, d.sozcukler)) ekle(d.id);
+      }
+    }
+    // 5. Yetmezse benzerler (yazım hatası toleransı, kasa ekranının kuralı)
+    const kelimeler = similarWords(k);
+    if (secilen.length < BENZER_ESIGI && kelimeler.length) {
+      let benzer = 0;
+      for (const d of dizin) {
+        if (benzer >= BENZER_EN_COK || secilen.length > limit) break;
+        if (alindi.has(d.id) || !similarTo(kelimeler, d.sozcukler)) continue;
+        ekle(d.id);
+        benzer += 1;
+      }
+    }
+  }
+  const products: ProductDTO[] = [];
+  let similarFrom = -1;
+  secilen.slice(0, limit).forEach((id, i) => {
+    const p = gorunum.harita.get(id);
+    if (!p) return;
+    if (i >= kesin && similarFrom < 0) similarFrom = products.length;
+    products.push(p);
+  });
+  return { products, more: secilen.length > limit, similarFrom: similarFrom < 0 ? products.length : similarFrom };
 }

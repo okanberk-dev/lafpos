@@ -504,6 +504,13 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     %75 ve imzadaki kalın nokta; 32 pikselde noktalar piksele oturur, 16 pikselde birleşir); üreticisi
     `scripts/uzaktan-simge.mjs`. Ayrıntı `docs/07-UZAKTAN-ERISIM.md` §4 "Kimlik"; `tests/uzaktan-kimlik.test.ts`,
     `e2e/uzaktan.mjs`.
+  - **Sitesiz kasanın kimliği** (KS32): siteye bağlı olmayan kasada (mağaza, Türkiye dışındaki şube, `LAFFOGATO_URL`'siz
+    kasa) açılış ekranı, sekme ve pencere simgesi ve ana ekrana eklenen uygulama ("AsilPOS") Uzaktan'ınkiyle aynı
+    AsilPOS karosu ve simgeleri; işletmenin markası görünmez. Kasa derlemesi bunları `dist/web/asilpos-kimligi/`'ne yazar
+    (`vite.config.ts` `sitesizKimligi`), kasa sunucusu şubenin site bağına göre aynı adreslerden verir (`server/app.ts`);
+    sayfanın `<html data-kimlik="asilpos">` işaretiyle React'teki eş de AsilPOS karosunu çizer. Siteye bağlı kasa (Tuzla,
+    Marina) L'Af olarak kalır, yanıtları bayt bayt aynı (`tests/sitesiz-kimlik.test.ts`, `e2e/sitesiz.mjs`). Rayın,
+    giriş ekranının, müşteri ve çağrı ekranının L'Af karosu işletme logosu işinde (KALANLAR §4)
   - **Hız:** durağan HTML ve satır içi biçem, dış kaynak yok (yollar satır içi SVG); uygulamanın biçemi ilk çizimi
     bekletmez (`vite.config.ts` `acilisBicemi`), ekran biçem yerine oturmadan kalkmaz. Zemin ilk karede uygulamanın
     zemini (iki temada; tema kararı uygulamanınkiyle aynı, tarayıcı çubuğu da); içerik **140 ms sonra** belirir: kasada

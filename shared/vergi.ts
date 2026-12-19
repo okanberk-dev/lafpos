@@ -20,9 +20,11 @@ import type { SubeProfili, VergiKodu } from './profil.js';
  * dondurulur. Profilde vergi bölümü yoksa (Türkiye) kod hiç yazılmaz, hiçbir yanıtta ve yükte alan yoktur.
  *
  * AsilPOS Uzaktan'ın bulut işlevleri (`api/`) ve ürün formları (src/pages/kontrol/) süreçteki listeyi okumaz: tek süreç
- * birçok kasaya bakar, komut doğrulaması Türkiye listesiyle kalır (Uzaktan'ın ürün komutunda kasa başına vergi listesi
- * KP-11'in sonraki dilimi). Kasa Uzaktan'dan gelen ürün komutunu ayrıca kendi profilinin oranlarıyla doğrular
- * (server/sync/kontrol.ts).
+ * birçok kasaya bakar. Ürün komutunun oranları ve kodları seçili kasanın Uzaktan özetindeki vergi görüntüsünden
+ * (KS23, KP-11/5; shared/kontrol.ts `KontrolDurumu.vergi`, yalnız profilinde vergi bölümü olan kasa yazar); görüntü yoksa
+ * (Türkiye kasası, ya da bunu bilmeyen eski kasa) Türkiye'nin Uzaktan listesi, kod yok. Kasa Uzaktan'dan gelen ürün
+ * komutunu imzadan sonra ayrıca kendi profilinin oranları ve kodlarıyla doğrular (server/sync/kontrol.ts): Uzaktan'ın
+ * görüntüsü eski olsa da profilde olmayan oran ya da kod yazılmaz.
  */
 
 /** Türkiye'nin bugünkü KDV oranı listeleri, yüzey başına (yüzde; sıra yüzeyin bugünkü sırası) */
@@ -72,6 +74,15 @@ export function oranSecenekleri(oranlar: readonly number[], mevcut?: number | nu
   return mevcut == null || oranlar.includes(mevcut) ? oranlar : [mevcut, ...oranlar];
 }
 
+/**
+ * AsilPOS Uzaktan'ın ürün formunda kasanın vergi kodları (KS23, KP-11/5; saf): seçili kasanın vergi görüntüsünden
+ * (`KontrolDurumu.vergi`), profildeki sırayla; tam sayı olmayan oranlı kod düşer (`vergiOranlari` gibi). Etiket "%16 · B",
+ * muaf kodda "Muaf · A"
+ */
+export function vergiKoduSecenekleri(vergi: NonNullable<SubeProfili['vergi']>): { kod: string; oran: number; muaf: boolean; etiket: string }[] {
+  return vergi.kodlar.filter((k) => Number.isInteger(k.oran)).map((k) => ({ kod: k.kod, oran: k.oran, muaf: !!k.muaf, etiket: `${k.muaf ? 'Muaf' : `%${k.oran}`} · ${k.kod}` }));
+}
+
 /** Oran listesinin metni: [0, 10, 20] → "0, 10 ya da 20"; [16, 0] → "16 ya da 0" */
 export function oranlarMetni(oranlar: readonly number[]): string {
   if (oranlar.length <= 1) return oranlar.map(String).join('');
@@ -112,6 +123,19 @@ export function profilDegisinceVergiKodu(eski: VergiProfili, yeni: VergiProfili,
   const muafti = vergiKoduTanimi(eski, kod)?.muaf;
   const muafKod = muafti ? v.kodlar.find((k) => k.muaf && k.oran === oran)?.kod : undefined;
   return muafKod ?? vergiKodu(yeni, oran) ?? null;
+}
+
+/**
+ * AsilPOS Uzaktan'ın kodsuz ürün komutu (saf; KS23 inceleme düzeltmesi): profilde o oranı birden çok kod paylaşıyorsa
+ * (Kenya %0: sıfır oranlı C ile muaf A) kodsuz oran hangisi olduğunu söylemez; `vergiKodu` muaf olmayanı seçerdi, muaf ürün
+ * sessizce sıfır oranlı yazılırdı. Ret metni (sözlükte `hata.vergi_kodu_secilmeli`, iki dilde) ve değerleri; profilde vergi
+ * yoksa (Türkiye), oranı tek kod taşıyorsa (Kenya %16 → B) ya da oran profilde hiç yoksa `null` (bugünkü kural)
+ */
+export function kodsuzOranBelirsiz(profil: VergiProfili, oran: unknown): { hata: string; degerler: { oran: number; kodlar: string } } | null {
+  const oranda = profil?.vergi?.kodlar.filter((k) => k.oran === oran) ?? [];
+  if (oranda.length < 2) return null;
+  const degerler = { oran: oran as number, kodlar: oranda.map((k) => k.kod).join(', ') };
+  return { hata: `%${degerler.oran} oranında birden çok vergi kodu var (${degerler.kodlar}); hangi vergi kodu olduğunu seçin`, degerler };
 }
 
 /** Profildeki kodun tanımı (saf): profilde vergi yoksa ya da kod tanınmıyorsa `undefined` */
@@ -234,6 +258,11 @@ export function etkinVergiKodlari(): readonly VergiKodu[] | null {
 /** Uygulanan profilde kodun tanımı (muaf mı, oranı) */
 export function etkinVergiKoduTanimi(kod: string | null | undefined): VergiKodu | undefined {
   return vergiKoduTanimi(etkin, kod);
+}
+
+/** Uygulanan profilde kodsuz oranın kodu belirsiz mi (`kodsuzOranBelirsiz`; Türkiye'de hep `null`) */
+export function etkinKodsuzOranBelirsiz(oran: unknown) {
+  return kodsuzOranBelirsiz(etkin, oran);
 }
 
 /** Uygulanan profilde ürün yazımının kodu ve oranı (`vergiYazimi`) */

@@ -1234,6 +1234,77 @@ export async function runFlows(ctx) {
       },
     ],
     [
+      // Adisyon › İşlemler › Müşteri ekranı'ndan açılan yansıtma o adisyonda başlar: eskiden pencerenin ve yansıtmanın
+      // ayrı tercih durumu vardı, adisyon ancak adisyon ekranı yeniden açılınca yansıyordu (18 Aralık 2026). Ekran
+      // değişince adisyon yeni ekrana taşınır, eskisi boşa döner; yansıtma kapanınca ekran boş kalır. Kalem
+      // gönderilmez (sepette bekler): adisyon boş kalır, sonunda nedensiz kapatılır
+      'Müşteri ekranı: adisyonda İşlemler\'den açılan yansıtma o adisyonu hemen gösterir, Kasa 2 seçilince oraya taşınır, kapatınca boşa döner',
+      async () => {
+        assert(simple, 'seçeneksiz tek boy ürün bulunamadı');
+        const o = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+        // Müşteriye dönük ikinci cihaz: oturumsuz, "Kasa" ekranı (adressiz açılır)
+        const ekran = await openContext(ctx.browser, 'tablet', null);
+        /** Ekranın sunucudaki durumu `ok` olana dek (en çok 5 sn) okunur; olmazsa son okunan döner */
+        const durum = async (code, ok) => {
+          let s = null;
+          for (let i = 0; i < 50; i++) {
+            s = await api.call('', 'GET', `/public/display/${code}`);
+            if (ok(s)) return s;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          return s;
+        };
+        const adisyonda = (s) => s?.kind === 'order' && s.lines.some((l) => l.name === simple.name);
+        try {
+          for (const code of ['kasa', 'kasa-2']) await api.call('kasa', 'PUT', `/display/${code}`, { kind: 'idle' });
+          await withPage(ctx, 'tablet', 'kasa', async (page) => {
+            await go(ctx, page, `/adisyon/${o.id}`);
+            await page.getByPlaceholder('Ürün ara').fill(simple.name);
+            await page.getByRole('button', { name: new RegExp(`^${simple.shortName || simple.name}`) }).first().click();
+            await page.getByRole('region', { name: 'Gönderilmedi' }).waitFor({ timeout: 8000 });
+            await ekran.page.goto(`${ctx.server.base}/musteri-ekrani`, { waitUntil: 'domcontentloaded' });
+            await settle(ekran.page);
+            const kalem = ekran.page.getByText(simple.name, { exact: true });
+            assert((await kalem.count()) === 0, 'yansıtma açılmadan müşteri ekranında adisyon var');
+
+            await page.getByRole('button', { name: 'İşlemler', exact: true }).click();
+            await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Müşteri ekranı/ }).click();
+            const d = page.getByRole('dialog', { name: 'Müşteri ekranı', exact: true });
+            await d.getByRole('switch').click();
+            // Adisyon ekranı yeniden açılmadan, pencere açıkken: ikinci cihazda bu adisyon
+            const acik = await durum('kasa', adisyonda);
+            assert(adisyonda(acik), `yansıtma açılınca adisyon müşteri ekranına gitmedi: ${JSON.stringify(acik)}`);
+            await kalem.waitFor({ timeout: 8000 });
+
+            // Kasa 2 seçilir: adisyon oraya taşınır, Kasa ekranı boşa döner
+            await d.getByRole('group', { name: 'Hangi müşteri ekranı' }).getByRole('button', { name: 'Kasa 2', exact: true }).click();
+            const tasindi = await durum('kasa-2', adisyonda);
+            assert(adisyonda(tasindi), `Kasa 2 seçilince adisyon oraya gitmedi: ${JSON.stringify(tasindi)}`);
+            await kalem.waitFor({ state: 'hidden', timeout: 8000 });
+            const eski = await api.call('', 'GET', '/public/display/kasa');
+            assert(eski.kind === 'idle', `eski ekran boşa dönmedi: ${eski.kind}`);
+
+            // Yansıtma kapanır: Kasa 2 boşa döner, toplama süresinden (300 ms) sonra da boş kalır
+            await d.getByRole('switch').click();
+            const kapali = await durum('kasa-2', (s) => s?.kind === 'idle');
+            assert(kapali?.kind === 'idle', `yansıtma kapanınca Kasa 2 boşa dönmedi: ${kapali?.kind}`);
+            await page.waitForTimeout(1000);
+            for (const code of ['kasa', 'kasa-2']) {
+              const s = await api.call('', 'GET', `/public/display/${code}`);
+              assert(s.kind === 'idle', `yansıtma kapalıyken ${code} ekranına adisyon gitti: ${s.kind}`);
+            }
+            await page.keyboard.press('Escape');
+            await d.waitFor({ state: 'hidden', timeout: 5000 });
+          });
+          for (const p of ekran.problems) throw new Error(`müşteri ekranı: ${p}`);
+        } finally {
+          await ekran.context.close();
+          for (const code of ['kasa', 'kasa-2']) await api.call('kasa', 'PUT', `/display/${code}`, { kind: 'idle' });
+          await api.call('kasa', 'POST', `/orders/${o.id}/cancel`, { reason: '' });
+        }
+      },
+    ],
+    [
       'Yarı self servis: Öde harfli masa no sorar, kayıt sürerken ikinci Öde kalemi yinelemez, bar fişi ve çağrı ekranı masayı gösterir',
       async () => {
         assert(simple, 'seçeneksiz tek boy ürün bulunamadı');

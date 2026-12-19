@@ -267,6 +267,7 @@ describe('ürünün nerede düzenlendiği (metin)', () => {
     expect(admin).not.toContain('(sitenin paneli)');
     expect(admin.match(/'synced_field'/g)!.length).toBeGreaterThanOrEqual(4);
     expect(read('src/pages/kontrol/yardimci.ts')).toContain('siteUrunuDuzenlemeNotu(kip)');
-    expect(read('src/pages/admin/MenuAdmin.tsx')).toContain("urunDuzenlemeYeri('laffogato', kip)");
+    // Ürünler ekranı sözlükteki karşılığını kullanır (KS25; Türkçesi urunDuzenlemeYeri'yle aynı: tests/urunler-dil.test.ts)
+    expect(read('src/pages/admin/MenuAdmin.tsx')).toContain("duzenlemeYeri(t, 'laffogato', kip)");
   });
 });

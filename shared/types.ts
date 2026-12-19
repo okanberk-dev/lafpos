@@ -8,6 +8,7 @@ import type { TableCallDTO } from './site-alerts';
 import type { HistoryBoot } from './gecmis';
 import type { SubeProfili } from './profil';
 import type { ParaProfili } from './money';
+import type { Dil } from './dil';
 import type { UrunNiteligi } from './urun-alanlari';
 import { TUKENDI_KASA } from './eski-adlar.js';
 
@@ -360,6 +361,11 @@ export interface DisplayConfigDTO extends CustomerDisplaySettings {
    * buradan kurar (src/lib/para.ts). Yalnız Türk lirasından farklıysa; yoksa Türk lirası
    */
   para?: ParaProfili;
+  /**
+   * Şubenin dili (KS17; şube profilinin `dil`'i): ekran cihazın seçtiği dilde değil bu dilde çizilir (kasiyer cihazında
+   * başka dil seçse de müşteri şubenin dilini görür). Yalnız Türkçe değilse; yoksa Türkçe
+   */
+  dil?: Dil;
 }
 
 /** Sunucunun açılış verisi yanıtı: mağaza kasasında `products` yok (`urunIsareti` var); istemci `BootstrapDTO`'ya tamamlar */
@@ -691,6 +697,11 @@ export interface OrderDTO {
   updatedAt: number;
   /** Mağazada bekletilen açık satış (KP-15b); beklemeyen satışta ve kafede alan yok */
   bekletme?: { parkedAt: number; parkedBy: string | null; label: string | null };
+  /**
+   * Satış fişinin iade kodu (KS21; shared/fis-kodu.ts): yalnız mağaza kasasında (iade açık, fiş dili Türkçe değil) ve kasada
+   * satılmış satışta. Kafede ve Türkiye'nin fişinde alan yok
+   */
+  fisKodu?: string;
 }
 
 /** Mağazanın bekleyen satışı (KP-15b; GET /api/orders/bekleyenler): satış ekranının "Bekleyen satışlar" listesi */
@@ -919,6 +930,11 @@ export interface ZSummary {
    * günde; eski Z'lerde ve kafede yok
    */
   oncekiGunIadeleri?: OncekiGunIadeleri;
+  /**
+   * İptal edilen açık hesap tahsilatları (KS33; iptal ucu yalnız mağazada): sayı ve toplam (kuruş). `cariCollections`'a ve
+   * beklenen nakde girmez (tahsilat hiç olmamış gibi), Z'de ayrı satır. Yalnız iptali olan günde; eski Z'lerde ve kafede yok
+   */
+  cariIptalleri?: { count: number; total: number };
 }
 
 /** Z'nin önceki gün iadeleri bloğu (tutarlar kuruş, pozitif) */
@@ -947,6 +963,12 @@ export interface IadeAramaSatiri {
   /** Ödeme türleri ve işlem kodları (aramada eşleşen kod dahil) */
   payments: { name: string; amount: number; reference: string | null }[];
 }
+
+/**
+ * İade aramasında eşleşen bugünün fişi (KS14): burada iade edilmez, Siparişler › kapanandan kalem iadesi ya da satış
+ * iptaliyle geri alınır. Arama yanıtının `todayRows`'u; yalnız eşleşen varsa yazılır (yoksa yanıt eskisi gibi `{ rows }`)
+ */
+export type IadeBugunSatiri = Pick<IadeAramaSatiri, 'orderId' | 'orderNo' | 'closedAt' | 'total' | 'payments'>;
 
 /** İade ekranının fiş dökümü: kalem başına satılan, iade edilen ve iade edilebilir adet, ödeme yollarının sınırı */
 export interface IadeSiparisDTO {

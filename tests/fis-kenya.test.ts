@@ -304,7 +304,8 @@ describe('İngilizce fişin öbür şubeleri', () => {
     expect(fis).toContain(`>20% / ${tlKesinPlain(o.totals.kdv[0]!.base)}<`);
     expect(fis).toContain('>15.12.2026 18:30<');
     expect(fis).toContain(`<span>TOTAL</span>`);
-    const isyeri = ciz('StoreCopyReceipt', { order: o, payments: o.payments, cashier: 'Kasa', at: AN, device: { receiptNo: 12, zNo: 3, docId: null } });
+    // Kasiyerin adı Türkçe fiş sözü olmasın ("Kasa", gün sonunun bölüm başlığı): tarama adı da yakalardı
+    const isyeri = ciz('StoreCopyReceipt', { order: o, payments: o.payments, cashier: 'Till 1', at: AN, device: { receiptNo: 12, zNo: 3, docId: null } });
     expect(isyeri).toContain('>Fiscal receipt no.</span><span class="rc-r">12<');
     expect(isyeri).toContain('>Z no.</span><span class="rc-r">3<');
     for (const h of [fis, isyeri]) expect(turkceKalan(h)).toEqual([]);
@@ -323,7 +324,8 @@ describe('İngilizce fişin öbür şubeleri', () => {
       ciz('TestReceipt', { printer: 'XP-80C' }),
       ciz('BankEodReceipt', { slip: { batchNo: '1', deviceDateTime: null, grandTotalKurus: null, acquirers: [], dayCardKurus: null, trigger: 'elle', at: AN } }),
     ];
-    // Teslim, deneme ve banka gün sonu fişinin öteki yazıları henüz Türkçe (gün sonu dilimi); ortak başlık değil
+    // Banka gün sonu fişinin öteki yazıları bilerek Türkçe (Pavo'nun kâğıdı, Kenya'da yazarkasa yok); ortak başlık değil.
+    // Teslim ve deneme fişi bütünüyle İngilizce (tests/fis-gun-sonu-en.test.ts)
     const ke = await cizer(KE);
     const iade = ke('IadeFisi', { belge: iadeBelgesi([{ rate: 16, code: 'B', gross: 145_000, base: 125_000, kdv: 20_000 }]) });
     for (const h of [...oteki(ke), iade]) {
@@ -331,7 +333,7 @@ describe('İngilizce fişin öbür şubeleri', () => {
       expect(h).not.toContain('Şube');
     }
     expect(iade).toContain('>Date</span><span class="rc-r">15/12/2026, 18:30<');
-    expect(turkceKalan(iade)).toEqual([]);
+    for (const h of [...oteki(ke).slice(0, 2), iade]) expect(turkceKalan(h)).toEqual([]);
     const trEn = await cizer(TR_EN);
     const kodsuz = [{ rate: 20, gross: 145_000, base: 120_833, kdv: 24_167 }];
     expect(trEn('IadeFisi', { belge: iadeBelgesi(kodsuz) })).toContain(`>20% / ${tlKesinPlain(120_833)}<`);

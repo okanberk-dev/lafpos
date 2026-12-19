@@ -1,4 +1,7 @@
 import { useProfil } from '@/lib/profilKapisi';
+import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat, yuzde } from '@/lib/rapor-bicim';
+import type { Dil } from '@shared/dil';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SetupCard } from '@/components/admin/SetupCard';
@@ -6,7 +9,7 @@ import { AlertTriangle, ChevronRight, Cloud, Globe, HardDrive, Info, MonitorSmar
 import { type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router';
 import { tl, tlShort } from '@shared/money';
-import { fmtDateTime, fmtTime } from '@shared/time';
+import { fmtTime } from '@shared/time';
 import { visibleSections } from '@/components/admin/sections';
 import { Badge, Card, CARD, EmptyState, IconBox, type KpiCell, KpiStrip, KpiStripSkeleton, PageHeader, type Tone, TONE_SOFT } from '@/components/admin/ui';
 import type { PlatformsData } from '@/components/PlatformInbox';
@@ -50,19 +53,20 @@ interface SyncStatus {
  * İnternet satırı: kasa internetsiz çalışır; satır yalnız dışarı gidecek kayıtların durumunu söyler ("İnternet yok · 3
  * kayıt bekliyor", dönünce "Bekleyenler gönderildi")
  */
-function internetRow(n: SyncStatus['internet']) {
-  const parts = [n.pending.lafmaliyet ? `Asil paneli ${n.pending.lafmaliyet} gün` : '', n.pending.site ? `site ${n.pending.site}` : '', n.pending.cloud ? 'Uzaktan özeti' : '', n.pending.reports ? `Uzaktan raporu ${n.pending.reports} gün` : ''].filter(Boolean).join(' · ');
-  const base = { key: 'internet', icon: <Wifi className="size-4" />, label: 'İnternet' };
+function internetRow(n: SyncStatus['internet'], t: Ceviri, dil: Dil) {
+  const parts = [n.pending.lafmaliyet ? t('genel.internet.panel', { gun: n.pending.lafmaliyet }) : '', n.pending.site ? t('genel.internet.site', { sayi: n.pending.site }) : '', n.pending.cloud ? t('genel.internet.uzaktanOzeti') : '', n.pending.reports ? t('genel.internet.uzaktanRaporu', { gun: n.pending.reports }) : ''].filter(Boolean).join(' · ');
+  const base = { key: 'internet', icon: <Wifi className="size-4" />, label: t('genel.internet.ad') };
   if (n.state === 'yok') {
-    return { ...base, tone: 'warning' as Tone, state: n.pending.total ? `Yok · ${n.pending.total} kayıt bekliyor` : 'Yok', detail: `${n.since ? `${fmtTime(n.since)}’den beri` : 'Bağlantı yok'}; satış sürer${parts ? `. Bekleyen: ${parts}` : ''}` };
+    const ne = n.since ? t('genel.internet.denBeri', { saat: fmtTime(n.since) }) : t('genel.internet.baglantiYok');
+    return { ...base, tone: 'warning' as Tone, state: n.pending.total ? t('genel.internet.yokBekliyor', { sayi: n.pending.total }) : t('genel.internet.yok'), detail: `${t('genel.internet.satisSurer', { ne })}${parts ? t('genel.internet.bekleyen', { liste: parts }) : ''}` };
   }
-  if (n.sent) return { ...base, tone: 'success' as Tone, state: 'Bekleyenler gönderildi', detail: `${fmtTime(n.sent.at)} · ${n.sent.count} kayıt` };
-  if (n.pending.total) return { ...base, tone: 'info' as Tone, state: `${n.pending.total} kayıt sırada`, detail: parts };
-  return { ...base, tone: (n.state === 'var' ? 'success' : 'neutral') as Tone, state: n.state === 'var' ? 'Var' : 'Denetlenmedi', detail: n.lastOkAt ? `Son başarılı bağlantı ${fmtDateTime(n.lastOkAt)}` : 'Henüz dışarıya istek gitmedi' };
+  if (n.sent) return { ...base, tone: 'success' as Tone, state: t('genel.internet.gonderildi'), detail: t('genel.internet.gonderildiDetay', { saat: fmtTime(n.sent.at), sayi: n.sent.count }) };
+  if (n.pending.total) return { ...base, tone: 'info' as Tone, state: t('genel.internet.sirada', { sayi: n.pending.total }), detail: parts };
+  return { ...base, tone: (n.state === 'var' ? 'success' : 'neutral') as Tone, state: n.state === 'var' ? t('genel.internet.var') : t('genel.internet.denetlenmedi'), detail: n.lastOkAt ? t('genel.internet.sonBasarili', { zaman: tarihSaat(n.lastOkAt, dil) }) : t('genel.internet.istekYok') };
 }
 
-const pct = (v: number | null) => (v == null ? null : { text: `%${Math.abs(v).toLocaleString('tr-TR')}`, good: v >= 0 });
-const ago = (at?: number) => (at ? fmtDateTime(at) : 'henüz yok');
+const pct = (v: number | null, dil: Dil) => (v == null ? null : { text: yuzde(Math.abs(v), dil), good: v >= 0 });
+const agoOf = (t: Ceviri, dil: Dil) => (at?: number) => (at ? tarihSaat(at, dil) : t('genel.henuzYok'));
 
 /** Kartın satır listesi: gidilecek yeri olan satır bağlantıdır (üzerinde gri, sağda ›), olmayan düz satır */
 const ROW = 'flex gap-3 px-4 py-3 sm:px-5';
@@ -84,6 +88,9 @@ function RowLink({ to, children, className }: { to?: string; children: ReactNode
 export default function OverviewAdmin() {
   const can = useCan();
   const qc = useQueryClient();
+  const t = useT();
+  const dil = useDilDegeri();
+  const ago = agoOf(t, dil);
   // Boyun ayardaki adı (Orta, Büyük): Raporlar ve Patron'daki gibi
   const boot = useBoot();
   const profil = useProfil();
@@ -122,39 +129,39 @@ export default function OverviewAdmin() {
     ? [
         {
           key: 'ciro',
-          label: 'Net ciro',
+          label: t('genel.kpi.netCiro'),
           inverse: true,
           value: tl(d.netSales),
-          delta: pct(d.compare.lastWeek.change),
-          reference: `Geçen hafta bu saatte ${tl(d.compare.lastWeek.netSales)}`,
+          delta: pct(d.compare.lastWeek.change, dil),
+          reference: t('genel.kpi.gecenHafta', { tutar: tl(d.compare.lastWeek.netSales) }),
         },
         {
           key: 'adisyon',
           // Kısa etiket hücreye sığar ("Kapanan adisyon" bilgisayarda da kesiliyordu); "kapanan" referansta
-          label: 'Adisyon',
+          label: t('genel.kpi.adisyon'),
           value: d.orders,
-          delta: pct(d.compare.lastWeek.orders ? Math.round(((d.orders - d.compare.lastWeek.orders) / d.compare.lastWeek.orders) * 100) : null),
-          reference: d.orders ? `Kapanan · ortalama ${tl(d.avgCheck)} · geçen hafta ${d.compare.lastWeek.orders}` : `Henüz kapanan yok · geçen hafta ${d.compare.lastWeek.orders}`,
+          delta: pct(d.compare.lastWeek.orders ? Math.round(((d.orders - d.compare.lastWeek.orders) / d.compare.lastWeek.orders) * 100) : null, dil),
+          reference: d.orders ? t('genel.kpi.kapanan', { ortalama: tl(d.avgCheck), sayi: d.compare.lastWeek.orders }) : t('genel.kpi.kapananYok', { sayi: d.compare.lastWeek.orders }),
         },
         {
           key: 'acik',
-          label: 'Açık adisyon',
+          label: t('genel.kpi.acik'),
           value: d.open.count,
-          reference: d.open.count ? `Tahsil edilecek ${tl(d.open.total)}` : 'Bekleyen tahsilat yok',
+          reference: d.open.count ? t('genel.kpi.tahsilEdilecek', { tutar: tl(d.open.total) }) : t('genel.kpi.tahsilatYok'),
         },
         {
           key: 'indirim',
-          label: 'İndirim ve ikram',
+          label: t('genel.kpi.indirim'),
           value: tl(d.discounts + d.complimentary),
-          reference: `İptal edilen ${tl(d.voided)}`,
+          reference: t('genel.kpi.iptalEdilen', { tutar: tl(d.voided) }),
         },
         ...(site || d.online.orders
           ? [
               {
                 key: 'online',
-                label: 'Online sipariş',
+                label: t('genel.kpi.online'),
                 value: d.online.orders,
-                reference: d.online.orders ? `${tl(d.online.amount)} sitede ödendi` : 'Bugün sitede sipariş yok',
+                reference: d.online.orders ? t('genel.kpi.sitedeOdendi', { tutar: tl(d.online.amount) }) : t('genel.kpi.siteSiparisYok'),
               },
             ]
           : []),
@@ -166,27 +173,27 @@ export default function OverviewAdmin() {
   const audit = to('/yonetim/denetim');
   // Platformun süresi işleyen siparişi en üstte: kabul ve ret üstteki şeritte (her ekranda)
   const waiting = platforms.data?.orders.filter((o) => o.status === 'bekliyor').length ?? 0;
-  if (waiting) attention.push({ key: 'platform', tone: 'danger', title: waiting === 1 ? 'Platform siparişi onay bekliyor' : `${waiting} platform siparişi onay bekliyor`, detail: 'Üstteki şeritten kabul edin ya da reddedin; süre dolunca platformda iptal olur' });
+  if (waiting) attention.push({ key: 'platform', tone: 'danger', title: waiting === 1 ? t('genel.dikkat.platformBir') : t('genel.dikkat.platform', { sayi: waiting }), detail: t('genel.dikkat.platformDetay') });
   for (const a of d?.anomalies ?? []) attention.push({ key: `an-${a.title}`, tone: a.level === 'alarm' ? 'danger' : 'warning', title: a.title, detail: a.detail, to: audit });
   for (const a of (d?.alerts ?? []).slice(0, 6)) attention.push({ key: `al-${a.id}`, tone: a.severity === 'alarm' ? 'danger' : 'warning', title: a.message, detail: fmtTime(a.at), to: audit });
   // Yalnız denenip gidemeyen gün alarmdır; kuyruğa yeni giren (Geçmiş günleri gönder) sırasını bekler
   const integration = to('/yonetim/entegrasyon');
-  if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: `Asil yönetim paneline gönderilemeyen ${s.lafmaliyet.failing} gün`, detail: s.lafmaliyet.lastError ?? s.lafmaliyet.pendingDays.join(', '), to: integration });
-  if (s?.online.soldOutPush.pending) attention.push({ key: 'site-tukendi', tone: 'warning', title: `Siteye bildirilemeyen Satışta bilgisi: ${s.online.soldOutPush.pending} ürün`, detail: s.online.soldOutPush.lastError ?? 'Yeniden denenecek', to: integration });
-  if (s?.online.soldOutPush.rejected) attention.push({ key: 'site-red', tone: 'warning', title: `Sitenin reddettiği Satışta bilgisi: ${s.online.soldOutPush.rejected} ürün`, detail: 'Yeniden denenmeyecek; ürün AsilPOS’ta açılınca ya da site aynı duruma gelince kalkar', to: integration });
+  if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: t('genel.dikkat.panel', { gun: s.lafmaliyet.failing }), detail: s.lafmaliyet.lastError ?? s.lafmaliyet.pendingDays.join(', '), to: integration });
+  if (s?.online.soldOutPush.pending) attention.push({ key: 'site-tukendi', tone: 'warning', title: t('genel.dikkat.siteBildirilemeyen', { sayi: s.online.soldOutPush.pending }), detail: s.online.soldOutPush.lastError ?? t('genel.dikkat.yenidenDenenecek'), to: integration });
+  if (s?.online.soldOutPush.rejected) attention.push({ key: 'site-red', tone: 'warning', title: t('genel.dikkat.siteReddetti', { sayi: s.online.soldOutPush.rejected }), detail: t('genel.dikkat.siteReddettiDetay'), to: integration });
   // Cihazda karşılığı olmayan KDV oranı: o ürünlü hesap yazarkasaya gidemez (satıştan önce görülsün)
   if (s && s.okc.provider !== 'kapali') {
     for (const k of s.okc.kisim?.issues ?? []) {
-      attention.push({ key: `kdv-${k.rate}`, tone: k.state === 'cihazda_yok' || k.state === 'pavo_yok' ? 'danger' : 'warning', title: `Yazarkasada %${k.rate} KDV karşılanmıyor`, detail: k.message ?? '', to: to('/yonetim/yazarkasa') });
+      attention.push({ key: `kdv-${k.rate}`, tone: k.state === 'cihazda_yok' || k.state === 'pavo_yok' ? 'danger' : 'warning', title: t('genel.dikkat.kdv', { oran: k.rate }), detail: k.message ?? '', to: to('/yonetim/yazarkasa') });
     }
   }
-  if (s?.okc.lastError) attention.push({ key: 'okc', tone: 'warning', title: 'Yazarkasa hatası', detail: `${s.okc.lastError.message} · ${fmtTime(s.okc.lastError.at)}`, to: to('/yonetim/yazarkasa') });
-  if (d && !d.dayOpen) attention.push({ key: 'gun', tone: 'neutral', title: 'Gün kapalı', detail: 'Satış için kasadan gün açılmalı', to: can('kasa.gun') ? '/kasa' : undefined });
+  if (s?.okc.lastError) attention.push({ key: 'okc', tone: 'warning', title: t('genel.dikkat.yazarkasa'), detail: `${s.okc.lastError.message} · ${fmtTime(s.okc.lastError.at)}`, to: to('/yonetim/yazarkasa') });
+  if (d && !d.dayOpen) attention.push({ key: 'gun', tone: 'neutral', title: t('genel.dikkat.gunKapali'), detail: t('genel.dikkat.gunKapaliDetay'), to: can('kasa.gun') ? '/kasa' : undefined });
   // Uyarıların ilk altısı burada; fazlası denetim kaydında
   const moreAlerts = d && d.alerts.length > 6 && audit ? d.alerts.length : 0;
 
   // İş günü sırasıyla (05:00'ten): gece yarısından sonraki satış günün sonunda
-  const hours = d ? hourBars(d, 8) : [];
+  const hours = d ? hourBars(d, 8, dil) : [];
   // Hiç seri yokken grafik boş durumu çizer: "sütun, gri çizgi" açıklaması orada boşa düşer. Geçen hafta satış yoksa
   // grafik gri çizgiyi çizmez (hep sıfır kıyas): açıklama da onu vaat etmez
   const charted = hours.some((h) => h.value || h.compare);
@@ -196,7 +203,7 @@ export default function OverviewAdmin() {
   type HealthRow = { key: string; icon: ReactNode; label: string; tone: Tone; state: string; detail: string; to?: string };
   const health: HealthRow[] = s
     ? [
-        ...(s.internet.configured ? [internetRow(s.internet)] : []),
+        ...(s.internet.configured ? [internetRow(s.internet, t, dil)] : []),
         // Site bağı yoksa iki satır da yok (DS-2): "Kurulmadı" demek kurulacak bir şey varmış gibi okunurdu
         ...(s.menu.linked
           ? ([
@@ -204,20 +211,20 @@ export default function OverviewAdmin() {
                 key: 'menu',
                 icon: <Globe className="size-4" />,
                 to: integration,
-                label: 'Site menüsü',
+                label: t('genel.saglik.menu'),
                 tone: s.menu.state?.lastError ? 'danger' : s.menu.state?.lastSuccessAt ? 'success' : 'neutral',
-                state: s.menu.state?.lastError ? 'Hata' : s.menu.auto ? 'Otomatik' : 'Elle',
-                detail: s.menu.state?.lastError ?? `Son eşitleme ${ago(s.menu.state?.lastSuccessAt)}`,
+                state: s.menu.state?.lastError ? t('genel.saglik.hata') : s.menu.auto ? t('genel.saglik.otomatik') : t('genel.saglik.elle'),
+                detail: s.menu.state?.lastError ?? t('genel.saglik.sonEsitleme', { zaman: ago(s.menu.state?.lastSuccessAt) }),
               },
               {
                 key: 'online',
                 icon: <ShoppingBag className="size-4" />,
                 to: integration,
-                label: 'Online siparişler',
+                label: t('genel.saglik.online'),
                 // Çekim kapalıyken yeşil değil (sipariş kasaya düşmüyor): Yazarkasa'nın "Kapalı"sı gibi nötr
                 tone: !s.online.configured || !s.online.enabled ? 'neutral' : s.online.state?.lastError ? 'danger' : 'success',
-                state: !s.online.configured ? 'Anahtar yok' : s.online.enabled ? 'Açık' : 'Kapalı',
-                detail: s.online.state?.lastError ?? `Son kontrol ${ago(s.online.state?.lastSuccessAt)} · açık ${s.online.open}`,
+                state: !s.online.configured ? t('genel.saglik.anahtarYok') : s.online.enabled ? t('genel.saglik.acik') : t('genel.saglik.kapali'),
+                detail: s.online.state?.lastError ?? t('genel.saglik.sonKontrol', { zaman: ago(s.online.state?.lastSuccessAt), sayi: s.online.open }),
               },
             ] satisfies HealthRow[])
           : []),
@@ -225,20 +232,20 @@ export default function OverviewAdmin() {
           key: 'lafmaliyet',
           icon: <PlugZap className="size-4" />,
           to: integration,
-          label: 'Asil paneli',
+          label: t('genel.saglik.panel'),
           tone: !s.lafmaliyet.configured ? 'neutral' : s.lafmaliyet.failing ? 'danger' : s.lafmaliyet.pending || s.lafmaliyet.training ? 'info' : 'success',
           state: !s.lafmaliyet.configured
-            ? 'Kurulmadı'
+            ? t('genel.saglik.kurulmadi')
             : s.lafmaliyet.failing
-              ? `${s.lafmaliyet.failing} gidemedi`
+              ? t('genel.saglik.gidemedi', { sayi: s.lafmaliyet.failing })
               : s.lafmaliyet.pending
-                ? `${s.lafmaliyet.pending} gün sırada`
+                ? t('genel.saglik.gunSirada', { gun: s.lafmaliyet.pending })
                 : s.lafmaliyet.training
-                  ? 'Kurulum modu'
-                  : 'Güncel',
+                  ? t('genel.saglik.kurulumModu')
+                  : t('genel.saglik.guncel'),
           detail: !s.lafmaliyet.configured
-            ? 'Gün sonu gitmiyor; elle aktarım'
-            : (s.lafmaliyet.lastError ?? s.lafmaliyet.waitingReason ?? (s.lafmaliyet.training ? 'Kurulum modunda gün Asil yönetim paneline gitmez' : `Son başarılı gönderim ${ago(s.lafmaliyet.push?.lastSuccessAt)}`)),
+            ? t('genel.saglik.elleAktarim')
+            : (s.lafmaliyet.lastError ?? s.lafmaliyet.waitingReason ?? (s.lafmaliyet.training ? t('genel.saglik.kurulumModundaGitmez') : t('genel.saglik.sonGonderim', { zaman: ago(s.lafmaliyet.push?.lastSuccessAt) }))),
         },
         ...(s.cloud.configured
           ? [
@@ -246,10 +253,10 @@ export default function OverviewAdmin() {
                 key: 'uzaktan',
                 icon: <Cloud className="size-4" />,
                 to: to('/yonetim/ag'),
-                label: 'AsilPOS Uzaktan',
+                label: t('genel.saglik.uzaktan'),
                 tone: (s.cloud.lastError ? 'warning' : s.cloud.lastSuccessAt ? 'success' : 'neutral') as Tone,
-                state: s.cloud.lastError ? 'Gidemedi' : s.cloud.lastSuccessAt ? 'Güncel' : 'Bekliyor',
-                detail: s.cloud.lastError ? `${s.cloud.lastError} · son başarılı ${ago(s.cloud.lastSuccessAt)}` : `Son başarılı gönderim ${ago(s.cloud.lastSuccessAt)}`,
+                state: s.cloud.lastError ? t('genel.saglik.gidemediDurum') : s.cloud.lastSuccessAt ? t('genel.saglik.guncel') : t('genel.saglik.bekliyor'),
+                detail: s.cloud.lastError ? t('genel.saglik.hataSonBasarili', { hata: s.cloud.lastError, zaman: ago(s.cloud.lastSuccessAt) }) : t('genel.saglik.sonGonderim', { zaman: ago(s.cloud.lastSuccessAt) }),
               },
             ]
           : []),
@@ -257,10 +264,10 @@ export default function OverviewAdmin() {
           key: 'okc',
           icon: <MonitorSmartphone className="size-4" />,
           to: to('/yonetim/yazarkasa'),
-          label: 'Yazarkasa',
+          label: t('genel.saglik.yazarkasa'),
           tone: s.okc.provider === 'kapali' ? 'neutral' : s.okc.lastError ? 'warning' : s.okc.provider === 'simulator' ? 'info' : 'success',
-          state: s.okc.provider === 'kapali' ? 'Kapalı' : s.okc.provider === 'simulator' ? 'Eğitim cihazı' : s.okc.provider === 'pavo' ? 'Pavo' : 'TokenX',
-          detail: s.okc.lastError ? s.okc.lastError.message : s.okc.provider === 'tokenx' ? `${s.okc.mode === 'liste' ? 'Liste' : 'Anlık'} sepet` : s.okc.provider === 'pavo' ? 'Yerel ağ, kasada ödeme' : s.okc.provider === 'tokenkablo' ? 'Kablolu, kasada ödeme' : 'Fişler gerçek cihaza gitmiyor',
+          state: s.okc.provider === 'kapali' ? t('genel.saglik.kapali') : s.okc.provider === 'simulator' ? t('genel.saglik.egitimCihazi') : s.okc.provider === 'pavo' ? 'Pavo' : 'TokenX',
+          detail: s.okc.lastError ? s.okc.lastError.message : s.okc.provider === 'tokenx' ? (s.okc.mode === 'liste' ? t('genel.saglik.listeSepet') : t('genel.saglik.anlikSepet')) : s.okc.provider === 'pavo' ? t('genel.saglik.pavo') : s.okc.provider === 'tokenkablo' ? t('genel.saglik.kablolu') : t('genel.saglik.egitimDetay'),
         },
         ...(can('ayar.yonet')
           ? [
@@ -268,11 +275,11 @@ export default function OverviewAdmin() {
                 key: 'yedek',
                 icon: <HardDrive className="size-4" />,
                 to: to('/yonetim/ayarlar'),
-                label: 'Yedek',
+                label: t('genel.saglik.yedek'),
                 // Liste yüklenirken ya da alınamazken "Yok" denmez: yedek varken patron yokmuş sanmasın
                 tone: (backups.isPending ? 'neutral' : backups.isError ? 'warning' : lastBackup && Date.now() - lastBackup.at < 36 * 3_600_000 ? 'success' : 'warning') as Tone,
-                state: backups.isPending ? 'Denetleniyor' : backups.isError ? 'Denetlenemedi' : lastBackup ? 'Var' : 'Yok',
-                detail: backups.isPending ? 'Yedek listesi okunuyor' : backups.isError ? errorMessage(backups.error) : lastBackup ? `Son yedek ${fmtDateTime(lastBackup.at)}` : 'Henüz yedek alınmadı',
+                state: backups.isPending ? t('genel.saglik.denetleniyor') : backups.isError ? t('genel.saglik.denetlenemedi') : lastBackup ? t('genel.saglik.yedekVar') : t('genel.saglik.yedekYok'),
+                detail: backups.isPending ? t('genel.saglik.yedekOkunuyor') : backups.isError ? errorMessage(backups.error) : lastBackup ? t('genel.saglik.sonYedek', { zaman: tarihSaat(lastBackup.at, dil) }) : t('genel.saglik.yedekAlinmadi'),
               },
             ]
           : []),
@@ -282,25 +289,25 @@ export default function OverviewAdmin() {
   return (
     <>
       <PageHeader
-        title="Genel bakış"
+        title={t('genel.baslik')}
         description={
           d
-            ? `${d.dayOpen ? 'Gün açık' : 'Gün kapalı'} · ${fmtTime(d.now)} · kıyas geçen haftanın aynı günü`
+            ? t('genel.aciklama', { gun: d.dayOpen ? t('genel.gunAcik') : t('genel.gunKapali'), saat: fmtTime(d.now) })
             : liveFailed
-              ? 'Canlı rakamlar alınamadı'
+              ? t('genel.canliAlinamadi')
               : livePending
-                ? 'Bugünün rakamları yükleniyor…'
-                : 'Bugünün rakamları için patron paneli yetkisi gerekir'
+                ? t('genel.yukleniyor')
+                : t('genel.yetkiGerekir')
         }
         actions={
           <>
             <Link to="/raporlar" className={buttonClass('secondary')}>
-              Raporlar
+              {t('genel.raporlar')}
             </Link>
             {/* Ana eylem öteki bölümlerdeki gibi ok halkalı (bağlantı da olsa düğmeyle aynı görünür) */}
             {can('kasa.gun') && (
               <Link to="/kasa" className={buttonClass('primary', 'md', { ring: true })}>
-                Kasa ve gün sonu
+                {t('genel.kasaGunSonu')}
                 <Ring />
               </Link>
             )}
@@ -311,7 +318,7 @@ export default function OverviewAdmin() {
         {/* Yeni kurulumda adım adım karşılama; bitince kaybolur */}
         <SetupCard />
         {livePending ? <KpiStripSkeleton count={site ? 5 : 4} /> : cells.length > 0 && <KpiStrip cells={cells} />}
-        {liveFailed && <ErrorState className={CARD} title="Bugünün rakamları alınamadı" error={live.error} onRetry={() => void live.refetch()} retrying={live.isFetching} />}
+        {liveFailed && <ErrorState className={CARD} title={t('genel.rakamlarAlinamadi')} error={live.error} onRetry={() => void live.refetch()} retrying={live.isFetching} />}
 
         {/* Bilgisayarda solda grafik ve en çok satanlar, sağ sütunda dikkat isteyenler ve sistem sağlığı. Tablette grafik
             tam genişlikte, altında en çok satanlar ile sağ sütun yan yana (sol sütun `md:contents`: kartları ızgaraya
@@ -321,17 +328,17 @@ export default function OverviewAdmin() {
           {main && (
             <div className="flex min-w-0 flex-col gap-4 md:contents xl:col-span-2 xl:flex">
               {livePending && (
-                <Card title="Bugün saat saat" subtitle="Sütun bugün, gri çizgi geçen haftanın aynı günü" className="md:col-span-2">
+                <Card title={t('genel.saatSaat')} subtitle={t('genel.saatSaatAlt')} className="md:col-span-2">
                   <Skeleton className="h-[220px] rounded-[var(--r-tile)]" />
                 </Card>
               )}
               {d && (
-                <Card title="Bugün saat saat" subtitle={charted ? (lastWeek ? 'Sütun bugün, gri çizgi geçen haftanın aynı günü' : 'Geçen haftanın aynı günü satış yoktu') : undefined} className="md:col-span-2">
-                  <ColumnChart data={hours} format={tl} seriesLabel="Bugün" compareLabel="Geçen hafta" ariaLabel="Bugünün saatlik cirosu" height={220} emptyLabel="Bugün henüz satış yok" emptyHint="İlk adisyon kapanınca saat saat ciro burada çizilir" />
+                <Card title={t('genel.saatSaat')} subtitle={charted ? (lastWeek ? t('genel.saatSaatAlt') : t('genel.gecenHaftaSatisYok')) : undefined} className="md:col-span-2">
+                  <ColumnChart data={hours} format={tl} seriesLabel={t('genel.grafik.bugun')} compareLabel={t('genel.grafik.gecenHafta')} ariaLabel={t('genel.grafik.aria')} height={220} emptyLabel={t('genel.grafik.bos')} emptyHint={t('genel.grafik.bosIpucu')} />
                 </Card>
               )}
               {d && (
-                <Card title="En çok satanlar" subtitle="Bugün, ciro sırasıyla" flush>
+                <Card title={t('genel.enCokSatanlar')} subtitle={t('genel.enCokSatanlarAlt')} flush>
                   {d.top.length ? (
                     // Patron'daki listeyle aynı satır: solda sıra dairesi (birinci dolu mürekkep), ad ve boy, altında adet;
                     // sağda tutar. Adet adın altında: telefonda ad kesilmez, genişte ad ile adet arasında boşluk kalmaz
@@ -354,7 +361,7 @@ export default function OverviewAdmin() {
                               </span>
                               {(p.size === 'M' || p.size === 'L') && <SizeTag>{sizeLabels[p.size]}</SizeTag>}
                             </span>
-                            <span className="block text-xs tabular-nums text-[var(--admin-text-mute)]">{p.qty} adet</span>
+                            <span className="block text-xs tabular-nums text-[var(--admin-text-mute)]">{t('genel.adet', { sayi: p.qty })}</span>
                           </span>
                           {/* Tutar ₺'yle ve kısa: adetle karışmaz, sağda sütun gibi hizalı */}
                           <span className="shrink-0 font-semibold tabular-nums text-[var(--admin-text)]">{tlShort(p.revenue)}</span>
@@ -363,7 +370,7 @@ export default function OverviewAdmin() {
                     </ol>
                   ) : (
                     // Boş günü saatlik grafiğin çizimi zaten söyler: ikinci kez aynı çizim yok, kısa not yeter
-                    <p className="px-4 pb-4 text-[13px] text-[var(--admin-text-mute)] sm:px-5">İlk satıştan sonra burada sıralanır</p>
+                    <p className="px-4 pb-4 text-[13px] text-[var(--admin-text-mute)] sm:px-5">{t('genel.ilkSatistanSonra')}</p>
                   )}
                 </Card>
               )}
@@ -372,7 +379,7 @@ export default function OverviewAdmin() {
 
           <div className={main ? 'min-w-0 space-y-4' : 'contents'}>
             <Card
-              title="Dikkat isteyenler"
+              title={t('genel.dikkat.baslik')}
               actions={attention.length ? <Badge tone={attention.some((a) => a.tone === 'danger') ? 'danger' : attention.some((a) => a.tone === 'warning') ? 'warning' : 'neutral'}>{attention.length}</Badge> : undefined}
               flush
               // Satırın üzerine gelme zemini kartın yuvarlak köşesinden taşmasın
@@ -399,7 +406,7 @@ export default function OverviewAdmin() {
                   </ul>
                   {moreAlerts > 0 && (
                     <Link to="/yonetim/denetim" className="flex min-h-11 items-center gap-1 border-t border-[var(--admin-divider)] px-4 text-[13px] font-medium text-[var(--admin-primary-ink)] transition-colors hover:bg-hover focus-visible:-outline-offset-2 sm:px-5 pointer-fine:min-h-10">
-                      Denetim kaydında tümü ({moreAlerts})
+                      {t('genel.dikkat.tumu', { sayi: moreAlerts })}
                       <ChevronRight aria-hidden="true" className="size-4" />
                     </Link>
                   )}
@@ -408,19 +415,19 @@ export default function OverviewAdmin() {
                 // Uyarılar gelmeden "Her şey yolunda" denmez
                 <ListSkeleton rows={2} />
               ) : liveFailed || (sync.isError && !sync.data) ? (
-                <EmptyState bare icon={<AlertTriangle />} title="Uyarılar şu an denetlenemiyor">
-                  Rakamlar ya da bağlantı durumu alınamadı; gelince uyarılar burada görünür
+                <EmptyState bare icon={<AlertTriangle />} title={t('genel.dikkat.denetlenemiyor')}>
+                  {t('genel.dikkat.denetlenemiyorMetin')}
                 </EmptyState>
               ) : (
-                <EmptyState bare art="favori" title="Her şey yolunda">
-                  İptal, ikram ve kasa farkı uyarıları burada görünür
+                <EmptyState bare art="favori" title={t('genel.dikkat.yolunda')}>
+                  {t('genel.dikkat.yolundaMetin')}
                 </EmptyState>
               )}
             </Card>
 
-            <Card title="Sistem sağlığı" subtitle="Bağlantılar ve yedek" flush className="overflow-hidden">
+            <Card title={t('genel.saglik.baslik')} subtitle={t('genel.saglik.alt')} flush className="overflow-hidden">
               {sync.isPending && <ListSkeleton rows={4} className="pt-1" />}
-              {sync.isError && !sync.data && <ErrorState compact title="Bağlantı durumu alınamadı" error={sync.error} onRetry={() => void sync.refetch()} retrying={sync.isFetching} />}
+              {sync.isError && !sync.data && <ErrorState compact title={t('genel.saglik.alinamadi')} error={sync.error} onRetry={() => void sync.refetch()} retrying={sync.isFetching} />}
               {health.length > 0 && (
                 <ul className="divide-y divide-[var(--admin-divider)]">
                   {health.map((h) => (

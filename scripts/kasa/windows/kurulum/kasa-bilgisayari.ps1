@@ -351,17 +351,28 @@ function New-KoseliYol([single]$x, [single]$y, [single]$w, [single]$h, [single]$
   return $p
 }
 
-# Uygulamanin simgesi: arayuzun 512'lik simgesi (app\dist\web\icons), yoksa kurulum klasorundeki asilpos.ico (256)
-function Get-Simge {
-  $png = Join-Path $PSScriptRoot 'dist\web\icons\icon-512.png'
-  if ([System.IO.File]::Exists($png)) {
-    $ms = New-Object System.IO.MemoryStream(, [System.IO.File]::ReadAllBytes($png))
-    return [System.Drawing.Image]::FromStream($ms)
-  }
-  $ico = Join-Path (Split-Path -Parent $PSScriptRoot) 'asilpos.ico'
-  if ([System.IO.File]::Exists($ico)) { return (New-Object System.Drawing.Icon($ico, 256, 256)).ToBitmap() }
-  return $null
+# '#rrggbb' bicimindeki renk
+function Get-HexRenk([string]$hex) {
+  return Get-Renk ([Convert]::ToInt32($hex.Substring(1, 2), 16)) ([Convert]::ToInt32($hex.Substring(3, 2), 16)) ([Convert]::ToInt32($hex.Substring(5, 2), 16))
 }
+
+# Asil Pos isareti (asilpos.com'un simgesi; tek kaynak src/lib/imza.ts ASILPOS_ISARET ve ASILPOS_KARO, esligini
+# tests/kasa-bilgisayari.test.ts denetler: imza.ts degisince bu iki sabit testin yazdigi satirlarla yenilenir).
+# Nokta matrisli "A", 36 birimlik karede; her nokta (x, y, cizgi) uclusu, cizgisi 1 olan noktalar turuncu
+$ASILPOS_ISARET = @(
+  18, 2, 0,
+  14, 6, 0, 18, 6, 0, 22, 6, 0,
+  14, 10, 0, 18, 10, 0, 22, 10, 0,
+  10, 14, 0, 14, 14, 0, 22, 14, 0, 26, 14, 0,
+  10, 18, 0, 14, 18, 0, 22, 18, 0, 26, 18, 0,
+  6, 22, 0, 10, 22, 0, 14, 22, 1, 18, 22, 1, 22, 22, 1, 26, 22, 0, 30, 22, 0,
+  6, 26, 0, 10, 26, 0, 26, 26, 0, 30, 26, 0,
+  2, 30, 0, 6, 30, 0, 30, 30, 0, 34, 30, 0,
+  2, 34, 0, 6, 34, 0, 30, 34, 0, 34, 34, 0
+)
+# Karo: isaretin birim karesi, nokta yaricapi, gece zemini, acik noktalar ve turuncu cizgi (ASILPOS_KARO); kenar karonun
+# kenari isaretin biriminde (Uzaktan'in uygulama simgesiyle ayni pay, scripts/uzaktan-simge.mjs), kose kenarin payi (KOSE)
+$ASILPOS_KARO = @{ kare = 36; r = 1.6; zemin = '#050607'; nokta = '#eef0ec'; cizgi = '#ff5a1f'; kenar = 58; kose = 0.22 }
 
 # Ekranin cozunurlugu (gercek piksel). Oturumdaki kullanicida birincil ekran; SYSTEM'de (oturum 0, gorunmeyen masaustu)
 # ekran kartinin cozunurlugu. Okunamazsa 1920x1080
@@ -388,8 +399,9 @@ function Get-EkranBoyu([bool]$oturum) {
 }
 
 # Marka gorseli: zemin marka rayinin degradesi (DESIGN.md: #0B6449 > #095A42 > #074A37, acilis penceresiyle ayni), ortada
-# marka karosunun acik yesiliyle (#23876A) yumusak isik, AsilPOS simgesi (yuvarlak koseli, golgeli) ve krem (#FBF6F1) "AsilPOS",
-# altta pirinc (#E8C877) subenin adi. PNG gecici dosyadan yerine konur
+# marka karosunun acik yesiliyle (#23876A) yumusak isik, Asil Pos karosu (gece zemininde nokta matrisli "A", yuvarlak
+# koseli, golgeli; $ASILPOS_ISARET ve $ASILPOS_KARO, bu bilgisayarda cizilir) ve krem (#FBF6F1) "AsilPOS", altta pirinc
+# (#E8C877) subenin adi. PNG gecici dosyadan yerine konur
 function New-AsilPosGorseli([string]$yol, [int]$w, [int]$h, [string]$altYazi) {
   Add-Type -AssemblyName System.Drawing
   if ($w -lt 640 -or $h -lt 480) { $w = 1920; $h = 1080 }
@@ -428,24 +440,35 @@ function New-AsilPosGorseli([string]$yol, [int]$w, [int]$h, [string]$altYazi) {
     $boy = [single][Math]::Round($kisa * 0.17)
     $sx = [single][Math]::Round($cx - $boy / 2)
     $sy = [single][Math]::Round($cy - $boy * 0.8)
-    $kose = [single]($boy * 0.23)
-    $resim = Get-Simge
-    if ($resim) {
-      [void]$atilacak.Add($resim)
-      $golge = New-KoseliYol $sx ([single]($sy + $boy * 0.05)) $boy $boy $kose
-      [void]$atilacak.Add($golge)
-      $golgeFirca = New-Object System.Drawing.SolidBrush((Get-Renk 4 32 24 70))
-      [void]$atilacak.Add($golgeFirca)
-      $g.FillPath($golgeFirca, $golge)
-      $cerceve = New-KoseliYol $sx $sy $boy $boy $kose
-      [void]$atilacak.Add($cerceve)
-      $g.SetClip($cerceve)
-      $g.DrawImage($resim, (New-Object System.Drawing.RectangleF($sx, $sy, $boy, $boy)))
-      $g.ResetClip()
-      $kalem = New-Object System.Drawing.Pen((Get-Renk 251 246 241 60), [single][Math]::Max(1, $boy / 160))
-      [void]$atilacak.Add($kalem)
-      $g.DrawPath($kalem, $cerceve)
+    $kose = [single]($boy * $ASILPOS_KARO.kose)
+    $golge = New-KoseliYol $sx ([single]($sy + $boy * 0.05)) $boy $boy $kose
+    [void]$atilacak.Add($golge)
+    $golgeFirca = New-Object System.Drawing.SolidBrush((Get-Renk 4 32 24 70))
+    [void]$atilacak.Add($golgeFirca)
+    $g.FillPath($golgeFirca, $golge)
+    $cerceve = New-KoseliYol $sx $sy $boy $boy $kose
+    [void]$atilacak.Add($cerceve)
+    $karoFirca = New-Object System.Drawing.SolidBrush((Get-HexRenk $ASILPOS_KARO.zemin))
+    [void]$atilacak.Add($karoFirca)
+    $g.FillPath($karoFirca, $cerceve)
+    $noktaFirca = New-Object System.Drawing.SolidBrush((Get-HexRenk $ASILPOS_KARO.nokta))
+    [void]$atilacak.Add($noktaFirca)
+    $cizgiFirca = New-Object System.Drawing.SolidBrush((Get-HexRenk $ASILPOS_KARO.cizgi))
+    [void]$atilacak.Add($cizgiFirca)
+    # Isaretin birimi pikselde; isaret karonun ortasinda, cevresinde (kenar - kare) / 2 birim pay
+    $birim = [double]$boy / $ASILPOS_KARO.kenar
+    $pay = ($ASILPOS_KARO.kenar - $ASILPOS_KARO.kare) / 2.0
+    $nr = $ASILPOS_KARO.r * $birim
+    for ($i = 0; $i -lt $ASILPOS_ISARET.Count; $i += 3) {
+      $firca = $noktaFirca
+      if ($ASILPOS_ISARET[$i + 2] -eq 1) { $firca = $cizgiFirca }
+      $nx = $sx + ($pay + $ASILPOS_ISARET[$i]) * $birim
+      $ny = $sy + ($pay + $ASILPOS_ISARET[$i + 1]) * $birim
+      $g.FillEllipse($firca, [single]($nx - $nr), [single]($ny - $nr), [single](2 * $nr), [single](2 * $nr))
     }
+    $kalem = New-Object System.Drawing.Pen((Get-Renk 251 246 241 60), [single][Math]::Max(1, $boy / 160))
+    [void]$atilacak.Add($kalem)
+    $g.DrawPath($kalem, $cerceve)
 
     $orta = New-Object System.Drawing.StringFormat
     [void]$atilacak.Add($orta)

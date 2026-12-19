@@ -59,10 +59,10 @@ export const OKUYUCU_AYARI: Readonly<OkuyucuAyari> = {
  * hız değil uzunluktur: arada KOPMA_MS'lik duraklama olmadan gelen 8 karakter PIN olamaz, ortalaması ne olursa olsun okutmadır
  * (Bluetooth okuyucunun 35-50 ms'lik aralığı da). 4-6 haneli PIN ne kadar hızlı yazılsa da okutma sayılmaz, bırakılır.
  *
- * Bu kural yalnız PIN'in dinleyicisi tuşu ilk görürse geçerlidir: giriş ve kilit ekranında, satış ekranı dinlemezken açılan
- * onayda. Düzenlenebilir satış ekranının üstünde açılan onayda satış ekranının dinleyicisi (OKUYUCU_AYARI) önce kurulmuştur,
- * tuşu önce o görür (./useOkuyucu.ts): orada çok hızlı yazılan PIN ve Enter okutma sayılabilir, tuşları 35-50 ms aralıklı
- * okuyucunun kodu PIN kutusuna düşer; ikisi de taban sürümdeki gibi (docs/03-ENTEGRASYON.md §4j)
+ * Kural PIN istenen her yerde geçerlidir: giriş ve kilit ekranında ve yetkili onayında, düzenlenebilir satış ekranının üstünde
+ * açılan onayda da. Orada satış ekranının dinleyicisi (OKUYUCU_AYARI) önce kurulmuştur ama PIN'in dinleyicisi öncelikli
+ * kurulur, satış ekranınınki tuşa dokunmaz (./useOkuyucu.ts): çok hızlı yazılan PIN ve Enter onaya gider, tuşları 35-50 ms
+ * aralıklı okuyucunun kodu PIN kutusuna düşmez (docs/03-ENTEGRASYON.md §4j)
  */
 export const PIN_AYARI: Readonly<Partial<OkuyucuAyari>> = { enAzUzunluk: 8, sessizEnAz: 8, aralikUstMs: KOPMA_MS };
 

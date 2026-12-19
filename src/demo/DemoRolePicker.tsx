@@ -4,19 +4,23 @@ import { LafTile } from '@/components/LafMark';
 import { Avatar } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { enterAs, useDemo } from '@/lib/demo';
+import { useT } from '@/lib/dil';
+import type { DilAnahtari } from '@shared/dil';
 import { toast } from '@/lib/toast';
 
-const ROLE_HINTS: Record<string, string> = {
-  patron: 'Her ekran: patron paneli, raporlar, maliyet ve yönetim',
-  mudur: 'Kasa, gün sonu, indirim ve iptal onayı, yönetim',
-  kasiyer: 'Tezgâh satışı, ödeme, kasa hareketleri',
-  garson: 'Masalar ve sipariş; indirim ve iptal onaya düşer',
-  mutfak: 'Bar ve mutfak ekranı: hazırlanacaklar',
+/** Rolün demodaki ipucu (sözlükte; mağaza demosu İngilizce) */
+const ROLE_HINTS: Record<string, DilAnahtari> = {
+  patron: 'demo.rolIpucu.patron',
+  mudur: 'demo.rolIpucu.mudur',
+  kasiyer: 'demo.rolIpucu.kasiyer',
+  garson: 'demo.rolIpucu.garson',
+  mutfak: 'demo.rolIpucu.mutfak',
 };
 
 /** Demoda giriş ekranı yerine: PIN sorulmaz, rol seçilir */
 export function DemoRolePicker() {
   const users = useDemo((s) => s.server?.users ?? []);
+  const t = useT();
   const [busy, setBusy] = useState<string | null>(null);
   const enter = async (role: string) => {
     const user = users.find((u) => u.role === role);
@@ -38,8 +42,8 @@ export function DemoRolePicker() {
         <div className="mb-5 flex items-center gap-3">
           <LafTile />
           <span>
-            <h1 className="text-xl font-bold sm:text-[22px]">Kimle devam edelim?</h1>
-            <span className="block text-[13px] text-muted">Demoda PIN sorulmaz; her rol kendi ekranlarını görür</span>
+            <h1 className="text-xl font-bold sm:text-[22px]">{t('demo.kimle')}</h1>
+            <span className="block text-[13px] text-muted">{t('demo.kimleNot')}</span>
           </span>
         </div>
         <div className="space-y-2">
@@ -56,7 +60,7 @@ export function DemoRolePicker() {
               <Avatar name={u.name} color={u.color} className="size-9 text-xs" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">{u.name}</span>
-                <span className="block text-xs text-muted">{ROLE_HINTS[u.role]}</span>
+                <span className="block text-xs text-muted">{ROLE_HINTS[u.role] ? t(ROLE_HINTS[u.role]) : null}</span>
               </span>
               {busy === u.role ? <Loader2 aria-hidden="true" className="size-4 animate-spin text-muted" /> : <ChevronRight aria-hidden="true" className="size-4 text-muted" />}
             </button>

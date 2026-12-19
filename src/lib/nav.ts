@@ -162,6 +162,30 @@ export function iadeDonusu(state: unknown): string | null {
 }
 
 /**
+ * Satış ekranından İade'ye geçişin adres durumu: geldiği satış ve (KS21) satış ekranında okutulan fiş kodu. Kodla gelen İade
+ * o kodla aranmış açılır (`iadeKodu`)
+ */
+export const iadeDurumu = (satis: string, kod?: string) => (kod ? { satis, kod } : { satis });
+
+/** İade'ye satış ekranından okutulan fiş koduyla gelindiyse kod (KS21; KP-19/5); öbür yollarda null */
+export function iadeKodu(state: unknown): string | null {
+  const kod = (state as { kod?: unknown } | null | undefined)?.kod;
+  return typeof kod === 'string' && kod ? kod : null;
+}
+
+/**
+ * İade aramasında bulunan bugünün fişi Siparişler › Kapanan'da (KS14; KP-19/3): İade ekranının bağlantısı fişin kimliğini
+ * ve numarasını adres durumunda verir (`state: { kapanan: { id, no } }`); Siparişler Kapanan sekmesinde, fişin numarasıyla
+ * aranmış ve dökümü açık gelir (kalem iadesi, satışın iptali). Adresle ya da menüden açılan Siparişler'de null
+ */
+export const kapananDurumu = (id: string, no: number) => ({ kapanan: { id, no } });
+
+export function kapananaGelen(state: unknown): { id: string; no: number } | null {
+  const k = (state as { kapanan?: { id?: unknown; no?: unknown } } | null | undefined)?.kapanan;
+  return k && typeof k.id === 'string' && k.id && typeof k.no === 'number' ? { id: k.id, no: k.no } : null;
+}
+
+/**
  * Tarayıcının geçmişinde bu ekrandan önce uygulamanın bir ekranı var mı. Yönlendirici (BrowserRouter) kaydın sırasını
  * `history.state.idx`'te tutar; sekmenin ilk ekranında 0. Geldiği ekrana dönen bağlantı buna bakar: varsa geçmişi geri sarar
  * (`navigate(-1)`), yoksa ekranın adresine geçer

@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Check, ChevronRight, HandCoins, Receipt, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { compCloseSubtitle } from '@shared/comp';
+import { cevir, cevirisiVar, type Dil, VARSAYILAN_DIL } from '@shared/dil';
+import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { tl } from '@shared/money';
 import { fmtAgo } from '@shared/time';
 import type { BulkCloseMode, BulkCloseResultDTO, OpenCheckDTO, OpenChecksDTO } from '@shared/types';
@@ -10,13 +11,15 @@ import { Button } from '@/components/ui/Button';
 import { Chip, Input, Label } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Notice, Skeleton } from '@/components/ui/misc';
-import { errorMessage, get, post } from '@/lib/api';
+import { errorMessage, get, hataCevirisi, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useCart } from '@/lib/cart';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { markDayCloseResume } from '@/lib/dayCloseDraft';
+import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
+import { useEk } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { OdenmezModal } from '../order/OdenmezModal';
@@ -26,16 +29,36 @@ export const OPEN_CHECKS_KEY = ['orders', 'gun-sonu'] as const;
 /** Bölümün kimliği: gün sonu açık adisyon yüzünden reddedilince pencere buraya kayar */
 export const OPEN_CHECKS_ID = 'gun-sonu-acik-adisyonlar';
 
-const MODE_LABEL: Record<BulkCloseMode, string> = { iptal: 'İptal et', odenmez: 'Ödenmez yap' };
-const MODE_HINT: Record<BulkCloseMode, string> = {
-  iptal: 'Satış sayılmaz; kalemler iptal edilir, iptal raporunda, Z’de ve patron panelinde görünür',
-  odenmez: 'Ciro dışı kapanır; seçeceğiniz kişinin adına (personel yemeği, patron hesabı) raporda ve Z’de ayrı görünür',
-};
+// Toplu kapatmanın iki yolunun adı ve açıklaması sözlükte: `acikSatis.mod.<biçim>`, `acikSatis.ipucu.<biçim>`
 const MODE_ICON: Record<BulkCloseMode, typeof Ban> = { iptal: Ban, odenmez: HandCoins };
 const MODE_PERMISSION = { iptal: 'siparis.iptal', odenmez: 'siparis.odenmez' } as const;
 
+/**
+ * Listede adisyonun adı. Türkçede sunucunun yazdığı ad olduğu gibi ("Masa 3", "Tezgâh", "Paket · Ayşe"). Öbür dillerde
+ * sunucunun Türkçe tür adı (server/services/acik-adisyon.ts `labelOf`: ORDER_TYPE_LABEL, numaratörde "Masa 12") dilin
+ * karşılığına döner; mağazanın tezgâh satışı "Satış" (KP-15a'nın adı). Masa adı, platform ve müşteri adı veridir
+ */
+export function acikSatisEtiketi(o: Pick<OpenCheckDTO, 'label' | 'type'>, dil: Dil, magaza: boolean): string {
+  if (dil === VARSAYILAN_DIL) return o.label;
+  const tur = ORDER_TYPE_LABEL[o.type];
+  const ad = magaza && o.type === 'tezgah' ? cevir(dil, 'acikSatis.satis') : cevir(dil, `acikSatis.tur.${o.type}`);
+  if (o.label === tur) return ad;
+  if (o.label.startsWith(`${tur} · `)) return `${ad} · ${o.label.slice(tur.length + 3)}`;
+  const masa = /^Masa (.+)$/.exec(o.label);
+  return masa ? cevir(dil, 'acikSatis.masaNo', { no: masa[1] }) : o.label;
+}
+
+/**
+ * Toplu kapatmaya girmeyenin nedeni: Türkçede sunucunun metni (adıyla, platformuyla); öbür dillerde nedenin kodundan
+ * (`acikSatis.elle.<kod>`), kodun karşılığı yoksa sunucunun metni
+ */
+export function elleNedeni(m: NonNullable<OpenCheckDTO['manual']>, dil: Dil): string {
+  const anahtar = `acikSatis.elle.${m.code}`;
+  return dil !== VARSAYILAN_DIL && cevirisiVar(dil, anahtar) ? cevir(dil, anahtar) : m.reason;
+}
+
 /** "Masa 3 (#4)": aynı adlı iki tezgâh adisyonu numarasıyla ayrılır */
-const nameOf = (o: Pick<OpenCheckDTO, 'label' | 'no'>) => `${o.label} (#${o.no})`;
+const nameOf = (o: Pick<OpenCheckDTO, 'label' | 'no' | 'type'>, dil: Dil, magaza: boolean) => cevir(dil, 'acikSatis.ad', { ad: acikSatisEtiketi(o, dil, magaza), no: o.no });
 
 /**
  * Gün sonunda açık adisyonlar (sahibin isteği, 29 Kasım 2026: "açık adisyon var" diyen gün sonu, "hepsini kapatmak
@@ -49,6 +72,9 @@ const nameOf = (o: Pick<OpenCheckDTO, 'label' | 'no'>) => `${o.label} (#${o.no})
  * olabilecek adisyon "Elle kapatılacaklar"da nedeniyle durur. Kör kasada tutar yok (sunucu da göndermez)
  */
 export function OpenChecks({ dayId }: { dayId: string }) {
+  const t = useT();
+  const dil = useDilDegeri();
+  const magaza = useEk('magazaSatis');
   const can = useCan();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -76,7 +102,15 @@ export function OpenChecks({ dayId }: { dayId: string }) {
   // Liste alınamadı: gün sonu yine sunucuda denetlenir; ekran sessiz kalmaz
   if (q.isError && !q.data) {
     return (
-      <Notice tone="warn" title="Açık adisyonlar alınamadı" action={<Button size="sm" onClick={() => void q.refetch()}>Yeniden dene</Button>}>
+      <Notice
+        tone="warn"
+        title={t('acikSatis.alinamadi')}
+        action={
+          <Button size="sm" onClick={() => void q.refetch()}>
+            {t('ui.yenidenDene')}
+          </Button>
+        }
+      >
         {errorMessage(q.error)}
       </Notice>
     );
@@ -103,8 +137,8 @@ export function OpenChecks({ dayId }: { dayId: string }) {
       // Kapanan adisyonun bu cihazda gönderilmemiş satırları kalmasın (adisyon ekranının iptali gibi)
       for (const c of res.closed) useCart.getState().clear(c.id);
       const done = res.closed.length + res.alreadyClosed;
-      if (res.skipped.length) toast.warn(`${done} adisyon kapandı, ${res.skipped.length} adisyon kapanmadı; nedeni listede`);
-      else toast.ok(done === 1 ? 'Açık adisyon kapandı' : `${done} açık adisyon kapandı`);
+      if (res.skipped.length) toast.warn(t('acikSatis.kismen', { kapanan: done, kalan: res.skipped.length }));
+      else toast.ok(done === 1 ? t('acikSatis.birKapandi') : t('acikSatis.kapandi', { sayi: done }));
       return true;
     } catch (e) {
       toast.err(errorMessage(e));
@@ -125,42 +159,39 @@ export function OpenChecks({ dayId }: { dayId: string }) {
         </span>
         <div className="min-w-0 flex-[1_1_12rem]">
           <h3 id={headingId} className="text-sm font-semibold text-ink">
-            {orders.length ? `Açık adisyonlar · ${orders.length}` : 'Açık adisyon kalmadı'}
+            {orders.length ? t('acikSatis.baslik', { sayi: orders.length }) : t('acikSatis.kalmadi')}
           </h3>
-          <p className="text-pretty text-xs leading-5 text-muted">
-            {!orders.length
-              ? 'Aşağıdakiler kapanmadı ama artık açık değil'
-              : bulk.length
-                ? 'Gün sonundan önce kapanmalı. Dokunup adisyonu açın ya da hepsini onayla kapatın'
-                : 'Gün sonundan önce kapanmalı. Hiçbiri toplu kapatılamıyor; dokunup tek tek kapatın'}
+          <p className="text-pretty text-xs leading-5 text-muted">{!orders.length ? t('acikSatis.kalmadiMetin') : bulk.length ? t('acikSatis.metin') : t('acikSatis.metinElle')}
           </p>
         </div>
         {bulk.length > 0 && mayClose && (
           // Pencerenin tek ana eylemi "Günü kapat"; toplu kapatma bölümün kendi düğmesi (ikincil, onay ister)
           <Button size="sm" className="max-sm:w-full" onClick={() => setConfirm(bulk)}>
-            Hepsini kapat{bulk.length !== orders.length ? ` (${bulk.length})` : ''}
+            {t('acikSatis.hepsiniKapat')}
+            {bulk.length !== orders.length ? ` (${bulk.length})` : ''}
           </Button>
         )}
       </div>
-      {bulk.length > 0 && !mayClose && <p className="mt-2 text-xs text-muted">Adisyon kapatma yetkiniz yok; kasiyer, müdür ya da patron kapatır</p>}
+      {bulk.length > 0 && !mayClose && <p className="mt-2 text-xs text-muted">{t('acikSatis.yetkiYok')}</p>}
 
       {result && result.skipped.length > 0 && (
-        <Notice tone="warn" role="alert" className="mt-3" title={`${result.skipped.length} adisyon kapanmadı`}>
+        <Notice tone="warn" role="alert" className="mt-3" title={t('acikSatis.kapanmadi', { sayi: result.skipped.length })}>
           <ul className="space-y-0.5">
             {result.skipped.map((s) => (
               <li key={s.id} className="text-pretty">
-                <span className="font-medium text-ink">{nameOf(s)}</span>: {s.reason}
+                <span className="font-medium text-ink">{nameOf({ ...s, type: orders.find((o) => o.id === s.id)?.type ?? 'tezgah' }, dil, magaza)}</span>
+                {`: ${hataCevirisi(s.code) ?? s.reason}`}
               </li>
             ))}
           </ul>
-          {result.closed.length > 0 && <p className="mt-1">Kapananlar ({result.closed.length}) kapalı kalır</p>}
+          {result.closed.length > 0 && <p className="mt-1">{t('acikSatis.kapananlarKalir', { sayi: result.closed.length })}</p>}
         </Notice>
       )}
 
       {bulk.length > 0 && <CheckList orders={bulk} blind={blind} now={now} onOpen={opens ? openOrder : undefined} className="mt-3" />}
       {manual.length > 0 && (
         <div className="mt-3">
-          <h4 className="px-1 pb-1.5 text-xs font-semibold text-ink-2">Elle kapatılacaklar · {manual.length}</h4>
+          <h4 className="px-1 pb-1.5 text-xs font-semibold text-ink-2">{t('acikSatis.elleBaslik', { sayi: manual.length })}</h4>
           <CheckList orders={manual} blind={blind} now={now} onOpen={opens ? openOrder : undefined} />
         </div>
       )}
@@ -170,6 +201,8 @@ export function OpenChecks({ dayId }: { dayId: string }) {
         blind={blind}
         manualCount={manual.length}
         onClose={() => setConfirm(null)}
+        dil={dil}
+        magaza={magaza}
         onIptal={async (reason) => {
           if (!confirm) return;
           if (await run(confirm, 'iptal', reason)) setConfirm(null);
@@ -181,9 +214,9 @@ export function OpenChecks({ dayId }: { dayId: string }) {
       />
       <OdenmezModal
         open={!!odenmezFor}
-        title="Ödenmez kapat · kimin adına?"
-        subtitle={odenmezFor ? odenmezSubtitle(odenmezFor, blind) : undefined}
-        confirmLabel={() => `${odenmezFor?.length ?? 0} adisyonu kapat`}
+        title={t('acikSatis.odenmez.baslik')}
+        subtitle={odenmezFor ? odenmezSubtitle(odenmezFor, blind, t) : undefined}
+        confirmLabel={() => t('acikSatis.kapatSayi', { sayi: odenmezFor?.length ?? 0 })}
         onClose={() => setOdenmezFor(null)}
         onConfirm={async ({ person, reason }) => {
           if (!odenmezFor) return;
@@ -194,12 +227,16 @@ export function OpenChecks({ dayId }: { dayId: string }) {
   );
 }
 
-function odenmezSubtitle(targets: OpenCheckDTO[], blind: boolean): string {
+/**
+ * Ödenmez penceresinin alt satırı. Türkçesi ödeme ekranının ödenmez satırıyla aynı (shared/comp.ts `compCloseSubtitle`;
+ * tests/gun-sonu-dil.test.ts denetler)
+ */
+export function odenmezSubtitle(targets: OpenCheckDTO[], blind: boolean, t: Ceviri): string {
   const items = targets.filter((o) => !o.empty);
   const empty = targets.length - items.length;
   const total = items.reduce((a, o) => a + (o.total ?? 0), 0);
-  const head = blind ? `${items.length} adisyon ciro dışı kapanır; seçilen kişinin adına ödenmez olarak raporda ve Z'de ayrı görünür` : `${items.length} adisyon: ${compCloseSubtitle('odenmez', tl(total))}`;
-  return empty ? `${head}. ${empty} boş adisyon silinir` : head;
+  const head = blind ? t('acikSatis.odenmez.kor', { sayi: items.length }) : t('acikSatis.odenmez.tutarli', { sayi: items.length, tutar: tl(total) });
+  return empty ? `${head}. ${t('acikSatis.bosSilinir', { sayi: empty })}` : head;
 }
 
 /**
@@ -207,6 +244,9 @@ function odenmezSubtitle(targets: OpenCheckDTO[], blind: boolean): string {
  * yalnız rakam görene (kör kasada sunucu göndermez). Dokununca adisyon açılır (yetkisi olana)
  */
 function CheckList({ orders, blind, now, onOpen, className }: { orders: OpenCheckDTO[]; blind: boolean; now: number; onOpen?: (id: string) => void; className?: string }) {
+  const t = useT();
+  const dil = useDilDegeri();
+  const magaza = useEk('magazaSatis');
   return (
     <ul className={cn('divide-y divide-[var(--admin-divider)] overflow-hidden rounded-[var(--r-tile)] bg-surface', className)}>
       {orders.map((o) => {
@@ -214,18 +254,21 @@ function CheckList({ orders, blind, now, onOpen, className }: { orders: OpenChec
           <>
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-baseline gap-1.5">
-                <span className="truncate font-medium text-ink">{o.label}</span>
+                {/* Öbür dillerde ad dar ekranda kısalırsa tamamı başlıkta; Türkçede başlık yok (kafe çizimi aynı) */}
+                <span className="truncate font-medium text-ink" title={dil === VARSAYILAN_DIL ? undefined : acikSatisEtiketi(o, dil, magaza)}>
+                  {acikSatisEtiketi(o, dil, magaza)}
+                </span>
                 <span className="tabular shrink-0 text-xs text-muted">#{o.no}</span>
               </span>
               <span className="mt-0.5 block text-xs text-muted">
-                {joinMeta([o.empty || o.items === 0 ? 'Ürün yok' : `${o.items} kalem`, `${fmtAgo(o.openedAt, now)} açık`, o.waiterName])}
+                {joinMeta([o.empty || o.items === 0 ? t('acikSatis.urunYok') : t('acikSatis.kalem', { sayi: o.items }), t('acikSatis.sureAcik', { sure: fmtAgo(o.openedAt, now, dil) }), o.waiterName])}
               </span>
-              {o.manual && <span className="mt-0.5 block text-pretty text-xs text-warning-ink">{o.manual.reason}</span>}
+              {o.manual && <span className="mt-0.5 block text-pretty text-xs text-warning-ink">{elleNedeni(o.manual, dil)}</span>}
             </span>
             {!blind && o.total != null && !o.empty && (
               <span className="tabular shrink-0 text-right text-sm font-semibold text-ink">
                 {tl(o.total)}
-                {!!o.paid && <span className="block text-xs font-normal text-muted">alınan {tl(o.paid)}</span>}
+                {!!o.paid && <span className="block text-xs font-normal text-muted">{t('acikSatis.alinan', { tutar: tl(o.paid) })}</span>}
               </span>
             )}
             {onOpen && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />}
@@ -238,7 +281,7 @@ function CheckList({ orders, blind, now, onOpen, className }: { orders: OpenChec
               <button
                 type="button"
                 onClick={() => onOpen(o.id)}
-                aria-label={`${nameOf(o)} adisyonunu aç`}
+                aria-label={t('acikSatis.ac', { ad: nameOf(o, dil, magaza) })}
                 className={cn(row, 'transition-colors duration-150 hover:bg-hover focus-visible:-outline-offset-2 active:bg-press')}
               >
                 {body}
@@ -262,6 +305,8 @@ function BulkConfirm({
   targets,
   blind,
   manualCount,
+  dil,
+  magaza,
   onClose,
   onIptal,
   onOdenmez,
@@ -269,12 +314,15 @@ function BulkConfirm({
   targets: OpenCheckDTO[] | null;
   blind: boolean;
   manualCount: number;
+  dil: Dil;
+  magaza: boolean;
   onClose: () => void;
   onIptal: (reason: string) => Promise<void>;
   onOdenmez: () => void;
 }) {
   const boot = useBoot();
   const can = useCan();
+  const t = useT();
   const [mode, setMode] = useState<BulkCloseMode>('iptal');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -302,7 +350,7 @@ function BulkConfirm({
     }
     // Ürünlü adisyonun iptal nedeni zorunlu (her adisyonun iptaline ve denetime yazılır)
     if (items.length && !reason.trim()) {
-      setError('Bir neden seçin ya da yazın');
+      setError(t('acikSatis.nedenGerekli'));
       reasonRef.current?.focus();
       return;
     }
@@ -315,8 +363,12 @@ function BulkConfirm({
       setBusy(false);
     }
   };
-  const names = targets.slice(0, 6).map(nameOf).join(', ') + (targets.length > 6 ? ` ve ${targets.length - 6} adisyon daha` : '');
-  const confirmLabel = items.length && mode === 'odenmez' ? 'Kimin adına' : items.length && !empty ? `${items.length} adisyonu iptal et` : `${targets.length} adisyonu kapat`;
+  const names =
+    targets
+      .slice(0, 6)
+      .map((o) => nameOf(o, dil, magaza))
+      .join(', ') + (targets.length > 6 ? ` ${t('acikSatis.dahasi', { sayi: targets.length - 6 })}` : '');
+  const confirmLabel = items.length && mode === 'odenmez' ? t('acikSatis.kiminAdina') : items.length && !empty ? t('acikSatis.iptalSayi', { sayi: items.length }) : t('acikSatis.kapatSayi', { sayi: targets.length });
 
   return (
     <Modal
@@ -324,12 +376,12 @@ function BulkConfirm({
       onClose={onClose}
       persistent={busy}
       size="md"
-      title={`${targets.length} açık adisyonu kapatmak istediğinize emin misiniz?`}
-      subtitle="Her adisyon tek tek kapanır ve denetim kaydına yazılır"
+      title={t('acikSatis.onayBaslik', { sayi: targets.length })}
+      subtitle={t('acikSatis.onayAlt')}
       footer={
         <div className="grid grid-cols-2 gap-2">
           <Button onClick={onClose} disabled={busy}>
-            Vazgeç
+            {t('kasa.vazgec')}
           </Button>
           <Button variant={items.length && mode === 'iptal' ? 'danger' : 'primary'} wrap loading={busy} onClick={() => void submit()}>
             {confirmLabel}
@@ -343,17 +395,15 @@ function BulkConfirm({
           <div className="flex items-start gap-3 rounded-[var(--r-tile)] bg-surface-2 px-3 py-2.5 text-sm">
             <Trash2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
             <span className="min-w-0">
-              <span className="block font-medium text-ink">{empty} boş adisyon silinir</span>
-              <span className="block text-xs text-muted">Ürünü olmayan adisyon: iz bırakmaz, neden ve onay istemez</span>
+              <span className="block font-medium text-ink">{t('acikSatis.bosSilinir', { sayi: empty })}</span>
+              <span className="block text-xs text-muted">{t('acikSatis.bosMetin')}</span>
             </span>
           </div>
         )}
         {items.length > 0 && (
           <div role="radiogroup" aria-labelledby={groupId}>
             <Label>
-              <span id={groupId}>
-                Ürünü olan {items.length} adisyon{!blind && total > 0 ? ` (${tl(total)})` : ''} nasıl kapansın
-              </span>
+              <span id={groupId}>{t('acikSatis.nasil', { sayi: items.length, tutar: !blind && total > 0 ? ` (${tl(total)})` : '' })}</span>
             </Label>
             <div className="grid gap-2 sm:grid-cols-2">
               {(['iptal', 'odenmez'] as const).map((m) => {
@@ -380,11 +430,11 @@ function BulkConfirm({
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold">
-                        {MODE_LABEL[m]}
-                        {m === 'iptal' && <span className="ml-1.5 text-xs font-normal text-muted">önerilen</span>}
+                        {t(`acikSatis.mod.${m}`)}
+                        {m === 'iptal' && <span className="ml-1.5 text-xs font-normal text-muted">{t('acikSatis.onerilen')}</span>}
                       </span>
-                      <span className="mt-0.5 block text-pretty text-xs leading-4 text-muted">{MODE_HINT[m]}</span>
-                      {approval && <span className="mt-1 block text-xs font-medium text-ink-2">Yetkiniz yok: yetkili PIN’i sorulur</span>}
+                      <span className="mt-0.5 block text-pretty text-xs leading-4 text-muted">{t(`acikSatis.ipucu.${m}`)}</span>
+                      {approval && <span className="mt-1 block text-xs font-medium text-ink-2">{t('acikSatis.pinSorulur')}</span>}
                     </span>
                     <span aria-hidden="true" className={cn('absolute right-3 top-3.5 grid size-5 place-items-center rounded-full border', on ? 'k-picked-dot' : 'border-[var(--admin-border-field)] bg-surface')}>
                       {on && <Check className="size-3.5 stroke-[2.5]" />}
@@ -397,9 +447,9 @@ function BulkConfirm({
         )}
         {items.length > 0 && mode === 'iptal' && (
           <div>
-            <Label hint="zorunlu, her adisyonun iptaline yazılır">İptal nedeni</Label>
+            <Label hint={t('acikSatis.iptalNedeniIpucu')}>{t('acikSatis.iptalNedeni')}</Label>
             {boot.settings.voidReasons.length > 0 && (
-              <div role="group" aria-label="Hazır nedenler" className="mb-2 flex flex-wrap gap-1.5">
+              <div role="group" aria-label={t('acikSatis.hazirNedenler')} className="mb-2 flex flex-wrap gap-1.5">
                 {boot.settings.voidReasons.map((r) => (
                   <Chip
                     key={r}
@@ -427,9 +477,9 @@ function BulkConfirm({
               }}
               maxLength={200}
               enterKeyHint="done"
-              aria-label="İptal nedeni"
+              aria-label={t('acikSatis.iptalNedeni')}
               aria-invalid={!!error || undefined}
-              placeholder="Ör. deneme adisyonu, müşteri gitti"
+              placeholder={t('acikSatis.nedenOrnek')}
             />
             {error && (
               <p role="alert" className="mt-1.5 text-[13px] text-danger-ink">
@@ -438,7 +488,7 @@ function BulkConfirm({
             )}
           </div>
         )}
-        {manualCount > 0 && <p className="text-pretty text-xs text-muted">{manualCount} adisyon toplu kapatmaya girmez; listede nedeniyle kalır, onları tek tek açıp kapatın</p>}
+        {manualCount > 0 && <p className="text-pretty text-xs text-muted">{t('acikSatis.toplugaGirmez', { sayi: manualCount })}</p>}
       </div>
     </Modal>
   );

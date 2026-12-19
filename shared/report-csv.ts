@@ -96,15 +96,18 @@ interface ItemRep {
   rows: { at: number; orderNo: number; place: string; name: string; qty: number; value: number; compKind: string | null; person: { kind: string; name: string } | null; reason: string | null; by: string | null; approvedBy: string | null }[];
 }
 
-/** Bir CSV türünün satırları; `withCost` platformların komisyon sütunları (yalnız maliyet yetkisi, kasada) */
-export function csvRows(type: CsvType, rep: unknown, withCost = false): CsvValue[][] {
+/**
+ * Bir CSV türünün satırları; `withCost` platformların komisyon sütunları (yalnız maliyet yetkisi, kasada). Tarih hücreleri
+ * `b`'nin biçiminde (varsayılan Türkçe; AsilPOS Uzaktan başka para birimli şubede `csvBicimi`)
+ */
+export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBicim = TR_CSV): CsvValue[][] {
   if (type === 'urunler') {
     const r = rep as ProductRep;
     return [['Ürün', 'Boy', 'Kategori', 'Adet', 'Ciro', 'Pay %', 'İkram adet', 'İptal adet'], ...r.products.map((p) => [p.name, p.size, p.category, p.qty, money(p.revenue), p.share, p.complimentary, p.voided])];
   }
   if (type === 'adisyonlar') {
     const r = rep as ChecksRep;
-    return [['No', 'Durum', 'Tür', 'Yer', 'Açılış', 'Kapanış', 'Garson', 'Adet', 'Tutar', 'Ödeme'], ...r.rows.map((o) => [o.no, o.status, o.type, o.place ?? '', csvDateTime(o.openedAt), o.closedAt ? csvDateTime(o.closedAt) : '', o.waiter ?? '', o.qty, money(o.total), o.methods.join(', ')])];
+    return [['No', 'Durum', 'Tür', 'Yer', 'Açılış', 'Kapanış', 'Garson', 'Adet', 'Tutar', 'Ödeme'], ...r.rows.map((o) => [o.no, o.status, o.type, o.place ?? '', b.tarih(o.openedAt), o.closedAt ? b.tarih(o.closedAt) : '', o.waiter ?? '', o.qty, money(o.total), o.methods.join(', ')])];
   }
   if (type === 'saatlik') {
     // İş günü sırasıyla: 05:00'ten başlar, gece yarısından sonraki saatler, gün uzadıysa ertesi günün saatleri en sonda
@@ -143,7 +146,7 @@ export function csvRows(type: CsvType, rep: unknown, withCost = false): CsvValue
   return [
     ['Zaman', 'Adisyon', 'Yer', 'Ürün', 'Adet', 'Tutar', ...(kind ? ['Tür', 'Kişi'] : []), 'Neden', 'Yapan', 'Onaylayan'],
     ...r.rows.map((x) => [
-      csvDateTime(x.at),
+      b.tarih(x.at),
       x.orderNo,
       x.place,
       x.name,

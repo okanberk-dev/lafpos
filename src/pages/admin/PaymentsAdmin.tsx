@@ -5,7 +5,8 @@ import { PAYMENT_CHANNELS, type PaymentChannel } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { islemKoduAcik, mobilParaAcik } from '@shared/profil';
 import { type IslemKoduAyari, islemKoduSorulur } from '@shared/islem-kodu';
-import { useT } from '@/lib/dil';
+import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
+import { VARSAYILAN_DIL } from '@shared/dil';
 import { useKapi } from '@/lib/profilKapisi';
 import type { PaymentMethodDTO } from '@shared/types';
 import { type ExternalMealPlan, type MealPosPlan, TAHSILAT_YOLU_KISA, TAHSILAT_YOLU_LABEL, type TahsilatYolu } from '@shared/yemek-karti';
@@ -25,9 +26,16 @@ import { toast } from '@/lib/toast';
 type Method = PaymentMethodDTO & { sort: number; active: boolean; collectVia: TahsilatYolu; pos?: MealPosPlan; phone?: ExternalMealPlan; deviceAuto?: boolean };
 type Draft = Omit<Method, 'id'> & { id?: string };
 
-/** Türler; `mobil` (mobil para, M-Pesa; KP-8) seçicide yalnız profili varsayılan olmayan şubede görünür (shared/profil.ts `mobilParaAcik`) */
-const KIND: Record<Method['kind'], string> = { nakit: 'Nakit', kart: 'Kredi kartı', yemek: 'Yemek kartı', havale: 'Havale / EFT', cari: 'Açık hesap', online: 'Yemek platformu', diger: 'Diğer', mobil: 'Mobil para' };
-const ZFIELD = { cash: 'Nakit', card: 'Kredi kartı', meal_card: 'Yemek kartı', online: 'Online', other: 'Diğer' };
+/**
+ * Türler; `mobil` (mobil para, M-Pesa; KP-8) seçicide yalnız profili varsayılan olmayan şubede görünür (shared/profil.ts
+ * `mobilParaAcik`). Adı seçili dilde (KS27, `odemeTurleri.tur.*`); sıra seçicinin sırası
+ */
+const KINDS: Method['kind'][] = ['nakit', 'kart', 'yemek', 'havale', 'cari', 'online', 'diger', 'mobil'];
+const kindName = (t: Ceviri, k: Method['kind']) => t(`odemeTurleri.tur.${k}`);
+/** lafmaliyet Kasa raporunun alanları (kayıttaki anahtar), adı seçili dilde (`odemeTurleri.alan.*`) */
+const ZFIELDS: Method['zField'][] = ['cash', 'card', 'meal_card', 'online', 'other'];
+const ZFIELD_KEY = { cash: 'cash', card: 'card', meal_card: 'mealCard', online: 'online', other: 'other' } as const;
+const zFieldName = (t: Ceviri, z: Method['zField']) => t(`odemeTurleri.alan.${ZFIELD_KEY[z]}`);
 /** Türün olağan lafmaliyet alanı: tür değişince alan da ona geçer (nakit türü yalnız Nakit alanına gider) */
 const ZFIELD_OF: Record<Method['kind'], Method['zField']> = { nakit: 'cash', kart: 'card', yemek: 'meal_card', havale: 'other', cari: 'other', online: 'online', diger: 'other', mobil: 'other' };
 /** Türün bağlanabildiği tek alan: nakit yalnız Nakit'e, mobil para yalnız Diğer'e (sunucu da denetler) */
@@ -70,18 +78,18 @@ const VIA: { value: TahsilatYolu; label: string }[] = [
  * nasıl kesileceği; POS'tan alınan kartın yazarkasaya nasıl gittiği ya da neden gitmediği (eşleme, araç, uygulama eksik:
  * uyarı rengi). Sunucunun kararıdır (`shared/yemek-karti.ts` `mealPosPlan`, `externalMealPlan`)
  */
-function viaNote(m: Pick<Method, 'collectVia' | 'pos' | 'phone' | 'deviceAuto'>): { text: string; warn: boolean } | null {
+function viaNote(t: Ceviri, m: Pick<Method, 'collectVia' | 'pos' | 'phone' | 'deviceAuto'>): { text: string; warn: boolean } | null {
   if (m.collectVia === 'harici') {
-    if (!m.phone) return { text: 'Kasada onayla alınır (“Ödemeyi aldığınıza emin misiniz?”)', warn: false };
+    if (!m.phone) return { text: t('odemeTurleri.yol.onay'), warn: false };
     // Otomatik gönderim kapalıysa Öde cihaza bir şey göndermez: bilgi fişi de kesilmez (ödeme penceresinin onayı da öyle der)
-    if (m.phone.send && m.deviceAuto === false) return { text: 'Kasada onayla alınır; “Ödemeyi alınca cihaza gönder” kapalı: ödeme AsilPOS’a yazılır, fiş yazarkasadan ayrıca kesilir', warn: false };
-    return { text: m.phone.send ? 'Kasada onayla alınır; yazarkasa yalnız bilgi fişini keser' : 'Kasada onayla alınır; ödeme AsilPOS’a yazılır, fiş yazarkasadan ayrıca kesilir', warn: false };
+    if (m.phone.send && m.deviceAuto === false) return { text: t('odemeTurleri.yol.gonderKapali'), warn: false };
+    return { text: m.phone.send ? t('odemeTurleri.yol.bilgiFisi') : t('odemeTurleri.yol.ayriFis'), warn: false };
   }
   return m.pos ? { text: m.pos.note, warn: m.pos.warn } : null;
 }
 
 function ViaNote({ m, className }: { m: Pick<Method, 'collectVia' | 'pos' | 'phone' | 'deviceAuto'>; className?: string }) {
-  const n = viaNote(m);
+  const n = viaNote(useT(), m);
   if (!n) return null;
   return <span className={cn('block whitespace-normal text-pretty text-xs leading-4', n.warn ? 'font-medium text-[var(--admin-danger-ink)]' : 'text-[var(--admin-text-mute)]', className)}>{n.text}</span>;
 }
@@ -99,6 +107,7 @@ export default function PaymentsAdmin() {
   // İşlem kodu ayarı (KP-18) yalnız profili varsayılan olmayan şubede: Türkiye'nin çekmecesi ve isteği bugünkü gibi
   const kodAcik = islemKoduAcik(profil);
   const tt = useT();
+  const dil = useDilDegeri();
   const KOD_AYARI: { value: IslemKoduAyari | 'yok'; label: string }[] = [
     { value: 'yok', label: tt('islemKodu.ayar.yok') },
     { value: 'istege', label: tt('islemKodu.ayar.istege') },
@@ -118,7 +127,7 @@ export default function PaymentsAdmin() {
     qc.invalidateQueries({ queryKey: ['admin', 'methods'] });
     qc.invalidateQueries({ queryKey: ['bootstrap'] });
   };
-  const nameError = edit && !edit.name.trim() ? 'Ad gerekli' : null;
+  const nameError = edit && !edit.name.trim() ? tt('odemeTurleri.adGerekli') : null;
   const save = async () => {
     if (!edit) return;
     if (nameError) {
@@ -135,7 +144,7 @@ export default function PaymentsAdmin() {
       const body = { ...(rest.kind === 'yemek' ? { ...rest, collectVia } : rest), ...kodlu };
       if (id) await patch(`/admin/payment-methods/${id}`, body);
       else await post('/admin/payment-methods', body);
-      toast.ok(`${edit.name} kaydedildi`);
+      toast.ok(tt('odemeTurleri.kaydedildi', { ad: edit.name }));
       setEdit(null);
       refresh();
     } catch (e) {
@@ -148,7 +157,7 @@ export default function PaymentsAdmin() {
   const setActive = async (m: Method, active: boolean) => {
     try {
       await patch(`/admin/payment-methods/${m.id}`, { active });
-      toast.ok(`${m.name} ${active ? 'etkinleştirildi' : 'kapatıldı'}`, { action: { label: 'Geri al', run: () => void setActive(m, !active) } });
+      toast.ok(tt(active ? 'odemeTurleri.etkinlestirildi' : 'odemeTurleri.kapatildi', { ad: m.name }), { action: { label: tt('odemeTurleri.geriAl'), run: () => void setActive(m, !active) } });
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -160,7 +169,7 @@ export default function PaymentsAdmin() {
     if (m.collectVia === to) return;
     try {
       await patch(`/admin/payment-methods/${m.id}`, { collectVia: to });
-      toast.ok(to === 'harici' ? `${m.name} telefondan alınıyor: kasada onayla alınır, yazarkasada kart işlemi başlamaz` : `${m.name} POS’tan alınıyor: ödeme yazarkasa POS’a gider`, { action: { label: 'Geri al', run: () => void setCollect({ ...m, collectVia: to }, m.collectVia) } });
+      toast.ok(tt(to === 'harici' ? 'odemeTurleri.telefondanAliniyor' : 'odemeTurleri.postanAliniyor', { ad: m.name }), { action: { label: tt('odemeTurleri.geriAl'), run: () => void setCollect({ ...m, collectVia: to }, m.collectVia) } });
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -173,13 +182,13 @@ export default function PaymentsAdmin() {
     <span className="min-w-0">
       <span className={cn('block font-medium md:whitespace-nowrap', m.active ? 'text-[var(--admin-text)]' : 'text-[var(--admin-text-soft)]')}>{m.name}</span>
       {/* Tür adla aynıysa yinelenmez ("Nakit / Nakit") */}
-      {KIND[m.kind] !== m.name && <span className="block text-xs text-[var(--admin-text-mute)] md:whitespace-nowrap">{KIND[m.kind]}</span>}
+      {kindName(tt, m.kind) !== m.name && <span className="block text-xs text-[var(--admin-text-mute)] md:whitespace-nowrap">{kindName(tt, m.kind)}</span>}
     </span>
   );
   const columns: Column<Method>[] = [
     {
       key: 'ad',
-      header: 'Ödeme türü',
+      header: tt('odemeTurleri.sutun.tur'),
       cell: (m) => (
         <span className="flex items-center gap-3">
           {swatch(m)}
@@ -189,17 +198,17 @@ export default function PaymentsAdmin() {
     },
     // Tablette (alt menü kartıyla dar sahne) tahsilat yoluna yer açmak için yalnız geniş ekranda; alan çekmecede ve
     // telefonun satır kartında (türden farklıysa) görünür
-    { key: 'z', header: 'Asil paneli alanı', cell: (m) => ZFIELD[m.zField], hideBelow: 'xl' },
-    { key: 'kanal', header: 'Komisyon kanalı', cell: (m) => (m.channel ? channelName(m.channel) : <span className="text-[var(--admin-text-mute)]">Yok</span>) },
+    { key: 'z', header: tt('odemeTurleri.sutun.alan'), cell: (m) => zFieldName(tt, m.zField), hideBelow: 'xl' },
+    { key: 'kanal', header: tt('odemeTurleri.sutun.kanal'), cell: (m) => (m.channel ? channelName(m.channel) : <span className="text-[var(--admin-text-mute)]">{tt('odemeTurleri.yok')}</span>) },
     {
       key: 'yol',
-      header: 'Tahsilat yolu',
+      header: tt('odemeTurleri.sutun.yol'),
       cell: (m) =>
         m.kind === 'yemek' ? (
           // Segment sütunda daralmaz (kendi kaydırıcısında "Telefondan" gizlenirdi): sütun ona göre genişler. Altında seçili
           // yolun bu kurulumda ne yaptığı; eşleme ya da uygulama eksikse uyarı rengi
           <span className="flex flex-col items-start gap-1" title={TAHSILAT_YOLU_LABEL[m.collectVia]}>
-            <Segmented label={`${m.name} tahsilat yolu`} value={m.collectVia} onChange={(v) => void setCollect(m, v)} options={VIA} className="max-w-none shrink-0 overflow-visible" />
+            <Segmented label={tt('odemeTurleri.yolEtiketi', { ad: m.name })} value={m.collectVia} onChange={(v) => void setCollect(m, v)} options={VIA} className="max-w-none shrink-0 overflow-visible" />
             <ViaNote m={m} className="max-w-[18rem]" />
           </span>
         ) : (
@@ -208,32 +217,34 @@ export default function PaymentsAdmin() {
       hideOnPhone: true,
     },
     // İç sıra numarası: tablette adlara ve tahsilat yoluna yer açmak için yalnız geniş ekranda
-    { key: 'sira', header: 'Sıra', align: 'right', cell: (m) => <span className="tabular-nums">{m.sort}</span>, hideOnPhone: true, hideBelow: 'xl' },
-    { key: 'durum', header: 'Durum', cell: (m) => <Badge tone={m.active ? 'success' : 'neutral'} dot>{m.active ? 'Etkin' : 'Kapalı'}</Badge> },
+    { key: 'sira', header: tt('odemeTurleri.sutun.sira'), align: 'right', cell: (m) => <span className="tabular-nums">{m.sort}</span>, hideOnPhone: true, hideBelow: 'xl' },
+    { key: 'durum', header: tt('odemeTurleri.sutun.durum'), cell: (m) => <Badge tone={m.active ? 'success' : 'neutral'} dot>{m.active ? tt('odemeTurleri.etkin') : tt('odemeTurleri.kapali')}</Badge> },
   ];
 
   // Yeni tür yemek kartıyla açılır; yemek kartı olmayan kasada (KP-12) kartla
   const newMethod = () => openEdit(yemekAcik ? { name: '', kind: 'yemek', zField: 'meal_card', channel: null, color: '#3f6b8a', sort: 20, active: true, collectVia: 'harici' } : { name: '', kind: 'kart', zField: 'card', channel: null, color: '#3f6b8a', sort: 20, active: true, collectVia: 'cihaz' });
 
+  // Açıklamanın terimi (`{terim}`) iki parçanın arasında. Terimin balonu Türkçe sözlükten: başka dilde düz metin
+  const [aciklamaBas, aciklamaSon] = tt('odemeTurleri.aciklama').split('{terim}');
   return (
     <>
       <PageHeader
-        title="Ödeme türleri"
+        title={tt('yonetim.bolum.odeme.ad')}
         /* Terim açıklaması başlığın ilk satırında kalır: telefonda açıklama 2-3 satırda kesilir, kesik kalan satırdaki düğmeye ulaşılamaz (e2e) */
-        description={<>Her tür, varsa <Terim ad="komisyon kanalı">komisyon kanalına</Terim> ve Asil yönetim panelinin Kasa raporunda bir alana bağlanır</>}
+        description={<>{aciklamaBas}{dil === VARSAYILAN_DIL ? <Terim ad="komisyon kanalı">{tt('odemeTurleri.komisyonKanalina')}</Terim> : tt('odemeTurleri.komisyonKanalina')}{aciklamaSon}</>}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={newMethod}>
-            Tür ekle
+            {tt('odemeTurleri.turEkle')}
           </Button>
         }
       />
       {data.isPending ? (
         <TableSkeleton rows={5} />
       ) : data.isError && !data.data ? (
-        <ErrorState className={CARD} title="Ödeme türleri alınamadı" error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
+        <ErrorState className={CARD} title={tt('odemeTurleri.alinamadi')} error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
       ) : (
         <DataTable
-          caption="Ödeme türleri"
+          caption={tt('yonetim.bolum.odeme.ad')}
           rows={data.data ?? []}
           columns={columns}
           rowKey={(m) => m.id}
@@ -244,13 +255,13 @@ export default function PaymentsAdmin() {
           // Telefonda yalnız türden farklı olan söylenir: lafmaliyet alanı türle aynıysa yazılmaz, kanal markanın adıyla
           phoneMeta={(m) => (
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {!m.active && <Badge>Kapalı</Badge>}
+              {!m.active && <Badge>{tt('odemeTurleri.kapali')}</Badge>}
               <span>
                 {joinMeta([
-                  ZFIELD[m.zField] !== KIND[m.kind] && `Asil paneli: ${ZFIELD[m.zField]}`,
-                  m.channel && `Komisyon: ${channelName(m.channel)}`,
-                  m.kind === 'yemek' && `Tahsilat: ${TAHSILAT_YOLU_KISA[m.collectVia]}`,
-                  kodAcik && m.reference && `${tt('islemKodu.ayar')}: ${tt(m.reference === 'zorunlu' ? 'islemKodu.ayar.zorunlu' : 'islemKodu.ayar.istege')}`,
+                  zFieldName(tt, m.zField) !== kindName(tt, m.kind) && tt('odemeTurleri.meta.alan', { alan: zFieldName(tt, m.zField) }),
+                  m.channel && tt('odemeTurleri.meta.kanal', { kanal: channelName(m.channel) }),
+                  m.kind === 'yemek' && tt('odemeTurleri.meta.yol', { yol: TAHSILAT_YOLU_KISA[m.collectVia] }),
+                  kodAcik && m.reference && tt('odemeTurleri.meta.kod', { ayar: tt('islemKodu.ayar'), deger: tt(m.reference === 'zorunlu' ? 'islemKodu.ayar.zorunlu' : 'islemKodu.ayar.istege') }),
                 ])}
               </span>
               {m.kind === 'yemek' && <ViaNote m={m} className="w-full" />}
@@ -258,24 +269,24 @@ export default function PaymentsAdmin() {
           )}
           actions={(m) => (
             <ActionMenu
-              label={`${m.name} eylemleri`}
+              label={tt('odemeTurleri.eylemler', { ad: m.name })}
               items={[
-                { key: 'duzenle', label: 'Düzenle', icon: <Pencil />, onSelect: () => openEdit({ ...m }) },
+                { key: 'duzenle', label: tt('odemeTurleri.duzenle'), icon: <Pencil />, onSelect: () => openEdit({ ...m }) },
                 // Telefonda satır tek düğme (içinde segment olmaz): yol eylem menüsünden değişir
                 ...(m.kind === 'yemek'
                   ? [
                       m.collectVia === 'harici'
-                        ? { key: 'yol', label: 'POS’tan al', icon: <CreditCard />, onSelect: () => void setCollect(m, 'cihaz') }
-                        : { key: 'yol', label: 'Telefondan al', icon: <Smartphone />, onSelect: () => void setCollect(m, 'harici') },
+                        ? { key: 'yol', label: tt('odemeTurleri.postanAl'), icon: <CreditCard />, onSelect: () => void setCollect(m, 'cihaz') }
+                        : { key: 'yol', label: tt('odemeTurleri.telefondanAl'), icon: <Smartphone />, onSelect: () => void setCollect(m, 'harici') },
                     ]
                   : []),
-                { key: 'durum', label: m.active ? 'Kapat' : 'Etkinleştir', icon: <Power />, danger: m.active, onSelect: () => void setActive(m, !m.active) },
+                { key: 'durum', label: m.active ? tt('odemeTurleri.kapat') : tt('odemeTurleri.etkinlestir'), icon: <Power />, danger: m.active, onSelect: () => void setActive(m, !m.active) },
               ]}
             />
           )}
           empty={
-            <EmptyState icon={<CreditCard />} title="Ödeme türü yok" action={<Button variant="primary" icon={<Plus className="size-4" />} onClick={newMethod}>Tür ekle</Button>}>
-              Kasada her tür bir ödeme düğmesi olur; nakit ve kredi kartıyla başlayın
+            <EmptyState icon={<CreditCard />} title={tt('odemeTurleri.bos.baslik')} action={<Button variant="primary" icon={<Plus className="size-4" />} onClick={newMethod}>{tt('odemeTurleri.turEkle')}</Button>}>
+              {tt('odemeTurleri.bos.ipucu')}
             </EmptyState>
           }
         />
@@ -283,16 +294,16 @@ export default function PaymentsAdmin() {
       <QuickLook
         open={!!edit}
         onClose={() => setEdit(null)}
-        label="Ödeme türü"
-        title={edit?.id ? edit.name.trim() || 'Ödeme türü' : 'Yeni ödeme türü'}
-        subtitle="Kasada ödeme düğmesi, Z’de bir satır, Asil yönetim panelinde bir alan"
+        label={tt('odemeTurleri.tekil')}
+        title={edit?.id ? edit.name.trim() || tt('odemeTurleri.tekil') : tt('odemeTurleri.yeni')}
+        subtitle={tt('odemeTurleri.altBaslik')}
         footer={
           <>
-            {edit && <Toggle checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} label="Etkin" />}
+            {edit && <Toggle checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} label={tt('odemeTurleri.etkin')} />}
             <div className="flex-1" />
-            <Button onClick={() => setEdit(null)}>Vazgeç</Button>
+            <Button onClick={() => setEdit(null)}>{tt('ui.vazgec')}</Button>
             <Button variant="primary" icon={<Save className="size-4" />} loading={saving} onClick={() => void save()}>
-              Kaydet
+              {tt('odemeTurleri.kaydet')}
             </Button>
           </>
         }
@@ -302,13 +313,13 @@ export default function PaymentsAdmin() {
           <div className="space-y-6">
             <section aria-labelledby="odeme-kasa" className="space-y-3">
               <h3 id="odeme-kasa" className={SECTION_TITLE}>
-                Kasa düğmesi
+                {tt('odemeTurleri.kasaDugmesi')}
               </h3>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Ad" className="sm:col-span-2" required error={tried ? nameError : null}>
-                  <Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus={!edit.id && fine} placeholder="Ör. Multinet" />
+                <Field label={tt('odemeTurleri.form.ad')} className="sm:col-span-2" required error={tried ? nameError : null}>
+                  <Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus={!edit.id && fine} placeholder={tt('odemeTurleri.form.adOrnek')} />
                 </Field>
-                <Field label="Tür">
+                <Field label={tt('odemeTurleri.form.tur')}>
                   <Select
                     value={edit.kind}
                     onChange={(e) => {
@@ -317,19 +328,17 @@ export default function PaymentsAdmin() {
                       setEdit({ ...edit, kind, zField: ONLY_FIELD[kind] || edit.zField === 'cash' ? ZFIELD_OF[kind] : edit.zField, collectVia: kind === 'yemek' ? (edit.kind === 'yemek' ? edit.collectVia : 'harici') : 'cihaz' });
                     }}
                   >
-                    {Object.entries(KIND)
-                      .filter(([k]) => (k !== 'mobil' || mobilAcik || edit.kind === 'mobil') && (k !== 'yemek' || yemekAcik || edit.kind === 'yemek') && (k !== 'online' || platformAcik || edit.kind === 'online'))
-                      .map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
+                    {KINDS.filter((k) => (k !== 'mobil' || mobilAcik || edit.kind === 'mobil') && (k !== 'yemek' || yemekAcik || edit.kind === 'yemek') && (k !== 'online' || platformAcik || edit.kind === 'online')).map((k) => (
+                      <option key={k} value={k}>
+                        {kindName(tt, k)}
+                      </option>
+                    ))}
                   </Select>
                 </Field>
-                <Field label="Sıra" hint="küçük olan önce">
+                <Field label={tt('odemeTurleri.form.sira')} hint={tt('odemeTurleri.form.siraIpucu')}>
                   <NumberInput value={edit.sort} min={0} max={999} fallback={0} onCommit={(sort) => setEdit({ ...edit, sort })} />
                 </Field>
-                <Field label="Renk" hint="kasadaki düğme" className="sm:col-span-2">
+                <Field label={tt('odemeTurleri.form.renk')} hint={tt('odemeTurleri.form.renkIpucu')} className="sm:col-span-2">
                   <span className="flex items-center gap-3">
                     {/* Kenar, köşe, gölge ve boy alanlarla aynı (3:1 kenar, köşe 10; fareyle 36, dokunmatikte 44 px) */}
                     <input
@@ -342,7 +351,7 @@ export default function PaymentsAdmin() {
                         görünür. Etiketin adına karışmaz (aria-hidden) */}
                     <span aria-hidden="true" className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-surface pl-1.5 pr-3 text-sm font-semibold text-ink pointer-coarse:h-11 [[data-area=admin]_&]:pointer-fine:h-9">
                       <KindTile kind={edit.kind} color={edit.color} small />
-                      <span className="min-w-0 truncate">{edit.name.trim() || KIND[edit.kind]}</span>
+                      <span className="min-w-0 truncate">{edit.name.trim() || kindName(tt, edit.kind)}</span>
                     </span>
                   </span>
                 </Field>
@@ -351,18 +360,16 @@ export default function PaymentsAdmin() {
             {edit.kind === 'yemek' && (
               <section aria-labelledby="odeme-yol" className="space-y-3 border-t border-[var(--admin-divider)] pt-5">
                 <h3 id="odeme-yol" className={SECTION_TITLE}>
-                  Tahsilat yolu
+                  {tt('odemeTurleri.tahsilatYolu')}
                 </h3>
                 <Segmented
-                  label="Tahsilat yolu"
+                  label={tt('odemeTurleri.tahsilatYolu')}
                   value={edit.collectVia}
                   onChange={(collectVia) => setEdit({ ...edit, collectVia })}
                   options={VIA}
                 />
                 <p className="text-pretty text-xs leading-5 text-[var(--admin-text-mute)]">
-                  {edit.collectVia === 'harici'
-                    ? 'Para telefondaki üye işyeri uygulamasından alınır. Kasada Öde’ye basınca “Ödemeyi aldığınıza emin misiniz?” sorulur; onaylanınca ödeme alınmış sayılır, vazgeçilirse alınmaz. Yazarkasada kart işlemi başlamaz, cihaz yalnız fişi keser (kesemiyorsa ödeme AsilPOS’a yazılır, fiş cihazdan ayrıca kesilir). Gün sonunda uygulamanın günlük toplamı girilir'
-                    : 'Kasada seçilince ödeme yazarkasa POS’a gider, cihaz bu kartın uygulamasını açar (Pavo’da eşlenen ödeme aracı, Token kabloluda kartın operatörü; Yönetim › Yazarkasa POS › Yemek kartları cihazda). Gün sonunda slip toplamı girilir'}
+                  {edit.collectVia === 'harici' ? tt('odemeTurleri.yol.hariciNot') : tt('odemeTurleri.yol.cihazNot')}
                 </p>
                 {/* Kaydedilmiş türde bu kurulumun kararı: eşleme, araç ya da uygulama eksikse uyarı */}
                 {edit.id && <ViaNote m={edit} className="text-sm leading-5" />}
@@ -379,24 +386,22 @@ export default function PaymentsAdmin() {
             )}
             <section aria-labelledby="odeme-rapor" className="space-y-3 border-t border-[var(--admin-divider)] pt-5">
               <h3 id="odeme-rapor" className={SECTION_TITLE}>
-                Asil yönetim panelinin Kasa raporu
+                {tt('odemeTurleri.raporBaslik')}
               </h3>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Asil paneli alanı">
+                <Field label={tt('odemeTurleri.form.alan')}>
                   <Select value={edit.zField} onChange={(e) => setEdit({ ...edit, zField: e.target.value as Method['zField'] })}>
-                    {Object.entries(ZFIELD)
-                      .filter(([k]) => (k !== 'meal_card' || yemekAcik || edit.zField === 'meal_card') && (k !== 'online' || platformAcik || edit.zField === 'online'))
-                      .map(([k, v]) => (
+                    {ZFIELDS.filter((k) => (k !== 'meal_card' || yemekAcik || edit.zField === 'meal_card') && (k !== 'online' || platformAcik || edit.zField === 'online')).map((k) => (
                       <option key={k} value={k} disabled={ONLY_FIELD[edit.kind] ? ONLY_FIELD[edit.kind] !== k : k === 'cash'}>
-                        {v}
+                        {zFieldName(tt, k)}
                       </option>
                     ))}
                   </Select>
                 </Field>
                 {(yemekAcik || !!edit.channel) && (
-                  <Field label="Komisyon kanalı">
+                  <Field label={tt('odemeTurleri.form.kanal')}>
                     <Select value={edit.channel ?? ''} onChange={(e) => setEdit({ ...edit, channel: e.target.value || null })}>
-                      <option value="">Yok</option>
+                      <option value="">{tt('odemeTurleri.yok')}</option>
                       {PAYMENT_CHANNELS.map((c) => (
                         <option key={c} value={c}>
                           {CHANNEL_LABEL[c]}

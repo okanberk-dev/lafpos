@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ClosedOrderDetailDTO, ClosedOrdersDTO } from '@shared/history';
+import { tr } from '@shared/dil';
 import { foldTr, matchesTerms, searchTerms } from '@shared/search';
 import type { KitchenTicket, OrderDTO } from '@shared/types';
 import { type Harness, startApp } from './harness';
@@ -167,6 +168,8 @@ describe('arayüz', () => {
   const closed = readFileSync(new URL('../src/pages/orders/ClosedOrders.tsx', import.meta.url), 'utf8');
   it('bar geçmişinde künye, arama ve yetkiye bağlı Geri al; kapananda arama, gün seçici ve yeniden yazdır', () => {
     for (const s of ['label="Bugünkü fişlerde ara"', '>Sipariş</dt>', '>Hazır</dt>', '>Teslim</dt>', 'canBar', 'Teslim bekliyor']) expect(kitchen, s).toContain(s);
-    for (const s of ['label="Kapanan adisyonlarda ara"', "can('rapor.gor')", 'Hesabı yeniden yazdır', 'BillReceipt', 'paymentsHidden', 'Daha eski adisyonlar']) expect(closed, s).toContain(s);
+    // Metinler sözlükte (KS14): Türkçesi eskisinin aynısı
+    for (const s of ["label={t('siparisler.kapanan.ara')}", "can('rapor.gor')", "t('siparisler.dokum.yazdir')", 'BillReceipt', 'paymentsHidden', "t('siparisler.kapanan.dahaEski')"]) expect(closed, s).toContain(s);
+    expect([tr['siparisler.kapanan.ara'], tr['siparisler.dokum.yazdir'], tr['siparisler.kapanan.dahaEski']]).toEqual(['Kapanan adisyonlarda ara', 'Hesabı yeniden yazdır', 'Daha eski adisyonlar']);
   });
 });

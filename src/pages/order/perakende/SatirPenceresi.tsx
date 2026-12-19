@@ -1,4 +1,4 @@
-import { Percent, XCircle } from 'lucide-react';
+import { Percent, Shapes, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { paraSimgesi, parseTL, tl } from '@shared/money';
 import type { OrderDTO, OrderItemDTO } from '@shared/types';
@@ -21,9 +21,28 @@ export type SatirKipi = 'ana' | 'indirim' | 'sil';
  * Mağaza satışının satır penceresi (KP-15a): satıra indirim ve satırı silme. Var olan uçlar, yetkiler ve denetim kaydı
  * (kalem indirimi `siparis.indirim` ve `maxDiscountPct`; silme kalemin iptali, yetkisizse yetkili PIN'i). İndirim düğmesi
  * yalnız yetkisi olana görünür; sunucu yine denetler. Silme istek kimliği taşır (KS05): yanıtı kaybolan silme aynı kimlikle
- * yinelenir, sunucu ikinci kez yazmaz. Kafe kasasının kalem penceresi (CartPanel) değişmez
+ * yinelenir, sunucu ikinci kez yazmaz. `onGrup` verilirse (ürünün grup kodu var; KS16) "Öbür renk ve ebatlar" düğmesi de
+ * görünür: pencereyi kapatıp aynı grubun ürünlerini açar (GrupPenceresi). Kafe kasasının kalem penceresi (CartPanel) değişmez
  */
-export function SatirPenceresi({ order, item, kip: ilkKip, silAdet, onClose, act, kimlikli }: { order: OrderDTO; item: OrderItemDTO | null; kip: SatirKipi; silAdet?: number; onClose: () => void; act: Act; kimlikli: Kimlikli }) {
+export function SatirPenceresi({
+  order,
+  item,
+  kip: ilkKip,
+  silAdet,
+  onClose,
+  act,
+  kimlikli,
+  onGrup,
+}: {
+  order: OrderDTO;
+  item: OrderItemDTO | null;
+  kip: SatirKipi;
+  silAdet?: number;
+  onClose: () => void;
+  act: Act;
+  kimlikli: Kimlikli;
+  onGrup?: () => void;
+}) {
   const t = useT();
   const boot = useBoot();
   const can = useCan();
@@ -108,6 +127,7 @@ export function SatirPenceresi({ order, item, kip: ilkKip, silAdet, onClose, act
               onClick={() => setKip('indirim')}
             />
           )}
+          {onGrup && <SatirDugmesi icon={<Shapes />} title={t('perakende.grupAc')} hint={t('perakende.grupAcIpucu')} onClick={onGrup} />}
           <SatirDugmesi danger icon={<XCircle />} title={t('perakende.satirSil')} hint={t('perakende.satirSilIpucu')} disabled={odenmemis < 1} onClick={() => setKip('sil')} />
           {item.paidQty > 0 && <p className="px-1 text-xs text-muted">{t('perakende.odenmisAdet', { adet: item.paidQty })}</p>}
         </div>

@@ -18,7 +18,8 @@ import { SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode } from './service-m
 import { KONTROL_IMZA_ONEKI } from './eski-adlar.js';
 import { DONUS_NEDENI_EN_COK, type UzaktanSurumBilgisi } from './surum-donusu.js';
 import { type IkizOzeti, OTO_SATIR_EN_COK } from './menu-ikiz.js';
-import { kdvOranHatasi, TR_KDV_ORANLARI } from './vergi.js';
+import { type SubeProfili, vergiBolumuOku } from './profil.js';
+import { kdvOranHatasi, kodsuzOranBelirsiz, TR_KDV_ORANLARI, vergiOranlari, vergiYazimi } from './vergi.js';
 
 /** Sözleşmenin sürümü: kasa özetinde `v`; bulut bilmediği sürümdeki kasaya komut göndermez */
 export const KONTROL_SURUM = 1;
@@ -121,13 +122,23 @@ export interface UrunGorsel {
   id: string;
   gorsel: string | null;
 }
-/** Yeni ürün (kasada, yerel): kategori kasadaki kimlik, fiyat kuruş, KDV 0/10/20; seçenek grupları kasadaki kimlikler */
+/**
+ * Yeni ürün (kasada, yerel): kategori kasadaki kimlik, fiyat kuruş, KDV (Türkiye 0/10/20; vergi görüntüsü olan kasada
+ * görüntünün oranları, `KontrolDurumu.vergi`); seçenek grupları kasadaki kimlikler
+ */
 export interface UrunEkle {
   ad: string;
   kategori: string;
   fiyat: number;
   kdv: number;
   gruplar: string[];
+  /**
+   * Vergi kodu (KS23, KP-11/5; yalnız ekleme, sıranın sonunda): yalnız özetinde `vergi` bildiren kasaya ve o görüntünün
+   * kodlarından, oranı `kdv` ile aynı (Kenya'da %0 sıfır oranlı C ile muaf A ayrı). Kodsuz komutun verisi ve imza metni
+   * bugünkü gibi; bulut kodlu komutu görüntüsüz kasaya göndermez (409 `kasa_eski`), eski kasanın doğrulaması alanı düşürür
+   * (imza tutmaz, uygulanmaz)
+   */
+  kod?: string;
 }
 /**
  * Yalnız kasada satılan ürünü (sitede olmayan, kasada "Yerel ürün") düzenler: yalnız değişen alanlar. Fiyat kuruş, KDV
@@ -147,6 +158,11 @@ export interface UrunDuzenle {
    * `urunIstasyon` bildiren kasaya gönderilir: eski kasanın doğrulaması alanı düşürür, imza tutmaz, uygulanmaz
    */
   istasyon?: string | null;
+  /**
+   * Vergi kodu (KS23; yalnız ekleme, istasyondan sonra): `UrunEkle.kod` gibi; yalnız `kdv` ile birlikte gelir (kod oranı
+   * belirler, ikisi çelişemez)
+   */
+  kod?: string;
 }
 /**
  * Yalnız kasada satılan ürünü satıştan kaldırır. Silmez: kasada gizlenir ve satışa kapanır; geçmiş satışlar ve raporlar
@@ -513,7 +529,24 @@ export interface KontrolDurumu {
    * istasyonlu düzenlemeyi reddeder (409 `kasa_eski`)
    */
   urunIstasyon?: true;
+  /**
+   * KS23 (KP-11/5; yalnız ekleme): kasanın vergi görüntüsü, şube profilinin vergi bölümü (kodlar, oranlar, varsayılan).
+   * Yalnız profilinde vergi bölümü olan kasa yazar (Türkiye kasasının özeti ve parmak izi bugünkü gibi); eski kasa yazmaz.
+   * Uzaktan ürün komutunun oranlarını ve kodlarını buradan alır (`komutDogrula`'nın üçüncü değişkeni); yoksa Türkiye'nin
+   * listesi ve kodsuz. Kasa komutu ayrıca kendi profiliyle denetler (görüntü eski olsa da)
+   */
+  vergi?: KontrolVergisi;
 }
+
+/** Kasanın vergi görüntüsü (`KontrolDurumu.vergi`): şube profilinin vergi bölümüyle aynı biçim (shared/profil.ts) */
+export type KontrolVergisi = NonNullable<SubeProfili['vergi']>;
+/** Özetteki vergi görüntüsü okunur mu: kod, oran ve varsayılan kod profildeki kuralla (shared/profil.ts); bozuksa null */
+export const kontrolVergisiOku = (v: unknown): KontrolVergisi | null => vergiBolumuOku(v) ?? null;
+/**
+ * Kodlu ürün komutu vergi görüntüsü olmayan kasaya (Türkiye kasası ya da bunu bilmeyen eski kasa): bulut 409 `kasa_eski`,
+ * kasa (profilinde vergi yoksa) reddeder; arayüz kod seçimini göstermez
+ */
+export const VERGI_KODU_KASA_ESKI = 'Kasa vergi kodunu bilmiyor: kasa güncel değil ya da şubesinde vergi kodu yok. Güncel değilse önce Merkez’den güncelleme gönderin';
 
 /** Nabız isteğine eklenen kısım (kasa → bulut) */
 export interface NabizKontrol {
@@ -725,12 +758,53 @@ const isPct = (v: unknown): v is number => Number.isInteger(v) && (v as number) 
 export const URUN_FIYAT_EN_COK = 10_000_000;
 const isFiyat = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= URUN_FIYAT_EN_COK;
 /**
- * Ürün komutlarının KDV oranları: Türkiye'nin Uzaktan listesi (shared/vergi.ts `TR_KDV_ORANLARI.uzaktan`; 0, 10, 20).
- * Uzaktan profil okumaz (tek süreç birçok kasa); kasa komutu ayrıca kendi profilinin oranlarıyla doğrular
- * (server/sync/kontrol.ts). Kasa başına vergi listesi KP-11'in işi
+ * Ürün komutlarının KDV oranları, vergi görüntüsü yokken: Türkiye'nin Uzaktan listesi (shared/vergi.ts
+ * `TR_KDV_ORANLARI.uzaktan`; 0, 10, 20), ret metni bugünkü. Görüntü varsa onun oranları (`KomutVergisi`)
  */
 const KDV_ORANLARI: readonly unknown[] = TR_KDV_ORANLARI.uzaktan;
 const KDV_HATASI = kdvOranHatasi(TR_KDV_ORANLARI.uzaktan);
+/** Vergi kodunun biçimi (shared/profil.ts'in kuralı) */
+const VERGI_KODU_RE = /^[A-Z0-9]{1,4}$/;
+
+/**
+ * Ürün komutunun (`urun.ekle`, `urun.duzenle`) vergi denetimi, `komutDogrula`'nın üçüncü değişkeni (KS23, KP-11/5):
+ * - verilmezse ya da null: Türkiye'nin Uzaktan listesi, vergi kodu kabul edilmez (bugünkü kural ve ret metni; Türkiye
+ *   kasasına giden komutun verisi ve imza metni aynı);
+ * - vergi görüntüsü (`KontrolDurumu.vergi`): görüntünün oranları ve kodları, kod oranla çelişemez; oranı birden çok kod
+ *   paylaşıyorsa kod da gelmeli (`VERGI_KODU_SECILMELI`) (bulut ve Uzaktan'ın formu, seçili kasanın görüntüsüyle);
+ * - `'kasa'`: yalnız biçim (oran 0–100 tam sayı, kod biçimi). Profilinde vergi bölümü olan kasa imzayı bununla yeniden
+ *   kurulan veriden doğrular, oranı ve kodu imzadan sonra kendi profiliyle denetler (server/sync/kontrol.ts; ret denetim
+ *   kaydına yazılır). Alanlar her kipte aynı sırayla kurulur: imza metni iki tarafta aynı çıkar
+ */
+export type KomutVergisi = KontrolVergisi | 'kasa' | null | undefined;
+
+/**
+ * Görüntüde o oranı birden çok kod paylaşırken kodsuz gelen ürün komutunun hata kodu (KS23 inceleme düzeltmesi; bulut 400,
+ * sözlükte `hata.vergi_kodu_secilmeli`). Kasa aynı kuralı kendi profiliyle imzadan sonra uygular (server/sync/kontrol.ts)
+ */
+export const VERGI_KODU_SECILMELI = 'vergi_kodu_secilmeli';
+
+/** Ürün komutunun oranı ve (varsa) kodu; ret metni kipe göre */
+function urunVergisi(kdv: unknown, kod: unknown, vergi: KomutVergisi): { ok: true; kod: string | undefined } | DogrulamaHatasi {
+  if (vergi === 'kasa') {
+    if (!Number.isInteger(kdv) || (kdv as number) < 0 || (kdv as number) > 100) return { ok: false, hata: 'KDV oranı anlaşılamadı' };
+  } else if (vergi) {
+    const oranlar = vergiOranlari({ vergi }, 'urun');
+    if (!(oranlar as readonly unknown[]).includes(kdv)) return { ok: false, hata: kdvOranHatasi(oranlar) };
+    // Oranı birden çok kod paylaşıyorsa (Kenya %0: C ve A) kod da gelmeli: kasa orandan muaf olmayanı seçerdi. Tek kodlu
+    // oran (Kenya %16 → B) kodsuz da geçer, kasada o koda çözülür
+    const belirsiz = kod === undefined ? kodsuzOranBelirsiz({ vergi }, kdv) : null;
+    if (belirsiz) return { ok: false, hata: belirsiz.hata, hataKodu: VERGI_KODU_SECILMELI, degerler: belirsiz.degerler };
+  } else if (!KDV_ORANLARI.includes(kdv)) return { ok: false, hata: KDV_HATASI };
+  if (kod === undefined) return { ok: true, kod: undefined };
+  if (!vergi) return { ok: false, hata: VERGI_KODU_KASA_ESKI };
+  if (typeof kod !== 'string' || !VERGI_KODU_RE.test(kod)) return { ok: false, hata: 'Vergi kodu anlaşılamadı' };
+  if (vergi !== 'kasa') {
+    const y = vergiYazimi({ vergi }, { oran: kdv as number, kod });
+    if (!y.ok) return y;
+  }
+  return { ok: true, kod };
+}
 /** Kapanış saati "SS:DD" (00:00–23:59; kasanın `clockTime` kuralı) */
 export const KAPANIS_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Otomatik gün sonu saati: 0–23,5, yarım saatte bir (kasanın `autoDayEndHour` kuralı) */
@@ -739,13 +813,18 @@ export const otomatikSaatGecerli = (v: unknown): v is number => typeof v === 'nu
 export const ACILIS_EN_COK = 1_000_000_000;
 const isAcilis = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= ACILIS_EN_COK;
 
-export type Dogrulama<T extends KomutTuru = KomutTuru> = { ok: true; tur: T; veri: KomutVerileri[T] } | { ok: false; hata: string };
+/**
+ * Doğrulamanın reddi. `hataKodu` ve `degerler` yalnız sözlükte iki dilde karşılığı olan retlerde (bugün yalnız
+ * `VERGI_KODU_SECILMELI`); öteki retler bugünkü gibi yalnız metin (bulut 400 `bad_body`)
+ */
+export type DogrulamaHatasi = { ok: false; hata: string; hataKodu?: string; degerler?: Record<string, string | number> };
+export type Dogrulama<T extends KomutTuru = KomutTuru> = { ok: true; tur: T; veri: KomutVerileri[T] } | DogrulamaHatasi;
 
 /**
  * Komutu doğrular ve alanları sabit sırayla yeniden kurar (imza metni iki tarafta da aynı çıksın; bilinmeyen alan
  * düşer). Bulut kuyruğa koymadan önce, kasa uygulamadan önce çağırır
  */
-export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
+export function komutDogrula(tur: unknown, veri: unknown, vergi: KomutVergisi = null): Dogrulama {
   if (typeof tur !== 'string' || !(KOMUT_TURLERI as readonly string[]).includes(tur)) return { ok: false, hata: 'Bilinmeyen işlem' };
   if (!isRecord(veri)) return { ok: false, hata: 'İşlemin bilgileri eksik' };
   const t = tur as KomutTuru;
@@ -866,9 +945,11 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
       if (name.length < 1 || name.length > 80) return { ok: false, hata: 'Ürün adı 1-80 karakter olmalı' };
       if (typeof veri.kategori !== 'string' || !ID_RE.test(veri.kategori)) return { ok: false, hata: 'Kategori anlaşılamadı' };
       if (!isFiyat(veri.fiyat)) return { ok: false, hata: 'Fiyat kuruş olarak tam sayı olmalı' };
-      if (!KDV_ORANLARI.includes(veri.kdv)) return { ok: false, hata: KDV_HATASI };
+      const v = urunVergisi(veri.kdv, veri.kod, vergi);
+      if (!v.ok) return v;
       if (!Array.isArray(veri.gruplar) || veri.gruplar.length > 20 || veri.gruplar.some((g) => typeof g !== 'string' || !ID_RE.test(g))) return { ok: false, hata: 'Seçenek grupları anlaşılamadı' };
-      return { ok: true, tur: t, veri: { ad: name, kategori: veri.kategori, fiyat: veri.fiyat as number, kdv: veri.kdv as number, gruplar: [...new Set(veri.gruplar as string[])] } };
+      // Alan sırası sabit (ad, kategori, fiyat, kdv, gruplar, kod); kod yalnız ekleme, yalnız varsa: kodsuz komut bugünkü gibi
+      return { ok: true, tur: t, veri: { ad: name, kategori: veri.kategori, fiyat: veri.fiyat as number, kdv: veri.kdv as number, gruplar: [...new Set(veri.gruplar as string[])], ...(v.kod ? { kod: v.kod } : {}) } };
     }
     case 'urun.duzenle': {
       if (typeof veri.id !== 'string' || !ID_RE.test(veri.id)) return { ok: false, hata: 'Ürün anlaşılamadı' };
@@ -891,15 +972,23 @@ export function komutDogrula(tur: unknown, veri: unknown): Dogrulama {
         if (veri.fiyatL !== null && !isFiyat(veri.fiyatL)) return { ok: false, hata: 'L fiyatı kuruş olarak tam sayı olmalı' };
         out.fiyatL = veri.fiyatL;
       }
-      if (veri.kdv !== undefined) {
-        if (!KDV_ORANLARI.includes(veri.kdv)) return { ok: false, hata: KDV_HATASI };
+      let kod: string | undefined;
+      if (veri.kdv !== undefined || veri.kod !== undefined) {
+        // Kod yalnız oranla birlikte (kod oranı belirler; kasanın ucu ikisini birlikte denetler)
+        if (veri.kod !== undefined && !vergi) return { ok: false, hata: VERGI_KODU_KASA_ESKI };
+        if (veri.kdv === undefined) return { ok: false, hata: 'Vergi kodu KDV oranıyla birlikte gönderilir' };
+        const v = urunVergisi(veri.kdv, veri.kod, vergi);
+        if (!v.ok) return v;
         out.kdv = veri.kdv as number;
+        kod = v.kod;
       }
       // Yalnız ekleme (0.42.0): sıranın sonunda, eski alanların imza metni değişmez
       if (veri.istasyon !== undefined) {
         if (veri.istasyon !== null && (typeof veri.istasyon !== 'string' || !ID_RE.test(veri.istasyon))) return { ok: false, hata: 'Hazırlık yeri (istasyon) anlaşılamadı' };
         out.istasyon = veri.istasyon;
       }
+      // Yalnız ekleme (KS23): sıranın en sonunda, yalnız varsa; kodsuz düzenlemenin imza metni değişmez
+      if (kod) out.kod = kod;
       if (Object.keys(out).length === 1) return { ok: false, hata: 'Değişiklik yok' };
       return { ok: true, tur: t, veri: out };
     }
@@ -1060,7 +1149,7 @@ export interface OzetAdlari {
    * Ürünün düzenlemeden önceki değerleri: yalnız kasa bilir (bulutun özeti yeni değeri yazar, kasanınki "400 → 450 ₺").
    * `kategori` kategorinin kimliği
    */
-  urunOnce?: Record<string, { fiyat: number; fiyatL: number | null; kdv: number; kategori: string; istasyon?: string | null }>;
+  urunOnce?: Record<string, { fiyat: number; fiyatL: number | null; kdv: number; kategori: string; istasyon?: string | null; kod?: string | null }>;
   /** İstasyon adları (ürün düzenlemede, 0.42.0); bulut bilmez, kasa verir */
   istasyon?: Record<string, string>;
 }
@@ -1156,7 +1245,8 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
         v.kategori !== undefined && `kategori ${degisim(kategori(once?.kategori), kategori(v.kategori) ?? 'değişti')}`,
         v.fiyat !== undefined && `fiyat ${para.yaz(degisim(once && para.sayi(once.fiyat), para.sayi(v.fiyat)))}`,
         v.fiyatL !== undefined && (v.fiyatL === null ? 'tek boy' : `L ${para.yaz(degisim(once?.fiyatL != null ? para.sayi(once.fiyatL) : undefined, para.sayi(v.fiyatL)))}`),
-        v.kdv !== undefined && `KDV ${degisim(once && `%${once.kdv}`, `%${v.kdv}`)}`,
+        // Kodlu düzenlemede (KS23) oranın yanında kod: "KDV %0 C → %0 A"; kodsuzda bugünkü metin
+        v.kdv !== undefined && `KDV ${v.kod === undefined ? degisim(once && `%${once.kdv}`, `%${v.kdv}`) : degisim(once && `%${once.kdv}${once.kod ? ` ${once.kod}` : ''}`, `%${v.kdv} ${v.kod}`)}`,
         v.istasyon !== undefined && `fiş yeri ${degisim(once && once.istasyon !== undefined ? istasyonAdi(once.istasyon) : undefined, istasyonAdi(v.istasyon))}`,
       ].filter(Boolean);
       return `Ürün düzenle: ${adlar.urun?.[v.id] ?? 'ürün'} (${parts.join(', ')})`;

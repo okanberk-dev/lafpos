@@ -1,3 +1,4 @@
+import { cevir, type Dil } from '@shared/dil';
 import { addDays, BUSINESS_HOURS, businessHourIndex, istanbulParts } from '@shared/time';
 
 export type PeriodKey = 'bugun' | 'dun' | 'hafta' | 'gecenhafta' | 'ay' | 'gecenay' | 'ozel';
@@ -11,6 +12,9 @@ export const PERIOD_LABELS: Record<PeriodKey, string> = {
   gecenay: 'Geçen ay',
   ozel: 'Tarih seç',
 };
+
+/** Dönemin ekran dilindeki adı (Türkçesi `PERIOD_LABELS`ın aynısı) */
+export const periodLabel = (key: PeriodKey, dil: Dil = 'tr') => cevir(dil, `rapor.donem.${key}`);
 
 /**
  * İş günü tarihleriyle dönem aralığı (hafta pazartesi başlar). `today` raporların bugünüdür:
@@ -68,7 +72,7 @@ export interface HourBar {
 }
 
 /** "06:00" ya da "06:00 · ertesi gün" (gün 05:00'te kapanmadı, satış hâlâ açık güne yazıldı) */
-export const hourTitle = (hour: number, nextDay = false) => `${String(hour).padStart(2, '0')}:00${nextDay ? ' · ertesi gün' : ''}`;
+export const hourTitle = (hour: number, nextDay = false, dil: Dil = 'tr') => `${String(hour).padStart(2, '0')}:00${nextDay ? ` · ${cevir(dil, 'rapor.ertesiGun')}` : ''}`;
 
 /**
  * Bugünün saat saat grafiği (patron paneli, genel bakış): çubuklar iş günü sırasıyla, 05:00'ten ertesi 05:00'e;
@@ -76,11 +80,11 @@ export const hourTitle = (hour: number, nextDay = false) => `${String(hour).padS
  * sabahın satışı aynı saatin sabahki çubuğuna karışmaz, gecenin ardından kendi çubuğunda çizilir. Boş sabah saatleri
  * `from`a kadar, boş gece saatleri 23:00'ten sonra gösterilmez.
  */
-export function hourBars(s: HourlySeries, from = 7): HourBar[] {
+export function hourBars(s: HourlySeries, from = 7, dil: Dil = 'tr'): HourBar[] {
   const bar = (key: string, hour: number, nextDay: boolean, value: number | undefined, compare: number | undefined): HourBar => ({
     key,
     label: String(hour).padStart(2, '0'),
-    title: hourTitle(hour, nextDay),
+    title: hourTitle(hour, nextDay, dil),
     nextDay,
     value: value ?? 0,
     compare: compare ?? 0,

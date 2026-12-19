@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { KOMUT_TURLERI, KONTROL_SURUM, type KontrolDurumu, type KontrolPaneli, type UyeRolu } from '../shared/kontrol';
 import { kalmaEngeli, type SurumKaydi, uzaktanSurumBilgisi } from '../shared/surum-donusu';
+import { tr } from '../shared/dil';
 import { guncelSatir, kalmaDestekli, surumBolumuGorunur } from '../src/pages/kontrol/yardimci';
 
 /**
@@ -136,8 +137,11 @@ describe('ortak sürüm bileşeni iki yerde aynı (Kasa sekmesi ve Merkez pencer
     const kart = read('src/components/admin/UpdateCard.tsx');
     expect(kart).toMatch(/<SurumSecimi/);
     expect(kart).toMatch(/onKal=\{\(s\) => void kal\(s\)\}/);
-    expect(kart).toMatch(/Sürüm seç/);
-    expect(kart).toMatch(/kalmaOnayi\(s, 'Bu kasa'\)/);
+    expect(kart).toMatch(/\{t\('ayarlar\.surum\.sec'\)\}/);
+    expect(tr['ayarlar.surum.sec']).toBe('Sürüm seç');
+    expect(kart).toMatch(/kalmaOnayi\(s, t\('ayarlar\.surum\.buKasa'\)\)/);
+    expect(kart).toMatch(/donusOnayi\(s, t\('ayarlar\.surum\.buKasa'\)\)/);
+    expect(tr['ayarlar.surum.buKasa']).toBe('Bu kasa');
   });
 
   it('Şimdi güncelle: seçilen yeni sürümde kasada açık, gün açıkken onay sorulmaz (gün sonunda kurulur)', () => {

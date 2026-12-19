@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bike, Check, ChefHat, Globe, PackageCheck, Phone, RefreshCw, ShoppingBag, Store, UtensilsCrossed } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { tl } from '@shared/money';
 import { fmtAgo, fmtTime } from '@shared/time';
 import { isCounterFirst } from '@shared/service-mode';
@@ -14,8 +14,9 @@ import { errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
 import { deliverItems } from '@/lib/handoff';
+import { kapananaGelen } from '@/lib/nav';
 import { orderCardName, readyToHand, stageFromBar } from '@/lib/readyToHand';
 import { useServiceMode } from '@/lib/serviceMode';
 import { useTick } from '@/lib/hooks';
@@ -28,26 +29,26 @@ type Tab = 'acik' | 'online' | 'paket' | 'kapanan';
 
 type DeliveryStatus = NonNullable<OrderDTO['deliveryStatus']>;
 
-const DELIVERY_FLOW: Record<DeliveryStatus, { next: 'hazir' | 'yolda' | 'teslim'; label: string } | null> = {
-  hazirlaniyor: { next: 'hazir', label: 'Hazır' },
-  hazir: { next: 'yolda', label: 'Yola çıktı' },
-  yolda: { next: 'teslim', label: 'Teslim edildi' },
+const DELIVERY_FLOW: Record<DeliveryStatus, { next: 'hazir' | 'yolda' | 'teslim'; label: DilAnahtari } | null> = {
+  hazirlaniyor: { next: 'hazir', label: 'siparisler.asama.hazir' },
+  hazir: { next: 'yolda', label: 'siparisler.asama.yolaCikti' },
+  yolda: { next: 'teslim', label: 'siparisler.teslimEdildi' },
   teslim: null,
 };
 
 /** Sıradaki aşama: gel-al'da yol yok, müşteri tezgâhtan alır (hazırdan doğrudan teslime; platformun aşamalarını sunucu sırayla yazar) */
 function flowOf(o: OrderDTO) {
   if (!o.deliveryStatus) return null;
-  if (o.type === 'gelal' && o.deliveryStatus === 'hazir') return { next: 'teslim', label: 'Teslim edildi' } as const;
+  if (o.type === 'gelal' && o.deliveryStatus === 'hazir') return { next: 'teslim', label: 'siparisler.teslimEdildi' } as const;
   return DELIVERY_FLOW[o.deliveryStatus];
 }
 
 /** Aşama rozeti: bar ekranının dili (hazırlanıyor ve yolda mavi, hazır yeşil, teslim edildi gri) */
-const DELIVERY_BADGE: Record<DeliveryStatus, { tone: BadgeTone; label: string }> = {
-  hazirlaniyor: { tone: 'blue', label: 'Hazırlanıyor' },
-  hazir: { tone: 'green', label: 'Hazır' },
-  yolda: { tone: 'blue', label: 'Yolda' },
-  teslim: { tone: 'neutral', label: 'Teslim edildi' },
+const DELIVERY_BADGE: Record<DeliveryStatus, { tone: BadgeTone; label: DilAnahtari }> = {
+  hazirlaniyor: { tone: 'blue', label: 'siparisler.asama.hazirlaniyor' },
+  hazir: { tone: 'green', label: 'siparisler.asama.hazir' },
+  yolda: { tone: 'blue', label: 'siparisler.asama.yolda' },
+  teslim: { tone: 'neutral', label: 'siparisler.teslimEdildi' },
 };
 
 export default function OrdersPage() {
@@ -57,11 +58,15 @@ export default function OrdersPage() {
   const qc = useQueryClient();
   const now = useTick(30_000);
   const t = useT();
+  const dil = useDilDegeri();
   const mode = useServiceMode();
+  // İade aramasında bulunan bugünün fişi (KS14): Kapanan o fişin dökümüyle açılır. Bir kez: sekmeler arası dönüşte yeniden açılmaz
+  const location = useLocation();
+  const [gelen, setGelen] = useState(() => kapananaGelen(location.state));
   // Hazır tezgâh ve gel-al siparişi kasadan da teslim edilir (Geri al bildirimde)
   const canHand = can('mutfak.ekran') || can('siparis.al');
   // Yalnız paket yetkisi olan (kurye) kendi işinde açılır: Açık'taki tezgâh satışlarında yapabileceği bir şey yok
-  const [tab, setTab] = useState<Tab>(() => (canHand ? 'acik' : 'paket'));
+  const [tab, setTab] = useState<Tab>(() => (gelen ? 'kapanan' : canHand ? 'acik' : 'paket'));
   // Kasa siteye bağlı mı (sunucunun `siteLinked()`: ayarlarda site adresi): değilse site öğeleri görünmez
   const site = !!boot.integrations.laffogatoUrl;
   const open = useQuery({ queryKey: ['orders', 'acik'], queryFn: () => get<OrderDTO[]>('/orders?status=acik&limit=200'), refetchInterval: 60_000 });
@@ -118,40 +123,42 @@ export default function OrdersPage() {
   const opensPaket = can('paket.yonet');
   const empty =
     tab === 'online'
-        ? { title: 'Açık online sipariş yok', body: 'Uygulama ve web siparişleri hazırlanırken burada görünür' }
+        ? { title: t('siparisler.bos.online'), body: t('siparisler.bos.onlineMetin') }
         : tab === 'paket'
           ? {
-              title: 'Açık paket ya da gel-al siparişi yok',
-              body: !opens || isCounterFirst(mode) ? 'Gel-al ve paket siparişleri açılınca burada görünür' : opensPaket ? 'Masalar ekranından gel-al ya da paket açın' : 'Masalar ekranından gel-al açın',
+              title: t('siparisler.bos.paket'),
+              body: t(!opens || isCounterFirst(mode) ? 'siparisler.bos.paketAcilinca' : opensPaket ? 'siparisler.bos.paketMasalar' : 'siparisler.bos.gelalMasalar'),
             }
           : {
-              title: 'Açık sipariş yok',
-              body: !opens
-                ? 'Tezgâh, gel-al ve paket siparişleri açılınca burada görünür'
-                : isCounterFirst(mode)
-                  ? 'Satış ekranından yeni satış açın'
-                  : opensPaket
-                    ? 'Masalar ekranından tezgâh satışı, gel-al ya da paket açın'
-                    : 'Masalar ekranından tezgâh satışı ya da gel-al açın',
+              title: t('siparisler.bos.acik'),
+              body: t(
+                !opens
+                  ? 'siparisler.bos.acikAcilinca'
+                  : isCounterFirst(mode)
+                    ? 'siparisler.bos.satistan'
+                    : opensPaket
+                      ? 'siparisler.bos.hepsiMasalar'
+                      : 'siparisler.bos.tezgahMasalar',
+              ),
             };
 
   // Liste sekmeleri sahnenin numaralı menüsünde (geniş ekranda solda büyük satırlar, darda hap şeridi); sayı sıfırsa yok.
   // Online sekmesi yalnız site bağı olan kasada (DS-2, Ş-E9): sitesiz kasaya site siparişi düşmez
   const onlineCount = all.filter((o) => o.source === 'laffogato').length;
   const tabOptions: { value: Tab; label: string; count?: number }[] = [
-    { value: 'acik', label: 'Açık', count: awaitingHand.length + openPos.length },
-    ...(site || onlineCount ? [{ value: 'online' as const, label: 'Online', count: onlineCount }] : []),
-    { value: 'paket', label: 'Paket ve gel-al', count: all.filter((o) => o.type === 'paket' || o.type === 'gelal').length },
-    { value: 'kapanan', label: 'Kapanan' },
+    { value: 'acik', label: t('siparisler.sekme.acik'), count: awaitingHand.length + openPos.length },
+    ...(site || onlineCount ? [{ value: 'online' as const, label: t('siparisler.sekme.online'), count: onlineCount }] : []),
+    { value: 'paket', label: t('siparisler.sekme.paket'), count: all.filter((o) => o.type === 'paket' || o.type === 'gelal').length },
+    { value: 'kapanan', label: t('siparisler.sekme.kapanan') },
   ];
 
   return (
     <Stage
-      leafLabel="Siparişler"
+      leafLabel={t('siparisler.baslik')}
       // Pano: sipariş kartları zeminde yüzer
       float
       menu={
-        <div role="tablist" aria-label="Sipariş listesi" className="lp-menu">
+        <div role="tablist" aria-label={t('siparisler.liste')} className="lp-menu">
           {tabOptions.map((o) => (
             <button key={o.value} type="button" role="tab" aria-selected={tab === o.value} onClick={() => setTab(o.value)} className="lp-menu-item">
               <span className="min-w-0 flex-1 truncate" data-text={o.label}>
@@ -167,13 +174,13 @@ export default function OrdersPage() {
       {/* Telefonda ekranın adını üst şerit yazar: başlık ve açıklama yalnız ekran okuyucuda, sekmeler hemen üstte. Eylem
           yalnız varsa verilir (boş parça eylem sayılır, alt boşluğu tutardı) */}
       <PageHeader
-        title="Siparişler"
-        subtitle={site ? 'Tezgâh, gel-al, paket ve sitede verilen online siparişler' : 'Tezgâh, gel-al ve paket siparişleri'}
+        title={t('siparisler.baslik')}
+        subtitle={t(site ? 'siparisler.altBaslik.site' : 'siparisler.altBaslik')}
         compactOnPhone
         actions={
           boot.integrations.laffogatoPanel ? (
             <Button icon={<RefreshCw className={cn('size-4', refreshOnline.isPending && 'animate-spin')} />} onClick={() => refreshOnline.mutate()}>
-              Online siparişleri yenile
+              {t('siparisler.onlineYenile')}
             </Button>
           ) : undefined
         }
@@ -185,25 +192,32 @@ export default function OrdersPage() {
           action={
             can('ayar.yonet') || can('senkron.yonet') ? (
               <Link to="/yonetim/entegrasyon" className={buttonClass('secondary', 'sm')}>
-                Bağlantıyı kur
+                {t('siparisler.baglantiyiKur')}
               </Link>
             ) : undefined
           }
         >
-          {boot.integrations.laffogatoUrl ? 'Site bağlantı anahtarı tanımlı olmadığı için uygulama ve web siparişleri buraya düşmüyor' : 'Site bağlantısı kurulmadığı için uygulama ve web siparişleri buraya düşmüyor'}
+          {t(boot.integrations.laffogatoUrl ? 'siparisler.anahtarYok' : 'siparisler.siteYok')}
         </Notice>
       )}
       {/* Kapanan: aramalı, sayfalı ve ayrıntılı ayrı liste (sunucu `GET /history/orders`) */}
       {tab === 'kapanan' ? (
-        <ClosedOrders />
+        <ClosedOrders
+          gelen={gelen}
+          onGeldi={() => {
+            // Bir kez açılır: adresin durumu da silinir, sayfa yenilenince döküm yeniden açılmaz
+            setGelen(null);
+            navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+          }}
+        />
       ) : list.isPending ? (
-        <div role="status" aria-label="Siparişler yükleniyor…" className="lp-cards">
+        <div role="status" aria-label={t('siparisler.yukleniyor')} className="lp-cards">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-[92px] rounded-2xl" />
           ))}
         </div>
       ) : list.isError && !list.data ? (
-        <ErrorState className={FLOAT_CARD} title="Siparişler alınamadı" error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
+        <ErrorState className={FLOAT_CARD} title={t('siparisler.alinamadi')} error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState art="fis" title={empty.title} className={FLOAT_CARD}>
           {empty.body}
@@ -246,16 +260,16 @@ export default function OrdersPage() {
                       {!head && <span className="tabular font-normal text-muted"> #{o.extNo ?? o.no}</span>}
                     </span>
                     {/* Açıkta geçen süre (açılış saati ipucunda), kapananda kapanış saati; boş parça düşer */}
-                    <span className="block text-[13px] text-muted" title={`Açılış ${fmtTime(o.openedAt)}`}>
-                      {joinMeta([itemCount > 0 && `${itemCount} ürün`, o.status === 'acik' ? fmtAgo(o.openedAt, now) : o.closedAt && `kapanış ${fmtTime(o.closedAt)}`])}
+                    <span className="block text-[13px] text-muted" title={t('siparisler.acilis', { saat: fmtTime(o.openedAt) })}>
+                      {joinMeta([itemCount > 0 && t('siparisler.urun', { sayi: itemCount }), o.status === 'acik' ? fmtAgo(o.openedAt, now, dil) : o.closedAt && t('siparisler.kapanis', { saat: fmtTime(o.closedAt) })])}
                     </span>
                   </span>
                   {itemCount === 0 ? (
-                    <span className="text-[13px] leading-6 text-muted">Boş</span>
+                    <span className="text-[13px] leading-6 text-muted">{t('siparisler.bosAdisyon')}</span>
                   ) : (
                     <span className="tabular text-right font-semibold">
                       {tl(o.extPaid ? (o.extTotal ?? 0) : o.total)}
-                      {o.paid > 0 && o.paid < o.total && <span className="block text-xs font-medium text-partial-ink">{tl(o.total - o.paid)} kaldı</span>}
+                      {o.paid > 0 && o.paid < o.total && <span className="block text-xs font-medium text-partial-ink">{t('siparisler.kaldi', { tutar: tl(o.total - o.paid) })}</span>}
                     </span>
                   )}
                 </button>
@@ -263,28 +277,28 @@ export default function OrdersPage() {
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {/* Mağazada bekletilen satış (KP-15b); kafede bu alan hiç gelmez */}
                     {o.bekletme && <Badge tone="warn">{t('perakende.durum.bekliyor')}</Badge>}
-                    {paidAhead && <Badge tone="green">Ödendi</Badge>}
+                    {paidAhead && <Badge tone="green">{t('siparisler.odendi')}</Badge>}
                     {o.platform && <PlatformBadge platform={o.platform} code={o.platformCode} />}
-                    {o.extPaid && <Badge tone="violet">Sitede ödendi</Badge>}
-                    {o.extStage === 'gone' && <Badge>Siteden kalktı</Badge>}
-                    {awaitingPay && <Badge tone="warn">Ödeme bekliyor</Badge>}
+                    {o.extPaid && <Badge tone="violet">{t('siparisler.sitedeOdendi')}</Badge>}
+                    {o.extStage === 'gone' && <Badge>{t('siparisler.sitedenKalkti')}</Badge>}
+                    {awaitingPay && <Badge tone="warn">{t('siparisler.odemeBekliyor')}</Badge>}
                     {pendingKitchen > 0 && (
                       <Badge>
                         <ChefHat aria-hidden="true" className="size-3" />
-                        {pendingKitchen} barda
+                        {t('siparisler.barda', { sayi: pendingKitchen })}
                       </Badge>
                     )}
                     {/* Gel-al'ın aşama rozeti zaten "Hazır" diyorsa sayı yinelenmez */}
                     {readyIds.length > 0 && o.deliveryStatus !== 'hazir' && (
                       <Badge tone="green">
                         <Check aria-hidden="true" className="size-3" />
-                        {readyQty} hazır
+                        {t('siparisler.hazirSayi', { sayi: readyQty })}
                       </Badge>
                     )}
                     {o.deliveryStatus && (
                       <Badge tone={DELIVERY_BADGE[o.deliveryStatus].tone}>
                         {o.deliveryStatus === 'hazir' && <Check aria-hidden="true" className="size-3" />}
-                        {DELIVERY_BADGE[o.deliveryStatus].label}
+                        {t(DELIVERY_BADGE[o.deliveryStatus].label)}
                       </Badge>
                     )}
                     {methods.length > 0 && <Badge>{methods.join(', ')}</Badge>}
@@ -302,14 +316,14 @@ export default function OrdersPage() {
                 )}
                 {readyIds.length > 0 && (
                   <Button variant="primary" className="mt-3" icon={<PackageCheck className="size-4" />} loading={handing === o.id} onClick={() => void hand(o, readyIds, head ? name : `${name} #${o.no}`)}>
-                    Teslim edildi
+                    {t('siparisler.teslimEdildi')}
                   </Button>
                 )}
                 {o.status === 'acik' && (o.type === 'paket' || o.type === 'gelal') && (can('paket.yonet') || can('siparis.al')) && (courierPick || stageButton) && (
                   <div className="mt-3 flex gap-2">
                     {courierPick && (
-                      <Select value={o.courierId ?? ''} onChange={(e) => delivery(o, { courierId: e.target.value || null })} aria-label="Kurye" className="min-w-0 flex-1">
-                        <option value="">Kurye seç</option>
+                      <Select value={o.courierId ?? ''} onChange={(e) => delivery(o, { courierId: e.target.value || null })} aria-label={t('siparisler.kurye')} className="min-w-0 flex-1">
+                        <option value="">{t('siparisler.kuryeSec')}</option>
                         {couriers.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.name}
@@ -320,7 +334,7 @@ export default function OrdersPage() {
                     {/* Kurye seçimi yoksa aşama düğmesi satırı doldurur (Teslim edildi düğmesi gibi) */}
                     {stageButton && (
                       <Button variant="primary" className={cn(!courierPick && 'flex-1')} onClick={() => delivery(o, { deliveryStatus: flow.next })}>
-                        {flow.label}
+                        {t(flow.label)}
                       </Button>
                     )}
                   </div>

@@ -10,7 +10,7 @@
  * maskelenir, boy sınırlanır. Yazma aracı YOK (KEL-2'de yalnız taslak).
  */
 import { z } from 'zod';
-import { tlPlain } from '../shared/money.js';
+import { type ParaProfili, tlPlain } from '../shared/money.js';
 import type { UyeRolu } from '../shared/kontrol.js';
 import { subeParasi, subeTutari, type TumuYaniti } from '../shared/uzaktan-sube.js';
 import type { OturumKapsami } from './_asistan-belirtec.js';
@@ -59,16 +59,18 @@ const MALIYET = /(cost|margin|profit|maliyet|kar$|kâr|karlilik|kârlılık|kaza
 
 /**
  * Çıktının ikinci kilidi: maliyet/kâr alanları atılır, para ve yüzde alanlarına okunur biçim eklenir. Nesne başka para
- * birimi söylüyorsa (`paraBirimi`; "Tümü"nün Kenya satırı, KP-11) tutarları o birimle okunur ("KES 5,260"), yoksa Türk lirası
+ * birimi söylüyorsa (`paraBirimi`; "Tümü"nün Kenya satırı, tek şube araçlarında başka para birimli şube; KP-11) tutarları
+ * o birimle okunur ("KES 5,260"), yoksa Türk lirası. Birim içteki nesnelere ve dizilere de geçer (kıyas, ödemeler,
+ * ürünler); içteki nesne kendi birimini söylerse o geçer
  */
-export function guvenliCikti(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(guvenliCikti);
+export function guvenliCikti(v: unknown, ust: ParaProfili | null = null): unknown {
+  if (Array.isArray(v)) return v.map((x) => guvenliCikti(x, ust));
   if (!v || typeof v !== 'object') return v;
   const out: Record<string, unknown> = {};
-  const para = subeParasi(v);
+  const para = subeParasi(v) ?? ust;
   for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
     if (MALIYET.test(k)) continue;
-    out[k] = guvenliCikti(x);
+    out[k] = guvenliCikti(x, para);
     if (typeof x === 'number' && Number.isFinite(x)) {
       if (PARA_ALANLARI.has(k)) out[`${k}Okunur`] = para ? subeTutari(x, para) : paraOkunur(x);
       else if (k.endsWith('Yuzde')) out[`${k}Okunur`] = yuzdeOkunur(x);
@@ -155,6 +157,8 @@ export type RaporTuru = 'summary' | 'hourly' | 'products' | 'platforms' | 'refun
 export interface Dukkan {
   id: string;
   ad: string | null;
+  /** Şubenin para biçimi, yalnız Türk lirasından farklıysa (sürüm kaydının `p`'si, KP-11); alan yoksa Türk lirası */
+  para?: ParaProfili;
 }
 
 /** Araçların verisi: api/uzaktan.ts'in mevcut rapor işlevleri (testlerde sahtesi) */
@@ -163,7 +167,7 @@ export interface AracVerisi {
   rapor: (tur: RaporTuru, dukkan: string, donem: Donem | null, ek?: Record<string, string>) => Promise<Record<string, unknown> | null>;
   /** "Tümü" (`serveTumu`): şubelerin bugünkü rakamları ve açık hesap */
   tumu: () => Promise<TumuYaniti | null>;
-  /** Veri gönderen dükkânlar ve adları (`shopList`) */
+  /** Veri gönderen dükkânlar, adları ve (Türk lirası değilse) para birimleri (`shopList` ve sürüm kaydı) */
   dukkanlar: () => Promise<Dukkan[]>;
   /** Bugünün iş günü (İstanbul, 05:00 kuralı) */
   bugun: () => string;
@@ -253,6 +257,8 @@ function donemliArac(tur: RaporTuru, sec: (r: Ham, args: Record<string, unknown>
         donem: { baslangic: typeof range.from === 'string' ? range.from : (donem?.from ?? null), bitis: typeof range.to === 'string' ? range.to : (donem?.to ?? null) },
         ...sec(r, args),
         ...(typeof r.availableFrom === 'string' ? { not: `Uzakta yalnız ${r.availableFrom} ve sonrası saklanıyor` } : {}),
+        // Başka para birimli şube (KP-11): `guvenliCikti` tutarları o birimle okur; Türk lirası şubede alan yok (bugünkü çıktı)
+        ...(s.dukkan.para ? { paraBirimi: s.dukkan.para.paraBirimi } : {}),
       },
     };
   };

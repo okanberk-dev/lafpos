@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink, ImagePlus, MonitorPlay, Plus, QrCode as QrCodeIcon, Save, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MUSTERI_GORSEL_MAX } from '@shared/musteri-gorselleri';
+import { fisDili } from '@shared/profil';
 import { CUSTOMER_DISPLAY_THEMES, type CustomerDisplaySettings, type CustomerDisplayTheme, type DisplayConfigDTO, type DisplayStateDTO } from '@shared/types';
 import { Badge, Card, CODE, PageHeader, Segmented, SetupNotes } from '@/components/admin/ui';
 import { CustomerDisplayView, DISPLAY_DEFAULTS } from '@/components/display/CustomerDisplayView';
@@ -316,7 +317,7 @@ export default function DisplayAdmin() {
               ]}
             />
             <ScaledScreen>
-              <CustomerDisplayView state={preview === 'siparis' && !kafe ? MAGAZA_SIPARISI : SAMPLE[preview]} config={shown} businessName={boot.settings.businessName} now={now} images={images.map((g) => g.url)} />
+              <CustomerDisplayView state={preview === 'siparis' && !kafe ? MAGAZA_SIPARISI : SAMPLE[preview]} config={shown} businessName={boot.settings.businessName} now={now} images={images.map((g) => g.url)} dil={fisDili(boot.profil)} />
             </ScaledScreen>
           </Card>
         </div>

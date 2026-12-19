@@ -1,11 +1,25 @@
-import { and, asc, desc, eq, isNull, lte } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { subeEtiketi } from '@shared/baglanti';
-import { STOK_BELGE_EKRAN_MS, STOK_BELGE_ELLE_MS, STOK_BELGE_SEVIYESI, type StokBekleyenBelgeDTO, type StokBelgeDurumuDTO, type StokBelgeTuru } from '@shared/stok-belgesi';
+import {
+  STOK_BELGE_EKRAN_MS,
+  STOK_BELGE_ELLE_MS,
+  STOK_BELGE_SEVIYESI,
+  STOK_OLAY_BEKLE_MS,
+  STOK_OLAY_TOPLU,
+  okutmaKodu,
+  type StokAcikBelgeDTO,
+  type StokBekleyenBelgeDTO,
+  type StokBelgeDurumuDTO,
+  type StokBelgeTuru,
+  type StokMalKabulDTO,
+  type StokOkutmaDTO,
+} from '@shared/stok-belgesi';
 import { db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
 import { bus } from '../lib/events';
-import { HttpError } from '../lib/http';
+import { HttpError, ileti } from '../lib/http';
 import { internetState } from '../lib/internet';
 import { kasaProfili } from '../lib/profil';
 import { getSyncState, setSyncState, trainingMode } from '../lib/settings';
@@ -16,18 +30,31 @@ import { stokAcik } from '../services/stok';
 import { islemeSirasi, saatFarki } from '../services/stok-belge-hesap';
 import {
   belgeOku,
+  belgeOkutmalari,
+  belgeOkutmasi,
   belgeyiUygula,
+  bekleyenOkutma,
   type BildirimBaglami,
   type BildirimKaydi,
   DENEMEDE_UYGULANAN,
   durumuKuyrugaYaz,
   gidecekBildirim,
+  OLAY_TURU,
+  type OlayKaydi,
+  olayKaydiMi,
+  okutmayiKuyrugaYaz,
+  okutulanUrun,
+  OZET_TURU,
+  type OzetKaydi,
+  ozetiKuyrugaYaz,
+  ozetKaydiMi,
   type SayimGrubuKaydi,
   sayimSonucu,
   sonucuKuyrugaYaz,
   sonucYazildi,
   STOK_BELGE_HEDEF,
   type StokBelgesi,
+  type StokOzetNedeni,
   urunHaritasi,
   uygulamaKarari,
   uygulandiBildirildi,
@@ -60,6 +87,18 @@ import { httpErrorText, networkErrorText, retryAfterMs } from './lafmaliyet';
  *   tekrar kuralları §4.14'ün aynısı.
  * - Durum `sync_state` `stok.belgeler`'de, kasa kimliği `stok.kasa`'da (ilk çekimde sabitlenir, "Denemeyi bitir" silmez).
  * - Günlüğe belge, sürüm, satır sayısı ve sonuç; satırların içeriği yazılmaz.
+ * - **Kasadan mal kabul (KP-55a):** listenin `acik`'indeki mal kabuller Yönetim › Stok'ta okutulur. Her okutma bir olaydır
+ *   (okutmada üretilen uuid; tekrar anahtarı) ve giden kutusuna olay başına bir kayıt olarak yazılır; 20 olayda ya da 2 sn'de
+ *   bir belge başına toplu gider (`olaylar`; en çok 100 olay). Gövde her denemede kurulur (`gonderim` imzadan hemen önce),
+ *   olayın kimliği ve anı değişmez: yanıtı kaybolan gönderim yeniden gidince panel olayı bir kez yazar (`yinelenen`).
+ *   Belgenin en eski bekleyen olayı beklerken sonrakiler de bekler (geri alma asıl olaydan önce gitmez). `belge_kapali`
+ *   olayları düşürür ("yazılmadı"). Sayım okutması (KP-55b) bu sürümde yok.
+ * - **Stok özeti (KP-24):** gün kapanınca (`stokOzetiGunSonu`, zamanlayıcının olayı), belge uygulamasından sonra (aynı turda
+ *   bir) ve "Denemeyi bitir"de (`deneme_bitti`, aynı işlemde) giden kutusuna TEK kayıt olarak yazılır; yenisi eskisinin
+ *   yerine (`ozetiKuyrugaYaz`). Yalnız mağaza kasasında (stok açık, panel bağlı, şube seçili); kafede kayıt da istek de yok.
+ *   Gövde kayıtta saklanır (`anahtar`, `an` her denemede aynı); `egitim` kasanın o anki deneme kipi (deneme özetini panel
+ *   gerçek özetin yerine koymaz). Panel son 24 saatte bağlantı yanıtında `stok` göndermediyse özet gitmez, bekler. 400
+ *   (saat kayması: `field: an`) ve 413 kalıcıdır: kayıt bekler, denetim kaydı düşer, sonraki özet onun yerine geçer.
  */
 
 export const STOK_BELGE_YOLU = '/api/panel/pos/stok/belgeler';
@@ -71,6 +110,8 @@ const KASA_RE = /^[A-Za-z0-9_-]{8,64}$/;
 export const stokBelgeZamanlama = {
   listeSuresiMs: 20_000,
   gonderSuresiMs: 20_000,
+  /** Okutmalar 20 olayda ya da bu kadar beklenince toplu gider */
+  olayBekleMs: STOK_OLAY_BEKLE_MS,
   /** Liste çekimi başarısız: aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir */
   listeBekleme: (sayi: number) => (sayi <= 1 ? 2 * 60_000 : sayi === 2 ? 10 * 60_000 : 0),
   /** Bildirimde ağ hatası ve 5xx: 30 sn, 1, 2, 4 … en çok 30 dk */
@@ -111,6 +152,10 @@ interface Durum {
   /** `urun_yok` ile bekleyen mal kabul ya da çıkış var */
   urunYok?: boolean;
   bekleyenler?: StokBekleyenBelgeDTO[];
+  /** Son alınan listedeki açık mal kabuller (KP-55a) */
+  acik?: StokAcikBelgeDTO[];
+  /** Son alınan listedeki açık sayımların kimlikleri (KS35: kör sayım; "Ürün bul" o sürece stok adedi vermez) */
+  acikSayimlar?: number[];
   sonElle?: number;
   sonEkran?: number;
 }
@@ -263,8 +308,40 @@ export function stokBelgeTetik(neden: 'menu' | 'gun'): void {
 interface ListeYaniti {
   isaret: string;
   belgeler: unknown[];
+  acik: StokAcikBelgeDTO[];
+  acikSayimlar: number[];
   devam: string | null;
   fark: number;
+}
+
+const KIMLIK_EN_COK = 2_147_483_647;
+
+/** Listenin `acik`'inden kasadan okutulabilen mal kabuller (bozuk başlık atlanır; sayım başlığı burada okunmaz: `acikSayimOku`) */
+function acikOku(raw: unknown): StokAcikBelgeDTO[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StokAcikBelgeDTO[] = [];
+  for (const x of raw) {
+    const o = x && typeof x === 'object' ? (x as { id?: unknown; tur?: unknown; acildi?: unknown }) : null;
+    if (!o || o.tur !== 'mal_kabul' || typeof o.id !== 'number' || !Number.isInteger(o.id) || o.id < 1 || o.id > KIMLIK_EN_COK) continue;
+    const acildi = typeof o.acildi === 'string' ? Date.parse(o.acildi) : NaN;
+    if (Number.isFinite(acildi) && !out.some((b) => b.belge === o.id)) out.push({ belge: o.id as number, tur: 'mal_kabul', acildi });
+  }
+  return out.slice(0, 100);
+}
+
+/**
+ * Listenin `acik`'indeki açık sayımların kimlikleri (KS35; kör sayım). Başlık `{ id, tur: 'sayim', kapsam, acildi }`: kapsam
+ * ve açılış anı okunmaz (bölüm sayımının ürünleri ancak bitişte gelir, kasa açık sayımın hangi ürünleri kapsadığını
+ * bilmez); kimliği bozuk başlık atlanır
+ */
+function acikSayimOku(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out = new Set<number>();
+  for (const x of raw) {
+    const o = x && typeof x === 'object' ? (x as { id?: unknown; tur?: unknown }) : null;
+    if (o?.tur === 'sayim' && typeof o.id === 'number' && Number.isInteger(o.id) && o.id >= 1 && o.id <= KIMLIK_EN_COK) out.add(o.id);
+  }
+  return [...out].slice(0, 100);
 }
 
 function listeOku(json: unknown, v: number, sube: string, istekAni: number, yanitAni: number): ListeYaniti | null {
@@ -274,7 +351,7 @@ function listeOku(json: unknown, v: number, sube: string, istekAni: number, yani
   const simdi = typeof o.simdi === 'string' ? Date.parse(o.simdi) : NaN;
   if (!Number.isFinite(simdi) || typeof o.isaret !== 'string' || !ISARET_RE.test(o.isaret) || !Array.isArray(o.belgeler)) return null;
   const devam = typeof o.devam === 'string' && o.devam && o.devam.length <= 64 ? o.devam : null;
-  return { isaret: o.isaret, belgeler: o.belgeler, devam, fark: saatFarki(simdi, istekAni, yanitAni) };
+  return { isaret: o.isaret, belgeler: o.belgeler, acik: acikOku(o.acik), acikSayimlar: acikSayimOku(o.acik), devam, fark: saatFarki(simdi, istekAni, yanitAni) };
 }
 
 /** Çekimin hatası: metin ve bekleme türü */
@@ -313,6 +390,8 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
   const is = new Islem(h.sube, kasa, v);
   let devam: string | null = null;
   let isaret = '';
+  let acik: StokAcikBelgeDTO[] = [];
+  let acikSayimlar: number[] = [];
   for (let sayfa = 0; sayfa < SAYFA_EN_COK; sayfa++) {
     const url = new URL(STOK_BELGE_YOLU, env.lafmaliyetUrl);
     url.searchParams.set('sube', h.sube);
@@ -340,6 +419,8 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     is.sayfa(liste.belgeler);
     sonuc.sayfa = sayfa + 1;
     isaret = liste.isaret;
+    acik = liste.acik;
+    acikSayimlar = liste.acikSayimlar;
     devam = liste.devam;
     if (!devam) break;
   }
@@ -354,6 +435,8 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     islenenBaglanti: baglantiIsareti,
     islenenBuild: buildNow(),
     islenenV: v,
+    acik,
+    acikSayimlar,
     sonBasari: Date.now(),
     hata: null,
     hataTuru: null,
@@ -481,11 +564,69 @@ class Islem {
     }
   }
 
-  /** Tur bitti: tamamlandıysa bekleyenler ve `urun_yok` bu turunkiyle değişir; ekranlara haber */
+  /**
+   * Tur bitti: tamamlandıysa bekleyenler ve `urun_yok` bu turunkiyle değişir; belge uygulandıysa turda bir stok özeti
+   * (yarıda kalan turda da: uygulanan belge defterdedir); ekranlara haber
+   */
   bitir(tamam: boolean) {
     if (tamam) yaz({ bekleyenler: this.bekleyenler.slice(0, 50), urunYok: this.urunYok > 0 });
+    if (this.uygulanan) stokOzetiYazGuvenli('belge');
     if (this.uygulanan || this.sonuc || this.bekleyenler.length || tamam) bus.publish({ topic: 'sync', kind: 'stok.belge' });
   }
+}
+
+// ─── Stok özeti (KP-24) ─────────────────────────────────────────────────────
+
+/** Panelin `stok` alanını en son gönderdiği andan sonra özetin gidebildiği süre (sözleşme › Sıklık) */
+const OZET_PANEL_MS = 24 * 3600_000;
+
+/**
+ * Stok özetini giden kutusuna yazar (sözleşme › Sıklık): yalnız mağaza kasasında, stok açık, panel bağlı ve şube seçiliyken
+ * (kafede, stok kapalıyken, panel ya da şube yokken kayıt yok). Panelin `stok` alanını hiç göndermemesi yazmayı
+ * engellemez (eski panel: kayıt bekler). Verilen işlemin içinde (`t`; "Denemeyi bitir") ya da kendi işleminde. Yazdıysa true
+ */
+export function stokOzetiYaz(neden: StokOzetNedeni, opts: { t?: Tx; gun?: string | null; now?: number } = {}): boolean {
+  const now = opts.now ?? Date.now();
+  const yazici = (t: Tx): boolean => {
+    if (!configured() || !stokAcik(t)) return false;
+    const sube = kasaSubesi();
+    if (!sube) return false;
+    const d = oku();
+    // Deneme bitti: ayarlar aynı işlemde gerçek kullanıma döndü; özet deneme kipinde sayılmaz
+    const egitim = neden === 'deneme_bitti' ? false : trainingMode();
+    const k = ozetiKuyrugaYaz(t, { v: konusulan(d), sube, kasa: stokKasaKimligi(), egitim, fark: d.saatFarki ?? 0 }, neden, opts.gun ?? null, now);
+    console.info(`[stok belgesi] ozet neden=${neden}${egitim ? ' egitim=1' : ''} urun=${k.ozet.urun} disarida=${k.ozet.disarida}`);
+    return true;
+  };
+  return opts.t ? yazici(opts.t) : tx(yazici);
+}
+
+/** Hata dışarı çıkmayan özet yazımı: özet yazılamasa da belge turu, gün sonu ve "Denemeyi bitir" sürer */
+export function stokOzetiYazGuvenli(neden: StokOzetNedeni, opts: { t?: Tx; gun?: string | null } = {}): boolean {
+  try {
+    return stokOzetiYaz(neden, opts);
+  } catch (e) {
+    console.warn('[stok belgesi] özet yazılamadı:', e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+/** Gün kapandı (zamanlayıcının `day.closed` olayı): kapanan iş gününün özeti yazılır ve gönderilir */
+export function stokOzetiGunSonu(): void {
+  try {
+    if (!hazir()) return;
+  } catch {
+    return;
+  }
+  const gun =
+    db
+      .select({ date: schema.businessDays.date })
+      .from(schema.businessDays)
+      .where(isNotNull(schema.businessDays.closedAt))
+      .orderBy(desc(schema.businessDays.closedAt))
+      .limit(1)
+      .get()?.date ?? null;
+  if (stokOzetiYazGuvenli('gun_sonu', { gun })) void stokBelgeKuyrugunuGonder();
 }
 
 // ─── Elle ve ekran ──────────────────────────────────────────────────────────
@@ -543,7 +684,114 @@ export function stokBelgeDurumu(now = Date.now()): StokBelgeDurumuDTO {
     uygulananlar,
     bekleyenler: d.bekleyenler ?? [],
     gidecek: tx((t) => gidecekBildirim(t)),
+    acik: acikMalKabuller(d),
   };
+}
+
+// ─── Kasadan mal kabul (KP-55a) ─────────────────────────────────────────────
+
+/** Panelde açık mal kabuller: yalnız kasa hazırken ve panel `stok` alanını gönderirken */
+function acikMalKabuller(d: Durum = oku()): StokAcikBelgeDTO[] {
+  return hazir() && d.alan ? (d.acik ?? []) : [];
+}
+
+/**
+ * Panelde açık sayım var mı (KS35; kör sayım: sayan, açık sayımın kapsamındaki ürünün beklenen adedini hiçbir yanıtta
+ * almaz). Son başarılı listeden; açık mal kabullerle aynı koşulla (kasa hazır ve panel `stok` alanını gönderiyor). Kasa
+ * bölüm sayımının ürünlerini bitişe dek bilmez: herhangi bir açık sayım bütün adetleri gizler
+ */
+export function stokSayimiAcik(): boolean {
+  const d = oku();
+  return !!d.acikSayimlar?.length && !!hazir() && !!d.alan;
+}
+
+/**
+ * Okutulacak belge açık mı: değilse 409 (kasa listeyi yeniden alınca görünür). Deneme modunda (kurulum modu ya da eğitim
+ * cihazı) okutma yok: olay gövdesinde `egitim` alanı yok, okutma panelin gerçek belgesine yazılırdı (409 `training_mode`)
+ */
+function acikBelge(belge: number): { sube: string } {
+  if (trainingMode()) throw new HttpError(409, ileti('hata.okutma_deneme'), 'training_mode');
+  const h = hazir();
+  if (!h) throw new HttpError(409, 'Bu kasa Asil yönetim paneline bağlı değil ya da stok kapalı', 'panel_bagli_degil');
+  if (!acikMalKabuller().some((b) => b.belge === belge)) throw new HttpError(409, ileti('hata.mal_kabul_kapali', { belge }), 'mal_kabul_kapali');
+  return h;
+}
+
+const kisiAdi = (ad: string) => ad.trim().slice(0, 60) || null;
+
+function okutmaDto(k: OlayKaydi, at: number): StokOkutmaDTO {
+  return { id: k.olay.id, ad: k.ozet.ad, barkod: k.olay.barkod, adet: k.olay.adet, at, durum: 'bekliyor', geriAlinan: k.olay.geriAlinan, geriAlindi: false };
+}
+
+/** Okutmayı yazar, panele haber verir ve toplu gönderimi kurar */
+function okutmaYaz(k: OlayKaydi, now: number) {
+  tx((t) => okutmayiKuyrugaYaz(t, k, now));
+  bus.publish({ topic: 'sync', kind: 'stok.belge' });
+  console.info(`[stok belgesi] okutma belge=${k.baglam.belge}${k.olay.geriAlinan ? ' geri_alma' : ''}`);
+  olayGonderiminiKur();
+}
+
+/**
+ * Kasada okutulan kod mal kabul belgesine (POST /api/stock/mal-kabul/:belge/okut): olay bir kez kimliklenir, giden kutusuna
+ * yazılır. Kasada tek ürüne eşleşen kodda ürünün adı ve perakende kimliği; eşleşmeyen kod yalnız okunduğu gibi gider (panel
+ * kendi kataloğuyla eşler)
+ */
+export function malKabulOkut(user: { name: string }, belge: number, girdi: { kod: string; adet: number }, now = Date.now()): StokOkutmaDTO {
+  const h = acikBelge(belge);
+  const kod = okutmaKodu(girdi.kod);
+  if (!kod) throw new HttpError(400, ileti('hata.okutma_kod_bos'), 'kod_bos');
+  const urun = tx((t) => okutulanUrun(t, kod));
+  // Panel kesirli birimli ürünün olayını yazmaz (`adetle_sayilmiyor`, yanıtta sessiz): kasa bildiği ürünü baştan reddeder
+  if (urun?.kesirli) throw new HttpError(409, ileti('hata.okutma_kesirli'), 'adetle_sayilmiyor');
+  const k: OlayKaydi = {
+    yol: OLAY_TURU,
+    baglam: { v: konusulan(), sube: h.sube, kasa: stokKasaKimligi(), belge },
+    olay: { id: randomUUID(), perakendeId: urun?.perakendeId ?? null, barkod: kod, adet: girdi.adet, geriAlinan: null, bolum: null, kisi: kisiAdi(user.name), zaman: new Date(now).toISOString() },
+    ozet: { ad: urun?.ad ?? null },
+  };
+  okutmaYaz(k, now);
+  return okutmaDto(k, now);
+}
+
+/** Okutmanın geri alınması (POST /api/stock/mal-kabul/:belge/geri-al): asıl olayın eksi adediyle yeni olay (sözleşme › Olay) */
+export function malKabulGeriAl(user: { name: string }, belge: number, olay: string, now = Date.now()): StokOkutmaDTO {
+  const h = acikBelge(belge);
+  const o = tx((t) => belgeOkutmasi(t, belge, olay));
+  if (!o) throw new HttpError(404, ileti('hata.okutma_yok'), 'okutma_yok');
+  if (o.kayit.olay.geriAlinan || o.durum === 'yazilmadi' || o.geriAlindi) throw new HttpError(409, ileti('hata.okutma_geri_alinamaz'), 'okutma_geri_alinamaz');
+  const asil = o.kayit.olay;
+  const k: OlayKaydi = {
+    yol: OLAY_TURU,
+    baglam: { v: konusulan(), sube: h.sube, kasa: stokKasaKimligi(), belge },
+    olay: { id: randomUUID(), perakendeId: asil.perakendeId, barkod: asil.barkod, adet: -asil.adet, geriAlinan: asil.id, bolum: null, kisi: kisiAdi(user.name), zaman: new Date(now).toISOString() },
+    ozet: { ad: o.kayit.ozet.ad },
+  };
+  okutmaYaz(k, now);
+  return okutmaDto(k, now);
+}
+
+/** Mal kabul penceresi (GET /api/stock/mal-kabul/:belge) */
+export function malKabulDurumu(belge: number): StokMalKabulDTO {
+  const acik = acikMalKabuller().some((b) => b.belge === belge);
+  return tx((t) => belgeOkutmalari(t, belge, acik, trainingMode()));
+}
+
+let olayZamani: ReturnType<typeof setTimeout> | null = null;
+
+/** Toplu gönderim: 20 bekleyen olayda hemen, yoksa ilk olaydan 2 sn sonra (sözleşme › Sıklık) */
+function olayGonderiminiKur() {
+  if (tx((t) => bekleyenOkutma(t)) >= STOK_OLAY_TOPLU) {
+    if (olayZamani) clearTimeout(olayZamani);
+    olayZamani = null;
+    void stokBelgeKuyrugunuGonder();
+    return;
+  }
+  if (olayZamani) return;
+  olayZamani = setTimeout(() => {
+    olayZamani = null;
+    void stokBelgeKuyrugunuGonder();
+  }, stokBelgeZamanlama.olayBekleMs);
+  (olayZamani as { unref?: () => void }).unref?.();
 }
 
 // ─── Giden kutusu ───────────────────────────────────────────────────────────
@@ -596,11 +844,17 @@ async function gonder(): Promise<{ sent: number; failed: number }> {
   const due = db
     .select()
     .from(schema.outbox)
-    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), isNull(schema.outbox.sentAt), lte(schema.outbox.nextAttemptAt, Date.now())))
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), ne(schema.outbox.kind, OLAY_TURU), isNull(schema.outbox.sentAt), lte(schema.outbox.nextAttemptAt, Date.now())))
     .orderBy(asc(schema.outbox.id))
     .limit(20)
     .all();
   for (const row of due) {
+    if (row.kind === OZET_TURU) {
+      const o = await ozetiGonder(row);
+      sent += o.sent;
+      failed += o.failed;
+      continue;
+    }
     const k = row.payload as BildirimKaydi | null;
     if (!k || typeof k !== 'object' || !k.govde || !['sonuc', 'durum', 'uygulandi'].includes(k.yol)) {
       db.update(schema.outbox).set({ lastError: 'Kayıt okunamadı', nextAttemptAt: Date.now() + PARK_MS, response: { reddedildi: true } }).where(eq(schema.outbox.id, row.id)).run();
@@ -647,6 +901,187 @@ async function gonder(): Promise<{ sent: number; failed: number }> {
     }
     console.info(`[stok belgesi] bildirim=${k.yol} belge=${k.govde.belge} surum=${k.govde.surum} sonuc=${s.ok ? 'ok' : s.dusur ? `dusuruldu:${s.dusur}` : s.kalici ? 'ret' : 'bekliyor'}`);
   }
+  const o = await olaylariGonder();
+  sent += o.sent;
+  failed += o.failed;
   if (sent || failed) bus.publish({ topic: 'sync', kind: 'stok.belge' });
+  return { sent, failed };
+}
+
+const OZET_NEDEN_METNI: Record<StokOzetNedeni, string> = { gun_sonu: 'gün sonu', belge: 'belge uygulaması', deneme_bitti: 'deneme bitti' };
+
+/**
+ * Bekleyen stok özeti (kuyrukta tek kayıt): panel son 24 saatte bağlantı yanıtında `stok` göndermediyse beklenir (istek
+ * yok). Gövde kayıttan, her denemede aynı. Sonuç kayda yalnız kayıt hâlâ oradaysa yazılır (yoldayken yenisi geldiyse eski
+ * kayıt silinmiştir). 400 ve 413 kalıcı: kayıt bekler, denetim kaydı (`stok.bildirim_reddedildi`); sonraki özet yerine geçer
+ */
+async function ozetiGonder(row: typeof schema.outbox.$inferSelect): Promise<{ sent: number; failed: number }> {
+  const k = row.payload as OzetKaydi | null;
+  if (!ozetKaydiMi(k)) {
+    db.update(schema.outbox).set({ lastError: 'Kayıt okunamadı', nextAttemptAt: Date.now() + PARK_MS, response: { reddedildi: true } }).where(eq(schema.outbox.id, row.id)).run();
+    return { sent: 0, failed: 0 };
+  }
+  const panelAt = oku().panelAt ?? null;
+  if (panelAt == null || Date.now() - panelAt > OZET_PANEL_MS) return { sent: 0, failed: 0 };
+  const url = new URL('/api/panel/pos/stok/ozet', env.lafmaliyetUrl);
+  url.searchParams.set('sube', String(k.govde.sube));
+  const deneme = row.attempts + 1;
+  let s: BildirimSonucu;
+  try {
+    const res = await signedFetch(env.lafmaliyetToken, 'POST', url, k.govde, stokBelgeZamanlama.gonderSuresiMs);
+    s = stokBildirimYaniti(res.status, res.json, res.headers, deneme);
+  } catch (e) {
+    // Zaman aşımında panel yazmış olabilir: aynı anahtarla yeniden denenir, panel tekrar der
+    s = { ok: false, metin: networkErrorText(e), bekle: stokBelgeZamanlama.bildirimBekleme(deneme) };
+  }
+  const now = Date.now();
+  const fx = new Effects();
+  const yazildi = tx((t) => {
+    const simdiki = t.select({ id: schema.outbox.id }).from(schema.outbox).where(eq(schema.outbox.id, row.id)).get();
+    if (!simdiki) return false;
+    if (s.ok) {
+      t.update(schema.outbox).set({ sentAt: now, attempts: deneme, lastError: null }).where(eq(schema.outbox.id, row.id)).run();
+      return true;
+    }
+    t.update(schema.outbox)
+      .set({ attempts: deneme, lastError: s.metin, nextAttemptAt: now + s.bekle, response: s.dusur ? { dusuruldu: s.dusur } : s.kalici ? { reddedildi: true } : null })
+      .where(eq(schema.outbox.id, row.id))
+      .run();
+    if (s.kalici) {
+      const saat = /\(alan: an\)/.test(s.metin) ? '; kasanın saati Asil yönetim panelininkinden ileri görünüyor, saati denetleyin' : '';
+      fx.audit(t, {
+        action: 'stok.bildirim_reddedildi',
+        severity: 'uyari',
+        entity: 'stok_ozet',
+        entityId: k.govde.neden,
+        message: `Stok özeti (${OZET_NEDEN_METNI[k.govde.neden] ?? k.govde.neden}) Asil yönetim paneline gitmedi: ${s.metin}${saat}. Sonraki özet bunun yerine gider`,
+        data: { yol: OZET_TURU, neden: k.govde.neden, urun: k.ozet?.urun ?? null },
+      });
+    }
+    return true;
+  });
+  fx.flush();
+  console.info(`[stok belgesi] bildirim=ozet neden=${k.govde.neden} sonuc=${!yazildi ? 'yerine_yenisi' : s.ok ? 'ok' : s.kalici ? 'ret' : 'bekliyor'}`);
+  return s.ok ? { sent: 1, failed: 0 } : { sent: 0, failed: 1 };
+}
+
+/**
+ * Olay gönderiminin 200 yanıtındaki sayılar (`{ ok, simdi, yazilan, yinelenen }`). Sayılar okunamazsa gönderim bütünüyle yazılmış
+ * sayılır (eski panel ya da bozuk yanıt; yanlış "denetleyin" uyarısı verilmez)
+ */
+function olayYaniti(json: unknown, gonderilen: number): { yazilan: number; yinelenen: number } {
+  const o = json && typeof json === 'object' ? (json as { yazilan?: unknown; yinelenen?: unknown }) : {};
+  const sayi = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+  const yazilan = sayi(o.yazilan);
+  const yinelenen = sayi(o.yinelenen);
+  return yazilan == null || yinelenen == null ? { yazilan: gonderilen, yinelenen: 0 } : { yazilan, yinelenen };
+}
+
+/** Bir gönderimde en çok bu kadar olay (sözleşme: 200 olay ve 64 KB; uzun kod ve adla 100 olay 40 KB'ın altında) */
+const OLAY_GONDERIM_EN_COK = 100;
+
+/**
+ * Bekleyen okutmalar (KP-55a): belge başına, eskisi önce, en çok 100 olaylık gövdelerle. Belgenin en eski bekleyen olayının
+ * vakti gelmediyse belge beklemeye devam eder (sıra bozulmaz). Başarısız gövdenin sonucu belgenin kalan olaylarına da
+ * yazılır: hepsi birlikte bekler ya da düşer (`belge_kapali`)
+ */
+async function olaylariGonder(): Promise<{ sent: number; failed: number }> {
+  let sent = 0;
+  let failed = 0;
+  // Deneme modunda okutma gönderilmez. Deneme açılmadan önce okutulanlar gerçek okutmadır: düşürülmez, kuyrukta bekler ve
+  // deneme kapanınca gider (belge o arada kapandıysa panel `belge_kapali` der, "yazılmadı" olur)
+  if (trainingMode()) return { sent, failed };
+  const now = Date.now();
+  const rows = db
+    .select()
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), eq(schema.outbox.kind, OLAY_TURU), isNull(schema.outbox.sentAt), isNull(schema.outbox.response)))
+    .orderBy(asc(schema.outbox.id))
+    .limit(1000)
+    .all();
+  const gruplar = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (!olayKaydiMi(r.payload)) {
+      db.update(schema.outbox).set({ lastError: 'Kayıt okunamadı', nextAttemptAt: now + PARK_MS, response: { reddedildi: true } }).where(eq(schema.outbox.id, r.id)).run();
+      continue;
+    }
+    const b = r.payload.baglam;
+    const anahtar = `${b.belge}|${b.v}|${b.sube}|${b.kasa}`;
+    const g = gruplar.get(anahtar);
+    if (g) g.push(r);
+    else gruplar.set(anahtar, [r]);
+  }
+  for (const g of gruplar.values()) {
+    if (g[0]!.nextAttemptAt > now) continue;
+    for (let i = 0; i < g.length; i += OLAY_GONDERIM_EN_COK) {
+      const parca = g.slice(i, i + OLAY_GONDERIM_EN_COK);
+      const b = (parca[0]!.payload as OlayKaydi).baglam;
+      const url = new URL('/api/panel/pos/stok/belge/olaylar', env.lafmaliyetUrl);
+      url.searchParams.set('sube', b.sube);
+      const deneme = parca[0]!.attempts + 1;
+      let s: BildirimSonucu | { ok: true; olay: { yazilan: number; yinelenen: number } };
+      let govdeAni = '';
+      try {
+        // Gövde her denemede kurulur: `gonderim` kuyrukta beklemeyi saymasın (sözleşme › Bildirimler)
+        govdeAni = new Date().toISOString();
+        const govde = { v: b.v, sube: b.sube, kasa: b.kasa, belge: b.belge, gonderim: govdeAni, olaylar: parca.map((r) => (r.payload as OlayKaydi).olay) };
+        const res = await signedFetch(env.lafmaliyetToken, 'POST', url, govde, stokBelgeZamanlama.gonderSuresiMs);
+        const y = stokBildirimYaniti(res.status, res.json, res.headers, deneme);
+        s = y.ok ? { ...y, olay: olayYaniti(res.json, parca.length) } : y;
+      } catch (e) {
+        // Zaman aşımında panel yazmış olabilir: aynı olay kimlikleriyle yeniden denenir, panel yinelenen der
+        s = { ok: false, metin: networkErrorText(e), bekle: stokBelgeZamanlama.bildirimBekleme(deneme) };
+      }
+      const t1 = Date.now();
+      if (s.ok) {
+        // Panel olay başına reddi (adetle sayılmayan ürün, çok yüksek toplam, bulunamayan geri alma) 200 içinde sayıyla bildirir:
+        // yazılan ve yinelenen gönderilenden azsa gönderimin kayıtları "panelde denetleyin" olur, denetim kaydına yazılır
+        const eksik = s.ok && 'olay' in s ? Math.max(0, parca.length - s.olay.yazilan - s.olay.yinelenen) : 0;
+        const fx = new Effects();
+        tx((t) => {
+          t.update(schema.outbox)
+            .set({ sentAt: t1, attempts: deneme, lastError: null, response: eksik ? { eksik, gonderim: govdeAni } : null })
+            .where(inArray(schema.outbox.id, parca.map((r) => r.id)))
+            .run();
+          if (eksik) {
+            fx.audit(t, {
+              action: 'stok.okutma_eksik',
+              severity: 'uyari',
+              entity: 'stok_belge',
+              entityId: String(b.belge),
+              message: `Mal kabul #${b.belge}: Asil yönetim paneli kasadan gönderilen ${parca.length} okutmanın ${eksik} tanesini yazmadı (adetle sayılmayan ürün, çok yüksek toplam ya da bulunamayan geri alma olabilir); panelde belgeyi denetleyin`,
+              data: { belge: b.belge, olay: parca.length, eksik, yol: OLAY_TURU },
+            });
+          }
+        });
+        fx.flush();
+        sent += parca.length;
+        console.info(`[stok belgesi] bildirim=olaylar belge=${b.belge} olay=${parca.length} sonuc=ok${eksik ? ` eksik=${eksik}` : ''}`);
+        continue;
+      }
+      const kalan = g.slice(i);
+      const fx = new Effects();
+      tx((t) => {
+        t.update(schema.outbox)
+          .set({ attempts: deneme, lastError: s.metin, nextAttemptAt: t1 + s.bekle, response: s.dusur ? { dusuruldu: s.dusur } : s.kalici ? { reddedildi: true } : null })
+          .where(inArray(schema.outbox.id, kalan.map((r) => r.id)))
+          .run();
+        if (s.kalici || s.dusur) {
+          fx.audit(t, {
+            action: s.kalici ? 'stok.bildirim_reddedildi' : s.dusur === 'baska_kasa' ? 'stok.baska_kasa' : 'stok.okutma_dusuruldu',
+            severity: 'uyari',
+            entity: 'stok_belge',
+            entityId: String(b.belge),
+            message: `Mal kabul #${b.belge} için kasadan okutulan ${kalan.length} olay Asil yönetim paneline yazılmadı: ${s.metin}`,
+            data: { belge: b.belge, olay: kalan.length, yol: OLAY_TURU, ...(s.dusur ? { neden: s.dusur } : {}) },
+          });
+        }
+      });
+      fx.flush();
+      failed += kalan.length;
+      console.info(`[stok belgesi] bildirim=olaylar belge=${b.belge} olay=${kalan.length} sonuc=${s.dusur ? `dusuruldu:${s.dusur}` : s.kalici ? 'ret' : 'bekliyor'}`);
+      break;
+    }
+  }
   return { sent, failed };
 }

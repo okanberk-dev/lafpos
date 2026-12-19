@@ -7,7 +7,7 @@ import { ALL_PERMISSIONS, effectivePermissions, ROLE_DEFAULTS } from '@shared/pe
 import { ekAcik, ekranAcik, ekYetkileriniSuz, PROFIL_EKRANLARI, yetkiAcik, yetkiSayaci } from '@shared/profil-ekranlari';
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import { addDays, businessDate } from '@shared/time';
-import type { BootstrapDTO, IadeAramaSatiri, IadeBelgesiDTO, IadeSiparisDTO, OrderDTO, ZSummary } from '@shared/types';
+import type { BootstrapDTO, IadeAramaSatiri, IadeBelgesiDTO, IadeBugunSatiri, IadeSiparisDTO, OrderDTO, ZSummary } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
@@ -358,6 +358,53 @@ describe('mağaza kasasında günler arası iade', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('bugünün fişi (KS14): aramada "bulunamadı" yerine ayrı listede (Siparişler › kapananlara); yazma yine 409, eşleşmeyince yanıt eskisi gibi', async () => {
+    type Yanit = { rows: IadeAramaSatiri[]; todayRows?: IadeBugunSatiri[] };
+    // Ödemeleri görebilen kullanıcı (kasa rakamları açık); kör kasiyerin yanıtı aşağıda
+    const ara = async (body: Record<string, unknown>) => (await h.call<Yanit>('mudur', 'POST', '/iade/ara', body)).json;
+    // Bugünün nakit ve kodlu kart satışı; açık satış ve sitede ödenmiş satış listeye girmez
+    const g = await satis([[ids.havlu, 1]]);
+    const k = await satis([[ids.defter, 2]], async (o) => {
+      await h.ok('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: ids.kart, amount: o.total, reference: 'BUGUN55' });
+    });
+    const acik = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+    await h.ok('kasa', 'POST', `/orders/${acik.id}/items`, { items: [{ productId: ids.defter, qty: 1 }] });
+    const online = await satis([[ids.defter, 1]]);
+    client.db.update(client.schema.orders).set({ source: 'laffogato', extPaid: true }).where(eq(client.schema.orders.id, online.id)).run();
+
+    const noIle = await ara({ q: String(g.no) });
+    expect(noIle.rows.map((r) => r.orderId)).not.toContain(g.id);
+    expect(noIle.todayRows).toEqual([{ orderId: g.id, orderNo: g.no, closedAt: g.closedAt, total: g.total, payments: [{ name: g.payments[0]!.methodName, amount: g.total, reference: null }] }]);
+    // "#" ile de; işlem koduyla (küçük harf, baştan)
+    expect((await ara({ q: `#${g.no}` })).todayRows?.map((r) => r.orderId)).toEqual([g.id]);
+    const kodla = await ara({ q: 'bugun5' });
+    expect(kodla.rows).toEqual([]);
+    expect(kodla.todayRows?.map((r) => [r.orderId, r.payments.map((p) => p.reference)])).toEqual([[k.id, ['BUGUN55']]]);
+    // Açık ve online satış yok
+    expect((await ara({ q: String(acik.no) })).todayRows?.map((r) => r.orderId) ?? []).not.toContain(acik.id);
+    expect((await ara({ q: String(online.no) })).todayRows?.map((r) => r.orderId) ?? []).not.toContain(online.id);
+    // Süzgeçler: tarih aralığı bugünü dışarıda bırakırsa ya da tutar tutmazsa yok; aramasız (yalnız süzgeç) liste yok
+    expect('todayRows' in (await ara({ q: String(g.no), to: addDays(bugun, -1) }))).toBe(false);
+    expect('todayRows' in (await ara({ q: String(g.no), min: g.total + 100 }))).toBe(false);
+    expect((await ara({ q: String(g.no), from: bugun, to: bugun, min: g.total, max: g.total })).todayRows?.map((r) => r.orderId)).toEqual([g.id]);
+    expect('todayRows' in (await ara({ from: addDays(bugun, -5) }))).toBe(false);
+    // Kör kasa (AGENTS kural 3): kasa rakamlarını görmeyen kasiyere bugünün fişi ödemesiz gelir; numarayla tek tek arayıp
+    // günün nakit satışlarını toplayamasın (Kapanan listesi `methods: []`, döküm `paymentsHidden` ile aynı)
+    const kor = async (body: Record<string, unknown>) => (await h.call<Yanit>('kasa', 'POST', '/iade/ara', body)).json;
+    expect((await h.ok<{ paymentsHidden: boolean }>('kasa', 'GET', `/history/orders/${g.id}`)).paymentsHidden).toBe(true);
+    expect((await kor({ q: String(g.no) })).todayRows).toEqual([{ orderId: g.id, orderNo: g.no, closedAt: g.closedAt, total: g.total, payments: [] }]);
+    expect((await kor({ q: 'bugun5' })).todayRows?.map((r) => [r.orderId, r.payments])).toEqual([[k.id, []]]);
+    // Eşleşen bugünkü fiş yoksa yanıt eskisiyle aynı: yalnız `rows`
+    const yok = await h.call('kasa', 'POST', '/iade/ara', { q: 'YOK999' });
+    expect(JSON.stringify(yok.json)).toBe('{"rows":[]}');
+    // Yazma ve döküm yine 409 `iade_bugun`
+    const yaz = await h.call<{ code: string }>('kasa', 'POST', '/iade', { orderId: g.id, lines: [{ itemId: g.items[0]!.id, qty: 1 }], reason: 'vazgecti', payments: [{ methodId: ids.nakit, amount: g.total }], approverPin: PINS.mudur });
+    expect([yaz.status, yaz.json.code]).toEqual([409, 'iade_bugun']);
+    // Açık ve online satış sonraki testleri etkilemesin (online siparişli gün silinmez)
+    await h.ok('mudur', 'POST', `/orders/${acik.id}/cancel`, { reason: 'Test' });
+    client.db.update(client.schema.orders).set({ source: 'pos', extPaid: false }).where(eq(client.schema.orders.id, online.id)).run();
+  });
+
   it('döküm: kalemin net payı (indirim dağıtılmış), ikram ve iptal kalem kapalı, yollar ve sınırları', async () => {
     const d = await dokum(fis.a.id);
     expect(d.late).toBe(false);
@@ -400,6 +447,8 @@ describe('mağaza kasasında günler arası iade', () => {
 
   it('kısmi iade: aynı kalem iki kez, satılanı aşamaz; tutar son iadede kapanır; stok satılabilir ve hasarlı; denetime yazılır', async () => {
     const x0 = await xOzet();
+    // İadesiz günde patron panelinin canlı özetinde iade alanı yok (KS24: özet aynı kalır)
+    expect(await h.ok('patron', 'GET', '/reports/patron')).not.toHaveProperty('iadeler');
     const b0 = { n: bakiye(ids.nevresim), d: bakiye(ids.defter) };
     const d = await dokum(fis.a.id);
     const nev = satir(d, ids.nevresim);
@@ -588,11 +637,26 @@ describe('mağaza kasasında günler arası iade', () => {
     const belge = await h.ok<IadeBelgesiDTO>('kasa', 'GET', `/iade/${bugunku.rows[4]!.id}`);
     expect(belge.buyerName).toBe('Wanjiru');
 
+    // Patron paneli ve Uzaktan'ın canlı özeti (KS24, KP-11/6): önceki gün iadeleri ayrı alan, ciro değişmez
+    type Canli = { netSales: number; iadeler?: { count: number; total: number }; lastClose?: { iadeler?: unknown } | null };
+    const iadeToplami = bugunku.rows.reduce((a, r) => a + r.total, 0);
+    const canli = await h.ok<Canli>('patron', 'GET', '/reports/patron');
+    expect(canli.iadeler).toEqual({ count: 5, total: iadeToplami });
+    expect(canli.netSales).toBe((await xOzet()).netSales);
+    const { buildSnapshot, lastCloseCard } = await import('../server/sync/cloud');
+    expect((buildSnapshot().patron as Canli).iadeler).toEqual({ count: 5, total: iadeToplami });
+
     const x = await xOzet();
     await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: x.expectedCash });
     await new Promise((r) => setTimeout(r, 200));
     const z2 = await h.ok<{ summary: ZSummary; lafmaliyet: Record<string, unknown> }>('patron', 'GET', `/cash/days/${ids.gun2}`);
     const blok = z2.summary.oncekiGunIadeleri!;
+    // Uzaktan'ın son gün sonu kartı ve gün kapandıktan sonraki canlı özet: tutar Z'nin bloğuyla eşit
+    expect(lastCloseCard()!.iadeler).toEqual({ count: blok.count, total: blok.total });
+    const kapali = buildSnapshot().patron as Canli;
+    expect(kapali.lastClose!.iadeler).toEqual({ count: 5, total: blok.total });
+    expect(kapali.iadeler).toEqual({ count: 5, total: blok.total });
+    expect(blok.total).toBe(iadeToplami);
     const toplam = bugunku.rows.reduce((a, r) => a + r.total, 0);
     const nakit = bugunku.rows.flatMap((r) => r.payments).filter((p) => p.methodId === ids.nakit).reduce((a, p) => a + p.amount, 0);
     expect(blok).toMatchObject({ count: 5, total: toplam, cash: nakit });

@@ -179,7 +179,8 @@ describe('okuyucu katmanının yeri', () => {
     expect(koruma).toMatch(/if \(!etkin\) return null;/);
     expect(koruma).toMatch(/lazy\(\(\) =>\s+import\('\.\/PinDinleyici'\)/);
     for (const yol of ['src/pages/LoginPage.tsx', 'src/lib/approval.tsx', 'src/lib/okuyucu/PinKorumasi.tsx']) expect(kaynak(yol), yol).not.toMatch(/^import [^\n]*\/(useOkuyucu|algilayici|PinDinleyici)'/m);
-    expect(kaynak('src/lib/okuyucu/PinDinleyici.tsx')).toMatch(/useOkuyucu\(true, onOkutma, PIN_AYARI\)/);
+    // PIN'in dinleyicisi öncelikli: satış ekranının dinleyicisi onay açıkken tuşa dokunmaz (KS18)
+    expect(kaynak('src/lib/okuyucu/PinDinleyici.tsx')).toMatch(/useOkuyucu\(true, onOkutma, PIN_AYARI, true\)/);
   });
   it('yutulan tuş etkinliktir: okuyucu etkinlik olayını yayar, otomatik kilit onu dinler', async () => {
     const { ETKINLIK_OLAYI, KILIT_ETKINLIKLERI } = await import('../src/lib/okuyucu/etkinlik');

@@ -12,6 +12,7 @@ import { ErrorState, Skeleton } from '@/components/ui/misc';
 import { errorMessage, put } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { parcala, useT } from '@/lib/dil';
 import { isVirtualPrinter, PRINTER_CARD_ID, printerQuery, type PrinterView, useTestReceipt } from '@/lib/deneme-fisi';
 import { toast } from '@/lib/toast';
 
@@ -22,6 +23,7 @@ import { toast } from '@/lib/toast';
  * ve X'i ona basar
  */
 export function PrinterCard() {
+  const t = useT();
   const qc = useQueryClient();
   const boot = useBoot();
   // Mağaza ve yurt dışı şubede masa kartı, bar ve yazarkasa yok (KP-12): ipuçları onları anmaz
@@ -60,7 +62,7 @@ export function PrinterCard() {
     try {
       const next = await put<PrinterView>('/admin/yazici', { name });
       qc.setQueryData(['admin', 'yazici'], next);
-      toast.ok(name ? `Fiş yazıcısı: ${name}. Kasa ekranı bir sonraki açılışta buna basar` : 'Fiş yazıcısı kendiliğinden seçilecek');
+      toast.ok(name ? t('ayarlar.yazici.secildiBildirim', { ad: name }) : t('ayarlar.yazici.otomatikBildirim'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -74,20 +76,19 @@ export function PrinterCard() {
     <Card
       id={PRINTER_CARD_ID}
       className="scroll-mt-24"
-      title="Fiş yazıcısı"
-      subtitle="Kablolu (USB) ya da ağdaki yazıcı; fiş, Z ve X önizlemesiz buradan çıkar"
-      actions={d ? <Badge tone={d.effective ? 'success' : 'warning'} dot>{d.effective ? (d.auto ? 'Kendiliğinden seçildi' : 'Seçildi') : 'Seçilmedi'}</Badge> : undefined}
+      title={t('ayarlar.yazici.baslik')}
+      subtitle={t('ayarlar.yazici.altBaslik')}
+      actions={d ? <Badge tone={d.effective ? 'success' : 'warning'} dot>{d.effective ? (d.auto ? t('ayarlar.yazici.otomatik') : t('ayarlar.yazici.secildi')) : t('ayarlar.yazici.secilmedi')}</Badge> : undefined}
     >
       {q.isPending ? (
         <Skeleton className="h-24" />
       ) : q.isError && !d ? (
-        <ErrorState compact title="Yazıcılar alınamadı" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+        <ErrorState compact title={t('ayarlar.yazici.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : d ? (
         <div className="space-y-3 text-sm">
           {!d.reportedAt ? (
             <p className="text-[13px] leading-5 text-[var(--admin-text-mute)]">
-              Kasa bilgisayarındaki yazıcılar kasa ekranı açılırken burada listelenir (masaüstündeki AsilPOS Kasa). Yazıcıyı USB ile takın; Windows sürücüsünü kurduktan sonra kasa
-              ekranını kapatıp açın
+              {t('ayarlar.yazici.bildirimYok')}
             </p>
           ) : (
             <>
@@ -101,17 +102,17 @@ export function PrinterCard() {
                       <span className="min-w-0 flex-1">
                         <span className={cn('block font-medium [overflow-wrap:anywhere]', virtual ? 'text-[var(--admin-text-mute)]' : 'text-[var(--admin-text)]')}>{p.name}</span>
                         <span className="block text-xs text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
-                          {[p.port, p.offline ? 'çevrim dışı' : null, virtual ? 'kâğıda basmaz' : null].filter(Boolean).join(' · ')}
+                          {[p.port, p.offline ? t('ayarlar.yazici.cevrimDisi') : null, virtual ? t('ayarlar.yazici.kagitsiz') : null].filter(Boolean).join(' · ')}
                         </span>
                       </span>
                       {on ? (
                         <span className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--admin-success)]">
-                          <CheckCircle2 aria-hidden="true" className="size-4" /> Fiş buradan
+                          <CheckCircle2 aria-hidden="true" className="size-4" />{` ${t('ayarlar.yazici.buradan')}`}
                         </span>
                       ) : (
                         !virtual && (
                           <Button size="sm" variant="soft" loading={saving === p.name} disabled={!!saving} onClick={() => void choose(p.name)}>
-                            Bunu kullan
+                            {t('ayarlar.yazici.kullan')}
                           </Button>
                         )
                       )}
@@ -120,29 +121,29 @@ export function PrinterCard() {
                 })}
               </ul>
               <p className="text-xs text-[var(--admin-text-mute)]">
-                Son bildirim {fmtDateTime(d.reportedAt)}.{' '}
+                {parcala(t('ayarlar.yazici.sonBildirim'), { zaman: fmtDateTime(d.reportedAt) })}{' '}
                 {d.effective
-                  ? 'Kasa ekranı açılırken bu yazıcı Windows’un varsayılan yazıcısı yapılır.'
+                  ? t('ayarlar.yazici.varsayilan')
                   : real.length
-                    ? 'Birden çok yazıcı var: fişin çıkacağını seçin.'
-                    : 'Kâğıda basan yazıcı yok: yazıcının USB kablosunu ve sürücüsünü kontrol edin.'}
+                    ? t('ayarlar.yazici.birdenCok')
+                    : t('ayarlar.yazici.yok')}
               </p>
             </>
           )}
           <div className="flex flex-wrap gap-2 border-t border-[var(--admin-divider)] pt-3 max-sm:[&>*]:grow">
             <Button icon={<Printer className="size-4" />} loading={test.busy} onClick={() => void test.print(d.effective)}>
-              Deneme fişi yazdır
+              {t('ayarlar.yazici.deneme')}
             </Button>
             {d.chosen && (
               <Button variant="ghost" disabled={!!saving} onClick={() => void choose(null)}>
-                Kendiliğinden seçilsin
+                {t('ayarlar.yazici.otomatikSec')}
               </Button>
             )}
           </div>
           <p className="text-xs text-[var(--admin-text-mute)]">
             {boot.settings.receiptDirect
-              ? 'Doğrudan basmada fiş hangi cihazdan istenirse istensin bu yazıcıdan çıkar; yazıcıya ulaşılamazsa o cihazın yazdırma penceresi açılır'
-              : 'Deneme fişini kasa bilgisayarında basın: telefonda ya da tablette basılırsa o cihazın yazdırma penceresi açılır'}
+              ? t('ayarlar.yazici.dogrudanNot')
+              : t('ayarlar.yazici.denemeNot')}
           </p>
           {/* Ödemeden sonra kendiliğinden çıkanlar: yalnız kasa bilgisayarında ve yazıcı bulunmuşken (yoksa sessizce atlanır) */}
           <div className="space-y-2 border-t border-[var(--admin-divider)] pt-3">
@@ -150,25 +151,25 @@ export function PrinterCard() {
               block
               checked={boot.settings.receiptDirect}
               disabled={savingOpt}
-              onChange={(v) => void setOpt({ receiptDirect: v }, v ? 'Fişler doğrudan yazıcıya gidecek' : 'Fişler tarayıcının yazdırmasıyla basılacak')}
-              label="Fişi doğrudan yazıcıya gönder (yazdırma penceresi açılmaz)"
-              hint={`ağdaki fiş yazıcısına (IP adresli port); ulaşılamazsa fiş tarayıcıdan basılır, kaybolmaz${kapiAcik('masa', profil) ? '. Masa kartları hep tarayıcıdan' : ''}`}
+              onChange={(v) => void setOpt({ receiptDirect: v }, v ? t('ayarlar.yazici.dogrudanAcildi') : t('ayarlar.yazici.dogrudanKapandi'))}
+              label={t('ayarlar.yazici.dogrudan')}
+              hint={t('ayarlar.yazici.dogrudanIpucu', { masa: kapiAcik('masa', profil) ? t('ayarlar.yazici.dogrudanMasa') : '' })}
             />
             <Toggle
               block
               checked={boot.settings.receiptStoreCopy}
               disabled={savingOpt}
-              onChange={(v) => void setOpt({ receiptStoreCopy: v }, v ? 'Ödemeden sonra işyeri nüshası çıkacak' : 'İşyeri nüshası çıkmayacak')}
-              label="Ödeme sonrası işyeri nüshası"
-              hint={`${kapiAcik('mutfak', profil) ? 'bar ve hazırlık için: adisyon no, kalemler ve seçenekler' : 'kalem dökümü: satış no, kalemler'}, toplam, ödeme türleri${kapiAcik('yazarkasa', profil) ? ', yazarkasa fiş no' : ''}`}
+              onChange={(v) => void setOpt({ receiptStoreCopy: v }, v ? t('ayarlar.yazici.isyeriAcildi') : t('ayarlar.yazici.isyeriKapandi'))}
+              label={t('ayarlar.yazici.isyeri')}
+              hint={t('ayarlar.yazici.isyeriIpucu', { dokum: kapiAcik('mutfak', profil) ? t('ayarlar.yazici.isyeriMutfak') : t('ayarlar.yazici.isyeriKalem'), fisNo: kapiAcik('yazarkasa', profil) ? t('ayarlar.yazici.isyeriFisNo') : '' })}
             />
             <Toggle
               block
               checked={boot.settings.receiptInfoSlip}
               disabled={savingOpt}
-              onChange={(v) => void setOpt({ receiptInfoSlip: v }, v ? 'Ödemeden sonra müşteri nüshası çıkacak' : 'Müşteri nüshası çıkmayacak')}
-              label="Ödeme sonrası müşteri nüshası"
-              hint="sipariş numarası çok büyük (çağrı için), kalemler; yazarkasa bağlıyken de basılır, “mali değeri yoktur” yazar"
+              onChange={(v) => void setOpt({ receiptInfoSlip: v }, v ? t('ayarlar.yazici.musteriAcildi') : t('ayarlar.yazici.musteriKapandi'))}
+              label={t('ayarlar.yazici.musteri')}
+              hint={t('ayarlar.yazici.musteriIpucu')}
             />
           </div>
         </div>

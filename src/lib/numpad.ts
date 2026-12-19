@@ -71,6 +71,21 @@ export function numpadKeyOf(e: { key: string; code?: string }, decimal?: boolean
 }
 
 /**
+ * Tutarın tuş takımındaki metni ("Bu tutarı yaz"): tuş takımının kendi biçimiyle, yerelin ayraçlarından bağımsız. Binlik
+ * ayraç yok, ondalık hep "," (`applyNumpadKey` öyle yazar, `groupTyped` gösterirken yerelinkine çevirir, `parseTL` aynı
+ * tutara okur). Kesir 0'da (tam şilin) yalnız tam birim ("5000"); kesirde kesir kadar hane ("5000,00"; kesir 1'de
+ * "1234,5"), kuruştan ince hane yazılmaz. Türk lirasında eski metinle aynı
+ */
+export function tusMetni(k: number): string {
+  const kesir = Math.min(paraKesri(), 2);
+  const birim = 10 ** kesir;
+  const adet = Math.round(Math.abs(k) / 10 ** (2 - kesir));
+  const isaret = k < 0 && adet > 0 ? '-' : '';
+  const tam = Math.floor(adet / birim);
+  return kesir === 0 ? `${isaret}${tam}` : `${isaret}${tam},${String(adet % birim).padStart(kesir, '0')}`;
+}
+
+/**
  * Tuş takımıyla yazılmakta olan tutar (ödeme, açılış nakdi, kasa hareketi). Değer henüz kuruş değil, kasiyerin yazdığı
  * metindir ("1250,5"); bu yüzden tl() yerine yalnız gösterim: tam kısım binlik noktayla ("1.250,5"), ₺ başta, sönük ve
  * küçük (uygulamanın geri kalanındaki "₺1.250" sırası). Boşsa "0". Metinde kalan ana sıra noktası ondalık adayıdır

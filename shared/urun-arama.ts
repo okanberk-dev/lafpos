@@ -65,7 +65,11 @@ export interface SearchItem {
 
 const hay = (p: SearchItem) => fold(`${p.name} ${p.shortName ?? ''} ${p.barcode ?? ''}`);
 
-function variants(q: string): string[] {
+/**
+ * Sorgunun biçimleri: katlanmış sorgu (ilk) ve Türkçe ↔ İngilizce karşılıkla değiştirilmiş halleri. Kasa ekranının araması
+ * ve sunucu araması (server/services/urun-katalogu.ts `urunAra`) aynı işlevi kullanır
+ */
+export function variants(q: string): string[] {
   const k = fold(q.trim());
   const out = new Set([k]);
   for (const [tr, en] of PAIRS) {
@@ -118,6 +122,41 @@ function near(w: string, t: string): boolean {
   return distance(w, t.slice(0, w.length), max) <= max;
 }
 
+/** Kesin sonuç bundan azsa benzerler (yazım hatası) aranır */
+export const BENZER_ESIGI = 3;
+/** En çok bu kadar benzer */
+export const BENZER_EN_COK = 8;
+
+/** Benzer aramanın sözcükleri: katlanmış sorgunun en az üç harfli sözcükleri (yoksa benzer aranmaz) */
+export function similarWords(q: string): string[] {
+  return fold(q.trim()).split(' ').filter((w) => w.length >= 3);
+}
+
+/** Katlanmış metnin sözcükleri */
+export function similarTokens(text: string): string[] {
+  return text.split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+/** Karşılık sözcüğü bu kadar ya da daha kısaysa adın bir sözcüğüyle aynen eşleşmeli ("bal" "Lip balm"ı, "tea" "Teal"i bulmaz) */
+export const KARSILIK_AYNEN = 3;
+
+/**
+ * Sunucu aramasının Türkçe ↔ İngilizce karşılık eşleşmesi (`variants` sorgunun karşılıkla değiştirilmiş hali, `sozcukler`
+ * ürünün adı ve kısa adının `similarTokens`'ı). Karşılığın her sözcüğü adın bir sözcüğünün BAŞINDA olmalı; üç ve daha az
+ * harfli sözcük yalnız aynen. Stok kodu, grup kodu, barkod ve nitelik değerlerinde karşılık aranmaz (KS31 incelemesi:
+ * alt dize olarak arandığında "water" → "su" "Casual shirt", "Tissue box", "Samsung"; "honey" → "bal" "Basketball" ve
+ * "Lip balm"; "coffee" → "kahve" rengi Kahverengi olan her ürünü getiriyordu)
+ */
+export function karsilikEslesir(v: string, sozcukler: string[]): boolean {
+  const ws = similarTokens(v);
+  return ws.length > 0 && ws.every((w) => sozcukler.some((t) => (w.length <= KARSILIK_AYNEN ? t === w : t.startsWith(w))));
+}
+
+/** Sorgunun her sözcüğü metnin bir sözcüğünün başına yazım hatasıyla yakın mı (`similarWords`, `similarTokens`) */
+export function similarTo(words: string[], tokens: string[]): boolean {
+  return words.length > 0 && words.every((w) => tokens.some((t) => near(w, t)));
+}
+
 /** Kesin eşleşmeler (ad, kısa ad, barkod, karşılıklar) ve yetmezse benzerler (yazım hatası) */
 export function searchProducts<T extends SearchItem>(items: T[], q: string, limit = 60): { exact: T[]; similar: T[] } {
   const vs = variants(q);
@@ -136,13 +175,8 @@ export function searchProducts<T extends SearchItem>(items: T[], q: string, limi
         return true;
       });
   const exact = once(items.filter((p) => vs.some((v) => hay(p).includes(v)))).slice(0, limit);
-  if (exact.length >= 3) return { exact, similar: [] };
-  const words = vs[0].split(' ').filter((w) => w.length >= 3);
-  const similar = once(
-    items.filter((p) => {
-      const tokens = hay(p).split(/[^a-z0-9]+/).filter(Boolean);
-      return words.length > 0 && words.every((w) => tokens.some((t) => near(w, t)));
-    }),
-  ).slice(0, 8);
+  if (exact.length >= BENZER_ESIGI) return { exact, similar: [] };
+  const words = similarWords(vs[0]);
+  const similar = once(items.filter((p) => similarTo(words, similarTokens(hay(p))))).slice(0, BENZER_EN_COK);
   return { exact, similar };
 }
