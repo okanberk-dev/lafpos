@@ -366,11 +366,11 @@ describe('kayıt sırasının dayanağı', () => {
   });
 
   it('siparişi silen tek yol deneme silmesi ve her silmenin ardından sıra daraltılır (defter yalnız sıraya bakar)', () => {
-    const kod = ['server', 'shared', 'scripts', 'demo', 'api', 'src'].flatMap((d) => dosyalar(d, /\.(ts|tsx|mjs|js|cjs)$/));
-    const silen = kod.filter((f) => {
-      const s = readFileSync(join(KOK, f), 'utf8');
-      return /\.delete\(\s*schema\.orders\s*\)/.test(s) || /delete\s+from\s+[`"']?orders\b/i.test(s) || (/\bO = schema\.orders\b/.test(s) && /\.delete\(\s*O\s*\)/.test(s));
-    });
+    // Kod ve göç dosyaları (drizzle/*.sql ve kodun yanındaki .sql); takma adla silme de sayılır (inceleme: `const X =
+    // schema.orders; .delete(X)`, `const { orders } = schema`, `import { orders as X } from '…/db/schema'`)
+    const kod = ['server', 'shared', 'scripts', 'demo', 'api', 'src', 'drizzle'].flatMap((d) => dosyalar(d, /\.(ts|tsx|mjs|js|cjs|sql)$/));
+    expect(kod.filter((f) => f.endsWith('.sql')).length).toBeGreaterThan(30);
+    const silen = kod.filter((f) => siparisSiler(readFileSync(join(KOK, f), 'utf8')));
     expect(silen).toEqual([join('server', 'services', 'deneme.ts')]);
     const deneme = readFileSync(join(KOK, 'server/services/deneme.ts'), 'utf8');
     const silme = [...deneme.matchAll(/\.delete\(\s*(?:schema\.orders|O)\s*\)/g)].map((m) => m.index!);
@@ -379,5 +379,45 @@ describe('kayıt sırasının dayanağı', () => {
     expect(daralt.length).toBe(silme.length);
     // Her silmenin hemen ardından (aynı işlevde, sonraki silmeden önce) bir daraltma
     silme.forEach((i, n) => expect(daralt[n]! > i && (silme[n + 1] == null || daralt[n]! < silme[n + 1]!)).toBe(true));
+  });
+});
+
+/** orders tablosunun adları: `schema.orders` ve dosyadaki takma adları (değişken, yapı çözme, içe aktarma) */
+function ordersAdlari(s: string): string[] {
+  const adlar = new Set(['schema\\.orders']);
+  for (const m of s.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*schema\.orders(?![\w$])/g)) adlar.add(m[1]!);
+  const ekle = (govde: string, ayrac: RegExp) => {
+    for (const parca of govde.split(',')) {
+      const [ad, takma] = parca.split(ayrac).map((x) => x.trim());
+      if (ad === 'orders') adlar.add(takma || 'orders');
+    }
+  };
+  for (const m of s.matchAll(/\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*schema(?![\w$.])/g)) ekle(m[1]!, /:/);
+  for (const m of s.matchAll(/\bimport\s*(?:type\s+)?\{([^}]*)\}\s*from\s*['"][^'"]*db\/schema['"]/g)) ekle(m[1]!.replace(/\btype\s+/g, ''), /\s+as\s+/);
+  return [...adlar].map((a) => (a.startsWith('schema') ? a : a.replace(/\$/g, '\\$')));
+}
+
+/** Metin siparişi siliyor mu: `.delete(<orders adı>)` ya da ham SQL'de / göçte `DELETE FROM orders` */
+function siparisSiler(s: string): boolean {
+  if (/delete\s+from\s+[`"'\[]?orders\b/i.test(s)) return true;
+  return new RegExp(`\\.delete\\(\\s*(?:${ordersAdlari(s).join('|')})\\s*\\)`).test(s);
+}
+
+describe('silme denetiminin kendisi (yanlış alarmsız)', () => {
+  it('takma adla, yapı çözmeyle, içe aktarmayla ve SQL ile silmeyi yakalar; başka tabloyu ve okumayı saymaz', () => {
+    expect(siparisSiler('db.delete(schema.orders).run()')).toBe(true);
+    expect(siparisSiler('const X = schema.orders;\nt.delete(X).where(eq(X.id, id)).run();')).toBe(true);
+    expect(siparisSiler('const { orders, orderItems } = schema;\ndb.delete(orders).run();')).toBe(true);
+    expect(siparisSiler('const { orders: S } = schema;\ndb.delete( S ).run();')).toBe(true);
+    expect(siparisSiler("import { orders as Sip } from '../db/schema';\ndb.delete(Sip).run();")).toBe(true);
+    expect(siparisSiler('DELETE FROM orders WHERE id = 1;')).toBe(true);
+    expect(siparisSiler('delete from `orders`;')).toBe(true);
+    expect(siparisSiler('DELETE FROM "orders";')).toBe(true);
+    // Yanlış alarm yok
+    expect(siparisSiler('db.delete(schema.orderItems).run(); db.delete(schema.ordersArchive).run();')).toBe(false);
+    expect(siparisSiler('const O = schema.orders;\ndb.select().from(O).all(); db.delete(Other).run();')).toBe(false);
+    expect(siparisSiler('const { orders } = schema;\ndb.select().from(orders).all();')).toBe(false);
+    expect(siparisSiler('DELETE FROM order_items; DELETE FROM orders_fts;')).toBe(false);
+    expect(siparisSiler('const Ox = schema.ordersX; db.delete(Ox).run();')).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OrderItemDTO } from '@shared/types';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adetOku, birlesecekSatir, gorunenSatirlar, satirTutari, secilebilirEslesenler, urunAdedi } from '../src/pages/order/perakende/satir';
+import { adetOku, aramaBolumleri, birlesecekSatir, enterUrunu, gorunenSatirlar, satirTutari, secilebilirEslesenler, urunAdedi } from '../src/pages/order/perakende/satir';
 
 /**
  * Mağazanın satış ekranının satır kuralları (KP-15a): aynı ürünün yeniden okutulmasında adedi artacak satır sunucunun
@@ -83,5 +83,39 @@ describe('okutma sessizce düşmez (inceleme düzeltmesi)', () => {
     expect(src).toMatch(/if \(kodlar\.length\) setTimeout\(\(\) => dustu\(kodlar\.length\), 0\);/);
     expect(src).toMatch(/toast\.warn\(t\('perakende\.devirDustu', \{ n \}\)\)/);
     expect(src).toMatch(/setTimeout\(devirAcik, GECIS_MS \+ 50\)/);
+  });
+});
+
+describe('arama kutusunda Enter yalnız kesin sonucu ekler (KS31 incelemesi)', () => {
+  const a = { id: 'a', name: 'Bal kavanozu' };
+  const b = { id: 'b', name: 'Honey jar' };
+  const c = { id: 'c', name: 'Basketball' };
+  it('yanıt kesin sonuçlar ve benzerler olarak ayrılır; `similarFrom` yoksa hepsi kesin', () => {
+    expect(aramaBolumleri({ products: [a, b, c], similarFrom: 1 })).toEqual({ kesin: [a], benzer: [b, c] });
+    expect(aramaBolumleri({ products: [a, b], similarFrom: 2 })).toEqual({ kesin: [a, b], benzer: [] });
+    expect(aramaBolumleri({ products: [b, c], similarFrom: 0 })).toEqual({ kesin: [], benzer: [b, c] });
+    expect(aramaBolumleri({ products: [a, b] })).toEqual({ kesin: [a, b], benzer: [] });
+    expect(aramaBolumleri({ products: [], similarFrom: 0 })).toEqual({ kesin: [], benzer: [] });
+    // Sınır dışı değer listeyi bozmaz
+    expect(aramaBolumleri({ products: [a], similarFrom: 5 })).toEqual({ kesin: [a], benzer: [] });
+    expect(aramaBolumleri({ products: [a], similarFrom: -1 })).toEqual({ kesin: [], benzer: [a] });
+  });
+  it('kesin sonuç yokken Enter hiçbir şey eklemez; varken seçili kesin sonucu (ilki) ekler', () => {
+    const yalnizBenzer = aramaBolumleri({ products: [b, c], similarFrom: 0 });
+    expect(enterUrunu(yalnizBenzer.kesin, 0)).toBeNull();
+    expect(enterUrunu(yalnizBenzer.kesin, 1)).toBeNull();
+    const karisik = aramaBolumleri({ products: [a, b, c], similarFrom: 1 });
+    expect(enterUrunu(karisik.kesin, 0)).toBe(a);
+    // Seçim kesin sonuçların dışına taşamaz: benzer Enter'la eklenmez
+    expect(enterUrunu(karisik.kesin, 1)).toBeNull();
+  });
+  it('ekran Enter ve ok tuşlarında yalnız kesin sonuçlara bakar; benzerler "Benzer" başlığıyla, dokunarak seçilir', () => {
+    const src = readFileSync(join(__dirname, '../src/pages/order/perakende/PerakendeSatis.tsx'), 'utf8');
+    const tus = src.slice(src.indexOf('onKeyDown={(e) => {', src.indexOf('ref={aramaRef}')), src.indexOf('{aramaAcik && ('));
+    expect(tus).toMatch(/const liste = sonuc && sonuc\.q === ara\.trim\(\) \? aramaBolumleri\(sonuc\)\.kesin : \[\];/);
+    expect(tus).toMatch(/const p = enterUrunu\(liste, secili\);\s*if \(p\) sec\(p\);/);
+    expect(tus).not.toMatch(/sonuc\.products/);
+    expect(src).toMatch(/\{t\('perakende\.benzer'\)\}/);
+    expect(src).toMatch(/benzer\.map\(\(p\) => sonucSatiri\(p, false\)\)/);
   });
 });
