@@ -1684,7 +1684,12 @@ AsilPOS'ta alanlar yoktur. Tutarlar TL, iki ondalık; kişi adı ve kimliği git
   tahsilatı) ödeme türüne göre, en çok 200 satır. Hep gider (`[]`). Kart satırlarının toplamı `z.cardCollections`; nakit
   tahsilat `z.cashIn`'in içindedir. Müşteri adı ve kimliği gitmez. Aynı gün iptal edilen tahsilat (KS33; iptal ucu
   yalnız mağazada, `POST /api/cash/collections/:id/void`) burada ve `z`'de yoktur (tahsilat hiç olmamış gibi);
-  `refunds[]`'ta ödeme iptali olarak, nedeniyle gider.
+  `refunds[]`'ta ödeme iptali olarak, nedeniyle gider. "Aynı gün" açık gündür: Z'si alınıp panele gitmiş gün yeniden
+  açılırsa (`POST /api/cash/days/:id/reopen`, yetkili onayıyla) o günün tahsilatı yine iptal edilir; gün yeniden
+  kapanınca gövde yeniden açmanın düzeltmesiyle (`correction: { kind: "reopen" }`) öncekinin yerine gider, `collections`,
+  `refunds`, `z` ve kart tabanı iptali taşır (bilerek: yeniden açma yetkili bir işlem ve gün yeniden açık). Bilinen
+  sınırlama: `refunds[]`'ta satırın tahsilat iptali mi ödeme iptali mi olduğunu gösteren alan yok; panel tahsilat
+  iptalini "N ödeme iptali" sayısına katar (panel bu satırları yalnız gösterir, hesaba katmaz).
 - `shiftCounts[]`: `{ at, counted, expected, diff, confirmed }`, günün vardiya sayımları sırayla, en çok 50 (`diff`
   işaretli; gün başından birikir). Hep gider (`[]`). Sayan ve devralan gitmez.
 - `discountLines[]`: `{ scope: "order" | "item", posName, type: "percent" | "amount", value, amount, reason }`,

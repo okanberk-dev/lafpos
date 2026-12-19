@@ -24,7 +24,7 @@ import { POS_YENIDEN_BASLAT, posIletisiBol } from '@shared/pos-yonlendirme';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { newRequestId } from '@/lib/requestId';
+import { denemeBirakilir, newRequestId } from '@/lib/requestId';
 import { onLive } from '@/lib/live';
 import { BillReceipt, type FisOdemesi, printNow } from '@/lib/print';
 import { toast } from '@/lib/toast';
@@ -471,7 +471,7 @@ export function PaymentModal({
         }
       } catch (e) {
         // Kimlik başka bir ödemeye (ya da iptal edilen ödemeye) ait: sonraki basış yeni deneme olur
-        if (e instanceof ApiError && (e.code === 'request_reused' || e.code === 'request_refunded')) attempt.current = null;
+        if (e instanceof ApiError && denemeBirakilir(e.code)) attempt.current = null;
         if (e instanceof ApiError && e.code === 'reference_taken') {
           // "Kodu düzelt": ödeme yazılmadı, bildirim çıkmaz; kod alanı odakta
           requestAnimationFrame(() => refInput.current?.focus());
