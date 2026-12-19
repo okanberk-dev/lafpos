@@ -307,7 +307,7 @@ describe('bileşenler', () => {
     expect(renderToStaticMarkup(createElement(DilSecimi))).toContain('aria-label="Language"');
   });
 
-  it('giriş ekranında ve kasanın Araçlar çekmecesinde dil seçimi var; AsilPOS Uzaktan Türkçe kalır', async () => {
+  it('giriş ekranında ve kasanın Araçlar çekmecesinde dil seçimi var; AsilPOS Uzaktan\'da yok (dil seçili şubeden)', async () => {
     expect(read('src/pages/LoginPage.tsx')).toContain('<DilSecimi');
     const shell = read('src/components/AppShell.tsx');
     expect(shell).toContain('{!REMOTE && dilRow}');
