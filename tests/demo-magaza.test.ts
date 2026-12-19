@@ -34,7 +34,7 @@ describe('mağaza demosu: kurulum', () => {
   });
 
   it('ödeme türleri profilden; kafenin menüsü yok, mağazanın kataloğu barkodlu', () => {
-    expect(boot.paymentMethods.filter((m) => m.active !== false).map((m) => m.name)).toEqual(['Cash', 'Card', 'M-Pesa']);
+    expect(boot.paymentMethods.map((m) => m.name)).toEqual(['Cash', 'Card', 'M-Pesa']);
     const urunler = boot.products.filter((p) => p.active !== false);
     expect(urunler).toHaveLength(13);
     expect(urunler.some((p) => p.name === 'Latte' || p.name === 'Türk Kahvesi')).toBe(false);
