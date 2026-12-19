@@ -966,6 +966,19 @@ describe('sözleşme uyumu: panelin liste örneği', () => {
   });
 });
 
+describe('sözleşme uyumu: §4l koddakiyle aynı (panelin kopyası docs/MAGAZA-STOK-SOZLESME.md bayt bayt aynı tutulur)', () => {
+  it('çıkışın neden listesi, bugünkü seviye ve numunenin seviyesi', async () => {
+    const { STOK_BELGE_SEVIYESI, STOK_CIKIS_NEDENLERI } = await import('@shared/stok-belgesi');
+    const belge = readFileSync(new URL('../docs/03-ENTEGRASYON.md', import.meta.url), 'utf8');
+    const bolum = belge.slice(belge.indexOf('## 4l.'), belge.indexOf('### Kasada (KP-16b)'));
+    const satir = bolum.split('\n').find((x) => x.startsWith('| `neden` |'));
+    expect(satir).toBeTruthy();
+    expect([...satir!.split('|')[2]!.matchAll(/`([a-z_]+)`/g)].map((m) => m[1])).toEqual([...STOK_CIKIS_NEDENLERI]);
+    expect(bolum).toContain(`Sözleşme seviyesi bugün ${STOK_BELGE_SEVIYESI}'dir`);
+    expect(bolum).toContain('**Seviye 2: çıkış nedeni `numune`**');
+  });
+});
+
 describe('ürünün perakende kimliği (KP-22b; shared/urun-kaynagi.ts urunPerakendeKimligi)', () => {
   it('panelin mağaza kalemi r<numara> sayıyı verir; kafe kalemi, siteden gelen ve kasada açılan ürün null', async () => {
     const { urunPerakendeKimligi } = await import('@shared/urun-kaynagi');
