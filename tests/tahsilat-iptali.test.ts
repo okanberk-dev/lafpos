@@ -37,6 +37,18 @@ describe('sözlük ve ekran', () => {
     // Eski sabit Türkçe tür adları sözlüğe taşındı (Türkçesi aynı)
     expect(src).not.toMatch(/borc: 'Borç'/);
   });
+
+  it('iptal edilen tahsilatın denemesi bırakılır: 409 `request_refunded` sonrası basış yeni kimlikle gider (ödeme penceresiyle aynı kural)', async () => {
+    // Yanıtı kaybolan tahsilat iptal edildi, aynı müşteriye aynı tür ve tutar yeniden denendi: iptalle bakiye eski hâline
+    // döndüğünden denemenin anahtarı aynı kalır; kimlik bırakılmazsa her basış eski kimlikle gidip 409 alıyordu
+    const { denemeBirakilir } = await import('../src/lib/requestId');
+    expect(['request_reused', 'request_refunded', 'over_balance', 'reference_taken', 'day_closed', null].map(denemeBirakilir)).toEqual([true, true, false, false, false, false]);
+    for (const yol of ['../src/pages/CustomersPage.tsx', '../src/pages/order/PaymentModal.tsx']) {
+      const src = readFileSync(new URL(yol, import.meta.url), 'utf8');
+      expect(src.match(/denemeBirakilir\(e\.code\)\) attempt\.current = null;/g), yol).toHaveLength(1);
+      expect(src, yol).not.toMatch(/code === 'request_(reused|refunded)'/);
+    }
+  });
 });
 
 let h: Harness;
@@ -273,5 +285,138 @@ describe('mağaza kasası (Kenya profili)', () => {
     expect([await bakiye(id), (await odeme(p.id)).refundedAt]).toEqual([35000, null]);
     // İptalsiz yeni günün özetinde alan yok
     expect('cariIptalleri' in (await ozet())).toBe(false);
+  });
+
+  describe('kart ve M-Pesa tahsilatının iptali, panel gövdesi ve yeniden açılan gün (inceleme düzeltmesi)', () => {
+    // Önceki testin açtığı iptalsiz gün: kartla 30.000, M-Pesa ile 20.000, nakit 10.000 tahsil edilir; kart ve M-Pesa iptal
+    let gunId = '';
+    let kart: PaymentMethodDTO;
+    let musteriId = '';
+    let nakitTahsilat = '';
+    let once: ZSummary;
+
+    async function govde() {
+      const { buildDayPayload } = await import('../server/sync/lafmaliyet');
+      return buildDayPayload(gunId) as unknown as {
+        z: { cardCollections: number; expectedCash: number; cashIn: number };
+        collections: { name: string; zField: string; kind: string; count: number; amount: number }[];
+        refunds: { amount: number; zField: string; name: string; channel: string | null; reason: string | null }[];
+        correction?: { kind: string; reason: string };
+      };
+    }
+    async function kartTabani() {
+      const { cardBasis } = await import('../server/okc/card-basis');
+      return cardBasis(gunId, []).dayCardKurus;
+    }
+    async function kapat() {
+      const x = await h.ok<{ day: { id: string }; summary: ZSummary }>('mudur', 'GET', '/cash/day');
+      await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: x.summary.expectedCash });
+      const { db: d, schema, eq } = await db();
+      return d.select().from(schema.businessDays).where(eq(schema.businessDays.id, gunId)).get()!.summary!;
+    }
+
+    it('kart ve M-Pesa tahsilatı iptal edilince Z alanları, beklenen nakit ve bakiye yalnız nakdi taşır', async () => {
+      const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+      kart = boot.paymentMethods.find((m) => m.kind === 'kart' && m.zField === 'card')!;
+      expect(kart).toBeTruthy();
+      gunId = (await h.ok<{ day: { id: string } }>('mudur', 'GET', '/cash/day')).day.id;
+      once = await ozet();
+      musteriId = await musteri('Kamau Njoroge', 100000);
+      await h.ok('kasa', 'POST', '/cash/collect', { customerId: musteriId, methodId: kart.id, amount: 30000, reference: 'KS33KART01' });
+      const kartli = await sonTahsilat(musteriId);
+      await h.ok('kasa', 'POST', '/cash/collect', { customerId: musteriId, methodId: tur.mpesa.id, amount: 20000, reference: 'KS33MPESA1' });
+      const mpesali = await sonTahsilat(musteriId);
+      await h.ok('kasa', 'POST', '/cash/collect', { customerId: musteriId, methodId: tur.nakit.id, amount: 10000 });
+      nakitTahsilat = (await sonTahsilat(musteriId)).id;
+      const tahsilli = await ozet();
+      expect([tahsilli.cariCollections - once.cariCollections, tahsilli.expectedCash - once.expectedCash, await bakiye(musteriId)]).toEqual([60000, 10000, 40000]);
+
+      expect((await iptal('mudur', kartli.id, { reason: 'Kart iki kez çekildi' })).status).toBe(200);
+      expect((await iptal('mudur', mpesali.id, { reason: 'Yanlış müşteri' })).status).toBe(200);
+      const x = await ozet();
+      expect(x.cariCollections - once.cariCollections).toBe(10000);
+      expect(x.expectedCash - once.expectedCash).toBe(10000);
+      // Tahsilat satış değildir: Z'nin ödeme alanları tahsilatla da iptalle de değişmez
+      expect(x.byZField).toEqual(once.byZField);
+      expect(x.byZField).toEqual(tahsilli.byZField);
+      expect(x.cariIptalleri).toEqual({ count: 2, total: 50000 });
+      expect(await bakiye(musteriId)).toBe(90000);
+    });
+
+    it('panel gövdesi: `collections` yalnız nakdi, `refunds` iki iptali (tutar, tür, neden) taşır; kartla tahsilat ve kart tabanı 0', async () => {
+      const z = await kapat();
+      expect(z.cariIptalleri).toEqual({ count: 2, total: 50000 });
+      expect(z.cariCollections - once.cariCollections).toBe(10000);
+      expect(z.expectedCash - once.expectedCash).toBe(10000);
+      const g = await govde();
+      // KES kesirsiz: gövdede tutar ana birim (10.000 sent = 100)
+      expect(g.collections).toEqual([{ name: tur.nakit.name, zField: 'cash', channel: null, kind: 'nakit', count: 1, amount: 100 }]);
+      expect(g.refunds).toEqual([
+        { amount: 300, zField: 'card', name: kart.name, channel: kart.channel ?? null, reason: 'Kart iki kez çekildi' },
+        { amount: 200, zField: 'other', name: 'M-Pesa', channel: tur.mpesa.channel ?? null, reason: 'Yanlış müşteri' },
+      ]);
+      expect(g.z.cardCollections).toBe(0);
+      expect(await kartTabani()).toBe(0);
+      expect(g.correction).toBeUndefined();
+    });
+
+    it('yeniden açılan günde tahsilat iptal edilir (gün yeniden açık); yeniden kapanışta bakiye, beklenen nakit, Z ve gövde tutarlı', async () => {
+      const kapanmis = await iptal('mudur', nakitTahsilat, { reason: 'Gün kapalıyken' });
+      expect([kapanmis.status, kapanmis.json.code]).toEqual([409, 'day_closed']);
+      const r = await h.call('mudur', 'POST', `/cash/days/${gunId}/reopen`, { reason: 'Geç gelen müşteri' });
+      expect(r.status).toBe(200);
+      expect((await iptal('mudur', nakitTahsilat, { reason: 'Nakit geri verildi' })).status).toBe(200);
+      expect(await bakiye(musteriId)).toBe(100000);
+      const x = await ozet();
+      expect([x.cariCollections, x.expectedCash]).toEqual([once.cariCollections, once.expectedCash]);
+      expect(x.cariIptalleri).toEqual({ count: 3, total: 60000 });
+
+      const z = await kapat();
+      expect([z.cariCollections, z.expectedCash, z.byZField]).toEqual([once.cariCollections, once.expectedCash, once.byZField]);
+      expect(z.cariIptalleri).toEqual({ count: 3, total: 60000 });
+      const g = await govde();
+      // Gövde yeniden açmanın düzeltmesiyle yeniden gider (öncekinin yerine): tahsilat kalmadı, üç iptal
+      expect(g.correction).toEqual({ kind: 'reopen', reason: 'Geç gelen müşteri' });
+      expect(g.collections).toEqual([]);
+      expect(g.refunds.map((s) => [s.amount, s.zField, s.reason])).toEqual([
+        [300, 'card', 'Kart iki kez çekildi'],
+        [200, 'other', 'Yanlış müşteri'],
+        [100, 'cash', 'Nakit geri verildi'],
+      ]);
+      expect(g.z.cardCollections).toBe(0);
+      expect(g.z.expectedCash).toBe(once.expectedCash / 100);
+      expect(await kartTabani()).toBe(0);
+      expect((await ekstre(musteriId)).map((l) => [l.kind, l.amount])).toEqual([
+        ['tahsilat', -30000],
+        ['tahsilat', -20000],
+        ['tahsilat', -10000],
+        ['duzeltme', 30000],
+        ['duzeltme', 20000],
+        ['duzeltme', 10000],
+      ]);
+    });
+
+    it('iptal edilen tahsilat yeni kimlikle yeniden denenince bir kez yazılır; yeni kimliğin yinelemesi ikinci kez yazmaz', async () => {
+      // Yeni gün (önceki günler geçmişe): istemcinin 409 `request_refunded`'dan sonraki basışı
+      const { db: d, schema, eq } = await db();
+      const { isNotNull } = await import('drizzle-orm');
+      for (const g of d.select().from(schema.businessDays).where(isNotNull(schema.businessDays.closedAt)).all()) d.update(schema.businessDays).set({ date: '2026-01-04' }).where(eq(schema.businessDays.id, g.id)).run();
+      await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+      const id = await musteri('Wairimu Mwangi', 40000);
+      const govdesi = (requestId: string) => ({ customerId: id, methodId: tur.nakit.id, amount: 10000, requestId });
+      await h.ok('kasa', 'POST', '/cash/collect', govdesi('ks33-eski-kimlik'));
+      const ilk = await sonTahsilat(id);
+      expect((await iptal('mudur', ilk.id, { reason: 'Yanlış' })).status).toBe(200);
+      const basla = await ozet();
+      const eski = await h.call<{ code: string }>('kasa', 'POST', '/cash/collect', govdesi('ks33-eski-kimlik'));
+      expect([eski.status, eski.json.code]).toEqual([409, 'request_refunded']);
+      // Kimlik bırakıldı: sonraki basış yeni kimlikle; yanıtı yine kaybolursa aynı yeni kimlikle yinelenir
+      for (let i = 0; i < 2; i++) expect((await h.call('kasa', 'POST', '/cash/collect', govdesi('ks33-yeni-kimlik'))).status).toBe(200);
+      const canli = d.select().from(schema.payments).where(eq(schema.payments.customerId, id)).all().filter((p) => !p.orderId && p.refundedAt == null);
+      expect(canli.map((p) => [p.amount, p.requestId])).toEqual([[10000, 'ks33-yeni-kimlik']]);
+      expect(await bakiye(id)).toBe(30000);
+      const son = await ozet();
+      expect([son.cariCollections - basla.cariCollections, son.expectedCash - basla.expectedCash]).toEqual([10000, 10000]);
+    });
   });
 });

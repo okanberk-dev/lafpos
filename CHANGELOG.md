@@ -9,7 +9,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Mağaza kasasında yanlış girilen açık hesap tahsilatı aynı gün iptal edilir: Müşteriler'de tahsilatın satırındaki
   "İptal et" nedeni sorar ve yetkili onayı ister. Müşterinin bakiyesi, kasada beklenen nakit ve gün sonu tahsilat hiç
   alınmamış gibi olur; iptal denetim kaydında ve gün sonunda ayrı satırda görünür, tahsilatın M-Pesa kodu yeniden
-  kullanılabilir. Kafe kasaları değişmedi.
+  kullanılabilir. İptal edilen tahsilat aynı tutarla yeniden alınırken pencere hata verip takılı kalmaz. Kafe kasaları
+  değişmedi.
 
 ## 0.76.2 (19 Aralık 2026)
 
