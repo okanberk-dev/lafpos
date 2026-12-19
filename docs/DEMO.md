@@ -26,13 +26,26 @@ yoktur; ayrı adres, ayrı veri.
   deneme siparişi; üstteki onay şeridinden kabul edilir, platformun otomatik kabulü Yönetim › Paket platformları'nda
   açılırsa koşulları tutan sipariş kendiliğinden kabul edilir). İkisi de patron adına kısa bir oturumla yapılır.
 - Kafe bağlanana dek `lafpos.vercel.app` doğrudan demoyu açar; uzaktan görünüm (örnek özet) `?uzaktan=1` ile.
-- Demo profilsiz bir kafedir: mağaza kasasının satış ekranı (okuyucuyla satış, KP-15a) demoda yoktur; Kenya perakende
-  profiliyle demo KP-25'te. O ekran e2e'nin mağaza taramasında denenir (`e2e/perakende.mjs`).
+- **İki çeşit** (KP-25a): şeritteki "Demo çeşidi" kafe (profilsiz Türkiye kafesi, yukarıdaki ilk gün) ile mağaza
+  arasında geçer. Seçim bu tarayıcıda (`asilpos.demo.cesit`), her çeşidin veritabanı IndexedDB'de ayrı anahtarda
+  (`demo/store.ts`; kafeninki eski anahtarında): geçiş veriyi silmez, bütün sekmeler yeni çeşitle yeniden açılır.
+  "Sıfırla" yalnız açık çeşidin verisini siler.
+- Mağaza (`demo/magaza-senaryosu.ts`): kasa Asil yönetim panelinden kurulmuş gibi açılır. Perakende profili (ev ve
+  yaşam, şilin, İngilizce, KDV kodları, barkod, M-Pesa, stok, iade) gün kapalıyken uygulanır, kurulum temizliği
+  (`server/sync/sitesiz-kurulum.ts`) kafenin menüsünü, masalarını ve garson ile bar ekranı hesaplarını kaldırır, ödeme
+  türlerini Cash, Card, M-Pesa yapar; açık hesaplar Owner, Manager, Cashier. İlk gün gerçek uçlardan: 13 ürünlük
+  katalog, gün açık (açılış nakdi KES 5,000), nakit, kart ve M-Pesa ile kapanmış beş satış. Satış ekranında okuyucuyla
+  satış (barkodlar 20… mağaza içi aralığında), Siparişler › kapananlardan iade ve gün sonu İngilizce denenir. Şeritte
+  servis modu ve platform siparişi yok (mağazada kapalı). Bütün veri uydurmadır: ürün, fiyat, işlem kodu ve mağaza adı
+  gerçek bir işletmenin değildir.
+- Şeridin ve rol seçiminin metinleri sözlükten (`demo.*`): mağaza demosu İngilizce. "Demo açılamadı" ekranı sunucu
+  açılmadan çıktığı için Türkçe.
 
 ## Denetim
 
 - `npm test`: sunucu testlerinin hepsi bir de sql.js ile koşar (vitest "sqljs" projesi); demonun parçaları
-  `tests/demo-runtime.test.ts`, ilk gün `tests/demo-gunu.test.ts`.
+  `tests/demo-runtime.test.ts`, ilk gün `tests/demo-gunu.test.ts`, mağazanın kurulumu ve ilk günü (satış, iade, gün
+  sonu dahil) `tests/demo-magaza.test.ts`.
 - `npm run e2e`: demoyu kendisi derler; tarama ve akışlar (`e2e/demo.mjs`): PIN'siz açılış, ödeme ve yenileme,
-  rol ve onay, iki sekme, sıfırlama.
+  rol ve onay, iki sekme, sıfırlama; mağaza çeşidine geçiş, okutup satış, iade, gün sonu ve kafeye dönüş.
 - Yerelde: `npm run dev:demo` → http://localhost:5173/demo/
