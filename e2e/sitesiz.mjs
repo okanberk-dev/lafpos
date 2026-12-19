@@ -9,12 +9,17 @@
  *    Asil paneli ve Ayarlar ekranlarında ve Araçlar çekmecesinde "site", "uygulama", "web" ve "laffogato" sözü geçmez;
  *    Siparişler'de Online sekmesi, Masa planı'nda QR düğmeleri yok, oda ürünü yokken masa odaya çevrilmez.
  *
+ * 3. Açılış ekranı (index.html'in ekranı ve React'teki eşi), sekme simgeleri ve manifest AsilPOS (KS32; vite.config.ts
+ *    sitesizKimligi, server/app.ts): L'Af yolu yok, manifest'te işletme adı yok, kimlik dosyaları kasa derlemesinin
+ *    dist/web/asilpos-kimligi/ klasöründekiler. Siteye bağlı kasada sayfa ve kimlik dosyaları dist/web'inkiler, bayt bayt.
+ *
  * Görüntüler e2e/out/sitesiz-*.png.
  */
 import { createServer } from 'node:http';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { apiClient, freePort, openContext, ROOT, settle, startServer } from './lib.mjs';
+import { loadMark, markProblems } from './uzaktan.mjs';
 
 /** Ş-E9: sitesiz kasada görünmeyecek sözler (sözcük başında; "Uygula" düğmesi "uygulama" değildir) */
 const YASAK = /(^|[^\p{L}])(site|uygulama|web|laffogato)/iu;
@@ -24,6 +29,70 @@ const YASAK = /(^|[^\p{L}])(site|uygulama|web|laffogato)/iu;
  * site sözü taşıyan yönetim bölümleri (sitesiz kasada hepsi site sözü olmadan çizilir)
  */
 const EKRANLAR = ['/masalar', '/siparisler', '/yonetim/genel', '/raporlar', '/yonetim/menu', '/yonetim/secenekler', '/yonetim/masa-plani', '/yonetim/entegrasyon', '/yonetim/ayarlar'];
+
+/** Kimlik dosyaları (shared/kimlik.ts KIMLIK_DOSYALARI) ve sitesiz kasanın klasörü (SITESIZ_KIMLIK_KLASORU) */
+const KIMLIK = ['favicon.ico', 'favicon.svg', 'manifest.webmanifest', 'icons/icon-32.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
+const KIMLIK_KLASORU = join(ROOT, 'dist/web/asilpos-kimligi');
+const bayt = async (url) => Buffer.from(await (await fetch(url)).arrayBuffer());
+/** Açılış ekranı tam görününce: içerik 140 ms sonra belirir (giriş hareketi bitmeden saydam sayılır) */
+const acilisGorunur = (page, sel) =>
+  page.waitForFunction((s) => {
+    const el = document.querySelector(s);
+    return !!el && [el, ...el.querySelectorAll('.acilis-marka, .acilis-ad, .acilis-alt')].every((e) => getComputedStyle(e).opacity === '1');
+  }, sel, { timeout: 5000 });
+/** Sayfadaki karonun çizim yolu (L'Af) ve nokta (AsilPOS) sayısı */
+const karo = (html) => {
+  const i = html.indexOf('<div class="acilis-marka"');
+  const m = i < 0 ? '' : html.slice(i, html.indexOf('</div>', i));
+  return { yol: (m.match(/<path /g) ?? []).length, nokta: (m.match(/<circle /g) ?? []).length };
+};
+
+/**
+ * Sitesiz kasanın kimliği (KS32): sunucunun sayfası ve kimlik dosyaları AsilPOS'unkiler; tarayıcıda açılış ekranı
+ * (index.html'in `#acilis`'i, açılış verisi beklenirken) ve React'teki eşi (açılış verisi alınamayınca) AsilPOS karosu;
+ * sayfanın simge ve manifest bağlantıları AsilPOS dosyalarını verir
+ */
+async function sitesizKimlik(browser, base, token) {
+  const bulunan = [];
+  const mark = await loadMark();
+  const sayfa = await (await fetch(`${base}/masalar`)).text();
+  if (sayfa !== readFileSync(join(KIMLIK_KLASORU, 'index.html'), 'utf8')) bulunan.push('sayfa dist/web/asilpos-kimligi/index.html değil');
+  const k = karo(sayfa);
+  if (k.yol || k.nokta !== mark.ASILPOS_ISARET.length) bulunan.push(`sayfanın karosu AsilPOS değil: ${k.yol} yol, ${k.nokta} nokta`);
+  if (/affogato/i.test(sayfa)) bulunan.push('sayfada işletme adı var');
+  for (const f of KIMLIK) if (!(await bayt(`${base}/${f}`)).equals(readFileSync(join(KIMLIK_KLASORU, f)))) bulunan.push(`/${f} sitesiz kimliğin dosyası değil`);
+  for (const f of KIMLIK.filter((x) => x !== 'manifest.webmanifest')) if (!readFileSync(join(KIMLIK_KLASORU, f)).equals(readFileSync(join(ROOT, 'public-uzaktan', f)))) bulunan.push(`${f} public-uzaktan/'ınkiyle aynı değil`);
+  const manifest = await (await fetch(`${base}/manifest.webmanifest`)).json();
+  if (manifest.name !== 'AsilPOS' || manifest.short_name !== 'AsilPOS' || /affogato/i.test(JSON.stringify(manifest))) bulunan.push(`manifest: ${manifest.name} / ${manifest.description}`);
+
+  const { context, page, problems } = await openContext(browser, 'bilgisayar', token);
+  try {
+    // index.html'in ekranı: açılış verisi bir kez yanıtlanmaz, ekran "veri" aşamasında kalır
+    await page.route('**/api/bootstrap', () => {}, { times: 1 });
+    await page.goto(`${base}/masalar`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#acilis[data-asama="veri"]').waitFor({ timeout: 8000 });
+    await acilisGorunur(page, '#acilis');
+    const isaret = await page.evaluate(() => document.documentElement.dataset.kimlik ?? null);
+    if (isaret !== 'asilpos') bulunan.push(`sayfanın işareti: ${isaret}`);
+    for (const x of await markProblems(page, '#acilis', mark)) bulunan.push(`açılış ekranı: ${x}`);
+    // Simge ve manifest bağlantıları sunucunun AsilPOS dosyalarını verir
+    const baglantilar = await page.evaluate(() => [...document.querySelectorAll('link[rel="manifest"], link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => new URL(l.href).pathname));
+    if (baglantilar.length !== 6) bulunan.push(`sayfada ${baglantilar.length} kimlik bağlantısı`);
+    for (const b of baglantilar) if (!(await bayt(base + b)).equals(readFileSync(join(KIMLIK_KLASORU, b.slice(1))))) bulunan.push(`${b} AsilPOS değil`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out/sitesiz-acilis.png') });
+    // React'teki eş: açılış verisi alınamadı (ilk istek ve tek yeniden deneme)
+    await page.route('**/api/bootstrap', (r) => r.fulfill({ status: 503, json: { error: 'Sunucu yanıt vermiyor' } }), { times: 2 });
+    await page.goto(`${base}/masalar`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('alert').filter({ hasText: 'Sunucuya bağlanılamadı' }).waitFor({ timeout: 8000 });
+    await acilisGorunur(page, '.acilis--sayfa');
+    for (const x of await markProblems(page, '.acilis--sayfa', mark)) bulunan.push(`React'teki açılış ekranı: ${x}`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out/sitesiz-acilis-hata.png') });
+  } finally {
+    await context.close();
+  }
+  const hatalar = problems.filter((p) => p.startsWith('sayfa hatası'));
+  return [...bulunan, ...hatalar];
+}
 
 /** Sahte panel: kurulum kodunu sitesiz şube yanıtıyla karşılar; başka her uca 404 (kasa o uçlara bugünkü gibi davranır) */
 function fakePanel(port) {
@@ -156,6 +225,11 @@ export async function runSitesiz(browser) {
       const hatalar = problems.filter((p) => p.startsWith('sayfa hatası'));
       if (bulunan.length || hatalar.length) throw new Error([...new Set(bulunan)].concat(hatalar).join(' | '));
     });
+
+    await step("açılış ekranı (sayfanın ve React'in), sekme simgeleri ve manifest AsilPOS; işletmenin markası yok", async () => {
+      const bulunan = await sitesizKimlik(browser, server.base, api.tokens.patron);
+      if (bulunan.length) throw new Error(bulunan.join(' | '));
+    });
   } finally {
     await server.stop();
   }
@@ -165,6 +239,14 @@ export async function runSitesiz(browser) {
   let siteli = null;
   try {
     siteli = await startServer({ env: { LAFFOGATO_URL: adres } });
+    await step('siteli kasa: sayfa ve kimlik dosyaları kasa derlemesinin kendi dosyaları (bayt bayt), karo L\'Af', async () => {
+      const bulunan = [];
+      const kasa = readFileSync(join(ROOT, 'dist/web/index.html'), 'utf8');
+      for (const p of ['/', '/masalar']) if ((await (await fetch(siteli.base + p)).text()) !== kasa) bulunan.push(`${p} dist/web/index.html değil`);
+      if (karo(kasa).yol !== 2 || karo(kasa).nokta) bulunan.push("kasanın karosu L'Af değil");
+      for (const f of KIMLIK) if (!(await bayt(`${siteli.base}/${f}`)).equals(readFileSync(join(ROOT, 'dist/web', f)))) bulunan.push(`/${f} kasanın dosyası değil`);
+      if (bulunan.length) throw new Error(bulunan.join(' | '));
+    });
     await step('siteli kasa: Online sekmesi, Masa planı\'nda QR üretimi ve laffogato.net/masa adresi, Entegrasyon\'un site kartları, Genel bakış\'ın site satırları görünür', async () => {
       const api = apiClient(siteli.base);
       await api.loginAll();

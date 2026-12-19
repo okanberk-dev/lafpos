@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { compress } from 'hono/compress';
@@ -14,6 +14,7 @@ import { profilKapisiMiddleware } from './lib/profil-kapisi';
 import { body, constraintError, HttpError, sozluAlanlar } from './lib/http';
 import { kasaProfili } from './lib/profil';
 import { fisDili } from '@shared/profil';
+import { KIMLIK_DOSYALARI, SITESIZ_KIMLIK_KLASORU } from '@shared/kimlik';
 import { isNetworkError, NETWORK_ERROR_TEXT } from './lib/internet';
 import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
@@ -35,6 +36,7 @@ import { syncRoutes } from './routes/sync';
 import { productImage, thumbFor } from './services/media';
 import { getOpenDay } from './services/orders';
 import { merkezTarget } from './sync/merkez';
+import { siteLinked } from './sync/laffogato-link';
 import { db } from './db/client';
 import { ekranHatasi, sunucuHatasi } from './lib/hata-kaydi';
 import { installedVersion, isLoopback } from './lib/surum';
@@ -81,6 +83,31 @@ function subeDili(): string {
     return 'tr';
   }
 }
+
+/**
+ * Sitesiz kasanın kimliği (KS32; vite.config.ts `sitesizKimligi`): kasa derlemesi dist/web/asilpos-kimligi/ altına
+ * AsilPOS açılış sayfasını, manifest'i ve simgeleri yazar. Klasör yoksa (eski derleme, geliştirme) null: kasa bugünkü
+ * gibi kendi kimliğiyle açılır
+ */
+function sitesizKimlikKlasoru(webDist: string): { sayfa: string; kok: string } | null {
+  const klasor = join(webDist, SITESIZ_KIMLIK_KLASORU);
+  if (!existsSync(join(klasor, 'index.html'))) return null;
+  return { sayfa: readFileSync(join(klasor, 'index.html'), 'utf8'), kok: relative(process.cwd(), klasor) || '.' };
+}
+
+/**
+ * Şube siteye bağlı değil mi (mağaza ya da Türkiye dışındaki şube, `LAFFOGATO_URL`'siz kasa): açılış sayfası ve
+ * kimlik dosyaları AsilPOS'unkiler. Okunamazsa bağlı sayılır: kasa bugünkü kimliğiyle açılır
+ */
+function sitesizKasa(): boolean {
+  try {
+    return !siteLinked();
+  } catch {
+    return false;
+  }
+}
+
+const KIMLIK_YOLLARI: ReadonlySet<string> = new Set(KIMLIK_DOSYALARI.map((f) => `/${f}`));
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -283,16 +310,35 @@ export function createApp() {
   if (existsSync(env.webDist)) {
     const root = relative(process.cwd(), env.webDist) || '.';
     const indexHtml = readFileSync(resolve(env.webDist, 'index.html'), 'utf8');
+    const kimlik = sitesizKimlikKlasoru(env.webDist);
+    /** Arayüz sayfası: sitesiz kasada AsilPOS kimliğiyle, siteye bağlı kasada bugünkü index.html */
+    const sayfa = () => (kimlik && sitesizKasa() ? kimlik.sayfa : indexHtml);
     // Önbellek başlığı dosya bulunmadan önce konur: serveStatic ve arayüz sayfası (index.html) onu taşır (arayuzOnbellegi)
     app.use('/*', async (c, next) => {
       c.header('cache-control', arayuzOnbellegi(c.req.path));
       await next();
     });
+    if (kimlik) {
+      // Sitesiz kasa: sayfa ve kimlik dosyaları (simgeler, manifest) kasanınkilerle aynı adreslerden, AsilPOS'unkiler.
+      // Siteye bağlı kasada bu adımdan hiçbir yanıt değişmez. Kimlik klasörü adresle açılmaz: o yollar bugünkü gibi
+      // arayüz sayfasına düşer (klasör yokken de öyleydi)
+      const kimlikDosyasi = serveStatic({ root: kimlik.kok });
+      const klasorYolu = `/${SITESIZ_KIMLIK_KLASORU}`;
+      app.use('/*', async (c, next) => {
+        if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return next();
+        const yol = c.req.path;
+        if (yol === klasorYolu || yol.startsWith(`${klasorYolu}/`)) return c.html(sayfa());
+        if (yol !== '/' && yol !== '/index.html' && !KIMLIK_YOLLARI.has(yol)) return next();
+        if (!sitesizKasa()) return next();
+        // Kök ve /index.html klasörün index.html'i: kasanınki gibi dosya olarak, aynı başlıklarla
+        return kimlikDosyasi(c, next);
+      });
+    }
     app.use('/*', serveStatic({ root }));
     // Olmayan derleme dosyası 404'tür: arayüz sayfası JS yerine dönerse tarayıcı boş ekranda kalır (güncellemeden sonra).
     // 404 önbelleğe girmez (bir yıllık başlık yalnız bulunan dosyanın)
     app.get('/assets/*', (c) => c.text('Bulunamadı', 404, { 'cache-control': 'no-store' }));
-    app.get('*', (c) => c.html(indexHtml));
+    app.get('*', (c) => c.html(sayfa()));
   }
   return app;
 }

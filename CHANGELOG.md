@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.76.1 (19 Aralık 2026)
+
+- Siteye bağlı olmayan şubenin kasası (mağaza, yurt dışındaki şube) açılış ekranında, sekme ve pencere simgesinde ve ana
+  ekrana eklenen uygulamada AsilPOS işaretini gösterir; işletmenin markası görünmez. Siteye bağlı kafe kasaları aynı
+  kaldı.
+
 ## 0.76.0 (19 Aralık 2026)
 
 - Tarayıcı demosunda mağaza çeşidi: demo şeridinden "Mağaza (Kenya)" seçilince kasa İngilizce, şilinle çalışan örnek bir
