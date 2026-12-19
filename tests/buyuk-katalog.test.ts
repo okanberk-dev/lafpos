@@ -446,5 +446,31 @@ describe('mağaza kasasında', () => {
       const { db } = await import('../server/db/client');
       expect(koduSorgusu(db, 'barcode', 'X', 21).toSQL().sql).toMatch(/limit \?$/i);
     });
+
+    it('Türkçe ↔ İngilizce karşılık ve tek harf hatası kasa ekranının sözlüğü ve toleransıyla; önceki sonuçlar önde, aynı sırada', async () => {
+      const { fold, searchProducts } = await import('@shared/urun-arama');
+      await urun({ name: 'Çilekli reçel', sku: 'RC-1' });
+      await urun({ name: 'Honey jar', sku: 'HJ-1' });
+      // İngilizce adla Türkçe adlı ürün; Türkçe adla İngilizce adlı ürün, sözlüğün karşılığı adın ve içeriğin sonuçlarından sonra
+      expect(await adlar('strawberry')).toContain('Çilekli reçel');
+      const bal = await adlar('bal');
+      expect(bal.at(-1)).toBe('Honey jar');
+      expect(bal.slice(0, -1).every((n) => fold(n).includes('bal')), bal.join(', ')).toBe(true);
+      // Tek harf hatası (yazım hatası toleransı): kesin sonuç yokken benzerler
+      expect(await adlar('reçek')).toEqual(['Çilekli reçel']);
+      expect(await adlar('honry')).toContain('Honey jar');
+      const yastik = await adlar('cushon');
+      expect(yastik.length).toBeGreaterThan(0);
+      expect(yastik.every((n) => n.startsWith('Cushion cover')), yastik.join(', ')).toBe(true);
+      // Kasa ekranının araması aynı ürünleri benzer bulur (aynı işlevler, shared/urun-arama.ts)
+      const tum = await liste('kasa');
+      for (const q of ['reçek', 'honry', 'cushon']) {
+        const istemci = searchProducts(tum, q);
+        expect(istemci.exact).toEqual([]);
+        expect(await adlar(q), q).toEqual(istemci.similar.map((p) => p.name));
+      }
+      // Okunan kodun bir hanesi yanlışsa başka ürünün kodu benzer çıkmaz (kodlar yazım hatası toleransına girmez)
+      expect(await adlar('6161000000018')).toEqual([]);
+    });
   });
 });

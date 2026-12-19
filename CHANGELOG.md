@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.75.5 (19 Aralık 2026)
+
+- Mağaza kasası: stok açılmadan önce kasanın saati ileriyken satılmış malın ödemesi düzeltilince ya da satış yeniden
+  açılıp kapanınca mal ikinci kez stoktan düşmez. Satış ekranının ürün araması Türkçe ve İngilizce karşılıkla
+  ("strawberry" ile çilekli ürün, "bal" ile honey) ve tek harf hatasıyla da bulur; bugünkü sonuçlar aynı sırada önde
+  kalır. Kafe kasası değişmedi.
+
 ## 0.75.4 (19 Aralık 2026)
 
 - Yönetim › Ödeme türleri ekranı İngilizce şubede İngilizce: liste, tür ve rapor alanı adları, ödeme türünün çekmecesi

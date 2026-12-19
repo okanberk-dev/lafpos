@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { ProductDTO } from '@shared/types';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { barkodDenkleri, barkodYaz, urunKoduYaz, urunMagazaAlanlari } from '@shared/urun-alanlari';
-import { fold } from '@shared/urun-arama';
+import { BENZER_EN_COK, BENZER_ESIGI, fold, similarTo, similarTokens, similarWords, variants } from '@shared/urun-arama';
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { etkinVergiKoduAlani } from '@shared/vergi';
 import { type DB, schema, tx, type Tx } from '../db/client';
@@ -130,6 +130,9 @@ interface AramaSatiri {
   ad: string;
   /** Katlanmış ad, kısa ad, barkod, stok kodu, grup kodu ve nitelik değerleri */
   icerik: string;
+  /** Ad ve kısa adın sözcükleri (yazım hatası toleransı, `similarTokens`; kodlar ve nitelikler değil: okunan kodun bir hanesi
+   * yanlışsa başka ürünün kodu "benzer" çıkmasın) */
+  sozcukler: string[];
 }
 
 interface Bellek {
@@ -347,11 +350,10 @@ function dizinAl(t: Tx | DB, b: Bellek): { satirlar: AramaSatiri[]; gorunur: Set
   katalogSayaci.dizin += 1;
   // Kaynak liste maliyetsiz görünüm: arama alanları yetkiye bağlı değil
   const urunler = gorunumKur(t, b, false).urunler;
-  const satirlar = urunler.filter(satistaGorunur).map((p) => ({
-    id: p.id,
-    ad: fold(p.name),
-    icerik: fold([p.name, p.shortName, p.barcode, p.sku, p.groupCode, ...(p.attributes ?? []).map((a) => a.value)].filter(Boolean).join(' ')),
-  }));
+  const satirlar = urunler.filter(satistaGorunur).map((p) => {
+    const icerik = fold([p.name, p.shortName, p.barcode, p.sku, p.groupCode, ...(p.attributes ?? []).map((a) => a.value)].filter(Boolean).join(' '));
+    return { id: p.id, ad: fold(p.name), icerik, sozcukler: similarTokens(fold([p.name, p.shortName].filter(Boolean).join(' '))) };
+  });
   b.dizin = { satirlar, gorunur: new Set(satirlar.map((d) => d.id)) };
   return b.dizin;
 }
@@ -359,9 +361,13 @@ function dizinAl(t: Tx | DB, b: Bellek): { satirlar: AramaSatiri[]; gorunur: Set
 /**
  * Satış ekranının araması, sunucuda: ad, kısa ad, barkod, stok kodu, grup kodu ve nitelik değerleri; büyük/küçük harf ve
  * aksan istemcinin aramasıyla aynı kuralla (`fold`, shared/urun-arama.ts: Türkçe küçültme, ı → i, aksan atılır) gözetilmez.
- * Sıra: tam barkod ya da stok kodu (dizinli sorgu), adın başı, içerik (sorgunun bütün sözcükleri); aynı sırada listenin
- * sırası. Gizli ve menüden kaldırılmış ürün yok (satış ekranının araması gibi: `satistaGorunur`), Tükendi ürün durumuyla.
- * En çok `limit` (≤ 50) ürün; `more` fazlası var mı. Boş sorgu boş liste; tek harf yalnız adın başını ve tam kodu arar
+ * Sıra: tam barkod ya da stok kodu (dizinli sorgu), adın başı, içerik (sorgunun bütün sözcükleri); sonra kasa ekranının
+ * aramasıyla aynı işlevlerle (shared/urun-arama.ts) Türkçe ↔ İngilizce karşılıklar (`variants`: sorgunun karşılıkla
+ * değiştirilmiş hali, adın başı ve içerik) ve bunlarla bulunan bu kadardan azsa (`BENZER_ESIGI`) en çok `BENZER_EN_COK`
+ * benzer (yazım hatası: `similarTo`); aynı sırada listenin sırası. Önceki adımların sonucu ve sırası karşılıklardan ve
+ * benzerlerden etkilenmez, onlar yalnız sona eklenir. Gizli ve menüden kaldırılmış ürün yok (satış ekranının araması gibi:
+ * `satistaGorunur`), Tükendi ürün durumuyla. En çok `limit` (≤ 50) ürün; `more` fazlası var mı. Boş sorgu boş liste; tek
+ * harf yalnız adın başını ve tam kodu arar
  */
 export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean): { products: ProductDTO[]; more: boolean } {
   const k = fold(q).trim().replace(/\s+/g, ' ');
@@ -390,6 +396,29 @@ export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean)
     for (const d of dizin) {
       if (secilen.length > limit) break;
       if (sozcukler.every((w) => d.icerik.includes(w))) ekle(d.id);
+    }
+    // 4. Türkçe ↔ İngilizce karşılıklar (kasa ekranının sözlüğü): adın başı, içerik
+    for (const v of variants(k).slice(1)) {
+      const vs = v.split(' ').filter(Boolean);
+      for (const d of dizin) {
+        if (secilen.length > limit) break;
+        if (d.ad.startsWith(v)) ekle(d.id);
+      }
+      for (const d of dizin) {
+        if (secilen.length > limit) break;
+        if (vs.every((w) => d.icerik.includes(w))) ekle(d.id);
+      }
+    }
+    // 5. Yetmezse benzerler (yazım hatası toleransı, kasa ekranının kuralı)
+    const kelimeler = similarWords(k);
+    if (secilen.length < BENZER_ESIGI && kelimeler.length) {
+      let benzer = 0;
+      for (const d of dizin) {
+        if (benzer >= BENZER_EN_COK || secilen.length > limit) break;
+        if (alindi.has(d.id) || !similarTo(kelimeler, d.sozcukler)) continue;
+        ekle(d.id);
+        benzer += 1;
+      }
     }
   }
   return { products: secilen.slice(0, limit).flatMap((id) => gorunum.harita.get(id) ?? []), more: secilen.length > limit };

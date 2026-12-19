@@ -3460,7 +3460,10 @@ menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yo
   [{ id, name }]`.
 - **Sunucuda arama:** `GET /api/urunler/ara?q=&limit=` (varsayılan 20, en çok 50): ad, kısa ad, barkod, stok kodu, grup
   kodu ve nitelik değerlerinde, istemcinin katlama kuralıyla (`shared/urun-arama.ts` `fold`). Sıra: tam barkod ya da stok
-  kodu, adın başı, içerik (iki harften itibaren, bütün sözcükler). Yalnız satış ekranında görünen ürünler; `{ products, more }`.
+  kodu, adın başı, içerik (iki harften itibaren, bütün sözcükler); sonra kasa ekranının aramasıyla aynı işlevlerle
+  (`variants`, `similarTo`) Türkçe ↔ İngilizce karşılıklar ve bunlarla bulunan üçten azsa en çok sekiz benzer (yazım hatası:
+  dört-beş harfli sözcükte bir, altı ve üstünde iki harf; yalnız ad ve kısa adda, kodlarda değil). Önceki adımların sonucu
+  ve sırası değişmez, karşılıklar ve benzerler yalnız sona eklenir. Yalnız satış ekranında görünen ürünler; `{ products, more }`.
   Metin araması dizinle yapılamaz (FTS5 elle göç ister, kural 9): sunucu katlanmış satırları bellekte tutar, ürünler
   değişince bir kez yeniden kurar.
 - Eski kafe barkodları (mağazaya geçmeden önce boşluklu ya da küçük harfle yazılmış) profil mağazaya geçerken ve mağaza
@@ -3551,13 +3554,13 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   ödeme düzeltmesi ya da yeniden kapanış görse de hareket yazılmaz, hasar satırı da yazılmaz (mal defterden önce çıkmıştı;
   rafa dönen iade sayımla düzelir). Böyle bir adisyon yeniden açılıp ona yeni mal eklenirse o mal da düşmez: yeni satış
   yeni adisyonla yapılır, kalan fark sayımla düzelir. Baş, o anki en büyük sipariş kayıt sırasını da yazar (`sira`,
-  `orders` rowid'i; saate bakmaz, eklemeyle artar). Sipariş yalnız açılışı baştan önceyse VE sırası `sira`yı aşmıyorsa
-  dışarıdadır: defterden sonra açılan satış, kasanın saati geri alınsa da içeridedir (stoktan düşer); defterden önce saat
-  ileriyken açılmış satış ise yine saate göre içeride sayılır (bilinen açık: yeniden açılıp kapanınca ya da ödemesi
-  düzeltilince malı ikinci kez düşer, fark sayımla düzelir; saat şartı sıranın beklenmedik biçimde yeniden verilmesine
-  karşı güvencedir).
-  Deneme günlerinin silinmesi ve "Denemeyi bitir" boşalan en üst sıralar yeniden verildiği için `sira`yı kalan siparişlerin
-  en büyüğüne indirir. `sira`sız (önceki sürümün yazdığı) kayıtta yalnız saate bakılır. Sipariş numarası ve kimliği
+  `orders` rowid'i; saate bakmaz, eklemeyle artar). Sıra kaydı olan defterde yalnız sıraya bakılır: sipariş, sırası `sira`yı
+  aşmıyorsa dışarıdadır. Defterden sonra açılan satış, kasanın saati geri alınsa da içeridedir (stoktan düşer); defterden
+  önce saat ileriyken açılmış satış da sırasıyla dışarıdadır (yeniden açılıp kapanınca ya da ödemesi düzeltilince malı
+  ikinci kez düşmez). Deneme günlerinin silinmesi ve "Denemeyi bitir" boşalan en üst sıralar yeniden verildiği için `sira`yı
+  kalan siparişlerin en büyüğüne indirir; siparişi silen başka yol yoktur (testle denetlenir) ve bu daraltma şarttır
+  (yoksa yeniden verilen sıradaki yeni satış dışarıda sayılırdı). `sira`sız (önceki sürümün yazdığı) kayıtta yalnız saate
+  bakılır: açılışı baştan önceyse dışarıda. Sipariş numarası ve kimliği
   (ULID, saati taşır) kullanılmaz; rowid'i değiştiren VACUUM ve `orders`'ı yeniden kuran göç depoda yoktur (testle
   denetlenir); yedek ve geri yükleme dosyanın bütünüdür, sırayı ve kaydı birlikte taşır.
 - **Hasarlı iade** stoğa dönmez: `POST /api/orders/:id/refund-items` kaleminde `damaged: true` (yalnız stok defteri açık

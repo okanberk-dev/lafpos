@@ -17,7 +17,8 @@ import { URUN_KODU_EN_COK } from '@shared/urun-alanlari';
  *   Maliyetsiz listeyi tarayıcı önbelleğinde tutar ve her seferinde sorar (`private, no-cache`): yeniden açılışta liste
  *   inmez. Maliyetli liste (`rapor.maliyet`) `no-store`: diske yazılmaz, her açılışta iner
  * - `GET /api/urunler/barkod?kod=`: okunan barkod ya da stok kodu → ürün; 404 `barcode_not_found`, 409 `barcode_ambiguous`
- * - `GET /api/urunler/ara?q=&limit=`: sunucuda arama (en çok 50, varsayılan 20)
+ * - `GET /api/urunler/ara?q=&limit=`: sunucuda arama (en çok 50, varsayılan 20); kasa ekranının Türkçe ↔ İngilizce sözlüğü ve
+ *   yazım hatası toleransı aynı işlevlerle, kesin sonuçlardan sonra (`urunAra`)
  * - `GET /api/urunler/grup?kod=&limit=`: aynı grup kodunu taşıyan, satışta görünen ürünler (KS16: öbür renk ve ebatlar; en çok 50)
  */
 export const urunRoutes = new Hono<AppEnv>();

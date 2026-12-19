@@ -277,7 +277,8 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
     // Kafede tablolar boştur. Bildirimi panele gitmemiş deneme belgeleri yeniden uygulanmasın diye saklanır (KP-16b)
     denemedeUygulananlariSakla(t);
     stokTablolariniSil(t);
-    // Siparişlerin sırası (rowid) yeniden 1'den verilir: defterin başındaki sıra da iner (KP-16a; kafede defter yok)
+    // Siparişlerin sırası (rowid) yeniden 1'den verilir: defterin başındaki sıra da iner (KP-16a; kafede defter yok). Defter
+    // yalnız sıraya baktığından şarttır: inmezse yeni satışlar defterin dışında sayılırdı
     stokDefterSirasiniDaralt(t);
     markRemovedDays(t, removedDates);
     // lafmaliyet'e bekleyen (eğitim) kayıtlar; siteye giden kurulum yazımları (masa kodları, Tükendi) kalır
@@ -397,7 +398,8 @@ function purgeDays(t: Tx, days: DayRow[], realDays: number): { counts: PurgeCoun
   }
   c.items = t.delete(schema.orderItems).where(inArray(schema.orderItems.orderId, orderIds)).run().changes;
   c.orders = t.delete(O).where(inArray(O.dayId, dayIds)).run().changes;
-  // Boşalan en üst sıralar (rowid) yeniden verilir: defterin başındaki sıra kalanların en büyüğüne iner (KP-16a; kafede defter yok)
+  // Boşalan en üst sıralar (rowid) yeniden verilir: defterin başındaki sıra kalanların en büyüğüne iner (KP-16a; kafede defter
+  // yok). Defter yalnız sıraya baktığından şarttır: inmezse yeni satışlar defterin dışında sayılırdı
   stokDefterSirasiniDaralt(t);
   c.cashMovements = t.delete(schema.cashMovements).where(inArray(schema.cashMovements.dayId, dayIds)).run().changes;
   c.shiftCounts = t.delete(schema.shiftCounts).where(inArray(schema.shiftCounts.dayId, dayIds)).run().changes;
