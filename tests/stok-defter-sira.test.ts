@@ -8,9 +8,9 @@ import type { OrderDTO } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
- * Stok defterinin başı kayıt sırasıyla (server/services/stok.ts `defterDisi`, `stokDefterSirasiniDaralt`; bilinen açık
- * docs/KALANLAR.md "Kenya perakende"). Defter başı o anki en büyük sipariş kayıt sırasını (orders rowid, `sira`) da yazar;
- * sipariş yalnız hem açılışı baştan önceyse hem sırası `sira`yı aşmıyorsa defterin dışındadır. Burada:
+ * Stok defterinin başı kayıt sırasıyla (server/services/stok.ts `defterDisi`, `stokDefterSirasiniDaralt`). Defter başı o
+ * anki en büyük sipariş kayıt sırasını (orders rowid, `sira`) da yazar; sipariş, sırası `sira`yı aşmıyorsa defterin
+ * dışındadır (saate bakılmaz). `sira`sız eski kayıtta açılışı baştan önceyse dışındadır. Burada:
  *
  * - Kafe kasasında (profil varsayılan, stok kapalı) satış, gün sonu ve deneme gününün silinmesi defterin başına ve stok
  *   tablolarına tek satır yazmaz.
@@ -18,11 +18,13 @@ import { type Harness, PINS, startApp } from './harness';
  * - Defterden önce kapanmış satış dışarıda kalır; iadesi, hasarlı iadesi ve kapanmış siparişi iptal bugünkü gibi hareket
  *   yazmaz.
  * - `sira`sız (önceki sürümün yazdığı) kayıtla sonuç bugünkü gibidir: saat geri alınınca satış dışarıda.
- * - Bilinen açık (kural tanımın aynısı, taban kod da böyle): defterden önce saat ileriyken açılmış satış, açılışı baştan
- *   sonra göründüğü için içeridedir; yeniden açılıp kapanınca malı ikinci kez düşer, iadesi yine hiçbir şey yazmaz.
+ * - Sıra kaydı olan defterde yalnız sıraya bakılır: defterden önce saat ileriyken kapanmış satış (açılışı baştan sonra
+ *   görünür) dışarıdadır; ödeme düzeltmesi ve yeniden açılıp kapanması malı ikinci kez düşürmez. Sırasız kayıtta aynı
+ *   satış bugünkü gibi saate göre içeridedir.
  * - Deneme günü silinip sıra yeniden verilince yeni satış içeride sayılır (saat doğruyken de, geri alınmışken de); kalan
  *   eski satış dışarıda kalır. "Denemeyi bitir" sırayı sıfırlar.
- * - Sıranın dayanağı: orders rowid'li tablo, depoda VACUUM ve orders'ı yeniden kuran göç yok.
+ * - Sıranın dayanağı: orders rowid'li tablo, depoda VACUUM ve orders'ı yeniden kuran göç yok; siparişi yalnız deneme
+ *   silmesi siler ve her silmenin ardından sıra daraltılır.
  *
  * Saat yalnız `Date` için sahtedir (zamanlayıcılar gerçek). Node ve sql.js projelerinde aynı koşar.
  */
@@ -207,8 +209,8 @@ describe('mağaza kasasında defterin başı kayıt sırasıyla (saat geri alın
     await defterYaz(kayit);
   });
 
-  it('bilinen açık: defterden önce saat ileriyken açılmış satış saate göre içeride; yeniden açılıp kapanınca malı ikinci kez düşer', async () => {
-    // Stok kapanır (baş silinir), gün yeniden açılıp stoksuz satılır: B saat doğruyken, A saat bir saat ileriyken
+  it('defterden önce saat ileriyken kapanmış satış sıraya göre dışarıda: ödeme düzeltmesi ve yeniden açılıp kapanma malı ikinci kez düşürmez', async () => {
+    // Stok kapanır (baş silinir), gün yeniden açılıp stoksuz satılır: B saat doğruyken; A, A2 ve A3 saat bir saat ileriyken
     const gun = await gunuKapat();
     await profiliKur(STOKSUZ_KE);
     await h.ok('mudur', 'POST', `/cash/days/${gun.id}/reopen`, { reason: 'Satış gerekiyor' });
@@ -216,29 +218,48 @@ describe('mağaza kasasında defterin başı kayıt sırasıyla (saat geri alın
     const b = await satis([[ids.yastik, 1]]);
     saat(R + 95 * DAKIKA);
     const a = await satis([[ids.yastik, 3]]);
+    const a2 = await satis([[ids.havlu, 2]]);
+    const a3 = await satis([[ids.nevresim, 1]]);
     await gunuKapat();
-    // Saat düzeltilir, stok yeniden açılır: yeni baş. A'nın sırası baştakini aşmaz ama açılışı baştan sonra görünür
+    // Saat düzeltilir, stok yeniden açılır: yeni baş. A'ların sırası baştakini aşmaz ama açılışları baştan sonra görünür
     saat(R + 40 * DAKIKA);
     await profiliKur(PERAKENDE_KE);
     const bas3 = (await defterBasi())!;
-    expect(bas3).toEqual({ basi: R + 40 * DAKIKA, acik: [], sira: sirasi(a.id) });
+    expect(bas3).toEqual({ basi: R + 40 * DAKIKA, acik: [], sira: sirasi(a3.id) });
     expect(b.openedAt).toBeLessThan(bas3.basi);
-    expect(a.openedAt).toBeGreaterThan(bas3.basi);
-    // İadesi ve kapanmış siparişi iptal eksi fark yazmaz: dışarıdaki gibi hiçbir şey
+    for (const o of [a, a2, a3]) {
+      expect(o.openedAt).toBeGreaterThan(bas3.basi);
+      expect(sirasi(o.id)).toBeLessThanOrEqual(bas3.sira!);
+    }
     await h.ok('mudur', 'POST', `/cash/days/${gun.id}/reopen`, { reason: 'Ödeme düzeltmesi' });
     saat(R + 45 * DAKIKA);
+    const once = { havlu: bakiye(ids.havlu), yastik: bakiye(ids.yastik), nevresim: bakiye(ids.nevresim) };
+    // Ödeme düzeltmesi (ödeme iptali, başka türle ödeme): satış yeniden kapanır, mal defterden önce çıkmıştı, düşmez
+    await h.ok('mudur', 'POST', `/orders/${a2.id}/payments/${a2.payments[0]!.id}/refund`, { reason: 'Yanlış tür' });
+    const acik = await h.ok<OrderDTO>('kasa', 'GET', `/orders/${a2.id}`);
+    const ode = await h.ok<{ closed: boolean }>('kasa', 'POST', `/orders/${a2.id}/payments`, { methodId: tur('kart').id, amount: acik.total - acik.paid });
+    expect(ode.closed).toBe(true);
+    expect(siparisin(a2.id)).toEqual([]);
+    expect(bakiye(ids.havlu)).toBe(once.havlu);
+    // İadesi hareket yazmaz; yeniden açılıp kapanınca B de A da dışarıda kalır
     await h.ok('mudur', 'POST', `/orders/${a.id}/refund-items`, { items: [{ itemId: a.items[0]!.id, qty: 1 }], reason: 'Beğenmedi' });
     expect(siparisin(a.id)).toEqual([]);
-    // Yeniden açılıp kapanınca B dışarıda kalır; A içeride sayılır, kalan iki adedi (defterden önce çıkmıştı, açılış sayımı
-    // onu düşmüş sayar) ikinci kez düşer. Kural tanımın aynısı (taban kod da böyle): fark sayımla düzelir
-    const once = bakiye(ids.yastik);
     for (const o of [b, a]) {
       await h.ok('mudur', 'POST', `/orders/${o.id}/reopen`, { reason: 'Ödeme düzeltmesi' });
       await h.ok('kasa', 'POST', `/orders/${o.id}/close`, {});
     }
     expect(siparisin(b.id)).toEqual([]);
-    expect(siparisin(a.id)).toEqual([['yastik', 'satis', -2]]);
-    expect(bakiye(ids.yastik)).toBe(once - 2);
+    expect(siparisin(a.id)).toEqual([]);
+    expect(bakiye(ids.yastik)).toBe(once.yastik);
+    // Sırasız (önceki sürümün yazdığı) kayıtta saat kuralı bugünkü gibi: açılışı baştan sonra görünen A3 içeride sayılır,
+    // ödeme düzeltmesi malı ikinci kez düşer (fark sayımla düzelir)
+    await defterYaz({ basi: bas3.basi, acik: bas3.acik });
+    await h.ok('mudur', 'POST', `/orders/${a3.id}/payments/${a3.payments[0]!.id}/refund`, { reason: 'Yanlış tür' });
+    const acik3 = await h.ok<OrderDTO>('kasa', 'GET', `/orders/${a3.id}`);
+    await h.ok('kasa', 'POST', `/orders/${a3.id}/payments`, { methodId: tur('kart').id, amount: acik3.total - acik3.paid });
+    expect(siparisin(a3.id)).toEqual([['nevresim', 'satis', -1]]);
+    expect(bakiye(ids.nevresim)).toBe(once.nevresim - 1);
+    await defterYaz(bas3);
   });
 
   it('deneme günü silinip sıra yeniden verilince yeni satış içeride sayılır (saat geri alınmışken de); kalan eski satış dışarıda', async () => {
@@ -342,5 +363,21 @@ describe('kayıt sırasının dayanağı', () => {
       return /^\s*vacuum\b/im.test(s) || /__new_orders\b/.test(s) || /drop\s+table\s+[`"]?orders[`"]?/i.test(s) || /alter\s+table\s+[`"]?orders[`"]?\s+rename\s+to/i.test(s);
     });
     expect(bozan).toEqual([]);
+  });
+
+  it('siparişi silen tek yol deneme silmesi ve her silmenin ardından sıra daraltılır (defter yalnız sıraya bakar)', () => {
+    const kod = ['server', 'shared', 'scripts', 'demo', 'api', 'src'].flatMap((d) => dosyalar(d, /\.(ts|tsx|mjs|js|cjs)$/));
+    const silen = kod.filter((f) => {
+      const s = readFileSync(join(KOK, f), 'utf8');
+      return /\.delete\(\s*schema\.orders\s*\)/.test(s) || /delete\s+from\s+[`"']?orders\b/i.test(s) || (/\bO = schema\.orders\b/.test(s) && /\.delete\(\s*O\s*\)/.test(s));
+    });
+    expect(silen).toEqual([join('server', 'services', 'deneme.ts')]);
+    const deneme = readFileSync(join(KOK, 'server/services/deneme.ts'), 'utf8');
+    const silme = [...deneme.matchAll(/\.delete\(\s*(?:schema\.orders|O)\s*\)/g)].map((m) => m.index!);
+    const daralt = [...deneme.matchAll(/stokDefterSirasiniDaralt\(t\)/g)].map((m) => m.index!);
+    expect(silme.length).toBe(2);
+    expect(daralt.length).toBe(silme.length);
+    // Her silmenin hemen ardından (aynı işlevde, sonraki silmeden önce) bir daraltma
+    silme.forEach((i, n) => expect(daralt[n]! > i && (silme[n + 1] == null || daralt[n]! < silme[n + 1]!)).toBe(true));
   });
 });
