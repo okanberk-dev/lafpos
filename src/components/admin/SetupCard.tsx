@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { get, put } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { REMOTE } from '@/lib/remote';
 
 interface Step {
@@ -25,6 +26,7 @@ const KEY = ['admin', 'kurulum'];
 export function SetupCard() {
   const can = useCan();
   const qc = useQueryClient();
+  const t = useT();
   const q = useQuery({ queryKey: KEY, queryFn: () => get<{ steps: Step[]; hidden: boolean }>('/admin/kurulum'), enabled: can('ayar.yonet') && !REMOTE });
   const hide = useMutation({ mutationFn: () => put('/admin/kurulum', { hidden: true }), onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }) });
   const d = q.data;
@@ -34,11 +36,11 @@ export function SetupCard() {
   const next = d.steps.find((s) => !s.done)?.key;
   return (
     <Card
-      title="Kurulum"
-      subtitle={`${done} / ${d.steps.length} adım tamam`}
+      title={t('genel.kurulum.baslik')}
+      subtitle={t('genel.kurulum.alt', { tamam: done, toplam: d.steps.length })}
       actions={
         <Button size="sm" variant="ghost" loading={hide.isPending} onClick={() => hide.mutate()}>
-          Gizle
+          {t('genel.kurulum.gizle')}
         </Button>
       }
     >
@@ -61,7 +63,7 @@ export function SetupCard() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className={cn('block text-[15px]', s.done && 'text-muted')}>
-                  <span className="sr-only">{s.done ? 'Tamam: ' : 'Yapılacak: '}</span>
+                  <span className="sr-only">{s.done ? t('genel.kurulum.tamam') : t('genel.kurulum.yapilacak')}</span>
                   {s.title}
                 </span>
                 <span className="block text-[13px] font-normal text-muted">{s.detail}</span>

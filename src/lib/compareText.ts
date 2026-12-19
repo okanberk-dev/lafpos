@@ -1,3 +1,4 @@
+import { cevir, type Dil } from '@shared/dil';
 import { tlShort } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import type { Compare, StatsMode } from '@shared/today-stats';
@@ -24,10 +25,10 @@ type KiyasGunu = Pick<Compare, 'value' | 'full'> & Partial<Pick<Compare, 'grain'
  * "satış yok" yalnız gün sonu da boşken. Satışı olan kıyasta null (tutar yazılır). Hesap shared/today-stats.ts'in;
  * bu yalnız gösterim
  */
-export function emptyCompareText(c: KiyasGunu, mode: StatsMode, now: number): string | null {
+export function emptyCompareText(c: KiyasGunu, mode: StatsMode, now: number, dil: Dil = 'tr'): string | null {
   const v = c.value;
   if (!v || v.netSales !== 0 || v.receipts !== 0) return null;
-  return untilNowEmptyText(c, mode, now) ?? 'satış yok';
+  return untilNowEmptyText(c, mode, now, dil) ?? cevir(dil, 'patron.kiyas.satisYok');
 }
 
 /**
@@ -35,10 +36,12 @@ export function emptyCompareText(c: KiyasGunu, mode: StatsMode, now: number): st
  * Saat saat bilinen günde (`grain: 'saat'`: eski kasa, Uzaktan'ın rapor kaynağı; saatin satışı saatin sonuna yazılır)
  * tutar yalnız biten saatleri sayar: not da şimdiki saatin başını yazar ("14:30" değil "14:00'e kadar")
  */
-export function untilNowEmptyText(c: KiyasGunu, mode: StatsMode, now: number): string | null {
+export function untilNowEmptyText(c: KiyasGunu, mode: StatsMode, now: number, dil: Dil = 'tr'): string | null {
   const v = c.value;
   if (mode !== 'live' || !v || v.netSales !== 0 || v.receipts !== 0 || !c.full || c.full.netSales <= 0) return null;
   const hhmm = fmtTime(now);
   const until = c.grain === 'saat' ? `${hhmm.split(':')[0]}:00` : hhmm;
-  return `${saateKadar(until)} satış yoktu · gün sonu ${tlShort(c.full.netSales)}`;
+  // Türkçede saatin eki sesine göre (saateKadar); başka dilde sözlüğün kalıbı
+  const kadar = dil === 'tr' ? saateKadar(until) : cevir(dil, 'patron.kiyas.kadar', { saat: until });
+  return cevir(dil, 'patron.kiyas.saateKadarYok', { kadar, tutar: tlShort(c.full.netSales) });
 }

@@ -9,8 +9,9 @@
  * - Ekran kapalı bir ucu hiç çağırmaz: her 4xx/5xx istek sorun sayılır (çağrı ekranının bilerek aldığı 403 dışında).
  * - Açık ekranlarda "masa", "garson", "mutfak", "bar", "kafe", "karaoke", "süt", "şeker" sözcükleri ve kafe öğeleri
  *   görünmez (`temiz`); seçim kutularının seçenekleri ve kapalı açılır bölümler ("Menü nasıl çalışır") de okunur. Yalnız ilk
- *   görünüm değil: Raporlar'ın sekmeleri, Ürünler'in kategori çubuğu ve ürün çekmecesi, müşteri ekranının sipariş önizlemesi
- *   ve gün sonunun üç adımı (sayım, devir, özet; gün kapanmaz) da gezilir. "Adisyon" satış belgesinin adıdır (kasa,
+ *   görünüm değil: Ürünler'in kategori çubuğu ve ürün çekmecesi, müşteri ekranının sipariş önizlemesi ve gün sonunun üç
+ *   adımı (sayım, devir, özet; gün kapanmaz) da gezilir. Raporlar (sekmeleriyle), Genel bakış ve Patron ekranı şubenin
+ *   dilinde (İngilizce) gezilir (KS36; `raporlarIngilizce`): aynı denetimler ve Türkçe kalmadığı. "Adisyon" satış belgesinin adıdır (kasa,
  *   raporlar ve patron panelinde de geçer): satış ekranının dışında KP-15'in kalan işiyle değişir, bulunduğu her ekran
  *   adıyla raporlanır (`kp15` raporu). Denetim kaydı iletileri veridir (`veri`).
  * - Satış ekranı (KP-15a; `satis`): tezgâh satışı, satış, İşlemler, ödeme penceresi, ödeme sonucu ve Siparişler'de kafe
@@ -106,6 +107,13 @@
  *   patron günü Kasa'dan açar, satış ekranında okutup nakitle satar, gün sonunu üç adımda alıp günü kapatır; basılan Z fişi
  *   ve teslim fişi şubenin dilinde (`lang="en"`). Ertesi gün dünkü satış İade'de fiş koduyla bulunup nakitle iade edilir;
  *   beklenen nakit iade tutarı kadar düşer.
+ *
+ * - Raporlar, Genel bakış ve Patron ekranı şubenin dilinde (KS36; `raporlarIngilizce`, akış koşusunda da): seçimsiz cihazda
+ *   patron dört görünümde (telefon, bilgisayar, koyu telefon, koyu) Patron ekranını, Genel bakışı, Raporlar'ın Ciro'sunu ve
+ *   mağazada açık sekmelerini (Ürünler, Saatlik, Adisyonlar, İptal ve indirim, Personel, aktarım) İngilizce görür: sayfanın
+ *   dili `en`, görünen metinde, erişilebilir adlarda ve ipuçlarında Türkçe harf ve sözcük yok (veri ayıklanır: kişi, ürün,
+ *   kategori ve ödeme türü adları); kafe sözü, taşma ve 44 px kuralı da. Bu ekranlar Türkçe taramada gezilmez: "adisyon"
+ *   KP-15 listesinden düşer, Türkçe metinleri önceki sürümle bayt bayt aynı (birim testleri ve aynılık koşusu).
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
@@ -405,13 +413,8 @@ const odemeKodAyari = state('/yonetim/odeme', 'kod-ayari', async (page) => {
   await grup.scrollIntoViewIfNeeded();
 });
 
-/** Raporlar'ın sekmeleri (ilk görünüm Ciro; sekmeye dokunulur) */
-const RAPOR_SEKMELERI = { urunler: 'Ürünler', saatlik: 'Saatlik', adisyon: 'Adisyonlar', kayip: 'İptal ve indirim', personel: 'Personel', aktarim: 'Asil paneline aktarım' };
-const raporSekmesi = (k, ad) =>
-  state('/raporlar', `rapor-${k}`, async (page) => {
-    await page.getByRole('tablist', { name: 'Rapor' }).getByRole('tab', { name: ad }).click({ timeout: 5000 });
-    await page.getByRole('tab', { name: ad, selected: true }).waitFor({ timeout: 5000 });
-  });
+/** Raporlar'ın mağazada açık sekmeleri, İngilizce adlarıyla (ilk görünüm Ciro, "Sales"; sekmeye dokunulur) */
+const RAPOR_SEKMELERI = { urunler: 'Products', saatlik: 'Hourly', adisyon: 'Receipts', kayip: 'Voids and discounts', personel: 'Staff', aktarim: 'Export to the Asil panel' };
 
 /** Müşteri ekranının sipariş önizlemesi (mağazada tezgâh satışı) */
 const musteriSiparisi = state('/yonetim/musteri-ekrani', 'siparis-onizleme', async (page) => {
@@ -426,12 +429,8 @@ const ROUTES = {
   giris: [sinif('/giris', 'temiz')],
   kasa: [sinif('/satis', 'satis'), sinif('@satis', 'satis'), sinif(islemler, 'satis'), sinif(musteriSec, 'satis'), sinif(grupSecenekleri, 'satis'), sinif(musteriEkraniPenceresi, 'satis'), sinif(odeme, 'satis'), sinif(odemeMpesa, 'satis'), sinif('/siparisler', 'satis'), sinif('/kasa', 'temiz'), sinif('/iade', 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
   patron: [
-    sinif('/patron', 'temiz'),
     sinif('/kasa', 'temiz'),
-    sinif('/raporlar', 'temiz'),
     sinif('/iade', 'temiz'),
-    ...Object.entries(RAPOR_SEKMELERI).map(([k, ad]) => sinif(raporSekmesi(k, ad), 'temiz')),
-    sinif('/yonetim/genel', 'temiz'),
     sinif('/yonetim/menu', 'temiz'),
     sinif(kategori, 'temiz'),
     sinif(urunArama, 'temiz'),
@@ -780,6 +779,7 @@ export async function runPerakende(browser) {
       pages += await ekranDili(browser, server, a, failures);
       await siparislerIngilizce(browser, server, a, { yastik }, failures, denetle);
       await yonetimIngilizce(browser, server, a, yastik, failures, denetle);
+      await raporlarIngilizce(browser, server, a, failures, denetle);
       await kasaIngilizce(browser, server, a, denetle);
       await gunSonuIngilizce(browser, server, a, denetle);
       await zEkraniIngilizce(browser, server, a, denetle);
@@ -1150,6 +1150,8 @@ export async function runPerakende(browser) {
     await siparislerIngilizce(browser, server, a, { yastik }, failures, denetle);
     // Yönetim › Ürünler ve yönetim kabuğu şubenin dilinde (KS25)
     await yonetimIngilizce(browser, server, a, yastik, failures, denetle);
+    // Raporlar, Genel bakış ve Patron ekranı şubenin dilinde (KS36)
+    await raporlarIngilizce(browser, server, a, failures, denetle);
     await kasaIngilizce(browser, server, a, denetle);
     await gunSonuIngilizce(browser, server, a, denetle);
     await zEkraniIngilizce(browser, server, a, denetle);
@@ -1660,6 +1662,86 @@ async function gunSonuIngilizce(browser, server, a, denetle) {
         kontrol(problems, 'sayımsız kapanış', await metinler(pencere));
       });
       await page.keyboard.press('Escape');
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/**
+ * Raporlar, Genel bakış ve Patron ekranı şubenin dilinde (KS36): seçimsiz cihazda (şubenin dili İngilizce) patron dört
+ * görünümde Patron ekranını, Genel bakışı, Raporlar'ın Ciro'sunu ve mağazada açık sekmelerini gezer. Sayfanın dili `en`;
+ * görünen metin, erişilebilir adlar, ipuçları ve seçeneklerde Türkçe harf ve sözcük yok. Veri ayıklanır (kişi, ürün,
+ * kategori ve ödeme türü adları); denetlenen metin sayfanın tamamı (kabuk dahil)
+ */
+async function raporlarIngilizce(browser, server, a, failures, denetle) {
+  const TR = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:adisyon\p{L}*|ciro\p{L}*|kasa\p{L}*|hafta\p{L}*|saat\p{L}*|toplam\p{L}*|ikram\p{L}*|zayi|iptal\p{L}*|indirim\p{L}*|kalem\p{L}*|adet|personel|yok|ve|ile|ortalama|rapor\p{L}*|tarih\p{L}*|dakika|dk|sn|patron|kurulum\p{L}*|yedek\p{L}*|bilgi\p{L}*|kaynak\p{L}*|nakit|kart)(?![\p{L}\d])/iu;
+  const boot = await a.call('patron', 'GET', '/bootstrap');
+  const menu = await a.call('patron', 'GET', '/admin/menu');
+  // Sunucunun yazdığı Türkçe veri (bilerek, KS36'nın dışında): Patron'un uyarı ve anomali satırları, karşılama
+  // sihirbazının adımları; dışa aktarılan listenin sütun adları (CSV başlıkları değişmez)
+  const sunucu = async () => {
+    const p = await a.call('patron', 'GET', '/reports/patron');
+    const k = await a.call('patron', 'GET', '/admin/kurulum');
+    return [...p.alerts.map((x) => x.message), ...p.anomalies.flatMap((x) => [x.title, x.detail]), ...k.steps.flatMap((x) => [x.title, x.detail]), 'Ürün; Adet; Tutar (KDV dahil)'];
+  };
+  const veri = [...boot.users.map((u) => u.name), ...menu.products.map((p) => p.name), ...menu.categories.map((c) => c.name), ...boot.paymentMethods.map((m) => m.name)].filter(Boolean);
+  const metinler = (kok) =>
+    kok.evaluate((el) => {
+      const out = [];
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (n.parentElement?.closest('script, style') == null) out.push(n.nodeValue ?? '');
+      for (const e of el.querySelectorAll('[aria-label], [aria-description], [title], [placeholder]')) out.push(e.getAttribute('aria-label') ?? '', e.getAttribute('aria-description') ?? '', e.getAttribute('title') ?? '', e.getAttribute('placeholder') ?? '');
+      for (const o of el.querySelectorAll('option')) out.push(o.textContent ?? '');
+      return out.map((x) => x.trim()).filter(Boolean);
+    });
+  const kontrol = async (page, problems, ad) => {
+    // Sunucunun verisi o anki haliyle (uyarılar tarama boyunca artar); uzundan kısaya silinir
+    const ayikla = [...veri, ...(await sunucu())].filter(Boolean).sort((x, y) => y.length - x.length);
+    const temizle = (s) => ayikla.reduce((t, ad) => t.split(ad).join(' '), s);
+    if ((await page.evaluate(() => document.documentElement.lang)) !== 'en') problems.push(`${ad}: sayfanın dili İngilizce değil`);
+    const turkce = (await metinler(page.locator('body'))).map(temizle).filter((x) => TR.test(x));
+    if (turkce.length) problems.push(`${ad}: İngilizcede Türkçe kaldı: ${[...new Set(turkce)].slice(0, 8).join(' | ')}`);
+  };
+  for (const viewport of GORUNUMLER) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron, {});
+    const adim = async (ad, fn) => {
+      problems.length = 0;
+      try {
+        await fn();
+        await settle(page);
+        await kontrol(page, problems, ad);
+      } catch (e) {
+        problems.push(`durum kurulamadı (${ad}): ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-rapor-en-${viewport}-${ad}-hata.png`) }).catch(() => undefined);
+      }
+      await denetle(page, [...problems], { viewport, role: 'patron', ad: `raporlar İngilizce › ${ad}`, sinif: 'temiz', slug: `rapor-en-${ad}` });
+    };
+    try {
+      await adim('patron', async () => {
+        await page.goto(`${server.base}/patron`, { waitUntil: 'domcontentloaded' });
+        await page.getByText('Owner dashboard', { exact: true }).first().waitFor({ state: 'attached', timeout: 8000 });
+      });
+      await adim('genel', async () => {
+        await page.goto(`${server.base}/yonetim/genel`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Overview', exact: true }).first().waitFor({ timeout: 8000 });
+      });
+      await adim('ciro', async () => {
+        await page.goto(`${server.base}/raporlar`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: 'Reports', exact: true }).first().waitFor({ timeout: 8000 });
+        const sekmeler = page.getByRole('tablist', { name: 'Report' });
+        await sekmeler.getByRole('tab', { name: 'Sales' }).click({ timeout: 5000 });
+        await sekmeler.getByRole('tab', { name: 'Sales', selected: true }).waitFor({ timeout: 5000 });
+      });
+      for (const [k, ad] of Object.entries(RAPOR_SEKMELERI)) {
+        await adim(`rapor-${k}`, async () => {
+          const sekmeler = page.getByRole('tablist', { name: 'Report' });
+          await sekmeler.getByRole('tab', { name: ad }).click({ timeout: 5000 });
+          await sekmeler.getByRole('tab', { name: ad, selected: true }).waitFor({ timeout: 5000 });
+        });
+      }
+    } catch (e) {
+      failures.push(`perakende · ${viewport} · raporlar İngilizce: ${String(e?.message ?? e).split('\n')[0]}`);
     } finally {
       await context.close();
     }

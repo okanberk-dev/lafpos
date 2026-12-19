@@ -3,6 +3,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { KPill } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
+import { useDilDegeri, useT } from '@/lib/dil';
+import { yuzde } from '@/lib/rapor-bicim';
 import { payKind, payKindsFor } from './TodayStats';
 
 /**
@@ -15,8 +17,9 @@ import { payKind, payKindsFor } from './TodayStats';
 
 /** Yüzdeyi hapa çevirir; null ise hap yok */
 export function PctPill({ value }: { value: number | null | undefined }) {
+  const dil = useDilDegeri();
   if (value == null) return null;
-  return <KPill dir={value > 0 ? 'up' : value < 0 ? 'down' : 'flat'}>%{Math.abs(value).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}</KPill>;
+  return <KPill dir={value > 0 ? 'up' : value < 0 ? 'down' : 'flat'}>{yuzde(Math.abs(value), dil, { maximumFractionDigits: 1 })}</KPill>;
 }
 
 /**
@@ -77,9 +80,10 @@ function CardHead({ caption, value, label, pill }: { caption: string; value: Rea
  * patron panelinde kıyas yalnız bu kartta (sahip: "iki defa kıyas olmasın", 22 Kas 2026)
  */
 export function CompareBars({ today, items }: { today: number; items: { key: string; label: string; value: number | null }[] }) {
+  const t = useT();
   const max = Math.max(today, ...items.map((i) => i.value ?? 0), 1);
   const h = (v: number | null) => (v == null ? 14 : v <= 0 ? 4 : Math.max(10, Math.round((v / max) * 100)));
-  const cols = [...items.slice(0, 1), { key: 'bugun', label: 'Bugün', value: today as number | null }, ...items.slice(1)];
+  const cols = [...items.slice(0, 1), { key: 'bugun', label: t('patron.bugun'), value: today as number | null }, ...items.slice(1)];
   const grid = { gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` };
   return (
     <div aria-hidden="true" className="pb-2 pt-6">
@@ -114,11 +118,13 @@ export function CompareBars({ today, items }: { today: number; items: { key: str
  * yemek kartı satırı yok, adıyla o gruba düşen ödeme Diğer'de. Verilmezse bugünkü dört satır
  */
 export function PaymentGaugeCard({ payments, className, yemekKarti = true }: { payments: { name: string; zField?: string; amount: number; count: number }[]; className?: string; yemekKarti?: boolean }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const total = payments.reduce((a, p) => a + Math.max(0, p.amount), 0);
   const groups = payKindsFor(yemekKarti).map((k) => {
     const rows = payments.filter((p) => payKind(p, yemekKarti) === k.key);
     const amount = rows.reduce((a, r) => a + r.amount, 0);
-    return { ...k, amount, count: rows.reduce((a, r) => a + r.count, 0), share: total > 0 ? Math.round((Math.max(0, amount) / total) * 1000) / 10 : 0 };
+    return { ...k, label: t(`kasa.z.grup.${k.key}`), amount, count: rows.reduce((a, r) => a + r.count, 0), share: total > 0 ? Math.round((Math.max(0, amount) / total) * 1000) / 10 : 0 };
   });
   const top = groups.reduce((best, g) => (g.share > best.share ? g : best), groups[0]!);
   // Yarım halka: yol uzunluğu 100 birim; dilimler arasında boşluk, uçlar yuvarlak
@@ -132,11 +138,11 @@ export function PaymentGaugeCard({ payments, className, yemekKarti = true }: { p
     at += len + GAP;
     return arc;
   });
-  const pct = (n: number) => `%${n.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`;
+  const pct = (n: number) => yuzde(n, dil, { maximumFractionDigits: 1 });
   return (
-    <section aria-label="Ödeme türleri" className={cn('k-inverse flex min-w-0 flex-col rounded-[var(--r-group)] p-5', className)}>
-      <CardHead caption="Bugün ödemeler hangi türden geldi?" value={total > 0 ? pct(top.share) : '—'} label={total > 0 ? top.label : 'Henüz ödeme alınmadı'} />
-      <svg viewBox="0 0 200 104" role="img" aria-label={total > 0 ? `Ödeme dağılımı: ${shown.map((g) => `${g.label} ${pct(g.share)}`).join(', ')}` : 'Ödeme yok'} className="mx-auto mt-2 block w-full max-w-[260px] flex-1">
+    <section aria-label={t('patron.odeme.baslik')} className={cn('k-inverse flex min-w-0 flex-col rounded-[var(--r-group)] p-5', className)}>
+      <CardHead caption={t('patron.odeme.soru')} value={total > 0 ? pct(top.share) : '—'} label={total > 0 ? top.label : t('patron.odeme.henuzYok')} />
+      <svg viewBox="0 0 200 104" role="img" aria-label={total > 0 ? t('patron.odeme.dagilim', { liste: shown.map((g) => `${g.label} ${pct(g.share)}`).join(', ') }) : t('patron.odeme.yok')} className="mx-auto mt-2 block w-full max-w-[260px] flex-1">
         <path d="M 14 98 A 86 86 0 0 1 186 98" fill="none" stroke="var(--k-inv-track)" strokeWidth="7" strokeLinecap="round" />
         {arcs.map((a) => (
           <path key={a.key} d="M 14 98 A 86 86 0 0 1 186 98" pathLength={100} fill="none" stroke={a.color} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${a.len} ${100 - a.len}`} strokeDashoffset={-a.at} />
@@ -155,7 +161,7 @@ export function PaymentGaugeCard({ payments, className, yemekKarti = true }: { p
                 <span className="k-cap w-[3.25rem] text-right">{pct(g.share)}</span>
               </span>
             ) : (
-              <span className="k-cap">yok</span>
+              <span className="k-cap">{t('patron.yok')}</span>
             )}
           </li>
         ))}
@@ -177,6 +183,7 @@ export interface ThinHour {
  * saat saat tablo kartın "Tablo" görünümünde
  */
 export function ThinBars({ hours, bins, nowIndex, emptyLabel }: { hours: ThinHour[]; bins?: number[] | null; nowIndex: number | null; emptyLabel: string }) {
+  const t = useT();
   const STRIPES = 6;
   const total = hours.reduce((a, h) => a + h.value, 0);
   if (!hours.length || total <= 0) return <p className="grid h-[220px] place-items-center text-sm text-muted">{emptyLabel}</p>;
@@ -196,7 +203,7 @@ export function ThinBars({ hours, bins, nowIndex, emptyLabel }: { hours: ThinHou
     left: Math.min(90, Math.max(10, ((i + 0.5) / hours.length) * 100)),
     bottom: Math.min(74, (hourTop(i) / max) * 100),
     value: hours[i]!.value,
-    note: i === now ? (i === peak ? `${hours[i]!.title} · bu saat, en yoğun` : `${hours[i]!.title} · bu saat`) : `${hours[i]!.title} · en yoğun`,
+    note: t(i === now ? (i === peak ? 'patron.ince.buSaatEnYogun' : 'patron.ince.buSaat') : 'patron.ince.enYogun', { saat: hours[i]!.title }),
   }));
   const step = hours.length > 14 ? 3 : hours.length > 8 ? 2 : 1;
   // Çip ve saat hapı noktasının ortasında durur; sağ kenara yakın noktada (gece yarısından sonra açık kalan günde şimdiki
@@ -204,7 +211,7 @@ export function ThinBars({ hours, bins, nowIndex, emptyLabel }: { hours: ThinHou
   // grafiğin sağ kenarına yaslanır. Kayma kendi enine göre (%), sınır grafiğin enine göre (cqw); sığan öğe yerinde kalır
   const sagaSigar = (left: number): CSSProperties => ({ left: `${left}%`, translate: `calc(-1 * max(50%, 100% - ${100 - left}cqw)) 0` });
   return (
-    <div role="img" className="@container" aria-label={`Gün boyu ciro: en yoğun saat ${hours[peak]!.title}, ${tl(hours[peak]!.value)}${now != null ? `; bu saat ${tl(hours[now]!.value)}` : ''}`}>
+    <div role="img" className="@container" aria-label={`${t('patron.ince.aria', { saat: hours[peak]!.title, tutar: tl(hours[peak]!.value) })}${now != null ? t('patron.ince.ariaBuSaat', { tutar: tl(hours[now]!.value) }) : ''}`}>
       <div className="relative h-[200px]">
         <div aria-hidden="true" className="absolute inset-x-0 bottom-0 flex h-[150px] items-end gap-px sm:gap-[2px]">
           {cols.map((v, c) => {

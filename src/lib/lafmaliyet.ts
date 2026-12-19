@@ -130,8 +130,8 @@ export function unmatchedText(names: string[], total = names.length, shown = 5):
 export const COSTS_STALE_DAYS = 7;
 
 /** "Maliyetler 9 gün önce alındı": yalnız maliyet yetkisi olanın ekranında; sunucu `costsAt`'i başkasına göndermez */
-export function staleCostsText(costsAt: number | null | undefined, now = Date.now()): string | null {
+export function staleCostsText(costsAt: number | null | undefined, now = Date.now(), dil: Dil = 'tr'): string | null {
   if (!costsAt) return null;
   const days = Math.floor((now - costsAt) / 86_400_000);
-  return days > COSTS_STALE_DAYS ? `Maliyetler ${days} gün önce alındı; kâr eski reçete maliyetiyle hesaplanıyor` : null;
+  return days > COSTS_STALE_DAYS ? cevir(dil, 'rapor.maliyetEski', { gun: days }) : null;
 }

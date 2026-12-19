@@ -235,7 +235,9 @@ describe('koyu tema: gece', () => {
     // Kalan tutar sözlükten (KS14): Türkçesi eskisinin aynısı ("{tutar} kaldı")
     expect(readFileSync(join(root, 'src/pages/OrdersPage.tsx'), 'utf8')).toContain(`text-partial-ink">{t('siparisler.kaldi', { tutar: tl(o.total - o.paid) })}`);
     expect(tr['siparisler.kaldi']).toBe('{tutar} kaldı');
-    expect(readFileSync(join(root, 'src/pages/patron/PatronPage.tsx'), 'utf8')).toContain("{ text: 'Kısmen ödendi', cls: 'text-partial-ink' }");
+    // Patron ekranındaki ad sözlükten (KS36): Türkçesi eskisinin aynısı
+    expect(readFileSync(join(root, 'src/pages/patron/PatronPage.tsx'), 'utf8')).toContain("{ text: t('patron.adisyon.kismen'), cls: 'text-partial-ink' }");
+    expect(tr['patron.adisyon.kismen']).toBe('Kısmen ödendi');
     expect(css).toContain('--color-partial-ink: var(--admin-partial);');
   });
 

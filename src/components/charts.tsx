@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { EmptyState } from './ui/misc';
 
 /**
@@ -82,7 +83,7 @@ export function ColumnChart({
   ariaLabel,
   unitDivisor = 100,
   empty: emptyProp,
-  emptyLabel = 'Bu dönemde satış yok',
+  emptyLabel: emptyLabelProp,
   emptyHint,
   highlight = 'max',
   pillFormat,
@@ -113,6 +114,8 @@ export function ColumnChart({
   /** Değer hapının yazısı (kısa tutar: "₺5.175"); verilmezse format */
   pillFormat?: (v: number) => string;
 }) {
+  const t = useT();
+  const emptyLabel = emptyLabelProp ?? t('rapor.grafik.bos');
   const [ref, width] = useWidth<HTMLDivElement>();
   const barRadius = useBarRadius(ref, width);
   const [hover, setHover] = useState<number | null>(null);
@@ -239,7 +242,7 @@ export function ColumnChart({
         ref={ref}
         tabIndex={0}
         role="img"
-        aria-label={`${ariaLabel}; değerler için sol ve sağ ok tuşları`}
+        aria-label={t('rapor.grafik.aria', { ad: ariaLabel })}
         onKeyDown={onKeyDown}
         onBlur={() => setHover(null)}
         onPointerDown={(e) => setHover(columnAt(e.clientX, e.pointerType === 'touch'))}

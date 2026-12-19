@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { tr } from '@shared/dil';
 
 /**
  * Renk değerlerinin erişilebilirliği (WCAG 2.2): okunan metin zeminde en az 4.5:1, alan kenarı ve odak halkası 3:1.
@@ -284,7 +285,9 @@ describe('köşe ve gölge belirteçleri, sahne', () => {
     expect(css).not.toContain('.surface-corporate');
     expect(src('components/admin/AdminShell.tsx')).not.toContain('surface-corporate');
     expect(src('components/admin/AdminShell.tsx')).toMatch(/<Stage\b/);
-    expect(src('pages/reports/ReportsPage.tsx')).toMatch(/<AdminShell title="Raporlar">/);
+    // Başlık sözlükten (KS36): Türkçesi eskisinin aynısı ("Raporlar")
+    expect(src('pages/reports/ReportsPage.tsx')).toMatch(/<AdminShell title=\{t\('rapor\.baslik'\)\}>/);
+    expect(tr['rapor.baslik']).toBe('Raporlar');
     for (const f of ['pages/FloorPage.tsx', 'pages/patron/PatronPage.tsx', 'pages/cash/CashPage.tsx', 'pages/OrdersPage.tsx']) expect(src(f), f).toMatch(/<Stage\b/);
   });
 

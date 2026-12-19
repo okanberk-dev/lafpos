@@ -195,7 +195,9 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
    ekranı dışı KS08'de; `tam_birim` ("Liste fiyatı tam şilin olmalı") ve sınır iletileri KS09'da (Zod'un iç iletisi
    zaten İngilizce, `server/lib/http.ts`; çevrilecek olan kullanıcıya giden ileti); kasa ekranları KS11 … KS14'te;
    Ürünler ekranının geri kalanı ve KP-33 KS25 … KS28'de (çekmecenin kaynak adı, düğmeler, kayıt bildirimi, simgelerin
-   erişilebilir adları, liste başlığı, süzgeçler, sayaç). Kabuk (KS04, 0.68.0): ekranın varsayılan dili şubenin dili;
+   erişilebilir adları, liste başlığı, süzgeçler, sayaç); Raporlar (bütün sekmeleri), Genel bakış ve Patron ekranı KS36'da
+   (0.78.1; tarih ve sayı ekranın dilinde; sunucunun yazdığı uyarı, anomali ve kurulum adımı metinleri Türkçe kalır).
+   Kabuk (KS04, 0.68.0): ekranın varsayılan dili şubenin dili;
    açılış, bağlantı, internet, güncelleme ve kabuğun şeritleri İngilizce. Bilerek kalan (Türkçe): `index.html`'de betik
    çalışmadan önce çizilen açılış yazısı ("AsilPOS açılıyor"; `tests/acilis-ekrani.test.ts` işaretlemeyi ve tek satır
    içi betiği sabitler, React'teki açılış ve hata ekranı İngilizce); komut paleti, tükendi penceresi, gün kapanış

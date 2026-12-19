@@ -6,18 +6,19 @@ import { subeGunu } from '@shared/gun-durumu';
 import { paraOndalikAyraci, tl, tlParcalari, tlShort } from '@shared/money';
 import { businessHourIndex } from '@shared/time';
 import type { OffDeviceTotals } from '@shared/order-calc';
-import { fmtAgo, fmtDateLong, fmtTime, TZ } from '@shared/time';
-import { agoText, cutoffMinute, dayLabel, type PatronStats, statsSource, summaryCompares, todayStats, topCompare } from '@shared/today-stats';
+import { fmtAgo, fmtDateLong, fmtTime } from '@shared/time';
+import { cutoffMinute, type PatronStats, statsSource, summaryCompares, todayStats, topCompare } from '@shared/today-stats';
 import { GunSatiri } from '@/components/GunSatiri';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { Button, IconButton } from '@/components/ui/Button';
 import { ErrorState, KPill, Notice, SizeTag, Skeleton } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
 import { get } from '@/lib/api';
-import { useAuth, useCan } from '@/lib/auth';
+import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
+import { gunEtiketi, sayi } from '@/lib/rapor-bicim';
 import { useMediaQuery, useTick } from '@/lib/hooks';
 import { onLive } from '@/lib/live';
 import { useKapi } from '@/lib/profilKapisi';
@@ -139,6 +140,7 @@ function Pairs({ parts }: { parts: (string | false | null | undefined)[] }) {
  * taşmaz (rakam başına ~0,64 em, nokta ~0,3 em)
  */
 function HeroAmount({ k }: { k: number }) {
+  const t = useT();
   // Simge, tam kısım ve kuruş biçimleyiciden (₺ / 12.450 / ,50; KES / 5,260 / kuyruksuz)
   const { simge, tam, kesir: frac } = tlParcalari(k);
   // Eksi işaret yazılmaz (bugünkü gibi: ciro eksiye düşmez)
@@ -150,7 +152,7 @@ function HeroAmount({ k }: { k: number }) {
   const units = 0.64 * (digits + 1) + 0.3 * dots + (cents ? 0.85 : 0) + 0.55 * Math.max(0, simge.trim().length - 1);
   return (
     <p className="tabular whitespace-nowrap font-headline font-medium leading-none tracking-[-0.045em] text-ink" style={{ fontSize: `min(4.75rem, calc(100cqi / ${units.toFixed(2)}))` }}>
-      <span className="sr-only">Bugünkü ciro {tl(k)}</span>
+      <span className="sr-only">{t('patron.bugunkuCiroTutar', { tutar: tl(k) })}</span>
       <span aria-hidden="true">
         <span className="text-[var(--k-faint)]">{simge}</span>
         {int}
@@ -164,13 +166,14 @@ type ChartView = 'birikimli' | 'saatlik' | 'tablo';
 
 export default function PatronPage() {
   const [dokum, setDokum] = useState(false);
+  const t = useT();
+  const dil = useDilDegeri();
   const can = useCan();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const boot = useBoot();
   // Ödeme dağılımının yemek kartı satırı şubenin kapısıyla (mağazada ve Türkiye dışında yok; Uzaktan'da seçili kasanın)
   const yemekKarti = useKapi('yemekKarti');
-  const me = useAuth((s) => s.me)!;
   const sizeLabels = boot.settings.sizeLabels;
   const now = useTick(30_000);
   // Telefonda başlık satırı yok (ekranın adı kabuğun şeridinde): tarih ve Z sahnenin alt satırında yalnız geniş ekranda
@@ -195,8 +198,8 @@ export default function PatronPage() {
   // aynı kuraldan (.lp-patron): sayfa yüklenince kaymaz
   if (data.isPending) {
     return (
-      <Stage name="Patron paneli" sub={wide ? 'Canlı rakamlar yükleniyor…' : undefined} leafLabel="Patron paneli" float>
-        <div role="status" aria-label="Canlı rakamlar yükleniyor…" className={PAD}>
+      <Stage name={t('patron.baslik')} sub={wide ? t('patron.yukleniyor') : undefined} leafLabel={t('patron.baslik')} float>
+        <div role="status" aria-label={t('patron.yukleniyor')} className={PAD}>
           <div className="lp-patron">
             <div className="lp-patron-col" data-col="a">
               <Skeleton className={cn(BONE, 'h-[212px]')} />
@@ -220,7 +223,7 @@ export default function PatronPage() {
   if (data.isError && !data.data) {
     return (
       <div className="grid h-full place-items-center p-6">
-        <ErrorState title="Canlı rakamlar alınamadı" error={data.error} retrying={data.isFetching} onRetry={() => void data.refetch()} />
+        <ErrorState title={t('patron.alinamadi')} error={data.error} retrying={data.isFetching} onRetry={() => void data.refetch()} />
       </div>
     );
   }
@@ -228,7 +231,7 @@ export default function PatronPage() {
   if (!d) return null;
   // İş günü sırasıyla (05:00'ten): gece yarısından sonraki satış sabahın değil, günün sonunda; gün uzadıysa ertesi
   // sabahın satışı gecenin ardından
-  const visibleHours = hourBars(d);
+  const visibleHours = hourBars(d, 7, dil);
   /**
    * Kıyasın yolu (shared/today-stats.ts `StatsSource`): `kasa` kasa girdiyi gönderdi; `rapor` eski kasa göndermedi,
    * AsilPOS Uzaktan bulutta duran gün raporlarından kurdu (api/uzaktan.ts `withStats`); `ozet` ikisi de yok, kart özetin
@@ -252,19 +255,22 @@ export default function PatronPage() {
   const cafeSilent = REMOTE && remoteFreshness(clockNow, d.now, d.dayOpen) === 'stale';
   const stale = data.isError || cafeSilent || now - data.dataUpdatedAt > 3 * poll(d.dayOpen);
   // Canlılık: "Az önce", "3 dk önce"; eskiyse ya da gün kapalıysa verinin saati
-  const ago = stale || !d.dayOpen ? null : agoText(Math.max(0, clockNow - d.now));
+  // "az önce" (iki dakikaya kadar), "3 dk önce" (bir saate kadar); daha eskiyse verinin saati (shared/today-stats.ts agoText)
+  const ageMs = Math.max(0, clockNow - d.now);
+  const ago = stale || !d.dayOpen || ageMs >= 3_600_000 ? null : ageMs < 120_000 ? t('patron.canli.azOnce') : t('patron.canli.dkOnce', { dk: Math.floor(ageMs / 60_000) });
   const stamp = REMOTE ? fmtClock(d.now) : fmtTime(d.now);
+  const sonGuncelleme = t('patron.canli.sonGuncelleme', { saat: stamp });
   const liveText = stale
-    ? [`son güncelleme ${stamp}`, cafeSilent ? 'kafeden veri gelmiyor' : data.isError && 'yenilenemedi']
+    ? [sonGuncelleme, cafeSilent ? t('patron.canli.kafedenYok') : data.isError && t('patron.canli.yenilenemedi')]
     : d.dayOpen
-      ? ['Gün açık', ago ? ago.toLocaleLowerCase('tr-TR') : `son güncelleme ${stamp}`]
-      : ['Gün kapalı', dayLabel(d.date), `son güncelleme ${stamp}`];
+      ? [t('patron.canli.gunAcik'), ago ?? sonGuncelleme]
+      : [t('patron.canli.gunKapali'), gunEtiketi(d.date, dil), sonGuncelleme];
   // Durumu nokta ve yazı birlikte anlatır; sürekli nabız yok
   const dot = <span aria-hidden="true" className={cn('inline-block size-2 shrink-0 rounded-full', stale ? 'bg-[var(--admin-warning)]' : d.dayOpen ? 'bg-[var(--admin-success)]' : 'bg-muted')} />;
   // Hata durumundaki (ErrorState) yeniden denemeyle aynı düğme
   const retry = data.isError && (
     <Button size="sm" icon={<RotateCcw className="size-4" />} loading={data.isFetching} onClick={() => void data.refetch()}>
-      Yeniden dene
+      {t('patron.yenidenDene')}
     </Button>
   );
 
@@ -273,7 +279,7 @@ export default function PatronPage() {
   const odenmez = d.odenmez ?? 0;
   const zayi = d.zayi ?? 0;
   const ikram = Math.max(0, d.complimentary - odenmez - zayi);
-  const lossParts = [d.discounts > 0 && `indirim ${tlShort(d.discounts)}`, ikram > 0 && `ikram ${tlShort(ikram)}`, odenmez > 0 && `ödenmez ${tlShort(odenmez)}`, zayi > 0 && `zayi ${tlShort(zayi)}`].filter((p): p is string => !!p);
+  const lossParts = [d.discounts > 0 && t('patron.kayip.indirim', { tutar: tlShort(d.discounts) }), ikram > 0 && t('rapor.kayip.ikram', { tutar: tlShort(ikram) }), odenmez > 0 && t('rapor.kayip.odenmez', { tutar: tlShort(odenmez) }), zayi > 0 && t('rapor.kayip.zayi', { tutar: tlShort(zayi) })].filter((p): p is string => !!p);
   const loss = d.discounts + d.complimentary;
 
   // Dikkat isteyenler tek listede: önce günün anomalileri, sonra uyarılar (en yeni üstte). Adisyonu olan satır
@@ -285,14 +291,10 @@ export default function PatronPage() {
   ];
   const shownAttention = allAttention ? attention : attention.slice(0, ATTENTION_ROWS);
 
-  const showCost = can('rapor.maliyet') && d.top.some((t) => t.margin != null);
-  const staleCosts = can('rapor.maliyet') ? staleCostsText(d.costsAt, d.now) : null;
+  const showCost = can('rapor.maliyet') && d.top.some((p) => p.margin != null);
+  const staleCosts = can('rapor.maliyet') ? staleCostsText(d.costsAt, d.now, dil) : null;
   const sizeName = (size: string) => (size === 'M' || size === 'L' ? (sizeLabels?.[size] ?? size) : null);
 
-  // Selamlama (tablet ve bilgisayarda başlık satırı): günün saatine göre
-  const hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(d.now));
-  const greeting = hourNow < 5 ? 'İyi geceler' : hourNow < 11 ? 'Günaydın' : hourNow < 17 ? 'İyi günler' : hourNow < 22 ? 'İyi akşamlar' : 'İyi geceler';
-  const firstName = me.name.trim().split(/\s+/)[0] ?? me.name;
   const reportsLink = REMOTE || can('rapor.gor');
   const cmpDun = kiyas.compares.find((c) => c.key === 'dun');
   // Karolar (Keel'in dört karosu): fiş sayısı ve ortalama sepet dünün aynı saatiyle hapta; açık hesap; tahmin ya da hafta
@@ -300,24 +302,24 @@ export default function PatronPage() {
   const dunAvg = dunSame && dunSame.receipts > 0 ? dunSame.netSales / dunSame.receipts : null;
   const haftaDonem = st?.periods.find((p) => p.key === 'hafta');
   // Rakamlar yenilenince kayan sayaçla döner (yazı tl/tlShort'un aynısı); anahtar karonun kendisi, etiketteki sayı değil
-  const count = (n: number) => n.toLocaleString('tr-TR');
+  const count = (n: number) => sayi(n, dil);
   const roll = (k: number) => <AnimatedCounter value={k} format={tlShort} decimal={paraOndalikAyraci()} />;
   // Tutar karosunun yazısı (karo, kodlu para biriminde rakamı sığdırır)
   const fit = (k: number) => tlShort(k);
   const tiles: { id: string; label: string; value: ReactNode; pill?: ReactNode; fit?: string }[] = [
     {
       id: 'fis',
-      label: 'Fiş sayısı',
+      label: t('patron.karo.fis'),
       value: <AnimatedCounter value={d.orders} format={count} />,
       pill: dunSame && d.orders !== dunSame.receipts ? <KPill dir={d.orders > dunSame.receipts ? 'up' : 'down'}>{Math.abs(d.orders - dunSame.receipts)}</KPill> : undefined,
     },
-    { id: 'sepet', label: 'Ortalama sepet', value: d.orders > 0 ? roll(d.avgCheck) : '—', fit: fit(d.avgCheck), pill: d.orders > 0 && dunAvg ? <PctPill value={Math.round(((d.avgCheck - dunAvg) / dunAvg) * 1000) / 10} /> : undefined },
-    { id: 'acik', label: d.open.count > 0 ? `Açık hesap · ${d.open.count}` : 'Açık hesap', value: d.open.count > 0 ? roll(d.open.total) : '—', fit: fit(d.open.total) },
+    { id: 'sepet', label: t('patron.dokum.ortalamaSepetBuyuk'), value: d.orders > 0 ? roll(d.avgCheck) : '—', fit: fit(d.avgCheck), pill: d.orders > 0 && dunAvg ? <PctPill value={Math.round(((d.avgCheck - dunAvg) / dunAvg) * 1000) / 10} /> : undefined },
+    { id: 'acik', label: d.open.count > 0 ? t('patron.karo.acikSayi', { sayi: d.open.count }) : t('patron.karo.acik'), value: d.open.count > 0 ? roll(d.open.total) : '—', fit: fit(d.open.total) },
     st?.forecast
-      ? { id: 'tahmin', label: 'Gün sonu tahmini', value: roll(Math.round(st.forecast.value / 100) * 100), fit: fit(Math.round(st.forecast.value / 100) * 100) }
+      ? { id: 'tahmin', label: t('patron.tahmin.ad'), value: roll(Math.round(st.forecast.value / 100) * 100), fit: fit(Math.round(st.forecast.value / 100) * 100) }
       : haftaDonem
-        ? { id: 'hafta', label: 'Hafta başından', value: roll(haftaDonem.cur.netSales), fit: fit(haftaDonem.cur.netSales), pill: <PctPill value={haftaDonem.change} /> }
-        : { id: 'kayip', label: 'İndirim ve ikram', value: loss > 0 ? roll(loss) : '—', fit: fit(loss) },
+        ? { id: 'hafta', label: t('patron.donem.ad.hafta'), value: roll(haftaDonem.cur.netSales), fit: fit(haftaDonem.cur.netSales), pill: <PctPill value={haftaDonem.change} /> }
+        : { id: 'kayip', label: t('patron.indirimIkram'), value: loss > 0 ? roll(loss) : '—', fit: fit(loss) },
   ];
   // İnce çubuk grafiği: kasa kapanış dakikalarını gönderdiyse 10 dakikalık gerçek dilimler (saat başına altı)
   const hourStart = (key: string) => (key.startsWith('g') ? businessHourIndex(Number(key.slice(1))) : 24 + Number(key.slice(1))) * 60;
@@ -341,16 +343,15 @@ export default function PatronPage() {
     // Gruplanmış liste (sahibin örneği): en üstte bugünün cirosu iri rakamla, altında Kıyas kartı; sonra aynı dilde
     // grafik, gün içi satırlar, ödeme türleri, hafta ve ay, açık adisyonlar, dikkat isteyenler ve en çok satanlar
     <Stage
-      name={<span className="sr-only">Patron paneli</span>}
+      name={<span className="sr-only">{t('patron.baslik')}</span>}
       actions={retry}
-      leafLabel="Patron paneli"
+      leafLabel={t('patron.baslik')}
       float
     >
       <div className={PAD}>
         {cafeSilent && (
-          <Notice tone="danger" role="alert" title="Kafeden veri gelmiyor" className="mb-3">
-            Son veri {fmtClock(d.now)}. Gün açık ama kasa bilgisayarı 10 dakikadır itmedi: internet ya da elektrik kesilmiş, bilgisayar kapanmış olabilir. Rakamlar
-            o saattekidir; satış kafede sürer, bağlantı gelince kendiliğinden tazelenir
+          <Notice tone="danger" role="alert" title={t('patron.kafeSessiz.baslik')} className="mb-3">
+            {t('patron.kafeSessiz.metin', { saat: fmtClock(d.now) })}
           </Notice>
         )}
         <div className="lp-patron">
@@ -359,7 +360,7 @@ export default function PatronPage() {
               * Keel düzeni (DESIGN.md §0): en üstte bugünün cirosu. Etiket, dev rakam (kuruş soluk), yanında mürekkep
               * düğme; altında dört karo. Bilgisayarda zeminde kartsız, telefonda turuncu ışıklı kartta (Keel'in mobil kartı)
               */}
-            <section aria-label="Bugünkü ciro" className="k-hero" style={order(1)}>
+            <section aria-label={t('patron.bugunkuCiro')} className="k-hero" style={order(1)}>
               <p className="tabular flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium uppercase leading-5 tracking-[0.06em] text-muted">
                 {dot}
                 <span>
@@ -368,56 +369,56 @@ export default function PatronPage() {
                 <span aria-hidden="true" className="text-[var(--k-faint)]">
                   ·
                 </span>
-                <span className="normal-case tracking-normal">{d.dayOpen && boot.day ? `${fmtDateLong(d.date)} · Z ${boot.day.zNo}` : fmtDateLong(d.date)}</span>
+                <span className="normal-case tracking-normal">{d.dayOpen && boot.day ? `${fmtDateLong(d.date, dil)} · Z ${boot.day.zNo}` : fmtDateLong(d.date, dil)}</span>
               </p>
               {/* Son sipariş ve gün sonu (UZ2): şubenin saatleri, kasa uzun süredir sustuysa verinin saati */}
               <GunSatiri gun={subeGunu(d)} gunAcik={d.dayOpen} at={d.now} className="mt-1.5" />
               <div className="mt-2 flex items-start justify-between gap-3">
-                <h2 className="font-headline text-[clamp(1.25rem,1rem+1vw,1.75rem)] font-normal leading-tight tracking-[-0.02em] text-ink">Bugünkü ciro</h2>
+                <h2 className="font-headline text-[clamp(1.25rem,1rem+1vw,1.75rem)] font-normal leading-tight tracking-[-0.02em] text-ink">{t('patron.bugunkuCiro')}</h2>
                 {reportsLink && (
-                  <IconButton label="Raporlar" variant="secondary" size="lg" onClick={() => navigate('/raporlar')} className="-mt-1 rounded-full lg:hidden">
+                  <IconButton label={t('patron.raporlar')} variant="secondary" size="lg" onClick={() => navigate('/raporlar')} className="-mt-1 rounded-full lg:hidden">
                     <ArrowUpRight aria-hidden="true" className="size-[18px]" />
                   </IconButton>
                 )}
               </div>
               <div className="mt-1 flex flex-wrap items-end gap-x-6 gap-y-3">
                 <div className="@container min-w-0 flex-[1_1_18rem]">
-                  <HeroNumber k={d.netSales} label="Bugünkü ciro" />
+                  <HeroNumber k={d.netSales} label={t('patron.bugunkuCiro')} />
                 </div>
                 {(reportsLink || canKasa) && (
                   <div className="flex shrink-0 gap-2 pb-1.5 max-lg:hidden">
                     {reportsLink && (
                       <Button variant="ink" size="lg" ring={false} icon={<BarChart3 aria-hidden="true" className="size-4" />} onClick={() => navigate('/raporlar')}>
-                        Raporlar
+                        {t('patron.raporlar')}
                       </Button>
                     )}
                     {canKasa && (
                       <Button variant="secondary" size="lg" onClick={() => navigate('/kasa')}>
-                        Kasa
+                        {t('patron.kasa')}
                       </Button>
                     )}
                   </div>
                 )}
               </div>
               <div className="mt-5 grid grid-cols-2 gap-2 xl:grid-cols-4">
-                {tiles.map((t) => (
-                  <KpiTile key={t.id} value={t.value} label={t.label} pill={t.pill} fit={t.fit} />
+                {tiles.map((k) => (
+                  <KpiTile key={k.id} value={k.value} label={k.label} pill={k.pill} fit={k.fit} />
                 ))}
               </div>
             </section>
 
             <Group
-              title="Gün boyu"
-              label="Gün boyu ciro"
+              title={t('patron.gunBoyu')}
+              label={t('patron.gunBoyuCiro')}
               flush
               style={order(5)}
               meta={
                 (charted || st) && (
                   <ViewTabs
-                    label="Görünüm"
+                    label={t('patron.gorunum')}
                     value={chartView}
                     onChange={setView}
-                    options={[{ value: 'saatlik' as const, label: 'Saatlik' }, ...(st ? [{ value: 'birikimli' as const, label: 'Birikimli' }] : []), ...(charted ? [{ value: 'tablo' as const, label: 'Tablo' }] : [])]}
+                    options={[{ value: 'saatlik' as const, label: t('patron.gorunum.saatlik') }, ...(st ? [{ value: 'birikimli' as const, label: t('patron.gorunum.birikimli') }] : []), ...(charted ? [{ value: 'tablo' as const, label: t('patron.gorunum.tablo') }] : [])]}
                   />
                 )
               }
@@ -428,18 +429,18 @@ export default function PatronPage() {
                 </div>
               ) : chartView === 'tablo' && charted ? (
                 <table className="tabular mb-3 mt-1 w-full text-sm">
-                  <caption className="sr-only">Bugünün saatlik cirosu{hasLastWeek ? ', geçen haftanın aynı günüyle' : ''}</caption>
+                  <caption className="sr-only">{hasLastWeek ? t('patron.tablo.baslikKiyas') : t('patron.tablo.baslik')}</caption>
                   <thead className="text-xs text-muted">
                     <tr>
                       <th scope="col" className="py-1.5 text-left font-medium">
-                        Saat
+                        {t('patron.saat')}
                       </th>
                       <th scope="col" className="py-1.5 text-right font-medium">
-                        Bugün
+                        {t('patron.bugun')}
                       </th>
                       {hasLastWeek && (
                         <th scope="col" className="py-1.5 text-right font-medium">
-                          Geçen hafta
+                          {t('patron.donem.onceki.hafta')}
                         </th>
                       )}
                     </tr>
@@ -458,7 +459,7 @@ export default function PatronPage() {
                 </table>
               ) : (
                 <div className="pb-3 pt-3">
-                  <ThinBars hours={visibleHours} bins={thinBins} nowIndex={nowHour} emptyLabel="Bugün henüz satış yok" />
+                  <ThinBars hours={visibleHours} bins={thinBins} nowIndex={nowHour} emptyLabel={t('genel.grafik.bos')} />
                 </div>
               )}
             </Group>
@@ -488,22 +489,22 @@ export default function PatronPage() {
                   now={d.now}
                   stack
                   onOpen={() => setDokum(true)}
-                  chart={<CompareBars today={d.netSales} items={kiyas.compares.map((c) => ({ key: c.key, label: COMPARE_SHORT[c.key], value: c.value ? c.value.netSales : null }))} />}
+                  chart={<CompareBars today={d.netSales} items={kiyas.compares.map((c) => ({ key: c.key, label: t(COMPARE_SHORT[c.key]), value: c.value ? c.value.netSales : null }))} />}
                 />
                 <PaymentGaugeCard payments={d.payments} yemekKarti={yemekKarti} />
               </div>
               <KiyasDokum open={dokum} onClose={() => setDokum(false)} mode={kiyas.mode} now={d.now} today={{ date: d.date, netSales: d.netSales, receipts: d.orders }} compares={kiyas.compares} periods={st?.periods} />
             </div>
 
-            <Group title="Gün içi" style={order(7)}>
+            <Group title={t('patron.gunIci')} style={order(7)}>
               {/* "Açık hesap" kasada müşterinin cari hesabıdır (ödeme türü, Müşteriler); burada ödenmemiş adisyonlar */}
-              <Row label="Açık adisyon" sub={d.open.count > 0 ? `${d.open.count} adisyon, tahsil edilecek` : undefined}>
-                {d.open.count > 0 ? <Amount k={d.open.total} /> : <Faint>yok</Faint>}
+              <Row label={t('patron.acikAdisyon')} sub={d.open.count > 0 ? t('patron.acikAdisyonAlt', { sayi: d.open.count }) : undefined}>
+                {d.open.count > 0 ? <Amount k={d.open.total} /> : <Faint>{t('patron.yok')}</Faint>}
               </Row>
-              <Row label="İndirim ve ikram" sub={lossParts.length ? <Pairs parts={lossParts} /> : undefined}>
-                {loss > 0 ? <Amount k={loss} /> : <Faint>yok</Faint>}
+              <Row label={t('patron.indirimIkram')} sub={lossParts.length ? <Pairs parts={lossParts} /> : undefined}>
+                {loss > 0 ? <Amount k={loss} /> : <Faint>{t('patron.yok')}</Faint>}
               </Row>
-              <Row label="İptal">{d.voided > 0 ? <Amount k={d.voided} /> : <Faint>yok</Faint>}</Row>
+              <Row label={t('patron.iptal')}>{d.voided > 0 ? <Amount k={d.voided} /> : <Faint>{t('patron.yok')}</Faint>}</Row>
               {d.offDevice && <OffDeviceRow off={d.offDevice} />}
               {d.iadeler && <IadeRow r={d.iadeler} />}
               {d.online.orders > 0 && (
@@ -512,29 +513,29 @@ export default function PatronPage() {
                     // Online (siteden gelen) sipariş her ekranda mor
                     <span className="inline-flex items-center gap-1.5">
                       <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-violet-ink" />
-                      Online sipariş
+                      {t('genel.kpi.online')}
                     </span>
                   }
-                  sub={`${d.online.orders} sipariş, sitede ödendi`}
+                  sub={t('patron.onlineAlt', { sayi: d.online.orders })}
                 >
                   <Amount k={d.online.amount} />
                 </Row>
               )}
               {!!st?.guests && (
-                <Row label="Masada">
-                  <span className="tabular text-[15px] font-semibold text-ink">{st.guests} kişi</span>
+                <Row label={t('patron.masada')}>
+                  <span className="tabular text-[15px] font-semibold text-ink">{t('patron.kisi', { sayi: st.guests })}</span>
                 </Row>
               )}
             </Group>
           </div>
 
           <div className="lp-patron-col" data-col="c">
-            <Group title="Açık adisyonlar" meta={d.openChecks.length > 0 && d.openChecks.length} style={order(8)}>
+            <Group title={t('patron.acikAdisyonlar')} meta={d.openChecks.length > 0 && d.openChecks.length} style={order(8)}>
               {d.openChecks.length === 0 ? (
-                <QuietRow>Şu an açık adisyon yok</QuietRow>
+                <QuietRow>{t('patron.acikAdisyonYok')}</QuietRow>
               ) : (
                 d.openChecks.map((o) => {
-                  const state = o.billPrinted ? { text: 'Hesap istendi', cls: 'text-signal-ink' } : o.paid > 0 ? { text: 'Kısmen ödendi', cls: 'text-partial-ink' } : { text: 'Açık', cls: 'text-muted' };
+                  const state = o.billPrinted ? { text: t('patron.adisyon.hesapIstendi'), cls: 'text-signal-ink' } : o.paid > 0 ? { text: t('patron.adisyon.kismen'), cls: 'text-partial-ink' } : { text: t('patron.adisyon.acik'), cls: 'text-muted' };
                   return (
                     <li key={o.id}>
                       <button type="button" onClick={() => navigate(`/adisyon/${o.id}`)} className={ROW_BUTTON}>
@@ -543,7 +544,7 @@ export default function PatronPage() {
                             {o.place} <span className="font-normal text-muted">#{o.no}</span>
                           </span>
                           <span className="mt-0.5 block truncate text-xs leading-4 text-muted">
-                            {o.waiter ?? 'Garson yok'} · {fmtAgo(o.openedAt, now)}
+                            {o.waiter ?? t('patron.adisyon.garsonYok')} · {fmtAgo(o.openedAt, now, dil)}
                           </span>
                         </span>
                         <span className="flex shrink-0 items-center gap-2">
@@ -561,13 +562,13 @@ export default function PatronPage() {
             </Group>
 
             <Group
-              title="En çok satanlar"
+              title={t('genel.enCokSatanlar')}
               style={order(9)}
-              meta={tops.length > 0 && (st && source === 'kasa' ? `geçen hafta bugüne göre` : 'ciro sırasıyla')}
+              meta={tops.length > 0 && (st && source === 'kasa' ? t('patron.top.gecenHaftaya') : t('patron.top.ciroSirasi'))}
               footer={staleCosts && <p className="text-xs font-medium text-warning-ink">{staleCosts}</p>}
             >
               {tops.length === 0 ? (
-                <QuietRow>Sıralama ilk satışla başlar</QuietRow>
+                <QuietRow>{t('patron.top.bos')}</QuietRow>
               ) : (
                 tops.map((p, i) => {
                   const size = sizeName(p.size);
@@ -585,18 +586,18 @@ export default function PatronPage() {
                             {size && <SizeTag>{size}</SizeTag>}
                           </span>
                           <span className="mt-0.5 block text-xs leading-4 text-muted">
-                            {p.qty} adet
+                            {t('genel.adet', { sayi: p.qty })}
                             {p.prev !== undefined && (
                               <>
                                 {' · '}
-                                <span className="whitespace-nowrap">{!p.prev ? 'geçen hafta veri yok' : p.prev.qty > 0 ? `geçen hafta ${p.prev.qty}` : 'geçen hafta yok'}</span>
+                                <span className="whitespace-nowrap">{!p.prev ? t('patron.top.gecenHaftaVeriYok') : p.prev.qty > 0 ? t('patron.top.gecenHafta', { sayi: p.prev.qty }) : t('patron.top.gecenHaftaYok')}</span>
                               </>
                             )}
                             {showCost && (
                               <>
                                 {' · '}
                                 {/* Brüt kâr KDV hariç ciro − reçete maliyeti; indirim ya da maliyet neti aşınca eksi, kırmızı */}
-                                <span className={cn('whitespace-nowrap', p.margin != null && p.margin < 0 && 'text-danger-ink')}>{p.margin == null ? 'maliyet yok' : `brüt kâr ${tl(p.margin)}`}</span>
+                                <span className={cn('whitespace-nowrap', p.margin != null && p.margin < 0 && 'text-danger-ink')}>{p.margin == null ? t('patron.top.maliyetYok') : t('patron.top.brutKar', { tutar: tl(p.margin) })}</span>
                               </>
                             )}
                           </span>
@@ -614,7 +615,7 @@ export default function PatronPage() {
 
             {/* Dikkat isteyenler en altta (sahibin sıralaması, 22 Kas 2026): önce rakamlar, sonra uyarılar */}
             <Group
-              title="Dikkat isteyenler"
+              title={t('genel.dikkat.baslik')}
               style={order(10)}
               meta={
                 attention.length > 0 && (
@@ -630,13 +631,13 @@ export default function PatronPage() {
                     onClick={() => setAllAttention(true)}
                     className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center rounded-[var(--r-tile)] px-2 text-left text-sm font-medium text-[var(--admin-primary-ink)] transition-colors duration-150 hover:bg-hover focus-visible:-outline-offset-2 active:bg-press"
                   >
-                    Tümünü göster ({attention.length})
+                    {t('patron.dikkat.tumu', { sayi: attention.length })}
                   </button>
                 )
               }
             >
               {attention.length === 0 ? (
-                <QuietRow>Bugün uyarı yok</QuietRow>
+                <QuietRow>{t('patron.dikkat.yok')}</QuietRow>
               ) : (
                 shownAttention.map((a) => {
                   const to = a.to;
@@ -646,7 +647,7 @@ export default function PatronPage() {
                         {a.alarm ? <AlertOctagon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-danger-ink" /> : <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-ink" />}
                         <span className="min-w-0">
                           <span className="block text-[15px] font-medium leading-5 text-ink [overflow-wrap:anywhere]">
-                            <span className="sr-only">{a.alarm ? 'Alarm: ' : 'Uyarı: '}</span>
+                            <span className="sr-only">{a.alarm ? t('patron.dikkat.alarm') : t('patron.dikkat.uyari')}</span>
                             {a.title}
                           </span>
                           <span className="mt-0.5 block text-xs leading-4 text-muted [overflow-wrap:anywhere]">{a.meta}</span>
@@ -682,29 +683,31 @@ export default function PatronPage() {
  * kasada eksik). Kasa rakamları yalnız kör kasa kapalıysa gelir
  */
 function DayCloseGroup({ c }: { c: NonNullable<PatronData['lastClose']> }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const diff = c.cash?.diff;
   return (
-    <Group title={`Gün sonu · Z ${c.zNo}`} label="Son gün sonu" meta={`${fmtDateLong(c.date)} · ${fmtTime(c.closedAt)}`}>
-      <Row label="Z toplamı" sub={`KDV dahil · ${c.receipts} adisyon`}>
+    <Group title={t('patron.z.baslik', { z: c.zNo })} label={t('patron.z.ad')} meta={`${fmtDateLong(c.date, dil)} · ${fmtTime(c.closedAt)}`}>
+      <Row label={t('patron.z.toplam')} sub={t('patron.z.toplamAlt', { sayi: c.receipts })}>
         <Amount k={c.netSales} />
       </Row>
       {c.payments.length ? (
         c.payments.map((p) => (
-          <Row key={p.name} label={p.name} sub={`${p.count} işlem`}>
+          <Row key={p.name} label={p.name} sub={t('patron.odeme.islem', { sayi: p.count })}>
             <Amount k={p.amount} />
           </Row>
         ))
       ) : (
-        <QuietRow>Ödeme alınmadı</QuietRow>
+        <QuietRow>{t('patron.z.odemeYok')}</QuietRow>
       )}
       {c.offDevice && <OffDeviceRow off={c.offDevice} />}
       {c.iadeler && <IadeRow r={c.iadeler} />}
       {c.cash && (
-        <Row label="Kasa farkı" sub={c.cash.counted == null ? `Sayılmadan kapandı · beklenen nakit ${tl(c.cash.expected)}` : `sayılan ${tl(c.cash.counted)}, beklenen ${tl(c.cash.expected)}`}>
+        <Row label={t('patron.z.kasaFarki')} sub={c.cash.counted == null ? t('patron.z.sayilmadan', { tutar: tl(c.cash.expected) }) : t('patron.z.sayilan', { sayilan: tl(c.cash.counted), beklenen: tl(c.cash.expected) })}>
           {c.cash.counted == null ? (
-            <Faint>sayılmadı</Faint>
+            <Faint>{t('patron.z.sayilmadi')}</Faint>
           ) : (
-            <span className={cn('tabular whitespace-nowrap text-[15px] font-semibold', diff ? (diff < 0 ? 'text-danger-ink' : 'text-warning-ink') : 'text-success-ink')}>{!diff ? 'yok' : `${tlShort(Math.abs(diff))} ${diff < 0 ? 'eksik' : 'fazla'}`}</span>
+            <span className={cn('tabular whitespace-nowrap text-[15px] font-semibold', diff ? (diff < 0 ? 'text-danger-ink' : 'text-warning-ink') : 'text-success-ink')}>{!diff ? t('patron.yok') : t(diff < 0 ? 'patron.z.eksik' : 'patron.z.fazla', { tutar: tlShort(Math.abs(diff)) })}</span>
           )}
         </Row>
       )}
@@ -717,14 +720,15 @@ function DayCloseGroup({ c }: { c: NonNullable<PatronData['lastClose']> }) {
  * (shared/order-calc.ts `offDeviceTotals`). Dokununca neyi saydığı açılır; ikisi de sıfırsa "yok"
  */
 function OffDeviceRow({ off }: { off: OffDeviceTotals }) {
+  const t = useT();
   const total = off.card + off.cash;
   return (
     <Row
-      label="Yazarkasadan geçmeyen"
-      sub={total > 0 ? <Pairs parts={[`kart ${tlShort(off.card)}`, `nakit ${tlShort(off.cash)}`]} /> : undefined}
-      detail="Cihaza gitmeden AsilPOS’a yazılan kart ve nakit, bahşiş hariç (kısmi tutar, kişi payı, “Başka yoldan aldım”, yazarkasa kapalıyken alınan); mali fişi yazarkasada ayrıca kesilir"
+      label={t('patron.yazarkasaDisi.ad')}
+      sub={total > 0 ? <Pairs parts={[t('patron.yazarkasaDisi.kart', { tutar: tlShort(off.card) }), t('patron.yazarkasaDisi.nakit', { tutar: tlShort(off.cash) })]} /> : undefined}
+      detail={t('patron.yazarkasaDisi.not')}
     >
-      {total > 0 ? <Amount k={total} /> : <Faint>yok</Faint>}
+      {total > 0 ? <Amount k={total} /> : <Faint>{t('patron.yok')}</Faint>}
     </Row>
   );
 }

@@ -1,6 +1,7 @@
 import { gunSatirlari, type SubeGunu } from '@shared/gun-durumu';
 import { subeDurumu } from '@shared/uzaktan-sube';
 import { cn } from '@/lib/cn';
+import { useDilDegeri } from '@/lib/dil';
 import { useTick } from '@/lib/hooks';
 import { REMOTE } from '@/lib/remote';
 
@@ -12,10 +13,11 @@ import { REMOTE } from '@/lib/remote';
  * `at` kasanın son itmesi, `gunAcik` o itmedeki gün durumu
  */
 export function GunSatiri({ gun, gunAcik, at, className }: { gun: SubeGunu | null | undefined; gunAcik: boolean; at: number; className?: string }) {
+  const dil = useDilDegeri();
   const tick = useTick(30_000);
   const now = Math.max(tick, Date.now());
   // Kasanın kendi ekranında kafe ile bağlantı sorusu yok: yalnız uzaktaki görünümde eskilik söylenir
-  const satirlar = gunSatirlari(gun, { gunAcik, now, at, bag: REMOTE ? subeDurumu({ at, gunAcik }, now) : 'canli' });
+  const satirlar = gunSatirlari(gun, { gunAcik, now, at, bag: REMOTE ? subeDurumu({ at, gunAcik }, now) : 'canli', dil });
   if (!satirlar) return null;
   return (
     <span data-gun-satiri className={cn('block text-pretty text-xs leading-4 text-muted', className)}>
