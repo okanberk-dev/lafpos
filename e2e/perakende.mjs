@@ -2783,9 +2783,9 @@ async function magazaninGunu(browser, server, a, { yastik: kayit }, failures) {
     await settle(page);
   };
   try {
-    // Ürünün satıştaki hâli (ad, fiyat, barkod) açılış verisinden
-    const yastik = (await a.call('patron', 'GET', '/bootstrap')).products.find((p) => p.id === kayit.id);
-    if (!yastik?.barcode) throw new Error('yastık açılış verisinde barkoduyla yok');
+    // Ürünün kaydı (ad, fiyat, barkod) Yönetim › Ürünler'in listesinden
+    const yastik = (await a.call('patron', 'GET', '/admin/menu')).products.find((p) => p.id === kayit.id);
+    if (!yastik?.barcode) throw new Error('yastık ürün listesinde barkoduyla yok');
     for (const o of (await a.call('patron', 'GET', '/cash/open-orders')).orders) await a.call('patron', 'POST', `/orders/${o.id}/cancel`, { reason: 'Tarama' });
     const acik = await a.call('mudur', 'GET', '/cash/day');
     if (!acik.day) throw new Error('hazırlıkta açık gün yok');
