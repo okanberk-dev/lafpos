@@ -116,7 +116,7 @@
  *   KP-15 listesinden düşer, Türkçe metinleri önceki sürümle bayt bayt aynı (birim testleri ve aynılık koşusu).
  *
  * - Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı ve komut paleti şubenin dilinde (KS37; `yonetimKalanIngilizce`, akış
- *   koşusunda da): seçimsiz cihazda patron dört görünümde bu ekranları ve Denetim kaydının üstünde açılan komut paletini
+ *   koşusunda da): seçimsiz cihazda patron dört görünümde bu ekranları ve Ağ ekranının üstünde açılan komut paletini
  *   (Ctrl+K) İngilizce görür; denetimler KS36'nınkiler. Sunucunun yazdığı veri ayıklanır: denetim kaydının iletileri (ayar
  *   kaydının Türkçe alan adlarıyla kısaltılmışı da), ağ bilgisi, hata kaydının satırları, kişi ve ürün adları. Bu ekranlar
  *   Türkçe taramada gezilmez.
@@ -1817,6 +1817,14 @@ async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
         await page.goto(`${server.base}/yonetim/ag`, { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: 'Network and remote access', exact: true }).first().waitFor({ timeout: 8000 });
       });
+      // Palet Ağ ekranının üstünde (taranan sayfa paletle birlikte bütün sayfa: altta veri olmasın diye Denetim kaydında değil)
+      await adim('palet', 'temiz', async () => {
+        await page.keyboard.press('Control+k');
+        const palet = page.getByRole('dialog', { name: 'Command palette' });
+        await palet.waitFor({ timeout: 5000 });
+        await palet.getByRole('option').first().waitFor({ timeout: 5000 });
+      });
+      await page.keyboard.press('Escape');
       await adim('hata-kaydi', 'temiz', async () => {
         await page.goto(`${server.base}/yonetim/hata-kaydi`, { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: 'Error log', exact: true }).first().waitFor({ timeout: 8000 });
@@ -1825,13 +1833,6 @@ async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
         await page.goto(`${server.base}/yonetim/denetim`, { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: 'Audit log', exact: true }).first().waitFor({ timeout: 8000 });
       });
-      await adim('palet', 'temiz', async () => {
-        await page.keyboard.press('Control+k');
-        const palet = page.getByRole('dialog', { name: 'Command palette' });
-        await palet.waitFor({ timeout: 5000 });
-        await palet.getByRole('option').first().waitFor({ timeout: 5000 });
-      });
-      await page.keyboard.press('Escape');
     } catch (e) {
       failures.push(`perakende · ${viewport} · yönetim İngilizce: ${String(e?.message ?? e).split('\n')[0]}`);
     } finally {
