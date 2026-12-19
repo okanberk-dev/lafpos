@@ -127,6 +127,23 @@ describe('kapılar AsilPOS Uzaktan\'da seçili kasanın profilinden (KP-11/2)', 
     chooseShop(null);
     expect(kapilar(uz, { profil: KE_MAGAZA })).toEqual({ para: 'KES', masa: false, bar: false, magazaSatis: false });
   });
+
+  it('ekranın dili seçili mağazanın profilinden (S-08): Kenya mağazasında İngilizce, "Tümü"de ve profilsiz kasada Türkçe', async () => {
+    const { acilisiTamamla } = await import('../src/lib/boot');
+    const { useDil } = await import('../src/lib/dil');
+    const acilis = (profil?: SubeProfili) => ({ products: [], ...(profil ? { profil } : {}) }) as unknown as Parameters<typeof acilisiTamamla>[0];
+    const dilde = async (sube: string | null, profil?: SubeProfili) => {
+      chooseShop(sube);
+      await acilisiTamamla(acilis(profil), sube);
+      return useDil.getState().dil;
+    };
+    expect(await dilde(KENYA, KE_MAGAZA)).toBe('en');
+    expect(await dilde(TUMU, KE_MAGAZA)).toBe('tr');
+    expect(await dilde(TUZLA)).toBe('tr');
+    expect(await dilde(null, KE_MAGAZA)).toBe('en');
+    expect(await dilde(KENYA, TR_MAGAZA)).toBe('tr');
+    expect(await dilde(KENYA, KE_KAFE)).toBe('tr');
+  });
 });
 
 // ─── Panelin fiyat cümleleri ve yerel ürünün fiyat penceresi ───────────────────────────────────────────────
