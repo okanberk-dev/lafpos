@@ -330,7 +330,8 @@ export function createApp() {
         if (yol === klasorYolu || yol.startsWith(`${klasorYolu}/`)) return c.html(sayfa());
         if (yol !== '/' && yol !== '/index.html' && !KIMLIK_YOLLARI.has(yol)) return next();
         if (!sitesizKasa()) return next();
-        return yol === '/' || yol === '/index.html' ? c.html(kimlik.sayfa) : kimlikDosyasi(c, next);
+        // Kök ve /index.html klasörün index.html'i: kasanınki gibi dosya olarak, aynı başlıklarla
+        return kimlikDosyasi(c, next);
       });
     }
     app.use('/*', serveStatic({ root }));
