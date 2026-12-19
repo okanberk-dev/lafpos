@@ -50,7 +50,7 @@ export function okutmaKodu(s: string): string {
   return s.replace(GORUNMEZ, '').normalize('NFC').trim().replace(/\s+/g, ' ');
 }
 
-/** Panelde açık mal kabul (belge listesinin `acik`'i; sayımınki KP-55b'de) */
+/** Panelde açık mal kabul (belge listesinin `acik`'i; sayımın okutması KP-55b'de, açık sayım yalnız kör sayım için: KS35) */
 export interface StokAcikBelgeDTO {
   belge: number;
   tur: 'mal_kabul';

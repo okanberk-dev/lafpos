@@ -767,6 +767,7 @@ export async function runPerakende(browser) {
       await satisAkisi(browser, server, a, { hediye, yastik }, failures, denetle);
       await bekletAkisi(browser, server, a, yastik, failures, denetle);
       await aramaDarEkranda(browser, server, a, failures);
+      await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
       await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
       await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriAkisi(browser, server, a, yastik, failures, denetle);
@@ -898,6 +899,8 @@ export async function runPerakende(browser) {
     // Satışı bekletme ve geri çağırma (KP-15b)
     await bekletAkisi(browser, server, a, yastik, failures, denetle);
     await aramaDarEkranda(browser, server, a, failures);
+    // "Ürün bul"da stok adedi (KS35; S-03): İngilizce kasada, 320 px telefonda ve bilgisayarda; ayar kapalıyken yok
+    await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
     // Giriş ekranında ve yetkili onayında okutulan barkod PIN denemesi sayılmaz
     await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
     // Ödeme penceresi şubenin dilinde (KS08)
@@ -3904,6 +3907,70 @@ async function aramaDarEkranda(browser, server, a, failures) {
     failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
   } finally {
     await context.close();
+  }
+}
+
+/**
+ * "Ürün bul"da stok adedi (KS35; sahibin kararı S-03): seçimsiz cihaz (şubenin dili İngilizce), 320 px telefon ve
+ * bilgisayar. Aramada yastığın satırı fiyatın altında "On hand: n" gösterir; n Yönetim › Stok'un bakiyesi (aynı kaynak).
+ * Ayar kapalıyken (`PUT /urunler/stok-adedi`) aynı arama adetsiz ve yanıtta `stock` yok; ayar geri açılır. Her adımda
+ * Türkçe yok, taşma ve 44 px kuralı
+ */
+async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
+  for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
+    const where = `perakende · ${viewport} · stok adedi`;
+    let adim = 'satış';
+    /** Arama yanıtlarının `stock` alanı (sırayla) */
+    const yanitlar = [];
+    page.on('response', async (r) => {
+      if (new URL(r.url()).pathname !== '/api/urunler/ara') return;
+      yanitlar.push(await r.json().then((j) => j.stock ?? null, () => 'okunamadı'));
+    });
+    try {
+      const bakiye = (await a.call('patron', 'GET', `/stock?q=${encodeURIComponent(yastik.barcode)}`)).tam?.qty;
+      if (typeof bakiye !== 'number') throw new Error(`yastığın bakiyesi okunamadı (${bakiye})`);
+      const satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      const arama = page.getByRole('searchbox', { name: 'Search products' });
+      const liste = page.getByRole('list', { name: 'Search results' });
+      const ara = async () => {
+        await arama.fill('');
+        await arama.click();
+        await page.keyboard.type('pillow', { delay: 60 });
+        await liste.getByRole('button', { name: /Cotton Pillow/ }).first().waitFor({ timeout: 8000 });
+        await settle(page);
+      };
+
+      adim = 'adet görünür';
+      await ara();
+      const satir = liste.getByRole('button', { name: /Cotton Pillow/ }).first();
+      const metin = (await satir.innerText()).replace(/\s+/g, ' ');
+      const beklenen = `On hand: ${bakiye < 0 ? `−${-bakiye}` : bakiye}`;
+      if (!metin.includes(beklenen)) failures.push(`${where}: satırda "${beklenen}" yok (${metin})`);
+      if (/[çğıöşüÇĞİÖŞÜ]|Stok/.test(metin)) failures.push(`${where}: İngilizcede Türkçe kaldı: ${metin}`);
+      if (yanitlar.at(-1)?.[yastik.id] !== bakiye) failures.push(`${where}: yanıtın adedi ${JSON.stringify(yanitlar.at(-1))}, bakiye ${bakiye}`);
+      await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'İngilizce › stok adedi › açık', sinif: 'satis', slug: 'en-stok-adedi' });
+      problems.length = 0;
+
+      adim = 'ayar kapalı';
+      await a.call('patron', 'PUT', '/urunler/stok-adedi', { goster: false });
+      await ara();
+      const kapali = (await liste.innerText()).replace(/\s+/g, ' ');
+      if (/On hand/.test(kapali)) failures.push(`${where}: ayar kapalıyken adet görünüyor (${kapali.slice(0, 120)})`);
+      if (yanitlar.at(-1) !== null) failures.push(`${where}: ayar kapalıyken yanıtta stock var (${JSON.stringify(yanitlar.at(-1))})`);
+      await denetle(page, [...problems], { viewport, role: 'kasa', ad: 'İngilizce › stok adedi › kapalı', sinif: 'satis', slug: 'en-stok-adedi-kapali' });
+      problems.length = 0;
+      await arama.fill('');
+      await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-stok-adedi-hata-${viewport}.png`) }).catch(() => undefined);
+    } finally {
+      await a.call('patron', 'PUT', '/urunler/stok-adedi', { goster: true }).catch(() => undefined);
+      await context.close();
+    }
   }
 }
 

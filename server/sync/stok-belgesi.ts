@@ -154,6 +154,8 @@ interface Durum {
   bekleyenler?: StokBekleyenBelgeDTO[];
   /** Son alınan listedeki açık mal kabuller (KP-55a) */
   acik?: StokAcikBelgeDTO[];
+  /** Son alınan listedeki açık sayımların kimlikleri (KS35: kör sayım; "Ürün bul" o sürece stok adedi vermez) */
+  acikSayimlar?: number[];
   sonElle?: number;
   sonEkran?: number;
 }
@@ -307,13 +309,14 @@ interface ListeYaniti {
   isaret: string;
   belgeler: unknown[];
   acik: StokAcikBelgeDTO[];
+  acikSayimlar: number[];
   devam: string | null;
   fark: number;
 }
 
 const KIMLIK_EN_COK = 2_147_483_647;
 
-/** Listenin `acik`'inden kasadan okutulabilen mal kabuller (bozuk başlık atlanır; sayım başlığı KP-55b'ye dek okunmaz) */
+/** Listenin `acik`'inden kasadan okutulabilen mal kabuller (bozuk başlık atlanır; sayım başlığı burada okunmaz: `acikSayimOku`) */
 function acikOku(raw: unknown): StokAcikBelgeDTO[] {
   if (!Array.isArray(raw)) return [];
   const out: StokAcikBelgeDTO[] = [];
@@ -326,6 +329,21 @@ function acikOku(raw: unknown): StokAcikBelgeDTO[] {
   return out.slice(0, 100);
 }
 
+/**
+ * Listenin `acik`'indeki açık sayımların kimlikleri (KS35; kör sayım). Başlık `{ id, tur: 'sayim', kapsam, acildi }`: kapsam
+ * ve açılış anı okunmaz (bölüm sayımının ürünleri ancak bitişte gelir, kasa açık sayımın hangi ürünleri kapsadığını
+ * bilmez); kimliği bozuk başlık atlanır
+ */
+function acikSayimOku(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out = new Set<number>();
+  for (const x of raw) {
+    const o = x && typeof x === 'object' ? (x as { id?: unknown; tur?: unknown }) : null;
+    if (o?.tur === 'sayim' && typeof o.id === 'number' && Number.isInteger(o.id) && o.id >= 1 && o.id <= KIMLIK_EN_COK) out.add(o.id);
+  }
+  return [...out].slice(0, 100);
+}
+
 function listeOku(json: unknown, v: number, sube: string, istekAni: number, yanitAni: number): ListeYaniti | null {
   if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
   const o = json as Record<string, unknown>;
@@ -333,7 +351,7 @@ function listeOku(json: unknown, v: number, sube: string, istekAni: number, yani
   const simdi = typeof o.simdi === 'string' ? Date.parse(o.simdi) : NaN;
   if (!Number.isFinite(simdi) || typeof o.isaret !== 'string' || !ISARET_RE.test(o.isaret) || !Array.isArray(o.belgeler)) return null;
   const devam = typeof o.devam === 'string' && o.devam && o.devam.length <= 64 ? o.devam : null;
-  return { isaret: o.isaret, belgeler: o.belgeler, acik: acikOku(o.acik), devam, fark: saatFarki(simdi, istekAni, yanitAni) };
+  return { isaret: o.isaret, belgeler: o.belgeler, acik: acikOku(o.acik), acikSayimlar: acikSayimOku(o.acik), devam, fark: saatFarki(simdi, istekAni, yanitAni) };
 }
 
 /** Çekimin hatası: metin ve bekleme türü */
@@ -373,6 +391,7 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
   let devam: string | null = null;
   let isaret = '';
   let acik: StokAcikBelgeDTO[] = [];
+  let acikSayimlar: number[] = [];
   for (let sayfa = 0; sayfa < SAYFA_EN_COK; sayfa++) {
     const url = new URL(STOK_BELGE_YOLU, env.lafmaliyetUrl);
     url.searchParams.set('sube', h.sube);
@@ -401,6 +420,7 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     sonuc.sayfa = sayfa + 1;
     isaret = liste.isaret;
     acik = liste.acik;
+    acikSayimlar = liste.acikSayimlar;
     devam = liste.devam;
     if (!devam) break;
   }
@@ -416,6 +436,7 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     islenenBuild: buildNow(),
     islenenV: v,
     acik,
+    acikSayimlar,
     sonBasari: Date.now(),
     hata: null,
     hataTuru: null,
@@ -672,6 +693,16 @@ export function stokBelgeDurumu(now = Date.now()): StokBelgeDurumuDTO {
 /** Panelde açık mal kabuller: yalnız kasa hazırken ve panel `stok` alanını gönderirken */
 function acikMalKabuller(d: Durum = oku()): StokAcikBelgeDTO[] {
   return hazir() && d.alan ? (d.acik ?? []) : [];
+}
+
+/**
+ * Panelde açık sayım var mı (KS35; kör sayım: sayan, açık sayımın kapsamındaki ürünün beklenen adedini hiçbir yanıtta
+ * almaz). Son başarılı listeden; açık mal kabullerle aynı koşulla (kasa hazır ve panel `stok` alanını gönderiyor). Kasa
+ * bölüm sayımının ürünlerini bitişe dek bilmez: herhangi bir açık sayım bütün adetleri gizler
+ */
+export function stokSayimiAcik(): boolean {
+  const d = oku();
+  return !!d.acikSayimlar?.length && !!hazir() && !!d.alan;
 }
 
 /**

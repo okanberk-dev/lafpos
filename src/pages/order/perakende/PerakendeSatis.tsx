@@ -37,6 +37,7 @@ import { PaymentModal } from '../PaymentModal';
 import { OrderDiscountModal, ReasonModal } from '../TableOps';
 import { useOrder } from '../useOrder';
 import { BekleyenGirisi, BEKLEYENLER_KEY, BekleyenSatislar, BekletPenceresi, ekliListe, useBekleyenSatislar } from './BekleyenSatislar';
+import { AramaSonucSatiri } from './AramaSonucu';
 import { GrupPenceresi, type GrupSecimi } from './GrupPenceresi';
 import { MusteriEkraniPenceresi } from './MusteriEkraniPenceresi';
 import { adetOku, aramaBolumleri, bekletmeEngeli, birlesecekSatir, EKLE_EN_COK, enterUrunu, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
@@ -177,7 +178,7 @@ function Satis({ id }: { id: string }) {
   /** Açık "öbür renk ve ebatlar" penceresi (KS16): satırdaki ürünün grubu */
   const [grup, setGrup] = useState<GrupSecimi | null>(null);
   const [ara, setAra] = useState('');
-  const [sonuc, setSonuc] = useState<{ q: string; products: ProductDTO[]; more: boolean; similarFrom?: number; hata?: boolean } | null>(null);
+  const [sonuc, setSonuc] = useState<{ q: string; products: ProductDTO[]; more: boolean; similarFrom?: number; stock?: Record<string, number>; hata?: boolean } | null>(null);
   const [secili, setSecili] = useState(0);
   const [bekleyen, setBekleyen] = useState(0);
   const [sonEklenen, setSonEklenen] = useState<string | null>(null);
@@ -491,11 +492,11 @@ function Satis({ id }: { id: string }) {
       return;
     }
     const zaman = setTimeout(() => {
-      get<{ products: ProductDTO[]; more: boolean; similarFrom?: number }>(`/urunler/ara?q=${encodeURIComponent(q)}&limit=20`).then(
+      get<{ products: ProductDTO[]; more: boolean; similarFrom?: number; stock?: Record<string, number> }>(`/urunler/ara?q=${encodeURIComponent(q)}&limit=20`).then(
         (r) => {
           if (no !== aramaNo.current) return;
           for (const p of r.products) onbellek.current.set(p.id, p);
-          setSonuc({ q, products: r.products, more: r.more, similarFrom: r.similarFrom });
+          setSonuc({ q, products: r.products, more: r.more, similarFrom: r.similarFrom, stock: r.stock });
           setSecili(0);
         },
         () => {
@@ -803,27 +804,8 @@ function Satis({ id }: { id: string }) {
             (() => {
               // Kesin sonuçlar önde; Türkçe ↔ İngilizce karşılıklar ve yazım hatası benzerleri "Benzer" başlığının altında
               const { kesin, benzer } = aramaBolumleri(sonuc);
-              const sonucSatiri = (p: ProductDTO, secik: boolean) => {
-                const ozet = joinMeta([niteliklerOzeti(p.attributes) || null, p.sku, p.barcode]);
-                return (
-                  <li key={p.id} className="min-w-0">
-                    <button
-                      type="button"
-                      aria-current={secik || undefined}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => sec(p)}
-                      className={cn('flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors duration-150 hover:bg-hover active:bg-press', secik && 'bg-hover')}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{p.name}</span>
-                        {ozet && <span className="block truncate text-xs text-muted">{ozet}</span>}
-                      </span>
-                      {!p.active && <Badge tone="red">{t('perakende.tukendi')}</Badge>}
-                      <span className="tabular shrink-0 text-sm font-semibold">{tl(p.price)}</span>
-                    </button>
-                  </li>
-                );
-              };
+              // Stok adedi (KS35): sunucu yalnız gösterilecekken verir (ayar açık, kör sayım yok, ürün stoklu)
+              const sonucSatiri = (p: ProductDTO, secik: boolean) => <AramaSonucSatiri key={p.id} p={p} secik={secik} adet={sonuc.stock?.[p.id]} onSec={sec} />;
               return (
                 <>
                   {kesin.length === 0 && <p className="px-3 py-3 text-sm text-muted">{t('perakende.aramaYok', { ara: sonuc.q })}</p>}

@@ -156,7 +156,7 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
   okuyucuyla mal kabul (KP-55a; numune mal çıkışında ayrı neden, S-14).
 - **Dalga 6:** KS20 stok özeti panele (KP-24'ün kasa yarısı) → KS21 satış fişinde okutulabilir iade kodu, İade ve satış
   ekranında okutma → KS22 Uzaktan raporunda vergi kodları ayrı satır, CSV şubenin biçiminde, asistanın tek şube araçları
-  şubenin parasıyla → KS23 Uzaktan'dan %16'lı ürün ve vergi kodu (profil seviyesi artar) → KS34 mağaza satış ekranının
+  şubenin parasıyla → KS23 Uzaktan'dan %16'lı ürün ve vergi kodu (profil seviyesi artar) → KS35 mağaza satış ekranının
   "Ürün bul"unda stok adedi (S-03).
 - **Dalga 7:** KS24 önceki günlerin iadesi Patron'da, Uzaktan'da ve son gün sonu kartında; büyük kataloğun anlık
   görüntüsü bulutta sıkıştırılmış (sıkıştırma gerçek katalog yüklenmeden önce birleşmeli) → KS25 Ürünler ve menü
@@ -314,7 +314,7 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
 - S-03 kasiyer stok adedini görür mü: sahibin 16 Aralık yetkisiyle önerilen seçildi: evet; mağaza satış ekranının "Ürün
   bul"unda adet görünür, Ayarlar'da kapatılabilir (varsayılan açık, yalnız mağaza), kör sayımda kapsam dışı ürünün adedi
   gizli kalır. Gerekçe: perakendede müşteri "var mı?" diye sorar; kör sayımın amacı bozulmamalı. Sonucu: yeni dilim
-  KS34, dalga 6.
+  KS35, dalga 6.
 - S-04 değişim ve mağaza kredisi: sahibin 16 Aralık yetkisiyle önerilen seçildi: açılışta yok, yalnız iade. Gerekçe: az
   ürünle açılışta iade yeter; kredi muhasebe ve sahtecilik yükü getirir. Sonucu: `magazakredisi` özelliği `sirada`
   kalır.

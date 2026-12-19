@@ -4,6 +4,7 @@ import { ekAcik } from '@shared/profil-ekranlari';
 import type { StokBakiyeDTO, StokHareketDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import type { StokHareketTuru } from '../db/schema';
+import { type Actor, needDirect } from '../lib/auth';
 import type { Effects } from '../lib/effects';
 import { kasaProfili } from '../lib/profil';
 
@@ -473,4 +474,71 @@ export function stokHareketleri(t: Tx | DB, productId: string, opts: { once?: nu
     hareketler: rows.slice(0, HAREKET_SAYFA).map((r) => ({ id: r.id, qty: r.qty, type: r.type, at: r.at, effectiveAt: r.effectiveAt, orderNo: r.orderNo ?? null, ref: r.orderNo != null ? null : r.returnNo != null ? iadeNo(r.returnNo) : r.ref, userName: r.userName ?? null })),
     devami,
   };
+}
+
+/**
+ * Stoklu ürün: hizmet değil ve satışta ya da bakiyesi var. Yönetim › Stok'un listesi, panele giden özet (KS20,
+ * server/services/stok-belgesi.ts `urunHaritasi`) ve satış ekranının "Ürün bul"undaki adet (KS35) aynı kuralla
+ */
+export const stokluMu = (u: { isService: boolean; hidden: boolean }, bakiyeli: boolean): boolean => !u.isService && (!u.hidden || bakiyeli);
+
+// ─── "Ürün bul"da stok adedi (KS35; sahibin kararı S-03) ────────────────────
+
+/** Ayarın kaydı (`sync_state`): `{ goster }`; yoksa açık */
+const URUN_BUL_ADET_KEY = 'stok.urunBulAdet';
+
+export interface UrunBulAdetAyari {
+  /** Satış ekranının "Ürün bul" sonuçlarında stok adedi görünür (varsayılan açık) */
+  goster: boolean;
+}
+
+export function urunBulAdetAyari(t: Tx | DB): UrunBulAdetAyari {
+  const v = t.select({ value: schema.syncState.value }).from(schema.syncState).where(eq(schema.syncState.key, URUN_BUL_ADET_KEY)).get()?.value as { goster?: unknown } | undefined;
+  return { goster: v?.goster !== false };
+}
+
+/** Ayarı yazar (`ayar.yonet`); değişince denetim kaydı ve `settings` olayı, aynı değerde hiçbir şey yazmaz */
+export function urunBulAdetAyariYaz(t: Tx, actor: Actor, fx: Effects, goster: boolean): UrunBulAdetAyari {
+  needDirect(actor, 'ayar.yonet');
+  if (urunBulAdetAyari(t).goster === goster) return { goster };
+  const now = Date.now();
+  const value = { goster };
+  t.insert(schema.syncState).values({ key: URUN_BUL_ADET_KEY, value, updatedAt: now }).onConflictDoUpdate({ target: schema.syncState.key, set: { value, updatedAt: now } }).run();
+  fx.audit(t, {
+    userId: actor.user.id,
+    action: 'stok.urunBulAdet',
+    entity: 'settings',
+    message: `${actor.user.name} satış ekranının "Ürün bul"unda stok adedini ${goster ? 'açtı' : 'kapattı'}`,
+    data: { once: !goster, sonra: goster },
+  });
+  fx.emit({ topic: 'settings', kind: 'stok.urunBulAdet', byUserId: actor.user.id });
+  return { goster };
+}
+
+/**
+ * Satış ekranının "Ürün bul" sonuçlarının stok adedi (KS35): ürün kimliği → stok defterinin bugünkü bakiyesi (Yönetim ›
+ * Stok'un ve panele giden özetin kaynağı, `stock_balances`; hareketi olmayan stoklu ürün 0). Yalnız stoklu ürünler
+ * (`stokluMu`; hizmet ürünü hiç yazılmaz). null (yanıta alan girmez): stok defteri kapalı (kafe, ya da mağazada `stok`
+ * özelliği kapalı), ayar kapalı, panelde açık sayım var (`sayimAcik`; kör sayım: sayan beklenen adedi görmemeli) ya da
+ * sonuçlarda stoklu ürün yok
+ */
+export function urunBulAdetleri(t: Tx | DB, urunler: readonly { id: string; isService: boolean; hidden: boolean }[], sayimAcik: boolean): Record<string, number> | null {
+  if (sayimAcik || !urunler.length || !stokAcik(t) || !urunBulAdetAyari(t).goster) return null;
+  const B = schema.stockBalances;
+  const bakiye = new Map(
+    t
+      .select({ id: B.productId, qty: B.qty })
+      .from(B)
+      .where(inArray(B.productId, urunler.map((u) => u.id)))
+      .all()
+      .map((r) => [r.id, r.qty]),
+  );
+  const out: Record<string, number> = {};
+  let var_ = false;
+  for (const u of urunler) {
+    if (!stokluMu(u, bakiye.has(u.id))) continue;
+    out[u.id] = bakiye.get(u.id) ?? 0;
+    var_ = true;
+  }
+  return var_ ? out : null;
 }

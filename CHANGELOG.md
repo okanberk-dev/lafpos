@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.78.0 (19 Aralık 2026)
+
+- Mağazanın satış ekranında ürün ararken her ürünün yanında eldeki stok adedi görünür; müşteri "var mı?" diye sorduğunda
+  kasiyer hemen söyler. Yönetim › Ayarlar'daki "Ürün bul'da stok adedini göster" ile kapatılabilir (varsayılan açık).
+  Asil yönetim panelinde bir sayım açıkken adetler gizlenir, sayan kişi beklenen adedi görmez. Kafede hiçbir şey değişmedi.
+
 ## 0.77.2 (19 Aralık 2026)
 
 - İngilizce mağazada Türkçe kalan ekranlar İngilizce: Müşteriler (liste, müşteri kartı, hesap hareketleri, yeni müşteri,

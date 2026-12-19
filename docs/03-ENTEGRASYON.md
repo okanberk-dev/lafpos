@@ -3479,6 +3479,14 @@ menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yo
   ad ve kısa adda). Kesin sonuçlar ve sıraları değişmez, benzerler yalnız sona eklenir. Yalnız satış ekranında görünen
   ürünler; `{ products, more, similarFrom }` (`similarFrom` benzerlerin ilk yeri, benzer yoksa listenin boyu). Satış ekranı
   benzerleri "Benzer" başlığıyla gösterir; Enter yalnız kesin sonucu ekler, kesin sonuç yokken hiçbir şey eklemez.
+  **Stok adedi (KS35; sahibin kararı S-03):** stok defteri açık mağazada (`stok` özelliği) yanıt isteğe bağlı `stock`
+  alanını taşır: bulunan stoklu ürünlerin (hizmet değil) kimliği → stok defterinin bugünkü bakiyesi (`stock_balances`,
+  hareketsiz ürün 0; Yönetim › Stok'un ve panele giden özetin kaynağı). Alan yok: "Ürün bul'da stok adedini göster" ayarı
+  kapalı (Yönetim › Ayarlar; `GET`/`PUT /api/urunler/stok-adedi` `{ goster }`, `ayar.yonet`, yalnız stok defteri açıkken,
+  `sync_state` `stok.urunBulAdet`, varsayılan açık, yazım denetim kaydında), panelin son belge listesinde açık sayım var
+  (`acik`'te `tur: sayim`; kör sayım: sayan beklenen adedi görmez; kasa bölüm sayımının ürünlerini bitişe dek bilmediği
+  için açık her sayım bütün adetleri gizler) ya da sonuçlarda stoklu ürün yok. Alan yokken yanıt bugünküyle bayt aynı;
+  kafede uç zaten 403. Panele ve siteye yeni istek yok.
   Metin araması dizinle yapılamaz (FTS5 elle göç ister, kural 9): sunucu katlanmış satırları bellekte tutar, ürünler
   değişince bir kez yeniden kurar.
 - Eski kafe barkodları (mağazaya geçmeden önce boşluklu ya da küçük harfle yazılmış) profil mağazaya geçerken ve mağaza
@@ -3969,7 +3977,8 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   kimliğini okumuyordu: `sayilmayanlar` boştu, bütün stoklu ürünler `disarida` sayılıyordu; şimdi panelden gelen mağaza
   ürünü kimliğiyle `sayilmayanlar`'a girer, yalnız kasada açılan (ya da kesirli birimli) stoklu ürün `disarida` kalır.
 - **Kasadan mal kabul (KP-55a, kasa 0.72.0; göç ve profil seviyesi yok):** listenin `acik`'indeki `mal_kabul` başlıkları
-  (bozuk başlık atlanır; sayım başlığı KP-55b'ye dek okunmaz) `stok.belgeler` `acik`'te listenin son çekimiyle saklanır ve
+  (bozuk başlık atlanır; sayım başlığının yalnız kimliği `acikSayimlar`'da: KS35'in kör sayımı, okutma KP-55b'de) `stok.belgeler`
+  `acik`'te listenin son çekimiyle saklanır ve
   Yönetim › Stok'ta "Açık mal kabuller" olarak görünür. Okutma (`POST /api/stock/mal-kabul/:belge/okut`, `{ kod, adet }`;
   belge açık değilse 409 `mal_kabul_kapali`) kodu panelin `aramaMetni` kuralıyla arındırır (görünmeyen Cc/Cf karakterleri
   atılır, boşluklar düzelir; boş kalırsa 400 `kod_bos`), satış ekranının okutmasıyla aynı kuralla kasa ürününe eşler

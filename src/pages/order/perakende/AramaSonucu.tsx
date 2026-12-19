@@ -1,0 +1,45 @@
+import { tl } from '@shared/money';
+import type { ProductDTO } from '@shared/types';
+import { niteliklerOzeti } from '@shared/urun-alanlari';
+import { Badge } from '@/components/ui/misc';
+import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
+import { joinMeta } from '@/lib/text';
+
+/** Stok adedinin yazılışı: Yönetim › Stok'un "Kalan"ıyla aynı (eksi bakiye U+2212 ile) */
+export const stokKalanMetni = (n: number) => (n < 0 ? `−${-n}` : String(n));
+
+/**
+ * Satış ekranının "Ürün bul" sonucundaki bir ürün (kesin ve "Benzer" bölümleri): ad, nitelik · stok kodu · barkod, Tükendi
+ * durumu ve fiyat. `adet` (KS35; S-03): sunucunun yanıtındaki stok adedi (`stock`), fiyatın altında; yoksa (ayar kapalı,
+ * kör sayım, stok takibi olmayan ürün, kafe) satır adetsiz çizimin aynısıdır
+ */
+export function AramaSonucSatiri({ p, secik, adet, onSec }: { p: ProductDTO; secik: boolean; adet?: number; onSec: (p: ProductDTO) => void }) {
+  const t = useT();
+  const ozet = joinMeta([niteliklerOzeti(p.attributes) || null, p.sku, p.barcode]);
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        aria-current={secik || undefined}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => onSec(p)}
+        className={cn('flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors duration-150 hover:bg-hover active:bg-press', secik && 'bg-hover')}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{p.name}</span>
+          {ozet && <span className="block truncate text-xs text-muted">{ozet}</span>}
+        </span>
+        {!p.active && <Badge tone="red">{t('perakende.tukendi')}</Badge>}
+        {adet === undefined ? (
+          <span className="tabular shrink-0 text-sm font-semibold">{tl(p.price)}</span>
+        ) : (
+          <span className="shrink-0 text-right">
+            <span className="tabular block text-sm font-semibold">{tl(p.price)}</span>
+            <span className={cn('tabular block text-xs', adet > 0 ? 'text-muted' : 'text-[var(--admin-danger-ink)]')}>{t('perakende.stokAdedi', { adet: stokKalanMetni(adet) })}</span>
+          </span>
+        )}
+      </button>
+    </li>
+  );
+}

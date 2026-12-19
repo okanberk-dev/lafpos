@@ -14,7 +14,7 @@ import { barkodDenkleri, barkodYaz, urunKoduYaz } from '@shared/urun-alanlari';
 import { urunPerakendeKimligi } from '@shared/urun-kaynagi';
 import { schema, type Tx } from '../db/client';
 import type { Effects } from '../lib/effects';
-import { belgeHareketiYaz } from './stok';
+import { belgeHareketiYaz, stokluMu } from './stok';
 import { okunanDegerler } from './urun-katalogu';
 import { type BelgeHareketi, beklenen, etkinAn, hareketGordu, kasaAnina, sayimGrubu } from './stok-belge-hesap';
 
@@ -203,7 +203,7 @@ export function urunHaritasi(t: Tx): UrunHaritasi {
       id: r.id,
       isService: r.isService,
       kesirli: !!r.saleUnit && KESIRLI_BIRIMLER.includes(r.saleUnit),
-      stoklu: !r.isService && (!r.hidden || bakiyeli.has(r.id)),
+      stoklu: stokluMu(r, bakiyeli.has(r.id)),
       perakendeId,
     });
     ekle(h.perakende as Map<string | number, string[]>, perakendeId, r.id);

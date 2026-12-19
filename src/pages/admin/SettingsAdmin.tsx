@@ -204,6 +204,7 @@ export default function SettingsAdmin() {
   const t = useT();
   const dil = useDilDegeri();
   const iadeKarti = useEk('magazaIade');
+  const stokKarti = useEk('magazaStok');
   const boot = useBoot();
   const patron = useAuth((st) => st.me?.role === 'patron');
   const qc = useQueryClient();
@@ -772,6 +773,8 @@ export default function SettingsAdmin() {
       </Card>
       {/* Günler arası iade süresi (KP-17a): yalnız mağazada iade açıkken; kafede kart da istek de yok */}
       {iadeKarti && <IadeSuresiKarti />}
+      {/* Ürün bul'da stok adedi (KS35; S-03): yalnız mağazada stok defteri açıkken; kafede kart da istek de yok */}
+      {stokKarti && <UrunBulAdetKarti />}
       <Card
         title={t('ayarlar.yedek.baslik')}
         subtitle={t('ayarlar.yedek.altBaslik', { gun: s.backupKeep })}
@@ -851,6 +854,40 @@ export default function SettingsAdmin() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * "Ürün bul'da stok adedini göster" (KS35; sahibin kararı S-03, mağaza): satış ekranının arama sonuçlarında eldeki adet.
+ * Varsayılan açık; anahtar hemen yazar (`PUT /urunler/stok-adedi`, denetim kaydına girer). Panelde açık sayım varken
+ * sunucu adedi zaten vermez (kör sayım)
+ */
+function UrunBulAdetKarti() {
+  const t = useT();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['urunler', 'stok-adedi'], queryFn: () => get<{ goster: boolean }>('/urunler/stok-adedi') });
+  const [busy, setBusy] = useState(false);
+  const yaz = async (goster: boolean) => {
+    setBusy(true);
+    try {
+      qc.setQueryData(['urunler', 'stok-adedi'], await put<{ goster: boolean }>('/urunler/stok-adedi', { goster }));
+      toast.ok(t(goster ? 'stok.urunBul.acildi' : 'stok.urunBul.kapandi'));
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title={t('stok.urunBul.baslik')}>
+      {q.isPending ? (
+        <Skeleton className="h-11 w-40" />
+      ) : q.isError ? (
+        <ErrorState compact title={t('stok.urunBul.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+      ) : (
+        <Toggle block checked={q.data.goster} disabled={busy} onChange={(v) => void yaz(v)} label={t('stok.urunBul.goster')} hint={t('stok.urunBul.not')} />
+      )}
+    </Card>
   );
 }
 
