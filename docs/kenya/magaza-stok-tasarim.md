@@ -282,7 +282,7 @@ bağlantısı eklenir (ana ekran kısayolu "Stok sayımı" oraya düşer).
 | `acilis` | boolean, varsayılan false | açılış sayımı |
 | `durum` | text, zorunlu | sayım: `sayiliyor`, `kasada`, `incelemede`, `onaylandi`, `uygulandi`, `iptal`; kabul ve çıkış: `taslak`, `onaylandi`, `uygulandi`, `iptal` |
 | `kaynak_tur`, `kaynak_no`, `tedarikci_adi` | text, boş olabilir | mal kabul: `ithalat`, `tedarikci`, `diger`; serbest metin tedarikçi (P3 Tedarikçiler'i kapattığı için FK değil) |
-| `neden` | text, boş olabilir | çıkış: `hasar`, `kayip`, `tedarikciye_iade`, `ic_kullanim`, `diger` |
+| `neden` | text, boş olabilir | çıkış: `hasar`, `kayip`, `tedarikciye_iade`, `ic_kullanim`, `numune` (sözleşme seviyesi 2; S-14), `diger` |
 | `not` | text, boş olabilir | |
 | `sayilmayanlar` | text, boş olabilir | onayda `degistirme` ya da `sifirla` |
 | `acan_id`, `bitiren_id`, `onaylayan_id`, `iptal_eden_id` | int FK `users`, boş olabilir | |
