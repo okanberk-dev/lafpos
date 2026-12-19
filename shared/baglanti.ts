@@ -1,5 +1,6 @@
-import { ALAN_ADI, SITE_ANAHTAR_ENV } from './eski-adlar.js';
-import { PANEL_ANAHTAR_METNI, yeniEnvAdi } from './pos-env.js';
+import { cevir, cevirisiVar, type Dil } from './dil/index.js';
+import { ALAN_ADI, ESKI_ENV_ONEKI, SITE_ANAHTAR_ENV } from './eski-adlar.js';
+import { ENV_ONEKI, PANEL_ANAHTAR_METNI, yeniEnvAdi } from './pos-env.js';
 /**
  * Yönetim › Bağlantı bilgileri: kasa bilgisayarının ayarlar dosyasındaki (Windows kurulumunda
  * veri klasöründeki ayarlar.env) dış sistem adresleri ve anahtarları, panelden girilir. Sunucu yalnız bu listedeki
@@ -171,6 +172,26 @@ export const CONN_GROUPS: ConnGroup[] = [
   },
 ];
 
+/**
+ * Kartın ve alanın seçili dildeki metni (KS37): Türkçede tablodaki metnin kendisi (Türkçe ekran ve sunucunun iletileri
+ * değişmez), başka dilde sözlükten (`baglanti.grup.<kimlik>.ad` / `.aciklama`, `baglanti.alan.<ANAHTAR>.ad` / `.ipucu`;
+ * ortak "Adres" ve "Anahtar" `baglanti.alan.adres` / `.anahtar`). Sözlükte olmayan metin Türkçe kalır
+ */
+const sozluk = (dil: Dil, anahtar: string, turkce: string, degerler?: Record<string, string>) => (dil !== 'tr' && cevirisiVar(dil, anahtar) ? cevir(dil, anahtar, degerler) : turkce);
+export const grupAdi = (g: ConnGroup, dil: Dil = 'tr') => sozluk(dil, `baglanti.grup.${g.id}.ad`, g.title);
+export const grupAciklamasi = (g: ConnGroup, dil: Dil = 'tr') => sozluk(dil, `baglanti.grup.${g.id}.aciklama`, g.desc);
+const ORTAK_ALAN_ADI: Record<string, string> = { Adres: 'baglanti.alan.adres', Anahtar: 'baglanti.alan.anahtar' };
+export function alanAdi(f: ConnField, dil: Dil = 'tr'): string {
+  const ozel = `baglanti.alan.${f.key}.ad`;
+  return sozluk(dil, cevirisiVar(dil, ozel) ? ozel : (ORTAK_ALAN_ADI[f.label] ?? ozel), f.label);
+}
+/** İpucunun yer tutucusu (`{ad}`): panelin anahtarının adı (yeni ve eski adıyla) ya da sitenin anahtarının adı */
+export function alanIpucu(f: ConnField, dil: Dil = 'tr'): string | undefined {
+  if (!f.hint) return undefined;
+  const ad = f.key === 'LAFMALIYET_SYNC_SECRET' ? cevir(dil, 'baglanti.eskiAdiyla', { yeni: `${ENV_ONEKI}SYNC_SECRET`, eski: `${ESKI_ENV_ONEKI}SYNC_SECRET` }) : SITE_ANAHTAR_ENV;
+  return sozluk(dil, `baglanti.alan.${f.key}.ipucu`, f.hint, { ad });
+}
+
 export const CONN_FIELDS: ConnField[] = CONN_GROUPS.flatMap((g) => g.fields);
 const BY_KEY = new Map(CONN_FIELDS.map((f) => [f.key, f]));
 export const connField = (key: string): ConnField | undefined => BY_KEY.get(key);
@@ -257,34 +278,36 @@ const KONSOL_ADRESI = /^yonetim\./i;
 
 /**
  * Yazılacak değerin denetimi: boş değer "kaldır" demektir (null). Satır sonu, boşluk ve tırnak kabul edilmez (dosyada tek
- * satır kalmalı, sunucunun okuyucusu tırnağı soyar). Adres http(s) olmalı. Hata Türkçe mesaj, yoksa temiz değer
+ * satır kalmalı, sunucunun okuyucusu tırnağı soyar). Adres http(s) olmalı. Hata ekranın dilinde ileti (sunucu Türkçesini
+ * yazar; varsayılan), yoksa temiz değer
  */
-export function checkConnValue(field: ConnField, raw: string): { value: string | null } | { error: string } {
+export function checkConnValue(field: ConnField, raw: string, dil: Dil = 'tr'): { value: string | null } | { error: string } {
+  const hata = (anahtar: Parameters<typeof cevir>[1], degerler: Record<string, string | number> = {}) => ({ error: cevir(dil, anahtar, { alan: alanAdi(field, dil), ...degerler }) });
   const value = raw.trim();
   if (!value) return { value: null };
-  if (/[\r\n]/.test(value) || value.length > 500) return { error: `${field.label}: tek satır, en çok 500 karakter` };
-  if (/\s/.test(value) || /^["']|["']$/.test(value)) return { error: `${field.label}: boşluk ve tırnak olmadan yazın` };
+  if (/[\r\n]/.test(value) || value.length > 500) return hata('baglanti.hata.tekSatir');
+  if (/\s/.test(value) || /^["']|["']$/.test(value)) return hata('baglanti.hata.bosluk');
   if (field.kind === 'url') {
     let u: URL;
     try {
       u = new URL(value);
     } catch {
-      return { error: `${field.label}: adres https:// ile başlamalı` };
+      return hata('baglanti.hata.https');
     }
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return { error: `${field.label}: adres https:// ile başlamalı` };
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return hata('baglanti.hata.https');
     if (field.originOnly) {
-      if (u.protocol === 'http:' && !localHost(u.hostname)) return { error: `${field.label}: adres https:// ile başlamalı (http yalnız yerel ağda)` };
+      if (u.protocol === 'http:' && !localHost(u.hostname)) return hata('baglanti.hata.httpYerel');
       if (u.pathname.replace(/\/+$/, '') || u.search || u.hash || u.username || u.password)
-        return { error: `${field.label}: yalnız site adresi yazın, sonunda yol olmadan (örnek ${field.placeholder ?? 'https://site.com'})` };
+        return hata('baglanti.hata.yalnizSite', { ornek: field.placeholder ?? 'https://site.com' });
       // Panelin adresi yerine yönetim konsolunun adresi yazılmasın (28 Kas 2026): konsol kasaya hiçbir uç sunmaz, gün sonu
       // ve bağlantı sorgusu 404 alırdı. Konsol panelle aynı alan adında "yonetim." ile başlar
       if (field.key === PANEL_ADRESI && KONSOL_ADRESI.test(u.hostname))
-        return { error: `${field.label}: bu yönetim konsolunun adresi; panelin adresini yazın (örnek ${field.placeholder ?? 'https://ladmin.laffogato.net'})` };
+        return hata('baglanti.hata.konsol', { ornek: field.placeholder ?? 'https://ladmin.laffogato.net' });
       return { value: u.origin };
     }
     return { value: value.replace(/\/+$/, '') };
   }
-  if (field.minLength && value.length < field.minLength) return { error: `${field.label}: en az ${field.minLength} karakter` };
+  if (field.minLength && value.length < field.minLength) return hata('baglanti.hata.enAz', { sayi: field.minLength });
   return { value };
 }
 

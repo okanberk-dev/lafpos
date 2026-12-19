@@ -313,8 +313,8 @@ describe('kabuğun metinleri sözlükte', () => {
     for (const s of ['Deneme modu: yapılan', 'Denemeyi bitir', 'Gerçek kullanıma geçiş', 'Geçişi tamamla', 'kasa şubesine bağlanmadı', '                Bağla\n']) expect(kabuk).not.toContain(s);
   });
 
-  it('güncelleyicinin iletisi Türkçedir: Türkçede eskisi gibi o, başka dilde genel metin', () => {
-    expect(read('src/components/UpdateOffer.tsx')).toContain("toast.err(dil === 'tr' && d.mesaj ? d.mesaj : cevir(dil, 'guncelleme.kurulamadi'))");
+  it('güncelleyicinin iletisi Türkçedir: Türkçede eskisi gibi o, başka dilde bilinen iletinin çevirisi, bilinmeyende genel metin (KS37)', () => {
+    expect(read('src/components/UpdateOffer.tsx')).toContain("toast.err((d.mesaj && (dil === 'tr' ? d.mesaj : sunucuCevirisi(dil, d.mesaj))) || cevir(dil, 'guncelleme.kurulamadi'))");
   });
 
   it('açılış ekranı İngilizcede: aşama, yavaş bağlantı, yeniden dene ve durum; Türkçede eski metin', async () => {

@@ -300,7 +300,7 @@ describe('mağaza kasası (Kenya profili)', () => {
       return buildDayPayload(gunId) as unknown as {
         z: { cardCollections: number; expectedCash: number; cashIn: number };
         collections: { name: string; zField: string; kind: string; count: number; amount: number }[];
-        refunds: { amount: number; zField: string; name: string; channel: string | null; reason: string | null }[];
+        refunds: { amount: number; zField: string; name: string; channel: string | null; reason: string | null; kind?: string }[];
         correction?: { kind: string; reason: string };
       };
     }
@@ -352,8 +352,8 @@ describe('mağaza kasası (Kenya profili)', () => {
       // KES kesirsiz: gövdede tutar ana birim (10.000 sent = 100)
       expect(g.collections).toEqual([{ name: tur.nakit.name, zField: 'cash', channel: null, kind: 'nakit', count: 1, amount: 100 }]);
       expect(g.refunds).toEqual([
-        { amount: 300, zField: 'card', name: kart.name, channel: kart.channel ?? null, reason: 'Kart iki kez çekildi' },
-        { amount: 200, zField: 'other', name: 'M-Pesa', channel: tur.mpesa.channel ?? null, reason: 'Yanlış müşteri' },
+        { amount: 300, zField: 'card', name: kart.name, channel: kart.channel ?? null, reason: 'Kart iki kez çekildi', kind: 'tahsilat' },
+        { amount: 200, zField: 'other', name: 'M-Pesa', channel: tur.mpesa.channel ?? null, reason: 'Yanlış müşteri', kind: 'tahsilat' },
       ]);
       expect(g.z.cardCollections).toBe(0);
       expect(await kartTabani()).toBe(0);
@@ -378,10 +378,10 @@ describe('mağaza kasası (Kenya profili)', () => {
       // Gövde yeniden açmanın düzeltmesiyle yeniden gider (öncekinin yerine): tahsilat kalmadı, üç iptal
       expect(g.correction).toEqual({ kind: 'reopen', reason: 'Geç gelen müşteri' });
       expect(g.collections).toEqual([]);
-      expect(g.refunds.map((s) => [s.amount, s.zField, s.reason])).toEqual([
-        [300, 'card', 'Kart iki kez çekildi'],
-        [200, 'other', 'Yanlış müşteri'],
-        [100, 'cash', 'Nakit geri verildi'],
+      expect(g.refunds.map((s) => [s.amount, s.zField, s.reason, s.kind])).toEqual([
+        [300, 'card', 'Kart iki kez çekildi', 'tahsilat'],
+        [200, 'other', 'Yanlış müşteri', 'tahsilat'],
+        [100, 'cash', 'Nakit geri verildi', 'tahsilat'],
       ]);
       expect(g.z.cardCollections).toBe(0);
       expect(g.z.expectedCash).toBe(once.expectedCash / 100);
@@ -417,6 +417,41 @@ describe('mağaza kasası (Kenya profili)', () => {
       expect(await bakiye(id)).toBe(30000);
       const son = await ozet();
       expect([son.cariCollections - basla.cariCollections, son.expectedCash - basla.expectedCash]).toEqual([10000, 10000]);
+    });
+
+    it('KS38: panel gövdesinde `refunds[].kind: "tahsilat"` yalnız tahsilat iptalinde; satış ödemesinin ve açık hesaba satışın iptali alansız', async () => {
+      // Önceki testin açık günü: bir tahsilat iptali (Yanlış) var; aynı güne nakit satış ve açık hesaba satış, ikisinin de ödemesi iptal
+      gunId = (await h.ok<{ day: { id: string } }>('mudur', 'GET', '/cash/day')).day.id;
+      const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+      const cari = boot.paymentMethods.find((m) => m.kind === 'cari')!;
+      expect(cari).toBeTruthy();
+      const urun = await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: h.boot.categories[0]!.id, name: 'Kiondo Basket', price: 120000, kdvRate: 16 });
+      async function satisIptali(methodId: string, neden: string, customerId?: string) {
+        const o = await h.ok<{ id: string }>('kasa', 'POST', '/orders', { type: 'tezgah' });
+        const dolu = await h.ok<{ total: number }>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: urun.id, qty: 1 }] });
+        const r = await h.ok<{ payment: { id: string } }>('kasa', 'POST', `/orders/${o.id}/payments`, { methodId, amount: dolu.total, ...(customerId ? { customerId } : {}) });
+        await h.ok('mudur', 'POST', `/orders/${o.id}/payments/${r.payment.id}/refund`, { reason: neden });
+        const p = await odeme(r.payment.id);
+        expect([p.orderId, p.refundedAt != null]).toEqual([o.id, true]);
+        return p;
+      }
+      await satisIptali(tur.nakit.id, 'Nakit satış iptali');
+      const cariSatis = await satisIptali(cari.id, 'Açık hesap satış iptali', await musteri('Achieng Otieno', 0));
+      // Açık hesaba satışın ödemesi müşterilidir ama adisyonludur: tahsilat değil
+      expect(cariSatis.customerId).not.toBeNull();
+      const g = await govde();
+      expect(g.refunds.map((r) => [r.reason, r.kind ?? null])).toEqual([
+        ['Yanlış', 'tahsilat'],
+        ['Nakit satış iptali', null],
+        ['Açık hesap satış iptali', null],
+      ]);
+      // Alansız satırda anahtar hiç yok (JSON'da `kind` yalnız tahsilat satırında): kafenin gövdesi önceki sürümle aynı bayt
+      expect(g.refunds.map((r) => Object.keys(r))).toEqual([
+        ['amount', 'zField', 'name', 'channel', 'reason', 'kind'],
+        ['amount', 'zField', 'name', 'channel', 'reason'],
+        ['amount', 'zField', 'name', 'channel', 'reason'],
+      ]);
+      expect(JSON.stringify(g.refunds).match(/"kind"/g)).toHaveLength(1);
     });
   });
 });

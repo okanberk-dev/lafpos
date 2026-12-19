@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Globe, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { type AcilisDurumDTO, type AcilisSubeDTO, SUBE_YOK_ACILIS, YALNIZ_ASIL_ACAR } from '@shared/acilis';
+import { type AcilisDurumDTO, type AcilisSubeDTO } from '@shared/acilis';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -10,6 +10,8 @@ import { Notice } from '@/components/ui/misc';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { type Ceviri, type Dil, parcala, useDilDegeri, useT } from '@/lib/dil';
+import { gunAy } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
 
 /**
@@ -52,7 +54,7 @@ export function AdimFooter({ el, children }: { el: HTMLElement | null; children:
 
 const EPOSTA_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const dayMonth = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'short' });
-const gunYazisi = (d: string) => dayMonth.format(new Date(`${d}T12:00:00Z`));
+const gunYazisi = (d: string, dil: Dil) => (dil === 'tr' ? dayMonth.format(new Date(`${d}T12:00:00Z`)) : gunAy(d, dil));
 
 /** Adım 1: asıl yöneticinin e-postası, parolası ve gerekirse iki adımlı kodu */
 export function GirisAdimi({
@@ -72,6 +74,7 @@ export function GirisAdimi({
   footerEl: HTMLElement | null;
   ikiAdimBaslangic?: boolean;
 }) {
+  const t = useT();
   const [kod, setKod] = useState('');
   const [ikiAdim, setIkiAdim] = useState(ikiAdimBaslangic);
   const [busy, setBusy] = useState<'giris' | 'ertele' | null>(null);
@@ -81,9 +84,9 @@ export function GirisAdimi({
   const [tried, setTried] = useState(false);
   const [adresAcik, setAdresAcik] = useState(false);
   const [adres, setAdres] = useState(durum.adres);
-  const epostaHata = EPOSTA_RE.test(kimlik.eposta.trim()) ? null : 'Geçerli bir e-posta yazın';
-  const parolaHata = kimlik.parola ? null : 'Parolanızı yazın';
-  const kodHata = ikiAdim && !kod.trim() ? 'Doğrulama kodunu yazın' : null;
+  const epostaHata = EPOSTA_RE.test(kimlik.eposta.trim()) ? null : t('kasaAcilis.epostaHata');
+  const parolaHata = kimlik.parola ? null : t('kasaAcilis.parolaHata');
+  const kodHata = ikiAdim && !kod.trim() ? t('kasaAcilis.kodHata') : null;
 
   const submit = async () => {
     setTried(true);
@@ -139,17 +142,15 @@ export function GirisAdimi({
         }}
       >
         <p className="text-pretty text-ink-2">
-          {durum.canli
-            ? 'Kasa gerçek kullanımda ama şubesine bağlanmadı. Yönetim konsolundaki asıl yönetici hesabıyla girin, sonra şubeyi seçin.'
-            : 'Kasa gerçek kullanıma şubesine bağlanarak geçer. Yönetim konsolundaki asıl yönetici hesabıyla girin, sonra açılacak şubeyi seçin.'}
+          {durum.canli ? t('kasaAcilis.giris.canli') : t('kasaAcilis.giris.not')}
         </p>
         <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
           <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />
-          {YALNIZ_ASIL_ACAR}
+          {t('kasaAcilis.yalnizAsil')}
         </p>
         {ag && (
-          <Notice tone="warn" role="alert" title="Yönetim konsoluna ulaşılamadı">
-            {ertelenebilir ? 'İnternet yoksa sonraya bırakabilirsiniz: kasa açılır, internet gelince üstteki şeritten bağlarsınız.' : 'İnternet bağlantısını denetleyip yeniden deneyin.'}
+          <Notice tone="warn" role="alert" title={t('kasaAcilis.ulasilamadi')}>
+            {ertelenebilir ? t('kasaAcilis.ertelenebilir') : t('kasaAcilis.interneti')}
           </Notice>
         )}
         {hata && (
@@ -157,7 +158,7 @@ export function GirisAdimi({
             {hata}
           </Notice>
         )}
-        <Field label="E-posta" error={tried ? epostaHata : null}>
+        <Field label={t('kasaAcilis.eposta')} error={tried ? epostaHata : null}>
           <Input
             type="email"
             inputMode="email"
@@ -169,22 +170,22 @@ export function GirisAdimi({
             autoFocus={!ikiAdim}
           />
         </Field>
-        <Field label="Parola" error={tried ? parolaHata : null}>
-          <PasswordInput value={kimlik.parola} onChange={(e) => setKimlik({ ...kimlik, parola: e.target.value })} autoComplete="current-password" wide showLabel="Parolayı göster" hideLabel="Parolayı gizle" />
+        <Field label={t('kasaAcilis.parola')} error={tried ? parolaHata : null}>
+          <PasswordInput value={kimlik.parola} onChange={(e) => setKimlik({ ...kimlik, parola: e.target.value })} autoComplete="current-password" wide showLabel={t('kasaAcilis.parolaGoster')} hideLabel={t('kasaAcilis.parolaGizle')} />
         </Field>
         {ikiAdim && (
-          <Field label="İki adımlı doğrulama kodu" hint="Doğrulama uygulamasındaki 6 haneli kod ya da bir kurtarma kodu" error={tried ? kodHata : null}>
+          <Field label={t('kasaAcilis.kod')} hint={t('kasaAcilis.kodIpucu')} error={tried ? kodHata : null}>
             <Input value={kod} onChange={(e) => setKod(e.target.value.slice(0, 64))} inputMode="numeric" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} autoFocus className="tabular" />
           </Field>
         )}
         {adresAcik ? (
-          <Field label="Panelin adresi" hint="Yalnız gerekirse değiştirin: https ile, sonunda yol olmadan">
+          <Field label={t('kasaAcilis.adres')} hint={t('kasaAcilis.adresIpucu')}>
             <Input value={adres} onChange={(e) => setAdres(e.target.value)} inputMode="url" autoCapitalize="none" spellCheck={false} />
           </Field>
         ) : (
           <div>
             <Button size="sm" variant="ghost" icon={<Globe className="size-4" />} onClick={() => setAdresAcik(true)}>
-              Panelin adresini değiştir
+              {t('kasaAcilis.adresDegistir')}
             </Button>
           </div>
         )}
@@ -194,15 +195,15 @@ export function GirisAdimi({
       <AdimFooter el={footerEl}>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" disabled={!!busy} onClick={onClose}>
-            Vazgeç
+            {t('ui.vazgec')}
           </Button>
           {ag && ertelenebilir && (
             <Button variant="secondary" loading={busy === 'ertele'} disabled={!!busy} onClick={() => void ertele()}>
-              Sonraya bırak
+              {t('kasaAcilis.sonraya')}
             </Button>
           )}
           <Button variant="primary" loading={busy === 'giris'} disabled={!!busy && busy !== 'giris'} onClick={() => void submit()}>
-            {ag ? 'Yeniden dene' : 'Giriş yap'}
+            {ag ? t('kasaAcilis.yenidenDene') : t('kasaAcilis.girisYap')}
           </Button>
         </div>
       </AdimFooter>
@@ -211,10 +212,11 @@ export function GirisAdimi({
 }
 
 /** Şube satırının durum yazısı */
-function satirYazisi(s: AcilisSubeDTO): string {
-  if (s.buKasa) return 'Bu kasa';
-  if (!s.secilebilir) return s.neden ?? 'Seçilemez';
-  return 'Kasa kurulu değil';
+function satirYazisi(s: AcilisSubeDTO, t: Ceviri): string {
+  if (s.buKasa) return t('kasaAcilis.sube.buKasa');
+  // Neden Yönetim konsolunun yazdığı (Türkçe): olduğu gibi
+  if (!s.secilebilir) return s.neden ?? t('kasaAcilis.sube.secilemez');
+  return t('kasaAcilis.sube.kurulmamis');
 }
 
 /**
@@ -237,6 +239,8 @@ export function SubeAdimi({
   onClose: () => void;
   footerEl: HTMLElement | null;
 }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const subeler = durum.subeler ?? [];
   const secilebilir = subeler.filter((s) => s.secilebilir);
   const tek = secilebilir.length === 1 ? secilebilir[0]! : null;
@@ -302,19 +306,19 @@ export function SubeAdimi({
       <div className="grid gap-4 px-5 py-4 text-sm sm:px-6">
         {tek ? (
           <div className="rounded-[var(--r-tile)] bg-[var(--k-well)] px-4 py-3.5">
-            <p className="text-[17px] font-semibold text-ink">{tek.ad} açılacak</p>
-            <p className="mt-1 text-pretty text-ink-2">Kasa {tek.ad} şubesine bağlanır: şubenin bağlantı bilgileri ve ilk personeli kasaya iner. Sonra PIN’inizle gerçek kullanıma başlarsınız.</p>
+            <p className="text-[17px] font-semibold text-ink">{parcala(t('kasaAcilis.sube.acilacak'), { ad: tek.ad })}</p>
+            <p className="mt-1 text-pretty text-ink-2">{parcala(t('kasaAcilis.sube.tekNot'), { ad: tek.ad })}</p>
           </div>
         ) : secilebilir.length > 1 ? (
-          <p className="text-ink-2">Bu kasanın açılacağı şubeyi seçin. Kasası kurulu şube seçilemez.</p>
+          <p className="text-ink-2">{t('kasaAcilis.sube.secin')}</p>
         ) : (
-          <Notice tone="warn" title="Açılabilecek şube yok">
-            {SUBE_YOK_ACILIS}
+          <Notice tone="warn" title={t('kasaAcilis.sube.yok')}>
+            {t('kasaAcilis.sube.yokNot')}
           </Notice>
         )}
         {ag && (
-          <Notice tone="warn" role="alert" title="Yönetim konsoluna ulaşılamadı">
-            {ag.ertelenebilir ? 'İnternet yoksa sonraya bırakabilirsiniz: kasa açılır, internet gelince üstteki şeritten bağlarsınız.' : 'İnternet bağlantısını denetleyip yeniden deneyin.'}
+          <Notice tone="warn" role="alert" title={t('kasaAcilis.ulasilamadi')}>
+            {ag.ertelenebilir ? t('kasaAcilis.ertelenebilir') : t('kasaAcilis.interneti')}
           </Notice>
         )}
         {hata && (
@@ -323,7 +327,7 @@ export function SubeAdimi({
           </Notice>
         )}
         {!tek && subeler.length > 0 && (
-          <div role="radiogroup" aria-label="Şube" className="grid gap-2">
+          <div role="radiogroup" aria-label={t('kasaAcilis.sube')} className="grid gap-2">
             {subeler.map((s) => {
               const on = s.secilebilir && secili === s.id;
               return (
@@ -346,8 +350,8 @@ export function SubeAdimi({
                   <span className="min-w-0 flex-1">
                     <span className={cn('block font-semibold', s.secilebilir ? 'text-ink' : 'text-muted')}>{s.ad}</span>
                     <span className="mt-0.5 block text-xs leading-4 text-muted">
-                      {satirYazisi(s)}
-                      {s.durum === 'kurulu' && s.sonGun ? ` · son gün ${gunYazisi(s.sonGun)}` : ''}
+                      {satirYazisi(s, t)}
+                      {s.durum === 'kurulu' && s.sonGun ? ` · ${t('kasaAcilis.sube.sonGun', { gun: gunYazisi(s.sonGun, dil) })}` : ''}
                     </span>
                   </span>
                   {s.secilebilir && (
@@ -364,20 +368,20 @@ export function SubeAdimi({
       <AdimFooter el={footerEl}>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" disabled={!!busy} onClick={secilebilir.length ? () => onGiris(false) : onClose}>
-            {secilebilir.length ? 'Geri' : 'Vazgeç'}
+            {secilebilir.length ? t('kasaAcilis.geri') : t('ui.vazgec')}
           </Button>
           {ag?.ertelenebilir && (
             <Button variant="secondary" loading={busy === 'ertele'} disabled={!!busy} onClick={() => void ertele()}>
-              Sonraya bırak
+              {t('kasaAcilis.sonraya')}
             </Button>
           )}
           {secilebilir.length === 0 ? (
             <Button variant="primary" icon={<RefreshCw className="size-4" />} loading={busy === 'yenile'} disabled={!!busy && busy !== 'yenile'} onClick={() => void yenile()}>
-              Yenile
+              {t('kasaAcilis.yenile')}
             </Button>
           ) : (
             <Button variant="primary" loading={busy === 'bagla'} disabled={!hedef || (!!busy && busy !== 'bagla')} onClick={() => void bagla()}>
-              {hedef ? `${hedef.ad} şubesini aç` : 'Şube seçin'}
+              {hedef ? t('kasaAcilis.sube.ac', { ad: hedef.ad }) : t('kasaAcilis.sube.seciniz')}
             </Button>
           )}
         </div>
@@ -387,13 +391,13 @@ export function SubeAdimi({
 }
 
 /** Adımın başlığı ve alt yazısı (pencere tek; adım değişince başlık değişir) */
-export function adimBasligi(d: AcikDurum, toplam: 2 | 3): { title: string; subtitle: string } {
+export function adimBasligi(d: AcikDurum, toplam: 2 | 3, t: Ceviri): { title: string; subtitle: string } {
   if (d.adim === 'sube') {
     const secilebilir = (d.subeler ?? []).filter((s) => s.secilebilir);
-    const title = secilebilir.length === 1 ? `${secilebilir[0]!.ad} açılacak` : secilebilir.length ? 'Hangi şube açılacak' : 'Açılabilecek şube yok';
-    return { title, subtitle: `Adım 2 / ${toplam}${d.kisi ? ` · ${d.kisi} olarak girildi` : ''}` };
+    const title = secilebilir.length === 1 ? t('kasaAcilis.sube.acilacak', { ad: secilebilir[0]!.ad }) : secilebilir.length ? t('kasaAcilis.sube.hangi') : t('kasaAcilis.sube.yok');
+    return { title, subtitle: d.kisi ? t('kasaAcilis.adim2Kisi', { toplam, kisi: d.kisi }) : t('kasaAcilis.adim2', { toplam }) };
   }
-  return { title: 'Asıl yönetici girişi', subtitle: `Adım 1 / ${toplam} · Kasa, Yönetim konsolundaki hesapla şubesine bağlanır` };
+  return { title: t('kasaAcilis.giris.baslik'), subtitle: t('kasaAcilis.adim1', { toplam }) };
 }
 
 /**
@@ -401,6 +405,7 @@ export function adimBasligi(d: AcikDurum, toplam: 2 | 3): { title: string; subti
  * Bağlanınca şerit kalkar
  */
 export function AcilisBaglaLauncher({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const qc = useQueryClient();
   const acilis = useAcilis(true);
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
@@ -411,7 +416,7 @@ export function AcilisBaglaLauncher({ onClose }: { onClose: () => void }) {
     setGirise(null);
     qc.setQueryData(ACILIS_KEY, n);
     if (n.gerekli && n.adim === 'hazir') {
-      if (n.sube) toast.ok(`Kasa ${n.sube.ad} şubesine bağlandı`);
+      if (n.sube) toast.ok(t('kasaAcilis.baglandi', { ad: n.sube.ad }));
       void qc.invalidateQueries();
       onClose();
     }
@@ -428,7 +433,7 @@ export function AcilisBaglaLauncher({ onClose }: { onClose: () => void }) {
   }, [acilis.isError, acilis.error, d, qc, onClose]);
   const acik = d?.gerekli ? d : null;
   const adim: AcikDurum | null = acik ? (girise || acik.adim !== 'sube' ? { ...acik, adim: 'giris' } : acik) : null;
-  const baslik = adim ? adimBasligi(adim, 2) : { title: 'Kasayı şubesine bağla', subtitle: 'Yönetim konsolu soruluyor' };
+  const baslik = adim ? adimBasligi(adim, 2, t) : { title: t('kasaAcilis.bagla.baslik'), subtitle: t('kasaAcilis.bagla.soruluyor') };
   return (
     <Modal open persistent onClose={onClose} title={baslik.title} subtitle={baslik.subtitle} footer={<div ref={setFooterEl} />}>
       {!d ? (

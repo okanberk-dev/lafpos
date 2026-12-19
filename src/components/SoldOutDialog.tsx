@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { PackageSearch } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { ANA_SUBE_TUKENDI_NOTU, type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
+import type { AvailabilityResultDTO } from '@shared/tukendi';
 import type { ProductDTO } from '@shared/types';
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { errorMessage, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
-import { useT } from '@/lib/dil';
+import { type Ceviri, useT } from '@/lib/dil';
 import { fold } from '@/lib/shell';
 import { toast } from '@/lib/toast';
 import { Button } from './ui/Button';
@@ -27,19 +27,34 @@ export function urunDurumEylemi(p: Pick<ProductDTO, 'active' | 'soldOutBy'>, man
 }
 
 /**
+ * Tükendi / Satışa aç'ın kasadaki bildirimi ekranın dilinde (KS37): shared/tukendi.ts `availabilityNotice`'in kasiyer hâli;
+ * Türkçesi onunla harfi harfine aynı (tests/yonetim-dil-ks37.test.ts). Site anahtarı ya da bağlantısı yoksa kasiyere
+ * söylenmez
+ */
+export function tukendiBildirimi(t: Ceviri, name: string, active: boolean, r: AvailabilityResultDTO, opts: { anaSube?: boolean; subeAdi?: string | null } = {}): { tone: 'ok' | 'warn'; text: string } {
+  const durum = t(active ? 'urunler.bildirim.acildi' : 'urunler.bildirim.tukendi', { ad: name });
+  if (r.site === 'kuyrukta') return { tone: 'warn', text: t(r.neden === 'site' ? 'urunler.bildirim.kuyrukSite' : 'urunler.bildirim.kuyrukInternet', { durum }) };
+  if (r.site === 'guncellendi' && !active && opts.anaSube === true) return { tone: 'ok', text: t('tukenen.bildirim.heryerde', { ad: name }) };
+  if (r.site === 'guncellendi' && !active && opts.anaSube === false && opts.subeAdi) return { tone: 'ok', text: t('tukenen.bildirim.yalnizSube', { ad: name, sube: opts.subeAdi }) };
+  if (r.site === 'guncellendi') return { tone: 'ok', text: t('urunler.bildirim.guncellendi', { durum }) };
+  return { tone: 'ok', text: durum };
+}
+
+/**
  * Tükendi / Satışa aç yazımı (iki pencerenin ortak yolu): sunucu yetkiyi denetler ve denetim kaydına yazar
  * (`setAvailability`); internet yoksa bildirim uyarı tonunda ("İnternet yok: kasada uygulandı, site internet gelince
  * güncellenecek"). Başarıda `true`
  */
 function useSetAvailability() {
   const boot = useBoot();
+  const t = useT();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const set = async (id: string, name: string, active: boolean): Promise<boolean> => {
     setBusy(id);
     try {
       const r = await post<AvailabilityResultDTO>(`/sync/products/${id}/availability`, { active });
-      const notice = availabilityNotice(name, active, r, { anaSube: boot.integrations.anaSube, subeAdi: boot.branchName });
+      const notice = tukendiBildirimi(t, name, active, r, { anaSube: boot.integrations.anaSube, subeAdi: boot.branchName });
       toast[notice.tone](notice.text);
       await qc.invalidateQueries({ queryKey: ['bootstrap'] });
       return true;
@@ -90,7 +105,7 @@ export function ProductAvailabilityDialog({ product, onClose }: { product: Produ
     >
       <div className="space-y-2 p-5 text-pretty text-sm text-ink-2">
         <p>{eylem === 'yoneticiAcar' ? t('urunDurum.yoneticiAcar') : eylem === 'satisaAc' ? t('urunDurum.satisaAcIpucu') : t('urunDurum.tukendiIpucu')}</p>
-        {boot.integrations.anaSube && eylem === 'tukendi' && <p className="text-xs text-muted">{ANA_SUBE_TUKENDI_NOTU}</p>}
+        {boot.integrations.anaSube && eylem === 'tukendi' && <p className="text-xs text-muted">{t('tukenen.anaSubeNotu')}</p>}
       </div>
     </Modal>
   );
@@ -108,6 +123,7 @@ export function ProductAvailabilityDialog({ product, onClose }: { product: Produ
 export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const boot = useBoot();
   const can = useCan();
+  const t = useT();
   const manager = can('menu.yonet');
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>('urun');
@@ -145,7 +161,7 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
     setBusy(id);
     try {
       await post(`/option-items/${id}/sold-out`, { soldOut });
-      toast.ok(`${name} ${soldOut ? 'tükendi' : 'satışa açıldı'}`);
+      toast.ok(t(soldOut ? 'urunler.bildirim.tukendi' : 'urunler.bildirim.acildi', { ad: name }));
       await qc.invalidateQueries({ queryKey: ['bootstrap'] });
     } catch (e) {
       toast.err(errorMessage(e));
@@ -154,26 +170,26 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
     }
   };
 
-  const noun = optionTab ? 'seçenek' : 'ürün';
   const sold = optionTab ? soldOptions : soldProducts;
   const searching = !!q.trim();
+  const alt = optionTab ? (sold ? t('tukenen.secenekTukendi', { sayi: sold }) : t('tukenen.secenekYok')) : sold ? t('tukenen.urunTukendi', { sayi: sold }) : t('tukenen.urunYok');
   return (
     // Başlık sekmeyle değişmez (e2e pencereyi "Tükenen ürünler" adıyla bulur); hangi listede olunduğunu alt satır söyler
-    <Modal open={open} onClose={onClose} title="Tükenen ürünler" subtitle={sold ? `${sold} ${noun} tükendi` : `Tükenen ${noun} yok`} size="md">
+    <Modal open={open} onClose={onClose} title={t('tukenen.baslik')} subtitle={alt} size="md">
       <div className="sticky top-0 z-10 space-y-2 border-b border-line bg-surface p-3">
         {groups.length > 0 && (
           <Tabs<Tab>
-            label="Tükenenler"
+            label={t('tukenen.sekmeler')}
             value={tab}
             onChange={setTab}
             options={[
-              { value: 'urun', label: 'Ürünler', count: soldProducts },
-              { value: 'secenek', label: 'Seçenekler', count: soldOptions },
+              { value: 'urun', label: t('tukenen.urunler'), count: soldProducts },
+              { value: 'secenek', label: t('tukenen.secenekler'), count: soldOptions },
             ]}
           />
         )}
-        <SearchInput value={q} onChange={setQ} label={optionTab ? 'Seçenek ara' : 'Ürün ara'} placeholder={optionTab ? 'Seçenek ara (yulaf, karamel…)' : 'Ürün ara'} />
-        {boot.integrations.anaSube && !optionTab && <p className="text-xs text-muted">{ANA_SUBE_TUKENDI_NOTU}</p>}
+        <SearchInput value={q} onChange={setQ} label={optionTab ? t('tukenen.secenekAra') : t('tukenen.urunAra')} placeholder={optionTab ? t('tukenen.secenekAraOrnek') : t('tukenen.urunAra')} />
+        {boot.integrations.anaSube && !optionTab && <p className="text-xs text-muted">{t('tukenen.anaSubeNotu')}</p>}
       </div>
       {(optionTab ? optionRows.length : rows.length) === 0 && (
         // Sonuçsuz arama her yerde boş fincan tabağıyla (DESIGN §2 çizimler); hiç ürün yoksa simge
@@ -181,8 +197,8 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
           compact
           art={searching ? 'arama' : undefined}
           icon={searching ? undefined : <PackageSearch />}
-          title={searching ? `“${q.trim()}” ile eşleşen ${noun} yok` : `Kasada satılan ${noun} yok`}
-          action={searching ? <Button size="sm" variant="ghost" onClick={() => setQ('')}>Aramayı temizle</Button> : undefined}
+          title={searching ? t(optionTab ? 'tukenen.eslesenSecenekYok' : 'tukenen.eslesenUrunYok', { arama: q.trim() }) : t(optionTab ? 'tukenen.satilanSecenekYok' : 'tukenen.satilanUrunYok')}
+          action={searching ? <Button size="sm" variant="ghost" onClick={() => setQ('')}>{t('ui.aramayiTemizle')}</Button> : undefined}
         />
       )}
       {optionTab &&
@@ -190,18 +206,18 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
           <section key={g.id} aria-label={g.name}>
             <h3 className="flex items-baseline gap-2 border-b border-line bg-surface-2 px-4 py-1.5">
               <span className="shrink-0 text-[13px] font-semibold text-ink">{g.name}</span>
-              <span className="min-w-0 truncate text-xs text-muted">{g.usedBy.length > 2 ? `${g.usedBy.slice(0, 2).join(', ')} ve ${g.usedBy.length - 2} ürün daha` : g.usedBy.join(', ')}</span>
+              <span className="min-w-0 truncate text-xs text-muted">{g.usedBy.length > 2 ? t('tukenen.veDaha', { adlar: g.usedBy.slice(0, 2).join(', '), sayi: g.usedBy.length - 2 }) : g.usedBy.join(', ')}</span>
             </h3>
             <ul className="divide-y divide-line border-b border-line">
               {g.items.map((i) => (
                 <li key={i.id} className="flex min-h-14 items-center gap-3 px-4 py-2">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{i.name}</span>
-                    {i.soldOut && <span className="text-xs font-semibold text-[var(--admin-danger-ink)]">Tükendi</span>}
+                    {i.soldOut && <span className="text-xs font-semibold text-[var(--admin-danger-ink)]">{t('urunDurum.tukendi')}</span>}
                   </span>
                   {/* Kırmızı durumu söyler (adın altındaki "Tükendi"), eylemi değil: işaretleme sakin, satışa açma yumuşak turuncu */}
                   <Button variant={i.soldOut ? 'soft' : 'secondary'} loading={busy === i.id} disabled={!!busy && busy !== i.id} onClick={() => setOption(i.id, `${i.name} (${g.name})`, !i.soldOut)} className="shrink-0 text-sm font-semibold">
-                    {i.soldOut ? 'Satışa aç' : 'Tükendi'}
+                    {i.soldOut ? t('urunDurum.satisaAc') : t('tukenen.isaretle')}
                   </Button>
                 </li>
               ))}
@@ -215,13 +231,13 @@ export function SoldOutDialog({ open, onClose }: { open: boolean; onClose: () =>
             <li key={p.id} className="flex min-h-14 items-center gap-3 px-4 py-2">
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{p.name}</span>
-                {!p.active && <span className="text-xs font-semibold text-[var(--admin-danger-ink)]">{siteClosed ? 'Sitede satışta değil' : 'Tükendi'}</span>}
+                {!p.active && <span className="text-xs font-semibold text-[var(--admin-danger-ink)]">{siteClosed ? t('urunDurum.siteKapatti') : t('urunDurum.tukendi')}</span>}
               </span>
               {siteClosed && !manager ? (
-                <span className="shrink-0 text-xs text-muted">Yönetici açar</span>
+                <span className="shrink-0 text-xs text-muted">{t('tukenen.yoneticiAcar')}</span>
               ) : (
                 <Button variant={p.active ? 'secondary' : 'soft'} loading={busy === p.id} disabled={!!busy && busy !== p.id} onClick={() => void set(p.id, p.name, !p.active)} className="shrink-0 text-sm font-semibold">
-                  {p.active ? 'Tükendi' : 'Satışa aç'}
+                  {p.active ? t('tukenen.isaretle') : t('urunDurum.satisaAc')}
                 </Button>
               )}
             </li>

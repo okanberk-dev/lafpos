@@ -11,7 +11,7 @@ export const stokKalanMetni = (n: number) => (n < 0 ? `−${-n}` : String(n));
 
 /**
  * Satış ekranının "Ürün bul" sonucundaki bir ürün (kesin ve "Benzer" bölümleri): ad, nitelik · stok kodu · barkod, Tükendi
- * durumu ve fiyat. `adet` (KS35; S-03): sunucunun yanıtındaki stok adedi (`stock`), fiyatın altında; yoksa (ayar kapalı,
+ * durumu ve fiyat. Ad tek satırda kısalır; özet kısaltılmaz, sığmazsa kırılır (KS37). `adet` (KS35; S-03): sunucunun yanıtındaki stok adedi (`stock`), fiyatın altında; yoksa (ayar kapalı,
  * kör sayım, stok takibi olmayan ürün, kafe) satır adetsiz çizimin aynısıdır
  */
 export function AramaSonucSatiri({ p, secik, adet, onSec }: { p: ProductDTO; secik: boolean; adet?: number; onSec: (p: ProductDTO) => void }) {
@@ -28,7 +28,9 @@ export function AramaSonucSatiri({ p, secik, adet, onSec }: { p: ProductDTO; sec
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{p.name}</span>
-          {ozet && <span className="block truncate text-xs text-muted">{ozet}</span>}
+          {/* Özet (nitelik · stok kodu · barkod) kısaltılmaz, satıra sığmazsa alt satıra iner: dar ekranda (320 px) da tamamı
+              okunur, dokunmatikte görünmeyen bir ipucuna (title) kalmaz (KS37) */}
+          {ozet && <span className="block text-xs text-muted [overflow-wrap:anywhere]">{ozet}</span>}
         </span>
         {!p.active && <Badge tone="red">{t('perakende.tukendi')}</Badge>}
         {adet === undefined ? (

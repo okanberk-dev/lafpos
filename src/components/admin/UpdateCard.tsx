@@ -14,6 +14,7 @@ import type { DilAnahtari } from '@shared/dil';
 import { surumEtiketi } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { licenseQuery } from '@/components/LicenseStrip';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { lisansMetni } from '@/lib/lisans';
 import type { Sabitleme } from '@shared/surum-donusu';
 import { donusOnayi, kalmaOnayi, sabitAciklamasi, SurumSecimi, type SurumSecenegi } from '@/components/admin/SurumSecimi';
@@ -112,7 +113,8 @@ export function UpdateCard() {
       const next = await post<UpdateData & { mesaj: string }>('/admin/guncelleme/donus', { build: s.build, neden });
       qc.setQueryData(['admin', 'guncelleme'], next);
       void liste.refetch();
-      toast.ok(next.mesaj);
+      // Sunucunun iletisi ekranın dilinde (KS37)
+      toast.ok(sunucuMetni(dil, next.mesaj));
     } catch (e) {
       toast.err(errorMessage(e));
       void liste.refetch();
@@ -232,7 +234,7 @@ export function UpdateCard() {
           </DefRow>
           {st ? (
             <>
-              <DefRow label={t('ayarlar.surum.durumEtiketi')}>{d.request ? t('ayarlar.surum.istek') : st.mesaj || (state && t(state.label))}</DefRow>
+              <DefRow label={t('ayarlar.surum.durumEtiketi')}>{d.request ? t('ayarlar.surum.istek') : sunucuMetni(dil, st.mesaj) || (state && t(state.label))}</DefRow>
               {st.yeni && (
                 <DefRow label={t('ayarlar.surum.yeni')}>
                   {st.yeni.surum} <span className="font-normal text-[var(--admin-text-mute)]">· {buildDate(st.yeni.build)}</span>
@@ -245,7 +247,7 @@ export function UpdateCard() {
               {st.sonHata && (
                 <p className="mt-2 text-[13px] leading-5 text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
                   {at(st.sonHata.at) ? `${at(st.sonHata.at)} · ` : ''}
-                  {st.sonHata.mesaj}
+                  {sunucuMetni(dil, st.sonHata.mesaj)}
                 </p>
               )}
             </>

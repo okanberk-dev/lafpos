@@ -47,7 +47,8 @@ type Payload = {
   ikram: Ikram[];
   payments: { name: string; zField: string; channel: string | null; count: number; amount: number; kind: string }[];
   offDevice: { card: number; cash: number; cardTips: number };
-  refunds: { amount: number; zField: string; name: string; channel: string | null; reason: string | null }[];
+  /** `kind` yalnız tahsilat iptalinde (KS38); satış ödemesinin iptali alansız */
+  refunds: { amount: number; zField: string; name: string; channel: string | null; reason: string | null; kind?: 'tahsilat' }[];
   iptal: { posName: string; qty: number; listValue: number; prepared: boolean; reason: string | null; refund: boolean }[];
   cashMoves: { id: string; kind: string; amount: number; description: string; at: string; categoryId: number | null; recipient?: string }[];
   /** Gün sonu tamlığı (docs/03-ENTEGRASYON.md §4.9) */

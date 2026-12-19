@@ -17,7 +17,7 @@ import { type Harness, startApp } from './harness';
 interface Line { posName: string; siteMenuId: string | null; slot: string | null; qty: number; revenue: number; gross: number; isService: boolean; isAddon: boolean; saleItemId?: string | null }
 interface Ikram { posName: string; siteMenuId?: string | null; slot?: string | null; saleItemId?: string | null; qty: number; menuValue: number; reason: string | null; kind: string; personKind: string | null }
 interface Iptal { posName: string; siteMenuId: string | null; slot: string | null; saleItemId?: string | null; qty: number; listValue: number; prepared: boolean; reason: string | null; refund: boolean }
-interface Refund { amount: number; zField: string; name: string; channel: string | null; reason: string | null }
+interface Refund { amount: number; zField: string; name: string; channel: string | null; reason: string | null; kind?: 'tahsilat' }
 interface Payload {
   revision: number;
   correction?: { kind: string; reason: string };
@@ -240,6 +240,8 @@ describe('iptaller, iadeler ve yazarkasadan geçmeyen', () => {
     );
     expect(p.refunds).toHaveLength(2);
     expect(JSON.stringify(p.refunds)).not.toContain('Müdür');
+    // KS38: satış ödemesinin iptali alansız gider (kafenin gövdesi değişmez; panel alansız satırı ödeme iptali sayar)
+    expect(p.refunds.some((r) => 'kind' in r)).toBe(false);
   });
 
   it('yazarkasadan geçmeyen kart ve nakit (bahşiş hariç); yazarkasanın Z no metin', () => {
