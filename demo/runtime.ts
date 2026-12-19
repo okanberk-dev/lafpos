@@ -1,18 +1,20 @@
 import { desc } from 'drizzle-orm';
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
-import type { DemoServer } from '@shared/demo';
+import type { DemoCesidi, DemoServer } from '@shared/demo';
 import { businessDate } from '@shared/time';
 import { DEMO_USERS } from '../server/db/seed';
+import { MAGAZA_GUN_SURUMU, magazaKullanicilari } from './magaza-senaryosu';
 import { exportDatabase, openDatabase, setSqlJs } from './sqljs';
-import { clearSaved, loadSaved, save } from './store';
+import { cesidiSakla, clearSaved, loadSaved, save, seciliCesit } from './store';
 import { acquireLead, follow, lead, resetAll, route } from './tabs';
 
 /**
  * Tarayıcı demosunun çalışma zamanı: gerçek AsilPOS sunucusu (Hono, aynı uçlar ve iş kuralları) sayfanın içinde
  * çalışır. Arayüzün `/api/*` istekleri ağa çıkmadan `app.fetch`'e gider; canlı olaylar da aynı yoldan (SSE).
  * Veritabanı sql.js (bellekte SQLite); her yazmadan sonra IndexedDB'ye kaydedilir. Dış sistemlere (laffogato,
- * lafmaliyet, AsilPOS Uzaktan) istek gitmez. Birden çok sekmede sunucuyu biri çalıştırır (demo/tabs.ts).
+ * lafmaliyet, AsilPOS Uzaktan) istek gitmez. Birden çok sekmede sunucuyu biri çalıştırır (demo/tabs.ts). İki çeşit
+ * (KP-25a): kafe (demo/scenario.ts) ve mağaza (demo/magaza-senaryosu.ts); her birinin veritabanı ayrı saklanır.
  */
 /**
  * Demonun ilk gününün sürümü (demo/scenario.ts). İlk gün değişince (ör. self servise geçiş) kayıtlı demo yeni ilk
@@ -21,6 +23,9 @@ import { acquireLead, follow, lead, resetAll, route } from './tabs';
  */
 const DEMO_DAY_VERSION = 3;
 const VERSION_KEY = 'demo.ilk-gun-surumu';
+
+/** Bu sekmenin açtığı çeşit (açılışta seçimden okunur; sayfa yeniden yüklenmeden değişmez) */
+const cesit: DemoCesidi = seciliCesit();
 
 let persistent = true;
 let resetting = false;
@@ -39,7 +44,7 @@ function persist(): Promise<void> {
     try {
       while (dirty && !resetting) {
         dirty = false;
-        persistent = await save(exportDatabase());
+        persistent = await save(exportDatabase(), cesit);
       }
     } finally {
       saving = null;
@@ -95,23 +100,25 @@ function bindAbort(res: Response, signal: AbortSignal | null | undefined): Respo
 /** Sunucuyu bu sekmede açar: kayıtlı veritabanı (yoksa kurulum ve örnek gün), sonra istekleri karşılar */
 async function startServer() {
   setSqlJs(await initSqlJs({ locateFile: () => wasmUrl }));
-  const saved = await loadSaved();
+  const saved = await loadSaved(cesit);
   openDatabase(saved ?? undefined);
 
   // Sunucu modülleri veritabanı açıldıktan sonra yüklenir
-  const [{ db, runMigrations, schema }, { seedIfEmpty }, { createApp }, { bus }, { seedDemoDay }] = await Promise.all([
+  const [{ db, runMigrations, schema }, { seedIfEmpty }, { createApp }, { bus }, { seedDemoDay }, { magazayiKur, seedMagazaGunu }] = await Promise.all([
     import('../server/db/client'),
     import('../server/db/seed'),
     import('../server/app'),
     import('../server/lib/events'),
     import('./scenario'),
+    import('./magaza-senaryosu'),
   ]);
+  const gunSurumu = cesit === 'magaza' ? MAGAZA_GUN_SURUMU : DEMO_DAY_VERSION;
   runMigrations();
   // Kayıt önceki bir iş gününden kaldıysa demo yeni günle açılır: dünden açık gün yeni satışı durdururdu
   // (stale_day), kapanmış günün ertesinde de kasa boş açılırdı
   const { getSyncState, setSyncState, upgradeRoleSets, upgradeStoredSettings } = await import('../server/lib/settings');
   const last = saved && db.select({ date: schema.businessDays.date }).from(schema.businessDays).orderBy(desc(schema.businessDays.date)).limit(1).get();
-  if ((last && last.date < businessDate(Date.now())) || (saved && getSyncState<number>(VERSION_KEY) !== DEMO_DAY_VERSION)) {
+  if ((last && last.date < businessDate(Date.now())) || (saved && getSyncState<number>(VERSION_KEY) !== gunSurumu)) {
     openDatabase();
     runMigrations();
   }
@@ -119,16 +126,19 @@ async function startServer() {
   (await import('../server/db/site-kimligi')).fillSiteMenuIds();
   // Kayıtlı demo veritabanı çok şubeli sürümden önceyse Marina'nın kasası olarak sürer (server/index.ts gibi)
   (await import('../server/lib/sube')).eskiKasaSubesiniYaz();
-  const fresh = seedIfEmpty({ demo: true });
+  // Mağaza: örnek kampanya yok (kafenin happy hour'u); kurulum panelden kurulan mağazanınki gibi, rol ve para
+  // yükseltmelerinden önce (profil onlara girer)
+  const fresh = seedIfEmpty({ demo: cesit === 'kafe' });
+  if (fresh && cesit === 'magaza') await magazayiKur();
   upgradeRoleSets();
   upgradeStoredSettings();
   (await import('../server/sync/option-profile')).upgradeOptionProfiles();
-  // Para biçimi şube profilinden (server/index.ts gibi; demonun profili yoktur, Türk lirası)
+  // Para biçimi şube profilinden (server/index.ts gibi; kafe demosunun profili yoktur, Türk lirası; mağazanınki şilin)
   (await import('../server/lib/para')).paraProfiliniKur();
   const app = createApp();
   if (fresh) {
-    await seedDemoDay((req) => app.fetch(req));
-    setSyncState(VERSION_KEY, DEMO_DAY_VERSION);
+    await (cesit === 'magaza' ? seedMagazaGunu : seedDemoDay)((req) => app.fetch(req));
+    setSyncState(VERSION_KEY, gunSurumu);
   }
   // Zamanlayıcıyla yazan işler de (yazarkasa simülatörü gibi) olay yayar: onlar da kaydedilir. Dışa aktarma hiçbir
   // zaman olayın içinde yapılmaz (sql.js bağlantıyı kapatıp açar); istek sürüyorsa onun kaydı alır
@@ -153,10 +163,18 @@ async function startServer() {
       if (req.method !== 'GET' || dirty) await persist();
       return bindAbort(res, req.signal);
     },
+    // Sıfırlama bu çeşidin verisini siler. Çeşit değiştiyse (`cesitSec`, bu ya da başka sekmede) silinmez: son
+    // yazmalar kaydedilir, sekmeler yeni çeşitle açılır
     async () => {
+      if (seciliCesit() !== cesit) {
+        await persist();
+        resetting = true;
+        await saving;
+        return;
+      }
       resetting = true;
       await saving;
-      await clearSaved();
+      await clearSaved(cesit);
     },
   );
 }
@@ -196,10 +214,17 @@ export async function startDemoServer(): Promise<DemoServer> {
   }
 
   return {
-    users: DEMO_USERS.map((u) => ({ role: u.role, name: u.name, color: u.color, pin: u.pin })),
+    cesit,
+    users: cesit === 'magaza' ? magazaKullanicilari() : DEMO_USERS.map((u) => ({ role: u.role, name: u.name, color: u.color, pin: u.pin })),
     get persistent() {
       return persistent;
     },
     reset: resetAll,
+    async cesitSec(yeni) {
+      if (yeni === cesit) return;
+      if (!cesidiSakla(yeni)) throw new Error('Demo çeşidi bu tarayıcıda saklanamadı');
+      // Sunucu sekmesi kaydı bitirip bırakır, öbür sekmeler yeniden yüklenir (sıfırlamanın yolu, veri silinmeden)
+      await resetAll();
+    },
   };
 }

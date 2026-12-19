@@ -2177,6 +2177,19 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await adetBekle('Duvet Cover Set King', 1);
     if ((await arama.inputValue()) !== '') failures.push('perakende · satış akışı: aramadan eklenince kutu boşalmadı');
 
+    // KS31 incelemesi: kesin sonuç yokken (yalnız yazım hatası benzeri) Enter hiçbir şey eklemez; benzer "Benzer"
+    // başlığının altında, dokunarak seçilir
+    adim = 'kesin sonuç yokken Enter';
+    await arama.click();
+    await page.keyboard.type('Duvwt', { delay: 60 });
+    await page.getByRole('heading', { name: 'Benzer', exact: true }).waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: /Duvet Cover Set King/ }).first().waitFor({ timeout: 5000 });
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(800);
+    await adetBekle('Duvet Cover Set King', 1);
+    if ((await arama.inputValue()) !== 'Duvwt') failures.push('perakende · satış akışı: kesin sonuç yokken Enter arama kutusunu boşalttı');
+    await arama.fill('');
+
     adim = 'okunmayan barkod (404)';
     await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
     await okut(page, YOK);

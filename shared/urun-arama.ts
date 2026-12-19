@@ -137,6 +137,21 @@ export function similarTokens(text: string): string[] {
   return text.split(/[^a-z0-9]+/).filter(Boolean);
 }
 
+/** Karşılık sözcüğü bu kadar ya da daha kısaysa adın bir sözcüğüyle aynen eşleşmeli ("bal" "Lip balm"ı, "tea" "Teal"i bulmaz) */
+export const KARSILIK_AYNEN = 3;
+
+/**
+ * Sunucu aramasının Türkçe ↔ İngilizce karşılık eşleşmesi (`variants` sorgunun karşılıkla değiştirilmiş hali, `sozcukler`
+ * ürünün adı ve kısa adının `similarTokens`'ı). Karşılığın her sözcüğü adın bir sözcüğünün BAŞINDA olmalı; üç ve daha az
+ * harfli sözcük yalnız aynen. Stok kodu, grup kodu, barkod ve nitelik değerlerinde karşılık aranmaz (KS31 incelemesi:
+ * alt dize olarak arandığında "water" → "su" "Casual shirt", "Tissue box", "Samsung"; "honey" → "bal" "Basketball" ve
+ * "Lip balm"; "coffee" → "kahve" rengi Kahverengi olan her ürünü getiriyordu)
+ */
+export function karsilikEslesir(v: string, sozcukler: string[]): boolean {
+  const ws = similarTokens(v);
+  return ws.length > 0 && ws.every((w) => sozcukler.some((t) => (w.length <= KARSILIK_AYNEN ? t === w : t.startsWith(w))));
+}
+
 /** Sorgunun her sözcüğü metnin bir sözcüğünün başına yazım hatasıyla yakın mı (`similarWords`, `similarTokens`) */
 export function similarTo(words: string[], tokens: string[]): boolean {
   return words.length > 0 && words.every((w) => tokens.some((t) => near(w, t)));

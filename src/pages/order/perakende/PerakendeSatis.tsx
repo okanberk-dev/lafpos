@@ -39,7 +39,7 @@ import { useOrder } from '../useOrder';
 import { BekleyenGirisi, BEKLEYENLER_KEY, BekleyenSatislar, BekletPenceresi, ekliListe, useBekleyenSatislar } from './BekleyenSatislar';
 import { GrupPenceresi, type GrupSecimi } from './GrupPenceresi';
 import { MusteriEkraniPenceresi } from './MusteriEkraniPenceresi';
-import { adetOku, bekletmeEngeli, birlesecekSatir, EKLE_EN_COK, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
+import { adetOku, aramaBolumleri, bekletmeEngeli, birlesecekSatir, EKLE_EN_COK, enterUrunu, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
 import { SatirPenceresi, type SatirKipi } from './SatirPenceresi';
 import { baglantiHatasi, yanitGelenedek } from './yineleme';
 
@@ -177,7 +177,7 @@ function Satis({ id }: { id: string }) {
   /** Açık "öbür renk ve ebatlar" penceresi (KS16): satırdaki ürünün grubu */
   const [grup, setGrup] = useState<GrupSecimi | null>(null);
   const [ara, setAra] = useState('');
-  const [sonuc, setSonuc] = useState<{ q: string; products: ProductDTO[]; more: boolean; hata?: boolean } | null>(null);
+  const [sonuc, setSonuc] = useState<{ q: string; products: ProductDTO[]; more: boolean; similarFrom?: number; hata?: boolean } | null>(null);
   const [secili, setSecili] = useState(0);
   const [bekleyen, setBekleyen] = useState(0);
   const [sonEklenen, setSonEklenen] = useState<string | null>(null);
@@ -491,11 +491,11 @@ function Satis({ id }: { id: string }) {
       return;
     }
     const zaman = setTimeout(() => {
-      get<{ products: ProductDTO[]; more: boolean }>(`/urunler/ara?q=${encodeURIComponent(q)}&limit=20`).then(
+      get<{ products: ProductDTO[]; more: boolean; similarFrom?: number }>(`/urunler/ara?q=${encodeURIComponent(q)}&limit=20`).then(
         (r) => {
           if (no !== aramaNo.current) return;
           for (const p of r.products) onbellek.current.set(p.id, p);
-          setSonuc({ q, products: r.products, more: r.more });
+          setSonuc({ q, products: r.products, more: r.more, similarFrom: r.similarFrom });
           setSecili(0);
         },
         () => {
@@ -776,7 +776,8 @@ function Satis({ id }: { id: string }) {
         label={t('perakende.ara')}
         placeholder={t('perakende.araIpucu')}
         onKeyDown={(e) => {
-          const liste = sonuc && sonuc.q === ara.trim() ? sonuc.products : [];
+          // Ok tuşları ve Enter yalnız kesin sonuçlarda: kesin sonuç yokken Enter hiçbir şey eklemez, benzer dokunarak seçilir
+          const liste = sonuc && sonuc.q === ara.trim() ? aramaBolumleri(sonuc).kesin : [];
           if (e.key === 'ArrowDown' && liste.length) {
             e.preventDefault();
             setSecili((i) => Math.min(liste.length - 1, i + 1));
@@ -785,7 +786,7 @@ function Satis({ id }: { id: string }) {
             setSecili((i) => Math.max(0, i - 1));
           } else if (e.key === 'Enter' && !e.repeat) {
             e.preventDefault();
-            const p = liste[secili];
+            const p = enterUrunu(liste, secili);
             if (p) sec(p);
           }
         }}
@@ -798,20 +799,20 @@ function Satis({ id }: { id: string }) {
             <p role="alert" className="px-3 py-3 text-sm text-[var(--admin-danger-ink)]">
               {t('perakende.aramaHata')}
             </p>
-          ) : sonuc.products.length === 0 ? (
-            <p className="px-3 py-3 text-sm text-muted">{t('perakende.aramaYok', { ara: sonuc.q })}</p>
           ) : (
-            <ul aria-label={t('perakende.sonuclar')} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
-              {sonuc.products.map((p, i) => {
+            (() => {
+              // Kesin sonuçlar önde; Türkçe ↔ İngilizce karşılıklar ve yazım hatası benzerleri "Benzer" başlığının altında
+              const { kesin, benzer } = aramaBolumleri(sonuc);
+              const sonucSatiri = (p: ProductDTO, secik: boolean) => {
                 const ozet = joinMeta([niteliklerOzeti(p.attributes) || null, p.sku, p.barcode]);
                 return (
                   <li key={p.id} className="min-w-0">
                     <button
                       type="button"
-                      aria-current={i === secili || undefined}
+                      aria-current={secik || undefined}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => sec(p)}
-                      className={cn('flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors duration-150 hover:bg-hover active:bg-press', i === secili && 'bg-hover')}
+                      className={cn('flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors duration-150 hover:bg-hover active:bg-press', secik && 'bg-hover')}
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{p.name}</span>
@@ -822,9 +823,29 @@ function Satis({ id }: { id: string }) {
                     </button>
                   </li>
                 );
-              })}
-              {sonuc.more && <li className="px-3 py-2 text-xs text-muted">{t('perakende.dahaFazla')}</li>}
-            </ul>
+              };
+              return (
+                <>
+                  {kesin.length === 0 && <p className="px-3 py-3 text-sm text-muted">{t('perakende.aramaYok', { ara: sonuc.q })}</p>}
+                  {kesin.length > 0 && (
+                    <ul aria-label={t('perakende.sonuclar')} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+                      {kesin.map((p, i) => sonucSatiri(p, i === secili))}
+                    </ul>
+                  )}
+                  {benzer.length > 0 && (
+                    <section aria-labelledby="perakende-benzer">
+                      <h3 id="perakende-benzer" className="px-3 pt-2 pb-1 text-xs font-semibold text-muted">
+                        {t('perakende.benzer')}
+                      </h3>
+                      <ul aria-labelledby="perakende-benzer" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+                        {benzer.map((p) => sonucSatiri(p, false))}
+                      </ul>
+                    </section>
+                  )}
+                  {sonuc.more && <p className="px-3 py-2 text-xs text-muted">{t('perakende.dahaFazla')}</p>}
+                </>
+              );
+            })()
           )}
         </div>
       )}

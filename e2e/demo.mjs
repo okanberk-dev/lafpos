@@ -1,7 +1,8 @@
 /**
  * Tarayıcı demosu (dist/web/demo, lafpos.vercel.app/demo): AsilPOS sunucusu sayfanın içinde çalışır. Derlenmiş
  * dosyalar Vercel'in yönlendirmeleriyle aynı statik sunucudan açılır. PIN ekranı yok; tarama (telefon, tablet,
- * bilgisayar, koyu), akışlar ve iki sekme. Site görselleri ağa çıkmaz, boş görselle yanıtlanır.
+ * bilgisayar, koyu), akışlar ve iki sekme. Site görselleri ağa çıkmaz, boş görselle yanıtlanır. Mağaza çeşidi (KP-25a):
+ * şeritten seçilir, İngilizce açılır; okutup satış, bugünün fişinin iadesi ve gün sonu; kafeye dönünce kafe verisi yerinde.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -272,6 +273,83 @@ export async function runDemo(browser) {
           assert(gone.code === 'not_found', `sıfırlamadan sonra adisyon duruyor: ${JSON.stringify(gone).slice(0, 80)}`);
           const boot = await api(page, 'GET', '/bootstrap');
           assert(boot.day?.zNo === 1 && boot.settings.serviceMode === 'self', 'ilk gün değil');
+        },
+      ],
+      [
+        'Demo: şeritten mağaza çeşidine geçer; İngilizce mağazada okutup nakitle satar, satışı iade eder, gün sonunu açar ve günü kapatır; kafeye dönünce kafe verisi yerinde',
+        async (page) => {
+          const kafeSatisi = await api(page, 'POST', '/orders', { type: 'tezgah' });
+          await page.getByLabel('Demo çeşidi').selectOption('magaza');
+          await page.waitForEvent('load');
+          await ready(page);
+          const boot = await api(page, 'GET', '/bootstrap');
+          assert(boot.profil?.isTuru === 'perakende' && boot.profil?.paraBirimi === 'KES' && boot.day?.zNo === 1, `mağaza açılmadı: ${JSON.stringify(boot.profil)} ${boot.day?.zNo}`);
+          assert((await page.evaluate(() => document.documentElement.lang)) === 'en', 'sayfanın dili İngilizce değil');
+          assert((await page.getByLabel('Demo type').inputValue()) === 'magaza', 'şeridin çeşidi mağaza değil');
+          assert((await page.getByLabel('Service mode').count()) === 0, 'mağazada servis modu seçimi var');
+          // Satış: okuyucuyla (hızlı tuşlar ve Enter), nakit tam tutar
+          await page.evaluate(() => {
+            history.pushState(null, '', '/demo/satis');
+            dispatchEvent(new PopStateEvent('popstate'));
+          });
+          await settle(page);
+          await page.getByRole('button', { name: 'Take payment', exact: true }).first().waitFor({ timeout: 8000 });
+          await page.keyboard.type('2001234500012', { delay: 5 });
+          await page.keyboard.press('Enter');
+          // Ekran boyutun "x"ini "×" yazar
+          await page.getByText(/^Cotton Pillow 50.70$/).first().waitFor({ timeout: 8000 });
+          await page.getByRole('button', { name: 'Take payment', exact: true }).first().click();
+          const odeme = page.getByRole('dialog', { name: /^Payment · / });
+          await odeme.waitFor({ timeout: 8000 });
+          await odeme.getByRole('button', { name: 'Cash', exact: true }).click();
+          await odeme.getByRole('button', { name: 'Exact', exact: true }).click();
+          await odeme.getByRole('button', { name: /^Take KES [\d,]+ · Cash$/ }).click();
+          await page.getByRole('dialog').getByText('Sale closed', { exact: true }).waitFor({ timeout: 8000 });
+          const son = (await api(page, 'GET', '/history/orders?limit=1')).rows[0];
+          const satis = await api(page, 'GET', `/orders/${son?.id}`);
+          assert(satis?.status === 'kapali' && satis.total === 189_000, `satış kapanmadı: ${JSON.stringify(satis).slice(0, 120)}`);
+          // İade: İade ekranında bugünün fişleri, Siparişler'de satırın iadesi (patron onaysız)
+          await page.evaluate(() => {
+            history.pushState(null, '', '/demo/iade');
+            dispatchEvent(new PopStateEvent('popstate'));
+          });
+          await settle(page);
+          await page.getByRole('textbox', { name: 'Receipt no. or transaction code' }).fill(String(satis.no), { timeout: 8000 });
+          await page.getByRole('button', { name: 'Search', exact: true }).click();
+          await page.locator('[data-iade-bugun]').getByRole('link', { name: new RegExp(`^Receipt #${satis.no} `) }).click({ timeout: 8000 });
+          const detay = page.getByRole('dialog', { name: `No ${satis.no}` });
+          await detay.getByRole('button', { name: 'Return items', exact: true }).click({ timeout: 8000 });
+          const iade = page.getByRole('dialog', { name: 'Return items' });
+          await iade.getByRole('button', { name: /^One more Cotton Pillow 50.70$/ }).click({ timeout: 5000 });
+          await iade.getByRole('textbox', { name: 'Return reason' }).fill('Customer changed mind');
+          const once = await api(page, 'GET', '/cash/day');
+          await iade.getByRole('button', { name: /^Refund / }).click();
+          await page.getByText(/^\D*[\d,]+ refunded/).first().waitFor({ timeout: 8000 });
+          const sonra = await api(page, 'GET', '/cash/day');
+          assert(sonra.summary.expectedCash === once.summary.expectedCash - 189_000, `iade beklenen nakdi düşürmedi: ${once.summary.expectedCash} → ${sonra.summary.expectedCash}`);
+          // Gün sonu: Kasa'dan penceresi İngilizce açılır; gün sayılan nakitle kapanır
+          await page.evaluate(() => {
+            history.pushState(null, '', '/demo/kasa');
+            dispatchEvent(new PopStateEvent('popstate'));
+          });
+          await settle(page);
+          await page.getByRole('button', { name: 'End of day (Z)', exact: true }).first().click({ timeout: 8000 });
+          const gunSonu = page.getByRole('dialog', { name: 'End of day · Z 1' });
+          await gunSonu.getByRole('heading', { name: 'Count the till', exact: true }).waitFor({ timeout: 8000 });
+          await page.keyboard.press('Escape');
+          await gunSonu.waitFor({ state: 'detached', timeout: 5000 });
+          const kapanis = await api(page, 'POST', '/cash/day/close', { countedCash: sonra.summary.expectedCash });
+          assert(kapanis.day?.zNo === 1 && kapanis.day.closedAt, `gün kapanmadı: ${JSON.stringify(kapanis).slice(0, 160)}`);
+          assert(!(await api(page, 'GET', '/bootstrap')).day, 'gün kapandıktan sonra açılış verisinde açık gün var');
+          // Kafeye dönüş: kafenin kaydı silinmedi
+          await page.getByLabel('Demo type').selectOption('kafe');
+          await page.waitForEvent('load');
+          await ready(page);
+          const kafe = await api(page, 'GET', '/bootstrap');
+          assert(!kafe.profil && kafe.settings.serviceMode === 'self', 'kafe çeşidi açılmadı');
+          const geri = await api(page, 'GET', `/orders/${kafeSatisi.id}`);
+          assert(geri.id === kafeSatisi.id, 'kafeye dönünce kafenin satışı yok');
+          assert((await page.evaluate(() => document.documentElement.lang)) === 'tr', 'kafe Türkçe açılmadı');
         },
       ],
     ];
