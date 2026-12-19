@@ -1415,6 +1415,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'perakende.araniyor': 'Searching…',
   'perakende.aramaYok': '“{ara}” is not in any product name, barcode or stock code',
   'perakende.aramaHata': 'Search failed',
+  'perakende.benzer': 'Similar',
   'perakende.dahaFazla': 'More results: narrow the search',
   'perakende.tukendi': 'Sold out',
   'perakende.satirlar': 'Lines',

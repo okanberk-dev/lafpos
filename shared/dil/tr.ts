@@ -1503,6 +1503,7 @@ export const tr = {
   'perakende.araniyor': 'Aranıyor…',
   'perakende.aramaYok': '“{ara}” hiçbir ürünün adında, barkodunda ya da stok kodunda yok',
   'perakende.aramaHata': 'Arama yapılamadı',
+  'perakende.benzer': 'Benzer',
   'perakende.dahaFazla': 'Daha fazlası var: aramayı daraltın',
   'perakende.tukendi': 'Tükendi',
   'perakende.satirlar': 'Satırlar',

@@ -3460,10 +3460,13 @@ menü eşitlemesi aynı; profil seviyesi ve menü kipi seviyesi artmaz, göç yo
   [{ id, name }]`.
 - **Sunucuda arama:** `GET /api/urunler/ara?q=&limit=` (varsayılan 20, en çok 50): ad, kısa ad, barkod, stok kodu, grup
   kodu ve nitelik değerlerinde, istemcinin katlama kuralıyla (`shared/urun-arama.ts` `fold`). Sıra: tam barkod ya da stok
-  kodu, adın başı, içerik (iki harften itibaren, bütün sözcükler); sonra kasa ekranının aramasıyla aynı işlevlerle
-  (`variants`, `similarTo`) Türkçe ↔ İngilizce karşılıklar ve bunlarla bulunan üçten azsa en çok sekiz benzer (yazım hatası:
-  dört-beş harfli sözcükte bir, altı ve üstünde iki harf; yalnız ad ve kısa adda, kodlarda değil). Önceki adımların sonucu
-  ve sırası değişmez, karşılıklar ve benzerler yalnız sona eklenir. Yalnız satış ekranında görünen ürünler; `{ products, more }`.
+  kodu, adın başı, içerik (iki harften itibaren, bütün sözcükler); bunlar kesin sonuçlardır. Sonra benzerler, kasa ekranının
+  aramasıyla aynı işlevlerle: Türkçe ↔ İngilizce karşılıklar (`variants`, `karsilikEslesir`: karşılığın her sözcüğü adın ya
+  da kısa adın bir sözcüğünün başında, üç ve daha az harfliyse aynen; kodlarda ve niteliklerde aranmaz) ve bunlarla bulunan
+  üçten azsa en çok sekiz yazım hatası benzeri (`similarTo`: dört-beş harfli sözcükte bir, altı ve üstünde iki harf; yalnız
+  ad ve kısa adda). Kesin sonuçlar ve sıraları değişmez, benzerler yalnız sona eklenir. Yalnız satış ekranında görünen
+  ürünler; `{ products, more, similarFrom }` (`similarFrom` benzerlerin ilk yeri, benzer yoksa listenin boyu). Satış ekranı
+  benzerleri "Benzer" başlığıyla gösterir; Enter yalnız kesin sonucu ekler, kesin sonuç yokken hiçbir şey eklemez.
   Metin araması dizinle yapılamaz (FTS5 elle göç ister, kural 9): sunucu katlanmış satırları bellekte tutar, ürünler
   değişince bir kez yeniden kurar.
 - Eski kafe barkodları (mağazaya geçmeden önce boşluklu ya da küçük harfle yazılmış) profil mağazaya geçerken ve mağaza

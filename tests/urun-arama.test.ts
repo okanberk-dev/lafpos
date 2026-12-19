@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalName, dedupe, distance, searchProducts } from '@shared/urun-arama';
+import { canonicalName, dedupe, distance, fold, karsilikEslesir, searchProducts, similarTokens, variants } from '@shared/urun-arama';
 
 const menu = [
   { id: '1', name: 'STRAWBERRY SMOOTHIE' },
@@ -99,5 +99,28 @@ describe('ürün arama', () => {
     expect(canonicalName('KAPUÇİNO')).toBe(canonicalName('Cappuccino'));
     // Derlenmiş ifadeler çağrılar arasında paylaşılır: aynı ad hep aynı sonucu verir
     expect(canonicalName('Çilek Smoothie')).toBe(canonicalName('Çilek Smoothie'));
+  });
+});
+
+describe('sunucu aramasının karşılık eşleşmesi (KS31 incelemesi)', () => {
+  const es = (q: string, ad: string) => variants(q).slice(1).some((v) => karsilikEslesir(v, similarTokens(fold(ad))));
+  it('karşılık adın sözcük başında: Türkçe adlı ürünü İngilizce sorguyla, İngilizce adlıyı Türkçe sorguyla bulur', () => {
+    expect(es('honey', 'Bal kavanozu')).toBe(true);
+    expect(es('water', 'Su şişesi')).toBe(true);
+    expect(es('coffee', 'Kahve fincanı')).toBe(true);
+    expect(es('coffee', 'Türk kahvesi')).toBe(true);
+    expect(es('strawberry', 'Çilekli reçel')).toBe(true);
+    expect(es('bal', 'Honey jar')).toBe(true);
+    expect(es('çay', 'Tea pot')).toBe(true);
+  });
+  it('sözcüğün ortası ve üç harfli karşılığın uzantısı eşleşmez (gürültü)', () => {
+    for (const ad of ['Casual shirt', 'Tissue box', 'Samsung charger']) expect(es('water', ad), ad).toBe(false);
+    for (const ad of ['Basketball', 'Lip balm']) expect(es('honey', ad), ad).toBe(false);
+    expect(es('çay', 'Teal mug')).toBe(false);
+    expect(es('sıcak', 'Ekstra Shot')).toBe(false);
+  });
+  it('boş karşılık hiçbir şeyle eşleşmez', () => {
+    expect(karsilikEslesir('', ['su'])).toBe(false);
+    expect(karsilikEslesir('  ', ['su'])).toBe(false);
   });
 });

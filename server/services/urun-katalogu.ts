@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { ProductDTO } from '@shared/types';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { barkodDenkleri, barkodYaz, urunKoduYaz, urunMagazaAlanlari } from '@shared/urun-alanlari';
-import { BENZER_EN_COK, BENZER_ESIGI, fold, similarTo, similarTokens, similarWords, variants } from '@shared/urun-arama';
+import { BENZER_EN_COK, BENZER_ESIGI, fold, karsilikEslesir, similarTo, similarTokens, similarWords, variants } from '@shared/urun-arama';
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { etkinVergiKoduAlani } from '@shared/vergi';
 import { type DB, schema, tx, type Tx } from '../db/client';
@@ -361,17 +361,19 @@ function dizinAl(t: Tx | DB, b: Bellek): { satirlar: AramaSatiri[]; gorunur: Set
 /**
  * Satış ekranının araması, sunucuda: ad, kısa ad, barkod, stok kodu, grup kodu ve nitelik değerleri; büyük/küçük harf ve
  * aksan istemcinin aramasıyla aynı kuralla (`fold`, shared/urun-arama.ts: Türkçe küçültme, ı → i, aksan atılır) gözetilmez.
- * Sıra: tam barkod ya da stok kodu (dizinli sorgu), adın başı, içerik (sorgunun bütün sözcükleri); sonra kasa ekranının
- * aramasıyla aynı işlevlerle (shared/urun-arama.ts) Türkçe ↔ İngilizce karşılıklar (`variants`: sorgunun karşılıkla
- * değiştirilmiş hali, adın başı ve içerik) ve bunlarla bulunan bu kadardan azsa (`BENZER_ESIGI`) en çok `BENZER_EN_COK`
- * benzer (yazım hatası: `similarTo`); aynı sırada listenin sırası. Önceki adımların sonucu ve sırası karşılıklardan ve
- * benzerlerden etkilenmez, onlar yalnız sona eklenir. Gizli ve menüden kaldırılmış ürün yok (satış ekranının araması gibi:
+ * Kesin sonuçların sırası: tam barkod ya da stok kodu (dizinli sorgu), adın başı, içerik (sorgunun bütün sözcükleri). Sonra
+ * benzerler: shared/urun-arama.ts'in işlevleriyle Türkçe ↔ İngilizce karşılıklar (`variants` sorgunun karşılıkla
+ * değiştirilmiş hali; `karsilikEslesir` yalnız adın ve kısa adın sözcük başında, kodlarda ve niteliklerde değil) ve
+ * bunlarla bulunan bu kadardan azsa (`BENZER_ESIGI`) en çok `BENZER_EN_COK` yazım hatası benzeri (`similarTo`); aynı sırada
+ * listenin sırası. Kesin sonuçlar ve sıraları benzerlerden etkilenmez, benzerler yalnız sona eklenir ve `similarFrom`
+ * (benzerlerin listedeki ilk yeri; benzer yoksa listenin boyu) onları ayırır: satış ekranı benzerleri "Benzer" başlığıyla
+ * gösterir, Enter yalnız kesin sonucu ekler. Gizli ve menüden kaldırılmış ürün yok (satış ekranının araması gibi:
  * `satistaGorunur`), Tükendi ürün durumuyla. En çok `limit` (≤ 50) ürün; `more` fazlası var mı. Boş sorgu boş liste; tek
  * harf yalnız adın başını ve tam kodu arar
  */
-export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean): { products: ProductDTO[]; more: boolean } {
+export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean): { products: ProductDTO[]; more: boolean; similarFrom: number } {
   const k = fold(q).trim().replace(/\s+/g, ' ');
-  if (!k) return { products: [], more: false };
+  if (!k) return { products: [], more: false, similarFrom: 0 };
   const b = bellekAl(t);
   const gorunum = gorunumKur(t, b, withCost);
   const { satirlar: dizin, gorunur } = dizinAl(t, b);
@@ -397,16 +399,15 @@ export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean)
       if (secilen.length > limit) break;
       if (sozcukler.every((w) => d.icerik.includes(w))) ekle(d.id);
     }
-    // 4. Türkçe ↔ İngilizce karşılıklar (kasa ekranının sözlüğü): adın başı, içerik
+  }
+  // Kesin sonuçlar burada biter; sonrakiler benzer (satış ekranında "Benzer" başlığıyla, Enter eklemez)
+  const kesin = secilen.length;
+  if (k.length >= ICERIK_EN_AZ) {
+    // 4. Türkçe ↔ İngilizce karşılıklar (kasa ekranının sözlüğü): adın ve kısa adın sözcük başı (`karsilikEslesir`)
     for (const v of variants(k).slice(1)) {
-      const vs = v.split(' ').filter(Boolean);
       for (const d of dizin) {
         if (secilen.length > limit) break;
-        if (d.ad.startsWith(v)) ekle(d.id);
-      }
-      for (const d of dizin) {
-        if (secilen.length > limit) break;
-        if (vs.every((w) => d.icerik.includes(w))) ekle(d.id);
+        if (karsilikEslesir(v, d.sozcukler)) ekle(d.id);
       }
     }
     // 5. Yetmezse benzerler (yazım hatası toleransı, kasa ekranının kuralı)
@@ -421,5 +422,13 @@ export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean)
       }
     }
   }
-  return { products: secilen.slice(0, limit).flatMap((id) => gorunum.harita.get(id) ?? []), more: secilen.length > limit };
+  const products: ProductDTO[] = [];
+  let similarFrom = -1;
+  secilen.slice(0, limit).forEach((id, i) => {
+    const p = gorunum.harita.get(id);
+    if (!p) return;
+    if (i >= kesin && similarFrom < 0) similarFrom = products.length;
+    products.push(p);
+  });
+  return { products, more: secilen.length > limit, similarFrom: similarFrom < 0 ? products.length : similarFrom };
 }

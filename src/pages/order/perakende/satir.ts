@@ -69,3 +69,20 @@ export function secilebilirEslesenler(matches: readonly Eslesen[]): { secilebili
   const secilebilir = matches.filter((m) => !m.hidden);
   return { secilebilir, gizli: secilebilir.length ? null : (matches.find((m) => m.hidden) ?? null) };
 }
+
+/**
+ * Sunucu aramasının yanıtı (GET /api/urunler/ara) kesin sonuçlar ve benzerler olarak (`similarFrom`: benzerlerin ilk yeri;
+ * yoksa hepsi kesin). Benzerler Türkçe ↔ İngilizce karşılıklar ve yazım hatası benzerleridir: ekranda "Benzer" başlığıyla
+ */
+export function aramaBolumleri<T>(r: { products: readonly T[]; similarFrom?: number }): { kesin: T[]; benzer: T[] } {
+  const sinir = Math.max(0, Math.min(r.similarFrom ?? r.products.length, r.products.length));
+  return { kesin: r.products.slice(0, sinir), benzer: r.products.slice(sinir) };
+}
+
+/**
+ * Arama kutusunda Enter'ın ekleyeceği ürün: yalnız seçili kesin sonuç. Kesin sonuç yokken hiçbir şey (KS31 incelemesi:
+ * bal ürünü olmayan mağazada "honey" + Enter satışa "Basketball" ekliyordu); benzer dokunarak seçilir
+ */
+export function enterUrunu<T>(kesin: readonly T[], secili: number): T | null {
+  return kesin[secili] ?? null;
+}
