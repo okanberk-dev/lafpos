@@ -1143,7 +1143,12 @@ reddetmez.
   `{ id, amount, description, at, categoryId }`, şirket kartıyla ödenen harcamalar (`cash_movements.payment` =
   `sirket_karti`), alanları `cashMoves` satırınınkiyle aynı anlamda. Kasadan çıkmadıkları için **`cashMoves`'ta yoktur**
   ve `z.cashOut`'a, `z.expectedCash`'e, `z.cashDiff`'e girmez: Σ harcama = `z.cashOut` kuralı korunur. **Yalnız böyle
-  harcama varken** gider (olmayan günün gövdesi bayt bayt aynı). Ayrı üst alan bilerek seçildi: alanı bilmeyen panel onu
+  harcama varken** gider (olmayan günün gövdesi bayt bayt aynı); ancak alan bir gün için panele bir kez gittiyse (200),
+  o günün sonraki gövdelerinde liste boşalınca **`[]`** gider (0.77.1, panelin B-04'ü): panel alanı taşımayan gövdede
+  günün kart kayıtlarına dokunmaz, `[]`'de hepsini kaldırır; günün tek kart harcaması silinince panelde de kalkar. İz
+  `sync_state` `lafmaliyet.kartAlani`'nde (tarihler, en çok 400), izden önceki sürümün gönderdiği gün giden kutusunun
+  gönderilmiş kaydından okunur; gövde kuyruktayken aynı günün alanlı gövdesi kabul edildiyse `[]` gönderim anında
+  eklenir. Hiç kart harcaması gitmemiş günün gövdesi yine alansız. Ayrı üst alan bilerek seçildi: alanı bilmeyen panel onu
   atar (`z.object`), kart harcamasını nakit "Kasadan çıkanlar" satırı yapamaz; bu yüzden kasa ile panelin birleşme sırası
   paranın doğruluğunu etkilemez, yalnız panel önce birleşmezse aradaki günlerin kart harcamaları panele yazılmaz.
   Kategori listesi varken (panel bağlı) kasa kartla ödenen harcamada kategori ister (400 `category_required`); panel

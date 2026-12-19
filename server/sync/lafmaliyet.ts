@@ -8,7 +8,7 @@ import { calcOrder, offDeviceTotals } from '@shared/order-calc';
 import { PLATFORM_FEE_POS_NAME, posNameKey, posSlotOf, soldPosName } from '@shared/pos-name';
 import { addDays, businessDate, fmtDateShort, isCalendarDate } from '@shared/time';
 import { isCompanyCardMove, type SelectedOption } from '@shared/types';
-import { db, schema, tx } from '../db/client';
+import { db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { money, toCsv } from '../lib/csv';
 import { Effects } from '../lib/effects';
@@ -727,8 +727,8 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
     cashMoves: cashMovesOf(day.id, para),
     // Şirket kartıyla ödenen harcamalar (sahibin isteği, 6 Aralık 2026; §4.7): kasadan çıkmadıkları için `cashMoves`'ta
     // yoklar (Σharcama = cashOut kalır; alanı bilmeyen eski panel onları nakit saymaz, yok sayar). Yalnız böyle harcama
-    // varken: olmayan günün gövdesi bayt bayt aynı
-    ...companyCardField(day.id, para),
+    // varken ya da alan bu gün için panele bir kez gittiyse (boşalınca `[]`): hiç gitmemiş günün gövdesi bayt bayt aynı
+    ...companyCardField(day, para),
     // Önceki gün iadeleri (KP-17a; mağaza kasası, docs/kenya/iade-tasarim.md §4): yalnız iadesi olan günde; tutarlar pozitif
     // ve "düşülecek". Ciro alanları (z, lines, payments, vat) iadeden etkilenmez. Olmayan günün gövdesi bayt bayt aynı
     ...iadelerField(summary, para),
@@ -802,13 +802,60 @@ const movesOf = (dayId: string) =>
 /**
  * Şirket kartıyla ödenen harcamalar (§4.7, 6 Aralık 2026): `cashMoves` satırının alanlarıyla (TL; açıklama en çok 200
  * karakter, kategori lafmaliyet'in kimliği), yazıldığı sırayla. Panel bunları kasanın nakdine katmaz; Aylık
- * harcamalar'a kategorisiyle "Kart" ödemesi olarak yazar. Böyle harcama yoksa alan yok (eski gövde bayt bayt aynı)
+ * harcamalar'a kategorisiyle "Kart" ödemesi olarak yazar. Böyle harcama yoksa alan yok (eski gövde bayt bayt aynı);
+ * ancak alan bu gün için panele bir kez gittiyse (`kartAlaniGitti`) boş dizi: panel alansız gövdede günün kart
+ * kayıtlarına dokunmaz, `[]`'de kaldırır; günün tek kart harcaması silinince panelde de kalkar
  */
-function companyCardField(dayId: string, para: GunParasi): { companyCardExpenses?: { id: string; amount: number; description: string; at: string; categoryId: number | null }[] } {
-  const rows = movesOf(dayId)
+function companyCardField(day: Pick<DayRow, 'id' | 'date'>, para: GunParasi): { companyCardExpenses?: { id: string; amount: number; description: string; at: string; categoryId: number | null }[] } {
+  const rows = movesOf(day.id)
     .filter(isCompanyCardMove)
     .map((m) => ({ id: m.id, amount: para.tutar(m.amount, 'companyCardExpenses.amount'), description: cap(m.description) ?? '', at: new Date(m.createdAt).toISOString(), categoryId: m.categoryId }));
-  return rows.length ? { companyCardExpenses: rows } : {};
+  return rows.length || kartAlaniGitti(day.date) ? { companyCardExpenses: rows } : {};
+}
+
+/**
+ * Şirket kartı alanının gönderim izi (`sync_state`): gövdesi `companyCardExpenses` taşıyıp panelden 200 alan günlerin
+ * tarihleri, sıralı, en çok `KART_IZI_MAX`. Kasa yeniden başlasa da kalır. Listeden düşen ya da izden önceki sürümün
+ * gönderdiği gün giden kutusunun gönderilmiş kaydından okunur (kayıt gönderilen gövdeyi saklar; gönderilmiş kayıt
+ * silinmez)
+ */
+const KART_IZI = 'lafmaliyet.kartAlani';
+const KART_IZI_MAX = 400;
+
+/** Bu günün gövdesi `companyCardExpenses` ile panelden 200 almış mı (iz ya da gönderilmiş kayıt) */
+function kartAlaniGitti(date: string): boolean {
+  if ((getSyncState<string[]>(KART_IZI) ?? []).includes(date)) return true;
+  return db
+    .select({ payload: schema.outbox.payload })
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.target, 'lafmaliyet'), eq(schema.outbox.dedupeKey, `gun:${date}`), isNotNull(schema.outbox.sentAt)))
+    .all()
+    .some((r) => !!r.payload && typeof r.payload === 'object' && 'companyCardExpenses' in r.payload);
+}
+
+/** 200 alan gövde alanı taşıdıysa günü ize yazar (gönderimin işleminde) */
+function kartIziniYaz(t: Tx, date: string, body: Record<string, unknown>) {
+  if (!('companyCardExpenses' in body)) return;
+  const prev = (t.select({ value: schema.syncState.value }).from(schema.syncState).where(eq(schema.syncState.key, KART_IZI)).get()?.value ?? []) as string[];
+  if (prev.includes(date)) return;
+  const value = [...prev, date].sort().slice(-KART_IZI_MAX);
+  const now = Date.now();
+  t.insert(schema.syncState).values({ key: KART_IZI, value, updatedAt: now }).onConflictDoUpdate({ target: schema.syncState.key, set: { value, updatedAt: now } }).run();
+}
+
+/**
+ * Gönderim anı: kuyruktaki gövde alansız kurulduysa ama o arada aynı günün alanlı gövdesi 200 aldıysa (yoldaydı) boş dizi
+ * eklenir, kurulurken olacağı yere (`cashMoves`'un ardına)
+ */
+function kartAlaniniTamamla(body: Record<string, unknown>, date: string): Record<string, unknown> {
+  if ('companyCardExpenses' in body || !kartAlaniGitti(date)) return body;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(body)) {
+    out[k] = v;
+    if (k === 'cashMoves') out.companyCardExpenses = [];
+  }
+  if (!('companyCardExpenses' in out)) out.companyCardExpenses = [];
+  return out;
 }
 
 /**
@@ -1476,7 +1523,7 @@ function finalBody(row: typeof schema.outbox.$inferSelect): Record<string, unkno
   const day = db.select().from(schema.businessDays).where(eq(schema.businessDays.date, date)).orderBy(desc(schema.businessDays.zNo)).get();
   const correction = day ? correctionFor(day, row.createdAt) : null;
   const { revision: _revision, correction: _built, ...rest } = row.payload as Record<string, unknown>;
-  const body: Record<string, unknown> = { version: rest.version, source: rest.source, revision: revisionOf(date), ...(correction ? { correction } : {}), ...rest };
+  const body = kartAlaniniTamamla({ version: rest.version, source: rest.source, revision: revisionOf(date), ...(correction ? { correction } : {}), ...rest }, date);
   body.sube = kasaSubesi();
   // K7: panelde karşılığı olmayan yerel ürünler (§4.13), gönderim anının listesi; yalnız ekleme, gövdeyi büyütüp
   // reddettirmez (okunamazsa alan gitmez)
@@ -1584,6 +1631,8 @@ async function sendDue(): Promise<{ sent: number; failed: number }> {
         // saklanmaz (her gönderimde yeniden çıkar; giden kutusu büyümesin)
         const { localProducts: _yerel, ...saklanan } = body;
         t.update(schema.outbox).set({ sentAt: now, lastError: null, attempts: row.attempts + 1, response: { ...answer }, payload: saklanan }).where(eq(schema.outbox.id, row.id)).run();
+        // Şirket kartı alanı bu gün için panele gitti: liste sonra boşalırsa `[]` gider (kartAlaniGitti)
+        kartIziniYaz(t, date, body);
         // Gün gönderildi: paket günün son kapanışından sonra hazırlandıysa (arada yeniden açılmadıysa) işaretlenir.
         // "Geçmiş günleri gönder" bu işareti olmayan kapanmış günleri sayar
         t.update(schema.businessDays)
