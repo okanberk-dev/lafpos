@@ -6,6 +6,7 @@ import { Field, NumberInput, Toggle } from '@/components/ui/Field';
 import { ErrorState, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, post, put } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
+import { useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
 
 interface NotifySettings {
@@ -27,6 +28,7 @@ const KEY = ['sync', 'bildirim'];
  * lafmaliyet'e gitmeyen gün sonunun (`lafmaliyet`) anahtarı yok: bildirim açıkken her zaman gider, kartta tek satır
  */
 export function NotifyCard() {
+  const t = useT();
   const qc = useQueryClient();
   const closingTime = useBoot().settings.closingTime ?? null;
   const q = useQuery({ queryKey: KEY, queryFn: () => get<{ ready: boolean; settings: NotifySettings; pending: number }>('/sync/bildirim') });
@@ -37,7 +39,7 @@ export function NotifyCard() {
   });
   const test = useMutation({
     mutationFn: () => post<{ pending: number }>('/sync/bildirim/dene'),
-    onSuccess: (r) => toast.ok(r.pending ? 'İnternet yok; deneme bildirimi internet gelince gidecek' : 'Deneme bildirimi gönderildi'),
+    onSuccess: (r) => toast.ok(r.pending ? t('ag.bildirim.denemeBekliyor') : t('ag.bildirim.denemeGitti')),
     onError: (e) => toast.err(errorMessage(e)),
   });
   const d = q.data;
@@ -51,39 +53,39 @@ export function NotifyCard() {
     );
   return (
     <Card
-      title="Telefon bildirimleri"
-      subtitle="Önemli olaylar patronun telefonuna; telefonda AsilPOS Uzaktan › Merkez'den açılır"
-      actions={d ? d.ready ? s?.enabled ? <Badge tone="success" dot>Açık</Badge> : <Badge>Kapalı</Badge> : <Badge>Uzaktan kurulu değil</Badge> : undefined}
+      title={t('ag.bildirim.baslik')}
+      subtitle={t('ag.bildirim.altBaslik')}
+      actions={d ? d.ready ? s?.enabled ? <Badge tone="success" dot>{t('ag.acik')}</Badge> : <Badge>{t('ag.kapali')}</Badge> : <Badge>{t('ag.bildirim.uzaktanYok')}</Badge> : undefined}
     >
       {q.isError ? (
-        <ErrorState title="Bildirim ayarları alınamadı" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+        <ErrorState title={t('ag.bildirim.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : !s ? (
         <Skeleton className="h-32" />
       ) : (
         <div className="grid gap-4">
-          <Toggle checked={s.enabled} onChange={(v) => save.mutate({ enabled: v })} label="Bildirim gönder" disabled={!d?.ready} />
+          <Toggle checked={s.enabled} onChange={(v) => save.mutate({ enabled: v })} label={t('ag.bildirim.gonder')} disabled={!d?.ready} />
           <div className="grid gap-3 sm:grid-cols-2">
-            {tlField(`İptal en az (${paraSimgesi()})`, 'voidMin')}
-            {tlField(`İkram en az (${paraSimgesi()})`, 'compMin')}
-            {tlField(`Kasa farkı en az (${paraSimgesi()})`, 'cashDiffMin')}
-            <Field label="İnternet kesintisi en az (dakika)">
+            {tlField(t('ag.bildirim.iptal', { simge: paraSimgesi() }), 'voidMin')}
+            {tlField(t('ag.bildirim.ikram', { simge: paraSimgesi() }), 'compMin')}
+            {tlField(t('ag.bildirim.kasaFarki', { simge: paraSimgesi() }), 'cashDiffMin')}
+            <Field label={t('ag.bildirim.internet')}>
               <NumberInput value={s.internetMin} min={1} max={1440} fallback={s.internetMin} disabled={!s.enabled} onCommit={(v) => save.mutate({ internetMin: Math.round(v) })} />
             </Field>
           </div>
-          <Toggle checked={s.pavo} onChange={(v) => save.mutate({ pavo: v })} label="Pavo gün sonu alınamazsa" disabled={!s.enabled} />
+          <Toggle checked={s.pavo} onChange={(v) => save.mutate({ pavo: v })} label={t('ag.bildirim.pavo')} disabled={!s.enabled} />
           <Toggle
             checked={s.kapanis}
             onChange={(v) => save.mutate({ kapanis: v })}
-            label="Kapanış saati yaklaşınca"
-            hint={closingTime ? `kapanışa 30 dakika kala gün hâlâ açıksa (kapanış ${closingTime}); gün başına bir kez` : "Ayarlar ve yedek › Gün sonu ve Z'de kapanış saati girilince çalışır"}
+            label={t('ag.bildirim.kapanis')}
+            hint={closingTime ? t('ag.bildirim.kapanisIpucu', { saat: closingTime }) : t('ag.bildirim.kapanisYok')}
             disabled={!s.enabled}
           />
-          <p className="text-[13px] text-muted">Gün sonu Asil yönetim paneline gitmezse (gövde kurulamadı ya da reddedildi) her zaman bildirilir</p>
+          <p className="text-[13px] text-muted">{t('ag.bildirim.panel')}</p>
           <div>
             <Button variant="secondary" loading={test.isPending} disabled={!d?.ready || !s.enabled} onClick={() => test.mutate()}>
-              Deneme bildirimi gönder
+              {t('ag.bildirim.dene')}
             </Button>
-            {d.pending > 0 && <p className="mt-2 text-[13px] text-muted">{d.pending} bildirim internet bekliyor</p>}
+            {d.pending > 0 && <p className="mt-2 text-[13px] text-muted">{t('ag.bildirim.bekliyor', { sayi: d.pending })}</p>}
           </div>
         </div>
       )}
