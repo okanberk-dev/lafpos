@@ -15,7 +15,7 @@ import { withApproval } from '@/lib/approval';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { useFinePointer, useMediaQuery } from '@/lib/hooks';
-import { newRequestId } from '@/lib/requestId';
+import { denemeBirakilir, newRequestId } from '@/lib/requestId';
 import { fmtPhone, joinMeta, telHref } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { useT } from '@/lib/dil';
@@ -193,9 +193,10 @@ export default function CustomersPage() {
         return;
       }
       toast.err(errorMessage(e));
-      // Kimlik başka tahsilata ait ya da bakiye değişmiş: bakiye yenilenir, sonraki basış yeni deneme olur
+      // Kimlik başka tahsilata ya da iptal edilen tahsilata ait, ya da bakiye değişmiş: bakiye yenilenir, sonraki basış yeni
+      // deneme olur (iptalden sonra bakiye eski hâline döndüğünden anahtar aynı kalır; kimlik bırakılmazsa hep 409 alırdı)
       if (e instanceof ApiError && e.status === 409) {
-        if (e.code === 'request_reused') attempt.current = null;
+        if (denemeBirakilir(e.code)) attempt.current = null;
         refresh();
       }
     } finally {
