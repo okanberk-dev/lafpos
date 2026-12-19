@@ -8,16 +8,20 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 16 Aralık 2026 (Kenya mağaza zinciri #368 ile birleşti; kalanlar 16 Aralık planının dalgalarına
-bağlandı; sahibin 16 Aralık yetkisiyle seçilen öneriler yazıldı).
+Son güncelleme: 19 Aralık 2026 (kasa zinciri #380–#413 tek squash'la ana dalda, 0.78.1; sahibin 19 Aralık sözüyle).
 
-## 0. Şu anki durum (16 Aralık 2026)
+## 0. Şu anki durum (19 Aralık 2026)
 
-- **Main ve kanal:** 0.66.1 (16 Aralık 2026, #368: Kenya mağaza kasasının yedi dilimi, 0.62.0 … 0.66.1, tek
-  birleştirmeyle; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`). Kafe kasasında davranış aynı
-  (sabit testlerle bağlı); kafeler yeni sürümü gün kapalıyken kendiliğinden kurar.
-  İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
-  Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
+- **Main ve kanal:** 0.78.1 (19 Aralık 2026 13:36, 56972234: #380–#413, otuz dört dilim, 0.68.6 … 0.78.1, tek squash'la;
+  ara PR'lar notla kapandı, dallar duruyor). Kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. Kafe kasasında
+  davranış aynı (her dilimde kafe yanıtları, müşteri ekranı ve kafe fişleri tabanla bayt bayt karşılaştırıldı); kafeler yeni
+  sürümü gün kapalıyken kendiliğinden kurar. Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
+  **Kasa bilgisayarının duvar kâğıdı (DK2, #410):** ortadaki karo L'Af yerine Asil Pos işareti oldu; L'Af şubelerinde de.
+- **GitHub Actions kilitli (17 Aralık 2026 17:13'ten beri, faturalama; sahipte):** zincir yerel CI ile birleşti (typecheck,
+  `npm test` 9166, iz ve sürüm denetimi, build, e2e perakende 510 ekran 0 sorun, kafe akış 48/48). "windows" işi (pwsh) hiç
+  koşmadı: kilit kalkınca ana dalın son koşusu yeniden çalıştırılır ve DK2'nin PowerShell betiği ilk kez orada denenir.
+  Yalnız belge değişikliği ana dala tek başına itilmez: her canlı derleme yeni bir derleme numarası yayımlar, kasalar onu
+  yeniden kurar; belge bir sonraki dilimle birlikte girer.
 - **14 Aralık 2026'da yapılanlar (0.52.1 … 0.57.0, hepsi main'de):** Beko'lu kasada gün sonu hatırlatması Z fotoğrafını
   hemen alttaki karttan istiyor (0.52.1); ürün kartına uzun basınca Tükendi işaretle / Satışa aç (0.53.0); menüyü panele
   geçirme ve siteye geri alma patron PIN'i ister, sunucuda denetlenir (0.54.0); müşteri ekranına ad seçimi, "Kasa 2"
@@ -30,12 +34,12 @@ bağlandı; sahibin 16 Aralık yetkisiyle seçilen öneriler yazıldı).
   `ASILPOS_UYE_IKI_ADIM_SIFIRLA` yalnız kurtarmada girilir, kullanılınca hemen silinir (dururken o üye parolayla girer).
   Bu turda "iz denetimi" her PR'da kırmızıydı: ortam PR açıklamasının sonuna kendi imza satırını ekliyor (kod ve commit
   temiz); birleştirmede "denetim" ve "windows" yeşili beklendi, her PR'a bunu söyleyen bir yorum yazıldı.
-- **Açık PR'lar:** kasa dalga 1 zinciri, birbirinin üstüne (PR'ları açılacak, ana dala tek birleştirmeyle): KS01
-  `ks01-uzaktan-magaza` (0.67.0) → KS02 `ks02-perakende-kimligi` (0.67.1) → KS03 `ks03-sunucu-kilitleri` (0.67.2) → KS04
-  `ks04-ekran-dili` (0.68.0) → B1 `k-b1-kalanlar` (bu belge, sürüm yok). Zincirin tabanı `stok-defter-basi`; ağacı ana
-  dalınkiyle aynı (#368 onun squash'ı). #368 (eski #363 … #369 zinciri) 16 Aralık 2026'da, #354 mağaza kasası 15
-  Aralık'ta squash ile birleşti; eski taslaklar #324 … #332 kapalı, dalları uzakta duruyor (aşağıda, Kenya bölümünde).
-  Kafe tarafının işleri bu dosyanın §4'ünden, ayrı dal ve PR'larla.
+- **Açık işler (19 Aralık 2026):** KS37 (İngilizce üçüncü tur: Denetim kaydı, Bağlantılar, Hata kaydı, Yardım, komut
+  paleti, tükendi penceresi, açılış adımları, sunucu iletileri; dar ekranda arama özetinin kesilmesi) yazılıyor, PR'ı
+  `main`'e açılır. Sırada **KS38**: tahsilat iptali (KS33) gün gövdesinin `refunds[]` satırına `kind: "tahsilat"` yazar;
+  ödeme iptali alansız kalır (kafe gövdesi bayt aynı). Panel alanı 0.105.11'den beri okuyor (lafmaliyet #547). Kalan
+  İngilizce: kayda yazılmış Türkçe veriler, CSV başlıkları, Uzaktan. Sahipte: kafe aramasının gürültüsü (KS31), KS33'ün
+  kafeye açılması, DK2'nin köşe/orta düzeni.
 - **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
   yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
   alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
