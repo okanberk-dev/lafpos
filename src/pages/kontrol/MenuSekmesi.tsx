@@ -10,11 +10,9 @@ import {
   type GecisDurumu,
   fiyatSatiri,
   type FiyatSatiri,
-  KAYNAK_IPUCU,
   type KontrolMenuPaneli,
   type PanelKalem,
   panelKalemiBul,
-  PANELDE_KARSILIGI_YOK,
   TOPLU_EN_COK,
 } from '@shared/panel-fiyat';
 import { panelUrunAdresi, siteMenuIdOf } from '@shared/urun-kaynagi';
@@ -26,6 +24,7 @@ import { Card, EmptyState, Notice } from '@/components/ui/misc';
 import { errorMessage, get } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { useTick } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
 import { kontrolDurumSorgusu, kontrolMenuSorgusu } from '@/lib/kontrol';
@@ -51,7 +50,7 @@ import {
   kasaUrunuBekleyen,
   menuPaylasilan,
   niyetKilidi,
-  PAYLASILAN_NOTU,
+  paylasilanNotu,
   type PanelIzi,
   panelIzleriniIlerlet,
   satisGorunumu,
@@ -103,6 +102,8 @@ export function MenuSekmesi({
 }) {
   const boot = useBoot();
   const qc = useQueryClient();
+  const t = useT();
+  const dil = useDilDegeri();
   // Kasaya geçiş izlenirken (izleme süresi içinde) satırın süresi (2 dk eşiği) daha sık tazelenir; süre dolunca liste
   // yine 30 sn'de bir çizilir (geçmeyen iz kaldı diye 5 sn'de bir değil)
   const [izler, setIzler] = useState<Record<string, PanelIzi>>({});
@@ -161,25 +162,25 @@ export function MenuSekmesi({
   const [yerelBekle, setYerelBekle] = useState(false);
   const yerelNeden = neden('urun.duzenle');
   const fiyatNedeni = !REMOTE
-    ? 'Fiyat AsilPOS Uzaktan’dan değişir'
+    ? t('kontrol.menu.uzaktandan')
     : panel.demo
-      ? 'Örnek görünüm: fiyat değiştirilmez'
+      ? t('kontrol.menu.ornekFiyat')
       : panel.ben.rol === 'izleyici'
-        ? 'Yalnız görme yetkiniz var'
+        ? t('kontrol.menu.yalnizGorme')
         : !menu
           ? fiyatlar.isError
-            ? `Asil yönetim panelinden fiyatlar okunamadı: ${errorMessage(fiyatlar.error)}`
-            : 'Asil yönetim panelinden fiyatlar okunuyor'
+            ? t('kontrol.menu.okunamadi', { hata: errorMessage(fiyatlar.error, dil) })
+            : t('kontrol.menu.okunuyor')
           : menu.ok
             ? null
             : menu.neden;
   const urunFiyati = (u: (typeof urunler)[number]) => {
     const d = duzenleyiciOf(u);
-    if (d === 'kasa') return { d, satir: null, neden: kasaUrunu.has(u.id) ? yerelNeden : 'Bu ürünün fiyatı burada değişmez', ozel: null };
+    if (d === 'kasa') return { d, satir: null, neden: kasaUrunu.has(u.id) ? yerelNeden : t('kontrol.menu.buradaDegismez'), ozel: null };
     const kalem = menu?.ok ? panelKalemiBul(u, menu.kalemler) : null;
-    const satir: FiyatSatiri | null = kalem ? fiyatSatiri(u, kalem, kasaAcik, now) : null;
+    const satir: FiyatSatiri | null = kalem ? fiyatSatiri(u, kalem, kasaAcik, now, undefined, dil) : null;
     // Ürüne özgü neden satırda yazılır; panel yolunun genel nedeni listenin üstünde bir kez
-    const ozel = fiyatNedeni ? null : !kalem ? 'Bu ürünün Asil yönetim panelinde bu şubede karşılığı yok' : kalem.can !== true ? kalem.can : null;
+    const ozel = fiyatNedeni ? null : !kalem ? t('kontrol.menu.karsiligiYokSube') : kalem.can !== true ? kalem.can : null;
     return { d, satir, neden: fiyatNedeni ?? ozel, ozel };
   };
   const acikFiyat = fiyatUrunu ? urunler.find((u) => u.id === fiyatUrunu) : undefined;
@@ -221,8 +222,8 @@ export function MenuSekmesi({
     setDolguBekle(null);
     const item = dolguBekle.item;
     const u = urunler.find((x) => ('siteMenuId' in item ? siteMenuIdOf(x) === item.siteMenuId : x.extSource === 'panel' && x.extId === item.id));
-    if (!u) return void toast.warn(`${dolguBekle.ad} bu kasanın menüsünde bulunamadı`);
-    if (menu?.ok && menu.sube !== dolguBekle.sube) return void toast.warn(`Bu yazım başka şubenin (${dolguBekle.sube}); seçili kasanın fiyatı açılmadı`);
+    if (!u) return void toast.warn(t('kontrol.menu.bulunamadi', { ad: dolguBekle.ad }));
+    if (menu?.ok && menu.sube !== dolguBekle.sube) return void toast.warn(t('kontrol.menu.baskaSube', { sube: dolguBekle.sube }));
     const kapali = urunFiyati(u).neden;
     if (kapali) return void toast.warn(kapali);
     fiyatAc(u, { m: dolguBekle.onceki.priceMinor, l: dolguBekle.onceki.priceMinorL > 0 ? dolguBekle.onceki.priceMinorL : null });
@@ -241,14 +242,14 @@ export function MenuSekmesi({
     }
   };
   const acikYerel = yerelUrun ? kasaUrunu.get(yerelUrun) : undefined;
-  const kapaliIpucu = !menu || menu.ok ? null : fiyatKapaliIpucu(menu.kod);
+  const kapaliIpucu = !menu || menu.ok ? null : fiyatKapaliIpucu(menu.kod, t);
   // Kasada açılmış ürünün fiyatı ayrı kapıdan (yalnız sahip, kasa durumu): kapalıysa nedeni de bir kez (telefonda ipucu görünmez)
-  const yerelNotu = REMOTE && kasaUrunu.size > 0 && yerelNeden && yerelNeden !== fiyatNedeni && yerelNeden !== genel ? `Kasada açılmış ürünlerin fiyatı: ${yerelNeden}` : null;
+  const yerelNotu = REMOTE && kasaUrunu.size > 0 && yerelNeden && yerelNeden !== fiyatNedeni && yerelNeden !== genel ? t('kontrol.menu.yerelNotu', { neden: yerelNeden }) : null;
   // Bekleyen istek varken anahtara basmak: yardimci.ts sonNiyet (iptal edilebilir: kendi isteği, sahipse herkesinki).
   // Aynı adlı başka satırla paylaşılan istek iptal edilmez (öteki satırın isteği olabilir; yardimci.ts paylasilanIsler):
   // kuyrukta kalır, gerekiyorsa yalnız bu satırın kimliğiyle ters istek gider
   const paylasilan = useMemo(() => menuPaylasilan(bekleyen, panel.bekleyen, boot), [bekleyen, panel.bekleyen, boot]);
-  const iptalEdilir = (k: KontrolGecmisi) => !iptalNedeni(panel, k) && !paylasilan.has(k.id);
+  const iptalEdilir = (k: KontrolGecmisi) => !iptalNedeni(panel, k, t) && !paylasilan.has(k.id);
   const karari = (anahtar: string, asil: boolean, istenen: boolean) => sonNiyet(istenen, satisTabani(anahtar, asil, uygulanan), bekleyen.get(anahtar), iptalEdilir);
 
   const degistir = async (anahtar: string, tur: 'urun.satis' | 'secenek.satis', id: string, ad: string, asil: boolean, istenen: boolean) => {
@@ -263,8 +264,8 @@ export function MenuSekmesi({
       const kalan = isler.filter((i) => !karar.iptal.includes(i.komut) || gitmis.has(i.komut.id));
       const komut = sonNiyetKomutu(istenen, satisTabani(anahtar, asil, uygulanan), kalan);
       if (komut) await gonder({ tur, veri: { id, satista: istenen }, ad }, gitmis.size ? { sessiz: true } : undefined);
-      if (gitmis.size && komut) toast.warn('Kasa ilk isteği almıştı; geri alma da gönderildi');
-      else if (karar.iptal.length && !komut) toast.info(`Geri alındı: ${ad} için istek kasaya gitmeyecek`);
+      if (gitmis.size && komut) toast.warn(t('kontrol.menu.ilkIstek'));
+      else if (karar.iptal.length && !komut) toast.info(t('kontrol.menu.geriAlindi', { ad }));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -275,7 +276,7 @@ export function MenuSekmesi({
   // Bekleyen satırın notu: geri alma (paylaşılan istekte öteki satırın isteğine dokunulmadığı), kasa çevrimdışıysa süresi
   const notu = (anahtar: string) => {
     const isler = bekleyen.get(anahtar) ?? [];
-    return bekleyenNotu(isler.at(-1)?.komut.at ?? now, cevrimici, isler.some((i) => paylasilan.has(i.komut.id)) ? PAYLASILAN_NOTU : undefined);
+    return bekleyenNotu(isler.at(-1)?.komut.at ?? now, cevrimici, isler.some((i) => paylasilan.has(i.komut.id)) ? paylasilanNotu(t) : undefined, t);
   };
 
   const nedenSatiri = (n: string | null) => n && n !== genel && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{n}</p>;
@@ -285,11 +286,11 @@ export function MenuSekmesi({
       compact
       art={aramaVar ? 'arama' : undefined}
       icon={aramaVar ? undefined : <PackageSearch />}
-      title={aramaVar ? `“${q.trim()}” ile eşleşen ${ad} yok` : `Kasada satılan ${ad} yok`}
+      title={aramaVar ? t('kontrol.menu.eslesenYok', { q: q.trim(), ad }) : t('kontrol.menu.satilanYok', { ad })}
       action={
         aramaVar ? (
           <Button size="sm" variant="ghost" onClick={() => setQ('')}>
-            Aramayı temizle
+            {t('kontrol.menu.aramayiTemizle')}
           </Button>
         ) : undefined
       }
@@ -300,7 +301,7 @@ export function MenuSekmesi({
     setMesgul(`gizle:${id}`);
     try {
       await gonder({ tur: 'urun.gorunum', veri: { id, gorunur: false }, ad });
-      toast.ok(`${ad} kasada gizlenecek`);
+      toast.ok(t('kontrol.menu.gizlenecek', { ad }));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -314,9 +315,9 @@ export function MenuSekmesi({
     const f = urunFiyati(u);
     const yerel = f.d === 'kasa';
     const kalem = !yerel && menu?.ok ? panelKalemiBul(u, menu.kalemler) : null;
-    return { id: u.id, ad: u.ad, fiyat: u.fiyat, fiyatL: u.fiyatL, kalem, yerel, engel: yerel && !kasaUrunu.has(u.id) ? 'Bu ürünün fiyatı burada değişmez' : f.neden };
+    return { id: u.id, ad: u.ad, fiyat: u.fiyat, fiyatL: u.fiyatL, kalem, yerel, engel: yerel && !kasaUrunu.has(u.id) ? t('kontrol.menu.buradaDegismez') : f.neden };
   };
-  const topluKapali = !REMOTE ? 'Fiyat AsilPOS Uzaktan’dan değişir' : panel.demo ? 'Örnek görünüm: fiyat değiştirilmez' : panel.ben.rol === 'izleyici' ? 'Yalnız görme yetkiniz var' : null;
+  const topluKapali = !REMOTE ? t('kontrol.menu.uzaktandan') : panel.demo ? t('kontrol.menu.ornekFiyat') : panel.ben.rol === 'izleyici' ? t('kontrol.menu.yalnizGorme') : null;
   const sahip = panel.ben.rol === 'sahip';
   const seciliUrunler = secili ? urunler.filter((u) => secili.has(u.id)) : [];
   const sec = (id: string, v: boolean) =>
@@ -362,21 +363,21 @@ export function MenuSekmesi({
   return (
     <div className="flex flex-col gap-[var(--grid-gap)]">
     <Card
-      title="Satışta ve tükendi"
-      subtitle={joinMeta([dukkan, secenekListesi ? `${tukenenSecenek} seçenek tükendi` : `${tukenenUrun} ürün tükendi`])}
+      title={t('kontrol.menu.baslik')}
+      subtitle={joinMeta([dukkan, secenekListesi ? t('kontrol.menu.secenekTukendi', { n: tukenenSecenek }) : t('kontrol.menu.urunTukendi', { n: tukenenUrun })])}
       actions={
         (gruplar.length > 0 || cokSube) && (
           <Segmented<Liste>
-            label="Liste"
+            label={t('kontrol.menu.liste')}
             value={liste}
             onChange={(v) => {
               setListe(v);
               if (v !== 'urun') setSecili(null);
             }}
             options={[
-              { value: 'urun', label: 'Ürünler' },
-              ...(gruplar.length > 0 ? [{ value: 'secenek' as const, label: 'Seçenekler' }] : []),
-              ...(cokSube ? [{ value: 'yanyana' as const, label: 'Şubeler yan yana' }] : []),
+              { value: 'urun', label: t('kontrol.menu.urunler') },
+              ...(gruplar.length > 0 ? [{ value: 'secenek' as const, label: t('kontrol.menu.secenekler') }] : []),
+              ...(cokSube ? [{ value: 'yanyana' as const, label: t('kontrol.menu.yanYana') }] : []),
             ]}
             wrap
           />
@@ -387,15 +388,15 @@ export function MenuSekmesi({
         <SearchInput
           value={q}
           onChange={setQ}
-          label={secenekListesi ? 'Seçenek ara' : 'Ürün ara'}
-          placeholder={secenekListesi ? 'Seçenek ara (yulaf, karamel…)' : 'Ürün ara'}
+          label={secenekListesi ? t('kontrol.menu.secenekAra') : t('kontrol.menu.urunAra')}
+          placeholder={secenekListesi ? t('kontrol.menu.secenekAraOrnek') : t('kontrol.menu.urunAra')}
           wrapperClassName="min-w-0 flex-[1_1_14rem]"
         />
         {!secenekListesi && !yanYana && kategoriler.length > 1 && (
           <label className="min-w-0 flex-[1_1_10rem]">
-            <span className="sr-only">Kategori</span>
+            <span className="sr-only">{t('kontrol.menu.kategori')}</span>
             <Select value={kategori} onChange={(e) => setKategori(e.target.value)}>
-              <option value="">Tüm kategoriler</option>
+              <option value="">{t('kontrol.menu.tumKategoriler')}</option>
               {kategoriler.map(([id, ad]) => (
                 <option key={id} value={id}>
                   {ad}
@@ -410,32 +411,32 @@ export function MenuSekmesi({
             variant={secili ? 'secondary' : 'ghost'}
             icon={<Percent className="size-4" />}
             disabled={!!topluKapali}
-            title={topluKapali ?? (sahip ? 'Seçili ürünlerin fiyatını aynı yüzdeyle değiştirin' : 'Önizlemeye bakabilirsiniz; toplu değişikliği yalnız sahip onaylar')}
+            title={topluKapali ?? (sahip ? t('kontrol.menu.topluIpucu') : t('kontrol.menu.yalnizSahipOnaylar'))}
             aria-pressed={!!secili}
             onClick={() => setSecili((s0) => (s0 ? null : new Set()))}
           >
-            {secili ? 'Seçimi kapat' : 'Toplu % değiştir'}
+            {secili ? t('kontrol.menu.secimiKapat') : t('kontrol.menu.topluDegistir')}
           </Button>
         )}
       </div>
       {secili && !yanYana && !secenekListesi && (
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--admin-divider)] bg-surface-2 px-5 py-2.5">
           <span className="tabular text-sm font-medium text-ink" aria-live="polite">
-            {secili.size} ürün seçili
-            {secili.size >= TOPLU_EN_COK ? ` (bir seferde en çok ${TOPLU_EN_COK})` : ''}
+            {t('kontrol.menu.seciliSayi', { n: secili.size })}
+            {secili.size >= TOPLU_EN_COK ? t('kontrol.menu.enCokSeferde', { n: TOPLU_EN_COK }) : ''}
           </span>
           <Button size="sm" variant="ghost" onClick={gorunenleriSec}>
-            Görünenleri seç
+            {t('kontrol.menu.gorunenleriSec')}
           </Button>
           {secili.size > 0 && (
             <Button size="sm" variant="ghost" onClick={() => setSecili(new Set())}>
-              Seçimi temizle
+              {t('kontrol.menu.secimiTemizle')}
             </Button>
           )}
           <Button size="sm" variant="primary" className="ml-auto" disabled={!secili.size} onClick={() => setTopluAcik(true)}>
-            Önizle
+            {t('kontrol.menu.onizle')}
           </Button>
-          {!sahip && <span className={cn('basis-full', NEDEN)}>Önizlemeye bakabilirsiniz; toplu değişikliği yalnız sahip onaylar</span>}
+          {!sahip && <span className={cn('basis-full', NEDEN)}>{t('kontrol.menu.yalnizSahipOnaylar')}</span>}
         </div>
       )}
       {yanYana && subeler.data ? (
@@ -444,12 +445,12 @@ export function MenuSekmesi({
         <>
           {nedenSatiri(secenekNeden)}
           {gorunenGruplar.length === 0
-            ? bos('seçenek')
+            ? bos(t('kontrol.menu.secenek'))
             : gorunenGruplar.map((g) => (
                 <section key={g.id} aria-label={g.ad}>
                   <h4 className="flex items-baseline gap-2 border-b border-[var(--admin-divider)] bg-surface-2 px-5 py-1.5">
                     <span className="shrink-0 text-[13px] font-semibold text-ink">{g.ad}</span>
-                    <span className="min-w-0 truncate text-xs text-muted">{g.kullanan.length > 2 ? `${g.kullanan.slice(0, 2).join(', ')} ve ${g.kullanan.length - 2} ürün daha` : g.kullanan.join(', ')}</span>
+                    <span className="min-w-0 truncate text-xs text-muted">{g.kullanan.length > 2 ? t('kontrol.menu.kullanan', { adlar: g.kullanan.slice(0, 2).join(', '), n: g.kullanan.length - 2 }) : g.kullanan.join(', ')}</span>
                   </h4>
                   <ul className="divide-y divide-[var(--admin-divider)] border-b border-[var(--admin-divider)]">
                     {g.secenekler.map((s) => {
@@ -485,28 +486,28 @@ export function MenuSekmesi({
             <div className="border-b border-[var(--admin-divider)] px-5 py-3">
               <Notice
                 tone="info"
-                title="Fiyat düzenleme kapalı"
+                title={t('kontrol.menu.fiyatKapali')}
                 action={
                   menu && !menu.ok && kapaliIpucu?.yeniden ? (
                     <Button size="sm" variant="secondary" loading={fiyatlar.isFetching} onClick={() => void fiyatlar.refetch()}>
-                      Yeniden dene
+                      {t('kontrol.menu.yenidenDene')}
                     </Button>
                   ) : undefined
                 }
               >
                 {fiyatNedeni}
                 {kapaliIpucu ? `. ${kapaliIpucu.metin}` : ''}
-                {REMOTE && !panel.demo && !yerelNeden && kasaUrunu.size > 0 ? '. Kasada açılmış ürünlerin fiyatı yine buradan değişir' : ''}
+                {REMOTE && !panel.demo && !yerelNeden && kasaUrunu.size > 0 ? t('kontrol.menu.yerelYineBuradan') : ''}
               </Notice>
             </div>
           ) : (
-            <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)} title={KAYNAK_IPUCU}>
-              {menu?.ok ? `Fiyatlar ${menu.subeAdi} şubesinin: satıra dokunun, Asil yönetim paneline yazılır, kasa oradan alır` : 'Fiyatlar Asil yönetim panelinden okunuyor…'}
+            <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)} title={t('kontrol.fiyat.kaynakIpucu')}>
+              {menu?.ok ? t('kontrol.menu.fiyatlarSube', { sube: menu.subeAdi }) : t('kontrol.menu.fiyatlarOkunuyor')}
             </p>
           )}
           {yerelNotu && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{yerelNotu}</p>}
           {gorunenUrunler.length === 0 ? (
-            bos('ürün')
+            bos(t('kontrol.menu.urun'))
           ) : (
             <ul className="divide-y divide-[var(--admin-divider)]">
               {gorunenUrunler.map((u) => {
@@ -519,10 +520,10 @@ export function MenuSekmesi({
                   f.d === 'kasa'
                     ? kasaUrunu.has(u.id)
                       ? // Komut yolu günün açılmasını beklemez: gece de kasa çevrimiçiyse uygulanır
-                        yerelGecisDurumu(u, panel.bekleyen, panel.gecmis, { cevrimici, now, hizli })
+                        yerelGecisDurumu(u, panel.bekleyen, panel.gecmis, { cevrimici, now, hizli, dil })
                       : null
                     : iz
-                      ? gecisDurumu({ yol: 'panel', kaydedildi: iz.kaydedildi, gecti: iz.gecti, kasaAcik, now })
+                      ? gecisDurumu({ yol: 'panel', kaydedildi: iz.kaydedildi, gecti: iz.gecti, kasaAcik, now, dil })
                       : null;
                 const acilir = !f.neden && (f.d !== 'kasa' || kasaUrunu.has(u.id));
                 const topluEngel = secili ? topluUrunu(u).engel : null;
@@ -533,7 +534,7 @@ export function MenuSekmesi({
                       secili
                         ? {
                             secili: secili.has(u.id),
-                            kapali: topluEngel ?? (!secili.has(u.id) && secili.size >= TOPLU_EN_COK ? `Bir seferde en çok ${TOPLU_EN_COK} ürün` : null),
+                            kapali: topluEngel ?? (!secili.has(u.id) && secili.size >= TOPLU_EN_COK ? t('kontrol.menu.seferdeEnCok', { n: TOPLU_EN_COK }) : null),
                             onChange: (v) => sec(u.id, v),
                           }
                         : undefined
@@ -541,7 +542,7 @@ export function MenuSekmesi({
                     onGorsel={secili ? undefined : () => setGorselUrun(u.id)}
                     ad={u.ad}
                     alt={u.kategori}
-                    kaynak={f.d === 'kasa' ? (panelKipi ? `Yalnız kasada · ${PANELDE_KARSILIGI_YOK}` : 'Yalnız kasada') : 'Panelden'}
+                    kaynak={f.d === 'kasa' ? (panelKipi ? `${t('kontrol.fiyat.yalnizKasada')} · ${t('kontrol.fiyat.karsiligiYok')}` : t('kontrol.fiyat.yalnizKasada')) : t('kontrol.menu.panelden')}
                     fiyatSatiri={f.satir}
                     gecis={gecis}
                     onFiyat={f.d === 'kasa' && !kasaUrunu.has(u.id) ? undefined : () => fiyatAc(u)}
@@ -594,7 +595,7 @@ export function MenuSekmesi({
         duzenleyici={duzenleyiciOf(acikGorsel)}
         secenekler={gorselSecenekleri(urunler, acikGorsel.gorsel ?? null)}
         panelAdresi={panelUrunAdresi(acikGorsel, boot.integrations.panel)}
-        neden={kasaUrunu.has(acikGorsel.id) ? gorselNeden : 'Bu ürünün görseli burada değişmez'}
+        neden={kasaUrunu.has(acikGorsel.id) ? gorselNeden : t('kontrol.menu.gorselDegismez')}
         bekle={gorselBekle}
         onClose={() => setGorselUrun(null)}
         onSave={(veri) => void gorselKaydet(veri, acikGorsel.ad)}
@@ -604,7 +605,7 @@ export function MenuSekmesi({
       <TopluPenceresi
         urunler={seciliUrunler.map(topluUrunu)}
         menu={menu?.ok ? menu : null}
-        subeAdi={menu?.ok ? menu.subeAdi : (dukkan ?? 'Bu şube')}
+        subeAdi={menu?.ok ? menu.subeAdi : (dukkan ?? t('kontrol.menu.buSube'))}
         hedef={panel.kurulum}
         panelSube={panelSube}
         sahip={sahip}
@@ -699,13 +700,14 @@ function SatisSatiri({
   /** Ürün görseli penceresi (dalga 2) */
   onGorsel?: () => void;
 }) {
+  const t = useT();
   // Geçiş izleniyorsa panelin genel "Kasaya geçiyor" cümlesi yerine o yazılır
   const ek = fiyatSatiri ? [fiyatSatiri.paneldeSimdi, fiyatSatiri.bekleyen, gecis ? null : fiyatSatiri.durum].filter((x): x is string => !!x) : [];
   const ac = acilir && onFiyat ? onFiyat : undefined;
   const fiyatYazisi = fiyat && (
     <>
       {/* Tasarım §6: panelden gelen üründe rakamın kasadaki fiyat olduğu satırda görünür (panelinki altında ayrı) */}
-      {fiyatSatiri && <span className="block text-[11px] font-normal leading-4 text-muted">Kasada şu an</span>}
+      {fiyatSatiri && <span className="block text-[11px] font-normal leading-4 text-muted">{t('kontrol.menu.kasadaSimdi')}</span>}
       {fiyat}
     </>
   );
@@ -719,14 +721,14 @@ function SatisSatiri({
             checked={secim.secili}
             disabled={!!secim.kapali && !secim.secili}
             onChange={(e) => secim.onChange(e.target.checked)}
-            aria-label={`Toplu değişikliğe seç: ${ad}`}
+            aria-label={t('kontrol.menu.topluSec', { ad })}
           />
         </label>
       )}
       <span className="min-w-0 flex-[1_1_12rem]">
         {ac ? (
           // Aynı işi gören Düzenle düğmesi yanında, tam boyda: ad küçük hedef sayılmaz (WCAG 2.5.8 "eşdeğer" istisnası)
-          <button type="button" data-tap-ok onClick={ac} aria-label={`Fiyatı değiştir: ${ad}`} title="Fiyatı değiştirmek için dokunun" className="block max-w-full cursor-pointer truncate rounded-md text-left font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]">
+          <button type="button" data-tap-ok onClick={ac} aria-label={t('kontrol.menu.fiyatiDegistir', { ad })} title={t('kontrol.menu.dokunun')} className="block max-w-full cursor-pointer truncate rounded-md text-left font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]">
             {ad}
           </button>
         ) : (
@@ -735,7 +737,7 @@ function SatisSatiri({
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           {alt && <span className="text-muted">{alt}</span>}
           {kaynak && <span className="text-muted">{kaynak}</span>}
-          {!satista && <span className="font-semibold text-[var(--admin-danger-ink)]">{site ? 'Sitede satışta değil' : 'Tükendi'}</span>}
+          {!satista && <span className="font-semibold text-[var(--admin-danger-ink)]">{site ? t('kontrol.menu.siteSatista') : t('kontrol.menu.tukendi')}</span>}
           {bekliyor && <BekliyorRozeti />}
         </span>
         {ek.map((x) => (
@@ -769,18 +771,18 @@ function SatisSatiri({
             <span className={cn('tabular shrink-0 whitespace-nowrap text-right text-sm font-medium', satista ? 'text-ink-2' : 'text-muted')}>{fiyatYazisi}</span>
           ))}
         {onFiyat && (
-          <Button size="sm" variant="ghost" className="shrink-0" icon={<Pencil className="size-4" />} disabled={!!fiyatNedeni} title={fiyatNedeni ?? KAYNAK_IPUCU} onClick={onFiyat} aria-label={`Düzenle (fiyat): ${ad}`}>
-            Düzenle
+          <Button size="sm" variant="ghost" className="shrink-0" icon={<Pencil className="size-4" />} disabled={!!fiyatNedeni} title={fiyatNedeni ?? t('kontrol.fiyat.kaynakIpucu')} onClick={onFiyat} aria-label={t('kontrol.menu.duzenleFiyat', { ad })}>
+            {t('kontrol.menu.duzenle')}
           </Button>
         )}
         {onGorsel && (
-          <Button size="sm" variant="ghost" className="shrink-0" icon={<ImageIcon className="size-4" />} onClick={onGorsel} aria-label={`Görsel: ${ad}`} title="Ürün görseli">
-            <span className="max-sm:sr-only">Görsel</span>
+          <Button size="sm" variant="ghost" className="shrink-0" icon={<ImageIcon className="size-4" />} onClick={onGorsel} aria-label={t('kontrol.menu.gorselAria', { ad })} title={t('kontrol.menu.urunGorseli')}>
+            <span className="max-sm:sr-only">{t('kontrol.menu.gorsel')}</span>
           </Button>
         )}
         {onGizle && (
-          <Button size="sm" variant="ghost" className="shrink-0" loading={gizleMesgul} onClick={onGizle} aria-label={`${ad}: kasada gizle`}>
-            Gizle
+          <Button size="sm" variant="ghost" className="shrink-0" loading={gizleMesgul} onClick={onGizle} aria-label={t('kontrol.menu.gizleAria', { ad })}>
+            {t('kontrol.menu.gizle')}
           </Button>
         )}
         <Toggle
@@ -790,7 +792,7 @@ function SatisSatiri({
           className="shrink-0"
           label={
             <>
-              <span className="sr-only">{joinMeta([ad, alt])}: </span>Satışta
+              <span className="sr-only">{joinMeta([ad, alt])}: </span>{t('kontrol.menu.satista')}
             </>
           }
         />

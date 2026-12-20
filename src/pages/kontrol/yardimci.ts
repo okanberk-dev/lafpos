@@ -33,7 +33,7 @@ import { ALL_PERMISSIONS, type Permission, PERMISSION_GROUPS, ROLE_DEFAULTS, typ
 import type { Ulke } from '@shared/profil';
 import { PROFIL_EK_YETKILERI } from '@shared/profil-ekranlari';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
-import { cevir, type Degerler, type DilAnahtari } from '@shared/dil';
+import { cevir, type Degerler, type Dil, type DilAnahtari } from '@shared/dil';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO } from '@shared/types';
@@ -638,16 +638,16 @@ export function yerelGecisDurumu(
   u: Pick<KasaUrunu, 'id' | 'ad'>,
   bekleyen: Pick<KontrolGecmisi, 'tur' | 'ozet' | 'at'>[],
   gecmis: Pick<KontrolGecmisi, 'tur' | 'ozet' | 'durum' | 'bitti' | 'mesaj'>[],
-  o: { cevrimici: boolean; now: number; hizli: boolean },
+  o: { cevrimici: boolean; now: number; hizli: boolean; dil?: Dil },
 ): GecisDurumu | null {
   const duzenleme = (k: Pick<KontrolGecmisi, 'tur'>) => k.tur === 'urun.duzenle';
   const isler = kasaUrunuIsleri(bekleyen.filter(duzenleme), [u]).get(u.id);
   const son = isler?.at(-1);
-  if (son) return gecisDurumu({ yol: 'komut', kaydedildi: son.at, gecti: null, kasaAcik: o.cevrimici, now: o.now, hizli: o.hizli });
+  if (son) return gecisDurumu({ yol: 'komut', kaydedildi: son.at, gecti: null, kasaAcik: o.cevrimici, now: o.now, hizli: o.hizli, dil: o.dil });
   // Geçmiş yeniden eskiye: ilk eşleşen en son sonuç
   const sonuc = kasaUrunuIsleri(gecmis.filter((k) => duzenleme(k) && (k.durum === 'uygulandi' || k.durum === 'reddedildi') && k.bitti != null && o.now - k.bitti <= YEREL_SONUC_MS), [u]).get(u.id)?.[0];
   if (!sonuc) return null;
-  return gecisDurumu({ yol: 'komut', kaydedildi: sonuc.bitti!, gecti: sonuc.durum === 'uygulandi' ? sonuc.bitti : null, kasaAcik: o.cevrimici, now: o.now, hizli: o.hizli, ret: sonuc.durum === 'reddedildi' ? (sonuc.mesaj ?? '') : null });
+  return gecisDurumu({ yol: 'komut', kaydedildi: sonuc.bitti!, gecti: sonuc.durum === 'uygulandi' ? sonuc.bitti : null, kasaAcik: o.cevrimici, now: o.now, hizli: o.hizli, ret: sonuc.durum === 'reddedildi' ? (sonuc.mesaj ?? '') : null, dil: o.dil });
 }
 
 /** Panele yazılan Hemen fiyatın izi (K1): kasanın açılış verisinde yeni fiyat görülünce `gecti` dolar */
