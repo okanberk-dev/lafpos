@@ -1,8 +1,10 @@
 import { createElement, Fragment, isValidElement, type ReactNode, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { cevir, type Degerler, type Dil, type DilAnahtari, dilEtiketi, etkinDiliKur, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
+import type { SubeProfili } from '@shared/profil';
 import { fmtDateLong, fmtDateShort } from '@shared/time';
-import { REMOTE } from './remote';
+import { ekranProfili, REMOTE, storedShop } from './remote';
+import { onSessionEnd } from './sessionEnd';
 import { readLocalPref, removeLocalPref, writeLocalPref } from './tercih';
 
 export { buyuk, kucuk, t, type Dil, type DilAnahtari } from '@shared/dil';
@@ -41,8 +43,9 @@ export function varsayilanDil(): Dil {
 }
 
 /**
- * Bu cihazın dili: kayıtlı ve geçerli tercih, yoksa varsayılan. AsilPOS Uzaktan Türkçe kalır: dil seçimi kasanın
- * (Uzaktan'ın ekranları ve bulut ucunun hata iletileri çevrilmedi; aynı adreste açılan demonun seçimi oraya taşınmaz)
+ * Bu cihazın dili: kayıtlı ve geçerli tercih, yoksa varsayılan. AsilPOS Uzaktan Türkçe açılır: cihazın seçimi orada yok
+ * sayılır (dil seçimi kasanın; aynı adreste açılan demonun seçimi oraya taşınmaz), dili seçili şubenin açılış verisi
+ * kurar (`uzaktanDiliniKur`)
  */
 export function dilOku(): Dil {
   if (REMOTE) return VARSAYILAN_DIL;
@@ -53,7 +56,8 @@ export function dilOku(): Dil {
  * Şubenin dili geldi (giriş ekranının yanıtı ya da açılış verisinin profili; alan yoksa Türkçe). Son bilinen değer
  * saklanır: Türkçe olmayan dil yazılır, Türkçeye dönen şubenin kaydı silinir; değişmediyse yerel depoya dokunulmaz.
  * Cihazda seçim yoksa ekran hemen o dile geçer; seçim varsa o üstündür. Seçim yazılmaz (`setDil` değil): şube dili
- * cihazın seçimi sayılmaz. AsilPOS Uzaktan'da bir şey yapmaz (Türkçe kalır)
+ * cihazın seçimi sayılmaz. AsilPOS Uzaktan'da bir şey yapmaz: orada dil `uzaktanDiliniKur`'dan, son bilinen değer de
+ * saklanmaz (kasanın anahtarı)
  */
 export function subeDiliniKur(dil: Dil | null | undefined): void {
   if (REMOTE) return;
@@ -66,6 +70,36 @@ export function subeDiliniKur(dil: Dil | null | undefined): void {
   dilUygula(sube);
   useDil.setState({ dil: sube });
 }
+
+/** Oturumun sırası: her oturum sonunda artar (`uzaktanDiliniKur`'un yarış koruması) */
+let oturumSirasi = 0;
+export const uzaktanOturumSirasi = (): number => oturumSirasi;
+
+/**
+ * AsilPOS Uzaktan'ın ekran dili (S-08; KS-U1): seçili tek mağaza şubesinin profil dili (`ekranProfili`; tek şubeli
+ * hesapta kasanınki). "Tümü", kafe şubesi, profilsiz şube (Tuzla, Marina) ve profil gelmeyen durum Türkçe. Açılış verisi
+ * her gelişinde para biçimiyle aynı noktada kurulur (src/lib/boot.ts `acilisiTamamla`) ve aynı yarış korumasıyla: `sube`
+ * isteğin gittiği şube; seçim bu arada değiştiyse geç dönen yanıt yeni şubenin dilini ezmez. Şube değişince
+ * (src/components/RemoteShopPicker.tsx) profilsiz çağrılır: yeni şubenin açılış verisi gelene dek Türkçe. `oturum` isteğin
+ * gittiği oturumun sırası (`uzaktanOturumSirasi`, istek anında tutulur): istek sürerken oturum kapandıysa geç dönen yanıt
+ * giriş ekranını önceki şubenin diline çevirmez. Cihazın dil seçimi de şubenin son bilinen dili de okunmaz ve yazılmaz
+ * (yerel depoya dokunulmaz). Kasada bir şey yapmaz
+ */
+export function uzaktanDiliniKur(profil: SubeProfili | null | undefined, sube: string | null = storedShop(), oturum = oturumSirasi): void {
+  if (!REMOTE || sube !== storedShop() || oturum !== oturumSirasi) return;
+  const p = ekranProfili(profil, sube);
+  const dil = p && p.isTuru === 'perakende' && gecerliDil(p.dil) ? p.dil : VARSAYILAN_DIL;
+  if (useDil.getState().dil === dil) return;
+  dilUygula(dil);
+  useDil.setState({ dil });
+}
+
+// Uzaktan'da oturum kapanınca giriş ekranı Türkçe (önceki şubenin dili kalmaz); sıra artar, kapanmadan önce giden
+// açılış isteğinin yanıtı dili yeniden kurmaz
+onSessionEnd(() => {
+  oturumSirasi++;
+  uzaktanDiliniKur(null);
+});
 
 /**
  * Seçimi sayfaya uygular: `<html lang>` (CSS `uppercase` ve tarayıcının büyük harfi İngilizcede "i"yi "İ" yapmasın)

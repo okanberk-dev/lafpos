@@ -2091,7 +2091,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'yonetim.aciklama': 'Menu, floor plan, staff, devices and connections',
   'yonetim.sayac.menu': '{sayi} products sold out',
   'yonetim.sayac.entegrasyon': '{sayi} problems',
-  'yonetim.patronaDon': 'Back to the owner panel',
+  'yonetim.patronaDon': 'Back to dashboard',
   'yonetim.kasayaDon': 'Back to the till',
   'yonetim.eylemler': 'Actions',
   'yonetim.sikiGorunum': 'Compact view',

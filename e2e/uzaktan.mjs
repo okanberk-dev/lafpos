@@ -427,7 +427,10 @@ const KE_MAGAZA = {
  * dağılımında yemek kartı satırı yok, Kasa sekmesinde servis modu ve paket servis anahtarları kartı yok, ürün formunun
  * etiketi ve ilk değeri şilinle, büyük boy uyarısında satış adı ülkenin büyük harfiyle ("PILLOW"). Örnek bulut her şubeye
  * örnek günü verir: Nairobi'nin açılış verisine mağaza profili ve mağaza kasasının ayarları (self servis, bar kapalı)
- * eklenir, kasanın gerçek anlık görüntüsü gibi; boy adımında bir de yerel tek boylu ürün ("Pillow"). Ardından "Tümü" (toplam değişmez) ve Tuzla (Türk lirası döner, şilin sızmaz). Bulgular
+ * eklenir, kasanın gerçek anlık görüntüsü gibi; boy adımında bir de yerel tek boylu ürün ("Pillow"). Ekran mağazanın
+ * dilinde (S-08, 1. dilim): her adımda `<html lang>` İngilizce, kasada çevrilmiş ortak ekranlar (menü, patron paneli,
+ * raporlar, ortak pencereler) İngilizce; Uzaktan'a özgü ekranlar henüz Türkçe (2. dilim). Ardından "Tümü" (toplam
+ * değişmez) ve Tuzla (Türk lirası döner, şilin sızmaz; ikisinde de ekran yine Türkçe). Bulgular
  * şube taramasının dizisine (konsol, sayfa hatası ve 4xx oraya yazılır), her adımda ayrı; sayfa sayısını döner
  */
 async function kenyaFlow(context, page, problems, base, viewport, failures) {
@@ -452,10 +455,19 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     await page.getByRole('group', { name: 'Şube' }).waitFor({ timeout: 15_000 });
     await settle(page);
   };
-  const adim = async (ad, is) => {
+  // Ekranın dili (S-08): Kenya mağazasında İngilizce, "Tümü"de ve Tuzla'da Türkçe; menünün Raporlar bağlantısı o dilde
+  const dilDenetle = async (beklenen) => {
+    const lang = await page.evaluate(() => document.documentElement.lang);
+    if (lang !== beklenen) problems.push(`<html lang> ${JSON.stringify(lang)}, beklenen ${JSON.stringify(beklenen)}`);
+    const rapor = { en: 'Reports', tr: 'Raporlar' }[beklenen];
+    const bag = page.locator('a[href="/raporlar"]:visible');
+    if ((await bag.count()) > 0 && !(await bag.allTextContents()).some((t) => t.includes(rapor))) problems.push(`menüde Raporlar bağlantısı ${beklenen} değil: ${JSON.stringify(await bag.allTextContents())}`);
+  };
+  const adim = async (ad, is, dil = 'en') => {
     problems.length = 0;
     try {
       await is();
+      await dilDenetle(dil);
       await check(page, viewport, problems);
       await page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-kenya-${ad}.png`) });
     } catch (e) {
@@ -478,8 +490,8 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       if (metin.includes('₺')) problems.push('patron panelinde Türk lirası simgesi var');
       if ((await page.locator('a[href="/masalar"]').count()) > 0) problems.push('mağaza seçiliyken menüde Masalar var');
       if ((await page.locator('a[href="/mutfak"]').count()) > 0) problems.push('mağaza seçiliyken menüde Bar var');
-      // Ödeme dağılımı: mağazada yemek kartı yok (kapı), satırı da yok
-      if (metin.includes('Yemek kartı')) problems.push('mağazanın ödeme dağılımında Yemek kartı satırı var');
+      // Ödeme dağılımı: mağazada yemek kartı yok (kapı), satırı da yok (grup adı ekranın dilinde)
+      if (/Yemek kartı|Meal card/.test(metin)) problems.push('mağazanın ödeme dağılımında yemek kartı satırı var');
     });
     // Önceki gün iadeleri (KS24, KP-11/6): canlı özette ve gün kapalıyken son gün sonu kartında ayrı satır, belge sayısı ve
     // toplam şilinle (kasanın özeti `iadeler` taşır; iadesiz gün ve kafe göndermez). Gün kapalı özet: iki satır birlikte
@@ -495,7 +507,8 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     await context.route('**/api/reports/patron', iadeliPatron);
     pages += await adim('iade', async () => {
       await ac('/patron');
-      await page.getByText('Gün sonu · Z 7').first().waitFor({ timeout: 15_000 });
+      await page.getByText('End of day · Z 7').first().waitFor({ timeout: 15_000 });
+      if ((await page.getByText('Gün sonu · Z 7').count()) > 0) problems.push('İngilizce mağazada gün sonu kartı Türkçe');
       const metin = await ana();
       const satirlar = metin.split('\n');
       const iki = satirlar.filter((s) => /Önceki gün iadeleri|Returns from earlier days/.test(s)).length;
@@ -515,9 +528,11 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     // Raporlar: hazırlama süresi, paket platformları ve happy hour sekmesi yok; tutarlar şilinle
     pages += await adim('raporlar', async () => {
       await ac('/raporlar');
-      await page.getByRole('tablist', { name: 'Rapor' }).waitFor({ timeout: 15_000 });
-      for (const ad of ['Hazırlama süresi', 'Paket platformları', 'Happy hour']) if ((await page.getByRole('tab', { name: ad }).count()) > 0) problems.push(`mağazada "${ad}" sekmesi var`);
-      if ((await page.getByRole('tab', { name: 'Ciro' }).count()) !== 1) problems.push('Ciro sekmesi yok');
+      // Raporlar kasada çevrilmiş ekran (KS36): Kenya mağazasında İngilizce
+      await page.getByRole('tablist', { name: 'Report' }).waitFor({ timeout: 15_000 });
+      for (const ad of ['Preparation time', 'Delivery platforms', 'Happy hour', 'Hazırlama süresi', 'Paket platformları']) if ((await page.getByRole('tab', { name: ad }).count()) > 0) problems.push(`mağazada "${ad}" sekmesi var`);
+      if ((await page.getByRole('tab', { name: 'Sales', exact: true }).count()) !== 1) problems.push('Sales (Ciro) sekmesi yok');
+      if ((await page.getByRole('tab', { name: 'Ciro', exact: true }).count()) > 0) problems.push('İngilizce mağazada Ciro sekmesi Türkçe');
       await settle(page);
       if ((await ana()).includes('₺')) problems.push('raporlarda Türk lirası simgesi var');
     });
@@ -582,8 +597,9 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       const metin = duz(await onay.textContent());
       if (!metin.includes('“PILLOW MEDIUM” / “PILLOW LARGE”') || metin.includes('PİLLOW')) problems.push(`boy uyarısı ülkenin büyük harfiyle değil: ${metin.slice(0, 200)}`);
       await check(page, viewport, problems);
-      await onay.getByRole('button', { name: 'Vazgeç' }).click();
-      await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+      // Onay penceresinin ortak düğmesi kasada çevrilmiş (KS07): İngilizce; ürün formunun kendi düğmesi 2. dilime kadar Türkçe
+      await onay.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await pencere.getByRole('button', { name: /^(Vazgeç|Cancel)$/ }).click();
       await pencere.waitFor({ state: 'detached', timeout: 5000 });
       if (giden.some((g) => g.veri?.fiyatL != null)) problems.push(`vazgeçilen büyük boy kasaya gitti: ${JSON.stringify(giden)}`);
     });
@@ -628,7 +644,7 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       if (!toplam.includes('18.895,50') || toplam.includes('KES')) problems.push(`Tümü'nün toplamı değişti: ${toplam.slice(0, 160)}`);
       const satir = duz(await page.getByRole('button', { name: 'Nairobi Westlands şubesinin panelini aç' }).textContent({ timeout: 5000 }));
       if (!satir.includes('KES 526,000')) problems.push(`mağazanın satırı şilinle değil: ${satir}`);
-    });
+    }, 'tr');
     // Tuzla: Türk lirası döner, şilin sızmaz; masalar menüde (profilsiz kafe, bugünkü gibi)
     pages += await adim('tuzla', async () => {
       await page.getByRole('group', { name: 'Şube' }).getByRole('button', { name: /^Tuzla Köşk/ }).click();
@@ -639,7 +655,7 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       if (!metin.includes('₺')) problems.push(`Tuzla Türk lirasıyla yazmıyor: ${metin.slice(0, 160)}`);
       if (metin.includes('KES')) problems.push('Tuzla’da şilin kaldı');
       if (viewport === 'bilgisayar' && (await page.locator('a[href="/masalar"]').count()) === 0) problems.push('Tuzla’da menüde Masalar yok');
-    });
+    }, 'tr');
   } finally {
     await context.unroute('**/api/bootstrap', kenyaBoot);
   }

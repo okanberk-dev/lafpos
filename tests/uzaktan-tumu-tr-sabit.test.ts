@@ -180,4 +180,39 @@ describe('bütün şubeleri Türk lirasıyla çalışan hesapta "Tümü" değiş
     expect(existsSync(DOSYA), 'beklenen dosya yok: tests/fixtures/uzaktan-tumu-tr.golden.json (yalnız ASILPOS_GOLDEN=1 ile üretilir)').toBe(true);
     expect(metin).toBe(readFileSync(DOSYA, 'utf8'));
   });
+
+  it('AsilPOS Uzaktan\'ın dili (S-08): Kenya mağazası İngilizce açıldıktan sonra "Tümü" yine Türkçe, çizimi dosyayla aynı', async () => {
+    const beklenen = (JSON.parse(readFileSync(DOSYA, 'utf8')) as { eskiKurulum: { ekran: string } }).eskiKurulum.ekran;
+    const KENYA = '0a1b2c3d4e5f6a7b8c9d0e1f';
+    const KE_MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', ozellikler: ['barkod'] };
+    vi.stubEnv('VITE_ASILPOS_UZAKTAN', '1');
+    vi.resetModules();
+    const remote = await import('../src/lib/remote');
+    expect(remote.REMOTE).toBe(true);
+    const { acilisiTamamla } = await import('../src/lib/boot');
+    const { useDil } = await import('../src/lib/dil');
+    const acilis = { products: [], profil: KE_MAGAZA } as unknown as Parameters<typeof acilisiTamamla>[0];
+    const tumu = await oku('uzaktan/tumu');
+    const fark = await oku('kontrol/ayar-farki');
+    try {
+      // Uzaktan'ın "Tümü" paneli dil kurulmadan: dosyadakinin aynısı, yalnız Uzaktan'a özgü "kafeden son veri" satırı fazla
+      remote.chooseShop(TUMU);
+      const once = await ekran(tumu.govde, fark.govde);
+      expect(once.replace(/<span class="block text-warning-ink">Kafeden son veri [^<]*<\/span>/, '')).toBe(beklenen);
+      // Kenya mağazası seçili: ekran İngilizce (aynı panel o dilde çizilseydi farklı olurdu: deneme boş değil)
+      remote.chooseShop(KENYA);
+      await acilisiTamamla(acilis, KENYA);
+      expect(useDil.getState().dil).toBe('en');
+      expect(await ekran(tumu.govde, fark.govde)).not.toBe(once);
+      // "Tümü": açılış verisi mağazanın profilini taşısa da Türkçe; çizim bayt bayt öncekinin aynısı
+      remote.chooseShop(TUMU);
+      await acilisiTamamla(acilis, TUMU);
+      expect(useDil.getState().dil).toBe('tr');
+      expect(await ekran(tumu.govde, fark.govde)).toBe(once);
+    } finally {
+      remote.chooseShop(null);
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
 });

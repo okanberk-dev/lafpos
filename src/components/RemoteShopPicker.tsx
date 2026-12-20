@@ -4,6 +4,7 @@ import { useCallback, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { subeEtiketiOf, TUMU } from '@shared/uzaktan-sube';
 import { cn } from '@/lib/cn';
+import { uzaktanDiliniKur } from '@/lib/dil';
 import { chooseShop, isLatestShopSwitch, nextShopSwitch, REMOTE, reconcileShop, remoteTitle, SHOP_PARAM, setShopSwitching, shopIndependent, storedShop, useRemoteShops } from '@/lib/remote';
 
 /** Kabuğun ilk başlığı (index.html); tek şubede ve kasada değişmez */
@@ -27,6 +28,8 @@ export function useChooseShop() {
     (id: string | null) => {
       if (id === storedShop()) return;
       chooseShop(id);
+      // Dil yeni şubenin açılış verisiyle gelir (src/lib/dil.ts uzaktanDiliniKur): o gelene dek Türkçe
+      uzaktanDiliniKur(null, id);
       // Açılış verisi sıfırlanmaz (kabuk ve useBoot onsuz çizilemez): yeni şubeninki gelene dek ekran "Şube açılıyor"
       const seq = nextShopSwitch();
       const started = Date.now();

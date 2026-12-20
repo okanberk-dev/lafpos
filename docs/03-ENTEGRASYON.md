@@ -1263,6 +1263,10 @@ geçiş gününden önceki (ya da geçiş günü seçilmemişken gelen) gün **d
   olarak saklandı" ya da "12 Kasım lafmaliyet'te sayılıyor"; eşleşmeyen satır varsa "lafmaliyet'te eşleşmeyen N ürün"
   ve adları (lafmaliyet Ayarlar › AsilPOS (kasa) › Bağla ya da Ürünler › Site menüsü; kayıtlı günler yeniden
   gönderilmeden bağlanır). N = `lines - matched` (lafmaliyet en çok 50 ad gönderir; ikisi yoksa gelen adların sayısı).
+  Şube profilinin para birimi varsayılanınkinden başkaysa (Kenya) panel o şubenin satırlarını ürüne bağlamaz ve orada
+  Bağla yoktur: satır sakin bilgidir, "Asil yönetim panelinde ürüne bağlanmayan N ürün" ve "Bu şubede ürün bağlama yok:
+  satırlar panelin ürünlerine bağlanmaz, gün yine sayılır" der (20 Aralık 2026; `src/lib/lafmaliyet.ts` `unmatchedLine`).
+  Profili gelmeyen ve Türk lirası kasada metin aynı.
 - Giden kutusu sayıları: `pending` gönderilmemiş bütün günler, `failing` bunlardan denenip gidemeyenler (hata ya da
   kalıcı ret). Genel bakış'ın alarmı ve menü sayacı yalnız `failing`'i sayar; "Geçmiş günleri gönder"le kuyruğa yeni
   giren gün hata değildir, "N gün sırada" görünür (dakikada 20 gün gider).

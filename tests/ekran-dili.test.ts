@@ -15,7 +15,8 @@ import { type Harness, startApp } from './harness';
  * Ekranın varsayılan dili şube profilinden (KS04; KP-32/1, KP-32/9): cihazda dil seçimi yoksa ekran şubenin dilinde açılır.
  * Giriş ekranı oturumsuzdur, dili GET /auth/users yanıtının `dil` alanından öğrenir (alan yalnız şubenin dili Türkçe
  * değilse gider); girişten sonra açılış verisinin profilinden. Son bilinen şube dili cihazda ayrı anahtarda durur (seçim
- * sayılmaz): sunucuya ulaşılamayan açılış da o dilde. Cihazın kendi seçimi hep üstündür; AsilPOS Uzaktan Türkçe kalır.
+ * sayılmaz): sunucuya ulaşılamayan açılış da o dilde. Cihazın kendi seçimi hep üstündür; AsilPOS Uzaktan Türkçe açılır,
+ * dili seçili mağaza şubesinin açılış verisinden gelir (tests/uzaktan-dil.test.ts).
  * Profilsiz kasada (Tuzla, Marina) yanıt ve yerel depo bayt bayt aynı.
  *
  * Kabuğun metinleri (açılış ekranı, sunucuya bağlanılamadı, internet rozeti ve şeridi, güncelleme teklifi, kabuğun
@@ -141,11 +142,14 @@ describe('ekranın varsayılan dili şubeden; cihazın seçimi üstün', () => {
     expect(dilOku()).toBe('tr');
   });
 
-  it('AsilPOS Uzaktan Türkçe kalır: şube dili okunmaz ve yazılmaz', () => {
+  it('AsilPOS Uzaktan Türkçe açılır: cihazın seçimi ve kasanın şube dili okunmaz ve yazılmaz (dili uzaktanDiliniKur kurar)', () => {
     const kaynak = read('src/lib/dil.ts');
     expect(kaynak).toMatch(/export function dilOku\(\): Dil \{\n  if \(REMOTE\) return VARSAYILAN_DIL;/);
     expect(kaynak).toMatch(/export function varsayilanDil\(\): Dil \{\n  if \(REMOTE\) return VARSAYILAN_DIL;/);
     expect(kaynak).toMatch(/export function subeDiliniKur\([^)]*\): void \{\n  if \(REMOTE\) return;/);
+    // Uzaktan'ın dili yerel depoya yazmaz (tests/uzaktan-dil.test.ts davranışı sınar)
+    const uz = kaynak.slice(kaynak.indexOf('export function uzaktanDiliniKur'));
+    expect(uz.slice(0, uz.indexOf('\n}\n'))).not.toMatch(/writeLocalPref|removeLocalPref|setDil\(/);
     // Şube dili seçimi yazan setDil'i kullanmaz (seçim sayılmaz)
     const govde = kaynak.slice(kaynak.indexOf('export function subeDiliniKur'));
     expect(govde.slice(0, govde.indexOf('\n}\n'))).not.toMatch(/setDil\(|writeLocalPref\(DIL_PREF/);
@@ -194,7 +198,7 @@ describe('giriş ekranı ve açılış verisi şubenin dilini kurar', () => {
 
   it('açılış verisi profilin dilinden: para profiliyle aynı yerde, ürün listesinden önce', () => {
     const boot = read('src/lib/boot.ts');
-    expect(boot).toMatch(/paraProfiliniKur\(boot, sube\);\n  subeDiliniKur\(boot\.profil\?\.dil\);\n  if \(boot\.products\)/);
+    expect(boot).toMatch(/paraProfiliniKur\(boot, sube\);\n  subeDiliniKur\(boot\.profil\?\.dil\);\n  uzaktanDiliniKur\(boot\.profil, sube, oturum\);\n  if \(boot\.products\)/);
   });
 });
 
