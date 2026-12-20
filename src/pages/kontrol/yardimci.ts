@@ -3,14 +3,11 @@ import {
   type GecmisDurumu,
   GUN_SONU_OMRU_MS,
   IKIZ_DUZELTME_YALNIZ_SAHIP,
-  MENU_GECIS_YALNIZ_SAHIP,
   IKIZ_OTO_YALNIZ_SAHIP,
   ISTASYON_KASA_ESKI,
-  KASA_URUNU_YALNIZ_SAHIP,
   KOMUT_OMRU_MS,
   KONTROL_SURUM,
   komutOzeti,
-  OTOMATIK_GUN_SONU_YALNIZ_SAHIP,
   type KomutTuru,
   type KontrolDurumu,
   type KontrolGecmisi,
@@ -27,7 +24,7 @@ import {
 } from '@shared/kontrol';
 import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ISTASYON_NOTU, IKIZ_PLATFORM_NOTU, ikizOnayNedeni, type IkizPlani, type IkizSatiri, otoSecimi } from '@shared/menu-ikiz';
 import { type ParaBicimi, paraAyari, paraAyraclari, parseTL, VARSAYILAN_PARA } from '@shared/money';
-import { FIYAT_EN_AZ, GECIS_IZLEME_MS, type GecisDurumu, gecisDurumu, KOMUT_GECIS_ESKI, KOMUT_GECIS_HIZLI } from '@shared/panel-fiyat';
+import { FIYAT_EN_AZ, GECIS_IZLEME_MS, type GecisDurumu, gecisDurumu } from '@shared/panel-fiyat';
 import { basePosName, posNamesOf } from '@shared/pos-name';
 import { ALL_PERMISSIONS, type Permission, PERMISSION_GROUPS, ROLE_DEFAULTS, type Role, ROLES } from '@shared/permissions';
 import type { Ulke } from '@shared/profil';
@@ -37,7 +34,7 @@ import { cevir, type Degerler, type Dil, type DilAnahtari } from '@shared/dil';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO } from '@shared/types';
-import { satistaGorunur, siteMenuIdOf, siteUrunuDuzenlemeNotu, urunDuzenlemeYeri } from '@shared/urun-kaynagi';
+import { satistaGorunur, siteMenuIdOf, siteUrunuDuzenlemeNotu } from '@shared/urun-kaynagi';
 import { REMOTE_STALE_MS } from '../../lib/remote';
 
 /**

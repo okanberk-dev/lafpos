@@ -9,6 +9,7 @@ import ozet from '../api/demo-ozet.json';
 import type { KontrolPaneli } from '@shared/kontrol';
 import type { KontrolMenuPaneli, PanelKalem } from '@shared/panel-fiyat';
 import type { SubeProfili } from '@shared/profil';
+import type * as yardimci from '../src/pages/kontrol/yardimci';
 
 /**
  * AsilPOS Uzaktan'a özgü ekranlar şubenin dilinde (S-08, 2. dilim; docs/07-UZAKTAN-ERISIM.md). Türkçe aynılık: Uzaktan
@@ -90,10 +91,12 @@ function sorgular(p: KontrolPaneli, boot: Record<string, unknown>, coklu: boolea
 
 let KontrolPage: Bilesen;
 let pencereler: Record<string, Bilesen>;
+let islemNedeni: typeof yardimci.islemNedeni;
+let genelNeden: typeof yardimci.genelNeden;
 
-async function sayfa(sekme: string, cesit: string, o: { profil?: SubeProfili; coklu?: boolean } = {}) {
+async function sayfa(sekme: string, cesit: string, o: { profil?: SubeProfili; coklu?: boolean; boot?: Record<string, unknown> } = {}) {
   const p = panel(cesit);
-  const boot = o.profil ? { ...BOOT, profil: o.profil } : BOOT;
+  const boot = o.profil ? { ...(o.boot ?? BOOT), profil: o.profil } : BOOT;
   const qc = sorgular(p, boot, !!o.coklu);
   const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(MemoryRouter, { initialEntries: [`/uzaktan-yonetim?sekme=${sekme}`] }, createElement(KontrolPage))));
   qc.clear();
@@ -195,7 +198,9 @@ beforeAll(async () => {
     MenuKaynagiKarti: (await yukle<Record<string, Bilesen>>('../src/pages/kontrol/MenuKaynagiKarti')).MenuKaynagiKarti!,
     UzaktanYonetimKarti: (await yukle<Record<string, Bilesen>>('../src/pages/kontrol/UzaktanYonetimKarti')).UzaktanYonetimKarti!,
     SubelerYanYana: (await yukle<Record<string, Bilesen>>('../src/pages/kontrol/SubelerYanYana')).SubelerYanYana!,
+    SurumBolumu: (await yukle<Record<string, Bilesen>>('../src/pages/kontrol/SurumBolumu')).SurumBolumu!,
   };
+  ({ islemNedeni, genelNeden } = await yukle<typeof yardimci>('../src/pages/kontrol/yardimci'));
 }, 120_000);
 afterAll(() => {
   vi.useRealTimers();
@@ -214,5 +219,172 @@ describe('Türkçe aynılık (çevirmeden önceki kodla bayt bayt)', () => {
     const dosya = JSON.parse(readFileSync(DOSYA, 'utf8')) as Record<string, string>;
     expect(Object.keys(simdi)).toEqual(Object.keys(dosya));
     for (const [ad, html] of Object.entries(dosya)) expect(simdi[ad], ad).toBe(html);
+  });
+});
+
+// ─── İngilizce: Kenya mağazası (dil: en) ──────────────────────────────────────────────────────────────────────────
+
+const KE_MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod'] } as unknown as SubeProfili;
+const KE_VERGI = { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] };
+const TR_HARF = /[çğıöşüÇĞİÖŞÜ]/;
+/** Kenya mağazasının açılış verisi: siteye bağlı değil (site kapısı kafede ve Türkiye'de), menü panelden */
+const KE_BOOT = { ...BOOT, integrations: { ...(BOOT.integrations as Record<string, unknown>), laffogatoUrl: null, menuKipi: 'panel', anaSube: false } };
+
+/** Çizimin görünen metni ve ekran okuyucunun okuduğu öznitelikler (title, aria-label, placeholder) */
+function metinleri(html: string): string {
+  const oz = [...html.matchAll(/\s(?:title|aria-label|placeholder)="([^"]*)"/g)].map((m) => m[1]);
+  return `${html.replace(/<[^>]+>/g, ' ')} ${oz.join(' ')}`.replace(/&#x27;/g, '’').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+}
+
+/**
+ * Türkçe harfli sözcükler; veri (ürün, kategori, kişi adları; sunucunun yazdığı neden ve etiket) ve bilerek Türkçe kalan adlar
+ * (Geçmiş, Erişim ve Hesabım sekmeleri hesap ekranıdır, adları İngilizce cümlede de o sekmeyi gösterir) sayılmaz
+ */
+function turkceKalan(html: string, veri: string): string[] {
+  const izinli = new Set(['Geçmiş', 'Erişim', 'Hesabım']);
+  const sozcukler = metinleri(html).split(/[\s.,:;()“”"’'·/|→+–—…!?%]+/).filter((s) => TR_HARF.test(s));
+  return [...new Set(sozcukler.filter((s) => !izinli.has(s) && !veri.includes(s)))];
+}
+
+describe('İngilizce: Kenya mağazası seçiliyken Uzaktan yönetim şubenin dilinde', () => {
+  let ingilizce: (acik: boolean) => void;
+  beforeAll(async () => {
+    const { useDil } = await yukle<{ useDil: { getState: () => { setDil: (d: 'tr' | 'en') => void } } }>('../src/lib/dil');
+    const { etkinDiliKur } = await yukle<{ etkinDiliKur: (d: 'tr' | 'en') => void }>('../shared/dil/index');
+    ingilizce = (acik) => {
+      useDil.getState().setDil(acik ? 'en' : 'tr');
+      etkinDiliKur(acik ? 'en' : 'tr');
+    };
+  });
+  afterAll(() => ingilizce(false));
+
+  it('Menü ve Kasa sekmeleri, kartları ve pencereleri Türkçe söz bırakmaz (veri ve hesap sekmelerinin adları dışında)', async () => {
+    ingilizce(true);
+    try {
+      // Sürüm kartı bilerek Türkçe (sürüm seçimi Uzaktan'da ve Merkez'de Türkçe, KS34): kartın kendi çizimindeki sözler sayılmaz
+      const cesitler = ['cevrimici', 'ornek', 'izleyici', 'yonetici', 'kasaYok', 'eskiKasa', 'kapali', 'yeniKasa', 'cevrimdisi'];
+      const surumKarti = cesitler
+        .map((c) => panel(c))
+        .map((p) => pencere('SurumBolumu', { kap: 'kart', panel: p, neden: (tur: string) => islemNedeni(p, tur as never), genel: genelNeden(p), gonder: async () => ({}) }))
+        .map(metinleri);
+      const veri = JSON.stringify([BOOT, demoPanel(AN), SURUM, kasaUrunu, menu([kalem({})]), surumKarti]);
+      const out: Record<string, string> = {};
+      for (const sekme of ['menu', 'kasa']) {
+        for (const cesit of cesitler) out[`sayfa:${sekme}:${cesit}`] = await sayfa(sekme, cesit, { profil: KE_MAGAZA, boot: KE_BOOT });
+        out[`sayfa:${sekme}:coklu`] = await sayfa(sekme, 'cevrimici', { profil: KE_MAGAZA, boot: KE_BOOT, coklu: true });
+      }
+      const fiyatOrtak = { urun: { ad: 'Latte', fiyat: 19_500, fiyatL: 21_000 }, menu: menu([kalem({})]), duzenleyici: 'panel', siteBagli: false, kasaAcik: true, hedef: undefined, panelSube: 'tuzla', sahip: true, onClose: hic };
+      out['pencere:fiyat'] = pencere('FiyatPenceresi', { ...fiyatOrtak, kalem: kalem({ zamanli: true, bekleyen: [{ effectiveFrom: '2026-12-15T02:00:00Z', priceMinor: 21_000, priceMinorL: 0, kim: 'x' }] as never }) });
+      out['pencere:fiyat:kapali'] = pencere('FiyatPenceresi', { ...fiyatOrtak, kasaAcik: false, sahip: false, kalem: kalem({ kendi: false }) });
+      out['pencere:toplu'] = pencere('TopluPenceresi', {
+        urunler: [
+          { id: 'u1', ad: 'Latte', fiyat: 19_500, fiyatL: 21_000, kalem: kalem({}), yerel: false, engel: null },
+          { id: 'u2', ad: 'Espresso', fiyat: 11_000, fiyatL: null, kalem: null, yerel: true, engel: null },
+        ],
+        menu: menu([kalem({})]),
+        subeAdi: 'Nairobi',
+        hedef: undefined,
+        panelSube: 'tuzla',
+        sahip: false,
+        gonder: async () => undefined,
+        tazeYerel: async () => ({ fiyatlar: new Map(), bekleyen: new Set() }),
+        onClose: hic,
+      });
+      out['pencere:gorsel:panel'] = pencere('GorselPenceresi', { urun: { id: 'u1', ad: 'Latte', gorsel: null, extSource: 'panel' }, duzenleyici: 'panel', secenekler: [], panelAdresi: 'https://ladmin.laffogato.net/urunler/r184', neden: null, bekle: false, onClose: hic, onSave: hic });
+      out['pencere:gorsel:kasa'] = pencere('GorselPenceresi', { urun: { id: 'u1', ad: 'Latte', gorsel: 'https://laffogato.net/img/latte.webp', extSource: null }, duzenleyici: 'kasa', secenekler: [{ adres: 'https://laffogato.net/img/mocha.webp', ad: 'Mocha' }], panelAdresi: null, neden: null, bekle: false, onClose: hic, onSave: hic });
+      out['pencere:yerelFiyat'] = pencere('YerelFiyatPenceresi', { urun: kasaUrunu, sube: 'Nairobi', cevrimici: true, hizli: true, bekle: false, onClose: hic, onSave: hic });
+      out['pencere:yerelFiyat:cevrimdisi'] = pencere('YerelFiyatPenceresi', { urun: { ...kasaUrunu, fiyatL: null }, sube: undefined, cevrimici: false, hizli: false, bekle: false, onClose: hic, onSave: hic });
+      out['pencere:urunEkle'] = pencere('UrunEkle', { altYazi: '', open: true, onClose: hic, kategoriler: [{ id: 'k1', name: 'Espresso' }], vergi: KE_VERGI, mesgul: false, onSave: hic });
+      out['pencere:urunDuzenle'] = pencere('UrunDuzenlePenceresi', { urun: { ...kasaUrunu, vergiKodu: 'B', kdv: 16 }, kategoriler: [{ id: 'k1', name: 'Espresso', stationId: null }], istasyonlar: [{ id: 's1', name: 'Bar' }], vergi: KE_VERGI, cevrimici: false, hizli: false, bekle: false, onClose: hic, onSave: hic });
+      out['pencere:grupYeni'] = pencere('GrupPenceresi', { open: true, yeni: true, onClose: hic, gruplar: [], urunler: [{ id: 'u1', name: 'Latte', hidden: false }], mesgul: false, onYeni: hic, onEkle: hic });
+      out['pencere:grupEkle'] = pencere('GrupPenceresi', { open: true, yeni: false, onClose: hic, gruplar: [{ id: 'g1', name: 'Milk' }], urunler: [], mesgul: false, onYeni: hic, onEkle: hic });
+      out['kart:kapanis'] = pencere('KapanisKarti', { kapanis: { saat: '01:00', otomatik: true, otomatikSaat: 6 }, nedenler: { kapanis: null, otomatik: null }, gonder: async () => ({}), bekleyenVar: true });
+      out['kart:kapanis:kapali'] = pencere('KapanisKarti', { kapanis: { saat: null, otomatik: false, otomatikSaat: 6 }, nedenler: { kapanis: null, otomatik: null }, gonder: async () => ({}), bekleyenVar: false });
+      out['kart:acilis'] = pencere('AcilisKarti', { gun: { id: 'g', z: 128, acilis: 150_000, acan: 'Wanjiru' }, neden: null, gonder: async () => ({}) });
+      out['kart:acilis:gunYok'] = pencere('AcilisKarti', { gun: null, neden: null, gonder: async () => ({}) });
+      for (const kip of ['karma', 'panel'] as const) out[`kart:menuKaynagi:${kip}`] = pencere('MenuKaynagiKarti', { menu: { kip, istenen: kip === 'panel' ? 'panel' : null, kilit: kip === 'panel' }, nedenler: { dene: null, gec: null }, gonder: async () => ({}) });
+      out['kart:uzaktanYonetim'] = pencere('UzaktanYonetimKarti', {});
+      out['kart:subelerYanYana'] = pencere('SubelerYanYana', { subeler: [{ id: 'kasa-nairobi', ad: 'Nairobi', at: AN }, { id: 'kasa-mombasa', ad: 'Mombasa', at: AN }], ara: '' });
+
+      const kalan = Object.entries(out)
+        .map(([ad, html]) => [ad, turkceKalan(html, veri)] as const)
+        .filter(([, s]) => s.length);
+      expect(kalan).toEqual([]);
+      // Gerçekten İngilizce: sekme adları ve birkaç kart başlığı
+      expect(metinleri(out['sayfa:menu:cevrimici']!)).toContain('On sale and sold out');
+      expect(metinleri(out['sayfa:kasa:cevrimici']!)).toContain('End of day and update');
+      expect(metinleri(out['pencere:urunDuzenle']!)).toContain('Exempt · A');
+      expect(metinleri(out['kart:kapanis']!)).toContain('01:00 (night)');
+    } finally {
+      ingilizce(false);
+    }
+  });
+
+  it('hesap sekmeleri (Ekip, Roller, Erişim, Geçmiş, Hesabım) İngilizce şubede de Türkçe kalır', async () => {
+    ingilizce(true);
+    try {
+      const dosya = JSON.parse(readFileSync(DOSYA, 'utf8')) as Record<string, string>;
+      for (const sekme of ['ekip', 'roller', 'erisim', 'gecmis', 'hesap']) {
+        const en = await sayfa(sekme, 'cevrimici', { profil: KE_MAGAZA });
+        // Sekmenin içi (tabpanel) Türkçe çizimdekiyle aynı; çerçeve (başlık, sekme şeridi) şubenin dilinde
+        const ic = (h: string) => h.slice(h.indexOf('role="tabpanel"'));
+        expect(ic(en), sekme).toBe(ic(dosya[`sayfa:${sekme}:cevrimici`]!));
+      }
+    } finally {
+      ingilizce(false);
+    }
+  });
+});
+
+describe('Uzaktan yönetimin sözlüğü', () => {
+  it('Türkçe karşılıklar ortak sabitlerle aynı; İngilizcede Türkçe harf yok (hesap sekmelerinin adları dışında)', async () => {
+    const { cevir } = await import('@shared/dil');
+    const tr = (await import('@shared/dil/tr')).tr as Record<string, string>;
+    const en = (await import('@shared/dil/en')).en as Record<string, string>;
+    const pf = await import('@shared/panel-fiyat');
+    const ko = await import('@shared/kontrol');
+    const { MENU_GECIS_ADLARI } = await import('@shared/terimler');
+    const { ASIL_PANELI } = await import('@shared/urun-kaynagi');
+    const { PAYLASILAN_NOTU } = await yukle<typeof yardimci>('../src/pages/kontrol/yardimci');
+    const ayni: [string, string][] = [
+      ['kontrol.sure.hizli', pf.KOMUT_GECIS_HIZLI],
+      ['kontrol.sure.eski', pf.KOMUT_GECIS_ESKI],
+      ['kontrol.fiyat.kasaKapali', pf.KASA_KAPALI_METNI],
+      ['kontrol.fiyat.panelSuresi', pf.PANEL_GECIS_SURESI],
+      ['kontrol.fiyat.kaynakIpucu', pf.KAYNAK_IPUCU],
+      ['kontrol.fiyat.karsiligiYok', pf.PANELDE_KARSILIGI_YOK],
+      ['kontrol.menuAdi.dene', MENU_GECIS_ADLARI.dene],
+      ['kontrol.menuAdi.gec', MENU_GECIS_ADLARI.gec],
+      ['kontrol.menuAdi.geri', MENU_GECIS_ADLARI.geri],
+      ['kontrol.menuMetni.panelYeri', ASIL_PANELI],
+      ['kontrol.neden.kasaUrunuSahip', ko.KASA_URUNU_YALNIZ_SAHIP],
+      ['kontrol.kapanis.otomatikSahip', ko.OTOMATIK_GUN_SONU_YALNIZ_SAHIP],
+      ['kontrol.menuKaynagi.gecisSahip', ko.MENU_GECIS_YALNIZ_SAHIP],
+      ['kontrol.paylasilanNotu', PAYLASILAN_NOTU],
+    ];
+    for (const [anahtar, metin] of ayni) expect(tr[anahtar], anahtar).toBe(metin);
+
+    const izinli = new Set(['Geçmiş', 'Erişim']);
+    const anahtarlar = Object.keys(en).filter((k) => k.startsWith('kontrol.') || k.startsWith('uzaktan.'));
+    expect(anahtarlar.length).toBeGreaterThan(300);
+    for (const k of anahtarlar) {
+      expect(tr[k], k).toBeTypeOf('string');
+      const kalan = (en[k].match(/[\p{L}’']+/gu) ?? []).filter((s) => /[çğıöşüÇĞİÖŞÜ]/.test(s) && !izinli.has(s));
+      expect(kalan, `${k}: ${en[k]}`).toEqual([]);
+    }
+
+    // Sayfa başlığı: "Tümü" her dilde bugünkü Türkçe; mağazada şubenin dilinde, Türkçede bugünkü metin
+    const { remoteTitle } = await import('../src/lib/remote');
+    const enT = (k: Parameters<typeof cevir>[1], d?: Parameters<typeof cevir>[2]) => cevir('en', k, d);
+    const trT = (k: Parameters<typeof cevir>[1], d?: Parameters<typeof cevir>[2]) => cevir('tr', k, d);
+    const sube = { id: 'ke01', ad: 'Westlands' } as never;
+    expect(remoteTitle(true, true, null, enT)).toBe('Tümü · AsilPOS Uzaktan');
+    expect(remoteTitle(true, false, sube, trT)).toBe('Westlands · AsilPOS Uzaktan');
+    expect(remoteTitle(true, false, null, trT)).toBe('Şube · AsilPOS Uzaktan');
+    expect(remoteTitle(true, false, sube, enT)).toBe('Westlands · AsilPOS Remote');
+    expect(remoteTitle(false, false, sube, enT)).toBeNull();
+    expect(tr['uzaktan.acilis.kurulum']).toBe('Kafeye bağlanılıyor');
+    expect(tr['uzaktan.acilis.veri']).toBe('Kafenin son durumu alınıyor');
+    expect(tr['uzaktan.cikis']).toBe('Çıkış');
   });
 });
