@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { type Ceviri, useT } from '@/lib/dil';
 import { fold } from '@/lib/shell';
 import { useProfil } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
@@ -23,10 +24,8 @@ type Oge = { ad: string; fiyat: string };
 
 /** Kasa ürünü bu sayıdan çoksa listenin üstünde arama */
 const ARAMA_ESIGI = 8;
-/** Bekleyen değişikliği olan kasa ürününde Düzenle kapalı: nedeni satırda yazılır (telefonda ipucu görünmez) */
-const DUZENLE_BEKLIYOR = 'Gönderilen değişiklik kasaya ulaşınca ya da Geri al ile vazgeçince yeniden düzenlenir';
-/** Geri al başka satırla paylaşılan isteği iptal etmez (yardimci.ts paylasilanIsler): bu ürün için ters istek gönderir */
-const PAYLASILAN_GERI_AL = 'Aynı adlı başka ürün var: Geri al bekleyen isteği iptal etmez, bu ürün için geri alma isteği gönderir';
+/** Vergi kodu seçeneğinin etiketi (shared/vergi.ts `vergiKoduSecenekleri`'nin etiketi; Türkçede aynı) */
+const kodEtiketi = (x: { kod: string; oran: number; muaf: boolean }, t: Ceviri) => (x.muaf ? t('kontrol.duzen.muafKod', { kod: x.kod }) : t('kontrol.duzen.oranKod', { oran: x.oran, kod: x.kod }));
 /**
  * Satıştan kaldırılmış kasa ürünü (`urun.kaldir`): sitede olmayan, gizli ve satışa kapalı. Hizmet ürünü sayılmaz: gizli
  * hizmet ürünü (saatlik oda ücreti) bilerek gizlidir, uzaktan geri konmaz
@@ -72,6 +71,11 @@ export function MenuDuzeni({
   paylasilan: Set<string>;
 }) {
   const boot = useBoot();
+  const t = useT();
+  /** Bekleyen değişikliği olan kasa ürününde Düzenle kapalı: nedeni satırda yazılır (telefonda ipucu görünmez) */
+  const DUZENLE_BEKLIYOR = t('kontrol.duzen.bekliyor');
+  /** Geri al başka satırla paylaşılan isteği iptal etmez (yardimci.ts paylasilanIsler): bu ürün için ters istek gönderir */
+  const PAYLASILAN_GERI_AL = t('kontrol.duzen.paylasilanGeriAl');
   const [pencere, setPencere] = useState<Pencere>(null);
   const [mesgul, setMesgul] = useState(false);
   const [duzenlenen, setDuzenlenen] = useState<KasaUrunu | null>(null);
@@ -82,7 +86,7 @@ export function MenuDuzeni({
   const kategoriler = useMemo(() => [...boot.categories].sort((a, b) => a.sort - b.sort), [boot.categories]);
   const kasaUrunu = useMemo(() => kasaUrunleri(boot), [boot]);
   // Kasa siteye bağlı mı (kasanın özetindeki açılış verisi; DS-2, U-4): bağlı değilse metinde site, uygulama ve web yok
-  const metin = uzaktanMenuMetinleri(boot.integrations);
+  const metin = uzaktanMenuMetinleri(boot.integrations, t);
   const bekleyenUrun = useMemo(() => kasaUrunuIsleri(bekleyenler, kasaUrunu), [bekleyenler, kasaUrunu]);
   const bekleyenGizli = useMemo(() => gizliUrunIsleri(bekleyenler, boot.products.filter((p) => p.hidden).map((p) => ({ id: p.id, ad: p.name }))), [bekleyenler, boot.products]);
   const [geriAlinan, setGeriAlinan] = useState<string | null>(null);
@@ -124,9 +128,9 @@ export function MenuDuzeni({
 
   const kaldir = async (u: KasaUrunu) => {
     const ok = await confirmDialog({
-      title: `${u.ad} satıştan kaldırılsın mı`,
-      body: `Kasanın satış ekranından kalkar; silinmez. Geçmiş satışlar ve raporlar değişmez; ${u.hizmet ? 'hizmet ürünü kasada Yönetim › Ürünler’den geri açılır' : 'bu kartta Kasada gizli › Geri koy ile geri gelir'}. ${gecisMetni(cevrimici, hizli)}`,
-      confirmLabel: 'Satıştan kaldır',
+      title: t('kontrol.duzen.kaldirOnay', { ad: u.ad }),
+      body: t('kontrol.duzen.kaldirMetni', { geri: u.hizmet ? t('kontrol.duzen.hizmetGeri') : t('kontrol.duzen.gizliGeri'), gecis: gecisMetni(cevrimici, hizli, t) }),
+      confirmLabel: t('kontrol.duzen.kaldir'),
     });
     if (!ok) return;
     setKaldirilan(u.id);
@@ -162,9 +166,9 @@ export function MenuDuzeni({
     try {
       const gecmeyen = karar.iptal.length ? await geriAl(karar.iptal) : [];
       const kalan = [...gecmeyen, ...karar.ters];
-      if (!kalan.length) toast.info(`Geri alındı: ${ad} için istek kasaya gitmeyecek`);
-      else if (await ters(kalan)) toast.warn(gecmeyen.length ? 'Kasa ilk isteği almıştı; geri alma da gönderildi' : 'Geri alma isteği gönderildi; ilk istek kuyrukta kalır, kasa ikisini sırayla uygular');
-      else toast.warn(gecmeyen.length ? 'Kasa değişikliği almıştı: geri almak için ürünü yeniden düzenleyin' : 'Düzenleme kuyrukta kaldı: Geçmiş’ten iptal edin ya da ürünü yeniden düzenleyin');
+      if (!kalan.length) toast.info(t('kontrol.duzen.geriAlindi', { ad }));
+      else if (await ters(kalan)) toast.warn(gecmeyen.length ? t('kontrol.duzen.ilkIstek') : t('kontrol.duzen.tersGonderildi'));
+      else toast.warn(gecmeyen.length ? t('kontrol.duzen.degisiklikAlinmis') : t('kontrol.duzen.kuyruktaKaldi'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -193,36 +197,36 @@ export function MenuDuzeni({
   };
   const geriKoyNeden = neden('urun.gorunum') ?? neden('urun.satis');
   const kasaGeriAl = (u: KasaUrunu, isler: KontrolGecmisi[]) =>
-    geriAlKarari(panel, isler, { paylasilan, tersVar: (k) => k.tur === 'urun.kaldir', tersNeden: geriKoyNeden, tersGitti: tersGitti(isler, u.id, u.ad, true) });
+    geriAlKarari(panel, isler, { paylasilan, tersVar: (k) => k.tur === 'urun.kaldir', tersNeden: geriKoyNeden, tersGitti: tersGitti(isler, u.id, u.ad, true) }, t);
   const gizliGeriAl = (p: { id: string; name: string }, isler: KontrolGecmisi[]) =>
-    geriAlKarari(panel, isler, { paylasilan, tersVar: () => true, tersNeden: geriKoyNeden, tersGitti: tersGitti(isler, p.id, p.name, false) });
+    geriAlKarari(panel, isler, { paylasilan, tersVar: () => true, tersNeden: geriKoyNeden, tersGitti: tersGitti(isler, p.id, p.name, false) }, t);
   /** Bekleyen satırın notu: Geri al ne yapar (kapalıysa nedeni), kasa çevrimdışıysa süresi */
   const geriAlNotu = (isler: KontrolGecmisi[], karar: GeriAlKarari<KontrolGecmisi>, acik: string) =>
-    bekleyenNotu(isler.at(-1)!.at, cevrimici, karar.kilit ? `Geri al kapalı: ${karar.kilit}` : isler.some((k) => paylasilan.has(k.id)) ? PAYLASILAN_GERI_AL : acik);
+    bekleyenNotu(isler.at(-1)!.at, cevrimici, karar.kilit ? t('kontrol.duzen.geriAlKapali', { neden: karar.kilit }) : isler.some((k) => paylasilan.has(k.id)) ? PAYLASILAN_GERI_AL : acik, t);
 
   // Kartın üstündeki neden (ürün ekleme kapalı) satırlarda yinelenmez; yalnız bu işleme özgü olan (kasa sürümü) yazılır
   const satirNedeni = [duzenleNeden, kaldirNeden].find((n) => n && n !== kapali);
   const gizliNeden = [neden('urun.gorunum'), neden('urun.satis')].find((n) => n && n !== kapali);
 
   return (
-    <Card title="Menüyü düzenle" subtitle={`Kasaya uzaktan ürün ve seçenek ekleyin, kasada açılmış ürünün adını ve fiyatını değiştirin; istek bir sonraki nabızda (en geç 5 dk) uygulanır.${metin.kaynak ? ` ${metin.kaynak}` : ''}`}>
+    <Card title={t('kontrol.duzen.baslik')} subtitle={`${t('kontrol.duzen.altBaslik')}${metin.kaynak ? ` ${metin.kaynak}` : ''}`}>
       {kapali && <p className={`border-b border-[var(--admin-divider)] px-5 py-2.5 ${NEDEN}`}>{kapali}</p>}
       <div className="flex flex-wrap gap-2 px-5 py-4 max-sm:[&>*]:grow">
         <Button icon={<PackagePlus className="size-4" />} disabled={!!kapali} onClick={() => setPencere('urun')}>
-          Ürün ekle
+          {t('kontrol.duzen.urunEkle')}
         </Button>
         <Button icon={<ListPlus className="size-4" />} disabled={!!kapali} onClick={() => setPencere('grup')}>
-          Seçenek grubu ekle
+          {t('kontrol.duzen.grupEkle')}
         </Button>
         <Button icon={<Plus className="size-4" />} disabled={!!kapali || !gruplar.length} onClick={() => setPencere('oge')}>
-          Gruba seçenek ekle
+          {t('kontrol.duzen.grubaEkle')}
         </Button>
-        {!kapali && !gruplar.length && <p className={cn('basis-full', NEDEN)}>Gruba seçenek eklemek için önce seçenek grubu ekleyin</p>}
+        {!kapali && !gruplar.length && <p className={cn('basis-full', NEDEN)}>{t('kontrol.duzen.onceGrup')}</p>}
       </div>
       <section aria-labelledby="kasa-urunleri" className="border-t border-[var(--admin-divider)]">
         <h4 id="kasa-urunleri" className="flex items-center gap-2 bg-surface-2 px-5 py-1.5 text-[13px] font-semibold text-ink">
           <Store aria-hidden="true" className="size-3.5 text-muted" />
-          Yalnız kasada satılanlar ({kasaUrunu.length})
+          {t('kontrol.duzen.yalnizKasada', { n: kasaUrunu.length })}
         </h4>
         <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NOT)}>
           {metin.liste}
@@ -230,7 +234,7 @@ export function MenuDuzeni({
         {satirNedeni && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{satirNedeni}</p>}
         {kasaUrunu.length > ARAMA_ESIGI && (
           <div className="border-b border-[var(--admin-divider)] px-5 py-3">
-            <SearchInput value={q} onChange={setQ} label="Kasa ürünü ara" placeholder="Kasa ürünü ara" />
+            <SearchInput value={q} onChange={setQ} label={t('kontrol.duzen.kasaUrunuAra')} placeholder={t('kontrol.duzen.kasaUrunuAra')} />
           </div>
         )}
         {kasaUrunu.length === 0 ? (
@@ -238,7 +242,7 @@ export function MenuDuzeni({
             {metin.bos}
           </p>
         ) : gorunenKasaUrunu.length === 0 ? (
-          <p className={cn('px-5 py-3', NOT)}>“{q.trim()}” ile eşleşen kasa ürünü yok</p>
+          <p className={cn('px-5 py-3', NOT)}>{t('kontrol.duzen.eslesenYok', { q: q.trim() })}</p>
         ) : (
           <ul>
             {gorunenKasaUrunu.map((u) => {
@@ -251,16 +255,16 @@ export function MenuDuzeni({
                   <div className="min-w-0 flex-[1_1_12rem]">
                     <span className="block truncate font-medium">{u.ad}</span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                      <span className="tabular text-muted">{joinMeta([u.fiyatL == null ? tlShort(u.fiyat) : `M ${tlShort(u.fiyat)} · L ${tlShort(u.fiyatL)}`, u.kategori, u.vergiKodu ? `KDV %${u.kdv} · ${u.vergiKodu}` : `KDV %${u.kdv}`])}</span>
-                      {!u.satista && <span className="font-semibold text-[var(--admin-danger-ink)]">Tükendi</span>}
+                      <span className="tabular text-muted">{joinMeta([u.fiyatL == null ? tlShort(u.fiyat) : `M ${tlShort(u.fiyat)} · L ${tlShort(u.fiyatL)}`, u.kategori, u.vergiKodu ? t('kontrol.duzen.kdvKod', { oran: u.kdv, kod: u.vergiKodu }) : t('kontrol.duzen.kdv', { oran: u.kdv })])}</span>
+                      {!u.satista && <span className="font-semibold text-[var(--admin-danger-ink)]">{t('kontrol.menu.tukendi')}</span>}
                       {bekliyor && <BekliyorRozeti />}
-                      {uygulandi && <span className="font-medium text-[var(--admin-success)]">Uygulandı; liste birazdan yenilenir</span>}
+                      {uygulandi && <span className="font-medium text-[var(--admin-success)]">{t('kontrol.duzen.uygulandi')}</span>}
                     </span>
-                    {isler && geri && <span className={cn('mt-0.5 block', NEDEN)}>{geriAlNotu(isler, geri, `Geri al ile vazgeçebilirsiniz. ${DUZENLE_BEKLIYOR}`)}</span>}
+                    {isler && geri && <span className={cn('mt-0.5 block', NEDEN)}>{geriAlNotu(isler, geri, t('kontrol.duzen.vazgecBekliyor', { bekliyor: DUZENLE_BEKLIYOR }))}</span>}
                   </div>
                   <div className="flex gap-2">
-                    <Button size="sm" icon={<Pencil className="size-4" />} disabled={!!duzenleNeden || bekliyor || kaldirilan === u.id} title={duzenleNeden ?? (bekliyor ? DUZENLE_BEKLIYOR : undefined)} onClick={() => setDuzenlenen(u)} aria-label={`Düzenle: ${u.ad}`}>
-                      Düzenle
+                    <Button size="sm" icon={<Pencil className="size-4" />} disabled={!!duzenleNeden || bekliyor || kaldirilan === u.id} title={duzenleNeden ?? (bekliyor ? DUZENLE_BEKLIYOR : undefined)} onClick={() => setDuzenlenen(u)} aria-label={t('kontrol.duzen.duzenleAria', { ad: u.ad })}>
+                      {t('kontrol.menu.duzenle')}
                     </Button>
                     {geri ? (
                       // Bekleyen düzenleme ya da kaldırma: aynı yerde geri alınır (son niyet; Geçmiş'e gitmek gerekmez).
@@ -273,9 +277,9 @@ export function MenuDuzeni({
                         disabled={!!geri.kilit}
                         title={geri.kilit ?? undefined}
                         onClick={() => void geriAlVe(u.id, geri, u.ad, (g) => kaldirmaTersi({ id: u.id, name: u.ad }, g, u.satista))}
-                        aria-label={`Geri al: ${u.ad}`}
+                        aria-label={t('kontrol.geriAlAria', { ad: u.ad })}
                       >
-                        Geri al
+                        {t('kontrol.geriAl')}
                       </Button>
                     ) : (
                       <Button
@@ -286,9 +290,9 @@ export function MenuDuzeni({
                         disabled={!!kaldirNeden}
                         title={kaldirNeden ?? undefined}
                         onClick={() => void kaldir(u)}
-                        aria-label={`Kaldır: ${u.ad}`}
+                        aria-label={t('kontrol.duzen.kaldirAria', { ad: u.ad })}
                       >
-                        Kaldır
+                        {t('kontrol.duzen.kaldirKisa')}
                       </Button>
                     )}
                   </div>
@@ -299,10 +303,10 @@ export function MenuDuzeni({
         )}
       </section>
       {gizli.length > 0 && (
-        <section aria-label="Kasada gizli ürünler" className="border-t border-[var(--admin-divider)]">
+        <section aria-label={t('kontrol.duzen.gizliUrunler')} className="border-t border-[var(--admin-divider)]">
           <h4 className="flex items-center gap-2 bg-surface-2 px-5 py-1.5 text-[13px] font-semibold text-ink">
             <EyeOff aria-hidden="true" className="size-3.5 text-muted" />
-            Kasada gizli ({gizli.length})
+            {t('kontrol.duzen.gizli', { n: gizli.length })}
           </h4>
           {gizliNeden && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{gizliNeden}</p>}
           <ul className="divide-y divide-[var(--admin-divider)]">
@@ -320,7 +324,7 @@ export function MenuDuzeni({
                         <span className="min-w-0 truncate font-medium">{p.name}</span>
                         <BekliyorRozeti isler={isler.map((komut) => ({ komut, hedef: { anahtar: `urun:${p.id}` } }))} />
                       </span>
-                      <span className={cn('mt-0.5 block', NEDEN)}>{geriAlNotu(isler, geri, 'Geri al ile vazgeçebilirsiniz')}</span>
+                      <span className={cn('mt-0.5 block', NEDEN)}>{geriAlNotu(isler, geri, t('kontrol.duzen.vazgecebilirsiniz'))}</span>
                     </span>
                     <Button
                       size="sm"
@@ -330,9 +334,9 @@ export function MenuDuzeni({
                       disabled={!!geri.kilit}
                       title={geri.kilit ?? undefined}
                       onClick={() => void geriAlVe(p.id, geri, p.name, (g) => gostermeTersi(p, g))}
-                      aria-label={`Geri al: ${p.name}`}
+                      aria-label={t('kontrol.geriAlAria', { ad: p.name })}
                     >
-                      Geri al
+                      {t('kontrol.geriAl')}
                     </Button>
                   </li>
                 );
@@ -342,19 +346,19 @@ export function MenuDuzeni({
                 <li key={p.id} className="flex min-h-14 items-center gap-3 px-5 py-2">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{p.name}</span>
-                    <span className="block text-xs text-muted">Satıştan kaldırıldı</span>
+                    <span className="block text-xs text-muted">{t('kontrol.duzen.kaldirildi')}</span>
                   </span>
                   <span className="tabular text-sm text-muted">{tl(p.price)}</span>
-                  <Button size="sm" variant="ghost" disabled={mesgul || !!neden('urun.gorunum') || !!neden('urun.satis')} onClick={() => void geriKoy(p)} aria-label={`Satışa geri koy: ${p.name}`}>
-                    Geri koy
+                  <Button size="sm" variant="ghost" disabled={mesgul || !!neden('urun.gorunum') || !!neden('urun.satis')} onClick={() => void geriKoy(p)} aria-label={t('kontrol.duzen.geriKoyAria', { ad: p.name })}>
+                    {t('kontrol.duzen.geriKoy')}
                   </Button>
                 </li>
               ) : (
                 <li key={p.id} className="flex min-h-14 items-center gap-3 px-5 py-2">
                   <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
                   <span className="tabular text-sm text-muted">{tl(p.price)}</span>
-                  <Button size="sm" variant="ghost" disabled={mesgul || !!neden('urun.gorunum')} onClick={() => void gonderVe({ tur: 'urun.gorunum', veri: { id: p.id, gorunur: true }, ad: p.name }, `${p.name} kasada yeniden görünecek`)}>
-                    Göster
+                  <Button size="sm" variant="ghost" disabled={mesgul || !!neden('urun.gorunum')} onClick={() => void gonderVe({ tur: 'urun.gorunum', veri: { id: p.id, gorunur: true }, ad: p.name }, t('kontrol.duzen.gorunecek', { ad: p.name }))}>
+                    {t('kontrol.duzen.goster')}
                   </Button>
                 </li>
               );
@@ -362,7 +366,7 @@ export function MenuDuzeni({
           </ul>
         </section>
       )}
-      <UrunEkle altYazi={metin.ekle} open={pencere === 'urun'} onClose={() => setPencere(null)} kategoriler={kategoriler} vergi={vergi} mesgul={mesgul} onSave={(veri) => void gonderVe({ tur: 'urun.ekle', veri, ad: veri.ad }, `${veri.ad} kasaya eklenecek`)} />
+      <UrunEkle altYazi={metin.ekle} open={pencere === 'urun'} onClose={() => setPencere(null)} kategoriler={kategoriler} vergi={vergi} mesgul={mesgul} onSave={(veri) => void gonderVe({ tur: 'urun.ekle', veri, ad: veri.ad }, t('kontrol.duzen.eklenecek', { ad: veri.ad }))} />
       {duzenlenen && (
         <UrunDuzenlePenceresi
           key={duzenlenen.id}
@@ -384,8 +388,8 @@ export function MenuDuzeni({
         gruplar={gruplar}
         urunler={boot.products.filter((p) => !p.isService)}
         mesgul={mesgul}
-        onYeni={(veri) => void gonderVe({ tur: 'secenek.grubu', veri }, `"${veri.ad}" grubu kasaya eklenecek`)}
-        onEkle={(veri, ad) => void gonderVe({ tur: 'secenek.duzenle', veri }, `${ad} grubuna ekleme kasaya gidecek`)}
+        onYeni={(veri) => void gonderVe({ tur: 'secenek.grubu', veri }, t('kontrol.duzen.grupEklenecek', { ad: veri.ad }))}
+        onEkle={(veri, ad) => void gonderVe({ tur: 'secenek.duzenle', veri }, t('kontrol.duzen.grubaGidecek', { ad }))}
       />
     </Card>
   );
@@ -410,6 +414,7 @@ export function UrunEkle({
   mesgul: boolean;
   onSave: (v: { ad: string; kategori: string; fiyat: number; kdv: number; gruplar: string[]; kod?: string }) => void;
 }) {
+  const t = useT();
   const [ad, setAd] = useState('');
   const [kategori, setKategori] = useState('');
   const [fiyat, setFiyat] = useState('');
@@ -422,9 +427,9 @@ export function UrunEkle({
   const [hata, setHata] = useState<string | null>(null);
   const kaydet = () => {
     const k = parseTL(fiyat);
-    if (!ad.trim()) return setHata('Ürün adını yazın');
-    if (!kategori) return setHata('Kategori seçin');
-    if (k == null || k <= 0) return setHata('Fiyatı yazın (ör. 250)');
+    if (!ad.trim()) return setHata(t('kontrol.duzen.adYazin'));
+    if (!kategori) return setHata(t('kontrol.duzen.kategoriSecin'));
+    if (k == null || k <= 0) return setHata(t('kontrol.duzen.fiyatYazin'));
     setHata(null);
     onSave(secilen ? { ad: ad.trim(), kategori, fiyat: k, kdv: secilen.oran, gruplar: [], kod: secilen.kod } : { ad: ad.trim(), kategori, fiyat: k, kdv: Number(kdv), gruplar: [] });
   };
@@ -432,24 +437,24 @@ export function UrunEkle({
     <Modal
       open={open}
       onClose={onClose}
-      title="Ürün ekle"
+      title={t('kontrol.duzen.urunEkle')}
       subtitle={altYazi}
       footer={
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:justify-end">
-          <Button onClick={onClose}>Vazgeç</Button>
+          <Button onClick={onClose}>{t('ui.vazgec')}</Button>
           <Button variant="primary" loading={mesgul} onClick={kaydet}>
-            Kasaya ekle
+            {t('kontrol.duzen.kasayaEkle')}
           </Button>
         </div>
       }
     >
       <div className="space-y-3 p-5">
-        <Field label="Ürün adı">
-          <Input value={ad} onChange={(e) => setAd(e.target.value)} maxLength={80} placeholder="Ör. Meyveli Cup" />
+        <Field label={t('kontrol.duzen.urunAdi')}>
+          <Input value={ad} onChange={(e) => setAd(e.target.value)} maxLength={80} placeholder={t('kontrol.duzen.urunAdiOrnek')} />
         </Field>
-        <Field label="Kategori">
+        <Field label={t('kontrol.duzen.kategori')}>
           <Select value={kategori} onChange={(e) => setKategori(e.target.value)}>
-            <option value="">Seçin</option>
+            <option value="">{t('kontrol.duzen.secin')}</option>
             {kategoriler.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -458,24 +463,24 @@ export function UrunEkle({
           </Select>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label={`Fiyat (${paraSimgesi()})`}>
+          <Field label={t('kontrol.duzen.fiyat', { simge: paraSimgesi() })}>
             <Input value={fiyat} onChange={(e) => setFiyat(e.target.value)} inputMode="decimal" placeholder="250" />
           </Field>
           {kodlar ? (
-            <Field label="KDV (vergi kodu)">
+            <Field label={t('kontrol.duzen.kdvKoduAlan')}>
               <Select value={secilen?.kod ?? ''} onChange={(e) => setKod(e.target.value)}>
                 {kodlar.map((x) => (
                   <option key={x.kod} value={x.kod}>
-                    {x.etiket}
+                    {kodEtiketi(x, t)}
                   </option>
                 ))}
               </Select>
             </Field>
           ) : (
-            <Field label="KDV">
+            <Field label={t('kontrol.duzen.kdvAlan')}>
               <Select value={kdv} onChange={(e) => setKdv(e.target.value)}>
                 {TR_KDV_ORANLARI.uzaktanSecenek.map((r) => (
-                  <option key={r} value={String(r)}>{`%${r}`}</option>
+                  <option key={r} value={String(r)}>{t('kontrol.duzen.oran', { oran: r })}</option>
                 ))}
               </Select>
             </Field>
@@ -516,6 +521,7 @@ export function UrunDuzenlePenceresi({
   onSave: (veri: UrunDuzenle) => void;
 }) {
   const formId = useId();
+  const t = useT();
   // Satış adının büyük harfi seçili kasanın ülkesiyle (boy uyarısı; "Tümü"de ve profilsiz kasada Türkiye)
   const ulke = useProfil()?.ulke;
   const [ad, setAd] = useState(urun.ad);
@@ -534,34 +540,34 @@ export function UrunDuzenlePenceresi({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (bekle) return;
-    const r = urunDuzenlemesi(urun, { ad, kategori, fiyat, fiyatL, kdv, ...(istasyonlar ? { istasyon } : {}), ...(kodlar ? { kod } : {}) });
+    const r = urunDuzenlemesi(urun, { ad, kategori, fiyat, fiyatL, kdv, ...(istasyonlar ? { istasyon } : {}), ...(kodlar ? { kod } : {}) }, t);
     setAlanHatasi(r.hata);
     if (r.hata) return setHata(null);
-    if (!r.veri) return setHata('Değişiklik yok');
+    if (!r.veri) return setHata(t('kontrol.duzen.degisiklikYok'));
     setHata(null);
     // Büyük boy eklenip kaldırılınca paneldeki satış adı değişir: gönderilmeden önce söylenir, onay istenir
-    const uyari = boyUyarisi(urun, r.veri, ulke);
-    if (uyari && !(await confirmDialog({ title: 'Paneldeki satış adı değişecek', body: uyari, confirmLabel: 'Yine de gönder', tone: 'primary' }))) return;
+    const uyari = boyUyarisi(urun, r.veri, ulke, t);
+    if (uyari && !(await confirmDialog({ title: t('kontrol.duzen.satisAdiOnay'), body: uyari, confirmLabel: t('kontrol.duzen.yineDeGonder'), tone: 'primary' }))) return;
     onSave(r.veri);
   };
   const alanin = (alan: 'ad' | 'fiyat' | 'fiyatL') => (alanHatasi?.alan === alan ? alanHatasi.metin : null);
   // Kategorinin yeri seçilen kategoriye göre ("Kategorinin yeri (Bar)")
   const katYeri = kategoriler.find((c) => c.id === kategori)?.stationId ?? null;
-  const katYeriAdi = katYeri ? (istasyonlar?.find((x) => x.id === katYeri)?.name ?? 'bilinmeyen yer') : 'hazırlık yeri yok';
+  const katYeriAdi = katYeri ? (istasyonlar?.find((x) => x.id === katYeri)?.name ?? t('kontrol.duzen.bilinmeyenYer')) : t('kontrol.duzen.hazirlikYok');
   return (
-    <Modal open onClose={onClose} title="Ürünü düzenle" subtitle={`${urun.ad} · yalnız bu kasada satılır`} footer={<FormAlti formId={formId} bekle={bekle} etiket="Kasaya gönder" onClose={onClose} />}>
+    <Modal open onClose={onClose} title={t('kontrol.duzen.urunuDuzenle')} subtitle={t('kontrol.duzen.yalnizBuKasada', { ad: urun.ad })} footer={<FormAlti formId={formId} bekle={bekle} etiket={t('kontrol.kasayaGonder')} onClose={onClose} />}>
       <form id={formId} onSubmit={(e) => void submit(e)} noValidate className="px-5 py-4 sm:px-6">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Ürün adı" required error={alanin('ad')} className="sm:col-span-2">
+          <Field label={t('kontrol.duzen.urunAdi')} required error={alanin('ad')} className="sm:col-span-2">
             <Input value={ad} maxLength={80} onChange={(e) => setAd(e.target.value)} />
           </Field>
-          <Field label={`Fiyat (${paraSimgesi()})`} required error={alanin('fiyat')}>
+          <Field label={t('kontrol.duzen.fiyat', { simge: paraSimgesi() })} required error={alanin('fiyat')}>
             <Input value={fiyat} onChange={(e) => setFiyat(e.target.value)} inputMode="decimal" placeholder="250" />
           </Field>
-          <Field label={`L fiyatı (${paraSimgesi()})`} hint="boşsa tek boy" error={alanin('fiyatL')}>
-            <Input value={fiyatL} onChange={(e) => setFiyatL(e.target.value)} inputMode="decimal" placeholder="Tek boy" />
+          <Field label={t('kontrol.duzen.lFiyati', { simge: paraSimgesi() })} hint={t('kontrol.duzen.bossaTekBoy')} error={alanin('fiyatL')}>
+            <Input value={fiyatL} onChange={(e) => setFiyatL(e.target.value)} inputMode="decimal" placeholder={t('kontrol.duzen.tekBoy')} />
           </Field>
-          <Field label="Kategori">
+          <Field label={t('kontrol.duzen.kategori')}>
             <Select value={kategori} onChange={(e) => setKategori(e.target.value)}>
               {!kategoriler.some((c) => c.id === urun.kategoriId) && <option value={urun.kategoriId}>{urun.kategori}</option>}
               {kategoriler.map((c) => (
@@ -572,7 +578,7 @@ export function UrunDuzenlePenceresi({
             </Select>
           </Field>
           {kodlar ? (
-            <Field label="KDV (vergi kodu)" hint="fiyata dahil">
+            <Field label={t('kontrol.duzen.kdvKoduAlan')} hint={t('kontrol.duzen.fiyataDahil')}>
               <Select
                 value={kod}
                 onChange={(e) => {
@@ -580,29 +586,29 @@ export function UrunDuzenlePenceresi({
                   setKdv(kodlar.find((x) => x.kod === e.target.value)?.oran ?? urun.kdv);
                 }}
               >
-                {!ilkKod && <option value="">%{urun.kdv}</option>}
+                {!ilkKod && <option value="">{t('kontrol.duzen.oran', { oran: urun.kdv })}</option>}
                 {kodlar.map((x) => (
                   <option key={x.kod} value={x.kod}>
-                    {x.etiket}
+                    {kodEtiketi(x, t)}
                   </option>
                 ))}
               </Select>
             </Field>
           ) : (
-            <Field label="KDV" hint="fiyata dahil">
+            <Field label={t('kontrol.duzen.kdvAlan')} hint={t('kontrol.duzen.fiyataDahil')}>
               <Select value={String(kdv)} onChange={(e) => setKdv(Number(e.target.value))}>
-                {!TR_KDV_ORANLARI.uzaktan.includes(urun.kdv) && <option value={String(urun.kdv)}>%{urun.kdv}</option>}
+                {!TR_KDV_ORANLARI.uzaktan.includes(urun.kdv) && <option value={String(urun.kdv)}>{t('kontrol.duzen.oran', { oran: urun.kdv })}</option>}
                 {TR_KDV_ORANLARI.uzaktanSecenek.map((r) => (
-                  <option key={r} value={String(r)}>{`%${r}`}</option>
+                  <option key={r} value={String(r)}>{t('kontrol.duzen.oran', { oran: r })}</option>
                 ))}
               </Select>
             </Field>
           )}
           {istasyonlar && (
-            <Field label="Sipariş fişinin yeri" hint="istasyon" className="sm:col-span-2">
+            <Field label={t('kontrol.duzen.fisYeri')} hint={t('kontrol.duzen.istasyon')} className="sm:col-span-2">
               <Select value={istasyon} onChange={(e) => setIstasyon(e.target.value)}>
-                <option value="">Kategorinin yeri ({katYeriAdi})</option>
-                {urun.istasyonId && !istasyonlar.some((x) => x.id === urun.istasyonId) && <option value={urun.istasyonId}>Bilinmeyen yer</option>}
+                <option value="">{t('kontrol.duzen.kategorininYeri', { yer: katYeriAdi })}</option>
+                {urun.istasyonId && !istasyonlar.some((x) => x.id === urun.istasyonId) && <option value={urun.istasyonId}>{t('kontrol.duzen.bilinmeyenYerB')}</option>}
                 {istasyonlar.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name}
@@ -612,7 +618,7 @@ export function UrunDuzenlePenceresi({
             </Field>
           )}
         </div>
-        <p className={cn('mt-4', NOT)}>{gecisMetni(cevrimici, hizli)}. Açık adisyondaki ürün eklendiği fiyatla kalır; yeni fiyat bundan sonra eklenene geçer</p>
+        <p className={cn('mt-4', NOT)}>{t('kontrol.duzen.acikAdisyon', { gecis: gecisMetni(cevrimici, hizli, t) })}</p>
         <FormHatasi hata={hata} />
       </form>
     </Modal>
@@ -638,6 +644,7 @@ export function GrupPenceresi({
   onYeni: (v: { ad: string; zorunlu: boolean; ogeler: { ad: string; fiyat: number; varsayilan: boolean }[]; urunler: string[] }) => void;
   onEkle: (v: { grup: string; ogeler: { ad: string; fiyat: number }[]; urunler: string[] }, ad: string) => void;
 }) {
+  const t = useT();
   const [ad, setAd] = useState('');
   const [grup, setGrup] = useState('');
   const [ogeler, setOgeler] = useState<Oge[]>([{ ad: '', fiyat: '' }]);
@@ -649,44 +656,44 @@ export function GrupPenceresi({
   const kaydet = () => {
     const dolu = ogeler.filter((o) => o.ad.trim());
     const cevrilmis = dolu.map((o) => ({ ad: o.ad.trim(), fiyat: o.fiyat.trim() ? parseTL(o.fiyat) : 0 }));
-    if (cevrilmis.some((o) => o.fiyat == null || o.fiyat < 0)) return setHata('Fiyatları sayı olarak yazın (ör. 50); ücretsizse boş bırakın');
+    if (cevrilmis.some((o) => o.fiyat == null || o.fiyat < 0)) return setHata(t('kontrol.duzen.fiyatlariSayi'));
     const temiz = cevrilmis as { ad: string; fiyat: number }[];
     if (yeni) {
-      if (!ad.trim()) return setHata('Grup adını yazın');
-      if (!temiz.length) return setHata('En az bir seçenek yazın');
+      if (!ad.trim()) return setHata(t('kontrol.duzen.grupAdiYazin'));
+      if (!temiz.length) return setHata(t('kontrol.duzen.enAzSecenek'));
       setHata(null);
       return onYeni({ ad: ad.trim(), zorunlu: false, ogeler: temiz.map((o, i) => ({ ...o, varsayilan: i === 0 })), urunler: [...secili] });
     }
-    if (!grup) return setHata('Grup seçin');
-    if (!temiz.length && !secili.size) return setHata('Seçenek ya da ürün ekleyin');
+    if (!grup) return setHata(t('kontrol.duzen.grupSecin'));
+    if (!temiz.length && !secili.size) return setHata(t('kontrol.duzen.secenekYaDaUrun'));
     setHata(null);
-    onEkle({ grup, ogeler: temiz, urunler: [...secili] }, gruplar.find((g) => g.id === grup)?.name ?? 'Seçilen');
+    onEkle({ grup, ogeler: temiz, urunler: [...secili] }, gruplar.find((g) => g.id === grup)?.name ?? t('kontrol.duzen.secilen'));
   };
   return (
     <Modal
       open={open}
       onClose={onClose}
       size="lg"
-      title={yeni ? 'Seçenek grubu ekle' : 'Gruba seçenek ekle'}
-      subtitle={yeni ? 'Tek seçimli grup (ör. Latte çeşidi); ilk seçenek varsayılan gelir' : 'Var olan seçenekler ve bağlı ürünler olduğu gibi kalır; yalnız eklenir'}
+      title={yeni ? t('kontrol.duzen.grupEkle') : t('kontrol.duzen.grubaEkle')}
+      subtitle={yeni ? t('kontrol.duzen.grupAlt') : t('kontrol.duzen.grubaAlt')}
       footer={
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:justify-end">
-          <Button onClick={onClose}>Vazgeç</Button>
+          <Button onClick={onClose}>{t('ui.vazgec')}</Button>
           <Button variant="primary" loading={mesgul} onClick={kaydet}>
-            Kasaya gönder
+            {t('kontrol.kasayaGonder')}
           </Button>
         </div>
       }
     >
       <div className="space-y-4 p-5">
         {yeni ? (
-          <Field label="Grup adı">
-            <Input value={ad} onChange={(e) => setAd(e.target.value)} maxLength={40} placeholder="Ör. Latte çeşidi" />
+          <Field label={t('kontrol.duzen.grupAdi')}>
+            <Input value={ad} onChange={(e) => setAd(e.target.value)} maxLength={40} placeholder={t('kontrol.duzen.grupAdiOrnek')} />
           </Field>
         ) : (
-          <Field label="Grup">
+          <Field label={t('kontrol.duzen.grup')}>
             <Select value={grup} onChange={(e) => setGrup(e.target.value)}>
-              <option value="">Seçin</option>
+              <option value="">{t('kontrol.duzen.secin')}</option>
               {gruplar.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
@@ -696,21 +703,21 @@ export function GrupPenceresi({
           </Field>
         )}
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-medium text-ink">{`Seçenekler (ad ve ek fiyat ${paraSimgesi()})`}</legend>
+          <legend className="mb-1 text-sm font-medium text-ink">{t('kontrol.duzen.seceneklerAlan', { simge: paraSimgesi() })}</legend>
           {ogeler.map((o, i) => (
             <div key={i} className="flex gap-2">
-              <Input aria-label={`Seçenek ${i + 1} adı`} value={o.ad} onChange={(e) => setOgeler((l) => l.map((x, j) => (j === i ? { ...x, ad: e.target.value } : x)))} maxLength={40} placeholder={i === 0 && yeni ? 'Ör. Klasik' : 'Ör. Spanish Latte'} className="min-w-0 flex-1" />
-              <Input aria-label={`Seçenek ${i + 1} ek fiyatı`} value={o.fiyat} onChange={(e) => setOgeler((l) => l.map((x, j) => (j === i ? { ...x, fiyat: e.target.value } : x)))} inputMode="decimal" placeholder="0" className="w-24" />
-              <Button variant="ghost" aria-label={`Seçenek ${i + 1} sil`} icon={<Trash2 className="size-4" />} disabled={ogeler.length === 1} onClick={() => setOgeler((l) => l.filter((_, j) => j !== i))} />
+              <Input aria-label={t('kontrol.duzen.secenekAdi', { n: i + 1 })} value={o.ad} onChange={(e) => setOgeler((l) => l.map((x, j) => (j === i ? { ...x, ad: e.target.value } : x)))} maxLength={40} placeholder={i === 0 && yeni ? t('kontrol.duzen.ornekKlasik') : t('kontrol.duzen.ornekSpanish')} className="min-w-0 flex-1" />
+              <Input aria-label={t('kontrol.duzen.secenekFiyati', { n: i + 1 })} value={o.fiyat} onChange={(e) => setOgeler((l) => l.map((x, j) => (j === i ? { ...x, fiyat: e.target.value } : x)))} inputMode="decimal" placeholder="0" className="w-24" />
+              <Button variant="ghost" aria-label={t('kontrol.duzen.secenekSil', { n: i + 1 })} icon={<Trash2 className="size-4" />} disabled={ogeler.length === 1} onClick={() => setOgeler((l) => l.filter((_, j) => j !== i))} />
             </div>
           ))}
           <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} disabled={ogeler.length >= 30} onClick={() => setOgeler((l) => [...l, { ad: '', fiyat: '' }])}>
-            Seçenek ekle
+            {t('kontrol.duzen.secenekEkle')}
           </Button>
         </fieldset>
         <fieldset>
-          <legend className="mb-1 text-sm font-medium text-ink">Bağlanacak ürünler ({secili.size})</legend>
-          <SearchInput value={q} onChange={setQ} label="Ürün ara" placeholder="Ürün ara" wrapperClassName="mb-2" />
+          <legend className="mb-1 text-sm font-medium text-ink">{t('kontrol.duzen.baglanacak', { n: secili.size })}</legend>
+          <SearchInput value={q} onChange={setQ} label={t('kontrol.duzen.urunAra')} placeholder={t('kontrol.duzen.urunAra')} wrapperClassName="mb-2" />
           <ul className="max-h-64 divide-y divide-[var(--admin-divider)] overflow-y-auto rounded-[var(--r-tile)] border border-[var(--admin-border)]">
             {liste.map((u) => (
               <li key={u.id}>
