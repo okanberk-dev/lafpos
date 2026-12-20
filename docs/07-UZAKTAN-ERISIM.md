@@ -468,7 +468,8 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       ("Tümü" paneli Kenya mağazası açıldıktan sonra da: `tests/uzaktan-tumu-tr-sabit.test.ts`). Cihazın dil seçimi
       Uzaktan'da yoktur (kabuğun dil satırı gizli; aynı adreste açılan demonun seçimi taşınmaz) ve kasanın son bilinen şube
       dili okunmaz, yerel depoya dil yazılmaz. Kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün
-      listesi, Genel bakış; KS25-KS28, KS36) Kenya mağazası seçiliyken kendiliğinden İngilizcedir. Henüz Türkçe:
+      listesi, Genel bakış; KS25-KS28, KS36) Kenya mağazası seçiliyken kendiliğinden İngilizcedir. Yönetim kartının
+      dibindeki "Patron paneline dön" bağlantısının İngilizcesi 240 px kartta kırpılıyordu, "Back to dashboard" oldu. Henüz Türkçe:
       Uzaktan'a özgü ekranlar (Uzaktan yönetim sekmeleri, şube şeridi, açılış aşamaları, sayfa başlığı, "Çıkış"; 2. dilim)
       ve CSV başlıkları (3. dilim). Hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Asistan) şubeye ait
       olmadığından bilerek Türkçe kalır. Bulut ucu, göç ve profil seviyesi değişmedi; kasa güncellemesi gerekmez.
