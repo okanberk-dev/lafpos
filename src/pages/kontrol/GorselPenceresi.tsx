@@ -2,7 +2,6 @@ import { ExternalLink, ImageOff } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { komutDogrula, type UrunGorsel } from '@shared/kontrol';
 import { type Duzenleyici } from '@shared/panel-fiyat';
-import { urunGorseliYeri } from '@shared/urun-kaynagi';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -81,7 +80,7 @@ export function GorselPenceresi({
           <Kucuk adres={simdiki} ad={urun.ad} buyuk />
           <div className="min-w-0">
             {/* Siteden gelen ürün yalnız kafede (site kapısı): o cümle Türkçe; panelden gelenin cümlesi şubenin dilinde */}
-            <p className="text-sm text-ink">{urun.extSource === 'panel' ? t('kontrol.gorsel.panelde') : `Bu ürünün görseli ${urunGorseliYeri(urun.extSource)} değişir; kasa oradan alır.`}</p>
+            <p className="text-sm text-ink">{urun.extSource === 'panel' ? t('kontrol.gorsel.panelde') : t('kontrol.gorsel.sitede', { yer: t('urunler.yer.site') })}</p>
             {panelAdresi && urun.extSource === 'panel' && (
               <a href={panelAdresi} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl px-1 text-sm font-medium text-ink underline underline-offset-4">
                 <ExternalLink aria-hidden="true" className="size-4" />

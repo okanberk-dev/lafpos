@@ -363,6 +363,14 @@ describe('Uzaktan yönetimin sözlüğü', () => {
       ['kontrol.paylasilanNotu', PAYLASILAN_NOTU],
     ];
     for (const [anahtar, metin] of ayni) expect(tr[anahtar], anahtar).toBe(metin);
+    // Siteye bağlı kasanın Menüyü düzenle metinleri: Türkçesi ortak yardımcının metni, İngilizcesi Türkçesiz
+    const { siteUrunuDuzenlemeNotu } = await import('@shared/urun-kaynagi');
+    const { uzaktanMenuMetinleri } = await yukle<typeof yardimci>('../src/pages/kontrol/yardimci');
+    for (const menuKipi of ['karma', 'panel', undefined] as const) {
+      expect(uzaktanMenuMetinleri({ laffogatoUrl: 'https://laffogato.net', menuKipi }).kaynak).toBe(siteUrunuDuzenlemeNotu(menuKipi));
+      const ing = uzaktanMenuMetinleri({ laffogatoUrl: 'https://laffogato.net', menuKipi }, (k, d) => cevir('en', k, d));
+      expect(Object.values(ing).join(' ')).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
+    }
 
     const izinli = new Set(['Geçmiş', 'Erişim']);
     const anahtarlar = Object.keys(en).filter((k) => k.startsWith('kontrol.') || k.startsWith('uzaktan.'));

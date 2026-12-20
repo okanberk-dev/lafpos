@@ -34,7 +34,7 @@ import { cevir, type Degerler, type Dil, type DilAnahtari } from '@shared/dil';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO } from '@shared/types';
-import { satistaGorunur, siteMenuIdOf, siteUrunuDuzenlemeNotu } from '@shared/urun-kaynagi';
+import { satistaGorunur, siteMenuIdOf } from '@shared/urun-kaynagi';
 import { REMOTE_STALE_MS } from '../../lib/remote';
 
 /**
@@ -987,18 +987,20 @@ export function donusKasaAdi(dukkan: string | null | undefined, surum: string | 
 export function uzaktanMenuMetinleri(integrations: Pick<BootstrapDTO['integrations'], 'laffogatoUrl' | 'menuKipi'>, t: Ceviri = TR): { site: boolean; kaynak: string; liste: string; bos: string; ekle: string } {
   const site = !!integrations.laffogatoUrl;
   const kip = integrations.menuKipi;
+  const panel = kip === 'panel' || kip === 'karma';
+  // Metinler ekranın dilinde; Türkçesi ortak yardımcıların metni (`siteUrunuDuzenlemeNotu`, `urunDuzenlemeYeri`:
+  // "laffogato.net'in panelinde", "Asil yönetim panelinde (Ürünler)"; tests/uzaktan-dil-ekranlar.test.ts)
   if (site) {
+    const yer = panel ? t('urunler.yer.ikisi', { site: t('urunler.yer.site'), panel: t('urunler.yer.panel') }) : t('urunler.yer.site');
+    const ana = t('kontrol.menuMetni.siteKaynak', { yer });
     return {
       site,
-      kaynak: siteUrunuDuzenlemeNotu(kip),
-      liste: 'Uygulamada ve webde görünmeyen, kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Siteden gelen ürünün fiyatı yukarıdaki listede satırındaki Düzenle düğmesiyle değişir (Asil yönetim paneline yazılır); adı ve KDV’si yukarıda yazılı yerde',
-      bos: 'Kasada yalnız siteden gelen ürünler var. Yalnız kasada satılacak ürünü (karaoke, etkinlik ücreti) Ürün ekle ile açın',
-      ekle: 'Yalnız bu kasada satılır; uygulamada ve webde görünmez. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir',
+      kaynak: panel ? t('kontrol.menuMetni.siteKaynakPanel', { ana, panel: t('urunler.yer.panel') }) : ana,
+      liste: t('kontrol.menuMetni.siteListe'),
+      bos: t('kontrol.menuMetni.siteBos'),
+      ekle: t('kontrol.menuMetni.siteEkle'),
     };
   }
-  // Siteye bağlı kasa (yukarıda) yalnız kafede: metinleri Türkçe. Siteye bağlı olmayan kasanın metinleri ekranın dilinde;
-  // panelin yeri (`urunDuzenlemeYeri('panel')`: "Asil yönetim panelinde (Ürünler)") sözlükte aynı metin
-  const panel = kip === 'panel' || kip === 'karma';
   return {
     site,
     kaynak: panel ? t('kontrol.menuMetni.kaynak', { yer: t('kontrol.menuMetni.panelYeri') }) : '',
