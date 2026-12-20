@@ -18,6 +18,7 @@ import {
   type UyeRolu,
   uyeYapabilir,
 } from '../shared/kontrol';
+import { tr as TR_SOZLUK } from '../shared/dil/tr';
 import { ALL_PERMISSIONS, PERMISSION_GROUPS, type Permission, ROLE_DEFAULTS, ROLES } from '../shared/permissions';
 import { PROFIL_EK_YETKILERI } from '../shared/profil-ekranlari';
 import type { BootstrapDTO } from '../shared/types';
@@ -224,11 +225,12 @@ describe('rol kapısı (düğme kapanır, nedeni yazılır)', () => {
     // Sekme şubenin adını alır (KontrolPage'in kasa kartındaki etiketi) ve ortak Sürüm bölümüne verir; bölüm onaya verir
     // (Merkez'in dükkân penceresi de aynı bölümü dükkânın adıyla kullanır)
     const sekme = readFileSync(join(__dirname, '../src/pages/kontrol/KasaSekmesi.tsx'), 'utf8');
-    expect(sekme).toMatch(/<SurumBolumu kap="kart" [^>]*dukkan=\{dukkan\}/);
+    expect(sekme).toMatch(/<SurumBolumu kap="kart" .*dukkan=\{dukkan\} \/>/);
     const bolum = readFileSync(join(__dirname, '../src/pages/kontrol/SurumBolumu.tsx'), 'utf8');
     expect(bolum).toMatch(/const kasaAdi = \(\) => donusKasaAdi\(dukkan,/);
-    expect(bolum).toMatch(/donusOnayi\(s, kasaAdi\(\)\)/);
-    expect(bolum).toMatch(/kalmaOnayi\(s, kasaAdi\(\)\)/);
+    // Sürüm onayları Uzaktan'da da Türkçe (KS34)
+    expect(bolum).toMatch(/donusOnayi\(s, kasaAdi\(\), 'tr'\)/);
+    expect(bolum).toMatch(/kalmaOnayi\(s, kasaAdi\(\), 'tr'\)/);
     expect(readFileSync(join(__dirname, '../src/pages/kontrol/KontrolPage.tsx'), 'utf8')).toMatch(/geriAl, dukkan \}/);
   });
   it('arayüz bulutun kuralından gevşek değil: açık düğme her zaman uyeYapabilir', () => {
@@ -615,13 +617,13 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
     const ekran = read('src/pages/kontrol/MenuDuzeni.tsx');
     expect(ekran).toContain('const kasaUrunu = useMemo(() => kasaUrunleri(boot), [boot]);');
     // Metinler kasanın site bağına göre (DS-2, U-4): src/pages/kontrol/yardimci.ts uzaktanMenuMetinleri
-    expect(ekran).toContain('const metin = uzaktanMenuMetinleri(boot.integrations);');
+    expect(ekran).toContain('const metin = uzaktanMenuMetinleri(boot.integrations, t);');
     expect(uzaktanMenuMetinleri({ laffogatoUrl: 'https://laffogato.net', menuKipi: undefined }).liste).toContain('Siteden gelen ürünün fiyatı yukarıdaki listede satırındaki Düzenle düğmesiyle değişir');
     // Gizli hizmet ürünü (saatlik oda ücreti) Kasada gizli'de görünmez, geri konmaz
     expect(ekran).toContain('const gizli = boot.products.filter((p) => p.hidden && !p.isService);');
     expect(ekran).toMatch(/const kaldirildiMi = .*!p\.isService;/);
     // Büyük boy değişince gönderilmeden önce onay istenir (satış adı seçili kasanın ülkesinin büyük harfiyle, KP-11/4)
-    expect(ekran).toMatch(/const uyari = boyUyarisi\(urun, r\.veri, ulke\);\s+if \(uyari && !\(await confirmDialog\(/);
+    expect(ekran).toMatch(/const uyari = boyUyarisi\(urun, r\.veri, ulke, t\);\s+if \(uyari && !\(await confirmDialog\(/);
     expect(ekran).toContain("gonder({ tur: 'urun.duzenle', veri, ad })");
     expect(ekran).toContain("gonder({ tur: 'urun.kaldir', veri: { id: u.id }, ad: u.ad })");
     // Kaldırılan ürünün geri dönüşü tek düğme: görünür yap, sonra satışa aç (kasa sırayla uygular)
@@ -633,10 +635,11 @@ describe('kasa ürünü: düzenle ve kaldır', () => {
     // Üçüncüsü dalga 2'nin toplu %'si: kasada açılmış ürün aynı kapıdan (engeli `yerelNeden`), sonuç pencerede (sessiz)
     expect(satis.match(/'urun\.duzenle'/g)).toHaveLength(3);
     expect(satis).toContain("await gonder({ tur: 'urun.duzenle', veri, ad }, { sessiz: true });");
-    expect(satis).toMatch(/engel: yerel && !kasaUrunu\.has\(u\.id\) \? 'Bu ürünün fiyatı burada değişmez' : f\.neden/);
+    expect(satis).toMatch(/engel: yerel && !kasaUrunu\.has\(u\.id\) \? t\('kontrol\.menu\.buradaDegismez'\) : f\.neden/);
+    expect(TR_SOZLUK['kontrol.menu.buradaDegismez']).toBe('Bu ürünün fiyatı burada değişmez');
     expect(satis).toContain("const yerelNeden = neden('urun.duzenle');");
     expect(satis).toContain("await gonder({ tur: 'urun.duzenle', veri, ad });");
-    expect(read('src/pages/kontrol/YerelFiyatPenceresi.tsx')).toContain('const r = yerelFiyatDuzenlemesi(urun, { fiyat: m, fiyatL: l });');
+    expect(read('src/pages/kontrol/YerelFiyatPenceresi.tsx')).toContain('const r = yerelFiyatDuzenlemesi(urun, { fiyat: m, fiyatL: l }, t);');
   });
 });
 
@@ -711,7 +714,7 @@ describe('komut gönderimi', () => {
   });
   it('gün sonu sekmesi sıraya alındığını ikinci kez duyurmaz (gonder duyurur)', () => {
     const kasa = read('src/pages/kontrol/KasaSekmesi.tsx');
-    expect(kasa).toContain('gunSonuNedeni(panel, now)');
+    expect(kasa).toContain('gunSonuNedeni(panel, now, t)');
     expect(kasa).not.toMatch(/toast\.ok\(/);
   });
 });
@@ -762,26 +765,32 @@ describe('ekran bağlantıları', () => {
     for (const { f, text } of kaynaklar) {
       for (const satir of text.split('\n')) {
         const m = satir.match(/disabled=\{([^}]*)\}/);
-        if (m && /\bbekliyor\b/.test(m[1]!)) bekleyenKilidi.push(`${f}: ${satir.match(/aria-label=\{`([^:`]+)/)?.[1] ?? satir.trim()}`);
+        if (m && /\bbekliyor\b/.test(m[1]!)) bekleyenKilidi.push(`${f}: ${(([, a, b]) => a ?? b)(satir.match(/aria-label=\{(?:`([^:`]+)|t\('([^']+)')/) ?? []) ?? satir.trim()}`);
       }
       for (const m of text.matchAll(/disabled=\{([^}]*)\}/g)) expect(m[1], f).not.toMatch(/d\.bekliyor/);
       expect(text, f).not.toContain('iptal Geçmiş’te');
     }
-    expect(bekleyenKilidi).toEqual(['src/pages/kontrol/MenuDuzeni.tsx: Düzenle']);
+    // Uzaktan yönetim şubenin dilinde (S-08 2. dilim): düğmenin adı sözlükte, Türkçesi bugünkü "Düzenle: {ad}"
+    expect(bekleyenKilidi).toEqual(['src/pages/kontrol/MenuDuzeni.tsx: kontrol.duzen.duzenleAria']);
+    expect(TR_SOZLUK['kontrol.duzen.duzenleAria']).toBe('Düzenle: {ad}');
     const menu = read('src/pages/kontrol/MenuSekmesi.tsx');
     expect(menu).toContain('niyetKilidi(urunNeden');
     expect(menu).toContain('niyetKilidi(secenekNeden');
     const duzen = read('src/pages/kontrol/MenuDuzeni.tsx');
     expect(duzen).toContain('Geri al');
-    expect(duzen).toContain('`Geri al ile vazgeçebilirsiniz. ${DUZENLE_BEKLIYOR}`');
-    expect(duzen).toContain('Gruba seçenek eklemek için önce seçenek grubu ekleyin');
+    expect(duzen).toContain("t('kontrol.duzen.vazgecBekliyor', { bekliyor: DUZENLE_BEKLIYOR })");
+    expect(TR_SOZLUK['kontrol.duzen.vazgecBekliyor']).toBe('Geri al ile vazgeçebilirsiniz. {bekliyor}');
+    expect(duzen).toContain("t('kontrol.duzen.onceGrup')");
+    expect(TR_SOZLUK['kontrol.duzen.onceGrup']).toBe('Gruba seçenek eklemek için önce seçenek grubu ekleyin');
     const kasa = read('src/pages/kontrol/KasaSekmesi.tsx');
-    expect(kasa).toContain('Kasada gün kapalı: alınacak gün sonu yok');
+    expect(kasa).toContain("t('kontrol.gunSonu.yok')");
+    expect(TR_SOZLUK['kontrol.gunSonu.yok']).toContain('Kasada gün kapalı: alınacak gün sonu yok');
     expect(kasa).toContain('Değiştirmek için aşağıdan başka bir mod seçin');
     // Bozuk cümle düzeldi (kasa bir işlem aldıktan sonra 10 dakika boyunca her dakika bakar: server/sync/merkez.ts)
     const sayfa = read('src/pages/kontrol/KontrolPage.tsx');
-    expect(sayfa).not.toContain('dakika dakikada');
-    expect(sayfa).toContain('kasa bir işlem aldıktan sonraki 10 dakika boyunca her dakika yeniden bakar');
+    expect(sayfa).toContain("t('kontrol.kart.notCevrimici')");
+    expect(TR_SOZLUK['kontrol.kart.notCevrimici']).not.toContain('dakika dakikada');
+    expect(TR_SOZLUK['kontrol.kart.notCevrimici']).toContain('kasa bir işlem aldıktan sonraki 10 dakika boyunca her dakika yeniden bakar');
   });
   it('PIN ve gizli değer günlüğe ve tarayıcı depolamasına yazılmaz; renk yalnız belirteçten', () => {
     for (const { f, text } of kaynaklar) {
