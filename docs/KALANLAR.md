@@ -11,6 +11,19 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 Son güncelleme: 16 Aralık 2026 (Kenya mağaza zinciri #368 ile birleşti; kalanlar 16 Aralık planının dalgalarına
 bağlandı; sahibin 16 Aralık yetkisiyle seçilen öneriler yazıldı).
 
+## 20 Aralık 2026 notu (bu bölüm §0'dan yenidir)
+
+- **Main ve kanal:** 0.80.0 (20 Aralık 2026): S-08'in 1. dilimi (`s08-uzaktan-dil-altyapi`: Uzaktan'ın ekran dili seçili
+  mağaza şubesinden) ve `pos-gerekceli-artiklar` (başka para birimli kasada eşleşmeyen ürünler satırı) tek squash ile
+  girdi. Öncesinde 19–20 Aralık gecesi: KS37 (0.78.2), KS38 (0.78.3), numune nedeni (0.79.0).
+- **Dalda bekleyen:** `s08-uzaktan-dil-ekranlar` (S-08'in 2. dilimi: Uzaktan'a özgü ekranlar; yazıldı, bağımsız incelemesi
+  yarım; inceleme ve düzeltme bitmeden birleşmez; birleştirmeden önce dala ana dal alınır).
+- **Başlanmadı:** `kasa-kalanlar-belge` (bu dosyanın §0'ının bugüne çekilmesi) ve panelin 20 Aralık keşfinden kasaya düşen
+  altı dilim (`denetim-kaydi-tarih`, `borclu-musteriler`, `fiyat-sor`, `kapanan-gunler-arasi-arama`,
+  `stok-suzgec-ve-disa-aktar`, `tahsilat-fisi-ve-ekstre`); sıra ve kurallar panelin `KALANLAR.md` §0'ında.
+- **CI:** Actions kilitli; "denetim" işinin adımları (`typecheck`, `test`, `build`, `e2e`) birleştirmeden önce yerelde
+  koşulur. "windows" işi yerelde koşulamaz.
+
 ## 0. Şu anki durum (16 Aralık 2026)
 
 - **Main ve kanal:** 0.66.1 (16 Aralık 2026, #368: Kenya mağaza kasasının yedi dilimi, 0.62.0 … 0.66.1, tek
