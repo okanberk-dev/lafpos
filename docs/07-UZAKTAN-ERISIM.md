@@ -463,7 +463,8 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       hesapta kasanın kendisi) ekran o şubenin profil dilindedir (`bootstrap.profil.dil`; src/lib/dil.ts
       `uzaktanDiliniKur`). Dil para biçimiyle aynı noktada, açılış verisi her gelişinde kurulur (src/lib/boot.ts
       `acilisiTamamla`) ve aynı yarış korumasıyla: geç dönen önceki şubenin yanıtı yeni şubenin dilini ezmez. Şube
-      değişince ekran yeni şubenin açılış verisi gelene dek Türkçedir; oturum kapanınca da Türkçeye döner. "Tümü", kafe
+      değişince ekran yeni şubenin açılış verisi gelene dek Türkçedir; oturum kapanınca da Türkçeye döner (kapanmadan önce
+      giden açılış isteğinin geç yanıtı da dili yeniden kurmaz: oturumun sırası istek anında tutulur). "Tümü", kafe
       şubesi (Kenya kafesi dahil), profilsiz şube (Tuzla, Marina) ve dili Türkçe mağaza Türkçe kalır, çizim bayt bayt aynı
       ("Tümü" paneli Kenya mağazası açıldıktan sonra da: `tests/uzaktan-tumu-tr-sabit.test.ts`). Cihazın dil seçimi
       Uzaktan'da yoktur (kabuğun dil satırı gizli; aynı adreste açılan demonun seçimi taşınmaz) ve kasanın son bilinen şube
@@ -471,8 +472,14 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       listesi, Genel bakış; KS25-KS28, KS36) Kenya mağazası seçiliyken kendiliğinden İngilizcedir. Yönetim kartının
       dibindeki "Patron paneline dön" bağlantısının İngilizcesi 240 px kartta kırpılıyordu, "Back to dashboard" oldu. Henüz Türkçe:
       Uzaktan'a özgü ekranlar (Uzaktan yönetim sekmeleri, şube şeridi, açılış aşamaları, sayfa başlığı, "Çıkış"; 2. dilim)
-      ve CSV başlıkları (3. dilim). Hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Asistan) şubeye ait
-      olmadığından bilerek Türkçe kalır. Bulut ucu, göç ve profil seviyesi değişmedi; kasa güncellemesi gerekmez.
+      ve CSV başlıkları (3. dilim). Bu dilimde karışık kalan: Uzaktan yönetim sayfasında zaten sözlükte olan parçalar
+      seçili şubenin dilini izler, kalanı Türkçe: "Hesabım" sekmesinin adı, Hesabım'daki iki adımlı giriş kartı ve
+      penceresi, Erişim'deki iki adımlı giriş rozeti ve sıfırlama düğmesi, ortak bileşenlerin metinleri (onay penceresinin
+      "Vazgeç"i, "Zorunlu", "Yeniden dene") ve sunucu hatalarının çevirisi. Kenya mağazası seçiliyken bunlar İngilizce,
+      "Tümü"de ya da Türkiye şubesinde Türkçedir. Hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Asistan) şubeye
+      ait olmadığından Türkçe kalacak: bunları seçili şubeden bağımsız Türkçeye sabitlemek (ortak bileşenler, onay
+      penceresi ve hata çevirisi dahil) 2. dilimin işidir. Bulut ucu, göç ve profil seviyesi değişmedi; kasa güncellemesi
+      gerekmez.
     - **Uzaktan yönetimde mağaza (KP-11, 4. dilim; `tests/uzaktan-yonetim-magaza.test.ts`):** menünün fiyat penceresi
       (panel kalemi) şubenin para biçimiyle yazar ve okur: etiket "Fiyat (KES)", kutunun ilk değeri o biçimin ondalık
       ayracıyla, "5,000" beş bin şilin, alt sınır metni şilinle. Şubeler yan yana'da pencere sütunun şubesinin parasını alır:

@@ -71,16 +71,22 @@ export function subeDiliniKur(dil: Dil | null | undefined): void {
   useDil.setState({ dil: sube });
 }
 
+/** Oturumun sırası: her oturum sonunda artar (`uzaktanDiliniKur`'un yarış koruması) */
+let oturumSirasi = 0;
+export const uzaktanOturumSirasi = (): number => oturumSirasi;
+
 /**
  * AsilPOS Uzaktan'ın ekran dili (S-08; KS-U1): seçili tek mağaza şubesinin profil dili (`ekranProfili`; tek şubeli
  * hesapta kasanınki). "Tümü", kafe şubesi, profilsiz şube (Tuzla, Marina) ve profil gelmeyen durum Türkçe. Açılış verisi
  * her gelişinde para biçimiyle aynı noktada kurulur (src/lib/boot.ts `acilisiTamamla`) ve aynı yarış korumasıyla: `sube`
  * isteğin gittiği şube; seçim bu arada değiştiyse geç dönen yanıt yeni şubenin dilini ezmez. Şube değişince
- * (src/components/RemoteShopPicker.tsx) profilsiz çağrılır: yeni şubenin açılış verisi gelene dek Türkçe. Cihazın dil
- * seçimi de şubenin son bilinen dili de okunmaz ve yazılmaz (yerel depoya dokunulmaz). Kasada bir şey yapmaz
+ * (src/components/RemoteShopPicker.tsx) profilsiz çağrılır: yeni şubenin açılış verisi gelene dek Türkçe. `oturum` isteğin
+ * gittiği oturumun sırası (`uzaktanOturumSirasi`, istek anında tutulur): istek sürerken oturum kapandıysa geç dönen yanıt
+ * giriş ekranını önceki şubenin diline çevirmez. Cihazın dil seçimi de şubenin son bilinen dili de okunmaz ve yazılmaz
+ * (yerel depoya dokunulmaz). Kasada bir şey yapmaz
  */
-export function uzaktanDiliniKur(profil: SubeProfili | null | undefined, sube: string | null = storedShop()): void {
-  if (!REMOTE || sube !== storedShop()) return;
+export function uzaktanDiliniKur(profil: SubeProfili | null | undefined, sube: string | null = storedShop(), oturum = oturumSirasi): void {
+  if (!REMOTE || sube !== storedShop() || oturum !== oturumSirasi) return;
   const p = ekranProfili(profil, sube);
   const dil = p && p.isTuru === 'perakende' && gecerliDil(p.dil) ? p.dil : VARSAYILAN_DIL;
   if (useDil.getState().dil === dil) return;
@@ -88,8 +94,12 @@ export function uzaktanDiliniKur(profil: SubeProfili | null | undefined, sube: s
   useDil.setState({ dil });
 }
 
-// Uzaktan'da oturum kapanınca giriş ekranı Türkçe (önceki şubenin dili kalmaz)
-onSessionEnd(() => uzaktanDiliniKur(null));
+// Uzaktan'da oturum kapanınca giriş ekranı Türkçe (önceki şubenin dili kalmaz); sıra artar, kapanmadan önce giden
+// açılış isteğinin yanıtı dili yeniden kurmaz
+onSessionEnd(() => {
+  oturumSirasi++;
+  uzaktanDiliniKur(null);
+});
 
 /**
  * Seçimi sayfaya uygular: `<html lang>` (CSS `uppercase` ve tarayıcının büyük harfi İngilizcede "i"yi "İ" yapmasın)

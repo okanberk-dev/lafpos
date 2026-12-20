@@ -452,7 +452,7 @@ describe('para ayarı yalnız kasa sunucusunda ve kasa ekranında kurulur', () =
     const para = readFileSync('src/lib/para.ts', 'utf8');
     expect(para).toMatch(/if \(REMOTE && sube !== storedShop\(\)\) return;\s*const profil = ekranProfili\(boot\.profil, sube\);\s*paraAyarla\(profil\);/);
     // İsteğin kasası istek anında tutulur: yanıt geldiğinde seçim değişmiş olabilir (davranışı aşağıda, kasa geçişi)
-    expect(readFileSync('src/lib/boot.ts', 'utf8')).toMatch(/const sube = storedShop\(\);\s*return get<AcilisYaniti>\('\/bootstrap'\)\.then\(\(b\) => acilisiTamamla\(b, sube\)\);/);
+    expect(readFileSync('src/lib/boot.ts', 'utf8')).toMatch(/const sube = storedShop\(\);\s*const oturum = uzaktanOturumSirasi\(\);\s*return get<AcilisYaniti>\('\/bootstrap'\)\.then\(\(b\) => acilisiTamamla\(b, sube, oturum\)\);/);
     const sorgular = dosyalar('src').flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/queryKey: \['bootstrap'\], queryFn: ([^,]+),/g)].map((m) => `${f}: ${m[1]}`));
     // Kasa ekranının sorguları kurar; Uzaktan'ın ekranları (src/pages/kontrol/) kurmaz
     const kasa = sorgular.filter((s) => !s.startsWith('src/pages/kontrol/'));

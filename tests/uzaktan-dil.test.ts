@@ -234,6 +234,27 @@ describe('şube değişimi (src/components/RemoteShopPicker.tsx useChooseShop)',
     oturum.endSession();
     expect(ekranDili()).toEqual(TR);
   });
+
+  it('açılış isteği sürerken oturum kapandı: geç dönen yanıt giriş ekranını İngilizceye çevirmez; yeni oturumun isteği çevirir', async () => {
+    remote.chooseShop(KENYA);
+    await qc.fetchQuery({ queryKey: ['bootstrap'] });
+    expect(ekranDili()).toEqual(EN);
+    beklet.add(KENYA);
+    const gec = boot.fetchBoot();
+    await vi.waitFor(() => expect(bekleyen.has(KENYA)).toBe(true));
+    oturum.endSession();
+    expect(ekranDili()).toEqual(TR);
+    // Seçili şube aynı kaldı (Kenya), yanıt yine 200 döner
+    expect(remote.storedShop()).toBe(KENYA);
+    bekleyen.get(KENYA)!();
+    await gec;
+    expect(ekranDili()).toEqual(TR);
+    // Yeniden giriş: yeni oturumun açılış verisi şubenin dilini kurar
+    beklet.clear();
+    await boot.fetchBoot();
+    expect(ekranDili()).toEqual(EN);
+    expect(dilYazimi()).toEqual([]);
+  });
 });
 
 describe('çizim: Türkçe kalan şubede bayt bayt aynı, Kenya mağazasında İngilizce', () => {

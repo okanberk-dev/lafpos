@@ -4,7 +4,7 @@ import { paraKesri } from '@shared/money';
 import { happyHourPercentAt, happyHourUnit } from '@shared/order-calc';
 import type { AcilisYaniti, BootstrapDTO, OptionGroupDTO, OptionItemDTO, ProductDTO, SelectedOption, Size } from '@shared/types';
 import { get } from './api';
-import { subeDiliniKur, uzaktanDiliniKur } from './dil';
+import { subeDiliniKur, uzaktanDiliniKur, uzaktanOturumSirasi } from './dil';
 import { paraProfiliniKur } from './para';
 import { REMOTE, REMOTE_SLOW_POLL_MS, storedShop } from './remote';
 import { onSessionEnd } from './sessionEnd';
@@ -14,11 +14,13 @@ import { onSessionEnd } from './sessionEnd';
  * (src/lib/para.ts, src/lib/dil.ts `subeDiliniKur`; AsilPOS Uzaktan'da `uzaktanDiliniKur`), mağaza kasasında ürün
  * listesini bağlar (`acilisiTamamla`).
  * `['bootstrap']` sorgusunun her `queryFn`'i bunu kullanır. Uzaktan'da isteğin kasası istek anında tutulur (yanıt
- * geldiğinde seçim değişmiş olabilir; kasada seçim yok, hep null)
+ * geldiğinde seçim değişmiş olabilir; kasada seçim yok, hep null); oturumun sırası da (yanıt geldiğinde oturum kapanmış
+ * olabilir: dil giriş ekranında Türkçe kalır)
  */
 export function fetchBoot(): Promise<BootstrapDTO> {
   const sube = storedShop();
-  return get<AcilisYaniti>('/bootstrap').then((b) => acilisiTamamla(b, sube));
+  const oturum = uzaktanOturumSirasi();
+  return get<AcilisYaniti>('/bootstrap').then((b) => acilisiTamamla(b, sube, oturum));
 }
 
 /**
@@ -29,10 +31,10 @@ export function fetchBoot(): Promise<BootstrapDTO> {
  * değiştirir, liste bir kez yeniden iner. Sayfa yeniden açılınca tarayıcı maliyetsiz listeyi önbelleğinden sorar (ETag;
  * değişmediyse 304, liste inmez); maliyetli liste (`rapor.maliyet`) önbelleğe yazılmaz, yeniden iner. Ürünü kullanan her ekran listeyi açılış verisinden (`useBoot().products`, `useProducts`) okur
  */
-export async function acilisiTamamla(boot: AcilisYaniti, sube: string | null = storedShop()): Promise<BootstrapDTO> {
+export async function acilisiTamamla(boot: AcilisYaniti, sube: string | null = storedShop(), oturum = uzaktanOturumSirasi()): Promise<BootstrapDTO> {
   paraProfiliniKur(boot, sube);
   subeDiliniKur(boot.profil?.dil);
-  uzaktanDiliniKur(boot.profil, sube);
+  uzaktanDiliniKur(boot.profil, sube, oturum);
   if (boot.products) return boot as BootstrapDTO;
   return { ...boot, products: boot.urunIsareti ? await urunListesi(boot.urunIsareti) : [] };
 }

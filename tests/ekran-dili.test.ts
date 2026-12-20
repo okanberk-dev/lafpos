@@ -198,7 +198,7 @@ describe('giriş ekranı ve açılış verisi şubenin dilini kurar', () => {
 
   it('açılış verisi profilin dilinden: para profiliyle aynı yerde, ürün listesinden önce', () => {
     const boot = read('src/lib/boot.ts');
-    expect(boot).toMatch(/paraProfiliniKur\(boot, sube\);\n  subeDiliniKur\(boot\.profil\?\.dil\);\n  uzaktanDiliniKur\(boot\.profil, sube\);\n  if \(boot\.products\)/);
+    expect(boot).toMatch(/paraProfiliniKur\(boot, sube\);\n  subeDiliniKur\(boot\.profil\?\.dil\);\n  uzaktanDiliniKur\(boot\.profil, sube, oturum\);\n  if \(boot\.products\)/);
   });
 });
 

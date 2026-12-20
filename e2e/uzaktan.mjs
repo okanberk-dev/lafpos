@@ -490,8 +490,8 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       if (metin.includes('₺')) problems.push('patron panelinde Türk lirası simgesi var');
       if ((await page.locator('a[href="/masalar"]').count()) > 0) problems.push('mağaza seçiliyken menüde Masalar var');
       if ((await page.locator('a[href="/mutfak"]').count()) > 0) problems.push('mağaza seçiliyken menüde Bar var');
-      // Ödeme dağılımı: mağazada yemek kartı yok (kapı), satırı da yok
-      if (metin.includes('Yemek kartı')) problems.push('mağazanın ödeme dağılımında Yemek kartı satırı var');
+      // Ödeme dağılımı: mağazada yemek kartı yok (kapı), satırı da yok (grup adı ekranın dilinde)
+      if (/Yemek kartı|Meal card/.test(metin)) problems.push('mağazanın ödeme dağılımında yemek kartı satırı var');
     });
     // Önceki gün iadeleri (KS24, KP-11/6): canlı özette ve gün kapalıyken son gün sonu kartında ayrı satır, belge sayısı ve
     // toplam şilinle (kasanın özeti `iadeler` taşır; iadesiz gün ve kafe göndermez). Gün kapalı özet: iki satır birlikte
