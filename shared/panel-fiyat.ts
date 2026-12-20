@@ -592,9 +592,9 @@ export function tuzlaMNotu(o: { home: boolean; siteli: boolean; hemen: boolean; 
  * Ana şubede Hemen yazılırken anı gelmemiş fiyat varsa: anı gelince bu fiyatın yerine geçer (panelin `homePlannedNote`'u).
  * `para`: şubenin para biçimi (verilmezse Türk lirası)
  */
-export function bekleyenYerineGecerNotu(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], now: number, para?: ParaBicimi): string | null {
+export function bekleyenYerineGecerNotu(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], now: number, para?: ParaBicimi, dil: Dil = VARSAYILAN_DIL): string | null {
   const ilk = bekleyen.filter((b) => Date.parse(b.effectiveFrom) > now && b.priceMinor !== null).sort((a, b) => Date.parse(a.effectiveFrom) - Date.parse(b.effectiveFrom))[0];
-  return ilk ? `Bekleyen ${anMetni(ilk.effectiveFrom)} fiyatı (${lira(ilk.priceMinor!, para)}) anı gelince bu fiyatın yerine geçer; istemiyorsanız önce onu iptal edin` : null;
+  return ilk ? cevir(dil, 'kontrol.fiyat.yerineGecer', { an: anMetni(ilk.effectiveFrom, dil), fiyat: lira(ilk.priceMinor!, para) }) : null;
 }
 
 /** Toplu % değişiklikte bir seferde en çok bu kadar ürün (saatlik fiyat yazım sınırı FIYAT_SAATLIK_EN_COK'un yarısı) */
