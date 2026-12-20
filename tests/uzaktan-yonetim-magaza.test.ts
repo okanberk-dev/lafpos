@@ -193,8 +193,8 @@ describe('bekleyen fiyatın ve ana şubenin notları şubenin parasıyla; Türk 
 
   it('pencereler kendi paralarını notlara geçirir', () => {
     expect(read('src/pages/kontrol/FiyatPenceresi.tsx')).toMatch(/tuzlaMNotu\(\{[^}]*\}, para\)/);
-    expect(read('src/pages/kontrol/FiyatPenceresi.tsx')).toContain('bekleyenYerineGecerNotu(bekleyenler, now, para)');
-    expect(read('src/pages/kontrol/TopluPenceresi.tsx')).toContain('topluBekleyen(u.kalem.bekleyen, effectiveFrom, Date.now(), para)');
+    expect(read('src/pages/kontrol/FiyatPenceresi.tsx')).toContain('bekleyenYerineGecerNotu(bekleyenler, now, para, dil)');
+    expect(read('src/pages/kontrol/TopluPenceresi.tsx')).toContain('topluBekleyen(u.kalem.bekleyen, effectiveFrom, Date.now(), para, dil)');
   });
 });
 
@@ -240,7 +240,7 @@ describe('boy uyarısının satış adı kasanın ülkesinin büyük harfiyle (b
   });
 
   it('ürün penceresi ülkeyi seçili kasanın profilinden verir', () => {
-    expect(read('src/pages/kontrol/MenuDuzeni.tsx')).toMatch(/boyUyarisi\(urun, r\.veri, useProfil\(\)\?\.ulke\)|boyUyarisi\(urun, r\.veri, ulke\)/);
+    expect(read('src/pages/kontrol/MenuDuzeni.tsx')).toMatch(/boyUyarisi\(urun, r\.veri, useProfil\(\)\?\.ulke\)|boyUyarisi\(urun, r\.veri, ulke(, t)?\)/);
   });
 });
 
