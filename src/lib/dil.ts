@@ -1,4 +1,4 @@
-import { createElement, Fragment, isValidElement, type ReactNode, useSyncExternalStore } from 'react';
+import { createContext, createElement, Fragment, isValidElement, type ReactNode, useContext, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { cevir, type Degerler, type Dil, type DilAnahtari, dilEtiketi, etkinDiliKur, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import type { SubeProfili } from '@shared/profil';
@@ -132,14 +132,32 @@ export function initDil() {
 
 export type Ceviri = (anahtar: DilAnahtari, degerler?: Degerler) => string;
 
+/** Türkçe çeviri (Uzaktan'ın yardımcılarının varsayılanı: hesap ekranları çeviriyi vermez, Türkçe kalır) */
+export const trCeviri: Ceviri = (anahtar, degerler) => cevir(VARSAYILAN_DIL, anahtar, degerler);
+
 const anlikDil = () => useDil.getState().dil;
+
+/** Alt ağacın sabit dili (`SabitDil`); yoksa null: ekranın dili */
+const SabitDilBaglami = createContext<Dil | null>(null);
+
+/**
+ * Alt ağaç ekranın dilinden bağımsız bu dilde çizilir (S-08, 2. dilim): AsilPOS Uzaktan'da şubeye ait olmayan hesap
+ * ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Asistan, sürüm seçimi) mağaza şubesi İngilizceyken de Türkçe.
+ * `useT`, `useDilDegeri` ve onları kullanan ortak bileşenler (alanın "Zorunlu"su, hata durumunun "Yeniden dene"si ve
+ * iletisi) bunu okur; ortak `t()` ve `etkinDil()` okumaz (pencereler `dil` seçeneğiyle, hata iletisi `errorMessage(e, dil)`)
+ */
+export function SabitDil({ dil, children }: { dil: Dil; children?: ReactNode }) {
+  return createElement(SabitDilBaglami.Provider, { value: dil }, children);
+}
 
 /**
  * Bileşenin dili: değişince bileşen yeniden çizilir. Sunucuda çizimde de (testlerin renderToStaticMarkup'ı) bugünkü
- * dil okunur; zustand'ın kancası orada ilk durumu (Türkçe) verirdi
+ * dil okunur; zustand'ın kancası orada ilk durumu (Türkçe) verirdi. `SabitDil` altında onun dili
  */
 export function useDilDegeri(): Dil {
-  return useSyncExternalStore(useDil.subscribe, anlikDil, anlikDil);
+  const sabit = useContext(SabitDilBaglami);
+  const dil = useSyncExternalStore(useDil.subscribe, anlikDil, anlikDil);
+  return sabit ?? dil;
 }
 
 /** Bileşenin çevirisi: dil değişince bileşen yeniden çizilir, sayfa yenilenmez */

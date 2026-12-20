@@ -33,6 +33,7 @@ import { ALL_PERMISSIONS, type Permission, PERMISSION_GROUPS, ROLE_DEFAULTS, typ
 import type { Ulke } from '@shared/profil';
 import { PROFIL_EK_YETKILERI } from '@shared/profil-ekranlari';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
+import { cevir, type Degerler, type DilAnahtari } from '@shared/dil';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO } from '@shared/types';
@@ -45,13 +46,21 @@ import { REMOTE_STALE_MS } from '../../lib/remote';
  * görünen satış durumu
  */
 
+/**
+ * Çeviri (S-08, 2. dilim): mağaza şubesinin ekranları (Menü, Kasa, sayfanın çerçevesi) bileşenin `useT()`'sini verir;
+ * verilmezse Türkçe (hesap ekranları: Ekip, Roller, Erişim, Geçmiş, Hesabım bilerek Türkçe). Türkçesi eski metnin aynısı
+ */
+export type Ceviri = (anahtar: DilAnahtari, degerler?: Degerler) => string;
+export const TR: Ceviri = (anahtar, degerler) => cevir('tr', anahtar, degerler);
+
 // ─── Sekmeler ────────────────────────────────────────────────────────────────
 
 export const SEKMELER = ['ekip', 'roller', 'menu', 'kasa', 'erisim', 'gecmis', 'hesap'] as const;
 export type Sekme = (typeof SEKMELER)[number];
 export const SEKME_ETIKET: Record<Exclude<Sekme, 'hesap'>, string> = { ekip: 'Ekip', roller: 'Roller', menu: 'Menü', kasa: 'Kasa', erisim: 'Erişim', gecmis: 'Geçmiş' };
 /** Sekmenin adı; yeni sekmenin adı sözlükten (shared/dil) */
-export const sekmeEtiketi = (s: Sekme, t: (anahtar: 'hesap.sekme') => string) => (s === 'hesap' ? t('hesap.sekme') : SEKME_ETIKET[s]);
+// Hesabın sekmeleri (Ekip, Roller, Erişim, Geçmiş, Hesabım) Türkçe; mağaza şubesinin sekmeleri (Menü, Kasa) ekranın dilinde
+export const sekmeEtiketi = (s: Sekme, t: Ceviri = TR) => (s === 'menu' ? t('kontrol.sekme.menu') : s === 'kasa' ? t('kontrol.sekme.kasa') : s === 'hesap' ? TR('hesap.sekme') : SEKME_ETIKET[s]);
 
 /**
  * Rolün gördüğü sekmeler: Erişim (internetteki panele kim girer) yalnız sahipte; Hesabım (kişinin kendi iki adımlı girişi)
@@ -108,14 +117,14 @@ export function gecerliDurum(d: unknown): KontrolDurumu | null {
 }
 
 /** Sayfanın bütün işlemlerini kapatan neden (sayfanın üstünde bir kez yazılır); yoksa null */
-export function genelNeden(p: Panel): string | null {
-  if (p.demo) return 'Örnek görünüm: işlem gönderilmez';
-  if (p.ben.rol === 'izleyici') return 'Yalnız görme yetkiniz var';
+export function genelNeden(p: Panel, t: Ceviri = TR): string | null {
+  if (p.demo) return t('kontrol.neden.ornek');
+  if (p.ben.rol === 'izleyici') return t('kontrol.neden.izleyici');
   const d = gecerliDurum(p.durum);
   // Kasa hiç bağlanmadıysa güncelleme sorunu değil: önce program kurulur
-  if (!d) return p.kasa === null ? 'Kasa henüz bağlanmadı' : 'Kasa güncel değil';
-  if (d.v > KONTROL_SURUM) return 'Kasa daha yeni bir sürümde: sayfayı yenileyin';
-  if (!d.acik) return 'Kasada uzaktan yönetim kapalı';
+  if (!d) return p.kasa === null ? t('kontrol.neden.bagliDegil') : t('kontrol.neden.guncelDegil');
+  if (d.v > KONTROL_SURUM) return t('kontrol.neden.yeniSurum');
+  if (!d.acik) return t('kontrol.neden.kapali');
   return null;
 }
 
@@ -123,16 +132,16 @@ export function genelNeden(p: Panel): string | null {
  * Bu işlem verilebilir mi; verilemezse nedeni. `hedefRoller`: işlemin dokunduğu kişinin kasadaki ve yeni rolü
  * (patron hesabına ve rol yetkilerine yalnız sahip dokunur: `uyeYapabilir`)
  */
-export function islemNedeni(p: Panel, tur: KomutTuru, hedefRoller: (Role | undefined)[] = []): string | null {
-  const genel = genelNeden(p);
+export function islemNedeni(p: Panel, tur: KomutTuru, hedefRoller: (Role | undefined)[] = [], t: Ceviri = TR): string | null {
+  const genel = genelNeden(p, t);
   if (genel) return genel;
   const d = p.durum as KontrolDurumu;
   // Güncellemeyi Merkez'den yalnız sahip gönderir (yönetici ve izleyici Merkez'i açamaz)
-  if (!d.turler.includes(tur)) return p.ben.rol === 'sahip' ? 'Kasanın sürümü bu işlemi bilmiyor: Merkez’den güncelleme gönderin' : 'Kasanın sürümü bu işlemi bilmiyor: güncelleme için panelin sahibine haber verin';
+  if (!d.turler.includes(tur)) return p.ben.rol === 'sahip' ? t('kontrol.neden.bilmiyorSahip') : t('kontrol.neden.bilmiyor');
   // Anahtar yok ya da bulut doğrulayamadı (kasanın imzası tutmadı): PIN şifrelenmez
-  if ((tur === 'personel.ekle' || tur === 'personel.pin') && !d.anahtar) return 'Kasanın PIN anahtarı henüz gelmedi ya da doğrulanamadı; kasa bir sonraki bağlantısında yeniler';
+  if ((tur === 'personel.ekle' || tur === 'personel.pin') && !d.anahtar) return t('kontrol.neden.pinAnahtari');
   // Gün sonunun nedeni bulut ve kasanınkiyle aynı (yöneticiye "patron hesabı" deniyordu; inceleme, 23 Kas 2026)
-  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? 'Rol yetkilerini yalnız sahip değiştirir' : tur === 'gun.sonu' ? 'Gün sonunu uzaktan yalnız sahip alır' : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? KASA_URUNU_YALNIZ_SAHIP : tur === 'platform.ikiz' ? IKIZ_DUZELTME_YALNIZ_SAHIP : tur === 'surum.donus' ? 'Önceki sürüme dönüşü uzaktan yalnız sahip başlatır' : tur === 'surum.sabit' ? 'Sürüm seçimini uzaktan yalnız sahip yapar' : 'Patron hesabına yalnız sahip dokunur';
+  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? t('kontrol.neden.rolYetki') : tur === 'gun.sonu' ? t('kontrol.neden.gunSonuSahip') : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? t('kontrol.neden.kasaUrunuSahip') : tur === 'platform.ikiz' ? IKIZ_DUZELTME_YALNIZ_SAHIP : tur === 'surum.donus' ? t('kontrol.neden.donusSahip') : tur === 'surum.sabit' ? t('kontrol.neden.sabitSahip') : t('kontrol.neden.patronHesabi');
   return null;
 }
 
@@ -140,10 +149,10 @@ export function islemNedeni(p: Panel, tur: KomutTuru, hedefRoller: (Role | undef
  * Bekleyen işlemi iptal edebilir mi (kasanın durumundan bağımsız). Başkasının gönderdiğini yalnız sahip iptal eder
  * (bulutun kuralı); kasaya gitmiş işlemi bulut reddeder, ileti oradan gelir
  */
-export function iptalNedeni(p: Pick<KontrolPaneli, 'ben' | 'demo'>, k?: Pick<KontrolGecmisi, 'kim'>): string | null {
-  if (p.demo) return 'Örnek görünüm: işlem gönderilmez';
-  if (p.ben.rol === 'izleyici') return 'Yalnız görme yetkiniz var';
-  if (k && p.ben.rol !== 'sahip' && k.kim !== (p.ben.eposta ?? 'parola')) return 'Başkasının gönderdiği işlemi yalnız sahip iptal eder';
+export function iptalNedeni(p: Pick<KontrolPaneli, 'ben' | 'demo'>, k?: Pick<KontrolGecmisi, 'kim'>, t: Ceviri = TR): string | null {
+  if (p.demo) return t('kontrol.neden.ornek');
+  if (p.ben.rol === 'izleyici') return t('kontrol.neden.izleyici');
+  if (k && p.ben.rol !== 'sahip' && k.kim !== (p.ben.eposta ?? 'parola')) return t('kontrol.neden.baskasininIptal');
   return null;
 }
 
@@ -313,6 +322,8 @@ export function menuPaylasilan(bekleyen: Map<string, BekleyenIs[]>, kuyruk: Kont
 
 /** Paylaşılan isteğin (`paylasilanIsler`) satırdaki notu: dokunmak öteki satırın isteğini çekmez */
 export const PAYLASILAN_NOTU = 'Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez (Geçmiş’ten edilir); dokunursanız bu satır için yeni istek gider';
+/** `PAYLASILAN_NOTU` ekranın dilinde */
+export const paylasilanNotu = (t: Ceviri = TR) => t('kontrol.paylasilanNotu');
 
 /** Menüyü düzenle'deki Geri al'ın kararı (kasa ürünü ve kasada gizli ürün satırı) */
 export interface GeriAlKarari<K> {
@@ -334,17 +345,18 @@ export function geriAlKarari<K extends Pick<KontrolGecmisi, 'id' | 'kim'>>(
   p: Pick<KontrolPaneli, 'ben' | 'demo'>,
   isler: K[],
   o: { paylasilan?: Set<string>; tersVar: (k: K) => boolean; tersNeden?: string | null; tersGitti?: boolean },
+  t: Ceviri = TR,
 ): GeriAlKarari<K> {
-  const genel = iptalNedeni(p);
+  const genel = iptalNedeni(p, undefined, t);
   if (genel) return { iptal: [], ters: [], kilit: genel };
   const ayri = (k: K) => !o.paylasilan?.has(k.id);
   const iptal = isler.filter((k) => !iptalNedeni(p, k) && ayri(k));
   const ters = isler.filter((k) => !iptal.includes(k));
   // Ters istek zaten kuyrukta: kasa almış olduğu için iptali 409 alan istek de listede durur, ikinci ters istek birikmesin
-  if (o.tersGitti) return { iptal: [], ters: [], kilit: 'Geri alma isteği gönderildi; kasa ikisini sırayla uygular' };
+  if (o.tersGitti) return { iptal: [], ters: [], kilit: t('kontrol.geriAl.tersGitti') };
   if (iptal.length || !ters.length) return { iptal, ters, kilit: null };
   const tersiz = ters.find((k) => !o.tersVar(k));
-  if (tersiz && !ters.some(o.tersVar)) return { iptal, ters, kilit: ayri(tersiz) ? (iptalNedeni(p, tersiz) ?? 'Bu istek geri alınamaz') : 'Aynı adlı başka ürünün isteği olabilir: Geçmiş’ten iptal edin' };
+  if (tersiz && !ters.some(o.tersVar)) return { iptal, ters, kilit: ayri(tersiz) ? (iptalNedeni(p, tersiz, t) ?? t('kontrol.geriAl.alinamaz')) : t('kontrol.geriAl.ayniAd') };
   return { iptal, ters, kilit: o.tersNeden ?? null };
 }
 
@@ -352,9 +364,10 @@ export function geriAlKarari<K extends Pick<KontrolGecmisi, 'id' | 'kim'>>(
  * Bekleyen işlemin satırdaki notu. Kasa çevrimiçiyse yalnız geri alma; çevrimdışıysa işlemin ne zamana dek geçerli
  * olduğu da (kasa `KOMUT_OMRU_MS`'ten eski isteği uygulamaz). `at`: işlemin kuyruğa girdiği an
  */
-export function bekleyenNotu(at: number, cevrimici: boolean, geriAl = 'Dokunarak geri alabilirsiniz'): string {
-  if (cevrimici) return geriAl;
-  return `${geriAl}. Kasa çevrimdışı: açılınca uygulanır; ${fmtDateTime(at + KOMUT_OMRU_MS)} sonrasına kalırsa uygulanmaz`;
+export function bekleyenNotu(at: number, cevrimici: boolean, geriAl?: string, t: Ceviri = TR): string {
+  const metin = geriAl ?? t('kontrol.bekleyen.dokun');
+  if (cevrimici) return metin;
+  return t('kontrol.bekleyen.cevrimdisi', { geriAl: metin, an: fmtDateTime(at + KOMUT_OMRU_MS) });
 }
 
 // ─── Menü satırları (uzaktan özetin açılış verisinden) ───────────────────────
@@ -484,7 +497,7 @@ const EN_COK_TL = (URUN_FIYAT_EN_COK / 100).toLocaleString('tr-TR');
 function yabanciPara(p: ParaBicimi = paraAyari()): ParaBicimi | null {
   return p.paraBirimi === VARSAYILAN_PARA.paraBirimi ? null : p;
 }
-const fiyatOrnegi = (p: ParaBicimi | null) => (!p ? 'Fiyatı yazın (ör. 250 ya da 250,50; ücretsizse 0)' : `Fiyatı yazın (ör. 250${p.kesir ? ` ya da ${p.tlPlain(25_050)}` : ''}; ücretsizse 0)`);
+const fiyatOrnegi = (p: ParaBicimi | null, t: Ceviri = TR) => (!p ? t('kontrol.fiyat.ornekTl') : p.kesir ? t('kontrol.fiyat.ornekKesirli', { ornek: p.tlPlain(25_050) }) : t('kontrol.fiyat.ornek'));
 const enCokMetni = (p: ParaBicimi | null) => (p ? p.tl(URUN_FIYAT_EN_COK) : `${EN_COK_TL} ₺`);
 /** Ekranın alt sınırı ("1 ₺"; başka para biriminde o biçimle: "KES 1") */
 const enAzMetni = (p: ParaBicimi | null) => (p ? p.tl(FIYAT_EN_AZ) : '1 ₺');
@@ -501,14 +514,14 @@ export const fiyatGirdisi = (k: number | null, para: ParaBicimi = paraAyari()) =
  * şubenin, yoksa seçili kasanın; "5,000" şilinli şubede beş bin şilin). Boş, sıfır ya da okunamayan fiyat yazılmaz; 1 birim
  * altı kabul edilmez; iki boylu üründe L de gerekir. Türk lirasında metinler bugünkü gibi
  */
-export function panelFiyatGirdisi(f: { m: string; l: string; tek: boolean }, para: ParaBicimi = paraAyari()): { ok: true; m: number; l: number | null } | { ok: false; alan: 'm' | 'l'; metin: string } {
+export function panelFiyatGirdisi(f: { m: string; l: string; tek: boolean }, para: ParaBicimi = paraAyari(), t: Ceviri = TR): { ok: true; m: number; l: number | null } | { ok: false; alan: 'm' | 'l'; metin: string } {
   const enAz = enAzMetni(yabanciPara(para));
   const m = para.parse(f.m);
-  if (m == null || m <= 0) return { ok: false, alan: 'm', metin: 'Fiyatı yazın (ör. 75)' };
-  if (m < FIYAT_EN_AZ) return { ok: false, alan: 'm', metin: `Fiyat en az ${enAz}` };
+  if (m == null || m <= 0) return { ok: false, alan: 'm', metin: t('kontrol.fiyat.yazin75') };
+  if (m < FIYAT_EN_AZ) return { ok: false, alan: 'm', metin: t('kontrol.fiyat.enAz', { tutar: enAz }) };
   const l = f.tek ? null : para.parse(f.l);
-  if (!f.tek && (l == null || l <= 0)) return { ok: false, alan: 'l', metin: 'L fiyatını yazın (ör. 100)' };
-  if (l != null && l < FIYAT_EN_AZ) return { ok: false, alan: 'l', metin: `L fiyatı en az ${enAz}` };
+  if (!f.tek && (l == null || l <= 0)) return { ok: false, alan: 'l', metin: t('kontrol.fiyat.lYazin') };
+  if (l != null && l < FIYAT_EN_AZ) return { ok: false, alan: 'l', metin: t('kontrol.fiyat.lEnAz', { tutar: enAz }) };
   return { ok: true, m, l };
 }
 
@@ -524,20 +537,21 @@ export function urunDuzenlemesi(
    * kodu (KS23; yalnız vergi görüntüsü olan kasada; '' ürünün kodsuz hâli, değişmez), `kdv` o kodun oranı
    */
   f: { ad: string; kategori: string; fiyat: string; fiyatL: string; kdv: number; istasyon?: string; kod?: string },
+  t: Ceviri = TR,
 ): { hata: { alan: 'ad' | 'fiyat' | 'fiyatL'; metin: string } | null; veri: UrunDuzenle | null } {
   const para = yabanciPara();
   const ad = temizAd(f.ad);
-  if (ad !== u.ad && !ad) return { hata: { alan: 'ad', metin: 'Ürün adını yazın' }, veri: null };
-  if (ad !== u.ad && ad.length > 80) return { hata: { alan: 'ad', metin: 'Ürün adı en çok 80 karakter' }, veri: null };
+  if (ad !== u.ad && !ad) return { hata: { alan: 'ad', metin: t('kontrol.urun.adYazin') }, veri: null };
+  if (ad !== u.ad && ad.length > 80) return { hata: { alan: 'ad', metin: t('kontrol.urun.adUzun') }, veri: null };
   const fiyat = f.fiyat.trim() === fiyatGirdisi(u.fiyat) ? u.fiyat : parseTL(f.fiyat);
   if (fiyat !== u.fiyat) {
-    if (fiyat == null || fiyat < 0) return { hata: { alan: 'fiyat', metin: fiyatOrnegi(para) }, veri: null };
-    if (fiyat > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyat', metin: `Fiyat en çok ${enCokMetni(para)}` }, veri: null };
+    if (fiyat == null || fiyat < 0) return { hata: { alan: 'fiyat', metin: fiyatOrnegi(para, t) }, veri: null };
+    if (fiyat > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyat', metin: t('kontrol.fiyat.enCok', { tutar: enCokMetni(para) }) }, veri: null };
   }
   const fiyatL = !f.fiyatL.trim() ? null : f.fiyatL.trim() === fiyatGirdisi(u.fiyatL) ? u.fiyatL : parseTL(f.fiyatL);
   if (fiyatL !== u.fiyatL) {
-    if (f.fiyatL.trim() && (fiyatL == null || fiyatL < 0)) return { hata: { alan: 'fiyatL', metin: 'L fiyatını yazın ya da tek boy için boş bırakın' }, veri: null };
-    if (fiyatL != null && fiyatL > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyatL', metin: `L fiyatı en çok ${enCokMetni(para)}` }, veri: null };
+    if (f.fiyatL.trim() && (fiyatL == null || fiyatL < 0)) return { hata: { alan: 'fiyatL', metin: t('kontrol.fiyat.lYazinTek') }, veri: null };
+    if (fiyatL != null && fiyatL > URUN_FIYAT_EN_COK) return { hata: { alan: 'fiyatL', metin: t('kontrol.fiyat.lEnCok', { tutar: enCokMetni(para) }) }, veri: null };
   }
   const veri: UrunDuzenle = { id: u.id };
   if (ad !== u.ad) veri.ad = ad;
@@ -568,44 +582,44 @@ const satirAdlari = (p: { name: string; posName: string | null; priceL: number |
  * seçili kasanın profilinden; kasanın kendisiyle aynı yardımcı, shared/pos-name.ts): Kenya'da "PILLOW", Türkiye'de ve ülke
  * bilinmezken ("Tümü", profilsiz kasa) bugünkü gibi "PİLLOW"
  */
-export function boyUyarisi(u: Pick<KasaUrunu, 'ad' | 'fiyatL' | 'posName'>, veri: Pick<UrunDuzenle, 'ad' | 'fiyatL'>, ulke?: Ulke): string | null {
+export function boyUyarisi(u: Pick<KasaUrunu, 'ad' | 'fiyatL' | 'posName'>, veri: Pick<UrunDuzenle, 'ad' | 'fiyatL'>, ulke?: Ulke, t: Ceviri = TR): string | null {
   if (veri.fiyatL === undefined || (veri.fiyatL == null) === (u.fiyatL == null)) return null;
   const once = { name: u.ad, posName: u.posName, priceL: u.fiyatL };
   const posName = u.posName?.trim() ? u.posName : veri.ad !== undefined && veri.ad !== u.ad ? basePosName(once, BOY_EKLERI, ulke) : null;
   const sonra = { name: veri.ad ?? u.ad, posName, priceL: veri.fiyatL };
-  return `${veri.fiyatL == null ? 'Büyük boy kaldırılınca' : 'Büyük boy eklenince'} Asil yönetim panelinde satış adı ${satirAdlari(sonra, ulke)} olur (şimdi ${satirAdlari(once, ulke)}); reçeteyi panelde yeniden bağlayın`;
+  return t(veri.fiyatL == null ? 'kontrol.boy.kaldirilinca' : 'kontrol.boy.eklenince', { sonra: satirAdlari(sonra, ulke), once: satirAdlari(once, ulke) });
 }
 
 /**
  * Pencerede değişikliğin kasaya ne zaman geçeceği: kasa çevrimiçiyse en geç 5 dakika (nabız; kasa bir işlem aldıktan
  * sonraki 10 dakika boyunca her dakika yeniden bakar), değilse kasa açılınca; 24 saat içinde ulaşmayan uygulanmaz
  */
-export const gecisMetni = (cevrimici: boolean, hizli = false) =>
+export const gecisMetni = (cevrimici: boolean, hizli = false, t: Ceviri = TR) =>
   cevrimici
     ? hizli
-      ? `Kasa çevrimiçi: değişiklik kasaya ${KOMUT_GECIS_HIZLI} geçer`
-      : 'Kasa çevrimiçi: değişiklik en geç 5 dakikada kasaya geçer'
-    : `Kasa şu an çevrimdışı: değişiklik kasa açılınca geçer; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz`;
+      ? t('kontrol.gecis.hizli', { sure: t('kontrol.sure.hizli') })
+      : t('kontrol.gecis.cevrimici')
+    : t('kontrol.gecis.cevrimdisi', { saat: KOMUT_OMRU_MS / 3_600_000 });
 
 /** Kasa Uzaktan'ın hızlı komut sorusunu biliyor mu (K1; kasanın özetinde `hizliKomut`): komut genelde 1 dk içinde gider */
 export const hizliKomutVar = (d: Pick<KontrolDurumu, 'hizliKomut'> | null | undefined) => d?.hizliKomut === true;
 
 /** Komutun kasaya beklenen süresi, kasanın sürümüne göre (K1): "genelde 1 dk içinde" ya da "1–5 dk içinde" */
-export const komutSuresi = (hizli: boolean) => (hizli ? KOMUT_GECIS_HIZLI : KOMUT_GECIS_ESKI);
+export const komutSuresi = (hizli: boolean, t: Ceviri = TR) => (hizli ? t('kontrol.sure.hizli') : t('kontrol.sure.eski'));
 
 /**
  * Kasada açılmış ürünün yalnız fiyatı (K1, Uzaktan › Menü'de satıra dokununca): `urunDuzenlemesi`'nin denetimi (kuruş,
  * en çok 100.000 ₺) ve ekranın 1 ₺ alt sınırı; iki boylu üründe L boş bırakılamaz (boyu değiştirmek Menüyü düzenle'de).
  * Gönderilen `urun.duzenle` yalnız değişen fiyatları taşır; ad, kategori ve KDV gitmez
  */
-export function yerelFiyatDuzenlemesi(u: Pick<KasaUrunu, 'id' | 'ad' | 'kategoriId' | 'fiyat' | 'fiyatL' | 'kdv'>, f: { fiyat: string; fiyatL: string }): { hata: { alan: 'fiyat' | 'fiyatL'; metin: string } | null; veri: UrunDuzenle | null } {
-  if (u.fiyatL != null && !f.fiyatL.trim()) return { hata: { alan: 'fiyatL', metin: 'L fiyatını yazın (ör. 100)' }, veri: null };
-  const r = urunDuzenlemesi(u, { ad: u.ad, kategori: u.kategoriId, fiyat: f.fiyat, fiyatL: u.fiyatL == null ? '' : f.fiyatL, kdv: u.kdv });
+export function yerelFiyatDuzenlemesi(u: Pick<KasaUrunu, 'id' | 'ad' | 'kategoriId' | 'fiyat' | 'fiyatL' | 'kdv'>, f: { fiyat: string; fiyatL: string }, t: Ceviri = TR): { hata: { alan: 'fiyat' | 'fiyatL'; metin: string } | null; veri: UrunDuzenle | null } {
+  if (u.fiyatL != null && !f.fiyatL.trim()) return { hata: { alan: 'fiyatL', metin: t('kontrol.fiyat.lYazin') }, veri: null };
+  const r = urunDuzenlemesi(u, { ad: u.ad, kategori: u.kategoriId, fiyat: f.fiyat, fiyatL: u.fiyatL == null ? '' : f.fiyatL, kdv: u.kdv }, t);
   if (r.hata) return { hata: r.hata.alan === 'ad' ? null : { alan: r.hata.alan, metin: r.hata.metin }, veri: null };
   if (!r.veri) return { hata: null, veri: null };
   const enAz = enAzMetni(yabanciPara());
-  if (r.veri.fiyat !== undefined && r.veri.fiyat < FIYAT_EN_AZ) return { hata: { alan: 'fiyat', metin: `Fiyat en az ${enAz}` }, veri: null };
-  if (r.veri.fiyatL != null && r.veri.fiyatL < FIYAT_EN_AZ) return { hata: { alan: 'fiyatL', metin: `L fiyatı en az ${enAz}` }, veri: null };
+  if (r.veri.fiyat !== undefined && r.veri.fiyat < FIYAT_EN_AZ) return { hata: { alan: 'fiyat', metin: t('kontrol.fiyat.enAz', { tutar: enAz }) }, veri: null };
+  if (r.veri.fiyatL != null && r.veri.fiyatL < FIYAT_EN_AZ) return { hata: { alan: 'fiyatL', metin: t('kontrol.fiyat.lEnAz', { tutar: enAz }) }, veri: null };
   const veri: UrunDuzenle = { id: u.id, ...(r.veri.fiyat !== undefined ? { fiyat: r.veri.fiyat } : {}), ...(r.veri.fiyatL !== undefined ? { fiyatL: r.veri.fiyatL } : {}) };
   return { hata: null, veri: Object.keys(veri).length > 1 ? veri : null };
 }
@@ -664,23 +678,23 @@ export function panelIzleriniIlerlet(izler: Record<string, PanelIzi>, urunler: r
  * Panel yolu kapalıyken nedenin yanına ne yapılacağı (K1; panelin ya da bulutun `kod`'u). `yeniden`: geçici sorun,
  * "Yeniden dene" düğmesi çıkar (okuma dakikada bir kendiliğinden de yinelenir). Bilinmeyen kodda ipucu yok
  */
-export function fiyatKapaliIpucu(kod: string): { metin: string; yeniden: boolean } | null {
+export function fiyatKapaliIpucu(kod: string, t: Ceviri = TR): { metin: string; yeniden: boolean } | null {
   switch (kod) {
     case 'panel_ulasilamadi':
     case 'panel_yanit':
     case 'panel_hata':
-      return { metin: 'Okuma dakikada bir kendiliğinden yinelenir', yeniden: true };
+      return { metin: t('kontrol.fiyatKapali.yinelenir'), yeniden: true };
     case 'sube_uyusmuyor':
-      return { metin: 'Sayfayı yenileyin', yeniden: false };
+      return { metin: t('kontrol.fiyatKapali.yenileyin'), yeniden: false };
     case 'sube_yok':
     case 'sube_secilmeli':
-      return { metin: 'Kasa Merkez’den güncellenince açılır; o zamana dek fiyat kasada değiştirilir', yeniden: false };
+      return { metin: t('kontrol.fiyatKapali.subeYok'), yeniden: false };
     case 'not_configured':
     case 'panel_key_invalid':
     case 'panel_baglanti':
-      return { metin: 'Asil yönetim paneliyle bağlantı ayarı düzelince açılır; kasada açılmış ürünler etkilenmez', yeniden: false };
+      return { metin: t('kontrol.fiyatKapali.baglanti'), yeniden: false };
     case 'panel_eski':
-      return { metin: 'O zamana dek fiyat Asil yönetim panelinden değiştirilir', yeniden: false };
+      return { metin: t('kontrol.fiyatKapali.panelEski'), yeniden: false };
     default:
       return null;
   }
@@ -733,11 +747,11 @@ export const kasaCevrimici = (sonGorulme: number | null | undefined, simdi: numb
  * (bulut da kuyruğa almaz: saatler sonra ulaşan istek o arada açılan günü kapatırdı; inceleme, 23 Kas 2026). Gün
  * kapalıysa düğme ayrıca kapanır, kartın alt başlığı söyler
  */
-export function gunSonuNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number): string | null {
-  const neden = islemNedeni(p, 'gun.sonu');
+export function gunSonuNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number, t: Ceviri = TR): string | null {
+  const neden = islemNedeni(p, 'gun.sonu', [], t);
   if (neden) return neden;
-  if (p.bekleyen?.some((b) => b.tur === 'gun.sonu')) return 'Gün sonu isteği sırada: kasa alınca sonucu Geçmiş’te görünür; vazgeçmek için Geri al';
-  if (!kasaCevrimici(p.kasa?.sonGorulme, simdi)) return 'Kasa çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır';
+  if (p.bekleyen?.some((b) => b.tur === 'gun.sonu')) return t('kontrol.gunSonu.sirada');
+  if (!kasaCevrimici(p.kasa?.sonGorulme, simdi)) return t('kontrol.gunSonu.cevrimdisi');
   return null;
 }
 
@@ -746,11 +760,11 @@ export function gunSonuNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'
  * bildirmiyorsa (eski kasa) ya da özette ayar yoksa kart hiç görünmez (null). Kapanış saatini sahip ve yönetici, otomatik
  * gün sonunu yalnız sahip değiştirir (bulut ve kasa aynı kuralla: `uyeYapabilir`)
  */
-export function kapanisNedenleri(p: Panel): { kapanis: string | null; otomatik: string | null } | null {
+export function kapanisNedenleri(p: Panel, t: Ceviri = TR): { kapanis: string | null; otomatik: string | null } | null {
   const d = gecerliDurum(p.durum);
   if (!d || !d.turler.includes('ayar.kapanis') || !d.kapanis) return null;
-  const kapanis = islemNedeni(p, 'ayar.kapanis');
-  return { kapanis, otomatik: kapanis ?? (p.ben.rol === 'sahip' ? null : OTOMATIK_GUN_SONU_YALNIZ_SAHIP) };
+  const kapanis = islemNedeni(p, 'ayar.kapanis', [], t);
+  return { kapanis, otomatik: kapanis ?? (p.ben.rol === 'sahip' ? null : t('kontrol.kapanis.otomatikSahip')) };
 }
 
 /**
@@ -758,14 +772,14 @@ export function kapanisNedenleri(p: Panel): { kapanis: string | null; otomatik: 
  * özette gün bilgisi yoksa kart görünmez (null). Sahip ve yönetici; yalnız gün açıkken, kasa bağlıyken ve bekleyen bir
  * düzeltme yokken (eski tutar sıradakiyle değişir)
  */
-export function acilisNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number): { neden: string | null } | null {
+export function acilisNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number, t: Ceviri = TR): { neden: string | null } | null {
   const d = gecerliDurum(p.durum);
   if (!d || !d.turler.includes('gun.acilis') || d.gun === undefined) return null;
   const neden =
-    islemNedeni(p, 'gun.acilis') ??
-    (d.gun === null ? 'Kasada gün kapalı: açılış nakdi yalnız açık günde düzeltilir' : null) ??
-    (p.bekleyen?.some((b) => b.tur === 'gun.acilis') ? 'Bir açılış düzeltmesi sırada: kasa alınca sonucu Geçmiş’te görünür' : null) ??
-    (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : 'Kasa çevrimdışı: açılış nakdi yalnız kasa bağlıyken düzeltilir');
+    islemNedeni(p, 'gun.acilis', [], t) ??
+    (d.gun === null ? t('kontrol.acilis.gunKapali') : null) ??
+    (p.bekleyen?.some((b) => b.tur === 'gun.acilis') ? t('kontrol.acilis.sirada') : null) ??
+    (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : t('kontrol.acilis.cevrimdisi'));
   return { neden };
 }
 
@@ -778,18 +792,18 @@ export const MENU_PANEL_ADLARI = { dene: MENU_GECIS_ADLARI.dene, gec: MENU_GECIS
  * (null). Sahip ve yönetici; yalnız kasa bağlıyken ve bekleyen bir menü isteği yokken. Geçiş ayrıca yalnız panel
  * istiyorken ve kasada gün kapalıyken (kasa yeniden denetler; engel varsa geçmez)
  */
-export function menuPanelNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number): { dene: string | null; gec: string | null } | null {
+export function menuPanelNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number, t: Ceviri = TR): { dene: string | null; gec: string | null } | null {
   const d = gecerliDurum(p.durum);
   if (!d || !d.turler.includes('menu.panel') || !d.menu || d.menu.kip !== 'karma') return null;
   const dene =
-    islemNedeni(p, 'menu.panel') ??
-    (p.bekleyen?.some((b) => b.tur === 'menu.panel') ? 'Bir menü isteği sırada: kasa alınca sonucu Geçmiş’te görünür' : null) ??
-    (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : 'Kasa çevrimdışı: menü isteği yalnız kasa bağlıyken gönderilir');
+    islemNedeni(p, 'menu.panel', [], t) ??
+    (p.bekleyen?.some((b) => b.tur === 'menu.panel') ? t('kontrol.menuKaynagi.sirada') : null) ??
+    (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : t('kontrol.menuKaynagi.cevrimdisi'));
   const gec =
     dene ??
-    (p.ben.rol !== 'sahip' ? MENU_GECIS_YALNIZ_SAHIP : null) ??
-    (d.menu.istenen !== 'panel' ? 'Asil yönetim panelinde bu şubenin menü kaynağı “Asil yönetim paneli” yapılmadan geçilmez' : null) ??
-    (d.gun ? 'Kasada gün açık: menü yalnız gün kapalıyken tamamen panelden alınır' : null);
+    (p.ben.rol !== 'sahip' ? t('kontrol.menuKaynagi.gecisSahip') : null) ??
+    (d.menu.istenen !== 'panel' ? t('kontrol.menuKaynagi.istenmedi') : null) ??
+    (d.gun ? t('kontrol.menuKaynagi.gunAcik') : null);
   return { dene, gec };
 }
 
@@ -903,24 +917,25 @@ export const istasyonNedeni = (d: Pick<KontrolDurumu, 'urunIstasyon'> | null | u
  * İşlem sıraya girince duyurulan metin. Kasa çevrimdışıyken "5 dakikada" sözü verilmez: işlem kasa açılınca uygulanır
  * (24 saat içinde); gün sonu ise yalnız `GUN_SONU_OMRU_MS` içinde (kasa eskisini reddeder)
  */
-export function siraMetni(tur: KomutTuru, cevrimici: boolean, hizli = false): { ton: 'ok' | 'warn'; metin: string } {
-  if (cevrimici) return { ton: 'ok', metin: hizli ? `Sıraya alındı; kasa ${KOMUT_GECIS_HIZLI} uygular` : 'Sıraya alındı; kasa en geç 5 dakikada uygular' };
-  if (tur === 'gun.sonu') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: gün sonu ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa alınır` };
-  if (tur === 'surum.donus') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: önceki sürüme dönüş ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa yapılır` };
-  if (tur === 'surum.sabit') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: sürüm seçimi ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa uygulanır` };
-  if (tur === 'gun.acilis') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılış nakdi ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa düzeltilir` };
-  if (tur === 'menu.panel') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: menü isteği ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa uygulanır` };
-  if (tur === 'menu.ikiz') return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: ikiz isteği ancak kasa ${GUN_SONU_OMRU_MS / 60_000} dakika içinde bağlanırsa uygulanır` };
-  return { ton: 'warn', metin: `Sıraya alındı. Kasa şu an çevrimdışı: açılınca uygulanır; ${KOMUT_OMRU_MS / 3_600_000} saat içinde ulaşmazsa uygulanmaz` };
+export function siraMetni(tur: KomutTuru, cevrimici: boolean, hizli = false, t: Ceviri = TR): { ton: 'ok' | 'warn'; metin: string } {
+  if (cevrimici) return { ton: 'ok', metin: hizli ? t('kontrol.sira.hizli', { sure: t('kontrol.sure.hizli') }) : t('kontrol.sira.cevrimici') };
+  const dk = GUN_SONU_OMRU_MS / 60_000;
+  if (tur === 'gun.sonu') return { ton: 'warn', metin: t('kontrol.sira.gunSonu', { dk }) };
+  if (tur === 'surum.donus') return { ton: 'warn', metin: t('kontrol.sira.donus', { dk }) };
+  if (tur === 'surum.sabit') return { ton: 'warn', metin: t('kontrol.sira.sabit', { dk }) };
+  if (tur === 'gun.acilis') return { ton: 'warn', metin: t('kontrol.sira.acilis', { dk }) };
+  if (tur === 'menu.panel') return { ton: 'warn', metin: t('kontrol.sira.menu', { dk }) };
+  if (tur === 'menu.ikiz') return { ton: 'warn', metin: t('kontrol.sira.ikiz', { dk }) };
+  return { ton: 'warn', metin: t('kontrol.sira.cevrimdisi', { saat: KOMUT_OMRU_MS / 3_600_000 }) };
 }
 
 /** Son görülme: "az önce", "12 dk önce", "3 sa önce", bir günden eskisi tarih ve saat */
-export function gorulmeMetni(at: number | null | undefined, simdi: number): string {
-  if (at == null) return 'hiç bağlanmadı';
+export function gorulmeMetni(at: number | null | undefined, simdi: number, t: Ceviri = TR): string {
+  if (at == null) return t('kontrol.gorulme.hic');
   const dk = Math.floor(Math.max(0, simdi - at) / 60_000);
-  if (dk < 1) return 'az önce';
-  if (dk < 60) return `${dk} dk önce`;
-  if (dk < 24 * 60) return `${Math.floor(dk / 60)} sa önce`;
+  if (dk < 1) return t('kontrol.gorulme.azOnce');
+  if (dk < 60) return t('kontrol.gorulme.dk', { dk });
+  if (dk < 24 * 60) return t('kontrol.gorulme.sa', { sa: Math.floor(dk / 60) });
   return fmtDateTime(at);
 }
 
@@ -972,7 +987,7 @@ export function donusKasaAdi(dukkan: string | null | undefined, surum: string | 
  * olduğunu söylüyorsa (`laffogatoUrl`) bugünkü metinler; bağlı değilse site, uygulama ve web sözü geçmez, menü panelden
  * geliyorsa (`panel`, `karma`) panelin yeri yazılır
  */
-export function uzaktanMenuMetinleri(integrations: Pick<BootstrapDTO['integrations'], 'laffogatoUrl' | 'menuKipi'>): { site: boolean; kaynak: string; liste: string; bos: string; ekle: string } {
+export function uzaktanMenuMetinleri(integrations: Pick<BootstrapDTO['integrations'], 'laffogatoUrl' | 'menuKipi'>, t: Ceviri = TR): { site: boolean; kaynak: string; liste: string; bos: string; ekle: string } {
   const site = !!integrations.laffogatoUrl;
   const kip = integrations.menuKipi;
   if (site) {
@@ -984,15 +999,15 @@ export function uzaktanMenuMetinleri(integrations: Pick<BootstrapDTO['integratio
       ekle: 'Yalnız bu kasada satılır; uygulamada ve webde görünmez. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir',
     };
   }
+  // Siteye bağlı kasa (yukarıda) yalnız kafede: metinleri Türkçe. Siteye bağlı olmayan kasanın metinleri ekranın dilinde;
+  // panelin yeri (`urunDuzenlemeYeri('panel')`: "Asil yönetim panelinde (Ürünler)") sözlükte aynı metin
   const panel = kip === 'panel' || kip === 'karma';
   return {
     site,
-    kaynak: panel ? `Asil yönetim panelinden gelen ürünün adı, fiyatı ve KDV’si ${urunDuzenlemeYeri('panel', kip)} düzenlenir` : '',
-    liste: panel
-      ? 'Kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir. Asil yönetim panelinden gelen ürünün fiyatı yukarıdaki listede satırındaki Düzenle düğmesiyle değişir; adı ve KDV’si yukarıda yazılı yerde'
-      : 'Kasada açılmış ürünler: adı, fiyatı ve KDV’si buradan değişir',
-    bos: 'Kasada açılmış ürün yok. Yalnız kasada satılacak ürünü Ürün ekle ile açın',
-    ekle: 'Yalnız bu kasada satılır. Stoktan düşmesi için Asil yönetim panelinde aynı adla reçete gerekir',
+    kaynak: panel ? t('kontrol.menuMetni.kaynak', { yer: t('kontrol.menuMetni.panelYeri') }) : '',
+    liste: panel ? t('kontrol.menuMetni.listePanel') : t('kontrol.menuMetni.liste'),
+    bos: t('kontrol.menuMetni.bos'),
+    ekle: t('kontrol.menuMetni.ekle'),
   };
 }
 

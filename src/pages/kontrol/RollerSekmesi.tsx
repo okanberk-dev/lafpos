@@ -70,7 +70,7 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
           const komut = await gonder({ tur: 'rol.yetki', veri: { rol: x.rol, izinler } });
           setGonderilen((g) => ({ ...g, [x.rol]: { izinler, id: komut.id } }));
         } catch (e) {
-          toast.err(`${ROLE_LABELS[x.rol]}: ${errorMessage(e)}`);
+          toast.err(`${ROLE_LABELS[x.rol]}: ${errorMessage(e, 'tr')}`);
           return;
         }
         setTaslak((t) => {

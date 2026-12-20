@@ -31,7 +31,7 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
       toast.ok('İşlem iptal edildi; kasaya gitmeyecek');
     } catch (e) {
-      toast.err(errorMessage(e));
+      toast.err(errorMessage(e, 'tr'));
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
     } finally {
       setMesgul(null);

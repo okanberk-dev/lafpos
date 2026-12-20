@@ -193,7 +193,7 @@ function EkleFormu({ uyeRol, durum, gonder, onClose }: { uyeRol: UyeRolu; durum:
       await gonder({ tur: 'personel.ekle', veri: { ad: temizAd(ad), rol, indirim, pin: await pinSifrele(pin, durum.anahtar) } });
       onClose();
     } catch (err) {
-      setHata(errorMessage(err));
+      setHata(errorMessage(err, 'tr'));
     } finally {
       // Açık PIN gönderimden sonra formda kalmaz (başarısızsa yeniden yazılır)
       setPin('');
@@ -256,7 +256,7 @@ function DuzenleFormu({ uyeRol, kisi, gonder, onClose }: { uyeRol: UyeRolu; kisi
       await gonder({ tur: 'personel.duzenle', veri });
       onClose();
     } catch (err) {
-      setHata(errorMessage(err));
+      setHata(errorMessage(err, 'tr'));
     } finally {
       setBekle(false);
     }
@@ -304,7 +304,7 @@ function PinFormu({ kisi, durum, gonder, onClose }: { kisi: KontrolPersonel; dur
       await gonder({ tur: 'personel.pin', veri: { id: kisi.id, pin: await pinSifrele(pin, durum.anahtar) } });
       onClose();
     } catch (err) {
-      setHata(errorMessage(err));
+      setHata(errorMessage(err, 'tr'));
     } finally {
       setPin('');
       setTekrar('');

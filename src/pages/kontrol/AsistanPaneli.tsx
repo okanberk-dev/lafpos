@@ -84,7 +84,7 @@ export function AsistanPaneli({ panel, gonder, sayfaAc }: Pick<SekmeProps, 'pane
     try {
       o = await post<AsistanOturumu>(ASISTAN_OTURUM_YOLU, { kanal: 'yazili' });
     } catch (e) {
-      setHata(errorMessage(e));
+      setHata(errorMessage(e, 'tr'));
       setDurum('kapali');
       return;
     }
@@ -143,7 +143,7 @@ export function AsistanPaneli({ panel, gonder, sayfaAc }: Pick<SekmeProps, 'pane
       await gonder(t.tur === 'ayar.servis' ? { tur: t.tur, veri: t.veri } : { tur: t.tur, veri: t.veri, ad: t.ad });
       setSatirlar((x) => x.map((s) => (s.id === id && s.kim === 'taslak' ? { ...s, durum: 'gonderildi' } : s)));
     } catch (err) {
-      toast.err(errorMessage(err));
+      toast.err(errorMessage(err, 'tr'));
     }
   };
   const vazgec = (id: number) => setSatirlar((x) => x.map((s) => (s.id === id && s.kim === 'taslak' ? { ...s, durum: 'vazgecildi' } : s)));

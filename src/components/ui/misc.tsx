@@ -3,7 +3,7 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef 
 import { useAcilisTut } from '@/lib/acilis';
 import { ApiError, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { Illustration, type IllustrationName } from '../Illustration';
 import { Button } from './Button';
 import { initialsInk } from './initials';
@@ -268,6 +268,7 @@ export function ErrorState({
   className?: string;
 }) {
   const t = useT();
+  const dil = useDilDegeri();
   const network = error instanceof ApiError && error.status === 0;
   const Icon = network ? WifiOff : AlertTriangle;
   return (
@@ -283,7 +284,7 @@ export function ErrorState({
       </span>
       <p className={cn('text-balance font-headline text-ink', compact ? 'text-[15px] font-semibold' : large ? 'text-xl font-bold' : 'text-base font-bold')}>{title}</p>
       {(children || error != null) && (
-        <div className={cn('max-w-[36ch] text-pretty text-muted', compact ? 'mt-0.5 text-[13px]' : large ? 'mt-1.5 text-[15px]' : 'mt-1 text-[13px] leading-relaxed')}>{children ?? errorMessage(error)}</div>
+        <div className={cn('max-w-[36ch] text-pretty text-muted', compact ? 'mt-0.5 text-[13px]' : large ? 'mt-1.5 text-[15px]' : 'mt-1 text-[13px] leading-relaxed')}>{children ?? errorMessage(error, dil)}</div>
       )}
       {(onRetry || action) && (
         <div className={cn('flex flex-wrap items-center justify-center gap-2', compact ? 'mt-3' : 'mt-4')}>

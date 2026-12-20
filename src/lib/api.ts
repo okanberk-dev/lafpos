@@ -1,5 +1,5 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
-import { cevir, cevirisiVar, type Degerler, type DilAnahtari, doldur, etkinDil, hataDegerleriniCoz, t } from '@shared/dil';
+import { cevir, cevirisiVar, type Degerler, type Dil, type DilAnahtari, doldur, etkinDil, hataDegerleriniCoz, t } from '@shared/dil';
 import { paraAdi, tl } from '@shared/money';
 
 export class ApiError extends Error {
@@ -136,10 +136,10 @@ export const del = <T>(path: string) => api<T>('DELETE', path);
  * (`anahtar`, şubenin dili Türkçe değilse gelir), sonra hata kodunun karşılığı aranır (`hataCevirisi`), yoksa sunucunun
  * Türkçe iletisi gösterilir
  */
-export function errorMessage(e: unknown): string {
-  if (e instanceof ApiError) return hataCevirisi(e.code, e.status, e.data) ?? e.message;
+export function errorMessage(e: unknown, dil: Dil = etkinDil()): string {
+  if (e instanceof ApiError) return hataCevirisi(e.code, e.status, e.data, dil) ?? e.message;
   if (e instanceof Error) return e.message;
-  return t('hata.beklenmeyen');
+  return cevir(dil, 'hata.beklenmeyen');
 }
 
 /**
@@ -150,8 +150,7 @@ export function errorMessage(e: unknown): string {
  * çevrilir. Metnin yer tutucusu yanıtın alanından dolmazsa (PIN kilidinin süresi `beklemeSn` gelmediyse) çevrilmez: süre
  * kaybolmasın, sunucunun iletisi kalır. Türkçede ya da sözlükte yoksa null
  */
-export function hataCevirisi(code: string | null | undefined, durum?: number, veri?: Record<string, unknown>): string | null {
-  const dil = etkinDil();
+export function hataCevirisi(code: string | null | undefined, durum?: number, veri?: Record<string, unknown>, dil: Dil = etkinDil()): string | null {
   if (dil === 'tr') return null;
   // Sunucu iletiyi sözlükten verdiyse (yanıtta `anahtar`, yalnız şubenin dili Türkçe değilken; KS09) o anahtar; yer
   // tutucusu dolmazsa koddan aranır

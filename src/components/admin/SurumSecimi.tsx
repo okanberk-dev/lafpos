@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/Button';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { Terim } from '@/components/ui/Terim';
 import { cn } from '@/lib/cn';
-import { parcala, t, useDilDegeri, useT } from '@/lib/dil';
+import { cevir, type Degerler, type Dil, type DilAnahtari, etkinDil } from '@shared/dil';
+import { parcala, useDilDegeri, useT } from '@/lib/dil';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 
 /**
@@ -37,10 +38,12 @@ export function DenetimListesi({ denetimler }: { denetimler: DonusDenetimi[] }) 
 }
 
 /**
- * Önceki sürüme dönüşün onayı: hangi kasa, hangi sürüm, denetimler; neden zorunlu. Vazgeçilirse null. Metinler etkin dilde
- * (KS34; AsilPOS Uzaktan hep Türkçe). Denetimlerin adı ve iletisi sunucunun; bilinenler ekranın dilinde (KS37)
+ * Önceki sürüme dönüşün onayı: hangi kasa, hangi sürüm, denetimler; neden zorunlu. Vazgeçilirse null. Metinler `dil`de
+ * (KS34; verilmezse ekranın dili; AsilPOS Uzaktan Türkçe verir: S-08). Denetimlerin adı ve iletisi sunucunun; bilinenler
+ * o dilde (KS37)
  */
-export function donusOnayi(s: SurumSecenegi, kasa: string): Promise<string | null> {
+export function donusOnayi(s: SurumSecenegi, kasa: string, dil: Dil = etkinDil()): Promise<string | null> {
+  const t = (k: DilAnahtari, d?: Degerler) => cevir(dil, k, d);
   return promptDialog({
     title: t('surumSecimi.donusBaslik', { surum: s.surum }),
     body: (
@@ -55,6 +58,7 @@ export function donusOnayi(s: SurumSecenegi, kasa: string): Promise<string | nul
     maxLength: 200,
     confirmLabel: t('surumSecimi.donusOnay'),
     tone: 'danger',
+    ...(dil !== etkinDil() ? { dil } : {}),
   });
 }
 
@@ -62,12 +66,14 @@ export function donusOnayi(s: SurumSecenegi, kasa: string): Promise<string | nul
  * "Bu sürümde kalsın"ın onayı (kurulu ya da daha yeni sürüm): sürüm sabitlenir; daha yenisine kasa gün kapalıyken geçer
  * (beklemek istemezseniz "Şimdi güncelle"; gün açıkken asla). Vazgeçilirse false
  */
-export function kalmaOnayi(s: SurumSecenegi, kasa: string): Promise<boolean> {
+export function kalmaOnayi(s: SurumSecenegi, kasa: string, dil: Dil = etkinDil()): Promise<boolean> {
+  const t = (k: DilAnahtari, d?: Degerler) => cevir(dil, k, d);
   return confirmDialog({
     title: t('surumSecimi.kalBaslik', { surum: s.surum }),
     body: s.kurulu ? t('surumSecimi.kalKuruluNot', { kasa, surum: s.surum }) : t('surumSecimi.kalYeniNot', { kasa, surum: s.surum, tarih: tarih(s.tarih) }),
     confirmLabel: t('surumSecimi.kal'),
     tone: 'primary',
+    ...(dil !== etkinDil() ? { dil } : {}),
   });
 }
 
@@ -160,7 +166,8 @@ export function SurumSecimi({
  * Sabitlemenin açıklaması (kasa ve Uzaktan): ne, kim, ne zaman, neden. `kuruluBuild` sabitlenen derlemeden eskiyse
  * ("Bu sürümde kalsın" daha yeni bir sürümü seçti) kasanın o sürüme gün kapalıyken geçeceği yazılır
  */
-export function sabitAciklamasi(s: Sabitleme, donuldu?: boolean, kuruluBuild?: number | null): string {
+export function sabitAciklamasi(s: Sabitleme, donuldu?: boolean, kuruluBuild?: number | null, dil: Dil = etkinDil()): string {
+  const t = (k: DilAnahtari, d?: Degerler) => cevir(dil, k, d);
   const ileri = !s.donus && kuruluBuild != null && s.build > kuruluBuild;
   const surum = s.surum || s.build;
   const ne = s.donus ? (donuldu === false ? t('surumSecimi.sabit.donuluyor', { surum }) : t('surumSecimi.sabit.donuldu', { surum })) : ileri ? t('surumSecimi.sabit.secilen', { surum }) : t('surumSecimi.sabit.sabit', { surum });
