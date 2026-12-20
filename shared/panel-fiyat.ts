@@ -572,7 +572,7 @@ export function bulunmaEki(ad: string): string {
 export function birlikteEtiketi(subeler: readonly string[], dil: Dil = VARSAYILAN_DIL): string {
   const t = ceviri(dil);
   if (!subeler.length) return t('kontrol.fiyat.birlikteOteki');
-  if (subeler.length === 1) return t('kontrol.fiyat.birlikteTek', { bulunma: bulunmaEki(subeler[0]!), ad: subeler[0]! });
+  if (subeler.length === 1) return t('kontrol.fiyat.birlikteTek', { bulunma: dil === 'tr' ? bulunmaEki(subeler[0]!) : subeler[0]! });
   return t('kontrol.fiyat.birlikteCok', { subeler: subeler.join(', ') });
 }
 

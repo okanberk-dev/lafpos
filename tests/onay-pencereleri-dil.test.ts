@@ -178,9 +178,9 @@ describe('onay hataları', () => {
     const iste = new ApiError(403, 'Adisyon iptali yetkili onayı gerektirir', 'approval_required', { permission: 'siparis.iptal' });
     const yanlis = new ApiError(403, 'Yetkili PIN hatalı ya da bu işlemi onaylayamaz', 'approval_invalid', {});
     const sinir = new ApiError(403, 'Ayşe en çok %10 indirim onaylayabilir', 'approval_forbidden', {});
-    expect([iste, yanlis, sinir].map(errorMessage)).toEqual(['Adisyon iptali yetkili onayı gerektirir', 'Yetkili PIN hatalı ya da bu işlemi onaylayamaz', 'Ayşe en çok %10 indirim onaylayabilir']);
+    expect([iste, yanlis, sinir].map((e) => errorMessage(e))).toEqual(['Adisyon iptali yetkili onayı gerektirir', 'Yetkili PIN hatalı ya da bu işlemi onaylayamaz', 'Ayşe en çok %10 indirim onaylayabilir']);
     etkinDiliKur('en');
-    expect([iste, yanlis, sinir].map(errorMessage)).toEqual([en['hata.approval_required'], en['hata.approval_invalid'], en['hata.approval_forbidden']]);
+    expect([iste, yanlis, sinir].map((e) => errorMessage(e))).toEqual([en['hata.approval_required'], en['hata.approval_invalid'], en['hata.approval_forbidden']]);
   });
 
   it('pencerenin iletisi ve önceki denemenin hatası ekranın dilinde (Türkçede sunucunun cümlesi)', async () => {

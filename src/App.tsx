@@ -152,7 +152,7 @@ function Authed() {
               </Button>
               {remoteSignOut && (
                 <Button size="lg" variant="ghost" onClick={() => void useAuth.getState().logout()}>
-                  Çıkış
+                  {t('uzaktan.cikis')}
                 </Button>
               )}
             </>

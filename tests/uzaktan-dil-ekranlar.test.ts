@@ -70,7 +70,7 @@ function panel(cesit: string): KontrolPaneli {
     case 'yeniKasa':
       return { ...cevrimici, durum: { ...cevrimici.durum!, v: 99 } } as KontrolPaneli;
     case 'cevrimdisi':
-      return { ...p, surum: SURUM };
+      return { ...p, surum: SURUM as unknown as KontrolPaneli['surum'] };
     default:
       throw new Error(cesit);
   }
@@ -131,7 +131,7 @@ async function cizimler(): Promise<Record<string, string>> {
     urun: { ad: 'Espresso', fiyat: 11_000, fiyatL: null },
     kalem: kalem({ ad: 'Espresso', tekBoy: true, fiyat: { priceMinor: 11_000, priceMinorL: 0 }, bekleyen: [{ effectiveFrom: '2026-12-15T02:00:00Z', priceMinor: 12_000, priceMinorL: 0, kim: 'Örnek' }] as never, zamanli: 'Yeni fiyat yarın 05:00’te geçerli olur' }),
   });
-  out['pencere:fiyat:site'] = pencere('FiyatPenceresi', { ...fiyatOrtak, duzenleyici: 'site', siteBagli: true, kalem: kalem({ kaynak: 'site', can: false }) });
+  out['pencere:fiyat:site'] = pencere('FiyatPenceresi', { ...fiyatOrtak, duzenleyici: 'site', siteBagli: true, kalem: kalem({ kaynak: 'site', can: false as never }) });
   out['pencere:fiyat:kapali'] = pencere('FiyatPenceresi', { ...fiyatOrtak, kasaAcik: false, sahip: false, kalem: kalem({ kendi: false }) });
   out['pencere:toplu'] = pencere('TopluPenceresi', {
     urunler: [

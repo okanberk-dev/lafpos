@@ -226,9 +226,9 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
    * Satır dokunulmaz (44 px altı hedef olmasın): kasaya alt sekmeden gidilir. İnternet rozeti varsa düğmelerin yanında
    */
   const phoneStatus = REMOTE ? (
-    <span className="inline-flex items-center gap-1.5" title="Kafeden gelen canlı özet; 15 sn’de bir yenilenir">
+    <span className="inline-flex items-center gap-1.5" title={t('uzaktan.gorunumIpucu')}>
       <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--admin-success)]" />
-      Uzaktan görünüm
+      {t('uzaktan.gorunum')}
     </span>
   ) : live === 'kopuk' ? (
     <span role="status" className="inline-flex items-center gap-1 font-medium text-danger-ink">
@@ -272,7 +272,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
     <>
       <span className={cn('tabular text-sm font-semibold', healthCalm && 'text-ink')}>{fmtTime(now)}</span>
       {healthSep}
-      <span className="tabular">{REMOTE ? 'Uzaktan' : dayText}</span>
+      <span className="tabular">{REMOTE ? t('uzaktan.kisa') : dayText}</span>
     </>
   );
   const healthPill =
@@ -465,7 +465,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
                   ) : (
                     <span role="status" title={liveLabel} className="lp-rail-item min-h-11 min-w-0 flex-1 cursor-default flex-row gap-1.5 px-1">
                       {healthDot}
-                      <span className="tabular min-w-0 truncate text-xs">{REMOTE ? 'Uzaktan' : live === 'kopuk' ? t('kabuk.koptuKisa') : fmtTime(now)}</span>
+                      <span className="tabular min-w-0 truncate text-xs">{REMOTE ? t('uzaktan.kisa') : live === 'kopuk' ? t('kabuk.koptuKisa') : fmtTime(now)}</span>
                       <span className="sr-only">, {liveLabel}</span>
                     </span>
                   )}

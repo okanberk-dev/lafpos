@@ -1,5 +1,5 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
-import { cevir, cevirisiVar, type Degerler, type Dil, type DilAnahtari, doldur, etkinDil, hataDegerleriniCoz, t } from '@shared/dil';
+import { cevir, cevirisiVar, type Degerler, type Dil, type DilAnahtari, doldur, etkinDil, gecerliDil, hataDegerleriniCoz, t } from '@shared/dil';
 import { paraAdi, tl } from '@shared/money';
 
 export class ApiError extends Error {
@@ -137,9 +137,11 @@ export const del = <T>(path: string) => api<T>('DELETE', path);
  * Türkçe iletisi gösterilir
  */
 export function errorMessage(e: unknown, dil: Dil = etkinDil()): string {
-  if (e instanceof ApiError) return hataCevirisi(e.code, e.status, e.data, dil) ?? e.message;
+  // `.map(errorMessage)` sırayı ikinci değer olarak verir: geçerli dil değilse etkin dil
+  const d = gecerliDil(dil) ? dil : etkinDil();
+  if (e instanceof ApiError) return hataCevirisi(e.code, e.status, e.data, d) ?? e.message;
   if (e instanceof Error) return e.message;
-  return cevir(dil, 'hata.beklenmeyen');
+  return cevir(d, 'hata.beklenmeyen');
 }
 
 /**

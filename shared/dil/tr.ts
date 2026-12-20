@@ -4722,6 +4722,18 @@ export const tr = {
   'kontrol.yanyana.karsiligiYok': 'Panelde bu şubede karşılığı yok',
   'kontrol.yanyana.yalnizBuKasada': 'Yalnız bu kasada',
   'kontrol.yanyana.fiyatiDegistir': 'Fiyatı değiştir: {ad}, {sube} şubesi',
+  'kontrol.kart.uzaktanYonet': 'Kasayı uzaktan yönet',
+  'kontrol.kart.uzaktanYonetAlt': 'Personel, PIN, Tükendi ve servis modu; kasa en geç 5 dakikada uygular',
+  'uzaktan.acilis.kurulum': 'Kafeye bağlanılıyor',
+  'uzaktan.acilis.veri': 'Kafenin son durumu alınıyor',
+  'uzaktan.baslik': '{ad} · AsilPOS Uzaktan',
+  'uzaktan.sube': 'Şube',
+  'uzaktan.cikis': 'Çıkış',
+  'uzaktan.gorunum': 'Uzaktan görünüm',
+  'uzaktan.gorunumIpucu': 'Kafeden gelen canlı özet; 15 sn’de bir yenilenir',
+  'uzaktan.kisa': 'Uzaktan',
+  'nav.uzaktan-yonetim.ad': 'Yönetim',
+  'nav.uzaktan-yonetim.baslik': 'Uzaktan yönetim',
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;
