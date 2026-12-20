@@ -1,19 +1,18 @@
 import { useState } from 'react';
 import { type AyarKapanis, type KontrolDurumu, otomatikSaatMetni } from '@shared/kontrol';
 import { paraSimgesi, parseTL, tl } from '@shared/money';
-import { hmToMinutes, isGunuSaatleri } from '@shared/time';
+import { hmToMinutes, type IsGunuSaati, isGunuSaatleri } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, Select, Toggle } from '@/components/ui/Field';
 import { Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { type Ceviri, useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT, type SekmeProps } from './ortak';
 import { fiyatGirdisi } from './yardimci';
 
-/** Kapanış ve otomatik gün sonu ipucu (kasadaki Ayarlar'la aynı söz) */
-const GECE_IPUCU = 'Gece saatleri o gecenin kapanışıdır (01:00: günün kapanışı ertesi gece 01:00)';
 /** Kapalıyken saat kaybolmasın: kasadaki Ayarlar'ın varsayılanı */
 const VARSAYILAN_KAPANIS = '23:00';
 
@@ -28,6 +27,8 @@ export function KapanisKarti({ kapanis, nedenler, gonder, bekleyenVar }: { kapan
   const [otoAcik, setOtoAcik] = useState<boolean | null>(null);
   const [otoSaat, setOtoSaat] = useState<number | null>(null);
   const [bekle, setBekle] = useState(false);
+  const t = useT();
+  const etiket = (hm: string) => saatEtiketi(hm, t);
 
   const kAcik = acik ?? kapanis.saat !== null;
   const kSaat = saat ?? kapanis.saat ?? VARSAYILAN_KAPANIS;
@@ -50,14 +51,14 @@ export function KapanisKarti({ kapanis, nedenler, gonder, bekleyenVar }: { kapan
     if (kapanisDegisti) veri.kapanis = yeniKapanis;
     if (otomatikDegisti) veri.otomatik = { acik: oAcik, saat: oSaat };
     const ok = await confirmDialog({
-      title: 'Gün sonu ayarı kasaya gönderilsin mi',
+      title: t('kontrol.kapanis.onay'),
       body: [
-        kapanisDegisti && (yeniKapanis ? `Kapanış saati ${etiket(yeniKapanis)}` : 'Kapanış saati hatırlatması kapalı'),
-        otomatikDegisti && (oAcik ? `Otomatik gün sonu ${etiket(otomatikSaatMetni(oSaat))}` : 'Otomatik gün sonu kapalı'),
+        kapanisDegisti && (yeniKapanis ? t('kontrol.kapanis.saatAcik', { saat: etiket(yeniKapanis) }) : t('kontrol.kapanis.saatKapali')),
+        otomatikDegisti && (oAcik ? t('kontrol.kapanis.otoAcik', { saat: etiket(otomatikSaatMetni(oSaat)) }) : t('kontrol.kapanis.otoKapali')),
       ]
         .filter(Boolean)
         .join('; '),
-      confirmLabel: 'Kasaya gönder',
+      confirmLabel: t('kontrol.kasayaGonder'),
       tone: 'primary',
     });
     if (!ok) return;
@@ -74,24 +75,27 @@ export function KapanisKarti({ kapanis, nedenler, gonder, bekleyenVar }: { kapan
 
   return (
     <Card
-      title="Kapanış saati ve otomatik gün sonu"
-      subtitle={`Kasada: ${kapanis.saat ? `kapanış ${etiket(kapanis.saat)}` : 'kapanış hatırlatması kapalı'}, ${kapanis.otomatik ? `otomatik gün sonu ${etiket(otomatikSaatMetni(kapanis.otomatikSaat))}` : 'otomatik gün sonu kapalı'}`}
+      title={t('kontrol.kapanis.baslik')}
+      subtitle={t('kontrol.kapanis.altBaslik', {
+        kapanis: kapanis.saat ? t('kontrol.kapanis.altKapanis', { saat: etiket(kapanis.saat) }) : t('kontrol.kapanis.altKapanisKapali'),
+        otomatik: kapanis.otomatik ? t('kontrol.kapanis.altOto', { saat: etiket(otomatikSaatMetni(kapanis.otomatikSaat)) }) : t('kontrol.kapanis.altOtoKapali'),
+      })}
       actions={
-        <Button variant="primary" disabled={!degisti || bekleyenVar} title={bekleyenVar ? 'Bir istek bekliyor' : undefined} loading={bekle} onClick={() => void kaydet()}>
-          Kasaya gönder
+        <Button variant="primary" disabled={!degisti || bekleyenVar} title={bekleyenVar ? t('kontrol.istekBekliyor') : undefined} loading={bekle} onClick={() => void kaydet()}>
+          {t('kontrol.kasayaGonder')}
         </Button>
       }
     >
-      {bekleyenVar && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>Bir gün sonu ayarı isteği sırada: kasa alınca özet yeni değeri getirir</p>}
+      {bekleyenVar && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{t('kontrol.kapanis.sirada')}</p>}
       <div className="grid gap-5 p-5 sm:grid-cols-2">
         <div>
-          <Toggle block checked={kAcik} disabled={!!nedenler.kapanis} onChange={setAcik} label="Kapanış saati hatırlatması" hint="kapanışa 30 dakika kala kasada “Gün sonu al” bildirimi" />
+          <Toggle block checked={kAcik} disabled={!!nedenler.kapanis} onChange={setAcik} label={t('kontrol.kapanis.hatirlatma')} hint={t('kontrol.kapanis.hatirlatmaIpucu')} />
           <label className="mt-2 flex items-center gap-2 text-sm text-muted">
-            Kapanış
-            <Select value={kSaat} disabled={!!nedenler.kapanis || !kAcik} aria-label="Kapanış saati" onChange={(e) => setSaat(e.target.value)} className="tabular w-40">
+            {t('kontrol.kapanis.kapanis')}
+            <Select value={kSaat} disabled={!!nedenler.kapanis || !kAcik} aria-label={t('kontrol.kapanis.kapanisSaati')} onChange={(e) => setSaat(e.target.value)} className="tabular w-40">
               {isGunuSaatleri(/^\d{2}:\d{2}$/.test(kSaat) ? hmToMinutes(kSaat) : null).map((o) => (
                 <option key={o.deger} value={o.deger}>
-                  {o.etiket}
+                  {secenekEtiketi(o, t)}
                 </option>
               ))}
             </Select>
@@ -99,13 +103,13 @@ export function KapanisKarti({ kapanis, nedenler, gonder, bekleyenVar }: { kapan
           {nedenler.kapanis && <p className={cn('mt-2', NEDEN)}>{nedenler.kapanis}</p>}
         </div>
         <div>
-          <Toggle block checked={oAcik} disabled={!!nedenler.otomatik} onChange={setOtoAcik} label="Otomatik gün sonu" hint="açık adisyon varsa alınmaz; sayım sonra kasada girilir" />
+          <Toggle block checked={oAcik} disabled={!!nedenler.otomatik} onChange={setOtoAcik} label={t('kontrol.kapanis.oto')} hint={t('kontrol.kapanis.otoIpucu')} />
           <label className="mt-2 flex items-center gap-2 text-sm text-muted">
-            Saat
-            <Select value={String(oSaat)} disabled={!!nedenler.otomatik || !oAcik} aria-label="Otomatik gün sonu saati" onChange={(e) => setOtoSaat(Number(e.target.value))} className="tabular w-40">
+            {t('kontrol.kapanis.saat')}
+            <Select value={String(oSaat)} disabled={!!nedenler.otomatik || !oAcik} aria-label={t('kontrol.kapanis.otoSaati')} onChange={(e) => setOtoSaat(Number(e.target.value))} className="tabular w-40">
               {isGunuSaatleri(Math.round(oSaat * 60)).map((o) => (
                 <option key={o.dakika} value={String(o.dakika / 60)}>
-                  {o.etiket}
+                  {secenekEtiketi(o, t)}
                 </option>
               ))}
             </Select>
@@ -113,13 +117,17 @@ export function KapanisKarti({ kapanis, nedenler, gonder, bekleyenVar }: { kapan
           {nedenler.otomatik && <p className={cn('mt-2', NEDEN)}>{nedenler.otomatik}</p>}
         </div>
       </div>
-      <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>{GECE_IPUCU}. Gün 05:00’te döner</p>
+      <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>{t('kontrol.kapanis.not', { gece: t('kontrol.kapanis.geceIpucu') })}</p>
     </Card>
   );
 }
 
-/** "01:00 (gece)" */
-const etiket = (hm: string) => isGunuSaatleri(hmToMinutes(hm)).find((o) => o.deger === hm)?.etiket ?? hm;
+/** "01:00 (gece)"; Türkçede `isGunuSaatleri`nin etiketiyle aynı */
+const secenekEtiketi = (o: IsGunuSaati, t: Ceviri) => (o.gece ? t('ayarlar.gece', { saat: o.deger }) : o.deger);
+const saatEtiketi = (hm: string, t: Ceviri) => {
+  const o = isGunuSaatleri(hmToMinutes(hm)).find((x) => x.deger === hm);
+  return o ? secenekEtiketi(o, t) : hm;
+};
 
 /**
  * Açılış nakdi düzeltmesi (KASA-24S, `gun.acilis`): günü açarken yanlış yazılan tutar. Sahip ve yönetici; yalnız gün
@@ -131,20 +139,21 @@ export function AcilisKarti({ gun, neden, gonder }: { gun: NonNullable<KontrolDu
   const [aciklama, setAciklama] = useState('');
   const [hata, setHata] = useState<{ tutar?: string; neden?: string }>({});
   const [bekle, setBekle] = useState(false);
+  const t = useT();
   const yeni = tutar.trim() ? parseTL(tutar) : null;
 
   const gonderIstek = async () => {
     if (!gun || neden || bekle) return;
     const h: typeof hata = {};
-    if (yeni == null || yeni < 0) h.tutar = 'Doğru tutarı girin';
-    else if (yeni === gun.acilis) h.tutar = 'Yeni tutar şimdikiyle aynı';
-    if (!aciklama.trim()) h.neden = 'Neden gerekli';
+    if (yeni == null || yeni < 0) h.tutar = t('kontrol.acilisNakdi.dogruTutar');
+    else if (yeni === gun.acilis) h.tutar = t('kontrol.acilisNakdi.ayni');
+    if (!aciklama.trim()) h.neden = t('kontrol.acilisNakdi.nedenGerekli');
     setHata(h);
     if (h.tutar || h.neden || yeni == null) return;
     const ok = await confirmDialog({
-      title: 'Açılış nakdi düzeltilsin mi',
-      body: `Z ${gun.z}: ${tl(gun.acilis)} → ${tl(yeni)}. Kasa en geç 5 dakikada uygular; kasada açılış bu arada değiştiyse ya da gün kapandıysa düzeltme yapılmaz, nedeni Geçmiş’te yazar. Denetim kaydına adınızla düşer`,
-      confirmLabel: 'Açılışı düzelt',
+      title: t('kontrol.acilisNakdi.onay'),
+      body: t('kontrol.acilisNakdi.onayMetni', { z: gun.z, eski: tl(gun.acilis), yeni: tl(yeni) }),
+      confirmLabel: t('kontrol.acilisNakdi.duzelt'),
       tone: 'primary',
     });
     if (!ok) return;
@@ -162,17 +171,17 @@ export function AcilisKarti({ gun, neden, gonder }: { gun: NonNullable<KontrolDu
 
   return (
     <Card
-      title="Açılış nakdi"
-      subtitle={gun ? `Z ${gun.z} · açılış ${tl(gun.acilis)}${gun.acan ? `, açan ${gun.acan}` : ''}` : 'Gün kapalı'}
+      title={t('kontrol.acilisNakdi.baslik')}
+      subtitle={gun ? t('kontrol.acilisNakdi.alt', { z: gun.z, tutar: tl(gun.acilis) }) + (gun.acan ? t('kontrol.acilisNakdi.altAcan', { ad: gun.acan }) : '') : t('kontrol.acilisNakdi.gunKapali')}
       actions={
         <Button variant="primary" disabled={!!neden || !gun} title={neden ?? undefined} loading={bekle} onClick={() => void gonderIstek()}>
-          Açılışı düzelt
+          {t('kontrol.acilisNakdi.duzelt')}
         </Button>
       }
     >
       {neden && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{neden}</p>}
       <div className="grid gap-4 p-5 sm:grid-cols-2">
-        <Field label={`Doğru açılış nakdi (${paraSimgesi()})`} error={hata.tutar}>
+        <Field label={t('kontrol.acilisNakdi.dogruAcilis', { simge: paraSimgesi() })} error={hata.tutar}>
           <Input
             inputMode="decimal"
             value={tutar}
@@ -185,7 +194,7 @@ export function AcilisKarti({ gun, neden, gonder }: { gun: NonNullable<KontrolDu
             className="tabular"
           />
         </Field>
-        <Field label="Neden" hint="kayda yazılır" error={hata.neden}>
+        <Field label={t('kontrol.alan.neden')} hint={t('kontrol.kaydaYazilir')} error={hata.neden}>
           <Input
             value={aciklama}
             maxLength={200}
@@ -194,12 +203,12 @@ export function AcilisKarti({ gun, neden, gonder }: { gun: NonNullable<KontrolDu
               setAciklama(e.target.value);
               setHata((x) => ({ ...x, neden: undefined }));
             }}
-            placeholder="Ör. açılışta 1.500 yerine 150 yazılmış"
+            placeholder={t('kontrol.acilisNakdi.ornek')}
           />
         </Field>
       </div>
       <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>
-        Günü açarken yanlış yazılan tutar düzeltilir; kasa devredildiyse devirlerin beklenen tutarı da kayar. Kapanmış gün buradan düzeltilmez. Sahip ve yönetici
+        {t('kontrol.acilisNakdi.not')}
       </p>
     </Card>
   );
