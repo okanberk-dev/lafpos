@@ -391,7 +391,7 @@ export function MenuDuzeni({
   );
 }
 
-function UrunEkle({
+export function UrunEkle({
   altYazi,
   open,
   onClose,
@@ -492,7 +492,7 @@ function UrunEkle({
  * fişinin yeri; yalnız değişen alanlar kuruş olarak gider (`urunDuzenlemesi`). Kasa yönetim ekranının kuralıyla uygular;
  * fiyat ve fiş yeri değişikliği kasanın denetim kaydına eski → yeni
  */
-function UrunDuzenlePenceresi({
+export function UrunDuzenlePenceresi({
   urun,
   kategoriler,
   istasyonlar,
@@ -619,7 +619,7 @@ function UrunDuzenlePenceresi({
   );
 }
 
-function GrupPenceresi({
+export function GrupPenceresi({
   open,
   yeni,
   onClose,
