@@ -486,7 +486,7 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       grup pencereleri, fiyat, toplu fiyat, yerel fiyat ve görsel pencereleri, şubeler yan yana), Kasa sekmesi (gün sonu
       kartı, kapanış saati, açılış nakdi, menünün kaynağı) ve bunların neden, onay ve duyuru metinleri (sözlükte
       `kontrol.*`; ortak fiyat cümleleri `shared/panel-fiyat.ts`'te dil alır). Uzaktan'ın açılış aşamaları, sayfa başlığı
-      ("Westlands · AsilPOS Remote"), şube şeridinin adı, menünün "Yönetim" bağlantısı, kabuğun Uzaktan hapı ve "Çıkış"
+      ("Westlands · AsilPOS Remote"), şube şeridinin adı, menünün "Yönetim" bağlantısı (İngilizcede kasanınki gibi "Admin"), kabuğun Uzaktan hapı ve "Çıkış"
       da (`uzaktan.*`). Türkçe ekran bugünkü metindir: Uzaktan yönetimin 9 durumda sekmeleri ve bütün pencereleri
       çevirmeden önceki kodla üretilen dosyayla bayt bayt aynı (`tests/fixtures/uzaktan-dil-ekranlar-tr.golden.json`),
       sözlüğün Türkçesi ortak sabitlerle aynı, "Tümü"nün başlığı her dilde "Tümü · AsilPOS Uzaktan". Kenya mağazası

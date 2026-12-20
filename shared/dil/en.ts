@@ -4574,6 +4574,6 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'uzaktan.gorunum': 'Remote view',
   'uzaktan.gorunumIpucu': 'Live summary from the store; refreshed every 15 s',
   'uzaktan.kisa': 'Remote',
-  'nav.uzaktan-yonetim.ad': 'Management',
+  'nav.uzaktan-yonetim.ad': 'Admin',
   'nav.uzaktan-yonetim.baslik': 'Remote management',
 };
