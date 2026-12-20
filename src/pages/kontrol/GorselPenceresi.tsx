@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { FormAlti, FormHatasi, NOT } from './ortak';
 import { gorselGecerli } from './yardimci';
 
@@ -54,6 +55,7 @@ export function GorselPenceresi({
   onSave: (veri: UrunGorsel) => void;
 }) {
   const formId = useId();
+  const t = useT();
   const yerel = duzenleyici === 'kasa';
   const simdiki = urun.gorsel ?? null;
   const [secilen, setSecilen] = useState<string | null>(gorselGecerli(simdiki) ? simdiki : null);
@@ -66,23 +68,24 @@ export function GorselPenceresi({
     if (bekle || !yerel || neden) return;
     const gorsel = yeni || null;
     const v = komutDogrula('urun.gorsel', { id: urun.id, gorsel });
-    if (!v.ok) return setHata('Görsel adresi https://laffogato.net/ ile başlamalı (sitedeki görselin adresi)');
-    if (gorsel === simdiki) return setHata('Görsel değişmedi');
+    if (!v.ok) return setHata(t('kontrol.gorsel.adresHata'));
+    if (gorsel === simdiki) return setHata(t('kontrol.gorsel.degismedi'));
     setHata(null);
     onSave({ id: urun.id, gorsel });
   };
 
   if (!yerel) {
     return (
-      <Modal open onClose={onClose} title="Ürün görseli" subtitle={urun.ad} footer={<Button variant="secondary" onClick={onClose}>Kapat</Button>}>
+      <Modal open onClose={onClose} title={t('kontrol.gorsel.baslik')} subtitle={urun.ad} footer={<Button variant="secondary" onClick={onClose}>{t('kontrol.toplu.kapat')}</Button>}>
         <div className="flex items-start gap-4 px-5 py-4 sm:px-6">
           <Kucuk adres={simdiki} ad={urun.ad} buyuk />
           <div className="min-w-0">
-            <p className="text-sm text-ink">Bu ürünün görseli {urunGorseliYeri(urun.extSource)} değişir; kasa oradan alır.</p>
+            {/* Siteden gelen ürün yalnız kafede (site kapısı): o cümle Türkçe; panelden gelenin cümlesi şubenin dilinde */}
+            <p className="text-sm text-ink">{urun.extSource === 'panel' ? t('kontrol.gorsel.panelde') : `Bu ürünün görseli ${urunGorseliYeri(urun.extSource)} değişir; kasa oradan alır.`}</p>
             {panelAdresi && urun.extSource === 'panel' && (
               <a href={panelAdresi} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl px-1 text-sm font-medium text-ink underline underline-offset-4">
                 <ExternalLink aria-hidden="true" className="size-4" />
-                Asil yönetim panelinde aç
+                {t('kontrol.gorsel.paneldeAc')}
               </a>
             )}
           </div>
@@ -92,23 +95,23 @@ export function GorselPenceresi({
   }
 
   return (
-    <Modal open onClose={onClose} title="Ürün görseli" subtitle={`${urun.ad} · yalnız bu kasada satılır`} footer={<FormAlti formId={formId} bekle={bekle} etiket="Kasaya gönder" onClose={onClose} kapali={!!neden} />}>
+    <Modal open onClose={onClose} title={t('kontrol.gorsel.baslik')} subtitle={t('kontrol.duzen.yalnizBuKasada', { ad: urun.ad })} footer={<FormAlti formId={formId} bekle={bekle} etiket={t('kontrol.kasayaGonder')} onClose={onClose} kapali={!!neden} />}>
       <form id={formId} onSubmit={submit} noValidate className="px-5 py-4 sm:px-6">
         <div className="flex items-center gap-4">
           <Kucuk adres={yeni} ad={urun.ad} buyuk />
-          <p className={NOT}>{yeni ? (yeni === simdiki ? 'Şu anki görsel' : 'Yeni görsel (gönderince kasaya geçer)') : simdiki ? 'Görsel kaldırılacak' : 'Bu ürünün görseli yok'}</p>
+          <p className={NOT}>{yeni ? (yeni === simdiki ? t('kontrol.gorsel.simdiki') : t('kontrol.gorsel.yeni')) : simdiki ? t('kontrol.gorsel.kaldirilacak') : t('kontrol.gorsel.yok')}</p>
         </div>
         {neden && <p className={cn('mt-3', NOT)}>{neden}</p>}
         {secenekler.length > 0 && (
           <fieldset className="mt-4">
-            <legend className="mb-1.5 text-sm font-medium text-ink">Menüdeki görsellerden seçin</legend>
+            <legend className="mb-1.5 text-sm font-medium text-ink">{t('kontrol.gorsel.menudeki')}</legend>
             <div className="flex max-h-56 flex-wrap gap-2 overflow-y-auto">
               {secenekler.map((s) => (
                 <button
                   key={s.adres}
                   type="button"
                   aria-pressed={secilen === s.adres && !adres.trim()}
-                  aria-label={`${s.ad} görseli`}
+                  aria-label={t('kontrol.gorsel.gorseli', { ad: s.ad })}
                   title={s.ad}
                   onClick={() => {
                     setSecilen(s.adres);
@@ -122,7 +125,7 @@ export function GorselPenceresi({
             </div>
           </fieldset>
         )}
-        <Field label="Ya da laffogato.net görsel adresi" className="mt-4">
+        <Field label={t('kontrol.gorsel.adres')} className="mt-4">
           <Input value={adres} onChange={(e) => setAdres(e.target.value)} inputMode="url" placeholder="https://laffogato.net/…" />
         </Field>
         {(simdiki || secilen) && (
@@ -137,10 +140,10 @@ export function GorselPenceresi({
               setAdres('');
             }}
           >
-            Görseli kaldır
+            {t('kontrol.gorsel.kaldir')}
           </Button>
         )}
-        <p className={cn('mt-4', NOT)}>Görsel kasaya Uzaktan’dan komutla gider; kasada ürün kartında ve müşteri ekranında görünür</p>
+        <p className={cn('mt-4', NOT)}>{t('kontrol.gorsel.not')}</p>
         <FormHatasi hata={hata} />
       </form>
     </Modal>

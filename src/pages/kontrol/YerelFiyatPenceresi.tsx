@@ -8,6 +8,7 @@ import { Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { FormAlti, FormHatasi, NOT } from './ortak';
 import { fiyatGirdisi, gecisMetni, type KasaUrunu, yerelFiyatDuzenlemesi } from './yardimci';
 
@@ -38,6 +39,8 @@ export function YerelFiyatPenceresi({
   onSave: (veri: UrunDuzenle) => void;
 }) {
   const formId = useId();
+  const t = useT();
+  const dil = useDilDegeri();
   const para = paraAyari();
   const tek = urun.fiyatL == null;
   const [m, setM] = useState(fiyatGirdisi(urun.fiyat));
@@ -49,18 +52,18 @@ export function YerelFiyatPenceresi({
   const pl = tek ? null : parseTL(l);
   const yeniVar = pm != null && pm > 0 && (tek || (pl != null && pl > 0));
   const degisim = yeniVar ? enBuyukDegisim([degisimOrani(urun.fiyat, pm!), ...(tek ? [] : [degisimOrani(urun.fiyatL, pl!)])]) : null;
-  const ozet = yeniVar ? fiyatOzeti({ sube: sube || 'Bu kasa', ad: urun.ad, onceki: { priceMinor: urun.fiyat, priceMinorL: urun.fiyatL }, yeni: { m: pm!, l: pl }, tek, gecerlilik: 'Hemen', para }) : null;
+  const ozet = yeniVar ? fiyatOzeti({ sube: sube || t('kontrol.yerel.buKasa'), ad: urun.ad, onceki: { priceMinor: urun.fiyat, priceMinorL: urun.fiyatL }, yeni: { m: pm!, l: pl }, tek, gecerlilik: t('kontrol.fp.hemen'), para, dil }) : null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (bekle) return;
-    const r = yerelFiyatDuzenlemesi(urun, { fiyat: m, fiyatL: l });
+    const r = yerelFiyatDuzenlemesi(urun, { fiyat: m, fiyatL: l }, t);
     setAlan(r.hata);
     if (r.hata) return setHata(null);
-    if (!r.veri) return setHata('Fiyat değişmedi');
+    if (!r.veri) return setHata(t('kontrol.yerel.degismedi'));
     setHata(null);
     if (degisim?.seviye === 'tehlike' && degisim.oran != null) {
-      const ok = await confirmDialog({ title: 'Fiyat çok değişiyor', body: `${ozet}. Değişim ${oranMetni(degisim.oran)}: yazım hatası olmadığından emin olun`, confirmLabel: 'Yine de gönder', tone: 'danger' });
+      const ok = await confirmDialog({ title: t('kontrol.fp.cokDegisiyor'), body: t('kontrol.fp.cokDegisiyorMetni', { ozet: ozet ?? '', oran: oranMetni(degisim.oran) }), confirmLabel: t('kontrol.duzen.yineDeGonder'), tone: 'danger' });
       if (!ok) return;
     }
     onSave(r.veri);
@@ -68,23 +71,23 @@ export function YerelFiyatPenceresi({
   const alanin = (a: 'fiyat' | 'fiyatL') => (alan?.alan === a ? alan.metin : null);
 
   return (
-    <Modal open onClose={onClose} title="Fiyatı değiştir" subtitle={`${urun.ad} · yalnız bu kasada satılır`} footer={<FormAlti formId={formId} bekle={bekle} etiket="Kasaya gönder" onClose={onClose} />}>
+    <Modal open onClose={onClose} title={t('kontrol.fp.baslik')} subtitle={t('kontrol.duzen.yalnizBuKasada', { ad: urun.ad })} footer={<FormAlti formId={formId} bekle={bekle} etiket={t('kontrol.kasayaGonder')} onClose={onClose} />}>
       <form id={formId} onSubmit={(e) => void submit(e)} noValidate className="px-5 py-4 sm:px-6">
         <p className="flex items-center gap-2 text-sm font-semibold text-ink">
           <Store aria-hidden="true" className="size-4 text-muted" />
-          {sube ? `${sube} kasasının fiyatı` : 'Bu kasanın fiyatı'}
+          {sube ? t('kontrol.yerel.kasasininFiyati', { sube }) : t('kontrol.yerel.buKasaninFiyati')}
         </p>
-        <p className={cn('mt-0.5', NOT)}>Asil yönetim panelinde karşılığı yok: fiyat kasaya Uzaktan’dan komutla gider</p>
+        <p className={cn('mt-0.5', NOT)}>{t('kontrol.yerel.karsiligiYok')}</p>
         <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
-          <dt className="text-muted">Kasada şu an</dt>
+          <dt className="text-muted">{t('kontrol.menu.kasadaSimdi')}</dt>
           <dd className="tabular text-ink">{fiyatMetni({ priceMinor: urun.fiyat, priceMinorL: urun.fiyatL }, para)}</dd>
         </dl>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field label={tek ? `Fiyat (${para.simge})` : `M fiyatı (${para.simge})`} required error={alanin('fiyat')}>
+          <Field label={tek ? t('kontrol.fp.fiyat', { simge: para.simge }) : t('kontrol.fp.mFiyati', { simge: para.simge })} required error={alanin('fiyat')}>
             <Input value={m} onChange={(e) => setM(e.target.value)} inputMode="decimal" placeholder="75" />
           </Field>
           {!tek && (
-            <Field label={`L fiyatı (${para.simge})`} required error={alanin('fiyatL')}>
+            <Field label={t('kontrol.fp.lFiyati', { simge: para.simge })} required error={alanin('fiyatL')}>
               <Input value={l} onChange={(e) => setL(e.target.value)} inputMode="decimal" placeholder="100" />
             </Field>
           )}
@@ -96,10 +99,11 @@ export function YerelFiyatPenceresi({
         )}
         {degisim && degisim.oran != null && (degisim.seviye === 'uyari' || degisim.seviye === 'tehlike') && (
           <Notice tone={degisim.seviye === 'tehlike' ? 'danger' : 'warn'} className="mt-3">
-            Fiyat {oranMetni(degisim.oran)} değişiyor{degisim.seviye === 'tehlike' ? ': göndermeden önce onay istenir' : ''}
+            {t('kontrol.fp.degisiyor', { oran: oranMetni(degisim.oran) })}
+            {degisim.seviye === 'tehlike' ? t('kontrol.yerel.onayIstenir') : ''}
           </Notice>
         )}
-        <p className={cn('mt-4', NOT)}>{gecisMetni(cevrimici, hizli)}. Açık adisyondaki ürünler eski fiyatıyla kalır; yeni fiyat bundan sonra eklenene geçer</p>
+        <p className={cn('mt-4', NOT)}>{t('kontrol.yerel.not', { gecis: gecisMetni(cevrimici, hizli, t) })}</p>
         <FormHatasi hata={hata} />
       </form>
     </Modal>
