@@ -6,6 +6,7 @@
 import { cevir, type Dil } from '@shared/dil';
 import { fmtDateLong } from '@shared/time';
 import { ACILIS_KASA, TEL_KAYNAK } from '@shared/eski-adlar';
+import { VARSAYILAN_PROFIL } from '@shared/profil';
 
 /** lafmaliyet'in gün sonu yanıtından saklananlar (sunucudaki `DayAnswer`); eski lafmaliyet alanları göndermez */
 export interface DayAnswer {
@@ -124,6 +125,28 @@ export function unmatchedText(names: string[], total = names.length, shown = 5):
   const head = names.slice(0, shown).join(', ');
   const rest = Math.max(total, names.length) - Math.min(shown, names.length);
   return rest > 0 ? (head ? `${head} ve ${rest} ad daha` : `${rest} ad`) : head;
+}
+
+/**
+ * Eşleşmeyen ürünler satırının dili, kasanın şube profiline göre (panelin P12 artığı). Panel ana para birimi olmayan
+ * şubenin satırlarını ürüne bağlamaz (P7) ve o şubenin Ayarlar › AsilPOS bölümünde Bağla yoktur; yanıtın `unmatched`
+ * listesi yine gelir (panelde testle sabit). Profili gelmeyen ya da para birimi varsayılan profilinki olan kasada metin
+ * bugünkü gibi (dikkat, Bağla'nın yolu); başka para birimli kasada sakin bilgi, yol yok. `paraBirimi` profilin
+ * `paraBirimi`'si (yoksa varsayılan)
+ */
+export function unmatchedLine(paraBirimi: string | null | undefined): { idle: boolean; title: string; detail: string } {
+  if (!paraBirimi || paraBirimi === VARSAYILAN_PROFIL.paraBirimi) {
+    return {
+      idle: false,
+      title: 'Asil yönetim panelinde eşleşmeyen',
+      detail: 'Asil yönetim paneli › Ayarlar › AsilPOS (kasa) bölümünde Bağla ya da Ürünler › Site menüsü; kayıtlı günler yeniden gönderilmeden bağlanır',
+    };
+  }
+  return {
+    idle: true,
+    title: 'Asil yönetim panelinde ürüne bağlanmayan',
+    detail: 'Bu şubede ürün bağlama yok: satırlar panelin ürünlerine bağlanmaz, gün yine sayılır',
+  };
 }
 
 /** Maliyetler bu kadar günden eskiyse raporlarda uyarı (kendiliğinden yenileme her gün sonunda) */

@@ -16,7 +16,7 @@ import { withApproval } from '@/lib/approvalStore';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { answerText, type DayAnswer, dayLabel, type StaffIssues, staffAnswerText, unmatchedCount, unmatchedText } from '@/lib/lafmaliyet';
+import { answerText, type DayAnswer, dayLabel, type StaffIssues, staffAnswerText, unmatchedCount, unmatchedLine, unmatchedText } from '@/lib/lafmaliyet';
 import { toast } from '@/lib/toast';
 import { SITE_ANAHTAR_ENV } from '@shared/eski-adlar';
 
@@ -638,6 +638,8 @@ function LafmaliyetCard({
   const to = range?.to ?? s.backfill.to;
   const answer = s.answer ? answerText(s.answer) : null;
   const unmatched = s.answer ? unmatchedCount(s.answer) : 0;
+  // Ana para birimi olmayan şubede panelde Bağla yok (P7): satır sakin bilgi, Bağla'nın yolu yazılmaz
+  const unmatchedRow = unmatchedLine(useBoot().profil?.paraBirimi);
   const staff = s.answer ? staffAnswerText(s.answer, s.staffIssues) : null;
   // Para birimi yüzünden bekleyen günler kendi satırında; giden kutusu satırı ötekileri sayar (bekleyen yoksa bugünkü gibi)
   const waitingDays = s.waitingDays ?? [];
@@ -704,9 +706,9 @@ function LafmaliyetCard({
                 </Status>
               )}
               {s.answer && unmatched > 0 && (
-                <Status>
-                  Asil yönetim panelinde eşleşmeyen {unmatched} ürün ({dayLabel(s.answer.date)}){s.answer.unmatched?.length ? `: ${unmatchedText(s.answer.unmatched, unmatched)}` : ''}
-                  <span className={DETAIL}>Asil yönetim paneli › Ayarlar › AsilPOS (kasa) bölümünde Bağla ya da Ürünler › Site menüsü; kayıtlı günler yeniden gönderilmeden bağlanır</span>
+                <Status idle={unmatchedRow.idle}>
+                  {unmatchedRow.title} {unmatched} ürün ({dayLabel(s.answer.date)}){s.answer.unmatched?.length ? `: ${unmatchedText(s.answer.unmatched, unmatched)}` : ''}
+                  <span className={DETAIL}>{unmatchedRow.detail}</span>
                 </Status>
               )}
               {staff && (
