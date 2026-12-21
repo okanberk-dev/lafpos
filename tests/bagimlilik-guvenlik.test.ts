@@ -115,4 +115,38 @@ describe('kilit dosyası düzeltilmiş sürümlerde', () => {
       if (k === 'node_modules/esbuild' || k.endsWith('/node_modules/esbuild')) expect(atLeast(p.version, '0.24.3'), `${k} ${p.version}`).toBe(true);
     }
   });
+
+  /**
+   * Aralık 2026 uyarıları. vite (kritik, GHSA-p4f5-76q4-ffq7): ağa açık geliştirme sunucusuna gelen istekle uzaktan kod
+   * çalıştırılabiliyordu; vite yalnız geliştirme ve derleme aracıdır, kasanın paketine girmez, ama geliştirme sunucusu
+   * `server.host: true` ile ağa açıktı (vite.config.ts). vitest, @vitest/mocker, @vitejs/plugin-react ve
+   * @tailwindcss/vite aynı vite'ı kullanır; iç içe kopya da yamalı olmalı. semver (orta, GHSA-rfgr-cjwv-66j6): uzun
+   * sürüm aralığı ayrıştırılırken ReDoS; bizim kodumuz semver kullanmaz, @babel/core (derleme, 6.x) ve node-abi
+   * (better-sqlite3'ün kurulumda hazır ikili seçimi, 7.x) üzerinden gelir. Her ana sürüm kendi yamalısına çıkar
+   */
+  it("vite ≥ 6.4.6 her yerde (vitest ve eklentilerin vite'ı dahil) ve package.json aralığı yamalıdan başlar", () => {
+    let n = 0;
+    for (const [k, p] of Object.entries(lock.packages)) {
+      if (k === 'node_modules/vite' || k.endsWith('/node_modules/vite')) {
+        n++;
+        expect(atLeast(p.version, '6.4.6'), `${k} ${p.version}`).toBe(true);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { devDependencies: Record<string, string> };
+    expect(atLeast(pkg.devDependencies.vite.replace(/^[\^~]/, ''), '6.4.6'), pkg.devDependencies.vite).toBe(true);
+  });
+
+  it('semver her ana sürümde yamalı (5.7.3, 6.3.2, 7.8.6)', () => {
+    const yamali: Record<number, string> = { 5: '5.7.3', 6: '6.3.2', 7: '7.8.6' };
+    let n = 0;
+    for (const [k, p] of Object.entries(lock.packages)) {
+      if (k !== 'node_modules/semver' && !k.endsWith('/node_modules/semver')) continue;
+      n++;
+      const ana = Number(p.version.split('.')[0]);
+      expect(ana, `${k} ${p.version}`).toBeGreaterThanOrEqual(5);
+      if (yamali[ana]) expect(atLeast(p.version, yamali[ana]), `${k} ${p.version}`).toBe(true);
+    }
+    expect(n).toBeGreaterThan(0);
+  });
 });
