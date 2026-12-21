@@ -6,10 +6,10 @@ import { CLOSED_PAGE_DEFAULT, type ClosedOrderDetailDTO, type ClosedOrderRow, ty
 import { paraKesri, tl } from '@shared/money';
 import { refundCalc, refundKeeps } from '@shared/order-calc';
 import type { OrderDTO } from '@shared/types';
-import { fmtTime } from '@shared/time';
+import { addDays, currentBusinessDate, fmtTime } from '@shared/time';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { Button } from '@/components/ui/Button';
-import { Input, SearchInput, Toggle } from '@/components/ui/Field';
+import { Input, SearchInput, Segmented, Select, Toggle } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Terim } from '@/components/ui/Terim';
 import { Badge, EmptyState, ErrorState, FLOAT_CARD, Notice, Skeleton } from '@/components/ui/misc';
@@ -25,6 +25,7 @@ import { cn } from '@/lib/cn';
 import { BillReceipt, printNow } from '@/lib/print';
 import { orderCardName } from '@/lib/readyToHand';
 import { useServiceMode } from '@/lib/serviceMode';
+import { kisaGun } from '@/lib/rapor-bicim';
 import { joinMeta } from '@/lib/text';
 
 /**
@@ -87,10 +88,19 @@ function useLongPress(onLong: () => void, ms = 550) {
 const fmtDay = (d: string, dil: Dil = 'tr') => new Date(`${d}T12:00:00`).toLocaleDateString(dil === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /**
- * Siparişler › Kapanan: günün kapanan adisyonları, en son kapanan üstte, sayfa sayfa. Arama no, masa, müşteri ve ürün
- * adıyla (sunucu günün bütün kapananlarında arar). Önceki günler yalnız rapor yetkisiyle (`rapor.gor`; sunucu da
- * denetler); personel bugünü görür. Karta dokununca adisyonun dökümü: kalemler, iptal ve ikramlar, ödemeler (kör kasada
- * gizli), yazarkasa fişi ve Hesabı yeniden yazdır.
+ * Kapanan listesinin dönemi (yalnız rapor yetkisiyle; sunucu da denetler): bugün, son 7 ve son 30 gün (günler arası aralık,
+ * bugün dahil) ya da seçilen tek gün. Personel yalnız bugünü görür, seçim çizilmez
+ */
+type Donem = 'bugun' | 'son7' | 'son30' | 'gun';
+const DONEMLER: Donem[] = ['bugun', 'son7', 'son30', 'gun'];
+const ARALIK_GUN = { son7: 7, son30: 30 } as const;
+
+/**
+ * Siparişler › Kapanan: günün kapanan adisyonları, en son kapanan üstte, sayfa sayfa. Arama no, masa, müşteri, ürün adı ve
+ * tutarla (sunucu günün bütün kapananlarında arar; "450" ya da "450,00" toplamı da bulur). Önceki günler ve günler arası
+ * aralık (Son 7 gün, Son 30 gün) yalnız rapor yetkisiyle (`rapor.gor`; sunucu da denetler); aralıkta kartta adisyonun günü
+ * yazar. Personel bugünü görür. Karta dokununca adisyonun dökümü: kalemler, iptal ve ikramlar, ödemeler (kör kasada gizli),
+ * yazarkasa fişi ve Hesabı yeniden yazdır.
  */
 export function ClosedOrders({ gelen, onGeldi }: { gelen?: { id: string; no: number } | null; onGeldi?: () => void } = {}) {
   const can = useCan();
@@ -110,15 +120,27 @@ export function ClosedOrders({ gelen, onGeldi }: { gelen?: { id: string; no: num
     const id = setTimeout(() => setQ(search.trim()), 300);
     return () => clearTimeout(id);
   }, [search]);
+  const [donem, setDonem] = useState<Donem>('bugun');
+  // "Gün seç"in günü ('' bugün)
   const [date, setDate] = useState('');
   const [openId, setOpenId] = useState<string | null>(() => gelen?.id ?? null);
   const qc = useQueryClient();
+  const boot = useBoot();
+  // Aralığın bugünü: sunucunun son yanıtındaki iş günü (aralık bugünü geçemez), gelmeden açılış verisinin günü (Raporlar gibi)
+  const [sunucuBugun, setSunucuBugun] = useState('');
+  const bugun = sunucuBugun || currentBusinessDate(boot.day?.date);
+  const aralik = reports && donem !== 'bugun' && donem !== 'gun' ? { from: addDays(bugun, -(ARALIK_GUN[donem] - 1)), to: bugun } : null;
+  const gun = reports && donem === 'gun' ? date : '';
+  // Sorgu anahtarının üçüncü parçası seçim: '' bugün, gün ya da "başlangıç_bitiş"
+  const secim = aralik ? `${aralik.from}_${aralik.to}` : gun;
 
   const list = useInfiniteQuery({
-    queryKey: ['orders', 'kapanan', date, q],
+    queryKey: ['orders', 'kapanan', secim, q],
     initialPageParam: '',
     queryFn: ({ pageParam }) =>
-      get<ClosedOrdersDTO>(`/history/orders?${new URLSearchParams({ limit: String(CLOSED_PAGE_DEFAULT), ...(date ? { date } : {}), ...(q ? { q } : {}), ...(pageParam ? { before: pageParam } : {}) })}`),
+      get<ClosedOrdersDTO>(
+        `/history/orders?${new URLSearchParams({ limit: String(CLOSED_PAGE_DEFAULT), ...(aralik ?? (gun ? { date: gun } : {})), ...(q ? { q } : {}), ...(pageParam ? { before: pageParam } : {}) })}`,
+      ),
     getNextPageParam: (last) => last.next ?? undefined,
     // Arama ya da gün değişirken eski liste ekranda kalır (iskelet yanıp sönmez)
     placeholderData: (prev) => prev,
@@ -126,8 +148,15 @@ export function ClosedOrders({ gelen, onGeldi }: { gelen?: { id: string; no: num
   const first = list.data?.pages[0];
   const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
   const today = first?.today ?? '';
-  const shownDate = first?.date ?? date;
-  const isToday = !date || date === today;
+  useEffect(() => {
+    if (today) setSunucuBugun(today);
+  }, [today]);
+  const shownDate = first?.date ?? gun;
+  const isToday = !aralik && (!gun || gun === today);
+  // Aralığın yazımı ("12 Ara – 18 Ara") ve kartın günü ("Bugün", "Dün", "16 Ara")
+  const aralikMetni = aralik ? `${kisaGun(aralik.from, dil)} – ${kisaGun(aralik.to, dil)}` : '';
+  const gunAdi = (d: string) => (d === bugun ? t('siparisler.kapanan.bugun') : d === addDays(bugun, -1) ? t('siparisler.kapanan.dun') : kisaGun(d, dil));
+  const donemAdi = (k: Donem) => (k === 'bugun' ? t('siparisler.kapanan.bugun') : k === 'gun' ? t('siparisler.kapanan.gunSec') : t('siparisler.kapanan.sonGun', { sayi: ARALIK_GUN[k] }));
 
   return (
     <div className="flex flex-col gap-3">
@@ -140,22 +169,30 @@ export function ClosedOrders({ gelen, onGeldi }: { gelen?: { id: string; no: num
           maxLength={HISTORY_QUERY_MAX}
           wrapperClassName="min-w-0 flex-1 basis-60 sm:max-w-md"
         />
-        {/* Önceki günler rapor yetkisiyle: personel yalnız bugünü görür */}
+        {/* Önceki günler ve günler arası aralık rapor yetkisiyle: personel yalnız bugünü görür. Telefonda açılır liste
+            (dört seçenek dar ekranda kaymasın), daha geniş ekranda segment */}
         {reports && (
+          <>
+            <Select aria-label={t('siparisler.kapanan.donem')} value={donem} onChange={(e) => setDonem(e.target.value as Donem)} className="w-auto sm:hidden">
+              {DONEMLER.map((k) => (
+                <option key={k} value={k}>
+                  {donemAdi(k)}
+                </option>
+              ))}
+            </Select>
+            <Segmented label={t('siparisler.kapanan.donem')} value={donem} onChange={setDonem} options={DONEMLER.map((k) => ({ value: k, label: donemAdi(k) }))} className="max-sm:hidden" />
+          </>
+        )}
+        {reports && donem === 'gun' && (
           <label className="flex min-w-0 items-center gap-2 text-sm text-ink-2">
             <span className="shrink-0">{t('siparisler.kapanan.gun')}</span>
             <Input type="date" aria-label={t('siparisler.kapanan.gun')} value={date || today} max={today || undefined} onChange={(e) => setDate(e.target.value === today ? '' : e.target.value)} className="w-auto min-w-0" />
           </label>
         )}
-        {reports && !isToday && (
-          <Button variant="secondary" onClick={() => setDate('')}>
-            {t('siparisler.kapanan.bugune')}
-          </Button>
-        )}
       </div>
       {first && rows.length > 0 && (
         <p role="status" className="tabular text-sm text-muted">
-          {joinMeta([isToday ? t('siparisler.kapanan.bugun') : fmtDay(shownDate, dil), t(q ? 'siparisler.kapanan.bulundu' : 'siparisler.kapanan.sayi', { sayi: first.count })])}
+          {joinMeta([aralik ? aralikMetni : isToday ? t('siparisler.kapanan.bugun') : fmtDay(shownDate, dil), t(q ? 'siparisler.kapanan.bulundu' : 'siparisler.kapanan.sayi', { sayi: first.count })])}
         </p>
       )}
 
@@ -171,7 +208,7 @@ export function ClosedOrders({ gelen, onGeldi }: { gelen?: { id: string; no: num
         <EmptyState
           art="fis"
           className={FLOAT_CARD}
-          title={q ? t('siparisler.kapanan.aramaBos') : isToday ? t('siparisler.kapanan.bugunBos') : t('siparisler.kapanan.gunBos', { tarih: fmtDay(shownDate, dil) })}
+          title={q ? t('siparisler.kapanan.aramaBos') : aralik ? t('siparisler.kapanan.donemBos') : isToday ? t('siparisler.kapanan.bugunBos') : t('siparisler.kapanan.gunBos', { tarih: fmtDay(shownDate, dil) })}
           action={
             q ? (
               <Button variant="secondary" onClick={() => setSearch('')}>
@@ -180,7 +217,7 @@ export function ClosedOrders({ gelen, onGeldi }: { gelen?: { id: string; no: num
             ) : undefined
           }
         >
-          {q ? t('siparisler.kapanan.aramaBosMetin', { ara: q }) : t('siparisler.kapanan.bosMetin')}
+          {q ? t(aralik ? 'siparisler.kapanan.aramaBosMetinDonem' : 'siparisler.kapanan.aramaBosMetin', { ara: q }) : aralik ? aralikMetni : t('siparisler.kapanan.bosMetin')}
         </EmptyState>
       ) : (
         <>
@@ -189,6 +226,7 @@ export function ClosedOrders({ gelen, onGeldi }: { gelen?: { id: string; no: num
               <ClosedCard
                 key={r.id}
                 r={r}
+                gun={r.day ? gunAdi(r.day) : null}
                 mode={mode}
                 onOpen={() => setOpenId(r.id)}
                 onCancel={
@@ -215,7 +253,7 @@ export function ClosedOrders({ gelen, onGeldi }: { gelen?: { id: string; no: num
   );
 }
 
-function ClosedCard({ r, mode, onOpen, onCancel }: { r: ClosedOrderRow; mode: ReturnType<typeof useServiceMode>; onOpen: () => void; onCancel?: () => void }) {
+function ClosedCard({ r, gun, mode, onOpen, onCancel }: { r: ClosedOrderRow; gun?: string | null; mode: ReturnType<typeof useServiceMode>; onOpen: () => void; onCancel?: () => void }) {
   // Uzun basınca "Siparişi iptal et" (bugünün kasa siparişi); kısa dokunuş dökümü açar
   const t = useT();
   const long = useLongPress(() => onCancel?.());
@@ -247,7 +285,8 @@ function ClosedCard({ r, mode, onOpen, onCancel }: { r: ClosedOrderRow; mode: Re
             {name}
             {!head && <span className="tabular font-normal text-muted"> #{r.extNo ?? r.no}</span>}
           </span>
-          <span className="block text-[13px] text-muted">{joinMeta([r.itemCount > 0 && t('siparisler.urun', { sayi: r.itemCount }), r.closedAt && t('siparisler.kapanis', { saat: fmtTime(r.closedAt) })])}</span>
+          {/* Aralıkta adisyonun günü önde ("Dün · 3 ürün · kapanış 14:05"); tek günün listesinde yok */}
+          <span className="block text-[13px] text-muted">{joinMeta([gun, r.itemCount > 0 && t('siparisler.urun', { sayi: r.itemCount }), r.closedAt && t('siparisler.kapanis', { saat: fmtTime(r.closedAt) })])}</span>
         </span>
         <span className="tabular text-right font-semibold">{tl(r.total)}</span>
       </span>

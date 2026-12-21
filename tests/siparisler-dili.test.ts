@@ -91,9 +91,10 @@ const ESKI: [DilAnahtari, string][] = [
   ['siparisler.asama.yolda', 'Yolda'],
   ['siparisler.asama.yolaCikti', 'Yola çıktı'],
   ['siparisler.kapanan.ara', 'Kapanan adisyonlarda ara'],
-  ['siparisler.kapanan.araOrnek', 'No, masa, müşteri ya da ürün ara'],
+  // Tutar araması ve dönem seçimiyle bilerek değişti (kapanan-gunler-arasi-arama): örnekte tutar var, "Bugüne dön"ün
+  // yerini dönem seçimindeki "Bugün" aldı
+  ['siparisler.kapanan.araOrnek', 'No, masa, müşteri, ürün ya da tutar ara'],
   ['siparisler.kapanan.gun', 'Gün'],
-  ['siparisler.kapanan.bugune', 'Bugüne dön'],
   ['siparisler.kapanan.bugun', 'Bugün'],
   ['siparisler.kapanan.yukleniyor', 'Kapanan adisyonlar yükleniyor…'],
   ['siparisler.kapanan.alinamadi', 'Kapanan adisyonlar alınamadı'],
@@ -156,7 +157,7 @@ describe('sözlük', () => {
     expect(t('siparisler.kapanan.bulundu', { sayi: 4 })).toBe(`${4} adisyon bulundu`);
     expect(t('siparisler.kapanan.sayi', { sayi: 4 })).toBe(`${4} kapanan adisyon`);
     expect(t('siparisler.kapanan.gunBos', { tarih: '22 Kasım 2026' })).toBe(`${'22 Kasım 2026'} günü kapanan adisyon yok`);
-    expect(t('siparisler.kapanan.aramaBosMetin', { ara: 'latte' })).toBe(`“${'latte'}” bu günün kapananlarında yok. Adisyon no, masa, müşteri ya da ürün adıyla arayın`);
+    expect(t('siparisler.kapanan.aramaBosMetin', { ara: 'latte' })).toBe(`“${'latte'}” bu günün kapananlarında yok. Adisyon no, masa, müşteri, ürün adı ya da tutarla arayın`);
     expect(t('siparisler.kapanan.fis', { no: 12 })).toBe(`Fiş ${12}`);
     expect(t('siparisler.kapanan.iptalSayi', { sayi: 1 })).toBe(`${1} iptal`);
     expect(t('siparisler.kapanan.ikramSayi', { sayi: 1 })).toBe(`${1} ikram`);
@@ -380,7 +381,7 @@ describe('çizim: Türkçe eski metin, İngilizcede Türkçe yok', () => {
       return ciz(qc, createElement(ClosedOrders, { gelen: { id: 'o1', no: 12 } }));
     };
     const trHtml = cizKapanan();
-    for (const s of ['>Kapanan adisyonlarda ara<', 'placeholder="No, masa, müşteri ya da ürün ara"', 'value="12"', '1 adisyon bulundu', '3 ürün', 'kapanış 14:05', 'Fiş 7', '1 iptal', '1 ikram', 'aria-description="Uzun basınca iptal"']) expect(trHtml, s).toContain(s);
+    for (const s of ['>Kapanan adisyonlarda ara<', 'placeholder="No, masa, müşteri, ürün ya da tutar ara"', 'value="12"', '1 adisyon bulundu', '3 ürün', 'kapanış 14:05', 'Fiş 7', '1 iptal', '1 ikram', 'aria-description="Uzun basınca iptal"']) expect(trHtml, s).toContain(s);
     // Döküm (iade aramasından gelen fiş açık): başlık, alt başlık, kalemler, iptal ve ikram nedenleri, indirim, ödemeler, fiş
     for (const s of ['açılış 13:55', 'Adisyonu aç', 'Hesabı yeniden yazdır', 'Kalem iade et', 'Siparişi iptal et', 'Kalemler', 'Not: Gift', 'İptal: Wrong item', 'İkram: Promo', 'İndirim (Staff)', 'Toplam', 'Ödemeler', 'alan Ayşe', 'iptal edildi: Wrong card', 'Yazarkasa fişi', 'İptal edildi']) expect(trHtml, s).toContain(s);
     dilde('en');
