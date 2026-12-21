@@ -25,10 +25,9 @@ Son güncelleme: 21 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune 
   kafeler yeni sürümü gün kapalıyken kendiliğinden kurar. İki şubenin kasası Merkez'de "Otomatik"; Tuzla ve Marina ayrı
   denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki karo DK2'den (#410,
   yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
-- **Dalda bekleyen (yarım; 21 Aralık 09:38 UTC'de beş saatlik sayaç %89 olunca durduruldu, sonraki toplu birleştirmeye):**
-  `borclu-musteriler` (Müşteriler'de borcu olanlar süzgeci ve toplam açık hesap; uygulama bitti, bağımsız inceleme yarıda)
-  ve `kasa-bagimlilik-guvenlik` (GitHub Dependabot: vite kritik, geliştirme sunucusu; semver orta, ReDoS; sürüm artmaz;
-  uygulama yarıda). İkisinin tabanı `stok-suzgec-ve-disa-aktar` (artık ana dalla aynı içerik).
+- **Dalda bekleyen:** `borclu-musteriler` (Müşteriler'de borcu olanlar süzgeci ve toplam açık hesap; 0.85.0; ana dalın
+  üstünde, bağımsız incelemenin bulgusu düzeltildi) ve onun üstünde `kasa-bagimlilik-guvenlik` (GitHub Dependabot: vite
+  kritik, geliştirme sunucusu; semver orta, ReDoS; sürüm artmaz). Sonraki toplu birleştirmede tek squash'la girer.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme) ve `tahsilat-fisi-ve-ekstre`; sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır. S-08'in 3. dilimi: dışa aktarılan
   listelerin (CSV) sütun adları şubenin dilinde (bugün çoğu bilerek Türkçe; yeni denetim ve stok CSV'leri şubenin dilinde).
