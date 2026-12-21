@@ -391,6 +391,27 @@ describe('çizim: Türkçe eski metin, İngilizcede Türkçe yok', () => {
     expect(turkceKalan(enHtml)).toEqual([]);
   });
 
+  it('dönem seçimi yalnız rapor yetkisiyle; aralığın satırında adisyonun günü (iki dilde)', async () => {
+    const { ClosedOrders } = (await load('src/pages/orders/ClosedOrders.tsx')) as { ClosedOrders: FC<Record<string, unknown>> };
+    const cizDonem = (perms: string[], gunlu = true) => {
+      const qc = istemci(perms);
+      const rows = [satir({ id: 'o1', day: GUN }), satir({ id: 'o2', no: 13, day: '2026-12-16' }), satir({ id: 'o3', no: 14, day: '2026-12-10' })].map((r) => (gunlu ? r : { ...r, day: undefined }));
+      qc.setQueryData(['orders', 'kapanan', '', ''], { pages: [{ date: GUN, today: GUN, count: 3, rows, next: null }], pageParams: [''] });
+      return ciz(qc, createElement(ClosedOrders));
+    };
+    const rapor = cizDonem(['rapor.gor']);
+    for (const s of ['aria-label="Dönem"', '>Bugün<', '>Son 7 gün<', '>Son 30 gün<', '>Gün seç<', 'Bugün · 3 ürün · kapanış 14:05', 'Dün · 3 ürün · kapanış 14:05', '10 Ara · 3 ürün · kapanış 14:05']) expect(rapor, s).toContain(s);
+    // Personel: seçim yok (yalnız bugün); tek günün satırında (gün alanı yok) gün yazmaz
+    const personel = cizDonem(['siparis.al']);
+    expect(personel).not.toContain('aria-label="Dönem"');
+    expect(personel).not.toContain('Son 7 gün');
+    expect(cizDonem(['rapor.gor'], false)).toContain('>3 ürün · kapanış 14:05<');
+    dilde('en');
+    const enHtml = cizDonem(['rapor.gor']);
+    for (const s of ['aria-label="Period"', '>Today<', '>Last 7 days<', '>Last 30 days<', '>Pick a day<', 'Today · 3 items · closed 14:05', 'Yesterday · 3 items', '10 Dec · 3 items', 'placeholder="No., customer, product or amount"']) expect(enHtml, s).toContain(s);
+    expect(turkceKalan(enHtml)).toEqual([]);
+  });
+
   it('kör kasada ödeme dökümünün notu: terim cümlenin içinde, iki dilde', async () => {
     const { ClosedOrders } = (await load('src/pages/orders/ClosedOrders.tsx')) as { ClosedOrders: FC<Record<string, unknown>> };
     const cizKor = () => {

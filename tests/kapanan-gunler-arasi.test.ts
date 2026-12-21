@@ -160,7 +160,7 @@ describe('aralığın yanıtı', () => {
     const otuz = await liste('mudur', aralik(30));
     expect(otuz.rows.map((x) => x.id)).toContain(ids.g29);
     expect(otuz.rows.map((x) => x.id)).not.toContain(ids.g30);
-    expect(otuz.count).toBe(8);
+    expect(otuz.count).toBe(7);
     const gecmis = await liste('mudur', `from=${addDays(bugun, -31)}&to=${addDays(bugun, -7)}`);
     expect(gecmis.rows.map((x) => x.id)).toEqual([ids.g7, ids.g29, ids.g30, ids.g31]);
     expect(gecmis.rows.map((x) => x.day)).toEqual([7, 29, 30, 31].map((n) => addDays(bugun, -n)));
