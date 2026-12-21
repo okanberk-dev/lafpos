@@ -9,33 +9,31 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 21 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni ve S-08'in 1. dilimi ana dalda,
-0.80.0; S-08'in 2. dilimi dalda, birleştirme bekliyor; GitHub Actions kilitli, CI yerelde).
+Son güncelleme: 21 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni ve S-08'in 1. ve 2. dilimi ana dalda,
+0.84.0; GitHub Actions kilitli, CI yerelde).
 
 ## 0. Şu anki durum (21 Aralık 2026)
 
-- **Main ve kanal:** 0.80.0 (20 Aralık 2026, #417); güncelleme kanalı da 0.80.0'ı (`dfd8cd85`) veriyor:
-  `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. 16 Aralık'tan beri ana dala squash'la girenler: #370 (Kenya dalga 1:
-  KS01 … KS04 ve belgesi, #370 … #374; 0.67.0 … 0.68.0; 16 Aralık), #379 (dalga 2: #375 … #379; 0.68.1 … 0.68.5; 17
-  Aralık), `56972234` (dalga 3 … 10: otuz dört dilim, #380 … #413; 0.68.6 … 0.78.1; 19 Aralık), #414 KS37 (0.78.2), #415
-  KS38 (0.78.3), #416 stok çıkışında numune nedeni (S-14; 0.79.0) ve #417 S-08'in 1. dilimi ile gerekçeli artıklar
-  (0.80.0; 20 Aralık). Zincirlerin ara PR'ları notla kapandı, dalları uzakta duruyor; ne değiştiği `CHANGELOG.md`'de.
-  Kafe kasasında davranış aynı (her dilimde kafe yanıtları, müşteri ekranı ve kafe fişleri tabanla bayt bayt
-  karşılaştırıldı); kafeler yeni sürümü gün kapalıyken kendiliğinden kurar. İki şubenin kasası Merkez'de "Otomatik";
-  Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki
-  karo DK2'den (#410, yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
-- **Dalda bekleyen:** `s08-uzaktan-dil-ekranlar` (S-08'in 2. dilimi: Uzaktan'a özgü ekranlar seçili mağaza şubesinin
-  dilinde; taslak PR #418): dalda, birleştirme bekliyor (0.81.0). Bağımsız incelemenin bulguları düzeltildi; sürüm,
-  `CHANGELOG.md` satırı ve `DEMO_SURUM` dalda. Bu belgenin dalı (`kasa-kalanlar-belge`, yalnız belge, sürüm yok) onun
-  üstünde; ikisi haftalık toplu birleştirmede tek squash'la girer. Birleşince bu madde, Kenya bölümünün S-08 maddesi ve
-  `docs/09-KENYA-PERAKENDE.md` Durum tablosunun S-08 2. dilim satırı "ana dalda" olur.
-- **Başlanmadı (dalı yok):** panelin 20 Aralık keşfinden kasaya düşen altı dilim (`denetim-kaydi-tarih`,
-  `borclu-musteriler`, `fiyat-sor`, `kapanan-gunler-arasi-arama`, `stok-suzgec-ve-disa-aktar`,
-  `tahsilat-fisi-ve-ekstre`); sıra ve kurallar panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden
-  doğrulanır. S-08'in 3. dilimi: dışa aktarılan listelerin (CSV) sütun adları şubenin dilinde (S-08 belgelerinde adı
-  geçer, `docs/07-UZAKTAN-ERISIM.md`; bugün kasada da Uzaktan'da da bilerek Türkçe).
+- **Main ve kanal:** 0.84.0 (21 Aralık 2026, #422'nin squash'ı; sahibin 21 Aralık "her şeyi maine gönder" sözüyle);
+  güncelleme kanalı birleştirmeden sonra 0.84.0'ı vermeli: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. Bu squash
+  #418 … #422'yi getirdi: Uzaktan'ın mağaza ekranları seçili şubenin dilinde (S-08 2. dilim, 0.81.0), kasa kalanları
+  belgesi (#419, yalnız belge), denetim kaydında gün seçimi, daha eski kayıtlar ve CSV (en çok 92 gün; 0.82.0), kapanan
+  adisyonlarda günler arası (rapor yetkisiyle en çok 31 gün) ve tutarla arama (0.83.0), mağaza stokunda biten, eksi ve az
+  kalan süzgeci ve maliyetsiz CSV (0.84.0). Ara PR'lar (#418 … #421) notla kapandı, dalları uzakta duruyor. Önceki ana
+  dal girişleri: #370, #379, `56972234` (#380 … #413), #414 … #417 (0.80.0, 20 Aralık); ne değiştiği `CHANGELOG.md`'de.
+  Kafe kasasında davranış aynı (her dilimde kafe yanıtları, müşteri ekranı ve kafe fişleri tabanla karşılaştırıldı);
+  kafeler yeni sürümü gün kapalıyken kendiliğinden kurar. İki şubenin kasası Merkez'de "Otomatik"; Tuzla ve Marina ayrı
+  denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki karo DK2'den (#410,
+  yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
+- **Dalda bekleyen (yarım; 21 Aralık 09:38 UTC'de beş saatlik sayaç %89 olunca durduruldu, sonraki toplu birleştirmeye):**
+  `borclu-musteriler` (Müşteriler'de borcu olanlar süzgeci ve toplam açık hesap; uygulama bitti, bağımsız inceleme yarıda)
+  ve `kasa-bagimlilik-guvenlik` (GitHub Dependabot: vite kritik, geliştirme sunucusu; semver orta, ReDoS; sürüm artmaz;
+  uygulama yarıda). İkisinin tabanı `stok-suzgec-ve-disa-aktar` (artık ana dalla aynı içerik).
+- **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme) ve `tahsilat-fisi-ve-ekstre`; sıra ve kurallar
+  panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır. S-08'in 3. dilimi: dışa aktarılan
+  listelerin (CSV) sütun adları şubenin dilinde (bugün çoğu bilerek Türkçe; yeni denetim ve stok CSV'leri şubenin dilinde).
 - **Birleştirme (sahibin 20 Aralık sözü):** ana dala parça parça alınmaz (Vercel'de derleme kotası); dallar zincirde
-  bekler, haftalık sınır biterken depo başına tek birleştirme: kasada zincirin ucu tek squash ve `--match-head-commit`.
+  bekler, haftalık sınır biterken (ya da sahip "maine gönder" deyince) depo başına tek birleştirme: kasada zincirin ucu tek squash ve `--match-head-commit`.
   Ana oturum yapar. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın
   tarafı alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
   içerdiği bütün işleri söylemeli; zincirin ara PR'ları notla kapatılır. Yalnız belge değişikliği ana dala tek başına
@@ -115,6 +113,7 @@ dalda, ne kaldı" kaydıdır. Madame Coco Kenya'dadır; Kenya'da Paraşüt yoktu
 | #415 (19–20 Aralık gecesi) | Aynı gün iptal edilen tahsilat panel gövdesinde ayrı (KS38) | 0.78.3 |
 | #416 (19–20 Aralık gecesi) | Stok çıkışında numune nedeni (S-14) | 0.79.0 |
 | #417 (20 Aralık) | Uzaktan'ın ekran dili seçili mağaza şubesinden (S-08, 1. dilim); başka para birimli kasada eşleşmeyen ürünler satırı sakin bilgi | 0.80.0 |
+| #422 (21 Aralık, squash: #418 … #422) | Uzaktan'ın mağaza ekranları şubenin dilinde (S-08, 2. dilim); denetim kaydında gün seçimi ve CSV; kapanan adisyonlarda günler arası ve tutarla arama; mağaza stokunda biten, eksi ve az kalan süzgeci ve CSV | 0.84.0 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
 `docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
@@ -141,7 +140,7 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
 1. **S-08 Uzaktan'ın dili:** 1. dilim ana dalda (0.80.0): tek mağaza şubesi seçiliyken Uzaktan o şubenin dilinde açılır;
    kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün listesi, Genel bakış) İngilizce. 2. dilim
    (Uzaktan yönetimin Menü ve Kasa sekmeleri, pencereleri, açılış aşamaları, sayfa başlığı, şube şeridi, "Çıkış")
-   `s08-uzaktan-dil-ekranlar`'da: dalda, birleştirme bekliyor (0.81.0; #418). 3. dilim başlanmadı: dışa aktarılan
+   da ana dalda (0.81.0; #418, 21 Aralık'ta #422'nin squash'ıyla). 3. dilim başlanmadı: dışa aktarılan
    listelerin sütun adları. Bilerek Türkçe kalan: hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım) ve asistan,
    Sürüm kartı, sunucunun yazdığı metinler, "Tümü" ve yalnız Türkiye kafesinde açılan kartlar (`docs/07-UZAKTAN-ERISIM.md`).
 2. **Kasanın İngilizcesinin kalanı (KP-32, KP-33):** kasanın dil dilimleri (KS04, KS07 … KS14, KS17, KS25 … KS28, KS34,
