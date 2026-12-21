@@ -3689,6 +3689,7 @@ export const tr = {
   'sunucu.surum.ad.goc': 'Veritabanı uyumu',
   'sunucu.surum.ad.kip': 'Menünün kaynağı',
   'sunucu.surum.ad.profil': 'Şube profili',
+  'sunucu.surum.ad.anahtar': 'Uzaktan anahtarı',
   'sunucu.surum.ad.sabitleme': 'Sürüm sabitlenir',
   'sunucu.surum.buildYok': 'Kurulu sürümün derleme numarası bilinmiyor (bu sunucu elle güncellenir)',
   'sunucu.surum.zatenKurulu': 'Bu sürüm zaten kurulu',
@@ -3708,6 +3709,8 @@ export const tr = {
   'sunucu.surum.profilVar': 'Bu sürüm şube profilini (ülke, para birimi, vergi) biliyor',
   // Para birimi yer tutucuyla (sunucunun metnindeki "TL" sözlükte elle yazılmaz; tests/para-metinleri.test.ts)
   'sunucu.surum.profilOlagan': 'Kasa olağan şube profilinde (Türkiye, {para}); her sürüm uygun',
+  'sunucu.surum.anahtarVar': 'Bu sürüm yalnız şube anahtarıyla AsilPOS Uzaktan’a bağlanır',
+  'sunucu.surum.anahtarYok': 'Bu sürüm yalnız şube anahtarıyla AsilPOS Uzaktan’a bağlanamaz: uzaktan görünüm ve bulut yedeği kapanırdı, dönülmez',
   'sunucu.surum.sabitKalir': 'Otomatik güncelleme bu sürümde kalır; "Sabitlemeyi kaldır" ile yeniden açılır',
   'sunucu.surum.sabitMerkez': 'Otomatik güncelleme bu sürümde kalır (Merkez tutar); "Sabitlemeyi kaldır" ile yeniden açılır',
   'sunucu.surum.sabitBilmiyor': 'Bu sürüm sürüm sabitlemeyi bilmiyor ve kasa Merkez’e bağlı değil: ertesi gün yine yeni sürüme çıkardı',

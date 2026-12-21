@@ -51,6 +51,17 @@ describe('dönüşün denetimleri (shared/surum-donusu.ts)', () => {
     expect(donusEngeli(d)).toBeNull();
   });
 
+  it('yalnız şube anahtarı olan kasa onu tek başına bilmeyen sürüme (0.88.0 öncesi) dönmez: Uzaktan ve bulut yedeği sessizce kapanırdı', () => {
+    const k = kasa({ yalnizSubeAnahtari: true });
+    for (const surum of ['0.4.1', '0.9.9', '0.87.0', '0.87.12']) {
+      expect([surum, kod(hedef({ surum }), k)]).toEqual([surum, 'anahtar']);
+      expect(engel(hedef({ surum }), k)).toMatch(/yalnız şube anahtarıyla.*bağlanamaz/);
+    }
+    for (const surum of ['0.88.0', '0.88.1', '0.100.0', '1.0.0']) expect([surum, kod(hedef({ surum }), k)]).toEqual([surum, null]);
+    // Kafe (ortak anahtarı var): satır hiç yok, liste eskisi gibi
+    for (const y of [undefined, false]) expect(donusDenetimleri(hedef(), kasa({ yalnizSubeAnahtari: y }), gocler).map((x) => x.kod)).not.toContain('anahtar');
+  });
+
   it('kurulu, daha yeni ya da derlemesi bilinmeyen sürüme dönülmez', () => {
     expect(kod(hedef({ build: 1_796_200_000 }), kasa())).toBe('surum');
     expect(engel(hedef({ build: 1_796_200_000 }), kasa())).toBe('Bu sürüm zaten kurulu');

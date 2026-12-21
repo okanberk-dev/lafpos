@@ -18,6 +18,8 @@
  * - Şube profili (KP-4, profil seviyesi): kasanın profili varsayılan değilse (ülke, para birimi, vergi) ve hedefin profil
  *   seviyesi kasanın gerektirdiğinden düşükse reddedilir (shared/profil.ts `PROFIL_SEVIYESI`). Profili varsayılan olan
  *   kasada gereken seviye 0'dır: bu satır her zaman geçer.
+ * - Uzaktan anahtarı (yalnız ortak anahtarı olmayan kasada): 0.88.0'dan eski sürüm şube anahtarını tek başına bilmez,
+ *   Uzaktan'ı ve bulut yedeğini sessizce kapatırdı; reddedilir.
  * - Sabitleme: dönülen sürümde otomatik güncelleme kalmalı. Hedef sabitlemeyi biliyorsa (0.5.0 ve sonrası, `sabitleme`)
  *   kendisi tutar; bilmiyorsa Merkez'in hedefi tutar (eski güncelleyiciler Merkez'in derlemesini üst sınır sayar). Kasa
  *   Merkez'e bağlı değilse ve hedef sabitlemeyi bilmiyorsa ertesi gün yine yeni sürüme çıkardı: reddedilir.
@@ -136,11 +138,24 @@ export interface DonusKasasi {
    * çalışan sürümün seviyesi, yoksa 0. Alan yoksa (eski kasa, nabzında yok) 0: hiçbir şey engellenmez
    */
   profilSeviyesi?: number;
+  /**
+   * Kasada ortak anahtar yok, yalnız şube anahtarı var (yurt dışı ya da mağaza; docs/07-UZAKTAN-ERISIM.md §6). Kasa kendisi
+   * bilir; Uzaktan nabızdan göremez, dönüşü kasa komutu alınca reddeder
+   */
+  yalnizSubeAnahtari?: boolean;
   /** Kasa Merkez'e bağlı mı (eski güncelleyiciyi Merkez'in hedefi sabit tutar) */
   merkez: boolean;
 }
 
-export type DenetimKodu = 'surum' | 'gun' | 'goc' | 'kip' | 'profil' | 'sabitleme';
+/** Uzaktan'a yalnız şube anahtarıyla bağlanabilen ilk sürüm: öncesinde kasa Uzaktan'ı, Merkez'i ve bulut yedeğini sessizce kapatır */
+const YALNIZ_SUBE_ILK_SURUM = [0, 88, 0] as const;
+const yalnizSubeBilir = (surum: string): boolean => {
+  const p = surum.split('.').map(Number);
+  for (const [i, n] of YALNIZ_SUBE_ILK_SURUM.entries()) if (p[i] !== n) return (p[i] ?? 0) > n;
+  return true;
+};
+
+export type DenetimKodu = 'surum' | 'gun' | 'goc' | 'kip' | 'profil' | 'anahtar' | 'sabitleme';
 export interface DonusDenetimi {
   kod: DenetimKodu;
   /** Satırın adı ("Gün kapalı") */
@@ -208,6 +223,16 @@ export function donusDenetimleri(hedef: SurumKaydi, kasa: DonusKasasi, gocler: r
         ? 'Bu sürüm şube profilini (ülke, para birimi, vergi) biliyor'
         : 'Kasa olağan şube profilinde (Türkiye, TL); her sürüm uygun',
   });
+  // Yalnız şube anahtarı olan kasada (kafede satır yok): eski sürüm bulutu ve yedeği hiçbir uyarı vermeden kapatırdı
+  if (kasa.yalnizSubeAnahtari) {
+    const bilir = yalnizSubeBilir(hedef.surum);
+    out.push({
+      kod: 'anahtar',
+      ad: 'Uzaktan anahtarı',
+      tamam: bilir,
+      mesaj: bilir ? 'Bu sürüm yalnız şube anahtarıyla AsilPOS Uzaktan’a bağlanır' : 'Bu sürüm yalnız şube anahtarıyla AsilPOS Uzaktan’a bağlanamaz: uzaktan görünüm ve bulut yedeği kapanırdı, dönülmez',
+    });
+  }
   const sabit = hedef.sabitleme || kasa.merkez;
   out.push({
     kod: 'sabitleme',
