@@ -11,11 +11,11 @@ import { type Harness, startApp } from './harness';
 /**
  * Müşteriler › Borcu olanlar (server/services/customers.ts `debtorCustomers`, server/routes/customers.ts GET
  * /api/customers?borclu=1, src/pages/CustomersPage.tsx `BorcBasligi`): bakiyesi sıfırdan büyük müşteriler en çok borçlu
- * önce (eşit borçta ada göre, büyük-küçük harf ayırmadan), sıfır ve eksi bakiye dışarıda; arama Tümü'yle aynı koşul; özet
- * (borçlu sayısı, toplam) aramadan ve satır sınırından bağımsız. Yetki: `cari.yonet` (sipariş alan personel 403); kör kasa:
- * `kasa.rakam` yetkisi olmayana toplam hiç gitmez (rapor yetkisi olsa da), satır bakiyeleri gider. Parametresiz yanıt
- * (sipariş ekranının müşteri seçicisi) önceki sürümle bayt bayt aynı. Ekran: sekmeler, borçlu sayısı ve toplam; kör
- * kasada toplam satırı yok; İngilizce ve şilinli şubede ₺ ve Türkçe yok
+ * önce (eşit borçta ada göre, Türkçe alfabe sırasıyla, büyük-küçük harf ayırmadan), sıfır ve eksi bakiye dışarıda;
+ * arama Tümü'yle aynı koşul; özet (borçlu sayısı, toplam) aramadan ve satır sınırından bağımsız. Yetki: `cari.yonet`
+ * (sipariş alan personel 403); kör kasa: `kasa.rakam` yetkisi olmayana toplam hiç gitmez (rapor yetkisi olsa da), satır
+ * bakiyeleri gider. Parametresiz yanıt (sipariş ekranının müşteri seçicisi) önceki sürümle bayt bayt aynı. Ekran:
+ * sekmeler, borçlu sayısı ve toplam; kör kasada toplam satırı yok; İngilizce ve şilinli şubede ₺ ve Türkçe yok
  */
 
 const kok = join(import.meta.dirname, '..');
@@ -112,6 +112,30 @@ describe('servis: borçlu süzgeci, sıra ve özet', () => {
     // Borcu olmayan müşteri aramayla da gelmez
     expect(adlar(debtorCustomers(client.db, 'Deniz', 200, true))).toEqual([]);
     expect((await eskiArama('Deniz')).map((m) => m.name)).toEqual(['Deniz Su']);
+  });
+
+  it('eşit borçta Türkçe alfabe sırası (Ç, ı, İ, Ö, Ş, Ü yerinde); satır sınırı eşit borçlu grubu da bu sırayla keser', async () => {
+    const { debtorCustomers } = await import('../server/services/customers');
+    const { like } = await import('drizzle-orm');
+    const { db, schema } = client;
+    // Kayıt sırası (id) alfabeden bilerek farklı: sınırda id'ye göre kesilse yanlış adlar kalırdı
+    const grup = ['Zeynep Tan', 'Ümit Al', 'Şule Öz', 'Umut Ek', 'İpek Ay', 'Irmak Su', 'ılgın Ok', 'Ömer Can', 'Çağla Er', 'ali Uz'];
+    grup.forEach((name, i) => db.insert(schema.customers).values({ id: `borclu-tr-${i}`, name, balance: 10_000, createdAt: T0 }).run());
+    try {
+      const sirali = ['ali Uz', 'Çağla Er', 'ılgın Ok', 'Irmak Su', 'İpek Ay', 'Ömer Can', 'Şule Öz', 'Umut Ek', 'Ümit Al', 'Zeynep Tan'];
+      expect(adlar(debtorCustomers(db, '', 200, true))).toEqual(['Ayşe Kaya', 'Ali Veli', 'Burak Demir', 'cem yılmaz', ...sirali, 'Fatma Ak']);
+      // Sınır grubun ortasına düşer: ilk dördün ardından grubun alfabede ilk ikisi
+      expect(adlar(debtorCustomers(db, '', 6, true))).toEqual(['Ayşe Kaya', 'Ali Veli', 'Burak Demir', 'cem yılmaz', 'ali Uz', 'Çağla Er']);
+      expect(adlar(debtorCustomers(db, '', 4, true))).toEqual(['Ayşe Kaya', 'Ali Veli', 'Burak Demir', 'cem yılmaz']);
+      expect(adlar(debtorCustomers(db, '', 14, true))).toEqual(['Ayşe Kaya', 'Ali Veli', 'Burak Demir', 'cem yılmaz', ...sirali]);
+      // Aramayla sınır da aynı sırayla
+      expect(adlar(debtorCustomers(db, 'a', 7, true))).toEqual(['Ayşe Kaya', 'Ali Veli', 'Burak Demir', 'cem yılmaz', 'ali Uz', 'Çağla Er', 'Irmak Su']);
+      expect(adlar(debtorCustomers(db, 'u', 4, true))).toEqual(['Burak Demir', 'ali Uz', 'Irmak Su', 'Şule Öz']);
+      expect(debtorCustomers(db, '', 6, true).ozet).toEqual({ sayi: 15, toplam: TOPLAM + 10 * 10_000 });
+    } finally {
+      db.delete(schema.customers).where(like(schema.customers.id, 'borclu-tr-%')).run();
+    }
+    expect(debtorCustomers(db, '', 200, true).ozet).toEqual({ sayi: 5, toplam: TOPLAM });
   });
 
   it('hiç borçlu yoksa boş liste, sayı 0 ve toplam 0', async () => {

@@ -29,24 +29,31 @@ export function searchCustomers(t: Tx | DB, q: string, limit = 20) {
   return t.select().from(schema.customers).where(searchWhere(term)).orderBy(desc(schema.customers.lastVisitAt)).limit(limit).all();
 }
 
+/** Ad sırası Türkçe alfabeyle (Ç, Ğ, İ, Ö, Ş, Ü yerinde; büyük-küçük harf önce değil): SQLite'ın lower() ve bayt sırası bunları Z'nin arkasına atar */
+const adSirasi = new Intl.Collator('tr');
+
 /**
  * Müşteriler › Borcu olanlar (GET /api/customers?borclu=1): bakiyesi sıfırdan büyük müşteriler (artı bakiye müşterinin
- * borcudur; sıfır ve eksi, yani müşterinin alacağı, girmez), en çok borçlu önce, eşit borçta ada göre. `q` Tümü'yle aynı
- * ad ya da telefon araması. Özet bütün borçlularındır, aramadan ve satır sınırından bağımsız: borçlu müşteri sayısı ve
- * toplam açık hesap. Toplam yalnız `withTotal` ise (kör kasa: `kasa.rakam` yetkisi olmayana alan hiç gitmez); satırların
- * bakiyesi Tümü'deki gibi gider. Yalnız okur
+ * borcudur; sıfır ve eksi, yani müşterinin alacağı, girmez), en çok borçlu önce, eşit borçta ada göre (Türkçe alfabe
+ * sırası). `q` Tümü'yle aynı ad ya da telefon araması. Özet bütün borçlularındır, aramadan ve satır sınırından bağımsız:
+ * borçlu müşteri sayısı ve toplam açık hesap. Toplam yalnız `withTotal` ise (kör kasa: `kasa.rakam` yetkisi olmayana alan
+ * hiç gitmez); satırların bakiyesi Tümü'deki gibi gider. Yalnız okur
  */
 export function debtorCustomers(t: Tx | DB, q: string, limit: number, withTotal: boolean): BorcluMusterilerDTO<typeof schema.customers.$inferSelect> {
   const C = schema.customers;
   const debtor = gt(C.balance, 0);
   const term = q.trim();
-  const musteriler = t
-    .select()
-    .from(C)
-    .where(term ? and(debtor, searchWhere(term)) : debtor)
-    .orderBy(desc(C.balance), sql`lower(${C.name})`, C.id)
-    .limit(limit)
-    .all();
+  const where = term ? and(debtor, searchWhere(term)) : debtor;
+  // Sınırı veritabanı bakiyeye göre keser; eşit borçlu ad sırası burada kurulur. Sınır eşit borçlu bir grubun ortasına
+  // düşerse o bakiyedeki bütün satırlar okunur ki kesilen yer de Türkçe ad sırasına göre olsun
+  let satirlar = t.select().from(C).where(where).orderBy(desc(C.balance), C.id).limit(limit).all();
+  if (satirlar.length === limit && limit > 0) {
+    const sinir = satirlar[limit - 1].balance;
+    satirlar = [...satirlar.filter((m) => m.balance > sinir), ...t.select().from(C).where(and(where, eq(C.balance, sinir))).all()];
+  }
+  const musteriler = satirlar
+    .sort((a, b) => b.balance - a.balance || adSirasi.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .slice(0, limit);
   const o = t.select({ sayi: sql<number>`count(*)`, toplam: sql<number>`coalesce(sum(${C.balance}), 0)` }).from(C).where(debtor).get();
   return { musteriler, ozet: { sayi: Number(o?.sayi ?? 0), ...(withTotal ? { toplam: Number(o?.toplam ?? 0) } : {}) } };
 }
