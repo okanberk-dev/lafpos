@@ -1,7 +1,7 @@
 # Kalan işler (devir notu)
 
 Bitmiş işlerin anlatısı ve eski sürüm dökümleri `a8b4c5f` commit'indeki sürümde: `git show a8b4c5f:docs/KALANLAR.md`.
-Kenya bölümünün 16 Aralık'taki görev görev tablosu ve dalga listesi (KS01 … KS36, DK1, DK2; hepsi bitti) `dfd8cd85`'teki
+Kenya bölümünün 16 Aralık'taki görev tablosu ve dalga listesi (KS01 … KS36, DK1, DK2; hepsi bitti) `dfd8cd85`'teki
 sürümde: `git show dfd8cd85:docs/KALANLAR.md`. Komut ve yollardaki `<SABİT>` yer tutucusu `shared/eski-adlar.ts`'teki o
 sabitin değeriyle doldurulur (eski ad belgede yazılmaz).
 
@@ -111,9 +111,9 @@ dalda, ne kaldı" kaydıdır. Madame Coco Kenya'dadır; Kenya'da Paraşüt yoktu
 | #370 (16 Aralık; dalga 1, #370 … #374) | Uzaktan'da seçili mağaza kendi parasıyla (KS01, KP-11/2), perakende kimliği (KS02, KP-22b), gizli ürün ve bekleyen satış kilitleri (KS03), ekranın varsayılan dili şubeden (KS04) | 0.67.0 … 0.68.0 |
 | #379 (17 Aralık; dalga 2, #375 … #379) | Satır adedinde yineleme anahtarı (KS05), Uzaktan yönetimde mağaza (KS06, KP-11/4), Uzaktan Menü'sü telefonda kaymaz, onay ve neden pencereleri (KS07) ve ödeme penceresi (KS08) şubenin dilinde | 0.68.1 … 0.68.5 |
 | `56972234` (19 Aralık; dalga 3 … 10, #380 … #413) | Hata iletileri, fişler, kasa ve gün sonu ekranları, Siparişler şubenin dilinde (KS09 … KS14), satışa müşteri (KS15), renk ve ebat (KS16), müşteri ekranı (KS17), PIN dinleyicisi (KS18), okuyucuyla mal kabul (KS19, KP-55a), stok özeti (KS20, KP-24), fişte iade kodu (KS21), Uzaktan'da vergi kodları, %16'lı ürün ve iadeler (KS22 … KS24), yönetim ekranları İngilizce (KS25 … KS28, KS34, KS36), demo (KS29), mağazanın bir günü e2e (KS30, KS30d), stok defteri sırası ve sunucu araması (KS31), sitesiz kasada AsilPOS kimliği (KS32), tahsilat iptali (KS33), Ürün bul'da stok adedi (KS35), boş kart harcaması listesi (DK1), duvar kâğıdında Asil Pos işareti (DK2) | 0.68.6 … 0.78.1 |
-| #414 (19 Aralık) | Kalan yönetim ekranları İngilizce, dar ekranda arama özeti (KS37) | 0.78.2 |
-| #415 (20 Aralık) | Aynı gün iptal edilen tahsilat panel gövdesinde ayrı (KS38) | 0.78.3 |
-| #416 (20 Aralık) | Stok çıkışında numune nedeni (S-14) | 0.79.0 |
+| #414 (19–20 Aralık gecesi) | Kalan yönetim ekranları İngilizce, dar ekranda arama özeti (KS37) | 0.78.2 |
+| #415 (19–20 Aralık gecesi) | Aynı gün iptal edilen tahsilat panel gövdesinde ayrı (KS38) | 0.78.3 |
+| #416 (19–20 Aralık gecesi) | Stok çıkışında numune nedeni (S-14) | 0.79.0 |
 | #417 (20 Aralık) | Uzaktan'ın ekran dili seçili mağaza şubesinden (S-08, 1. dilim); başka para birimli kasada eşleşmeyen ürünler satırı sakin bilgi | 0.80.0 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
@@ -233,8 +233,8 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
   Türkiye'ye özgü. Sonucu: panelin Kenya şube ayarlarında bilgi kartı "bağlı değil, isteğe bağlı".
 - S-08 Kenya'yı kim yönetecek, raporlar İngilizce mi: sahibin 16 Aralık yetkisiyle önerilen seçildi: kasa ve Uzaktan'ın
   mağaza ekranları şubenin dilinde (KS dalgaları); panel şimdilik Türkçe; Şube sahibi rolü (KP-34) sonra. Gerekçe: sahip
-  panelden yönetiyor, kasa personeli İngilizce. Sonucu: kasanın dil dilimleri ve Uzaktan'ın 1. dilimi ana dalda (0.80.0), 2. dilimi dalda (0.81.0);
-  Yardım'ın İngilizcesi (K-24) koşullu kalır.
+  panelden yönetiyor, kasa personeli İngilizce. Sonucu: kasanın dil dilimleri ve Uzaktan'ın 1. dilimi ana dalda
+  (0.80.0), 2. dilimi dalda (0.81.0); Yardım'ın İngilizcesi (K-24) koşullu kalır.
 - S-09 ülkeye göre bordro (PAYE, NSSF, SHIF): sahibin 16 Aralık yetkisiyle önerilen seçildi: şimdi değil; maaş gider
   olarak girilir. Gerekçe: hukuki ayrıntı ve yıllık değişim; muhasebeci hesaplar. Sonucu: İşçilik / ciro ve ay sonu
   tahmini koşullu kalır.
@@ -257,20 +257,21 @@ geri alınamayan işler (uzaktaki eski dalların silinmesi, Marina komutları, M
 kasalarını yeniden başlatan panel DP-A3'ü ve canlı site fiyatına yazan panel DP10'u; para, parola ve hesap girişi;
 Türkiye mağaza fişinde iade kodu ve mağaza düzeni (`fis-dili-tr` golden'ı kilitli); Kenya açılış koşulları
 (`docs/09-KENYA-PERAKENDE.md` §6: Kenya kasasını elle gönderime almak, açılış sayımı, ürün dosyası, Kenya personeline
-panel hesabı) ve M-Pesa özelliğinin canlıda açılması; canlıya gerçek ürünlerin yüklenmesi (panel tedarikçinin dökümünü
-0.111.0'dan beri tanır; ürünü sahip yükler); dalga 5'in KP-35 … KP-40 ve KP-52'si (sahip isterse); açık hesap
-tahsilatının iptalinin (KS33) kafeye açılması; kasa ekranının istemci aramasında (kafede tek arama) Türkçe ↔ İngilizce
-karşılığın alt dize olarak eşleşmesi ("honey" karşılığı "bal" ile "Lip balm"ı, "çay" karşılığı "tea" ile "Teal"i,
-"water" karşılığı "su" ile "Casual shirt"ü bulur; mağazanın sunucu aramasında KS31'in incelemesiyle sözcük başına
-daraldı, kafenin aramasını değiştirmek sahibin kararı). Öneri olarak bekleyen kural cümleleri
-(dosyaya dokunulmadı): kural 6'ya "şube profilinin oranları uygulanan listeden beri değiştiyse sıradaki olağan menü
-çekimi koşulsuzdur; yeni tetik yok"; kural 11'e "yeni ekran `shared/profil-ekranlari.ts`'e de sınıfıyla girer"; profil
-seviyesi maddesinin örneklerine 5 ve 6.
+panel hesabı) ve M-Pesa özelliğinin canlıda açılması; gerçek ürünlerin canlıya yüklenmesi (aşağıda, KP-21b); dalga
+5'in KP-35 … KP-40 ve KP-52'si (sahip isterse); açık hesap tahsilatının iptalinin (KS33) kafeye açılması; kasa ekranının
+istemci aramasında (kafede tek arama) Türkçe ↔ İngilizce karşılığın alt dize olarak eşleşmesi ("honey" karşılığı "bal"
+ile "Lip balm"ı, "çay" karşılığı "tea" ile "Teal"i, "water" karşılığı "su" ile "Casual shirt"ü bulur; mağazanın sunucu
+aramasında KS31'in incelemesiyle sözcük başına daraldı, kafenin aramasını değiştirmek sahibin kararı). Öneri olarak
+bekleyen kural cümleleri (dosyaya dokunulmadı): kural 6'ya "şube profilinin oranları uygulanan listeden beri
+değiştiyse sıradaki olağan menü çekimi koşulsuzdur; yeni tetik yok"; kural 11'e "yeni ekran
+`shared/profil-ekranlari.ts`'e de sınıfıyla girer"; profil seviyesi maddesinin örneklerine 5 ve 6.
 
 **Dış bilgi bekleyenler (Kenya):** müşavir teyidi ("THIS IS NOT A TAX INVOICE", "MERCHANT COPY · NOT A TAX INVOICE",
 "THIS IS NOT AN OFFICIAL RECEIPT"; KDV, yuvarlama, ODPC); mağazanın gerçek okuyucusuyla eşikler ve fişteki iade kodunun
 (0.74.0) gerçek yazıcı ve okuyucuyla denenmesi; M-Pesa otomatik onayı (KP-30: Daraja hesabı, anahtarı, till numarası);
-kart cihazı bağdaştırıcısı (KP-31); sayım cihazı (S-06; KP-55b ona bağlı).
+kart cihazı bağdaştırıcısı (KP-31); sayım cihazı (S-06; KP-55b ona bağlı); Madame Coco'nun gerçek ürün listesi (KP-21b):
+biçimi geldi (sahibin 20 Aralık eki, tedarikçinin dökümü; panel 0.111.0'dan beri olduğu gibi tanır, #571), ürünlerin
+canlıya yüklenmesi sahipte.
 
 **Koşula bağlı:** yabancı para birimli bir kafe açılırsa Ürünler, Fiyatlar ve zayi-ikram maliyeti şubenin parasıyla
 (K-23); Kenya personelinin Yardım'ı (K-24; S-08 ve kasanın İngilizcesinden sonra); gerçek katalog yüklenince liste
@@ -472,8 +473,9 @@ PAVO_SERIAL=<cihazın seri numarası>
   logosu; logosuz işletmeye işletme adıyla sade bir varsayılan. Karşılama başlığı, alt satır ve karekod yazısı yine
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
-  gösterildi, onayı alınmadı; o güne dek duvar kâğıdının ortasındaki karo Asil Pos işaretidir (DK2, #410). Ürün kartının fotoğrafsız yer tutucusu için bağlanma noktası hazır: `IsletmeLogosu`
-  (`src/components/IsletmeLogosu.tsx`; bugün site bağlıyken L'Af, işletmenin yüklediği logo gelince buraya bağlanır, çağıranlar değişmez).
+  gösterildi, onayı alınmadı; o güne dek duvar kâğıdının ortasındaki karo Asil Pos işaretidir (DK2, #410). Ürün
+  kartının fotoğrafsız yer tutucusu için bağlanma noktası hazır: `IsletmeLogosu` (`src/components/IsletmeLogosu.tsx`;
+  bugün site bağlıyken L'Af, işletmenin yüklediği logo gelince buraya bağlanır, çağıranlar değişmez).
 - **Sitesiz kurulumun kalanları (DS-2):** kasanın marka işareti (K-6, DS-8; sahipte); satış yapmış sitesiz kasanın site
   ürünleri (DS-3; veri siler, sahibe sorulur).
 - **Siteye bağlı kasanın (Tuzla, Marina) açılış ekranı ve uygulama simgesi** hâlâ L'Af (Uzaktan'ınki 30 Kasım'dan,
