@@ -1,4 +1,5 @@
-import { eq, inArray } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { paraAyarla } from '@shared/money';
 import { vergiAyarla } from '@shared/vergi';
@@ -154,6 +155,72 @@ describe('sade fişin tek seferlik ayarı', () => {
     expect(ayarSatirlari()).toBe(once);
     expect(fisAyarlari()).toEqual(BUGUNKU);
     expect(s.getSyncState<string[]>(YUKSELTMELER)).not.toContain('magaza-fisi-sade');
+  });
+});
+
+/**
+ * Yapıldı işaretleri tek listededir (`sync_state` "ayar-guncellemeleri") ve birkaç düzeltme aynı listeye yazar. Bir
+ * düzeltmenin işareti ötekinin eski kopyasıyla ezilirse düzeltme ikinci kez çalışır ve sahibin seçimini geri alır
+ */
+describe('başka bir düzeltmenin araya yazdığı işaret', () => {
+  const isaretler = () => s.getSyncState<string[]>(YUKSELTMELER) ?? [];
+  /** `ayar` satırı yazılınca, aynı işlemin ortasında, listeye başka bir düzeltmenin işareti düşer */
+  const arayaYaz = (ayar: string, isaret: string) =>
+    c.db.run(
+      sql.raw(
+        `CREATE TEMP TRIGGER araya AFTER INSERT ON settings WHEN NEW.key = '${ayar}' BEGIN UPDATE sync_state SET value = json_insert(value, '$[#]', '${isaret}') WHERE key = '${YUKSELTMELER}'; END`,
+      ),
+    );
+  const kaldir = () => c.db.run(sql.raw('DROP TRIGGER IF EXISTS araya'));
+
+  it('sade fiş yazılırken araya yazılan işaret kaybolmaz; iki işaret ve sahibin seçimi yeniden açılışta kalır', async () => {
+    acilis();
+    const once = isaretler();
+    arayaYaz('receiptRightMargin', 'baska-duzeltme');
+    try {
+      expect(pp.profilHaber(KE)).toBe('uygulandi');
+    } finally {
+      kaldir();
+    }
+    expect(fisAyarlari()).toEqual(SADE);
+    expect([...isaretler()].sort()).toEqual([...once, 'baska-duzeltme', 'magaza-fisi-sade'].sort());
+    await h.ok('patron', 'PUT', '/admin/settings', { receiptVat: true, receiptRightMargin: 6 });
+    acilis();
+    expect(fisAyarlari()).toEqual({ receiptStoreCopy: false, receiptVat: true, receiptRightMargin: 6 });
+    expect(isaretler()).toEqual(expect.arrayContaining([...once, 'baska-duzeltme', 'magaza-fisi-sade']));
+  });
+
+  it('açılışın öteki düzeltmeleri de listeyi eski kopyasıyla ezmez', () => {
+    s.setSyncState(YUKSELTMELER, ['zayi-nedeni', 'indirim-ogrenci-calisan']);
+    arayaYaz('receiptInfoSlip', 'baska-duzeltme');
+    try {
+      s.upgradeStoredSettings();
+    } finally {
+      kaldir();
+    }
+    expect([...isaretler()].sort()).toEqual(['adres-varsayilani', 'baska-duzeltme', 'fis-iki-nusha', 'indirim-ogrenci-calisan', 'zayi-nedeni']);
+  });
+
+  it('sade fiş açılışta işaret listesi okunmadan önce çalışır: sonuna eklenen düzeltme onun işaretini de görür', () => {
+    const kaynak = readFileSync(new URL('../server/lib/settings.ts', import.meta.url), 'utf8');
+    const govde = kaynak.slice(kaynak.indexOf('export function upgradeStoredSettings() {'));
+    expect(govde.indexOf('magazaFisiniSadelestir();')).toBeGreaterThan(0);
+    expect(govde.indexOf('magazaFisiniSadelestir();')).toBeLessThan(govde.indexOf('getSyncState<string[]>(SETTINGS_UPGRADES_KEY)'));
+  });
+});
+
+describe('Uzaktan özeti (kasanın canlı durumu)', () => {
+  it('iki ayar yalnız varsayılandan farklıyken gider: kafenin özeti önceki sürümle aynı, sade mağazanınki değerleriyle', async () => {
+    const { kontrolDurumu } = await import('../server/sync/kontrol');
+    const yeni = () => Object.fromEntries(Object.entries(kontrolDurumu().ayarlar ?? {}).filter(([k]) => k === 'receiptVat' || k === 'receiptRightMargin'));
+    acilis();
+    expect(yeni()).toEqual({});
+    expect(pp.profilHaber(KE)).toBe('uygulandi');
+    expect(yeni()).toEqual({ receiptVat: 'kapalı', receiptRightMargin: '4' });
+    // Karşılaştırmanın yazılı varsayılanı kasanın varsayılanıyla aynı
+    const { AYAR_FARKI_ALANLARI } = await import('@shared/ayar-farki');
+    const yazili = AYAR_FARKI_ALANLARI.filter((a) => a.varsayilan !== undefined).map((a) => [a.key, a.varsayilan]);
+    expect(yazili).toEqual([['receiptVat', s.PUBLIC_DEFAULTS.receiptVat], ['receiptRightMargin', s.PUBLIC_DEFAULTS.receiptRightMargin]]);
   });
 });
 

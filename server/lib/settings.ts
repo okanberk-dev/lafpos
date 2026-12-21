@@ -386,6 +386,17 @@ const ADDED_PERMISSIONS: { permission: Permission; like: Permission[]; ek?: Prof
 const SETTINGS_UPGRADES_KEY = 'ayar-guncellemeleri';
 
 /**
+ * Düzeltmenin yapıldı işareti: ayarla aynı işlemde, liste yazmadan hemen önce yeniden okunup üstüne eklenir. Listeye birkaç
+ * düzeltme yazar; başta okunan kopyayı geri yazmak arada düşen işareti siler, o düzeltme sonraki açılışta ikinci kez
+ * çalışıp sahibin seçimini geri alırdı. `done`: çağıranın kopyası, o da güncellenir
+ */
+function isaretle(is: string, done = new Set<string>()) {
+  for (const x of getSyncState<string[]>(SETTINGS_UPGRADES_KEY) ?? []) done.add(x);
+  done.add(is);
+  setSyncState(SETTINGS_UPGRADES_KEY, [...done]);
+}
+
+/**
  * Tek seferlik ayar düzeltmeleri (açılışta), her biri bir kez:
  * - `zayi-nedeni`: kayıtlı Ödenmez gerekçelerinden "Zayi" düşer, çünkü zayi artık ayrı türdür (zayiReasons); kalsaydı
  *   personel dökülen ürünü ödenmez diye kapatır, zayi raporu eksik kalırdı.
@@ -398,29 +409,28 @@ const SETTINGS_UPGRADES_KEY = 'ayar-guncellemeleri';
  * Patron sonradan yeniden yazarsa dokunulmaz.
  */
 export function upgradeStoredSettings() {
+  // Listeyi okumadan önce: aşağıdaki (ve sonradan eklenecek) düzeltmelerin kopyasında bu düzeltmenin işareti de bulunur
+  magazaFisiniSadelestir();
   const done = new Set(getSyncState<string[]>(SETTINGS_UPGRADES_KEY) ?? []);
   if (!done.has('zayi-nedeni')) {
     const current = getSettings().odenmezReasons;
     const kept = current.filter((r) => r.trim().toLocaleLowerCase('tr-TR') !== 'zayi');
     tx((t) => {
       if (kept.length !== current.length) updateSettings({ odenmezReasons: kept }, t);
-      done.add('zayi-nedeni');
-      setSyncState(SETTINGS_UPGRADES_KEY, [...done]);
+      isaretle('zayi-nedeni', done);
     });
   }
   if (!done.has('indirim-ogrenci-calisan')) {
     tx((t) => {
       updateSettings({ discountReasons: PUBLIC_DEFAULTS.discountReasons, discountPresetPct: PUBLIC_DEFAULTS.discountPresetPct }, t);
-      done.add('indirim-ogrenci-calisan');
-      setSyncState(SETTINGS_UPGRADES_KEY, [...done]);
+      isaretle('indirim-ogrenci-calisan', done);
     });
   }
   if (!done.has('fis-iki-nusha')) {
     tx((t) => {
-      // Profili bu düzeltmeden önce gelmiş mağazanın (tarayıcı demosu) sade fişine işyeri nüshası geri açılmaz
+      // Profili bu düzeltmeden önce gelmiş mağazanın (tarayıcı demosu) sade fişinde işyeri nüshası geri açılmaz
       updateSettings({ ...(done.has(MAGAZA_FISI_SADE) ? {} : { receiptStoreCopy: true }), receiptInfoSlip: true }, t);
-      done.add('fis-iki-nusha');
-      setSyncState(SETTINGS_UPGRADES_KEY, [...done]);
+      isaretle('fis-iki-nusha', done);
     });
   }
   if (!done.has('adres-varsayilani')) {
@@ -430,11 +440,9 @@ export function upgradeStoredSettings() {
       const kayitli = t.select().from(schema.settings).where(eq(schema.settings.key, 'businessAddress')).get();
       const kurulu = !!t.select({ id: schema.businessDays.id }).from(schema.businessDays).limit(1).get() || !!t.select({ id: schema.orders.id }).from(schema.orders).limit(1).get();
       if (!kayitli && kurulu) updateSettings({ businessAddress: ESKI_ADRES_VARSAYILANI }, t);
-      done.add('adres-varsayilani');
-      setSyncState(SETTINGS_UPGRADES_KEY, [...done]);
+      isaretle('adres-varsayilani', done);
     });
   }
-  magazaFisiniSadelestir();
 }
 
 const MAGAZA_FISI_SADE = 'magaza-fisi-sade';
@@ -448,11 +456,10 @@ const MAGAZA_FISI_SADE = 'magaza-fisi-sade';
  */
 export function magazaFisiniSadelestir(profil = kasaProfili()) {
   if (profil.isTuru !== 'perakende' || fisDili(profil) === 'tr') return;
-  const done = getSyncState<string[]>(SETTINGS_UPGRADES_KEY) ?? [];
-  if (done.includes(MAGAZA_FISI_SADE)) return;
   tx((t) => {
+    if (getSyncState<string[]>(SETTINGS_UPGRADES_KEY)?.includes(MAGAZA_FISI_SADE)) return;
     updateSettings({ receiptStoreCopy: false, receiptVat: false, receiptRightMargin: 4 }, t);
-    setSyncState(SETTINGS_UPGRADES_KEY, [...done, MAGAZA_FISI_SADE]);
+    isaretle(MAGAZA_FISI_SADE);
   });
 }
 

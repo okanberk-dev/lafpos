@@ -425,7 +425,7 @@ kesiyorsa (tutarın son hanesi eksik, çerçevenin sağ çizgisi yok) Fiş yazı
 daralır, satırlar daha erken alta kayar, yazı küçülmez, sol kenar yerinde. İki basım yolunda da geçerli (`print.tsx`
 `sagPay`, index.css `[data-sag-pay]`): doğrudan basmada görüntü yine 576 nokta, sağ şerit beyaz; yazdırmada 80 mm sayfanın
 sağ dolgusu büyür. 0 iken çıktı eskisiyle aynı, A4 masa kartları etkilenmez. İki ayar da varsayılanındayken açılış
-verisine yazılmaz. Dili Türkçe olmayan mağaza kasasına bir kez hazır değer yazılır (`magazaFisiniSadelestir`; açılışta ve
+verisine ve Uzaktan özetine yazılmaz (Uzaktan'ın ayar farkı eksik alanı varsayılan okur: `shared/ayar-farki.ts` `varsayilan`). Dili Türkçe olmayan mağaza kasasına bir kez hazır değer yazılır (`magazaFisiniSadelestir`; açılışta ve
 şube profili uygulanınca): işyeri nüshası ve KDV dökümü kapalı, sağ boşluk 4 mm; sahibin sonraki seçimi ezilmez. Kafede ve
 fişi Türkçe olan mağazada hiçbir şey değişmez. Denetim: `tests/magaza-fisi-ayari.test.ts`, `tests/fis-kenya.test.ts`,
 `tests/fis-bicimi.test.ts`, `e2e/fis.mjs` (iki yolda 4 mm payla bütün örnek fişler, iade kodu görüntüden okunur).
