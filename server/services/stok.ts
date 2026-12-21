@@ -579,13 +579,34 @@ function yerKosulu(y: YerSorgusu, s: StokSuzgeci): SQL | undefined {
   return ekler.length ? and(y.temel, ...ekler) : y.temel;
 }
 
-/** `stokListesi`'nin yere göre kolu: arama, durum, sayfa ve okuyucunun tam kodu seçilen yerin adedi üzerinde */
+/**
+ * Okuyucunun tam kodu seçilen depoda yoksa stoklu ürünlerde (`stokListesi`'nin kümesi): ürün o depoda değil, adedi 0 ve
+ * izlenmiyor (`tracked: false`)
+ */
+function yerDisindakiTam(t: Tx | DB, ara: string): YerSatiri | undefined {
+  const P = schema.products;
+  return t
+    .select({ id: P.id, name: P.name, barcode: P.barcode, sku: P.sku, active: P.active, hidden: P.hidden, qty: sql<number | null>`null`, updatedAt: sql<number | null>`null` })
+    .from(P)
+    .leftJoin(schema.stockBalances, eq(schema.stockBalances.productId, P.id))
+    .where(and(stokluKosul(), tamKodKosulu(ara)))
+    .orderBy(P.name)
+    .limit(1)
+    .get();
+}
+
+/**
+ * `stokListesi`'nin yere göre kolu: arama, durum ve sayfa seçilen yerin adedi üzerinde. Okuyucunun tam kodu yerden de
+ * bağımsızdır (durumdan bağımsız olduğu gibi): okutulan ürün seçilen depoda olmasa da geçmişi açılır; önce seçilen yerdeki
+ * satır (o yerin adediyle), yoksa ürün adet 0 ve izlenmiyor olarak gelir
+ */
 function yerListesi(t: Tx | DB, depo: StokYeri, opts: StokSuzgeci & { sayfa?: number }) {
   const y = yerSorgusu(t, depo);
   const ara = opts.ara?.trim() ?? '';
   const sayfa = Math.max(0, opts.sayfa ?? 0);
   const kosul = yerKosulu(y, opts);
-  const tamSatir = ara ? y.oku(and(y.temel, tamKodKosulu(ara)), false, 1)[0] : undefined;
+  // Mağaza'nın kümesi zaten bütün stoklu ürünler: ikinci sorgu yalnız depoda
+  const tamSatir = ara ? (y.oku(and(y.temel, tamKodKosulu(ara)), false, 1)[0] ?? (depo === 'magaza' ? undefined : yerDisindakiTam(t, ara))) : undefined;
   return {
     satirlar: y.oku(kosul, true, STOK_SAYFA, sayfa * STOK_SAYFA).map(bakiyeDTO),
     toplam: y.say(kosul),

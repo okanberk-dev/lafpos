@@ -3618,7 +3618,8 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   hiç). Panele bu uçlar için istek gitmez; sözleşme değişmez. Yer (iç depolar): liste ve CSV isteğe bağlı `depo` alır
   (`magaza`: toplam eksi depolar, ürün kümesi aynı; depo kimliği 1 … 2 147 483 647: yalnız o depoda bakiye kaydı olan
   ürünler, deponun adediyle; bilinmeyen depo boş liste; geçersiz değer 422; süzgeçler ve CSV'nin "Kalan"ı seçilen yerin
-  adedinde, sütunlar ve dosya adı aynı); `depo` yoksa yanıt ve sorgu depolardan önceki gibi. `GET /api/stock/depolar` →
+  adedinde, sütunlar ve dosya adı aynı; `tam` yerden de bağımsız: okutulan ürün seçilen yerde varsa o yerin adediyle,
+  depoda kaydı yoksa adedi 0 ve izlenmiyor, ekran geçmişini yine açar); `depo` yoksa yanıt ve sorgu depolardan önceki gibi. `GET /api/stock/depolar` →
   `{ depolar: [{ id, name, code, active, urunSayisi }] }` (kasanın bildiği depolar, arşivdekiler dahil, ada göre;
   `urunSayisi` bakiyesi sıfırdan farklı ürün). Geçmişte hareketin `depo`'su (`{ id, name }`) yalnız yeri iç depo olan
   harekette, yanıtın `dagilim`'i (`{ magaza, depolar: [{ id, name, qty }] }`) yalnız ürünün en az bir depo bakiyesi kaydı
@@ -3676,7 +3677,7 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
   açılışında panele giden `kasa.kimlik`). Anahtar şube başınadır; kimlik aynı şubedeki iki kasa sunucusunu ayırır. Panel
   belgeyi ilk çeken kimliği belgeye yazar; o belge başka kimliğe listede görünmez, başka kimlikle gelen bildirim 409
   `baska_kasa` alır. Panelin "Kasayı serbest bırak"ı uygulanmamış belgelerin sahipliğini de bırakır.
-- **Gövdenin ortak alanları:** her POST'ta `v` (konuşulan sözleşme seviyesi: 1 ya da 2), `sube`, `kasa`. Olaylar dışında `anahtar`
+- **Gövdenin ortak alanları:** her POST'ta `v` (konuşulan sözleşme seviyesi: 1 … 3), `sube`, `kasa`. Olaylar dışında `anahtar`
   (8–80 karakter, `[A-Za-z0-9_-]`): kasa kaydı açarken üretir, her denemede aynıdır. Panel tekrarı her denetimden önce
   yanıtlar (`tekrar: true`). Aynı belge, sürüm ve bildirim türüne farklı anahtarla gelen ikinci bildirim de `tekrar: true`
   alır; ilk yazılan geçer. `durum`'da tekrar ölçüsü belge, sürüm ve `neden`dir: aynı sürüme başka nedenle gelen durum

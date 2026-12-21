@@ -184,7 +184,18 @@ describe('mağaza kasasında (Kenya, stok açık)', () => {
     expect((await liste(`depo=${UST}&durum=biten`)).satirlar.map((s) => s.productId)).toEqual([ids.perde]);
     expect((await liste(`depo=${ARKA}&durum=az&esik=3`)).satirlar.map((s) => s.productId)).toEqual([ids.havlu]);
     expect((await liste(`depo=${ARKA}&q=nv-bej`)).satirlar.map((s) => s.productId)).toEqual([ids.nevresim]);
-    expect((await liste(`depo=${ARKA}&q=6001234567913`)).tam).toBeNull();
+    // Okutulan ürün seçilen depoda yoksa da gelir (ekran geçmişini açar), o depoda adet 0 ve izlenmiyor; liste boş kalır
+    expect(await liste(`depo=${ARKA}&q=6001234567913`)).toEqual({
+      satirlar: [],
+      toplam: 0,
+      tam: { productId: ids.perde, name: 'Perde Beyaz 140x260', barcode: '6001234567913', sku: 'PR-BYZ-140', onSale: true, qty: 0, tracked: false, updatedAt: null },
+      sayfa: 0,
+      sayfaBoyu: 50,
+    });
+    expect((await liste(`depo=${UST}&q=nv-bej-200&durum=biten`)).tam).toMatchObject({ productId: ids.nevresim, qty: 0, tracked: false });
+    // Hizmet ve hiçbir ürünün kodu olmayan metin yine boş (ekran "hiçbir ürünün barkodu değil" der)
+    expect((await liste(`depo=${ARKA}&q=6001234567920`)).tam).toBeNull();
+    expect((await liste(`depo=${ARKA}&q=6001234567999`)).tam).toBeNull();
     expect(await liste('depo=999')).toEqual({ satirlar: [], toplam: 0, tam: null, sayfa: 0, sayfaBoyu: 50 });
     expect((await liste('depo=2147483647')).toplam).toBe(0);
   });

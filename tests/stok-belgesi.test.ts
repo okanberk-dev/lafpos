@@ -978,6 +978,9 @@ describe('sözleşme uyumu: §4l koddakiyle aynı (panelin kopyası docs/MAGAZA-
     expect(satir).toBeTruthy();
     expect([...satir!.split('|')[2]!.matchAll(/`([a-z_]+)`/g)].map((m) => m[1])).toEqual([...STOK_CIKIS_NEDENLERI]);
     expect(bolum).toContain(`Sözleşme seviyesi bugün ${STOK_BELGE_SEVIYESI}'tür`);
+    // Gövdenin `v`'si bugünkü seviyeye kadar her seviyede (seviye artınca bu cümle de güncellenir)
+    const ortak = bolum.split('\n').find((x) => x.startsWith('- **Gövdenin ortak alanları:**'));
+    expect(ortak).toContain(`\`v\` (konuşulan sözleşme seviyesi: 1 … ${STOK_BELGE_SEVIYESI})`);
     expect(bolum).toContain('**Seviye 2: çıkış nedeni `numune`**');
     expect(bolum).toContain('**Seviye 3: depolar ve depo transferi.**');
   });

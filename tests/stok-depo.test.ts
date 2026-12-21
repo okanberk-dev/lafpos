@@ -213,7 +213,18 @@ describe('mağaza kasasında (Kenya, stok açık): defter', () => {
     // Arama ve okuyucunun tam kodu seçilen yerde
     expect(stok.stokListesi(client.db, { depo: ARKA, ara: 'havlu' }).satirlar.map((s) => s.productId)).toEqual([ids.havlu]);
     expect(stok.stokListesi(client.db, { depo: ARKA, ara: 'nv-bej-200' }).tam).toMatchObject({ productId: ids.nevresim, qty: 18 });
-    expect(stok.stokListesi(client.db, { depo: UST, ara: '6001234567890' }).tam).toBeNull();
+    // Okutulan ürün seçilen depoda yoksa da gelir (ekran geçmişini açar, "hiçbir ürünün barkodu değil" demez): o depoda
+    // adedi 0, izlenmiyor; liste yine yalnız o deponun ürünleri
+    const ustteYok = stok.stokListesi(client.db, { depo: UST, ara: '6001234567890' });
+    expect(ustteYok.tam).toEqual({ productId: ids.nevresim, name: 'Nevresim takımı Bej 200x220', barcode: '6001234567890', sku: 'NV-BEJ-200', onSale: true, qty: 0, tracked: false, updatedAt: null });
+    expect([ustteYok.satirlar, ustteYok.toplam]).toEqual([[], 0]);
+    expect(stok.stokListesi(client.db, { depo: UST, ara: 'nv-bej-200', durum: 'eksi' }).tam).toMatchObject({ productId: ids.nevresim, qty: 0, tracked: false });
+    expect(stok.stokListesi(client.db, { depo: UST, ara: '6001234567913' }).tam).toMatchObject({ productId: ids.perde, qty: 0, tracked: false });
+    expect(stok.stokListesi(client.db, { depo: 999, ara: '6001234567906' }).tam).toMatchObject({ productId: ids.havlu, qty: 0, tracked: false });
+    // Depoda olan üründe deponun satırı; hiçbir ürünün kodu olmayan metin yine null
+    expect(stok.stokListesi(client.db, { depo: UST, ara: '6001234567906' }).tam).toMatchObject({ productId: ids.havlu, qty: -3, tracked: true });
+    expect(stok.stokListesi(client.db, { depo: UST, ara: '6001234567999' }).tam).toBeNull();
+    expect(stok.stokListesi(client.db, { depo: UST, ara: '600123456789' }).tam).toBeNull();
     expect(stok.stokListesi(client.db, { depo: 'magaza', ara: '6001234567890' }).tam).toMatchObject({ productId: ids.nevresim, qty: 14 });
     // Döküm aynı kural ve sırayla
     expect(stok.stokDokumu(client.db, {}, 100, ARKA).map((s) => [s.productId, s.qty])).toEqual([
