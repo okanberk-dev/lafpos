@@ -829,6 +829,10 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
   const dil = fisDili(boot.profil);
   // İade belgesinin kendi işareti: belge eğitim gününde yazıldı (sunucuda `trainingDayNow`)
   const egitim = egitimGunu(boot, { kapali: true, trainingDay: b.training });
+  // Kişiler: Türkçe fişte sağ sütunda, bugünkü gibi; öbür dilde etiketin yanında, uzun ad alt satıra kayar (sağ sütun
+  // kırılmaz, etiketi harf harf bölüyor ve dar kâğıtta taşıyordu; teslim fişindeki kural)
+  const kisi = (etiket: string, ad: string) => (dil === 'tr' ? <Row l={etiket} r={ad} /> : <Row l={ad ? `${etiket}: ${ad}` : etiket} />);
+  const asilGun = `${b.originalDate} · Z ${b.originalZNo}`;
   return (
     <div className="rc">
       <Header boot={boot} title={cevir(dil, 'iade.fis.baslik')} />
@@ -836,7 +840,8 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
       <div className="rc-block">
         <Row l={cevir(dil, 'iade.fis.no')} r={iadeNo(b.no)} />
         <Row l={cevir(dil, 'iade.fis.tarih')} r={fisTarihi(boot, b.at)} />
-        <Row l={cevir(dil, 'iade.fis.asil')} r={`#${b.orderNo} · ${b.originalDate} · Z ${b.originalZNo}`} />
+        <Row l={cevir(dil, 'iade.fis.asil')} r={dil === 'tr' ? `#${b.orderNo} · ${asilGun}` : `#${b.orderNo}`} />
+        {dil !== 'tr' && <Row small l={asilGun} />}
         <Row l={cevir(dil, 'iade.fis.neden')} r={cevir(dil, `iade.neden.${b.reason as 'kusurlu'}`)} />
         {b.note && <Row small l={b.note} />}
         {b.training && <Row strong l={cevir(dil, 'iade.egitim')} />}
@@ -868,9 +873,9 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
       ))}
       <Hr />
       <div className="rc-block">
-        <Row l={cevir(dil, 'iade.fis.kasiyer')} r={b.userName ?? ''} />
-        {b.approverName && <Row l={cevir(dil, 'iade.fis.yetkili')} r={b.approverName} />}
-        {(b.buyerName || b.buyerPhone) && <Row l={cevir(dil, 'iade.fis.alici')} r={[b.buyerName, b.buyerPhone].filter(Boolean).join(' · ')} />}
+        {kisi(cevir(dil, 'iade.fis.kasiyer'), b.userName ?? '')}
+        {b.approverName && kisi(cevir(dil, 'iade.fis.yetkili'), b.approverName)}
+        {(b.buyerName || b.buyerPhone) && kisi(cevir(dil, 'iade.fis.alici'), [b.buyerName, b.buyerPhone].filter(Boolean).join(' · '))}
         <Row l={cevir(dil, 'iade.fis.imza')} />
         <div className="rc-sign" aria-hidden="true" />
       </div>

@@ -405,6 +405,16 @@ describe('KDV dökümü kapalı fiş', () => {
     expect(metni(kapali)).not.toMatch(/VAT|KDV/);
   });
 
+  it('iade fişinde kişiler etiketin yanında (uzun ad etiketi bölmez), asıl fişin günü kendi satırında; Türkçe iade fişinde bugünkü gibi sağ sütunda', async () => {
+    const belge = { ...IADE, approverName: ACAN, buyerName: 'Amina Otieno', buyerPhone: '+254 700 000 001' };
+    const en = (await cizer(KE))('IadeFisi', { belge });
+    expect(en).toContain('<span class="rc-l">Original receipt</span><span class="rc-r">#41</span></div><div class="rc-row rc-small"><span class="rc-l">2026-12-10 · Z 4</span></div>');
+    for (const s of [`Processed by: ${KASIYER}`, `Approved by: ${ACAN}`, 'Customer: Amina Otieno · +254 700 000 001']) expect(en).toContain(`<div class="rc-row"><span class="rc-l">${s}</span></div>`);
+    expect((await cizer(KE))('IadeFisi', { belge: { ...belge, userName: null } })).toContain('<span class="rc-l">Processed by</span></div>');
+    const turkce = (await cizer({ ...KE, dil: 'tr' }))('IadeFisi', { belge });
+    for (const [l, r] of [['Asıl fiş', '#41 · 2026-12-10 · Z 4'], ['İadeyi yapan', KASIYER], ['Onaylayan', ACAN], ['Alıcı', 'Amina Otieno · +254 700 000 001']]) expect(turkce).toContain(`<span class="rc-l">${l}</span><span class="rc-r">${r}</span>`);
+  });
+
   it('işyeri nüshası ayardan etkilenmez; gün sonu (Z) ve ara raporda (X) döküm kalır', async () => {
     const ciz = await cizer(KE);
     const o = satis(KE);
