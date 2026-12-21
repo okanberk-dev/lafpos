@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { KOMUT_TURLERI, KONTROL_SURUM, type KontrolDurumu, type KontrolPaneli, type UyeRolu } from '../shared/kontrol';
 import { kalmaEngeli, type SurumKaydi, uzaktanSurumBilgisi } from '../shared/surum-donusu';
 import { tr } from '../shared/dil';
-import { createElement } from 'react';
+import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { guncelSatir, kalmaDestekli, surumBolumuGorunur } from '../src/pages/kontrol/yardimci';
@@ -194,7 +194,8 @@ describe('Merkez dükkân penceresinin düzeni (DESIGN.md: pencere kalıbı)', (
 
 describe('dükkânın Uzaktan bağı (Merkez; docs/07 §6)', () => {
   it('bağlı olduğu şubeyi gösterir, yalnız anahtarı olan şubeleri ve bağı kaldırmayı seçtirir; bağsızsa kasanın kendi bağlanacağını söyler', async () => {
-    const { UzaktanBagi } = await import('../src/pages/MerkezPage');
+    // Sayfa yolu değişkenle: testlerin tür denetiminde JSX yok (öbür testlerdeki gibi)
+    const { UzaktanBagi } = (await import(/* @vite-ignore */ join(root, 'src/pages/MerkezPage.tsx'))) as { UzaktanBagi: FC<{ row: { id: string; ad: string | null; bag?: string | null }; subeler: string[] }> };
     const ciz = (bag: string | null, subeler = ['MARINA', 'TUZLA']) =>
       renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(UzaktanBagi, { row: { id: 'x'.repeat(24), ad: 'Tuzla', bag }, subeler })));
     const secenekler = (html: string) => [...html.matchAll(/<option[^>]*value="([^"]*)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]);
