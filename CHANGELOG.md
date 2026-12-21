@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.84.0 (21 Aralık 2026)
+
+- Mağaza kasasının Stok ekranında biten, eksiye düşen ve az kalan ürünler tek dokunuşla süzülür; az kalan sınırını siz
+  seçersiniz (bu cihazda hatırlanır). Ekrandaki liste maliyet ya da fiyat içermeden CSV olarak indirilebilir.
+
 ## 0.83.0 (21 Aralık 2026)
 
 - Siparişler › Kapanan'da rapor yetkisi olan kişi artık yalnız tek günü değil, son 7 günü, son 30 günü ya da seçtiği bir
