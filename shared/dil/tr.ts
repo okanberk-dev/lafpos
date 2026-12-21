@@ -1164,6 +1164,17 @@ export const tr = {
   // Eğitim (deneme) gününün damgası (KP-19/2): yalnız dili Türkçe olmayan fişte basılır; Türkiye'nin fişi eğitimde de
   // bugünkü gibi damgasız (print.tsx `egitimGunu`)
   'fis.egitimDamgasi': 'EĞİTİM FİŞİ · GEÇERLİ DEĞİLDİR',
+  // Açık hesap tahsilatının fişi ve müşterinin hesap hareketleri (Müşteriler; ikisi de elle basılır, mali değeri yoktur;
+  // print.tsx `TahsilatFisi`, `HesapHareketleriFisi`). Toplam satırı "ALINAN" (`fis.alinan`), alt yazı `fis.alt`
+  'fis.tahsilat.baslik': 'TAHSİLAT FİŞİ',
+  'fis.tahsilat.alan': 'Tahsil eden {ad}',
+  'fis.tahsilat.kalan': 'Kalan bakiye',
+  'fis.hesap.baslik': 'HESAP HAREKETLERİ',
+  'fis.hesap.son': 'Son {sayi} hareket',
+  // Tek hareket (İngilizcede tekil)
+  'fis.hesap.sonTek': 'Son {sayi} hareket',
+  // Toplam satırında tutarla bir satıra sığsın: yazdırma anındaki bakiye
+  'fis.hesap.bakiye': 'BAKİYE',
 
   // Günler arası iade (KP-17a; yalnız mağaza şubesinde ve `iade` özelliği açıkken: İade ekranı, iade fişi, Z bloğu, ayar)
   'iade.baslik': 'İade',
@@ -2834,6 +2845,11 @@ export const tr = {
   'musteriler.tahsilat.tutar': 'Tutar ({simge})',
   'musteriler.tahsilat.tutarGirin': 'Tutarı girin',
   'musteriler.tahsilat.alindi': 'Tahsilat alındı',
+  // Tahsilattan sonra kartın üstünde: fiş elle basılır ("Fiş yazdır"), kendiliğinden basılmaz
+  'musteriler.tahsilat.sonuc': '{tutar} · {tur} · kalan bakiye {kalan}',
+  'musteriler.tahsilat.fisYazdir': 'Fiş yazdır',
+  'musteriler.hareketler.yazdir': 'Yazdır',
+  'musteriler.hareketler.yazdirAdi': 'Hesap hareketlerini yazdır',
   'musteriler.adres.kaydet': 'Adresi kaydet',
   'musteriler.adres.baslik': 'Başlık',
   'musteriler.adres.baslikOrnek': 'Ör. ev, iş',

@@ -1089,6 +1089,14 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'fis.deneme.genislik': 'If the thick lines print edge to edge, the paper width is right',
   // Eğitim gününün damgası. Müşavir teyidine açık (docs/09-KENYA-PERAKENDE.md §7.2; "NOT A TAX INVOICE" gibi)
   'fis.egitimDamgasi': 'THIS IS NOT AN OFFICIAL RECEIPT',
+  // Açık hesap tahsilatının fişi ve hesap hareketleri (Müşteriler; elle basılır). Alt yazı `fis.alt` (müşavir teyidine açık)
+  'fis.tahsilat.baslik': 'PAYMENT RECEIPT',
+  'fis.tahsilat.alan': 'Received by: {ad}',
+  'fis.tahsilat.kalan': 'Balance remaining',
+  'fis.hesap.baslik': 'ACCOUNT STATEMENT',
+  'fis.hesap.son': 'Last {sayi} entries',
+  'fis.hesap.sonTek': 'Last {sayi} entry',
+  'fis.hesap.bakiye': 'BALANCE',
 
   // Günler arası iade (KP-17a; yalnız mağaza şubesinde ve `iade` özelliği açıkken: İade ekranı, iade fişi, Z bloğu, ayar)
   'iade.baslik': 'Returns',
@@ -2702,6 +2710,10 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'musteriler.tahsilat.tutar': 'Amount ({simge})',
   'musteriler.tahsilat.tutarGirin': 'Enter the amount',
   'musteriler.tahsilat.alindi': 'Payment taken',
+  'musteriler.tahsilat.sonuc': '{tutar} · {tur} · balance remaining {kalan}',
+  'musteriler.tahsilat.fisYazdir': 'Print receipt',
+  'musteriler.hareketler.yazdir': 'Print',
+  'musteriler.hareketler.yazdirAdi': 'Print account activity',
   'musteriler.adres.kaydet': 'Save address',
   'musteriler.adres.baslik': 'Label',
   'musteriler.adres.baslikOrnek': 'e.g. home, work',

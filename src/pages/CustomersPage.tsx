@@ -1,19 +1,19 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Cake, ChevronLeft, Gift, Mail, MapPin, Phone, Plus, Receipt, Wallet } from 'lucide-react';
+import { Cake, ChevronLeft, Gift, Mail, MapPin, Phone, Plus, Printer, Receipt, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { paraKesri, paraSimgesi, parseTL, tl, tlPlain } from '@shared/money';
 import { fmtDateTime, isCalendarDate } from '@shared/time';
 import { collectConfirmFor } from '@shared/odeme-onay';
-import type { BorcluMusterilerDTO, BorcOzetiDTO } from '@shared/types';
+import type { BootstrapDTO, BorcluMusterilerDTO, BorcOzetiDTO } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, SearchInput, Select, Textarea } from '@/components/ui/Field';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { Modal } from '@/components/ui/Modal';
-import { Badge, Card, EmptyState, ErrorState, ListSkeleton, PageHeader, Skeleton, Stat, Tabs } from '@/components/ui/misc';
+import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice, PageHeader, Skeleton, Stat, Tabs } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { ApiError, errorMessage, get, patch, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
-import { useCan } from '@/lib/auth';
+import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { useFinePointer, useMediaQuery } from '@/lib/hooks';
 import { denemeBirakilir, newRequestId } from '@/lib/requestId';
@@ -23,6 +23,7 @@ import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
 import { IslemKoduAlani, islemKoduDurumu, islemKoduGovdesi, yineDeKullanSor } from '@/components/IslemKoduAlani';
 import { useEk } from '@/lib/profilKapisi';
 import { hareketNotu } from '@/lib/hesap-notu';
+import { HesapHareketleriFisi, printNow, TahsilatFisi } from '@/lib/print';
 
 interface Customer {
   id: string;
@@ -40,7 +41,7 @@ interface Customer {
 }
 interface Detail {
   customer: Customer;
-  ledger: { id: string; kind: 'borc' | 'tahsilat' | 'duzeltme'; amount: number; note: string | null; createdAt: number; paymentId: string | null; methodId: string | null; dayId: string | null }[];
+  ledger: { id: string; kind: 'borc' | 'tahsilat' | 'duzeltme'; amount: number; note: string | null; createdAt: number; paymentId: string | null; methodId: string | null; dayId: string | null; userId?: string | null }[];
   addresses: { id: string; title: string; address: string; note: string | null }[];
   orders: { id: string; no: number; total: number; openedAt: number; status: string; type: string }[];
 }
@@ -90,6 +91,74 @@ export function BorcBasligi({ sekme, onSekme, ozet }: { sekme: MusteriSekmesi; o
   );
 }
 
+/**
+ * Az önce alınan tahsilatın fişi: tutar, an ve kalan bakiye sunucunun tahsilattan sonra yenilenen kaydından (ekstre satırı
+ * ve müşterinin bakiyesi; istemci para hesabı yapmaz). Ödeme türünün ve tahsil edenin adı açılış verisinden, işlem kodu
+ * isteğin gönderdiğinden (sunucunun kabul ettiği kod; Türkiye'de yok)
+ */
+export interface SonTahsilat {
+  musteriId: string;
+  musteri: string;
+  /** Ekstre satırının kimliği ve ödemesi (iptal edilirse fiş düğmesi kalkar) */
+  hareketId: string;
+  paymentId: string | null;
+  tutar: number;
+  odeme: string;
+  kod: string | null;
+  an: number;
+  kalan: number;
+  alan: string | null;
+}
+
+/**
+ * Tahsilattan sonra yenilenen kartta az önce yazılan tahsilat satırı: istekten önce ekranda olmayan, aynı ödeme türü ve
+ * tutarlı en yeni tahsilat (ekstre en yeni önce gelir). Bulunamazsa null: fiş düğmesi çıkmaz. Yanıt (`/cash/collect`,
+ * `{ ok: true }`) değişmez; ödemenin kimliği yanıtta yok, satır kartta aranır
+ */
+export function sonTahsilatSatiri<L extends Pick<Detail['ledger'][number], 'id' | 'kind' | 'amount' | 'methodId'>>(ledger: readonly L[], onceki: ReadonlySet<string>, istek: { methodId: string; amount: number }): L | null {
+  return ledger.find((l) => l.kind === 'tahsilat' && !onceki.has(l.id) && l.methodId === istek.methodId && l.amount === -istek.amount) ?? null;
+}
+
+/** Yenilenen karttan fişin verisi (`sonTahsilatSatiri`'nın bulduğu satırla) */
+export function sonTahsilatFisi(detay: Pick<Detail, 'customer' | 'ledger'>, satir: Detail['ledger'][number], boot: Pick<BootstrapDTO, 'paymentMethods' | 'users'>, ek: { kod: string | null; ben: string | null }): SonTahsilat {
+  return {
+    musteriId: detay.customer.id,
+    musteri: detay.customer.name,
+    hareketId: satir.id,
+    paymentId: satir.paymentId,
+    tutar: Math.abs(satir.amount),
+    odeme: boot.paymentMethods.find((m) => m.id === satir.methodId)?.name ?? '',
+    kod: ek.kod,
+    an: satir.createdAt,
+    kalan: detay.customer.balance,
+    // Ekstreyi yazan kullanıcı (tahsilatı alan); açılış verisinde yoksa ekrandaki kişi
+    alan: boot.users.find((u) => u.id === satir.userId)?.name ?? ek.ben,
+  };
+}
+
+/**
+ * Tahsilattan sonra kartın üstünde: alınan tutar, tür ve kalan bakiye; "Fiş yazdır" fişi basar (kendiliğinden basılmaz).
+ * Düğme dokunmatikte en az 44 px (Button)
+ */
+export function TahsilatSonucu({ son, onYazdir }: { son: SonTahsilat; onYazdir: () => void }) {
+  const tt = useT();
+  return (
+    <Notice
+      tone="success"
+      role="status"
+      className="w-full"
+      title={tt('musteriler.tahsilat.alindi')}
+      action={
+        <Button size="sm" icon={<Printer className="size-4" />} onClick={onYazdir}>
+          {tt('musteriler.tahsilat.fisYazdir')}
+        </Button>
+      }
+    >
+      <span className="tabular">{tt('musteriler.tahsilat.sonuc', { tutar: tl(son.tutar), tur: son.odeme, kalan: tl(son.kalan) })}</span>
+    </Notice>
+  );
+}
+
 export default function CustomersPage() {
   const boot = useBoot();
   const can = useCan();
@@ -131,6 +200,8 @@ export default function CustomersPage() {
   const [busy, setBusy] = useState<null | 'save' | 'collect' | 'address' | 'redeem' | 'void'>(null);
   // Yanlış girilen tahsilatın aynı gün iptali (KS33): önce yalnız mağazada (kafede düğme yok, uç 403)
   const tahsilatIptali = useEk('magazaSatis');
+  /** Az önce alınan tahsilatın fişi ("Fiş yazdır"; başka müşteri seçilince kalkar) */
+  const [sonTahsilat, setSonTahsilat] = useState<SonTahsilat | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const fine = useFinePointer();
   const refresh = () => qc.invalidateQueries({ queryKey: ['customers'] });
@@ -143,11 +214,13 @@ export default function CustomersPage() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusTo = useRef<{ detail: true } | { row: string } | null>(null);
   const openCustomer = (id: string) => {
+    if (id !== selected) setSonTahsilat(null);
     setSelected(id);
     if (!wide) focusTo.current = { detail: true };
   };
   const backToList = () => {
     if (selected) focusTo.current = { row: selected };
+    setSonTahsilat(null);
     setSelected(null);
   };
   useEffect(() => {
@@ -219,6 +292,9 @@ export default function CustomersPage() {
       refOverride.current = false;
     }
     const requestId = attempt.current.id;
+    // Fiş için: istekten önce ekrandaki hareketler (yenilenen kartta yeni tahsilat satırı bunların dışında aranır)
+    const onceki = new Set((detail.data?.ledger ?? []).map((l) => l.id));
+    const istek = { musteriId: selected, methodId: collect.methodId, amount, kod: ref.sor && ref.kod ? ref.kod : null };
     const send = (pin?: string) => post('/cash/collect', { customerId: selected, methodId: collect.methodId, amount, ...islemKoduGovdesi(ref, refOverride.current), requestId, approverPin: pin });
     setBusy('collect');
     try {
@@ -237,7 +313,7 @@ export default function CustomersPage() {
       setRefText('');
       toast.ok(tt('musteriler.tahsilat.alindi'));
       setCollect(null);
-      refresh();
+      void sonTahsilatiAl(istek, onceki);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'reference_taken') {
         // "Kodu düzelt": tahsilat yazılmadı, odak kod alanında
@@ -255,6 +331,22 @@ export default function CustomersPage() {
       setBusy(null);
     }
   };
+
+  /**
+   * Tahsilattan sonra kart yenilenir (bugünkü gibi); gelen kayıttan az önceki tahsilatın fişi hazırlanır. Kalan bakiye ve
+   * satır sunucunun yanıtından: yenileme bitmeden ya da satır bulunamazsa fiş düğmesi çıkmaz (tahmin edilen bakiye basılmaz)
+   */
+  const sonTahsilatiAl = async (istek: { musteriId: string; methodId: string; amount: number; kod: string | null }, onceki: ReadonlySet<string>) => {
+    setSonTahsilat(null);
+    await refresh();
+    const yeni = qc.getQueryData<Detail>(['customers', 'detail', istek.musteriId]);
+    const satir = yeni && sonTahsilatSatiri(yeni.ledger, onceki, istek);
+    if (yeni && satir) setSonTahsilat(sonTahsilatFisi(yeni, satir, boot, { kod: istek.kod, ben: useAuth.getState().me?.name ?? null }));
+  };
+  const tahsilatFisiYazdir = (s: SonTahsilat) =>
+    void printNow(<TahsilatFisi boot={boot} musteri={s.musteri} tutar={s.tutar} odeme={s.odeme} kod={s.kod} an={s.an} kalan={s.kalan} alan={s.alan} />).catch((e: unknown) => toast.err(errorMessage(e)));
+  /** Hesap hareketleri: ekrandaki kayıt (son hareketler ve bakiye) olduğu gibi */
+  const hareketleriYazdir = (d: Detail) => void printNow(<HesapHareketleriFisi boot={boot} musteri={d.customer.name} hareketler={d.ledger} bakiye={d.customer.balance} />).catch((e: unknown) => toast.err(errorMessage(e)));
 
   /**
    * Bugünün iptal edilmemiş tahsilatı (KS33): neden sorulur, yetkili onayıyla iptal edilir; bakiye ve beklenen nakit geri
@@ -317,6 +409,9 @@ export default function CustomersPage() {
   const collectMethod = collect ? boot.paymentMethods.find((m) => m.id === collect.methodId) : undefined;
   // İptal edilen tahsilatlar: ekstrede ödemenin ters kaydı (KS33); iptal düğmesi yalnız bugünün iptal edilmemiş tahsilatında
   const iptalEdilen = new Set((detail.data?.ledger ?? []).filter((l) => l.kind === 'duzeltme' && l.paymentId).map((l) => l.paymentId));
+  // Az önceki tahsilatın fişi yalnız o müşterinin kartında; tahsilat iptal edildiyse ya da satır kalktıysa düğme yok
+  const sonFis =
+    sonTahsilat && sonTahsilat.musteriId === selected && detail.data?.ledger.some((l) => l.id === sonTahsilat.hareketId) && !(sonTahsilat.paymentId && iptalEdilen.has(sonTahsilat.paymentId)) ? sonTahsilat : null;
   const iptalEdilebilir = (l: Detail['ledger'][number]) =>
     tahsilatIptali && can('cari.yonet') && l.kind === 'tahsilat' && !!l.paymentId && !iptalEdilen.has(l.paymentId) && !!boot.day && l.dayId === boot.day.id;
 
@@ -533,6 +628,7 @@ export default function CustomersPage() {
                 </div>
               )}
             </div>
+            {sonFis && <TahsilatSonucu son={sonFis} onYazdir={() => tahsilatFisiYazdir(sonFis)} />}
             <div className={cn('grid grid-cols-2 gap-3', stamps ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
               <Stat label={tt('musteriler.acikHesap')} value={tl(c.balance)} hint={c.creditLimit != null ? tt('musteriler.sinirDeger', { tutar: tl(c.creditLimit) }) : tt('musteriler.sinirsiz')} tone={c.creditLimit != null && c.balance > c.creditLimit ? 'bad' : undefined} />
               {stamps && <Stat label={tt('musteriler.damga')} value={`${c.stamps} / ${goal}`} />}
@@ -544,10 +640,20 @@ export default function CustomersPage() {
               <Card
                 title={tt('musteriler.hareketler')}
                 actions={
-                  can('cari.yonet') && (
-                    <Button size="sm" onClick={() => void changeLimit(c)}>
-                      {tt('musteriler.sinir.degistir')}
-                    </Button>
+                  (detail.data!.ledger.length > 0 || can('cari.yonet')) && (
+                    <>
+                      {/* Ekrandaki hareketler ve bakiye kâğıda (elle) */}
+                      {detail.data!.ledger.length > 0 && (
+                        <Button size="sm" icon={<Printer className="size-4" />} aria-label={tt('musteriler.hareketler.yazdirAdi')} onClick={() => hareketleriYazdir(detail.data!)}>
+                          {tt('musteriler.hareketler.yazdir')}
+                        </Button>
+                      )}
+                      {can('cari.yonet') && (
+                        <Button size="sm" onClick={() => void changeLimit(c)}>
+                          {tt('musteriler.sinir.degistir')}
+                        </Button>
+                      )}
+                    </>
                   )
                 }
               >
