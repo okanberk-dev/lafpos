@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.83.0 (21 Aralık 2026)
+
+- Siparişler › Kapanan'da rapor yetkisi olan kişi artık yalnız tek günü değil, son 7 günü, son 30 günü ya da seçtiği bir
+  günü arayabilir; aralıkta her kartın başında adisyonun günü yazar. Personelin görünümü aynı (yalnız bugün).
+- Kapanan adisyonlarda tutarla da arayabilirsiniz: "450" ya da "450,00" yazınca toplamı 450 olan adisyonlar da gelir
+  (450 numaralı adisyon da bulunmaya devam eder).
+
 ## 0.82.0 (21 Aralık 2026)
 
 - Yönetim › Denetim kaydı'nda artık gün ya da tarih aralığı seçebilirsiniz (Bugün, Dün, Bu hafta, Geçen hafta, Bu ay,

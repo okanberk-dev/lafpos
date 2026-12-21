@@ -1,4 +1,4 @@
-import { aramaTutari } from './money';
+import { aramaTutari } from './money.js';
 
 /**
  * Türkçe duyarsız arama anahtarı: küçük harf, ı→i, aksanlar atılır ("cay" "Çay"ı, "sut" "Süt"ü bulur). Sunucunun
