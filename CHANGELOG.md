@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.81.0 (21 Aralık 2026)
+
+- AsilPOS Uzaktan'da İngilizce bir mağaza şubesi seçiliyken uzaktan yönetimin menü ve kasa ekranları, pencereleri,
+  açılış yazıları ve sayfa başlığı da mağazanın dilinde görünür. Ekip, Roller ve sürüm kartı bilerek Türkçe kalır;
+  bunların duyuruları da Türkçe. Türkiye şubelerinin ekranı değişmedi.
+- Başka para birimli mağazada Menü listesindeki panel fiyatı cümleleri ve Geçmiş'teki "Önceki fiyata dön" ipucu artık
+  şubenin parasıyla yazılır (önce ₺ görünüyordu). Türkiye kasalarında yazım aynı.
+
 ## 0.80.0 (20 Aralık 2026)
 
 - AsilPOS Uzaktan'da İngilizce bir mağaza şubesi (Kenya mağazası gibi) seçilince patron paneli, raporlar ve ürün
