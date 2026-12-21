@@ -15,7 +15,7 @@ import { plainHistoryText } from '@shared/gecmis';
 import { tl } from '@shared/money';
 import { cevir, type DilAnahtari } from '@shared/dil';
 import { denetimEylemAdi } from '@shared/denetim-eylem';
-import { csvBicimi, type CsvValue, TR_CSV, toCsv } from '@shared/report-csv';
+import { csvBicimi, type CsvValue, DENETIM_CSV_GUN, TR_CSV, toCsv } from '@shared/report-csv';
 import { subeParasi } from '@shared/uzaktan-sube';
 import { istanbulParts } from '@shared/time';
 import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
@@ -1818,8 +1818,8 @@ adminRoutes.get('/settings/defaults', (c) => {
 
 // ─── Denetim kaydı ve yedek ─────────────────────────────────────────────────
 
-/** Denetim kaydı CSV'sinin en uzun dönemi (gün) ve en çok satırı: aşılınca dosya kesilmez, açık hata döner */
-export const DENETIM_CSV_GUN = 92;
+/** Denetim kaydı CSV'sinin en uzun dönemi (gün; ekranla ortak) ve en çok satırı: aşılınca dosya kesilmez, açık hata döner */
+export { DENETIM_CSV_GUN };
 export const DENETIM_CSV_SATIR = 50_000;
 
 const ONEM = z.enum(['info', 'uyari', 'alarm', 'tum']);
@@ -1909,7 +1909,8 @@ adminRoutes.get('/audit.csv', (c) => {
   // Ters verilen aralık çevrilir (raporların dönemi gibi)
   const r = q.from <= q.to ? { ...q } : { ...q, from: q.to, to: q.from };
   if (r.to - r.from > DENETIM_CSV_GUN * 86_400_000) throw new HttpError(422, ileti('hata.audit_range_too_long'), 'audit_range_too_long');
-  const conds = denetimKosullari(r);
+  // Sınırlar her zaman yazılır: `from=0` (ya da boş) zaman koşulunu düşürüp bütün kaydı indirtmesin
+  const conds = [...denetimKosullari({ severity: r.severity }), gte(schema.auditLog.at, r.from), lte(schema.auditLog.at, r.to)];
   const rows = denetimSatirlari(user, conds, DENETIM_CSV_SATIR + 1, 'eski');
   if (rows.length > DENETIM_CSV_SATIR) throw new HttpError(422, ileti('hata.audit_too_many_rows'), 'audit_too_many_rows');
   const profil = kasaProfili();

@@ -3927,6 +3927,7 @@ export const tr = {
   'denetim.dahaEski': 'Daha eski kayıtlar',
   'denetim.dahaEskiAlinamadi': 'Daha eski kayıtlar alınamadı',
   'denetim.csvIndir': 'CSV indir',
+  'denetim.csvKirpildi': 'Dosyada son {gun} günün kayıtları var; daha eskisi için dönem seçin',
   'denetim.donemBos': 'Bu dönemde kayıt yok',
   'denetim.donemBosNot': 'Başka bir dönem seçin',
   'denetim.bilgi': 'Bilgi',
