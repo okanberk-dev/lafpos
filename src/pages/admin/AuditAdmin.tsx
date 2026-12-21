@@ -409,7 +409,8 @@ export default function AuditAdmin() {
         description={donemMetni ? `${t('denetim.aciklama')} · ${donemMetni}` : t('denetim.aciklama')}
         actions={
           <>
-            {/* Raporlar'ın dönem seçimi: telefonda açılır liste, daha geniş ekranda segment (sığmazsa kayar) */}
+            {/* Raporlar'ın dönem seçimi: telefonda açılır liste, daha geniş ekranda segment. Sekiz dönem (Son kayıtlar da)
+                yatay tablette başlığın yanına sığmaz: 1280 px'e dek kendi satırında */}
             <Select aria-label={t('rapor.donem')} value={donem} onChange={(e) => setDonem(e.target.value as Donem)} className="md:hidden">
               {DONEMLER.map((k) => (
                 <option key={k} value={k}>
@@ -417,8 +418,8 @@ export default function AuditAdmin() {
                 </option>
               ))}
             </Select>
-            <div className="max-md:hidden max-lg:w-full">
-              <Segmented label={t('rapor.donem')} value={donem} onChange={setDonem} options={DONEMLER.map((k) => ({ value: k, label: donemAdi(k) }))} className="max-lg:w-full max-lg:[&>*]:grow" />
+            <div className="max-md:hidden max-xl:w-full">
+              <Segmented label={t('rapor.donem')} value={donem} onChange={setDonem} options={DONEMLER.map((k) => ({ value: k, label: donemAdi(k) }))} className="max-xl:w-full max-xl:[&>*]:grow" />
             </div>
           </>
         }
