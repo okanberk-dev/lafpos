@@ -2,7 +2,8 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addDays, businessDate } from '@shared/time';
-import { answerText, pushToast, staleCostsText, unmatchedCount, unmatchedText } from '../src/lib/lafmaliyet';
+import { VARSAYILAN_PROFIL } from '../shared/profil';
+import { answerText, pushToast, staleCostsText, unmatchedCount, unmatchedLine, unmatchedText } from '../src/lib/lafmaliyet';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -355,6 +356,20 @@ describe('lafmaliyet geçişi', () => {
     expect(unmatchedText(fifty, unmatchedCount(many))).toBe('URUN 1, URUN 2, URUN 3, URUN 4, URUN 5 ve 68 ad daha');
     expect(unmatchedCount({ date: '2026-11-03', at: 0, unmatched: ['A', 'B'] })).toBe(2);
     expect(unmatchedCount({ date: '2026-11-03', at: 0, lines: 4, matched: 4, unmatched: [] })).toBe(0);
+    // Eşleşmeyen ürünler satırı (panelin P12 artığı): profilsiz ve varsayılan para birimli kasada bugünkü metin (Bağla'nın
+    // yolu, dikkat); başka para birimli kasada (Kenya) panelde Bağla yok, satır sakin bilgi
+    const bugunku = {
+      idle: false,
+      title: 'Asil yönetim panelinde eşleşmeyen',
+      detail: 'Asil yönetim paneli › Ayarlar › AsilPOS (kasa) bölümünde Bağla ya da Ürünler › Site menüsü; kayıtlı günler yeniden gönderilmeden bağlanır',
+    };
+    expect(unmatchedLine(undefined)).toEqual(bugunku);
+    expect(unmatchedLine(null)).toEqual(bugunku);
+    expect(unmatchedLine(VARSAYILAN_PROFIL.paraBirimi)).toEqual(bugunku);
+    const yabanci = unmatchedLine('KES');
+    expect(yabanci.idle).toBe(true);
+    expect(`${yabanci.title} ${yabanci.detail}`).not.toMatch(/Bağla ya da|Site menüsü|eşleşmeyen/);
+    expect(yabanci.detail).toBe('Bu şubede ürün bağlama yok: satırlar panelin ürünlerine bağlanmaz, gün yine sayılır');
     const now = Date.UTC(2026, 10, 20);
     expect(staleCostsText(null, now)).toBeNull();
     expect(staleCostsText(now - 7 * 86_400_000, now)).toBeNull();

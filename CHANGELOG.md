@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.80.0 (20 Aralık 2026)
+
+- AsilPOS Uzaktan'da İngilizce bir mağaza şubesi (Kenya mağazası gibi) seçilince patron paneli, raporlar ve ürün
+  ekranları o şubenin dilinde açılır. "Tümü" ve Türkiye şubeleri Türkçe kalır; kasaların kendi ekranı değişmedi.
+- Başka para birimli şubenin kasasında Entegrasyon ekranındaki "eşleşmeyen ürünler" satırı artık orada bulunmayan
+  bağlama adımını önermiyor; satır sakin bir bilgi olarak görünür, gün yine sayılır. Türkiye kasalarında satır aynı.
+
 ## 0.79.0 (20 Aralık 2026)
 
 - Mağaza kasası stok çıkışının yeni "Numune" nedenini tanır: Asil yönetim panelinde numune olarak verilen ürünün
