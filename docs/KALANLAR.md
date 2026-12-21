@@ -1,58 +1,55 @@
 # Kalan işler (devir notu)
 
 Bitmiş işlerin anlatısı ve eski sürüm dökümleri `a8b4c5f` commit'indeki sürümde: `git show a8b4c5f:docs/KALANLAR.md`.
-Komut ve yollardaki `<SABİT>` yer tutucusu `shared/eski-adlar.ts`'teki o sabitin değeriyle doldurulur (eski ad belgede
-yazılmaz).
+Kenya bölümünün 16 Aralık'taki görev görev tablosu ve dalga listesi (KS01 … KS36, DK1, DK2; hepsi bitti) `dfd8cd85`'teki
+sürümde: `git show dfd8cd85:docs/KALANLAR.md`. Komut ve yollardaki `<SABİT>` yer tutucusu `shared/eski-adlar.ts`'teki o
+sabitin değeriyle doldurulur (eski ad belgede yazılmaz).
 
 Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 16 Aralık 2026 (Kenya mağaza zinciri #368 ile birleşti; kalanlar 16 Aralık planının dalgalarına
-bağlandı; sahibin 16 Aralık yetkisiyle seçilen öneriler yazıldı).
+Son güncelleme: 21 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni ve S-08'in 1. dilimi ana dalda,
+0.80.0; S-08'in 2. dilimi dalda, birleştirme bekliyor; GitHub Actions kilitli, CI yerelde).
 
-## 20 Aralık 2026 notu (bu bölüm §0'dan yenidir)
+## 0. Şu anki durum (21 Aralık 2026)
 
-- **Main ve kanal:** 0.80.0 (20 Aralık 2026): S-08'in 1. dilimi (`s08-uzaktan-dil-altyapi`: Uzaktan'ın ekran dili seçili
-  mağaza şubesinden) ve `pos-gerekceli-artiklar` (başka para birimli kasada eşleşmeyen ürünler satırı) tek squash ile
-  girdi. Öncesinde 19–20 Aralık gecesi: KS37 (0.78.2), KS38 (0.78.3), numune nedeni (0.79.0).
-- **Dalda bekleyen:** `s08-uzaktan-dil-ekranlar` (S-08'in 2. dilimi: Uzaktan'a özgü ekranlar; yazıldı, bağımsız incelemesi
-  yarım; inceleme ve düzeltme bitmeden birleşmez; birleştirmeden önce dala ana dal alınır).
-- **Başlanmadı:** `kasa-kalanlar-belge` (bu dosyanın §0'ının bugüne çekilmesi) ve panelin 20 Aralık keşfinden kasaya düşen
-  altı dilim (`denetim-kaydi-tarih`, `borclu-musteriler`, `fiyat-sor`, `kapanan-gunler-arasi-arama`,
-  `stok-suzgec-ve-disa-aktar`, `tahsilat-fisi-ve-ekstre`); sıra ve kurallar panelin `KALANLAR.md` §0'ında.
-- **CI:** Actions kilitli; "denetim" işinin adımları (`typecheck`, `test`, `build`, `e2e`) birleştirmeden önce yerelde
-  koşulur. "windows" işi yerelde koşulamaz.
-
-## 0. Şu anki durum (16 Aralık 2026)
-
-- **Main ve kanal:** 0.66.1 (16 Aralık 2026, #368: Kenya mağaza kasasının yedi dilimi, 0.62.0 … 0.66.1, tek
-  birleştirmeyle; kanalın sürümü: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`). Kafe kasasında davranış aynı
-  (sabit testlerle bağlı); kafeler yeni sürümü gün kapalıyken kendiliğinden kurar.
-  İki şubenin kasası Merkez'de "Otomatik"; kanalın en yeni sürümünü gün kapalıyken (gün sonunda hemen) kendisi kurar.
-  Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
-- **14 Aralık 2026'da yapılanlar (0.52.1 … 0.57.0, hepsi main'de):** Beko'lu kasada gün sonu hatırlatması Z fotoğrafını
-  hemen alttaki karttan istiyor (0.52.1); ürün kartına uzun basınca Tükendi işaretle / Satışa aç (0.53.0); menüyü panele
-  geçirme ve siteye geri alma patron PIN'i ister, sunucuda denetlenir (0.54.0); müşteri ekranına ad seçimi, "Kasa 2"
-  ayrı ekrana yansır (0.55.0); arama boşken bu cihazda son eklenen 6 ürün (0.56.0); AsilPOS Uzaktan'da isteğe bağlı iki
-  adımlı giriş (0.57.0); Pavo akış testleri kasanın arka plan sorgusuyla yarışmaz (CI arada bir düşmüyor). K7-kasa
-  sahibin kararıyla kapandı; Marina'daki 16 yerel Kenya kopyası satışta kalır. **Canlıda bakılacak:** dokunmatik
-  kasada uzun basışın kısa dokunuşu yutmadığı; ikinci kasada "Kasa 2" seçilince müşteri ekranlarının ayrıldığı;
-  Uzaktan'da iki adım varsayılan kapalı, açan üye için `ASILPOS_CLOUD_SECRET` değişirse `_ONCEKI` değeri iki adımı açık
-  her üye bir kez girene dek silinmez (yoksa giriş 503 `totp_unreadable`, sahip Erişim'den sıfırlar);
-  `ASILPOS_UYE_IKI_ADIM_SIFIRLA` yalnız kurtarmada girilir, kullanılınca hemen silinir (dururken o üye parolayla girer).
-  Bu turda "iz denetimi" her PR'da kırmızıydı: ortam PR açıklamasının sonuna kendi imza satırını ekliyor (kod ve commit
-  temiz); birleştirmede "denetim" ve "windows" yeşili beklendi, her PR'a bunu söyleyen bir yorum yazıldı.
-- **Açık PR'lar:** kasa dalga 1 zinciri, birbirinin üstüne (PR'ları açılacak, ana dala tek birleştirmeyle): KS01
-  `ks01-uzaktan-magaza` (0.67.0) → KS02 `ks02-perakende-kimligi` (0.67.1) → KS03 `ks03-sunucu-kilitleri` (0.67.2) → KS04
-  `ks04-ekran-dili` (0.68.0) → B1 `k-b1-kalanlar` (bu belge, sürüm yok). Zincirin tabanı `stok-defter-basi`; ağacı ana
-  dalınkiyle aynı (#368 onun squash'ı). #368 (eski #363 … #369 zinciri) 16 Aralık 2026'da, #354 mağaza kasası 15
-  Aralık'ta squash ile birleşti; eski taslaklar #324 … #332 kapalı, dalları uzakta duruyor (aşağıda, Kenya bölümünde).
-  Kafe tarafının işleri bu dosyanın §4'ünden, ayrı dal ve PR'larla.
-- **Birleştirme:** ana oturum yapar; kasada squash ve `--match-head-commit`, yalnız "denetim", "windows" ve "iz denetimi"
-  yeşilken. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın tarafı
-  alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
-  içerdiği bütün işleri söylemeli.
+- **Main ve kanal:** 0.80.0 (20 Aralık 2026, #417); güncelleme kanalı da 0.80.0'ı (`dfd8cd85`) veriyor:
+  `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. 16 Aralık'tan beri ana dala squash'la girenler: #370 (Kenya dalga 1:
+  KS01 … KS04 ve belgesi, #370 … #374; 0.67.0 … 0.68.0; 16 Aralık), #379 (dalga 2: #375 … #379; 0.68.1 … 0.68.5; 17
+  Aralık), `56972234` (dalga 3 … 10: otuz dört dilim, #380 … #413; 0.68.6 … 0.78.1; 19 Aralık), #414 KS37 (0.78.2), #415
+  KS38 (0.78.3), #416 stok çıkışında numune nedeni (S-14; 0.79.0) ve #417 S-08'in 1. dilimi ile gerekçeli artıklar
+  (0.80.0; 20 Aralık). Zincirlerin ara PR'ları notla kapandı, dalları uzakta duruyor; ne değiştiği `CHANGELOG.md`'de.
+  Kafe kasasında davranış aynı (her dilimde kafe yanıtları, müşteri ekranı ve kafe fişleri tabanla bayt bayt
+  karşılaştırıldı); kafeler yeni sürümü gün kapalıyken kendiliğinden kurar. İki şubenin kasası Merkez'de "Otomatik";
+  Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki
+  karo DK2'den (#410, yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
+- **Dalda bekleyen:** `s08-uzaktan-dil-ekranlar` (S-08'in 2. dilimi: Uzaktan'a özgü ekranlar seçili mağaza şubesinin
+  dilinde; taslak PR #418): dalda, birleştirme bekliyor (0.81.0). Bağımsız incelemenin bulguları düzeltildi; sürüm,
+  `CHANGELOG.md` satırı ve `DEMO_SURUM` dalda. Bu belgenin dalı (`kasa-kalanlar-belge`, yalnız belge, sürüm yok) onun
+  üstünde; ikisi haftalık toplu birleştirmede tek squash'la girer. Birleşince bu madde, Kenya bölümünün S-08 maddesi ve
+  `docs/09-KENYA-PERAKENDE.md` Durum tablosunun S-08 2. dilim satırı "ana dalda" olur.
+- **Başlanmadı (dalı yok):** panelin 20 Aralık keşfinden kasaya düşen altı dilim (`denetim-kaydi-tarih`,
+  `borclu-musteriler`, `fiyat-sor`, `kapanan-gunler-arasi-arama`, `stok-suzgec-ve-disa-aktar`,
+  `tahsilat-fisi-ve-ekstre`); sıra ve kurallar panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden
+  doğrulanır. S-08'in 3. dilimi: dışa aktarılan listelerin (CSV) sütun adları şubenin dilinde (S-08 belgelerinde adı
+  geçer, `docs/07-UZAKTAN-ERISIM.md`; bugün kasada da Uzaktan'da da bilerek Türkçe).
+- **Birleştirme (sahibin 20 Aralık sözü):** ana dala parça parça alınmaz (Vercel'de derleme kotası); dallar zincirde
+  bekler, haftalık sınır biterken depo başına tek birleştirme: kasada zincirin ucu tek squash ve `--match-head-commit`.
+  Ana oturum yapar. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın
+  tarafı alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
+  içerdiği bütün işleri söylemeli; zincirin ara PR'ları notla kapatılır. Yalnız belge değişikliği ana dala tek başına
+  itilmez: her canlı derleme yeni bir derleme numarası yayımlar, kasalar onu yeniden kurar; belge bir sonraki dilimle
+  girer. Ortam PR açıklamasının sonuna kendi imza satırını ekler ve "iz denetimi" onu yakalar: birleştirmeden önce silinir.
+- **CI: GitHub Actions kilitli (17 Aralık 2026 17:13'ten beri, faturalama; açılması sahipte):** "denetim" işinin
+  adımları (`npm run typecheck`, `npm test`, `npm run build`, `npm run e2e`) ile iz ve sürüm denetimi birleştirmeden önce
+  zincirin ucunda yerelde koşulur. "windows" işi (pwsh) yerelde koşulamaz ve kilitten beri koşmadı: kilit kalkınca ana
+  dalın son koşusu yeniden çalıştırılır; DK2'nin PowerShell çizimi ilk kez orada denenir.
+- **Canlıda bakılacak (14 Aralık işleri, 0.52.1 … 0.57.0):** dokunmatik kasada uzun basışın kısa dokunuşu yutmadığı;
+  ikinci kasada "Kasa 2" seçilince müşteri ekranlarının ayrıldığı; Uzaktan'da iki adım varsayılan kapalı, açan üye için
+  `ASILPOS_CLOUD_SECRET` değişirse `_ONCEKI` değeri iki adımı açık her üye bir kez girene dek silinmez (yoksa giriş 503
+  `totp_unreadable`, sahip Erişim'den sıfırlar); `ASILPOS_UYE_IKI_ADIM_SIFIRLA` yalnız kurtarmada girilir, kullanılınca
+  hemen silinir (dururken o üye parolayla girer).
 - **Elle ikiz "Uygula" (0.33.1):** bekleyen İKİZ-OTO onayı varken (ve onay kuyrukta kasaya giderken) arayüzde kapalı,
   bulutta ve kasada reddedilir (onay silinmez); yalnız notsuz kesin satırları uygular ve yalnız bunu özetinde bildiren
   kasada (`ikiz.elleNotsuz`) açıktır. Kasa 0.33.1'i kurana dek "Uygula" kapalı kalır (bulut 409 `kasa_eski`); kuru
@@ -83,54 +80,46 @@ bağlandı; sahibin 16 Aralık yetkisiyle seçilen öneriler yazıldı).
   `KALANLAR.md` §4 › Ön koşul bekleyenler'de.
 - **Marina'daki 16 yerel Kenya kopyası satışta kalır (sahip, 14 Aralık 2026):** bilerek satılıyor; satıştan kaldırılmaz,
   ikiz temizliğinde de dokunulmaz.
-- **Sahipte:** Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez penceresi ve ürün kartı logosunun görsel denetimi
-  (MERKEZ-SURUM, LOGO-KART); işletme logosu taslağının onayı (§4).
-- **Eşik (sahip, 4 Aralık 2026; tek değer %95, lafmaliyet `KALANLAR.md` §2):** 5 saatlik ya da haftalık sayaç %95'te her şey main'e: yeşil ve incelenmiş PR'lar
-  birleşir, yarım iş "ARA KAYIT (yarım)" commit'iyle PR'da kalır, şubelere güncelleme gider, bu bölüm güncellenir.
-  Koordinasyon notları: `~/Downloads/lafmaliyet-ekler/DURUM.md` ("[kasa]" satırları).
+- **Sahipte:** Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez
+  penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM, LOGO-KART); işletme logosu taslağının onayı (§4;
+  duvar kâğıdında işaretin köşede mi ortada mı duracağı da ona bağlı); GitHub Actions'ın faturalama kilidi (yukarıda).
+  Kenya'ya özgü olanlar aşağıda, Kenya bölümünün "Hâlâ sahipte"sinde.
+- **Eşik (sahip; lafmaliyet `KALANLAR.md` §0 ve §2, ölçüleriyle):** beş saatlik sayaç %95'e gelmeden koşan iş durdurulur;
+  haftalık sayaçta %92–93'te yeni iş başlatılmaz, zincirin ucunda tam CI koşulur ve toplu birleştirme yapılır; yarım iş
+  "ARA KAYIT (yarım)" commit'iyle dalda kalır, şubelere güncelleme birleştirmeyle gider, bu bölüm güncellenir; yenilenmeden
+  birkaç dakika sonrasına devam kurulur. Koordinasyon notları: `~/Downloads/lafmaliyet-ekler/DURUM.md` ("[kasa]"
+  satırları).
 - **Menü kipi ve sürüm:** menüsü panelden gelen (kip `karma` ya da `panel`) kasada eski sürüme inmeden önce "Menüyü yine
   siteden al". Kipi bilmeyen sürüme inmeyi MO-51a engeller (`AGENTS.md` › Menü kipi seviyesi), ama koruma kipin
   uygulanışını değiştiren PR'ların `MENU_KIP_SEVIYESI`'yi artırmasına dayanır ve 0.4.1'den önceki kurulum dosyasını
   kapsamaz; kural yine "önce kip `karma`, sonra sürüm".
 
-## Kenya perakende (Madame Coco): ana dalda olanlar ve kalanlar (16 Aralık 2026)
+## Kenya perakende (Madame Coco): ana dalda olanlar ve kalanlar (21 Aralık 2026)
 
-Plan ve görev tanımları: `docs/09-KENYA-PERAKENDE.md` (§4 görevler, §5.1 panelde para birimi sırası, Durum tablosu);
-sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana dalda, ne kaldı" kaydıdır.
+Plan ve görev tanımları: `docs/09-KENYA-PERAKENDE.md` (§4 görevler, §5.1 panelde para birimi sırası; Durum tablosu her
+görevin dalını, PR'ını ve inceleme özetini tutar); sözleşme: `docs/03-ENTEGRASYON.md` §4i … §4l. Bu bölüm yalnız "ne ana
+dalda, ne kaldı" kaydıdır. Madame Coco Kenya'dadır; Kenya'da Paraşüt yoktur (S-07).
 
 **Kasada ana dalda (hepsi squash ile birleşti; kafe kasasında davranış aynı, sabit testlerle bağlı):**
 
-| PR | İş | Sürüm |
+| Birleştirme | İşler | Sürüm |
 | --- | --- | --- |
-| #309 | Plan ve şube profili sözleşmesi (KP-1) | belge |
-| #310 | Kart başka POS'tan çekildi (KP-41) | 0.43.0 |
-| #312 | Dil seçimi TR / EN ve çeviri sözlüğü (KP-7) | 0.44.0 |
-| #311, #313 | Şube profili: oku, sakla, uygula; profil seviyesi (KP-4) | — |
-| #314, #315 | Para biçimi ve elle yazılmış para metinleri şube profilinden (KP-5) | 0.45.0 |
-| #316 | Gün yükünde para birimi ve mobil para, kasanın payı (K1 … K4) | — |
-| #317 | Vergi oranı listeleri tek kaynaktan ve profilden (KP-6a) | 0.45.1 |
-| #318 | Mağaza ve yurt dışı ön ayarı: kapıların tek tablosu, kurulum temizliği (KP-12; profil seviyesi 6) | 0.46.0 |
-| #319 | Mağaza ürün alanları: stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı (KP-13; göç 0032, yalnız ekleme) | 0.48.0 |
-| #354 | Mağaza kasası, eski #324 … #332 tek PR'da (dal `magaza-kasasi`): KP-13'ün ekran metinleri ve hataları sözlükte; stok defteri (KP-16a, göç 0033); vergi kodu (KP-6b, göç 0034); ödemede işlem kodu (KP-18, göç 0035); büyük katalog ve barkod ucu (KP-14); okuyucuyla satış ekranı (KP-15a); stok belgesi sözleşmesi ve panelden sayım ve mal kabul (KP-45, KP-16b); günler arası iade (KP-17a, göç 0036). Profil seviyesi 11; göçler yalnız ekleme | 0.58.0 |
-| #359 | Kenya kasasında ürün adının büyük harfi İngilizce kurala göre ("PILLOW", "PİLLOW" değil); Türkiye kasaları aynı | 0.58.1 |
-| #360 | Mağaza kasasında iade satış ekranından da başlar ve aynı satışa dönülür | 0.59.0 |
-| #361 | Fişin dili şubenin dilidir, cihazda seçilen dil yalnız ekranı değiştirir; Türkiye fişi aynı (KP-19) | 0.60.0 |
-| #362 | İngilizce mağazanın yeni kurulumunda fiş altı, neden listeleri ve boy adları İngilizce (KP-19) | 0.61.0 |
-| #368 | Mağaza kasasında satış bekletilir ve geri çağrılır (KP-15b'nin ilk dilimi; göç 0037, yalnız ekleme). #368 aynı zamanda zincirin tek PR'ı: #363 … #367 ve #369 onunla 16 Aralık 2026'da tek squash'la ana dala girdi | 0.62.0 |
-| #363 | Dili İngilizce şubede satış fişi baştan sona İngilizce: müşteri ve işyeri nüshası, şube satırı, KDV dökümünün başlığı, iade fişinin tarihi profilin yereliyle (KP-19) | 0.63.0 |
-| #364 | Panelin mağaza alanları kasaya: panelin perakende kaleminde (r<numara>) barkod, stok kodu, grup kodu, nitelikler, satış birimi, liste fiyatı ve vergi kodu iner; bozuk alan yalnız kendini düşürür; kod başka üründeyse çekim düşmez; alanları bilmeyen sürümden geçişte bir kez koşulsuz çekim; bu ürünlerde altı alan kasada salt okunur (KP-22a; göç yok, profil ve menü kipi seviyesi artmaz) | 0.64.0 |
-| #365 | AsilPOS Uzaktan'da "Tümü" para birimine göre: başka para birimli şube kendi satırında, toplama girmez (KP-11'in 1. dilimi; kasa güncellemesi gerekmez) | 0.65.0 |
-| #366 | Giriş ve kilit ekranında, yetkili onayında okutulan barkod PIN denemesi sayılmaz (göç ve seviye yok) | 0.65.1 |
-| #367 | Mağazada kasiyer yanlış okuttuğu satırı ilk 2 dakikada yetkilisiz siler ya da azaltır (sahibin 15 Aralık kararı; yalnız satır, satışın iptali yetkili; göç ve profil seviyesi yok; kafe sabit testle bağlı) | 0.66.0 |
-| #369 | Stok defterinin başı sipariş kayıt sırasını da tutar: kasanın saati geri alınsa da defterden sonra açılan satış stoktan düşer | 0.66.1 |
-| #… | AsilPOS Uzaktan'da tek şube seçiliyken o kasanın profili: para biçimi, vergi listesi ve kapılar seçili kasanın açılış verisinden (şube değişince yeniden, "Tümü"de profilsiz); patron paneli, raporlar, ürün listesi, şubeler yan yana ve yerel ürünün fiyat penceresi şubenin parasıyla; mağazada masa, bar ve kafe raporları yok (KP-11'in 2. dilimi; göç ve seviye yok, kasa güncellemesi gerekmez) | 0.67.0 |
-| #… | Mağaza kasası panelin perakende kimliğini okur: sayımda panelden gelen ürün kimliğiyle bulunur, `sayilmayanlar` dolar, kimlikli ürün `disarida` sayılmaz; gün yükünde mağaza satırı `perakendeId` taşır; önceki gün iadelerinin belge listesi gövdenin bayt bütçesine sığar (KP-22b, panelin B-03'ünün kasa payı; göç yok, profil ve menü kipi seviyesi artmaz; kafe kasasında gün yükü ve sayım aynı) | 0.67.1 |
-| #… | Mağaza kasasında kasada gizli ürün hiçbir yoldan yeni kaleme eklenmez ve satırının adedi artmaz (409 `gizli_urun`); bekleyen satışa ürün eklenmez, satırın adedi artmaz, ödeme alınmaz ve satış yazarkasaya gönderilmez (409 `bekleyen_satis`); kafede davranış ve yanıtlar aynı (göç yok, profil seviyesi artmaz) | 0.67.2 |
-| #… | Ekranın varsayılan dili şube profilinden: cihazda seçim yoksa kasa şubenin dilinde açılır (giriş ekranı oturumsuz giriş yanıtının `dil` alanından, girişten sonra açılış verisinin profilinden; son bilinen şube dili cihazda ayrı anahtarda, sunucuya ulaşılamayan açılış da o dilde); cihaz seçimi üstün. Açılış ekranı, sunucuya bağlanılamadı ekranı, internet rozeti ve şeridi, güncelleme teklifi ve kabuğun şeritleri sözlükte (KP-32/1, KP-32/9; göç ve profil seviyesi yok; profilsiz kasada giriş yanıtı ve yerel depo aynı) | 0.68.0 |
+| #309 … #319 (10 Aralık) | Plan ve şube profili sözleşmesi (KP-1), kart başka POS'tan (KP-41), dil seçimi ve çeviri sözlüğü (KP-7), şube profili ve profil seviyesi (KP-4), para biçimi ve metinleri (KP-5), gün yükünde para birimi ve mobil para (K1 … K4), vergi oranı listeleri (KP-6a), mağaza ve yurt dışı ön ayarı (KP-12), mağaza ürün alanları (KP-13) | 0.43.0 … 0.48.0 |
+| #354 (15 Aralık) | Mağaza kasası: KP-13'ün ekran metinleri, stok defteri (KP-16a), vergi kodu (KP-6b), ödemede işlem kodu (KP-18), büyük katalog ve barkod ucu (KP-14), okuyucuyla satış ekranı (KP-15a), stok belgesi sözleşmesi, panelden sayım ve mal kabul (KP-45, KP-16b), günler arası iade (KP-17a); göçler 0033 … 0036, yalnız ekleme | 0.58.0 |
+| #359 … #362 (15 Aralık) | Ürün adının büyük harfi ülkenin kuralıyla, satış ekranından iade, fişin dili şubenin dili ve İngilizce kurulumun hazır metinleri (KP-19) | 0.58.1 … 0.61.0 |
+| #368 (16 Aralık; #363 … #369) | Satışı beklet ve geri çağır (KP-15b; göç 0037), İngilizce satış fişi (KP-19), panelin mağaza alanları (KP-22a), Uzaktan'da "Tümü" para birimine göre (KP-11/1), girişte okutulan barkod, kasiyerin satır silmesi, stok defterinin başı | 0.62.0 … 0.66.1 |
+| #370 (16 Aralık; dalga 1, #370 … #374) | Uzaktan'da seçili mağaza kendi parasıyla (KS01, KP-11/2), perakende kimliği (KS02, KP-22b), gizli ürün ve bekleyen satış kilitleri (KS03), ekranın varsayılan dili şubeden (KS04) | 0.67.0 … 0.68.0 |
+| #379 (17 Aralık; dalga 2, #375 … #379) | Satır adedinde yineleme anahtarı (KS05), Uzaktan yönetimde mağaza (KS06, KP-11/4), Uzaktan Menü'sü telefonda kaymaz, onay ve neden pencereleri (KS07) ve ödeme penceresi (KS08) şubenin dilinde | 0.68.1 … 0.68.5 |
+| `56972234` (19 Aralık; dalga 3 … 10, #380 … #413) | Hata iletileri, fişler, kasa ve gün sonu ekranları, Siparişler şubenin dilinde (KS09 … KS14), satışa müşteri (KS15), renk ve ebat (KS16), müşteri ekranı (KS17), PIN dinleyicisi (KS18), okuyucuyla mal kabul (KS19, KP-55a), stok özeti (KS20, KP-24), fişte iade kodu (KS21), Uzaktan'da vergi kodları, %16'lı ürün ve iadeler (KS22 … KS24), yönetim ekranları İngilizce (KS25 … KS28, KS34, KS36), demo (KS29), mağazanın bir günü e2e (KS30, KS30d), stok defteri sırası ve sunucu araması (KS31), sitesiz kasada AsilPOS kimliği (KS32), tahsilat iptali (KS33), Ürün bul'da stok adedi (KS35), boş kart harcaması listesi (DK1), duvar kâğıdında Asil Pos işareti (DK2) | 0.68.6 … 0.78.1 |
+| #414 (19 Aralık) | Kalan yönetim ekranları İngilizce, dar ekranda arama özeti (KS37) | 0.78.2 |
+| #415 (20 Aralık) | Aynı gün iptal edilen tahsilat panel gövdesinde ayrı (KS38) | 0.78.3 |
+| #416 (20 Aralık) | Stok çıkışında numune nedeni (S-14) | 0.79.0 |
+| #417 (20 Aralık) | Uzaktan'ın ekran dili seçili mağaza şubesinden (S-08, 1. dilim); başka para birimli kasada eşleşmeyen ürünler satırı sakin bilgi | 0.80.0 |
 
 Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-ENTEGRASYON.md` §4k, §4l; iade
 `docs/kenya/iade-tasarim.md`; büyük katalog ve satış ekranının ölçümü `docs/olcum/KP-14-buyuk-katalog.md`; hesap sözleşmesi
-§5, §6 ve §9 (`docs/hesap-sozlesmesi.md`, panelin kopyasıyla aynı bayt). İşletirken bilinecekler:
+§5, §6 ve §9 (`docs/hesap-sozlesmesi.md`, panelin kopyasıyla aynı bayt); Uzaktan `docs/07-UZAKTAN-ERISIM.md`. İşletirken
+bilinecekler:
 
 - Kurulmuş Kenya kasasında ödeme türlerine veri göçü yok: yönetici Yönetim › Ödeme türleri'nde M-Pesa ve Card için
   "Zorunlu"yu seçer; yeni Kenya kurulumu ikisini zorunlu açar. Kod panele gitmez.
@@ -138,166 +127,65 @@ Ayrıntılar belgelerde: stok `docs/kenya/magaza-stok-tasarim.md` ve `docs/03-EN
   yazılmaz; rafa dönen iade sayımla düzelir (panelden açılış sayımı).
 - Önceki gün iadesi panelin `iadeler` bloğunu ister: panel ev ve yaşam perakende şubesinde `iade` özelliğini varsayılan
   açık gönderir, bloğu bilmeyen panel nakit iade kadar sahte kasa açığı gösterirdi. Bu yüzden bu kasa sürümü (0.58.0)
-  panelin `iadeler` PR'ından sonra birleşir; o PR Asil yönetim panelinin ana dalında (#460). Profili mağaza olan kasa
-  0.58.0'dan eskiye inmez (profil seviyesi 11).
+  panelin `iadeler` PR'ından sonra birleşir; o PR Asil yönetim panelinin ana dalında (#460). Profili varsayılan olmayan
+  kasa kendi profil seviyesinden düşük derlemeye inmez: bugün seviye 12 (KS23), Kenya kasası 0.75.0'dan eskiye dönmez.
 
 **Panelde ana dalda:** şube tipi, profil yanıtları ve Yeni şube sihirbazı (KP-2, KP-3, KP-42 … KP-44; göç 0127), iş
-türüne göre ekranlar (KP-10), para birimi sırasının P0 … P11 adımları (P9 #487 ile yabancı para birimli şube
-açılabiliyor; P10a #489, P10b #492, P11 #494), vergi kodu (#454), stok belgesi (#455 … #459, #461) ve iadeler (#460).
-Sürenler P10c ve P12; o şubenin günü P12 birleşene dek KABUL EDİLMEZ. Panelin kalanları ve dilimleri (PN01 … PN16)
-panelin `KALANLAR.md`'sinde; kasa dalgalarıyla paralel yürür.
+türüne göre ekranlar (KP-10), para birimi sırasının P0 … P12 adımları (P12 #499 ile Kenya kasasının günü kabul ediliyor),
+vergi kodu (#454), stok belgesi (#455 … #459, #461), iadeler (#460), perakende kataloğu ve PN dilimleri; 20 Aralık toplu
+birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün olduğu gibi içe aktarılması (#571, KP-21b; panel
+0.111.0). Panelin kalanları panelin `KALANLAR.md`'sinde; kasa dilimleriyle paralel yürür.
 
-**Kalanlar, sırayla (16 Aralık 2026 planının dalgaları):** her dalgada kasa dilimleri tek zincir, birbirinin üstüne
-açılır ve ana dala tek birleştirmeyle gider; her dilim ayrı dal ve PR, kafe kasası bayt bayt aynı kalır. Panelin
-dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
+**Açık işler (21 Aralık 2026):**
 
-- **Dalga 1 (bu zincir, PR'ları açılacak):** KS01 Uzaktan'da seçili mağaza kendi parasıyla (0.67.0) → KS02 perakende
-  kimliği, gün yükünde `perakendeId`, iade listesinin bayt bütçesi (0.67.1) → KS03 sunucu kilitleri: gizli ürün ve
-  bekleyen satış (0.67.2) → KS04 ekranın varsayılan dili profilden, kabuk İngilizce (0.68.0) → B1 bu belge.
-- **Dalga 2:** KS05 satır adedinde ve iptalinde yineleme anahtarı → KS06 Uzaktan yönetimde mağaza: fiyat penceresi
-  şubenin biçimiyle, Kasa sekmesinde kafe kartları yok, ₺ etiketleri şubenin parasıyla, boy uyarısının büyük harfi
-  kasanın ülkesine göre → Uzaktan › Menü'nün telefonda yana kayması (ayrı düzeltme; madde 6 (g)) → KS07 yetkili onayı,
-  indirim ve neden pencereleri, ortak düğmeler İngilizce → KS08 ödeme penceresinin mağazada görünen metinleri İngilizce.
-- **Dalga 3:** KS09 satış, ödeme, iade ve kasa yollarının hata iletileri İngilizce (`tam_birim` ve sınır iletileri
-  dahil) → KS10 Z, X, teslim ve deneme fişi İngilizce, eğitim gününün her fişine damga → KS11 günü aç, para hareketi,
-  açılış düzeltmesi ve vardiya devri İngilizce.
-- **Dalga 4:** KS12 gün sonu akışı İngilizce → KS13 gün sonu özeti ve Z ekranı İngilizce, mağazada kafe sözü yok → KS14
-  Siparişler ve bugünün iadesi İngilizce, İade aramasında bugünün fişi Siparişler'e yönlendirilir → KS15 mağaza satışına
-  müşteri (KRA PIN'siz).
-- **Dalga 5:** KS16 satış ekranında aynı grubun öbür renk ve ebatları → KS17 müşteri ekranı mağazada şubenin dilinde,
-  satış ekranından aç-kapa → KS18 yetkili onayında PIN dinleyicisi önce, azaltma nedeni şubenin dilinde → KS19 kasada
-  okuyucuyla mal kabul (KP-55a; numune mal çıkışında ayrı neden, S-14).
-- **Dalga 6:** KS20 stok özeti panele (KP-24'ün kasa yarısı) → KS21 satış fişinde okutulabilir iade kodu, İade ve satış
-  ekranında okutma → KS22 Uzaktan raporunda vergi kodları ayrı satır, CSV şubenin biçiminde, asistanın tek şube araçları
-  şubenin parasıyla → KS23 Uzaktan'dan %16'lı ürün ve vergi kodu (profil seviyesi artar) → KS35 mağaza satış ekranının
-  "Ürün bul"unda stok adedi (S-03).
-- **Dalga 7:** KS24 önceki günlerin iadesi Patron'da, Uzaktan'da ve son gün sonu kartında; büyük kataloğun anlık
-  görüntüsü bulutta sıkıştırılmış (sıkıştırma gerçek katalog yüklenmeden önce birleşmeli) → KS25 Ürünler ve menü
-  yönetimi İngilizce → KS26 personel ve roller İngilizce → KS27 ödeme türleri İngilizce.
-- **Dalga 8:** KS28 ayarlar İngilizce → KS29 tarayıcı demosunda Kenya mağaza çeşidi → KS30 mağazanın bir günü uçtan uca
-  e2e → KS31 stok defteri sırası ve sunucu araması.
-- **Dalga 9:** KS32 sitesiz kasada açılış ekranı, simge ve manifest AsilPOS kimliğinde → KS33 yanlış girilen açık hesap
-  tahsilatı aynı gün iptal edilir (önce yalnız mağazada).
-- **Dalga 10 (Kenya dışı):** DK1 günün tek kart harcaması silinince panele boş liste gider (panelin B-04'ü) → DK2 kasa
-  bilgisayarının duvar kâğıdında yeni simge (betik, sürüm yok).
-
-**Açık işler ve dilimleri:**
-
-1. **KP-15b:** beklet ve geri çağır 0.62.0'da. Satışa müşteri KS15'te, aynı grubun öbür renk ve ebatları KS16'da. KRA
-   PIN'i: sahibin 16 Aralık yetkisiyle önerilen seçildi: eTIMS ile birlikte, şimdi değil (S-02; gerekçe: PIN yalnız
-   vergi faturasında anlamlı).
-2. **KP-17b değişim ve mağaza kredisi:** sahibin 16 Aralık yetkisiyle önerilen seçildi: açılışta yok, yalnız iade (S-04;
+1. **S-08 Uzaktan'ın dili:** 1. dilim ana dalda (0.80.0): tek mağaza şubesi seçiliyken Uzaktan o şubenin dilinde açılır;
+   kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün listesi, Genel bakış) İngilizce. 2. dilim
+   (Uzaktan yönetimin Menü ve Kasa sekmeleri, pencereleri, açılış aşamaları, sayfa başlığı, şube şeridi, "Çıkış")
+   `s08-uzaktan-dil-ekranlar`'da: dalda, birleştirme bekliyor (0.81.0; #418). 3. dilim başlanmadı: dışa aktarılan
+   listelerin sütun adları. Bilerek Türkçe kalan: hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım) ve asistan,
+   Sürüm kartı, sunucunun yazdığı metinler, "Tümü" ve yalnız Türkiye kafesinde açılan kartlar (`docs/07-UZAKTAN-ERISIM.md`).
+2. **Kasanın İngilizcesinin kalanı (KP-32, KP-33):** kasanın dil dilimleri (KS04, KS07 … KS14, KS17, KS25 … KS28, KS34,
+   KS36, KS37) ana dalda. Bilerek Türkçe kalan (KS37'nin listesi): Yardım içeriği (K-24, koşula bağlı), Bağlantı
+   bilgilerinde sunucunun yazdığı kurulum hatası, Merkez uyarısı ve buluttan çekim hatası, paket platformu sınamasının
+   cümlesi (platformlar mağazada kapalı), denetim kaydının iletileri ve Patron uyarıları (sunucunun verisi), kurulum
+   adımları, ödeme ve kanal adları, eşitleme hataları, güncelleyicinin kurulum uyarısı, Hata kaydının panoya kopyalanan
+   destek metni, dışa aktarılan listelerin sütun adları. Ayrıca: `index.html`'de betik çalışmadan önce çizilen açılış
+   yazısı ("AsilPOS açılıyor"; `tests/acilis-ekrani.test.ts` işaretlemeyi ve tek satır içi betiği sabitler), kasa
+   asistanı, çağrı ekranı, Yönetim › Müşteri ekranı sayfası ve önizlemenin örnek ürün adları, güncelleyicinin bilinmeyen
+   hata iletisi (İngilizce ekranda yerine genel metin çıkar). İlk açılışta (şube dili henüz saklanmamışken) giriş ekranı
+   yanıt gelene dek bir an Türkçe çizilir; saklanan şube dili bozuksa kayıt silinmez, Türkçe açılır.
+3. **KP-19 fiş (geçerli kurallar):** fişin dili şube profilinden (`fisDili`); yeni fiş metni `cevir(dil, …)` ile yazılır,
+   `t()` ile değil. Cihazda seçim yoksa ekran şubenin dilinde açılır (0.68.0); son bilinen şube dili cihazda ayrı
+   anahtarda (`asilpos.pref.subeDili`) saklanır, seçim sayılmaz. Banka gün sonu fişinin İngilizcesi geçersiz: fiş
+   Pavo'nun, Kenya'da yazarkasa kapalı, panelin kâğıt okuyucusu Türkçe başlığı bekler. eTIMS alanları için yer eTIMS'le
+   birlikte ertelendi (madde 6). Türkçe mağaza fişinin düzeni kafeninki gibi kaldı (tezgâh, garson, kişi; yeniden
+   yazdırınca yazdırma anının tarihi); değişecekse `tests/fixtures/fis-dili-tr.golden.json` bilerek yenilenir (Türkiye
+   mağaza fişinin iade kodu ve düzeni sahipte).
+4. **KP-17b değişim ve mağaza kredisi:** sahibin 16 Aralık yetkisiyle önerilen seçildi: açılışta yok, yalnız iade (S-04;
    gerekçe: az ürünle açılışta iade yeter, kredi muhasebe ve sahtecilik yükü getirir). `magazakredisi` özelliği `sirada`
    kalır; istenirse iade belgesi + yeni satış ve iade yolu listesine `magaza_kredisi` (kendi defteri).
-3. **KP-19 fiş:** fişin dili şube profilinden (0.60.0; `fisDili`, yeni fiş metni `cevir(dil, …)` ile yazılır, `t()` ile
-   değil); dili İngilizce mağazanın yeni kurulumunda fiş altı, neden listeleri ve boy adları İngilizce (0.61.0); satış
-   fişi, müşteri ve işyeri nüshası, bütün fişlerin şube satırı ve KDV dökümünün başlığı İngilizce, iade fişinin tarihi
-   profilin yereliyle (0.63.0; mağazada fiş no, ödemeyi alan kasiyer ve para üstü, masa, garson ve kişi sayısı yok).
-   Kalan: gün sonu (X/Z), teslim ve deneme fişinin öteki yazılarının İngilizcesi ve eğitim gününün damgası KS10'da; iade
-   fişinin okutulabilir kodu KS21'de (bugün fişte barkod ya da QR yok, iade fiş no ile aranır). Banka gün sonu fişinin
-   İngilizcesi geçersiz: fiş Pavo'nun, Kenya'da yazarkasa kapalı, panelin kâğıt okuyucusu Türkçe başlığı bekler. eTIMS
-   alanları için yer eTIMS'le birlikte ertelendi (madde 9). Müşavir teyidi bekleyen metin (dış bilgi): alt yazı "THIS IS
-   NOT A TAX INVOICE" (işyeri nüshasında "MERCHANT COPY · NOT A TAX INVOICE"). Türkçe mağaza fişinin düzeni kafeninki
-   gibi kaldı (tezgâh, garson, kişi; yeniden yazdırınca yazdırma anının tarihi); değişecekse
-   `tests/fixtures/fis-dili-tr.golden.json` bilerek yenilenir (Türkiye mağaza fişinin iade kodu ve düzeni sahipte).
-   Panelde ayrı küçük PR (panel #486, panel zincirinde): Yeni şube sihirbazının "Ülke ve dil" açıklaması ("Dil, kasanın
-   ve fişin varsayılan dilidir; kasada cihaz cihaz değiştirilebilir") fiş için artık yanlış, fişin dili cihazda
-   değişmez. Yazarken: cihazda seçim yoksa ekran şubenin dilinde açılır (0.68.0); son bilinen şube dili cihazda ayrı
-   anahtarda (`asilpos.pref.subeDili`) saklanır, seçim sayılmaz.
-4. **KP-32 ortak ekranların İngilizcesi:** yetkili onayı, indirim ve neden pencereleri KS07'de; ödeme penceresinin sonuç
-   ekranı dışı KS08'de; `tam_birim` ("Liste fiyatı tam şilin olmalı") ve sınır iletileri KS09'da (Zod'un iç iletisi
-   zaten İngilizce, `server/lib/http.ts`; çevrilecek olan kullanıcıya giden ileti); kasa ekranları KS11 … KS14'te;
-   Ürünler ekranının geri kalanı ve KP-33 KS25 … KS28'de (çekmecenin kaynak adı, düğmeler, kayıt bildirimi, simgelerin
-   erişilebilir adları, liste başlığı, süzgeçler, sayaç); Raporlar (bütün sekmeleri), Genel bakış ve Patron ekranı KS36'da
-   (0.78.1; tarih ve sayı ekranın dilinde; sunucunun yazdığı uyarı, anomali ve kurulum adımı metinleri Türkçe kalır);
-   Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı, Bağlantı bilgileri, Ağ'ın Telefon bildirimleri kartı, komut
-   paleti, tükendi penceresi ve kasa açılışının 1. ve 2. adımı KS37'de (0.78.2; sunucunun ve betiklerin bilinen Türkçe
-   metinleri, sürüme dönüş, güncelleme, kasa bilgisayarı ve ilk personel, istemcide kalıpla çevrilir, yanıt değişmez).
-   Kalan: Yardım içeriği (K-24), denetim kaydının iletileri ve Patron uyarıları (sunucunun verisi; KP-15 listesinde
-   kalan "raporlar İngilizce › patron/genel" bunlardan), Bağlantı bilgilerinde sunucunun yazdığı kurulum hatası, Merkez
-   uyarısı ve buluttan çekim hatası, güncelleyicinin kurulum uyarısı.
-   Kabuk (KS04, 0.68.0): ekranın varsayılan dili şubenin dili;
-   açılış, bağlantı, internet, güncelleme ve kabuğun şeritleri İngilizce. Bilerek kalan (Türkçe): `index.html`'de betik
-   çalışmadan önce çizilen açılış yazısı ("AsilPOS açılıyor"; `tests/acilis-ekrani.test.ts` işaretlemeyi ve tek satır
-   içi betiği sabitler, React'teki açılış ve hata ekranı İngilizce); kasa asistanı, Yardım içeriği; müşteri ekranı ve
-   çağrı ekranı (işletme adını aynı giriş sorgusundan alır, şube dilini kurmaz); güncelleyicinin bilinmeyen hata
-   iletisi (İngilizce ekranda yerine genel metin çıkar; bilinen iletisi KS37'den beri çevrilir); Uzaktan'ın dili
-   (plana göre Türkçe; "Kafeye bağlanılıyor", "Kafenin son durumu alınıyor" ve "Çıkış") ve yönetim ekranları. S-08 kararı Uzaktan'ın mağaza
-   ekranlarını da şubenin dilinde istiyor; planda bunun ayrı dilimi yok (öneri: dil dilimlerinden sonra ayrı dilim).
-   Bu listeden çıkanlar: gün kapanış hatırlatıcısı ve lisans şeridi İngilizce (lisans iletisi KS34), yönetimdeki
-   "Denemeyi bitir" penceresi KS34'te; site gelen kutusu mağazada çıkmaz (site ve karaoke yalnız kafede).
-   Planda adı geçmeyen bu parçalardan mağazada açık olanların KS07'nin ortak bileşenleriyle birlikte yazılması önerilir;
-   Yardım koşullu (K-24, S-08'den sonra). İlk açılışta (şube dili henüz saklanmamışken) giriş ekranı yanıt gelene dek
-   bir an Türkçe çizilir; saklanan şube dili bozuksa kayıt silinmez, Türkçe açılır.
-5. **KP-25 demo ve e2e:** mağaza taraması ve perakende rotaları e2e'de (`e2e/perakende.mjs`); tarayıcı demosunda mağaza
-   çeşidi KS29'da, mağazanın bir günü uçtan uca KS30'da.
-6. **KP-11 Uzaktan'da kasa başına profil:** 1. dilim ana dalda (0.65.0): "Tümü"nün toplamı, toplamın günü, açılış
-   verisinin şubesi, şubelerin ayar farkı ve asistanın `acik_adisyon` ile `sube_karsilastirma` araçları para birimine
-   göre; başka para birimli şube kendi satırında, toplama girmez. 2. dilim (0.67.0): tek şube seçiliyken o kasanın
-   profili kurulur (şube değişince yeniden, "Tümü"de profilsiz); patron paneli, raporlar, ürün listesi, şubeler yan yana
-   ve yerel ürünün fiyat penceresi şubenin parasıyla yazar ve okur (Kenya kasasına yazılan "5,000" beş bin şilin),
-   mağazada masa, bar ve kafe raporları görünmez. Bilerek: mağazanın ekleri (perakende satış, iade, stok) Uzaktan'da
-   açılmaz, adisyon ve ürün ekranları salt okunur; profil seviyesi artmadı (değişiklik yalnız Uzaktan'ın istemcisinde).
-   Kalan, dilimleriyle: (a) KS06: menü fiyat penceresi ve ürün formları seçili kasanın biçimiyle okur ama etiketlerinde
-   ₺ yazar; fiyat kutusunun ilk değeri virgüllü ondalıkla yazılır (tam şilinde etkisiz, noktalı ondalıklı para biriminde
-   yanlış okunur); şubeler yan yana ekranında para birimi seçili şubeninkinden başka olan sütun yazılmaz ("Başka para
-   biriminde: şubeyi seçip değiştirin"; fiyat penceresi sütunun parasını alınca kilit kalkar); Kasa sekmesinin kafe
-   kartları görünür. (b) KS23: Uzaktan'ın ürün komutu ve formları Türkiye'nin KDV listesini kullanır: Kenya kasasına
-   %16'lı ürün eklenemez, ürün komutunda vergi kodu seçilmez. (c) KS22: raporun vergi kodları ve asistanın tek şube
-   araçları o kasanın tutarını Türk lirası simgesiyle yazar. (d) KS24: anlık görüntü ürün listesini eskisi gibi taşır
-   (sıkıştırma ayrı iş değil, KS24'te), canlı özette iade toplamı yok. (e) Ayar farkı aynı yabancı para birimli şubeleri
-   kendi aralarında karşılaştırmaz; bugün tek yabancı şube varken etkisiz, ikincisi açılınca dilim olur. (f) Patron
-   panelinin ödeme dökümünde mağaza için de "Yemek kartı" satırı çıkar (ekran `yemekKarti` kapısına bakmaz) ve "Adisyon"
-   rapor sekmesi mağazada da açıktır (kapı tablosunda kapısı yok, Uzaktan kasanın tablosunu izler); ikisi kasada da
-   aynı. Planda yok; KS06'ya katılması önerilir. (g) dalga 2, KS06'dan sonra: Uzaktan yönetim › Menü telefonda yana
-   kayar (önceden beri, Tuzla ve Marina'da da): ürün satırının sağındaki fiyat, Düzenle, Görsel, Gizle ve Satışta tek
-   sırada kalır; 320 px'te yaprak 159 px, 390 px'te 89 px kayar, Satışta anahtarına yana kaydırarak ulaşılır; Kenya
-   mağazasında "KES 215" yüzünden 45 px daha fazla. Ayrı düzeltme PR'ı (üçüncü hane): satırın sağ grubu sarsın
-   (telefonda satır 109 px'ten 161 px'e uzar, tablet ve bilgisayar aynı); aynı PR e2e taşma denetimine sayfa yaprağını
-   (`section.lp-leaf`) katsın, bugün denetim yalnız `overflow-y-auto` sınıflı kaplara bakıyor.
-7. **KP-55 kasadan okutma** (stok belgesinin `olaylar`'ı) KS19'da ve **KP-24 stok özeti** (`ozet`) KS20'de, ikisinin
-   kasa yarısı; gerçek katalogla (açıklama ve görsel) liste boyutunun yeniden ölçülmesi Madame Coco'nun gerçek ürün
-   dosyasına bağlı (KP-21b). **KP-22**'nin kasa yarısı bitti: panelin mağaza alanları ve `taxCode` kasaya iner (KP-22a,
-   0.64.0); perakende kimliği kasada okunur (KP-22b, 0.67.1): sayım panelden gelen ürünü kimliğiyle bulur,
-   `sayilmayanlar` dolar, kimlikli ürün `disarida` sayılmaz; gün yükünde mağaza satırı `lines[].perakendeId` taşır;
-   önceki gün iadelerinin belge listesi (`iadeler.docs`) gövdenin bayt bütçesine sığar, sayı, toplamlar ve KDV tam kalır
-   (panelin B-03'ünün kasa payı). Açık kalan panel payı (KP-20b, panelin PN07'si): panel satırı kataloğa bağlar; o güne
-   dek alanı satır şemasıyla atar. Bilerek: profil seviyesi artmadı (eski derlemeye inen kasa barkod ve stok koduyla
-   eşler, alanı göndermez; veri bozulmaz); kimlik yalnız `lines[]`'te gider (ikram ve iptal taşımaz); aynı adla birleşen
-   satır (panelden gelen ürünle kasada açılan aynı adlı ürün) kimliksiz gider, satır bölünmez; barkod gün yükünde
-   gitmez; bütçe gövdenin tamamı için (224 KB): aşırı iadeli günde kasada açılan ürünler listesi kalan yere göre
-   kısalabilir ya da hiç gitmeyebilir (panel önceki listeyi korur); panelin tam sayısını aşan numara (2147483647 üstü)
-   kimliksiz sayılır.
-8. **Panel:** panelde P10c ve P12 sürüyor; kalanlar panelin `KALANLAR.md`'sinde.
-9. **eTIMS (KRA):** sahibin 16 Aralık yetkisiyle önerilen seçildi: ilk aşamada muhasebeciye aylık Excel (panelde KP-50),
+5. **KP-11 Uzaktan'da kasa başına profil:** dilimleri ana dalda (0.65.0, 0.67.0, 0.68.2, 0.74.1, 0.75.0, 0.75.1).
+   Bilerek: mağazanın ekleri (perakende satış, iade, stok) Uzaktan'da açılmaz, adisyon ve ürün ekranları salt okunur;
+   raporların "Adisyon" sekmesi mağazada da kalır (satışların tek listesi). Kalan (koşula bağlı): ayar farkı aynı yabancı
+   para birimli şubeleri kendi aralarında karşılaştırmaz; bugün tek yabancı şube varken etkisiz, ikincisi açılınca dilim
+   olur.
+6. **eTIMS (KRA):** sahibin 16 Aralık yetkisiyle önerilen seçildi: ilk aşamada muhasebeciye aylık Excel (panelde KP-50),
    eTIMS sonra (S-01; gerekçe: eTIMS KRA hesabı, sertifika ve cihaz ister, Excel bugün yapılabilir). eTIMS kodu
-   yazılmaz, fiş "vergi faturası değildir" uyarısını korur; aynı gün iadesinin iade belgesine taşınması da eTIMS'e
-   bağlı. Eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
+   yazılmaz, fiş "vergi faturası değildir" uyarısını korur; aynı gün iadesinin iade belgesine taşınması ve satışın KRA
+   PIN'i (S-02) de eTIMS'e bağlı. Eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
+7. **KP-55b kasada okuyucuyla sayım:** sayım cihazı belli olunca (S-06, dış bilgi). Kasadan mal kabul okutması (KS19) ve
+   stok özeti (KS20) ana dalda. KP-22b'nin bilerek bıraktıkları (profil seviyesi artmadı, kimlik yalnız `lines[]`'te, aynı
+   adla birleşen satır kimliksiz, gövdenin bayt bütçesi) `docs/09-KENYA-PERAKENDE.md` tablosunda.
 
 **Bilinen küçük açıklar (mağaza kasası; kafede yok):**
 
-- Stok defterinin başı sipariş kayıt sırasını da tutar (kasa 0.66.1): defterden sonra açılan satış, kasanın saati geri
-  alınsa da stoktan düşer. Kalan dar açık: defter açılmadan önce kasanın saati ileriyken kapanmış satış, açılışı
-  defterin başından sonra göründüğü için içeride sayılır; ödeme düzeltmesi ya da yeniden açılıp kapanma o malı ikinci
-  kez düşer, fark sayımla düzelir (iadesi ve iptali hareket yazmaz). Sıra kaydı olan defterde yalnız sıraya bakmak bu
-  açığı kapatır, ama sırayı yeniden veren her silme yolunun (bugün deneme günlerinin silinmesi ve "Denemeyi bitir")
-  sırayı daraltmasını şart koşar. Kapatılması KS31'de (dalga 8).
-- Satırın adet ucu (`POST /orders/:id/items/:itemId/adet`) yineleme anahtarı taşımaz: sunucu yazar ama yanıt kaybolursa
-  kasiyer yeniden okutur ve satır bir fazla olur (ekran yenilenince görünür, ödemeden önce fark edilmeli). KS05'te
-  (dalga 2): okutma ve azaltma başına istek anahtarı, yanıt kaybında aynı anahtarla yeniden deneme.
 - Okuyucu eşikleri (satış ekranında ortalama 35 ms; PIN istenen yerde en az 8 karakter, karakterler arası 50 ms;
   `keyCode 229` okutma sayılmaz) yalnız yapay tuş olaylarıyla denendi; mağazanın gerçek okuyucularıyla açılıştan önce
   denenmeli (dış bilgi). PIN istenen yerde 4-7 karakterlik kod ve tuşları 50 ms'den aralıklı yazan okuyucu PIN'den
-  ayrılmaz. Düzenlenebilir satış ekranının üstünde açılan yetkili onayında (satır silme, adet azaltma, indirim) tuşu
-  önce satış ekranının dinleyicisi görür ve onun kuralı geçerlidir: çok hızlı yazılan PIN ve Enter okutma sayılabilir
-  (onaya gitmez, pencere açık kalır), tuşları 35-50 ms aralıklı yazan okuyucunun kodu ise ilk altı hanesiyle onay PIN'i
-  olarak gider; ikisi taban sürümde de böyle. KS18'de (dalga 5) PIN penceresi açıkken onun dinleyicisi tuşu önce görür.
+  ayrılmaz.
 - Satış ekranı: kesirli adet yok (metre, kilo tam adetle; plan §9): sahibin 16 Aralık yetkisiyle önerilen seçildi: şimdi
-  değil (gerekçe: Madame Coco adetle satıyor). Müşteri ekranına satış ekranı zaten yansır; tablet ya da ikinci cihaz
-  için aç-kapa düğmesi KS17'de. "Adisyon" sözü satış ekranı dışında 18 yerde, dil dilimlerinde (KS07 … KS14) gider. İlk
-  açılışta ürün listesinin yine inmesi bilinçli (`docs/olcum/KP-14-buyuk-katalog.md`). Adet azaltmanın kayda geçen
-  nedeni ("Adet azaltıldı") cihazın dilinden gelir, şubenin dilinden değil (silme nedenleri şubenin ayarlarından):
-  KS18'de.
+  değil (gerekçe: Madame Coco adetle satıyor). İlk açılışta ürün listesinin yine inmesi ve maliyet gören patron ile
+  müdürün listesinin tarayıcı önbelleğine yazılmaması bilinçli (gerekçe `docs/olcum/KP-14-buyuk-katalog.md`'de).
 - Bekleyen satış: sunucu bekleyen satışa ürün eklemeyi, satırın adedini artırmayı ve ödemeyi 409 `bekleyen_satis` ile
   reddeder, satış yazarkasaya da gönderilmez (0.67.2); cihazdan gelen sonuç bilerek reddedilmez (cihazda çekilmiş para
   kayıtsız kalmasın). Bilerek bırakılan: bekleyen satışta satır silme ve iptal, indirim, ikram ve ödenmez, not, taşıma
@@ -307,23 +195,20 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
   olağan açık satış görünür ve düzenlenebilir (iki kasanın aynı açık satışa yazması bugün de serbest). Yanıtı kaybolan
   geri çağırmanın satırı da sekme belleğinde; yenilenirse satış Siparişler'de açık satış olarak bulunur. Gün sonunda
   geri çağrılmamış satış toplu kapatmada bugünkü kuralla iptal olur ve Z'nin iptaline girer.
-- Büyük katalog: sunucu araması istemcideki TR ↔ EN sözlüğünü ve yazım hatası toleransını kullanmaz: KS31'de. Maliyet
-  gören patron ve müdürün listesinin tarayıcı önbelleğine yazılmaması bilinçli (gerekçe ölçüm belgesinde).
-- İşlem kodu: açık hesap tahsilatının iptal yolu yok: KS33'te (dalga 9); sahibin 16 Aralık yetkisiyle önerilen seçildi:
-  önce yalnız mağazada, Tuzla ve Marina'ya sonra (gerekçe: canlı kafeyi değiştirmemek). Tahsilata yanlış yazılan M-Pesa
-  kodu yetkili onayıyla yeniden kullanılabilir (`referenceOverride`); iptalle serbest kalması KS33'te.
+- Tahsilat iptali (KS33, 0.77.0) yalnız aynı gün: kapanmış günün tahsilatı için yol yok; yeniden açılan (Z'si panele
+  gitmiş) gün yeniden açık sayılır, tahsilatı iptal edilir ve gövde düzeltmeyle yeniden gider. Kafede kapalı (sahibin
+  kararı, aşağıda).
 - Stok belgesi: kesirli birimli ürün (metre, kg) sayımda uygulanmaz; sahibin 16 Aralık yetkisiyle önerilen seçildi:
   kesirli satış ve sayımı şimdi değil (gerekçe: Madame Coco adetle satıyor).
-- Gün sonu ekranında ve Z'de mağazada kafe satırları ("Yazarkasadan geçmeyen", "hazırlandıktan sonra"): KS13'te. Gün
-  sonunun "Kopyala" metni ve gün gövdesindeki Yemek kartı ve Online satırları panelle sözleşme, açık değil.
-- Uzakta bayat dallar: mağaza kasası (#354) birleşti, eski zincirin dokuz dalı uzakta duruyor (`urun-alanlari-dil`,
-  `stok-defteri`, `vergi-kodu`, `stok-belgesi`, `islem-kodu`, `buyuk-katalog`, `perakende-satis`, `kasa-stok-belgesi`,
-  `gunler-arasi-iade`) ve yerel `magaza-kasasi` dalı; #368 zincirinin dalları da uzakta (`kp15b-beklet`,
+- Uzakta bayat dallar: birleşmiş zincirlerin dalları uzakta duruyor: mağaza kasasının (#354) dokuz dalı
+  (`urun-alanlari-dil`, `stok-defteri`, `vergi-kodu`, `stok-belgesi`, `islem-kodu`, `buyuk-katalog`, `perakende-satis`,
+  `kasa-stok-belgesi`, `gunler-arasi-iade`) ve yerel `magaza-kasasi` dalı; #368 zincirinin dalları (`kp15b-beklet`,
   `kp19-fis-basliklari`, `kp22a-magaza-alanlari`, `kp11-tumu-para-birimi`, `giris-okutma`, `kasiyer-satir-silme`,
-  `stok-defter-basi`; sonuncusu dalga 1 zincirinin tabanı, zincir birleşmeden silinmez). Silmek sahibin onayıyla (geri
-  alınamaz; 16 Aralık yetkisinin dışında).
-- AsilPOS Uzaktan'ın boy uyarısındaki satır adı (`src/pages/kontrol/yardimci.ts` `boyUyarisi`) ülkesiz, Türkçe kuralla
-  hesaplanıyor; Kenya kasasında uyarı metni "PİLLOW" gösterir. Kasanın ülkesi KS06'da geçirilir.
+  `stok-defter-basi`); dalga 1 … 10 ve sonrasının dalları (`ks01-uzaktan-magaza` … `ks38-tahsilat-iptali-turu`,
+  `ks06b-menu-telefon`, `ks30d-fis-banka-alicisi`, `k-b1-kalanlar`, `saat-testleri`, `dk1-kart-harcamasi-bos-liste`,
+  `dk2-duvar-kagidi-simge`, `numune-cikis-nedeni`, `kasa-20-aralik`, `s08-uzaktan-dil-altyapi`, `pos-gerekceli-artiklar`)
+  ve birleşmemiş `kalanlar-kasa-19-aralik` (19 Aralık notu; işe yarayanı bu belgeye alındı). Silmek sahibin onayıyla
+  (geri alınamaz; 16 Aralık yetkisinin dışında).
 
 **Sahibin 16 Aralık 2026 kararları** (sahip "önerdiğin gibi ilerle, benim kararlarımda da" dedi;
 `docs/09-KENYA-PERAKENDE.md` §9, soru 12 … 17 dahil; sahip isterse her biri sonradan değiştirilir):
@@ -332,11 +217,11 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
   (panelde KP-50), eTIMS sonra. Gerekçe: eTIMS KRA hesabı, sertifika ve cihaz ister, bunlar dış bilgi; Excel bugün
   yapılabilir. Sonucu: eTIMS kodu yazılmaz; fiş "vergi faturası değildir" uyarısını korur.
 - S-02 KRA PIN (müşteri ve işletme): sahibin 16 Aralık yetkisiyle önerilen seçildi: eTIMS ile birlikte, şimdi değil.
-  Gerekçe: PIN yalnız vergi faturasında anlamlı. Sonucu: KS15 müşteriyi bağlar, PIN alanı yok.
+  Gerekçe: PIN yalnız vergi faturasında anlamlı. Sonucu: satışa müşteri bağlanır (KS15, 0.69.0), PIN alanı yok.
 - S-03 kasiyer stok adedini görür mü: sahibin 16 Aralık yetkisiyle önerilen seçildi: evet; mağaza satış ekranının "Ürün
   bul"unda adet görünür, Ayarlar'da kapatılabilir (varsayılan açık, yalnız mağaza), kör sayımda kapsam dışı ürünün adedi
-  gizli kalır. Gerekçe: perakendede müşteri "var mı?" diye sorar; kör sayımın amacı bozulmamalı. Sonucu: yeni dilim
-  KS35, dalga 6.
+  gizli kalır. Gerekçe: perakendede müşteri "var mı?" diye sorar; kör sayımın amacı bozulmamalı. Sonucu: KS35
+  (0.78.0).
 - S-04 değişim ve mağaza kredisi: sahibin 16 Aralık yetkisiyle önerilen seçildi: açılışta yok, yalnız iade. Gerekçe: az
   ürünle açılışta iade yeter; kredi muhasebe ve sahtecilik yükü getirir. Sonucu: `magazakredisi` özelliği `sirada`
   kalır.
@@ -348,7 +233,8 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
   Türkiye'ye özgü. Sonucu: panelin Kenya şube ayarlarında bilgi kartı "bağlı değil, isteğe bağlı".
 - S-08 Kenya'yı kim yönetecek, raporlar İngilizce mi: sahibin 16 Aralık yetkisiyle önerilen seçildi: kasa ve Uzaktan'ın
   mağaza ekranları şubenin dilinde (KS dalgaları); panel şimdilik Türkçe; Şube sahibi rolü (KP-34) sonra. Gerekçe: sahip
-  panelden yönetiyor, kasa personeli İngilizce. Sonucu: Yardım'ın İngilizcesi (K-24) koşullu kalır.
+  panelden yönetiyor, kasa personeli İngilizce. Sonucu: kasanın dil dilimleri ve Uzaktan'ın 1. dilimi ana dalda (0.80.0), 2. dilimi dalda (0.81.0);
+  Yardım'ın İngilizcesi (K-24) koşullu kalır.
 - S-09 ülkeye göre bordro (PAYE, NSSF, SHIF): sahibin 16 Aralık yetkisiyle önerilen seçildi: şimdi değil; maaş gider
   olarak girilir. Gerekçe: hukuki ayrıntı ve yıllık değişim; muhasebeci hesaplar. Sonucu: İşçilik / ciro ve ay sonu
   tahmini koşullu kalır.
@@ -359,30 +245,37 @@ dilimleri ayrı zincir (panelin `KALANLAR.md`'si).
 - S-13 Kenya ürünleri QR menüde ve uygulamada: sahibin 16 Aralık yetkisiyle önerilen seçildi: hayır. Gerekçe: mağaza,
   kafe değil.
 - S-14 numune ayrı çıkış nedeni mi (KP-49): sahibin 16 Aralık yetkisiyle önerilen seçildi: evet, mal çıkışında ayrı
-  neden. Gerekçe: az iş, raporda ayrı görünür. Sonucu: KS19'a eklenir.
+  neden. Gerekçe: az iş, raporda ayrı görünür. Sonucu: kasada 0.79.0 (#416), panelde #558; stok
+  belgesi sözleşmesinin seviye 2'si (çıkış nedeni `numune`, `docs/03-ENTEGRASYON.md` §4l).
 - Kesirli satış (metre, kilo) ve kesirli birimli ürünün sayımı: sahibin 16 Aralık yetkisiyle önerilen seçildi: şimdi
   değil. Gerekçe: Madame Coco adetle satıyor.
 - Açık hesap tahsilatının iptali Tuzla ve Marina'da: sahibin 16 Aralık yetkisiyle önerilen seçildi: önce yalnız mağaza
-  (KS33), kafeye sonra. Gerekçe: canlı kafeyi değiştirmemek.
+  (KS33, 0.77.0), kafeye sonra (sahipte). Gerekçe: canlı kafeyi değiştirmemek.
 
 **Hâlâ sahipte** (16 Aralık yetkisinin dışında): eTIMS, KRA ve M-Pesa anahtar ve hesapları; kod imzası; canlı veride
 geri alınamayan işler (uzaktaki eski dalların silinmesi, Marina komutları, ModPOS tablolarını silme); canlı kafe
 kasalarını yeniden başlatan panel DP-A3'ü ve canlı site fiyatına yazan panel DP10'u; para, parola ve hesap girişi;
 Türkiye mağaza fişinde iade kodu ve mağaza düzeni (`fis-dili-tr` golden'ı kilitli); Kenya açılış koşulları
 (`docs/09-KENYA-PERAKENDE.md` §6: Kenya kasasını elle gönderime almak, açılış sayımı, ürün dosyası, Kenya personeline
-panel hesabı) ve M-Pesa özelliğinin canlıda açılması; dalga 5'in KP-35 … KP-40 ve KP-52'si (sahip isterse). Öneri olarak
-bekleyen kural cümleleri (dosyaya dokunulmadı): kural 6'ya "şube profilinin oranları uygulanan listeden beri değiştiyse
-sıradaki olağan menü çekimi koşulsuzdur; yeni tetik yok"; kural 11'e "yeni ekran `shared/profil-ekranlari.ts`'e de
-sınıfıyla girer"; profil seviyesi maddesinin örneklerine 5 ve 6.
+panel hesabı) ve M-Pesa özelliğinin canlıda açılması; canlıya gerçek ürünlerin yüklenmesi (panel tedarikçinin dökümünü
+0.111.0'dan beri tanır; ürünü sahip yükler); dalga 5'in KP-35 … KP-40 ve KP-52'si (sahip isterse); açık hesap
+tahsilatının iptalinin (KS33) kafeye açılması; kasa ekranının istemci aramasında (kafede tek arama) Türkçe ↔ İngilizce
+karşılığın alt dize olarak eşleşmesi ("honey" karşılığı "bal" ile "Lip balm"ı, "çay" karşılığı "tea" ile "Teal"i,
+"water" karşılığı "su" ile "Casual shirt"ü bulur; mağazanın sunucu aramasında KS31'in incelemesiyle sözcük başına
+daraldı, kafenin aramasını değiştirmek sahibin kararı). Öneri olarak bekleyen kural cümleleri
+(dosyaya dokunulmadı): kural 6'ya "şube profilinin oranları uygulanan listeden beri değiştiyse sıradaki olağan menü
+çekimi koşulsuzdur; yeni tetik yok"; kural 11'e "yeni ekran `shared/profil-ekranlari.ts`'e de sınıfıyla girer"; profil
+seviyesi maddesinin örneklerine 5 ve 6.
 
 **Dış bilgi bekleyenler (Kenya):** müşavir teyidi ("THIS IS NOT A TAX INVOICE", "MERCHANT COPY · NOT A TAX INVOICE",
-"THIS IS NOT AN OFFICIAL RECEIPT"; KDV, yuvarlama, ODPC); mağazanın gerçek okuyucusuyla eşikler ve fiş kodunun gerçek
-yazıcı ve okuyucuyla denenmesi (KS21'den sonra); M-Pesa otomatik onayı (KP-30: Daraja hesabı, anahtarı, till numarası);
-kart cihazı bağdaştırıcısı (KP-31); madamecoco.co.ke'nin gerçek ürün dışa aktarımı (KP-21b).
+"THIS IS NOT AN OFFICIAL RECEIPT"; KDV, yuvarlama, ODPC); mağazanın gerçek okuyucusuyla eşikler ve fişteki iade kodunun
+(0.74.0) gerçek yazıcı ve okuyucuyla denenmesi; M-Pesa otomatik onayı (KP-30: Daraja hesabı, anahtarı, till numarası);
+kart cihazı bağdaştırıcısı (KP-31); sayım cihazı (S-06; KP-55b ona bağlı).
 
 **Koşula bağlı:** yabancı para birimli bir kafe açılırsa Ürünler, Fiyatlar ve zayi-ikram maliyeti şubenin parasıyla
-(K-23); Kenya personelinin Yardım'ı (K-24; S-08 ve kasanın İngilizcesinden sonra); gerçek katalogla liste boyutunun
-yeniden ölçülmesi (KP-21b gelince).
+(K-23); Kenya personelinin Yardım'ı (K-24; S-08 ve kasanın İngilizcesinden sonra); gerçek katalog yüklenince liste
+boyutunun yeniden ölçülmesi (KP-21b); ikinci yabancı para birimli şube açılınca ayar farkının o şubeleri kendi
+aralarında karşılaştırması (KP-11).
 
 ## 1. Canlıda ve kafede bakılacaklar
 
@@ -579,13 +472,13 @@ PAVO_SERIAL=<cihazın seri numarası>
   logosu; logosuz işletmeye işletme adıyla sade bir varsayılan. Karşılama başlığı, alt satır ve karekod yazısı yine
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
-  gösterildi, onayı alınmadı. Ürün kartının fotoğrafsız yer tutucusu için bağlanma noktası hazır: `IsletmeLogosu`
+  gösterildi, onayı alınmadı; o güne dek duvar kâğıdının ortasındaki karo Asil Pos işaretidir (DK2, #410). Ürün kartının fotoğrafsız yer tutucusu için bağlanma noktası hazır: `IsletmeLogosu`
   (`src/components/IsletmeLogosu.tsx`; bugün site bağlıyken L'Af, işletmenin yüklediği logo gelince buraya bağlanır, çağıranlar değişmez).
 - **Sitesiz kurulumun kalanları (DS-2):** kasanın marka işareti (K-6, DS-8; sahipte); satış yapmış sitesiz kasanın site
   ürünleri (DS-3; veri siler, sahibe sorulur).
-- **Kasanın açılış ekranı ve uygulama simgesi** hâlâ L'Af (Uzaktan'ınki 30 Kasım'dan beri AsilPOS; kasa ile Uzaktan aynı
-  `index.html`'i paylaşır, Uzaktan derleme bayrağıyla ayrılır). Sitesiz kasada AsilPOS kimliği KS32'de (dalga 9); site
-  bağlı kasa (Tuzla, Marina) aynı kalır.
+- **Siteye bağlı kasanın (Tuzla, Marina) açılış ekranı ve uygulama simgesi** hâlâ L'Af (Uzaktan'ınki 30 Kasım'dan,
+  sitesiz kasanınki 0.76.1'den beri AsilPOS, KS32; kasa ile Uzaktan aynı `index.html`'i paylaşır, Uzaktan derleme
+  bayrağıyla ayrılır).
 - **Kafe tarafında sahibin kararıyla alınabilecek küçük işler** (12 Aralık 2026'da kodla doğrulandı, yapılmadı; kaynak
   `docs/02-PLAN.md` "Sonra" ve "Açık kalan", `docs/08-POS-ARASTIRMA.md`): tek zorunlu tek seçimlik grupta (Türk kahvesinin
   şekeri) seçime dokunmak ürünü eklesin (kasiyerin her gün kullandığı akışı değiştirir); grup başına "her seferinde
@@ -619,8 +512,8 @@ açılışında bir kez yeniden denenir; panel onaysız mührü 24 saatte zaten 
 
 ## Çalışma kuralları (kısa)
 
-- Her iş ayrı dal ve PR; dal adı `claude/` ile başlamaz; `main`'e doğrudan push yok. CI yeşilse squash ile birleşir
-  (kurallar `AGENTS.md` › Git).
+- Her iş ayrı dal ve PR; dal adı `claude/` ile başlamaz; `main`'e doğrudan push yok. CI yeşilse (Actions kilitliyken
+  adımları yerelde, §0) haftalık toplu birleştirmede squash ile birleşir (kurallar `AGENTS.md` › Git).
 - Commit öncesi `npm run typecheck && npm test`; arayüze dokunduysan `npm run build && npm run e2e`
   (`ASILPOS_E2E_CHROME=/opt/pw-browsers/chromium` bulut ortamında).
 - CI'ın "denetim" işi 36–41 dk sürer (9–12 Aralık 2026 koşuları; 30 Kasım'da 25–29 dk idi); süre sınırı 60 dk (45 dk
