@@ -657,6 +657,24 @@ fişler değişmedi. Metinler sözlükte (tr+en, `musteriler.sekme*`, `musterile
 Testler `tests/borclu-musteriler.test.ts` (sql.js ile de); e2e taramasında `/musteriler` `borcu-olanlar` durumu (patron
 toplamı görür, kasiyer görmez).
 
+**Açık hesap tahsilatının fişi ve hesap hareketlerinin dökümü** (21 Aralık 2026): Müşteriler'de tahsilattan sonra kartın
+üstünde "Tahsilat alındı" ve alınan tutar, tür, kalan bakiye; yanında "Fiş yazdır" (fiş kendiliğinden basılmaz). Hesap
+hareketleri kartında "Yazdır" ekrandaki hareketleri basar. İki yeni bilgi fişi (`src/lib/print.tsx`): `TahsilatFisi`
+(işletme başlığı, tarih ve saat, müşteri, tahsil eden, alınan tutar, ödeme türü, varsa işlem kodu satırı, kalan bakiye;
+altta "BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR", İngilizcede "THIS IS NOT A TAX INVOICE") ve `HesapHareketleriFisi` ("Son N
+hareket": ekrandaki satırlar, en yeni üstte, tarih, tür ve tutarla; iptal edilen tahsilat "İptal edildi" işaretiyle ve ters
+kaydıyla; altta güncel bakiye). Metinler fişin dilinde (`cevir`/`fisDili`, tr+en; sunucunun Türkçe kalıplı notu İngilizcede
+`hareketNotu` ile), tutarlar şubenin para profiliyle. Yeni uç yok: `/cash/collect` yanıtı (`{ ok: true }`) değişmedi; fişin
+tutarı, anı, alanı ve kalan bakiyesi tahsilattan sonra yenilenen `GET /api/customers/:id` kaydından (yeni tahsilat satırı
+istekten önceki satırların dışında, aynı tür ve tutarla bulunur; istemci para hesabı yapmaz). Başka müşteri açılınca ya da
+tahsilat iptal edilince düğme kalkar. Bilerek yok: tarih aralığı seçimi, açılış ve kapanış bakiyesi (ekran son 100 hareketi
+gösterir), göç, panel sözleşmesi. Var olan fişler ve altın dosyaları bayt bayt aynı. Testler `tests/tahsilat-fisi.test.ts`
+(iki fişin tr ve en altın dosyası `tests/fixtures/tahsilat-fisi.golden.json`, kodlu ve kodsuz, eğitim günü, iptalli döküm;
+gerçek sunucuyla tahsilat satırının bulunması ve yinelenen isteğin yeni satır yazmaması; ekran; sql.js ile de),
+`tests/fis-bicimi.test.ts` (başlık ve toplam genişliği); e2e'de fiş örnekleri (`e2e/fis.mjs`, 58 ve 80 mm, şilinli ve
+İngilizce), taramada `/musteriler` `tahsilat-fisi` durumu ve "Müşteriler: tahsilattan sonra …" akışı (fiş yalnız düğmeyle
+basılır, basılan kâğıdın metni).
+
 Açık (12 Aralık 2026): Yemeksepeti ve Getir'in canlı denemesi (anahtar ve test restoranı bekler; Trendyol Go kafede
 Canlı), kasada damga (laffogato M2M, Faz 2), kurulum dosyasının kod imzası (imzasız dosyada Windows SmartScreen uyarır;
 sahibin kararı). İki şube canlıda çalışıyor; gerçek cihazda bir kez bakılacak kalan denetimler `docs/KALANLAR.md` §1'de.
