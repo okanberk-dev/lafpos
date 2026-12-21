@@ -1965,6 +1965,12 @@ export const tr = {
   'hata.forbidden.islemListesi': 'İşlem listesi kasa rakamlarını gösterir; yalnız rakamları gören kullanıcı görür',
   'hata.audit_range_too_long': 'Denetim kaydının CSV’si en çok 92 günlük olabilir; daha kısa bir dönem seçin',
   'hata.audit_too_many_rows': 'Bu dönemde 50.000’den çok kayıt var; CSV için daha kısa bir dönem seçin',
+  // Siparişler › Kapanan'ın günler arası aralığı (GET /history/orders `from`, `to`)
+  'hata.closed_range_with_date': 'Gün ve tarih aralığı birlikte seçilmez; birini seçin',
+  'hata.closed_range_incomplete': 'Tarih aralığının başı ve sonu birlikte seçilir',
+  'hata.closed_range_reversed': 'Aralığın başı sonundan sonra olamaz',
+  'hata.closed_range_future': 'Aralık bugünden ileri gidemez',
+  'hata.closed_range_too_long': 'Kapanan adisyonlar en çok {gun} günlük aralıkta aranır; daha kısa bir aralık seçin',
   'hata.iade_bugun.onceki': 'Bugünün fişi Siparişler › kapananlardan iade edilir; burada yalnız önceki günlerin fişi',
   'hata.iade_uygun_degil.kapanmamis': 'Yalnız kapanmış fiş iade edilir',
   'hata.iade_uygun_degil.online': 'Online ödenmiş siparişin iadesi kasadan yapılmaz',
