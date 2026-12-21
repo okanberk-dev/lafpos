@@ -4,6 +4,7 @@ import { PLATFORM_DEFAULTS, type PlatformId, type PlatformSettings } from '@shar
 import { DEFAULT_SERVICE_MODE } from '@shared/service-mode';
 import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi, ogeVarsayilani } from '@shared/kasa-bilgisayari';
 import type { PublicSettings } from '@shared/types';
+import { fisDili } from '@shared/profil';
 import { ekAcik, profilAyarlari, type ProfilEkAnahtari } from '@shared/profil-ekranlari';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { kasaProfili } from './profil';
@@ -26,6 +27,10 @@ export const PUBLIC_DEFAULTS: PublicSettings = {
   receiptInfoSlip: true,
   // Fiş, Z ve X ağdaki fiş yazıcısına doğrudan (ESC/POS): yazdırma penceresi açılmaz; olmazsa tarayıcıdan basılır
   receiptDirect: true,
+  // Müşteriye verilen satış ve iade fişinde KDV dökümü; Z, X ve raporlar bu ayara bakmaz
+  receiptVat: true,
+  // Fişin sağ güvenlik payı (mm): yazıcının sağdan kestiği yer kadar; 0 iken kâğıt bugünkü gibi
+  receiptRightMargin: 0,
   serviceRate: 0,
   autoLockMinutes: 0,
   keepAwake: true,
@@ -315,10 +320,19 @@ export function trainingDayNow(s: Pick<AllSettings, 'demoMode' | 'okcProvider' |
   return s.liveSince == null && trainingMode(s);
 }
 
+/**
+ * Varsayılanındayken açılış verisine yazılmayan ayarlar (0.87.0): bunları hiç değiştirmemiş kasanın yanıtı bayt bayt eskisi
+ * gibi kalır (sabit dosyalar). Arayüz alan yokken varsayılanı okur (shared/types.ts)
+ */
+const SESSIZ_VARSAYILANLAR: readonly (keyof PublicSettings)[] = ['receiptVat', 'receiptRightMargin'];
+
 export function getPublicSettings(): PublicSettings {
   const all = getSettings();
   const out = {} as Record<string, unknown>;
-  for (const k of Object.keys(PUBLIC_DEFAULTS)) out[k] = (all as unknown as Record<string, unknown>)[k];
+  for (const k of Object.keys(PUBLIC_DEFAULTS) as (keyof PublicSettings)[]) {
+    if (SESSIZ_VARSAYILANLAR.includes(k) && all[k] === PUBLIC_DEFAULTS[k]) continue;
+    out[k] = all[k];
+  }
   return out as unknown as PublicSettings;
 }
 
@@ -380,6 +394,7 @@ const SETTINGS_UPGRADES_KEY = 'ayar-guncellemeleri';
  * - `fis-iki-nusha`: sahibin isteği (22 Kasım 2026): ödemeden sonra fiş yazıcısından iki ayrı kâğıt kendiliğinden çıkar
  *   (müşteri nüshası ve işyeri nüshası); eski kurulumda kayıtlı kapalı ayar bir kez açılır.
  * - `adres-varsayilani` (TUT-1, 0.14.0): adres varsayılanı boş oldu; kurulu kasada kayıtsız adres eski varsayılanla yazılır.
+ * - `magaza-fisi-sade` (0.87.0): dili Türkçe olmayan mağazanın sade fişi (`magazaFisiniSadelestir`).
  * Patron sonradan yeniden yazarsa dokunulmaz.
  */
 export function upgradeStoredSettings() {
@@ -402,7 +417,8 @@ export function upgradeStoredSettings() {
   }
   if (!done.has('fis-iki-nusha')) {
     tx((t) => {
-      updateSettings({ receiptStoreCopy: true, receiptInfoSlip: true }, t);
+      // Profili bu düzeltmeden önce gelmiş mağazanın (tarayıcı demosu) sade fişine işyeri nüshası geri açılmaz
+      updateSettings({ ...(done.has(MAGAZA_FISI_SADE) ? {} : { receiptStoreCopy: true }), receiptInfoSlip: true }, t);
       done.add('fis-iki-nusha');
       setSyncState(SETTINGS_UPGRADES_KEY, [...done]);
     });
@@ -418,7 +434,28 @@ export function upgradeStoredSettings() {
       setSyncState(SETTINGS_UPGRADES_KEY, [...done]);
     });
   }
+  magazaFisiniSadelestir();
 }
+
+const MAGAZA_FISI_SADE = 'magaza-fisi-sade';
+
+/**
+ * Dili Türkçe olmayan mağazanın sade fişi (Kenya mağazasının isteği, 21 Aralık 2026), kasa başına bir kez: işyeri nüshası ve
+ * fişteki KDV dökümü kapanır, sağ kenardan 4 mm pay bırakılır (mağazanın fişinde her satırın son harfi kesiliyordu).
+ * Açılışta ve şube profili uygulanınca (server/sync/panel-profil.ts) çağrılır: panelden kurulan kasa profilini ilk
+ * açılıştan sonra alır. Yapıldı işareti kalıcıdır: sahibin sonradan açtığı ayara, profil değişip geri gelse de dokunulmaz.
+ * Kafede ve fişi Türkçe olan mağazada hiçbir şey yazılmaz
+ */
+export function magazaFisiniSadelestir(profil = kasaProfili()) {
+  if (profil.isTuru !== 'perakende' || fisDili(profil) === 'tr') return;
+  const done = getSyncState<string[]>(SETTINGS_UPGRADES_KEY) ?? [];
+  if (done.includes(MAGAZA_FISI_SADE)) return;
+  tx((t) => {
+    updateSettings({ receiptStoreCopy: false, receiptVat: false, receiptRightMargin: 4 }, t);
+    setSyncState(SETTINGS_UPGRADES_KEY, [...done, MAGAZA_FISI_SADE]);
+  });
+}
+
 /** 0.14.0'dan önceki adres varsayılanı (yalnız kurulu kasada bir kez kayda yazılır) */
 export const ESKI_ADRES_VARSAYILANI = 'Tuzla, İstanbul';
 const ADDED_KEY = 'rol-yetki-eklemeleri';

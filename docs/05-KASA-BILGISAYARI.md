@@ -417,6 +417,19 @@ açık günde açılış verisinin `integrations.trainingDay`'i
 (`trainingDayNow`). Canlıya geçmiş kasada ikisi de hep false: deneme yeniden açılsa da gerçek günün fişine damga
 basılmaz. Türkiye'nin fişi eğitimde de damgasız, bugünkü gibi (sabit dosyalar değişmez).
 
+**KDV'siz fiş ve sağ boşluk (0.87.0).** Yönetim › Ayarlar ve yedek › İşletme ve fiş › "Fişte KDV dökümü" (`receiptVat`,
+varsayılan açık) kapanınca müşteriye verilen satış fişinde (müşteri nüshası, yeniden yazdırma, pay) ve iade fişinde KDV
+satırları basılmaz; Z, X ve raporlar ayara bakmaz, alttaki "mali değeri yoktur" satırı kalır. Yazıcı kâğıdın sağ kenarını
+kesiyorsa (tutarın son hanesi eksik, çerçevenin sağ çizgisi yok) Fiş yazıcısı kartında "Fişin sağ boşluğu" (0, 2, 4 ya da
+6 mm; `receiptRightMargin`, uç 0–12 kabul eder) artırılır ve aynı karttan deneme fişi basılıp bakılır: gövde sağdan
+daralır, satırlar daha erken alta kayar, yazı küçülmez, sol kenar yerinde. İki basım yolunda da geçerli (`print.tsx`
+`sagPay`, index.css `[data-sag-pay]`): doğrudan basmada görüntü yine 576 nokta, sağ şerit beyaz; yazdırmada 80 mm sayfanın
+sağ dolgusu büyür. 0 iken çıktı eskisiyle aynı, A4 masa kartları etkilenmez. İki ayar da varsayılanındayken açılış
+verisine yazılmaz. Dili Türkçe olmayan mağaza kasasına bir kez hazır değer yazılır (`magazaFisiniSadelestir`; açılışta ve
+şube profili uygulanınca): işyeri nüshası ve KDV dökümü kapalı, sağ boşluk 4 mm; sahibin sonraki seçimi ezilmez. Kafede ve
+fişi Türkçe olan mağazada hiçbir şey değişmez. Denetim: `tests/magaza-fisi-ayari.test.ts`, `tests/fis-kenya.test.ts`,
+`tests/fis-bicimi.test.ts`, `e2e/fis.mjs` (iki yolda 4 mm payla bütün örnek fişler, iade kodu görüntüden okunur).
+
 **Kalın ve okunaklı yazı (30 Kasım 2026).** İnce yazı termal kâğıtta soluk çıkıyordu. Adisyon, müşteri ve işyeri
 nüshası, X/Z, banka gün sonu ve deneme fişinde işletme adı, fişin adı, bölüm başlıkları (Ödemeler, Kasa…), ürün adı ve
 sağ sütun (tutarlar, adisyon no, tarih) kalın; işletme adı (20 px), fişin adı (15 px), vurgulu satırlar (yer ve adisyon
@@ -430,8 +443,8 @@ Boylar tam sayı px: doğrudan basmada html-to-image yazı boyunu aşağı yuvar
 boş satır kalabiliyordu). Tutar hiç kırılmaz, sığmayan sol metin alta kayar; TOPLAM satırı sığmazsa tutar alt satıra
 iner ve sağa yaslanır (eskiden adı harf harf bölünüyordu). 58 mm kâğıt seçeneği yok (uç yalnız 576 nokta kabul eder);
 biçem 48 mm yazı alanında da taşmaz. Denetim: `tests/fis-bicimi.test.ts` (kurallar ve satır genişliği hesabı) ve
-`e2e/fis.mjs` (`npm run build`, sonra `node e2e/run.mjs --only=fis`: örnek fişler 80 mm'de iki basım yoluyla ve 48 mm
-yazı alanında; taşma, kırılan tutar, kırılmayan uzun ad, ince kalan başlık; görüntüler `e2e/out/fis-*.png`).
+`e2e/fis.mjs` (`npm run build`, sonra `node e2e/run.mjs --only=fis`: örnek fişler 80 mm'de iki basım yoluyla, paysız ve
+4 mm sağ payla, ve 48 mm yazı alanında; taşma, kırılan tutar, kırılmayan uzun ad, ince kalan başlık; görüntüler `e2e/out/fis-*.png`).
 
 Kiosktan çıkmak: **Alt+F4** (macOS'ta Cmd+Q). Personelin bunu kullanmaması için Windows'ta ayrı bir standart
 kullanıcı hesabı önerilir.

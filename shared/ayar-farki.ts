@@ -25,6 +25,8 @@ export const AYAR_FARKI_ALANLARI: readonly AyarFarkiAlani[] = [
   { key: 'receiptStoreCopy' },
   { key: 'receiptInfoSlip' },
   { key: 'receiptDirect' },
+  { key: 'receiptVat' },
+  { key: 'receiptRightMargin', kasitli: 'şubenin fiş yazıcısı' },
   { key: 'serviceMode' },
   { key: 'serviceRate' },
   { key: 'tipsEnabled' },

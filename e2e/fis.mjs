@@ -1,11 +1,13 @@
 /**
  * Fişin kâğıttaki düzeni (docs/05-KASA-BILGISAYARI.md §3 "Fişin düzeni"). Fiş bileşenleri (src/lib/print.tsx) örnek
- * verilerle HTML'e çevrilir ve derlenmiş biçemle (dist/web; index.css `.rc-*`) üç kâğıtta açılır:
+ * verilerle HTML'e çevrilir ve derlenmiş biçemle (dist/web; index.css `.rc-*`) beş kâğıtta açılır:
  *
  * 1. Doğrudan basma: `.rc-raster`, yazı alanı 72 mm (80 mm kâğıt; görüntü 576 noktaya ölçeklenir).
  * 2. Tarayıcıdan yazdırma: `.print-area`, yazdırma ortamında 80 mm sayfa (yazı alanı yine 72 mm).
  * 3. Dar kâğıt: aynı biçem 48 mm yazı alanında (58 mm kâğıt). Üründe 58 mm seçeneği yok; biçemin dar kâğıtta da
  *    taşmadığı denenir.
+ * 4. ve 5. İlk iki kâğıt 4 mm sağ güvenlik payıyla (ayar `receiptRightMargin`; `data-sag-pay`): yazı alanı 68 mm, sol
+ *    kenar ve kabın eni yerinde, bütün denetimler ve iade kodunun çözülmesi aynen.
  *
  * Her fiş Türk lirasıyla ve Kenya şilini profiliyle (`kes-`; KP-5b) çizilir: KES fişinde "₺" ya da "TL" hata sayılır,
  * kodlu uzun tutar ("KES 1,234,568") aynı taşma ve kırılma denetiminden geçer. Satış, gün sonu, teslim ve deneme fişinin
@@ -14,6 +16,8 @@
  *
  * Mağaza fişinin iade kodu (KS21; `kes-en-iade-kodu`, `kes-en-egitim-iade-kodu`) her kâğıtta görüntüden çözülür: yazıcının
  * çözünürlüğündeki ekran görüntüsü yazıcının eşiğiyle siyaha çevrilir, Code 128 okunur (e2e/barkod-coz.mjs).
+ *
+ * Mağazanın sade fişi (`kes-en-sade-…`; ayar `receiptVat` kapalı): müşteri nüshasında ve iade fişinde KDV satırı yok.
  *
  * Hata sayılanlar: yatay taşma (öğe ya da yazı, yazı alanının dışında); tutarın (`.rc-r`) satır kırması ya da sağa
  * yaslanmaması; uzun ürün adının kırılmaması ya da tutarın üstüne binmesi; başlık ve tutarlarda 700'den ince, başlık ve
@@ -221,6 +225,11 @@ export async function receiptSamples() {
 
 /** İngilizce fiş örneklerinin öneki; kâğıtlarında Türkçe harf ya da Türkçe fiş sözü hata sayılır */
 const EN = 'kes-en-';
+/** KDV dökümü kapalı mağazanın örnekleri; kâğıtlarında vergi satırı hata sayılır */
+const SADE = 'sade-';
+const VERGI_SATIRI = /VAT|Exempt/;
+/** Toplamının adı uzun fiş (iade: "TOTAL REFUNDED"): beş haneli tutarla geniş yedek yazıda tutar alt satıra iner */
+const UZUN_TOPLAM = { uzunToplam: true };
 const TURKCE_FIS = /[çğıöşüÇĞİÖŞÜâîû]|(?<!\p{L})(adisyon|toplam|tarih|garson|kasiyer|masa|tezg\S*|kdv|matrah|oran|indirim|servis|kalan|no \d)(?!\p{L})/iu;
 
 /** Kenya mağazasının profili (KP-19): fiş İngilizce ve mağaza düzeninde (fiş no, kasiyer; masa, garson, kişi yok) */
@@ -301,13 +310,44 @@ const kenyaGunu = {
   onlineOrders: 0,
 };
 
+/** Önceki günün fişinden iade: uzun ad, hasarlı kalem, iki geri ödeme yolu, yetkili ve alıcı */
+const iadeBelgesi = {
+  id: 'R1',
+  no: 128,
+  at: AT,
+  orderId: 'S1',
+  orderNo: 1482,
+  originalDate: '2026-11-28',
+  originalZNo: 310,
+  reason: 'kusurlu',
+  note: 'Seam open on one side, packaging missing',
+  buyerName: 'Amina Otieno',
+  buyerPhone: '+254 700 000 001',
+  total: 10_433_000,
+  late: false,
+  training: false,
+  userName: 'Christabel Nyambura Wairimu',
+  approverName: 'Grace Wanjiru Kamau',
+  lines: [
+    { itemId: 'm1', name: 'Egyptian Cotton King Duvet Cover Set with Two Pillowcases (ivory, 240x220)', qty: 1, amount: 10_288_000, kdvRate: 16, taxCode: 'B', restock: false },
+    { itemId: 'm2', name: 'Cotton Pillow 50x70', qty: 1, amount: 145_000, kdvRate: 16, taxCode: 'B', restock: true },
+  ],
+  payments: [
+    { methodId: 'mpesa', name: 'M-Pesa', kind: 'mobil', amount: 10_000_000, reference: 'SLK4H7Q2XY' },
+    { methodId: 'nakit', name: 'Cash', kind: 'nakit', amount: 433_000, reference: null },
+  ],
+  kdv: [{ rate: 16, code: 'B', gross: 10_433_000, base: 8_993_966, kdv: 1_439_034 }],
+};
+
 /**
  * İngilizce fişler: mağaza düzeni (Kenya) ve dili İngilizce kafe (masa, garson, kişi, pay, servis); Kenya'nın gün sonu, ara
  * raporu, teslim ve deneme fişi; eğitim gününün damgalı fişleri (KP-19/2)
  */
-function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimReceipt, TestReceipt, TahsilatFisi, HesapHareketleriFisi, fisKoduUret }) {
+function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, IadeFisi, TeslimReceipt, TestReceipt, TahsilatFisi, HesapHareketleriFisi, fisKoduUret }) {
   const ayar = { businessName: 'Casa Linen & Home', receiptHeader: 'Bedding · Kitchen · Fragrance', businessAddress: 'Village Market, Limuru Road, Gigiri, Nairobi', businessPhone: '+254 700 000 000', receiptFooter: 'Thank you for shopping with us', serviceMode: 'self', sizeLabels: { M: 'Medium', L: 'Large' } };
   const magaza = { ...boot(ayar), branch: { name: 'Village Market', code: 'VMK' }, profil: KENYA_MAGAZA };
+  // KDV dökümü kapalı mağaza (dili Türkçe olmayan mağazanın hazır ayarı; server/lib/settings.ts `magazaFisiniSadelestir`)
+  const sade = { ...magaza, settings: { ...magaza.settings, receiptVat: false } };
   const kafe = { ...magaza, settings: { ...magaza.settings, serviceMode: 'masa' }, profil: { ...KENYA_MAGAZA, isTuru: 'kafe', sektor: undefined } };
   const sizeLabel = (s) => ayar.sizeLabels[s] ?? s;
   const masada = { ...magazaSatisi, type: 'masa', tableName: 'Garden 12', guests: 3, serviceRate: 10, totals: { ...magazaSatisi.totals, service: 105_800 } };
@@ -345,6 +385,9 @@ function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimRece
     // Satış fişinin iade kodu (KS21): müşteri nüshasında ve eğitim gününün fişinde; kâğıdın görüntüsünden çözülür
     ['iade-kodu', createElement(BillReceipt, { order: { ...magazaSatisi, status: 'kapali', closedAt: AT, paid: magazaSatisi.total, fisKodu: kodlar[0] }, boot: magaza, sizeLabel, copy: true }), kodlar[0]],
     ['egitim-iade-kodu', createElement(BillReceipt, { order: { ...magazaSatisi, dayId: egitimGunu.day.id, fisKodu: kodlar[1] }, boot: egitimGunu, sizeLabel }), kodlar[1]],
+    [SADE + 'musteri-nushasi', createElement(BillReceipt, { order: { ...magazaSatisi, status: 'kapali', closedAt: AT, paid: magazaSatisi.total, fisKodu: kodlar[0] }, boot: sade, sizeLabel, copy: true }), kodlar[0]],
+    ['iade-fisi', createElement(IadeFisi, { belge: iadeBelgesi, boot: magaza }), null, UZUN_TOPLAM],
+    [SADE + 'iade-fisi', createElement(IadeFisi, { belge: iadeBelgesi, boot: sade }), null, UZUN_TOPLAM],
     // Açık hesap tahsilatı: M-Pesa koduyla; eğitim gününde damgalı. Hesap hareketleri: iptal edilen tahsilat ve ters kaydı;
     // sunucunun Türkçe kalıpla yazdığı notlar ("#1482 adisyon", "Ödeme iptali: …") İngilizce basılır
     ['tahsilat-fisi', createElement(TahsilatFisi, { boot: magaza, musteri: 'Christabel Nyambura Wairimu-Ochieng', tutar: 12_345_678, odeme: 'M-Pesa', kod: 'SLK4H7Q2XY', an: AT, kalan: 99_999_999, alan: 'Brian Otieno Kiprotich (store manager)' })],
@@ -359,7 +402,7 @@ function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimRece
       }),
     ],
   ];
-  return samples.map(([name, element, kod]) => ({ name, html: renderToStaticMarkup(element), ...(kod ? { kod } : {}) }));
+  return samples.map(([name, element, kod, ek]) => ({ name, html: renderToStaticMarkup(element), ...(kod ? { kod } : {}), ...ek }));
 }
 
 /**
@@ -435,13 +478,20 @@ const DOTS_PER_PX = 576 / 272;
 /**
  * Kâğıtlar. `host`: fişin kabı, uygulamadaki gibi `#root`un çocuğu: doğrudan basmada `directPrint`in görüntüye
  * çevirdiği kopya (ekran dışı konumu olmadan), yazdırmada `PrintHost`un çizdiği alan; `lang`: fişin dili. `text`: yazı alanı (mm).
- * `wide`: toplam satırı tek satırda kalmalı
+ * `kap`: kabın eni ve yazının soldan başladığı yer (mm): sağ güvenlik payı ikisini de değiştirmez. `wide`: toplam satırı tek
+ * satırda kalmalı. `pay`: sağ güvenlik payı (print.tsx `sagPay`in kaba yazdığı nitelik ve değişken)
  */
 const langOf = (lang) => (lang ? ` lang="${lang}"` : '');
+const payOf = (pay) => (pay ? ' data-sag-pay=""' : '');
+const payStyle = (pay) => (pay ? `--rc-sag-pay:${pay}mm` : '');
+const dogrudan = (pay) => (name, html, lang) => `<div data-fis="${name}"${langOf(lang)}${payOf(pay)} class="rc-raster" style="position:static;${payStyle(pay)}">${html}</div>`;
+const yazdirma = (pay) => (name, html, lang) => `<div data-fis="${name}"${langOf(lang)}${payOf(pay)} class="print-area hidden print:block" style="${payStyle(pay)}">${html}</div>`;
 const PAPERS = [
-  { key: '80mm-dogrudan', label: '80 mm, doğrudan basma', text: 72, wide: true, host: (name, html, lang) => `<div data-fis="${name}"${langOf(lang)} class="rc-raster" style="position:static">${html}</div>` },
-  { key: '80mm-yazdirma', label: '80 mm, tarayıcıdan yazdırma', text: 72, wide: true, media: 'print', host: (name, html, lang) => `<div data-fis="${name}"${langOf(lang)} class="print-area hidden print:block">${html}</div>` },
-  { key: '58mm', label: '58 mm (dar kâğıt)', text: 48, wide: false, host: (name, html, lang) => `<div data-fis="${name}"${langOf(lang)} class="rc-raster" style="position:static;width:48mm">${html}</div>` },
+  { key: '80mm-dogrudan', label: '80 mm, doğrudan basma', text: 72, kap: [72, 0], wide: true, host: dogrudan(0) },
+  { key: '80mm-yazdirma', label: '80 mm, tarayıcıdan yazdırma', text: 72, kap: [80, 4], wide: true, media: 'print', host: yazdirma(0) },
+  { key: '80mm-dogrudan-pay4', label: '80 mm, doğrudan basma, sağda 4 mm pay', text: 68, kap: [72, 0], wide: true, host: dogrudan(4) },
+  { key: '80mm-yazdirma-pay4', label: '80 mm, tarayıcıdan yazdırma, sağda 4 mm pay', text: 68, kap: [80, 4], wide: true, media: 'print', host: yazdirma(4) },
+  { key: '58mm', label: '58 mm (dar kâğıt)', text: 48, kap: [48, 0], wide: false, host: (name, html, lang) => `<div data-fis="${name}"${langOf(lang)} class="rc-raster" style="position:static;width:48mm">${html}</div>` },
 ];
 
 /** Kalın olması gereken yazılar: başlıklar ve tutarlar (ESC/POS'un kalın yazısının karşılığı; fiş görüntü olarak basılır) */
@@ -452,7 +502,7 @@ const BIG = ['.rc-name', '.rc-title', '.rc-total', '.rc-big-no', '.rc-call', '.r
 const COVERED = [...BOLD, ...BIG, 'uzun-ad', 'secenek', 'toplam-alt-satirda'];
 
 /** Sayfada koşar: fişin (`.rc`) yazı alanına göre denetimi */
-function inspect(rc, { text, wide, bold, big }) {
+function inspect(rc, { text, kap, wide, bold, big }) {
   const out = [];
   const seen = [];
   const box = rc.getBoundingClientRect();
@@ -484,11 +534,19 @@ function inspect(rc, { text, wide, bold, big }) {
   const size = (el) => parseFloat(getComputedStyle(el).fontSize);
 
   // Yazı alanı kâğıdınki kadar (kap gizliyse ya da genişliği değiştiyse öteki denetimler boşa geçmesin)
-  const probe = document.createElement('div');
-  probe.style.cssText = `position:absolute;visibility:hidden;width:${text}mm;height:1px`;
-  document.body.appendChild(probe);
-  const want = probe.getBoundingClientRect().width;
-  probe.remove();
+  const mm = (v) => {
+    const probe = document.createElement('div');
+    probe.style.cssText = `position:absolute;visibility:hidden;width:${v}mm;height:1px`;
+    document.body.appendChild(probe);
+    const w = probe.getBoundingClientRect().width;
+    probe.remove();
+    return w;
+  };
+  const want = mm(text);
+  // Kabın eni ve yazının sol kenarı her kâğıtta sabit: sağ pay yalnız sağdan alır
+  const kapBox = rc.closest('[data-fis]').getBoundingClientRect();
+  if (Math.abs(kapBox.width - mm(kap[0])) > 1) out.push(`kabın eni ${kap[0]} mm değil: ${kapBox.width.toFixed(1)} px`);
+  if (Math.abs(box.left - kapBox.left - mm(kap[1])) > 0.5) out.push(`yazının sol kenarı ${kap[1]} mm'de değil: ${(box.left - kapBox.left).toFixed(1)} px`);
   if (Math.abs(box.width - want) > 1) out.push(`yazı alanı ${text} mm değil: ${box.width.toFixed(1)} px (beklenen ${want.toFixed(1)} px)`);
   if (box.height < 20) out.push('fiş çizilmedi');
 
@@ -582,8 +640,9 @@ export async function runReceipts(browser, { css = builtCss() } = {}) {
             if (s.name.startsWith('kes-') && /₺|(?<![\p{L}])TL(?![\p{L}])/u.test(s.html)) throw new Error('Kenya şilini fişinde ₺ ya da TL');
             const turkce = s.name.startsWith(EN) && TURKCE_FIS.exec(s.html.replace(/<[^>]+>/g, '|'));
             if (turkce) throw new Error(`İngilizce fişte Türkçe: "${turkce[0]}"`);
+            if (s.name.startsWith(EN + SADE) && VERGI_SATIRI.test(s.html)) throw new Error('KDV dökümü kapalı fişte vergi satırı');
             const host = page.locator(`[data-fis="${s.name}"]`);
-            const found = await host.locator('.rc').evaluate(inspect, { text: paper.text, wide: paper.wide, bold: BOLD, big: BIG });
+            const found = await host.locator('.rc').evaluate(inspect, { text: paper.text, kap: paper.kap, wide: paper.wide && !s.uzunToplam, bold: BOLD, big: BIG });
             for (const x of found.seen) seen.add(x);
             const png = await host.screenshot({ path: join(OUT, `fis-${paper.key}-${s.name}.png`) });
             // İade kodu (KS21): kâğıdın yazıcı çözünürlüğündeki görüntüsünden Code 128 okunur (yazıcının eşiğiyle siyaha çevrilir)

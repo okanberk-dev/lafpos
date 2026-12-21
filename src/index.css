@@ -2475,6 +2475,14 @@ html[class~='dark'] {
   background: #fff;
   pointer-events: none;
 }
+/*
+ * Sağ güvenlik payı (ayar `receiptRightMargin`; print.tsx `sagPay`): yazıcı kâğıdın sağını kesiyorsa gövde sağdan daralır.
+ * Kabın eni aynı kalır (görüntü 576 nokta, sağ şerit beyaz); pay yokken bu kural hiç eşleşmez
+ */
+.rc-raster[data-sag-pay] {
+  box-sizing: border-box;
+  padding-right: var(--rc-sag-pay);
+}
 .rc-raster .rc * {
   color: #000 !important;
   background: transparent !important;
@@ -2514,6 +2522,9 @@ html[class~='dark'] {
     font-size: 12px;
     color: #000;
     background: #fff;
+  }
+  .print-area[data-sag-pay] {
+    padding-right: calc(4mm + var(--rc-sag-pay));
   }
   .print-area .rc * {
     color: #000 !important;

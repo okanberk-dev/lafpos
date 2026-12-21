@@ -28,7 +28,9 @@ Son güncelleme: 21 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune 
 - **Dalda bekleyen:** `borclu-musteriler` (Müşteriler'de borcu olanlar süzgeci ve toplam açık hesap; 0.85.0; ana dalın
   üstünde, bağımsız incelemenin bulgusu düzeltildi) ve onun üstünde `kasa-bagimlilik-guvenlik` (GitHub Dependabot: vite
   kritik, geliştirme sunucusu; semver orta, ReDoS; sürüm artmaz), onun üstünde `tahsilat-fisi-ve-ekstre` (açık hesap
-  tahsilatından sonra tahsilat fişi ve hesap hareketleri dökümü; 0.86.0). Sonraki toplu birleştirmede tek squash'la girer.
+  tahsilatından sonra tahsilat fişi ve hesap hareketleri dökümü; 0.86.0), onun üstünde `magaza-fisi-sade` (Kenya mağazasının
+  21 Aralık 2026 isteği: fişte KDV dökümü ve işyeri nüshası yok, sağda 4 mm pay; uzun müşteri adında Kapanan kartları;
+  0.87.0). Sonraki toplu birleştirmede tek squash'la girer.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır. S-08'in 3. dilimi: dışa aktarılan
   listelerin (CSV) sütun adları şubenin dilinde (bugün çoğu bilerek Türkçe; yeni denetim ve stok CSV'leri şubenin dilinde).
@@ -264,6 +266,10 @@ aramasında KS31'in incelemesiyle sözcük başına daraldı, kafenin aramasın�
 bekleyen kural cümleleri (dosyaya dokunulmadı): kural 6'ya "şube profilinin oranları uygulanan listeden beri
 değiştiyse sıradaki olağan menü çekimi koşulsuzdur; yeni tetik yok"; kural 11'e "yeni ekran
 `shared/profil-ekranlari.ts`'e de sınıfıyla girer"; profil seviyesi maddesinin örneklerine 5 ve 6.
+
+**Mağazada bakılacak (0.87.0'dan sonra):** deneme fişinde sağ kenar tam mı (değilse Fiş yazıcısı › "Fişin sağ boşluğu"
+6 mm); fişteki "THIS IS NOT AN OFFICIAL RECEIPT" damgası deneme modu bitince kalkar (Yönetim › Ayarlar ve yedek; yalnız
+sahip bitirir).
 
 **Dış bilgi bekleyenler (Kenya):** müşavir teyidi ("THIS IS NOT A TAX INVOICE", "MERCHANT COPY · NOT A TAX INVOICE",
 "THIS IS NOT AN OFFICIAL RECEIPT"; KDV, yuvarlama, ODPC); mağazanın gerçek okuyucusuyla eşikler ve fişteki iade kodunun
