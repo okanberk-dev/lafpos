@@ -27,8 +27,9 @@ Son güncelleme: 21 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune 
   yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
 - **Dalda bekleyen:** `borclu-musteriler` (Müşteriler'de borcu olanlar süzgeci ve toplam açık hesap; 0.85.0; ana dalın
   üstünde, bağımsız incelemenin bulgusu düzeltildi) ve onun üstünde `kasa-bagimlilik-guvenlik` (GitHub Dependabot: vite
-  kritik, geliştirme sunucusu; semver orta, ReDoS; sürüm artmaz). Sonraki toplu birleştirmede tek squash'la girer.
-- **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme) ve `tahsilat-fisi-ve-ekstre`; sıra ve kurallar
+  kritik, geliştirme sunucusu; semver orta, ReDoS; sürüm artmaz), onun üstünde `tahsilat-fisi-ve-ekstre` (açık hesap
+  tahsilatından sonra tahsilat fişi ve hesap hareketleri dökümü; 0.86.0). Sonraki toplu birleştirmede tek squash'la girer.
+- **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır. S-08'in 3. dilimi: dışa aktarılan
   listelerin (CSV) sütun adları şubenin dilinde (bugün çoğu bilerek Türkçe; yeni denetim ve stok CSV'leri şubenin dilinde).
 - **Birleştirme (sahibin 20 Aralık sözü):** ana dala parça parça alınmaz (Vercel'de derleme kotası); dallar zincirde

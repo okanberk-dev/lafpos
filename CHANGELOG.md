@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.86.0 (21 Aralık 2026)
+
+- Müşteriler'de açık hesap tahsilatından sonra "Tahsilat alındı" bildirimi ve "Fiş yazdır" düğmesi çıkar: müşteriye
+  alınan tutarı, ödeme türünü ve kalan bakiyesini gösteren bir fiş verilebilir (fiş kendiliğinden basılmaz). Müşterinin
+  hesap hareketleri kartındaki "Yazdır" ile hareketler ve bakiye kâğıda dökülür.
+
 ## 0.85.0 (21 Aralık 2026)
 
 - Müşteriler ekranında iki sekme var: Tümü ve Borcu olanlar. Borcu olanlar en çok borçludan başlayarak sıralanır;
