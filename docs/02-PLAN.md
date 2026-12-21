@@ -623,6 +623,22 @@ durur, tutar eşleşmesi eklenir. Uzun basışla iptal yalnız Bugün görünüm
 Yalnız okuma, göç ve dizin yok (`orders_day_idx` var); İade ekranının araması değişmedi. Testler
 `tests/kapanan-gunler-arasi.test.ts` (sql.js ile de); e2e taramasında `kapanan-son-30-gun` ve `kapanan-gun-sec` durumları.
 
+**Mağaza stokunda biten, eksi ve az kalan süzgeci ve CSV** (21 Aralık 2026): Mağaza kasasının Yönetim › Stok'unda (profil
+perakende ve `stok` özelliği; patron ve müdür, `stok.yonet`) liste durum sekmeleriyle süzülür: Tümü, Biten (izlenen ve kalanı
+0; hiç hareketi olmayan ürün "biten" sayılmaz), Eksi (kalanı 0'dan küçük), Az kalan (kalanı 0'dan büyük ve sınırdan küçük ya
+da eşit). Sınır tam sayı, 1 … 999, varsayılan 3; cihazın tercihidir (`asilpos.pref.stok.esik`), şubeye yazılmaz. Süzgeç
+sunucuda: `GET /api/stock` isteğe bağlı `durum` ve `esik` alır (`shared/stok-listesi.ts`), aramayla birlikte çalışır, sıra
+aynı (ad); okuyucunun tam kodu (`tam`) süzgeçten bağımsız, okutulan ürünün geçmişi süzgeçte olmasa da açılır. Süzgeçsiz
+yanıt önceki sürümle bayt bayt aynı. "CSV indir" `GET /api/stock/export.csv`: ekrandaki süzgeç ve aramayla bütün liste;
+sütunlar ürün, barkod, stok kodu, kalan, son hareket (maliyet, fiyat ve değer yok); başlık ve dosya adı şubenin dilinde
+("asilpos-stock-low-stock-3-2026-12-21.csv"), biçim şubenin (Kenya: virgül ayraç, "2026-12-11 19:20"; Türkiye mağazası:
+Excel'in Türkçe ayarı), formül koruması ortak yardımcıyla (`shared/report-csv.ts`). En çok 50.000 satır: aşılınca dosya
+kesilmez, 422 `stock_too_many_rows` (sözlükte, ekranın dilinde). Kapı listeyle aynı (mağaza kapısı, `stok.yonet`); kafe
+kasasında 403 `profil_kapali`. Yalnız okuma: göç, panel sözleşmesi, profil ve menü kipi seviyesi, stok defterine yazım yok;
+kafe kasası ve AsilPOS Uzaktan değişmedi. Testler `tests/stok-suzgec.test.ts` (sql.js ile de; kafe kilidi
+`tests/stok-kafe-*` değişmedi); e2e taramasında `stok-biten`, `stok-az-kalan` durumları ve İngilizce mağazada ekran ve
+indirilen dosya (`stokSuzgecIngilizce`).
+
 Açık (12 Aralık 2026): Yemeksepeti ve Getir'in canlı denemesi (anahtar ve test restoranı bekler; Trendyol Go kafede
 Canlı), kasada damga (laffogato M2M, Faz 2), kurulum dosyasının kod imzası (imzasız dosyada Windows SmartScreen uyarır;
 sahibin kararı). İki şube canlıda çalışıyor; gerçek cihazda bir kez bakılacak kalan denetimler `docs/KALANLAR.md` §1'de.
