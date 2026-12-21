@@ -305,7 +305,7 @@ const kenyaGunu = {
  * İngilizce fişler: mağaza düzeni (Kenya) ve dili İngilizce kafe (masa, garson, kişi, pay, servis); Kenya'nın gün sonu, ara
  * raporu, teslim ve deneme fişi; eğitim gününün damgalı fişleri (KP-19/2)
  */
-function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimReceipt, TestReceipt, fisKoduUret }) {
+function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimReceipt, TestReceipt, TahsilatFisi, HesapHareketleriFisi, fisKoduUret }) {
   const ayar = { businessName: 'Casa Linen & Home', receiptHeader: 'Bedding · Kitchen · Fragrance', businessAddress: 'Village Market, Limuru Road, Gigiri, Nairobi', businessPhone: '+254 700 000 000', receiptFooter: 'Thank you for shopping with us', serviceMode: 'self', sizeLabels: { M: 'Medium', L: 'Large' } };
   const magaza = { ...boot(ayar), branch: { name: 'Village Market', code: 'VMK' }, profil: KENYA_MAGAZA };
   const kafe = { ...magaza, settings: { ...magaza.settings, serviceMode: 'masa' }, profil: { ...KENYA_MAGAZA, isTuru: 'kafe', sektor: undefined } };
@@ -345,11 +345,40 @@ function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, TeslimRece
     // Satış fişinin iade kodu (KS21): müşteri nüshasında ve eğitim gününün fişinde; kâğıdın görüntüsünden çözülür
     ['iade-kodu', createElement(BillReceipt, { order: { ...magazaSatisi, status: 'kapali', closedAt: AT, paid: magazaSatisi.total, fisKodu: kodlar[0] }, boot: magaza, sizeLabel, copy: true }), kodlar[0]],
     ['egitim-iade-kodu', createElement(BillReceipt, { order: { ...magazaSatisi, dayId: egitimGunu.day.id, fisKodu: kodlar[1] }, boot: egitimGunu, sizeLabel }), kodlar[1]],
+    // Açık hesap tahsilatı: M-Pesa koduyla; eğitim gününde damgalı. Hesap hareketleri: iptal edilen tahsilat ve ters kaydı;
+    // sunucunun Türkçe kalıpla yazdığı notlar ("#1482 adisyon", "Ödeme iptali: …") İngilizce basılır
+    ['tahsilat-fisi', createElement(TahsilatFisi, { boot: magaza, musteri: 'Christabel Nyambura Wairimu-Ochieng', tutar: 12_345_678, odeme: 'M-Pesa', kod: 'SLK4H7Q2XY', an: AT, kalan: 99_999_999, alan: 'Brian Otieno Kiprotich (store manager)' })],
+    ['egitim-tahsilat-fisi', createElement(TahsilatFisi, { boot: egitimGunu, musteri: 'Amina Otieno', tutar: 200_000, odeme: 'Cash', kod: null, an: AT, kalan: 0, alan: 'Brian Otieno' })],
+    [
+      'hesap-hareketleri',
+      createElement(HesapHareketleriFisi, {
+        boot: magaza,
+        musteri: 'Christabel Nyambura Wairimu-Ochieng',
+        hareketler: hesapHareketleri({ iptal: 'Account payment cancelled: Wrong customer selected at the till', satis: '#1482 adisyon', duzeltme: 'Ödeme iptali: Wrong table' }),
+        bakiye: 99_999_999,
+      }),
+    ],
   ];
   return samples.map(([name, element, kod]) => ({ name, html: renderToStaticMarkup(element), ...(kod ? { kod } : {}) }));
 }
 
-function sampleSet({ BillReceipt, StoreCopyReceipt, ZReceipt, BankEodReceipt, TestReceipt }) {
+/**
+ * Hesap hareketleri (en yeni üstte, ekrandaki gibi): borç, tahsilat, iptal edilen tahsilat ve ters kaydı, ödeme iptalinin
+ * düzeltmesi; sekiz haneli tutarlar. Notlar sunucunun kalıbıyla (Türkçe); şubenin dilinde basılır
+ */
+function hesapHareketleri({ iptal = 'Tahsilat iptali: Yanlış müşteriye yazıldı, kasada fark edildi', satis = '#4821 adisyon', duzeltme = 'Ödeme iptali: Yanlış masaya yazıldı' } = {}) {
+  const gun = 24 * 60 * 60 * 1000;
+  return [
+    { id: 'h6', kind: 'duzeltme', amount: 12_345_678, note: iptal, createdAt: AT, paymentId: 'p5' },
+    { id: 'h5', kind: 'tahsilat', amount: -12_345_678, note: null, createdAt: AT - 600_000, paymentId: 'p5' },
+    { id: 'h4', kind: 'tahsilat', amount: -9_876_543, note: null, createdAt: AT - gun, paymentId: 'p4' },
+    { id: 'h3', kind: 'duzeltme', amount: -4_500_000, note: duzeltme, createdAt: AT - 2 * gun, paymentId: 'p2' },
+    { id: 'h2', kind: 'borc', amount: 4_500_000, note: satis, createdAt: AT - 3 * gun, paymentId: 'p2' },
+    { id: 'h1', kind: 'borc', amount: 99_999_999, note: satis, createdAt: AT - 4 * gun, paymentId: 'p1' },
+  ];
+}
+
+function sampleSet({ BillReceipt, StoreCopyReceipt, ZReceipt, BankEodReceipt, TestReceipt, TahsilatFisi, HesapHareketleriFisi }) {
   const masali = boot();
   const sizeLabel = (s) => masali.settings.sizeLabels[s] ?? s;
   const samples = [
@@ -373,6 +402,21 @@ function sampleSet({ BillReceipt, StoreCopyReceipt, ZReceipt, BankEodReceipt, Te
     ['ara-rapor-x', createElement(ZReceipt, { boot: masali, date: '2026-11-30', zNo: 312, s: araRapor, closedAt: null })],
     ['banka-gun-sonu', createElement(BankEodReceipt, { boot: masali, slip: bankaGunSonu })],
     ['deneme-fisi', createElement(TestReceipt, { boot: masali, printer: 'POS-80C' })],
+    // Açık hesap tahsilatının fişi ve hesap hareketleri (Müşteriler): en uzun ad, tür ve tahsil eden; sekiz haneli tutarlar
+    [
+      'tahsilat-fisi',
+      createElement(TahsilatFisi, {
+        boot: masali,
+        musteri: 'Abdurrahman Karamustafaoğulları Yıldırımbeyazıt',
+        tutar: 12_345_678,
+        odeme: 'Multinet (yemek kartı, telefondan)',
+        kod: null,
+        an: AT,
+        kalan: 99_999_999,
+        alan: 'Mehmet Demir (müdür, akşam vardiyası)',
+      }),
+    ],
+    ['hesap-hareketleri', createElement(HesapHareketleriFisi, { boot: masali, musteri: 'Abdurrahman Karamustafaoğulları Yıldırımbeyazıt', hareketler: hesapHareketleri(), bakiye: 99_999_999 })],
   ];
   return samples.map(([name, element]) => ({ name, html: renderToStaticMarkup(element) }));
 }

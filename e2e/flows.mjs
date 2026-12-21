@@ -2424,6 +2424,83 @@ export async function runFlows(ctx) {
         }
       },
     ],
+    [
+      // Açık hesap tahsilatının fişi ve hesap hareketleri (Müşteriler): tahsilattan sonra kartın üstünde tahsilat ve "Fiş
+      // yazdır"; fiş kendiliğinden basılmaz, düğmeyle basılır. Basılan, doğrudan basmanın ekran dışı kopyasından okunur
+      // (yazıcı ucu taklit: 200). Kalan bakiye ve hareketler sunucunun kaydı. Dokunmatik tablette 44 px
+      'Müşteriler: tahsilattan sonra "Fiş yazdır" tahsilat fişini, "Yazdır" hesap hareketlerini basar; fiş kendiliğinden basılmaz',
+      () =>
+        withPage(ctx, 'tablet', 'kasa', async (page) => {
+          const boot = await api.call('kasa', 'GET', '/bootstrap');
+          const hesap = boot.paymentMethods.find((m) => m.kind === 'cari');
+          // Tahsilat penceresinin ilk türü (açık hesap ve çevrim içi dışı)
+          const tur = boot.paymentMethods.find((m) => m.kind !== 'cari' && m.kind !== 'online').name;
+          const ad = `Fiş Deneme ${Date.now().toString(36).slice(-5)}`;
+          const musteri = await api.call('mudur', 'POST', '/customers', { name: ad });
+          const satis = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+          const dolu = await api.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: simple.id, qty: 3 }] });
+          await api.call('kasa', 'POST', `/orders/${satis.id}/payments`, { methodId: hesap.id, amount: dolu.total, customerId: musteri.id });
+          const para = (k) => new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(k / 100);
+          const yazici = [];
+          await page.route('**/api/kasa/fis', async (route) => {
+            yazici.push(route.request().postDataJSON());
+            await route.fulfill({ json: { ok: true } });
+          });
+          await go(ctx, page, '/musteriler');
+          await page.evaluate(() => {
+            window.__fisler = [];
+            new MutationObserver((kayitlar) => {
+              for (const el of kayitlar.flatMap((k) => [...k.addedNodes])) {
+                if (el instanceof HTMLElement && el.matches('.rc-raster, .print-area')) window.__fisler.push({ lang: el.lang, metin: el.innerText || el.textContent });
+              }
+            }).observe(document.body, { childList: true, subtree: true });
+          });
+          const fisler = () => page.evaluate(() => window.__fisler);
+          const bekle = async (n, what) => {
+            for (let i = 0; i < 80 && (await fisler()).length < n; i++) await page.waitForTimeout(100);
+            assert((await fisler()).length >= n, what);
+          };
+          await page.getByRole('searchbox', { name: 'Müşteri ara' }).fill(ad);
+          await page.getByRole('button', { name: new RegExp(`^${ad}`) }).first().click({ timeout: 8000 });
+          await page.getByRole('button', { name: 'Tahsilat al', exact: true }).click({ timeout: 8000 });
+          const pencere = page.getByRole('dialog', { name: 'Açık hesap tahsilatı' });
+          await pencere.waitFor();
+          // Bir kısmı tahsil edilir: kalan bakiye fişte
+          await pencere.getByRole('textbox', { name: /^Tutar/ }).fill('10');
+          await pencere.getByRole('button', { name: '₺10,00 tahsil et', exact: true }).click();
+          await pencere.waitFor({ state: 'hidden', timeout: 8000 });
+          const dugme = page.getByRole('button', { name: 'Fiş yazdır', exact: true });
+          await dugme.waitFor({ timeout: 8000 });
+          const kart = await api.call('kasa', 'GET', `/customers/${musteri.id}`);
+          const kalan = kart.customer.balance;
+          assert(kalan === dolu.total - 1000, `bakiye ${kalan}, beklenen ${dolu.total - 1000}`);
+          await page.getByText(`₺10,00 · ${tur} · kalan bakiye ₺${para(kalan)}`, { exact: true }).waitFor({ timeout: 5000 });
+          // Kendiliğinden basılmaz
+          await page.waitForTimeout(800);
+          assert((await fisler()).length === 0 && yazici.length === 0, 'tahsilattan sonra fiş kendiliğinden basıldı');
+          await settle(page);
+          const small = await smallTargets(page);
+          assert(!small.length, `44 px altı: ${small.join(', ')}`);
+          await page.screenshot({ path: `${ROOT}/e2e/out/tablet-kasa-musteriler-tahsilat-fisi.png` });
+
+          await dugme.click();
+          await bekle(1, 'tahsilat fişi basılmadı');
+          const [fis] = await fisler();
+          const olmali = ['TAHSİLAT FİŞİ', `Müşteri ${ad}`, 'Tahsil eden', 'ALINAN', '10,00 TL', tur, 'Kalan bakiye', `${para(kalan)} TL`, 'BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR'];
+          const eksik = olmali.filter((x) => !fis.metin.includes(x));
+          assert(fis.lang === 'tr' && !eksik.length, `tahsilat fişi: eksik ${eksik.join(', ')}; dil ${fis.lang}: ${fis.metin.slice(0, 300)}`);
+          assert(!/ref |₺/.test(fis.metin), `tahsilat fişinde işlem kodu ya da ₺: ${fis.metin.slice(0, 300)}`);
+          await page.waitForTimeout(400);
+          assert(yazici.length === 1 && yazici[0].width === 576, `yazıcıya giden: ${yazici.length}`);
+
+          await page.getByRole('button', { name: 'Hesap hareketlerini yazdır', exact: true }).click();
+          await bekle(2, 'hesap hareketleri basılmadı');
+          const dokum = (await fisler())[1].metin;
+          const olmali2 = ['HESAP HAREKETLERİ', `Müşteri ${ad}`, 'Son 2 hareket', 'Tahsilat', '-10,00', `#${satis.no} adisyon`, `+${para(dolu.total)}`, 'BAKİYE', `${para(kalan)} TL`, 'BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR'];
+          const eksik2 = olmali2.filter((x) => !dokum.includes(x));
+          assert(!eksik2.length, `hesap hareketleri: eksik ${eksik2.join(', ')}: ${dokum.slice(0, 400)}`);
+        }),
+    ],
   ];
 
   const results = [];
