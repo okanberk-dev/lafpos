@@ -31,6 +31,7 @@ import { NOT, type SekmeProps } from './ortak';
 import { RollerSekmesi } from './RollerSekmesi';
 import {
   bekleyenHaritasi,
+  duyuruCevirisi,
   gecerliDurum,
   genelNeden,
   gorulmeMetni,
@@ -45,6 +46,7 @@ import {
   sekmeSec,
   secenekGruplari,
   siraMetni,
+  sonucDuyurusu,
   urunSatirlari,
   uygulananHaritasi,
 } from './yardimci';
@@ -159,15 +161,12 @@ export default function KontrolPage() {
       const g = gecmis?.find((x) => x.id === id);
       if (!g) continue;
       sonucuBeklenen.current.delete(id);
-      if (g.durum === 'reddedildi') {
-        retler.push(id);
-        const metin = `${t('kontrol.sonuc.reddedildi', { ozet: g.ozet })}${g.mesaj ? `. ${g.mesaj}` : ''}`;
-        metinler.push(metin);
-        toast.err(metin);
-      } else if (g.durum === 'uygulandi') {
-        metinler.push(t('kontrol.sonuc.uygulandi', { ozet: g.ozet }));
-        toast.ok(t('kontrol.sonuc.kasadaUygulandi', { ozet: g.ozet }));
-      }
+      // Hesap sekmelerinin ve Sürüm kartının işlemi Türkçe duyurulur (ekranı gibi; sonucDuyurusu)
+      const sonuc = sonucDuyurusu(g, t);
+      if (!sonuc) continue;
+      if (sonuc.ton === 'err') retler.push(id);
+      metinler.push(sonuc.duyuru);
+      (sonuc.ton === 'err' ? toast.err : toast.ok)(sonuc.bildirim);
     }
     if (retler.length) setYeniRet((x) => [...x, ...retler]);
     if (metinler.length) setDuyuru(metinler.join('. '));
@@ -184,9 +183,11 @@ export default function KontrolPage() {
   const hizli = hizliKomutVar(durum);
   // Geçmiş'in "Önceki fiyata dön"ü (K1): Menü sekmesine geçilir, fiyat penceresi önceki fiyatla açılır
   const [dolgu, setDolgu] = useState<KontrolFiyatIzi | null>(null);
-  // Duyurular ekranın dilinde; hesap sekmeleri (Ekip, Roller) Türkçe duyurur (`gonderTr`)
+  // Duyurular ekranın dilinde; hesap sekmeleri (Ekip, Roller) ve asistan Türkçe duyurur (`gonderTr`), Kasa sekmesindeki
+  // Türkçe Sürüm kartının işlemi de (türüne göre, duyuruCevirisi)
   const gonderIle = useCallback(
-    (tt: typeof t) => async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
+    (ekranT: typeof t) => async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
+      const tt = duyuruCevirisi(istek.tur, ekranT);
       // Komut panelin gösterdiği kasaya: seçim o arada değiştiyse bulut reddeder (hedef_uyusmuyor), başka kasaya gitmez
       // Ürün komutu seçili kasanın vergi görüntüsüyle (KS23; Türkiye kasasında yok: bugünkü doğrulama)
       const r = await komutGonder({ ...istek, ...(hedef ? { hedef } : {}) }, undefined, kontrolVergisiOku(durum?.vergi));

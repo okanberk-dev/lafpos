@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image as ImageIcon, PackageSearch, Pencil, Percent } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type KontrolFiyatIzi, type KontrolGecmisi, kontrolVergisiOku, type UrunDuzenle, type UrunGorsel } from '@shared/kontrol';
-import { tlCompact, tlShort } from '@shared/money';
+import { paraAyari, tlCompact, tlShort } from '@shared/money';
 import {
   duzenleyiciOf,
   GECIS_YOKLAMA_MS,
@@ -178,7 +178,7 @@ export function MenuSekmesi({
     const d = duzenleyiciOf(u);
     if (d === 'kasa') return { d, satir: null, neden: kasaUrunu.has(u.id) ? yerelNeden : t('kontrol.menu.buradaDegismez'), ozel: null };
     const kalem = menu?.ok ? panelKalemiBul(u, menu.kalemler) : null;
-    const satir: FiyatSatiri | null = kalem ? fiyatSatiri(u, kalem, kasaAcik, now, undefined, dil) : null;
+    const satir: FiyatSatiri | null = kalem ? fiyatSatiri(u, kalem, kasaAcik, now, paraAyari(), dil) : null;
     // Ürüne özgü neden satırda yazılır; panel yolunun genel nedeni listenin üstünde bir kez
     const ozel = fiyatNedeni ? null : !kalem ? t('kontrol.menu.karsiligiYokSube') : kalem.can !== true ? kalem.can : null;
     return { d, satir, neden: fiyatNedeni ?? ozel, ozel };

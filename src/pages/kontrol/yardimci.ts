@@ -1,6 +1,7 @@
 import {
   durumGecerli,
   type GecmisDurumu,
+  type GecmisTuru,
   GUN_SONU_OMRU_MS,
   IKIZ_DUZELTME_YALNIZ_SAHIP,
   IKIZ_OTO_YALNIZ_SAHIP,
@@ -924,6 +925,30 @@ export function siraMetni(tur: KomutTuru, cevrimici: boolean, hizli = false, t: 
   if (tur === 'menu.panel') return { ton: 'warn', metin: t('kontrol.sira.menu', { dk }) };
   if (tur === 'menu.ikiz') return { ton: 'warn', metin: t('kontrol.sira.ikiz', { dk }) };
   return { ton: 'warn', metin: t('kontrol.sira.cevrimdisi', { saat: KOMUT_OMRU_MS / 3_600_000 }) };
+}
+
+/**
+ * Bilerek Türkçe ekranların komutları (S-08): hesap sekmeleri (Ekip: personel, Roller: rol yetkileri) ve Kasa sekmesindeki
+ * Sürüm kartı (KS34). Sıraya girişleri ve kasadaki sonuçları, ekranları gibi, seçili şubenin dilinden bağımsız Türkçe
+ * duyurulur; öteki işlemler ekranın (şubenin) dilinde
+ */
+export const TURKCE_DUYURULAN: ReadonlySet<GecmisTuru> = new Set<GecmisTuru>(['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'surum.donus', 'surum.sabit']);
+
+/** İşlemin duyurusunun çevirisi: bilerek Türkçe ekranın komutu Türkçe, öteki ekranın dilinde */
+export const duyuruCevirisi = (tur: GecmisTuru, t: Ceviri): Ceviri => (TURKCE_DUYURULAN.has(tur) ? TR : t);
+
+/**
+ * Kuyruktan düşen işlemin kasadaki sonucu: bildirim ve ekran okuyucunun duyurusu (iptal ve sonucu bilinmeyen sessiz).
+ * Komut özeti ve kasanın ret iletisi sunucunun yazdığı metindir, olduğu gibi
+ */
+export function sonucDuyurusu(g: Pick<KontrolGecmisi, 'tur' | 'durum' | 'ozet' | 'mesaj'>, t: Ceviri = TR): { ton: 'ok' | 'err'; bildirim: string; duyuru: string } | null {
+  const d = duyuruCevirisi(g.tur, t);
+  if (g.durum === 'reddedildi') {
+    const metin = `${d('kontrol.sonuc.reddedildi', { ozet: g.ozet })}${g.mesaj ? `. ${g.mesaj}` : ''}`;
+    return { ton: 'err', bildirim: metin, duyuru: metin };
+  }
+  if (g.durum === 'uygulandi') return { ton: 'ok', bildirim: d('kontrol.sonuc.kasadaUygulandi', { ozet: g.ozet }), duyuru: d('kontrol.sonuc.uygulandi', { ozet: g.ozet }) };
+  return null;
 }
 
 /** Son görülme: "az önce", "12 dk önce", "3 sa önce", bir günden eskisi tarih ve saat */

@@ -31,7 +31,7 @@ vi.mock('@/components/ui/Modal', () => ({
 
 const AN = Date.parse('2026-12-14T21:40:00+03:00');
 /** Panelin kasa sürümü: dosya bu sürümle üretildi; örnek görünümün varsayılanı (`DEMO_SURUM`) her sürümde değişir */
-const KASA_SURUMU = '0.79.0';
+const KASA_SURUMU: string = '0.79.0';
 const DK = 60_000;
 const yukle = async <T,>(yol: string) => (await import(/* @vite-ignore */ yol)) as T;
 type Props = Record<string, unknown>;
@@ -75,15 +75,26 @@ function panel(cesit: string): KontrolPaneli {
       return { ...cevrimici, durum: { ...cevrimici.durum!, v: 99 } } as KontrolPaneli;
     case 'cevrimdisi':
       return { ...p, surum: SURUM as unknown as KontrolPaneli['surum'] };
+    case 'fiyatIzi':
+      // Geçmiş'te hemen geçerli panel fiyatı yazımı: "Önceki fiyata dön" düğmesinin ipucu önceki fiyatı yazar
+      return {
+        ...cevrimici,
+        gecmis: [
+          { id: 'k_fiyat', tur: 'fiyat.panel', ozet: 'Fiyat: Latte', kim: 'sahip@ornek.example', at: AN - 5 * DK, durum: 'uygulandi', mesaj: null, bitti: AN - 5 * DK, fiyat: { sube: 'tuzla', item: { id: '184' }, ad: 'Latte', onceki: { priceMinor: 30_000, priceMinorL: 0 }, sonraki: { priceMinor: 35_000, priceMinorL: 0 }, hemen: true } },
+          ...cevrimici.gecmis,
+        ],
+      } as KontrolPaneli;
     default:
       throw new Error(cesit);
   }
 }
 
-function sorgular(p: KontrolPaneli, boot: Record<string, unknown>, coklu: boolean) {
+function sorgular(p: KontrolPaneli, boot: Record<string, unknown>, coklu: boolean, menuYaniti?: KontrolMenuPaneli) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, enabled: false } } });
   qc.setQueryData(['bootstrap'], boot);
   qc.setQueryData(['kontrol', 'durum'], p);
+  // Menü sekmesinin panel fiyatları (kontrolMenuSorgusu: kurulum, panelin şubesi, dükkân)
+  if (menuYaniti) qc.setQueryData(['kontrol', 'menu', p.kurulum ?? '', '', ''], menuYaniti);
   if (coklu)
     qc.setQueryData(['uzaktan', 'dukkanlar'], [
       { id: 'kasa-tuzla', ad: 'Tuzla', at: AN },
@@ -97,10 +108,10 @@ let pencereler: Record<string, Bilesen>;
 let islemNedeni: typeof yardimci.islemNedeni;
 let genelNeden: typeof yardimci.genelNeden;
 
-async function sayfa(sekme: string, cesit: string, o: { profil?: SubeProfili; coklu?: boolean; boot?: Record<string, unknown> } = {}) {
+async function sayfa(sekme: string, cesit: string, o: { profil?: SubeProfili; coklu?: boolean; boot?: Record<string, unknown>; menu?: KontrolMenuPaneli } = {}) {
   const p = panel(cesit);
-  const boot = o.profil ? { ...(o.boot ?? BOOT), profil: o.profil } : BOOT;
-  const qc = sorgular(p, boot, !!o.coklu);
+  const boot = o.profil ? { ...(o.boot ?? BOOT), profil: o.profil } : (o.boot ?? BOOT);
+  const qc = sorgular(p, boot, !!o.coklu, o.menu);
   const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(MemoryRouter, { initialEntries: [`/uzaktan-yonetim?sekme=${sekme}`] }, createElement(KontrolPage))));
   qc.clear();
   return html;
@@ -236,6 +247,10 @@ describe('Türkçe aynılık (çevirmeden önceki kodla bayt bayt)', () => {
 const KE_MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod'] } as unknown as SubeProfili;
 const KE_VERGI = { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] };
 const TR_HARF = /[çğıöşüÇĞİÖŞÜ]/;
+const NB = '\u00a0';
+/** Panelden gelen ürün (panelin r184 kalemi): panelde fiyat kasadakinden farklı, yarına bekleyen fiyat var */
+const PANEL_URUNU = { ...(BOOT.products as Record<string, unknown>[]).find((x) => x.name === 'Latte')!, siteMenuId: null, extSource: 'panel', extId: 'r184' };
+const PANEL_KALEMI = kalem({ fiyat: { priceMinor: 30_000, priceMinorL: 32_000 }, bekleyen: [{ effectiveFrom: '2026-12-15T02:00:00Z', priceMinor: 35_000, priceMinorL: 37_000, kim: 'Örnek' }] as never });
 /** Kenya mağazasının açılış verisi: siteye bağlı değil (site kapısı kafede ve Türkiye'de), menü panelden */
 const KE_BOOT = { ...BOOT, integrations: { ...(BOOT.integrations as Record<string, unknown>), laffogatoUrl: null, menuKipi: 'panel', anaSube: false } };
 
@@ -329,6 +344,25 @@ describe('İngilizce: Kenya mağazası seçiliyken Uzaktan yönetim şubenin dil
     }
   });
 
+  it('Menü listesinin panel fiyat cümleleri ve Geçmiş’in önceki fiyatı şubenin parasıyla: şilinli mağazada ₺ yok', async () => {
+    const { paraAyarla } = await yukle<typeof import('../shared/money')>('../shared/money');
+    ingilizce(true);
+    paraAyarla(KE_MAGAZA);
+    try {
+      const html = await sayfa('menu', 'cevrimici', { profil: KE_MAGAZA, boot: { ...KE_BOOT, products: [PANEL_URUNU] }, menu: menu([PANEL_KALEMI]) });
+      const metin = metinleri(html);
+      expect(metin).toContain(`In the panel now M KES${NB}300 · L KES${NB}320`);
+      expect(metin).toContain(`Waiting in the panel M KES${NB}350 · L KES${NB}370 (from`);
+      expect(html).not.toContain('₺');
+      const gecmis = await sayfa('gecmis', 'fiyatIzi', { profil: KE_MAGAZA, boot: KE_BOOT });
+      expect(gecmis).toContain(`title="Pencere KES${NB}300 ile açılır; gönderince yeni bir yazım olur"`);
+      expect(gecmis).not.toContain('₺');
+    } finally {
+      paraAyarla(null);
+      ingilizce(false);
+    }
+  });
+
   it('hesap sekmeleri (Ekip, Roller, Erişim, Geçmiş, Hesabım) İngilizce şubede de Türkçe kalır', async () => {
     ingilizce(true);
     try {
@@ -342,6 +376,79 @@ describe('İngilizce: Kenya mağazası seçiliyken Uzaktan yönetim şubenin dil
     } finally {
       ingilizce(false);
     }
+  });
+});
+
+describe('Türkiye kasasında fiyat cümleleri bugünkü yazımla (para biçimi verilse de)', () => {
+  it('Menü listesinin satırı ve Geçmiş’in ipucu para verilmeyen eski çağrının metniyle aynı', async () => {
+    const { paraAyarla, paraBicimi } = await yukle<typeof import('../shared/money')>('../shared/money');
+    const { fiyatSatiri } = await yukle<typeof import('../shared/panel-fiyat')>('../shared/panel-fiyat');
+    // Saf: Türk lirasının her biçimi (profilsiz kafe, Türkiye mağazası) para verilmemiş çağrıyla aynı
+    const kalemler = [
+      PANEL_KALEMI,
+      kalem({}),
+      kalem({ tekBoy: true, fiyat: { priceMinor: 12_050, priceMinorL: 0 }, bekleyen: [{ effectiveFrom: '2026-12-15T02:00:00Z', priceMinor: 12_500, priceMinorL: 0, kim: 'x' }] as never }),
+      kalem({ bekleyen: [{ effectiveFrom: '2026-12-15T02:00:00Z', priceMinor: null, priceMinorL: 0, kim: 'x' }] as never }),
+      kalem({ bekleyen: [{ effectiveFrom: '2026-12-15T02:00:00Z', priceMinor: 20_000, priceMinorL: 0, kim: 'x' }] as never }),
+    ];
+    for (const para of [paraBicimi(null), paraBicimi(TR_MAGAZA)])
+      for (const k of kalemler)
+        for (const acik of [true, false]) {
+          const kasa = { fiyat: 19_500, fiyatL: k.tekBoy ? null : 21_000 };
+          expect(fiyatSatiri(kasa, k, acik, AN, para, 'tr')).toEqual(fiyatSatiri(kasa, k, acik, AN, undefined, 'tr'));
+        }
+    // Çizim: Tuzla (profilsiz) ve Türkiye mağazası; satırda "₺" ile bugünkü cümle
+    const eski = fiyatSatiri({ fiyat: 19_500, fiyatL: 21_000 }, PANEL_KALEMI, true, AN, undefined, 'tr');
+    expect(eski.paneldeSimdi).toBe('Panelde şu an M 300 ₺ · L 320 ₺');
+    for (const profil of [undefined, TR_MAGAZA]) {
+      paraAyarla(profil ?? null);
+      try {
+        const metin = metinleri(await sayfa('menu', 'cevrimici', { profil, boot: { ...BOOT, products: [PANEL_URUNU] }, menu: menu([PANEL_KALEMI]) }));
+        for (const x of [eski.paneldeSimdi, eski.bekleyen, eski.durum]) expect(metin).toContain(x);
+        const gecmis = await sayfa('gecmis', 'fiyatIzi', { profil });
+        expect(gecmis).toContain('title="Pencere 300 ₺ ile açılır; gönderince yeni bir yazım olur"');
+      } finally {
+        paraAyarla(null);
+      }
+    }
+  });
+});
+
+describe('İşlemin duyurusu: bilerek Türkçe ekranın işlemi Türkçe, mağaza işlemi şubenin dilinde', () => {
+  it('hesap sekmelerinin ve Sürüm kartının işlemi İngilizce şubede de Türkçe duyurulur; öteki şubenin dilinde', async () => {
+    const { cevir } = await import('@shared/dil');
+    const { KOMUT_TURLERI } = await import('@shared/kontrol');
+    const y = await yukle<typeof yardimci>('../src/pages/kontrol/yardimci');
+    const enT: yardimci.Ceviri = (k, d) => cevir('en', k, d);
+    const trT: yardimci.Ceviri = (k, d) => cevir('tr', k, d);
+    expect([...y.TURKCE_DUYURULAN].sort()).toEqual(['personel.duzenle', 'personel.ekle', 'personel.pin', 'rol.yetki', 'surum.donus', 'surum.sabit']);
+    for (const tur of KOMUT_TURLERI) {
+      const sira = y.siraMetni(tur, true, false, y.duyuruCevirisi(tur, enT)).metin;
+      expect(sira, tur).toBe(y.TURKCE_DUYURULAN.has(tur) ? 'Sıraya alındı; kasa en geç 5 dakikada uygular' : 'Queued; the till applies it within 5 minutes');
+      // Türkçe ekranda bugünkü metin, türü ne olursa olsun
+      expect(y.siraMetni(tur, false, false, y.duyuruCevirisi(tur, trT))).toEqual(y.siraMetni(tur, false));
+    }
+    // Sürüm kartı (Türkçe onaydan sonra): kasa çevrimdışıyken de Türkçe
+    expect(y.siraMetni('surum.sabit', false, false, y.duyuruCevirisi('surum.sabit', enT)).metin).toMatch(/^Sıraya alındı\. Kasa şu an çevrimdışı: sürüm seçimi/);
+
+    // Kasadaki sonuç: komut özeti ve ret iletisi sunucunun metni, olduğu gibi
+    const g = (tur: string, durum: string, ozet: string, mesaj: string | null = null) => ({ tur, durum, ozet, mesaj }) as Parameters<typeof y.sonucDuyurusu>[0];
+    expect(y.sonucDuyurusu(g('personel.pin', 'uygulandi', 'PIN değiştir: Ayşe Şahin'), enT)).toEqual({ ton: 'ok', bildirim: 'Kasada uygulandı: PIN değiştir: Ayşe Şahin', duyuru: 'Uygulandı: PIN değiştir: Ayşe Şahin' });
+    expect(y.sonucDuyurusu(g('surum.sabit', 'reddedildi', 'Sürüm: 0.79.0', 'Kasada gün açık'), enT)).toEqual({ ton: 'err', bildirim: 'Reddedildi: Sürüm: 0.79.0. Kasada gün açık', duyuru: 'Reddedildi: Sürüm: 0.79.0. Kasada gün açık' });
+    expect(y.sonucDuyurusu(g('urun.satis', 'uygulandi', 'Tükendi: Kikoy'), enT)).toEqual({ ton: 'ok', bildirim: 'Applied on the till: Tükendi: Kikoy', duyuru: 'Applied: Tükendi: Kikoy' });
+    expect(y.sonucDuyurusu(g('gun.sonu', 'reddedildi', 'Gün sonu', 'Açık adisyon var'), enT)).toEqual({ ton: 'err', bildirim: 'Refused: Gün sonu. Açık adisyon var', duyuru: 'Refused: Gün sonu. Açık adisyon var' });
+    for (const durum of ['iptal', 'bekliyor']) expect(y.sonucDuyurusu(g('urun.satis', durum, 'Tükendi: Kikoy'), enT)).toBeNull();
+    // Türkçe ekranda bugünkü metin (önceki kodun kurduğu cümle)
+    for (const tur of [...KOMUT_TURLERI, 'fiyat.panel', 'kasa.panel']) {
+      expect(y.sonucDuyurusu(g(tur, 'uygulandi', 'Özet'), trT)).toEqual({ ton: 'ok', bildirim: 'Kasada uygulandı: Özet', duyuru: 'Uygulandı: Özet' });
+      expect(y.sonucDuyurusu(g(tur, 'reddedildi', 'Özet', null), trT)).toEqual({ ton: 'err', bildirim: 'Reddedildi: Özet', duyuru: 'Reddedildi: Özet' });
+    }
+    // Sayfa sıraya girişi ve sonucu bu iki yardımcıyla duyurur (Sürüm kartı sayfanın `gonder`'ini alır)
+    const kaynak = readFileSync(new URL('../src/pages/kontrol/KontrolPage.tsx', import.meta.url), 'utf8');
+    expect(kaynak).toContain('const tt = duyuruCevirisi(istek.tur, ekranT);');
+    expect(kaynak).toContain('siraMetni(istek.tur, kasaCevrimici(panelKasa?.sonGorulme, Date.now()), hizli, tt)');
+    expect(kaynak).toContain('const sonuc = sonucDuyurusu(g, t);');
+    expect(kaynak).not.toContain("t('kontrol.sonuc.");
   });
 });
 
@@ -398,7 +505,9 @@ describe('Uzaktan yönetimin sözlüğü', () => {
     expect(remoteTitle(true, true, null, enT)).toBe('Tümü · AsilPOS Uzaktan');
     expect(remoteTitle(true, false, sube, trT)).toBe('Westlands · AsilPOS Uzaktan');
     expect(remoteTitle(true, false, null, trT)).toBe('Şube · AsilPOS Uzaktan');
-    expect(remoteTitle(true, false, sube, enT)).toBe('Westlands · AsilPOS Remote');
+    expect(remoteTitle(true, false, sube, enT)).toBe('Westlands · AsilPOS Uzaktan');
+    // Ürünün adı çevrilmez: İngilizcede de her yerde "AsilPOS Uzaktan" (sekme başlığı, Tümü, bağlantı ve iki adım metinleri)
+    expect(Object.entries(en).filter(([, v]) => /AsilPOS Remote/.test(v))).toEqual([]);
     expect(remoteTitle(false, false, sube, enT)).toBeNull();
     expect(tr['uzaktan.acilis.kurulum']).toBe('Kafeye bağlanılıyor');
     expect(tr['uzaktan.acilis.veri']).toBe('Kafenin son durumu alınıyor');

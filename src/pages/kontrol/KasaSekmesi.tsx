@@ -148,7 +148,8 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
   return (
     <>
     {/* Sürüm (GERİ1): Merkez'in dükkân penceresiyle aynı bileşen, aynı metinler ve denetimler; Merkez gibi Türkçe
-        (S-08 2. dilim: kart SabitDil'le Türkçe çizilir, nedenleri de Türkçe) */}
+        (S-08 2. dilim: kart SabitDil'le Türkçe çizilir, nedenleri de Türkçe; sıraya giriş ve sonuç duyurusu da Türkçe,
+        KontrolPage'in `gonder`'i işlemin türüne bakar: yardimci.ts duyuruCevirisi) */}
     <SurumBolumu kap="kart" panel={panel} neden={(tur) => islemNedeni(panel, tur)} genel={genelNeden(panel)} gonder={gonder} dukkan={dukkan} />
     <Card
       title={t('kontrol.gunSonu.baslik')}
