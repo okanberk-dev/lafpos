@@ -9,14 +9,17 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 21 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni ve S-08'in 1. ve 2. dilimi ana dalda,
-0.84.0; GitHub Actions kilitli, CI yerelde).
+Son güncelleme: 22 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni, S-08'in 1. ve 2. dilimi ve mağazanın sade
+fişi ana dalda, 0.87.0; GitHub Actions kilitli, CI yerelde).
 
-## 0. Şu anki durum (21 Aralık 2026)
+## 0. Şu anki durum (22 Aralık 2026)
 
-- **Main ve kanal:** 0.84.0 (21 Aralık 2026, #422'nin squash'ı; sahibin 21 Aralık "her şeyi maine gönder" sözüyle);
-  güncelleme kanalı birleştirmeden sonra 0.84.0'ı vermeli: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. Bu squash
-  #418 … #422'yi getirdi: Uzaktan'ın mağaza ekranları seçili şubenin dilinde (S-08 2. dilim, 0.81.0), kasa kalanları
+- **Main ve kanal:** 0.87.0 (22 Aralık 2026, `magaza-fisi-sade`'nin squash'ı; sahibin "bitenleri maine gönder" sözüyle);
+  güncelleme kanalı birleştirmeden sonra 0.87.0'ı vermeli: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. Bu squash
+  şunları getirdi: Müşteriler'de borcu olanlar sekmesi ve toplam açık hesap (#423, 0.85.0), vite 6.4.6 ve semver güvenlik
+  yamaları (#424), açık hesap tahsilatında tahsilat fişi ve hesap hareketleri dökümü (#425, 0.86.0), Kenya mağazasının
+  isteğiyle sade fiş (KDV dökümü ve işyeri nüshası kapalı, sağda 4 mm pay; ikisi de ayar) ve uzun müşteri adında taşmayan
+  Kapanan kartları (0.87.0). Önceki squash (#422, 0.84.0) #418 … #422'yi getirdi: Uzaktan'ın mağaza ekranları seçili şubenin dilinde (S-08 2. dilim, 0.81.0), kasa kalanları
   belgesi (#419, yalnız belge), denetim kaydında gün seçimi, daha eski kayıtlar ve CSV (en çok 92 gün; 0.82.0), kapanan
   adisyonlarda günler arası (rapor yetkisiyle en çok 31 gün) ve tutarla arama (0.83.0), mağaza stokunda biten, eksi ve az
   kalan süzgeci ve maliyetsiz CSV (0.84.0). Ara PR'lar (#418 … #421) notla kapandı, dalları uzakta duruyor. Önceki ana
@@ -25,15 +28,12 @@ Son güncelleme: 21 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune 
   kafeler yeni sürümü gün kapalıyken kendiliğinden kurar. İki şubenin kasası Merkez'de "Otomatik"; Tuzla ve Marina ayrı
   denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki karo DK2'den (#410,
   yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
-- **Dalda bekleyen:** `borclu-musteriler` (Müşteriler'de borcu olanlar süzgeci ve toplam açık hesap; 0.85.0; ana dalın
-  üstünde, bağımsız incelemenin bulgusu düzeltildi) ve onun üstünde `kasa-bagimlilik-guvenlik` (GitHub Dependabot: vite
-  kritik, geliştirme sunucusu; semver orta, ReDoS; sürüm artmaz), onun üstünde `tahsilat-fisi-ve-ekstre` (açık hesap
-  tahsilatından sonra tahsilat fişi ve hesap hareketleri dökümü; 0.86.0), onun üstünde `magaza-fisi-sade` (Kenya mağazasının
-  21 Aralık 2026 isteği: fişte KDV dökümü ve işyeri nüshası yok, sağda 4 mm pay; uzun müşteri adında Kapanan kartları;
-  0.87.0). Sonraki toplu birleştirmede tek squash'la girer.
+- **Dalda bekleyen:** `mc-acilis-kasa` (mağazada İngilizce gün sonu metni, müşteri ekranında işletmenin adı; 0.88.0), `magaza-ic-depo` (mağazada iç depolar) ve
+  `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde). Sonra kasada okuyucuyla sayım ve stok çıkışı (KP-55b/c; S-06
+  kararı: ayrı cihaz yok, kasanın kendi okuyucusu), kalan mağaza dilimleri ve kişiye bağlı dil.
+- **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
-  panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır. S-08'in 3. dilimi: dışa aktarılan
-  listelerin (CSV) sütun adları şubenin dilinde (bugün çoğu bilerek Türkçe; yeni denetim ve stok CSV'leri şubenin dilinde).
+  panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.
 - **Birleştirme (sahibin 20 Aralık sözü):** ana dala parça parça alınmaz (Vercel'de derleme kotası); dallar zincirde
   bekler, haftalık sınır biterken (ya da sahip "maine gönder" deyince) depo başına tek birleştirme: kasada zincirin ucu tek squash ve `--match-head-commit`.
   Ana oturum yapar. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın
