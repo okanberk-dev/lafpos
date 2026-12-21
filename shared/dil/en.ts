@@ -1092,7 +1092,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   // Açık hesap tahsilatının fişi ve hesap hareketleri (Müşteriler; elle basılır). Alt yazı `fis.alt` (müşavir teyidine açık)
   'fis.tahsilat.baslik': 'PAYMENT RECEIPT',
   'fis.tahsilat.alan': 'Received by: {ad}',
-  'fis.tahsilat.kalan': 'Balance remaining',
+  'fis.tahsilat.kalan': 'Balance due',
   'fis.hesap.baslik': 'ACCOUNT STATEMENT',
   'fis.hesap.son': 'Last {sayi} entries',
   'fis.hesap.sonTek': 'Last {sayi} entry',
@@ -2710,7 +2710,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'musteriler.tahsilat.tutar': 'Amount ({simge})',
   'musteriler.tahsilat.tutarGirin': 'Enter the amount',
   'musteriler.tahsilat.alindi': 'Payment taken',
-  'musteriler.tahsilat.sonuc': '{tutar} · {tur} · balance remaining {kalan}',
+  'musteriler.tahsilat.sonuc': '{tutar} · {tur} · balance due {kalan}',
   'musteriler.tahsilat.fisYazdir': 'Print receipt',
   'musteriler.hareketler.yazdir': 'Print',
   'musteriler.hareketler.yazdirAdi': 'Print account activity',

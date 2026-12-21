@@ -2428,6 +2428,7 @@ export async function runFlows(ctx) {
       // Açık hesap tahsilatının fişi ve hesap hareketleri (Müşteriler): tahsilattan sonra kartın üstünde tahsilat ve "Fiş
       // yazdır"; fiş kendiliğinden basılmaz, düğmeyle basılır. Basılan, doğrudan basmanın ekran dışı kopyasından okunur
       // (yazıcı ucu taklit: 200). Kalan bakiye ve hareketler sunucunun kaydı. Dokunmatik tablette 44 px
+      // Kâğıttaki ara başlık büyük harfle (rc-caption): "SON 2 HAREKET"
       'Müşteriler: tahsilattan sonra "Fiş yazdır" tahsilat fişini, "Yazdır" hesap hareketlerini basar; fiş kendiliğinden basılmaz',
       () =>
         withPage(ctx, 'tablet', 'kasa', async (page) => {
@@ -2496,7 +2497,7 @@ export async function runFlows(ctx) {
           await page.getByRole('button', { name: 'Hesap hareketlerini yazdır', exact: true }).click();
           await bekle(2, 'hesap hareketleri basılmadı');
           const dokum = (await fisler())[1].metin;
-          const olmali2 = ['HESAP HAREKETLERİ', `Müşteri ${ad}`, 'Son 2 hareket', 'Tahsilat', '-10,00', `#${satis.no} adisyon`, `+${para(dolu.total)}`, 'BAKİYE', `${para(kalan)} TL`, 'BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR'];
+          const olmali2 = ['HESAP HAREKETLERİ', `Müşteri ${ad}`, 'SON 2 HAREKET', 'Tahsilat', '-10,00', `#${satis.no} adisyon`, `+${para(dolu.total)}`, 'BAKİYE', `${para(kalan)} TL`, 'BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR'];
           const eksik2 = olmali2.filter((x) => !dokum.includes(x));
           assert(!eksik2.length, `hesap hareketleri: eksik ${eksik2.join(', ')}: ${dokum.slice(0, 400)}`);
         }),

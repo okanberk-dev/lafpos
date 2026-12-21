@@ -173,10 +173,10 @@ describe('tahsilat fişi', () => {
     const f = await fisler('tr');
     const kodlu = f['ke-tahsilat-kodlu']!;
     expect(metni(kodlu)).toBe(
-      ' | Casa Linen & Home | Bedding · Kitchen · Fragrance | Limuru Road, Gigiri, Nairobi | Tel +254 700 000 000 | Branch: Village Market · VMK | PAYMENT RECEIPT | Date | 15/12/2026, 18:30 | Customer: Amina Otieno | Received by: Brian Otieno | RECEIVED | KES 200 | M-Pesa | 200 | M-Pesa ref SLK4H7Q2XY | Balance remaining | KES 1,000 | THIS IS NOT A TAX INVOICE | ',
+      ' | Casa Linen & Home | Bedding · Kitchen · Fragrance | Limuru Road, Gigiri, Nairobi | Tel +254 700 000 000 | Branch: Village Market · VMK | PAYMENT RECEIPT | Date | 15/12/2026, 18:30 | Customer: Amina Otieno | Received by: Brian Otieno | RECEIVED | KES 200 | M-Pesa | 200 | M-Pesa ref SLK4H7Q2XY | Balance due | KES 1,000 | THIS IS NOT A TAX INVOICE | ',
     );
     const kodsuz = metni(f['ke-tahsilat-kodsuz']!);
-    expect(kodsuz).toContain('| RECEIVED | KES 12,345 | Cash | 12,345 | Balance remaining | KES 0 |');
+    expect(kodsuz).toContain('| RECEIVED | KES 12,345 | Cash | 12,345 | Balance due | KES 0 |');
     expect(kodsuz).not.toContain(' ref ');
     const egitim = f['ke-tahsilat-egitim']!;
     expect(egitim.match(/<div class="rc-stamp">THIS IS NOT AN OFFICIAL RECEIPT<\/div>/g)).toHaveLength(2);
@@ -354,7 +354,7 @@ describe('ekran', () => {
     await dil('en');
     paraAyarla({ paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 });
     const html = renderToStaticMarkup(createElement(TahsilatSonucu, { son: { ...son, tutar: 20_000, odeme: 'M-Pesa', kalan: 100_000 }, onYazdir: () => undefined }));
-    expect(yazi(html)).toEqual([en['musteriler.tahsilat.alindi'], `${tl(20_000)} · M-Pesa · balance remaining ${tl(100_000)}`, en['musteriler.tahsilat.fisYazdir']]);
+    expect(yazi(html)).toEqual([en['musteriler.tahsilat.alindi'], `${tl(20_000)} · M-Pesa · balance due ${tl(100_000)}`, en['musteriler.tahsilat.fisYazdir']]);
     expect(tl(20_000)).toMatch(/^KES\s?200$/);
     expect(yazi(html).join(' ')).not.toMatch(/[çğıöşüÇĞİÖŞÜ₺]/);
   });
