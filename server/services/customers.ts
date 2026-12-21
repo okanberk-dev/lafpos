@@ -1,5 +1,6 @@
-import { desc, eq, like, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, like, or, sql } from 'drizzle-orm';
 import { tl } from '@shared/money';
+import type { BorcluMusterilerDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, need } from '../lib/auth';
 import type { Effects } from '../lib/effects';
@@ -16,17 +17,38 @@ export function normalizePhone(phone: string | null | undefined): string | null 
   return d.length >= 7 ? d : null;
 }
 
+/** Ad ya da telefon araması: adda geçen ya da (en az üç rakamsa) telefonda geçen. Tümü ve Borcu olanlar aynı koşulla */
+function searchWhere(term: string) {
+  const phone = normalizePhone(term) ?? term.replace(/\D/g, '');
+  return or(like(schema.customers.name, `%${term}%`), phone.length >= 3 ? like(schema.customers.phone, `%${phone}%`) : undefined);
+}
+
 export function searchCustomers(t: Tx | DB, q: string, limit = 20) {
   const term = q.trim();
   if (!term) return t.select().from(schema.customers).orderBy(desc(schema.customers.lastVisitAt)).limit(limit).all();
-  const phone = normalizePhone(term) ?? term.replace(/\D/g, '');
-  return t
+  return t.select().from(schema.customers).where(searchWhere(term)).orderBy(desc(schema.customers.lastVisitAt)).limit(limit).all();
+}
+
+/**
+ * Müşteriler › Borcu olanlar (GET /api/customers?borclu=1): bakiyesi sıfırdan büyük müşteriler (artı bakiye müşterinin
+ * borcudur; sıfır ve eksi, yani müşterinin alacağı, girmez), en çok borçlu önce, eşit borçta ada göre. `q` Tümü'yle aynı
+ * ad ya da telefon araması. Özet bütün borçlularındır, aramadan ve satır sınırından bağımsız: borçlu müşteri sayısı ve
+ * toplam açık hesap. Toplam yalnız `withTotal` ise (kör kasa: `kasa.rakam` yetkisi olmayana alan hiç gitmez); satırların
+ * bakiyesi Tümü'deki gibi gider. Yalnız okur
+ */
+export function debtorCustomers(t: Tx | DB, q: string, limit: number, withTotal: boolean): BorcluMusterilerDTO<typeof schema.customers.$inferSelect> {
+  const C = schema.customers;
+  const debtor = gt(C.balance, 0);
+  const term = q.trim();
+  const musteriler = t
     .select()
-    .from(schema.customers)
-    .where(or(like(schema.customers.name, `%${term}%`), phone.length >= 3 ? like(schema.customers.phone, `%${phone}%`) : undefined))
-    .orderBy(desc(schema.customers.lastVisitAt))
+    .from(C)
+    .where(term ? and(debtor, searchWhere(term)) : debtor)
+    .orderBy(desc(C.balance), sql`lower(${C.name})`, C.id)
     .limit(limit)
     .all();
+  const o = t.select({ sayi: sql<number>`count(*)`, toplam: sql<number>`coalesce(sum(${C.balance}), 0)` }).from(C).where(debtor).get();
+  return { musteriler, ozet: { sayi: Number(o?.sayi ?? 0), ...(withTotal ? { toplam: Number(o?.toplam ?? 0) } : {}) } };
 }
 
 export interface CustomerInput {
