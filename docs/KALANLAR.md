@@ -172,7 +172,8 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
    eTIMS sonra (S-01; gerekçe: eTIMS KRA hesabı, sertifika ve cihaz ister, Excel bugün yapılabilir). eTIMS kodu
    yazılmaz, fiş "vergi faturası değildir" uyarısını korur; aynı gün iadesinin iade belgesine taşınması ve satışın KRA
    PIN'i (S-02) de eTIMS'e bağlı. Eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
-7. **KP-55b kasada okuyucuyla sayım:** sayım cihazı belli olunca (S-06, dış bilgi). Kasadan mal kabul okutması (KS19) ve
+7. **KP-55b kasada okuyucuyla sayım, KP-55c stok çıkışına okutma:** sürüyor (21 Aralık). S-06 beklenmiyor: cihaza özgü
+   kod yok, kasanın kendi okuyucusu yeter; kasa panelin açık sayım ve çıkış belgesine okutur. Kasadan mal kabul okutması (KS19) ve
    stok özeti (KS20) ana dalda. KP-22b'nin bilerek bıraktıkları (profil seviyesi artmadı, kimlik yalnız `lines[]`'te, aynı
    adla birleşen satır kimliksiz, gövdenin bayt bütçesi) `docs/09-KENYA-PERAKENDE.md` tablosunda.
 
@@ -268,7 +269,7 @@ değiştiyse sıradaki olağan menü çekimi koşulsuzdur; yeni tetik yok"; kura
 **Dış bilgi bekleyenler (Kenya):** müşavir teyidi ("THIS IS NOT A TAX INVOICE", "MERCHANT COPY · NOT A TAX INVOICE",
 "THIS IS NOT AN OFFICIAL RECEIPT"; KDV, yuvarlama, ODPC); mağazanın gerçek okuyucusuyla eşikler ve fişteki iade kodunun
 (0.74.0) gerçek yazıcı ve okuyucuyla denenmesi; M-Pesa otomatik onayı (KP-30: Daraja hesabı, anahtarı, till numarası);
-kart cihazı bağdaştırıcısı (KP-31); sayım cihazı (S-06; KP-55b ona bağlı); Madame Coco'nun gerçek ürün listesi (KP-21b):
+kart cihazı bağdaştırıcısı (KP-31); Madame Coco'nun gerçek ürün listesi (KP-21b):
 biçimi geldi (sahibin 20 Aralık eki, tedarikçinin dökümü; panel 0.111.0'dan beri olduğu gibi tanır, #571), ürünlerin
 canlıya yüklenmesi sahipte.
 
@@ -433,8 +434,9 @@ PAVO_SERIAL=<cihazın seri numarası>
 - **Kasa hareketi ladmin'e anında mı (25 Kasım 2026):** harcama ve teslim bugün gün sonu paketiyle (Z'den sonra)
   ladmin'e gider. Sahip "girildiği an gitsin" derse sözleşme değişir: lafmaliyet'te açık günün hareketleri için ayrı
   imzalı uç ve AsilPOS'ta senkron bütçesine (AGENTS.md kural 6) uyan itme gerekir. Sorulmadan yapılmaz.
-- **Şube anahtarı kullanılsın mı (27 Kasım 2026):** kod hazır, varsayılan kapalı. İki şube de AsilPOS'ta; her şubeye ayrı
-  anahtar verilmesi önerilir (paket platformları şubeye göre açılınca özellikle). Adımlar `docs/07-UZAKTAN-ERISIM.md` §6
+- **Şube anahtarları (27 Kasım 2026; sahibin işi):** her şubeye kendi anahtarı verilir, ardından ortak anahtar değişir.
+  0.88.0'dan beri kasa ortak anahtar olmadan, yalnız şube anahtarıyla da çalışır. Sıra `docs/07-UZAKTAN-ERISIM.md` §6
+  "Her şubeyi kendi anahtarına geçirmek"; tek şube için adımlar aynı bölümde
   (Vercel'de bir satır, kasada bir alan; birkaç dakika). Geçiş sırası önemli: önce bütün kasalar şube anahtarını bilen
   sürüme, sonra kasaya şube anahtarı, en son Vercel (Vercel önce girilirse o şubenin paket siparişleri ve platform
   anahtarları kasa anahtarı alana dek durur).
@@ -475,7 +477,8 @@ PAVO_SERIAL=<cihazın seri numarası>
   gösterildi, onayı alınmadı; o güne dek duvar kâğıdının ortasındaki karo Asil Pos işaretidir (DK2, #410). Ürün
   kartının fotoğrafsız yer tutucusu için bağlanma noktası hazır: `IsletmeLogosu` (`src/components/IsletmeLogosu.tsx`;
   bugün site bağlıyken L'Af, işletmenin yüklediği logo gelince buraya bağlanır, çağıranlar değişmez).
-- **Sitesiz kurulumun kalanları (DS-2):** kasanın marka işareti (K-6, DS-8; sahipte); satış yapmış sitesiz kasanın site
+- **Sitesiz kurulumun kalanları (DS-2):** kasanın marka işareti (K-6, DS-8) 0.88.0'da AsilPOS karosu, müşteri ekranında
+  işletmenin adı oldu (M-K3; işletmenin yüklediği logo yukarıdaki madde); satış yapmış sitesiz kasanın site
   ürünleri (DS-3; veri siler, sahibe sorulur).
 - **Siteye bağlı kasanın (Tuzla, Marina) açılış ekranı ve uygulama simgesi** hâlâ L'Af (Uzaktan'ınki 30 Kasım'dan,
   sitesiz kasanınki 0.76.1'den beri AsilPOS, KS32; kasa ile Uzaktan aynı `index.html`'i paylaşır, Uzaktan derleme

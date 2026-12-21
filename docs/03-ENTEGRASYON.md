@@ -1924,12 +1924,13 @@ POST {adres}/api/asilpos/kurulum   { "kod": "…" }   (404: eski panel, aynısı
 200 { "ok": true, "sube": { "id": "kadikoy", "ad": "Kadıköy" },
       "baglanti": { "LAFMALIYET_URL", "LAFMALIYET_SYNC_SECRET", "LAFPOS_CLOUD_URL"?, "LAFPOS_CLOUD_SECRET"?, "LAFFOGATO_URL"?, "LAFFOGATO_SYNC_SECRET"? } }
       (Uzaktan anahtarları telde eski adla; kasa ASILPOS_CLOUD_* adıyla da kabul eder; ayarlar dosyasına yeni adla yazar)
+      (yurt dışındaki ya da mağaza şubesinde LAFPOS_CLOUD_SECRET yerine "ASILPOS_CLOUD_SUBE_SECRET": şubenin kendi anahtarı)
 404 kod yok · 410 kullanılmış, iptal ya da süresi dolmuş · 400 biçim · 429 çok deneme
 ```
 
    - Şube kimliği (`branchId`) `sube.id` olur; lafmaliyet bu kasanın bir gününü kabul ettiyse (şube kilidi) ve kimlik
      farklıysa değişmez, denetime alarm düşer.
-   - `baglanti`'dan yalnız bu altı anahtar, Bağlantı bilgileri'nin kurallarıyla (`checkConnValue`: https, en az 32
+   - `baglanti`'dan yalnız bu yedi anahtar, Bağlantı bilgileri'nin kurallarıyla (`checkConnValue`: https, en az 32
      karakterlik anahtar) ayarlar dosyasına yazılır; bekçi sunucuyu yeni ayarlarla yeniden başlatır.
    - Başarıda ve kalıcı hatada (404, 410) dosya `kurulum-kodu.json.kullanildi` olur; internet yoksa kalır, yeniden denenir.
      Durum `sync_state` `kurulum.sube`.
@@ -2014,6 +2015,12 @@ değer bekletilir (`sync_state` `baglanti.bekleyen`) ve **gün kapanınca** (gü
 değilse hemen) ayarlar dosyasına yazılır, bekçi yeniden başlatır; denetime `settings.connections` (anahtar adları,
 değer değil). Yalnız kasada tanımlı bağlantı (adresi dolu) güncellenir: kapalı tutulan site bağlantısı kendiliğinden
 açılmaz. Böylece anahtar değiştirmek satış gününü bozmaz (`uygulanan` ladmin'in günlüğünde görünür).
+
+**Şube anahtarı (`ASILPOS_CLOUD_SUBE_SECRET`, 21 Aralık 2026, M-K1, kasa 0.88.0).** Kafelerle ilgisi olmayan şubeye (yurt
+dışı ya da mağaza) panel ortak anahtar yerine Uzaktan'ın adresiyle birlikte yalnız şubenin kendi anahtarını gönderebilir;
+kurulum kodunun yanıtında da aynı ad. Yalnız ekleme: alan yoksa (kafeler, eski panel) kasada elle girilmiş şube anahtarına
+dokunulmaz, eski kasa alanı yok sayar. Adres ve iki anahtardan en az biri gelmezse Uzaktan'ın hiçbir değeri yazılmaz.
+Kasadaki öbür satırlara dokunulmaz. Kasa yalnız bu anahtarla Uzaktan'ı tam kullanır (`docs/07-UZAKTAN-ERISIM.md` §6).
 
 **Özellikler (`ozellikler`, 2 Aralık 2026).** Aynı yanıtın isteğe bağlı `ozellikler: { garson: boolean }` alanı (yalnız
 ekleme) şubenin Asil yönetim panelindeki "Garson çağır" anahtarını taşır (`server/sync/panel-ozellikler.ts`). Kasa
@@ -2955,6 +2962,7 @@ dönüşü bilen güncelleyici, 0.5.0 ve sonrası).
 | Veritabanı uyumu | Veritabanının son göçü (`__drizzle_migrations.created_at`) hedefin bildiğinden yeni değil ya da aradaki göçlerin hepsi ileri uyumlu | Geri alınamaz göçün adı ve nedeni; düzey bilinmiyorsa ya da veritabanının son göçü listede yoksa da ret |
 | Menünün kaynağı | Kip `site` ya da hedef kasanın kipini (seviyesiyle) biliyor (§4f `bilinmeyenKipler`) | Ret ve yol: önce kasada "Menüyü yine siteden al" ya da panelde menünün kaynağını siteye almak (kip `site`), sonra yeniden dene |
 | Şube profili | Profil varsayılan ya da hedefin profil seviyesi kasanınkinden düşük değil (§4f "Şube profilini bilmeyen sürüme inilmez") | Ret: tutarlar ve vergi yanlış görünürdü; daha yeni bir sürüm seçilir |
+| Uzaktan anahtarı (yalnız ortak anahtarı olmayan kasada; kafede satır yok) | Hedef 0.88.0 ya da yenisi | Ret: eski sürüm yalnız şube anahtarıyla Uzaktan'a bağlanamaz, uzaktan görünüm ve bulut yedeği sessizce kapanırdı. Uzaktan'ın listesi bunu bilmez (nabızda yok), kasa komutu alınca reddeder |
 | Sürüm sabitlenir | Hedef sabitlemeyi biliyor ya da kasa Merkez'e bağlı | Ret: dönülen eski sürüm ertesi gün yine yeni sürüme çıkardı |
 
 **İleri uyumlu göç** (`gocUyumu`; kanal `gocler`'e yazar): yalnız ekleme: `CREATE TABLE`, `CREATE INDEX`, boş bırakılabilir ya
