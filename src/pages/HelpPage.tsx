@@ -1,7 +1,7 @@
 import { useProfil } from '@/lib/profilKapisi';
 import { AnimatePresence, motion, type Transition, useReducedMotion } from 'motion/react';
 import { Fragment, type KeyboardEvent, useId, useMemo, useState } from 'react';
-import { LafTile } from '@/components/LafMark';
+import { MarkaKarosu } from '@/components/MarkaKarosu';
 import { SearchInput } from '@/components/ui/Field';
 import { Card, EmptyState } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
@@ -98,7 +98,7 @@ function Bubble({ item, uid, openId, reduced, onToggle }: { item: FaqItem; uid: 
               <Answer text={item.answer} />
             </div>
             {/* Karo uygulama ikonunun biçiminde (DESIGN.md: arayüzün köşe ölçeğine uymaz) */}
-            <LafTile size="sm" />
+            <MarkaKarosu size="sm" />
           </motion.div>
         )}
       </AnimatePresence>

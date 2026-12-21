@@ -6,7 +6,7 @@ import { Link, NavLink, useLocation } from 'react-router';
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { InternetBadge } from '@/components/InternetBadge';
 import { AsilPosKaro } from '@/components/AsilPosLogo';
-import { LafTile } from '@/components/LafMark';
+import { MarkaKarosu } from '@/components/MarkaKarosu';
 import { Avatar, RAIL_FADE, useRail } from '@/components/ui/misc';
 import { TOP_BTN } from '@/components/ui/Button';
 import { Stage } from '@/components/ui/Stage';
@@ -169,10 +169,10 @@ export function AdminShell({ title, children }: { title: string; children: React
             <ChevronLeft className="size-5" />
           </Link>
         ) : REMOTE ? (
-          // AsilPOS Uzaktan ürünün kendisi: AsilPOS logosu; kasada işletmenin L'Af karosu
+          // AsilPOS Uzaktan ürünün kendisi: AsilPOS logosu; siteye bağlı kasada işletmenin L'Af karosu, sitesiz kasada AsilPOS
           <AsilPosKaro size="md" title="AsilPOS" />
         ) : (
-          <LafTile size="md" />
+          <MarkaKarosu size="md" />
         )}
         <p className={cn('min-w-0 flex-1 truncate font-headline text-[18px] font-bold tracking-[-0.025em]', !back && 'pl-1')}>{current?.label ?? title}</p>
         <button type="button" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'lp-top-pill grid size-11 shrink-0 place-items-center rounded-full')} aria-label={t('kabuk.ara')}>

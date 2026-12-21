@@ -6,6 +6,7 @@ import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi, ogeVarsayilani } f
 import type { PublicSettings } from '@shared/types';
 import { ekAcik, profilAyarlari, type ProfilEkAnahtari } from '@shared/profil-ekranlari';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
+import { Effects } from './effects';
 import { kasaProfili } from './profil';
 
 /** Arayüze giden ayarlar (herkes görür) */
@@ -417,6 +418,24 @@ export function upgradeStoredSettings() {
       done.add('adres-varsayilani');
       setSyncState(SETTINGS_UPGRADES_KEY, [...done]);
     });
+  }
+  // Mağaza siteye bağlanmaz (M-K3): müşteri ekranının alt yazısı L'Affogato'nun sloganı olan varsayılanda duruyorsa bir kez
+  // boşalır; kasada değiştirilmiş metne dokunulmaz, sonradan yazılan da kalır. Kafede hiçbir şey okunmaz ve yazılmaz
+  if (!done.has('magaza-slogani') && kasaProfili().isTuru === 'perakende') {
+    const ekran = getSettings().customerDisplay;
+    const slogan = PUBLIC_DEFAULTS.customerDisplay.welcomeSubtitle;
+    const fx = new Effects();
+    tx((t) => {
+      if (ekran.welcomeSubtitle === slogan) {
+        updateSettings({ customerDisplay: { ...ekran, welcomeSubtitle: '' } }, t);
+        fx.audit(t, { action: 'settings.update', entity: 'settings', entityId: 'customerDisplay', message: `Müşteri ekranının alt yazısı boşaltıldı (mağazada kafenin sloganı "${slogan}" gösterilmez)`, data: { from: slogan, to: '' } });
+        fx.emit({ topic: 'settings', kind: 'settings.updated' });
+      }
+      // Liste yazarken yeniden okunur: aynı açılışta başka bir düzeltmenin yazdığı işaret silinmez, o düzeltme de bir kez
+      // çalışır
+      setSyncState(SETTINGS_UPGRADES_KEY, [...new Set([...(getSyncState<string[]>(SETTINGS_UPGRADES_KEY) ?? []), 'magaza-slogani'])]);
+    });
+    fx.flush();
   }
 }
 /** 0.14.0'dan önceki adres varsayılanı (yalnız kurulu kasada bir kez kayda yazılır) */
