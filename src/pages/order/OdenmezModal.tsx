@@ -176,7 +176,9 @@ export function OdenmezModal({
                         <button type="button" aria-pressed={on} onClick={() => pick({ kind: 'user', id: u.id, name: u.name, role: u.role as Role })} className={row(on)}>
                           <Avatar name={u.name} color={u.color} className="size-9 text-xs" />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium text-ink">{u.name}</span>
+                            <span className="block truncate text-sm font-medium text-ink" title={u.name}>
+                              {u.name}
+                            </span>
                             <span className="block truncate text-xs text-muted">{ROLE_LABELS[u.role as Role] ?? u.role}</span>
                           </span>
                           {on && <Check aria-hidden="true" className="size-5 shrink-0 text-ink" />}
@@ -205,7 +207,9 @@ export function OdenmezModal({
                         <button type="button" aria-pressed={on} onClick={() => pick({ kind: 'customer', id: cst.id, name: cst.name })} className={row(on)}>
                           <Avatar name={cst.name} color="#877D74" className="size-9 text-xs" />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium text-ink">{cst.name}</span>
+                            <span className="block truncate text-sm font-medium text-ink" title={cst.name}>
+                              {cst.name}
+                            </span>
                             <span className="tabular block truncate text-xs text-muted">{tail ? `Telefon •• ${tail}` : 'Telefon kayıtlı değil'}</span>
                           </span>
                           {on && <Check aria-hidden="true" className="size-5 shrink-0 text-ink" />}

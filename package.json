@@ -1,6 +1,6 @@
 {
   "name": "asilpos",
-  "version": "0.84.0",
+  "version": "0.87.0",
   "private": true,
   "type": "module",
   "description": "L'Affogato POS: masa, adisyon, mutfak ekranı, kasa, stok, cari ve patron paneli; laffogato ve lafmaliyet ile bağlantılı",
@@ -59,7 +59,7 @@
     "sql.js": "^1.13.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
-    "vite": "^6.4.5",
+    "vite": "^6.4.6",
     "vitest": "^4.1.12",
     "web-push": "^3.6.7"
   },

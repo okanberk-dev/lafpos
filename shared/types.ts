@@ -245,6 +245,16 @@ export interface PublicSettings {
    * Yazıcının ağ adresi yoksa ya da ulaşılamazsa tarayıcıdan basılır. A4 masa kartları hep tarayıcıdan
    */
   receiptDirect: boolean;
+  /**
+   * Müşteriye verilen satış fişinde ve iade fişinde KDV dökümü (varsayılan açık). Z, X, vardiya ve banka kâğıtları ile
+   * raporlar bu ayara bakmaz. Açılış verisinde yalnız kapalıyken gelir: alan yoksa açık
+   */
+  receiptVat?: boolean;
+  /**
+   * Fişin sağ güvenlik payı (mm, 0–12): yazıcı sağ kenarı kesiyorsa fişin gövdesi sağdan bu kadar daralır, sol kenar yerinde.
+   * Açılış verisinde yalnız 0 değilken gelir: alan yoksa 0
+   */
+  receiptRightMargin?: number;
   serviceRate: number;
   autoLockMinutes: number;
   /** Kasa, bar ve tablet ekranı kararmasın (Screen Wake Lock) */
@@ -623,6 +633,23 @@ export interface CustomerLite {
   balance: number;
   stamps: number;
   creditLimit: number | null;
+}
+
+/** Bütün borçlu müşterilerin özeti (Müşteriler › Borcu olanlar); aramadan ve listenin satır sınırından bağımsız */
+export interface BorcOzetiDTO {
+  /** Bakiyesi sıfırdan büyük müşteri sayısı */
+  sayi: number;
+  /** Toplam açık hesap (kuruş); kör kasada (`kasa.rakam` yetkisi yok) alan hiç gelmez */
+  toplam?: number;
+}
+
+/**
+ * GET /api/customers?borclu=1: borçlu müşteriler, en çok borçlu önce (eşit borçta ada göre), ve özet. Satır, süzgeçsiz
+ * listenin satırıyla aynı biçim (müşteri kaydı)
+ */
+export interface BorcluMusterilerDTO<M> {
+  musteriler: M[];
+  ozet: BorcOzetiDTO;
 }
 
 export interface RoomSessionDTO {

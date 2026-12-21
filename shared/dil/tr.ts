@@ -1164,6 +1164,17 @@ export const tr = {
   // Eğitim (deneme) gününün damgası (KP-19/2): yalnız dili Türkçe olmayan fişte basılır; Türkiye'nin fişi eğitimde de
   // bugünkü gibi damgasız (print.tsx `egitimGunu`)
   'fis.egitimDamgasi': 'EĞİTİM FİŞİ · GEÇERLİ DEĞİLDİR',
+  // Açık hesap tahsilatının fişi ve müşterinin hesap hareketleri (Müşteriler; ikisi de elle basılır, mali değeri yoktur;
+  // print.tsx `TahsilatFisi`, `HesapHareketleriFisi`). Toplam satırı "ALINAN" (`fis.alinan`), alt yazı `fis.alt`
+  'fis.tahsilat.baslik': 'TAHSİLAT FİŞİ',
+  'fis.tahsilat.alan': 'Tahsil eden {ad}',
+  'fis.tahsilat.kalan': 'Kalan bakiye',
+  'fis.hesap.baslik': 'HESAP HAREKETLERİ',
+  'fis.hesap.son': 'Son {sayi} hareket',
+  // Tek hareket (İngilizcede tekil)
+  'fis.hesap.sonTek': 'Son {sayi} hareket',
+  // Toplam satırında tutarla bir satıra sığsın: yazdırma anındaki bakiye
+  'fis.hesap.bakiye': 'BAKİYE',
 
   // Günler arası iade (KP-17a; yalnız mağaza şubesinde ve `iade` özelliği açıkken: İade ekranı, iade fişi, Z bloğu, ayar)
   'iade.baslik': 'İade',
@@ -2517,6 +2528,8 @@ export const tr = {
   'ayarlar.isletme.fisAltiIpucu': 'adisyona “mali değeri yoktur” kendiliğinden yazılır',
   'ayarlar.isletme.musteriAdi': 'Fişte müşteri adı',
   'ayarlar.isletme.musteriAdiIpucu': 'adisyona müşteri bağlıysa adı hesap fişine yazılır',
+  'ayarlar.isletme.kdv': 'Fişte KDV dökümü',
+  'ayarlar.isletme.kdvIpucu': 'kapalıysa müşteriye verilen satış ve iade fişinde KDV satırları basılmaz; Z, X ve raporlarda kalır',
   'ayarlar.boy.baslik': 'Boylar',
   'ayarlar.boy.m': 'M boy adı',
   'ayarlar.boy.l': 'L boy adı',
@@ -2645,6 +2658,10 @@ export const tr = {
   'ayarlar.yazici.musteriKapandi': 'Müşteri nüshası çıkmayacak',
   'ayarlar.yazici.musteri': 'Ödeme sonrası müşteri nüshası',
   'ayarlar.yazici.musteriIpucu': 'sipariş numarası çok büyük (çağrı için), kalemler; yazarkasa bağlıyken de basılır, “mali değeri yoktur” yazar',
+  'ayarlar.yazici.sagBosluk': 'Fişin sağ boşluğu',
+  'ayarlar.yazici.sagBoslukMm': '{mm} mm',
+  'ayarlar.yazici.sagBoslukIpucu': 'Fişin sağ kenarı kesiliyorsa artırın, sonra deneme fişi yazdırıp bakın. Yazı küçülmez, satırlar daha erken alta kayar',
+  'ayarlar.yazici.sagBoslukKaydedildi': 'Fişin sağ boşluğu {mm} mm',
   'ayarlar.bulut.indirildi': 'Yedek indirildi; AsilPOS yeniden açılıyor',
   'ayarlar.bulut.sec': 'Dönmek istediğiniz yedeği seçin',
   'ayarlar.bulut.geri': 'Geri',
@@ -2772,6 +2789,15 @@ export const tr = {
   'musteriler.araIpucu': 'Ad ya da telefon',
   'musteriler.bulunamadiMetin': 'Ad ya da telefonun bir bölümünü yazın',
   'musteriler.yokMetin': 'Açık hesap ve adres için müşteri kaydı açın',
+  // Borcu olanlar süzgeci ve toplam açık hesap (listenin başı)
+  'musteriler.sekme': 'Müşteri listesi',
+  'musteriler.sekme.tumu': 'Tümü',
+  'musteriler.sekme.borclu': 'Borcu olanlar',
+  'musteriler.toplamAcikHesap': 'Toplam açık hesap',
+  'musteriler.borclu.yok': 'Borcu olan müşteri yok',
+  'musteriler.borclu.yokMetin': 'Açık hesaba satış yapılınca borçlu müşteriler burada, en çok borçlu önce sıralanır',
+  'musteriler.borclu.bulunamadi': 'Borçlu müşteri bulunamadı',
+  'musteriler.borclu.sinir': 'En çok borçlu {sayi} müşteri gösteriliyor ({toplam} borçlu var); öbürlerini bulmak için ad ya da telefon yazın',
   'musteriler.secin': 'Bir müşteri seçin',
   'musteriler.secinMetin': 'Açık hesap bakiyesi, tahsilat ve sipariş geçmişi burada görünür',
   'musteriler.secinMetinDamga': 'Açık hesap bakiyesi, tahsilat, damga kartı ve sipariş geçmişi burada görünür',
@@ -2825,6 +2851,11 @@ export const tr = {
   'musteriler.tahsilat.tutar': 'Tutar ({simge})',
   'musteriler.tahsilat.tutarGirin': 'Tutarı girin',
   'musteriler.tahsilat.alindi': 'Tahsilat alındı',
+  // Tahsilattan sonra kartın üstünde: fiş elle basılır ("Fiş yazdır"), kendiliğinden basılmaz
+  'musteriler.tahsilat.sonuc': '{tutar} · {tur} · kalan bakiye {kalan}',
+  'musteriler.tahsilat.fisYazdir': 'Fiş yazdır',
+  'musteriler.hareketler.yazdir': 'Yazdır',
+  'musteriler.hareketler.yazdirAdi': 'Hesap hareketlerini yazdır',
   'musteriler.adres.kaydet': 'Adresi kaydet',
   'musteriler.adres.baslik': 'Başlık',
   'musteriler.adres.baslikOrnek': 'Ör. ev, iş',

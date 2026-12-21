@@ -7,7 +7,7 @@ import { useLocation } from 'react-router';
 import { fmtDateTime } from '@shared/time';
 import { Badge, Card } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
-import { Toggle } from '@/components/ui/Field';
+import { Segmented, Toggle } from '@/components/ui/Field';
 import { ErrorState, Skeleton } from '@/components/ui/misc';
 import { errorMessage, put } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
@@ -15,6 +15,9 @@ import { cn } from '@/lib/cn';
 import { parcala, useT } from '@/lib/dil';
 import { isVirtualPrinter, PRINTER_CARD_ID, printerQuery, type PrinterView, useTestReceipt } from '@/lib/deneme-fisi';
 import { toast } from '@/lib/toast';
+
+/** Fişin sağ boşluğunun seçenekleri (mm; ayar `receiptRightMargin`, sunucu 0–12 kabul eder) */
+const SAG_BOSLUKLAR = [0, 2, 4, 6];
 
 /**
  * Yönetim › Ayarlar ve yedek › Fiş yazıcısı (Windows kurulumu; server/lib/yazici.ts). Kasa ekranı açılırken kısayol
@@ -41,7 +44,7 @@ export function PrinterCard() {
   const [savingOpt, setSavingOpt] = useState(false);
   const d = q.data;
   /** Ödeme sonrası fişler (ayar, herkese giden: kasa ekranı ödemeden sonra ona bakar) */
-  const setOpt = async (patch: { receiptStoreCopy?: boolean; receiptInfoSlip?: boolean; receiptDirect?: boolean }, done: string) => {
+  const setOpt = async (patch: { receiptStoreCopy?: boolean; receiptInfoSlip?: boolean; receiptDirect?: boolean; receiptRightMargin?: number }, done: string) => {
     if (savingOpt) return;
     setSavingOpt(true);
     try {
@@ -71,6 +74,7 @@ export function PrinterCard() {
   };
   const real = (d?.printers ?? []).filter((p) => !isVirtualPrinter(p));
   const others = (d?.printers ?? []).filter((p) => !real.includes(p));
+  const sagBosluk = boot.settings.receiptRightMargin ?? 0;
 
   return (
     <Card
@@ -171,6 +175,20 @@ export function PrinterCard() {
               label={t('ayarlar.yazici.musteri')}
               hint={t('ayarlar.yazici.musteriIpucu')}
             />
+            {/* Yazıcı kâğıdın sağını kesiyorsa: gövde sağdan daralır (print.tsx `sagPay`); sonucu yukarıdaki deneme fişi gösterir */}
+            <div className="pt-1">
+              <div className="mb-1.5 text-[13px] font-medium text-ink-2">{t('ayarlar.yazici.sagBosluk')}</div>
+              <Segmented
+                label={t('ayarlar.yazici.sagBosluk')}
+                value={String(sagBosluk)}
+                onChange={(v) => {
+                  if (Number(v) !== sagBosluk) void setOpt({ receiptRightMargin: Number(v) }, t('ayarlar.yazici.sagBoslukKaydedildi', { mm: v }));
+                }}
+                // Başka yoldan yazılmış değer (ör. 3 mm) de seçili görünsün
+                options={[...new Set([...SAG_BOSLUKLAR, sagBosluk])].sort((a, b) => a - b).map((mm) => ({ value: String(mm), label: t('ayarlar.yazici.sagBoslukMm', { mm }) }))}
+              />
+              <p className="mt-1.5 text-xs text-[var(--admin-text-mute)]">{t('ayarlar.yazici.sagBoslukIpucu')}</p>
+            </div>
           </div>
         </div>
       ) : null}

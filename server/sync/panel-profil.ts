@@ -6,7 +6,7 @@ import { type DB, db, schema, tx, type Tx } from '../db/client';
 import { Effects } from '../lib/effects';
 import { paraProfiliniKur } from '../lib/para';
 import { kasaProfili, kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
-import { ayarOnbelleginiBirak, trainingDayNow, upgradeRoleSets } from '../lib/settings';
+import { ayarOnbelleginiBirak, magazaFisiniSadelestir, trainingDayNow, upgradeRoleSets } from '../lib/settings';
 import { writeProfilSeviyesi } from '../lib/surum';
 import { getOpenDay } from '../services/orders';
 import { stokProfilDegisti } from '../services/stok';
@@ -204,6 +204,8 @@ export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
   // açılış verisini yeniden almadan önce
   if (sonuc === 'uygulandi') paraProfiliniKur();
   if (sonuc === 'uygulandi') ekYetkileriniEkle();
+  // Dili Türkçe olmayan mağazanın sade fişi (bir kez); açık ekranlar ayarı aşağıdaki `settings` olayıyla alır
+  if (sonuc === 'uygulandi') magazaFisiniSadelestir();
   if (r.durum === 'gecerli') uyusmayanGunleriOneAl(r.profil.paraBirimi);
   fx.flush();
   return sonuc;
@@ -281,6 +283,7 @@ export function applyPendingProfil(now = Date.now()): boolean {
   });
   if (uygulandi) paraProfiliniKur();
   if (uygulandi) ekYetkileriniEkle();
+  if (uygulandi) magazaFisiniSadelestir();
   fx.flush();
   if (uygulandi) kurulumUyumuDene(now);
   return uygulandi;
