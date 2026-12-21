@@ -533,7 +533,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   // Stock › Documents from the admin panel (KP-16b)
   'stok.belgeler.baslik': 'Documents from the admin panel',
   'stok.belgeler.aciklama': 'Counts, goods receipts and write-offs approved in the Asil admin panel arrive here and are posted to stock automatically',
-  'stok.belgeler.al': 'Get documents from the panel',
+  'stok.belgeler.al': 'Get panel documents',
   'stok.belgeler.alindi': 'Documents received',
   'stok.belgeler.alinamadi': 'Couldn’t get the documents; the card shows why',
   'stok.belgeler.durumAlinamadi': 'Couldn’t load the document status',
@@ -588,7 +588,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.malKabul.geriAl': 'Undo',
   'stok.malKabul.eksik': 'The Asil admin panel didn’t record {sayi} scans (an item not counted in units, or a total that’s too high). Check the receipt in the panel to see which',
   'stok.malKabul.egitim': 'This till is in trial mode (setup mode or the fiscal device training simulator): scans would go to the real goods receipt in the panel, so scanning is off',
-  'hata.mal_kabul_kapali': 'Goods receipt #{belge} isn’t open in the panel; refresh the list with “Get documents from the panel”',
+  'hata.mal_kabul_kapali': 'Goods receipt #{belge} isn’t open in the panel; refresh the list with “Get panel documents”',
   'hata.okutma_yok': 'Scan not found',
   'hata.okutma_geri_alinamaz': 'This scan can’t be undone: it was already undone or wasn’t recorded',
   'hata.okutma_deneme': 'This till is in trial mode: goods receipt scans aren’t sent to the Asil admin panel',

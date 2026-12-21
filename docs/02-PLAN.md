@@ -634,8 +634,10 @@ sütunlar ürün, barkod, stok kodu, kalan, son hareket (maliyet, fiyat ve değe
 ("asilpos-stock-low-stock-3-2026-12-21.csv"), biçim şubenin (Kenya: virgül ayraç, "2026-12-11 19:20"; Türkiye mağazası:
 Excel'in Türkçe ayarı), formül koruması ortak yardımcıyla (`shared/report-csv.ts`). En çok 50.000 satır: aşılınca dosya
 kesilmez, 422 `stock_too_many_rows` (sözlükte, ekranın dilinde). Kapı listeyle aynı (mağaza kapısı, `stok.yonet`); kafe
-kasasında 403 `profil_kapali`. Yalnız okuma: göç, panel sözleşmesi, profil ve menü kipi seviyesi, stok defterine yazım yok;
-kafe kasası ve AsilPOS Uzaktan değişmedi. Testler `tests/stok-suzgec.test.ts` (sql.js ile de; kafe kilidi
+kasasında 403 `profil_kapali`. Ekranda arama ve "CSV indir" kartın üstünde tek satır (Denetim kaydındaki gibi; telefonda
+düğme yalnız simge, arama kalan yeri alır). İngilizce mağazada "Panelden belgeleri al"ın karşılığı kısaldı ("Get panel
+documents"): 320 px telefonda düğme kesiliyordu. Yalnız okuma: göç, panel sözleşmesi, profil ve menü kipi seviyesi, stok
+defterine yazım yok; kafe kasası ve AsilPOS Uzaktan değişmedi. Testler `tests/stok-suzgec.test.ts` (sql.js ile de; kafe kilidi
 `tests/stok-kafe-*` değişmedi); e2e taramasında `stok-biten`, `stok-az-kalan` durumları ve İngilizce mağazada ekran ve
 indirilen dosya (`stokSuzgecIngilizce`).
 
