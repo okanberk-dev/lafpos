@@ -406,7 +406,10 @@ export default function CustomersPage() {
                 )}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{x.name}</span>
+                  {/* Uzun ad kısaltılır; tamamı ipucunda (ve açılan kartın başlığında) */}
+                  <span className="block truncate font-medium" title={x.name}>
+                    {x.name}
+                  </span>
                   <span className="block truncate text-xs text-muted">{joinMeta([x.phone && fmtPhone(x.phone), tt('musteri.ziyaret', { sayi: x.visits })])}</span>
                 </span>
                 <span className="tabular shrink-0 text-right text-xs">
