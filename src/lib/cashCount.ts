@@ -1,3 +1,4 @@
+import type { DilAnahtari } from '@shared/dil';
 import { kupurler } from '@shared/money';
 import type { PaymentMethodDTO, ZSummary } from '@shared/types';
 
@@ -59,12 +60,12 @@ export function suggestedKeep(total: number, openingCash: number): number {
   return Math.max(0, Math.min(total, openingCash));
 }
 
-/** Devir adımının hatası: yazılan tutar eksiyse ya da sayılandan büyükse (kalan ya da teslim), yoksa null */
-export function splitError(total: number, keep: number, handover: number): string | null {
+/** Devir adımının hatasının sözlük anahtarı: yazılan tutar eksiyse ya da sayılandan büyükse (kalan ya da teslim), yoksa null */
+export function splitError(total: number, keep: number, handover: number): DilAnahtari | null {
   // Eksi tutar özette eksi kalan gösterir, gövde ise sıfıra sıkıştırırdı: onaylanan ile yazılan ayrışmasın
-  if (keep < 0 || handover < 0) return 'Tutar eksi olamaz';
-  if (keep > total) return 'Kalacak tutar sayılandan fazla olamaz';
-  if (handover > total) return 'Teslim edilen nakit sayılandan fazla olamaz';
+  if (keep < 0 || handover < 0) return 'gunSonu.devirHata.eksi';
+  if (keep > total) return 'gunSonu.devirHata.kalan';
+  if (handover > total) return 'gunSonu.devirHata.teslim';
   return null;
 }
 

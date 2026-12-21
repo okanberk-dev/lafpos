@@ -13,10 +13,17 @@
  *
  * Saf işlev: tarayıcıda ve sunucuda aynı çalışır, saat dilimine ve ayara bakmaz. Şubeye göre koşul yok (Tuzla ve
  * Marina aynı kuraldan geçer; farkı yalnız şubenin adı ve cihazın rakamları yapar).
+ *
+ * İngilizce (M-K2): fişinin dili İngilizce olan şubede (Kenya mağazası) aynı bloklar ve sıra sözlükten İngilizce yazılır
+ * (`dil`, shared/dil `whatsapp.*`), ödeme satırları Z alanıyla ("Diğer") değil türün kendi adıyla (`meta.odemeler`: M-Pesa,
+ * Card). Türkçesi sözlükte bugünkü metnin harfi harfine aynısıdır, altın dosya onu sabitler. Yalnız panelin doldurduğu
+ * alanlar (fotoğraf, panelde değişen satırlar, eski kasa) sözlüğe girmedi: kasa onları hiç yazmaz.
  */
 
 // Göreli yol `.js` uzantılı (shared/kontrol.ts'in notu: tarayıcıda ve Node ESM'de aynı)
+import { cevir, type Degerler, type Dil, type DilAnahtari } from './dil/index.js';
 import { paraAyari, VARSAYILAN_PARA } from './money.js';
+import { recipientShown } from './teslim.js';
 
 // ─── Biçim (lafmaliyet src/lib/format.ts, src/lib/reminders.ts) ──────────────
 
@@ -58,6 +65,25 @@ export function longDateTR(date: string): string {
 export function dayMonthTR(date: string): string {
   return `${Number(date.slice(8, 10))}${NBSP}${MONTHS_TR[Number(date.slice(5, 7)) - 1]}`;
 }
+
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const WEEKDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** Başlığın tarihi: "27 Kasım Cuma"; İngilizcede "Friday 27 November" (Intl'siz: virgülü ICU sürümüne bağlı kalmasın) */
+function uzunGun(date: string, dil: Dil): string {
+  if (dil === 'tr') return longDateTR(date);
+  const [y, m, d] = date.split('-').map(Number);
+  return `${WEEKDAYS_EN[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${MONTHS_EN[m - 1]}`;
+}
+/** Satır içindeki gün: "26 Kasım"; İngilizcede "26 November" (bölünmez boşlukla) */
+const gunAy = (date: string, dil: Dil) => (dil === 'tr' ? dayMonthTR(date) : `${Number(date.slice(8, 10))}${NBSP}${MONTHS_EN[Number(date.slice(5, 7)) - 1]}`);
+
+/** Metnin dilindeki sözlük (`whatsapp.*`) */
+type Soz = (k: DilAnahtari, v?: Degerler) => string;
+const sozOf =
+  (dil: Dil): Soz =>
+  (k, v) =>
+    cevir(dil, k, v);
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -175,6 +201,11 @@ export interface KasaRaporuMeta {
    * kodu başına, net ciro). Nakdi Kasa bloğunda "Gün içinde çıkan"ın satırıdır. Yoksa (Türkiye, iadesiz gün) blok yok
    */
   iadeler?: IadeBlogu | null;
+  /**
+   * Ödeme türleri kendi adıyla (Z'nin dökümünden, ana birimde): Z bloğunda "Diğer" yerine "M-Pesa" yazılır. Yalnız
+   * İngilizce metinde verilir ve toplamı Z alanlarınınkiyle tutuyorsa kullanılır; yoksa panelin satırları (Türkçe metin)
+   */
+  odemeler?: { ad: string; tutar: number }[] | null;
 }
 
 /** Gün sonu paketinin `iadeler` bloğunun metnin okuduğu kısmı (tutarlar ana birimde, pozitif) */
@@ -244,22 +275,34 @@ const kasaIc = (kasa: string) => (kasa === 'Eski kasa' ? 'eski kasa' : kasa);
 /** Kasa adı ayrılma ekiyle: "eski kasadan", "AsilPOS'tan" */
 const kasaTan = (kasa: string) => (kasa === 'Eski kasa' ? 'eski kasadan' : `${kasa}'tan`);
 
-const PAYMENTS: { key: 'cash' | 'card' | 'mealCard' | 'online' | 'other'; label: string }[] = [
-  { key: 'cash', label: 'Nakit' },
-  { key: 'card', label: 'Kredi / banka kartı' },
-  { key: 'mealCard', label: 'Yemek kartı' },
-  { key: 'online', label: 'Online' },
-  { key: 'other', label: 'Diğer' },
+const PAYMENTS: { key: 'cash' | 'card' | 'mealCard' | 'online' | 'other'; ad: DilAnahtari }[] = [
+  { key: 'cash', ad: 'whatsapp.odeme.nakit' },
+  { key: 'card', ad: 'whatsapp.odeme.kart' },
+  { key: 'mealCard', ad: 'whatsapp.odeme.yemek' },
+  { key: 'online', ad: 'whatsapp.odeme.online' },
+  { key: 'other', ad: 'whatsapp.odeme.diger' },
 ];
+
+/** Z bloğunun ödeme satırları: Z alanları (nakit ve kart hep, ötekiler tutarı varsa) ya da türlerin kendi adı (`odemeler`) */
+function odemeSatirlari(f: KasaRaporuAlanlari, odemeler: KasaRaporuMeta['odemeler'], toplam: number, t: Soz): string[] {
+  const satir = (ad: string, tutar: number) => `• ${ad}: ${money(tutar)}`;
+  if (odemeler?.length) {
+    // Online (sitede ödenen) türlerin dökümünde olmayabilir: tutmayan pay kendi satırıyla; yine tutmuyorsa Z alanları
+    const online = r2(toplam - odemeler.reduce((a, o) => a + o.tutar, 0));
+    if (Math.abs(online) < 0.005 || Math.abs(r2(online - f.online)) < 0.005)
+      return [...odemeler.filter((o) => o.tutar !== 0).map((o) => satir(o.ad, o.tutar)), ...(Math.abs(online) < 0.005 ? [] : [satir(t('whatsapp.odeme.online'), online)])];
+  }
+  return PAYMENTS.filter((p) => p.key === 'cash' || p.key === 'card' || f[p.key] !== 0).map((p) => satir(t(p.ad), f[p.key]));
+}
 
 /** Raporun numarası: iş gününden, "KR-20261127" (panelle aynı; iki şubenin aynı günü aynı numara, yanında şube) */
 export function reportNo(date: string): string {
   return `KR-${date.replaceAll('-', '')}`;
 }
 
-const zSectionTitle = (kasa: KasaAdi | undefined) => (kasa === 'AsilPOS' ? 'AsilPOS gün sonu (Z)' : 'Eski kasa Z raporu');
+const zSectionTitle = (kasa: KasaAdi | undefined, t: Soz) => (kasa === 'AsilPOS' ? t('whatsapp.z') : 'Eski kasa Z raporu');
 /** Yazarkasa bölümü: AsilPOS gününde "Yazarkasa Z raporu" (Marina'da Pavo, Tuzla'da Beko; ikisi de yazarkasa) */
-const okcSectionTitle = (kasa: KasaAdi | undefined) => (kasa === 'AsilPOS' ? 'Yazarkasa Z raporu' : 'Banka POS Z raporu');
+const okcSectionTitle = (kasa: KasaAdi | undefined, t: Soz) => (kasa === 'AsilPOS' ? t('whatsapp.yazarkasa') : 'Banka POS Z raporu');
 
 function photosLine(p: KasaRaporuMeta['photos'], kasa: KasaAdi | undefined): string | null {
   if (!p) return null;
@@ -275,30 +318,30 @@ function photosLine(p: KasaRaporuMeta['photos'], kasa: KasaAdi | undefined): str
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const CASH_OUT_LINES_SHOWN = 6;
 
-function cashOutShortLine(l: KasadanCikan): string {
-  if (l.kind === 'teslim') return `Teslim${l.store ? ` (${l.store})` : ''} ${money(l.amount)}`;
-  const head = l.store ?? (l.description ? cut(l.description, 40) : 'Harcama');
+function cashOutShortLine(l: KasadanCikan, t: Soz): string {
+  if (l.kind === 'teslim') return `${t('whatsapp.teslim')}${l.store ? ` (${l.store})` : ''} ${money(l.amount)}`;
+  const head = l.store ?? (l.description ? cut(l.description, 40) : t('whatsapp.harcama'));
   const tail = l.store && l.description ? ` (${cut(l.description, 30)})` : '';
   return `${head}${tail} ${money(l.amount)}`;
 }
 
-function cashOutLines(lines: KasaRaporuMeta['cashOuts']): string[] {
+function cashOutLines(lines: KasaRaporuMeta['cashOuts'], t: Soz): string[] {
   if (!lines?.length) return [];
-  const shown = lines.slice(0, CASH_OUT_LINES_SHOWN).map((l) => `${cashOutShortLine(l)}${l.photo ? ' 📷' : ''}`);
-  return lines.length > CASH_OUT_LINES_SHOWN ? [...shown, `ve ${lines.length - CASH_OUT_LINES_SHOWN} kalem daha`] : shown;
+  const shown = lines.slice(0, CASH_OUT_LINES_SHOWN).map((l) => `${cashOutShortLine(l, t)}${l.photo ? ' 📷' : ''}`);
+  return lines.length > CASH_OUT_LINES_SHOWN ? [...shown, t('whatsapp.kalemDaha', { sayi: lines.length - CASH_OUT_LINES_SHOWN })] : shown;
 }
 
 /** Şirket kartıyla ödenen harcamaların bloğu: toplam ve satırlar (kasa satırlarıyla aynı sınır); yoksa boş */
-function companyCardBlock(lines: KasaRaporuMeta['companyCard']): string[] {
+function companyCardBlock(lines: KasaRaporuMeta['companyCard'], t: Soz): string[] {
   if (!lines?.length) return [];
   const total = r2(lines.reduce((a, l) => a + l.amount, 0));
-  const rows = cashOutLines(lines.map((l) => ({ kind: 'harcama' as const, amount: l.amount, store: null, description: l.description, photo: false })));
-  return ['*Şirket kartı*', `Harcama (kasadan çıkmadı): ${money(total)}`, ...rows.map((l) => `  · ${l}`)];
+  const rows = cashOutLines(lines.map((l) => ({ kind: 'harcama' as const, amount: l.amount, store: null, description: l.description, photo: false })), t);
+  return [`*${t('whatsapp.sirketKarti')}*`, t('whatsapp.sirketKartiToplam', { tutar: money(total) }), ...rows.map((l) => `  · ${l}`)];
 }
 
-const carryDiffText = (diff: number) => `${money(Math.abs(diff))} ${diff < 0 ? 'az' : 'fazla'}`;
-const carryWarning = (c: DevirDenetimi) => `Önceki devir ${money(c.carry)} (${dayMonthTR(c.prevDate)}): açılış ${carryDiffText(c.diff)}`;
-const nextWarning = (c: DevirDenetimi) => `${dayMonthTR(c.date)} açılışı (${money(c.opening)}) bu devirle tutmuyor`;
+const carryDiffText = (diff: number, t: Soz) => t(diff < 0 ? 'whatsapp.az' : 'whatsapp.fazla', { tutar: money(Math.abs(diff)) });
+const carryWarning = (c: DevirDenetimi, t: Soz, dil: Dil) => t('whatsapp.oncekiDevir', { devir: money(c.carry), gun: gunAy(c.prevDate, dil), fark: carryDiffText(c.diff, t) });
+const nextWarning = (c: DevirDenetimi, t: Soz, dil: Dil) => t('whatsapp.ertesiAcilis', { gun: gunAy(c.date, dil), tutar: money(c.opening) });
 const byLine = (by: string, countedBy?: string | null) => (countedBy && countedBy !== by ? `${by} · sayan ${countedBy}` : by);
 
 /** Fotoğraf farkında değeri yazılan yazarkasa alanları; ötekiler yalnız adıyla */
@@ -326,34 +369,35 @@ function changesLine(changes: AlanDegisimi[]): string {
   return changes.map((c) => (OKC_STAFF_CHANGE_NAME_ONLY.includes(c.key) || QUIET_FIELDS.includes(c.key) ? `${c.label} değişti` : `${c.label} ${c.from} → ${c.to}`)).join('; ');
 }
 
-function cardExtraSuffix(extra: number | null | undefined, offDeviceCard?: number | null): string {
+function cardExtraSuffix(extra: number | null | undefined, offDeviceCard: number | null | undefined, t: Soz): string {
   const tips = extra && extra > 0 ? extra : 0;
   const off = offDeviceCard && offDeviceCard > 0 ? offDeviceCard : 0;
   if (!tips && !off) return '';
-  return ` (${[tips ? 'bahşiş / cari tahsilatı' : null, off ? 'yazarkasadan geçmeyen kart' : null].filter(Boolean).join(' ve ')} düşüldü)`;
+  return ` ${t(tips && off ? 'whatsapp.dusuldu.ikisi' : tips ? 'whatsapp.dusuldu.bahsis' : 'whatsapp.dusuldu.kart')}`;
 }
 
-const moreLess = (d: number) => `${money(Math.abs(d))} ${d > 0 ? 'fazla' : 'az'}`;
+const moreLess = (d: number, t: Soz) => t(d > 0 ? 'whatsapp.fazla' : 'whatsapp.az', { tutar: money(Math.abs(d)) });
 
 /** Kart ya da yazarkasa bloğu (panelin okcTextBlock'u, WhatsApp okuru): Z no, nakit, kredi kartı, kart satırı, banka gün sonu */
-function okcTextBlock(f: HesapGirdisi, kasa: KasaAdi | undefined): string[] {
+function okcTextBlock(f: HesapGirdisi, kasa: KasaAdi | undefined, t: Soz, dil: Dil): string[] {
   const k = kasa ?? 'Eski kasa';
+  const kasadan = dil === 'tr' ? kasaTan(k) : k;
   const c = computeCash(f);
   const same = (d: number) => Math.abs(d) < CASH_TOLERANCE;
-  const extra = cardExtraSuffix(f.cardExtra, f.offDevice?.card);
+  const extra = cardExtraSuffix(f.cardExtra, f.offDevice?.card, t);
   if (!(isNum(f.okcTotal) || isNum(f.okcCard))) {
     if (c.cardDiff === null) return [];
-    return ['*Kart*', `Banka POS: ${money(f.bankPos)} ${same(c.cardDiff) ? `✅ ${kasaIc(k)} ile aynı` : `⚠️ ${kasaTan(k)} ${moreLess(c.cardDiff)}`}${extra}`];
+    return [`*${t('whatsapp.kart')}*`, `${t('whatsapp.bankaPos', { tutar: money(f.bankPos) })} ${same(c.cardDiff) ? `✅ ${t('whatsapp.ayni', { kasa: kasaIc(k) })}` : `⚠️ ${t('whatsapp.kasadan', { kasa: kasadan, fark: moreLess(c.cardDiff, t) })}`}${extra}`];
   }
-  const out = [`*${okcSectionTitle(kasa)}*`];
-  if (f.okcZNo) out.push(`Z no: ${f.okcZNo}`);
-  if (f.okcCash != null) out.push(`• Nakit: ${money(f.okcCash)}`);
-  if (f.okcCard != null) out.push(`• Kredi kartı: ${money(f.okcCard)}`);
+  const out = [`*${okcSectionTitle(kasa, t)}*`];
+  if (f.okcZNo) out.push(t('whatsapp.zNo', { no: f.okcZNo }));
+  if (f.okcCash != null) out.push(`• ${t('whatsapp.odeme.nakit')}: ${money(f.okcCash)}`);
+  if (f.okcCard != null) out.push(`• ${t('whatsapp.krediKarti')}: ${money(f.okcCard)}`);
   if (c.cardDiff !== null) {
     const useBank = f.cardBank ? f.bankPos !== null : (f.okcCard ?? null) === null && f.bankPos !== null;
-    out.push(`${same(c.cardDiff) ? `✅ Kart ${kasaIc(k)} ile aynı` : `⚠️ ${useBank ? 'Banka gün sonu' : 'Yazarkasa kartı'} ${kasaTan(k)} ${moreLess(c.cardDiff)}`}${extra}`);
+    out.push(`${same(c.cardDiff) ? `✅ ${t('whatsapp.kart')} ${t('whatsapp.ayni', { kasa: kasaIc(k) })}` : `⚠️ ${t(useBank ? 'whatsapp.bankaGunSonu' : 'whatsapp.yazarkasaKarti')} ${t('whatsapp.kasadan', { kasa: kasadan, fark: moreLess(c.cardDiff, t) })}`}${extra}`);
   }
-  if (f.bankPos !== null) out.push(`Banka gün sonu: ${money(f.bankPos)}`);
+  if (f.bankPos !== null) out.push(`${t('whatsapp.bankaGunSonu')}: ${money(f.bankPos)}`);
   return out;
 }
 
@@ -361,30 +405,31 @@ function okcTextBlock(f: HesapGirdisi, kasa: KasaAdi | undefined): string[] {
  * Önceki gün iadeleri bloğu (KP-17a): ciroya girmez, ayrı yazılır. Belge sayısı ve toplam, ödeme yolu başına, KDV oran (ve
  * vergi kodu) başına matrah ve KDV, net ciro (Z toplamı − iade). Blok yoksa boş: Türkiye'nin metni aynı
  */
-function iadeBlock(b: KasaRaporuMeta['iadeler'], zTotal: number): string[] {
+function iadeBlock(b: KasaRaporuMeta['iadeler'], zTotal: number, t: Soz): string[] {
   if (!b?.count || !b.total) return [];
-  const out = ['*Önceki gün iadeleri*', `${b.count} iade belgesi: ${money(b.total)} (ciroya girmez)`];
+  const out = [`*${t('whatsapp.iade')}*`, t('whatsapp.iadeBelgesi', { sayi: b.count, tutar: money(b.total) })];
   for (const p of b.payments ?? []) out.push(`• ${p.name}: ${money(p.amount)}`);
-  for (const v of b.vat ?? []) out.push(`• KDV ${v.code ? `${v.code} ` : ''}%${v.rate}: matrah ${money(v.base)} · KDV ${money(v.vat)}`);
-  out.push(`Net ciro (satış − iade): ${money(r2(zTotal - b.total))}`);
+  for (const v of b.vat ?? []) out.push(`• ${t('whatsapp.kdv', { kod: v.code ? `${v.code} ` : '', oran: v.rate, matrah: money(v.base), kdv: money(v.vat) })}`);
+  out.push(t('whatsapp.netCiro', { tutar: money(r2(zTotal - b.total)) }));
   return out;
 }
 
 /** Teslimin satırı: "4.321 ₺ · Kime: Ali" */
-const handedOverLine = (amount: number, to: string | null) => `${money(amount)}${to ? ` · Kime: ${to}` : ''}`;
+const handedOverLine = (amount: number, to: string | null, t: Soz) => `${money(amount)}${to ? ` · ${t('whatsapp.kime', { ad: to })}` : ''}`;
 
 /**
  * WhatsApp'a yapıştırılacak gün sonu kasa raporu (WhatsApp *kalın* yazar): panelin `whatsappText`'i (kör olmayan okur)
- * ile aynı bloklar ve satırlar.
+ * ile aynı bloklar ve satırlar. `dil`: şubenin fiş dili (Kenya mağazasında İngilizce); verilmezse Türkçe
  */
-export function kasaRaporuMetni(rapor: KasaRaporuAlanlari, meta: KasaRaporuMeta): string {
+export function kasaRaporuMetni(rapor: KasaRaporuAlanlari, meta: KasaRaporuMeta, dil: Dil = 'tr'): string {
+  const t = sozOf(dil);
   const f = withCardExtra(rapor, meta.cardExtra, meta.offDevice, meta.kasa);
   const c = computeCash(f);
   const head = [
-    `*${meta.isletme} · Gün sonu kasa raporu ${reportNo(f.date)}${meta.branchName ? ` · ${meta.branchName}` : ''}*${meta.revision && meta.revision > 1 ? ' (güncellendi)' : ''}`,
-    `${longDateTR(f.date)} · ${byLine(meta.by, meta.countedBy)}`,
+    `*${meta.isletme} · ${t('whatsapp.baslik')} ${reportNo(f.date)}${meta.branchName ? ` · ${meta.branchName}` : ''}*${meta.revision && meta.revision > 1 ? ' (güncellendi)' : ''}`,
+    `${uzunGun(f.date, dil)} · ${byLine(meta.by, meta.countedBy)}`,
   ];
-  const zMeta = [f.zNo ? `Z no: ${f.zNo}` : null, f.receipts ? `${f.receipts} fiş` : null].filter(Boolean).join(' · ');
+  const zMeta = [f.zNo ? t('whatsapp.zNo', { no: f.zNo }) : null, f.receipts ? t('whatsapp.fis', { sayi: f.receipts }) : null].filter(Boolean).join(' · ');
   if (zMeta) head.push(zMeta);
   const photos = photosLine(meta.photos, meta.kasa);
   if (photos) head.push(photos);
@@ -392,37 +437,37 @@ export function kasaRaporuMetni(rapor: KasaRaporuAlanlari, meta: KasaRaporuMeta)
   const asilposLine = asilposDiffsLine(meta.asilposDiffs ?? []);
   if (asilposLine) head.push(`⚠️ ${asilposLine}`);
   if (meta.revision && meta.revision > 1 && meta.changes?.length) head.push(`*Değişen:* ${changesLine(meta.changes)}`);
-  const outs = cashOutLines(meta.cashOuts);
-  const z = [`*${zSectionTitle(meta.kasa)}*`, `Toplam satış: ${money(f.zTotal)}`];
-  for (const p of PAYMENTS) if (p.key === 'cash' || p.key === 'card' || f[p.key] !== 0) z.push(`• ${p.label}: ${money(f[p.key])}`);
-  if (f.discounts) z.push(`• İndirim: ${money(f.discounts)}`);
-  if (f.offRevenue) z.push(`• Ödenmez / ikram (ciro dışı): ${money(f.offRevenue)}`);
-  if (c.offInZTotal) z.push(`Ciro (ödenmez / ikram hariç): ${money(c.revenue)}`);
+  const outs = cashOutLines(meta.cashOuts, t);
+  const z = [`*${zSectionTitle(meta.kasa, t)}*`, t('whatsapp.toplamSatis', { tutar: money(f.zTotal) }), ...odemeSatirlari(f, meta.odemeler, c.paymentsTotal, t)];
+  if (f.discounts) z.push(`• ${t('whatsapp.indirim')}: ${money(f.discounts)}`);
+  if (f.offRevenue) z.push(`• ${t('whatsapp.ciroDisi')}: ${money(f.offRevenue)}`);
+  if (c.offInZTotal) z.push(t('whatsapp.ciro', { tutar: money(c.revenue) }));
   if (Math.abs(c.paymentsDiff) >= CASH_TOLERANCE)
-    z.push(`⚠️ Ödeme türleri toplamı (${money(c.paymentsTotal)}) ${c.offInZTotal ? 'cirodan' : 'Z toplamından'} ${money(Math.abs(c.paymentsDiff))} ${c.paymentsDiff > 0 ? 'fazla' : 'az'}`);
+    z.push(`⚠️ ${t(c.offInZTotal ? 'whatsapp.odemeFarki.ciro' : 'whatsapp.odemeFarki.z', { toplam: money(c.paymentsTotal), fark: moreLess(c.paymentsDiff, t) })}`);
   const mark = c.kind === 'short' ? '🔴' : c.kind === 'over' ? '🟠' : '✅';
-  const diffText = `${money(Math.abs(c.cashDiff))} ${c.kind === 'short' ? 'eksik' : 'fazla'}`;
+  const diffText = t(c.kind === 'short' ? 'whatsapp.kasaEksik' : 'whatsapp.kasaFazla', { tutar: money(Math.abs(c.cashDiff)) });
+  const devir = t('whatsapp.devir', { tutar: money(c.carryOver) });
   const kasa = [
-    '*Kasa (nakit)*',
-    `Açılış (devir): ${money(f.openingCash)}`,
-    ...(meta.carry ? [`⚠️ ${carryWarning(meta.carry)}`] : []),
-    `+ Nakit satış: ${money(f.cash)}`,
-    ...(f.cashIn ? [`+ Gün içinde giren: ${money(f.cashIn)}`] : []),
-    ...(f.cashOut || outs.length ? [`− Gün içinde çıkan: ${money(f.cashOut)}${f.cashOutNote ? ` (${f.cashOutNote})` : ''}`, ...outs.map((l) => `  · ${l}`)] : []),
-    `= Olması gereken: ${money(c.expectedCash)}`,
+    `*${t('whatsapp.kasa')}*`,
+    t('whatsapp.acilis', { tutar: money(f.openingCash) }),
+    ...(meta.carry ? [`⚠️ ${carryWarning(meta.carry, t, dil)}`] : []),
+    `+ ${t('whatsapp.nakitSatis', { tutar: money(f.cash) })}`,
+    ...(f.cashIn ? [`+ ${t('whatsapp.giren', { tutar: money(f.cashIn) })}`] : []),
+    ...(f.cashOut || outs.length ? [`− ${t('whatsapp.cikan', { tutar: money(f.cashOut) })}${f.cashOutNote ? ` (${f.cashOutNote})` : ''}`, ...outs.map((l) => `  · ${l}`)] : []),
+    `= ${t('whatsapp.beklenen', { tutar: money(c.expectedCash) })}`,
     ...(meta.sayimYok
-      ? ['Sayılan: sayılmadı']
+      ? [t('whatsapp.sayilmadi')]
       : [
-          `Sayılan: ${money(f.countedCash)}`,
-          `${mark} *${c.kind === 'even' ? 'Kasa tutuyor' : diffText.toLocaleUpperCase('tr')}*`,
-          f.handedOver ? `Teslim edilen: ${handedOverLine(f.handedOver, f.handedToName ?? null)} · Ertesi güne devir: ${money(c.carryOver)}` : `Ertesi güne devir: ${money(c.carryOver)}`,
-          ...(meta.next ? [`⚠️ ${nextWarning(meta.next)}`] : []),
+          t('whatsapp.sayilan', { tutar: money(f.countedCash) }),
+          `${mark} *${c.kind === 'even' ? t('whatsapp.kasaTutuyor') : diffText.toLocaleUpperCase(dil)}*`,
+          f.handedOver ? `${t('whatsapp.teslimEdilen', { satir: handedOverLine(f.handedOver, f.handedToName ?? null, t) })} · ${devir}` : devir,
+          ...(meta.next ? [`⚠️ ${nextWarning(meta.next, t, dil)}`] : []),
         ]),
   ];
-  const kart = okcTextBlock(f, meta.kasa);
+  const kart = okcTextBlock(f, meta.kasa, t, dil);
   const w = meta.waste;
-  const waste = w?.ikram || w?.zayi ? ['*Zayi & ikram*', ...(w.ikram ? [`İkram: ${w.ikram}`] : []), ...(w.zayi ? [`Zayi: ${w.zayi}`] : [])] : [];
-  const blocks = [head, z, iadeBlock(meta.iadeler, f.zTotal), kasa, companyCardBlock(meta.companyCard), kart, waste, f.note ? [`Not: ${f.note}`] : []].filter((b) => b.length);
+  const waste = w?.ikram || w?.zayi ? [`*${t('whatsapp.zayiIkram')}*`, ...(w.ikram ? [`${t('whatsapp.ikram')}: ${w.ikram}`] : []), ...(w.zayi ? [`${t('whatsapp.zayi')}: ${w.zayi}`] : [])] : [];
+  const blocks = [head, z, iadeBlock(meta.iadeler, f.zTotal, t), kasa, companyCardBlock(meta.companyCard, t), kart, waste, f.note ? [t('whatsapp.not', { metin: f.note })] : []].filter((b) => b.length);
   return blocks.map((b) => b.join('\n')).join('\n\n');
 }
 
@@ -502,14 +547,15 @@ function bankPosOf(b: GunSonuPaketi['bankPos']): number | null {
  * Açılışın notu (panelin asilposOpeningNote'u): önceki devirle tutmama ayrıca yazıldıysa (`carryNoted`) yalnız neden;
  * değilse AsilPOS'un beklenenden farkı ve neden
  */
-function openingNote(z: GunSonuPaketi['z'], carryNoted: boolean): string | null {
+function openingNote(z: GunSonuPaketi['z'], carryNoted: boolean, t: Soz): string | null {
   const reason = z.openingReason ?? null;
-  if (carryNoted) return reason ? `Neden (AsilPOS): ${reason}.` : null;
+  if (carryNoted) return reason ? t('whatsapp.not.neden', { neden: reason }) : null;
   const diff = z.openingDiff ?? null;
   if (diff !== null && z.expectedOpening != null && Math.abs(diff) >= 0.01) {
-    return `Açılış AsilPOS'ta beklenenden ${money(Math.abs(diff))} ${diff < 0 ? 'az' : 'fazla'} (beklenen ${money(z.expectedOpening)})${reason ? `; neden: ${reason}` : ''}.`;
+    const v = { fark: carryDiffText(diff, t), beklenen: money(z.expectedOpening) };
+    return reason ? t('whatsapp.not.acilisFarkiNeden', { ...v, neden: reason }) : t('whatsapp.not.acilisFarki', v);
   }
-  return reason ? `Açılış notu (AsilPOS): ${reason}.` : null;
+  return reason ? t('whatsapp.not.acilis', { neden: reason }) : null;
 }
 
 /** Satırın zayi mi ikram mı olduğu (panelin asilposLineKind'i): tür önce, yoksa nedenin "Zayi:" ön eki; ödenmez ikramdır */
@@ -527,7 +573,7 @@ export function zayiIkramSatirlari(p: Pick<GunSonuPaketi, 'ikram' | 'iptal'>): I
 }
 
 /** Günün zayi ve ikram özeti (panelin waste.ts summarize'ı): "2× Latte, 1× Cookie"; en çok 6 kalem, kalanı "+3" */
-export function zayiIkramOzeti(lines: readonly IkramSatiri[] | undefined, kind: 'ikram' | 'zayi', max = 6): string | null {
+export function zayiIkramOzeti(lines: readonly IkramSatiri[] | undefined, kind: 'ikram' | 'zayi', max = 6, dil: Dil = 'tr'): string | null {
   const merged = new Map<string, { name: string; qty: number }>();
   for (const l of lines ?? []) {
     if (satirTuru(l) !== kind) continue;
@@ -536,7 +582,7 @@ export function zayiIkramOzeti(lines: readonly IkramSatiri[] | undefined, kind: 
     merged.set(l.posName, cur);
   }
   if (!merged.size) return null;
-  const qty = (n: number) => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(n);
+  const qty = (n: number) => new Intl.NumberFormat(dil === 'tr' ? 'tr-TR' : 'en-GB', { maximumFractionDigits: 3 }).format(n);
   const parts = [...merged.values()].map((m) => `${qty(m.qty)}× ${m.name}`);
   return parts.length > max ? `${parts.slice(0, max).join(', ')} +${parts.length - max}` : parts.join(', ');
 }
@@ -551,9 +597,11 @@ function aliciOf(recipient: string | undefined): string | null {
  * Akşam raporunun "Neye çıktı" notu (panelin cash-outs.ts cashOutNoteOf'u): harcamada yer, yoksa açıklama, yoksa
  * "harcama"; teslimde "teslim (Kime)"; virgülle, en çok 200 karakter. Satır yoksa null
  */
-export function cikanNotu(lines: readonly KasadanCikan[]): string | null {
+export function cikanNotu(lines: readonly KasadanCikan[], dil: Dil = 'tr'): string | null {
   if (!lines.length) return null;
-  const word = (l: KasadanCikan) => (l.kind === 'teslim' ? (l.store ? `teslim (${l.store})` : 'teslim') : (l.store ?? l.description ?? 'harcama'));
+  const t = sozOf(dil);
+  const teslim = t('whatsapp.teslim').toLocaleLowerCase(dil);
+  const word = (l: KasadanCikan) => (l.kind === 'teslim' ? (l.store ? `${teslim} (${l.store})` : teslim) : (l.store ?? l.description ?? t('whatsapp.harcama').toLocaleLowerCase(dil)));
   return cut(lines.map(word).join(', '), 200);
 }
 
@@ -579,34 +627,39 @@ export function devirDenetimi(date: string, opening: number, prev: { date: strin
  * metni sayım satırlarını yazmaz).
  *
  * `onceki`: devrin geldiği gün (açılışta beklenen nakdin günü; kasada bir önceki kapanmış gerçek gün). `sonraki`: ertesi
- * sayılmış günün tarihi ve açılışı (varsa)
+ * sayılmış günün tarihi ve açılışı (varsa). `dil`: metnin dili (notlar ve kasadan çıkan satırları o dilde kurulur);
+ * `odemeler`: türlerin kendi adı (yalnız İngilizce metinde; `KasaRaporuMeta.odemeler`)
  */
 export function kasaRaporuGirdisi(
   p: GunSonuPaketi,
-  o: { isletme: string; by: string; branchName?: string | null; onceki?: string | null; sonraki?: { date: string; opening: number } | null },
+  o: { isletme: string; by: string; branchName?: string | null; onceki?: string | null; sonraki?: { date: string; opening: number } | null; dil?: Dil; odemeler?: KasaRaporuMeta['odemeler'] },
 ): { rapor: KasaRaporuAlanlari; meta: KasaRaporuMeta } {
   const z = p.z;
+  const dil = o.dil ?? 'tr';
+  const t = sozOf(dil);
+  // Banka'ya teslim kayıtta Türkçe durur; İngilizce metinde "Bank" (shared/teslim.ts)
+  const alici = (ad: string | null) => (ad ? recipientShown(ad, t) : null);
   const moves = (p.cashMoves ?? []).filter((m) => m.kind === 'harcama' || m.kind === 'teslim');
   // Panelin Kasadan çıkanlar satırı (src/server/asilpos/cash-moves.ts): teslimde Kime alıcıdır, harcamada yer yok;
   // açıklama olduğu gibi
   const cashOuts: KasadanCikan[] = moves.map((m) => ({
     kind: m.kind as 'harcama' | 'teslim',
     amount: m.amount,
-    store: m.kind === 'teslim' ? aliciOf(m.recipient) : null,
+    store: m.kind === 'teslim' ? alici(aliciOf(m.recipient)) : null,
     description: m.description || null,
     photo: false,
   }));
   // Önceki gün nakit iadesi (KP-17a) kasadan çıkanların bir satırıdır: olması gereken kasanın beklenen nakdiyle tutar.
   // Yalnız iadesi olan mağaza gününde; Türkiye'nin metni aynı
   const iadeNakdi = p.iadeler?.cash ?? 0;
-  if (iadeNakdi > 0) cashOuts.push({ kind: 'harcama', amount: iadeNakdi, store: null, description: 'Önceki gün nakit iadesi', photo: false });
+  if (iadeNakdi > 0) cashOuts.push({ kind: 'harcama', amount: iadeNakdi, store: null, description: t('whatsapp.iadeNakdi'), photo: false });
   const cashOut = r2((moves.length ? r2(moves.reduce((a, m) => a + m.amount, 0)) : r2(z.cashOut + z.handedOver)) + iadeNakdi);
   const carry = o.onceki && z.expectedOpening != null ? devirDenetimi(p.date, z.openingCash, { date: o.onceki, amount: z.expectedOpening }) : null;
   const note =
     [
-      carry ? `Açılış önceki raporun devrinden ${carryDiffText(carry.diff)}; AsilPOS'taki açılış yazıldı.` : null,
-      openingNote(z, carry !== null),
-      z.closeNote ? `Kapanış notu (AsilPOS): ${z.closeNote}.` : null,
+      carry ? t('whatsapp.not.devir', { fark: carryDiffText(carry.diff, t) }) : null,
+      openingNote(z, carry !== null, t),
+      z.closeNote ? t('whatsapp.not.kapanis', { metin: z.closeNote }) : null,
     ]
       .filter(Boolean)
       .join(' ') || null;
@@ -623,7 +676,7 @@ export function kasaRaporuGirdisi(
     openingCash: z.openingCash,
     cashIn: z.cashIn ?? 0,
     cashOut,
-    cashOutNote: cikanNotu(cashOuts),
+    cashOutNote: cikanNotu(cashOuts, dil),
     countedCash: z.countedCash ?? 0,
     handedOver: 0,
     bankPos: bankPosOf(p.bankPos),
@@ -647,7 +700,7 @@ export function kasaRaporuGirdisi(
     by: o.by,
     branchName: o.branchName ?? null,
     kasa: 'AsilPOS',
-    waste: { ikram: zayiIkramOzeti(zayiIkram, 'ikram'), zayi: zayiIkramOzeti(zayiIkram, 'zayi') },
+    waste: { ikram: zayiIkramOzeti(zayiIkram, 'ikram', 6, dil), zayi: zayiIkramOzeti(zayiIkram, 'zayi', 6, dil) },
     cashOuts,
     cardExtra: cardExtra || null,
     offDevice: offCard > 0 || offCash > 0 || okcCard != null ? { card: offCard, cash: offCash, ...(okcCard != null ? { okcCard } : {}) } : null,
@@ -656,6 +709,7 @@ export function kasaRaporuGirdisi(
     ...(counted ? {} : { sayimYok: true }),
     ...(p.companyCardExpenses?.length ? { companyCard: p.companyCardExpenses.map((m) => ({ amount: m.amount, description: m.description || null })) } : {}),
     ...(p.iadeler?.count ? { iadeler: p.iadeler } : {}),
+    ...(o.odemeler?.length ? { odemeler: o.odemeler } : {}),
   };
   return { rapor, meta };
 }

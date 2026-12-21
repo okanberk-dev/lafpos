@@ -165,7 +165,8 @@ export function DayCloseFlow({
   const handTyped = kurusOf(d.handoverText);
   const keep = d.lastEdited === 'handover' ? keepFromHandover(total, handTyped) : keepTyped;
   const handover = d.lastEdited === 'handover' ? Math.min(handTyped, total) : handoverFromKeep(total, keepTyped);
-  const split = splitError(total, d.lastEdited === 'keep' ? keepTyped : 0, d.lastEdited === 'handover' ? handTyped : 0);
+  const splitKey = splitError(total, d.lastEdited === 'keep' ? keepTyped : 0, d.lastEdited === 'handover' ? handTyped : 0);
+  const split = splitKey && t(splitKey);
   const toName = recipientLabel(d.recipient, d.recipientText, users);
   // Ekranda alıcının adı: Banka kayıtta Türkçe kalır (teslim fişi ve istek), ekranda dilin karşılığı
   const toShown = toName && recipientShown(toName, t);
