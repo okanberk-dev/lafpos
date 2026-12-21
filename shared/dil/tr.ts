@@ -574,6 +574,7 @@ export const tr = {
   'stok.tur.cikis': 'Stok çıkışı',
   'stok.tur.sayim': 'Sayım',
   'stok.tur.acilis': 'Açılış sayımı',
+  'stok.tur.transfer': 'Depo transferi',
 
   // Yönetim › Stok › Panelden gelen belgeler (KP-16b)
   'stok.belgeler.baslik': 'Panelden gelen belgeler',

@@ -945,10 +945,11 @@ export const errorLog = sqliteTable(
 
 /**
  * Stok hareketinin türü: satış ve onun geri alınması (`satis`, `iptal`, `iade`, `iade_hasarli`) kasada satışla aynı
- * işlemde yazılır (server/services/stok.ts); `mal_kabul`, `cikis`, `sayim` ve `acilis` panelin onaylı stok belgesinden
- * gelir (KP-16b)
+ * işlemde yazılır (server/services/stok.ts); `mal_kabul`, `cikis`, `sayim`, `acilis` ve `transfer` panelin onaylı stok
+ * belgesinden gelir (KP-16b; `transfer`: depo transferi, toplamı değiştirmeyen iki hareket, docs/03-ENTEGRASYON.md §4l
+ * seviye 3)
  */
-export const STOK_HAREKET_TURLERI = ['satis', 'iptal', 'iade', 'iade_hasarli', 'mal_kabul', 'cikis', 'sayim', 'acilis'] as const;
+export const STOK_HAREKET_TURLERI = ['satis', 'iptal', 'iade', 'iade_hasarli', 'mal_kabul', 'cikis', 'sayim', 'acilis', 'transfer'] as const;
 export type StokHareketTuru = (typeof STOK_HAREKET_TURLERI)[number];
 
 /**
@@ -970,11 +971,19 @@ export const stockMoves = sqliteTable(
     /** Panelden gelen belge hareketinin etkin anı (panelin onay anı, kasa saatine çevrilmiş; KP-16b); satışta boş */
     effectiveAt: integer('effective_at'),
     userId: text('user_id'),
+    /**
+     * Hareketin yeri: boş = Mağaza (satış alanı; satış, iade ve iptal her zaman boş), dolu = iç depo (`stock_locations.id`).
+     * Var olan tabloya eklenen sütun olduğundan bilerek yabancı anahtarsız ve varsayılansızdır (yalnız ekleme göçü)
+     */
+    locationId: integer('location_id'),
   },
   (t) => [index('stock_moves_product_at_idx').on(t.productId, t.at), index('stock_moves_ref_idx').on(t.ref)],
 );
 
-/** Ürünün stok bakiyesi: hareketlerin toplamı, hareketle aynı işlemde güncellenir; eksiye düşebilir (satış engellenmez) */
+/**
+ * Ürünün stok bakiyesi: hareketlerin toplamı (bütün yerler), hareketle aynı işlemde güncellenir; eksiye düşebilir (satış
+ * engellenmez)
+ */
 export const stockBalances = sqliteTable('stock_balances', {
   productId: text('product_id')
     .primaryKey()
@@ -982,6 +991,39 @@ export const stockBalances = sqliteTable('stock_balances', {
   qty: integer('qty').notNull().default(0),
   updatedAt: integer('updated_at').notNull(),
 });
+
+/**
+ * Mağazanın iç depoları (stok sözleşmesi seviye 3): panelin `magaza_depolari` satırlarının kopyası, kimlik panelin
+ * kimliğidir (otomatik artmaz). Panelin belge listesindeki `depolar`'dan yazılır; listede olmayan silinmez, "Denemeyi
+ * bitir" de silmez (ürünler gibi panelin ana verisi). Mağaza (satış alanı) satır değildir: hareketin yeri boştur
+ */
+export const stockLocations = sqliteTable('stock_locations', {
+  id: integer('id').primaryKey(),
+  name: text('name').notNull(),
+  code: text('code'),
+  /** false: panelde arşivde. Kasa uygulamada buna bakmaz (yalnız ekranda) */
+  active: bool('active').notNull().default(true),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+/**
+ * Deponun ürün bakiyesi: yalnız iç depolar, o depoyu taşıyan hareketlerin toplamı (hareketle aynı işlemde). Mağaza'nınki
+ * türetilir: `stock_balances.qty − Σ` (ürünün bütün depo bakiyeleri)
+ */
+export const stockLocationBalances = sqliteTable(
+  'stock_location_balances',
+  {
+    productId: text('product_id')
+      .notNull()
+      .references(() => products.id),
+    locationId: integer('location_id')
+      .notNull()
+      .references(() => stockLocations.id),
+    qty: integer('qty').notNull().default(0),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.productId, t.locationId] }), index('stock_location_balances_location_idx').on(t.locationId)],
+);
 
 /** Kasada uygulanan panel stok belgeleri (KP-16b): aynı belgenin ikinci kez uygulanmasını engeller. KP-16a yalnız tabloyu açar */
 export const stockDocsApplied = sqliteTable('stock_docs_applied', {

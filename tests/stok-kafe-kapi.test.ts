@@ -51,6 +51,9 @@ describe('kafe kasasında (profil varsayılan)', () => {
     expect(hareketler()).toEqual([]);
     expect(bakiyeler()).toEqual([]);
     expect(client.db.select().from(client.schema.stockDocsApplied).all()).toEqual([]);
+    // İç depolar (stok sözleşmesi seviye 3): kafede iki tablo da boş
+    expect(client.db.select().from(client.schema.stockLocations).all()).toEqual([]);
+    expect(client.db.select().from(client.schema.stockLocationBalances).all()).toEqual([]);
     expect(fetchSpy).not.toHaveBeenCalled();
     const x = await h.ok<{ summary: { expectedCash: number } }>('mudur', 'GET', '/cash/day');
     await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: x.summary.expectedCash });

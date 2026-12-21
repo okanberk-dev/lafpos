@@ -2,7 +2,7 @@ import { and, desc, eq, gt, inArray, isNotNull, lt, lte, or, type SQL, type SQLW
 import { iadeNo } from '@shared/iade';
 import { ekAcik } from '@shared/profil-ekranlari';
 import { STOK_ESIK_VARSAYILAN, type StokDurumu } from '@shared/stok-listesi';
-import type { StokBakiyeDTO, StokHareketDTO } from '@shared/types';
+import type { StokBakiyeDTO, StokDepoDTO, StokHareketDTO, StokHareketleriDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import type { StokHareketTuru } from '../db/schema';
 import { type Actor, needDirect } from '../lib/auth';
@@ -68,20 +68,77 @@ function bakiyeyeEkle(t: Tx | DB, productId: string, qty: number, now: number) {
     .run();
 }
 
+/** Deponun ürün bakiyesine ekler (yoksa açar); hareketle aynı işlemde. Mağaza'nın (yeri boş) ayrı satırı yoktur */
+function yerBakiyesineEkle(t: Tx | DB, productId: string, locationId: number, qty: number, now: number) {
+  const L = schema.stockLocationBalances;
+  t.insert(L)
+    .values({ productId, locationId, qty, updatedAt: now })
+    .onConflictDoUpdate({ target: [L.productId, L.locationId], set: { qty: sql`${L.qty} + ${qty}`, updatedAt: now } })
+    .run();
+}
+
 function hareketYaz(t: Tx | DB, m: { productId: string; qty: number; type: StokHareketTuru; ref: string | null; userId: string | null }, now: number) {
   t.insert(schema.stockMoves).values({ ...m, at: now }).run();
   bakiyeyeEkle(t, m.productId, m.qty, now);
 }
 
+/** Panel belgesinin yazdığı hareket türleri (`transfer`: depo transferi, stok sözleşmesi seviye 3) */
+export type BelgeHareketTuru = 'mal_kabul' | 'cikis' | 'sayim' | 'acilis' | 'transfer';
+
 /**
  * Panelden gelen belgenin hareketi (KP-16b; server/services/stok-belgesi.ts): `ref` belgenin panel numarası, `effective_at`
- * etkin an (kasa saatine çevrilmiş, yazıldığı andan sonra değil), kişi boş. Bakiye aynı işlemde
+ * etkin an (kasa saatine çevrilmiş, yazıldığı andan sonra değil), kişi boş. Bakiye aynı işlemde. `locationId`: hareketin
+ * yeri (iç depo); yoksa ya da boşsa Mağaza. Toplam (`stock_balances`) her yerde değişir; depoda ayrıca deponun bakiyesi.
+ * Depo transferinin ayrı yazıcısı yoktur: satır başına iki hareket (kaynakta eksi, hedefte artı) bu işlevle yazılır,
+ * ürünün toplamı değişmez (bakiye satırı yoksa 0 ile açılır)
  */
-export function belgeHareketiYaz(t: Tx, m: { productId: string; qty: number; type: 'mal_kabul' | 'cikis' | 'sayim' | 'acilis'; ref: string; effectiveAt: number }, now: number) {
+export function belgeHareketiYaz(t: Tx, m: { productId: string; qty: number; type: BelgeHareketTuru; ref: string; effectiveAt: number; locationId?: number | null }, now: number) {
+  const locationId = m.locationId ?? null;
   t.insert(schema.stockMoves)
-    .values({ productId: m.productId, qty: m.qty, type: m.type, ref: m.ref, at: now, effectiveAt: Math.min(m.effectiveAt, now), userId: null })
+    .values({ productId: m.productId, qty: m.qty, type: m.type, ref: m.ref, at: now, effectiveAt: Math.min(m.effectiveAt, now), userId: null, locationId })
     .run();
   bakiyeyeEkle(t, m.productId, m.qty, now);
+  if (locationId != null) yerBakiyesineEkle(t, m.productId, locationId, m.qty, now);
+}
+
+// ─── İç depolar (stok sözleşmesi seviye 3; docs/03-ENTEGRASYON.md §4l) ───────
+
+/** Panelin depo kaydı (belge listesindeki `depolar` öğesi, doğrulanmış) */
+export interface DepoKaydi {
+  id: number;
+  ad: string;
+  kod: string | null;
+  aktif: boolean;
+}
+
+/**
+ * Panelden gelen depo listesini yazar (belge çekiminin işleminde, belgelerden önce): kimliğe göre ekler ya da adı, kodu
+ * ya da etkinliği değiştiyse günceller. Listede olmayan depo silinmez (geçmiş hareketler onu anar). Değişen satır sayısını
+ * döner (çağıran işlemden sonra `stock` olayını yayar)
+ */
+export function depolariYaz(t: Tx, depolar: readonly DepoKaydi[], now: number): number {
+  const L = schema.stockLocations;
+  let n = 0;
+  for (const d of depolar) {
+    const eski = t.select({ name: L.name, code: L.code, active: L.active }).from(L).where(eq(L.id, d.id)).get();
+    if (!eski) t.insert(L).values({ id: d.id, name: d.ad, code: d.kod, active: d.aktif, updatedAt: now }).run();
+    else if (eski.name !== d.ad || eski.code !== d.kod || eski.active !== d.aktif) t.update(L).set({ name: d.ad, code: d.kod, active: d.aktif, updatedAt: now }).where(eq(L.id, d.id)).run();
+    else continue;
+    n++;
+  }
+  return n;
+}
+
+/** Kasanın bildiği depolar (Yönetim › Stok'un "Yer" seçimi): arşivdekiler dahil, ada göre; bakiyesi sıfırdan farklı ürün sayısıyla */
+export function stokDepolari(t: Tx | DB): StokDepoDTO[] {
+  const L = schema.stockLocations;
+  const LB = schema.stockLocationBalances;
+  return t
+    .select({ id: L.id, name: L.name, code: L.code, active: L.active, urunSayisi: sql<number>`(select count(*) from ${LB} where ${LB.locationId} = ${L.id} and ${LB.qty} <> 0)` })
+    .from(L)
+    .orderBy(sql`lower(${L.name})`, L.id)
+    .all()
+    .map((r) => ({ id: r.id, name: r.name, code: r.code, active: r.active, urunSayisi: Number(r.urunSayisi) || 0 }));
 }
 
 /**
@@ -364,8 +421,12 @@ function bakiyeleriYenidenHesapla(t: Tx, urunler: string[]) {
   }
 }
 
-/** Bütün stok tabloları ("Denemeyi bitir": deneme dönemi bütünüyle silinir) */
+/**
+ * Bütün stok tabloları ("Denemeyi bitir": deneme dönemi bütünüyle silinir), depo bakiyeleri dahil. Depo listesi
+ * (`stock_locations`) kalır: panelin ana verisidir (ürünler gibi)
+ */
 export function stokTablolariniSil(t: Tx) {
+  t.delete(schema.stockLocationBalances).run();
   t.delete(schema.stockMoves).run();
   t.delete(schema.stockBalances).run();
   t.delete(schema.stockDocsApplied).run();
@@ -391,6 +452,9 @@ export interface StokSuzgeci {
   /** `az`'ın eşiği (verilmezse STOK_ESIK_VARSAYILAN); öbür durumlarda bakılmaz */
   esik?: number;
 }
+
+/** Listenin yeri: `magaza` (satış alanı: toplam − depolar) ya da iç deponun kimliği. Verilmezse bütün yerlerin toplamı */
+export type StokYeri = 'magaza' | number;
 
 /** Stoklu ürün: hizmet değil, satışta ya da bakiyesi var (`stokluMu` ile aynı kural) */
 const stokluKosul = () => and(eq(schema.products.isService, false), or(eq(schema.products.hidden, false), isNotNull(schema.stockBalances.productId)));
@@ -423,11 +487,17 @@ function durumKosulu(durum: StokDurumu, esik = STOK_ESIK_VARSAYILAN): SQL | unde
  * stoklu ürün koşulu (önceki sorgunun aynısı)
  */
 function listeKosulu(temel: SQL | undefined, s: StokSuzgeci): SQL | undefined {
+  const ekler = [aramaKosulu(s.ara), s.durum ? durumKosulu(s.durum, s.esik) : undefined].filter((k): k is SQL => k !== undefined);
+  return ekler.length ? and(temel, ...ekler) : temel;
+}
+
+/** Arama: ad, kısa ad, barkod ve stok kodunda geçen; boş aramada koşul yok */
+function aramaKosulu(ham: string | undefined): SQL | undefined {
   const P = schema.products;
-  const ara = s.ara?.trim() ?? '';
+  const ara = ham?.trim() ?? '';
   // SQLite'ın LIKE'ı ASCII harflerde büyük / küçük harf ayırmaz
   const desen = `%${kacis(ara)}%`;
-  const aramaKosulu = ara
+  return ara
     ? or(
         sql`${P.name} like ${desen} escape '\\'`,
         sql`coalesce(${P.shortName}, '') like ${desen} escape '\\'`,
@@ -435,8 +505,94 @@ function listeKosulu(temel: SQL | undefined, s: StokSuzgeci): SQL | undefined {
         sql`coalesce(${P.sku}, '') like ${desen} escape '\\'`,
       )
     : undefined;
-  const ekler = [aramaKosulu, s.durum ? durumKosulu(s.durum, s.esik) : undefined].filter((k): k is SQL => k !== undefined);
-  return ekler.length ? and(temel, ...ekler) : temel;
+}
+
+/** Okuyucunun tam kodu: barkod ya da stok kodu (büyük harf duyarsız) */
+const tamKodKosulu = (ara: string) => or(eq(schema.products.barcode, ara), sql`upper(coalesce(${schema.products.sku}, '')) = ${ara.toLocaleUpperCase('en')}`);
+
+// ─── Yere göre liste (iç depolar; stok sözleşmesi seviye 3) ──────────────────
+
+type YerSatiri = { id: string; name: string; barcode: string | null; sku: string | null; active: boolean; hidden: boolean; qty: number | null; updatedAt: number | null };
+
+/** Seçilen yerin sorgusu: gösterilen adet (`qty`), temel ürün kümesi, okuma ve sayma */
+interface YerSorgusu {
+  qty: SQL;
+  temel: SQL | undefined;
+  /** `ada`: ada göre (lower, kimlik) sıralı sayfa; değilse adla tek satır (okuyucunun tam kodu) */
+  oku: (kosul: SQL | undefined, ada: boolean, limit: number, offset?: number) => YerSatiri[];
+  say: (kosul: SQL | undefined) => number;
+}
+
+function yerSorgusu(t: Tx | DB, depo: StokYeri): YerSorgusu {
+  const P = schema.products;
+  const B = schema.stockBalances;
+  const L = schema.stockLocationBalances;
+  const urun = { id: P.id, name: P.name, barcode: P.barcode, sku: P.sku, active: P.active, hidden: P.hidden };
+  const sira = (ada: boolean) => (ada ? [sql`lower(${P.name})`, P.id] : [P.name]);
+  if (depo === 'magaza') {
+    // Mağaza = toplam − ürünün bütün depo bakiyeleri; ürün kümesi bugünkü (stoklu ürünler), bakiye satırı yoksa izlenmiyor
+    const qty = sql<number | null>`(${B.qty} - coalesce((select sum(${L.qty}) from ${L} where ${L.productId} = ${P.id}), 0))`;
+    return {
+      qty,
+      temel: stokluKosul(),
+      oku: (kosul, ada, limit, offset = 0) =>
+        t
+          .select({ ...urun, qty, updatedAt: B.updatedAt })
+          .from(P)
+          .leftJoin(B, eq(B.productId, P.id))
+          .where(kosul)
+          .orderBy(...sira(ada))
+          .limit(limit)
+          .offset(offset)
+          .all(),
+      say: (kosul) => Number(t.select({ n: sql<number>`count(*)` }).from(P).leftJoin(B, eq(B.productId, P.id)).where(kosul).get()?.n ?? 0),
+    };
+  }
+  // Depo: yalnız o depoda bakiye kaydı olan ürünler (hizmet hariç), adet deponun bakiyesi; bilinmeyen depo boş liste
+  const katil = and(eq(L.productId, P.id), eq(L.locationId, depo));
+  return {
+    qty: sql`${L.qty}`,
+    temel: eq(P.isService, false),
+    oku: (kosul, ada, limit, offset = 0) =>
+      t
+        .select({ ...urun, qty: L.qty, updatedAt: L.updatedAt })
+        .from(P)
+        .innerJoin(L, katil)
+        .where(kosul)
+        .orderBy(...sira(ada))
+        .limit(limit)
+        .offset(offset)
+        .all(),
+    say: (kosul) => Number(t.select({ n: sql<number>`count(*)` }).from(P).innerJoin(L, katil).where(kosul).get()?.n ?? 0),
+  };
+}
+
+/** Durumun koşulu gösterilen adet üzerinde (`durumKosulu`'nun yere göre eşi): biten 0, eksi 0'dan küçük, az 0 < adet ≤ eşik */
+function yerDurumKosulu(qty: SQL, durum: StokDurumu, esik = STOK_ESIK_VARSAYILAN): SQL {
+  if (durum === 'biten') return sql`${qty} = 0`;
+  if (durum === 'eksi') return sql`${qty} < 0`;
+  return sql`(${qty} > 0 and ${qty} <= ${esik})`;
+}
+
+function yerKosulu(y: YerSorgusu, s: StokSuzgeci): SQL | undefined {
+  const ekler = [aramaKosulu(s.ara), s.durum ? yerDurumKosulu(y.qty, s.durum, s.esik) : undefined].filter((k): k is SQL => k !== undefined);
+  return ekler.length ? and(y.temel, ...ekler) : y.temel;
+}
+
+/** `stokListesi`'nin yere göre kolu: arama, durum, sayfa ve okuyucunun tam kodu seçilen yerin adedi üzerinde */
+function yerListesi(t: Tx | DB, depo: StokYeri, opts: StokSuzgeci & { sayfa?: number }) {
+  const y = yerSorgusu(t, depo);
+  const ara = opts.ara?.trim() ?? '';
+  const sayfa = Math.max(0, opts.sayfa ?? 0);
+  const kosul = yerKosulu(y, opts);
+  const tamSatir = ara ? y.oku(and(y.temel, tamKodKosulu(ara)), false, 1)[0] : undefined;
+  return {
+    satirlar: y.oku(kosul, true, STOK_SAYFA, sayfa * STOK_SAYFA).map(bakiyeDTO),
+    toplam: y.say(kosul),
+    tam: tamSatir ? bakiyeDTO(tamSatir) : null,
+    sayfa,
+    sayfaBoyu: STOK_SAYFA,
+  };
 }
 
 /**
@@ -446,7 +602,9 @@ function listeKosulu(temel: SQL | undefined, s: StokSuzgeci): SQL | undefined {
  * toplamı süzer, aramayla birlikte de; sıra aynı. Okuyucunun tam kodu (`tam`) durumdan bağımsızdır: okutulan ürün
  * süzgeçte olmasa da geçmişi açılır
  */
-export function stokListesi(t: Tx | DB, opts: StokSuzgeci & { sayfa?: number }): { satirlar: StokBakiyeDTO[]; toplam: number; tam: StokBakiyeDTO | null; sayfa: number; sayfaBoyu: number } {
+export function stokListesi(t: Tx | DB, opts: StokSuzgeci & { sayfa?: number; depo?: StokYeri }): { satirlar: StokBakiyeDTO[]; toplam: number; tam: StokBakiyeDTO | null; sayfa: number; sayfaBoyu: number } {
+  // Yer seçilince ayrı sorgu; seçilmeyince (bütün yerlerin toplamı) aşağıdaki sorgu bugünküyle aynı (tests/stok-suzgec.test.ts)
+  if (opts.depo !== undefined) return yerListesi(t, opts.depo, opts);
   const P = schema.products;
   const B = schema.stockBalances;
   const ara = opts.ara?.trim() ?? '';
@@ -481,10 +639,14 @@ export function stokListesi(t: Tx | DB, opts: StokSuzgeci & { sayfa?: number }):
 }
 
 /**
- * Stok dökümü (CSV, GET /api/stock/export.csv): listenin süzgeci ve sırasıyla bütün satırlar, sayfasız; en çok `enCok`
+ * Stok dökümü (CSV, GET /api/stock/export.csv): listenin süzgeci, yeri ve sırasıyla bütün satırlar, sayfasız; en çok `enCok`
  * satır okunur (uç bir fazlasını ister: sınır aşıldıysa dosya kesilmez, açık hata döner)
  */
-export function stokDokumu(t: Tx | DB, s: StokSuzgeci, enCok: number): StokBakiyeDTO[] {
+export function stokDokumu(t: Tx | DB, s: StokSuzgeci, enCok: number, depo?: StokYeri): StokBakiyeDTO[] {
+  if (depo !== undefined) {
+    const y = yerSorgusu(t, depo);
+    return y.oku(yerKosulu(y, s), true, enCok).map(bakiyeDTO);
+  }
   const P = schema.products;
   const B = schema.stockBalances;
   return t
@@ -500,9 +662,14 @@ export function stokDokumu(t: Tx | DB, s: StokSuzgeci, enCok: number): StokBakiy
 
 /**
  * Ürünün hareket geçmişi: en yeni üstte, sayfalı (`once`: önceki sayfanın son hareketinin kimliği). Satış türlerinde
- * siparişin numarası ve kişinin adı da gelir
+ * siparişin numarası ve kişinin adı da gelir. Yeri iç depo olan harekette `depo` (Mağaza'dakinde anahtar yok); ürünün en az
+ * bir depo bakiyesi kaydı varsa yerlere dağılımı (`dagilim`; yoksa anahtar yok: deposuz mağazada yanıt bugünkü)
  */
-export function stokHareketleri(t: Tx | DB, productId: string, opts: { once?: number | null }): { urun: StokBakiyeDTO | null; hareketler: StokHareketDTO[]; devami: number | null } {
+export function stokHareketleri(
+  t: Tx | DB,
+  productId: string,
+  opts: { once?: number | null },
+): { urun: StokBakiyeDTO | null; hareketler: StokHareketDTO[]; devami: number | null; dagilim?: StokHareketleriDTO['dagilim'] } {
   const P = schema.products;
   const p = t
     .select({ id: P.id, name: P.name, barcode: P.barcode, sku: P.sku, active: P.active, hidden: P.hidden, qty: schema.stockBalances.qty, updatedAt: schema.stockBalances.updatedAt })
@@ -512,23 +679,54 @@ export function stokHareketleri(t: Tx | DB, productId: string, opts: { once?: nu
     .get();
   if (!p) return { urun: null, hareketler: [], devami: null };
   const M = schema.stockMoves;
+  const D = schema.stockLocations;
   const rows = t
-    .select({ id: M.id, qty: M.qty, type: M.type, ref: M.ref, at: M.at, effectiveAt: M.effectiveAt, userName: schema.users.name, orderNo: schema.orders.no, returnNo: schema.returns.no })
+    .select({
+      id: M.id,
+      qty: M.qty,
+      type: M.type,
+      ref: M.ref,
+      at: M.at,
+      effectiveAt: M.effectiveAt,
+      userName: schema.users.name,
+      orderNo: schema.orders.no,
+      returnNo: schema.returns.no,
+      locationId: M.locationId,
+      depoAdi: D.name,
+    })
     .from(M)
     .leftJoin(schema.users, eq(schema.users.id, M.userId))
     .leftJoin(schema.orders, eq(schema.orders.id, M.ref))
     // Günler arası iadenin hareketi (KP-17a): ref iade belgesi, geçmişte "R-000001"
     .leftJoin(schema.returns, eq(schema.returns.id, M.ref))
+    .leftJoin(D, eq(D.id, M.locationId))
     .where(opts.once ? and(eq(M.productId, productId), lt(M.id, opts.once)) : eq(M.productId, productId))
     .orderBy(desc(M.id))
     .limit(HAREKET_SAYFA + 1)
     .all();
   const devami = rows.length > HAREKET_SAYFA ? rows[HAREKET_SAYFA - 1]!.id : null;
-  return {
+  const hareketler = rows.slice(0, HAREKET_SAYFA).map((r) => {
+    const h: StokHareketDTO = { id: r.id, qty: r.qty, type: r.type, at: r.at, effectiveAt: r.effectiveAt, orderNo: r.orderNo ?? null, ref: r.orderNo != null ? null : r.returnNo != null ? iadeNo(r.returnNo) : r.ref, userName: r.userName ?? null };
+    // Depo kaydı silinmez; yine de bulunamazsa ad yerine kimlik yazılır (ekranda boş yer adı görünmesin)
+    if (r.locationId != null) h.depo = { id: r.locationId, name: r.depoAdi ?? `#${r.locationId}` };
+    return h;
+  });
+  const sonuc: { urun: StokBakiyeDTO; hareketler: StokHareketDTO[]; devami: number | null; dagilim?: StokHareketleriDTO['dagilim'] } = {
     urun: { productId: p.id, name: p.name, barcode: p.barcode, sku: p.sku, onSale: p.active && !p.hidden, qty: p.qty ?? 0, tracked: p.qty != null, updatedAt: p.updatedAt },
-    hareketler: rows.slice(0, HAREKET_SAYFA).map((r) => ({ id: r.id, qty: r.qty, type: r.type, at: r.at, effectiveAt: r.effectiveAt, orderNo: r.orderNo ?? null, ref: r.orderNo != null ? null : r.returnNo != null ? iadeNo(r.returnNo) : r.ref, userName: r.userName ?? null })),
+    hareketler,
     devami,
   };
+  const LB = schema.stockLocationBalances;
+  const depolar = t
+    .select({ id: LB.locationId, name: D.name, qty: LB.qty })
+    .from(LB)
+    .leftJoin(D, eq(D.id, LB.locationId))
+    .where(eq(LB.productId, productId))
+    .orderBy(sql`lower(coalesce(${D.name}, ''))`, LB.locationId)
+    .all()
+    .map((r) => ({ id: r.id, name: r.name ?? `#${r.id}`, qty: r.qty }));
+  if (depolar.length) sonuc.dagilim = { magaza: (p.qty ?? 0) - depolar.reduce((a, d) => a + d.qty, 0), depolar };
+  return sonuc;
 }
 
 /**

@@ -267,6 +267,13 @@
       "when": 1797332138177,
       "tag": "0037_bekleyen_satis",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797865551672,
+      "tag": "0038_magaza_ic_depo",
+      "breakpoints": true
     }
   ]
 }

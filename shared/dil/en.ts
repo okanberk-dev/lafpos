@@ -529,6 +529,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.tur.cikis': 'Write-off',
   'stok.tur.sayim': 'Stock count',
   'stok.tur.acilis': 'Opening count',
+  'stok.tur.transfer': 'Stock transfer',
 
   // Stock › Documents from the admin panel (KP-16b)
   'stok.belgeler.baslik': 'Documents from the admin panel',
