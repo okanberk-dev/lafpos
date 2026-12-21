@@ -55,7 +55,9 @@
  * - Panelden stok belgesi (KP-16b): sahte panelin bağlantı yanıtı stok işareti taşır; liste işaret başına bir kez çekilir
  *   (ötesi yalnız ekranın açılışı ve düğme, aralıklarıyla), yastığın mal
  *   kabulü stoğa işlenir, kasada olmayan ürünlü belge `urun_yok` ile bekler, uygulandı ve durum bildirimleri panele gider;
- *   Yönetim › Stok'un "Panelden gelen belgeler" kartı gezilir.
+ *   Yönetim › Stok'un "Panelden gelen belgeler" kartı gezilir. İç depolar (stok sözleşmesi seviye 3): sahte panel seviye 3
+ *   konuşur, liste bir depo, depoya mal kabul ve depodan Mağaza'ya transfer taşır; toplam, depo ve Mağaza adedi, uygulandı ve
+ *   özet gövdelerinin depo bakiyeleri denetlenir; Yönetim › Stok'un "Yer" seçimi ve geçmişin yerleri Türkçe ve İngilizce gezilir.
  * - Stok özeti (KP-24; `stokOzetiDenetimi`, akış koşusunda da): belge uygulamasından sonra turda tek özet, gün kapanınca
  *   kapanan günün özeti; gövde sahte panelde panelin şemasının kopyasıyla denetlenir.
  * - Ekranın dili şubeden (KS04; `ekranDili`, akış koşusunda da): bu betiğin öbür ekranları cihazda Türkçe seçilmiş gibi
@@ -403,6 +405,35 @@ const OZET_SEMASI = z
   .refine((o) => o.v >= 3 || o.depoBakiyeleri === undefined, { path: ['depoBakiyeleri'] });
 
 /**
+ * Panelin uygulandı bildirimi şeması (kopya; Asil yönetim paneli src/lib/perakende/stok-kasa.ts `uygulandiSemasi`; birim
+ * testteki kopyanın aynısı, tests/stok-belgesi-depo.test.ts). Seviye 3: `depoBakiyeleri` yalnız `v` 3 ve üstünde
+ */
+const TAM_SAYI_32 = z.number().int().min(-2_147_483_648).max(2_147_483_647);
+const UYGULANDI_SEMASI = z
+  .object({
+    v: z.number().int().min(1).max(3),
+    sube: z.string(),
+    kasa: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    anahtar: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/),
+    egitim: z.boolean(),
+    belge: PANEL_KIMLIK,
+    surum: PANEL_KIMLIK,
+    an: z.iso.datetime({ offset: true }),
+    uygulanan: z.array(z.tuple([PANEL_KIMLIK, TAM_SAYI_32])),
+    uygulanmayan: z.array(z.tuple([PANEL_KIMLIK, z.enum(['urun_yok', 'hizmet'])])).optional(),
+    bakiyeler: z.array(z.tuple([PANEL_KIMLIK, z.number().finite()])).optional(),
+    depoBakiyeleri: z
+      .array(z.tuple([PANEL_KIMLIK, PANEL_KIMLIK, z.number().finite()]))
+      .max(24_000)
+      .optional(),
+  })
+  .strict()
+  .refine((o) => o.v >= 3 || o.depoBakiyeleri === undefined, { path: ['depoBakiyeleri'] });
+
+/** Sahte panelin iç deposu (stok sözleşmesi seviye 3): adı İngilizce taramada Türkçe sayılmaz */
+const DEPO = { id: 1, ad: 'Back store' };
+
+/**
  * Stok özeti (KP-24) sahte panele gitti mi: verilen nedenle (ve gün sonunda o günle) en az bir özet, bütün özet gövdeleri
  * panelin şemasına uyar, `an` panelin saatinden ileri değil, şube kasanınki. Kuyrukta tek özet: aynı tetik ikinci özet
  * doğurmaz (`en cok`)
@@ -435,6 +466,28 @@ const stokMalKabul = state('/yonetim/stok', 'mal-kabul', async (page) => {
   await d.waitFor({ timeout: 5000 });
   // Tarama kasası deneme modunda: pencere okutmanın kapalı olduğunu söyler (okutma `malKabulAkisi`'nde, deneme kapalıyken)
   await d.getByText(/^Kasa deneme modunda/).waitFor({ timeout: 5000 });
+});
+
+/**
+ * Yönetim › Stok › Yer (iç depolar; stok sözleşmesi seviye 3): panelin deposu bağlantı sorusundan sonraki belge çekimiyle
+ * gelir (ilk görünümde beklenir). "Yer"de depo seçilince liste deponun adediyle gelir (yastık 7: 12 mal kabul, 5 transfer);
+ * hareket geçmişinin başında yerlere dağılım, satırlarda depo transferi ve hareketin yeri
+ */
+const stokYer = state('/yonetim/stok', 'yer', async (page) => {
+  const yer = page.getByRole('combobox', { name: 'Yer', exact: true });
+  await yer.waitFor({ timeout: 90_000 });
+  const secenekler = (await yer.locator('option').allTextContents()).map((x) => x.trim());
+  if (secenekler.join('|') !== `Tümü|Mağaza|${DEPO.ad}`) throw new Error(`yer seçenekleri: ${secenekler.join(', ')}`);
+  await yer.selectOption({ label: DEPO.ad });
+  await page.getByText('1 ürün', { exact: true }).waitFor({ timeout: 8000 });
+  const satir = page.getByRole('button', { name: /Cotton Pillow/ }).first();
+  await satir.getByText('7', { exact: true }).waitFor({ timeout: 5000 });
+  await satir.click();
+  const d = page.getByRole('dialog', { name: 'Hareket geçmişi' });
+  await d.getByText('Yerlere göre', { exact: true }).waitFor({ timeout: 8000 });
+  await d.getByText(`Mağaza 13 · ${DEPO.ad} 7`, { exact: true }).waitFor({ timeout: 5000 });
+  if ((await d.getByText('Depo transferi', { exact: true }).count()) !== 2) throw new Error('depo transferinin iki hareketi görünmedi');
+  await d.getByText(`Yer: ${DEPO.ad}`, { exact: true }).first().waitFor({ timeout: 5000 });
 });
 
 /** Ödeme türü çekmecesinde işlem kodu ayarı (KP-18): M-Pesa kurulumda "Zorunlu" */
@@ -479,6 +532,7 @@ const ROUTES = {
     sinif(stokAzKalan, 'temiz'),
     sinif(stokBelgeleri, 'temiz'),
     sinif(stokMalKabul, 'temiz'),
+    sinif(stokYer, 'temiz'),
     sinif('/yonetim/odeme', 'temiz'),
     sinif(odemeKodAyari, 'temiz'),
     sinif('/yonetim/personel', 'temiz'),
@@ -504,6 +558,9 @@ function fakePanel(port) {
   /** Stok özetleri (KP-24): gelen gövdeler ve şemaya uymayanların sorunları */
   const ozetGovdeleri = [];
   const ozetHatalari = [];
+  /** Uygulandı bildirimleri (seviye 3: depo bakiyeleri): gelen gövdeler ve şemaya uymayanların sorunları */
+  const uygulandiGovdeleri = [];
+  const uygulandiHatalari = [];
   const server = createServer((req, res) => {
     const parca = [];
     req.on('data', (c) => parca.push(c));
@@ -513,14 +570,27 @@ function fakePanel(port) {
       if (req.method === 'GET' && url.pathname === '/api/panel/pos/stok/belgeler') listeAnlari.push(Date.now());
       const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       if (req.method === 'POST' && url.pathname === '/api/asilpos/kurulum') return send(200, { ok: true, sube: { id: 'westlands', ad: 'Westlands' }, baglanti: {}, profil: PROFIL });
-      if (req.method === 'GET' && url.pathname === '/api/panel/pos/baglanti') return send(200, { ok: true, profil: PROFIL, stok: { isaret: '1', v: 1 } });
-      // Stok belgeleri (KP-16b): yastığın mal kabulü uygulanır, kasada olmayan ürünlü mal kabul bekler (urun_yok)
+      // Panel stok sözleşmesinin 3. seviyesini konuşur (iç depolar)
+      if (req.method === 'GET' && url.pathname === '/api/panel/pos/baglanti') return send(200, { ok: true, profil: PROFIL, stok: { isaret: '1', v: 3 } });
+      // Stok belgeleri (KP-16b): yastığın mal kabulü uygulanır, kasada olmayan ürünlü mal kabul bekler (urun_yok). Konuşulan
+      // seviye 3'te (kasanın istediği `v`) liste depoları da taşır: arka depoya 12 yastık mal kabulü (#3) ve arka depodan
+      // Mağaza'ya 5 yastık transferi (#4); seviye 3'ün altında panel depoları ve depolu belgeyi yazmaz
       if (req.method === 'GET' && url.pathname === '/api/panel/pos/stok/belgeler') {
+        const v = Number(url.searchParams.get('v')) || 1;
         const onay = new Date(Date.now() - 5 * 60_000).toISOString();
-        const belge = (id, satir) => ({ id, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: onay, onaylayan: 'Wanjiru', satirlar: [satir] });
+        const belge = (id, satir, ek = {}) => ({ id, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: onay, onaylayan: 'Wanjiru', ...ek, satirlar: [satir] });
         // Panelde açık mal kabul #7: kasadan okutulur (KP-55a)
         const acik = [{ id: 7, tur: 'mal_kabul', acildi: onay }];
-        return send(200, { v: 1, sube: url.searchParams.get('sube'), simdi: new Date().toISOString(), isaret: '1', belgeler: [belge(1, [101, '6001234500012', 'PIL-WHT-5070', 10]), belge(2, [102, '6009999999994', null, 4])], acik });
+        const depolu = v >= 3 ? [belge(3, [101, '6001234500012', 'PIL-WHT-5070', 12], { depo: DEPO.id }), belge(4, [101, '6001234500012', 'PIL-WHT-5070', 5], { tur: 'transfer', depo: DEPO.id })] : [];
+        return send(200, {
+          v,
+          sube: url.searchParams.get('sube'),
+          simdi: new Date().toISOString(),
+          isaret: '1',
+          ...(v >= 3 ? { depolar: [{ id: DEPO.id, ad: DEPO.ad, kod: 'BACK', aktif: true }] } : {}),
+          belgeler: [belge(1, [101, '6001234500012', 'PIL-WHT-5070', 10]), belge(2, [102, '6009999999994', null, 4]), ...depolu],
+          acik,
+        });
       }
       if (req.method === 'POST' && url.pathname === '/api/panel/pos/stok/belge/olaylar') {
         const g = JSON.parse(Buffer.concat(parca).toString('utf8'));
@@ -534,6 +604,17 @@ function fakePanel(port) {
         let yazilan = 0;
         for (const o of g.olaylar ?? []) if (!olaylar.has(o.id)) (olaylar.set(o.id, { ...o, belge: g.belge }), yazilan++);
         return send(200, { ok: true, simdi: new Date().toISOString(), yazilan, yinelenen: (g.olaylar?.length ?? 0) - yazilan });
+      }
+      // Uygulandı bildirimi: panelin şeması (seviye 3: `depoBakiyeleri` yalnız `v` 3 ve üstünde)
+      if (req.method === 'POST' && url.pathname === '/api/panel/pos/stok/belge/uygulandi') {
+        const g = JSON.parse(Buffer.concat(parca).toString('utf8'));
+        uygulandiGovdeleri.push(g);
+        const sema = UYGULANDI_SEMASI.safeParse(g);
+        if (!sema.success) {
+          uygulandiHatalari.push(sema.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+          return send(400, { error: 'invalid', field: String(sema.error.issues[0]?.path[0] ?? 'govde') });
+        }
+        return send(200, { ok: true, simdi: new Date().toISOString(), tekrar: false });
       }
       if (req.method === 'POST' && url.pathname.startsWith('/api/panel/pos/stok/belge/')) return send(200, { ok: true, simdi: new Date().toISOString(), tekrar: false });
       // Stok özeti (KP-24): panelin şeması ve `an` kuralı (panelin saatinden 10 dakikadan çok ileri: 400 `field: an`)
@@ -551,7 +632,7 @@ function fakePanel(port) {
       return send(404, { ok: false, error: 'not_found' });
     });
   });
-  return { seen, listeAnlari, olaylar, olayGovdeleri, olayHatalari, ozetGovdeleri, ozetHatalari, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
+  return { seen, listeAnlari, olaylar, olayGovdeleri, olayHatalari, ozetGovdeleri, ozetHatalari, uygulandiGovdeleri, uygulandiHatalari, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
 }
 
 /**
@@ -826,22 +907,36 @@ export async function runPerakende(browser) {
       return { failures, pages, kp15: [] };
     }
     // Panelden stok belgesi (KP-16b): bağlantı sorusunun işaretiyle liste bir kez çekilir, yastığın mal kabulü uygulanır
-    // (satılan 2'nin üstüne +10), kasada olmayan ürünlü belge bekler; panel uygulandı ve durum bildirimlerini alır
+    // (satılan 2'nin üstüne +10), kasada olmayan ürünlü belge bekler; panel uygulandı ve durum bildirimlerini alır. İç depolar
+    // (seviye 3): listenin deposu kasaya yazılır, arka depoya 12 mal kabul ve arka depodan Mağaza'ya 5 transfer işlenir
+    // (toplam 20, depo 7, Mağaza 13); uygulandı ve özet gövdeleri depo bakiyelerini taşır
     try {
       const d = await until(
         async () => {
           const r = await a.call('patron', 'GET', '/stock/belgeler');
-          return r.uygulananlar.some((u) => u.belge === 1) && r.bekleyenler.some((b) => b.belge === 2 && b.neden === 'urun_yok') ? r : null;
+          return [1, 3, 4].every((n) => r.uygulananlar.some((u) => u.belge === n)) && r.bekleyenler.some((b) => b.belge === 2 && b.neden === 'urun_yok') ? r : null;
         },
         90_000,
         `stok belgesi uygulanmadı (panelin gördüğü: ${fake.seen.join(', ')})`,
       );
       if (d.hata) failures.push(`stok belgesi: hata ${d.hata}`);
-      const st = await a.call('patron', 'GET', '/stock?q=PIL-WHT-5070');
-      if (st.satirlar[0]?.qty !== 8) failures.push(`stok belgesi: yastığın bakiyesi ${st.satirlar[0]?.qty} (beklenen 8)`);
+      const adet = async (q) => (await a.call('patron', 'GET', `/stock?q=PIL-WHT-5070${q}`)).satirlar?.[0]?.qty;
+      const adetler = { toplam: await adet(''), depo: await adet(`&depo=${DEPO.id}`), magaza: await adet('&depo=magaza') };
+      if (JSON.stringify(adetler) !== JSON.stringify({ toplam: 20, depo: 7, magaza: 13 })) failures.push(`stok belgesi: yastığın bakiyeleri ${JSON.stringify(adetler)} (toplam 20, depo 7, Mağaza 13 beklenirdi)`);
+      const depolar = (await a.call('patron', 'GET', '/stock/depolar')).depolar;
+      if (JSON.stringify(depolar) !== JSON.stringify([{ id: DEPO.id, name: DEPO.ad, code: 'BACK', active: true, urunSayisi: 1 }])) failures.push(`stok belgesi: kasanın depoları ${JSON.stringify(depolar)}`);
       await until(async () => fake.seen.includes('POST /api/panel/pos/stok/belge/uygulandi') && fake.seen.includes('POST /api/panel/pos/stok/belge/durum'), 30_000, 'stok belgesi bildirimleri panele gitmedi');
-      // Uygulamadan sonra turda tek stok özeti (KP-24)
+      await until(async () => [1, 3, 4].every((n) => fake.uygulandiGovdeleri.some((g) => g.belge === n)), 30_000, 'depolu belgelerin uygulandı bildirimleri panele gitmedi');
+      for (const h of fake.uygulandiHatalari) failures.push(`stok belgesi: uygulandı gövdesi panelin şemasına uymuyor: ${h}`);
+      const ug = (n) => fake.uygulandiGovdeleri.filter((g) => g.belge === n).at(-1);
+      // Depoya dokunmayan belgede alan yok; depoya dokunanda deponun yeni bakiyesi, transferde taşınan adet artı
+      if (ug(1).v !== 3 || 'depoBakiyeleri' in ug(1)) failures.push(`stok belgesi: #1'in uygulandı gövdesi ${JSON.stringify(ug(1))}`);
+      if (!ug(3).depoBakiyeleri?.some(([depo, urun]) => depo === DEPO.id && urun === 101)) failures.push(`stok belgesi: #3'ün depo bakiyeleri ${JSON.stringify(ug(3).depoBakiyeleri)}`);
+      if (JSON.stringify(ug(4).uygulanan) !== '[[101,5]]' || !ug(4).depoBakiyeleri?.some(([depo, urun]) => depo === DEPO.id && urun === 101)) failures.push(`stok belgesi: transferin uygulandı gövdesi ${JSON.stringify(ug(4))}`);
+      // Uygulamadan sonra turda tek stok özeti (KP-24); seviye 3'te deponun bakiyesiyle
       await stokOzetiDenetimi(fake, failures, 'belge', { enCok: 1 });
+      const oz = fake.ozetGovdeleri.filter((g) => g.neden === 'belge').at(-1);
+      if (oz && (oz.v !== 3 || JSON.stringify(oz.depoBakiyeleri) !== JSON.stringify([[DEPO.id, 101, 7]]))) failures.push(`stok belgesi: özetin depo bakiyeleri ${JSON.stringify(oz.depoBakiyeleri)} (v ${oz.v})`);
       // İşaret bir kez, `urun_yok` varken menü uygulanınca ve gün açılınca birer kez; ötesi yalnız Yönetim › Stok'un açılışı
       // (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn): taramanın süresine bağlı sayı değil, aralık denetlenir
       const anlar = fake.listeAnlari;
@@ -1883,8 +1978,9 @@ async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
 
 /**
  * Yönetim › Stok'un durum sekmeleri ve CSV'si şubenin dilinde: seçimsiz cihazda (şubenin dili İngilizce) patron sekmeleri
- * (All, Out of stock, Negative, Low stock), az kalanın sınırını ("Low stock limit"), boş süzgecin iletisini ve "Download
- * CSV"yi İngilizce görür; ekranda Türkçe harf ve sözcük, ₺ ve "TL" yok (veri ayıklanır: ürün adları, panel belgesinin
+ * (All, Out of stock, Negative, Low stock), az kalanın sınırını ("Low stock limit"), boş süzgecin iletisini, "Download
+ * CSV"yi ve iç depoların "Location" seçimini (All locations, Shop floor, depo; geçmişte "By location", "Stock transfer",
+ * "Location: …") İngilizce görür; ekranda Türkçe harf ve sözcük, ₺ ve "TL" yok (veri ayıklanır: ürün adları, panel belgesinin
  * onaylayanı). İndirilen dosya: adı İngilizce ("asilpos-stock-<gün>.csv", az kalanda "asilpos-stock-low-stock-<sınır>-<gün>.csv"),
  * başlığı "Product,Barcode,SKU,On hand,Last movement", virgül ayraçlı, tarih "2026-12-21 10:00", ₺, "TL" ve Türkçe yok, satır
  * sayısı listenin toplamı. Sınır cihazda kalır (sayfa yeniden açılınca aynı). 320 px telefon, telefon ve bilgisayar; taşma ve
@@ -1962,6 +2058,29 @@ async function stokSuzgecIngilizce(browser, server, a, failures, denetle) {
       if (az) await dosya(page, problems, `asilpos-stock-low-stock-999-${gun}.csv`, az);
       else if (await page.getByRole('button', { name: 'Download CSV' }).count()) problems.push('boş süzgeçte "Download CSV" var');
       await adimDenetimi('az-kalan');
+      // Yer (iç depolar): "Location"da depo seçilince liste deponun adediyle; CSV o yerin satırları; geçmişte yerlere dağılım,
+      // depo transferi ve hareketin yeri İngilizce
+      adim = 'yer';
+      await until(async () => (await a.call('patron', 'GET', '/stock/depolar')).depolar?.length > 0, 30_000, 'kasa panelin deposunu bilmiyor');
+      await sekmeler.getByRole('tab', { name: 'All', exact: true }).click({ timeout: 5000 });
+      const yer = page.getByRole('combobox', { name: 'Location', exact: true });
+      await yer.waitFor({ timeout: 8000 });
+      const secenekler = (await yer.locator('option').allTextContents()).map((x) => x.trim());
+      if (secenekler.join('|') !== `All locations|Shop floor|${DEPO.ad}`) problems.push(`yer seçenekleri: ${secenekler.join(', ')}`);
+      await yer.selectOption({ label: DEPO.ad });
+      const depoda = (await a.call('patron', 'GET', `/stock?depo=${DEPO.id}`)).toplam;
+      await page.getByText(`${depoda} products`, { exact: true }).first().waitFor({ timeout: 8000 });
+      await dosya(page, problems, `asilpos-stock-${gun}.csv`, depoda);
+      await adimDenetimi('yer');
+      adim = 'yer geçmişi';
+      await page.getByRole('button', { name: /Cotton Pillow/ }).first().click({ timeout: 5000 });
+      const gecmis = page.getByRole('dialog', { name: 'Movement history' });
+      await gecmis.getByText('By location', { exact: true }).waitFor({ timeout: 8000 });
+      await gecmis.getByText('Stock transfer', { exact: true }).first().waitFor({ timeout: 5000 });
+      await gecmis.getByText(`Location: ${DEPO.ad}`, { exact: true }).first().waitFor({ timeout: 5000 });
+      if (!(await gecmis.getByText('Location: Shop floor', { exact: true }).count())) problems.push('geçmişte Mağaza\'daki hareketin yeri yok');
+      await adimDenetimi('yer-gecmis');
+      await page.keyboard.press('Escape');
       // Sınır cihazda kalır
       adim = 'sınır cihazda';
       await page.reload({ waitUntil: 'domcontentloaded' });

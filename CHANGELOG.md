@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.85.0 (21 Aralık 2026)
+
+- Mağaza kasası iç depoları tanıyor: Asil yönetim panelinde açılan depolar Yönetim › Stok'ta "Yer" seçimiyle ayrı ayrı
+  görünür (Tümü, Mağaza, depolar). Panelde tamamlanan depo transferi stoğa kendiliğinden işlenir: adet bir yerden
+  düşer, öbürüne eklenir, ürünün toplamı değişmez. Mal kabul, stok çıkışı ve sayım seçilen yere işlenir; sayım yalnız
+  o yeri sayar. Satışlar her zaman Mağaza'dan düşer. Kafe kasalarında hiçbir şey değişmez.
+
 ## 0.84.0 (21 Aralık 2026)
 
 - Mağaza kasasının Stok ekranında biten, eksiye düşen ve az kalan ürünler tek dokunuşla süzülür; az kalan sınırını siz
