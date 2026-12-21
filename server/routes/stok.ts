@@ -12,7 +12,7 @@ import { type AppEnv, requirePermission } from '../lib/auth';
 import { body, HttpError, ileti, notFound, query } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
 import { profilEkKapisi } from '../lib/profil-kapisi';
-import { stokDokumu, stokHareketleri, stokListesi } from '../services/stok';
+import { stokDepolari, stokDokumu, stokHareketleri, stokListesi } from '../services/stok';
 import { malKabulDurumu, malKabulGeriAl, malKabulOkut, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeleriElleAl } from '../sync/stok-belgesi';
 
 /**
@@ -21,7 +21,9 @@ import { malKabulDurumu, malKabulGeriAl, malKabulOkut, stokBelgeDurumu, stokBelg
  * (patron ve müdür). Liste ve CSV'si biten, eksi ve az kalan süzgeçleriyle (shared/stok-listesi.ts). Bakiye ve geçmiş kasa
  * içidir; "Panelden gelen belgeler" (KP-16b) panelin stok belgelerinin durumu: ekran açılınca liste en sık 60 sn'de bir arka
  * planda çekilir, "Panelden belgeleri al" en sık 30 sn'de bir. Panelde açık mal kabule kasadan okutma (KP-55a): okutmalar
- * olay olarak giden kutusundan panelin aynı belgesine gider
+ * olay olarak giden kutusundan panelin aynı belgesine gider. İç depolar (stok sözleşmesi seviye 3, docs/03-ENTEGRASYON.md
+ * §4l): liste ve CSV'de isteğe bağlı yer (`depo`), kasanın bildiği depolar (`/depolar`), geçmişte hareketin yeri ve ürünün
+ * yerlere dağılımı; depolar panelde açılır, kasada düzenlenmez
  */
 export const stokRoutes = new Hono<AppEnv>();
 
@@ -33,25 +35,35 @@ stokRoutes.use('*', async (c, next) => {
 
 /**
  * Listenin ve CSV'nin süzgeci: `q` ad, kısa ad, barkod ya da stok kodunda geçen; `durum` biten, eksi ya da az kalan
- * (shared/stok-listesi.ts); `esik` az kalanın sınırı (tam sayı, 1 … 999; verilmezse 3, öbür durumlarda bakılmaz)
+ * (shared/stok-listesi.ts); `esik` az kalanın sınırı (tam sayı, 1 … 999; verilmezse 3, öbür durumlarda bakılmaz); `depo`
+ * yer: `magaza` (satış alanı: toplam eksi depolar) ya da iç deponun kimliği (1 … 2 147 483 647; yalnız o depoda kaydı olan
+ * ürünler, deponun adediyle; bilinmeyen depo boş liste). `depo` yoksa bütün yerlerin toplamı: yanıt ve sorgu bugünkü
  */
 const SUZGEC = {
   q: z.string().max(80).optional(),
   durum: z.enum(STOK_DURUMLARI).optional(),
   esik: z.coerce.number().int().min(STOK_ESIK_EN_AZ).max(STOK_ESIK_EN_COK).optional(),
+  depo: z.union([z.literal('magaza'), z.coerce.number().int().min(1).max(2_147_483_647)]).optional(),
 };
 
 /**
- * Bakiye listesi: süzgeç (`q`, `durum`, `esik`) ve 50'lik sayfa; okuyucunun yazdığı tam barkod `tam`'da tek ürün (durumdan
- * bağımsız). Süzgeçsiz yanıt önceki sürümle bayt bayt aynı
+ * Bakiye listesi: süzgeç (`q`, `durum`, `esik`, `depo`) ve 50'lik sayfa; okuyucunun yazdığı tam barkod `tam`'da tek ürün
+ * (durumdan bağımsız, seçilen yerin adediyle). Süzgeçsiz yanıt önceki sürümle bayt bayt aynı
  */
 stokRoutes.get('/', (c) => {
   const q = query(c, z.object({ ...SUZGEC, sayfa: z.coerce.number().int().min(0).max(10_000).default(0) }));
-  return c.json(stokListesi(db, { ara: q.q, sayfa: q.sayfa, durum: q.durum, esik: q.esik }));
+  return c.json(stokListesi(db, { ara: q.q, sayfa: q.sayfa, durum: q.durum, esik: q.esik, depo: q.depo }));
 });
 
 /**
- * Stok listesinin CSV'si (Yönetim › Stok › CSV indir): ekrandaki süzgeçle (`q`, `durum`, `esik`) bütün ürünler, adla sıralı.
+ * Kasanın bildiği iç depolar (Yönetim › Stok'un "Yer" seçimi): panelin belge listesinden gelir, arşivdekiler dahil, ada göre;
+ * bakiyesi sıfırdan farklı ürün sayısıyla. Depo yoksa boş liste (ekranda seçim çizilmez)
+ */
+stokRoutes.get('/depolar', (c) => c.json({ depolar: stokDepolari(db) }));
+
+/**
+ * Stok listesinin CSV'si (Yönetim › Stok › CSV indir): ekrandaki süzgeçle (`q`, `durum`, `esik`, `depo`) bütün ürünler, adla
+ * sıralı; yer seçiliyse "Kalan" o yerin adedi (sütunlar ve dosya adı aynı).
  * Sütunlar ürün, barkod, stok kodu, kalan, son hareket; maliyet, fiyat ve değer yok. Başlık şubenin dilinde; biçim şubenin:
  * ana para birimli şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20"
  * (shared/report-csv.ts; formül koruması ikisinde de). Hiç hareketi olmayan ürünün kalanı 0, son hareketi boş. Satır en
@@ -59,7 +71,7 @@ stokRoutes.get('/', (c) => {
  */
 stokRoutes.get('/export.csv', (c) => {
   const q = query(c, z.object(SUZGEC));
-  const satirlar = stokDokumu(db, { ara: q.q, durum: q.durum, esik: q.esik }, STOK_CSV_SATIR + 1);
+  const satirlar = stokDokumu(db, { ara: q.q, durum: q.durum, esik: q.esik }, STOK_CSV_SATIR + 1, q.depo);
   if (satirlar.length > STOK_CSV_SATIR) throw new HttpError(422, ileti('hata.stock_too_many_rows'), 'stock_too_many_rows');
   const profil = kasaProfili();
   const para = subeParasi(profil);
