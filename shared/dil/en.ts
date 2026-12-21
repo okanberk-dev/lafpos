@@ -494,8 +494,6 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.durum.eksi': 'Negative',
   'stok.durum.az': 'Low stock',
   'stok.esik': 'Low stock limit',
-  'stok.esikNot': '{esik} or fewer left',
-  'stok.esikGecersiz': 'Enter a whole number from 1 to 999',
   'stok.durumBos.biten': 'Nothing is out of stock',
   'stok.durumBos.eksi': 'No products below zero',
   'stok.durumBos.az': 'No products with {esik} or fewer left',

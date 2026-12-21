@@ -539,8 +539,6 @@ export const tr = {
   'stok.durum.eksi': 'Eksi',
   'stok.durum.az': 'Az kalan',
   'stok.esik': 'Az kalan sınırı',
-  'stok.esikNot': 'En çok {esik} kalanlar',
-  'stok.esikGecersiz': '1 ile 999 arasında bir tam sayı yazın',
   'stok.durumBos.biten': 'Biten ürün yok',
   'stok.durumBos.eksi': 'Eksiye düşen ürün yok',
   'stok.durumBos.az': '{esik} ya da daha az kalan ürün yok',
