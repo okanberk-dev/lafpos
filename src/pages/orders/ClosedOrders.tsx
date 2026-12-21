@@ -167,7 +167,8 @@ export function ClosedOrders({ gelen, onGeldi }: { gelen?: { id: string; no: num
           value={search}
           onChange={setSearch}
           maxLength={HISTORY_QUERY_MAX}
-          wrapperClassName="min-w-0 flex-1 basis-60 sm:max-w-md"
+          // Dönem seçimi yanındayken dikey tablette arama kendi satırında (örnek metin kırpılmasın); personelde bugünkü gibi
+          wrapperClassName={cn('min-w-0 flex-1 sm:max-w-md', reports ? 'basis-72' : 'basis-60')}
         />
         {/* Önceki günler ve günler arası aralık rapor yetkisiyle: personel yalnız bugünü görür. Telefonda açılır liste
             (dört seçenek dar ekranda kaymasın), daha geniş ekranda segment */}

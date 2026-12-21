@@ -1413,7 +1413,7 @@ export const tr = {
   'siparisler.asama.yolaCikti': 'Yola çıktı',
   // Kapanan
   'siparisler.kapanan.ara': 'Kapanan adisyonlarda ara',
-  'siparisler.kapanan.araOrnek': 'No, masa, müşteri, ürün ya da tutar ara',
+  'siparisler.kapanan.araOrnek': 'No, masa, müşteri, ürün ya da tutar',
   'siparisler.kapanan.gun': 'Gün',
   'siparisler.kapanan.bugun': 'Bugün',
   // Dönem seçimi (rapor yetkisiyle): bugün, son 7 ve 30 gün (günler arası), seçilen gün; aralıkta kartın günü
