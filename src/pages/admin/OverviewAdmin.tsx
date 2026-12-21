@@ -38,7 +38,8 @@ interface SyncStatus {
     pending: { lafmaliyet: number; site: number; cloud: number; reports?: number; total: number };
     sent: { at: number; count: number } | null;
   };
-  cloud: { configured: boolean; url: string | null; lastSuccessAt?: number; lastError?: string | null };
+  /** `durdu`: Uzaktan'ın kullanılabilir anahtarı kalmadı (özet, rapor ve bulut yedeği gitmiyor) */
+  cloud: { configured: boolean; url: string | null; lastSuccessAt?: number; lastError?: string | null; durdu?: boolean };
   okc: {
     provider: 'kapali' | 'simulator' | 'tokenx' | 'tokenkablo' | 'pavo';
     mode: string;
@@ -259,7 +260,9 @@ export default function OverviewAdmin() {
                 detail: s.cloud.lastError ? t('genel.saglik.hataSonBasarili', { hata: s.cloud.lastError, zaman: ago(s.cloud.lastSuccessAt) }) : t('genel.saglik.sonGonderim', { zaman: ago(s.cloud.lastSuccessAt) }),
               },
             ]
-          : []),
+          : s.cloud.durdu
+            ? [{ key: 'uzaktan', icon: <Cloud className="size-4" />, to: to('/yonetim/baglanti-bilgileri'), label: t('genel.saglik.uzaktan'), tone: 'warning' as Tone, state: t('genel.saglik.uzaktanDurdu'), detail: t('genel.saglik.uzaktanDurduNot') }]
+            : []),
         {
           key: 'okc',
           icon: <MonitorSmartphone className="size-4" />,

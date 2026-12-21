@@ -222,6 +222,10 @@ const ESKI: [DilAnahtari, string][] = [
   ['ayarlar.bulut.gidemedi', 'Gidemedi'],
   ['ayarlar.bulut.acik', 'Açık'],
   ['ayarlar.bulut.bekliyor', 'Bekliyor'],
+  // Kullanılabilir anahtar kalmayınca kart gizlenmez (M-K1); eski ekranda yoktu
+  ['ayarlar.bulut.durdu', 'Durdu'],
+  ['ayarlar.bulut.durduBaslik', 'Bulut yedeği gitmiyor'],
+  ['ayarlar.bulut.durduNot', 'AsilPOS Uzaktan’ın adresi ya da kullanılabilir anahtarı eksik. Yönetim › Bağlantı bilgileri › AsilPOS Uzaktan kartında düzeltin'],
   ['ayarlar.henuzYok', 'Henüz yok'],
   ['ayarlar.bulut.sonHata', 'Son hata'],
   ['ayarlar.bulut.simdi', 'Şimdi yedekle'],

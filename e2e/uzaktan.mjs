@@ -42,6 +42,33 @@ export const REMOTE_ROUTES = [
  */
 export const REMOTE_STATES = [
   {
+    // Merkez'de dükkânın Uzaktan bağı (docs/07 §6): bağlı kafenin yanıtı taklit (örnek bulutta şube anahtarı yok). Yanlış
+    // şubeye bağlı kasa satırda ve pencerede görünür, sahip doğru şubeyi seçer; onay penceresi taranır, yazılmaz
+    route: '/merkez',
+    name: 'uzaktan-bagi',
+    run: async (page) => {
+      const satir = (id, ad, kod, bag) => ({ id, ad, kod, bag, surum: '0.88.0', build: 1_796_500_000, createdAt: 1_790_000_000_000, lastSeen: Date.now(), online: true, gunAcik: false, guncelleme: null, gonderim: null, lisans: { durum: 'aktif', bitis: null, state: 'aktif', message: 'Aktif' }, mod: 'otomatik', hedef: null, gonderildi: null, bekleyen: false });
+      const yanit = { kurulumlar: [satir('a'.repeat(24), 'Tuzla', 'TUZLA', 'MAGAZATESTSUBESI'), satir('b'.repeat(24), 'Marina', 'MRN', null)], enYeni: null, bagSubeleri: ['MARINA', 'MAGAZATESTSUBESI', 'TUZLA'] };
+      let yazilan = 0;
+      await page.route('**/api/merkez/kurulumlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(yanit) }));
+      await page.route('**/api/merkez/bag', (r) => (yazilan++, r.abort()));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByText('Uzaktan bağı: MAGAZATESTSUBESI').waitFor({ timeout: 15_000 });
+      await page.getByRole('button', { name: /^Tuzla/ }).click();
+      const pencere = page.getByRole('dialog', { name: 'Tuzla' });
+      await pencere.getByRole('button', { name: 'Bağı kaldır' }).or(pencere.getByRole('button', { name: 'Bağla' })).first().waitFor({ timeout: 5000 });
+      if (await pencere.getByRole('button', { name: 'Bağla', exact: true }).isEnabled()) throw new Error('Uzaktan bağı: seçim değişmeden düğme açık');
+      await pencere.getByRole('combobox', { name: 'Uzaktan bağı' }).selectOption('TUZLA');
+      await pencere.getByRole('button', { name: 'Bağla', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Tuzla: TUZLA şubesine bağlansın mı?' }).waitFor({ timeout: 5000 });
+      if (yazilan) throw new Error('Uzaktan bağı onaydan önce yazıldı');
+      return async () => {
+        await page.unroute('**/api/merkez/kurulumlar');
+        await page.unroute('**/api/merkez/bag');
+      };
+    },
+  },
+  {
     // İki adımlı giriş (Hesabım): durum ve açmanın ilk adımı taklit (örnek bulut işlem yapmaz). Parola, sonra karekod,
     // elle girilecek anahtar ve ilk kodun alanı taranır; kod gönderilmez, pencere Vazgeç'le kapanır
     route: '/uzaktan-yonetim?sekme=hesap',

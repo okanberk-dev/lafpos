@@ -5,7 +5,7 @@ import { KASA_OTURUM_BULUT_YOLU, KASA_SABIT_DEGISKENLER, type KasaAsistanOturumu
 import { env } from '../env';
 import { type AppEnv, requirePermission } from '../lib/auth';
 import { HttpError } from '../lib/http';
-import { kafeFetch } from '../lib/kafe-anahtari';
+import { kafeFetch, uzaktanKurulu } from '../lib/kafe-anahtari';
 import { getSettings } from '../lib/settings';
 
 /**
@@ -35,7 +35,7 @@ asistanRoutes.post('/oturum', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'siparis.al');
   if (!getSettings().asistan) throw new HttpError(409, ASISTAN_METINLERI.kapali, 'asistan_kapali');
-  if (!env.cloudUrl || env.cloudSecret.length < 32) throw new HttpError(409, ASISTAN_METINLERI.uzaktanYok, 'asistan_uzaktan');
+  if (!uzaktanKurulu()) throw new HttpError(409, ASISTAN_METINLERI.uzaktanYok, 'asistan_uzaktan');
   const sube = subeEtiketi(getSettings().branchId);
   const govde: KasaOturumIstegi = { rol: user.role, ...(sube ? { sube } : {}) };
   let res: { status: number; json: unknown };

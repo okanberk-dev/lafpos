@@ -1,5 +1,6 @@
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { bulutYedegiDurdu } from '../sync/yedek';
 import { type NotifySettings, notify, notifySettings, pendingNotices, setNotifySettings } from '../sync/bildirim';
 import { tl } from '@shared/money';
 import { resendReports } from '../sync/cloud-reports';
@@ -80,7 +81,8 @@ syncRoutes.get('/status', (c) => {
     modpos: modposStatus(),
     okc: okcStatus(),
     internet: internetStatus(),
-    cloud: (({ lastSize: _size, ...cloud }) => cloud)(cloudState()),
+    // `durdu`: Uzaktan kuruluydu ama kullanılabilir anahtarı kalmadı (özet, rapor ve bulut yedeği gitmiyor); yalnız o zaman
+    cloud: (({ lastSize: _size, ...cloud }) => ({ ...cloud, ...(bulutYedegiDurdu() ? { durdu: true } : {}) }))(cloudState()),
     // Menünün Asil yönetim panelinden alınması (§4e): kip, panelden gelen ürün sayısı, son eşitleme ve hata. Okunamazsa
     // alan gitmez (kart çizilmez); öteki bağlantıların durumu bundan etkilenmez
     panelMenu: panelMenuOrYok(),

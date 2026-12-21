@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { checkConnValue, connField } from '@shared/baglanti';
+import { checkConnValue, connField, SUBE_ANAHTARI_ENV } from '@shared/baglanti';
 import { env } from '../env';
 import { settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
 import { Effects } from '../lib/effects';
@@ -32,8 +32,11 @@ export const KOD_DOSYASI = 'kurulum-kodu.json';
 export const KURULUM_YOLU = '/api/asilpos/kurulum';
 const STATE = 'kurulum.sube';
 
-/** ladmin'in verebileceği bağlantı anahtarları (başkası yazılmaz). Uzaktan'ınkiler eski adla da gelir (`yeniAdlarla`) */
-export const KURULUM_ANAHTARLARI = ['LAFMALIYET_URL', 'LAFMALIYET_SYNC_SECRET', 'ASILPOS_CLOUD_URL', 'ASILPOS_CLOUD_SECRET', 'LAFFOGATO_URL', 'LAFFOGATO_SYNC_SECRET'] as const;
+/**
+ * ladmin'in verebileceği bağlantı anahtarları (başkası yazılmaz). Uzaktan'ınkiler eski adla da gelir (`yeniAdlarla`); yurt
+ * dışındaki ya da mağaza şubesine ortak anahtar yerine yalnız şube anahtarı gelir (docs/07-UZAKTAN-ERISIM.md §6)
+ */
+export const KURULUM_ANAHTARLARI = ['LAFMALIYET_URL', 'LAFMALIYET_SYNC_SECRET', 'ASILPOS_CLOUD_URL', 'ASILPOS_CLOUD_SECRET', SUBE_ANAHTARI_ENV, 'LAFFOGATO_URL', 'LAFFOGATO_SYNC_SECRET'] as const;
 
 const KOD_RE = /^[A-Za-z0-9_-]{24,128}$/;
 const BRANCH_RE = /^[a-z][a-z0-9-]{1,23}$/;

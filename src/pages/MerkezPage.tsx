@@ -6,7 +6,8 @@ import { fmtDateTime } from '@shared/time';
 import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { Button } from '@/components/ui/Button';
 import type { KomutIstegi } from '@shared/kontrol';
-import { Field, Input, Label, Segmented } from '@/components/ui/Field';
+import { confirmDialog } from '@/components/ui/Confirm';
+import { Field, Input, Label, Segmented, Select } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Badge, Card, EmptyState, ErrorState, Notice, PageHeader, Skeleton } from '@/components/ui/misc';
 import { Stage } from '@/components/ui/Stage';
@@ -50,11 +51,15 @@ interface Row {
    * Sabitken güncelleme gönderilmez (api/_merkez.ts sabitGorunumu; eski Merkez göndermez)
    */
   sabit?: { build: number; surum: string; at: number; kim: string; neden: string; donus: boolean; donuldu: boolean } | null;
+  /** Kasanın Uzaktan'daki şube bağı (null: bağlı değil); hiçbir şubenin kendi anahtarı yoksa ve eski Merkez'de alan yok */
+  bag?: string | null;
 }
 
 interface Data {
   kurulumlar: Row[];
   enYeni: { version: string; build: number; date: string; not: string | null } | null;
+  /** Kendi anahtarı olan şubeler (Uzaktan bağının seçenekleri) */
+  bagSubeleri?: string[];
   demo?: boolean;
 }
 
@@ -106,7 +111,60 @@ export const merkezQuery = { queryKey: ['merkez'], queryFn: () => get<Data>('/me
  * genişte sağa yaslı). Sürüm bölümü Uzaktan yönetim › Kasa sekmesiyle aynı bileşen (SurumBolumu): yalnız sahipte ve kasa
  * önceki sürüme dönüşü biliyorsa
  */
-function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']; onClose: () => void }) {
+/**
+ * Dükkânın Uzaktan bağı (docs/07-UZAKTAN-ERISIM.md §6): kasanın özetini, raporlarını ve bulut yedeğini hangi şubenin
+ * anahtarı açar. Kasa kendi kanıtıyla bağlanır; bağlanamıyorsa (kasada "şubenize bağlanamadı" yazar) ya da yanlış şubeye
+ * bağlıysa sahip burada seçer. "Bağı kaldır" seçilince kasa yeniden kendi bağlanır. Hiçbir şubenin anahtarı yoksa bölüm yok
+ */
+export function UzaktanBagi({ row, subeler }: { row: Pick<Row, 'id' | 'ad' | 'bag'>; subeler: string[] }) {
+  const qc = useQueryClient();
+  const simdi = row.bag ?? '';
+  const [secim, setSecim] = useState(simdi);
+  // Kasa bu arada kendisi bağlandıysa seçim ona uyar
+  useEffect(() => setSecim(simdi), [simdi]);
+  const yaz = useMutation({
+    mutationFn: () => post('/merkez/bag', { id: row.id, sube: secim || null }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: merkezQuery.queryKey });
+      toast.ok(secim ? `Kasa ${secim} şubesine bağlandı; birkaç dakika içinde gönderir` : 'Bağ kaldırıldı; kasa bir sonraki gönderiminde yeniden bağlanır');
+    },
+    onError: (e) => toast.err(errorMessage(e)),
+  });
+  const onayla = async () => {
+    const ad = row.ad || 'Adsız dükkân';
+    const tamam = await confirmDialog({
+      title: secim ? `${ad}: ${secim} şubesine bağlansın mı?` : `${ad}: bağ kaldırılsın mı?`,
+      body: secim
+        ? `Bu kasanın özetini, raporlarını ve bulut yedeklerini yalnız ${secim} şubesinin anahtarı açar${simdi ? `; ${simdi} şubesinin kasası artık açamaz` : ''}`
+        : 'Dükkân hiçbir şubeye bağlı kalmaz; kasa bir sonraki gönderiminde kendi şubesine yeniden bağlanır',
+      confirmLabel: secim ? 'Bağla' : 'Bağı kaldır',
+    });
+    if (tamam) yaz.mutate();
+  };
+  return (
+    <div className="grid gap-2 border-t border-[var(--admin-divider)] pt-4">
+      <Label className="mb-0">Uzaktan bağı</Label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={secim} onChange={(e) => setSecim(e.target.value)} aria-label="Uzaktan bağı" className="min-w-0 flex-[1_1_12rem]">
+          <option value="">{simdi ? 'Bağı kaldır' : 'Bağlı değil'}</option>
+          {[...new Set([...subeler, ...(simdi ? [simdi] : [])])].map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </Select>
+        <Button variant="secondary" loading={yaz.isPending} disabled={secim === simdi} onClick={() => void onayla()}>
+          {secim || !simdi ? 'Bağla' : 'Bağı kaldır'}
+        </Button>
+      </div>
+      <p className="text-pretty text-[13px] leading-5 text-muted">
+        {simdi ? `Bu kasanın özeti, raporları ve bulut yedeği ${simdi} şubesinin. Yanlışsa doğru şubeyi seçin` : 'Kasa ilk gönderiminde kendi bağlanır. Kasada "şubenize bağlanamadı" yazıyorsa şubeyi seçin'}
+      </p>
+    </div>
+  );
+}
+
+function EditDialog({ row, enYeni, bagSubeleri, onClose }: { row: Row; enYeni: Data['enYeni']; bagSubeleri: string[]; onClose: () => void }) {
   const qc = useQueryClient();
   const [ad, setAd] = useState(row.ad ?? '');
   const [kod, setKod] = useState(row.kod ?? '');
@@ -248,6 +306,7 @@ function EditDialog({ row, enYeni, onClose }: { row: Row; enYeni: Data['enYeni']
                       : 'Dükkân birkaç dakika içinde yeni sürümü denetler; gün açıksa gün sonundan sonra kurar'}
           </span>
         </div>
+        {bagSubeleri.length > 0 && <UzaktanBagi row={row} subeler={bagSubeleri} />}
         {save.isError && <Notice tone="danger">{errorMessage(save.error)}</Notice>}
         {panel && surumGorunur && <SurumBolumu kap="bolum" panel={panel} neden={(tur) => islemNedeni(panel, tur)} genel={null} gonder={gonder} dukkan={row.ad ?? undefined} />}
       </div>
@@ -324,6 +383,7 @@ function ShopRow({ row, selected, onToggle, onOpen, readOnly }: { row: Row; sele
             <span className="truncate font-semibold">{row.ad || 'Adsız dükkân'}</span>
             {row.kod && <span className="shrink-0 text-[13px] font-medium text-muted">{row.kod}</span>}
           </span>
+          {row.bag && <span className="mt-0.5 block text-[13px] leading-5 text-muted">Uzaktan bağı: {row.bag}</span>}
           {/* Kurulu derleme ve bağlantı ayrı satırlarda: telefonda cümle ortasından kırılmaz */}
           <span className="mt-0.5 block text-[13px] leading-5 text-muted">
             <SurumEtiketi surum={row.surum} build={row.build} />
@@ -502,7 +562,7 @@ export default function MerkezPage() {
         <PushCard readOnly={readOnly} />
       </div>
       {/* Pencere satırın güncel hâlini alır (açılırken alınan kopyayı değil): sabitleme ve bekleyen istek pencere açıkken değişebilir */}
-      {editing && <EditDialog row={guncelSatir(rows, editing)} enYeni={d?.enYeni ?? null} onClose={() => setEditing(null)} />}
+      {editing && <EditDialog row={guncelSatir(rows, editing)} enYeni={d?.enYeni ?? null} bagSubeleri={d?.bagSubeleri ?? []} onClose={() => setEditing(null)} />}
     </Stage>
   );
 }

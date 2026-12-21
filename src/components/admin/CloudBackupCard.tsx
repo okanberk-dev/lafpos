@@ -16,6 +16,8 @@ import { toast } from '@/lib/toast';
 
 interface State {
   ready: boolean;
+  /** Uzaktan'ın kullanılabilir anahtarı kalmadı (server/sync/yedek.ts `bulutYedegiDurdu`): kart gizlenmez, söyler */
+  durdu?: boolean;
   restore: boolean;
   state: { lastAt: number | null; lastName: string | null; lastSize: number | null; lastError: string | null };
 }
@@ -136,8 +138,20 @@ export function CloudBackupCard() {
     onError: (e) => toast.err(errorMessage(e)),
   });
   const d = q.data;
-  if (d && !d.ready) return null;
   const s = d?.state;
+  if (d && !d.ready) {
+    if (!d.durdu) return null;
+    return (
+      <Card title={t('ayarlar.bulut.baslik')} subtitle={t('ayarlar.bulut.altBaslik')} actions={<Badge tone="warning" dot>{t('ayarlar.bulut.durdu')}</Badge>}>
+        <div className="text-sm" data-bulut-durdu>
+          <DefRow label={t('ayarlar.yedek.son')}>{s?.lastAt ? fmtDateTime(s.lastAt) : t('ayarlar.henuzYok')}</DefRow>
+          <Notice tone="warn" className="mt-3" title={t('ayarlar.bulut.durduBaslik')}>
+            {t('ayarlar.bulut.durduNot')}
+          </Notice>
+        </div>
+      </Card>
+    );
+  }
   return (
     <Card
       title={t('ayarlar.bulut.baslik')}

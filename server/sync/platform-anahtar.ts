@@ -6,12 +6,12 @@ import { env } from '../env';
 import { Effects } from '../lib/effects';
 import { activeCloudEntries, cloudKeys, currentSube, saveCloudKeys, setPullState } from '../lib/platform-anahtar';
 import { kasaSubesi } from '../lib/sube';
-import { kafeFetch } from '../lib/kafe-anahtari';
+import { kafeFetch, uzaktanKurulu } from '../lib/kafe-anahtari';
 import { panelOtomatikYaz, panelSilindi } from './platform-sinama';
 
 /**
  * Platform anahtarları buluttan (#75 İş 2): sahip Trendyol ve Yemeksepeti değerlerini bir kez Vercel'deki AsilPOS Uzaktan
- * projesine girer; kasa onları `GET /api/uzaktan/anahtarlar` ucundan (ASILPOS_CLOUD_SECRET imzası) açılışta ve 10
+ * projesine girer; kasa onları `GET /api/uzaktan/anahtarlar` ucundan (kafe anahtarının imzası) açılışta ve 10
  * dakikada bir çeker. Uç yalnız Vercel ortamını okur, Redis'e dokunmaz (Upstash bütçesi). Değer değişince yerel kopyaya
  * yazılır, bağdaştırıcı yeniden kurulur ve denetim kaydına değersiz bir satır düşer. Çekim olmazsa (internet yok, uç
  * kapalı) kasa son değerlerle sürer. AsilPOS Uzaktan'dan gelen anahtar platformun modunu değiştirmez: açmak sahibin
@@ -37,7 +37,7 @@ const same = (a: Record<string, string>, b: Record<string, string>, keys: readon
  * iki bağdaştırıcı da yeniden kurulur: eski şubenin anahtarı bağdaştırıcıda kalmaz
  */
 export async function pullPlatformKeys(now = Date.now()): Promise<{ changed: string[] } | { skipped: string }> {
-  if (!env.cloudUrl || env.cloudSecret.length < 32) return { skipped: 'Uzaktan tanımlı değil' };
+  if (!uzaktanKurulu()) return { skipped: 'Uzaktan tanımlı değil' };
   // Anahtarlar şubenindir: şube seçilmemiş yeni kasa sormaz (hata sayılmaz, Bağlantı bilgileri şubenin seçilmediğini söyler)
   const branchId = kasaSubesi();
   if (!branchId) return { skipped: 'Şube seçilmedi' };
@@ -170,7 +170,7 @@ export function platformKeysBranchChanged(): Promise<void> {
 export function startPlatformKeys(): ReturnType<typeof setTimeout>[] {
   // Veritabanı hazır olunca bir kez kurulur: modül yüklenirken şube ayarı henüz okunamamış olabilir (ilk kurulum)
   rebuildCloudAdapters();
-  if (!env.cloudUrl || env.cloudSecret.length < 32) return [];
+  if (!uzaktanKurulu()) return [];
   // Çekimin ardından Yemeksepeti POS kimliğinin Uzaktan'daki kaydı (değişmediyse ve bir günden yeniyse istek yok)
   const tick = () =>
     void pullPlatformKeys()

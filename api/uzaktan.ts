@@ -24,7 +24,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bildirim, broadcast } from './_bildirim.js';
 import { yedek } from './_yedek.js';
-import { etkinSabit, kurulumAnahtari, merkez, type Release, requestUpdateNowFor, withdrawLinkedUpdate } from './_merkez.js';
+import { etkinSabit, kurulumKimligi, merkez, type MerkezDeps, type Release, requestUpdateNowFor, withdrawLinkedUpdate } from './_merkez.js';
 import { kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
 import { profilSeviyesi } from '../shared/profil.js';
 import { sabitlemeOku, type SurumListesi, surumListesiOku } from '../shared/surum-donusu.js';
@@ -37,14 +37,14 @@ import type { PatronStats } from '../shared/today-stats';
 import { type CheckRow, crossPayIn, type ItemListRow, mergeChecks, mergeOdenmez, mergePlatforms, mergeRows, prepFrom, reportStatsDates, type StatsDayReport, type StatsPatron, statsFromReports, sumOffDevice } from '../shared/remote-calc.js';
 import { CSV_TYPES, type CsvBicim, csvBicimi, type CsvType, csvRows, TR_CSV, toCsv } from '../shared/report-csv.js';
 import { vergiAnahtari, vergiSirasi } from '../shared/vergi.js';
-import { CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyName } from '../shared/baglanti.js';
+import { BAG_RED_KODU, CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyName, subeKoduMu } from '../shared/baglanti.js';
 import { eskiEnvAdi } from '../shared/pos-env.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsSinama } from '../shared/yemeksepeti-mw.js';
 import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
 import { subeParasi, subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
 import type { ParaProfili } from '../shared/money.js';
-import { anahtarBasligi, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeErisimi } from './_kafe.js';
+import { anahtarBasligi, anahtarliSubeler, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeAnahtariVar, subeErisimi } from './_kafe.js';
 import { MENU_ALAN_ONEKI, menuAlani, menuIsareti, menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
 import { PANEL_KIM, panelKasa } from './_panel-kasa.js';
 import { paketAnahtarlari, uzaktanDegerleri } from './_paket-anahtar.js';
@@ -566,29 +566,78 @@ const ileriyiAt = (at: number | null | undefined, now: number): number | null =>
  */
 async function dukkanErisimi(req: Request, kafe: Kafe, shop: string, rawBag: unknown): Promise<Response | null> {
   const bag = bagOf(rawBag);
-  if (kafe.kendi && kafe.sube && bag !== kafe.sube && shop !== REPORT_SHOP) {
-    const kanit = req.headers.get(DUKKAN_KANIT_BASLIGI);
-    const anahtar = kanit ? await kurulumAnahtari(redis, shop) : null;
-    if (anahtar && dukkanKanitiTutar(anahtar, shop, kafe.sube, kanit)) {
-      await redis('HSET', VERSIONS_KEY, bagAlani(shop), kafe.sube);
-      return null;
-    }
-  }
+  const yeni = await kanitlaBagla(req, kafe, shop, bag);
+  if (yeni) return yeni instanceof Response ? yeni : null;
   return subeErisimi(kafe, bag, secret());
+}
+
+/** Dükkân başka şubenin mi: kendi anahtarı olan başka şubeye bağlı ya da (öyle bir bağ yoksa) Merkez kodu başka şubenin */
+const baskaSubenin = (bag: string | null, kod: string | null, sube: string): boolean => (bag && subeAnahtariVar(bag, secret()) ? bag !== sube : !!kod && !subeKoduMu(kod, sube));
+
+/**
+ * Kasanın yönetim özetinde söylediği şube (`KontrolDurumu.sube`) o kurulumun mu: bağla aynı kural. Şubenin kendi anahtarı
+ * yoksa ortak anahtar kullanılır, sorulmaz. Bağ şubeninkiyse tek HGET; bağsızsa Merkez kaydının kodu da okunur
+ */
+async function subeninKurulumu(sube: string, kurulum: string): Promise<boolean> {
+  const s = subeEtiketi(sube);
+  if (!s || !subeAnahtariVar(s, secret())) return true;
+  const bag = bagOf(await redis('HGET', VERSIONS_KEY, bagAlani(kurulum)));
+  if (bag === s) return true;
+  return !baskaSubenin(bag, (await kurulumKimligi(redis, kurulum))?.kod ?? null, s);
+}
+
+/**
+ * Kanıt tutuyorsa dükkânı isteğin şubesine bağlar (`dukkanErisimi`): bağladıysa true, kanıt yoksa ya da tutmuyorsa false.
+ * Kurulmuş bağı kanıt değiştirmez: dükkân kendi anahtarı olan başka bir şubeye bağlıysa ya da Merkez kaydı başka bir şube
+ * kodu taşıyorsa yanıt 403 `BAG_RED_KODU`; sahip AsilPOS Uzaktan › Merkez'den seçer (`merkez/bag`). Merkez kodu boş ve
+ * bağsız dükkân eskisi gibi kasanın kanıtıyla bağlanır
+ */
+async function kanitlaBagla(req: Request, kafe: Kafe, shop: string, bag: string | null): Promise<boolean | Response> {
+  if (!kafe.kendi || !kafe.sube || bag === kafe.sube || shop === REPORT_SHOP) return false;
+  const kanit = req.headers.get(DUKKAN_KANIT_BASLIGI);
+  const kayit = kanit ? await kurulumKimligi(redis, shop) : null;
+  if (!kayit || !dukkanKanitiTutar(kayit.key, shop, kafe.sube, kanit)) return false;
+  if (baskaSubenin(bag, kayit.kod, kafe.sube))
+    return fail(403, 'Bu kasa AsilPOS Uzaktan’da başka bir şubeye kayıtlı görünüyor: sahibi Uzaktan › Merkez’de bu kasanın Uzaktan bağını seçmeli', BAG_RED_KODU);
+  await redis('HSET', VERSIONS_KEY, bagAlani(shop), kafe.sube);
+  return true;
 }
 
 /**
  * Bulut yedeği: dükkânlardan bu kasanın açabildikleri. Şubeye bağlı dükkân (`bagAlani`) yalnız o şubenin kendi
- * anahtarıyla; bağsız dükkân ortak anahtarla imzalı her kasaya (eskisi gibi). Tek HMGET (api/_kafe.ts)
+ * anahtarıyla; bağsız dükkân ortak anahtarla imzalı her kasaya (eskisi gibi), şube anahtarıyla imzalı isteğe kapalı. Tek
+ * HMGET (api/_kafe.ts). Kasanın kendi dükkânı (başlıktaki) henüz bağsızsa ve kanıtı tutuyorsa önce bağlanır: yedek,
+ * ilk özet itmesini beklemez. Bağlanamıyorsa nedeni `red`dedir (`kanitlaBagla`)
  */
-async function openShops(kafe: Kafe, shops: string[]): Promise<Set<string>> {
+async function openShops(req: Request, kafe: Kafe, shops: string[]): Promise<{ acik: Set<string>; red: Response | null }> {
   const out = new Set<string>();
-  if (!shops.length) return out;
+  let red: Response | null = null;
+  if (!shops.length) return { acik: out, red };
   const raw = (await redis('HMGET', VERSIONS_KEY, ...shops.map(bagAlani))) as unknown[] | null;
-  shops.forEach((shop, i) => {
-    if (!subeErisimi(kafe, bagOf(raw?.[i]), secret())) out.add(shop);
-  });
-  return out;
+  const kendi = shopHeader(req);
+  for (const [i, shop] of shops.entries()) {
+    const bag = bagOf(raw?.[i]);
+    const yeni = shop === kendi && (await kanitlaBagla(req, kafe, shop, bag));
+    if (yeni instanceof Response) red = yeni;
+    else if (yeni || !subeErisimi(kafe, bag, secret())) out.add(shop);
+  }
+  return { acik: out, red };
+}
+
+/**
+ * Merkez'in dükkân satırındaki "Uzaktan bağı" (api/_merkez.ts `bag`): sahip kasanın hangi şubeye bağlı olduğunu görür, seçer
+ * ya da kaldırır. Hiçbir şubenin kendi anahtarı yoksa boş: Merkez'in yanıtı ve Redis komutları eskisi gibi
+ */
+function merkezBaglari(): Pick<MerkezDeps, 'bag'> {
+  const subeler = anahtarliSubeler(secret());
+  if (!subeler.length) return {};
+  return {
+    bag: {
+      subeler,
+      oku: async (ids) => (ids.length ? (((await redis('HMGET', VERSIONS_KEY, ...ids.map(bagAlani))) as unknown[] | null) ?? []).map(bagOf) : []),
+      yaz: async (id, sube) => void (sube ? await redis('HSET', VERSIONS_KEY, bagAlani(id), sube) : await redis('HDEL', VERSIONS_KEY, bagAlani(id))),
+    },
+  };
 }
 
 /** İstek boyunca bir kez: aynı istekte demo kapısı ve görünüm sürümü ayrı ayrı okumaz */
@@ -719,13 +768,18 @@ export function restoranSubesi(pattern: RegExp, id: string, vars: Readonly<Recor
 
 /**
  * Kasanın çekebileceği gelen kutusu listeleri (api/_kafe.ts): sorgudaki restoranın şubesinin kendi anahtarı varsa yalnız
- * o şubenin imzası; sorgusuz istekte erişemediği restoranlar listeden düşer
+ * o şubenin imzası; sorgusuz istekte erişemediği restoranlar listeden düşer. Şube anahtarıyla imzalı istek ortak eski
+ * listeleri (şubesi bilinmeyen siparişler; başka şubenin müşterisi olabilir) hiç görmez: yalnız kendi restoranının, hiç
+ * yoksa 403 `branch_not_bound`
  */
 function inboxListsFor(kafe: Kafe, base: InboxLists, known: ReadonlySet<string>, restoran: string | null, subeKalibi: RegExp): string[] | Response {
   const subesi = (id: string) => restoranSubesi(subeKalibi, id);
   if (restoran != null) {
     const red = subeErisimi(kafe, subesi(restoran), secret());
     if (red) return red;
+  } else if (kafe.kendi) {
+    const kendi = [...known].filter((id) => subesi(id) === kafe.sube).sort().map((id) => restaurantLists(base, id));
+    return kendi.length ? [...kendi.map((l) => l.status), ...kendi.map((l) => l.inbox)] : subeErisimi(kafe, null, secret())!;
   }
   return pullLists(base, known, restoran, (id) => !subeErisimi(kafe, subesi(id), secret()));
 }
@@ -916,7 +970,11 @@ async function ysKayit(req: Request, url: URL): Promise<Response> {
   const onceki = typeof p?.onceki === 'string' ? p.onceki.trim() : '';
   if (remoteId && !YS_REMOTE_ID.test(remoteId)) return fail(400, 'POS kimliği geçersiz', 'bad_remote_id');
   if (remoteId) {
-    const envSube = yemeksepetiRemoteIds().has(remoteId) ? restoranSubesi(YS_SUBE_RE, remoteId) : null;
+    const ortamda = yemeksepetiRemoteIds().has(remoteId);
+    const envSube = ortamda ? restoranSubesi(YS_SUBE_RE, remoteId) : null;
+    // Ortamda şubesiz (öneksiz eski adla) duran restoranı şube anahtarı kendine yazamaz: başka şubenin restoranı olabilir
+    const bagsiz = ortamda && !envSube ? subeErisimi(kafe, null, secret()) : null;
+    if (bagsiz) return bagsiz;
     const prev = await ysKayitOku(remoteId, true);
     if ((envSube && envSube !== sube) || (prev && prev.sube !== sube)) {
       ysLog({ yon: 'kasa', uc: 'kayit', remoteId, sube, durum: 409 });
@@ -1039,6 +1097,8 @@ async function ysMw(req: Request, url: URL, path: string): Promise<Response> {
     if (restoran) {
       const r = await ysRestoranSubesi(restoran);
       if (r.bilinen && r.sube && r.sube !== k.sube) return json({ sonuc: 'kayit' satisfies YsSinama });
+      const bagsiz = r.bilinen && !r.sube ? subeErisimi(k.kafe, null, secret()) : null;
+      if (bagsiz) return bagsiz;
     }
     if (!m || !env('YEMEKSEPETI_PLUGIN_SECRET')) return json({ sonuc: 'merkez' satisfies YsSinama });
     const l = await ysLogin(m, 5000);
@@ -1056,6 +1116,9 @@ async function ysMw(req: Request, url: URL, path: string): Promise<Response> {
   if (!YS_REMOTE_ID.test(remoteId)) return fail(400, 'POS kimliği geçersiz', 'bad_remote_id');
   const r = await ysRestoranSubesi(remoteId);
   if (!r.bilinen || (r.sube && r.sube !== k.sube)) return fail(403, 'Bu POS kimliği bu şubeye kayıtlı değil', 'remote_id_not_yours');
+  // Şubesi bilinmeyen (ortamda öneksiz eski adla duran) restoran şube anahtarıyla yönetilmez
+  const bagsiz = r.sube ? null : subeErisimi(k.kafe, null, secret());
+  if (bagsiz) return bagsiz;
   if (!m) return fail(503, "Yemeksepeti entegratör bilgileri AsilPOS Uzaktan'da tanımlı değil", 'merkez');
   if (path === 'yemeksepeti/mw/durum') {
     const token = typeof p.token === 'string' ? p.token : '';
@@ -2556,10 +2619,10 @@ async function handle(req: Request): Promise<Response> {
     redis,
     admin,
     viewer: viewerSession,
-    signed: (body: string): boolean | Response => {
-      const k = kafeOf(body);
-      return k instanceof Response ? k : k != null;
-    },
+    // İmzayı yapan kasanın kimliğiyle: şube anahtarı yalnız kendi şubesi adına bildirir ve kaydolur
+    signed: (body: string): Kafe | false | Response => kafeOf(body) ?? false,
+    bag: async (dukkan: string) => bagOf(await redis('HGET', VERSIONS_KEY, bagAlani(dukkan))),
+    dukkanAdi: async (dukkan: string) => (await merkezBilgisi([dukkan])).get(dukkan)?.ad ?? null,
   };
   // Patrona telefon bildirimi (Web Push): kasanın imzalı olayı ve aboneliği
   if (path.startsWith('uzaktan/bildirim')) return bildirim(req, path, bildirimDeps);
@@ -2567,11 +2630,11 @@ async function handle(req: Request): Promise<Response> {
   if (path.startsWith('uzaktan/yedek/')) {
     const shop = shopHeader(req) ?? REPORT_SHOP;
     if (shop === TUMU) return fail(400, 'Dükkân kimliği anlaşılamadı', 'bad_body');
-    return yedek(req, path, { kafe: kafeOf, shop, acik: openShops });
+    return yedek(req, path, { kafe: kafeOf, shop, acik: (kafe, shops) => openShops(req, kafe, shops) });
   }
   // Merkez: kasanın kaydı ve imzalı nabzı (kendi anahtarıyla), panel (gerçek oturumla); demo ve salt okunur kapısından önce
   if (path.startsWith('merkez/')) {
-    const panel = path === 'merkez/kurulumlar' || path === 'merkez/kurulum' || path === 'merkez/gonder' || path === 'merkez/simdi-guncelle';
+    const panel = path === 'merkez/kurulumlar' || path === 'merkez/kurulum' || path === 'merkez/gonder' || path === 'merkez/simdi-guncelle' || path === 'merkez/bag';
     // Önce jeton (Redis'siz): gerçek oturumun her yoklaması sürüm okumaz
     const demo = panel && !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions));
     return merkez(req, url, path, {
@@ -2584,6 +2647,7 @@ async function handle(req: Request): Promise<Response> {
       fetchRelease: () => latestRelease(url.origin),
       surumListesi: () => surumListesiOf(url.origin),
       notify: (n) => broadcast(bildirimDeps, n).then(() => undefined),
+      ...(panel ? merkezBaglari() : {}),
     });
   }
   /** Uzaktan yönetimin bağımlılıkları (api/_kontrol.ts): üyenin oturumuyla; panelin kasa ucunda (O1) panelin adıyla */
@@ -2614,6 +2678,7 @@ async function handle(req: Request): Promise<Response> {
     anahtar: (sube) => kafeAnahtari(sube, secret()),
     // Anahtar değişiminde önceki değerler: kasa yeni değere geçene dek komut kasanın kullandığı anahtarla imzalanır
     onceki: (sube) => kafeOncekiAnahtarlari(sube, secret()),
+    subeTutar: subeninKurulumu,
     sahipler: members,
     uyeDegisti: (email) => memberCache.delete(email),
     // "Gün sonu al ve güncelle": Merkez'in "Şimdi güncelle"siyle aynı kayıt (hedef, gönderim, istek), gün sonuna bağlı
@@ -2743,6 +2808,8 @@ async function handle(req: Request): Promise<Response> {
     try {
       const packed = JSON.parse(body) as { gz: string; menuSube?: unknown };
       menuSube = menuSubesi(packed.menuSube);
+      // Şube anahtarıyla gelen kasa yalnız kendi şubesinin menü işaretini alır; başkasını sorarsa yok sayılır
+      if (menuSube && kafe.kendi && subeEtiketi(menuSube) !== kafe.sube) menuSube = null;
       snap = JSON.parse(gunzipSync(Buffer.from(packed.gz, 'base64')).toString('utf8')) as Snapshot;
     } catch {
       return fail(400, 'Özet okunamadı', 'bad_body');

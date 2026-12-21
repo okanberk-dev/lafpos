@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, like, lt, lte, ne, or, type S
 import { setSetupHidden, setupSteps } from '../services/kurulum';
 import { effectiveUpdateChoice, merkezBeat, merkezEnabled } from '../sync/merkez';
 import { donusSecenekleri, onceSurumeDon, sabitlemeDegistir, surumdeKal } from '../sync/surum-donusu';
-import { cloudBackupState, listCloudBackups, restartForRestore, stageRestore, underBekci, uploadBackup } from '../sync/yedek';
+import { bulutYedegiDurdu, cloudBackupState, listCloudBackups, restartForRestore, stageRestore, underBekci, uploadBackup } from '../sync/yedek';
 import { cloudEnabled } from '../sync/cloud';
 import { getOpenDay } from '../services/orders';
 import { stokHareketiVar } from '../services/stok';
@@ -2202,7 +2202,7 @@ adminRoutes.put('/kurulum', async (c) => {
 
 adminRoutes.get('/bulut-yedek', (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
-  return c.json({ ready: cloudEnabled(), restore: underBekci(), state: cloudBackupState() });
+  return c.json({ ready: cloudEnabled(), restore: underBekci(), state: cloudBackupState(), ...(bulutYedegiDurdu() ? { durdu: true } : {}) });
 });
 
 /** Bulut yedekleri (dükkân verilirse onun: bilgisayar değiştiyse eski kurulumun yedekleri) */

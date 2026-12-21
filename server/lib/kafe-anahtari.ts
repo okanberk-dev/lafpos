@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
-import { SUBE_BASLIGI, subeAnahtarAdi, subeEtiketi } from '@shared/baglanti';
+import { BAG_RED_KODU, BAGSIZ_KODU, DUKKAN_KANIT_BASLIGI, SUBE_BASLIGI, subeAnahtarAdi, subeEtiketi } from '@shared/baglanti';
+import { cevir } from '@shared/dil';
+import { fisDili, varsayilanProfilMi } from '@shared/profil';
 import { env } from '../env';
+import { kasaProfili } from './profil';
 import { getSettings, getSyncState, setSyncState } from './settings';
 import { MIN_SECRET_LENGTH, signedFetch } from './signature';
 
@@ -16,7 +19,14 @@ import { MIN_SECRET_LENGTH, signedFetch } from './signature';
  * ve 10 dakika ortak anahtarla sürer; sonra şube anahtarını yeniden dener. Uzaktan yönetim (komut ve açık anahtar
  * imzası) bu denemeye katılmaz: bulut şube anahtarını kabul edene dek ortak anahtarla sürer (`kontrolAnahtari`), yoksa
  * deneme anlarında bulutla kasa ayrı anahtar kullanırdı. Şube anahtarı boşsa her şey eskisi gibi ortak anahtarla gider.
- * Ortak anahtar ladmin'in dağıttığı satırdır; şube anahtarı ayrı satırda durur, dağıtım ona dokunmaz.
+ * Ortak anahtar ladmin'in dağıttığı satırdır; şube anahtarı ayrı satırda durur. Panel şube anahtarını yalnız yurt dışındaki
+ * ya da mağaza şubesinin kasasına, ortak anahtarın yerine gönderir (server/sync/baglanti-dagitim.ts).
+ *
+ * Yalnız şube anahtarı (M-K1): ortak anahtarı hiç olmayan kasa da Uzaktan'ı kullanır (`uzaktanKurulu`). Onun dönecek
+ * anahtarı yoktur: bulut şube anahtarını tanımıyorsa istek yinelenmez, neden ekranda kalır (`uzaktanHatasi`,
+ * `subeAnahtariGorunumu`). İki anahtarı da olan kasada bulut "bu kayıt şubenize bağlı değil" derse (403 `BAGSIZ_KODU`:
+ * şube anahtarından önceki bilgisayarın yedeği, restoranı ortamda tanımlanmamış gelen kutusu) istek ortak anahtarla
+ * yinelenir: kafe kasası şube anahtarına geçince hiçbir şeyi kaybetmez.
  */
 
 /** Bulut şube anahtarını reddedince ortak anahtarla geçen süre */
@@ -25,8 +35,16 @@ export const GERI_DONUS_MS = 10 * 60_000;
 interface Gecmis {
   /** Bulutun şube anahtarını son reddettiği an ve o anahtar (değişince ret unutulur) */
   red: { at: number; key: string } | null;
+  /**
+   * Bulutun ortak anahtarı da reddettiği an ve o anahtar (kasadaki değer eski kalmış). Kasa ona dönmez, ekranda "ortak anahtar kullanılıyor" demez; değer değişince ya da
+   * ortak anahtarla bir istek geçince unutulur
+   */
+  ortakRed: { at: number; key: string } | null;
+  /** Bulut dükkânı bu şube anahtarıyla şubeye bağlamadı (403 `BAG_RED_KODU`): sahip Merkez'de seçene dek ekranda yazar */
+  bagRed: string | null;
 }
-let gecmis: Gecmis = { red: null };
+const BOS: Gecmis = { red: null, ortakRed: null, bagRed: null };
+let gecmis: Gecmis = { ...BOS };
 
 /**
  * Bulutun son kabul ettiği şube anahtarının izi (değerin özeti, anahtarın kendisi değil): kabulde yazılır, retle silinir.
@@ -45,7 +63,7 @@ function onayYaz(v: string | null) {
 
 /** Testler için: geçmişi ve kabul izini siler */
 export function kafeAnahtariSifirla() {
-  gecmis = { red: null };
+  gecmis = { ...BOS };
   onay = undefined;
   onayYaz(null);
 }
@@ -56,19 +74,31 @@ export function kafeAnahtariSifirla() {
  */
 export function subeAnahtari(): { key: string; sube: string } | null {
   const key = env.cloudSubeSecret;
+  if (key.length < MIN_SECRET_LENGTH || key === env.cloudSecret) return null;
   const sube = subeEtiketi(getSettings().branchId);
-  if (key.length < MIN_SECRET_LENGTH || key === env.cloudSecret || !sube) return null;
-  return { key, sube };
+  return sube ? { key, sube } : null;
 }
+
+/** Ortak anahtar kasada tanımlı mı (yurt dışındaki ya da mağaza kasasında yalnız şube anahtarı olabilir) */
+export const ortakAnahtarVar = (ortak = env.cloudSecret) => ortak.length >= MIN_SECRET_LENGTH;
+
+/** Ortak anahtar işe yarıyor mu: tanımlı ve bulut onu son istekte reddetmedi (`Gecmis.ortakRed`) */
+const ortakGecerli = (ortak = env.cloudSecret) => ortakAnahtarVar(ortak) && gecmis.ortakRed?.key !== ortak;
+
+/** Kasanın Uzaktan'a imzalayabileceği bir anahtarı var mı: ortak anahtar ya da (tek başına da yeter) şube anahtarı */
+export const kafeAnahtariVar = (ortak = env.cloudSecret) => ortakAnahtarVar(ortak) || !!subeAnahtari();
+
+/** AsilPOS Uzaktan kurulu mu: adres ve kullanılabilir bir anahtar (özet, rapor, bulut yedeği, bildirim, asistan) */
+export const uzaktanKurulu = () => !!env.cloudUrl && kafeAnahtariVar();
 
 /**
  * İsteklerin deneyeceği kafe anahtarı (`kafeFetch`): şube anahtarı (bulut son 10 dakikada onu reddetmediyse) ve şubesi,
- * değilse ortak anahtar (`sube` null)
+ * değilse ortak anahtar (`sube` null). Geçerli ortak anahtarı olmayan kasa reddedilse de şube anahtarında kalır
  */
 export function kafeAnahtari(now = Date.now()): { key: string; sube: string | null } {
   const s = subeAnahtari();
   const red = gecmis.red;
-  if (s && !(red && red.key === s.key && now - red.at < GERI_DONUS_MS)) return s;
+  if (s && !(ortakGecerli() && red && red.key === s.key && now - red.at < GERI_DONUS_MS)) return s;
   return { key: env.cloudSecret, sube: null };
 }
 
@@ -76,11 +106,13 @@ export function kafeAnahtari(now = Date.now()): { key: string; sube: string | nu
  * Uzaktan yönetimin anahtarı (server/sync/kontrol.ts: komut imzası, açık anahtar imzası ve özetteki `sube`): şube
  * anahtarı yalnız bulut onu kabul ettiyse (son sonuç kabul), değilse ortak anahtar. 10 dakikalık yeniden deneme yalnız
  * `kafeFetch`'te: bulut şube anahtarını tanımıyorken kasa deneme anında ona dönseydi özet şubeyi söyler, bulut ise komutu
- * ortak anahtarla imzalar, kasa reddederdi
+ * ortak anahtarla imzalar, kasa reddederdi. Ortak anahtarı olmayan kasada hep şube anahtarı: komut boş anahtarla
+ * doğrulanmaz
  */
 export function kontrolAnahtari(): { key: string; sube: string | null } {
   const s = subeAnahtari();
-  if (s && onayOku() === izOf(s.key)) return s;
+  // Bulut kasayı şubeye bağlamadıysa (`bagRed`) özetin şubesini de saymaz: sahip Merkez'de seçene dek ortak anahtarla
+  if (s && (!ortakGecerli() || (onayOku() === izOf(s.key) && gecmis.bagRed !== s.key))) return s;
   return { key: env.cloudSecret, sube: null };
 }
 
@@ -99,12 +131,43 @@ export const yedekAnahtarIzi = (key = yedekAnahtari()) => createHash('sha256').u
 export const yedekCozmeAnahtarlari = () =>
   [...new Set([subeAnahtari()?.key, env.cloudSecret, env.cloudSubeSecretOnceki, env.cloudSecretOnceki].filter((k): k is string => !!k && k.length >= MIN_SECRET_LENGTH))];
 
-const imzaReddi = (status: number, json: unknown) => status === 401 && !!json && typeof json === 'object' && (json as { code?: unknown }).code === 'bad_signature';
+const kodOf = (json: unknown) => (json && typeof json === 'object' ? (json as { code?: unknown }).code : undefined);
+const imzaReddi = (status: number, json: unknown) => status === 401 && kodOf(json) === 'bad_signature';
+const bagsizMi = (status: number, json: unknown) => status === 403 && kodOf(json) === BAGSIZ_KODU;
+const bagReddiMi = (status: number, json: unknown) => status === 403 && kodOf(json) === BAG_RED_KODU;
+
+/**
+ * Bulutun ret yanıtının ekrandaki nedeni, şubenin dilinde (docs/07-UZAKTAN-ERISIM.md §6): yalnız şube anahtarıyla ilgili
+ * retler (dükkân şubeye bağlı değil ya da bağlanamadı, bulut şube anahtarını tanımıyor ve geçerli ortak anahtar yok,
+ * dükkân şubenin anahtarını istiyor). Başka yanıtta null: çağıran bugünkü metnini yazar. Son yedeğin ve özetin hatası
+ * bununla anlaşılır olur
+ */
+export function uzaktanHatasi(status: number, json: unknown): string | null {
+  const profil = kasaProfili();
+  const anahtar = bagReddiMi(status, json)
+    ? 'baglanti.bulutHata.bagReddi'
+    : bagsizMi(status, json)
+      ? 'baglanti.bulutHata.bagsiz'
+      : imzaReddi(status, json) && subeAnahtari() && !ortakGecerli()
+        ? 'baglanti.bulutHata.taninmadi'
+        : // Mağaza ve yurt dışı şubesi yalnız şube anahtarıyla çalışır: neden onu ister. Kafede metin eskisi gibi
+          imzaReddi(status, json) && !subeAnahtari() && !varsayilanProfilMi(profil)
+          ? 'baglanti.bulutHata.anahtarEski'
+          : status === 403 && kodOf(json) === 'branch_key_required'
+            ? 'baglanti.bulutHata.subeAnahtariGerekli'
+            : null;
+  if (!anahtar) return null;
+  const sube = subeEtiketi(getSettings().branchId);
+  const dil = fisDili(profil);
+  return cevir(dil, anahtar, { ad: sube ? subeAnahtarAdi(sube) : cevir(dil, 'baglanti.subeAnahtari.varsayilanAd'), sube: sube ?? '' });
+}
 
 /**
  * AsilPOS Uzaktan'a imzalı istek (`signedFetch` ile aynı imza): şube anahtarı geçerliyse onunla ve şube başlığıyla; bulut
- * imzayı reddederse (401 `bad_signature`: Vercel'de bu şubenin anahtarı yok ya da farklı) aynı istek ortak anahtarla ve
- * başlıksız yinelenir. `ortak`: ortak anahtar (paket aktarıcılarında yapılandırmadan, öbür yerlerde ayarlardan)
+ * imzayı reddederse (401 `bad_signature`: Vercel'de bu şubenin anahtarı yok ya da farklı) ya da istenen kayıt şubeye bağlı
+ * değilse ya da bağlanamadıysa (403 `BAGSIZ_KODU`, `BAG_RED_KODU`) aynı istek ortak anahtarla ve başlıksız yinelenir.
+ * Ortak anahtar yoksa ya da bulut onu da reddettiyse yinelenmez (10 dakikada bir yeniden denenir), bulutun ilk yanıtı
+ * döner: nedeni o söyler. `ortak`: ortak anahtar (paket aktarıcılarında yapılandırmadan, öbür yerlerde ayarlardan)
  */
 export async function kafeFetch(
   ortak: string,
@@ -115,25 +178,51 @@ export async function kafeFetch(
   extraHeaders: Record<string, string> = {},
 ): ReturnType<typeof signedFetch> {
   const k = kafeAnahtari();
-  if (k.sube) {
-    const res = await signedFetch(k.key, method, url, body, timeoutMs, { ...extraHeaders, [SUBE_BASLIGI]: k.sube });
-    if (!imzaReddi(res.status, res.json)) {
-      if (res.status < 400) onayYaz(izOf(k.key));
-      return res;
+  const ortakRed = gecmis.ortakRed;
+  const ortakDenenir = ortakAnahtarVar(ortak) && !(ortakRed && ortakRed.key === ortak && Date.now() - ortakRed.at < GERI_DONUS_MS);
+  /** Ortak anahtarla; bulut onu da reddettiyse not edilir (yalnız şube anahtarı olan kasada: kafede davranış aynı) */
+  const ortakla = async () => {
+    const res = await signedFetch(ortak, method, url, body, timeoutMs, extraHeaders);
+    if (imzaReddi(res.status, res.json)) {
+      if (subeAnahtari()) gecmis.ortakRed = { at: Date.now(), key: ortak };
+    } else if (gecmis.ortakRed?.key === ortak) gecmis.ortakRed = null;
+    return res;
+  };
+  if (!k.sube) return ortakla();
+  const res = await signedFetch(k.key, method, url, body, timeoutMs, { ...extraHeaders, [SUBE_BASLIGI]: k.sube });
+  if (!imzaReddi(res.status, res.json)) {
+    if (res.status < 400) {
+      onayYaz(izOf(k.key));
+      gecmis.red = null;
+      // Dükkânın kanıtını taşıyan istek geçti: dükkân şubeye bağlı
+      if (DUKKAN_KANIT_BASLIGI in extraHeaders) gecmis.bagRed = null;
     }
-    gecmis.red = { at: Date.now(), key: k.key };
-    onayYaz(null);
-    console.warn(`[uzaktan] şube anahtarı reddedildi (Vercel'de ${subeAnahtarAdi(k.sube)} yok ya da farklı); ${GERI_DONUS_MS / 60_000} dakika ortak anahtarla`);
+    const bagReddi = bagReddiMi(res.status, res.json);
+    if (bagReddi) gecmis.bagRed = k.key;
+    if (!(bagReddi || bagsizMi(res.status, res.json)) || !ortakDenenir) return res;
+    // Ortak anahtar da açmıyorsa (değiştirilmiş ya da dükkân başka şubeye bağlı) asıl nedeni ilk yanıt söyler
+    const ikinci = await ortakla();
+    return ikinci.status === 401 || ikinci.status === 403 ? res : ikinci;
   }
-  return signedFetch(ortak, method, url, body, timeoutMs, extraHeaders);
+  gecmis.red = { at: Date.now(), key: k.key };
+  gecmis.bagRed = null;
+  onayYaz(null);
+  const neden = `[uzaktan] şube anahtarı reddedildi (Vercel'de ${subeAnahtarAdi(k.sube)} yok ya da farklı)`;
+  if (!ortakDenenir) {
+    console.warn(`${neden}; bu kasada geçerli ortak anahtar yok, Uzaktan'a hiçbir şey gitmiyor`);
+    return res;
+  }
+  console.warn(`${neden}; ${GERI_DONUS_MS / 60_000} dakika ortak anahtarla`);
+  return ortakla();
 }
 
 /**
  * Yönetim › Bağlantı bilgileri'nde şube anahtarının durumu: `yok` (boş), `subesiz` (kasanın şubesi belli değil),
  * `kisa`, `ortakla-ayni`, `kullaniliyor` (bulutun son yanıtı kabul), `bulutta-yok` (son yanıt ret; ortak anahtar
- * kullanılıyor) ya da `denenmedi` (henüz istek gitmedi). `ad`: Vercel'deki adı (değer değil)
+ * kullanılıyor), `bulutta-yok-ortaksiz` (son yanıt ret ve ortak anahtar yok ya da o da geçersiz: Uzaktan'a hiçbir şey
+ * gitmiyor), `bag-reddi` (anahtar kabul ama dükkân şubeye bağlanamadı: sahip Merkez'de seçer) ya da `denenmedi` (henüz istek gitmedi). `ad`: Vercel'deki adı (değer değil)
  */
-export function subeAnahtariGorunumu(): { durum: 'yok' | 'subesiz' | 'kisa' | 'ortakla-ayni' | 'bulutta-yok' | 'kullaniliyor' | 'denenmedi'; ad: string | null } {
+export function subeAnahtariGorunumu(): { durum: 'yok' | 'subesiz' | 'kisa' | 'ortakla-ayni' | 'bulutta-yok' | 'bulutta-yok-ortaksiz' | 'bag-reddi' | 'kullaniliyor' | 'denenmedi'; ad: string | null } {
   const key = env.cloudSubeSecret;
   const sube = subeEtiketi(getSettings().branchId);
   const ad = sube ? subeAnahtarAdi(sube) : null;
@@ -141,7 +230,8 @@ export function subeAnahtariGorunumu(): { durum: 'yok' | 'subesiz' | 'kisa' | 'o
   if (!sube) return { durum: 'subesiz', ad };
   if (key.length < MIN_SECRET_LENGTH) return { durum: 'kisa', ad };
   if (key === env.cloudSecret) return { durum: 'ortakla-ayni', ad };
+  if (gecmis.bagRed === key) return { durum: 'bag-reddi', ad };
   if (onayOku() === izOf(key)) return { durum: 'kullaniliyor', ad };
-  if (gecmis.red?.key === key) return { durum: 'bulutta-yok', ad };
+  if (gecmis.red?.key === key) return { durum: ortakGecerli() ? 'bulutta-yok' : 'bulutta-yok-ortaksiz', ad };
   return { durum: 'denenmedi', ad };
 }

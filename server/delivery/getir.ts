@@ -1,6 +1,6 @@
 import { tl } from '@shared/money';
 import { ACCEPT_SECONDS, PLATFORM_LABEL, type PlatformCourier, type PlatformOrderPayload, REJECT_REASONS } from '@shared/platforms';
-import { kafeFetch } from '../lib/kafe-anahtari';
+import { kafeAnahtariVar, kafeFetch } from '../lib/kafe-anahtari';
 import { bodyReadError, networkError, type PlatformAdapter, PlatformHttpError, type PlatformNotify } from './adapter';
 
 /**
@@ -187,7 +187,7 @@ export interface GetirConfig {
   restaurantMemory?: { load(): string | null; save(id: string): void };
 }
 
-export const getirConfigured = (c: GetirConfig) => !!(c.appSecretKey && c.restaurantSecretKey && c.cloudUrl && c.cloudSecret.length >= 32);
+export const getirConfigured = (c: GetirConfig) => !!(c.appSecretKey && c.restaurantSecretKey && c.cloudUrl && kafeAnahtariVar(c.cloudSecret));
 
 // ─── Getir sipariş gövdesi (belge "Integration Structure" ve swagger "Get Food Order Response Schema"; isteğe bağlı okunur)
 
