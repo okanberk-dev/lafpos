@@ -625,6 +625,23 @@ export interface CustomerLite {
   creditLimit: number | null;
 }
 
+/** Bütün borçlu müşterilerin özeti (Müşteriler › Borcu olanlar); aramadan ve listenin satır sınırından bağımsız */
+export interface BorcOzetiDTO {
+  /** Bakiyesi sıfırdan büyük müşteri sayısı */
+  sayi: number;
+  /** Toplam açık hesap (kuruş); kör kasada (`kasa.rakam` yetkisi yok) alan hiç gelmez */
+  toplam?: number;
+}
+
+/**
+ * GET /api/customers?borclu=1: borçlu müşteriler, en çok borçlu önce (eşit borçta ada göre), ve özet. Satır, süzgeçsiz
+ * listenin satırıyla aynı biçim (müşteri kaydı)
+ */
+export interface BorcluMusterilerDTO<M> {
+  musteriler: M[];
+  ozet: BorcOzetiDTO;
+}
+
 export interface RoomSessionDTO {
   id: string;
   startedAt: number;

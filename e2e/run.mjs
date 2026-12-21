@@ -156,6 +156,42 @@ const dayCloseBulk = state('/kasa?gunsonu=1', 'hepsini-kapat', async (page) => {
 });
 
 /**
+ * Müşteriler › Borcu olanlar: sunucu başına bir kez üç müşteriye açık hesaba satış yazılır (biri uzun adlı ve telefonlu,
+ * tutarlar farklı), sekmeye basılır; liste en çok borçlu önce. Rakamı gören (patron) başlıkta toplam açık hesabı görür,
+ * kör kasada (kasiyer, `kasa.rakam` yok) toplam satırı yok, borçlu sayısı ve satır bakiyeleri var
+ */
+const musteriBorclu = state('/musteriler', 'borcu-olanlar', async (page) => {
+  const wrote = await page.evaluate(async () => {
+    const call = async (method, path, body) => {
+      const res = await fetch(`/api${path}`, { method, headers: { authorization: `Bearer ${localStorage.getItem('asilpos.token')}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+      if (!res.ok) throw new Error(`${method} ${path} → ${res.status}`);
+      return res.json();
+    };
+    if ((await call('GET', '/customers?borclu=1&limit=1')).ozet.sayi > 0) return false;
+    const boot = await call('GET', '/bootstrap');
+    const hesap = boot.paymentMethods.find((m) => m.kind === 'cari');
+    const urun = (name) => boot.products.find((p) => p.name === name).id;
+    for (const [name, phone, items] of [
+      ['Abdurrahman Karamustafaoğulları Yıldırımbeyazıt', '0532 123 45 67', [{ productId: urun('Türk Kahvesi'), qty: 3 }]],
+      ['Zeynep Kaya', null, [{ productId: urun('Latte'), size: 'M', qty: 4 }]],
+      ['Ali Demir', '0505 765 43 21', [{ productId: urun('Espresso'), qty: 1 }]],
+    ]) {
+      const musteri = await call('POST', '/customers', { name, phone });
+      const o = await call('POST', '/orders', { type: 'tezgah' });
+      const dolu = await call('POST', `/orders/${o.id}/items`, { items });
+      await call('POST', `/orders/${o.id}/payments`, { methodId: hesap.id, amount: dolu.total, customerId: musteri.id });
+    }
+    return true;
+  });
+  if (wrote) {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+  }
+  await page.getByRole('tab', { name: /^Borcu olanlar/ }).click({ timeout: 5000 });
+  await page.getByRole('button', { name: /^Zeynep Kaya/ }).waitFor({ timeout: 8000 });
+});
+
+/**
  * Kapanış saati hatırlatması (sağ altta "Gün sonu al" kartı): sunucuya dokunmadan bootstrap'ın kapanış saati 10 dakika
  * sonraya çekilir. Listenin sonunda: yönlendirme bağlamın kalanında da durur
  */
@@ -750,6 +786,7 @@ const ROUTES = {
     dayCloseBulk,
     '/cihaz',
     '/musteriler',
+    musteriBorclu,
     '/rezervasyon',
     '/raporlar',
     state('/raporlar', 'urunler', (page) => page.getByRole('tab', { name: 'Ürünler', exact: true }).click({ timeout: 5000 })),
@@ -894,6 +931,8 @@ const ROUTES = {
     sonEklenenler,
     '/cihaz',
     musteriEkraniAdi,
+    // Kör kasada Borcu olanlar: toplam satırı yok
+    musteriBorclu,
     '/yardim',
     closingReminder,
     ...acilisEkrani,

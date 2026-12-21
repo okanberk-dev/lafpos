@@ -4,6 +4,12 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.85.0 (21 Aralık 2026)
+
+- Müşteriler ekranında iki sekme var: Tümü ve Borcu olanlar. Borcu olanlar en çok borçludan başlayarak sıralanır;
+  üstte borçlu müşteri sayısı ve "Toplam açık hesap" yazar. Toplamı yalnız kasanın rakamlarını görme yetkisi olan kişi
+  görür; kasiyer müşterileri ve bakiyelerini bugünkü gibi görür. Arama iki sekmede de ad ya da telefonla çalışır.
+
 ## 0.84.0 (21 Aralık 2026)
 
 - Mağaza kasasının Stok ekranında biten, eksiye düşen ve az kalan ürünler tek dokunuşla süzülür; az kalan sınırını siz

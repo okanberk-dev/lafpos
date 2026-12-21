@@ -1,14 +1,15 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Cake, ChevronLeft, Gift, Mail, MapPin, Phone, Plus, Receipt, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { paraKesri, paraSimgesi, parseTL, tl, tlPlain } from '@shared/money';
 import { fmtDateTime, isCalendarDate } from '@shared/time';
 import { collectConfirmFor } from '@shared/odeme-onay';
+import type { BorcluMusterilerDTO, BorcOzetiDTO } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, SearchInput, Select, Textarea } from '@/components/ui/Field';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { Modal } from '@/components/ui/Modal';
-import { Badge, Card, EmptyState, ErrorState, ListSkeleton, PageHeader, Skeleton, Stat } from '@/components/ui/misc';
+import { Badge, Card, EmptyState, ErrorState, ListSkeleton, PageHeader, Skeleton, Stat, Tabs } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { ApiError, errorMessage, get, patch, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
@@ -55,14 +56,61 @@ const birthdayFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: '
 /** Doğum günü yılsız: "14 Mayıs"; İngilizcede "14 May" */
 const fmtBirthday = (d: string, dil: string) => (isCalendarDate(d) ? (dil === 'en' ? birthdayFmtEn : birthdayFmt).format(new Date(`${d}T12:00:00Z`)) : d);
 
+/** Listenin sekmesi: bütün müşteriler (son gelen önce) ya da borcu olanlar (en çok borçlu önce) */
+export type MusteriSekmesi = 'tumu' | 'borclu';
+/** Borcu olanlar sekmesinin en çok satırı (ucun üst sınırı); daha çok borçlu varsa liste aramayla daraltılır */
+export const BORCLU_SATIR = 200;
+
+/**
+ * Listenin başı: Tümü / Borcu olanlar sekmeleri (Borcu olanlar'da borçlu müşteri sayısı) ve toplam açık hesap. Toplam
+ * yalnız sunucu gönderdiyse yazılır: kör kasada (`kasa.rakam` yetkisi yok) alan gelmez, satır hiç çizilmez. Özet gelmeden
+ * sayı ve toplam yok
+ */
+export function BorcBasligi({ sekme, onSekme, ozet }: { sekme: MusteriSekmesi; onSekme: (s: MusteriSekmesi) => void; ozet: BorcOzetiDTO | undefined }) {
+  const tt = useT();
+  return (
+    <>
+      <Tabs<MusteriSekmesi>
+        label={tt('musteriler.sekme')}
+        size="sm"
+        value={sekme}
+        onChange={onSekme}
+        options={[
+          { value: 'tumu', label: tt('musteriler.sekme.tumu') },
+          { value: 'borclu', label: tt('musteriler.sekme.borclu'), count: ozet?.sayi },
+        ]}
+      />
+      {ozet?.toplam !== undefined && (
+        <p className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="text-muted">{tt('musteriler.toplamAcikHesap')}</span>
+          <span className={cn('tabular font-semibold', ozet.toplam > 0 && 'text-danger-ink')}>{tl(ozet.toplam)}</span>
+        </p>
+      )}
+    </>
+  );
+}
+
 export default function CustomersPage() {
   const boot = useBoot();
   const can = useCan();
   const qc = useQueryClient();
   const [q, setQ] = useState('');
+  const [sekme, setSekme] = useState<MusteriSekmesi>('tumu');
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const list = useQuery({ queryKey: ['customers', 'list', q], queryFn: () => get<Customer[]>(`/customers?q=${encodeURIComponent(q)}&limit=100`) });
+  const list = useQuery({ queryKey: ['customers', 'list', q], queryFn: () => get<Customer[]>(`/customers?q=${encodeURIComponent(q)}&limit=100`), enabled: sekme === 'tumu' });
+  // Borcu olanlar ve özeti (sayı, toplam): Tümü'deyken aramasız istenir (başlığın özeti; sekmeye geçince liste hazır).
+  // Özet aramadan bağımsız: yazarken önceki yanıt kalır, sayı ve toplam yanıp sönmez
+  const borcAra = sekme === 'borclu' ? q : '';
+  const borclu = useQuery({
+    queryKey: ['customers', 'borclu', borcAra],
+    queryFn: () => get<BorcluMusterilerDTO<Customer>>(`/customers?borclu=1&q=${encodeURIComponent(borcAra)}&limit=${BORCLU_SATIR}`),
+    placeholderData: keepPreviousData,
+  });
+  /** Seçili sekmenin sorgusu ve satırları */
+  const aktif = sekme === 'tumu' ? list : borclu;
+  const rows = sekme === 'tumu' ? list.data : borclu.data?.musteriler;
+  const ozet = borclu.data?.ozet;
   const detail = useQuery({ queryKey: ['customers', 'detail', selected], queryFn: () => get<Detail>(`/customers/${selected}`), enabled: !!selected });
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState<{ name?: string; creditLimit?: string }>({});
@@ -328,20 +376,21 @@ export default function CustomersPage() {
               </Button>
             }
           />
+          <BorcBasligi sekme={sekme} onSekme={setSekme} ozet={ozet} />
           <SearchInput value={q} onChange={setQ} label={tt('musteri.ara')} placeholder={tt('musteriler.araIpucu')} />
         </div>
         <ul className="scroll-thin min-h-0 flex-1 divide-y divide-[var(--admin-divider)] overflow-y-auto">
-          {list.isPending && (
+          {aktif.isPending && (
             <li>
               <ListSkeleton rows={8} className="p-4" />
             </li>
           )}
-          {list.isError && !list.data && (
+          {aktif.isError && !rows && (
             <li>
-              <ErrorState compact title={tt('musteri.alinamadi')} error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
+              <ErrorState compact title={tt('musteri.alinamadi')} error={aktif.error} retrying={aktif.isFetching} onRetry={() => void aktif.refetch()} />
             </li>
           )}
-          {(list.data ?? []).map((x) => (
+          {(rows ?? []).map((x) => (
             <li key={x.id}>
               {/* Odak halkası satırın içinde: kaydırılan liste dış halkayı kırpardı */}
               <button
@@ -357,7 +406,10 @@ export default function CustomersPage() {
                 )}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{x.name}</span>
+                  {/* Uzun ad kısaltılır; tamamı ipucunda (ve açılan kartın başlığında) */}
+                  <span className="block truncate font-medium" title={x.name}>
+                    {x.name}
+                  </span>
                   <span className="block truncate text-xs text-muted">{joinMeta([x.phone && fmtPhone(x.phone), tt('musteri.ziyaret', { sayi: x.visits })])}</span>
                 </span>
                 <span className="tabular shrink-0 text-right text-xs">
@@ -371,13 +423,24 @@ export default function CustomersPage() {
               </button>
             </li>
           ))}
-          {list.isSuccess && list.data.length === 0 && (
+          {sekme === 'tumu' && list.isSuccess && list.data.length === 0 && (
             <li>
               {/* Ekleme düğmesi başlıkta: boş durum ikinci bir çağrı yapmaz */}
               <EmptyState compact art={q ? 'arama' : 'kupon'} title={q ? tt('musteri.bulunamadi') : tt('musteri.yok')}>
                 {q ? tt('musteriler.bulunamadiMetin') : tt('musteriler.yokMetin')}
               </EmptyState>
             </li>
+          )}
+          {sekme === 'borclu' && borclu.isSuccess && !borclu.isPlaceholderData && borclu.data.musteriler.length === 0 && (
+            <li>
+              <EmptyState compact art={q ? 'arama' : undefined} icon={<Wallet />} title={q ? tt('musteriler.borclu.bulunamadi') : tt('musteriler.borclu.yok')}>
+                {q ? tt('musteriler.bulunamadiMetin') : tt('musteriler.borclu.yokMetin')}
+              </EmptyState>
+            </li>
+          )}
+          {/* Sınırdan çok borçlu varsa (aramasız) en çok borçlular gösterilir; gerisi aramayla bulunur */}
+          {sekme === 'borclu' && !q && borclu.data && borclu.data.musteriler.length < borclu.data.ozet.sayi && (
+            <li className="px-4 py-3 text-center text-xs text-muted">{tt('musteriler.borclu.sinir', { sayi: borclu.data.musteriler.length, toplam: borclu.data.ozet.sayi })}</li>
           )}
         </ul>
       </aside>

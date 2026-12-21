@@ -4,16 +4,25 @@ import { db } from '../db/client';
 import { type AppEnv, actorFrom, can, requirePermission } from '../lib/auth';
 import { body, isoDate, kurus, query } from '../lib/http';
 import { getSettings } from '../lib/settings';
-import { addAddress, createCustomer, customerDetail, redeemStamps, searchCustomers, updateCustomer } from '../services/customers';
+import { addAddress, createCustomer, customerDetail, debtorCustomers, redeemStamps, searchCustomers, updateCustomer } from '../services/customers';
 import { write } from './pos';
 
 export const customerRoutes = new Hono<AppEnv>();
 
-/** Kasada müşteri bulmak için ad/telefon araması. Personel bakiyeyi görür (açık hesap için gerekli). */
+/**
+ * Kasada müşteri bulmak için ad/telefon araması. Personel bakiyeyi görür (açık hesap için gerekli). Süzgeçsiz yanıt
+ * (dizi, son gelene göre) sipariş ekranının müşteri seçicisinindir; biçimi ve sırası değişmez.
+ * `borclu=1` (Müşteriler › Borcu olanlar; `debtorCustomers`): borçlu müşteriler ve özeti; yalnız `cari.yonet` (sipariş
+ * alan personel borçlu dökümünü görmez, 403). Özetin toplamı kör kasada (`kasa.rakam` yok) gitmez
+ */
 customerRoutes.get('/', (c) => {
   const user = c.get('user');
   if (!can(user, 'cari.yonet') && !can(user, 'siparis.al')) requirePermission(user, 'cari.yonet');
-  const q = query(c, z.object({ q: z.string().max(60).default(''), limit: z.coerce.number().int().min(1).max(200).default(20) }));
+  const q = query(c, z.object({ q: z.string().max(60).default(''), limit: z.coerce.number().int().min(1).max(200).default(20), borclu: z.enum(['1']).optional() }));
+  if (q.borclu) {
+    requirePermission(user, 'cari.yonet');
+    return c.json(debtorCustomers(db, q.q, q.limit, can(user, 'kasa.rakam')));
+  }
   return c.json(searchCustomers(db, q.q, q.limit));
 });
 
