@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, like, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, like, lt, lte, ne, or, type SQL, sql } from 'drizzle-orm';
 import { setSetupHidden, setupSteps } from '../services/kurulum';
 import { effectiveUpdateChoice, merkezBeat, merkezEnabled } from '../sync/merkez';
 import { donusSecenekleri, onceSurumeDon, sabitlemeDegistir, surumdeKal } from '../sync/surum-donusu';
@@ -13,11 +13,15 @@ import { musteriGorselleriniYaz } from '../lib/musteri-gorselleri';
 import { z } from 'zod';
 import { plainHistoryText } from '@shared/gecmis';
 import { tl } from '@shared/money';
-import { cevir } from '@shared/dil';
+import { cevir, type DilAnahtari } from '@shared/dil';
+import { denetimEylemAdi } from '@shared/denetim-eylem';
+import { csvBicimi, type CsvValue, TR_CSV, toCsv } from '@shared/report-csv';
+import { subeParasi } from '@shared/uzaktan-sube';
+import { istanbulParts } from '@shared/time';
 import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
 import { PAYMENT_CHANNELS } from '@shared/labels';
 import { TAHSILAT_YOLU_LABEL, tahsilatYolu } from '@shared/yemek-karti';
-import { islemKoduAcik, mobilParaAcik } from '@shared/profil';
+import { fisDili, islemKoduAcik, mobilParaAcik } from '@shared/profil';
 import { islemKoduAyari, type IslemKoduAyari, islemKoduSorulur } from '@shared/islem-kodu';
 
 /** Denetim kaydının ayar adları (KP-18) */
@@ -44,7 +48,7 @@ import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi
 import { pickReceiptPrinter, PRINTERS_KEY, TEST_PRINT_KEY, type WinPrinter } from '../lib/yazici';
 import { checkConnValue, CONN_GROUPS, connField } from '@shared/baglanti';
 import { Effects } from '../lib/effects';
-import { bad, body, clockTime, conflict, HttpError, kurus, notFound, patchFields, patchOf, query, tamBirim } from '../lib/http';
+import { bad, body, clockTime, conflict, HttpError, ileti, kurus, notFound, patchFields, patchOf, query, tamBirim } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { networkInfo } from '../lib/network';
 import { auditForViewer, seesCommission } from '../delivery/commission';
@@ -67,7 +71,7 @@ import { generateTableCode, tableQrUrl } from '@shared/table-qr';
 import { getLocalSettings, getSettings, getSyncState, KIMLIK_AYARLARI, panelKimligi, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, updateSettings } from '../lib/settings';
 import { CUSTOMER_DISPLAY_THEMES } from '@shared/types';
 import { SERVICE_MODE_LABEL, SERVICE_MODES, serviceModeOf } from '@shared/service-mode';
-import { settingLabel } from '@shared/settings-labels';
+import { ayarIletisiTam, settingLabel } from '@shared/settings-labels';
 import { menuOptionGroups, menuProducts } from '../services/bootstrap';
 import { lastZNo } from '../services/days';
 import { nextZNo, Z_NO_MAX } from '@shared/z-no';
@@ -1814,38 +1818,120 @@ adminRoutes.get('/settings/defaults', (c) => {
 
 // ─── Denetim kaydı ve yedek ─────────────────────────────────────────────────
 
-adminRoutes.get('/audit', (c) => {
-  const user = c.get('user');
+/** Denetim kaydı CSV'sinin en uzun dönemi (gün) ve en çok satırı: aşılınca dosya kesilmez, açık hata döner */
+export const DENETIM_CSV_GUN = 92;
+export const DENETIM_CSV_SATIR = 50_000;
+
+const ONEM = z.enum(['info', 'uyari', 'alarm', 'tum']);
+
+/**
+ * "Daha eski kayıtlar" imleci: ekrandaki son kaydın zamanı ve kimliği (`<at>-<id>`). Sıra zaman, aynı anda kimlik (ikisi de
+ * yeniden eskiye): aynı milisaniyedeki kayıtlar sayfa sınırında atlanmaz ve yinelenmez
+ */
+const IMLEC = z
+  .string()
+  .regex(/^\d{1,15}-\d{1,15}$/)
+  .transform((v) => {
+    const [at, id] = v.split('-').map(Number);
+    return { at: at!, id: id! };
+  });
+
+/** Denetim kaydını patron paneli yetkilisi ya da ayar yöneticisi okur (liste ve CSV aynı) */
+function denetimYetkisi(user: AuthUser) {
   if (!can(user, 'patron.panel')) requirePermission(user, 'ayar.yonet');
-  const q = query(
-    c,
-    z.object({
-      from: z.coerce.number().optional(),
-      to: z.coerce.number().optional(),
-      severity: z.enum(['info', 'uyari', 'alarm', 'tum']).default('tum'),
-      limit: z.coerce.number().int().min(1).max(1000).default(200),
-      // Yalnız uzaktan yönetimin kayıtları (Ağ ve uzaktan erişim › Uzaktan yönetim kartının "son uzaktan işlem"i)
-      uzaktan: z.enum(['1']).optional(),
-    }),
-  );
-  const conds = [];
-  if (q.from) conds.push(gte(schema.auditLog.at, q.from));
-  if (q.to) conds.push(lte(schema.auditLog.at, q.to));
-  if (q.severity !== 'tum') conds.push(eq(schema.auditLog.severity, q.severity));
-  if (q.uzaktan) conds.push(or(eq(schema.auditLog.userId, 'uzaktan'), like(schema.auditLog.action, 'uzaktan.%'), like(schema.auditLog.message, 'Uzaktan (%')));
+}
+
+/**
+ * Kayıtlar okuyanın gördüğü biçimde (liste ve CSV aynı): kişinin ve onaylayanın adı, sade ileti, maliyeti görmeyene
+ * komisyon oranı maskeli. `sira` liste için yeniden eskiye, CSV için eskiden yeniye (zaman, aynı anda kimlik)
+ */
+function denetimSatirlari(user: AuthUser, conds: (SQL | undefined)[], limit: number, sira: 'yeni' | 'eski' = 'yeni') {
   const names = new Map(db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).all().map((u) => [u.id, u.name]));
+  const yon = sira === 'yeni' ? desc : asc;
   const rows = db
     .select()
     .from(schema.auditLog)
     .where(conds.length ? and(...conds) : undefined)
-    .orderBy(desc(schema.auditLog.at))
-    .limit(q.limit)
+    // Kimlik zamanın eşitinde sırayı sabitler (imleç); zaman dizini kimliği zaten bu sırayla taşır, parametresiz yanıt aynı
+    .orderBy(yon(schema.auditLog.at), yon(schema.auditLog.id))
+    .limit(limit)
     .all()
     .map((a) => ({ ...a, userName: a.userId ? (names.get(a.userId) ?? null) : null, approverName: a.approverId ? (names.get(a.approverId) ?? null) : null }));
   // Patron paneli yetkilisi maliyeti görmeyebilir: platform ayarının komisyon oranı ona maskelenir
   const sees = seesCommission(user);
   // Eski kayıtlar "ModPOS dönemi" der (MK4-a): satır DB'de aynen kalır, yalnız yanıtta sade gider
-  return c.json(rows.map((a) => auditForViewer({ ...a, message: plainHistoryText(a.message) }, sees)));
+  return rows.map((a) => auditForViewer({ ...a, message: plainHistoryText(a.message) }, sees));
+}
+
+/** Zaman aralığının ve önemin koşulları (liste ve CSV) */
+function denetimKosullari(q: { from?: number; to?: number; severity: z.infer<typeof ONEM> }) {
+  const conds: (SQL | undefined)[] = [];
+  if (q.from) conds.push(gte(schema.auditLog.at, q.from));
+  if (q.to) conds.push(lte(schema.auditLog.at, q.to));
+  if (q.severity !== 'tum') conds.push(eq(schema.auditLog.severity, q.severity));
+  return conds;
+}
+
+adminRoutes.get('/audit', (c) => {
+  const user = c.get('user');
+  denetimYetkisi(user);
+  const q = query(
+    c,
+    z.object({
+      from: z.coerce.number().optional(),
+      to: z.coerce.number().optional(),
+      severity: ONEM.default('tum'),
+      limit: z.coerce.number().int().min(1).max(1000).default(200),
+      // Yalnız uzaktan yönetimin kayıtları (Ağ ve uzaktan erişim › Uzaktan yönetim kartının "son uzaktan işlem"i)
+      uzaktan: z.enum(['1']).optional(),
+      // "Daha eski kayıtlar": bu kayıttan (zaman, kimlik) eskiler
+      before: IMLEC.optional(),
+    }),
+  );
+  const conds = denetimKosullari(q);
+  if (q.uzaktan) conds.push(or(eq(schema.auditLog.userId, 'uzaktan'), like(schema.auditLog.action, 'uzaktan.%'), like(schema.auditLog.message, 'Uzaktan (%')));
+  if (q.before) conds.push(or(lt(schema.auditLog.at, q.before.at), and(eq(schema.auditLog.at, q.before.at), lt(schema.auditLog.id, q.before.id))));
+  return c.json(denetimSatirlari(user, conds, q.limit));
+});
+
+/**
+ * Denetim kaydının CSV'si (Yönetim › Denetim kaydı › CSV indir): seçili dönemin (`from`, `to`; ms) ve önemin bütün kayıtları,
+ * eskiden yeniye. Yetki ve maskeleme listeyle aynı (`denetimSatirlari`). Sütunlar: tarih, önem, işlem, kişi, onaylayan,
+ * ileti; başlık, önem ve işlemin adı şubenin dilinde (ekrandaki adlar, `denetim.` sözlüğü), ileti sunucunun yazdığı gibi.
+ * Biçim şubenin: ana para birimli şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20"
+ * (shared/report-csv.ts; formül koruması ikisinde de). Dönem en çok DENETIM_CSV_GUN gün, satır en çok DENETIM_CSV_SATIR:
+ * aşılınca dosya kesilmez, 422 ile söylenir
+ */
+adminRoutes.get('/audit.csv', (c) => {
+  const user = c.get('user');
+  denetimYetkisi(user);
+  const q = query(c, z.object({ from: z.coerce.number().int().min(0), to: z.coerce.number().int().min(0), severity: ONEM.default('tum') }));
+  // Ters verilen aralık çevrilir (raporların dönemi gibi)
+  const r = q.from <= q.to ? { ...q } : { ...q, from: q.to, to: q.from };
+  if (r.to - r.from > DENETIM_CSV_GUN * 86_400_000) throw new HttpError(422, ileti('hata.audit_range_too_long'), 'audit_range_too_long');
+  const conds = denetimKosullari(r);
+  const rows = denetimSatirlari(user, conds, DENETIM_CSV_SATIR + 1, 'eski');
+  if (rows.length > DENETIM_CSV_SATIR) throw new HttpError(422, ileti('hata.audit_too_many_rows'), 'audit_too_many_rows');
+  const profil = kasaProfili();
+  const para = subeParasi(profil);
+  const bicim = para ? csvBicimi(para.kesir) : TR_CSV;
+  const dil = fisDili(profil);
+  const b = (k: DilAnahtari) => cevir(dil, k);
+  const onem = { info: b('denetim.bilgi'), uyari: b('denetim.uyari'), alarm: b('denetim.alarm') } as const;
+  const satirlar: CsvValue[][] = [
+    [b('denetim.csv.tarih'), b('denetim.csv.onem'), b('denetim.csv.islem'), b('denetim.csv.kisi'), b('denetim.csv.onaylayan'), b('denetim.csv.ileti')],
+    ...rows.map((a) => [
+      bicim.tarih(a.at),
+      onem[a.severity] ?? a.severity,
+      denetimEylemAdi(a, dil),
+      a.userName ?? '',
+      a.approverName ?? '',
+      (a.action === 'settings.update' ? ayarIletisiTam(a.message) : null) ?? a.message,
+    ]),
+  ];
+  c.header('content-type', 'text/csv; charset=utf-8');
+  c.header('content-disposition', `attachment; filename="asilpos-denetim-${istanbulParts(r.from).date}_${istanbulParts(r.to).date}.csv"`);
+  return c.body(toCsv(satirlar, bicim));
 });
 
 /** Tablet ve telefonların bağlanacağı adresler (Yönetim › Ağ ve uzaktan erişim); patron uzaktan da açar */

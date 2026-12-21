@@ -31,7 +31,7 @@ import {
 import { useMemo, useState } from 'react';
 import { tl } from '@shared/money';
 import { addDays, fmtDateLong, fmtTime, istanbulParts } from '@shared/time';
-import { settingLabel } from '@shared/settings-labels';
+import { ayarIletisi } from '@shared/settings-labels';
 import { Badge, Card, CARD, EmptyState, PageHeader, SearchField, StatusTabs, Timeline, type TimelineItem } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
@@ -257,25 +257,15 @@ function actionLabel(a: Pick<AuditRow, 'action' | 'data'>, dil: Dil): string | n
 }
 
 /**
- * Ayar kaydının iletisi: "Patron ayarları değiştirdi: <adlar>". Adlar tek listeden (`@shared/settings-labels`; sunucu
- * iletiyi de onunla yazar): yeni kayıtlar Türkçe adla gelir ve olduğu gibi kalır; kod adıyla yazılmış eski kayıtlar
- * ("businessName, receiptFooter"; Kaydet her alanı gönderiyordu: 35 ad) Türkçe adına çevrilir, listede olmayan ad
- * olduğu gibi kalır
+ * Ayar kaydının iletisi Türkçe alan adlarıyla (`@shared/settings-labels` `ayarIletisi`; sunucu iletiyi de o listeyle yazar,
+ * CSV aynı kuralla okur); dörtten uzun liste kısalır, tamamı (`full`) ipucunda ve aramada
  */
-const SETTINGS_MARK = ' ayarları değiştirdi: ';
-
-/** Ayar kaydının iletisi Türkçe alan adlarıyla; dörtten uzun liste kısalır, tamamı (`full`) ipucunda ve aramada */
 function settingsText(a: AuditRow): { text: string; full: string } | null {
   if (a.action !== 'settings.update') return null;
-  const at = a.message.indexOf(SETTINGS_MARK);
-  if (at < 0) return null;
+  const p = ayarIletisi(a.message);
+  if (!p) return null;
   // "Patron ayarları değiştirdi"
-  const head = a.message.slice(0, at + SETTINGS_MARK.length - 2);
-  const names = a.message
-    .slice(at + SETTINGS_MARK.length)
-    .split(', ')
-    .filter(Boolean)
-    .map(settingLabel);
+  const { bas: head, adlar: names } = p;
   if (!names.length) return { text: head, full: head };
   const full = `${head}: ${names.join(', ')}`;
   return { full, text: names.length > 4 ? `${head}: ${names.slice(0, 3).join(', ')} ve ${names.length - 3} ayar daha` : full };

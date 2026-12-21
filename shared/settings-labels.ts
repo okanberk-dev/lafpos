@@ -57,3 +57,32 @@ export const SETTING_LABEL: Record<string, string> = {
 
 /** Ayarın Türkçe adı; adı yazılmamış ayar kod adıyla (yalnız haritanın kendi anahtarları: "toString" ad sayılmaz) */
 export const settingLabel = (k: string): string => (Object.hasOwn(SETTING_LABEL, k) ? SETTING_LABEL[k] : k);
+
+/** Ayar kaydının iletisinde kişinin adıyla ad listesinin arası: "Patron ayarları değiştirdi: <adlar>" */
+const AYAR_ILETISI_ARASI = ' ayarları değiştirdi: ';
+
+/**
+ * Ayar kaydının (`settings.update`) iletisi Türkçe alan adlarıyla: baş ("Patron ayarları değiştirdi") ve adlar. Yeni kayıtlar
+ * Türkçe adla gelir ve olduğu gibi kalır; kod adıyla yazılmış eski kayıtlar ("businessName, receiptFooter") Türkçe adına
+ * çevrilir, listede olmayan ad olduğu gibi kalır. Denetim kaydı ekranı ve CSV'si (server/routes/admin.ts) aynı kuralla okur.
+ * İleti bu biçimde değilse null
+ */
+export function ayarIletisi(message: string): { bas: string; adlar: string[] } | null {
+  const at = message.indexOf(AYAR_ILETISI_ARASI);
+  if (at < 0) return null;
+  return {
+    bas: message.slice(0, at + AYAR_ILETISI_ARASI.length - 2),
+    adlar: message
+      .slice(at + AYAR_ILETISI_ARASI.length)
+      .split(', ')
+      .filter(Boolean)
+      .map(settingLabel),
+  };
+}
+
+/** Ayar kaydının iletisinin tamamı Türkçe adlarla ("Patron ayarları değiştirdi: Fiş alt notu, …"); ayar iletisi değilse null */
+export function ayarIletisiTam(message: string): string | null {
+  const p = ayarIletisi(message);
+  if (!p) return null;
+  return p.adlar.length ? `${p.bas}: ${p.adlar.join(', ')}` : p.bas;
+}
