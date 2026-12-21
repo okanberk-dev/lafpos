@@ -1,13 +1,13 @@
-import { and, count, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
-import { CLOSED_PAGE_DEFAULT, CLOSED_PAGE_MAX, type ClosedOrderDetailDTO, type ClosedOrderRow, type ClosedOrdersDTO, KITCHEN_HISTORY_MAX } from '@shared/history';
+import { and, count, desc, eq, gte, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
+import { CLOSED_PAGE_DEFAULT, CLOSED_PAGE_MAX, CLOSED_RANGE_MAX_DAYS, type ClosedOrderDetailDTO, type ClosedOrderRow, type ClosedOrdersDTO, KITCHEN_HISTORY_MAX } from '@shared/history';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { fisDili } from '@shared/profil';
-import { matchesTerms, searchTerms } from '@shared/search';
-import { currentBusinessDate } from '@shared/time';
+import { matchesTerms, matchesTermsOrTotal, searchTerms } from '@shared/search';
+import { addDays, currentBusinessDate } from '@shared/time';
 import type { KitchenTicket } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { type AuthUser, blindOrder, can, requirePermission, seesCashNumbers } from '../lib/auth';
-import { notFound } from '../lib/http';
+import { bad, ileti, notFound } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
 import { orderToDTO, userNameMap } from './dto';
 import { kitchenItemOf, kitchenTicketOf, orderLabel } from './floor';
@@ -160,6 +160,32 @@ function closedDays(t: Tx | DB, user: AuthUser, date?: string | null): { ids: st
 }
 
 /**
+ * Günler arası aralığın iş günleri (`from`–`to`, iş günü tarihleri, ikisi de dahil) ve her günün tarihi. Aralık her
+ * istekte rapor yetkisi ister (`rapor.gor`; aralık bugünün tek günü olsa da): personel yalnız bugünü görür. Kurallar:
+ * `date` ile birlikte verilmez, `from` ve `to` birlikte verilir, from ≤ to ≤ bugün, en çok CLOSED_RANGE_MAX_DAYS gün
+ * (400, sözlükte). Bugünü kapsayan aralıkta bugünün günleri (açık gün dahil) `todayDays`'inkiler
+ */
+function closedRange(
+  t: Tx | DB,
+  user: AuthUser,
+  opts: { date?: string | null; from?: string | null; to?: string | null },
+): { ids: string[]; dayOf: Map<string, string>; from: string; to: string; today: string } {
+  if (opts.date) throw bad(ileti('hata.closed_range_with_date'), 'closed_range_with_date');
+  requirePermission(user, 'rapor.gor');
+  if (!opts.from || !opts.to) throw bad(ileti('hata.closed_range_incomplete'), 'closed_range_incomplete');
+  const { from, to } = opts;
+  const now = todayDays(t);
+  if (from > to) throw bad(ileti('hata.closed_range_reversed'), 'closed_range_reversed');
+  if (to > now.today) throw bad(ileti('hata.closed_range_future'), 'closed_range_future');
+  if (addDays(from, CLOSED_RANGE_MAX_DAYS - 1) < to) throw bad(ileti('hata.closed_range_too_long', { gun: CLOSED_RANGE_MAX_DAYS }), 'closed_range_too_long');
+  const D = schema.businessDays;
+  const days = t.select({ id: D.id, date: D.date }).from(D).where(and(gte(D.date, from), lte(D.date, to))).all();
+  const dayOf = new Map(days.map((d) => [d.id, d.date]));
+  if (to === now.today) for (const id of now.ids) if (!dayOf.has(id)) dayOf.set(id, now.today);
+  return { ids: [...dayOf.keys()], dayOf, from, to, today: now.today };
+}
+
+/**
  * Bugünün iş günleri: açık gün, yoksa (ya da ek olarak) şu anın iş günü tarihini taşıyan günler. `GET /orders` ve
  * `/orders/:id` personelin bugünün dışına çıkmasını bununla keser (kapanan adisyonların ayrı ucuyla aynı kural)
  */
@@ -177,6 +203,7 @@ const closedAtOf = sql<number>`coalesce(${orders.closedAt}, ${orders.updatedAt})
 
 const closedCols = {
   id: orders.id,
+  dayId: orders.dayId,
   no: orders.no,
   type: orders.type,
   source: orders.source,
@@ -205,14 +232,23 @@ function parseCursor(before?: string | null): { at: number; id: string } | null 
 
 /**
  * Kapanan adisyonlar, en son kapanan üstte, sayfa sayfa (en çok 100 satır). Arama: adisyon no, masa ya da tür, müşteri
- * (kayıtlı müşteri, telefon, gel-al adı) ve ürün adı; günün kapananlarında, Türkçe harfe duyarsız. Kör kasada ödeme
- * türleri gelmez (`seesCashNumbers`); maliyet ve kâr bu uçta hiç yok.
+ * (kayıtlı müşteri, telefon, gel-al adı) ve ürün adı; günün kapananlarında, Türkçe harfe duyarsız. Sayı biçimindeki sözcük
+ * ("450", "450,00", "450.00") bunlara ek olarak satırda gösterilen toplamı kuruşu kuruşuna bulur (`matchesTermsOrTotal`).
+ * Günler arası aralık (`from`–`to`, `closedRange`; rapor yetkisi, en çok 31 gün): aramasız aralık SQL ile aynı imleçle
+ * sayfalanır, aramalı aralık aynı bellek süzgeciyle; yanıtta aralık (`from`, `to`) ve satırın iş günü (`day`). Aralıksız
+ * yanıtta bu alanlar yok. Kör kasada ödeme türleri gelmez (`seesCashNumbers`); maliyet ve kâr bu uçta hiç yok.
  */
-export function closedOrders(t: Tx | DB, user: AuthUser, opts: { date?: string | null; q?: string | null; limit?: number; before?: string | null } = {}): ClosedOrdersDTO {
+export function closedOrders(
+  t: Tx | DB,
+  user: AuthUser,
+  opts: { date?: string | null; from?: string | null; to?: string | null; q?: string | null; limit?: number; before?: string | null } = {},
+): ClosedOrdersDTO {
   requireClosedOrders(user);
-  const days = closedDays(t, user, opts.date);
+  const range = opts.from || opts.to ? closedRange(t, user, opts) : null;
+  const days = range ? { ids: range.ids, date: range.to, today: range.today } : closedDays(t, user, opts.date);
   const limit = Math.min(Math.max(1, opts.limit ?? CLOSED_PAGE_DEFAULT), CLOSED_PAGE_MAX);
-  const empty: ClosedOrdersDTO = { date: days.date, today: days.today, count: 0, rows: [], next: null };
+  // Aralığın alanları yalnız aralıkta: aralıksız yanıt (alanlar ve sırası) eskisiyle bayt bayt aynı
+  const empty: ClosedOrdersDTO = { date: days.date, today: days.today, ...(range ? { from: range.from, to: range.to } : {}), count: 0, rows: [], next: null };
   if (!days.ids.length) return empty;
   const inDay = and(inArray(orders.dayId, days.ids), eq(orders.status, 'kapali'));
   const cursor = parseCursor(opts.before);
@@ -241,8 +277,9 @@ export function closedOrders(t: Tx | DB, user: AuthUser, opts: { date?: string |
       itemNames.set(r.orderId, `${itemNames.get(r.orderId) ?? ''} ${r.name}`);
     }
     const hits = all.filter((r) =>
-      matchesTerms(
+      matchesTermsOrTotal(
         `${r.source === 'laffogato' ? (r.extNo ?? r.no) : r.no} ${r.no} ${orderLabel(r, r.tableName)} ${ORDER_TYPE_LABEL[r.type] ?? ''} ${r.source === 'laffogato' ? 'online' : ''} ${r.deliveryName ?? ''} ${r.customerName ?? ''} ${r.customerPhone ?? ''} ${itemNames.get(r.id) ?? ''}`,
+        shownTotal(r),
         terms,
       ),
     );
@@ -293,7 +330,7 @@ export function closedOrders(t: Tx | DB, user: AuthUser, opts: { date?: string |
       customerName: r.customerName,
       openedAt: r.openedAt,
       closedAt: r.closedAt,
-      total: r.extPaid ? (r.extTotal ?? 0) : r.total,
+      total: shownTotal(r),
       extPaid: r.extPaid,
       itemCount: live.reduce((a, i) => a + i.qty, 0),
       summary: parts.slice(0, 3).join(', '),
@@ -302,11 +339,15 @@ export function closedOrders(t: Tx | DB, user: AuthUser, opts: { date?: string |
       comped: live.filter((i) => i.complimentary).reduce((a, i) => a + i.qty, 0),
       methods: [...new Set(pays.filter((p) => p.orderId === r.id && !p.refundedAt).map((p) => p.methodName))],
       receiptNo: receipts.filter((x) => x.orderId === r.id).at(-1)?.receiptNo ?? null,
+      ...(range ? { day: range.dayOf.get(r.dayId) ?? range.to } : {}),
     };
   });
   const last = shown.at(-1)!;
-  return { date: days.date, today: days.today, count: total, rows, next: more ? `${last.at}_${last.id}` : null };
+  return { ...empty, count: total, rows, next: more ? `${last.at}_${last.id}` : null };
 }
+
+/** Satırda gösterilen toplam: sitede ödenmiş online siparişte sitenin tutarı. Tutar araması da bununla eşleşir */
+const shownTotal = (r: { extPaid: boolean; extTotal: number | null; total: number }) => (r.extPaid ? (r.extTotal ?? 0) : r.total);
 
 /**
  * Kapanan adisyonun ayrıntısı: kalemler (iptal ve ciro dışı olanlarla), ödemeler ve yazarkasa fişi. Adisyon kişiye göre

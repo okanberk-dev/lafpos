@@ -126,7 +126,7 @@
  */
 import Database from 'better-sqlite3';
 import { createServer } from 'node:http';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { fisGorselindenCoz } from './barkod-coz.mjs';
@@ -306,6 +306,26 @@ const stokBos = state('/yonetim/stok', 'arama-bos', async (page) => {
 });
 
 /**
+ * Yönetim › Stok › Biten: durum sekmesi seçili; liste sunucuda süzülür (taramada çoğu kez boş: "Tümünü göster"li boş durum
+ * ya da yastık)
+ */
+const stokBiten = state('/yonetim/stok', 'biten', async (page) => {
+  const sekmeler = page.getByRole('tablist', { name: 'Stok durumu' });
+  await sekmeler.getByRole('tab', { name: 'Biten', exact: true }).click({ timeout: 5000 });
+  await sekmeler.getByRole('tab', { name: 'Biten', exact: true, selected: true }).waitFor({ timeout: 5000 });
+  await page.getByText(/ürün bulundu$|^Biten ürün yok$/).first().waitFor({ timeout: 5000 });
+});
+
+/** Yönetim › Stok › Az kalan: sınır alanı görünür, 9 yazılır (cihazın tercihi; tarama bağlamı kapanınca gider) */
+const stokAzKalan = state('/yonetim/stok', 'az-kalan', async (page) => {
+  await page.getByRole('tablist', { name: 'Stok durumu' }).getByRole('tab', { name: 'Az kalan', exact: true }).click({ timeout: 5000 });
+  const sinir = page.getByRole('textbox', { name: 'Az kalan sınırı' });
+  await sinir.fill('9', { timeout: 5000 });
+  await sinir.blur();
+  await page.getByText(/ürün bulundu$|^9 ya da daha az kalan ürün yok$/).first().waitFor({ timeout: 5000 });
+});
+
+/**
  * Yönetim › Stok › Panelden gelen belgeler (KP-16b): kart (bağlantı sorusu taramanın ortasında gelir; önce "göndermiyor"
  * notu, sonra uygulanan ve bekleyen belge)
  */
@@ -449,6 +469,8 @@ const ROUTES = {
     sinif('/yonetim/stok', 'temiz'),
     sinif(stokOkut, 'temiz'),
     sinif(stokBos, 'temiz'),
+    sinif(stokBiten, 'temiz'),
+    sinif(stokAzKalan, 'temiz'),
     sinif(stokBelgeleri, 'temiz'),
     sinif(stokMalKabul, 'temiz'),
     sinif('/yonetim/odeme', 'temiz'),
@@ -788,6 +810,7 @@ export async function runPerakende(browser) {
       await yonetimIngilizce(browser, server, a, yastik, failures, denetle);
       await raporlarIngilizce(browser, server, a, failures, denetle);
       await yonetimKalanIngilizce(browser, server, a, failures, denetle);
+      await stokSuzgecIngilizce(browser, server, a, failures, denetle);
       await kasaIngilizce(browser, server, a, denetle);
       await gunSonuIngilizce(browser, server, a, denetle);
       await zEkraniIngilizce(browser, server, a, denetle);
@@ -1162,6 +1185,8 @@ export async function runPerakende(browser) {
     await raporlarIngilizce(browser, server, a, failures, denetle);
     // Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı ve komut paleti şubenin dilinde (KS37)
     await yonetimKalanIngilizce(browser, server, a, failures, denetle);
+    // Yönetim › Stok'un durum sekmeleri ve CSV'si şubenin dilinde (ekran ve indirilen dosya)
+    await stokSuzgecIngilizce(browser, server, a, failures, denetle);
     await kasaIngilizce(browser, server, a, denetle);
     await gunSonuIngilizce(browser, server, a, denetle);
     await zEkraniIngilizce(browser, server, a, denetle);
@@ -1844,6 +1869,102 @@ async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
       });
     } catch (e) {
       failures.push(`perakende · ${viewport} · yönetim İngilizce: ${String(e?.message ?? e).split('\n')[0]}`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/**
+ * Yönetim › Stok'un durum sekmeleri ve CSV'si şubenin dilinde: seçimsiz cihazda (şubenin dili İngilizce) patron sekmeleri
+ * (All, Out of stock, Negative, Low stock), az kalanın sınırını ("Low stock limit"), boş süzgecin iletisini ve "Download
+ * CSV"yi İngilizce görür; ekranda Türkçe harf ve sözcük, ₺ ve "TL" yok (veri ayıklanır: ürün adları, panel belgesinin
+ * onaylayanı). İndirilen dosya: adı İngilizce ("asilpos-stock-<gün>.csv", az kalanda "asilpos-stock-low-stock-<sınır>-<gün>.csv"),
+ * başlığı "Product,Barcode,SKU,On hand,Last movement", virgül ayraçlı, tarih "2026-12-21 10:00", ₺, "TL" ve Türkçe yok, satır
+ * sayısı listenin toplamı. Sınır cihazda kalır (sayfa yeniden açılınca aynı). 320 px telefon, telefon ve bilgisayar; taşma ve
+ * 44 px kuralı `denetle` ile
+ */
+async function stokSuzgecIngilizce(browser, server, a, failures, denetle) {
+  const menu = await a.call('patron', 'GET', '/admin/menu');
+  const veri = [...menu.products.map((p) => p.name), 'Wanjiru'].filter((x) => x && x.trim().length > 2).sort((x, y) => y.length - x.length);
+  const temizle = (s) => veri.reduce((t, v) => t.split(v).join(' '), s);
+  const turkceMi = (x) => TR_INGILIZCE.test(x) || TURKCE.test(x) || /₺|(?<![\p{L}\d])TL(?![\p{L}\d])/u.test(x);
+  const gun = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
+  /** Sayfanın görünen metni, erişilebilir adları, ipuçları ve yer tutucuları (veri ayıklanmış); Türkçe kalanlar */
+  const turkceKalan = async (page) => {
+    const metin = await page.locator('main').evaluate((el) => {
+      const out = [];
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (n.parentElement?.closest('script, style') == null) out.push(n.nodeValue ?? '');
+      for (const e of el.querySelectorAll('[aria-label], [title], [placeholder]')) out.push(e.getAttribute('aria-label') ?? '', e.getAttribute('title') ?? '', e.getAttribute('placeholder') ?? '');
+      return out.map((x) => x.trim()).filter(Boolean);
+    });
+    return [...new Set(metin.map(temizle).filter(turkceMi))];
+  };
+  /** "Download CSV" ile inen dosya: ad, başlık, satır sayısı, tarih biçimi, ₺ ve Türkçe yok */
+  const dosya = async (page, problems, beklenenAd, toplam) => {
+    const dugme = page.getByRole('button', { name: 'Download CSV', exact: true });
+    const [indirme] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), dugme.click({ timeout: 5000 })]);
+    if (indirme.suggestedFilename() !== beklenenAd) problems.push(`CSV dosya adı ${indirme.suggestedFilename()} (${beklenenAd} beklenirdi)`);
+    const ham = readFileSync(await indirme.path(), 'utf8');
+    if (!ham.startsWith('\uFEFF')) problems.push('CSV BOM ile başlamıyor');
+    const satirlar = ham.replace(/^\uFEFF/, '').replace(/\r\n$/, '').split('\r\n');
+    if (satirlar[0] !== 'Product,Barcode,SKU,On hand,Last movement') problems.push(`CSV başlığı: ${satirlar[0]}`);
+    if (satirlar.length - 1 !== toplam) problems.push(`CSV ${satirlar.length - 1} satır (listede ${toplam})`);
+    const turkce = satirlar.map(temizle).filter(turkceMi);
+    if (turkce.length) problems.push(`CSV'de Türkçe ya da ₺ kaldı: ${turkce.slice(0, 4).join(' | ')}`);
+    const tarihler = satirlar.slice(1).map((x) => x.split(',').at(-1)).filter((x) => x && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(x));
+    if (tarihler.length) problems.push(`CSV'de tarih biçimi: ${tarihler.slice(0, 3).join(', ')}`);
+  };
+  for (const viewport of ['kucuk-telefon', 'telefon', 'bilgisayar']) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron, {});
+    let adim = 'ekran';
+    try {
+      const adimDenetimi = async (ad) => {
+        await settle(page);
+        if ((await page.evaluate(() => document.documentElement.lang)) !== 'en') problems.push(`${ad}: sayfanın dili İngilizce değil`);
+        const kalan = await turkceKalan(page);
+        if (kalan.length) problems.push(`${ad}: İngilizcede Türkçe kaldı: ${kalan.slice(0, 8).join(' | ')}`);
+        await denetle(page, [...problems], { viewport, role: 'patron', ad: `stok İngilizce › ${ad}`, sinif: 'temiz', slug: `stok-en-${ad}` });
+        problems.length = 0;
+      };
+      await page.goto(`${server.base}/yonetim/stok`, { waitUntil: 'domcontentloaded' });
+      const sekmeler = page.getByRole('tablist', { name: 'Stock status' });
+      await sekmeler.waitFor({ timeout: 8000 });
+      const adlar = (await sekmeler.getByRole('tab').allTextContents()).map((x) => x.trim());
+      if (adlar.join('|') !== 'All|Out of stock|Negative|Low stock') problems.push(`sekmeler: ${adlar.join(', ')}`);
+      await page.getByText(/^\d+ products$/).first().waitFor({ timeout: 8000 });
+      adim = 'tümü CSV';
+      await dosya(page, problems, `asilpos-stock-${gun}.csv`, (await a.call('patron', 'GET', '/stock')).toplam);
+      await adimDenetimi('tumu');
+      // Biten ve Eksi: liste ya da boş süzgecin iletisi ("Show all" ile)
+      for (const [sekme, durum, bos] of [['Out of stock', 'biten', 'Nothing is out of stock'], ['Negative', 'eksi', 'No products below zero']]) {
+        adim = sekme;
+        await sekmeler.getByRole('tab', { name: sekme, exact: true }).click({ timeout: 5000 });
+        const toplam = (await a.call('patron', 'GET', `/stock?durum=${durum}`)).toplam;
+        await page.getByText(toplam ? `${toplam} products found` : bos, { exact: true }).first().waitFor({ timeout: 8000 });
+        if (!toplam && !(await page.getByRole('button', { name: 'Show all', exact: true }).count())) problems.push(`${sekme}: boş süzgeçte "Show all" yok`);
+        await adimDenetimi(durum);
+      }
+      adim = 'az kalan';
+      await sekmeler.getByRole('tab', { name: 'Low stock', exact: true }).click({ timeout: 5000 });
+      const sinir = page.getByRole('textbox', { name: 'Low stock limit' });
+      await sinir.fill('999', { timeout: 5000 });
+      await sinir.blur();
+      const az = (await a.call('patron', 'GET', '/stock?durum=az&esik=999')).toplam;
+      await page.getByText(az ? `${az} products found` : 'No products with 999 or fewer left', { exact: true }).first().waitFor({ timeout: 8000 });
+      if (az) await dosya(page, problems, `asilpos-stock-low-stock-999-${gun}.csv`, az);
+      else if (await page.getByRole('button', { name: 'Download CSV' }).count()) problems.push('boş süzgeçte "Download CSV" var');
+      await adimDenetimi('az-kalan');
+      // Sınır cihazda kalır
+      adim = 'sınır cihazda';
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('tablist', { name: 'Stock status' }).getByRole('tab', { name: 'Low stock', exact: true }).click({ timeout: 8000 });
+      const deger = await page.getByRole('textbox', { name: 'Low stock limit' }).inputValue({ timeout: 5000 });
+      if (deger !== '999') failures.push(`perakende · ${viewport} · stok İngilizce: sınır yeniden açılınca ${deger} (999 beklenirdi)`);
+    } catch (e) {
+      failures.push(`perakende · ${viewport} · stok İngilizce · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-stok-en-${viewport}-hata.png`) }).catch(() => undefined);
     } finally {
       await context.close();
     }

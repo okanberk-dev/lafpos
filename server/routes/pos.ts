@@ -599,14 +599,18 @@ posRoutes.get('/kitchen', (c) => {
 // ─── Kapanan adisyonlar (Siparişler › Kapanan) ───────────────────────────────
 
 /**
- * Kapanan adisyonlar: sayfalı (`limit` en çok 100, `before` imleci), aramalı (`q`: no, masa, müşteri, ürün). `date`
- * verilmezse bugün; başka gün rapor yetkisi ister (`rapor.gor`). Kör kasada ödeme türleri gelmez
+ * Kapanan adisyonlar: sayfalı (`limit` en çok 100, `before` imleci), aramalı (`q`: no, masa, müşteri, ürün; sayı biçimindeki
+ * sözcük ayrıca toplamı). `date` verilmezse bugün; başka gün rapor yetkisi ister (`rapor.gor`). Günler arası aralık
+ * (`from`, `to`; iş günü tarihleri, en çok 31 gün, bugünü geçmez) her zaman rapor yetkisi ister; `date` ile birlikte
+ * verilmez (400). Kör kasada ödeme türleri gelmez
  */
 posRoutes.get('/history/orders', (c) => {
   const q = query(
     c,
     z.object({
       date: z.string().refine(isCalendarDate).optional(),
+      from: z.string().refine(isCalendarDate).optional(),
+      to: z.string().refine(isCalendarDate).optional(),
       q: historyQuery,
       limit: z.coerce.number().int().min(1).max(CLOSED_PAGE_MAX).default(CLOSED_PAGE_DEFAULT),
       before: z.string().regex(/^\d{1,16}_[A-Za-z0-9]{1,40}$/).optional(),

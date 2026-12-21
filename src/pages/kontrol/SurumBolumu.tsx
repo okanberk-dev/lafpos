@@ -7,6 +7,7 @@ import { confirmDialog } from '@/components/ui/Confirm';
 import { Card } from '@/components/ui/misc';
 import { errorMessage, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { SabitDil } from '@/lib/dil';
 import { useTick } from '@/lib/hooks';
 import { SurumEtiketi } from '@/components/ui/SurumEtiketi';
 import { Terim } from '@/components/ui/Terim';
@@ -63,19 +64,19 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
     try {
       await gonder(istek);
     } catch (e) {
-      toast.err(errorMessage(e));
+      toast.err(errorMessage(e, 'tr'));
     } finally {
       setBekle(false);
     }
   };
   const sureDon = async (s: SurumSecenegi) => {
     // Onay penceresi şubeyi adıyla söyler (Tuzla ve Marina aynı panelde: yanlış şube geri dönmesin)
-    const nedenMetni = await donusOnayi(s, kasaAdi());
+    const nedenMetni = await donusOnayi(s, kasaAdi(), 'tr');
     if (!nedenMetni) return;
     await gonderBekle({ tur: 'surum.donus', veri: { build: s.build, surum: s.surum, neden: nedenMetni } });
   };
   const surumdeKal = async (s: SurumSecenegi) => {
-    if (!(await kalmaOnayi(s, kasaAdi()))) return;
+    if (!(await kalmaOnayi(s, kasaAdi(), 'tr'))) return;
     await gonderBekle({ tur: 'surum.sabit', veri: { build: s.build, surum: s.surum, neden: '' } });
   };
   const sabitiKaldir = async () => {
@@ -85,6 +86,7 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
       body: 'Kasa olağan güncellemeye döner: yeni sürüm gün kapalıyken kurulur (Merkez’de “Ben gönderince” seçiliyse siz gönderince)',
       confirmLabel: 'Sabitlemeyi kaldır',
       tone: 'primary',
+      dil: 'tr',
     });
     if (!ok) return;
     setBekle(true);
@@ -93,7 +95,7 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
       toast.info('Sabitleme kaldırıldı; kasa bir sonraki bağlantısında alır');
       void qc.invalidateQueries();
     } catch (e) {
-      toast.err(errorMessage(e));
+      toast.err(errorMessage(e, 'tr'));
     } finally {
       setBekle(false);
     }
@@ -109,7 +111,7 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
       </dl>
       {surum.sabit && (
         <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--admin-divider)] py-3', pay)}>
-          <p className={cn('min-w-0 flex-[1_1_14rem]', NOT)}>{sabitAciklamasi(surum.sabit, surum.donuldu, panel.kasa?.build ?? null)}</p>
+          <p className={cn('min-w-0 flex-[1_1_14rem]', NOT)}>{sabitAciklamasi(surum.sabit, surum.donuldu, panel.kasa?.build ?? null, 'tr')}</p>
           {panel.ben.rol === 'sahip' && !panel.demo && (
             <Button size="sm" variant="secondary" loading={bekle} onClick={() => void sabitiKaldir()}>
               Sabitlemeyi kaldır
@@ -150,19 +152,24 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
     </>
   );
 
+  // Sürüm seçimi hesabın işi (S-08): seçili mağaza şubesi İngilizceyken de Türkçe (ortak liste ve pencereleri dahil)
   if (kap === 'kart') {
     return (
-      <Card title="Sürüm" subtitle={panel.kasa?.surum ? `Kasada ${panel.kasa.surum}` : 'Kasanın sürümü bilinmiyor'}>
-        {govde}
-      </Card>
+      <SabitDil dil="tr">
+        <Card title="Sürüm" subtitle={panel.kasa?.surum ? `Kasada ${panel.kasa.surum}` : 'Kasanın sürümü bilinmiyor'}>
+          {govde}
+        </Card>
+      </SabitDil>
     );
   }
   return (
-    <section aria-labelledby="merkez-surum-baslik" className="grid border-t border-[var(--admin-divider)] pt-4">
-      <h3 id="merkez-surum-baslik" className="mb-3 text-base font-semibold text-ink">
-        Sürüm
-      </h3>
-      {govde}
-    </section>
+    <SabitDil dil="tr">
+      <section aria-labelledby="merkez-surum-baslik" className="grid border-t border-[var(--admin-divider)] pt-4">
+        <h3 id="merkez-surum-baslik" className="mb-3 text-base font-semibold text-ink">
+          Sürüm
+        </h3>
+        {govde}
+      </section>
+    </SabitDil>
   );
 }

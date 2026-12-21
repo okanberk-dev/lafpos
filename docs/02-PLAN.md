@@ -586,6 +586,61 @@ Dünden açık kalan günde (05:00'ten sonra) devir yok, sunucu da reddeder (bil
 mali hesap değişmedi. Test `tests/kasa-sayim-devret.test.ts`; e2e taramasında `sayimi-simdi-gir`, akışta kör
 kasiyerin sayımı ve "Kasayı devret".
 
+**Denetim kaydında dönem, daha eski kayıtlar ve CSV** (21 Aralık 2026): Yönetim › Denetim kaydı açılışta bugünkü gibi
+son 300 kaydı gösterir ("Son kayıtlar"); Raporlar'ın dönem seçimiyle (Bugün, Dün, Bu hafta, Geçen hafta, Bu ay, Geçen ay,
+Tarih seç; telefonda açılır liste) o takvim günlerinin kayıtları gelir (İstanbul günü, ekrandaki gün başlıklarıyla aynı).
+"Daha eski kayıtlar" sonraki 300'ü ekler: `GET /api/admin/audit` isteğe bağlı `before=<zaman>-<kimlik>` imleci alır, sıra
+zaman, aynı anda kimlik (ikisi de yeniden eskiye), aynı milisaniyedeki kayıtlar sayfa sınırında atlanmaz ve yinelenmez.
+Zaman dizini kimliği bu sırayla taşıdığından parametresiz yanıt ve var olan bütün çağrılar (önem, aralık, `uzaktan=1`)
+önceki sorguyla bayt bayt aynı. Arama ve önem sekmeleri yüklenen kayıtlarda çalışır. "CSV indir" `GET /api/admin/audit.csv`
+(`from`, `to` ms; `severity`): seçili dönemin (son kayıtlarda yüklenen en eski kayıttan bu ana) ve önemin bütün
+kayıtları, eskiden yeniye; sütunlar tarih, önem, işlem, kişi, onaylayan, ileti. Yetki listeyle aynı (`patron.panel` ya da
+`ayar.yonet`) ve maskeleme aynı (maliyeti görmeyene platform komisyon oranı yok; `server/delivery/commission.ts`). Başlık,
+önem ve işlemin adı şubenin dilinde (ekrandaki adlar, `shared/denetim-eylem.ts`), ileti sunucunun yazdığı gibi (kod adıyla
+yazılmış eski ayar kaydı Türkçe adlarla, `shared/settings-labels.ts` `ayarIletisi`). Biçim şubenin: ana para birimli
+şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20" (`shared/report-csv.ts`;
+formül koruması ikisinde de). Dönem en çok 92 gün, satır en çok 50.000: aşılınca dosya kesilmez, 422
+`audit_range_too_long` ya da `audit_too_many_rows` (sözlükte, ekranın dilinde). Yalnız okuma: kayda yazım, silme ve
+saklama süresi yok, göç yok; AsilPOS Uzaktan ve Ağ ekranının kendi sorgusu değişmedi. Testler
+`tests/denetim-kaydi-tarih.test.ts` (sql.js ile de); e2e taramasında `/yonetim/denetim` ve `tarih-sec` durumu.
+
+**Kapanan adisyonlarda günler arası ve tutarla arama** (21 Aralık 2026): Siparişler › Kapanan'da rapor yetkilisi
+(`rapor.gor`) dönemi seçer: Bugün, Son 7 gün, Son 30 gün (ikisi de bugün dahil, iş günü tarihleriyle) ya da Gün seç (tek
+gün, önceki gibi); telefonda açılır liste, daha geniş ekranda segment. Personel bugünkü gibi yalnız bugünü görür, seçim
+çizilmez. `GET /api/history/orders` isteğe bağlı `from` ve `to` alır (iş günü tarihleri, ikisi de dahil, birlikte;
+from ≤ to ≤ bugün, en çok 31 gün): aralık her istekte `rapor.gor` ister (bugünün tek günü olsa da; yoksa 403), `date`
+ile birlikte, tek ucu, ters, bugünü aşan ya da 31 günden uzun aralık 400 (`closed_range_with_date`, `_incomplete`,
+`_reversed`, `_future`, `_too_long`; sözlükte, ekranın dilinde). Aramasız aralık aynı SQL imleciyle sayfalanır (zaman,
+aynı anda kimlik: aynı milisaniyede kapanan adisyonlar kaybolmaz), aramalı aralık bugünkü bellek süzgeciyle aynı 31 gün
+içinde. Yanıtta aralık (`from`, `to`; `date` aralığın son günü) ve satırın iş günü (`day`); kartta gün önde ("Dün · 3 ürün
+· kapanış 14:05"). Tutar: sayı biçimindeki arama sözcüğü ("450", "450,00", "450.00", "1.250,00") var olan eşleşmelere
+ek olarak satırda gösterilen toplamı (sitede ödenmiş online siparişte sitenin tutarı) kuruşu kuruşuna bulur; "450" 450
+numaralı adisyonu da bulmaya devam eder. Ayraçtan sonra üç hane binlik, bir ya da iki hane kesir; şubenin biçimine
+bakmaz, yuvarlanmaz (`shared/money.ts` `aramaTutari`). Tek günün listesinde de geçerli. Kör kasada ödeme türleri
+bugünkü gibi gizli (rapor yetkilisi kasa rakamını zaten görür, `seesCashNumbers`); maliyet ve kâr bu uçta yok. Aralıksız
+yanıt (alanlar, sıra, imleç, sayım) önceki sürümle bayt bayt aynı; sayı biçimindeki sözcükte eski eşleşmeler aynı sırayla
+durur, tutar eşleşmesi eklenir. Uzun basışla iptal yalnız Bugün görünümünde; döküm ve "Hesabı yeniden yazdır" değişmedi.
+Yalnız okuma, göç ve dizin yok (`orders_day_idx` var); İade ekranının araması değişmedi. Testler
+`tests/kapanan-gunler-arasi.test.ts` (sql.js ile de); e2e taramasında `kapanan-son-30-gun` ve `kapanan-gun-sec` durumları.
+
+**Mağaza stokunda biten, eksi ve az kalan süzgeci ve CSV** (21 Aralık 2026): Mağaza kasasının Yönetim › Stok'unda (profil
+perakende ve `stok` özelliği; patron ve müdür, `stok.yonet`) liste durum sekmeleriyle süzülür: Tümü, Biten (izlenen ve kalanı
+0; hiç hareketi olmayan ürün "biten" sayılmaz), Eksi (kalanı 0'dan küçük), Az kalan (kalanı 0'dan büyük ve sınırdan küçük ya
+da eşit). Sınır tam sayı, 1 … 999, varsayılan 3; cihazın tercihidir (`asilpos.pref.stok.esik`), şubeye yazılmaz. Süzgeç
+sunucuda: `GET /api/stock` isteğe bağlı `durum` ve `esik` alır (`shared/stok-listesi.ts`), aramayla birlikte çalışır, sıra
+aynı (ad); okuyucunun tam kodu (`tam`) süzgeçten bağımsız, okutulan ürünün geçmişi süzgeçte olmasa da açılır. Süzgeçsiz
+yanıt önceki sürümle bayt bayt aynı. "CSV indir" `GET /api/stock/export.csv`: ekrandaki süzgeç ve aramayla bütün liste;
+sütunlar ürün, barkod, stok kodu, kalan, son hareket (maliyet, fiyat ve değer yok); başlık ve dosya adı şubenin dilinde
+("asilpos-stock-low-stock-3-2026-12-21.csv"), biçim şubenin (Kenya: virgül ayraç, "2026-12-11 19:20"; Türkiye mağazası:
+Excel'in Türkçe ayarı), formül koruması ortak yardımcıyla (`shared/report-csv.ts`). En çok 50.000 satır: aşılınca dosya
+kesilmez, 422 `stock_too_many_rows` (sözlükte, ekranın dilinde). Kapı listeyle aynı (mağaza kapısı, `stok.yonet`); kafe
+kasasında 403 `profil_kapali`. Ekranda arama ve "CSV indir" kartın üstünde tek satır (Denetim kaydındaki gibi; telefonda
+düğme yalnız simge, arama kalan yeri alır). İngilizce mağazada "Panelden belgeleri al"ın karşılığı kısaldı ("Get panel
+documents"): 320 px telefonda düğme kesiliyordu. Yalnız okuma: göç, panel sözleşmesi, profil ve menü kipi seviyesi, stok
+defterine yazım yok; kafe kasası ve AsilPOS Uzaktan değişmedi. Testler `tests/stok-suzgec.test.ts` (sql.js ile de; kafe kilidi
+`tests/stok-kafe-*` değişmedi); e2e taramasında `stok-biten`, `stok-az-kalan` durumları ve İngilizce mağazada ekran ve
+indirilen dosya (`stokSuzgecIngilizce`).
+
 Açık (12 Aralık 2026): Yemeksepeti ve Getir'in canlı denemesi (anahtar ve test restoranı bekler; Trendyol Go kafede
 Canlı), kasada damga (laffogato M2M, Faz 2), kurulum dosyasının kod imzası (imzasız dosyada Windows SmartScreen uyarır;
 sahibin kararı). İki şube canlıda çalışıyor; gerçek cihazda bir kez bakılacak kalan denetimler `docs/KALANLAR.md` §1'de.

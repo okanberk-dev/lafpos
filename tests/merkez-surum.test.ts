@@ -118,7 +118,8 @@ describe('ortak sürüm bileşeni iki yerde aynı (Kasa sekmesi ve Merkez pencer
     const merkez = read('src/pages/MerkezPage.tsx');
     const bolum = read('src/pages/kontrol/SurumBolumu.tsx');
     expect(sekme).toMatch(/import \{ SurumBolumu \} from '\.\/SurumBolumu';/);
-    expect(sekme).toMatch(/<SurumBolumu kap="kart" panel=\{panel\} neden=\{neden\} genel=\{genel\} gonder=\{gonder\} dukkan=\{dukkan\} \/>/);
+    // Sürüm kartı Uzaktan'da da Türkçe (KS34, S-08 2. dilim): sekme nedenleri sözlüğün Türkçesiyle verir
+    expect(sekme).toMatch(/<SurumBolumu kap="kart" panel=\{panel\} neden=\{\(tur\) => islemNedeni\(panel, tur\)\} genel=\{genelNeden\(panel\)\} gonder=\{gonder\} dukkan=\{dukkan\} \/>/);
     expect(merkez).toMatch(/import \{ SurumBolumu \} from '@\/pages\/kontrol\/SurumBolumu';/);
     expect(merkez).toMatch(/<SurumBolumu kap="bolum" panel=\{panel\} neden=\{\(tur\) => islemNedeni\(panel, tur\)\}/);
     // Merkez: yalnız sahipte ve kasa biliyorsa; komut bu dükkânın kasasına (seçili şube başka olsa da)

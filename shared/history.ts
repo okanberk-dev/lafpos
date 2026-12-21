@@ -8,6 +8,11 @@ export const CLOSED_PAGE_DEFAULT = 40;
 export const CLOSED_PAGE_MAX = 100;
 /** Arama metni en çok bu kadar karakter */
 export const HISTORY_QUERY_MAX = 60;
+/**
+ * Kapanan adisyonların günler arası aralığı (`from`–`to`, iş günü tarihleri, ikisi de dahil) en çok bu kadar gün: "Son 30
+ * gün" sığar. Aramalı aralık bütün kapananları bellekte süzer; sınır o yükü de sınırlar
+ */
+export const CLOSED_RANGE_MAX_DAYS = 31;
 
 /**
  * Siparişler › Kapanan listesinin satırı: kartı çizmeye yeten kadar (adisyonun tamamı ayrıntıda gelir). Adı
@@ -44,13 +49,18 @@ export interface ClosedOrderRow {
   methods: string[];
   /** Yazarkasada kesilen son fişin numarası; yoksa null */
   receiptNo: number | null;
+  /** Adisyonun iş günü (YYYY-MM-DD): yalnız aralık (`from`–`to`) istenince; tek günün yanıtında alan yok */
+  day?: string;
 }
 
 export interface ClosedOrdersDTO {
-  /** Listelenen iş günü ve bugünün iş günü (YYYY-MM-DD) */
+  /** Listelenen iş günü (aralıkta aralığın son günü) ve bugünün iş günü (YYYY-MM-DD) */
   date: string;
   today: string;
-  /** Aramayla eşleşen (arama yoksa günün) kapanan adisyon sayısı */
+  /** Aralık istenince (`rapor.gor`) aralığın ilk ve son iş günü; tek günün yanıtında alan yok */
+  from?: string;
+  to?: string;
+  /** Aramayla eşleşen (arama yoksa günün ya da aralığın) kapanan adisyon sayısı */
   count: number;
   rows: ClosedOrderRow[];
   /** Sonraki sayfanın imleci (`before`); son sayfada null */

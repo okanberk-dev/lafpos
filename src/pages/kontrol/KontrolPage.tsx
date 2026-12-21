@@ -11,7 +11,7 @@ import { Stage } from '@/components/ui/Stage';
 import { ApiError } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { SabitDil, useT } from '@/lib/dil';
 import { DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, komutIptal, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
@@ -31,11 +31,13 @@ import { NOT, type SekmeProps } from './ortak';
 import { RollerSekmesi } from './RollerSekmesi';
 import {
   bekleyenHaritasi,
+  duyuruCevirisi,
   gecerliDurum,
   genelNeden,
   gorulmeMetni,
   hedefBulucu,
   hizliKomutVar,
+  TR,
   islemNedeni,
   kasaCevrimici,
   type Sekme,
@@ -44,6 +46,7 @@ import {
   sekmeSec,
   secenekGruplari,
   siraMetni,
+  sonucDuyurusu,
   urunSatirlari,
   uygulananHaritasi,
 } from './yardimci';
@@ -158,18 +161,16 @@ export default function KontrolPage() {
       const g = gecmis?.find((x) => x.id === id);
       if (!g) continue;
       sonucuBeklenen.current.delete(id);
-      if (g.durum === 'reddedildi') {
-        retler.push(id);
-        const metin = `Reddedildi: ${g.ozet}${g.mesaj ? `. ${g.mesaj}` : ''}`;
-        metinler.push(metin);
-        toast.err(metin);
-      } else if (g.durum === 'uygulandi') {
-        metinler.push(`Uygulandı: ${g.ozet}`);
-        toast.ok(`Kasada uygulandı: ${g.ozet}`);
-      }
+      // Hesap sekmelerinin ve Sürüm kartının işlemi Türkçe duyurulur (ekranı gibi; sonucDuyurusu)
+      const sonuc = sonucDuyurusu(g, t);
+      if (!sonuc) continue;
+      if (sonuc.ton === 'err') retler.push(id);
+      metinler.push(sonuc.duyuru);
+      (sonuc.ton === 'err' ? toast.err : toast.ok)(sonuc.bildirim);
     }
     if (retler.length) setYeniRet((x) => [...x, ...retler]);
     if (metinler.length) setDuyuru(metinler.join('. '));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dil değişince eski sonuç yeniden duyurulmaz
   }, [bekleyenIdler, gecmis, qc]);
   useEffect(() => () => zamanlar.current.forEach(clearTimeout), []);
   // Geçmiş açıkken (ya da açılınca) görülmemiş ret sayısı sıfırlanır
@@ -182,8 +183,11 @@ export default function KontrolPage() {
   const hizli = hizliKomutVar(durum);
   // Geçmiş'in "Önceki fiyata dön"ü (K1): Menü sekmesine geçilir, fiyat penceresi önceki fiyatla açılır
   const [dolgu, setDolgu] = useState<KontrolFiyatIzi | null>(null);
-  const gonder = useCallback(
-    async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
+  // Duyurular ekranın dilinde; hesap sekmeleri (Ekip, Roller) ve asistan Türkçe duyurur (`gonderTr`), Kasa sekmesindeki
+  // Türkçe Sürüm kartının işlemi de (türüne göre, duyuruCevirisi)
+  const gonderIle = useCallback(
+    (ekranT: typeof t) => async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
+      const tt = duyuruCevirisi(istek.tur, ekranT);
       // Komut panelin gösterdiği kasaya: seçim o arada değiştiyse bulut reddeder (hedef_uyusmuyor), başka kasaya gitmez
       // Ürün komutu seçili kasanın vergi görüntüsüyle (KS23; Türkiye kasasında yok: bugünkü doğrulama)
       const r = await komutGonder({ ...istek, ...(hedef ? { hedef } : {}) }, undefined, kontrolVergisiOku(durum?.vergi));
@@ -192,14 +196,14 @@ export default function KontrolPage() {
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
       // Tek duyuru (sekme ayrıca duyurmaz): kasa kapalıysa "5 dakikada" sözü verilmez, süresi işleme göre (siraMetni)
       // Hızlı komut sorusunu bilen kasada (K1) süre "genelde 1 dk"
-      const sira = siraMetni(istek.tur, kasaCevrimici(panelKasa?.sonGorulme, Date.now()), hizli);
+      const sira = siraMetni(istek.tur, kasaCevrimici(panelKasa?.sonGorulme, Date.now()), hizli, tt);
       // `sessiz`: çağıran kendi iletisini verir (geri almanın ters isteği). "Gün sonu al ve güncelle"de kanalın son sürümü
       // kasanın menü kipini bilmiyorsa (MO-51a) güncelleme gönderilmedi: gün sonu yine alınır, neden aynı duyuruda
       const kip =
         r.guncelleme?.sonuc === 'kip'
-          ? (r.guncelleme.not ?? 'Son sürüm bu kasanın menü kaynağını bilmiyor; güncelleme gönderilmedi')
+          ? (r.guncelleme.not ?? tt('kontrol.guncelleme.kip'))
           : r.guncelleme?.sonuc === 'sabit'
-            ? (r.guncelleme.not ?? 'Kasanın sürümü sabit; güncelleme gönderilmedi')
+            ? (r.guncelleme.not ?? tt('kontrol.guncelleme.sabit'))
             : null;
       if (!secenek?.sessiz) {
         if (kip) toast.warn(`${sira.metin}. ${kip}`);
@@ -209,6 +213,8 @@ export default function KontrolPage() {
     },
     [qc, panelKasa?.sonGorulme, hedef, hizli, durum?.vergi],
   );
+  const gonder = useMemo(() => gonderIle(t), [gonderIle, t]);
+  const gonderTr = useMemo(() => gonderIle(TR), [gonderIle]);
 
   // Bekleyen işlemi satırın kendi düğmesiyle geri almak (son niyet, yardimci.ts sonNiyet): Geçmiş'teki İptal'in ucu.
   // Kasaya gitmiş (409 delivered) ya da artık kuyrukta olmayan (404) işlem geri döner, çağıran ters isteği gönderir
@@ -233,14 +239,18 @@ export default function KontrolPage() {
     [qc, hedef],
   );
 
-  const genel = p ? genelNeden(p) : null;
-  const neden = useCallback((tur: KomutTuru, hedefRoller?: (Role | undefined)[]) => (p ? islemNedeni(p, tur, hedefRoller) : 'Yükleniyor'), [p]);
+  // Mağaza şubesinin sekmeleri (Menü, Kasa) ekranın dilinde; hesap sekmeleri (Ekip, Roller, Erişim, Geçmiş, Hesabım) ve
+  // asistan bilerek Türkçe (S-08): nedenleri, duyuruları ve ortak bileşenleri (`SabitDil`) Türkçe
+  const genel = p ? genelNeden(p, t) : null;
+  const neden = useCallback((tur: KomutTuru, hedefRoller?: (Role | undefined)[]) => (p ? islemNedeni(p, tur, hedefRoller, t) : t('kontrol.yukleniyor')), [p, t]);
+  const nedenTr = useCallback((tur: KomutTuru, hedefRoller?: (Role | undefined)[]) => (p ? islemNedeni(p, tur, hedefRoller) : TR('kontrol.yukleniyor')), [p]);
   const ortak: SekmeProps | null = p ? { panel: p, durum, genel, neden, bekleyen, uygulanan, gonder, geriAl, dukkan } : null;
+  const ortakTr: SekmeProps | null = p ? { panel: p, durum, genel: genelNeden(p), neden: nedenTr, bekleyen, uygulanan, gonder: gonderTr, geriAl, dukkan } : null;
 
   // Ekranın sekmeleri: tablette ve bilgisayarda üst çubuğun ortasında, telefonda başlığın altında yatay kayan şerit;
   // seçili sekme şeritte görünür kalır (?sekme=gecmis ile açılınca da), gizli içeriğin kenarı solar (useRail)
   const menu = (
-    <div ref={rail} role="tablist" aria-label="Uzaktan yönetim bölümleri" className={cn('lp-menu', RAIL_FADE)}>
+    <div ref={rail} role="tablist" aria-label={t('kontrol.bolumler')} className={cn('lp-menu', RAIL_FADE)}>
       {liste.map((s) => (
         // relative: sayının ekran okuyucu eki (sr-only, mutlak konumlu) şeridin kaydırma kabında kalsın; yoksa sahnenin
         // başlığına göre konumlanıp sayfayı yana taşırırdı
@@ -250,13 +260,13 @@ export default function KontrolPage() {
           {s === 'gecmis' && sekme !== 'gecmis' && yeniRet.length > 0 && (
             <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[var(--admin-danger-soft)] px-1.5 text-[11px] font-semibold tabular-nums text-[var(--admin-danger-ink)]">
               {yeniRet.length}
-              <span className="sr-only"> yeni reddedilen</span>
+              <span className="sr-only">{t('kontrol.sekme.yeniRet')}</span>
             </span>
           )}
           {s === 'gecmis' && !!p?.bekleyen.length && (
             <span className="n">
               {p.bekleyen.length}
-              <span className="sr-only"> bekliyor</span>
+              <span className="sr-only">{t('kontrol.sekme.bekleyen')}</span>
             </span>
           )}
         </button>
@@ -266,22 +276,22 @@ export default function KontrolPage() {
 
   return (
     // Telefonda ekranın adını kabuğun üst şeridi yazar (sahnedeki başlık ekran okuyucuda kalır), açıklama görünür
-    <Stage name="Uzaktan yönetim" sub="Kasanın personeli, rol yetkileri, Tükendi’si ve servis modu" leafLabel="Uzaktan yönetim" float menu={menu}>
+    <Stage name={t('kontrol.baslik')} sub={t('kontrol.altBaslik')} leafLabel={t('kontrol.baslik')} float menu={menu}>
       {/* Tek sütun en çok yaprak kadar (minmax(0, 1fr)): uzun kategori adlı seçici ya da e-posta kartı yapraktan taşırmasın */}
       <div className="lp-leaf-pad grid grid-cols-[minmax(0,1fr)] gap-[var(--grid-gap)]">
         {q.isPending ? (
-          <div role="status" aria-label="Yükleniyor…" className="grid gap-[var(--grid-gap)]">
+          <div role="status" aria-label={t('kontrol.yukleniyorUc')} className="grid gap-[var(--grid-gap)]">
             <Skeleton className="h-28 rounded-[var(--r-card)]" />
             <Skeleton className="h-64 rounded-[var(--r-card)]" />
           </div>
-        ) : !p || !ortak ? (
+        ) : !p || !ortak || !ortakTr ? (
           q.error instanceof ApiError && q.error.code === 'remote_admin' ? (
             // Parolasız görünüm: gerçek giriş yok, yeniden denemek bir şey değiştirmez
-            <EmptyState className={FLOAT_CARD} icon={<KeyRound />} title="Bu girişle kasa yönetilmez">
-              Uzaktan yönetim yalnız üye girişiyle açılır. Kurulumda panele sahip üyeliği açılınca (sahip e-postası) buradan personel, PIN ve Tükendi yönetilir
+            <EmptyState className={FLOAT_CARD} icon={<KeyRound />} title={t('kontrol.parolasiz.baslik')}>
+              {t('kontrol.parolasiz.metin')}
             </EmptyState>
           ) : (
-            <ErrorState className={FLOAT_CARD} title="Uzaktan yönetim açılamadı" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+            <ErrorState className={FLOAT_CARD} title={t('kontrol.acilamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
           )
         ) : (
           <>
@@ -292,81 +302,86 @@ export default function KontrolPage() {
             <KasaKarti panel={p} dukkan={dukkan} now={now} coklu={coklu} gun={gunSubesi} />
             {p.demo ? (
               <Notice tone="info" role="note">
-                Örnek görünüm: işlem düğmeleri kapalı. Kafe bağlanınca kasa buradan yönetilir
+                {t('kontrol.uyari.ornek')}
               </Notice>
             ) : p.ben.rol === 'izleyici' ? (
-              <Notice tone="info" role="note" title="Yalnız görme yetkiniz var">
-                Değişiklik yapamazsınız; yetkiyi panelin sahibi verir
+              <Notice tone="info" role="note" title={t('kontrol.neden.izleyici')}>
+                {t('kontrol.uyari.izleyici')}
               </Notice>
             ) : !durum && !p.kasa ? (
               // Kasa Merkez'e hiç bağlanmadı: güncellenecek bir kasa yok, önce program kurulur
               <Notice
                 tone="warn"
-                title="Kasa henüz bağlanmadı"
+                title={t('kontrol.neden.bagliDegil')}
                 action={
                   <Link to={DOWNLOAD_PATH} className={buttonClass('secondary', 'sm')}>
-                    İndir
+                    {t('kontrol.uyari.indir')}
                   </Link>
                 }
               >
-                Programı kasa bilgisayarına kurun; kasa internete çıkınca burası açılır
+                {t('kontrol.uyari.bagliDegil')}
               </Notice>
             ) : !durum ? (
               p.ben.rol === 'sahip' ? (
                 <Notice
                   tone="warn"
-                  title="Kasa güncel değil"
+                  title={t('kontrol.neden.guncelDegil')}
                   action={
                     <Link to={MERKEZ_PATH} className={buttonClass('secondary', 'sm')}>
-                      Merkez’e git
+                      {t('kontrol.uyari.merkezeGit')}
                     </Link>
                   }
                 >
-                  Merkez’den güncelleme gönderin; kasa kurunca burası açılır
+                  {t('kontrol.uyari.guncelDegilSahip')}
                 </Notice>
               ) : (
-                <Notice tone="warn" title="Kasa güncel değil">
-                  Kasanın güncellenmesi için panelin sahibine haber verin; kasa kurunca burası açılır
+                <Notice tone="warn" title={t('kontrol.neden.guncelDegil')}>
+                  {t('kontrol.uyari.guncelDegil')}
                 </Notice>
               )
             ) : !durum.acik ? (
-              <Notice tone="warn" title="Kasada uzaktan yönetim kapalı">
-                Kasada Yönetim › Ağ ve uzaktan erişim › Uzaktan yönetim açılınca işlemler kasaya gider
+              <Notice tone="warn" title={t('kontrol.neden.kapali')}>
+                {t('kontrol.uyari.kapali')}
               </Notice>
             ) : genel ? (
-              <Notice tone="warn" title="Kasa daha yeni bir sürümde">
-                Sayfayı yenileyin; yeni sürüm yüklenince işlemler açılır
+              <Notice tone="warn" title={t('kontrol.uyari.yeniSurum')}>
+                {t('kontrol.uyari.yeniSurumMetin')}
               </Notice>
             ) : !kasaCevrimici(p.kasa?.sonGorulme, now) ? (
-              <Notice tone="warn" title="Kasa çevrimdışı">
-                Gönderilen işlemler kasa açılınca uygulanır; 24 saat içinde ulaşmayan işlem uygulanmaz. Bekleyen işlemi satırındaki düğmeyle geri alabilirsiniz
+              <Notice tone="warn" title={t('kontrol.uyari.cevrimdisi')}>
+                {t('kontrol.uyari.cevrimdisiMetin')}
               </Notice>
             ) : null}
             <div role="tabpanel" id="kontrol-paneli" aria-labelledby={`kontrol-sekme-${sekme}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[var(--grid-gap)]">
-              {sekme === 'ekip' && <EkipSekmesi {...ortak} />}
-              {sekme === 'roller' && <RollerSekmesi {...ortak} />}
               {sekme === 'menu' && <MenuSekmesi {...ortak} dolgu={dolgu} dolguBitti={() => setDolgu(null)} />}
               {sekme === 'kasa' && <KasaSekmesi {...ortak} />}
-              {sekme === 'erisim' && <ErisimSekmesi panel={p} />}
-              {sekme === 'hesap' && <HesapSekmesi panel={p} />}
-              {sekme === 'gecmis' && (
-                <GecmisSekmesi
-                  panel={p}
-                  onOncekiFiyat={(iz) => {
-                    setDolgu(iz);
-                    void sec('menu');
-                  }}
-                />
-              )}
+              {/* Hesabın sekmeleri seçili şubeden bağımsız Türkçe (S-08) */}
+              <SabitDil dil="tr">
+                {sekme === 'ekip' && <EkipSekmesi {...ortakTr} />}
+                {sekme === 'roller' && <RollerSekmesi {...ortakTr} />}
+                {sekme === 'erisim' && <ErisimSekmesi panel={p} />}
+                {sekme === 'hesap' && <HesapSekmesi panel={p} />}
+                {sekme === 'gecmis' && (
+                  <GecmisSekmesi
+                    panel={p}
+                    onOncekiFiyat={(iz) => {
+                      setDolgu(iz);
+                      void sec('menu');
+                    }}
+                  />
+                )}
+              </SabitDil>
             </div>
             {/* Kasa Asistanı (KEL-2): yazılı sohbet ve taslaklar; yalnız bulutta kuruluyken (anahtarsız hiç görünmez), örnek
                 görünümde yok (oturum ucu da reddeder) */}
             {!p.demo && p.asistan && (
-              <AsistanPaneli
-                panel={p}
-                gonder={gonder}
-                sayfaAc={(s) => (s === 'raporlar' ? void navigate('/raporlar') : void sec(s))}
-              />
+              <SabitDil dil="tr">
+                <AsistanPaneli
+                  panel={p}
+                  gonder={gonderTr}
+                  sayfaAc={(s) => (s === 'raporlar' ? void navigate('/raporlar') : void sec(s))}
+                />
+              </SabitDil>
             )}
           </>
         )}
@@ -377,11 +392,12 @@ export default function KontrolPage() {
 
 /** Sayfanın başı: dükkân, kasanın son görülmesi ve sürümü, uzaktan yönetimin kasadaki anahtarı, teslim süresi */
 function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; dukkan: string; now: number; coklu: boolean; gun: TumuSube | undefined }) {
+  const t = useT();
   const kasa = panel.kasa;
   const durum = gecerliDurum(panel.durum);
   const online = kasaCevrimici(kasa?.sonGorulme, now);
   return (
-    <section aria-label="Kasa" className={cn(FLOAT_CARD, 'p-5')}>
+    <section aria-label={t('kontrol.sekme.kasa')} className={cn(FLOAT_CARD, 'p-5')}>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <div className="min-w-0 flex-[1_1_14rem]">
           <h2 className="flex min-w-0 items-center gap-2 text-base font-semibold leading-6 tracking-[-0.015em]">
@@ -390,25 +406,23 @@ function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; d
           </h2>
           <p className="mt-0.5 text-[13px] text-muted">
             {kasa
-              ? joinMeta([online ? 'Kasa çevrimiçi' : `Kasa son görülme ${gorulmeMetni(kasa.sonGorulme, now)}`, kasa.surum ? `Sürüm ${kasa.surum}` : 'Sürüm bilinmiyor', kasa.gunAcik == null ? null : kasa.gunAcik ? 'gün açık' : 'gün kapalı'])
-              : 'Kasa henüz Merkez’e bağlanmadı'}
+              ? joinMeta([online ? t('kontrol.kart.cevrimici') : t('kontrol.kart.sonGorulme', { ne: gorulmeMetni(kasa.sonGorulme, now, t) }), kasa.surum ? t('kontrol.kart.surum', { surum: kasa.surum }) : t('kontrol.kart.surumYok'), kasa.gunAcik == null ? null : kasa.gunAcik ? t('kontrol.kart.gunAcik') : t('kontrol.kart.gunKapali')])
+              : t('kontrol.kart.bagliDegil')}
           </p>
           {/* Son sipariş ve son gün sonu (UZ2): kasa çevrimdışıysa verinin hangi andan olduğu da yazılır */}
           {gun && <GunSatiri gun={gun.gun} gunAcik={gun.gunAcik} at={gun.at} className="mt-0.5" />}
         </div>
         {durum ? (
           <Badge tone={durum.acik ? 'success' : 'warning'} dot>
-            {durum.acik ? 'Uzaktan yönetim açık' : 'Uzaktan yönetim kapalı'}
+            {durum.acik ? t('kontrol.kart.acik') : t('kontrol.kart.kapali')}
           </Badge>
         ) : (
-          <Badge tone="warning">{kasa ? 'Kasa güncel değil' : 'Kasa bağlı değil'}</Badge>
+          <Badge tone="warning">{kasa ? t('kontrol.neden.guncelDegil') : t('kontrol.kart.bagliDegilRozet')}</Badge>
         )}
       </div>
       <p className={cn('mt-3 border-t border-[var(--admin-divider)] pt-3', NOT)}>
-        {coklu && `İşlemler yalnız ${dukkan} kasasına gider. `}
-        {online || !kasa
-          ? 'Değişiklik kasaya en geç 5 dakikada ulaşır; kasa bir işlem aldıktan sonraki 10 dakika boyunca her dakika yeniden bakar. Bekleyen işlemi aynı düğmeyle geri alabilirsiniz'
-          : 'Kasa çevrimdışı: değişiklik kasa açılınca uygulanır; 24 saat içinde ulaşmazsa uygulanmaz. Bekleyen işlemi aynı düğmeyle geri alabilirsiniz'}
+        {coklu && t('kontrol.kart.yalnizBuKasa', { dukkan })}
+        {online || !kasa ? t('kontrol.kart.notCevrimici') : t('kontrol.kart.notCevrimdisi')}
       </p>
     </section>
   );

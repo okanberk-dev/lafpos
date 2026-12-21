@@ -299,16 +299,17 @@ describe('kabuğun metinleri sözlükte', () => {
     expect(cevir('en', 'kabuk.internetYok', { sayi: 3 })).toBe('No internet · 3 pending');
   });
 
-  it('kaynaklarda (yorumlar dışında) eski Türkçe metin kalmadı; Uzaktan’a özgü metinler Türkçe kalır', () => {
+  it('kaynaklarda (yorumlar dışında) eski Türkçe metin kalmadı; Uzaktan’ın aşamaları da sözlükte', () => {
     const app = kod('src/App.tsx');
     for (const s of ["'Sunucuya bağlanılamadı'", 'Kafedeki AsilPOS', '                Yeniden dene']) expect(app).not.toContain(s);
     const acilis = kod('src/components/Acilis.tsx');
     for (const s of ["'Uygulama yükleniyor'", 'Bağlantı yavaş, bekleniyor', "'AsilPOS açılıyor'", '                    Yeniden dene']) expect(acilis).not.toContain(s);
     const asama = kod('src/lib/acilis.ts');
     for (const s of ["'Demo kasa hazırlanıyor'", "'Oturum açılıyor'", "'Menü ve masalar alınıyor'", "'Ekran hazırlanıyor'"]) expect(asama).not.toContain(s);
-    // Uzaktan'ın aşamaları Türkçe kalır
-    expect(asama).toContain("'Kafeye bağlanılıyor'");
-    expect(asama).toContain("'Kafenin son durumu alınıyor'");
+    // Uzaktan'ın aşamaları da sözlükte (S-08 2. dilim: seçili mağazanın dili); Türkçesi bugünkü metin
+    expect(asama).toContain("t('uzaktan.acilis.kurulum')");
+    expect(asama).toContain("t('uzaktan.acilis.veri')");
+    for (const s of ["'Kafeye bağlanılıyor'", "'Kafenin son durumu alınıyor'"]) expect(asama).not.toContain(s);
     const rozet = kod('src/components/InternetBadge.tsx');
     for (const s of ['kayıt bekliyor', 'Bekleyenler gönderildi', 'INTERNET_STRIP_TEXT']) expect(rozet).not.toContain(s);
     const teklif = kod('src/components/UpdateOffer.tsx');

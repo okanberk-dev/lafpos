@@ -5,6 +5,7 @@ import { type Role, ROLE_LABELS } from '@shared/permissions';
 import { Button } from '@/components/ui/Button';
 import { Badge, EmptyState, FLOAT_CARD, Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { type BekleyenIs, GECMIS_ETIKET, GECMIS_TON, type Hedef } from './yardimci';
 
 /** Sekmelerin ortak verisi (KontrolPage hazırlar) */
@@ -43,10 +44,11 @@ export const NEDEN = 'text-pretty text-xs leading-4 text-muted';
 
 /** Satırda bekleyen işlem: kasaya ulaşınca uygulanır. Geri alma ve süresi rozetin yanında yazılır (`bekleyenNotu`) */
 export function BekliyorRozeti({ isler }: { isler?: BekleyenIs[] }) {
+  const t = useT();
   const n = isler?.length ?? 1;
   return (
-    <Badge tone="info" dot title={isler?.map((i) => i.komut.ozet).join('\n') ?? 'Kasaya ulaşınca uygulanır'}>
-      {n > 1 ? `${n} işlem bekliyor` : 'Bekliyor'}
+    <Badge tone="info" dot title={isler?.map((i) => i.komut.ozet).join('\n') ?? t('kontrol.bekliyor.ipucu')}>
+      {n > 1 ? t('kontrol.bekliyor.sayi', { sayi: n }) : t('kontrol.bekliyor')}
     </Badge>
   );
 }
@@ -74,9 +76,10 @@ export function RolRozeti({ rol }: { rol: Role }) {
  * kısa açıklama. Ne yapılacağı (güncelleme ya da kurulum) ve bağlantısı sayfanın üstündeki notta, burada yinelenmez
  */
 export function KasaGuncelDegil({ bagli = true }: { bagli?: boolean }) {
+  const t = useT();
   return (
-    <EmptyState className={FLOAT_CARD} icon={<MonitorCog />} title={bagli ? 'Kasa güncellenince açılır' : 'Kasa bağlanınca açılır'}>
-      Personel, roller ve servis modu kasanın bildirdiği özetten gelir
+    <EmptyState className={FLOAT_CARD} icon={<MonitorCog />} title={bagli ? t('kontrol.guncelDegil.baslik') : t('kontrol.guncelDegil.bagliDegil')}>
+      {t('kontrol.guncelDegil.metin')}
     </EmptyState>
   );
 }
@@ -91,10 +94,11 @@ export function KartNotu({ children, className }: { children: ReactNode; classNa
  * `kilitli`: istek sürerken Vazgeç kapalı (yanıtı yalnız bu pencere gösteriyorsa: davet kodu)
  */
 export function FormAlti({ formId, bekle, etiket, onClose, kapali, kilitli }: { formId: string; bekle: boolean; etiket: string; onClose: () => void; kapali?: boolean; kilitli?: boolean }) {
+  const t = useT();
   return (
     <div className="flex justify-end gap-2">
       <Button onClick={onClose} disabled={kilitli}>
-        Vazgeç
+        {t('ui.vazgec')}
       </Button>
       <Button type="submit" form={formId} variant="primary" loading={bekle} disabled={kapali} wrap className="max-sm:flex-1">
         {etiket}

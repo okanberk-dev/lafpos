@@ -208,7 +208,7 @@ describe('ekranın akışı (kaynak)', () => {
   const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
   it('kasada açılmış ürünün satırı günün açıklığına değil kasanın çevrimiçi olmasına bakar (komut gece de uygulanır)', () => {
     const menu = read('src/pages/kontrol/MenuSekmesi.tsx');
-    expect(menu).toContain('yerelGecisDurumu(u, panel.bekleyen, panel.gecmis, { cevrimici, now, hizli })');
+    expect(menu).toContain('yerelGecisDurumu(u, panel.bekleyen, panel.gecmis, { cevrimici, now, hizli, dil })');
     expect(menu).not.toMatch(/yerelGecisDurumu\([^)]*kasaAcik/);
   });
   it('Tuzla: büyük değişim onayı verilen yazım, öteki şubeler seçimiyle yeniden gönderilince ikinci kez sorulmaz', () => {
@@ -217,7 +217,7 @@ describe('ekranın akışı (kaynak)', () => {
     expect(p).toContain('onayli.current = onayAnahtari;');
     // Anahtar fiyatlardan, geçerlilikten ve paneldeki önceki fiyattan: biri değişince yeniden sorulur
     expect(p).toContain('const onayAnahtari = JSON.stringify([pm, pl, effectiveFrom, k.fiyat.priceMinor, k.fiyat.priceMinorL]);');
-    expect(p).toContain('{birlikteEtiketi(secim.subeler)}');
+    expect(p).toContain('{birlikteEtiketi(secim.subeler, dil)}');
   });
   it('Geçmiş’ten açılan pencere panelin okumasını bekler, şubeyi ve satırın kapısını denetler; hızlı tik yalnız izleme süresinde', () => {
     const menu = read('src/pages/kontrol/MenuSekmesi.tsx');

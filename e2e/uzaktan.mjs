@@ -401,6 +401,10 @@ function shopMocks(now) {
  * gerçek uçta denetler). Mağaza bir gün ileride; toplam ve günü iki kafenin kalır. Rakamlar uydurma
  */
 const SUBE_KES = '0a1b2c3d4e5f6a7b8c9d0e1f';
+/** Şube şeridinin adı seçili şubenin dilinde (S-08 2. dilim): Türkçe "Şube", mağazada "Branch" */
+const SUBE_GRUBU = /^(Şube|Branch)$/;
+const TR_HARF = /[çğıöşüÇĞİÖŞÜ]/;
+const TR_IZINLI = new Set(['Geçmiş', 'Erişim', 'Hesabım', 'Tümü']);
 function withKenya(mock, now) {
   const yarin = new Date(Date.parse(`${mock.tumu.tarih}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   const nairobi = { id: SUBE_KES, ad: 'Nairobi Westlands', at: now - 30_000, gunAcik: true, rakam: { t: yarin, n: 52_600_000, r: 112, oc: 2, ot: 526_000 }, sonGorulme: now - 30_000, surum: '0.4.0', build: 1000, para: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 }, dahil: 'baska-para' };
@@ -429,8 +433,9 @@ const KE_MAGAZA = {
  * örnek günü verir: Nairobi'nin açılış verisine mağaza profili ve mağaza kasasının ayarları (self servis, bar kapalı)
  * eklenir, kasanın gerçek anlık görüntüsü gibi; boy adımında bir de yerel tek boylu ürün ("Pillow"). Ekran mağazanın
  * dilinde (S-08, 1. dilim): her adımda `<html lang>` İngilizce, kasada çevrilmiş ortak ekranlar (menü, patron paneli,
- * raporlar, ortak pencereler) İngilizce; Uzaktan'a özgü ekranlar henüz Türkçe (2. dilim). Ardından "Tümü" (toplam
- * değişmez) ve Tuzla (Türk lirası döner, şilin sızmaz; ikisinde de ekran yine Türkçe). Bulgular
+ * raporlar, ortak pencereler) İngilizce; Uzaktan'a özgü ekranlar da (2. dilim: Uzaktan yönetimin Menü ve Kasa sekmeleri,
+ * pencereleri; Türkçe kalıntı taranır). Ardından "Tümü" (toplam değişmez) ve Tuzla (Türk lirası döner, şilin sızmaz;
+ * ikisinde de ekran yine Türkçe, Uzaktan yönetim de). Bulgular
  * şube taramasının dizisine (konsol, sayfa hatası ve 4xx oraya yazılır), her adımda ayrı; sayfa sayısını döner
  */
 async function kenyaFlow(context, page, problems, base, viewport, failures) {
@@ -444,15 +449,38 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     const res = await r.fetch({ headers });
     const boot = await res.json();
     const ornek = boot.products.find((p) => !p.extSource && !p.hidden && !p.isService);
+    veri.add(JSON.stringify(boot));
     const products = pillow && ornek ? [...boot.products, { ...ornek, id: 'e2e-pillow', name: 'Pillow', posName: null, price: 150_000, priceL: null, sort: 9999 }] : boot.products;
     await r.fulfill({ response: res, json: { ...boot, products, profil: KE_MAGAZA, settings: { ...boot.settings, serviceMode: 'self', barEnabled: false } } });
   };
   await context.route('**/api/bootstrap', kenyaBoot);
   const duz = (t) => (t ?? '').replace(/\u00a0/g, ' ');
+  // Türkçe kalıntı (S-08 2. dilim): Uzaktan'a özgü ekranlar da mağazanın dilinde. Türkçe harfli sözcük yalnız veride
+  // (ürün, kategori ve şube adları, sunucunun yazdığı neden ve özet), bilerek Türkçe kalan hesap sekmelerinin adlarında
+  // (Geçmiş, Erişim, Hesabım), "Tümü"de ve sürüm kartında (KS34: sürüm seçimi Uzaktan'da Türkçe) olur
+  const veri = new Set();
+  const turkceKalan = async (kok = 'main') => {
+    const { metin, haric } = await page.evaluate((secici) => {
+      const yer = [...document.querySelectorAll(secici)].filter((e) => e.checkVisibility?.() ?? true);
+      const nitelik = (e) => ['title', 'aria-label', 'placeholder'].map((a) => e.getAttribute(a) ?? '').join(' ');
+      const icinde = (e) => `${e.innerText} ${[e, ...e.querySelectorAll('[title],[aria-label],[placeholder]')].map(nitelik).join(' ')}`;
+      const surum = [...document.querySelectorAll('section')].filter((b) => b.querySelector('h3')?.textContent?.trim() === 'Sürüm');
+      const gruplar = [...document.querySelectorAll('[role="group"]')].filter((g) => g.querySelector('button[aria-pressed]'));
+      return { metin: yer.map(icinde).join(' '), haric: [...surum, ...gruplar].map(icinde).join(' ') };
+    }, kok);
+    const ayir = (t) => duz(t).split(/[\s.,:;()“”"’'·/|→+–—…!?%]+/);
+    const disari = new Set(ayir(haric));
+    const v = [...veri].join(' ');
+    return [...new Set(ayir(metin).filter((w) => TR_HARF.test(w) && !TR_IZINLI.has(w) && !disari.has(w) && !v.includes(w)))];
+  };
+  const kalintiDenetle = async (ne, kok) => {
+    const kalan = await turkceKalan(kok);
+    if (kalan.length) problems.push(`${ne}: İngilizce mağazada Türkçe kalan sözcük ${JSON.stringify(kalan)}`);
+  };
   const ana = async () => duz(await page.locator('main').innerText({ timeout: 5000 }).catch(() => ''));
   const ac = async (yol) => {
     await page.goto(`${base}${yol}${yol.includes('?') ? '&' : '?'}sube=${SUBE_KES}&uzaktan=1`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('group', { name: 'Şube' }).waitFor({ timeout: 15_000 });
+    await page.getByRole('group', { name: SUBE_GRUBU }).waitFor({ timeout: 15_000 });
     await settle(page);
   };
   // Ekranın dili (S-08): Kenya mağazasında İngilizce, "Tümü"de ve Tuzla'da Türkçe; menünün Raporlar bağlantısı o dilde
@@ -482,9 +510,9 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     // Patron paneli: tutarlar şilinle (en-KE), Türk lirası yok; menüde Masalar ve Bar yok
     pages += await adim('patron', async () => {
       await ac('/patron');
-      const secili = await page.getByRole('group', { name: 'Şube' }).getByRole('button', { pressed: true }).allTextContents();
+      const secili = await page.getByRole('group', { name: SUBE_GRUBU }).getByRole('button', { pressed: true }).allTextContents();
       if (secili.length !== 1 || !secili[0].includes('Nairobi Westlands')) problems.push(`şeritte seçili ${JSON.stringify(secili)}, beklenen Nairobi Westlands`);
-      await page.locator('a[href="/uzaktan-yonetim"]', { hasText: 'Kasayı uzaktan yönet' }).waitFor({ timeout: 15_000 });
+      await page.locator('a[href="/uzaktan-yonetim"]', { hasText: 'Manage the till remotely' }).waitFor({ timeout: 15_000 });
       const metin = await ana();
       if (!/KES \d/.test(metin)) problems.push(`patron paneli şilinle yazmıyor: ${metin.slice(0, 160)}`);
       if (metin.includes('₺')) problems.push('patron panelinde Türk lirası simgesi var');
@@ -541,9 +569,11 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     const kenyaPanel = async (r) => {
       const res = await r.fetch();
       const panel = await res.json();
+      veri.add(JSON.stringify(panel));
       await r.fulfill({ response: res, json: { ...panel, demo: false, durum: panel.durum ? { ...panel.durum, vergi: KE_MAGAZA.vergi } : panel.durum } });
     };
     await context.route('**/api/kontrol/durum', kenyaPanel);
+    veri.add('Asil yönetim paneline ulaşılamadı; biraz sonra yeniden deneyin');
     const kapaliPanel = (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, neden: 'Asil yönetim paneline ulaşılamadı; biraz sonra yeniden deneyin', kod: 'panel_ulasilamadi' }) });
     await context.route('**/api/kontrol/menu**', kapaliPanel);
     const giden = [];
@@ -556,18 +586,26 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     await context.route('**/api/kontrol/komut', komut);
     pages += await adim('yerel-fiyat', async () => {
       await ac('/uzaktan-yonetim?sekme=menu');
-      await page.getByRole('button', { name: /^Fiyatı değiştir: / }).first().click({ timeout: 15_000 });
-      const pencere = page.getByRole('dialog', { name: 'Fiyatı değiştir' });
+      const fiyatDugmesi = page.getByRole('button', { name: /^Change price: / }).first();
+      await fiyatDugmesi.waitFor({ timeout: 15_000 });
+      await page.getByRole('heading', { name: 'On sale and sold out' }).waitFor({ timeout: 5000 });
+      await kalintiDenetle('Menü sekmesi');
+      await fiyatDugmesi.click();
+      const pencere = page.getByRole('dialog', { name: 'Change price' });
       await pencere.waitFor({ timeout: 5000 });
-      const kutu = pencere.getByRole('textbox', { name: /^(M )?[Ff]iyat(ı)? \(KES\)/ });
+      const kutu = pencere.getByRole('textbox', { name: /^(M )?[Pp]rice \(KES\)/ });
       if ((await kutu.count()) !== 1) problems.push('fiyat kutusunun etiketi şilinle değil');
       if ((await pencere.getByText(/\(₺\)/).count()) > 0) problems.push('pencerede Türk lirası etiketi var');
       await kutu.first().fill('5,000');
-      await pencere.getByText(/→ KES\s5,000 \(.+\) · Hemen$/).waitFor({ timeout: 5000 });
+      await pencere.getByText(/→ KES\s5,000 \(.+\) · Now$/).waitFor({ timeout: 5000 });
+      await kalintiDenetle('fiyat penceresi', '[role="dialog"]');
       await check(page, viewport, problems);
-      await pencere.getByRole('button', { name: 'Kasaya gönder' }).click();
-      const onay = page.getByRole('dialog', { name: 'Fiyat çok değişiyor' });
-      if (await onay.waitFor({ timeout: 3000 }).then(() => true, () => false)) await onay.getByRole('button', { name: 'Yine de gönder' }).click();
+      await pencere.getByRole('button', { name: 'Send to the till' }).click();
+      const onay = page.getByRole('dialog', { name: 'The price changes a lot' });
+      if (await onay.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+        await kalintiDenetle('büyük değişim onayı', '[role="dialog"]');
+        await onay.getByRole('button', { name: 'Send anyway' }).click();
+      }
       await pencere.waitFor({ state: 'detached', timeout: 10_000 });
       const veri = giden[0]?.veri;
       if (giden.length !== 1 || giden[0].tur !== 'urun.duzenle' || veri?.fiyat !== 500_000) problems.push(`kasaya giden fiyat beş bin şilin değil: ${JSON.stringify(giden)}`);
@@ -575,31 +613,35 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     // Kasa sekmesi: mağazada servis modu (self servis) ve paket servis anahtarları kartı yok; gün sonu ve açılış nakdi var
     pages += await adim('kasa-sekmesi', async () => {
       await ac('/uzaktan-yonetim?sekme=kasa');
-      await page.getByRole('heading', { name: 'Gün sonu ve güncelleme' }).waitFor({ timeout: 15_000 });
-      for (const ad of ['Servis modu', 'Paket servis anahtarları']) if ((await page.getByRole('heading', { name: ad, exact: true }).count()) > 0) problems.push(`mağazada "${ad}" kartı var`);
+      await page.getByRole('heading', { name: 'End of day and update' }).waitFor({ timeout: 15_000 });
+      await settle(page);
+      await kalintiDenetle('Kasa sekmesi');
+      for (const ad of ['Servis modu', 'Paket servis anahtarları', 'Service mode', 'Delivery switches']) if ((await page.getByRole('heading', { name: ad, exact: true }).count()) > 0) problems.push(`mağazada "${ad}" kartı var`);
       if ((await ana()).includes('₺')) problems.push('Kasa sekmesinde Türk lirası simgesi var');
     });
     // Ürün formu: etiket ve ilk değer şilinle; büyük boy eklenince satış adı ülkenin büyük harfiyle ("PILLOW", "PİLLOW" değil)
     pillow = true;
     pages += await adim('boy-uyarisi', async () => {
       await ac('/uzaktan-yonetim?sekme=menu');
-      await page.getByRole('button', { name: 'Düzenle: Pillow' }).click({ timeout: 15_000 });
-      const pencere = page.getByRole('dialog', { name: 'Ürünü düzenle' });
+      await page.getByRole('button', { name: 'Edit: Pillow' }).click({ timeout: 15_000 });
+      const pencere = page.getByRole('dialog', { name: 'Edit product' });
       await pencere.waitFor({ timeout: 5000 });
-      const fiyat = pencere.getByRole('textbox', { name: /^Fiyat \(KES\)/ });
+      await kalintiDenetle('ürün formu', '[role="dialog"]');
+      const fiyat = pencere.getByRole('textbox', { name: /^Price \(KES\)/ });
       if ((await fiyat.count()) !== 1) problems.push('ürün formunun fiyat etiketi şilinle değil');
       else if ((await fiyat.inputValue()) !== '1500') problems.push(`fiyat kutusunun ilk değeri ${JSON.stringify(await fiyat.inputValue())}, beklenen "1500"`);
       if ((await pencere.getByText(/\(₺\)/).count()) > 0) problems.push('ürün formunda Türk lirası etiketi var');
-      await pencere.getByRole('textbox', { name: /^L fiyatı \(KES\)/ }).fill('2,000');
-      await pencere.getByRole('button', { name: 'Kasaya gönder' }).click();
-      const onay = page.getByRole('dialog', { name: 'Paneldeki satış adı değişecek' });
+      await pencere.getByRole('textbox', { name: /^L price \(KES\)/ }).fill('2,000');
+      await pencere.getByRole('button', { name: 'Send to the till' }).click();
+      const onay = page.getByRole('dialog', { name: 'The sales name in the panel will change' });
       await onay.waitFor({ timeout: 5000 });
+      await kalintiDenetle('boy uyarısı', '[role="dialog"]');
       const metin = duz(await onay.textContent());
       if (!metin.includes('“PILLOW MEDIUM” / “PILLOW LARGE”') || metin.includes('PİLLOW')) problems.push(`boy uyarısı ülkenin büyük harfiyle değil: ${metin.slice(0, 200)}`);
       await check(page, viewport, problems);
-      // Onay penceresinin ortak düğmesi kasada çevrilmiş (KS07): İngilizce; ürün formunun kendi düğmesi 2. dilime kadar Türkçe
+      // Onay penceresi ve ürün formu mağazanın dilinde (KS07; S-08 2. dilim)
       await onay.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await pencere.getByRole('button', { name: /^(Vazgeç|Cancel)$/ }).click();
+      await pencere.getByRole('button', { name: 'Cancel', exact: true }).click();
       await pencere.waitFor({ state: 'detached', timeout: 5000 });
       if (giden.some((g) => g.veri?.fiyatL != null)) problems.push(`vazgeçilen büyük boy kasaya gitti: ${JSON.stringify(giden)}`);
     });
@@ -609,24 +651,25 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     pages += await adim('vergi-kodu', async () => {
       await ac('/uzaktan-yonetim?sekme=menu');
       for (const [ad, etiket, kdv, kod] of [
-        ['Kikoy Throw', '%16 · B', 16, 'B'],
-        ['Maize Seed', 'Muaf · A', 0, 'A'],
+        ['Kikoy Throw', '16% · B', 16, 'B'],
+        ['Maize Seed', 'Exempt · A', 0, 'A'],
       ]) {
         giden.length = 0;
-        await page.getByRole('button', { name: 'Ürün ekle', exact: true }).click({ timeout: 15_000 });
-        const pencere = page.getByRole('dialog', { name: 'Ürün ekle' });
+        await page.getByRole('button', { name: 'Add product', exact: true }).click({ timeout: 15_000 });
+        const pencere = page.getByRole('dialog', { name: 'Add product' });
         await pencere.waitFor({ timeout: 5000 });
-        const vergi = pencere.getByRole('combobox', { name: 'KDV (vergi kodu)' });
+        const vergi = pencere.getByRole('combobox', { name: 'VAT (tax code)' });
         const secenekler = (await vergi.locator('option').allTextContents()).map(duz);
-        if (JSON.stringify(secenekler) !== JSON.stringify(['%16 · B', '%0 · C', 'Muaf · A'])) problems.push(`vergi kodu seçenekleri ${JSON.stringify(secenekler)}`);
-        if (duz(await vergi.locator('option:checked').textContent()) !== '%16 · B') problems.push('ilk seçim kasanın varsayılan kodu (B) değil');
-        await pencere.getByRole('textbox', { name: 'Ürün adı' }).fill(ad);
-        const kategori = pencere.getByRole('combobox', { name: 'Kategori' });
+        if (JSON.stringify(secenekler) !== JSON.stringify(['16% · B', '0% · C', 'Exempt · A'])) problems.push(`vergi kodu seçenekleri ${JSON.stringify(secenekler)}`);
+        if (duz(await vergi.locator('option:checked').textContent()) !== '16% · B') problems.push('ilk seçim kasanın varsayılan kodu (B) değil');
+        await pencere.getByRole('textbox', { name: 'Product name' }).fill(ad);
+        const kategori = pencere.getByRole('combobox', { name: 'Category' });
         await kategori.selectOption({ index: 1 });
-        await pencere.getByRole('textbox', { name: /^Fiyat \(KES\)/ }).fill('5,260');
+        await pencere.getByRole('textbox', { name: /^Price \(KES\)/ }).fill('5,260');
         await vergi.selectOption({ label: etiket });
+        await kalintiDenetle('ürün ekleme', '[role="dialog"]');
         await check(page, viewport, problems);
-        await pencere.getByRole('button', { name: 'Kasaya ekle' }).click();
+        await pencere.getByRole('button', { name: 'Add to till' }).click();
         await pencere.waitFor({ state: 'detached', timeout: 10_000 });
         const veri = giden[0]?.veri;
         if (giden.length !== 1 || giden[0].tur !== 'urun.ekle' || veri?.ad !== ad || veri?.kdv !== kdv || veri?.kod !== kod || veri?.fiyat !== 526_000) problems.push(`kasaya giden ürün ${etiket} değil: ${JSON.stringify(giden)}`);
@@ -638,7 +681,7 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     // "Tümü": profil kurulmaz, toplam iki kafenin ve Türk lirasıyla (KP-11/1), mağaza kendi satırında şilinle
     pages += await adim('tumu', async () => {
       await ac('/patron');
-      await page.getByRole('group', { name: 'Şube' }).getByRole('button', { name: /^Tümü/ }).click();
+      await page.getByRole('group', { name: SUBE_GRUBU }).getByRole('button', { name: /^Tümü/ }).click();
       await page.waitForURL((u) => u.searchParams.get('sube') === 'tumu', { timeout: 10_000 });
       const toplam = duz(await page.getByRole('region', { name: 'Türk lirasıyla çalışan şubelerin bugünkü cirosu' }).textContent({ timeout: 15_000 }));
       if (!toplam.includes('18.895,50') || toplam.includes('KES')) problems.push(`Tümü'nün toplamı değişti: ${toplam.slice(0, 160)}`);
@@ -647,7 +690,7 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     }, 'tr');
     // Tuzla: Türk lirası döner, şilin sızmaz; masalar menüde (profilsiz kafe, bugünkü gibi)
     pages += await adim('tuzla', async () => {
-      await page.getByRole('group', { name: 'Şube' }).getByRole('button', { name: /^Tuzla Köşk/ }).click();
+      await page.getByRole('group', { name: SUBE_GRUBU }).getByRole('button', { name: /^Tuzla Köşk/ }).click();
       await page.waitForURL((u) => u.searchParams.get('sube') === SUBE_A, { timeout: 10_000 });
       await page.locator('a[href="/uzaktan-yonetim"]', { hasText: 'Kasayı uzaktan yönet' }).waitFor({ timeout: 15_000 });
       await settle(page);
@@ -655,6 +698,15 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       if (!metin.includes('₺')) problems.push(`Tuzla Türk lirasıyla yazmıyor: ${metin.slice(0, 160)}`);
       if (metin.includes('KES')) problems.push('Tuzla’da şilin kaldı');
       if (viewport === 'bilgisayar' && (await page.locator('a[href="/masalar"]').count()) === 0) problems.push('Tuzla’da menüde Masalar yok');
+    }, 'tr');
+    // Tuzla'nın Uzaktan yönetimi yine Türkçe (S-08 2. dilim: Türkçe ekran bugünkü metin)
+    pages += await adim('tuzla-yonetim', async () => {
+      for (const [sekme, baslik, ingilizce] of [['menu', 'Satışta ve tükendi', 'On sale and sold out'], ['kasa', 'Gün sonu ve güncelleme', 'End of day and update']]) {
+        await page.goto(`${base}/uzaktan-yonetim?sekme=${sekme}&sube=${SUBE_A}&uzaktan=1`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('heading', { name: baslik }).waitFor({ timeout: 15_000 }).catch(() => problems.push(`Tuzla’da Uzaktan yönetimin "${baslik}" kartı yok`));
+        await settle(page);
+        if ((await page.getByText(ingilizce).count()) > 0) problems.push(`Tuzla’da İngilizce kaldı: ${ingilizce}`);
+      }
     }, 'tr');
   } finally {
     await context.unroute('**/api/bootstrap', kenyaBoot);

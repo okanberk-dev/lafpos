@@ -35,7 +35,7 @@ export function AsistanKarti() {
       qc.setQueryData<AsistanAyarYaniti>(asistanAyarSorgusu.queryKey, yeni);
       toast.ok(ileti);
     } catch (e) {
-      toast.err(errorMessage(e));
+      toast.err(errorMessage(e, 'tr'));
     } finally {
       setMesgul(false);
     }

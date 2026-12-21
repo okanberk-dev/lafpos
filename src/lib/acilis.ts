@@ -16,19 +16,20 @@ import { REMOTE } from './remote';
 export type AcilisAsamasi = 'kurulum' | 'demo' | 'oturum' | 'veri' | 'ekran';
 
 /**
- * Durum satırı: o an ne yapıldığı (açılış verisi Uzaktan'da kafenin özetidir). Kasanın aşamaları ekranın dilinde
- * (sözlükten; dil açılışta, ilk aşamadan önce kurulur: main.tsx `initDil`); Uzaktan'a özgü aşamalar Türkçe
+ * Durum satırı: o an ne yapıldığı (açılış verisi Uzaktan'da kafenin özetidir). Aşamalar ekranın dilinde (sözlükten;
+ * dil açılışta, ilk aşamadan önce kurulur: main.tsx `initDil`); Uzaktan'ın aşamaları da (S-08 2. dilim: seçili mağazanın
+ * dili, Türkçede bugünkü "Kafeye bağlanılıyor", "Kafenin son durumu alınıyor")
  */
 export function asamaMetni(a: AcilisAsamasi, uzaktan = REMOTE): string {
   switch (a) {
     case 'kurulum':
-      return 'Kafeye bağlanılıyor';
+      return t('uzaktan.acilis.kurulum');
     case 'demo':
       return t('acilis.asama.demo');
     case 'oturum':
       return t('acilis.asama.oturum');
     case 'veri':
-      return uzaktan ? 'Kafenin son durumu alınıyor' : t('acilis.asama.veri');
+      return uzaktan ? t('uzaktan.acilis.veri') : t('acilis.asama.veri');
     case 'ekran':
       return t('acilis.asama.ekran');
   }

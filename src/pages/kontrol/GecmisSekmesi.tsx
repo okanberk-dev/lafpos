@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { fiyatIziOku, GECMIS_TUR_ETIKET, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
+import { paraAyari } from '@shared/money';
 import { fiyatMetni } from '@shared/panel-fiyat';
 import { fmtDateTime, fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
@@ -31,7 +32,7 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
       toast.ok('İşlem iptal edildi; kasaya gitmeyecek');
     } catch (e) {
-      toast.err(errorMessage(e));
+      toast.err(errorMessage(e, 'tr'));
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
     } finally {
       setMesgul(null);
@@ -77,7 +78,7 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
               return (
                 <GecmisSatiri key={k.id} k={k} ben={panel.ben.eposta}>
                   {iz && (
-                    <Button size="sm" variant="ghost" onClick={() => onOncekiFiyat?.(iz)} title={`Pencere ${fiyatMetni(iz.onceki)} ile açılır; gönderince yeni bir yazım olur`} aria-label={`Önceki fiyata dön: ${iz.ad}`}>
+                    <Button size="sm" variant="ghost" onClick={() => onOncekiFiyat?.(iz)} title={`Pencere ${fiyatMetni(iz.onceki, paraAyari())} ile açılır; gönderince yeni bir yazım olur`} aria-label={`Önceki fiyata dön: ${iz.ad}`}>
                       Önceki fiyata dön
                     </Button>
                   )}

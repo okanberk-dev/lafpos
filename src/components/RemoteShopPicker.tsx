@@ -4,7 +4,7 @@ import { useCallback, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { subeEtiketiOf, TUMU } from '@shared/uzaktan-sube';
 import { cn } from '@/lib/cn';
-import { uzaktanDiliniKur } from '@/lib/dil';
+import { useT, uzaktanDiliniKur } from '@/lib/dil';
 import { chooseShop, isLatestShopSwitch, nextShopSwitch, REMOTE, reconcileShop, remoteTitle, SHOP_PARAM, setShopSwitching, shopIndependent, storedShop, useRemoteShops } from '@/lib/remote';
 
 /** Kabuğun ilk başlığı (index.html); tek şubede ve kasada değişmez */
@@ -71,7 +71,8 @@ export function RemoteShopBar() {
   }, [multi, selected, location.pathname, location.search, location.hash, location.state, navigate]);
 
   // Sayfa başlığında şube (sekmeler ve ana ekrana eklenen uygulamanın geçişinde hangisi olduğu belli olsun)
-  const title = remoteTitle(multi, tumu, current);
+  const t = useT();
+  const title = remoteTitle(multi, tumu, current, t);
   useEffect(() => {
     if (!REMOTE) return;
     document.title = title ?? BASE_TITLE;
@@ -81,7 +82,7 @@ export function RemoteShopBar() {
   const options = [{ id: TUMU, label: 'Tümü' }, ...shops.map((s) => ({ id: s.id, label: subeEtiketiOf(s) }))];
   return (
     <div className="flex shrink-0 justify-center px-2.5 pb-1.5 md:px-0 md:pb-0">
-      <div role="group" aria-label="Şube" className="k-seg no-scrollbar inline-flex max-w-full overflow-x-auto">
+      <div role="group" aria-label={t('uzaktan.sube')} className="k-seg no-scrollbar inline-flex max-w-full overflow-x-auto">
         {options.map((o) => {
           const on = o.id === TUMU ? tumu : current?.id === o.id;
           return (

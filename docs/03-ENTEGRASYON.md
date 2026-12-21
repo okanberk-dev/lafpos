@@ -3602,13 +3602,23 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   Bakiye eksiye inebilir; satış engellenmez ("stok yetersizse satma" KP-16c, eTIMS dalgası). Site ve paket platformu
   siparişleri mağaza profilinde kapılarıyla kapalıdır.
 - **Uçlar** (kasa içi; önce mağaza kapısı, sonra `stok.yonet`: patron ve müdür; kafede her rolde `403 profil_kapali`):
-  `GET /api/stock?q=&sayfa=` → `{ satirlar, toplam, tam, sayfa, sayfaBoyu }` (50'lik sayfa; hizmet olmayan ürünler, adla
-  sıralı; `q` ad, kısa ad, barkod ya da stok kodunda geçen; `tam` barkodu ya da stok kodu aranan metnin tam aynısı olan ürün,
-  okuyucu için), `GET /api/stock/:id/moves?once=` → `{ urun, hareketler, devami }` (en yeni üstte, 50'lik sayfa; sipariş
-  numarası ve kişi). Olay: `stock` konusu, `stok.hareket` (yalnız hareket yazıldıysa; kafede hiç).
-- **Ekran:** Yönetim › Stok (`/yonetim/stok`; Menü grubunda, `stok.yonet`), salt okunur: bakiye listesi, arama, okuyucu
-  (klavye gibi yazar ve Enter basar; tam eşleşen ürünün geçmişi açılır), ürünün hareket geçmişi. Satış ekranı adet
-  göstermez (kasiyerin stok görmesi sahibin kararında, §9 soru 16). Kafe kasasında menüde yok, adresle açılmaz.
+  `GET /api/stock?q=&durum=&esik=&sayfa=` → `{ satirlar, toplam, tam, sayfa, sayfaBoyu }` (50'lik sayfa; hizmet olmayan
+  ürünler, adla sıralı; `q` ad, kısa ad, barkod ya da stok kodunda geçen; `tam` barkodu ya da stok kodu aranan metnin tam
+  aynısı olan ürün, okuyucu için, durumdan bağımsız; isteğe bağlı `durum`: `biten` izlenen ve kalanı 0, hareketsiz ürün
+  değil; `eksi` kalanı 0'dan küçük; `az` kalanı 0'dan büyük ve `esik`ten küçük ya da eşit; `esik` tam sayı 1 … 999,
+  verilmezse 3, öbür durumlarda bakılmaz; geçersiz değer 422; süzgeçsiz yanıt önceki sürümle bayt bayt aynı),
+  `GET /api/stock/export.csv?q=&durum=&esik=` (listenin süzgeci ve sırasıyla bütün ürünler, sayfasız; sütunlar ürün, barkod,
+  stok kodu, kalan, son hareket; maliyet, fiyat ve değer yok; başlık ve dosya adı şubenin dilinde, biçim şubenin:
+  ana para birimli şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20";
+  formül koruması `shared/report-csv.ts`; hareketsiz ürünün kalanı 0, son hareketi boş; en çok 50.000 satır, aşılınca
+  dosya kesilmez, 422 `stock_too_many_rows`), `GET /api/stock/:id/moves?once=` → `{ urun, hareketler, devami }` (en yeni
+  üstte, 50'lik sayfa; sipariş numarası ve kişi). Olay: `stock` konusu, `stok.hareket` (yalnız hareket yazıldıysa; kafede
+  hiç). Panele bu uçlar için istek gitmez; sözleşme değişmez.
+- **Ekran:** Yönetim › Stok (`/yonetim/stok`; Menü grubunda, `stok.yonet`), salt okunur: bakiye listesi, durum sekmeleri
+  (Tümü, Biten, Eksi, Az kalan; az kalanın sınırı cihazın tercihi, varsayılan 3), arama, "CSV indir" (ekrandaki süzgeçle),
+  okuyucu (klavye gibi yazar ve Enter basar; tam eşleşen ürünün geçmişi açılır, süzgeçte olmasa da), ürünün hareket
+  geçmişi. Satış ekranı adet göstermez (kasiyerin stok görmesi sahibin kararında, §9 soru 16). Kafe kasasında menüde yok,
+  adresle açılmaz.
 - **Deneme:** "Denemeyi bitir" üç stok tablosunu boşaltır; deneme günlerinin silinmesi o siparişlerin hareketlerini siler
   ve bakiyeyi kalan hareketlerden yeniden hesaplar. Hareketi olan ürün silinmez, gizlenir (yabancı anahtar).
 - **Profil seviyesi 7** (§4f): bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satardı.

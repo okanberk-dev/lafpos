@@ -139,7 +139,7 @@ function AcmaPenceresi({ onClose, onAcildi }: { onClose: () => void; onAcildi: (
         onAcildi();
       }
     } catch (err) {
-      setHata(errorMessage(err));
+      setHata(errorMessage(err, 'tr'));
       if (kurulum) setKod('');
     } finally {
       setBekle(false);
@@ -222,7 +222,7 @@ function KapatmaPenceresi({ onClose, onKapandi }: { onClose: () => void; onKapan
       toast.ok(t('ikiAdim.kapatildi'));
       onKapandi();
     } catch (err) {
-      setHata(errorMessage(err));
+      setHata(errorMessage(err, 'tr'));
       setKod('');
     } finally {
       setBekle(false);

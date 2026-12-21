@@ -6,6 +6,7 @@ import { subeEtiketiOf } from '@shared/uzaktan-sube';
 import { Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { dukkanAcilisSorgusu, dukkanPaneliSorgusu, kontrolMenuSorgusu } from '@/lib/kontrol';
 import { REMOTE, type RemoteShop } from '@/lib/remote';
 import { fold } from '@/lib/shell';
@@ -44,6 +45,8 @@ interface Sutun {
  * şilin). Profilsiz şubelerde (hepsi Türk lirası) bugünkü gibi
  */
 export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[]; ara: string }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const boots = useQueries({ queries: subeler.map((s) => ({ ...dukkanAcilisSorgusu(s.id), enabled: REMOTE })) });
   const paneller = useQueries({ queries: subeler.map((s) => ({ ...dukkanPaneliSorgusu(s.id), enabled: REMOTE, refetchInterval: 60_000 })) });
   const menuler = useQueries({
@@ -58,17 +61,17 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
     const okuma = m?.data;
     const neden = !b
       ? boots[i]?.isError
-        ? `Kasa okunamadı: ${errorMessage(boots[i]!.error)}`
-        : 'Okunuyor…'
+        ? t('kontrol.yanyana.kasaOkunamadi', { hata: errorMessage(boots[i]!.error, dil) })
+        : t('kontrol.yanyana.okunuyor')
       : !okuma
         ? m?.isError
-          ? `Asil yönetim panelinden fiyatlar okunamadı: ${errorMessage(m.error)}`
-          : 'Fiyatlar okunuyor…'
+          ? t('kontrol.menu.okunamadi', { hata: errorMessage(m.error, dil) })
+          : t('kontrol.yanyana.fiyatlarOkunuyor')
         : okuma.ok
           ? p?.ben.rol === 'izleyici'
-            ? 'Yalnız görme yetkiniz var'
+            ? t('kontrol.menu.yalnizGorme')
             : p?.demo
-              ? 'Örnek görünüm: fiyat değiştirilmez'
+              ? t('kontrol.menu.ornekFiyat')
               : null
           : okuma.neden;
     const cevrimici = kasaCevrimici(p?.kasa?.sonGorulme, now);
@@ -110,12 +113,12 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
   return (
     <>
       <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>
-        Her sütun bir şubenin fiyatı: kasadaki fiyat, panelde farklıysa panelinki ve bekleyen fiyat. Dokunduğunuz hücre yalnız o şubeye yazılır
+        {t('kontrol.yanyana.aciklama')}
       </p>
       {ayniSube && (
         <div className="border-b border-[var(--admin-divider)] px-5 py-3">
-          <Notice tone="danger" title="Yan yana düzenleme kapalı">
-            İki kasa Asil yönetim panelinde aynı şubeyi gösteriyor; fiyatlar karışmasın diye her şubeyi kendi listesinden değiştirin
+          <Notice tone="danger" title={t('kontrol.yanyana.kapali')}>
+            {t('kontrol.yanyana.ayniSube')}
           </Notice>
         </div>
       )}
@@ -129,7 +132,7 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
         ))}
       </div>
       {gorunen.length === 0 ? (
-        <p className={cn('px-5 py-6 text-center', NEDEN)}>{k ? `“${ara.trim()}” ile eşleşen ürün yok` : 'Ürünler okunuyor…'}</p>
+        <p className={cn('px-5 py-6 text-center', NEDEN)}>{k ? t('kontrol.yanyana.eslesenYok', { q: ara.trim() }) : t('kontrol.yanyana.urunlerOkunuyor')}</p>
       ) : (
         <ul className="divide-y divide-[var(--admin-divider)]">
           {gorunen.map((r) => (
@@ -142,22 +145,22 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
                   if (!u) {
                     return (
                       <span key={s.shop.id} className="text-xs text-muted">
-                        Bu şubede yok
+                        {t('kontrol.yanyana.buSubedeYok')}
                       </span>
                     );
                   }
                   const yerel = duzenleyiciOf(u) === 'kasa';
                   const kalem = !yerel && s.menu ? panelKalemiBul(u, s.menu.kalemler) : null;
-                  const f = kalem ? fiyatSatiri(u, kalem, s.kasaAcik, now, s.para) : null;
-                  const kapali = ayniSube ? 'Yan yana düzenleme kapalı' : yerel ? 'Kasada açılmış: o şubenin listesinden değişir' : s.neden ? s.neden : !kalem ? 'Panelde bu şubede karşılığı yok' : kalem.can !== true ? kalem.can : null;
+                  const f = kalem ? fiyatSatiri(u, kalem, s.kasaAcik, now, s.para, dil) : null;
+                  const kapali = ayniSube ? t('kontrol.yanyana.kapali') : yerel ? t('kontrol.yanyana.kasadaAcilmis') : s.neden ? s.neden : !kalem ? t('kontrol.yanyana.karsiligiYok') : kalem.can !== true ? kalem.can : null;
                   const fiyat = u.fiyatL != null ? `${s.para.tlShort(u.fiyat)} / ${s.para.tlShort(u.fiyatL)}` : s.para.tlShort(u.fiyat);
                   const icerik = (
                     <>
                       <span className={cn('tabular block text-sm font-medium', u.satista ? 'text-ink-2' : 'text-muted')}>{fiyat}</span>
-                      {!u.satista && <span className="block text-[11px] font-semibold text-[var(--admin-danger-ink)]">Tükendi</span>}
+                      {!u.satista && <span className="block text-[11px] font-semibold text-[var(--admin-danger-ink)]">{t('kontrol.menu.tukendi')}</span>}
                       {f?.paneldeSimdi && <span className="block text-pretty text-[11px] leading-4 text-muted">{f.paneldeSimdi}</span>}
                       {f?.bekleyen && <span className="block text-pretty text-[11px] leading-4 text-muted">{f.bekleyen}</span>}
-                      {yerel && <span className="block text-[11px] leading-4 text-muted">Yalnız bu kasada</span>}
+                      {yerel && <span className="block text-[11px] leading-4 text-muted">{t('kontrol.yanyana.yalnizBuKasada')}</span>}
                     </>
                   );
                   return kapali ? (
@@ -172,7 +175,7 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
                         void menuler[sutunlar.indexOf(s)]?.refetch();
                         setAcik({ kasa: s.shop.id, urun: u.id });
                       }}
-                      aria-label={`Fiyatı değiştir: ${u.ad}, ${s.ad} şubesi`}
+                      aria-label={t('kontrol.yanyana.fiyatiDegistir', { ad: u.ad, sube: s.ad })}
                       className="min-h-11 min-w-0 rounded-lg px-1 text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
                     >
                       {icerik}

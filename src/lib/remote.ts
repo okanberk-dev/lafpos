@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
+import { cevir, type DilAnahtari, type Degerler, t as etkinCeviri } from '@shared/dil';
 import { subeEtiketiOf, TUMU, type TumuYaniti } from '@shared/uzaktan-sube';
 import { get, setConditionalGets, setShopHeader } from './api';
 import { DOWNLOAD_NAV, DOWNLOAD_PATH, KONTROL_NAV, KONTROL_PATH, MERKEZ_NAV, MERKEZ_PATH } from './download';
@@ -183,9 +184,11 @@ export function reconcileShop(shops: RemoteShop[], sel: string | null): string |
 }
 
 /** Sayfa başlığı: birden çok şubede seçili şube ya da "Tümü" ("Marina · AsilPOS Uzaktan"); tek şubede değişmez */
-export function remoteTitle(multi: boolean, tumu: boolean, current: RemoteShop | null): string | null {
+export function remoteTitle(multi: boolean, tumu: boolean, current: RemoteShop | null, t: (anahtar: DilAnahtari, degerler?: Degerler) => string = etkinCeviri): string | null {
   if (!multi) return null;
-  return `${tumu ? 'Tümü' : current ? subeEtiketiOf(current) : 'Şube'} · AsilPOS Uzaktan`;
+  // "Tümü" her zaman Türkçe (KS36): başlığı da bugünkü metin
+  if (tumu) return cevir('tr', 'uzaktan.baslik', { ad: 'Tümü' });
+  return t('uzaktan.baslik', { ad: current ? subeEtiketiOf(current) : t('uzaktan.sube') });
 }
 
 /** Uzakta görünen ekranlar; Merkez, Uzaktan yönetim ve İndir (siteden kurulum) yalnız uzakta ve yalnız oturumda */

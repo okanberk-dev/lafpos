@@ -1,14 +1,16 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Boxes, ChevronRight, History } from 'lucide-react';
+import { Boxes, ChevronRight, Download, History } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { STOK_ESIK_EN_AZ, STOK_ESIK_EN_COK, STOK_ESIK_VARSAYILAN, type StokDurumu, stokEsigi } from '@shared/stok-listesi';
 import type { StokBakiyeDTO, StokHareketDTO, StokHareketleriDTO, StokListesiDTO } from '@shared/types';
 import { fmtDateTime } from '@shared/time';
-import { Badge, Card, EmptyState, PageHeader, QuickLook } from '@/components/admin/ui';
+import { Badge, Card, EmptyState, PageHeader, QuickLook, StatusTabs } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
-import { SearchInput } from '@/components/ui/Field';
+import { NumberInput, SearchInput } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
-import { get } from '@/lib/api';
+import { ApiError, errorMessage, get, getToken } from '@/lib/api';
 import { useT } from '@/lib/dil';
+import { useLocalPref } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/cn';
 import { MalKabulOkutma } from './MalKabulOkutma';
@@ -16,6 +18,16 @@ import { StokBelgeleri } from './StokBelgeleri';
 
 /** Yazdıkça aramanın bekleyişi; okuyucunun Enter'ı beklemez */
 const ARA_BEKLE = 300;
+
+/** Durum sekmesi: hepsi ya da süzgeç (shared/stok-listesi.ts) */
+type Sekme = 'tumu' | StokDurumu;
+/** Az kalanın sınırı cihazın tercihi (şubeye yazılmaz): `asilpos.pref.stok.esik` */
+export const STOK_ESIK_PREF = 'stok.esik';
+
+/** Listenin ve CSV'nin sorgusu: arama, durum ve az kalanın sınırı (yalnız az kalanda) */
+export function stokSorgusu(aranan: string, sekme: Sekme, esik: number): Record<string, string> {
+  return { ...(aranan ? { q: aranan } : {}), ...(sekme !== 'tumu' ? { durum: sekme } : {}), ...(sekme === 'az' ? { esik: String(esik) } : {}) };
+}
 
 /** İşaretli adet: artı işaretli, eksi gerçek eksi imiyle (tire değil) */
 const adet = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
@@ -30,9 +42,11 @@ function yaziAlaninda(el: EventTarget | null): boolean {
 
 /**
  * Yönetim › Stok (KP-16a; server/routes/stok.ts): mağaza kasasının stok defteri, salt okunur. Ürünlerin kalan adedi,
- * adla, barkodla ya da stok koduyla arama, ürünün hareket geçmişi. Klavye gibi çalışan barkod okuyucu arama alanına
- * yazar ve Enter basar: tam eşleşen ürün varsa geçmişi hemen açılır. Odak başka yerdeyken okutulan ilk karakter arama
- * alanına yönlenir. Bölüm yalnız mağaza profilinde (perakende ve `stok` özelliği) görünür; kafe kasasında menüde yok,
+ * adla, barkodla ya da stok koduyla arama, ürünün hareket geçmişi. Durum sekmeleri (Tümü, Biten, Eksi, Az kalan) listeyi
+ * sunucuda süzer, aramayla birlikte de; az kalanın sınırı (1 … 999, varsayılan 3) cihazda saklanır. "CSV indir" ekrandaki
+ * süzgeçle bütün listeyi indirir (maliyet ve fiyat yok). Klavye gibi çalışan barkod okuyucu arama alanına yazar ve Enter
+ * basar: tam eşleşen ürün varsa geçmişi hemen açılır (süzgeçte olmasa da). Odak başka yerdeyken okutulan ilk karakter
+ * arama alanına yönlenir. Bölüm yalnız mağaza profilinde (perakende ve `stok` özelliği) görünür; kafe kasasında menüde yok,
  * uç 403 döner. Satış ekranı adet göstermez. Altta panelden gelen stok belgeleri (KP-16b, `StokBelgeleri`) ve panelde açık
  * mal kabule kasadan okutma penceresi (KP-55a, `MalKabulOkutma`; açıkken okuyucu o pencerenin kod alanına yazar)
  */
@@ -41,6 +55,10 @@ export default function StokAdmin() {
   const [ara, setAra] = useState('');
   const [aranan, setAranan] = useState('');
   const [secili, setSecili] = useState<StokBakiyeDTO | null>(null);
+  const [sekme, setSekme] = useState<Sekme>('tumu');
+  const [esikTercihi, setEsik] = useLocalPref<number>(STOK_ESIK_PREF, STOK_ESIK_VARSAYILAN);
+  // Bozuk ya da sınır dışı kayıtlı tercih varsayılana düşer
+  const esik = stokEsigi(esikTercihi) ?? STOK_ESIK_VARSAYILAN;
   /** Okutma penceresi açık mal kabul */
   const [kabul, setKabul] = useState<number | null>(null);
   /** Enter ile gönderilen arama: sonucu tek ürünse o ürün açılır */
@@ -63,8 +81,8 @@ export default function StokAdmin() {
   }, [secili, kabul]);
 
   const liste = useInfiniteQuery({
-    queryKey: ['stok-defteri', 'liste', aranan],
-    queryFn: ({ pageParam }) => get<StokListesiDTO>(`/stock?${new URLSearchParams({ ...(aranan ? { q: aranan } : {}), sayfa: String(pageParam) })}`),
+    queryKey: ['stok-defteri', 'liste', aranan, sekme, sekme === 'az' ? esik : null],
+    queryFn: ({ pageParam }) => get<StokListesiDTO>(`/stock?${new URLSearchParams({ ...stokSorgusu(aranan, sekme, esik), sayfa: String(pageParam) })}`),
     initialPageParam: 0,
     getNextPageParam: (son) => ((son.sayfa + 1) * son.sayfaBoyu < son.toplam ? son.sayfa + 1 : undefined),
   });
@@ -95,15 +113,59 @@ export default function StokAdmin() {
 
   const satirlar = liste.data?.pages.flatMap((p) => p.satirlar) ?? [];
   const toplam = ilk?.toplam ?? 0;
+  const suzuldu = !!aranan || sekme !== 'tumu';
+
+  // CSV: ekrandaki süzgeçle bütün liste. Hata (çok satır) dosya olarak inmez: sunucunun iletisi ekranın dilinde. İstek
+  // sürerken düğme kilitli (çift dokunuş iki dosya)
+  const [indiriliyor, setIndiriliyor] = useState(false);
+  const csvIndir = async () => {
+    if (indiriliyor) return;
+    setIndiriliyor(true);
+    try {
+      const res = await fetch(`/api/stock/export.csv?${new URLSearchParams(stokSorgusu(aranan, sekme, esik))}`, { headers: { authorization: `Bearer ${getToken()}` } }).catch(() => null);
+      if (!res?.ok) {
+        const body = (await res?.json().catch(() => null)) as Record<string, unknown> | null;
+        toast.err(res && body?.error ? errorMessage(new ApiError(res.status, String(body.error), typeof body.code === 'string' ? body.code : null, body)) : t('rapor.csvAlinamadi'));
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (res.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? 'asilpos-stok.csv';
+      // Belgeye bağlı bağlantı (Safari ve iOS bağsız bağlantının tıklamasını yok sayar); adres indirme başladıktan sonra bırakılır
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      setIndiriliyor(false);
+    }
+  };
+  const aramayiTemizle = () => {
+    setAra('');
+    setAranan('');
+    alan.current?.focus();
+  };
 
   return (
     <div className="space-y-4">
       <PageHeader title={t('stok.baslik')} description={t('stok.aciklama')} />
-      <Card
-        flush
-        divided
-        title={aranan ? t('stok.bulunan', { sayi: toplam }) : t('stok.urunSayisi', { sayi: toplam })}
-        actions={
+      <div>
+        <StatusTabs
+          label={t('stok.durum')}
+          value={sekme}
+          onChange={setSekme}
+          tabs={(['tumu', 'biten', 'eksi', 'az'] as const).map((k) => ({ value: k, label: t(`stok.durum.${k}`) }))}
+        />
+        {sekme === 'az' && (
+          // Az kalanın sınırı: yazarken geçerli sayı hemen süzer, alandan çıkınca sınırın içine çekilir; cihazda kalır
+          <label className="-mt-1 mb-3 flex items-center gap-2 text-[13px] text-[var(--admin-text-soft)]">
+            <span>{t('stok.esik')}</span>
+            <NumberInput value={esik} onCommit={setEsik} min={STOK_ESIK_EN_AZ} max={STOK_ESIK_EN_COK} fallback={STOK_ESIK_VARSAYILAN} commitOnChange maxLength={3} className="w-20" />
+          </label>
+        )}
+        {/* Denetim kaydındaki gibi arama ve CSV kartın üstünde tek satır: telefonda da düğme görünür, arama kalan yeri alır */}
+        <div className="flex items-center gap-2">
           <SearchInput
             ref={alan}
             value={ara}
@@ -111,7 +173,7 @@ export default function StokAdmin() {
             label={t('stok.ara')}
             placeholder={t('stok.araIpucu')}
             dense
-            wrapperClassName="w-full sm:w-80"
+            wrapperClassName="flex-1 sm:max-w-xs"
             // Fareli kasada okuyucu hemen yazabilsin; dokunmatikte klavye kendiliğinden açılmasın
             autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches}
             onKeyDown={(e) => {
@@ -121,31 +183,27 @@ export default function StokAdmin() {
               }
             }}
           />
-        }
-      >
+          {toplam > 0 && (
+            // Ekrandaki süzgeçle bütün liste; telefonda yalnız simge, adı ipucunda ve okuyucuda
+            <Button size="sm" icon={<Download className="size-4" />} loading={indiriliyor} onClick={() => void csvIndir()} aria-label={t('stok.csvIndir')} title={t('stok.csvIndir')} className="ml-auto shrink-0">
+              <span className="max-sm:sr-only">{t('stok.csvIndir')}</span>
+            </Button>
+          )}
+        </div>
+      </div>
+      <Card flush divided title={suzuldu ? t('stok.bulunan', { sayi: toplam }) : t('stok.urunSayisi', { sayi: toplam })}>
         {liste.isPending ? (
           <ListSkeleton rows={6} />
         ) : liste.isError ? (
           <ErrorState compact title={t('stok.alinamadi')} error={liste.error} onRetry={() => void liste.refetch()} retrying={liste.isFetching} className="m-4" />
         ) : satirlar.length === 0 ? (
           aranan ? (
-            <EmptyState
-              bare
-              icon={<Boxes />}
-              title={t('stok.aramaBosBaslik')}
-              action={
-                <Button
-                  onClick={() => {
-                    setAra('');
-                    setAranan('');
-                    alan.current?.focus();
-                  }}
-                >
-                  {t('stok.aramayiTemizle')}
-                </Button>
-              }
-            >
-              {t('stok.aramaBosMetin', { ara: aranan })}
+            <EmptyState bare icon={<Boxes />} title={t('stok.aramaBosBaslik')} action={<Button onClick={aramayiTemizle}>{t('stok.aramayiTemizle')}</Button>}>
+              {sekme === 'tumu' ? t('stok.aramaBosMetin', { ara: aranan }) : t('stok.durumAramaBos', { ara: aranan })}
+            </EmptyState>
+          ) : sekme !== 'tumu' ? (
+            <EmptyState bare icon={<Boxes />} title={t(`stok.durumBos.${sekme}`, { esik })} action={<Button onClick={() => setSekme('tumu')}>{t('stok.tumunuGoster')}</Button>}>
+              {t(`stok.durumBosMetin.${sekme}`)}
             </EmptyState>
           ) : (
             <EmptyState bare icon={<Boxes />} title={t('stok.bosBaslik')}>

@@ -91,9 +91,10 @@ const ESKI: [DilAnahtari, string][] = [
   ['siparisler.asama.yolda', 'Yolda'],
   ['siparisler.asama.yolaCikti', 'Yola çıktı'],
   ['siparisler.kapanan.ara', 'Kapanan adisyonlarda ara'],
-  ['siparisler.kapanan.araOrnek', 'No, masa, müşteri ya da ürün ara'],
+  // Tutar araması ve dönem seçimiyle bilerek değişti (kapanan-gunler-arasi-arama): örnekte tutar var, "Bugüne dön"ün
+  // yerini dönem seçimindeki "Bugün" aldı
+  ['siparisler.kapanan.araOrnek', 'No, masa, müşteri, ürün ya da tutar'],
   ['siparisler.kapanan.gun', 'Gün'],
-  ['siparisler.kapanan.bugune', 'Bugüne dön'],
   ['siparisler.kapanan.bugun', 'Bugün'],
   ['siparisler.kapanan.yukleniyor', 'Kapanan adisyonlar yükleniyor…'],
   ['siparisler.kapanan.alinamadi', 'Kapanan adisyonlar alınamadı'],
@@ -156,7 +157,7 @@ describe('sözlük', () => {
     expect(t('siparisler.kapanan.bulundu', { sayi: 4 })).toBe(`${4} adisyon bulundu`);
     expect(t('siparisler.kapanan.sayi', { sayi: 4 })).toBe(`${4} kapanan adisyon`);
     expect(t('siparisler.kapanan.gunBos', { tarih: '22 Kasım 2026' })).toBe(`${'22 Kasım 2026'} günü kapanan adisyon yok`);
-    expect(t('siparisler.kapanan.aramaBosMetin', { ara: 'latte' })).toBe(`“${'latte'}” bu günün kapananlarında yok. Adisyon no, masa, müşteri ya da ürün adıyla arayın`);
+    expect(t('siparisler.kapanan.aramaBosMetin', { ara: 'latte' })).toBe(`“${'latte'}” bu günün kapananlarında yok. Adisyon no, masa, müşteri, ürün adı ya da tutarla arayın`);
     expect(t('siparisler.kapanan.fis', { no: 12 })).toBe(`Fiş ${12}`);
     expect(t('siparisler.kapanan.iptalSayi', { sayi: 1 })).toBe(`${1} iptal`);
     expect(t('siparisler.kapanan.ikramSayi', { sayi: 1 })).toBe(`${1} ikram`);
@@ -380,13 +381,34 @@ describe('çizim: Türkçe eski metin, İngilizcede Türkçe yok', () => {
       return ciz(qc, createElement(ClosedOrders, { gelen: { id: 'o1', no: 12 } }));
     };
     const trHtml = cizKapanan();
-    for (const s of ['>Kapanan adisyonlarda ara<', 'placeholder="No, masa, müşteri ya da ürün ara"', 'value="12"', '1 adisyon bulundu', '3 ürün', 'kapanış 14:05', 'Fiş 7', '1 iptal', '1 ikram', 'aria-description="Uzun basınca iptal"']) expect(trHtml, s).toContain(s);
+    for (const s of ['>Kapanan adisyonlarda ara<', 'placeholder="No, masa, müşteri, ürün ya da tutar"', 'value="12"', '1 adisyon bulundu', '3 ürün', 'kapanış 14:05', 'Fiş 7', '1 iptal', '1 ikram', 'aria-description="Uzun basınca iptal"']) expect(trHtml, s).toContain(s);
     // Döküm (iade aramasından gelen fiş açık): başlık, alt başlık, kalemler, iptal ve ikram nedenleri, indirim, ödemeler, fiş
     for (const s of ['açılış 13:55', 'Adisyonu aç', 'Hesabı yeniden yazdır', 'Kalem iade et', 'Siparişi iptal et', 'Kalemler', 'Not: Gift', 'İptal: Wrong item', 'İkram: Promo', 'İndirim (Staff)', 'Toplam', 'Ödemeler', 'alan Ayşe', 'iptal edildi: Wrong card', 'Yazarkasa fişi', 'İptal edildi']) expect(trHtml, s).toContain(s);
     dilde('en');
     const enHtml = cizKapanan();
     for (const s of ['>Search closed sales<', 'Matching sales: 1', '3 items', 'closed 14:05', 'Receipt 7', '1 voided', '1 complimentary', 'opened 13:55', 'Open sale', 'Reprint receipt', 'Return items', 'Void sale', 'Voided: Wrong item', 'Complimentary: Promo', 'Discount (Staff)', 'taken by Ayşe', 'cancelled: Wrong card', 'Fiscal receipt']) expect(enHtml, s).toContain(s);
     expect(enHtml).toMatch(/17 December 2026/);
+    expect(turkceKalan(enHtml)).toEqual([]);
+  });
+
+  it('dönem seçimi yalnız rapor yetkisiyle; aralığın satırında adisyonun günü (iki dilde)', async () => {
+    const { ClosedOrders } = (await load('src/pages/orders/ClosedOrders.tsx')) as { ClosedOrders: FC<Record<string, unknown>> };
+    const cizDonem = (perms: string[], gunlu = true) => {
+      const qc = istemci(perms);
+      const rows = [satir({ id: 'o1', day: GUN }), satir({ id: 'o2', no: 13, day: '2026-12-16' }), satir({ id: 'o3', no: 14, day: '2026-12-10' })].map((r) => (gunlu ? r : { ...r, day: undefined }));
+      qc.setQueryData(['orders', 'kapanan', '', ''], { pages: [{ date: GUN, today: GUN, count: 3, rows, next: null }], pageParams: [''] });
+      return ciz(qc, createElement(ClosedOrders));
+    };
+    const rapor = cizDonem(['rapor.gor']);
+    for (const s of ['aria-label="Dönem"', '>Bugün<', '>Son 7 gün<', '>Son 30 gün<', '>Gün seç<', 'Bugün · 3 ürün · kapanış 14:05', 'Dün · 3 ürün · kapanış 14:05', '10 Ara · 3 ürün · kapanış 14:05']) expect(rapor, s).toContain(s);
+    // Personel: seçim yok (yalnız bugün); tek günün satırında (gün alanı yok) gün yazmaz
+    const personel = cizDonem(['siparis.al']);
+    expect(personel).not.toContain('aria-label="Dönem"');
+    expect(personel).not.toContain('Son 7 gün');
+    expect(cizDonem(['rapor.gor'], false)).toContain('>3 ürün · kapanış 14:05<');
+    dilde('en');
+    const enHtml = cizDonem(['rapor.gor']);
+    for (const s of ['aria-label="Period"', '>Today<', '>Last 7 days<', '>Last 30 days<', '>Pick a day<', 'Today · 3 items · closed 14:05', 'Yesterday · 3 items', '10 Dec · 3 items', 'placeholder="No., customer, product or amount"']) expect(enHtml, s).toContain(s);
     expect(turkceKalan(enHtml)).toEqual([]);
   });
 

@@ -13,6 +13,10 @@
  */
 import { type ParaBicimi, VARSAYILAN_PARA } from './money.js';
 import { siteMenuIdOf } from './urun-kaynagi.js';
+import { cevir, type Degerler, type Dil, type DilAnahtari, VARSAYILAN_DIL } from './dil/index.js';
+
+/** Ekranın cümleleri seçili şubenin dilinde (S-08 2. dilim); verilmezse Türkçe, bugünkü metinlerle aynı */
+const ceviri = (dil: Dil) => (anahtar: DilAnahtari, degerler?: Degerler) => cevir(dil, anahtar, degerler);
 
 /** Panelin ucu (Uzaktan'ın bulutu panelin adresine ekler) */
 export const PANEL_FIYAT_YOLU = '/api/asilpos/uzaktan/menu';
@@ -328,9 +332,10 @@ export function panelKalemiBul(p: UrunKaynagi, kalemler: readonly PanelKalem[]):
 export const kalemRef = (k: Pick<PanelKalem, 'id' | 'siteMenuId'>): FiyatIstegi['item'] => (k.siteMenuId ? { siteMenuId: k.siteMenuId } : { id: k.id! });
 
 /** Satırın kaynak etiketi */
-export function kaynakEtiketi(d: Duzenleyici, siteBagli = true): string {
-  if (d === 'kasa') return 'Yalnız kasada';
-  return d === 'site' && siteBagli ? 'Asil yönetim panelinden (laffogato.net’e de yazılır)' : 'Asil yönetim panelinden';
+export function kaynakEtiketi(d: Duzenleyici, siteBagli = true, dil: Dil = VARSAYILAN_DIL): string {
+  const t = ceviri(dil);
+  if (d === 'kasa') return t('kontrol.fiyat.yalnizKasada');
+  return d === 'site' && siteBagli ? t('kontrol.fiyat.kaynakSite') : t('kontrol.fiyat.kaynakPanel');
 }
 export const KAYNAK_IPUCU = 'Fiyat Asil yönetim panelinde değişir; buradan yazdığınız da oraya gider';
 /** Kasada açılmış ürünün panelde karşılığı yok (karma ya da panel kipinde söylenir) */
@@ -338,12 +343,12 @@ export const PANELDE_KARSILIGI_YOK = 'Panelde karşılığı yok';
 
 // ─── Ekranın cümleleri ───────────────────────────────────────────────────────
 
-const AYLAR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-/** İstanbul saatiyle "4 Ara 05:00" (Türkiye yaz saati uygulamaz: UTC+3) */
-export function anMetni(an: string | number): string {
+/** İstanbul saatiyle "4 Ara 05:00" (Türkiye yaz saati uygulamaz: UTC+3); ay adı şubenin dilinde ("4 Dec 05:00") */
+export function anMetni(an: string | number, dil: Dil = VARSAYILAN_DIL): string {
   const t = typeof an === 'number' ? an : Date.parse(an);
   const d = new Date(t + 3 * 3_600_000);
-  return `${d.getUTCDate()} ${AYLAR[d.getUTCMonth()]} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  const aylar = cevir(dil, 'kontrol.fiyat.aylar').split(',');
+  return `${d.getUTCDate()} ${aylar[d.getUTCMonth()]} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
 
 /**
@@ -379,10 +384,11 @@ export const boyluFiyatMetni = (f: PanelFiyat, tek: boolean, para?: ParaBicimi):
  * Panelde bekleyen satırın fiyatı: `priceMinor: null` ana şubenin fiyatına dönüş; iki boylu üründe L'si 0 olan satır
  * "L ana şubenin fiyatı" (o satır L'ye dokunmaz, L ana şubeyi izler)
  */
-export function bekleyenMetni(b: Pick<PanelBekleyen, 'priceMinor' | 'priceMinorL'>, tek: boolean, para?: ParaBicimi): string {
-  if (b.priceMinor === null) return 'ana şubenin fiyatı';
+export function bekleyenMetni(b: Pick<PanelBekleyen, 'priceMinor' | 'priceMinorL'>, tek: boolean, para?: ParaBicimi, dil: Dil = VARSAYILAN_DIL): string {
+  const t = ceviri(dil);
+  if (b.priceMinor === null) return t('kontrol.fiyat.anaSube');
   if (tek) return lira(b.priceMinor, para);
-  return b.priceMinorL > 0 ? fiyatMetni({ priceMinor: b.priceMinor, priceMinorL: b.priceMinorL }, para) : `M ${lira(b.priceMinor, para)} · L ana şubenin fiyatı`;
+  return b.priceMinorL > 0 ? fiyatMetni({ priceMinor: b.priceMinor, priceMinorL: b.priceMinorL }, para) : t('kontrol.fiyat.mAnaSube', { m: lira(b.priceMinor, para) });
 }
 
 /**
@@ -415,16 +421,18 @@ export interface FiyatSatiri {
  * Hemen yazılmış ama kasaya henüz geçmemiş fiyat "Kasaya geçiyor"; zamanlı fiyat anında kendiliğinden geçer. Kasada
  * Büyük boyu kapalı ürün tek boy sayılır (`tekBoyMu`). `para`: şubenin para biçimi (verilmezse Türk lirasının bugünkü yazımı)
  */
-export function fiyatSatiri(kasa: { fiyat: number; fiyatL: number | null }, k: PanelKalem, kasaAcik: boolean, nowMs: number, para?: ParaBicimi): FiyatSatiri {
+export function fiyatSatiri(kasa: { fiyat: number; fiyatL: number | null }, k: PanelKalem, kasaAcik: boolean, nowMs: number, para?: ParaBicimi, dil: Dil = VARSAYILAN_DIL): FiyatSatiri {
+  const t = ceviri(dil);
   const tek = tekBoyMu(kasa, k);
-  const kasada = `Kasada şu an ${fiyatMetni({ priceMinor: kasa.fiyat, priceMinorL: tek ? 0 : kasa.fiyatL }, para)}`;
+  const kasada = t('kontrol.fiyat.kasadaSimdi', { fiyat: fiyatMetni({ priceMinor: kasa.fiyat, priceMinorL: tek ? 0 : kasa.fiyatL }, para) });
   const farkli = !ayniFiyat(kasa, k.fiyat, tek);
   const ilk = k.bekleyen.find((b) => Date.parse(b.effectiveFrom) > nowMs) ?? null;
-  const bekleyen = ilk ? `Panelde bekleyen ${bekleyenMetni(ilk, tek, para)} (${anMetni(ilk.effectiveFrom)} itibarıyla)` : null;
+  const bekleyen = ilk ? t('kontrol.fiyat.paneldeBekleyen', { fiyat: bekleyenMetni(ilk, tek, para, dil), an: anMetni(ilk.effectiveFrom, dil) }) : null;
+  const kapali = t('kontrol.fiyat.kasaKapali');
   let durum: string | null = null;
-  if (farkli) durum = kasaAcik ? `Kasaya geçiyor (${PANEL_GECIS_SURESI})` : KASA_KAPALI_METNI;
-  else if (ilk) durum = kasaAcik ? 'Kasa açık: o anda kendiliğinden geçer' : KASA_KAPALI_METNI;
-  return { kasada, paneldeSimdi: farkli ? `Panelde şu an ${boyluFiyatMetni(k.fiyat, tek, para)}` : null, bekleyen, durum };
+  if (farkli) durum = kasaAcik ? t('kontrol.fiyat.kasayaGeciyor', { sure: t('kontrol.fiyat.panelSuresi') }) : kapali;
+  else if (ilk) durum = kasaAcik ? t('kontrol.fiyat.kasaAcikGecer') : kapali;
+  return { kasada, paneldeSimdi: farkli ? t('kontrol.fiyat.paneldeSimdi', { fiyat: boyluFiyatMetni(k.fiyat, tek, para) }) : null, bekleyen, durum };
 }
 
 /** Panelin yanıtındaki 409 `taban_etkiler`'in şubeleri */
@@ -483,7 +491,7 @@ export function oranMetni(oran: number): string {
  * ayrı ayrı ("M 120 ₺ → 135 ₺ (+12,5 %), L 150 ₺ → 160 ₺ (+6,7 %)"); hiçbiri değişmediyse "değişiklik yok". `para`: şubenin
  * para biçimi (verilmezse Türk lirasının bugünkü yazımı)
  */
-export function fiyatOzeti(o: { sube: string; ad: string; onceki: { priceMinor: number; priceMinorL: number | null }; yeni: { m: number; l: number | null }; tek: boolean; gecerlilik: string; para?: ParaBicimi }): string {
+export function fiyatOzeti(o: { sube: string; ad: string; onceki: { priceMinor: number; priceMinorL: number | null }; yeni: { m: number; l: number | null }; tek: boolean; gecerlilik: string; para?: ParaBicimi; dil?: Dil }): string {
   const parca = (etiket: string, eski: number | null, yeni: number) => {
     const d = degisimOrani(eski, yeni);
     return `${etiket}${eski ? lira(eski, o.para) : '—'} → ${lira(yeni, o.para)}${d.oran != null ? ` (${oranMetni(d.oran)})` : ''}`;
@@ -495,7 +503,7 @@ export function fiyatOzeti(o: { sube: string; ad: string; onceki: { priceMinor: 
     if (o.yeni.m !== o.onceki.priceMinor) degisen.push(parca('M ', o.onceki.priceMinor, o.yeni.m));
     if (o.yeni.l != null && o.yeni.l !== (o.onceki.priceMinorL ?? 0)) degisen.push(parca('L ', o.onceki.priceMinorL || null, o.yeni.l));
   }
-  return `${o.sube} · ${o.ad}: ${degisen.length ? degisen.join(', ') : 'değişiklik yok'} · ${o.gecerlilik}`;
+  return `${o.sube} · ${o.ad}: ${degisen.length ? degisen.join(', ') : cevir(o.dil ?? VARSAYILAN_DIL, 'kontrol.fiyat.degisiklikYok')} · ${o.gecerlilik}`;
 }
 
 export const KASA_KAPALI_METNI = 'Kasa kapalı: açılınca uygulanır';
@@ -530,16 +538,17 @@ export function saatMetni(t: number): string {
  * açılış verisinde görüldüğü (ya da komutun uygulandığı) an. Kasa kapalıysa (çevrimdışı ya da günü kapalı) "açılınca
  * uygulanır"; açıkken gecikme süresini aşınca kasada yapılacak iş söylenir. `hizli`: kasa Uzaktan'ın hızlı sorusunu biliyor
  */
-export function gecisDurumu(o: { yol: 'panel' | 'komut'; kaydedildi: number; gecti: number | null; kasaAcik: boolean; now: number; hizli?: boolean; ret?: string | null }): GecisDurumu {
-  if (o.ret != null) return { tur: 'reddedildi', metin: `Kasa reddetti${o.ret ? `: ${o.ret}` : ''}` };
-  if (o.gecti != null) return { tur: 'gecti', metin: `Kasaya geçti ${saatMetni(o.gecti)}` };
-  if (!o.kasaAcik) return { tur: 'kapali', metin: KASA_KAPALI_METNI };
-  const sure = o.yol === 'panel' ? PANEL_GECIS_SURESI : o.hizli ? KOMUT_GECIS_HIZLI : KOMUT_GECIS_ESKI;
+export function gecisDurumu(o: { yol: 'panel' | 'komut'; kaydedildi: number; gecti: number | null; kasaAcik: boolean; now: number; hizli?: boolean; ret?: string | null; dil?: Dil }): GecisDurumu {
+  const t = ceviri(o.dil ?? VARSAYILAN_DIL);
+  if (o.ret != null) return { tur: 'reddedildi', metin: o.ret ? t('kontrol.fiyat.kasaReddettiNeden', { neden: o.ret }) : t('kontrol.fiyat.kasaReddetti') };
+  if (o.gecti != null) return { tur: 'gecti', metin: t('kontrol.fiyat.kasayaGecti', { saat: saatMetni(o.gecti) }) };
+  if (!o.kasaAcik) return { tur: 'kapali', metin: t('kontrol.fiyat.kasaKapali') };
+  const sure = o.yol === 'panel' ? t('kontrol.fiyat.panelSuresi') : o.hizli ? t('kontrol.sure.hizli') : t('kontrol.sure.eski');
   const esik = o.yol === 'komut' && !o.hizli ? GECIS_GECIKME_ESKI_MS : GECIS_GECIKME_MS;
   if (o.now - o.kaydedildi > esik) {
-    return { tur: 'almadi', metin: o.yol === 'panel' ? 'Kasa henüz almadı: kasada Menüyü yenile’ye basın' : 'Kasa henüz almadı: kasanın internetine bakın, bağlanınca uygulanır' };
+    return { tur: 'almadi', metin: o.yol === 'panel' ? t('kontrol.fiyat.almadiPanel') : t('kontrol.fiyat.almadiKomut') };
   }
-  return { tur: 'geciyor', metin: `Kasaya geçiyor (${sure})` };
+  return { tur: 'geciyor', metin: t('kontrol.fiyat.kasayaGeciyor', { sure }) };
 }
 
 /**
@@ -560,10 +569,11 @@ export function bulunmaEki(ad: string): string {
  * Öteki şubeler seçiminin "onlarda da değişsin" seçeneği (K1): tek şube "Marina’da da değişsin", birden çok "Marina, Köşk
  * şubelerinde de değişsin"; panel şube listesi göndermediyse "Öteki şubelerde de değişsin"
  */
-export function birlikteEtiketi(subeler: readonly string[]): string {
-  if (!subeler.length) return 'Öteki şubelerde de değişsin';
-  if (subeler.length === 1) return `${bulunmaEki(subeler[0]!)} da değişsin`;
-  return `${subeler.join(', ')} şubelerinde de değişsin`;
+export function birlikteEtiketi(subeler: readonly string[], dil: Dil = VARSAYILAN_DIL): string {
+  const t = ceviri(dil);
+  if (!subeler.length) return t('kontrol.fiyat.birlikteOteki');
+  if (subeler.length === 1) return t('kontrol.fiyat.birlikteTek', { bulunma: dil === 'tr' ? bulunmaEki(subeler[0]!) : subeler[0]! });
+  return t('kontrol.fiyat.birlikteCok', { subeler: subeler.join(', ') });
 }
 
 // ─── Dalga 2: Tuzla'nın zamanlı fiyatı, toplu % değişiklik ───────────────────
@@ -582,9 +592,9 @@ export function tuzlaMNotu(o: { home: boolean; siteli: boolean; hemen: boolean; 
  * Ana şubede Hemen yazılırken anı gelmemiş fiyat varsa: anı gelince bu fiyatın yerine geçer (panelin `homePlannedNote`'u).
  * `para`: şubenin para biçimi (verilmezse Türk lirası)
  */
-export function bekleyenYerineGecerNotu(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], now: number, para?: ParaBicimi): string | null {
+export function bekleyenYerineGecerNotu(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], now: number, para?: ParaBicimi, dil: Dil = VARSAYILAN_DIL): string | null {
   const ilk = bekleyen.filter((b) => Date.parse(b.effectiveFrom) > now && b.priceMinor !== null).sort((a, b) => Date.parse(a.effectiveFrom) - Date.parse(b.effectiveFrom))[0];
-  return ilk ? `Bekleyen ${anMetni(ilk.effectiveFrom)} fiyatı (${lira(ilk.priceMinor!, para)}) anı gelince bu fiyatın yerine geçer; istemiyorsanız önce onu iptal edin` : null;
+  return ilk ? cevir(dil, 'kontrol.fiyat.yerineGecer', { an: anMetni(ilk.effectiveFrom, dil), fiyat: lira(ilk.priceMinor!, para) }) : null;
 }
 
 /** Toplu % değişiklikte bir seferde en çok bu kadar ürün (saatlik fiyat yazım sınırı FIYAT_SAATLIK_EN_COK'un yarısı) */
@@ -635,12 +645,13 @@ export interface TopluSatir {
  * Toplu değişikliğin önizleme satırı: iki boyda iki boy da aynı yüzdeyle, tek boyda yalnız M. Değişim seviyesi tek
  * pencereyle aynı kural (`degisimOrani`, iki boyda büyük olan). Hiçbir boy değişmiyorsa (yuvarlama) engel
  */
-export function topluSatiri(o: { urun: string; ad: string; yol: 'panel' | 'kasa'; onceki: { m: number; l: number | null }; yuzde: number; adim: TopluAdim; engel?: string | null; not?: string | null }): TopluSatir {
+export function topluSatiri(o: { urun: string; ad: string; yol: 'panel' | 'kasa'; onceki: { m: number; l: number | null }; yuzde: number; adim: TopluAdim; engel?: string | null; not?: string | null; dil?: Dil }): TopluSatir {
   const m = topluYeniFiyat(o.onceki.m, o.yuzde, o.adim);
   const l = o.onceki.l != null && o.onceki.l > 0 ? topluYeniFiyat(o.onceki.l, o.yuzde, o.adim) : null;
   const yeni = m == null ? null : { m, l };
   const degisim = yeni ? enBuyukDegisim([degisimOrani(o.onceki.m, yeni.m), ...(yeni.l != null ? [degisimOrani(o.onceki.l, yeni.l)] : [])]) : null;
-  const engel = o.engel ?? (!yeni ? 'Fiyatı okunamadı' : degisim?.seviye === 'yok' ? 'Yuvarlamayla fiyat değişmiyor' : null);
+  const t = ceviri(o.dil ?? VARSAYILAN_DIL);
+  const engel = o.engel ?? (!yeni ? t('kontrol.toplu.okunamadi') : degisim?.seviye === 'yok' ? t('kontrol.toplu.degismiyor') : null);
   return { urun: o.urun, ad: o.ad, yol: o.yol, onceki: o.onceki, yeni, degisim, engel, not: engel ? null : (o.not ?? null) };
 }
 
@@ -652,13 +663,14 @@ export function topluSatiri(o: { urun: string; ad: string; yol: 'panel' | 'kasa'
  *   ürün kendi penceresinden). Yalnız T'den sonra bekleyen satır varsa yazılır, o satır anı gelince yerine geçer (not)
  * `para`: şubenin para biçimi (KP-11/4; verilmezse Türk lirası)
  */
-export function topluBekleyen(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], effectiveFrom: string | null, now: number, para?: ParaBicimi): { engel: string | null; not: string | null } {
+export function topluBekleyen(bekleyen: readonly Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>[], effectiveFrom: string | null, now: number, para?: ParaBicimi, dil: Dil = VARSAYILAN_DIL): { engel: string | null; not: string | null } {
+  const c = ceviri(dil);
   const ileri = bekleyen.filter((b) => Date.parse(b.effectiveFrom) > now).sort((a, b) => Date.parse(a.effectiveFrom) - Date.parse(b.effectiveFrom));
-  const metin = (b: Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>) => `${anMetni(b.effectiveFrom)}: ${b.priceMinor === null ? 'ana şubenin fiyatına dönüş' : lira(b.priceMinor, para)}`;
+  const metin = (b: Pick<PanelBekleyen, 'effectiveFrom' | 'priceMinor'>) => `${anMetni(b.effectiveFrom, dil)}: ${b.priceMinor === null ? c('kontrol.toplu.anaSubeDonus') : lira(b.priceMinor, para)}`;
   if (!ileri.length) return { engel: null, not: null };
-  if (effectiveFrom === null) return { engel: null, not: `Bekleyen fiyat var (${metin(ileri[0]!)}): anı gelince bu yeni fiyatın yerine geçer` };
+  if (effectiveFrom === null) return { engel: null, not: c('kontrol.toplu.bekleyenHemen', { metin: metin(ileri[0]!) }) };
   const t = Date.parse(effectiveFrom);
   const once = ileri.filter((b) => Date.parse(b.effectiveFrom) <= t);
-  if (once.length) return { engel: `Bu andan önce bekleyen fiyatı var (${metin(once[0]!)}): o andaki fiyat önizlemedekinden farklı olur; kendi penceresinden değiştirin`, not: null };
-  return { engel: null, not: `Sonra bekleyen fiyat var (${metin(ileri[0]!)}): anı gelince bunun yerine geçer` };
+  if (once.length) return { engel: c('kontrol.toplu.bekleyenOnce', { metin: metin(once[0]!) }), not: null };
+  return { engel: null, not: c('kontrol.toplu.bekleyenSonra', { metin: metin(ileri[0]!) }) };
 }

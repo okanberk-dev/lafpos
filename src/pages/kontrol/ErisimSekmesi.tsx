@@ -50,7 +50,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
       toast.ok(`${u.eposta}: ${UYE_ROL_ETIKET[rol]}`);
       yenile();
     } catch (e) {
-      toast.err(errorMessage(e));
+      toast.err(errorMessage(e, 'tr'));
     } finally {
       setMesgul(null);
     }
@@ -60,6 +60,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
       title: `${u.eposta} panelden kaldırılsın mı`,
       body: u.durum === 'davet' ? 'Davet kodu geçersiz olur' : 'Oturumu en geç bir dakikada kapanır; yeniden girmesi için yeni davet gerekir',
       confirmLabel: 'Kaldır',
+      dil: 'tr',
     });
     if (!ok) return;
     setMesgul(u.eposta);
@@ -68,7 +69,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
       toast.ok(`${u.eposta} panelden kaldırıldı`);
       yenile();
     } catch (e) {
-      toast.err(errorMessage(e));
+      toast.err(errorMessage(e, 'tr'));
     } finally {
       setMesgul(null);
     }
@@ -76,7 +77,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
 
   // Telefonunu kaybeden kişinin iki adımlı girişi (yalnız sahip, kendisi değil): kişi yalnız parolasıyla girer, oturumu düşmez
   const ikiAdimSifirla = async (u: UzaktanUye) => {
-    const ok = await confirmDialog({ title: t('ikiAdim.sifirla.soru', { eposta: u.eposta }), body: t('ikiAdim.sifirla.govde'), confirmLabel: t('ikiAdim.sifirla.onay') });
+    const ok = await confirmDialog({ title: t('ikiAdim.sifirla.soru', { eposta: u.eposta }), body: t('ikiAdim.sifirla.govde'), confirmLabel: t('ikiAdim.sifirla.onay'), dil: 'tr' });
     if (!ok) return;
     setMesgul(u.eposta);
     try {
@@ -84,7 +85,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
       toast.ok(t('ikiAdim.sifirlandi', { eposta: u.eposta }));
       yenile();
     } catch (e) {
-      toast.err(errorMessage(e));
+      toast.err(errorMessage(e, 'tr'));
     } finally {
       setMesgul(null);
     }
@@ -257,7 +258,7 @@ function DavetFormu({ ilk, onClose, onDavet }: { ilk: { eposta: string; rol: Dav
       setDavet({ ...r, eposta: temiz });
       onDavet();
     } catch (err) {
-      setHata(errorMessage(err));
+      setHata(errorMessage(err, 'tr'));
     } finally {
       setBekle(false);
     }

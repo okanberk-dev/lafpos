@@ -480,6 +480,29 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       ait olmadığından Türkçe kalacak: bunları seçili şubeden bağımsız Türkçeye sabitlemek (ortak bileşenler, onay
       penceresi ve hata çevirisi dahil) 2. dilimin işidir. Bulut ucu, göç ve profil seviyesi değişmedi; kasa güncellemesi
       gerekmez.
+    - **Ekran dili (S-08, 2. dilim: Uzaktan'a özgü ekranlar; `tests/uzaktan-dil-ekranlar.test.ts`):** mağaza şubesi
+      seçiliyken Uzaktan yönetimin mağaza sekmeleri şubenin dilindedir: sekme şeridinin Menü ve Kasa adları, sayfanın
+      uyarıları ve kasa kartı, Menü sekmesi (satışta ve tükendi listesi, fiyat cümleleri, "Menüyü düzenle" kartı, ürün ve
+      grup pencereleri, fiyat, toplu fiyat, yerel fiyat ve görsel pencereleri, şubeler yan yana), Kasa sekmesi (gün sonu
+      kartı, kapanış saati, açılış nakdi, menünün kaynağı) ve bunların neden, onay ve duyuru metinleri (sözlükte
+      `kontrol.*`; ortak fiyat cümleleri `shared/panel-fiyat.ts`'te dil alır). Menü listesinin panel fiyat cümleleri ve
+      Geçmiş'in "Önceki fiyata dön" ipucu seçili şubenin parasıyla (şilinli mağazada "₺" yok; Türk lirasında bugünkü
+      yazım). İşlemin sıraya giriş ve kasadaki sonuç duyurusu işlemi veren ekranın dilinde: hesap sekmelerinin (personel,
+      rol yetkileri) ve Sürüm kartının işlemi Türkçe, öteki şubenin dilinde (`yardimci.ts` `duyuruCevirisi`). Uzaktan'ın
+      açılış aşamaları, sayfa başlığı ("Westlands · AsilPOS Uzaktan"; ürünün adı İngilizcede de çevrilmez), şube şeridinin
+      adı, menünün "Yönetim" bağlantısı (İngilizcede kasanınki gibi "Admin"), kabuğun Uzaktan hapı ve "Çıkış" da
+      (`uzaktan.*`). Türkçe ekran bugünkü metindir: Uzaktan yönetimin 9 durumda sekmeleri ve bütün pencereleri
+      çevirmeden önceki kodla üretilen dosyayla bayt bayt aynı (`tests/fixtures/uzaktan-dil-ekranlar-tr.golden.json`;
+      kasa kartındaki kasa sürümü dosyanın sürümünde sabit, uygulamanın sürüm artışı dosyayı bozmaz),
+      sözlüğün Türkçesi ortak sabitlerle aynı, "Tümü"nün başlığı her dilde "Tümü · AsilPOS Uzaktan". Kenya mağazası
+      seçiliyken sekmelerde ve pencerelerde Türkçe kalan sözcük yok (birim testi ve `e2e/uzaktan.mjs` `kenyaFlow`'un
+      Türkçe kalıntı taraması; Tuzla'ya dönünce Uzaktan yönetim yine Türkçe). Bilerek Türkçe kalan: hesap ekranları
+      (Ekip, Roller, Erişim, Geçmiş, Hesabım sekmeleri, adları, nedenleri, onayları ve ortak bileşenleri `SabitDil` ile
+      şubeden bağımsız Türkçe; asistan paneli de), Kasa sekmesindeki ve Merkez'deki Sürüm kartı (sürüm seçme listesi ve
+      onayları, KS34), sunucunun yazdığı metinler (menünün nedeni, komut özetleri, kasanın ret iletisi, "yarın 05:00"
+      etiketi), "Tümü" ve Tümü ekranları, yalnız Türkiye kafesinde açılan kartlar (yerel ikizler, paket servis anahtarları,
+      servis modu, toplu fiyatta Tuzla'nın siteli ürün seçimi) ve dışa aktarılan listenin sütun adları (CSV, 3. dilim). Bulut ucu, göç
+      ve profil seviyesi değişmedi; kasa güncellemesi gerekmez.
     - **Uzaktan yönetimde mağaza (KP-11, 4. dilim; `tests/uzaktan-yonetim-magaza.test.ts`):** menünün fiyat penceresi
       (panel kalemi) şubenin para biçimiyle yazar ve okur: etiket "Fiyat (KES)", kutunun ilk değeri o biçimin ondalık
       ayracıyla, "5,000" beş bin şilin, alt sınır metni şilinle. Şubeler yan yana'da pencere sütunun şubesinin parasını alır:

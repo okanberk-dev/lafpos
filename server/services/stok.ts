@@ -1,6 +1,7 @@
-import { and, desc, eq, inArray, isNotNull, lt, or, type SQLWrapper, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, lt, lte, or, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { iadeNo } from '@shared/iade';
 import { ekAcik } from '@shared/profil-ekranlari';
+import { STOK_ESIK_VARSAYILAN, type StokDurumu } from '@shared/stok-listesi';
 import type { StokBakiyeDTO, StokHareketDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import type { StokHareketTuru } from '../db/schema';
@@ -383,17 +384,47 @@ export const HAREKET_SAYFA = 50;
 /** LIKE için kaçış (`%`, `_`, `\`) */
 const kacis = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/**
- * Bakiye listesi: satışta olan ya da hareketi olan ürünler (hizmet hariç), ada göre. Arama: tam barkod ya da stok kodu
- * eşleşmesi önce (okuyucu barkodu yazıp Enter'a basar), sonra ad, kısa ad, barkod ve stok kodunda geçen. Hiç hareketi
- * olmayan ürünün bakiyesi 0'dır (`hareketli: false`)
- */
-export function stokListesi(t: Tx | DB, opts: { ara?: string; sayfa?: number }): { satirlar: StokBakiyeDTO[]; toplam: number; tam: StokBakiyeDTO | null; sayfa: number; sayfaBoyu: number } {
+/** Listenin ve dökümün süzgeci: arama ve durum (shared/stok-listesi.ts); ikisi birlikte de çalışır */
+export interface StokSuzgeci {
+  ara?: string;
+  durum?: StokDurumu;
+  /** `az`'ın eşiği (verilmezse STOK_ESIK_VARSAYILAN); öbür durumlarda bakılmaz */
+  esik?: number;
+}
+
+/** Stoklu ürün: hizmet değil, satışta ya da bakiyesi var (`stokluMu` ile aynı kural) */
+const stokluKosul = () => and(eq(schema.products.isService, false), or(eq(schema.products.hidden, false), isNotNull(schema.stockBalances.productId)));
+const bakiyeAlanlari = () => {
   const P = schema.products;
   const B = schema.stockBalances;
-  const ara = opts.ara?.trim() ?? '';
-  const sayfa = Math.max(0, opts.sayfa ?? 0);
-  const temel = and(eq(P.isService, false), or(eq(P.hidden, false), isNotNull(B.productId)));
+  return { id: P.id, name: P.name, barcode: P.barcode, sku: P.sku, active: P.active, hidden: P.hidden, qty: B.qty, updatedAt: B.updatedAt };
+};
+const bakiyeDTO = (r: { id: string; name: string; barcode: string | null; sku: string | null; active: boolean; hidden: boolean; qty: number | null; updatedAt: number | null }): StokBakiyeDTO => ({
+  productId: r.id,
+  name: r.name,
+  barcode: r.barcode,
+  sku: r.sku,
+  onSale: r.active && !r.hidden,
+  qty: r.qty ?? 0,
+  tracked: r.qty != null,
+  updatedAt: r.updatedAt,
+});
+
+/** Durumun koşulu: biten izlenen ve 0, eksi 0'dan küçük, az 0'dan büyük ve eşikten küçük ya da eşit */
+function durumKosulu(durum: StokDurumu, esik = STOK_ESIK_VARSAYILAN): SQL | undefined {
+  const B = schema.stockBalances;
+  if (durum === 'biten') return and(isNotNull(B.productId), eq(B.qty, 0));
+  if (durum === 'eksi') return lt(B.qty, 0);
+  return and(gt(B.qty, 0), lte(B.qty, esik));
+}
+
+/**
+ * Listenin koşulu: stoklu ürün, arama (ad, kısa ad, barkod ve stok kodunda geçen) ve durum. Süzgeçsiz çağrıda yalnız
+ * stoklu ürün koşulu (önceki sorgunun aynısı)
+ */
+function listeKosulu(temel: SQL | undefined, s: StokSuzgeci): SQL | undefined {
+  const P = schema.products;
+  const ara = s.ara?.trim() ?? '';
   // SQLite'ın LIKE'ı ASCII harflerde büyük / küçük harf ayırmaz
   const desen = `%${kacis(ara)}%`;
   const aramaKosulu = ara
@@ -404,34 +435,40 @@ export function stokListesi(t: Tx | DB, opts: { ara?: string; sayfa?: number }):
         sql`coalesce(${P.sku}, '') like ${desen} escape '\\'`,
       )
     : undefined;
-  const kosul = aramaKosulu ? and(temel, aramaKosulu) : temel;
-  const alanlar = { id: P.id, name: P.name, barcode: P.barcode, sku: P.sku, active: P.active, hidden: P.hidden, qty: B.qty, updatedAt: B.updatedAt };
-  const dto = (r: { id: string; name: string; barcode: string | null; sku: string | null; active: boolean; hidden: boolean; qty: number | null; updatedAt: number | null }): StokBakiyeDTO => ({
-    productId: r.id,
-    name: r.name,
-    barcode: r.barcode,
-    sku: r.sku,
-    onSale: r.active && !r.hidden,
-    qty: r.qty ?? 0,
-    tracked: r.qty != null,
-    updatedAt: r.updatedAt,
-  });
+  const ekler = [aramaKosulu, s.durum ? durumKosulu(s.durum, s.esik) : undefined].filter((k): k is SQL => k !== undefined);
+  return ekler.length ? and(temel, ...ekler) : temel;
+}
+
+/**
+ * Bakiye listesi: satışta olan ya da hareketi olan ürünler (hizmet hariç), ada göre. Arama: tam barkod ya da stok kodu
+ * eşleşmesi önce (okuyucu barkodu yazıp Enter'a basar), sonra ad, kısa ad, barkod ve stok kodunda geçen. Hiç hareketi
+ * olmayan ürünün bakiyesi 0'dır (`hareketli: false`). Durum (`biten`, `eksi`, `az`; shared/stok-listesi.ts) listeyi ve
+ * toplamı süzer, aramayla birlikte de; sıra aynı. Okuyucunun tam kodu (`tam`) durumdan bağımsızdır: okutulan ürün
+ * süzgeçte olmasa da geçmişi açılır
+ */
+export function stokListesi(t: Tx | DB, opts: StokSuzgeci & { sayfa?: number }): { satirlar: StokBakiyeDTO[]; toplam: number; tam: StokBakiyeDTO | null; sayfa: number; sayfaBoyu: number } {
+  const P = schema.products;
+  const B = schema.stockBalances;
+  const ara = opts.ara?.trim() ?? '';
+  const sayfa = Math.max(0, opts.sayfa ?? 0);
+  const temel = stokluKosul();
+  const kosul = listeKosulu(temel, opts);
   // Okuyucunun yazdığı tam kod: tek ürün (barkod ya da stok kodu; büyük harf duyarsız)
   let tam: StokBakiyeDTO | null = null;
   if (ara) {
     const r = t
-      .select(alanlar)
+      .select(bakiyeAlanlari())
       .from(P)
       .leftJoin(B, eq(B.productId, P.id))
       .where(and(temel, or(eq(P.barcode, ara), sql`upper(coalesce(${P.sku}, '')) = ${ara.toLocaleUpperCase('en')}`)))
       .orderBy(P.name)
       .limit(1)
       .get();
-    if (r) tam = dto(r);
+    if (r) tam = bakiyeDTO(r);
   }
   const toplam = t.select({ n: sql<number>`count(*)` }).from(P).leftJoin(B, eq(B.productId, P.id)).where(kosul).get()?.n ?? 0;
   const satirlar = t
-    .select(alanlar)
+    .select(bakiyeAlanlari())
     .from(P)
     .leftJoin(B, eq(B.productId, P.id))
     .where(kosul)
@@ -439,8 +476,26 @@ export function stokListesi(t: Tx | DB, opts: { ara?: string; sayfa?: number }):
     .limit(STOK_SAYFA)
     .offset(sayfa * STOK_SAYFA)
     .all()
-    .map(dto);
+    .map(bakiyeDTO);
   return { satirlar, toplam: Number(toplam), tam, sayfa, sayfaBoyu: STOK_SAYFA };
+}
+
+/**
+ * Stok dökümü (CSV, GET /api/stock/export.csv): listenin süzgeci ve sırasıyla bütün satırlar, sayfasız; en çok `enCok`
+ * satır okunur (uç bir fazlasını ister: sınır aşıldıysa dosya kesilmez, açık hata döner)
+ */
+export function stokDokumu(t: Tx | DB, s: StokSuzgeci, enCok: number): StokBakiyeDTO[] {
+  const P = schema.products;
+  const B = schema.stockBalances;
+  return t
+    .select(bakiyeAlanlari())
+    .from(P)
+    .leftJoin(B, eq(B.productId, P.id))
+    .where(listeKosulu(stokluKosul(), s))
+    .orderBy(sql`lower(${P.name})`, P.id)
+    .limit(enCok)
+    .all()
+    .map(bakiyeDTO);
 }
 
 /**

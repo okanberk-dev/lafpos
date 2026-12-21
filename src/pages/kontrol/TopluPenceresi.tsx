@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Store } from 'lucide-react';
 import { type FormEvent, useId, useMemo, useRef, useState } from 'react';
+import { cevir, type Dil, VARSAYILAN_DIL } from '@shared/dil';
 import type { UrunDuzenle } from '@shared/kontrol';
 import { birimAdimi, type ParaBicimi, paraAdi, paraAyari } from '@shared/money';
 import {
@@ -31,6 +32,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
 import { ApiError, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { fiyatYaz, kontrolAnahtari } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
 import { FormHatasi, NOT } from './ortak';
@@ -83,11 +85,11 @@ const yerelDeger = (iso: string) => new Date(Date.parse(iso) + 3 * 3_600_000).to
  * Yuvarlama seçenekleri şubenin parasıyla (KP-11/4): Türk lirasında bugünkü "Tam lira", "5 ₺", "Kuruşlu"; tam şilinde
  * "Tam şilin", "KES 5" (kuruşlu yuvarlama yok: kasa ve panel kesirli şilini almaz)
  */
-export function yuvarlamaSecenekleri(para: ParaBicimi): { value: string; label: string }[] {
+export function yuvarlamaSecenekleri(para: ParaBicimi, dil: Dil = VARSAYILAN_DIL): { value: string; label: string }[] {
   return [
-    { value: '100', label: `Tam ${paraAdi('tr', para).ana}` },
+    { value: '100', label: cevir(dil, 'kontrol.toplu.tam', { ana: paraAdi(dil, para).ana }) },
     { value: '500', label: fiyatMetni({ priceMinor: 500, priceMinorL: null }, para) },
-    ...(birimAdimi(para.kesir) === 1 ? [{ value: '1', label: 'Kuruşlu' }] : []),
+    ...(birimAdimi(para.kesir) === 1 ? [{ value: '1', label: cevir(dil, 'kontrol.toplu.kurusLu') }] : []),
   ];
 }
 
@@ -135,6 +137,8 @@ export function TopluPenceresi({
 }) {
   const qc = useQueryClient();
   const formId = useId();
+  const t = useT();
+  const dil = useDilDegeri();
   // Seçili şubenin parası (pencere yalnız seçili şubenin listesinden açılır)
   const para = paraAyari();
   const [yuzde, setYuzde] = useState('');
@@ -150,10 +154,10 @@ export function TopluPenceresi({
   const kimlikler = useRef(new Map<string, { ozet: string; id: string }>());
 
   const y = yuzdeOku(yuzde);
-  const yuzdeHatasi = yuzde.trim() && (y == null || y === 0 || y < TOPLU_YUZDE_EN_AZ || y > TOPLU_YUZDE_EN_COK) ? `Yüzdeyi ${TOPLU_YUZDE_EN_AZ} ile +${TOPLU_YUZDE_EN_COK} arasında yazın (ör. 10 ya da -5)` : null;
+  const yuzdeHatasi = yuzde.trim() && (y == null || y === 0 || y < TOPLU_YUZDE_EN_AZ || y > TOPLU_YUZDE_EN_COK) ? t('kontrol.toplu.yuzdeAraligi', { enAz: TOPLU_YUZDE_EN_AZ, enCok: TOPLU_YUZDE_EN_COK }) : null;
   const zamanli = gec !== 'hemen';
   const effectiveFrom = !zamanli || !menu ? null : gec === 'yarin' ? menu.yarin0500 : yerelAndan(an);
-  const gecerlilikMetni = !effectiveFrom ? 'Hemen' : gec === 'yarin' ? (menu?.yarin0500Etiket ?? 'Yarın 05:00') : `${anMetni(effectiveFrom)} itibarıyla`;
+  const gecerlilikMetni = !effectiveFrom ? t('kontrol.fp.hemen') : gec === 'yarin' ? (menu?.yarin0500Etiket ?? t('kontrol.toplu.yarin')) : t('kontrol.fp.itibariyla', { an: anMetni(effectiveFrom, dil) });
   const ikiSecenek = takipciBilinir(menu);
   const tuzlaSiteli = !!menu?.home && urunler.some((u) => u.kalem?.siteMenuId);
 
@@ -164,11 +168,13 @@ export function TopluPenceresi({
       const tek = u.fiyatL == null || (u.kalem ? u.kalem.tekBoy : false);
       // Panel kaleminde önceki fiyat panelin şimdiki fiyatıdır (yazım onun üzerinden), kasada açılmışta kasanınki
       const onceki = u.kalem ? { m: u.kalem.fiyat.priceMinor, l: tek ? null : u.kalem.fiyat.priceMinorL || null } : { m: u.fiyat, l: u.fiyatL };
-      const bek = u.kalem ? topluBekleyen(u.kalem.bekleyen, effectiveFrom, Date.now(), para) : { engel: null, not: null };
-      const engel = u.engel ?? (zamanli && (!panelde || u.kalem?.zamanli !== true) ? (typeof u.kalem?.zamanli === 'string' ? u.kalem.zamanli : 'Bu ürünün fiyatı yalnız hemen değişir') : bek.engel);
-      return topluSatiri({ urun: u.id, ad: u.ad, yol: panelde ? 'panel' : 'kasa', onceki, yuzde: y, adim, engel, not: bek.not });
+      const bek = u.kalem ? topluBekleyen(u.kalem.bekleyen, effectiveFrom, Date.now(), para, dil) : { engel: null, not: null };
+      const engel = u.engel ?? (zamanli && (!panelde || u.kalem?.zamanli !== true) ? (typeof u.kalem?.zamanli === 'string' ? u.kalem.zamanli : t('kontrol.toplu.yalnizHemen')) : bek.engel);
+      return topluSatiri({ urun: u.id, ad: u.ad, yol: panelde ? 'panel' : 'kasa', onceki, yuzde: y, adim, engel, not: bek.not, dil });
     });
-  }, [urunler, y, yuzdeHatasi, adim, zamanli, effectiveFrom, para]);
+    // t, dil ile aynı değişir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urunler, y, yuzdeHatasi, adim, zamanli, effectiveFrom, para, dil]);
   const yazilacak = satirlar.filter((s) => !s.engel && s.yeni);
   const atlanan = satirlar.filter((s) => s.engel);
   const tehlike = yazilacak.filter((s) => s.degisim?.seviye === 'tehlike');
@@ -189,12 +195,12 @@ export function TopluPenceresi({
     if (s.yol === 'kasa') {
       // Önizlemeden sonra kasada değişen ya da kuyrukta düzenlemesi bekleyen ürünün üzerine yazılmaz
       const taze = yerel?.fiyatlar.get(u.id);
-      if (!yerel || !taze) return { urun: u.id, ad: u.ad, ok: false, metin: 'Kasanın güncel fiyatı okunamadı: yazılmadı, yeniden deneyin' };
-      if (yerel.bekleyen.has(u.id)) return { urun: u.id, ad: u.ad, ok: false, metin: 'Kasada bekleyen bir düzenlemesi var: yazılmadı, sonuçlanınca yeniden deneyin' };
-      if (taze.fiyat !== u.fiyat || (taze.fiyatL ?? null) !== (u.fiyatL ?? null)) return { urun: u.id, ad: u.ad, ok: false, metin: 'Kasada bu arada değişti: yazılmadı, ürünün penceresinden bakın' };
+      if (!yerel || !taze) return { urun: u.id, ad: u.ad, ok: false, metin: t('kontrol.toplu.okunamadiKasa') };
+      if (yerel.bekleyen.has(u.id)) return { urun: u.id, ad: u.ad, ok: false, metin: t('kontrol.toplu.kasadaBekleyen') };
+      if (taze.fiyat !== u.fiyat || (taze.fiyatL ?? null) !== (u.fiyatL ?? null)) return { urun: u.id, ad: u.ad, ok: false, metin: t('kontrol.toplu.kasadaDegisti') };
       const veri: UrunDuzenle = { id: u.id, fiyat: yeni.m, ...(u.fiyatL != null && yeni.l != null ? { fiyatL: yeni.l } : {}) };
       await gonder(veri, u.ad);
-      return { urun: u.id, ad: u.ad, ok: true, metin: 'Kasaya gönderildi' };
+      return { urun: u.id, ad: u.ad, ok: true, metin: t('kontrol.toplu.gonderildi') };
     }
     const k = u.kalem!;
     const tek = k.tekBoy || u.fiyatL == null;
@@ -226,7 +232,7 @@ export function TopluPenceresi({
     const yerel = liste.some((s) => s.yol === 'kasa') ? await tazeYerel().catch(() => null) : null;
     for (const s of liste) {
       if (durdu) {
-        out.push({ urun: s.urun, ad: s.ad, ok: false, metin: 'Yazılmadı: saatlik fiyat sınırı doldu, biraz sonra yeniden deneyin' });
+        out.push({ urun: s.urun, ad: s.ad, ok: false, metin: t('kontrol.toplu.sinirDoldu') });
         continue;
       }
       try {
@@ -236,10 +242,10 @@ export function TopluPenceresi({
         if (kod === 'rate_limited') durdu = true;
         const metin =
           kod === 'stale'
-            ? 'Panelde bu arada değişti: yazılmadı, ürünün penceresinden bakın'
+            ? t('kontrol.toplu.panelDegisti')
             : kod === 'taban_etkiler'
-              ? 'Öteki şubeyi de etkiliyor: yazılmadı, ürünün penceresinden değiştirin'
-              : errorMessage(e);
+              ? t('kontrol.toplu.otekiEtkiliyor')
+              : errorMessage(e, dil);
         out.push({ urun: s.urun, ad: s.ad, ok: false, metin });
       }
       setIlerleme(out.length);
@@ -250,25 +256,25 @@ export function TopluPenceresi({
     void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
     void qc.invalidateQueries({ queryKey: ['bootstrap'] });
     const ok = out.filter((x) => x.ok).length;
-    if (ok === out.length) toast.ok(`${ok} ürünün fiyatı yazıldı`);
-    else toast.warn(`${ok} ürün yazıldı, ${out.length - ok} ürün yazılamadı`);
+    if (ok === out.length) toast.ok(t('kontrol.toplu.hepsiYazildi', { n: ok }));
+    else toast.warn(t('kontrol.toplu.kismen', { ok, hata: out.length - ok }));
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (bekle) return;
-    if (!sahip) return setHata('Toplu fiyat değişikliğini yalnız sahip onaylar');
-    if (y == null || yuzdeHatasi) return setHata(yuzdeHatasi ?? 'Yüzdeyi yazın (ör. 10 ya da -5)');
-    if (zamanli && (!effectiveFrom || Date.parse(effectiveFrom) < Date.now() - 5 * 60_000)) return setHata('Geçerlilik anını seçin (geçmiş olamaz)');
-    if (!yazilacak.length) return setHata('Değişecek ürün yok');
+    if (!sahip) return setHata(t('kontrol.toplu.yalnizSahip'));
+    if (y == null || yuzdeHatasi) return setHata(yuzdeHatasi ?? t('kontrol.toplu.yuzdeYazin'));
+    if (zamanli && (!effectiveFrom || Date.parse(effectiveFrom) < Date.now() - 5 * 60_000)) return setHata(t('kontrol.fp.anSecin'));
+    if (!yazilacak.length) return setHata(t('kontrol.toplu.degisecekYok'));
     setHata(null);
     // Önizlemenin (bu çizimin) ürünleri, anı ve seçimi: onaydan sonra okuma yenilense de gönderilen bunlar
     const anlik: Onay = { satirlar: yazilacak, urunler: new Map(urunler.map((u) => [u.id, u])), effectiveFrom, takipci: takipci === 'birlikte' && sahip ? 'birlikte' : 'sabitle' };
-    const ozet = `${subeAdi} · ${yazilacak.length} ürün ${oranMetni(y / 100)} · ${gecerlilikMetni}`;
+    const ozet = t('kontrol.toplu.ozet', { sube: subeAdi, n: yazilacak.length, oran: oranMetni(y / 100), gecerlilik: gecerlilikMetni });
     const ok = await confirmDialog({
-      title: tehlike.length ? 'Fiyatlar çok değişiyor' : 'Toplu fiyat değişikliği',
-      body: `${ozet}.${tehlike.length ? ` ${tehlike.length} üründe değişim yarıdan büyük ya da iki katını aşıyor: yazım hatası olmadığından emin olun.` : ''}${notlu.length ? ` ${notlu.length} üründe bekleyen fiyat var: anı gelince yeni fiyatın yerine geçer.` : ''}${atlanan.length ? ` ${atlanan.length} ürün değişmeyecek.` : ''} Açık adisyondaki ürünler eski fiyatıyla kalır`,
-      confirmLabel: `${yazilacak.length} ürünü değiştir`,
+      title: tehlike.length ? t('kontrol.toplu.cokDegisiyor') : t('kontrol.toplu.baslik'),
+      body: `${ozet}.${tehlike.length ? t('kontrol.toplu.onayTehlike', { n: tehlike.length }) : ''}${notlu.length ? t('kontrol.toplu.onayNotlu', { n: notlu.length }) : ''}${atlanan.length ? t('kontrol.toplu.onayAtlanan', { n: atlanan.length }) : ''}${t('kontrol.toplu.onaySon')}`,
+      confirmLabel: t('kontrol.toplu.degistir', { n: yazilacak.length }),
       tone: tehlike.length ? 'danger' : 'primary',
     });
     if (!ok) return;
@@ -292,77 +298,77 @@ export function TopluPenceresi({
     <div className="flex justify-end gap-2">
       {basarisiz > 0 && (
         <Button onClick={yeniden} loading={bekle} wrap>
-          Yazılamayanları yeniden dene
+          {t('kontrol.toplu.yenidenDene')}
         </Button>
       )}
       <Button variant="primary" onClick={onClose} disabled={bekle}>
-        Kapat
+        {t('kontrol.toplu.kapat')}
       </Button>
     </div>
   ) : (
     <div className="flex justify-end gap-2">
       <Button onClick={onClose} disabled={bekle}>
-        Vazgeç
+        {t('ui.vazgec')}
       </Button>
       <Button type="submit" form={formId} variant="primary" loading={bekle} disabled={!sahip || !yazilacak.length} wrap className="max-sm:flex-1">
-        {yazilacak.length ? `${yazilacak.length} ürünü değiştir` : 'Değiştir'}
+        {yazilacak.length ? t('kontrol.toplu.degistir', { n: yazilacak.length }) : t('kontrol.toplu.degistirKisa')}
       </Button>
     </div>
   );
 
   return (
-    <Modal open onClose={bekle ? () => {} : onClose} title="Toplu fiyat değişikliği" subtitle={`${urunler.length} ürün seçili · ${subeAdi} şubesi`} footer={footer}>
+    <Modal open onClose={bekle ? () => {} : onClose} title={t('kontrol.toplu.baslik')} subtitle={t('kontrol.toplu.altBaslik', { n: urunler.length, sube: subeAdi })} footer={footer}>
       <form id={formId} onSubmit={(e) => void submit(e)} noValidate className="px-5 py-4 sm:px-6">
         <p className="flex items-center gap-2 text-sm font-semibold text-ink">
           <Store aria-hidden="true" className="size-4 text-muted" />
-          {subeAdi} şubesinin fiyatları
+          {t('kontrol.toplu.subeninFiyatlari', { sube: subeAdi })}
         </p>
-        <p className={cn('mt-0.5', NOT)}>Yalnız bu şube değişir. Panelden gelen ürünler Asil yönetim paneline, kasada açılmış ürünler kasaya komutla gider</p>
+        <p className={cn('mt-0.5', NOT)}>{t('kontrol.toplu.yalnizBuSube')}</p>
         {!sahip && (
           <Notice tone="info" className="mt-3">
-            Toplu fiyat değişikliğini yalnız sahip onaylar; önizlemeye bakabilirsiniz
+            {t('kontrol.toplu.sahipOnizleme')}
           </Notice>
         )}
         {!sonuclar && (
           <>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <Field label="Değişim (%)" required error={yuzdeHatasi}>
-                <Input value={yuzde} onChange={(e) => setYuzde(e.target.value)} inputMode="decimal" placeholder="10 ya da -5"/>
+              <Field label={t('kontrol.toplu.degisim')} required error={yuzdeHatasi}>
+                <Input value={yuzde} onChange={(e) => setYuzde(e.target.value)} inputMode="decimal" placeholder={t('kontrol.toplu.degisimOrnek')}/>
               </Field>
               <fieldset>
-                <legend className="mb-1.5 text-[13px] font-semibold text-ink">Yuvarlama</legend>
+                <legend className="mb-1.5 text-[13px] font-semibold text-ink">{t('kontrol.toplu.yuvarlama')}</legend>
                 <Segmented<string>
-                  label="Yuvarlama"
+                  label={t('kontrol.toplu.yuvarlama')}
                   value={String(adim)}
                   onChange={(v) => setAdim(Number(v) as TopluAdim)}
-                  options={yuvarlamaSecenekleri(para)}
+                  options={yuvarlamaSecenekleri(para, dil)}
                   wrap
                 />
               </fieldset>
             </div>
             <fieldset className="mt-4">
-              <legend className="mb-1.5 text-sm font-medium text-ink">Geçerlilik</legend>
+              <legend className="mb-1.5 text-sm font-medium text-ink">{t('kontrol.fp.gecerlilik')}</legend>
               <Segmented<Gecerlilik>
-                label="Geçerlilik"
+                label={t('kontrol.fp.gecerlilik')}
                 value={zamanSecilir ? gec : 'hemen'}
                 onChange={setGec}
                 options={
                   zamanSecilir && menu
                     ? [
-                        { value: 'hemen', label: 'Hemen' },
+                        { value: 'hemen', label: t('kontrol.fp.hemen') },
                         { value: 'yarin', label: menu.yarin0500Etiket },
-                        { value: 'baska', label: 'Başka an' },
+                        { value: 'baska', label: t('kontrol.fp.baskaAn') },
                       ]
-                    : [{ value: 'hemen', label: 'Hemen' }]
+                    : [{ value: 'hemen', label: t('kontrol.fp.hemen') }]
                 }
                 wrap
               />
               {zamanSecilir && gec === 'baska' && (
-                <Field label="An (İstanbul saati)" className="mt-3">
+                <Field label={t('kontrol.fp.an')} className="mt-3">
                   <Input type="datetime-local" value={an} onChange={(e) => setAn(e.target.value)} />
                 </Field>
               )}
-              {zamanli && <p className={cn('mt-1.5', NOT)}>Kasada açılmış ürünler ve zamanlı fiyatı olmayanlar yalnız hemen değişir: önizlemede atlanır</p>}
+              {zamanli && <p className={cn('mt-1.5', NOT)}>{t('kontrol.toplu.zamanliAtlanir')}</p>}
             </fieldset>
             {tuzlaSiteli && ikiSecenek && (
               <fieldset className="mt-4 rounded-2xl border border-[var(--admin-border)] px-4 py-3">
@@ -386,9 +392,10 @@ export function TopluPenceresi({
 
         {/* Önizleme ya da sonuç */}
         {sonuclar ? (
-          <section className="mt-4" aria-label="Sonuç">
+          <section className="mt-4" aria-label={t('kontrol.toplu.sonuc')}>
             <p className="text-sm font-semibold text-ink" role="status">
-              {sonuclar.length - basarisiz} ürün yazıldı{basarisiz ? `, ${basarisiz} ürün yazılamadı` : ''}
+              {t('kontrol.toplu.yazildi', { n: sonuclar.length - basarisiz })}
+              {basarisiz ? t('kontrol.toplu.yazilamadi', { n: basarisiz }) : ''}
             </p>
             <ul className="mt-2 divide-y divide-[var(--admin-divider)] rounded-2xl border border-[var(--admin-border)]">
               {sonuclar.map((x) => (
@@ -400,18 +407,19 @@ export function TopluPenceresi({
             </ul>
           </section>
         ) : satirlar.length > 0 ? (
-          <section className="mt-4" aria-label="Önizleme">
+          <section className="mt-4" aria-label={t('kontrol.toplu.onizleme')}>
             <p className="tabular text-sm font-semibold text-ink" aria-live="polite">
-              {yazilacak.length} ürün değişecek{atlanan.length ? `, ${atlanan.length} ürün atlanacak` : ''} · {gecerlilikMetni}
+              {t('kontrol.toplu.degisecek', { n: yazilacak.length })}
+              {atlanan.length ? t('kontrol.toplu.atlanacak', { n: atlanan.length }) : ''} · {gecerlilikMetni}
             </p>
             {(tehlike.length > 0 || uyari.length > 0) && (
               <Notice tone={tehlike.length ? 'danger' : 'warn'} className="mt-2">
-                {tehlike.length ? `${tehlike.length} üründe fiyat yarıdan fazla ya da iki katından çok değişiyor: göndermeden önce onay istenir` : `${uyari.length} üründe fiyat %25'ten fazla değişiyor`}
+                {tehlike.length ? t('kontrol.toplu.tehlikeNotu', { n: tehlike.length }) : t('kontrol.toplu.uyariNotu', { n: uyari.length })}
               </Notice>
             )}
             {notlu.length > 0 && (
               <Notice tone="warn" className="mt-2">
-                {notlu.length} üründe panelde bekleyen fiyat var: anı gelince bu değişikliğin yerine geçer (satırın altında). İstemiyorsanız önce ürünün penceresinden iptal edin
+                {t('kontrol.toplu.notluNotu', { n: notlu.length })}
               </Notice>
             )}
             <ul className="mt-2 max-h-72 divide-y divide-[var(--admin-divider)] overflow-y-auto rounded-2xl border border-[var(--admin-border)]">
@@ -436,15 +444,15 @@ export function TopluPenceresi({
             </ul>
           </section>
         ) : (
-          <p className={cn('mt-4', NOT)}>Yüzdeyi yazınca her ürünün yeni fiyatı burada görünür; göndermeden önce bakın</p>
+          <p className={cn('mt-4', NOT)}>{t('kontrol.toplu.bosOnizleme')}</p>
         )}
         {bekle && (
           <p className="tabular mt-3 text-sm text-ink" role="status">
-            {ilerleme} / {yazilacak.length} yazılıyor…
+            {t('kontrol.toplu.yaziliyor', { i: ilerleme, n: yazilacak.length })}
           </p>
         )}
         <p className={cn('mt-4', NOT)}>
-          Bir seferde en çok {TOPLU_EN_COK} ürün; saatte en çok {FIYAT_SAATLIK_EN_COK} fiyat yazımı. Her ürün Geçmiş’e ayrı satır olarak düşer
+          {t('kontrol.toplu.not', { n: TOPLU_EN_COK, saatlik: FIYAT_SAATLIK_EN_COK })}
         </p>
         <FormHatasi hata={hata} />
       </form>

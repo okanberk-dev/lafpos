@@ -1,19 +1,27 @@
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
+import { cevir, type DilAnahtari } from '@shared/dil';
+import { fisDili } from '@shared/profil';
+import { csvBicimi, type CsvValue, TR_CSV, toCsv } from '@shared/report-csv';
 import { STOK_OLAY_ADET_EN_COK, STOK_OLAY_KOD_EN_COK } from '@shared/stok-belgesi';
+import { STOK_CSV_SATIR, STOK_DURUMLARI, STOK_ESIK_EN_AZ, STOK_ESIK_EN_COK, STOK_ESIK_VARSAYILAN } from '@shared/stok-listesi';
+import { istanbulParts } from '@shared/time';
+import { subeParasi } from '@shared/uzaktan-sube';
 import { db } from '../db/client';
 import { type AppEnv, requirePermission } from '../lib/auth';
-import { body, notFound, query } from '../lib/http';
+import { body, HttpError, ileti, notFound, query } from '../lib/http';
+import { kasaProfili } from '../lib/profil';
 import { profilEkKapisi } from '../lib/profil-kapisi';
-import { stokHareketleri, stokListesi } from '../services/stok';
+import { stokDokumu, stokHareketleri, stokListesi } from '../services/stok';
 import { malKabulDurumu, malKabulGeriAl, malKabulOkut, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeleriElleAl } from '../sync/stok-belgesi';
 
 /**
- * Mağaza kasasının stok defteri, salt okunur (KP-16a; Yönetim › Stok, server/services/stok.ts). İkisi de önce mağaza
+ * Mağaza kasasının stok defteri, salt okunur (KP-16a; Yönetim › Stok, server/services/stok.ts). Hepsi önce mağaza
  * kapısı (profil `perakende` ve `stok` özelliği; kafe kasasında 403 `profil_kapali`, hiçbir şey okunmaz), sonra `stok.yonet`
- * (patron ve müdür). Bakiye ve geçmiş kasa içidir; "Panelden gelen belgeler" (KP-16b) panelin stok belgelerinin durumu:
- * ekran açılınca liste en sık 60 sn'de bir arka planda çekilir, "Panelden belgeleri al" en sık 30 sn'de bir. Panelde açık
- * mal kabule kasadan okutma (KP-55a): okutmalar olay olarak giden kutusundan panelin aynı belgesine gider
+ * (patron ve müdür). Liste ve CSV'si biten, eksi ve az kalan süzgeçleriyle (shared/stok-listesi.ts). Bakiye ve geçmiş kasa
+ * içidir; "Panelden gelen belgeler" (KP-16b) panelin stok belgelerinin durumu: ekran açılınca liste en sık 60 sn'de bir arka
+ * planda çekilir, "Panelden belgeleri al" en sık 30 sn'de bir. Panelde açık mal kabule kasadan okutma (KP-55a): okutmalar
+ * olay olarak giden kutusundan panelin aynı belgesine gider
  */
 export const stokRoutes = new Hono<AppEnv>();
 
@@ -23,10 +31,50 @@ stokRoutes.use('*', async (c, next) => {
   return next();
 });
 
-/** Bakiye listesi: `q` ad, kısa ad, barkod ya da stok kodunda geçen; okuyucunun yazdığı tam barkod `tam`'da tek ürün */
+/**
+ * Listenin ve CSV'nin süzgeci: `q` ad, kısa ad, barkod ya da stok kodunda geçen; `durum` biten, eksi ya da az kalan
+ * (shared/stok-listesi.ts); `esik` az kalanın sınırı (tam sayı, 1 … 999; verilmezse 3, öbür durumlarda bakılmaz)
+ */
+const SUZGEC = {
+  q: z.string().max(80).optional(),
+  durum: z.enum(STOK_DURUMLARI).optional(),
+  esik: z.coerce.number().int().min(STOK_ESIK_EN_AZ).max(STOK_ESIK_EN_COK).optional(),
+};
+
+/**
+ * Bakiye listesi: süzgeç (`q`, `durum`, `esik`) ve 50'lik sayfa; okuyucunun yazdığı tam barkod `tam`'da tek ürün (durumdan
+ * bağımsız). Süzgeçsiz yanıt önceki sürümle bayt bayt aynı
+ */
 stokRoutes.get('/', (c) => {
-  const q = query(c, z.object({ q: z.string().max(80).optional(), sayfa: z.coerce.number().int().min(0).max(10_000).default(0) }));
-  return c.json(stokListesi(db, { ara: q.q, sayfa: q.sayfa }));
+  const q = query(c, z.object({ ...SUZGEC, sayfa: z.coerce.number().int().min(0).max(10_000).default(0) }));
+  return c.json(stokListesi(db, { ara: q.q, sayfa: q.sayfa, durum: q.durum, esik: q.esik }));
+});
+
+/**
+ * Stok listesinin CSV'si (Yönetim › Stok › CSV indir): ekrandaki süzgeçle (`q`, `durum`, `esik`) bütün ürünler, adla sıralı.
+ * Sütunlar ürün, barkod, stok kodu, kalan, son hareket; maliyet, fiyat ve değer yok. Başlık şubenin dilinde; biçim şubenin:
+ * ana para birimli şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20"
+ * (shared/report-csv.ts; formül koruması ikisinde de). Hiç hareketi olmayan ürünün kalanı 0, son hareketi boş. Satır en
+ * çok STOK_CSV_SATIR: aşılınca dosya kesilmez, 422 ile söylenir. Kapı listeyle aynı (mağaza kapısı ve `stok.yonet`)
+ */
+stokRoutes.get('/export.csv', (c) => {
+  const q = query(c, z.object(SUZGEC));
+  const satirlar = stokDokumu(db, { ara: q.q, durum: q.durum, esik: q.esik }, STOK_CSV_SATIR + 1);
+  if (satirlar.length > STOK_CSV_SATIR) throw new HttpError(422, ileti('hata.stock_too_many_rows'), 'stock_too_many_rows');
+  const profil = kasaProfili();
+  const para = subeParasi(profil);
+  const bicim = para ? csvBicimi(para.kesir) : TR_CSV;
+  const dil = fisDili(profil);
+  const b = (k: DilAnahtari) => cevir(dil, k);
+  const tablo: CsvValue[][] = [
+    [b('stok.csv.urun'), b('stok.csv.barkod'), b('stok.csv.stokKodu'), b('stok.csv.kalan'), b('stok.csv.sonHareket')],
+    ...satirlar.map((s) => [s.name, s.barcode ?? '', s.sku ?? '', s.qty, s.tracked && s.updatedAt != null ? bicim.tarih(s.updatedAt) : '']),
+  ];
+  // Dosya adı şubenin dilinde ve ASCII: "asilpos-stok-az-kalan-3-2026-12-21.csv", "asilpos-stock-low-stock-3-2026-12-21.csv"
+  const durum = q.durum ? `-${b(`stok.csv.dosyaDurum.${q.durum}`)}${q.durum === 'az' ? `-${q.esik ?? STOK_ESIK_VARSAYILAN}` : ''}` : '';
+  c.header('content-type', 'text/csv; charset=utf-8');
+  c.header('content-disposition', `attachment; filename="asilpos-${b('stok.csv.dosya')}${durum}-${istanbulParts(Date.now()).date}.csv"`);
+  return c.body(toCsv(tablo, bicim));
 });
 
 /** Panelden gelen belgeler: son çekim, hata, uygulanan ve bekleyen belgeler. `ekran=1`: ekran açıldı (liste en sık 60 sn) */

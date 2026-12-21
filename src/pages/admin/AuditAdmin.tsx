@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -10,6 +10,7 @@ import {
   Clock,
   Coffee,
   CreditCard,
+  Download,
   Globe,
   Info,
   KeyRound,
@@ -30,13 +31,18 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { tl } from '@shared/money';
-import { addDays, fmtDateLong, fmtTime, istanbulParts } from '@shared/time';
-import { settingLabel } from '@shared/settings-labels';
-import { Badge, Card, CARD, EmptyState, PageHeader, SearchField, StatusTabs, Timeline, type TimelineItem } from '@/components/admin/ui';
+import { addDays, fmtDateLong, fmtTime, isCalendarDate, istanbulParts } from '@shared/time';
+import { ayarIletisi } from '@shared/settings-labels';
+import { DENETIM_CSV_GUN, denetimCsvAraligi } from '@shared/report-csv';
+import { Badge, Card, CARD, EmptyState, PageHeader, SearchField, Segmented, StatusTabs, Timeline, type TimelineItem } from '@/components/admin/ui';
+import { Field, Input, Select } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
-import { get } from '@/lib/api';
-import { cevir } from '@shared/dil';
+import { ApiError, errorMessage, get, getToken } from '@/lib/api';
+import { PERIOD_LABELS, type PeriodKey, periodLabel, periodRange } from '@/lib/period';
+import { kisaGun } from '@/lib/rapor-bicim';
+import { toast } from '@/lib/toast';
+import { cevir, doldur } from '@shared/dil';
 import { type Dil, type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { fold } from '@/lib/shell';
 
@@ -257,41 +263,66 @@ function actionLabel(a: Pick<AuditRow, 'action' | 'data'>, dil: Dil): string | n
 }
 
 /**
- * Ayar kaydının iletisi: "Patron ayarları değiştirdi: <adlar>". Adlar tek listeden (`@shared/settings-labels`; sunucu
- * iletiyi de onunla yazar): yeni kayıtlar Türkçe adla gelir ve olduğu gibi kalır; kod adıyla yazılmış eski kayıtlar
- * ("businessName, receiptFooter"; Kaydet her alanı gönderiyordu: 35 ad) Türkçe adına çevrilir, listede olmayan ad
- * olduğu gibi kalır
+ * Ayar kaydının iletisi Türkçe alan adlarıyla (`@shared/settings-labels` `ayarIletisi`; sunucu iletiyi de o listeyle yazar,
+ * CSV aynı kuralla okur); dörtten uzun liste kısalır, tamamı (`full`) ipucunda ve aramada
  */
-const SETTINGS_MARK = ' ayarları değiştirdi: ';
-
-/** Ayar kaydının iletisi Türkçe alan adlarıyla; dörtten uzun liste kısalır, tamamı (`full`) ipucunda ve aramada */
 function settingsText(a: AuditRow): { text: string; full: string } | null {
   if (a.action !== 'settings.update') return null;
-  const at = a.message.indexOf(SETTINGS_MARK);
-  if (at < 0) return null;
+  const p = ayarIletisi(a.message);
+  if (!p) return null;
   // "Patron ayarları değiştirdi"
-  const head = a.message.slice(0, at + SETTINGS_MARK.length - 2);
-  const names = a.message
-    .slice(at + SETTINGS_MARK.length)
-    .split(', ')
-    .filter(Boolean)
-    .map(settingLabel);
+  const { bas: head, adlar: names } = p;
   if (!names.length) return { text: head, full: head };
   const full = `${head}: ${names.join(', ')}`;
   return { full, text: names.length > 4 ? `${head}: ${names.slice(0, 3).join(', ')} ve ${names.length - 3} ayar daha` : full };
 }
 
+/** Dönem: "Son kayıtlar" (tarihsiz, bugünkü görünüm) ya da Raporlar'ın dönemleri (gün, hafta, ay, tarih seçimi) */
+type Donem = 'son' | PeriodKey;
+const DONEMLER: Donem[] = ['son', ...(Object.keys(PERIOD_LABELS) as PeriodKey[])];
+
+/** Bir istekte gelen kayıt: sayfa dolarsa "Daha eski kayıtlar" bir sonrakini (imleçle) getirir */
+const SAYFA = 300;
+
+/** Takvim gününün İstanbul'daki başlangıcı (ms): ekrandaki gün başlıklarıyla aynı gün (İstanbul = UTC+3, yaz saati yok) */
+const gunBasi = (date: string) => Date.parse(`${date}T00:00:00+03:00`);
+
+/** Sayfanın son kaydından imleç (`<zaman>-<kimlik>`): sunucu bundan eskileri verir, aynı andaki kayıtlar atlanmaz */
+const imlec = (a: Pick<AuditRow, 'at' | 'id'>) => `${a.at}-${a.id}`;
+
 /**
  * Denetim kaydı: Innex zaman çizelgesi (§1.5 "Zaman çizelgesi"), önem derecesine göre sayılı sekmeler. Ekran ekranın
- * dilinde (KS37; sözlükte `denetim.`); kaydın iletisi sunucunun yazdığı veri (Türkçe), olduğu gibi
+ * dilinde (KS37; sözlükte `denetim.`); kaydın iletisi sunucunun yazdığı veri (Türkçe), olduğu gibi. Açılışta son 300 kayıt
+ * (bugünkü görünüm); dönem seçilince o günlerin kayıtları (takvim günü, Raporlar'ın dönem seçimiyle). "Daha eski kayıtlar"
+ * sonraki 300'ü imleçle ekler; arama ve önem sekmeleri yüklenen kayıtlarda çalışır. CSV seçili dönemin (son kayıtlarda
+ * yüklenenlerin) bütün kayıtlarını seçili önemle indirir (GET /admin/audit.csv)
  */
 export default function AuditAdmin() {
   const t = useT();
   const dil = useDilDegeri();
   const [severity, setSeverity] = useState<'tum' | 'uyari' | 'alarm'>('tum');
   const [q, setQ] = useState('');
-  const data = useQuery({ queryKey: ['admin', 'audit'], queryFn: () => get<AuditRow[]>('/admin/audit?severity=tum&limit=300') });
-  const all = useMemo(() => data.data ?? [], [data.data]);
+  const today = istanbulParts(Date.now()).date;
+  const [donem, setDonem] = useState<Donem>('son');
+  const [custom, setCustom] = useState(() => ({ from: today, to: today }));
+  // Seçili günler (takvim günü); tarih alanı boşaltılırsa bugün, ters seçim çevrilir
+  const gunler = useMemo(() => {
+    if (donem === 'son') return null;
+    if (donem !== 'ozel') return periodRange(donem, today);
+    const from = isCalendarDate(custom.from) ? custom.from : today;
+    const to = isCalendarDate(custom.to) ? custom.to : today;
+    return from <= to ? { from, to } : { from: to, to: from };
+  }, [donem, custom, today]);
+  const aralik = gunler ? { from: gunBasi(gunler.from), to: gunBasi(addDays(gunler.to, 1)) - 1 } : null;
+  const data = useInfiniteQuery({
+    queryKey: ['admin', 'audit', 'liste', aralik?.from ?? null, aralik?.to ?? null],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      get<AuditRow[]>(`/admin/audit?severity=tum&limit=${SAYFA + 1}${aralik ? `&from=${aralik.from}&to=${aralik.to}` : ''}${pageParam ? `&before=${pageParam}` : ''}`),
+    // Bir fazlası istenir: gelirse daha eski kayıt var (boş sayfa için düğme çizilmez)
+    getNextPageParam: (last) => (last.length > SAYFA ? imlec(last[SAYFA - 1]!) : null),
+  });
+  const all = useMemo(() => (data.data?.pages ?? []).flatMap((p) => p.slice(0, SAYFA)), [data.data]);
   const rows = useMemo(() => {
     const k = fold(q.trim());
     return all.filter(
@@ -299,8 +330,48 @@ export default function AuditAdmin() {
     );
   }, [all, severity, q, dil]);
 
+  const dahaEski = () =>
+    void data.fetchNextPage().then((r) => {
+      if (r.isError) toast.err(t('denetim.dahaEskiAlinamadi'));
+    });
+
+  // CSV: seçili dönem; son kayıtlarda yüklenen en eski kayıttan bu ana. Bitiş en yeni kayıttan önce olmaz (tabletin saati
+  // kasadan geride olabilir); yüklenenler 92 günü aşıyorsa dosya son 92 güne kırpılır ve söylenir (sunucu uzununu reddeder).
+  // İstek sürerken düğme kilitli (çift dokunuş iki dosya)
+  const [indiriliyor, setIndiriliyor] = useState(false);
+  const csvIndir = async () => {
+    const oldest = all[all.length - 1];
+    if (indiriliyor || !oldest) return;
+    let r = aralik;
+    if (!r) {
+      const son = denetimCsvAraligi(all[0]!.at, oldest.at, Date.now());
+      r = { from: son.from, to: son.to };
+      if (son.kirpildi) toast.info(doldur(t('denetim.csvKirpildi'), { gun: DENETIM_CSV_GUN }));
+    }
+    setIndiriliyor(true);
+    try {
+      const res = await fetch(`/api/admin/audit.csv?from=${r.from}&to=${r.to}&severity=${severity}`, { headers: { authorization: `Bearer ${getToken()}` } }).catch(() => null);
+      if (!res?.ok) {
+        // Hata (dönem 92 günden uzun, çok kayıt) dosya olarak inmez: sunucunun iletisi ekranın dilinde
+        const body = (await res?.json().catch(() => null)) as Record<string, unknown> | null;
+        toast.err(res && body?.error ? errorMessage(new ApiError(res.status, String(body.error), typeof body.code === 'string' ? body.code : null, body)) : t('rapor.csvAlinamadi'));
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (res.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? 'asilpos-denetim.csv';
+      // Belgeye bağlı bağlantı (Safari ve iOS bağsız bağlantının tıklamasını yok sayar); adres indirme başladıktan sonra bırakılır
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      setIndiriliyor(false);
+    }
+  };
+
   // Günlere bölünür (İstanbul takvim günü): gün başlıkta bir kez ("Bugün", "Dün", "1 Kasım 2026 Pazar"), satırda yalnız saat
-  const today = istanbulParts(Date.now()).date;
   const dayName = (d: string) => (d === today ? t('denetim.bugun') : d === addDays(today, -1) ? t('denetim.dun') : fmtDateLong(d, dil));
   const groups: { day: string; items: TimelineItem[] }[] = [];
   for (const a of rows) {
@@ -334,9 +405,44 @@ export default function AuditAdmin() {
   }
   const query = q.trim();
 
+  const donemAdi = (k: Donem) => (k === 'son' ? t('denetim.son') : periodLabel(k, dil));
+  const donemMetni = gunler ? (gunler.from === gunler.to ? kisaGun(gunler.from, dil) : `${kisaGun(gunler.from, dil)} – ${kisaGun(gunler.to, dil)}`) : null;
+  // Dönemin bütün kayıtları yüklendiyse boş sekme "bu dönemde" der; değilse yüklenen kayıtların sayısıyla
+  const tur = severity === 'alarm' ? t('denetim.tur.alarm') : t('denetim.tur.uyari');
+
   return (
     <>
-      <PageHeader title={t('denetim.baslik')} description={t('denetim.aciklama')} />
+      <PageHeader
+        title={t('denetim.baslik')}
+        description={donemMetni ? `${t('denetim.aciklama')} · ${donemMetni}` : t('denetim.aciklama')}
+        actions={
+          <>
+            {/* Raporlar'ın dönem seçimi: telefonda açılır liste, daha geniş ekranda segment. Sekiz dönem (Son kayıtlar da)
+                yatay tablette başlığın yanına sığmaz: 1280 px'e dek kendi satırında */}
+            <Select aria-label={t('rapor.donem')} value={donem} onChange={(e) => setDonem(e.target.value as Donem)} className="md:hidden">
+              {DONEMLER.map((k) => (
+                <option key={k} value={k}>
+                  {donemAdi(k)}
+                </option>
+              ))}
+            </Select>
+            <div className="max-md:hidden max-xl:w-full">
+              <Segmented label={t('rapor.donem')} value={donem} onChange={setDonem} options={DONEMLER.map((k) => ({ value: k, label: donemAdi(k) }))} className="max-xl:w-full max-xl:[&>*]:grow" />
+            </div>
+          </>
+        }
+      >
+        {donem === 'ozel' && (
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:items-end sm:gap-3">
+            <Field label={t('rapor.baslangic')}>
+              <Input type="date" value={custom.from} max={custom.to} onChange={(e) => setCustom({ ...custom, from: e.target.value })} className="sm:w-44 [[data-area=admin]_&]:pointer-fine:h-9" />
+            </Field>
+            <Field label={t('rapor.bitis')}>
+              <Input type="date" value={custom.to} min={custom.from} onChange={(e) => setCustom({ ...custom, to: e.target.value })} className="sm:w-44 [[data-area=admin]_&]:pointer-fine:h-9" />
+            </Field>
+          </div>
+        )}
+      </PageHeader>
       <StatusTabs
         label={t('denetim.onem')}
         value={severity}
@@ -349,6 +455,12 @@ export default function AuditAdmin() {
       />
       <div className="mb-3 flex items-center gap-2">
         <SearchField value={q} onChange={setQ} placeholder={t('denetim.ara')} label={t('denetim.araEtiket')} />
+        {all.length > 0 && (
+          // Seçili dönemin ve önemin bütün kayıtları (aramadan bağımsız); telefonda yalnız simge, adı ipucunda ve okuyucuda
+          <Button size="sm" icon={<Download className="size-4" />} loading={indiriliyor} onClick={() => void csvIndir()} aria-label={t('denetim.csvIndir')} title={t('denetim.csvIndir')} className="ml-auto shrink-0">
+            <span className="max-sm:sr-only">{t('denetim.csvIndir')}</span>
+          </Button>
+        )}
       </div>
       {data.isPending ? (
         <Card>
@@ -373,9 +485,15 @@ export default function AuditAdmin() {
           </div>
         </Card>
       ) : all.length === 0 ? (
-        <EmptyState icon={<ClipboardList />} title={t('denetim.bos')}>
-          {t('denetim.bosNot')}
-        </EmptyState>
+        gunler ? (
+          <EmptyState icon={<ClipboardList />} title={t('denetim.donemBos')}>
+            {t('denetim.donemBosNot')}
+          </EmptyState>
+        ) : (
+          <EmptyState icon={<ClipboardList />} title={t('denetim.bos')}>
+            {t('denetim.bosNot')}
+          </EmptyState>
+        )
       ) : query ? (
         // Sonuçsuz arama: boş fincan tabağı ve aranan söz (Ürünler'deki gibi)
         <EmptyState
@@ -397,8 +515,16 @@ export default function AuditAdmin() {
       ) : (
         // Boş Uyarı ya da Alarm sekmesi iyi haberdir: hata gibi görünmez (Genel bakış'taki "Her şey yolunda" çizimi)
         <EmptyState art="favori" title={severity === 'alarm' ? t('denetim.alarmYok') : t('denetim.uyariYok')}>
-          {parcala(t('denetim.dusmedi'), { tur: severity === 'alarm' ? t('denetim.tur.alarm') : t('denetim.tur.uyari') })}
+          {gunler && !data.hasNextPage ? parcala(t('denetim.donemdeDusmedi'), { tur }) : parcala(t('denetim.dusmedi'), { tur, sayi: all.length })}
         </EmptyState>
+      )}
+      {data.hasNextPage && !data.isPending && (
+        // Sonraki 300 kayıt (imleçle): arama ve önem sekmeleri onlarda da çalışır
+        <div className="mt-4 flex justify-center">
+          <Button onClick={dahaEski} loading={data.isFetchingNextPage} className="max-sm:w-full">
+            {t('denetim.dahaEski')}
+          </Button>
+        </div>
       )}
     </>
   );

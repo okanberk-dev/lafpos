@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { Ring } from '@/components/ui/Button';
 import { FLOAT_CARD } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 import { KONTROL_PATH } from '@/lib/download';
 import { useUzaktanErisim } from '@/lib/kontrol';
 
@@ -13,6 +14,7 @@ import { useUzaktanErisim } from '@/lib/kontrol';
  */
 export function UzaktanYonetimKarti({ className }: { className?: string }) {
   const erisim = useUzaktanErisim();
+  const t = useT();
   if (!erisim.kontrol) return null;
   return (
     <Link
@@ -23,8 +25,8 @@ export function UzaktanYonetimKarti({ className }: { className?: string }) {
         <MonitorCog />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-base font-semibold leading-6 tracking-[-0.015em] text-ink">Kasayı uzaktan yönet</span>
-        <span className="block text-pretty text-[13px] text-muted">Personel, PIN, Tükendi ve servis modu; kasa en geç 5 dakikada uygular</span>
+        <span className="block text-base font-semibold leading-6 tracking-[-0.015em] text-ink">{t('kontrol.kart.uzaktanYonet')}</span>
+        <span className="block text-pretty text-[13px] text-muted">{t('kontrol.kart.uzaktanYonetAlt')}</span>
       </span>
       <Ring />
     </Link>

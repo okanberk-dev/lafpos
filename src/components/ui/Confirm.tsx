@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { create } from 'zustand';
-import { useT } from '@/lib/dil';
+import { type Dil, SabitDil, useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
 import { onSessionEnd } from '@/lib/sessionEnd';
 import { Button } from './Button';
@@ -28,6 +28,11 @@ export interface ConfirmOptions {
   tone?: 'danger' | 'primary';
   /** İlk odak; verilmezse tondan (danger: Vazgeç, primary: onay). Ödeme onayı mürekkep düğmeyle odağı Vazgeç'te tutar */
   focus?: 'confirm' | 'cancel';
+  /**
+   * Pencerenin kendi metinleri ("Vazgeç", boş alan iletisi) bu dilde; verilmezse ekranın dili. AsilPOS Uzaktan'ın hesap
+   * ekranları (S-08) Türkçe verir: mağaza şubesi İngilizceyken de pencereleri Türkçe kalır
+   */
+  dil?: Dil;
 }
 
 export interface PromptOptions extends ConfirmOptions {
@@ -94,7 +99,8 @@ export function ConfirmHost() {
   const pending = useConfirmStore((s) => s.pending);
   if (!pending) return null;
   // Her soru kendi örneği: önceki yazı ve hata taşınmaz
-  return <ConfirmDialog key={pending.id} pending={pending} />;
+  const dialog = <ConfirmDialog key={pending.id} pending={pending} />;
+  return pending.options.dil ? <SabitDil dil={pending.options.dil}>{dialog}</SabitDil> : dialog;
 }
 
 function ConfirmDialog({ pending }: { pending: Pending }) {

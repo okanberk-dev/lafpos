@@ -449,6 +449,18 @@ export function parseTL(input: string): Kurus | null {
   return etkin.parse(input);
 }
 
+/**
+ * Aramada sayı biçimindeki sözcüğün tutarı (alt birim, 1/100; Siparişler › Kapanan'ın tutar araması): "450" 45000, "450,00"
+ * ve "450.00" 45000, "12,5" 1250, "1.250,00" ve "1,250.00" 125000. Ayraçtan sonra üç hane binliktir, bir ya da iki hane
+ * kesir; ayracın hangisi olduğu şubenin biçimine bakmaz (iki yazım da her şubede tutar), yuvarlanmaz (tam şilinli şubede
+ * "450,50" hiçbir toplamla eşleşmez). Sayı biçiminde değilse null ("12a", "1,2345", "₺450")
+ */
+export function aramaTutari(w: string): Kurus | null {
+  const m = /^(\d{1,12}(?:[.,]\d{3})*)(?:[.,](\d{1,2}))?$/.exec(w);
+  if (!m) return null;
+  return Number(m[1]!.replace(/[.,]/g, '')) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+}
+
 /** Yarım-yukarı (sıfırdan uzağa) yuvarlama: 0,5 -> 1, -0,5 -> -1. */
 export function roundHalfUp(x: number): number {
   // Kayan nokta artığını (ör. 2.675 * 100 = 267.49999) temizlemek için önce 1e-9 hassasiyetle düzelt.
