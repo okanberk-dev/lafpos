@@ -4,7 +4,7 @@ import { createElement, type FC, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { demoPanel } from '../api/_kontrol';
+import { DEMO_SURUM, demoPanel } from '../api/_kontrol';
 import ozet from '../api/demo-ozet.json';
 import type { KontrolPaneli } from '@shared/kontrol';
 import type { KontrolMenuPaneli, PanelKalem } from '@shared/panel-fiyat';
@@ -17,7 +17,8 @@ import type * as yardimci from '../src/pages/kontrol/yardimci';
  * çevirmeden ÖNCEKİ kodla (s08-uzaktan-dil-altyapi, a4a3e495) üretilen dosyayla bayt bayt aynı
  * (tests/fixtures/uzaktan-dil-ekranlar-tr.golden.json). Dosya yalnız bilerek yeniden üretilir:
  * ASILPOS_GOLDEN=1 npx vitest run --project node tests/uzaktan-dil-ekranlar.test.ts
- * Veri uydurmadır (örnek görünümün paneli ve menüsü)
+ * Veri uydurmadır (örnek görünümün paneli ve menüsü). Kasa kartındaki "Sürüm …" uygulamanın sürümüne bağlı değil: panelin
+ * kasa sürümü dosyanın üretildiği sürümde sabit (`KASA_SURUMU`), sürüm artışı testi düşürmez
  */
 const DOSYA = new URL('./fixtures/uzaktan-dil-ekranlar-tr.golden.json', import.meta.url);
 const URET = process.env.ASILPOS_GOLDEN === '1';
@@ -29,6 +30,8 @@ vi.mock('@/components/ui/Modal', () => ({
 }));
 
 const AN = Date.parse('2026-12-14T21:40:00+03:00');
+/** Panelin kasa sürümü: dosya bu sürümle üretildi; örnek görünümün varsayılanı (`DEMO_SURUM`) her sürümde değişir */
+const KASA_SURUMU = '0.79.0';
 const DK = 60_000;
 const yukle = async <T,>(yol: string) => (await import(/* @vite-ignore */ yol)) as T;
 type Props = Record<string, unknown>;
@@ -49,13 +52,13 @@ const SURUM = {
 
 /** Panelin çeşitleri: sayfanın üstündeki uyarıların her biri ve kasa kartının satırları */
 function panel(cesit: string): KontrolPaneli {
-  const p = { ...demoPanel(AN), demo: false } as KontrolPaneli;
+  const p = { ...demoPanel(AN, KASA_SURUMU), demo: false } as KontrolPaneli;
   const cevrimici = { ...p, kasa: { ...p.kasa!, sonGorulme: AN - DK }, surum: SURUM, kurulum: 'kasa-tuzla' } as unknown as KontrolPaneli;
   switch (cesit) {
     case 'cevrimici':
       return cevrimici;
     case 'ornek':
-      return demoPanel(AN);
+      return demoPanel(AN, KASA_SURUMU);
     case 'izleyici':
       return { ...cevrimici, ben: { eposta: 'izler@ornek.example', rol: 'izleyici' } };
     case 'yonetici':
@@ -219,6 +222,12 @@ describe('Türkçe aynılık (çevirmeden önceki kodla bayt bayt)', () => {
     const dosya = JSON.parse(readFileSync(DOSYA, 'utf8')) as Record<string, string>;
     expect(Object.keys(simdi)).toEqual(Object.keys(dosya));
     for (const [ad, html] of Object.entries(dosya)) expect(simdi[ad], ad).toBe(html);
+  });
+
+  it('çizim uygulamanın sürümüne bağlı değil (sürüm artışı dosyayı bozmaz)', async () => {
+    const simdi = Object.values(await cizimler()).join('\n');
+    expect(simdi).toContain(`Sürüm ${KASA_SURUMU}`);
+    if (DEMO_SURUM !== KASA_SURUMU) expect(simdi).not.toContain(DEMO_SURUM);
   });
 });
 
