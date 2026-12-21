@@ -3775,6 +3775,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'denetim.dahaEski': 'Older records',
   'denetim.dahaEskiAlinamadi': 'Couldn’t load older records',
   'denetim.csvIndir': 'Download CSV',
+  'denetim.csvKirpildi': 'The file has the last {gun} days of records; choose a period for older ones',
   'denetim.donemBos': 'No records in this period',
   'denetim.donemBosNot': 'Choose another period',
   'denetim.bilgi': 'Info',

@@ -159,3 +159,17 @@ export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBic
     ]),
   ];
 }
+
+/** Denetim kaydı CSV'sinin en uzun dönemi (gün): sunucu aşanı 422 ile reddeder; ekran "Son kayıtlar"da dosyayı buna kırpar */
+export const DENETIM_CSV_GUN = 92;
+
+/**
+ * Denetim kaydı ekranının "Son kayıtlar"da indireceği CSV dönemi: yüklenen en eski kayıttan bu ana. Bitiş en yeni kayıttan
+ * önce olmaz (tabletin saati kasadan geride olabilir); yüklenenler DENETIM_CSV_GUN'ü aşıyorsa başlangıç son DENETIM_CSV_GUN
+ * güne kırpılır (`kirpildi`: ekran söyler). Kayıtlar yeniden eskiye sıralı
+ */
+export function denetimCsvAraligi(enYeni: number, enEski: number, simdi: number): { from: number; to: number; kirpildi: boolean } {
+  const to = Math.max(simdi, enYeni);
+  const sinir = to - DENETIM_CSV_GUN * 86_400_000;
+  return { from: Math.max(enEski, sinir), to, kirpildi: enEski < sinir };
+}

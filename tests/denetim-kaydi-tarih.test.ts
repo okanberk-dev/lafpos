@@ -240,6 +240,15 @@ describe('CSV', () => {
     expect(en['hata.audit_too_many_rows']).toContain(DENETIM_CSV_SATIR.toLocaleString('en-US'));
   });
 
+  it('sıfır ya da boş dönem zaman koşulunu düşürmez: bütün kayıt inmez', async () => {
+    const tumu = (await csv('patron', `from=${T0 - 400 * 86_400_000}&to=${T0 - 400 * 86_400_000 + 92 * 86_400_000}`)).satirlar;
+    for (const q of ['from=0&to=0', 'from=&to=']) {
+      const r = await csv('patron', q);
+      expect(r.status, q).toBe(200);
+      expect(r.satirlar, q).toEqual(tumu.slice(0, 1));
+    }
+  });
+
   it('satır sınırı aşılınca açık hata; sınırda dosya iner', async () => {
     const { DENETIM_CSV_SATIR } = await import('../server/routes/admin');
     const { db, schema } = await import('../server/db/client');
@@ -348,6 +357,22 @@ describe('ekran', () => {
       expect(en[k as keyof typeof en], k).toBeTruthy();
     }
     expect(tr['denetim.dusmedi']).toBe('Son {sayi} kayıtta {tur} düşmedi');
+  });
+});
+
+describe('ekranın "Son kayıtlar" CSV dönemi (saf)', () => {
+  it('bitiş en yeni kayıttan önce olmaz; 92 günü aşan yüklenenler son 92 güne kırpılır', async () => {
+    const { denetimCsvAraligi, DENETIM_CSV_GUN } = await import('../shared/report-csv');
+    const G = 86_400_000;
+    expect(denetimCsvAraligi(T0, T0 - 5 * G, T0 + 60_000)).toEqual({ from: T0 - 5 * G, to: T0 + 60_000, kirpildi: false });
+    // Tabletin saati kasadan geride: en yeni kayıt dosyaya girer
+    expect(denetimCsvAraligi(T0, T0 - 5 * G, T0 - 3_600_000)).toEqual({ from: T0 - 5 * G, to: T0, kirpildi: false });
+    const r = denetimCsvAraligi(T0, T0 - 200 * G, T0);
+    expect(r).toEqual({ from: T0 - DENETIM_CSV_GUN * G, to: T0, kirpildi: true });
+    // Kırpılan dönem sunucunun sınırında kalır
+    expect(r.to - r.from).toBeLessThanOrEqual(DENETIM_CSV_GUN * G);
+    expect(tr['denetim.csvKirpildi']).toContain('{gun}');
+    expect(en['denetim.csvKirpildi']).toContain('{gun}');
   });
 });
 

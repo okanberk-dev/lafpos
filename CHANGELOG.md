@@ -10,8 +10,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   Geçen ay, Tarih seç). Açılışta görünüm eskisi gibi son kayıtlar; altta "Daha eski kayıtlar" düğmesiyle geriye doğru
   devam edilir.
 - "CSV indir" seçili dönemin ve önem sekmesinin bütün kayıtlarını Excel'de açılan bir dosya olarak indirir (en çok 92
-  gün). Maliyeti görmeyen kullanıcı dosyada da göremeyeceği bilgiyi görmez. İngilizce mağazada ekran ve dosya
-  İngilizcedir.
+  gün; "Son kayıtlar"dayken dosya son 92 günle sınırlıdır ve ekran bunu söyler). Maliyeti görmeyen kullanıcı dosyada da
+  göremeyeceği bilgiyi görmez. İngilizce mağazada ekran ve dosyanın sütun adları İngilizcedir.
 
 ## 0.81.0 (21 Aralık 2026)
 

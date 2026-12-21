@@ -33,6 +33,7 @@ import { useMemo, useState } from 'react';
 import { tl } from '@shared/money';
 import { addDays, fmtDateLong, fmtTime, isCalendarDate, istanbulParts } from '@shared/time';
 import { ayarIletisi } from '@shared/settings-labels';
+import { DENETIM_CSV_GUN, denetimCsvAraligi } from '@shared/report-csv';
 import { Badge, Card, CARD, EmptyState, PageHeader, SearchField, Segmented, StatusTabs, Timeline, type TimelineItem } from '@/components/admin/ui';
 import { Field, Input, Select } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
@@ -41,7 +42,7 @@ import { ApiError, errorMessage, get, getToken } from '@/lib/api';
 import { PERIOD_LABELS, type PeriodKey, periodLabel, periodRange } from '@/lib/period';
 import { kisaGun } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
-import { cevir } from '@shared/dil';
+import { cevir, doldur } from '@shared/dil';
 import { type Dil, type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { fold } from '@/lib/shell';
 
@@ -334,12 +335,19 @@ export default function AuditAdmin() {
       if (r.isError) toast.err(t('denetim.dahaEskiAlinamadi'));
     });
 
-  // CSV: seçili dönem; son kayıtlarda yüklenen en eski kayıttan bu ana. İstek sürerken düğme kilitli (çift dokunuş iki dosya)
+  // CSV: seçili dönem; son kayıtlarda yüklenen en eski kayıttan bu ana. Bitiş en yeni kayıttan önce olmaz (tabletin saati
+  // kasadan geride olabilir); yüklenenler 92 günü aşıyorsa dosya son 92 güne kırpılır ve söylenir (sunucu uzununu reddeder).
+  // İstek sürerken düğme kilitli (çift dokunuş iki dosya)
   const [indiriliyor, setIndiriliyor] = useState(false);
   const csvIndir = async () => {
     const oldest = all[all.length - 1];
     if (indiriliyor || !oldest) return;
-    const r = aralik ?? { from: oldest.at, to: Date.now() };
+    let r = aralik;
+    if (!r) {
+      const son = denetimCsvAraligi(all[0]!.at, oldest.at, Date.now());
+      r = { from: son.from, to: son.to };
+      if (son.kirpildi) toast.info(doldur(t('denetim.csvKirpildi'), { gun: DENETIM_CSV_GUN }));
+    }
     setIndiriliyor(true);
     try {
       const res = await fetch(`/api/admin/audit.csv?from=${r.from}&to=${r.to}&severity=${severity}`, { headers: { authorization: `Bearer ${getToken()}` } }).catch(() => null);
