@@ -557,6 +557,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.belgeler.neden.yeniden_hesap': '{sayi} lines changed after approval; approve again in the panel',
   'stok.belgeler.neden.egitim_degisti': 'The result was calculated in the other mode (trial or live); count again',
   'stok.belgeler.neden.urun_yok': '{sayi} products aren’t on this till yet; retried when they arrive',
+  'stok.belgeler.neden.depo_yok': 'The stockroom on this document isn’t known to this till yet; it’s posted when documents are fetched again',
   'stok.belgeler.neden.onceki_belge': 'A waiting goods receipt or write-off must be posted first',
   'stok.belgeler.neden.seviye': 'This AsilPOS version doesn’t recognise the document; it’s posted after updating',
   'stok.belgeler.neden.bicim': 'The document couldn’t be read',

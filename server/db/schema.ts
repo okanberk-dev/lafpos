@@ -1028,7 +1028,7 @@ export const stockLocationBalances = sqliteTable(
 /** Kasada uygulanan panel stok belgeleri (KP-16b): aynı belgenin ikinci kez uygulanmasını engeller. KP-16a yalnız tabloyu açar */
 export const stockDocsApplied = sqliteTable('stock_docs_applied', {
   panelDocId: integer('panel_doc_id').primaryKey(),
-  kind: text('kind').$type<'sayim' | 'mal_kabul' | 'cikis'>().notNull(),
+  kind: text('kind').$type<'sayim' | 'mal_kabul' | 'cikis' | 'transfer'>().notNull(),
   isaret: integer('isaret').notNull(),
   appliedAt: integer('applied_at').notNull(),
   egitim: bool('egitim').notNull().default(false),

@@ -602,6 +602,7 @@ export const tr = {
   'stok.belgeler.neden.yeniden_hesap': 'Onaydan sonra {sayi} satırın hesabı değişti; panelde yeniden onaylanmalı',
   'stok.belgeler.neden.egitim_degisti': 'Sonuç başka kipte (deneme ya da gerçek) hesaplandı; sayım yeniden yapılmalı',
   'stok.belgeler.neden.urun_yok': '{sayi} ürün bu kasada yok; ürün kasaya gelince yeniden denenir',
+  'stok.belgeler.neden.depo_yok': 'Belgedeki depo bu kasada tanımlı değil; belgeler yeniden alınınca işlenir',
   'stok.belgeler.neden.onceki_belge': 'Önce bekleyen mal kabul ya da stok çıkışı işlenmeli',
   'stok.belgeler.neden.seviye': 'Bu AsilPOS sürümü belgeyi tanımıyor; güncellenince işlenir',
   'stok.belgeler.neden.bicim': 'Belge okunamadı',

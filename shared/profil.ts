@@ -215,7 +215,10 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Uzaktan özetine vergi görüntüsünü yazar, Uzaktan ürün komutunu o görüntünün oranları ve kodlarıyla (%16, muaf) kurar,
  * kasa komutu imzadan sonra kendi profiliyle yeniden doğrular ve kodu ürüne yazar; bunu bilmeyen derlemeye inen kasa
  * kuyruktaki kodlu komutun alanını düşürür (imza tutmaz, "imza tutmadı" uyarısı yanlış nedenle düşer), %16'lı komutu
- * Türkiye listesiyle reddeder.
+ * Türkiye listesiyle reddeder. 13: iç depolar ve depo transferi (stok sözleşmesi seviye 3; server/services/stok.ts,
+ * server/services/stok-belgesi.ts): stok hareketi yer taşır (boş: Mağaza), sayımın beklenen miktarı ve "Sıfırla" yere göre
+ * hesaplanır, depo transferi toplamı değiştirmeden iki hareket yazar; bunu bilmeyen derlemeye inen kasa sayımda depodaki
+ * malı Mağaza'da sayar, depo bakiyelerini güncellemez, panelin depolu belgeleri kasaya hiç gelmez.
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -224,7 +227,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 12;
+export const PROFIL_SEVIYESI = 13;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {

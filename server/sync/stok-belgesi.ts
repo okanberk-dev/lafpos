@@ -5,6 +5,7 @@ import {
   STOK_BELGE_EKRAN_MS,
   STOK_BELGE_ELLE_MS,
   STOK_BELGE_SEVIYESI,
+  STOK_DEPO_SEVIYESI,
   STOK_OLAY_BEKLE_MS,
   STOK_OLAY_TOPLU,
   okutmaKodu,
@@ -26,11 +27,12 @@ import { getSyncState, setSyncState, trainingMode } from '../lib/settings';
 import { MIN_SECRET_LENGTH, signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
 import { installedVersion } from '../lib/surum';
-import { stokAcik } from '../services/stok';
+import { type DepoKaydi, depolariYaz, stokAcik } from '../services/stok';
 import { islemeSirasi, saatFarki } from '../services/stok-belge-hesap';
 import {
   belgeOku,
   belgeOkutmalari,
+  bilinmeyenDepolar,
   belgeOkutmasi,
   belgeyiUygula,
   bekleyenOkutma,
@@ -73,14 +75,17 @@ import { httpErrorText, networkErrorText, retryAfterMs } from './lafmaliyet';
  * - **Bağlantı sorusu yalnız haber verir** (`stokHaber`; `menu` ve `modpos` gibi): işaret, panelin seviyesi ve alanın
  *   geldiği an saklanır. Çekimi turu yapar (`stokBelgeTuru`): bağlantı sorusundan sonra, işaret kasanın son işlediğinden
  *   farklıysa işaret başına bir kez; sayfalı yanıtta aynı turda sonraki sayfa ve işaret ancak son sayfa işlenince
- *   "işlendi". Kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ile bekleyen belge varken panel menüsü
- *   uygulanınca ve gün açılınca birer kez (`stokBelgeTetik`). Başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı
+ *   "işlendi". Kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge
+ *   varken panel menüsü uygulanınca ve gün açılınca birer kez (`stokBelgeTetik`). Başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı
  *   sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim › Stok açılınca
  *   (en sık 60 sn; saatlik bekleme ve Retry-After sürerken istek yok) ve "Panelden belgeleri al" (en sık 30 sn; saatlik
  *   beklemeyi aşar, Retry-After'ı aşmaz). Gün kapalıyken de (gece sayımı). Kendi zamanlayıcısı yoktur:
  *   dakikalık iş yalnız vakti gelmiş yeniden denemeye ve giden kutusuna bakar.
- * - **Sıra:** aynı listede önce onaylı mal kabul ve çıkış (onay anına göre), sonra sayımlar. Mal kabul ya da çıkış `urun_yok`
- *   ile beklerken sayımın sonucu hesaplanmaz, onaylı sayım uygulanmaz (`onceki_belge`).
+ * - **Sıra:** aynı listede önce onaylı mal kabul, çıkış ve transfer (onay anına göre), sonra sayımlar. Mal kabul, çıkış ya
+ *   da transfer `urun_yok` ya da `depo_yok` ile beklerken sayımın sonucu hesaplanmaz, onaylı sayım uygulanmaz
+ *   (`onceki_belge`).
+ * - **Depolar (seviye 3):** liste yanıtının `depolar`'ı her sayfada belgelerden önce `stock_locations`'a yazılır (ekleme,
+ *   ad, kod ve etkinlik; listede olmayan silinmez; değişince `stock` olayı); konuşulan seviye 3'ün altında okunmaz.
  * - **Saat:** her 200 yanıtının `simdi`'sinden fark ölçülür (panel − kasa); sonuç hesaplanan sayımın farkı belge başına
  *   saklanır, onaylı belge aynı farkla yeniden hesaplanır.
  * - **Bildirimler** (sonuç, durum, uygulandı) giden kutusundan (hedef `lafmaliyet-stok-belge`), internet yokken denenmez;
@@ -149,7 +154,10 @@ interface Durum {
   farklar?: Record<string, number>;
   /** Sonucu hesaplanan sayımların birden çok satırı aynı kasa ürününe düşen grupları (belge kimliği → gruplar) */
   gruplar?: Record<string, SayimGrubuKaydi[]>;
-  /** `urun_yok` ile bekleyen mal kabul ya da çıkış var */
+  /**
+   * Yeniden deneme bayrağı: `urun_yok` ile bekleyen mal kabul, çıkış ya da transfer ya da `depo_yok` ile bekleyen herhangi
+   * bir belge var (adı eski: depolardan önceki kayıtla aynı alan)
+   */
   urunYok?: boolean;
   bekleyenler?: StokBekleyenBelgeDTO[];
   /** Son alınan listedeki açık mal kabuller (KP-55a) */
@@ -295,7 +303,7 @@ export function stokBelgeTuru(opts: { neden: TurNedeni; now?: number }): Promise
   return calisan;
 }
 
-/** `urun_yok` ile bekleyen belge varken panel menüsü uygulandı ya da gün açıldı: listeyi bir kez yeniden çeker */
+/** `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulandı ya da gün açıldı: listeyi bir kez yeniden çeker */
 export function stokBelgeTetik(neden: 'menu' | 'gun'): void {
   try {
     if (!hazir() || !oku().urunYok) return;
@@ -307,6 +315,8 @@ export function stokBelgeTetik(neden: 'menu' | 'gun'): void {
 
 interface ListeYaniti {
   isaret: string;
+  /** Şubenin iç depoları (seviye 3; arşivdekiler dahil). null: alan yok, dizi değil ya da konuşulan seviye 3'ün altında */
+  depolar: DepoKaydi[] | null;
   belgeler: unknown[];
   acik: StokAcikBelgeDTO[];
   acikSayimlar: number[];
@@ -315,6 +325,30 @@ interface ListeYaniti {
 }
 
 const KIMLIK_EN_COK = 2_147_483_647;
+/** Liste yanıtındaki `depolar`'ın okunan en çok öğesi (panel bir mağazada 50'den fazlasını açtırmaz) */
+const DEPO_LISTESI_EN_COK = 100;
+const DEPO_AD_EN_COK = 60;
+const DEPO_KOD_EN_COK = 20;
+
+/**
+ * Listenin `depolar`'ı (sözleşme §4l, seviye 3): geçerli her öğe `{ id, ad, kod, aktif }`. Geçersiz öğe (kimlik 1 …
+ * 2 147 483 647 tam sayı değil, ad boş ya da 60'tan uzun, `aktif` boolean değil, kod 20'den uzun) atlanır; kod metin
+ * değilse ya da boşsa null. İlk 100 öğe okunur; aynı kimlik ikinci kez okunmaz. Alan dizi değilse null (depo tablosuna
+ * dokunulmaz)
+ */
+function depolarOku(raw: unknown): DepoKaydi[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out = new Map<number, DepoKaydi>();
+  for (const x of raw.slice(0, DEPO_LISTESI_EN_COK)) {
+    const o = x && typeof x === 'object' && !Array.isArray(x) ? (x as { id?: unknown; ad?: unknown; kod?: unknown; aktif?: unknown }) : null;
+    if (!o || typeof o.id !== 'number' || !Number.isInteger(o.id) || o.id < 1 || o.id > KIMLIK_EN_COK || out.has(o.id)) continue;
+    const ad = typeof o.ad === 'string' ? o.ad.trim() : '';
+    const kod = typeof o.kod === 'string' ? o.kod.trim() : '';
+    if (!ad || ad.length > DEPO_AD_EN_COK || typeof o.aktif !== 'boolean' || kod.length > DEPO_KOD_EN_COK) continue;
+    out.set(o.id, { id: o.id, ad, kod: kod || null, aktif: o.aktif });
+  }
+  return [...out.values()];
+}
 
 /** Listenin `acik`'inden kasadan okutulabilen mal kabuller (bozuk başlık atlanır; sayım başlığı burada okunmaz: `acikSayimOku`) */
 function acikOku(raw: unknown): StokAcikBelgeDTO[] {
@@ -351,7 +385,9 @@ function listeOku(json: unknown, v: number, sube: string, istekAni: number, yani
   const simdi = typeof o.simdi === 'string' ? Date.parse(o.simdi) : NaN;
   if (!Number.isFinite(simdi) || typeof o.isaret !== 'string' || !ISARET_RE.test(o.isaret) || !Array.isArray(o.belgeler)) return null;
   const devam = typeof o.devam === 'string' && o.devam && o.devam.length <= 64 ? o.devam : null;
-  return { isaret: o.isaret, belgeler: o.belgeler, acik: acikOku(o.acik), acikSayimlar: acikSayimOku(o.acik), devam, fark: saatFarki(simdi, istekAni, yanitAni) };
+  // Depolar yalnız konuşulan seviye 3 ve üstünde okunur (altında panel yazmaz; yazsa da kasa depo tablosuna dokunmaz)
+  const depolar = v >= STOK_DEPO_SEVIYESI ? depolarOku(o.depolar) : null;
+  return { isaret: o.isaret, depolar, belgeler: o.belgeler, acik: acikOku(o.acik), acikSayimlar: acikSayimOku(o.acik), devam, fark: saatFarki(simdi, istekAni, yanitAni) };
 }
 
 /** Çekimin hatası: metin ve bekleme türü */
@@ -416,6 +452,9 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
     }
     is.fark = liste.fark;
     yaz({ saatFarki: liste.fark });
+    // Sayfanın depoları belgelerinden önce, tek işlemde (belgenin depo kimliği aynı yanıtın depolarındadır)
+    const depolar = liste.depolar;
+    if (depolar !== null && tx((t) => depolariYaz(t, depolar, Date.now())) > 0) bus.publish({ topic: 'stock', kind: 'stok.hareket' });
     is.sayfa(liste.belgeler);
     sonuc.sayfa = sayfa + 1;
     isaret = liste.isaret;
@@ -449,13 +488,19 @@ async function tur(opts: { neden: TurNedeni; now?: number }): Promise<TurSonucu>
   return { ...sonuc, uygulanan: is.uygulanan, bekleyen: is.bekleyenler.length, sonuc: is.sonuc };
 }
 
-/** Bir turun işlemesi: sayfaların belgeleri sırayla; bekleyenler ve `urun_yok` sayısı tur boyunca */
+/**
+ * Bir turun işlemesi: sayfaların belgeleri sırayla; bekleyenler ve `urun_yok` ya da `depo_yok` ile bekleyen mal kabul,
+ * çıkış ve transfer sayısı tur boyunca
+ */
 class Islem {
   fark = 0;
   uygulanan = 0;
   sonuc = 0;
   yeniBildirim = false;
+  /** `urun_yok` ya da `depo_yok` ile bekleyen mal kabul, çıkış ve transfer: varken sayımlar `onceki_belge` ile bekler */
   urunYok = 0;
+  /** `depo_yok` ile bekleyen sayım: başka sayımı bekletmez, yeniden deneme tetiklerine girer (menü, gün) */
+  sayimDepoYok = 0;
   bekleyenler: StokBekleyenBelgeDTO[] = [];
   private readonly denemede: Set<number>;
   private readonly farklar: Record<string, number>;
@@ -488,9 +533,9 @@ class Islem {
     console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=bekliyor neden=${neden}${sayi !== null ? ` sayi=${sayi}` : ''}`);
   }
 
-  /** Bir sayfanın belgeleri: önce mal kabul ve çıkış (onay anına göre), sonra sayımlar */
+  /** Bir sayfanın belgeleri: önce mal kabul, çıkış ve transfer (onay anına göre), sonra sayımlar */
   sayfa(ham: unknown[]) {
-    const okunan = ham.map(belgeOku);
+    const okunan = ham.map((x) => belgeOku(x, this.v));
     const gecerli = okunan.filter((x): x is { ok: true; belge: StokBelgesi } => x.ok).map((x) => x.belge);
     for (const x of okunan) {
       if (x.ok) continue;
@@ -511,6 +556,9 @@ class Islem {
       const gruplar = { ...this.gruplar };
       const yazdi = tx((t) => {
         if (sonucYazildi(t, b)) return false;
+        // Tanınmayan depo: sonuç hesaplanmaz (depo aynı yanıtın listesiyle gelince yeniden denenir)
+        const depoYok = bilinmeyenDepolar(t, b);
+        if (depoYok) return depoYok;
         const s = sayimSonucu(t, b, this.fark, now);
         sonucuKuyrugaYaz(t, b, s, this.baglam(), now);
         if (s.gruplar.length) gruplar[id] = s.gruplar;
@@ -520,11 +568,15 @@ class Islem {
         console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=hesaplandi satir=${s.satirlar.length} kasada_yok=${s.kasadaYok.length} sayilmayan=${s.sayilmayanlar.length}`);
         return true;
       });
+      fx.flush();
+      if (typeof yazdi === 'number') {
+        this.sayimDepoYok++;
+        return this.bekle(b, 'depo_yok', yazdi);
+      }
       if (yazdi) {
         this.farklar[id] = this.fark;
         this.gruplar = sonGruplar(gruplar);
       }
-      fx.flush();
       if (yazdi) {
         this.sonuc++;
         this.yeniBildirim = true;
@@ -552,7 +604,8 @@ class Islem {
     });
     fx.flush();
     if (r.tur === 'bekle') {
-      if (r.neden === 'urun_yok') this.urunYok++;
+      if ((r.neden === 'urun_yok' || r.neden === 'depo_yok') && b.tur !== 'sayim') this.urunYok++;
+      else if (r.neden === 'depo_yok') this.sayimDepoYok++;
       return this.bekle(b, r.neden, r.sayi);
     }
     if (r.tur === 'uygulandi') {
@@ -565,11 +618,12 @@ class Islem {
   }
 
   /**
-   * Tur bitti: tamamlandıysa bekleyenler ve `urun_yok` bu turunkiyle değişir; belge uygulandıysa turda bir stok özeti
-   * (yarıda kalan turda da: uygulanan belge defterdedir); ekranlara haber
+   * Tur bitti: tamamlandıysa bekleyenler ve yeniden deneme bayrağı (`urun_yok` ya da `depo_yok` ile bekleyen belge) bu
+   * turunkiyle değişir; belge uygulandıysa turda bir stok özeti (yarıda kalan turda da: uygulanan belge defterdedir);
+   * ekranlara haber
    */
   bitir(tamam: boolean) {
-    if (tamam) yaz({ bekleyenler: this.bekleyenler.slice(0, 50), urunYok: this.urunYok > 0 });
+    if (tamam) yaz({ bekleyenler: this.bekleyenler.slice(0, 50), urunYok: this.urunYok + this.sayimDepoYok > 0 });
     if (this.uygulanan) stokOzetiYazGuvenli('belge');
     if (this.uygulanan || this.sonuc || this.bekleyenler.length || tamam) bus.publish({ topic: 'sync', kind: 'stok.belge' });
   }

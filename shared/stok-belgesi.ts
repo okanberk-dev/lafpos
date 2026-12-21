@@ -6,15 +6,19 @@
 
 /**
  * Kasanın bildiği sözleşme seviyesi (bağlantı sorgusundaki `stok`; konuşulan seviye bununla panelinkinin küçüğü). 2: çıkış
- * nedeni `numune` (S-14); panel `numune`'u yalnız seviyesi 2 ve üstü olan kasaya gönderir
+ * nedeni `numune` (S-14); panel `numune`'u yalnız seviyesi 2 ve üstü olan kasaya gönderir. 3: iç depolar ve depo transferi
+ * (liste yanıtının `depolar`'ı, belgenin `depo` ve `hedefDepo`'su, tür `transfer`, bildirimlerin `depoBakiyeleri`'si,
+ * bekleme nedeni `depo_yok`); panel bunları yalnız konuşulan seviye 3 ve üstündeyken verir, kasa da yalnız o seviyede yazar
  */
-export const STOK_BELGE_SEVIYESI = 2;
+export const STOK_BELGE_SEVIYESI = 3;
+/** İç depoların ve depo transferinin geldiği seviye: altında `depolar` okunmaz, depolu belge `seviye` ile bekler */
+export const STOK_DEPO_SEVIYESI = 3;
 
-export const STOK_BELGE_TURLERI = ['sayim', 'mal_kabul', 'cikis'] as const;
+export const STOK_BELGE_TURLERI = ['sayim', 'mal_kabul', 'cikis', 'transfer'] as const;
 export type StokBelgeTuru = (typeof STOK_BELGE_TURLERI)[number];
 
-/** `durum` bildiriminin nedenleri (sözleşme › Bildirimler, neden tablosu) */
-export const STOK_BEKLEME_NEDENLERI = ['yeniden_hesap', 'egitim_degisti', 'urun_yok', 'onceki_belge', 'seviye', 'bicim'] as const;
+/** `durum` bildiriminin nedenleri (sözleşme › Bildirimler, neden tablosu; `depo_yok` seviye 3'ten) */
+export const STOK_BEKLEME_NEDENLERI = ['yeniden_hesap', 'egitim_degisti', 'urun_yok', 'onceki_belge', 'seviye', 'bicim', 'depo_yok'] as const;
 export type StokBeklemeNedeni = (typeof STOK_BEKLEME_NEDENLERI)[number];
 
 /** `uygulandi` bildiriminde uygulanmayan satırın nedeni */
