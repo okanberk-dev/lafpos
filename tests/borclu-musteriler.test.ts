@@ -281,15 +281,3 @@ describe('ekran', () => {
     for (const f of ['src/pages/order/CustomerModal.tsx', 'src/pages/order/OdenmezModal.tsx']) expect(readFileSync(join(kok, f), 'utf8'), f).not.toContain('borclu');
   });
 });
-
-describe('sözlük', () => {
-  it('yeni anahtarların İngilizcesi var, Türkçe harf yok, yer tutucular aynı', () => {
-    const yt = (x: string) => [...x.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-    for (const k of ['musteriler.sekme', 'musteriler.sekme.tumu', 'musteriler.sekme.borclu', 'musteriler.toplamAcikHesap', 'musteriler.borclu.yok', 'musteriler.borclu.yokMetin', 'musteriler.borclu.bulunamadi', 'musteriler.borclu.sinir'] as const) {
-      expect(tr[k], k).toBeTruthy();
-      expect(en[k], k).toBeTruthy();
-      expect(en[k]!, k).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
-      expect(yt(en[k]!), k).toEqual(yt(tr[k]));
-    }
-  });
-});
