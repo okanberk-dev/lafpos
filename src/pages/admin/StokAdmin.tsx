@@ -159,44 +159,39 @@ export default function StokAdmin() {
         />
         {sekme === 'az' && (
           // Az kalanın sınırı: yazarken geçerli sayı hemen süzer, alandan çıkınca sınırın içine çekilir; cihazda kalır
-          <label className="-mt-1 flex items-center gap-2 text-[13px] text-[var(--admin-text-soft)]">
+          <label className="-mt-1 mb-3 flex items-center gap-2 text-[13px] text-[var(--admin-text-soft)]">
             <span>{t('stok.esik')}</span>
             <NumberInput value={esik} onCommit={setEsik} min={STOK_ESIK_EN_AZ} max={STOK_ESIK_EN_COK} fallback={STOK_ESIK_VARSAYILAN} commitOnChange maxLength={3} className="w-20" />
           </label>
         )}
+        {/* Denetim kaydındaki gibi arama ve CSV kartın üstünde tek satır: telefonda da düğme görünür, arama kalan yeri alır */}
+        <div className="flex items-center gap-2">
+          <SearchInput
+            ref={alan}
+            value={ara}
+            onChange={setAra}
+            label={t('stok.ara')}
+            placeholder={t('stok.araIpucu')}
+            dense
+            wrapperClassName="flex-1 sm:max-w-xs"
+            // Fareli kasada okuyucu hemen yazabilsin; dokunmatikte klavye kendiliğinden açılmasın
+            autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                gonder();
+              }
+            }}
+          />
+          {toplam > 0 && (
+            // Ekrandaki süzgeçle bütün liste; telefonda yalnız simge, adı ipucunda ve okuyucuda
+            <Button size="sm" icon={<Download className="size-4" />} loading={indiriliyor} onClick={() => void csvIndir()} aria-label={t('stok.csvIndir')} title={t('stok.csvIndir')} className="ml-auto shrink-0">
+              <span className="max-sm:sr-only">{t('stok.csvIndir')}</span>
+            </Button>
+          )}
+        </div>
       </div>
-      <Card
-        flush
-        divided
-        title={suzuldu ? t('stok.bulunan', { sayi: toplam }) : t('stok.urunSayisi', { sayi: toplam })}
-        actions={
-          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
-            <SearchInput
-              ref={alan}
-              value={ara}
-              onChange={setAra}
-              label={t('stok.ara')}
-              placeholder={t('stok.araIpucu')}
-              dense
-              wrapperClassName="min-w-0 flex-1 sm:w-80 sm:flex-none"
-              // Fareli kasada okuyucu hemen yazabilsin; dokunmatikte klavye kendiliğinden açılmasın
-              autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  gonder();
-                }
-              }}
-            />
-            {toplam > 0 && (
-              // Ekrandaki süzgeçle bütün liste; telefonda yalnız simge, adı ipucunda ve okuyucuda
-              <Button size="sm" icon={<Download className="size-4" />} loading={indiriliyor} onClick={() => void csvIndir()} aria-label={t('stok.csvIndir')} title={t('stok.csvIndir')} className="shrink-0">
-                <span className="max-sm:sr-only">{t('stok.csvIndir')}</span>
-              </Button>
-            )}
-          </div>
-        }
-      >
+      <Card flush divided title={suzuldu ? t('stok.bulunan', { sayi: toplam }) : t('stok.urunSayisi', { sayi: toplam })}>
         {liste.isPending ? (
           <ListSkeleton rows={6} />
         ) : liste.isError ? (
