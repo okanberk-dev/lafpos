@@ -141,15 +141,50 @@ describe('uç: yalnız sahip, değer dönmez', () => {
     expect(store.size).toBe(0);
   });
 
-  it('ortak anahtar değişti: önceki tanımlıysa çözülür, değilse kasaya gitmez ve ekranda “çözülemedi” yazar', async () => {
+  it('ortak anahtar değişti ve önceki tanımlı değil: kasaya gitmez ve ekranda “çözülemedi” yazar; önceki tanımlanınca çözülür', async () => {
     const { redis } = bellek();
     await cagir(deps(redis), 'POST', { sube: 'tuzla', degerler: { TRENDYOL_API_KEY: GIZLI } });
-    expect(await uzaktanDegerleri(redis, 'TUZLA', [YENI, SECRET])).toEqual({ TRENDYOL_API_KEY: GIZLI });
     expect(await uzaktanDegerleri(redis, 'TUZLA', [YENI])).toEqual({});
     const y = (await (await cagir(deps(redis, { secret: YENI }), 'GET')).json()) as PaketAnahtarYaniti;
     expect(y.gruplar[0]!.alanlar.find((a) => a.key === 'TRENDYOL_API_KEY')!.uzaktan?.cozulemedi).toBe(true);
     const o = (await (await cagir(deps(redis, { secret: YENI, onceki: [SECRET] }), 'GET')).json()) as PaketAnahtarYaniti;
     expect(o.gruplar[0]!.alanlar.find((a) => a.key === 'TRENDYOL_API_KEY')!.uzaktan?.cozulemedi).toBe(false);
+  });
+
+  it('ortak anahtar değişimi: önceki değerle çözülen kayıt okununca yeni anahtarla yazılır; önceki silinince kafenin platformu kapanmaz', async () => {
+    const { redis, store } = bellek();
+    const kayit = () => JSON.parse(store.get(paketAnahtarKey('TUZLA'))!) as Record<string, string>;
+    await cagir(deps(redis), 'POST', { sube: 'tuzla', degerler: { TRENDYOL_API_KEY: GIZLI, TRENDYOL_API_SECRET: 'baska-gizli-99' } });
+    const once = kayit();
+    // Kasanın çekimi (10 dakikada bir) yeterli: sahip hiçbir şey yapmaz
+    const hepsi = { TRENDYOL_API_KEY: GIZLI, TRENDYOL_API_SECRET: 'baska-gizli-99' };
+    expect(await uzaktanDegerleri(redis, 'TUZLA', [YENI, SECRET])).toEqual(hepsi);
+    expect(kayit().TRENDYOL_API_KEY).not.toBe(once.TRENDYOL_API_KEY);
+    expect(kayit()['m:TRENDYOL_API_KEY']).toBe(once['m:TRENDYOL_API_KEY']);
+    expect(store.get(paketAnahtarKey('TUZLA'))).not.toContain(GIZLI);
+    // _ONCEKI silindi
+    expect(await uzaktanDegerleri(redis, 'TUZLA', [YENI])).toEqual(hepsi);
+    // Yeni anahtarla yazılmış kayıt yeniden yazılmaz: okuma tek komut
+    const komut: string[] = [];
+    const say = (...c: (string | number)[]) => (komut.push(String(c[0])), redis(...c));
+    expect(await uzaktanDegerleri(say, 'TUZLA', [YENI, SECRET])).toEqual(hepsi);
+    expect(komut).toEqual(['HGETALL']);
+  });
+
+  it('yeniden yazma, sahibin aynı anda girdiği yeni değeri ezmez; yazılamazsa çekim yine değeri verir', async () => {
+    const { redis } = bellek();
+    await cagir(deps(redis), 'POST', { sube: 'tuzla', degerler: { TRENDYOL_API_KEY: GIZLI } });
+    // HGETALL ile yeniden okuma arasında sahip yeni değer girdi
+    const yarisan = async (...c: (string | number)[]) => {
+      if (c[0] === 'HGET') await cagir(deps(redis, { secret: YENI }), 'POST', { sube: 'tuzla', degerler: { TRENDYOL_API_KEY: 'sahibin-yenisi-77' } });
+      return redis(...c);
+    };
+    expect(await uzaktanDegerleri(yarisan, 'TUZLA', [YENI, SECRET])).toEqual({ TRENDYOL_API_KEY: GIZLI });
+    expect(await uzaktanDegerleri(redis, 'TUZLA', [YENI])).toEqual({ TRENDYOL_API_KEY: 'sahibin-yenisi-77' });
+    const { redis: r2 } = bellek();
+    await cagir(deps(r2), 'POST', { sube: 'tuzla', degerler: { TRENDYOL_API_KEY: GIZLI } });
+    const yazilamaz = async (...c: (string | number)[]) => (c[0] === 'HSET' ? Promise.reject(new Error('redis yok')) : r2(...c));
+    expect(await uzaktanDegerleri(yazilamaz, 'TUZLA', [YENI, SECRET])).toEqual({ TRENDYOL_API_KEY: GIZLI });
   });
 
   it('Redis’e ulaşılamazsa kasanın çekimi boş döner (Vercel’dekilerle sürer)', async () => {

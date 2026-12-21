@@ -6,8 +6,10 @@
  * Kasa programı değişmez: eski kasalar da 10 dakikalık çekimde alır.
  *
  * Değer hiçbir yanıtta, günlükte ya da hata iletisinde geri dönmez: uç yalnız "tanımlı mı", kaynağı ve son değişikliğin
- * anı ile kimin yaptığını söyler. Yalnız sahip görür ve yazar (yönetici ve izleyici 403). Ortak anahtar değişip eski değer
- * `ASILPOS_CLOUD_SECRET_ONCEKI`'de durmuyorsa kayıt çözülemez: kasaya gitmez ve ekranda "Yeniden girin" yazar.
+ * anı ile kimin yaptığını söyler. Yalnız sahip görür ve yazar (yönetici ve izleyici 403). Ortak anahtar değişince
+ * önceki değerle (`ASILPOS_CLOUD_SECRET_ONCEKI`) çözülen kayıt okunduğu anda (kasanın 10 dakikalık çekimi ya da sahibin
+ * kartı) şimdiki anahtarla yeniden yazılır (`tazele`): önceki değer silinince kafenin paket platformu kapanmaz. Hiçbir
+ * anahtarla çözülemeyen kayıt kasaya gitmez ve ekranda "Yeniden girin" yazar.
  * Alt çizgili dosya Vercel'de ayrı işlev olmaz (api/uzaktan.ts çağırır).
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
@@ -40,24 +42,46 @@ export function sifrele(deger: string, sube: string, key: string, secret: string
 }
 
 /** Şifreli kaydı çözer: şimdiki anahtarla, tutmazsa önceki anahtar(lar)la; hiçbiri tutmazsa null (neden söylenmez) */
-export function coz(kayit: unknown, sube: string, key: string, secrets: readonly string[]): string | null {
+export const coz = (kayit: unknown, sube: string, key: string, secrets: readonly string[]): string | null => cozen(kayit, sube, key, secrets)?.deger ?? null;
+
+/** `coz` ve kaydı kaçıncı anahtarın çözdüğü (0: şimdiki) */
+function cozen(kayit: unknown, sube: string, key: string, secrets: readonly string[]): { deger: string; sira: number } | null {
   if (typeof kayit !== 'string' || kayit.length > 4 * DEGER_EN_UZUN) return null;
   const p = kayit.split('.');
   if (p.length !== 4 || p[0] !== SURUM) return null;
   const [iv, sifreli, etiket] = [p[1]!, p[2]!, p[3]!].map((x) => Buffer.from(x, 'base64url'));
   if (iv!.length !== 12 || etiket!.length !== 16) return null;
-  for (const s of secrets) {
+  for (const [sira, s] of secrets.entries()) {
     if (s.length < 32) continue;
     try {
       const d = createDecipheriv('aes-256-gcm', sifreAnahtari(s), iv!);
       d.setAAD(ekVeri(sube, key));
       d.setAuthTag(etiket!);
-      return Buffer.concat([d.update(sifreli!), d.final()]).toString('utf8');
+      return { deger: Buffer.concat([d.update(sifreli!), d.final()]).toString('utf8'), sira };
     } catch {
       // Bu anahtarla değil: sıradakini dene
     }
   }
   return null;
+}
+
+/**
+ * Önceki anahtarla çözülen kayıtları şimdiki anahtarla yeniden yazar (anahtar değişimi, docs/07-UZAKTAN-ERISIM.md §7).
+ * Yazmadan önce alan yeniden okunur: bu arada sahibin girdiği yeni değer ezilmez. Hepsi şimdiki anahtarlaysa hiç komut
+ * yok; hata okumayı bozmaz (sonraki okuma yeniden dener). Değişikliğin anı ve kimi (`m:`) aynı kalır
+ */
+async function tazele(redis: Redis, sube: string, h: Record<string, string>, secrets: readonly string[]): Promise<void> {
+  const simdiki = secrets[0] ?? '';
+  if (simdiki.length < 32) return;
+  for (const key of CLOUD_KEYS) {
+    const c = key in h ? cozen(h[key], sube, key, secrets) : null;
+    if (!c?.sira) continue;
+    try {
+      if ((await redis('HGET', paketAnahtarKey(sube), key)) === h[key]) await redis('HSET', paketAnahtarKey(sube), key, sifrele(c.deger, sube, key, simdiki));
+    } catch {
+      return;
+    }
+  }
 }
 
 /** Redis'in HGETALL yanıtı (dizi ya da nesne) → alan sözlüğü */
@@ -80,7 +104,8 @@ function temizDeger(key: string, deger: string): { value: string } | { error: st
 
 /**
  * Kasanın çekim ucu için: şubenin Uzaktan'dan girilmiş, çözülebilen ve alan kuralına uyan değerleri (öneksiz adla).
- * Tek HGETALL; Redis'e ulaşılamazsa boş (kasa Vercel ortamındaki değerlerle sürer)
+ * Tek HGETALL (anahtar değişiminde bir kez ayrıca `tazele`); Redis'e ulaşılamazsa boş (kasa Vercel ortamındaki değerlerle
+ * sürer)
  */
 export async function uzaktanDegerleri(redis: Redis, sube: string, secrets: readonly string[]): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
@@ -97,6 +122,7 @@ export async function uzaktanDegerleri(redis: Redis, sube: string, secrets: read
     const t = temizDeger(key, v);
     if ('value' in t) out[key] = t.value;
   }
+  await tazele(redis, sube, h, secrets);
   return out;
 }
 
@@ -122,6 +148,7 @@ const fail = (status: number, error: string, code: string) => json({ error, code
 async function durum(deps: PaketAnahtarDeps, sube: string): Promise<PaketAnahtarYaniti> {
   const h = hashOf(await deps.redis('HGETALL', paketAnahtarKey(sube)));
   const secrets = [deps.secret, ...deps.onceki];
+  await tazele(deps.redis, sube, h, secrets);
   const gruplar = CLOUD_KEY_GROUPS.map((g) => ({
     id: g.id,
     ad: g.label,
