@@ -187,7 +187,9 @@ export function CustomerModal({ order, open, onClose, act }: { order: OrderDTO; 
                   className={cn('flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150 enabled:hover:bg-hover enabled:active:bg-press disabled:cursor-progress', current?.id === c.id && 'bg-[var(--k-well)]')}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{c.name}</span>
+                    <span className="block truncate font-medium" title={c.name}>
+                      {c.name}
+                    </span>
                     <span className="tabular text-xs text-muted">{joinMeta([c.phone && fmtPhone(c.phone), t('musteri.ziyaret', { sayi: c.visits })])}</span>
                   </span>
                   <span className="tabular shrink-0 text-right text-xs">
