@@ -4,6 +4,15 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.82.0 (21 Aralık 2026)
+
+- Yönetim › Denetim kaydı'nda artık gün ya da tarih aralığı seçebilirsiniz (Bugün, Dün, Bu hafta, Geçen hafta, Bu ay,
+  Geçen ay, Tarih seç). Açılışta görünüm eskisi gibi son kayıtlar; altta "Daha eski kayıtlar" düğmesiyle geriye doğru
+  devam edilir.
+- "CSV indir" seçili dönemin ve önem sekmesinin bütün kayıtlarını Excel'de açılan bir dosya olarak indirir (en çok 92
+  gün). Maliyeti görmeyen kullanıcı dosyada da göremeyeceği bilgiyi görmez. İngilizce mağazada ekran ve dosya
+  İngilizcedir.
+
 ## 0.81.0 (21 Aralık 2026)
 
 - AsilPOS Uzaktan'da İngilizce bir mağaza şubesi seçiliyken uzaktan yönetimin menü ve kasa ekranları, pencereleri,
