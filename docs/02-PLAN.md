@@ -586,6 +586,24 @@ Dünden açık kalan günde (05:00'ten sonra) devir yok, sunucu da reddeder (bil
 mali hesap değişmedi. Test `tests/kasa-sayim-devret.test.ts`; e2e taramasında `sayimi-simdi-gir`, akışta kör
 kasiyerin sayımı ve "Kasayı devret".
 
+**Denetim kaydında dönem, daha eski kayıtlar ve CSV** (21 Aralık 2026): Yönetim › Denetim kaydı açılışta bugünkü gibi
+son 300 kaydı gösterir ("Son kayıtlar"); Raporlar'ın dönem seçimiyle (Bugün, Dün, Bu hafta, Geçen hafta, Bu ay, Geçen ay,
+Tarih seç; telefonda açılır liste) o takvim günlerinin kayıtları gelir (İstanbul günü, ekrandaki gün başlıklarıyla aynı).
+"Daha eski kayıtlar" sonraki 300'ü ekler: `GET /api/admin/audit` isteğe bağlı `before=<zaman>-<kimlik>` imleci alır, sıra
+zaman, aynı anda kimlik (ikisi de yeniden eskiye), aynı milisaniyedeki kayıtlar sayfa sınırında atlanmaz ve yinelenmez.
+Zaman dizini kimliği bu sırayla taşıdığından parametresiz yanıt ve var olan bütün çağrılar (önem, aralık, `uzaktan=1`)
+önceki sorguyla bayt bayt aynı. Arama ve önem sekmeleri yüklenen kayıtlarda çalışır. "CSV indir" `GET /api/admin/audit.csv`
+(`from`, `to` ms; `severity`): seçili dönemin (son kayıtlarda yüklenen en eski kayıttan bu ana) ve önemin bütün
+kayıtları, eskiden yeniye; sütunlar tarih, önem, işlem, kişi, onaylayan, ileti. Yetki listeyle aynı (`patron.panel` ya da
+`ayar.yonet`) ve maskeleme aynı (maliyeti görmeyene platform komisyon oranı yok; `server/delivery/commission.ts`). Başlık,
+önem ve işlemin adı şubenin dilinde (ekrandaki adlar, `shared/denetim-eylem.ts`), ileti sunucunun yazdığı gibi (kod adıyla
+yazılmış eski ayar kaydı Türkçe adlarla, `shared/settings-labels.ts` `ayarIletisi`). Biçim şubenin: ana para birimli
+şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20" (`shared/report-csv.ts`;
+formül koruması ikisinde de). Dönem en çok 92 gün, satır en çok 50.000: aşılınca dosya kesilmez, 422
+`audit_range_too_long` ya da `audit_too_many_rows` (sözlükte, ekranın dilinde). Yalnız okuma: kayda yazım, silme ve
+saklama süresi yok, göç yok; AsilPOS Uzaktan ve Ağ ekranının kendi sorgusu değişmedi. Testler
+`tests/denetim-kaydi-tarih.test.ts` (sql.js ile de); e2e taramasında `/yonetim/denetim` ve `tarih-sec` durumu.
+
 Açık (12 Aralık 2026): Yemeksepeti ve Getir'in canlı denemesi (anahtar ve test restoranı bekler; Trendyol Go kafede
 Canlı), kasada damga (laffogato M2M, Faz 2), kurulum dosyasının kod imzası (imzasız dosyada Windows SmartScreen uyarır;
 sahibin kararı). İki şube canlıda çalışıyor; gerçek cihazda bir kez bakılacak kalan denetimler `docs/KALANLAR.md` §1'de.

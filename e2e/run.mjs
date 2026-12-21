@@ -816,6 +816,13 @@ const ROUTES = {
     '/yonetim/ayarlar',
     kasaBilgisayari,
     '/yonetim/denetim',
+    // Denetim kaydında tarih seçimi: başlangıç ve bitiş alanları (telefonda açılır liste, daha geniş ekranda segment)
+    state('/yonetim/denetim', 'tarih-sec', async (page) => {
+      const radio = page.getByRole('radio', { name: 'Tarih seç', exact: true });
+      if (await radio.isVisible()) await radio.click({ timeout: 5000 });
+      else await page.getByRole('combobox', { name: 'Dönem', exact: true }).selectOption('ozel', { timeout: 5000 });
+      await page.getByLabel('Başlangıç', { exact: true }).waitFor({ timeout: 5000 });
+    }),
     '/yonetim/hata-kaydi',
     // Mal girişi menülerde yalnız Asil yönetim paneline bağlı kasada; taramanın sunucusunda bağlantı yok: "bağlı değil" notu
     '/yonetim/mal-girisi',

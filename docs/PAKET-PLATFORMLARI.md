@@ -631,7 +631,7 @@ onları hiç taşımaz) ·
 `PUT /api/platforms/:platform` (`mode`, `prepMinutes`, `commissionPct`, `autoAccept`, `autoAcceptUserId`,
 `autoAcceptMaxKurus`, `openWithDay`; denetim kaydı `platform.settings` iletisinde oran yazmaz, değiştiyse "tahmini komisyon oranı
 değişti" der: ileti uyarı olarak `alerts` olayıyla her ekrana ve patron paneline gider. Oranın eskisi ve yenisi kaydın
-`data`'sında; `/api/admin/audit` onu, ve eski kayıtların iletisindeki "%N komisyon" parçasını, `rapor.maliyet`,
+`data`'sında; `/api/admin/audit` ve CSV'si (`/api/admin/audit.csv`) onu, ve eski kayıtların iletisindeki "%N komisyon" parçasını, `rapor.maliyet`,
 `ayar.yonet` ya da `senkron.yonet` yetkisi olmayana (yalnız patron paneli yetkilisi) maskeler, `server/delivery/commission.ts`) · `POST /api/platforms/:platform/test-order` (`autoAccepted`) ·
 `POST /api/platforms/orders/:id/accept|reject|platform-cancel|cancel-close` · teslim: `POST /api/orders/:id/delivery` ·
 ürün eşleme: `GET /api/platforms/products`, `PUT /api/platforms/products/:id` · rapor: `GET /api/reports/platforms`,
