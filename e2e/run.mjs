@@ -631,6 +631,23 @@ const ROUTES = {
       await page.getByRole('tab', { name: /^Kapanan/ }).click({ timeout: 5000 });
       await page.getByRole('searchbox', { name: 'Kapanan adisyonlarda ara' }).waitFor({ timeout: 5000 });
     }),
+    // Kapanan'da dönem seçimi (rapor yetkisiyle): Son 30 gün (kartta gün) ve Gün seç (tarih alanı); telefonda açılır liste
+    state('/siparisler', 'kapanan-son-30-gun', async (page) => {
+      await page.getByRole('tab', { name: /^Kapanan/ }).click({ timeout: 5000 });
+      await page.getByRole('searchbox', { name: 'Kapanan adisyonlarda ara' }).waitFor({ timeout: 5000 });
+      const secim = page.getByRole('combobox', { name: 'Dönem', exact: true });
+      if (await secim.isVisible()) await secim.selectOption('son30', { timeout: 5000 });
+      else await page.getByRole('group', { name: 'Dönem', exact: true }).getByRole('button', { name: 'Son 30 gün', exact: true }).click({ timeout: 5000 });
+      await page.getByText(/ – /).first().waitFor({ timeout: 5000 });
+    }),
+    state('/siparisler', 'kapanan-gun-sec', async (page) => {
+      await page.getByRole('tab', { name: /^Kapanan/ }).click({ timeout: 5000 });
+      await page.getByRole('searchbox', { name: 'Kapanan adisyonlarda ara' }).waitFor({ timeout: 5000 });
+      const secim = page.getByRole('combobox', { name: 'Dönem', exact: true });
+      if (await secim.isVisible()) await secim.selectOption('gun', { timeout: 5000 });
+      else await page.getByRole('group', { name: 'Dönem', exact: true }).getByRole('button', { name: 'Gün seç', exact: true }).click({ timeout: 5000 });
+      await page.getByLabel('Gün', { exact: true }).waitFor({ timeout: 5000 });
+    }),
     state('/siparisler', 'kapanan-detay', async (page) => {
       await page.getByRole('tab', { name: /^Kapanan/ }).click({ timeout: 5000 });
       await page.getByRole('searchbox', { name: 'Kapanan adisyonlarda ara' }).waitFor({ timeout: 5000 });

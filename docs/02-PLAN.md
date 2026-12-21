@@ -604,6 +604,25 @@ formül koruması ikisinde de). Dönem en çok 92 gün, satır en çok 50.000: a
 saklama süresi yok, göç yok; AsilPOS Uzaktan ve Ağ ekranının kendi sorgusu değişmedi. Testler
 `tests/denetim-kaydi-tarih.test.ts` (sql.js ile de); e2e taramasında `/yonetim/denetim` ve `tarih-sec` durumu.
 
+**Kapanan adisyonlarda günler arası ve tutarla arama** (21 Aralık 2026): Siparişler › Kapanan'da rapor yetkilisi
+(`rapor.gor`) dönemi seçer: Bugün, Son 7 gün, Son 30 gün (ikisi de bugün dahil, iş günü tarihleriyle) ya da Gün seç (tek
+gün, önceki gibi); telefonda açılır liste, daha geniş ekranda segment. Personel bugünkü gibi yalnız bugünü görür, seçim
+çizilmez. `GET /api/history/orders` isteğe bağlı `from` ve `to` alır (iş günü tarihleri, ikisi de dahil, birlikte;
+from ≤ to ≤ bugün, en çok 31 gün): aralık her istekte `rapor.gor` ister (bugünün tek günü olsa da; yoksa 403), `date`
+ile birlikte, tek ucu, ters, bugünü aşan ya da 31 günden uzun aralık 400 (`closed_range_with_date`, `_incomplete`,
+`_reversed`, `_future`, `_too_long`; sözlükte, ekranın dilinde). Aramasız aralık aynı SQL imleciyle sayfalanır (zaman,
+aynı anda kimlik: aynı milisaniyede kapanan adisyonlar kaybolmaz), aramalı aralık bugünkü bellek süzgeciyle aynı 31 gün
+içinde. Yanıtta aralık (`from`, `to`; `date` aralığın son günü) ve satırın iş günü (`day`); kartta gün önde ("Dün · 3 ürün
+· kapanış 14:05"). Tutar: sayı biçimindeki arama sözcüğü ("450", "450,00", "450.00", "1.250,00") var olan eşleşmelere
+ek olarak satırda gösterilen toplamı (sitede ödenmiş online siparişte sitenin tutarı) kuruşu kuruşuna bulur; "450" 450
+numaralı adisyonu da bulmaya devam eder. Ayraçtan sonra üç hane binlik, bir ya da iki hane kesir; şubenin biçimine
+bakmaz, yuvarlanmaz (`shared/money.ts` `aramaTutari`). Tek günün listesinde de geçerli. Kör kasada ödeme türleri
+bugünkü gibi gizli (rapor yetkilisi kasa rakamını zaten görür, `seesCashNumbers`); maliyet ve kâr bu uçta yok. Aralıksız
+yanıt (alanlar, sıra, imleç, sayım) önceki sürümle bayt bayt aynı; sayı biçimindeki sözcükte eski eşleşmeler aynı sırayla
+durur, tutar eşleşmesi eklenir. Uzun basışla iptal yalnız Bugün görünümünde; döküm ve "Hesabı yeniden yazdır" değişmedi.
+Yalnız okuma, göç ve dizin yok (`orders_day_idx` var); İade ekranının araması değişmedi. Testler
+`tests/kapanan-gunler-arasi.test.ts` (sql.js ile de); e2e taramasında `kapanan-son-30-gun` ve `kapanan-gun-sec` durumları.
+
 Açık (12 Aralık 2026): Yemeksepeti ve Getir'in canlı denemesi (anahtar ve test restoranı bekler; Trendyol Go kafede
 Canlı), kasada damga (laffogato M2M, Faz 2), kurulum dosyasının kod imzası (imzasız dosyada Windows SmartScreen uyarır;
 sahibin kararı). İki şube canlıda çalışıyor; gerçek cihazda bir kez bakılacak kalan denetimler `docs/KALANLAR.md` §1'de.
