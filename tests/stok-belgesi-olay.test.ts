@@ -56,7 +56,8 @@ const kasaOlayi = z
   .refine((o) => o.adet > 0 || !!o.geriAlinan);
 const OLAYLAR_SEMASI = z
   .object({
-    v: z.literal(1),
+    // Konuşulan seviye: panel 1 … kendi seviyesini kabul eder (`seviyeGecerli`; seviye 3'te 1 … 3)
+    v: z.number().int().min(1).max(3),
     sube: z.string(),
     kasa: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
     belge: kimlik,

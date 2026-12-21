@@ -17,9 +17,9 @@ const ANAHTAR = ['sync', 'stok-belgeler'] as const;
 /**
  * Yönetim › Stok › "Panelden gelen belgeler" (KP-16b; server/sync/stok-belgesi.ts): panelde onaylanan sayım, mal kabul,
  * stok çıkışı ve depo transferi kendiliğinden stoğa işlenir; kart son alımı ve hatasını, bekleyen belgeleri nedeniyle
- * (belgedeki depo kasada tanımlı değilse o da), son uygulananları gösterir. "Panelden belgeleri al" en sık 30 saniyede bir (sunucu da denetler). Ekran açılınca liste arka planda en sık
- * dakikada bir çekilir (ilk okumanın `ekran=1`'i). Panelde açık mal kabuller üstte: "Okut" kasadan okutma penceresini açar
- * (KP-55a, `MalKabulOkutma`)
+ * (belgedeki depo kasada tanımlı değilse o da), son uygulananları gösterir. "Panelden belgeleri al" en sık 30 saniyede
+ * bir (sunucu da denetler). Ekran açılınca liste arka planda en sık dakikada bir çekilir (ilk okumanın `ekran=1`'i).
+ * Panelde açık mal kabuller üstte: "Okut" kasadan okutma penceresini açar (KP-55a, `MalKabulOkutma`)
  */
 export function StokBelgeleri({ onOkut }: { onOkut: (belge: number) => void }) {
   const t = useT();

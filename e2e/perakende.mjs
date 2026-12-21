@@ -339,7 +339,8 @@ const stokBelgeleri = state('/yonetim/stok', 'belgeler', async (page) => {
 
 /**
  * Panelin okutma gönderimi şeması (kopya; Asil yönetim paneli src/lib/perakende/stok-kasa.ts `olaylarSemasi` ve
- * src/lib/perakende/stok-belgesi.ts `okutmaSemasi`; birim testteki kopyanın aynısı, tests/stok-belgesi-olay.test.ts)
+ * src/lib/perakende/stok-belgesi.ts `okutmaSemasi`; birim testteki kopyanın aynısı, tests/stok-belgesi-olay.test.ts). `v`
+ * konuşulan seviye: panel 1 … kendi seviyesini kabul eder (`seviyeGecerli`; seviye 3'te 1 … 3)
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PANEL_KIMLIK = z.number().int().min(1).max(2_147_483_647);
@@ -364,7 +365,7 @@ const KASA_OLAYI = z
   .refine((o) => o.adet > 0 || !!o.geriAlinan);
 const OLAYLAR_SEMASI = z
   .object({
-    v: z.literal(1),
+    v: z.number().int().min(1).max(3),
     sube: z.string(),
     kasa: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
     belge: PANEL_KIMLIK,
@@ -935,8 +936,10 @@ export async function runPerakende(browser) {
       if (JSON.stringify(ug(4).uygulanan) !== '[[101,5]]' || !ug(4).depoBakiyeleri?.some(([depo, urun]) => depo === DEPO.id && urun === 101)) failures.push(`stok belgesi: transferin uygulandı gövdesi ${JSON.stringify(ug(4))}`);
       // Uygulamadan sonra turda tek stok özeti (KP-24); seviye 3'te deponun bakiyesiyle
       await stokOzetiDenetimi(fake, failures, 'belge', { enCok: 1 });
+      // Özet seviye 3'te depo bakiyelerini her zaman yazar; yastık kasada açılmış yerel ürün (perakende kimliği yok,
+      // `disarida`): depo bakiyesi özete girmez, alan boş dizi
       const oz = fake.ozetGovdeleri.filter((g) => g.neden === 'belge').at(-1);
-      if (oz && (oz.v !== 3 || JSON.stringify(oz.depoBakiyeleri) !== JSON.stringify([[DEPO.id, 101, 7]]))) failures.push(`stok belgesi: özetin depo bakiyeleri ${JSON.stringify(oz.depoBakiyeleri)} (v ${oz.v})`);
+      if (oz && (oz.v !== 3 || JSON.stringify(oz.depoBakiyeleri) !== '[]')) failures.push(`stok belgesi: özetin depo bakiyeleri ${JSON.stringify(oz.depoBakiyeleri)} (v ${oz.v}; boş dizi beklenirdi)`);
       // İşaret bir kez, `urun_yok` varken menü uygulanınca ve gün açılınca birer kez; ötesi yalnız Yönetim › Stok'un açılışı
       // (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn): taramanın süresine bağlı sayı değil, aralık denetlenir
       const anlar = fake.listeAnlari;

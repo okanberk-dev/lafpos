@@ -3615,12 +3615,20 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   formül koruması `shared/report-csv.ts`; hareketsiz ürünün kalanı 0, son hareketi boş; en çok 50.000 satır, aşılınca
   dosya kesilmez, 422 `stock_too_many_rows`), `GET /api/stock/:id/moves?once=` → `{ urun, hareketler, devami }` (en yeni
   üstte, 50'lik sayfa; sipariş numarası ve kişi). Olay: `stock` konusu, `stok.hareket` (yalnız hareket yazıldıysa; kafede
-  hiç). Panele bu uçlar için istek gitmez; sözleşme değişmez.
+  hiç). Panele bu uçlar için istek gitmez; sözleşme değişmez. Yer (iç depolar): liste ve CSV isteğe bağlı `depo` alır
+  (`magaza`: toplam eksi depolar, ürün kümesi aynı; depo kimliği 1 … 2 147 483 647: yalnız o depoda bakiye kaydı olan
+  ürünler, deponun adediyle; bilinmeyen depo boş liste; geçersiz değer 422; süzgeçler ve CSV'nin "Kalan"ı seçilen yerin
+  adedinde, sütunlar ve dosya adı aynı); `depo` yoksa yanıt ve sorgu depolardan önceki gibi. `GET /api/stock/depolar` →
+  `{ depolar: [{ id, name, code, active, urunSayisi }] }` (kasanın bildiği depolar, arşivdekiler dahil, ada göre;
+  `urunSayisi` bakiyesi sıfırdan farklı ürün). Geçmişte hareketin `depo`'su (`{ id, name }`) yalnız yeri iç depo olan
+  harekette, yanıtın `dagilim`'i (`{ magaza, depolar: [{ id, name, qty }] }`) yalnız ürünün en az bir depo bakiyesi kaydı
+  varken bulunur.
 - **Ekran:** Yönetim › Stok (`/yonetim/stok`; Menü grubunda, `stok.yonet`), salt okunur: bakiye listesi, durum sekmeleri
   (Tümü, Biten, Eksi, Az kalan; az kalanın sınırı cihazın tercihi, varsayılan 3), arama, "CSV indir" (ekrandaki süzgeçle),
   okuyucu (klavye gibi yazar ve Enter basar; tam eşleşen ürünün geçmişi açılır, süzgeçte olmasa da), ürünün hareket
-  geçmişi. Satış ekranı adet göstermez (kasiyerin stok görmesi sahibin kararında, §9 soru 16). Kafe kasasında menüde yok,
-  adresle açılmaz.
+  geçmişi. Kasa en az bir depo biliyorsa sekmelerin yanında "Yer" (Tümü, Mağaza, depolar; arşivdeki depo ürünü varsa
+  "(arşiv)" ekiyle; cihazda saklanmaz); geçmişin başında yerlere dağılım, satırlarda hareketin yeri. Satış ekranı adet
+  göstermez (kasiyerin stok görmesi sahibin kararında, §9 soru 16). Kafe kasasında menüde yok, adresle açılmaz.
 - **Deneme:** "Denemeyi bitir" üç stok tablosunu boşaltır; deneme günlerinin silinmesi o siparişlerin hareketlerini siler
   ve bakiyeyi kalan hareketlerden yeniden hesaplar. Hareketi olan ürün silinmez, gizlenir (yabancı anahtar).
 - **Yer (iç depolar; göç 0038 yalnız ekleme, §4l seviye 3):** hareket bir yer taşır (`stock_moves.location_id`; boş:
