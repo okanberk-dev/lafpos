@@ -44,8 +44,8 @@ dalda, 0.94.0 ve 0.97.0; GitHub Actions kilitli, CI yerelde).
   kapanan siparişler ve Uzaktan; docs/03 §4 "Kasanın kendi listelerinde çeşit").
 - **Kişiye bağlı dilin 2. dilimi (K2) bitti** (0.97.0, göç yok; kafe satışı, ödeme, bar, rezervasyon ve sipariş kutuları;
   `docs/10-DIL.md` §6). Yönetimin kendi hata kodları `tests/hata-kodlari-dil.test.ts` `KALAN` listesinde K3 ve K4'ü bekliyor.
-- **Sıradaki:** kişiye bağlı dilin kalanı: K3 (kafe yönetimi), K4 (Uzaktan'ın "Tümü" ve Merkez'i, asistan, Yardım); `s08-disa-aktarim-dili` (CSV başlıkları ekranın dilinde);
-  kalan mağaza dilimleri.
+- **Sıradaki:** kişiye bağlı dilin kalanı: K3 (kafe yönetimi), K4 (Uzaktan'ın "Tümü" ve Merkez'i, asistan, Yardım);
+  `s08-disa-aktarim-dili` (CSV başlıkları ekranın dilinde); kalan mağaza dilimleri.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.

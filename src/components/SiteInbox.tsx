@@ -255,7 +255,7 @@ export function SiteInbox() {
   );
 
   // Şeritte kısalabilen ek bilgi: tamamı `title`'da da durur (kısalan etiket üstüne gelince okunur)
-  const callNote = firstCall ? ` · ${etiketAdi(firstCall.label)} · ${cagriNedeni(firstCall.reason)}${pending.length > 0 ? ` · ${kucuk(dil, pendingTitle(pending.length))}` : ''}` : '';
+  const callNote = firstCall ? ` · ${etiketAdi(firstCall.label)} · ${cagriNedeni(firstCall.reason)}${pending.length > 0 ? ` · ${kucuk(pendingTitle(pending.length), dil)}` : ''}` : '';
   const orderNote = first ? ` · #${first.no}${first.label ? ` · ${first.label}` : ''}` : '';
 
   return (
