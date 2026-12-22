@@ -4,6 +4,15 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.92.0 (22 Aralık 2026)
+
+- İngilizce çalışan mağazada kasiyer ürünü İngilizce sözcükle arayınca Türkçe adlı ürünü de bulur: "towel" havluları,
+  "blue mug" mavi kupaları, "duvet covers" nevresimleri getirir; ürünün İngilizce kategorisi de aranır. Bulunanlar "Benzer"
+  başlığının altında durur, dokunarak eklenir. Ürünün adı ve rengi değişmez. Kafelerde ve Türkçe mağazada arama eskisi gibi.
+- İngilizce ekranda kalan Türkçe yazılar düzeldi: altı kesik çizgili terimlerin açıklaması, kaydedilmemiş değişiklik sorusu,
+  deneme fişinin bildirimleri ve çizilemeyen karekodun iletisi. Deneme modu kartında sayılar ekranın diliyle yazılır;
+  Türkiye dışındaki mağazada silinecekler listesi rezervasyon, paket platformu ve yazarkasa fişi saymaz.
+
 ## 0.90.0 (22 Aralık 2026)
 
 - Mağaza kasasında sayım ve stok çıkışı da barkod okuyucuyla yapılır: Asil yönetim panelinde açık belgeler Yönetim › Stok'ta

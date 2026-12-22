@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { ProductDTO } from '@shared/types';
 import { kapiAcik } from '@shared/profil-ekranlari';
+import { aramaParcalari, hepsiTabloda, magazaEslesir, magazaEsanlamlari } from '@shared/magaza-arama';
 import { barkodDenkleri, barkodYaz, urunKoduYaz, urunMagazaAlanlari } from '@shared/urun-alanlari';
 import { BENZER_EN_COK, BENZER_ESIGI, fold, karsilikEslesir, similarTo, similarTokens, similarWords, variants } from '@shared/urun-arama';
 import { satistaGorunur } from '@shared/urun-kaynagi';
@@ -133,6 +134,9 @@ interface AramaSatiri {
   /** Ad ve kısa adın sözcükleri (yazım hatası toleransı, `similarTokens`; kodlar ve nitelikler değil: okunan kodun bir hanesi
    * yanlışsa başka ürünün kodu "benzer" çıkmasın) */
   sozcukler: string[];
+  /** Nitelik değerlerinin ve kategori yolunun sözcükleri: yalnız mağazanın eşanlamlı aramasında (shared/magaza-arama.ts) */
+  nitelikler: string[];
+  kategori: string[];
 }
 
 interface Bellek {
@@ -350,9 +354,17 @@ function dizinAl(t: Tx | DB, b: Bellek): { satirlar: AramaSatiri[]; gorunur: Set
   katalogSayaci.dizin += 1;
   // Kaynak liste maliyetsiz görünüm: arama alanları yetkiye bağlı değil
   const urunler = gorunumKur(t, b, false).urunler;
+  const kategoriler = new Map(t.select({ id: schema.categories.id, name: schema.categories.name }).from(schema.categories).all().map((k) => [k.id, similarTokens(fold(k.name))]));
   const satirlar = urunler.filter(satistaGorunur).map((p) => {
     const icerik = fold([p.name, p.shortName, p.barcode, p.sku, p.groupCode, ...(p.attributes ?? []).map((a) => a.value)].filter(Boolean).join(' '));
-    return { id: p.id, ad: fold(p.name), icerik, sozcukler: similarTokens(fold([p.name, p.shortName].filter(Boolean).join(' '))) };
+    return {
+      id: p.id,
+      ad: fold(p.name),
+      icerik,
+      sozcukler: similarTokens(fold([p.name, p.shortName].filter(Boolean).join(' '))),
+      nitelikler: similarTokens(fold((p.attributes ?? []).map((a) => a.value).join(' '))),
+      kategori: kategoriler.get(p.categoryId) ?? [],
+    };
   });
   b.dizin = { satirlar, gorunur: new Set(satirlar.map((d) => d.id)) };
   return b.dizin;
@@ -365,11 +377,13 @@ function dizinAl(t: Tx | DB, b: Bellek): { satirlar: AramaSatiri[]; gorunur: Set
  * benzerler: shared/urun-arama.ts'in işlevleriyle Türkçe ↔ İngilizce karşılıklar (`variants` sorgunun karşılıkla
  * değiştirilmiş hali; `karsilikEslesir` yalnız adın ve kısa adın sözcük başında, kodlarda ve niteliklerde değil) ve
  * bunlarla bulunan bu kadardan azsa (`BENZER_ESIGI`) en çok `BENZER_EN_COK` yazım hatası benzeri (`similarTo`); aynı sırada
- * listenin sırası. Kesin sonuçlar ve sıraları benzerlerden etkilenmez, benzerler yalnız sona eklenir ve `similarFrom`
- * (benzerlerin listedeki ilk yeri; benzer yoksa listenin boyu) onları ayırır: satış ekranı benzerleri "Benzer" başlığıyla
- * gösterir, Enter yalnız kesin sonucu ekler. Gizli ve menüden kaldırılmış ürün yok (satış ekranının araması gibi:
- * `satistaGorunur`), Tükendi ürün durumuyla. En çok `limit` (≤ 50) ürün; `more` fazlası var mı. Boş sorgu boş liste; tek
- * harf yalnız adın başını ve tam kodu arar
+ * listenin sırası. Dili Türkçe olmayan mağazada karşılıklardan sonra eşanlamlılar da aranır (shared/magaza-arama.ts: "blue
+ * towels" rengi Mavi olan Havlu'yu bulur; önce ad ve nitelikte, sonra kategori yoluyla) ve onlar da benzerdir; orada
+ * sözlükteki bir sözcüğü yalnız sözcük ortasında taşıyan ürün ("bag" → "Tabağı") en sona kalır. Kesin sonuçlar ve sıraları
+ * benzerlerden etkilenmez, benzerler yalnız sona eklenir ve `similarFrom` (benzerlerin listedeki ilk yeri; benzer yoksa
+ * listenin boyu) onları ayırır: satış ekranı benzerleri "Benzer" başlığıyla gösterir, Enter yalnız kesin sonucu ekler. Gizli
+ * ve menüden kaldırılmış ürün yok (satış ekranının araması gibi: `satistaGorunur`), Tükendi ürün durumuyla. En çok `limit`
+ * (≤ 50) ürün; `more` fazlası var mı. Boş sorgu boş liste; tek harf yalnız adın başını ve tam kodu arar
  */
 export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean): { products: ProductDTO[]; more: boolean; similarFrom: number } {
   const k = fold(q).trim().replace(/\s+/g, ' ');
@@ -393,11 +407,15 @@ export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean)
     if (secilen.length > limit) break;
     if (d.ad.startsWith(k)) ekle(d.id);
   }
+  const sozcukler = k.split(' ');
+  const icerikte = (d: AramaSatiri) => sozcukler.every((w) => d.icerik.includes(w));
+  // Dili Türkçe olmayan mağazada sorgunun eşanlamlı parçaları (shared/magaza-arama.ts); öbür kasalarda null
+  const parcalar = k.length >= ICERIK_EN_AZ && magazaEsanlamlari(kasaProfili(t)) ? aramaParcalari(k) : null;
+  const ortasiSonra = parcalar !== null && hepsiTabloda(parcalar);
   if (k.length >= ICERIK_EN_AZ) {
-    const sozcukler = k.split(' ');
     for (const d of dizin) {
       if (secilen.length > limit) break;
-      if (sozcukler.every((w) => d.icerik.includes(w))) ekle(d.id);
+      if (icerikte(d) && (!ortasiSonra || sozcukler.every((w) => similarTokens(d.icerik).some((x) => x.startsWith(w))))) ekle(d.id);
     }
   }
   // Kesin sonuçlar burada biter; sonrakiler benzer (satış ekranında "Benzer" başlığıyla, Enter eklemez)
@@ -409,6 +427,21 @@ export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean)
         if (secilen.length > limit) break;
         if (karsilikEslesir(v, d.sozcukler)) ekle(d.id);
       }
+    }
+    // Dili Türkçe olmayan mağaza: İngilizce sorgu Türkçe adı ve rengi bulur, sonra ürünün kategori yolu
+    if (parcalar) {
+      for (const kategoriyle of [false, true]) {
+        for (const d of dizin) {
+          if (secilen.length > limit) break;
+          if (magazaEslesir(parcalar, d, kategoriyle)) ekle(d.id);
+        }
+      }
+      // Sözlükteki sözcüğü yalnız bir sözcüğün ortasında taşıyanlar ("bag" → "Tabağı") en sonda
+      if (ortasiSonra)
+        for (const d of dizin) {
+          if (secilen.length > limit) break;
+          if (icerikte(d)) ekle(d.id);
+        }
     }
     // 5. Yetmezse benzerler (yazım hatası toleransı, kasa ekranının kuralı)
     const kelimeler = similarWords(k);

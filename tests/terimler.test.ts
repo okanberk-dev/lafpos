@@ -4,7 +4,7 @@ import { createElement, type FC, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { MENU_KIP_SEVIYESI, MENU_KIPLERI, UYGULANAN_KIPLER } from '../shared/panel-menu';
-import { MENU_GECIS_ADLARI, PANELLE_AYNI, TERIM_BOLUMLERI, TERIMLER, type TerimAdi, terimlerBolumlu, terimTanimi } from '../shared/terimler';
+import { MENU_GECIS_ADLARI, PANELLE_AYNI, TERIM_BOLUMLERI, TERIMLER, TERIMLER_EN, type TerimAdi, terimlerBolumlu, terimTanimi } from '../shared/terimler';
 import { ARA_PX, balonKonumu, BALON_GENISLIK_PX, KENAR_PX, kaydirmaSonrasiAcikMi, terimAcikMi, type TerimOlay, UST_YER_PX } from '../src/components/ui/terim-core';
 import { faqFor } from '../src/lib/faq';
 import { ROLE_DEFAULTS } from '../shared/permissions';
@@ -112,6 +112,22 @@ describe('sözlük', () => {
     expect(tanim).toContain('fiyat, L ya da KDV farklı');
   });
 
+  it('her terimin İngilizcesi var: Türkçe harf ve iç ad yok, 1–2 cümle; Türkçesi değişmez', () => {
+    expect(Object.keys(TERIMLER_EN).sort()).toEqual(Object.keys(TERIMLER).sort());
+    for (const k of Object.keys(TERIMLER) as TerimAdi[]) {
+      const e = TERIMLER_EN[k];
+      expect(`${e.ad} ${e.aciklama}`, k).not.toMatch(/[çğıöşüÇĞİÖŞÜ]|KDV|ÖKC|lafmaliyet|ladmin|modpos|\/api\/|_|`/i);
+      expect(e.aciklama.length, k).toBeGreaterThanOrEqual(40);
+      expect(e.aciklama.length, k).toBeLessThanOrEqual(320);
+      expect(e.aciklama.split(/(?<=[.!?”])\s+(?=[A-Z])/).length, `${k}: cümle`).toBeLessThanOrEqual(2);
+      expect(e.aciklama, k).toMatch(/\.$/);
+      expect(terimTanimi(k, 'en'), k).toEqual({ ...TERIMLER[k], ...e });
+      expect(terimTanimi(k), k).toBe(TERIMLER[k]);
+      expect(terimTanimi(k, 'tr'), k).toBe(TERIMLER[k]);
+    }
+    expect(terimTanimi('constructor', 'en')).toBeNull();
+  });
+
   it('bölümler sırayla ve dolu (Yardım sayfasındaki Terimler bölümü)', () => {
     const b = terimlerBolumlu();
     expect(b.map((x) => x.bolum)).toEqual([...TERIM_BOLUMLERI]);
@@ -185,6 +201,17 @@ describe('<Terim> bileşeni', () => {
     expect(m).toContain('decoration-dashed');
     expect(m).toContain('cursor-help');
     expect(m).toContain('focus-visible:ring-2');
+  });
+
+  it('ekranın dili İngilizceyken çocuksuz terim İngilizce adıyla; balonun metni de oradan', async () => {
+    const { useDil } = (await load('src/lib/dil.ts')) as { useDil: { setState: (s: { dil: string }) => void } };
+    useDil.setState({ dil: 'en' });
+    try {
+      expect(html(createElement(Terim, { ad: 'devir' }))).toMatch(/>Carry-over<\/button>$/);
+    } finally {
+      useDil.setState({ dil: 'tr' });
+    }
+    expect(read('src/components/ui/Terim.tsx')).toContain('{tanim.aciklama}');
   });
 
   it('sözlükte olmayan kimlik açıklamasız düz metin (düğme yok)', () => {

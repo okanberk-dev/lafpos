@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/cn';
+import { useDilDegeri } from '@/lib/dil';
 import { terimTanimi, type TerimAdi } from '@shared/terimler';
 import { balonKonumu, kaydirmaSonrasiAcikMi, terimAcikMi, type TerimOlay } from './terim-core';
 
@@ -19,11 +20,11 @@ import { balonKonumu, kaydirmaSonrasiAcikMi, terimAcikMi, type TerimOlay } from 
  * `blok` verilir: 44 px yüksekliğinde gerçek hedef olur. Sözlükte olmayan kimlik açıklamasız düz metin çizilir (tip denetimi
  * yazım hatasını zaten yakalar).
  *
- * Kullanım: `<Terim ad="geçiş dönemi">geçiş dönemi</Terim>`; çocuk verilmezse sözlükteki yazılış görünür. Etiketin, düğmenin ya
- * da bağlantının içine konmaz (iç içe etkileşimli öğe olur): onların adı sade yazılır.
+ * Kullanım: `<Terim ad="geçiş dönemi">geçiş dönemi</Terim>`; çocuk verilmezse sözlükteki yazılış görünür. Ad ve açıklama
+ * ekranın dilindedir. Etiketin, düğmenin ya da bağlantının içine konmaz (iç içe etkileşimli öğe olur): onların adı sade yazılır.
  */
 export function Terim({ ad, children, className, blok }: { ad: TerimAdi; children?: ReactNode; className?: string; blok?: boolean }) {
-  const tanim = terimTanimi(ad);
+  const tanim = terimTanimi(ad, useDilDegeri());
   const ref = useRef<HTMLButtonElement>(null);
   const pointer = useRef('');
   const id = useId();

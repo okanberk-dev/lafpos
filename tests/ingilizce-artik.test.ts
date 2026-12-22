@@ -280,7 +280,7 @@ const ESKI: [DilAnahtari, string][] = [
 const ONEKLER = ['musteriler.', 'lisans.', 'surumSecimi.', 'kasaBilgisayari.', 'deneme.'];
 /**
  * KS34'ten sonra aynı öneklerle eklenen anahtarlar (eski metni yok): Müşteriler › Borcu olanlar ve toplam açık hesap;
- * tahsilattan sonra fiş ve hesap hareketlerini yazdırma
+ * tahsilattan sonra fiş ve hesap hareketlerini yazdırma; yazarkasası olmayan şubede silinecek deneme kayıtları
  */
 const SONRAKI: DilAnahtari[] = [
   'musteriler.sekme',
@@ -295,6 +295,8 @@ const SONRAKI: DilAnahtari[] = [
   'musteriler.tahsilat.fisYazdir',
   'musteriler.hareketler.yazdir',
   'musteriler.hareketler.yazdirAdi',
+  'deneme.sil.adisyonlarYalin',
+  'deneme.sil.rezervasyonYalin',
 ];
 
 describe('sözlük', () => {

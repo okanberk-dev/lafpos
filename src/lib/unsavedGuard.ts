@@ -1,24 +1,29 @@
 import { useEffect, useRef } from 'react';
 import { useHref, useNavigate } from 'react-router';
 import { confirmDialog } from '@/components/ui/Confirm';
+import { cevir, type Dil } from '@shared/dil';
+import { useDilDegeri } from './dil';
 
 /**
  * Kaydedilmemiş değişiklik koruması (Ayarlar): sekme kapanırken ve yenilenirken tarayıcı sorar (beforeunload);
  * uygulama içi geçişte (kenar çubuğu, alt sekme, sayfa bağlantısı, komut paleti) "Sayfada kal / Kaydetmeden çık"
  * sorulur. Uygulama BrowserRouter'da (veri yönlendiricisi değil, useBlocker yok): bağlantı tıklaması yakalanır,
  * programla geçen yerler (komut paleti, Kilitle) `confirmLeave()` sorar, geri hareketi koruyucu bir geçmiş kaydıyla
- * yakalanır. Otomatik kilit sormaz (kimse başında değil).
+ * yakalanır. Otomatik kilit sormaz (kimse başında değil). Pencere, değişikliğin durduğu sayfanın dilindedir (`SabitDil`
+ * altındaki sayfada onun dili).
  */
-let active: (() => boolean) | null = null;
+let active: { dirty: () => boolean; dil: () => Dil } | null = null;
 
 /** Programla gezinmeden önce (komut paleti): değişiklik yoksa hemen true, varsa kullanıcıya sorar */
 export async function confirmLeave(): Promise<boolean> {
-  if (!active?.()) return true;
+  if (!active?.dirty()) return true;
+  const dil = active.dil();
   return confirmDialog({
-    title: 'Kaydedilmemiş değişiklikler var',
-    body: 'Sayfadan çıkarsanız değişiklikler kaybolur',
-    confirmLabel: 'Kaydetmeden çık',
-    cancelLabel: 'Sayfada kal',
+    title: cevir(dil, 'ui.kaydedilmemis.baslik'),
+    body: cevir(dil, 'ui.kaydedilmemis.metin'),
+    confirmLabel: cevir(dil, 'ui.kaydedilmemis.cik'),
+    cancelLabel: cevir(dil, 'ui.kaydedilmemis.kal'),
+    dil,
   });
 }
 
@@ -26,15 +31,18 @@ export function useUnsavedGuard(dirty: boolean) {
   const navigate = useNavigate();
   // Yönlendiricinin öneki (demoda /demo): bağlantının tam yolundan atılıp navigate'e verilir
   const base = useHref('/').replace(/\/$/, '');
+  const dil = useDilDegeri();
   const latest = useRef(dirty);
+  const sayfaDili = useRef(dil);
   useEffect(() => {
     latest.current = dirty;
+    sayfaDili.current = dil;
   });
   useEffect(() => {
-    const check = () => latest.current;
-    active = check;
+    const kayit = { dirty: () => latest.current, dil: () => sayfaDili.current };
+    active = kayit;
     return () => {
-      if (active === check) active = null;
+      if (active === kayit) active = null;
     };
   }, []);
   useEffect(() => {
