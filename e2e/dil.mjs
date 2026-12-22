@@ -409,7 +409,9 @@ async function kafeEkranlari(browser, step, { api, base, boot, veri: ortak }) {
     await api.call(kim, 'PATCH', '/auth/me/dil', { dil: 'en' });
   }
   const masa = boot.tables.filter((t) => t.kind !== 'oda')[3];
-  const urun = boot.products.find((p) => !p.priceL && !p.optionGroupIds.length && p.active !== false && !p.soldOut);
+  // Bara düşen, tek boy, seçeneksiz ürün: tek dokunuşla sepete girer
+  const istasyonu = (p) => p.stationId ?? boot.categories.find((k) => k.id === p.categoryId)?.stationId;
+  const urun = boot.products.find((p) => p.active && !p.hidden && !p.isService && p.priceL == null && !p.optionGroupIds.length && istasyonu(p));
   const latte = boot.products.find((p) => p.name === 'Latte');
   const veri = [...ortak, ...boot.products.map((p) => p.shortName).filter(Boolean), ...[...boot.tables, ...boot.sections].map((x) => x.name), ...boot.optionGroups.flatMap((g) => [g.name, ...g.items.map((i) => i.name)])];
   const ekranda = async (viewport, kim, ad, fn) => {
@@ -429,6 +431,11 @@ async function kafeEkranlari(browser, step, { api, base, boot, veri: ortak }) {
     };
     try {
       await fn({ page, temiz, git });
+    } catch (e) {
+      // Sayfa kapanmadan: düşen durağın ekranı ve yeri
+      const yer = await page.evaluate(() => `${location.pathname}: ${document.body.innerText.replace(/\s+/g, ' ').slice(0, 200)}`).catch(() => '');
+      await page.screenshot({ path: join(ROOT, `e2e/out/dil-${ad}-hata.png`) }).catch(() => null);
+      throw new Error(`${String(e?.message ?? e).split('\n').slice(0, 3).join(' ')} [${yer}]`);
     } finally {
       step.sayfa(null);
       await context.close();
@@ -486,7 +493,7 @@ async function kafeEkranlari(browser, step, { api, base, boot, veri: ortak }) {
       await pencere.getByText('Share 1 · next').waitFor({ timeout: 15_000 });
       await temiz('paylar', pencere);
       await pencere.getByRole('button', { name: 'Manual', exact: true }).click({ timeout: 15_000 });
-      await pencere.getByRole('textbox', { name: 'Amount of share 2' }).waitFor({ timeout: 15_000 });
+      await pencere.getByRole('textbox', { name: 'Amount of share 1' }).waitFor({ timeout: 15_000 });
       await temiz('elle', pencere);
       await pencere.getByRole('button', { name: 'Equal', exact: true }).click({ timeout: 15_000 });
       await pencere.getByRole('button', { name: 'Cash', exact: true }).click({ timeout: 15_000 });

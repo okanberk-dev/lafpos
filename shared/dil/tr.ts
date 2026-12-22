@@ -2107,8 +2107,8 @@ export const tr = {
   'musteri.telefonIpucu': 'sonraki ziyarette bununla bulunur',
   'musteri.telefonOrnek': 'Ör. 0532 123 45 67',
   'hata.duplicate_phone': 'Bu telefon {ad} adına kayıtlı',
-  'hata.duplicate_phone.baska': 'Bu telefon başka müşteriye kayıtlı',
   'hata.bekleyen_satis.musteri': 'Bu satış bekliyor: müşteri eklemek ya da kaldırmak için önce “Satışa devam et”e basın',
+  'hata.duplicate_phone.baska': 'Bu telefon başka müşteriye kayıtlı',
   // ── Ödeme penceresinin sonuç ekranı (kafe ve mağaza; Türkçesi eski metnin aynısı) ──
   'odemeSonuc.kapandi': 'Adisyon kapandı',
   'odemeSonuc.pay': 'Pay {pay} alındı',

@@ -2007,8 +2007,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'musteri.telefonIpucu': 'used to find them next time',
   'musteri.telefonOrnek': 'Mobile number',
   'hata.duplicate_phone': 'This phone number is registered to {ad}',
-  'hata.duplicate_phone.baska': 'This phone number belongs to another customer',
   'hata.bekleyen_satis.musteri': 'This sale is on hold: press “Resume sale” first to add or remove a customer',
+  'hata.duplicate_phone.baska': 'This phone number belongs to another customer',
   'odemeSonuc.kapandi': 'Bill closed',
   'odemeSonuc.pay': 'Share {pay} received',
   'odemeSonuc.alindi': 'Payment received',
@@ -6089,10 +6089,10 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'calisanlar.kafeNot': 'When you save, the day is sent to the Asil admin panel again; the panel counts meal card (yemek kartı) days only for people linked to its staff (Admin › Staff)',
 
   // Geçmiş gün: deneme gününü sil
-  'denemeGunu.magazaMetin': '{adisyon} sales, {odeme} payments and {hareket} cash movements of this day are permanently deleted with the Z report; they disappear from the reports, Past days and AsilPOS Remote. This can’t be undone: the till takes a backup first and the audit log records it under your name. Only delete a day that was opened for a trial in the shop',
+  'denemeGunu.magazaMetin': '{adisyon} sales, {odeme} payments and {hareket} cash movements of this day are permanently deleted with the Z report; they disappear from the reports, Past days and AsilPOS Uzaktan. This can’t be undone: the till takes a backup first and the audit log records it under your name. Only delete a day that was opened for a trial in the shop',
   'denemeGunu.silinemez': 'Z {no} can’t be deleted',
   'denemeGunu.baslik': 'Delete Z {no} ({gun}) as a trial day?',
-  'denemeGunu.kafeMetin': '{adisyon} bills, {odeme} payments and {hareket} cash movements of this day are permanently deleted with the Z report; they disappear from the reports, Past days and AsilPOS Remote. This can’t be undone: the till takes a backup first and the audit log records it under your name. Only delete a day that was opened for a trial in the café',
+  'denemeGunu.kafeMetin': '{adisyon} bills, {odeme} payments and {hareket} cash movements of this day are permanently deleted with the Z report; they disappear from the reports, Past days and AsilPOS Uzaktan. This can’t be undone: the till takes a backup first and the audit log records it under your name. Only delete a day that was opened for a trial in the café',
   'denemeGunu.onay': 'Type the date of the day to confirm',
   'denemeGunu.ornek': 'E.g. {tarih}',
   'denemeGunu.tarihYazin': 'Type the date',
