@@ -96,6 +96,15 @@ describe('mağazada kafenin sloganı gösterilmez (M-K3): bir kerelik boşaltma'
     expect(s.getSettings().customerDisplay).toMatchObject({ welcomeTitle: 'Karibu', welcomeSubtitle: '' });
     expect((await h.ok<DisplayConfigDTO>('', 'GET', '/public/display-config')).welcomeSubtitle).toBe('');
     expect(await kayitlar()).toBe(once + 1);
+    // Denetim kaydı da sloganı yazmaz (K4); bu kuraldan önce yazılmış kayıt gösterilirken sadeleşir, satırı değişmez
+    const { db, schema } = await import('../server/db/client');
+    const eski = `Müşteri ekranının alt yazısı boşaltıldı (mağazada kafenin sloganı "${SLOGAN}" gösterilmez)`;
+    db.insert(schema.auditLog).values({ at: Date.now(), action: 'settings.update', entity: 'settings', entityId: 'customerDisplay', message: eski, data: { from: SLOGAN, to: '' } }).run();
+    const denetim = await h.ok<{ message: string }[]>('patron', 'GET', '/admin/audit?limit=50');
+    expect(denetim.filter((a) => a.message === 'Müşteri ekranının alt yazısı boşaltıldı (hazır metin mağazada gösterilmez)')).toHaveLength(once + 2);
+    expect(JSON.stringify(denetim)).not.toMatch(/eat the cup/i);
+    expect(db.select().from(schema.auditLog).all().filter((a) => a.message === eski)).toHaveLength(1);
+    db.delete(schema.auditLog).where((await import('drizzle-orm')).eq(schema.auditLog.message, eski)).run();
     // Sonradan yazılan kayıt silinmez (işlem bir kez), ama kafenin sloganı mağazanın ekranında yine görünmez (0.97.0)
     s.updateSettings({ customerDisplay: { ...s.getSettings().customerDisplay, welcomeSubtitle: SLOGAN } });
     s.upgradeStoredSettings();

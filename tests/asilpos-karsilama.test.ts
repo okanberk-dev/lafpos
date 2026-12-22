@@ -125,6 +125,8 @@ describe('ayar', () => {
   it('ilk karşılama şubenin dilinde; İngilizce mağazanın teşekkürü kurulumdakiyle aynı', () => {
     expect(ilkKarsilama(null)).toEqual({ theme: 'porselen', welcomeTitle: 'Hoş geldiniz', welcomeSubtitle: '', thanksTitle: 'Teşekkürler, afiyet olsun' });
     expect(ilkKarsilama(MAGAZA_PROFILI as never)).toEqual({ theme: 'porselen', welcomeTitle: 'Welcome', welcomeSubtitle: '', thanksTitle: 'Thank you for shopping with us' });
+    // Mağazada yiyecek sözü yok: Türkçe mağazanın ilk teşekkürü ve boş bırakılanın yazısı; kafeninki yukarıda aynı
+    expect(ilkKarsilama({ ...MAGAZA_PROFILI, dil: 'tr' } as never).thanksTitle).toBe('Bizi tercih ettiğiniz için teşekkürler');
   });
 
   it('işaret alanı yalnız kapalıyken yazılır ve gönderilir; açılınca kayıttan düşer', async () => {

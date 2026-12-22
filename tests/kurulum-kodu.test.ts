@@ -169,3 +169,70 @@ describe('kodun ladmin’e verilmesi', () => {
     expect(getSettings().branchId).toBe('kadikoy');
   });
 });
+
+/**
+ * `kurulum.sube` son denemenin kaydıdır; mağazanın adı da oradan okunur (0.97.0). Başarısız deneme, şubesi değişmeyen
+ * kasanın bilinen adını düşürmez
+ */
+describe('başarısız deneme şubenin bilinen adını silmez', () => {
+  const adlar = async () => {
+    const { getSettings, panelinSubeAdi } = await import('../server/lib/settings');
+    const { subeAdi } = await import('../server/lib/sube');
+    const s = getSettings();
+    return [s.businessName, s.receiptHeader, subeAdi(), panelinSubeAdi(s.branchId)];
+  };
+  const MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }] }, ozellikler: ['barkod'] };
+  const HEPSI = (ad: string) => [ad, ad, ad, ad];
+  const internetYok = (async () => {
+    throw new Error('fetch failed');
+  }) as typeof fetch;
+
+  it('internet yok, bozuk dosya, anlaşılmayan yanıt, 404 ve 410: ad kalır, kart son denemenin hatasını söyler', async () => {
+    const { redeemInstallCode, kurulumGorunumu } = await import('../server/sync/kurulum-kodu');
+    const { setSyncState, updateSettings } = await import('../server/lib/settings');
+    setSyncState('lafmaliyet.push', {});
+    updateSettings({ branchId: null } as never);
+    setSyncState('panel.profil', { uygulanan: MAGAZA, bekleyen: null, at: 1 });
+    writeCode();
+    expect(await redeemInstallCode({ dataDir: dir, fetchImpl: fakeFetch(200, { ok: true, baglanti: {}, sube: { id: 'ornek', ad: 'Ornek Magaza' }, profil: MAGAZA }) })).toMatchObject({ ok: true });
+    expect(await adlar()).toEqual(HEPSI('Ornek Magaza'));
+    for (const [neden, fetchImpl, hata] of [
+      ['internet yok', internetYok, 'ulaşılamadı'],
+      ['anlaşılmayan yanıt', fakeFetch(200, { ok: true }), 'anlaşılmadı'],
+      ['yanlış kod', fakeFetch(404, { ok: false, error: 'Kurulum kodu bulunamadı' }), 'bulunamadı'],
+      ['kullanılmış kod', fakeFetch(410, { ok: false, error: 'Bu kurulum bağlantısı kullanılmış' }), 'kullanılmış'],
+      ['yine internet yok', internetYok, 'ulaşılamadı'],
+    ] as const) {
+      writeCode();
+      expect(await redeemInstallCode({ dataDir: dir, fetchImpl }), neden).toMatchObject({ ok: false });
+      expect(await adlar(), neden).toEqual(HEPSI('Ornek Magaza'));
+      expect(kurulumGorunumu(dir), neden).toMatchObject({ sube: 'ornek', subeAdi: 'Ornek Magaza', durum: { ok: false, sube: null, hata: expect.stringContaining(hata) } });
+    }
+    writeFileSync(join(dir, 'kurulum-kodu.json'), '{bozuk');
+    await redeemInstallCode({ dataDir: dir });
+    expect(await adlar()).toEqual(HEPSI('Ornek Magaza'));
+  });
+
+  it('kilitli kasaya başka şubenin kodu verilirse kendi adı kalır; sonraki başarılı kurulumun adı geçer', async () => {
+    const { redeemInstallCode } = await import('../server/sync/kurulum-kodu');
+    const { setSyncState } = await import('../server/lib/settings');
+    const ver = async (sube: { id: string; ad: string }) => {
+      writeCode();
+      return redeemInstallCode({ dataDir: dir, fetchImpl: fakeFetch(200, { ok: true, baglanti: {}, sube, profil: MAGAZA }) });
+    };
+    setSyncState('lafmaliyet.push', { lastSuccessAt: Date.now() });
+    expect(await ver({ id: 'baska', ad: 'Baska Magaza' })).toMatchObject({ ok: false, kilitli: true });
+    expect(await adlar()).toEqual(HEPSI('Ornek Magaza'));
+    expect(await ver({ id: 'ornek', ad: 'Ornek Magaza Sahil' })).toMatchObject({ ok: true });
+    expect(await adlar()).toEqual(HEPSI('Ornek Magaza Sahil'));
+    // Başka şubeye geçen kasa eski şubenin adını taşımaz
+    setSyncState('lafmaliyet.push', {});
+    const { updateSettings } = await import('../server/lib/settings');
+    updateSettings({ branchId: 'yeni' });
+    expect((await adlar())[0]).toBe('');
+    writeCode();
+    await redeemInstallCode({ dataDir: dir, fetchImpl: internetYok });
+    expect((await adlar())[0]).toBe('');
+    setSyncState('panel.profil', {});
+  });
+});

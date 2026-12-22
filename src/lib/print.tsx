@@ -297,11 +297,16 @@ const Row = ({ l, r, strong, small }: { l: ReactNode; r?: ReactNode; strong?: bo
 /** Bölüm ayıracı: kesik çizgi */
 const Hr = () => <div className="rc-hr" aria-hidden="true" />;
 
-/** Merkez'deki dükkân adı ve şube kodu (Merkez'e bağlı değilse yok): "Şube Marina · MRN", İngilizce fişte "Branch: …" */
+/**
+ * Merkez'deki dükkân adı ve şube kodu (Merkez'e bağlı değilse yok): "Şube Marina · MRN", İngilizce fişte "Branch: …".
+ * Mağazada işletmenin adı şubeden geliyorsa ad hemen üstte yazılıdır: satırda yalnız kod kalır, kod da yoksa satır basılmaz
+ */
 const branchLine = (boot: BootstrapDTO) => {
   const b = boot.branch;
   if (!b || (!b.name && !b.code)) return null;
-  return cevir(fisDili(boot.profil), 'fis.sube', { ad: [b.name, b.code].filter(Boolean).join(' · ') });
+  const ustte = profilKafedenFarkli(boot.profil) && b.name?.trim() === boot.settings.businessName.trim();
+  if (ustte && !b.code) return null;
+  return cevir(fisDili(boot.profil), 'fis.sube', { ad: [ustte ? null : b.name, b.code].filter(Boolean).join(' · ') });
 };
 
 /** Fişe yazılan ödeme: sunucunun dökümünden ya da ödeme ekranından (verilen nakit ve para üstü varsa) */

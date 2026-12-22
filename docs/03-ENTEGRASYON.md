@@ -1973,8 +1973,9 @@ POST {adres}/api/asilpos/kurulum   { "kod": "…" }   (404: eski panel, aynısı
    - `baglanti`'dan yalnız bu yedi anahtar, Bağlantı bilgileri'nin kurallarıyla (`checkConnValue`: https, en az 32
      karakterlik anahtar) ayarlar dosyasına yazılır; bekçi sunucuyu yeni ayarlarla yeniden başlatır.
    - Başarıda ve kalıcı hatada (404, 410) dosya `kurulum-kodu.json.kullanildi` olur; internet yoksa kalır, yeniden denenir.
-     Durum `sync_state` `kurulum.sube`.
-5. AsilPOS Uzaktan'a (Merkez) ilk kayıt şubenin adını ve kodunu taşır (`sube: { ad, kod }`; kod şube kimliğinin büyük
+     Durum `sync_state` `kurulum.sube`: son denemenin sonucu. Şubenin panelden gelen adı başarısız ya da kilitli denemede
+     de aynı kayıtta kalır (`bilinen`); ad kayıttan doğrudan değil `panelinSubeAdi` ile okunur.
+5. AsilPOS Uzaktan'a (Merkez) ilk kayıt kasanın bugünkü şubesinin adını ve kodunu taşır (`sube: { ad, kod }`; kod şube kimliğinin büyük
    harflisi): dükkân bu adla açılır, sahip yine onaylar.
 
 **Sitesiz kurulum (DS-2, 1 Aralık 2026; panel DS-1).** Kurulum kodunun ve Yönetim konsolu hesabıyla bağlamanın

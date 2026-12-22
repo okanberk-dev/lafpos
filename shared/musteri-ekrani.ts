@@ -12,6 +12,13 @@ export const KAFE_SLOGANI = 'Drink it. Eat the cup.';
 /** Ekranda görünen alt yazı: siteye bağlı olmayan kasada kafenin sloganı (eski varsayılan) yazılmaz; kendi yazılan kalır */
 export const gorunenAltYazi = (altYazi: string, siteBagli: boolean): string => (!siteBagli && altYazi.trim() === KAFE_SLOGANI ? '' : altYazi);
 
+/** Mağazanın teşekkürü, şubenin dilinde: müşteri ekranı ve fiş altı. Kafenin "afiyet olsun"u mağazada yazılmaz */
+export const MAGAZA_TESEKKURU: Record<'tr' | 'en', string> = { tr: 'Bizi tercih ettiğiniz için teşekkürler', en: 'Thank you for shopping with us' };
+
+/** Teşekkür başlığı boş bırakılınca yazılan: Türkçe mağazada mağazanınki, öbürlerinde sözlükten şubenin dilinde */
+export const bosTesekkur = (profil: SubeProfili | null | undefined): string =>
+  profil?.isTuru === 'perakende' && fisDili(profil) === 'tr' ? MAGAZA_TESEKKURU.tr : cevir(fisDili(profil), 'musteriEkrani.tesekkurler');
+
 /** "AsilPOS karşılamasına dön"ün yazdığı alanlar */
 export type IlkKarsilama = Pick<CustomerDisplaySettings, 'theme' | 'welcomeTitle' | 'welcomeSubtitle' | 'thanksTitle'>;
 
@@ -22,11 +29,10 @@ export type IlkKarsilama = Pick<CustomerDisplaySettings, 'theme' | 'welcomeTitle
  */
 export function ilkKarsilama(profil: SubeProfili | null | undefined): IlkKarsilama {
   const dil = fisDili(profil);
-  const magaza = profil?.isTuru === 'perakende';
   return {
     theme: 'porselen',
     welcomeTitle: cevir(dil, 'musteriEkrani.hosGeldiniz'),
     welcomeSubtitle: '',
-    thanksTitle: magaza && dil === 'en' ? 'Thank you for shopping with us' : cevir(dil, 'musteriEkrani.tesekkurler'),
+    thanksTitle: profil?.isTuru === 'perakende' && dil === 'en' ? MAGAZA_TESEKKURU.en : bosTesekkur(profil),
   };
 }

@@ -69,7 +69,7 @@ import { assertLinkable, ladminStaff, linkedUsers, STAFF_REF, STAFF_REFRESH_MIN_
 import { reopenWithSite, type SiteWrite } from '../sync/laffogato-orders';
 import { dropSiteSoldOut, enqueueSiteAvailability, enqueueSiteTables, flushSiteOutbox, retireTableCode } from '../sync/site-outbox';
 import { generateTableCode, tableQrUrl } from '@shared/table-qr';
-import { getLocalSettings, getSettings, getSyncState, KIMLIK_AYARLARI, panelKimligi, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, turetilenAyarlar, updateSettings } from '../lib/settings';
+import { getLocalSettings, getSettings, getSyncState, KIMLIK_AYARLARI, panelKimligi, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, slogansizKayit, turetilenAyarlar, updateSettings } from '../lib/settings';
 import { CUSTOMER_DISPLAY_THEMES } from '@shared/types';
 import { SERVICE_MODE_LABEL, SERVICE_MODES, serviceModeOf } from '@shared/service-mode';
 import { ayarIletisiTam, settingLabel } from '@shared/settings-labels';
@@ -1890,7 +1890,7 @@ function denetimSatirlari(user: AuthUser, conds: (SQL | undefined)[], limit: num
   // Patron paneli yetkilisi maliyeti görmeyebilir: platform ayarının komisyon oranı ona maskelenir
   const sees = seesCommission(user);
   // Eski kayıtlar "ModPOS dönemi" der (MK4-a): satır DB'de aynen kalır, yalnız yanıtta sade gider
-  return rows.map((a) => auditForViewer({ ...a, message: plainHistoryText(a.message) }, sees));
+  return rows.map((a) => auditForViewer(slogansizKayit({ ...a, message: plainHistoryText(a.message) }), sees));
 }
 
 /** Zaman aralığının ve önemin koşulları (liste ve CSV) */

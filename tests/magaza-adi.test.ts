@@ -114,6 +114,18 @@ describe('0.84.0 ile kurulmuş mağaza: eski varsayılanlar ayar kaydında', () 
     expect((await adlar()).hepsi).not.toMatch(/laffogato|eat the cup|hoş geldiniz/i);
   });
 
+  it('Türkçe mağazada kafenin teşekkürü ve karekod yazısı yazılmaz: teşekkür mağazanınki; boş bırakılan da', async () => {
+    const { PUBLIC_DEFAULTS, getSettings } = await ayarModulu();
+    await profil({ v: 1, ulke: 'TR', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'tr', ozellikler: ['barkod'] });
+    const ekran = () => getSettings().customerDisplay;
+    expect(ekran()).toMatchObject({ welcomeTitle: 'Hoş geldiniz', welcomeSubtitle: '', thanksTitle: 'Bizi tercih ettiğiniz için teşekkürler', qrLabel: '' });
+    expect((await adlar()).hepsi).not.toMatch(/afiyet|damga/i);
+    await yaz({ customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, thanksTitle: ' ' } });
+    expect(ekran().thanksTitle).toBe('Bizi tercih ettiğiniz için teşekkürler');
+    await yaz({ customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, thanksTitle: 'Yine bekleriz', qrLabel: 'Adresimiz' } });
+    expect(ekran()).toMatchObject({ thanksTitle: 'Yine bekleriz', qrLabel: 'Adresimiz' });
+  });
+
   it('mağazanın kendi yazdığı metinlere dokunulmaz', async () => {
     const { PUBLIC_DEFAULTS, getSettings } = await ayarModulu();
     const ekran = { ...PUBLIC_DEFAULTS.customerDisplay, welcomeTitle: 'Karibu', welcomeSubtitle: 'Open every day', thanksTitle: 'Asante' };
@@ -145,9 +157,9 @@ describe('Yönetim › Ayarlar', () => {
 describe('fişin başlığı', () => {
   // Değişkenle: sunucu tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz
   const PRINT = '../src/lib/print';
-  const baslik = async (p: unknown, businessName: string, receiptHeader: string) => {
+  const baslik = async (p: unknown, businessName: string, receiptHeader: string, branch: { name: string; code: string } | null = null) => {
     const { TestReceipt } = (await import(PRINT)) as { TestReceipt: FC<Record<string, unknown>> };
-    const html = renderToStaticMarkup(createElement(TestReceipt, { boot: { profil: p, branch: null, day: null, settings: { businessName, receiptHeader } }, printer: null }));
+    const html = renderToStaticMarkup(createElement(TestReceipt, { boot: { profil: p, branch, day: null, settings: { businessName, receiptHeader } }, printer: null }));
     return html.slice(html.indexOf('rc-head'), html.indexOf('rc-title'));
   };
 
@@ -157,8 +169,18 @@ describe('fişin başlığı', () => {
     expect(await baslik(MAGAZA_PROFILI, 'Ornek Magaza', 'Bedding and kitchen')).toContain('>Bedding and kitchen</div>');
   });
 
+  it('mağazanın adı şubeden geliyorsa şube satırı onu yinelemez: yalnız kod, kod da yoksa satır yok; başka ad yazılır', async () => {
+    const [ad, sube] = ['Ornek Magaza', { name: 'Ornek Magaza', code: 'ORN' }];
+    const kodlu = await baslik(MAGAZA_PROFILI, ad, ad, sube);
+    expect(kodlu.match(/Ornek Magaza/g)).toHaveLength(1);
+    expect(kodlu).toContain('>Branch: ORN</div>');
+    expect(await baslik(MAGAZA_PROFILI, ad, ad, { ...sube, code: '' })).not.toContain('Branch');
+    expect(await baslik(MAGAZA_PROFILI, 'Kendi Adi', '', sube)).toContain('>Branch: Ornek Magaza · ORN</div>');
+  });
+
   it('kafenin fişi ayarındaki gibi kalır', async () => {
     expect((await baslik(undefined, 'Ornek Kafe', 'Ornek Kafe')).match(/Ornek Kafe/g)).toHaveLength(2);
+    expect(await baslik(undefined, 'Ornek Kafe', '', { name: 'Ornek Kafe', code: 'ORN' })).toContain('>Şube Ornek Kafe · ORN</div>');
   });
 });
 

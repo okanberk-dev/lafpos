@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink, ImagePlus, MonitorPlay, Plus, QrCode as QrCodeIcon, RotateCcw, Save, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cevir } from '@shared/dil';
-import { gorunenAltYazi, ilkKarsilama } from '@shared/musteri-ekrani';
+import { bosTesekkur, gorunenAltYazi, ilkKarsilama } from '@shared/musteri-ekrani';
 import { MUSTERI_GORSEL_MAX } from '@shared/musteri-gorselleri';
 import { fisDili } from '@shared/profil';
 import { CUSTOMER_DISPLAY_THEMES, type CustomerDisplaySettings, type CustomerDisplayTheme, type DisplayConfigDTO, type DisplayStateDTO } from '@shared/types';
@@ -253,7 +253,7 @@ export default function DisplayAdmin() {
   const qrTrim = draft.qrUrl.trim();
   const qrError = !qrTrim ? null : qrTrim.length > 300 ? 'Adres en çok 300 karakter olabilir' : !/^https?:\/\/\S+$/.test(qrTrim) ? 'Adres http:// ya da https:// ile başlamalı' : null;
   // Önizleme geçersiz adresi çizmez (kaydedilemeyecek karekod gösterilmesin)
-  const shown = qrError ? { ...draft, qrUrl: '' } : draft;
+  const shown = { ...draft, thanksTitle: draft.thanksTitle.trim() || bosTesekkur(boot.profil), ...(qrError ? { qrUrl: '' } : {}) };
   const screenUrl = appUrl('/musteri-ekrani?ekran=kasa');
   const addMessage = () => {
     const m = newMessage.trim();
@@ -419,7 +419,7 @@ export default function DisplayAdmin() {
                 <Input value={draft.welcomeSubtitle} maxLength={90} placeholder={siteBagli ? 'Drink it. Eat the cup.' : undefined} onChange={(e) => set('welcomeSubtitle', e.target.value)} />
               </Field>
               <Field label="Teşekkür başlığı" hint={`${draft.thanksTitle.length}/60`}>
-                <Input value={draft.thanksTitle} maxLength={60} placeholder={cevir(subeDili, 'musteriEkrani.tesekkurler')} onChange={(e) => set('thanksTitle', e.target.value)} />
+                <Input value={draft.thanksTitle} maxLength={60} placeholder={bosTesekkur(boot.profil)} onChange={(e) => set('thanksTitle', e.target.value)} />
               </Field>
               {!siteBagli && (
                 <div className="border-t border-[var(--admin-divider)] pt-4">

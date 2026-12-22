@@ -4,7 +4,7 @@ import { PLATFORM_DEFAULTS, type PlatformId, type PlatformSettings } from '@shar
 import { DEFAULT_SERVICE_MODE } from '@shared/service-mode';
 import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi, ogeVarsayilani } from '@shared/kasa-bilgisayari';
 import type { PublicSettings } from '@shared/types';
-import { gorunenAltYazi, KAFE_SLOGANI } from '@shared/musteri-ekrani';
+import { bosTesekkur, gorunenAltYazi, KAFE_SLOGANI, MAGAZA_TESEKKURU } from '@shared/musteri-ekrani';
 import { fisDili, type SubeProfili } from '@shared/profil';
 import { ekAcik, profilAyarlari, type ProfilEkAnahtari, profilKafedenFarkli } from '@shared/profil-ekranlari';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
@@ -273,24 +273,30 @@ export function getLocalSettings(): AllSettings {
   return merged as unknown as AllSettings;
 }
 
-/** Şubenin panelden gelen kurulum kaydı (server/sync/kurulum-kodu.ts yazar): `{ sube: { id, ad } }` */
+/**
+ * Panelden kurulumun son denemesi (server/sync/kurulum-kodu.ts yazar). `sube` o denemenin verdiği şubedir, başarısız
+ * denemede null; `bilinen` kasanın bugünkü şubesinin panelin son verdiği adı, başarısız denemede de kalır
+ */
 export const KURULUM_SUBE_KEY = 'kurulum.sube';
+type AdliSube = { id?: string; ad?: string } | null;
 
-/** Panelin şubeye verdiği ad: kurulum kaydı bu şubeninse; yoksa null (kimlikten ad türetilmez) */
+/** Panelin şubeye verdiği ad: kurulum kaydı bu şubeninse; yoksa null (kimlikten ad türetilmez). Kayıttan doğrudan okunmaz */
 export function panelinSubeAdi(id: string | null | undefined): string | null {
   if (!id) return null;
-  const kurulum = getSyncState<{ sube?: { id?: string; ad?: string } | null }>(KURULUM_SUBE_KEY)?.sube;
-  return kurulum?.id === id && kurulum.ad?.trim() ? kurulum.ad.trim() : null;
+  const kayit = getSyncState<{ sube?: AdliSube; bilinen?: AdliSube }>(KURULUM_SUBE_KEY);
+  for (const s of [kayit?.sube, kayit?.bilinen]) if (s?.id === id && s.ad?.trim()) return s.ad.trim();
+  return null;
 }
 
 /** Kafenin site adresi yazan fiş altı varsayılanının adressiz hâli, fişin dilinde */
-const FIS_ALTI: Record<'tr' | 'en', string> = { tr: 'Bizi tercih ettiğiniz için teşekkürler', en: 'Thank you for shopping with us' };
+const FIS_ALTI: Record<'tr' | 'en', string> = MAGAZA_TESEKKURU;
 
 /**
  * Kendi adı olmayan mağaza L'Affogato adını taşımaz (0.97.0). Varsayılan ayarlar ilk kafenindir; profili varsayılan
  * olmayan şubede (mağaza ya da Türkiye dışı; siteye hiç bağlanmaz) yazılmamış ya da tam olarak eski varsayılanda duran
  * alanlar okurken türetilir: işletme adı şubenin adı (yoksa boş), fiş üstü işletmenin adı, fiş altı adressiz teşekkür;
- * müşteri ekranında kafenin sloganı düşer, dili Türkçe olmayan şubede Türkçe başlıklar sözlüğe bırakılır (boş). Kayda
+ * müşteri ekranında kafenin sloganı düşer, dili Türkçe olmayan şubede Türkçe başlıklar sözlüğe bırakılır (boş), Türkçe
+ * mağazada kafenin teşekkürü ("afiyet olsun") mağazanınki olur ve kafenin karekod yazısı düşer. Kayda
  * yazılmaz: şubenin adı değişince izler. Öncelik: panel › kasada yazılan › şube adı › boş. Profili varsayılan olan kasada
  * (siteye bağlı kafeler ve franchise) boş döner, hiçbir değer değişmez
  */
@@ -305,6 +311,10 @@ export function adsizMagazaAyarlari(local: AllSettings, kimlik: PanelKimligi, pr
   const ilk = PUBLIC_DEFAULTS.customerDisplay;
   ekran.welcomeSubtitle = gorunenAltYazi(ekran.welcomeSubtitle, false);
   if (fisDili(profil) !== 'tr') for (const k of ['welcomeTitle', 'thanksTitle', 'qrLabel'] as const) if (ekran[k] === ilk[k]) ekran[k] = '';
+  if (fisDili(profil) === 'tr' && profil.isTuru === 'perakende') {
+    if (!ekran.thanksTitle.trim() || ekran.thanksTitle === ilk.thanksTitle) ekran.thanksTitle = bosTesekkur(profil);
+    if (ekran.qrLabel === ilk.qrLabel) ekran.qrLabel = '';
+  }
   if (JSON.stringify(ekran) !== JSON.stringify(local.customerDisplay)) out.customerDisplay = ekran;
   return out;
 }
@@ -499,7 +509,8 @@ export function upgradeStoredSettings() {
     tx((t) => {
       if (ekran.welcomeSubtitle === slogan) {
         updateSettings({ customerDisplay: { ...ekran, welcomeSubtitle: '' } }, t);
-        fx.audit(t, { action: 'settings.update', entity: 'settings', entityId: 'customerDisplay', message: `Müşteri ekranının alt yazısı boşaltıldı (mağazada kafenin sloganı "${slogan}" gösterilmez)`, data: { from: slogan, to: '' } });
+        // Kayıt da mağazanın ekranında okunur (Yönetim › Denetim): slogan yazılmaz
+        fx.audit(t, { action: 'settings.update', entity: 'settings', entityId: 'customerDisplay', message: ALT_YAZI_BOSALDI, data: { to: '' } });
         fx.emit({ topic: 'settings', kind: 'settings.updated' });
       }
       isaretle('magaza-slogani', done);
@@ -507,6 +518,12 @@ export function upgradeStoredSettings() {
     fx.flush();
   }
 }
+
+const ALT_YAZI_BOSALDI = 'Müşteri ekranının alt yazısı boşaltıldı (hazır metin mağazada gösterilmez)';
+
+/** 0.97.0'dan önce yazılmış boşaltma kaydı sloganı taşıyordu: satır durur, gösterilirken bugünkü iletiyle ve eski değersiz gider */
+export const slogansizKayit = <T extends { message: string; data: Record<string, unknown> | null }>(a: T): T =>
+  a.message.startsWith('Müşteri ekranının alt yazısı boşaltıldı') ? { ...a, message: ALT_YAZI_BOSALDI, data: { to: '' } } : a;
 
 const MAGAZA_FISI_SADE = 'magaza-fisi-sade';
 

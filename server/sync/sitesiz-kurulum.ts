@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, notInArray, or, sql } from 'drizzle-orm';
 import { menuKipiOku, type MenuKipi } from '@shared/panel-menu';
-import { ilkKarsilama } from '@shared/musteri-ekrani';
+import { ilkKarsilama, MAGAZA_TESEKKURU } from '@shared/musteri-ekrani';
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import { kapiAcik, PROFIL_ROLLERI, profilKafedenFarkli } from '@shared/profil-ekranlari';
 import type { PublicSettings } from '@shared/types';
@@ -113,7 +113,7 @@ type OnAyarMetinleri = Pick<PublicSettings, 'receiptFooter' | 'voidReasons' | 'd
 export function onAyarMetinleri(p: SubeProfili): OnAyarMetinleri | null {
   if (p.dil !== 'en' || p.isTuru !== 'perakende') return null;
   return {
-    receiptFooter: 'Thank you for shopping with us',
+    receiptFooter: MAGAZA_TESEKKURU.en,
     voidReasons: ['Entered by mistake', 'Customer changed their mind', 'Exchange / size', 'Out of stock', 'Damaged item'],
     discountReasons: ['Student', 'Staff'],
     compReasons: ['Regular customer', 'Birthday', 'Goodwill gesture', 'Staff', 'Sample'],
@@ -159,7 +159,7 @@ function adlariYaz(t: Parameters<typeof updateSettings>[1], isletme: string | un
     for (const k of Object.keys(ingilizce) as (keyof OnAyarMetinleri)[]) {
       if (JSON.stringify(s[k]) === JSON.stringify(PUBLIC_DEFAULTS[k])) Object.assign(patch, { [k]: ingilizce[k] });
     }
-  } else if (s.receiptFooter === PUBLIC_DEFAULTS.receiptFooter) patch.receiptFooter = 'Bizi tercih ettiğiniz için teşekkürler';
+  } else if (s.receiptFooter === PUBLIC_DEFAULTS.receiptFooter) patch.receiptFooter = MAGAZA_TESEKKURU.tr;
   if (Object.keys(patch).length) updateSettings(patch, t);
   return Object.keys(patch);
 }
