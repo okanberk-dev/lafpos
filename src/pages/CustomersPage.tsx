@@ -283,7 +283,7 @@ export default function CustomersPage() {
       refInput.current?.focus();
       return;
     }
-    const ask = collectConfirmFor({ method: boot.paymentMethods.find((m) => m.id === collect.methodId), amount });
+    const ask = collectConfirmFor({ method: boot.paymentMethods.find((m) => m.id === collect.methodId), amount }, dil);
     if (ask && !(await confirmDialog(ask))) return;
     // Ekranda görülen bakiye değiştiyse (tahsilat yazıldı, ekran yenilendi) yeni denemedir; kod soran türde kod da
     const key = JSON.stringify([selected, collect.methodId, amount, detail.data?.customer.balance ?? null, ...(ref.sor ? [ref.kod] : [])]);

@@ -1,3 +1,4 @@
+import { cevir, type Dil } from './dil';
 import { tl } from './money';
 import { OTHER_POS_CODE_MAX } from './odeme-fisi';
 
@@ -48,20 +49,21 @@ export function payConfirmFor(i: {
   toDevice: boolean;
   /** "Başka POS'tan çekildi": cihaza gidecek kart başka bir POS'tan çekildi (`otherPosButton`) */
   otherPos?: boolean;
-}): PayConfirm | null {
+}, dil: Dil = 'tr'): PayConfirm | null {
   const m = i.method;
   if (!m) return null;
   const total = i.amount + i.tip;
-  const money = `${tl(total)} · ${m.name}${i.tip > 0 ? ` (${tl(i.tip)} bahşiş dahil)` : ''}`;
+  const yalin = `${tl(total)} · ${m.name}`;
+  const money = i.tip > 0 ? cevir(dil, 'odeme.bahsisDahilParantez', { metin: yalin, tutar: tl(i.tip) }) : yalin;
   if (isPhoneMeal(m)) {
     // Mali fiş bugünkü kuralla (`externalMealPlan`): cihaza gidiyorsa yazarkasa yemek kartı bilgi fişini kart işlemi
     // başlatmadan keser (Token kablolu, eğitim cihazı); gitmiyorsa ödeme AsilPOS'a yazılır, fiş cihazdan ayrıca kesilir
-    const fis = i.toDevice && !i.withoutDevice ? 'Mali fiş: yazarkasa yemek kartı bilgi fişini keser, cihazda kart işlemi başlamaz' : 'Mali fiş: ödeme AsilPOS’a yazılır, fişi yazarkasadan ayrıca kesin';
+    const fis = cevir(dil, i.toDevice && !i.withoutDevice ? 'odeme.onay.fisCihazda' : 'odeme.onay.fisAyrica');
     return {
-      title: PHONE_MEAL_TITLE,
-      body: `${money}. Telefondaki uygulamadan alındıysa onaylayın; onaylayınca ödeme alınmış sayılır. ${fis}`,
-      confirmLabel: 'Evet, aldım',
-      cancelLabel: 'Vazgeç',
+      title: cevir(dil, 'odeme.onay.telefonBaslik'),
+      body: cevir(dil, 'odeme.onay.telefon', { odeme: money, fis }),
+      confirmLabel: cevir(dil, 'odeme.onay.evet'),
+      cancelLabel: cevir(dil, 'ui.vazgec'),
       tone: 'primary',
       focus: 'cancel',
       once: true,
@@ -69,22 +71,22 @@ export function payConfirmFor(i: {
   }
   if (i.otherPos) {
     return {
-      title: 'Para yazarkasada alınmadı',
-      body: `${money}. Kart yazarkasa dışında çekildiyse kaydedin; mali fişi yazarkasadan ayrıca kesin`,
-      confirmLabel: 'Başka POS’tan alındı, kaydet',
-      cancelLabel: 'Vazgeç',
+      title: cevir(dil, 'odeme.onay.cihazsizBaslik'),
+      body: cevir(dil, 'odeme.onay.baskaPos', { odeme: money }),
+      confirmLabel: cevir(dil, 'odeme.onay.baskaPosKaydet'),
+      cancelLabel: cevir(dil, 'ui.vazgec'),
       tone: 'danger',
       focus: 'cancel',
       once: false,
-      field: { label: 'Onay kodu (isteğe bağlı)', maxLength: OTHER_POS_CODE_MAX },
+      field: { label: cevir(dil, 'odeme.onay.kod'), maxLength: OTHER_POS_CODE_MAX },
     };
   }
   if (i.withoutDevice || i.offDeviceConfirm) {
     return {
-      title: 'Para yazarkasada alınmadı',
-      body: `${tl(total)} · ${m.name}. Yalnız nakit ya da başka POS’tan aldıysanız kaydedin; mali fişi ayrıca kesin`,
-      confirmLabel: 'Başka yoldan alındı, kaydet',
-      cancelLabel: 'Vazgeç',
+      title: cevir(dil, 'odeme.onay.cihazsizBaslik'),
+      body: cevir(dil, 'odeme.onay.cihazsiz', { odeme: yalin }),
+      confirmLabel: cevir(dil, 'odeme.onay.cihazsizKaydet'),
+      cancelLabel: cevir(dil, 'ui.vazgec'),
       tone: 'danger',
       focus: 'cancel',
       once: false,
@@ -133,13 +135,13 @@ export function payConfirmGate(confirm: (ask: PayConfirm) => Promise<boolean>) {
  * Müşteriler › açık hesap tahsilatı telefondan alınan yemek kartıyla: aynı soru ("Ödemeyi aldığınıza emin misiniz?").
  * Tahsilat yazarkasaya gitmez ve fiş kesmez (bugünkü gibi); gövdede mali fiş satırı yok. Öteki türlerde onay yok
  */
-export function collectConfirmFor(i: { method: { kind: string; name: string; collectVia?: string | null } | null | undefined; amount: number }): PayConfirm | null {
+export function collectConfirmFor(i: { method: { kind: string; name: string; collectVia?: string | null } | null | undefined; amount: number }, dil: Dil = 'tr'): PayConfirm | null {
   if (!isPhoneMeal(i.method)) return null;
   return {
-    title: PHONE_MEAL_TITLE,
-    body: `${tl(i.amount)} · ${i.method!.name}. Telefondaki uygulamadan alındıysa onaylayın; onaylayınca tahsilat alınmış sayılır`,
-    confirmLabel: 'Evet, aldım',
-    cancelLabel: 'Vazgeç',
+    title: cevir(dil, 'odeme.onay.telefonBaslik'),
+    body: cevir(dil, 'odeme.onay.tahsilat', { odeme: `${tl(i.amount)} · ${i.method!.name}` }),
+    confirmLabel: cevir(dil, 'odeme.onay.evet'),
+    cancelLabel: cevir(dil, 'ui.vazgec'),
     tone: 'primary',
     focus: 'cancel',
     once: false,

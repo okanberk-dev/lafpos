@@ -12,13 +12,14 @@ import { errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { t, useDilDegeri, useT } from '@/lib/dil';
 import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 
 type Act = <T>(fn: (approverPin?: string) => Promise<T>, okMessage?: string) => Promise<T | null>;
 
 /** Ekranda gösterilen her rezervasyon için tek satır: saat, ad, kişi */
-const who = (b: SiteKaraokeBooking) => [b.firstName || 'Adsız', `${b.guests || '?'} kişi`].join(' · ');
+const who = (b: SiteKaraokeBooking) => [b.firstName || t('masalar.adsiz'), t((b.guests || '?') === 1 ? 'masalar.kisiTek' : 'masalar.kisi', { sayi: b.guests || '?' })].join(' · ');
 
 /**
  * Sitedeki bugünkü karaoke rezervasyonları (docs/03-ENTEGRASYON.md §2.4). Açılınca liste geride kaldıysa sunucu bir
@@ -35,16 +36,16 @@ export function useSiteKaraoke(enabled: boolean) {
 }
 
 /** "1 sa 20 dk", "45 dk" */
-const fmtMin = (m: number) => [Math.floor(m / 60) ? `${Math.floor(m / 60)} sa` : '', m % 60 ? `${m % 60} dk` : ''].filter(Boolean).join(' ') || '0 dk';
+const fmtMin = (m: number) => [Math.floor(m / 60) ? t('oda.saat', { sayi: Math.floor(m / 60) }) : '', m % 60 ? t('oda.dakika', { sayi: m % 60 }) : ''].filter(Boolean).join(' ') || t('oda.dakika', { sayi: 0 });
 
 /** Bağlı rezervasyonun bloğu sayaç çalışırken: ne kadarı kaldı ya da ne kadar aşıldı */
 function blockLine(booking: Pick<SiteKaraokeBooking, 'status' | 'paymentStatus' | 'totalMinor' | 'hours'> & { note?: string }, prepaid: number, elapsedMin: number, hourlyRate: number): string {
   const terms = blockTerms(booking);
-  if (!terms) return booking.status === 'cancelled' ? 'Rezervasyon iptal: bütün süre saat ücretiyle' : booking.paymentStatus === 'pending' ? 'Ödemesi sürüyor: ödenmezse bütün süre saat ücretiyle' : 'Blok sayılmıyor: bütün süre saat ücretiyle';
+  if (!terms) return booking.status === 'cancelled' ? t('oda.iptalUcret') : booking.paymentStatus === 'pending' ? t('oda.odemeSuruyor') : t('oda.blokYok');
   const left = prepaid - elapsedMin;
-  const head = terms === 'paid' ? 'Sitede ödendi' : booking.totalMinor ? `Köşkte ödenecek ${tl(booking.totalMinor)}` : 'Ücretsiz telafi saati';
-  if (left > 0) return `${head} · blokta ${fmtMin(left)} kaldı`;
-  return `${head} · blok bitti, aşan süre saatlik ${tl(hourlyRate)}`;
+  const head = terms === 'paid' ? t('siparisler.sitedeOdendi') : booking.totalMinor ? t('oda.kosktaOdenecek', { tutar: tl(booking.totalMinor) }) : t('oda.telafi');
+  if (left > 0) return t('oda.blokKalan', { bas: head, sure: fmtMin(left) });
+  return t('oda.blokBitti', { bas: head, tutar: tl(hourlyRate) });
 }
 
 /**
@@ -54,6 +55,8 @@ function blockLine(booking: Pick<SiteKaraokeBooking, 'status' | 'paymentStatus' 
  * blokta kalıp boş adisyon kapanınca `onClosed` (plana dönüş).
  */
 export function RoomBox({ order, table, editable, act, now, onClosed }: { order: OrderDTO; table: TableDTO; editable: boolean; act: Act; now: number; onClosed?: () => void }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const boot = useBoot();
   const qc = useQueryClient();
   const can = useCan();
@@ -81,7 +84,7 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
 
   const start = async (bookingId: string | null) => {
     setChoose(null);
-    const res = await act((pin) => post<OrderDTO>(`/orders/${order.id}/room/start`, { approverPin: pin, bookingId }), bookingId ? `Oda sayacı ${bookingCode(bookingId)} ile başladı` : 'Oda sayacı başladı');
+    const res = await act((pin) => post<OrderDTO>(`/orders/${order.id}/room/start`, { approverPin: pin, bookingId }), bookingId ? t('oda.basladiKod', { kod: bookingCode(bookingId) }) : t('oda.basladi'));
     if (res) void qc.invalidateQueries({ queryKey: ['site-karaoke'] });
   };
   const stop = async () => {
@@ -94,15 +97,15 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
     void qc.invalidateQueries({ queryKey: ['site-karaoke'] });
     // Bağlı blokta kalan süre adisyona satır yazmaz; adisyonda başka bir şey yoksa sunucu adisyonu da kapatır
     if (res.status === 'kapali') {
-      toast.ok('Oda sayacı durdu: süre rezervasyon bloğunda kaldı, boş adisyon kapandı');
+      toast.ok(t('oda.durduBos'));
       onClosed?.();
       return;
     }
-    toast.ok(res.items.some((i) => !before.has(i.id)) ? 'Oda ücreti adisyona eklendi' : 'Oda sayacı durdu: süre rezervasyon bloğunda kaldı, ücret yok');
+    toast.ok(res.items.some((i) => !before.has(i.id)) ? t('oda.ucretEklendi') : t('oda.durduUcretsiz'));
   };
   const link = async (bookingId: string) => {
     setChoose(null);
-    const res = await act(() => post<OrderDTO>(`/orders/${order.id}/room/link`, { bookingId }), `Sayaç ${bookingCode(bookingId)} rezervasyonuna bağlandı`);
+    const res = await act(() => post<OrderDTO>(`/orders/${order.id}/room/link`, { bookingId }), t('oda.baglandi', { kod: bookingCode(bookingId) }));
     if (res) void qc.invalidateQueries({ queryKey: ['site-karaoke'] });
   };
   // Bağlanabilecek rezervasyon varsa ya da liste okunamadıysa seçim penceresi açılır; yoksa bugünkü gibi başlar
@@ -121,7 +124,7 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
 
   const elapsedMin = room ? Math.max(0, Math.floor((now - room.startedAt) / 60_000)) : 0;
   const state = karaoke.data?.state;
-  const siteNote = !siteOn || REMOTE ? null : state === 'kapali' ? (karaoke.data?.message ?? 'Site karaoke rezervasyonlarını kasaya açmadı') : state === 'hata' ? `Liste güncel olmayabilir: ${karaoke.data?.message ?? 'site yanıt vermedi'}` : null;
+  const siteNote = !siteOn || REMOTE ? null : state === 'kapali' ? (karaoke.data?.message ?? t('oda.siteKapali')) : state === 'hata' ? t('oda.listeEski', { neden: karaoke.data?.message ?? t('oda.siteYanitsiz') }) : null;
 
   return (
     // Sayacı çalışan oda dolu masa gibi mavi (durum); mor yalnız siteden gelen siparişin rengi
@@ -133,25 +136,25 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
         <span className="min-w-0 flex-1 text-[13px]">
           {room ? (
             <>
-              <span className="tabular block font-semibold">Oda açık · {fmtElapsed(room.startedAt, now)}</span>
+              <span className="tabular block font-semibold">{t('oda.acik', { sure: fmtElapsed(room.startedAt, now, dil) })}</span>
               <span className="tabular block text-ink-2">
-                Başlangıç {fmtTime(room.startedAt)} · saatlik {tl(room.hourlyRate)}
+                {t('oda.baslangic', { saat: fmtTime(room.startedAt), tutar: tl(room.hourlyRate) })}
               </span>
             </>
           ) : (
-            <span className="font-medium text-ink-2">{editable && listLoading ? 'Rezervasyonlar alınıyor…' : 'Oda sayacı kapalı'}</span>
+            <span className="font-medium text-ink-2">{editable && listLoading ? t('oda.aliniyor') : t('oda.kapali')}</span>
           )}
         </span>
         {editable &&
           (room ? (
             // Durdurmak olağan hesap adımıdır (süre adisyona yazılır): kırmızı değil, ikincil
             <Button size="sm" variant="secondary" icon={<Square className="size-3.5" />} loading={stopping} onClick={() => void stop()}>
-              Durdur
+              {t('oda.durdur')}
             </Button>
           ) : (
             // Liste gelirken düğme bekler: sitede ödenmiş rezervasyon görünmeden sayaç rezervasyonsuz başlamasın
             <Button size="sm" variant="secondary" icon={<Play className="size-3.5" />} loading={listLoading} onClick={onStart}>
-              Başlat
+              {t('oda.baslat')}
             </Button>
           ))}
       </div>
@@ -159,9 +162,9 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
       {room && !linkedId && editable && siteOn && !REMOTE && anyChoice && (
         // Rezervasyonsuz başlamış sayaç sonradan bağlanır (liste geç geldi, grup erken geldi)
         <div className="flex items-center gap-3 px-4 pb-2">
-          <span className="min-w-0 flex-1 text-xs text-muted">Sitede rezervasyonu varsa bağlayın: sitede ödenen saat kasada alınmaz</span>
+          <span className="min-w-0 flex-1 text-xs text-muted">{t('oda.baglayin')}</span>
           <Button size="sm" variant="secondary" icon={<Link2 className="size-3.5" />} onClick={() => setChoose('link')}>
-            Rezervasyona bağla
+            {t('oda.rezervasyonaBagla')}
           </Button>
         </div>
       )}
@@ -170,7 +173,7 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
         // Bağlı rezervasyon: kodu, saati ve bloğun durumu (sayaç satırının altında, tam genişlikte). Uzaktan özetinde
         // kod yoktur (kişisel veri; §2.4)
         <p className="px-4 pb-2 text-[13px] text-ink-2">
-          <span className="tabular whitespace-nowrap font-medium">{REMOTE ? 'Site rezervasyonu' : bookingCode(linkedId)}</span>
+          <span className="tabular whitespace-nowrap font-medium">{REMOTE ? t('oda.siteRezervasyonu') : bookingCode(linkedId)}</span>
           {linked && (
             <>
               {' · '}
@@ -185,28 +188,28 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
         <div className="px-4 pb-2">
           <div className="flex items-center gap-2 text-xs text-muted">
             <CalendarClock className="size-3.5 shrink-0" />
-            <span className="flex-1">{upcoming.length ? 'Sitedeki rezervasyonlar (bugün)' : 'Sitedeki rezervasyonlar'}</span>
-            <IconButton label="Sitedeki rezervasyonları yenile" onClick={refresh} disabled={refreshing} className="-my-2 -mr-2">
+            <span className="flex-1">{upcoming.length ? t('oda.sitedekilerBugun') : t('oda.sitedekiler')}</span>
+            <IconButton label={t('oda.yenile')} onClick={refresh} disabled={refreshing} className="-my-2 -mr-2">
               <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
             </IconButton>
           </div>
           {siteNote && <p className={cn('text-xs', state === 'hata' ? 'text-[var(--admin-warning)]' : 'text-muted')}>{siteNote}</p>}
           <ul className="space-y-1">
             {upcoming.slice(0, 3).map((b) => {
-              const pay = bookingPayment(b);
+              const pay = bookingPayment(b, dil);
               return (
                 <li key={b.id} className="text-[13px]">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="tabular whitespace-nowrap font-semibold">{bookingHours(b)}</span>
                     <span className="min-w-0 truncate">{who(b)}</span>
                     <Badge tone={pay.tone}>{pay.text}</Badge>
-                    {b.session?.active && <span className="text-xs text-muted">#{b.session.orderNo} adisyonda sayaçta</span>}
+                    {b.session?.active && <span className="text-xs text-muted">{t('oda.adisyondaSayacta', { no: b.session.orderNo })}</span>}
                   </div>
                   {b.note && <div className="truncate text-xs italic text-ink-2" title={b.note}>{b.note}</div>}
                 </li>
               );
             })}
-            {upcoming.length > 3 && <li className="text-xs text-muted">ve {upcoming.length - 3} rezervasyon daha</li>}
+            {upcoming.length > 3 && <li className="text-xs text-muted">{t((upcoming.length - 3) === 1 ? 'oda.dahasiTek' : 'oda.dahasi', { sayi: upcoming.length - 3 })}</li>}
           </ul>
         </div>
       )}
@@ -214,14 +217,14 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
       <Modal
         open={!!choose}
         onClose={() => setChoose(null)}
-        title={choose === 'link' ? `${table.name}: rezervasyona bağla` : `${table.name}: sayacı başlat`}
-        subtitle={choose === 'link' && room ? `Blok, sayacın başladığı saatten (${fmtTime(room.startedAt)}) sayılır; sitede ödenen saat kasada alınmaz` : 'Sitedeki rezervasyonla bağlayın: sitede ödenen saat kasada yeniden alınmaz'}
+        title={choose === 'link' ? t('oda.baglaBaslik', { ad: table.name }) : t('oda.baslatBaslik', { ad: table.name })}
+        subtitle={choose === 'link' && room ? t('oda.baglaAlt', { saat: fmtTime(room.startedAt) }) : t('oda.baslatAlt')}
         size="sm"
       >
         <div className="space-y-2 p-4">
           {listBroken && (
             <p className="text-xs text-[var(--admin-warning)]">
-              Sitedeki liste güncel olmayabilir{karaoke.data?.message ? `: ${karaoke.data.message}` : ''}. Rezervasyon burada yoksa kapatıp listeyi yenileyin; sayaç sonradan da bağlanabilir
+              {t('oda.listeEskiMetin', { neden: karaoke.data?.message ? `: ${karaoke.data.message}` : '' })}
             </p>
           )}
           {choices.atHand.map((b) => (
@@ -229,7 +232,7 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
           ))}
           {choices.later.length > 0 && (
             <>
-              <p className="pt-1 text-xs font-medium text-muted">Bugün daha sonra</p>
+              <p className="pt-1 text-xs font-medium text-muted">{t('oda.dahaSonra')}</p>
               {choices.later.map((b) => (
                 <BookingChoice key={b.id} booking={b} onPick={() => (choose === 'link' ? link(b.id) : start(b.id))} />
               ))}
@@ -237,11 +240,11 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
           )}
           {choose === 'link' ? (
             <Button block variant="ghost" onClick={() => setChoose(null)}>
-              Vazgeç
+              {t('ui.vazgec')}
             </Button>
           ) : (
             <Button block variant="ghost" onClick={() => start(null)}>
-              Rezervasyonsuz başlat
+              {t('oda.rezervasyonsuz')}
             </Button>
           )}
         </div>
@@ -252,7 +255,8 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
 
 /** Seçim penceresinde bir rezervasyon: saat, ad, kişi, ödeme durumu, kod, not */
 function BookingChoice({ booking: b, onPick }: { booking: SiteKaraokeBookingDTO; onPick: () => void }) {
-  const pay = bookingPayment(b);
+  const dil = useDilDegeri();
+  const pay = bookingPayment(b, dil);
   return (
     <button type="button" onClick={onPick} className="flex min-h-14 w-full flex-col items-start gap-1 rounded-xl border border-line px-4 py-2.5 text-left transition-colors duration-150 hover:border-[var(--admin-border-field)] hover:bg-hover active:bg-press">
       <span className="flex w-full items-baseline gap-2 text-sm">

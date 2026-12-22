@@ -18,7 +18,7 @@
  *
  * Yan etkiler `AsistanOrtami` ile içeri verilir (testler sahtesini verir); bu dosya DOM'a dokunmaz.
  */
-import type { Degerler, DilAnahtari } from '@shared/dil';
+import { type Degerler, type DilAnahtari, etkinDil } from '@shared/dil';
 import { adaGore, type Adli, anahtar, asistanDisi, boyOku, type KalemIstegi, KASA_EKRANLARI, type KasaEkrani, kalemleriOku, kisaMetin, odemeTuruBul, TEK_ISLEM_ARACLARI, verilenOku } from '@shared/kasa-asistan';
 import { tl } from '@shared/money';
 import { deviceRoute, offDeviceLabel } from '@shared/odeme-fisi';
@@ -28,6 +28,7 @@ import type { BootstrapDTO, OrderDTO, OrderItemDTO, PaymentMethodDTO, ProductDTO
 import { type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
 import { satistaGorunur } from '@shared/urun-kaynagi';
 import { tokenOperatorFor } from '@shared/yemek-karti';
+import { hazirAd } from './kafe-dil';
 import { defaultPicks, missingChoice, pendingProblem, pickSingle, productGroups, sendableOptions } from './boot';
 import { productTap } from '../pages/order/productTap';
 
@@ -431,7 +432,7 @@ export async function odemeAl(o: AsistanOrtami, order: OrderDTO, method: Payment
   if (okc.provider === 'tokenkablo' && route.send && method.kind === 'yemek' && method.collectVia !== 'harici' && tokenOperatorFor(method.id, method.channel, {}) == null)
     return ekrandan(`${method.name} ödeme ekranından alınır`, sozluk('asistan.kart.turEkrandan', { tur: method.name }));
   const off = offDeviceLabel(route, method, kalan);
-  const ask = payConfirmFor({ method, amount: kalan, tip: 0, withoutDevice: false, offDeviceConfirm: !!off?.confirm, toDevice: route.send });
+  const ask = payConfirmFor({ method: { ...method, name: hazirAd('odeme', method.name) }, amount: kalan, tip: 0, withoutDevice: false, offDeviceConfirm: !!off?.confirm, toDevice: route.send }, etkinDil());
   if (ask && !(await o.sor(ask))) return { durum: 'vazgecildi' };
   if (route.send) {
     try {

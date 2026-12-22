@@ -137,7 +137,7 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
   };
 
   const categoryItems = [
-    ...(showFavorites ? [{ id: FAVORITES, name: 'Sık kullanılanlar', count: favorites.length }] : []),
+    ...(showFavorites ? [{ id: FAVORITES, name: t('urunPaneli.sik'), count: favorites.length }] : []),
     ...categories.map((c) => ({ id: c.id, name: c.name, count: counts.get(c.id) ?? 0 })),
   ];
 
@@ -147,10 +147,10 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
     // yaprakta (OrderPage). Tablette ve telefonda kategoriler aynı sekme şeridi (üst çubuğun sekmeleriyle aynı)
     <div className="flex h-full min-h-0 gap-[var(--grid-gap)] bg-[var(--admin-stage)] md:bg-transparent">
       {/* Geniş ekran: alt menü kartı (genişlik --side-w), kategoriler alt alta, sığmazsa kart kendi içinde kayar */}
-      <nav aria-label="Menü" className="lp-subnav hidden w-[var(--side-w)] shrink-0 xl:block">
+      <nav aria-label={t('urunPaneli.menu')} className="lp-subnav hidden w-[var(--side-w)] shrink-0 xl:block">
         <div className="lp-menu lp-menu-col">
-          <span className="lp-menu-label">Kategoriler</span>
-          <div role="tablist" aria-orientation="vertical" aria-label="Kategoriler" className="flex flex-col gap-0.5">
+          <span className="lp-menu-label">{t('urunPaneli.kategoriler')}</span>
+          <div role="tablist" aria-orientation="vertical" aria-label={t('urunPaneli.kategoriler')} className="flex flex-col gap-0.5">
             {categoryItems.map((c) => (
               <CategoryItem key={c.id} active={!q && current === c.id} count={c.count} name={c.name} favorite={c.id === FAVORITES} onClick={() => pick(c.id)} />
             ))}
@@ -168,7 +168,7 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
         >
           {/* Ortak arama alanı (hap; temizle düğmesi, Escape); boşken farede "/" kısayolu ipucu */}
           <div className="relative">
-            <SearchInput ref={searchRef} value={q} onChange={setQ} label="Ürün ara" placeholder="Ürün ara" className="h-11 rounded-[var(--r-control)] border-[var(--admin-border)] bg-surface" />
+            <SearchInput ref={searchRef} value={q} onChange={setQ} label={t('urunPaneli.ara')} placeholder={t('urunPaneli.ara')} className="h-11 rounded-[var(--r-control)] border-[var(--admin-border)] bg-surface" />
             {!q && (
               <kbd aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-surface-2 px-1.5 text-xs font-medium text-muted pointer-fine:inline-block">
                 /
@@ -180,7 +180,7 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
         {/* Tablet ve telefon: aynı sekmeler yatay şeritte; sağı solarak biter (devamı belli olur), seçili sekme görünür alana kaydırılır */}
         <div
           role="tablist"
-          aria-label="Kategoriler"
+          aria-label={t('urunPaneli.kategoriler')}
           className="lp-menu snap-x snap-proximity scroll-px-3 px-3 py-2.5 [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] md:px-0 md:py-3 xl:hidden"
         >
           {categoryItems.map((c) => (
@@ -201,16 +201,16 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
           {/* Aramada sonuçların başında tek satır: kaç ürün bulundu, ne arandı (kategori başlığının yerini tutar) */}
           {q.trim() && list.length > 0 && (
             <p role="status" className="col-span-full flex items-baseline gap-2 px-1 text-[13px] text-muted">
-              <span className="font-semibold text-ink">{list.length} ürün</span>
-              <span className="min-w-0 truncate">“{q.trim()}” araması</span>
+              <span className="font-semibold text-ink">{t(list.length === 1 ? 'urunPaneli.urunSayiTek' : 'urunPaneli.urunSayi', { sayi: list.length })}</span>
+              <span className="min-w-0 truncate">{t('urunPaneli.aramasi', { ara: q.trim() })}</span>
             </p>
           )}
           {list.map((p) => (
             <ProductTile key={p.id} p={p} withImage={imagesOn} onQuickAdd={onQuickAdd} onCustomize={onCustomize} onLongPress={onLongPress} />
           ))}
           {q.trim() && found.similar.length > 0 && (
-            <section aria-label="Benzer ürünler" className="col-span-full">
-              <h3 className="mb-1.5 px-1 text-[13px] font-semibold text-muted">Benzer ürünler</h3>
+            <section aria-label={t('urunPaneli.benzer')} className="col-span-full">
+              <h3 className="mb-1.5 px-1 text-[13px] font-semibold text-muted">{t('urunPaneli.benzer')}</h3>
               <div className="lp-tiles">
                 {found.similar.map((p) => (
                   <ProductTile key={p.id} p={p} withImage={imagesOn} onQuickAdd={onQuickAdd} onCustomize={onCustomize} onLongPress={onLongPress} />
@@ -224,17 +224,17 @@ export function ProductPanel({ onQuickAdd, onCustomize }: { onQuickAdd: (p: Prod
                 <EmptyState
                   compact
                   art="arama"
-                  title={`“${q.trim()}” ile eşleşen ürün yok`}
+                  title={t('urunPaneli.eslesmeYok', { ara: q.trim() })}
                   action={
                     <Button size="sm" variant="ghost" onClick={() => setQ('')}>
-                      Aramayı temizle
+                      {t('urunPaneli.aramayiTemizle')}
                     </Button>
                   }
                 >
-                  Adın, kısa adın ya da barkodun bir bölümünü yazın
+                  {t('urunPaneli.aramaMetin')}
                 </EmptyState>
               ) : (
-                <EmptyState compact art="kategori" title="Bu kategoride satışta ürün yok" />
+                <EmptyState compact art="kategori" title={t('urunPaneli.kategoriBos')} />
               )}
             </div>
           )}
@@ -287,9 +287,10 @@ function SonEklenenler({ products, title, soldOut, onPick }: { products: Product
  * iri ad ve fiyat; dokunma alanı 56 px. Sığmayan öğeler şeritte kayar, sağ kenar solarak devamı belli olur
  */
 function TopSellers({ products, images, onPick }: { products: ProductDTO[]; images: boolean; onPick: (p: ProductDTO) => void }) {
+  const t = useT();
   return (
-    <section aria-label="En çok satanlar" className="col-span-full min-w-0">
-      <h3 className="mb-1.5 px-1 text-[13px] font-semibold text-muted">En çok satanlar</h3>
+    <section aria-label={t('urunPaneli.cokSatan')} className="col-span-full min-w-0">
+      <h3 className="mb-1.5 px-1 text-[13px] font-semibold text-muted">{t('urunPaneli.cokSatan')}</h3>
       <ol className="scroll-thin -mx-1 flex snap-x snap-proximity scroll-px-1 gap-2 overflow-x-auto px-1 pb-1.5 [mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)]">
         {products.map((p, i) => (
           <li key={p.id} className="shrink-0 snap-start">
@@ -348,6 +349,7 @@ function TopSeller({ p, rank, image, onClick }: { p: ProductDTO; rank: number; i
  * (`strip`: seçili sekme görünür alana kaydırılır)
  */
 function CategoryItem({ active, count, name, favorite, strip, onClick }: { active: boolean; count: number; name: string; favorite?: boolean; strip?: boolean; onClick: () => void }) {
+  const t = useT();
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (strip && active) ref.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
@@ -357,8 +359,8 @@ function CategoryItem({ active, count, name, favorite, strip, onClick }: { activ
     <button ref={ref} type="button" role="tab" aria-selected={active} onClick={onClick} className={cn('lp-menu-item focus-visible:-outline-offset-2', strip && 'snap-start')}>
       <Icon aria-hidden="true" />
       {/* Şeritte yer dar: sık kullanılanlar yıldızla "Sık" */}
-      <span className="min-w-0 flex-1 truncate" data-text={favorite && strip ? 'Sık' : name}>
-        {favorite && strip ? 'Sık' : name}
+      <span className="min-w-0 flex-1 truncate" data-text={favorite && strip ? t('urunPaneli.sikKisa') : name}>
+        {favorite && strip ? t('urunPaneli.sikKisa') : name}
       </span>
       {!strip && <span className="n">{count}</span>}
     </button>
@@ -384,6 +386,7 @@ function ProductTile({
   onCustomize: (p: ProductDTO, size: Size) => void;
   onLongPress?: (p: ProductDTO) => void;
 }) {
+  const t = useT();
   const boot = useBoot();
   const [broken, setBroken] = useState(false);
   // Fotoğraf (saydam köşesi yok) yuvarlatılır; dekupaj (saydam köşe) sahnede çerçevesiz durur
@@ -465,9 +468,9 @@ function ProductTile({
           <span className={cn('line-clamp-2 text-[14.5px] font-semibold leading-[1.25] tracking-[-0.01em]', !withImage && hasOptions && 'pr-7')}>{label}</span>
           {/* Durum yalnız yazıyla (rozet kutusu yok): tükendi kırmızı, son porsiyon sarı */}
           {soldOut ? (
-            <span className="text-[11px] font-medium text-[var(--admin-danger-ink)]">Tükendi</span>
+            <span className="text-[11px] font-medium text-[var(--admin-danger-ink)]">{t('urunPaneli.tukendi')}</span>
           ) : p.portionsLeft != null ? (
-            <span className="tabular text-[11px] font-medium text-[var(--admin-warning)]">Son {p.portionsLeft}</span>
+            <span className="tabular text-[11px] font-medium text-[var(--admin-warning)]">{t('urunPaneli.son', { sayi: p.portionsLeft })}</span>
           ) : null}
           {/* Tek boylu üründe fiyat dipte; kartın tamamı ekler (ayrı ekle işareti yok) */}
           {!twoSizes && <span className="tabular mt-auto text-[15px] font-semibold tracking-[-0.01em] text-ink">{tlShort(p.price)}</span>}
@@ -477,8 +480,8 @@ function ProductTile({
         <button
           disabled={soldOut}
           onClick={() => onCustomize(p, tapSize)}
-          aria-label={`${label} seçenekleri`}
-          title="Seçenekler"
+          aria-label={t('urunPaneli.secenekleri', { ad: label })}
+          title={t('urunPaneli.secenekler')}
           className="absolute right-0 top-0 grid size-11 place-items-center text-muted transition-colors duration-150 hover:text-ink focus-visible:-outline-offset-2 active:text-primary-ink"
         >
           {/* Seçenekler: zeminsiz soluk simge (fotoğrafın üstünde okunsun diye beyaz daire); dokunma alanı 44 px */}

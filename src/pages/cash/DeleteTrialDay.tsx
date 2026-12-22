@@ -1,9 +1,11 @@
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { fmtDateLong } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { errorMessage, get, post } from '@/lib/api';
+import { useDilDegeri, useT, uzunTarih } from '@/lib/dil';
+import { useProfil } from '@/lib/profilKapisi';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 
 /** `GET /api/cash/days/:id/delete` (server/services/deneme.ts `DayDeleteCheck`) */
@@ -26,31 +28,34 @@ const dotted = (date: string) => date.split('-').reverse().join('.');
  * silinecekleri yazar, patron günün tarihini yazarak onaylar. Sunucu önce yedek alır
  */
 export function DeleteTrialDay({ dayId, onDeleted }: { dayId: string; onDeleted: () => void }) {
+  const t = useT();
+  const dil = useDilDegeri();
+  const kafe = (useProfil()?.isTuru ?? 'kafe') === 'kafe';
   const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
     try {
       const c = await get<DayDeleteCheck>(`/cash/days/${dayId}/delete`);
       if (c.block) {
-        await confirmDialog({ title: `Z ${c.zNo} silinemez`, body: c.block, confirmLabel: 'Tamam', cancelLabel: 'Kapat', tone: 'primary' });
+        await confirmDialog({ title: t('denemeGunu.silinemez', { no: c.zNo }), body: sunucuMetni(dil, c.block), confirmLabel: t('odemeSonuc.tamam'), cancelLabel: t('ui.kapat'), tone: 'primary' });
         return;
       }
       const want = dotted(c.date);
       const typed = await promptDialog({
-        title: `Z ${c.zNo} (${fmtDateLong(c.date)}) deneme günü olarak silinsin mi`,
-        body: `Bu günün ${c.orders} adisyonu, ${c.payments} ödemesi ve ${c.cashMovements} kasa hareketi Z raporuyla birlikte kalıcı olarak silinir; raporlardan, Geçmiş günler'den ve AsilPOS Uzaktan'dan kalkar. Geri alınamaz: silmeden önce kasa bir yedek alır, işlem denetim kaydına adınızla yazılır. Yalnız kafede deneme için açılmış günü silin`,
-        label: 'Onaylamak için günün tarihini yazın',
+        title: t('denemeGunu.baslik', { no: c.zNo, gun: uzunTarih(c.date, dil) }),
+        body: t(kafe ? 'denemeGunu.kafeMetin' : 'denemeGunu.magazaMetin', { adisyon: c.orders, odeme: c.payments, hareket: c.cashMovements }),
+        label: t('denemeGunu.onay'),
         placeholder: want,
-        hint: `Ör. ${want}`,
+        hint: t('denemeGunu.ornek', { tarih: want }),
         maxLength: 10,
-        required: 'Tarihi yazın',
-        validate: (v) => (v.trim() === want ? null : `Tarih tutmuyor: ${want} yazın`),
-        confirmLabel: 'Günü kalıcı olarak sil',
+        required: t('denemeGunu.tarihYazin'),
+        validate: (v) => (v.trim() === want ? null : t('denemeGunu.tutmuyor', { tarih: want })),
+        confirmLabel: t('denemeGunu.sil'),
         tone: 'danger',
       });
       if (typed == null) return;
       const r = await post<{ zNo: number; backup: string }>(`/cash/days/${dayId}/delete`, { confirmDate: c.date });
-      toast.info(`Z ${r.zNo} silindi; yedek alındı`);
+      toast.info(t('denemeGunu.silindi', { no: r.zNo }));
       onDeleted();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -60,7 +65,7 @@ export function DeleteTrialDay({ dayId, onDeleted }: { dayId: string; onDeleted:
   };
   return (
     <Button variant="ghost" icon={<Trash2 className="size-4" />} loading={busy} onClick={() => void start()}>
-      Deneme gününü sil
+      {t('denemeGunu.dugme')}
     </Button>
   );
 }

@@ -63,6 +63,13 @@ describe('sunucunun bilinen metinleri', () => {
       'shared/surum-donusu.ts',
       'server/routes/admin.ts',
       'server/services/ilk-personel.ts',
+      'server/services/deneme.ts',
+      'server/delivery/live.ts',
+      'server/delivery/service.ts',
+      'server/delivery/simulator.ts',
+      'server/delivery/trendyol.ts',
+      'server/okc/service.ts',
+      'shared/gun-fotografi.ts',
       'scripts/kasa/windows/kurulum/guncelle.mjs',
       'scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1',
     ]

@@ -1,6 +1,8 @@
 import { Pencil } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { cevir } from '@shared/dil';
 import { parseTL, tl, tlCompact, tlShort } from '@shared/money';
+import { fisDili } from '@shared/profil';
 import type { ProductDTO, Size } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Input, Stepper } from '@/components/ui/Field';
@@ -9,32 +11,35 @@ import { Modal } from '@/components/ui/Modal';
 import { defaultPicks, editingPicks, estimateUnit, menuUnit, missingChoice, pickHint, pickNote, pickSingle, productGroups, reconcilePicks, useBoot } from '@/lib/boot';
 import type { PendingLine } from '@/lib/cart';
 import { cn } from '@/lib/cn';
+import { type Ceviri, type DilAnahtari, useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
+import { hazirAd } from '@/lib/kafe-dil';
 
-const QUICK_NOTES = ['Az buzlu', 'Buzsuz', 'Çok sıcak', 'Ilık', 'Ayrı tabakta', 'Paket', 'Kremasız'];
+/** Notun kendisi bara, mutfağa ve fişe gider: şubenin dilinde yazılır; düğmenin yazısı kişinin dilinde */
+const QUICK_NOTES = ['secenek.hizli.azBuzlu', 'secenek.hizli.buzsuz', 'secenek.hizli.cokSicak', 'secenek.hizli.ilik', 'secenek.hizli.ayriTabakta', 'secenek.hizli.paket', 'secenek.hizli.kremasiz'] as const satisfies readonly DilAnahtari[];
 
 /**
  * Sitenin alerjen anahtarları (TGK Ek-1, laffogato src/lib/menu/allergens.ts) ve seçeneklerdeki `nuts` etiketi:
  * personel müşteriye okur, anahtar ("sut, sert_kabuklu") değil ad yazılır. Bilinmeyen anahtar alt çizgisiz kalır
  */
-const ALLERGEN_LABEL: Record<string, string> = {
-  gluten: 'Gluten',
-  kabuklular: 'Kabuklular',
-  yumurta: 'Yumurta',
-  balik: 'Balık',
-  yer_fistigi: 'Yer fıstığı',
-  soya: 'Soya',
-  sut: 'Süt',
-  sert_kabuklu: 'Sert kabuklu meyveler',
-  kereviz: 'Kereviz',
-  hardal: 'Hardal',
-  susam: 'Susam',
-  sulfit: 'Sülfit',
-  aci_bakla: 'Acı bakla',
-  yumusakcalar: 'Yumuşakçalar',
-  nuts: 'Kuruyemiş',
+const ALLERGEN_LABEL: Record<string, DilAnahtari> = {
+  gluten: 'secenek.alerjen.gluten',
+  kabuklular: 'secenek.alerjen.kabuklular',
+  yumurta: 'secenek.alerjen.yumurta',
+  balik: 'secenek.alerjen.balik',
+  yer_fistigi: 'secenek.alerjen.yer_fistigi',
+  soya: 'secenek.alerjen.soya',
+  sut: 'secenek.alerjen.sut',
+  sert_kabuklu: 'secenek.alerjen.sert_kabuklu',
+  kereviz: 'secenek.alerjen.kereviz',
+  hardal: 'secenek.alerjen.hardal',
+  susam: 'secenek.alerjen.susam',
+  sulfit: 'secenek.alerjen.sulfit',
+  aci_bakla: 'secenek.alerjen.aci_bakla',
+  yumusakcalar: 'secenek.alerjen.yumusakcalar',
+  nuts: 'secenek.alerjen.nuts',
 };
-const allergenLabel = (key: string) => ALLERGEN_LABEL[key] ?? key.replace(/_/g, ' ');
+const allergenLabel = (t: Ceviri, key: string) => (ALLERGEN_LABEL[key] ? t(ALLERGEN_LABEL[key]) : key.replace(/_/g, ' '));
 
 type Picks = Record<string, number>; // itemId -> adet (tek seçimde 1)
 
@@ -66,6 +71,7 @@ export function OptionsModal({
   onClose: () => void;
   onSubmit: (line: Omit<PendingLine, 'key'>) => void;
 }) {
+  const t = useT();
   const boot = useBoot();
   const fine = useFinePointer();
   // Zorunlu grup (şeker) boyun hemen altında: telefonda pencerenin dibinde kalıp gözden kaçmasın
@@ -130,7 +136,7 @@ export function OptionsModal({
   const hinted = groups.find((g) => pickHint(g, picks));
   const waiting = !!hinted;
   // Ekle neden kapalı: alt çubukta yazar (telefonda grup başlığındaki ipucu ekranın dışında kalabilir)
-  const reason = missing ? `${missing.name} seçin` : hinted ? `${hinted.name}: ${pickHint(hinted, picks)}` : null;
+  const reason = missing ? t('secenek.secin', { grup: missing.name }) : hinted ? `${hinted.name}: ${pickHint(hinted, picks)}` : null;
 
   const setCount = (itemId: string, n: number) => setPicks({ ...picks, [itemId]: n });
 
@@ -145,10 +151,10 @@ export function OptionsModal({
         // Eksik zorunlu seçimin ya da tükenen seçimin yazısı Ekle'nin altında kendi satırında (bilgi cümlesi devre dışı
         // düğmede durmaz)
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <Stepper value={qty} onChange={setQty} min={1} max={99} label="Adet" />
+          <Stepper value={qty} onChange={setQty} min={1} max={99} label={t('ui.adet')} />
           <div className="flex-1" />
           <Button variant="primary" size="lg" disabled={waiting || !!missing} aria-describedby={reason ? 'secenek-eksik' : undefined} onClick={() => onSubmit({ productId: product.id, size, qty, options, note: note.trim(), priceOverride: override })}>
-            {editing ? 'Güncelle' : 'Ekle'} · {tl(unit * qty)}
+            {editing ? t('secenek.guncelle') : t('secenek.ekle')} · {tl(unit * qty)}
           </Button>
           {/* Canlı bölge hep yerinde (boşken görünmez): tükenen seçim sonradan geldiğinde de okunur */}
           <p id="secenek-eksik" role="status" className={cn('basis-full text-right text-sm font-medium', !reason ? 'sr-only' : missing ? 'text-ink-2' : 'text-[var(--admin-danger-ink)]')}>
@@ -161,12 +167,12 @@ export function OptionsModal({
         {/* Alerjen bilgisi gösterilmek zorunda ve personel okur: pencerenin ilk satırı, anahtar değil ad */}
         {product.allergens?.length ? (
           <p className="text-[13px] text-ink-2">
-            <span className="font-medium text-ink">Alerjen:</span> {product.allergens.map(allergenLabel).join(', ')}
+            <span className="font-medium text-ink">{t('secenek.alerjen')}</span> {product.allergens.map((k) => allergenLabel(t, k)).join(', ')}
           </p>
         ) : null}
         {product.priceL != null && (
           <section>
-            <h3 className={HEAD}>Boy</h3>
+            <h3 className={HEAD}>{t('secenek.boy')}</h3>
             <div className={GRID}>
               {(['M', 'L'] as const).map((s) => (
                 <button
@@ -175,7 +181,7 @@ export function OptionsModal({
                   onClick={() => setSize(s)}
                   className={cn(CHIP, size === s ? CHIP_ON : CHIP_OFF)}
                 >
-                  <span className="min-w-0 break-words">{boot.settings.sizeLabels[s]}</span>
+                  <span className="min-w-0 break-words">{hazirAd('boy', boot.settings.sizeLabels[s])}</span>
                   <span className={cn('tabular shrink-0', size === s ? 'text-ink-2' : 'text-muted')}>{tlShort(s === 'L' ? product.priceL! : product.price)}</span>
                 </button>
               ))}
@@ -191,8 +197,8 @@ export function OptionsModal({
             <section key={g.id}>
               <h3 className={HEAD}>
                 {g.name}
-                {g.required && g.kind !== 'counter' && <Badge>Zorunlu</Badge>}
-                {g.kind === 'multi' && g.maxSelect < g.items.length && <span className="text-xs font-medium text-muted">en çok {g.maxSelect}</span>}
+                {g.required && g.kind !== 'counter' && <Badge>{t('secenek.zorunlu')}</Badge>}
+                {g.kind === 'multi' && g.maxSelect < g.items.length && <span className="text-xs font-medium text-muted">{t('secenek.enCok', { sayi: g.maxSelect })}</span>}
                 {pickHint(g, picks) ? (
                   <span className="text-xs font-medium text-[var(--admin-danger-ink)]">{pickHint(g, picks)}</span>
                 ) : (
@@ -212,7 +218,7 @@ export function OptionsModal({
                           <span className={cn('text-[15px]', i.soldOut ? 'text-muted' : 'text-ink')}>
                             {named && <span className="font-medium">{i.name}</span>}
                             {i.soldOut ? (
-                              <span className={cn(SOLD_BADGE, !named && 'ml-0')}>Tükendi</span>
+                              <span className={cn(SOLD_BADGE, !named && 'ml-0')}>{t('urunPaneli.tukendi')}</span>
                             ) : (
                               i.price > 0 && <span className={cn('tabular text-sm text-muted', named && 'ml-1')}>+{tlCompact(i.price)}</span>
                             )}
@@ -239,7 +245,7 @@ export function OptionsModal({
                       >
                         <span className="min-w-0 break-words">{i.name}</span>
                         {i.soldOut ? (
-                          <span className={cn(SOLD_BADGE, 'ml-0 shrink-0')}>Tükendi</span>
+                          <span className={cn(SOLD_BADGE, 'ml-0 shrink-0')}>{t('urunPaneli.tukendi')}</span>
                         ) : (
                           i.price > 0 && <span className={cn('tabular shrink-0', on ? 'text-ink-2' : 'text-muted')}>+{tlCompact(i.price)}</span>
                         )}
@@ -253,38 +259,38 @@ export function OptionsModal({
         })}
 
         <section>
-          <h3 className={HEAD}>Not</h3>
+          <h3 className={HEAD}>{t('secenek.not')}</h3>
           <div className="mb-2 flex flex-wrap gap-2">
-            {QUICK_NOTES.map((n) => (
+            {QUICK_NOTES.map((k) => [k, cevir(fisDili(boot.profil), k)] as const).map(([k, n]) => (
               <button
-                key={n}
+                key={k}
                 aria-pressed={note.includes(n)}
                 onClick={() => setNote(note.includes(n) ? note.replace(n, '').replace(/\s*·\s*$/, '').replace(/^\s*·\s*/, '').trim() : note ? `${note} · ${n}` : n)}
                 className={cn(NOTE, note.includes(n) ? CHIP_ON : CHIP_OFF)}
               >
-                {n}
+                {t(k)}
               </button>
             ))}
           </div>
-          <Input value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} placeholder="Ör. az şekerli, bardakta" aria-label="Bara ve mutfağa not" />
+          <Input value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} placeholder={t('secenek.notOrnek')} aria-label={t('secenek.notAlan')} />
         </section>
         {priceOpen ? (
           <section>
-            <h3 className={HEAD}>Birim fiyat</h3>
+            <h3 className={HEAD}>{t('secenek.birimFiyat')}</h3>
             <Input
               value={priceText}
               onChange={(e) => setPriceText(e.target.value.replace(/[^\d.,]/g, '').slice(0, 9))}
               inputMode="decimal"
-              placeholder={`${tl(menuUnit(boot, product, size, options))} (menü fiyatı)`}
-              aria-label="Elle birim fiyat"
+              placeholder={t('secenek.menuFiyati', { tutar: tl(menuUnit(boot, product, size, options)) })}
+              aria-label={t('secenek.elleBirim')}
               className="tabular"
               autoFocus={fine && product.price === 0 && !editing}
             />
-            <p className="mt-1 text-xs text-muted">Yetkili onayı ister ve denetim kaydına düşer</p>
+            <p className="mt-1 text-xs text-muted">{t('secenek.elleMetin')}</p>
           </section>
         ) : (
           <Button variant="ghost" size="sm" icon={<Pencil className="size-4" />} onClick={() => setPriceOpen(true)} className="-ml-3">
-            Elle fiyat
+            {t('secenek.elleFiyat')}
           </Button>
         )}
       </div>

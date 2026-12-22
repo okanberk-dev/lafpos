@@ -1,7 +1,7 @@
 import { SwipeRow } from '@/components/ui/SwipeRow';
 import { ArrowRightLeft, Check, ChefHat, CircleDot, CopyPlus, Droplets, Gift, HandCoins, Percent, StickyNote, Undo2, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { COMP_LABEL, compReasonsOf } from '@shared/comp';
+import { compReasonsOf } from '@shared/comp';
 import { paraSimgesi, tl } from '@shared/money';
 import { holdsUntilPaid } from '@shared/service-mode';
 import { fmtTime } from '@shared/time';
@@ -17,9 +17,10 @@ import { birDahaSatiri } from '@/lib/bir-daha';
 import { estimateUnit, pendingOptionsText, pendingProblem, useBoot } from '@/lib/boot';
 import { type PendingLine, useCart } from '@/lib/cart';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { type DilAnahtari, useT } from '@/lib/dil';
 import { useMediaQuery } from '@/lib/hooks';
 import { previewTotals } from '@/lib/estimate';
+import { compAdi, hazirAd } from '@/lib/kafe-dil';
 import { REMOTE } from '@/lib/remote';
 import { parseTL } from '@shared/money';
 import { groupTyped } from '@/lib/numpad';
@@ -47,11 +48,11 @@ const GROUP_DOT: Record<CartGroupKey, string> = {
   iptal: 'bg-[var(--admin-danger)]',
 };
 
-const STATUS: Record<OrderItemDTO['status'], { label: string; cls: string }> = {
-  yeni: { label: 'Bara gitti', cls: 'text-muted' },
-  hazirlaniyor: { label: 'Hazırlanıyor', cls: 'text-blue-ink' },
-  hazir: { label: 'Hazır', cls: 'text-[var(--admin-success)]' },
-  servis: { label: 'Serviste', cls: 'text-muted' },
+const STATUS: Record<OrderItemDTO['status'], { label: DilAnahtari; cls: string }> = {
+  yeni: { label: 'sepet.durum.yeni', cls: 'text-muted' },
+  hazirlaniyor: { label: 'sepet.durum.hazirlaniyor', cls: 'text-blue-ink' },
+  hazir: { label: 'sepet.durum.hazir', cls: 'text-[var(--admin-success)]' },
+  servis: { label: 'sepet.durum.servis', cls: 'text-muted' },
 };
 
 /**
@@ -85,6 +86,7 @@ export function CartPanel({
   canNote?: boolean;
   act: <T>(fn: (approverPin?: string) => Promise<T>, ok?: string) => Promise<T | null>;
 }) {
+  const tt = useT();
   const boot = useBoot();
   const cart = useCart();
   const can = useCan();
@@ -101,7 +103,7 @@ export function CartPanel({
     releasing.current = true;
     setSendingHeld(true);
     try {
-      await act(() => post<OrderDTO>(`/orders/${order.id}/release`, {}), 'Bara gönderildi');
+      await act(() => post<OrderDTO>(`/orders/${order.id}/release`, {}), tt('sepet.baraGonderildi'));
     } finally {
       releasing.current = false;
       setSendingHeld(false);
@@ -139,19 +141,19 @@ export function CartPanel({
     <div data-cart-panel="" className="flex min-h-48 flex-1 flex-col">
       <div className="scroll-thin flex min-h-12 flex-1 flex-col overflow-y-auto">
         {empty && (
-          <EmptyState art="fincan" title="Adisyon boş" className="my-auto">
-            {wide ? 'Soldan ürün seçin. ' : '“Ürün ekle”ye dokunup ürün seçin. '}
+          <EmptyState art="fincan" title={tt('sepet.bos')} className="my-auto">
+            {wide ? tt('sepet.soldanSecin') : tt('sepet.urunEkleyin')}
             {/* Bar ekranı ayardan kapalıysa (barEnabled) sipariş bara gitmez: kaydetmeyi ya da ödemeyi söyler */}
-            {!barOn ? (payFirst ? 'Ödeme alınınca satış tamamlanır' : '“Kaydet”e basınca ürünler adisyona yazılır') : payFirst ? 'Ödeme alınınca sipariş bara gider' : '“Bara gönder”e basınca sipariş bara ve mutfağa gider'}
+            {!barOn ? (payFirst ? tt('sepet.satisTamamlanir') : tt('sepet.kaydeteBasin')) : payFirst ? tt('sepet.odenincaBara') : tt('sepet.gondereBasin')}
           </EmptyState>
         )}
         {pending.length > 0 && (
           // Gönderilmemişler (bu cihazın sepeti) en üstte, öteki gruplarla aynı sade başlıkla: sarı yalnız noktada
           // (operatör 20 Kas 2026: "satış kısmını minimalist, temiz"; sarı zemin ve dört ayrı uyarı kalktı)
-          <section ref={pendingRef} aria-label={CART_GROUP_LABEL.gonderilmedi}>
+          <section ref={pendingRef} aria-label={tt(CART_GROUP_LABEL.gonderilmedi)}>
             <h3 className={groupHead}>
               <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--admin-warning)]" />
-              {CART_GROUP_LABEL.gonderilmedi}
+              {tt(CART_GROUP_LABEL.gonderilmedi)}
               <span className="tabular font-normal">· {pendingQty}</span>
             </h3>
             <ul className="divide-y divide-[var(--admin-divider)]">
@@ -159,7 +161,7 @@ export function CartPanel({
                 const p = boot.products.find((x) => x.id === l.productId);
                 if (!p) return null;
                 const unit = l.priceOverride ?? estimateUnit(boot, p, l.size, l.options);
-                const text = [pendingOptionsText(boot, p, l.options), l.priceOverride != null ? 'elle fiyat' : ''].filter(Boolean).join(' · ');
+                const text = [pendingOptionsText(boot, p, l.options), l.priceOverride != null ? tt('sepet.elleFiyat') : ''].filter(Boolean).join(' · ');
                 // Sunucunun reddedeceği satır (seçeneği tükendi, grubu kapandı): Gönder'in 409 / 400 bildirimi satırı
                 // adlandırmaz, burada kırmızı yazar; dokununca düzenleme penceresi açılır
                 const problem = pendingProblem(boot, p, l.options);
@@ -174,7 +176,7 @@ export function CartPanel({
                       value={l.qty}
                       min={1}
                       max={99}
-                      label={`${name} adedi`}
+                      label={tt('sepet.adedi', { ad: name })}
                       onChange={(n) => cart.update(order.id, l.key, { qty: n })}
                       onRemove={() => cart.remove(order.id, l.key)}
                     />
@@ -182,15 +184,15 @@ export function CartPanel({
                     <button
                       className="order-first flex min-h-11 min-w-0 basis-full items-center gap-2 rounded-[var(--r-btn)] text-left transition-colors duration-150 hover:bg-hover active:bg-press lg:order-none lg:flex-1 lg:basis-0 lg:px-2"
                       onClick={() => onEditPending(l)}
-                      aria-label={`${name} düzenle`}
+                      aria-label={tt('sepet.duzenle', { ad: name })}
                       aria-describedby={problem ? `sorun-${l.key}` : undefined}
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">
                           {name}
-                          {twoSizes(boot, l.productId, l.size) && <SizeTag>{boot.settings.sizeLabels[l.size]}</SizeTag>}
+                          {twoSizes(boot, l.productId, l.size) && <SizeTag>{hazirAd('boy', boot.settings.sizeLabels[l.size])}</SizeTag>}
                         </span>
-                        {(text || l.note) && <span className="block truncate text-xs text-ink-2">{[text, l.note && `Not: ${l.note}`].filter(Boolean).join(' · ')}</span>}
+                        {(text || l.note) && <span className="block truncate text-xs text-ink-2">{[text, l.note && tt('sepet.not', { not: l.note })].filter(Boolean).join(' · ')}</span>}
                         {problem && (
                           <span id={`sorun-${l.key}`} className="block truncate text-xs font-medium text-[var(--admin-danger-ink)]">
                             {problem}
@@ -214,11 +216,11 @@ export function CartPanel({
               {/* Ödeme bekleyen: ödeme alınınca kendiliğinden bara gider; kasiyer isterse ödemeden gönderir */}
               {g.key === 'odeme' && order.status === 'acik' && !REMOTE && can('siparis.al') && (
                 <Button variant="ghost" size="sm" onClick={() => void sendHeldNow()} disabled={sendingHeld} aria-busy={sendingHeld || undefined} className="-my-2 ml-auto px-2.5 font-semibold text-primary-ink hover:text-primary-ink">
-                  Ödemeden gönder
+                  {tt('sepet.odemedenGonder')}
                 </Button>
               )}
             </h3>
-            {g.key === 'odeme' && <p className="px-4 pb-1.5 text-xs text-muted">Ödeme alınınca bara ve mutfağa gider</p>}
+            {g.key === 'odeme' && <p className="px-4 pb-1.5 text-xs text-muted">{tt('sepet.odenincaGider')}</p>}
             <ul className="divide-y divide-[var(--admin-divider)]">
               {g.items.map((i) => (
                 <li key={i.id}>
@@ -232,14 +234,14 @@ export function CartPanel({
                     <span className="min-w-0 flex-1">
                       <span className={cn('block text-sm font-medium leading-snug', i.voided && 'text-muted line-through')}>
                         {i.name}
-                        {twoSizes(boot, i.productId, i.size) && <SizeTag>{boot.settings.sizeLabels[i.size]}</SizeTag>}
+                        {twoSizes(boot, i.productId, i.size) && <SizeTag>{hazirAd('boy', boot.settings.sizeLabels[i.size])}</SizeTag>}
                       </span>
                       {/* Seçenekler soluk tek satır, not ayrı satırda: kalem bir bakışta okunur, çip kalabalığı yok */}
                       {i.optionsText && <span className="mt-0.5 block text-xs text-ink-2">{i.optionsText}</span>}
-                      {i.note && <span className="mt-0.5 block text-xs text-ink-2">Not: {i.note}</span>}
+                      {i.note && <span className="mt-0.5 block text-xs text-ink-2">{tt('sepet.not', { not: i.note })}</span>}
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium">
                         {i.voided ? (
-                          <span className="text-[var(--admin-danger-ink)]">İptal: {i.voidReason}</span>
+                          <span className="text-[var(--admin-danger-ink)]">{tt('sepet.iptalNeden', { neden: i.voidReason })}</span>
                         ) : (
                           <>
                             {/* Durum grubun başlığında; Barda'da bekliyor mu hazırlanıyor mu ayrıca yazar */}
@@ -247,15 +249,15 @@ export function CartPanel({
                               <span className={cn('inline-flex items-center gap-0.5', STATUS[i.status].cls)}>
                                 {i.status === 'hazir' ? <Check className="size-3.5" /> : i.status === 'servis' ? <CircleDot className="size-3.5" /> : <ChefHat className="size-3.5" />}
                                 {/* Sitenin listesinden kalkan online sipariş servis edildi sayılmaz */}
-                                {order.extStage === 'gone' && i.status === 'servis' ? 'Siteden kalktı' : STATUS[i.status].label}
+                                {order.extStage === 'gone' && i.status === 'servis' ? tt('siparisler.sitedenKalkti') : tt(STATUS[i.status].label)}
                               </span>
                             )}
                             <span className="tabular font-normal text-muted">{fmtTime(i.sentAt)}</span>
                             {i.complimentary && <CompMark kind={i.compKind ?? 'ikram'} person={i.compPerson?.name} />}
                             {/* İndirim durum değil: nötr ve adıyla (mavi "Hazırlanıyor"la tek durum gibi okunmasın) */}
-                            {i.discount > 0 && <span className="tabular text-ink-2">−{tl(i.discount)} indirim</span>}
+                            {i.discount > 0 && <span className="tabular text-ink-2">{tt('sepet.indirimli', { tutar: tl(i.discount) })}</span>}
                             {i.happyHour && <span className="text-[var(--admin-warning)]">Happy hour</span>}
-                            {i.paidQty > 0 && <span className="text-[var(--admin-success)]">{i.paidQty === i.qty ? 'Ödendi' : `${i.paidQty} ödendi`}</span>}
+                            {i.paidQty > 0 && <span className="text-[var(--admin-success)]">{i.paidQty === i.qty ? tt('sepet.odendi') : tt('sepet.odendiSayi', { sayi: i.paidQty })}</span>}
                           </>
                         )}
                       </span>
@@ -274,24 +276,24 @@ export function CartPanel({
       <div className="border-t border-[var(--admin-divider)] px-4 py-3 text-sm">
         {(t.lineDiscounts + t.orderDiscount > 0 || t.complimentary > 0 || t.service > 0) && (
           <div className="mb-1.5 space-y-0.5 text-[13px] text-muted">
-            <Row l="Ara toplam" r={tl(t.gross)} />
-            {t.lineDiscounts + t.orderDiscount > 0 && <Row l={`İndirim${order.discountReason ? ` (${order.discountReason})` : ''}`} r={`−${tl(t.lineDiscounts + t.orderDiscount)}`} />}
+            <Row l={tt('sepet.araToplam')} r={tl(t.gross)} />
+            {t.lineDiscounts + t.orderDiscount > 0 && <Row l={order.discountReason ? tt('sepet.indirimNeden', { neden: hazirAd('neden', order.discountReason) }) : tt('sepet.indirim')} r={`−${tl(t.lineDiscounts + t.orderDiscount)}`} />}
             {/* Yalnız ikram varsa "İkram"; ödenmez ya da zayi de varsa hepsi birlikte "Ciro dışı" */}
-            {t.complimentary > 0 && <Row l={order.items.some((i) => i.complimentary && !i.voided && i.compKind && i.compKind !== 'ikram') ? 'Ciro dışı' : 'İkram'} r={tl(t.complimentary)} />}
-            {t.service > 0 && <Row l={`Servis %${order.serviceRate}`} r={tl(t.service)} />}
+            {t.complimentary > 0 && <Row l={order.items.some((i) => i.complimentary && !i.voided && i.compKind && i.compKind !== 'ikram') ? tt('sepet.ciroDisi') : tt('sepet.ikram')} r={tl(t.complimentary)} />}
+            {t.service > 0 && <Row l={tt('sepet.servis', { oran: order.serviceRate })} r={tl(t.service)} />}
           </div>
         )}
         {partlyPaid && (
           <div className="mb-1 space-y-0.5 text-[13px] text-muted">
-            <Row l="Toplam" r={tl(order.total)} />
-            <Row l="Ödenen" r={tl(order.paid)} />
+            <Row l={tt('sepet.toplam')} r={tl(order.total)} />
+            <Row l={tt('sepet.odenen')} r={tl(order.paid)} />
           </div>
         )}
         {/* Büyük sayı: etiket solda küçük (gönderilmemiş varken "tahmini"), tutar kalın ve sıkı */}
         <div className="flex items-end justify-between gap-3">
           <span className="pb-1 text-[13px] font-medium text-muted">
-            {partlyPaid ? 'Kalan' : 'Toplam'}
-            {preview && <span className="font-normal"> · tahmini</span>}
+            {partlyPaid ? tt('sepet.kalan') : tt('sepet.toplam')}
+            {preview && <span className="font-normal"> {tt('sepet.tahmini')}</span>}
           </span>
           <span className="tabular font-headline text-[32px] font-bold leading-none tracking-[-0.05em]">{tl(partlyPaid ? due : preview ? preview.total : order.extPaid ? (order.extTotal ?? 0) : order.total)}</span>
         </div>
@@ -302,14 +304,14 @@ export function CartPanel({
           !partlyPaid &&
           (preview ? (
             <div className="mt-1 space-y-0.5 text-[13px] text-muted">
-              <Row l="Ödenen" r={tl(order.paid)} />
-              <Row l={<span className="font-semibold text-ink">Kalan</span>} r={<span className="font-semibold text-ink">{tl(Math.max(0, preview.total - order.paid))}</span>} />
+              <Row l={tt('sepet.odenen')} r={tl(order.paid)} />
+              <Row l={<span className="font-semibold text-ink">{tt('sepet.kalan')}</span>} r={<span className="font-semibold text-ink">{tl(Math.max(0, preview.total - order.paid))}</span>} />
             </div>
           ) : (
             <div className="mt-1 flex justify-between text-[13px] font-medium text-[var(--admin-success)]">
               <span className="inline-flex items-center gap-1">
                 <Check aria-hidden="true" className="size-3.5" />
-                Ödendi
+                {tt('sepet.odendi')}
               </span>
               <span className="tabular">{tl(order.paid)}</span>
             </div>
@@ -399,12 +401,12 @@ function ItemSheet({
   const send = async () => {
     const base = `/orders/${order.id}/items/${item.id}`;
     let res: unknown = null;
-    if (mode === 'iptal') res = await act((pin) => post(`${base}/void`, { qty, reason, approverPin: pin }), 'Kalem iptal edildi');
-    if (mode === 'ikram' || mode === 'zayi') res = await act((pin) => post(`${base}/comp`, { qty, reason, kind: mode, approverPin: pin }), mode === 'zayi' ? 'Zayi yazıldı' : 'İkram edildi');
-    if (mode === 'not') res = await act(() => put(`${base}/note`, { note: noteText.trim() || null }), noteText.trim() ? 'Not kaydedildi' : 'Not silindi');
+    if (mode === 'iptal') res = await act((pin) => post(`${base}/void`, { qty, reason, approverPin: pin }), t('sepet.iptalEdildi'));
+    if (mode === 'ikram' || mode === 'zayi') res = await act((pin) => post(`${base}/comp`, { qty, reason, kind: mode, approverPin: pin }), mode === 'zayi' ? t('sepet.zayiYazildi') : t('sepet.ikramEdildi'));
+    if (mode === 'not') res = await act(() => put(`${base}/note`, { note: noteText.trim() || null }), noteText.trim() ? t('sepet.notKaydedildi') : t('sepet.notSilindi'));
     if (mode === 'indirim') {
       const value = discType === 'percent' ? Number(discValue.replace(',', '.')) : (parseTL(discValue) ?? 0);
-      res = await act((pin) => post(`${base}/discount`, { type: discType, value, reason, approverPin: pin }), value > 0 ? 'İndirim uygulandı' : 'İndirim kaldırıldı');
+      res = await act((pin) => post(`${base}/discount`, { type: discType, value, reason, approverPin: pin }), value > 0 ? t('sepet.indirimUygulandi') : t('sepet.indirimKaldirildi'));
     }
     if (res) close();
   };
@@ -414,19 +416,19 @@ function ItemSheet({
   // da seçtiği seçenek tükendiyse kapalı, nedeni ipucunda: sepete girse Gönder'in 409'u bütün bekleyen satırları takardı
   const again = canNote && !order.platform ? birDahaSatiri(boot, item) : null;
 
-  const itemTitle = `${item.qty}× ${item.name}${item.size !== 'TEK' ? ` ${boot.settings.sizeLabels[item.size]}` : ''}`;
+  const itemTitle = `${item.qty}× ${item.name}${item.size !== 'TEK' ? ` ${hazirAd('boy', boot.settings.sizeLabels[item.size])}` : ''}`;
   if (odenmez) {
     // Ödenmez kayıtlı bir kişiye yazılır: kişi, neden ve adet tek pencerede
     return (
       <OdenmezModal
         open
-        title={`Ödenmez yaz · ${itemTitle}`}
-        subtitle={`${tl(item.unitPrice)} adet başı; seçilen kişinin adına ciro dışı yazılır`}
+        title={t('sepet.odenmezBaslik', { kalem: itemTitle })}
+        subtitle={t('sepet.odenmezAlt', { tutar: tl(item.unitPrice) })}
         qtyMax={unpaid}
-        confirmLabel={(n) => `${n} adet ödenmez`}
+        confirmLabel={(n) => t('sepet.odenmezOnay', { sayi: n })}
         onClose={() => setOdenmez(false)}
         onConfirm={async ({ person, reason: why, qty: n }) => {
-          const res = await act((pin) => post(`/orders/${order.id}/items/${item.id}/comp`, { qty: n, reason: why, kind: 'odenmez', person, approverPin: pin }), 'Ödenmez yazıldı');
+          const res = await act((pin) => post(`/orders/${order.id}/items/${item.id}/comp`, { qty: n, reason: why, kind: 'odenmez', person, approverPin: pin }), t('sepet.odenmezYazildi'));
           if (res) close();
         }}
       />
@@ -445,10 +447,10 @@ function ItemSheet({
         mode ? (
           <div className="grid grid-cols-2 gap-2">
             <Button onClick={() => setMode(null)} disabled={busy}>
-              Geri
+              {t('siparis.geri')}
             </Button>
             <Button variant={mode === 'iptal' ? 'danger' : 'primary'} disabled={!ready} loading={busy} onClick={() => void submit()}>
-              {mode === 'iptal' ? `${qty} adet iptal` : mode === 'ikram' ? `${qty} adet ikram` : mode === 'zayi' ? `${qty} adet zayi` : mode === 'not' ? 'Notu kaydet' : removesDiscount ? 'İndirimi kaldır' : 'Uygula'}
+              {mode === 'iptal' ? t('sepet.onayIptal', { sayi: qty }) : mode === 'ikram' ? t('sepet.onayIkram', { sayi: qty }) : mode === 'zayi' ? t('sepet.onayZayi', { sayi: qty }) : mode === 'not' ? t('sepet.notuKaydet') : removesDiscount ? t('sepet.indirimiKaldir') : t('sepet.uygula')}
             </Button>
           </div>
         ) : undefined
@@ -480,71 +482,71 @@ function ItemSheet({
           {item.complimentary ? (
             <SheetButton
               icon={<Undo2 />}
-              title={item.compKind === 'ikram' || !item.compKind ? 'İkramı geri al' : `${COMP_LABEL[item.compKind]} kaydını geri al`}
-              onClick={async () => (await act((pin) => post(`/orders/${order.id}/items/${item.id}/comp`, { undo: true, reason: '', approverPin: pin }), `${COMP_LABEL[item.compKind ?? 'ikram']} geri alındı`)) && close()}
+              title={item.compKind === 'ikram' || !item.compKind ? t('sepet.ikramGeriAl') : t('sepet.kaydiGeriAl', { tur: compAdi(item.compKind) })}
+              onClick={async () => (await act((pin) => post(`/orders/${order.id}/items/${item.id}/comp`, { undo: true, reason: '', approverPin: pin }), t('sepet.geriAlindi', { tur: compAdi(item.compKind ?? 'ikram') }))) && close()}
             />
           ) : (
             <>
-              <SheetButton icon={<Gift />} title="İkram et" hint="Ücret alınmaz, ikram raporuna girer" onClick={() => setMode('ikram')} disabled={unpaid < 1} />
-              <SheetButton icon={<HandCoins />} title="Ödenmez yaz" hint="Personel yemeği, patron hesabı; kayıtlı kişinin adına" onClick={() => setOdenmez(true)} disabled={unpaid < 1} />
-              <SheetButton icon={<Droplets />} title="Zayi yaz" hint="Döküldü, yanlış hazırlandı; ciro dışı, zayi raporuna girer" onClick={() => setMode('zayi')} disabled={unpaid < 1} />
+              <SheetButton icon={<Gift />} title={t('sepet.ikramEt')} hint={t('sepet.ikramIpucu')} onClick={() => setMode('ikram')} disabled={unpaid < 1} />
+              <SheetButton icon={<HandCoins />} title={t('sepet.odenmezYaz')} hint={t('sepet.odenmezIpucu')} onClick={() => setOdenmez(true)} disabled={unpaid < 1} />
+              <SheetButton icon={<Droplets />} title={t('sepet.zayiYaz')} hint={t('sepet.zayiIpucu')} onClick={() => setMode('zayi')} disabled={unpaid < 1} />
             </>
           )}
-          <SheetButton icon={<Percent />} title={item.discount > 0 ? `İndirimi değiştir (${tl(item.discount)})` : 'Kaleme indirim'} onClick={() => setMode('indirim')} disabled={item.complimentary || item.paidQty > 0} />
-          {onMove && <SheetButton icon={<ArrowRightLeft />} title="Taşı" hint="Ayrı hesaba ya da başka masaya" onClick={() => { const it = item; close(); onMove(it); }} disabled={unpaid < 1} />}
+          <SheetButton icon={<Percent />} title={item.discount > 0 ? t('sepet.indirimDegistir', { tutar: tl(item.discount) }) : t('sepet.indirimKalem')} onClick={() => setMode('indirim')} disabled={item.complimentary || item.paidQty > 0} />
+          {onMove && <SheetButton icon={<ArrowRightLeft />} title={t('siparis.tasi')} hint={t('sepet.tasiIpucu')} onClick={() => { const it = item; close(); onMove(it); }} disabled={unpaid < 1} />}
           {canNote && (
             <SheetButton
               icon={<StickyNote />}
-              title={item.note ? 'Notu değiştir' : 'Not ekle'}
-              hint={item.note ? `Not: ${item.note}` : 'Bar fişinde görünür'}
+              title={item.note ? t('siparis.notDegistir') : t('siparis.notEkle')}
+              hint={item.note ? t('sepet.not', { not: item.note }) : t('sepet.notIpucu')}
               onClick={() => {
                 setNoteText(item.note ?? '');
                 setMode('not');
               }}
             />
           )}
-          <SheetButton danger icon={<XCircle />} title="İptal et" hint={can('siparis.iptal') ? 'Gerekçe ile' : 'Hazırlanmaya başladıysa yetkili onayı ister'} onClick={() => setMode('iptal')} disabled={unpaid < 1} />
-          {item.paidQty > 0 && <p className="px-1 text-xs text-muted">{item.paidQty} adedin ödemesi alındı; bu adetler değiştirilemez</p>}
+          <SheetButton danger icon={<XCircle />} title={t('sepet.iptalEt')} hint={can('siparis.iptal') ? t('sepet.gerekceIle') : t('sepet.onayIster')} onClick={() => setMode('iptal')} disabled={unpaid < 1} />
+          {item.paidQty > 0 && <p className="px-1 text-xs text-muted">{t('sepet.odemesiAlindi', { sayi: item.paidQty })}</p>}
         </div>
       ) : (
         <div className="space-y-4 p-4">
           {mode === 'not' && (
             <div>
-              <Label hint="en çok 200">Not</Label>
+              <Label hint={t('sepet.enCok')}>{t('sepet.notEtiket')}</Label>
               <Input
                 value={noteText}
                 autoFocus
-                aria-label="Kalemin notu"
-                placeholder="Örn. az buzlu, ayrı tabakta"
+                aria-label={t('sepet.notAlan')}
+                placeholder={t('sepet.notOrnek')}
                 onChange={(e) => setNoteText(e.target.value.slice(0, 200))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.repeat) void submit();
                 }}
                 enterKeyHint="done"
               />
-              <p className="mt-1.5 text-xs text-muted">Bar fişinde ve hesapta görünür; boş bırakılırsa not silinir</p>
+              <p className="mt-1.5 text-xs text-muted">{t('sepet.notMetin')}</p>
             </div>
           )}
           {mode !== 'indirim' && mode !== 'not' && unpaid > 1 && (
             <div className="flex items-center justify-between gap-3">
-              <Label className="mb-0">Adet</Label>
-              <Stepper value={qty} onChange={setQty} min={1} max={unpaid} label="Adet" />
+              <Label className="mb-0">{t('ui.adet')}</Label>
+              <Stepper value={qty} onChange={setQty} min={1} max={unpaid} label={t('ui.adet')} />
             </div>
           )}
           {mode === 'indirim' && (
             <div className="space-y-2">
               <Segmented
-                label="İndirim türü"
+                label={t('sepet.indirimTuru')}
                 className="flex w-full [&>button]:flex-1"
                 value={discType}
                 onChange={setDiscType}
                 options={[
-                  { value: 'percent', label: 'Yüzde (%)' },
-                  { value: 'amount', label: `Tutar (${paraSimgesi()})` },
+                  { value: 'percent', label: t('sepet.yuzde') },
+                  { value: 'amount', label: t('sepet.tutar', { simge: paraSimgesi() }) },
                 ]}
               />
               {/* İşaret başta, sönük (₺120, %10); klavyeyle de yazılır */}
-              <output aria-label={discType === 'percent' ? 'İndirim yüzdesi' : 'İndirim tutarı'} aria-live="polite" className="tabular font-headline block rounded-xl border border-line-strong bg-surface-2 px-4 py-3 text-right text-3xl font-semibold">
+              <output aria-label={discType === 'percent' ? t('sepet.indirimYuzdesi') : t('sepet.indirimTutari')} aria-live="polite" className="tabular font-headline block rounded-xl border border-line-strong bg-surface-2 px-4 py-3 text-right text-3xl font-semibold">
                 {discType === 'percent' ? (
                   <>
                     <span className="mr-0.5 align-baseline text-[0.6em] font-medium text-muted">%</span>
@@ -569,7 +571,7 @@ function ItemSheet({
           )}
           {mode !== 'not' && (
           <div>
-            <Label hint={removesDiscount ? 'kaldırırken gerekmez' : undefined}>Neden</Label>
+            <Label hint={removesDiscount ? t('sepet.nedenGerekmez') : undefined}>{t('neden.etiket')}</Label>
             {/* Hazır neden: kitin mürekkep çipi (adisyon indirimi, iptal ve ret nedeniyle aynı) */}
             <div className="flex flex-wrap gap-1.5">
               {reasons.map((r) => (
@@ -586,11 +588,11 @@ function ItemSheet({
                     }
                   }}
                 >
-                  {mode === 'indirim' && boot.settings.discountPresetPct > 0 ? `${r} %${boot.settings.discountPresetPct}` : r}
+                  {mode === 'indirim' && boot.settings.discountPresetPct > 0 ? t('indirim.hazirYuzde', { neden: hazirAd('neden', r), yuzde: boot.settings.discountPresetPct }) : hazirAd('neden', r)}
                 </Chip>
               ))}
             </div>
-            <Input value={reason} onChange={(e) => setReason(e.target.value.slice(0, 200))} placeholder="Ya da nedeni yazın" aria-label="Neden" className="mt-2" />
+            <Input value={hazirAd('neden', reason)} onChange={(e) => setReason(e.target.value.slice(0, 200))} placeholder={t('sepet.nedenYaz')} aria-label={t('neden.etiket')} className="mt-2" />
           </div>
           )}
         </div>
@@ -606,7 +608,7 @@ function CompMark({ kind, person }: { kind: CompKind; person?: string | null }) 
   return (
     <span className={cn('inline-flex items-center gap-0.5', cls)}>
       <Icon aria-hidden="true" className="size-3.5" />
-      {COMP_LABEL[kind]}
+      {compAdi(kind)}
       {kind === 'odenmez' && person && <span className="font-normal text-ink-2"> · {person}</span>}
     </span>
   );

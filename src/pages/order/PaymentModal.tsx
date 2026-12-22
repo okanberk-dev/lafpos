@@ -2,11 +2,11 @@ import { useEk, useKapi } from '@/lib/profilKapisi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, Check, CheckCircle2, CreditCard, Droplets, Gift, Globe, HandCoins, Landmark, type LucideIcon, NotebookPen, Printer, RotateCcw, Smartphone, UserPlus, Users, UtensilsCrossed, Wallet } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { COMP_CLOSE_LABEL, COMP_CONFIRM_LABEL, COMP_DONE_TOAST, COMP_HINT, COMP_KINDS, COMP_LABEL, compCloseSubtitle, compReasonsOf } from '@shared/comp';
+import { COMP_KINDS, compReasonsOf } from '@shared/comp';
 import { paraKesri, parseTL, splitEven, suggestCash, tl, tlShort } from '@shared/money';
 import { amountForItems, itemPayLines, unpaidLineAmount } from '@shared/order-calc';
 import { fmtTime } from '@shared/time';
-import type { BootstrapDTO, CompKind, CompPersonKind, OrderDTO, PaymentMethodDTO } from '@shared/types';
+import type { CompKind, CompPersonKind, OrderDTO, PaymentMethodDTO } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Chip, Input, Segmented, Stepper } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -22,7 +22,7 @@ import { REMOTE } from '@/lib/remote';
 import { HediyeFisiDugmesi } from '@/components/HediyeFisiDugmesi';
 import { deviceCopyHere, printAfterComp, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post, put } from '@/lib/api';
-import { POS_YENIDEN_BASLAT, posIletisiBol } from '@shared/pos-yonlendirme';
+import { posIletisiBol } from '@shared/pos-yonlendirme';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -30,13 +30,14 @@ import { denemeBirakilir, newRequestId } from '@/lib/requestId';
 import { onLive } from '@/lib/live';
 import { BillReceipt, type FisOdemesi, printNow } from '@/lib/print';
 import { toast } from '@/lib/toast';
-import { callFor, numaratorLabel } from '@shared/service-mode';
+import { callFor } from '@shared/service-mode';
 import { useServiceMode } from '@/lib/serviceMode';
 import { IslemKoduAlani, islemKoduDurumu, islemKoduGovdesi, yineDeKullanSor } from '@/components/IslemKoduAlani';
-import { useT } from '@/lib/dil';
+import { parcala, t, useDilDegeri, useT } from '@/lib/dil';
+import { canliMetin, compAdi, compAlt, compBitti, compIpucu, compKapat, compOnay, hazirAd, masaNoAdi } from '@/lib/kafe-dil';
 import { CustomerModal } from './CustomerModal';
 import { OdenmezModal } from './OdenmezModal';
-import { amountPaidHereOf, OkcPanel, type ReceiptDTO, useOkcReceipts } from './OkcPanel';
+import { amountPaidHereOf, OkcPanel, useOkcReceipts } from './OkcPanel';
 import { ReasonModal } from './TableOps';
 import { TypedAmount } from './TypedAmount';
 
@@ -104,6 +105,7 @@ export function PaymentModal({
   /** "Yine de kullan" onaylandı: istek `referenceOverride` ile gider (yetkili PIN'i sorulursa yeniden denemede de) */
   const refOverride = useRef(false);
   const tt = useT();
+  const dil = useDilDegeri();
   const [focus, setFocus] = useState<'tutar' | 'verilen' | 'bahsis'>('tutar');
   const [selection, setSelection] = useState<Record<string, number>>({});
   /** Paylaş › Elle'de kaydedilmemiş pay tutarı var */
@@ -174,7 +176,7 @@ export function PaymentModal({
       if (e.kind === 'okc.cancelled' || e.kind === 'okc.error') {
         // Bu ekranın otomatik gönderdiği sepet cihazda reddedildi ya da iptal edildi: neden pencerede, ödeme yeniden denenir.
         // AsilPOS'tan "Sepeti iptal et" (olayı yapan kullanıcı belli) müşteri reddi değildir: uyarı çıkmaz
-        if (autoSent.current && !(e.kind === 'okc.cancelled' && e.byUserId)) setDeviceError(e.kind === 'okc.cancelled' ? 'Müşteri cihazda ödemeden vazgeçti' : (e.message ?? 'Yazarkasa ödemeyi almadı'));
+        if (autoSent.current && !(e.kind === 'okc.cancelled' && e.byUserId)) setDeviceError(e.kind === 'okc.cancelled' ? t('odeme.cihazVazgecti') : (e.message ?? t('odeme.cihazAlmadi')));
         if (e.kind === 'okc.cancelled') {
           okcSentHere.current = null;
           autoSent.current = null;
@@ -194,11 +196,11 @@ export function PaymentModal({
       // Otomatik gönderimde sonuç ekranı pencerede (para üstü ve "Yeni satış"); öteki durumlar bugünkü gibi
       if (shown && auto) {
         // Para üstü ve tür cihazın gerçek ödemelerinden (müşteri cihazda başka türle ödemiş olabilir)
-        const r = deviceResult(auto, e.paid);
+        const r = deviceResult({ ...auto, methodName: hazirAd('odeme', auto.methodName) }, e.paid?.map((p) => ({ ...p, name: hazirAd('odeme', p.name) })));
         setResult({ change: r.change, closed, amount: auto.amount, tip: 0, method: r.method, share: null });
         return;
       }
-      toast.ok(e.message ?? 'Yazarkasada ödendi');
+      toast.ok(e.message ? canliMetin(e.message) : t('odeme.cihazdaOdendi'));
       // Kapalı pencerede adisyonu kapatmayan cihaz ödemesi yalnız bildirilir: açık başka pencere (İşlemler) kapanmasın
       if (shown || closed) done(closed);
     });
@@ -259,6 +261,8 @@ export function PaymentModal({
     return Array.from({ length: split.people }, (_, i) => i + 1).filter((n) => !used.has(n));
   }, [split, paidShares]);
   const nextShare = split?.shares[0] ?? 0;
+  /** Türün ekranda ve onay penceresinde görünen adı (hazır ad kişinin dilinde); sunucuya ve fişe kayıttaki ad gider */
+  const gorunenTur = method && { ...method, name: hazirAd('odeme', method.name) };
 
   // Tutar kipinde yazılan kalana kırpılmaz: fazlası reddedilir (bankanın POS'undan çekilenle AsilPOS'a yazılan ayrışmasın).
   // Kalem ve pay kiplerinde tutar sunucunun hesabıdır, kalanla sınırlı
@@ -295,7 +299,7 @@ export function PaymentModal({
     mealOnDevice: method?.kind === 'yemek' && boot.integrations.okc.mealMethods ? boot.integrations.okc.mealMethods.includes(method.id) : undefined,
     // Telefondaki uygulamadan alınan yemek kartı: cihazda işlem başlamaz (Yönetim › Ödeme türleri › Tahsilat yolu)
     mealExternal: method?.kind === 'yemek' && method.collectVia === 'harici',
-  });
+  }, dil);
   // Token kablolu'da POS'tan alınan yemek kartının şirketi kanalından bilinmiyorsa eşleme yazarkasa durumundan okunur
   // (yalnız o durumda); şirket yine bilinmiyorsa pencere uyarır: sepet uygulama seçilmeden gider (docs/04-YAZARKASA.md §10.2)
   const mealUnknown = boot.integrations.okc.provider === 'tokenkablo' && route.send && method?.kind === 'yemek' && method.collectVia !== 'harici' && tokenOperatorFor(method.id, method.channel, {}) == null;
@@ -305,7 +309,7 @@ export function PaymentModal({
     enabled: open && !REMOTE && mealUnknown,
     staleTime: 60_000,
   });
-  const mealWarn = mealUnknown && method && okcMaps.data ? mealPosCashierWarning({ provider: 'tokenkablo', tokenPreset: okcMaps.data.tokenOdemeSecili ?? true, method, tokenMap: okcMaps.data.operatorMethods ?? {} }) : null;
+  const mealWarn = mealUnknown && method && okcMaps.data ? mealPosCashierWarning({ provider: 'tokenkablo', tokenPreset: okcMaps.data.tokenOdemeSecili ?? true, method, tokenMap: okcMaps.data.operatorMethods ?? {} }, dil) : null;
   // İşlem kodu (KP-18): zorunluyken boş ya da biçim dışıyken ödeme alınmaz (sunucu da reddeder)
   const ref = islemKoduDurumu(method, refText);
   const refBlocked = ref.eksik || !!ref.bicim;
@@ -316,7 +320,7 @@ export function PaymentModal({
   const closeComp = async (reason: string, person?: { kind: CompPersonKind; id: string }) => {
     if (!comp) return;
     const kind = comp;
-    const res = await act((pin) => post<OrderDTO>(`/orders/${order.id}/comp`, { kind, reason, ...(person ? { person } : {}), approverPin: pin }), COMP_DONE_TOAST[kind]);
+    const res = await act((pin) => post<OrderDTO>(`/orders/${order.id}/comp`, { kind, reason, ...(person ? { person } : {}), approverPin: pin }), compBitti(kind));
     if (!res) return;
     printAfterComp({ boot, order: res, kind });
     setComp(null);
@@ -373,7 +377,7 @@ export function PaymentModal({
           throw e;
         }
       },
-      amounts ? 'Paylar kaydedildi' : n ? `Hesap ${n} kişiye eşit bölündü` : 'Paylaşım kaldırıldı',
+      amounts ? tt('odeme.bolme.kaydedildi') : n ? tt('odeme.bolme.bolundu', { sayi: n }) : tt('odeme.bolme.kaldirildi'),
     );
     setSplitBusy(null);
   };
@@ -416,7 +420,7 @@ export function PaymentModal({
    */
   const pay = async (withoutDevice = false, otherPos = false) => {
     if (!method || !valid) return;
-    const ask = payConfirmFor({ method, amount, tip, withoutDevice: withoutDevice || otherPos, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send, otherPos });
+    const ask = payConfirmFor({ method: gorunenTur, amount, tip, withoutDevice: withoutDevice || otherPos, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send, otherPos }, dil);
     // Onay anahtarı ekranın gösterdiği denemedir (tür, tutar, kip, pay, kalemler, bahşiş, ödeme listesi): telefon yemek
     // kartı onaylanıp cihazda düşerse (cihaz hatası görünürken) "Yeniden dene" yeniden sormaz. "Başka yoldan aldım"
     // fişin ayrıca kesileceğini söyleyen metinle yeniden sorar; sepet AsilPOS'tan iptal edildiyse ya da kayıt yazılamadıysa
@@ -502,24 +506,26 @@ export function PaymentModal({
     // Sonuç ekranı sunucunun kaydettiğini gösterir (kör kasada kapanan adisyonun dökümü gelmez)
     const shareLabel = res.share ? `${res.share.no}/${res.share.of}` : null;
     if (res.closed || method.kind === 'nakit') {
-      setResult({ change: res.change, closed: res.closed, amount: res.amount, tip, method: method.name, share: shareLabel, odeme });
+      setResult({ change: res.change, closed: res.closed, amount: res.amount, tip, method: hazirAd('odeme', method.name), share: shareLabel, odeme });
       return;
     }
     // Kartla alınan kısmi ödeme ve pay sonuç ekranı açmaz: alındığı bildirilir (sıfırlanan alan dokunuş boşa gitti
     // sanılıp ödeme ikinci kez alınmasın). Açık hesapta para alınmaz: tutar müşterinin hesabına yazılır
     if (method.kind === 'cari') {
       const owner = res.order.customer?.name;
-      toast.ok(`${tt('odeme.acikHesabaYazildi', { tutar: shareLabel ? `Pay ${shareLabel}` : tl(res.amount) })}${owner ? ` · ${owner}` : ''}`);
+      toast.ok(`${tt('odeme.acikHesabaYazildi', { tutar: shareLabel ? tt('odeme.bolme.pay', { pay: shareLabel }) : tl(res.amount) })}${owner ? ` · ${owner}` : ''}`);
       return;
     }
-    toast.ok(shareLabel ? `Pay ${shareLabel} alındı · ${method.name}` : `${tt('odeme.alindiBildirim', { tutar: tl(res.amount + tip), tur: method.name })}${tip > 0 ? ` · ${tl(tip)} bahşiş dahil` : ''}`);
+    const alindi = tt('odeme.alindiBildirim', { tutar: tl(res.amount + tip), tur: hazirAd('odeme', method.name) });
+    toast.ok(shareLabel ? tt('odeme.bolme.payAlindi', { pay: shareLabel, tur: hazirAd('odeme', method.name) }) : tip > 0 ? tt('odeme.bahsisDahilEk', { metin: alindi, tutar: tl(tip) }) : alindi);
   };
 
   const refund = async (p: OrderDTO['payments'][number]) => {
+    const tutar = `${hazirAd('odeme', p.methodName)} · ${tl(p.amount + p.tip)}`;
     const reason = await promptDialog({
       title: tt('odeme.iptal.baslik'),
       // Bahşiş de ödemeyle birlikte düşer: tutar bankanın POS'unda iptal edilecek olandır (ödeme düğmesindeki gibi)
-      body: tt('odeme.iptal.govde', { odeme: `${p.methodName} · ${tl(p.amount + p.tip)}${p.tip > 0 ? ` (${tl(p.tip)} bahşiş dahil)` : ''}` }),
+      body: tt('odeme.iptal.govde', { odeme: p.tip > 0 ? tt('odeme.bahsisDahilParantez', { metin: tutar, tutar: tl(p.tip) }) : tutar }),
       label: tt('odeme.iptal.neden'),
       placeholder: tt('odeme.iptal.ornek'),
       maxLength: 200,
@@ -577,7 +583,7 @@ export function PaymentModal({
           {call && (
             <div className={cn('rounded-xl border border-line bg-surface-2 p-4', result.change !== 0 ? 'mt-3' : 'mt-5')}>
               <div className="text-[13px] font-medium text-muted">{call.kind === 'masa' ? tt('odemeSonuc.masaya') : tt('odemeSonuc.numara')}</div>
-              <div className="tabular font-headline text-5xl font-bold tracking-tight">{call.kind === 'masa' ? numaratorLabel(call.value) : call.value}</div>
+              <div className="tabular font-headline text-5xl font-bold tracking-tight">{call.kind === 'masa' ? masaNoAdi(call.value) : call.value}</div>
               {call.kind === 'numara' && <div className="mt-1 text-xs text-muted">{tt('odemeSonuc.cagri')}</div>}
             </div>
           )}
@@ -602,13 +608,13 @@ export function PaymentModal({
   const payStep = cariOver
     ? tt('odeme.adim.sinirAsiliyor')
     : splitBlocks
-      ? 'Payları Paylaş’tan alın'
+      ? tt('odeme.adim.paylardanAlin')
       : mode === 'paylas' && !split
-        ? 'Önce hesabı bölün'
+        ? tt('odeme.adim.onceBolun')
         : mode === 'paylas' && sharesDirty
-          ? 'Önce payları kaydedin'
+          ? tt('odeme.adim.paylariKaydedin')
         : mode === 'paylas' && !nextShare
-          ? 'Kalanı Tutar’dan alın'
+          ? tt('odeme.adim.kalaniTutardan')
           : mode === 'kalem' && !picked.length
             ? tt('odeme.adim.kalemSecin')
             : mode === 'tutar' && typed <= 0
@@ -616,15 +622,15 @@ export function PaymentModal({
               : !method
                 ? tt('odeme.adim.turSecin')
                 : route.block
-                  ? 'Önce hesabı bahşişsiz alın'
+                  ? tt('odeme.adim.bahsissizAlin')
                   : ref.eksik
                     ? tt('islemKodu.gerekli')
                     : ref.bicim
                       ? tt(ref.bicim === 'mobil' ? 'islemKodu.bicim.mobil' : 'islemKodu.bicim.diger')
                       : null;
   // Otomatik gönderim açıkken cihaza gitmeyen nakit, kart ya da yemek ödemesi düğmede söylenir (kart ve yemekte onay)
-  const offDevice = offDeviceLabel(route, method, amount + tip);
-  const payLabel = payStep ?? (method?.kind === 'cari' ? tt('odeme.acikHesabaYaz', { tutar: tl(amount) }) : (offDevice?.label ?? tt('odeme.al', { tutar: tl(amount + tip), tur: method?.name ?? '' })));
+  const offDevice = offDeviceLabel(route, gorunenTur, amount + tip, dil);
+  const payLabel = payStep ?? (method?.kind === 'cari' ? tt('odeme.acikHesabaYaz', { tutar: tl(amount) }) : (offDevice?.label ?? tt('odeme.al', { tutar: tl(amount + tip), tur: method ? hazirAd('odeme', method.name) : '' })));
   // Para üstü ve bahşiş notu yalnız düğme tutarı gösterirken (eksik adım varken "Para üstü" yanıltır)
   const changeNote = !payStep && change != null && change !== 0 ? change : null;
   const tipNote = !payStep && tip > 0 && method?.kind !== 'cari';
@@ -647,7 +653,7 @@ export function PaymentModal({
   // kartları, sonra öteki türler (havale, açık hesap, online, diğer); boş grup yok, tek grup başlıksız
   const methodGroups = [
     { key: 'ana', label: null, items: boot.paymentMethods.filter((m) => m.kind === 'nakit' || m.kind === 'kart') },
-    { key: 'yemek', label: 'Yemek kartı', items: boot.paymentMethods.filter((m) => m.kind === 'yemek') },
+    { key: 'yemek', label: tt('odeme.grup.yemek'), items: boot.paymentMethods.filter((m) => m.kind === 'yemek') },
     { key: 'diger', label: tt('odeme.grup.diger'), items: boot.paymentMethods.filter((m) => m.kind !== 'nakit' && m.kind !== 'kart' && m.kind !== 'yemek') },
   ].filter((g) => g.items.length > 0);
   const pickMethod = (m: PaymentMethodDTO) => {
@@ -675,13 +681,13 @@ export function PaymentModal({
     else focusTyped(m.kind === 'nakit' ? 'verilen' : 'tutar');
   };
   const compNote = devicePending
-    ? 'Sepet yazarkasada beklerken adisyon ciro dışı kapanmaz'
+    ? tt('odeme.ciroDisi.sepetVar')
     : order.paid > 0
-      ? 'Ödeme alınmış adisyon ciro dışı kapanmaz; kalan kalemi hesap listesinden tek tek ikram ya da zayi yazın'
+      ? tt('odeme.ciroDisi.odemeVar')
       : order.room
-        ? 'Oda sayaçlı adisyon ciro dışı kapanmaz; kalemleri hesap listesinden tek tek yazın'
+        ? tt('odeme.ciroDisi.odaVar')
         : !compable
-          ? 'Adisyonda ücretli kalem yok'
+          ? tt('odeme.ciroDisi.kalemYok')
           : null;
   // Yarım kalan ödeme arka plana dokununca kaybolmasın: yazarkasada bekleyen sepet, yazılan tutar, seçilen tür, verilen,
   // bahşiş, seçili kalem, kaydedilmemiş elle paylar ya da süren istek varken yalnız Kapat kapatır (Kapat'tan sonra da
@@ -690,7 +696,7 @@ export function PaymentModal({
 
   const footer = devicePending ? (
     <p role="status" className="py-2 text-center text-sm font-medium text-ink-2">
-      Sepet yazarkasada: ödemeyi cihazdan alın ya da sepeti iptal edin
+      {tt('odeme.cihazBekliyor')}
     </p>
   ) : (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
@@ -700,8 +706,8 @@ export function PaymentModal({
             // POS cihazı ya da Token köprüsü yanıt vermediyse kasiyerin yapacağı ayrı satırda: "POS cihazını kapatıp
             // açın, sonra Yeniden dene" (sunucu yalnız bu hata türlerinde ekler; shared/pos-yonlendirme.ts)
             <p role="alert" className="text-sm font-medium text-[var(--admin-danger-ink)]">
-              {posIletisiBol(deviceError).ileti}
-              {posIletisiBol(deviceError).yonlendirme && <span className="mt-0.5 block font-semibold">{POS_YENIDEN_BASLAT}</span>}
+              {canliMetin(posIletisiBol(deviceError).ileti)}
+              {posIletisiBol(deviceError).yonlendirme && <span className="mt-0.5 block font-semibold">{tt('odeme.posYenidenBaslat')}</span>}
             </p>
           ) : (
             route.on &&
@@ -713,7 +719,7 @@ export function PaymentModal({
                   {mealWarn}
                 </p>
               ) : (
-                <p className="text-xs text-muted">{route.external ? 'Ödemeyi telefondaki uygulamadan alın; yazarkasa yalnız fişi keser' : 'Yazarkasaya gider; ödemeyi cihazdan alın'}</p>
+                <p className="text-xs text-muted">{route.external ? tt('odeme.telefondanAlin') : tt('odeme.cihazaGider')}</p>
               )
             ) : (
               route.reason && (
@@ -733,7 +739,7 @@ export function PaymentModal({
               {tt('odeme.eksik')} <span className="tabular font-headline text-lg font-bold">{tl(-changeNote)}</span>
             </p>
           )}
-          {tipNote && <p className="tabular text-xs text-muted">{tl(tip)} bahşiş dahil, ciroya girmez</p>}
+          {tipNote && <p className="tabular text-xs text-muted">{tt('odeme.bahsisCiroDisi', { tutar: tl(tip) })}</p>}
         </div>
       )}
       <Button
@@ -746,18 +752,18 @@ export function PaymentModal({
         loading={busy}
         onClick={() => void pay()}
       >
-        {deviceError && route.send ? 'Yeniden dene' : payLabel}
+        {deviceError && route.send ? tt('odeme.yenidenDene') : payLabel}
       </Button>
       {/* Cihaz almadıysa ödeme yazarkasasız da yazılabilir (mali fiş ayrıca kesilir); bugünkü yetki kuralı */}
       {deviceError && route.send && (
         <Button size="xl" variant="ghost" block wrap className="sm:w-auto" disabled={!valid || busy} onClick={() => void pay(true)}>
-          Başka yoldan aldım
+          {tt('odeme.baskaYoldan')}
         </Button>
       )}
       {/* Kart başka bir POS cihazından çekildi: cihazsız yazılır, onay kodu nota (yalnız kart cihaza giderken) */}
       {otherPosButton(route, method) && !deviceError && !payStep && (
         <Button size="xl" variant="ghost" block wrap className="sm:w-auto" disabled={!valid || busy || !!splitBusy} onClick={() => void pay(false, true)}>
-          Başka POS’tan çekildi
+          {tt('odeme.baskaPos')}
         </Button>
       )}
     </div>
@@ -773,10 +779,10 @@ export function PaymentModal({
         {order.payments.map((p) => (
           <li key={p.id} className={cn('flex items-center gap-2 py-1.5 pl-3 pr-1.5 text-sm', !!p.refundedAt && 'text-muted line-through')}>
             <span className="min-w-0 flex-1 py-0.5">
-              {p.methodName}
+              {hazirAd('odeme', p.methodName)}
               {p.shareNo != null && (
                 <Badge className="tabular ml-1.5">
-                  Pay {p.shareNo}/{p.shareOf}
+                  {tt('odeme.bolme.payNoOf', { no: p.shareNo, sayi: p.shareOf })}
                 </Badge>
               )}{' '}
               <span className="tabular text-xs text-muted">
@@ -784,7 +790,7 @@ export function PaymentModal({
                 {/* İşlem kodu (KP-18; Türkiye'de hiç gelmez) */}
                 {p.reference && ` · ${p.reference}`}
                 {p.userName && ` · ${p.userName}`}
-                {p.tip > 0 && ` · ${tl(p.tip)} bahşiş`}
+                {p.tip > 0 && ` · ${tt('odeme.bahsisEk', { tutar: tl(p.tip) })}`}
               </span>
             </span>
             <span className={cn('tabular font-semibold', !anyRefundable && 'pr-1.5')}>{tl(p.amount)}</span>
@@ -815,7 +821,7 @@ export function PaymentModal({
       // Geniş ekranda üç sütun için daha geniş (70rem); tablette ekranın eni
       className="sm:max-w-[70rem]"
       persistent={dirty}
-      title={tt('odeme.baslik', { ad: order.tableName ?? (order.numarator ? `${numaratorLabel(order.numarator)} · #${order.no}` : `#${order.no}`) })}
+      title={tt('odeme.baslik', { ad: order.tableName ?? (order.numarator ? `${masaNoAdi(order.numarator)} · #${order.no}` : `#${order.no}`) })}
       subtitle={order.paid ? tt('odeme.altBaslikOdenen', { toplam: tl(order.total), odenen: tl(order.paid) }) : tt('odeme.altBaslik', { toplam: tl(order.total) })}
       footer={footer}
     >
@@ -844,12 +850,12 @@ export function PaymentModal({
                 { value: 'tutar', label: tt('odeme.yol.tutar') },
                 { value: 'kalem', label: tt('odeme.yol.kalem') },
                 // Hesabı kişilere bölmek masa kavramı: mağaza şubesinde yok (KP-12; sunucu da 403)
-                ...(paylasAcik ? [{ value: 'paylas' as const, label: 'Paylaş' }] : []),
+                ...(paylasAcik ? [{ value: 'paylas' as const, label: tt('odeme.yol.paylas') }] : []),
               ]}
             />
             {/* Tek satır: solda ne girildiği, sağda kalan (dar sütunda iki satıra kırılmaz) */}
             <div className="mb-2 mt-3 flex items-baseline justify-between gap-2 text-[13px]">
-              <span className="font-medium text-muted">{mode === 'tutar' ? tt('odeme.alinacakTutar') : mode === 'kalem' ? tt('odeme.odenecekKalemler') : 'Paylar'}</span>
+              <span className="font-medium text-muted">{mode === 'tutar' ? tt('odeme.alinacakTutar') : mode === 'kalem' ? tt('odeme.odenecekKalemler') : tt('odeme.bolme.paylar')}</span>
               <span className="text-muted">
                 {tt('odeme.kalan')} <span className="tabular font-headline text-[15px] font-bold tracking-tight text-ink">{tl(remaining)}</span>
               </span>
@@ -893,7 +899,7 @@ export function PaymentModal({
                           {/* Dar pencerede kısalan ad ipucunda (mağaza; 320 px telefonda adet seçicinin yanında). Kafede
                               ipucu yok: kafe kasasının çizimi bayt bayt aynı kalır */}
                           <span className="block truncate text-sm font-medium text-ink" title={magaza ? cesitliAd(i.name, i.nitelikOzeti) : undefined}>
-                            {cesitliAd(i.name, i.nitelikOzeti)} {i.size !== 'TEK' && <span className="font-normal text-muted">{boot.settings.sizeLabels[i.size]}</span>}
+                            {cesitliAd(i.name, i.nitelikOzeti)} {i.size !== 'TEK' && <span className="font-normal text-muted">{hazirAd('boy', boot.settings.sizeLabels[i.size])}</span>}
                           </span>
                           <span className="tabular block text-xs text-muted">
                             {tt('odeme.kalemAdet', { adet: left, tutar: tl(unpaidLineAmount(order.totals, payLines.find((l) => l.id === i.id) ?? i, remaining, paraKesri())) })}
@@ -943,8 +949,8 @@ export function PaymentModal({
                           {/* Türün karosu: türün renginin açık tonunda kare, içinde türün ikonu; seçiliyken beyaz */}
                           <PayIcon kind={m.kind} color={m.color} on={method?.id === m.id} big={g.key === 'ana'} />
                           {/* Dar pencerede ad iki satıra iner ("Kredi kartı" 320 px'te kısalıyordu); daha uzunu ipucunda */}
-                          <span className="line-clamp-2 min-w-0 leading-tight" title={m.name}>
-                            {m.name}
+                          <span className="line-clamp-2 min-w-0 leading-tight" title={hazirAd('odeme', m.name)}>
+                            {hazirAd('odeme', m.name)}
                           </span>
                         </button>
                       ))}
@@ -969,7 +975,7 @@ export function PaymentModal({
                       </Button>
                     }
                   >
-                    {magaza ? tt('perakende.acikHesapMusteri') : 'Açık hesap için adisyona müşteri ekleyin'}
+                    {magaza ? tt('perakende.acikHesapMusteri') : tt('odeme.acikHesapMusteri')}
                   </Notice>
                 ))}
             </div>
@@ -1041,12 +1047,12 @@ export function PaymentModal({
                   aria-pressed={focus === 'bahsis'}
                   className={cn('tabular min-h-11 shrink-0 px-4 font-medium pointer-fine:min-h-9', choice(focus === 'bahsis'), 'rounded-full')}
                 >
-                  Bahşiş {tip > 0 ? tl(tip) : 'ekle'}
+                  {tip > 0 ? tt('odeme.bahsis', { tutar: tl(tip) }) : tt('odeme.bahsisEkle')}
                 </button>
                 {tipBlocked ? (
-                  <span className="text-right text-[var(--admin-danger-ink)]">Açık hesaba bahşiş yazılmaz</span>
+                  <span className="text-right text-[var(--admin-danger-ink)]">{tt('odeme.acikHesapBahsis')}</span>
                 ) : (
-                  <span className="text-right text-muted">Bahşiş ciroya girmez, ayrı raporlanır</span>
+                  <span className="text-right text-muted">{tt('odeme.bahsisNot')}</span>
                 )}
               </div>
             )}
@@ -1092,15 +1098,15 @@ export function PaymentModal({
                 kapanır; ikram, ödenmez ve zayi raporda ve Z'de ayrı (shared/comp.ts) */}
               {order.status === 'acik' && order.source === 'pos' && !magaza && (
               <div>
-                <div className={SECTION}>Ciro dışı kapat</div>
+                <div className={SECTION}>{tt('odeme.ciroDisi.baslik')}</div>
                 {/* Açıklama düğmenin ipucunda ve gerekçe penceresinin alt satırında (tutar ve nereye düştüğü) */}
                 {compNote ? (
                   <p className="text-xs text-muted">{compNote}</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {COMP_KINDS.map((k) => (
-                      <Button key={k} size="sm" icon={COMP_ICON[k]} title={COMP_HINT[k]} onClick={() => setComp(k)}>
-                        {COMP_LABEL[k]}
+                      <Button key={k} size="sm" icon={COMP_ICON[k]} title={compIpucu(k)} onClick={() => setComp(k)}>
+                        {compAdi(k)}
                       </Button>
                     ))}
                   </div>
@@ -1115,9 +1121,9 @@ export function PaymentModal({
       {comp === 'odenmez' && (
         <OdenmezModal
           open
-          title="Ödenmez kapat · kimin adına?"
-          subtitle={compCloseSubtitle('odenmez', tl(order.total))}
-          confirmLabel={() => COMP_CONFIRM_LABEL.odenmez}
+          title={tt('odeme.ciroDisi.odenmezBaslik')}
+          subtitle={compAlt('odenmez', tl(order.total))}
+          confirmLabel={() => compOnay('odenmez')}
           onClose={() => setComp(null)}
           onConfirm={({ person, reason }) => closeComp(reason, person)}
         />
@@ -1125,10 +1131,10 @@ export function PaymentModal({
       {comp && comp !== 'odenmez' && (
         <ReasonModal
           open
-          title={COMP_CLOSE_LABEL[comp]}
-          subtitle={compCloseSubtitle(comp, tl(order.total))}
+          title={compKapat(comp)}
+          subtitle={compAlt(comp, tl(order.total))}
           reasons={compReasonsOf(boot.settings, comp)}
-          confirmLabel={COMP_CONFIRM_LABEL[comp]}
+          confirmLabel={compOnay(comp)}
           onClose={() => setComp(null)}
           onConfirm={closeComp}
         />
@@ -1180,6 +1186,7 @@ function SplitPanel({
   /** Elle'de kaydedilmemiş tutar var: ödeme düğmesi "Önce payları kaydedin" der */
   onDirty: (dirty: boolean) => void;
 }) {
+  const t = useT();
   const split = order.split;
   const remaining = order.total - order.paid;
   const minPeople = Math.max(2, paidShares.length + 1);
@@ -1209,9 +1216,9 @@ function SplitPanel({
   const lastAmount = remaining - typed.reduce<number>((a, b) => a + (b ?? 0), 0);
   const manualAmounts = [...typed.map((v) => v ?? 0), lastAmount];
   const dirty = kind === 'elle' && shares.length > 1 && manualAmounts.join(',') !== sharesKey;
-  const rowError = (v: number | null) => (v == null ? 'Tutarı girin' : v <= 0 ? 'Pay sıfır ya da eksi olamaz' : null);
+  const rowError = (v: number | null) => (v == null ? t('odeme.bolme.tutarGirin') : v <= 0 ? t('odeme.bolme.sifirOlmaz') : null);
   const errors = typed.map(rowError);
-  const lastError = lastAmount <= 0 ? 'Son paya tutar kalmadı; öteki payları azaltın' : null;
+  const lastError = lastAmount <= 0 ? t('odeme.bolme.sonPayBos') : null;
   const valid = errors.every((e) => !e) && !lastError;
   useEffect(() => {
     onDirty(dirty);
@@ -1231,12 +1238,12 @@ function SplitPanel({
         className="tabular h-14 min-w-0 px-0 font-headline text-xl font-bold pointer-fine:h-12"
       >
         <span aria-hidden="true">{n}</span>
-        <span className="sr-only">{n} kişi</span>
+        <span className="sr-only">{t(n === 1 ? 'odeme.bolme.kisiTek' : 'odeme.bolme.kisi', { sayi: n })}</span>
       </Chip>
     );
   };
 
-  const shareLabel = (no: number, next: boolean) => (next ? `Pay ${no} · sıradaki` : `Pay ${no}`);
+  const shareLabel = (no: number, next: boolean) => (next ? t('odeme.bolme.payNoSiradaki', { no }) : t('odeme.bolme.payNo', { no }));
   // Sıradaki pay seçili (mürekkep kenar, taş halka); yeşil yalnız ödenen pay: "2'si ödendi" diye okunmasın
   const shareBox = (next: boolean) => cn('relative rounded-xl border bg-surface', next ? 'border-[var(--admin-text)] ring-4 ring-[var(--admin-panel)]' : 'border-line');
 
@@ -1244,24 +1251,24 @@ function SplitPanel({
     <div className="@container mb-3 space-y-3">
       <div className="rounded-xl border border-line p-4">
         <div id="paylas-kisi" className="flex items-center gap-2 text-sm font-medium">
-          <Users aria-hidden="true" className="size-4 text-muted" /> Kaç kişiye bölünsün?
+          <Users aria-hidden="true" className="size-4 text-muted" /> {t('odeme.bolme.kac')}
         </div>
         <div role="group" aria-labelledby="paylas-kisi" className="mt-3 grid grid-cols-5 gap-2">
           {QUICK_PEOPLE.map(peopleChip)}
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <span className="text-[13px] text-muted">Daha kalabalık masa</span>
+          <span className="text-[13px] text-muted">{t('odeme.bolme.kalabalik')}</span>
           <div className="flex items-center gap-2">
-            <Stepper label="Kişi" value={more} min={Math.max(MORE_MIN, minPeople)} max={MAX_PEOPLE} onChange={setMore} />
+            <Stepper label={t('odeme.bolme.kisiEtiket')} value={more} min={Math.max(MORE_MIN, minPeople)} max={MAX_PEOPLE} onChange={setMore} />
             <Button size="sm" loading={busy === 'set' && via === 'more'} disabled={!!busy || split?.people === more} onClick={() => run('more', more)}>
-              {more} kişiye böl
+              {t('odeme.bolme.bol', { sayi: more })}
             </Button>
           </div>
         </div>
         {!split && remaining > 0 && (
           <p className="tabular mt-3 text-[13px] text-muted">
-            {order.guests > 1 && `Masada ${order.guests} kişi · `}Kalan <b className="font-semibold text-ink">{tl(remaining)}</b>; seçilen sayıya eşit bölünür, sonra
-            Elle ile değiştirilebilir
+            {order.guests > 1 && `${t('odeme.bolme.masada', { sayi: order.guests })} · `}
+            {parcala(t('odeme.bolme.kalan'), { tutar: <b className="font-semibold text-ink">{tl(remaining)}</b> })}
           </p>
         )}
       </div>
@@ -1270,12 +1277,12 @@ function SplitPanel({
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-sm">
-              <span className="font-semibold">{split.people} kişi</span>
-              <span className="text-muted"> · {split.paid ? `${split.paid} pay ödendi` : 'henüz pay ödenmedi'}</span>
+              <span className="font-semibold">{t(split.people === 1 ? 'odeme.bolme.kisiTek' : 'odeme.bolme.kisi', { sayi: split.people })}</span>
+              <span className="text-muted"> · {split.paid ? t(split.paid === 1 ? 'odeme.bolme.odenenTek' : 'odeme.bolme.odenen', { sayi: split.paid }) : t('odeme.bolme.odenenYok')}</span>
             </div>
             {shares.length > 1 && (
               <Segmented
-                label="Bölüş"
+                label={t('odeme.bolme.bolus')}
                 value={kind}
                 onChange={(k) => {
                   if (busy || k === kind) return;
@@ -1284,15 +1291,15 @@ function SplitPanel({
                   setKind(k);
                 }}
                 options={[
-                  { value: 'esit', label: 'Eşit' },
-                  { value: 'elle', label: 'Elle' },
+                  { value: 'esit', label: t('odeme.bolme.esit') },
+                  { value: 'elle', label: t('odeme.bolme.elle') },
                 ]}
               />
             )}
           </div>
           {split.reset && (
             <Notice tone="info" role="status">
-              Hesap değişti; elle girilen paylar silindi, kalan yeniden eşit bölündü
+              {t('odeme.bolme.degisti')}
             </Notice>
           )}
           <ul className="grid grid-cols-2 gap-2 @md:grid-cols-3">
@@ -1300,13 +1307,13 @@ function SplitPanel({
               <li key={p.id} className="rounded-xl border border-success-line bg-success-soft px-3 py-2.5">
                 <div className="flex items-center justify-between text-xs font-medium text-[var(--admin-success)]">
                   <span className="tabular">
-                    Pay {p.shareNo}
-                    <span className="sr-only"> ödendi</span>
+                    {t('odeme.bolme.payNo', { no: p.shareNo })}
+                    <span className="sr-only"> {t('odeme.bolme.odendi')}</span>
                   </span>
                   <Check aria-hidden="true" className="size-4" />
                 </div>
                 <div className="tabular mt-0.5 font-headline text-lg font-bold">{tl(p.amount)}</div>
-                <div className="truncate text-xs text-ink-2">{p.methodName}</div>
+                <div className="truncate text-xs text-ink-2">{hazirAd('odeme', p.methodName)}</div>
               </li>
             ))}
             {/* Elle'de alanlar aşağıda; tek pay kaldıysa (elle de olsa) kart: düzenlenecek bölüş yok */}
@@ -1319,8 +1326,8 @@ function SplitPanel({
                     <div className={cn('text-xs font-medium', next ? 'font-semibold text-ink' : 'text-muted')}>{shareLabel(no, next)}</div>
                     <div className="tabular mt-0.5 font-headline text-lg font-bold">{tl(amount)}</div>
                     <button
-                      aria-label={`Pay ${no} fişini yazdır`}
-                      title="Pay fişini yazdır"
+                      aria-label={t('odeme.bolme.fisYazdirNo', { no })}
+                      title={t('odeme.bolme.fisYazdir')}
                       onClick={() => onPrint(no, amount)}
                       className="absolute right-0.5 top-0.5 grid size-11 place-items-center rounded-full text-muted transition-colors duration-150 hover:bg-hover hover:text-ink active:bg-press"
                     >
@@ -1344,7 +1351,7 @@ function SplitPanel({
                     <li key={`elle-${no}`} className={cn(shareBox(next), 'flex items-center gap-3 py-2 pl-3 pr-2')}>
                       <label htmlFor={last ? undefined : id} className="min-w-0 flex-1">
                         <span className={cn('block text-xs font-medium', next ? 'font-semibold text-ink' : 'text-muted')}>{shareLabel(no, next)}</span>
-                        {last && <span className="block text-xs text-muted">Kalanı alır</span>}
+                        {last && <span className="block text-xs text-muted">{t('odeme.bolme.kalaniAlir')}</span>}
                         {error && (
                           <span id={`${id}-hata`} role="alert" className="block text-xs font-medium text-[var(--admin-danger-ink)]">
                             {error}
@@ -1352,14 +1359,14 @@ function SplitPanel({
                         )}
                       </label>
                       {last ? (
-                        <output aria-label={`Pay ${no} tutarı`} className={cn('tabular min-w-28 px-3 text-right font-headline text-lg font-bold', lastError && 'text-[var(--admin-danger-ink)]')}>
+                        <output aria-label={t('odeme.bolme.payTutari', { no })} className={cn('tabular min-w-28 px-3 text-right font-headline text-lg font-bold', lastError && 'text-[var(--admin-danger-ink)]')}>
                           {tl(lastAmount)}
                         </output>
                       ) : (
                         <Input
                           id={id}
                           inputMode="decimal"
-                          aria-label={`Pay ${no} tutarı`}
+                          aria-label={t('odeme.bolme.payTutari', { no })}
                           aria-invalid={!!error || undefined}
                           aria-describedby={error ? `${id}-hata` : undefined}
                           value={drafts[i] ?? ''}
@@ -1371,8 +1378,8 @@ function SplitPanel({
                       {/* Her ödenmemiş payın fişi yazdırılır (son pay da: kaydedilmiş tutarı kalandır) */}
                       {!dirty && (
                         <button
-                          aria-label={`Pay ${no} fişini yazdır`}
-                          title="Pay fişini yazdır"
+                          aria-label={t('odeme.bolme.fisYazdirNo', { no })}
+                          title={t('odeme.bolme.fisYazdir')}
                           onClick={() => onPrint(no, saved)}
                           className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition-colors duration-150 hover:bg-hover hover:text-ink active:bg-press"
                         >
@@ -1385,20 +1392,20 @@ function SplitPanel({
               </ul>
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <span className="tabular text-[13px] text-muted">
-                  Toplam {tl(manualAmounts.reduce((a, b) => a + b, 0))} · kalan {tl(remaining)}
+                  {t('odeme.bolme.toplam', { toplam: tl(manualAmounts.reduce((a, b) => a + b, 0)), kalan: tl(remaining) })}
                 </span>
                 <Button variant="primary" size="sm" loading={busy === 'set' && via === 'save'} disabled={!!busy || !dirty || !valid} onClick={() => run('save', split.people, manualAmounts)}>
-                  Payları kaydet
+                  {t('odeme.bolme.kaydet')}
                 </Button>
               </div>
             </div>
           )}
 
           {shares.length === 0 && remaining > 0 && (
-            <Notice tone="warn">Bütün paylar ödendi ama {tl(remaining)} kaldı (sonradan eklenen kalem). Kişi ekleyin ya da “Tutar” ile alın</Notice>
+            <Notice tone="warn">{t('odeme.bolme.artanKaldi', { tutar: tl(remaining) })}</Notice>
           )}
           <Button size="sm" variant="ghost" className="-ml-2" loading={busy === 'clear'} disabled={!!busy} onClick={() => run(null, null)}>
-            Paylaşımı kaldır
+            {t('odeme.bolme.kaldir')}
           </Button>
         </>
       )}

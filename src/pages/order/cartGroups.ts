@@ -1,4 +1,5 @@
 import type { OrderItemDTO } from '@shared/types';
+import { type DilAnahtari, t } from '@/lib/dil';
 
 /**
  * Adisyonun kalemleri duruma göre gruplar (bir bakışta okunsun): Gönderilmedi (cihazdaki sepet, ayrı), Ödeme bekliyor
@@ -8,13 +9,13 @@ import type { OrderItemDTO } from '@shared/types';
  */
 export type CartGroupKey = 'odeme' | 'barda' | 'hazir' | 'teslim' | 'iptal';
 
-export const CART_GROUP_LABEL: Record<CartGroupKey | 'gonderilmedi', string> = {
-  gonderilmedi: 'Gönderilmedi',
-  odeme: 'Ödeme bekliyor',
-  barda: 'Barda',
-  hazir: 'Hazır',
-  teslim: 'Teslim',
-  iptal: 'İptal edilenler',
+export const CART_GROUP_LABEL: Record<CartGroupKey | 'gonderilmedi', DilAnahtari> = {
+  gonderilmedi: 'adisyonGrup.gonderilmedi',
+  odeme: 'adisyonGrup.odeme',
+  barda: 'adisyonGrup.barda',
+  hazir: 'adisyonGrup.hazir',
+  teslim: 'adisyonGrup.teslim',
+  iptal: 'adisyonGrup.iptal',
 };
 
 type GroupItem = Pick<OrderItemDTO, 'voided' | 'stationId' | 'status'> & { held?: boolean };
@@ -37,5 +38,5 @@ export function groupCartItems<T extends GroupItem>(items: readonly T[]): { key:
     const k = cartGroupOf(i);
     (by.get(k) ?? by.set(k, []).get(k)!).push(i);
   }
-  return ORDER.filter((k) => by.has(k)).map((k) => ({ key: k, label: CART_GROUP_LABEL[k], items: by.get(k)! }));
+  return ORDER.filter((k) => by.has(k)).map((k) => ({ key: k, label: t(CART_GROUP_LABEL[k]), items: by.get(k)! }));
 }

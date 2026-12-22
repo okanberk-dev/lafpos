@@ -7,6 +7,8 @@
  * adıyla eşlenir.
  */
 
+import { cevir, type Dil } from './dil';
+
 /** Ödeme türünün kanalı (lafmaliyet komisyon anahtarı, `PAYMENT_CHANNELS`) → Token yemek kartı operatörü */
 export const TOKEN_MEAL_OPERATORS: Record<string, number> = {
   edenred: 1001,
@@ -276,8 +278,8 @@ export function mealPosCashierWarning(i: {
   tokenPreset: boolean;
   method: { id: string; kind: string; channel?: string | null; collectVia?: string | null };
   tokenMap: Record<string, string>;
-}): string | null {
+}, dil: Dil = 'tr'): string | null {
   if (i.provider !== 'tokenkablo' || !i.tokenPreset || i.method.kind !== 'yemek' || i.method.collectVia === 'harici') return null;
   if (tokenOperatorFor(i.method.id, i.method.channel, i.tokenMap) != null) return null;
-  return 'Bu yemek kartının şirketi bilinmiyor: sepet yazarkasaya ödeme uygulaması seçilmeden gider, uygulamayı cihazda seçin (Yönetim › Ödeme türleri’nde komisyon kanalını seçin)';
+  return cevir(dil, 'odeme.yemekSirketi');
 }

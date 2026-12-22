@@ -12,6 +12,7 @@ import { get, patch, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { useT } from '@/lib/dil';
 import { cn } from '@/lib/cn';
+import { hazirAd } from '@/lib/kafe-dil';
 import { groupTyped } from '@/lib/numpad';
 import { TypedAmount } from './TypedAmount';
 
@@ -22,6 +23,7 @@ type Act = <T>(fn: (approverPin?: string) => Promise<T>, ok?: string) => Promise
  * doluluğu gelmeden masa "Boş" yazmaz ve dokunulmaz (dolu masaya taşıma isteği gitmesin); alınamazsa yeniden denenir.
  */
 export function MoveModal({ order, open, onClose, act, onMoved }: { order: OrderDTO; open: boolean; onClose: () => void; act: Act; onMoved: (targetOrderId?: string) => void }) {
+  const tt = useT();
   const boot = useBoot();
   const floor = useQuery({ queryKey: ['floor'], queryFn: () => get<FloorStateDTO>('/floor'), enabled: open });
   const homeSection = boot.tables.find((t) => t.id === order.tableId)?.sectionId ?? boot.sections[0]?.id;
@@ -42,29 +44,29 @@ export function MoveModal({ order, open, onClose, act, onMoved }: { order: Order
     const busy = checkOn(tableId);
     if (busy) {
       const ok = await confirmDialog({
-        title: `${boot.tables.find((t) => t.id === tableId)?.name ?? 'Masa'} dolu`,
-        body: `Bu adisyon oradakiyle birleştirilir (${tl(busy.total)})`,
-        confirmLabel: 'Adisyonları birleştir',
+        title: tt('masaIslem.dolu', { masa: boot.tables.find((t) => t.id === tableId)?.name ?? tt('siparis.masa') }),
+        body: tt('masaIslem.birlestirMetin', { tutar: tl(busy.total) }),
+        confirmLabel: tt('masaIslem.birlestir'),
         tone: 'primary',
       });
       if (!ok) return;
-      const res = await act((pin) => post<OrderDTO>(`/orders/${busy.id}/merge`, { sourceOrderId: order.id, approverPin: pin }), 'Masalar birleştirildi');
+      const res = await act((pin) => post<OrderDTO>(`/orders/${busy.id}/merge`, { sourceOrderId: order.id, approverPin: pin }), tt('masaIslem.birlestirildi'));
       if (res) onMoved(busy.id);
       return;
     }
-    const res = await act((pin) => post<OrderDTO>(`/orders/${order.id}/move`, { tableId, approverPin: pin }), 'Masa taşındı');
+    const res = await act((pin) => post<OrderDTO>(`/orders/${order.id}/move`, { tableId, approverPin: pin }), tt('masaIslem.tasindi'));
     if (res) onMoved();
   };
 
   return (
-    <Modal open onClose={onClose} title="Masa taşı / birleştir" subtitle="Boş masaya dokunun: taşınır. Dolu masaya dokunun: birleştirilir" size="lg">
+    <Modal open onClose={onClose} title={tt('siparis.masaTasi')} subtitle={tt('masaIslem.altBaslik')} size="lg">
       <div className="px-5 py-4">
         {/* Bölüm sekmesi ortak bileşenle: seçili durum ekran okuyucuya söylenir, odak halkası çipin içinde */}
-        {boot.sections.length > 1 && <Tabs label="Bölümler" className="mb-3" value={sectionId ?? ''} onChange={setSectionId} options={boot.sections.map((s) => ({ value: s.id, label: s.name }))} />}
+        {boot.sections.length > 1 && <Tabs label={tt('masaIslem.bolumler')} className="mb-3" value={sectionId ?? ''} onChange={setSectionId} options={boot.sections.map((s) => ({ value: s.id, label: s.name }))} />}
         {failed ? (
-          <ErrorState compact title="Masalar alınamadı" error={floor.error} retrying={floor.isFetching} onRetry={() => void floor.refetch()} />
+          <ErrorState compact title={tt('masaIslem.alinamadi')} error={floor.error} retrying={floor.isFetching} onRetry={() => void floor.refetch()} />
         ) : tables.length === 0 ? (
-          <EmptyState compact title="Bu bölümde başka masa yok" />
+          <EmptyState compact title={tt('masaIslem.baskaYok')} />
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2" aria-busy={loading || undefined}>
             {tables.map((t) => {
@@ -83,7 +85,7 @@ export function MoveModal({ order, open, onClose, act, onMoved }: { order: Order
                   {loading ? (
                     <Skeleton className="mt-1.5 h-3 w-14" />
                   ) : (
-                    <div className={cn('tabular truncate text-xs', busy ? 'text-blue-ink' : 'text-muted')}>{busy ? `Dolu · ${tl(busy.total)}` : 'Boş'}</div>
+                    <div className={cn('tabular truncate text-xs', busy ? 'text-blue-ink' : 'text-muted')}>{busy ? tt('masaIslem.doluTutar', { tutar: tl(busy.total) }) : tt('masaIslem.bos')}</div>
                   )}
                 </button>
               );
@@ -112,6 +114,7 @@ export function TransferModal({
   act: Act;
   onDone: (targetOrderId: string) => void;
 }) {
+  const tt = useT();
   const boot = useBoot();
   const [sel, setSel] = useState<Record<string, number>>({});
   const [target, setTarget] = useState<'ayri' | string>('ayri');
@@ -137,7 +140,7 @@ export function TransferModal({
             tableId: target === 'ayri' ? (order.tableId ?? null) : target,
             approverPin: pin,
           }),
-        'Kalemler taşındı',
+        tt('masaIslem.kalemTasindi'),
       );
       if (res) onDone(res.target.id);
     } finally {
@@ -151,14 +154,14 @@ export function TransferModal({
       onClose={onClose}
       size="lg"
       persistent={busy}
-      title="Hesabı böl / kalem taşı"
-      subtitle="Taşınacak kalemleri ve adetlerini seçin"
+      title={tt('siparis.hesabiBol')}
+      subtitle={tt('masaIslem.bolAlt')}
       footer={
         // Telefonda yer seçimi tam genişlikte, düğme altında; geniş ekranda yan yana
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <Field label="Taşınacak yer" className="min-w-0 flex-1">
-            <Select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Taşınacak yer">
-              <option value="ayri">Aynı masada ayrı hesap</option>
+          <Field label={tt('masaIslem.yer')} className="min-w-0 flex-1">
+            <Select value={target} onChange={(e) => setTarget(e.target.value)} aria-label={tt('masaIslem.yer')}>
+              <option value="ayri">{tt('masaIslem.ayriHesap')}</option>
               {boot.tables
                 .filter((t) => t.id !== order.tableId)
                 .map((t) => (
@@ -169,13 +172,13 @@ export function TransferModal({
             </Select>
           </Field>
           <Button variant="primary" className="max-sm:w-full sm:min-w-40" disabled={!chosen.length} loading={busy} onClick={() => void submit()}>
-            {count ? `${count} kalemi taşı` : 'Kalem seçin'}
+            {count ? tt(count === 1 ? 'masaIslem.kalemTasiTek' : 'masaIslem.kalemTasi', { sayi: count }) : tt('masaIslem.kalemSecin')}
           </Button>
         </div>
       }
     >
       <div className="space-y-1.5 px-5 py-4">
-        {items.length === 0 && <EmptyState compact title="Taşınacak kalem yok">Adisyonun bütün kalemleri ödenmiş ya da iptal edilmiş</EmptyState>}
+        {items.length === 0 && <EmptyState compact title={tt('masaIslem.kalemYok')}>{tt('masaIslem.kalemYokMetin')}</EmptyState>}
         {items.map((i) => {
           const left = i.qty - i.paidQty;
           const q = sel[i.id] ?? 0;
@@ -189,7 +192,7 @@ export function TransferModal({
             >
               <button aria-pressed={q > 0} className="min-h-11 min-w-0 flex-1 text-left" onClick={() => setSel({ ...sel, [i.id]: q ? 0 : left })}>
                 <span className="block truncate font-medium">
-                  {i.name} {i.size !== 'TEK' && <span className="text-sm font-normal text-muted">{boot.settings.sizeLabels[i.size]}</span>}
+                  {i.name} {i.size !== 'TEK' && <span className="text-sm font-normal text-muted">{hazirAd('boy', boot.settings.sizeLabels[i.size])}</span>}
                 </span>
                 {/* Birim fiyat: "2 × ₺195,00" (ödeme penceresindeki "2 adet · ₺390,00" satır tutarıdır) */}
                 <span className="tabular block truncate text-xs text-muted">
@@ -197,7 +200,7 @@ export function TransferModal({
                   {i.optionsText && ` · ${i.optionsText}`}
                 </span>
               </button>
-              <Stepper value={q} max={left} label={`${i.name} adedi`} onChange={(v) => setSel({ ...sel, [i.id]: v })} />
+              <Stepper value={q} max={left} label={tt('sepet.adedi', { ad: i.name })} onChange={(v) => setSel({ ...sel, [i.id]: v })} />
             </div>
           );
         })}
@@ -338,7 +341,7 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
                     }
                   }}
                 >
-                  {boot.settings.discountPresetPct > 0 ? t('indirim.hazirYuzde', { neden: r, yuzde: boot.settings.discountPresetPct }) : r}
+                  {boot.settings.discountPresetPct > 0 ? t('indirim.hazirYuzde', { neden: hazirAd('neden', r), yuzde: boot.settings.discountPresetPct }) : hazirAd('neden', r)}
                 </Chip>
               ))}
             </div>
@@ -346,7 +349,7 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
           {/* Ayarlarda hazır neden yoksa ya da hiçbiri uymuyorsa elle yazılır */}
           <Field error={error}>
             <Input
-              value={reason}
+              value={hazirAd('neden', reason)}
               onChange={(e) => {
                 setReason(e.target.value.slice(0, 200));
                 setError(null);
@@ -366,6 +369,7 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
 }
 
 export function GuestsModal({ order, open, onClose, act }: { order: OrderDTO; open: boolean; onClose: () => void; act: Act }) {
+  const t = useT();
   const [n, setN] = useState(order.guests);
   const [busy, setBusy] = useState(false);
   useEffect(() => setN(order.guests), [order.guests, open]);
@@ -382,15 +386,15 @@ export function GuestsModal({ order, open, onClose, act }: { order: OrderDTO; op
       open
       onClose={onClose}
       size="sm"
-      title="Kişi sayısı"
+      title={t('masaIslem.kisiSayisi')}
       footer={
         <Button variant="primary" block loading={busy} onClick={() => void save()}>
-          Kaydet
+          {t('siparis.kaydet')}
         </Button>
       }
     >
       <div className="flex justify-center px-5 py-6">
-        <Stepper size="lg" label="Kişi" value={n} min={1} max={99} onChange={setN} />
+        <Stepper size="lg" label={t('masaIslem.kisi')} value={n} min={1} max={99} onChange={setN} />
       </div>
     </Modal>
   );
@@ -472,14 +476,14 @@ export function ReasonModal({
                   setError(null);
                 }}
               >
-                {r}
+                {hazirAd('neden', r)}
               </Chip>
             ))}
           </div>
         )}
         <Field error={error}>
           <Input
-            value={reason}
+            value={hazirAd('neden', reason)}
             onChange={(e) => {
               setReason(e.target.value.slice(0, 200));
               setError(null);
