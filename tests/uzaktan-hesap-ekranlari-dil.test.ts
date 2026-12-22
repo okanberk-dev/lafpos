@@ -57,7 +57,7 @@ const UYELER = {
     { eposta: 'izler@ornek.example', rol: 'izleyici', durum: 'davet', sabit: false, at: AN, davetBitis: AN + 86_400_000 },
   ],
 };
-const veri = JSON.stringify([panel.durum?.personel, panel.bekleyen, panel.gecmis, ornek.durum?.personel, ornek.bekleyen, ornek.gecmis, ozet.bootstrap.settings, ozet.bootstrap.branch, 'Uzaktan']);
+const veri = JSON.stringify([panel.durum?.personel, panel.bekleyen, panel.gecmis, ornek.durum?.personel, ornek.bekleyen, ornek.gecmis, ozet.bootstrap.settings, 'Uzaktan']);
 
 let KontrolPage: Bilesen;
 let RemoteLoginPage: Bilesen;

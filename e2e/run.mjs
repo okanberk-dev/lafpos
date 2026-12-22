@@ -28,8 +28,10 @@
  * 11. Kasa açılışı: e2e/acilis.mjs (sunucu testlerinin sahte paneli gerçek HTTP ile: asıl yönetici girişi, iki adımlı kod,
  *    şube seçimi, bağlantıların yazılması ve bekçinin yeniden başlatması, ilk personelin PIN'leri; internet yokken sonraya
  *    bırakma, şerit ve sonradan bağlama). Taramadaki açılış penceresi durumları (1) sahte yanıtla çizilir; bu bölüm zinciri dener.
+ * 12. Kişinin ekran dili: e2e/dil.mjs (ortak tablette İngilizce ve Türkçe gören kişiler sırayla girer, fiş şubenin dilinde kalır;
+ *    giriş ekranının düğmesi, hesaba yazma sorusu, cihazın dili, Personel, panelden gelen dil; Türkçe kafe ve Kenya mağazası).
  *
- * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|acilis|kes|perakende  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
+ * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|acilis|kes|perakende|dil  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
  *             --targets=warn (küçük hedefleri yalnız raporla)  --out=klasör (görüntüler; varsayılan e2e/out)
  * Sorun varsa çıkış kodu 1'dir.
  */
@@ -45,6 +47,7 @@ import { runAcilis } from './acilis.mjs';
 import { runSitesiz } from './sitesiz.mjs';
 import { runKenya } from './kenya.mjs';
 import { runPerakende } from './perakende.mjs';
+import { runDil } from './dil.mjs';
 import { a11yIssues, apiClient, focusIssues, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
 
 const args = Object.fromEntries(
@@ -1167,6 +1170,13 @@ try {
       for (const k of kp15) console.log(`  KP-15  ${k}`);
       console.log(`Mağaza (perakende): ${pages} ekran, ${failures.length} sorun, ${kp15.length} yer KP-15'e bırakıldı`);
       if (failures.length || !pages) exitCode = 1;
+    }
+    if (!args.only || args.only === 'dil') {
+      const results = await runDil(browser);
+      for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
+      const failed = results.filter((r) => !r.ok).length;
+      console.log(`Kişinin ekran dili: ${results.length - failed}/${results.length} geçti`);
+      if (failed || results.length < 11) exitCode = 1;
     }
     if (!args.only || args.only === 'uzaktan') {
       const { failures, pages } = await runRemote(browser);
