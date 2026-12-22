@@ -96,10 +96,11 @@ describe('mağazada kafenin sloganı gösterilmez (M-K3): bir kerelik boşaltma'
     expect(s.getSettings().customerDisplay).toMatchObject({ welcomeTitle: 'Karibu', welcomeSubtitle: '' });
     expect((await h.ok<DisplayConfigDTO>('', 'GET', '/public/display-config')).welcomeSubtitle).toBe('');
     expect(await kayitlar()).toBe(once + 1);
-    // Sahip aynı sloganı bilerek yazarsa kalır: işlem bir kez
+    // Sonradan yazılan kayıt silinmez (işlem bir kez), ama kafenin sloganı mağazanın ekranında yine görünmez (0.97.0)
     s.updateSettings({ customerDisplay: { ...s.getSettings().customerDisplay, welcomeSubtitle: SLOGAN } });
     s.upgradeStoredSettings();
-    expect(s.getSettings().customerDisplay.welcomeSubtitle).toBe(SLOGAN);
+    expect(s.getLocalSettings().customerDisplay.welcomeSubtitle).toBe(SLOGAN);
+    expect(s.getSettings().customerDisplay.welcomeSubtitle).toBe('');
     expect(await kayitlar()).toBe(once + 1);
   });
 

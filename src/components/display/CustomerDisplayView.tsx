@@ -5,8 +5,10 @@ import { tl, tlParcala } from '@shared/money';
 import { MUSTERI_GORSEL_DONME_MS } from '@shared/musteri-gorselleri';
 import { fmtTime } from '@shared/time';
 import type { CustomerDisplaySettings, CustomerDisplayTheme, DisplayStateDTO } from '@shared/types';
+import { gorunenAltYazi, KAFE_SLOGANI } from '@shared/musteri-ekrani';
 import { LafMark } from '@/components/LafMark';
-import { AsilPosImza } from '@/components/AsilPosImza';
+import { AsilPosKarsilama } from './AsilPosKarsilama';
+import { KoseImzasi } from './KoseImzasi';
 import { QrCode } from '@/components/QrCode';
 import { cn } from '@/lib/cn';
 
@@ -18,7 +20,7 @@ export const DISPLAY_DEFAULTS: CustomerDisplaySettings = {
   // Varsayılan açık tema (AsilPOS Keel; sahip, 22 Kas 2026)
   theme: 'porselen',
   welcomeTitle: 'Hoş geldiniz',
-  welcomeSubtitle: 'Drink it. Eat the cup.',
+  welcomeSubtitle: KAFE_SLOGANI,
   thanksTitle: 'Teşekkürler, afiyet olsun',
   messages: [],
   qrUrl: '',
@@ -125,8 +127,10 @@ function useRotation(count: number, ms = 6000) {
 const totalSize = (text: string): CSSProperties => ({ fontSize: `min(5.5rem, ${(190 / Math.max(6, text.length)).toFixed(2)}cqi)` });
 
 /**
- * Müşteri ekranının kendisi: boşta karşılama (logo, başlık, slogan, dönen duyurular, karekod), adisyon açıkken kalemler
- * ve büyük tutar, ödemeden sonra teşekkür (self serviste çağrı numarası). Sayfa (`/musteri-ekrani`) ve yönetimdeki
+ * Müşteri ekranının kendisi: boşta karşılama (siteye bağlı kafede logo, başlık ve slogan; öbür kasalarda AsilPOS
+ * karşılaması, `AsilPosKarsilama`; ikisinde de dönen duyurular ve karekod), adisyon açıkken kalemler ve büyük tutar,
+ * ödemeden sonra teşekkür (self serviste çağrı numarası). Sağ alt köşede her durumda Asil Pos imzası (`KoseImzasi`):
+ * karşılama ona yer bırakır, sipariş ve teşekkür onun şeridini alttan ayırır (`d-seritli`). Sayfa (`/musteri-ekrani`) ve yönetimdeki
  * canlı önizleme aynı bileşeni çizer; kabını doldurur. Yerleşim ve ölçek pencereye değil kabın kendisine göre
  * (`container-type: size`; `@3xl` kabın 768 px'i, `orientation` kabın yatay ya da dikey oluşu): yönetimdeki 1280×720
  * önizleme telefonda da gerçek ekranın birebir küçüğüdür.
@@ -157,7 +161,7 @@ export function CustomerDisplayView({
   dil?: Dil;
   /**
    * İşletmenin L'Af logosu (siteye bağlı kasa; `IsletmeLogosu` ve açılış ekranıyla aynı kural). false: sitesiz kasa (mağaza,
-   * yurt dışı), logo yerine işletmenin adı yazılır; AsilPOS imzası köşede durduğundan ayrıca işaret çizilmez (M-K3)
+   * yurt dışı, franchise): AsilPOS karşılaması, satışta ve teşekkürde logo yerine işletmenin adı (M-K3)
    */
   logo?: boolean;
 }) {
@@ -168,6 +172,9 @@ export function CustomerDisplayView({
   const welcome = config.welcomeTitle.trim() || metin('musteriEkrani.hosGeldiniz');
   const thanks = config.thanksTitle.trim() || metin('musteriEkrani.tesekkurler');
   const qr = config.qrUrl.trim();
+  const altYazi = gorunenAltYazi(config.welcomeSubtitle, logo).trim();
+  // Siteye bağlı olmayan kasanın boştaki ekranı: kendi zeminini çizer, temanın halesi üstüne binmez
+  const asilpos = !logo && state.kind === 'idle';
 
   // Kasada eklenen kalem listenin sonuna düşer: liste kendiliğinden en alta kayar (ikinci monitörde kimse kaydırmaz).
   // Üstte kalan kalemler varken listenin üst kenarı solar: "yukarıda daha var"
@@ -212,12 +219,12 @@ export function CustomerDisplayView({
       className={cn('surface-soft relative h-full w-full overflow-hidden text-[var(--d-text)] [container-type:size]', className)}
       style={{ ...style, background: 'var(--d-bg)' }}
     >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: 'var(--d-glow)' }} />
+      {!asilpos && <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: 'var(--d-glow)' }} />}
 
       {state.kind === 'order' ? (
         // Yatay kapta liste ve tutar yan yana; dikeyde liste kalan boyu alıp kayar, tutar paneli kendi boyunda altta
         // (yatay telefonda ve 8" tablette panel ikiye bölünüp tutarı kesmez)
-        <div className="relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4 p-3 @3xl:p-6 [@container(orientation:landscape)]:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] [@container(orientation:landscape)]:grid-rows-1">
+        <div className="d-olcu d-seritli relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4 p-3 @3xl:p-6 [@container(orientation:landscape)]:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] [@container(orientation:landscape)]:grid-rows-1">
           <section className="flex min-h-0 flex-col overflow-hidden rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] shadow-[var(--d-card-shadow)]">
             <header className="flex items-center gap-3 border-b border-[var(--d-line)] px-5 py-4 @3xl:px-7 @3xl:py-5 [@container(height<36rem)]:py-3!">
               {mark('h-7 shrink-0 @[100rem]:h-9', 'max-w-[40%] shrink-0 border-r border-[var(--d-line)] pr-3 text-base text-[var(--d-soft)] @3xl:text-lg @[100rem]:text-xl')}
@@ -333,12 +340,23 @@ export function CustomerDisplayView({
         </div>
       ) : state.kind === 'idle' && images.length > 0 ? (
         <ImageScreen images={images} />
+      ) : asilpos ? (
+        <AsilPosKarsilama
+          tema={config.theme}
+          karsilama={welcome}
+          ad={businessName.trim()}
+          altYazi={altYazi}
+          saat={config.showClock ? fmtTime(now) : null}
+          duyuru={messages[shown] ?? null}
+          duyuruSirasi={shown}
+          qr={qr ? { adres: qr, yazi: config.qrLabel, etiket: config.qrLabel || metin('musteriEkrani.karekod') } : null}
+          isaret={config.welcomeMark !== false}
+        />
       ) : (
-        <div className="relative flex h-full flex-col">
+        <div className={cn('relative flex h-full flex-col', state.kind === 'thanks' && 'd-olcu d-seritli')}>
           <div className="flex items-center justify-between gap-4 px-6 pt-5 @3xl:px-10 @3xl:pt-8 [@container(height<36rem)]:px-6! [@container(height<36rem)]:pt-3!">
             {/* Sol üstte düz ad yerine L'Af logosu (sitenin logosu, depoda SVG; iki renk: harfler temanın yazısı, çekirdek vurgu) */}
-            {/* Sitesiz kasada karşılamanın adı ortada: aynı ad iki kez yazılmaz; saat sağda kalır */}
-            {logo || state.kind === 'thanks' ? mark('h-8 shrink-0 @3xl:h-10', 'min-w-0 text-xl @3xl:text-2xl') : <span />}
+            {mark('h-8 shrink-0 @3xl:h-10', 'min-w-0 text-xl @3xl:text-2xl') ?? <span />}
             {config.showClock && <span className="tabular font-headline text-xl font-semibold text-[var(--d-soft)] @3xl:text-2xl">{fmtTime(now)}</span>}
           </div>
           {/* Izgara öğesi içeriğin en geniş kelimesine göre büyümesin: uzun masa no telefonda taşmasın. Alçak kapta
@@ -366,11 +384,11 @@ export function CustomerDisplayView({
                 </>
               ) : (
                 <>
-                  {mark('mx-auto h-20 @3xl:h-28 [@container(height<36rem)]:h-14!', 'mx-auto block max-w-full text-[clamp(1.5rem,3.4cqw,2.75rem)]')}
+                  {mark('mx-auto h-20 @3xl:h-28 [@container(height<36rem)]:h-14!', '')}
                   <h1 className="mt-8 font-headline text-[clamp(2.5rem,7cqw,5.25rem)] font-semibold leading-[1.02] tracking-[-0.045em] [@container(height<36rem)]:mt-4! [@container(height<36rem)]:text-[clamp(2.25rem,5cqw,3.5rem)]!">{welcome}</h1>
                   <div className="mt-5 [@container(height<36rem)]:mt-3!">{rule}</div>
-                  {config.welcomeSubtitle.trim() && (
-                    <p className="mx-auto mt-5 max-w-[32ch] text-pretty text-xl font-light text-[var(--d-soft)] @3xl:text-2xl [@container(height<36rem)]:mt-3! [@container(height<36rem)]:text-lg!">{config.welcomeSubtitle}</p>
+                  {altYazi && (
+                    <p className="mx-auto mt-5 max-w-[32ch] text-pretty text-xl font-light text-[var(--d-soft)] @3xl:text-2xl [@container(height<36rem)]:mt-3! [@container(height<36rem)]:text-lg!">{altYazi}</p>
                   )}
                 </>
               )}
@@ -378,7 +396,14 @@ export function CustomerDisplayView({
           </div>
           {state.kind !== 'thanks' && (messages.length > 0 || qrCard) && (
             // Yatayda duyuru solda, karekod sağda; dikey kapta ikisi alt alta ve ortada (logonun ve başlığın hizasında)
-            <div className="flex flex-wrap items-end justify-between gap-4 px-6 pb-6 @3xl:px-10 @3xl:pb-10 [@container(height<36rem)]:flex-nowrap! [@container(height<36rem)]:px-6! [@container(height<36rem)]:pb-4! [@container(orientation:portrait)]:flex-col [@container(orientation:portrait)]:flex-nowrap [@container(orientation:portrait)]:items-center">
+            // Köşe imzasına yer: karekod kartı imzanın üstünde biter, duyuru dikeyde onun üstünde, yatayda soluna sığar (`d-dibi`)
+            <div
+              data-kart={qr ? '' : undefined}
+              className={cn(
+                'd-olcu d-dibi flex flex-wrap items-end justify-between gap-4 px-6 pb-6 @3xl:px-10 @3xl:pb-10 [@container(height<36rem)]:flex-nowrap! [@container(height<36rem)]:px-6! [@container(orientation:portrait)]:flex-col [@container(orientation:portrait)]:flex-nowrap [@container(orientation:portrait)]:items-center',
+                !qr && '[@container(height<36rem)]:pb-4!',
+              )}
+            >
               {messages.length > 0 ? (
                 <p
                   key={shown}
@@ -394,19 +419,9 @@ export function CustomerDisplayView({
           )}
         </div>
       )}
-      {/* Asil Pos imzası (sahibin isteği, 29 Kas 2026: "köşede asilpos ve asilpos.com yazsın, göze batmayan ama müşterinin
-          görebileceği gibi"; 7 Ara 2026: "sağ altta Asil Pos yazsın, yazı filigranı olsun"): her temada ve her görünümde
-          sağ alt köşede, kabın alt payında soluk yazı filigranı (işaretsiz). Görselin üstünde açık yazı, hafif gölgeli.
-          Ayar değildir: Yönetim › Müşteri ekranı'nda seçeneği yok, kapatılamaz */}
-      <p
-        data-filigran=""
-        className={cn(
-          'pointer-events-none absolute bottom-0 right-3 text-[11px] leading-3 opacity-70 @3xl:bottom-1 @3xl:right-5 @3xl:text-[13px] @3xl:leading-4 @6xl:text-sm [@container(height<36rem)]:bottom-0!',
-          state.kind === 'idle' && images.length > 0 ? 'text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.45)]' : 'text-[var(--d-mute)]',
-        )}
-      >
-        <AsilPosImza isaretsiz />
-      </p>
+      {/* Asil Pos imzası (sahibin isteği, 22 Ara 2026: "değişse de sağ alt köşede asilpos yazsın ve logo ile asilpos com
+          yazsın"): her temada ve her görünümde, görselin üstünde de. Ayar değildir, kapatılamaz */}
+      <KoseImzasi />
     </div>
   );
 }

@@ -381,8 +381,9 @@ function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
   const branch = branchLine(boot);
   return (
     <div className="rc-head">
-      <div className="rc-name">{s.businessName}</div>
-      {s.receiptHeader && <div className="rc-sub rc-pre">{s.receiptHeader}</div>}
+      {/* Adı olmayan mağazada boş satır yok; fiş üstü yazılmadıysa adın aynısıdır (server/lib/settings.ts), iki kez basılmaz */}
+      {s.businessName && <div className="rc-name">{s.businessName}</div>}
+      {s.receiptHeader && s.receiptHeader !== s.businessName && <div className="rc-sub rc-pre">{s.receiptHeader}</div>}
       {s.businessAddress && <div className="rc-sub">{s.businessAddress}</div>}
       {s.businessPhone && <div className="rc-sub">Tel {s.businessPhone}</div>}
       {branch && <div className="rc-sub">{branch}</div>}
@@ -671,7 +672,7 @@ export function StoreCopyReceipt({
   return (
     <div className="rc">
       <div className="rc-head">
-        <div className="rc-name">{boot.settings.businessName}</div>
+        {boot.settings.businessName && <div className="rc-name">{boot.settings.businessName}</div>}
         {branch && <div className="rc-sub">{branch}</div>}
         <div className="rc-title">{cevir(dil, 'fis.isyeriNushasi')}</div>
       </div>

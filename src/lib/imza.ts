@@ -1,10 +1,12 @@
 /**
- * Müşteriye görünen yüzeylerdeki kalıcı Asil Pos imzası (sahibin isteği, 29 Kas 2026: "köşede bir yerde asilpos ve
- * asilpos.com yazsın, çok göze batmayan ama müşterinin de görebileceği gibi … logosunu da koy"): müşteri ekranı ve
- * çağrı ekranı (`src/components/AsilPosImza.tsx`). Ayar değildir: yönetimde seçeneği yok, kapatılamaz
- * (tests/imza.test.ts)
+ * Müşteriye görünen yüzeylerdeki kalıcı Asil Pos imzası (sahibin isteği, 22 Ara 2026: "değişse de sağ alt köşede asilpos
+ * yazsın ve logo ile asilpos com yazsın"): müşteri ekranının her durumunda ve sitesiz kasanın girişinde sağ alt köşede
+ * (`src/components/display/KoseImzasi.tsx`), çağrı ekranında saatin altında (`src/components/AsilPosImza.tsx`). Ayar
+ * değildir: yönetimde seçeneği yok, kapatılamaz (tests/imza.test.ts)
  */
-export const ASILPOS_IMZA = 'Asil Pos · asilpos.com';
+export const ASILPOS_AD = 'Asil Pos';
+export const ASILPOS_ADRES = 'asilpos.com';
+export const ASILPOS_IMZA = `${ASILPOS_AD} · ${ASILPOS_ADRES}`;
 
 /**
  * Asil Pos'un işareti (asilpos.com'un simgesi): nokta matrisli "A", 36 birimlik karede; üçüncü değer turuncu çizginin

@@ -1,0 +1,515 @@
+/*
+ * Müşteri ekranının AsilPOS karşılaması ve köşe imzası (0.97.0; DESIGN.md "Müşteri ekranı"). Bütün ölçüler ekranın
+ * kendi kabından (CustomerDisplayView `container-type: size`): yönetimdeki önizleme gerçek ekranın birebir küçüğüdür.
+ * Bileşenler: src/components/display/KoseImzasi.tsx ve AsilPosKarsilama.tsx. Renkler temanın `--d-*` belirteçleri.
+ */
+
+/* Tek ölçü takımı: ızgara adımı (işaretin nokta aralığı; tam piksel, noktalar net), kenar payı, imzanın yazısı, işareti ve
+   sağ altta ona ayrılan şerit. Kabın içindeki her bölüm bunu kendi üstünde kurar */
+.d-olcu {
+  --d-adim: 9px;
+  --d-pay: 40px;
+  --d-imza: 17px;
+  --d-imza-isaret: 27px;
+  --d-serit: 56px;
+}
+@container (width >= 1600px) and (height >= 850px) {
+  .d-olcu {
+    --d-adim: 13px;
+    --d-pay: 56px;
+    --d-imza: 23px;
+    --d-imza-isaret: 36px;
+    --d-serit: 76px;
+  }
+}
+@container (width < 600px) {
+  .d-olcu {
+    --d-adim: 7px;
+    --d-pay: 20px;
+    --d-imza: 14px;
+    --d-imza-isaret: 22px;
+    --d-serit: 46px;
+  }
+}
+@container (height < 576px) {
+  .d-olcu {
+    --d-adim: 5px;
+    --d-pay: 24px;
+    --d-imza: 14px;
+    --d-imza-isaret: 22px;
+    --d-serit: 40px;
+  }
+}
+
+/* Köşe imzası: tam opak, zemin renginde sekme; koşulsuz, gölgesiz */
+.d-imza {
+  --admin-primary: var(--d-accent);
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  height: var(--d-serit);
+  align-items: center;
+  gap: 0.62em;
+  border-top-left-radius: calc(var(--d-serit) * 0.36);
+  background: var(--d-bg);
+  padding: 0 var(--d-pay) 0 calc(var(--d-serit) * 0.42);
+  color: var(--d-text);
+  font-size: var(--d-imza);
+  letter-spacing: -0.005em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.d-imza-isaret {
+  width: var(--d-imza-isaret);
+  height: var(--d-imza-isaret);
+}
+.d-imza b {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.d-imza span {
+  color: var(--d-soft);
+}
+
+/* Giriş ekranı (sitesiz kasa): imza sayfanın sonunda, şeridi alttan ayrılır; kart ve tuş takımı ona değmez */
+.d-giris {
+  --d-bg: var(--admin-bg);
+  --d-text: var(--admin-text);
+  --d-soft: var(--admin-text-soft);
+  --d-accent: var(--k-accent);
+  position: relative;
+  container-type: inline-size;
+  padding-bottom: 64px;
+}
+
+/* Sipariş ve teşekkürde imzanın şeridi alttan ayrılır: kart ve tutar paneli ona değmez */
+.d-seritli {
+  padding-bottom: var(--d-serit);
+}
+
+/* Siteye bağlı kafenin karşılamasında duyuru ve karekod satırı: karekod kartı imzanın üstünde biter; yalnız duyuru varken satır
+   yerinde kalır, uzun duyuru imzanın solunda kırılır. Dikeyde satır bütünüyle imzanın üstünde */
+.d-dibi[data-kart] {
+  padding-bottom: calc(var(--d-serit) + 6px);
+}
+.d-dibi:not([data-kart]) > p {
+  max-width: calc(100% - var(--d-imza) * 11.4 - var(--d-serit) * 0.42);
+}
+@container (orientation: portrait) {
+  .d-dibi {
+    padding-bottom: calc(var(--d-serit) + 6px);
+  }
+  .d-dibi:not([data-kart]) > p {
+    max-width: 100%;
+  }
+}
+
+/* ---------- AsilPOS karşılaması ---------- */
+.d-karsilama {
+  --admin-primary: var(--d-accent);
+  /* Zemin noktası, ışın, geçen ışık, halenin rengi ve gücü, yerdeki ışığın gücü, nokta dizisinin doluluğu */
+  --isik-nokta: rgb(13 16 18 / 0.27);
+  --isik-isin: rgb(255 90 31 / 0.85);
+  --isik-gecis: #ff5a1f;
+  --isik: 255 112 44;
+  --isik-hale: 0.18;
+  --isik-yer: 0.15;
+  --isik-dolu: 1;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.d-karsilama[data-tema='gece'] {
+  --isik-nokta: rgb(238 240 236 / 0.3);
+  --isik-isin: rgb(255 138 92 / 0.95);
+  --isik-gecis: #ffd9c8;
+  --isik: 255 90 31;
+  --isik-hale: 0.38;
+  --isik-yer: 0.5;
+  --isik-dolu: 0.8;
+}
+.d-karsilama[data-tema='yesil'] {
+  --isik-nokta: rgb(232 200 119 / 0.3);
+  --isik-isin: rgb(232 200 119 / 0.9);
+  --isik-gecis: #fbf0d0;
+  --isik: 232 200 119;
+  --isik-hale: 0.26;
+  --isik-yer: 0.3;
+  --isik-dolu: 0.9;
+}
+.d-ust {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 32px var(--d-pay) 0;
+}
+.d-saat {
+  color: var(--d-soft);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+}
+.d-sahne {
+  display: grid;
+  min-height: 0;
+  align-content: center;
+  isolation: isolate;
+  padding: 2.5cqh var(--d-pay) 0;
+}
+.d-obek {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.d-resim {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+.d-isaret {
+  position: relative;
+  width: calc(var(--d-adim) * 9);
+  height: calc(var(--d-adim) * 9);
+}
+.d-a {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  color: var(--d-text);
+}
+/* Zemin ızgarası işaretin ızgarasıdır: aynı adım, aynı hiza. A, zemin noktalarının irileştiği yerdir. Altta, karşılama
+   yazısından önce söner: yazının arkasında nokta kalmaz */
+.d-izgara {
+  position: absolute;
+  top: calc(var(--d-adim) * -30);
+  left: calc(50% - var(--d-adim) * 50.5);
+  z-index: -1;
+  width: calc(var(--d-adim) * 101);
+  height: calc(var(--d-adim) * 46);
+  -webkit-mask-image: linear-gradient(#000 calc(100% - var(--d-adim) * 7), transparent calc(100% - var(--d-adim)));
+  mask-image: linear-gradient(#000 calc(100% - var(--d-adim) * 7), transparent calc(100% - var(--d-adim)));
+}
+.d-izgara::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--isik-nokta) 0 0.8px, transparent 1.4px) 0 0 / var(--d-adim) var(--d-adim);
+  -webkit-mask-image: radial-gradient(50% 60% at 50% 74%, #000 0, rgb(0 0 0 / 0.55) 38%, transparent 100%);
+  mask-image: radial-gradient(50% 60% at 50% 74%, #000 0, rgb(0 0 0 / 0.55) 38%, transparent 100%);
+}
+/* Işık: ekranın tepesinden iner, ilk nokta sırasında biter; çevresindeki hale üç adımda söner. `--alt`: ışının bittiği yer */
+.d-isik {
+  --alt: calc(var(--d-adim) * 9.25);
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  z-index: 1;
+  width: calc(var(--d-adim) * 16);
+  height: 100cqh;
+  margin-left: calc(var(--d-adim) * -8);
+}
+.d-karsilama[data-isaret='yok'] .d-isik {
+  --alt: calc(var(--d-adim) * -0.75);
+}
+.d-isik::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 calc(var(--alt) - var(--d-adim) * 1.5);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--isik) / calc(var(--isik-hale) * 0.12)) 22%,
+    rgb(var(--isik) / calc(var(--isik-hale) * 0.45)) 38%,
+    rgb(var(--isik) / var(--isik-hale)) 50%,
+    rgb(var(--isik) / calc(var(--isik-hale) * 0.45)) 62%,
+    rgb(var(--isik) / calc(var(--isik-hale) * 0.12)) 78%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(#000 calc(100% - var(--d-adim) * 3), transparent);
+  mask-image: linear-gradient(#000 calc(100% - var(--d-adim) * 3), transparent);
+}
+.d-isik::after,
+.d-isik i {
+  position: absolute;
+  bottom: var(--alt);
+  left: calc(50% - 1.5px);
+  width: 3px;
+}
+.d-isik::after {
+  content: '';
+  top: 0;
+  background: var(--isik-isin);
+  -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.38) 33.3%, #000 33.4% 66.6%, rgb(0 0 0 / 0.38) 66.7%);
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.38) 33.3%, #000 33.4% 66.6%, rgb(0 0 0 / 0.38) 66.7%);
+}
+/* Geçen ışık durağanken görünmez; yarım dakikada bir AsilPosKarsilama kaydırır */
+.d-isik i {
+  z-index: 1;
+  height: calc(var(--d-adim) * 9);
+  background: linear-gradient(transparent, var(--isik-gecis));
+  opacity: 0;
+}
+.d-havuz {
+  position: relative;
+  width: 100%;
+  height: calc(var(--d-adim) * 5);
+  margin-top: var(--d-adim);
+}
+.d-havuz::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--d-adim) * -6);
+  left: 50%;
+  width: calc(var(--d-adim) * 104);
+  height: calc(var(--d-adim) * 13);
+  margin-left: calc(var(--d-adim) * -52);
+  background: radial-gradient(
+    50% 50% at 50% 50%,
+    rgb(var(--isik) / var(--isik-yer)),
+    rgb(var(--isik) / calc(var(--isik-yer) * 0.74)) 16%,
+    rgb(var(--isik) / calc(var(--isik-yer) * 0.42)) 34%,
+    rgb(var(--isik) / calc(var(--isik-yer) * 0.17)) 56%,
+    rgb(var(--isik) / calc(var(--isik-yer) * 0.04)) 78%,
+    transparent
+  );
+}
+.d-havuz svg {
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--d-adim) * 30.5);
+  width: calc(var(--d-adim) * 61);
+  max-width: none;
+  height: calc(var(--d-adim) * 6);
+  fill: var(--d-accent);
+  opacity: var(--isik-dolu);
+}
+
+/* Önce mağaza. Boylar yazının kendi uzunluğundan (`--n` harf, `--w` en uzun kelime): tutarın boyu gibi, ölçüm yok */
+.d-selam {
+  position: relative;
+  max-width: 100%;
+  margin-top: calc(var(--d-adim) * 2);
+  color: var(--d-soft);
+  font-size: max(26px, min(4.3cqi, 7.2cqh, calc(150cqi / var(--n))));
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.d-ad {
+  --tek: calc(158cqi / var(--n));
+  position: relative;
+  max-width: 100%;
+  margin-top: 0.12em;
+  padding-bottom: 0.06em;
+  font-size: max(30px, min(7.7cqi, 14cqh, calc(150cqi / var(--w)), max(var(--tek), min(6.1cqi, calc(300cqi / (var(--n) + 5))))));
+  font-weight: 600;
+  letter-spacing: -0.042em;
+  line-height: 1.06;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.d-resim + .d-ad {
+  margin-top: calc(var(--d-adim) * 2);
+}
+.d-selam[data-buyuk],
+.d-ad[data-buyuk] {
+  line-height: 1.2;
+}
+.d-alt {
+  position: relative;
+  max-width: 36ch;
+  margin-top: 0.8em;
+  color: var(--d-mute);
+  font-size: max(18px, min(1.9cqi, 3.4cqh));
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+/* Alt şerit: duyuru solda imzanın hizasında, karekod imzanın üstünde. İmzanın yeri ayrı hücre */
+.d-dip {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-row: 3;
+  grid-template: 'duyuru kart' auto 'duyuru imza' var(--d-serit) / minmax(0, 1fr) auto;
+  column-gap: 32px;
+  padding: 0 var(--d-pay);
+}
+.d-yer {
+  grid-area: imza;
+  width: calc(var(--d-imza) * 11.4 + var(--d-serit) * 0.42);
+}
+.d-duyuru {
+  display: flex;
+  grid-area: duyuru;
+  align-self: end;
+  max-width: 46ch;
+  min-height: var(--d-serit);
+  align-items: center;
+  padding: 8px 0;
+  color: var(--d-soft);
+  font-size: clamp(16px, 1.45cqi, 26px);
+  font-weight: 500;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.d-kart {
+  display: flex;
+  grid-area: kart;
+  align-items: center;
+  justify-self: end;
+  gap: 16px;
+  margin-bottom: 6px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(13 16 18 / 0.09);
+  color: var(--d-qr-ink);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.3;
+  padding: 12px;
+}
+.d-kart p {
+  max-width: 17ch;
+  padding-right: 8px;
+  text-wrap: pretty;
+}
+.d-kare {
+  width: 112px;
+  height: 112px;
+}
+
+@container (width >= 1600px) and (height >= 850px) {
+  .d-ust {
+    padding-top: 44px;
+  }
+  .d-saat {
+    font-size: 32px;
+    line-height: 40px;
+  }
+  .d-kart {
+    font-size: 24px;
+    gap: 20px;
+    padding: 16px;
+  }
+  .d-kare {
+    width: 150px;
+    height: 150px;
+  }
+}
+/* Alçak yatay ekranda (kasa bilgisayarı 1093×614) karekod varken resim ve yazı bir boy küçülür: karta değmez */
+@container (height < 700px) and (orientation: landscape) {
+  .d-karsilama[data-kart] {
+    --d-adim: 6px;
+  }
+  .d-karsilama[data-kart] .d-selam {
+    font-size: max(24px, min(4.3cqi, 5.8cqh, calc(150cqi / var(--n))));
+  }
+  .d-karsilama[data-kart] .d-ad {
+    font-size: max(26px, min(7.7cqi, 10cqh, calc(150cqi / var(--w)), max(var(--tek), min(6.1cqi, calc(300cqi / (var(--n) + 5))))));
+  }
+  .d-karsilama[data-kart] .d-alt {
+    margin-top: 0.6em;
+  }
+}
+@container (width < 600px) {
+  .d-ust {
+    min-height: 44px;
+    padding-top: 20px;
+  }
+  .d-saat {
+    font-size: 18px;
+    line-height: 24px;
+  }
+  .d-kart {
+    font-size: 16px;
+  }
+  .d-kare {
+    width: 96px;
+    height: 96px;
+  }
+}
+@container (height < 576px) {
+  .d-ust {
+    min-height: 36px;
+    padding-top: 12px;
+  }
+  .d-saat {
+    font-size: 18px;
+    line-height: 24px;
+  }
+  .d-kart {
+    font-size: 16px;
+    padding: 8px;
+  }
+  .d-kare {
+    width: 80px;
+    height: 80px;
+  }
+  .d-karsilama[data-kart] {
+    --d-adim: 4px;
+  }
+  .d-karsilama[data-kart] .d-ad {
+    font-size: max(26px, min(7.7cqi, 12cqh, calc(150cqi / var(--w)), var(--tek)));
+  }
+}
+/* Dikey ekran: yazı öbeğinin ortası yüksekliğin %45'inde, resim onun üstünde; duyuru ve karekod ortada alt alta */
+@container (orientation: portrait) {
+  .d-sahne {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+  }
+  .d-obek {
+    position: absolute;
+    top: 45cqh;
+    right: var(--d-pay);
+    left: var(--d-pay);
+    transform: translateY(-50%);
+  }
+  .d-resim {
+    position: absolute;
+    bottom: 100%;
+    margin-bottom: calc(var(--d-adim) * 2);
+  }
+  .d-selam {
+    margin-top: 0;
+    font-size: max(28px, min(5.8cqi, calc(290cqi / var(--n))));
+  }
+  .d-ad {
+    font-size: max(28px, min(12.4cqi, calc(150cqi / var(--w)), calc(400cqi / (var(--n) + 6))));
+  }
+  .d-resim + .d-ad {
+    margin-top: 0;
+  }
+  .d-alt {
+    font-size: max(18px, 3cqi);
+  }
+  .d-dip {
+    grid-template: 'duyuru' auto 'kart' auto 'imza' var(--d-serit) / minmax(0, 1fr);
+    row-gap: 14px;
+  }
+  .d-duyuru {
+    min-height: 0;
+    justify-self: center;
+    font-size: clamp(16px, 2.5cqi, 24px);
+    text-align: center;
+  }
+  .d-kart {
+    justify-self: center;
+  }
+}

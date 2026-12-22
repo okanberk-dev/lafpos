@@ -3,7 +3,7 @@ import { SUBE_YOK_METNI, subeAdiOf } from '@shared/sube';
 import { db, schema, tx } from '../db/client';
 import { Effects } from './effects';
 import { conflict } from './http';
-import { getSettings, getSyncState, setSyncState, updateSettings } from './settings';
+import { getSettings, getSyncState, panelinSubeAdi, setSyncState, updateSettings } from './settings';
 
 /**
  * Kasanın şubesi (docs/03-ENTEGRASYON.md §4c "Çok şubeli kasa"). Yeni kurulum şubesiz açılır: şubeyi ladmin'in kurulum
@@ -39,9 +39,7 @@ export function subeGerekli(): string {
 export function subeAdi(): string | null {
   const id = kasaSubesi();
   if (!id) return null;
-  // kurulum-kodu.ts'in kaydı (döngüsel içe aktarma olmasın diye anahtardan okunur)
-  const kurulum = getSyncState<{ sube?: { id?: string; ad?: string } | null }>('kurulum.sube')?.sube;
-  return kurulum?.id === id && kurulum.ad ? kurulum.ad : subeAdiOf(id);
+  return panelinSubeAdi(id) ?? subeAdiOf(id);
 }
 
 /**

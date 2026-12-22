@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNotNull, notInArray, or, sql } from 'drizzle-orm';
 import { menuKipiOku, type MenuKipi } from '@shared/panel-menu';
+import { ilkKarsilama } from '@shared/musteri-ekrani';
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
-import { kapiAcik, PROFIL_KAPI_ANAHTARLARI, PROFIL_ROLLERI } from '@shared/profil-ekranlari';
+import { kapiAcik, PROFIL_ROLLERI, profilKafedenFarkli } from '@shared/profil-ekranlari';
 import type { PublicSettings } from '@shared/types';
 import { vergiOranlari } from '@shared/vergi';
 import { type DB, db, schema, tx, type Tx } from '../db/client';
@@ -9,7 +10,7 @@ import { DEMO_USERS, ORNEK_HESAP_EN, salonMasalari, TOHUM_KEY, TOHUM_ODEME_TURLE
 import { Effects } from '../lib/effects';
 import { ulid } from '../lib/ids';
 import { kasaProfili } from '../lib/profil';
-import { getSettings, getSyncState, PUBLIC_DEFAULTS, setSyncState, updateSettings } from '../lib/settings';
+import { getLocalSettings, getSettings, getSyncState, panelKimligi, PUBLIC_DEFAULTS, setSyncState, updateSettings } from '../lib/settings';
 import { notify } from './bildirim';
 import { kurulumdaPaneleAl } from './panel-menu';
 
@@ -83,9 +84,7 @@ export interface SitesizDurum {
 }
 
 /** Profil varsayılan dışı mı (mağaza ya da Türkiye dışı): kurulum temizliği ön ayarla yapılır (KP-12) */
-export function profilOnAyariGerekir(p: SubeProfili): boolean {
-  return PROFIL_KAPI_ANAHTARLARI.some((k) => !kapiAcik(k, p));
-}
+export const profilOnAyariGerekir = (p: SubeProfili): boolean => profilKafedenFarkli(p);
 
 /**
  * Mağaza ve yurt dışı kurulumunun ödeme türleri: şubenin diliyle Nakit ve Kart; Kenya'da M-Pesa (mobil para, Z'de Diğer).
@@ -121,8 +120,8 @@ export function onAyarMetinleri(p: SubeProfili): OnAyarMetinleri | null {
     odenmezReasons: ['Staff use', "Owner's account", 'Customer complaint', 'Test sale'],
     zayiReasons: ['Broken', 'Damaged packaging', 'Faulty item', 'Returned by customer'],
     sizeLabels: { M: 'Medium', L: 'Large' },
-    // Alt yazı L'Affogato'nun tescilli sloganıdır: mağazada boş (M-K3)
-    customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, welcomeTitle: 'Welcome', welcomeSubtitle: '', thanksTitle: 'Thank you for shopping with us', qrLabel: 'Scan with your phone' },
+    // Alt yazı L'Affogato'nun tescilli sloganıdır: mağazada boş (M-K3). Yönetim'deki "AsilPOS karşılamasına dön" de bunları yazar
+    customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, ...ilkKarsilama(p), qrLabel: 'Scan with your phone' },
   };
 }
 
@@ -144,11 +143,13 @@ function engel(tohum: TohumKaydi | null): string | null {
 
 /**
  * Varsayılanında duran fiş ve işletme alanları: fiş altındaki site adresi ve köşkün adresi kalkar; işletme adı ve fiş
- * başlığı yalnız panel işletmenin adını verdiyse (`isletme`) değişir, yoksa marka (L'Affogato franchise'ı) kalır. Dili
+ * başlığı yalnız panel işletmenin adını verdiyse (`isletme`) yazılır; yoksa kayıt değişmez: franchise kafede marka kalır,
+ * mağaza adını okurken şubesinden alır (server/lib/settings.ts `adsizMagazaAyarlari`). Dili
  * İngilizce mağazada fiş altı ve öbür hazır metinler İngilizce (`onAyarMetinleri`); kasada değiştirilmiş metne dokunulmaz
  */
 function adlariYaz(t: Parameters<typeof updateSettings>[1], isletme: string | undefined, profil: SubeProfili) {
-  const s = getSettings();
+  // Kayıtlı değerler (mağazada okunan ad ve fiş alanları türetilmiş olabilir), üstünde panelin kimliği
+  const s = { ...getLocalSettings(), ...panelKimligi() };
   const patch: Partial<PublicSettings> = {};
   if (isletme && s.businessName === PUBLIC_DEFAULTS.businessName) patch.businessName = isletme;
   if (s.businessAddress === PUBLIC_DEFAULTS.businessAddress) patch.businessAddress = '';

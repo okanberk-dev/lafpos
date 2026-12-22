@@ -4,8 +4,9 @@ import { PLATFORM_DEFAULTS, type PlatformId, type PlatformSettings } from '@shar
 import { DEFAULT_SERVICE_MODE } from '@shared/service-mode';
 import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi, ogeVarsayilani } from '@shared/kasa-bilgisayari';
 import type { PublicSettings } from '@shared/types';
-import { fisDili } from '@shared/profil';
-import { ekAcik, profilAyarlari, type ProfilEkAnahtari } from '@shared/profil-ekranlari';
+import { gorunenAltYazi, KAFE_SLOGANI } from '@shared/musteri-ekrani';
+import { fisDili, type SubeProfili } from '@shared/profil';
+import { ekAcik, profilAyarlari, type ProfilEkAnahtari, profilKafedenFarkli } from '@shared/profil-ekranlari';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { Effects } from './effects';
 import { kasaProfili } from './profil';
@@ -73,7 +74,7 @@ export const PUBLIC_DEFAULTS: PublicSettings = {
   customerDisplay: {
     theme: 'porselen',
     welcomeTitle: 'Hoş geldiniz',
-    welcomeSubtitle: 'Drink it. Eat the cup.',
+    welcomeSubtitle: KAFE_SLOGANI,
     thanksTitle: 'Teşekkürler, afiyet olsun',
     messages: [],
     qrUrl: '',
@@ -272,18 +273,60 @@ export function getLocalSettings(): AllSettings {
   return merged as unknown as AllSettings;
 }
 
+/** Şubenin panelden gelen kurulum kaydı (server/sync/kurulum-kodu.ts yazar): `{ sube: { id, ad } }` */
+export const KURULUM_SUBE_KEY = 'kurulum.sube';
+
+/** Panelin şubeye verdiği ad: kurulum kaydı bu şubeninse; yoksa null (kimlikten ad türetilmez) */
+export function panelinSubeAdi(id: string | null | undefined): string | null {
+  if (!id) return null;
+  const kurulum = getSyncState<{ sube?: { id?: string; ad?: string } | null }>(KURULUM_SUBE_KEY)?.sube;
+  return kurulum?.id === id && kurulum.ad?.trim() ? kurulum.ad.trim() : null;
+}
+
+/** Kafenin site adresi yazan fiş altı varsayılanının adressiz hâli, fişin dilinde */
+const FIS_ALTI: Record<'tr' | 'en', string> = { tr: 'Bizi tercih ettiğiniz için teşekkürler', en: 'Thank you for shopping with us' };
+
+/**
+ * Kendi adı olmayan mağaza L'Affogato adını taşımaz (0.97.0). Varsayılan ayarlar ilk kafenindir; profili varsayılan
+ * olmayan şubede (mağaza ya da Türkiye dışı; siteye hiç bağlanmaz) yazılmamış ya da tam olarak eski varsayılanda duran
+ * alanlar okurken türetilir: işletme adı şubenin adı (yoksa boş), fiş üstü işletmenin adı, fiş altı adressiz teşekkür;
+ * müşteri ekranında kafenin sloganı düşer, dili Türkçe olmayan şubede Türkçe başlıklar sözlüğe bırakılır (boş). Kayda
+ * yazılmaz: şubenin adı değişince izler. Öncelik: panel › kasada yazılan › şube adı › boş. Profili varsayılan olan kasada
+ * (siteye bağlı kafeler ve franchise) boş döner, hiçbir değer değişmez
+ */
+export function adsizMagazaAyarlari(local: AllSettings, kimlik: PanelKimligi, profil: SubeProfili): Partial<AllSettings> {
+  if (!profilKafedenFarkli(profil)) return {};
+  const out: Partial<AllSettings> = {};
+  const varsayilanda = (k: KimlikAyari) => kimlik[k] === undefined && local[k] === PUBLIC_DEFAULTS[k];
+  if (varsayilanda('businessName') || (kimlik.businessName === undefined && !local.businessName.trim())) out.businessName = panelinSubeAdi(local.branchId) ?? '';
+  if (varsayilanda('receiptHeader')) out.receiptHeader = kimlik.businessName ?? out.businessName ?? local.businessName;
+  if (varsayilanda('receiptFooter')) out.receiptFooter = FIS_ALTI[fisDili(profil) === 'tr' ? 'tr' : 'en'];
+  const ekran = { ...local.customerDisplay };
+  const ilk = PUBLIC_DEFAULTS.customerDisplay;
+  ekran.welcomeSubtitle = gorunenAltYazi(ekran.welcomeSubtitle, false);
+  if (fisDili(profil) !== 'tr') for (const k of ['welcomeTitle', 'thanksTitle', 'qrLabel'] as const) if (ekran[k] === ilk[k]) ekran[k] = '';
+  if (JSON.stringify(ekran) !== JSON.stringify(local.customerDisplay)) out.customerDisplay = ekran;
+  return out;
+}
+
+/** Kasanın bugünkü türetilen ayarları (yukarıda): Yönetim › Ayarlar "şube adından" der, kayıt bunları yazmaz */
+export const turetilenAyarlar = (): Partial<AllSettings> => adsizMagazaAyarlari(getLocalSettings(), panelKimligi(), kasaProfili());
+
 /**
  * Geçerli ayarlar: kasanın kayıtlı ayarları, üstünde panelden gelen kimlik, en üstte şube profilinin kapıları (KP-12;
  * shared/profil-ekranlari.ts `PROFIL_AYARLARI`): mağaza şubesinde servis modu self servis, bar ekranı, bahşiş ve servis
  * ücreti kapalı; Türkiye dışında yazarkasa ve site eşitlemesi kapalı. Kayıtlı değer değişmez (yazım yalnız gönderilen
- * anahtarları yazar). Profil varsayılansa (bugünkü her kasa) kapılar hiçbir alanı değiştirmez
+ * anahtarları yazar). Kendi adı olmayan mağazanın adı da burada türetilir (`adsizMagazaAyarlari`). Profil varsayılansa
+ * (bugünkü her kafe) kapılar hiçbir alanı değiştirmez
  */
 export function getSettings(): AllSettings {
   if (cache) return cache;
   // Önce yerel ayarlar önbelleğe: kimliğin koşulu (bağlantı kurulu mu) şubeyi ayardan okur, o okuma yerel değeri görür
   const local = getLocalSettings();
   cache = local;
-  cache = profilAyarlari({ ...local, ...panelKimligi() }, kasaProfili());
+  const kimlik = panelKimligi();
+  const profil = kasaProfili();
+  cache = profilAyarlari({ ...local, ...adsizMagazaAyarlari(local, kimlik, profil), ...kimlik }, profil);
   return cache;
 }
 
@@ -368,6 +411,8 @@ export function setSyncState(key: string, value: unknown) {
     .values({ key, value, updatedAt: now })
     .onConflictDoUpdate({ target: schema.syncState.key, set: { value, updatedAt: now } })
     .run();
+  // Adını şubeden alan mağaza (`adsizMagazaAyarlari`) yeni adı hemen görür
+  if (key === KURULUM_SUBE_KEY) cache = null;
 }
 
 /**
@@ -447,7 +492,8 @@ export function upgradeStoredSettings() {
   // Mağaza siteye bağlanmaz (M-K3): müşteri ekranının alt yazısı L'Affogato'nun sloganı olan varsayılanda duruyorsa bir kez
   // boşalır; kasada değiştirilmiş metne dokunulmaz, sonradan yazılan da kalır. Kafede hiçbir şey okunmaz ve yazılmaz
   if (!done.has('magaza-slogani') && kasaProfili().isTuru === 'perakende') {
-    const ekran = getSettings().customerDisplay;
+    // Kayıtlı değer: okunan ayarda slogan zaten görünmez (`adsizMagazaAyarlari`)
+    const ekran = getLocalSettings().customerDisplay;
     const slogan = PUBLIC_DEFAULTS.customerDisplay.welcomeSubtitle;
     const fx = new Effects();
     tx((t) => {

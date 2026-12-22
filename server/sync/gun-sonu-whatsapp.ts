@@ -43,11 +43,13 @@ export function gunSonuWhatsapp(dayId: string): string {
   const userId = day?.closedBy ?? day?.openedBy ?? null;
   const by = userId ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, userId)).get()?.name : null;
   const sube = subeAdi();
+  const isletme = basliktakiIsletme(getSettings().businessName, sube);
   const dil = fisDili(kasaProfili());
   const girdi = kasaRaporuGirdisi(payload, {
-    isletme: basliktakiIsletme(getSettings().businessName, sube),
+    isletme,
     by: by?.trim() || 'AsilPOS',
-    branchName: sube,
+    // Adını şubesinden alan mağazada aynı ad iki kez yazılmaz
+    branchName: isletme === sube ? null : sube,
     onceki: day ? oncekiGun(day.zNo) : null,
     sonraki: day ? sonrakiGun(day.zNo) : null,
     ...(dil === 'tr' ? {} : { dil, odemeler: day?.summary?.payments.map((p) => ({ ad: p.name, tutar: p.amount / 100 })) ?? null }),
