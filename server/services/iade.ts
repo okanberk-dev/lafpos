@@ -15,6 +15,7 @@ import { tl } from '@shared/money';
 import { iadeKdvDokumu, iadeSatirTutari, iadeYoluSiniri } from '@shared/order-calc';
 import { addDays } from '@shared/time';
 import type { IadeAramaSatiri, IadeAyarDTO, IadeBugunSatiri, IadeBelgesiDTO, IadeSiparisDTO, OncekiGunIadeleri } from '@shared/types';
+import { cesitliAd } from '@shared/urun-alanlari';
 import { vergiDokumuTopla } from '@shared/vergi';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, type AuthUser, need, needDirect, seesCashNumbers } from '../lib/auth';
@@ -200,7 +201,7 @@ function dokum(t: Tx | DB, o: OrderRow, od: DayRow, bugun: DayRow): Dokum {
       const r = once.get(i.id) ?? { qty: 0, amount: 0 };
       return {
         itemId: i.id,
-        name: i.optionsText ? `${i.name} (${i.optionsText})` : i.name,
+        name: iadeSatirAdi(i),
         productId: i.productId,
         qty: i.qty,
         unitPrice: i.unitPrice,
@@ -218,6 +219,13 @@ function dokum(t: Tx | DB, o: OrderRow, od: DayRow, bugun: DayRow): Dokum {
   };
   return { o, od, dto, items, methods };
 }
+
+/**
+ * İade satırının adı (iade ekranı, belgesi ve fişi, gün yükünün `iadeler` bloğu): seçeneği ve satışta dondurulan çeşidiyle
+ * ("Deneme Tabak · Mavi"); çeşitli ad panelin sınırında (160) kalır
+ */
+const iadeSatirAdi = (i: Pick<typeof schema.orderItems.$inferSelect, 'name' | 'optionsText' | 'nitelikOzeti'>): string =>
+  cesitliAd(i.optionsText ? `${i.name} (${i.optionsText})` : i.name, i.nitelikOzeti);
 
 /** İade ekranının fiş dökümü (önceki günün kapanmış fişi) */
 export function iadeSiparisi(t: Tx | DB, orderId: string): IadeSiparisDTO {
@@ -482,7 +490,7 @@ export function iadeYaz(t: Tx, actor: Actor, fx: Effects, input: IadeGirdisi): I
     .values({ id, no, orderId: o.id, orderDayId: od!.id, dayId: bugun.id, createdAt: now, userId: actor.user.id, approverId, reason: neden, note: not, buyerName, buyerPhone, total, late: dto.late, training: egitim, requestId: input.requestId || null })
     .run();
   t.insert(schema.returnItems)
-    .values(satirlar.map((s) => ({ id: ulid(now), returnId: id, orderItemId: s.item.id, productId: s.item.productId, name: s.item.optionsText ? `${s.item.name} (${s.item.optionsText})` : s.item.name, qty: s.qty, amount: s.amount, kdvRate: s.item.kdvRate, taxCode: s.item.taxCode, restock: s.restock })))
+    .values(satirlar.map((s) => ({ id: ulid(now), returnId: id, orderItemId: s.item.id, productId: s.item.productId, name: iadeSatirAdi(s.item), qty: s.qty, amount: s.amount, kdvRate: s.item.kdvRate, taxCode: s.item.taxCode, restock: s.restock })))
     .run();
   t.insert(schema.returnPayments)
     .values(yazilacak.map((y) => ({ id: ulid(now), returnId: id, methodId: y.way.methodId, methodName: y.method?.name ?? y.way.name, zField: y.method?.zField ?? y.way.zField, kind: y.method?.kind ?? y.way.kind, amount: y.amount, reference: y.reference })))
@@ -508,7 +516,7 @@ export function iadeYaz(t: Tx, actor: Actor, fx: Effects, input: IadeGirdisi): I
       reason: neden,
       late: dto.late,
       training: egitim,
-      lines: satirlar.map((s) => ({ name: s.item.name, qty: s.qty, amount: s.amount, restock: s.restock })),
+      lines: satirlar.map((s) => ({ name: cesitliAd(s.item.name, s.item.nitelikOzeti), qty: s.qty, amount: s.amount, restock: s.restock })),
       payments: yazilacak.map((y) => ({ name: y.method?.name ?? y.way.name, amount: y.amount })),
     },
   });

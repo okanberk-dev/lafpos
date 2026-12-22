@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { MiddlewareHandler } from 'hono';
 import { ekAcik, kapiAcik, PROFIL_KAPALI, type ProfilEkAnahtari, profilEkKapaliMetni, profilEkOzelligiKapali, PROFIL_ODEME_CINSLERI, PROFIL_ROLLERI, yetkiAcik, type ProfilKapiAnahtari, profilKapaliMetni, ucKapisi } from '@shared/profil-ekranlari';
 import type { Permission, Role } from '@shared/permissions';
-import type { SubeProfili } from '@shared/profil';
+import { fisDili, type SubeProfili } from '@shared/profil';
 import { type DB, db, schema, type Tx } from '../db/client';
 import { HttpError } from './http';
 import { kasaProfili } from './profil';
@@ -30,6 +30,15 @@ export const kasadaAcik = (kapi: ProfilKapiAnahtari, t: Tx | DB = db): boolean =
 
 /** Mağazaya özel ek (KP-13; `PROFIL_EKLERI`) bu kasada açık mı: kafede (profil yok ya da varsayılan) hiçbir zaman */
 export const kasadaEkAcik = (ek: ProfilEkAnahtari, t: Tx | DB = db): boolean => ekAcik(ek, kasaProfili(t));
+
+/**
+ * Satılan ürünün çeşidi (renk, beden) satırda ayrı yazılır mı: mağaza ürün eki açık ve fiş dili Türkçe olmayan mağaza
+ * (iade kodunun kuralı, server/services/fis-kodu.ts). Kafede ve Türkçe mağazada fiş ve gün yükü bayt bayt aynı kalır
+ */
+export const cesitSatirda = (t: Tx | DB = db): boolean => {
+  const p = kasaProfili(t);
+  return ekAcik('magazaUrun', p) && fisDili(p) !== 'tr';
+};
 
 /**
  * Kapalı ekin hatası (403 `profil_kapali`, `ek` ile). Mağazada ekin özelliği kapalıysa (stok ya da iade) ayrıca `kural`

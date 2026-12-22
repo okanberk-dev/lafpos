@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { errorMessage, get, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
+import { useT } from '@/lib/dil';
 import { printNow, TestReceipt } from '@/lib/print';
 import { toast } from '@/lib/toast';
 
@@ -34,6 +35,7 @@ export const isVirtualPrinter = (p: { name: string; driver: string | null; port:
  * sihirbazının Fiş adımı tamamlanır (bildirim düşerse fiş yine basılmıştır, sessiz geçilir)
  */
 export function useTestReceipt() {
+  const t = useT();
   const boot = useBoot();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -42,8 +44,8 @@ export function useTestReceipt() {
     setBusy(true);
     try {
       const how = await printNow(<TestReceipt boot={boot} printer={printer} />);
-      if (how === 'direct') toast.ok('Deneme fişi yazıcıya doğrudan gönderildi');
-      else if (boot.settings.receiptDirect) toast.warn('Yazıcıya doğrudan ulaşılamadı; fiş tarayıcıdan basıldı. Yazıcının ağ adresini ve açık olduğunu kontrol edin');
+      if (how === 'direct') toast.ok(t('ayarlar.yazici.denemeGitti'));
+      else if (boot.settings.receiptDirect) toast.warn(t('ayarlar.yazici.denemeTarayici'));
       void post('/admin/yazici/deneme', { how })
         .then(() => qc.invalidateQueries({ queryKey: ['admin', 'kurulum'] }))
         .catch(() => undefined);

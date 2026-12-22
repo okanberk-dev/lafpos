@@ -96,6 +96,13 @@ export const tr = {
   'ui.guc.2': 'Orta',
   'ui.guc.3': 'İyi',
   'ui.guc.4': 'Güçlü',
+  // Kaydedilmemiş değişiklik penceresi (src/lib/unsavedGuard.ts) ve çizilemeyen karekod (src/components/QrCode.tsx)
+  'ui.kaydedilmemis.baslik': 'Kaydedilmemiş değişiklikler var',
+  'ui.kaydedilmemis.metin': 'Sayfadan çıkarsanız değişiklikler kaybolur',
+  'ui.kaydedilmemis.cik': 'Kaydetmeden çık',
+  'ui.kaydedilmemis.kal': 'Sayfada kal',
+  'ui.karekod.cizilemedi': '{ad} çizilemedi',
+  'ui.karekod.uzun': 'Karekod çizilemedi: adres çok uzun',
 
   // Yetkili onayı penceresi (src/lib/approval.tsx). Üstteki ileti sunucunun cümlesidir (Türkçede aynen; başka dilde
   // "hata.approval_required" ve yanlış PIN'de "hata.approval_invalid" gibi koddan çevrilir)
@@ -2729,6 +2736,8 @@ export const tr = {
   'ayarlar.yazici.otomatikSec': 'Kendiliğinden seçilsin',
   'ayarlar.yazici.dogrudanNot': 'Doğrudan basmada fiş hangi cihazdan istenirse istensin bu yazıcıdan çıkar; yazıcıya ulaşılamazsa o cihazın yazdırma penceresi açılır',
   'ayarlar.yazici.denemeNot': 'Deneme fişini kasa bilgisayarında basın: telefonda ya da tablette basılırsa o cihazın yazdırma penceresi açılır',
+  'ayarlar.yazici.denemeGitti': 'Deneme fişi yazıcıya doğrudan gönderildi',
+  'ayarlar.yazici.denemeTarayici': 'Yazıcıya doğrudan ulaşılamadı; fiş tarayıcıdan basıldı. Yazıcının ağ adresini ve açık olduğunu kontrol edin',
   'ayarlar.yazici.dogrudanAcildi': 'Fişler doğrudan yazıcıya gidecek',
   'ayarlar.yazici.dogrudanKapandi': 'Fişler tarayıcının yazdırmasıyla basılacak',
   'ayarlar.yazici.dogrudan': 'Fişi doğrudan yazıcıya gönder (yazdırma penceresi açılmaz)',
@@ -2835,6 +2844,8 @@ export const tr = {
   'ayarlar.deneme.kurulumMasa': 'menü, personel, masalar, ayarlar',
   'ayarlar.deneme.kurulum': 'menü, personel, ayarlar',
   'ayarlar.deneme.sayac': 'Şu ana kadar: {adisyon} adisyon, {odeme} ödeme, {gun} gün',
+  // Masası olmayan mağazada: Türkçesi aynı, İngilizcesi "bills" yerine "sales"
+  'ayarlar.deneme.sayacMagaza': 'Şu ana kadar: {adisyon} adisyon, {odeme} ödeme, {gun} gün',
   'ayarlar.deneme.gunAcik': 'Açık bir gün var',
   'ayarlar.deneme.gunAcikNot': 'Önce Kasa’dan gün sonunu alın, sonra denemeyi bitirin',
   'ayarlar.deneme.gecisGunAcikNot': 'Önce Kasa’dan gün sonunu alın, sonra geçişi tamamlayın',
@@ -3118,8 +3129,11 @@ export const tr = {
   'deneme.ornekPinKapanir': 'Örnek PIN’iyle duran hesaplar kapatılır: {kisiler}. Personel’den yeni PIN verip açabilirsiniz',
   'deneme.silinecekKayitlar': 'Silinecek deneme kayıtları',
   'deneme.sil.adisyonlar': 'Adisyonlar ve satırları ({adisyon}), ödemeler ({odeme}), yazarkasa fişleri ({fis})',
+  // Yazarkasası olmayan şubede (Türkiye dışı): fiş ve paket platformu sayılmaz
+  'deneme.sil.adisyonlarYalin': 'Adisyonlar ve satırları ({adisyon}), ödemeler ({odeme})',
   'deneme.sil.gunler': 'İş günleri ve Z raporları ({gun}), kasa hareketleri ({hareket}) ve vardiya sayımları',
   'deneme.sil.rezervasyonlar': 'Rezervasyonlar ({rezervasyon}), paket platformu siparişleri ({platform})',
+  'deneme.sil.rezervasyonYalin': 'Rezervasyonlar ({rezervasyon})',
   'deneme.sil.musteriler': 'Müşteriler ve açık hesapları ({sayi})',
   'deneme.sil.denetim': 'Denetim kaydı ({sayi}); yerine bu işlemin kaydı yazılır',
   'deneme.ayrica': 'Ayrıca',

@@ -188,6 +188,12 @@ describe('profili varsayılan kasada ödeme, ödeme türleri ve gün sonu deği�
     for (const ad of tablolar) {
       const satirlar = db.all<Record<string, unknown>>(sql.raw(`SELECT * FROM "${ad}" ORDER BY rowid`));
       if (!satirlar.length) continue;
+      // Dosyadan sonra eklenen mağaza sütunu (çeşit satırları): kafede hep boş, dökümden çıkar; dosya yeniden üretilmez
+      if (ad === 'order_items')
+        for (const s of satirlar) {
+          expect(s.nitelik_ozeti).toBeNull();
+          delete s.nitelik_ozeti;
+        }
       veritabani[ad] = satirlar.map((s) => {
         if (ad === 'users') return { ...s, pin_hash: 'PIN' };
         if (ad !== 'payments' && ad !== 'payment_methods') return s;

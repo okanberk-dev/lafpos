@@ -16,6 +16,7 @@ import { iadeNo } from '@shared/iade';
 import { recipientShown } from '@shared/teslim';
 import { fisDili, type SubeProfili } from '@shared/profil';
 import { kapiAcik } from '@shared/profil-ekranlari';
+import { cesitliAd } from '@shared/urun-alanlari';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 import { get, post } from './api';
@@ -502,7 +503,7 @@ export function BillReceipt({
           <div key={i.id} className="rc-item">
             <span className="rc-qty">{i.qty}x</span>
             <span className="rc-item-name">
-              {i.name}
+              {cesitliAd(i.name, i.nitelikOzeti)}
               {i.size !== 'TEK' ? ` ${sizeLabel(i.size)}` : ''}
             </span>
             <span className="rc-r">{i.complimentary ? ciroDisiEtiketi(dil, i.compKind) : tlPlain(lineGross(i))}</span>
@@ -649,7 +650,7 @@ export function StoreCopyReceipt({
             <div key={i.id} className="rc-item">
               <span className="rc-qty">{i.qty}x</span>
               <span className="rc-item-name">
-                {i.name}
+                {cesitliAd(i.name, i.nitelikOzeti)}
                 {i.size && i.size !== 'TEK' ? ` ${boot.settings.sizeLabels?.[i.size as 'M' | 'L'] ?? i.size}` : ''}
               </span>
               <span className="rc-r">{i.complimentary ? ciroDisiEtiketi(dil, i.compKind) : tlPlain(lineGross(i))}</span>

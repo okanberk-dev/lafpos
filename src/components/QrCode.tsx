@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { encode } from 'uqr';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/dil';
 
 /**
  * Karekod: beyaz zeminde espresso modüller (okuyucular ters renkte zorlanır), kenarda dört modül sessiz alan (ISO
@@ -8,6 +9,7 @@ import { cn } from '@/lib/cn';
  * çizilemediğini söyleyen kesikli kutu.
  */
 export function QrCode({ value, label, className }: { value: string; label: string; className?: string }) {
+  const t = useT();
   const { d, n } = useMemo(() => {
     let qr: ReturnType<typeof encode>;
     try {
@@ -26,8 +28,8 @@ export function QrCode({ value, label, className }: { value: string; label: stri
   }, [value]);
   if (!d) {
     return (
-      <div role="img" aria-label={`${label} çizilemedi`} className={cn('grid shrink-0 place-items-center rounded-lg border border-dashed border-[var(--admin-border-field)] p-3 text-center text-xs text-muted', className ?? 'size-40')}>
-        Karekod çizilemedi: adres çok uzun
+      <div role="img" aria-label={t('ui.karekod.cizilemedi', { ad: label })} className={cn('grid shrink-0 place-items-center rounded-lg border border-dashed border-[var(--admin-border-field)] p-3 text-center text-xs text-muted', className ?? 'size-40')}>
+        {t('ui.karekod.uzun')}
       </div>
     );
   }

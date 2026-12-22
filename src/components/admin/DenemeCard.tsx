@@ -14,11 +14,12 @@ import { Notice } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { type Dil, type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
+import { silinecekSatirlari } from '@/lib/deneme-silinecek';
+import { sayi } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 import { Badge, Card } from './ui';
 
-const n = (v: number) => v.toLocaleString('tr-TR');
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6);
 const dayMonth = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
 const dayMonthEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
@@ -26,7 +27,7 @@ const fmtDay = (date: string, dil: Dil) => (dil === 'en' ? dayMonthEn : dayMonth
 type Ceviri = (k: DilAnahtari, d?: Record<string, string | number>) => string;
 /** "3 gün (14 Kasım – 16 Kasım)"; İngilizcede "3 days (14 November – 16 November)" (KS34) */
 const rangeText = (r: DayRangeDTO, t: Ceviri, dil: Dil) =>
-  t(r.days === 1 ? 'deneme.gunSayisiBir' : 'deneme.gunSayisi', { sayi: n(r.days) }) + (r.from && r.to ? (r.from === r.to ? ` (${fmtDay(r.from, dil)})` : ` (${fmtDay(r.from, dil)} – ${fmtDay(r.to, dil)})`) : '');
+  t(r.days === 1 ? 'deneme.gunSayisiBir' : 'deneme.gunSayisi', { sayi: sayi(r.days, dil) }) + (r.from && r.to ? (r.from === r.to ? ` (${fmtDay(r.from, dil)})` : ` (${fmtDay(r.from, dil)} – ${fmtDay(r.to, dil)})`) : '');
 /** İlk personelin rolü ("Patron", "Müdür", "Barista"; shared/acilis.ts ILK_PERSONEL_ETIKETI) sözlükten */
 const rolAdi = (t: Ceviri, rol: IlkPersonelRolu) => t(`deneme.rol.${rol}`);
 
@@ -39,6 +40,8 @@ const rolAdi = (t: Ceviri, rol: IlkPersonelRolu) => t(`deneme.rol.${rol}`);
  */
 export function DenemeCard() {
   const t = useT();
+  const dil = useDilDegeri();
+  const n = (v: number) => sayi(v, dil);
   const status = useQuery({ queryKey: ['admin', 'deneme'], queryFn: () => get<DenemeStatusDTO>('/admin/deneme') });
   const [open, setOpen] = useState(false);
   // İlk personelin sonucu pencerede (kim yeni PIN'iyle girer, kim atlandı): gerçek kullanım başlayınca kart kalkar ama
@@ -79,7 +82,7 @@ export function DenemeCard() {
               })}
             </p>
             <p className="tabular text-[13px] text-muted">
-              {parcala(t('ayarlar.deneme.sayac'), { adisyon: n(c.orders), odeme: n(c.payments), gun: n(c.days) })}
+              {parcala(t(kapiAcik('masa', profil) ? 'ayarlar.deneme.sayac' : 'ayarlar.deneme.sayacMagaza'), { adisyon: n(c.orders), odeme: n(c.payments), gun: n(c.days) })}
             </p>
             {d.dayOpen && (
               <Notice tone="warn" title={t('ayarlar.deneme.gunAcik')}>
@@ -257,6 +260,7 @@ function PinAdimi({
   const t = useT();
   const dil = useDilDegeri();
   const qc = useQueryClient();
+  const n = (v: number) => sayi(v, dil);
   // Mağaza ve yurt dışı şubede masa planı, istasyon ve QR yok (KP-12): kalacaklar listesi onları saymaz
   const profil = useProfil();
   const [pin, setPin] = useState('');
@@ -411,11 +415,9 @@ function PinAdimi({
         <section>
           <h3 className="font-semibold">{t('deneme.silinecekKayitlar')}</h3>
           <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
-            <li>{t('deneme.sil.adisyonlar', { adisyon: n(c.orders), odeme: n(c.payments), fis: n(c.fiscalReceipts) })}</li>
-            <li>{t('deneme.sil.gunler', { gun: n(c.days), hareket: n(c.cashMovements) })}</li>
-            <li>{t('deneme.sil.rezervasyonlar', { rezervasyon: n(c.reservations), platform: n(c.platformOrders) })}</li>
-            <li>{t('deneme.sil.musteriler', { sayi: n(c.customers) })}</li>
-            <li>{t('deneme.sil.denetim', { sayi: n(c.audit) })}</li>
+            {silinecekSatirlari(c, profil, dil).map((x) => (
+              <li key={x.anahtar}>{t(x.anahtar, x.degerler)}</li>
+            ))}
           </ul>
         </section>
         <section>

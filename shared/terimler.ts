@@ -150,14 +150,105 @@ export const TERIMLER = {
 export type TerimAdi = keyof typeof TERIMLER;
 
 /**
+ * Terimlerin İngilizcesi: ekranın dili İngilizceyken balonda ve çocuksuz `<Terim>`'de bu görünür (`terimTanimi(ad, dil)`).
+ * Türkçe satırlardan ayrı durur ki panelle aynı olanlar (`PANELLE_AYNI`) harfi harfine kalsın; aynı yazım kuralı geçerlidir
+ */
+export const TERIMLER_EN: Record<TerimAdi, Pick<TerimTanimi, 'ad' | 'aciklama'>> = {
+  'geçiş dönemi': {
+    ad: 'Transition period',
+    aciklama:
+      'The in-between period while the menu moves from the website to the admin panel. The till takes both the products on the website and the new ones you add in the panel; nothing is lost and you can go back whenever you like.',
+  },
+  'geçiş raporu': {
+    ad: 'Transition report',
+    aciklama: 'A trial comparison the till makes to answer “what would happen if we moved to the panel now?”. It changes nothing; it only shows whether the products in the panel and on the till match.',
+  },
+  engel: {
+    ad: 'Blocker',
+    aciklama: 'A problem that stops the menu from moving fully to the panel, such as the same product existing in two records. The move can’t go ahead until it is solved.',
+  },
+  eşleşen: {
+    ad: 'Matched',
+    aciklama: 'A product on the website that is matched to its record in the panel. If the price, size and VAT are also the same, nothing happens to it in the move.',
+  },
+  'alan farkı': {
+    ad: 'Field difference',
+    aciklama: 'A detail of a matched product that differs between the panel and the till. A different price, size (L) or VAT stops the move; a different name or category is only a warning.',
+  },
+  çakışan: {
+    ad: 'Conflicting',
+    aciklama: 'The same website product found in two places (two items in the panel or two products on the till). It counts as a blocker because the move would link it twice.',
+  },
+  'eski site ürünü': {
+    ad: 'Old website product',
+    aciklama: 'An old website product that is switched off on the till and isn’t on the panel’s list. It isn’t linked to the panel and counts as removed from the menu; its past sales stay.',
+  },
+  'yerel ürün': {
+    ad: 'Local product',
+    aciklama: 'A product added by hand on the till, with no match on the website or in the panel. It stays as it is in the move.',
+  },
+  'kör sayım': {
+    ad: 'Blind count',
+    aciklama:
+      'The cashier counts the cash in the drawer and locks the count before seeing how much there should be; the difference shows only after the count is locked. This way the count can’t be adjusted to match the figure.',
+  },
+  'kör kasa': {
+    ad: 'Blind cash',
+    aciklama: 'Cash figures are hidden for your role: you count the drawer without seeing the expected amount or the difference. The difference shows on the manager’s screen and in the end-of-day report.',
+  },
+  devir: {
+    ad: 'Carry-over',
+    aciklama: 'The closing cash of one day becoming the opening cash of the next. If the opening cash doesn’t match it, unrecorded cash may have gone in or out in between.',
+  },
+  'vardiya devri': {
+    ad: 'Shift handover',
+    aciklama: 'When the cashier changes during the day, the cash in the drawer is counted and left to the new cashier. The count and any difference are recorded.',
+  },
+  'z raporu': {
+    ad: 'Z report',
+    aciklama: 'The closing report at the end of the day, with sales, payment methods, VAT and the cash count. It is separate from any fiscal report printed by a cash register.',
+  },
+  'z no': {
+    ad: 'Z no',
+    aciklama: 'The running number of the end-of-day report; it isn’t a receipt number. It doesn’t change if the day is reopened and closed again.',
+  },
+  ÖKC: {
+    ad: 'Fiscal device',
+    aciklama: 'The cash register that records sales for tax and takes the payment. The training device is for practising until the real one is connected.',
+  },
+  anahtar: {
+    ad: 'Key',
+    aciklama: 'A secret code entered on both sides so that two systems recognise each other; don’t share it. If the keys on the two sides differ, they can’t connect.',
+  },
+  'komisyon kanalı': {
+    ad: 'Commission channel',
+    aciklama: 'The company a payment method belongs to, such as the card provider. The Asil admin panel works out the commission from it.',
+  },
+  'sürüm sabitleme': {
+    ad: 'Version pinning',
+    aciklama: 'Keeping the till on one version: a pinned till doesn’t update by itself when a newer version comes out. Normal updates resume once the pin is removed.',
+  },
+  'güncelleme kanalı': {
+    ad: 'Update channel',
+    aciklama: 'The place where new versions are published and tills get their updates. A version on the channel is installed while the day is closed.',
+  },
+  derleme: {
+    ad: 'Build',
+    aciklama: 'A version prepared for installation. Updates go by the build number, not the version number: the build with the higher number is the newer one.',
+  },
+};
+
+/**
  * Asil yönetim panelinin sözlüğüyle (lafmaliyet `src/lib/terimler.ts`) AYNI olan satırlar: metin panelinkiyle harfi
  * harfine eşittir (`tests/terimler.test.ts` panelin metninin kopyasıyla karşılaştırır).
  */
 export const PANELLE_AYNI = ['geçiş dönemi', 'geçiş raporu', 'engel', 'kör sayım', 'devir'] as const satisfies readonly TerimAdi[];
 
-/** Terimin tanımı; bilinmeyen kimlik null (ekran açıklamasız düz metin gösterir) */
-export function terimTanimi(ad: string): TerimTanimi | null {
-  return Object.hasOwn(TERIMLER, ad) ? TERIMLER[ad as TerimAdi] : null;
+/** Terimin ekranın dilindeki tanımı; bilinmeyen kimlik null (ekran açıklamasız düz metin gösterir) */
+export function terimTanimi(ad: string, dil: 'tr' | 'en' = 'tr'): TerimTanimi | null {
+  if (!Object.hasOwn(TERIMLER, ad)) return null;
+  const tanim = TERIMLER[ad as TerimAdi];
+  return dil === 'en' ? { ...tanim, ...TERIMLER_EN[ad as TerimAdi] } : tanim;
 }
 
 /** Bölüme göre sıralı liste (Yardım sayfasının "Terimler" bölümü) */

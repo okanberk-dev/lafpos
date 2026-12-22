@@ -27,7 +27,7 @@ import { type Actor, approverFor, can, need, needDirect, REMOTE_USER_ID } from '
 import type { Effects } from '../lib/effects';
 import { bad, conflict, HttpError, ileti, notFound, type SozluIleti, subeTarihi } from '../lib/http';
 import { ulid } from '../lib/ids';
-import { kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
+import { cesitSatirda, kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSettings } from '../lib/settings';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
@@ -51,6 +51,7 @@ import {
 } from './menu';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
 import { otherPosCode } from '@shared/odeme-fisi';
+import { niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
 
 type OrderRow = typeof schema.orders.$inferSelect;
 type ItemRow = typeof schema.orderItems.$inferSelect;
@@ -413,6 +414,7 @@ export function addItems(
   const stations = new Set<string>();
   const soldOut: string[] = [];
   const porsiyonSayilir = kasadaAcik('porsiyon', t);
+  const cesit = cesitSatirda(t);
 
   for (const line of lines) {
     const qty = Math.trunc(line.qty);
@@ -496,6 +498,8 @@ export function addItems(
         // Vergi kodu oranla birlikte satış anında dondurulur (KP-6b): ürünün kodu sonra değişse de kalem değişmez. Profilde
         // vergi bölümü yoksa (Türkiye) boş
         taxCode: etkinVergiKodu(p.kdvRate, p.taxCode) ?? null,
+        // Renk ve beden de dondurulur (fiş, iade, gün yükünün satır adı); yalnız çeşidi satırda ayıran mağazada
+        nitelikOzeti: cesit ? niteliklerOzeti(niteliklerOku(p.attributes)) : null,
         happyHour: happy,
         note: line.note?.trim().slice(0, 200) || null,
         stationId,

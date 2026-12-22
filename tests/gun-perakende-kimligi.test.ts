@@ -163,7 +163,7 @@ describe('kasa sunucusu: gün yükünde perakende kimliği ve iade bütçesi', (
     mod.db.update(mod.schema.businessDays).set({ date: '2026-08-01' }).where(eq(mod.schema.businessDays.id, gun)).run();
   });
 
-  it('mağaza kasası: panelden gelen mağaza ürününün satırında perakendeId; kasada açılmış üründe ve aynı adla birleşen satırda yok', async () => {
+  it('mağaza kasası: panelden gelen mağaza ürününün satırında perakendeId; kasada açılmış üründe yok; aynı adlılar ayrı satır', async () => {
     const { profilHaber } = await import('../server/sync/panel-profil');
     expect(['uygulandi', 'ayni']).toContain(profilHaber(MAGAZA_PROFILI));
     for (const [who, pin] of Object.entries(PINS)) await h.login(who, pin).catch(() => undefined);
@@ -173,7 +173,7 @@ describe('kasa sunucusu: gün yükünde perakende kimliği ve iade bütçesi', (
     const yastik = await urunEkle('Cotton Pillow', 52_600, 16);
     panelden(yastik, 'r2147483647');
     const paket = await urunEkle('Gift Wrap', 20_000, 16);
-    // Aynı POS adlı iki ürün (biri panelden, biri kasada açılmış): satır bölünmez, kimliksiz gider (kafenin `saleItemId` kuralı)
+    // Aynı POS adlı iki ürün (biri panelden, biri kasada açılmış): iki satır, panelinki kimliğiyle (tests/cesit-satirlari.test.ts)
     const kupaYerel = await urunEkle('Mug Blue', 50_000, 16);
     const kupaPanel = await urunEkle('Mug Blue', 50_000, 16);
     panelden(kupaPanel, 'r186');
@@ -186,8 +186,9 @@ describe('kasa sunucusu: gün yükünde perakende kimliği ve iade bütçesi', (
     expect(satir('COTTON PILLOW')).toMatchObject({ qty: 1, perakendeId: 2_147_483_647 });
     expect(satir('GIFT WRAP')).toMatchObject({ qty: 1 });
     expect(satir('GIFT WRAP')).not.toHaveProperty('perakendeId');
-    expect(satir('MUG BLUE')).toMatchObject({ qty: 2 });
+    expect(satir('MUG BLUE')).toMatchObject({ qty: 1 });
     expect(satir('MUG BLUE')).not.toHaveProperty('perakendeId');
+    expect(satir('MUG BLUE [r186]')).toMatchObject({ qty: 1, perakendeId: 186 });
     expect(g.lines.every((l) => !('saleItemId' in l))).toBe(true);
     // Panelin kuralı: günde bir ada bir satır
     expect(new Set(g.lines.map((l) => l.posName)).size).toBe(g.lines.length);
