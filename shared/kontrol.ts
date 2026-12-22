@@ -650,6 +650,23 @@ export interface UzaktanUye {
   ikiAdim?: boolean;
   /** İki adımlı girişin son sıfırlanışı: an ve kim (sahibin e-postası ya da `ortam`: Vercel'deki tek seferlik değer) */
   ikiAdimSifirlama?: { at: number; kim: string } | null;
+  /** Üyenin göreceği dükkânlar (kurulum kimlikleri); alan yoksa bütün şubeler, boşsa hiçbiri. Sahip sınırlanmaz */
+  subeler?: string[];
+  /**
+   * Yalnız sahipte: ortamdaki sahiplikten çıkınca kalacağı rol ve göreceği şubeler (`subeler` yoksa hepsi). Sahipken
+   * etkisizdir; yazılmadıysa sahiplikten çıkınca panele giremez
+   */
+  cikinca?: { rol: DavetRolu; subeler?: string[] };
+}
+/**
+ * `POST /api/kontrol/uye-sube` (yalnız sahip): üyenin ya da bekleyen davetin şubeleri. `subeler` açıkça söylenir: null bütün
+ * şubeler, dizi yalnız onlar. Ortamdaki sahipte `rol` da gerekir (çıkınca kalacağı rol); `rol: null` yazılmış sınırı
+ * kaldırır (sahiplikten çıkınca panele giremez)
+ */
+export interface UyeSubeIstegi {
+  eposta: string;
+  subeler: string[] | null;
+  rol?: DavetRolu | null;
 }
 /** `POST /api/kontrol/uye` yanıtı: davet kodu yalnız burada bir kez görünür */
 export interface DavetYaniti {

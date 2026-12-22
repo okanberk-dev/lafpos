@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { cevir, type DilAnahtari, type Degerler, t as etkinCeviri } from '@shared/dil';
 import { subeEtiketiOf, TUMU, type TumuYaniti } from '@shared/uzaktan-sube';
-import { get, setConditionalGets, setShopHeader } from './api';
+import { ApiError, get, setConditionalGets, setShopHeader } from './api';
 import { DOWNLOAD_NAV, DOWNLOAD_PATH, KONTROL_NAV, KONTROL_PATH, MERKEZ_NAV, MERKEZ_PATH } from './download';
 import type { NavItem } from './nav';
 import { ESKI_ENV_ONEKI } from '@shared/eski-adlar';
@@ -148,7 +148,18 @@ if (REMOTE) {
   setConditionalGets(true);
 }
 
-export const remoteShopsQuery = { queryKey: ['uzaktan', 'dukkanlar'], queryFn: () => get<RemoteShop[]>('/uzaktan/dukkanlar'), staleTime: 5 * 60_000 };
+/**
+ * Şube listesi: birden çok şubede açık ekran da listeyi 5 dakikada bir yeniler (sahip kişinin şubelerini değiştirdiyse ve
+ * seçili şube açık kaldıysa hiçbir istek düşmez, seçici eski adla kalırdı). Tek şubede yoklanmaz
+ */
+export const listeAraligi = (liste: readonly unknown[] | undefined): number | false => (liste && liste.length > 1 ? REMOTE_SLOW_POLL_MS : false);
+
+export const remoteShopsQuery = {
+  queryKey: ['uzaktan', 'dukkanlar'],
+  queryFn: () => get<RemoteShop[]>('/uzaktan/dukkanlar'),
+  staleTime: 5 * 60_000,
+  refetchInterval: (q: { state: { data?: RemoteShop[] } }) => listeAraligi(q.state.data),
+};
 
 /**
  * "Tümü"nün sorgusu: şubelerin rakamları ve gün durumu (son sipariş, gün sonu). Şubeden bağımsız değil (şube değişince
@@ -181,6 +192,24 @@ export function reconcileShop(shops: RemoteShop[], sel: string | null): string |
   if (shops.length > 1) return sel === TUMU || shops.some((s) => s.id === sel) ? undefined : TUMU;
   if (sel === TUMU) return null;
   return undefined;
+}
+
+/**
+ * Sahip bu kişinin göreceği şubeleri değiştirdiyse (api/_kapsam.ts) ekran eski şubeyle kalmaz: seçili şube artık yok
+ * yanıtı alırsa seçim silinir, hiç şubesi kalmadıysa eldeki veri bırakılır; ikisinde de sayfa baştan açılır (bellekteki
+ * liste ve özet gider). Yenilenmesi gerekiyorsa true
+ */
+export function subeKapandi(e: unknown, sel: string | null, veriVar: boolean): boolean {
+  if (!(e instanceof ApiError) || e.status !== 404) return false;
+  return (e.code === 'sube_yok' && !!sel && sel !== TUMU) || (e.code === 'uye_subesiz' && veriVar);
+}
+
+/** "Tümü"nün satırları şube listesinden ayrıldıysa liste bayattır (şube açıldı ya da kapandı) */
+export function listeBayat(tumu: unknown, liste: unknown): boolean {
+  const satirlar = (tumu as TumuYaniti | undefined)?.subeler;
+  if (!Array.isArray(satirlar) || !Array.isArray(liste)) return false;
+  const a = new Set(satirlar.map((s) => s.id));
+  return a.size !== liste.length || (liste as RemoteShop[]).some((s) => !a.has(s.id));
 }
 
 /** Sayfa başlığı: birden çok şubede seçili şube ya da "Tümü" ("Marina · AsilPOS Uzaktan"); tek şubede değişmez */

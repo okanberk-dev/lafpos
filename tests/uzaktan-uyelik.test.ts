@@ -129,6 +129,21 @@ describe('AsilPOS Uzaktan üyeliği', () => {
     }
   });
 
+  it('sahip şubeyle sınırlanmaz: kaydına yazılan şubeler sahipken etkisiz (tests/uzaktan-uye-subeleri.test.ts)', async () => {
+    await post('uzaktan/uye', { eposta: EMAIL, parola: PASSWORD, davet: INVITE });
+    const { token } = (await (await post('uzaktan/giris', { eposta: EMAIL, parola: PASSWORD })).json()) as { token: string };
+    const key = `${REDIS_ONEKI}uye:${EMAIL}`;
+    const ilk = await get('uzaktan/dukkanlar', token);
+    expect(ilk.status).toBe(200);
+    const once = await ilk.text();
+    for (const subeler of [[], ['a'.repeat(24)], 'bozuk']) {
+      store.set(key, JSON.stringify({ ...JSON.parse(store.get(key)!), rol: 'izleyici', subeler }));
+      expect(await (await get('uzaktan/dukkanlar', token)).text()).toBe(once);
+      expect((await get('kontrol/uyeler', token)).status).toBe(200);
+      expect(((await (await get('bootstrap', token)).json()) as { code: string }).code).toBe('no_snapshot');
+    }
+  });
+
   it('giriş ekranı: üyelik açıkken kendiliğinden girmez, "Çıkış" görünür', async () => {
     const { remoteAutoEnters, remoteSignOutFor } = await import('../src/lib/remote');
     const base = { secret: true, password: true, redis: true, snapshotAt: 1, open: false };

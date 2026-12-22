@@ -49,6 +49,20 @@ export async function enablePush(): Promise<void> {
   }
 }
 
+/**
+ * Uzaktan açılınca (kabukta, oturumdaki kişi belli olunca bir kez): cihazın aboneliği varsa sahibin adına yeniden
+ * bildirilir (bildirimler yalnız sahibi yazılı aboneliğe gider); sahip olmayan üyenin cihazında bırakılır. İzin sorulmaz,
+ * abonelik yoksa istek gitmez
+ */
+export async function pushEsitle(sahip: boolean): Promise<void> {
+  if (!supported()) return;
+  const reg = await navigator.serviceWorker.getRegistration('/');
+  const sub = await reg?.pushManager.getSubscription();
+  if (!sub) return;
+  if (sahip) await post('/uzaktan/bildirim/abone', { abonelik: sub.toJSON() });
+  else await disablePush();
+}
+
 export async function disablePush(): Promise<void> {
   const reg = await navigator.serviceWorker.getRegistration('/');
   const sub = await reg?.pushManager.getSubscription();

@@ -85,10 +85,12 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
   yetkilerine, gün sonuna, otomatik gün sonuna ve kasa
   ürününün adına, fiyatına, KDV'sine ve kaldırılmasına dokunamaz) ya da
   **Yalnız görür**. Eklenen kişiye bir kez görünen **davet kodu** verilir (7 gün geçerli; kaybolursa satırdaki **Yeni kod**);
-  kişi Üye girişi › **Davet kodum var** ile kodu yazıp kendi parolasını belirler. Kaldırılan kişinin oturumu en geç bir
-  dakikada kapanır. Merkez ve bildirimler yalnız sahibe açık (menüde de yalnız sahipte). Bu, kasadaki "Patron paneli"
+  kişi Üye girişi › **Davet kodum var** ile kodu yazıp kendi parolasını belirler. Kaldırılan kişinin oturumu sonraki
+  isteğinde kapanır. Merkez ve bildirimler yalnız sahibe açık (menüde de yalnız sahipte). Bu, kasadaki "Patron paneli"
   yetkisinden ayrıdır: o yetki kasadaki ekranı açar; burası internetteki paneli. Parolasız görünümde (üye girişi yok)
   Uzaktan yönetim kapalıdır; menüde görünmez.
+- **Hangi şubeleri görür:** sahip davette ve kişinin Erişim satırında seçer (bütün şubeler ya da seçili şubeler; 0.93.0).
+  Kural, uçlar ve sahiplikten çıkarma sırası `docs/07-UZAKTAN-ERISIM.md` §4 "Üye başına şube".
 - Kasada Yönetim › Ağ ve uzaktan erişim › **Uzaktan yönetim** anahtarı: kapatılırsa kasa uzaktan gelen her işlemi
   reddeder (varsayılan açık). Uzaktan yapılan her işlem kasanın denetim kaydına "Uzaktan (e-posta)" adıyla yazılır.
 - Marina kasası bu özelliği içeren sürümü kurana dek ekran "Kasa güncel değil: önce güncelleme gönderin" der (yönetici

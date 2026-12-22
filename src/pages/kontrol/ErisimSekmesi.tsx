@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, KeyRound, Lock, ShieldCheck, ShieldOff, UserMinus } from 'lucide-react';
+import { Copy, KeyRound, Lock, ShieldCheck, ShieldOff, Store, UserMinus } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { DAVET_ROLLERI, type DavetRolu, type DavetYaniti, type KontrolPaneli, type UzaktanUye } from '@shared/kontrol';
 import { DIL_ADI, type Dil, DILLER, gecerliDil } from '@shared/dil';
@@ -14,16 +14,19 @@ import { cn } from '@/lib/cn';
 import { SabitDil, useDilDegeri, useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
 import { kontrolAnahtari, uyeDavetEt, uyeIkiAdimSifirla, uyeKaldir, uyelerSorgusu, uyeRolDegistir } from '@/lib/kontrol';
+import { type RemoteShop, remoteShopsQuery } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { AsistanKarti } from './AsistanKarti';
 import { FormAlti, FormHatasi, NEDEN, NOT, SATIR } from './ortak';
+import { istekKapsami, kapsamdan, SECILMEDI, type SubeKapsami } from './subeKapsami';
+import { kapsamMetni, secimHatasi, SubeFormu, SubeSecimi } from './SubeSecimi';
 import { ALAN_ADI } from '@shared/eski-adlar';
 
 const EPOSTA_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /**
  * Erişim (yalnız sahip): internetteki panele kim girer. Sahip e-posta ve rol (Yönetici ya da Yalnız görür) seçer; kişiye
- * bir kez görünen davet kodu verilir. Kasadaki Patron paneli yetkisinden ayrıdır: o, kasadaki ekranı açar. Ortamda
+ * bir kez görünen davet kodu verilir. Kişinin göreceği şubeler davette sorulur, satırından değişir (SubeSecimi.tsx). Kasadaki Patron paneli yetkisinden ayrıdır: o, kasadaki ekranı açar. Ortamda
  * (Vercel) tanımlı sahip kilitlidir: panelden değiştirilmez, kaldırılmaz
  */
 export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
@@ -32,7 +35,9 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
   const qc = useQueryClient();
   const q = useQuery(uyelerSorgusu);
   // Pencere: yeni kişi ya da davet bekleyen kişiye yeni kod (önceki kod geçersiz olur)
-  const [ekle, setEkle] = useState<{ eposta: string; rol: DavetRolu } | null>(null);
+  const [ekle, setEkle] = useState<{ eposta: string; rol: DavetRolu; kapsam: SubeKapsami } | null>(null);
+  const [subeUyesi, setSubeUyesi] = useState<UzaktanUye | null>(null);
+  const dukkanlar = useQuery(remoteShopsQuery).data ?? [];
   const [mesgul, setMesgul] = useState<string | null>(null);
   // Parolalı girişte (e-postasız oturum) üyelik kapalıdır: davet edilen kişi giremez
   const uyelikKapali = !panel.demo && panel.ben.eposta == null;
@@ -104,7 +109,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
         title={t('hesap.erisim.baslik')}
         subtitle={q.data ? t('hesap.erisim.sayi', { n: uyeler.length }) : undefined}
         actions={
-          <Button variant="primary" disabled={!!kapali} title={kapali ?? undefined} onClick={() => setEkle({ eposta: '', rol: 'yonetici' })}>
+          <Button variant="primary" disabled={!!kapali} title={kapali ?? undefined} onClick={() => setEkle({ eposta: '', rol: 'yonetici', kapsam: SECILMEDI })}>
             {t('hesap.erisim.ekle')}
           </Button>
         }
@@ -129,7 +134,9 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
                 onRol={(r) => void rolDegistir(u, r)}
                 onKaldir={() => void kaldir(u)}
                 onIkiAdimSifirla={() => void ikiAdimSifirla(u)}
-                onYeniKod={() => setEkle({ eposta: u.eposta, rol: u.rol === 'izleyici' ? 'izleyici' : 'yonetici' })}
+                onYeniKod={() => setEkle({ eposta: u.eposta, rol: u.rol === 'izleyici' ? 'izleyici' : 'yonetici', kapsam: kapsamdan(u.subeler) })}
+                dukkanlar={dukkanlar}
+                onSube={() => setSubeUyesi(u)}
               />
             ))}
           </ul>
@@ -140,6 +147,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
         <AsistanKarti />
       </SabitDil>
       {ekle && <DavetFormu ilk={ekle} onClose={() => setEkle(null)} onDavet={yenile} />}
+      {subeUyesi && <SubeFormu uye={subeUyesi} onClose={() => setSubeUyesi(null)} onKayit={yenile} />}
     </>
   );
 }
@@ -153,6 +161,8 @@ function UyeSatiri({
   onKaldir,
   onIkiAdimSifirla,
   onYeniKod,
+  dukkanlar,
+  onSube,
 }: {
   uye: UzaktanUye;
   ben: string | null;
@@ -162,12 +172,16 @@ function UyeSatiri({
   onKaldir: () => void;
   onIkiAdimSifirla: () => void;
   onYeniKod: () => void;
+  dukkanlar: RemoteShop[];
+  onSube: () => void;
 }) {
   const t = useT();
   // E-posta Türkçe kurala göre küçültülmez (I → ı olurdu)
   const kendisi = !!ben && ben.toLowerCase() === u.eposta.toLowerCase();
   // İki adımı sahip başkası için sıfırlar (ortamdaki öteki sahip dahil); kendisininkini Hesabım'dan kapatır
   const sifirlanir = !!u.ikiAdim && !kendisi;
+  // Öteki sahibin sahiplikten çıkınca kalacağı rol ve şubeler önceden yazılır (üyeliği açıksa)
+  const cikincaYazilir = u.sabit && !kendisi && u.durum === 'aktif';
   const iz = u.ikiAdimSifirlama;
   const durum = u.durum === 'davet' ? (u.davetBitis ? t('hesap.erisim.davetSonGun', { tarih: fmtDateTime(u.davetBitis) }) : t('hesap.erisim.davetBekliyor')) : t('personel.etkin');
   return (
@@ -190,14 +204,21 @@ function UyeSatiri({
           )}
         </div>
         <p className="mt-0.5 text-[13px] text-muted">{durum}</p>
+        {!u.sabit && <p className="mt-0.5 text-pretty text-[13px] text-muted [overflow-wrap:anywhere]">{kapsamMetni(u.subeler, dukkanlar, t)}</p>}
+        {u.cikinca && <p className={cn('mt-0.5 [overflow-wrap:anywhere]', NEDEN)}>{t('erisim.cikinca.satir', { rol: t(`hesap.uyeRol.${u.cikinca.rol}`), subeler: kapsamMetni(u.cikinca.subeler, dukkanlar, t) })}</p>}
         {iz && <p className={cn('mt-0.5', NEDEN)}>{t('ikiAdim.sifirlama.iz', { tarih: fmtDateTime(iz.at), kim: iz.kim === 'ortam' ? t('ikiAdim.sifirlama.ortam') : iz.kim })}</p>}
         {u.sabit && <p className={cn('mt-0.5', NEDEN)}>{t('hesap.erisim.sabitNot')}</p>}
       </div>
-      {(!u.sabit || sifirlanir) && (
+      {(!u.sabit || sifirlanir || cikincaYazilir) && (
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
           {sifirlanir && (
             <Button size="sm" icon={<ShieldOff className="size-4" />} disabled={!!kapali || mesgul} title={kapali ?? undefined} onClick={onIkiAdimSifirla} aria-label={t('ikiAdim.sifirla.aria', { eposta: u.eposta })} wrap>
               {t('ikiAdim.sifirla')}
+            </Button>
+          )}
+          {(!u.sabit || cikincaYazilir) && (
+            <Button size="sm" icon={<Store className="size-4" />} disabled={!!kapali || mesgul} title={kapali ?? undefined} onClick={onSube} aria-label={u.sabit ? `${t('erisim.cikinca.baslik')}: ${u.eposta}` : t('erisim.sube.aria', { eposta: u.eposta })} wrap>
+              {u.sabit ? t('erisim.cikinca.dugme') : t('erisim.sube.dugme')}
             </Button>
           )}
           {!u.sabit && (
@@ -234,13 +255,14 @@ function UyeSatiri({
  * Kişi ekle (ya da davet bekleyene yeni kod): e-posta ve rol; yanıttaki davet kodu bu pencerede bir kez görünür, pencere
  * kapanınca unutulur. İstek sürerken pencere kapanmaz: kapansaydı davet oluşur, kod kimseye görünmezdi
  */
-function DavetFormu({ ilk, onClose, onDavet }: { ilk: { eposta: string; rol: DavetRolu }; onClose: () => void; onDavet: () => void }) {
+function DavetFormu({ ilk, onClose, onDavet }: { ilk: { eposta: string; rol: DavetRolu; kapsam: SubeKapsami }; onClose: () => void; onDavet: () => void }) {
   const t = useT();
   const dil = useDilDegeri();
   const fine = useFinePointer();
   const formId = useId();
   const [eposta, setEposta] = useState(ilk.eposta);
   const [rol, setRol] = useState<DavetRolu>(ilk.rol);
+  const [kapsam, setKapsam] = useState<SubeKapsami>(ilk.kapsam);
   // Kişinin ekran dili (isteğe bağlı): ilk girişte hesabına geçer, sonra kendisi Hesabım'dan değiştirir
   const [kisiDili, setKisiDili] = useState<Dil | null>(null);
   const yeniKod = !!ilk.eposta;
@@ -256,11 +278,12 @@ function DavetFormu({ ilk, onClose, onDavet }: { ilk: { eposta: string; rol: Dav
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (bekle) return;
-    if (epostaHata) return setDenendi(true);
+    const subeler = istekKapsami(kapsam);
+    if (epostaHata || subeler === undefined) return setDenendi(true);
     setBekle(true);
     setHata(null);
     try {
-      const r = await uyeDavetEt(temiz, rol, kisiDili);
+      const r = await uyeDavetEt(temiz, rol, subeler, kisiDili);
       setDavet({ ...r, eposta: temiz });
       onDavet();
     } catch (err) {
@@ -342,6 +365,7 @@ function DavetFormu({ ilk, onClose, onDavet }: { ilk: { eposta: string; rol: Dav
               </label>
             ))}
           </fieldset>
+          <SubeSecimi deger={kapsam} onDegis={setKapsam} hata={denendi ? secimHatasi(kapsam, t) : null} kilitli={bekle} />
           <Field label={t('hesap.erisim.dil')} hint={t('hesap.erisim.dilIpucu')}>
             <Select value={kisiDili ?? ''} onChange={(e) => setKisiDili(gecerliDil(e.target.value) ? e.target.value : null)}>
               <option value="">{t('hesap.erisim.dilSecilmedi')}</option>

@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { type DavetRolu, type DavetYaniti, type IkiAdimBaslatYaniti, type IkiAdimDurumu, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type KontrolVergisi, type UzaktanUye } from '@shared/kontrol';
+import { type DavetRolu, type DavetYaniti, type IkiAdimBaslatYaniti, type IkiAdimDurumu, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type KontrolVergisi, type UyeSubeIstegi, type UzaktanUye } from '@shared/kontrol';
 import { type FiyatIstegi, type FiyatYaniti, type IptalIstegi, type IptalYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
 import { ASISTAN_AYAR_YOLU, ASISTAN_GECMIS_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGecmisYaniti } from '@shared/asistan';
 import type { Dil } from '@shared/dil';
@@ -25,6 +25,7 @@ export const KONTROL_UCLARI = {
   uye: '/kontrol/uye',
   uyeRol: '/kontrol/uye-rol',
   uyeSil: '/kontrol/uye-sil',
+  uyeSube: '/kontrol/uye-sube',
   uyeIkiAdim: '/kontrol/uye-iki-adim',
 } as const;
 
@@ -156,9 +157,11 @@ export async function komutGonder(istek: KomutIstegi, dukkan?: string, vergi?: K
 export const komutIptal = (id: string, hedef?: string) => post<KomutYaniti>(KONTROL_UCLARI.iptal, { id, ...(hedef ? { hedef } : {}) });
 
 /** Kişiyi panele ekler (yeniden davet eskisinin yerine geçer); davet kodu yalnız bu yanıtta bir kez görünür */
-export const uyeDavetEt = (eposta: string, rol: DavetRolu, dil?: Dil | null) => post<DavetYaniti>(KONTROL_UCLARI.uye, { eposta, rol, ...(dil ? { dil } : {}) });
+export const uyeDavetEt = (eposta: string, rol: DavetRolu, subeler: string[] | null, dil?: Dil | null) => post<DavetYaniti>(KONTROL_UCLARI.uye, { eposta, rol, subeler, ...(dil ? { dil } : {}) });
 export const uyeRolDegistir = (eposta: string, rol: DavetRolu) => post<{ ok: true }>(KONTROL_UCLARI.uyeRol, { eposta, rol });
-/** Oturumu en geç bir dakikada kapanır */
+/** Kişinin göreceği şubeler (null: bütün şubeler); ortamdaki sahipte sahiplikten çıkınca kalacağı rolle birlikte */
+export const uyeSubeleriniYaz = (istek: UyeSubeIstegi) => post<{ ok: true }>(KONTROL_UCLARI.uyeSube, istek);
+/** Kişinin sonraki isteği oturumu kapatır */
 export const uyeKaldir = (eposta: string) => post<{ ok: true }>(KONTROL_UCLARI.uyeSil, { eposta });
 /** Kişinin iki adımlı girişini sıfırlar (yalnız sahip, kendisi değil): kişi yalnız parolasıyla girer, oturumu düşmez */
 export const uyeIkiAdimSifirla = (eposta: string) => post<{ ok: true }>(KONTROL_UCLARI.uyeIkiAdim, { eposta });

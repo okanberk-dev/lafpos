@@ -136,8 +136,9 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
     (`…:durum:<kurulum>`, en çok 64 KB) ve sonuçlar (LIST `…:gecmis:<kurulum>`, en çok 100 satır) yalnız değişince
     yazılır; saatlik sayaç `…:sayac:<kurulum>:<saat>` (2 saat). Panelin `kontrol/durum` yoklaması MGET + LRANGE
     (bekleyen varken + HVALS); bir komut GET + HLEN + INCR + HSET + SET. Panel üyeleri: `lafpos:uye:<e-posta>` (rol
-    yalnız davetle eklenende), `lafpos:uye-davet:<e-posta>` (kodun özeti, 7 gün), `lafpos:uyeler` (küme); rol oturumun
-    zaten okuduğu üye kaydından gelir, ek okuma yok.
+    ve isteğe bağlı şubeleri yalnız davetle eklenende), `lafpos:uye-davet:<e-posta>` (kodun özeti, 7 gün), `lafpos:uyeler`
+    (küme); rol ve şubeler oturumun okuduğu üye kaydından gelir. Sahibin kaydı bir dakika bellekte tutulur; panelden
+    eklenen üyeninki istek başına bir GET ile taze okunur (daraltma hemen geçerli olsun).
   - **Platform gelen kutusu** (Yemeksepeti, Getir; `docs/PAKET-PLATFORMLARI.md`): kasanın 20 saniyelik çekimi iki
     liste (iptaller, siparişler) için LRANGE + LLEN, silmesi liste başına LRANGE ve silinen kayıt başına LREM. Kutu
     restorana ayrılınca da (`?restoran=`, kimlik Vercel'de tanımlıysa) kasa yalnız kendi iki listesini okur: komut
@@ -273,8 +274,43 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   bilinmeyen e-posta aynı yanıtı alır ve aynı sürede (her yolda tek parola özeti). Kafe bağlanmadan önce site demoya yönlenmez: giriş ekranı görünür, demo orada
   "Demoyu dene" bağlantısıdır (`tests/uzaktan-uyelik.test.ts`, `e2e/uzaktan.mjs`). Ortamdaki e-posta sahiptir; sahip
   panelden başkasını da ekler (Uzaktan yönetim › Panel erişimi: yönetici ya da yalnız görür): kişiye bir kez görünen
-  kişisel davet kodu verilir (7 gün), ilk girişte o kodla parolasını belirler. Kaldırılanın kaydı silinir, oturumu en
-  geç bir dakikada düşer; ortamdaki e-posta panelden değişmez (`tests/kontrol-bulut.test.ts`).
+  kişisel davet kodu verilir (7 gün), ilk girişte o kodla parolasını belirler. Kaldırılanın kaydı silinir, sonraki
+  isteği oturumu kapatır; ortamdaki e-posta panelden değişmez (`tests/kontrol-bulut.test.ts`).
+- **Üye başına şube (M-K7; 0.93.0; `api/_kapsam.ts`):** sahip, panelden eklediği kişinin göreceği şubeleri seçer: davette
+  sorulur ("Bütün şubeler" ya da "Seçili şubeler"; varsayılan yok), sonra kişinin Erişim satırındaki "Şubeler"den değişir.
+  - **Kayıt:** üye ve davet kaydının isteğe bağlı `subeler` alanı, dükkân kimlikleri (en çok 20). Alan yoksa bütün şubeler
+    (0.93.0 öncesi üyeler ve davetler değişmeden böyle), boş liste hiçbir şube; okunamayan ya da bozuk alan kapalı sayılır.
+    Ortamdaki sahip ve parolalı giriş sınırlanmaz. Kapsam role ek bir süzgeçtir, rolü genişletmez.
+  - **Kapı:** her eylemin sınıfı `EYLEMLER` tablosundadır (`acik`, `makine`, `kisisel`, `sube`, `kume`, `isletme`) ve kapı
+    işlemden önce bir kez çalışır. Sınırlı üyeye bütün işletmeyi yöneten eylemler (Merkez, erişim, anahtarlar, asistan ayarı,
+    bildirim aboneliği) kapalıdır; kapsamında olmayan şube, hiç olmayan şubeyle aynı yanıtı alır (404 `sube_yok`). Şube
+    listesi, "Tümü"nün toplamı, para birimi, ayar farkı ve asistanın araçları yalnız kapsamdan kurulur. Hiç şubesi olmayan
+    üyeye 404 `uye_subesiz` ve ekranda ne yapılacağı. **Yeni uç tabloya sınıfıyla yazılır:** yazılmazsa sınırlı üyeye
+    kapalıdır ve kaynak taraması düşer.
+  - **Anında:** kapsam her istekte üye kaydından okunur; daraltma sonraki istekte geçerlidir, oturum düşmez. Kayıt
+    okunamazsa istek 503 alır, geniş görünüm verilmez. Açık ekran kapanan şubeyi bırakır ve baştan açılır; birden çok
+    şubede şube listesi açık ekranda 5 dakikada bir yenilenir (bir HGETALL ve adlar için bir MGET), seçicide kapanan şube
+    kalmaz. Üye ve davet kaydının her değişikliği yalnız okunan kayıt duruyorsa yazılır (`KAYIT_BETIGI`, `DAVET_BETIGI`):
+    daraltma, davetin kabulü ve üyenin kendi yazımı aynı anda gelse de son seçim kalır.
+  - **Fiyat:** panelin kendi yetki denetimi aynen kalır; Uzaktan'ın kapısı ondan önce çalışır. Sınırlı üyede şube yalnız
+    kasanın imzalı özetinden alınır; yanıtta ve Geçmiş'te öteki şubelerin adı yazılmaz.
+  - **Uçlar:** `POST /api/kontrol/uye` `subeler` ister (null: bütün şubeler; yoksa 400 `sube_sorulur`);
+    `POST /api/kontrol/uye-sube` `{eposta, subeler, rol?}` yalnız sahibe açık.
+  - **Bir sahibi sahiplikten çıkarma sırası:** (1) çıkacak kişi en az bir kez giriş yapmış olmalı; (2) kalan sahip
+    Uzaktan yönetim › Erişim'de o kişinin satırındaki "Sahiplikten çıkınca" ile rolünü ve göreceği şubeleri yazar (kişi
+    sahipken etkisizdir) ve satırda göründüğünü denetler; (3) e-posta `ASILPOS_UYE_EPOSTA`'dan çıkarılır (en az bir sahip
+    kalmalı) ve proje yeniden dağıtılır; (4) Erişim'de kişinin seçilen rol ve şubelerle göründüğü denetlenir. Kişi parolasını
+    ve oturumunu korur. (2) hiç yazılmadıysa kişi sahiplikten çıktığı an panele giremez, sahip Erişim'den davet edebilir.
+    **Kişi önceden panele davetle eklenmiş, sonra sahip yapılmışsa** satırında "Sahiplikten çıkınca" zaten yazılıdır ve o rol
+    ve şubeler geçerli olur ("Bütün şubeler" dahil): (3)'ten önce o satır her durumda okunur, gerekirse değiştirilir.
+    Telefon bildirimleri yalnız sahiplere gider: sahiplikten çıkanın aboneliği kendiliğinden düşer (aşağıda "Telefon
+    bildirimleri"); kişinin bir şey yapması gerekmez.
+  - **Kasa yeniden kurulunca:** `subeler` kurulum kimliklerini tutar, yeniden kurulan kasa yeni kimlik alır (eski kimliğin
+    son rakamları yedi gün durur). Şubeleri seçilmiş kişiler yeni kurulumu kendiliğinden görmez: sahip Erişim'de o kişilerin
+    "Şubeler"inden şubeyi yeniden seçer (sahiplikten çıkınca seçimi dahil). Sahip ve bütün şubeleri gören kişi yeni kasayı
+    hemen gördüğünden fark etmeyebilir.
+  - Testler: `tests/uzaktan-uye-subeleri.test.ts` (bütün eylemler üzerinde döngü, sınıf taraması, "Tümü", asistan, davet,
+    sahiplikten çıkma), `e2e/uzaktan.mjs` (davette seçim, şubesiz üye).
 - **İki adımlı giriş (TOTP, isteğe bağlı; 0.57.0):** her üye Uzaktan yönetim › Hesabım'dan açar: parola, sonra karekod
   (ya da elle girilecek anahtar) telefonun doğrulama uygulamasına okutulur, uygulamanın ilk koduyla açılır; kapatmak
   parola ve güncel kodla. Varsayılan kapalı, hiçbir üyeye zorunlu değil: sırrı olmayan üyenin girişi değişmez (aynı
@@ -581,7 +617,12 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   an yazılır; internet yoksa dakika turunda (gidemezse en sık 5 dakikada bir) o anki durumla yeniden denenir, gün o
   arada kapandıysa hiç gitmez. Push servisinde en çok 1 saat bekler (öteki türler 6 saat). Site bir bildirimi kabul
   etmezse (400: eski sitede yeni tür) kasa onu düşürür, yeniden denemez; kuyruğun arkasındakini bekletmez. Telefonda patron Uzaktan › Merkez › Telefon bildirimleri › "Bu telefonda aç" der
-  (iPhone'da önce Ana Ekrana Ekle); abonelik yalnız gerçek oturumla. Bildirimde neden, müşteri adı ve maliyet yok.
+  (iPhone'da önce Ana Ekrana Ekle); abonelik yalnız gerçek oturumla. Üyelik açıkken bildirim yalnız sahibi yazılı ve o an
+  ortamda sahip olan aboneliğe gider (0.93.0); sahiplikten çıkanın aboneliği ilk bildirimde silinir. 0.93.0 öncesi
+  aboneliklerde sahip yazılı değildir: onlara şube bildirimi gitmez, cihaz bir kez "Uzaktan'ı bir kez açın" haberi alır
+  (şube ve olay yazmaz). Sahip o cihazda Uzaktan'ı açınca ekran aboneliği kendiliğinden yeniden bildirir ve bildirimler
+  sürer; yenilenmeyen abonelik haberden 14 gün sonra silinir. Sahip olmayan üyenin cihazında abonelik açılışta bırakılır
+  (`uzaktan/bildirim/birak` kendi cihazı için her üyeye açık). Bildirimde neden, müşteri adı ve maliyet yok.
   Anahtarlar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (Vercel); servis çalışanı `public/sw.js` (sayfa ve veri saklamaz).
 - **Derleme dosyalarının önbelleği (13 Aralık 2026):** Vercel `/assets/` dosyalarını `max-age=0, must-revalidate` ile
   verir; telefon her açılışta her dosyayı siteye soruyordu (dosya başına bir 304). Siteye `immutable` başlığı yazılmaz:

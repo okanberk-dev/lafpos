@@ -119,6 +119,38 @@ export const REMOTE_STATES = [
     },
   },
   {
+    // Üye başına şube (docs/07 §4): davette seçim sorulur, seçmeden gitmez; tek şube seçilince istek yalnız onu taşır.
+    // Davet ucu taklit; seçili liste açıkken pencere taranır
+    route: '/uzaktan-yonetim?sekme=erisim',
+    name: 'davet-subeleri',
+    run: async (page) => {
+      // Tek şube: birden çok şubede ekran önce şube seçtirir (REMOTE_SHOP_ROUTES)
+      const shops = shopMocks(Date.now()).shops.slice(0, 1);
+      let giden = null;
+      await page.route('**/api/uzaktan/dukkanlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shops) }));
+      await page.route('**/api/kontrol/uye', (r) => ((giden = r.request().postDataJSON()), r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, kod: 'ORNK-1234-ABCD', bitis: Date.now() + 86_400_000 }) })));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Kişi ekle' }).click({ timeout: 15_000 });
+      const d = page.getByRole('dialog', { name: 'Kişi ekle' });
+      await d.getByLabel('E-posta').fill('yeni@ornek.example');
+      const gonder = d.getByRole('button', { name: 'Davet kodu oluştur' });
+      await gonder.click();
+      await d.getByText('Göreceği şubeleri seçin').waitFor({ timeout: 5000 });
+      await d.getByRole('radio', { name: /^Seçili şubeler/ }).check();
+      await d.getByText('En az bir şube işaretleyin').waitFor({ timeout: 5000 });
+      if (giden) throw new Error('şube seçilmeden davet gitti');
+      await d.getByRole('checkbox').first().check();
+      return async () => {
+        await gonder.click();
+        await page.getByRole('dialog', { name: 'Davet kodu' }).waitFor({ timeout: 5000 });
+        if (JSON.stringify(giden?.subeler) !== JSON.stringify([shops[0].id])) throw new Error(`davet seçili şubeyi taşımadı: ${JSON.stringify(giden?.subeler)}`);
+        await page.getByRole('button', { name: 'Tamam' }).click();
+        await page.unroute('**/api/uzaktan/dukkanlar');
+        await page.unroute('**/api/kontrol/uye');
+      };
+    },
+  },
+  {
     // Dalga 2: ürün görseli penceresi (satırın Görsel düğmesi)
     route: '/uzaktan-yonetim?sekme=menu',
     name: 'gorsel-penceresi',
@@ -1252,6 +1284,33 @@ async function memberFlow(browser, base, viewport, failures) {
     await shot(third.page, 'hata-iki-adim').catch(() => null);
   } finally {
     await third.context.close();
+  }
+  // Üye başına şube (docs/07 §4): cihazda kapsamında olmayan şube seçili kalmış üye. Seçim silinir, sayfa baştan açılır;
+  // hiç şubesi olmayana ne yapılacağı yazılır, çıkış açık, şube şeridi yok
+  const fourth = await open(browser, viewport);
+  try {
+    const { page, problems } = fourth;
+    const eposta = 'personel@ornek.test';
+    const { h, at } = JSON.parse(redisStore.get(`lafpos:uye:${MEMBER.email}`));
+    redisStore.set(`lafpos:uye:${eposta}`, JSON.stringify({ h, at, rol: 'yonetici', subeler: [] }));
+    await page.goto(`${base}/giris?sube=${'b'.repeat(24)}`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('heading', { name: 'Üye girişi' }).waitFor({ timeout: 15_000 });
+    await page.locator('#eposta').fill(eposta);
+    await page.locator('#parola').fill(MEMBER.password);
+    await page.getByRole('button', { name: 'Giriş' }).click();
+    await page.getByText('Hesabınıza açık şube yok').waitFor({ timeout: 20_000 });
+    if (await page.evaluate(() => localStorage.getItem('asilpos.dukkan'))) problems.push('kapsam dışı şube seçimi cihazda kaldı');
+    if ((await page.getByRole('button', { name: 'Çıkış' }).count()) !== 1) problems.push('şubesiz üyede Çıkış yok');
+    if ((await page.getByRole('button', { name: 'Tümü' }).count()) > 0) problems.push('şubesiz üyede "Tümü" göründü');
+    await check(page, viewport, problems);
+    await shot(page, 'subesiz');
+    pages++;
+    for (const p of problems.filter((x) => !x.startsWith('istek 404: /api/'))) failures.push(`${where('şubesiz üye')}: ${p}`);
+  } catch (e) {
+    failures.push(`${where('şubesiz üye')}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await shot(fourth.page, 'hata-subesiz').catch(() => null);
+  } finally {
+    await fourth.context.close();
     memberMode(false);
   }
   return pages;

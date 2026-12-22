@@ -66,7 +66,8 @@ ortam "hazır değil" sayılır.
 2. **Oturum ucu** sırasıyla: ortam hazır mı; aynı köken (Origin, Uzaktan'ın kendi adresi); örnek görünüm değil; üye
    oturumu; ayarda açık mı; deneme modunda yalnız sahip; kişi başı dakikada 6 istek; günlük görüşme sınırı (imzalı
    adres alınmadan önce bakılır, alındıktan sonra sayılır: ElevenLabs düşerse hak yanmaz). Kapsam: deneme şubesi
-   seçiliyse yalnız o şube, değilse bütün şubeler. Sonra ElevenLabs'ten imzalı adres (`GET /v1/convai/conversation/get-signed-url`,
+   seçiliyse yalnız o şube, değilse üyenin şubeleri (`docs/07-UZAKTAN-ERISIM.md` §4 "Üye başına şube"), üye sınırsızsa
+   bütün şubeler; hiç şubesi olmayan üye 403 `uye_subesiz` alır. Sonra ElevenLabs'ten imzalı adres (`GET /v1/convai/conversation/get-signed-url`,
    anahtar yalnız `xi-api-key` başlığında; hata 502 ve anlaşılır Türkçe metin, anahtar ve yanıt sızmaz) ve kısa ömürlü
    **oturum belirteci**: `<yük base64url>.<HMAC-SHA256 base64url>` (`asistan-ses:` önekli; Asil yönetim paneliyle aynı
    biçim). Yük: sürüm, üyenin opak kimliği (e-postanın HMAC'i; e-posta ElevenLabs'e gitmez), rol, kapsam, kanal, bitiş
@@ -76,7 +77,8 @@ ortam "hazır değil" sayılır.
 4. **Araç kapısı** sırasıyla: ortam; `X-Agent-Secret` (sabit süreli); belirteç (imza metin olarak sabit sürede, süre,
    biçim, sürüm); araç listede mi; ayar açık mı, deneme kuralı (rol ve kapsam: ayar sonradan değişirse eski belirteç
    genişlemez); oturum kaydı belirteçle aynı mı; üye Redis'ten **önbelleksiz** okunur, hâlâ var ve rolü aynı mı (panelden
-   kaldırılan ya da rolü değişen üyenin belirteci hemen düşer); aracın rol izni; kişi + araç başına dakikada 20 çağrı;
+   kaldırılan ya da rolü değişen üyenin belirteci hemen düşer), şubeleri de o anki kayıttan: görüşme sürerken daraltılan
+   üyenin araçları hemen dar kümeyle çalışır, genişletme eski belirtecin kapsamını genişletmez, hiç şubesi kalmadıysa 403; aracın rol izni; kişi + araç başına dakikada 20 çağrı;
    gövde aracın zod şemasından (bilinmeyen alan da ret); istenen şube kapsamda mı. Biri tutmazsa **403 ve "bu işlem için
    yetkin yok"**: hangi denetimin düştüğü yanıtta söylenmez, sunucu günlüğüne kısa neden yazılır (başlık, belirteç, gövde
    yazılmaz).

@@ -137,14 +137,16 @@ function Authed() {
       </Suspense>
     );
   }
+  // Üyeye henüz şube açılmamış (Erişim'de seçilmedi ya da hepsi kaldırıldı): sunucu sorunu değil, ne yapılacağı yazılır
+  const subesiz = REMOTE && boot.error instanceof ApiError && boot.error.code === 'uye_subesiz';
   if (boot.isError || !boot.data) {
     // Açılış ekranının hata hâli: marka yerinde, ne olduğu, Yeniden dene ve Çıkış. Uzaktan giriş parola sormadan
     // giriyorsa Çıkış yok: aynı oturum hemen yeniden açılıp bu ekrana dönerdi, Yeniden dene yeter
     return (
       <AcilisEkrani
         hata={{
-          baslik: t('acilis.sunucuYok'),
-          metin: REMOTE ? errorMessage(boot.error) : t('acilis.sunucuYokMetin'),
+          baslik: subesiz ? t('uzaktan.subesiz') : t('acilis.sunucuYok'),
+          metin: subesiz ? t('uzaktan.subesizMetin') : REMOTE ? errorMessage(boot.error) : t('acilis.sunucuYokMetin'),
           eylem: (
             <>
               <Button variant="primary" size="lg" loading={boot.isFetching} onClick={() => void boot.refetch()}>
