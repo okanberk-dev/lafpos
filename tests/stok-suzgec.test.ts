@@ -301,6 +301,12 @@ describe('mağaza kasasında (Kenya, stok açık)', () => {
       expect(r.json.endsWith('\r\n')).toBe(true);
       const [baslik, ...satir] = r.satirlar;
       expect(baslik).toBe('Product,Barcode,SKU,On hand,Last movement');
+      // Türkçe ekrana Türkçe başlık; satırlar ve dosyanın adı aynı
+      const turkce = await csv('mudur', 'dil=tr');
+      expect(turkce.satirlar[0]).toBe('Ürün,Barkod,Stok kodu,Kalan,Son hareket');
+      expect(turkce.satirlar.slice(1)).toEqual(satir);
+      expect(turkce.headers.get('content-disposition')).toBe(r.headers.get('content-disposition'));
+      expect((await csv('mudur', 'dil=en')).json).toBe(r.json);
       // Bütün liste (sayfasız), listenin sırasıyla
       const liste = await tumSayfalar('');
       expect(satir).toHaveLength(liste.length);

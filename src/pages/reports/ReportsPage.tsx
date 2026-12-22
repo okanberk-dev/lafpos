@@ -33,7 +33,7 @@ import { PlatformBadge } from '@/components/PlatformBadge';
 import { Badge, Card, CARD, type Column, type KpiCell, KpiStrip, KpiStripSkeleton, PageHeader, Segmented, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Field, Input, SearchInput, Select } from '@/components/ui/Field';
 import { EmptyState, ErrorState, ListSkeleton, Notice, SizeTag, Skeleton } from '@/components/ui/misc';
-import { get, getToken } from '@/lib/api';
+import { ApiError, errorMessage, get, getToken } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -133,7 +133,8 @@ export default function ReportsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const busyRef = useRef(false);
 
-  const exportCsv = async (key: string, path = `/api/reports/export.csv?type=${key}&from=${range.from}&to=${range.to}`) => {
+  // Sütun başlıkları ekranın dilinde (`dil`); panele giden satış listesi (Aktarım) hep Türkçe
+  const exportCsv = async (key: string, path = `/api/reports/export.csv?type=${key}&from=${range.from}&to=${range.to}&dil=${dil}`) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(key);
@@ -143,8 +144,8 @@ export default function ReportsPage() {
       const res = await fetch(path, { headers: { authorization: `Bearer ${getToken()}`, ...(shop ? { 'x-laf-dukkan': shop } : {}) } }).catch(() => null);
       if (!res?.ok) {
         // Hata (ör. dönem 400 günden uzun) dosya olarak inmez, sunucunun metniyle bildirilir
-        const body = (await res?.json().catch(() => null)) as { error?: string } | null;
-        toast.err(body?.error ?? t('rapor.csvAlinamadi'));
+        const body = (await res?.json().catch(() => null)) as Record<string, unknown> | null;
+        toast.err(res && body?.error ? errorMessage(new ApiError(res.status, String(body.error), typeof body.code === 'string' ? body.code : null, body)) : t('rapor.csvAlinamadi'));
         return;
       }
       const blob = await res.blob();

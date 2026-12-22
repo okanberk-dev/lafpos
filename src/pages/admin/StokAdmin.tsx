@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { NumberInput, SearchInput, Select } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, getToken } from '@/lib/api';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { useLocalPref } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/cn';
@@ -141,14 +141,15 @@ export default function StokAdmin() {
   const toplam = ilk?.toplam ?? 0;
   const suzuldu = !!aranan || sekme !== 'tumu';
 
-  // CSV: ekrandaki süzgeçle bütün liste. Hata (çok satır) dosya olarak inmez: sunucunun iletisi ekranın dilinde. İstek
+  // CSV: ekrandaki süzgeçle bütün liste, sütun başlıkları ekranın dilinde. Hata (çok satır) dosya olarak inmez: sunucunun iletisi ekranın dilinde. İstek
   // sürerken düğme kilitli (çift dokunuş iki dosya)
   const [indiriliyor, setIndiriliyor] = useState(false);
+  const dil = useDilDegeri();
   const csvIndir = async () => {
     if (indiriliyor) return;
     setIndiriliyor(true);
     try {
-      const res = await fetch(`/api/stock/export.csv?${new URLSearchParams(stokSorgusu(aranan, sekme, esik, yer))}`, { headers: { authorization: `Bearer ${getToken()}` } }).catch(() => null);
+      const res = await fetch(`/api/stock/export.csv?${new URLSearchParams({ ...stokSorgusu(aranan, sekme, esik, yer), dil })}`, { headers: { authorization: `Bearer ${getToken()}` } }).catch(() => null);
       if (!res?.ok) {
         const body = (await res?.json().catch(() => null)) as Record<string, unknown> | null;
         toast.err(res && body?.error ? errorMessage(new ApiError(res.status, String(body.error), typeof body.code === 'string' ? body.code : null, body)) : t('rapor.csvAlinamadi'));

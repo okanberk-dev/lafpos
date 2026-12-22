@@ -35,7 +35,7 @@ import type { RemoteDayExtra, RemoteDayReport, RemoteReportPush } from '../share
 import { fillHistory, type HistoryDay, historyFlag, historyKey, type HistoryMonthProducts, type HistoryProducts, historyProductsBlock, type HistoryProductsBlock, historyProductsShown, historyReport, historySpan, historyStatsDay, mergeHistoryStats, readHistory, readHistoryStore, validPushedMonth, validPushedProducts } from '../shared/gecmis.js';
 import type { PatronStats } from '../shared/today-stats';
 import { type CheckRow, crossPayIn, type ItemListRow, mergeChecks, mergeOdenmez, mergePlatforms, mergeRows, prepFrom, reportStatsDates, type StatsDayReport, type StatsPatron, statsFromReports, sumOffDevice } from '../shared/remote-calc.js';
-import { CSV_TYPES, type CsvBicim, csvBicimi, type CsvType, csvRows, TR_CSV, toCsv } from '../shared/report-csv.js';
+import { CSV_TYPES, type CsvBicim, csvBicimi, csvDili, type CsvType, csvRows, TR_CSV, toCsv } from '../shared/report-csv.js';
 import { vergiAnahtari, vergiSirasi } from '../shared/vergi.js';
 import { BAG_RED_KODU, CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyName, subeKoduMu } from '../shared/baglanti.js';
 import { eskiEnvAdi } from '../shared/pos-env.js';
@@ -2526,8 +2526,10 @@ function serveExtra(kind: string, url: URL, r: Range, days: DayRep[], extras: Re
   const type = url.searchParams.get('type') ?? '';
   if (!(CSV_TYPES as readonly string[]).includes(type)) return fail(400, 'CSV türü anlaşılamadı', 'bad_query');
   const t = type as CsvType;
+  // Sütun başlıkları indirenin ekranının dilinde (`dil`; yoksa Türkçe)
+  const dil = csvDili(url.searchParams.get('dil'));
   const rep = t === 'urunler' ? sumProducts(r, days, cat) : t === 'adisyonlar' ? checks(null) : t === 'saatlik' ? sumHourly(r, days) : t === 'platformlar' ? platforms() : items(t);
-  return new Response(toCsv(csvRows(t, rep, false, csv), csv), {
+  return new Response(toCsv(csvRows(t, rep, false, csv, dil), csv), {
     headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="asilpos-${t}-${r.from}_${r.to}.csv"`, 'cache-control': 'no-store' },
   });
 }
