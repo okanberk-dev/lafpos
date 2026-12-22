@@ -3705,8 +3705,8 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
 | yanıt (panel → kasa) | `stok: { isaret, v }` | `isaret`: metin, 1–32 karakter, `[0-9A-Za-z_-]`; `v`: panelin bildiği en yüksek sözleşme seviyesi (`1`; `numune`'u bilen panelde `2`; depoları bilen panelde `3`) | yalnız şube `perakende` ve `stok` açıkken; belge hiç yokken `isaret: "0"` | `stok` yoksa (kafe şubesi, eski panel ya da okunamadı): kasa belge çekmez, yeni özet göndermez; bekleyen bildirimler kendi kurallarıyla gider. `stok` var ama `v` yoksa ya da tam sayı değilse kasa `1` sayar |
 
 - `isaret` şubenin belgelerindeki en büyük `surum`dur; kasa yalnız eşitliğe bakar. Belge kasanın işini gerektiren duruma
-  geçince (`kasada`, `onaylandi`), kasanın işi kalkınca (iptal, geri çekme, saymaya devam, geç gelen okutma) ve sayım ya da
-  mal kabul açılıp kapanınca (KP-55) değişir. Tek tek okutmada değişmez. Depo eklemek, adını değiştirmek ya da arşivlemek
+  geçince (`kasada`, `onaylandi`), kasanın işi kalkınca (iptal, geri çekme, saymaya devam, geç gelen okutma) ve sayım, mal
+  kabul ya da stok çıkışı açılıp kapanınca (KP-55) değişir. Tek tek okutmada değişmez. Depo eklemek, adını değiştirmek ya da arşivlemek
   işareti değiştirmez.
 - Panel `stok`'a şubenin zaten okunan satırından karar verir; stok belgesi tablolarını yalnız perakende şubede okur.
   **Tuzla'nın ve Marina'nın bağlantı sorusu ve yanıtı bayt bayt aynıdır; sorularında stok tablosu okunmaz.** Okunamazsa
@@ -3726,7 +3726,7 @@ panelin bağlantı yanıtındaki `v`'nin küçüğü), `devam` (isteğe bağlı:
 | `isaret` | metin | evet | listenin işareti; kasa işini bitirince "işlendi" diye saklar | kasa yanıtı okumaz |
 | `depolar` | dizi, en çok 100 | hayır (yalnız `v` 3 ve üstünde) | şubenin bütün iç depoları `{ id, ad, kod, aktif }`, arşivdekiler dahil (`aktif: false`); her sayfada. Kasa belgeleri işlemeden önce kendi depo listesine yazar; listede olmayanı silmez | kasa depo listesine dokunmaz |
 | `belgeler` | dizi | evet | kasanın işi olan belgeler: `kasada` sayımlar ve `onaylandi` belgeler; önce mal kabul ve çıkış, sonra sayım, her grupta eskisi önce | kasa yanıtı okumaz |
-| `acik` | dizi | hayır | açık sayım ve mal kabullerin başlığı `{ id, tur, kapsam, acildi }` (KP-55; mal kabulde `kapsam` yok); adet ve beklenen yok (kör sayım) | kasada açık belge görünmez |
+| `acik` | dizi | hayır | açık belgelerin başlığı `{ id, tur, kapsam, yer, acildi }` (KP-55): `sayim` (sayılıyor), `mal_kabul` ve `cikis` (taslak). `kapsam` yalnız sayımda (`tam`, `bolum`); `yer` isteğe bağlı, belgenin iç deposunun adı (en çok 60 karakter; Mağaza'daki belgede yok). Adet ve beklenen yok (kör sayım). Kasa bilmediği türü atlar | kasada açık belge görünmez; `yer` yokken belge yersiz görünür (eski panel) |
 | `devam` | metin, en çok 64 | hayır | sonraki sayfanın imleci: 1 MB'a sığmayan belge kaldı; kasa onu sorguda `devam` diye geri yollar, sıra aynı kalır | son sayfa |
 
 Belge (`belgeler[]`); bozuk belge atlanır ve kasa durum bildirir, öbür belgeler işlenir:
@@ -4037,11 +4037,15 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   kasasında 403. Stok özeti (KP-24) kasa 0.73.0'dan beri gider (aşağıda). 16 Aralık 2026'ya (KP-22b) dek kasa perakende
   kimliğini okumuyordu: `sayilmayanlar` boştu, bütün stoklu ürünler `disarida` sayılıyordu; şimdi panelden gelen mağaza
   ürünü kimliğiyle `sayilmayanlar`'a girer, yalnız kasada açılan (ya da kesirli birimli) stoklu ürün `disarida` kalır.
-- **Kasadan mal kabul (KP-55a, kasa 0.72.0; göç ve profil seviyesi yok):** listenin `acik`'indeki `mal_kabul` başlıkları
-  (bozuk başlık atlanır; sayım başlığının yalnız kimliği `acikSayimlar`'da: KS35'in kör sayımı, okutma KP-55b'de) `stok.belgeler`
-  `acik`'te listenin son çekimiyle saklanır ve
-  Yönetim › Stok'ta "Açık mal kabuller" olarak görünür. Okutma (`POST /api/stock/mal-kabul/:belge/okut`, `{ kod, adet }`;
-  belge açık değilse 409 `mal_kabul_kapali`) kodu panelin `aramaMetni` kuralıyla arındırır (görünmeyen Cc/Cf karakterleri
+- **Kasadan okutma (KP-55a mal kabul, kasa 0.72.0; KP-55b sayım ve KP-55c stok çıkışı, kasa 0.90.0; göç, sözleşme seviyesi ve
+  profil seviyesi yok):** listenin `acik`'indeki `sayim`, `mal_kabul` ve `cikis` başlıkları (bozuk başlık ve bilinmeyen tür
+  atlanır; depo transferi kasada okutulmaz; açık sayımların kimliği ayrıca `acikSayimlar`'da: KS35'in kör sayımı)
+  `stok.belgeler` `acik`'te listenin son çekimiyle saklanır ve Yönetim › Stok'ta "Açık belgeler" olarak türü, sayımın kapsamı
+  ve yeriyle görünür. Yer panelde seçilir, kasada değişmez; olay gövdesinde yer yoktur (fark ve hareket belgenin yerine
+  yazılır). Kör sayım: başlıkta, pencerede ve okutma yanıtlarında beklenen adet ve stok yoktur, pencere açıkken arkadaki stok
+  listesi gizlenir. Belge panelde açılır, tamamlanır ve onaylanır. Okutma (`POST /api/stock/belge/:belge/okut`,
+  `{ kod, adet }`; belge açık değilse 409 `belge_kapali`; eski `/api/stock/mal-kabul/:belge` yolları aynı işleyicinin takma
+  adıdır, onlarda kod 409 `mal_kabul_kapali`) kodu panelin `aramaMetni` kuralıyla arındırır (görünmeyen Cc/Cf karakterleri
   atılır, boşluklar düzelir; boş kalırsa 400 `kod_bos`), satış ekranının okutmasıyla aynı kuralla kasa ürününe eşler
   (barkod ve stok kodu, GTIN denkleri; tek ürün): eşleşirse olay ürünün perakende kimliğini taşır, eşleşmezse yalnız okunan
   kodu (panel kendi kataloğuyla eşler). Kasada birimi kesirli (metre, kg) ürün 409 `adetle_sayilmiyor` (panelin
@@ -4059,9 +4063,9 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   adetle sayılmayan ürün, çok yüksek toplam, bulunamayan geri alma) gönderimin kayıtları "Panelde denetleyin" olur
   (`response` `{ eksik, gonderim }`; hangi olay olduğu kasada bilinmez), denetim kaydı `stok.okutma_eksik`, yeniden
   gönderilmez. Düşürülen ve reddedilen okutma kayıtları gönderilmişler gibi 90 günden sonra silinir. "Geri al" (`POST …/geri-al`, `{ olay }`) bu kasanın okuttuğu, geri alınmamış ve yazılmamış olmayan olayın
-  eksi adedini `geriAlinan` ile gönderir. Pencere (`GET /api/stock/mal-kabul/:belge`) bu kasanın okuttuklarını, net adedi,
+  eksi adedini `geriAlinan` ile gönderir. Pencere (`GET /api/stock/belge/:belge`) bu kasanın okuttuklarını, net adedi,
   bekleyen ve yazılmayan sayısını gösterir; telefonun okuttukları panelde. Yönetim › Stok'un "panele gidecek" sayısına
-  okutmalar girmez. Uçlar mağaza kapısının ve `stok.yonet`'in arkasında; kafe kasasında 403, istek yok.
+  okutmalar girmez. Uçlar mağaza kapısının ve `stok.yonet`'in arkasında (kasada ayrı sayım yetkisi yok); kafe kasasında 403, istek yok.
 - **Stok özeti (KP-24, kasa 0.73.0; göç ve profil seviyesi yok):** gün kapanınca (zamanlayıcının `day.closed` olayı;
   kapanan iş gününün tarihi `gun`), belge uygulamasından sonra (uygulama olan turun sonunda bir; yarıda kalan turda da) ve
   "Denemeyi bitir"de (iki yolda da, stok tablolarıyla aynı işlemde; `deneme_bitti`) giden kutusuna yazılır

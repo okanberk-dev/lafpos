@@ -29,9 +29,9 @@ fişi ana dalda, 0.87.0; GitHub Actions kilitli, CI yerelde).
   denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki karo DK2'den (#410,
   yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
 - **Dalda bekleyen:** `mc-acilis-kasa` (mağazada İngilizce gün sonu metni, müşteri ekranında işletmenin adı; 0.88.0), `magaza-ic-depo` (mağazada iç depolar ve
-  depo transferi, göç 0038; incelendi, 0.88.0'dan sonra girer; 0.89.0) ve
-  `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde). Sonra kasada okuyucuyla sayım ve stok çıkışı (KP-55b/c; S-06
-  kararı: ayrı cihaz yok, kasanın kendi okuyucusu), kalan mağaza dilimleri ve kişiye bağlı dil.
+  depo transferi, göç 0038; incelendi, 0.88.0'dan sonra girer; 0.89.0; aynı dalda kasada okuyucuyla sayım ve stok çıkışı,
+  KP-55b/c, 0.90.0; panelin `acik` listesine stok çıkışını ve yeri eklemesi panelin kendi dalında) ve
+  `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde). Sonra kalan mağaza dilimleri ve kişiye bağlı dil.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.
@@ -175,8 +175,8 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
    eTIMS sonra (S-01; gerekçe: eTIMS KRA hesabı, sertifika ve cihaz ister, Excel bugün yapılabilir). eTIMS kodu
    yazılmaz, fiş "vergi faturası değildir" uyarısını korur; aynı gün iadesinin iade belgesine taşınması ve satışın KRA
    PIN'i (S-02) de eTIMS'e bağlı. Eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
-7. **KP-55b kasada okuyucuyla sayım:** sayım cihazı belli olunca (S-06, dış bilgi). Kasadan mal kabul okutması (KS19) ve
-   stok özeti (KS20) ana dalda. KP-22b'nin bilerek bıraktıkları (profil seviyesi artmadı, kimlik yalnız `lines[]`'te, aynı
+7. **KP-55b/c kasada okuyucuyla sayım ve stok çıkışı:** `magaza-ic-depo` dalında, 0.90.0 (S-06 kararı: ayrı cihaz yok, kasanın
+   kendi okuyucusu). Kasadan mal kabul okutması (KS19) ve stok özeti (KS20) ana dalda. KP-22b'nin bilerek bıraktıkları (profil seviyesi artmadı, kimlik yalnız `lines[]`'te, aynı
    adla birleşen satır kimliksiz, gövdenin bayt bütçesi) `docs/09-KENYA-PERAKENDE.md` tablosunda.
 
 **Bilinen küçük açıklar (mağaza kasası; kafede yok):**
@@ -230,7 +230,8 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
 - S-05 muhasebe yazılımı: sahibin 16 Aralık yetkisiyle önerilen seçildi: aylık Excel varsayımıyla ilerlenir. Gerekçe:
   yazılımın adı dış bilgi. Sonucu: panelde KP-50.
 - S-06 sayım cihazı: sahibin 16 Aralık yetkisiyle önerilen seçildi: cihaz seçimi dış bilgi, kodlanmaz. Gerekçe: cihaz
-  belli olmadan yazılacak bir şey yok.
+  belli olmadan yazılacak bir şey yok. 21 Aralık'ta güncellendi: cihaza özgü kod yok, sayım kasanın klavye gibi yazan kendi
+  okuyucusuyla yapılır. Sonucu: KP-55b/c (0.90.0).
 - S-07 Kenya'da fatura bağlantısı ve Paraşüt: sahibin 16 Aralık yetkisiyle önerilen seçildi: yok. Gerekçe: Paraşüt
   Türkiye'ye özgü. Sonucu: panelin Kenya şube ayarlarında bilgi kartı "bağlı değil, isteğe bağlı".
 - S-08 Kenya'yı kim yönetecek, raporlar İngilizce mi: sahibin 16 Aralık yetkisiyle önerilen seçildi: kasa ve Uzaktan'ın
@@ -275,7 +276,7 @@ sahip bitirir).
 **Dış bilgi bekleyenler (Kenya):** müşavir teyidi ("THIS IS NOT A TAX INVOICE", "MERCHANT COPY · NOT A TAX INVOICE",
 "THIS IS NOT AN OFFICIAL RECEIPT"; KDV, yuvarlama, ODPC); mağazanın gerçek okuyucusuyla eşikler ve fişteki iade kodunun
 (0.74.0) gerçek yazıcı ve okuyucuyla denenmesi; M-Pesa otomatik onayı (KP-30: Daraja hesabı, anahtarı, till numarası);
-kart cihazı bağdaştırıcısı (KP-31); sayım cihazı (S-06; KP-55b ona bağlı); Madame Coco'nun gerçek ürün listesi (KP-21b):
+kart cihazı bağdaştırıcısı (KP-31); Madame Coco'nun gerçek ürün listesi (KP-21b):
 biçimi geldi (sahibin 20 Aralık eki, tedarikçinin dökümü; panel 0.111.0'dan beri olduğu gibi tanır, #571), ürünlerin
 canlıya yüklenmesi sahipte.
 
