@@ -1,5 +1,5 @@
 import type { OrderItemDTO } from '@shared/types';
-import { type DilAnahtari, t } from '@/lib/dil';
+import { type DilAnahtari, t } from '../../lib/dil';
 
 /**
  * Adisyonun kalemleri duruma göre gruplar (bir bakışta okunsun): Gönderilmedi (cihazdaki sepet, ayrı), Ödeme bekliyor

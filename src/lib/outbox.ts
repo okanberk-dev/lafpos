@@ -6,7 +6,7 @@ import { sendableOptions } from './boot';
 import { flushBatch, type SendBatch, useCart } from './cart';
 import { REMOTE } from './remote';
 import { toast } from './toast';
-import { t } from '@/lib/dil';
+import { t } from './dil';
 
 /** Gönderimin gövdesi (adisyon ekranının "Gönder"i ve arka plan döngüsü aynı kimlikle aynı gövdeyi yollar) */
 export function batchBody(boot: BootstrapDTO, batch: SendBatch, approverPin?: string | null) {

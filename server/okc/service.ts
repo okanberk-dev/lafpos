@@ -1486,8 +1486,8 @@ export async function runDeviceEod(actor: Actor, opts: { print?: boolean; force?
   }
   const rec = (await deviceEndOfDay(eodDayId(), actor.user.id, { manual: true, print: opts.print }))!;
   if (rec.status === 'skipped') throw conflict(ileti('hata.metin', { neden: rec.message ?? 'Gün sonu alınmadı' }), rec.errorCode ?? 'okc_busy');
-  if (rec.status === 'failed') throw new HttpError(502, ileti('hata.yazarkasa.gunSonuOlmadi', { neden: rec.message }), 'pavo_eod');
-  if (rec.status === 'unknown') throw new HttpError(502, ileti('hata.yazarkasa.gunSonuYanitYok', { neden: rec.message }), 'pavo_eod_unknown');
+  if (rec.status === 'failed') throw new HttpError(502, ileti('hata.yazarkasa.gunSonuOlmadi', { neden: String(rec.message) }), 'pavo_eod');
+  if (rec.status === 'unknown') throw new HttpError(502, ileti('hata.yazarkasa.gunSonuYanitYok', { neden: String(rec.message) }), 'pavo_eod_unknown');
   return eodFor(actor.user, rec);
 }
 

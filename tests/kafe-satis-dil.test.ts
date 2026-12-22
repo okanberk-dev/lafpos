@@ -68,11 +68,11 @@ describe('kayıttaki ad ve sunucunun metni', () => {
   });
 
   it('kurulumun yazdığı ad kişinin dilinde; işletmenin yazdığı ad olduğu gibi', async () => {
-    const { PUBLIC_DEFAULTS } = (await import('../server/lib/settings')) as { PUBLIC_DEFAULTS: Record<string, unknown> };
-    const nedenler = ['voidReasons', 'compReasons', 'odenmezReasons', 'zayiReasons', 'discountReasons'].flatMap((k) => PUBLIC_DEFAULTS[k] as string[]);
+    const { PUBLIC_DEFAULTS } = await import('../server/lib/settings');
+    const nedenler = (['voidReasons', 'compReasons', 'odenmezReasons', 'zayiReasons', 'discountReasons'] as const).flatMap((k) => PUBLIC_DEFAULTS[k]);
     ingilizce();
     for (const n of nedenler) expect(hazirAd('neden', n), n).not.toBe(n);
-    for (const b of Object.values(PUBLIC_DEFAULTS.sizeLabels as Record<string, string>)) expect(hazirAd('boy', b), b).not.toBe(b);
+    for (const b of Object.values(PUBLIC_DEFAULTS.sizeLabels)) expect(hazirAd('boy', b), b).not.toBe(b);
     expect([hazirAd('odeme', 'Nakit'), hazirAd('odeme', 'Kredi kartı')]).toEqual(['Cash', 'Credit card']);
     for (const ad of ['Pluxee', 'Komşu hesabı', '']) expect(hazirAd('odeme', ad)).toBe(ad);
     // Ödeme adı neden listesinde aranmaz
@@ -81,7 +81,7 @@ describe('kayıttaki ad ve sunucunun metni', () => {
 
   it('adisyon etiketi: türü ve masa sözcüğü çevrilir, müşterinin adı ve salondaki masanın adı çevrilmez', () => {
     ingilizce();
-    expect(['Tezgâh #3', 'Gel-al · Ayşe', 'Masa 12', 'No 34', 'Bahçe 4'].map((s) => etiketAdi(s))).toEqual(['Counter #3', 'Pickup · Ayşe', 'Table 12', 'No. 34', 'Bahçe 4']);
+    expect(['Tezgâh #3', 'Gel-al · Ayşe', 'Masa 12', 'No 34', 'Bahçe 4'].map((s) => etiketAdi(s))).toEqual(['Counter #3', 'Pickup · Ayşe', 'Table 12', 'No 34', 'Bahçe 4']);
     expect(etiketAdi('Masa 12', true)).toBe('Masa 12');
   });
 

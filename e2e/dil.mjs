@@ -411,12 +411,14 @@ async function kafeEkranlari(browser, step, { api, base, boot, veri: ortak }) {
   const masa = boot.tables.filter((t) => t.kind !== 'oda')[3];
   const urun = boot.products.find((p) => !p.priceL && !p.optionGroupIds.length && p.active !== false && !p.soldOut);
   const latte = boot.products.find((p) => p.name === 'Latte');
-  const veri = [...ortak, ...boot.products.map((p) => p.shortName).filter(Boolean), ...boot.tables.flatMap((t) => [t.name, t.zone]).filter(Boolean), ...boot.optionGroups.flatMap((g) => [g.name, ...g.items.map((i) => i.name)])];
+  const veri = [...ortak, ...boot.products.map((p) => p.shortName).filter(Boolean), ...[...boot.tables, ...boot.sections].map((x) => x.name), ...boot.optionGroups.flatMap((g) => [g.name, ...g.items.map((i) => i.name)])];
   const ekranda = async (viewport, kim, ad, fn) => {
     const { context, page, problems } = await openContext(browser, viewport, api.tokens[kim]);
     step.sayfa(page);
     const c = cihaz(page, problems, base, viewport, ad);
     const temiz = async (isim, kok = page.locator('body')) => {
+      // Seçilen çip ve düğme rengini geçişle değiştirir: geçiş bitmeden okunurluk ölçülmez
+      await page.waitForTimeout(400);
       const kalan = await c.turkceKalan(kok, veri);
       bekle(!kalan.length, `${isim}: İngilizcede Türkçe kaldı: ${kalan.slice(0, 8).join(' | ')}`);
       await c.denetle(isim);
@@ -514,8 +516,9 @@ async function kafeEkranlari(browser, step, { api, base, boot, veri: ortak }) {
       await temiz('onay', onay);
       await onay.getByRole('button', { name: 'Yes, I have', exact: true }).click({ timeout: 15_000 });
       await page.getByRole('heading', { name: 'Bill closed' }).waitFor({ timeout: 15_000 });
-      const son = await api.call('kasa', 'GET', `/orders/${o.id}`);
-      bekle(son.status === 'kapali' && son.payments[0]?.methodName === kart.name, `yemek kartı ödemesi yazılmadı: ${son.status}`);
+      // Kapanan satışın ödemelerini kör kasadaki kasiyer görmez: kaydı patron okur
+      const son = await api.call('patron', 'GET', `/orders/${o.id}`);
+      bekle(son.status === 'kapali' && son.payments[0]?.methodName === kart.name, `yemek kartı ödemesi yazılmadı: ${son.status} ${JSON.stringify(son.payments)}`);
     }),
   );
 

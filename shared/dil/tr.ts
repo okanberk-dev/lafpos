@@ -1836,6 +1836,7 @@ export const tr = {
   'siparisler.kapanan.yenilenemedi': 'Liste yenilenemedi; bağlantı gelince yeniden denenir',
   'siparisler.kapanan.uzunBas': 'Uzun basınca iptal',
   'siparisler.kapanan.fis': 'Fiş {no}',
+  'siparisler.no': 'No {no}',
   'siparisler.kapanan.iptalSayi': '{sayi} iptal',
   'siparisler.kapanan.ikramSayi': '{sayi} ikram',
   // Kapanan satışın dökümü

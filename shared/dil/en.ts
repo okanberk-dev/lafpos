@@ -1748,6 +1748,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'siparisler.kapanan.yenilenemedi': 'Could not refresh the list; it retries when the connection is back',
   'siparisler.kapanan.uzunBas': 'Press and hold to void',
   'siparisler.kapanan.fis': 'Receipt {no}',
+  'siparisler.no': 'No {no}',
   'siparisler.kapanan.iptalSayi': '{sayi} voided',
   'siparisler.kapanan.ikramSayi': '{sayi} complimentary',
   'siparisler.dokum.adisyon': 'Sale',

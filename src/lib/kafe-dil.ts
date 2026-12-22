@@ -28,8 +28,8 @@ export const turAdi = (tur: Tur): string => t(`acikSatis.tur.${tur}`);
 /** Masa no / numaratör: "Masa 12" / "Table 12" */
 export const masaNoAdi = (no: string): string => t('fis.masaNo', { no });
 
-/** Çağrı kimliği: "Masa 12" ya da "No 34" */
-export const cagriAdi = (c: CallId): string => (c.kind === 'masa' ? masaNoAdi(c.value) : t('fis.no', { no: c.value }));
+/** Çağrı kimliği: "Masa 12" ya da "No 34"; numara iki dilde de böyle yazılır (fişteki "No. 34" kâğıdın kendi anahtarıdır) */
+export const cagriAdi = (c: CallId): string => (c.kind === 'masa' ? masaNoAdi(c.value) : t('siparisler.no', { no: c.value }));
 
 // ─── Ciro dışı kapanış (ikram, ödenmez, zayi) ───────────────────────────────
 
@@ -59,7 +59,7 @@ export function etiketAdi(etiket: string, masaAdi = false): string {
   const masa = /^Masa (\S+)$/.exec(etiket);
   if (masa) return masaNoAdi(masa[1]);
   const no = /^No (\d+)$/.exec(etiket);
-  return no ? t('fis.no', { no: no[1] }) : etiket;
+  return no ? t('siparisler.no', { no: no[1] }) : etiket;
 }
 
 /** Olay metinlerinin sözlükteki kalıpları; sıra önemli: dar kalıp önce */

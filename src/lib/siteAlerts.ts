@@ -1,8 +1,8 @@
 import { type LiveEvent, SITE_EVENT } from '@shared/events';
 import type { Permission } from '@shared/permissions';
 import { ONLINE_ALERT_MAX_AGE_MS, type OnlineAlertDTO, type SiteAlertsDTO, TABLE_CALL_OPEN_MS, type TableCallDTO } from '@shared/site-alerts';
-import { t } from '@/lib/dil';
-import { canliMetin } from '@/lib/kafe-dil';
+import { t } from './dil';
+import { canliMetin } from './kafe-dil';
 
 /**
  * Diğer sistemlerden gelen uyarıların kuralları (DOM'a dokunmaz; çizim ve ses src/components/SiteInbox.tsx'te,
