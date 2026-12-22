@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Boxes, ChevronRight, Download, History } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { STOK_ESIK_EN_AZ, STOK_ESIK_EN_COK, STOK_ESIK_VARSAYILAN, type StokDurumu, stokEsigi } from '@shared/stok-listesi';
+import type { StokAcikBelgeDTO } from '@shared/stok-belgesi';
 import type { StokBakiyeDTO, StokDepoDTO, StokHareketDTO, StokHareketleriDTO, StokListesiDTO } from '@shared/types';
 import { fmtDateTime } from '@shared/time';
 import { Badge, Card, EmptyState, PageHeader, QuickLook, StatusTabs } from '@/components/admin/ui';
@@ -13,7 +14,7 @@ import { useT } from '@/lib/dil';
 import { useLocalPref } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/cn';
-import { MalKabulOkutma } from './MalKabulOkutma';
+import { BelgeOkutma } from './BelgeOkutma';
 import { StokBelgeleri } from './StokBelgeleri';
 
 /** Yazdıkça aramanın bekleyişi; okuyucunun Enter'ı beklemez */
@@ -62,7 +63,8 @@ function yaziAlaninda(el: EventTarget | null): boolean {
  * basar: tam eşleşen ürün varsa geçmişi hemen açılır (süzgeçte olmasa da). Odak başka yerdeyken okutulan ilk karakter
  * arama alanına yönlenir. Bölüm yalnız mağaza profilinde (perakende ve `stok` özelliği) görünür; kafe kasasında menüde yok,
  * uç 403 döner. Satış ekranı adet göstermez. Altta panelden gelen stok belgeleri (KP-16b, `StokBelgeleri`) ve panelde açık
- * mal kabule kasadan okutma penceresi (KP-55a, `MalKabulOkutma`; açıkken okuyucu o pencerenin kod alanına yazar). İç
+ * sayım, mal kabul ya da stok çıkışına kasadan okutma penceresi (KP-55, `BelgeOkutma`; açıkken okuyucu o pencerenin kod
+ * alanına yazar, sayımda arkadaki liste adetleriyle birlikte gizlenir). İç
  * depolar (stok sözleşmesi seviye 3): kasa panelin depolarını biliyorsa sekmelerin yanında "Yer" seçimi (Tümü, Mağaza,
  * depolar) listeyi ve CSV'yi o yerin adediyle süzer; geçmiş ürünün yerlere dağılımını ve hareketin yerini yazar. Depo
  * yokken ekran depolardan önceki gibi
@@ -77,8 +79,8 @@ export default function StokAdmin() {
   const [esikTercihi, setEsik] = useLocalPref<number>(STOK_ESIK_PREF, STOK_ESIK_VARSAYILAN);
   // Bozuk ya da sınır dışı kayıtlı tercih varsayılana düşer
   const esik = stokEsigi(esikTercihi) ?? STOK_ESIK_VARSAYILAN;
-  /** Okutma penceresi açık mal kabul */
-  const [kabul, setKabul] = useState<number | null>(null);
+  /** Okutma penceresi açık belge */
+  const [okutma, setOkutma] = useState<StokAcikBelgeDTO | null>(null);
   /** Enter ile gönderilen arama: sonucu tek ürünse o ürün açılır */
   const okutulan = useRef<string | null>(null);
   const alan = useRef<HTMLInputElement>(null);
@@ -91,12 +93,12 @@ export default function StokAdmin() {
   // Okuyucu: odak yazı alanında değilken basılan karakter arama alanına gider (çekmece ya da okutma penceresi açıkken değil)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (secili || kabul != null || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || yaziAlaninda(e.target)) return;
+      if (secili || okutma || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || yaziAlaninda(e.target)) return;
       alan.current?.focus();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [secili, kabul]);
+  }, [secili, okutma]);
 
   // Kasanın bildiği iç depolar (panelin belge listesinden): hiç yoksa "Yer" seçimi çizilmez, ekran depolardan önceki gibi.
   // `stock` olayıyla (depo listesi değişince de) yenilenir; panele istek gitmez
@@ -221,7 +223,8 @@ export default function StokAdmin() {
           )}
         </div>
       </div>
-      <Card flush divided title={suzuldu ? t('stok.bulunan', { sayi: toplam }) : t('stok.urunSayisi', { sayi: toplam })}>
+      {/* Kör sayım: okutma penceresi açıkken arkasında adetler görünmez (yer tutar, sayfa kaymaz) */}
+      <Card flush divided className={okutma?.tur === 'sayim' ? 'invisible' : undefined} title={suzuldu ? t('stok.bulunan', { sayi: toplam }) : t('stok.urunSayisi', { sayi: toplam })}>
         {liste.isPending ? (
           <ListSkeleton rows={6} />
         ) : liste.isError ? (
@@ -263,9 +266,9 @@ export default function StokAdmin() {
           </>
         )}
       </Card>
-      <StokBelgeleri onOkut={setKabul} />
+      <StokBelgeleri onOkut={setOkutma} />
       <HareketCekmecesi urun={secili} yerli={yer !== 'tumu'} onClose={() => setSecili(null)} />
-      <MalKabulOkutma belge={kabul} onClose={() => setKabul(null)} />
+      <BelgeOkutma acikBelge={okutma} onClose={() => setOkutma(null)} />
     </div>
   );
 }

@@ -58,6 +58,9 @@
  *   Yönetim › Stok'un "Panelden gelen belgeler" kartı gezilir. İç depolar (stok sözleşmesi seviye 3): sahte panel seviye 3
  *   konuşur, liste bir depo, depoya mal kabul ve depodan Mağaza'ya transfer taşır; toplam, depo ve Mağaza adedi, uygulandı ve
  *   özet gövdelerinin depo bakiyeleri denetlenir; Yönetim › Stok'un "Yer" seçimi ve geçmişin yerleri Türkçe ve İngilizce gezilir.
+ * - Kasada okuyucuyla mal kabul, sayım ve stok çıkışı (KP-55; `malKabulAkisi`, `sayimAkisi`, akış koşusunda da): okuyucu gibi
+ *   yazılan kod panelin AYNI belgesine uuid'li olay olarak bir kez gider; sayımda beklenen adet ve arkadaki stok listesi
+ *   görünmez, belgenin yeri satırda ve başlıkta, bilinmeyen tür listede yok; pencereler İngilizce kasada Türkçesiz.
  * - Stok özeti (KP-24; `stokOzetiDenetimi`, akış koşusunda da): belge uygulamasından sonra turda tek özet, gün kapanınca
  *   kapanan günün özeti; gövde sahte panelde panelin şemasının kopyasıyla denetlenir.
  * - Ekranın dili şubeden (KS04; `ekranDili`, akış koşusunda da): bu betiğin öbür ekranları cihazda Türkçe seçilmiş gibi
@@ -456,11 +459,11 @@ async function stokOzetiDenetimi(fake, failures, neden, { gun, enCok } = {}) {
 }
 
 /**
- * Panelde açık mal kabule kasadan okutma penceresi (KP-55a): "Okut" pencereyi açar. Açık belge bağlantı sorusuyla gelir: ilk
+ * Panelde açık belgeye kasadan okutma penceresi (KP-55): "Okut" pencereyi açar. Açık belge bağlantı sorusuyla gelir: ilk
  * görünümde beklenir
  */
 const stokMalKabul = state('/yonetim/stok', 'mal-kabul', async (page) => {
-  const okut = page.getByRole('button', { name: 'Okut', exact: true });
+  const okut = page.getByRole('button', { name: 'Okut: Mal kabul #7', exact: true });
   await okut.waitFor({ timeout: 90_000 });
   await okut.click();
   const d = page.getByRole('dialog', { name: 'Mal kabul okutması' });
@@ -551,7 +554,9 @@ function fakePanel(port) {
   const seen = [];
   /** Belge listesinin çekildiği anlar (ms) */
   const listeAnlari = [];
-  /** Kasadan okutma olayları (KP-55a): kimlik başına bir kez (panelin kuralı); gelen gövdeler sırayla */
+  /** `sayimAkisi`'nin panelde açtığı belgeler (KP-55b, KP-55c): listenin `acik`'ine #7'den sonra eklenir */
+  const ekAcik = [];
+  /** Kasadan okutma olayları (KP-55): kimlik başına bir kez (panelin kuralı); gelen gövdeler sırayla */
   const olaylar = new Map();
   const olayGovdeleri = [];
   /** Şemaya uymayan gövdelerin sorunları */
@@ -581,7 +586,7 @@ function fakePanel(port) {
         const onay = new Date(Date.now() - 5 * 60_000).toISOString();
         const belge = (id, satir, ek = {}) => ({ id, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: onay, onaylayan: 'Wanjiru', ...ek, satirlar: [satir] });
         // Panelde açık mal kabul #7: kasadan okutulur (KP-55a)
-        const acik = [{ id: 7, tur: 'mal_kabul', acildi: onay }];
+        const acik = [{ id: 7, tur: 'mal_kabul', acildi: onay }, ...ekAcik];
         const depolu = v >= 3 ? [belge(3, [101, '6001234500012', 'PIL-WHT-5070', 12], { depo: DEPO.id }), belge(4, [101, '6001234500012', 'PIL-WHT-5070', 5], { tur: 'transfer', depo: DEPO.id })] : [];
         return send(200, {
           v,
@@ -633,7 +638,7 @@ function fakePanel(port) {
       return send(404, { ok: false, error: 'not_found' });
     });
   });
-  return { seen, listeAnlari, olaylar, olayGovdeleri, olayHatalari, ozetGovdeleri, ozetHatalari, uygulandiGovdeleri, uygulandiHatalari, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
+  return { seen, listeAnlari, ekAcik, olaylar, olayGovdeleri, olayHatalari, ozetGovdeleri, ozetHatalari, uygulandiGovdeleri, uygulandiHatalari, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
 }
 
 /**
@@ -891,6 +896,7 @@ export async function runPerakende(browser) {
       await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
       await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
       await malKabulAkisi(browser, server, a, fake, failures, denetle);
+      await sayimAkisi(browser, server, a, fake, failures, denetle);
       // Panelin belgesi (#1) arka planda uygulandı: turda tek stok özeti (KP-24)
       await stokOzetiDenetimi(fake, failures, 'belge', { enCok: 1 });
       pages += await ekranDili(browser, server, a, failures);
@@ -951,6 +957,7 @@ export async function runPerakende(browser) {
       failures.push(`stok belgesi: ${String(e?.message ?? e).split('\n')[0]}`);
     }
     await malKabulAkisi(browser, server, a, fake, failures, denetle);
+    await sayimAkisi(browser, server, a, fake, failures, denetle);
     // Koşullu ürün yükü (KP-14): açılış verisi ürün listesini taşımaz, işaretini taşır; satış ekranı listeyi ayrı uçtan bir
     // kez alır, menü değişince bir kez yeniden. Kasiyerin (maliyetsiz) listesi sayfa yeniden açılınca tarayıcı önbelleğinden
     // (304); maliyet gören patronun listesi `no-store`: diske yazılmaz, yeniden açılışta yine iner (200). Yönetim › Ürünler
@@ -5056,9 +5063,9 @@ async function malKabulAkisi(browser, server, a, fake, failures, denetle) {
     const pencereyiAc = async () => {
       await page.goto(`${server.base}/yonetim/stok`, { waitUntil: 'domcontentloaded' });
       await settle(page);
-      const bolum = page.getByRole('heading', { name: 'Açık mal kabuller' });
+      const bolum = page.getByRole('heading', { name: 'Açık belgeler' });
       await bolum.scrollIntoViewIfNeeded({ timeout: 10_000 });
-      await page.getByRole('button', { name: 'Okut', exact: true }).click({ timeout: 5000 });
+      await page.getByRole('button', { name: 'Okut: Mal kabul #7', exact: true }).click({ timeout: 5000 });
       const d = page.getByRole('dialog', { name: 'Mal kabul okutması' });
       await d.getByRole('heading', { name: 'Mal kabul #7' }).waitFor({ timeout: 5000 });
       return d;
@@ -5117,5 +5124,114 @@ async function malKabulAkisi(browser, server, a, fake, failures, denetle) {
   } finally {
     await context.close().catch(() => undefined);
     if (denemeyiAc) await a.call('patron', 'PUT', '/admin/settings', { demoMode: true }).catch((e) => failures.push(`${where}: deneme modu geri açılmadı: ${e?.message ?? e}`));
+  }
+}
+
+/**
+ * Kasada okuyucuyla sayım ve stok çıkışı (KP-55b, KP-55c): panelde iç depoda bölüm sayımı #8 ve Mağaza'da çıkış #9 açılır
+ * (#10 kasanın bilmediği türde: listede görünmez). Okuyucu gibi yazılan kod o belgeye bir kez gider. Kör sayım: pencere
+ * açıkken arkadaki stok listesi görünmez, uç yalnız bu kasanın okuttuklarını verir. Sonra İngilizce kasada (320 px telefon ve
+ * bilgisayar) liste ve iki pencere taranır, Türkçe söz yok. Sonunda belgeler panelde kapanır: açık sayım "Ürün bul"un stok
+ * adedini gizler, sonraki akışlar adedi bekler
+ */
+async function sayimAkisi(browser, server, a, fake, failures, denetle) {
+  const YASTIK = '6001234500012';
+  const once = fake.olaylar.size;
+  const yeni = () => [...fake.olaylar.values()].slice(once);
+  /** Listeyi panelden alır (elle en sık 30 sn: 429 gelirse yeniden denenir) ve koşulu bekler */
+  const listeyiAl = (kosul, ne) => until(async () => kosul((await a.call('patron', 'POST', '/stock/belgeler/al')).acik ?? []), 60_000, ne);
+  const pencereyiAc = async (page, dugme, etiket, baslik) => {
+    await page.goto(`${server.base}/yonetim/stok`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    const b = page.getByRole('button', { name: dugme, exact: true });
+    await b.scrollIntoViewIfNeeded({ timeout: 10_000 });
+    await b.click({ timeout: 5000 });
+    const d = page.getByRole('dialog', { name: etiket });
+    await d.getByRole('heading', { name: baslik, exact: true }).waitFor({ timeout: 5000 });
+    return d;
+  };
+  let where = 'perakende · bilgisayar · sayım okutması';
+  let adim = 'açık belgeler';
+  let denemeyiAc = false;
+  let context;
+  let page;
+  let problems;
+  try {
+    const acildi = new Date(Date.now() - 2 * 60_000).toISOString();
+    fake.ekAcik.push({ id: 8, tur: 'sayim', kapsam: 'bolum', yer: DEPO.ad, acildi }, { id: 9, tur: 'cikis', acildi }, { id: 10, tur: 'zimmet', acildi });
+    await listeyiAl((acik) => acik.some((b) => b.belge === 8), 'açık sayım #8 kasaya gelmedi');
+    const acik = (await a.call('patron', 'GET', '/stock/belgeler')).acik.map((b) => [b.belge, b.tur, b.kapsam ?? null, b.yer ?? null]);
+    const beklenen = [[7, 'mal_kabul', null, null], [8, 'sayim', 'bolum', DEPO.ad], [9, 'cikis', null, null]];
+    if (JSON.stringify(acik) !== JSON.stringify(beklenen)) failures.push(`${where}: açık belgeler ${JSON.stringify(acik)} (${JSON.stringify(beklenen)} beklenirdi)`);
+    denemeyiAc = (await a.call('patron', 'GET', '/admin/settings')).demoMode === true;
+    if (denemeyiAc) await a.call('patron', 'PUT', '/admin/settings', { demoMode: false });
+
+    ({ context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.patron));
+    for (const [belge, dugme, etiket, baslik] of [
+      [8, `Okut: Sayım #8 · ${DEPO.ad}`, 'Sayım okutması', `Sayım #8 · ${DEPO.ad}`],
+      [9, 'Okut: Stok çıkışı #9', 'Stok çıkışı okutması', 'Stok çıkışı #9'],
+    ]) {
+      adim = `belge ${belge}`;
+      where = `perakende · bilgisayar · ${etiket.toLocaleLowerCase('tr')}`;
+      const d = await pencereyiAc(page, dugme, etiket, baslik);
+      const liste = page.locator('main').getByText('Cotton Pillow', { exact: true }).first();
+      if (belge === 8) {
+        await d.getByText(/^Bölüm sayımı · /).waitFor({ timeout: 5000 });
+        if (await liste.isVisible()) failures.push(`${where}: sayım penceresinin arkasında stok listesi görünüyor`);
+      }
+      const n = yeni().length;
+      // Odak pencerenin başlığında: okuyucunun ilk karakteri kod alanına yönlenir
+      await d.getByRole('heading', { name: baslik, exact: true }).click();
+      await page.keyboard.type(YASTIK, { delay: 5 });
+      await page.keyboard.press('Enter');
+      await until(async () => yeni().length > n, 15_000, 'okutma panele gitmedi');
+      await d.getByText('Panelde', { exact: true }).waitFor({ timeout: 10_000 });
+      const olaylar = yeni().slice(n);
+      if (olaylar.length !== 1 || olaylar[0].belge !== belge || olaylar[0].adet !== 1 || olaylar[0].barkod !== YASTIK) failures.push(`${where}: panele giden olaylar ${JSON.stringify(olaylar)}`);
+      const gonderilen = fake.olayGovdeleri.flatMap((g) => g.olaylar).filter((o) => o.id === olaylar[0]?.id).length;
+      if (gonderilen !== 1) failures.push(`${where}: olay ${gonderilen} kez gönderildi`);
+      const yanit = await a.call('patron', 'GET', `/stock/belge/${belge}`);
+      if (Object.keys(yanit).sort().join() !== 'acik,bekleyen,belge,egitim,eksik,okutmalar,toplam,yazilmadi' || yanit.toplam !== 1) failures.push(`${where}: pencerenin yanıtı ${JSON.stringify(yanit)}`);
+      await settle(page);
+      await denetle(page, [...problems], { viewport: 'bilgisayar', role: 'patron', ad: `${etiket.toLocaleLowerCase('tr')} › okutmalar`, sinif: 'temiz', slug: `okutma-${belge}` });
+      problems.length = 0;
+      await page.keyboard.press('Escape');
+      await d.waitFor({ state: 'detached', timeout: 5000 });
+      if (!(await liste.isVisible())) failures.push(`${where}: pencere kapanınca stok listesi geri gelmedi`);
+    }
+    await context.close();
+    for (const h of fake.olayHatalari) failures.push(`${where}: gövde panelin şemasına uymuyor: ${h}`);
+
+    // Seçimsiz cihaz şubenin dilinde: satırlar ve iki pencere; ürün ve kişi adı ile Asil panelinin adı dışında Türkçe yok
+    const turkce = async (kok) => {
+      const metin = await kok.evaluate((el) => [el.innerText, ...[...el.querySelectorAll('[aria-label], [title], [placeholder]')].flatMap((e) => ['aria-label', 'title', 'placeholder'].map((k) => e.getAttribute(k) ?? ''))].flatMap((x) => x.split('\n')));
+      return [...new Set(metin.map((x) => x.trim()).filter((x) => x && TR_INGILIZCE.test(x)))];
+    };
+    for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
+      where = `perakende · ${viewport} · okutma İngilizce`;
+      ({ context, page, problems } = await openContext(browser, viewport, a.tokens.patron, {}));
+      for (const [belge, dugme, etiket, baslik] of [
+        [8, `Scan: Stock count #8 · ${DEPO.ad}`, 'Stock count scanning', `Stock count #8 · ${DEPO.ad}`],
+        [9, 'Scan: Write-off #9', 'Write-off scanning', 'Write-off #9'],
+      ]) {
+        adim = baslik;
+        const d = await pencereyiAc(page, dugme, etiket, baslik);
+        await d.getByText('In the panel', { exact: true }).waitFor({ timeout: 8000 });
+        if (belge === 8) await d.getByText(/^Section count · /).waitFor({ timeout: 5000 });
+        const kalan = [...(await turkce(page.locator('main'))), ...(await turkce(d))];
+        if (kalan.length) problems.push(`İngilizcede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
+        await denetle(page, [...problems], { viewport, role: 'patron', ad: `okutma İngilizce › ${baslik}`, sinif: 'temiz', slug: `okutma-en-${belge}` });
+        problems.length = 0;
+      }
+      await context.close();
+    }
+  } catch (e) {
+    failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page?.screenshot({ path: join(ROOT, 'e2e/out/perakende-sayim-hata.png') }).catch(() => undefined);
+  } finally {
+    await context?.close().catch(() => undefined);
+    if (denemeyiAc) await a.call('patron', 'PUT', '/admin/settings', { demoMode: true }).catch((e) => failures.push(`${where}: deneme modu geri açılmadı: ${e?.message ?? e}`));
+    fake.ekAcik.length = 0;
+    await listeyiAl((acik) => !acik.some((b) => b.belge !== 7), 'kapanan belgeler kasanın listesinden düşmedi').catch((e) => failures.push(`${where}: ${e.message}`));
   }
 }

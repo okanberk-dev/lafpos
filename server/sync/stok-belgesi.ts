@@ -6,15 +6,18 @@ import {
   STOK_BELGE_ELLE_MS,
   STOK_BELGE_SEVIYESI,
   STOK_DEPO_SEVIYESI,
+  STOK_OKUTMA_TURLERI,
   STOK_OLAY_BEKLE_MS,
   STOK_OLAY_TOPLU,
+  STOK_SAYIM_KAPSAMLARI,
   okutmaKodu,
   type StokAcikBelgeDTO,
   type StokBekleyenBelgeDTO,
   type StokBelgeDurumuDTO,
+  type StokBelgeOkutmalariDTO,
   type StokBelgeTuru,
-  type StokMalKabulDTO,
   type StokOkutmaDTO,
+  type StokOkutmaTuru,
 } from '@shared/stok-belgesi';
 import { db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
@@ -92,12 +95,14 @@ import { httpErrorText, networkErrorText, retryAfterMs } from './lafmaliyet';
  *   tekrar kuralları §4.14'ün aynısı.
  * - Durum `sync_state` `stok.belgeler`'de, kasa kimliği `stok.kasa`'da (ilk çekimde sabitlenir, "Denemeyi bitir" silmez).
  * - Günlüğe belge, sürüm, satır sayısı ve sonuç; satırların içeriği yazılmaz.
- * - **Kasadan mal kabul (KP-55a):** listenin `acik`'indeki mal kabuller Yönetim › Stok'ta okutulur. Her okutma bir olaydır
+ * - **Kasadan okutma (KP-55):** listenin `acik`'indeki sayım, mal kabul ve stok çıkışları (bilinmeyen tür atlanır; depo
+ *   transferi okutulmaz) Yönetim › Stok'ta okutulur. Belgenin yeri panelde seçilir, kasada yalnız gösterilir. Kör sayım:
+ *   panel başlıkta beklenen adet vermez, kasa da okutma yanıtlarına stok yazmaz. Her okutma bir olaydır
  *   (okutmada üretilen uuid; tekrar anahtarı) ve giden kutusuna olay başına bir kayıt olarak yazılır; 20 olayda ya da 2 sn'de
  *   bir belge başına toplu gider (`olaylar`; en çok 100 olay). Gövde her denemede kurulur (`gonderim` imzadan hemen önce),
  *   olayın kimliği ve anı değişmez: yanıtı kaybolan gönderim yeniden gidince panel olayı bir kez yazar (`yinelenen`).
  *   Belgenin en eski bekleyen olayı beklerken sonrakiler de bekler (geri alma asıl olaydan önce gitmez). `belge_kapali`
- *   olayları düşürür ("yazılmadı"). Sayım okutması (KP-55b) bu sürümde yok.
+ *   olayları düşürür ("yazılmadı").
  * - **Stok özeti (KP-24):** gün kapanınca (`stokOzetiGunSonu`, zamanlayıcının olayı), belge uygulamasından sonra (aynı turda
  *   bir) ve "Denemeyi bitir"de (`deneme_bitti`, aynı işlemde) giden kutusuna TEK kayıt olarak yazılır; yenisi eskisinin
  *   yerine (`ozetiKuyrugaYaz`). Yalnız mağaza kasasında (stok açık, panel bağlı, şube seçili); kafede kayıt da istek de yok.
@@ -160,7 +165,7 @@ interface Durum {
    */
   urunYok?: boolean;
   bekleyenler?: StokBekleyenBelgeDTO[];
-  /** Son alınan listedeki açık mal kabuller (KP-55a) */
+  /** Son alınan listedeki, kasadan okutulabilen açık belgeler (KP-55) */
   acik?: StokAcikBelgeDTO[];
   /** Son alınan listedeki açık sayımların kimlikleri (KS35: kör sayım; "Ürün bul" o sürece stok adedi vermez) */
   acikSayimlar?: number[];
@@ -350,23 +355,31 @@ function depolarOku(raw: unknown): DepoKaydi[] | null {
   return [...out.values()];
 }
 
-/** Listenin `acik`'inden kasadan okutulabilen mal kabuller (bozuk başlık atlanır; sayım başlığı burada okunmaz: `acikSayimOku`) */
+/**
+ * Listenin `acik`'inden kasadan okutulabilen belgeler: `{ id, tur, kapsam, yer, acildi }`. Bilinmeyen tür (panelin yeni türü,
+ * depo transferi) ve bozuk başlık atlanır. İsteğe bağlı alanlar yalnız geçerliyse yazılır: `kapsam` sayımda `tam` ya da
+ * `bolum`; `yer` iç deponun adı (Mağaza'daki belgede ve eski panelde yok), 60 karakterden uzunu kısalır
+ */
 function acikOku(raw: unknown): StokAcikBelgeDTO[] {
   if (!Array.isArray(raw)) return [];
   const out: StokAcikBelgeDTO[] = [];
   for (const x of raw) {
-    const o = x && typeof x === 'object' ? (x as { id?: unknown; tur?: unknown; acildi?: unknown }) : null;
-    if (!o || o.tur !== 'mal_kabul' || typeof o.id !== 'number' || !Number.isInteger(o.id) || o.id < 1 || o.id > KIMLIK_EN_COK) continue;
+    const o = x && typeof x === 'object' ? (x as { id?: unknown; tur?: unknown; kapsam?: unknown; yer?: unknown; acildi?: unknown }) : null;
+    const tur = STOK_OKUTMA_TURLERI.find((t) => t === o?.tur);
+    if (!o || !tur || typeof o.id !== 'number' || !Number.isInteger(o.id) || o.id < 1 || o.id > KIMLIK_EN_COK) continue;
     const acildi = typeof o.acildi === 'string' ? Date.parse(o.acildi) : NaN;
-    if (Number.isFinite(acildi) && !out.some((b) => b.belge === o.id)) out.push({ belge: o.id as number, tur: 'mal_kabul', acildi });
+    if (!Number.isFinite(acildi) || out.some((b) => b.belge === o.id)) continue;
+    const kapsam = tur === 'sayim' ? STOK_SAYIM_KAPSAMLARI.find((k) => k === o.kapsam) : undefined;
+    const yer = typeof o.yer === 'string' ? [...o.yer.trim()].slice(0, DEPO_AD_EN_COK).join('').trim() : '';
+    out.push({ belge: o.id, tur, ...(kapsam ? { kapsam } : {}), ...(yer ? { yer } : {}), acildi });
   }
   return out.slice(0, 100);
 }
 
 /**
- * Listenin `acik`'indeki açık sayımların kimlikleri (KS35; kör sayım). Başlık `{ id, tur: 'sayim', kapsam, acildi }`: kapsam
- * ve açılış anı okunmaz (bölüm sayımının ürünleri ancak bitişte gelir, kasa açık sayımın hangi ürünleri kapsadığını
- * bilmez); kimliği bozuk başlık atlanır
+ * Listenin `acik`'indeki açık sayımların kimlikleri (KS35; kör sayım). Yalnız kimliğe bakılır: açılış anı okunamayan sayım
+ * okutulmaz ama adetleri yine gizler (bölüm sayımının ürünleri ancak bitişte gelir, kasa açık sayımın hangi ürünleri
+ * kapsadığını bilmez); kimliği bozuk başlık atlanır
  */
 function acikSayimOku(raw: unknown): number[] {
   if (!Array.isArray(raw)) return [];
@@ -738,20 +751,20 @@ export function stokBelgeDurumu(now = Date.now()): StokBelgeDurumuDTO {
     uygulananlar,
     bekleyenler: d.bekleyenler ?? [],
     gidecek: tx((t) => gidecekBildirim(t)),
-    acik: acikMalKabuller(d),
+    acik: acikBelgeler(d),
   };
 }
 
-// ─── Kasadan mal kabul (KP-55a) ─────────────────────────────────────────────
+// ─── Kasadan okutma (KP-55) ─────────────────────────────────────────────────
 
-/** Panelde açık mal kabuller: yalnız kasa hazırken ve panel `stok` alanını gönderirken */
-function acikMalKabuller(d: Durum = oku()): StokAcikBelgeDTO[] {
+/** Panelde açık, kasadan okutulabilen belgeler: yalnız kasa hazırken ve panel `stok` alanını gönderirken */
+function acikBelgeler(d: Durum = oku()): StokAcikBelgeDTO[] {
   return hazir() && d.alan ? (d.acik ?? []) : [];
 }
 
 /**
  * Panelde açık sayım var mı (KS35; kör sayım: sayan, açık sayımın kapsamındaki ürünün beklenen adedini hiçbir yanıtta
- * almaz). Son başarılı listeden; açık mal kabullerle aynı koşulla (kasa hazır ve panel `stok` alanını gönderiyor). Kasa
+ * almaz). Son başarılı listeden; açık belgelerle aynı koşulla (kasa hazır ve panel `stok` alanını gönderiyor). Kasa
  * bölüm sayımının ürünlerini bitişe dek bilmez: herhangi bir açık sayım bütün adetleri gizler
  */
 export function stokSayimiAcik(): boolean {
@@ -759,16 +772,20 @@ export function stokSayimiAcik(): boolean {
   return !!d.acikSayimlar?.length && !!hazir() && !!d.alan;
 }
 
+/** Açık olmayan belgenin hata kodu: eski `/mal-kabul` yolunda eski istemcinin bildiği kod */
+export type KapaliBelgeKodu = 'belge_kapali' | 'mal_kabul_kapali';
+
 /**
  * Okutulacak belge açık mı: değilse 409 (kasa listeyi yeniden alınca görünür). Deneme modunda (kurulum modu ya da eğitim
  * cihazı) okutma yok: olay gövdesinde `egitim` alanı yok, okutma panelin gerçek belgesine yazılırdı (409 `training_mode`)
  */
-function acikBelge(belge: number): { sube: string } {
+function acikBelge(belge: number, kapaliKodu: KapaliBelgeKodu): { sube: string; tur: StokOkutmaTuru } {
   if (trainingMode()) throw new HttpError(409, ileti('hata.okutma_deneme'), 'training_mode');
   const h = hazir();
   if (!h) throw new HttpError(409, 'Bu kasa Asil yönetim paneline bağlı değil ya da stok kapalı', 'panel_bagli_degil');
-  if (!acikMalKabuller().some((b) => b.belge === belge)) throw new HttpError(409, ileti('hata.mal_kabul_kapali', { belge }), 'mal_kabul_kapali');
-  return h;
+  const b = acikBelgeler().find((x) => x.belge === belge);
+  if (!b) throw new HttpError(409, ileti('hata.belge_kapali', { belge }), kapaliKodu);
+  return { sube: h.sube, tur: b.tur };
 }
 
 const kisiAdi = (ad: string) => ad.trim().slice(0, 60) || null;
@@ -786,12 +803,12 @@ function okutmaYaz(k: OlayKaydi, now: number) {
 }
 
 /**
- * Kasada okutulan kod mal kabul belgesine (POST /api/stock/mal-kabul/:belge/okut): olay bir kez kimliklenir, giden kutusuna
+ * Kasada okutulan kod panelin açık belgesine (POST /api/stock/belge/:belge/okut): olay bir kez kimliklenir, giden kutusuna
  * yazılır. Kasada tek ürüne eşleşen kodda ürünün adı ve perakende kimliği; eşleşmeyen kod yalnız okunduğu gibi gider (panel
  * kendi kataloğuyla eşler)
  */
-export function malKabulOkut(user: { name: string }, belge: number, girdi: { kod: string; adet: number }, now = Date.now()): StokOkutmaDTO {
-  const h = acikBelge(belge);
+export function belgeyeOkut(user: { name: string }, belge: number, girdi: { kod: string; adet: number }, kapaliKodu: KapaliBelgeKodu = 'belge_kapali', now = Date.now()): StokOkutmaDTO {
+  const h = acikBelge(belge, kapaliKodu);
   const kod = okutmaKodu(girdi.kod);
   if (!kod) throw new HttpError(400, ileti('hata.okutma_kod_bos'), 'kod_bos');
   const urun = tx((t) => okutulanUrun(t, kod));
@@ -801,15 +818,15 @@ export function malKabulOkut(user: { name: string }, belge: number, girdi: { kod
     yol: OLAY_TURU,
     baglam: { v: konusulan(), sube: h.sube, kasa: stokKasaKimligi(), belge },
     olay: { id: randomUUID(), perakendeId: urun?.perakendeId ?? null, barkod: kod, adet: girdi.adet, geriAlinan: null, bolum: null, kisi: kisiAdi(user.name), zaman: new Date(now).toISOString() },
-    ozet: { ad: urun?.ad ?? null },
+    ozet: { ad: urun?.ad ?? null, tur: h.tur },
   };
   okutmaYaz(k, now);
   return okutmaDto(k, now);
 }
 
-/** Okutmanın geri alınması (POST /api/stock/mal-kabul/:belge/geri-al): asıl olayın eksi adediyle yeni olay (sözleşme › Olay) */
-export function malKabulGeriAl(user: { name: string }, belge: number, olay: string, now = Date.now()): StokOkutmaDTO {
-  const h = acikBelge(belge);
+/** Okutmanın geri alınması (POST /api/stock/belge/:belge/geri-al): asıl olayın eksi adediyle yeni olay (sözleşme › Olay) */
+export function okutmayiGeriAl(user: { name: string }, belge: number, olay: string, kapaliKodu: KapaliBelgeKodu = 'belge_kapali', now = Date.now()): StokOkutmaDTO {
+  const h = acikBelge(belge, kapaliKodu);
   const o = tx((t) => belgeOkutmasi(t, belge, olay));
   if (!o) throw new HttpError(404, ileti('hata.okutma_yok'), 'okutma_yok');
   if (o.kayit.olay.geriAlinan || o.durum === 'yazilmadi' || o.geriAlindi) throw new HttpError(409, ileti('hata.okutma_geri_alinamaz'), 'okutma_geri_alinamaz');
@@ -818,15 +835,15 @@ export function malKabulGeriAl(user: { name: string }, belge: number, olay: stri
     yol: OLAY_TURU,
     baglam: { v: konusulan(), sube: h.sube, kasa: stokKasaKimligi(), belge },
     olay: { id: randomUUID(), perakendeId: asil.perakendeId, barkod: asil.barkod, adet: -asil.adet, geriAlinan: asil.id, bolum: null, kisi: kisiAdi(user.name), zaman: new Date(now).toISOString() },
-    ozet: { ad: o.kayit.ozet.ad },
+    ozet: { ad: o.kayit.ozet.ad, tur: h.tur },
   };
   okutmaYaz(k, now);
   return okutmaDto(k, now);
 }
 
-/** Mal kabul penceresi (GET /api/stock/mal-kabul/:belge) */
-export function malKabulDurumu(belge: number): StokMalKabulDTO {
-  const acik = acikMalKabuller().some((b) => b.belge === belge);
+/** Okutma penceresi (GET /api/stock/belge/:belge): yalnız bu kasanın okuttukları (kör sayım: beklenen ve stok yok) */
+export function belgeOkutmaDurumu(belge: number): StokBelgeOkutmalariDTO {
+  const acik = acikBelgeler().some((b) => b.belge === belge);
   return tx((t) => belgeOkutmalari(t, belge, acik, trainingMode()));
 }
 
@@ -1031,11 +1048,15 @@ function olayYaniti(json: unknown, gonderilen: number): { yazilan: number; yinel
   return yazilan == null || yinelenen == null ? { yazilan: gonderilen, yinelenen: 0 } : { yazilan, yinelenen };
 }
 
+/** Denetim kaydında belgenin türü (kayıt Türkçe tutulur) */
+const OKUTMA_TUR_ADI: Record<StokOkutmaTuru, string> = { sayim: 'Sayım', mal_kabul: 'Mal kabul', cikis: 'Stok çıkışı' };
+const okutulanBelge = (k: OlayKaydi) => `${OKUTMA_TUR_ADI[k.ozet.tur ?? 'mal_kabul']} #${k.baglam.belge}`;
+
 /** Bir gönderimde en çok bu kadar olay (sözleşme: 200 olay ve 64 KB; uzun kod ve adla 100 olay 40 KB'ın altında) */
 const OLAY_GONDERIM_EN_COK = 100;
 
 /**
- * Bekleyen okutmalar (KP-55a): belge başına, eskisi önce, en çok 100 olaylık gövdelerle. Belgenin en eski bekleyen olayının
+ * Bekleyen okutmalar (KP-55): belge başına, eskisi önce, en çok 100 olaylık gövdelerle. Belgenin en eski bekleyen olayının
  * vakti gelmediyse belge beklemeye devam eder (sıra bozulmaz). Başarısız gövdenin sonucu belgenin kalan olaylarına da
  * yazılır: hepsi birlikte bekler ya da düşer (`belge_kapali`)
  */
@@ -1103,7 +1124,7 @@ async function olaylariGonder(): Promise<{ sent: number; failed: number }> {
               severity: 'uyari',
               entity: 'stok_belge',
               entityId: String(b.belge),
-              message: `Mal kabul #${b.belge}: Asil yönetim paneli kasadan gönderilen ${parca.length} okutmanın ${eksik} tanesini yazmadı (adetle sayılmayan ürün, çok yüksek toplam ya da bulunamayan geri alma olabilir); panelde belgeyi denetleyin`,
+              message: `${okutulanBelge(parca[0]!.payload as OlayKaydi)}: Asil yönetim paneli kasadan gönderilen ${parca.length} okutmanın ${eksik} tanesini yazmadı (adetle sayılmayan ürün, çok yüksek toplam ya da bulunamayan geri alma olabilir); panelde belgeyi denetleyin`,
               data: { belge: b.belge, olay: parca.length, eksik, yol: OLAY_TURU },
             });
           }
@@ -1126,7 +1147,7 @@ async function olaylariGonder(): Promise<{ sent: number; failed: number }> {
             severity: 'uyari',
             entity: 'stok_belge',
             entityId: String(b.belge),
-            message: `Mal kabul #${b.belge} için kasadan okutulan ${kalan.length} olay Asil yönetim paneline yazılmadı: ${s.metin}`,
+            message: `${okutulanBelge(parca[0]!.payload as OlayKaydi)} için kasadan okutulan ${kalan.length} olay Asil yönetim paneline yazılmadı: ${s.metin}`,
             data: { belge: b.belge, olay: kalan.length, yol: OLAY_TURU, ...(s.dusur ? { neden: s.dusur } : {}) },
           });
         }

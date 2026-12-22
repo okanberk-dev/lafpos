@@ -13,16 +13,16 @@ import { body, HttpError, ileti, notFound, query } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
 import { profilEkKapisi } from '../lib/profil-kapisi';
 import { stokDepolari, stokDokumu, stokHareketleri, stokListesi } from '../services/stok';
-import { malKabulDurumu, malKabulGeriAl, malKabulOkut, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeleriElleAl } from '../sync/stok-belgesi';
+import { belgeOkutmaDurumu, belgeyeOkut, okutmayiGeriAl, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeleriElleAl } from '../sync/stok-belgesi';
 
 /**
  * Mağaza kasasının stok defteri, salt okunur (KP-16a; Yönetim › Stok, server/services/stok.ts). Hepsi önce mağaza
  * kapısı (profil `perakende` ve `stok` özelliği; kafe kasasında 403 `profil_kapali`, hiçbir şey okunmaz), sonra `stok.yonet`
  * (patron ve müdür). Liste ve CSV'si biten, eksi ve az kalan süzgeçleriyle (shared/stok-listesi.ts). Bakiye ve geçmiş kasa
  * içidir; "Panelden gelen belgeler" (KP-16b) panelin stok belgelerinin durumu: ekran açılınca liste en sık 60 sn'de bir arka
- * planda çekilir, "Panelden belgeleri al" en sık 30 sn'de bir. Panelde açık mal kabule kasadan okutma (KP-55a): okutmalar
- * olay olarak giden kutusundan panelin aynı belgesine gider. İç depolar (stok sözleşmesi seviye 3, docs/03-ENTEGRASYON.md
- * §4l): liste ve CSV'de isteğe bağlı yer (`depo`), kasanın bildiği depolar (`/depolar`), geçmişte hareketin yeri ve ürünün
+ * planda çekilir, "Panelden belgeleri al" en sık 30 sn'de bir. Panelde açık sayım, mal kabul ve stok çıkışına kasadan
+ * okutma (KP-55): okutmalar olay olarak giden kutusundan panelin aynı belgesine gider; kasada ayrı sayım yetkisi yok, hepsi
+ * `stok.yonet`. İç depolar (stok sözleşmesi seviye 3, docs/03-ENTEGRASYON.md §4l): liste ve CSV'de isteğe bağlı yer (`depo`), kasanın bildiği depolar (`/depolar`), geçmişte hareketin yeri ve ürünün
  * yerlere dağılımı; depolar panelde açılır, kasada düzenlenmez
  */
 export const stokRoutes = new Hono<AppEnv>();
@@ -99,29 +99,38 @@ stokRoutes.get('/belgeler', (c) => {
 /** "Panelden belgeleri al": listeyi hemen çeker ve işler (en sık 30 sn; 429) */
 stokRoutes.post('/belgeler/al', async (c) => c.json(await stokBelgeleriElleAl()));
 
-/** Mal kabul belgesinin kimliği (panelin `id`'si) */
+/** Panelin belgesinin kimliği (panelin `id`'si) */
 function belgeNo(c: Context<AppEnv>): number {
   const n = Number(c.req.param('belge'));
   if (!Number.isInteger(n) || n < 1 || n > 2_147_483_647) throw notFound('Belge');
   return n;
 }
 
-/** Açık mal kabule bu kasadan okutulanlar */
-stokRoutes.get('/mal-kabul/:belge', (c) => c.json(malKabulDurumu(belgeNo(c))));
+/**
+ * Panelde açık belgeye kasadan okutma (KP-55): sayım, mal kabul ve stok çıkışı aynı uçlarla. `/mal-kabul` KP-55a'nın yolu,
+ * aynı işleyicinin takma adı: sayfası henüz yenilenmemiş cihaz onu çağırır, açık olmayan belgede eski kodu bekler
+ */
+for (const [yol, kapaliKodu] of [
+  ['/belge', 'belge_kapali'],
+  ['/mal-kabul', 'mal_kabul_kapali'],
+] as const) {
+  /** Belgeye bu kasadan okutulanlar; beklenen adet ve stok yok (kör sayım) */
+  stokRoutes.get(`${yol}/:belge`, (c) => c.json(belgeOkutmaDurumu(belgeNo(c))));
 
-/** Okutma: okunan kod (barkod ya da stok kodu) ve adet; belge açık değilse 409 `mal_kabul_kapali` */
-stokRoutes.post('/mal-kabul/:belge/okut', async (c) => {
-  const belge = belgeNo(c);
-  const b = await body(c, z.object({ kod: z.string().trim().min(1).max(STOK_OLAY_KOD_EN_COK), adet: z.number().int().min(1).max(STOK_OLAY_ADET_EN_COK).default(1) }));
-  return c.json(malKabulOkut(c.get('user'), belge, b));
-});
+  /** Okutma: okunan kod (barkod ya da stok kodu) ve adet; belge açık değilse 409 */
+  stokRoutes.post(`${yol}/:belge/okut`, async (c) => {
+    const belge = belgeNo(c);
+    const b = await body(c, z.object({ kod: z.string().trim().min(1).max(STOK_OLAY_KOD_EN_COK), adet: z.number().int().min(1).max(STOK_OLAY_ADET_EN_COK).default(1) }));
+    return c.json(belgeyeOkut(c.get('user'), belge, b, kapaliKodu));
+  });
 
-/** Bu kasanın okuttuğu olayın geri alınması (eksi adetli yeni olay) */
-stokRoutes.post('/mal-kabul/:belge/geri-al', async (c) => {
-  const belge = belgeNo(c);
-  const b = await body(c, z.object({ olay: z.string().uuid() }));
-  return c.json(malKabulGeriAl(c.get('user'), belge, b.olay.toLowerCase()));
-});
+  /** Bu kasanın okuttuğu olayın geri alınması (eksi adetli yeni olay) */
+  stokRoutes.post(`${yol}/:belge/geri-al`, async (c) => {
+    const belge = belgeNo(c);
+    const b = await body(c, z.object({ olay: z.string().uuid() }));
+    return c.json(okutmayiGeriAl(c.get('user'), belge, b.olay.toLowerCase(), kapaliKodu));
+  });
+}
 
 /** Ürünün hareket geçmişi, en yeni üstte; `once` önceki sayfanın `devami`'si */
 stokRoutes.get('/:id/moves', (c) => {

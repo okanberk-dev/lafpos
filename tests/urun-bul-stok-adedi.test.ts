@@ -168,8 +168,11 @@ describe('mağaza kasası', () => {
       expect(r.products.map((p) => p.name)).toEqual(['Cotton Pillow', 'Cotton Pillow Case', 'Cotton gift wrapping']);
       expect((await ara('towek')).stock).toBeUndefined();
     }
-    // Açık mal kabul listesi sayımı taşımaz (Yönetim › Stok'un "Panelde açık" bölümü aynı)
-    expect((await h.ok<{ acik: unknown[] }>('patron', 'GET', '/stock/belgeler')).acik).toEqual([{ belge: 7, tur: 'mal_kabul', acildi: Date.parse(acildi) }]);
+    // Yönetim › Stok'un açık belgeleri sayımı yalnız başlığıyla taşır (kasadan okutulur, KP-55b): adet ve beklenen yok
+    expect((await h.ok<{ acik: unknown[] }>('patron', 'GET', '/stock/belgeler')).acik).toEqual([
+      { belge: 7, tur: 'mal_kabul', acildi: Date.parse(acildi) },
+      { belge: 8, tur: 'sayim', kapsam: 'bolum', acildi: Date.parse(acildi) },
+    ]);
     await liste([]);
     expect((await ara('cotton')).stock).toEqual({ [id.yastik!]: 5, [id.kilif!]: 0 });
   });

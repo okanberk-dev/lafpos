@@ -6,10 +6,11 @@ import {
   STOK_CIKIS_NEDENLERI,
   STOK_DEPO_SEVIYESI,
   type StokBeklemeNedeni,
+  type StokBelgeOkutmalariDTO,
   type StokBelgeTuru,
-  type StokMalKabulDTO,
   type StokOkutmaDTO,
   type StokOkutmaDurumu,
+  type StokOkutmaTuru,
   type StokUygulanmamaNedeni,
 } from '@shared/stok-belgesi';
 import { barkodDenkleri, barkodYaz, urunKoduYaz } from '@shared/urun-alanlari';
@@ -884,7 +885,7 @@ export function ozetKaydiMi(p: unknown): p is OzetKaydi {
   return !!k && k.yol === OZET_TURU && !!k.govde && typeof k.govde === 'object' && typeof k.govde.anahtar === 'string' && typeof k.govde.neden === 'string';
 }
 
-// ─── Kasadan okutma (KP-55a) ────────────────────────────────────────────────
+// ─── Kasadan okutma (KP-55) ─────────────────────────────────────────────────
 
 /** Giden kutusunda okutma kaydının türü (olay başına bir satır) */
 export const OLAY_TURU = 'olaylar' as const;
@@ -905,13 +906,14 @@ export interface KasaOlayi {
 
 /**
  * Giden kutusundaki okutma kaydı: gövde değil olay ve gönderimin ortak alanları saklanır (sözleşme §4l "Kasada"); `gonderim`
- * her denemede imzadan hemen önce yazılır. `ozet` kasada kalır (pencerenin ürün adı), panele gitmez
+ * her denemede imzadan hemen önce yazılır. `ozet` kasada kalır (pencerenin ürün adı, denetim kaydının belge türü), panele
+ * gitmez; türü olmayan eski kayıt mal kabuldür (KP-55a yalnız onu okutuyordu)
  */
 export interface OlayKaydi {
   yol: typeof OLAY_TURU;
   baglam: { v: number; sube: string; kasa: string; belge: number };
   olay: KasaOlayi;
-  ozet: { ad: string | null };
+  ozet: { ad: string | null; tur?: StokOkutmaTuru };
 }
 
 const olayAnahtari = (belge: number, id: string) => `olay:${belge}:${id}`;
@@ -985,8 +987,8 @@ export function belgeOkutmasi(t: Tx, belge: number, id: string): { kayit: OlayKa
 /** Pencerede gösterilen son okutmalar */
 const OKUTMA_LISTESI = 100;
 
-/** Mal kabul penceresi: bu kasanın okuttukları (en yenisi üstte), net adet, bekleyen ve yazılmayan sayısı */
-export function belgeOkutmalari(t: Tx, belge: number, acik: boolean, egitim: boolean): StokMalKabulDTO {
+/** Okutma penceresi: bu kasanın okuttukları (en yenisi üstte), net adet, bekleyen ve yazılmayan sayısı */
+export function belgeOkutmalari(t: Tx, belge: number, acik: boolean, egitim: boolean): StokBelgeOkutmalariDTO {
   const rows = belgeKayitlari(t, belge);
   const geriAlinan = new Set(rows.filter((r) => olayDurumu(r) !== 'yazilmadi').map((r) => (r.payload as OlayKaydi).olay.geriAlinan).filter((x): x is string => !!x));
   let toplam = 0;
