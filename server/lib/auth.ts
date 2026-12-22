@@ -4,7 +4,7 @@ import { and, eq, gt } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import { ALL_PERMISSIONS, effectivePermissions, type Permission, type Role } from '@shared/permissions';
 import type { CompPersonDTO, OrderDTO } from '@shared/types';
-import type { DilAnahtari } from '@shared/dil';
+import { type Dil, type DilAnahtari, gecerliDil } from '@shared/dil';
 import { type AuditEntry, Effects } from './effects';
 import { getSettings } from './settings';
 import { kasaProfili } from './profil';
@@ -22,6 +22,8 @@ export interface AuthUser {
   permissions: Set<Permission>;
   maxDiscountPct: number;
   sessionId: string;
+  /** Kişinin ekran dili; seçilmemişse alan yok (ekran cihazın ya da şubenin dilinde) */
+  dil?: Dil;
 }
 
 export type AppEnv = { Variables: { user: AuthUser } };
@@ -301,6 +303,7 @@ export function toAuthUser(u: UserRow, sessionId = ''): AuthUser {
     permissions: new Set(ekYetkileriniSuz(effectivePermissions(u.role, { grant: u.permGrant, revoke: u.permRevoke }, getSettings().rolePermissions), kasaProfili())),
     maxDiscountPct: u.maxDiscountPct,
     sessionId,
+    ...(gecerliDil(u.dil) ? { dil: u.dil } : {}),
   };
 }
 

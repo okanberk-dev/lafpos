@@ -39,6 +39,8 @@ export interface MeDTO {
   color: string;
   permissions: Permission[];
   maxDiscountPct: number;
+  /** Kişinin ekran dili, yalnız seçilmişse (src/lib/dil.ts `kisiDiliniKur`); yoksa ekran cihazın ya da şubenin dilinde */
+  dil?: Dil;
 }
 
 export interface UserLite {

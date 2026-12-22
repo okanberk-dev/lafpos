@@ -129,6 +129,12 @@ describe('profili varsayılan kasada satış, iptal, iade ve gün sonunun etkile
           expect(s.nitelik_ozeti).toBeNull();
           delete s.nitelik_ozeti;
         }
+      // Kişinin ekran dili de sonradan eklendi: kimse seçmediyse boş
+      if (ad === 'users')
+        for (const s of satirlar) {
+          expect(s.dil).toBeNull();
+          delete s.dil;
+        }
       veritabani[ad] = satirlar.map((s) => (ad === 'users' ? { ...s, pin_hash: 'PIN' } : s));
     }
 
