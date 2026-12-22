@@ -17,7 +17,7 @@ import { get } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { anomaliMetni } from '@/lib/anomali-metni';
+import { anomaliMetni, uyariMetni } from '@/lib/anomali-metni';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { gunEtiketi, sayi } from '@/lib/rapor-bicim';
 import { useMediaQuery, useTick } from '@/lib/hooks';
@@ -191,9 +191,9 @@ export default function PatronPage() {
     () =>
       onLive((e) => {
         if (e.topic === 'orders' || e.topic === 'cash') qc.invalidateQueries({ queryKey: ['patron'] });
-        if (e.topic === 'alerts' && e.message) toast.warn(e.message);
+        if (e.topic === 'alerts' && e.message) toast.warn(uyariMetni(dil, e.message));
       }),
-    [qc],
+    [qc, dil],
   );
 
   // İlk yükleme: sayfanın biçiminde iskelet (iri ciro, kıyas kartı, grafik ve listeler), spinner değil. Izgara içerikle
@@ -289,7 +289,7 @@ export default function PatronPage() {
   const audit = REMOTE ? undefined : '/yonetim/denetim';
   const attention = [
     ...d.anomalies.map((a, i) => ({ key: `an-${i}`, alarm: a.level === 'alarm', title: anomaliMetni(dil, a.title), meta: anomaliMetni(dil, a.detail), to: audit })),
-    ...d.alerts.map((a) => ({ key: `al-${a.id}`, alarm: a.severity === 'alarm', title: a.message, meta: fmtTime(a.at), to: a.orderId ? `/adisyon/${a.orderId}` : audit })),
+    ...d.alerts.map((a) => ({ key: `al-${a.id}`, alarm: a.severity === 'alarm', title: uyariMetni(dil, a.message), meta: fmtTime(a.at), to: a.orderId ? `/adisyon/${a.orderId}` : audit })),
   ];
   const shownAttention = allAttention ? attention : attention.slice(0, ATTENTION_ROWS);
 

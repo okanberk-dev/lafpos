@@ -1,0 +1,138 @@
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+import { type DilAnahtari, en, tr } from '@shared/dil';
+import { uyariMetni } from '../src/lib/anomali-metni';
+import { uyariCevirisi } from '../src/lib/sunucu-metni';
+import { kaynakOku, metinler, sabitleriOku, tsDosyalari } from './ileti-metinleri';
+
+/**
+ * Genel bakış'ın "Dikkat isteyenler" listesi ekranın dilinde (docs/10-DIL.md §4): denetim kaydına "uyarı" ya da "alarm" düşen
+ * satır Türkçe yazılır ve öyle durur, İngilizce ekran listede kendi cümlesini kurar. Satırlar kaynaktan toplanır: mağazanın
+ * görebileceği yeni bir uyarı İngilizcesiyle gelir. Kafeye ve Türkiye'ye özgü olanlar (yazarkasa, paket platformları, site)
+ * dosya adıyla ayrılır; `KALAN` yalnız kısalır
+ */
+const KAFEYE_OZGU = /^server\/(okc|delivery)\/|^server\/routes\/okc|^server\/sync\/(laffogato|platform-sinama)/;
+const KALAN = [
+  // İletisi değişkenden gelen ya da değiştirilmeden aktarılanlar
+  'server/db/schema.ts',
+  'server/lib/effects.ts',
+  'server/services/reports.ts',
+  // Yetki, ayar ve bildirim adlarının listesi
+  'role.permissions',
+  'method.collect_via',
+  "'ayar'",
+  // Yarım kalmış geçişin tamamlanması: eski kasalarda bir kez
+  'finalize',
+  // Yazarkasa ve oda sayacı
+  'okc.cari_no_customer',
+  'okc.credit_limit',
+  'okc.room_running',
+  'kalan kalemlerin indirimi',
+];
+const TURKCE_HARF = /[çğıöşüÇĞİÖŞÜ]/;
+
+interface Uyari {
+  yer: string;
+  metin: string;
+  /** Kaynaktan okunamayan ileti (değişken): örnekle ayrıca denetlenir */
+  iletiler: string[] | null;
+}
+
+/** Önemi "uyarı" ya da "alarm" olabilen denetim satırları: `severity` ve `message` alanı olan nesneler */
+function uyarilar(): Uyari[] {
+  const out: Uyari[] = [];
+  sabitleriOku(['server', 'shared'].flatMap(tsDosyalari).map(kaynakOku));
+  for (const kaynak of tsDosyalari('server').map(kaynakOku)) {
+    if (KAFEYE_OZGU.test(kaynak.fileName)) continue;
+    const gez = (n: ts.Node): void => {
+      if (ts.isObjectLiteralExpression(n)) {
+        const alan = (ad: string) => n.properties.find((p) => p.name?.getText() === ad);
+        const onem = alan('severity');
+        const ileti = alan('message');
+        if (onem && ileti && !/^severity: 'info'/.test(onem.getText())) {
+          const m = ts.isPropertyAssignment(ileti) ? metinler(ileti.initializer, false, true) : [null];
+          out.push({ yer: `${kaynak.fileName}:${kaynak.getLineAndCharacterOfPosition(n.getStart()).line + 1}`, metin: n.getText(), iletiler: m.every((x) => x != null) ? (m as string[]) : null });
+        }
+      }
+      ts.forEachChild(n, gez);
+    };
+    gez(kaynak);
+  }
+  return out;
+}
+
+describe("Genel bakış'ın uyarıları", () => {
+  const hepsi = uyarilar();
+  const kalan = (u: Uyari) => KALAN.find((k) => (k.includes('/') ? u.yer.startsWith(k) : u.metin.includes(k)));
+
+  it('mağazanın görebileceği her uyarının İngilizcesi var, Türkçede aynı', () => {
+    expect(hepsi.length).toBeGreaterThan(60);
+    const eksik: string[] = [];
+    for (const u of hepsi) {
+      if (kalan(u) || !u.iletiler) continue;
+      for (const m of u.iletiler) {
+        const c = uyariCevirisi('en', m);
+        if (c == null || TURKCE_HARF.test(c)) eksik.push(`${u.yer}: ${m}${c == null ? '' : ` → ${c}`}`);
+        expect(uyariMetni('tr', m)).toBe(m);
+      }
+    }
+    expect(eksik).toEqual([]);
+  });
+
+  it('listede kalan ad kaynakta duruyor', () => {
+    for (const k of KALAN) expect(hepsi.some((u) => kalan(u) === k), k).toBe(true);
+  });
+
+  it('iletisi kaynaktan okunamayanlar bilinen sayıda: yenisi buraya örneğiyle eklenir', () => {
+    expect(hepsi.filter((u) => !u.iletiler && !kalan(u)).map((u) => u.yer.replace(/:\d+$/, ''))).toEqual([
+      'server/lib/auth.ts',
+      'server/routes/admin.ts',
+      'server/sync/bildirim.ts',
+      'server/sync/panel-menu.ts',
+      'server/sync/sitesiz-kurulum.ts',
+      'server/sync/yedek.ts',
+    ]);
+  });
+
+  it('gerçek satırlar: içindeki neden, tutar yönü, belge adı ve tarih de çevrilir; kişi, ürün ve not olduğu gibi', () => {
+    const ornek: [string, string][] = [
+      ['Kasa Asil yönetim panelinden kuruldu: şube Westlands (westlands)', 'The till was set up from the Asil admin panel: branch Westlands (westlands)'],
+      ['Kasa Asil yönetim panelinden kuruldu: şube Westlands (westlands); bağlantılar: ORNEK_URL, ORNEK_SECRET', 'The till was set up from the Asil admin panel: branch Westlands (westlands); connections: ORNEK_URL, ORNEK_SECRET'],
+      ['Şube profili Asil yönetim panelinden uygulandı (gün kapalıyken): KE, perakende, KES, dil en', 'The branch profile from the Asil admin panel was applied (while the day was closed): KE, retail, KES, language en'],
+      ['Owner Z 3 kasa sayımını değiştirdi: KSh 1,000 → KSh 900, fark -KSh 100', 'Owner changed the till count of Z 3: KSh 1,000 → KSh 900, difference -KSh 100'],
+      ['Owner gün sonu aldı (Z 3): ciro KSh 1,890, kasa farkı sayılmadı', 'Owner closed the day (Z 3): sales KSh 1,890, till difference not counted'],
+      ['Owner günü açtı (Z 3, açılış KSh 900, beklenen KSh 1,000, KSh 100 eksik: float used for change)', 'Owner opened the day (Z 3, opening cash KSh 900, expected KSh 1,000, KSh 100 short: float used for change)'],
+      ['Cashier #12 adisyonda 2× Cotton Pillow iptal etti (KSh 3,780, Wrong item), hesap yazdırıldıktan sonra', 'Cashier voided 2× Cotton Pillow on #12 (KSh 3,780, Wrong item), after it was printed'],
+      ['Cashier #12 adisyonda 1× Cotton Pillow ödenmez yazdı: Amina adına (personel) (KSh 1,890, Staff use)', 'Cashier marked 1× Cotton Pillow on #12 as no charge, for Amina (staff) (KSh 1,890, Staff use)'],
+      ['Owner denemeyi bitirdi, gerçek kullanım başladı: 4 deneme adisyonu, 1 gün, 4 ödeme silindi; yedek y.db. Örnek PIN\'iyle kalan hesaplar kapatıldı: Brian; şube Westlands Yönetim konsolundan doğrulandı (Amina)', 'Owner finished the trial and live use started; deleted: trial sales 4, days 1, payments 4; backup y.db. Accounts still on their sample PIN were closed: Brian; branch Westlands was confirmed from the management console (Amina)'],
+      ['Cashier #12 adisyona KSh 500 indirim yaptı (%15, adisyonda toplam %20, Damaged box)', 'Cashier gave a KSh 500 discount on #12 (15%, 20% in total, Damaged box)'],
+      ['Cashier #12 adisyonda KSh 500 M-Pesa ödemesini iptal etti (Wrong amount); adisyon yeniden açıldı', 'Cashier voided a KSh 500 M-Pesa payment on #12 (Wrong amount); the sale was reopened'],
+      ['Owner Z 3 (2 Kas Pzt) çalışan listesini düzeltti: Amina, Brian', 'Owner corrected the list of who worked on Z 3 (Mon, 2 Nov): Amina, Brian'],
+      ['2 Kas Pzt (Z 3) gün sonu Asil yönetim paneline gitmedi: HTTP 400', 'The end of day of Mon, 2 Nov (Z 3) didn’t reach the Asil admin panel: HTTP 400'],
+      ['Asil yönetim panelinden gelen mal kabul #41 (sürüm 2) kasada bekliyor: kasada karşılığı olmayan ürün var (3)', 'Goods receipt #41 (version 2) from the Asil admin panel is waiting on the till: it has a product the till doesn’t have (3)'],
+      ['Asil yönetim paneli onayladı, sayım #7 (sürüm 1) stoğa işlendi: 4 satır, net -2, 1 satır uygulanmadı', 'Asil admin panel approved, Stock count #7 (version 1) was posted to stock: lines 4, net -2, lines not applied: 1'],
+      ['Bir personel çok sayıda hatalı yetkili PIN\'i girdi; yetkili onayı 5 dakika kilitlendi. PIN taranıyor olabilir', 'A staff member entered many wrong manager PINs; manager approval is locked for 5 minutes. Someone may be guessing PINs'],
+      ['Owner, Brian hesabının Asil paneli personel bağlantısını değiştirdi: s:7 → s:9', 'Owner changed Brian’s link to the Asil panel staff list: s:7 → s:9'],
+      ['Buluttan geri yüklendi (Owner): backup-1.db; önceki veritabanı onceki.db', 'Restored from the cloud (Owner): backup-1.db; previous database onceki.db'],
+      ['Şube profili kasanın kurulumundan farklı (kurulum: kafe, TR; şimdi: mağaza, KE). Masalar, ödeme türleri ve ürünler değişmedi: masa planı ve bar ekranı mağazada kullanılmıyor, ödeme türleri Yönetim › Ödeme türleri’nde düzenlenir', 'The branch profile differs from how the till was set up (setup: cafe, TR; now: shop, KE). Tables, payment types and products didn’t change: the floor plan and bar screen aren’t used in a shop, payment types are edited in Admin › Payment types'],
+    ];
+    for (const [satir, ceviri] of ornek) {
+      expect(uyariMetni('en', satir)).toBe(ceviri);
+      expect(uyariMetni('tr', satir)).toBe(satir);
+    }
+  });
+
+  it('bilinmeyen satır hiç değişmez: yarım çeviri olmaz', () => {
+    for (const s of ['Bilinmeyen bir satır (2 Kas Pzt) %4,5', 'Order note: 1,5% 2 Kas Pzt']) expect(uyariMetni('en', s)).toBe(s);
+  });
+
+  it('sözlük: uyarıların İngilizcesinde Türkçe harf yok, yer tutucular aynı', () => {
+    const yt = (x: string) => [...x.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => k.startsWith('uyari.'));
+    expect(anahtarlar.length).toBeGreaterThan(130);
+    for (const k of anahtarlar) {
+      expect(en[k], k).not.toMatch(TURKCE_HARF);
+      expect(yt(en[k]!), k).toEqual(yt(tr[k]));
+    }
+  });
+});

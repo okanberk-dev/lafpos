@@ -1,9 +1,8 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { type DilAnahtari, en } from '@shared/dil';
 import { sunucuCevirisi } from '../src/lib/sunucu-metni';
+import { kaynakOku, metinler, sabitleriOku, tsDosyalari } from './ileti-metinleri';
 
 /**
  * Sunucunun ve bulutun hata kodlarının İngilizcesi (`hata.<kod>`, `hata.<kod>.<durum>` ya da `hata.<kod>.<kural>`;
@@ -36,7 +35,6 @@ const CAGRILAR: Record<string, { durum: number | { yer: number }; ileti: number;
   bad: { durum: 400, ileti: 0, kod: 1, ek: 2 },
   conflict: { durum: 409, ileti: 0, kod: 1, ek: 2 },
 };
-const root = join(__dirname, '..');
 
 /** Kodun tek kullanımı: ekran iletiyi kod, durum ve çeşitten kurar, yer tutucuları yanıtın alanlarından doldurur */
 interface Kullanim {
@@ -50,13 +48,6 @@ interface Kullanim {
   yer: string;
 }
 
-function dosyalar(dizin: string): string[] {
-  return readdirSync(join(root, dizin)).flatMap((ad) => {
-    const yol = join(dizin, ad);
-    return statSync(join(root, yol)).isDirectory() ? dosyalar(yol) : /\.ts$/.test(ad) ? [yol] : [];
-  });
-}
-
 /** Sabit metin ya da sayının değerleri; koşulluysa iki kolu da, okunamayan kol null */
 function degerler(x: ts.Expression | undefined): (string | null)[] {
   if (!x) return [];
@@ -64,22 +55,6 @@ function degerler(x: ts.Expression | undefined): (string | null)[] {
   if (ts.isConditionalExpression(x)) return [...degerler(x.whenTrue), ...degerler(x.whenFalse)];
   if (ts.isParenthesizedExpression(x) || ts.isAsExpression(x)) return degerler(x.expression);
   return [null];
-}
-
-/** Bütün kaynaktaki adlı sabit metinler (`const X = '…'`, `const X = { ad: '…' }`): iletisi sabitten gelen hatalar da okunur */
-const sabitler = new Map<string, string>();
-
-/** İletinin alabileceği metinler: koşulun iki kolu, birleştirilen parçalar; kaynaktan bilinmeyen parça örnek değerdir */
-function metinler(x: ts.Expression | undefined, parca = false): (string | null)[] {
-  if (!x) return [];
-  if (ts.isStringLiteralLike(x)) return [x.text];
-  if (ts.isParenthesizedExpression(x) || ts.isAsExpression(x) || ts.isNonNullExpression(x)) return metinler(x.expression, parca);
-  if (ts.isConditionalExpression(x)) return [...metinler(x.whenTrue, parca), ...metinler(x.whenFalse, parca)];
-  if ((ts.isIdentifier(x) || ts.isPropertyAccessExpression(x)) && sabitler.has(x.getText())) return [sabitler.get(x.getText())!];
-  const birlestir = (sol: (string | null)[], sag: (string | null)[]) => sol.flatMap((a) => sag.map((b) => (a == null || b == null ? null : a + b))).slice(0, 64);
-  if (ts.isTemplateExpression(x)) return x.templateSpans.reduce<(string | null)[]>((a, y) => birlestir(birlestir(a, metinler(y.expression, true)), [y.literal.text]), [x.head.text]);
-  if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.PlusToken) return birlestir(metinler(x.left, parca), metinler(x.right, parca));
-  return [parca ? 'ORNEK' : null];
 }
 
 /** Nesnenin alanları, koşullu yayılanlar (`...(x ? { kural } : {})`) dahil */
@@ -117,16 +92,8 @@ function sozlukten(cagri: ts.CallExpression | ts.NewExpression, ileti: ts.Expres
 function kullanimlar(): { hepsi: Map<string, string>; koddan: Kullanim[] } {
   const hepsi = new Map<string, string>();
   const koddan: Kullanim[] = [];
-  const kaynaklar = [...dosyalar('server'), ...dosyalar('api'), ...dosyalar('shared')].map((dosya) => ts.createSourceFile(dosya, readFileSync(join(root, dosya), 'utf8'), ts.ScriptTarget.Latest, true));
-  for (const k of kaynaklar)
-    for (const s of k.statements)
-      if (ts.isVariableStatement(s))
-        for (const d of s.declarationList.declarations) {
-          const deger = d.initializer && ts.isAsExpression(d.initializer) ? d.initializer.expression : d.initializer;
-          if (deger && ts.isStringLiteralLike(deger)) sabitler.set(d.name.getText(), deger.text);
-          else if (deger && ts.isObjectLiteralExpression(deger))
-            for (const p of deger.properties) if (ts.isPropertyAssignment(p) && metinler(p.initializer)[0] != null) sabitler.set(`${d.name.getText()}.${p.name.getText()}`, metinler(p.initializer)[0]!);
-        }
+  const kaynaklar = ['server', 'api', 'shared'].flatMap(tsDosyalari).map(kaynakOku);
+  sabitleriOku(kaynaklar);
   for (const kaynak of kaynaklar) {
     const dosya = kaynak.fileName;
     if (dosya.startsWith('shared')) continue;
@@ -165,9 +132,14 @@ function kullanimlar(): { hepsi: Map<string, string>; koddan: Kullanim[] } {
 /** Yanıtın alanından dolan yer tutucular (src/lib/api.ts `hataDegerleri`) */
 const DOLAN: Record<string, string[]> = { beklemeSn: ['sure'], deger: ['deger'], urun: ['urun', 'yer'], listPrice: ['liste'], price: ['satis'] };
 
+/** İletisi değişkenden gelen kodlar: iletileri bu önekle sözlükte (kaynakla karşılaştırması tests/yonetim-dil-ks37.test.ts) */
+const ILETISI_SOZLUKTE: Record<string, string> = { lafmaliyet_modpos: 'sunucu.oncekiGunler.' };
+
 /** Ekranın bulacağı çeviri (`hataCevirisi` ile aynı sıra) var ve yer tutucuları doluyor mu */
 function ceviriliMi(u: Kullanim): boolean {
   if (u.iletiler.length && u.iletiler.every((m) => sunucuCevirisi('en', m) != null)) return true;
+  const onek = ILETISI_SOZLUKTE[u.kod];
+  if (onek) return Object.keys(en).some((a) => a.startsWith(onek));
   const durumlu = u.durum != null ? `hata.${u.kod}.${u.durum}` : Object.keys(en).find((a) => new RegExp(`^hata\\.${u.kod}\\.\\d{3}$`).test(a));
   const cevap = [u.cesit && `hata.${u.kod}.${u.cesit}`, durumlu, `hata.${u.kod}`].find((a): a is DilAnahtari => !!a && Object.hasOwn(en, a));
   if (!cevap) return false;

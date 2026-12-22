@@ -15,14 +15,17 @@ interface Kalip {
   adlar: string[];
 }
 
-let kaliplar: Kalip[] | null = null;
+/** Aranan anahtarlar: sunucunun metinleri; Genel bakış'ın uyarılarında denetim kaydının cümleleri de (`uyari.`) */
+type Kume = 'sunucu' | 'uyari';
+const ONEKLER: Record<Kume, readonly string[]> = { sunucu: ['sunucu.'], uyari: ['uyari.', 'sunucu.'] };
+const kaliplar: Partial<Record<Kume, Kalip[]>> = {};
 const kacir = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Sözlüğün `sunucu.` anahtarlarından kalıplar: yer tutucusuz olanlar önce (tam eşleşme), sonra uzundan kısaya */
-function kaliplariKur(): Kalip[] {
+/** Sözlük anahtarlarından kalıplar: sabit metni uzun olan önce, geneli ("{tutar} eksik") özelin önüne geçmez */
+function kaliplariKur(kume: Kume): Kalip[] {
   const out: Kalip[] = [];
   for (const k of Object.keys(tr) as DilAnahtari[]) {
-    if (!k.startsWith('sunucu.')) continue;
+    if (!ONEKLER[kume].some((o) => k.startsWith(o))) continue;
     const adlar: string[] = [];
     const govde = tr[k]
       .split(/\{(\w+)\}/)
@@ -34,19 +37,19 @@ function kaliplariKur(): Kalip[] {
       .join('');
     out.push({ anahtar: k, re: new RegExp(`^${govde}$`, 's'), adlar });
   }
-  return out.sort((a, b) => a.adlar.length - b.adlar.length || tr[b.anahtar].length - tr[a.anahtar].length);
+  const sabit = (k: Kalip) => tr[k.anahtar].replace(/\{\w+\}/g, '').length;
+  return out.sort((a, b) => sabit(b) - sabit(a) || a.adlar.length - b.adlar.length);
 }
 
 /** Bilinen metnin bu dildeki hâli; bilinmeyen metinde null */
-export function sunucuCevirisi(dil: Dil, metin: string, derinlik = 0): string | null {
-  kaliplar ??= kaliplariKur();
-  for (const k of kaliplar) {
+export function sunucuCevirisi(dil: Dil, metin: string, derinlik = 0, kume: Kume = 'sunucu'): string | null {
+  for (const k of (kaliplar[kume] ??= kaliplariKur(kume))) {
     const m = k.re.exec(metin);
     if (!m) continue;
     const degerler: Degerler = {};
     k.adlar.forEach((ad, i) => {
       const v = m[i + 1]!;
-      degerler[ad] = (derinlik < 2 && (sunucuCevirisi(dil, v, derinlik + 1) ?? listeCevirisi(dil, v, derinlik + 1))) || v;
+      degerler[ad] = (derinlik < 2 && (sunucuCevirisi(dil, v, derinlik + 1, kume) ?? listeCevirisi(dil, v, derinlik + 1, kume))) || v;
     });
     return cevir(dil, k.anahtar, degerler);
   }
@@ -57,13 +60,13 @@ export function sunucuCevirisi(dil: Dil, metin: string, derinlik = 0): string | 
  * Satır satır neden listesi (`Latte: fiyatı geçersiz (0); Mocha: …`) ya da nedene eklenmiş sistem iletisi (`kimlik
  * reddedildi: …`): her satırın bilinen parçası çevrilir, adı ve iletisi olduğu gibi. Bilinen parça yoksa null
  */
-function listeCevirisi(dil: Dil, metin: string, derinlik = 0): string | null {
+function listeCevirisi(dil: Dil, metin: string, derinlik = 0, kume: Kume = 'sunucu'): string | null {
   let bulundu = false;
   const satirlar = metin.split('; ').map((s) => {
     const i = s.indexOf(': ');
-    const tam = sunucuCevirisi(dil, s, derinlik);
+    const tam = sunucuCevirisi(dil, s, derinlik, kume);
     const [bas, son] = [s.slice(0, Math.max(i, 0)), s.slice(i + 2)];
-    const [ceviriBas, ceviriSon] = tam == null && i > 0 ? [sunucuCevirisi(dil, bas, derinlik), sunucuCevirisi(dil, son, derinlik)] : [null, null];
+    const [ceviriBas, ceviriSon] = tam == null && i > 0 ? [sunucuCevirisi(dil, bas, derinlik, kume), sunucuCevirisi(dil, son, derinlik, kume)] : [null, null];
     if (tam == null && ceviriBas == null && ceviriSon == null) return s;
     bulundu = true;
     return tam ?? `${ceviriBas ?? bas}: ${ceviriSon ?? son}`;
@@ -78,3 +81,6 @@ export function sunucuMetni(dil: Dil, metin: string | null | undefined): string 
   if (dil === 'tr' || !metin) return metin;
   return sunucuCevirisi(dil, metin) ?? listeCevirisi(dil, metin) ?? metin;
 }
+
+/** Denetim kaydının uyarısı ekranın dilinde (Genel bakış'ın listesi); bilinmeyen cümlede null */
+export const uyariCevirisi = (dil: Dil, metin: string): string | null => sunucuCevirisi(dil, metin, 0, 'uyari');

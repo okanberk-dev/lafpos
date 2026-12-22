@@ -417,7 +417,7 @@ async function kafe(browser, step) {
     await step('kafe: İngilizce seçmiş patronun kafeye özgü yönetim ekranları İngilizce (yazarkasa, paket, masa planı, seçenekler, mal girişi)', async () => {
       await api.call('patron', 'PATCH', '/auth/me/dil', { dil: 'en' });
       const tam = await api.call('patron', 'GET', '/bootstrap');
-      const adlar = [...veri, ...[...tam.sections, ...tam.tables, ...tam.stations].map((x) => x.name), ...tam.optionGroups.flatMap((g) => [g.name, ...g.options.map((o) => o.name)]), tam.branchName].filter(Boolean);
+      const adlar = [...veri, ...[...tam.sections, ...tam.tables, ...tam.stations].map((x) => x.name), ...tam.optionGroups.flatMap((g) => [g.name, ...g.items.map((o) => o.name)]), tam.branchName].filter(Boolean);
       const bolumler = ['yazarkasa', 'platformlar', 'masa-plani', 'secenekler', 'mal-girisi', 'musteri-ekrani', 'entegrasyon', 'baglanti-bilgileri'].map((x) => `/yonetim/${x}`);
       await yonetimGez(browser, server.base, api.tokens.patron, 'bilgisayar', 'kafe-en', bolumler, adlar);
       await api.call('patron', 'PATCH', '/auth/me/dil', { dil: null });
@@ -548,7 +548,10 @@ async function magaza(browser, step) {
           for (const x of ['Setup', 'Staff and PINs', 'Receipt printing', 'Trial sale', 'Start live use']) bekle(metin.includes(x), `Kurulum kartında "${x}" yok`);
           bekle(!/\b(bill|table|floor plan|kitchen)\b/i.test(metin), `mağazanın Genel bakış'ında kafe sözü var: ${metin.match(/.{0,40}\b(bill|table|floor plan|kitchen)\b.{0,40}/i)?.[0]}`);
         };
-        for (const v of ['bilgisayar', 'telefon']) await yonetimGez(browser, server.base, api.tokens.patron, v, `magaza-${v}`, bolumler, veri, kart);
+        // İki boy da gezilir, eksikler birlikte söylenir
+        const eksik = [];
+        for (const v of ['bilgisayar', 'telefon']) await yonetimGez(browser, server.base, api.tokens.patron, v, `magaza-${v}`, bolumler, veri, kart).catch((e) => eksik.push(`${v}: ${e.message}`));
+        bekle(!eksik.length, eksik.join(' ;; '));
       });
     } finally {
       step.sayfa(null);

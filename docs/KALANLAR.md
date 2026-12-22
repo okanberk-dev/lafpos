@@ -44,8 +44,8 @@ dalda, 0.94.0; GitHub Actions kilitli, CI yerelde).
   kapanan siparişler ve Uzaktan; docs/03 §4 "Kasanın kendi listelerinde çeşit").
 - **Kişiye bağlı dilin 3. dilimi (K3) bitti** (0.99.0, göç yok; `docs/10-DIL.md` §4 ve §6): Kurulum kartı (mağazada
   mağazanın sözüyle), Site ve Asil paneli, bağlantı bilgileri, müşteri ekranı, yazarkasa, paket platformları, masa planı,
-  seçenekler, mal girişi ve bu ekranların gösterdiği sunucu metinleri. Bilerek Türkçe kalan: denetim kaydının satırları,
-  siparişe yazılmış ödeme ve not metinleri (veri), yazarkasanın kendi menü adları.
+  seçenekler, mal girişi ve bu ekranların gösterdiği sunucu metinleri, dikkat isteyenler listesi. Bilerek Türkçe kalan: Denetim kaydı
+  ekranının satırları, listenin yazarkasa, paket platformu ve site uyarıları ile yetki ve ayar adlarını sayan satırları, siparişe yazılmış ödeme ve not metinleri (veri), yazarkasanın kendi menü adları.
 - **Sıradaki:** kişiye bağlı dilin kalanı: K2 (kafe satışı, mutfak ve bar, rezervasyon, sipariş kutuları;
   `e2e/dil.mjs`'in İngilizce hesap bölme, yemek kartı, el cihazında garson ve bar ekranı durakları da bu dilimde), K4 (Uzaktan'ın "Tümü" ve Merkez'i, asistan, Yardım); `s08-disa-aktarim-dili` (CSV başlıkları ekranın dilinde);
   kalan mağaza dilimleri.

@@ -70,6 +70,11 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
 - `shared/dil`'deki `sunucu.*` anahtarının Türkçesi sunucunun metninin harfi harfine aynısıdır, `{ad}` değişken parçadır
   (boş da olabilir). `src/lib/sunucu-metni.ts` metni anahtarla baştan sona eşleştirir; değişken parça ve "ad: neden; ad:
   neden" listesinin nedenleri de biliniyorsa çevrilir, adlar ve sistemin iletisi olduğu gibi kalır.
+- Birden çok kalıp uyarsa sabit metni en uzun olan seçilir: genel kalıp ("{tutar} eksik") özel cümlenin önüne geçmez.
+- Denetim kaydı Türkçe yazılır ve Denetim kaydı ekranında öyle durur (veri). Aynı satırlar Genel bakış'ın ve patron
+  panelinin dikkat isteyenler listesinde ekranın dilinde okunur: cümleler `uyari.*` anahtarlarında, yalnız `uyariMetni`
+  (`src/lib/anomali-metni.ts`) bakar. "Uyarı" ya da "alarm" önemli yeni denetim satırı İngilizcesiyle gelir
+  (`tests/uyari-dili.test.ts`; kafeye ve Türkiye'ye özgü yazarkasa, paket platformu ve site satırları Türkçe kalır).
 - Hata iletisinde sıra (`errorMessage`): yanıttaki `anahtar`, kodun çeşidi (`kural`, `ek`), iletinin `sunucu.*` karşılığı,
   kodun genel karşılığı (`hata.<kod>`), sunucunun iletisi.
 - Sunucudaki bir metni değiştiren PR `sunucu.*` anahtarını da değiştirir (`tests/yonetim-dil-ks37.test.ts` kaynakla
@@ -104,6 +109,7 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
 
 `tests/kisi-dili.test.ts` (kayıt, uçlar, hata anahtarı), `kisi-dili-istemci` (sıra, ortak tablet), `giris-dili` (giriş ekranı ve
 teklif), `kisi-dili-kafe-sabit` ve `kisi-dili-kagit-sabit` (kafe ve kâğıt değişmez), `panel-kisi-dilleri` (panelden gelen dil),
-`yonetim-dil-ks37`, `yonetim-dil-kafe` ve `kurulum-dil` (yönetim ekranları, sunucunun metinleri, Kurulum kartı),
+`yonetim-dil-ks37`, `yonetim-dil-kafe`, `kurulum-dil` ve `uyari-dili` (yönetim ekranları, sunucunun metinleri, Kurulum kartı,
+dikkat isteyenler),
 `uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-personel-imza-sabit`; uçtan uca `e2e/dil.mjs`
 (`npm run e2e -- --only=dil`) ve `e2e/uzaktan.mjs` `hesapDiliFlow`.
