@@ -10,13 +10,15 @@ oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "D
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
 Son güncelleme: 22 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni, S-08'in 1. ve 2. dilimi, mağazanın sade
-fişi, iç depolar ve okuyucuyla sayım, 0.92.0'a kadar ana dalda; GitHub Actions kilitli, CI yerelde).
+fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce arama, Uzaktan'da üyeye şube sınırı ana dalda, 0.93.0; kişiye bağlı dil
+dalda, 0.94.0; GitHub Actions kilitli, CI yerelde).
 
 ## 0. Şu anki durum (22 Aralık 2026)
 
-- **Main ve kanal:** 0.92.0 (22 Aralık 2026); güncelleme kanalı birleştirmeden sonra onu vermeli:
-  `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. 0.92.0: İngilizce mağazada İngilizce sözcükle ürün arama ve ekranda
-  kalan Türkçe yazılar. 0.91.0: ürünün rengi ve bedeni fişte, iadede ve gün sonunda. 0.90.0 ve 0.89.0: mağazada iç depolar, depo
+- **Main ve kanal:** 0.93.0 (#430, 22 Aralık 2026); güncelleme kanalı birleştirmeden
+  sonra onu vermeli: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. 0.93.0: Uzaktan'da üye başına şube
+  (docs/07 §4). 0.92.0 ve 0.91.0 (#429): mağazada renk ve beden ayrı
+  satır, İngilizce sözcükle arama. 0.90.0 ve 0.89.0 (#428): mağazada iç depolar, depo
   transferi, kasanın okuyucusuyla sayım ve stok çıkışı (KP-55b/c). 0.88.0 (#427): şube başına Uzaktan anahtarı, mağazada
   İngilizce gün sonu metni. 0.87.0 (#426) şunları getirdi: Müşteriler'de borcu olanlar sekmesi ve toplam açık hesap (#423, 0.85.0), vite 6.4.6 ve semver güvenlik
   yamaları (#424), açık hesap tahsilatında tahsilat fişi ve hesap hareketleri dökümü (#425, 0.86.0), Kenya mağazasının
@@ -30,13 +32,18 @@ fişi, iç depolar ve okuyucuyla sayım, 0.92.0'a kadar ana dalda; GitHub Action
   kafeler yeni sürümü gün kapalıyken kendiliğinden kurar. İki şubenin kasası Merkez'de "Otomatik"; Tuzla ve Marina ayrı
   denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki karo DK2'den (#410,
   yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
-- **Dalda bekleyen:** `uzaktan-uye-subeleri` (0.93.0; Uzaktan'da üye başına şube, docs/07 §4). Kasaya dokunmaz, göç yok.
-  Canlıya çıkınca sahibin işi: bildirimleri açık olan telefonda Uzaktan'ı bir kez açmak (bildirimler ondan sonra sürer),
-  kişilerin şubelerini Erişim'den seçmek; sahiplikten çıkacak kişi varsa docs/07 §4'teki
-  sırayla (önce rol ve şubeleri yazılır, sonra ortam değişkeni değişir). Sıradaki: `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde), kalan mağaza dilimleri ve
-  kişiye bağlı dil.
-- **Dalda bekleyen (M-K8):** `hediye-fisi` (0.95.0; mağazanın fiyatsız hediye fişi, docs/09). Kafeye dokunmaz, göç yok; tam
-  test ve tam e2e birleştirmeden önce. Panelde özellik kataloğunun `hediyefisi` satırı "var" olacak.
+- **Sahibin işi (0.93.0 canlıda):** bildirimleri açık olan telefonda Uzaktan'ı bir kez açmak (bildirimler ondan
+  sonra sürer), kişilerin şubelerini Erişim'den seçmek; sahiplikten çıkacak kişi varsa docs/07 §4'teki sırayla (önce rol
+  ve şubeleri yazılır, sonra ortam değişkeni değişir).
+- **Kişiye bağlı dilin 1. dilimi (K1) bitti** (0.94.0, göç 0040; kurallar ve hangi ekranın İngilizce olduğu
+  `docs/10-DIL.md`). `AGENTS.md` kural 8'e şu cümlenin eklenmesi sahibin onayını bekliyor (o zamana dek kural
+  `docs/10-DIL.md`'de): "Ekranın dili giriş yapan kişinindir; kâğıt, müşteri ekranı ve çağrı ekranı şubenin dilinde kalır.
+  Modül gövdesinde `t()` yazılmaz; kurallar `docs/10-DIL.md`."
+- **Hediye fişi (M-K8) bitti** (0.95.0, göç yok; docs/09). Panelde özellik kataloğunun `hediyefisi` satırı "var" olacak.
+- **Sıradaki:** kişiye bağlı dilin kalanı: K2 (kafe satışı, mutfak ve bar, rezervasyon, sipariş kutuları;
+  `e2e/dil.mjs`'in İngilizce hesap bölme, yemek kartı, el cihazında garson ve bar ekranı durakları da bu dilimde), K3 (kafe
+  yönetimi), K4 (Uzaktan'ın "Tümü" ve Merkez'i, asistan, Yardım); `s08-disa-aktarim-dili` (CSV başlıkları ekranın dilinde);
+  kalan mağaza dilimleri.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.
@@ -47,10 +54,9 @@ fişi, iç depolar ve okuyucuyla sayım, 0.92.0'a kadar ana dalda; GitHub Action
   içerdiği bütün işleri söylemeli; zincirin ara PR'ları notla kapatılır. Yalnız belge değişikliği ana dala tek başına
   itilmez: her canlı derleme yeni bir derleme numarası yayımlar, kasalar onu yeniden kurar; belge bir sonraki dilimle
   girer. Ortam PR açıklamasının sonuna kendi imza satırını ekler ve "iz denetimi" onu yakalar: birleştirmeden önce silinir.
-- **CI: GitHub Actions kilitli (17 Aralık 2026 17:13'ten beri, faturalama; açılması sahipte):** "denetim" işinin
-  adımları (`npm run typecheck`, `npm test`, `npm run build`, `npm run e2e`) ile iz ve sürüm denetimi birleştirmeden önce
-  zincirin ucunda yerelde koşulur. "windows" işi (pwsh) yerelde koşulamaz ve kilitten beri koşmadı: kilit kalkınca ana
-  dalın son koşusu yeniden çalıştırılır; DK2'nin PowerShell çizimi ilk kez orada denenir.
+- **CI yeniden çalışıyor (22 Aralık 2026):** birleştirmeden önce "denetim" (tip, birim, derleme), beş "e2e" parçası, "windows",
+  CodeQL ve "iz denetimi" yeşil olmalı. Yerelde yalnız dokunulan testler koşulur. "windows" işi, GitHub'ın makinesine koşu
+  sırasında ikinci bir ağ kartı gelirse "Windows değerleri baştakiyle aynı değil: ağ kartları" diye düşer: kod değil, yeniden koşturulur.
 - **Canlıda bakılacak (14 Aralık işleri, 0.52.1 … 0.57.0):** dokunmatik kasada uzun basışın kısa dokunuşu yutmadığı;
   ikinci kasada "Kasa 2" seçilince müşteri ekranlarının ayrıldığı; Uzaktan'da iki adım varsayılan kapalı, açan üye için
   `ASILPOS_CLOUD_SECRET` değişirse `_ONCEKI` değeri iki adımı açık her üye bir kez girene dek silinmez (yoksa giriş 503
@@ -149,8 +155,8 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
    kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün listesi, Genel bakış) İngilizce. 2. dilim
    (Uzaktan yönetimin Menü ve Kasa sekmeleri, pencereleri, açılış aşamaları, sayfa başlığı, şube şeridi, "Çıkış")
    da ana dalda (0.81.0; #418, 21 Aralık'ta #422'nin squash'ıyla). 3. dilim başlanmadı: dışa aktarılan
-   listelerin sütun adları. Bilerek Türkçe kalan: hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım) ve asistan,
-   Sürüm kartı, sunucunun yazdığı metinler, "Tümü" ve yalnız Türkiye kafesinde açılan kartlar (`docs/07-UZAKTAN-ERISIM.md`).
+   listelerin sütun adları. Hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım) ve Sürüm kartı hesabın dilinde,
+   seçilmediyse Türkçe. Bilerek Türkçe kalan: asistan, sunucunun yazdığı metinler, "Tümü" ve yalnız Türkiye kafesinde açılan kartlar (`docs/07-UZAKTAN-ERISIM.md`).
 2. **Kasanın İngilizcesinin kalanı (KP-32, KP-33):** kasanın dil dilimleri (KS04, KS07 … KS14, KS17, KS25 … KS28, KS34,
    KS36, KS37) ana dalda. Bilerek Türkçe kalan (KS37'nin listesi): Yardım içeriği (K-24, koşula bağlı), Bağlantı
    bilgilerinde sunucunun yazdığı kurulum hatası, Merkez uyarısı ve buluttan çekim hatası, paket platformu sınamasının
@@ -532,10 +538,8 @@ açılışında bir kez yeniden denenir; panel onaysız mührü 24 saatte zaten 
   adımları yerelde, §0) haftalık toplu birleştirmede squash ile birleşir (kurallar `AGENTS.md` › Git).
 - Commit öncesi `npm run typecheck && npm test`; arayüze dokunduysan `npm run build && npm run e2e`
   (`ASILPOS_E2E_CHROME=/opt/pw-browsers/chromium` bulut ortamında).
-- CI'ın "denetim" işi 36–41 dk sürer (9–12 Aralık 2026 koşuları; 30 Kasım'da 25–29 dk idi); süre sınırı 60 dk (45 dk
-  sınırında pay 4–9 dakikaya inmişti). İş iptal olursa önce bir kez yeniden koşturulur. Koşu 50 dakikayı bulursa e2e
-  bölünür (shard). "uzaktan · … · akış" düşmesi 1 Aralık 2026'da giderildi
-  (e2e kurulum sorusunun gitmesini bekler ve iki açılış ekranından hangisi tutuyorsa onu denetler); yine düşerse iletideki
-  adım ve ekran durumu nedeni söyler, yeniden koşturmak yetmez.
+- CI: "denetim" ~8 dk; uçtan uca tarama 22 Aralık 2026'dan beri beş paralel parça ("e2e (…)"), en uzunu ~12 dk. Yeni e2e bölümü
+  ya da ekran boyutu `.github/workflows/ci.yml` › e2e'de bir parçaya yazılır (`tests/ci-e2e.test.ts` unutulanı düşürür). "uzaktan · … · akış"
+  yine düşerse iletideki adım ve ekran durumu nedeni söyler, yeniden koşturmak yetmez (kurulum sorusu 1 Aralık 2026'da giderildi).
 - Gizli değer hiçbir dosyaya ve commit'e girmez; `data/` ve `.env` asla.
 - Sahip yazılımcı değil: arayüz ve belge dili sade Türkçe; ondan teknik adım istenmez.

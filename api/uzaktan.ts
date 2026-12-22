@@ -41,6 +41,7 @@ import { BAG_RED_KODU, CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyNam
 import { eskiEnvAdi } from '../shared/pos-env.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsSinama } from '../shared/yemeksepeti-mw.js';
+import { type Dil, gecerliDil } from '../shared/dil/index.js';
 import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
 import { subeParasi, subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
 import type { ParaProfili } from '../shared/money.js';
@@ -82,7 +83,8 @@ const jetonTutar = (auth: string) => jetonAnahtarlari().some((k) => tokenValid(k
 const uyeJetonuTutar = (auth: string, hash: string) => jetonAnahtarlari().some((k) => memberTokenValid(k, auth, hash));
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
-const fail = (status: number, error: string, code: string) => json({ error, code }, status);
+/** `kural`: kodun çeşidi; arayüz iletiyi kendi dilinde ondan kurar (`hata.<kod>.<kural>`) */
+const fail = (status: number, error: string, code: string, kural?: string) => json({ error, code, ...(kural ? { kural } : {}) }, status);
 
 // ─── İmza (server/lib/signature.ts ile aynı kural) ───────────────────────────
 
@@ -218,6 +220,15 @@ async function redis(...cmd: (string | number)[]): Promise<unknown> {
 /** Üye kaydı: parolanın özeti (hashPassword), açılış anı; `rol` yalnız panelden davet edilende (api/_kontrol.ts) */
 type Member = UyeKaydi;
 
+/** Redis'teki üye kaydı; yoksa ya da bozuksa null */
+const uyeCoz = (raw: unknown): Member | null => {
+  try {
+    return typeof raw === 'string' && raw ? (JSON.parse(raw) as Member) : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Üye kaydı; sahibin oturum denetiminde bir dakika bellekte tutulur (sayfa 10 sn'de bir yenilenir, her istekte Redis'e
  * gidilmez). Panelden eklenen üyenin kaydı her istekte taze okunur (`fresh`): sahip rolünü ya da şubelerini değiştirdiği,
@@ -228,12 +239,7 @@ async function member(email: string, fresh = false): Promise<Member | null> {
   const hit = memberCache.get(email);
   if (!fresh && hit && Date.now() - hit.at < 60_000) return hit.value;
   const raw = (await redis('GET', memberKey(email))) as string | null;
-  let value: Member | null = null;
-  try {
-    value = raw ? (JSON.parse(raw) as Member) : null;
-  } catch {
-    value = null;
-  }
+  const value = uyeCoz(raw);
   // Uydurma jetonlardaki rastgele e-postalar belleği şişirmesin
   if (memberCache.size >= 1000) memberCache.clear();
   memberCache.set(email, { at: Date.now(), value });
@@ -241,20 +247,18 @@ async function member(email: string, fresh = false): Promise<Member | null> {
 }
 
 /**
- * Üyenin kendi işleminin (iki adımlı giriş) kaydı: rol ve şubeler o anki kayıttan alınır, araya yazım girdiyse yeniden
- * okunur. Sahip aynı anda daralttıysa üyenin yazımı eski kapsamı geri getirmez. Kayıt silinmişse yazılmaz
+ * Üyenin kendi işleminin (iki adımlı giriş) kaydı: rol, şubeler ve ekran dili o anki kayıttan alınır, araya yazım
+ * girdiyse yeniden okunur. Sahip aynı anda daralttıysa üyenin yazımı eski kapsamı geri getirmez. Kayıt silinmişse yazılmaz.
+ * Sıfırlamanın izi (`ts`) yeni olanıdır. `okunan` verilirse sır o günden beri değişmediyse yazılır (girişte sırrın şimdiki
+ * anahtarla yeniden yazılması): araya sıfırlama girdiyse yapılacak iş kalmamıştır
  */
-async function uyeKendiYazar(email: string, kayit: Member): Promise<boolean> {
+async function uyeKendiYazar(email: string, kayit: Member, okunan?: string): Promise<boolean> {
   for (let i = 0; i < KAYIT_DENEME; i++) {
     const raw = await redis('GET', memberKey(email));
-    if (typeof raw !== 'string') return false;
-    let simdi: Member;
-    try {
-      simdi = JSON.parse(raw) as Member;
-    } catch {
-      return false;
-    }
-    if (await kayitDegistir(redis, memberKey(email), raw, { ...kayit, rol: simdi.rol, subeler: simdi.subeler })) return true;
+    const simdi = uyeCoz(raw);
+    if (!simdi || (okunan !== undefined && simdi.t !== okunan)) return false;
+    const ts = (simdi.ts?.at ?? 0) > (kayit.ts?.at ?? 0) ? simdi.ts : kayit.ts;
+    if (await kayitDegistir(redis, memberKey(email), raw, { ...kayit, rol: simdi.rol, subeler: simdi.subeler, dil: simdi.dil, ts })) return true;
   }
   return false;
 }
@@ -684,7 +688,7 @@ const once = <T>(f: () => Promise<T>) => {
  * olanları taşır; değerler Redis'e, özete ve günlüğe girmez. Yanlış imza 401, her yanıt `cache-control: no-store`
  */
 export async function platformKeys(req: Request, url: URL): Promise<Response> {
-  if (secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+  if (secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
   if (req.method !== 'GET') return fail(405, 'Yalnız GET', 'method_not_allowed');
   const kafe = kafeKimligi(req, url, '', secret(), verifyPush);
   if (kafe instanceof Response) return kafe;
@@ -855,7 +859,7 @@ async function inboxPush(item: Record<string, unknown>, key: string, maxAgeMs?: 
  */
 async function inboxRoutes(req: Request, url: URL, path: string, prefix: string, lists: (kafe: Kafe) => readonly string[] | Response | Promise<readonly string[] | Response>, maxAgeMs?: number): Promise<Response | null> {
   if (path !== `${prefix}/inbox` && path !== `${prefix}/inbox/ack`) return null;
-  if (!secret() || secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+  if (!secret() || secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
   const body = await req.text();
   const kafe = kafeKimligi(req, url, body, secret(), verifyPush);
   if (kafe instanceof Response) return kafe;
@@ -980,7 +984,7 @@ function ysMerkez(): { mwUrl: string; username: string; password: string } | nul
  * yeniden gelirse süre uzar), `onceki` (şubenin bıraktığı eski kimlik) bu şubeninse silinir. Yanıt değer taşımaz
  */
 async function ysKayit(req: Request, url: URL): Promise<Response> {
-  if (secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+  if (secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
   if (req.method !== 'POST') return fail(405, 'Yalnız POST', 'method_not_allowed');
   const body = await req.text();
   const kafe = kafeKimligi(req, url, body, secret(), verifyPush);
@@ -1095,7 +1099,7 @@ function ysYanit(v: unknown): Record<string, string> | null {
 
 /** Kasanın imzalı isteği ve şubesi (sorguda `sube`, imza o şubeye erişebilmeli) */
 async function ysKasa(req: Request, url: URL): Promise<{ body: string; sube: string; kafe: Kafe } | Response> {
-  if (secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+  if (secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
   if (req.method !== 'POST') return fail(405, 'Yalnız POST', 'method_not_allowed');
   const body = await req.text();
   const kafe = kafeKimligi(req, url, body, secret(), verifyPush);
@@ -2564,6 +2568,36 @@ const ME = {
   permissions: ['patron.panel', 'siparis.al', 'mutfak.ekran', 'rapor.gor'],
   maxDiscountPct: 0,
 };
+/** Üyenin oturumu: ortak kişi ve (seçtiyse) hesabının ekran dili. Dil yoksa yanıt bayt bayt `ME` */
+const uyeMe = (k: Pick<Member, 'dil'> | null) => (gecerliDil(k?.dil) ? { ...ME, dil: k.dil } : ME);
+
+/**
+ * `POST uzaktan/dil` (`{ dil: 'tr' | 'en' | null }`): üye kendi hesabının ekran dilini seçer (Hesabım; rolü ne olursa olsun),
+ * null seçimi kaldırır. Yalnız kendi kaydına, kayıt okunduğu gibi duruyorsa yazılır (`kayitDegistir`). Kasaya hiçbir şey gitmez
+ */
+async function uyeDili(req: Request, demo: boolean, oturum: () => Promise<KontrolOturumu | null>, gorunum: () => Promise<boolean>): Promise<Response> {
+  if (req.method !== 'POST') return fail(404, 'Böyle bir uç yok', 'not_found');
+  const govde = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const dil = govde?.dil;
+  if (!govde || typeof govde !== 'object' || Object.keys(govde).join() !== 'dil' || !(dil === null || gecerliDil(dil))) return fail(400, 'Dil anlaşılamadı', 'bad_body');
+  if (demo) return json(uyeMe(dil ? { dil } : null));
+  const ben = await oturum();
+  if (!ben && !(await gorunum())) return fail(401, 'Oturum kapalı. Yeniden girin', 'unauthorized');
+  if (!ben?.eposta) return fail(403, 'Hesap dili üye girişiyle seçilir', 'uye_gerekli');
+  // Yalnız `dil` değişir, o anki kayıtta: araya sahibin yazımı (rol, şubeler, iki adımın sıfırlanması) girdiyse yeniden
+  // okunur, kayıt kaldırıldıysa oturum kapalıdır
+  for (let i = 0; i < KAYIT_DENEME; i++) {
+    const raw = await redis('GET', memberKey(ben.eposta));
+    const simdi = uyeCoz(raw);
+    if (!simdi?.h) return fail(401, 'Oturum kapalı. Yeniden girin', 'unauthorized');
+    const { dil: _eski, ...kayit } = simdi;
+    const yeni: Member = { ...kayit, ...(dil ? { dil: dil as Dil } : {}) };
+    if (!(await kayitDegistir(redis, memberKey(ben.eposta), raw, yeni))) continue;
+    memberCache.delete(ben.eposta);
+    return json(uyeMe(yeni));
+  }
+  return kayitCakisti();
+}
 
 async function handle(req: Request): Promise<Response> {
   const url = originalUrl(req.url);
@@ -2826,7 +2860,7 @@ async function handle(req: Request): Promise<Response> {
   // Üyenin kendi iki adımlı girişi (Hesabım, api/_iki-adim.ts): yalnız üye oturumuyla; örnek görünümde durum örnek, işlem yok
   if (path === 'uzaktan/iki-adim' || path.startsWith('uzaktan/iki-adim/')) {
     const demo = !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(hamSurumler));
-    if (!demo && secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+    if (!demo && secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
     return ikiAdim(req, path, {
       redis,
       oturum: session,
@@ -2834,12 +2868,18 @@ async function handle(req: Request): Promise<Response> {
       demo,
       anahtarlar: jetonAnahtarlari(),
       uye: (email) => member(email, true),
-      uyeYaz: uyeKendiYazar,
+      uyeYaz: (eposta, kayit) => uyeKendiYazar(eposta, kayit),
       parolaTutar: passwordMatches,
       ip: (req.headers.get('x-forwarded-for') ?? 'yok').split(',')[0]!.trim(),
       sifirlamaAcik: (email) => sifirlanacaklar(env(SIFIRLA_ENV)).includes(email),
       uyeDegisti: (email) => memberCache.delete(email),
     }).catch(() => fail(503, 'Redis’e ulaşılamadı', 'redis'));
+  }
+  // Üyenin kendi ekran dili (Hesabım): salt okunur kapısından önce; örnek görünümde yazmadan döner
+  if (path === 'uzaktan/dil') {
+    const demo = !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(hamSurumler));
+    if (!demo && secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
+    return uyeDili(req, demo, session, viewerSession).catch(() => fail(503, 'Redis’e ulaşılamadı', 'redis'));
   }
   // Gerçek oturumun jetonu (kafe anahtarıyla imzalı) demoya düşmez: kafe bağlıyken verilmiştir, kapı Redis'e sormaz
   const realToken = secret().length >= 32 && jetonTutar(auth);
@@ -2851,7 +2891,7 @@ async function handle(req: Request): Promise<Response> {
     const demoSnap = demoNow();
     return (await serveReports(path, url, demoSnap)) ?? serve(demoSnap, path, url, true);
   }
-  if (!secret() || secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+  if (!secret() || secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
 
   // Sağlık: anahtar değişiminin önceki değeri tanımlı mı (yalnız var ya da yok ve adları; api/_kafe.ts oncekiDurumu)
   if (path === 'health') return json({ ok: true, remote: true, time: Date.now(), ...oncekiDurumu(secret()) });
@@ -2908,21 +2948,22 @@ async function handle(req: Request): Promise<Response> {
       if (sahip) {
         // Ortamdaki sahip: ortak davet kodu (ASILPOS_UYE_DAVET)
         const invite = normalizeInvite(inviteCode());
-        if (invite.length < 8) return fail(503, 'Üyelik davet kodu tanımlı değil (ASILPOS_UYE_DAVET)', 'not_configured');
+        if (invite.length < 8) return fail(503, 'Üyelik davet kodu tanımlı değil (ASILPOS_UYE_DAVET)', 'not_configured', 'davet');
         // E-posta ve kod birlikte denetlenir: yanıt hangisinin yanlış olduğunu söylemez
-        if (!sameText(given, davetOzeti(invite))) return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed');
+        if (!sameText(given, davetOzeti(invite))) return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed', 'davet');
       } else {
         // Panelden eklenen: kişisel kod (7 gün), sabit zamanlı; davet yoksa sahte özetle aynı karşılaştırma yapılır
         if (!(sameText(given, personal?.kod ?? NO_INVITE) && personal)) {
           // Davetsiz e-posta bugünkü yanıtı alır (üyelik kurulmamışsa 503): davetin varlığı da sızmaz
-          if (normalizeInvite(inviteCode()).length < 8) return fail(503, 'Üyelik davet kodu tanımlı değil (ASILPOS_UYE_DAVET)', 'not_configured');
-          return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed');
+          if (normalizeInvite(inviteCode()).length < 8) return fail(503, 'Üyelik davet kodu tanımlı değil (ASILPOS_UYE_DAVET)', 'not_configured', 'davet');
+          return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed', 'davet');
         }
       }
       if (password.length < 10 || password.length > 200) return fail(400, 'Parola en az 10 karakter olmalı', 'weak_password');
       const record: Member = { h: hashPassword(password), at: Date.now() };
-      const varOlan = () => fail(409, 'Bu üyelik zaten açılmış; e-posta ve parolanızla girin', 'member_exists');
+      const varOlan = () => fail(409, 'Bu üyelik zaten açılmış; e-posta ve parolanızla girin', 'member_exists', 'acilmis');
       let acildi = false;
+      let acilan = record;
       if (sahip) {
         if ((await redis('SET', memberKey(email), JSON.stringify(record), 'NX')) !== 'OK') return varOlan();
         acildi = true;
@@ -2934,9 +2975,10 @@ async function handle(req: Request): Promise<Response> {
           rawDavet = await redis('GET', davetKey(email));
           personal = davetGecerli(rawDavet, Date.now());
         }
-        if (!personal || !sameText(given, personal.kod)) return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed');
+        if (!personal || !sameText(given, personal.kod)) return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed', 'davet');
         const kapsam = kapsamOku(personal);
-        const uye: Member = { ...record, rol: personal.rol, ...(kapsam ? { subeler: [...kapsam] } : {}) };
+        const uye: Member = { ...record, rol: personal.rol, ...(kapsam ? { subeler: [...kapsam] } : {}), ...(gecerliDil(personal.dil) ? { dil: personal.dil } : {}) };
+        acilan = uye;
         const sonuc = Number(await redis('EVAL', DAVET_BETIGI, 2, davetKey(email), memberKey(email), String(rawDavet), JSON.stringify(uye)));
         if (sonuc === -1) return varOlan();
         acildi = sonuc === 1;
@@ -2944,7 +2986,7 @@ async function handle(req: Request): Promise<Response> {
       if (!acildi) return kayitCakisti();
       memberCache.delete(email);
       await redis('DEL', key);
-      return json({ token: issueMemberToken(secret(), email, record.h), me: ME });
+      return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(acilan) });
     }
     // Listede olmayan e-postada da kayıt sorulur ve her yolda tam bir parola özeti hesaplanır: yanıt süresi e-postanın
     // kayıtlı olup olmadığını söylemez
@@ -2958,16 +3000,19 @@ async function handle(req: Request): Promise<Response> {
       if (ikinci.tur === 'red') return fail(ikinci.status, ikinci.error, ikinci.code);
       if (ikinci.yeni) {
         // Sıfırlandı (ortamdaki tek seferlik değer) ya da önceki anahtarla açıldı: şimdiki anahtarla yeniden yazılır
-        await uyeKendiYazar(email, ikinci.yeni);
+        await uyeKendiYazar(email, ikinci.yeni, record.t);
         memberCache.delete(email);
       }
     }
     await redis('DEL', key);
-    return json({ token: issueMemberToken(secret(), email, record.h), me: ME });
+    return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(record) });
   }
   if (memberMode) {
     // Sahip ya da panele eklenen üye (rolü kayıtta); kaldırılanın kaydı silinir, oturumu burada düşer
-    if (!(await session())) return fail(401, 'Oturum kapalı. E-posta ve parolanızla yeniden girin', 'unauthorized');
+    const uye = await session();
+    if (!uye) return fail(401, 'Oturum kapalı. E-posta ve parolanızla yeniden girin', 'unauthorized');
+    // Sayfa açılışında bir kez: kayıt yeniden okunur, başka örnekte az önce seçilen dil bir dakika beklemesin
+    if (path === 'auth/me' && req.method === 'GET' && uye.eposta) return json(uyeMe(await member(uye.eposta, true)));
     if (req.method !== 'GET') return fail(403, 'Uzaktan görünüm salt okunur: işlemler kafedeki kasadan yapılır', 'remote_readonly');
     return viewer(req, path, url, versions, await kapsamOf());
   }
@@ -2978,7 +3023,7 @@ async function handle(req: Request): Promise<Response> {
   // Patron girişi: parola, IP başına 15 dakikada en çok 8 deneme
   if (path === 'uzaktan/giris' && req.method === 'POST') {
     const password = env('ASILPOS_UZAKTAN_PAROLA');
-    if (password.length < 10) return fail(503, 'Uzaktan parola tanımlı değil (ASILPOS_UZAKTAN_PAROLA)', 'not_configured');
+    if (password.length < 10) return fail(503, 'Uzaktan parola tanımlı değil (ASILPOS_UZAKTAN_PAROLA)', 'not_configured', 'parola');
     const ip = (req.headers.get('x-forwarded-for') ?? 'yok').split(',')[0]!.trim();
     const key = `${REDIS_ONEKI}giris:${ip}`;
     const tries = Number(await redis('INCR', key));
@@ -2986,7 +3031,7 @@ async function handle(req: Request): Promise<Response> {
     if (tries > LOGIN_LIMIT) return fail(429, 'Çok fazla deneme; 15 dakika sonra yeniden deneyin', 'rate_limited');
     const given = String(login?.parola ?? '');
     if (!sameText(createHash('sha256').update(given).digest('hex'), createHash('sha256').update(password).digest('hex'))) {
-      return fail(401, 'Parola yanlış', 'bad_password');
+      return fail(401, 'Parola yanlış', 'bad_password', 'ortak');
     }
     await redis('DEL', key);
     return json({ token: issueToken(secret()), me: ME });

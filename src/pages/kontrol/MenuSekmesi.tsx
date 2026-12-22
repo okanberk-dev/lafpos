@@ -34,7 +34,7 @@ import { toast } from '@/lib/toast';
 import { FiyatPenceresi } from './FiyatPenceresi';
 import { GorselPenceresi } from './GorselPenceresi';
 import { MenuDuzeni } from './MenuDuzeni';
-import { BekliyorRozeti, NEDEN, type SekmeProps } from './ortak';
+import { BekliyorRozeti, NEDEN, type SekmeProps, useYonetimT } from './ortak';
 import { SubelerYanYana } from './SubelerYanYana';
 import { TopluPenceresi, type TopluUrun } from './TopluPenceresi';
 import { YerelFiyatPenceresi } from './YerelFiyatPenceresi';
@@ -102,7 +102,7 @@ export function MenuSekmesi({
 }) {
   const boot = useBoot();
   const qc = useQueryClient();
-  const t = useT();
+  const t = useYonetimT();
   const dil = useDilDegeri();
   // Kasaya geçiş izlenirken (izleme süresi içinde) satırın süresi (2 dk eşiği) daha sık tazelenir; süre dolunca liste
   // yine 30 sn'de bir çizilir (geçmeyen iz kaldı diye 5 sn'de bir değil)

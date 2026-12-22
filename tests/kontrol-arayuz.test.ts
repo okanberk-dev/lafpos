@@ -22,6 +22,7 @@ import { tr as TR_SOZLUK } from '../shared/dil/tr';
 import { ALL_PERMISSIONS, PERMISSION_GROUPS, type Permission, ROLE_DEFAULTS, ROLES } from '../shared/permissions';
 import { PROFIL_EK_YETKILERI } from '../shared/profil-ekranlari';
 import type { BootstrapDTO } from '../shared/types';
+import { tr } from '@shared/dil';
 import { KONTROL_HIZLI_MS, KONTROL_YAVAS_MS, komutGonder, kontrolYoklamaMs, pinSifrele, SIFRELEME_YOK } from '../src/lib/kontrol';
 import {
   adHatasi,
@@ -228,9 +229,10 @@ describe('rol kapısı (düğme kapanır, nedeni yazılır)', () => {
     expect(sekme).toMatch(/<SurumBolumu kap="kart" .*dukkan=\{dukkan\} \/>/);
     const bolum = readFileSync(join(__dirname, '../src/pages/kontrol/SurumBolumu.tsx'), 'utf8');
     expect(bolum).toMatch(/const kasaAdi = \(\) => donusKasaAdi\(dukkan,/);
-    // Sürüm onayları Uzaktan'da da Türkçe (KS34)
-    expect(bolum).toMatch(/donusOnayi\(s, kasaAdi\(\), 'tr'\)/);
-    expect(bolum).toMatch(/kalmaOnayi\(s, kasaAdi\(\), 'tr'\)/);
+    // Sürüm onayları hesabın dilinde, seçilmediyse Türkçe (KS34; tests/uzaktan-hesap-dili.test.ts)
+    expect(bolum).toContain('const dil = useHesapDili();');
+    expect(bolum).toMatch(/donusOnayi\(s, kasaAdi\(\), dil\)/);
+    expect(bolum).toMatch(/kalmaOnayi\(s, kasaAdi\(\), dil\)/);
     expect(readFileSync(join(__dirname, '../src/pages/kontrol/KontrolPage.tsx'), 'utf8')).toMatch(/geriAl, dukkan \}/);
   });
   it('arayüz bulutun kuralından gevşek değil: açık düğme her zaman uyeYapabilir', () => {
@@ -741,7 +743,9 @@ describe('ekran bağlantıları', () => {
   });
   it('davet edilen kişi giriş ekranında kodla ilk girişi açar; Erişim’in notu aynı düğmeyi anar', () => {
     const giris = read('src/pages/RemoteLoginPage.tsx');
-    expect(giris).toContain("'Davet kodum var'");
+    expect(giris).toContain("t('uzakGiris.davetKodumVar')");
+    expect(tr['uzakGiris.davetKodumVar']).toBe('Davet kodum var');
+    expect(tr['hesap.erisim.davetNotu']).toContain('Üye girişi › Davet kodum var');
     // Üyelik açıkken ('ready') de ilk giriş formu açılır: davet kodu, parola ve tekrarı /uzaktan/uye'ye
     expect(giris).toContain("const creating = member === 'new' || (!!member && davetKodum);");
     expect(read('src/pages/kontrol/ErisimSekmesi.tsx')).toContain('Üye girişi › Davet kodum var');

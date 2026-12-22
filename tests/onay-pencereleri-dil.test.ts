@@ -168,8 +168,8 @@ describe('yetkinin adı ekranın dilinde', () => {
     expect(yetkiAdi('odeme.iade', 'en', true, null)).toBe('Voiding payments, reopening closed sales');
     expect(yetkiAdi('siparis.al', 'en', true, null)).toBe(en['yetki.siparis.al']);
     expect(yetkiAdi('siparis.al', 'en', true, MAGAZA)).toBe('Opening sales and adding items');
-    expect(yetkiAdi('senkron.yonet', 'en', false, null)).toBe('Asil management panel connection');
-    expect(yetkiAdi('senkron.yonet', 'en', true, null)).toBe('Website and Asil management panel connection');
+    expect(yetkiAdi('senkron.yonet', 'en', false, null)).toBe('Asil admin panel connection');
+    expect(yetkiAdi('senkron.yonet', 'en', true, null)).toBe('Website and Asil admin panel connection');
   });
 });
 

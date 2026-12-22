@@ -1,13 +1,16 @@
 import { Lock, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { KontrolRol } from '@shared/kontrol';
-import { ALL_PERMISSIONS, type Permission, permissionLabel, type Role, ROLE_DEFAULTS, ROLE_LABELS, ROLES } from '@shared/permissions';
+import { ALL_PERMISSIONS, type Permission, permissionLabel, type Role, ROLE_DEFAULTS, ROLES } from '@shared/permissions';
+import { yetkiAdi, yetkiGrubuAdi } from '@shared/profil-ekranlari';
 import { Button } from '@/components/ui/Button';
 import { Field, Select } from '@/components/ui/Field';
 import { Badge, Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useSiteBagli } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { useDilDegeri, useT } from '@/lib/dil';
+import { useProfil } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
@@ -24,7 +27,10 @@ const GROUP_LABEL = 'text-[13px] font-semibold text-[var(--admin-text-soft)]';
  * gönderilen set ekranda kalır ("Bekliyor"), kasa uygulayınca özet yeni seti getirir. Rol yetkilerini yalnız sahip değiştirir
  */
 export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: SekmeProps) {
+  const t = useT();
+  const dil = useDilDegeri();
   const site = useSiteBagli();
+  const profil = useProfil();
   const roller = useMemo<KontrolRol[]>(
     () => ROLES.map((r) => durum?.roller.find((x) => x.rol === r) ?? { rol: r, izinler: r === 'patron' ? ALL_PERMISSIONS : ROLE_DEFAULTS[r], ozel: false, kisi: 0 }),
     [durum?.roller],
@@ -55,9 +61,9 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
   const bekliyor = (x: KontrolRol) => bekleyen.has(`rol:${x.rol}`) || (!!gonderilen[x.rol] && bekleyenIdler.has(gonderilen[x.rol]!.id));
 
   const toggle = (p: Permission) =>
-    setTaslak((t) => {
-      const l = t[r.rol] ?? taban(r);
-      return { ...t, [r.rol]: l.includes(p) ? l.filter((x) => x !== p) : [...l, p] };
+    setTaslak((x) => {
+      const l = x[r.rol] ?? taban(r);
+      return { ...x, [r.rol]: l.includes(p) ? l.filter((y) => y !== p) : [...l, p] };
     });
   const kaydet = async () => {
     if (kaydediyor) return;
@@ -70,11 +76,11 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
           const komut = await gonder({ tur: 'rol.yetki', veri: { rol: x.rol, izinler } });
           setGonderilen((g) => ({ ...g, [x.rol]: { izinler, id: komut.id } }));
         } catch (e) {
-          toast.err(`${ROLE_LABELS[x.rol]}: ${errorMessage(e, 'tr')}`);
+          toast.err(`${t(`rol.${x.rol}`)}: ${errorMessage(e, dil)}`);
           return;
         }
-        setTaslak((t) => {
-          const n = { ...t };
+        setTaslak((onceki) => {
+          const n = { ...onceki };
           delete n[x.rol];
           return n;
         });
@@ -86,13 +92,13 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
 
   return (
     <>
-      <Card title="Rol yetkileri" subtitle="Rolün yetkisi kasada o roldeki herkese uygulanır; kişiye özel ek ya da kaldırılan yetki kasada kalır">
+      <Card title={t('hesap.roller.baslik')} subtitle={t('hesap.roller.alt')}>
         <div className="grid gap-3 p-5">
-          <Field label="Rol">
+          <Field label={t('personel.rol')}>
             <Select value={r.rol} onChange={(e) => setSecili(e.target.value as Role)}>
               {roller.map((x) => (
                 <option key={x.rol} value={x.rol}>
-                  {joinMeta([ROLE_LABELS[x.rol], `${x.kisi} kişi`, bekliyor(x) && 'bekliyor', degisen.includes(x) && 'değişti'])}
+                  {joinMeta([t(`rol.${x.rol}`), t('hesap.roller.kisi', { n: x.kisi }), bekliyor(x) && t('hesap.roller.bekliyor'), degisen.includes(x) && t('hesap.roller.degisti')])}
                 </option>
               ))}
             </Select>
@@ -101,22 +107,22 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
             {kilitli ? (
               <p className="flex items-center gap-2 text-[13px] text-muted">
                 <Lock aria-hidden="true" className="size-3.5 shrink-0" />
-                Patron rolü her yetkiye sahiptir ve değiştirilemez
+                {t('roller.patronKilitli')}
               </p>
             ) : (
               <p className="text-[13px] text-muted">
                 <span className="font-semibold tabular-nums text-ink">
                   {liste.length} / {toplam}
                 </span>{' '}
-                yetki açık
+                {t('hesap.roller.acik')}
               </p>
             )}
-            {r.ozel && !kilitli && <Badge>Varsayılandan farklı</Badge>}
+            {r.ozel && !kilitli && <Badge>{t('hesap.roller.farkli')}</Badge>}
             {bekliyor(r) && <BekliyorRozeti isler={bekleyen.get(`rol:${r.rol}`)} />}
             <span className="flex-1" />
             {!kilitli && !ayni(liste, varsayilan(r.rol)) && (
-              <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} disabled={!!kayitNeden} onClick={() => setTaslak((t) => ({ ...t, [r.rol]: varsayilan(r.rol) }))}>
-                Varsayılana dön
+              <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} disabled={!!kayitNeden} onClick={() => setTaslak((x) => ({ ...x, [r.rol]: varsayilan(r.rol) }))}>
+                {t('roller.varsayilanaDon')}
               </Button>
             )}
           </div>
@@ -127,10 +133,10 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
       {gruplar.map((g) => (
         <section key={g.key} aria-labelledby={`yetki-${g.key}`}>
           <h3 id={`yetki-${g.key}`} className="flex items-baseline justify-between gap-3 px-1 pb-2">
-            <span className={GROUP_LABEL}>{g.label}</span>
+            <span className={GROUP_LABEL}>{dil === 'tr' ? g.label : yetkiGrubuAdi(g.key, g.label, dil, profil)}</span>
             <span className="text-xs font-medium tabular-nums text-muted">
               {g.permissions.filter((p) => liste.includes(p)).length} / {g.permissions.length}
-              <span className="sr-only"> açık</span>
+              <span className="sr-only">{t('roller.acikEki')}</span>
             </span>
           </h3>
           <ul className="divide-y divide-[var(--admin-divider)] overflow-hidden rounded-[var(--r-card)] border border-[var(--card-line)] bg-surface shadow-[var(--card-shadow)]">
@@ -141,9 +147,9 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
                 <li key={p}>
                   <label className={cn('flex min-h-12 items-center gap-3 px-4 py-2.5 text-sm', kapali ? 'cursor-default' : 'cursor-pointer hover:bg-hover')}>
                     <input type="checkbox" checked={on} disabled={kapali} onChange={() => toggle(p)} className="size-5 shrink-0 accent-[var(--admin-primary)] pointer-fine:size-4" />
-                    <span className={cn('min-w-0 flex-1', kapali && 'text-ink-2')}>{permissionLabel(p, site)}</span>
+                    <span className={cn('min-w-0 flex-1', kapali && 'text-ink-2')}>{dil === 'tr' ? permissionLabel(p, site) : yetkiAdi(p, dil, site, profil)}</span>
                     {/* Kaydedilmemiş fark: seçim olağan bir karar, alarm değil */}
-                    {on !== once && <Badge tone={on ? 'primary' : 'neutral'}>{on ? 'Eklenecek' : 'Kaldırılacak'}</Badge>}
+                    {on !== once && <Badge tone={on ? 'primary' : 'neutral'}>{on ? t('hesap.roller.eklenecek') : t('hesap.roller.kaldirilacak')}</Badge>}
                   </label>
                 </li>
               );
@@ -158,14 +164,14 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
           <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-[var(--r-card)] border border-[var(--card-line)] bg-surface px-4 py-3 shadow-[var(--shadow-lift)] sm:px-5">
             <span className="flex min-w-0 flex-[1_1_12rem] items-center gap-2 text-[13px] text-ink-2">
               <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--admin-warning)]" />
-              {degisen.length === 1 ? `${ROLE_LABELS[degisen[0].rol]} rolünde kaydedilmemiş değişiklik` : `${degisen.length} rolde kaydedilmemiş değişiklik`}
+              {degisen.length === 1 ? t('roller.kaydedilmemisRol', { rol: t(`rol.${degisen[0].rol}`) }) : t('roller.kaydedilmemisSayi', { sayi: degisen.length })}
             </span>
             <div className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
               <Button disabled={kaydediyor} onClick={() => setTaslak({})}>
-                Vazgeç
+                {t('ui.vazgec')}
               </Button>
               <Button variant="primary" loading={kaydediyor} disabled={!!kayitNeden} title={kayitNeden ?? undefined} onClick={() => void kaydet()}>
-                Kaydet
+                {t('personel.kaydet')}
               </Button>
             </div>
           </div>

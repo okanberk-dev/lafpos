@@ -95,4 +95,19 @@ describe('çekme ve gün kapanınca yazma', () => {
     const { installedVersion } = await import('../server/lib/surum');
     expect(seen[0]!.searchParams.get('ksurum')).toBe(installedVersion().version);
   });
+
+  it('kafe kasasının sorusu: panelden kişi dili gelmedikçe `kdil` yok, alanlar bugünkü sırada', async () => {
+    const { pullConnections } = await import('../server/sync/baglanti-dagitim');
+    const { installedVersion } = await import('../server/lib/surum');
+    const { version, build } = installedVersion();
+    const seen: URL[] = [];
+    await pullConnections({ fetchImpl: fake(answer(), seen) });
+    expect([...seen[0]!.searchParams]).toEqual([['sube', 'marina'], ['uygulanan', 'abcdef0123456789'], ...(version ? [['ksurum', version]] : []), ...(build != null ? [['kbuild', String(build)]] : [])]);
+    // Alan gelince sonraki soruda sayısı en sonda; `{}` ile temizlenince soru yine aynı
+    await pullConnections({ fetchImpl: fake({ ...answer(), kisiDilleri: { 's:7': 'en' } }) });
+    await pullConnections({ fetchImpl: fake({ ...answer(), kisiDilleri: {} }, seen) });
+    expect(seen[1]!.href).toBe(`${seen[0]!.href}&kdil=1`);
+    await pullConnections({ fetchImpl: fake(answer(), seen) });
+    expect(seen[2]!.href).toBe(seen[0]!.href);
+  });
 });

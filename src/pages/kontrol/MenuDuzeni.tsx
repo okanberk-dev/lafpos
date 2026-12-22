@@ -16,7 +16,7 @@ import { fold } from '@/lib/shell';
 import { useProfil } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
-import { BekliyorRozeti, FormAlti, FormHatasi, NEDEN, NOT, SATIR, type SekmeProps } from './ortak';
+import { BekliyorRozeti, FormAlti, FormHatasi, NEDEN, NOT, SATIR, type SekmeProps, useYonetimT } from './ortak';
 import { bekleyenNotu, boyUyarisi, fiyatGirdisi, gecisMetni, type GeriAlKarari, geriAlKarari, gizliUrunIsleri, type KasaUrunu, kasaUrunleri, kasaUrunuIsleri, kasaUrunuUygulanan, urunDuzenlemesi, uzaktanMenuMetinleri } from './yardimci';
 
 type Pencere = 'urun' | 'grup' | 'oge' | null;
@@ -71,7 +71,7 @@ export function MenuDuzeni({
   paylasilan: Set<string>;
 }) {
   const boot = useBoot();
-  const t = useT();
+  const t = useYonetimT();
   /** Bekleyen değişikliği olan kasa ürününde Düzenle kapalı: nedeni satırda yazılır (telefonda ipucu görünmez) */
   const DUZENLE_BEKLIYOR = t('kontrol.duzen.bekliyor');
   /** Geri al başka satırla paylaşılan isteği iptal etmez (yardimci.ts paylasilanIsler): bu ürün için ters istek gönderir */

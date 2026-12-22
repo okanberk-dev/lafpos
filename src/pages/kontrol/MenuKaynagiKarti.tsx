@@ -5,9 +5,8 @@ import { confirmDialog } from '@/components/ui/Confirm';
 import { Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
-import { NEDEN, NOT, type SekmeProps } from './ortak';
+import { NEDEN, NOT, type SekmeProps, useYonetimT } from './ortak';
 
 /**
  * Menünün Asil yönetim panelinden alınması (GEÇ-OTO, `menu.panel`): kasadaki "Menüyü panelden almayı dene" ve "Menüyü
@@ -16,7 +15,7 @@ import { NEDEN, NOT, type SekmeProps } from './ortak';
  */
 export function MenuKaynagiKarti({ menu, nedenler, gonder }: { menu: NonNullable<KontrolDurumu['menu']>; nedenler: { dene: string | null; gec: string | null }; gonder: SekmeProps['gonder'] }) {
   const [bekle, setBekle] = useState<'dene' | 'gec' | null>(null);
-  const t = useT();
+  const t = useYonetimT();
   // Kasadaki düğmelerin adları (Türkçede shared/terimler.ts `MENU_GECIS_ADLARI` ile aynı)
   const ad = { dene: t('kontrol.menuAdi.dene'), gec: t('kontrol.menuAdi.gec'), geri: t('kontrol.menuAdi.geri') };
 

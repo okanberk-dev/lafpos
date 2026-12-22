@@ -4,7 +4,7 @@ import { and, eq, gt } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import { ALL_PERMISSIONS, effectivePermissions, type Permission, type Role } from '@shared/permissions';
 import type { CompPersonDTO, OrderDTO } from '@shared/types';
-import type { DilAnahtari } from '@shared/dil';
+import { type Dil, type DilAnahtari, gecerliDil } from '@shared/dil';
 import { type AuditEntry, Effects } from './effects';
 import { getSettings } from './settings';
 import { kasaProfili } from './profil';
@@ -12,6 +12,7 @@ import { ekYetkileriniSuz } from '@shared/profil-ekranlari';
 import { db, schema, sqlite } from '../db/client';
 import { env } from '../env';
 import { HttpError, type SozluIleti } from './http';
+import { panelKisiDili } from './panel-kisi-dili';
 import { PIN_IMZA_ONEKI } from '@shared/eski-adlar';
 
 export interface AuthUser {
@@ -22,6 +23,8 @@ export interface AuthUser {
   permissions: Set<Permission>;
   maxDiscountPct: number;
   sessionId: string;
+  /** Kişinin ekran dili: kasadaki seçimi, yoksa bağlı panel hesabınınki; ikisi de yoksa alan yok (ekran cihazın ya da şubenin dilinde) */
+  dil?: Dil;
 }
 
 export type AppEnv = { Variables: { user: AuthUser } };
@@ -292,6 +295,7 @@ export function onSessionsChanged(fn: () => void): () => void {
 type UserRow = typeof schema.users.$inferSelect;
 
 export function toAuthUser(u: UserRow, sessionId = ''): AuthUser {
+  const dil = gecerliDil(u.dil) ? u.dil : panelKisiDili(u.staffRef);
   return {
     id: u.id,
     name: u.name,
@@ -301,6 +305,7 @@ export function toAuthUser(u: UserRow, sessionId = ''): AuthUser {
     permissions: new Set(ekYetkileriniSuz(effectivePermissions(u.role, { grant: u.permGrant, revoke: u.permRevoke }, getSettings().rolePermissions), kasaProfili())),
     maxDiscountPct: u.maxDiscountPct,
     sessionId,
+    ...(dil ? { dil } : {}),
   };
 }
 

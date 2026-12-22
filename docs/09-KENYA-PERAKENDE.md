@@ -21,8 +21,9 @@ Bu bölüm aşağıdaki her şeyin önündedir; çelişen satır buna göre okun
 2. **eTIMS ilk açılışta yok** (K4 ertelendi). KP-0 ve KP-26…KP-29 "eTIMS dalgası"na ertelendi; ilk açılış kümesi (§6)
    onlarsız okunur. Kasa o güne kadar KRA'ya bildirim yapmaz: mağazanın satış belgesini başka yoldan (KRA'nın kendi
    eTIMS uygulaması ya da var olan çözümü) kesmesi mağazanın sorumluluğudur; mali müşavire sorulacaklara (§7.2) eklenir.
-3. **Dil Türkçe ve İngilizce arasında seçilir** (K6 kapandı). Şubenin varsayılan dili profilden gelir; kasada cihaz
-   düzeyinde değiştirilebilir (giriş ekranı ve kullanıcı menüsü; KP-7). Panelde sihirbaz şubenin dilini sorar; panelin
+3. **Dil Türkçe ve İngilizce arasında seçilir** (K6 kapandı). Şubenin varsayılan dili profilden gelir. 0.94.0'dan
+   beri her kişi ekran dilini kendisi seçer; cihazın dili (KP-7) kişinin seçiminin altındadır, giriş ekranındaki düğme
+   yalnız giriş ekranını değiştirir (`docs/10-DIL.md`; aşağıdaki K6, KP-7 ve KS04 satırları yazıldıkları günü anlatır). Panelde sihirbaz şubenin dilini sorar; panelin
    kendi arayüzünün İngilizcesi ayrı görevdir (KP-34).
 4. **Franchise kapsamda.** Sihirbazda sahiplik (kendi şubemiz / franchise) seçilir; "Şube sahibi" rolü (DS-4, DS-5) ve
    Uzaktan'da şube kapsamı (DS-6) koşullu olmaktan çıktı, sıraya girdi (KP-34).
