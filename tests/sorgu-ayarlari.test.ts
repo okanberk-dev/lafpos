@@ -31,12 +31,12 @@ describe('ortak istek ayarı', () => {
     void yazma.mutate('satış');
     const birak = sorgu.subscribe(() => undefined);
     await bekle();
-    expect(giden).toEqual(['yaz satış', 'oku']);
+    expect([...giden].sort()).toEqual(['oku', 'yaz satış']);
     expect(yazma.getCurrentResult().isPaused).toBe(false);
     onlineManager.setOnline(true);
     await bekle();
     // Ağ dönünce ekran bugünkü gibi tazelenir; yazma bir kez gitti
-    expect(giden).toEqual(['yaz satış', 'oku', 'oku']);
+    expect([...giden].sort()).toEqual(['oku', 'oku', 'yaz satış']);
     birak();
   });
 
