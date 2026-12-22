@@ -175,6 +175,7 @@ export function CustomerDisplayView({
   const altYazi = gorunenAltYazi(config.welcomeSubtitle, logo).trim();
   // Siteye bağlı olmayan kasanın boştaki ekranı: kendi zeminini çizer, temanın halesi üstüne binmez
   const asilpos = !logo && state.kind === 'idle';
+  const cagri = state.kind === 'thanks' && !!state.call;
 
   // Kasada eklenen kalem listenin sonuna düşer: liste kendiliğinden en alta kayar (ikinci monitörde kimse kaydırmaz).
   // Üstte kalan kalemler varken listenin üst kenarı solar: "yukarıda daha var"
@@ -361,18 +362,20 @@ export function CustomerDisplayView({
           </div>
           {/* Izgara öğesi içeriğin en geniş kelimesine göre büyümesin: uzun masa no telefonda taşmasın. Alçak kapta
               (yatay telefon: 576 px'ten kısa) logo, simge ve aralıklar küçülür: alt şerit başlığın üstüne binmez */}
-          <div className="grid min-h-0 flex-1 place-items-center px-6 py-6 text-center @3xl:px-10 [@container(height<36rem)]:py-2!">
+          {/* Alçak kapta (kasa bilgisayarı 1093 × 614, yatay telefon) çağrı numarası köşe imzasının şeridine inmez: im, başlık ve
+              aralıklar bir tık küçülür */}
+          <div className={cn('grid min-h-0 flex-1 place-items-center px-6 py-6 text-center @3xl:px-10', cagri ? '[@container(36rem<=height<44rem)]:py-2! [@container(height<36rem)]:py-0!' : '[@container(height<36rem)]:py-2!')}>
             <div className="w-full min-w-0">
               {state.kind === 'thanks' ? (
                 <>
                   {/* Onay imi yumuşak bir haleyle: düz daire yerine ışıyan mühür */}
                   <span
-                    className="mx-auto grid size-20 place-items-center rounded-full bg-[var(--d-mint,var(--d-accent))] text-[var(--d-on-mint,var(--d-bg))] @3xl:size-24 [@container(height<36rem)]:size-12!"
+                    className={cn('mx-auto grid size-20 place-items-center rounded-full bg-[var(--d-mint,var(--d-accent))] text-[var(--d-on-mint,var(--d-bg))] @3xl:size-24', cagri ? '[@container(36rem<=height<44rem)]:size-14! [@container(height<36rem)]:size-9!' : '[@container(height<36rem)]:size-12!')}
                     style={{ boxShadow: '0 0 0 10px color-mix(in oklab, var(--d-mint, var(--d-accent)) 18%, transparent)' }}
                   >
                     <Check aria-hidden="true" className="size-10 stroke-[2.5] @3xl:size-12 [@container(height<36rem)]:size-6!" />
                   </span>
-                  <h1 className="mt-9 font-headline text-[clamp(2.25rem,6cqw,4.5rem)] font-semibold leading-[1.05] tracking-[-0.04em] [@container(height<36rem)]:mt-4!">{thanks}</h1>
+                  <h1 className={cn('mt-9 font-headline text-[clamp(2.25rem,6cqw,4.5rem)] font-semibold leading-[1.05] tracking-[-0.04em]', cagri ? '[@container(36rem<=height<44rem)]:mt-5! [@container(36rem<=height<44rem)]:text-[clamp(2rem,4.5cqw,3rem)]! [@container(height<36rem)]:mt-3! [@container(height<36rem)]:text-[clamp(2rem,5cqw,3rem)]!' : '[@container(height<36rem)]:mt-4!')}>{thanks}</h1>
                   {/* Tutar çıplak sayı değil, ne olduğunu söyleyen hap: "Ödeme alındı" (ikram satışta, 0 TL, yazılmaz) */}
                   {state.total > 0 && (
                     <p className="tabular mx-auto mt-5 flex w-fit max-w-full items-center gap-2.5 rounded-full border border-[var(--d-line)] bg-[var(--d-surface)] px-5 py-2 text-lg shadow-[var(--d-card-shadow)] @3xl:text-xl [@container(height<36rem)]:mt-2! [@container(height<36rem)]:py-1! [@container(height<36rem)]:text-base!">
@@ -462,12 +465,12 @@ function CallNumber({ call, dil }: { call: string; dil: Dil }) {
   // Uzun kimlik ("Masa WWWWWW"): çağrı ekranındaki gibi ekranla küçülen yazı ve kırılan kelime (390 px'te taşmasın)
   const long = shown.length > 5;
   return (
-    <div className="mx-auto mt-8 w-fit min-w-56 max-w-full rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] px-8 py-5 shadow-[var(--d-card-shadow)] @max-[40rem]:min-w-0 @max-[40rem]:px-5 [@container(height<36rem)]:mt-3! [@container(height<36rem)]:py-2!">
+    <div className="mx-auto mt-8 w-fit min-w-56 max-w-full rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] px-8 py-5 shadow-[var(--d-card-shadow)] @max-[40rem]:min-w-0 @max-[40rem]:px-5 [@container(36rem<=height<44rem)]:mt-4! [@container(36rem<=height<44rem)]:py-3! [@container(height<36rem)]:mt-2! [@container(height<36rem)]:py-2!">
       <p className="text-lg font-medium text-[var(--d-mute)] [@container(height<36rem)]:text-base!">{cevir(dil, no ? 'musteriEkrani.numaraniz' : 'musteriEkrani.siparisiniz')}</p>
       <p
         className={cn(
           'tabular font-headline font-semibold leading-[1.05] tracking-[-0.04em] [overflow-wrap:anywhere]',
-          long ? 'text-[clamp(2.25rem,9cqw,5rem)] [@container(height<36rem)]:text-[clamp(2rem,6cqw,3.5rem)]!' : 'text-7xl @3xl:text-8xl [@container(height<36rem)]:text-6xl!',
+          long ? 'text-[clamp(2.25rem,9cqw,5rem)] [@container(36rem<=height<44rem)]:text-[clamp(2.25rem,6.5cqw,4.5rem)]! [@container(height<36rem)]:text-[clamp(2rem,6cqw,3.5rem)]!' : 'text-7xl @3xl:text-8xl [@container(36rem<=height<44rem)]:text-7xl! [@container(height<36rem)]:text-6xl!',
         )}
       >
         {shown}

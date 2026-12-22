@@ -84,6 +84,13 @@
   container-type: inline-size;
   padding-bottom: 64px;
 }
+/* Küçük kasa bilgisayarı (1093 × 614): üst pay kısalır, imzanın payı girişi eskisinden çok kaydırmaz */
+@media (max-height: 700px) {
+  .d-giris {
+    padding-top: 12px;
+    padding-bottom: 60px;
+  }
+}
 
 /* Sipariş ve teşekkürde imzanın şeridi alttan ayrılır: kart ve tutar paneli ona değmez */
 .d-seritli {
