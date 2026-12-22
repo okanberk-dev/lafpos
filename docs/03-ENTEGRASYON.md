@@ -4055,8 +4055,9 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   `id` okutmada bir kez üretilen uuid, `kisi` kasadaki kişinin görünen adı, `zaman` kasanın saati. Giden kutusuna olay
   başına bir kayıt (`kind` `olaylar`, `dedupeKey` `olay:<belge>:<id>`; ortak alanlar ve olay saklanır, gövde değil); 20
   bekleyen olayda hemen, yoksa ilk olaydan 2 sn sonra gönderilir. Gönderim belge başına, eskisi önce, en çok 100 olaylık
-  gövdelerle; `gonderim` her denemede imzadan hemen önce yazılır. Belgenin en eski bekleyen olayının vakti gelmediyse
-  sonrakiler de beklenir (geri alma asıl olaydan önce gitmez); başarısız gövdenin sonucu belgenin kalan olaylarına da yazılır.
+  gövdelerle; `gonderim` ve `v` (o an konuşulan seviye; olayın biçimi her seviyede aynı) her denemede imzadan hemen önce
+  yazılır. Belgenin en eski bekleyen olayının vakti gelmediyse sonrakiler de beklenir, seviye arada değişse de (geri alma
+  asıl olaydan önce gitmez); başarısız gövdenin sonucu belgenin kalan olaylarına da yazılır.
   Tekrar kuralları öbür bildirimlerin aynısı (internet yokken denenmez, dönünce bekleyenlerle gider); `belge_kapali`,
   `belge_yok` ve `baska_kasa` olayları düşürür (denetim kaydı `stok.okutma_dusuruldu` ya da `stok.baska_kasa`), pencerede
   "Yazılmadı (N)". 200 yanıtında `yazilan + yinelenen` gönderilenden azsa (panel olay başına reddi sayıyla bildirir:

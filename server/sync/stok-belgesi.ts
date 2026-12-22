@@ -1058,7 +1058,8 @@ const OLAY_GONDERIM_EN_COK = 100;
 /**
  * Bekleyen okutmalar (KP-55): belge başına, eskisi önce, en çok 100 olaylık gövdelerle. Belgenin en eski bekleyen olayının
  * vakti gelmediyse belge beklemeye devam eder (sıra bozulmaz). Başarısız gövdenin sonucu belgenin kalan olaylarına da
- * yazılır: hepsi birlikte bekler ya da düşer (`belge_kapali`)
+ * yazılır: hepsi birlikte bekler ya da düşer (`belge_kapali`). Gövdenin seviyesi gönderim anında konuşulandır (olayın biçimi
+ * bütün seviyelerde aynı): okutma beklerken seviye değişse de geri alması aynı sırada kalır, asıl olaydan önce gitmez
  */
 async function olaylariGonder(): Promise<{ sent: number; failed: number }> {
   let sent = 0;
@@ -1081,7 +1082,7 @@ async function olaylariGonder(): Promise<{ sent: number; failed: number }> {
       continue;
     }
     const b = r.payload.baglam;
-    const anahtar = `${b.belge}|${b.v}|${b.sube}|${b.kasa}`;
+    const anahtar = `${b.belge}|${b.sube}|${b.kasa}`;
     const g = gruplar.get(anahtar);
     if (g) g.push(r);
     else gruplar.set(anahtar, [r]);
@@ -1099,7 +1100,7 @@ async function olaylariGonder(): Promise<{ sent: number; failed: number }> {
       try {
         // Gövde her denemede kurulur: `gonderim` kuyrukta beklemeyi saymasın (sözleşme › Bildirimler)
         govdeAni = new Date().toISOString();
-        const govde = { v: b.v, sube: b.sube, kasa: b.kasa, belge: b.belge, gonderim: govdeAni, olaylar: parca.map((r) => (r.payload as OlayKaydi).olay) };
+        const govde = { v: konusulan(), sube: b.sube, kasa: b.kasa, belge: b.belge, gonderim: govdeAni, olaylar: parca.map((r) => (r.payload as OlayKaydi).olay) };
         const res = await signedFetch(env.lafmaliyetToken, 'POST', url, govde, stokBelgeZamanlama.gonderSuresiMs);
         const y = stokBildirimYaniti(res.status, res.json, res.headers, deneme);
         s = y.ok ? { ...y, olay: olayYaniti(res.json, parca.length) } : y;

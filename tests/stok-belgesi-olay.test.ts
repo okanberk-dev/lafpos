@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { StokBelgeDurumuDTO, StokBelgeOkutmalariDTO, StokOkutmaDTO } from '@shared/stok-belgesi';
 import { type Harness, PINS, startApp } from './harness';
@@ -12,7 +12,8 @@ import { type Harness, PINS, startApp } from './harness';
  * (1) telefondan ve kasadan okutulan adetler panelin tek belgesinde toplanır; kasa olayları sözleşmenin biçiminde gider
  *     (panelin şemasının kopyasıyla), 20 olayda ya da 2 sn'de bir toplu;
  * (2) internet yokken olaylar kuyrukta bekler, gelince bir kez gider; yanıtı kaybolan gönderim aynı kimliklerle yeniden
- *     gider, panel yinelenen der, belgede olay bir kez kalır; belgenin en eski bekleyen olayı beklerken sonrakiler de bekler;
+ *     gider, panel yinelenen der, belgede olay bir kez kalır; belgenin en eski bekleyen olayı beklerken sonrakiler de bekler
+ *     (konuşulan seviye arada değişse de);
  * (3) kafe kasasında uç 403, istek yok.
  * Ayrıca: geri alma (eksi olay), kapanan belge (`belge_kapali`: düşer, "yazılmadı"), listeden çıkan belge, 100'lük gövdeler.
  * Sayım ve çıkış (KP-55b, KP-55c): türü, sayımın kapsamı ve belgenin yeri (`yer`) listeden okunur, bilinmeyen tür atlanır;
@@ -83,6 +84,8 @@ type Cevap = Response | 'ag' | 'yazip-kop' | 'son-atla' | null;
 const panel = {
   acik: [] as unknown[],
   isaret: 1,
+  /** Panelin bağlantı yanıtında bildirdiği sözleşme seviyesi */
+  v: 1,
   /** Belge → olay kimliği → olay (cihazla) */
   belgeler: new Map<number, Map<string, Olay & { cihaz: string }>>(),
   /** Olaylar ucuna gelen gövdeler */
@@ -125,7 +128,7 @@ async function sahtePanel(input: string | URL | Request, init?: RequestInit): Pr
   const method = (init?.method ?? 'GET').toUpperCase();
   panel.istekler.push(`${method} ${url.pathname}`);
   const simdi = new Date().toISOString();
-  if (url.pathname === '/api/panel/pos/baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: String(panel.isaret), v: 1 } });
+  if (url.pathname === '/api/panel/pos/baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: String(panel.isaret), v: panel.v } });
   if (url.pathname === '/api/panel/pos/stok/belgeler') return Response.json({ v: 1, sube: 'marina', simdi, isaret: String(panel.isaret), belgeler: [], acik: panel.acik });
   if (url.pathname === '/api/panel/pos/stok/belge/olaylar') {
     const govde = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -379,6 +382,38 @@ describe('mağaza kasası', () => {
     expect(toplamlar(7)[184]).toBe(once);
     const p = await pencere(7);
     expect(p.okutmalar.find((o) => o.id === a.id)!.geriAlindi).toBe(true);
+  });
+
+  it('konuşulan seviye okutmayla geri alması arasında yükselirse geri alma asıl okutmayı bekler, ikisi tek gövdede sırayla gider', async () => {
+    const once = toplamlar(7)[184]!;
+    const { acik } = panel;
+    panel.v = 2;
+    await liste(acik);
+    panel.olayHatasi = () => Response.json({ ok: false }, { status: 500 });
+    const a = (await okut(7, BARKOD.nevresim, 5)).json;
+    await gonder();
+    expect(OLAYLAR_SEMASI.parse(panel.govdeler.at(-1))).toMatchObject({ v: 2, olaylar: [{ id: a.id }] });
+    // Panel güncellendi: bağlantı yanıtı seviye 3'ü getirir, okutma hâlâ beklemede
+    panel.olayHatasi = null;
+    panel.v = 3;
+    await liste(acik);
+    panel.istekler = [];
+    expect((await h.call('patron', 'POST', '/stock/mal-kabul/7/geri-al', { olay: a.id })).status).toBe(200);
+    await gonder();
+    expect(olayIstekleri()).toEqual([]);
+    // Okutmanın bekleme süresi dolar
+    client.db.update(client.schema.outbox).set({ nextAttemptAt: 0 }).where(isNull(client.schema.outbox.sentAt)).run();
+    await gonder();
+    expect(olayIstekleri()).toHaveLength(1);
+    const g = OLAYLAR_SEMASI.parse(panel.govdeler.at(-1));
+    expect(g.v).toBe(3);
+    expect(g.olaylar.map((o) => [o.adet, o.geriAlinan])).toEqual([
+      [5, null],
+      [-5, a.id],
+    ]);
+    expect(toplamlar(7)[184]).toBe(once);
+    panel.v = 1;
+    await liste(acik);
   });
 
   it('panel belgeyi kapattı (belge_kapali): olaylar düşer, "yazılmadı", yeniden denenmez; listeden çıkan belgeye okutma 409', async () => {
