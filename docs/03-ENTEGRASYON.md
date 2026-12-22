@@ -1107,6 +1107,14 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   değişmez): aynı adla birleşen parçalar farklı ürünlerden (ya da kimliksiz parçayla) geliyorsa birleşen satıra kimlik
   yazılmaz. Bu sürümde yalnız `lines[]`'te; `ikram[]` ve `iptal[]` taşımaz, barkod gönderilmez. Alanı bilmeyen panel atar
   (`lineSchema` `z.object`); satırı kataloğa bağlayan panel payı ayrı PR'dır (tests/gun-perakende-kimligi.test.ts).
+- **Çeşit satırları** (22 Aralık 2026, kasa 0.91.0): fiş dili Türkçe olmayan mağazada (`cesitSatirda`,
+  server/lib/profil-kapisi.ts) ürünün nitelik değerleri satışta kaleme dondurulur (`order_items.nitelik_ozeti`) ve satırın
+  adına yazılır: `ad · değer · değer` (`DENEME TABAK · Mavi · 28 cm`; değerler paneldeki yazımıyla, çevrilmez). Bu kalemlerde
+  `perakendeId` satır anahtarına girer: iki renk iki satır, her biri kendi kimliğiyle. Adı ve nitelikleri aynı iki ürün
+  stok koduyla ayrılır (`… [DK-01]`; kodu yoksa `[r503]`). Ad en çok 160 karakter (panelin sınırı; uzun adın sonundan
+  kısalır, çeşit ve kod kalır) ve günde tekildir. `ikram[]`, `iptal[]` ve `discountLines[]` aynı adı, `iadeler.docs[].lines[]`
+  de çeşidi taşır. Kafede, Türkçe mağazada ve bu sürümden önce satılmış kalemde sütun `null`'dur: ad, anahtar ve gövde bayt
+  bayt eskisi gibi, kapanmış gün yeniden gönderilse de adları değişmez (tests/cesit-satirlari.test.ts).
 - `ikram[].kind`: `"ikram" | "odenmez" | "zayi"` (eski kayıtta tür boşsa ikram); `reason`'ın ön eki ("Ödenmez: ",
   "Zayi: ") eski lafmaliyet için kalır. `ikram[].personKind`: yalnız ödenmezde, `"personel" | "musteri" | "patron"`
   (kayıtlı müşteri musteri; kullanıcı rolü patron ise patron, öteki kullanıcı personel), kişisiz ödenmezde ve

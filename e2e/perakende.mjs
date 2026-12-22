@@ -4867,10 +4867,10 @@ async function grupAkisi(browser, server, a, { yastik, nevresim }, failures, den
       problems.length = 0;
     };
     const satir = (ad) => page.locator('[data-satir]').filter({ hasText: ad });
-    /** Satırın penceresi (başlığı "<adet>× <ad>") */
+    /** Satırın penceresi (başlığı "<adet>× <ad>", niteliği olan üründe ardından " · <renk> · <ebat>") */
     const satirPenceresi = async (ad) => {
       await satir(ad).getByRole('button').first().click({ timeout: 5000 });
-      const d = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: new RegExp(`× ${ad}$`) }) });
+      const d = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: new RegExp(`× ${ad}(?: · [^·]+)*$`) }) });
       await d.waitFor({ timeout: 5000 });
       return d;
     };

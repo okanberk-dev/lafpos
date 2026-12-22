@@ -29,6 +29,7 @@ import { notify } from './bildirim';
 import { dropPending, land, takeOff } from './outbox-flight';
 import { GUN_GOVDE_BAYT, yerelUrunAlani } from './yerel-urunler';
 import { TEL_KART_ALANI, TEL_KAYNAK } from '@shared/eski-adlar';
+import { cesitliAd } from '@shared/urun-alanlari';
 import { urunPerakendeKimligi } from '@shared/urun-kaynagi';
 import { iadeNo } from '@shared/iade';
 import { PANEL_ANAHTAR_METNI } from '@shared/pos-env';
@@ -223,6 +224,12 @@ interface Part {
   /** KP-22b: panelin perakende ürün kimliği (`panelPerakendeIds`); ek parçasında, hizmette ve kimliği olmayan üründe null */
   perakendeId: number | null;
   /**
+   * Çeşidi satırda ayrı mağaza kalemi (kalemin `nitelikOzeti`'si `null` değil): perakende kimliği satır anahtarına girer.
+   * Ürün, çakışan ada yazılacak stok kodu için. Kafede, Türkçe mağazada ve sütundan önceki kalemde yok: satır eski
+   * kuralıyla (kapanmış gün yeniden gönderilirse adları değişmez)
+   */
+  cesit?: { ad: string; ozet: string; productId: string | null };
+  /**
    * Parçanın dondurulan liste birim fiyatı (kuruş): ana parçada `basePrice`, ekte seçeneğin fiyatı. Hizmette (servis
    * ücreti, platform ücreti, karaoke odası: menü fiyatı değil, süreden ya da orandan hesaplanır) null
    */
@@ -235,7 +242,7 @@ interface Part {
  * satıldı) `slot` site bağı olmasa da yazılır, panel boyu bilmeden L satışını M'ye yazmasın. Hizmet satırına ve ek
  * parçasına kimlik yazılmaz
  */
-function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'size' | 'posName' | 'name' | 'isService' | 'extProductId' | 'productId' | 'qty'>, value: number, ids: PartIds, kesir = 2): Part[] {
+function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'size' | 'posName' | 'name' | 'isService' | 'extProductId' | 'productId' | 'qty' | 'nitelikOzeti'>, value: number, ids: PartIds, kesir = 2): Part[] {
   const addonIds = ids.addon;
   const addons = addonsOf(i.options);
   const weights = [i.unitPrice - addons.reduce((a, op) => a + op.price * op.qty, 0), ...addons.map((op) => op.price * op.qty)];
@@ -248,8 +255,10 @@ function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'siz
   const saleItemId = !isService && i.productId ? (ids.panel.get(i.productId) ?? null) : null;
   const perakendeId = !isService && i.productId ? (ids.perakende.get(i.productId) ?? null) : null;
   const slot = posSlotOf(i.extProductId, size) ?? (saleItemId && size !== 'TEK' ? size : null);
+  // Mağazanın çeşidi satırın adında ("DENEME TABAK · Mavi"): satışta dondurulan özetle, değerler dosyadaki yazımıyla
+  const cesit = !isService && i.nitelikOzeti != null ? { ad: posName, ozet: i.nitelikOzeti.replace(/\s+/g, ' ').trim(), productId: i.productId } : undefined;
   return [
-    { posName, siteMenuId: i.extProductId, slot, qty: i.qty, value: shares[0] ?? value, isService, isAddon: false, saleItemId, perakendeId, listPrice: isService ? null : i.basePrice },
+    { posName: cesit ? cesitliAd(cesit.ad, cesit.ozet) : posName, ...(cesit ? { cesit } : {}), siteMenuId: i.extProductId, slot, qty: i.qty, value: shares[0] ?? value, isService, isAddon: false, saleItemId, perakendeId, listPrice: isService ? null : i.basePrice },
     ...addons.map((op, k) => ({
       posName: ADDON_NAMES[op.key],
       siteMenuId: addonIds[op.key],
@@ -268,9 +277,28 @@ function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'siz
 /**
  * Satır anahtarı `posName|siteMenuId|slot`; boy yalnız siteye bağlı parçada anahtara girer (`posSlotOf`). POS-KİMLİK'in
  * bağsız iki boylu üründe yazdığı `slot` anahtara girmez: aynı adı taşıyan bağsız ürünler (panelden gelen ve kasada
- * açılan) bugünkü gibi tek satırda toplanır, satır bölünmez, ad değişmez
+ * açılan) bugünkü gibi tek satırda toplanır, satır bölünmez, ad değişmez. Çeşidi satırda ayrı mağaza kaleminde (`cesit`)
+ * perakende kimliği de anahtardadır: aynı ad ve renkteki iki ürün (farklı ölçü, farklı fiyat) iki satırdır
  */
-const partKey = (p: Pick<Part, 'posName' | 'siteMenuId' | 'slot'>) => `${posNameKey(p.posName)}|${p.siteMenuId ?? ''}|${p.siteMenuId ? (p.slot ?? '') : ''}`;
+const partKey = (p: Pick<Part, 'posName' | 'siteMenuId' | 'slot' | 'cesit' | 'perakendeId'>) =>
+  `${posNameKey(p.posName)}|${p.siteMenuId ?? ''}|${p.siteMenuId ? (p.slot ?? '') : ''}${p.cesit ? `|r${p.perakendeId ?? ''}` : ''}`;
+
+/**
+ * Aynı ada düşen çeşitli mağaza satırları stok koduyla ayrılır ("DENEME TABAK · Mavi [DT-01]"; kodu yoksa panelin kimliği):
+ * hangisinin önce satıldığına bakmadan çakışanların hepsi, gün hangi sırayla gelirse gelsin aynı ad. Kimliği olmayan
+ * (kasada açılmış) ürün adını korur. Panel bir günde bir ada bir satır ister (`parsePosDay`)
+ */
+function cakisanCesitler(groups: Map<string, SaleLine>, cesitler: Map<string, NonNullable<Part['cesit']>>): void {
+  if (!cesitler.size) return;
+  const adet = new Map<string, number>();
+  for (const l of groups.values()) adet.set(posNameKey(l.posName), (adet.get(posNameKey(l.posName)) ?? 0) + 1);
+  for (const [k, c] of cesitler) {
+    const l = groups.get(k)!;
+    if (l.perakendeId === null || adet.get(posNameKey(l.posName)) === 1) continue;
+    const sku = c.productId ? db.select({ sku: schema.products.sku }).from(schema.products).where(eq(schema.products.id, c.productId)).get()?.sku?.trim() : null;
+    l.posName = cesitliAd(c.ad, c.ozet, sku || `r${l.perakendeId}`);
+  }
+}
 
 /** Sıralamada boy: M, L, boysuz (tutarlı karşılaştırma için) */
 const slotRank = (s: 'M' | 'L' | null) => (s === 'M' ? 0 : s === 'L' ? 1 : 2);
@@ -281,12 +309,15 @@ const slotRank = (s: 'M' | 'L' | null) => (s === 'M' ? 0 : s === 'L' ? 1 : 2);
  * eklenir. Siteye bağlı satır kalemiyle eşleştiği için ad yalnız bağsız üründe önemlidir; bağsız satır adını korur.
  * Panelin satış kalemi ve bağsız parçanın boyu anahtara girmez (satır bölünmez, ad değişmez): birleşen parçaların kalemi
  * ya da boyu farklıysa satır kimliksiz ve boysuz gider (panel bugünkü sırayla, adla bulur). Perakende kimliği de (KP-22b)
- * anahtara girmez: aynı adla birleşen parçalar farklı üründense (ya da biri kimliksizse) satır perakende kimliksiz gider
+ * anahtara girmez: aynı adla birleşen parçalar farklı üründense (ya da biri kimliksizse) satır perakende kimliksiz gider.
+ * Çeşidi satırda ayrı mağazada (`cesit`; server/lib/profil-kapisi.ts `cesitSatirda`) kimlik anahtardadır, satırlar birleşmez
  */
 function mergeParts(parts: (Part & { gross: number })[]): { lines: SaleLine[]; names: Map<string, string> } {
   const groups = new Map<string, SaleLine>();
+  const cesitler = new Map<string, NonNullable<Part['cesit']>>();
   for (const p of parts) {
     const k = partKey(p);
+    if (p.cesit && !cesitler.has(k)) cesitler.set(k, p.cesit);
     const cur = groups.get(k);
     const line = cur ?? { posName: p.posName, siteMenuId: p.siteMenuId, slot: p.slot, qty: 0, revenue: 0, gross: 0, isService: p.isService, isAddon: false, saleItemId: p.saleItemId, perakendeId: p.perakendeId, listPrices: new Map<number, number>() };
     if (!cur) groups.set(k, line);
@@ -306,6 +337,7 @@ function mergeParts(parts: (Part & { gross: number })[]): { lines: SaleLine[]; n
     line.isAddon ||= p.isAddon;
     if (p.listPrice != null && Number.isInteger(p.listPrice) && p.listPrice >= 0) line.listPrices.set(p.listPrice, (line.listPrices.get(p.listPrice) ?? 0) + p.qty);
   }
+  cakisanCesitler(groups, cesitler);
   const suffix = getSettings().posSizeSuffix;
   const rank = (l: SaleLine) => (l.siteMenuId ? 1 : 0);
   const ordered = [...groups.entries()].sort(

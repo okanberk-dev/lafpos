@@ -91,8 +91,8 @@ describe('ödeme penceresinin metinleri (KS08)', () => {
 
   it('kalem satırında kısalan adın ipucu yalnız mağazada; kafenin çizimi bayt bayt aynı (inceleme)', () => {
     const k = kod(PENCERE);
-    expect(k).toMatch(/<span className="block truncate text-sm font-medium text-ink" title=\{magaza \? i\.name : undefined\}>/);
-    expect(k).not.toContain('title={i.name}');
+    expect(k).toMatch(/<span className="block truncate text-sm font-medium text-ink" title=\{magaza \? cesitliAd\(i\.name, i\.nitelikOzeti\) : undefined\}>/);
+    expect(k).not.toMatch(/title=\{(i\.name|cesitliAd\()/);
   });
 
   it('mağazada görünen Türkçe metin pencerenin kaynağında kalmadı (kafe yolları kalır)', () => {

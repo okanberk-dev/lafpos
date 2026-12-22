@@ -687,6 +687,13 @@ export const orderItems = sqliteTable(
      * profilde vergi varken oran ve kod başınadır. Türkiye kafesinde hep boş (döküm yalnız oran başına)
      */
     taxCode: text('tax_code'),
+    /**
+     * Satış anında dondurulan nitelik özeti ("Mavi · 28 cm"; shared/urun-alanlari.ts `niteliklerOzeti`): fişte, müşteri
+     * ekranında, iadede ve gün yükünün satır adında renk ve beden. Yalnız çeşidi satırda ayıran mağazada yazılır
+     * (server/lib/profil-kapisi.ts `cesitSatirda`); niteliği olmayan üründe boş metin. `null`: kafe, Türkçe mağaza ya da bu
+     * sütundan önce yazılmış kalem, gün yükü eski adıyla ve eski birleşme kuralıyla kurulur
+     */
+    nitelikOzeti: text('nitelik_ozeti'),
     discount: integer('discount').notNull().default(0),
     discountReason: text('discount_reason'),
     happyHour: bool('happy_hour').notNull().default(false),

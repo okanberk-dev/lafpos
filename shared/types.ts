@@ -556,6 +556,8 @@ export interface OrderItemDTO {
   kdvRate: number;
   /** Satış anında dondurulan vergi kodu (KP-6b): yalnız dolu kalemde; Türkiye'de alan yok */
   taxCode?: string;
+  /** Satış anında dondurulan nitelik özeti ("Mavi · 28 cm"): yalnız dolu kalemde; kafede ve Türkçe mağazada alan yok */
+  nitelikOzeti?: string;
   discount: number;
   discountReason: string | null;
   happyHour: boolean;
@@ -1104,6 +1106,8 @@ export interface PickupBoardDTO {
 /** Müşteri ekranı: kasadaki adisyonun müşteriye gösterilen hâli (sunucu bellekte tutar, kaydetmez) */
 export interface DisplayLineDTO {
   name: string;
+  /** Mağazada ürünün rengi ve bedeni ("Mavi · 28 cm"); seçenek ayarından bağımsız, adın altında */
+  nitelik?: string;
   size: string | null;
   qty: number;
   options: string;

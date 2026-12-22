@@ -42,7 +42,7 @@ export function displayOrder(boot: BootstrapDTO, order: OrderDTO, pending: Pendi
   const sizeLabel = (s: Size) => (s === 'TEK' ? null : (boot.settings.sizeLabels[s] ?? s));
   const lines: DisplayLineDTO[] = order.items
     .filter((i) => !i.voided)
-    .map((i) => ({ name: i.name, size: sizeLabel(i.size), qty: i.qty, options: i.optionsText, total: i.complimentary ? 0 : lineGross(i) }));
+    .map((i) => ({ name: i.name, ...(i.nitelikOzeti ? { nitelik: i.nitelikOzeti.slice(0, 160) } : {}), size: sizeLabel(i.size), qty: i.qty, options: i.optionsText, total: i.complimentary ? 0 : lineGross(i) }));
   for (const l of pending) {
     const p = boot.products.find((x) => x.id === l.productId);
     if (!p) continue;
