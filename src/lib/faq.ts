@@ -1,7 +1,9 @@
 import type { SubeProfili } from '@shared/profil';
 import { kapiAcik, type ProfilKapiAnahtari } from '@shared/profil-ekranlari';
 import type { Permission } from '@shared/permissions';
+import type { Dil } from '@shared/dil';
 import { ALAN_ADI } from '@shared/eski-adlar';
+import { FAQ_EN, FAQ_GRUPLARI_EN, FAQ_SIPARIS_GRUBU_EN } from './faq-en';
 
 /**
  * Sık sorulan sorular (`/yardim`): kasadaki kişinin ve yöneticinin gerçekten sorduğu sorular. Yanıtlar yalnız kodun ve
@@ -14,6 +16,7 @@ import { ALAN_ADI } from '@shared/eski-adlar';
  * Rol gözetilir: her soru yalnız işi o kişiye düşene görünür (`show`), maliyet ve kâr yalnız `rapor.maliyet`, kasa
  * rakamları yalnız onları gören (`seesCash`: sunucuyla aynı kural, kasa.rakam ya da rapor.gor) olana anlatılır; gerisi
  * kör kasadır. Yanıtta hiçbir zaman verinin kendisi (tutar) yazmaz.
+ * İngilizcesi `faq-en.ts`'te (`FaqContext.dil`): hangi sorunun kime görüneceği burada, iki dilde aynı.
  * Saf modül: React ve tarayıcı yok, testler doğrudan okur.
  */
 
@@ -25,6 +28,8 @@ export interface FaqContext {
   bar: boolean;
   /** Şube profili (KP-12): kapısı kapalı konunun sorusu (mağazada hesap bölme ve bar, yurt dışında yazarkasa) yok */
   profil?: SubeProfili | null;
+  /** Ekranın dili (K4); yoksa Türkçe */
+  dil?: Dil;
 }
 
 /** İnternetsiz sürenler: Türkiye kafesinde "satış, masa, ödeme ve Pavo"; mağazada masa, yurt dışında Pavo yok (KP-12) */
@@ -34,7 +39,8 @@ function internetsizSurenler(p: SubeProfili | null | undefined): string {
 }
 
 /** Grubun adı: mağaza şubesinde bar yok, "Bar ve siparişler" "Siparişler" olur (KP-12) */
-export function faqGrupAdi(g: (typeof FAQ_GROUPS)[number], p: SubeProfili | null | undefined): string {
+export function faqGrupAdi(g: (typeof FAQ_GROUPS)[number], p: SubeProfili | null | undefined, dil: Dil = 'tr'): string {
+  if (dil === 'en') return g.key === 'siparis' && !kapiAcik('mutfak', p) ? FAQ_SIPARIS_GRUBU_EN : FAQ_GRUPLARI_EN[g.key];
   return g.key === 'siparis' && !kapiAcik('mutfak', p) ? 'Siparişler' : g.label;
 }
 
@@ -363,7 +369,10 @@ const ENTRIES: Entry[] = [
 export function faqFor(c: FaqContext): FaqItem[] {
   const order = FAQ_GROUPS.map((g) => g.key);
   return ENTRIES.filter((e) => e.show(c) && kapiAcik(SORU_KAPILARI[e.id], c.profil))
-    .map((e) => ({ id: e.id, group: e.group, question: typeof e.question === 'function' ? e.question(c) : e.question, answer: e.answer(c) }))
+    .map((e) => {
+      const { question, answer } = (c.dil === 'en' && FAQ_EN[e.id]) || e;
+      return { id: e.id, group: e.group, question: typeof question === 'function' ? question(c) : question, answer: answer(c) };
+    })
     .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
 }
 

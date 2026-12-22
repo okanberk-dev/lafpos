@@ -11,7 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { SabitDil, useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
 import { kontrolAnahtari, uyeDavetEt, uyeIkiAdimSifirla, uyeKaldir, uyelerSorgusu, uyeRolDegistir } from '@/lib/kontrol';
 import { type RemoteShop, remoteShopsQuery } from '@/lib/remote';
@@ -143,9 +143,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
         )}
       </Card>
       {/* Kasa Asistanı (yalnız sahip; bu sekme de yalnız sahibe görünür): aç/kapat, deneme, günlük sınır, ortam var/yok */}
-      <SabitDil dil="tr">
-        <AsistanKarti />
-      </SabitDil>
+      <AsistanKarti />
       {ekle && <DavetFormu ilk={ekle} onClose={() => setEkle(null)} onDavet={yenile} />}
       {subeUyesi && <SubeFormu uye={subeUyesi} onClose={() => setSubeUyesi(null)} onKayit={yenile} />}
     </>

@@ -758,9 +758,10 @@ describe('ekran bağlantıları', () => {
   });
   it('asistanın son görüşmeleri: döküm AsilPOS\'ta saklanmaz ama ElevenLabs hesabının görüşme geçmişinde kalır (kart bunu söyler)', () => {
     const kart = read('src/pages/kontrol/AsistanKarti.tsx');
-    expect(kart).toContain('AsilPOS döküm ve ses saklamaz; döküm ElevenLabs hesabınızın görüşme geçmişinde kalır');
+    expect(kart).toContain("t('asistanKarti.gorusmeNotu'");
+    expect(TR_SOZLUK['asistanKarti.gorusmeNotu']).toContain('AsilPOS döküm ve ses saklamaz; döküm ElevenLabs hesabınızın görüşme geçmişinde kalır');
     // Dökümün hiçbir yerde tutulmadığı izlenimi yok (kurulum betiği ElevenLabs'te yalnız ses kaydını kapatır)
-    expect(kart).not.toMatch(/döküm(,| ve) ses(| ve kimin sorduğu) saklanmaz/);
+    expect(TR_SOZLUK['asistanKarti.gorusmeNotu']).not.toMatch(/döküm(,| ve) ses(| ve kimin sorduğu) saklanmaz/);
   });
   it('bekleyen işlem düğmeyi kilitlemez; kapalı düğmenin nedeni telefonda da görünen metindir (UZ3)', () => {
     // Kilit yalnız nedenle (rol, kasa durumu) ya da istek sürerken; "Bekliyor" düğmeyi kapatmaz. Tek istisna kasa

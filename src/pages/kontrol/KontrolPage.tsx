@@ -11,7 +11,7 @@ import { Stage } from '@/components/ui/Stage';
 import { ApiError } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { HesapDilinde, SabitDil, useHesapT, useT } from '@/lib/dil';
+import { HesapDilinde, useHesapT, useT } from '@/lib/dil';
 import { DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, komutIptal, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
@@ -37,7 +37,6 @@ import {
   hedefBulucu,
   hesapDuyurulari,
   hizliKomutVar,
-  TR,
   islemNedeni,
   kasaCevrimici,
   type Sekme,
@@ -184,8 +183,8 @@ export default function KontrolPage() {
   const hizli = hizliKomutVar(durum);
   // Geçmiş'in "Önceki fiyata dön"ü (K1): Menü sekmesine geçilir, fiyat penceresi önceki fiyatla açılır
   const [dolgu, setDolgu] = useState<KontrolFiyatIzi | null>(null);
-  // Duyurular ekranın dilinde; hesap sekmeleri (Ekip, Roller) ve Kasa sekmesindeki Sürüm kartı hesabın dilinde (türüne
-  // göre, duyuruCevirisi), asistan Türkçe (`gonderTr`)
+  // Duyurular ekranın dilinde; hesap sekmeleri (Ekip, Roller), asistan ve Kasa sekmesindeki Sürüm kartı hesabın
+  // dilinde (Sürüm kartı türüne göre, duyuruCevirisi)
   const gonderIle = useCallback(
     (ekranT: typeof t) => async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
       const tt = duyuruCevirisi(istek.tur, ekranT);
@@ -216,7 +215,6 @@ export default function KontrolPage() {
   );
   const gonder = useMemo(() => gonderIle(t), [gonderIle, t]);
   const gonderHesap = useMemo(() => gonderIle(hesapT), [gonderIle, hesapT]);
-  const gonderTr = useMemo(() => gonderIle(TR), [gonderIle]);
 
   // Bekleyen işlemi satırın kendi düğmesiyle geri almak (son niyet, yardimci.ts sonNiyet): Geçmiş'teki İptal'in ucu.
   // Kasaya gitmiş (409 delivered) ya da artık kuyrukta olmayan (404) işlem geri döner, çağıran ters isteği gönderir
@@ -378,13 +376,13 @@ export default function KontrolPage() {
             {/* Kasa Asistanı (KEL-2): yazılı sohbet ve taslaklar; yalnız bulutta kuruluyken (anahtarsız hiç görünmez), örnek
                 görünümde yok (oturum ucu da reddeder) */}
             {!p.demo && p.asistan && (
-              <SabitDil dil="tr">
+              <HesapDilinde>
                 <AsistanPaneli
                   panel={p}
-                  gonder={gonderTr}
+                  gonder={gonderHesap}
                   sayfaAc={(s) => (s === 'raporlar' ? void navigate('/raporlar') : void sec(s))}
                 />
-              </SabitDil>
+              </HesapDilinde>
             )}
           </>
         )}

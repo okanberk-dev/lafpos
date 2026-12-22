@@ -22,6 +22,13 @@
 /** Sözlükteki bölümler (Yardım sayfasında bu sırayla) */
 export const TERIM_BOLUMLERI = ['Menünün kaynağı', 'Kasa ve gün sonu', 'Cihaz ve bağlantı', 'Güncelleme'] as const;
 export type TerimBolumu = (typeof TERIM_BOLUMLERI)[number];
+/** Bölümlerin İngilizce adı (Yardım sayfası; bölümün kimliği Türkçe ad kalır) */
+export const TERIM_BOLUMLERI_EN: Record<TerimBolumu, string> = {
+  'Menünün kaynağı': 'Menu source',
+  'Kasa ve gün sonu': 'Till and end of day',
+  'Cihaz ve bağlantı': 'Devices and connections',
+  Güncelleme: 'Updates',
+};
 
 export interface TerimTanimi {
   /** Terimin ekranda görünen sade adı (yardım sayfasında başlık; `<Terim>` çocuğu verilmezse bu görünür) */
@@ -251,11 +258,12 @@ export function terimTanimi(ad: string, dil: 'tr' | 'en' = 'tr'): TerimTanimi | 
   return dil === 'en' ? { ...tanim, ...TERIMLER_EN[ad as TerimAdi] } : tanim;
 }
 
-/** Bölüme göre sıralı liste (Yardım sayfasının "Terimler" bölümü) */
-export function terimlerBolumlu(): { bolum: TerimBolumu; terimler: { id: TerimAdi; tanim: TerimTanimi }[] }[] {
+/** Bölüme göre sıralı liste (Yardım sayfasının "Terimler" bölümü); `ad`: bölümün ekranın dilindeki adı */
+export function terimlerBolumlu(dil: 'tr' | 'en' = 'tr'): { bolum: TerimBolumu; ad: string; terimler: { id: TerimAdi; tanim: TerimTanimi }[] }[] {
   return TERIM_BOLUMLERI.map((bolum) => ({
     bolum,
-    terimler: (Object.keys(TERIMLER) as TerimAdi[]).filter((id) => TERIMLER[id].bolum === bolum).map((id) => ({ id, tanim: TERIMLER[id] as TerimTanimi })),
+    ad: dil === 'en' ? TERIM_BOLUMLERI_EN[bolum] : bolum,
+    terimler: (Object.keys(TERIMLER) as TerimAdi[]).filter((id) => TERIMLER[id].bolum === bolum).map((id) => ({ id, tanim: terimTanimi(id, dil)! })),
   })).filter((b) => b.terimler.length > 0);
 }
 

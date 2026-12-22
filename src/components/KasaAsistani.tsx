@@ -13,7 +13,7 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { useCart } from '@/lib/cart';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { type AsistanOrtami, aracCagrisi, aracCalistir, aracKuyrugu, gecersizKilmaReddi, gorusmeKusagi, kapanisNedeni, kartMetinleri, oturumuAl, type SonucKarti, sepetteBekleyen, soketiKapat } from '@/lib/kasa-asistan';
 import { REMOTE } from '@/lib/remote';
 import { newRequestId } from '@/lib/requestId';
@@ -123,8 +123,9 @@ export function KasaAsistaniKoku() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const t = useT();
-  const guncel = useRef({ boot, can, navigate, t });
-  guncel.current = { boot, can, navigate, t };
+  const dil = useDilDegeri();
+  const guncel = useRef({ boot, can, navigate, t, dil });
+  guncel.current = { boot, can, navigate, t, dil };
 
   const bitir = (metin?: string) => {
     kusak.current.yeni();
@@ -231,7 +232,8 @@ export function KasaAsistaniKoku() {
       if (ws.current !== s) return;
       acildi = true;
       yazdi.current = false;
-      s.send(kasaBaslangicIletisi(o.dinamikDegiskenler));
+      // Yanıtların dili kişinin dili (görüşme başındaki; Türkçede ileti bugünküyle aynı)
+      s.send(kasaBaslangicIletisi(o.dinamikDegiskenler, guncel.current.dil));
       useKasaAsistani.setState({ durum: 'acik' });
       ekle({ kim: 'sistem', metin: guncel.current.t('asistan.hazir') });
       bostaKur();
