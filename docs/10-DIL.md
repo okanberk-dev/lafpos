@@ -84,11 +84,28 @@ sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmi
 | Uzaktan: mağaza ekranları, giriş sayfası, hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Sürüm) | İngilizce |
 | Kafe satışı (masalar, sipariş ekranı, sepet, seçenekler, bölme ve yemek kartı), mutfak ve bar, rezervasyon, site ve paket siparişi kutuları | Türkçe kalanlar var: K2 |
 | Kafe yönetimi (yazarkasa, bağlantı bilgileri, paket platformları, salonlar, müşteri ekranı, seçenekler, mal girişi) | Türkçe kalanlar var: K3 |
-| Uzaktan: "Tümü", Merkez, İndir, ikizler, ayar farkı, asistan; Yardım ve kasa asistanı | Türkçe kalanlar var: K4 |
+| Uzaktan'ın kalanı: "Tümü" ve ayar farkı, Merkez, İndir, yerel ikizler, servis modu, paket anahtarları, asistan; Yardım (sorular ve terimler) ve kasa asistanı | İngilizce |
+| Kasanın Uzaktan'a yazdığı uzun notlar (menü eşitleme uyarıları, ikizlerin kendiliğinden işlem sonucu, asistan görüşmesinin özeti) | Türkçe: kasanın kaydıdır, veri sayılır |
+
+Kısa kurallar:
+
+- **Uzaktan'da hangi dil:** bir şubeye bağlı olmayan ekran (Merkez, İndir, asistan, hesap ekranları) hesabın dilinde
+  (`HesapDilinde`), şubenin sekmeleri ekranın dilinde.
+- **Bulutun kurduğu kısa etiketler** (güncelleme durumu, gönderim adımı, ayar farkının değerleri) yanıtta Türkçe kalır; ekran onları
+  `src/lib/uzaktan-metni.ts` ile kendi diline çevirir, tanımadığını olduğu gibi yazar. Yeni etiket sözlüğe de yazılır
+  (`tests/uzaktan-metni.test.ts`).
+- **Asistan:** İngilizce gören kişiye İngilizce yanıt verir; araçların adları, parametreleri ve ajana dönen iletileri
+  Türkçedir (docs/ASISTAN-SES.md "Yanıtın dili").
+- **Yardım:** soruların İngilizcesi `src/lib/faq-en.ts`'te; kimin hangi soruyu göreceği iki dilde aynı koşuldan gelir. Kafe
+  ekranlarının düğme adları (`KAFE_ADLARI`) o ekranların sözlüğüyle aynı yazılır.
+- **İndirilen CSV:** sütun başlıkları indirenin baktığı ekranın dilinde (istekte `dil=tr|en`; göndermeyen istek önceki
+  dosyayı alır). Yalnız başlık çevrilir: değerler, ayraç, sayı biçimi, kodlama, sütun sırası ve dosyanın adı aynı kalır. Panele giden satış
+  listesi (`satislar.csv`) hep Türkçe (`tests/csv-dil.test.ts`).
 
 ## 7. Testler
 
 `tests/kisi-dili.test.ts` (kayıt, uçlar, hata anahtarı), `kisi-dili-istemci` (sıra, ortak tablet), `giris-dili` (giriş ekranı ve
 teklif), `kisi-dili-kafe-sabit` ve `kisi-dili-kagit-sabit` (kafe ve kâğıt değişmez), `panel-kisi-dilleri` (panelden gelen dil),
-`uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-personel-imza-sabit`; uçtan uca `e2e/dil.mjs`
+`uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-kalan-dil`, `uzaktan-metni`, `uzaktan-personel-imza-sabit`, `yardim-dil`,
+`asistan-dil`, `csv-dil`; uçtan uca `e2e/dil.mjs`
 (`npm run e2e -- --only=dil`) ve `e2e/uzaktan.mjs` `hesapDiliFlow`.

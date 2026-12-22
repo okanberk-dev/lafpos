@@ -17,11 +17,14 @@
  * 5. Dar ekran ve koyu tema: Araçlar, personel çekmecesi ve girişteki soru İngilizce, iki telefon boyunda ve koyu temada
  *    (masaüstü ve telefon): uzun İngilizce etiket taşmaz, kırpılmaz.
  *
+ * 6. Yardım (sorular ve terimler) İngilizce, telefonda ve bilgisayarda; Raporlar'dan inen CSV'nin sütun başlıkları ekranın
+ *    dilinde, satırları Türkçe ekranınkiyle aynı.
+ *
  * İngilizce ekranda Türkçe harf aranır (veri ayıklanır: kişi, ürün, müşteri ve ödeme türü adları); her durakta yatay taşma ve
  * dokunmatikte 44 px. AsilPOS Uzaktan'ın hesap dili e2e/uzaktan.mjs `hesapDiliFlow`'da. Görüntüler e2e/out/dil-*.png.
  */
 import { createServer } from 'node:http';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { apiClient, freePort, openContext, overflowReport, PINS, ROOT, settle, smallTargets, startServer } from './lib.mjs';
 
@@ -384,6 +387,46 @@ async function kafe(browser, step) {
         }
       });
     }
+    for (const viewport of ['telefon', 'bilgisayar']) {
+      await step(`kafe: Yardım İngilizce (${viewport})`, async () => {
+        const { context, page, problems } = await openContext(browser, viewport, api.tokens.patron);
+        const c = cihaz(page, problems, server.base, viewport, `${viewport}-en`);
+        try {
+          await page.goto(`${server.base}/yardim`, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          await page.getByRole('heading', { name: 'Terms', exact: true }).first().waitFor({ timeout: 15_000 });
+          await page.getByRole('button', { name: 'How do I open the day?' }).click({ timeout: 15_000 });
+          await page.waitForTimeout(400);
+          await c.denetle('yardim');
+          const kalan = await c.turkceKalan(page.locator('main').first(), veri);
+          await page.getByRole('searchbox', { name: 'Search questions' }).fill('printer');
+          await page.getByRole('button', { name: 'How do I set up the receipt printer?' }).waitFor({ timeout: 5000 });
+          await c.denetle('yardim-arama');
+          bekle(!kalan.length, `İngilizcede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
+        } finally {
+          await context.close();
+        }
+      });
+    }
+    await step("kafe: Raporlar'dan inen CSV'nin başlıkları ekranın dilinde, satırları aynı", async () => {
+      const indir = async (dil) => {
+        await api.call('patron', 'PATCH', '/auth/me/dil', { dil });
+        const { context, page } = await openContext(browser, 'bilgisayar', api.tokens.patron);
+        try {
+          await page.goto(`${server.base}/raporlar`, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          await page.getByRole('tab', { name: dil === 'en' ? 'Products' : 'Ürünler', exact: true }).filter({ visible: true }).first().click({ timeout: 15_000 });
+          const [dosya] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), page.getByRole('button', { name: /CSV/ }).filter({ visible: true }).first().click({ timeout: 15_000 })]);
+          return readFileSync(await dosya.path(), 'utf8').split('\r\n');
+        } finally {
+          await context.close();
+        }
+      };
+      const [tr, en] = [await indir('tr'), await indir('en')];
+      bekle(tr[0] === '\uFEFFÜrün;Boy;Kategori;Adet;Ciro;Pay %;İkram adet;İptal adet', `Türkçe başlık değişti: ${tr[0]}`);
+      bekle(en[0] === '\uFEFFProduct;Size;Category;Qty;Sales;Share %;Free qty;Cancelled qty', `İngilizce başlık: ${en[0]}`);
+      bekle(tr.length > 2 && JSON.stringify(tr.slice(1)) === JSON.stringify(en.slice(1)), 'satırlar iki dilde aynı değil');
+    });
   } catch (e) {
     const ileti = String(e?.message ?? e).split('\n')[0];
     await step('kafe: kurulum', () => Promise.reject(new Error(ileti)));

@@ -4,6 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.98.0 (22 Aralık 2026)
+
+- Ekranını İngilizce gören kişi AsilPOS Uzaktan'ın kalan ekranlarını da İngilizce görür: "Tümü" ve şubelerin ayar farkı,
+  Merkez, İndir, yerel ikizler, servis modu, paket anahtarları ve asistan. Türkçe gören kişide hiçbir şey değişmez.
+- Yardım İngilizce de okunur: sorular, yanıtlar ve terimler kişinin dilinde; arama da o dilde çalışır.
+- Kasadaki ve Uzaktan'daki asistan, ekranını İngilizce gören kişiye İngilizce yanıt verir.
+- Raporlar'dan, denetim kaydından, stoktan ve işlem listesinden indirilen CSV dosyalarının sütun başlıkları baktığınız
+  ekranın dilindedir. Değerler, sayı biçimi ve sütunların sırası değişmez; Asil yönetim paneline giden liste Türkçe kalır.
+- AsilPOS Uzaktan'ın ve asistanın hata iletileri de İngilizce görünür.
+
 ## 0.96.0 (22 Aralık 2026)
 
 - Mağazada aynı ürünün renkleri ve bedenleri kasanın kendi listelerinde de ayrı satırdır ("Deneme Tabak · Mavi"): Raporlar'da

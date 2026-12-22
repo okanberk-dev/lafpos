@@ -44,8 +44,14 @@ dalda, 0.94.0; GitHub Actions kilitli, CI yerelde).
   kapanan siparişler ve Uzaktan; docs/03 §4 "Kasanın kendi listelerinde çeşit").
 - **Sıradaki:** kişiye bağlı dilin kalanı: K2 (kafe satışı, mutfak ve bar, rezervasyon, sipariş kutuları;
   `e2e/dil.mjs`'in İngilizce hesap bölme, yemek kartı, el cihazında garson ve bar ekranı durakları da bu dilimde), K3 (kafe
-  yönetimi), K4 (Uzaktan'ın "Tümü" ve Merkez'i, asistan, Yardım); `s08-disa-aktarim-dili` (CSV başlıkları ekranın dilinde);
-  kalan mağaza dilimleri.
+  yönetimi); kalan mağaza dilimleri.
+- **Kişiye bağlı dilin 4. dilimi (K4) ve `s08-disa-aktarim-dili` bitti** (0.98.0, göç yok; docs/10-DIL.md §6): Uzaktan'ın
+  "Tümü", Merkez, İndir, ikizler, asistan ekranları, Yardım, kasa asistanı (yanıtının dili de) ve indirilen CSV'nin sütun
+  başlıkları. Kalan: K2 ve K3 birleşince `src/lib/faq-en.ts` `KAFE_ADLARI`'ndaki düğme adları o dilimlerin sözlük
+  anahtarına bağlanır; gerekçesini kasanın kurduğu iki hata (`donus_engeli`, `sabit_engeli`) ve uygulamalar arası
+  uçların kodları Türkçe. **Sahibin işi:** Uzaktan'daki asistanın İngilizce görüşmesi ajanda
+  istem izni ister (docs/ASISTAN-SES.md "Yanıtın dili"); kurulum betiği kasa asistanından bu yana çalıştırılmadıysa bir kez
+  çalıştırılmalı. Türkçe görüşme izne bakmaz.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.
