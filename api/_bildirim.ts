@@ -36,6 +36,8 @@ export interface Notice {
 export const bildirimAdresi = (dukkan: string | null | undefined) => (dukkan && /^[a-z0-9-]{1,40}$/.test(dukkan) && dukkan !== 'tumu' ? `/patron?sube=${dukkan}` : '/patron');
 
 interface Sub {
+  /** Aboneliği açan sahip (üye girişinde): sahiplikten çıkınca bildirimi kesilir. Eski abonelikte yok */
+  kim?: string;
   endpoint: string;
   keys: { p256dh: string; auth: string };
 }
@@ -55,6 +57,9 @@ export interface BildirimDeps {
   /** Dükkânın şube bağı ve Merkez'deki adı (api/uzaktan.ts); yalnız şube anahtarıyla gelen bildirimde okunur */
   bag?: (dukkan: string) => Promise<string | null>;
   dukkanAdi?: (dukkan: string) => Promise<string | null>;
+  /** Oturumdaki sahibin e-postası (parolalı girişte null) ve ortamdaki sahipler: abonelik sahibiyle saklanır */
+  kim?: () => Promise<string | null>;
+  sahipler?: readonly string[];
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -113,6 +118,12 @@ export async function broadcast(deps: BildirimDeps, n: Notice): Promise<number> 
   let sent = 0;
   let changed = false;
   for (const [endpoint, sub] of Object.entries(all)) {
+    // Bildirimler bütün şubelerindir ve yalnız sahibe gider: sahiplikten çıkan kişinin aboneliği düşer
+    if (sub.kim && deps.sahipler?.length && !deps.sahipler.includes(sub.kim)) {
+      delete all[endpoint];
+      changed = true;
+      continue;
+    }
     try {
       await sender(sub, payload, KIND_TTL_S[n.kind] ?? PUSH_TTL_S);
       sent++;
@@ -170,7 +181,8 @@ export async function bildirim(req: Request, path: string, deps: BildirimDeps): 
     const sub = ((await req.json().catch(() => ({}))) as { abonelik?: unknown }).abonelik;
     if (!validSub(sub)) return fail(400, 'Abonelik anlaşılamadı', 'bad_body');
     const all = await subs(deps);
-    all[sub.endpoint] = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } };
+    const kim = (await deps.kim?.()) ?? null;
+    all[sub.endpoint] = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, ...(kim ? { kim } : {}) };
     // En eski abonelikler düşer (her telefon ve tarayıcı bir abonelik)
     const trimmed = Object.fromEntries(Object.entries(all).slice(-MAX_SUBS));
     await deps.redis('SET', SUBS_KEY, JSON.stringify(trimmed));

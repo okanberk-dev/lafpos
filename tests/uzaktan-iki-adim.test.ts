@@ -108,7 +108,7 @@ beforeAll(async () => {
   const sahip = await call<{ token: string }>('POST', 'uzaktan/uye', { body: { eposta: OWNER, parola: PASSWORD, davet: INVITE }, ip: '10.9.0.1' });
   expect(sahip.status).toBe(200);
   ownerToken = sahip.body.token;
-  const davet = await call<{ kod: string }>('POST', 'kontrol/uye', { token: ownerToken, body: { eposta: MANAGER, rol: 'yonetici' } });
+  const davet = await call<{ kod: string }>('POST', 'kontrol/uye', { token: ownerToken, body: { eposta: MANAGER, rol: 'yonetici', subeler: null } });
   expect(davet.status).toBe(200);
   const mudur = await call<{ token: string }>('POST', 'uzaktan/uye', { body: { eposta: MANAGER, parola: MANAGER_PASSWORD, davet: davet.body.kod }, ip: '10.9.0.2' });
   expect(mudur.status).toBe(200);

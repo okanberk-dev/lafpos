@@ -131,7 +131,7 @@ let yonetici = '';
 let izleyici = '';
 
 async function uyeEkle(eposta: string, rol: 'yonetici' | 'izleyici'): Promise<string> {
-  const davet = await call<{ kod: string }>('POST', 'kontrol/uye', { token: sahip, shop: A, body: { eposta, rol } });
+  const davet = await call<{ kod: string }>('POST', 'kontrol/uye', { token: sahip, shop: A, body: { eposta, rol, subeler: null } });
   expect(davet.status).toBe(200);
   const made = await call<{ token: string }>('POST', 'uzaktan/uye', { body: { eposta, parola: `${rol}-parola-2026`, davet: davet.body.kod } });
   expect(made.status).toBe(200);

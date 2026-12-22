@@ -12,7 +12,7 @@
 import { z } from 'zod';
 import { type ParaProfili, tlPlain } from '../shared/money.js';
 import type { UyeRolu } from '../shared/kontrol.js';
-import { subeParasi, subeTutari, type TumuYaniti } from '../shared/uzaktan-sube.js';
+import { subeParasi, subeTutari, tumuToplami, type TumuYaniti } from '../shared/uzaktan-sube.js';
 import type { OturumKapsami } from './_asistan-belirtec.js';
 
 // ─── Biçim ───────────────────────────────────────────────────────────────────
@@ -171,6 +171,22 @@ export interface AracVerisi {
   dukkanlar: () => Promise<Dukkan[]>;
   /** Bugünün iş günü (İstanbul, 05:00 kuralı) */
   bugun: () => string;
+}
+
+/**
+ * Sınırlı üyenin verisi (api/_kapsam.ts): araçlar yalnız üyenin dükkânlarını bilir. Liste ve "Tümü" kümeden yeniden kurulur
+ * (toplam kümenin toplamı), küme dışı dükkân hiç yokmuş gibi yanıtlanır
+ */
+export function kapsamliVeri(veri: AracVerisi, dukkanlar: readonly string[]): AracVerisi {
+  return {
+    rapor: async (tur, dukkan, donem, ek) => (dukkanlar.includes(dukkan) ? veri.rapor(tur, dukkan, donem, ek) : null),
+    tumu: async () => {
+      const t = await veri.tumu();
+      return t && tumuToplami(t.subeler.filter((s) => dukkanlar.includes(s.id)));
+    },
+    dukkanlar: async () => (await veri.dukkanlar()).filter((d) => dukkanlar.includes(d.id)),
+    bugun: veri.bugun,
+  };
 }
 
 export interface AracBaglami {

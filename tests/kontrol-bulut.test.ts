@@ -190,7 +190,7 @@ async function girisYap(eposta: string, parola: string): Promise<string> {
 
 /** Sahibin davetiyle panele kişi ekler ve kişinin ilk girişini yapar */
 async function uyeEkle(sahip: string, eposta: string, rol: 'yonetici' | 'izleyici', parola = `${rol}-parola-2026`): Promise<string> {
-  const davet = await call<{ ok: boolean; kod: string; bitis: number }>('POST', 'kontrol/uye', { token: sahip, body: { eposta, rol } });
+  const davet = await call<{ ok: boolean; kod: string; bitis: number }>('POST', 'kontrol/uye', { token: sahip, body: { eposta, rol, subeler: null } });
   expect(davet.status).toBe(200);
   const made = await call<{ token: string }>('POST', 'uzaktan/uye', { body: { eposta, parola, davet: davet.body.kod }, shop: null });
   expect(made.status).toBe(200);
@@ -960,7 +960,7 @@ describe('panel üyeleri', () => {
 
   it('davet → kodla ilk giriş → normal giriş → rol değişimi → kaldırınca oturum düşer', async () => {
     const eposta = 'yeni@ornek.test';
-    const davet = await call<{ ok: boolean; kod: string; bitis: number }>('POST', 'kontrol/uye', { token: sahip, body: { eposta: ' Yeni@Ornek.TEST ', rol: 'yonetici' } });
+    const davet = await call<{ ok: boolean; kod: string; bitis: number }>('POST', 'kontrol/uye', { token: sahip, body: { eposta: ' Yeni@Ornek.TEST ', rol: 'yonetici', subeler: null } });
     expect(davet.status).toBe(200);
     expect(davet.body.kod).toMatch(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
     expect(davet.body.bitis).toBeGreaterThan(Date.now() + DAVET_OMRU_MS - 60_000);
@@ -1024,7 +1024,7 @@ describe('panel üyeleri', () => {
     // Biçim ve rol denetlenir; sahip panelden verilmez
     expect((await call('POST', 'kontrol/uye', { token: sahip, body: { eposta: 'eposta-degil', rol: 'izleyici' } })).status).toBe(400);
     expect((await call('POST', 'kontrol/uye', { token: sahip, body: { eposta: 'ikinci@ornek.test', rol: 'sahip' } })).status).toBe(400);
-    expect((await call('POST', 'kontrol/uye', { token: sahip, body: { eposta: 'mudur@ornek.test', rol: 'izleyici' } })).body.code).toBe('member_exists');
+    expect((await call('POST', 'kontrol/uye', { token: sahip, body: { eposta: 'mudur@ornek.test', rol: 'izleyici', subeler: null } })).body.code).toBe('member_exists');
     expect((await call('POST', 'kontrol/uye-rol', { token: sahip, body: { eposta: 'yok@ornek.test', rol: 'izleyici' } })).status).toBe(404);
     for (const token of [yonetici, izleyici]) {
       expect((await call('GET', 'kontrol/uyeler', { token })).body.code).toBe('not_allowed');
@@ -1044,7 +1044,7 @@ describe('panel üyeleri', () => {
     expect((await call('GET', 'merkez/kurulumlar', { token: sahip })).status).toBe(200);
 
     // Davet 7 gün: süresi dolan (Redis'te silinmemiş olsa da) listeden ve kümeden düşer
-    const davet = await call<{ kod: string }>('POST', 'kontrol/uye', { token: sahip, body: { eposta: 'gec@ornek.test', rol: 'izleyici' } });
+    const davet = await call<{ kod: string }>('POST', 'kontrol/uye', { token: sahip, body: { eposta: 'gec@ornek.test', rol: 'izleyici', subeler: null } });
     expect(davet.status).toBe(200);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + DAVET_OMRU_MS + 60_000);

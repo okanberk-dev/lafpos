@@ -1,6 +1,6 @@
 // İlk içe aktarım: eski önekli tarayıcı deposunu yeni öneke kopyalar (ad değişikliği), sepet ve oturum okunmadan önce
 import './lib/eski-depo';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
@@ -14,7 +14,7 @@ import { DEMO, startDemo } from './lib/demo';
 import { hataKaydiniKur } from './lib/hata-kaydi';
 import { PrintHost } from './lib/print';
 import { listenInstallPrompt } from './lib/pwa';
-import { REMOTE } from './lib/remote';
+import { chooseShop, listeBayat, REMOTE, remoteShopsQuery, SHOP_PARAM, storedShop, subeKapandi } from './lib/remote';
 import { servisCalisaniniKaydet } from './lib/servis-calisani';
 import { onSessionEnd } from './lib/sessionEnd';
 import { sorguAyarlari } from './lib/sorguAyarlari';
@@ -56,7 +56,31 @@ if (REMOTE) servisCalisaniniKaydet();
 // yeni derlemeyi gösterdiğini ana betikten anlar. Gerçek derlemede tanımsızdır
 if (import.meta.env.VITE_ASILPOS_CI_DERLEME) document.documentElement.dataset.ciDerleme = String(import.meta.env.VITE_ASILPOS_CI_DERLEME);
 
-const queryClient = new QueryClient({ defaultOptions: sorguAyarlari(REMOTE) });
+/** Seçimi adresten ve cihazdan siler, sayfayı baştan açar */
+function subesizYenile() {
+  chooseShop(null);
+  const u = new URL(window.location.href);
+  u.searchParams.delete(SHOP_PARAM);
+  window.history.replaceState(null, '', u);
+  window.location.reload();
+}
+
+const queryClient: QueryClient = new QueryClient({
+  defaultOptions: sorguAyarlari(REMOTE),
+  // Uzaktan: kişinin şubeleri değiştiyse seçili şube ve bellekteki liste eskisiyle kalmaz (src/lib/remote.ts `subeKapandi`)
+  ...(REMOTE
+    ? {
+        queryCache: new QueryCache({
+          onError: (e) => {
+            if (subeKapandi(e, storedShop(), !!queryClient.getQueryData(['bootstrap']))) subesizYenile();
+          },
+          onSuccess: (veri, q) => {
+            if (q.queryKey[0] === 'uzaktan' && q.queryKey[1] === 'tumu' && listeBayat(veri, queryClient.getQueryData(remoteShopsQuery.queryKey))) void queryClient.invalidateQueries({ queryKey: remoteShopsQuery.queryKey });
+          },
+        }),
+      }
+    : {}),
+});
 // Oturum kapanınca (Kilitle, otomatik kilit, çıkış, oturum düştü) önbellek boşalır: kasada sonra giren kişi öncekinin
 // verisini bir an bile görmez (kör kasiyer patronun ara raporunu, cirosunu ve beklenen nakdini; AGENTS.md kural 3)
 onSessionEnd(() => queryClient.clear());

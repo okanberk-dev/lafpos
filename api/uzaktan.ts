@@ -51,6 +51,7 @@ import { paketAnahtarlari, uzaktanDegerleri } from './_paket-anahtar.js';
 import { asistan } from './_asistan.js';
 import { girisIkinciAdim, ikiAdim, ikiAdimAcik, SIFIRLA_ENV, sifirlanacaklar } from './_iki-adim.js';
 import { ortamHazir } from './_asistan-belirtec.js';
+import { type Kapsam, kapsamda, kapsamKapisi, kapsamOku, kumeyeSuz, UYE_SUBESIZ } from './_kapsam.js';
 
 const SNAPSHOT_KEY = `${REDIS_ONEKI}snapshot`;
 const TOKEN_HOURS = 12;
@@ -218,8 +219,9 @@ async function redis(...cmd: (string | number)[]): Promise<unknown> {
 type Member = UyeKaydi;
 
 /**
- * Üye kaydı; oturum denetiminde bir dakika bellekte tutulur (sayfa 10 sn'de bir yenilenir, her istekte Redis'e gidilmez).
- * Panelden kaldırılan ya da rolü değişen üye önbellekten hemen düşer (bu örnekte; öteki örneklerde en geç bir dakikada)
+ * Üye kaydı; sahibin oturum denetiminde bir dakika bellekte tutulur (sayfa 10 sn'de bir yenilenir, her istekte Redis'e
+ * gidilmez). Panelden eklenen üyenin kaydı her istekte taze okunur (`fresh`): sahip rolünü ya da şubelerini değiştirdiği,
+ * erişimini kaldırdığı an bütün örneklerde geçerlidir
  */
 const memberCache = new Map<string, { at: number; value: Member | null }>();
 async function member(email: string, fresh = false): Promise<Member | null> {
@@ -236,6 +238,16 @@ async function member(email: string, fresh = false): Promise<Member | null> {
   if (memberCache.size >= 1000) memberCache.clear();
   memberCache.set(email, { at: Date.now(), value });
   return value;
+}
+
+/**
+ * Üyenin kendi işleminin (iki adımlı giriş) kaydı: rol ve şubeler o anki kayıttan alınır. Sahip aynı anda daralttıysa
+ * üyenin yazımı eski kapsamı geri getirmez. Kayıt silinmişse yazılmaz
+ */
+async function uyeKendiYazar(email: string, kayit: Member): Promise<boolean> {
+  const simdi = await member(email, true);
+  if (!simdi) return false;
+  return (await redis('SET', memberKey(email), JSON.stringify({ ...kayit, rol: simdi.rol, subeler: simdi.subeler }), 'XX')) === 'OK';
 }
 
 /** Üyenin rolü: ortamdaki e-posta sahip; panelden eklenenin rolü kaydında; ikisi de değilse üye değil (null) */
@@ -463,10 +475,19 @@ async function loadVersions(): Promise<Versions> {
  * Görünümün dükkânı: istenen (başlık) ya da en son veri gönderen; hiç yoksa `default`. "Tümü" bir dükkân değildir: tek
  * şubeli kurulumda seçimsiz gibi (viewer'da birden çok şubede ayrıca ele alınır)
  */
-function viewShop(req: Request, versions: Versions): string {
+function viewShop(req: Request, versions: Versions): string;
+function viewShop(req: Request, versions: Versions, kapsam: Kapsam): string | null;
+function viewShop(req: Request, versions: Versions, kapsam: Kapsam = null): string | null {
   const asked = shopHeader(req);
-  if (asked && asked !== TUMU) return asked;
-  return Object.entries(versions.map).sort((a, b) => b[1].at - a[1].at)[0]?.[0] ?? REPORT_SHOP;
+  // Sınırlı üyede (api/_kapsam.ts) yalnız kümesinden; kümesinde veri gönderen yoksa kümesinin ilki, kümesi boşsa hiçbiri
+  if (asked && asked !== TUMU) return kapsamda(kapsam, asked) ? asked : null;
+  return Object.entries(versions.map).sort((a, b) => b[1].at - a[1].at)[0]?.[0] ?? (kapsam ? (kapsam[0] ?? null) : REPORT_SHOP);
+}
+
+/** Sürüm kaydı sınırlı üyenin kümesine süzülür: liste, "Tümü", para birimi ve seçimsiz görünüm yalnız ondan kurulur */
+function kapsamliSurumler(vs: Versions, kapsam: Kapsam): Versions {
+  if (!kapsam) return vs;
+  return { ...vs, map: kumeyeSuz(kapsam, vs.map), ...(vs.gecmis ? { gecmis: kumeyeSuz(kapsam, vs.gecmis) } : {}), ...(vs.snap && !kapsamda(kapsam, REPORT_SHOP) ? { snap: null } : {}) };
 }
 
 async function snapshot(shop: string = REPORT_SHOP): Promise<Snapshot | null> {
@@ -2048,7 +2069,7 @@ async function storeReports(req: Request, body: string, kafe: Kafe): Promise<Res
  * Gerçek oturumun salt okunur uçları: seçili dükkânın raporları, canlı özeti ve dükkân listesi. Oturum bilgisi ve
  * bar ekranının boş sekmeleri Redis'e gitmez; dükkânı başlıkta gelen rapor sürüm okumaz
  */
-async function viewer(req: Request, path: string, url: URL, versions: () => Promise<Versions>): Promise<Response> {
+async function viewer(req: Request, path: string, url: URL, versions: () => Promise<Versions>, kapsam: Kapsam = null): Promise<Response> {
   if (path === 'auth/me') return json(ME);
   if (path === 'uzaktan/dukkanlar') return json(await shopList(await versions()));
   if (path === 'uzaktan/tumu') return serveTumu(req, await versions(), url.origin);
@@ -2059,13 +2080,18 @@ async function viewer(req: Request, path: string, url: URL, versions: () => Prom
     // "Tümü": tek şubede seçimsiz gibi; birden çok şubede yalnız açılış verisi (bir şubeden) ve durum, tek şubelik ekran 409
     const vs = await versions();
     const ids = liveShops(vs);
-    if (ids.length < 2) return (await serveReports(path, url, null, viewShop(req, vs))) ?? serveLive(req, path, url, viewShop(req, vs), vs);
+    if (ids.length < 2) {
+      const tek = viewShop(req, vs, kapsam);
+      if (!tek) return json(UYE_SUBESIZ, 404);
+      return (await serveReports(path, url, null, tek)) ?? serveLive(req, path, url, tek, vs);
+    }
     if (path === 'bootstrap' || path === 'uzaktan/durum') return serveLive(req, path, url, temsilci(ids, vs), vs);
     return fail(409, 'Tümü seçili: bu ekran tek şubeyi gösterir, bir şube seçin', 'sube_secilmeli');
   }
-  if (asked && REPORT_RE.test(path)) return (await serveReports(path, url, null, asked))!;
+  if (asked && kapsamda(kapsam, asked) && REPORT_RE.test(path)) return (await serveReports(path, url, null, asked))!;
   const vs = await versions();
-  const shop = viewShop(req, vs);
+  const shop = viewShop(req, vs, kapsam);
+  if (!shop) return json(UYE_SUBESIZ, 404);
   return (await serveReports(path, url, null, shop)) ?? serveLive(req, path, url, shop, vs);
 }
 
@@ -2536,19 +2562,45 @@ async function handle(req: Request): Promise<Response> {
   const members = memberEmails();
   const memberMode = members.length > 0;
   // Dükkânların sürümü istekte en çok bir kez okunur (demo kapısı, dükkân seçimi ve koşullu yanıt aynı okumadan)
-  const versions = once(loadVersions);
+  const hamSurumler = once(loadVersions);
+  const auth = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  /**
+   * Gerçek oturum ve rolü: üye jetonu (ortamdaki sahip ya da panelden eklenen yönetici, izleyici) ya da parolalı giriş
+   * (sahip). Parolasız görünümde hiç. İstekte bir kez çözülür; sahibin kaydı bir dakika bellekte, panelden eklenenin kaydı
+   * (rolü ve şubeleri) her istekte taze. Kayıt okunamazsa istek 503 alır, geniş görünüm verilmez
+   */
+  const session = once(async (): Promise<KontrolOturumu | null> => {
+    if (secret().length < 32) return null;
+    if (!memberMode) return passwordRequired() && jetonTutar(auth) ? { eposta: null, rol: 'sahip' } : null;
+    const email = memberTokenEmail(auth);
+    if (!email || !EPOSTA_RE.test(email)) return null;
+    const record = await member(email, !members.includes(email));
+    const rol = memberRole(email, record, members);
+    if (!rol || !record || !uyeJetonuTutar(auth, record.h)) return null;
+    // Şube kapsamı (api/_kapsam.ts) yalnız sahip olmayan üyede
+    const kapsam = rol === 'sahip' ? null : kapsamOku(record);
+    return { eposta: email, rol, ...(kapsam ? { kapsam } : {}) };
+  });
+  /** Oturumdaki üyenin dükkânları; sınırsız üyede, sahipte ve oturumsuz istekte null */
+  const kapsamOf = async (): Promise<Kapsam> => (await session())?.kapsam ?? null;
+  const versions = once(async () => kapsamliSurumler(await hamSurumler(), await kapsamOf()));
   // Kurulum durumu (giriş ekranı gösterir): yalnız var/yok, hiçbir değer dönmez; anahtar olmadan da açıktır
   if (path === 'uzaktan/kurulum') {
     const redisSet = !!((env('KV_REST_API_URL') || env('UPSTASH_REDIS_REST_URL')) && (env('KV_REST_API_TOKEN') || env('UPSTASH_REDIS_REST_TOKEN')));
     let snapshotAt: number | null = null;
     let redisOk = false;
     let memberExists = false;
+    // Kümesi boş üyede özet yok ama kafe bağlı: örnek görünüm sayılmaz
+    let kumede = true;
     if (redisSet) {
       try {
         const vs = await versions();
-        const shop = viewShop(req, vs);
+        const kapsam = await kapsamOf();
+        // Üyelik açıkken oturumsuz istek dükkân seçemez: belli bir dükkânın veri gönderip göndermediği oturumsuz söylenmez
+        const shop = memberMode && !(await session()) ? viewShop(new Request(req.url), vs) : viewShop(req, vs, kapsam);
+        kumede = shop != null || !Object.keys((await hamSurumler()).map).length;
         // Özetin anı sürümden; yalnız geçişte (eski biçim) özetin kendisinden
-        snapshotAt = !vs.map[shop] ? null : !vs.legacy ? vs.map[shop]!.at : ((shop === REPORT_SHOP && vs.snap ? vs.snap : await snapshot(shop))?.at ?? null);
+        snapshotAt = !shop || !vs.map[shop] ? null : !vs.legacy ? vs.map[shop]!.at : ((shop === REPORT_SHOP && vs.snap ? vs.snap : await snapshot(shop))?.at ?? null);
         memberExists = await anyMember(members);
         redisOk = true;
       } catch {
@@ -2560,7 +2612,7 @@ async function handle(req: Request): Promise<Response> {
       password: memberMode || !passwordRequired() || env('ASILPOS_UZAKTAN_PAROLA').length >= 10,
       redis: redisOk,
       snapshotAt,
-      demo: demoAllowed() && snapshotAt == null,
+      demo: demoAllowed() && snapshotAt == null && kumede,
       open: !memberMode && !passwordRequired(),
       // Üyelik açıksa: 'new' ilk giriş (üye parolasını belirler), 'ready' e-posta ve parolayla giriş
       ...(memberMode ? { member: memberExists ? 'ready' : 'new' } : {}),
@@ -2576,24 +2628,17 @@ async function handle(req: Request): Promise<Response> {
   if (path.startsWith('yemeksepeti/')) return yemeksepeti(req, url, path);
   if (path.startsWith('getir/')) return getir(req, url, path);
   // Kafe bağlanmadıysa demo: anahtar ve parola gerekmez, yalnız örnek gün açılır (kafe itmesi aşağıda, anahtarla)
-  const auth = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
   const loginPost = req.method === 'POST' && (path === 'uzaktan/giris' || path === 'uzaktan/uye');
   const login = loginPost ? ((await req.json().catch(() => ({}))) as { eposta?: unknown; parola?: unknown; davet?: unknown; kod?: unknown }) : null;
   // Üyelik açıkken üyenin girişi ve oturumu demoya düşmez (kafe bağlanmadan da girer: İndir sayfası için)
   const memberRequest = memberMode && (path === 'uzaktan/uye' || !!login?.eposta || memberTokenEmail(auth) != null);
-  /**
-   * Gerçek oturum ve rolü: üye jetonu (ortamdaki sahip ya da panelden eklenen yönetici, izleyici) ya da parolalı giriş
-   * (sahip). Parolasız görünümde hiç. İstekte bir kez çözülür (üye kaydı zaten bir dakika bellekte)
-   */
-  const session = once(async (): Promise<KontrolOturumu | null> => {
-    if (secret().length < 32) return null;
-    if (!memberMode) return passwordRequired() && jetonTutar(auth) ? { eposta: null, rol: 'sahip' } : null;
-    const email = memberTokenEmail(auth);
-    if (!email || !EPOSTA_RE.test(email)) return null;
-    const record = await member(email);
-    const rol = memberRole(email, record, members);
-    return rol && record && uyeJetonuTutar(auth, record.h) ? { eposta: email, rol } : null;
-  });
+  // Üye başına şube kapısı (api/_kapsam.ts): bütün eylemler buradan geçer, sınırsız üyede ve sahipte hiçbir şey değişmez.
+  // Sahibin e-postasında sorulmaz (sınırlanamaz)
+  const jetonEpostasi = memberMode ? memberTokenEmail(auth) : null;
+  if (jetonEpostasi && !members.includes(jetonEpostasi)) {
+    const red = kapsamKapisi(await kapsamOf(), req.method, path, shopHeader(req));
+    if (red) return fail(red.status, red.error, red.code);
+  }
   /** Sahibin oturumu: Merkez paneli ve bildirim aboneliği. Parolasız görünümde ve panele eklenen üyede hiç */
   const admin = async () => (await session())?.rol === 'sahip';
   /**
@@ -2623,6 +2668,8 @@ async function handle(req: Request): Promise<Response> {
     signed: (body: string): Kafe | false | Response => kafeOf(body) ?? false,
     bag: async (dukkan: string) => bagOf(await redis('HGET', VERSIONS_KEY, bagAlani(dukkan))),
     dukkanAdi: async (dukkan: string) => (await merkezBilgisi([dukkan])).get(dukkan)?.ad ?? null,
+    kim: async () => (await session())?.eposta ?? null,
+    sahipler: members,
   };
   // Patrona telefon bildirimi (Web Push): kasanın imzalı olayı ve aboneliği
   if (path.startsWith('uzaktan/bildirim')) return bildirim(req, path, bildirimDeps);
@@ -2636,7 +2683,7 @@ async function handle(req: Request): Promise<Response> {
   if (path.startsWith('merkez/')) {
     const panel = path === 'merkez/kurulumlar' || path === 'merkez/kurulum' || path === 'merkez/gonder' || path === 'merkez/simdi-guncelle' || path === 'merkez/bag';
     // Önce jeton (Redis'siz): gerçek oturumun her yoklaması sürüm okumaz
-    const demo = panel && !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions));
+    const demo = panel && !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(hamSurumler));
     return merkez(req, url, path, {
       redis,
       verify: (key: string, r: Request, u: URL, body: string) => verifyPush(key, r, u, body),
@@ -2657,7 +2704,7 @@ async function handle(req: Request): Promise<Response> {
     gorunum: viewerSession,
     demo,
     demoSurum: async () => (await latestRelease(url.origin))?.version ?? null,
-    dukkan: async () => viewShop(req, await versions()),
+    dukkan: async () => viewShop(req, await versions(), await kapsamOf()),
     // Komutun hedefi açıkça seçilmeli (api/_kontrol.ts hedefKasa): seçim ve veri gönderen dükkânlar
     secilen: shopHeader(req),
     dukkanlar: async () => liveShops(await versions()),
@@ -2711,7 +2758,7 @@ async function handle(req: Request): Promise<Response> {
   // Kafe bağlanmadan demo jetonuyla örnek gün (işlem yok). Kasa: başlıktaki seçim ya da gövdedeki hedef; en son veri
   // gönderen yalnız tek kasalı kurulumda (birden çok kasada hedefsiz komut reddedilir)
   if (path.startsWith('kontrol/')) {
-    const demo = !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions));
+    const demo = !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(hamSurumler));
     // Paket servis anahtarları telefondan (PS1-tel): yalnız sahip; değer yanıtta dönmez (api/_paket-anahtar.ts)
     if (path === 'kontrol/paket-anahtarlari')
       return paketAnahtarlari(req, url, {
@@ -2735,9 +2782,14 @@ async function handle(req: Request): Promise<Response> {
       kafe: (r, u, govde) => kafeKimligi(r, u, govde, secret(), verifyPush),
       oturum: session,
       gorunum: viewerSession,
-      demo: async () => !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions)),
-      // Araç kapısı rolü önbelleksiz okur: panelden kaldırılan ya da rolü değişen üyenin belirteci hemen düşer
-      uyeRolu: async (email) => memberRole(email, await member(email, true), members),
+      demo: async () => !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(hamSurumler)),
+      // Araç kapısı üyeyi önbelleksiz okur: panelden kaldırılan ya da rolü değişen üyenin belirteci hemen düşer, daraltılan
+      // üyenin görüşmesi yeni kümesiyle sürer
+      uye: async (email) => {
+        const kayit = await member(email, true);
+        const rol = memberRole(email, kayit, members);
+        return rol && kayit ? { rol, kapsam: rol === 'sahip' ? null : kapsamOku(kayit) } : null;
+      },
       veri: {
         rapor: async (tur, dukkan, donem, ek) => {
           const u = new URL(`${url.origin}/api/reports/${tur}`);
@@ -2764,7 +2816,7 @@ async function handle(req: Request): Promise<Response> {
   }
   // Üyenin kendi iki adımlı girişi (Hesabım, api/_iki-adim.ts): yalnız üye oturumuyla; örnek görünümde durum örnek, işlem yok
   if (path === 'uzaktan/iki-adim' || path.startsWith('uzaktan/iki-adim/')) {
-    const demo = !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions));
+    const demo = !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(hamSurumler));
     if (!demo && secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
     return ikiAdim(req, path, {
       redis,
@@ -2773,7 +2825,7 @@ async function handle(req: Request): Promise<Response> {
       demo,
       anahtarlar: jetonAnahtarlari(),
       uye: (email) => member(email, true),
-      uyeYaz: async (email, kayit) => (await redis('SET', memberKey(email), JSON.stringify(kayit), 'XX')) === 'OK',
+      uyeYaz: uyeKendiYazar,
       parolaTutar: passwordMatches,
       ip: (req.headers.get('x-forwarded-for') ?? 'yok').split(',')[0]!.trim(),
       sifirlamaAcik: (email) => sifirlanacaklar(env(SIFIRLA_ENV)).includes(email),
@@ -2782,7 +2834,7 @@ async function handle(req: Request): Promise<Response> {
   }
   // Gerçek oturumun jetonu (kafe anahtarıyla imzalı) demoya düşmez: kafe bağlıyken verilmiştir, kapı Redis'e sormaz
   const realToken = secret().length >= 32 && jetonTutar(auth);
-  if (path !== 'uzaktan/push' && !memberRequest && !realToken && demoAllowed() && !(await realData(versions))) {
+  if (path !== 'uzaktan/push' && !memberRequest && !realToken && demoAllowed() && !(await realData(hamSurumler))) {
     if (path === 'health') return json({ ok: true, remote: true, demo: true, time: Date.now(), ...oncekiDurumu(secret()) });
     if (path === 'uzaktan/giris' && req.method === 'POST') return json({ token: issueToken(demoKey()), me: ME, demo: true });
     if (!tokenValid(demoKey(), auth)) return fail(401, 'Oturum kapalı. Yeniden girin', 'unauthorized');
@@ -2843,6 +2895,7 @@ async function handle(req: Request): Promise<Response> {
       const personal = davetGecerli(await redis('GET', davetKey(email)), Date.now());
       const given = davetOzeti(login.davet);
       let rol: Member['rol'] = undefined;
+      let kapsam: Kapsam = null;
       if (members.includes(email)) {
         // Ortamdaki sahip: ortak davet kodu (ASILPOS_UYE_DAVET)
         const invite = normalizeInvite(inviteCode());
@@ -2857,9 +2910,11 @@ async function handle(req: Request): Promise<Response> {
           return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed');
         }
         rol = personal.rol;
+        // Davette seçilen şubeler üyelik kaydına geçer (bozuksa hiçbir dükkân)
+        kapsam = kapsamOku(personal);
       }
       if (password.length < 10 || password.length > 200) return fail(400, 'Parola en az 10 karakter olmalı', 'weak_password');
-      const record: Member = { h: hashPassword(password), at: Date.now(), ...(rol ? { rol } : {}) };
+      const record: Member = { h: hashPassword(password), at: Date.now(), ...(rol ? { rol } : {}), ...(kapsam ? { subeler: [...kapsam] } : {}) };
       if ((await redis('SET', memberKey(email), JSON.stringify(record), 'NX')) !== 'OK') return fail(409, 'Bu üyelik zaten açılmış; e-posta ve parolanızla girin', 'member_exists');
       memberCache.delete(email);
       // Kişisel davet bir kez kullanılır (deneme sayacıyla aynı komutta silinir)
@@ -2878,7 +2933,7 @@ async function handle(req: Request): Promise<Response> {
       if (ikinci.tur === 'red') return fail(ikinci.status, ikinci.error, ikinci.code);
       if (ikinci.yeni) {
         // Sıfırlandı (ortamdaki tek seferlik değer) ya da önceki anahtarla açıldı: şimdiki anahtarla yeniden yazılır
-        await redis('SET', memberKey(email), JSON.stringify(ikinci.yeni), 'XX');
+        await uyeKendiYazar(email, ikinci.yeni);
         memberCache.delete(email);
       }
     }
@@ -2889,7 +2944,7 @@ async function handle(req: Request): Promise<Response> {
     // Sahip ya da panele eklenen üye (rolü kayıtta); kaldırılanın kaydı silinir, oturumu burada düşer
     if (!(await session())) return fail(401, 'Oturum kapalı. E-posta ve parolanızla yeniden girin', 'unauthorized');
     if (req.method !== 'GET') return fail(403, 'Uzaktan görünüm salt okunur: işlemler kafedeki kasadan yapılır', 'remote_readonly');
-    return viewer(req, path, url, versions);
+    return viewer(req, path, url, versions, await kapsamOf());
   }
 
   // Parolasız görünüm (varsayılan): giriş parola sormadan salt okunur oturum açar
