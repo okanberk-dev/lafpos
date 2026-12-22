@@ -1,3 +1,5 @@
+import type { Dil } from '@shared/dil';
+
 /**
  * "·" ayraçlı meta satırı ("3 ürün · 12 dk · Garson"): boş, null ya da false parça düşer, "—" dolgusu yazılmaz.
  * `max` verilirse en çok o kadar parça (önce gelenler kalır).
@@ -44,12 +46,18 @@ export function surumEtiketi(surum: string | null | undefined, commit?: string |
 }
 
 const buildFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const buildFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /**
  * Kurulu derleme: sürüm adı ("0.2.0") derlemeler arasında değişmez, hangi derlemenin kurulu olduğunu derleme numarası
  * söyler (commit'in unix zamanı, kasa nabızda gönderir: scripts/kasa/windows/kurulum/kanal.mjs). Tarihiyle yazılır:
- * "Sürüm 0.2.0 · 21 Kas 19:42 derlemesi"; numara bilinmiyorsa (çok eski kasa) yalnız sürüm
+ * "Sürüm 0.2.0 · 21 Kas 19:42 derlemesi"; numara bilinmiyorsa (çok eski kasa) yalnız sürüm. İngilizcede "Version 0.2.0 ·
+ * built 21 Nov, 19:42"
  */
-export function buildLabel(surum: string | null, build: number | null): string {
+export function buildLabel(surum: string | null, build: number | null, dil: Dil = 'tr'): string {
+  if (dil === 'en') {
+    const built = build != null && build > 1_500_000_000 && build < 4_000_000_000 ? `built ${buildFmtEn.format(new Date(build * 1000))}` : build != null ? `build ${build}` : null;
+    return surum ? `Version ${surum}${built ? ` · ${built}` : ''}` : (built ?? 'Version not known');
+  }
   const built = build != null && build > 1_500_000_000 && build < 4_000_000_000 ? `${buildFmt.format(new Date(build * 1000))} derlemesi` : build != null ? `derleme ${build}` : null;
   if (!surum) return built ?? 'Sürüm bilinmiyor';
   return built ? `Sürüm ${surum} · ${built}` : `Sürüm ${surum}`;

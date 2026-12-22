@@ -1,12 +1,12 @@
 import { Lock, MonitorCog } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { GecmisDurumu, KomutIstegi, KomutTuru, KontrolDurumu, KontrolGecmisi, KontrolPaneli } from '@shared/kontrol';
-import { type Role, ROLE_LABELS } from '@shared/permissions';
+import type { Role } from '@shared/permissions';
 import { Button } from '@/components/ui/Button';
 import { Badge, EmptyState, FLOAT_CARD, Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/dil';
-import { type BekleyenIs, GECMIS_ETIKET, GECMIS_TON, type Hedef } from './yardimci';
+import { type BekleyenIs, GECMIS_TON, type Hedef } from './yardimci';
 
 /** Sekmelerin ortak verisi (KontrolPage hazırlar) */
 export interface SekmeProps {
@@ -22,7 +22,7 @@ export interface SekmeProps {
   /** Kasada uygulanmış, menü özetine henüz yansımamış Tükendi / Satışa aç */
   uygulanan: Map<string, Hedef>;
   /**
-   * Komutu kuyruğa koyar; hata fırlatır (ileti Türkçe, sunucudan ya da doğrulamadan). `sessiz`: "Sıraya alındı"
+   * Komutu kuyruğa koyar; hata fırlatır (ileti sunucudan ya da doğrulamadan; ekran `errorMessage` ile kendi dilinde yazar). `sessiz`: "Sıraya alındı"
    * duyurulmaz (çağıran kendi iletisini verir: geri almanın ters isteği)
    */
   gonder: (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => Promise<KontrolGecmisi>;
@@ -54,19 +54,21 @@ export function BekliyorRozeti({ isler }: { isler?: BekleyenIs[] }) {
 }
 
 export function GecmisRozeti({ durum }: { durum: GecmisDurumu }) {
+  const t = useT();
   return (
     <Badge tone={GECMIS_TON[durum]} dot={durum === 'bekliyor'}>
-      {GECMIS_ETIKET[durum]}
+      {t(`hesap.gecmis.durum.${durum}`)}
     </Badge>
   );
 }
 
 /** Rol rozeti sakin ve renksiz (rol bir durum değil); patron kilitle ayrılır (Yönetim › Personel gibi) */
 export function RolRozeti({ rol }: { rol: Role }) {
+  const t = useT();
   return (
     <Badge>
       {rol === 'patron' && <Lock aria-hidden="true" className="size-3" />}
-      {ROLE_LABELS[rol]}
+      {t(`rol.${rol}`)}
     </Badge>
   );
 }

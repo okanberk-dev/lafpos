@@ -7,13 +7,14 @@ import { confirmDialog } from '@/components/ui/Confirm';
 import { Card } from '@/components/ui/misc';
 import { errorMessage, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { SabitDil } from '@/lib/dil';
+import { HesapDilinde, parcala, useHesapDili, useHesapT } from '@/lib/dil';
 import { useTick } from '@/lib/hooks';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { SurumEtiketi } from '@/components/ui/SurumEtiketi';
 import { Terim } from '@/components/ui/Terim';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT } from './ortak';
-import { donusKasaAdi, iptalNedeni, kalmaDestekli, kasaCevrimici } from './yardimci';
+import { donusKasaAdi, genelNeden, iptalNedeni, islemNedeni, kalmaDestekli, kasaCevrimici } from './yardimci';
 
 export interface SurumBolumuProps {
   panel: KontrolPaneli;
@@ -37,16 +38,22 @@ export interface SurumBolumuProps {
  * `surum.donus`) ya da "Bu sürümde kalsın" (kurulu ya da yeni sürüm; `surum.sabit`, kasa biliyorsa). AsilPOS Uzaktan ›
  * Yönetim › Kasa sekmesi ve Merkez'in dükkân penceresi bu tek bileşeni kullanır. Denetimler (gün kapalı, veritabanı uyumu,
  * menünün kaynağı, sabitleme) bulutta kasanın son nabzıyla, kasada yeniden; dönüş öncesi yedek kasada. Yalnız sahip
- * (bulut ve kasa da reddeder); kasa çevrimdışıyken istenmez
+ * (bulut ve kasa da reddeder); kasa çevrimdışıyken istenmez. Hesabın işi (S-08): seçili şubenin değil hesabın dilinde,
+ * seçilmediyse Türkçe
  */
-export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }: SurumBolumuProps) {
+export function SurumBolumu({ panel, neden: nedenTr, genel: genelTr = null, gonder, dukkan, kap }: SurumBolumuProps) {
+  const t = useHesapT();
+  const dil = useHesapDili();
   const qc = useQueryClient();
   const [bekle, setBekle] = useState(false);
   // Kasanın çevrimiçi olup olmadığı zamanla değişir: düğmeler yoklama gelmeden de kapanır
   const now = useTick(30_000);
   const surum = panel.surum;
   if (!surum) return null;
-  const cevrimdisi = kasaCevrimici(panel.kasa?.sonGorulme, now) ? null : 'Kasa şu an çevrimdışı: sürüm seçimi yalnız kasa bağlıyken yapılır';
+  // Çağıran nedeni Türkçe verir (kapalı mı, neden kapalı); ekrana hesabın dilinde yazılır
+  const neden = (tur: KomutTuru) => (nedenTr(tur) == null ? null : islemNedeni(panel, tur, [], t));
+  const genel = genelTr == null ? null : genelNeden(panel, t);
+  const cevrimdisi = kasaCevrimici(panel.kasa?.sonGorulme, now) ? null : t('hesap.surum.cevrimdisi');
   const donusNedeni = neden('surum.donus') ?? cevrimdisi;
   const kalVar = kalmaDestekli(panel);
   const kalNedeni = kalVar ? (neden('surum.sabit') ?? cevrimdisi) : null;
@@ -54,8 +61,8 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
   // Son sürüm isteği son 24 saatte reddedildiyse nedeni burada da (Merkez penceresinde Geçmiş sekmesi yok)
   const sonRet = bekleyenIs ? null : (panel.gecmis.find((g) => g.tur === 'surum.donus' || g.tur === 'surum.sabit') ?? null);
   const ret = sonRet?.durum === 'reddedildi' && now - (sonRet.bitti ?? sonRet.at) < 24 * 3_600_000 ? sonRet : null;
-  const kapali = donusNedeni ?? (bekleyenIs ? 'Bir sürüm isteği bekliyor' : null);
-  const kasaAdi = () => donusKasaAdi(dukkan, panel.kasa?.surum, !!panel.kasa);
+  const kapali = donusNedeni ?? (bekleyenIs ? t('hesap.surum.istekBekliyor') : null);
+  const kasaAdi = () => donusKasaAdi(dukkan, panel.kasa?.surum, !!panel.kasa, t);
   const son = surum.surumler[0] ?? null;
   const pay = kap === 'kart' ? 'px-5' : '';
 
@@ -64,38 +71,38 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
     try {
       await gonder(istek);
     } catch (e) {
-      toast.err(errorMessage(e, 'tr'));
+      toast.err(sunucuMetni(dil, errorMessage(e, dil)));
     } finally {
       setBekle(false);
     }
   };
   const sureDon = async (s: SurumSecenegi) => {
     // Onay penceresi şubeyi adıyla söyler (Tuzla ve Marina aynı panelde: yanlış şube geri dönmesin)
-    const nedenMetni = await donusOnayi(s, kasaAdi(), 'tr');
+    const nedenMetni = await donusOnayi(s, kasaAdi(), dil);
     if (!nedenMetni) return;
     await gonderBekle({ tur: 'surum.donus', veri: { build: s.build, surum: s.surum, neden: nedenMetni } });
   };
   const surumdeKal = async (s: SurumSecenegi) => {
-    if (!(await kalmaOnayi(s, kasaAdi(), 'tr'))) return;
+    if (!(await kalmaOnayi(s, kasaAdi(), dil))) return;
     await gonderBekle({ tur: 'surum.sabit', veri: { build: s.build, surum: s.surum, neden: '' } });
   };
   const sabitiKaldir = async () => {
     if (!panel.kurulum) return;
     const ok = await confirmDialog({
-      title: 'Sürüm sabitlemesi kaldırılsın mı',
-      body: 'Kasa olağan güncellemeye döner: yeni sürüm gün kapalıyken kurulur (Merkez’de “Ben gönderince” seçiliyse siz gönderince)',
-      confirmLabel: 'Sabitlemeyi kaldır',
+      title: t('hesap.surum.kaldirSoru'),
+      body: t('hesap.surum.kaldirMetin'),
+      confirmLabel: t('hesap.surum.kaldir'),
       tone: 'primary',
-      dil: 'tr',
+      dil,
     });
     if (!ok) return;
     setBekle(true);
     try {
       await post('/merkez/sabit-kaldir', { id: panel.kurulum });
-      toast.info('Sabitleme kaldırıldı; kasa bir sonraki bağlantısında alır');
+      toast.info(t('hesap.surum.kaldirildi'));
       void qc.invalidateQueries();
     } catch (e) {
-      toast.err(errorMessage(e, 'tr'));
+      toast.err(sunucuMetni(dil, errorMessage(e, dil)));
     } finally {
       setBekle(false);
     }
@@ -104,17 +111,17 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
   const govde = (
     <>
       <dl className={cn('grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 border-b border-[var(--admin-divider)] pb-3 text-[13px] leading-5', pay, kap === 'kart' && 'pt-1')}>
-        <dt className="text-muted">Kasada şu an</dt>
-        <dd className="min-w-0 font-medium text-ink">{panel.kasa ? <SurumEtiketi surum={panel.kasa.surum} build={panel.kasa.build} /> : 'Kasa henüz bağlanmadı'}</dd>
-        <dt className="text-muted">Son sürüm</dt>
-        <dd className="min-w-0 font-medium text-ink">{son ? `${son.surum}${son.kurulu ? ' (kurulu)' : ''}` : 'Bilinmiyor'}</dd>
+        <dt className="text-muted">{t('hesap.surum.suAn')}</dt>
+        <dd className="min-w-0 font-medium text-ink">{panel.kasa ? <SurumEtiketi surum={panel.kasa.surum} build={panel.kasa.build} dil={dil} /> : t('hesap.surum.baglanmadi')}</dd>
+        <dt className="text-muted">{t('hesap.surum.son')}</dt>
+        <dd className="min-w-0 font-medium text-ink">{son ? (son.kurulu ? t('hesap.surum.sonKurulu', { surum: son.surum }) : son.surum) : t('hesap.surum.bilinmiyor')}</dd>
       </dl>
       {surum.sabit && (
         <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--admin-divider)] py-3', pay)}>
-          <p className={cn('min-w-0 flex-[1_1_14rem]', NOT)}>{sabitAciklamasi(surum.sabit, surum.donuldu, panel.kasa?.build ?? null, 'tr')}</p>
+          <p className={cn('min-w-0 flex-[1_1_14rem]', NOT)}>{sabitAciklamasi(surum.sabit, surum.donuldu, panel.kasa?.build ?? null, dil)}</p>
           {panel.ben.rol === 'sahip' && !panel.demo && (
             <Button size="sm" variant="secondary" loading={bekle} onClick={() => void sabitiKaldir()}>
-              Sabitlemeyi kaldır
+              {t('hesap.surum.kaldir')}
             </Button>
           )}
         </div>
@@ -122,12 +129,12 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
       {donusNedeni && donusNedeni !== genel && <p className={cn('border-b border-[var(--admin-divider)] py-2.5', pay, NEDEN)}>{donusNedeni}</p>}
       {bekleyenIs && (
         <div className={cn('border-b border-[var(--admin-divider)] py-2.5', pay)}>
-          <p className={NEDEN}>Bekliyor: {bekleyenIs.ozet}</p>
+          <p className={NEDEN}>{t('hesap.surum.bekliyor', { ozet: bekleyenIs.ozet })}</p>
         </div>
       )}
       {ret && (
         <p className={cn('border-b border-[var(--admin-divider)] py-2.5', pay, NEDEN, 'text-[var(--admin-danger)]')}>
-          Reddedildi: {ret.ozet}
+          {t('hesap.surum.reddedildi', { ozet: ret.ozet })}
           {ret.mesaj ? `. ${ret.mesaj}` : ''}
         </p>
       )}
@@ -138,38 +145,39 @@ export function SurumBolumu({ panel, neden, genel = null, gonder, dukkan, kap }:
           <SurumSecimi
             surumler={surum.surumler}
             onDon={(s) => void sureDon(s)}
-            kapali={kapali ?? (bekle ? 'Gönderiliyor' : null)}
+            kapali={kapali ?? (bekle ? t('hesap.surum.gonderiliyor') : null)}
             onKal={kalVar ? (s) => void surumdeKal(s) : undefined}
-            kalKapali={kalNedeni ?? (bekleyenIs ? 'Bir sürüm isteği bekliyor' : bekle ? 'Gönderiliyor' : null)}
+            kalKapali={kalNedeni ?? (bekleyenIs ? t('hesap.surum.istekBekliyor') : bekle ? t('hesap.surum.gonderiliyor') : null)}
             sabitBuild={surum.sabit?.build ?? null}
           />
         )}
       </div>
       <p className={cn('border-t border-[var(--admin-divider)] py-3', pay, NOT)}>
-        Önceki sürüme dönüş yalnız gün kapalıyken yapılır; kasa veritabanı ve menü kaynağı uyumunu yeniden denetler, önce yedek alır ve dönülen sürümü <Terim ad="sürüm sabitleme">sabitler</Terim>.
-        {kalVar ? ' Seçilen daha yeni sürüme kasa gün kapalıyken geçer (“Şimdi güncelle” de gün açıkken kurmaz) ve orada kalır.' : ''} Yalnız panelin sahibi
+        {/* Terimin balonu Türkçe sözlükten: başka dilde düz metin */}
+        {parcala(t('hesap.surum.not'), { sabitler: dil === 'tr' ? <Terim ad="sürüm sabitleme">{t('hesap.surum.sabitler')}</Terim> : t('hesap.surum.sabitler') })}
+        {kalVar ? t('hesap.surum.kalNot') : ''}
+        {t('hesap.surum.yalnizSahip')}
       </p>
     </>
   );
 
-  // Sürüm seçimi hesabın işi (S-08): seçili mağaza şubesi İngilizceyken de Türkçe (ortak liste ve pencereleri dahil)
   if (kap === 'kart') {
     return (
-      <SabitDil dil="tr">
-        <Card title="Sürüm" subtitle={panel.kasa?.surum ? `Kasada ${panel.kasa.surum}` : 'Kasanın sürümü bilinmiyor'}>
+      <HesapDilinde>
+        <Card title={t('hesap.surum.baslik')} subtitle={panel.kasa?.surum ? t('hesap.surum.kasada', { surum: panel.kasa.surum }) : t('hesap.surum.bilinmiyorAlt')}>
           {govde}
         </Card>
-      </SabitDil>
+      </HesapDilinde>
     );
   }
   return (
-    <SabitDil dil="tr">
+    <HesapDilinde>
       <section aria-labelledby="merkez-surum-baslik" className="grid border-t border-[var(--admin-divider)] pt-4">
         <h3 id="merkez-surum-baslik" className="mb-3 text-base font-semibold text-ink">
-          Sürüm
+          {t('hesap.surum.baslik')}
         </h3>
         {govde}
       </section>
-    </SabitDil>
+    </HesapDilinde>
   );
 }

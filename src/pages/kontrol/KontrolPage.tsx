@@ -11,7 +11,7 @@ import { Stage } from '@/components/ui/Stage';
 import { ApiError } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { SabitDil, useT } from '@/lib/dil';
+import { HesapDilinde, SabitDil, useHesapT, useT } from '@/lib/dil';
 import { DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, komutIptal, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
@@ -31,11 +31,11 @@ import { NOT, type SekmeProps } from './ortak';
 import { RollerSekmesi } from './RollerSekmesi';
 import {
   bekleyenHaritasi,
-  duyuruCevirisi,
   gecerliDurum,
   genelNeden,
   gorulmeMetni,
   hedefBulucu,
+  hesapDuyurulari,
   hizliKomutVar,
   TR,
   islemNedeni,
@@ -46,7 +46,6 @@ import {
   sekmeSec,
   secenekGruplari,
   siraMetni,
-  sonucDuyurusu,
   urunSatirlari,
   uygulananHaritasi,
 } from './yardimci';
@@ -86,6 +85,8 @@ export default function KontrolPage() {
   const p = q.data;
   const rol = p?.ben.rol;
   const t = useT();
+  const hesapT = useHesapT();
+  const { duyuruCevirisi, sonucDuyurusu } = useMemo(() => hesapDuyurulari(hesapT), [hesapT]);
   // Hesabım (iki adımlı giriş) yalnız üye girişinde: parolalı girişin hesabı yok. Panel gelmeden açık sayılır (adresteki
   // ?sekme=hesap yüklenirken Ekip'e düşmesin)
   const uye = !p || p.demo || p.ben.eposta != null;
@@ -161,7 +162,7 @@ export default function KontrolPage() {
       const g = gecmis?.find((x) => x.id === id);
       if (!g) continue;
       sonucuBeklenen.current.delete(id);
-      // Hesap sekmelerinin ve Sürüm kartının işlemi Türkçe duyurulur (ekranı gibi; sonucDuyurusu)
+      // Hesap sekmelerinin ve Sürüm kartının işlemi hesabın dilinde duyurulur (ekranı gibi; sonucDuyurusu)
       const sonuc = sonucDuyurusu(g, t);
       if (!sonuc) continue;
       if (sonuc.ton === 'err') retler.push(id);
@@ -183,8 +184,8 @@ export default function KontrolPage() {
   const hizli = hizliKomutVar(durum);
   // Geçmiş'in "Önceki fiyata dön"ü (K1): Menü sekmesine geçilir, fiyat penceresi önceki fiyatla açılır
   const [dolgu, setDolgu] = useState<KontrolFiyatIzi | null>(null);
-  // Duyurular ekranın dilinde; hesap sekmeleri (Ekip, Roller) ve asistan Türkçe duyurur (`gonderTr`), Kasa sekmesindeki
-  // Türkçe Sürüm kartının işlemi de (türüne göre, duyuruCevirisi)
+  // Duyurular ekranın dilinde; hesap sekmeleri (Ekip, Roller) ve Kasa sekmesindeki Sürüm kartı hesabın dilinde (türüne
+  // göre, duyuruCevirisi), asistan Türkçe (`gonderTr`)
   const gonderIle = useCallback(
     (ekranT: typeof t) => async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
       const tt = duyuruCevirisi(istek.tur, ekranT);
@@ -211,9 +212,10 @@ export default function KontrolPage() {
       }
       return r.komut;
     },
-    [qc, panelKasa?.sonGorulme, hedef, hizli, durum?.vergi],
+    [qc, panelKasa?.sonGorulme, hedef, hizli, durum?.vergi, duyuruCevirisi],
   );
   const gonder = useMemo(() => gonderIle(t), [gonderIle, t]);
+  const gonderHesap = useMemo(() => gonderIle(hesapT), [gonderIle, hesapT]);
   const gonderTr = useMemo(() => gonderIle(TR), [gonderIle]);
 
   // Bekleyen işlemi satırın kendi düğmesiyle geri almak (son niyet, yardimci.ts sonNiyet): Geçmiş'teki İptal'in ucu.
@@ -239,13 +241,14 @@ export default function KontrolPage() {
     [qc, hedef],
   );
 
-  // Mağaza şubesinin sekmeleri (Menü, Kasa) ekranın dilinde; hesap sekmeleri (Ekip, Roller, Erişim, Geçmiş, Hesabım) ve
-  // asistan bilerek Türkçe (S-08): nedenleri, duyuruları ve ortak bileşenleri (`SabitDil`) Türkçe
+  // Mağaza şubesinin sekmeleri (Menü, Kasa) ekranın dilinde; hesap sekmeleri (Ekip, Roller, Erişim, Geçmiş, Hesabım)
+  // hesabın dilinde, seçilmediyse Türkçe (S-08; `HesapDilinde`): nedenleri, duyuruları ve ortak bileşenleriyle. Asistan
+  // henüz çevrilmedi: Türkçe
   const genel = p ? genelNeden(p, t) : null;
   const neden = useCallback((tur: KomutTuru, hedefRoller?: (Role | undefined)[]) => (p ? islemNedeni(p, tur, hedefRoller, t) : t('kontrol.yukleniyor')), [p, t]);
-  const nedenTr = useCallback((tur: KomutTuru, hedefRoller?: (Role | undefined)[]) => (p ? islemNedeni(p, tur, hedefRoller) : TR('kontrol.yukleniyor')), [p]);
+  const nedenHesap = useCallback((tur: KomutTuru, hedefRoller?: (Role | undefined)[]) => (p ? islemNedeni(p, tur, hedefRoller, hesapT) : hesapT('kontrol.yukleniyor')), [p, hesapT]);
   const ortak: SekmeProps | null = p ? { panel: p, durum, genel, neden, bekleyen, uygulanan, gonder, geriAl, dukkan } : null;
-  const ortakTr: SekmeProps | null = p ? { panel: p, durum, genel: genelNeden(p), neden: nedenTr, bekleyen, uygulanan, gonder: gonderTr, geriAl, dukkan } : null;
+  const ortakHesap: SekmeProps | null = p ? { panel: p, durum, genel: genelNeden(p, hesapT), neden: nedenHesap, bekleyen, uygulanan, gonder: gonderHesap, geriAl, dukkan } : null;
 
   // Ekranın sekmeleri: tablette ve bilgisayarda üst çubuğun ortasında, telefonda başlığın altında yatay kayan şerit;
   // seçili sekme şeritte görünür kalır (?sekme=gecmis ile açılınca da), gizli içeriğin kenarı solar (useRail)
@@ -256,7 +259,7 @@ export default function KontrolPage() {
         // başlığına göre konumlanıp sayfayı yana taşırırdı
         <button key={s} id={`kontrol-sekme-${s}`} type="button" role="tab" aria-selected={sekme === s} aria-controls="kontrol-paneli" onClick={() => void sec(s)} className="lp-menu-item relative">
           {SEKME_IKON[s]}
-          <span className="min-w-0 flex-1 truncate">{sekmeEtiketi(s, t)}</span>
+          <span className="min-w-0 flex-1 truncate">{sekmeEtiketi(s, t, hesapT)}</span>
           {s === 'gecmis' && sekme !== 'gecmis' && yeniRet.length > 0 && (
             <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[var(--admin-danger-soft)] px-1.5 text-[11px] font-semibold tabular-nums text-[var(--admin-danger-ink)]">
               {yeniRet.length}
@@ -284,7 +287,7 @@ export default function KontrolPage() {
             <Skeleton className="h-28 rounded-[var(--r-card)]" />
             <Skeleton className="h-64 rounded-[var(--r-card)]" />
           </div>
-        ) : !p || !ortak || !ortakTr ? (
+        ) : !p || !ortak || !ortakHesap ? (
           q.error instanceof ApiError && q.error.code === 'remote_admin' ? (
             // Parolasız görünüm: gerçek giriş yok, yeniden denemek bir şey değiştirmez
             <EmptyState className={FLOAT_CARD} icon={<KeyRound />} title={t('kontrol.parolasiz.baslik')}>
@@ -355,10 +358,10 @@ export default function KontrolPage() {
             <div role="tabpanel" id="kontrol-paneli" aria-labelledby={`kontrol-sekme-${sekme}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[var(--grid-gap)]">
               {sekme === 'menu' && <MenuSekmesi {...ortak} dolgu={dolgu} dolguBitti={() => setDolgu(null)} />}
               {sekme === 'kasa' && <KasaSekmesi {...ortak} />}
-              {/* Hesabın sekmeleri seçili şubeden bağımsız Türkçe (S-08) */}
-              <SabitDil dil="tr">
-                {sekme === 'ekip' && <EkipSekmesi {...ortakTr} />}
-                {sekme === 'roller' && <RollerSekmesi {...ortakTr} />}
+              {/* Hesabın sekmeleri seçili şubeden bağımsız, hesabın dilinde (S-08) */}
+              <HesapDilinde>
+                {sekme === 'ekip' && <EkipSekmesi {...ortakHesap} />}
+                {sekme === 'roller' && <RollerSekmesi {...ortakHesap} />}
                 {sekme === 'erisim' && <ErisimSekmesi panel={p} />}
                 {sekme === 'hesap' && <HesapSekmesi panel={p} />}
                 {sekme === 'gecmis' && (
@@ -370,7 +373,7 @@ export default function KontrolPage() {
                     }}
                   />
                 )}
-              </SabitDil>
+              </HesapDilinde>
             </div>
             {/* Kasa Asistanı (KEL-2): yazılı sohbet ve taslaklar; yalnız bulutta kuruluyken (anahtarsız hiç görünmez), örnek
                 görünümde yok (oturum ucu da reddeder) */}

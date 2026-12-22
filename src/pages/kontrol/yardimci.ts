@@ -55,10 +55,11 @@ export const TR: Ceviri = (anahtar, degerler) => cevir('tr', anahtar, degerler);
 
 export const SEKMELER = ['ekip', 'roller', 'menu', 'kasa', 'erisim', 'gecmis', 'hesap'] as const;
 export type Sekme = (typeof SEKMELER)[number];
-export const SEKME_ETIKET: Record<Exclude<Sekme, 'hesap'>, string> = { ekip: 'Ekip', roller: 'Roller', menu: 'Menü', kasa: 'Kasa', erisim: 'Erişim', gecmis: 'Geçmiş' };
-/** Sekmenin adı; yeni sekmenin adı sözlükten (shared/dil) */
-// Hesabın sekmeleri (Ekip, Roller, Erişim, Geçmiş, Hesabım) Türkçe; mağaza şubesinin sekmeleri (Menü, Kasa) ekranın dilinde
-export const sekmeEtiketi = (s: Sekme, t: Ceviri = TR) => (s === 'menu' ? t('kontrol.sekme.menu') : s === 'kasa' ? t('kontrol.sekme.kasa') : s === 'hesap' ? TR('hesap.sekme') : SEKME_ETIKET[s]);
+/**
+ * Sekmenin adı: mağaza şubesinin sekmeleri (Menü, Kasa) ekranın dilinde (`t`), hesabın sekmeleri (Ekip, Roller, Erişim,
+ * Geçmiş, Hesabım) hesabın dilinde (`hesapT`; dil seçmemiş üyede Türkçe)
+ */
+export const sekmeEtiketi = (s: Sekme, t: Ceviri = TR, hesapT: Ceviri = TR) => (s === 'menu' ? t('kontrol.sekme.menu') : s === 'kasa' ? t('kontrol.sekme.kasa') : s === 'hesap' ? hesapT('hesap.sekme') : hesapT(`hesap.sekme.${s}`));
 
 /**
  * Rolün gördüğü sekmeler: Erişim (internetteki panele kim girer) yalnız sahipte; Hesabım (kişinin kendi iki adımlı girişi)
@@ -88,20 +89,20 @@ export const PIN_RE = /^\d{4,6}$/;
 export const pinGirdisi = (v: string) => v.replace(/\D/g, '').slice(0, 6);
 
 /** PIN ve tekrarının iletileri (alanın altında); ikisi de null ise gönderilir */
-export function pinHatasi(pin: string, tekrar: string): { pin: string | null; tekrar: string | null } {
-  if (!pin) return { pin: 'PIN gerekli (4–6 rakam)', tekrar: null };
-  if (!PIN_RE.test(pin)) return { pin: 'PIN 4–6 rakam olmalı', tekrar: null };
-  if (!tekrar) return { pin: null, tekrar: 'PIN’i bir kez daha yazın' };
-  if (tekrar !== pin) return { pin: null, tekrar: 'İki PIN aynı değil' };
+export function pinHatasi(pin: string, tekrar: string, t: Ceviri = TR): { pin: string | null; tekrar: string | null } {
+  if (!pin) return { pin: t('hesap.pin.gerekli'), tekrar: null };
+  if (!PIN_RE.test(pin)) return { pin: t('hesap.pin.hane'), tekrar: null };
+  if (!tekrar) return { pin: null, tekrar: t('hesap.pin.birDaha') };
+  if (tekrar !== pin) return { pin: null, tekrar: t('hesap.pin.farkli') };
   return { pin: null, tekrar: null };
 }
 
 /** Personelin adı (kasanın kuralı: 1-40 karakter, boşluklar teke iner) */
 export const temizAd = (v: string) => v.trim().replace(/\s+/g, ' ');
-export function adHatasi(v: string): string | null {
+export function adHatasi(v: string, t: Ceviri = TR): string | null {
   const ad = temizAd(v);
-  if (!ad) return 'Ad gerekli';
-  return ad.length > 40 ? 'Ad en çok 40 karakter' : null;
+  if (!ad) return t('personel.adGerekli');
+  return ad.length > 40 ? t('hesap.ad.uzun') : null;
 }
 
 // ─── Rol kapısı ──────────────────────────────────────────────────────────────
@@ -725,14 +726,13 @@ export function secenekGruplari(boot: Pick<BootstrapDTO, 'products' | 'optionGro
 
 // ─── Geçmiş ve kasa ──────────────────────────────────────────────────────────
 
-export const GECMIS_ETIKET: Record<GecmisDurumu, string> = { bekliyor: 'Bekliyor', uygulandi: 'Uygulandı', reddedildi: 'Reddedildi', iptal: 'İptal' };
 export const GECMIS_TON: Record<GecmisDurumu, 'info' | 'success' | 'danger' | 'neutral'> = { bekliyor: 'info', uygulandi: 'success', reddedildi: 'danger', iptal: 'neutral' };
 
 /** İşlemi isteyen: kendisi "Siz", parolalı giriş "Parolalı giriş", üye e-postasıyla */
-export function kimEtiketi(kim: string, ben: string | null): string {
-  if (kim === 'parola') return ben == null ? 'Siz' : 'Parolalı giriş';
+export function kimEtiketi(kim: string, ben: string | null, t: Ceviri = TR): string {
+  if (kim === 'parola') return ben == null ? t('hesap.gecmis.siz') : t('hesap.gecmis.parolali');
   // E-posta Türkçe kurala göre küçültülmez (I → ı olurdu)
-  if (ben && kim.toLowerCase() === ben.toLowerCase()) return 'Siz';
+  if (ben && kim.toLowerCase() === ben.toLowerCase()) return t('hesap.gecmis.siz');
   return kim;
 }
 
@@ -928,21 +928,21 @@ export function siraMetni(tur: KomutTuru, cevrimici: boolean, hizli = false, t: 
 }
 
 /**
- * Bilerek Türkçe ekranların komutları (S-08): hesap sekmeleri (Ekip: personel, Roller: rol yetkileri) ve Kasa sekmesindeki
- * Sürüm kartı (KS34). Sıraya girişleri ve kasadaki sonuçları, ekranları gibi, seçili şubenin dilinden bağımsız Türkçe
- * duyurulur; öteki işlemler ekranın (şubenin) dilinde
+ * Hesap ekranlarının komutları (S-08): hesap sekmeleri (Ekip: personel, Roller: rol yetkileri) ve Kasa sekmesindeki Sürüm
+ * kartı (KS34). Sıraya girişleri ve kasadaki sonuçları, ekranları gibi, seçili şubenin dilinden bağımsız hesabın dilinde
+ * (seçilmediyse Türkçe) duyurulur; öteki işlemler ekranın dilinde
  */
 export const TURKCE_DUYURULAN: ReadonlySet<GecmisTuru> = new Set<GecmisTuru>(['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'surum.donus', 'surum.sabit']);
 
-/** İşlemin duyurusunun çevirisi: bilerek Türkçe ekranın komutu Türkçe, öteki ekranın dilinde */
-export const duyuruCevirisi = (tur: GecmisTuru, t: Ceviri): Ceviri => (TURKCE_DUYURULAN.has(tur) ? TR : t);
+/** İşlemin duyurusunun çevirisi: hesap ekranının komutu hesabın dilinde, öteki ekranın dilinde */
+export const duyuruCevirisi = (tur: GecmisTuru, t: Ceviri, hesapT: Ceviri = TR): Ceviri => (TURKCE_DUYURULAN.has(tur) ? hesapT : t);
 
 /**
  * Kuyruktan düşen işlemin kasadaki sonucu: bildirim ve ekran okuyucunun duyurusu (iptal ve sonucu bilinmeyen sessiz).
  * Komut özeti ve kasanın ret iletisi sunucunun yazdığı metindir, olduğu gibi
  */
-export function sonucDuyurusu(g: Pick<KontrolGecmisi, 'tur' | 'durum' | 'ozet' | 'mesaj'>, t: Ceviri = TR): { ton: 'ok' | 'err'; bildirim: string; duyuru: string } | null {
-  const d = duyuruCevirisi(g.tur, t);
+export function sonucDuyurusu(g: Pick<KontrolGecmisi, 'tur' | 'durum' | 'ozet' | 'mesaj'>, t: Ceviri = TR, hesapT: Ceviri = TR): { ton: 'ok' | 'err'; bildirim: string; duyuru: string } | null {
+  const d = duyuruCevirisi(g.tur, t, hesapT);
   if (g.durum === 'reddedildi') {
     const metin = `${d('kontrol.sonuc.reddedildi', { ozet: g.ozet })}${g.mesaj ? `. ${g.mesaj}` : ''}`;
     return { ton: 'err', bildirim: metin, duyuru: metin };
@@ -950,6 +950,12 @@ export function sonucDuyurusu(g: Pick<KontrolGecmisi, 'tur' | 'durum' | 'ozet' |
   if (g.durum === 'uygulandi') return { ton: 'ok', bildirim: d('kontrol.sonuc.kasadaUygulandi', { ozet: g.ozet }), duyuru: d('kontrol.sonuc.uygulandi', { ozet: g.ozet }) };
   return null;
 }
+
+/** Sayfanın duyuruları (KontrolPage): iki yardımcı, hesap ekranlarının işlemi hesabın dilinde olacak biçimde */
+export const hesapDuyurulari = (hesapT: Ceviri) => ({
+  duyuruCevirisi: (tur: GecmisTuru, t: Ceviri) => duyuruCevirisi(tur, t, hesapT),
+  sonucDuyurusu: (g: Parameters<typeof sonucDuyurusu>[0], t: Ceviri) => sonucDuyurusu(g, t, hesapT),
+});
 
 /** Son görülme: "az önce", "12 dk önce", "3 sa önce", bir günden eskisi tarih ve saat */
 export function gorulmeMetni(at: number | null | undefined, simdi: number, t: Ceviri = TR): string {
@@ -965,12 +971,12 @@ export function gorulmeMetni(at: number | null | undefined, simdi: number, t: Ce
  * Kişinin son girişi (Ekip satırı). Kasa saati saat başına yuvarlar (her girişte özet değişmesin): giriş `at` ile bir
  * saat sonrası arasındadır, dakika gösterilmez
  */
-export function sonGirisMetni(at: number | null, simdi: number): string {
-  if (at == null) return 'Hiç girmedi';
+export function sonGirisMetni(at: number | null, simdi: number, t: Ceviri = TR): string {
+  if (at == null) return t('personel.hicGirmedi');
   const sa = Math.floor(Math.max(0, simdi - at) / 3_600_000);
-  if (sa < 1) return 'Son giriş son bir saat içinde';
-  if (sa < 24) return `Son giriş yaklaşık ${sa} sa önce`;
-  return `Son giriş ${fmtDateTime(at)} sularında`;
+  if (sa < 1) return t('hesap.ekip.sonGiris.saatIci');
+  if (sa < 24) return t('hesap.ekip.sonGiris.saat', { sa });
+  return t('hesap.ekip.sonGiris.tarih', { tarih: fmtDateTime(at) });
 }
 
 /**
@@ -999,9 +1005,9 @@ export const kalmaDestekli = (p: Pick<KontrolPaneli, 'durum'>) => !!gecerliDurum
  * Önceki sürüme dönüşün onay penceresinde kasanın adı (GERİ1): şube adıyla ("Marina kasası (0.5.0)"); Tuzla ve Marina aynı
  * paneldeyken yanlış şube geri dönmesin. Şube adı yoksa "Bu şubenin kasası"
  */
-export function donusKasaAdi(dukkan: string | null | undefined, surum: string | null | undefined, kasaVar = true): string {
-  const ad = dukkan?.trim() ? `${dukkan.trim()} kasası` : 'Bu şubenin kasası';
-  return kasaVar ? `${ad} (${surum ?? 'sürüm bilinmiyor'})` : ad;
+export function donusKasaAdi(dukkan: string | null | undefined, surum: string | null | undefined, kasaVar = true, t: Ceviri = TR): string {
+  const ad = dukkan?.trim() ? t('hesap.surum.kasasi', { sube: dukkan.trim() }) : t('hesap.surum.buKasa');
+  return kasaVar ? `${ad} (${surum ?? t('hesap.surum.surumYok')})` : ad;
 }
 
 /**
