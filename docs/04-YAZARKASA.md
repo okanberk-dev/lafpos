@@ -135,7 +135,8 @@ indirimli kalemin altında indirimi, adisyondaki gibi ara toplam, indirim ve ser
 yazarkasa fiş ve Z no'su varsa, kasiyer; `StoreCopyReceipt`). Ayarlar Yönetim › Ayarlar
 ve yedek › Fiş yazıcısı kartında, her kâğıt kendi ayarıyla: "Ödeme sonrası müşteri nüshası" (`receiptInfoSlip`) ve
 "Ödeme sonrası işyeri nüshası" (`receiptStoreCopy`), ikisi de varsayılan açık (`shared/odeme-fisi.ts` ›
-`afterPaymentParts`). İkram, ödenmez ve zayi kapanışında da aynı iki kâğıt (işyeri nüshasında kapanış türü). Her ödeme
+`afterPaymentParts`); dili Türkçe olmayan mağazada işyeri nüshası bir kez kapatılır (0.87.0; docs/05-KASA-BILGISAYARI.md §3
+"KDV'siz fiş ve sağ boşluk"). İkram, ödenmez ve zayi kapanışında da aynı iki kâğıt (işyeri nüshasında kapanış türü). Her ödeme
 için tam bir kez; yalnız kasa bilgisayarının ekranında (`localhost`) ve kasa kısayolu bir fiş yazıcısı bildirdiyse
 (`integrations.receiptPrinter`); yoksa sessizce atlanır. AsilPOS'ta alınan ödemenin kâğıtlarını ödemeyi alan ekran basar.
 Her kâğıt ayrı yazdırma işi, yazıcı her birinin sonunda keser. Bütün çıktılar (nüshalar, Z, X, gün sonu kâğıdı, deneme

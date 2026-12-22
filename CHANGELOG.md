@@ -4,12 +4,34 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.85.0 (21 Aralık 2026)
+## 0.89.0 (22 Aralık 2026)
 
 - Mağaza kasası iç depoları tanıyor: Asil yönetim panelinde açılan depolar Yönetim › Stok'ta "Yer" seçimiyle ayrı ayrı
   görünür (Tümü, Mağaza, depolar). Panelde tamamlanan depo transferi stoğa kendiliğinden işlenir: adet bir yerden
   düşer, öbürüne eklenir, ürünün toplamı değişmez. Mal kabul, stok çıkışı ve sayım seçilen yere işlenir; sayım yalnız
   o yeri sayar. Satışlar her zaman Mağaza'dan düşer. Kafe kasalarında hiçbir şey değişmez.
+
+## 0.87.0 (22 Aralık 2026)
+
+- Yönetim › Ayarlar ve yedek'e iki fiş ayarı geldi: "Fişte KDV dökümü" kapatılınca müşteriye verilen satış ve iade fişinde
+  KDV satırları basılmaz (gün sonu ve raporlarda kalır). Yazıcı fişin sağ kenarını kesiyorsa
+  "Fişin sağ boşluğu"nu artırın: fiş sağdan daralır, yazı küçülmez; deneme fişi yazdırıp hemen bakabilirsiniz.
+- Fişi İngilizce olan mağazalarda bu ayarlar bir kez hazır gelir: KDV dökümü yok, ödemeden sonra yalnız müşteri nüshası
+  çıkar ve sağda 4 mm boşluk kalır; dilediğiniz gibi değiştirebilirsiniz. Kafelerin ve Türkçe mağazaların fişi aynı.
+- İngilizce iade fişinde uzun kişi adları satır başlığını bölmez, alt satıra kayar.
+- Siparişler › Kapanan'da çok uzun müşteri adı artık kartın dışına taşmaz.
+
+## 0.86.0 (22 Aralık 2026)
+
+- Müşteriler'de açık hesap tahsilatından sonra "Tahsilat alındı" bildirimi ve "Fiş yazdır" düğmesi çıkar: müşteriye
+  alınan tutarı, ödeme türünü ve kalan bakiyesini gösteren bir fiş verilebilir (fiş kendiliğinden basılmaz). Müşterinin
+  hesap hareketleri kartındaki "Yazdır" ile hareketler ve bakiye kâğıda dökülür.
+
+## 0.85.0 (22 Aralık 2026)
+
+- Müşteriler ekranında iki sekme var: Tümü ve Borcu olanlar. Borcu olanlar en çok borçludan başlayarak sıralanır;
+  üstte borçlu müşteri sayısı ve "Toplam açık hesap" yazar. Toplamı yalnız kasanın rakamlarını görme yetkisi olan kişi
+  görür; kasiyer müşterileri ve bakiyelerini bugünkü gibi görür. Arama iki sekmede de ad ya da telefonla çalışır.
 
 ## 0.84.0 (21 Aralık 2026)
 

@@ -278,17 +278,35 @@ const ESKI: [DilAnahtari, string][] = [
   ['deneme.atlananlar', 'Atlananlar'],
 ];
 const ONEKLER = ['musteriler.', 'lisans.', 'surumSecimi.', 'kasaBilgisayari.', 'deneme.'];
+/**
+ * KS34'ten sonra aynı öneklerle eklenen anahtarlar (eski metni yok): Müşteriler › Borcu olanlar ve toplam açık hesap;
+ * tahsilattan sonra fiş ve hesap hareketlerini yazdırma
+ */
+const SONRAKI: DilAnahtari[] = [
+  'musteriler.sekme',
+  'musteriler.sekme.tumu',
+  'musteriler.sekme.borclu',
+  'musteriler.toplamAcikHesap',
+  'musteriler.borclu.yok',
+  'musteriler.borclu.yokMetin',
+  'musteriler.borclu.bulunamadi',
+  'musteriler.borclu.sinir',
+  'musteriler.tahsilat.sonuc',
+  'musteriler.tahsilat.fisYazdir',
+  'musteriler.hareketler.yazdir',
+  'musteriler.hareketler.yazdirAdi',
+];
 
 describe('sözlük', () => {
   it('Türkçe değerler eski metnin aynısı; öneklerin bütün anahtarları listede', () => {
     for (const [k, v] of ESKI) expect(tr[k], k).toBe(v);
-    const liste = new Set(ESKI.map(([k]) => k));
+    const liste = new Set([...ESKI.map(([k]) => k), ...SONRAKI]);
     expect(Object.keys(tr).filter((k) => ONEKLER.some((o) => k.startsWith(o)) && !liste.has(k as DilAnahtari))).toEqual([]);
   });
 
   it('her anahtarın İngilizcesi var, Türkçe harf yok, yer tutucular aynı', () => {
     const yt = (x: string) => [...x.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-    for (const [k] of ESKI) {
+    for (const k of [...ESKI.map(([k]) => k), ...SONRAKI]) {
       expect(en[k], k).toBeTruthy();
       expect(en[k]!, k).not.toMatch(TURKCE_HARF);
       expect(yt(en[k]!), k).toEqual(yt(tr[k]));

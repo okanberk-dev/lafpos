@@ -700,8 +700,14 @@ describe('mağaza kasasında günler arası iade', () => {
     const { renderToStaticMarkup } = await import('react-dom/server');
     const PRINT = '../src/lib/print';
     const { IadeFisi, ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { IadeFisi: import('react').FC<Record<string, unknown>>; ZReceipt: import('react').FC<Record<string, unknown>> };
-    const boot = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
-    expect(boot.profil?.dil).toBe('en');
+    const sade = await h.ok<BootstrapDTO>('kasa', 'GET', '/bootstrap');
+    expect(sade.profil?.dil).toBe('en');
+    // Dili Türkçe olmayan mağazanın hazır fişinde KDV dökümü kapalı (0.87.0): iade fişinde yok, Z'de var. Dökümün dili
+    // ayar açıkken denenir
+    expect(sade.settings.receiptVat).toBe(false);
+    expect(renderToStaticMarkup(createElement(IadeFisi, { boot: sade, belge }))).not.toMatch(/VAT|KDV/);
+    expect(renderToStaticMarkup(createElement(ZReceipt, { boot: sade, date: '2026-12-12', zNo: 2, s: z2.summary, closedAt: Date.now() }))).toContain('VAT rate / net');
+    const boot: BootstrapDTO = { ...sade, settings: { ...sade.settings, receiptVat: true } };
     try {
       for (const cihaz of DILLER) {
         etkinDiliKur(cihaz);

@@ -39,6 +39,7 @@ type Settings = Record<string, unknown> & {
   receiptHeader: string;
   receiptFooter: string;
   receiptCustomerName: boolean;
+  receiptVat?: boolean;
   serviceRate: number;
   autoLockMinutes: number;
   keepAwake: boolean;
@@ -491,6 +492,7 @@ export default function SettingsAdmin() {
               label={t('ayarlar.isletme.musteriAdi')}
               hint={t('ayarlar.isletme.musteriAdiIpucu')}
             />
+            <Toggle block checked={s.receiptVat !== false} onChange={(v) => set({ receiptVat: v })} label={t('ayarlar.isletme.kdv')} hint={t('ayarlar.isletme.kdvIpucu')} />
             {/* Boy ayarları bir arada, kendi bölümünde: kasadaki boy adı ve lafmaliyet'e giden adın boy eki, her alan kendi
                 etiketiyle */}
             <Group title={t('ayarlar.boy.baslik')}>

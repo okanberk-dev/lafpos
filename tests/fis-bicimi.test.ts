@@ -145,6 +145,21 @@ describe('fişte kırılma: uzun ad alta kayar, tutar kırılmaz', () => {
     expect(paper).toMatchObject({ width: '80mm', padding: '2mm 4mm 6mm' });
     expect(rule('@page', '@media print').size).toBe('80mm auto');
   });
+
+  it('sağ güvenlik payı (ayar `receiptRightMargin`) yalnız kabın sağ dolgusu: en, sol kenar ve yazı boyu aynı; pay yokken kural eşleşmez', () => {
+    // Doğrudan basma: en dolguyla birlikte 272 px kalır (görüntü 576 nokta, sağ şerit beyaz)
+    expect(rule('.rc-raster[data-sag-pay]')).toEqual({ 'box-sizing': 'border-box', 'padding-right': 'var(--rc-sag-pay)' });
+    // Yazdırma: 80 mm sayfanın 4 mm sağ boşluğuna eklenir
+    expect(rule('.print-area[data-sag-pay]', '@media print')).toEqual({ 'padding-right': 'calc(4mm + var(--rc-sag-pay))' });
+    expect(rules.filter((r) => r.selectors.some((x) => x.includes('sag-pay')))).toHaveLength(2);
+    // A4 sayfa (masa kartları) payı almaz; iki kap niteliği yalnız pay varken yazar
+    const source = read('src/lib/print.tsx');
+    expect(source).toContain('className="print-area print-sheet hidden print:block">');
+    expect(source).toContain("return mm > 0 ? `${mm}mm` : null;");
+    expect(source.match(/sagPay\(/g)).toHaveLength(2);
+    expect(source).toMatch(/if \(pay\) \{\n\s+host\.dataset\.sagPay = '';\n\s+host\.style\.setProperty\('--rc-sag-pay', pay\);/);
+    expect(source).toContain("{...(pay ? { 'data-sag-pay': '', style: { '--rc-sag-pay': pay } as CSSProperties } : {})}");
+  });
 });
 
 /**
@@ -193,6 +208,9 @@ describe('satır genişliği: 80 mm ve 58 mm kâğıt', () => {
       // İngilizce fiş (KP-19): yedi haneli şilin
       [en['fis.toplam']!, 'KES 9,999,999'],
       [en['fis.alinan']!, 'KES 9,999,999'],
+      // Hesap hareketleri fişinin bakiyesi (tahsilat fişinin toplamı "ALINAN")
+      [tr['fis.hesap.bakiye'], `-${BIG} TL`],
+      [en['fis.hesap.bakiye']!, '-KES 9,999,999'],
       [en['fis.ciroDisi.odenmez']!, 'KES 0'],
       [en['fis.ciroDisi.zayi']!, 'KES 0'],
     ];
@@ -210,14 +228,14 @@ describe('satır genişliği: 80 mm ve 58 mm kâğıt', () => {
     const source = read('src/lib/print.tsx');
     // Satış, gün sonu, teslim ve deneme fişinin adı sözlükten (KP-19), banka gün sonununki kaynakta sabit. Yeni bir fiş
     // adı eklenirse buraya da eklensin
-    const SOZLUKTEN = ['fis.adisyon', 'fis.musteriNushasi', 'fis.isyeriNushasi', 'fis.z.baslik', 'fis.x.baslik', 'fis.teslim.baslik', 'fis.deneme.baslik'] as const;
+    const SOZLUKTEN = ['fis.adisyon', 'fis.musteriNushasi', 'fis.isyeriNushasi', 'fis.z.baslik', 'fis.x.baslik', 'fis.teslim.baslik', 'fis.deneme.baslik', 'fis.tahsilat.baslik', 'fis.hesap.baslik'] as const;
     for (const k of SOZLUKTEN) expect(source, k).toContain(`'${k}'`);
-    // Türkçesi eski kâğıdın adının aynısı
-    expect(SOZLUKTEN.map((k) => tr[k])).toEqual(['ADİSYON', 'MÜŞTERİ NÜSHASI', 'İŞYERİ NÜSHASI', 'GÜN SONU · Z {no}', 'ARA RAPOR (X)', 'TESLİM FİŞİ · Z {no}', 'DENEME FİŞİ']);
+    // Türkçesi eski kâğıdın adının aynısı; son ikisi açık hesap tahsilatının fişi ve hesap hareketleri (yeni)
+    expect(SOZLUKTEN.map((k) => tr[k])).toEqual(['ADİSYON', 'MÜŞTERİ NÜSHASI', 'İŞYERİ NÜSHASI', 'GÜN SONU · Z {no}', 'ARA RAPOR (X)', 'TESLİM FİŞİ · Z {no}', 'DENEME FİŞİ', 'TAHSİLAT FİŞİ', 'HESAP HAREKETLERİ']);
     const sabit = ['BANKA GÜN SONU · PAVO'];
     for (const t of sabit) expect(source, t).toContain(t);
     const titles = [...SOZLUKTEN.flatMap((k) => [tr[k], en[k]!]).map((t) => t.replace('{no}', '99999')), ...sabit];
-    expect(source.match(/<Header boot=\{boot\} title=/g)).toHaveLength(6);
+    expect(source.match(/<Header boot=\{boot\} title=/g)).toHaveLength(8);
     // Mağaza iade fişinin adı sözlükten gelir (iki dilde): o da tek satıra sığar
     for (const t of ['İADE / RETURN', 'RETURN']) expect(width(t, size('.rc-title'), spacing('.rc-title')), t).toBeLessThanOrEqual(WIDE);
     expect(source.match(/className="rc-title"/g)).toHaveLength(2);
@@ -230,6 +248,16 @@ describe('satır genişliği: 80 mm ve 58 mm kâğıt', () => {
     const PRINT = '../src/lib/print';
     const { BANKA_KIYAS_BASLIGI } = (await import(/* @vite-ignore */ PRINT)) as { BANKA_KIYAS_BASLIGI: string };
     expect(width(BANKA_KIYAS_BASLIGI, size('.rc-caption'), spacing('.rc-caption'))).toBeLessThanOrEqual(WIDE);
+  });
+
+  it('80 mm kâğıtta 6 mm sağ payla da toplam satırı tek satır, fiş adları sığar (68 mm e2e/fis.mjs’te çizilir)', () => {
+    const PAYLI = WIDE - mm(6);
+    const total = size('.rc-total');
+    for (const [label, amount] of [
+      [en['fis.toplam']!, 'KES 9,999,999'],
+      [tr['fis.toplam'], `${tlPlain(99_999_999)} TL`],
+    ]) expect(width(label!, total) + mm(2) + width(amount!, total), `${label} ${amount}`).toBeLessThanOrEqual(PAYLI);
+    for (const k of ['fis.adisyon', 'fis.musteriNushasi', 'fis.isyeriNushasi', 'fis.deneme.baslik'] as const) for (const t of [tr[k], en[k]!]) expect(width(t, size('.rc-title'), spacing('.rc-title')), t).toBeLessThanOrEqual(PAYLI);
   });
 
   it('kalem: tutar sütunundan sonra ürün adına yer kalır; büyük numara ve çağrı kırılabilir', () => {

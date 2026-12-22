@@ -376,7 +376,8 @@ describe('Kenya profili (B %16, C %0, A muaf)', () => {
     boot = await h.acilis<BootstrapDTO>('mudur');
     const PRINT = '../src/lib/print';
     const { BillReceipt, ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { BillReceipt: FC<Record<string, unknown>>; ZReceipt: FC<Record<string, unknown>> };
-    const fis = renderToStaticMarkup(createElement(BillReceipt, { order: o, boot, sizeLabel: (s: string) => s }));
+    // Mağazanın hazır fişinde KDV dökümü kapalıdır (0.87.0; tests/magaza-fisi-ayari.test.ts): satırlar ayar açıkken denenir
+    const fis = renderToStaticMarkup(createElement(BillReceipt, { order: o, boot: { ...boot, settings: { ...boot.settings, receiptVat: true } }, sizeLabel: (s: string) => s }));
     expect(fis).toMatch(/VAT B 16% \/ [\d,]+\.\d\d/);
     expect(fis).toMatch(/VAT C 0% \/ [\d,]+\.\d\d/);
 

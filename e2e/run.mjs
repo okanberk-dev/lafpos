@@ -156,6 +156,75 @@ const dayCloseBulk = state('/kasa?gunsonu=1', 'hepsini-kapat', async (page) => {
 });
 
 /**
+ * Müşteriler › Borcu olanlar: sunucu başına bir kez üç müşteriye açık hesaba satış yazılır (biri uzun adlı ve telefonlu,
+ * tutarlar farklı), sekmeye basılır; liste en çok borçlu önce. Rakamı gören (patron) başlıkta toplam açık hesabı görür,
+ * kör kasada (kasiyer, `kasa.rakam` yok) toplam satırı yok, borçlu sayısı ve satır bakiyeleri var
+ */
+const musteriBorclu = state('/musteriler', 'borcu-olanlar', async (page) => {
+  const wrote = await page.evaluate(async () => {
+    const call = async (method, path, body) => {
+      const res = await fetch(`/api${path}`, { method, headers: { authorization: `Bearer ${localStorage.getItem('asilpos.token')}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+      if (!res.ok) throw new Error(`${method} ${path} → ${res.status}`);
+      return res.json();
+    };
+    if ((await call('GET', '/customers?borclu=1&limit=1')).ozet.sayi > 0) return false;
+    const boot = await call('GET', '/bootstrap');
+    const hesap = boot.paymentMethods.find((m) => m.kind === 'cari');
+    const urun = (name) => boot.products.find((p) => p.name === name).id;
+    for (const [name, phone, items] of [
+      ['Abdurrahman Karamustafaoğulları Yıldırımbeyazıt', '0532 123 45 67', [{ productId: urun('Türk Kahvesi'), qty: 3 }]],
+      ['Zeynep Kaya', null, [{ productId: urun('Latte'), size: 'M', qty: 4 }]],
+      ['Ali Demir', '0505 765 43 21', [{ productId: urun('Espresso'), qty: 1 }]],
+    ]) {
+      const musteri = await call('POST', '/customers', { name, phone });
+      const o = await call('POST', '/orders', { type: 'tezgah' });
+      const dolu = await call('POST', `/orders/${o.id}/items`, { items });
+      await call('POST', `/orders/${o.id}/payments`, { methodId: hesap.id, amount: dolu.total, customerId: musteri.id });
+    }
+    return true;
+  });
+  if (wrote) {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+  }
+  await page.getByRole('tab', { name: /^Borcu olanlar/ }).click({ timeout: 5000 });
+  await page.getByRole('button', { name: /^Zeynep Kaya/ }).waitFor({ timeout: 8000 });
+});
+
+/**
+ * Açık hesap tahsilatından sonra (Müşteriler): kartın üstünde alınan tutar, tür, kalan bakiye ve "Fiş yazdır"; Hesap
+ * hareketleri kartında "Yazdır". Uzun adlı müşteriye gerektiğinde sekiz haneli açık hesap satışı yazılır (sunucu başına bir
+ * kez); her taramada 1,00 tahsil edilir. Fiş kendiliğinden basılmaz (basılırsa yazıcı ucu ağ hatası bırakırdı)
+ */
+const musteriTahsilat = state('/musteriler', 'tahsilat-fisi', async (page) => {
+  const ad = 'Hacı Abdurrahman Karamustafaoğulları Yıldırımbeyazıt';
+  await page.evaluate(async (ad) => {
+    const call = async (method, path, body) => {
+      const res = await fetch(`/api${path}`, { method, headers: { authorization: `Bearer ${localStorage.getItem('asilpos.token')}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+      if (!res.ok) throw new Error(`${method} ${path} → ${res.status}`);
+      return res.json();
+    };
+    const [kayitli] = (await call('GET', `/customers?q=${encodeURIComponent(ad)}&limit=1`)).filter((c) => c.name === ad);
+    if (kayitli && kayitli.balance >= 10_000) return;
+    const boot = await call('GET', '/bootstrap');
+    const hesap = boot.paymentMethods.find((m) => m.kind === 'cari');
+    const musteri = kayitli ?? (await call('POST', '/customers', { name: ad, phone: '0532 765 43 21' }));
+    const o = await call('POST', '/orders', { type: 'tezgah' });
+    const dolu = await call('POST', `/orders/${o.id}/items`, { items: [{ productId: boot.products.find((p) => p.name === 'Türk Kahvesi').id, qty: 40 }] });
+    await call('POST', `/orders/${o.id}/payments`, { methodId: hesap.id, amount: dolu.total, customerId: musteri.id });
+  }, ad);
+  await page.getByRole('searchbox', { name: 'Müşteri ara' }).fill(ad);
+  await page.getByRole('button', { name: new RegExp(`^${ad}`) }).first().click({ timeout: 8000 });
+  await page.getByRole('button', { name: 'Tahsilat al', exact: true }).click({ timeout: 8000 });
+  const pencere = page.getByRole('dialog', { name: 'Açık hesap tahsilatı' });
+  await pencere.getByRole('textbox', { name: /^Tutar/ }).fill('1');
+  await pencere.getByRole('button', { name: /tahsil et$/ }).click();
+  await pencere.waitFor({ state: 'hidden', timeout: 8000 });
+  await page.getByRole('button', { name: 'Fiş yazdır', exact: true }).waitFor({ timeout: 8000 });
+  await page.getByRole('button', { name: 'Hesap hareketlerini yazdır', exact: true }).waitFor({ timeout: 5000 });
+});
+
+/**
  * Kapanış saati hatırlatması (sağ altta "Gün sonu al" kartı): sunucuya dokunmadan bootstrap'ın kapanış saati 10 dakika
  * sonraya çekilir. Listenin sonunda: yönlendirme bağlamın kalanında da durur
  */
@@ -750,6 +819,8 @@ const ROUTES = {
     dayCloseBulk,
     '/cihaz',
     '/musteriler',
+    musteriBorclu,
+    musteriTahsilat,
     '/rezervasyon',
     '/raporlar',
     state('/raporlar', 'urunler', (page) => page.getByRole('tab', { name: 'Ürünler', exact: true }).click({ timeout: 5000 })),
@@ -894,6 +965,10 @@ const ROUTES = {
     sonEklenenler,
     '/cihaz',
     musteriEkraniAdi,
+    // Kör kasada Borcu olanlar: toplam satırı yok
+    musteriBorclu,
+    // Kör kasa da tahsilat fişini basar (alınan tutar ve kalan bakiye müşterinin kartında zaten görünür)
+    musteriTahsilat,
     '/yardim',
     closingReminder,
     ...acilisEkrani,

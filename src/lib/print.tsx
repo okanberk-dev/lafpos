@@ -1,5 +1,5 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { Fragment, type ReactNode, useEffect } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
@@ -19,6 +19,7 @@ import { kapiAcik } from '@shared/profil-ekranlari';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 import { get, post } from './api';
+import { hareketNotu } from './hesap-notu';
 
 /** Sunucunun verdiği banka gün sonu kâğıdı (`server/okc/service.ts` `PavoEodSlip`) */
 export interface BankEodSlip {
@@ -61,6 +62,17 @@ const directEnabled = () => !!acilisVerisi()?.settings.receiptDirect;
  * "CIRO DIŞI", cihaz Türkçeyken Kenya'nınki "EARLİER DAYS" basar. Fişin HTML'i aynı kalsın diye `.rc`de değil kapta
  */
 export const fisKabiDili = (boot: Pick<BootstrapDTO, 'profil'> | undefined) => dilEtiketi(fisDili(boot?.profil));
+
+/**
+ * Fişin sağ güvenlik payı (mm; ayar `receiptRightMargin`): kimi yazıcı kâğıdın sağından bir iki milimetreyi basmaz, tutarın
+ * son hanesi kesilir. Pay iki basım yolunda da kabın sağ dolgusudur (index.css `[data-sag-pay]`): gövde sağdan daralır,
+ * satırlar yeniden kırılır, yazı boyu ve sol kenar aynı kalır; doğrudan basmada görüntü yine 576 nokta, sağ şerit beyaz.
+ * Pay yokken kaba hiçbir şey yazılmaz: çıktı payın olmadığı günküyle aynı
+ */
+const sagPay = (boot: Pick<BootstrapDTO, 'settings'> | undefined) => {
+  const mm = boot?.settings.receiptRightMargin ?? 0;
+  return mm > 0 ? `${mm}mm` : null;
+};
 
 /** Tarayıcı yazdırması: içerik `.print-area`ya çizilir, `window.print()`. `finished`: `afterprint` (en çok 6 sn) */
 function browserPrint(content: ReactNode, sheet: boolean): { sent: Promise<void>; finished: Promise<void> } {
@@ -127,6 +139,11 @@ async function directPrint(content: ReactNode): Promise<void> {
   host.className = 'rc-raster';
   host.lang = fisKabiDili(acilisVerisi());
   host.setAttribute('aria-hidden', 'true');
+  const pay = sagPay(acilisVerisi());
+  if (pay) {
+    host.dataset.sagPay = '';
+    host.style.setProperty('--rc-sag-pay', pay);
+  }
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
@@ -260,8 +277,9 @@ export function PrintHost() {
   }, []);
   if (!content) return null;
   if (sheet) return <div className="print-area print-sheet hidden print:block">{content}</div>;
+  const pay = sagPay(qc.getQueryData<BootstrapDTO>(['bootstrap']));
   return (
-    <div lang={fisKabiDili(qc.getQueryData<BootstrapDTO>(['bootstrap']))} className="print-area hidden print:block">
+    <div lang={fisKabiDili(qc.getQueryData<BootstrapDTO>(['bootstrap']))} className="print-area hidden print:block" {...(pay ? { 'data-sag-pay': '', style: { '--rc-sag-pay': pay } as CSSProperties } : {})}>
       {content}
     </div>
   );
@@ -385,6 +403,12 @@ const KdvRows = ({ rows, dil }: { rows: { rate: number; code?: string; base: num
       ))}
     </div>
   ) : null;
+
+/**
+ * Müşteriye verilen fişte (satış ve iade) KDV dökümü basılır mı: ayar `receiptVat`, varsayılan açık (Yönetim › Ayarlar ›
+ * İşletme ve fiş). Z ve X bu ayara bakmaz
+ */
+const kdvliFis = (boot: BootstrapDTO) => boot.settings.receiptVat !== false;
 
 /**
  * Fişte müşteri adı yalnız ayar açıkken (Yönetim › Ayarlar › İşletme ve fiş; varsayılan kapalı) ve adisyonda müşteri varsa.
@@ -539,7 +563,7 @@ export function BillReceipt({
         </>
       )}
       <Hr />
-      <KdvRows rows={t.kdv} dil={dil} />
+      {kdvliFis(boot) && <KdvRows rows={t.kdv} dil={dil} />}
       {magaza && order.fisKodu && <IadeKodu kod={order.fisKodu} dil={dil} />}
       {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-foot">
@@ -805,6 +829,10 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
   const dil = fisDili(boot.profil);
   // İade belgesinin kendi işareti: belge eğitim gününde yazıldı (sunucuda `trainingDayNow`)
   const egitim = egitimGunu(boot, { kapali: true, trainingDay: b.training });
+  // Kişiler: Türkçe fişte sağ sütunda, bugünkü gibi; öbür dilde etiketin yanında, uzun ad alt satıra kayar (sağ sütun
+  // kırılmaz, etiketi harf harf bölüyor ve dar kâğıtta taşıyordu; teslim fişindeki kural)
+  const kisi = (etiket: string, ad: string) => (dil === 'tr' ? <Row l={etiket} r={ad} /> : <Row l={ad ? `${etiket}: ${ad}` : etiket} />);
+  const asilGun = `${b.originalDate} · Z ${b.originalZNo}`;
   return (
     <div className="rc">
       <Header boot={boot} title={cevir(dil, 'iade.fis.baslik')} />
@@ -812,7 +840,8 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
       <div className="rc-block">
         <Row l={cevir(dil, 'iade.fis.no')} r={iadeNo(b.no)} />
         <Row l={cevir(dil, 'iade.fis.tarih')} r={fisTarihi(boot, b.at)} />
-        <Row l={cevir(dil, 'iade.fis.asil')} r={`#${b.orderNo} · ${b.originalDate} · Z ${b.originalZNo}`} />
+        <Row l={cevir(dil, 'iade.fis.asil')} r={dil === 'tr' ? `#${b.orderNo} · ${asilGun}` : `#${b.orderNo}`} />
+        {dil !== 'tr' && <Row small l={asilGun} />}
         <Row l={cevir(dil, 'iade.fis.neden')} r={cevir(dil, `iade.neden.${b.reason as 'kusurlu'}`)} />
         {b.note && <Row small l={b.note} />}
         {b.training && <Row strong l={cevir(dil, 'iade.egitim')} />}
@@ -828,8 +857,13 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
         <span>{cevir(dil, 'iade.fis.toplam')}</span>
         <span className="rc-r">{tlFis(b.total)}</span>
       </div>
-      <KdvRows rows={b.kdv} dil={dil} />
-      <Hr />
+      {/* Döküm yokken ayıracı da yok: toplamın alt çizgisinin hemen altına ikinci çizgi düşerdi */}
+      {kdvliFis(boot) && (
+        <>
+          <KdvRows rows={b.kdv} dil={dil} />
+          <Hr />
+        </>
+      )}
       <div className="rc-caption">{cevir(dil, 'iade.fis.yol')}</div>
       {b.payments.map((p) => (
         <Fragment key={p.methodId}>
@@ -839,9 +873,9 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
       ))}
       <Hr />
       <div className="rc-block">
-        <Row l={cevir(dil, 'iade.fis.kasiyer')} r={b.userName ?? ''} />
-        {b.approverName && <Row l={cevir(dil, 'iade.fis.yetkili')} r={b.approverName} />}
-        {(b.buyerName || b.buyerPhone) && <Row l={cevir(dil, 'iade.fis.alici')} r={[b.buyerName, b.buyerPhone].filter(Boolean).join(' · ')} />}
+        {kisi(cevir(dil, 'iade.fis.kasiyer'), b.userName ?? '')}
+        {b.approverName && kisi(cevir(dil, 'iade.fis.yetkili'), b.approverName)}
+        {(b.buyerName || b.buyerPhone) && kisi(cevir(dil, 'iade.fis.alici'), [b.buyerName, b.buyerPhone].filter(Boolean).join(' · '))}
         <Row l={cevir(dil, 'iade.fis.imza')} />
         <div className="rc-sign" aria-hidden="true" />
       </div>
@@ -1013,6 +1047,130 @@ export function TestReceipt({ boot, printer }: { boot: BootstrapDTO; printer: st
       <div className="rc-foot">
         <div className="rc-strong">{cevir(dil, 'fis.deneme.calisiyor')}</div>
         <div className="rc-foot-note">{cevir(dil, 'fis.deneme.genislik')}</div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Açık hesap tahsilatının fişi (Müşteriler: tahsilattan sonra "Fiş yazdır"; kendiliğinden basılmaz): müşteriye ödediğini
+ * gösteren kâğıt. İşletme başlığı, tahsilatın tarihi ve saati, müşteri, tahsil eden, alınan tutar ve ödeme türü, varsa
+ * işlem kodu (KP-18; Türkiye'de sorulmaz, satır yok), kalan bakiye. Tutar, an ve bakiye sunucunun kaydından (tahsilattan
+ * sonra yenilenen müşteri kartının ekstre satırı ve bakiyesi); burada hesap yok. Mali değeri yoktur (`fis.alt`). Metin
+ * şubenin dilinde, para şubenin biçiminde. Var olan fişlerden bağımsız: onların düzeni ve sabit dosyaları değişmez
+ */
+export function TahsilatFisi({
+  boot,
+  musteri,
+  tutar,
+  odeme,
+  kod,
+  an,
+  kalan,
+  alan,
+}: {
+  boot: BootstrapDTO;
+  musteri: string;
+  /** Alınan tutar (alt birim, artı) */
+  tutar: number;
+  /** Ödeme türünün adı */
+  odeme: string;
+  /** İşlem kodu (yalnız kod soran türde) */
+  kod?: string | null;
+  /** Tahsilatın anı (ekstre satırının `createdAt`'i) */
+  an: number;
+  /** Tahsilattan sonraki bakiye (sunucunun müşteri kaydı) */
+  kalan: number;
+  /** Tahsil eden kullanıcı */
+  alan?: string | null;
+}) {
+  const dil = fisDili(boot.profil);
+  // Tahsilat açık günde alınır: kasa şimdi eğitim gününde mi (yalnız dili Türkçe olmayan fişte damga)
+  const egitim = egitimGunu(boot, { kapali: false });
+  return (
+    <div className="rc">
+      <Header boot={boot} title={cevir(dil, 'fis.tahsilat.baslik')} />
+      {egitim && <EgitimDamgasi dil={dil} />}
+      <div className="rc-block">
+        <Row l={cevir(dil, 'fis.tarih')} r={fisTarihi(boot, an)} />
+        <Row l={cevir(dil, 'fis.musteri', { ad: musteri })} />
+        {alan && <Row l={cevir(dil, 'fis.tahsilat.alan', { ad: alan })} />}
+      </div>
+      <Hr />
+      <div className="rc-total">
+        <span>{cevir(dil, 'fis.alinan')}</span>
+        <span className="rc-r">{tlFis(tutar)}</span>
+      </div>
+      <div className="rc-block">
+        <Row l={odeme} r={tlPlain(tutar)} />
+        <KodSatiri p={{ methodName: odeme, reference: kod ?? undefined }} dil={dil} />
+      </div>
+      <Hr />
+      <Row strong l={cevir(dil, 'fis.tahsilat.kalan')} r={tlFis(kalan)} />
+      {egitim && <EgitimDamgasi dil={dil} />}
+      <div className="rc-foot">
+        <div className="rc-strong">{cevir(dil, 'fis.alt')}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Hesap hareketi (GET /customers/:id `ledger` satırı): fişe giden alanlar */
+export interface FisHareketi {
+  id: string;
+  kind: 'borc' | 'tahsilat' | 'duzeltme';
+  /** Bakiyeye etkisi: borç artı, tahsilat eksi, düzeltme ikisi de olabilir */
+  amount: number;
+  note: string | null;
+  createdAt: number;
+  paymentId: string | null;
+}
+
+/** Hareketin türü (Müşteriler ekranındaki adlar) */
+const HAREKET_TURU = { borc: 'musteri.hareket.borc', tahsilat: 'musteri.hareket.tahsilat', duzeltme: 'musteri.hareket.duzeltme' } as const;
+
+/**
+ * Müşterinin hesap hareketleri (Müşteriler › Hesap hareketleri › "Yazdır"): ekrandaki son hareketler ekrandaki sırayla
+ * (en yeni önce; sunucu en çok 100 gönderir), başlıkta "Son N hareket"; her hareketin açıklaması (sunucunun kalıbı fişin
+ * dilinde), tutarı bakiyeye etkisiyle (borç artı, tahsilat eksi), tarihi ve türü. İptal edilen tahsilat (KS33) "İptal
+ * edildi" diye işaretlenir, ters kaydı (düzeltme) kendi satırında. En altta yazdırma anındaki bakiye (sunucunun müşteri
+ * kaydı). Açılış ve kapanış bakiyesi ya da aralık yok: yeni bir para toplamı üretilmez, yalnız ekrandaki kayıt basılır.
+ * Mali değeri yoktur
+ */
+export function HesapHareketleriFisi({ boot, musteri, hareketler, bakiye }: { boot: BootstrapDTO; musteri: string; hareketler: FisHareketi[]; bakiye: number }) {
+  const dil = fisDili(boot.profil);
+  // Bir güne ait değil (deneme fişi gibi): kasa şimdi eğitim gününde mi
+  const egitim = egitimGunu(boot, { kapali: false });
+  const tur = (h: FisHareketi) => cevir(dil, HAREKET_TURU[h.kind]);
+  // İptal edilen tahsilat: aynı ödemenin ters kaydı (düzeltme) ekstrede (ekrandaki işaretle aynı kural)
+  const iptalEdilen = new Set(hareketler.filter((h) => h.kind === 'duzeltme' && h.paymentId).map((h) => h.paymentId));
+  return (
+    <div className="rc">
+      <Header boot={boot} title={cevir(dil, 'fis.hesap.baslik')} />
+      {egitim && <EgitimDamgasi dil={dil} />}
+      <div className="rc-block">
+        <Row l={cevir(dil, 'fis.musteri', { ad: musteri })} />
+        <Row l={cevir(dil, 'fis.yazdirma')} r={fisTarihi(boot, Date.now())} />
+      </div>
+      <Hr />
+      <div className="rc-caption">{cevir(dil, hareketler.length === 1 ? 'fis.hesap.sonTek' : 'fis.hesap.son', { sayi: hareketler.length })}</div>
+      {hareketler.map((h) => (
+        <div key={h.id} className="rc-block">
+          <Row l={h.note ? hareketNotu(h.note, dil, (k, d) => cevir(dil, k, d)) : tur(h)} r={`${h.amount < 0 ? '-' : '+'}${tlPlain(Math.abs(h.amount))}`} />
+          <Row
+            small
+            l={[fisTarihi(boot, h.createdAt), h.note ? tur(h) : null, h.kind === 'tahsilat' && h.paymentId && iptalEdilen.has(h.paymentId) ? cevir(dil, 'tahsilatIptali.iptalEdildi') : null].filter(Boolean).join(' · ')}
+          />
+        </div>
+      ))}
+      <Hr />
+      <div className="rc-total">
+        <span>{cevir(dil, 'fis.hesap.bakiye')}</span>
+        <span className="rc-r">{tlFis(bakiye)}</span>
+      </div>
+      {egitim && <EgitimDamgasi dil={dil} />}
+      <div className="rc-foot">
+        <div className="rc-strong">{cevir(dil, 'fis.alt')}</div>
       </div>
     </div>
   );

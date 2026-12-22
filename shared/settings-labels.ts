@@ -13,6 +13,8 @@ export const SETTING_LABEL: Record<string, string> = {
   receiptStoreCopy: 'Ödeme sonrası işyeri nüshası',
   receiptInfoSlip: 'Ödeme sonrası müşteri nüshası',
   receiptDirect: 'Fişi doğrudan yazıcıya gönder',
+  receiptVat: 'Fişte KDV dökümü',
+  receiptRightMargin: 'Fişin sağ boşluğu (mm)',
   serviceRate: 'Servis ücreti',
   autoLockMinutes: 'Otomatik kilit',
   keepAwake: 'Ekran kararmasın',
