@@ -7,6 +7,7 @@ import type { PublicSettings } from '@shared/types';
 import { fisDili } from '@shared/profil';
 import { ekAcik, profilAyarlari, type ProfilEkAnahtari } from '@shared/profil-ekranlari';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
+import { Effects } from './effects';
 import { kasaProfili } from './profil';
 
 /** Arayüze giden ayarlar (herkes görür) */
@@ -442,6 +443,22 @@ export function upgradeStoredSettings() {
       if (!kayitli && kurulu) updateSettings({ businessAddress: ESKI_ADRES_VARSAYILANI }, t);
       isaretle('adres-varsayilani', done);
     });
+  }
+  // Mağaza siteye bağlanmaz (M-K3): müşteri ekranının alt yazısı L'Affogato'nun sloganı olan varsayılanda duruyorsa bir kez
+  // boşalır; kasada değiştirilmiş metne dokunulmaz, sonradan yazılan da kalır. Kafede hiçbir şey okunmaz ve yazılmaz
+  if (!done.has('magaza-slogani') && kasaProfili().isTuru === 'perakende') {
+    const ekran = getSettings().customerDisplay;
+    const slogan = PUBLIC_DEFAULTS.customerDisplay.welcomeSubtitle;
+    const fx = new Effects();
+    tx((t) => {
+      if (ekran.welcomeSubtitle === slogan) {
+        updateSettings({ customerDisplay: { ...ekran, welcomeSubtitle: '' } }, t);
+        fx.audit(t, { action: 'settings.update', entity: 'settings', entityId: 'customerDisplay', message: `Müşteri ekranının alt yazısı boşaltıldı (mağazada kafenin sloganı "${slogan}" gösterilmez)`, data: { from: slogan, to: '' } });
+        fx.emit({ topic: 'settings', kind: 'settings.updated' });
+      }
+      isaretle('magaza-slogani', done);
+    });
+    fx.flush();
   }
 }
 

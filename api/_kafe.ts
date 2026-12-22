@@ -9,13 +9,20 @@
  * şubeye bağlanmış dükkânın özeti, raporları ve yedekleri) yalnız bu imzayla açılır: ortak anahtarı bilen başka şubenin
  * kasası onları göremez. Kendi anahtarı olmayan şube eskisi gibi ortak anahtarla çalışır; başlıksız (eski) kasa da.
  *
+ * Şube anahtarı yalnız kendi şubesine bağlı kaynağı açar (M-K1): şubesi bilinmeyen kaynak (şubeye bağlanmamış dükkânın
+ * özeti, raporu ve yedeği, `default` dükkânı, kimliği tanımsız restoranın ortak gelen kutusu) ortak anahtarla imzalı
+ * isteğe eskisi gibi açık, şube anahtarıyla imzalı isteğe kapalıdır (403 `branch_not_bound`). Yurt dışındaki ya da başka
+ * işletmenin kasasına yalnız kendi anahtarı verilir: o anahtarla kafelerin bağsız yedekleri listelenemez, indirilemez,
+ * üstüne yazılamaz. İki anahtarı da olan kasa böyle bir yanıtta isteği ortak anahtarla yineler (server/lib/kafe-anahtari.ts).
+ *
  * Şube anahtarı geçerli sayılmaz (o şubeye istek 503 `branch_key_invalid`): 32 karakterden kısa, ortak anahtarla ya da
  * başka bir şubeninkiyle aynı. Böyle bir yanlışlık sessizce ortak anahtara düşmez: şubenin kaynakları açılmaz, neden yanıtta.
  * Neden yalnız imzası (Vercel'deki geçersiz değerle ya da ortak anahtarla) tutan isteğe söylenir; imzasız istek düz 401 alır.
  *
  * Dükkânın (Merkez kurulum kimliği) şubesi: kendi anahtarıyla imzalı istek dükkânın kendisi olduğunu kanıtlarsa
  * (`dukkanKanitiTutar`: kurulumun kendi anahtarıyla imzalı kanıt, Merkez kaydındaki anahtarla doğrulanır) dükkân o şubeye
- * bağlanır. Bağ api/uzaktan.ts'te `${REDIS_ONEKI}surum` hash'inin `sube:<dükkân>` alanında, süresiz.
+ * bağlanır. Kurulmuş bağı kanıt değiştirmez: kendi anahtarı olan başka şubeye bağlı ya da Merkez'de başka şube kodu taşıyan
+ * dükkânı yalnız sahip taşır (Merkez › Uzaktan bağı; `BAG_RED_KODU`). Bağ api/uzaktan.ts'te `${REDIS_ONEKI}surum` hash'inin `sube:<dükkân>` alanında, süresiz.
  *
  * Anahtar değişimi (docs/07-UZAKTAN-ERISIM.md §7; 27 Kasım 2026 olayı: Vercel'deki değer kasalardan önce değişince
  * kasaların bütün istekleri reddedildi): her anahtarın isteğe bağlı önceki değeri de kabul edilir. Ortak anahtarınki
@@ -33,7 +40,7 @@
  * (`oncekiDurumu`): bütün kasalar geçtiği halde duruyorsa silinmesi hatırlatılır.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { ANAHTAR_BASLIGI, ONCEKI_EKI, SUBE_ANAHTARI_RE, SUBE_BASLIGI, SUBE_ONCEKI_RE, dukkanKanitMetni, subeAnahtarAdi, subeEtiketi, subeOncekiAdi } from '../shared/baglanti.js';
+import { ANAHTAR_BASLIGI, BAGSIZ_KODU, ONCEKI_EKI, SUBE_ANAHTARI_RE, SUBE_BASLIGI, SUBE_ONCEKI_RE, dukkanKanitMetni, subeAnahtarAdi, subeEtiketi, subeOncekiAdi } from '../shared/baglanti.js';
 import { eskiEnvAdi } from '../shared/pos-env.js';
 
 /**
@@ -154,6 +161,9 @@ export function kafeAnahtarDegerleri(vars: Readonly<Record<string, string | unde
   return out;
 }
 
+/** Kendi geçerli anahtarı olan şubeler (sıralı): sahibin Merkez'de bir kasayı bağlayabileceği şubeler */
+export const anahtarliSubeler = (ortak: string): string[] => [...subeAnahtarlari().keys()].filter((s) => subeAnahtariDurumu(s, ortak).durum === 'gecerli').sort();
+
 /** Şubenin anahtarı tanımlı mı (geçerli ya da geçersiz): tanımlıysa kaynakları yalnız kendi imzasıyla açılır */
 export const subeAnahtariVar = (sube: string | null, ortak: string) => subeAnahtariDurumu(sube, ortak).durum !== 'yok';
 
@@ -238,12 +248,13 @@ export function kafeKimligi(req: { method: string; headers: Headers }, url: URL,
 }
 
 /**
- * Şubeye ait kaynağa erişim (`hedef`: kaynağın şubesi; null: şubesiz, herkese açık kaynak): hedefin kendi anahtarı varsa
- * yalnız o anahtarla imzalı istek; yoksa ortak anahtarla imzalı her istek, ama başka şubenin kendi anahtarıyla gelen
- * istek değil (şube anahtarı yalnız kendi şubesini açar). Erişim varsa null, yoksa 403 yanıtı
+ * Şubeye ait kaynağa erişim (`hedef`: kaynağın şubesi; null: hiçbir şubeye bağlı olmayan kaynak): hedefin kendi anahtarı
+ * varsa yalnız o anahtarla imzalı istek; yoksa ortak anahtarla imzalı her istek, ama başka şubenin kendi anahtarıyla gelen
+ * istek değil (şube anahtarı yalnız kendi şubesini açar). Bağsız kaynak ortak anahtarla imzalı isteğe eskisi gibi açık,
+ * şube anahtarıyla imzalı isteğe kapalı (`BAGSIZ_KODU`). Erişim varsa null, yoksa 403 yanıtı
  */
 export function subeErisimi(kafe: Kafe, hedef: string | null, ortak: string): Response | null {
-  if (!hedef) return null;
+  if (!hedef) return kafe.kendi ? fail(403, 'Bu kayıt şubenize bağlı değil: şube anahtarı yalnız kendi şubesine bağlı dükkânı ve restoranı açar', BAGSIZ_KODU) : null;
   if (subeAnahtariVar(hedef, ortak)) {
     if (kafe.kendi && kafe.sube === hedef) return null;
     return fail(403, `Bu şubenin kendi anahtarı var (Vercel'de ${subeAnahtarAdi(hedef)}): kasada Yönetim › Bağlantı bilgileri › AsilPOS Uzaktan › Şube anahtarı aynı olmalı`, 'branch_key_required');

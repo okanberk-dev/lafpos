@@ -226,7 +226,7 @@ describe('mağazanın hazır metinleri şubenin dilinde (KP-19)', () => {
       odenmezReasons: ['Staff use', "Owner's account", 'Customer complaint', 'Test sale'],
       zayiReasons: ['Broken', 'Damaged packaging', 'Faulty item', 'Returned by customer'],
       sizeLabels: { M: 'Medium', L: 'Large' },
-      customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, welcomeTitle: 'Welcome', thanksTitle: 'Thank you for shopping with us', qrLabel: 'Scan with your phone' },
+      customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, welcomeTitle: 'Welcome', welcomeSubtitle: '', thanksTitle: 'Thank you for shopping with us', qrLabel: 'Scan with your phone' },
     });
     expect(JSON.stringify(metin)).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
     expect(hesap).toEqual(['kasiyer|Cashier', 'mudur|Manager', 'patron|Owner']);
@@ -242,12 +242,12 @@ describe('mağazanın hazır metinleri şubenin dilinde (KP-19)', () => {
     await h.ok('patron', 'PUT', '/admin/settings', metin);
   });
 
-  it('Türkçe profil (mağaza, Türkiye): yazılan değerler bugünkü gibi; yalnız fiş altından site adresi kalkar, hesap adları yerinde', async () => {
+  it('Türkçe profil (mağaza, Türkiye): yazılan değerler bugünkü gibi; yalnız fiş altından site adresi ve müşteri ekranından kafenin sloganı kalkar, hesap adları yerinde', async () => {
     const { PUBLIC_DEFAULTS } = await import('../server/lib/settings');
     const { metin, kayitli, hesap, giris } = await kur(TR);
-    expect(metin).toEqual({ ...TURKCE, receiptFooter: 'Bizi tercih ettiğiniz için teşekkürler', customerDisplay: PUBLIC_DEFAULTS.customerDisplay });
-    // Kurulum yalnız fiş altını yazar (indirim nedenleri açılışın düzeltmesinden)
-    expect(kayitli).toEqual(['discountReasons', 'receiptFooter']);
+    expect(metin).toEqual({ ...TURKCE, receiptFooter: 'Bizi tercih ettiğiniz için teşekkürler', customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, welcomeSubtitle: '' } });
+    // Kurulum yalnız fiş altını yazar; indirim nedenleri ve boşalan slogan (M-K3) açılışın tek seferlik düzeltmelerinden
+    expect(kayitli).toEqual(['customerDisplay', 'discountReasons', 'receiptFooter']);
     expect(hesap).toEqual(['kasiyer|Kasa', 'mudur|Müdür', 'patron|Patron']);
     expect(giris.demoPins).toEqual([{ name: 'Patron', pin: '1897' }, { name: 'Müdür', pin: '2468' }, { name: 'Kasa', pin: '1111' }]);
   });

@@ -317,7 +317,7 @@ export default function DisplayAdmin() {
               ]}
             />
             <ScaledScreen>
-              <CustomerDisplayView state={preview === 'siparis' && !kafe ? MAGAZA_SIPARISI : SAMPLE[preview]} config={shown} businessName={boot.settings.businessName} now={now} images={images.map((g) => g.url)} dil={fisDili(boot.profil)} />
+              <CustomerDisplayView state={preview === 'siparis' && !kafe ? MAGAZA_SIPARISI : SAMPLE[preview]} config={shown} businessName={boot.settings.businessName} now={now} logo={!!boot.integrations.laffogatoUrl} images={images.map((g) => g.url)} dil={fisDili(boot.profil)} />
             </ScaledScreen>
           </Card>
         </div>
@@ -385,7 +385,7 @@ export default function DisplayAdmin() {
                 <Input value={draft.welcomeTitle} maxLength={60} placeholder={DISPLAY_DEFAULTS.welcomeTitle} onChange={(e) => set('welcomeTitle', e.target.value)} />
               </Field>
               <Field label="Alt satır" hint={`slogan, boşsa gösterilmez · ${draft.welcomeSubtitle.length}/90`}>
-                <Input value={draft.welcomeSubtitle} maxLength={90} placeholder="Drink it. Eat the cup." onChange={(e) => set('welcomeSubtitle', e.target.value)} />
+                <Input value={draft.welcomeSubtitle} maxLength={90} placeholder={boot.integrations.laffogatoUrl ? 'Drink it. Eat the cup.' : undefined} onChange={(e) => set('welcomeSubtitle', e.target.value)} />
               </Field>
               <Field label="Teşekkür başlığı" hint={`${draft.thanksTitle.length}/60`}>
                 <Input value={draft.thanksTitle} maxLength={60} placeholder={DISPLAY_DEFAULTS.thanksTitle} onChange={(e) => set('thanksTitle', e.target.value)} />

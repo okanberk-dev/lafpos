@@ -302,6 +302,11 @@ describe('Banknot banknot sayım ayarı', () => {
 });
 
 describe('Gün sonu akışı: saf hesap ve gövde', () => {
+  /** Hatanın Türkçesi: anahtar sözlükten (M-K2), metin eskisinin aynısı */
+  const hata = (...x: Parameters<typeof splitError>) => {
+    const k = splitError(...x);
+    return k && tr[k];
+  };
   it('"Teslim edilen nakit" yazılınca "Kasada kalan" hesaplanır, tersi de; toplam hep sayılan', () => {
     expect(keepFromHandover(50000, 30000)).toBe(20000);
     expect(handoverFromKeep(50000, 20000)).toBe(30000);
@@ -309,12 +314,12 @@ describe('Gün sonu akışı: saf hesap ve gövde', () => {
     expect(handoverFromKeep(50000, 50000)).toBe(0);
     // Sayılandan büyük yazılan: öteki 0, hata söylenir
     expect(keepFromHandover(50000, 60000)).toBe(0);
-    expect(splitError(50000, 60000, 0)).toBe('Kalacak tutar sayılandan fazla olamaz');
-    expect(splitError(50000, 0, 60000)).toBe('Teslim edilen nakit sayılandan fazla olamaz');
+    expect(hata(50000, 60000, 0)).toBe('Kalacak tutar sayılandan fazla olamaz');
+    expect(hata(50000, 0, 60000)).toBe('Teslim edilen nakit sayılandan fazla olamaz');
     expect(splitError(50000, 20000, 0)).toBeNull();
     // Eksi yazılan kalan ya da teslim: özet ile gövde ayrışmasın, adım geçilmez
-    expect(splitError(50000, -10000, 0)).toBe('Tutar eksi olamaz');
-    expect(splitError(50000, 0, -10000)).toBe('Tutar eksi olamaz');
+    expect(hata(50000, -10000, 0)).toBe('Tutar eksi olamaz');
+    expect(hata(50000, 0, -10000)).toBe('Tutar eksi olamaz');
     // Öneri sabahki açılış; açılış sayılandan büyükse sayılan
     expect(suggestedKeep(50000, 20000)).toBe(20000);
     expect(suggestedKeep(15000, 20000)).toBe(15000);

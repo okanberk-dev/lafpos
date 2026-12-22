@@ -17,6 +17,7 @@ import {
 import { db, schema } from '../db/client';
 import { type AuditEntry, Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
+import { ortakAnahtarVar, subeAnahtari } from '../lib/kafe-anahtari';
 import { kasaProfilSeviyesi } from '../lib/profil';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { clearSabit, installedVersion, readSabit, readUpdateStatus, writeSabit, writeUpdateRequest } from '../lib/surum';
@@ -109,6 +110,8 @@ export function donusKasasi(merkez: boolean) {
     menuKipSeviyesi: MENU_KIP_SEVIYESI,
     // Şube profili (KP-4): varsayılan değilse bu derlemenin profil seviyesi, yoksa 0 (hiçbir sürüm engellenmez)
     profilSeviyesi: kasaProfilSeviyesi(),
+    // Yalnız şube anahtarıyla çalışan kasa onu tek başına bilmeyen sürüme dönmez
+    ...(!ortakAnahtarVar() && subeAnahtari() ? { yalnizSubeAnahtari: true } : {}),
     merkez,
   };
 }

@@ -1598,13 +1598,14 @@ async function zEkraniIngilizce(browser, server, a, denetle) {
     };
     const leaf = page.locator('section.lp-leaf');
     try {
-      // Açık satışlar gün sonunu tutmasın; kapanış ve WhatsApp metni sayfada yanıtlanır (gün açık kalır)
+      // Açık satışlar gün sonunu tutmasın; kapanış ve WhatsApp metni sayfada yanıtlanır (gün açık kalır; metnin kendisi ve
+      // kopyalama düğmesi gerçekten kapanan günde denetlenir: `magazaninGunu`)
       await page.route('**/api/cash/open-orders', (route) => route.fulfill({ json: { blind: kor, orders: [] } }));
       await page.route(/\/api\/cash\/days\/[^/]+\/whatsapp$/, (route) => route.fulfill({ json: { text: 'Z' } }));
-      // Gün gerçekte kapanmadı: fişin fotoğraf kartı (panel bağlı) kapalı yanıtla gizlenir
-      await page.route(/\/api\/sync\/lafmaliyet\/gun\/[^/]+\/fotograf$/, (route) =>
-        route.fulfill({ json: { durum: 'kapali', istenir: false, var: 0, etiket: null, beko: null, kalan: null, gonderildi: false, mesaj: null } }),
-      );
+      // Yazarkasası olmayan mağazada (M-K2) fişin fotoğraf kartı hiç çizilmez: durumu da sorulmaz
+      page.on('request', (r) => {
+        if (/\/api\/sync\/lafmaliyet\/gun\/[^/]+\/fotograf$/.test(r.url())) problems.push('yazarkasası olmayan mağazada gün sonu fişinin fotoğrafı soruldu');
+      });
       await page.route('**/api/cash/day/close', (route) => {
         const s = detay.summary;
         const summary = { ...s, countedCash: s.expectedCash - 500, cashDiff: -500, offDevice: { card: 12_000, cash: 3_000 }, voidAfterSendCount: 2, voided: s.voided + 3_000 };
@@ -1646,6 +1647,7 @@ async function zEkraniIngilizce(browser, server, a, denetle) {
           await ozet.getByText('Bank', { exact: true }).first().waitFor({ timeout: 5000 });
         }
         kontrol(problems, 'gün sonu özeti', await metinler(ozet));
+        if ((await page.getByText(/fiscal receipt|fotoğraf/i).count()) > 0) problems.push('gün sonu sonucunda yazarkasa fişinin fotoğraf kartı var');
       });
       if (!kor) {
         await adim('z-raporu', async () => {
@@ -3269,6 +3271,10 @@ async function magazaninGunu(browser, server, a, { yastik: kayit }, failures) {
     gecmiseAl(bugun);
 
     const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.patron, {});
+    const fotoIstekleri = [];
+    page.on('request', (r) => {
+      if (/\/api\/sync\/lafmaliyet\/gun\/[^/]+\/fotograf$/.test(r.url())) fotoIstekleri.push(new URL(r.url()).pathname);
+    });
     let gun;
     let satis;
     try {
@@ -3325,6 +3331,21 @@ async function magazaninGunu(browser, server, a, { yastik: kayit }, failures) {
       await pencere.getByText('To: Bank', { exact: true }).waitFor({ timeout: 5000 });
       await pencere.getByRole('button', { name: 'Close day', exact: true }).click({ timeout: 5000 });
       await page.getByText(new RegExp(`^Day closed · Z ${gun.zNo} · `)).first().waitFor({ timeout: 10_000 });
+
+      adim = 'WhatsApp metni';
+      // Fotoğraf kartı yok (yazarkasası olmayan şube); metin gerçek günden, İngilizce ve ödeme türünün adıyla (M-K2)
+      if (fotoIstekleri.length) failures.push(`${where}: yazarkasa fişinin fotoğrafı soruldu (${fotoIstekleri[0]})`);
+      const wa = (await a.call('patron', 'GET', `/cash/days/${gun.id}/whatsapp`)).text;
+      const kisiler = (await a.call('patron', 'GET', '/bootstrap')).users.map((u) => u.name).sort((p, q) => q.length - p.length);
+      const waTemiz = kisiler.reduce((t, ad) => t.split(ad).join(' '), wa);
+      if (TURKCE.test(waTemiz) || /Diğer|Kredi/.test(waTemiz)) failures.push(`${where}: WhatsApp metninde Türkçe kaldı (${TURKCE.exec(waTemiz)?.[0]}): ${waTemiz.replace(/\s+/g, ' ').slice(0, 300)}`);
+      for (const r of [/End-of-day cash report KR-\d{8}/, new RegExp(`Z no\\. ${gun.zNo} · Receipts: 1`), /• Cash: KES\s[\d,]+/, /Handover \(Bank\)/, /Cash matches/]) if (!r.test(wa)) failures.push(`${where}: WhatsApp metninde ${r} yok: ${wa.replace(/\s+/g, ' ').slice(0, 300)}`);
+      writeFileSync(join(ROOT, 'e2e/out/perakende-magazanin-gunu-whatsapp.txt'), wa);
+      const ayrinti = page.getByRole('dialog').last().locator('details');
+      await ayrinti.locator('summary').first().click({ timeout: 5000 });
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
+      await ayrinti.getByRole('button', { name: 'Copy for WhatsApp', exact: true }).click({ timeout: 5000 });
+      await ayrinti.getByRole('button', { name: 'Copied', exact: true }).waitFor({ timeout: 5000 });
 
       adim = 'Z ve teslim fişi';
       // Basılanlar (doğrudan basmanın ekran dışı kopyası ve tarayıcının yazdırma alanı) sayfaya eklendikleri anda okunur;

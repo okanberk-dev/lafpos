@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CLOUD_KEYS, CONN_FIELDS, CONN_GROUPS } from '@shared/baglanti';
 import { env } from '../env';
-import { subeAnahtariGorunumu } from './kafe-anahtari';
+import { subeAnahtariGorunumu, uzaktanKurulu } from './kafe-anahtari';
 import { MIN_SECRET_LENGTH } from './signature';
 import { activeCloudEntries, cloudKeys, currentSube, pullState } from './platform-anahtar';
 import { DOLU_OKUNAN_ADLAR, ENV_ONEKI, envDegeri, eskiEnvAdi, posEnv, yeniAdlarla, yeniEnvAdi } from '@shared/pos-env';
@@ -218,10 +218,10 @@ export function connectionView() {
     /**
      * Son çekim: bu şube için son başarılı çekimin anı (yerel kopyadan; başka şube için çekildiyse null), son denemenin
      * sonucu. `sube`: kasanın şube etiketi, Vercel adındaki ŞUBE (yalnız ad, değer değil; geçersizse null). `uzaktan`:
-     * AsilPOS Uzaktan kurulu mu (değilse buluttan hiçbir şey gelmez). `subeAnahtari`: şube anahtarının durumu ve
+     * AsilPOS Uzaktan kurulu mu (adres ve ortak ya da şube anahtarı; değilse buluttan hiçbir şey gelmez). `subeAnahtari`: şube anahtarının durumu ve
      * Vercel'deki adı (değer değil; server/lib/kafe-anahtari.ts). `panelAt`: Asil yönetim panelinden bu şube için son
      * alımın anı (panel hiç göndermediyse null)
      */
-    bulut: { at: forThis ? cloud.at : null, ok: pull.ok, error: pull.error, sube, uzaktan: !!env.cloudUrl && env.cloudSecret.length >= 32, subeAnahtari: subeAnahtariGorunumu(), panelAt },
+    bulut: { at: forThis ? cloud.at : null, ok: pull.ok, error: pull.error, sube, uzaktan: uzaktanKurulu(), subeAnahtari: subeAnahtariGorunumu(), panelAt },
   };
 }

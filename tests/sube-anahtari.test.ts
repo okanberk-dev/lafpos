@@ -12,7 +12,8 @@ import { dukkanKanitMetni } from '@shared/baglanti';
  * Şube anahtarı (docs/07-UZAKTAN-ERISIM.md §6): Vercel'de `ASILPOS_CLOUD_SECRET_<ŞUBE>`, kasada Bağlantı bilgileri ›
  * AsilPOS Uzaktan › Şube anahtarı. Kendi anahtarı olan şubenin platform anahtarları, restoranının gelen kutusu ve
  * bağlandığı dükkânın özeti, raporu ve yedeği yalnız bu anahtarla imzalı istekle açılır; ortak anahtarı bilen başka şubenin
- * kasası onlara ulaşamaz. Kendi anahtarı olmayan şube ve başlıksız eski kasa eskisi gibi ortak anahtarla çalışır. Kasa şube
+ * kasası onlara ulaşamaz. Kendi anahtarı olmayan şube ve başlıksız eski kasa eskisi gibi ortak anahtarla çalışır. Şube
+ * anahtarı yalnız kendi şubesine bağlı kaynağı açar, bağsız dükkânı da açmaz (M-K1; tests/yalniz-sube-anahtari.test.ts). Kasa şube
  * anahtarını bulut tanımıyorsa ortak anahtarla yineler (geçiş sırası: kasalar bu sürüme, kasaya anahtar, en son Vercel).
  */
 const CLOUD = 'https://sube-anahtari.test';
@@ -157,7 +158,7 @@ describe('bulut: şube anahtarının geçerliliği ve imza', () => {
     }
   });
 
-  it('şubeye ait kaynak: kendi anahtarı olan şube yalnız kendi imzasıyla; şube anahtarı başka şubeyi açmaz; şubesiz kaynak herkese', async () => {
+  it('şubeye ait kaynak: kendi anahtarı olan şube yalnız kendi imzasıyla; şube anahtarı başka şubeyi de bağsız kaynağı da açmaz; bağsız kaynak ortak anahtara eskisi gibi', async () => {
     const { subeErisimi } = await import('../api/_kafe');
     vercel = { ASILPOS_CLOUD_SECRET_MARINA: K_M };
     const code = async (kafe: { sube: string | null; kendi: boolean }, hedef: string | null) => {
@@ -168,7 +169,8 @@ describe('bulut: şube anahtarının geçerliliği ve imza', () => {
     const marina = { sube: 'MARINA', kendi: true };
     const tuzlaOrtak = { sube: 'TUZLA', kendi: false };
     expect(await code(ortak, null)).toBe('acik');
-    expect(await code(marina, null)).toBe('acik');
+    expect(await code(tuzlaOrtak, null)).toBe('acik');
+    expect(await code(marina, null)).toBe('branch_not_bound');
     expect(await code(ortak, 'MARINA')).toBe('branch_key_required');
     expect(await code(tuzlaOrtak, 'MARINA')).toBe('branch_key_required');
     expect(await code(marina, 'MARINA')).toBe('acik');
@@ -269,13 +271,14 @@ describe('bulut: dükkân (özet, rapor, yedek) kendi kasasının kanıtıyla ş
     store.set(`${REDIS_ONEKI}merkez:kurulum:${SHOP_T}`, JSON.stringify({ id: SHOP_T, key: KUR_T }));
   });
 
-  it('özet: ortak anahtarla bağsız dükkân eskisi gibi; kanıtsız şube anahtarı bağlamaz; Marina’nın kasası kanıtla bağlar, sonra başkası yazamaz', async () => {
+  it('özet: ortak anahtarla bağsız dükkân eskisi gibi; kanıtsız şube anahtarı bağlamaz ve yazamaz; Marina’nın kasası kanıtla bağlar, sonra başkası yazamaz', async () => {
     const now = Date.now();
     expect((await cloud('POST', 'uzaktan/push', SHARED, { headers: m, body: snap(now - 5000) })).status).toBe(200);
     expect(bag()).toBeUndefined();
-    // Şube anahtarı tek başına bağlamaz (dükkânın kendisi olduğunu kanıtlamadı)
-    expect((await cloud('POST', 'uzaktan/push', K_M, { headers: m, sube: 'MARINA', body: snap(now - 4000) })).status).toBe(200);
+    // Şube anahtarı tek başına bağlamaz (dükkânın kendisi olduğunu kanıtlamadı), bağsız dükkâna da yazamaz
+    expect((await cloud('POST', 'uzaktan/push', K_M, { headers: m, sube: 'MARINA', body: snap(now - 4000) })).json).toMatchObject({ code: 'branch_not_bound' });
     expect(bag()).toBeUndefined();
+    expect(JSON.parse(surum()[SHOP]!).at).toBe(now - 5000);
     expect((await cloud('POST', 'uzaktan/push', K_M, { headers: mKanit, sube: 'MARINA', body: snap(now - 3000) })).status).toBe(200);
     expect(bag()).toBe('MARINA');
     expect((await cloud('POST', 'uzaktan/push', SHARED, { headers: m, body: snap(now - 2000) })).json).toMatchObject({ code: 'branch_key_required' });
@@ -294,8 +297,9 @@ describe('bulut: dükkân (özet, rapor, yedek) kendi kasasının kanıtıyla ş
     // Tuzla'nın kasası Marina'nın dükkânına kendi anahtarıyla: kanıtsız, kendi kurulumunun kanıtıyla ya da Marina adına
     // uydurulmuş kanıtla bağlayamaz
     for (const h of [{}, kanit(KUR_T, SHOP_T, 'TUZLA'), kanit(KUR_T, SHOP, 'TUZLA'), kanit(KUR_M, SHOP, 'MARINA')]) {
-      await cloud('POST', 'uzaktan/push', K_T, { headers: { ...m, ...h }, sube: 'TUZLA', body: snap(now - 4000) });
+      expect((await cloud('POST', 'uzaktan/push', K_T, { headers: { ...m, ...h }, sube: 'TUZLA', body: snap(now - 4000) })).status).toBe(403);
       expect(bag()).toBeUndefined();
+      expect(JSON.parse(surum()[SHOP]!).at).toBe(now - 5000);
     }
     // Marina'nın kendi kasası bağlar; Tuzla artık ne yazar ne yedeğe ulaşır, Marina'nınkiler açık
     expect((await cloud('POST', 'uzaktan/push', K_M, { headers: mKanit, sube: 'MARINA', body: snap(now - 3000) })).status).toBe(200);
@@ -304,9 +308,11 @@ describe('bulut: dükkân (özet, rapor, yedek) kendi kasasının kanıtıyla ş
     expect((await cloud('POST', 'uzaktan/yedek/liste', K_T, { sube: 'TUZLA', body: { dukkan: SHOP } })).status).toBe(403);
     expect((await cloud('POST', 'uzaktan/yedek/yukle', K_T, { headers: m, sube: 'TUZLA', body: { boyut: 10 } })).status).toBe(403);
     expect((await cloud('POST', 'uzaktan/yedek/liste', K_M, { headers: m, sube: 'MARINA' })).status).toBe(200);
-    // Bilgisayar şube değiştirdi (aynı kurulum, Tuzla'nın anahtarı ve kendi kanıtı): bağ taşınır
-    expect((await cloud('POST', 'uzaktan/push', K_T, { headers: { ...m, ...kanit(KUR_M, SHOP, 'TUZLA') }, sube: 'TUZLA', body: snap(now - 1000) })).status).toBe(200);
-    expect(bag()).toBe('TUZLA');
+    // Bilgisayar şube değiştirdi (aynı kurulum, Tuzla'nın anahtarı ve kendi kanıtı): bağ kanıtla taşınmaz,
+    // sahip Merkez'de taşır (tests/sube-bagi.test.ts)
+    const tasi = await cloud('POST', 'uzaktan/push', K_T, { headers: { ...m, ...kanit(KUR_M, SHOP, 'TUZLA') }, sube: 'TUZLA', body: snap(now - 1000) });
+    expect([tasi.status, tasi.json.code]).toEqual([403, 'branch_bind_refused']);
+    expect(bag()).toBe('MARINA');
   });
 
   it('bağ özetin süresi dolup görünüm sürümü silince de kalır; ileri tarihli özet saklanmaz ve kasanın itmesini kilitlemez', async () => {
@@ -340,7 +346,7 @@ describe('bulut: dükkân (özet, rapor, yedek) kendi kasasının kanıtıyla ş
     const now = Date.now();
     expect((await cloud('POST', 'uzaktan/rapor', SHARED, { body: rapor(now - 5000) })).status).toBe(200);
     expect(bag()).toBeUndefined();
-    expect((await cloud('POST', 'uzaktan/rapor', K_T, { sube: 'TUZLA', headers: kanit(KUR_T, SHOP, 'TUZLA'), body: rapor(now - 4000) })).status).toBe(200);
+    expect((await cloud('POST', 'uzaktan/rapor', K_T, { sube: 'TUZLA', headers: kanit(KUR_T, SHOP, 'TUZLA'), body: rapor(now - 4000) })).json).toMatchObject({ code: 'branch_not_bound' });
     expect(bag()).toBeUndefined();
     // Eski (daha önceki anlı) rapor bile bağı kurar: bağ "eski" denetiminden önce
     expect((await cloud('POST', 'uzaktan/rapor', K_M, { sube: 'MARINA', headers: kanit(KUR_M, SHOP, 'MARINA'), body: rapor(now - 9000) })).status).toBe(200);
@@ -372,10 +378,11 @@ describe('bulut: dükkân (özet, rapor, yedek) kendi kasasının kanıtıyla ş
     expect((await cloud('POST', 'uzaktan/yedek/liste', SHARED, { ...tuzla, body: { dukkan: SHOP } })).status).toBe(403);
     expect((await cloud('POST', 'uzaktan/yedek/indir', SHARED, { ...tuzla, body: { pathname: `yedek/${SHOP}/20261126-230000.lpy` } })).status).toBe(403);
     expect((await cloud('POST', 'uzaktan/yedek/yukle', SHARED, { headers: m, body: { boyut: 10 } })).status).toBe(403);
-    // Marina'nın kasası (yeni bilgisayarda da) kendi dükkânını ve bağsız dükkânları görür
+    // Marina'nın kasası (yeni bilgisayarda da) kendi dükkânını görür; bağsız dükkân (Tuzla'nınki) listesinde yok, açılmaz
     const own = await cloud('POST', 'uzaktan/yedek/liste', K_M, { headers: { 'x-laf-dukkan': 'yeni-kurulum-1' }, sube: 'MARINA', body: { dukkan: SHOP } });
     expect(own.status).toBe(200);
-    expect((own.json.dukkanlar as string[]).sort()).toEqual([SHOP_T, SHOP].sort());
+    expect(own.json.dukkanlar).toEqual([SHOP]);
+    expect((await cloud('POST', 'uzaktan/yedek/liste', K_M, { headers: m, sube: 'MARINA', body: { dukkan: SHOP_T } })).json).toMatchObject({ code: 'branch_not_bound' });
     expect((await cloud('POST', 'uzaktan/yedek/indir', K_M, { sube: 'MARINA', body: { pathname: `yedek/${SHOP}/20261126-230000.lpy` } })).status).toBe(200);
   });
 });
@@ -563,16 +570,15 @@ describe('kasa: şube anahtarıyla istek, bulut tanımıyorsa ortak anahtarla', 
     expect(() => y.openBackupAny(baska, yedekCozmeAnahtarlari())).toThrow(/başka bir anahtarla/);
   });
 
-  it('Bağlantı bilgileri: şube anahtarı ayrı, isteğe bağlı satır; yapıştırılır; ladmin’in dağıtımı ona dokunmaz', async () => {
+  it('Bağlantı bilgileri: şube anahtarı ayrı, isteğe bağlı satır; yapıştırılır; ladmin göndermiyorsa dağıtım ona dokunmaz, gönderiyorsa yazar', async () => {
     const { connField, parseEnvLines } = await import('../shared/baglanti');
     expect(connField('ASILPOS_CLOUD_SUBE_SECRET')).toMatchObject({ kind: 'secret', optional: true, minLength: 32 });
     expect(parseEnvLines(`ASILPOS_CLOUD_SUBE_SECRET=${K_M}`).values).toEqual({ ASILPOS_CLOUD_SUBE_SECRET: K_M });
     const { dagitimFarki, DAGITILAN_ANAHTARLAR } = await import('../server/sync/baglanti-dagitim');
-    expect(DAGITILAN_ANAHTARLAR).not.toContain('ASILPOS_CLOUD_SUBE_SECRET');
-    const diff = dagitimFarki(
-      { ok: true, surum: 'ab12', baglanti: { ASILPOS_CLOUD_URL: CLOUD, ASILPOS_CLOUD_SECRET: 'n'.repeat(40), ASILPOS_CLOUD_SUBE_SECRET: 'z'.repeat(40) } },
-      { ASILPOS_CLOUD_URL: CLOUD, ASILPOS_CLOUD_SECRET: SHARED, ASILPOS_CLOUD_SUBE_SECRET: K_M },
-    );
-    expect(diff?.edits).toEqual({ ASILPOS_CLOUD_SECRET: 'n'.repeat(40) });
+    expect(DAGITILAN_ANAHTARLAR).toContain('ASILPOS_CLOUD_SUBE_SECRET');
+    const kasada = { ASILPOS_CLOUD_URL: CLOUD, ASILPOS_CLOUD_SECRET: SHARED, ASILPOS_CLOUD_SUBE_SECRET: K_M };
+    // Kafe: panel yalnız ortak anahtarı gönderir, elle girilmiş şube anahtarı kalır
+    const kafe = dagitimFarki({ ok: true, surum: 'ab12', baglanti: { ASILPOS_CLOUD_URL: CLOUD, ASILPOS_CLOUD_SECRET: 'n'.repeat(40) } }, kasada);
+    expect(kafe?.edits).toEqual({ ASILPOS_CLOUD_SECRET: 'n'.repeat(40) });
   });
 });

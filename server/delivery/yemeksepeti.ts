@@ -1,7 +1,7 @@
 import { tl } from '@shared/money';
 import { PLATFORM_LABEL, type PlatformCourier, type PlatformOrderPayload } from '@shared/platforms';
 import { trustedCallback, YS_REMOTE_ID, type YsSinama } from '@shared/yemeksepeti-mw';
-import { kafeFetch } from '../lib/kafe-anahtari';
+import { kafeAnahtariVar, kafeFetch } from '../lib/kafe-anahtari';
 import { networkError, type PlatformAdapter, PlatformHttpError, type PlatformNotify } from './adapter';
 
 export { trustedCallback };
@@ -33,7 +33,7 @@ export interface YemeksepetiConfig {
   sube?: () => string | null;
 }
 
-export const yemeksepetiConfigured = (c: YemeksepetiConfig) => !!(c.remoteId && YS_REMOTE_ID.test(c.remoteId) && c.cloudUrl && c.cloudSecret.length >= 32);
+export const yemeksepetiConfigured = (c: YemeksepetiConfig) => !!(c.remoteId && YS_REMOTE_ID.test(c.remoteId) && c.cloudUrl && kafeAnahtariVar(c.cloudSecret));
 
 // ─── Delivery Hero sipariş gövdesi (plugin.yaml / pluginOrder.yaml; alanlar isteğe bağlı okunur) ────────────────
 
@@ -356,7 +356,7 @@ export class YemeksepetiRelay {
    * eskiyse. Kimlik silindiyse eskisi bırakılır. Hata fırlatır (kayıt olmadan sipariş gelmez); 409 başka şubeye kayıtlı
    */
   async register(now = Date.now(), force = false): Promise<void> {
-    if (!this.c.cloudUrl || this.c.cloudSecret.length < 32) return;
+    if (!this.c.cloudUrl || !kafeAnahtariVar(this.c.cloudSecret)) return;
     const prev = this.kayitli ?? this.c.kayitHafizasi?.load() ?? null;
     const remoteId = YS_REMOTE_ID.test(this.c.remoteId) ? this.c.remoteId : '';
     if (!force && prev && prev.remoteId === remoteId && now - prev.at < YS_KAYIT_YENILE_MS) return;

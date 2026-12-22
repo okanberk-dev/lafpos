@@ -304,3 +304,48 @@ describe("React'teki açılış ekranı sayfanın kimliğini izler (src/componen
     expect(await ciz()).toEqual(katmanlar(html));
   });
 });
+
+describe('kasanın kendi ekranlarında marka site bağını izler (M-K3)', () => {
+  const markup = async () => (await import('react-dom/server')).renderToStaticMarkup;
+  const KE = { v: 1, ulke: 'KE', isTuru: 'perakende', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', ozellikler: ['barkod'] };
+  const karoCiz = async (laffogatoUrl: string, profil?: unknown) => {
+    vi.resetModules();
+    const { createElement } = await import('react');
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const { MarkaKarosu } = await load('src/components/MarkaKarosu.tsx');
+    const qc = new QueryClient();
+    qc.setQueryData(['bootstrap'], { integrations: { laffogatoUrl }, ...(profil ? { profil } : {}) });
+    return (await markup())(createElement(QueryClientProvider, { client: qc }, createElement(MarkaKarosu, { size: 'md' })));
+  };
+
+  it("karo (ray, telefon şeridi, yönetim, Yardım): siteye bağlı kasada L'Af karosunun aynısı, sitesiz kasada AsilPOS", async () => {
+    const { createElement } = await import('react');
+    const { LafTile, LETTERS } = await load('src/components/LafMark.tsx');
+    const { AsilPosKaro } = await load('src/components/AsilPosLogo.tsx');
+    expect(await karoCiz('https://laffogato.net')).toBe((await markup())(createElement(LafTile, { size: 'md' })));
+    for (const p of [undefined, KE]) {
+      const k = await karoCiz('', p);
+      expect(k).toBe((await markup())(createElement(AsilPosKaro, { size: 'md' })));
+      expect(k).not.toContain(LETTERS);
+    }
+  });
+
+  it('bu ekranlar karoyu doğrudan çizmez; giriş ve müşteri ekranı sayfanın kimliğine bakar, işletme adı gelene dek başkasının adı yok', async () => {
+    for (const f of ['src/components/AppShell.tsx', 'src/components/admin/AdminShell.tsx', 'src/pages/HelpPage.tsx']) {
+      expect(read(f), f).not.toMatch(/<LafTile|<LafMark/);
+      expect(read(f), f).toContain('<MarkaKarosu size=');
+    }
+    expect(read('src/pages/LoginPage.tsx')).toMatch(/sitesizSayfa\(\) \? <AsilPosKaro [^>]*\/> : <LafTile /);
+    const ad = async (kimlik?: string) => {
+      vi.resetModules();
+      vi.unstubAllGlobals();
+      if (kimlik !== undefined) vi.stubGlobal('document', { documentElement: { dataset: kimlik ? { kimlik } : {} } });
+      return ((await load('src/lib/kimlik.ts')).varsayilanIsletmeAdi as () => string)();
+    };
+    expect(await ad(SITESIZ_KIMLIK_ISARETI)).toBe('');
+    expect(await ad('')).toBe("L'Affogato");
+    expect(await ad()).toBe("L'Affogato");
+    for (const f of ['src/pages/LoginPage.tsx', 'src/lib/publicInfo.ts']) expect(read(f), f).not.toContain(`?? "L'Affogato"`);
+  });
+});
+

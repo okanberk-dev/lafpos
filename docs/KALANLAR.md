@@ -9,14 +9,15 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 22 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni, S-08'in 1. ve 2. dilimi ve mağazanın sade
-fişi ana dalda, 0.87.0; GitHub Actions kilitli, CI yerelde).
+Son güncelleme: 22 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni, S-08'in 1. ve 2. dilimi, mağazanın sade
+fişi, iç depolar ve okuyucuyla sayım ana dalda, 0.90.0; GitHub Actions kilitli, CI yerelde).
 
 ## 0. Şu anki durum (22 Aralık 2026)
 
-- **Main ve kanal:** 0.87.0 (22 Aralık 2026, `magaza-fisi-sade`'nin squash'ı; sahibin "bitenleri maine gönder" sözüyle);
-  güncelleme kanalı birleştirmeden sonra 0.87.0'ı vermeli: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. Bu squash
-  şunları getirdi: Müşteriler'de borcu olanlar sekmesi ve toplam açık hesap (#423, 0.85.0), vite 6.4.6 ve semver güvenlik
+- **Main ve kanal:** 0.90.0 (22 Aralık 2026; sahibin "bitenleri maine gönder" sözüyle); güncelleme kanalı birleştirmeden
+  sonra onu vermeli: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. 0.90.0 ve 0.89.0: mağazada iç depolar, depo
+  transferi, kasanın okuyucusuyla sayım ve stok çıkışı (KP-55b/c). 0.88.0 (#427): şube başına Uzaktan anahtarı, mağazada
+  İngilizce gün sonu metni. 0.87.0 (#426) şunları getirdi: Müşteriler'de borcu olanlar sekmesi ve toplam açık hesap (#423, 0.85.0), vite 6.4.6 ve semver güvenlik
   yamaları (#424), açık hesap tahsilatında tahsilat fişi ve hesap hareketleri dökümü (#425, 0.86.0), Kenya mağazasının
   isteğiyle sade fiş (KDV dökümü ve işyeri nüshası kapalı, sağda 4 mm pay; ikisi de ayar) ve uzun müşteri adında taşmayan
   Kapanan kartları (0.87.0). Önceki squash (#422, 0.84.0) #418 … #422'yi getirdi: Uzaktan'ın mağaza ekranları seçili şubenin dilinde (S-08 2. dilim, 0.81.0), kasa kalanları
@@ -28,10 +29,8 @@ fişi ana dalda, 0.87.0; GitHub Actions kilitli, CI yerelde).
   kafeler yeni sürümü gün kapalıyken kendiliğinden kurar. İki şubenin kasası Merkez'de "Otomatik"; Tuzla ve Marina ayrı
   denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki karo DK2'den (#410,
   yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
-- **Dalda bekleyen:** `mc-acilis-kasa` (mağazada İngilizce gün sonu metni, müşteri ekranında işletmenin adı; 0.88.0), `magaza-ic-depo` (mağazada iç depolar ve
-  depo transferi, göç 0038; incelendi, 0.88.0'dan sonra girer; 0.89.0; aynı dalda kasada okuyucuyla sayım ve stok çıkışı,
-  KP-55b/c, 0.90.0; panelin `acik` listesine stok çıkışını ve yeri eklemesi panelin kendi dalında) ve
-  `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde). Sonra kalan mağaza dilimleri ve kişiye bağlı dil.
+- **Dalda bekleyen:** yok. Sıradaki: `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde), kalan mağaza dilimleri ve
+  kişiye bağlı dil.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.
@@ -175,7 +174,7 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
    eTIMS sonra (S-01; gerekçe: eTIMS KRA hesabı, sertifika ve cihaz ister, Excel bugün yapılabilir). eTIMS kodu
    yazılmaz, fiş "vergi faturası değildir" uyarısını korur; aynı gün iadesinin iade belgesine taşınması ve satışın KRA
    PIN'i (S-02) de eTIMS'e bağlı. Eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
-7. **KP-55b/c kasada okuyucuyla sayım ve stok çıkışı:** `magaza-ic-depo` dalında, 0.90.0 (S-06 kararı: ayrı cihaz yok, kasanın
+7. **KP-55b/c kasada okuyucuyla sayım ve stok çıkışı:** ana dalda, 0.90.0 (S-06 kararı: ayrı cihaz yok, kasanın
    kendi okuyucusu). Kasadan mal kabul okutması (KS19) ve stok özeti (KS20) ana dalda. KP-22b'nin bilerek bıraktıkları (profil seviyesi artmadı, kimlik yalnız `lines[]`'te, aynı
    adla birleşen satır kimliksiz, gövdenin bayt bütçesi) `docs/09-KENYA-PERAKENDE.md` tablosunda.
 
@@ -441,8 +440,9 @@ PAVO_SERIAL=<cihazın seri numarası>
 - **Kasa hareketi ladmin'e anında mı (25 Kasım 2026):** harcama ve teslim bugün gün sonu paketiyle (Z'den sonra)
   ladmin'e gider. Sahip "girildiği an gitsin" derse sözleşme değişir: lafmaliyet'te açık günün hareketleri için ayrı
   imzalı uç ve AsilPOS'ta senkron bütçesine (AGENTS.md kural 6) uyan itme gerekir. Sorulmadan yapılmaz.
-- **Şube anahtarı kullanılsın mı (27 Kasım 2026):** kod hazır, varsayılan kapalı. İki şube de AsilPOS'ta; her şubeye ayrı
-  anahtar verilmesi önerilir (paket platformları şubeye göre açılınca özellikle). Adımlar `docs/07-UZAKTAN-ERISIM.md` §6
+- **Şube anahtarları (27 Kasım 2026; sahibin işi):** her şubeye kendi anahtarı verilir, ardından ortak anahtar değişir.
+  0.88.0'dan beri kasa ortak anahtar olmadan, yalnız şube anahtarıyla da çalışır. Sıra `docs/07-UZAKTAN-ERISIM.md` §6
+  "Her şubeyi kendi anahtarına geçirmek"; tek şube için adımlar aynı bölümde
   (Vercel'de bir satır, kasada bir alan; birkaç dakika). Geçiş sırası önemli: önce bütün kasalar şube anahtarını bilen
   sürüme, sonra kasaya şube anahtarı, en son Vercel (Vercel önce girilirse o şubenin paket siparişleri ve platform
   anahtarları kasa anahtarı alana dek durur).
@@ -483,7 +483,8 @@ PAVO_SERIAL=<cihazın seri numarası>
   gösterildi, onayı alınmadı; o güne dek duvar kâğıdının ortasındaki karo Asil Pos işaretidir (DK2, #410). Ürün
   kartının fotoğrafsız yer tutucusu için bağlanma noktası hazır: `IsletmeLogosu` (`src/components/IsletmeLogosu.tsx`;
   bugün site bağlıyken L'Af, işletmenin yüklediği logo gelince buraya bağlanır, çağıranlar değişmez).
-- **Sitesiz kurulumun kalanları (DS-2):** kasanın marka işareti (K-6, DS-8; sahipte); satış yapmış sitesiz kasanın site
+- **Sitesiz kurulumun kalanları (DS-2):** kasanın marka işareti (K-6, DS-8) 0.88.0'da AsilPOS karosu, müşteri ekranında
+  işletmenin adı oldu (M-K3; işletmenin yüklediği logo yukarıdaki madde); satış yapmış sitesiz kasanın site
   ürünleri (DS-3; veri siler, sahibe sorulur).
 - **Siteye bağlı kasanın (Tuzla, Marina) açılış ekranı ve uygulama simgesi** hâlâ L'Af (Uzaktan'ınki 30 Kasım'dan,
   sitesiz kasanınki 0.76.1'den beri AsilPOS, KS32; kasa ile Uzaktan aynı `index.html`'i paylaşır, Uzaktan derleme

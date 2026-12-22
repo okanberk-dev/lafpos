@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { gzip } from 'node:zlib';
 import { desc, eq, inArray } from 'drizzle-orm';
+import { BAGSIZ_KODU } from '@shared/baglanti';
 import { effectivePermissions, type Permission } from '@shared/permissions';
 import type { OrderDTO } from '@shared/types';
 import { db, schema } from '../db/client';
@@ -8,14 +9,13 @@ import { env } from '../env';
 import type { AuthUser } from '../lib/auth';
 import { bus } from '../lib/events';
 import { getSettings } from '../lib/settings';
-import { kafeFetch } from '../lib/kafe-anahtari';
-import { MIN_SECRET_LENGTH } from '../lib/signature';
+import { kafeFetch, uzaktanHatasi, uzaktanKurulu } from '../lib/kafe-anahtari';
 import { bootstrap } from '../services/bootstrap';
 import { orderToDTO } from '../services/dto';
 import { floorState, kitchenTickets, pickupBoard } from '../services/floor';
 import { patronLive } from '../services/reports';
 import { startReportSync } from './cloud-reports';
-import { dukkanKaniti, remoteShop } from './merkez';
+import { dukkanKaniti, identity, merkezEnabled, remoteShop } from './merkez';
 import { panelMenuItmeSubesi, panelMenuTetik } from './panel-menu';
 
 /**
@@ -51,7 +51,8 @@ const VIEWER: AuthUser = {
   sessionId: 'uzaktan',
 };
 
-export const cloudEnabled = () => !!env.cloudUrl && env.cloudSecret.length >= MIN_SECRET_LENGTH;
+/** Uzaktan'a gönderim açık: adres ve ortak ya da şubenin kendi anahtarı (server/lib/kafe-anahtari.ts) */
+export const cloudEnabled = uzaktanKurulu;
 
 /** Kişisel veri buluta gitmez: müşteri ve teslimat kişisinin yalnız adı; telefon, adres, cari bakiye ve limit yok */
 const firstName = (s: string | null | undefined) => (s ? (s.trim().split(/\s+/)[0] ?? null) : null);
@@ -177,6 +178,8 @@ let lastPush = 0;
 let pushing = false;
 /** Sıradaki itme beş dakikalık nabızdan mı (bir olayla aynı sıraya girdiyse de nabız sayılır) */
 let heartbeatQueued = false;
+/** Dükkânın şubeye bağlanması için kayıttan sonraki tek yeniden deneme yapıldı mı (`pushSnapshot`) */
+let kayitBeklendi = false;
 /** Buluta son giden özetin içerik özeti */
 let lastHash: string | null = null;
 /** Son başarılı itmenin başladığı an: nabızla aynı ritimde ölçülür (bitiş anı ağın süresi kadar kayardı) */
@@ -192,6 +195,7 @@ export function resetCloudSync() {
   lastPush = 0;
   pushing = false;
   heartbeatQueued = false;
+  kayitBeklendi = false;
   lastHash = null;
   lastSentAt = 0;
   state = {};
@@ -222,7 +226,15 @@ export async function pushSnapshot(opts: { heartbeat?: boolean } = {}): Promise<
       'x-laf-dukkan': remoteShop(),
       ...dukkanKaniti(),
     });
-    if (status !== 200) throw new Error(`HTTP ${status}`);
+    if (status !== 200) {
+      // Yalnız şube anahtarı olan yeni kurulum: dükkân şubeye ancak Merkez kaydından sonra bağlanır, ilk itme ise kayıttan
+      // önce gider. Beş dakikalık nabız beklenmez: bir kez, kayıttan hemen sonra yeniden
+      if (!kayitBeklendi && (json as { code?: unknown } | null)?.code === BAGSIZ_KODU && merkezEnabled() && !identity().registered) {
+        kayitBeklendi = true;
+        schedule();
+      }
+      throw new Error(uzaktanHatasi(status, json) ?? `HTTP ${status}`);
+    }
     lastHash = hash;
     lastSentAt = startedAt;
     state = { lastSuccessAt: Date.now(), lastError: null, lastSize: packed.length };

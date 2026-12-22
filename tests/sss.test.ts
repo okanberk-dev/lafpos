@@ -128,12 +128,12 @@ describe('Sık sorulan sorular: ekran', () => {
     expect(read('src/components/AppShell.tsx')).toMatch(/to="\/yardim"/);
     expect(read('src/components/CommandPalette.tsx')).toMatch(/go\('\/yardim'\)/);
   });
-  it('soru düğmesi açılıp kapanır (aria-expanded), yanıt bölgesi soruyla adlanır; arama kutusu var; marka L’Af', () => {
+  it('soru düğmesi açılıp kapanır (aria-expanded), yanıt bölgesi soruyla adlanır; arama kutusu var; marka kasanın karosu (siteye bağlıyken L’Af)', () => {
     expect(page()).toMatch(/aria-expanded=\{open\}/);
     expect(page()).toMatch(/role="region"/);
     expect(page()).toMatch(/aria-labelledby=\{ids\.question\}/);
     expect(page()).toMatch(/<SearchInput /);
-    expect(page()).toMatch(/LafTile/);
+    expect(page()).toMatch(/<MarkaKarosu size="sm" \/>/);
     // rare-ui'nin rengi ve logosu gelmez: belirteçler
     expect(page()).not.toMatch(/#FC4C01|RareMark|#F4F4F9/i);
     expect(page()).toMatch(/useReducedMotion\(\)/);

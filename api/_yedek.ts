@@ -5,6 +5,7 @@
  * Dosyalar kasada şifrelenir (anahtar buraya hiç gelmez): Blob'u açan biri de içeriği okuyamaz.
  */
 import { del, issueSignedToken, list, presignUrl } from '@vercel/blob';
+import { BAGSIZ_KODU } from '../shared/baglanti.js';
 import type { Kafe } from './_kafe.js';
 
 export interface YedekDeps {
@@ -15,10 +16,13 @@ export interface YedekDeps {
   kafe: (body: string) => Kafe | Response | null;
   shop: string;
   /**
-   * Dükkânlardan bu kasanın açabildikleri: şubeye bağlı dükkânın yedekleri yalnız o şubenin kendi anahtarıyla
-   * (api/_kafe.ts; ortak anahtarı bilen başka şubenin kasası listeleyemez, indiremez, yükleyemez)
+   * Dükkânlardan bu kasanın açabildikleri: şubeye bağlı dükkânın yedekleri yalnız o şubenin kendi anahtarıyla, bağsız
+   * dükkânınkiler yalnız ortak anahtarla (api/_kafe.ts; ortak anahtarı bilen başka şubenin kasası bağlı dükkânı, şube
+   * anahtarıyla gelen kasa kendisininkinden başkasını listeleyemez, indiremez, yükleyemez). Kasanın kendi dükkânı
+   * (`shop`) henüz bağsızsa ve istek kanıtını taşıyorsa burada da bağlanır; kanıt tuttuğu halde bağ kurulamıyorsa
+   * (`BAG_RED_KODU`) nedeni `red`dedir
    */
-  acik: (kafe: Kafe, shops: string[]) => Promise<Set<string>>;
+  acik: (kafe: Kafe, shops: string[]) => Promise<{ acik: Set<string>; red: Response | null }>;
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -51,7 +55,17 @@ export async function yedek(req: Request, path: string, deps: YedekDeps): Promis
   const kafe = deps.kafe(raw);
   if (kafe instanceof Response) return kafe;
   if (!kafe) return fail(401, 'İmza geçersiz', 'bad_signature');
-  const kapali = () => fail(403, 'Bu dükkânın yedekleri şubesinin kendi anahtarıyla açılır', 'branch_key_required');
+  // Şube anahtarıyla gelene dükkânın bağsız mı, başka şubenin mi olduğu söylenmez: ikisi de aynı yanıt. Yalnız kendi
+  // dükkânını kanıtlayan ama bağlanamayan kasa asıl nedeni alır (ne yapılacağını ekranında söylesin)
+  const ac = async (dukkan: string, shops: string[] = [dukkan]): Promise<Set<string> | Response> => {
+    const { acik, red } = await deps.acik(kafe, shops);
+    if (acik.has(dukkan)) return acik;
+    return red && dukkan === deps.shop ? red : kapali();
+  };
+  const kapali = () =>
+    kafe.kendi
+      ? fail(403, 'Bu dükkânın yedekleri şubenize bağlı değil: şube anahtarı yalnız kendi şubesine bağlı dükkânın yedeklerini açar', BAGSIZ_KODU)
+      : fail(403, 'Bu dükkânın yedekleri şubesinin kendi anahtarıyla açılır', 'branch_key_required');
   if (!blobReady()) return fail(503, 'Bulut yedek deposu bağlı değil (Vercel › Storage › Blob)', 'not_configured');
   if (!SHOP_RE.test(deps.shop)) return fail(400, 'Dükkân kimliği anlaşılamadı', 'bad_body');
   let body: Record<string, unknown>;
@@ -63,7 +77,8 @@ export async function yedek(req: Request, path: string, deps: YedekDeps): Promis
 
   // Yükleme: dükkânın klasöründe yeni bir ad, 15 dakikalık imzalı PUT; eskiler (30'dan fazlası) silinir
   if (path === 'uzaktan/yedek/yukle') {
-    if (!(await deps.acik(kafe, [deps.shop])).has(deps.shop)) return kapali();
+    const izin = await ac(deps.shop);
+    if (izin instanceof Response) return izin;
     const size = Number(body.boyut);
     if (!Number.isInteger(size) || size <= 0 || size > MAX_BYTES) return fail(400, 'Yedeğin boyu anlaşılamadı', 'bad_body');
     const pathname = `yedek/${deps.shop}/${stamp(Date.now())}.lpy`;
@@ -76,8 +91,8 @@ export async function yedek(req: Request, path: string, deps: YedekDeps): Promis
   }
 
   // Liste: bu dükkânın yedekleri (en yeni üstte). `dukkan` başka bir kimlik isterse (bilgisayar değişti, eski kurulum)
-  // onun yedekleri: aynı ortak anahtarı bilen kasa bağsız dükkânların sahibidir; şubeye bağlı dükkân yalnız o şubenin
-  // kendi anahtarıyla görünür (`acik`)
+  // onun yedekleri: ortak anahtarla imzalayan kasa bağsız dükkânların sahibidir; şubeye bağlı dükkân yalnız o şubenin
+  // kendi anahtarıyla görünür, şube anahtarıyla imzalayan yalnız kendi şubesine bağlı dükkânları görür (`acik`)
   if (path === 'uzaktan/yedek/liste') {
     const shop = typeof body.dukkan === 'string' && SHOP_RE.test(body.dukkan) ? body.dukkan : deps.shop;
     const shops = new Set<string>();
@@ -87,8 +102,8 @@ export async function yedek(req: Request, path: string, deps: YedekDeps): Promis
       for (const f of page.folders ?? []) shops.add(f.replace(/^yedek\//, '').replace(/\/$/, ''));
       cursor = page.hasMore ? page.cursor : undefined;
     } while (cursor);
-    const acik = await deps.acik(kafe, [...new Set([shop, ...shops])]);
-    if (!acik.has(shop)) return kapali();
+    const acik = await ac(shop, [...new Set([shop, ...shops])]);
+    if (acik instanceof Response) return acik;
     return json({ shop, dukkanlar: [...shops].filter((s) => acik.has(s)), yedekler: await backupsOf(shop) });
   }
 
@@ -97,7 +112,8 @@ export async function yedek(req: Request, path: string, deps: YedekDeps): Promis
     const pathname = String(body.pathname ?? '');
     if (!/^yedek\/[a-z0-9-]{1,40}\/\d{8}-\d{6}\.lpy$/.test(pathname)) return fail(400, 'Yedek adı anlaşılamadı', 'bad_body');
     const shop = pathname.split('/')[1]!;
-    if (!(await deps.acik(kafe, [shop])).has(shop)) return kapali();
+    const izin = await ac(shop);
+    if (izin instanceof Response) return izin;
     const validUntil = Date.now() + URL_MS;
     const token = await issueSignedToken({ pathname, operations: ['get'], validUntil });
     const { presignedUrl } = await presignUrl(token, { operation: 'get', pathname, access: 'private', validUntil });

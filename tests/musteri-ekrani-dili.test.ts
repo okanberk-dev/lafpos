@@ -158,6 +158,30 @@ describe('ekranın çizimi (CustomerDisplayView)', () => {
     expect(tesekkur).not.toContain('>Thank you<');
   });
 
+  it('sitesiz kasada (mağaza) L\'Affogato logosu yerine işletmenin adı; siteye bağlı kasada çizim eskisiyle aynı (M-K3)', async () => {
+    const { CustomerDisplayView } = (await load('src/components/display/CustomerDisplayView.tsx')) as { CustomerDisplayView: FC<Record<string, unknown>> };
+    const { LETTERS } = (await load('src/components/LafMark.tsx')) as { LETTERS: string };
+    const cizim = (state: DisplayStateDTO, ek: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(CustomerDisplayView, { state, config: AYAR, businessName: 'Madame Coco', now: 0, dil: 'en', ...ek }));
+    for (const [ad, s] of Object.entries(DURUMLAR)) {
+      const magaza = cizim(s, { logo: false });
+      expect(magaza, ad).not.toContain(LETTERS);
+      expect(magaza, ad).not.toMatch(/affogato/i);
+      // Ad her görünümde bir kez (karşılamada ortada, satışta ve teşekkürde üstte)
+      expect(magaza.match(/data-isletme-adi/g), ad).toHaveLength(1);
+      expect(magaza, ad).toContain('>Madame Coco<');
+      // Verilmezse L'Af logosu, bugünkü çizim
+      expect(cizim(s), ad).toBe(cizim(s, { logo: true }));
+      expect(cizim(s), ad).toContain(LETTERS);
+      expect(cizim(s), ad).not.toContain('data-isletme-adi');
+    }
+    // Ad henüz bilinmiyorsa (ilk açılış) başkasının markası da adı da yok
+    expect(cizim(DURUMLAR.karsilama!, { logo: false, businessName: '' })).not.toMatch(/data-isletme-adi|affogato/i);
+    const sayfa = read('src/pages/CustomerDisplayPage.tsx');
+    expect(sayfa).toContain('logo={!sitesiz}');
+    expect(sayfa).toContain("...(sitesiz ? { welcomeSubtitle: '' } : {}), ...config.data");
+    expect(read('src/pages/admin/DisplayAdmin.tsx')).toContain('logo={!!boot.integrations.laffogatoUrl}');
+  });
+
   it('sayfa ayarın dilini, önizleme şubenin dilini verir; bileşende sabit Türkçe metin kalmadı', () => {
     const sayfa = read('src/pages/CustomerDisplayPage.tsx');
     expect(sayfa).toContain('const dil = gecerliDil(config.data?.dil) ? config.data.dil : VARSAYILAN_DIL;');

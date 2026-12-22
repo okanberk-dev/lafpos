@@ -14,7 +14,9 @@
  */
 import webpush from 'web-push';
 import { eskiEnvAdi } from '../shared/pos-env.js';
+import { BAGSIZ_KODU } from '../shared/baglanti.js';
 import { ALAN_ADI, REDIS_ONEKI } from '../shared/eski-adlar.js';
+import type { Kafe } from './_kafe.js';
 
 export interface Notice {
   kind: string;
@@ -46,9 +48,13 @@ export interface BildirimDeps {
   viewer?: () => Promise<boolean>;
   /**
    * Kasanın imzası (gönderim için). Yanıt dönerse (şube anahtarı geçersiz, şube başlığı anlaşılmadı; api/_kafe.ts) o
-   * yanıt aynen gider: kasa onu "bulut anahtarı tanımıyor" sanıp ortak anahtara düşmez
+   * yanıt aynen gider: kasa onu "bulut anahtarı tanımıyor" sanıp ortak anahtara düşmez. Kimlik dönerse şube anahtarı
+   * yalnız kendi şubesine bağlı dükkân adına bildirir
    */
-  signed: (body: string) => boolean | Response;
+  signed: (body: string) => boolean | Response | Kafe;
+  /** Dükkânın şube bağı ve Merkez'deki adı (api/uzaktan.ts); yalnız şube anahtarıyla gelen bildirimde okunur */
+  bag?: (dukkan: string) => Promise<string | null>;
+  dukkanAdi?: (dukkan: string) => Promise<string | null>;
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -143,7 +149,14 @@ export async function bildirim(req: Request, path: string, deps: BildirimDeps): 
     }
     if (!KINDS.has(String(n.kind)) || typeof n.title !== 'string' || typeof n.body !== 'string') return fail(400, 'Bildirim biçimi geçersiz', 'bad_body');
     const dukkan = typeof n.dukkan === 'string' && /^[a-z0-9-]{1,40}$/.test(n.dukkan) ? n.dukkan : null;
-    const notice: Notice = { kind: String(n.kind), title: n.title.slice(0, 80), body: n.body.slice(0, 240), at: typeof n.at === 'number' ? n.at : Date.now(), shop: typeof n.shop === 'string' ? n.shop.slice(0, 60) : null, ...(dukkan ? { dukkan } : {}) };
+    let shop = typeof n.shop === 'string' ? n.shop.slice(0, 60) : null;
+    // Şube anahtarıyla gelen kasa yalnız kendi şubesi adına bildirir: dükkân o şubeye bağlı olmalı,
+    // ad gövdeden değil Merkez kaydından (yoksa şubenin etiketi). Bağsızsa iki anahtarlı kasa ortak anahtarla yineler
+    if (typeof imza === 'object' && imza.kendi) {
+      if (!dukkan || (await deps.bag?.(dukkan)) !== imza.sube) return fail(403, 'Şube anahtarı yalnız kendi şubesine bağlı kasa adına bildirir', BAGSIZ_KODU);
+      shop = ((await deps.dukkanAdi?.(dukkan)) || imza.sube || '').slice(0, 60) || null;
+    }
+    const notice: Notice = { kind: String(n.kind), title: n.title.slice(0, 80), body: n.body.slice(0, 240), at: typeof n.at === 'number' ? n.at : Date.now(), shop, ...(dukkan ? { dukkan } : {}) };
     return json({ ok: true, sent: await broadcast(deps, notice) });
   }
 

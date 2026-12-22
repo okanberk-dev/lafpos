@@ -12,6 +12,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   tamamlanır. İnternet yokken okutulanlar kasada bekler, gelince bir kez gider.
 - Okutma penceresinde önce adedi yazıp imleç adet kutusundayken de okutabilirsiniz: barkodun rakamları adede karışmaz.
   Kasa bilgisayarının ağı düştüğünde de okutulanlar hemen kasaya yazılır.
+- Kasa bilgisayarının ağı tamamen kopsa da (kablo, Wi-Fi) satış ve öbür ekranlar beklemeden çalışır. Önceden tarayıcı ağ
+  gelene kadar istekleri bekletebiliyordu.
 
 ## 0.89.0 (22 Aralık 2026)
 
@@ -19,6 +21,19 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   görünür (Tümü, Mağaza, depolar). Panelde tamamlanan depo transferi stoğa kendiliğinden işlenir: adet bir yerden
   düşer, öbürüne eklenir, ürünün toplamı değişmez. Mal kabul, stok çıkışı ve sayım seçilen yere işlenir; sayım yalnız
   o yeri sayar. Satışlar her zaman Mağaza'dan düşer. Kafe kasalarında hiçbir şey değişmez.
+
+## 0.88.0 (22 Aralık 2026)
+
+- AsilPOS Uzaktan'da her şube kendi anahtarıyla çalışabilir: şube anahtarı yalnız o şubenin kasasını açar. Kasa ortak
+  anahtar olmadan, yalnız şube anahtarıyla da Uzaktan'ı, bulut yedeğini ve bildirimleri kullanır. Bulut yedeği gidemiyorsa
+  nedeni Yönetim'de yazar; anahtar kalmadıysa "Durdu" görünür. Kafelerde bugünkü çalışma değişmez.
+- AsilPOS Uzaktan › Merkez'de her kasanın hangi şubeye bağlı olduğu görünür; kasa şubesine bağlanamadıysa ya da yanlış
+  şubeye bağlıysa sahip oradan seçer. Ortak anahtar değişince telefondan girilen paket servisi anahtarları yeniden
+  yazılmadan çalışmayı sürdürür.
+- Mağazada gün sonu: yazarkasası olmayan şubede yazarkasa fişinin fotoğrafı istenmez; "WhatsApp için kopyala" metni
+  İngilizce şubede İngilizcedir ve ödemeleri kendi adıyla yazar (M-Pesa, Card); devredecek nakdin uyarıları da İngilizce.
+- Sitesi olmayan kasada müşteri ekranı, giriş ekranı ve sol menü L'Affogato logosu yerine işletmenin adını ya da AsilPOS
+  işaretini gösterir; müşteri ekranındaki kafe sloganı mağazada kalkar.
 
 ## 0.87.0 (22 Aralık 2026)
 

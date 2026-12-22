@@ -30,7 +30,9 @@ import { fmtTime } from '../shared/time.js';
 import { HISTORY_FLAG_HASH, type HistoryStore, historyFlag, historyKey, parseHistory, readHistoryStore } from '../shared/gecmis.js';
 import { komutSinyali, NABIZ_KONTROL_PAYI, nabizAnahtarlari, nabizKontrol, sinyalAnahtarlari } from './_kontrol.js';
 import { type GuncellemeIstegiSonucu, SINYAL_BULUT_ARA_MS, SINYAL_IZLENIYOR_MS } from '../shared/kontrol.js';
+import { subeEtiketi, subeKoduMu } from '../shared/baglanti.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
+import type { Kafe } from './_kafe.js';
 import { bilinmeyenKipler, kipEngeliNotu, kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
 import { profilEngeli, profilEngeliNotu, profilSeviyesi } from '../shared/profil.js';
 import { type Sabitleme, sabitlemeOku, surumAdi, type SurumListesi } from '../shared/surum-donusu.js';
@@ -129,9 +131,15 @@ export interface MerkezDeps {
   /**
    * Kafenin anahtarıyla imzalı mı: ortak anahtar (ASILPOS_CLOUD_SECRET) ya da başlıktaki şubenin kendi anahtarı
    * (ASILPOS_CLOUD_SECRET_<ŞUBE>; api/_kafe.ts). Kayıt yalnız kasadan. Yanıt dönerse (şube anahtarı geçersiz, şube
-   * başlığı anlaşılmadı) o yanıt aynen gider: kasa onu "bulut anahtarı tanımıyor" sanıp ortak anahtara düşmez
+   * başlığı anlaşılmadı) o yanıt aynen gider: kasa onu "bulut anahtarı tanımıyor" sanıp ortak anahtara düşmez. Kimlik
+   * dönerse şube anahtarıyla gelen kayıt yalnız kendi şubesinin adını ve kodunu yazdırır
    */
-  signedShared: (body: string) => boolean | Response;
+  signedShared: (body: string) => boolean | Response | Kafe;
+  /**
+   * Dükkânların Uzaktan'daki şube bağı (api/uzaktan.ts `merkezBaglari`): seçilebilecek şubeler (kendi anahtarı olanlar),
+   * okuma ve sahibin yazması. Hiçbir şubenin anahtarı yoksa verilmez: yanıt eskisi gibi
+   */
+  bag?: { subeler: string[]; oku: (ids: string[]) => Promise<(string | null)[]>; yaz: (id: string, sube: string | null) => Promise<void> };
   /** Panel için gerçek oturum var mı (üye ya da parolalı giriş) */
   admin: () => Promise<boolean>;
   /** Geçerli ama yönetici olmayan oturum (parolasız görünüm): 401 yerine 403 döner, uzaktan oturum düşmez */
@@ -173,15 +181,16 @@ const BEAT_MAX = 20_000 + NABIZ_KONTROL_PAYI;
 export const installIdFor = (key: string) => createHash('sha256').update(key).digest('hex').slice(0, 24);
 
 /**
- * Kurulumun kayıtlı imza anahtarı (kurulum yoksa ya da kayıt okunamazsa null). Dükkânın şubeye bağlanma kanıtı bununla
- * doğrulanır (api/_kafe.ts `dukkanKanitiTutar`): dükkân kimliği kurulum kimliğidir, anahtarı yalnız o kasa bilir
+ * Kurulumun kayıtlı imza anahtarı ve şube kodu (kurulum yoksa ya da kayıt okunamazsa null). Dükkânın şubeye bağlanma kanıtı
+ * anahtarla doğrulanır (api/_kafe.ts `dukkanKanitiTutar`): dükkân kimliği kurulum kimliğidir. Kod, kasanın kuruluşta söylediği
+ * ya da sahibin yazdığı şubedir: kanıt başka şubenin kodunu taşıyan dükkânı bağlayamaz (api/uzaktan.ts `kanitlaBagla`)
  */
-export async function kurulumAnahtari(redis: MerkezDeps['redis'], id: string): Promise<string | null> {
+export async function kurulumKimligi(redis: MerkezDeps['redis'], id: string): Promise<{ key: string; kod: string | null } | null> {
   if (!ID_RE.test(id)) return null;
   try {
     const raw = (await redis('GET', installKey(id))) as string | null;
-    const key = raw ? (JSON.parse(raw) as Partial<Install>).key : null;
-    return typeof key === 'string' && key.length >= MIN_KEY ? key : null;
+    const i = raw ? (JSON.parse(raw) as Partial<Install>) : null;
+    return typeof i?.key === 'string' && i.key.length >= MIN_KEY ? { key: i.key, kod: typeof i.kod === 'string' && i.kod ? i.kod : null } : null;
   } catch {
     return null;
   }
@@ -641,7 +650,9 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
     // ladmin'den kurulan kasa şubesinin adını ve kodunu söyler (server/sync/kurulum-kodu.ts): dükkân bu adla açılır,
     // sahip yine onaylar. Geçersiz kod düşer (ad kalır)
     const sube = body.sube && typeof body.sube === 'object' ? (body.sube as Record<string, unknown>) : null;
-    if (sube) {
+    // Şube anahtarıyla imzalı kayıt yalnız kendi şubesinin kodunu taşır; uymuyorsa ad ve kod yazılmaz, sahip
+    // Merkez'den verir
+    if (sube && !(typeof imza === 'object' && imza.kendi && !subeKoduMu(sube.kod, imza.sube ?? ''))) {
       fresh.ad = text(sube.ad, 60) || null;
       const kod = normalizeBranchCode(sube.kod);
       if (kod) fresh.kod = kod;
@@ -746,10 +757,11 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
     const denied = await gate(deps);
     if (denied) return denied;
     const rows = await kurulumSatirlari(deps);
-    return json({ kurulumlar: rows.map((i) => installView(i, release, now)), enYeni: release });
+    const baglar = await deps.bag?.oku(rows.map((i) => i.id));
+    return json({ kurulumlar: rows.map((i, n) => ({ ...installView(i, release, now), ...(baglar ? { bag: baglar[n] ?? null } : {}) })), enYeni: release, ...(deps.bag ? { bagSubeleri: deps.bag.subeler } : {}) });
   }
 
-  if (req.method === 'POST' && (path === 'merkez/kurulum' || path === 'merkez/gonder' || path === 'merkez/simdi-guncelle' || path === 'merkez/sil' || path === 'merkez/gecmis' || path === 'merkez/sabit-kaldir')) {
+  if (req.method === 'POST' && (path === 'merkez/kurulum' || path === 'merkez/gonder' || path === 'merkez/simdi-guncelle' || path === 'merkez/sil' || path === 'merkez/gecmis' || path === 'merkez/sabit-kaldir' || path === 'merkez/bag')) {
     if (deps.demo) return fail(403, 'Örnek görünümde değişiklik yapılmaz', 'remote_readonly');
     const denied = await gate(deps);
     if (denied) return denied;
@@ -773,6 +785,18 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
     }
 
     if (path === 'merkez/sabit-kaldir') return sabitKaldir(deps, String(body.id ?? ''), now);
+
+    // Uzaktan bağı (docs/07-UZAKTAN-ERISIM.md §6): sahip kasanın dükkânını bir şubeye bağlar ya da bağı kaldırır. Kasanın
+    // kendi kanıtı bağı değiştiremediğinde (`BAG_RED_KODU`) tek yol budur. Yalnız kendi anahtarı olan şube seçilir. Bağ
+    // kaldırılınca dükkân bağsız olur: kasanın sonraki kanıtı kurallara uyuyorsa yeniden bağlar
+    if (path === 'merkez/bag') {
+      const id = String(body.id ?? '');
+      if (!ID_RE.test(id) || !(await readInstall(deps, id))) return fail(404, 'Kurulum bulunamadı', 'not_found');
+      const sube = body.sube == null || body.sube === '' ? null : subeEtiketi(body.sube);
+      if (!deps.bag || (body.sube && !sube) || (sube && !deps.bag.subeler.includes(sube))) return fail(400, 'Bu şubenin Uzaktan’da kendi anahtarı yok', 'bad_branch');
+      await deps.bag.yaz(id, sube);
+      return json({ ok: true, bag: sube });
+    }
 
     // Geçmiş ciro (shared/gecmis.ts): dükkânın AsilPOS'tan önceki kasa programında kalan günleri. Bulutta ayrı anahtarda
     // durur, kasaya gitmez; boş liste kaydı siler. Uzaktan'ın kıyasları ve raporları o günleri de görür

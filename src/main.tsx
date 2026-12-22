@@ -17,6 +17,7 @@ import { listenInstallPrompt } from './lib/pwa';
 import { REMOTE } from './lib/remote';
 import { servisCalisaniniKaydet } from './lib/servis-calisani';
 import { onSessionEnd } from './lib/sessionEnd';
+import { sorguAyarlari } from './lib/sorguAyarlari';
 import { initDil } from './lib/dil';
 import { initTheme } from './lib/theme';
 import { Toaster } from './lib/toast';
@@ -55,12 +56,7 @@ if (REMOTE) servisCalisaniniKaydet();
 // yeni derlemeyi gösterdiğini ana betikten anlar. Gerçek derlemede tanımsızdır
 if (import.meta.env.VITE_ASILPOS_CI_DERLEME) document.documentElement.dataset.ciDerleme = String(import.meta.env.VITE_ASILPOS_CI_DERLEME);
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 15_000 },
-    mutations: { retry: 0 },
-  },
-});
+const queryClient = new QueryClient({ defaultOptions: sorguAyarlari(REMOTE) });
 // Oturum kapanınca (Kilitle, otomatik kilit, çıkış, oturum düştü) önbellek boşalır: kasada sonra giren kişi öncekinin
 // verisini bir an bile görmez (kör kasiyer patronun ara raporunu, cirosunu ve beklenen nakdini; AGENTS.md kural 3)
 onSessionEnd(() => queryClient.clear());

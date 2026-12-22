@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardPaste, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { type ChangeEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { alanAdi, alanIpucu, checkConnValue, CLOUD_KEY_GROUPS, CONN_GROUPS, type ConnGroup, connField, grupAciklamasi, grupAdi, parseEnvLines } from '@shared/baglanti';
+import { alanAdi, alanIpucu, checkConnValue, CLOUD_KEY_GROUPS, CONN_GROUPS, type ConnGroup, connField, grupAciklamasi, grupAdi, ORTAK_ANAHTAR_ENV, parseEnvLines, SUBE_ANAHTARI_ENV } from '@shared/baglanti';
 import { cevir, type Dil } from '@shared/dil';
 import { PANEL_ADI, PANEL_PLATFORMLARI, type PanelGorunumu, type PanelPlatform, panelDurumMetni, type PanelTonu } from '@shared/platform-panel';
 import { PLATFORM_LABEL } from '@shared/platforms';
@@ -58,7 +58,7 @@ type FieldState = ConnView['groups'][number]['fields'][number];
 
 /** Şube anahtarının durumu (server/lib/kafe-anahtari.ts `subeAnahtariGorunumu`); eski sunucu göndermez */
 interface SubeAnahtari {
-  durum: 'yok' | 'subesiz' | 'kisa' | 'ortakla-ayni' | 'bulutta-yok' | 'kullaniliyor' | 'denenmedi';
+  durum: 'yok' | 'subesiz' | 'kisa' | 'ortakla-ayni' | 'bulutta-yok' | 'bulutta-yok-ortaksiz' | 'bag-reddi' | 'kullaniliyor' | 'denenmedi';
   ad: string | null;
 }
 
@@ -75,6 +75,10 @@ export function subeAnahtariLine(s: SubeAnahtari | undefined, dil: Dil = 'tr'): 
       return cevir(dil, 'baglanti.subeAnahtari.ortaklaAyni', { ad });
     case 'bulutta-yok':
       return cevir(dil, 'baglanti.subeAnahtari.buluttaYok', { ad });
+    case 'bulutta-yok-ortaksiz':
+      return cevir(dil, 'baglanti.subeAnahtari.buluttaYokOrtaksiz', { ad });
+    case 'bag-reddi':
+      return cevir(dil, 'baglanti.subeAnahtari.bagReddi', { ad });
     case 'kullaniliyor':
       return cevir(dil, 'baglanti.subeAnahtari.kullaniliyor', { ad });
     default:
@@ -200,7 +204,9 @@ function GroupCard({
   const fieldOf = (key: string) => state.find((s) => s.key === key);
   const dirty = group.fields.filter((f) => (f.kind === 'secret' ? draft[f.key] !== '' : draft[f.key] !== (fieldOf(f.key)?.value ?? '')));
   const anySet = state.some((s) => s.set);
-  const allSet = group.fields.filter((f) => !f.optional).every((f) => fieldOf(f.key)?.set);
+  // Uzaktan: ortak anahtar yerine yalnız şube anahtarı da yeter (yurt dışındaki ya da mağaza kasası)
+  const subeAnahtariYeter = (key: string) => key === ORTAK_ANAHTAR_ENV && !!fieldOf(SUBE_ANAHTARI_ENV)?.set;
+  const allSet = group.fields.filter((f) => !f.optional && !subeAnahtariYeter(f.key)).every((f) => fieldOf(f.key)?.set);
 
   const send = async (values: Record<string, string | null>, what: 'save' | 'clear') => {
     setBusy(what);

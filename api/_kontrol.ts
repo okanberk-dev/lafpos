@@ -128,6 +128,11 @@ export interface KontrolDeps {
    * imzalanır. Yoksa boş
    */
   onceki?: (sube: string | undefined) => readonly string[];
+  /**
+   * Özetin söylediği şube bu kurulumun mu (api/uzaktan.ts): dükkânın bağıyla aynı kural. Değilse özet şubesiz sayılır.
+   * Yalnız `sube` taşıyan özette sorulur (ortak anahtarla çalışan kasada hiç)
+   */
+  subeTutar?: (sube: string, kurulum: string) => Promise<boolean>;
   /** Vercel ortamındaki sahip e-postaları (ASILPOS_UYE_EPOSTA); boşsa üyelik kapalı (parolalı ya da parolasız görünüm) */
   sahipler: string[];
   /** Üye kaydı değişti ya da silindi: oturum önbelleğinden düşsün */
@@ -238,6 +243,11 @@ export const komutImzasi = (secret: string, k: Pick<KomutKaydi, 'id' | 'tur' | '
 function imzaAnahtarlari(deps: Pick<KontrolDeps, 'secret' | 'anahtar' | 'onceki'>, sube: string | undefined): string[] {
   const simdiki = deps.anahtar?.(sube) ?? deps.secret;
   return [...new Set([simdiki, ...(deps.onceki?.(sube) ?? []).filter((k) => k.length >= 32)])];
+}
+
+/** Özetteki kasanın imza anahtarları: özetin şubesi yalnız bu kurulumunsa sayılır (`KontrolDeps.subeTutar`) */
+async function ozetAnahtarlari(deps: Pick<KontrolDeps, 'secret' | 'anahtar' | 'onceki' | 'subeTutar'>, kurulum: string, sube: string | undefined): Promise<string[]> {
+  return imzaAnahtarlari(deps, sube && deps.subeTutar && !(await deps.subeTutar(sube, kurulum)) ? undefined : sube);
 }
 
 /**
@@ -708,7 +718,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   const temel = { id: `k_${randomBytes(18).toString('base64url')}`, tur: d.tur, veri: d.veri, at: now, kim, kurulum: id, rol: ben.rol };
   // İmza kasanın şu an kullandığı anahtarla (son özetindeki açık anahtar imzası hangisiyle tutuyorsa; anahtar değişiminde
   // önceki değer olabilir), özet imzasızsa şimdiki anahtarla
-  const anahtarlar = imzaAnahtarlari(deps, durum.sube);
+  const anahtarlar = await ozetAnahtarlari(deps, id, durum.sube);
   const imzaAnahtari = kasaninAnahtari(anahtarlar, id, durum) ?? anahtarlar[0]!;
   const kayit: KomutKaydi = { ...temel, ozet: komutOzeti(d.tur, d.veri, adlar), imza: komutImzasi(imzaAnahtari, temel) };
   await deps.redis('HSET', komutKey(id), kayit.id, JSON.stringify(kayit));
@@ -778,11 +788,11 @@ function kasaBilgisi(rawKurulum: unknown, rawNabiz: unknown): KontrolPaneli['kas
  * Panele giden özet: açık anahtar yalnız kasanın imzası (anahtarImza) tutarsa verilir, yoksa boş (arayüz PIN işlemlerini
  * kapatır, kasa bir sonraki özetinde imzalı anahtarı yeniden gönderir). İmzanın kendisi panele gitmez
  */
-function panelDurumu(raw: unknown, anahtarlar: (sube: string | undefined) => string[], kurulum: string): KontrolDurumu | null {
+async function panelDurumu(raw: unknown, deps: KontrolDeps, kurulum: string): Promise<KontrolDurumu | null> {
   const d = parse<unknown>(raw);
   if (!durumGecerli(d)) return null;
   const { anahtarImza: _imza, ...rest } = d;
-  return { ...rest, anahtar: kasaninAnahtari(anahtarlar(d.sube), kurulum, d) ? d.anahtar : '' };
+  return { ...rest, anahtar: kasaninAnahtari(await ozetAnahtarlari(deps, kurulum, d.sube), kurulum, d) ? d.anahtar : '' };
 }
 
 async function panelVerisi(deps: KontrolDeps, ben: KontrolOturumu): Promise<KontrolPaneli | Response> {
@@ -803,7 +813,7 @@ async function panelVerisi(deps: KontrolDeps, ben: KontrolOturumu): Promise<Kont
   // Sürüm kartı (GERİ1): kanalın listesi (statik dosya, Redis'e dokunmaz) ve Merkez'in zaten okunan kaydı
   const kurulumKaydi = parse<Record<string, unknown>>(rawKurulum);
   const surum = deps.surumListesi && kurulumKaydi ? uzaktanSurumBilgisi(await deps.surumListesi().catch(() => null), { ...kurulumKaydi, ...(parse<Record<string, unknown>>(rawNabiz) ?? {}) }) : undefined;
-  return { ben, durum: panelDurumu(rawDurum, (sube) => imzaAnahtarlari(deps, sube), id), bekleyen, gecmis, kasa: kasaBilgisi(rawKurulum, rawNabiz), kurulum: id, ...(surum ? { surum } : {}), ...(deps.asistanHazir ? { asistan: true as const } : {}) };
+  return { ben, durum: await panelDurumu(rawDurum, deps, id), bekleyen, gecmis, kasa: kasaBilgisi(rawKurulum, rawNabiz), kurulum: id, ...(surum ? { surum } : {}), ...(deps.asistanHazir ? { asistan: true as const } : {}) };
 }
 
 /**

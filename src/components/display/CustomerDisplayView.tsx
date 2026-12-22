@@ -144,6 +144,7 @@ export function CustomerDisplayView({
   images = [],
   className,
   dil = VARSAYILAN_DIL,
+  logo = true,
 }: {
   state: DisplayStateDTO;
   config: CustomerDisplaySettings;
@@ -154,6 +155,11 @@ export function CustomerDisplayView({
   className?: string;
   /** Şubenin dili; verilmezse Türkçe */
   dil?: Dil;
+  /**
+   * İşletmenin L'Af logosu (siteye bağlı kasa; `IsletmeLogosu` ve açılış ekranıyla aynı kural). false: sitesiz kasa (mağaza,
+   * yurt dışı), logo yerine işletmenin adı yazılır; AsilPOS imzası köşede durduğundan ayrıca işaret çizilmez (M-K3)
+   */
+  logo?: boolean;
 }) {
   const metin = (anahtar: Parameters<typeof cevir>[1], degerler?: Parameters<typeof cevir>[2]) => cevir(dil, anahtar, degerler);
   const messages = config.messages.filter((x) => x.trim());
@@ -176,7 +182,14 @@ export function CustomerDisplayView({
     if (overflows) el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [lineCount]);
 
-  const mark = (cls: string) => <LafMark className={cn('text-[var(--d-letters)]', cls)} bean="var(--d-bean)" title={businessName} />;
+  const mark = (cls: string, adBicimi: string) =>
+    logo ? (
+      <LafMark className={cn('text-[var(--d-letters)]', cls)} bean="var(--d-bean)" title={businessName} />
+    ) : businessName.trim() ? (
+      <span data-isletme-adi className={cn('truncate font-headline font-semibold tracking-[-0.02em] text-[var(--d-text)]', adBicimi)}>
+        {businessName}
+      </span>
+    ) : null;
   const rule = <span aria-hidden="true" className="mx-auto block h-1.5 w-14 rounded-full" style={{ background: 'var(--d-rule)' }} />;
   const qrCard = qr ? (
     <div className="flex max-w-full items-center gap-4 rounded-3xl bg-white p-3 pr-5 text-[var(--d-qr-ink)] shadow-[var(--d-qr-shadow)]">
@@ -207,7 +220,7 @@ export function CustomerDisplayView({
         <div className="relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4 p-3 @3xl:p-6 [@container(orientation:landscape)]:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] [@container(orientation:landscape)]:grid-rows-1">
           <section className="flex min-h-0 flex-col overflow-hidden rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] shadow-[var(--d-card-shadow)]">
             <header className="flex items-center gap-3 border-b border-[var(--d-line)] px-5 py-4 @3xl:px-7 @3xl:py-5 [@container(height<36rem)]:py-3!">
-              {mark('h-7 shrink-0 @[100rem]:h-9')}
+              {mark('h-7 shrink-0 @[100rem]:h-9', 'max-w-[40%] shrink-0 border-r border-[var(--d-line)] pr-3 text-base text-[var(--d-soft)] @3xl:text-lg @[100rem]:text-xl')}
               <h1 className="font-headline text-xl font-semibold tracking-[-0.02em] @3xl:text-2xl @[100rem]:text-3xl">{metin('musteriEkrani.siparisiniz')}</h1>
               <span className="flex-1" />
               {state.label && <span className="truncate rounded-full bg-[var(--d-chip)] px-3 py-1 text-sm font-medium text-[var(--d-soft)] @3xl:px-3.5 @3xl:text-base @[100rem]:px-4 @[100rem]:text-lg">{state.label}</span>}
@@ -324,7 +337,8 @@ export function CustomerDisplayView({
         <div className="relative flex h-full flex-col">
           <div className="flex items-center justify-between gap-4 px-6 pt-5 @3xl:px-10 @3xl:pt-8 [@container(height<36rem)]:px-6! [@container(height<36rem)]:pt-3!">
             {/* Sol üstte düz ad yerine L'Af logosu (sitenin logosu, depoda SVG; iki renk: harfler temanın yazısı, çekirdek vurgu) */}
-            {mark('h-8 shrink-0 @3xl:h-10')}
+            {/* Sitesiz kasada karşılamanın adı ortada: aynı ad iki kez yazılmaz; saat sağda kalır */}
+            {logo || state.kind === 'thanks' ? mark('h-8 shrink-0 @3xl:h-10', 'min-w-0 text-xl @3xl:text-2xl') : <span />}
             {config.showClock && <span className="tabular font-headline text-xl font-semibold text-[var(--d-soft)] @3xl:text-2xl">{fmtTime(now)}</span>}
           </div>
           {/* Izgara öğesi içeriğin en geniş kelimesine göre büyümesin: uzun masa no telefonda taşmasın. Alçak kapta
@@ -352,7 +366,7 @@ export function CustomerDisplayView({
                 </>
               ) : (
                 <>
-                  {mark('mx-auto h-20 @3xl:h-28 [@container(height<36rem)]:h-14!')}
+                  {mark('mx-auto h-20 @3xl:h-28 [@container(height<36rem)]:h-14!', 'mx-auto block max-w-full text-[clamp(1.5rem,3.4cqw,2.75rem)]')}
                   <h1 className="mt-8 font-headline text-[clamp(2.5rem,7cqw,5.25rem)] font-semibold leading-[1.02] tracking-[-0.045em] [@container(height<36rem)]:mt-4! [@container(height<36rem)]:text-[clamp(2.25rem,5cqw,3.5rem)]!">{welcome}</h1>
                   <div className="mt-5 [@container(height<36rem)]:mt-3!">{rule}</div>
                   {config.welcomeSubtitle.trim() && (
