@@ -63,3 +63,79 @@ describe('kayıt ve oturum', () => {
     expect(JSON.stringify(await h.ok('', 'GET', '/auth/users'))).toBe(once);
   });
 });
+
+const denetim = async () => {
+  const { db, schema } = await import('../server/db/client');
+  const { desc, eq } = await import('drizzle-orm');
+  return db.select({ message: schema.auditLog.message }).from(schema.auditLog).where(eq(schema.auditLog.action, 'user.update')).orderBy(desc(schema.auditLog.at), desc(schema.auditLog.id)).all().map((r) => r.message);
+};
+
+describe('PATCH /auth/me/dil: kişi kendi dilini seçer', () => {
+  it('yetki istemez; kişisi döner, sonraki yanıtlar o dilde; null seçimi kaldırır', async () => {
+    const en = await h.ok<MeDTO>('garson', 'PATCH', '/auth/me/dil', { dil: 'en' });
+    expect(en.dil).toBe('en');
+    expect(en).toEqual(await h.ok<MeDTO>('garson', 'GET', '/auth/me'));
+    expect((await kisi('garson')).dil).toBe('en');
+    // Yalnız kendisi değişir
+    expect((await kisi('kasiyer')).dil).toBeNull();
+    const bos = await h.ok<MeDTO>('garson', 'PATCH', '/auth/me/dil', { dil: null });
+    expect('dil' in bos).toBe(false);
+    expect((await kisi('garson')).dil).toBeNull();
+  });
+
+  it('oturum ister; bilinmeyen dil, eksik ve fazla alan yazılmaz', async () => {
+    expect((await h.call('', 'PATCH', '/auth/me/dil', { dil: 'en' })).status).toBe(401);
+    for (const govde of [{ dil: 'de' }, {}, { dil: 'en', role: 'patron' }, { dil: 'en', id: (await kisi('patron')).id }]) expect((await h.call('garson', 'PATCH', '/auth/me/dil', govde)).status, JSON.stringify(govde)).toBe(422);
+    expect((await kisi('garson')).dil).toBeNull();
+    expect((await kisi('patron')).dil).toBeNull();
+  });
+
+  it('açık ekranlara haber verir (`users`); oturumlar açık kalır', async () => {
+    const { bus } = await import('../server/lib/events');
+    const olaylar: { topic: string }[] = [];
+    const dinle = (e: { topic: string }) => void olaylar.push(e);
+    bus.on('event', dinle);
+    await h.ok('kasa', 'PATCH', '/auth/me/dil', { dil: 'en' });
+    bus.off('event', dinle);
+    expect(olaylar.filter((e) => e.topic === 'users')).toHaveLength(1);
+    expect((await h.call('kasa', 'GET', '/auth/me')).status).toBe(200);
+  });
+});
+
+describe('Yönetim › Personel: kişinin dili', () => {
+  it('personel yetkilisi seçer ve kaldırır; liste dili yalnız seçilmişse taşır; denetim kaydı söyler', async () => {
+    const garson = await kisi('garson');
+    await h.ok('patron', 'PATCH', `/admin/users/${garson.id}`, { dil: 'en' });
+    expect((await kisi('garson')).dil).toBe('en');
+    expect((await denetim())[0]).toMatch(new RegExp(` ${garson.name} hesabını güncelledi \\(ekran dili: English\\)$`));
+    const liste = await h.ok<{ id: string; dil?: string }[]>('patron', 'GET', '/admin/users');
+    expect(liste.find((u) => u.id === garson.id)!.dil).toBe('en');
+    expect(liste.filter((u) => 'dil' in u)).toHaveLength(1);
+    // Oturum yalnız yetki ya da PIN değişince kapanır
+    expect((await h.ok<MeDTO>('garson', 'GET', '/auth/me')).dil).toBe('en');
+    // Gönderilmeyen dil değişmez; aynı dil denetim kaydını değiştirmez
+    await h.ok('patron', 'PATCH', `/admin/users/${garson.id}`, { name: garson.name });
+    await h.ok('patron', 'PATCH', `/admin/users/${garson.id}`, { name: garson.name, dil: 'en' });
+    expect((await kisi('garson')).dil).toBe('en');
+    expect((await denetim())[0]).toMatch(/hesabını güncelledi$/);
+    await h.ok('patron', 'PATCH', `/admin/users/${garson.id}`, { dil: null });
+    expect((await kisi('garson')).dil).toBeNull();
+    expect((await denetim())[0]).toMatch(/hesabını güncelledi \(ekran dili: varsayılan\)$/);
+  });
+
+  it('yetkisiz kişi başkasının dilini değiştiremez; bilinmeyen dil yazılmaz', async () => {
+    const garson = await kisi('garson');
+    expect((await h.call('mudur', 'PATCH', `/admin/users/${garson.id}`, { dil: 'en' })).status).toBe(403);
+    expect((await h.call('patron', 'PATCH', `/admin/users/${garson.id}`, { dil: 'fr' })).status).toBe(422);
+    expect((await kisi('garson')).dil).toBeNull();
+  });
+
+  it('yeni kişi diliyle eklenir; verilmezse boş', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    const oku = (id: string) => db.select().from(schema.users).where(eq(schema.users.id, id)).get()!.dil;
+    const a = await h.ok<{ id: string }>('patron', 'POST', '/admin/users', { name: 'Deneme A', role: 'garson', pin: '864201', dil: 'en' });
+    const b = await h.ok<{ id: string }>('patron', 'POST', '/admin/users', { name: 'Deneme B', role: 'garson', pin: '864202' });
+    expect([oku(a.id), oku(b.id)]).toEqual(['en', null]);
+  });
+});

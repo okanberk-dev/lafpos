@@ -12,6 +12,9 @@ export const DILLER = ['tr', 'en'] as const;
 export type Dil = (typeof DILLER)[number];
 export const VARSAYILAN_DIL: Dil = 'tr';
 
+/** Dilin kendi adı: seçim düğmelerinde ve listelerinde her dilde böyle yazılır */
+export const DIL_ADI: Record<Dil, string> = { tr: 'Türkçe', en: 'English' };
+
 export const gecerliDil = (v: unknown): v is Dil => typeof v === 'string' && (DILLER as readonly string[]).includes(v);
 
 /** Ekranın BCP 47 dil etiketi (Intl ve `<html lang>`) */

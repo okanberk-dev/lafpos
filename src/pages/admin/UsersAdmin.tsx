@@ -13,7 +13,7 @@ import { Avatar, ErrorState, Notice } from '@/components/ui/misc';
 import { errorMessage, get, patch, post } from '@/lib/api';
 import { useSiteBagli } from '@/lib/boot';
 import { useAuth } from '@/lib/auth';
-import { kucuk } from '@shared/dil';
+import { DIL_ADI, type Dil, DILLER, gecerliDil, kucuk } from '@shared/dil';
 import { cn } from '@/lib/cn';
 import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
@@ -33,8 +33,10 @@ interface UserRow {
   lastLoginAt: number | null;
   /** lafmaliyet personel kaydı (`s:<id>`); eski sunucu göndermez */
   staffRef?: string | null;
+  /** Kişinin ekran dili; seçilmemişse alan yok */
+  dil?: Dil;
 }
-type Draft = Omit<UserRow, 'id' | 'lastLoginAt' | 'staffRef'> & { id?: string; pin: string };
+type Draft = Omit<UserRow, 'id' | 'lastLoginAt' | 'staffRef' | 'dil'> & { id?: string; pin: string; dil: Dil | null };
 
 const COLORS = ['#1e4031', '#6b1a2b', '#a87c2e', '#3f6b8a', '#5e8f45', '#a23e6b', '#9a3b2f', '#7a6a5f'];
 
@@ -297,7 +299,7 @@ function UserDrawer({
   const site = useSiteBagli();
   const t = useT();
   const dil = useDilDegeri();
-  const [d, setD] = useState<Draft>(user ? { name: user.name, role: user.role, color: user.color, active: user.active, permGrant: user.permGrant, permRevoke: user.permRevoke, maxDiscountPct: user.maxDiscountPct, pin: '' } : { name: '', role: 'garson', color: COLORS[3], active: true, permGrant: [], permRevoke: [], maxDiscountPct: 10, pin: '' });
+  const [d, setD] = useState<Draft>(user ? { name: user.name, role: user.role, color: user.color, active: user.active, permGrant: user.permGrant, permRevoke: user.permRevoke, maxDiscountPct: user.maxDiscountPct, pin: '', dil: user.dil ?? null } : { name: '', role: 'garson', color: COLORS[3], active: true, permGrant: [], permRevoke: [], maxDiscountPct: 10, pin: '', dil: null });
   const fine = useFinePointer();
   const [saving, setSaving] = useState(false);
   // Eksik ya da hatalı alan Kaydet'e basınca alanın altında söylenir (düğme sessizce soluk kalmaz)
@@ -327,7 +329,7 @@ function UserDrawer({
     }
     setSaving(true);
     try {
-      const body = { name: d.name, role: d.role, color: d.color, maxDiscountPct: d.maxDiscountPct, permGrant: d.permGrant, permRevoke: d.permRevoke, active: d.active, ...(d.pin ? { pin: d.pin } : {}) };
+      const body = { name: d.name, role: d.role, color: d.color, maxDiscountPct: d.maxDiscountPct, permGrant: d.permGrant, permRevoke: d.permRevoke, active: d.active, ...(d.pin ? { pin: d.pin } : {}), ...(d.dil !== (user?.dil ?? null) ? { dil: d.dil } : {}) };
       if (user) await patch(`/admin/users/${user.id}`, body);
       else await post('/admin/users', { ...body, pin: d.pin });
       toast.ok(t('personel.kaydedildi', { ad: d.name }));
@@ -397,6 +399,17 @@ function UserDrawer({
           </Field>
           <Field label={t('personel.form.indirim')} hint={t('personel.form.indirimIpucu')}>
             <NumberInput value={d.maxDiscountPct} min={0} max={100} fallback={0} disabled={isMe} onCommit={(maxDiscountPct) => setD({ ...d, maxDiscountPct })} />
+          </Field>
+          {/* Kişi bunu Araçlar'dan kendisi de seçer; fişin ve müşteri ekranının dili şubenindir */}
+          <Field label={t('dil.kisi')} className="sm:col-span-2" hint={t('dil.kisiIpucu')}>
+            <Select value={d.dil ?? ''} onChange={(e) => setD({ ...d, dil: gecerliDil(e.target.value) ? e.target.value : null })}>
+              <option value="">{t('dil.varsayilan')}</option>
+              {DILLER.map((x) => (
+                <option key={x} value={x} lang={x}>
+                  {DIL_ADI[x]}
+                </option>
+              ))}
+            </Select>
           </Field>
           <div className="sm:col-span-2" role="group" aria-label={t('personel.form.renk')}>
             <Label>{t('personel.form.renk')}</Label>

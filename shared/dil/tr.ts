@@ -9,6 +9,9 @@ export const tr = {
   // Dil seçimi (giriş ekranı ve Araçlar çekmecesi)
   'dil.etiket': 'Dil',
   'dil.ipucu': 'Bu cihazda saklanır',
+  'dil.kisi': 'Ekran dili',
+  'dil.kisiIpucu': 'fişler şubenin dilinde kalır',
+  'dil.varsayilan': 'Varsayılan (cihaz / şube)',
 
   // Giriş ekranı: sol bant
   'giris.selam.sabah': 'Günaydın',
