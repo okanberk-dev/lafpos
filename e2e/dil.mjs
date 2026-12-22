@@ -25,7 +25,7 @@
  * dokunmatikte 44 px. AsilPOS Uzaktan'ın hesap dili e2e/uzaktan.mjs `hesapDiliFlow`'da. Görüntüler e2e/out/dil-*.png.
  */
 import { createServer } from 'node:http';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { apiClient, freePort, openContext, overflowReport, PINS, ROOT, settle, smallTargets, startServer } from './lib.mjs';
 
@@ -155,6 +155,11 @@ function cihaz(page, problems, base, viewport, ad) {
   };
   return c;
 }
+
+/** İngilizcede özgün adıyla kalan terimler (yazarkasanın kendi menüsü, belge adları): tek liste tests/dil-terimleri.ts */
+const OZGUN_TERIMLER = [...readFileSync(new URL('../tests/dil-terimleri.ts', import.meta.url), 'utf8').matchAll(/^ {2}'(.+)',$/gm)].map((m) => m[1]);
+/** Boş alanın örneği müşterinin göreceği metindir: müşteri ekranı gibi şubenin dilinde */
+const MUSTERI_EKRANI_METNI = ['Hoş geldiniz', 'Teşekkürler, afiyet olsun'];
 
 /** Yönetim bölümleri İngilizce ekranda: yatay taşma, 44 px ve Türkçe kalan metin; bütün bölümler gezilir, eksikler birlikte söylenir */
 async function yonetimGez(browser, base, token, viewport, ad, bolumler, veri, ek) {
@@ -417,7 +422,7 @@ async function kafe(browser, step) {
     await step('kafe: İngilizce seçmiş patronun kafeye özgü yönetim ekranları İngilizce (yazarkasa, paket, masa planı, seçenekler, mal girişi)', async () => {
       await api.call('patron', 'PATCH', '/auth/me/dil', { dil: 'en' });
       const tam = await api.call('patron', 'GET', '/bootstrap');
-      const adlar = [...veri, ...[...tam.sections, ...tam.tables, ...tam.stations].map((x) => x.name), ...tam.optionGroups.flatMap((g) => [g.name, ...g.items.map((o) => o.name)]), tam.branchName].filter(Boolean);
+      const adlar = [...veri, ...OZGUN_TERIMLER, ...MUSTERI_EKRANI_METNI, ...[...tam.sections, ...tam.tables, ...tam.stations].map((x) => x.name), ...tam.optionGroups.flatMap((g) => [g.name, ...g.items.map((o) => o.name)]), tam.branchName].filter(Boolean);
       const bolumler = ['yazarkasa', 'platformlar', 'masa-plani', 'secenekler', 'mal-girisi', 'musteri-ekrani', 'entegrasyon', 'baglanti-bilgileri'].map((x) => `/yonetim/${x}`);
       await yonetimGez(browser, server.base, api.tokens.patron, 'bilgisayar', 'kafe-en', bolumler, adlar);
       await api.call('patron', 'PATCH', '/auth/me/dil', { dil: null });
