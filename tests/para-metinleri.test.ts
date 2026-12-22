@@ -371,6 +371,8 @@ describe('Kenya şilini fişleri (src/lib/print.tsx)', () => {
  */
 const IZINLI: Record<string, number> = {
   'server/okc/providers/pavo.ts': 1,
+  // Asistanın isteminde araç yanıtının okunur tutarına örnek (kurulum betiğinden buraya taşındı): ekrana yazılmaz
+  'shared/asistan-istemci.ts': 1,
   'shared/ayar-farki.ts': 1,
   'shared/kasa-raporu-metni.ts': 1,
   // Yalnız varsayılan özet yazımı (`LIRA_OZETI`: Uzaktan ve Türkiye kasası); başka para birimli kasa kendi yazımını verir
