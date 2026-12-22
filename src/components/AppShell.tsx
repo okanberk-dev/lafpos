@@ -15,6 +15,7 @@ import { useLive } from '@/lib/live';
 import { EXTRA_TITLE_KEYS, EXTRA_TITLES, isAdminArea, navAlias, navAriaLabel, type NavItem, navMetni, phoneTabs, useNavOrigin, visibleNav } from '@/lib/nav';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { cevir, cevirisiVar } from '@shared/dil';
+import { usePushEsitle } from '@/lib/pushEsitle';
 import { useBarEnabled, useServiceMode, useTablesInUse } from '@/lib/serviceMode';
 import { useShell } from '@/lib/shell';
 import { alertPerms } from '@/lib/siteAlerts';
@@ -181,6 +182,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const bar = useBarEnabled();
   // Uzakta Merkez yalnız panelin sahibine, Uzaktan yönetim parolasız görünümde hiç (kasada etkisiz)
   const erisim = useUzaktanErisim();
+  usePushEsitle();
   // Şube profilinin kapısı kapalı ekran (mağazada masa, bar, rezervasyon; KP-12) menüde yok
   const profil = useProfil();
   const items = remoteNav(visibleNav(can, mode, { tablesInUse, bar, profil }), REMOTE, erisim).map((n) => navMetni(n, dil));

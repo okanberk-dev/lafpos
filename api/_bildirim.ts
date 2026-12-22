@@ -9,6 +9,9 @@
  *   lafmaliyet'e gitmedi (gövde kurulamadı ya da kalıcı ret; `lafmaliyet`). Güncelleme
  *   hatasını Merkez nabızdan kendisi görür. Bilinmeyen tür 400 alır; kasa onu yeniden denemez (eski sitede yeni tür
  *   kuyruğu tıkamaz).
+ * - Kime gider: üyelik açıkken yalnız ortamdaki sahiplerin aboneliğine. Sahibi yazılı olmayan (0.93.0 öncesi) aboneliğe
+ *   şubelerin bildirimi gitmez; cihaz bir kez, şube adı taşımayan bir haber alır. Sahip Uzaktan'ı açınca ekran cihazın
+ *   aboneliğini kendiliğinden yeniden bildirir (src/lib/push.ts `pushEsitle`) ve bildirimler sürer.
  * - Anahtarlar: VAPID_PUBLIC_KEY ve VAPID_PRIVATE_KEY (Vercel). Yoksa bildirim kapalıdır, hiçbir şey kırılmaz.
  * - Redis: `${REDIS_ONEKI}bildirim:aboneler` (JSON, uç → abonelik), `${REDIS_ONEKI}bildirim:son` (son 30 bildirim)
  */
@@ -36,6 +39,10 @@ export interface Notice {
 export const bildirimAdresi = (dukkan: string | null | undefined) => (dukkan && /^[a-z0-9-]{1,40}$/.test(dukkan) && dukkan !== 'tumu' ? `/patron?sube=${dukkan}` : '/patron');
 
 interface Sub {
+  /** Aboneliği açan sahip (üye girişinde): sahiplikten çıkınca bildirimi kesilir. 0.93.0 öncesi abonelikte yok */
+  kim?: string;
+  /** Sahibi yazılı olmayan cihaza "Uzaktan'ı bir kez açın" haberinin gittiği an (bir kez gider) */
+  soruldu?: number;
   endpoint: string;
   keys: { p256dh: string; auth: string };
 }
@@ -55,6 +62,9 @@ export interface BildirimDeps {
   /** Dükkânın şube bağı ve Merkez'deki adı (api/uzaktan.ts); yalnız şube anahtarıyla gelen bildirimde okunur */
   bag?: (dukkan: string) => Promise<string | null>;
   dukkanAdi?: (dukkan: string) => Promise<string | null>;
+  /** Oturumdaki üyenin e-postası (parolalı girişte null) ve ortamdaki sahipler: abonelik sahibiyle saklanır */
+  kim?: () => Promise<string | null>;
+  sahipler?: readonly string[];
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -72,6 +82,12 @@ export const pushConfigured = () => !!env('VAPID_PUBLIC_KEY') && !!env('VAPID_PR
 const PUSH_TTL_S = 6 * 3600;
 /** Anlık bildirim saatler sonra gelmesin: kapanış hatırlatması bir saat (sonrası bayat; gün çoktan kapanmış olabilir) */
 const KIND_TTL_S: Record<string, number> = { kapanis: 3600 };
+
+/** Sahibi yazılı olmayan aboneliğe giden haber: şube, tutar ve olay taşımaz */
+const SAHIP_SORUSU = JSON.stringify({ title: 'AsilPOS bildirimleri', body: 'Bu cihazda bildirimler durdu; sürmesi için AsilPOS Uzaktan’ı bir kez açın', tag: 'abonelik', url: '/patron' });
+const SAHIP_SORUSU_TTL_S = 7 * 86_400;
+/** Haberden bu kadar sonra da sahibi çıkmayan abonelik silinir */
+const SAHIPSIZ_OMRU_MS = 14 * 86_400_000;
 
 type Sender = (sub: Sub, payload: string, ttl: number) => Promise<{ statusCode: number }>;
 let sender: Sender = (sub, payload, ttl) => {
@@ -97,7 +113,10 @@ const validSub = (v: unknown): v is Sub => {
   return !!s && typeof s.endpoint === 'string' && /^https:\/\//.test(s.endpoint) && s.endpoint.length < 1000 && typeof s.keys?.p256dh === 'string' && typeof s.keys?.auth === 'string';
 };
 
-/** Bütün abonelere gönderir; geçersizleşen abonelik (404, 410) silinir. Gönderilen sayısı */
+/**
+ * Sahiplerin abonelerine gönderir; geçersizleşen abonelik (404, 410) ve sahiplikten çıkanınki silinir. Değişiklik
+ * gönderimden sonra listenin o anki hâline işlenir: arada açılan abonelik düşmez. Gönderilen sayısı
+ */
 export async function broadcast(deps: BildirimDeps, n: Notice): Promise<number> {
   const last = (await deps.redis('GET', LAST_KEY)) as string | null;
   let list: Notice[] = [];
@@ -110,21 +129,43 @@ export async function broadcast(deps: BildirimDeps, n: Notice): Promise<number> 
   if (!pushConfigured()) return 0;
   const all = await subs(deps);
   const payload = JSON.stringify({ title: n.shop ? `${n.title} · ${n.shop}` : n.title, body: n.body, tag: n.kind, url: bildirimAdresi(n.dukkan) });
+  const now = Date.now();
   let sent = 0;
-  let changed = false;
-  for (const [endpoint, sub] of Object.entries(all)) {
+  /** Silinecek (null) ya da haber verildiği yazılacak (an) abonelikler */
+  const degisen = new Map<string, number | null>();
+  const gonder = async (sub: Sub, metin: string, ttl: number) => {
     try {
-      await sender(sub, payload, KIND_TTL_S[n.kind] ?? PUSH_TTL_S);
-      sent++;
+      await sender(sub, metin, ttl);
+      return true;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
-      if (code === 404 || code === 410) {
-        delete all[endpoint];
-        changed = true;
-      }
+      if (code === 404 || code === 410) degisen.set(sub.endpoint, null);
+      return false;
     }
+  };
+  for (const [endpoint, sub] of Object.entries(all)) {
+    // Bildirimler bütün şubelerindir ve üyelik açıkken yalnız sahibe gider: sahiplikten çıkanınki düşer
+    if (deps.sahipler?.length && !(sub.kim && deps.sahipler.includes(sub.kim))) {
+      if (sub.kim || (sub.soruldu && now - sub.soruldu > SAHIPSIZ_OMRU_MS)) degisen.set(endpoint, null);
+      else if (!sub.soruldu) {
+        degisen.set(endpoint, now);
+        await gonder(sub, SAHIP_SORUSU, SAHIP_SORUSU_TTL_S);
+      }
+      continue;
+    }
+    if (await gonder(sub, payload, KIND_TTL_S[n.kind] ?? PUSH_TTL_S)) sent++;
   }
-  if (changed) await deps.redis('SET', SUBS_KEY, JSON.stringify(all));
+  if (degisen.size) {
+    const guncel = await subs(deps);
+    for (const [endpoint, an] of degisen) {
+      const sub = guncel[endpoint];
+      // Cihaz bu arada yeniden bildirildiyse (sahibi değişti) kaydı olduğu gibi kalır
+      if (!sub || sub.kim !== all[endpoint]!.kim) continue;
+      if (an == null) delete guncel[endpoint];
+      else guncel[endpoint] = { ...sub, soruldu: an };
+    }
+    await deps.redis('SET', SUBS_KEY, JSON.stringify(guncel));
+  }
   return sent;
 }
 
@@ -160,6 +201,23 @@ export async function bildirim(req: Request, path: string, deps: BildirimDeps): 
     return json({ ok: true, sent: await broadcast(deps, notice) });
   }
 
+  // Aboneliği bırakmak: sahip hepsini, öteki üye yalnız kendi cihazınınkini (sahibi yazılı değilse ya da kendisiyse).
+  // Başkasının aboneliği sessizce kalır
+  if (path === 'uzaktan/bildirim/birak' && req.method === 'POST') {
+    const sahip = await deps.admin();
+    const kim = (await deps.kim?.()) ?? null;
+    if (sahip || kim) {
+      const endpoint = String(((await req.json().catch(() => ({}))) as { endpoint?: unknown }).endpoint ?? '');
+      const all = await subs(deps);
+      const sub = Object.hasOwn(all, endpoint) ? all[endpoint] : undefined;
+      if (sub && (sahip || !sub.kim || sub.kim === kim)) {
+        delete all[endpoint];
+        await deps.redis('SET', SUBS_KEY, JSON.stringify(all));
+      }
+      return json({ ok: true });
+    }
+  }
+
   // Abonelik: gerçek oturumla
   if (!(await deps.admin())) {
     if (await deps.viewer?.()) return fail(403, 'Bildirimleri yalnız panelin sahibi açar (sahibin üye girişi)', 'remote_admin');
@@ -170,20 +228,12 @@ export async function bildirim(req: Request, path: string, deps: BildirimDeps): 
     const sub = ((await req.json().catch(() => ({}))) as { abonelik?: unknown }).abonelik;
     if (!validSub(sub)) return fail(400, 'Abonelik anlaşılamadı', 'bad_body');
     const all = await subs(deps);
-    all[sub.endpoint] = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } };
+    const kim = (await deps.kim?.()) ?? null;
+    all[sub.endpoint] = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, ...(kim ? { kim } : {}) };
     // En eski abonelikler düşer (her telefon ve tarayıcı bir abonelik)
     const trimmed = Object.fromEntries(Object.entries(all).slice(-MAX_SUBS));
     await deps.redis('SET', SUBS_KEY, JSON.stringify(trimmed));
     return json({ ok: true, count: Object.keys(trimmed).length });
-  }
-  if (path === 'uzaktan/bildirim/birak' && req.method === 'POST') {
-    const endpoint = String(((await req.json().catch(() => ({}))) as { endpoint?: unknown }).endpoint ?? '');
-    const all = await subs(deps);
-    if (all[endpoint]) {
-      delete all[endpoint];
-      await deps.redis('SET', SUBS_KEY, JSON.stringify(all));
-    }
-    return json({ ok: true });
   }
   if (path === 'uzaktan/bildirim/son' && req.method === 'GET') {
     const raw = (await deps.redis('GET', LAST_KEY)) as string | null;

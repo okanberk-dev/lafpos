@@ -4,6 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.93.0 (22 Aralık 2026)
+
+- AsilPOS Uzaktan'da kişinin göreceği şubeler seçilir: Erişim'de kişi eklerken "Bütün şubeler" ya da "Seçili şubeler"
+  sorulur, sonra kişinin satırındaki "Şubeler"den değişir. Sınırlanan kişi yalnız kendi şubelerini görür ve yönetir;
+  listede, "Tümü" toplamında, raporlarda ve asistanda öteki şubeler yer almaz. Değişiklik hemen geçerli olur, kişi yeniden
+  giriş yapmaz. Bugünkü kişiler siz değiştirene kadar bütün şubeleri görür.
+- Sahiplikten çıkacak kişinin rolü ve göreceği şubeler önceden yazılır ("Sahiplikten çıkınca"); kişi sahipken etkisizdir.
+- Telefon bildirimleri yalnız sahibin cihazına gider. Bildirimleri açık olan telefonda bu sürümden sonra AsilPOS Uzaktan'ı
+  bir kez açın: bildirimler kendiliğinden sürer.
+
 ## 0.92.0 (22 Aralık 2026)
 
 - İngilizce çalışan mağazada kasiyer ürünü İngilizce sözcükle arayınca Türkçe adlı ürünü de bulur: "towel" havluları,

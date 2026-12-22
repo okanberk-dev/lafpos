@@ -35,8 +35,9 @@ import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { KASA_GUNLUK_GORUSME, KASA_KAYNAGI, KASA_SABIT_DEGISKENLER, KAYNAK_DEGISKENI, type KasaAsistanOturumu } from '../shared/kasa-asistan.js';
 import { ROLE_LABELS, ROLES, type Role } from '../shared/permissions.js';
 import { UYE_ROL_ETIKET, type UyeRolu } from '../shared/kontrol.js';
-import { type AracVerisi, aracBul, donemEtiketi, guvenliCikti, KapsamDisi, OTURUM_DEGISKENI } from './_asistan-araclar.js';
+import { type AracVerisi, aracBul, donemEtiketi, guvenliCikti, KapsamDisi, kapsamliVeri, OTURUM_DEGISKENI } from './_asistan-araclar.js';
 import { type AsistanKanali, BELIRTEC_OMRU_MS, belirtecDogrula, belirtecUret, type OturumKapsami, ortamDurumu, ortamHazir, sabitSureliEsit, uyeKimligi, webhookImzasiTutar } from './_asistan-belirtec.js';
+import { type Kapsam, kapsamda, UYE_SUBESIZ } from './_kapsam.js';
 import type { KontrolOturumu } from './_kontrol.js';
 
 type Redis = (...cmd: (string | number)[]) => Promise<unknown>;
@@ -52,8 +53,8 @@ export interface AsistanDeps {
   gorunum?: () => Promise<boolean>;
   /** Kafe bağlanmadan önceki örnek görünüm (yalnız ayar okuması çağırır) */
   demo: () => Promise<boolean>;
-  /** Üyenin rolü Redis'ten TAZE okunur (önbelleksiz); üye silindiyse null */
-  uyeRolu: (eposta: string) => Promise<UyeRolu | null>;
+  /** Üyenin rolü ve şubeleri (null: sınırsız) Redis'ten TAZE okunur (önbelleksiz); üye silindiyse null */
+  uye: (eposta: string) => Promise<{ rol: UyeRolu; kapsam: Kapsam } | null>;
   /** Raporlar ve "Tümü" (api/uzaktan.ts'in mevcut işlevleri) */
   veri: AracVerisi;
   /** ElevenLabs'e giden istek (testlerde sahtesi); verilmezse `fetch` */
@@ -363,11 +364,15 @@ async function oturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise<Res
   if (ayar.deneme && ben.rol !== 'sahip') return fail(403, OTURUM_METINLERI.deneme, 'asistan_deneme');
   if ((await say(deps.redis, oturumSayacKey(Math.floor(nowMs / 60_000), uid), 120)) > OTURUM_SINIRI) return fail(429, OTURUM_METINLERI.hiz, 'rate_limited');
   if (Number(rawGun ?? 0) >= ayar.gunlukSinir) return fail(429, OTURUM_METINLERI.gunlukSinir(ayar.gunlukSinir), 'asistan_sinir');
-  // Kapsam: deneme modunda seçilmiş tek şube; değilse bütün şubeler (Uzaktan üyesi bütün şubeleri görür)
+  // Kapsam: deneme modunda seçilmiş tek şube; sınırlı üyede onun şubeleri; değilse bütün şubeler
   let kapsam: OturumKapsami = 'hepsi';
   if (ayar.deneme && ayar.denemeSubesi) {
     if (!(await deps.veri.dukkanlar()).some((d) => d.id === ayar.denemeSubesi)) return fail(409, OTURUM_METINLERI.denemeSubesi, 'asistan_sube');
     kapsam = [ayar.denemeSubesi];
+  } else if (ben.kapsam) {
+    const acik = (await deps.veri.dukkanlar()).filter((d) => kapsamda(ben.kapsam, d.id)).map((d) => d.id);
+    if (!acik.length) return fail(403, UYE_SUBESIZ.error, UYE_SUBESIZ.code);
+    kapsam = acik;
   }
 
   let signedUrl: string;
@@ -489,7 +494,7 @@ function oturumKaydi(raw: unknown): { e: string; r: unknown; u: unknown } | null
 /**
  * Araç kapısı. Sıra: ortam; `X-Agent-Secret` (sabit süreli); `X-Asistan-Oturum` belirteci (imza, süre, biçim); araç var
  * mı; ayar açık mı ve deneme kuralı (rol, kapsam); oturum kaydı belirteçle aynı mı; üye Redis'ten TAZE okunur, hâlâ var ve
- * rolü aynı mı; aracın rol izni; kişi + araç başına dakikada `ARAC_SINIRI`; gövde aracın zod şemasından geçer; istenen
+ * rolü aynı mı, hangi şubeleri görür (sınırlı üyede veri onlara süzülür); aracın rol izni; kişi + araç başına dakikada `ARAC_SINIRI`; gövde aracın zod şemasından geçer; istenen
  * şube kapsamda mı. Biri tutmazsa 403 ve "bu işlem için yetkin yok": hangi denetimin düştüğü yanıtta söylenmez, sunucu
  * günlüğüne yalnız kısa neden yazılır. Geçen her çağrı asistan günlüğüne kısa satır yazar (araç, dönem, üye; değer yok)
  */
@@ -518,8 +523,12 @@ async function aracUcu(req: Request, ad: string, deps: AsistanDeps): Promise<Res
   if (ayar.deneme && ayar.denemeSubesi && (yuk.kapsam === 'hepsi' || yuk.kapsam.some((s) => s !== ayar.denemeSubesi))) return reddet('deneme-kapsam');
   const kayit = oturumKaydi(rawOturum);
   if (!kayit || kayit.u !== yuk.uid || kayit.r !== yuk.rol) return reddet('oturum-kaydi');
-  const rol = await deps.uyeRolu(kayit.e);
-  if (rol !== yuk.rol) return reddet('uye', { rol: rol ?? 'yok' });
+  const uye = await deps.uye(kayit.e);
+  if (!uye || uye.rol !== yuk.rol) return reddet('uye', { rol: uye?.rol ?? 'yok' });
+  const rol = uye.rol;
+  // Üyenin şubeleri de taze: görüşme sürerken daraltılan üye yeni kümesiyle sürer, belirteç kümeyi genişletmez
+  const kume = uye.kapsam?.filter((id) => yuk.kapsam === 'hepsi' || yuk.kapsam.includes(id)) ?? null;
+  if (kume && !kume.length) return reddet('uye-subesiz');
   if (!arac.roller.includes(rol)) return reddet('rol', { rol });
   if ((await say(deps.redis, aracSayacKey(Math.floor(nowMs / 60_000), yuk.uid, arac.name), 120)) > ARAC_SINIRI) return reddet('hiz-siniri');
 
@@ -536,7 +545,7 @@ async function aracUcu(req: Request, ad: string, deps: AsistanDeps): Promise<Res
   const args = parsed.data as Record<string, unknown>;
 
   try {
-    const sonuc = await sureli(arac.run(args, { veri: deps.veri, kapsam: yuk.kapsam }), ARAC_SURESI_MS);
+    const sonuc = await sureli(arac.run(args, kume ? { veri: kapsamliVeri(deps.veri, kume), kapsam: 'hepsi' } : { veri: deps.veri, kapsam: yuk.kapsam }), ARAC_SURESI_MS);
     try {
       await deps.redis('LPUSH', GUNLUK_KEY, JSON.stringify({ at: nowMs, arac: arac.name, donem: donemEtiketi(args), uye: kayit.e, rol, kanal: yuk.kanal, ...(sonuc.tamam ? {} : { sonuc: 'yanit-yok' }) }));
       await deps.redis('LTRIM', GUNLUK_KEY, 0, GUNLUK_EN_COK - 1);

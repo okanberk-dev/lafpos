@@ -202,7 +202,7 @@ describe('index.html açılış ekranı', () => {
     expect(app).toContain('if (!ready) return <AcilisBekle asama="oturum" />;');
     expect(app).toContain('if (boot.isLoading) return <AcilisBekle asama="veri" />;');
     // Başlık ekranın dilinde sözlükten (KS04); Türkçesi eski metin
-    expect(app).toMatch(/<AcilisEkrani\s+hata=\{\{\s+baslik: t\('acilis\.sunucuYok'\),/);
+    expect(app).toMatch(/<AcilisEkrani\s+hata=\{\{\s+baslik: subesiz \? t\('uzaktan\.subesiz'\) : t\('acilis\.sunucuYok'\),/);
     expect(tr['acilis.sunucuYok']).toBe('Sunucuya bağlanılamadı');
     expect(app).not.toContain('AsilPOS açılıyor');
     expect(read('src/pages/RemoteLoginPage.tsx')).toContain("return <AcilisBekle asama={setup.isPending ? 'kurulum' : 'oturum'} />;");
