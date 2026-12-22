@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type FC, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -160,6 +161,57 @@ describe('hesabı İngilizce olan kişi', () => {
   });
 });
 
+/** Mağaza sekmelerinin metinleri Geçmiş sekmesini kişinin ekranındaki adıyla söyler (`{gecmis}`) */
+describe('Menü ve Kasa sekmelerinde Geçmiş’in adı', () => {
+  const GECMISLI = (Object.keys(tr) as DilAnahtari[]).filter((k) => tr[k].includes('{gecmis}'));
+
+  it('İngilizce gören kişide “History”, dil seçmemiş kişinin İngilizce mağazasında sekmenin Türkçe adı; Türkçede bugünkü metin', () => {
+    const enT: yardimci.Ceviri = (k, d) => cevir('en', k, d);
+    const trT: yardimci.Ceviri = (k, d) => cevir('tr', k, d);
+    const kuyrukta = { ...panel, bekleyen: [{ tur: 'gun.sonu' }] } as unknown as KontrolPaneli;
+    const simdi = panel.kasa!.sonGorulme!;
+    expect(y.gunSonuNedeni(kuyrukta, simdi, y.gecmisAdiyla(enT, enT))).toBe('An end-of-day request is queued: the result shows in History once the till takes it; to cancel, use Undo');
+    expect(y.gunSonuNedeni(kuyrukta, simdi, y.gecmisAdiyla(enT, trT))).toContain('shows in Geçmiş once');
+    expect(y.gunSonuNedeni(kuyrukta, simdi)).toBe('Gün sonu isteği sırada: kasa alınca sonucu Geçmiş’te görünür; vazgeçmek için Geri al');
+    expect(y.paylasilanNotu()).toBe('Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez (Geçmiş’ten edilir); dokunursanız bu satır için yeni istek gider');
+    expect(GECMISLI.length).toBe(11);
+    for (const k of GECMISLI) {
+      expect(y.gecmisAdiyla(enT, enT)(k), k).toContain('History');
+      expect(y.gecmisAdiyla(enT, enT)(k), k).not.toMatch(/\{gecmis\}|Geçmiş/);
+      expect(y.TR(k), k).toContain('Geçmiş’');
+    }
+  });
+
+  it('sekmede çizilen metin sekmenin adıyla aynı', () => {
+    const kuyrukta = { ...panel, bekleyen: [...(panel.bekleyen ?? []), { ...ornek.gecmis![0]!, id: 'k-gs', tur: 'gun.sonu', durum: 'bekliyor', ozet: 'x' }] } as unknown as KontrolPaneli;
+    oturum('en');
+    expect(metinler(sayfa('kasa', kuyrukta))).toContain('the result shows in History once');
+    // Dil seçmemiş üye, İngilizce mağaza: sekmenin adı Türkçe, cümle onu söyler
+    oturum(undefined);
+    sozlukMod.etkinDiliKur('en');
+    dilMod.useDil.setState({ dil: 'en' });
+    const magaza = metinler(sayfa('kasa', kuyrukta));
+    sozlukMod.etkinDiliKur('tr');
+    dilMod.useDil.setState({ dil: 'tr' });
+    expect(magaza).toContain('the result shows in Geçmiş once');
+  });
+
+  it('`{gecmis}` geçen metni kullanan bileşen çeviriyi `useYonetimT` ile alır', () => {
+    const dizin = new URL('../src/pages/', import.meta.url);
+    const yardimcilar = ['gunSonuNedeni(', 'acilisNedeni(', 'menuPanelNedeni(', 'geriAlKarari(', 'paylasilanNotu('];
+    let bulunan = 0;
+    for (const ad of readdirSync(dizin, { recursive: true }) as string[]) {
+      if (!ad.endsWith('.tsx')) continue;
+      for (const parca of readFileSync(new URL(ad, dizin), 'utf8').split(/\n(?=(?:export )?(?:default )?function )/)) {
+        if (!GECMISLI.some((k) => parca.includes(`t('${k}'`)) && !yardimcilar.some((f) => parca.includes(f))) continue;
+        bulunan++;
+        expect(parca, `${ad}: ${parca.slice(0, 60)}`).toContain('const t = useYonetimT();');
+      }
+    }
+    expect(bulunan).toBeGreaterThanOrEqual(6);
+  });
+});
+
 describe('giriş sayfası', () => {
   const CESITLER = [{ member: 'ready' }, { member: 'new' }, { member: 'ready', demo: true, snapshotAt: AN }, { member: undefined }, { member: 'ready', redis: false }];
   it('İngilizce seçiliyken Türkçe söz yok; TR | EN sayfada', () => {
@@ -186,11 +238,13 @@ describe('giriş sayfası', () => {
 
 describe('sözlük', () => {
   it('hesap ekranlarının İngilizcesi eksiksiz, Türkçe harfsiz ve Türkçe sözcüksüz', () => {
-    const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => /^(hesap|uzakGiris|ikiAdim)\./.test(k));
-    expect(anahtarlar.length).toBeGreaterThan(200);
+    const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => /^(hesap|uzakGiris|ikiAdim|kontrol|uzaktan)\./.test(k));
+    expect(anahtarlar.length).toBeGreaterThan(500);
     for (const k of anahtarlar) {
       expect(en[k], k).toBeTruthy();
       expect(en[k], k).not.toMatch(TR_HARF);
+      // Merkez henüz Türkçe: adı anılır, seçeneğinin yazısı alıntılanmaz
+      expect(en[k], k).not.toMatch(/“[^”]*” (is chosen )?in Merkez/);
       const sozcukler = en[k]!.replace(/\{\w+\}|ASILPOS_\w+|Uzaktan/g, '').toLowerCase().split(/[^\p{L}]+/u);
       expect(sozcukler.filter((s) => TURKCE_ASCII.has(s)), k).toEqual([]);
     }

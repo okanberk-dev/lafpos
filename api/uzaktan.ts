@@ -2939,7 +2939,7 @@ async function handle(req: Request): Promise<Response> {
     if (tries > LOGIN_LIMIT) return fail(429, 'Çok fazla deneme; 15 dakika sonra yeniden deneyin', 'rate_limited');
     const given = String(login?.parola ?? '');
     if (!sameText(createHash('sha256').update(given).digest('hex'), createHash('sha256').update(password).digest('hex'))) {
-      return fail(401, 'Parola yanlış', 'bad_password');
+      return fail(401, 'Parola yanlış', 'bad_password', 'ortak');
     }
     await redis('DEL', key);
     return json({ token: issueToken(secret()), me: ME });

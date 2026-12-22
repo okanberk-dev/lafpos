@@ -215,6 +215,21 @@ describe('önceki oturumun geç kalan yanıtı sonraki kişiyi etkilemez', () =>
     expect([useAuth.getState().me, depo.has('asilpos.token')]).toEqual([null, false]);
   });
 
+  it('canlı akışın geç 401’i sonraki kişinin oturumunu kapatmaz', async () => {
+    const { startLive, stopLive } = await import('../src/lib/live');
+    await useAuth.getState().login('1111');
+    const sunucu = globalThis.fetch;
+    const bekleyen: ((r: Response) => void)[] = [];
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (url.endsWith('/events') ? new Promise<Response>((r) => bekleyen.push(r)) : sunucu(url, init)));
+    startLive({ invalidateQueries: async () => undefined } as never);
+    useAuth.getState().clear();
+    await useAuth.getState().login('3333');
+    bekleyen[0]!(yanit({ error: 'Oturum yok', code: 'unauthorized' }, 401));
+    await new Promise((r) => setTimeout(r, 0));
+    stopLive();
+    expect(sonraki()).toEqual(['C', 'j-3333', 'tr']);
+  });
+
   it('çıkışın yanıtı beklenirken oturum kapanıp başkası girdiyse geç yanıt onu çıkarmaz', async () => {
     await useAuth.getState().login('1111');
     const bekleyen = beklet();

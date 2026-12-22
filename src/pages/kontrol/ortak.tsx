@@ -5,8 +5,8 @@ import type { Role } from '@shared/permissions';
 import { Button } from '@/components/ui/Button';
 import { Badge, EmptyState, FLOAT_CARD, Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
-import { type BekleyenIs, GECMIS_TON, type Hedef } from './yardimci';
+import { type Ceviri, useHesapT, useT } from '@/lib/dil';
+import { type BekleyenIs, gecmisAdiyla, GECMIS_TON, type Hedef } from './yardimci';
 
 /** Sekmelerin ortak verisi (KontrolPage hazırlar) */
 export interface SekmeProps {
@@ -41,6 +41,11 @@ export const SATIR = 'border-b border-[var(--admin-divider)] px-5 py-3 last:bord
 export const NOT = 'text-pretty text-[13px] leading-5 text-muted';
 /** Kapalı işlemin satırdaki nedeni (dokunmatikte ipucu görünmez: neden yazıyla) */
 export const NEDEN = 'text-pretty text-xs leading-4 text-muted';
+
+/** Mağaza sekmelerinin çevirisi (`useT`), içinde Geçmiş sekmesinin şeritte yazan adıyla (`{gecmis}`) */
+export function useYonetimT(): Ceviri {
+  return gecmisAdiyla(useT(), useHesapT());
+}
 
 /** Satırda bekleyen işlem: kasaya ulaşınca uygulanır. Geri alma ve süresi rozetin yanında yazılır (`bekleyenNotu`) */
 export function BekliyorRozeti({ isler }: { isler?: BekleyenIs[] }) {

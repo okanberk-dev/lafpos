@@ -59,8 +59,8 @@ export function startLive(qc: QueryClient) {
       const res = await fetch('/api/events', { headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' }, signal: controller.signal });
       if (res.status === 401) {
         // Sunucu oturumu bitince (çıkış, hesap kapatma, PIN ya da rol değişikliği) akışı kapatır; yeniden
-        // bağlanmak 401 alır: giriş ekranına dönülür, boşuna yeniden denenmez
-        sessionEnded();
+        // bağlanmak 401 alır: giriş ekranına dönülür, boşuna yeniden denenmez. Bu arada başkası girdiyse onunki açık kalır
+        if (getToken() === token) sessionEnded();
         return;
       }
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);

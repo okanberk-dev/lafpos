@@ -49,7 +49,15 @@ import { REMOTE_STALE_MS } from '../../lib/remote';
  * verilmezse Türkçe (hesap ekranları: Ekip, Roller, Erişim, Geçmiş, Hesabım bilerek Türkçe). Türkçesi eski metnin aynısı
  */
 export type Ceviri = (anahtar: DilAnahtari, degerler?: Degerler) => string;
-export const TR: Ceviri = (anahtar, degerler) => cevir('tr', anahtar, degerler);
+export const TR: Ceviri = (anahtar, degerler) => cevir('tr', anahtar, { gecmis: cevir('tr', 'hesap.sekme.gecmis'), ...degerler });
+/**
+ * Mağaza ekranının metinleri Geçmiş sekmesini anar (`{gecmis}`): sekmenin adı hesabın dilinde (`hesapT`), cümle ekranın
+ * dilinde. Kişi cümlede şeritte gördüğü adı okur (bileşende `useYonetimT`, ortak.tsx)
+ */
+export const gecmisAdiyla =
+  (t: Ceviri, hesapT: Ceviri): Ceviri =>
+  (anahtar, degerler) =>
+    t(anahtar, { gecmis: hesapT('hesap.sekme.gecmis'), ...degerler });
 
 // ─── Sekmeler ────────────────────────────────────────────────────────────────
 
@@ -319,8 +327,8 @@ export function menuPaylasilan(bekleyen: Map<string, BekleyenIs[]>, kuyruk: Kont
   return paylasilanIsler([...[...bekleyen].map(([a, isler]) => [a, isler.map((i) => i.komut)] as const), ...urun(kasaUrunuIsleri(kuyruk, kasaUrunleri(boot))), ...urun(gizliUrunIsleri(kuyruk, gizli))]);
 }
 
-/** Paylaşılan isteğin (`paylasilanIsler`) satırdaki notu: dokunmak öteki satırın isteğini çekmez */
-export const PAYLASILAN_NOTU = 'Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez (Geçmiş’ten edilir); dokunursanız bu satır için yeni istek gider';
+/** Paylaşılan isteğin (`paylasilanIsler`) satırdaki notu: dokunmak öteki satırın isteğini çekmez. `{gecmis}`: Geçmiş sekmesinin adı */
+export const PAYLASILAN_NOTU = 'Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez ({gecmis}’ten edilir); dokunursanız bu satır için yeni istek gider';
 /** `PAYLASILAN_NOTU` ekranın dilinde */
 export const paylasilanNotu = (t: Ceviri = TR) => t('kontrol.paylasilanNotu');
 
