@@ -417,7 +417,7 @@ async function kafe(browser, step) {
     await step('kafe: İngilizce seçmiş patronun kafeye özgü yönetim ekranları İngilizce (yazarkasa, paket, masa planı, seçenekler, mal girişi)', async () => {
       await api.call('patron', 'PATCH', '/auth/me/dil', { dil: 'en' });
       const tam = await api.call('patron', 'GET', '/bootstrap');
-      const adlar = [...veri, ...(tam.rooms ?? tam.sections ?? []).map((x) => x.name), ...(tam.optionGroups ?? []).flatMap((g) => [g.name, ...(g.options ?? []).map((o) => o.name)])].filter(Boolean);
+      const adlar = [...veri, ...[...tam.sections, ...tam.tables, ...tam.stations].map((x) => x.name), ...tam.optionGroups.flatMap((g) => [g.name, ...g.options.map((o) => o.name)]), tam.branchName].filter(Boolean);
       const bolumler = ['yazarkasa', 'platformlar', 'masa-plani', 'secenekler', 'mal-girisi', 'musteri-ekrani', 'entegrasyon', 'baglanti-bilgileri'].map((x) => `/yonetim/${x}`);
       await yonetimGez(browser, server.base, api.tokens.patron, 'bilgisayar', 'kafe-en', bolumler, adlar);
       await api.call('patron', 'PATCH', '/auth/me/dil', { dil: null });
