@@ -1998,7 +1998,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.category_required': 'Choose a category for an expense paid by company card',
   'hata.recipient_not_allowed': 'A recipient is only entered for a handover',
   'hata.sube_yok.404': 'This branch wasn’t found',
-  'hata.uye_subesiz': 'No branch is open to your account yet; it shows here once the panel owner picks your branches in Erişim',
+  'hata.uye_subesiz': 'No branch is open to your account yet; it shows here once the panel owner picks your branches',
   'hata.invalid_reference.teslimAlan': 'The person receiving the cash wasn’t found or their account is closed',
   'hata.recipient_required': 'Choose or type who the cash was handed to',
   'hata.tahsilatTuru': 'Choose cash, card or bank transfer for the account payment',

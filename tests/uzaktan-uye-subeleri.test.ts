@@ -681,7 +681,8 @@ describe('sahiplikten çıkma sırası', () => {
     vi.stubGlobal('window', { PushManager: 1, Notification: 1 });
     vi.stubGlobal('navigator', { userAgent: 'x', serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }) } });
     try {
-      const { pushEsitle } = await import('../src/lib/push');
+      // Tarayıcı türleri testlerin derlemesinde yok: dosya adıyla yüklenir
+      const { pushEsitle } = await vi.importActual<{ pushEsitle: (sahip: boolean) => Promise<void> }>('../src/lib/push');
       await pushEsitle(true);
       expect([istekler.splice(0), birakildi]).toEqual([['/uzaktan/bildirim/abone'], 0]);
       await pushEsitle(false);
