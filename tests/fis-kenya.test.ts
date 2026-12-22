@@ -26,7 +26,7 @@ const URET = process.env.ASILPOS_GOLDEN === '1';
 type Props = Record<string, unknown>;
 // Değişkenle: sunucu tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz
 const PRINT = '../src/lib/print';
-type Print = Record<'BillReceipt' | 'StoreCopyReceipt' | 'IadeFisi' | 'TeslimReceipt' | 'TestReceipt' | 'BankEodReceipt', FC<Props>>;
+type Print = Record<'BillReceipt' | 'StoreCopyReceipt' | 'IadeFisi' | 'ZReceipt' | 'TeslimReceipt' | 'TestReceipt' | 'BankEodReceipt', FC<Props>>;
 
 const AN = Date.parse('2026-12-15T18:30:00+03:00');
 let simdi: ReturnType<typeof vi.spyOn>;
@@ -346,6 +346,93 @@ describe('İngilizce fişin öbür şubeleri', () => {
   });
 });
 
+/**
+ * KDV dökümü kapalı fiş (0.87.0; ayar `receiptVat`): müşteriye verilen satış fişinin (müşteri nüshası, yeniden yazdırma,
+ * pay) ve iade fişinin döküm satırları basılmaz, kalan her şey aynı kalır. İşyeri nüshasında döküm zaten yok; Z ve X ayara
+ * bakmaz
+ */
+describe('KDV dökümü kapalı fiş', () => {
+  const ayarli = (profil: SubeProfili, receiptVat?: boolean) => {
+    const b = boot(profil);
+    return { ...b, settings: { ...b.settings, ...(receiptVat === undefined ? {} : { receiptVat }) } } as BootstrapDTO;
+  };
+  /** Döküm bloğu: başlık satırı ve oran satırları */
+  const DOKUM = (dil: Dil) => new RegExp(`<div class="rc-block"><div class="rc-row rc-small"><span class="rc-l">${cevir(dil, 'fis.kdvBaslik')}</span>.*?</span></div></div>`);
+  const IADE = {
+    id: 'R1', no: 7, at: AN, orderId: 'S1', orderNo: 41, originalDate: '2026-12-10', originalZNo: 4, reason: 'kusurlu', note: null, buyerName: null, buyerPhone: null,
+    total: 145_000, late: false, training: false, userName: KASIYER, approverName: null,
+    lines: [{ itemId: 'K0', name: 'Cotton Pillow 50x70', qty: 1, amount: 145_000, kdvRate: 16, taxCode: 'B', restock: true }],
+    payments: [{ methodId: 'nakit', name: 'Cash', kind: 'nakit', amount: 145_000, reference: null }],
+    kdv: [{ rate: 16, code: 'B', gross: 145_000, base: 125_000, kdv: 20_000 }],
+  };
+
+  it.each([
+    ['İngilizce mağaza', KE, 'en'],
+    ['Türkçe mağaza', { ...KE, dil: 'tr' } as SubeProfili, 'tr'],
+    ['İngilizce kafe', KE_KAFE, 'en'],
+  ] as const)('%s: satış fişinin her çıktısından yalnız döküm bloğu düşer; alt yazı ve toplam yerinde', async (_ad, profil, dil) => {
+    const ciz = await cizer(profil);
+    const o = satis(profil);
+    for (const ek of [{}, { copy: true }, { share: { no: 2, of: 3, amount: 100_000 } }, { copy: true, order: { ...o, fisKodu: '1907314000001000018' } }]) {
+      const cizim = (receiptVat?: boolean) => ciz('BillReceipt', { order: o, ...ek, boot: ayarli(profil, receiptVat) });
+      const acik = cizim();
+      expect(acik).toMatch(DOKUM(dil));
+      expect(cizim(true)).toBe(acik);
+      const kapali = cizim(false);
+      expect(kapali).toBe(acik.replace(DOKUM(dil), ''));
+      expect(metni(kapali)).not.toMatch(/VAT|Exempt|KDV|Muaf/);
+      expect(kapali).toContain(`<div class="rc-strong">${cevir(dil, 'fis.alt')}</div>`);
+      expect(kapali).toContain(tlFis(o.total));
+    }
+  });
+
+  it('eğitim gününün damgası KDV dökümüyle birlikte kalkmaz', async () => {
+    const ciz = await cizer(KE);
+    const b = { ...ayarli(KE, false), day: { id: 'G1' }, integrations: { deneme: true, trainingDay: true } } as unknown as BootstrapDTO;
+    expect(ciz('BillReceipt', { order: { ...satis(KE), dayId: 'G1' }, boot: b, copy: true }).match(/THIS IS NOT AN OFFICIAL RECEIPT/g)).toHaveLength(2);
+  });
+
+  it('iade fişi: döküm ve ayıracı düşer, toplam ile geri ödeme yolu arasında çift çizgi kalmaz', async () => {
+    const ciz = await cizer(KE);
+    const cizim = (receiptVat?: boolean) => ciz('IadeFisi', { belge: IADE, boot: ayarli(KE, receiptVat) });
+    const acik = cizim();
+    expect(cizim(true)).toBe(acik);
+    const kapali = cizim(false);
+    const HR = '<div class="rc-hr" aria-hidden="true"></div>';
+    expect(acik).toMatch(new RegExp(DOKUM('en').source + HR));
+    expect(kapali).toBe(acik.replace(new RegExp(DOKUM('en').source + HR), ''));
+    expect(kapali).toContain(`<span>TOTAL REFUNDED</span><span class="rc-r">${tlFis(145_000)}</span></div><div class="rc-caption">Refunded to</div>`);
+    expect(metni(kapali)).not.toMatch(/VAT|KDV/);
+  });
+
+  it('iade fişinde kişiler etiketin yanında (uzun ad etiketi bölmez), asıl fişin günü kendi satırında; Türkçe iade fişinde bugünkü gibi sağ sütunda', async () => {
+    const belge = { ...IADE, approverName: ACAN, buyerName: 'Amina Otieno', buyerPhone: '+254 700 000 001' };
+    const en = (await cizer(KE))('IadeFisi', { belge });
+    expect(en).toContain('<span class="rc-l">Original receipt</span><span class="rc-r">#41</span></div><div class="rc-row rc-small"><span class="rc-l">2026-12-10 · Z 4</span></div>');
+    for (const s of [`Processed by: ${KASIYER}`, `Approved by: ${ACAN}`, 'Customer: Amina Otieno · +254 700 000 001']) expect(en).toContain(`<div class="rc-row"><span class="rc-l">${s}</span></div>`);
+    expect((await cizer(KE))('IadeFisi', { belge: { ...belge, userName: null } })).toContain('<span class="rc-l">Processed by</span></div>');
+    const turkce = (await cizer({ ...KE, dil: 'tr' }))('IadeFisi', { belge });
+    for (const [l, r] of [['Asıl fiş', '#41 · 2026-12-10 · Z 4'], ['İadeyi yapan', KASIYER], ['Onaylayan', ACAN], ['Alıcı', 'Amina Otieno · +254 700 000 001']]) expect(turkce).toContain(`<span class="rc-l">${l}</span><span class="rc-r">${r}</span>`);
+  });
+
+  it('işyeri nüshası ayardan etkilenmez; gün sonu (Z) ve ara raporda (X) döküm kalır', async () => {
+    const ciz = await cizer(KE);
+    const o = satis(KE);
+    const isyeri = (receiptVat?: boolean) => ciz('StoreCopyReceipt', { order: o, payments: o.payments, cashier: KASIYER, at: AN, boot: ayarli(KE, receiptVat) });
+    expect(isyeri(false)).toBe(isyeri());
+    const ozet = {
+      gross: 145_000, discounts: 0, service: 0, netSales: 145_000, receipts: 1, guests: 1, payments: [], tips: 0, kdv: o.totals.kdv, complimentary: 0, voided: 0, voidAfterSendCount: 0,
+      openingCash: 0, cashIn: 0, cashOut: 0, handedOver: 0, cariCollections: 0, expectedCash: 0, countedCash: null, cashDiff: null, onlineOrders: 0, onlineTotal: 0,
+      oncekiGunIadeleri: { count: 1, total: 145_000, cash: 145_000, payments: [], kdv: IADE.kdv, docs: [] },
+    };
+    for (const closedAt of [AN, null]) {
+      const z = (receiptVat?: boolean) => ciz('ZReceipt', { date: '2026-12-15', zNo: 3, s: ozet, closedAt, trainingDay: false, boot: ayarli(KE, receiptVat) });
+      expect(z(false)).toBe(z());
+      expect(z(false).match(/VAT rate \/ net/g)).toHaveLength(2);
+    }
+  });
+});
+
 describe('ödemeden sonra basılan nüshalar (src/lib/after-payment.tsx)', () => {
   const AFTER_PAYMENT = '../src/lib/after-payment';
   interface Ekran {
@@ -406,6 +493,18 @@ describe('ödemeden sonra basılan nüshalar (src/lib/after-payment.tsx)', () =>
     await bekle();
     await printStoreCopies(b, [{ receiptId: 'R9', order: { ...o, payments: [] }, payments: [{ id: 'c', methodName: 'Card', amount: o.total, tip: 0, userName: KASIYER }], at: AN, device: { receiptNo: 1, zNo: 1, docId: null, docKind: null } }]);
     expect((await bekle())[0]).toContain('>Card</span>');
+  });
+
+  it('sade mağaza ayarıyla (işyeri nüshası ve KDV dökümü kapalı) ödemeden sonra tek kâğıt: döküm satırı olmayan müşteri nüshası', async () => {
+    const { printAfterPayment } = await ekran();
+    const b = kasaBoot(KE);
+    const o = satis(KE);
+    printAfterPayment({ key: 'sade', boot: { ...b, settings: { ...b.settings, receiptStoreCopy: false, receiptVat: false } } as BootstrapDTO, order: o, payments: o.payments.slice(1) as never });
+    await vi.waitFor(() => expect(kagitlar.length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(kagitlar).toHaveLength(1);
+    expect(kagitlar[0]).toContain('<div class="rc-title">CUSTOMER COPY</div>');
+    expect(kagitlar[0]).not.toMatch(/VAT|Exempt/);
   });
 
   it('Türkçe müşteri nüshası bu bilgilerle değişmez: açan garson, kör kasada ödeme satırı yok', async () => {

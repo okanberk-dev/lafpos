@@ -1601,6 +1601,9 @@ const settingsShape = patchOf(
     receiptStoreCopy: z.boolean(),
     receiptInfoSlip: z.boolean(),
     receiptDirect: z.boolean(),
+    receiptVat: z.boolean(),
+    // Fişin sağ güvenlik payı (mm): 80 mm kâğıtta en çok 12 mm, daha genişi fişi okunmaz daraltır
+    receiptRightMargin: z.number().int().min(0).max(12),
     serviceRate: z.number().int().min(0).max(30),
     autoLockMinutes: z.number().int().min(0).max(120),
     keepAwake: z.boolean(),

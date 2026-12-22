@@ -1,5 +1,5 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { Fragment, type ReactNode, useEffect } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
@@ -62,6 +62,17 @@ const directEnabled = () => !!acilisVerisi()?.settings.receiptDirect;
  * "CIRO DIŞI", cihaz Türkçeyken Kenya'nınki "EARLİER DAYS" basar. Fişin HTML'i aynı kalsın diye `.rc`de değil kapta
  */
 export const fisKabiDili = (boot: Pick<BootstrapDTO, 'profil'> | undefined) => dilEtiketi(fisDili(boot?.profil));
+
+/**
+ * Fişin sağ güvenlik payı (mm; ayar `receiptRightMargin`): kimi yazıcı kâğıdın sağından bir iki milimetreyi basmaz, tutarın
+ * son hanesi kesilir. Pay iki basım yolunda da kabın sağ dolgusudur (index.css `[data-sag-pay]`): gövde sağdan daralır,
+ * satırlar yeniden kırılır, yazı boyu ve sol kenar aynı kalır; doğrudan basmada görüntü yine 576 nokta, sağ şerit beyaz.
+ * Pay yokken kaba hiçbir şey yazılmaz: çıktı payın olmadığı günküyle aynı
+ */
+const sagPay = (boot: Pick<BootstrapDTO, 'settings'> | undefined) => {
+  const mm = boot?.settings.receiptRightMargin ?? 0;
+  return mm > 0 ? `${mm}mm` : null;
+};
 
 /** Tarayıcı yazdırması: içerik `.print-area`ya çizilir, `window.print()`. `finished`: `afterprint` (en çok 6 sn) */
 function browserPrint(content: ReactNode, sheet: boolean): { sent: Promise<void>; finished: Promise<void> } {
@@ -128,6 +139,11 @@ async function directPrint(content: ReactNode): Promise<void> {
   host.className = 'rc-raster';
   host.lang = fisKabiDili(acilisVerisi());
   host.setAttribute('aria-hidden', 'true');
+  const pay = sagPay(acilisVerisi());
+  if (pay) {
+    host.dataset.sagPay = '';
+    host.style.setProperty('--rc-sag-pay', pay);
+  }
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
@@ -261,8 +277,9 @@ export function PrintHost() {
   }, []);
   if (!content) return null;
   if (sheet) return <div className="print-area print-sheet hidden print:block">{content}</div>;
+  const pay = sagPay(qc.getQueryData<BootstrapDTO>(['bootstrap']));
   return (
-    <div lang={fisKabiDili(qc.getQueryData<BootstrapDTO>(['bootstrap']))} className="print-area hidden print:block">
+    <div lang={fisKabiDili(qc.getQueryData<BootstrapDTO>(['bootstrap']))} className="print-area hidden print:block" {...(pay ? { 'data-sag-pay': '', style: { '--rc-sag-pay': pay } as CSSProperties } : {})}>
       {content}
     </div>
   );
@@ -386,6 +403,12 @@ const KdvRows = ({ rows, dil }: { rows: { rate: number; code?: string; base: num
       ))}
     </div>
   ) : null;
+
+/**
+ * Müşteriye verilen fişte (satış ve iade) KDV dökümü basılır mı: ayar `receiptVat`, varsayılan açık (Yönetim › Ayarlar ›
+ * İşletme ve fiş). Z ve X bu ayara bakmaz
+ */
+const kdvliFis = (boot: BootstrapDTO) => boot.settings.receiptVat !== false;
 
 /**
  * Fişte müşteri adı yalnız ayar açıkken (Yönetim › Ayarlar › İşletme ve fiş; varsayılan kapalı) ve adisyonda müşteri varsa.
@@ -540,7 +563,7 @@ export function BillReceipt({
         </>
       )}
       <Hr />
-      <KdvRows rows={t.kdv} dil={dil} />
+      {kdvliFis(boot) && <KdvRows rows={t.kdv} dil={dil} />}
       {magaza && order.fisKodu && <IadeKodu kod={order.fisKodu} dil={dil} />}
       {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-foot">
@@ -806,6 +829,10 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
   const dil = fisDili(boot.profil);
   // İade belgesinin kendi işareti: belge eğitim gününde yazıldı (sunucuda `trainingDayNow`)
   const egitim = egitimGunu(boot, { kapali: true, trainingDay: b.training });
+  // Kişiler: Türkçe fişte sağ sütunda, bugünkü gibi; öbür dilde etiketin yanında, uzun ad alt satıra kayar (sağ sütun
+  // kırılmaz, etiketi harf harf bölüyor ve dar kâğıtta taşıyordu; teslim fişindeki kural)
+  const kisi = (etiket: string, ad: string) => (dil === 'tr' ? <Row l={etiket} r={ad} /> : <Row l={ad ? `${etiket}: ${ad}` : etiket} />);
+  const asilGun = `${b.originalDate} · Z ${b.originalZNo}`;
   return (
     <div className="rc">
       <Header boot={boot} title={cevir(dil, 'iade.fis.baslik')} />
@@ -813,7 +840,8 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
       <div className="rc-block">
         <Row l={cevir(dil, 'iade.fis.no')} r={iadeNo(b.no)} />
         <Row l={cevir(dil, 'iade.fis.tarih')} r={fisTarihi(boot, b.at)} />
-        <Row l={cevir(dil, 'iade.fis.asil')} r={`#${b.orderNo} · ${b.originalDate} · Z ${b.originalZNo}`} />
+        <Row l={cevir(dil, 'iade.fis.asil')} r={dil === 'tr' ? `#${b.orderNo} · ${asilGun}` : `#${b.orderNo}`} />
+        {dil !== 'tr' && <Row small l={asilGun} />}
         <Row l={cevir(dil, 'iade.fis.neden')} r={cevir(dil, `iade.neden.${b.reason as 'kusurlu'}`)} />
         {b.note && <Row small l={b.note} />}
         {b.training && <Row strong l={cevir(dil, 'iade.egitim')} />}
@@ -829,8 +857,13 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
         <span>{cevir(dil, 'iade.fis.toplam')}</span>
         <span className="rc-r">{tlFis(b.total)}</span>
       </div>
-      <KdvRows rows={b.kdv} dil={dil} />
-      <Hr />
+      {/* Döküm yokken ayıracı da yok: toplamın alt çizgisinin hemen altına ikinci çizgi düşerdi */}
+      {kdvliFis(boot) && (
+        <>
+          <KdvRows rows={b.kdv} dil={dil} />
+          <Hr />
+        </>
+      )}
       <div className="rc-caption">{cevir(dil, 'iade.fis.yol')}</div>
       {b.payments.map((p) => (
         <Fragment key={p.methodId}>
@@ -840,9 +873,9 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
       ))}
       <Hr />
       <div className="rc-block">
-        <Row l={cevir(dil, 'iade.fis.kasiyer')} r={b.userName ?? ''} />
-        {b.approverName && <Row l={cevir(dil, 'iade.fis.yetkili')} r={b.approverName} />}
-        {(b.buyerName || b.buyerPhone) && <Row l={cevir(dil, 'iade.fis.alici')} r={[b.buyerName, b.buyerPhone].filter(Boolean).join(' · ')} />}
+        {kisi(cevir(dil, 'iade.fis.kasiyer'), b.userName ?? '')}
+        {b.approverName && kisi(cevir(dil, 'iade.fis.yetkili'), b.approverName)}
+        {(b.buyerName || b.buyerPhone) && kisi(cevir(dil, 'iade.fis.alici'), [b.buyerName, b.buyerPhone].filter(Boolean).join(' · '))}
         <Row l={cevir(dil, 'iade.fis.imza')} />
         <div className="rc-sign" aria-hidden="true" />
       </div>

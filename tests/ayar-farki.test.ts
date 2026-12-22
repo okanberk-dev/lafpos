@@ -46,6 +46,26 @@ describe('fark listesi (saf)', () => {
     expect(f.farklar[1]).toMatchObject({ etiket: 'Adres', kasitli: 'şubenin adresi' });
   });
 
+  it('alanı göndermeyen kasa (önceki sürüm ya da varsayılanda) yeni ayarda varsayılan sayılır: fark yok; değişmişse gerçek değerler', () => {
+    const eski = { keepAwake: 'açık' };
+    // 0.86.0'daki Marina ile güncellenmiş, ayarı değişmemiş Tuzla
+    const tuzla = ayarOzeti({ keepAwake: true, receiptVat: true, receiptRightMargin: 0 });
+    expect(tuzla).toEqual(eski);
+    const fark = (a: Record<string, string>, b: Record<string, string>) =>
+      ayarFarki([{ id: 'a', ad: 'Marina', at: 1, ayarlar: a }, { id: 'b', ad: 'Tuzla', at: 1, ayarlar: b }]).farklar.map((x) => [x.key, x.kasitli, x.degerler]);
+    expect(fark(eski, tuzla)).toEqual([]);
+    // Alanı varsayılanıyla da gönderen kasa fark sayılmaz
+    expect(fark(eski, { ...eski, receiptVat: 'açık', receiptRightMargin: '0' })).toEqual([]);
+    const degismis = ayarOzeti({ keepAwake: true, receiptVat: false, receiptRightMargin: 4 });
+    expect(degismis).toEqual({ keepAwake: 'açık', receiptVat: 'kapalı', receiptRightMargin: '4' });
+    expect(fark(eski, degismis)).toEqual([
+      ['receiptVat', null, { a: 'açık', b: 'kapalı' }],
+      ['receiptRightMargin', 'şubenin fiş yazıcısı', { a: '0', b: '4' }],
+    ]);
+    // Varsayılanı yazılmamış alanda bugünkü gibi
+    expect(fark({}, eski)).toEqual([['keepAwake', null, { a: 'bilinmiyor', b: 'açık' }]]);
+  });
+
   it('yetkiler rol rol: her şubede yalnız ötekinde olmayan yetkiler yazar', () => {
     const fazla = ALL_PERMISSIONS.find((p) => !ROLE_DEFAULTS.kasiyer.includes(p))!;
     const f = ayarFarki([

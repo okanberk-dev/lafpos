@@ -245,6 +245,16 @@ export interface PublicSettings {
    * Yazıcının ağ adresi yoksa ya da ulaşılamazsa tarayıcıdan basılır. A4 masa kartları hep tarayıcıdan
    */
   receiptDirect: boolean;
+  /**
+   * Müşteriye verilen satış fişinde ve iade fişinde KDV dökümü (varsayılan açık). Z, X, vardiya ve banka kâğıtları ile
+   * raporlar bu ayara bakmaz. Açılış verisinde yalnız kapalıyken gelir: alan yoksa açık
+   */
+  receiptVat?: boolean;
+  /**
+   * Fişin sağ güvenlik payı (mm, 0–12): yazıcı sağ kenarı kesiyorsa fişin gövdesi sağdan bu kadar daralır, sol kenar yerinde.
+   * Açılış verisinde yalnız 0 değilken gelir: alan yoksa 0
+   */
+  receiptRightMargin?: number;
   serviceRate: number;
   autoLockMinutes: number;
   /** Kasa, bar ve tablet ekranı kararmasın (Screen Wake Lock) */

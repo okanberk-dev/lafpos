@@ -1074,7 +1074,9 @@ export async function runPerakende(browser) {
           await settle(page);
           // Sonuçtaki fiş şubenin dilinde (KP-19): cihaz Türkçe, Kenya şubesi İngilizce
           const onizleme = await page.locator('.rc').evaluate((el) => ({ lang: el.closest('[lang]')?.lang, metin: el.innerText }));
-          if (onizleme.lang !== 'en' || !onizleme.metin.includes('VAT rate / net') || !onizleme.metin.includes('RETURN') || /KDV|İADE|Şube /.test(onizleme.metin)) problems.push(`iade fişi şubenin dilinde değil (${onizleme.lang}): ${onizleme.metin.replace(/\n/g, ' · ').slice(0, 200)}`);
+          // KDV dökümü yok: dili Türkçe olmayan mağazanın hazır ayarı (0.87.0)
+          if (/VAT/.test(onizleme.metin)) problems.push(`iade fişinde KDV dökümü var: ${onizleme.metin.replace(/\n/g, ' · ').slice(0, 300)}`);
+          if (onizleme.lang !== 'en' || !onizleme.metin.includes('REFUND') || !onizleme.metin.includes('RETURN') || /KDV|İADE|Şube /.test(onizleme.metin)) problems.push(`iade fişi şubenin dilinde değil (${onizleme.lang}): ${onizleme.metin.replace(/\n/g, ' · ').slice(0, 200)}`);
           await denetle(page, problems.filter((p) => !IADE_403.some((r) => r.test(p))), { viewport, role: 'kasa', ad: '/iade › sonuç', sinif: 'temiz', slug: 'iade-sonuc' });
         } catch (e) {
           failures.push(`perakende · ${viewport} · kasa · iade · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
@@ -2707,7 +2709,7 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
       window.__fisler = [];
       new MutationObserver((kayitlar) => {
         for (const el of kayitlar.flatMap((k) => [...k.addedNodes])) {
-          if (el instanceof HTMLElement && el.matches('.rc-raster, .print-area')) window.__fisler.push({ kap: el.classList[0], lang: el.lang, metin: el.textContent });
+          if (el instanceof HTMLElement && el.matches('.rc-raster, .print-area')) window.__fisler.push({ kap: el.classList[0], lang: el.lang, metin: el.textContent, pay: el.style.getPropertyValue('--rc-sag-pay'), sag: el.hasAttribute('data-sag-pay') });
         }
       }).observe(document.body, { childList: true, subtree: true });
     });
@@ -2718,9 +2720,11 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     // Satış fişinin bütün sözleri İngilizce, düzeni mağazanın (fiş no ve kasiyer; tezgâh, garson ve kişi sayısı yok). Kasiyer
     // kör kasada: kapanan satışın dökümü boş gelir, kodu ve kasiyeri fişe ödeme ekranı verir
     if (kapanan.payments.length) failures.push('perakende · satış akışı: kör kasada kapanan satışın ödeme dökümü geldi');
-    const BEKLENEN = ['RECEIPT', 'Receipt no.', `Cashier: ${kapanan.waiterName}`, 'TOTAL', 'M-Pesa ref SLK4H7Q2XZ', 'VAT rate / net', 'VAT B 16%', 'THIS IS NOT A TAX INVOICE'];
+    const BEKLENEN = ['RECEIPT', 'Receipt no.', `Cashier: ${kapanan.waiterName}`, 'TOTAL', 'M-Pesa ref SLK4H7Q2XZ', 'THIS IS NOT A TAX INVOICE'];
     const TURKCE = /ADİSYON|NÜSHASI|TOPLAM|Ara toplam|İndirim|Tarih|Garson|Kasiyer|kişi|Tezgâh|KDV|Şube |MALİ/;
     for (const f of fisler.hepsi) {
+      // Mağazanın hazır fişi (0.87.0): KDV dökümü yok, iki basım yolunda da sağdan 4 mm pay
+      if (/VAT|Exempt/.test(f.metin) || f.pay !== '4mm' || !f.sag) failures.push(`perakende · satış akışı: mağazanın sade fişi değil (${f.kap}, sağ pay ${f.pay || 'yok'}): ${f.metin.slice(0, 300)}`);
       const eksik = BEKLENEN.filter((s) => !f.metin.includes(s));
       if (f.lang !== 'en' || eksik.length || TURKCE.test(f.metin)) failures.push(`perakende · satış akışı: fiş şubenin dilinde değil (${f.kap}, ${f.lang}; eksik: ${eksik.join(', ') || 'yok'}; Türkçe: ${TURKCE.exec(f.metin)?.[0] ?? 'yok'}): ${f.metin.slice(0, 300)}`);
     }
@@ -3332,6 +3336,11 @@ async function iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, den
         const okunan = fisGorselindenCoz(g);
         // Çubukların boyu 12 mm ≈ 96 nokta: satırların çoğu okunmalı, hiçbiri başka metin okumamalı
         if (okunan.kod !== kod || okunan.farkli.length || okunan.satir < 60) failures.push(`perakende · iade kodu: basılan görüntüden okunan ${JSON.stringify(okunan)} (beklenen ${kod}; ${g.width}×${g.height})`);
+        // Sağ güvenlik payı 4 mm = 32 nokta: görüntü yine 576 nokta, sağ şeridi beyaz; gövde payın dibinde biter
+        const bayt = Buffer.from(g.data, 'base64');
+        const sutun = (x) => Array.from({ length: g.height }, (_, y) => (bayt[y * 72 + (x >> 3)] >> (7 - (x & 7))) & 1).some(Boolean);
+        const dolu = Array.from({ length: 576 }, (_, x) => x).filter(sutun);
+        if (g.width !== 576 || dolu[0] !== 0 || dolu.at(-1) > 544 || dolu.at(-1) < 541) failures.push(`perakende · iade kodu: basılan görüntü ${g.width} nokta, yazı ${dolu[0]}–${dolu.at(-1)}. noktada (beklenen 0–543)`);
         writeFileSync(join(ROOT, 'e2e/out/perakende-iade-kodu-fis.json'), JSON.stringify({ kod, okunan, width: g.width, height: g.height }));
       } finally {
         await context.close();

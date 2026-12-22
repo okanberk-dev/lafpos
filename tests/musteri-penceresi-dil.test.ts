@@ -107,7 +107,13 @@ describe('kafe: Türkçe çizim KS15 öncesiyle aynı', () => {
     expect(existsSync(GOLDEN)).toBe(true);
     const sabit = JSON.parse(readFileSync(GOLDEN, 'utf8')) as Record<string, string>;
     expect(Object.keys(sabit).sort()).toEqual(Object.keys(DURUMLAR).sort());
-    for (const [ad, d] of Object.entries(DURUMLAR)) expect(await ciz(d), ad).toBe(sabit[ad]);
+    // Bilinen tek fark (0.87.0): listede kısalan müşteri adının tam hâli title'da; onun dışında bayt bayt aynı
+    const AD_IPUCU = /(<span class="block truncate font-medium") title="([^"]*)">\2</g;
+    for (const [ad, d] of Object.entries(DURUMLAR)) {
+      const html = await ciz(d);
+      expect(html.replace(AD_IPUCU, '$1>$2<'), ad).toBe(sabit[ad]);
+      expect([...html.matchAll(AD_IPUCU)].map((m) => m[2]), ad).toEqual((d.liste ?? []).map((c) => c.name));
+    }
     // Sabit dosya boş değil: damga, borç ve alacak, ziyaret, boş liste ve kaldır düğmesi içinde
     expect(sabit.damgali).toContain('Hediye içecek');
     expect(sabit.damgali).toContain('borç ₺123,50');

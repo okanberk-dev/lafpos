@@ -13,6 +13,12 @@ export interface AyarFarkiAlani {
   kasitli?: string;
   /** Kuruş tutarı (tek sayı ya da dizi): TL ile yazılır */
   kurus?: boolean;
+  /**
+   * Sonradan eklenen ayarın varsayılanı: kasa ayar varsayılandayken alanı özete koymaz (değiştirmemiş kasanın özeti önceki
+   * sürümle aynı), karşılaştırma eksik alanı bu değerle okur. Yoksa şubeler ayrı günlerde güncellenirken alanı bilmeyen
+   * eski kasa "bilinmiyor", yenisi değeriyle görünür, aynı ayar farklı sayılırdı
+   */
+  varsayilan?: boolean | number | string;
 }
 
 export const AYAR_FARKI_ALANLARI: readonly AyarFarkiAlani[] = [
@@ -25,6 +31,8 @@ export const AYAR_FARKI_ALANLARI: readonly AyarFarkiAlani[] = [
   { key: 'receiptStoreCopy' },
   { key: 'receiptInfoSlip' },
   { key: 'receiptDirect' },
+  { key: 'receiptVat', varsayilan: true },
+  { key: 'receiptRightMargin', kasitli: 'şubenin fiş yazıcısı', varsayilan: 0 },
   { key: 'serviceMode' },
   { key: 'serviceRate' },
   { key: 'tipsEnabled' },
@@ -87,10 +95,16 @@ export function ayarDegeriMetni(key: string, v: unknown): string {
   return out.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, AYAR_DEGERI_EN_COK);
 }
 
-/** Kasanın özeti için: listedeki ayarların okunur karşılığı (kasa verir; bulut aynı listeyle süzer) */
+/** Alanı göndermeyen kasanın değeri: ayarın yazılı varsayılanı (`varsayilan`); yazılı değilse bilinmiyor */
+const eksikDeger = (a: AyarFarkiAlani): string => (a.varsayilan === undefined ? 'bilinmiyor' : ayarDegeriMetni(a.key, a.varsayilan));
+
+/**
+ * Kasanın özeti için: listedeki ayarların okunur karşılığı (kasa verir; bulut aynı listeyle süzer). Yazılı varsayılanında
+ * duran ayar konmaz
+ */
 export function ayarOzeti(s: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const a of AYAR_FARKI_ALANLARI) if (Object.hasOwn(s, a.key)) out[a.key] = ayarDegeriMetni(a.key, s[a.key]);
+  for (const a of AYAR_FARKI_ALANLARI) if (Object.hasOwn(s, a.key) && (a.varsayilan === undefined || s[a.key] !== a.varsayilan)) out[a.key] = ayarDegeriMetni(a.key, s[a.key]);
   return out;
 }
 
@@ -121,7 +135,7 @@ export interface AyarFarkiSatiri {
   etiket: string;
   /** Şubeye özgü olması doğal: nedeni; null: ortak olmalı */
   kasitli: string | null;
-  /** Şube kimliği → değer (o şubenin özetinde alan yoksa "bilinmiyor") */
+  /** Şube kimliği → değer (o şubenin özetinde alan yoksa ayarın yazılı varsayılanı, o da yoksa "bilinmiyor") */
   degerler: Record<string, string>;
 }
 
@@ -146,7 +160,7 @@ export function ayarFarki(subeler: readonly AyarFarkiSubesi[]): AyarFarki {
   const farklar: AyarFarkiSatiri[] = [];
   if (ok.length >= 2) {
     for (const a of AYAR_FARKI_ALANLARI) {
-      const degerler = Object.fromEntries(ok.map((s) => [s.id, s.ayarlar[a.key] ?? 'bilinmiyor']));
+      const degerler = Object.fromEntries(ok.map((s) => [s.id, s.ayarlar[a.key] ?? eksikDeger(a)]));
       if (new Set(Object.values(degerler)).size > 1) farklar.push({ key: a.key, etiket: SETTING_LABEL[a.key] ?? a.key, kasitli: a.kasitli ?? null, degerler });
     }
     const rolluler = ok.filter((s) => s.roller?.length);

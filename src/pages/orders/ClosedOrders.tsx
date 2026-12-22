@@ -301,7 +301,12 @@ function ClosedCard({ r, gun, mode, onOpen, onCancel }: { r: ClosedOrderRow; gun
         <span className="mt-2 flex flex-wrap gap-1.5">
           {r.platform && <PlatformBadge platform={r.platform} code={r.platformCode} />}
           {r.extPaid && <Badge tone="violet">{t('siparisler.sitedeOdendi')}</Badge>}
-          {r.customerName && <Badge>{r.customerName}</Badge>}
+          {/* Karttan uzun müşteri adı rozetinde kısalır (tam adı title'da): rozet satırı bölünmez, liste yana kayardı */}
+          {r.customerName && (
+            <Badge className="max-w-full" title={r.customerName}>
+              <span className="min-w-0 truncate">{r.customerName}</span>
+            </Badge>
+          )}
           {r.methods.length > 0 && <Badge>{r.methods.join(', ')}</Badge>}
           {r.receiptNo != null && <Badge tone="blue">{t('siparisler.kapanan.fis', { no: r.receiptNo })}</Badge>}
           {r.voided > 0 && <Badge tone="red">{t('siparisler.kapanan.iptalSayi', { sayi: r.voided })}</Badge>}
