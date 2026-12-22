@@ -164,4 +164,44 @@ describe('sunucuda arama (GET /urunler/ara)', () => {
     for (const q of ['blue', 'orange', 'mug', 'barware']) expect(await adlar(q), q).toEqual([]);
     expect(await adlar('havlusu')).toEqual(['Deneme Yüz Havlusu', 'Deneme Yüz Havlusu']);
   });
+
+  it('noktalama taşıyan kod, renk ve ad aynen yazılınca kesin sonuç: eşanlamlılar önüne geçmez, listeden düşürmez', async () => {
+    await profil(MAGAZA_PROFILI);
+    const urun = (name: string, sku: string, ek: Record<string, unknown> = {}) =>
+      h.ok('patron', 'POST', '/admin/products', { categoryId: 'kat-banyo', name, sku, price: 100000, kdvRate: 16, ...ek });
+    const renk = (value: string) => ({ attributes: [{ name: 'Colour', value }] });
+    // Eşanlamlısı tutan ürünler listenin sınırından (20) çok ve listede önce
+    for (let i = 0; i < 22; i++) await urun(`Ada Kupa ${i}`, `AK-${i}`, renk('Mavi'));
+    await urun('Ada Çay Tabağı ve Fincan', 'AF-1');
+    await urun('Ada Nevresim', 'AN-1', renk('Ekru'));
+    await urun('Ada Havlu', 'AH-1', renk('Mavi'));
+    await urun('Zeytin Bardak', 'ZB-1', { groupCode: 'BLUE-MUG' });
+    await urun('Zeytin Cup & Saucer', 'ZC-1');
+    await urun('Zeytin Cup&Saucer', 'ZC-2');
+    await urun('Zeytin Nevresim', 'ZN-1', renk('Off-White'));
+    await urun('Zeytin Örtü', 'ZO-1', renk('Blue/White'));
+    await urun('Zeytin Bez', 'TOWEL-BLUE-01');
+    const kesinler = async (q: string) => {
+      const r = await ara(q);
+      return r.products.slice(0, r.similarFrom).map((p) => p.sku);
+    };
+    const beklenen = [
+      ['blue-mug', ['ZB-1']],
+      ['cup & saucer', ['ZC-1', 'ZC-2']],
+      ['saucer & cup', ['ZC-1', 'ZC-2']],
+      ['off-white', ['ZN-1']],
+      ['blue/white', ['ZO-1']],
+      ['towel-blue', ['TOWEL-BLUE-01']],
+    ] as const;
+    for (const [q, skular] of beklenen) expect(await kesinler(q), q).toEqual(skular);
+    // Eşanlamlılar yine arkada; sözcüğün ortası noktalamalı yazılışta da kesin değil ("Tabağı-…" içinde "bag")
+    expect((await ara('blue-mug')).more).toBe(true);
+    expect((await ara('off-white')).products.map((p) => p.sku)).toContain('AN-1');
+    await urun('Zeytin Tabağ-Mug', 'ZT-1');
+    expect(await kesinler('bag-mug')).toEqual([]);
+    expect(await adlar('bag-mug')).toContain('Zeytin Tabağ-Mug');
+    // Türkçe mağazada aynı sorgular aynı kesin sonuçları verir
+    await profil({ ...MAGAZA_PROFILI, dil: 'tr' });
+    for (const [q, skular] of beklenen) expect(await kesinler(q), `tr ${q}`).toEqual(skular);
+  });
 });

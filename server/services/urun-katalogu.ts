@@ -371,6 +371,16 @@ function dizinAl(t: Tx | DB, b: Bellek): { satirlar: AramaSatiri[]; gorunur: Set
 }
 
 /**
+ * Yazılan sözcük katlanmış metinde bir sözcüğün başında mı. Metin parçalanmadan bakılır: yazılan sözcük noktalama taşıyabilir
+ * ("blue-mug" kodu, "off-white" rengi, "cup & saucer" adı). Noktalamayla başlayan yazılış nerede geçerse geçsin baştadır
+ */
+function sozcukBasinda(metin: string, w: string): boolean {
+  const harf = /[a-z0-9]/;
+  for (let i = metin.indexOf(w); i >= 0; i = metin.indexOf(w, i + 1)) if (i === 0 || !harf.test(metin[i - 1]!) || !harf.test(w[0]!)) return true;
+  return false;
+}
+
+/**
  * Satış ekranının araması, sunucuda: ad, kısa ad, barkod, stok kodu, grup kodu ve nitelik değerleri; büyük/küçük harf ve
  * aksan istemcinin aramasıyla aynı kuralla (`fold`, shared/urun-arama.ts: Türkçe küçültme, ı → i, aksan atılır) gözetilmez.
  * Kesin sonuçların sırası: tam barkod ya da stok kodu (dizinli sorgu), adın başı, içerik (sorgunun bütün sözcükleri). Sonra
@@ -415,7 +425,7 @@ export function urunAra(t: Tx | DB, q: string, limit: number, withCost: boolean)
   if (k.length >= ICERIK_EN_AZ) {
     for (const d of dizin) {
       if (secilen.length > limit) break;
-      if (icerikte(d) && (!ortasiSonra || sozcukler.every((w) => similarTokens(d.icerik).some((x) => x.startsWith(w))))) ekle(d.id);
+      if (icerikte(d) && (!ortasiSonra || sozcukler.every((w) => sozcukBasinda(d.icerik, w)))) ekle(d.id);
     }
   }
   // Kesin sonuçlar burada biter; sonrakiler benzer (satış ekranında "Benzer" başlığıyla, Enter eklemez)
