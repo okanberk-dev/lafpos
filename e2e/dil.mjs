@@ -14,6 +14,9 @@
  * 4. Kenya mağazası (şubenin dili İngilizce): Türkçe seçmiş kasiyer Türkçe ekran görür, fişi İngilizce basılır; panelin verdiği
  *    dil bağlı müdürün ekranına gelir, müdürün kasadaki kendi seçimi öne geçer; seçmemiş patron şubenin dilinde.
  *
+ * 5. Dar ekran ve koyu tema: Araçlar, personel çekmecesi ve girişteki soru İngilizce, iki telefon boyunda ve koyu temada
+ *    (masaüstü ve telefon): uzun İngilizce etiket taşmaz, kırpılmaz.
+ *
  * İngilizce ekranda Türkçe harf aranır (veri ayıklanır: kişi, ürün, müşteri ve ödeme türü adları); her durakta yatay taşma ve
  * dokunmatikte 44 px. AsilPOS Uzaktan'ın hesap dili e2e/uzaktan.mjs `hesapDiliFlow`'da. Görüntüler e2e/out/dil-*.png.
  */
@@ -49,7 +52,7 @@ async function until(fn, timeoutMs, label) {
 
 /** Ortak cihaz: tek tarayıcı bağlamında sırayla giren kişiler */
 function cihaz(page, problems, base, viewport, ad) {
-  const dokunmatik = viewport !== 'bilgisayar';
+  const dokunmatik = !['bilgisayar', 'koyu'].includes(viewport);
   const sayfaDili = () => page.evaluate(() => document.documentElement.lang);
   const c = {
     async girisEkrani(dil) {
@@ -332,6 +335,52 @@ async function kafe(browser, step) {
           await until(async () => ((await kisi(api, 'garson')).dil ?? null) === yeni, 5000, 'dil kayda geçmedi');
         } finally {
           await ac.context.close();
+        }
+      });
+    }
+    // Uzun İngilizce etiketler dar ekranda ve koyu temada
+    await api.call('patron', 'PATCH', '/auth/me/dil', { dil: 'en' });
+    for (const viewport of ['telefon', 'kucuk-telefon', 'koyu', 'koyu-telefon']) {
+      await step(`kafe: Araçlar, personel çekmecesi ve girişteki soru İngilizce (${viewport})`, async () => {
+        const patron = await openContext(browser, viewport, api.tokens.patron);
+        const c = cihaz(patron.page, patron.problems, server.base, viewport, `${viewport}-en`);
+        try {
+          const { page } = patron;
+          await page.goto(`${server.base}/siparisler`, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          await page.getByRole('button', { name: /( menu$| menu · Tools$|^Tools$)/ }).filter({ visible: true }).first().click({ timeout: 15_000 });
+          const araclar = page.getByRole('dialog', { name: KABUK.en.araclar, exact: true });
+          await araclar.waitFor({ timeout: 15_000 });
+          await page.waitForTimeout(400);
+          await c.denetle('araclar');
+          await araclar.getByRole('group', { name: KABUK.en.cihaz, exact: true }).scrollIntoViewIfNeeded();
+          await c.denetle('araclar-dil');
+          const kalan = await c.turkceKalan(araclar, veri);
+          await page.goto(`${server.base}/yonetim/personel?kisi=${(await kisi(api, 'garson')).id}`, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          const secim = page.getByRole('combobox', { name: 'Screen language' });
+          await secim.waitFor({ timeout: 15_000 });
+          await c.denetle('personel');
+          await secim.scrollIntoViewIfNeeded();
+          await c.denetle('personel-dil');
+          kalan.push(...(await c.turkceKalan(page.getByRole('dialog').filter({ has: secim }), veri)));
+          bekle(!kalan.length, `İngilizcede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
+        } finally {
+          await patron.context.close();
+        }
+        const giris = await openContext(browser, viewport, null);
+        const g = cihaz(giris.page, giris.problems, server.base, viewport, `${viewport}-en`);
+        try {
+          await giris.page.goto(`${server.base}/giris`, { waitUntil: 'domcontentloaded' });
+          await settle(giris.page);
+          await g.dilSec('tr', 'en');
+          await g.girisEkrani('en');
+          await g.denetle('giris');
+          await g.gir('mudur');
+          await giris.page.getByText(TEKLIF.en, { exact: true }).waitFor({ timeout: 15_000 });
+          await g.denetle('teklif');
+        } finally {
+          await giris.context.close();
         }
       });
     }

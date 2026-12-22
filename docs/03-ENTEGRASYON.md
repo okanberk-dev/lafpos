@@ -3335,15 +3335,17 @@ değişmedi.**
   kod doğrudur, yalnız etiket değişir; KRA'nın kod listesi değişmedikçe olmaz. Profilde vergi bölümü yoksa (Türkiye)
   hiçbir şey yazılmaz.
 - **Açılış verisi:** uygulanan profil varsayılan değilse `bootstrap` `profil` alanını taşır; yoksa alan yoktur.
-- **Dil:** `dil` şubenin varsayılanıdır; ekranda kasiyerin cihazda seçtiği dil onun önündedir (cihazda saklanır, sunucuya
-  yazılmaz). Cihazda seçim yoksa ekran şubenin dilinde açılır (KS04; `src/lib/dil.ts` `varsayilanDil`): giriş ekranı dili
+- **Dil:** `dil` şubenin varsayılanıdır. Ekranda sıra: kişinin kendi seçimi (`users.dil`, `PATCH /api/auth/me/dil`),
+  panel hesabındaki dili (§4.8 "Kişi dilleri"), bu cihazın dili (cihazda saklanır, sunucuya yazılmaz), şubenin dili; kuralın
+  tamamı `docs/10-DIL.md`'de. Kişi de cihaz da seçmemişse ekran şubenin dilinde açılır (KS04; `src/lib/dil.ts` `varsayilanDil`): giriş ekranı dili
   oturumsuz `GET /api/auth/users` yanıtının `dil` alanından (yalnız `tr` değilse gider), girişten sonra açılış verisinin
   `profil`inden öğrenir. Son bilinen şube dili cihazda ayrı anahtarla saklanır (`asilpos.pref.subeDili`, demoda
   `demo.subeDili`; yalnız `tr` değilse yazılır, şube Türkçeye dönünce silinir): sunucuya ulaşılamayan açılış da o dilde
   olur; seçim sayılmaz, seçimi yazmaz. Seçim cihazda saklanamazsa (özel pencere, dolu depo) oturum boyunca bellekte
-  kalır, şubenin dili onu ezmez. Profilsiz kasada yanıt ve yerel depo eskisi gibidir. AsilPOS Uzaktan ve yönetim
-  ekranları Türkçe kalır; `index.html`'in betikten önce çizilen açılış yazısı da. Fişte değil: fişin dili hep şubenin
-  `dil`idir (kasa 0.60.0; `shared/profil.ts` `fisDili`), cihazda seçilen dil kâğıdı değiştirmez. Profil yoksa fiş
+  kalır, şubenin dili onu ezmez. Profilsiz kasada yanıt ve yerel depo eskisi gibidir. `index.html`'in
+  betikten önce çizilen açılış yazısı Türkçe kalır; AsilPOS Uzaktan'ın kuralı `docs/07-UZAKTAN-ERISIM.md` "Hesabın
+  dili"nde. Fişte değil: fişin dili hep şubenin `dil`idir (kasa 0.60.0; `shared/profil.ts` `fisDili`), kişinin ya da
+  cihazın dili kâğıdı değiştirmez. Profil yoksa fiş
   Türkçedir. Ülkeye bakılmaz: dili `en` seçilmiş Türkiye şubesinin fişi de ekranı da İngilizcedir.
 - **Profil seviyesi** (KP-4'ün ikinci parçası): profili varsayılan olmayan kasa, profilini uygulayamayan derlemeye
   dönmez ve onu kurmaz (§4f "Menü kipini bilmeyen sürüme inilmez"in eşi; derlemenin seviyesi `surum.json`'da). Para,

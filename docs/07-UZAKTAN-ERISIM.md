@@ -466,9 +466,10 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       değişince ekran yeni şubenin açılış verisi gelene dek Türkçedir; oturum kapanınca da Türkçeye döner (kapanmadan önce
       giden açılış isteğinin geç yanıtı da dili yeniden kurmaz: oturumun sırası istek anında tutulur). "Tümü", kafe
       şubesi (Kenya kafesi dahil), profilsiz şube (Tuzla, Marina) ve dili Türkçe mağaza Türkçe kalır, çizim bayt bayt aynı
-      ("Tümü" paneli Kenya mağazası açıldıktan sonra da: `tests/uzaktan-tumu-tr-sabit.test.ts`). Cihazın dil seçimi
-      Uzaktan'da yoktur (kabuğun dil satırı gizli; aynı adreste açılan demonun seçimi taşınmaz) ve kasanın son bilinen şube
-      dili okunmaz, yerel depoya dil yazılmaz. Kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün
+      ("Tümü" paneli Kenya mağazası açıldıktan sonra da: `tests/uzaktan-tumu-tr-sabit.test.ts`). Kasanın cihaz dili ve
+      son bilinen şube dili Uzaktan'da okunmaz ve yazılmaz (kabuğun dil satırı gizli; aynı adreste açılan demonun seçimi
+      taşınmaz). Üyenin dili hesabındadır; giriş sayfasında seçilen dil (`asilpos.pref.uzaktanDil`) üyenin oturumunda
+      okunmaz (aşağıdaki "Hesabın dili"). Kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün
       listesi, Genel bakış; KS25-KS28, KS36) Kenya mağazası seçiliyken kendiliğinden İngilizcedir. Yönetim kartının
       dibindeki "Patron paneline dön" bağlantısının İngilizcesi 240 px kartta kırpılıyordu, "Back to dashboard" oldu. Henüz Türkçe:
       Uzaktan'a özgü ekranlar (Uzaktan yönetim sekmeleri, şube şeridi, açılış aşamaları, sayfa başlığı, "Çıkış"; 2. dilim)
@@ -519,7 +520,7 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
         kullanılsın mı?" sorulur. Ortak parolayla girişte kişi olmadığından cihazın bu seçimi oturumda da geçer.
       - Uzaktan'ın imzalı personel komutları (`personel.ekle`, `personel.duzenle`, `personel.pin`) ve kasanın personel özeti dil
         taşımaz (`tests/uzaktan-personel-imza-sabit.test.ts`): kasadaki kişinin dili kasada ya da panelden seçilir.
-      - Aynı hata kodunun birden çok anlamı olan yanıtlarda (`not_allowed`, `not_found`, `member_exists`, `rate_limited`) `kural`
+      - Aynı hata kodunun birden çok anlamı olan yanıtlarda (`not_allowed`, `not_found`, `member_exists`, `rate_limited`, `bad_password`, `remote_admin`) `kural`
         alanı anlamı söyler; ekran İngilizce iletiyi ondan kurar. Hesap ekranlarının ve girişin kodlarının İngilizcesi var;
         kalanların listesi `tests/hata-kodlari-dil.test.ts`'te. Henüz Türkçe: asistan, Merkez, İndir, "Tümü", komut özetleri.
     - **Uzaktan yönetimde mağaza (KP-11, 4. dilim; `tests/uzaktan-yonetim-magaza.test.ts`):** menünün fiyat penceresi

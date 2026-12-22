@@ -34,7 +34,8 @@ fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce a
 - **Dalda bekleyen:** `kisi-dili` (0.94.0; kişiye bağlı dilin 1. dilimi K1, göç 0040; kurallar ve hangi ekranın İngilizce
   olduğu `docs/10-DIL.md`). Birleştirmeden önce tam `npm test` ve tam e2e. Uzaktan'da üyeye şube sınırı ayrı dalda
   (`uzaktan-uye-subeleri`, 0.93.0); ikisi de üye kaydına alan ekler, ikinci giren öbürünü alır.
-- **Sıradaki:** kişiye bağlı dilin kalanı: K2 (kafe satışı, mutfak ve bar, rezervasyon, sipariş kutuları), K3 (kafe
+- **Sıradaki:** kişiye bağlı dilin kalanı: K2 (kafe satışı, mutfak ve bar, rezervasyon, sipariş kutuları;
+  `e2e/dil.mjs`'in İngilizce hesap bölme, yemek kartı, el cihazında garson ve bar ekranı durakları da bu dilimde), K3 (kafe
   yönetimi), K4 (Uzaktan'ın "Tümü" ve Merkez'i, asistan, Yardım); `s08-disa-aktarim-dili` (CSV başlıkları ekranın dilinde);
   kalan mağaza dilimleri.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.

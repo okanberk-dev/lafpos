@@ -15,7 +15,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Asil yönetim panelinde hesabının dilini seçen personelin dili kasaya da gelir; kasada yaptığı seçim öndedir.
 - AsilPOS Uzaktan'da ekran dilinizi Uzaktan yönetim › Hesabım'dan seçersiniz; bütün cihazlarınızda geçer. Ekip, Roller,
   Erişim, Geçmiş, Hesabım ve Sürüm ekranları da İngilizce görünebilir.
-- Açık ekranın bağlantısı kısa süre kesilince oturum kapanmaz.
+- Açık ekranın bağlantısı kısa süre kesilince oturum kapanmaz. Yönetim › Personel'de yalnız adı, rengi ya da ekran dili
+  değişen kişi çalışmayı sürdürür; oturumu rolü, yetkisi ya da PIN'i değişince kapanır.
 
 ## 0.92.0 (22 Aralık 2026)
 

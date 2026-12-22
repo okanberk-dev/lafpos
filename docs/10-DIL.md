@@ -31,6 +31,8 @@ Bir cihazı sırayla kullanan kişilerin dili birbirine karışmaz:
 
 - Girişte dil, kişinin ilk ekranı çizilmeden önce kurulur; kilitlenince ya da oturum kapanınca giriş ekranı çizilmeden önce
   bırakılır. Kişinin dili cihaza yazılmaz.
+- Önceki kişinin geç gelen yanıtı (kişisi, çıkışı ya da 401'i) sonraki kişinin ekranını ve oturumunu değiştirmez: yanıt
+  uygulanmadan oturumun hâlâ aynı olduğuna bakılır (`src/lib/auth.ts`, `api.ts`, `live.ts`).
 - Giriş ekranındaki TR | EN yalnız giriş ekranını değiştirir. Düğmeyi kullanıp giren, dili seçilmemiş kişiye bir kez
   "Hesabınızda da bu dil kullanılsın mı?" sorulur; kabul ederse hesabına yazılır. Sonraki kişiye sorulmaz.
 - Uzaktan'ın giriş sayfası da öyle; kendi anahtarını kullanır.
