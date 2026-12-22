@@ -7,7 +7,7 @@ import { TUMU } from '../shared/uzaktan-sube';
 import { EYLEMLER, eylemSinifi, KAPSAM_EN_COK, kapsamKapisi, kapsamOku, subeListesi } from '../api/_kapsam';
 import { ApiError } from '../src/lib/api';
 import { listeBayat, subeKapandi } from '../src/lib/remote';
-import { istekKapsami, kapsamdan, SECILMEDI } from '../src/pages/kontrol/SubeSecimi';
+import { istekKapsami, kapsamdan, SECILMEDI } from '../src/pages/kontrol/subeKapsami';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
 

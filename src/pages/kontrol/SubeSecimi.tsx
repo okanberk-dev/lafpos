@@ -12,17 +12,7 @@ import { uyeSubeleriniYaz } from '@/lib/kontrol';
 import { type RemoteShop, remoteShopsQuery } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { FormAlti, FormHatasi, NOT } from './ortak';
-
-/** Formdaki seçim: `kip` seçilene dek null (hepsi varsayılmaz) */
-export interface SubeKapsami {
-  kip: 'hepsi' | 'secili' | null;
-  idler: string[];
-}
-/** Kayıttaki kapsamdan formun seçimi: alan yoksa bütün şubeler */
-export const kapsamdan = (subeler: string[] | undefined): SubeKapsami => (subeler ? { kip: 'secili', idler: subeler } : { kip: 'hepsi', idler: [] });
-export const SECILMEDI: SubeKapsami = { kip: null, idler: [] };
-/** Buluta giden biçim: null bütün şubeler; seçim eksikse undefined */
-export const istekKapsami = (k: SubeKapsami): string[] | null | undefined => (k.kip === 'hepsi' ? null : k.kip === 'secili' && k.idler.length ? k.idler : undefined);
+import { istekKapsami, kapsamdan, SECILMEDI, type SubeKapsami } from './subeKapsami';
 
 type Ceviri = ReturnType<typeof useT>;
 /** Şubenin adı; veri göndermeyen (listede olmayan) şube kimliğinin başıyla */

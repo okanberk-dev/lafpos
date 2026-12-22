@@ -17,7 +17,8 @@ import { type RemoteShop, remoteShopsQuery } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { AsistanKarti } from './AsistanKarti';
 import { FormAlti, FormHatasi, NEDEN, NOT, SATIR } from './ortak';
-import { istekKapsami, kapsamdan, kapsamMetni, SECILMEDI, secimHatasi, SubeFormu, type SubeKapsami, SubeSecimi } from './SubeSecimi';
+import { istekKapsami, kapsamdan, SECILMEDI, type SubeKapsami } from './subeKapsami';
+import { kapsamMetni, secimHatasi, SubeFormu, SubeSecimi } from './SubeSecimi';
 import { ALAN_ADI } from '@shared/eski-adlar';
 
 const EPOSTA_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
