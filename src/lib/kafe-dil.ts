@@ -3,6 +3,7 @@ import { etkinDil, sozlukteVar, t, tr, VARSAYILAN_DIL } from '@shared/dil';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import type { CallId } from '@shared/service-mode';
 import type { CompKind } from '@shared/types';
+import { sunucuMetni } from './sunucu-metni';
 
 /**
  * Kafe ekranlarının ortak adları kişinin dilinde (docs/10-DIL.md). Ortak kütüphanedeki Türkçe sabitler (shared/comp.ts,
@@ -56,7 +57,9 @@ export function etiketAdi(etiket: string, masaAdi = false): string {
     if (etiket.startsWith(`${ad} · `) || etiket.startsWith(`${ad} #`)) return turAdi(tur) + etiket.slice(ad.length);
   }
   const masa = /^Masa (\S+)$/.exec(etiket);
-  return masa ? masaNoAdi(masa[1]) : etiket;
+  if (masa) return masaNoAdi(masa[1]);
+  const no = /^No (\d+)$/.exec(etiket);
+  return no ? t('fis.no', { no: no[1] }) : etiket;
 }
 
 /** Olay metinlerinin sözlükteki kalıpları; sıra önemli: dar kalıp önce */
@@ -116,7 +119,8 @@ export function canliMetin(metin: string): string {
     const tek = `${anahtar}Tek`;
     return t(degerler.sayi === '1' && sozlukteVar(tek) ? tek : anahtar, degerler);
   }
-  return metin;
+  // Yazarkasanın ve sitenin nedeni ("Token köprüsü çalışmıyor") sunucunun bilinen metinleriyle (`sunucu.*`)
+  return sunucuMetni(etkinDil(), metin);
 }
 
 const ASAMALAR: DilAnahtari[] = ['siparisler.asama.hazirlaniyor', 'siparisler.asama.hazir', 'siparisler.teslimEdildi'];

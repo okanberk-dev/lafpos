@@ -25,6 +25,7 @@ import type { CompKind, CompPersonKind, OrderDTO, Size } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, approverFor, can, need, needDirect, REMOTE_USER_ID } from '../lib/auth';
 import type { Effects } from '../lib/effects';
+import type { DilAnahtari } from '@shared/dil';
 import { bad, conflict, HttpError, ileti, notFound, type SozluIleti, subeTarihi } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { cesitSatirda, kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
@@ -104,7 +105,7 @@ function assertOpen(o: OrderRow) {
 }
 
 export function assertPosOrder(o: OrderRow) {
-  if (o.extPaid) throw conflict('Bu sipariş sitede ödendi; tutarı AsilPOS\'ta değiştirilemez', 'online_order');
+  if (o.extPaid) throw conflict(ileti('hata.adisyon.siteOdendi'), 'online_order');
 }
 
 /**
@@ -112,7 +113,7 @@ export function assertPosOrder(o: OrderRow) {
  * (platformun ödediği tutar değişmesin; server/delivery/service.ts `afterDelivery`)
  */
 function assertNotPlatform(o: OrderRow) {
-  if (o.platform) throw conflict('Platform siparişinin içeriği platformda belirlenir; ürün eklenmez, birleştirilmez, taşınmaz', 'platform_order');
+  if (o.platform) throw conflict(ileti('hata.adisyon.platformIcerik'), 'platform_order');
 }
 
 /**
@@ -140,7 +141,7 @@ export function assertNoPendingDevice(t: Tx | DB, orderId: string) {
     .from(schema.fiscalReceipts)
     .where(and(eq(schema.fiscalReceipts.orderId, orderId), inArray(schema.fiscalReceipts.status, ['gonderildi', 'kilitli'])))
     .get();
-  if (pending) throw conflict('Bu adisyonun sepeti yazarkasada bekliyor; önce cihazda ödeyin ya da sepeti iptal edin', 'okc_pending');
+  if (pending) throw conflict(ileti('hata.yazarkasa.sepetBekliyor'), 'okc_pending');
 }
 
 /**
@@ -189,7 +190,7 @@ export function activeRoom(t: Tx | DB, orderId: string) {
 }
 
 export function assertNoActiveRoom(t: Tx | DB, orderId: string) {
-  if (activeRoom(t, orderId)) throw conflict('Önce oda sayacını durdurun', 'room_running');
+  if (activeRoom(t, orderId)) throw conflict(ileti('hata.oda.onceDurdurun'), 'room_running');
 }
 
 /**
@@ -309,7 +310,7 @@ export function createOrder(t: Tx, actor: Actor, fx: Effects, input: CreateOrder
   if (!opts.allowUnlicensed) assertCanSell();
   const day = opts.staleOk ? requireOpenDay(t) : requireCurrentDay(t);
   if (input.type === 'masa') {
-    if (!input.tableId) throw bad('Masa seçilmeli');
+    if (!input.tableId) throw bad(ileti('hata.adisyon.masaSec'));
     const table = t.select().from(schema.tables).where(eq(schema.tables.id, input.tableId)).get();
     if (!table || !table.active) throw notFound('Masa');
     if (!input.newCheck) {
@@ -408,7 +409,7 @@ export function addItems(
   requireCurrentDay(t);
   if (!lines.length) throw bad(ileti('hata.eklenecekUrunYok'));
   // Ödeme bekleyen kalem yalnız tezgâh satışında: masa, gel-al ve paket siparişi kalem eklenince bara gider
-  if (hold && !holdsUntilPaid(o)) throw bad('Ödeme alınınca gönderim yalnız tezgâh satışında', 'hold_not_counter');
+  if (hold && !holdsUntilPaid(o)) throw bad(ileti('hata.adisyon.beklemeTezgah'), 'hold_not_counter');
   const now = Date.now();
   const batch = nextBatch(t, orderId);
   const stations = new Set<string>();
@@ -464,7 +465,7 @@ export function addItems(
 
     // Mağaza şubesinde günlük porsiyon sayacı yok (KP-12): kafe iken yazılmış sayaç kayıtta kalır, satışta sayılmaz
     if (p.portionsLeft != null && porsiyonSayilir) {
-      if (p.portionsLeft < qty) throw conflict(`${p.name}: son ${p.portionsLeft} porsiyon kaldı`, 'portions');
+      if (p.portionsLeft < qty) throw conflict(ileti('hata.adisyon.porsiyon', { urun: p.name, sayi: p.portionsLeft }), 'portions');
       const left = p.portionsLeft - qty;
       t.update(schema.products)
         .set({ portionsLeft: left, active: left > 0, ...(left > 0 ? {} : { soldOutBy: TUKENDI_KASA }), updatedAt: now })
@@ -639,7 +640,7 @@ export function sendHeld(t: Tx, actor: Actor, fx: Effects, orderId: string): Ord
   assertOpen(o);
   assertPosOrder(o);
   const n = releaseHeld(t, fx, orderId, actor.user.id);
-  if (!n) throw conflict('Ödeme bekleyen kalem yok', 'nothing_held');
+  if (!n) throw conflict(ileti('hata.adisyon.bekleyenYok'), 'nothing_held');
   fx.audit(t, {
     userId: actor.user.id,
     action: 'order.release',
@@ -789,10 +790,10 @@ export function voidItem(t: Tx, actor: Actor, fx: Effects, orderId: string, inpu
  * afterDelivery) ciro dışı kapanmaz: sıfırla kapanan adisyona platform ödemesi hiç yazılmaz, uyuşmazlık alarmı da
  * düşmezdi. İptal platformdan gelir; kendi kuryemizin kapıda aldığı siparişte ikram ve zayi serbesttir.
  */
-function assertNotPlatformCollected(t: Tx, o: OrderRow, message = 'Tahsilatı platformun yaptığı sipariş ciro dışı kapanmaz; iptal platformdan gelir') {
+function assertNotPlatformCollected(t: Tx, o: OrderRow, neden: DilAnahtari = 'hata.paket.ciroDisi') {
   if (!o.platform) return;
   const row = t.select({ payload: schema.platformOrders.payload }).from(schema.platformOrders).where(eq(schema.platformOrders.orderId, o.id)).get();
-  if (row?.payload.platformCollects) throw conflict(message, 'platform_order');
+  if (row?.payload.platformCollects) throw conflict(ileti(neden), 'platform_order');
 }
 
 /** Ödenmezin bağlanacağı kayıtlı kişi (istekte tür ve kimlik; ad sunucuda kayıttan okunur) */
@@ -810,14 +811,14 @@ const NO_COMP_PERSON = { compPersonKind: null, compPersonId: null, compPersonNam
  */
 function resolveCompPerson(t: Tx, kind: CompKind, person: CompPersonInput | null | undefined): { compPersonKind: CompPersonKind; compPersonId: string; compPersonName: string } | null {
   if (kind !== 'odenmez') {
-    if (person) throw bad('Kişi yalnız ödenmezde seçilir; ikram ve zayi kişiye yazılmaz', 'person_not_allowed');
+    if (person) throw bad(ileti('hata.odenmez.kisiYok'), 'person_not_allowed');
     return null;
   }
-  if (!person?.id) throw bad('Ödenmez kayıtlı bir kişiye yazılır: personel ya da müşteri seçin', 'person_required');
+  if (!person?.id) throw bad(ileti('hata.odenmez.kisiGerekli'), 'person_required');
   if (person.kind === 'user') {
     const u = t.select({ id: schema.users.id, name: schema.users.name, active: schema.users.active }).from(schema.users).where(eq(schema.users.id, person.id)).get();
     if (!u) throw notFound('Personel');
-    if (!u.active) throw conflict(`${u.name} kapalı bir hesap; ödenmez etkin bir personele yazılır`, 'person_inactive');
+    if (!u.active) throw conflict(ileti('hata.odenmez.kisiKapali', { ad: u.name }), 'person_inactive');
     return { compPersonKind: 'user', compPersonId: u.id, compPersonName: u.name };
   }
   const c = t.select({ id: schema.customers.id, name: schema.customers.name }).from(schema.customers).where(eq(schema.customers.id, person.id)).get();
@@ -841,12 +842,12 @@ export function compItem(
   assertNoPendingDevice(t, orderId);
   if (!input.undo) assertNotPlatformCollected(t, o);
   const it = loadItem(t, orderId, input.itemId);
-  if (it.voided) throw conflict('İptal edilmiş kalem ikram ya da zayi yazılamaz');
+  if (it.voided) throw conflict(ileti('hata.odenmez.iptalKalem'));
 
   if (input.undo) {
-    if (!it.complimentary) throw conflict('Kalem ikram ya da zayi değil');
+    if (!it.complimentary) throw conflict(ileti('hata.odenmez.kayitYok'));
     const was: CompKind = it.compKind ?? 'ikram';
-    const approverId = need(actor, compPermission(was), `${COMP_LABEL[was]} kaydını geri almak yetkili onayı gerektirir`);
+    const approverId = need(actor, compPermission(was), ileti('hata.odenmez.geriAlOnay', { tur: { anahtar: `cirodisi.ad.${was}` } }));
     // Geri alma kişiyi de temizler; adisyonda başka ödenmez kalem kalmadıysa adisyonun kişisi de silinir
     t.update(schema.orderItems).set({ complimentary: false, compReason: null, compBy: null, compKind: null, ...NO_COMP_PERSON }).where(eq(schema.orderItems.id, it.id)).run();
     if (o.compPersonId && !orderItems(t, orderId).some((i) => i.complimentary && i.compKind === 'odenmez')) {
@@ -870,14 +871,14 @@ export function compItem(
 
   const kind: CompKind = input.kind ?? 'ikram';
   const label = COMP_LABEL[kind];
-  const approverId = need(actor, compPermission(kind), kind === 'ikram' ? 'İkram yetkili onayı gerektirir' : `${label} yazmak yetkili onayı gerektirir`);
-  if (it.complimentary) throw conflict('Kalem zaten ikram, ödenmez ya da zayi');
+  const approverId = need(actor, compPermission(kind), kind === 'ikram' ? ileti('hata.odenmez.ikramOnay') : ileti('hata.odenmez.yazOnay', { tur: { anahtar: `cirodisi.ad.${kind}` } }));
+  if (it.complimentary) throw conflict(ileti('hata.odenmez.zaten'));
   const person = resolveCompPerson(t, kind, input.person);
   const reason = input.reason.trim();
-  if (!reason) throw bad(`${label} nedeni yazılmalı`, 'reason_required');
+  if (!reason) throw bad(ileti('hata.odenmez.nedenGerekli', { tur: { anahtar: `cirodisi.ad.${kind}` } }), 'reason_required');
   const unpaid = it.qty - it.paidQty;
   const qty = Math.max(1, Math.min(input.qty ?? unpaid, it.qty));
-  if (qty > unpaid) throw conflict(kind === 'ikram' ? 'Ödenmiş kalem ikram edilemez' : `Ödenmiş kalem ${label.toLocaleLowerCase('tr-TR')} yazılamaz`, 'item_paid');
+  if (qty > unpaid) throw conflict(kind === 'ikram' ? ileti('hata.odenmez.odenmisIkram') : ileti(kind === 'zayi' ? 'hata.odenmez.odenmisZayi' : 'hata.odenmez.odenmisOdenmez'), 'item_paid');
   const value = qty * it.unitPrice;
   const before = calcFor(o, orderItems(t, orderId));
   splitItem(t, it, qty, { complimentary: true, compReason: reason, compBy: actor.user.id, compKind: kind, discount: 0, ...(person ?? NO_COMP_PERSON) });
@@ -917,15 +918,15 @@ export function compOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, inp
   // Çalışan oda sayacı kalem görünmeyen ücrettir: önce durdurulup satıra yazılır, sonra ikram edilir
   assertNoActiveRoom(t, orderId);
   // Cihazda kesilmiş ama AsilPOS'a işlenmemiş fiş: kalemler cihazda ödenmiş olabilir, ödenmez yazılmaz
-  if (fiscalHeldQty(t, orderId).size) throw conflict('Adisyonda yazarkasada kesilmiş ama işlenmemiş bir fiş var. Kalanı kasadan alın ya da fişi cihazdan iptal edin', 'okc_unresolved');
+  if (fiscalHeldQty(t, orderId).size) throw conflict(ileti('hata.yazarkasa.islenmemisFis'), 'okc_unresolved');
   const label = COMP_LABEL[input.kind];
-  const approverId = need(actor, compPermission(input.kind), input.kind === 'ikram' ? 'İkram yetkili onayı gerektirir' : `${label} kapatmak yetkili onayı gerektirir`);
-  if (orderPayments(t, orderId).some((p) => !p.refundedAt)) throw conflict('Ödeme alınmış adisyonun kalanı kalem kalem ikram, ödenmez ya da zayi yazılır', 'has_payments');
+  const approverId = need(actor, compPermission(input.kind), input.kind === 'ikram' ? ileti('hata.odenmez.ikramOnay') : ileti('hata.odenmez.kapatOnay', { tur: { anahtar: `cirodisi.ad.${input.kind}` } }));
+  if (orderPayments(t, orderId).some((p) => !p.refundedAt)) throw conflict(ileti('hata.odenmez.odemeAlinmis'), 'has_payments');
   const person = resolveCompPerson(t, input.kind, input.person);
   const reason = input.reason.trim();
-  if (!reason) throw bad(`${label} nedeni yazılmalı`, 'reason_required');
+  if (!reason) throw bad(ileti('hata.odenmez.nedenGerekli', { tur: { anahtar: `cirodisi.ad.${input.kind}` } }), 'reason_required');
   const live = orderItems(t, orderId).filter((i) => !i.voided && !i.complimentary);
-  if (!live.length) throw conflict('Ücretli kalem yok', 'nothing_to_comp');
+  if (!live.length) throw conflict(ileti('hata.odenmez.ucretliYok'), 'nothing_to_comp');
   for (const it of live) {
     t.update(schema.orderItems)
       .set({ complimentary: true, compReason: reason, compBy: actor.user.id, compKind: input.kind, discount: 0, ...(person ?? NO_COMP_PERSON) })
@@ -940,7 +941,7 @@ export function compOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, inp
     .run();
   const value = live.reduce((a, i) => a + i.qty * i.unitPrice, 0);
   const updated = recalc(t, orderId);
-  if (updated.total !== 0) throw conflict(`Ödenecek ${tl(updated.total)} kaldı`, 'due');
+  if (updated.total !== 0) throw conflict(ileti('hata.adisyon.kalan', { tutar: tl(updated.total) }), 'due');
   closeOrderRow(t, fx, updated, actor.user.id);
   const did = input.kind === 'ikram' ? 'tamamını ikram etti' : `${label.toLocaleLowerCase('tr-TR')} kapattı${person ? `: ${personNote(person)}` : ''}`;
   fx.audit(t, {
@@ -1240,16 +1241,16 @@ export function setItemNote(t: Tx, actor: Actor, fx: Effects, orderId: string, i
 export function setNumarator(t: Tx, actor: Actor, fx: Effects, orderId: string, raw: string | null): OrderRow {
   if (!can(actor.user, 'siparis.al')) needDirect(actor, 'odeme.al');
   const o = loadOrder(t, orderId);
-  if (o.status !== 'acik' && o.status !== 'kapali') throw conflict('İptal edilmiş ya da birleşmiş adisyona masa no yazılmaz', 'order_closed');
-  if (o.source !== 'pos') throw conflict('Online siparişin masası sitede seçilir', 'online_order');
-  if (o.type !== 'tezgah' && o.type !== 'gelal') throw bad('Masa no / numaratör yalnız tezgâh ve gel-al siparişinde girilir; masadaki adisyonu Masa taşı ile değiştirin');
+  if (o.status !== 'acik' && o.status !== 'kapali') throw conflict(ileti('hata.adisyon.masaNoKapali'), 'order_closed');
+  if (o.source !== 'pos') throw conflict(ileti('hata.adisyon.masaNoOnline'), 'online_order');
+  if (o.type !== 'tezgah' && o.type !== 'gelal') throw bad(ileti('hata.adisyon.masaNoTur'));
   const value = normalizeNumarator(raw);
-  if (value === undefined) throw bad('Masa no en çok 6 harf ya da rakam olabilir', 'numarator_invalid');
+  if (value === undefined) throw bad(ileti('hata.adisyon.masaNoGecersiz'), 'numarator_invalid');
   if (value === o.numarator) return o;
   if (o.status === 'kapali') {
     // Gün sonu alınmış günün adisyonu Z'ye yazılmıştır: masa no da o günün kaydıdır, değişmez
     const day = t.select({ closedAt: schema.businessDays.closedAt }).from(schema.businessDays).where(eq(schema.businessDays.id, o.dayId)).get();
-    if (day?.closedAt) throw conflict('Gün sonu alınmış günün adisyonunda masa no değişmez', 'day_closed');
+    if (day?.closedAt) throw conflict(ileti('hata.adisyon.masaNoGunKapandi'), 'day_closed');
   }
   t.update(schema.orders).set({ numarator: value, updatedAt: Date.now() }).where(eq(schema.orders.id, orderId)).run();
   // Ödenmiş adisyonda değişiklik sonradan yapılan düzeltmedir: denetime yazılır (açık satışta sipariş almanın parçası)
@@ -1274,7 +1275,7 @@ export function moveOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, tab
   if (o.tableId === tableId) return o;
   // Masada yalnız sitede ödenmiş online sipariş varsa masa dolu sayılmaz (onunla birleştirilemez de)
   const busy = t.select({ id: schema.orders.id }).from(schema.orders).where(openCheckOn(tableId)).get();
-  if (busy) throw conflict(`${table.name} dolu. Birleştirmek için "Birleştir"i kullanın`, 'table_busy');
+  if (busy) throw conflict(ileti('hata.adisyon.masaDolu', { masa: table.name }), 'table_busy');
   const fromTable = o.tableId;
   // Masaya oturan siparişin yeri artık masadır: masa no / numaratör kalırsa bar fişi ve çağrı ekranı eski masayı gösterirdi
   t.update(schema.orders)
@@ -1294,7 +1295,7 @@ export function moveOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, tab
 
 export function mergeOrders(t: Tx, actor: Actor, fx: Effects, targetId: string, sourceId: string): OrderRow {
   const approverId = need(actor, 'masa.islem');
-  if (targetId === sourceId) throw bad('Aynı adisyon birleştirilemez');
+  if (targetId === sourceId) throw bad(ileti('hata.adisyon.ayniBirlesmez'));
   const target = loadOrder(t, targetId);
   const source = loadOrder(t, sourceId);
   assertOpen(target);
@@ -1346,7 +1347,7 @@ export function transferItems(
   assertPosOrder(source);
   assertNotPlatform(source);
   assertNoPendingDevice(t, orderId);
-  if (!input.items.length) throw bad('Taşınacak kalem seçilmedi');
+  if (!input.items.length) throw bad(ileti('hata.adisyon.tasinacakYok'));
 
   let target: OrderRow;
   if (input.targetOrderId) {
@@ -1382,7 +1383,7 @@ export function transferItems(
       target = loadOrder(t, target.id);
     }
   }
-  if (target.id === source.id) throw bad('Kaynak ve hedef aynı');
+  if (target.id === source.id) throw bad(ileti('hata.adisyon.kaynakHedefAyni'));
   const discountBefore = orderDiscountOf(t, orderId, target.id);
   const sourceBefore = calcFor(source, orderItems(t, orderId));
 
@@ -1393,10 +1394,10 @@ export function transferItems(
     const unpaid = it.qty - it.paidQty;
     // Cihazda fişi kesilmiş ama AsilPOS'a işlenmemiş adet taşınmaz: öbür adisyondan ikinci kez fişe girerdi
     if (held.has(it.id) && Math.trunc(sel.qty) > freeQty(it, held)) {
-      throw conflict(`${it.name} cihazda kesilmiş ama AsilPOS'a tam işlenmemiş bir fişte; taşınamaz. Kalanı kasadan alın ya da fişi cihazdan iptal edin`, 'okc_unresolved');
+      throw conflict(ileti('hata.yazarkasa.kalemFiste', { urun: it.name }), 'okc_unresolved');
     }
     const qty = Math.min(Math.trunc(sel.qty), unpaid);
-    if (qty <= 0) throw conflict(`${it.name} ödenmiş; taşınamaz`, 'item_paid');
+    if (qty <= 0) throw conflict(ileti('hata.adisyon.odenmisTasinmaz', { urun: it.name }), 'item_paid');
     if (qty >= it.qty) t.update(schema.orderItems).set({ orderId: target.id }).where(eq(schema.orderItems.id, it.id)).run();
     else splitItem(t, it, qty, { orderId: target.id });
   }
@@ -1534,11 +1535,11 @@ export function setSplit(t: Tx, actor: Actor, fx: Effects, orderId: string, peop
   assertPosOrder(o);
   const paid = sharePayments(t, orderId).length;
   const remaining = o.total - o.paid;
-  if (people == null && amounts) throw bad('Paylaşım kaldırılırken pay tutarı gönderilmez', 'split_amounts_count');
+  if (people == null && amounts) throw bad(ileti('hata.bolme.tutarGonderilmez'), 'split_amounts_count');
   if (people != null) {
     const n = Math.trunc(people);
-    if (n < 2 || n > 30) throw bad('Kişi sayısı 2 ile 30 arasında olmalı', 'split_people');
-    if (n <= paid) throw bad(`${paid} pay ödendi; kişi sayısı en az ${paid + 1} olmalı`, 'split_people');
+    if (n < 2 || n > 30) throw bad(ileti('hata.bolme.kisiSayisi'), 'split_people');
+    if (n <= paid) throw bad(ileti('hata.bolme.enAz', { sayi: paid, enAz: paid + 1 }), 'split_people');
     people = n;
     if (amounts) {
       if (remaining <= 0) throw conflict('Bu adisyonun ödenecek tutarı kalmadı', 'nothing_due');
@@ -1687,14 +1688,14 @@ export function addPayment(
   let sharesAfter: number[] | null = null;
   // Bölünmüş hesapta pay dışı ödeme payları düşürmez: masa paylarını ödeyip kalkar, kalan kimseye kalmaz
   if (!input.share && splitActive(t, o, remaining)) {
-    throw conflict('Hesap kişilere bölünmüş: payları "Paylaş"tan alın ya da paylaşımı kaldırın', 'split_active');
+    throw conflict(ileti('hata.bolme.acik'), 'split_active');
   }
   if (input.share) {
-    if (!o.splitPeople) throw bad('Hesap paylaşılmadı; önce kişi sayısını seçin', 'split_off');
-    if (wanted.length) throw bad('Pay ödemesinde kalem seçilmez', 'split_items');
+    if (!o.splitPeople) throw bad(ileti('hata.bolme.yok'), 'split_off');
+    if (wanted.length) throw bad(ileti('hata.bolme.kalemSecilmez'), 'split_items');
     const paid = sharePayments(t, orderId);
     const state = splitState(o.splitPeople, paid.length, remaining, o.splitAmounts, paraKesri());
-    if (!state.shares.length) throw conflict('Bütün paylar ödendi; kalan tutarı "Tutar" ile alın', 'split_done');
+    if (!state.shares.length) throw conflict(ileti('hata.bolme.bitti'), 'split_done');
     sharesAfter = state.manual && state.shares.length > 1 ? state.shares.slice(1) : null;
     // Pay tutarını sunucu belirler; numara ilk boş pay (iptal edilen payın numarası yeniden kullanılır)
     const used = new Set(paid.map((p) => p.shareNo));
@@ -1703,7 +1704,7 @@ export function addPayment(
     // Kasiyerin ekranda gördüğü pay sunucununkiyle aynı olmalı: başka cihazda kalem eklendiyse, kişi sayısı
     // değiştiyse ya da yanıtı kaybolan istek yeniden geldiyse kart terminaline yanlış tutar girilmesin
     if (Math.trunc(input.amount) !== state.shares[0] || (input.shareNo != null && input.shareNo !== no)) {
-      throw conflict(`Paylar değişti: sıradaki pay ${no}/${o.splitPeople}, ${tl(state.shares[0])}. Ekran yenilendi, yeniden alın`, 'split_changed');
+      throw conflict(ileti('hata.bolme.degisti', { no, kisi: o.splitPeople, tutar: tl(state.shares[0]) }), 'split_changed');
     }
     amount = state.shares[0];
     share = { no, of: o.splitPeople };
@@ -1746,9 +1747,9 @@ export function addPayment(
   if (amount > remaining) throw bad(ileti('hata.overpay', { tutar: tl(remaining) }), 'overpay');
   const tip = Math.max(0, Math.trunc(input.tip ?? 0));
   // İşletme bahşiş almaz (Ayarlar'da kapalı): eski istemci gönderse de yazılmaz
-  if (tip > 0 && !getSettings().tipsEnabled) throw bad('Bahşiş alınmıyor; bahşişi kaldırın', 'tip_disabled');
+  if (tip > 0 && !getSettings().tipsEnabled) throw bad(ileti('hata.adisyon.bahsisKapali'), 'tip_disabled');
   // Açık hesapta para alınmaz: bahşiş Z'de alınmış görünür ama ne çekmecededir ne müşterinin borcunda (denetim, 26 Eki 2026)
-  if (tip > 0 && method.kind === 'cari') throw bad('Açık hesaba bahşiş yazılmaz; bahşişi kaldırın', 'tip_on_account');
+  if (tip > 0 && method.kind === 'cari') throw bad(ileti('hata.adisyon.bahsisHesapta'), 'tip_on_account');
 
   let given: number | null = null;
   let change = 0;
@@ -2009,7 +2010,7 @@ function cancelClosedOrderIc(t: Tx, actor: Actor, fx: Effects, orderId: string, 
   const day = requireOpenDay(t);
   if (o.dayId !== day.id) throw conflict(ileti('hata.day_closed.kapanmisIptal'), 'day_closed');
   // Platformun tahsil ettiği sipariş kasadan iptal edilmez (ödemesi platformun; iptali platformdan gelir)
-  assertNotPlatformCollected(t, o, 'Tahsilatı platformun yaptığı sipariş kasadan iptal edilmez; iptal platformdan gelir');
+  assertNotPlatformCollected(t, o, 'hata.paket.kasadanIptal');
   const why = reason.trim();
   if (!why) throw bad(ileti('hata.reason_required.iptal'), 'reason_required');
   need(actor, 'odeme.iade', ileti('hata.onay.kapanmisIptal'));
@@ -2073,7 +2074,7 @@ function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input:
   const o = loadOrder(t, orderId);
   if (o.status !== 'kapali') throw conflict(ileti('hata.yalnizKapanmisIade'));
   assertPosOrder(o);
-  assertNotPlatformCollected(t, o, 'Tahsilatı platformun yaptığı siparişin iadesi platformdan yapılır');
+  assertNotPlatformCollected(t, o, 'hata.paket.kasadanIade');
   const day = requireOpenDay(t);
   if (o.dayId !== day.id) throw conflict(ileti('hata.day_closed.iade'), 'day_closed');
   const why = input.reason.trim();
@@ -2348,14 +2349,14 @@ export function addExternalPayments(
   input: { payments: { methodId: string; amount: number; note?: string | null }[]; items: PaidItem[] },
 ): { order: OrderRow; closed: boolean; paymentIds: string[] } {
   const o = loadOrder(t, orderId);
-  if (o.status !== 'acik') throw conflict('Adisyon artık açık değil', 'order_closed');
+  if (o.status !== 'acik') throw conflict(ileti('hata.adisyon.artikAcikDegil'), 'order_closed');
   const day = requireOpenDay(t);
   const items = orderItems(t, orderId);
   const totals = calcFor(o, items);
   const paidSoFar = orderPayments(t, orderId).reduce((a, p) => a + (p.refundedAt ? 0 : p.amount), 0);
   const remaining = totals.total - paidSoFar;
   const sum = input.payments.reduce((a, p) => a + p.amount, 0);
-  if (sum > remaining) throw conflict(`Cihazdaki ödeme (${tl(sum)}) kalan tutarı (${tl(remaining)}) aşıyor`, 'overpay');
+  if (sum > remaining) throw conflict(ileti('hata.yazarkasa.fazlaOdeme', { odenen: tl(sum), kalan: tl(remaining) }), 'overpay');
 
   const marked: PaidItem[] = [];
   for (const sel of input.items) {
@@ -2515,11 +2516,11 @@ export function setDelivery(
 ): OrderRow {
   if (!can(actor.user, 'paket.yonet') && !can(actor.user, 'siparis.al')) needDirect(actor, 'paket.yonet');
   const o = loadOrder(t, orderId);
-  if (o.type !== 'paket' && o.type !== 'gelal') throw bad('Yalnız paket ve gel-al siparişlerinde');
+  if (o.type !== 'paket' && o.type !== 'gelal') throw bad(ileti('hata.adisyon.yalnizPaket'));
   // Bara kalem giden kasa gel-al'ının aşaması bardan izlenir: elle "Teslim edildi" bar kalemi beklerken verilirdi, bar
   // sonra "Hazır" deyince aşama geri döner ve teslimin geri alınışı barista adına denetime düşerdi
   if (input.deliveryStatus && input.deliveryStatus !== o.deliveryStatus && pickupFromBar(t, o)) {
-    throw conflict('Bu gel-al siparişinin aşaması bar ekranından izlenir: hazır olunca Teslim edildi ile teslim edin', 'stage_from_bar');
+    throw conflict(ileti('hata.adisyon.asamaBardan'), 'stage_from_bar');
   }
   const patch: Partial<OrderRow> = { updatedAt: Date.now() };
   if (input.deliveryStatus) patch.deliveryStatus = input.deliveryStatus;

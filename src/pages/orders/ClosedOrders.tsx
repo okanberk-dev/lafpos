@@ -22,6 +22,7 @@ import { withApproval } from '@/lib/approval';
 import { toast } from '@/lib/toast';
 import { useCan } from '@/lib/auth';
 import { type Ceviri, type Dil, t as tAnlik, useDilDegeri, useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { useEk } from '@/lib/profilKapisi';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -464,7 +465,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
                 {payments.map((p) => (
                   <li key={p.id} className={cn('flex items-start gap-3 px-3 py-2.5', p.refundedAt && 'text-muted')}>
                     <span className="min-w-0 flex-1">
-                      <span className={cn('block font-medium', p.refundedAt && 'line-through')}>{p.methodName}</span>
+                      <span className={cn('block font-medium', p.refundedAt && 'line-through')}>{hazirAd('odeme', p.methodName)}</span>
                       <span className="block text-sm text-ink-2">{joinMeta([fmtTime(p.createdAt), p.userName && t('siparisler.dokum.alan', { ad: p.userName }), p.refundedAt && (p.refundReason ? t('siparisler.dokum.odemeIptalNeden', { neden: p.refundReason }) : t('siparisler.dokum.odemeIptal'))])}</span>
                     </span>
                     <span className="tabular shrink-0 text-right">{tl(p.amount)}</span>
@@ -510,7 +511,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
 
 /** İadenin geri verildiği yol: nakit kasadan çıkar, kart banka POS'undan iade edilir; öteki türler kendi yolundan */
 const iadeYolu = (t: Ceviri, m: { name: string; zField: string; amount: number }) =>
-  t(m.zField === 'cash' ? 'siparisler.iade.yolKasadan' : m.zField === 'card' ? 'siparisler.iade.yolBanka' : 'siparisler.iade.yol', { ad: m.name, tutar: tl(m.amount) });
+  t(m.zField === 'cash' ? 'siparisler.iade.yolKasadan' : m.zField === 'card' ? 'siparisler.iade.yolBanka' : 'siparisler.iade.yol', { ad: hazirAd('odeme', m.name), tutar: tl(m.amount) });
 
 /**
  * Kalem kalem iade (sahip, 22 Kas 2026): kalemleri adetle seç, neden yaz; yetkili onayıyla tek işlemde iade

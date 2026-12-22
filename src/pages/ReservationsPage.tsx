@@ -11,8 +11,11 @@ import { Badge, EmptyState, ErrorState, FLOAT_CARD, PageHeader, Skeleton } from 
 import { Stage } from '@/components/ui/Stage';
 import { errorMessage, get, patch, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
+import { cevir } from '@shared/dil';
+import { fisDili } from '@shared/profil';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { t, useDilDegeri, useT } from '@/lib/dil';
 import { useFinePointer, useTick } from '@/lib/hooks';
 import { fmtPhone, joinMeta, telHref } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -33,13 +36,13 @@ interface Reservation {
 }
 
 // Bekliyor nötr (barda bekleyen kalem gibi); sarı yalnız zamanı söyler: saati 15 dakika geçen rezervasyon "Gecikti"
-const STATUS = { bekliyor: { label: 'Bekliyor', tone: 'neutral' }, geldi: { label: 'Geldi', tone: 'green' }, iptal: { label: 'İptal', tone: 'neutral' }, gelmedi: { label: 'Gelmedi', tone: 'red' } } as const;
+const STATUS = { bekliyor: { label: 'rezervasyon.bekliyor', tone: 'neutral' }, geldi: { label: 'rezervasyon.geldi', tone: 'green' }, iptal: { label: 'rezervasyon.iptal', tone: 'neutral' }, gelmedi: { label: 'rezervasyon.gelmedi', tone: 'red' } } as const;
 const LATE_MS = 15 * 60_000;
 /** İşaretlenen durumun bildirimi; "Geri al" rezervasyonu yeniden Bekliyor'a alır */
 const DONE: Record<Exclude<Status, 'bekliyor'>, (name: string) => string> = {
-  geldi: (name) => `${name} geldi olarak işaretlendi`,
-  gelmedi: (name) => `${name} gelmedi olarak işaretlendi`,
-  iptal: (name) => `${name} rezervasyonu iptal edildi`,
+  geldi: (name) => t('rezervasyon.bildirim.geldi', { ad: name }),
+  gelmedi: (name) => t('rezervasyon.bildirim.gelmedi', { ad: name }),
+  iptal: (name) => t('rezervasyon.bildirim.iptal', { ad: name }),
 };
 /**
  * Satır düğmeleri: tablet ve bilgisayarda en az 96 px (üç düğme hizalı). Kitin dokunmatik 44 px'i (`pointer-coarse:min-w-11`)
@@ -56,6 +59,8 @@ function startOf(r: Reservation): number {
 }
 
 export default function ReservationsPage() {
+  const tt = useT();
+  const dil = useDilDegeri();
   const boot = useBoot();
   const can = useCan();
   const qc = useQueryClient();
@@ -84,14 +89,14 @@ export default function ReservationsPage() {
     if (!form || saving) return;
     // Zorunlu alan eksikse düğme sessizce soluk kalmaz: ileti alanın altında, odak alanda
     if (!form.name.trim()) {
-      setNameError('Ad gerekli');
+      setNameError(tt('urunler.adGerekli'));
       nameRef.current?.focus();
       return;
     }
     setSaving(true);
     try {
       await post('/reservations', { date, time: form.time, name: form.name, phone: form.phone || null, guests: form.guests, tableId: form.tableId || null, durationMin: form.durationMin, note: form.note || null });
-      toast.ok('Rezervasyon eklendi');
+      toast.ok(tt('rezervasyon.eklendi'));
       setForm(null);
       refresh();
     } catch (e) {
@@ -119,7 +124,7 @@ export default function ReservationsPage() {
       if (status === 'geldi' && opensTable(r)) {
         // Önce masa açılır, sonra Geldi işaretlenir: masa açılamazsa (dünden açık kalan gün, bağlantı) rezervasyon
         // Bekliyor kalır ve yeniden denenir; adisyonsuz Geldi'de takılmaz. Yeniden denemede masanın açık adisyonu döner
-        const o = await post<OrderDTO>('/orders', { type: 'masa', tableId: r.tableId, guests: r.guests, note: `Rezervasyon: ${r.name}` });
+        const o = await post<OrderDTO>('/orders', { type: 'masa', tableId: r.tableId, guests: r.guests, note: cevir(fisDili(boot.profil), 'rezervasyon.adisyonNotu', { ad: r.name }) });
         await patch(`/reservations/${r.id}`, { status });
         refresh();
         navigate(`/adisyon/${o.id}`);
@@ -127,7 +132,7 @@ export default function ReservationsPage() {
       }
       await patch(`/reservations/${r.id}`, { status });
       refresh();
-      toast.ok(DONE[status](r.name), { action: { label: 'Geri al', run: () => void undo(r) } });
+      toast.ok(DONE[status](r.name), { action: { label: tt('siparis.geriAl'), run: () => void undo(r) } });
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -139,29 +144,29 @@ export default function ReservationsPage() {
   const live = rows.filter((r) => r.status !== 'iptal');
   const guests = live.reduce((a, r) => a + r.guests, 0);
   const isToday = date === today;
-  const dayLabel = isToday ? 'Bugün' : date === addDays(today, -1) ? 'Dün' : date === addDays(today, 1) ? 'Yarın' : fmtDateShort(date);
+  const dayLabel = isToday ? tt('kasa.sekme.bugun') : date === addDays(today, -1) ? tt('siparisler.kapanan.dun') : date === addDays(today, 1) ? tt('rezervasyon.yarin') : fmtDateShort(date, dil);
 
   return (
     // Sahne: başlık, tarih ve ekleme sol sütunda (PageHeader taşınır), gün listesi yaprakta
-    <Stage leafLabel="Rezervasyonlar" float>
+    <Stage leafLabel={tt('rezervasyon.liste')} float>
     <div className="lp-leaf-pad">
       <PageHeader
-        title="Rezervasyon"
+        title={tt('rezervasyon.baslik')}
         // Gün yüklenirken önceki günün sayıları yeni tarihin altında kalmaz; rezervasyon yoksa yalnız tarih
-        subtitle={joinMeta([fmtDateLong(date), !list.isPlaceholderData && live.length > 0 && `${live.length} rezervasyon, ${guests} kişi`])}
+        subtitle={joinMeta([fmtDateLong(date, dil), !list.isPlaceholderData && live.length > 0 && tt('rezervasyon.ozet', { rezervasyon: tt(live.length === 1 ? 'rezervasyon.sayiTek' : 'rezervasyon.sayi', { sayi: live.length }), kisi: tt(guests === 1 ? 'rezervasyon.kisiTek' : 'rezervasyon.kisi', { sayi: guests }) })])}
         actions={
           <>
             <div className="flex items-center gap-2">
               {/* Tarih adımlayıcı (kapsül, düğmelerle aynı kenar): görünen metin bizim biçimimizde ("Bugün", "27 Eki Sal"); ortadaki
                   düğme yerli seçiciyi açar (görünmez tarih alanının showPicker'ı). Telefonda tam genişlikte dengeli */}
               <div className="flex min-w-0 flex-1 items-center rounded-full bg-surface shadow-[var(--rim)] outline-1 -outline-offset-1 outline-[var(--admin-border-strong)] sm:flex-none">
-                <button type="button" aria-label="Önceki gün" className={STEP} onClick={() => setDate(addDays(date, -1))}>
+                <button type="button" aria-label={tt('rezervasyon.oncekiGun')} className={STEP} onClick={() => setDate(addDays(date, -1))}>
                   <ChevronLeft aria-hidden="true" className="size-4" />
                 </button>
                 <span className="relative inline-flex min-w-28 flex-1">
                   <button
                     type="button"
-                    aria-label={`Tarih seç: ${fmtDateLong(date)}`}
+                    aria-label={tt('rezervasyon.tarihSec', { tarih: fmtDateLong(date, dil) })}
                     className="inline-flex h-11 w-full items-center justify-center rounded-full px-3 text-sm font-medium transition-colors duration-150 hover:bg-hover active:bg-press"
                     onClick={() => {
                       const el = dateRef.current;
@@ -187,35 +192,35 @@ export default function ReservationsPage() {
                     className="pointer-events-none absolute inset-0 size-full opacity-0"
                   />
                 </span>
-                <button type="button" aria-label="Sonraki gün" className={STEP} onClick={() => setDate(addDays(date, 1))}>
+                <button type="button" aria-label={tt('rezervasyon.sonrakiGun')} className={STEP} onClick={() => setDate(addDays(date, 1))}>
                   <ChevronRight aria-hidden="true" className="size-4" />
                 </button>
               </div>
               {/* Başka güne gidilince tek dokunuşla bugüne dönüş */}
               {!isToday && (
                 <Button variant="ghost" className="shrink-0" onClick={() => setDate(today)}>
-                  Bugün
+                  {tt('kasa.sekme.bugun')}
                 </Button>
               )}
             </div>
             <Button variant="primary" icon={<Plus className="size-4" />} onClick={openForm}>
-              Yeni rezervasyon
+              {tt('rezervasyon.yeni')}
             </Button>
           </>
         }
       />
       {list.isPending ? (
-        <div role="status" aria-label="Rezervasyonlar yükleniyor…" className="space-y-2">
+        <div role="status" aria-label={tt('rezervasyon.yukleniyor')} className="space-y-2">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-[72px] rounded-2xl" />
           ))}
         </div>
       ) : list.isError && !list.data ? (
-        <ErrorState className={FLOAT_CARD} title="Rezervasyonlar alınamadı" error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
+        <ErrorState className={FLOAT_CARD} title={tt('rezervasyon.hata')} error={list.error} retrying={list.isFetching} onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
         // Ekleme düğmesi başlıkta: boş durum ikinci bir çağrı yapmaz
-        <EmptyState art="bilet" title={isToday ? 'Bugün rezervasyon yok' : 'Bu güne rezervasyon yok'} className={FLOAT_CARD}>
-          Telefonla gelen rezervasyonu ekleyin; Geldi deyince masa açılır
+        <EmptyState art="bilet" title={isToday ? tt('rezervasyon.bosBugun') : tt('rezervasyon.bosGun')} className={FLOAT_CARD}>
+          {tt('rezervasyon.bosMetin')}
         </EmptyState>
       ) : (
         <div aria-busy={list.isPlaceholderData || undefined} className={cn('space-y-2 transition-opacity duration-150', list.isPlaceholderData && 'opacity-60')}>
@@ -235,16 +240,16 @@ export default function ReservationsPage() {
                       <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{r.name}</span>
                       {late ? (
                         <Badge tone="warn" dot>
-                          Gecikti · {fmtElapsed(start, now)}
+                          {tt('rezervasyon.gecikti', { sure: fmtElapsed(start, now, dil) })}
                         </Badge>
                       ) : (
-                        <Badge tone={status.tone}>{status.label}</Badge>
+                        <Badge tone={status.tone}>{tt(status.label)}</Badge>
                       )}
                     </div>
                     {/* Meta parçaları bölünmez: satır parçaların arasında kırılır */}
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[13px] text-muted">
                       <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                        <Users aria-hidden="true" className="size-3.5" /> {r.guests} kişi
+                        <Users aria-hidden="true" className="size-3.5" /> {tt(r.guests === 1 ? 'rezervasyon.kisiTek' : 'rezervasyon.kisi', { sayi: r.guests })}
                       </span>
                       {r.tableName && (
                         <span className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -267,13 +272,13 @@ export default function ReservationsPage() {
                   // Telefonda satırı içerikleri oranında doldurur; tablette adın hizasında, bilgisayarda sağda
                   <div className="flex gap-2 max-sm:[&>*]:flex-auto sm:pl-[68px] lg:shrink-0 lg:pl-0">
                     <Button size="sm" variant="primary" className={ACTION} loading={doing === 'geldi'} disabled={!!doing} onClick={() => void setStatus(r, 'geldi')}>
-                      {opensTable(r) ? 'Geldi, masa aç' : 'Geldi'}
+                      {opensTable(r) ? tt('rezervasyon.geldiMasaAc') : tt('rezervasyon.geldi')}
                     </Button>
                     <Button size="sm" className={ACTION} loading={doing === 'gelmedi'} disabled={!!doing} onClick={() => void setStatus(r, 'gelmedi')}>
-                      Gelmedi
+                      {tt('rezervasyon.gelmedi')}
                     </Button>
                     <Button size="sm" variant="ghost" className={ACTION} loading={doing === 'iptal'} disabled={!!doing} onClick={() => void setStatus(r, 'iptal')}>
-                      İptal
+                      {tt('rezervasyon.iptalEt')}
                     </Button>
                   </div>
                 )}
@@ -287,26 +292,26 @@ export default function ReservationsPage() {
         open={!!form}
         onClose={() => setForm(null)}
         persistent={saving}
-        title="Yeni rezervasyon"
-        subtitle={fmtDateLong(date)}
+        title={tt('rezervasyon.yeni')}
+        subtitle={fmtDateLong(date, dil)}
         footer={
           <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-            <Button onClick={() => setForm(null)}>Vazgeç</Button>
+            <Button onClick={() => setForm(null)}>{tt('ui.vazgec')}</Button>
             <Button variant="primary" loading={saving} onClick={save}>
-              Rezervasyonu kaydet
+              {tt('rezervasyon.kaydet')}
             </Button>
           </div>
         }
       >
         {form && (
           <div className="grid gap-3 p-5 sm:grid-cols-2">
-            <Field label="Saat">
+            <Field label={tt('rezervasyon.saat')}>
               <Input type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
             </Field>
-            <Field label="Kişi">
+            <Field label={tt('rezervasyon.kisiAlani')}>
               <NumberInput value={form.guests} min={1} max={99} fallback={1} onCommit={(guests) => setForm({ ...form, guests })} />
             </Field>
-            <Field label="Ad" required error={nameError}>
+            <Field label={tt('rezervasyon.ad')} required error={nameError}>
               <Input
                 ref={nameRef}
                 value={form.name}
@@ -320,12 +325,12 @@ export default function ReservationsPage() {
                 enterKeyHint="next"
               />
             </Field>
-            <Field label="Telefon">
+            <Field label={tt('rezervasyon.telefon')}>
               <Input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} maxLength={30} inputMode="tel" spellCheck={false} />
             </Field>
-            <Field label="Masa">
+            <Field label={tt('rezervasyon.masa')}>
               <Select value={form.tableId} onChange={(e) => setForm({ ...form, tableId: e.target.value })}>
-                <option value="">Sonra belirlenecek</option>
+                <option value="">{tt('rezervasyon.sonra')}</option>
                 {/* Oda yerel rezervasyona verilmez: karaoke sitede alınır ve ödenir (docs/03-ENTEGRASYON.md §2.4) */}
                 {boot.tables
                   .filter((t) => t.kind !== 'oda')
@@ -337,14 +342,14 @@ export default function ReservationsPage() {
               </Select>
             </Field>
             {/* Sunucunun sınırı 600 dakika (10 saat) */}
-            <Field label="Süre (dk)">
+            <Field label={tt('rezervasyon.sure')}>
               <NumberInput value={form.durationMin} min={15} max={600} fallback={120} onCommit={(durationMin) => setForm({ ...form, durationMin })} />
             </Field>
-            <Field label="Not" className="sm:col-span-2">
-              <Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} maxLength={300} placeholder="Ör. doğum günü, pasta getirecekler" />
+            <Field label={tt('rezervasyon.not')} className="sm:col-span-2">
+              <Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} maxLength={300} placeholder={tt('rezervasyon.notOrnek')} />
             </Field>
             {/* Masa listesinde oda yok: neden olduğu formun altında, alanların hizasını bozmadan */}
-            {boot.tables.some((t) => t.kind === 'oda') && <p className="text-pretty text-xs text-muted sm:col-span-2">Karaoke odası burada değil, sitede (laffogato.net/karaoke) rezerve edilir</p>}
+            {boot.tables.some((t) => t.kind === 'oda') && <p className="text-pretty text-xs text-muted sm:col-span-2">{tt('rezervasyon.karaokeNotu')}</p>}
           </div>
         )}
       </Modal>

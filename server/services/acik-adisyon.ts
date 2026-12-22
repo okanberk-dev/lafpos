@@ -6,7 +6,7 @@ import type { BulkCloseMode, OpenCheckDTO, OpenCheckManualCode, OpenChecksDTO } 
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, type AuthUser, seesCashNumbers } from '../lib/auth';
 import type { Effects } from '../lib/effects';
-import { conflict } from '../lib/http';
+import { conflict, ileti } from '../lib/http';
 import { orderItems, orderPayments } from './dto';
 import { cancelOrder, compOrder, type CompPersonInput, getOpenDay } from './orders';
 
@@ -155,10 +155,10 @@ export interface CloseOpenCheckInput {
  */
 export function closeOpenCheck(t: Tx, actor: Actor, fx: Effects, input: CloseOpenCheckInput, now = Date.now()): 'silindi' | BulkCloseMode {
   const o = openRows(t, [input.id])[0];
-  if (!o) throw conflict('Bu arada kapandı', 'order_closed');
+  if (!o) throw conflict(ileti('hata.adisyon.buAradaKapandi'), 'order_closed');
   const check = toDTO(t, o, actor.user, userNames(t), now);
   if (check.manual) throw conflict(check.manual.reason, check.manual.code);
-  if (o.updatedAt !== input.updatedAt) throw conflict('Siz listeye baktıktan sonra değişti; adisyonu açıp bakın ya da yeniden deneyin', 'changed');
+  if (o.updatedAt !== input.updatedAt) throw conflict(ileti('hata.adisyon.buAradaDegisti'), 'changed');
   if (check.empty) {
     cancelOrder(t, actor, fx, o.id, '');
     return 'silindi';

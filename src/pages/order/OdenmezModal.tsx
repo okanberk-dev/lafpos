@@ -265,7 +265,7 @@ export function OdenmezModal({
           </Field>
           {person && (
             <p className="mt-2 text-[13px] text-ink-2">
-              {parcala(t('odenmez.adina'), { ad: <span className="font-semibold">{person.name}</span> })}
+              {parcala(tt('odenmez.adina'), { ad: <span className="font-semibold">{person.name}</span> })}
             </p>
           )}
         </div>

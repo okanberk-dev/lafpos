@@ -81,7 +81,7 @@ export function patchOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>) {
  */
 export function patchFields<T extends object>(patch: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
   const fields = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-  if (!Object.keys(fields).length) throw new HttpError(422, 'Değiştirilecek alan gönderilmedi', 'validation');
+  if (!Object.keys(fields).length) throw new HttpError(422, ileti('hata.validation.alanYok'), 'validation');
   return fields as { [K in keyof T]?: Exclude<T[K], undefined> };
 }
 
@@ -119,9 +119,9 @@ export function constraintError(err: unknown): HttpError | null {
   for (let e: unknown = err, depth = 0; e && depth < 3; e = (e as { cause?: unknown }).cause, depth++) {
     const code = (e as { code?: unknown }).code;
     if (code === 'SQLITE_CONSTRAINT_FOREIGNKEY') {
-      return new HttpError(422, 'Gönderilen kayıtlardan biri bulunamadı (silinmiş olabilir); ekranı yenileyip yeniden deneyin', 'invalid_reference');
+      return new HttpError(422, ileti('hata.invalid_reference'), 'invalid_reference');
     }
-    if (code === 'SQLITE_CONSTRAINT_UNIQUE' || code === 'SQLITE_CONSTRAINT_PRIMARYKEY') return new HttpError(409, 'Bu kayıt zaten var', 'duplicate');
+    if (code === 'SQLITE_CONSTRAINT_UNIQUE' || code === 'SQLITE_CONSTRAINT_PRIMARYKEY') return new HttpError(409, ileti('hata.duplicate'), 'duplicate');
   }
   return null;
 }

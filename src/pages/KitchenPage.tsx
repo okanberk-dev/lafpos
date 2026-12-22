@@ -5,7 +5,6 @@ import { KITCHEN_HISTORY_MAX } from '@shared/history';
 import { kitchenTotals } from '@shared/kitchen';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from '@shared/platforms';
 import { ticketHead } from '@shared/service-mode';
-import { QUEUED_OFFLINE_TEXT } from '@shared/tukendi';
 import { fmtTime } from '@shared/time';
 import type { KitchenTicket, KitchenTicketItem } from '@shared/types';
 import { SoldOutDialog } from '@/components/SoldOutDialog';
@@ -14,6 +13,7 @@ import { SearchInput } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Badge, EmptyState, ErrorState, Notice, Skeleton, Tabs } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
+import { type Ceviri, t, useT } from '@/lib/dil';
 import { deliverItems } from '@/lib/handoff';
 import { historyHandIds, undoStep } from '@/lib/readyToHand';
 import { useCan } from '@/lib/auth';
@@ -28,6 +28,7 @@ import { toast } from '@/lib/toast';
 import { REMOTE, remotePollMs } from '@/lib/remote';
 import { useServiceMode } from '@/lib/serviceMode';
 import { appUrl } from '@/lib/demo';
+import { etiketAdi } from '@/lib/kafe-dil';
 
 /**
  * Bar ekranının görünümü: hazırlanacak fişler, teslim bekleyen hazırlar (son 30 dk) ve Geçmiş (bugün hazırlanan ve
@@ -36,10 +37,10 @@ import { appUrl } from '@/lib/demo';
 type View = 'aktif' | 'hazir' | 'gecmis';
 const VIEW_QUERY: Record<View, Record<string, string>> = { aktif: {}, hazir: { ready: '1' }, gecmis: { history: '1' } };
 
-function mmss(ms: number) {
+function mmss(ms: number, t: Ceviri) {
   const s = Math.max(0, Math.floor(ms / 1000));
   const m = Math.floor(s / 60);
-  return m >= 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m}:${String(s % 60).padStart(2, '0')}`;
+  return m >= 60 ? t('rapor.sure.saDk', { sa: Math.floor(m / 60), dk: m % 60 }) : `${m}:${String(s % 60).padStart(2, '0')}`;
 }
 
 /**
@@ -47,12 +48,13 @@ function mmss(ms: number) {
  * not: sipariş bara gitmez, adisyon "Kaydet" der. Adres elle açılsa da boş ve sessiz bir ekran kalmaz
  */
 export default function KitchenPage() {
+  const t = useT();
   const boot = useBoot();
   if (boot.settings.barEnabled === false) {
     return (
       <div className="grid h-full place-items-center p-6">
-        <EmptyState icon={<ChefHat />} title="Bar ekranı kapalı">
-          Siparişler bara gönderilmiyor; adisyonda “Kaydet” var. Yönetim › Ayarlar’dan açılır
+        <EmptyState icon={<ChefHat />} title={t('barEkrani.kapali')}>
+          {t('barEkrani.kapaliMetin')}
         </EmptyState>
       </div>
     );
@@ -61,6 +63,7 @@ export default function KitchenPage() {
 }
 
 function KitchenScreen() {
+  const tt = useT();
   const boot = useBoot();
   const qc = useQueryClient();
   const setForce = useTheme((s) => s.setForce);
@@ -147,8 +150,8 @@ function KitchenScreen() {
       const r = await post<{ kuyrukta?: boolean }>(`/sync/online/${orderId}/stage`, { action });
       // Düğmenin adı kasa fişindeki gibi "Hepsi hazır"; siteye gittiğini bildirim söyler. İnternet yokken aşama kasada
       // uygulandı, site internet gelince alır
-      if (r?.kuyrukta) toast.warn(QUEUED_OFFLINE_TEXT);
-      else if (action === 'ready') toast.ok('Hazır olduğu siteye bildirildi');
+      if (r?.kuyrukta) toast.warn(tt('asistan.kart.internetYok'));
+      else if (action === 'ready') toast.ok(tt('barEkrani.siteyeBildirildi'));
       await qc.invalidateQueries({ queryKey: ['kitchen'] });
     } catch (e) {
       toast.err(errorMessage(e));
@@ -174,7 +177,7 @@ function KitchenScreen() {
     setBusy(key);
     try {
       await post('/kitchen/status', { itemIds: step.ids, status: step.status });
-      toast.ok(step.status === 'hazirlaniyor' ? `${name} bekleyenlere döndü` : `${name} yeniden teslim bekliyor`);
+      toast.ok(step.status === 'hazirlaniyor' ? tt('barEkrani.bekleyenlereDondu', { ad: name }) : tt('barEkrani.yenidenTeslim', { ad: name }));
       await qc.invalidateQueries({ queryKey: ['kitchen'] });
     } catch (e) {
       toast.err(errorMessage(e));
@@ -198,25 +201,25 @@ function KitchenScreen() {
 
   const canSoldOut = can('urun.tukendi') || can('menu.yonet');
   const callScreen = REMOTE ? null : (
-    <ToolButton onClick={() => window.open(appUrl('/cagri'), 'asilpos-cagri')} title="Çağrı ekranını yeni pencerede aç (televizyon, müşteriye dönük tablet)">
-      <MonitorUp className="size-4" /> Çağrı ekranı
+    <ToolButton onClick={() => window.open(appUrl('/cagri'), 'asilpos-cagri')} title={tt('barEkrani.cagriIpucu')}>
+      <MonitorUp className="size-4" /> {tt('barEkrani.cagri')}
     </ToolButton>
   );
   const tools = (
     <>
       {view === 'aktif' && (
         // Aç-kapa düğmesi adını değiştirmez (yanındaki "Fişler" sekmesiyle karışıyordu); durumu aria-pressed ve gri zemin
-        <ToolButton pressed={totalsView} onClick={() => setTotalsView(!totalsView)} title={totalsView ? 'Fişlere dön' : 'Açık fişlerdeki ürünleri topla'}>
-          <Layers className="size-4" /> Toplam
+        <ToolButton pressed={totalsView} onClick={() => setTotalsView(!totalsView)} title={totalsView ? tt('barEkrani.fislereDon') : tt('barEkrani.topla')}>
+          <Layers className="size-4" /> {tt('barEkrani.toplam')}
         </ToolButton>
       )}
       {canSoldOut && (
         <ToolButton onClick={() => setSoldOut(true)}>
-          <PackageX className="size-4" /> Tükendi
+          <PackageX className="size-4" /> {tt('barEkrani.tukendi')}
         </ToolButton>
       )}
-      <ToolButton onClick={toggleScreenTheme} title="Bu cihazda saklanır: gece koyu, güneş alan tezgâhta açık">
-        {dark ? <Sun className="size-4" /> : <Moon className="size-4" />} {dark ? 'Açık ekran' : 'Koyu ekran'}
+      <ToolButton onClick={toggleScreenTheme} title={tt('barEkrani.temaIpucu')}>
+        {dark ? <Sun className="size-4" /> : <Moon className="size-4" />} {dark ? tt('barEkrani.acikEkran') : tt('barEkrani.koyuEkran')}
       </ToolButton>
     </>
   );
@@ -232,14 +235,14 @@ function KitchenScreen() {
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--admin-ink-fill)] text-[var(--admin-on-ink)] max-sm:hidden">
             <ChefHat className="size-[18px]" />
           </span>
-          <h1 className={cn('min-w-0 truncate font-headline text-xl font-bold tracking-[-0.03em]', view === 'aktif' && 'max-sm:sr-only')}>Bar ve mutfak</h1>
+          <h1 className={cn('min-w-0 truncate font-headline text-xl font-bold tracking-[-0.03em]', view === 'aktif' && 'max-sm:sr-only')}>{tt('barEkrani.baslik')}</h1>
           <div className="flex-1" />
           {view === 'aktif' && (
             // Renk dili: bekliyor nötr, hazırlanıyor mavi, hazır yeşil; sarı yalnız zaman (gecikme, planlı saat)
             // En dar telefonda (320 px) iki sayaç ve iki düğme tek satıra sığmaz: sayaçlar alt alta iner, düğmeler taşmaz
             <div className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-1 whitespace-nowrap text-[13px] font-medium max-sm:order-first sm:hidden">
-              <span className={cn('tabular inline-flex min-h-6 items-center rounded-full bg-surface-3 px-2.5 md:min-h-7 md:px-3', counts.waiting > 0 ? 'text-ink' : 'text-muted')}>{counts.waiting} bekliyor</span>
-              {counts.making > 0 && <span className="tabular inline-flex min-h-6 items-center rounded-full bg-[var(--admin-blue-soft)] px-2.5 text-[var(--admin-blue)] md:min-h-7 md:px-3">{counts.making} hazırlanıyor</span>}
+              <span className={cn('tabular inline-flex min-h-6 items-center rounded-full bg-surface-3 px-2.5 md:min-h-7 md:px-3', counts.waiting > 0 ? 'text-ink' : 'text-muted')}>{tt('barEkrani.sayiBekliyor', { sayi: counts.waiting })}</span>
+              {counts.making > 0 && <span className="tabular inline-flex min-h-6 items-center rounded-full bg-[var(--admin-blue-soft)] px-2.5 text-[var(--admin-blue)] md:min-h-7 md:px-3">{tt('barEkrani.sayiHazirlaniyor', { sayi: counts.making })}</span>}
             </div>
           )}
           {/* Araçlar 1024 px üstünde satırda; tablet ve telefonda "Diğer" penceresinde (768 px'te satır taşıyordu) */}
@@ -247,18 +250,18 @@ function KitchenScreen() {
             {tools}
             {callScreen}
           </div>
-          <IconButton label="Diğer" className="lg:hidden" onClick={() => setMore(true)}>
+          <IconButton label={tt('barEkrani.diger')} className="lg:hidden" onClick={() => setMore(true)}>
             <MoreHorizontal className="size-5" />
           </IconButton>
           {/* Aç-kapa: adı sabit, durumu aria-pressed; kapsül, yanındaki Diğer ile aynı biçim */}
-          <IconButton label="Yeni sipariş sesi" title={sound ? 'Sesi kapat' : 'Sesi aç'} aria-pressed={sound} onClick={() => setSound(!sound)}>
+          <IconButton label={tt('barEkrani.ses')} title={sound ? tt('barEkrani.sesKapat') : tt('barEkrani.sesAc')} aria-pressed={sound} onClick={() => setSound(!sound)}>
             {sound ? <Bell className="size-5" /> : <BellOff className="size-5 text-muted" />}
           </IconButton>
         </div>
         {/* Görünüm ve istasyon: geniş ekranda tek satır, telefonda alt alta (istasyonlar yatay kayar) */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[var(--admin-divider)] px-2 py-1.5 md:flex-nowrap md:px-3">
           <Tabs<View>
-            label="Görünüm"
+            label={tt('barEkrani.gorunum')}
             className="shrink-0"
             value={view}
             onChange={(v) => {
@@ -267,9 +270,9 @@ function KitchenScreen() {
               setView(v);
             }}
             options={[
-              { value: 'aktif', label: 'Fişler' },
-              { value: 'hazir', label: 'Hazır', count: ready.data?.length },
-              { value: 'gecmis', label: 'Geçmiş' },
+              { value: 'aktif', label: tt('barEkrani.fisler') },
+              { value: 'hazir', label: tt('barEkrani.hazir'), count: ready.data?.length },
+              { value: 'gecmis', label: tt('barEkrani.gecmis') },
             ]}
           />
           {/* İstasyon rayı yalnız birden çok istasyonda; görünüm rayından adıyla ayrılır (iki gri seçili hap tek grup sanılıyordu) */}
@@ -278,16 +281,16 @@ function KitchenScreen() {
               <span aria-hidden="true" className="h-6 w-px shrink-0 bg-[var(--admin-divider)] max-md:hidden" />
               <div className="flex min-w-0 items-center gap-1 max-md:basis-full">
                 <span aria-hidden="true" className="shrink-0 pl-1.5 text-xs font-medium text-muted">
-                  İstasyon
+                  {tt('barEkrani.istasyon')}
                 </span>
-                <Tabs label="İstasyon" className="min-w-0" value={activeStation} onChange={setStation} options={[{ value: '', label: 'Tümü' }, ...boot.stations.map((s) => ({ value: s.id, label: s.name }))]} />
+                <Tabs label={tt('barEkrani.istasyon')} className="min-w-0" value={activeStation} onChange={setStation} options={[{ value: '', label: tt('barEkrani.tumu') }, ...boot.stations.map((s) => ({ value: s.id, label: s.name }))]} />
               </div>
             </>
           )}
         </div>
       </div>
 
-      <Modal open={more} onClose={() => setMore(false)} title="Bar ekranı" size="sm">
+      <Modal open={more} onClose={() => setMore(false)} title={tt('barEkrani.ad')} size="sm">
         {/* Satırlar kabuğun "Diğer ekranlar" sayfası gibi: 56 px, kenarlı, köşe 14 */}
         <div
           className="grid gap-2 p-4 [&_button]:min-h-12 [&_button]:w-full [&_button]:justify-start [&_button]:gap-3 [&_button]:rounded-xl [&_button]:border [&_button]:border-line [&_button]:px-3 [&_button]:text-[15px] [&_svg]:size-[18px]"
@@ -304,10 +307,10 @@ function KitchenScreen() {
       {/* Veriye bağlı (durum değil): bağlantı kopunca eski fişler ekranda kalırken sayaçlar da kalır */}
       {view === 'aktif' && !!tickets.data && (
         <dl className="grid shrink-0 grid-cols-4 overflow-hidden rounded-2xl border border-line bg-surface max-sm:hidden">
-          <Count icon={<CircleDashed />} label="Bekliyor" value={counts.waiting} tone="neutral" />
-          <Count icon={<Flame />} label="Hazırlanıyor" value={counts.making} tone="blue" />
-          <Count icon={<CheckCheck />} label="Teslim bekliyor" value={ready.data?.length ?? 0} tone="green" />
-          <Count icon={<AlarmClock />} label="Geciken" value={lateCounts.late} tone={lateCounts.alarm ? 'red' : 'amber'} />
+          <Count icon={<CircleDashed />} label={tt('barEkrani.bekliyor')} value={counts.waiting} tone="neutral" />
+          <Count icon={<Flame />} label={tt('barEkrani.hazirlaniyor')} value={counts.making} tone="blue" />
+          <Count icon={<CheckCheck />} label={tt('barEkrani.teslimBekliyor')} value={ready.data?.length ?? 0} tone="green" />
+          <Count icon={<AlarmClock />} label={tt('barEkrani.geciken')} value={lateCounts.late} tone={lateCounts.alarm ? 'red' : 'amber'} />
         </dl>
       )}
 
@@ -315,8 +318,8 @@ function KitchenScreen() {
       {history && !REMOTE && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
           <SearchInput
-            label="Bugünkü fişlerde ara"
-            placeholder="No, masa ya da ürün ara"
+            label={tt('barEkrani.araEtiket')}
+            placeholder={tt('barEkrani.araIpucu')}
             value={search}
             onChange={setSearch}
             wrapperClassName="min-w-0 flex-1 basis-64 sm:max-w-md"
@@ -325,10 +328,10 @@ function KitchenScreen() {
           {tickets.isSuccess && list.length > 0 && (
             <p role="status" className="tabular text-sm text-muted">
               {q
-                ? `${list.length} fiş bulundu${list.length >= KITCHEN_HISTORY_MAX ? ' (ilk 100)' : ''}`
+                ? tt(list.length >= KITCHEN_HISTORY_MAX ? 'barEkrani.bulunduIlk100' : list.length === 1 ? 'barEkrani.bulunduTek' : 'barEkrani.bulundu', { sayi: list.length })
                 : list.length >= KITCHEN_HISTORY_MAX
-                  ? 'Son 100 fiş · eskisi için arayın'
-                  : `Bugün ${list.length} fiş · en yeni üstte`}
+                  ? tt('barEkrani.son100')
+                  : tt(list.length === 1 ? 'barEkrani.bugunFisTek' : 'barEkrani.bugunFis', { sayi: list.length })}
             </p>
           )}
         </div>
@@ -337,14 +340,14 @@ function KitchenScreen() {
       {/* Fişler ekrandayken bağlantı koparsa: üstte, uzaktan görünür; "sipariş yok" ile karışmasın */}
       {tickets.isError && !!tickets.data && (
         <Notice tone="danger" role="alert" icon={<WifiOff />}>
-          Bağlantı koptu · son güncelleme {fmtTime(tickets.dataUpdatedAt)} · yeniden deneniyor
+          {tt('barEkrani.koptu', { saat: fmtTime(tickets.dataUpdatedAt) })}
         </Notice>
       )}
 
       {/* Izgara kabın genişliğine göre 1-5 sütun (container query): fişler satır satır hizalı, aynı satırdakiler eşit boyda */}
       <div className="@container scroll-thin min-h-0 flex-1 overflow-y-auto">
         {tickets.isPending && (
-          <div role="status" aria-label="Fişler yükleniyor…" className={GRID}>
+          <div role="status" aria-label={tt('barEkrani.yukleniyor')} className={GRID}>
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-48 rounded-2xl" />
             ))}
@@ -352,8 +355,8 @@ function KitchenScreen() {
         )}
         {tickets.isError && !tickets.data && (
           <div className="grid h-full place-items-center">
-            <ErrorState large title="Kasaya bağlanılamıyor" error={tickets.error} retrying={tickets.isFetching} onRetry={() => void tickets.refetch()}>
-              Yeni siparişler bu ekrana gelmiyor; bağlantı gelince fişler kendiliğinden görünür
+            <ErrorState large title={tt('barEkrani.baglanilamiyor')} error={tickets.error} retrying={tickets.isFetching} onRetry={() => void tickets.refetch()}>
+              {tt('barEkrani.baglanilamiyorMetin')}
             </ErrorState>
           </div>
         )}
@@ -362,26 +365,26 @@ function KitchenScreen() {
             <EmptyState
               large
               art="espresso"
-              title={history ? (REMOTE ? 'Geçmiş uzaktan görünümde yok' : q ? 'Aramayla eşleşen fiş yok' : 'Bugün hazırlanan sipariş yok') : readyView ? 'Teslim bekleyen sipariş yok' : 'Bekleyen sipariş yok'}
+              title={history ? (REMOTE ? tt('barEkrani.bosUzak') : q ? tt('barEkrani.bosArama') : tt('barEkrani.bosGecmis')) : readyView ? tt('barEkrani.bosHazir') : tt('barEkrani.bosAktif')}
               action={
                 history && q ? (
                   <Button size="lg" onClick={() => setSearch('')}>
-                    Aramayı temizle
+                    {tt('barEkrani.aramayiTemizle')}
                   </Button>
                 ) : undefined
               }
             >
               {history
                 ? REMOTE
-                  ? 'Hazırlanan ve teslim edilen fişler kafedeki ekranlarda görünür'
+                  ? tt('barEkrani.bosUzakMetin')
                   : q
-                    ? `“${q}” bugünün fişlerinde yok. Sipariş numarası, masa ya da ürün adıyla arayın`
-                    : 'Hazır dediğiniz fişler gün sonuna kadar burada kalır; yanlış basılanı buradan geri alırsınız'
+                    ? tt('barEkrani.bosAramaMetin', { q })
+                    : tt('barEkrani.bosGecmisMetin')
                 : readyView
-                  ? 'Hazır olan sipariş alınana dek 30 dakika burada bekler; teslim edince düşer'
+                  ? tt('barEkrani.bosHazirMetin')
                   : sound
-                    ? 'Yeni sipariş gelince ses çalar ve fiş burada belirir'
-                    : 'Yeni sipariş gelince fiş burada belirir'}
+                    ? tt('barEkrani.bosSesliMetin')
+                    : tt('barEkrani.bosAktifMetin')}
             </EmptyState>
           </div>
         )}
@@ -396,7 +399,7 @@ function KitchenScreen() {
                       {r.size !== 'TEK' && <span className="ml-1.5 rounded-lg bg-surface-3 px-1.5 text-sm font-semibold">{r.size}</span>}
                     </span>
                     <span className="tabular mt-1 block text-[13px] text-muted">
-                      {[r.waiting && `${r.waiting} bekliyor`, r.making && `${r.making} hazırlanıyor`].filter(Boolean).join(' · ')}
+                      {[r.waiting && tt('barEkrani.sayiBekliyor', { sayi: r.waiting }), r.making && tt('barEkrani.sayiHazirlaniyor', { sayi: r.making })].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                   <span className="tabular font-headline text-4xl font-bold leading-none tracking-tight">×{r.qty}</span>
@@ -430,7 +433,10 @@ function KitchenScreen() {
             const platformName = t.platform ? PLATFORM_LABEL[t.platform] : '';
             const platformCode = t.platform && t.label.startsWith(platformName) ? t.label.slice(platformName.length).trim() : '';
             // Self modlarda numara, yarı selfte masa no büyük rozet: barista çağıracağı ya da götürüleceği yeri görür
-            const head = t.platform ? { call: null, label: platformCode || t.label, showNo: false } : ticketHead(t, mode);
+            const basligi = t.platform ? { call: null, label: platformCode || t.label, showNo: false } : ticketHead(t, mode);
+            // Etiketi sunucu Türkçe yazar ("Tezgâh #3", "Masa 12"): ekranda kişinin dilinde; salondaki masanın adı veridir
+            const masaAdi = t.type === 'masa' && t.source === 'pos';
+            const head = t.platform ? basligi : { ...basligi, call: basligi.call && etiketAdi(basligi.call), label: etiketAdi(basligi.label, masaAdi) };
             const late = history || readyView || cancelled ? 'ok' : level;
             const making = live.some((i) => i.status === 'hazirlaniyor');
             // Durum çizgisi: gri bekliyor, mavi (gecede camgöbeği) hazırlanıyor, yeşil hazır, sarı ve kırmızı gecikme (iptal kırmızı, geçmiş sakin)
@@ -447,7 +453,7 @@ function KitchenScreen() {
                       : making
                         ? 'bg-[var(--admin-blue)]'
                         : 'bg-[var(--admin-border-field)]';
-            const name = head.call ?? t.label;
+            const name = head.call ?? (t.platform ? t.label : etiketAdi(t.label, masaAdi));
             // Platform siparişinin notu etiketle başlar ("Getir Yemek 0761 · Kapıda Pluxee"): başlıktaki kod notta yinelenmez
             const note = t.platform && t.note?.startsWith(t.label) ? t.note.slice(t.label.length).replace(/^\s*·\s*/, '') || null : t.note;
             // Bu fişin bir isteği sürerken fişin öteki düğmeleri de kilitli (çift dokunuş iki kez göndermesin)
@@ -502,7 +508,7 @@ function KitchenScreen() {
                       {t.paid && !online && !history && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[var(--admin-success-soft)] px-2 py-px text-xs font-semibold text-[var(--admin-success)]">
                           <CircleCheck aria-hidden="true" className="size-3.5" />
-                          Ödendi
+                          {tt('barEkrani.odendi')}
                         </span>
                       )}
                     </div>
@@ -510,14 +516,14 @@ function KitchenScreen() {
                   {cancelled ? (
                     <span className={cn(PILL, 'bg-[var(--admin-danger-soft)] text-[var(--admin-danger-ink)]')}>
                       <Ban aria-hidden="true" className="size-4 md:size-[18px]" />
-                      İptal edildi
+                      {tt('barEkrani.iptal')}
                     </span>
                   ) : history ? (
                     waited != null && (
-                      <span className={cn(PILL, 'bg-surface-3 text-ink-2')} title="Siparişten hazıra geçen süre">
+                      <span className={cn(PILL, 'bg-surface-3 text-ink-2')} title={tt('barEkrani.beklemeIpucu')}>
                         <Clock aria-hidden="true" className="size-4 md:size-[18px]" />
-                        <span className="sr-only">Bekleme</span>
-                        {mmss(waited)}
+                        <span className="sr-only">{tt('barEkrani.bekleme')}</span>
+                        {mmss(waited, tt)}
                       </span>
                     )
                   ) : (
@@ -532,19 +538,19 @@ function KitchenScreen() {
                       )}
                     >
                       {readyView ? <CheckCheck aria-hidden="true" className="size-4 md:size-[18px]" /> : <Clock aria-hidden="true" className="size-4 md:size-[18px]" />}
-                      {readyView && <span className="sr-only">Hazır olalı</span>}
-                      {mmss(age)}
+                      {readyView && <span className="sr-only">{tt('barEkrani.hazirOlali')}</span>}
+                      {mmss(age, tt)}
                     </span>
                   )}
                 </header>
                 {/* Geçmiş künyesi: sipariş, hazır ve teslim saati; hazırlayan ve teslim eden (karışıklıkta kim, ne zaman) */}
                 {history && (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 border-b border-[var(--admin-divider)] px-3 py-2 text-sm md:text-base">
-                    <dt className="text-muted">Sipariş</dt>
+                    <dt className="text-muted">{tt('barEkrani.siparis')}</dt>
                     <dd className="tabular">{fmtTime(t.sentAt)}</dd>
                     {past?.readyAt != null && (
                       <>
-                        <dt className="text-muted">Hazır</dt>
+                        <dt className="text-muted">{tt('barEkrani.hazir')}</dt>
                         <dd className="tabular min-w-0 truncate">
                           {fmtTime(past.readyAt)}
                           {past.readyBy && <span className="text-ink-2"> · {past.readyBy}</span>}
@@ -553,7 +559,7 @@ function KitchenScreen() {
                     )}
                     {past?.servedAt != null && (
                       <>
-                        <dt className="text-muted">Teslim</dt>
+                        <dt className="text-muted">{tt('barEkrani.teslim')}</dt>
                         <dd className="tabular min-w-0 truncate">
                           {fmtTime(past.servedAt)}
                           {past.servedBy && <span className="text-ink-2"> · {past.servedBy}</span>}
@@ -562,15 +568,15 @@ function KitchenScreen() {
                     )}
                     {past && past.servedAt == null && t.items.some((i) => !i.voided && i.status === 'hazir') && (
                       <>
-                        <dt className="text-muted">Durum</dt>
-                        <dd className="font-semibold text-[var(--admin-success)]">Teslim bekliyor</dd>
+                        <dt className="text-muted">{tt('barEkrani.durum')}</dt>
+                        <dd className="font-semibold text-[var(--admin-success)]">{tt('barEkrani.teslimBekliyor')}</dd>
                       </>
                     )}
                   </dl>
                 )}
                 {(note || t.scheduledFor) && (
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-[var(--admin-divider)] px-3 py-2 text-sm md:text-base">
-                    {t.scheduledFor && <span className="font-semibold text-[var(--admin-warning)]">Saat {fmtTime(Date.parse(t.scheduledFor))}</span>}
+                    {t.scheduledFor && <span className="font-semibold text-[var(--admin-warning)]">{tt('barEkrani.saat', { saat: fmtTime(Date.parse(t.scheduledFor)) })}</span>}
                     {note && <NoteChip>{note}</NoteChip>}
                   </div>
                 )}
@@ -598,7 +604,7 @@ function KitchenScreen() {
                               <NoteChip>{i.note}</NoteChip>
                             </span>
                           )}
-                          {i.voided && <span className="block text-sm font-bold text-[var(--admin-danger-ink)]">İptal edildi, yapmayın</span>}
+                          {i.voided && <span className="block text-sm font-bold text-[var(--admin-danger-ink)]">{tt('barEkrani.iptalYapmayin')}</span>}
                         </span>
                         {!i.voided && <StatusDot status={i.status} />}
                       </button>
@@ -613,13 +619,13 @@ function KitchenScreen() {
                     <>
                       {canUndo && (
                         <Button size="lg" className={FOOT} icon={<Undo2 className="size-4" />} disabled={ticketBusy} loading={busy === `${t.key}:undo`} onClick={() => void undo(live, name, `${t.key}:undo`)}>
-                          Geri al
+                          {tt('siparis.geriAl')}
                         </Button>
                       )}
                       {/* Teslimi geri alınan eski sipariş Hazır sekmesine dönmez (30 dk): Geçmiş'ten yeniden teslim edilir */}
                       {historyHandIds(t).length > 0 && (
                         <Button variant="success" size="lg" className={FOOT} icon={<PackageCheck className="size-5" />} disabled={ticketBusy} loading={busy === `${t.key}:deliver`} onClick={() => void deliver(historyHandIds(t), name, `${t.key}:deliver`)}>
-                          Teslim edildi
+                          {tt('barEkrani.teslimEdildi')}
                         </Button>
                       )}
                     </>
@@ -627,27 +633,27 @@ function KitchenScreen() {
                     <>
                       {!allStarted && (
                         <Button size="lg" className={FOOT} disabled={ticketBusy} loading={busy === `${t.key}:start`} onClick={() => onlineStage(t.orderId, 'preparing', `${t.key}:start`)}>
-                          Başla
+                          {tt('barEkrani.basla')}
                         </Button>
                       )}
-                      <Button variant="success" size="lg" className={cn(FOOT, 'flex-[2]')} title="Hazır olduğu siteye ve uygulamaya bildirilir" disabled={ticketBusy} loading={busy === `${t.key}:ready`} onClick={() => onlineStage(t.orderId, 'ready', `${t.key}:ready`)}>
-                        Hepsi hazır
+                      <Button variant="success" size="lg" className={cn(FOOT, 'flex-[2]')} title={tt('barEkrani.siteyeBildirilir')} disabled={ticketBusy} loading={busy === `${t.key}:ready`} onClick={() => onlineStage(t.orderId, 'ready', `${t.key}:ready`)}>
+                        {tt('barEkrani.hepsiHazir')}
                       </Button>
                     </>
                   ) : readyView ? (
                     // Barın adımları tek yeşil ailede: koyuda da "Hepsi hazır" gibi derin yeşil (primary nane blok en parlak öğeydi)
                     <Button variant="success" size="lg" className={FOOT} icon={<PackageCheck className="size-5" />} disabled={ticketBusy} loading={busy === `${t.key}:deliver`} onClick={() => void deliver(live.filter((i) => i.status === 'hazir').map((i) => i.id), name, `${t.key}:deliver`)}>
-                      Teslim edildi
+                      {tt('barEkrani.teslimEdildi')}
                     </Button>
                   ) : (
                     <>
                       {!allStarted && (
                         <Button size="lg" className={FOOT} disabled={ticketBusy} loading={busy === `${t.key}:start`} onClick={() => setStatus(live.filter((i) => i.status === 'yeni').map((i) => i.id), 'hazirlaniyor', `${t.key}:start`)}>
-                          Başla
+                          {tt('barEkrani.basla')}
                         </Button>
                       )}
                       <Button variant="success" size="lg" className={cn(FOOT, 'flex-[2]')} disabled={ticketBusy} loading={busy === `${t.key}:ready`} onClick={() => setStatus(live.map((i) => i.id), 'hazir', `${t.key}:ready`)}>
-                        Hepsi hazır
+                        {tt('barEkrani.hepsiHazir')}
                       </Button>
                     </>
                   )}
@@ -723,10 +729,11 @@ const PILL = 'tabular inline-flex min-h-7 shrink-0 items-center gap-1 rounded-fu
 
 /** Not (fişin ya da kalemin): renk yerine biçimle ayrılır, gri çip ve konuşma ikonu; sarı zamana ayrılmış */
 function NoteChip({ children }: { children: React.ReactNode }) {
+  const t = useT();
   return (
     <span className="inline-flex max-w-full items-start gap-1 rounded-lg bg-surface-3 px-1.5 py-0.5 font-medium text-ink">
       <MessageSquareText aria-hidden="true" className="mt-[3px] size-4 shrink-0 text-muted" />
-      <span className="sr-only">Not:</span>
+      <span className="sr-only">{t('barEkrani.not')}</span>
       <span className="min-w-0 break-words">{children}</span>
     </span>
   );
@@ -734,11 +741,12 @@ function NoteChip({ children }: { children: React.ReactNode }) {
 
 /** Kalem durumu: bekleyen içi boş gri halka (yazısız), hazırlanan dolu mavi, hazır yeşil; dolgu anlatır, nabız yok */
 function StatusDot({ status }: { status: KitchenTicketItem['status'] }) {
+  const t = useT();
   const map = {
-    yeni: { cls: 'border-2 border-[var(--admin-border-field)]', label: 'Bekliyor' },
-    hazirlaniyor: { cls: 'bg-[var(--admin-blue)]', label: 'Hazırlanıyor' },
-    hazir: { cls: 'bg-[var(--admin-success)]', label: 'Hazır' },
-    servis: { cls: 'bg-muted', label: 'Teslim edildi' },
+    yeni: { cls: 'border-2 border-[var(--admin-border-field)]', label: t('barEkrani.bekliyor') },
+    hazirlaniyor: { cls: 'bg-[var(--admin-blue)]', label: t('barEkrani.hazirlaniyor') },
+    hazir: { cls: 'bg-[var(--admin-success)]', label: t('barEkrani.hazir') },
+    servis: { cls: 'bg-muted', label: t('barEkrani.teslimEdildi') },
   }[status];
   return (
     <span className="mt-1 flex shrink-0 flex-col items-center gap-1 text-xs font-medium text-muted" role="img" aria-label={map.label}>

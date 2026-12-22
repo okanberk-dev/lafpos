@@ -15,6 +15,7 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { deliverItems } from '@/lib/handoff';
 import { kapananaGelen } from '@/lib/nav';
 import { orderCardName, readyToHand, stageFromBar } from '@/lib/readyToHand';
@@ -239,7 +240,7 @@ export default function OrdersPage() {
             const { name, head } = orderCardName(o, mode);
             const paidAhead = o.status === 'kapali';
             const itemCount = o.items.filter((i) => !i.voided).reduce((a, i) => a + i.qty, 0);
-            const methods = [...new Set(o.payments.filter((p) => !p.refundedAt).map((p) => p.methodName))];
+            const methods = [...new Set(o.payments.filter((p) => !p.refundedAt).map((p) => hazirAd('odeme', p.methodName)))];
             const hasBadges = !!o.bekletme || paidAhead || !!o.platform || o.extPaid || o.extStage === 'gone' || awaitingPay || pendingKitchen > 0 || readyIds.length > 0 || !!o.deliveryStatus || methods.length > 0;
             // Kasanın gel-al siparişinde bara kalem gittiyse aşama bardan izlenir (kalemlerin hepsi teslim edilince
             // "Teslim edildi"): elle aşama düğmesi yok, teslim kalemin Teslim edildi düğmesiyle (sunucu da reddeder)

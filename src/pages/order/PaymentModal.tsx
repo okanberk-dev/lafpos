@@ -706,8 +706,8 @@ export function PaymentModal({
             // POS cihazı ya da Token köprüsü yanıt vermediyse kasiyerin yapacağı ayrı satırda: "POS cihazını kapatıp
             // açın, sonra Yeniden dene" (sunucu yalnız bu hata türlerinde ekler; shared/pos-yonlendirme.ts)
             <p role="alert" className="text-sm font-medium text-[var(--admin-danger-ink)]">
-              {canliMetin(posIletisiBol(deviceError).ileti)}
-              {posIletisiBol(deviceError).yonlendirme && <span className="mt-0.5 block font-semibold">{tt('odeme.posYenidenBaslat')}</span>}
+              {canliMetin(posIletisiBol(deviceError, tt('odeme.posYenidenBaslat')).ileti)}
+              {posIletisiBol(deviceError, tt('odeme.posYenidenBaslat')).yonlendirme && <span className="mt-0.5 block font-semibold">{tt('odeme.posYenidenBaslat')}</span>}
             </p>
           ) : (
             route.on &&
@@ -782,7 +782,7 @@ export function PaymentModal({
               {hazirAd('odeme', p.methodName)}
               {p.shareNo != null && (
                 <Badge className="tabular ml-1.5">
-                  {tt('odeme.bolme.payNoOf', { no: p.shareNo, sayi: p.shareOf })}
+                  {tt('odeme.bolme.payNoOf', { no: p.shareNo ?? '', sayi: p.shareOf ?? '' })}
                 </Badge>
               )}{' '}
               <span className="tabular text-xs text-muted">
@@ -1307,7 +1307,7 @@ function SplitPanel({
               <li key={p.id} className="rounded-xl border border-success-line bg-success-soft px-3 py-2.5">
                 <div className="flex items-center justify-between text-xs font-medium text-[var(--admin-success)]">
                   <span className="tabular">
-                    {t('odeme.bolme.payNo', { no: p.shareNo })}
+                    {t('odeme.bolme.payNo', { no: p.shareNo ?? '' })}
                     <span className="sr-only"> {t('odeme.bolme.odendi')}</span>
                   </span>
                   <Check aria-hidden="true" className="size-4" />

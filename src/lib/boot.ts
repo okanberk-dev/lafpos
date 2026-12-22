@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { kucuk, t } from '@shared/dil';
+import { kucuk } from '@shared/dil';
 import { paraKesri } from '@shared/money';
 import { happyHourPercentAt, happyHourUnit } from '@shared/order-calc';
 import type { AcilisYaniti, BootstrapDTO, OptionGroupDTO, OptionItemDTO, ProductDTO, SelectedOption, Size } from '@shared/types';

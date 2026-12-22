@@ -21,7 +21,7 @@ import { adapterFor } from './registry';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, type AuthUser, toAuthUser } from '../lib/auth';
 import type { Effects } from '../lib/effects';
-import { bad, conflict, HttpError, notFound } from '../lib/http';
+import { bad, conflict, HttpError, ileti, notFound } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { getSettings, updateSettings } from '../lib/settings';
 import { loadSaleProduct } from '../services/menu';
@@ -399,7 +399,7 @@ export function ingestPlatformOrder(t: Tx, fx: Effects, payload: PlatformOrderPa
     .where(and(eq(schema.platformOrders.platform, payload.platform), eq(schema.platformOrders.externalId, payload.externalId)))
     .get();
   if (existing) return { row: existing, created: false };
-  if (platformSettings()[payload.platform].mode === 'kapali') throw conflict(`${PLATFORM_LABEL[payload.platform]} kapalı`, 'platform_off');
+  if (platformSettings()[payload.platform].mode === 'kapali') throw conflict(ileti('hata.paket.kapali', { platform: PLATFORM_LABEL[payload.platform] }), 'platform_off');
   const secs = ACCEPT_SECONDS[payload.platform];
   // Platform kabul süresini verdiyse (Yemeksepeti expiryDate) o (geçmişse sipariş gelir gelmez süresi dolmuştur; geç
   // çekilen sipariş taze süre almaz), yoksa platformun bilinen süresi. Platformda zaten kabul edilmişse kabul süresi
@@ -462,16 +462,16 @@ export function expirePlatformOrders(t: Tx, fx: Effects, now = Date.now()): numb
  * denetim kaydında "(otomatik)"
  */
 export function acceptPlatformOrder(t: Tx, user: AuthUser, fx: Effects, id: string, prepMinutes?: number, opts: { notifiedStatus?: string | null; auto?: boolean } = {}) {
-  if (!user.permissions.has('paket.yonet')) throw new HttpError(403, 'Platform siparişini paket yetkisi olan kabul eder', 'forbidden');
+  if (!user.permissions.has('paket.yonet')) throw new HttpError(403, ileti('hata.paket.kabulYetki'), 'forbidden');
   // Lisans kapalıysa platform siparişi de yeni satıştır: hiçbir şey yazılmadan durur (sipariş bekler, platform reddeder)
   assertCanSell();
   const row = loadRow(t, id);
   const now = Date.now();
-  if (row.status !== 'bekliyor') throw conflict('Sipariş artık onay beklemiyor', 'not_pending');
-  if (row.notifiedStatus !== 'picked' && row.expiresAt != null && row.expiresAt <= now) throw conflict(expiredMessage(row), 'expired');
+  if (row.status !== 'bekliyor') throw conflict(ileti('hata.paket.beklemiyor'), 'not_pending');
+  if (row.notifiedStatus !== 'picked' && row.expiresAt != null && row.expiresAt <= now) throw conflict(ileti('hata.metin', { neden: expiredMessage(row) }), 'expired');
   const p = row.payload;
   const label = PLATFORM_LABEL[p.platform];
-  if (p.test) throw conflict(`${label} test siparişi: mutfağa düşmesin diye kabul edilmez, yalnız reddedilir`, 'test_order');
+  if (p.test) throw conflict(ileti('hata.paket.test', { platform: label }), 'test_order');
   const prep = prepMinutes ?? platformSettings()[p.platform].prepMinutes;
   const actor = platformActor(user);
   const order = orders.createOrder(t, actor, fx, {
@@ -537,10 +537,10 @@ export function acceptPlatformOrder(t: Tx, user: AuthUser, fx: Effects, id: stri
 }
 
 export function rejectPlatformOrder(t: Tx, user: AuthUser, fx: Effects, id: string, reason: string, opts: { notifiedStatus?: string | null } = {}) {
-  if (!user.permissions.has('paket.yonet')) throw new HttpError(403, 'Platform siparişini paket yetkisi olan reddeder', 'forbidden');
+  if (!user.permissions.has('paket.yonet')) throw new HttpError(403, ileti('hata.paket.retYetki'), 'forbidden');
   const row = loadRow(t, id);
-  if (row.status !== 'bekliyor') throw conflict('Sipariş artık onay beklemiyor', 'not_pending');
-  if (!reason.trim()) throw bad('Ret nedeni seçilmeli', 'reason_required');
+  if (row.status !== 'bekliyor') throw conflict(ileti('hata.paket.beklemiyor'), 'not_pending');
+  if (!reason.trim()) throw bad(ileti('hata.paket.retNedeni'), 'reason_required');
   t.update(schema.platformOrders).set({ status: 'ret', decidedAt: Date.now(), decidedBy: user.id, reason: reason.trim(), notifiedStatus: opts.notifiedStatus ?? null, lastError: null }).where(eq(schema.platformOrders.id, id)).run();
   fx.audit(t, {
     userId: user.id,
@@ -609,8 +609,8 @@ export function afterDelivery(t: Tx, user: AuthUser, fx: Effects, orderId: strin
 export function platformCancelled(t: Tx, user: AuthUser, fx: Effects, id: string, reason: string, opts: { manual?: boolean } = {}) {
   const row = loadRow(t, id);
   const label = PLATFORM_LABEL[row.platform];
-  if (opts.manual && (!row.payload.simulated || platformSettings()[row.platform].mode !== 'deneme')) throw conflict('Platform iptali elle yalnız deneme siparişinde yapılır', 'not_test_order');
-  if (row.status === 'iptal' || row.status === 'ret' || row.status === 'suresi_doldu') throw conflict('Sipariş zaten kapandı', 'not_open');
+  if (opts.manual && (!row.payload.simulated || platformSettings()[row.platform].mode !== 'deneme')) throw conflict(ileti('hata.paket.elleIptal'), 'not_test_order');
+  if (row.status === 'iptal' || row.status === 'ret' || row.status === 'suresi_doldu') throw conflict(ileti('hata.paket.kapandi'), 'not_open');
   const why = `${label} iptal etti${reason.trim() ? `: ${reason.trim()}` : ''}`;
   if (row.orderId) {
     const o = t.select().from(schema.orders).where(eq(schema.orders.id, row.orderId)).get();
@@ -622,7 +622,7 @@ export function platformCancelled(t: Tx, user: AuthUser, fx: Effects, id: string
         .where(and(eq(schema.payments.orderId, o.id), isNull(schema.payments.refundedAt)))
         .all()
         .filter((p) => !own.some((x) => x.id === p.id));
-      if (others.length) throw conflict('Adisyonda kasada alınmış ödeme var: önce o ödemeyi yetkili onayıyla geri alın', 'has_payments');
+      if (others.length) throw conflict(ileti('hata.paket.odemeVar'), 'has_payments');
       const actor = platformActor(user);
       for (const pay of own) orders.refundPayment(t, actor, fx, o.id, { paymentId: pay.id, reason: why });
       orders.cancelOrder(t, actor, fx, o.id, why);
@@ -639,7 +639,7 @@ export function platformCancelled(t: Tx, user: AuthUser, fx: Effects, id: string
  */
 export function closeCancelPending(t: Tx, user: AuthUser, fx: Effects, id: string) {
   const row = loadRow(t, id);
-  if (row.status !== 'kabul' || row.cancelPendingAt == null) throw conflict('Bu siparişte bekleyen platform iptali yok', 'not_cancel_pending');
+  if (row.status !== 'kabul' || row.cancelPendingAt == null) throw conflict(ileti('hata.paket.iptalYok'), 'not_cancel_pending');
   const label = PLATFORM_LABEL[row.platform];
   const o = row.orderId ? t.select({ no: schema.orders.no, status: schema.orders.status }).from(schema.orders).where(eq(schema.orders.id, row.orderId)).get() : null;
   t.update(schema.platformOrders)

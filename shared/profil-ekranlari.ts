@@ -93,13 +93,18 @@ export function kapiAcik(kapi: ProfilKapiAnahtari | null | undefined, p: SubePro
   return !kapi || profilKosuluTutar(PROFIL_KAPILARI[kapi].kosul, p);
 }
 
+/** Kapıyı kapatan: iş türü (mağaza) önce, sonra ülke */
+export function profilKapaliNedeni(kapi: ProfilKapiAnahtari, p: SubeProfili | null | undefined): 'isTuru' | 'ulke' {
+  const k: ProfilKosulu = PROFIL_KAPILARI[kapi].kosul;
+  return p && k.isTurleri && !k.isTurleri.includes(p.isTuru) ? 'isTuru' : 'ulke';
+}
+
 /**
  * Kapalı kapının metni (hata iletisi, adresle açılan kapalı ekran): nedeni önce iş türü ("Masalar mağaza şubesinde
  * kullanılmıyor"), sonra ülke ("Yazarkasa POS Türkiye dışındaki şubede kullanılmıyor")
  */
 export function profilKapaliMetni(kapi: ProfilKapiAnahtari, p: SubeProfili | null | undefined): string {
-  const k: ProfilKosulu = PROFIL_KAPILARI[kapi].kosul;
-  const neden = p && k.isTurleri && !k.isTurleri.includes(p.isTuru) ? 'mağaza şubesinde' : 'Türkiye dışındaki şubede';
+  const neden = profilKapaliNedeni(kapi, p) === 'isTuru' ? 'mağaza şubesinde' : 'Türkiye dışındaki şubede';
   return `${PROFIL_KAPILARI[kapi].ad} ${neden} kullanılmıyor`;
 }
 

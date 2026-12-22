@@ -72,7 +72,7 @@ export function createCustomer(t: Tx, actor: Actor, fx: Effects, input: Customer
   // Damga kartı için müşteri eklemek sipariş alan herkese açık; açık hesap sınırı yalnız cari yetkisiyle
   if (input.creditLimit != null || !actor.user.permissions.has('siparis.al')) need(actor, 'cari.yonet');
   const name = input.name.trim();
-  if (!name) throw bad('Müşteri adı yazılmalı');
+  if (!name) throw bad(ileti('hata.musteri.adGerekli'));
   const phone = normalizePhone(input.phone);
   if (phone) {
     const dup = t.select({ id: schema.customers.id, name: schema.customers.name }).from(schema.customers).where(eq(schema.customers.phone, phone)).get();
@@ -107,7 +107,7 @@ export function updateCustomer(t: Tx, actor: Actor, fx: Effects, id: string, inp
     const phone = normalizePhone(input.phone);
     if (phone && phone !== c.phone) {
       const dup = t.select({ id: schema.customers.id }).from(schema.customers).where(eq(schema.customers.phone, phone)).get();
-      if (dup) throw conflict('Bu telefon başka müşteriye kayıtlı', 'duplicate_phone');
+      if (dup) throw conflict(ileti('hata.duplicate_phone.baska'), 'duplicate_phone');
     }
     patch.phone = phone;
   }
@@ -122,11 +122,11 @@ export function updateCustomer(t: Tx, actor: Actor, fx: Effects, id: string, inp
 
 /** Damga kartı: hedefe ulaşan müşteriye bir içecek ikram edilir, damga hedef kadar düşer. */
 export function redeemStamps(t: Tx, actor: Actor, fx: Effects, customerId: string, goal: number) {
-  if (!localStampsOn()) throw conflict('AsilPOS damga kartı kapalı; sadakat damgası uygulamadan verilir', 'stamps_off');
+  if (!localStampsOn()) throw conflict(ileti('hata.musteri.damgaKapali'), 'stamps_off');
   need(actor, 'siparis.ikram');
   const c = t.select().from(schema.customers).where(eq(schema.customers.id, customerId)).get();
   if (!c) throw notFound('Müşteri');
-  if (c.stamps < goal) throw conflict(`${c.name}: ${c.stamps}/${goal} damga; hediye için yetmez`);
+  if (c.stamps < goal) throw conflict(ileti('hata.musteri.damgaYetmez', { ad: c.name, damga: c.stamps, hedef: goal }));
   t.update(schema.customers).set({ stamps: sql`${schema.customers.stamps} - ${goal}` }).where(eq(schema.customers.id, customerId)).run();
   fx.audit(t, { userId: actor.user.id, action: 'customer.stamps', entity: 'customer', entityId: customerId, message: `${c.name} ${goal} damgayı hediye içecekle kullandı` });
   fx.emit({ topic: 'customers', kind: 'stamps', byUserId: actor.user.id });
@@ -149,6 +149,6 @@ export function customerDetail(t: Tx | DB, id: string) {
 
 export function addAddress(t: Tx, actor: Actor, customerId: string, input: { title: string; address: string; note?: string | null }) {
   need(actor, 'cari.yonet');
-  if (!input.address.trim()) throw bad('Adres yazılmalı');
+  if (!input.address.trim()) throw bad(ileti('hata.musteri.adresGerekli'));
   t.insert(schema.customerAddresses).values({ id: ulid(), customerId, title: input.title.trim() || 'Ev', address: input.address.trim(), note: input.note?.trim() || null }).run();
 }

@@ -1,5 +1,6 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
 import { cevir, cevirisiVar, type Degerler, type Dil, type DilAnahtari, doldur, etkinDil, gecerliDil, hataDegerleriniCoz, t } from '@shared/dil';
+import { sunucuMetni } from './sunucu-metni';
 import { paraAdi, tl } from '@shared/money';
 
 export class ApiError extends Error {
@@ -157,7 +158,7 @@ export function hataCevirisi(code: string | null | undefined, durum?: number, ve
   if (dil === 'tr') return null;
   // Sunucu iletiyi sözlükten verdiyse (yanıtta `anahtar`, kişinin ya da şubenin dili Türkçe değilken; KS09) o anahtar; yer
   // tutucusu dolmazsa koddan aranır
-  const sozlu = typeof veri?.anahtar === 'string' && veri.anahtar.startsWith('hata.') && cevirisiVar(dil, veri.anahtar) ? doldurulmus(cevir(dil, veri.anahtar), veri) : null;
+  const sozlu = typeof veri?.anahtar === 'string' && veri.anahtar.startsWith('hata.') && cevirisiVar(dil, veri.anahtar) ? doldurulmus(cevir(dil, veri.anahtar), veri, dil) : null;
   if (sozlu != null) return sozlu;
   if (!code) return null;
   const cesit = typeof veri?.kural === 'string' ? veri.kural : typeof veri?.ek === 'string' ? `ek.${veri.ek}` : null;
@@ -165,12 +166,12 @@ export function hataCevirisi(code: string | null | undefined, durum?: number, ve
     (a): a is DilAnahtari => !!a && cevirisiVar(dil, a),
   );
   if (!anahtar) return null;
-  return doldurulmus(cevir(dil, anahtar), veri);
+  return doldurulmus(cevir(dil, anahtar), veri, dil);
 }
 
 /** Şablon yanıtın değerleriyle; eksik yer tutucu şablonda aranır, doldurulmuş metinde değil (ürün adı ya da kod "{XL}" taşıyabilir) */
-function doldurulmus(sablon: string, veri: Record<string, unknown> | undefined): string | null {
-  const degerler = hataDegerleri(veri);
+function doldurulmus(sablon: string, veri: Record<string, unknown> | undefined, dil: Dil): string | null {
+  const degerler = hataDegerleri(veri, dil);
   if ([...sablon.matchAll(/\{(\w+)\}/g)].some(([, ad]) => !(ad in degerler))) return null;
   return doldur(sablon, degerler);
 }
@@ -182,17 +183,19 @@ function doldurulmus(sablon: string, veri: Record<string, unknown> | undefined):
  * (KP-13) `deger`, `urun`, `yer` → `{deger}`, `{urun}`, `{yer}` ("(hidden on the till)" ya da boş); liste fiyatı `listPrice`,
  * `price` → `{liste}`, `{satis}` (şubenin parasıyla)
  */
-export function hataDegerleri(veri: Record<string, unknown> | undefined): Degerler {
-  const out: Degerler = { ...hataDegerleriniCoz(etkinDil(), veri?.degerler) };
+export function hataDegerleri(veri: Record<string, unknown> | undefined, dil: Dil = etkinDil()): Degerler {
+  const out: Degerler = { ...hataDegerleriniCoz(dil, veri?.degerler) };
+  // Cihazın, sitenin ya da platformun nedeni: sunucunun bilinen metniyse ekranın dilinde, cihazın kendi iletisiyse olduğu gibi
+  if (typeof out.neden === 'string') out.neden = sunucuMetni(dil, out.neden);
   const sn = veri?.beklemeSn;
-  if (typeof sn === 'number' && Number.isFinite(sn) && sn > 0) out.sure = sn < 120 ? t('hata.sure.saniye', { sayi: Math.ceil(sn) }) : t('hata.sure.dakika', { sayi: Math.ceil(sn / 60) });
+  if (typeof sn === 'number' && Number.isFinite(sn) && sn > 0) out.sure = sn < 120 ? cevir(dil, 'hata.sure.saniye', { sayi: Math.ceil(sn) }) : cevir(dil, 'hata.sure.dakika', { sayi: Math.ceil(sn / 60) });
   if (typeof veri?.deger === 'string') out.deger = veri.deger;
   if (typeof veri?.urun === 'string') {
     out.urun = veri.urun;
-    out.yer = veri.yer === 'gizli' ? t('hata.urunYeri.gizli') : veri.yer === 'kaldirildi' ? t('hata.urunYeri.kaldirildi') : '';
+    out.yer = veri.yer === 'gizli' ? cevir(dil, 'hata.urunYeri.gizli') : veri.yer === 'kaldirildi' ? cevir(dil, 'hata.urunYeri.kaldirildi') : '';
   }
   if (typeof veri?.listPrice === 'number' && typeof veri.price === 'number') [out.liste, out.satis] = [tl(veri.listPrice), tl(veri.price)];
   // Tam birim iletisinin para birimi adı ("a whole shilling amount"): şubenin para birimi, ekranın dilinde
-  if (veri?.anahtar === 'hata.tam_birim') out.birim = paraAdi(etkinDil()).ana;
+  if (veri?.anahtar === 'hata.tam_birim') out.birim = paraAdi(dil).ana;
   return out;
 }

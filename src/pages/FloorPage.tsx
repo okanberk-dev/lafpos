@@ -377,6 +377,7 @@ export default function FloorPage() {
 /** Sitedeki karaoke rezervasyonu (yan listede): saat aralığı, ad, kişi, ödeme durumu, not */
 function SiteKaraokeRow({ booking: b, past }: { booking: SiteKaraokeBookingDTO; past: boolean }) {
   const t = useT();
+  const dil = useDilDegeri();
   const pay = bookingPayment(b, dil);
   return (
     <div className={cn('rounded-lg px-1 py-1.5 text-sm', past && 'opacity-60')}>

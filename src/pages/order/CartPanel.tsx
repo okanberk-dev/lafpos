@@ -241,7 +241,7 @@ export function CartPanel({
                       {i.note && <span className="mt-0.5 block text-xs text-ink-2">{tt('sepet.not', { not: i.note })}</span>}
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium">
                         {i.voided ? (
-                          <span className="text-[var(--admin-danger-ink)]">{tt('sepet.iptalNeden', { neden: i.voidReason })}</span>
+                          <span className="text-[var(--admin-danger-ink)]">{tt('sepet.iptalNeden', { neden: i.voidReason ?? '' })}</span>
                         ) : (
                           <>
                             {/* Durum grubun başlığında; Barda'da bekliyor mu hazırlanıyor mu ayrıca yazar */}

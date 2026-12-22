@@ -10,7 +10,7 @@ import { type Actor, type AuthUser, need, needDirect, seesCashNumbers, toAuthUse
 import { Effects } from '../lib/effects';
 import { zSummaryFor } from '../lib/kor-kasa';
 import { kasaProfili } from '../lib/profil';
-import { bad, conflict, HttpError, notFound } from '../lib/http';
+import { bad, conflict, HttpError, ileti, notFound } from '../lib/http';
 import { getSettings, getSyncState, okcAutoOn, setSyncState, trainingMode, updateSettings } from '../lib/settings';
 import { bekleyenSatisaYazilmaz } from '../services/bekleyen-satis';
 import { orderItems, orderPayments } from '../services/dto';
@@ -204,12 +204,12 @@ function publish(orderId: string, kind: string, message?: string, byUserId?: str
 function mealMethodOf(opts: { odeme?: 'nakit' | 'kart' | 'yemek'; methodId?: string }) {
   if (opts.odeme !== 'yemek') return null;
   const hint = 'Ekranı yenileyip yemek kartını yeniden seçin';
-  if (!opts.methodId) throw bad(`Yemek kartı gönderiminde hangi yemek kartı olduğu belirtilmemiş. ${hint}`, 'okc_meal_method');
+  if (!opts.methodId) throw bad(ileti('hata.yazarkasa.kartBelirsiz', { ipucu: { anahtar: 'hata.yazarkasa.kartIpucu' } }), 'okc_meal_method');
   const m = db.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, opts.methodId)).get();
-  if (!m) throw bad(`Seçilen yemek kartı ödeme türü bulunamadı. ${hint}`, 'okc_meal_method');
-  if (m.kind !== 'yemek') throw bad(`${m.name} yemek kartı türü değil. ${hint}`, 'okc_meal_method');
+  if (!m) throw bad(ileti('hata.yazarkasa.kartYok', { ipucu: { anahtar: 'hata.yazarkasa.kartIpucu' } }), 'okc_meal_method');
+  if (m.kind !== 'yemek') throw bad(ileti('hata.yazarkasa.kartDegil', { ad: m.name, ipucu: { anahtar: 'hata.yazarkasa.kartIpucu' } }), 'okc_meal_method');
   // Kapatılmış tür ödeme ucunda da reddedilir (services/orders.ts): eskimiş ekran kapatılan kartla gönderemesin
-  if (!m.active) throw bad(`${m.name} ödeme türü kapatılmış. ${hint}`, 'okc_meal_method');
+  if (!m.active) throw bad(ileti('hata.yazarkasa.kartKapali', { ad: m.name, ipucu: { anahtar: 'hata.yazarkasa.kartIpucu' } }), 'okc_meal_method');
   return m;
 }
 
@@ -230,31 +230,31 @@ export async function sendOrderToDevice(
   // Yemek kartı isteği hangi kart olduğunu söylemeli (durum denetimlerinden önce: eksik istek 409'a değil 400'e düşer)
   const mealMethod = mealMethodOf(opts);
   const s = getSettings();
-  if (s.okcProvider === 'kapali') throw conflict('Yazarkasa POS bağlantısı kapalı (Yönetim › Yazarkasa POS)', 'okc_off');
+  if (s.okcProvider === 'kapali') throw conflict(ileti('hata.yazarkasa.kapali'), 'okc_off');
   const provider: FiscalProvider | null = providerFor(s.okcProvider);
-  if (!provider) throw conflict('Bu yazarkasa sağlayıcısı bu sürümde yok (Yönetim › Yazarkasa POS)', 'okc_off');
+  if (!provider) throw conflict(ileti('hata.yazarkasa.saglayiciYok'), 'okc_off');
   // Token kablolu cihaz bağlı değil: kasiyere "POS cihazını kapatıp açın, sonra Yeniden dene" (eksik bilgi ve kurulum
   // iletileri olduğu gibi; shared/pos-yonlendirme.ts)
-  if (!provider.configured()) throw conflict(posYonlendirmesi(provider.notConfigured), 'okc_not_configured');
+  if (!provider.configured()) throw conflict(ileti('hata.metin', { neden: posYonlendirmesi(provider.notConfigured) }), 'okc_not_configured');
   if (s.okcMode === 'liste' ? !provider.capabilities.list : !provider.capabilities.instant) {
-    throw conflict(`${provider.label} ${s.okcMode === 'liste' ? 'masada ödeme' : 'kasada ödeme'} modunu desteklemiyor (Yönetim › Yazarkasa POS)`, 'okc_mode');
+    throw conflict(ileti(s.okcMode === 'liste' ? 'hata.yazarkasa.modMasada' : 'hata.yazarkasa.modKasada', { cihaz: provider.label }), 'okc_mode');
   }
 
   const order = loadOrder(db, orderId);
-  if (order.status !== 'acik') throw conflict('Adisyon kapalı');
-  if (order.extPaid) throw conflict('Bu sipariş sitede ödendi');
+  if (order.status !== 'acik') throw conflict(ileti('hata.adisyon.kapali'));
+  if (order.extPaid) throw conflict(ileti('hata.adisyon.sitedeOdendi'));
   // Mağazada bekleyen satış cihaza gitmez (409 `bekleyen_satis`): cihazda ödenip kapanır, bekletme satırı kalırdı. Kilit
   // sepet yazılmadan önce; cihazdan gelen sonuç (`applyResult`) reddedilmez, çekilmiş para kayıtsız kalmasın
   bekleyenSatisaYazilmaz(db, orderId);
   // Oda sayacı çalışırken hesap kapanmaz: cihazda ödenen adisyona sonradan oda ücreti yazılırdı
   assertNoActiveRoom(db, orderId);
-  if (!getOpenDay(db)) throw new HttpError(409, 'Gün açılmamış', 'day_closed');
+  if (!getOpenDay(db)) throw new HttpError(409, ileti('hata.gun.acilmamis'), 'day_closed');
   const pending = db
     .select()
     .from(schema.fiscalReceipts)
     .where(and(eq(schema.fiscalReceipts.orderId, orderId), inArray(schema.fiscalReceipts.status, [...PENDING])))
     .get();
-  if (pending) throw conflict('Bu adisyonun cihazda bekleyen sepeti var; önce onu tamamlayın ya da iptal edin', 'okc_pending');
+  if (pending) throw conflict(ileti('hata.yazarkasa.sepetVar'), 'okc_pending');
   // Cihazda fişi kesilmiş ama AsilPOS'a tam işlenmemiş kalemler yeniden gitmez (ikinci fişe girerdi); adisyonun
   // fişe girmemiş kalemleri kalem seçilerek gidebilir (inceleme, 27 Eki 2026)
   const held = fiscalHeldQty(db, orderId);
@@ -269,8 +269,8 @@ export async function sendOrderToDevice(
     if (blocked) {
       throw conflict(
         selection?.length
-          ? "Seçilen kalem cihazda kesilmiş ama AsilPOS'a tam işlenmemiş bir fişte; yeniden gönderilmez. Kalanı kasadan alın ya da fişi cihazdan iptal edin"
-          : 'Bu adisyonun cihazda kesilmiş ama AsilPOS\'a tam işlenmemiş fişi var; o fişin kalemleri yeniden gönderilmez. Kalanı kasadan alın, diğer kalemleri "Kalem seç" ile gönderin ya da fişi cihazdan iptal edin',
+          ? ileti('hata.yazarkasa.kalemIslenmemis')
+          : ileti('hata.yazarkasa.adisyonIslenmemis'),
         'okc_unresolved',
       );
     }
@@ -278,20 +278,20 @@ export async function sendOrderToDevice(
   // Hesap kişilere bölünmüşken kalem seçerek göndermek payları düşürmez (masa eksik öder): paylar Paylaş'tan
   const paidNow = orderPayments(db, orderId).reduce((a, p) => a + (p.refundedAt ? 0 : p.amount), 0);
   if (selection?.length && splitActive(db, order, order.total - paidNow)) {
-    throw conflict('Hesap kişilere bölünmüş: payları "Paylaş"tan alın ya da paylaşımı kaldırın', 'split_active');
+    throw conflict(ileti('hata.bolme.acik'), 'split_active');
   }
   // Cihazdan gelen ödemeler fişleriyle bilinir (bölünmüş ödemenin ikincisi ya da servis fişi kalem taşımaz)
   const deviceIds = new Set(completedReceipts(orderId).flatMap((r) => r.paymentIds));
   const amountPayments = orderPayments(db, orderId).filter((p) => !p.refundedAt && !p.items?.length && !deviceIds.has(p.id));
   if (amountPayments.length && !selection?.length) {
-    throw conflict('Adisyonda tutar olarak alınmış ödeme var. Kalanı AsilPOS\'ta alın ya da "Kalem seç" ile cihaza gönderin', 'okc_partial');
+    throw conflict(ileti('hata.yazarkasa.tutarAlinmis'), 'okc_partial');
   }
 
   // Cihaz dışında alınan yemek kartı (tahsilat yolu `harici`): yazarkasada kart işlemi başlatılmaz. Cihaz fişi işlem
   // başlatmadan kesebiliyorsa (Token kablolu: yemek kartı şirketinin operatör no'su, uygulaması cihazda yokken) gider;
   // kesemiyorsa sepet yazılmadan reddedilir, ödeme AsilPOS'a yazılır (docs/04-YAZARKASA.md §10)
   const external = mealMethod && tahsilatYolu(mealMethod) === 'harici' ? externalMealPlanFor(mealMethod) : null;
-  if (external && !external.send) throw conflict(external.reason, 'okc_meal_external');
+  if (external && !external.send) throw conflict(ileti('hata.metin', { neden: external.reason }), 'okc_meal_external');
 
   const items = orderItems(db, orderId);
   // Token: sepetin oranlarından cihazda eşlenmemiş (ya da cihazın bildirdiği kısımla çelişen) varsa önce cihazdan
@@ -305,7 +305,7 @@ export async function sendOrderToDevice(
     const wanted = basketRates(going, !selection?.length && (order.totals?.service ?? 0) > 0 ? SERVICE_KDV_RATE : null);
     if (unmappedRates(wanted, s.okcSectionMap, knownSections(s)?.sections ?? null).length) {
       const heal = await healSectionMap(wanted, actor.user.id);
-      if (heal.missing.length) throw bad(heal.message!, 'okc_kisim');
+      if (heal.missing.length) throw bad(heal.message!, 'okc_kisim').sozlu('hata.yazarkasa.kisimYok', { oran: heal.missing[0]! });
       return sendOrderToDevice(actor, orderId, selection, opts, true);
     }
   }
@@ -364,12 +364,12 @@ export async function sendOrderToDevice(
   } catch (e) {
     if (e instanceof KisimEksikError) {
       const token = s.okcProvider === 'tokenkablo' || s.okcProvider === 'tokenx';
-      throw bad(kisimYokMesaji(e.rate, token ? (knownSections(s)?.sections ?? null) : null, { device: token ? 'token' : 'egitim' }), 'okc_kisim');
+      throw bad(kisimYokMesaji(e.rate, token ? (knownSections(s)?.sections ?? null) : null, { device: token ? 'token' : 'egitim' }), 'okc_kisim').sozlu(token ? 'hata.yazarkasa.kisimYok' : 'hata.yazarkasa.kisimEgitim', { oran: e.rate });
     }
-    throw bad(e instanceof Error ? e.message : String(e), 'okc_basket');
+    throw bad(ileti('hata.metin', { neden: e instanceof Error ? e.message : String(e) }), 'okc_basket');
   }
   const remaining = order.total - order.paid;
-  if (built.amount > remaining) throw conflict(`Sepet tutarı (${tl(built.amount)}) kalan tutarı (${tl(remaining)}) aşıyor`, 'okc_amount');
+  if (built.amount > remaining) throw conflict(ileti('hata.yazarkasa.sepetAsiyor', { sepet: tl(built.amount), kalan: tl(remaining) }), 'okc_amount');
 
   const now = Date.now();
   db.insert(schema.fiscalReceipts)
@@ -413,7 +413,7 @@ export async function sendOrderToDevice(
           // Yeniden dene" (shared/pos-yonlendirme.ts). Öbür retler (sepeti almadı, KDV kısmı) olduğu gibi
           const shown = posYonlendirmesi(message);
           publish(orderId, 'okc.error', shown, actor.user.id);
-          throw new HttpError(502, `Yazarkasaya gönderilemedi: ${shown}`, e instanceof TokenxError ? `tokenx_${e.code ?? 'hata'}` : e instanceof PavoError ? 'pavo_send' : e instanceof KabloError ? 'tokenkablo_send' : 'okc_send');
+          throw new HttpError(502, ileti('hata.yazarkasa.gonderilemedi', { neden: shown }), e instanceof TokenxError ? `tokenx_${e.code ?? 'hata'}` : e instanceof PavoError ? 'pavo_send' : e instanceof KabloError ? 'tokenkablo_send' : 'okc_send');
         }
         unknown = message;
       }
@@ -434,7 +434,7 @@ export async function sendOrderToDevice(
     publish(orderId, 'okc.error', posYonlendirmesi('Yazarkasadan yanıt alınamadı; sepetin durumu sorgulanıyor', unknown), actor.user.id);
     throw new HttpError(
       502,
-      `Yazarkasadan yanıt alınamadı; sepet cihaza ulaşmış olabilir. Durumu sorgulanıyor: cihazda ödendiyse adisyon kendiliğinden kapanır, cihazda yoksa sepeti iptal edin (${unknown})`,
+      ileti('hata.yazarkasa.yanitYok', { neden: unknown }),
       'okc_unknown',
     );
   }
@@ -453,8 +453,8 @@ export async function cancelDeviceBasket(actor: Actor, receiptId: string, force 
   // Cihazda fişi kesilmiş (eksik ödenmiş ya da AsilPOS'a işlenememiş) sepet silinmiş sayılmaz: fiş iptali ödemesini
   // geri alamaz, kalemleri ikinci fişe girerdi (inceleme, 27 Eki 2026). Yetkili onayı istenmeden reddedilir
   if (hasDocument(r)) throw unresolvedReceipt();
-  if (!PENDING.includes(r.status as (typeof PENDING)[number]) && r.status !== 'hata') throw conflict('Bu sepet artık iptal edilemez');
-  const approverId = force ? need(actor, 'odeme.iade', 'Cihaza ulaşılamadan sepeti iptal saymak yetkili onayı gerektirir') : null;
+  if (!PENDING.includes(r.status as (typeof PENDING)[number]) && r.status !== 'hata') throw conflict(ileti('hata.yazarkasa.iptalEdilemez'));
+  const approverId = force ? need(actor, 'odeme.iade', ileti('hata.yazarkasa.iptalSayOnay')) : null;
   let unreachable: string | null = null;
   const provider = providerFor(r.provider);
   if (r.provider !== 'simulator' && r.status !== 'hata') {
@@ -463,14 +463,14 @@ export async function cancelDeviceBasket(actor: Actor, receiptId: string, force 
       await provider.cancel(pendingOf(r));
     } catch (e) {
       // Pavo'da gün sonu sürüyor: cihaz meşgul ama ulaşılabilir, sepet "ulaşılamadı" diye iptal sayılmaz
-      if (e instanceof PavoError && e.code === 'EOD_BUSY') throw conflict(e.message, 'okc_busy');
+      if (e instanceof PavoError && e.code === 'EOD_BUSY') throw conflict(ileti('hata.metin', { neden: e.message }), 'okc_busy');
       // Sepet bu arada ödendiyse ya da cihazda yoksa sonucu işlemek için durumu sorgula
       await refreshReceipt(r.id).catch(() => undefined);
       const message = e instanceof Error ? e.message : String(e);
       const now = loadReceipt(r.id);
       settledMeanwhile(now);
       if (!PENDING.includes(now.status as (typeof PENDING)[number])) return receiptDTO(now);
-      if (!force) throw new HttpError(502, `Cihazdaki sepet silinemedi: ${message}`, 'okc_delete');
+      if (!force) throw new HttpError(502, ileti('hata.yazarkasa.silinemedi', { neden: message }), 'okc_delete');
       unreachable = message;
     }
   }
@@ -798,14 +798,14 @@ function hasDocument(r: ReceiptRow): boolean {
 
 function unresolvedReceipt(meanwhile = false) {
   return conflict(
-    `${meanwhile ? 'Sepet bu arada cihazda fişe dönüştü' : 'Bu sepetin fişi cihazda kesildi'} ama AsilPOS'a tam işlenmedi; sepet silinemez. Kalanı kasadan alın ya da fişi cihazdan iptal edin`,
+    ileti(meanwhile ? 'hata.yazarkasa.buAradaFis' : 'hata.yazarkasa.fisKesildi'),
     'okc_unresolved',
   );
 }
 
 /** Sepet iptali sürerken sonuç geldiyse (ödendi ya da belgeli hata) iptal başarılı sayılmaz */
 function settledMeanwhile(now: ReceiptRow) {
-  if (now.status === 'tamamlandi') throw conflict('Sepet bu arada cihazda ödendi; adisyona işlendi', 'okc_paid');
+  if (now.status === 'tamamlandi') throw conflict(ileti('hata.yazarkasa.buAradaOdendi'), 'okc_paid');
   if (hasDocument(now)) throw unresolvedReceipt(true);
 }
 
@@ -1020,10 +1020,10 @@ export function simulatorRecent() {
 export function simulatorComplete(actor: Actor, receiptId: string, payments: { type: number; amount: number; operatorId?: number }[]) {
   needDirect(actor, 'odeme.al');
   const r = loadReceipt(receiptId);
-  if (r.provider !== 'simulator') throw bad('Bu sepet simülatöre ait değil');
-  if (!PENDING.includes(r.status as (typeof PENDING)[number])) throw conflict('Sepet artık beklemiyor');
+  if (r.provider !== 'simulator') throw bad(ileti('hata.yazarkasa.simulatorDegil'));
+  if (!PENDING.includes(r.status as (typeof PENDING)[number])) throw conflict(ileti('hata.yazarkasa.artikBeklemiyor'));
   const total = payments.reduce((a, p) => a + p.amount, 0);
-  if (total !== r.amount) throw bad(`Ödemelerin toplamı (${tl(total)}) sepet tutarına (${tl(r.amount)}) eşit olmalı`, 'okc_amount');
+  if (total !== r.amount) throw bad(ileti('hata.yazarkasa.toplamEsit', { odenen: tl(total), sepet: tl(r.amount) }), 'okc_amount');
   const day = getOpenDay(db);
   const counter = (getSyncState<number>('okc.sim.receiptNo') ?? 0) + 1;
   setSyncState('okc.sim.receiptNo', counter);
@@ -1034,12 +1034,12 @@ export function simulatorComplete(actor: Actor, receiptId: string, payments: { t
 export function simulatorCancel(actor: Actor, receiptId: string, voidReceipt = false) {
   needDirect(actor, 'odeme.al');
   const r = loadReceipt(receiptId);
-  if (r.provider !== 'simulator') throw bad('Bu sepet simülatöre ait değil');
+  if (r.provider !== 'simulator') throw bad(ileti('hata.yazarkasa.simulatorDegil'));
   let approverId: string | null = null;
   if (voidReceipt) {
     // Fiş iptali ödeme iptalidir: AsilPOS'taki ödeme iptaliyle aynı yetki ve aynı gün kuralı
-    approverId = need(actor, 'odeme.iade', 'Fiş iptali yetkili onayı gerektirir');
-    if (!getOpenDay(db) || closedDayOf(r)) throw conflict('Kapanmış bir güne ait fiş iptal edilemez', 'day_closed');
+    approverId = need(actor, 'odeme.iade', ileti('hata.yazarkasa.fisIptalOnay'));
+    if (!getOpenDay(db) || closedDayOf(r)) throw conflict(ileti('hata.yazarkasa.fisIptalGun'), 'day_closed');
   }
   applySale(r.id, { basketID: r.id, status: voidReceipt ? 99 : -1, message: 'CANCELLED' }, 'simulator', { userId: actor.user.id, approverId });
   return receiptDTO(loadReceipt(r.id));
@@ -1053,8 +1053,8 @@ export function simulatorLock(actor: Actor, receiptId: string, locked: boolean) 
 /** Seçili cihaz bağlantısını dener (Token'da terminal, kısımlar ve önerilen KDV → kısım eşlemesi) */
 export async function testProvider() {
   const provider = providerFor(getSettings().okcProvider);
-  if (!provider?.test) throw conflict('Bu sağlayıcı için bağlantı denemesi yok', 'okc_no_test');
-  if (!provider.configured()) throw conflict(provider.notConfigured, 'okc_not_configured');
+  if (!provider?.test) throw conflict(ileti('hata.yazarkasa.denemeYok'), 'okc_no_test');
+  if (!provider.configured()) throw conflict(ileti('hata.metin', { neden: provider.notConfigured }), 'okc_not_configured');
   const out = await provider.test().catch(deviceError);
   // Token bulut: okunan kısımlar saklanır (yönetimin kısım listesi ve satıştaki onarım bunları bilir)
   const sections = (out as { sections?: unknown } | null)?.sections;
@@ -1073,8 +1073,8 @@ export function rememberPavoMediators(list: { id: number | null; name: string | 
 
 /** Pavo eşleştirmesi: cihazda onay ekranı açılır, kasiyer onaylayınca AsilPOS cihaza satış gönderebilir */
 export async function pairDevice(actor: Actor) {
-  if (getSettings().okcProvider !== 'pavo') throw conflict('Eşleştirme yalnız Pavo bağlantısında', 'okc_no_pair');
-  if (!pavoProvider.configured()) throw conflict(pavoProvider.notConfigured, 'okc_not_configured');
+  if (getSettings().okcProvider !== 'pavo') throw conflict(ileti('hata.yazarkasa.eslesmeYok'), 'okc_no_pair');
+  if (!pavoProvider.configured()) throw conflict(ileti('hata.metin', { neden: pavoProvider.notConfigured }), 'okc_not_configured');
   const out = await pairPavo().catch(deviceError);
   const fx = new Effects();
   tx((t) => {
@@ -1094,11 +1094,11 @@ export async function pairDevice(actor: Actor) {
  */
 export function setPavoDevice(actor: Actor, input: { address: string; serial: string }) {
   const url = pavoAddress(input.address);
-  if (!url) throw bad('Cihaz adresi anlaşılamadı; örnek: 192.168.1.50 ya da 192.168.1.50:4567', 'pavo_address');
+  if (!url) throw bad(ileti('hata.yazarkasa.adres'), 'pavo_address');
   const serial = pavoSerial(input.serial);
-  if (!serial) throw bad('Seri numarası anlaşılamadı; cihazda Terminal Ayarları › Seri Numarası (PAV ile başlar)', 'pavo_serial');
+  if (!serial) throw bad(ileti('hata.yazarkasa.seri'), 'pavo_serial');
   const c = pavo();
-  if (c?.busyWith) throw conflict(busyMessage(c, 'bitince değiştirin') ?? 'Cihaz meşgul', 'okc_busy');
+  if (c?.busyWith) throw conflict(ileti('hata.metin', { neden: busyMessage(c, 'bitince değiştirin') ?? 'Cihaz meşgul' }), 'okc_busy');
   const before = pavoProvider.status() as { url: string | null; serial: string | null };
   const changed = before.url !== url || before.serial !== serial;
   if (changed) {
@@ -1108,7 +1108,7 @@ export function setPavoDevice(actor: Actor, input: { address: string; serial: st
       .where(and(eq(schema.fiscalReceipts.provider, 'pavo'), inArray(schema.fiscalReceipts.status, [...PENDING])))
       .limit(1)
       .all();
-    if (waiting.length) throw conflict('Cihazda sonucu beklenen bir hesap var; o sonuçlanınca (ya da adisyonda iptal edilince) değiştirin', 'okc_pending');
+    if (waiting.length) throw conflict(ileti('hata.yazarkasa.sonucBekleniyor'), 'okc_pending');
   }
   const fx = new Effects();
   tx((t) => {
@@ -1479,15 +1479,15 @@ function eodDayId(): string | null {
  */
 export async function runDeviceEod(actor: Actor, opts: { print?: boolean; force?: boolean } = {}) {
   const blocked = eodBlocker(false);
-  if (blocked) throw conflict(blocked.message, blocked.code);
+  if (blocked) throw conflict(ileti('hata.metin', { neden: blocked.message }), blocked.code);
   const last = getSyncState<PavoEodRecord>(EOD_LAST);
   if (unresolved(last) && !opts.force) {
-    throw conflict('Önceki gün sonunun sonucu belirsiz; önce "Doğrula" ile cihazdan kontrol edin', 'okc_eod_unknown');
+    throw conflict(ileti('hata.yazarkasa.gunSonuBelirsiz'), 'okc_eod_unknown');
   }
   const rec = (await deviceEndOfDay(eodDayId(), actor.user.id, { manual: true, print: opts.print }))!;
-  if (rec.status === 'skipped') throw conflict(rec.message ?? 'Gün sonu alınmadı', rec.errorCode ?? 'okc_busy');
-  if (rec.status === 'failed') throw new HttpError(502, `Cihazda gün sonu alınamadı: ${rec.message}`, 'pavo_eod');
-  if (rec.status === 'unknown') throw new HttpError(502, `Cihazdan yanıt alınamadı; gün sonu alınmış olabilir. "Doğrula" ile kontrol edin (${rec.message})`, 'pavo_eod_unknown');
+  if (rec.status === 'skipped') throw conflict(ileti('hata.metin', { neden: rec.message ?? 'Gün sonu alınmadı' }), rec.errorCode ?? 'okc_busy');
+  if (rec.status === 'failed') throw new HttpError(502, ileti('hata.yazarkasa.gunSonuOlmadi', { neden: rec.message }), 'pavo_eod');
+  if (rec.status === 'unknown') throw new HttpError(502, ileti('hata.yazarkasa.gunSonuYanitYok', { neden: rec.message }), 'pavo_eod_unknown');
   return eodFor(actor.user, rec);
 }
 
@@ -1499,22 +1499,22 @@ export async function runDeviceEod(actor: Actor, opts: { print?: boolean; force?
  */
 export async function verifyDeviceEod(actor: Actor) {
   const s = getSettings();
-  if (s.okcProvider !== 'pavo') throw conflict('Cihazda gün sonu yalnız Pavo bağlantısında', 'okc_no_eod');
-  if (!pavoProvider.configured()) throw conflict(pavoProvider.notConfigured, 'okc_not_configured');
-  if ((getSyncState<number>('pavo.sequence') ?? 0) <= 0) throw conflict('Cihaz eşleştirilmemiş; Yönetim › Yazarkasa POS › Eşleştir', 'okc_not_paired');
+  if (s.okcProvider !== 'pavo') throw conflict(ileti('hata.yazarkasa.gunSonuPavo'), 'okc_no_eod');
+  if (!pavoProvider.configured()) throw conflict(ileti('hata.metin', { neden: pavoProvider.notConfigured }), 'okc_not_configured');
+  if ((getSyncState<number>('pavo.sequence') ?? 0) <= 0) throw conflict(ileti('hata.yazarkasa.eslesmemis'), 'okc_not_paired');
   const c = pavo()!;
   const busy = busyMessage(c, 'bitince doğrulayın');
-  if (busy) throw conflict(busy, 'okc_busy');
+  if (busy) throw conflict(ileti('hata.metin', { neden: busy }), 'okc_busy');
   const res = await c.eodCopy(undefined, pavoTiming.eodCopyMs).catch((e: unknown) => {
     // Cihaz yanıt verdi ama kopyayı vermedi (uç yok, gövde boş): doğrulanamaz; kasiyer cihazın menüsünden bakar
     if (eodCopyUnavailable(e)) {
-      throw new HttpError(502, `Cihaz son gün sonunun kopyasını vermiyor (${e.message}); buradan doğrulanamaz. Gün sonunun alınıp alınmadığına cihazın kendi menüsünden bakın`, 'pavo_eod_nocopy');
+      throw new HttpError(502, ileti('hata.yazarkasa.kopyaYok', { neden: e.message }), 'pavo_eod_nocopy');
     }
     return deviceError(e);
   });
   const last = getSyncState<PavoEodRecord>(EOD_LAST);
   const user = actor.user;
-  if (res.HasError && pairingLost(res.ErrorCode)) throw new HttpError(502, PAIRING_LOST_MESSAGE, 'pavo_pairing');
+  if (res.HasError && pairingLost(res.ErrorCode)) throw new HttpError(502, ileti('hata.metin', { neden: PAIRING_LOST_MESSAGE }), 'pavo_pairing');
   if (res.HasError) {
     // 5075: cihazda kayıtlı gün sonu yok. Belirsiz deneme de alınmamış demektir: yeniden denenebilir
     if (String(res.ErrorCode ?? '') === '5075') {
@@ -1528,10 +1528,10 @@ export async function verifyDeviceEod(actor: Actor) {
       }
       return { changed: false, record: last ? eodFor(user, last) : null, device: null, message: 'Cihazda kayıtlı gün sonu yok' };
     }
-    throw new HttpError(502, `Cihaz son gün sonunu vermedi: ${describePavo(res)}`, 'pavo_device');
+    throw new HttpError(502, ileti('hata.yazarkasa.sonGunSonu', { neden: describePavo(res) }), 'pavo_device');
   }
   const device = eodSummary((res.Data as { eodData?: unknown } | null | undefined)?.eodData);
-  if (!device?.batchNo) throw new HttpError(502, 'Cihaz son gün sonunun özetini vermedi', 'pavo_device');
+  if (!device?.batchNo) throw new HttpError(502, ileti('hata.yazarkasa.gunSonuOzeti'), 'pavo_device');
   const seen = `batch ${device.batchNo}${device.deviceDateTime ? `, ${device.deviceDateTime}` : ''}`;
   if (last && last.status !== 'ok' && eodAfter(device, last)) {
     const rec: PavoEodRecord = {
@@ -1566,7 +1566,7 @@ export async function verifyDeviceEod(actor: Actor) {
 
 /** Cihazın hatası arayüze okunur mesajla döner (beklenmeyen 500 değil) */
 function deviceError(e: unknown): never {
-  if (e instanceof PavoError) throw new HttpError(502, e.message, e.code === 'CERT_CHANGED' ? 'pavo_cert' : 'pavo_device');
+  if (e instanceof PavoError) throw new HttpError(502, ileti('hata.metin', { neden: e.message }), e.code === 'CERT_CHANGED' ? 'pavo_cert' : 'pavo_device');
   throw e;
 }
 
@@ -1648,10 +1648,10 @@ const EOD_REPRINT_MAX_AGE_MS = 7 * 86400_000;
  * Ayardan bağımsız (elle istenen kâğıt), batch'i yeniden "basılmadı" yapmaz. Z, takeEodSlip'teki kuralla (kör kasada yok)
  */
 export function reprintEodSlip(user: AuthUser, now = Date.now()): PavoEodSlip {
-  if (getSettings().okcProvider !== 'pavo') throw conflict('Gün sonu kâğıdı yalnız Pavo bağlantısında', 'okc_no_eod');
+  if (getSettings().okcProvider !== 'pavo') throw conflict(ileti('hata.yazarkasa.kagitPavo'), 'okc_no_eod');
   const rec = getSyncState<PavoEodRecord>(EOD_LAST);
-  if (!rec || rec.status !== 'ok' || !rec.batchNo) throw conflict('Basılacak başarılı bir banka gün sonu yok', 'okc_no_slip');
-  if (now - rec.at > EOD_REPRINT_MAX_AGE_MS) throw conflict('Son banka gün sonu bir haftadan eski; kâğıdın kopyasını cihazın gün sonu menüsünden basın', 'okc_no_slip');
+  if (!rec || rec.status !== 'ok' || !rec.batchNo) throw conflict(ileti('hata.yazarkasa.kagitYok'), 'okc_no_slip');
+  if (now - rec.at > EOD_REPRINT_MAX_AGE_MS) throw conflict(ileti('hata.yazarkasa.kagitEski'), 'okc_no_slip');
   return slipOf(user, rec);
 }
 
