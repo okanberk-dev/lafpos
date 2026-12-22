@@ -141,6 +141,26 @@ describe('öncelik: kişi, cihaz, şube, Türkçe', () => {
   });
 });
 
+describe('birinin dili değişince açık ekranlar kişisini yeniden okur', () => {
+  // Olay (`users`) bütün açık ekranlara gider, her biri /auth/me'yi yeniden okur (src/App.tsx)
+  it('okuma yarıda kalırsa oturum açık kalır; oturum gerçekten bittiyse kapanır', async () => {
+    await useAuth.getState().login('1111');
+    const sunucu = globalThis.fetch;
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await useAuth.getState().init();
+    expect([useAuth.getState().me?.id, depo.get('asilpos.token'), ekran()]).toEqual(['A', 'j-1111', 'en']);
+    vi.stubGlobal('fetch', async () => yanit({ error: 'Beklenmeyen bir hata oluştu', code: 'internal' }, 500));
+    await useAuth.getState().init();
+    expect([useAuth.getState().me?.id, depo.get('asilpos.token')]).toEqual(['A', 'j-1111']);
+    vi.stubGlobal('fetch', sunucu);
+    oturum = null;
+    await useAuth.getState().init();
+    expect([useAuth.getState().me, depo.has('asilpos.token'), ekran()]).toEqual([null, false, 'tr']);
+  });
+});
+
 describe('ortak tablet: giriş, kilit, sonraki kişi', () => {
   it('her kişi kendi dilini görür; kilitlenince giriş ekranı cihazın dilinde, önceki kişinin dili kalmaz', async () => {
     const { login, clear, logout } = useAuth.getState();

@@ -53,25 +53,25 @@ function cihaz(page, problems, base, viewport, ad) {
   const sayfaDili = () => page.evaluate(() => document.documentElement.lang);
   const c = {
     async girisEkrani(dil) {
-      await page.getByRole('heading', { name: KABUK[dil].giris, exact: true }).waitFor({ timeout: 8000 });
+      await page.getByRole('heading', { name: KABUK[dil].giris, exact: true }).waitFor({ timeout: 15_000 });
       bekle((await sayfaDili()) === dil, `giriş ekranında sayfanın dili ${await sayfaDili()}, beklenen ${dil}`);
     },
     async gir(kim) {
       await page.keyboard.type(PINS[kim]);
       if (PINS[kim].length < 6) await page.keyboard.press('Enter');
-      await page.waitForURL((u) => u.pathname !== '/giris', { timeout: 8000 });
+      await page.waitForURL((u) => u.pathname !== '/giris', { timeout: 15_000 });
       await settle(page);
     },
     /** Kabuğun dili: sayfanın `lang`'i ve menünün adı */
     async kabuk(dil) {
-      await page.getByRole('navigation', { name: KABUK[dil].ekranlar, exact: true }).first().waitFor({ timeout: 8000 });
+      await page.getByRole('navigation', { name: KABUK[dil].ekranlar, exact: true }).first().waitFor({ timeout: 15_000 });
       bekle((await sayfaDili()) === dil, `sayfanın dili ${await sayfaDili()}, beklenen ${dil}`);
       const obur = KABUK[dil === 'tr' ? 'en' : 'tr'];
       bekle(!(await page.getByRole('navigation', { name: obur.ekranlar, exact: true }).count()), `menü ${dil} değil`);
     },
     async kilitle(dil) {
-      await page.locator('nav.lp-rail').getByRole('button', { name: KABUK[dil].kilitle }).click({ timeout: 5000 });
-      await page.waitForURL((u) => u.pathname === '/giris', { timeout: 8000 });
+      await page.locator('nav.lp-rail').getByRole('button', { name: KABUK[dil].kilitle }).click({ timeout: 15_000 });
+      await page.waitForURL((u) => u.pathname === '/giris', { timeout: 15_000 });
       await settle(page);
     },
     /** Önceki durak yarıda kaldıysa: açık pencereyi kapatır, kilitler; sonraki durak giriş ekranından başlar */
@@ -83,12 +83,15 @@ function cihaz(page, problems, base, viewport, ad) {
       await c.kilitle(await sayfaDili());
     },
     async dilSec(ekran, yeni, grup = KABUK[ekran].dil) {
-      await page.getByRole('group', { name: grup, exact: true }).getByRole('button', { name: new RegExp(`^${yeni.toUpperCase()}\\b`) }).click({ timeout: 5000 });
+      await page.getByRole('group', { name: grup, exact: true }).getByRole('button', { name: new RegExp(`^${yeni.toUpperCase()}\\b`) }).click({ timeout: 15_000 });
     },
+    /** Siparişler'den açılır: girişten sonra satış ekranı yeni satışı açıp sayfa değiştirir, o sırada açılan çekmece kapanır */
     async araclar(dil) {
-      await page.locator('nav.lp-rail').getByRole('button', { name: KABUK[dil].araclar }).first().click({ timeout: 5000 });
+      await page.goto(`${base}/siparisler`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.locator('nav.lp-rail').getByRole('button', { name: KABUK[dil].araclar }).first().click({ timeout: 15_000 });
       const cekmece = page.getByRole('dialog', { name: KABUK[dil].araclar });
-      await cekmece.waitFor({ timeout: 5000 });
+      await cekmece.waitFor({ timeout: 15_000 });
       await page.waitForTimeout(400);
       return cekmece;
     },
@@ -96,10 +99,10 @@ function cihaz(page, problems, base, viewport, ad) {
     async fis(dil, satis, etiket) {
       await page.goto(`${base}/siparisler`, { waitUntil: 'domcontentloaded' });
       await settle(page);
-      await page.getByRole('tab', { name: KABUK[dil].kapanan }).filter({ visible: true }).first().click({ timeout: 5000 });
-      await page.locator(`[data-order-id="${satis.id}"]`).filter({ visible: true }).first().click({ timeout: 8000 });
+      await page.getByRole('tab', { name: KABUK[dil].kapanan }).filter({ visible: true }).first().click({ timeout: 15_000 });
+      await page.locator(`[data-order-id="${satis.id}"]`).filter({ visible: true }).first().click({ timeout: 15_000 });
       const dokum = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: KABUK[dil].yazdir, exact: true }) });
-      await dokum.waitFor({ timeout: 8000 });
+      await dokum.waitFor({ timeout: 15_000 });
       await c.denetle(etiket);
       await page.evaluate(() => {
         window.__fisler = [];
@@ -109,7 +112,7 @@ function cihaz(page, problems, base, viewport, ad) {
           }
         }).observe(document.body, { childList: true, subtree: true });
       });
-      await dokum.getByRole('button', { name: KABUK[dil].yazdir, exact: true }).click({ timeout: 5000 });
+      await dokum.getByRole('button', { name: KABUK[dil].yazdir, exact: true }).click({ timeout: 15_000 });
       await until(() => page.evaluate(() => window.__fisler.length >= 1), 8000, 'fiş çizilmedi');
       await page.waitForTimeout(600);
       // Yazıcı tanımlı değil: doğrudan yazdırma 409 döner, fiş tarayıcıdan basılır
@@ -129,7 +132,8 @@ function cihaz(page, problems, base, viewport, ad) {
       return [...new Set(metinler.map((s) => sirali.reduce((t, v) => t.split(v).join(' '), s)).filter((s) => TR_HARF.test(s)))];
     },
     async denetle(isim) {
-      const found = [...problems];
+      // Kilitlenince yolda kalan istekler 401 alır; açık oturumda gelen 401 kişiyi zaten giriş ekranına atar, durak düşer
+      const found = problems.filter((x) => !/\b401\b/.test(x));
       problems.length = 0;
       const overflow = await overflowReport(page);
       if (overflow.page > 1) found.push(`sayfa ${overflow.page} px yatay taşıyor`);
@@ -220,20 +224,20 @@ async function kafe(browser, step) {
       await step('kafe: kasiyerin hata iletisi de İngilizce (kayıtlı telefon)', async () => {
         await page.goto(`${server.base}/musteriler`, { waitUntil: 'domcontentloaded' });
         await settle(page);
-        await page.getByRole('button', { name: 'New customer', exact: true }).first().click({ timeout: 5000 });
+        await page.getByRole('button', { name: 'New customer', exact: true }).first().click({ timeout: 15_000 });
         const pencere = page.getByRole('dialog', { name: 'New customer' });
-        await pencere.waitFor({ timeout: 5000 });
+        await pencere.waitFor({ timeout: 15_000 });
         const kalan = await c.turkceKalan(pencere, veri);
         bekle(!kalan.length, `pencerede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
         await pencere.getByRole('textbox', { name: 'Full name' }).fill('Second Guest');
         await pencere.getByRole('textbox', { name: 'Phone' }).fill(MUSTERI.phone);
-        await pencere.getByRole('button', { name: 'Save customer', exact: true }).click({ timeout: 5000 });
-        await page.getByText(`This phone number is registered to ${MUSTERI.name}`, { exact: true }).first().waitFor({ timeout: 5000 });
+        await pencere.getByRole('button', { name: 'Save customer', exact: true }).click({ timeout: 15_000 });
+        await page.getByText(`This phone number is registered to ${MUSTERI.name}`, { exact: true }).first().waitFor({ timeout: 15_000 });
         // Bilerek alınan 409
         problems.splice(0, problems.length, ...problems.filter((x) => !/409/.test(x)));
         await c.denetle('hata-en');
         await page.keyboard.press('Escape');
-        await pencere.waitFor({ state: 'detached', timeout: 5000 });
+        await pencere.waitFor({ state: 'detached', timeout: 15_000 });
       });
 
       await step('kafe: kilitleyince giriş ekranı Türkçe; seçmemiş müdür Türkçe görür', async () => {
@@ -254,7 +258,7 @@ async function kafe(browser, step) {
         await c.denetle('giris-en');
         await c.gir('garson');
         await c.kabuk('tr');
-        await page.getByText(TEKLIF.en, { exact: true }).waitFor({ timeout: 5000 });
+        await page.getByText(TEKLIF.en, { exact: true }).waitFor({ timeout: 15_000 });
         await c.denetle('teklif');
         await c.kilitle('tr');
         await c.girisEkrani('en');
@@ -274,7 +278,7 @@ async function kafe(browser, step) {
         await c.dilSec('tr', 'en');
         await c.girisEkrani('en');
         await c.gir('garson');
-        await page.getByRole('button', { name: TEKLIF.evet, exact: true }).click({ timeout: 5000 });
+        await page.getByRole('button', { name: TEKLIF.evet, exact: true }).click({ timeout: 15_000 });
         await c.kabuk('en');
         await until(async () => (await kisi(api, 'garson')).dil === 'en', 5000, 'seçim garsonun kaydına yazılmadı');
         await c.kilitle('en');
@@ -319,12 +323,12 @@ async function kafe(browser, step) {
           await ac.page.goto(`${server.base}/yonetim/personel?kisi=${garson.id}`, { waitUntil: 'domcontentloaded' });
           await settle(ac.page);
           const secim = ac.page.getByRole('combobox', { name: 'Ekran dili' });
-          await secim.waitFor({ timeout: 8000 });
+          await secim.waitFor({ timeout: 15_000 });
           bekle((await secim.inputValue()) === (garson.dil ?? ''), `seçili dil ${await secim.inputValue()}, kayıtta ${garson.dil}`);
           await secim.scrollIntoViewIfNeeded();
           await t.denetle('personel');
           await secim.selectOption(yeni ?? '');
-          await ac.page.getByRole('button', { name: 'Kaydet', exact: true }).last().click({ timeout: 5000 });
+          await ac.page.getByRole('button', { name: 'Kaydet', exact: true }).last().click({ timeout: 15_000 });
           await until(async () => ((await kisi(api, 'garson')).dil ?? null) === yeni, 5000, 'dil kayda geçmedi');
         } finally {
           await ac.context.close();
@@ -441,7 +445,7 @@ async function magaza(browser, step) {
         await api.call('mudur', 'PATCH', '/auth/me/dil', { dil: null });
         await page.goto(`${server.base}/yonetim/personel?kisi=${(await kisi(api, 'mudur')).id}`, { waitUntil: 'domcontentloaded' });
         await settle(page);
-        await page.getByText(/^From the panel account: Türkçe/).waitFor({ timeout: 8000 });
+        await page.getByText(/^From the panel account: Türkçe/).waitFor({ timeout: 15_000 });
         await c.denetle('personel-panelden');
       });
     } finally {

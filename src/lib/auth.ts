@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { Permission } from '@shared/permissions';
 import type { Dil } from '@shared/dil';
 import type { MeDTO } from '@shared/types';
-import { get, getToken, patch, post, setToken, setUnauthorizedHandler } from './api';
+import { ApiError, get, getToken, patch, post, setToken, setUnauthorizedHandler } from './api';
 import { girisTeklifiniAl, kisiDiliniBirak, kisiDiliniKur } from './dil';
 import { dilTeklifEt } from './dilTeklifi';
 import { REMOTE } from './remote';
@@ -36,7 +36,10 @@ export const useAuth = create<AuthState>((set, al) => ({
       // Kişinin dili ekran çizilmeden önce
       kisiDiliniKur(me.dil);
       set({ me, ready: true });
-    } catch {
+    } catch (e) {
+      // Açık ekran kişisini yeniden okurken (birinin kaydı ya da dili değişti) istek yarıda kaldıysa oturum sürer; bittiğini
+      // yalnız 401 söyler (`setUnauthorizedHandler` kişiyi bu noktadan önce çıkarır)
+      if (al().me && !(e instanceof ApiError && e.status === 401)) return;
       setToken(null);
       kisiDiliniBirak();
       set({ me: null, ready: true });
