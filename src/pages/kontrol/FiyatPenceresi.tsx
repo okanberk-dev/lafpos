@@ -234,7 +234,7 @@ export function FiyatPenceresi({
       // Kasa açılış verisini hemen yeniden sorar (değişmediyse 304); satır kasaya geçişi 15 sn'de bir izler
       void qc.invalidateQueries({ queryKey: ['bootstrap'] });
       // Panelin iletisi sabitlenen şubeyi zaten söyler (" · Marina bugünkü fiyatında kaldı"); söylemiyorsa eklenir
-      const sabit = r.sabitlenen?.length && !r.mesaj.includes('bugünkü fiyatında') ? ` ${r.sabitlenen.map((x) => x.ad).join(', ')} bugünkü fiyatında kaldı.` : '';
+      const sabit = r.sabitlenen?.length && !r.mesaj.includes('bugünkü fiyatında') ? t('kontrol.fp.sabitKaldi', { subeler: r.sabitlenen.map((x) => x.ad).join(', ') }) : '';
       if (r.degisti) toast.ok(`${r.mesaj}.${sabit} ${effectiveFrom ? t('kontrol.fp.oAnda') : kasaAcik ? t('kontrol.fp.kasayaGecer', { sure }) : t('kontrol.fp.acilincaUygulanir')}`);
       else toast.info(r.mesaj);
       if (r.degisti && r.hemen) onYazildi?.(r, { m: pm, l: tek ? null : pl });

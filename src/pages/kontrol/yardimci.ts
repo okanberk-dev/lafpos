@@ -3,9 +3,6 @@ import {
   type GecmisDurumu,
   type GecmisTuru,
   GUN_SONU_OMRU_MS,
-  IKIZ_DUZELTME_YALNIZ_SAHIP,
-  IKIZ_OTO_YALNIZ_SAHIP,
-  ISTASYON_KASA_ESKI,
   KOMUT_OMRU_MS,
   KONTROL_SURUM,
   komutOzeti,
@@ -23,7 +20,7 @@ import {
   type UyeRolu,
   uyeYapabilir,
 } from '@shared/kontrol';
-import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ISTASYON_NOTU, IKIZ_PLATFORM_NOTU, ikizOnayNedeni, type IkizPlani, type IkizSatiri, otoSecimi } from '@shared/menu-ikiz';
+import { elleSecimi, IKIZ_ISTASYON_NOTU, IKIZ_PLATFORM_NOTU, type IkizDisaridaGrubu, type IkizPlani, type IkizSatiri, type IkizSecimi, otoSecimi } from '@shared/menu-ikiz';
 import { type ParaBicimi, paraAyari, paraAyraclari, parseTL, VARSAYILAN_PARA } from '@shared/money';
 import { FIYAT_EN_AZ, GECIS_IZLEME_MS, type GecisDurumu, gecisDurumu } from '@shared/panel-fiyat';
 import { basePosName, posNamesOf } from '@shared/pos-name';
@@ -148,7 +145,7 @@ export function islemNedeni(p: Panel, tur: KomutTuru, hedefRoller: (Role | undef
   // Anahtar yok ya da bulut doğrulayamadı (kasanın imzası tutmadı): PIN şifrelenmez
   if ((tur === 'personel.ekle' || tur === 'personel.pin') && !d.anahtar) return t('kontrol.neden.pinAnahtari');
   // Gün sonunun nedeni bulut ve kasanınkiyle aynı (yöneticiye "patron hesabı" deniyordu; inceleme, 23 Kas 2026)
-  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? t('kontrol.neden.rolYetki') : tur === 'gun.sonu' ? t('kontrol.neden.gunSonuSahip') : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? t('kontrol.neden.kasaUrunuSahip') : tur === 'platform.ikiz' ? IKIZ_DUZELTME_YALNIZ_SAHIP : tur === 'surum.donus' ? t('kontrol.neden.donusSahip') : tur === 'surum.sabit' ? t('kontrol.neden.sabitSahip') : t('kontrol.neden.patronHesabi');
+  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? t('kontrol.neden.rolYetki') : tur === 'gun.sonu' ? t('kontrol.neden.gunSonuSahip') : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? t('kontrol.neden.kasaUrunuSahip') : tur === 'platform.ikiz' ? t('ikiz.neden.platformSahip') : tur === 'surum.donus' ? t('kontrol.neden.donusSahip') : tur === 'surum.sabit' ? t('kontrol.neden.sabitSahip') : t('kontrol.neden.patronHesabi');
   return null;
 }
 
@@ -821,6 +818,28 @@ export function elleUygulamaVerisi(plan: IkizPlani): MenuIkiz {
   return { islem: 'uygula', iz: plan.iz, secilen: elleSecimi(plan.satirlar).secilen.map((s) => s.yerelId) };
 }
 
+const DISARIDA_SIRASI: readonly IkizDisaridaGrubu[] = ['notlu', 'elle', 'kaldirma', 'temizlik', 'haric'];
+
+/** Dışarıda kalanların dökümü ekranın dilinde (Türkçesi kasanın yazdığı `disaridaDokumu` ile aynı) */
+export const ikizDokumu = (disarida: IkizSecimi['disarida'], t: Ceviri = TR): string =>
+  DISARIDA_SIRASI.map((g) => ({ g, n: disarida.filter((d) => d.grup === g).length }))
+    .filter((x) => x.n > 0)
+    .map((x) => t(`ikiz.grup.${x.g}`, { n: x.n }))
+    .join(', ');
+
+/**
+ * Dışarıda kalan satırın nedeni ekranın dilinde (Türkçesi `elleSecimi` ve `otoSecimi`'nin yazdığının aynısı). `oto`:
+ * kendiliğinden uygulamanın seçimi (hariç tutulanın nedeni orada başka)
+ */
+export function ikizDisaridaNedeni({ satir: s, grup }: Pick<IkizSecimi['disarida'][number], 'satir' | 'grup'>, t: Ceviri = TR, oto = false): string {
+  const boy = s.lKapanir ? t('ikiz.disarida.boy') : '';
+  if (grup === 'elle') return t('ikiz.disarida.elle', { boy });
+  if (grup === 'kaldirma') return t('ikiz.disarida.kaldirma');
+  if (grup === 'temizlik') return t('ikiz.disarida.temizlik');
+  if (grup === 'haric') return t(oto ? 'ikiz.disarida.haricOto' : 'ikiz.disarida.haricElle');
+  return t(s.uyari ? 'ikiz.disarida.notlu' : 'ikiz.disarida.kdvNotlu', { boy });
+}
+
 /**
  * Yerel ikizler (MARINA-İKİZ, `menu.ikiz`): kart görünür mü ve üç düğmenin nedeni. Kasa işlemi bilmiyorsa ya da özette
  * ikiz bilgisi yoksa (ikizi olmayan şube, eski kasa) kart hiç görünmez (null). Sahip ve yönetici; yalnız kasa bağlıyken ve
@@ -830,13 +849,14 @@ export function elleUygulamaVerisi(plan: IkizPlani): MenuIkiz {
 export function ikizNedeni(
   p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] },
   simdi: number,
+  t: Ceviri = TR,
 ): { dene: string | null; uygula: string | null; geri: string | null; oto: string | null; otoIptal: string | null } | null {
   const d = gecerliDurum(p.durum);
   if (!d || !d.turler.includes('menu.ikiz') || !d.ikiz) return null;
   const dene =
-    islemNedeni(p, 'menu.ikiz') ??
-    (p.bekleyen?.some((b) => b.tur === 'menu.ikiz') ? 'Bir ikiz isteği sırada: kasa alınca sonucu Geçmiş’te görünür' : null) ??
-    (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : 'Kasa çevrimdışı: ikiz isteği yalnız kasa bağlıyken gönderilir');
+    islemNedeni(p, 'menu.ikiz', [], t) ??
+    (p.bekleyen?.some((b) => b.tur === 'menu.ikiz') ? t('ikiz.neden.sirada') : null) ??
+    (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : t('ikiz.neden.cevrimdisi'));
   const plan = d.ikiz.plan;
   // Elle "Uygula" yalnız notsuz kesin satırları uygular (`elleSecimi`; komut onay penceresinde görülen satırlarla gider);
   // bekleyen kendiliğinden uygulama onayı varken kapalı (bulut ve kasa da reddeder, onay silinmez; eski kasada da; metin
@@ -846,29 +866,29 @@ export function ikizNedeni(
   const uygulanir = plan?.satirlar.filter((s) => s.durum === 'uygulanir').length ?? 0;
   const uygula =
     dene ??
-    (d.ikiz.oto?.onay ? ikizOnayNedeni(d.ikiz.elleNotsuz !== true) : null) ??
-    (d.ikiz.elleNotsuz !== true ? IKIZ_ELLE_KASA_ESKI : null) ??
-    (!plan ? 'Önce kuru çalıştırın: liste görülmeden uygulanmaz' : null) ??
-    (plan && plan.sayilar.uygulanir === 0 ? 'Listede uygulanacak satır yok' : null) ??
+    (d.ikiz.oto?.onay ? (d.ikiz.elleNotsuz !== true ? `${t('ikiz.neden.onayBekliyor')}. ${t('ikiz.neden.kasaEski')}` : t('ikiz.neden.onayBekliyor')) : null) ??
+    (d.ikiz.elleNotsuz !== true ? t('ikiz.neden.kasaEski') : null) ??
+    (!plan ? t('ikiz.neden.onceKuru') : null) ??
+    (plan && plan.sayilar.uygulanir === 0 ? t('ikiz.neden.satirYok') : null) ??
     (plan && uygulanir < plan.sayilar.uygulanir
-      ? 'Listenin bir kısmı burada gösterilemedi: elle uygulama yalnız uygulanacak satırların hepsi görülünce yapılır (kasada liste kısalınca yeniden kuru çalıştırın)'
+      ? t('ikiz.neden.kesik')
       : null) ??
     (plan && elle && !elle.secilen.length
-      ? `Toplu uygulanacak notsuz satır yok: ${elle.disarida.length} satır dışarıda (${disaridaDokumu(elle.disarida)}); her satırın nedeni ve yolu listede`
+      ? t('ikiz.neden.notsuzYok', { n: elle.disarida.length, dokum: ikizDokumu(elle.disarida, t) })
       : null) ??
-    (d.gun ? 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir' : null);
-  const geri = dene ?? (d.ikiz.uygulama ? null : 'Geri alınacak bir uygulama yok');
+    (d.gun ? t('ikiz.neden.gunAcik') : null);
+  const geri = dene ?? (d.ikiz.uygulama ? null : t('ikiz.neden.geriYok'));
   // İKİZ-OTO: kasa `oto` alanını göndermiyorsa (eski sürüm) bölüm hiç görünmez; onayı yalnız sahip verir, gün açıkken de
   const oto = d.ikiz.oto;
   const otoN = !oto
-    ? 'Kasanın sürümü kendiliğinden uygulamayı bilmiyor: Merkez’den güncelleme gönderin'
+    ? t('ikiz.neden.otoEski')
     : (dene ??
-      (p.ben.rol !== 'sahip' ? IKIZ_OTO_YALNIZ_SAHIP : null) ??
-      (oto.onay ? 'Bekleyen bir onay var: değiştirmek için önce geri çekin' : null) ??
-      (!plan ? 'Önce kuru çalıştırın: liste görülmeden onay verilmez' : null) ??
-      (plan && uygulanir < plan.sayilar.uygulanir ? 'Listenin bir kısmı burada gösterilemedi: onay yalnız tam liste görülünce verilir (kasada liste kısalınca yeniden kuru çalıştırın)' : null) ??
-      (plan && !otoSecimi(plan.satirlar).secilen.length ? 'Kendiliğinden uygulanacak kesin satır yok' : null));
-  const otoIptal = !oto ? 'Kasanın sürümü kendiliğinden uygulamayı bilmiyor' : (dene ?? (oto.onay ? null : 'Bekleyen bir onay yok'));
+      (p.ben.rol !== 'sahip' ? t('ikiz.neden.otoSahip') : null) ??
+      (oto.onay ? t('ikiz.neden.onayVar') : null) ??
+      (!plan ? t('ikiz.neden.onayKuru') : null) ??
+      (plan && uygulanir < plan.sayilar.uygulanir ? t('ikiz.neden.onayKesik') : null) ??
+      (plan && !otoSecimi(plan.satirlar).secilen.length ? t('ikiz.neden.kesinYok') : null));
+  const otoIptal = !oto ? t('ikiz.neden.otoEskiKisa') : (dene ?? (oto.onay ? null : t('ikiz.neden.onayYok')));
   return { dene, uygula, geri, oto: otoN, otoIptal };
 }
 
@@ -877,13 +897,13 @@ export function ikizNedeni(
  * kopyaya taşı" (`platform.ikiz`). Alan yoksa düğme hiç görünmez (kasa işlemi bilmiyor: istasyonda `urunIstasyon`, eşlemede
  * tür listesi); null açık, metin kapalı düğmenin nedeni (yalnız sahip, örnek görünüm, bekleyen ikiz isteği)
  */
-export function ikizDuzeltmeNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }): { istasyon?: string | null; platform?: string | null } {
+export function ikizDuzeltmeNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, t: Ceviri = TR): { istasyon?: string | null; platform?: string | null } {
   const d = gecerliDurum(p.durum);
   if (!d) return {};
-  const sirada = p.bekleyen?.some((b) => b.tur === 'menu.ikiz') ? 'Bir ikiz isteği sırada: kasa alınca yeniden kuru çalıştırın' : null;
+  const sirada = p.bekleyen?.some((b) => b.tur === 'menu.ikiz') ? t('ikiz.neden.siradaKuru') : null;
   return {
-    ...(d.urunIstasyon === true && d.turler.includes('urun.duzenle') ? { istasyon: islemNedeni(p, 'urun.duzenle') ?? sirada } : {}),
-    ...(d.turler.includes('platform.ikiz') ? { platform: islemNedeni(p, 'platform.ikiz') ?? sirada } : {}),
+    ...(d.urunIstasyon === true && d.turler.includes('urun.duzenle') ? { istasyon: islemNedeni(p, 'urun.duzenle', [], t) ?? sirada } : {}),
+    ...(d.turler.includes('platform.ikiz') ? { platform: islemNedeni(p, 'platform.ikiz', [], t) ?? sirada } : {}),
   };
 }
 
@@ -895,19 +915,19 @@ type IstasyonBoot = Pick<BootstrapDTO, 'products' | 'categories' | 'stations'>;
  * döner (null). Yerel kopyanın fişi hiçbir yere düşmüyor ama siteli kopyanın kategorisi bir yere gönderiyorsa istasyonla
  * eşitlenemez: `neden`. Satırda fiş yeri notu yoksa null. `yer`: onay penceresindeki ad
  */
-export function ikizIstasyonDuzeltmesi(s: Pick<IkizSatiri, 'yerelId' | 'ikizId' | 'uyari'>, boot: IstasyonBoot): { veri: UrunDuzenle; yer: string } | { neden: string } | null {
+export function ikizIstasyonDuzeltmesi(s: Pick<IkizSatiri, 'yerelId' | 'ikizId' | 'uyari'>, boot: IstasyonBoot, t: Ceviri = TR): { veri: UrunDuzenle; yer: string } | { neden: string } | null {
   if (!s.ikizId || !s.uyari?.includes(IKIZ_ISTASYON_NOTU)) return null;
   const urun = (id: string) => boot.products.find((p) => p.id === id);
   const katYeri = (categoryId: string) => boot.categories.find((c) => c.id === categoryId)?.stationId ?? null;
-  const ad = (id: string | null) => (id ? `“${boot.stations.find((x) => x.id === id)?.name ?? 'bilinmeyen yer'}”` : 'hazırlık yeri yok');
+  const ad = (id: string | null) => (id ? `“${boot.stations.find((x) => x.id === id)?.name ?? t('ikiz.fis.bilinmeyen')}”` : t('ikiz.fis.yerYok'));
   const y = urun(s.yerelId);
   const d = urun(s.ikizId);
-  if (!y || !d) return { neden: 'Ürün kasanın son özetinde yok: özet yenilenince yeniden deneyin' };
+  if (!y || !d) return { neden: t('ikiz.fis.ozetteYok') };
   const hedef = y.stationId ?? katYeri(y.categoryId);
   const dKat = katYeri(d.categoryId);
-  if (hedef == null && dKat != null) return { neden: `Yerel kopyanın fişi hiçbir yere düşmüyor, siteli kopyanın kategorisi ${ad(dKat)} yerine gönderiyor: kasada Yönetim › Ürünler'den bakılmalı` };
+  if (hedef == null && dKat != null) return { neden: t('ikiz.fis.yerelYok', { yer: ad(dKat) }) };
   const istasyon = hedef === dKat ? null : hedef;
-  if ((d.stationId ?? null) === istasyon) return { neden: 'Siteli kopyanın fiş yeri zaten aynı: listeyi yenilemek için yeniden kuru çalıştırın' };
+  if ((d.stationId ?? null) === istasyon) return { neden: t('ikiz.fis.zaten') };
   return { veri: { id: d.id, istasyon }, yer: ad(hedef) };
 }
 
@@ -917,7 +937,7 @@ export function ikizPlatformDuzeltmesi(s: Pick<IkizSatiri, 'yerelId' | 'ikizId' 
 }
 
 /** İstasyonlu düzenleme yalnız alanı bilen kasaya (bulut da aynı metinle reddeder) */
-export const istasyonNedeni = (d: Pick<KontrolDurumu, 'urunIstasyon'> | null | undefined): string | null => (d?.urunIstasyon === true ? null : ISTASYON_KASA_ESKI);
+export const istasyonNedeni = (d: Pick<KontrolDurumu, 'urunIstasyon'> | null | undefined, t: Ceviri = TR): string | null => (d?.urunIstasyon === true ? null : t('ikiz.neden.istasyonEski'));
 
 /**
  * İşlem sıraya girince duyurulan metin. Kasa çevrimdışıyken "5 dakikada" sözü verilmez: işlem kasa açılınca uygulanır

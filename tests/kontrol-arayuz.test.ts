@@ -789,7 +789,8 @@ describe('ekran bağlantıları', () => {
     const kasa = read('src/pages/kontrol/KasaSekmesi.tsx');
     expect(kasa).toContain("t('kontrol.gunSonu.yok')");
     expect(TR_SOZLUK['kontrol.gunSonu.yok']).toContain('Kasada gün kapalı: alınacak gün sonu yok');
-    expect(kasa).toContain('Değiştirmek için aşağıdan başka bir mod seçin');
+    expect(kasa).toContain("t('servisModu.ipucuSec')");
+    expect(TR_SOZLUK['servisModu.ipucuSec']).toBe('Değiştirmek için aşağıdan başka bir mod seçin');
     // Bozuk cümle düzeldi (kasa bir işlem aldıktan sonra 10 dakika boyunca her dakika bakar: server/sync/merkez.ts)
     const sayfa = read('src/pages/kontrol/KontrolPage.tsx');
     expect(sayfa).toContain("t('kontrol.kart.notCevrimici')");

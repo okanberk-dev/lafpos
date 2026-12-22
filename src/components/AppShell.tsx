@@ -13,7 +13,7 @@ import { cn } from '@/lib/cn';
 import { DEMO } from '@/lib/demo';
 import { useLive } from '@/lib/live';
 import { EXTRA_TITLE_KEYS, EXTRA_TITLES, isAdminArea, navAlias, navAriaLabel, type NavItem, navMetni, phoneTabs, useNavOrigin, visibleNav } from '@/lib/nav';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri, useHesapDili, useT } from '@/lib/dil';
 import { cevir, cevirisiVar } from '@shared/dil';
 import { usePushEsitle } from '@/lib/pushEsitle';
 import { useBarEnabled, useServiceMode, useTablesInUse } from '@/lib/serviceMode';
@@ -114,6 +114,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   // henüz Türkçe
   const t = useT();
   const dil = useDilDegeri();
+  const hesapDili = useHesapDili();
   const barDark = useTheme((s) => s.force === 'dark');
   const navigate = useNavigate();
   const location = useLocation();
@@ -185,7 +186,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   usePushEsitle();
   // Şube profilinin kapısı kapalı ekran (mağazada masa, bar, rezervasyon; KP-12) menüde yok
   const profil = useProfil();
-  const items = remoteNav(visibleNav(can, mode, { tablesInUse, bar, profil }), REMOTE, erisim).map((n) => navMetni(n, dil));
+  const items = remoteNav(visibleNav(can, mode, { tablesInUse, bar, profil }), REMOTE, erisim).map((n) => navMetni(n, dil, hesapDili));
   const { tabs, more } = phoneTabs(items);
   const isAt = (to: string) => location.pathname === to || location.pathname.startsWith(`${to}/`);
   // Menüde olmayan ekranın menüdeki yeri (navAlias): adisyon açıkken geldiği ekran (Masalar, Tezgâh satışı ya da

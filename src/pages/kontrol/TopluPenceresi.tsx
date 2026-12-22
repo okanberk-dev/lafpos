@@ -372,21 +372,21 @@ export function TopluPenceresi({
             </fieldset>
             {tuzlaSiteli && ikiSecenek && (
               <fieldset className="mt-4 rounded-2xl border border-[var(--admin-border)] px-4 py-3">
-                <legend className="px-1 text-sm font-semibold text-ink">Öteki şubeler ne olsun</legend>
-                <p className={NOT}>Siteden gelen bir ürünün {subeAdi} fiyatını kendi fiyatı olmayan şube de izliyorsa</p>
+                <legend className="px-1 text-sm font-semibold text-ink">{t('kontrol.toplu.oteki')}</legend>
+                <p className={NOT}>{t('kontrol.toplu.otekiNot', { sube: subeAdi })}</p>
                 <div className="mt-2 grid gap-1">
                   <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1.5 text-sm text-ink">
                     <input type="radio" name={`${formId}-takipci`} className={radyo} checked={takipci === 'sabitle'} onChange={() => setTakipci('sabitle')} />
-                    <span>Yalnız {subeAdi} (öteki şubeler bugünkü fiyatında kalsın)</span>
+                    <span>{t('kontrol.toplu.yalniz', { sube: subeAdi })}</span>
                   </label>
                   <label className={cn('flex min-h-11 items-start gap-3 py-1.5 text-sm', sahip ? 'cursor-pointer text-ink' : 'text-muted')}>
                     <input type="radio" name={`${formId}-takipci`} className={radyo} checked={takipci === 'birlikte'} disabled={!sahip} onChange={() => setTakipci('birlikte')} />
-                    <span>Öteki şubelerde de değişsin</span>
+                    <span>{t('kontrol.toplu.birlikte')}</span>
                   </label>
                 </div>
               </fieldset>
             )}
-            {tuzlaSiteli && !ikiSecenek && <p className={cn('mt-3', NOT)}>Öteki şubeyi de etkileyen ürün toplu yazılmaz; onu kendi penceresinden değiştirin</p>}
+            {tuzlaSiteli && !ikiSecenek && <p className={cn('mt-3', NOT)}>{t('kontrol.toplu.otekiYazilmaz')}</p>}
           </>
         )}
 

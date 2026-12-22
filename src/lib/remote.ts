@@ -215,8 +215,7 @@ export function listeBayat(tumu: unknown, liste: unknown): boolean {
 /** Sayfa başlığı: birden çok şubede seçili şube ya da "Tümü" ("Marina · AsilPOS Uzaktan"); tek şubede değişmez */
 export function remoteTitle(multi: boolean, tumu: boolean, current: RemoteShop | null, t: (anahtar: DilAnahtari, degerler?: Degerler) => string = etkinCeviri): string | null {
   if (!multi) return null;
-  // "Tümü" her zaman Türkçe (KS36): başlığı da bugünkü metin
-  if (tumu) return cevir('tr', 'uzaktan.baslik', { ad: 'Tümü' });
+  if (tumu) return t('uzaktan.baslik', { ad: t('tumu.ad') });
   return t('uzaktan.baslik', { ad: current ? subeEtiketiOf(current) : t('uzaktan.sube') });
 }
 

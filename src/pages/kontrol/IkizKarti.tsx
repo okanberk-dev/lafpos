@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react';
-import { disaridaDokumu, elleSecimi, type IkizOzeti, type IkizSatirDurumu, type IkizSatiri, OTO_HARIC, otoSecimi } from '@shared/menu-ikiz';
-import { fmtDateTime } from '@shared/time';
+import { elleSecimi, type IkizOzeti, type IkizSatirDurumu, type IkizSatiri, OTO_HARIC, otoSecimi } from '@shared/menu-ikiz';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Badge, Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { useDilDegeri } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
-import { NEDEN, NOT, SATIR, type SekmeProps } from './ortak';
-import { elleUygulamaVerisi, ikizIstasyonDuzeltmesi, ikizPlatformDuzeltmesi } from './yardimci';
+import { NEDEN, NOT, SATIR, type SekmeProps, useYonetimT } from './ortak';
+import { elleUygulamaVerisi, ikizDisaridaNedeni, ikizDokumu, ikizIstasyonDuzeltmesi, ikizPlatformDuzeltmesi } from './yardimci';
 
-const DURUM_ETIKET: Record<IkizSatirDurumu, string> = { uygulanir: 'Uygulanır', 'fiyat-farki': 'Fiyat ya da KDV farkı', belirsiz: 'Elle bakılmalı', zaten: 'Zaten tamam' };
 const DURUM_TON: Record<IkizSatirDurumu, 'info' | 'warning' | 'danger' | 'neutral'> = { uygulanir: 'info', 'fiyat-farki': 'warning', belirsiz: 'danger', zaten: 'neutral' };
 
 /**
@@ -21,7 +21,8 @@ const DURUM_TON: Record<IkizSatirDurumu, 'info' | 'warning' | 'danger' | 'neutra
  * Büyük boyu olmayanın Büyük boyu kapalı kalır); komut onay penceresinde görülen satırların kimlikleriyle gider, kasa
  * yalnız onların o an hâlâ notsuz kesin olanlarını yazar. Kendiliğinden uygulama onayı beklerken kapalı. Bunu bildirmeyen
  * (`ikiz.elleNotsuz` yok, 0.33.1'den eski) kasada "Uygula" kapalı ve kart "yalnız notsuz satırlar" demez: o kasa bütün
- * "Uygulanır" satırlarını yazardı. "Geri al" hepsini döndürür. Sonuçlar Geçmiş'te
+ * "Uygulanır" satırlarını yazardı. "Geri al" hepsini döndürür. Sonuçlar Geçmiş'te. Metinler ekranın dilinde (`ikiz.*`);
+ * satırın notları (`not`, `uyari`, `bilgi`) ve son uygulamanın iletisi kasanın yazdığı veridir, çevrilmez
  */
 type Nedenler = { dene: string | null; uygula: string | null; geri: string | null; oto: string | null; otoIptal: string | null };
 /**
@@ -32,6 +33,8 @@ type Duzeltmeler = { istasyon?: string | null; platform?: string | null };
 
 export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: IkizOzeti; nedenler: Nedenler; duzeltme?: Duzeltmeler; gonder: SekmeProps['gonder'] }) {
   const boot = useBoot();
+  const t = useYonetimT();
+  const dil = useDilDegeri();
   const [bekle, setBekle] = useState<'dene' | 'uygula' | 'geri' | null>(null);
   // Gönderilmekte olan satır düzeltmesi (`istasyon:<yerelId>` ya da `platform:<yerelId>`)
   const [duzeltilen, setDuzeltilen] = useState<string | null>(null);
@@ -41,8 +44,8 @@ export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: Iki
   // bunu bildiren kasada (`elleNotsuz`) anlatılır; eski kasada düğme kapalı (ikizNedeni)
   const notsuz = ikiz.elleNotsuz === true;
   const elle = useMemo(() => (plan ? elleSecimi(plan.satirlar) : { secilen: [], disarida: [] }), [plan]);
-  const disaridaNedeni = useMemo(() => new Map<IkizSatiri, string>(elle.disarida.map((d) => [d.satir, d.neden])), [elle]);
-  const dokum = disaridaDokumu(elle.disarida);
+  const disaridaNedeni = useMemo(() => new Map<IkizSatiri, string>(elle.disarida.map((d) => [d.satir, ikizDisaridaNedeni(d, t)])), [elle, t]);
+  const dokum = ikizDokumu(elle.disarida, t);
 
   const gonderIstek = async (islem: 'dene' | 'uygula' | 'geri') => {
     if (bekle || nedenler[islem]) return;
@@ -52,22 +55,22 @@ export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: Iki
       const adDegisen = uyg.filter((s) => s.ikiz && s.ikiz !== s.yerel).length;
       const lKapanan = uyg.filter((s) => s.lKapanir).length;
       const ayrinti = [
-        adDegisen ? `${adDegisen} üründe ekranda ve fişte görünen ad siteli kopyanın adı olur (ör. büyük harfli ad küçük harfli olur)` : '',
-        lKapanan ? `${lKapanan} üründe Büyük boy bu şubede kapanır (bugün tek boy satıldığı gibi)` : '',
-        elle.disarida.length ? `${elle.disarida.length} satır dışarıda kalır, dokunulmaz (${dokum}; nedeni ve yolu listede satırın altında)` : '',
+        adDegisen ? t('ikiz.ayrinti.ad', { n: adDegisen }) : '',
+        lKapanan ? t('ikiz.ayrinti.buyuk', { n: lKapanan }) : '',
+        elle.disarida.length ? t('ikiz.ayrinti.disarida', { n: elle.disarida.length, dokum }) : '',
       ].filter(Boolean);
       const ok = await confirmDialog(
         islem === 'uygula'
           ? {
-              title: 'Yerel ikizler uygulansın mı',
-              body: `Kasa önce yedek alır. Adı aynı ve dikkat notu olmayan ${uyg.length} satırda yerel kopya gizlenir, siteli kopya görünür; fiyat ve KDV aynı kalır.${ayrinti.length ? ` ${ayrinti.join('. ')}.` : ''} Kasa yalnız bu satırları yazar; o ana dek durumu değişen satırı atlar. Kasada gün açıldıysa ya da liste bu ekrandakinden farklıysa uygulanmaz; sonuç ve nedeni Geçmiş’te yazar. Geri dönmek için “Geri al”; kasayı önceki bir sürüme döndürmeden önce de “Geri al”`,
-              confirmLabel: 'Uygula',
+              title: t('ikiz.uygula.soru'),
+              body: t('ikiz.uygula.govde', { n: uyg.length, ayrinti: ayrinti.length ? ` ${ayrinti.join('. ')}.` : '' }),
+              confirmLabel: t('ikiz.uygula'),
               tone: 'primary',
             }
           : {
-              title: 'Yerel ikizler geri alınsın mı',
-              body: 'Kasa önce yedek alır; gizlenen ve gösterilen ürünler ile kapatılan Büyük boylar önceki hâline döner.',
-              confirmLabel: 'Geri al',
+              title: t('ikiz.geri.soru'),
+              body: t('ikiz.geri.govde'),
+              confirmLabel: t('ikiz.geriAl'),
               tone: 'danger',
             },
       );
@@ -91,12 +94,12 @@ export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: Iki
    * yeniden kuru çalıştırılır, satırda o not kalkar
    */
   const istasyonEsitle = async (s: IkizSatiri) => {
-    const r = ikizIstasyonDuzeltmesi(s, boot);
+    const r = ikizIstasyonDuzeltmesi(s, boot, t);
     if (!r || !('veri' in r) || duzeltilen || duzeltme.istasyon) return;
     const ok = await confirmDialog({
-      title: 'Sipariş fişinin yeri eşitlensin mi',
-      body: `${s.ikiz} (siteli kopya) siparişinin fişi bundan sonra ${r.yer} yerine düşer; yerel kopya ${s.yerel} bugün oraya düşüyor. Kasa bunu Yönetim › Ürünler’deki gibi yazar ve denetim kaydına geçirir; site eşitlemesi istasyonu değiştirmez. Kasa uygulayınca “Kuru çalıştır”la listeyi yenileyin: satırda bu not kalkar`,
-      confirmLabel: 'Fişin yerini eşitle',
+      title: t('ikiz.fis.soru'),
+      body: t('ikiz.fis.govde', { ikiz: s.ikiz ?? '', yer: r.yer, yerel: s.yerel }),
+      confirmLabel: t('ikiz.fis.esitle'),
       tone: 'primary',
     });
     if (!ok) return;
@@ -113,9 +116,9 @@ export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: Iki
     const veri = ikizPlatformDuzeltmesi(s);
     if (!veri || duzeltilen || duzeltme.platform) return;
     const ok = await confirmDialog({
-      title: 'Paket eşlemesi siteli kopyaya taşınsın mı',
-      body: `Paket platformlarında ${s.yerel} (yerel kopya) ürününe bağlı bütün eşlemeler ${s.ikiz} siteli kopyasına bağlanır; platform siparişi bundan sonra siteli kopyaya düşer, fiyat aynı. Kasa tek seferde yazar ve denetim kaydına geçirir; geri almak için kasada Yönetim › Paket platformları › Ürün eşleme. Kasa uygulayınca “Kuru çalıştır”la listeyi yenileyin: satırda bu not kalkar`,
-      confirmLabel: 'Eşlemeyi taşı',
+      title: t('ikiz.platform.soru'),
+      body: t('ikiz.platform.govde', { yerel: s.yerel, ikiz: s.ikiz ?? '' }),
+      confirmLabel: t('ikiz.platform.onay'),
       tone: 'primary',
     });
     if (!ok) return;
@@ -131,27 +134,27 @@ export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: Iki
 
   const satirlar = plan ? (tumu ? plan.satirlar : plan.satirlar.slice(0, 12)) : [];
   const durum = ikiz.uygulama
-    ? `Uygulandı ${fmtDateTime(ikiz.uygulama.at)} (${ikiz.uygulama.kim}): ${ikiz.uygulama.urun} ürün değişti${ikiz.uygulama.lKapali ? `, ${ikiz.uygulama.lKapali} üründe Büyük boy kapalı` : ''}`
+    ? `${t('ikiz.alt.uygulandi', { an: tarihSaat(ikiz.uygulama.at, dil), kim: ikiz.uygulama.kim, n: ikiz.uygulama.urun })}${ikiz.uygulama.lKapali ? t('ikiz.alt.buyukKapali', { n: ikiz.uygulama.lKapali }) : ''}`
     : ikiz.aday
-      ? `${ikiz.aday} yerel ürünün siteli kopyası var: kasa yerel kopyayı satıyor, panelin ve sitenin fiyatı ona gelmiyor`
-      : 'Yerel ikiz kalmadı';
+      ? t('ikiz.alt.aday', { n: ikiz.aday })
+      : t('ikiz.alt.yok');
   const neden = nedenler.dene ?? nedenler.uygula;
 
   return (
     <Card
-      title="Yerel ikizler"
+      title={t('ikiz.baslik')}
       subtitle={durum}
       actions={
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" disabled={!!nedenler.dene || bekle !== null} title={nedenler.dene ?? undefined} loading={bekle === 'dene'} onClick={() => void gonderIstek('dene')}>
-            Kuru çalıştır
+            {t('ikiz.dene')}
           </Button>
           <Button variant="primary" disabled={!!nedenler.uygula || bekle !== null} title={nedenler.uygula ?? undefined} loading={bekle === 'uygula'} onClick={() => void gonderIstek('uygula')}>
-            Uygula
+            {t('ikiz.uygula')}
           </Button>
           {ikiz.uygulama && (
             <Button variant="ghost" disabled={!!nedenler.geri || bekle !== null} title={nedenler.geri ?? undefined} loading={bekle === 'geri'} onClick={() => void gonderIstek('geri')}>
-              Geri al
+              {t('ikiz.geriAl')}
             </Button>
           )}
         </div>
@@ -161,13 +164,13 @@ export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: Iki
       {plan && (
         <>
           <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NOT)}>
-            Kuru çalıştırma {fmtDateTime(plan.at)}: {plan.sayilar.uygulanir} uygulanır · {plan.sayilar.fiyatFarki} fiyat farkı · {plan.sayilar.belirsiz} elle bakılmalı · {plan.sayilar.zaten} zaten tamam
+            {t('ikiz.ozet', { an: tarihSaat(plan.at, dil), uygulanir: plan.sayilar.uygulanir, fiyat: plan.sayilar.fiyatFarki, belirsiz: plan.sayilar.belirsiz, zaten: plan.sayilar.zaten })}
             {notsuz && plan.sayilar.uygulanir > 0 && (
               <>
                 <br />
-                “Uygula” yalnız adı aynı ve dikkat notu olmayan {elle.secilen.length} satırı uygular
-                {elle.disarida.length ? `; ${elle.disarida.length} satır dışarıda kalır (${dokum})` : ''}
-                {plan.kesilen ? `; ${plan.kesilen} satır burada gösterilemedi` : ''}
+                {t('ikiz.ozet.uygula', { n: elle.secilen.length })}
+                {elle.disarida.length ? t('ikiz.ozet.disarida', { n: elle.disarida.length, dokum }) : ''}
+                {plan.kesilen ? t('ikiz.ozet.kesilen', { n: plan.kesilen }) : ''}
               </>
             )}
           </p>
@@ -179,16 +182,16 @@ export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: Iki
                     {s.yerel}
                     {s.ikiz ? ` → ${s.ikiz}` : ''}
                   </span>
-                  <Badge tone={DURUM_TON[s.durum]}>{DURUM_ETIKET[s.durum]}</Badge>
+                  <Badge tone={DURUM_TON[s.durum]}>{t(`ikiz.durum.${s.durum}`)}</Badge>
                   <span className="text-[13px] text-muted">
                     {s.yerelFiyat}
-                    {s.ikizFiyat ? ` · siteli ${s.ikizFiyat}` : ''}
+                    {s.ikizFiyat ? t('ikiz.satir.siteli', { fiyat: s.ikizFiyat }) : ''}
                   </span>
                 </div>
                 <p className={cn('mt-0.5', NOT)}>{s.not}</p>
-                {s.uyari && <p className={cn('mt-0.5', NEDEN)}>Dikkat: {s.uyari}</p>}
+                {s.uyari && <p className={cn('mt-0.5', NEDEN)}>{t('ikiz.satir.dikkat', { metin: s.uyari })}</p>}
                 <SatirDuzeltmesi
-                  istasyon={duzeltme.istasyon !== undefined ? ikizIstasyonDuzeltmesi(s, boot) : null}
+                  istasyon={duzeltme.istasyon !== undefined ? ikizIstasyonDuzeltmesi(s, boot, t) : null}
                   platform={duzeltme.platform !== undefined && !!ikizPlatformDuzeltmesi(s)}
                   nedenler={duzeltme}
                   bekleyen={duzeltilen}
@@ -196,28 +199,24 @@ export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: Iki
                   onIstasyon={() => void istasyonEsitle(s)}
                   onPlatform={() => void platformTasi(s)}
                 />
-                {s.bilgi && <p className={cn('mt-0.5', NOT)}>Bilgi: {s.bilgi}</p>}
-                {notsuz && disaridaNedeni.has(s) && <p className={cn('mt-0.5', NOT)}>“Uygula” dışında: {disaridaNedeni.get(s)}</p>}
+                {s.bilgi && <p className={cn('mt-0.5', NOT)}>{t('ikiz.satir.bilgi', { metin: s.bilgi })}</p>}
+                {notsuz && disaridaNedeni.has(s) && <p className={cn('mt-0.5', NOT)}>{t('ikiz.satir.disinda', { neden: disaridaNedeni.get(s) ?? '' })}</p>}
               </li>
             ))}
           </ul>
           {plan.satirlar.length > 12 && (
             <div className="px-5 py-2">
               <Button size="sm" variant="ghost" onClick={() => setTumu((v) => !v)}>
-                {tumu ? 'Kısalt' : `Tümünü göster (${plan.satirlar.length}${plan.kesilen ? ` + ${plan.kesilen} gösterilemeyen` : ''})`}
+                {tumu ? t('ikiz.kisalt') : plan.kesilen ? t('ikiz.tumuKesik', { n: plan.satirlar.length, k: plan.kesilen }) : t('ikiz.tumu', { n: plan.satirlar.length })}
               </Button>
             </div>
           )}
         </>
       )}
-      {ikiz.geri && !ikiz.uygulama && <p className={cn('border-t border-[var(--admin-divider)] px-5 py-2.5', NOT)}>Son geri alma {fmtDateTime(ikiz.geri.at)} ({ikiz.geri.kim})</p>}
+      {ikiz.geri && !ikiz.uygulama && <p className={cn('border-t border-[var(--admin-divider)] px-5 py-2.5', NOT)}>{t('ikiz.sonGeri', { an: tarihSaat(ikiz.geri.at, dil), kim: ikiz.geri.kim })}</p>}
       {ikiz.oto && <OtoBolumu ikiz={ikiz} neden={nedenler.oto} iptalNedeni={nedenler.otoIptal} gonder={gonder} />}
       <p className={cn('px-5 py-3', NOT)}>
-        “Kuru çalıştır” hiçbir şeyi değiştirmez: liste buraya gelir.{' '}
-        {notsuz
-          ? '“Uygula” yalnız gün kapalıyken ve yedekten sonra, yalnız adı aynı ve dikkat notu olmayan satırlarda; kendiliğinden uygulama onayı beklerken kapalıdır.'
-          : '“Uygula” bu kasada kapalı: kasa güncellenince açılır.'}{' '}
-        Fiyatı ya da KDV’si farklı ürüne dokunulmaz (önce Asil yönetim panelinde bu şubenin fiyatı kasadaki fiyata eşitlenir), Büyük boyu olmayan ürünün Büyük boyu bu şubede kapalı kalır. Kasa önceki bir sürüme döndürülecekse önce “Geri al”: eski sürüm kapalı Büyük boyu bilmez, siteden yeniden açar.
+        {t('ikiz.not.dene')} {t(notsuz ? 'ikiz.not.uygula' : 'ikiz.not.eski')} {t('ikiz.not.son')}
       </p>
     </Card>
   );
@@ -241,20 +240,21 @@ function SatirDuzeltmesi({
   onIstasyon: () => void;
   onPlatform: () => void;
 }) {
+  const t = useYonetimT();
   if (!istasyon && !platform) return null;
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-2">
       {istasyon &&
         ('veri' in istasyon ? (
           <Button size="sm" variant="secondary" disabled={!!nedenler.istasyon || bekleyen !== null} title={nedenler.istasyon ?? undefined} loading={bekleyen === `istasyon:${yerelId}`} onClick={onIstasyon}>
-            Fişin yerini eşitle
+            {t('ikiz.fis.esitle')}
           </Button>
         ) : (
-          <p className={NOT}>Fişin yeri buradan eşitlenemez: {istasyon.neden}</p>
+          <p className={NOT}>{t('ikiz.fis.olmaz', { neden: istasyon.neden })}</p>
         ))}
       {platform && (
         <Button size="sm" variant="secondary" disabled={!!nedenler.platform || bekleyen !== null} title={nedenler.platform ?? undefined} loading={bekleyen === `platform:${yerelId}`} onClick={onPlatform}>
-          Paket eşlemesini siteli kopyaya taşı
+          {t('ikiz.platform.tasi')}
         </Button>
       )}
     </div>
@@ -273,6 +273,8 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
   // Sahibin kendiliğinden uygulamadan çıkardığı satırlar (yerel ürün kimliği)
   const [cikan, setCikan] = useState<ReadonlySet<string>>(new Set());
   const oto = ikiz.oto!;
+  const t = useYonetimT();
+  const dil = useDilDegeri();
   const plan = ikiz.plan;
   const secim = useMemo(() => (plan ? otoSecimi(plan.satirlar) : { secilen: [], disarida: [] }), [plan]);
   const secilen = secim.secilen.filter((s) => !cikan.has(s.yerelId));
@@ -283,9 +285,14 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
     const adDegisen = secilen.filter((s) => s.ikiz && s.ikiz !== s.yerel).length;
     const lKapanan = secilen.filter((s) => s.lKapanir).length;
     const ok = await confirmDialog({
-      title: 'Gün kapalıyken kendiliğinden uygulansın mı',
-      body: `Kasa, gün kapalı olduğu ilk anda (gün sonundan hemen sonra ya da açılışta gün açılmadan önce) listeyi yeniden çıkarır; liste bu ekrandakiyle aynıysa önce yedek alır ve yalnız seçili ${secilen.length} satırda yerel kopyayı gizler, siteli kopyayı gösterir. Fiyat ve KDV aynı kalır.${adDegisen ? ` ${adDegisen} üründe ekranda ve fişte görünen ad siteli kopyanın adı olur.` : ''}${lKapanan ? ` ${lKapanan} üründe Büyük boy bu şubede kapalı kalır.` : ''} Elle eşlenen, dikkat notlu, fiyatı farklı ve hariç tutulan satırlara dokunulmaz${haric.length ? ` (hariç: ${haric.slice(0, 5).join(', ')}${haric.length > 5 ? ` ve ${haric.length - 5} satır` : ''})` : ''}. Onay tek seferliktir; liste değişirse uygulanmaz. Sonuç burada görünür, “Geri al” her zaman çalışır`,
-      confirmLabel: 'Onayla',
+      title: t('ikiz.oto.soru'),
+      body: t('ikiz.oto.govde', {
+        n: secilen.length,
+        ad: adDegisen ? t('ikiz.oto.govdeAd', { n: adDegisen }) : '',
+        buyuk: lKapanan ? t('ikiz.oto.govdeBuyuk', { n: lKapanan }) : '',
+        haric: !haric.length ? '' : haric.length > 5 ? t('ikiz.oto.govdeHaricCok', { adlar: haric.slice(0, 5).join(', '), n: haric.length - 5 }) : t('ikiz.oto.govdeHaric', { adlar: haric.join(', ') }),
+      }),
+      confirmLabel: t('ikiz.oto.onayla'),
       tone: 'primary',
     });
     if (!ok) return;
@@ -303,7 +310,7 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
 
   const geriCek = async () => {
     if (bekle || iptalNedeni) return;
-    const ok = await confirmDialog({ title: 'Onay geri çekilsin mi', body: 'Kasa kendiliğinden hiçbir şey uygulamaz; liste olduğu gibi kalır.', confirmLabel: 'Geri çek', tone: 'danger' });
+    const ok = await confirmDialog({ title: t('ikiz.oto.geriCek.soru'), body: t('ikiz.oto.geriCek.govde'), confirmLabel: t('ikiz.oto.geriCek.onay'), tone: 'danger' });
     if (!ok) return;
     setBekle(true);
     try {
@@ -327,22 +334,22 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
     <section aria-labelledby="ikiz-oto-baslik" className="border-t border-[var(--admin-divider)]">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pt-3">
         <h3 id="ikiz-oto-baslik" className="min-w-0 flex-1 text-sm font-semibold text-ink">
-          Gün kapalıyken kendiliğinden uygula
+          {t('ikiz.oto.baslik')}
         </h3>
         {oto.onay ? (
           <Button variant="ghost" disabled={!!iptalNedeni || bekle} title={iptalNedeni ?? undefined} loading={bekle} onClick={() => void geriCek()}>
-            Onayı geri çek
+            {t('ikiz.oto.geriCek')}
           </Button>
         ) : (
           <Button variant="secondary" disabled={!!neden || bekle || !secilen.length} title={neden ?? undefined} loading={bekle} onClick={() => void onayla()}>
-            Onay ver{plan && !neden ? ` (${secilen.length} satır)` : ''}
+            {plan && !neden ? t('ikiz.oto.onayVerSatir', { n: secilen.length }) : t('ikiz.oto.onayVer')}
           </Button>
         )}
       </div>
       {oto.onay ? (
         <p className={cn('px-5 py-2.5', NOT)} role="status">
-          <Badge tone="info">Onay bekliyor</Badge> {oto.onay.kim}, {fmtDateTime(oto.onay.at)}: kasada gün kapalı olduğu ilk anda {oto.onay.satir} satır uygulanır
-          {oto.onay.haric.length ? `; hariç: ${oto.onay.haric.join(', ')}` : ''}. Liste o ana dek değişirse uygulanmaz.
+          <Badge tone="info">{t('ikiz.oto.bekliyor')}</Badge>{' '}
+          {t('ikiz.oto.bekliyorMetin', { kim: oto.onay.kim, an: tarihSaat(oto.onay.at, dil), n: oto.onay.satir, haric: oto.onay.haric.length ? t('ikiz.oto.bekliyorHaric', { adlar: oto.onay.haric.join(', ') }) : '' })}
         </p>
       ) : (
         neden && <p className={cn('px-5 py-2.5', NEDEN)}>{neden}</p>
@@ -350,11 +357,12 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
       {oto.sonuc && (
         <div className={cn('px-5 py-2.5', NOT)}>
           <p>
-            <Badge tone={oto.sonuc.durum === 'uygulandi' ? 'success' : 'warning'}>{oto.sonuc.durum === 'uygulandi' ? 'Kendiliğinden uygulandı' : 'Uygulanmadı'}</Badge> {fmtDateTime(oto.sonuc.at)} ({oto.sonuc.kim} onayı): {oto.sonuc.mesaj}
+            <Badge tone={oto.sonuc.durum === 'uygulandi' ? 'success' : 'warning'}>{oto.sonuc.durum === 'uygulandi' ? t('ikiz.oto.uygulandi') : t('ikiz.oto.uygulanmadi')}</Badge>{' '}
+            {t('ikiz.oto.sonuc', { an: tarihSaat(oto.sonuc.at, dil), kim: oto.sonuc.kim, mesaj: oto.sonuc.mesaj })}
           </p>
           {oto.sonuc.adlar.length > 0 && (
             <details className="mt-1">
-              <summary className="flex min-h-11 cursor-pointer items-center font-medium text-ink-2">Uygulanan satırlar ({oto.sonuc.adlar.length})</summary>
+              <summary className="flex min-h-11 cursor-pointer items-center font-medium text-ink-2">{t('ikiz.oto.uygulananlar', { n: oto.sonuc.adlar.length })}</summary>
               <ul className="list-disc pl-5">
                 {oto.sonuc.adlar.map((a) => (
                   <li key={a}>{a}</li>
@@ -367,11 +375,11 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
       {!oto.onay && plan && !neden && (
         <div className="px-5 pb-2">
           <Button size="sm" variant="ghost" aria-expanded={acik} onClick={() => setAcik((v) => !v)}>
-            {acik ? 'Satırları gizle' : `Satırları gör ve seç (${secilen.length}/${secim.secilen.length})`}
+            {acik ? t('ikiz.oto.gizle') : t('ikiz.oto.gor', { n: secilen.length, toplam: secim.secilen.length })}
           </Button>
           {acik && (
             <>
-              <ul aria-label="Kendiliğinden uygulanacak satırlar" className="mt-1">
+              <ul aria-label={t('ikiz.oto.satirlar')} className="mt-1">
                 {secim.secilen.map((s) => (
                   <li key={s.yerelId}>
                     <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1.5 text-sm">
@@ -379,7 +387,7 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
                       <span className="min-w-0 flex-1 text-ink">
                         {s.yerel}
                         {s.ikiz && s.ikiz !== s.yerel ? ` → ${s.ikiz}` : ''}
-                        <span className="text-muted"> · {s.yerelFiyat}{s.lKapanir ? ' · Büyük boy kapalı kalır' : ''}</span>
+                        <span className="text-muted"> · {s.yerelFiyat}{s.lKapanir ? t('ikiz.oto.buyukKapali') : ''}</span>
                         {s.bilgi && <span className="block text-[13px] text-muted">{s.bilgi}</span>}
                       </span>
                     </label>
@@ -388,12 +396,12 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
               </ul>
               {secim.disarida.length > 0 && (
                 <>
-                  <p className={cn('mt-2', NOT)}>Kendiliğinden uygulanmayanlar ({secim.disarida.length}), nedeni ve yolu:</p>
+                  <p className={cn('mt-2', NOT)}>{t('ikiz.oto.disarida', { n: secim.disarida.length })}</p>
                   <ul className={cn('mt-1 list-disc pl-5', NOT)}>
-                    {secim.disarida.map(({ satir: s, neden: n }) => (
+                    {secim.disarida.map(({ satir: s, grup }) => (
                       <li key={`${s.tur}-${s.yerelId}`}>
                         {s.yerel}
-                        {s.ikiz ? ` → ${s.ikiz}` : ''}: {n}
+                        {s.ikiz ? ` → ${s.ikiz}` : ''}: {ikizDisaridaNedeni({ satir: s, grup }, t, true)}
                       </li>
                     ))}
                   </ul>
@@ -404,7 +412,7 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
         </div>
       )}
       <p className={cn('px-5 pb-3', NEDEN)}>
-        Kasa gün sonundan hemen sonra kapatılıyorsa “Uygula” anı yakalanamaz: onay verilince kasa işi kendisi yapar. Yalnız adı aynı, fiyatı ve KDV’si aynı, dikkat notu olmayan satırlar (kategori değişmesi ve siteli kopyada fazladan seçenek yalnız bilgidir, engellemez); {OTO_HARIC.join(' ve ')} her zaman hariç. Onayı yalnız sahip verir.
+        {t('ikiz.oto.not', { adlar: OTO_HARIC.join(t('ikiz.oto.ve')) })}
       </p>
     </section>
   );
