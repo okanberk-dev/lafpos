@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { alanAdi, checkConnValue, connField } from '@shared/baglanti';
+import { alanAdi, connField } from '@shared/baglanti';
 import type { PaketAnahtarDurumu, PaketAnahtarYaniti } from '@shared/paket-anahtar';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -12,26 +12,13 @@ import { useBootQuery } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { type Ceviri, type Dil, useDilDegeri, useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
+import { paketDegerHatasi } from '@/lib/uzaktan-metni';
 import { NEDEN, NOT } from './ortak';
 
 /** Uç (api/_paket-anahtar.ts): okuma GET, yazma POST; değer hiçbir yanıtta dönmez */
 const UC = '/kontrol/paket-anahtarlari';
 
 const zaman = (at: number | null, dil: Dil) => (at ? new Date(at).toLocaleString(dil === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null);
-
-/**
- * Bulutun reddettiği değerin nedeni (400 `bad_value`) ekranın dilinde: alan kuralı istemcide de var (`checkConnValue`),
- * gönderilen değerler yeniden denetlenir. Türkçede ve istemcinin bulamadığı nedende null (sunucunun iletisi kalır)
- */
-export function paketDegerHatasi(degerler: Record<string, string | null>, dil: Dil): string | null {
-  if (dil === 'tr') return null;
-  const hatalar = Object.entries(degerler).flatMap(([key, deger]) => {
-    const f = deger === null ? undefined : connField(key);
-    const r = f && checkConnValue(f, deger!, dil);
-    return r && 'error' in r ? [r.error] : [];
-  });
-  return hatalar.join(' · ') || null;
-}
 
 /** Alanın kaynağı ve durumu, tek satır (değer yok) */
 function kaynak(a: PaketAnahtarDurumu, t: Ceviri, dil: Dil): { metin: string; ton: 'ok' | 'uyari' | 'yok' } {

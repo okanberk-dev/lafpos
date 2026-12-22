@@ -3,7 +3,7 @@ import { cevir } from '../shared/dil';
 import type { KontrolMenuKapali } from '../shared/panel-fiyat';
 import { ApiError } from '../src/lib/api';
 import { fiyatHatasi, kalemNedeni, kapaliNedeni, yarinEtiketi, yazilmisOlabilirDedi, yazimMesaji } from '../src/lib/fiyat-metni';
-import { paketDegerHatasi } from '../src/pages/kontrol/PaketAnahtarKarti';
+import { paketDegerHatasi } from '../src/lib/uzaktan-metni';
 
 /**
  * Uzaktan › Menü'de panel fiyatının nedenleri, hataları ve sonuçları ekranın dilinde; paket servis anahtarının reddedilen

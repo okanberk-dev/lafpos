@@ -1,3 +1,4 @@
+import { checkConnValue, connField } from '@shared/baglanti';
 import { cevir, cevirisiVar, type Dil, type DilAnahtari, tr } from '@shared/dil';
 import { type Permission, PERMISSIONS } from '@shared/permissions';
 import { yetkiAdi } from '@shared/profil-ekranlari';
@@ -88,3 +89,17 @@ export const ayarFarkiDegeri = (deger: string, dil: Dil) =>
         .map((ad) => (izinler.has(ad) ? yetkiAdi(izinler.get(ad)!, dil, true, null) : ad))
         .join('; '),
   );
+
+/**
+ * Bulutun reddettiği değerin nedeni (400 `bad_value`) ekranın dilinde: alan kuralı istemcide de var (`checkConnValue`),
+ * gönderilen değerler yeniden denetlenir. Türkçede ve istemcinin bulamadığı nedende null (sunucunun iletisi kalır)
+ */
+export function paketDegerHatasi(degerler: Record<string, string | null>, dil: Dil): string | null {
+  if (dil === 'tr') return null;
+  const hatalar = Object.entries(degerler).flatMap(([key, deger]) => {
+    const f = deger === null ? undefined : connField(key);
+    const r = f && checkConnValue(f, deger!, dil);
+    return r && 'error' in r ? [r.error] : [];
+  });
+  return hatalar.join(' · ') || null;
+}

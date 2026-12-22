@@ -1,7 +1,7 @@
 import { cevir, type Dil } from '@shared/dil';
 import type { FiyatYaniti, KontrolMenuKapali, KontrolMenuPaneli } from '@shared/panel-fiyat';
-import { ApiError, errorMessage, hataCevirisi } from '@/lib/api';
-import { etiketMetni } from '@/lib/uzaktan-metni';
+import { ApiError, errorMessage, hataCevirisi } from './api';
+import { etiketMetni } from './uzaktan-metni';
 
 /**
  * Uzaktan › Menü'de panel fiyatının metinleri ekranın dilinde (K4). Bulut ve panel Türkçe yazar; İngilizcesi yanıtın
