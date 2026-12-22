@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import { compress } from 'hono/compress';
 import { z } from 'zod';
 import { env } from './env';
-import { type AppEnv, authMiddleware, can, clientKey } from './lib/auth';
+import { type AppEnv, authMiddleware, type AuthUser, can, clientKey } from './lib/auth';
 import { escposRaster, printerAddress, RASTER_MAX_HEIGHT, RASTER_WIDTH, sendRaw } from './lib/escpos';
 import { kasaBakim } from './lib/kasa-bakim';
 import { asciiJson, kasaBekcisiBildirimi, kasaBekcisiIstegi, kasaBilgisayariDestekli } from './lib/kasa-bilgisayari';
@@ -84,6 +84,9 @@ function subeDili(): string {
   }
 }
 
+/** Hata yanıtının dili: kişinin dili Türkçe değilse o, yoksa şubenin dili (oturumsuz istekte kişi yok) */
+const iletiDili = (kisi: AuthUser | undefined): string => (kisi?.dil && kisi.dil !== 'tr' ? kisi.dil : subeDili());
+
 /**
  * Sitesiz kasanın kimliği (KS32; vite.config.ts `sitesizKimligi`): kasa derlemesi dist/web/asilpos-kimligi/ altına
  * AsilPOS açılış sayfasını, manifest'i ve simgeleri yazar. Klasör yoksa (eski derleme, geliştirme) null: kasa bugünkü
@@ -114,8 +117,9 @@ export function createApp() {
 
   app.onError((err, c) => {
     if (err instanceof HttpError) {
-      // Sözlükten gelen ileti şubenin dili Türkçe değilse anahtarıyla gider (KS09); Türkçe kasada gövde bugünkü gibi
-      return c.json({ error: err.message, code: err.code ?? null, ...(err.extra ?? {}), ...(err.soz ? sozluAlanlar(err, subeDili()) : {}) }, err.status);
+      // Sözlükten gelen ileti, isteği yapan kişi ekranını İngilizce görüyorsa ya da şubenin dili Türkçe değilse anahtarıyla
+      // gider (KS09); Türkçe kasada Türkçe gören ya da dil seçmemiş kişinin gövdesi bugünkü gibi
+      return c.json({ error: err.message, code: err.code ?? null, ...(err.extra ?? {}), ...(err.soz ? sozluAlanlar(err, iletiDili(c.get('user'))) : {}) }, err.status);
     }
     const constraint = constraintError(err);
     if (constraint) {

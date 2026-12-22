@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { en } from '@shared/dil';
 import type { MeDTO } from '@shared/types';
+import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -137,5 +139,50 @@ describe('Yönetim › Personel: kişinin dili', () => {
     const a = await h.ok<{ id: string }>('patron', 'POST', '/admin/users', { name: 'Deneme A', role: 'garson', pin: '864201', dil: 'en' });
     const b = await h.ok<{ id: string }>('patron', 'POST', '/admin/users', { name: 'Deneme B', role: 'garson', pin: '864202' });
     expect([oku(a.id), oku(b.id)]).toEqual(['en', null]);
+  });
+});
+
+describe('hata iletisinin sözlük anahtarı kişiye göre', () => {
+  // Araya giren kişi önemli: aynı istek, aynı şube, kişinin dili değişir
+  const ret = async (who: string) => {
+    const r = await h.call<Record<string, unknown>>(who, 'POST', '/orders', { type: 'tezgah' });
+    expect(r.status).toBe(409);
+    return JSON.stringify(r.json);
+  };
+  const ESKI = '{"error":"Gün açılmamış. Kasa ekranından günü açın","code":"day_closed"}';
+
+  it('Türkçe şubede Türkçe gören ya da dil seçmemiş kişinin gövdesi eskisinin aynısı', async () => {
+    expect(await ret('kasa')).toBe(ESKI);
+    await dilYaz((await kisi('kasiyer')).id, 'tr');
+    expect(await ret('kasa')).toBe(ESKI);
+  });
+
+  it('Türkçe şubede İngilizce gören kişiye anahtar gider: iletisi İngilizce, başkasınınki Türkçe kalır', async () => {
+    const { ApiError, errorMessage } = await import('../src/lib/api');
+    await dilYaz((await kisi('kasiyer')).id, 'en');
+    const govde = await ret('kasa');
+    expect(govde).toBe('{"error":"Gün açılmamış. Kasa ekranından günü açın","code":"day_closed","anahtar":"hata.gunAcilmamis"}');
+    const veri = JSON.parse(govde) as { error: string; code: string };
+    const e = new ApiError(409, veri.error, veri.code, veri);
+    expect(errorMessage(e, 'en')).toBe(en['hata.gunAcilmamis']);
+    expect(errorMessage(e, 'tr')).toBe('Gün açılmamış. Kasa ekranından günü açın');
+    expect(await ret('mudur')).toBe(ESKI);
+    // Değerli ileti (doğrulama hatası) değerleriyle
+    const gecersiz = await h.call<Record<string, unknown>>('kasa', 'PATCH', '/auth/me/dil', { dil: 'de' });
+    expect(gecersiz.json).toMatchObject({ code: 'validation', anahtar: 'hata.validation.alan', degerler: { alan: 'dil' } });
+  });
+
+  it('oturumsuz istekte yalnız şubenin dili: gövde aynı', async () => {
+    await dilYaz((await kisi('kasiyer')).id, 'en');
+    const r = await h.call<Record<string, unknown>>('', 'POST', '/auth/login', { pin: 1111 });
+    expect(r.status).toBe(422);
+    expect(Object.keys(r.json)).toEqual(['error', 'code']);
+  });
+
+  it('dili İngilizce şubede anahtar herkese gider, kişi Türkçe görse de (bugünkü gibi)', async () => {
+    const { profilHaber } = await import('../server/sync/panel-profil');
+    expect(['uygulandi', 'ayni']).toContain(profilHaber(MAGAZA_PROFILI));
+    await dilYaz((await kisi('kasiyer')).id, 'tr');
+    expect(JSON.parse(await ret('kasa'))).toMatchObject({ code: 'day_closed', anahtar: 'hata.gunAcilmamis' });
   });
 });
