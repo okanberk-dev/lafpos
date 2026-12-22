@@ -1064,7 +1064,12 @@ function fakeRedis() {
       const son = redisStore.get(adimKey);
       if (son != null && Number(son) >= Number(adim)) result = 0;
       else (redisStore.set(adimKey, String(adim)), (result = 1));
-    }
+    } else if (cmd === 'EVAL' && String(key).startsWith('-- asilpos:kayit-degistir')) {
+      // Üye kaydı okunduğu gibi duruyorsa değişir (api/_kontrol.ts KAYIT_BETIGI)
+      const [, kayitKey, eski, yeni] = rest;
+      if (redisStore.get(kayitKey) !== eski) result = 0;
+      else (redisStore.set(kayitKey, yeni), (result = 1));
+    } else if (cmd === 'EVAL') throw new Error(`sahte Redis bu betiği bilmiyor: ${String(key).split('\n')[0]}`);
     return new Response(JSON.stringify({ result }), { status: 200 });
   };
   return () => (globalThis.fetch = realFetch);

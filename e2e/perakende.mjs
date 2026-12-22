@@ -2143,8 +2143,9 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
       for (const o of el.querySelectorAll('option')) out.push(o.textContent ?? '');
       return out.map((x) => x.trim()).filter(Boolean);
     });
+  // Personelin "Screen language" listesinde dil kendi adıyla yazar ("Türkçe"): her dilde aynı
   const kontrol = (problems, ad, liste) => {
-    const turkce = liste.map(temizle).filter((x) => TR.test(x));
+    const turkce = liste.filter((x) => x !== 'Türkçe').map(temizle).filter((x) => TR.test(x));
     if (turkce.length) problems.push(`${ad}: İngilizcede Türkçe kaldı: ${[...new Set(turkce)].slice(0, 8).join(' | ')}`);
   };
   for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
