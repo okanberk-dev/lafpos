@@ -1,3 +1,5 @@
+import { createElement, type FC } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
 import { type Harness, startApp } from './harness';
@@ -137,6 +139,26 @@ describe('Yönetim › Ayarlar', () => {
     const s = await h.ok<Ayar>('patron', 'PUT', '/admin/settings', { businessName: 'Kendi Adi' });
     expect(s).toMatchObject({ businessName: 'Kendi Adi', receiptHeader: 'Kendi Adi', turetilen: ['receiptHeader', 'receiptFooter'] });
     expect((await satirlar()).get('businessName')).toBe('Kendi Adi');
+  });
+});
+
+describe('fişin başlığı', () => {
+  // Değişkenle: sunucu tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz
+  const PRINT = '../src/lib/print';
+  const baslik = async (p: unknown, businessName: string, receiptHeader: string) => {
+    const { TestReceipt } = (await import(PRINT)) as { TestReceipt: FC<Record<string, unknown>> };
+    const html = renderToStaticMarkup(createElement(TestReceipt, { boot: { profil: p, branch: null, day: null, settings: { businessName, receiptHeader } }, printer: null }));
+    return html.slice(html.indexOf('rc-head'), html.indexOf('rc-title'));
+  };
+
+  it('mağazada adın aynısı olan fiş üstü bir kez basılır, ad yoksa boş satır kalmaz; yazılan fiş üstü basılır', async () => {
+    expect((await baslik(MAGAZA_PROFILI, 'Ornek Magaza', 'Ornek Magaza')).match(/Ornek Magaza/g)).toHaveLength(1);
+    expect(await baslik(MAGAZA_PROFILI, '', '')).not.toMatch(/rc-name|rc-sub/);
+    expect(await baslik(MAGAZA_PROFILI, 'Ornek Magaza', 'Bedding and kitchen')).toContain('>Bedding and kitchen</div>');
+  });
+
+  it('kafenin fişi ayarındaki gibi kalır', async () => {
+    expect((await baslik(undefined, 'Ornek Kafe', 'Ornek Kafe')).match(/Ornek Kafe/g)).toHaveLength(2);
   });
 });
 

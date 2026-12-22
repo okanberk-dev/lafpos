@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { ilkKarsilama, KAFE_SLOGANI } from '@shared/musteri-ekrani';
 import type { CustomerDisplaySettings, DisplayStateDTO } from '@shared/types';
 import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
-import { ISIK_ARASI_MS, isikZamanlayicisi } from '../src/components/display/AsilPosKarsilama';
+import { ISIK_ARASI_MS, isikZamanlayicisi } from '../src/components/display/isik-zamani';
 import { type Harness, startApp } from './harness';
 
 /**
@@ -13,10 +13,12 @@ import { type Harness, startApp } from './harness';
  * bileşenden, ayarın kaydı gerçek uçtan okunur; ölçüler tarayıcıda denetlenir (e2e)
  */
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+// Değişkenle: sunucu tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz
+const EKRAN = '../src/components/display/CustomerDisplayView';
 const BOS: DisplayStateDTO = { kind: 'idle', at: 0 };
 
 async function ciz(ayar: Partial<CustomerDisplaySettings> = {}, over: Record<string, unknown> = {}) {
-  const { CustomerDisplayView, DISPLAY_DEFAULTS } = (await import('../src/components/display/CustomerDisplayView')) as unknown as { CustomerDisplayView: FC<Record<string, unknown>>; DISPLAY_DEFAULTS: CustomerDisplaySettings };
+  const { CustomerDisplayView, DISPLAY_DEFAULTS } = (await import(EKRAN)) as { CustomerDisplayView: FC<Record<string, unknown>>; DISPLAY_DEFAULTS: CustomerDisplaySettings };
   const config = { ...DISPLAY_DEFAULTS, theme: 'porselen', welcomeSubtitle: '', ...ayar };
   return renderToStaticMarkup(createElement(CustomerDisplayView, { state: BOS, config, businessName: 'Ornek Magaza', now: 0, logo: false, images: [], ...over }));
 }
@@ -87,7 +89,7 @@ describe('ışığın geçişi', () => {
     let n = 0;
     const azalt = olay({ matches: false });
     const belge = olay({ hidden: false });
-    const kaldir = isikZamanlayicisi(() => void n++, azalt as never, belge as never);
+    const kaldir = isikZamanlayicisi(() => void n++, azalt, belge);
     vi.advanceTimersByTime(ISIK_ARASI_MS * 2);
     expect(n).toBe(2);
     belge.hidden = true;

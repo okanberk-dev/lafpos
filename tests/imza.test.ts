@@ -11,6 +11,8 @@ import { ASILPOS_IMZA, ASILPOS_ISARET } from '../src/lib/imza';
  * soluk ve işaretsiz filigranın yerine geçer. Kalıcıdır: ayara bağlı çizilmez, adres parametresiyle gizlenemez. Çağrı
  * ekranında saatin altındaki imza yerinde
  */
+// Değişkenle: sunucu tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz
+const EKRAN = '../src/components/display/CustomerDisplayView';
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 describe('Asil Pos imzası', () => {
@@ -44,7 +46,7 @@ describe('Asil Pos imzası', () => {
   };
 
   it('müşteri ekranının her temasında, her durumunda ve görselin üstünde tam bir kez; siteye bağlı kafede de', async () => {
-    const { CustomerDisplayView, DISPLAY_DEFAULTS } = (await import('../src/components/display/CustomerDisplayView')) as unknown as { CustomerDisplayView: FC<Record<string, unknown>>; DISPLAY_DEFAULTS: CustomerDisplaySettings };
+    const { CustomerDisplayView, DISPLAY_DEFAULTS } = (await import(EKRAN)) as { CustomerDisplayView: FC<Record<string, unknown>>; DISPLAY_DEFAULTS: CustomerDisplaySettings };
     const imzalar = new Set<string>();
     for (const theme of TEMALAR)
       for (const logo of [true, false])

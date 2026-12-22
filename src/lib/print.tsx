@@ -16,7 +16,7 @@ import { fisKoduGorunumu } from '@shared/fis-kodu';
 import { iadeNo } from '@shared/iade';
 import { recipientShown } from '@shared/teslim';
 import { fisDili, type SubeProfili } from '@shared/profil';
-import { kapiAcik } from '@shared/profil-ekranlari';
+import { kapiAcik, profilKafedenFarkli } from '@shared/profil-ekranlari';
 import { cesitliAd } from '@shared/urun-alanlari';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
@@ -381,9 +381,10 @@ function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
   const branch = branchLine(boot);
   return (
     <div className="rc-head">
-      {/* Adı olmayan mağazada boş satır yok; fiş üstü yazılmadıysa adın aynısıdır (server/lib/settings.ts), iki kez basılmaz */}
+      {/* Adı olmayan mağazada boş satır yok; mağazada fiş üstü yazılmadıysa adın aynısıdır (server/lib/settings.ts), iki kez
+          basılmaz. Kafenin fişi ayarındaki gibi kalır */}
       {s.businessName && <div className="rc-name">{s.businessName}</div>}
-      {s.receiptHeader && s.receiptHeader !== s.businessName && <div className="rc-sub rc-pre">{s.receiptHeader}</div>}
+      {s.receiptHeader && !(s.receiptHeader === s.businessName && profilKafedenFarkli(boot.profil)) && <div className="rc-sub rc-pre">{s.receiptHeader}</div>}
       {s.businessAddress && <div className="rc-sub">{s.businessAddress}</div>}
       {s.businessPhone && <div className="rc-sub">Tel {s.businessPhone}</div>}
       {branch && <div className="rc-sub">{branch}</div>}

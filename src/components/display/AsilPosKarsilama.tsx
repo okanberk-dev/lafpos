@@ -2,6 +2,7 @@ import { type CSSProperties, type RefObject, useEffect, useRef } from 'react';
 import type { CustomerDisplayTheme } from '@shared/types';
 import { AsilPosIsaret } from '@/components/AsilPosLogo';
 import { QrCode } from '@/components/QrCode';
+import { ISIK_GECIS_MS, isikZamanlayicisi } from './isik-zamani';
 
 /**
  * AsilPOS karşılaması (0.97.0): siteye bağlı olmayan kasanın boştaki müşteri ekranı. Yukarıdan inen ince ışık noktalı A'ya
@@ -31,35 +32,6 @@ const enUzunKelime = (s: string) => Math.max(1, ...s.split(/\s+/).map(uzunluk));
 const olcu = (s: string) => ({ '--n': uzunluk(s), '--w': enUzunKelime(s) }) as CSSProperties;
 /** Tümü büyük harf başlıkta satır aralığı açılır: alt satırın İ ve Ğ'si üst satırın Ş'sine değmez */
 const buyukHarfli = (s: string) => (s === s.toLocaleUpperCase('tr-TR') && s !== s.toLocaleLowerCase('tr-TR') ? '' : undefined);
-
-/** Işığın geçişi bu arayla bir kez, bu sürede */
-export const ISIK_ARASI_MS = 30_000;
-export const ISIK_GECIS_MS = 2_500;
-
-/**
- * Tek hareket: 30 saniyede bir, ışının içinden kısa bir ışık iner (yalnız dönüşüm ve opaklık, tek ince öğe). Sayfa
- * günlerce açık kalır: sürekli animasyon yok. Sayfa gizliyken ve hareket azaltmada zamanlayıcı hiç kurulmaz; ikisi değişince
- * yeniden bakılır. Döndürdüğü işlev hepsini kaldırır
- */
-export function isikZamanlayicisi(gecis: () => void, azalt: Pick<MediaQueryList, 'matches' | 'addEventListener' | 'removeEventListener'>, belge: Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>): () => void {
-  let zaman: ReturnType<typeof setInterval> | null = null;
-  const kaldir = () => {
-    if (zaman) clearInterval(zaman);
-    zaman = null;
-  };
-  const kur = () => {
-    kaldir();
-    if (!azalt.matches && !belge.hidden) zaman = setInterval(gecis, ISIK_ARASI_MS);
-  };
-  kur();
-  belge.addEventListener('visibilitychange', kur);
-  azalt.addEventListener('change', kur);
-  return () => {
-    kaldir();
-    belge.removeEventListener('visibilitychange', kur);
-    azalt.removeEventListener('change', kur);
-  };
-}
 
 function useIsikGecisi(ref: RefObject<HTMLElement | null>) {
   useEffect(
