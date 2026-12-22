@@ -551,7 +551,8 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
         yeniden okunur ve değişiklik korunur; hep araya girilirse 409 `cakisti`, kayıt kaldırıldıysa 401. Ortak parolada hesap yok: 403 `uye_gerekli`. Örnek görünümde yazmadan döner. Giriş yanıtının `me`'si ve
         `GET auth/me` `dil`'i yalnız seçilmişse taşır, seçmemiş üyenin yanıtları bayt bayt aynıdır.
       - Sahip kişi eklerken dilini de seçebilir (`POST kontrol/uye` `dil`, isteğe bağlı): davette durur, ilk girişte kişinin
-        kaydına geçer. Yeni kod istenirse önceki davetin dili kalır.
+        kaydına geçer. Yeni kod penceresi önceki davetin dilini
+        seçili gösterir; "Seçilmedi" onu kaldırır, dilden söz etmeyen istek korur.
       - Giriş sayfasındaki TR | EN yalnız o sayfayı ve o cihazı değiştirir (`asilpos.pref.uzaktanDil`; kasanın anahtarlarından
         ayrı) ve üyenin oturumuna geçmez. Düğmeyi kullanıp giren, dili seçilmemiş üyeye bir kez "Hesabınızda da bu dil
         kullanılsın mı?" sorulur. Ortak parolayla girişte kişi olmadığından cihazın bu seçimi oturumda da geçer.

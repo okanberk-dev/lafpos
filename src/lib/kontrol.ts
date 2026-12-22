@@ -156,8 +156,8 @@ export async function komutGonder(istek: KomutIstegi, dukkan?: string, vergi?: K
  */
 export const komutIptal = (id: string, hedef?: string) => post<KomutYaniti>(KONTROL_UCLARI.iptal, { id, ...(hedef ? { hedef } : {}) });
 
-/** Kişiyi panele ekler (yeniden davet eskisinin yerine geçer); davet kodu yalnız bu yanıtta bir kez görünür */
-export const uyeDavetEt = (eposta: string, rol: DavetRolu, subeler: string[] | null, dil?: Dil | null) => post<DavetYaniti>(KONTROL_UCLARI.uye, { eposta, rol, subeler, ...(dil ? { dil } : {}) });
+/** Kişiyi panele ekler (yeniden davet eskisinin yerine geçer); davet kodu yalnız bu yanıtta bir kez görünür. `dil` null: seçilmedi */
+export const uyeDavetEt = (eposta: string, rol: DavetRolu, subeler: string[] | null, dil?: Dil | null) => post<DavetYaniti>(KONTROL_UCLARI.uye, { eposta, rol, subeler, ...(dil === undefined ? {} : { dil }) });
 export const uyeRolDegistir = (eposta: string, rol: DavetRolu) => post<{ ok: true }>(KONTROL_UCLARI.uyeRol, { eposta, rol });
 /** Kişinin göreceği şubeler (null: bütün şubeler); ortamdaki sahipte sahiplikten çıkınca kalacağı rolle birlikte */
 export const uyeSubeleriniYaz = (istek: UyeSubeIstegi) => post<{ ok: true }>(KONTROL_UCLARI.uyeSube, istek);

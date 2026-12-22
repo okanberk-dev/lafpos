@@ -248,14 +248,17 @@ async function member(email: string, fresh = false): Promise<Member | null> {
 
 /**
  * Üyenin kendi işleminin (iki adımlı giriş) kaydı: rol, şubeler ve ekran dili o anki kayıttan alınır, araya yazım
- * girdiyse yeniden okunur. Sahip aynı anda daralttıysa üyenin yazımı eski kapsamı geri getirmez. Kayıt silinmişse yazılmaz
+ * girdiyse yeniden okunur. Sahip aynı anda daralttıysa üyenin yazımı eski kapsamı geri getirmez. Kayıt silinmişse yazılmaz.
+ * Sıfırlamanın izi (`ts`) yeni olanıdır. `okunan` verilirse sır o günden beri değişmediyse yazılır (girişte sırrın şimdiki
+ * anahtarla yeniden yazılması): araya sıfırlama girdiyse yapılacak iş kalmamıştır
  */
-async function uyeKendiYazar(email: string, kayit: Member): Promise<boolean> {
+async function uyeKendiYazar(email: string, kayit: Member, okunan?: string): Promise<boolean> {
   for (let i = 0; i < KAYIT_DENEME; i++) {
     const raw = await redis('GET', memberKey(email));
     const simdi = uyeCoz(raw);
-    if (!simdi) return false;
-    if (await kayitDegistir(redis, memberKey(email), raw, { ...kayit, rol: simdi.rol, subeler: simdi.subeler, dil: simdi.dil })) return true;
+    if (!simdi || (okunan !== undefined && simdi.t !== okunan)) return false;
+    const ts = (simdi.ts?.at ?? 0) > (kayit.ts?.at ?? 0) ? simdi.ts : kayit.ts;
+    if (await kayitDegistir(redis, memberKey(email), raw, { ...kayit, rol: simdi.rol, subeler: simdi.subeler, dil: simdi.dil, ts })) return true;
   }
   return false;
 }
@@ -2865,7 +2868,7 @@ async function handle(req: Request): Promise<Response> {
       demo,
       anahtarlar: jetonAnahtarlari(),
       uye: (email) => member(email, true),
-      uyeYaz: uyeKendiYazar,
+      uyeYaz: (eposta, kayit) => uyeKendiYazar(eposta, kayit),
       parolaTutar: passwordMatches,
       ip: (req.headers.get('x-forwarded-for') ?? 'yok').split(',')[0]!.trim(),
       sifirlamaAcik: (email) => sifirlanacaklar(env(SIFIRLA_ENV)).includes(email),
@@ -2997,7 +3000,7 @@ async function handle(req: Request): Promise<Response> {
       if (ikinci.tur === 'red') return fail(ikinci.status, ikinci.error, ikinci.code);
       if (ikinci.yeni) {
         // Sıfırlandı (ortamdaki tek seferlik değer) ya da önceki anahtarla açıldı: şimdiki anahtarla yeniden yazılır
-        await uyeKendiYazar(email, ikinci.yeni);
+        await uyeKendiYazar(email, ikinci.yeni, record.t);
         memberCache.delete(email);
       }
     }

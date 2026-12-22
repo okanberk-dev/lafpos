@@ -35,7 +35,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
   const qc = useQueryClient();
   const q = useQuery(uyelerSorgusu);
   // Pencere: yeni kişi ya da davet bekleyen kişiye yeni kod (önceki kod geçersiz olur)
-  const [ekle, setEkle] = useState<{ eposta: string; rol: DavetRolu; kapsam: SubeKapsami } | null>(null);
+  const [ekle, setEkle] = useState<{ eposta: string; rol: DavetRolu; kapsam: SubeKapsami; dil?: Dil } | null>(null);
   const [subeUyesi, setSubeUyesi] = useState<UzaktanUye | null>(null);
   const dukkanlar = useQuery(remoteShopsQuery).data ?? [];
   const [mesgul, setMesgul] = useState<string | null>(null);
@@ -134,7 +134,7 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
                 onRol={(r) => void rolDegistir(u, r)}
                 onKaldir={() => void kaldir(u)}
                 onIkiAdimSifirla={() => void ikiAdimSifirla(u)}
-                onYeniKod={() => setEkle({ eposta: u.eposta, rol: u.rol === 'izleyici' ? 'izleyici' : 'yonetici', kapsam: kapsamdan(u.subeler) })}
+                onYeniKod={() => setEkle({ eposta: u.eposta, rol: u.rol === 'izleyici' ? 'izleyici' : 'yonetici', kapsam: kapsamdan(u.subeler), dil: u.dil })}
                 dukkanlar={dukkanlar}
                 onSube={() => setSubeUyesi(u)}
               />
@@ -255,7 +255,7 @@ function UyeSatiri({
  * Kişi ekle (ya da davet bekleyene yeni kod): e-posta ve rol; yanıttaki davet kodu bu pencerede bir kez görünür, pencere
  * kapanınca unutulur. İstek sürerken pencere kapanmaz: kapansaydı davet oluşur, kod kimseye görünmezdi
  */
-function DavetFormu({ ilk, onClose, onDavet }: { ilk: { eposta: string; rol: DavetRolu; kapsam: SubeKapsami }; onClose: () => void; onDavet: () => void }) {
+function DavetFormu({ ilk, onClose, onDavet }: { ilk: { eposta: string; rol: DavetRolu; kapsam: SubeKapsami; dil?: Dil }; onClose: () => void; onDavet: () => void }) {
   const t = useT();
   const dil = useDilDegeri();
   const fine = useFinePointer();
@@ -264,7 +264,7 @@ function DavetFormu({ ilk, onClose, onDavet }: { ilk: { eposta: string; rol: Dav
   const [rol, setRol] = useState<DavetRolu>(ilk.rol);
   const [kapsam, setKapsam] = useState<SubeKapsami>(ilk.kapsam);
   // Kişinin ekran dili (isteğe bağlı): ilk girişte hesabına geçer, sonra kendisi Hesabım'dan değiştirir
-  const [kisiDili, setKisiDili] = useState<Dil | null>(null);
+  const [kisiDili, setKisiDili] = useState<Dil | null>(ilk.dil ?? null);
   const yeniKod = !!ilk.eposta;
   const [denendi, setDenendi] = useState(false);
   const [hata, setHata] = useState<string | null>(null);

@@ -145,6 +145,16 @@ describe('bulut: üyenin dili', () => {
     expect(iki.davet.dil).toBe('en');
     expect(kayit('iki@ornek.test').dil).toBe('en');
     expect(iki.me.dil).toBe('en');
+    // Yeni kod: satır davetin dilini söyler; dilden söz etmeyen istek onu korur, "Seçilmedi" kaldırır
+    const davet = async (ek: Record<string, unknown>) => {
+      expect((await call('POST', 'kontrol/uye', { token, body: { eposta: 'dort@ornek.test', rol: 'yonetici', subeler: null, ...ek } })).status).toBe(200);
+      const satir = (await call<{ uyeler: { eposta: string; dil?: string }[] }>('GET', 'kontrol/uyeler', { token })).body.uyeler.find((u) => u.eposta === 'dort@ornek.test')!;
+      return satir.dil;
+    };
+    expect(await davet({ dil: 'en' })).toBe('en');
+    expect(await davet({})).toBe('en');
+    expect(await davet({ dil: null })).toBeUndefined();
+    expect((await call('POST', 'kontrol/uye-sil', { token, body: { eposta: 'dort@ornek.test' } })).status).toBe(200);
     // Rol değişimi ve iki adımın sıfırlanması dili düşürmez
     expect((await call('POST', 'kontrol/uye-rol', { token, body: { eposta: 'iki@ornek.test', rol: 'izleyici' } })).status).toBe(200);
     expect(kayit('iki@ornek.test')).toMatchObject({ rol: 'izleyici', dil: 'en' });

@@ -500,7 +500,7 @@ async function uyeListesi(deps: KontrolDeps, now: number): Promise<UzaktanUye[]>
     const d = davetGecerli(raws[sahipler.length + j * 2 + 1], now);
     const kayitRolu = davetRolu(k?.rol);
     if (k && kayitRolu) out.push({ eposta, rol: kayitRolu, durum: 'aktif', sabit: false, at: num(k.at), davetBitis: null, ...ikiAdimAlanlari(k), ...subeAlani(k) });
-    else if (d) out.push({ eposta, rol: d.rol, durum: 'davet', sabit: false, at: d.at, davetBitis: d.at + DAVET_OMRU_MS, ...subeAlani(d) });
+    else if (d) out.push({ eposta, rol: d.rol, durum: 'davet', sabit: false, at: d.at, davetBitis: d.at + DAVET_OMRU_MS, ...subeAlani(d), ...(gecerliDil(d.dil) ? { dil: d.dil } : {}) });
     else bayat.push(eposta);
   });
   // Süresi dolmuş davet ya da elle silinmiş kayıt kümeden de düşer
@@ -621,9 +621,9 @@ async function uyeIslemi(yol: string, req: Request, deps: KontrolDeps, ben: Kont
   if (!rol) return fail(400, 'Rol anlaşılamadı', 'bad_body');
   // Rol kayıttan okunur: oturum düşmez, yeni rol sonraki istekte geçer
   if (yol === 'uye-rol') return kisiyiDegistir(deps, eposta, now, (k) => ({ ...k, rol }));
-  // Ekran dili yalnız davette ve isteğe bağlı: seçilmezse kayıtta alan yok
-  const dil = yol === 'uye' && body.dil != null ? body.dil : undefined;
-  if (dil !== undefined && !gecerliDil(dil)) return fail(400, 'Dil anlaşılamadı', 'bad_body');
+  // Ekran dili yalnız davette ve isteğe bağlı: seçilmezse kayıtta alan yok; açıkça null önceki davetin dilini kaldırır
+  const dil = yol === 'uye' ? body.dil : undefined;
+  if (dil != null && !gecerliDil(dil)) return fail(400, 'Dil anlaşılamadı', 'bad_body');
   // Davet yalnız üyelik açıkken: üye girişi ortamdaki sahip e-postasıyla açılır
   if (!deps.sahipler.length) return fail(409, 'Panele kişi eklemek için önce Vercel’de sahip e-postasını (ASILPOS_UYE_EPOSTA) tanımlayın', 'member_mode_off');
   // Davette şubeler açıkça seçilir: söylenmeyen seçim "hepsi" sayılmaz
@@ -638,8 +638,8 @@ async function uyeIslemi(yol: string, req: Request, deps: KontrolDeps, ben: Kont
   // Rolsüz eski kayıt (ortamdan çıkarılmış sahip): davetle gelen kişi parolasını kodla yeniden belirler
   if (kayit) await deps.redis('DEL', uyeKey(eposta));
   const kod = davetKoduUret();
-  // Yeni kod dil seçmeden istendiyse önceki davetin dili kalır
-  const davetDili = dil ?? (gecerliDil(davet?.dil) ? davet.dil : undefined);
+  // Yeni kod dilden söz etmeden istendiyse önceki davetin dili kalır
+  const davetDili = dil === undefined ? (gecerliDil(davet?.dil) ? davet.dil : undefined) : dil;
   const yeni: DavetKaydi = { kod: davetOzeti(kod), rol, at: now, kim: ben.eposta ?? 'parola', ...secim, ...(davetDili ? { dil: davetDili } : {}) };
   // Yeniden davet eskisinin yerine geçer: önceki kod geçersiz olur
   await deps.redis('SET', davetKey(eposta), JSON.stringify(yeni), 'EX', Math.ceil(DAVET_OMRU_MS / 1000));

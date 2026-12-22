@@ -628,6 +628,35 @@ describe('aynı anda gelen yazımlar', () => {
     expect(uyeKaydi('sinirsiz@ornek.test')).toMatchObject({ rol: 'izleyici' });
     expect(uyeKaydi('sinirsiz@ornek.test')!.t).toBeUndefined();
   });
+
+  it('girişte sırrın yeni anahtarla yazılması ve kapatma, sahibin araya giren sıfırlamasını ve izini korur', async () => {
+    const eposta = 'sinirsiz@ornek.test';
+    const uye = `${REDIS_ONEKI}uye:${eposta}`;
+    const { adimOf, hotp, sirSifrele } = await import('../api/_iki-adim');
+    const sir = Buffer.from('12345678901234567890');
+    const sifirla = { yazilan: uye, yap: () => call('POST', 'kontrol/uye-iki-adim', { token: sahip, body: { eposta } }) };
+    const onceki = process.env.ASILPOS_CLOUD_SECRET_ONCEKI;
+    process.env.ASILPOS_CLOUD_SECRET_ONCEKI = 'onceki-deneme-degeri-'.repeat(3);
+    try {
+      kayitYaz(eposta, { t: sirSifrele(sir, process.env.ASILPOS_CLOUD_SECRET_ONCEKI, eposta), ts: undefined });
+      araya = { ...sifirla };
+      const giris = await call('POST', 'uzaktan/giris', { body: { eposta, parola: 'uye-parolasi-2026', kod: hotp(sir, adimOf(Date.now())) } });
+      expect(giris.status).toBe(200);
+      expect(araya).toBeNull();
+      expect(uyeKaydi(eposta)!.t).toBeUndefined();
+      expect(uyeKaydi(eposta)).toMatchObject({ ts: { kim: SAHIP } });
+    } finally {
+      if (onceki === undefined) delete process.env.ASILPOS_CLOUD_SECRET_ONCEKI;
+      else process.env.ASILPOS_CLOUD_SECRET_ONCEKI = onceki;
+    }
+
+    kayitYaz(eposta, { t: sirSifrele(sir, process.env.ASILPOS_CLOUD_SECRET!, eposta), ts: undefined });
+    araya = { ...sifirla };
+    expect((await call('POST', 'uzaktan/iki-adim/kapat', { token: sinirsiz, body: { parola: 'uye-parolasi-2026', kod: hotp(sir, adimOf(Date.now()) + 1) } })).status).toBe(200);
+    expect(araya).toBeNull();
+    expect(uyeKaydi(eposta)!.t).toBeUndefined();
+    expect(uyeKaydi(eposta)).toMatchObject({ ts: { kim: SAHIP } });
+  });
 });
 
 describe('sahiplikten çıkma sırası', () => {
