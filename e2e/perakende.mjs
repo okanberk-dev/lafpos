@@ -2345,6 +2345,8 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
       await context.close();
     }
   }
+  // Kasiyerin kaydı saklanınca açık oturumları kapanır (rol gövdede gider): sonraki akışlar için yeniden girilir
+  await a.login('kasa');
 }
 
 /**
@@ -2869,8 +2871,15 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     // Fiyatsız nüsha (KP-36): aynı iki yoldan, şubenin dilinde ve aynı sağ payla; tutar, ödeme, kod ve kasiyer yok
     await page.evaluate(() => (window.__fisler = []));
     await sonuc.getByRole('button', { name: 'Hediye fişi yazdır', exact: true }).click({ timeout: 5000 });
-    await until(() => page.evaluate(() => window.__fisler.length >= 2), 8000, 'hediye fişi iki yoldan çizilmedi');
-    for (const f of await page.evaluate(() => window.__fisler)) {
+    // Sıradaki iş: önceki fişin tarayıcı yazdırması `afterprint`i en çok 6 sn bekletir. Yazdırma alanı önceki fişten açık
+    // kalmış olabilir (düğüm eklenmez, içeriği değişir): doğrudan sayfadan okunur
+    await until(() => page.evaluate(() => window.__fisler.some((f) => f.kap === 'rc-raster')), 15_000, 'hediye fişi doğrudan basma için çizilmedi');
+    await until(() => page.evaluate(() => /GIFT RECEIPT/.test(document.querySelector('.print-area')?.textContent ?? '')), 15_000, 'hediye fişi yazdırma alanına çizilmedi');
+    const hediyeler = await page.evaluate(() => {
+      const el = document.querySelector('.print-area');
+      return [window.__fisler.find((f) => f.kap === 'rc-raster'), { kap: 'print-area', lang: el.lang, metin: el.textContent, pay: el.style.getPropertyValue('--rc-sag-pay') }];
+    });
+    for (const f of hediyeler) {
       const eksik = ['GIFT RECEIPT', 'Receipt no.', 'Cotton Pillow', 'Returns code'].filter((s) => !f.metin.includes(s));
       const fazla = /TOTAL|M-Pesa|SLK4H7Q2XZ|Cashier|Discount|VAT|KES|KSh|\d,\d{3}/.exec(f.metin.replace(/Date\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}/, ''))?.[0];
       if (f.lang !== 'en' || f.pay !== '4mm' || eksik.length || fazla || TURKCE.test(f.metin)) failures.push(`perakende · satış akışı: hediye fişi (${f.kap}, ${f.lang}, sağ pay ${f.pay || 'yok'}; eksik: ${eksik.join(', ') || 'yok'}; fazla: ${fazla ?? 'yok'}): ${f.metin.slice(0, 300)}`);
