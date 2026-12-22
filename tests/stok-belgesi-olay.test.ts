@@ -1,19 +1,24 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import type { StokBelgeDurumuDTO, StokMalKabulDTO, StokOkutmaDTO } from '@shared/stok-belgesi';
+import type { StokBelgeDurumuDTO, StokBelgeOkutmalariDTO, StokOkutmaDTO } from '@shared/stok-belgesi';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
- * Kasada okuyucuyla mal kabul (KP-55a; server/sync/stok-belgesi.ts `malKabulOkut`, sözleşme docs/03-ENTEGRASYON.md §4l ›
- * Bildirimler `olaylar`). Sahte panel belge listesinde açık mal kabulü (`acik`) verir ve okutma olaylarını belgenin olay
- * kümesine kimlikle (bir kez) yazar; telefonun okuttukları aynı kümeye doğrudan girer. Sınananlar:
+ * Kasada okuyucuyla mal kabul, sayım ve stok çıkışı (KP-55a, KP-55b, KP-55c; server/sync/stok-belgesi.ts `belgeyeOkut`,
+ * sözleşme docs/03-ENTEGRASYON.md §4l › Bildirimler `olaylar`). Sahte panel belge listesinde açık belgeleri (`acik`) verir ve
+ * okutma olaylarını belgenin olay kümesine kimlikle (bir kez) yazar; telefonun okuttukları aynı kümeye doğrudan girer.
+ * Sınananlar:
  * (1) telefondan ve kasadan okutulan adetler panelin tek belgesinde toplanır; kasa olayları sözleşmenin biçiminde gider
  *     (panelin şemasının kopyasıyla), 20 olayda ya da 2 sn'de bir toplu;
  * (2) internet yokken olaylar kuyrukta bekler, gelince bir kez gider; yanıtı kaybolan gönderim aynı kimliklerle yeniden
- *     gider, panel yinelenen der, belgede olay bir kez kalır; belgenin en eski bekleyen olayı beklerken sonrakiler de bekler;
+ *     gider, panel yinelenen der, belgede olay bir kez kalır; belgenin en eski bekleyen olayı beklerken sonrakiler de bekler
+ *     (konuşulan seviye arada değişse de);
  * (3) kafe kasasında uç 403, istek yok.
  * Ayrıca: geri alma (eksi olay), kapanan belge (`belge_kapali`: düşer, "yazılmadı"), listeden çıkan belge, 100'lük gövdeler.
+ * Sayım ve çıkış (KP-55b, KP-55c): türü, sayımın kapsamı ve belgenin yeri (`yer`) listeden okunur, bilinmeyen tür atlanır;
+ * okutma aynı yoldan panelin aynı belgesine gider; kör sayımda hiçbir yanıtta beklenen ya da eldeki adet yok. Eski
+ * `/stock/mal-kabul` yolları takma ad: KP-55a testleri onlarla, yeni testler `/stock/belge` ile koşar.
  * Panelin şemaları: Asil yönetim paneli deposu src/lib/perakende/stok-kasa.ts `olaylarSemasi` ve
  * src/lib/perakende/stok-belgesi.ts `okutmaSemasi` (uuid, adet, geri alma kuralı)
  */
@@ -56,7 +61,8 @@ const kasaOlayi = z
   .refine((o) => o.adet > 0 || !!o.geriAlinan);
 const OLAYLAR_SEMASI = z
   .object({
-    v: z.literal(1),
+    // Konuşulan seviye: panel 1 … kendi seviyesini kabul eder (`seviyeGecerli`; seviye 3'te 1 … 3)
+    v: z.number().int().min(1).max(3),
     sube: z.string(),
     kasa: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
     belge: kimlik,
@@ -78,6 +84,8 @@ type Cevap = Response | 'ag' | 'yazip-kop' | 'son-atla' | null;
 const panel = {
   acik: [] as unknown[],
   isaret: 1,
+  /** Panelin bağlantı yanıtında bildirdiği sözleşme seviyesi */
+  v: 1,
   /** Belge → olay kimliği → olay (cihazla) */
   belgeler: new Map<number, Map<string, Olay & { cihaz: string }>>(),
   /** Olaylar ucuna gelen gövdeler */
@@ -120,7 +128,7 @@ async function sahtePanel(input: string | URL | Request, init?: RequestInit): Pr
   const method = (init?.method ?? 'GET').toUpperCase();
   panel.istekler.push(`${method} ${url.pathname}`);
   const simdi = new Date().toISOString();
-  if (url.pathname === '/api/panel/pos/baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: String(panel.isaret), v: 1 } });
+  if (url.pathname === '/api/panel/pos/baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: String(panel.isaret), v: panel.v } });
   if (url.pathname === '/api/panel/pos/stok/belgeler') return Response.json({ v: 1, sube: 'marina', simdi, isaret: String(panel.isaret), belgeler: [], acik: panel.acik });
   if (url.pathname === '/api/panel/pos/stok/belge/olaylar') {
     const govde = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -165,7 +173,7 @@ afterAll(() => {
 const olayIstekleri = () => panel.istekler.filter((i) => i.endsWith('/stok/belge/olaylar'));
 const kutu = () => client.db.select().from(client.schema.outbox).all().filter((r) => r.target === 'lafmaliyet-stok-belge' && r.kind === 'olaylar');
 const okut = (belge: number, kod: string, adet?: number) => h.call<StokOkutmaDTO>('patron', 'POST', `/stock/mal-kabul/${belge}/okut`, adet === undefined ? { kod } : { kod, adet });
-const pencere = (belge: number) => h.ok<StokMalKabulDTO>('patron', 'GET', `/stock/mal-kabul/${belge}`);
+const pencere = (belge: number) => h.ok<StokBelgeOkutmalariDTO>('patron', 'GET', `/stock/mal-kabul/${belge}`);
 const gonder = () => sb.stokBelgeKuyrugunuGonder();
 const bekle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -177,14 +185,26 @@ async function liste(acik: unknown[]) {
   await sb.stokBelgeTuru({ neden: 'soru' });
 }
 
+/** Yeni yol (KP-55b, KP-55c): her açık belge türünde aynı uçlar */
+const belgeyeOkut = (belge: number, kod: string, adet?: number) => h.call<StokOkutmaDTO>('patron', 'POST', `/stock/belge/${belge}/okut`, adet === undefined ? { kod } : { kod, adet });
+const belgePenceresi = (belge: number) => h.ok<StokBelgeOkutmalariDTO>('patron', 'GET', `/stock/belge/${belge}`);
+const kod = (r: { json: unknown }) => (r.json as { code: string }).code;
+
 describe('kafe kasası (profil varsayılan)', () => {
-  it('mal kabul uçları 403, panele okutma isteği yok', async () => {
-    panel.acik = [{ id: 7, tur: 'mal_kabul', acildi: new Date().toISOString() }];
+  it('okutma uçları (belge ve mal kabul) 403, panele okutma isteği yok', async () => {
+    const acildi = new Date().toISOString();
+    panel.acik = [{ id: 7, tur: 'mal_kabul', acildi }, { id: 8, tur: 'sayim', kapsam: 'tam', acildi }, { id: 9, tur: 'cikis', acildi }];
     await bd.pullConnections();
     await sb.stokBelgeTuru({ neden: 'soru' });
     expect((await okut(7, BARKOD.nevresim)).status).toBe(403);
     expect((await h.call('patron', 'GET', '/stock/mal-kabul/7')).status).toBe(403);
     expect((await h.call('patron', 'POST', '/stock/mal-kabul/7/geri-al', { olay: crypto.randomUUID() })).status).toBe(403);
+    for (const belge of [7, 8, 9]) {
+      const r = await belgeyeOkut(belge, BARKOD.nevresim);
+      expect([r.status, kod(r)]).toEqual([403, 'profil_kapali']);
+      expect((await h.call('patron', 'GET', `/stock/belge/${belge}`)).status).toBe(403);
+      expect((await h.call('patron', 'POST', `/stock/belge/${belge}/geri-al`, { olay: crypto.randomUUID() })).status).toBe(403);
+    }
     await gonder();
     expect(panel.istekler.filter((i) => i.includes('/api/panel/pos/stok/'))).toEqual([]);
     expect(kutu()).toEqual([]);
@@ -214,10 +234,10 @@ describe('mağaza kasası', () => {
     internet.resetInternet();
   });
 
-  it('açık mal kabul listeden okunur (sayım ve bozuk başlık atlanır); açık olmayan belgeye okutma 409', async () => {
+  it('açık belge listeden okunur (bozuk başlık atlanır); açık olmayan belgeye okutma 409', async () => {
     expect((await okut(7, BARKOD.nevresim)).status).toBe(409);
     const acildi = '2026-12-18T08:00:00.000Z';
-    await liste([{ id: 7, tur: 'mal_kabul', acildi }, { id: 8, tur: 'sayim', kapsam: 'tam', acildi }, { id: 0, tur: 'mal_kabul', acildi }, { tur: 'mal_kabul' }]);
+    await liste([{ id: 7, tur: 'mal_kabul', acildi }, { id: 0, tur: 'mal_kabul', acildi }, { tur: 'mal_kabul' }, { id: 8, tur: 'mal_kabul' }]);
     const d = await h.ok<StokBelgeDurumuDTO>('patron', 'GET', '/stock/belgeler');
     expect(d.acik).toEqual([{ belge: 7, tur: 'mal_kabul', acildi: Date.parse(acildi) }]);
     expect((await okut(8, BARKOD.nevresim)).status).toBe(409);
@@ -364,6 +384,38 @@ describe('mağaza kasası', () => {
     expect(p.okutmalar.find((o) => o.id === a.id)!.geriAlindi).toBe(true);
   });
 
+  it('konuşulan seviye okutmayla geri alması arasında yükselirse geri alma asıl okutmayı bekler, ikisi tek gövdede sırayla gider', async () => {
+    const once = toplamlar(7)[184]!;
+    const { acik } = panel;
+    panel.v = 2;
+    await liste(acik);
+    panel.olayHatasi = () => Response.json({ ok: false }, { status: 500 });
+    const a = (await okut(7, BARKOD.nevresim, 5)).json;
+    await gonder();
+    expect(OLAYLAR_SEMASI.parse(panel.govdeler.at(-1))).toMatchObject({ v: 2, olaylar: [{ id: a.id }] });
+    // Panel güncellendi: bağlantı yanıtı seviye 3'ü getirir, okutma hâlâ beklemede
+    panel.olayHatasi = null;
+    panel.v = 3;
+    await liste(acik);
+    panel.istekler = [];
+    expect((await h.call('patron', 'POST', '/stock/mal-kabul/7/geri-al', { olay: a.id })).status).toBe(200);
+    await gonder();
+    expect(olayIstekleri()).toEqual([]);
+    // Okutmanın bekleme süresi dolar
+    client.db.update(client.schema.outbox).set({ nextAttemptAt: 0 }).where(isNull(client.schema.outbox.sentAt)).run();
+    await gonder();
+    expect(olayIstekleri()).toHaveLength(1);
+    const g = OLAYLAR_SEMASI.parse(panel.govdeler.at(-1));
+    expect(g.v).toBe(3);
+    expect(g.olaylar.map((o) => [o.adet, o.geriAlinan])).toEqual([
+      [5, null],
+      [-5, a.id],
+    ]);
+    expect(toplamlar(7)[184]).toBe(once);
+    panel.v = 1;
+    await liste(acik);
+  });
+
   it('panel belgeyi kapattı (belge_kapali): olaylar düşer, "yazılmadı", yeniden denenmez; listeden çıkan belgeye okutma 409', async () => {
     panel.istekler = [];
     panel.olayHatasi = () => Response.json({ error: 'belge_kapali' }, { status: 409 });
@@ -477,6 +529,158 @@ describe('mağaza kasası', () => {
       expect((await okut(9, BARKOD.havlu)).status).toBe(200);
       const kalan = new Set(kutu().map((r) => r.id));
       expect(dusen.some((r) => kalan.has(r.id))).toBe(false);
+    });
+  });
+
+  describe('sayım ve stok çıkışı (KP-55b, KP-55c)', () => {
+    const acildi = '2026-12-19T07:30:00.000Z';
+    const an = Date.parse(acildi);
+    const ACIK = [
+      { id: 21, tur: 'sayim', kapsam: 'bolum', yer: 'Arka depo', acildi },
+      { id: 22, tur: 'cikis', acildi },
+      { id: 23, tur: 'mal_kabul', yer: 'Arka depo', acildi },
+    ];
+    beforeAll(async () => {
+      // Önceki testlerin bekleyen okutmaları gitsin
+      await gonder();
+      // Kasanın defterinde nevresimden 57 adet var: hiçbir okutma yanıtında görünmemeli
+      const id = client.db.select().from(client.schema.products).all().find((p) => p.barcode === BARKOD.nevresim)!.id;
+      const B = client.schema.stockBalances;
+      client.db.insert(B).values({ productId: id, qty: 57, updatedAt: Date.now() }).onConflictDoUpdate({ target: B.productId, set: { qty: 57 } }).run();
+      await liste(ACIK);
+    });
+    const acik = async () => (await h.ok<StokBelgeDurumuDTO>('patron', 'GET', '/stock/belgeler')).acik;
+
+    it('açık belgeler türü, sayımın kapsamı ve yeriyle; bilinmeyen tür ve bozuk başlık atlanır, eski panelin başlığı yersiz', async () => {
+      expect(await acik()).toEqual([
+        { belge: 21, tur: 'sayim', kapsam: 'bolum', yer: 'Arka depo', acildi: an },
+        { belge: 22, tur: 'cikis', acildi: an },
+        { belge: 23, tur: 'mal_kabul', yer: 'Arka depo', acildi: an },
+      ]);
+      const uzun = 'Ş'.repeat(70);
+      await liste([
+        { id: 31, tur: 'transfer', acildi },
+        { id: 32, tur: 'zimmet', acildi },
+        { id: 33, acildi },
+        { id: 34, tur: 'sayim', kapsam: 'tam', acildi },
+        { id: 34, tur: 'cikis', acildi },
+        { id: 35, tur: 'sayim', kapsam: 'yarim', yer: '   ', acildi },
+        { id: 36, tur: 'cikis', kapsam: 'tam', yer: 7, acildi },
+        { id: 37, tur: 'cikis', yer: `  ${uzun} `, acildi },
+      ]);
+      const d = await acik();
+      expect(d).toEqual([
+        { belge: 34, tur: 'sayim', kapsam: 'tam', acildi: an },
+        { belge: 35, tur: 'sayim', acildi: an },
+        { belge: 36, tur: 'cikis', acildi: an },
+        { belge: 37, tur: 'cikis', yer: uzun.slice(0, 60), acildi: an },
+      ]);
+      // Alan yokken anahtar da yok (eski panel: yanıt bugünkü biçimde)
+      expect(Object.keys(d[0]!)).toEqual(['belge', 'tur', 'kapsam', 'acildi']);
+      // Depo transferi kasada okutulmaz
+      const r = await belgeyeOkut(31, BARKOD.nevresim);
+      expect([r.status, kod(r)]).toEqual([409, 'belge_kapali']);
+      await liste(ACIK);
+    });
+
+    it('sayım ve çıkışa okutulan, telefonunkiyle panelin aynı belgesinde toplanır; her belge kendi gövdesiyle, bir kez', async () => {
+      panel.istekler = [];
+      const telefon = (adet: number) => [{ id: crypto.randomUUID(), perakendeId: 184, barkod: null, adet, geriAlinan: null, bolum: 'Raf 3', kisi: null, zaman: new Date().toISOString() }];
+      olaylariYaz(21, 'telefon-abc12345', telefon(6));
+      const ilk = panel.govdeler.length;
+      const s1 = await belgeyeOkut(21, BARKOD.nevresim, 4);
+      expect(s1.status).toBe(200);
+      expect(s1.json).toMatchObject({ ad: 'Nevresim takımı Bej', barkod: BARKOD.nevresim, adet: 4, durum: 'bekliyor' });
+      const s2 = await belgeyeOkut(21, BARKOD.havlu);
+      const c1 = await belgeyeOkut(22, BARKOD.havlu, 2);
+      expect([s2.status, c1.status]).toEqual([200, 200]);
+      await gonder();
+      const govdeler = panel.govdeler.slice(ilk).map((g) => OLAYLAR_SEMASI.parse(g));
+      expect(govdeler.map((g) => [g.belge, g.olaylar.map((o) => [o.id, o.perakendeId, o.barkod, o.adet, o.kisi])])).toEqual([
+        [
+          21,
+          [
+            [s1.json.id, 184, BARKOD.nevresim, 4, patronAdi],
+            [s2.json.id, null, BARKOD.havlu, 1, patronAdi],
+          ],
+        ],
+        [22, [[c1.json.id, null, BARKOD.havlu, 2, patronAdi]]],
+      ]);
+      // Gövdede yer ve tür yok (sözleşmenin olay gövdesi değişmedi; yer panelin belgesinde)
+      expect(Object.keys(panel.govdeler.at(-1)!).sort()).toEqual(['belge', 'gonderim', 'kasa', 'olaylar', 'sube', 'v']);
+      expect(toplamlar(21)).toEqual({ 184: 10, 185: 1 });
+      expect(toplamlar(22)).toEqual({ 185: 2 });
+      await gonder();
+      expect(olayIstekleri()).toHaveLength(2);
+    });
+
+    it('kör sayım: okutma ve pencere yanıtında yalnız bu kasanın okuttukları; beklenen ve eldeki adet yok', async () => {
+      const r = await belgeyeOkut(21, BARKOD.nevresim);
+      expect(Object.keys(r.json).sort()).toEqual(['ad', 'adet', 'at', 'barkod', 'durum', 'geriAlinan', 'geriAlindi', 'id']);
+      const p = await belgePenceresi(21);
+      expect(Object.keys(p).sort()).toEqual(['acik', 'bekleyen', 'belge', 'egitim', 'eksik', 'okutmalar', 'toplam', 'yazilmadi']);
+      // Telefonun 6 adedi de defterin 57'si de yok
+      expect([p.toplam, p.okutmalar.map((o) => o.adet)]).toEqual([6, [1, 1, 4]]);
+      const metin = JSON.stringify([r.json, p], (k, v: unknown) => (k === 'id' || k === 'at' || k === 'barkod' || k === 'geriAlinan' ? undefined : v));
+      expect(metin).not.toMatch(/57|qty|stock|beklenen|fark/i);
+    });
+
+    it('geri alma, kesirli birim, deneme modu ve kasiyer: sayımda ve çıkışta mal kabuldeki kural', async () => {
+      const a = (await belgeyeOkut(22, BARKOD.nevresim, 3)).json;
+      const g = await h.call<StokOkutmaDTO>('patron', 'POST', '/stock/belge/22/geri-al', { olay: a.id });
+      expect([g.status, g.json.adet, g.json.geriAlinan]).toEqual([200, -3, a.id]);
+      const yine = await h.call('patron', 'POST', '/stock/belge/22/geri-al', { olay: a.id });
+      expect([yine.status, kod(yine)]).toEqual([409, 'okutma_geri_alinamaz']);
+      // Olay başka belgenin penceresinden geri alınmaz
+      expect((await h.call('patron', 'POST', '/stock/belge/21/geri-al', { olay: a.id })).status).toBe(404);
+      await gonder();
+      expect(toplamlar(22)).toEqual({ 184: 0, 185: 2 });
+      const n = kutu().length;
+      for (const belge of [21, 22]) {
+        const k = await belgeyeOkut(belge, '6001234567913');
+        expect([k.status, kod(k)]).toEqual([409, 'adetle_sayilmiyor']);
+        const kasiyer = await h.call('kasa', 'POST', `/stock/belge/${belge}/okut`, { kod: BARKOD.nevresim });
+        expect(kasiyer.status).toBe(403);
+        expect((await h.call('kasa', 'GET', `/stock/belge/${belge}`)).status).toBe(403);
+      }
+      ayarlar.updateSettings({ demoMode: true });
+      try {
+        for (const belge of [21, 22]) {
+          const d = await belgeyeOkut(belge, BARKOD.nevresim);
+          expect([d.status, kod(d)]).toEqual([409, 'training_mode']);
+          expect((await belgePenceresi(belge)).egitim).toBe(true);
+        }
+      } finally {
+        ayarlar.updateSettings({ demoMode: false });
+      }
+      expect(kutu()).toHaveLength(n);
+    });
+
+    it('eski mal kabul yolları aynı işleyicinin takma adı: aynı okutmalar; kapalı belgede kendi kodu', async () => {
+      const a = (await belgeyeOkut(23, BARKOD.havlu, 2)).json;
+      const b = (await okut(23, BARKOD.havlu)).json;
+      expect(await pencere(23)).toEqual(await belgePenceresi(23));
+      expect((await belgePenceresi(23)).okutmalar.map((o) => o.id)).toEqual([b.id, a.id]);
+      expect((await h.call('patron', 'POST', '/stock/mal-kabul/23/geri-al', { olay: a.id })).status).toBe(200);
+      const yeni = await belgeyeOkut(99, BARKOD.havlu);
+      expect([yeni.status, kod(yeni)]).toEqual([409, 'belge_kapali']);
+      const eski = await okut(99, BARKOD.havlu);
+      expect([eski.status, kod(eski)]).toEqual([409, 'mal_kabul_kapali']);
+      expect((await h.call('patron', 'GET', '/stock/belge/0')).status).toBe(404);
+    });
+
+    it('sayım panelde bitti: bekleyen okutma "yazılmadı", denetim kaydı belgenin türüyle; pencere kapalı', async () => {
+      await gonder();
+      panel.olayHatasi = () => Response.json({ error: 'belge_kapali' }, { status: 409 });
+      await belgeyeOkut(21, BARKOD.havlu);
+      await gonder();
+      const kayit = client.db.select().from(client.schema.auditLog).all().filter((r) => r.action === 'stok.okutma_dusuruldu' && r.entityId === '21');
+      expect(kayit).toHaveLength(1);
+      expect(kayit[0]!.message).toMatch(/^Sayım #21 /);
+      await liste([{ id: 22, tur: 'cikis', acildi }]);
+      expect((await acik()).map((b) => b.belge)).toEqual([22]);
+      const p = await belgePenceresi(21);
+      expect([p.acik, p.yazilmadi]).toEqual([false, 1]);
     });
   });
 });

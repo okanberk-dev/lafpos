@@ -9,14 +9,15 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 22 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni, S-08'in 1. ve 2. dilimi ve mağazanın sade
-fişi ana dalda, 0.87.0; GitHub Actions kilitli, CI yerelde).
+Son güncelleme: 22 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni, S-08'in 1. ve 2. dilimi, mağazanın sade
+fişi, iç depolar ve okuyucuyla sayım ana dalda, 0.90.0; GitHub Actions kilitli, CI yerelde).
 
 ## 0. Şu anki durum (22 Aralık 2026)
 
-- **Main ve kanal:** 0.87.0 (22 Aralık 2026, `magaza-fisi-sade`'nin squash'ı; sahibin "bitenleri maine gönder" sözüyle);
-  güncelleme kanalı birleştirmeden sonra 0.87.0'ı vermeli: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. Bu squash
-  şunları getirdi: Müşteriler'de borcu olanlar sekmesi ve toplam açık hesap (#423, 0.85.0), vite 6.4.6 ve semver güvenlik
+- **Main ve kanal:** 0.90.0 (22 Aralık 2026; sahibin "bitenleri maine gönder" sözüyle); güncelleme kanalı birleştirmeden
+  sonra onu vermeli: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. 0.90.0 ve 0.89.0: mağazada iç depolar, depo
+  transferi, kasanın okuyucusuyla sayım ve stok çıkışı (KP-55b/c). 0.88.0 (#427): şube başına Uzaktan anahtarı, mağazada
+  İngilizce gün sonu metni. 0.87.0 (#426) şunları getirdi: Müşteriler'de borcu olanlar sekmesi ve toplam açık hesap (#423, 0.85.0), vite 6.4.6 ve semver güvenlik
   yamaları (#424), açık hesap tahsilatında tahsilat fişi ve hesap hareketleri dökümü (#425, 0.86.0), Kenya mağazasının
   isteğiyle sade fiş (KDV dökümü ve işyeri nüshası kapalı, sağda 4 mm pay; ikisi de ayar) ve uzun müşteri adında taşmayan
   Kapanan kartları (0.87.0). Önceki squash (#422, 0.84.0) #418 … #422'yi getirdi: Uzaktan'ın mağaza ekranları seçili şubenin dilinde (S-08 2. dilim, 0.81.0), kasa kalanları
@@ -28,9 +29,8 @@ fişi ana dalda, 0.87.0; GitHub Actions kilitli, CI yerelde).
   kafeler yeni sürümü gün kapalıyken kendiliğinden kurar. İki şubenin kasası Merkez'de "Otomatik"; Tuzla ve Marina ayrı
   denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki karo DK2'den (#410,
   yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
-- **Dalda bekleyen:** `mc-acilis-kasa` (mağazada İngilizce gün sonu metni, müşteri ekranında işletmenin adı; 0.88.0), `magaza-ic-depo` (mağazada iç depolar) ve
-  `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde). Sonra kasada okuyucuyla sayım ve stok çıkışı (KP-55b/c; S-06
-  kararı: ayrı cihaz yok, kasanın kendi okuyucusu), kalan mağaza dilimleri ve kişiye bağlı dil.
+- **Dalda bekleyen:** yok. Sıradaki: `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde), kalan mağaza dilimleri ve
+  kişiye bağlı dil.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.
@@ -174,9 +174,8 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
    eTIMS sonra (S-01; gerekçe: eTIMS KRA hesabı, sertifika ve cihaz ister, Excel bugün yapılabilir). eTIMS kodu
    yazılmaz, fiş "vergi faturası değildir" uyarısını korur; aynı gün iadesinin iade belgesine taşınması ve satışın KRA
    PIN'i (S-02) de eTIMS'e bağlı. Eğitim kipinin tek okuma noktası `server/lib/settings.ts` `trainingMode`.
-7. **KP-55b kasada okuyucuyla sayım, KP-55c stok çıkışına okutma:** sürüyor (21 Aralık). S-06 beklenmiyor: cihaza özgü
-   kod yok, kasanın kendi okuyucusu yeter; kasa panelin açık sayım ve çıkış belgesine okutur. Kasadan mal kabul okutması (KS19) ve
-   stok özeti (KS20) ana dalda. KP-22b'nin bilerek bıraktıkları (profil seviyesi artmadı, kimlik yalnız `lines[]`'te, aynı
+7. **KP-55b/c kasada okuyucuyla sayım ve stok çıkışı:** ana dalda, 0.90.0 (S-06 kararı: ayrı cihaz yok, kasanın
+   kendi okuyucusu). Kasadan mal kabul okutması (KS19) ve stok özeti (KS20) ana dalda. KP-22b'nin bilerek bıraktıkları (profil seviyesi artmadı, kimlik yalnız `lines[]`'te, aynı
    adla birleşen satır kimliksiz, gövdenin bayt bütçesi) `docs/09-KENYA-PERAKENDE.md` tablosunda.
 
 **Bilinen küçük açıklar (mağaza kasası; kafede yok):**
@@ -230,7 +229,8 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
 - S-05 muhasebe yazılımı: sahibin 16 Aralık yetkisiyle önerilen seçildi: aylık Excel varsayımıyla ilerlenir. Gerekçe:
   yazılımın adı dış bilgi. Sonucu: panelde KP-50.
 - S-06 sayım cihazı: sahibin 16 Aralık yetkisiyle önerilen seçildi: cihaz seçimi dış bilgi, kodlanmaz. Gerekçe: cihaz
-  belli olmadan yazılacak bir şey yok.
+  belli olmadan yazılacak bir şey yok. 21 Aralık'ta güncellendi: cihaza özgü kod yok, sayım kasanın klavye gibi yazan kendi
+  okuyucusuyla yapılır. Sonucu: KP-55b/c (0.90.0).
 - S-07 Kenya'da fatura bağlantısı ve Paraşüt: sahibin 16 Aralık yetkisiyle önerilen seçildi: yok. Gerekçe: Paraşüt
   Türkiye'ye özgü. Sonucu: panelin Kenya şube ayarlarında bilgi kartı "bağlı değil, isteğe bağlı".
 - S-08 Kenya'yı kim yönetecek, raporlar İngilizce mi: sahibin 16 Aralık yetkisiyle önerilen seçildi: kasa ve Uzaktan'ın

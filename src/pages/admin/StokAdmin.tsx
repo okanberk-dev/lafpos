@@ -1,19 +1,20 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Boxes, ChevronRight, Download, History } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { STOK_ESIK_EN_AZ, STOK_ESIK_EN_COK, STOK_ESIK_VARSAYILAN, type StokDurumu, stokEsigi } from '@shared/stok-listesi';
-import type { StokBakiyeDTO, StokHareketDTO, StokHareketleriDTO, StokListesiDTO } from '@shared/types';
+import type { StokAcikBelgeDTO } from '@shared/stok-belgesi';
+import type { StokBakiyeDTO, StokDepoDTO, StokHareketDTO, StokHareketleriDTO, StokListesiDTO } from '@shared/types';
 import { fmtDateTime } from '@shared/time';
 import { Badge, Card, EmptyState, PageHeader, QuickLook, StatusTabs } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
-import { NumberInput, SearchInput } from '@/components/ui/Field';
+import { NumberInput, SearchInput, Select } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, getToken } from '@/lib/api';
 import { useT } from '@/lib/dil';
 import { useLocalPref } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/cn';
-import { MalKabulOkutma } from './MalKabulOkutma';
+import { BelgeOkutma } from './BelgeOkutma';
 import { StokBelgeleri } from './StokBelgeleri';
 
 /** Yazdıkça aramanın bekleyişi; okuyucunun Enter'ı beklemez */
@@ -24,9 +25,23 @@ type Sekme = 'tumu' | StokDurumu;
 /** Az kalanın sınırı cihazın tercihi (şubeye yazılmaz): `asilpos.pref.stok.esik` */
 export const STOK_ESIK_PREF = 'stok.esik';
 
-/** Listenin ve CSV'nin sorgusu: arama, durum ve az kalanın sınırı (yalnız az kalanda) */
-export function stokSorgusu(aranan: string, sekme: Sekme, esik: number): Record<string, string> {
-  return { ...(aranan ? { q: aranan } : {}), ...(sekme !== 'tumu' ? { durum: sekme } : {}), ...(sekme === 'az' ? { esik: String(esik) } : {}) };
+/**
+ * Yer (iç depolar; stok sözleşmesi seviye 3): bütün yerlerin toplamı (`tumu`), Mağaza (satış alanı: toplam eksi depolar)
+ * ya da iç deponun kimliği. Cihazda saklanmaz
+ */
+export type StokYeri = 'tumu' | 'magaza' | number;
+
+/** Listenin ve CSV'nin sorgusu: arama, durum, az kalanın sınırı (yalnız az kalanda) ve yer (yalnız Tümü değilken) */
+export function stokSorgusu(aranan: string, sekme: Sekme, esik: number, yer: StokYeri = 'tumu'): Record<string, string> {
+  return { ...(aranan ? { q: aranan } : {}), ...(sekme !== 'tumu' ? { durum: sekme } : {}), ...(sekme === 'az' ? { esik: String(esik) } : {}), ...(yer !== 'tumu' ? { depo: String(yer) } : {}) };
+}
+
+/**
+ * "Yer" seçiminin depoları: etkin depolar ve ürünü olan arşivdekiler (seçili olan da), sunucunun sırasıyla (ada göre).
+ * Kasa hiç depo bilmiyorsa boş: seçim çizilmez
+ */
+export function yerSecenekleri(depolar: readonly StokDepoDTO[], secili: StokYeri): StokDepoDTO[] {
+  return depolar.filter((d) => d.active || d.urunSayisi > 0 || d.id === secili);
 }
 
 /** İşaretli adet: artı işaretli, eksi gerçek eksi imiyle (tire değil) */
@@ -48,7 +63,11 @@ function yaziAlaninda(el: EventTarget | null): boolean {
  * basar: tam eşleşen ürün varsa geçmişi hemen açılır (süzgeçte olmasa da). Odak başka yerdeyken okutulan ilk karakter
  * arama alanına yönlenir. Bölüm yalnız mağaza profilinde (perakende ve `stok` özelliği) görünür; kafe kasasında menüde yok,
  * uç 403 döner. Satış ekranı adet göstermez. Altta panelden gelen stok belgeleri (KP-16b, `StokBelgeleri`) ve panelde açık
- * mal kabule kasadan okutma penceresi (KP-55a, `MalKabulOkutma`; açıkken okuyucu o pencerenin kod alanına yazar)
+ * sayım, mal kabul ya da stok çıkışına kasadan okutma penceresi (KP-55, `BelgeOkutma`; açıkken okuyucu o pencerenin kod
+ * alanına yazar, sayımda arkadaki liste adetleriyle birlikte gizlenir). İç
+ * depolar (stok sözleşmesi seviye 3): kasa panelin depolarını biliyorsa sekmelerin yanında "Yer" seçimi (Tümü, Mağaza,
+ * depolar) listeyi ve CSV'yi o yerin adediyle süzer; geçmiş ürünün yerlere dağılımını ve hareketin yerini yazar. Depo
+ * yokken ekran depolardan önceki gibi
  */
 export default function StokAdmin() {
   const t = useT();
@@ -56,11 +75,12 @@ export default function StokAdmin() {
   const [aranan, setAranan] = useState('');
   const [secili, setSecili] = useState<StokBakiyeDTO | null>(null);
   const [sekme, setSekme] = useState<Sekme>('tumu');
+  const [yer, setYer] = useState<StokYeri>('tumu');
   const [esikTercihi, setEsik] = useLocalPref<number>(STOK_ESIK_PREF, STOK_ESIK_VARSAYILAN);
   // Bozuk ya da sınır dışı kayıtlı tercih varsayılana düşer
   const esik = stokEsigi(esikTercihi) ?? STOK_ESIK_VARSAYILAN;
-  /** Okutma penceresi açık mal kabul */
-  const [kabul, setKabul] = useState<number | null>(null);
+  /** Okutma penceresi açık belge */
+  const [okutma, setOkutma] = useState<StokAcikBelgeDTO | null>(null);
   /** Enter ile gönderilen arama: sonucu tek ürünse o ürün açılır */
   const okutulan = useRef<string | null>(null);
   const alan = useRef<HTMLInputElement>(null);
@@ -73,16 +93,22 @@ export default function StokAdmin() {
   // Okuyucu: odak yazı alanında değilken basılan karakter arama alanına gider (çekmece ya da okutma penceresi açıkken değil)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (secili || kabul != null || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || yaziAlaninda(e.target)) return;
+      if (secili || okutma || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || yaziAlaninda(e.target)) return;
       alan.current?.focus();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [secili, kabul]);
+  }, [secili, okutma]);
+
+  // Kasanın bildiği iç depolar (panelin belge listesinden): hiç yoksa "Yer" seçimi çizilmez, ekran depolardan önceki gibi.
+  // `stock` olayıyla (depo listesi değişince de) yenilenir; panele istek gitmez
+  const depolar = useQuery({ queryKey: ['stok-defteri', 'depolar'], queryFn: () => get<{ depolar: StokDepoDTO[] }>('/stock/depolar') });
+  const tumDepolar = depolar.data?.depolar ?? [];
 
   const liste = useInfiniteQuery({
-    queryKey: ['stok-defteri', 'liste', aranan, sekme, sekme === 'az' ? esik : null],
-    queryFn: ({ pageParam }) => get<StokListesiDTO>(`/stock?${new URLSearchParams({ ...stokSorgusu(aranan, sekme, esik), sayfa: String(pageParam) })}`),
+    // Yer anahtara yalnız Tümü değilken girer (Tümü'nün önbelleği depolardan önceki anahtarla aynı)
+    queryKey: ['stok-defteri', 'liste', aranan, sekme, sekme === 'az' ? esik : null, ...(yer === 'tumu' ? [] : [yer])],
+    queryFn: ({ pageParam }) => get<StokListesiDTO>(`/stock?${new URLSearchParams({ ...stokSorgusu(aranan, sekme, esik, yer), sayfa: String(pageParam) })}`),
     initialPageParam: 0,
     getNextPageParam: (son) => ((son.sayfa + 1) * son.sayfaBoyu < son.toplam ? son.sayfa + 1 : undefined),
   });
@@ -122,7 +148,7 @@ export default function StokAdmin() {
     if (indiriliyor) return;
     setIndiriliyor(true);
     try {
-      const res = await fetch(`/api/stock/export.csv?${new URLSearchParams(stokSorgusu(aranan, sekme, esik))}`, { headers: { authorization: `Bearer ${getToken()}` } }).catch(() => null);
+      const res = await fetch(`/api/stock/export.csv?${new URLSearchParams(stokSorgusu(aranan, sekme, esik, yer))}`, { headers: { authorization: `Bearer ${getToken()}` } }).catch(() => null);
       if (!res?.ok) {
         const body = (await res?.json().catch(() => null)) as Record<string, unknown> | null;
         toast.err(res && body?.error ? errorMessage(new ApiError(res.status, String(body.error), typeof body.code === 'string' ? body.code : null, body)) : t('rapor.csvAlinamadi'));
@@ -151,12 +177,18 @@ export default function StokAdmin() {
     <div className="space-y-4">
       <PageHeader title={t('stok.baslik')} description={t('stok.aciklama')} />
       <div>
-        <StatusTabs
-          label={t('stok.durum')}
-          value={sekme}
-          onChange={setSekme}
-          tabs={(['tumu', 'biten', 'eksi', 'az'] as const).map((k) => ({ value: k, label: t(`stok.durum.${k}`) }))}
-        />
+        {/* Durum sekmeleri ve yanında "Yer" (iç depolar): telefonda yer sekmelerin altında kendi satırında */}
+        <div className="flex flex-wrap items-start gap-x-3">
+          <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+            <StatusTabs
+              label={t('stok.durum')}
+              value={sekme}
+              onChange={setSekme}
+              tabs={(['tumu', 'biten', 'eksi', 'az'] as const).map((k) => ({ value: k, label: t(`stok.durum.${k}`) }))}
+            />
+          </div>
+          {tumDepolar.length > 0 && <YerSecimi depolar={yerSecenekleri(tumDepolar, yer)} value={yer} onChange={setYer} />}
+        </div>
         {sekme === 'az' && (
           // Az kalanın sınırı: yazarken geçerli sayı hemen süzer, alandan çıkınca sınırın içine çekilir; cihazda kalır
           <label className="-mt-1 mb-3 flex items-center gap-2 text-[13px] text-[var(--admin-text-soft)]">
@@ -191,7 +223,8 @@ export default function StokAdmin() {
           )}
         </div>
       </div>
-      <Card flush divided title={suzuldu ? t('stok.bulunan', { sayi: toplam }) : t('stok.urunSayisi', { sayi: toplam })}>
+      {/* Kör sayım: okutma penceresi açıkken arkasında adetler görünmez (yer tutar, sayfa kaymaz) */}
+      <Card flush divided className={okutma?.tur === 'sayim' ? 'invisible' : undefined} title={suzuldu ? t('stok.bulunan', { sayi: toplam }) : t('stok.urunSayisi', { sayi: toplam })}>
         {liste.isPending ? (
           <ListSkeleton rows={6} />
         ) : liste.isError ? (
@@ -204,6 +237,10 @@ export default function StokAdmin() {
           ) : sekme !== 'tumu' ? (
             <EmptyState bare icon={<Boxes />} title={t(`stok.durumBos.${sekme}`, { esik })} action={<Button onClick={() => setSekme('tumu')}>{t('stok.tumunuGoster')}</Button>}>
               {t(`stok.durumBosMetin.${sekme}`)}
+            </EmptyState>
+          ) : typeof yer === 'number' ? (
+            <EmptyState bare icon={<Boxes />} title={t('stok.yerBos')} action={<Button onClick={() => setYer('tumu')}>{t('stok.tumunuGoster')}</Button>}>
+              {t('stok.yerBosMetin')}
             </EmptyState>
           ) : (
             <EmptyState bare icon={<Boxes />} title={t('stok.bosBaslik')}>
@@ -229,10 +266,40 @@ export default function StokAdmin() {
           </>
         )}
       </Card>
-      <StokBelgeleri onOkut={setKabul} />
-      <HareketCekmecesi urun={secili} onClose={() => setSecili(null)} />
-      <MalKabulOkutma belge={kabul} onClose={() => setKabul(null)} />
+      <StokBelgeleri onOkut={setOkutma} />
+      <HareketCekmecesi urun={secili} yerli={yer !== 'tumu'} onClose={() => setSecili(null)} />
+      <BelgeOkutma acikBelge={okutma} onClose={() => setOkutma(null)} />
     </div>
+  );
+}
+
+/**
+ * "Yer" seçimi (iç depolar; durum sekmelerinin yanında): Tümü, Mağaza ve depolar; arşivdeki depo "(arşiv)" ekiyle. Görünen
+ * ve erişilebilir adı "Yer"
+ */
+function YerSecimi({ depolar, value, onChange }: { depolar: StokDepoDTO[]; value: StokYeri; onChange: (y: StokYeri) => void }) {
+  const t = useT();
+  return (
+    <label className="mb-4 flex w-full items-center gap-2 text-[13px] text-[var(--admin-text-soft)] sm:w-auto">
+      <span className="shrink-0">{t('stok.yer')}</span>
+      <Select
+        aria-label={t('stok.yer')}
+        value={String(value)}
+        onChange={(e) => {
+          const v = e.target.value;
+          onChange(v === 'tumu' || v === 'magaza' ? v : Number(v));
+        }}
+        className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+      >
+        <option value="tumu">{t('stok.yer.tumu')}</option>
+        <option value="magaza">{t('stok.yer.magaza')}</option>
+        {depolar.map((d) => (
+          <option key={d.id} value={String(d.id)}>
+            {d.active ? d.name : t('stok.yer.arsiv', { ad: d.name })}
+          </option>
+        ))}
+      </Select>
+    </label>
   );
 }
 
@@ -275,7 +342,12 @@ function StokSatiri({ s, onOpen }: { s: StokBakiyeDTO; onOpen: () => void }) {
   );
 }
 
-function HareketCekmecesi({ urun, onClose }: { urun: StokBakiyeDTO | null; onClose: () => void }) {
+/**
+ * Ürünün hareket geçmişi. Ürünün en az bir depo kaydı varsa başta yerlere dağılımı ("Mağaza 4 · Arka depo 12") ve her
+ * hareketin yeri. `yerli`: liste bir yere süzülüydü; satırın adedi o yerin adedidir, başlığın "Kalan"ı (toplam) geçmiş
+ * gelince yazılır
+ */
+function HareketCekmecesi({ urun, yerli, onClose }: { urun: StokBakiyeDTO | null; yerli: boolean; onClose: () => void }) {
   const t = useT();
   const q = useInfiniteQuery({
     queryKey: ['stok-defteri', 'hareketler', urun?.productId],
@@ -284,16 +356,25 @@ function HareketCekmecesi({ urun, onClose }: { urun: StokBakiyeDTO | null; onClo
     getNextPageParam: (son) => son.devami ?? undefined,
     enabled: !!urun,
   });
-  const guncel = q.data?.pages[0]?.urun ?? urun;
+  const guncel = q.data?.pages[0]?.urun ?? (yerli ? null : urun);
   const hareketler = q.data?.pages.flatMap((p) => p.hareketler) ?? [];
+  const dagilim = q.data?.pages[0]?.dagilim;
   return (
     <QuickLook
       open={!!urun}
       onClose={onClose}
       label={t('stok.gecmis')}
-      title={guncel?.name ?? ''}
+      title={(q.data?.pages[0]?.urun ?? urun)?.name ?? ''}
       subtitle={guncel ? `${t('stok.kalan')}: ${kalan(guncel.qty)}${guncel.qty < 0 ? ` · ${t('stok.eksiNot')}` : ''}` : undefined}
     >
+      {dagilim && (
+        <div className="mb-4 rounded-xl bg-[var(--admin-panel)] px-3 py-2.5">
+          <p className="text-xs font-medium text-[var(--admin-text-mute)]">{t('stok.dagilim')}</p>
+          <p className="mt-0.5 text-sm text-[var(--admin-text)] tabular-nums [overflow-wrap:anywhere]">
+            {[`${t('stok.yer.magaza')} ${kalan(dagilim.magaza)}`, ...dagilim.depolar.map((d) => `${d.name} ${kalan(d.qty)}`)].join(' · ')}
+          </p>
+        </div>
+      )}
       <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--admin-text)]">
         <History aria-hidden="true" className="size-4 text-[var(--admin-text-mute)]" />
         {t('stok.gecmis')}
@@ -310,7 +391,8 @@ function HareketCekmecesi({ urun, onClose }: { urun: StokBakiyeDTO | null; onClo
         <>
           <ul className="divide-y divide-[var(--admin-divider)]">
             {hareketler.map((h) => (
-              <HareketSatiri key={h.id} h={h} />
+              // Depolu üründe Mağaza'daki hareketin yeri de yazılır (depo transferinin iki yanı görünsün); deposuz üründe yer yok
+              <HareketSatiri key={h.id} h={h} yer={h.depo?.name ?? (dagilim ? t('stok.yer.magaza') : null)} />
             ))}
           </ul>
           {q.hasNextPage && (
@@ -326,7 +408,7 @@ function HareketCekmecesi({ urun, onClose }: { urun: StokBakiyeDTO | null; onClo
   );
 }
 
-function HareketSatiri({ h }: { h: StokHareketDTO }) {
+function HareketSatiri({ h, yer }: { h: StokHareketDTO; yer: string | null }) {
   const t = useT();
   const kaynak = h.orderNo != null ? t('stok.siparis', { no: h.orderNo }) : h.ref ? t('stok.belge', { ref: h.ref }) : null;
   const alt = [fmtDateTime(h.at), kaynak, h.userName].filter(Boolean).join(' · ');
@@ -334,6 +416,7 @@ function HareketSatiri({ h }: { h: StokHareketDTO }) {
     <li className="flex items-start gap-3 py-2.5">
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium text-[var(--admin-text)]">{t(`stok.tur.${h.type}`)}</span>
+        {yer != null && <span className="block text-xs text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">{t('stok.hareketYeri', { ad: yer })}</span>}
         <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{alt}</span>
         {h.effectiveAt != null && <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{t('stok.etkin', { an: fmtDateTime(h.effectiveAt) })}</span>}
       </span>

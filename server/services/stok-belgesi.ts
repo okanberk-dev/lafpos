@@ -1,13 +1,16 @@
 import { randomBytes } from 'node:crypto';
 import { and, asc, eq, inArray, isNotNull, isNull, like, lt, ne, or } from 'drizzle-orm';
 import {
+  STOK_BELGE_SEVIYESI,
   STOK_BELGE_TURLERI,
   STOK_CIKIS_NEDENLERI,
+  STOK_DEPO_SEVIYESI,
   type StokBeklemeNedeni,
+  type StokBelgeOkutmalariDTO,
   type StokBelgeTuru,
-  type StokMalKabulDTO,
   type StokOkutmaDTO,
   type StokOkutmaDurumu,
+  type StokOkutmaTuru,
   type StokUygulanmamaNedeni,
 } from '@shared/stok-belgesi';
 import { barkodDenkleri, barkodYaz, urunKoduYaz } from '@shared/urun-alanlari';
@@ -33,6 +36,11 @@ import { type BelgeHareketi, beklenen, etkinAn, hareketGordu, kasaAnina, sayimGr
  *   işlemden sonra (`stock`, `stok.hareket`). Aynı belge iki kez uygulanmaz (`stock_docs_applied` birincil anahtarı ve
  *   işlemin içindeki denetim).
  * - Günlüğe ve denetim kaydına satırların içeriği yazılmaz: belge, sürüm, satır sayısı ve net adet.
+ * - **Yer (seviye 3, iç depolar):** belgenin `depo`'su mal kabulde giriş, çıkışta çıkış, sayımda sayılan yer, transferde
+ *   kaynaktır; yoksa Mağaza (hareketin yeri boş). Sayım yalnız kendi yerinin hareketleriyle hesaplanır (beklenen, hareket
+ *   gördü, "Sıfırla"). Depo transferi satır başına iki hareket yazar (kaynakta eksi, hedefte artı; tür `transfer`), ürünün
+ *   toplamı değişmez, kaynakta stok aranmaz. Denetim sırası: biçim (`bicim`), depo (`depo_yok`: kimlik kasanın
+ *   `stock_locations`'ında yok), ürün (`urun_yok`). Kasa deponun arşivde olup olmadığına bakmaz.
  */
 
 /** Giden kutusunun hedefi (göç yok: `target` metin sütunu) */
@@ -56,9 +64,13 @@ interface Ortak {
   /** Panelin onay anı (ms, panel saati); `kasada` sayımda yok */
   onaylandi: number | null;
   onaylayan: string | null;
+  /** Belgenin yeri (iç depo, seviye 3): mal kabulde giriş, çıkışta çıkış, sayımda sayılan yer, transferde kaynak; null Mağaza */
+  depo: number | null;
 }
 export type StokBelgesi =
   | (Ortak & { tur: 'mal_kabul' | 'cikis'; durum: 'onaylandi'; neden: string; satirlar: MalSatiri[] })
+  /** Depo transferi: `depo`'dan (kaynak) `hedefDepo`'ya; null Mağaza; ikisi aynı olamaz */
+  | (Ortak & { tur: 'transfer'; durum: 'onaylandi'; hedefDepo: number | null; satirlar: MalSatiri[] })
   | (Ortak & { tur: 'sayim'; durum: 'kasada'; kapsam: 'tam' | 'bolum'; kapsamUrunler: number[]; acilis: boolean; bitti: number; satirlar: SayimKasadaSatiri[] })
   | (Ortak & {
       tur: 'sayim';
@@ -77,6 +89,8 @@ export type BelgeOkuma = { ok: true; belge: StokBelgesi } | { ok: false; neden: 
 
 const tamSayi = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x);
 const pozitif = (x: unknown): x is number => tamSayi(x) && x > 0;
+/** Depo kimliği: panelin `magaza_depolari.id`'si (Postgres integer) */
+const DEPO_KIMLIK_EN_COK = 2_147_483_647;
 const kod = (x: unknown): x is string | null => x === null || (typeof x === 'string' && x.length <= 200);
 const isoMs = (x: unknown): number | null => {
   if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(x)) return null;
@@ -100,11 +114,20 @@ function satirlar<T>(x: unknown, oku: (r: unknown[]) => T | null): T[] {
   });
 }
 
+/** Belgenin depo alanı (`depo`, `hedefDepo`): yok ya da null Mağaza; 1 … 2 147 483 647 tam sayı o depo; başka değer `bicim` */
+function depoOku(x: unknown): number | null {
+  if (x === undefined || x === null) return null;
+  if (pozitif(x) && x <= DEPO_KIMLIK_EN_COK) return x;
+  throw new Bozuk('bicim');
+}
+
 /**
  * Listedeki belge (sözleşme › Belge listesi `belgeler[]`). Bozuk belge `bicim`, bu sürümün tanımadığı tür ya da değer
- * `seviye` döner; kimliği ve sürümü okunabildiyse kasa durumu bildirir. Bilinmeyen alan yok sayılır
+ * `seviye` döner; kimliği ve sürümü okunabildiyse kasa durumu bildirir. Bilinmeyen alan yok sayılır. `seviye`: konuşulan
+ * sözleşme seviyesi; seviye 3'ün altında depo transferi ve depolu belge o seviyede yoktur (panel vermez): `seviye` ile
+ * bekler, depo tablosuna ve `depo_yok`'a hiç varılmaz
  */
-export function belgeOku(raw: unknown): BelgeOkuma {
+export function belgeOku(raw: unknown, seviye: number = STOK_BELGE_SEVIYESI): BelgeOkuma {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const id = pozitif(o.id) ? o.id : null;
   const surum = pozitif(o.surum) ? o.surum : null;
@@ -112,19 +135,26 @@ export function belgeOku(raw: unknown): BelgeOkuma {
   const hata = (neden: 'bicim' | 'seviye'): BelgeOkuma => ({ ok: false, neden, id, surum, tur });
   if (id === null || surum === null) return hata('bicim');
   if (tur === null) return hata(typeof o.tur === 'string' ? 'seviye' : 'bicim');
+  if (seviye < STOK_DEPO_SEVIYESI && (tur === 'transfer' || (o.depo !== undefined && o.depo !== null))) return hata('seviye');
   try {
     const onaylandi = o.onaylandi === undefined || o.onaylandi === null ? null : isoMs(o.onaylandi);
     if (o.onaylandi != null && onaylandi === null) throw new Bozuk('bicim');
     const onaylayan = typeof o.onaylayan === 'string' && o.onaylayan.trim() ? o.onaylayan.trim().slice(0, 60) : null;
-    const ortak: Ortak = { id, surum, onaylandi, onaylayan };
+    const ortak: Ortak = { id, surum, onaylandi, onaylayan, depo: depoOku(o.depo) };
     if (o.durum !== 'kasada' && o.durum !== 'onaylandi') throw new Bozuk('bicim');
     if (o.durum === 'onaylandi' && onaylandi === null) throw new Bozuk('bicim');
     if (tur !== 'sayim') {
       if (o.durum !== 'onaylandi') throw new Bozuk('bicim');
+      const malSatirlari = () => satirlar<MalSatiri>(o.satirlar, (r) => (pozitif(r[0]) && kod(r[1]) && kod(r[2]) && pozitif(r[3]) ? { perakendeId: r[0], barkod: r[1], sku: r[2], adet: r[3] } : null));
+      if (tur === 'transfer') {
+        // Hedef yalnız transferde okunur; kaynakla aynı yer (ikisi de Mağaza dahil) transfer değildir
+        const hedefDepo = depoOku(o.hedefDepo);
+        if (hedefDepo === ortak.depo) throw new Bozuk('bicim');
+        return { ok: true, belge: { ...ortak, tur, durum: 'onaylandi', hedefDepo, satirlar: malSatirlari() } };
+      }
       const neden = o.neden === undefined || o.neden === null ? 'diger' : o.neden;
       if (tur === 'cikis' && !(STOK_CIKIS_NEDENLERI as readonly unknown[]).includes(neden)) throw new Bozuk(typeof neden === 'string' ? 'seviye' : 'bicim');
-      const s = satirlar<MalSatiri>(o.satirlar, (r) => (pozitif(r[0]) && kod(r[1]) && kod(r[2]) && pozitif(r[3]) ? { perakendeId: r[0], barkod: r[1], sku: r[2], adet: r[3] } : null));
-      return { ok: true, belge: { ...ortak, tur, durum: 'onaylandi', neden: String(neden), satirlar: s } };
+      return { ok: true, belge: { ...ortak, tur, durum: 'onaylandi', neden: String(neden), satirlar: malSatirlari() } };
     }
     if (o.kapsam !== 'tam' && o.kapsam !== 'bolum') throw new Bozuk(typeof o.kapsam === 'string' ? 'seviye' : 'bicim');
     let kapsamUrunler: number[] = [];
@@ -133,6 +163,8 @@ export function belgeOku(raw: unknown): BelgeOkuma {
       kapsamUrunler = o.kapsamUrunler as number[];
     }
     if (o.acilis !== undefined && o.acilis !== null && typeof o.acilis !== 'boolean') throw new Bozuk('bicim');
+    // Açılış sayımı yalnız Mağaza'da
+    if (o.acilis === true && ortak.depo !== null) throw new Bozuk('bicim');
     const bitti = isoMs(o.bitti);
     if (bitti === null) throw new Bozuk('bicim');
     const sayim = { ...ortak, tur: 'sayim' as const, kapsam: o.kapsam as 'tam' | 'bolum', kapsamUrunler, acilis: o.acilis === true, bitti };
@@ -237,20 +269,47 @@ export function esle(h: UrunHaritasi, s: { perakendeId: number; barkod: string |
   return null;
 }
 
-/** Ürünlerin hareketleri (etkin anla), ürün başına */
-export function hareketleriOku(t: Tx, urunler: Iterable<string>): Map<string, BelgeHareketi[]> {
+/**
+ * Ürünlerin bir yerdeki hareketleri (etkin anla), ürün başına. `yer`: iç depo ya da null (Mağaza: yeri boş hareketler).
+ * Hiç depolu hareket yokken Mağaza süzgeci her hareketi tutar: sonuç depolardan önceki hesapla aynıdır
+ */
+export function hareketleriOku(t: Tx, urunler: Iterable<string>, yer: number | null): Map<string, BelgeHareketi[]> {
   const ids = [...new Set(urunler)];
   const out = new Map<string, BelgeHareketi[]>(ids.map((id) => [id, []]));
   const M = schema.stockMoves;
+  const yerde = yer === null ? isNull(M.locationId) : eq(M.locationId, yer);
   for (let i = 0; i < ids.length; i += 500) {
     const rows = t
       .select({ productId: M.productId, qty: M.qty, at: M.at, effectiveAt: M.effectiveAt })
       .from(M)
-      .where(inArray(M.productId, ids.slice(i, i + 500)))
+      .where(and(inArray(M.productId, ids.slice(i, i + 500)), yerde))
       .all();
     for (const r of rows) out.get(r.productId)!.push({ qty: r.qty, an: etkinAn(r) });
   }
   return out;
+}
+
+/** Belgenin dokunduğu iç depolar (`depo`; transferde `hedefDepo` da) */
+function belgeninDepolari(b: StokBelgesi): number[] {
+  return [...new Set([b.depo, b.tur === 'transfer' ? b.hedefDepo : null].filter((x): x is number => x !== null))];
+}
+
+/** Deponun bakiye kaydı olan ürünler (depo sayımında sayılmayan adaylar) */
+function depodakiUrunler(t: Tx, depo: number): Set<string> {
+  const L = schema.stockLocationBalances;
+  return new Set(t.select({ id: L.productId }).from(L).where(eq(L.locationId, depo)).all().map((r) => r.id));
+}
+
+/**
+ * Belgenin kasada tanımlı olmayan depo kimliği sayısı (`depo` ve transferde `hedefDepo`; 0, 1 ya da 2). Depo listesi aynı
+ * yanıtın `depolar`'ından belgelerden önce yazılır; kasa deponun arşivde olup olmadığına bakmaz
+ */
+export function bilinmeyenDepolar(t: Tx, b: StokBelgesi): number {
+  const ids = belgeninDepolari(b);
+  if (!ids.length) return 0;
+  const L = schema.stockLocations;
+  const var_ = new Set(t.select({ id: L.id }).from(L).where(inArray(L.id, ids)).all().map((r) => r.id));
+  return ids.filter((id) => !var_.has(id)).length;
 }
 
 // ─── Sayım sonucu (`kasada`) ────────────────────────────────────────────────
@@ -277,7 +336,8 @@ export interface SayimGrubuKaydi {
  * Bitirilen sayımın sonucu (sözleşme › Bildirimler `sonuc`): sayılan ve kasada karşılığı olan her ürün için t* anındaki
  * beklenen, fark ve "hareket gördü"; kapsamda olup sayılmayan, perakende kimliği yazılmış, kesirli olmayan ve bitişte
  * beklenen sıfır olmayan ürünler; kasada karşılığı olmayan sayılanlar; sonuca giremeyen stoklu ürün sayısı. `fark`: panel −
- * kasa saat farkı (ms)
+ * kasa saat farkı (ms). Hepsi belgenin yerinde (`depo`; yoksa Mağaza): hareketler o yerinkiler; depo sayımında sayılmayan
+ * adaylar yalnız o depoda bakiye kaydı olan ürünler
  */
 export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>, fark: number, simdi: number, h = urunHaritasi(t)): SayimSonucu {
   const out: SayimSonucu = { satirlar: [], sayilmayanlar: [], kasadaYok: [], disarida: 0, gruplar: [] };
@@ -293,11 +353,12 @@ export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>,
     }
   }
   const kapsamUrunler = new Set(b.kapsamUrunler);
-  const kapsamda = (u: KasaUrunu) => u.stoklu && !sayilan.has(u.id) && (b.kapsam === 'tam' || (u.perakendeId !== null && kapsamUrunler.has(u.perakendeId)));
+  const depoda = b.depo === null ? null : depodakiUrunler(t, b.depo);
+  const kapsamda = (u: KasaUrunu) => u.stoklu && (depoda === null || depoda.has(u.id)) && !sayilan.has(u.id) && (b.kapsam === 'tam' || (u.perakendeId !== null && kapsamUrunler.has(u.perakendeId)));
   const aday = [...h.urunler.values()].filter(kapsamda);
   const kimlikli = aday.filter((u) => u.perakendeId !== null && !u.kesirli);
   out.disarida += aday.length - kimlikli.length;
-  const hareket = hareketleriOku(t, [...eslenen.map((x) => x.u.id), ...kimlikli.map((u) => u.id)]);
+  const hareket = hareketleriOku(t, [...eslenen.map((x) => x.u.id), ...kimlikli.map((u) => u.id)], b.depo);
   // Aynı kasa ürününe düşen satırlar tek grupta: ürün başına tek fark (stok-belge-hesap.ts `sayimGrubu`)
   const satirSonucu = new Map<SayimKasadaSatiri, [number, number, number, 0 | 1]>();
   for (const [uid, grup] of urunGruplari(eslenen)) {
@@ -333,12 +394,18 @@ function urunGruplari<S>(eslenen: readonly { s: S; u: KasaUrunu }[]): Map<string
 
 // ─── Onaylı belgenin uygulanması ────────────────────────────────────────────
 
+/** Deftere yazılacak hareket: `locationId` yeri (iç depo; null Mağaza) */
+export type KararHareketi = { productId: string; qty: number; an: number; locationId: number | null };
+
 export type UygulamaKarari =
   | {
       tur: 'uygula';
-      /** Deftere yazılacak hareketler (sayımda ürün başına bir) */
-      hareketler: { productId: string; qty: number; an: number }[];
-      /** Panele bildirilen satırlar (`uygulanan`): satır başına; aynı ürüne düşen sayım satırlarının toplamı o ürünün hareketidir */
+      /** Deftere yazılacak hareketler (sayımda ürün başına bir, transferde satır başına iki) */
+      hareketler: KararHareketi[];
+      /**
+       * Panele bildirilen satırlar (`uygulanan`): satır başına; aynı ürüne düşen sayım satırlarının toplamı o ürünün
+       * hareketidir; transferde taşınan adet (artı)
+       */
       uygulanan: { perakendeId: number; productId: string; qty: number }[];
       uygulanmayan: [number, StokUygulanmamaNedeni][];
       etkinAn: number;
@@ -346,20 +413,23 @@ export type UygulamaKarari =
   | { tur: 'bekle'; neden: StokBeklemeNedeni; sayi: number | null };
 
 /**
- * Onaylı belgenin yeniden hesabı (yazmaz). Mal kabul ve çıkışta kasada karşılığı olmayan satır varsa belge hiç uygulanmaz
- * (`urun_yok`); sayımda o satır "uygulanmadı" olur, kalanı uygulanır. Onaylı sayımda yeniden hesap tek satırda bile
- * onaylanan farktan ayrılırsa hiçbir satır yazılmaz (`yeniden_hesap`); kip değiştiyse `egitim_degisti`. Hizmet ürünlü satır
- * her belgede `hizmet` diye uygulanmaz. Aynı kasa ürününe düşen sayım satırları sonuçtaki gibi gruplanır (ürün başına tek
- * hareket); sayılan ürüne ya da başka sıfırla satırına düşen sıfırla satırı hareket yazmaz (`uygulanan`'da 0). Sonuçta
- * saklanan grup (`gruplar`) onaylı satırlarını kapsıyorsa bölüşüm onun bütün satırlarıyla kurulur ve yalnız onaylanan
- * satırların farkı karşılaştırılıp yazılır: panelde reddedilen satır belgeyi `yeniden_hesap` döngüsüne sokmaz.
- * `fark`: sayım sonucunda kullanılan saat farkı (yoksa şimdiki)
+ * Onaylı belgenin yeniden hesabı (yazmaz). Belgenin deposu kasada tanımlı değilse hiçbir şey hesaplanmaz (`depo_yok`).
+ * Mal kabul, çıkış ve transferde kasada karşılığı olmayan satır varsa belge hiç uygulanmaz (`urun_yok`); sayımda o satır
+ * "uygulanmadı" olur, kalanı uygulanır. Onaylı sayımda yeniden hesap tek satırda bile onaylanan farktan ayrılırsa hiçbir
+ * satır yazılmaz (`yeniden_hesap`); kip değiştiyse `egitim_degisti`. Hizmet ürünlü satır her belgede `hizmet` diye
+ * uygulanmaz. Aynı kasa ürününe düşen sayım satırları sonuçtaki gibi gruplanır (ürün başına tek hareket); sayılan ürüne ya
+ * da başka sıfırla satırına düşen sıfırla satırı hareket yazmaz (`uygulanan`'da 0). Sonuçta saklanan grup (`gruplar`)
+ * onaylı satırlarını kapsıyorsa bölüşüm onun bütün satırlarıyla kurulur ve yalnız onaylanan satırların farkı
+ * karşılaştırılıp yazılır: panelde reddedilen satır belgeyi `yeniden_hesap` döngüsüne sokmaz. Sayım belgenin yerinin
+ * hareketleriyle hesaplanır ve hareketleri o yere yazılır. `fark`: sayım sonucunda kullanılan saat farkı (yoksa şimdiki)
  */
 export function uygulamaKarari(
   t: Tx,
   b: Exclude<StokBelgesi, { durum: 'kasada' }>,
   o: { fark: number; simdi: number; egitim: boolean; harita?: UrunHaritasi; gruplar?: readonly SayimGrubuKaydi[] },
 ): UygulamaKarari {
+  const depoYok = bilinmeyenDepolar(t, b);
+  if (depoYok) return { tur: 'bekle', neden: 'depo_yok', sayi: depoYok };
   const h = o.harita ?? urunHaritasi(t);
   const uygulanmayan: [number, StokUygulanmamaNedeni][] = [];
   if (b.tur !== 'sayim') {
@@ -367,13 +437,17 @@ export function uygulamaKarari(
     const yok = eslenen.filter((x) => !x.u).length;
     if (yok) return { tur: 'bekle', neden: 'urun_yok', sayi: yok };
     const an = kasaAnina(b.onaylandi!, o.fark, o.simdi);
-    const hareketler: { productId: string; qty: number; an: number }[] = [];
+    const hareketler: KararHareketi[] = [];
     const uygulanan: { perakendeId: number; productId: string; qty: number }[] = [];
     for (const { s, u } of eslenen) {
       if (u!.isService) uygulanmayan.push([s.perakendeId, 'hizmet']);
-      else {
+      else if (b.tur === 'transfer') {
+        // Kaynaktan düşer, hedefe eklenir: ürünün toplamı değişmez; kaynakta yeterli stok aranmaz
+        hareketler.push({ productId: u!.id, qty: -s.adet, an, locationId: b.depo }, { productId: u!.id, qty: s.adet, an, locationId: b.hedefDepo });
+        uygulanan.push({ perakendeId: s.perakendeId, productId: u!.id, qty: s.adet });
+      } else {
         const qty = b.tur === 'cikis' ? -s.adet : s.adet;
-        hareketler.push({ productId: u!.id, qty, an });
+        hareketler.push({ productId: u!.id, qty, an, locationId: b.depo });
         uygulanan.push({ perakendeId: s.perakendeId, productId: u!.id, qty });
       }
     }
@@ -396,9 +470,9 @@ export function uygulamaKarari(
     const u = esle(h, s);
     if (uygun(u, s.perakendeId)) sifir.push({ s, u });
   }
-  const hareket = hareketleriOku(t, [...sayilan, ...sifir].map((x) => x.u.id));
+  const hareket = hareketleriOku(t, [...sayilan, ...sifir].map((x) => x.u.id), b.depo);
   const bitti = kasaAnina(b.bitti, o.fark, o.simdi);
-  const hareketler: { productId: string; qty: number; an: number }[] = [];
+  const hareketler: KararHareketi[] = [];
   const uygulanan: { perakendeId: number; productId: string; qty: number }[] = [];
   const satirUygulanan = new Map<SayimOnayliSatiri, { perakendeId: number; productId: string; qty: number }>();
   let tutmayan = 0;
@@ -427,7 +501,7 @@ export function uygulamaKarari(
       qty += r.fark;
       satirUygulanan.set(s, { perakendeId: r.satir.perakendeId, productId: uid, qty: r.fark });
     }
-    if (tutar) hareketler.push({ productId: uid, qty, an: g.tYildiz });
+    if (tutar) hareketler.push({ productId: uid, qty, an: g.tYildiz, locationId: b.depo });
   }
   for (const { s } of sayilan) uygulanan.push(satirUygulanan.get(s)!);
   const islenen = new Set(sayilan.map((x) => x.u.id));
@@ -441,7 +515,7 @@ export function uygulamaKarari(
     const n = beklenen(hareket.get(u.id)!, bitti);
     if (n !== s.beklenen) tutmayan++;
     else if (n !== 0) {
-      hareketler.push({ productId: u.id, qty: -n, an: bitti });
+      hareketler.push({ productId: u.id, qty: -n, an: bitti, locationId: b.depo });
       uygulanan.push({ perakendeId: s.perakendeId, productId: u.id, qty: -n });
     }
   }
@@ -512,11 +586,12 @@ const BEKLEME_METNI: Record<StokBeklemeNedeni, string> = {
   yeniden_hesap: 'yeniden hesap onaylanan farktan ayrıldı',
   egitim_degisti: 'sonuç başka kipte (deneme ya da gerçek) hesaplandı',
   urun_yok: 'kasada karşılığı olmayan ürün var',
-  onceki_belge: 'önce bekleyen mal kabul ya da çıkış uygulanmalı',
+  onceki_belge: 'önce bekleyen mal kabul, çıkış ya da transfer uygulanmalı',
   seviye: 'belge bu kasa sürümünün bilmediği bir değer taşıyor',
   bicim: 'belge okunamadı',
+  depo_yok: 'belgedeki depo bu kasada tanımlı değil',
 };
-const TUR_ADI: Record<StokBelgeTuru, string> = { sayim: 'sayım', mal_kabul: 'mal kabul', cikis: 'stok çıkışı' };
+const TUR_ADI: Record<StokBelgeTuru, string> = { sayim: 'sayım', mal_kabul: 'mal kabul', cikis: 'stok çıkışı', transfer: 'depo transferi' };
 
 /**
  * Belge kasada bekliyor (sözleşme › `durum`): belge başına tek kayıt. Aynı sürüme aynı nedenle yeniden yazılmaz (tekrar
@@ -555,18 +630,53 @@ export function uygulanmis(t: Tx, id: number): { isaret: number } | null {
   return t.select({ isaret: schema.stockDocsApplied.isaret }).from(schema.stockDocsApplied).where(eq(schema.stockDocsApplied.panelDocId, id)).get() ?? null;
 }
 
-const DENETIM_EYLEMI: Record<StokBelgeTuru, string> = { sayim: 'stok.sayim_uygula', mal_kabul: 'stok.malkabul_uygula', cikis: 'stok.cikis_uygula' };
+const DENETIM_EYLEMI: Record<StokBelgeTuru, string> = { sayim: 'stok.sayim_uygula', mal_kabul: 'stok.malkabul_uygula', cikis: 'stok.cikis_uygula', transfer: 'stok.transfer_uygula' };
+
+/** Ekranda ve denetim kaydında Mağaza (satış alanı; hareketin yeri boş) */
+const MAGAZA_ADI = 'Mağaza';
 
 /**
- * Onaylı belgeyi TEK işlemde uygular: hareketler (`ref` belge, `effective_at` etkin an), bakiyeler, `stock_docs_applied`,
- * denetim kaydı ve `uygulandi` bildirimi; aynı belgenin bekleyen durum bildirimi kalkar. Belge uygulanmışsa hiçbir şey
+ * `uygulandi`'nın `depoBakiyeleri`'si (seviye 3): belgenin dokunduğu her (depo, ürün) çiftinin yeni bakiyesi, sıfır dahil,
+ * satırın perakende kimliğiyle; aynı (depo, perakende kimliği)'ne düşen birden çok kasa ürünü toplanır; depo, sonra
+ * perakende kimliği sıralı. Mağaza yazılmaz (panel toplamdan türetir)
+ */
+function uygulandiDepoBakiyeleri(t: Tx, depolar: readonly number[], uygulanan: readonly { perakendeId: number; productId: string }[]): [number, number, number][] {
+  const urunler = [...new Set(uygulanan.map((m) => m.productId))];
+  if (!depolar.length || !urunler.length) return [];
+  const L = schema.stockLocationBalances;
+  const bakiye = new Map(
+    t
+      .select({ productId: L.productId, locationId: L.locationId, qty: L.qty })
+      .from(L)
+      .where(and(inArray(L.locationId, [...depolar]), inArray(L.productId, urunler)))
+      .all()
+      .map((r) => [`${r.locationId}:${r.productId}`, r.qty]),
+  );
+  const kimlik = new Map<number, Set<string>>();
+  for (const m of uygulanan) {
+    const s = kimlik.get(m.perakendeId) ?? new Set<string>();
+    s.add(m.productId);
+    kimlik.set(m.perakendeId, s);
+  }
+  const siraliKimlik = [...kimlik].sort((a, c) => a[0] - c[0]);
+  const out: [number, number, number][] = [];
+  for (const d of [...depolar].sort((a, c) => a - c)) {
+    for (const [pid, ids] of siraliKimlik) out.push([d, pid, [...ids].reduce((n, id) => n + (bakiye.get(`${d}:${id}`) ?? 0), 0)]);
+  }
+  return out;
+}
+
+/**
+ * Onaylı belgeyi TEK işlemde uygular: hareketler (`ref` belge, `effective_at` etkin an, yeri), bakiyeler (depoda deponun
+ * bakiyesi de), `stock_docs_applied`, denetim kaydı ve `uygulandi` bildirimi (konuşulan seviye 3 ve üstünde, belge bir
+ * depoya dokunduysa `depoBakiyeleri` ile); aynı belgenin bekleyen durum bildirimi kalkar. Belge uygulanmışsa hiçbir şey
  * yazmaz (false). Olay çağıranın `fx.flush()`'ıyla, işlemden sonra
  */
 export function belgeyiUygula(t: Tx, fx: Effects, b: Exclude<StokBelgesi, { durum: 'kasada' }>, k: Extract<UygulamaKarari, { tur: 'uygula' }>, g: BildirimBaglami, now: number): boolean {
   if (uygulanmis(t, b.id)) return false;
   const tur = b.tur === 'sayim' ? (b.acilis ? 'acilis' : 'sayim') : b.tur;
   const ref = String(b.id);
-  for (const m of k.hareketler) belgeHareketiYaz(t, { productId: m.productId, qty: m.qty, type: tur, ref, effectiveAt: m.an }, now);
+  for (const m of k.hareketler) belgeHareketiYaz(t, { productId: m.productId, qty: m.qty, type: tur, ref, effectiveAt: m.an, locationId: m.locationId }, now);
   const egitim = g.egitim;
   t.insert(schema.stockDocsApplied).values({ panelDocId: b.id, kind: b.tur, isaret: b.surum, appliedAt: now, egitim }).run();
   const urunler = [...new Set(k.uygulanan.map((m) => m.productId))];
@@ -582,15 +692,34 @@ export function belgeyiUygula(t: Tx, fx: Effects, b: Exclude<StokBelgesi, { duru
   );
   const bakiyeler = new Map<number, number>();
   for (const m of k.uygulanan) bakiyeler.set(m.perakendeId, bakiye.get(m.productId) ?? 0);
-  const net = k.hareketler.reduce((n, m) => n + m.qty, 0);
-  fx.audit(t, {
-    action: DENETIM_EYLEMI[b.tur],
-    severity: 'uyari',
-    entity: 'stok_belge',
-    entityId: ref,
-    message: `${b.onaylayan ?? PANEL_ADI} onayladı, ${TUR_ADI[b.tur]} #${b.id} (sürüm ${b.surum}) stoğa işlendi${egitim ? ' (deneme kipi)' : ''}: ${k.uygulanan.length} satır, net ${net > 0 ? `+${net}` : net}${k.uygulanmayan.length ? `, ${k.uygulanmayan.length} satır uygulanmadı` : ''}`,
-    data: { belge: b.id, surum: b.surum, onaylayan: b.onaylayan ?? PANEL_ADI, satir: k.uygulanan.length, net, uygulanmayan: k.uygulanmayan.length, egitim },
-  });
+  const basi = `${b.onaylayan ?? PANEL_ADI} onayladı, ${TUR_ADI[b.tur]} #${b.id} (sürüm ${b.surum}) stoğa işlendi${egitim ? ' (deneme kipi)' : ''}`;
+  const uygulanmadi = k.uygulanmayan.length ? `, ${k.uygulanmayan.length} satır uygulanmadı` : '';
+  if (b.tur === 'transfer') {
+    // Transferde net yoktur (sıfır): kaynak, hedef ve taşınan adet
+    const L = schema.stockLocations;
+    const adlar = new Map(t.select({ id: L.id, name: L.name }).from(L).where(inArray(L.id, belgeninDepolari(b))).all().map((r) => [r.id, r.name]));
+    const yerAdi = (d: number | null) => (d === null ? MAGAZA_ADI : (adlar.get(d) ?? `#${d}`));
+    const adet = k.uygulanan.reduce((n, m) => n + m.qty, 0);
+    fx.audit(t, {
+      action: DENETIM_EYLEMI.transfer,
+      severity: 'uyari',
+      entity: 'stok_belge',
+      entityId: ref,
+      message: `${basi}: ${yerAdi(b.depo)} → ${yerAdi(b.hedefDepo)}, ${k.uygulanan.length} satır, ${adet} adet${uygulanmadi}`,
+      data: { belge: b.id, surum: b.surum, onaylayan: b.onaylayan ?? PANEL_ADI, kaynak: b.depo, hedef: b.hedefDepo, satir: k.uygulanan.length, adet, uygulanmayan: k.uygulanmayan.length, egitim },
+    });
+  } else {
+    const net = k.hareketler.reduce((n, m) => n + m.qty, 0);
+    fx.audit(t, {
+      action: DENETIM_EYLEMI[b.tur],
+      severity: 'uyari',
+      entity: 'stok_belge',
+      entityId: ref,
+      message: `${basi}: ${k.uygulanan.length} satır, net ${net > 0 ? `+${net}` : net}${uygulanmadi}`,
+      data: { belge: b.id, surum: b.surum, onaylayan: b.onaylayan ?? PANEL_ADI, satir: k.uygulanan.length, net, uygulanmayan: k.uygulanmayan.length, egitim },
+    });
+  }
+  const depolar = belgeninDepolari(b);
   kayitYaz(
     t,
     uygulandiAnahtari(b.id),
@@ -602,6 +731,8 @@ export function belgeyiUygula(t: Tx, fx: Effects, b: Exclude<StokBelgesi, { duru
         uygulanan: k.uygulanan.map((m) => [m.perakendeId, m.qty]),
         uygulanmayan: k.uygulanmayan,
         bakiyeler: [...bakiyeler],
+        // Seviye 3'ün alanı yalnız o seviyede ve belge bir depoya dokunduysa (panel alttaki seviyede alanı reddeder)
+        ...(g.v >= STOK_DEPO_SEVIYESI && depolar.length ? { depoBakiyeleri: uygulandiDepoBakiyeleri(t, depolar, k.uygulanan) } : {}),
       },
       ozet: { tur: b.tur, uygulanmayan: k.uygulanmayan.length },
     },
@@ -691,14 +822,39 @@ export function ozetBakiyeleri(t: Tx): { bakiyeler: [number, number][]; disarida
 }
 
 /**
+ * Özetin depo bakiyeleri (seviye 3, sözleşme › `ozet` `depoBakiyeleri`): perakende kimliği olan ürünlerin sıfırdan farklı
+ * bütün depo bakiyeleri (`[depoId, perakendeId, miktar]`; tam liste); aynı (depo, perakende kimliği)'ne düşen kasa
+ * ürünleri toplanır (toplamı sıfır olan çift yazılmaz); depo, sonra perakende kimliği sıralı. Mağaza yazılmaz: `bakiyeler`
+ * ürünün bütün yerlerdeki toplamıdır, Mağaza'nınki toplam eksi depolar
+ */
+export function ozetDepoBakiyeleri(t: Tx): [number, number, number][] {
+  const L = schema.stockLocationBalances;
+  const rows = t.select({ productId: L.productId, locationId: L.locationId, qty: L.qty }).from(L).where(ne(L.qty, 0)).all();
+  if (!rows.length) return [];
+  // `bakiyeler`'in ürün kümesi (stoklu, perakende kimliği olan): Mağaza'nın payı her çift için toplamdan türetilebilsin
+  const kimlik = new Map([...urunHaritasi(t).urunler.values()].filter((u) => u.stoklu).map((u) => [u.id, u.perakendeId]));
+  const toplam = new Map<string, [number, number, number]>();
+  for (const r of rows) {
+    const pid = kimlik.get(r.productId);
+    if (pid == null) continue;
+    const k = `${r.locationId}:${pid}`;
+    const v = toplam.get(k);
+    if (v) v[2] += r.qty;
+    else toplam.set(k, [r.locationId, pid, r.qty]);
+  }
+  return [...toplam.values()].filter((x) => x[2] !== 0).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+/**
  * Stok özetini giden kutusuna yazar (sözleşme › Sıklık: gün kapanınca, belge uygulamasından sonra, deneme bitince).
  * Kuyrukta tek özet: önceki özet kaydı (bekleyen, gönderilmiş ya da reddedilmiş) silinir, yenisi yazılır; yolda olan
  * gönderimin sonucu silinen kayda yazılmaz. `an` bakiyenin okunduğu an, panel saatine çevrilmiş (`fark`); `gun` yalnız gün
  * sonunda. `deneme_bitti` bakiye taşımaz (boş dizi): kasanın stok tabloları aynı işlemde boşalmıştır, panel yalnız deneme
- * özetini siler
+ * özetini siler. Konuşulan seviye 3 ve üstünde `depoBakiyeleri` her özette yazılır (`deneme_bitti`'de boş); altında hiç
  */
 export function ozetiKuyrugaYaz(t: Tx, g: BildirimBaglami, neden: StokOzetNedeni, gun: string | null, now: number): OzetKaydi {
   const { bakiyeler, disarida } = neden === 'deneme_bitti' ? { bakiyeler: [] as [number, number][], disarida: 0 } : ozetBakiyeleri(t);
+  const depolu = g.v >= STOK_DEPO_SEVIYESI ? { depoBakiyeleri: neden === 'deneme_bitti' ? [] : ozetDepoBakiyeleri(t) } : {};
   const kayit: OzetKaydi = {
     yol: OZET_TURU,
     govde: {
@@ -711,6 +867,7 @@ export function ozetiKuyrugaYaz(t: Tx, g: BildirimBaglami, neden: StokOzetNedeni
       neden,
       ...(neden === 'gun_sonu' && gun ? { gun } : {}),
       bakiyeler,
+      ...depolu,
       disarida,
     },
     ozet: { neden, urun: bakiyeler.length, disarida },
@@ -728,7 +885,7 @@ export function ozetKaydiMi(p: unknown): p is OzetKaydi {
   return !!k && k.yol === OZET_TURU && !!k.govde && typeof k.govde === 'object' && typeof k.govde.anahtar === 'string' && typeof k.govde.neden === 'string';
 }
 
-// ─── Kasadan okutma (KP-55a) ────────────────────────────────────────────────
+// ─── Kasadan okutma (KP-55) ─────────────────────────────────────────────────
 
 /** Giden kutusunda okutma kaydının türü (olay başına bir satır) */
 export const OLAY_TURU = 'olaylar' as const;
@@ -749,13 +906,14 @@ export interface KasaOlayi {
 
 /**
  * Giden kutusundaki okutma kaydı: gövde değil olay ve gönderimin ortak alanları saklanır (sözleşme §4l "Kasada"); `gonderim`
- * her denemede imzadan hemen önce yazılır. `ozet` kasada kalır (pencerenin ürün adı), panele gitmez
+ * her denemede imzadan hemen önce yazılır. `ozet` kasada kalır (pencerenin ürün adı, denetim kaydının belge türü), panele
+ * gitmez; türü olmayan eski kayıt mal kabuldür (KP-55a yalnız onu okutuyordu)
  */
 export interface OlayKaydi {
   yol: typeof OLAY_TURU;
   baglam: { v: number; sube: string; kasa: string; belge: number };
   olay: KasaOlayi;
-  ozet: { ad: string | null };
+  ozet: { ad: string | null; tur?: StokOkutmaTuru };
 }
 
 const olayAnahtari = (belge: number, id: string) => `olay:${belge}:${id}`;
@@ -829,8 +987,8 @@ export function belgeOkutmasi(t: Tx, belge: number, id: string): { kayit: OlayKa
 /** Pencerede gösterilen son okutmalar */
 const OKUTMA_LISTESI = 100;
 
-/** Mal kabul penceresi: bu kasanın okuttukları (en yenisi üstte), net adet, bekleyen ve yazılmayan sayısı */
-export function belgeOkutmalari(t: Tx, belge: number, acik: boolean, egitim: boolean): StokMalKabulDTO {
+/** Okutma penceresi: bu kasanın okuttukları (en yenisi üstte), net adet, bekleyen ve yazılmayan sayısı */
+export function belgeOkutmalari(t: Tx, belge: number, acik: boolean, egitim: boolean): StokBelgeOkutmalariDTO {
   const rows = belgeKayitlari(t, belge);
   const geriAlinan = new Set(rows.filter((r) => olayDurumu(r) !== 'yazilmadi').map((r) => (r.payload as OlayKaydi).olay.geriAlinan).filter((x): x is string => !!x));
   let toplam = 0;

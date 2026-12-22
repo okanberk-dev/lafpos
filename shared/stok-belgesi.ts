@@ -6,15 +6,19 @@
 
 /**
  * Kasanın bildiği sözleşme seviyesi (bağlantı sorgusundaki `stok`; konuşulan seviye bununla panelinkinin küçüğü). 2: çıkış
- * nedeni `numune` (S-14); panel `numune`'u yalnız seviyesi 2 ve üstü olan kasaya gönderir
+ * nedeni `numune` (S-14); panel `numune`'u yalnız seviyesi 2 ve üstü olan kasaya gönderir. 3: iç depolar ve depo transferi
+ * (liste yanıtının `depolar`'ı, belgenin `depo` ve `hedefDepo`'su, tür `transfer`, bildirimlerin `depoBakiyeleri`'si,
+ * bekleme nedeni `depo_yok`); panel bunları yalnız konuşulan seviye 3 ve üstündeyken verir, kasa da yalnız o seviyede yazar
  */
-export const STOK_BELGE_SEVIYESI = 2;
+export const STOK_BELGE_SEVIYESI = 3;
+/** İç depoların ve depo transferinin geldiği seviye: altında `depolar` okunmaz, depolu belge `seviye` ile bekler */
+export const STOK_DEPO_SEVIYESI = 3;
 
-export const STOK_BELGE_TURLERI = ['sayim', 'mal_kabul', 'cikis'] as const;
+export const STOK_BELGE_TURLERI = ['sayim', 'mal_kabul', 'cikis', 'transfer'] as const;
 export type StokBelgeTuru = (typeof STOK_BELGE_TURLERI)[number];
 
-/** `durum` bildiriminin nedenleri (sözleşme › Bildirimler, neden tablosu) */
-export const STOK_BEKLEME_NEDENLERI = ['yeniden_hesap', 'egitim_degisti', 'urun_yok', 'onceki_belge', 'seviye', 'bicim'] as const;
+/** `durum` bildiriminin nedenleri (sözleşme › Bildirimler, neden tablosu; `depo_yok` seviye 3'ten) */
+export const STOK_BEKLEME_NEDENLERI = ['yeniden_hesap', 'egitim_degisti', 'urun_yok', 'onceki_belge', 'seviye', 'bicim', 'depo_yok'] as const;
 export type StokBeklemeNedeni = (typeof STOK_BEKLEME_NEDENLERI)[number];
 
 /** `uygulandi` bildiriminde uygulanmayan satırın nedeni */
@@ -30,7 +34,7 @@ export const STOK_BELGE_ELLE_MS = 30_000;
 export const STOK_BELGE_EKRAN_MS = 60_000;
 
 /**
- * Kasadan mal kabul okutması (KP-55a; sözleşme §4l › Bildirimler `olaylar`, Sıklık): okutmalar 20 olayda ya da 2 sn'de bir
+ * Kasadan okutma (KP-55; sözleşme §4l › Bildirimler `olaylar`, Sıklık): okutmalar 20 olayda ya da 2 sn'de bir
  * toplu gider. Kasada tek okutmanın adedi en çok bu kadar (panelin sınırı 100.000); okunan kod en çok 80 karakter (panelin
  * `BARKOD_EN_COK`'u)
  */
@@ -53,10 +57,25 @@ export function okutmaKodu(s: string): string {
   return s.replace(GORUNMEZ, '').normalize('NFC').trim().replace(/\s+/g, ' ');
 }
 
-/** Panelde açık mal kabul (belge listesinin `acik`'i; sayımın okutması KP-55b'de, açık sayım yalnız kör sayım için: KS35) */
+/**
+ * Kasadan okutulabilen açık belge türleri (KP-55a mal kabul, KP-55b sayım, KP-55c stok çıkışı). Depo transferi kasada
+ * okutulmaz: panelde yapılır, kasaya tamamlanınca gelir
+ */
+export const STOK_OKUTMA_TURLERI = ['sayim', 'mal_kabul', 'cikis'] as const;
+export type StokOkutmaTuru = (typeof STOK_OKUTMA_TURLERI)[number];
+
+/** Sayımın kapsamı: mağazanın (ya da sayılan yerin) tamamı ya da seçilen bölümler */
+export const STOK_SAYIM_KAPSAMLARI = ['tam', 'bolum'] as const;
+export type StokSayimKapsami = (typeof STOK_SAYIM_KAPSAMLARI)[number];
+
+/** Panelde açık belge (belge listesinin `acik`'i): yalnız başlık. Beklenen adet kasaya hiç gelmez (kör sayım) */
 export interface StokAcikBelgeDTO {
   belge: number;
-  tur: 'mal_kabul';
+  tur: StokOkutmaTuru;
+  /** Yalnız sayımda */
+  kapsam?: StokSayimKapsami;
+  /** Belgenin panelde seçilen iç deposunun adı. Mağaza'daki belgede ve bu alanı göndermeyen eski panelde yok */
+  yer?: string;
   /** Panelde açıldığı an (ms) */
   acildi: number;
 }
@@ -82,8 +101,11 @@ export interface StokOkutmaDTO {
   geriAlindi: boolean;
 }
 
-/** GET /api/stock/mal-kabul/:belge: bu kasanın o belgeye okuttukları (en yenisi üstte) */
-export interface StokMalKabulDTO {
+/**
+ * GET /api/stock/belge/:belge (eski adı /api/stock/mal-kabul/:belge): bu kasanın o belgeye okuttukları (en yenisi üstte).
+ * Beklenen adet ve stok taşımaz (kör sayım)
+ */
+export interface StokBelgeOkutmalariDTO {
   belge: number;
   /** Belge kasanın son aldığı listede hâlâ açık (değilse yeni okutma gönderilmez) */
   acik: boolean;
@@ -138,8 +160,8 @@ export interface StokBelgeDurumuDTO {
   elleKalan: number;
   uygulananlar: StokUygulananBelgeDTO[];
   bekleyenler: StokBekleyenBelgeDTO[];
-  /** Panele gitmeyi bekleyen bildirim sayısı (okutmalar hariç: onlar mal kabulün penceresinde) */
+  /** Panele gitmeyi bekleyen bildirim sayısı (okutmalar hariç: onlar belgenin penceresinde) */
   gidecek: number;
-  /** Panelde açık mal kabuller (kasadan okutulabilir) */
+  /** Panelde açık sayım, mal kabul ve stok çıkışları (kasadan okutulabilir) */
   acik: StokAcikBelgeDTO[];
 }

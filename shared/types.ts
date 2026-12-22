@@ -1215,7 +1215,18 @@ export interface BulkCloseResultDTO {
 // ─── Mağaza stok defteri (KP-16a; Yönetim › Stok) ───────────────────────────
 
 /** Stok hareketinin türü (server/db/schema.ts `STOK_HAREKET_TURLERI`) */
-export type StokHareketTuruDTO = 'satis' | 'iptal' | 'iade' | 'iade_hasarli' | 'mal_kabul' | 'cikis' | 'sayim' | 'acilis';
+export type StokHareketTuruDTO = 'satis' | 'iptal' | 'iade' | 'iade_hasarli' | 'mal_kabul' | 'cikis' | 'sayim' | 'acilis' | 'transfer';
+
+/** Mağazanın iç deposu (GET /api/stock/depolar; panelden gelir, kasada düzenlenmez) */
+export interface StokDepoDTO {
+  id: number;
+  name: string;
+  code: string | null;
+  /** false: panelde arşivde */
+  active: boolean;
+  /** Bu depoda bakiyesi sıfırdan farklı ürün sayısı */
+  urunSayisi: number;
+}
 
 /** Ürünün stok bakiyesi (GET /api/stock) */
 export interface StokBakiyeDTO {
@@ -1257,6 +1268,8 @@ export interface StokHareketDTO {
   /** Siparişe bağlı değilse kaynak (panel belge numarası) */
   ref: string | null;
   userName: string | null;
+  /** Hareketin yeri iç depoysa; Mağaza'daki (satış alanı) harekette anahtar yok */
+  depo?: { id: number; name: string };
 }
 
 export interface StokHareketleriDTO {
@@ -1264,4 +1277,6 @@ export interface StokHareketleriDTO {
   hareketler: StokHareketDTO[];
   /** Sonraki sayfa için `once` (yoksa son sayfa) */
   devami: number | null;
+  /** Ürünün yerlere dağılımı: yalnız en az bir depo bakiyesi kaydı varken. `magaza` = toplam − depolar */
+  dagilim?: { magaza: number; depolar: { id: number; name: string; qty: number }[] };
 }

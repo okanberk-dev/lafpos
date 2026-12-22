@@ -42,9 +42,10 @@ const isoAn = z.iso
   .datetime({ offset: true })
   .transform((v) => new Date(v))
   .refine((d) => !Number.isNaN(d.getTime()) && d.getUTCFullYear() >= 2000 && d.getUTCFullYear() <= 2100);
+// Seviye 3 (iç depolar): `v` 1 … 3; `depoBakiyeleri` yalnız `v` 3 ve üstünde (altında 400 `invalid`)
 const OZET_SEMASI = z
   .object({
-    v: z.literal(1),
+    v: z.number().int().min(1).max(3),
     sube: z.string(),
     kasa: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
     anahtar: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/),
@@ -56,9 +57,14 @@ const OZET_SEMASI = z
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .nullish(),
     bakiyeler: z.array(z.tuple([kimlik, z.number().finite()])).max(100_000),
+    depoBakiyeleri: z
+      .array(z.tuple([kimlik, kimlik, z.number().finite()]))
+      .max(100_000)
+      .optional(),
     disarida: z.number().int().min(0).max(2_147_483_647).optional(),
   })
-  .strict();
+  .strict()
+  .refine((o) => o.v >= 3 || o.depoBakiyeleri === undefined, { path: ['depoBakiyeleri'] });
 const AN_ILERI_PAYI_MS = 10 * DK;
 
 // ─── Sahte panel ────────────────────────────────────────────────────────────

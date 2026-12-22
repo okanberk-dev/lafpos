@@ -12,16 +12,18 @@ import { type AppEnv, requirePermission } from '../lib/auth';
 import { body, HttpError, ileti, notFound, query } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
 import { profilEkKapisi } from '../lib/profil-kapisi';
-import { stokDokumu, stokHareketleri, stokListesi } from '../services/stok';
-import { malKabulDurumu, malKabulGeriAl, malKabulOkut, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeleriElleAl } from '../sync/stok-belgesi';
+import { stokDepolari, stokDokumu, stokHareketleri, stokListesi } from '../services/stok';
+import { belgeOkutmaDurumu, belgeyeOkut, okutmayiGeriAl, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeleriElleAl } from '../sync/stok-belgesi';
 
 /**
  * Mağaza kasasının stok defteri, salt okunur (KP-16a; Yönetim › Stok, server/services/stok.ts). Hepsi önce mağaza
  * kapısı (profil `perakende` ve `stok` özelliği; kafe kasasında 403 `profil_kapali`, hiçbir şey okunmaz), sonra `stok.yonet`
  * (patron ve müdür). Liste ve CSV'si biten, eksi ve az kalan süzgeçleriyle (shared/stok-listesi.ts). Bakiye ve geçmiş kasa
  * içidir; "Panelden gelen belgeler" (KP-16b) panelin stok belgelerinin durumu: ekran açılınca liste en sık 60 sn'de bir arka
- * planda çekilir, "Panelden belgeleri al" en sık 30 sn'de bir. Panelde açık mal kabule kasadan okutma (KP-55a): okutmalar
- * olay olarak giden kutusundan panelin aynı belgesine gider
+ * planda çekilir, "Panelden belgeleri al" en sık 30 sn'de bir. Panelde açık sayım, mal kabul ve stok çıkışına kasadan
+ * okutma (KP-55): okutmalar olay olarak giden kutusundan panelin aynı belgesine gider; kasada ayrı sayım yetkisi yok, hepsi
+ * `stok.yonet`. İç depolar (stok sözleşmesi seviye 3, docs/03-ENTEGRASYON.md §4l): liste ve CSV'de isteğe bağlı yer (`depo`), kasanın bildiği depolar (`/depolar`), geçmişte hareketin yeri ve ürünün
+ * yerlere dağılımı; depolar panelde açılır, kasada düzenlenmez
  */
 export const stokRoutes = new Hono<AppEnv>();
 
@@ -33,25 +35,35 @@ stokRoutes.use('*', async (c, next) => {
 
 /**
  * Listenin ve CSV'nin süzgeci: `q` ad, kısa ad, barkod ya da stok kodunda geçen; `durum` biten, eksi ya da az kalan
- * (shared/stok-listesi.ts); `esik` az kalanın sınırı (tam sayı, 1 … 999; verilmezse 3, öbür durumlarda bakılmaz)
+ * (shared/stok-listesi.ts); `esik` az kalanın sınırı (tam sayı, 1 … 999; verilmezse 3, öbür durumlarda bakılmaz); `depo`
+ * yer: `magaza` (satış alanı: toplam eksi depolar) ya da iç deponun kimliği (1 … 2 147 483 647; yalnız o depoda kaydı olan
+ * ürünler, deponun adediyle; bilinmeyen depo boş liste). `depo` yoksa bütün yerlerin toplamı: yanıt ve sorgu bugünkü
  */
 const SUZGEC = {
   q: z.string().max(80).optional(),
   durum: z.enum(STOK_DURUMLARI).optional(),
   esik: z.coerce.number().int().min(STOK_ESIK_EN_AZ).max(STOK_ESIK_EN_COK).optional(),
+  depo: z.union([z.literal('magaza'), z.coerce.number().int().min(1).max(2_147_483_647)]).optional(),
 };
 
 /**
- * Bakiye listesi: süzgeç (`q`, `durum`, `esik`) ve 50'lik sayfa; okuyucunun yazdığı tam barkod `tam`'da tek ürün (durumdan
- * bağımsız). Süzgeçsiz yanıt önceki sürümle bayt bayt aynı
+ * Bakiye listesi: süzgeç (`q`, `durum`, `esik`, `depo`) ve 50'lik sayfa; okuyucunun yazdığı tam barkod `tam`'da tek ürün
+ * (durumdan bağımsız, seçilen yerin adediyle). Süzgeçsiz yanıt önceki sürümle bayt bayt aynı
  */
 stokRoutes.get('/', (c) => {
   const q = query(c, z.object({ ...SUZGEC, sayfa: z.coerce.number().int().min(0).max(10_000).default(0) }));
-  return c.json(stokListesi(db, { ara: q.q, sayfa: q.sayfa, durum: q.durum, esik: q.esik }));
+  return c.json(stokListesi(db, { ara: q.q, sayfa: q.sayfa, durum: q.durum, esik: q.esik, depo: q.depo }));
 });
 
 /**
- * Stok listesinin CSV'si (Yönetim › Stok › CSV indir): ekrandaki süzgeçle (`q`, `durum`, `esik`) bütün ürünler, adla sıralı.
+ * Kasanın bildiği iç depolar (Yönetim › Stok'un "Yer" seçimi): panelin belge listesinden gelir, arşivdekiler dahil, ada göre;
+ * bakiyesi sıfırdan farklı ürün sayısıyla. Depo yoksa boş liste (ekranda seçim çizilmez)
+ */
+stokRoutes.get('/depolar', (c) => c.json({ depolar: stokDepolari(db) }));
+
+/**
+ * Stok listesinin CSV'si (Yönetim › Stok › CSV indir): ekrandaki süzgeçle (`q`, `durum`, `esik`, `depo`) bütün ürünler, adla
+ * sıralı; yer seçiliyse "Kalan" o yerin adedi (sütunlar ve dosya adı aynı).
  * Sütunlar ürün, barkod, stok kodu, kalan, son hareket; maliyet, fiyat ve değer yok. Başlık şubenin dilinde; biçim şubenin:
  * ana para birimli şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20"
  * (shared/report-csv.ts; formül koruması ikisinde de). Hiç hareketi olmayan ürünün kalanı 0, son hareketi boş. Satır en
@@ -59,7 +71,7 @@ stokRoutes.get('/', (c) => {
  */
 stokRoutes.get('/export.csv', (c) => {
   const q = query(c, z.object(SUZGEC));
-  const satirlar = stokDokumu(db, { ara: q.q, durum: q.durum, esik: q.esik }, STOK_CSV_SATIR + 1);
+  const satirlar = stokDokumu(db, { ara: q.q, durum: q.durum, esik: q.esik }, STOK_CSV_SATIR + 1, q.depo);
   if (satirlar.length > STOK_CSV_SATIR) throw new HttpError(422, ileti('hata.stock_too_many_rows'), 'stock_too_many_rows');
   const profil = kasaProfili();
   const para = subeParasi(profil);
@@ -87,29 +99,38 @@ stokRoutes.get('/belgeler', (c) => {
 /** "Panelden belgeleri al": listeyi hemen çeker ve işler (en sık 30 sn; 429) */
 stokRoutes.post('/belgeler/al', async (c) => c.json(await stokBelgeleriElleAl()));
 
-/** Mal kabul belgesinin kimliği (panelin `id`'si) */
+/** Panelin belgesinin kimliği (panelin `id`'si) */
 function belgeNo(c: Context<AppEnv>): number {
   const n = Number(c.req.param('belge'));
   if (!Number.isInteger(n) || n < 1 || n > 2_147_483_647) throw notFound('Belge');
   return n;
 }
 
-/** Açık mal kabule bu kasadan okutulanlar */
-stokRoutes.get('/mal-kabul/:belge', (c) => c.json(malKabulDurumu(belgeNo(c))));
+/**
+ * Panelde açık belgeye kasadan okutma (KP-55): sayım, mal kabul ve stok çıkışı aynı uçlarla. `/mal-kabul` KP-55a'nın yolu,
+ * aynı işleyicinin takma adı: sayfası henüz yenilenmemiş cihaz onu çağırır, açık olmayan belgede eski kodu bekler
+ */
+for (const [yol, kapaliKodu] of [
+  ['/belge', 'belge_kapali'],
+  ['/mal-kabul', 'mal_kabul_kapali'],
+] as const) {
+  /** Belgeye bu kasadan okutulanlar; beklenen adet ve stok yok (kör sayım) */
+  stokRoutes.get(`${yol}/:belge`, (c) => c.json(belgeOkutmaDurumu(belgeNo(c))));
 
-/** Okutma: okunan kod (barkod ya da stok kodu) ve adet; belge açık değilse 409 `mal_kabul_kapali` */
-stokRoutes.post('/mal-kabul/:belge/okut', async (c) => {
-  const belge = belgeNo(c);
-  const b = await body(c, z.object({ kod: z.string().trim().min(1).max(STOK_OLAY_KOD_EN_COK), adet: z.number().int().min(1).max(STOK_OLAY_ADET_EN_COK).default(1) }));
-  return c.json(malKabulOkut(c.get('user'), belge, b));
-});
+  /** Okutma: okunan kod (barkod ya da stok kodu) ve adet; belge açık değilse 409 */
+  stokRoutes.post(`${yol}/:belge/okut`, async (c) => {
+    const belge = belgeNo(c);
+    const b = await body(c, z.object({ kod: z.string().trim().min(1).max(STOK_OLAY_KOD_EN_COK), adet: z.number().int().min(1).max(STOK_OLAY_ADET_EN_COK).default(1) }));
+    return c.json(belgeyeOkut(c.get('user'), belge, b, kapaliKodu));
+  });
 
-/** Bu kasanın okuttuğu olayın geri alınması (eksi adetli yeni olay) */
-stokRoutes.post('/mal-kabul/:belge/geri-al', async (c) => {
-  const belge = belgeNo(c);
-  const b = await body(c, z.object({ olay: z.string().uuid() }));
-  return c.json(malKabulGeriAl(c.get('user'), belge, b.olay.toLowerCase()));
-});
+  /** Bu kasanın okuttuğu olayın geri alınması (eksi adetli yeni olay) */
+  stokRoutes.post(`${yol}/:belge/geri-al`, async (c) => {
+    const belge = belgeNo(c);
+    const b = await body(c, z.object({ olay: z.string().uuid() }));
+    return c.json(okutmayiGeriAl(c.get('user'), belge, b.olay.toLowerCase(), kapaliKodu));
+  });
+}
 
 /** Ürünün hareket geçmişi, en yeni üstte; `once` önceki sayfanın `devami`'si */
 stokRoutes.get('/:id/moves', (c) => {
