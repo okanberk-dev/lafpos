@@ -143,8 +143,8 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
    kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün listesi, Genel bakış) İngilizce. 2. dilim
    (Uzaktan yönetimin Menü ve Kasa sekmeleri, pencereleri, açılış aşamaları, sayfa başlığı, şube şeridi, "Çıkış")
    da ana dalda (0.81.0; #418, 21 Aralık'ta #422'nin squash'ıyla). 3. dilim başlanmadı: dışa aktarılan
-   listelerin sütun adları. Bilerek Türkçe kalan: hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım) ve asistan,
-   Sürüm kartı, sunucunun yazdığı metinler, "Tümü" ve yalnız Türkiye kafesinde açılan kartlar (`docs/07-UZAKTAN-ERISIM.md`).
+   listelerin sütun adları. Hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım) ve Sürüm kartı hesabın dilinde,
+   seçilmediyse Türkçe. Bilerek Türkçe kalan: asistan, sunucunun yazdığı metinler, "Tümü" ve yalnız Türkiye kafesinde açılan kartlar (`docs/07-UZAKTAN-ERISIM.md`).
 2. **Kasanın İngilizcesinin kalanı (KP-32, KP-33):** kasanın dil dilimleri (KS04, KS07 … KS14, KS17, KS25 … KS28, KS34,
    KS36, KS37) ana dalda. Bilerek Türkçe kalan (KS37'nin listesi): Yardım içeriği (K-24, koşula bağlı), Bağlantı
    bilgilerinde sunucunun yazdığı kurulum hatası, Merkez uyarısı ve buluttan çekim hatası, paket platformu sınamasının

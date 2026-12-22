@@ -5,6 +5,7 @@ import type { MeDTO } from '@shared/types';
 import { get, getToken, patch, post, setToken, setUnauthorizedHandler } from './api';
 import { girisTeklifiniAl, kisiDiliniBirak, kisiDiliniKur } from './dil';
 import { dilTeklifEt } from './dilTeklifi';
+import { REMOTE } from './remote';
 import { endSession } from './sessionEnd';
 
 interface AuthState {
@@ -72,7 +73,7 @@ export const useAuth = create<AuthState>((set, al) => ({
     const gecerli = () => sira === dilSirasi && !!kisi && al().me?.id === kisi;
     kisiDiliniKur(dil);
     try {
-      const me = await patch<MeDTO>('/auth/me/dil', { dil });
+      const me = REMOTE ? await post<MeDTO>('/uzaktan/dil', { dil }) : await patch<MeDTO>('/auth/me/dil', { dil });
       if (gecerli()) {
         kisiDiliniKur(me.dil);
         set({ me });
@@ -83,6 +84,12 @@ export const useAuth = create<AuthState>((set, al) => ({
     }
   },
 }));
+
+/** AsilPOS Uzaktan'ın girişinden sonra (kasada `login` sorar): giriş sayfasında dili değiştiren üyeye bir kez */
+export function girisTeklifiniGoster(): void {
+  const teklif = girisTeklifiniAl();
+  if (teklif) dilTeklifEt(teklif, () => useAuth.getState().dilSec(teklif));
+}
 
 setUnauthorizedHandler(() => useAuth.getState().clear());
 

@@ -22,6 +22,7 @@ import { tr as TR_SOZLUK } from '../shared/dil/tr';
 import { ALL_PERMISSIONS, PERMISSION_GROUPS, type Permission, ROLE_DEFAULTS, ROLES } from '../shared/permissions';
 import { PROFIL_EK_YETKILERI } from '../shared/profil-ekranlari';
 import type { BootstrapDTO } from '../shared/types';
+import { tr } from '@shared/dil';
 import { KONTROL_HIZLI_MS, KONTROL_YAVAS_MS, komutGonder, kontrolYoklamaMs, pinSifrele, SIFRELEME_YOK } from '../src/lib/kontrol';
 import {
   adHatasi,
@@ -741,7 +742,8 @@ describe('ekran bağlantıları', () => {
   });
   it('davet edilen kişi giriş ekranında kodla ilk girişi açar; Erişim’in notu aynı düğmeyi anar', () => {
     const giris = read('src/pages/RemoteLoginPage.tsx');
-    expect(giris).toContain("'Davet kodum var'");
+    expect(giris).toContain("t('uzakGiris.davetKodumVar')");
+    expect(tr['uzakGiris.davetKodumVar']).toBe('Davet kodum var');
     // Üyelik açıkken ('ready') de ilk giriş formu açılır: davet kodu, parola ve tekrarı /uzaktan/uye'ye
     expect(giris).toContain("const creating = member === 'new' || (!!member && davetKodum);");
     expect(read('src/pages/kontrol/ErisimSekmesi.tsx')).toContain('Üye girişi › Davet kodum var');

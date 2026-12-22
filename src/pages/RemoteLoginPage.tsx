@@ -4,14 +4,17 @@ import { useEffect, useRef, useState } from 'react';
 import { fmtDateTime } from '@shared/time';
 import { AcilisBekle } from '@/components/Acilis';
 import { AsilPosKaro } from '@/components/AsilPosLogo';
+import { DilSecimi } from '@/components/DilSecimi';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Notice } from '@/components/ui/misc';
-import { ApiError, errorMessage, post, setToken } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
-import { useT } from '@/lib/dil';
+import { etkinDil } from '@shared/dil';
+import { ApiError, post, setToken } from '@/lib/api';
+import { girisTeklifiniGoster, useAuth } from '@/lib/auth';
+import { parcala, useT } from '@/lib/dil';
 import { type RemoteSetup, remoteAutoEnters, remoteSetupQuery, remoteSetupReady } from '@/lib/remote';
+import { uyeHatasi } from '@/lib/uyeHatasi';
 
 function remember(key: string, on: boolean) {
   try {
@@ -24,26 +27,27 @@ function remember(key: string, on: boolean) {
 
 /** Kurulum adımları: eksik olan varsa giriş yerine ne yapılacağı görünür (parolayı denemeye gerek kalmaz) */
 function SetupChecklist({ s }: { s: RemoteSetup }) {
+  const t = useT();
   const steps = [
-    { ok: s.secret, label: 'Ortak anahtar (ASILPOS_CLOUD_SECRET)' },
-    { ok: s.password, label: 'Uzaktan giriş parolası (ASILPOS_UZAKTAN_PAROLA)' },
-    { ok: s.redis, label: 'Upstash Redis bağlantısı' },
+    { ok: s.secret, label: t('uzakGiris.kurulum.anahtar') },
+    { ok: s.password, label: t('uzakGiris.kurulum.parola') },
+    { ok: s.redis, label: t('uzakGiris.kurulum.redis') },
   ];
   return (
-    <Notice tone="warn" className="mt-5" title="Uzaktan erişimin kurulumu bitmemiş">
+    <Notice tone="warn" className="mt-5" title={t('uzakGiris.kurulum.baslik')}>
       <ul className="mt-2 space-y-1.5">
         {steps.map((x) => (
           <li key={x.label} className="flex items-start gap-2">
             {x.ok ? <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success-ink" /> : <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-ink" />}
             <span className={x.ok ? 'text-muted' : 'text-ink'}>
-              <span className="sr-only">{x.ok ? 'Tamam: ' : 'Eksik: '}</span>
+              <span className="sr-only">{x.ok ? t('uzakGiris.kurulum.tamam') : t('uzakGiris.kurulum.eksik')}</span>
               {x.label}
             </span>
           </li>
         ))}
       </ul>
       <p className="mt-3">
-        Eksikleri Mac’te <code className="whitespace-nowrap rounded bg-surface px-1 py-0.5 text-xs">scripts/vercel/baglanti-kur.sh</code> tek seferde tamamlar; sonra kafedeki kasaya aynı anahtar girilir
+        {parcala(t('uzakGiris.kurulum.not'), { betik: <code className="whitespace-nowrap rounded bg-surface px-1 py-0.5 text-xs">scripts/vercel/baglanti-kur.sh</code> })}
       </p>
     </Notice>
   );
@@ -58,7 +62,10 @@ function SetupChecklist({ s }: { s: RemoteSetup }) {
  *
  * İki adımlı giriş (isteğe bağlı, üye başına; api/_iki-adim.ts): bulut parolayı tuttuktan sonra `totp_required` derse ikinci
  * adım açılır, telefondaki uygulamanın 6 haneli kodu sorulur; e-posta ve parola bellekte kalır, kodla birlikte yeniden
- * gider. İki adımı açmamış üye bu adımı hiç görmez
+ * gider. İki adımı açmamış üye bu adımı hiç görmez.
+ *
+ * TR | EN yalnız bu sayfayı ve bu cihazı değiştirir (`asilpos.pref.uzaktanDil`); giren üye kendi dilini görür, dili yoksa
+ * hesabına da yazılsın mı diye bir kez sorulur
  */
 export function RemoteLoginPage() {
   const t = useT();
@@ -94,7 +101,8 @@ export function RemoteLoginPage() {
       setToken(res.token);
       await init();
       // Jeton alındı ama oturum okunamadı: bekleme ekranında takılı kalınmasın
-      if (!useAuth.getState().me) setError('Oturum açılamadı; bağlantıyı kontrol edip yeniden deneyin');
+      if (!useAuth.getState().me) setError(t('uzakGiris.hata.acilamadi'));
+      else girisTeklifiniGoster();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'totp_required') {
         // Parola doğru, iki adım açık: kod sorulur (hata değil)
@@ -102,7 +110,7 @@ export function RemoteLoginPage() {
         setKod('');
         return;
       }
-      setError(errorMessage(err));
+      setError(uyeHatasi(err, etkinDil()));
       // Yanlış ya da kullanılmış kod: alan boşalır, güncel kod yazılır
       if (err instanceof ApiError && err.code === 'bad_totp') setKod('');
       // Üyelik bu arada açılmış olabilir (başka cihazdan): form girişe döner
@@ -129,15 +137,15 @@ export function RemoteLoginPage() {
       return;
     }
     if (member) {
-      if (!email.trim() || !password) return setError('E-posta ve parolayı girin');
-      if (creating && !invite.trim()) return setError('Davet kodunu girin');
-      if (creating && password.length < 10) return setError('Parola en az 10 karakter olmalı');
-      if (creating && password !== password2) return setError('İki parola aynı değil');
+      if (!email.trim() || !password) return setError(t('uzakGiris.hata.epostaParola'));
+      if (creating && !invite.trim()) return setError(t('uzakGiris.hata.davet'));
+      if (creating && password.length < 10) return setError(t('uzakGiris.hata.kisa'));
+      if (creating && password !== password2) return setError(t('uzakGiris.hata.farkli'));
       void enter(creating ? { eposta: email.trim(), parola: password, davet: invite.trim() } : { eposta: email.trim(), parola: password }, creating ? '/uzaktan/uye' : '/uzaktan/giris');
       return;
     }
     if (!password) {
-      setError('Parolayı girin');
+      setError(t('uzakGiris.hata.parola'));
       return;
     }
     void enter({ parola: password });
@@ -164,35 +172,38 @@ export function RemoteLoginPage() {
               <span className="block text-xs text-[var(--band-muted)]">Uzaktan</span>
             </span>
           </div>
-          <p className="hidden max-w-[14ch] text-balance font-headline text-[44px] font-light leading-[1.05] tracking-[-0.04em] lg:block">Kafeniz, bulunduğunuz yerden</p>
+          <p className="hidden max-w-[14ch] text-balance font-headline text-[44px] font-light leading-[1.05] tracking-[-0.04em] lg:block">{t('uzakGiris.slogan')}</p>
           <ul className="hidden space-y-2.5 text-sm font-medium text-[var(--band-text)] lg:block">
-            {['Canlı ciro, masalar ve bar', 'Raporlar ve gün sonu', 'Menü, ekip ve kasa ayarları'].map((t) => (
-              <li key={t} className="flex items-center gap-2.5">
+            {(['uzakGiris.madde.canli', 'uzakGiris.madde.rapor', 'uzakGiris.madde.yonetim'] as const).map((madde) => (
+              <li key={madde} className="flex items-center gap-2.5">
                 <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[var(--k-accent)]" />
-                {t}
+                {t(madde)}
               </li>
             ))}
           </ul>
         </section>
       <form onSubmit={submit} noValidate className="flex flex-col justify-center rounded-[var(--r-card)] border border-transparent bg-surface p-5 text-ink shadow-[var(--shadow-leaf)] sm:p-7 lg:rounded-[var(--r-stage)] dark:border-[var(--admin-border)]">
         {/* Sitenin üye girişi: girişten sonra canlı görünüm ve İndir (Windows programı) açılır */}
-        <h1 className="font-headline text-2xl font-bold tracking-[-0.035em] sm:text-[28px]">{kodAdimi ? t('ikiAdim.baslik') : creating ? 'Üyeliği oluştur' : 'Üye girişi'}</h1>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="min-w-0 font-headline text-2xl font-bold tracking-[-0.035em] sm:text-[28px]">{kodAdimi ? t('ikiAdim.baslik') : creating ? t('uzakGiris.uyelikOlustur') : t('uzakGiris.baslik')}</h1>
+          <DilSecimi hedef="giris" className="shrink-0" />
+        </div>
         <p className="mt-1 text-pretty text-sm text-muted">
           {kodAdimi
             ? t('ikiAdim.giris.aciklama')
             : creating
-              ? 'İlk giriş: e-postanızı ve size verilen davet kodunu yazın, bir parola belirleyin. Sonraki girişlerde yalnız e-posta ve parola sorulur'
-              : 'Kafenin canlı durumu (patron paneli, masalar, bar, raporlar) ve Windows programının indirilmesi. Yalnız görüntülenir; işlemler kafedeki kasadan yapılır'}
+              ? t('uzakGiris.ilkGiris')
+              : t('uzakGiris.aciklama')}
         </p>
         {setup.isError && (
           <Notice tone="danger" role="alert" className="mt-4">
-            Bağlantı kurulamadı; internet bağlantısını kontrol edip sayfayı yenileyin
+            {t('uzakGiris.baglanti')}
           </Notice>
         )}
         {setup.data && !ready && <SetupChecklist s={setup.data} />}
         {ready && setup.data && !auto && !creating && !kodAdimi && (
           <p className="mt-3 text-xs text-muted">
-            {setup.data.snapshotAt ? `Kafeden son veri: ${fmtDateTime(setup.data.snapshotAt)}` : member ? 'Kafe henüz bağlanmadı; girişten sonra programı indirip kurabilirsiniz' : 'Kafeden henüz veri gelmedi; kasa bilgisayarına aynı anahtar girilince başlar'}
+            {setup.data.snapshotAt ? t('uzakGiris.sonVeri', { tarih: fmtDateTime(setup.data.snapshotAt) }) : member ? t('uzakGiris.baglanmadi') : t('uzakGiris.veriYok')}
           </p>
         )}
         {auto ? (
@@ -202,7 +213,7 @@ export function RemoteLoginPage() {
               {error}
             </Notice>
             <Button variant="primary" size="lg" block className="mt-4" loading={busy} onClick={() => void enter({})}>
-              Yeniden dene
+              {t('ui.yenidenDene')}
             </Button>
           </>
         ) : kodAdimi ? (
@@ -251,7 +262,7 @@ export function RemoteLoginPage() {
         ) : (
           <>
             {member && (
-              <Field label="E-posta" className="mt-5">
+              <Field label={t('uzakGiris.eposta')} className="mt-5">
                 <Input
                   id="eposta"
                   type="email"
@@ -269,7 +280,7 @@ export function RemoteLoginPage() {
               </Field>
             )}
             {creating && (
-              <Field label="Davet kodu" className="mt-3">
+              <Field label={t('uzakGiris.davetKodu')} className="mt-3">
                 <Input
                   id="davet"
                   autoComplete="one-time-code"
@@ -283,16 +294,16 @@ export function RemoteLoginPage() {
                 />
               </Field>
             )}
-            <Field label="Parola" hint={creating ? 'En az 10 karakter' : undefined} error={creating ? null : error} className={member ? 'mt-3' : 'mt-5'}>
+            <Field label={t('uzakGiris.parola')} hint={creating ? t('uzakGiris.parolaIpucu') : undefined} error={creating ? null : error} className={member ? 'mt-3' : 'mt-5'}>
               <PasswordInput
                 id="parola"
                 autoComplete={creating ? 'new-password' : 'current-password'}
                 // Güç çubuğu yalnız üyelik oluştururken (yeni parola); girişte değil
                 strength={creating}
                 strengthMin={10}
-                strengthLabel="Parola gücü"
-                showLabel="Parolayı göster"
-                hideLabel="Parolayı gizle"
+                strengthLabel={t('uzakGiris.parolaGucu')}
+                showLabel={t('ikiAdim.parolaGoster')}
+                hideLabel={t('ikiAdim.parolaGizle')}
                 autoFocus={ready && !member}
                 value={password}
                 onChange={(e) => {
@@ -302,12 +313,12 @@ export function RemoteLoginPage() {
               />
             </Field>
             {creating && (
-              <Field label="Parola (yeniden)" error={error} className="mt-3">
+              <Field label={t('uzakGiris.parolaYeniden')} error={error} className="mt-3">
                 <PasswordInput
                   id="parola2"
                   autoComplete="new-password"
-                  showLabel="Parolayı göster"
-                  hideLabel="Parolayı gizle"
+                  showLabel={t('ikiAdim.parolaGoster')}
+                  hideLabel={t('ikiAdim.parolaGizle')}
                   value={password2}
                   onChange={(e) => {
                     setPassword2(e.target.value);
@@ -317,7 +328,7 @@ export function RemoteLoginPage() {
               </Field>
             )}
             <Button type="submit" variant="primary" size="lg" block className="mt-4" loading={busy} disabled={!!setup.data && !ready}>
-              {creating ? 'Üyeliği oluştur' : 'Giriş'}
+              {creating ? t('uzakGiris.uyelikOlustur') : t('uzakGiris.gir')}
             </Button>
             {/* Panelden davet edilen kişi ilk girişi kodla yapar; üyelik hiç açılmamışken form zaten ilk giriş */}
             {member === 'ready' && (
@@ -333,13 +344,13 @@ export function RemoteLoginPage() {
                   setPassword2('');
                 }}
               >
-                {davetKodum ? 'Hesabım var, giriş yap' : 'Davet kodum var'}
+                {davetKodum ? t('uzakGiris.hesabimVar') : t('uzakGiris.davetKodumVar')}
               </Button>
             )}
             {/* Kafe bağlanmadan önce site demoyu üyeliksiz de açar (tarayıcıdaki örnek kasa, gerçek veri değil) */}
             {member && setup.data?.demo && (
               <a href="/demo/" className={buttonClass('ghost', 'lg', { block: true, className: 'mt-2' })}>
-                Demoyu dene
+                {t('uzakGiris.demo')}
               </a>
             )}
           </>

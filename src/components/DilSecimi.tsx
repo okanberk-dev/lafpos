@@ -8,7 +8,10 @@ import { DEMO } from '@/lib/demo';
 import { toast } from '@/lib/toast';
 import { Segmented } from './ui/Field';
 
-/** Seçimin yazıldığı yer: giriş ekranı (bu cihazın), oturumdaki kişinin hesabı ya da bu cihazın dili */
+/**
+ * Seçimin yazıldığı yer: giriş ekranı (bu cihazın), oturumdaki kişinin hesabı (AsilPOS Uzaktan'da üyenin hesabı: Hesabım) ya
+ * da bu cihazın dili
+ */
 export type DilHedefi = 'giris' | 'kisi' | 'cihaz';
 
 /**

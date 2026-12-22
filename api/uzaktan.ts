@@ -41,6 +41,7 @@ import { BAG_RED_KODU, CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyNam
 import { eskiEnvAdi } from '../shared/pos-env.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsSinama } from '../shared/yemeksepeti-mw.js';
+import { type Dil, gecerliDil } from '../shared/dil/index.js';
 import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
 import { subeParasi, subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
 import type { ParaProfili } from '../shared/money.js';
@@ -81,7 +82,8 @@ const jetonTutar = (auth: string) => jetonAnahtarlari().some((k) => tokenValid(k
 const uyeJetonuTutar = (auth: string, hash: string) => jetonAnahtarlari().some((k) => memberTokenValid(k, auth, hash));
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
-const fail = (status: number, error: string, code: string) => json({ error, code }, status);
+/** `kural`: kodun çeşidi; arayüz iletiyi kendi dilinde ondan kurar (`hata.<kod>.<kural>`) */
+const fail = (status: number, error: string, code: string, kural?: string) => json({ error, code, ...(kural ? { kural } : {}) }, status);
 
 // ─── İmza (server/lib/signature.ts ile aynı kural) ───────────────────────────
 
@@ -2529,6 +2531,28 @@ const ME = {
   permissions: ['patron.panel', 'siparis.al', 'mutfak.ekran', 'rapor.gor'],
   maxDiscountPct: 0,
 };
+/** Üyenin oturumu: ortak kişi ve (seçtiyse) hesabının ekran dili. Dil yoksa yanıt bayt bayt `ME` */
+const uyeMe = (k: Pick<Member, 'dil'> | null) => (gecerliDil(k?.dil) ? { ...ME, dil: k.dil } : ME);
+
+/**
+ * `POST uzaktan/dil` (`{ dil: 'tr' | 'en' | null }`): üye kendi hesabının ekran dilini seçer (Hesabım; rolü ne olursa olsun),
+ * null seçimi kaldırır. Yalnız kendi kaydına ve kayıt varsa yazılır (XX). Kasaya hiçbir şey gitmez
+ */
+async function uyeDili(req: Request, demo: boolean, oturum: () => Promise<KontrolOturumu | null>, gorunum: () => Promise<boolean>): Promise<Response> {
+  if (req.method !== 'POST') return fail(404, 'Böyle bir uç yok', 'not_found');
+  const govde = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const dil = govde?.dil;
+  if (!govde || typeof govde !== 'object' || Object.keys(govde).join() !== 'dil' || !(dil === null || gecerliDil(dil))) return fail(400, 'Dil anlaşılamadı', 'bad_body');
+  if (demo) return json(uyeMe(dil ? { dil } : null));
+  const ben = await oturum();
+  if (!ben && !(await gorunum())) return fail(401, 'Oturum kapalı. Yeniden girin', 'unauthorized');
+  if (!ben?.eposta) return fail(403, 'Hesap dili üye girişiyle seçilir', 'uye_gerekli');
+  const { dil: _eski, ...kayit } = (await member(ben.eposta, true)) ?? ({} as Member);
+  const yeni: Member = { ...kayit, ...(dil ? { dil: dil as Dil } : {}) };
+  if (!kayit.h || (await redis('SET', memberKey(ben.eposta), JSON.stringify(yeni), 'XX')) !== 'OK') return fail(401, 'Oturum kapalı. Yeniden girin', 'unauthorized');
+  memberCache.delete(ben.eposta);
+  return json(uyeMe(yeni));
+}
 
 async function handle(req: Request): Promise<Response> {
   const url = originalUrl(req.url);
@@ -2780,6 +2804,12 @@ async function handle(req: Request): Promise<Response> {
       uyeDegisti: (email) => memberCache.delete(email),
     }).catch(() => fail(503, 'Redis’e ulaşılamadı', 'redis'));
   }
+  // Üyenin kendi ekran dili (Hesabım): salt okunur kapısından önce; örnek görünümde yazmadan döner
+  if (path === 'uzaktan/dil') {
+    const demo = !memberRequest && demoAllowed() && tokenValid(demoKey(), auth) && !(await realData(versions));
+    if (!demo && secret().length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+    return uyeDili(req, demo, session, viewerSession).catch(() => fail(503, 'Redis’e ulaşılamadı', 'redis'));
+  }
   // Gerçek oturumun jetonu (kafe anahtarıyla imzalı) demoya düşmez: kafe bağlıyken verilmiştir, kapı Redis'e sormaz
   const realToken = secret().length >= 32 && jetonTutar(auth);
   if (path !== 'uzaktan/push' && !memberRequest && !realToken && demoAllowed() && !(await realData(versions))) {
@@ -2848,23 +2878,23 @@ async function handle(req: Request): Promise<Response> {
         const invite = normalizeInvite(inviteCode());
         if (invite.length < 8) return fail(503, 'Üyelik davet kodu tanımlı değil (ASILPOS_UYE_DAVET)', 'not_configured');
         // E-posta ve kod birlikte denetlenir: yanıt hangisinin yanlış olduğunu söylemez
-        if (!sameText(given, davetOzeti(invite))) return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed');
+        if (!sameText(given, davetOzeti(invite))) return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed', 'davet');
       } else {
         // Panelden eklenen: kişisel kod (7 gün), sabit zamanlı; davet yoksa sahte özetle aynı karşılaştırma yapılır
         if (!(sameText(given, personal?.kod ?? NO_INVITE) && personal)) {
           // Davetsiz e-posta bugünkü yanıtı alır (üyelik kurulmamışsa 503): davetin varlığı da sızmaz
           if (normalizeInvite(inviteCode()).length < 8) return fail(503, 'Üyelik davet kodu tanımlı değil (ASILPOS_UYE_DAVET)', 'not_configured');
-          return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed');
+          return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed', 'davet');
         }
         rol = personal.rol;
       }
       if (password.length < 10 || password.length > 200) return fail(400, 'Parola en az 10 karakter olmalı', 'weak_password');
-      const record: Member = { h: hashPassword(password), at: Date.now(), ...(rol ? { rol } : {}) };
-      if ((await redis('SET', memberKey(email), JSON.stringify(record), 'NX')) !== 'OK') return fail(409, 'Bu üyelik zaten açılmış; e-posta ve parolanızla girin', 'member_exists');
+      const record: Member = { h: hashPassword(password), at: Date.now(), ...(rol ? { rol } : {}), ...(rol && gecerliDil(personal?.dil) ? { dil: personal.dil } : {}) };
+      if ((await redis('SET', memberKey(email), JSON.stringify(record), 'NX')) !== 'OK') return fail(409, 'Bu üyelik zaten açılmış; e-posta ve parolanızla girin', 'member_exists', 'acilmis');
       memberCache.delete(email);
       // Kişisel davet bir kez kullanılır (deneme sayacıyla aynı komutta silinir)
       await redis('DEL', ...(rol ? [davetKey(email)] : []), key);
-      return json({ token: issueMemberToken(secret(), email, record.h), me: ME });
+      return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(record) });
     }
     // Listede olmayan e-postada da kayıt sorulur ve her yolda tam bir parola özeti hesaplanır: yanıt süresi e-postanın
     // kayıtlı olup olmadığını söylemez
@@ -2883,11 +2913,14 @@ async function handle(req: Request): Promise<Response> {
       }
     }
     await redis('DEL', key);
-    return json({ token: issueMemberToken(secret(), email, record.h), me: ME });
+    return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(record) });
   }
   if (memberMode) {
     // Sahip ya da panele eklenen üye (rolü kayıtta); kaldırılanın kaydı silinir, oturumu burada düşer
-    if (!(await session())) return fail(401, 'Oturum kapalı. E-posta ve parolanızla yeniden girin', 'unauthorized');
+    const uye = await session();
+    if (!uye) return fail(401, 'Oturum kapalı. E-posta ve parolanızla yeniden girin', 'unauthorized');
+    // Sayfa açılışında bir kez: kayıt yeniden okunur, başka örnekte az önce seçilen dil bir dakika beklemesin
+    if (path === 'auth/me' && req.method === 'GET' && uye.eposta) return json(uyeMe(await member(uye.eposta, true)));
     if (req.method !== 'GET') return fail(403, 'Uzaktan görünüm salt okunur: işlemler kafedeki kasadan yapılır', 'remote_readonly');
     return viewer(req, path, url, versions);
   }

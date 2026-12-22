@@ -3,8 +3,9 @@ import { useMemo } from 'react';
 import { type DavetRolu, type DavetYaniti, type IkiAdimBaslatYaniti, type IkiAdimDurumu, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type KontrolVergisi, type UzaktanUye } from '@shared/kontrol';
 import { type FiyatIstegi, type FiyatYaniti, type IptalIstegi, type IptalYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
 import { ASISTAN_AYAR_YOLU, ASISTAN_GECMIS_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGecmisYaniti } from '@shared/asistan';
+import type { Dil } from '@shared/dil';
 import type { BootstrapDTO } from '@shared/types';
-import { get, post } from './api';
+import { ApiError, get, post } from './api';
 import { REMOTE, REMOTE_STALE_MS, remoteSetupQuery, type UzaktanErisim } from './remote';
 
 /**
@@ -155,7 +156,7 @@ export async function komutGonder(istek: KomutIstegi, dukkan?: string, vergi?: K
 export const komutIptal = (id: string, hedef?: string) => post<KomutYaniti>(KONTROL_UCLARI.iptal, { id, ...(hedef ? { hedef } : {}) });
 
 /** Kişiyi panele ekler (yeniden davet eskisinin yerine geçer); davet kodu yalnız bu yanıtta bir kez görünür */
-export const uyeDavetEt = (eposta: string, rol: DavetRolu) => post<DavetYaniti>(KONTROL_UCLARI.uye, { eposta, rol });
+export const uyeDavetEt = (eposta: string, rol: DavetRolu, dil?: Dil | null) => post<DavetYaniti>(KONTROL_UCLARI.uye, { eposta, rol, ...(dil ? { dil } : {}) });
 export const uyeRolDegistir = (eposta: string, rol: DavetRolu) => post<{ ok: true }>(KONTROL_UCLARI.uyeRol, { eposta, rol });
 /** Oturumu en geç bir dakikada kapanır */
 export const uyeKaldir = (eposta: string) => post<{ ok: true }>(KONTROL_UCLARI.uyeSil, { eposta });
@@ -196,12 +197,12 @@ export function sifrelemeVar(): boolean {
  * döner. Şifreyi yalnız kasa çözer. Hata iletisi PIN'i içermez
  */
 export async function pinSifrele(pin: string, anahtar: string, subtle: Subtle | null = globalThis.crypto?.subtle ?? null): Promise<string> {
-  if (!subtle) throw new Error(SIFRELEME_YOK);
+  if (!subtle) throw new ApiError(0, SIFRELEME_YOK, 'pin_sifreleme', {});
   const key = await (async () => {
     try {
       return await subtle.importKey('spki', base64Bytes(anahtar), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
     } catch {
-      throw new Error('Kasanın PIN anahtarı okunamadı: kasa bir sonraki bağlantısında yeniler, birkaç dakika sonra yeniden deneyin');
+      throw new ApiError(0, 'Kasanın PIN anahtarı okunamadı: kasa bir sonraki bağlantısında yeniler, birkaç dakika sonra yeniden deneyin', 'pin_anahtari', {});
     }
   })();
   const sifreli = await subtle.encrypt({ name: 'RSA-OAEP' }, key, new TextEncoder().encode(pin));

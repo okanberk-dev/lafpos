@@ -1,4 +1,4 @@
-import { createContext, createElement, Fragment, isValidElement, type ReactNode, useContext, useSyncExternalStore } from 'react';
+import { createContext, createElement, Fragment, isValidElement, type ReactNode, useCallback, useContext, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { cevir, type Degerler, type Dil, type DilAnahtari, dilEtiketi, etkinDiliKur, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import type { SubeProfili } from '@shared/profil';
@@ -25,6 +25,12 @@ export const SUBE_DILI_PREF = import.meta.env.MODE === 'demo' ? 'demo.subeDili' 
  * kullanan kişinin seçimi sonraki kişinin oturumuna ve hesabına geçmez; kilitlenen ekran yine o dilde bekler
  */
 export const GIRIS_DILI_PREF = 'girisDili';
+
+/**
+ * AsilPOS Uzaktan'ın giriş sayfasındaki TR | EN'in anahtarı (`asilpos.pref.uzaktanDil`): kasanınkinden ayrı (aynı adreste
+ * demo da açılabilir). Kişisi olan (üye) oturumda okunmaz; ortak parolada kişi yoktur, oturumda da bu geçer
+ */
+export const UZAKTAN_DIL_PREF = 'uzaktanDil';
 
 const kayitliDil = (anahtar: string): Dil | null => {
   const v = readLocalPref<unknown>(anahtar, null);
@@ -70,38 +76,71 @@ export function dilOku(): Dil {
   return seciliDil() ?? bellektekiSecim ?? varsayilanDil();
 }
 
-/** Oturum yokken ekranın dili: giriş ekranında seçilen, yoksa cihazınki */
-const oturumsuzDil = (): Dil => (REMOTE ? null : (akistaSecilen ?? kayitliDil(GIRIS_DILI_PREF))) ?? dilOku();
+/** Oturum yokken kasanın dili: giriş ekranında seçilen, yoksa cihazınki */
+const oturumsuzDil = (): Dil => akistaSecilen ?? kayitliDil(GIRIS_DILI_PREF) ?? dilOku();
 
 function ekranaUygula(dil: Dil) {
   dilUygula(dil);
   useDil.setState({ dil });
 }
 
+/** AsilPOS Uzaktan: üyenin hesabındaki dil ve seçili mağaza şubesinin dili; ikisi de yalnız bellekte */
+let hesapDili: Dil | null = null;
+let magazaDili: Dil | null = null;
+
+/** Oturum bir üyenin mi (belirtecinde e-postası var, api/uzaktan.ts `issueMemberToken`); ortak parolada kişi yok */
+const uyeOturumu = (): boolean => !!getToken()?.includes('~');
+
+/**
+ * AsilPOS Uzaktan'ın dili: üyenin hesabındaki, yoksa seçili mağaza şubesininki, yoksa Türkçe. Kişisi olmayan ekranda
+ * (giriş sayfası, ortak parola) hesabın yerine bu cihazın giriş dili. Hesap ekranları (`HesapDilinde`) şubeye bakmaz
+ */
+function uzaktanUygula() {
+  const kendi = hesapDili ?? (uyeOturumu() ? null : (akistaSecilen ?? kayitliDil(UZAKTAN_DIL_PREF)));
+  const dil = kendi ?? magazaDili ?? VARSAYILAN_DIL;
+  const hesap = kendi ?? VARSAYILAN_DIL;
+  const simdi = useDil.getState();
+  if (simdi.dil !== dil) dilUygula(dil);
+  if (simdi.dil !== dil || simdi.hesap !== hesap) useDil.setState({ dil, hesap });
+}
+
 /**
  * Kişi girdi (giriş, sayfa açılışındaki /auth/me ya da kişinin dili değişti): kendi dili (`me.dil`) üstündür; seçmemiş
  * kişide cihazın, yoksa şubenin dili. Giriş ekranında seçilen dil oturuma geçmez. Yerel depoya yazılmaz: ortak tablette
- * sonraki kişi kendi dilini görür. AsilPOS Uzaktan'da bir şey yapmaz (`uzaktanDiliniKur`)
+ * sonraki kişi kendi dilini görür. AsilPOS Uzaktan'da kişi üyenin hesabıdır; seçmemişse dili `uzaktanDiliniKur` kurar
  */
 export function kisiDiliniKur(dil: Dil | null | undefined): void {
-  if (REMOTE) return;
   oturumVar = true;
   kisiVar = gecerliDil(dil);
+  if (REMOTE) {
+    hesapDili = gecerliDil(dil) ? dil : null;
+    uzaktanUygula();
+    return;
+  }
   ekranaUygula(gecerliDil(dil) ? dil : dilOku());
 }
 
 /** Oturum kapandı (çıkış, kilit, sunucunun 401'i): kişinin dili bırakılır, giriş ekranı cihazın giriş dilinde */
 export function kisiDiliniBirak(): void {
-  if (REMOTE) return;
+  // Oturum hiç açılmadıysa (Uzaktan'ın girişinde yanlış parolanın 401'i) bu girişteki seçim durur: girince sorulur
+  if (oturumVar) akistaSecilen = null;
   oturumVar = false;
   kisiVar = false;
-  akistaSecilen = null;
-  ekranaUygula(oturumsuzDil());
+  if (REMOTE) {
+    hesapDili = null;
+    magazaDili = null;
+    uzaktanUygula();
+  } else ekranaUygula(oturumsuzDil());
 }
 
 /** Giriş ekranındaki TR | EN: bu cihazın giriş ekranını çevirir, cihazın ve kişinin dilini değiştirmez */
 export function girisDiliniSec(dil: Dil): void {
   akistaSecilen = dil;
+  if (REMOTE) {
+    writeLocalPref(UZAKTAN_DIL_PREF, dil);
+    uzaktanUygula();
+    return;
+  }
   writeLocalPref(GIRIS_DILI_PREF, dil);
   ekranaUygula(dil);
 }
@@ -141,7 +180,8 @@ let oturumSirasi = 0;
 export const uzaktanOturumSirasi = (): number => oturumSirasi;
 
 /**
- * AsilPOS Uzaktan'ın ekran dili (S-08; KS-U1): seçili tek mağaza şubesinin profil dili (`ekranProfili`; tek şubeli
+ * AsilPOS Uzaktan'ın ekran dili (S-08; KS-U1). Üyenin hesabında dil seçiliyse hep o; seçili değilse seçili tek mağaza
+ * şubesinin profil dili (`ekranProfili`; tek şubeli
  * hesapta kasanınki). "Tümü", kafe şubesi, profilsiz şube (Tuzla, Marina) ve profil gelmeyen durum Türkçe. Açılış verisi
  * her gelişinde para biçimiyle aynı noktada kurulur (src/lib/boot.ts `acilisiTamamla`) ve aynı yarış korumasıyla: `sube`
  * isteğin gittiği şube; seçim bu arada değiştiyse geç dönen yanıt yeni şubenin dilini ezmez. Şube değişince
@@ -153,9 +193,8 @@ export const uzaktanOturumSirasi = (): number => oturumSirasi;
 export function uzaktanDiliniKur(profil: SubeProfili | null | undefined, sube: string | null = storedShop(), oturum = oturumSirasi): void {
   if (!REMOTE || sube !== storedShop() || oturum !== oturumSirasi) return;
   const p = ekranProfili(profil, sube);
-  const dil = p && p.isTuru === 'perakende' && gecerliDil(p.dil) ? p.dil : VARSAYILAN_DIL;
-  if (useDil.getState().dil === dil) return;
-  ekranaUygula(dil);
+  magazaDili = p && p.isTuru === 'perakende' && gecerliDil(p.dil) ? p.dil : null;
+  uzaktanUygula();
 }
 
 // Uzaktan'da oturum kapanınca giriş ekranı Türkçe (önceki şubenin dili kalmaz); sıra artar, kapanmadan önce giden
@@ -177,8 +216,10 @@ export function dilUygula(dil: Dil) {
   if (document) document.documentElement.lang = dilEtiketi(dil);
 }
 
-export const useDil = create<{ dil: Dil; setDil: (d: Dil) => void }>((set) => ({
+export const useDil = create<{ dil: Dil; hesap: Dil; setDil: (d: Dil) => void }>((set) => ({
   dil: VARSAYILAN_DIL,
+  // AsilPOS Uzaktan'ın hesap ekranlarının dili (`HesapDilinde`); kasada kullanılmaz
+  hesap: VARSAYILAN_DIL,
   // Bu cihazın dili (Araçlar'da ayar yetkisiyle; tarayıcı demosunda herkes): kendi dili olan kişinin ekranını değiştirmez
   setDil: (dil) => {
     bellektekiSecim = dil;
@@ -198,7 +239,11 @@ export function initDil() {
   akistaSecilen = null;
   kisiVar = false;
   oturumVar = false;
-  ekranaUygula(getToken() ? dilOku() : oturumsuzDil());
+  if (REMOTE) {
+    hesapDili = null;
+    magazaDili = null;
+    uzaktanUygula();
+  } else ekranaUygula(getToken() ? dilOku() : oturumsuzDil());
 }
 
 export type Ceviri = (anahtar: DilAnahtari, degerler?: Degerler) => string;
@@ -213,12 +258,31 @@ const SabitDilBaglami = createContext<Dil | null>(null);
 
 /**
  * Alt ağaç ekranın dilinden bağımsız bu dilde çizilir (S-08, 2. dilim): AsilPOS Uzaktan'da şubeye ait olmayan hesap
- * ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Asistan, sürüm seçimi) mağaza şubesi İngilizceyken de Türkçe.
+ * ekranları (`HesapDilinde`) ve henüz çevrilmemiş Asistan.
  * `useT`, `useDilDegeri` ve onları kullanan ortak bileşenler (alanın "Zorunlu"su, hata durumunun "Yeniden dene"si ve
  * iletisi) bunu okur; ortak `t()` ve `etkinDil()` okumaz (pencereler `dil` seçeneğiyle, hata iletisi `errorMessage(e, dil)`)
  */
 export function SabitDil({ dil, children }: { dil: Dil; children?: ReactNode }) {
   return createElement(SabitDilBaglami.Provider, { value: dil }, children);
+}
+
+const anlikHesap = () => useDil.getState().hesap;
+
+/**
+ * AsilPOS Uzaktan'ın hesap ekranlarının dili: hesabın dili, seçilmediyse Türkçe (seçili mağaza şubesi İngilizceyken de).
+ * Ortak parolada giriş sayfasında seçilen
+ */
+export const useHesapDili = (): Dil => useSyncExternalStore(useDil.subscribe, anlikHesap, anlikHesap);
+
+/** Hesap ekranının çevirisi, `HesapDilinde`'nin dışında kurulan metinler için (sekme adı, neden, duyuru) */
+export function useHesapT(): Ceviri {
+  const dil = useHesapDili();
+  return useCallback((anahtar, degerler) => cevir(dil, anahtar, degerler), [dil]);
+}
+
+/** Hesap ekranı (Ekip, Roller, Erişim, Geçmiş, Hesabım, sürüm seçimi): seçili şubenin değil hesabın dilinde */
+export function HesapDilinde({ children }: { children?: ReactNode }) {
+  return createElement(SabitDil, { dil: useHesapDili() }, children);
 }
 
 /**
