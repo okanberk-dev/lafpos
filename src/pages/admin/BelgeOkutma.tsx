@@ -1,18 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScanBarcode } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { STOK_OLAY_ADET_EN_COK, STOK_OLAY_KOD_EN_COK, type StokAcikBelgeDTO, type StokBelgeOkutmalariDTO, type StokOkutmaDTO } from '@shared/stok-belgesi';
+import { STOK_OLAY_ADET_EN_COK, STOK_OLAY_KOD_EN_COK, type StokAcikBelgeDTO, type StokOkutmaDTO } from '@shared/stok-belgesi';
 import { fmtDateTime } from '@shared/time';
 import { Badge, EmptyState, QuickLook } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
-import { errorMessage, get, post } from '@/lib/api';
+import { errorMessage } from '@/lib/api';
+import { ADET_AYARI, adetYazimi, geriAlIstegi, okutIstegi, okutmaSorgusu } from '@/lib/belgeOkutma';
 import { type Ceviri, useT } from '@/lib/dil';
+import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { toast } from '@/lib/toast';
 
-/** Panelin bildirimiyle ve giden kutusunun her gönderimiyle (`sync` konusu) yenilenir */
-const anahtar = (belge: number | null) => ['sync', 'stok-okutma', belge] as const;
+const hataSoyle = (e: unknown) => toast.err(errorMessage(e));
 
 /** Belgenin ekrandaki adı: türü, numarası ve (iç depodaysa) yeri: "Sayım #8 · Arka depo" */
 export const belgeAdi = (t: Ceviri, b: StokAcikBelgeDTO) => [`${t(`stok.tur.${b.tur}`)} #${b.belge}`, b.yer].filter(Boolean).join(' · ');
@@ -30,7 +31,7 @@ function yaziAlaninda(el: EventTarget | null): boolean {
  * Yönetim › Stok › açık sayım, mal kabul ya da stok çıkışına kasadan okutma (KP-55; server/sync/stok-belgesi.ts
  * `belgeyeOkut`). Klavye gibi çalışan okuyucu kod alanına yazar ve Enter basar; okutma panelin AYNI belgesine olay olarak
  * gider (telefondan okutulanlarla toplanır). İnternet yokken kasada bekler, gelince bir kez gider. Odak başka yerdeyken
- * okutulan ilk karakter kod alanına yönlenir. Liste bu kasanın okuttuklarıdır (telefonunkiler panelde); yanlış okutma "Geri
+ * okutulan ilk karakter kod alanına yönlenir; adet kutusundayken okutulan kod kutuya düşmez, yazılı adetle okutulur. Liste bu kasanın okuttuklarıdır (telefonunkiler panelde); yanlış okutma "Geri
  * al" ile eksi olayla düzelir. Kör sayım: beklenen adet ve stok yazılmaz. Belge açıldığı andaki başlığıyla gelir (yeri
  * panelde seçildi, burada değişmez): panelde kapanıp listeden çıksa da pencere adını korur
  */
@@ -39,14 +40,25 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
   const qc = useQueryClient();
   const [kod, setKod] = useState('');
   const [adet, setAdet] = useState('1');
+  const [adetOdakta, setAdetOdakta] = useState(false);
+  /** Adet kutusuna adetten uzun rakam yazıldı: içindeki, barkodun rakamları olabilir */
+  const adetTasti = useRef(false);
   const alan = useRef<HTMLInputElement>(null);
   const belge = acikBelge?.belge ?? null;
   const acik = belge != null;
 
+  const adetiYaz = (metin: string) => {
+    const y = adetYazimi(metin);
+    adetTasti.current = y.tasti;
+    setAdet(y.adet);
+  };
+
   useEffect(() => {
+    // Pencere adet kutusundayken kapanırsa odağın gittiği bildirilmez
+    setAdetOdakta(false);
     if (!acik) return;
     setKod('');
-    setAdet('1');
+    adetiYaz('1');
   }, [acik, belge]);
 
   // Okuyucu: odak yazı alanında değilken basılan karakter kod alanına gider
@@ -60,32 +72,26 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
     return () => window.removeEventListener('keydown', onKey, true);
   }, [acik]);
 
-  const q = useQuery({ queryKey: anahtar(belge), queryFn: () => get<StokBelgeOkutmalariDTO>(`/stock/belge/${belge}`), enabled: acik });
-  const yenile = () => void qc.invalidateQueries({ queryKey: anahtar(belge) });
-  const okut = useMutation({
-    mutationFn: (g: { kod: string; adet: number }) => post<StokOkutmaDTO>(`/stock/belge/${belge}/okut`, g),
-    onSuccess: yenile,
-    onError: (e) => toast.err(errorMessage(e)),
-  });
-  const geriAl = useMutation({
-    mutationFn: (olay: string) => post<StokOkutmaDTO>(`/stock/belge/${belge}/geri-al`, { olay }),
-    onSuccess: yenile,
-    onError: (e) => toast.err(errorMessage(e)),
-  });
-
-  const gonder = () => {
-    const k = kod.trim();
-    if (!k) return;
-    const n = Math.min(STOK_OLAY_ADET_EN_COK, Math.max(1, Number.parseInt(adet, 10) || 1));
-    okut.mutate({ kod: k, adet: n });
-    setKod('');
-    setAdet('1');
-    alan.current?.focus();
-  };
+  const q = useQuery(okutmaSorgusu(belge));
+  const okut = useMutation(okutIstegi(qc, hataSoyle));
+  const geriAl = useMutation(geriAlIstegi(qc, hataSoyle));
 
   const d = q.data;
   // Belge panelde kapandı ya da kasa deneme modunda (okutma panelin gerçek belgesine yazılırdı): okutma ve geri alma kapalı
   const kapali = !!d && (!d.acik || d.egitim);
+
+  const gonder = (okunan: string) => {
+    const k = okunan.trim();
+    if (!k || belge == null || kapali) return;
+    const n = Math.min(STOK_OLAY_ADET_EN_COK, Math.max(1, Number.parseInt(adet, 10) || 1));
+    okut.mutate({ belge, kod: k, adet: n });
+    setKod('');
+    adetiYaz('1');
+    alan.current?.focus();
+  };
+  // Önce adet yazılıp sonra okutulur: odak adet kutusundayken barkodun rakamları adede eklenmesin (12 yerine 1260)
+  useOkuyucu(acik && adetOdakta && !kapali, (o) => gonder(o.kod), ADET_AYARI);
+
   const ozet = d ? [acikBelge?.kapsam && t(`stok.kapsam.${acikBelge.kapsam}`), t('stok.okutma.toplam', { sayi: d.toplam }), d.bekleyen > 0 && t('stok.okutma.bekleyen', { sayi: d.bekleyen }), d.yazilmadi > 0 && t('stok.okutma.yazilmadiSayi', { sayi: d.yazilmadi })].filter(Boolean).join(' · ') : undefined;
 
   if (!acikBelge) return null;
@@ -99,7 +105,7 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            gonder();
+            gonder(kod);
           }}
         >
           <Field label={t('stok.okutma.kod')} className="min-w-0 flex-1 basis-48">
@@ -115,7 +121,25 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
             />
           </Field>
           <Field label={t('stok.okutma.adet')} className="w-24">
-            <Input value={adet} onChange={(e) => setAdet(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} inputMode="numeric" pattern="[0-9]*" disabled={kapali} />
+            <Input
+              value={adet}
+              onChange={(e) => adetiYaz(e.target.value)}
+              onFocus={() => setAdetOdakta(true)}
+              onBlur={() => {
+                setAdetOdakta(false);
+                // Yavaş okuyucunun barkodu kutuya düştü: kalan rakamlar adet değildir
+                if (adetTasti.current) adetiYaz('1');
+              }}
+              // Kod boşken (ya da adet taşmışken) Enter göndermez: odak kod alanına geçer, sıradaki okutma oraya düşer
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || (kod.trim() && !adetTasti.current)) return;
+                e.preventDefault();
+                alan.current?.focus();
+              }}
+              inputMode="numeric"
+              pattern="[0-9]*"
+              disabled={kapali}
+            />
           </Field>
           <Button type="submit" variant="primary" icon={<ScanBarcode aria-hidden="true" />} disabled={kapali || !kod.trim()}>
             {t('stok.okutma.ekle')}
@@ -134,7 +158,7 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
             <h3 className="text-sm font-semibold text-[var(--admin-text)]">{t('stok.okutma.okutmalar')}</h3>
             <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
               {d!.okutmalar.map((o) => (
-                <OkutmaSatiri key={o.id} o={o} kapali={kapali} geriAliniyor={geriAl.isPending && geriAl.variables === o.id} onGeriAl={() => geriAl.mutate(o.id)} />
+                <OkutmaSatiri key={o.id} o={o} kapali={kapali} geriAliniyor={geriAl.isPending && geriAl.variables.olay === o.id} onGeriAl={() => belge != null && geriAl.mutate({ belge, olay: o.id })} />
               ))}
             </ul>
           </section>

@@ -10,6 +10,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   "Açık belgeler" altında türü, sayımın kapsamı ve iç depodaysa yeriyle görünür; "Okut" ile okutulanlar panelin aynı
   belgesine gider ve telefondan okutulanlarla toplanır. Sayarken beklenen adet ve stok görünmez. Belge panelde açılır ve
   tamamlanır. İnternet yokken okutulanlar kasada bekler, gelince bir kez gider.
+- Okutma penceresinde önce adedi yazıp imleç adet kutusundayken de okutabilirsiniz: barkodun rakamları adede karışmaz.
+  Kasa bilgisayarının ağı düştüğünde de okutulanlar hemen kasaya yazılır.
 
 ## 0.89.0 (22 Aralık 2026)
 

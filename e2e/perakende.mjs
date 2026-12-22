@@ -5046,7 +5046,8 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
  * Kasada okuyucuyla mal kabul (KP-55a): panelde açık mal kabul #7 Yönetim › Stok'ta görünür; okuyucu gibi hızlı yazılan kod
  * (odak pencerenin başlığındayken de) Enter'la okutulur, adetli okutma da; olaylar 2 sn içinde toplu gider, panel her olayı
  * kimliğiyle bir kez alır (uuid, kişi, kasanın saati); satırlar "Panelde" olur. "Geri al" eksi adetli olayı asılın kimliğiyle
- * gönderir. Pencere taranır
+ * gönderir. Tarayıcı çevrimdışıyken (bilgisayarın ağı düştü, kasanın sunucusu yerinde) okutma beklemeden bir kez gider. Odak
+ * adet kutusundayken okutulan barkod adede eklenmez: yazılı adetle okutulur, yavaş okuyucununki okutma olmaz. Pencere taranır
  */
 async function malKabulAkisi(browser, server, a, fake, failures, denetle) {
   const viewport = 'bilgisayar';
@@ -5116,6 +5117,42 @@ async function malKabulAkisi(browser, server, a, fake, failures, denetle) {
     // Her olay panele bir kez gitti (yeniden gönderim yok)
     const gonderilen = fake.olayGovdeleri.flatMap((b) => b.olaylar).filter((o) => yeni().some((x) => x.id === o.id));
     if (gonderilen.length !== 3) failures.push(`${where}: üç olay ${gonderilen.length} kez gönderildi`);
+
+    adim = 'tarayıcı çevrimdışı';
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await d.getByRole('heading', { name: 'Mal kabul #7' }).click();
+    await okut(page, '6001234500012');
+    await until(async () => yeni().length >= 4, 8000, 'çevrimdışı okutma panele gitmedi').catch((e) => failures.push(`${where} · ${adim}: ${e.message}`));
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+    adim = 'adet kutusunda okutma';
+    await until(async () => yeni().length >= 4, 15_000, 'çevrimdışı okutma ağ dönünce de gitmedi');
+    const adetKutusu = d.getByRole('textbox', { name: 'Adet' });
+    const kodAlani = d.getByRole('textbox', { name: 'Barkod ya da stok kodu' });
+    await adetKutusu.click();
+    await adetKutusu.selectText();
+    await page.keyboard.type('12', { delay: 120 });
+    await page.waitForTimeout(150);
+    await okut(page, '6001234500012');
+    await until(async () => yeni().length >= 5, 8000, `okutma gitmedi (adet kutusu: ${await adetKutusu.inputValue()})`).catch((e) => failures.push(`${where} · ${adim}: ${e.message}`));
+    const o5 = yeni()[4];
+    if (o5 && (o5.adet !== 12 || o5.barkod !== '6001234500012')) failures.push(`${where} · ${adim}: ${JSON.stringify(o5)} (12 adet beklenirdi)`);
+    // Yavaş okuyucu (tuşları 90 ms arayla): rakamları kutuya düşer, adet 1'e döner, odak kod alanına geçer, okutma yok
+    await adetKutusu.click();
+    await page.keyboard.type('6001234500012', { delay: 90 });
+    await page.keyboard.press('Enter');
+    const kutular = [await adetKutusu.inputValue(), await kodAlani.inputValue(), await kodAlani.evaluate((el) => el === document.activeElement)];
+    if (JSON.stringify(kutular) !== '["1","",true]') failures.push(`${where} · ${adim}: yavaş okuyucudan sonra adet, kod ve odak ${JSON.stringify(kutular)}`);
+    // Elle yazılan adet Enter'la kod alanına geçince kalır
+    await adetKutusu.click();
+    await adetKutusu.selectText();
+    await page.keyboard.type('7', { delay: 120 });
+    await page.keyboard.press('Enter');
+    await okut(page, 'PIL-WHT-5070');
+    await until(async () => yeni().length >= 6, 8000, 'adetten sonra okutma gitmedi').catch((e) => failures.push(`${where} · ${adim}: ${e.message}`));
+    const o6 = yeni()[5];
+    if (o6 && (o6.adet !== 7 || o6.barkod !== 'PIL-WHT-5070')) failures.push(`${where} · ${adim}: ${JSON.stringify(o6)} (7 adet beklenirdi)`);
+    if (yeni().length > 6) failures.push(`${where} · ${adim}: ${yeni().length} olay gitti (6 beklenirdi)`);
     for (const h of fake.olayHatalari) failures.push(`${where}: gövde panelin şemasına uymuyor: ${h}`);
     for (const p of problems) failures.push(`${where}: ${p}`);
   } catch (e) {

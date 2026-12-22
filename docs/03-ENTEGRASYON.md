@@ -4065,7 +4065,9 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   (`response` `{ eksik, gonderim }`; hangi olay olduğu kasada bilinmez), denetim kaydı `stok.okutma_eksik`, yeniden
   gönderilmez. Düşürülen ve reddedilen okutma kayıtları gönderilmişler gibi 90 günden sonra silinir. "Geri al" (`POST …/geri-al`, `{ olay }`) bu kasanın okuttuğu, geri alınmamış ve yazılmamış olmayan olayın
   eksi adedini `geriAlinan` ile gönderir. Pencere (`GET /api/stock/belge/:belge`) bu kasanın okuttuklarını, net adedi,
-  bekleyen ve yazılmayan sayısını gösterir; telefonun okuttukları panelde. Yönetim › Stok'un "panele gidecek" sayısına
+  bekleyen ve yazılmayan sayısını gösterir; telefonun okuttukları panelde. İstekleri tarayıcının çevrimdışı
+  durumunu beklemez (kasanın kendi sunucusuna gider) ve belge numarasını taşır; odak adet kutusundayken okutulan kod adede
+  eklenmez, yazılı adetle okutulur. Yönetim › Stok'un "panele gidecek" sayısına
   okutmalar girmez. Uçlar mağaza kapısının ve `stok.yonet`'in arkasında (kasada ayrı sayım yetkisi yok); kafe kasasında 403, istek yok.
 - **Stok özeti (KP-24, kasa 0.73.0; göç ve profil seviyesi yok):** gün kapanınca (zamanlayıcının `day.closed` olayı;
   kapanan iş gününün tarihi `gun`), belge uygulamasından sonra (uygulama olan turun sonunda bir; yarıda kalan turda da) ve
