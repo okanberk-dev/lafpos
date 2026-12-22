@@ -5,6 +5,7 @@
  * menüde ve açılıyor; kafeden veri gelmemişken de (kabuksuz) açılıyor.
  * Üyelik (ASILPOS_UYE_EPOSTA, bellekte sahte Redis): ilk girişte parola belirlenir, yanlış parola girmez, doğrusu girer;
  * kafe bağlanmadan da İndir'e ulaşılır. İki şube (REMOTE_SHOP_ROUTES): şube şeridi, Tümü (biri çevrimdışı), tek şube.
+ * Hesabın dili (hesapDiliFlow): giriş sayfasındaki seçim, hesaba yazma sorusu, dili seçili üyenin ekranları.
  * Kimlik (identityOutputs, identityCheck): Uzaktan derlemesinin açılış ekranı, simgesi ve manifest'i AsilPOS; kasa
  * derlemesinin (dist/web) ve tarayıcı demosunun çıktısı kasanın kimliğinde.
  */
@@ -1063,7 +1064,12 @@ function fakeRedis() {
       const son = redisStore.get(adimKey);
       if (son != null && Number(son) >= Number(adim)) result = 0;
       else (redisStore.set(adimKey, String(adim)), (result = 1));
-    }
+    } else if (cmd === 'EVAL' && String(key).startsWith('-- asilpos:kayit-degistir')) {
+      // Üye kaydı okunduğu gibi duruyorsa değişir (api/_kontrol.ts KAYIT_BETIGI)
+      const [, kayitKey, eski, yeni] = rest;
+      if (redisStore.get(kayitKey) !== eski) result = 0;
+      else (redisStore.set(kayitKey, yeni), (result = 1));
+    } else if (cmd === 'EVAL') throw new Error(`sahte Redis bu betiği bilmiyor: ${String(key).split('\n')[0]}`);
     return new Response(JSON.stringify({ result }), { status: 200 });
   };
   return () => (globalThis.fetch = realFetch);
@@ -1315,6 +1321,136 @@ async function memberFlow(browser, base, viewport, failures) {
   return pages;
 }
 
+/**
+ * Hesabın dili (docs/10-DIL.md "AsilPOS Uzaktan"; tests/uzaktan-hesap-dili.test.ts). Üye giriş sayfasında EN seçip üyeliğini
+ * oluşturur, teklifi kabul eder: ekran İngilizceye geçer, seçim üyenin kaydına yazılır ve başka cihazda da geçer (o cihazın
+ * giriş sayfası Türkçe). Ardından örnek günde dili İngilizce olan üye: "Tümü"de ve Türkçe şubede İngilizce, hesap ekranları
+ * İngilizce ve taşmasız; Hesabım'dan TR seçince hemen Türkçe, İngilizce mağazada da. Telefonda ve bilgisayarda; sayfa sayısını
+ * döner
+ */
+async function hesapDiliFlow(browser, base, viewport, failures) {
+  const where = (r) => `uzaktan · ${viewport} · hesabın dili › ${r}`;
+  const shot = (page, name) => page.screenshot({ path: join(ROOT, 'e2e/out', `uzaktan-${viewport}-hesap-dili-${name}.png`) });
+  const dilDenetle = (page, dil) =>
+    page.waitForFunction((d) => document.documentElement.lang === d, dil, { timeout: 8000 }).catch(async () => {
+      throw new Error(`sayfanın dili ${await page.evaluate(() => document.documentElement.lang)}, beklenen ${dil}`);
+    });
+  let pages = 0;
+  redisStore.clear();
+  memberMode(true);
+  const kayitDili = () => JSON.parse(redisStore.get(`lafpos:uye:${MEMBER.email}`) ?? '{}').dil;
+  for (const [ad, ilk] of [['ilk giriş', true], ['başka cihaz', false]]) {
+    const { context, page, problems } = await open(browser, viewport);
+    try {
+      await page.goto(`${base}/giris`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('heading', { name: ilk ? 'Üyeliği oluştur' : 'Üye girişi' }).waitFor({ timeout: 15_000 });
+      await dilDenetle(page, 'tr');
+      if (ilk) {
+        await page.getByRole('group', { name: 'Dil', exact: true }).getByRole('button', { name: /^EN\b/ }).click();
+        await page.getByRole('heading', { name: 'Create membership' }).waitFor({ timeout: 5000 });
+        await dilDenetle(page, 'en');
+        await check(page, viewport, problems);
+        await shot(page, 'giris-en');
+        pages++;
+        await page.locator('#davet').fill(MEMBER.invite);
+        await page.locator('#parola2').fill(MEMBER.password);
+      }
+      await page.locator('#eposta').fill(MEMBER.email);
+      await page.locator('#parola').fill(MEMBER.password);
+      await page.getByRole('button', { name: ilk ? 'Create membership' : 'Giriş' }).click();
+      await installerLink(page);
+      if (ilk) {
+        // Giriş sayfasının seçimi üyenin oturumuna geçmez; kabul edince hesabına yazılır
+        await dilDenetle(page, 'tr');
+        if (kayitDili() !== undefined) problems.push('sorulmadan üyenin kaydına yazıldı');
+        await page.getByText('Use English for your account?', { exact: true }).waitFor({ timeout: 8000 });
+        await page.getByRole('button', { name: 'Yes, save it', exact: true }).click();
+      }
+      await dilDenetle(page, 'en');
+      if (kayitDili() !== 'en') problems.push(`üyenin kaydında dil ${kayitDili()}`);
+      for (const p of problems) failures.push(`${where(ad)}: ${p}`);
+    } catch (e) {
+      failures.push(`${where(ad)}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await shot(page, `hata-${ilk ? 'ilk' : 'ikinci'}`).catch(() => null);
+    } finally {
+      await context.close();
+    }
+  }
+  memberMode(false);
+
+  // Örnek günde dili seçili üye: kişinin yanıtı dil taşır, seçim örnek bulutta yazılmadan geri döner
+  const { context, page, problems } = await open(browser, viewport);
+  const mock = withKenya(shopMocks(Date.now()), Date.now());
+  let dil = 'en';
+  await context.route('**/api/uzaktan/dukkanlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock.shops) }));
+  await context.route('**/api/uzaktan/tumu', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock.tumu) }));
+  await context.route('**/api/auth/me', async (r) => {
+    const res = await r.fetch();
+    return res.ok() ? r.fulfill({ response: res, json: { ...(await res.json()), dil } }) : r.fulfill({ response: res });
+  });
+  await context.route('**/api/bootstrap', async (r) => {
+    if (r.request().headers()['x-laf-dukkan'] !== SUBE_KES) return r.fallback();
+    const headers = { ...r.request().headers() };
+    delete headers['if-none-match'];
+    const res = await r.fetch({ headers });
+    const boot = await res.json();
+    return r.fulfill({ response: res, json: { ...boot, profil: KE_MAGAZA, settings: { ...boot.settings, serviceMode: 'self', barEnabled: false } } });
+  });
+  const adim = async (ad, is) => {
+    problems.length = 0;
+    try {
+      await is();
+      await settle(page);
+      await check(page, viewport, problems);
+      await shot(page, ad);
+    } catch (e) {
+      problems.push(String(e?.message ?? e).split('\n')[0]);
+      await shot(page, `hata-${ad}`).catch(() => null);
+    }
+    pages++;
+    for (const p of problems) failures.push(`${where(ad)}: ${p}`);
+  };
+  const ac = async (yol) => {
+    await page.goto(`${base}${yol}&uzaktan=1`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('group', { name: SUBE_GRUBU }).waitFor({ timeout: 15_000 });
+    await settle(page);
+  };
+  try {
+    await signIn(page, base);
+    for (const [ad, sube] of [['tumu', 'tumu'], ['turkce-sube', SUBE_A]])
+      await adim(ad, async () => {
+        await ac(`/patron?sube=${sube}`);
+        await dilDenetle(page, 'en');
+        const bag = await page.locator('a[href="/raporlar"]:visible').allTextContents();
+        if (bag.length && !bag.some((t) => t.includes('Reports'))) problems.push(`menü İngilizce değil: ${JSON.stringify(bag)}`);
+      });
+    for (const [sekme, metin] of [['ekip', /^Staff/], ['roller', /^Roles/], ['erisim', /^Access/], ['gecmis', /^History/], ['hesap', /^My account/]])
+      await adim(`sekme-${sekme}`, async () => {
+        await ac(`/uzaktan-yonetim?sekme=${sekme}&sube=${SUBE_A}`);
+        await page.getByRole('tab', { name: metin, selected: true }).filter({ visible: true }).first().waitFor({ timeout: 8000 });
+        await dilDenetle(page, 'en');
+        const adlar = (await page.getByRole('tab').filter({ visible: true }).allTextContents()).filter((t) => TR_HARF.test(t));
+        if (adlar.length) problems.push(`sekme adı Türkçe kaldı: ${adlar.join(', ')}`);
+      });
+    await adim('hesabim-tr', async () => {
+      dil = 'tr';
+      await page.locator('main').getByRole('group', { name: 'Language', exact: true }).getByRole('button', { name: /^TR\b/ }).click();
+      await dilDenetle(page, 'tr');
+      await page.getByRole('heading', { name: 'Ekran dili', exact: true }).waitFor({ timeout: 5000 });
+    });
+    await adim('magaza-tr', async () => {
+      await ac(`/patron?sube=${SUBE_KES}`);
+      await dilDenetle(page, 'tr');
+      if (!(await page.locator('main').innerText()).includes('KES')) problems.push('mağazanın parası şilinle değil');
+    });
+  } catch (e) {
+    failures.push(`${where('akış')}: ${String(e?.message ?? e).split('\n')[0]}`);
+  } finally {
+    await context.close();
+  }
+  return pages;
+}
+
 export async function runRemote(browser) {
   const server = await startRemote();
   mkdirSync(join(ROOT, 'e2e/out'), { recursive: true });
@@ -1442,6 +1578,7 @@ export async function runRemote(browser) {
         await context.close();
       }
       pages += await memberFlow(browser, server.base, viewport, failures);
+      if (viewport === 'telefon' || viewport === 'bilgisayar') pages += await hesapDiliFlow(browser, server.base, viewport, failures);
       pages += await shopFlow(browser, server.base, viewport, failures);
     }
   } finally {

@@ -143,7 +143,7 @@ export interface PaketAnahtarDeps {
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const fail = (status: number, error: string, code: string) => json({ error, code }, status);
+const fail = (status: number, error: string, code: string, kural?: string) => json({ error, code, ...(kural ? { kural } : {}) }, status);
 
 async function durum(deps: PaketAnahtarDeps, sube: string): Promise<PaketAnahtarYaniti> {
   const h = hashOf(await deps.redis('HGETALL', paketAnahtarKey(sube)));
@@ -183,7 +183,7 @@ async function durum(deps: PaketAnahtarDeps, sube: string): Promise<PaketAnahtar
 export async function paketAnahtarlari(req: Request, url: URL, deps: PaketAnahtarDeps): Promise<Response> {
   if (req.method !== 'GET' && req.method !== 'POST') return fail(405, 'Yalnız GET ve POST', 'method_not_allowed');
   if (deps.demo) return fail(403, 'Örnek görünümde paket servis anahtarı girilmez', 'remote_readonly');
-  if (deps.secret.length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+  if (deps.secret.length < 32) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
   const ben = await deps.oturum();
   if (!ben) {
     if (await deps.gorunum?.()) return fail(403, 'Uzaktan yönetim için üye girişi gerekir', 'remote_admin');

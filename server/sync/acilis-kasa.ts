@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { ILK_PERSONEL_ROLLERI, type IlkPersonelRolu } from '@shared/acilis';
+import { gecerliDil } from '@shared/dil';
 import { db, schema } from '../db/client';
 import { env } from '../env';
 import { hashPin } from '../lib/auth';
@@ -123,7 +124,7 @@ const ROL_ETIKETI: Record<IlkPersonelRolu, string> = { patron: 'Patron', mudur: 
 /**
  * Panelin `personel` alanı → kasanın özetleri. Her PIN kasanın özel anahtarıyla çözülür, kurallar yeniden denetlenir
  * (4-6 rakam, örnek PIN değil, tek rakamın tekrarı değil, üçü farklı; ad en çok 40 karakter) ve hemen özetlenir. Düz
- * PIN döndürülmez, yazılmaz. Alan yoksa ya da dizi değilse null
+ * PIN döndürülmez, yazılmaz. Panelde kişinin dili seçildiyse `dil` de okunur. Alan yoksa ya da dizi değilse null
  */
 export async function personeliCoz(raw: unknown): Promise<{ kisi: BekleyenKisi[]; atlanan: { rol: IlkPersonelRolu; ad: string; neden: string }[] } | null> {
   if (!Array.isArray(raw)) return null;
@@ -164,7 +165,7 @@ export async function personeliCoz(raw: unknown): Promise<{ kisi: BekleyenKisi[]
       continue;
     }
     ozetler.add(pinHash);
-    kisi.push({ rol, ad, pinHash });
+    kisi.push({ rol, ad, pinHash, ...(gecerliDil(o.dil) ? { dil: o.dil } : {}) });
   }
   return { kisi, atlanan };
 }

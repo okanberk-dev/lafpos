@@ -12,6 +12,28 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   siparişler satırda yazan renk, beden ve stok koduyla da aranır. Toplamlar, adetler ve KDV değişmez. Eski dönemin
   raporu ürünün bugünkü rengiyle yazılır; daha önce kapanmış günlerin gün sonu ekranı kapandığı gibi kalır. Kafe kasalarında ve Türkçe mağazada hiçbir şey değişmez.
 
+## 0.95.0 (22 Aralık 2026)
+
+- Mağaza kasasında hediye fişi: satıştan sonra ödeme sonucundaki "Hediye fişi yazdır", eski fişte Siparişler › Kapanan'daki
+  dökümden ya da satışın İşlemler'inden basılır. Kâğıtta mağazanın adı, tarih, fiş no, ürünler (renk ve bedeniyle) ve adet
+  yazar; fiyat, toplam, ödeme, vergi ve müşteri yazmaz. Satış fişindeki iade kodunu taşır: ürünü hediye alan bu fişle iade
+  başlatabilir. İade edilen ürünler fişte yer almaz; hepsi iade edilen satışa hediye fişi basılmaz. Fişin dili şubenin
+  dilidir. Basınca satış, stok ve gün sonu değişmez, yalnız denetim kaydına yazılır. Kafelerde hiçbir şey değişmez.
+
+## 0.94.0 (22 Aralık 2026)
+
+- Herkes kasayı kendi dilinde kullanır: Araçlar'daki TR | EN seçimi hesabınıza kaydedilir ve giriş yaptığınız her cihazda
+  geçer; ortak tablette sıradaki kişi kendi dilini görür. Yetkili kişi Yönetim › Personel'de "Ekran dili"nden de seçer.
+  Dil seçmeyen kişi ekranı bugünkü gibi görür. Kafe satışı ve kafe yönetiminde bazı metinler şimdilik Türkçe kalır.
+- Fişler, gün sonu ve müşteri ekranı kişinin dilinden etkilenmez, şubenin dilinde kalır.
+- Giriş ekranındaki TR | EN artık yalnız giriş ekranını değiştirir. Dili seçilmemiş kişi bu düğmeyi kullanıp girince bir kez
+  "Hesabınızda da bu dil kullanılsın mı?" diye sorulur. Cihazın dilini ayar yetkisi olan kişi Araçlar'dan değiştirir.
+- Asil yönetim panelinde hesabının dilini seçen personelin dili kasaya da gelir; kasada yaptığı seçim öndedir.
+- AsilPOS Uzaktan'da ekran dilinizi Uzaktan yönetim › Hesabım'dan seçersiniz; bütün cihazlarınızda geçer. Ekip, Roller,
+  Erişim, Geçmiş, Hesabım ve Sürüm ekranları da İngilizce görünebilir.
+- Açık ekranın bağlantısı kısa süre kesilince oturum kapanmaz. Yönetim › Personel'de yalnız adı, rengi ya da ekran dili
+  değişen kişi çalışmayı sürdürür; oturumu rolü, yetkisi ya da PIN'i değişince kapanır.
+
 ## 0.93.0 (22 Aralık 2026)
 
 - AsilPOS Uzaktan'da kişinin göreceği şubeler seçilir: Erişim'de kişi eklerken "Bütün şubeler" ya da "Seçili şubeler"

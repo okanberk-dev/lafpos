@@ -13,6 +13,7 @@
  */
 // Göreli yollar `.js` uzantılı: Vercel api/ işlevlerini dosya dosya Node ESM'e derler, uzantısız yol orada çözülmez
 // (Vite, tsx ve vitest `.js`'i `.ts`'e çözer; tests/kontrol-sozlesme.test.ts derleyip Node'la yükler)
+import type { Dil } from './dil/index.js';
 import { ALL_PERMISSIONS, type Permission, ROLE_LABELS, ROLES, type Role } from './permissions.js';
 import { SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode } from './service-mode.js';
 import { KONTROL_IMZA_ONEKI } from './eski-adlar.js';
@@ -652,6 +653,8 @@ export interface UzaktanUye {
   ikiAdimSifirlama?: { at: number; kim: string } | null;
   /** Üyenin göreceği dükkânlar (kurulum kimlikleri); alan yoksa bütün şubeler, boşsa hiçbiri. Sahip sınırlanmaz */
   subeler?: string[];
+  /** Bekleyen davette kişiye seçilen ekran dili; seçilmediyse alan yok */
+  dil?: Dil;
   /**
    * Yalnız sahipte: ortamdaki sahiplikten çıkınca kalacağı rol ve göreceği şubeler (`subeler` yoksa hepsi). Sahipken
    * etkisizdir; yazılmadıysa sahiplikten çıkınca panele giremez

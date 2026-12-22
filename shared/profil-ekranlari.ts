@@ -123,7 +123,7 @@ export const PROFIL_EKLERI = {
   magazaSatis: {
     isTurleri: ['perakende'],
     kapsam:
-      'okuyucuyla satış ekranı, sunucuda ürün araması, aynı ürünün satırında adet artırma (POST /api/orders/:id/items/:itemId/adet), satışı bekletme ve geri çağırma (POST /api/orders/:id/beklet ve /geri-cagir, GET /api/orders/bekleyenler), açık hesap tahsilatının aynı gün iptali (POST /api/cash/collections/:id/void; KS33)',
+      'okuyucuyla satış ekranı, sunucuda ürün araması, aynı ürünün satırında adet artırma (POST /api/orders/:id/items/:itemId/adet), satışı bekletme ve geri çağırma (POST /api/orders/:id/beklet ve /geri-cagir, GET /api/orders/bekleyenler), açık hesap tahsilatının aynı gün iptali (POST /api/cash/collections/:id/void; KS33), fiyatsız hediye fişi (POST /api/orders/:id/hediye-fisi)',
   },
   // KP-16a: mağazada da yalnız şubenin `stok` özelliği açıkken (Asil yönetim panelinin şube profili; ev ve yaşamda varsayılan açık)
   magazaStok: {

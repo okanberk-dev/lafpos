@@ -2,18 +2,20 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, ShieldCheck, ShieldOff } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import type { IkiAdimBaslatYaniti, KontrolPaneli } from '@shared/kontrol';
+import { DilSecimi } from '@/components/DilSecimi';
 import { QrCode } from '@/components/QrCode';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Badge, Card, ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
-import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { useAuth } from '@/lib/auth';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
 import { ikiAdimBaslat, ikiAdimKapat, ikiAdimOnayla, ikiAdimSorgusu } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
+import { uyeHatasi } from '@/lib/uyeHatasi';
 import { FormAlti, FormHatasi, KartNotu, NEDEN, NOT, SATIR } from './ortak';
 import { ikiAdimAnahtari, kodGirdisi } from './yardimci';
 
@@ -21,7 +23,8 @@ import { ikiAdimAnahtari, kodGirdisi } from './yardimci';
 const SIFIRLA_ENV = 'ASILPOS_UYE_IKI_ADIM_SIFIRLA';
 
 /**
- * Uzaktan yönetim › Hesabım (her üye; docs/07-UZAKTAN-ERISIM.md "İki adımlı giriş"): kişinin kendi iki adımlı girişi.
+ * Uzaktan yönetim › Hesabım (her üye; docs/07-UZAKTAN-ERISIM.md "Ekran dili" ve "İki adımlı giriş"): kişinin ekran dili ve
+ * kendi iki adımlı girişi.
  * İsteğe bağlı, varsayılan kapalı. Açmak: parola, karekod (ya da elle anahtar) ve uygulamanın ilk kodu; kapatmak: parola
  * ve güncel kod. Sır yalnız açma penceresinin belleğinde durur, pencere kapanınca unutulur
  */
@@ -29,6 +32,7 @@ export function HesapSekmesi({ panel }: { panel: KontrolPaneli }) {
   const t = useT();
   const qc = useQueryClient();
   const q = useQuery(ikiAdimSorgusu);
+  const me = useAuth((s) => s.me);
   const [pencere, setPencere] = useState<'ac' | 'kapat' | null>(null);
   const d = q.data;
   const ornek = panel.demo || !!d?.demo;
@@ -81,6 +85,14 @@ export function HesapSekmesi({ panel }: { panel: KontrolPaneli }) {
           </>
         ) : null}
       </Card>
+      {me && (
+        <Card title={t('hesap.dil.baslik')} subtitle={t('hesap.dil.alt')}>
+          <div className={cn(SATIR, 'flex flex-wrap items-center gap-x-4 gap-y-3')}>
+            <p className={cn('min-w-0 flex-[1_1_14rem]', NOT)}>{me.dil ? t('dil.hesapIpucu') : t('hesap.dil.secilmedi')}</p>
+            <DilSecimi hedef="kisi" />
+          </div>
+        </Card>
+      )}
       {pencere === 'ac' && <AcmaPenceresi onClose={() => setPencere(null)} onAcildi={bitti} />}
       {pencere === 'kapat' && <KapatmaPenceresi onClose={() => setPencere(null)} onKapandi={bitti} />}
     </>
@@ -111,6 +123,7 @@ function KodAlani({ id, value, onChange, autoFocus }: { id: string; value: strin
  */
 function AcmaPenceresi({ onClose, onAcildi }: { onClose: () => void; onAcildi: () => void }) {
   const t = useT();
+  const dil = useDilDegeri();
   const fine = useFinePointer();
   const formId = useId();
   const [parola, setParola] = useState('');
@@ -139,7 +152,7 @@ function AcmaPenceresi({ onClose, onAcildi }: { onClose: () => void; onAcildi: (
         onAcildi();
       }
     } catch (err) {
-      setHata(errorMessage(err, 'tr'));
+      setHata(uyeHatasi(err, dil));
       if (kurulum) setKod('');
     } finally {
       setBekle(false);
@@ -201,6 +214,7 @@ function AcmaPenceresi({ onClose, onAcildi }: { onClose: () => void; onAcildi: (
 /** Kapatma: parola ve telefondaki güncel kod (telefonu elinde olmayan sahip Erişim'den sıfırlatır) */
 function KapatmaPenceresi({ onClose, onKapandi }: { onClose: () => void; onKapandi: () => void }) {
   const t = useT();
+  const dil = useDilDegeri();
   const fine = useFinePointer();
   const formId = useId();
   const [parola, setParola] = useState('');
@@ -222,7 +236,7 @@ function KapatmaPenceresi({ onClose, onKapandi }: { onClose: () => void; onKapan
       toast.ok(t('ikiAdim.kapatildi'));
       onKapandi();
     } catch (err) {
-      setHata(errorMessage(err, 'tr'));
+      setHata(uyeHatasi(err, dil));
       setKod('');
     } finally {
       setBekle(false);

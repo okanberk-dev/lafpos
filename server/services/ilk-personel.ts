@@ -1,5 +1,6 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { ILK_PERSONEL_ETIKETI, ILK_PERSONEL_ROLLERI, type IlkPersonelOzetiDTO, type IlkPersonelRolu } from '@shared/acilis';
+import { type Dil, gecerliDil } from '@shared/dil';
 import { type DB, db, schema, type Tx } from '../db/client';
 import { type AuthUser } from '../lib/auth';
 import { type Effects } from '../lib/effects';
@@ -27,6 +28,8 @@ export interface BekleyenKisi {
   ad: string;
   /** Kasanın PIN özeti (server/lib/auth.ts `hashPin`); düz PIN değil */
   pinHash: string;
+  /** Panelde seçilen ekran dili; seçilmediyse alan yok (hesabın diline dokunulmaz) */
+  dil?: Dil;
 }
 
 export interface BekleyenPersonel {
@@ -127,7 +130,7 @@ export function ilkPersoneliUygula(t: Tx, user: AuthUser, newPin: string | undef
       ozet.atlanan.push({ rol: k.rol, ad: k.ad, neden: 'Bu PIN kasada başka bir hesapta; kişi atlandı, PIN’ini Yönetim › Personel’den verin' });
       continue;
     }
-    t.update(schema.users).set({ name: k.ad, pinHash: k.pinHash, active: true }).where(eq(schema.users.id, hedef.id)).run();
+    t.update(schema.users).set({ name: k.ad, pinHash: k.pinHash, active: true, ...(gecerliDil(k.dil) ? { dil: k.dil } : {}) }).where(eq(schema.users.id, hedef.id)).run();
     // PIN'i değişen hesabın açık oturumları kapanır (işlemi yapan patronunki kalır)
     if (hedef.id !== user.id) t.delete(schema.sessions).where(eq(schema.sessions.userId, hedef.id)).run();
     ozet.islenen.push({ rol: k.rol, ad: k.ad });

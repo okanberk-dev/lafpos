@@ -17,6 +17,7 @@ import { SurumBolumu } from '@/pages/kontrol/SurumBolumu';
 import { guncelSatir, islemNedeni, kasaCevrimici, siraMetni, surumBolumuGorunur } from '@/pages/kontrol/yardimci';
 import { disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { cn } from '@/lib/cn';
+import { useHesapT } from '@/lib/dil';
 import { SurumEtiketi } from '@/components/ui/SurumEtiketi';
 import { Terim } from '@/components/ui/Terim';
 import { toast } from '@/lib/toast';
@@ -173,6 +174,8 @@ function EditDialog({ row, enYeni, bagSubeleri, onClose }: { row: Row; enYeni: D
   const [lisans, setLisans] = useState<Row['lisans']['durum']>(row.lisans.durum);
   const [bitis, setBitis] = useState(row.lisans.bitis ?? '');
   const [mod, setMod] = useState<Row['mod']>(row.mod);
+  // Sürüm bölümü hesabın dilinde (SurumBolumu)
+  const hesapT = useHesapT();
   // Bu dükkânın kasası (seçili şubeden bağımsız): sürüm bölümünün verisi. Uç sahip değilse ya da kasa bağlı değilse bölüm yok
   const panelQ = useQuery({ ...dukkanPaneliSorgusu(row.id), retry: false });
   const panel = panelQ.data;
@@ -210,7 +213,7 @@ function EditDialog({ row, enYeni, bagSubeleri, onClose }: { row: Row; enYeni: D
     const r = await komutGonder({ ...istek, hedef: row.id }, row.id);
     void qc.invalidateQueries({ queryKey: kontrolAnahtari.hepsi });
     void qc.invalidateQueries({ queryKey: merkezQuery.queryKey });
-    const sira = siraMetni(istek.tur, kasaCevrimici(panel?.kasa?.sonGorulme, Date.now()));
+    const sira = siraMetni(istek.tur, kasaCevrimici(panel?.kasa?.sonGorulme, Date.now()), false, hesapT);
     (sira.ton === 'ok' ? toast.ok : toast.warn)(sira.metin);
     return r.komut;
   };

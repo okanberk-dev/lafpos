@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import type { Dil } from '@shared/dil';
 import type { Role } from '@shared/permissions';
 import type { Permission } from '@shared/permissions';
 import type { OrderTotals } from '@shared/order-calc';
@@ -48,6 +49,11 @@ export const users = sqliteTable(
      * docs/03-ENTEGRASYON.md §4.8
      */
     staffRef: text('staff_ref'),
+    /**
+     * Kişinin ekran dili; boşsa ekran cihazın ya da şubenin dilinde açılır (src/lib/dil.ts). Kişi kendisi seçer (Araçlar)
+     * ya da personel yetkilisi (Yönetim › Personel). Fiş, müşteri ekranı ve gün sonu metni bundan etkilenmez: şubenin dilinde
+     */
+    dil: text('dil').$type<Dil>(),
   },
   (t) => [uniqueIndex('users_staff_ref_idx').on(t.staffRef).where(sql`staff_ref IS NOT NULL`)],
 );

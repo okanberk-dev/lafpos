@@ -32,10 +32,10 @@ import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
 import { ApiError, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
 import { fiyatYaz, kontrolAnahtari } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
-import { FormHatasi, NOT } from './ortak';
+import { FormHatasi, NOT, useYonetimT } from './ortak';
 import { yerelAndan } from './FiyatPenceresi';
 
 type Gecerlilik = 'hemen' | 'yarin' | 'baska';
@@ -137,7 +137,7 @@ export function TopluPenceresi({
 }) {
   const qc = useQueryClient();
   const formId = useId();
-  const t = useT();
+  const t = useYonetimT();
   const dil = useDilDegeri();
   // Seçili şubenin parası (pencere yalnız seçili şubenin listesinden açılır)
   const para = paraAyari();

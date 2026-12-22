@@ -4,9 +4,11 @@ import { kasaProfili } from '../lib/profil';
 import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { db, schema } from '../db/client';
+import { DILLER } from '@shared/dil';
+import { db, schema, tx } from '../db/client';
 import { DEMO_USERS, ORNEK_HESAP_EN } from '../db/seed';
 import { type AppEnv, approverFor, clientKey, createSession, destroySession, findApprover, toAuthUser, verifyLoginPin } from '../lib/auth';
+import { bus } from '../lib/events';
 import { body, HttpError } from '../lib/http';
 import { getSettings } from '../lib/settings';
 import { meDTO } from '../services/bootstrap';
@@ -66,6 +68,18 @@ authRoutes.post('/logout', (c) => {
 });
 
 authRoutes.get('/me', (c) => c.json(meDTO(c.get('user'))));
+
+/**
+ * Kişi kendi ekran dilini seçer (Araçlar'daki TR | EN; null seçimi kaldırır): her rol, yalnız kendi hesabı. Fişin ve
+ * müşteriye görünen ekranın dili değişmez. Kişinin başka cihazdaki açık ekranı dilini sonraki açılışında alır
+ */
+authRoutes.patch('/me/dil', async (c) => {
+  const { id, sessionId } = c.get('user');
+  const { dil } = await body(c, z.object({ dil: z.enum(DILLER).nullable() }).strict());
+  const row = tx((t) => t.update(schema.users).set({ dil }).where(eq(schema.users.id, id)).returning().get());
+  bus.publish({ topic: 'users', kind: 'user.dil', byUserId: id });
+  return c.json(meDTO(toAuthUser(row, sessionId)));
+});
 
 /**
  * Yetkili PIN'ini işlemden önce denetler (arayüzde anında "Onaylandı: Müdür" göstermek için). Hatalı PIN ile yetkisi

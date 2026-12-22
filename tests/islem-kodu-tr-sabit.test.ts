@@ -194,6 +194,12 @@ describe('profili varsayılan kasada ödeme, ödeme türleri ve gün sonu deği�
           expect(s.nitelik_ozeti).toBeNull();
           delete s.nitelik_ozeti;
         }
+      // Kişinin ekran dili de sonradan eklendi: kimse seçmediyse boş
+      if (ad === 'users')
+        for (const s of satirlar) {
+          expect(s.dil).toBeNull();
+          delete s.dil;
+        }
       veritabani[ad] = satirlar.map((s) => {
         if (ad === 'users') return { ...s, pin_hash: 'PIN' };
         if (ad !== 'payments' && ad !== 'payment_methods') return s;

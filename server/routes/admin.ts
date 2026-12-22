@@ -13,7 +13,7 @@ import { musteriGorselleriniYaz } from '../lib/musteri-gorselleri';
 import { z } from 'zod';
 import { plainHistoryText } from '@shared/gecmis';
 import { tl } from '@shared/money';
-import { cevir, type DilAnahtari } from '@shared/dil';
+import { cevir, DIL_ADI, type DilAnahtari, DILLER } from '@shared/dil';
 import { denetimEylemAdi } from '@shared/denetim-eylem';
 import { csvBicimi, type CsvValue, DENETIM_CSV_GUN, TR_CSV, toCsv } from '@shared/report-csv';
 import { subeParasi } from '@shared/uzaktan-sube';
@@ -45,6 +45,7 @@ import { pavoEodRunning } from '../okc/providers/pavo';
 import { DONUS_NEDENI_EN_COK, surumAdi } from '@shared/surum-donusu';
 import { busyNow } from '../lib/mesgul';
 import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
+import { panelKisiDili } from '../lib/panel-kisi-dili';
 import { pickReceiptPrinter, PRINTERS_KEY, TEST_PRINT_KEY, type WinPrinter } from '../lib/yazici';
 import { checkConnValue, CONN_GROUPS, connField } from '@shared/baglanti';
 import { Effects } from '../lib/effects';
@@ -1122,11 +1123,16 @@ adminRoutes.get('/users', (c) => {
         maxDiscountPct: schema.users.maxDiscountPct,
         lastLoginAt: schema.users.lastLoginAt,
         staffRef: schema.users.staffRef,
+        dil: schema.users.dil,
       })
       .from(schema.users)
       .orderBy(asc(schema.users.name))
       .all()
-      .map((u) => ({ ...u, permGrant: u.permGrant.filter(isPermission), permRevoke: u.permRevoke.filter(isPermission) })),
+      // Dil yalnız seçilmişse gider (`panelDil`: bağlı panel hesabınınki): kimsenin seçmediği kasada liste eskisi gibi
+      .map(({ dil, ...u }) => {
+        const panelDil = panelKisiDili(u.staffRef);
+        return { ...u, permGrant: u.permGrant.filter(isPermission), permRevoke: u.permRevoke.filter(isPermission), ...(dil ? { dil } : {}), ...(panelDil ? { panelDil } : {}) };
+      }),
   );
 });
 
@@ -1159,6 +1165,8 @@ const userShape = z.object({
   maxDiscountPct: z.number().int().min(0).max(100).default(15),
   permGrant: permList.default([]),
   permRevoke: permList.default([]),
+  // Kişinin ekran dili; null ya da gönderilmezse seçilmemiş: ekran cihazın ya da şubenin dilinde
+  dil: z.enum(DILLER).nullable().optional(),
 });
 
 
@@ -1319,7 +1327,7 @@ adminRoutes.post('/users', async (c) => {
   assertDiscountCap(user, input.maxDiscountPct);
   pinFree(c, input.pin, { name: input.name });
   const id = ulid();
-  db.insert(schema.users).values({ id, name: input.name, role: input.role, color: input.color, maxDiscountPct: input.maxDiscountPct, permGrant: input.permGrant as Permission[], permRevoke: input.permRevoke as Permission[], pinHash: hashPin(input.pin) }).run();
+  db.insert(schema.users).values({ id, name: input.name, role: input.role, color: input.color, maxDiscountPct: input.maxDiscountPct, permGrant: input.permGrant as Permission[], permRevoke: input.permRevoke as Permission[], pinHash: hashPin(input.pin), dil: input.dil ?? null }).run();
   changed('users', 'user.created', user.id, { action: 'user.create', message: `${user.name} personel ekledi: ${input.name} (${input.role})` });
   return c.json({ id });
 });
@@ -1365,13 +1373,17 @@ adminRoutes.patch('/users/:id', async (c) => {
   assertCanGrant(user, [...after].filter((p) => !before.has(p)));
   if (target.role === 'patron') assertPatronRemains(db, target.id, next);
   const patch: Partial<typeof schema.users.$inferInsert> = {};
-  for (const k of ['name', 'role', 'color', 'maxDiscountPct', 'active'] as const) if (input[k] !== undefined) (patch as Record<string, unknown>)[k] = input[k];
+  for (const k of ['name', 'role', 'color', 'maxDiscountPct', 'active', 'dil'] as const) if (input[k] !== undefined) (patch as Record<string, unknown>)[k] = input[k];
   if (input.permGrant) patch.permGrant = input.permGrant as Permission[];
   if (input.permRevoke) patch.permRevoke = input.permRevoke as Permission[];
   if (input.pin) {
     pinFree(c, input.pin, target);
     patch.pinHash = hashPin(input.pin);
   }
+  // Ekran her kayıtta rolü ve yetkileri de gönderir: oturumu yalnız gerçek değişiklik kapatır (adı, rengi ya da ekran dili
+  // değişen kişi çalışmayı sürdürür)
+  const ayniKume = (a: readonly string[], b: readonly string[]) => new Set(a).size === new Set(b).size && a.every((x) => b.includes(x));
+  const oturumKapanir = !!input.pin || input.active === false || next.role !== target.role || !ayniKume(next.permGrant, target.permGrant) || !ayniKume(next.permRevoke, target.permRevoke);
   const link = input.staffRef !== undefined && input.staffRef !== target.staffRef ? { staffRef: input.staffRef, previous: target.staffRef } : null;
   if (link) {
     // Bağlamak taze listeye karşı (etkin, listede, boşta); öteki denetimlerden sonra, yazmadan hemen önce. Beklemeden sonra
@@ -1385,7 +1397,7 @@ adminRoutes.patch('/users/:id', async (c) => {
   tx((t) => {
     t.update(schema.users).set(fields).where(eq(schema.users.id, target.id)).run();
     // Yetki ya da PIN değişince açık oturumlar kapanır
-    if (input.pin || input.role || input.permGrant || input.permRevoke || input.active === false) t.delete(schema.sessions).where(eq(schema.sessions.userId, target.id)).run();
+    if (oturumKapanir) t.delete(schema.sessions).where(eq(schema.sessions.userId, target.id)).run();
     // Bağlantı ayrı denetim satırı: AsilPOS adı ve kimlik, ladmin'deki ad yazılmaz (KVKK; ad yalnız seçicide görünür)
     if (link) {
       const message = !link.staffRef
@@ -1401,7 +1413,11 @@ adminRoutes.patch('/users/:id', async (c) => {
   sessionsChanged();
   // PIN değişikliği modu değiştirmez: deneme yalnız "Denemeyi bitir"le biter (sahada patronun PIN değişikliği denemeyi
   // sessizce kapatıyordu; örnek PIN'li hesaplar açık, sonraki gün gerçek sayılıp bankada gün sonu alınıyordu)
-  changed('users', 'user.updated', user.id, others ? { action: 'user.update', message: `${user.name} ${target.name} hesabını güncelledi${input.pin ? ' (PIN değişti)' : ''}` } : undefined);
+  const ayrinti = [
+    ...(input.pin ? ['PIN değişti'] : []),
+    ...(input.dil !== undefined && input.dil !== target.dil ? [`ekran dili: ${input.dil ? DIL_ADI[input.dil] : 'varsayılan'}`] : []),
+  ];
+  changed('users', 'user.updated', user.id, others ? { action: 'user.update', message: `${user.name} ${target.name} hesabını güncelledi${ayrinti.length ? ` (${ayrinti.join(', ')})` : ''}` } : undefined);
   return c.json({ ok: true });
 });
 

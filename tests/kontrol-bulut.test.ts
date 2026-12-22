@@ -1034,6 +1034,30 @@ describe('panel üyeleri', () => {
     expect(store.has(`${REDIS_ONEKI}uye:izler@ornek.test`)).toBe(true);
   });
 
+  it('Merkez ve bildirimin yalnız sahibe açık olduğu İngilizcede de söylenir; üye olmayana üye girişi denir', async () => {
+    const { hataCevirisi } = await import('../src/lib/api');
+    const ileti = (r: { status: number; body: Record<string, unknown> }) => hataCevirisi(String(r.body.code), r.status, r.body, 'en');
+    for (const r of [await call('GET', 'merkez/kurulumlar', { token: yonetici }), await call('POST', 'uzaktan/bildirim/abone', { token: izleyici, body: {} })]) {
+      expect(r.body).toMatchObject({ code: 'remote_admin', kural: 'sahip' });
+      expect(ileti(r)).toBe('Only the panel owner can open this (with the owner’s member sign-in)');
+    }
+    delete process.env.ASILPOS_UYE_EPOSTA;
+    try {
+      const open = await call<{ token: string }>('POST', 'uzaktan/giris', { body: {}, shop: null });
+      expect(ileti(await call('GET', 'kontrol/durum', { token: open.body.token }))).toBe('This needs member sign-in');
+      // Ortak parolalı giriş sayfasında e-posta alanı yok
+      Object.assign(process.env, { ASILPOS_UZAKTAN_PAROLA_GEREKLI: '1', ASILPOS_UZAKTAN_PAROLA: 'bulut-parola-12' });
+      const yanlis = await call('POST', 'uzaktan/giris', { body: { parola: 'baska-parola-12' }, shop: null });
+      expect(yanlis).toMatchObject({ status: 401, body: { error: 'Parola yanlış', code: 'bad_password' } });
+      expect(ileti(yanlis)).toBe('Wrong password');
+    } finally {
+      delete process.env.ASILPOS_UZAKTAN_PAROLA_GEREKLI;
+      delete process.env.ASILPOS_UZAKTAN_PAROLA;
+      process.env.ASILPOS_UYE_EPOSTA = OWNER;
+    }
+    expect(ileti(await call('POST', 'uzaktan/giris', { body: { eposta: OWNER, parola: 'yanlis-parola-12' }, shop: null }))).toBe('Wrong email or password');
+  });
+
   it('davet edilen üye Merkez ve bildirimde 403 alır, oturumu düşmez; süresi dolan davet listeden düşer', async () => {
     for (const token of [yonetici, izleyici]) {
       const m = await call('GET', 'merkez/kurulumlar', { token });

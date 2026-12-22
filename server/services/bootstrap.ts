@@ -23,8 +23,9 @@ import { dayToDTO } from './days';
 import { getOpenDay } from './orders';
 import { acilisUrunleri, urunGorunumu } from './urun-katalogu';
 
+/** Oturumdaki kişi. `dil` yalnız kişinin dili belliyse gider: seçmemiş kişinin yanıtı bayt bayt eskisi (tests/kisi-dili-kafe-sabit.test.ts) */
 export function meDTO(u: AuthUser): MeDTO {
-  return { id: u.id, name: u.name, role: u.role, color: u.color, permissions: [...u.permissions], maxDiscountPct: u.maxDiscountPct };
+  return { id: u.id, name: u.name, role: u.role, color: u.color, permissions: [...u.permissions], maxDiscountPct: u.maxDiscountPct, ...(u.dil ? { dil: u.dil } : {}) };
 }
 
 /** Ürün listesi server/services/urun-katalogu.ts'te (KP-14): Yönetim › Ürünler ve açılış verisi aynı işlevi okur */

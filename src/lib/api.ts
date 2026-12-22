@@ -104,7 +104,8 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   if (!res.ok) {
     const d = (data ?? {}) as Record<string, unknown>;
     if (cacheKey) tagged.delete(cacheKey);
-    if (res.status === 401 && path !== '/auth/login') onUnauthorized?.();
+    // Önceki kişinin geç gelen 401'i sonrakinin oturumunu kapatmaz (ortak tablet)
+    if (res.status === 401 && path !== '/auth/login' && getToken() === token) onUnauthorized?.();
     throw new ApiError(res.status, (d.error as string) || statusMessage(res.status), (d.code as string) ?? null, d);
   }
   if (cacheKey) {
@@ -133,7 +134,7 @@ export const del = <T>(path: string) => api<T>('DELETE', path);
 
 /**
  * Kullanıcıya gösterilecek hata metni. Sunucu metni Türkçe yazar; dil Türkçe değilken önce yanıtın sözlük anahtarı
- * (`anahtar`, şubenin dili Türkçe değilse gelir), sonra hata kodunun karşılığı aranır (`hataCevirisi`), yoksa sunucunun
+ * (`anahtar`, kişinin ya da şubenin dili Türkçe değilse gelir), sonra hata kodunun karşılığı aranır (`hataCevirisi`), yoksa sunucunun
  * Türkçe iletisi gösterilir
  */
 export function errorMessage(e: unknown, dil: Dil = etkinDil()): string {
@@ -154,7 +155,7 @@ export function errorMessage(e: unknown, dil: Dil = etkinDil()): string {
  */
 export function hataCevirisi(code: string | null | undefined, durum?: number, veri?: Record<string, unknown>, dil: Dil = etkinDil()): string | null {
   if (dil === 'tr') return null;
-  // Sunucu iletiyi sözlükten verdiyse (yanıtta `anahtar`, yalnız şubenin dili Türkçe değilken; KS09) o anahtar; yer
+  // Sunucu iletiyi sözlükten verdiyse (yanıtta `anahtar`, kişinin ya da şubenin dili Türkçe değilken; KS09) o anahtar; yer
   // tutucusu dolmazsa koddan aranır
   const sozlu = typeof veri?.anahtar === 'string' && veri.anahtar.startsWith('hata.') && cevirisiVar(dil, veri.anahtar) ? doldurulmus(cevir(dil, veri.anahtar), veri) : null;
   if (sozlu != null) return sozlu;

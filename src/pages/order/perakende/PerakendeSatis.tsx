@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Minus, MonitorSmartphone, MonitorUp, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Gift, Minus, MonitorSmartphone, MonitorUp, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { cevir } from '@shared/dil';
 import { tl } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
 import { fisKoduCoz } from '@shared/fis-kodu';
+import { hediyeFisiOlur } from '@shared/hediye-fisi';
 import { fisDili } from '@shared/profil';
 import { fmtTime } from '@shared/time';
 import type { BekleyenSatisDTO, GeriCagirmaDTO, OrderDTO, OrderItemDTO, ProductDTO } from '@shared/types';
@@ -26,6 +27,7 @@ import { useMediaQuery } from '@/lib/hooks';
 import { iadeDurumu, useSetNavOrigin } from '@/lib/nav';
 import { type Okutma } from '@/lib/okuyucu/algilayici';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
+import { hediyeFisiBas } from '@/lib/hediye-fisi';
 import { BillReceipt, printNow, satisGunuIsareti } from '@/lib/print';
 import { useEk } from '@/lib/profilKapisi';
 import { REMOTE } from '@/lib/remote';
@@ -579,6 +581,11 @@ function Satis({ id }: { id: string }) {
     printNow(<BillReceipt order={res} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} trainingDay={trainingDay} />);
   };
   /**
+   * Kapanmış satışın fiyatsız nüshası (KP-36): sunucu kaydeder, satış değişmez. `once` ile değil: fiş yazıcıyı beklerken
+   * bekleyen satış geri çağrılabilir (yinelenen dokunuşu `hediyeFisiBas` tek fişe indirir)
+   */
+  const hediyeFisi = () => void hediyeFisiBas(boot, order.id).catch((e: unknown) => toast.err(errorMessage(e)));
+  /**
    * Yanıtı hata olan bekletme ve geri çağırma: ileti, ekrandaki satış ve liste güncel hâline döner (yanıt alınamadıysa da:
    * istek işlenmiş olabilir; bağlantı gelince yenilenir)
    */
@@ -976,6 +983,7 @@ function Satis({ id }: { id: string }) {
     { key: 'beklet', icon: <CirclePause />, label: t('perakende.beklet'), hint: t('perakende.bekletIpucu'), run: () => setPencere('beklet'), show: editable && kalemVar && bekletmeEngeli(order) === null },
     { key: 'yeni', icon: <Plus />, label: t('perakende.yeniSatis'), run: () => void yeniSatis(), show: (bekliyor || devamYarim) && bekletmeVar },
     { key: 'fis', icon: <Printer />, label: t('perakende.fisYazdir'), run: () => void fisYazdir(), show: kalemVar && !kilitli },
+    { key: 'hediye', icon: <Gift />, label: t('hediyeFisi.yazdir'), hint: t('hediyeFisi.ipucu'), run: hediyeFisi, show: !REMOTE && hediyeFisiOlur(order) },
     { key: 'kapat', icon: <CircleDollarSign />, label: t('perakende.kapat'), hint: t('perakende.kapatIpucu'), run: sifirKapat, show: sifirKapanis },
     { key: 'odemeler', icon: <Wallet />, label: t('perakende.alinanOdemeler'), hint: t('perakende.alinanOdemelerIpucu'), run: () => setPencere('odeme'), show: odemeGirisi },
     { key: 'yenidenac', icon: <RotateCcw />, label: t('perakende.yenidenAc'), hint: t('perakende.yenidenAcIpucu'), run: () => setPencere('yenidenac'), show: order.status === 'kapali' },
