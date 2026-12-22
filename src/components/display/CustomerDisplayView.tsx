@@ -175,7 +175,10 @@ export function CustomerDisplayView({
   const altYazi = gorunenAltYazi(config.welcomeSubtitle, logo).trim();
   // Siteye bağlı olmayan kasanın boştaki ekranı: kendi zeminini çizer, temanın halesi üstüne binmez
   const asilpos = !logo && state.kind === 'idle';
-  const cagri = state.kind === 'thanks' && !!state.call;
+  // Alçak kapta (kasa bilgisayarı 1093 × 614, yatay telefon) çağrı numaralı teşekkür bir tık küçülür: im üstteki mağaza adına,
+  // bilet köşe imzasına değmez. Siteye bağlı kafede yalnız bileti imzanın sütununa uzanan uzun masa adında ("Masa Bahçe 12");
+  // "No 34" ve "Masa 12" ortada kalır, ölçüleri değişmez
+  const sikisik = state.kind === 'thanks' && !!state.call && (!logo || state.call.length > 8);
 
   // Kasada eklenen kalem listenin sonuna düşer: liste kendiliğinden en alta kayar (ikinci monitörde kimse kaydırmaz).
   // Üstte kalan kalemler varken listenin üst kenarı solar: "yukarıda daha var"
@@ -228,10 +231,15 @@ export function CustomerDisplayView({
         <div className="d-olcu d-seritli relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4 p-3 @3xl:p-6 [@container(orientation:landscape)]:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] [@container(orientation:landscape)]:grid-rows-1">
           <section className="flex min-h-0 flex-col overflow-hidden rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] shadow-[var(--d-card-shadow)]">
             <header className="flex items-center gap-3 border-b border-[var(--d-line)] px-5 py-4 @3xl:px-7 @3xl:py-5 [@container(height<36rem)]:py-3!">
-              {mark('h-7 shrink-0 @[100rem]:h-9', 'max-w-[40%] shrink-0 border-r border-[var(--d-line)] pr-3 text-base text-[var(--d-soft)] @3xl:text-lg @[100rem]:text-xl')}
-              <h1 className="font-headline text-xl font-semibold tracking-[-0.02em] @3xl:text-2xl @[100rem]:text-3xl">{metin('musteriEkrani.siparisiniz')}</h1>
+              {mark('h-7 shrink-0 @[100rem]:h-9', 'min-w-0 max-w-[40%] border-r border-[var(--d-line)] pr-3 text-base text-[var(--d-soft)] @3xl:text-lg @[100rem]:text-xl')}
+              {/* Dar ekranda uzun mağaza adı kısalır; başlık ve sipariş numarası okunur kalır (logolu kafede düzen aynı) */}
+              <h1 className={cn('font-headline text-xl font-semibold tracking-[-0.02em] @3xl:text-2xl @[100rem]:text-3xl', !logo && 'shrink-0')}>{metin('musteriEkrani.siparisiniz')}</h1>
               <span className="flex-1" />
-              {state.label && <span className="truncate rounded-full bg-[var(--d-chip)] px-3 py-1 text-sm font-medium text-[var(--d-soft)] @3xl:px-3.5 @3xl:text-base @[100rem]:px-4 @[100rem]:text-lg">{state.label}</span>}
+              {state.label && (
+                <span data-siparis-no="" className={cn('truncate rounded-full bg-[var(--d-chip)] px-3 py-1 text-sm font-medium text-[var(--d-soft)] @3xl:px-3.5 @3xl:text-base @[100rem]:px-4 @[100rem]:text-lg', !logo && 'max-w-[40%] shrink-0')}>
+                  {state.label}
+                </span>
+              )}
             </header>
             {state.lines.length === 0 ? (
               // Adisyon açıldı, kalem henüz yok: boş kart yerine ne olacağını söyleyen tek satır
@@ -357,25 +365,23 @@ export function CustomerDisplayView({
         <div className={cn('relative flex h-full flex-col', state.kind === 'thanks' && 'd-olcu d-seritli')}>
           <div className="flex items-center justify-between gap-4 px-6 pt-5 @3xl:px-10 @3xl:pt-8 [@container(height<36rem)]:px-6! [@container(height<36rem)]:pt-3!">
             {/* Sol üstte düz ad yerine L'Af logosu (sitenin logosu, depoda SVG; iki renk: harfler temanın yazısı, çekirdek vurgu) */}
-            {mark('h-8 shrink-0 @3xl:h-10', 'min-w-0 text-xl @3xl:text-2xl') ?? <span />}
+            {mark('h-8 shrink-0 @3xl:h-10', 'min-w-0 text-xl @3xl:text-2xl [@container(height<36rem)]:text-lg!') ?? <span />}
             {config.showClock && <span className="tabular font-headline text-xl font-semibold text-[var(--d-soft)] @3xl:text-2xl">{fmtTime(now)}</span>}
           </div>
           {/* Izgara öğesi içeriğin en geniş kelimesine göre büyümesin: uzun masa no telefonda taşmasın. Alçak kapta
               (yatay telefon: 576 px'ten kısa) logo, simge ve aralıklar küçülür: alt şerit başlığın üstüne binmez */}
-          {/* Alçak kapta (kasa bilgisayarı 1093 × 614, yatay telefon) çağrı numarası köşe imzasının şeridine inmez: im, başlık ve
-              aralıklar bir tık küçülür */}
-          <div className={cn('grid min-h-0 flex-1 place-items-center px-6 py-6 text-center @3xl:px-10', cagri ? '[@container(36rem<=height<44rem)]:py-2! [@container(height<36rem)]:py-0!' : '[@container(height<36rem)]:py-2!')}>
+          <div className={cn('grid min-h-0 flex-1 place-items-center px-6 py-6 text-center @3xl:px-10', sikisik ? '[@container(36rem<=height<44rem)]:py-2! [@container(height<36rem)]:py-0!' : '[@container(height<36rem)]:py-2!')}>
             <div className="w-full min-w-0">
               {state.kind === 'thanks' ? (
                 <>
                   {/* Onay imi yumuşak bir haleyle: düz daire yerine ışıyan mühür */}
                   <span
-                    className={cn('mx-auto grid size-20 place-items-center rounded-full bg-[var(--d-mint,var(--d-accent))] text-[var(--d-on-mint,var(--d-bg))] @3xl:size-24', cagri ? '[@container(36rem<=height<44rem)]:size-14! [@container(height<36rem)]:size-9!' : '[@container(height<36rem)]:size-12!')}
-                    style={{ boxShadow: '0 0 0 10px color-mix(in oklab, var(--d-mint, var(--d-accent)) 18%, transparent)' }}
+                    className={cn('mx-auto grid size-20 place-items-center rounded-full bg-[var(--d-mint,var(--d-accent))] text-[var(--d-on-mint,var(--d-bg))] @3xl:size-24', sikisik ? '[@container(36rem<=height<44rem)]:size-14! [@container(height<36rem)]:size-9! [@container(height<36rem)]:[--hale:5px]' : '[@container(height<36rem)]:size-12!')}
+                    style={{ boxShadow: '0 0 0 var(--hale,10px) color-mix(in oklab, var(--d-mint, var(--d-accent)) 18%, transparent)' }}
                   >
                     <Check aria-hidden="true" className="size-10 stroke-[2.5] @3xl:size-12 [@container(height<36rem)]:size-6!" />
                   </span>
-                  <h1 className={cn('mt-9 font-headline text-[clamp(2.25rem,6cqw,4.5rem)] font-semibold leading-[1.05] tracking-[-0.04em]', cagri ? '[@container(36rem<=height<44rem)]:mt-5! [@container(36rem<=height<44rem)]:text-[clamp(2rem,4.5cqw,3rem)]! [@container(height<36rem)]:mt-3! [@container(height<36rem)]:text-[clamp(2rem,5cqw,3rem)]!' : '[@container(height<36rem)]:mt-4!')}>{thanks}</h1>
+                  <h1 className={cn('mt-9 font-headline text-[clamp(2.25rem,6cqw,4.5rem)] font-semibold leading-[1.05] tracking-[-0.04em]', sikisik ? '[@container(36rem<=height<44rem)]:mt-5! [@container(36rem<=height<44rem)]:text-[clamp(2rem,4.5cqw,3rem)]! [@container(height<36rem)]:mt-3! [@container(height<36rem)]:text-[clamp(2rem,5cqw,3rem)]!' : '[@container(height<36rem)]:mt-4!')}>{thanks}</h1>
                   {/* Tutar çıplak sayı değil, ne olduğunu söyleyen hap: "Ödeme alındı" (ikram satışta, 0 TL, yazılmaz) */}
                   {state.total > 0 && (
                     <p className="tabular mx-auto mt-5 flex w-fit max-w-full items-center gap-2.5 rounded-full border border-[var(--d-line)] bg-[var(--d-surface)] px-5 py-2 text-lg shadow-[var(--d-card-shadow)] @3xl:text-xl [@container(height<36rem)]:mt-2! [@container(height<36rem)]:py-1! [@container(height<36rem)]:text-base!">
@@ -383,7 +389,7 @@ export function CustomerDisplayView({
                       <span className="font-headline font-semibold">{tl(state.total)}</span>
                     </p>
                   )}
-                  {state.call && <CallNumber call={state.call} dil={dil} />}
+                  {state.call && <CallNumber call={state.call} dil={dil} sikisik={sikisik} />}
                 </>
               ) : (
                 <>
@@ -459,18 +465,24 @@ function PanelRow({ label, value }: { label: string; value: string }) {
  * Self servisin çağrı kimliği teşekkürde: "No 34" numara (müşteri çağrı ekranında bekler), "Masa 12" masa (personel
  * getirir). Kasa `callText` biçiminde gönderir.
  */
-function CallNumber({ call, dil }: { call: string; dil: Dil }) {
+function CallNumber({ call, dil, sikisik }: { call: string; dil: Dil; sikisik: boolean }) {
   const no = /^No (.+)$/.exec(call)?.[1];
   const shown = no ?? call;
   // Uzun kimlik ("Masa WWWWWW"): çağrı ekranındaki gibi ekranla küçülen yazı ve kırılan kelime (390 px'te taşmasın)
   const long = shown.length > 5;
   return (
-    <div className="mx-auto mt-8 w-fit min-w-56 max-w-full rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] px-8 py-5 shadow-[var(--d-card-shadow)] @max-[40rem]:min-w-0 @max-[40rem]:px-5 [@container(36rem<=height<44rem)]:mt-4! [@container(36rem<=height<44rem)]:py-3! [@container(height<36rem)]:mt-2! [@container(height<36rem)]:py-2!">
+    <div
+      className={cn(
+        'mx-auto mt-8 w-fit min-w-56 max-w-full rounded-[28px] border border-[var(--d-line)] bg-[var(--d-surface)] px-8 py-5 shadow-[var(--d-card-shadow)] @max-[40rem]:min-w-0 @max-[40rem]:px-5 [@container(height<36rem)]:py-2!',
+        sikisik ? '[@container(36rem<=height<44rem)]:mt-4! [@container(36rem<=height<44rem)]:py-3! [@container(height<36rem)]:mt-2!' : '[@container(height<36rem)]:mt-3!',
+      )}
+    >
       <p className="text-lg font-medium text-[var(--d-mute)] [@container(height<36rem)]:text-base!">{cevir(dil, no ? 'musteriEkrani.numaraniz' : 'musteriEkrani.siparisiniz')}</p>
       <p
         className={cn(
           'tabular font-headline font-semibold leading-[1.05] tracking-[-0.04em] [overflow-wrap:anywhere]',
-          long ? 'text-[clamp(2.25rem,9cqw,5rem)] [@container(36rem<=height<44rem)]:text-[clamp(2.25rem,6.5cqw,4.5rem)]! [@container(height<36rem)]:text-[clamp(2rem,6cqw,3.5rem)]!' : 'text-7xl @3xl:text-8xl [@container(36rem<=height<44rem)]:text-7xl! [@container(height<36rem)]:text-6xl!',
+          long ? 'text-[clamp(2.25rem,9cqw,5rem)] [@container(height<36rem)]:text-[clamp(2rem,6cqw,3.5rem)]!' : 'text-7xl @3xl:text-8xl [@container(height<36rem)]:text-6xl!',
+          sikisik && (long ? '[@container(36rem<=height<44rem)]:text-[clamp(2.25rem,6.5cqw,4.5rem)]!' : '[@container(36rem<=height<44rem)]:text-7xl!'),
         )}
       >
         {shown}

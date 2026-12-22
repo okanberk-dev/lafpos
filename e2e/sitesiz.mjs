@@ -131,6 +131,7 @@ async function adTaramasi(browser, base, token, isletme) {
     ['genel bakış', 'bilgisayar', token, '/yonetim/genel', false],
     ['ürünler', 'bilgisayar', token, '/yonetim/menu', false],
     ['ayarlar', 'bilgisayar', token, '/yonetim/ayarlar', true],
+    ['denetim', 'bilgisayar', token, '/yonetim/denetim', false],
     ['müşteri ekranı ayarı', 'bilgisayar', token, '/yonetim/musteri-ekrani', true],
     ['çağrı ekranı', 'bilgisayar', null, '/cagri', false],
     ['müşteri ekranı', 'bilgisayar', null, '/musteri-ekrani?ekran=ad', true],
@@ -199,6 +200,49 @@ async function markaTaramasi(browser, base, token, siteli) {
   }
   return bulunan;
 }
+
+/**
+ * Köşe imzasının yeri (K3): sayfada görünen hiçbir yazı, kart ya da düğme imzanın kutusuna değmez, imza pencerenin içindedir;
+ * `okunan` öğesinin yazısı kesilmez. Döner: bulunan sorunlar
+ */
+async function imzaOlcumu(browser, base, yol, [width, height], okunan) {
+  const { context, page, problems } = await openContext(browser, 'bilgisayar', null);
+  const yer = `${yol.split('?')[0]} ${width}x${height}`;
+  try {
+    await page.setViewportSize({ width, height });
+    await page.goto(base + yol, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.locator('[data-asilpos-imza]').waitFor({ timeout: 8000 });
+    if (okunan) await page.locator(okunan).first().waitFor({ timeout: 8000 });
+    // Beliren öğelerin geçişi biter
+    await page.waitForTimeout(400);
+    const bulunan = await page.evaluate((sec) => {
+      const out = [];
+      const imza = document.querySelector('[data-asilpos-imza]');
+      const i = imza.getBoundingClientRect();
+      if (i.bottom > window.innerHeight + 1 || i.right > window.innerWidth + 1 || i.top < 0) out.push(`imza pencerenin dışında (${Math.round(i.top)}-${Math.round(i.bottom)})`);
+      for (const e of document.querySelectorAll('p, h1, h2, span, button, section, svg, li')) {
+        if (imza.contains(e) || e.closest('[aria-hidden="true"], #acilis') || !e.checkVisibility()) continue;
+        const r = e.getBoundingClientRect();
+        const [w, h] = [Math.min(r.right, i.right) - Math.max(r.left, i.left), Math.min(r.bottom, i.bottom) - Math.max(r.top, i.top)];
+        if (r.width && w > 1 && h > 1) out.push(`imzaya değen ${e.tagName} "${(e.textContent ?? '').trim().slice(0, 30)}" ${Math.round(w)}x${Math.round(h)}`);
+      }
+      const o = sec && document.querySelector(sec);
+      if (o && o.scrollWidth > o.clientWidth + 1) out.push(`"${o.textContent}" kesiliyor`);
+      return out;
+    }, okunan ?? null);
+    await page.screenshot({ path: join(ROOT, `e2e/out/imza-${`${yol}-${width}x${height}`.replace(/\W+/g, '-').replace(/^-/, '')}.png`) });
+    return [...bulunan, ...problems.filter((p) => p.startsWith('sayfa hatası'))].map((x) => `${yer}: ${x}`);
+  } finally {
+    await context.close();
+  }
+}
+/** En uzun duyuru (90 karakter) ve imzanın sıkıştığı alçak ekranlar: küçük kasa bilgisayarı, yatay telefon */
+const UZUN_DUYURU = 'Yeni sezon ürünlerinde bu hafta sonuna kadar ikinci üründe yüzde elli indirim sizi bekliyor'.slice(0, 90);
+const ALCAK = [
+  [1093, 614],
+  [844, 390],
+];
 
 /** Sahte panel: kurulum kodunu sitesiz şube yanıtıyla karşılar; başka her uca 404 (kasa o uçlara bugünkü gibi davranır) */
 function fakePanel(port, yanit = { sube: { id: 'kadikoy', ad: 'Kadıköy' } }) {
@@ -356,13 +400,37 @@ export async function runSitesiz(browser) {
       env: { LAFMALIYET_URL: magazaAdres, LAFMALIYET_SYNC_SECRET: 'p'.repeat(40) },
       prepare: (dataDir) => writeFileSync(join(dataDir, 'kurulum-kodu.json'), JSON.stringify({ adres: magazaAdres, kod: 'Magaza_kurulumu-'.repeat(2) })),
     });
+    // Oturumlar kurulumdan önce açılır (mağaza ön ayarı kafenin örnek hesaplarını kaldırır) ve iki adımda kullanılır
+    const api = apiClient(magaza.base);
     await step('Kenya mağazası: ad şubeden gelir; giriş, satış, Araçlar, yönetim, çağrı ve müşteri ekranında kafenin adı, sloganı ve logosu yok (K1, K4)', async () => {
-      const api = apiClient(magaza.base);
       await api.loginAll();
       await until(async () => (await api.call('patron', 'GET', '/bootstrap')).profil?.isTuru === 'perakende', 20_000, 'mağaza profili uygulanmadı');
       const ayar = await api.call('patron', 'GET', '/admin/settings');
       if (ayar.businessName !== 'Ornek Magaza' || !ayar.turetilen?.includes('businessName')) throw new Error(`işletme adı: ${ayar.businessName}`);
+      // Eski sürümden gelen mağaza: kayıtta kafenin sloganı durur, açılışta bir kez boşalır; denetim kaydı da sloganı yazmaz
+      await api.call('patron', 'PUT', '/admin/settings', { customerDisplay: { ...ayar.customerDisplay, welcomeSubtitle: 'Drink it. Eat the cup.' } });
+      await magaza.restart();
+      const denetim = await api.call('patron', 'GET', '/admin/audit?limit=100');
+      if (!denetim.some((a) => a.message.startsWith('Müşteri ekranının alt yazısı boşaltıldı'))) throw new Error('slogan açılışta boşaltılmadı');
       const bulunan = await adTaramasi(browser, magaza.base, api.tokens.patron, 'Ornek Magaza');
+      if (bulunan.length) throw new Error([...new Set(bulunan)].join(' | '));
+    });
+    await step('Kenya mağazası, 38 harfli ad: girişte ve müşteri ekranının her durumunda hiçbir şey köşe imzasına değmez, telefonda sipariş numarası okunur (K3)', async () => {
+      const { customerDisplay } = await api.call('patron', 'GET', '/admin/settings');
+      await api.call('patron', 'PUT', '/admin/settings', { businessName: 'ÖRNEK MOBİLYA VE EV TEKSTİLİ MAĞAZALAR', customerDisplay: { ...customerDisplay, thanksTitle: 'Thank you for shopping with us, we hope to see you back soon', messages: [UZUN_DUYURU] } });
+      // Teşekkür 15 saniye durur: durum her ölçümden önce yeniden gönderilir
+      const siparis = { kind: 'order', label: 'Sale 1234', lines: [{ name: 'Pillow', size: null, qty: 1, options: '', total: 100 }], discount: 0, service: 0, total: 100, paid: 0, due: 100 };
+      const bulunan = [];
+      for (const boy of [...ALCAK, [1280, 800], [390, 844]]) {
+        bulunan.push(...(await imzaOlcumu(browser, magaza.base, '/musteri-ekrani?ekran=olcu-bos', boy)));
+        await api.call('kasa', 'PUT', '/display/olcu-siparis', siparis);
+        await api.call('kasa', 'PUT', '/display/olcu-numara', { kind: 'thanks', total: 100, call: 'No 34' });
+        bulunan.push(...(await imzaOlcumu(browser, magaza.base, '/musteri-ekrani?ekran=olcu-siparis', boy, '[data-siparis-no]')));
+        bulunan.push(...(await imzaOlcumu(browser, magaza.base, '/musteri-ekrani?ekran=olcu-numara', boy, 'h1')));
+      }
+      // Giriş canlı kipte (örnek PIN kutusu yokken) küçük kasa bilgisayarında kaydırmadan sığar
+      await api.call('patron', 'PUT', '/admin/settings', { demoMode: false });
+      for (const boy of [[1093, 614], [1280, 800], [390, 844]]) bulunan.push(...(await imzaOlcumu(browser, magaza.base, '/', boy)));
       if (bulunan.length) throw new Error([...new Set(bulunan)].join(' | '));
     });
   } catch (e) {
@@ -389,6 +457,18 @@ export async function runSitesiz(browser) {
       const api = apiClient(siteli.base);
       await api.loginAll();
       const bulunan = await markaTaramasi(browser, siteli.base, api.tokens.patron, true);
+      if (bulunan.length) throw new Error(bulunan.join(' | '));
+    });
+    await step('siteli kasa: 90 karakterlik duyuru ve uzun masa adlı teşekkür alçak ekranda köşe imzasına değmez (K3)', async () => {
+      const api = apiClient(siteli.base);
+      await api.loginAll();
+      const { customerDisplay } = await api.call('patron', 'GET', '/admin/settings');
+      await api.call('patron', 'PUT', '/admin/settings', { customerDisplay: { ...customerDisplay, messages: [UZUN_DUYURU] } });
+      const bulunan = [];
+      for (const boy of ALCAK) {
+        await api.call('kasa', 'PUT', '/display/olcu-masa', { kind: 'thanks', total: 100, call: 'Masa WWWWWW' });
+        for (const ekran of ['olcu-masa', 'olcu-bos']) bulunan.push(...(await imzaOlcumu(browser, siteli.base, `/musteri-ekrani?ekran=${ekran}`, boy)));
+      }
       if (bulunan.length) throw new Error(bulunan.join(' | '));
     });
     await step('siteli kasa: Online sekmesi, Masa planı\'nda QR üretimi ve laffogato.net/masa adresi, Entegrasyon\'un site kartları, Genel bakış\'ın site satırları görünür', async () => {

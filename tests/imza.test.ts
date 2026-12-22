@@ -69,6 +69,14 @@ describe('Asil Pos imzası', () => {
     expect(imza).not.toMatch(/opacity|\bhidden\b(?!=)|style=/);
   });
 
+  it('kafede çağrı numaralı teşekkürün ölçüleri aynı; alçak ekranda yalnız imzanın sütununa uzanan uzun masa adı küçülür', async () => {
+    const { CustomerDisplayView, DISPLAY_DEFAULTS } = (await import(EKRAN)) as { CustomerDisplayView: FC<Record<string, unknown>>; DISPLAY_DEFAULTS: CustomerDisplaySettings };
+    const kuculur = (call: string, logo: boolean) =>
+      renderToStaticMarkup(createElement(CustomerDisplayView, { state: { kind: 'thanks', at: 1, total: 100, call }, config: DISPLAY_DEFAULTS, businessName: 'Ornek', now: 0, logo })).includes('36rem&lt;=height&lt;44rem');
+    expect(['No 34', 'Masa 12', 'Masa Bahçe 12'].map((c) => kuculur(c, true))).toEqual([false, false, true]);
+    expect(['No 34', 'Masa 12'].map((c) => kuculur(c, false))).toEqual([true, true]);
+  });
+
   it('ayarı yok: bileşen koşulsuz ve seçeneksiz çizilir, sayfa parametre okumaz, sunucu alan tanımaz', () => {
     const view = read('src/components/display/CustomerDisplayView.tsx');
     expect(view.match(/<KoseImzasi\b/g)).toHaveLength(1);

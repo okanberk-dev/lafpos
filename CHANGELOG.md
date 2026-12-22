@@ -11,9 +11,12 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   görselleri yine değiştirilir; Yönetim › Müşteri ekranı'ndaki "AsilPOS karşılamasına dön" ilk hâline getirir, görselleri
   silmez. Ortadaki işaret "Karşılamada Asil Pos işareti" ile kapatılabilir.
 - Müşteri ekranının sağ alt köşesinde her görünümde Asil Pos işareti, adı ve asilpos.com durur; kapatılmaz. Kafelerin müşteri
-  ekranında yalnız bu imza ve ona ayrılan alt boşluk değişti. Fişlere bir şey eklenmedi.
+  ekranında yalnız bu imza ve ona ayrılan yer değişti: alçak ekranda uzun duyuru imzanın solunda alt satıra geçer, uzun masa
+  adlı ("Masa Bahçe 12") teşekkür bir boy küçülür. Fişlere bir şey eklenmedi.
 - İşletme adı girilmemiş mağazada ekranlarda, fişte ve mesajlarda artık kafenin adı değil şubenin adı yazar. Yönetim ›
-  Ayarlar'da adın şubeden geldiği söylenir; kendi adınızı yazınca o geçer. Kafe kasalarının adı değişmez.
+  Ayarlar'da adın şubeden geldiği söylenir; kendi adınızı yazınca o geçer. Kurulum bağlantısı yeniden denenip
+  başarısız olsa da ad kalır. Fişte aynı ad şube satırında yinelenmez, yalnız şubenin kodu yazar. Kafe kasalarının adı değişmez.
+- Türkçe mağazada müşteri ekranının hazır teşekkürü "Bizi tercih ettiğiniz için teşekkürler" oldu.
 
 ## 0.96.0 (22 Aralık 2026)
 

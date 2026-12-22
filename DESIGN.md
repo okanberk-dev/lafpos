@@ -620,7 +620,7 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     kendi ızgarası (aynı adım, aynı hiza), karşılama yazısından önce söner. Altında karşılama (1280'de 55 px, ikincil
     mürekkep) ve en büyük yazı olarak **mağazanın adı** (99 px / 600): mağaza ev sahibidir, A onun logosu sanılmasın diye
     ada yapışmaz. Ad bilinmiyorsa karşılama adın boyunu alır. Boylar harf sayısından gelir (38 harfli ad iki satır), ölçüm
-    kodu yok; tümü büyük harf adda satır aralığı 1.2. Dikey ekranda yazı öbeğinin ortası yüksekliğin %45'inde. Tek
+    kodu yok; telefonda adın tabanı 32 px, karşılamanınki 28 px (uzun büyük harfli ad üç satır olabilir); tümü büyük harf adda satır aralığı 1.2. Dikey ekranda yazı öbeğinin ortası yüksekliğin %45'inde. Tek
     hareket: 30 saniyede bir, ışının içinden inen 2,5 saniyelik ışık (dönüşüm ve opaklık); sayfa gizliyken ve hareket
     azaltmada zamanlayıcı kurulmaz. Yeşil temada ışık ve noktalar altın sarısı, turuncu yok. Ekran görseli eklenince
     karşılamanın yerine görsel çizilir. **Köşe imzası** (`KoseImzasi`; sahip, 22 Aralık 2026: "değişse de sağ alt köşede
@@ -628,7 +628,10 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     teşekkür, çağrı numarası, görsel) sağ altta noktalı A, "Asil Pos" (600) ve "asilpos.com" (ikincil mürekkep). Zemin
     renginde opak bir köşe sekmesidir: karşılamada ayırt edilmez, fotoğrafın üstünde küçük bir kâğıt köşe olur. 1280'de
     17 px yazı, 27 px işaret, 56 px şerit (1920'de 23/36/76, telefonda 14/22/46); şerit sipariş ve teşekkürde alttan,
-    karşılamada duyuru ve karekoddan ayrılır, hiçbir öğe ona değmez. Ayarı ve onu gizleyen bir parametresi yoktur
+    karşılamada duyuru ve karekoddan ayrılır, hiçbir öğe ona değmez (`e2e/sitesiz.mjs` alçak ekranlarda ölçer); yanındaki
+    duyurunun bırakacağı en `--d-imza-yeri`. Alçak kapta (576-704 px ve altı) çağrı numaralı teşekkür mağazada bir boy
+    küçülür; kafede yalnız 8 harften uzun masa adında, "No 34" ve "Masa 12" aynı kalır. Dar ekranda sipariş başlığında uzun
+    mağaza adı kısalır, sipariş numarası kısalmaz. Ayarı ve onu gizleyen bir parametresi yoktur
     (`tests/imza.test.ts`), kâğıt fişte yoktur. Ölçü takımı tek yerde: `src/styles/musteri-ekrani.css` `.d-olcu`.
     **Değiştirilebilir:** Yönetim ›
     Müşteri ekranı'ndan tema (gece ve porselen uygulamanın iki temasının değerlerinde, ev yeşili kafenin kendi rengi; §0

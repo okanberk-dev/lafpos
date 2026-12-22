@@ -5,8 +5,10 @@
  */
 
 /* Tek ölçü takımı: ızgara adımı (işaretin nokta aralığı; tam piksel, noktalar net), kenar payı, imzanın yazısı, işareti ve
-   sağ altta ona ayrılan şerit. Kabın içindeki her bölüm bunu kendi üstünde kurar */
+   sağ altta ona ayrılan şerit. `--d-imza-yeri`: imzanın kenar payından solda kapladığı en (işaret, boşluk, ad, adres 12.03 em;
+   sekmenin sol payı); yanındaki duyuru buraya giremez. Kabın içindeki her bölüm bunları kendi üstünde kurar */
 .d-olcu {
+  --d-imza-yeri: calc(var(--d-imza) * 12.1 + var(--d-serit) * 0.42);
   --d-adim: 9px;
   --d-pay: 40px;
   --d-imza: 17px;
@@ -84,11 +86,17 @@
   container-type: inline-size;
   padding-bottom: 64px;
 }
-/* Küçük kasa bilgisayarı (1093 × 614): üst pay kısalır, imzanın payı girişi eskisinden çok kaydırmaz */
+/* Küçük kasa bilgisayarı (1093 × 614): paylar kısalır, kartların ortak boyu (580 px) pencereye iner; giriş ve imza kaydırmadan
+   sığar */
 @media (max-height: 700px) {
   .d-giris {
     padding-top: 12px;
     padding-bottom: 60px;
+  }
+}
+@media (max-height: 700px) and (min-width: 1024px) {
+  .d-giris > div {
+    min-height: calc(100dvh - 72px);
   }
 }
 
@@ -107,7 +115,7 @@
   padding-bottom: calc(var(--d-serit) + 6px);
 }
 .d-dibi:not([data-kart]) > p {
-  max-width: calc(100% - var(--d-imza) * 11.4 - var(--d-serit) * 0.42);
+  max-width: calc(100% - var(--d-imza-yeri) - 16px);
 }
 @container (orientation: portrait) {
   .d-dibi {
@@ -362,7 +370,7 @@
 }
 .d-yer {
   grid-area: imza;
-  width: calc(var(--d-imza) * 11.4 + var(--d-serit) * 0.42);
+  width: var(--d-imza-yeri);
 }
 .d-duyuru {
   display: flex;
@@ -504,8 +512,9 @@
     margin-top: 0;
     font-size: max(28px, min(5.8cqi, calc(290cqi / var(--n))));
   }
+  /* Tabanı karşılamanınkinden büyük: telefonda uzun ad üç satıra iner ama en büyük yazı kalır */
   .d-ad {
-    font-size: max(28px, min(12.4cqi, calc(150cqi / var(--w)), calc(290cqi / (var(--n) + 5))));
+    font-size: max(32px, min(12.4cqi, calc(150cqi / var(--w)), calc(290cqi / (var(--n) + 5))));
   }
   .d-resim + .d-ad {
     margin-top: 0;
