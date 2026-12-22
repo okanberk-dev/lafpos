@@ -129,6 +129,7 @@ const ACTION_LABEL: Record<string, string> = {
   'order.comp': 'İkram',
   'order.discount': 'İndirim',
   'order.discount_removed': 'İndirim kaldırma',
+  'order.gift_receipt': 'Hediye fişi yazdırma',
   'order.merge': 'Birleştirme',
   'order.move': 'Masa taşıma',
   'order.numarator': 'Numaratör',

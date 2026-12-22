@@ -9,6 +9,7 @@ import { Effects } from '../lib/effects';
 import { odemeTuruKapisi, profilEkKapisi, profilKapisi } from '../lib/profil-kapisi';
 import { body, isoDateTime, kurus, query, tamBirim } from '../lib/http';
 import { CLOSED_PAGE_DEFAULT, CLOSED_PAGE_MAX, HISTORY_QUERY_MAX, KITCHEN_HISTORY_MAX } from '@shared/history';
+import type { HediyeFisiDTO } from '@shared/hediye-fisi';
 import { addDays, isCalendarDate } from '@shared/time';
 import { productReport, reportToday } from '../services/reports';
 import { afterDelivery } from '../delivery/service';
@@ -17,6 +18,7 @@ import { bootstrap } from '../services/bootstrap';
 import { istekKimligi, satirIstegiYinelendi } from '../services/satir-istegi';
 import { orderToDTO } from '../services/dto';
 import { floorState, kitchenTickets, ordersAwaitingHand } from '../services/floor';
+import { hediyeFisi } from '../services/hediye-fisi';
 import { closedOrderDetail, closedOrders, kitchenHistory, todayDays } from '../services/history';
 import { setOptionSoldOut } from '../services/menu';
 import * as orders from '../services/orders';
@@ -379,6 +381,20 @@ posRoutes.post('/orders/:id/bill', (c) => {
   const actor = actorFrom(c);
   write((t, fx) => orders.printBill(t, actor, fx, c.req.param('id')));
   return c.json(dto(c, c.req.param('id')));
+});
+
+/**
+ * Mağazanın fiyatsız hediye fişi basılıyor (KP-36; M-K8). Yetki fişi yeniden yazdıranınki: kapanan satışın dökümünü açabilen
+ * (`closedOrderDetail`; bugünün dışındaki gün rapor yetkisi ister). Satış, stok ve gün değişmez, yalnız denetim kaydı; yanıt o
+ * döküm ve varsa sonraki günlerde iade edilen adetler (ekran fişi ondan çizer). Kafe kasasında 403 `profil_kapali`
+ */
+posRoutes.post('/orders/:id/hediye-fisi', (c) => {
+  profilEkKapisi('magazaSatis');
+  const actor = actorFrom(c);
+  const dokum = closedOrderDetail(db, c.get('user'), c.req.param('id'));
+  const iadeEdilen = write((t, fx) => hediyeFisi(t, actor, fx, dokum.order.id));
+  const yanit: HediyeFisiDTO = Object.keys(iadeEdilen).length ? { ...dokum, iadeEdilen } : dokum;
+  return c.json(yanit);
 });
 
 posRoutes.post('/orders/:id/payments', async (c) => {

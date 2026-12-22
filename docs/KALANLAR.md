@@ -32,13 +32,14 @@ dalda, 0.94.0; GitHub Actions kilitli, CI yerelde).
   kafeler yeni sürümü gün kapalıyken kendiliğinden kurar. İki şubenin kasası Merkez'de "Otomatik"; Tuzla ve Marina ayrı
   denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki karo DK2'den (#410,
   yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
-- **Sahibin işi (0.93.0 canlıya çıkınca):** bildirimleri açık olan telefonda Uzaktan'ı bir kez açmak (bildirimler ondan
+- **Sahibin işi (0.93.0 canlıda):** bildirimleri açık olan telefonda Uzaktan'ı bir kez açmak (bildirimler ondan
   sonra sürer), kişilerin şubelerini Erişim'den seçmek; sahiplikten çıkacak kişi varsa docs/07 §4'teki sırayla (önce rol
   ve şubeleri yazılır, sonra ortam değişkeni değişir).
-- **Dalda bekleyen:** `kisi-dili` (0.94.0; kişiye bağlı dilin 1. dilimi K1, göç 0040; kurallar ve hangi ekranın İngilizce
-  olduğu `docs/10-DIL.md`). Birleştirmeden önce tam `npm test` ve tam e2e. `AGENTS.md` kural 8'e şu cümlenin
-  eklenmesi sahibin onayını bekliyor (o zamana dek kural `docs/10-DIL.md`'de): "Ekranın dili giriş yapan kişinindir; kâğıt,
-  müşteri ekranı ve çağrı ekranı şubenin dilinde kalır. Modül gövdesinde `t()` yazılmaz; kurallar `docs/10-DIL.md`."
+- **Kişiye bağlı dilin 1. dilimi (K1) bitti** (0.94.0, göç 0040; kurallar ve hangi ekranın İngilizce olduğu
+  `docs/10-DIL.md`). `AGENTS.md` kural 8'e şu cümlenin eklenmesi sahibin onayını bekliyor (o zamana dek kural
+  `docs/10-DIL.md`'de): "Ekranın dili giriş yapan kişinindir; kâğıt, müşteri ekranı ve çağrı ekranı şubenin dilinde kalır.
+  Modül gövdesinde `t()` yazılmaz; kurallar `docs/10-DIL.md`."
+- **Hediye fişi (M-K8) bitti** (0.95.0, göç yok; docs/09). Panelde özellik kataloğunun `hediyefisi` satırı "var" olacak.
 - **Sıradaki:** kişiye bağlı dilin kalanı: K2 (kafe satışı, mutfak ve bar, rezervasyon, sipariş kutuları;
   `e2e/dil.mjs`'in İngilizce hesap bölme, yemek kartı, el cihazında garson ve bar ekranı durakları da bu dilimde), K3 (kafe
   yönetimi), K4 (Uzaktan'ın "Tümü" ve Merkez'i, asistan, Yardım); `s08-disa-aktarim-dili` (CSV başlıkları ekranın dilinde);

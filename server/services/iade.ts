@@ -136,6 +136,9 @@ function oncekiIadeler(t: Tx | DB, orderId: string): Map<string, { qty: number; 
   return new Map(rows.map((r) => [r.itemId, { qty: Number(r.qty) || 0, amount: Number(r.amount) || 0 }]));
 }
 
+/** Kalem başına sonraki günlerde iade edilen adet (mağazanın hediye fişi, server/services/hediye-fisi.ts); iadesi yoksa boş */
+export const iadeEdilenAdetler = (t: Tx | DB, orderId: string): Record<string, number> => Object.fromEntries([...oncekiIadeler(t, orderId)].map(([id, r]) => [id, r.qty]));
+
 /** Tür başına önceki iadelerde geri verilen */
 function oncekiYollar(t: Tx | DB, orderId: string): { methodId: string; amount: number }[] {
   return t

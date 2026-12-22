@@ -2,12 +2,14 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Bike, Globe, Minus, Plus, Printer, ReceiptText, ShoppingBag, Store, Trash2, Undo2, UtensilsCrossed } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { hediyeFisiOlur } from '@shared/hediye-fisi';
 import { CLOSED_PAGE_DEFAULT, type ClosedOrderDetailDTO, type ClosedOrderRow, type ClosedOrdersDTO, HISTORY_QUERY_MAX } from '@shared/history';
 import { paraKesri, tl } from '@shared/money';
 import { refundCalc, refundKeeps } from '@shared/order-calc';
 import type { OrderDTO } from '@shared/types';
 import { addDays, currentBusinessDate, fmtTime } from '@shared/time';
 import { cesitliAd } from '@shared/urun-alanlari';
+import { HediyeFisiDugmesi } from '@/components/HediyeFisiDugmesi';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { Button } from '@/components/ui/Button';
 import { Input, SearchInput, Segmented, Select, Toggle } from '@/components/ui/Field';
@@ -339,6 +341,8 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
   const boot = useBoot();
   const can = useCan();
   const mode = useServiceMode();
+  // Fiyatsız hediye fişi yalnız mağaza kasasında (KP-36); kafede ve Uzaktan'da düğme yok
+  const magaza = useEk('magazaSatis');
   const navigate = useNavigate();
   const detail = useQuery({ queryKey: ['orders', 'kapanan', 'detay', id], queryFn: () => get<ClosedOrderDetailDTO>(`/history/orders/${id}`), enabled: !!id });
   const d = detail.data;
@@ -365,6 +369,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
             <Button variant="primary" className="flex-1" icon={<Printer className="size-4" />} onClick={() => printNow(<BillReceipt order={o} boot={boot} sizeLabel={sizeLabel} trainingDay={d?.trainingDay} />)}>
               {t('siparisler.dokum.yazdir')}
             </Button>
+            {magaza && hediyeFisiOlur(o) && <HediyeFisiDugmesi orderId={o.id} className="basis-full" />}
             {/* İade kalanı aynı türle yeniden yazar: ödeme alamayan (garson) yetkili onayıyla da yapamaz, düğme görünmez */}
             {d && d.date === today && o.status === 'kapali' && o.source === 'pos' && !o.extPaid && can('odeme.al') && (
               <Button variant="secondary" className="basis-full" icon={<Undo2 className="size-4" />} onClick={() => setIade(true)}>

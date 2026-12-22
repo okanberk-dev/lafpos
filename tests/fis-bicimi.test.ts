@@ -228,14 +228,14 @@ describe('satır genişliği: 80 mm ve 58 mm kâğıt', () => {
     const source = read('src/lib/print.tsx');
     // Satış, gün sonu, teslim ve deneme fişinin adı sözlükten (KP-19), banka gün sonununki kaynakta sabit. Yeni bir fiş
     // adı eklenirse buraya da eklensin
-    const SOZLUKTEN = ['fis.adisyon', 'fis.musteriNushasi', 'fis.isyeriNushasi', 'fis.z.baslik', 'fis.x.baslik', 'fis.teslim.baslik', 'fis.deneme.baslik', 'fis.tahsilat.baslik', 'fis.hesap.baslik'] as const;
+    const SOZLUKTEN = ['fis.adisyon', 'fis.musteriNushasi', 'fis.isyeriNushasi', 'fis.z.baslik', 'fis.x.baslik', 'fis.teslim.baslik', 'fis.deneme.baslik', 'fis.tahsilat.baslik', 'fis.hesap.baslik', 'fis.hediye'] as const;
     for (const k of SOZLUKTEN) expect(source, k).toContain(`'${k}'`);
-    // Türkçesi eski kâğıdın adının aynısı; son ikisi açık hesap tahsilatının fişi ve hesap hareketleri (yeni)
-    expect(SOZLUKTEN.map((k) => tr[k])).toEqual(['ADİSYON', 'MÜŞTERİ NÜSHASI', 'İŞYERİ NÜSHASI', 'GÜN SONU · Z {no}', 'ARA RAPOR (X)', 'TESLİM FİŞİ · Z {no}', 'DENEME FİŞİ', 'TAHSİLAT FİŞİ', 'HESAP HAREKETLERİ']);
+    // Türkçesi eski kâğıdın adının aynısı; son üçü açık hesap tahsilatının fişi, hesap hareketleri ve mağazanın hediye fişi (yeni)
+    expect(SOZLUKTEN.map((k) => tr[k])).toEqual(['ADİSYON', 'MÜŞTERİ NÜSHASI', 'İŞYERİ NÜSHASI', 'GÜN SONU · Z {no}', 'ARA RAPOR (X)', 'TESLİM FİŞİ · Z {no}', 'DENEME FİŞİ', 'TAHSİLAT FİŞİ', 'HESAP HAREKETLERİ', 'HEDİYE FİŞİ']);
     const sabit = ['BANKA GÜN SONU · PAVO'];
     for (const t of sabit) expect(source, t).toContain(t);
     const titles = [...SOZLUKTEN.flatMap((k) => [tr[k], en[k]!]).map((t) => t.replace('{no}', '99999')), ...sabit];
-    expect(source.match(/<Header boot=\{boot\} title=/g)).toHaveLength(8);
+    expect(source.match(/<Header boot=\{boot\} title=/g)).toHaveLength(9);
     // Mağaza iade fişinin adı sözlükten gelir (iki dilde): o da tek satıra sığar
     for (const t of ['İADE / RETURN', 'RETURN']) expect(width(t, size('.rc-title'), spacing('.rc-title')), t).toBeLessThanOrEqual(WIDE);
     expect(source.match(/className="rc-title"/g)).toHaveLength(2);
@@ -257,7 +257,7 @@ describe('satır genişliği: 80 mm ve 58 mm kâğıt', () => {
       [en['fis.toplam']!, 'KES 9,999,999'],
       [tr['fis.toplam'], `${tlPlain(99_999_999)} TL`],
     ]) expect(width(label!, total) + mm(2) + width(amount!, total), `${label} ${amount}`).toBeLessThanOrEqual(PAYLI);
-    for (const k of ['fis.adisyon', 'fis.musteriNushasi', 'fis.isyeriNushasi', 'fis.deneme.baslik'] as const) for (const t of [tr[k], en[k]!]) expect(width(t, size('.rc-title'), spacing('.rc-title')), t).toBeLessThanOrEqual(PAYLI);
+    for (const k of ['fis.adisyon', 'fis.musteriNushasi', 'fis.isyeriNushasi', 'fis.deneme.baslik', 'fis.hediye'] as const) for (const t of [tr[k], en[k]!]) expect(width(t, size('.rc-title'), spacing('.rc-title')), t).toBeLessThanOrEqual(PAYLI);
   });
 
   it('kalem: tutar sütunundan sonra ürün adına yer kalır; büyük numara ve çağrı kırılabilir', () => {

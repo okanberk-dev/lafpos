@@ -19,6 +19,7 @@ import { payConfirmFor, payConfirmGate } from '@shared/odeme-onay';
 import { cesitliAd } from '@shared/urun-alanlari';
 import { mealPosCashierWarning, tokenOperatorFor } from '@shared/yemek-karti';
 import { REMOTE } from '@/lib/remote';
+import { HediyeFisiDugmesi } from '@/components/HediyeFisiDugmesi';
 import { deviceCopyHere, printAfterComp, printAfterPayment } from '@/lib/after-payment';
 import { ApiError, errorMessage, get, post, put } from '@/lib/api';
 import { POS_YENIDEN_BASLAT, posIletisiBol } from '@shared/pos-yonlendirme';
@@ -587,6 +588,8 @@ export function PaymentModal({
             <Button icon={<Printer className="size-4" />} onClick={() => void printBill()}>
               {tt('odemeSonuc.fisYazdir')}
             </Button>
+            {/* Mağazada fiyatsız nüsha (KP-36): satış kapanınca, ürünü olan satışta */}
+            {magaza && result.closed && order.items.some((i) => !i.voided) && <HediyeFisiDugmesi orderId={order.id} />}
           </div>
         </div>
       </Modal>
