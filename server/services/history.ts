@@ -5,7 +5,6 @@ import { fisDili } from '@shared/profil';
 import { matchesTerms, matchesTermsOrTotal, searchTerms } from '@shared/search';
 import { addDays, currentBusinessDate } from '@shared/time';
 import type { KitchenTicket } from '@shared/types';
-import { cesitliAd } from '@shared/urun-alanlari';
 import { type DB, schema, type Tx } from '../db/client';
 import { type AuthUser, blindOrder, can, requirePermission, seesCashNumbers } from '../lib/auth';
 import { bad, ileti, notFound } from '../lib/http';
@@ -234,7 +233,7 @@ function parseCursor(before?: string | null): { at: number; id: string } | null 
 
 /**
  * Kapanan adisyonlar, en son kapanan üstte, sayfa sayfa (en çok 100 satır). Arama: adisyon no, masa ya da tür, müşteri
- * (kayıtlı müşteri, telefon, gel-al adı) ve ürün adı; günün kapananlarında, Türkçe harfe duyarsız. Sayı biçimindeki sözcük
+ * (kayıtlı müşteri, telefon, gel-al adı) ve ürün adı (satırda yazdığı gibi; mağazada rengi, bedeni ve stok koduyla); günün kapananlarında, Türkçe harfe duyarsız. Sayı biçimindeki sözcük
  * ("450", "450,00", "450.00") bunlara ek olarak satırda gösterilen toplamı kuruşu kuruşuna bulur (`matchesTermsOrTotal`).
  * Günler arası aralık (`from`–`to`, `closedRange`; rapor yetkisi, en çok 31 gün): aramasız aralık SQL ile aynı imleçle
  * sayfalanır, aramalı aralık aynı bellek süzgeciyle; yanıtta aralık (`from`, `to`) ve satırın iş günü (`day`). Aralıksız
@@ -267,17 +266,19 @@ export function closedOrders(
       .limit(limit + 1)
       .all();
   } else {
-    // Arama günün bütün kapananlarında: ürün adları tek sorguyla, süzgeç bellekte (`foldTr`)
+    // Arama günün bütün kapananlarında: ürün adları tek sorguyla, süzgeç bellekte (`foldTr`). Ad, satırın özetindekiyle aynı
+    // işlevden (`satirAdlari`): kasiyer satırda yazan rengi, bedeni ve stok kodunu arayınca bulur. İptal edilen kalem özette
+    // yazmaz, aranmaz; ama satır adının kararına özetteki gibi girer
     const all = from().where(inDay).orderBy(desc(closedAtOf), desc(orders.id)).all();
     const itemNames = new Map<string, string>();
-    for (const r of t
-      .select({ orderId: orderItems.orderId, name: orderItems.name, nitelikOzeti: orderItems.nitelikOzeti })
+    const kalemler = t
+      .select({ orderId: orderItems.orderId, name: orderItems.name, productId: orderItems.productId, isService: orderItems.isService, nitelikOzeti: orderItems.nitelikOzeti, voided: orderItems.voided })
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(and(inDay, eq(orderItems.voided, false)))
-      .all()) {
-      itemNames.set(r.orderId, `${itemNames.get(r.orderId) ?? ''} ${cesitliAd(r.name, r.nitelikOzeti)}`);
-    }
+      .where(inDay)
+      .all();
+    const aranan = satirAdlari(kalemler, t);
+    for (const i of kalemler) if (!i.voided) itemNames.set(i.orderId, `${itemNames.get(i.orderId) ?? ''} ${aranan(i)}`);
     const hits = all.filter((r) =>
       matchesTermsOrTotal(
         `${r.source === 'laffogato' ? (r.extNo ?? r.no) : r.no} ${r.no} ${orderLabel(r, r.tableName)} ${ORDER_TYPE_LABEL[r.type] ?? ''} ${r.source === 'laffogato' ? 'online' : ''} ${r.deliveryName ?? ''} ${r.customerName ?? ''} ${r.customerPhone ?? ''} ${itemNames.get(r.id) ?? ''}`,

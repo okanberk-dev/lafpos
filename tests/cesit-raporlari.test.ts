@@ -88,6 +88,12 @@ const gun = (id: string) => m.db.select().from(m.schema.businessDays).where(eq(m
 const araRapor = (id: string): ZSummary => m.gunler.computeSummary(m.db, gun(id));
 const urunRaporu = (from = bugun, to = bugun) => h.ok<UrunRaporu>('patron', 'GET', `/reports/products?from=${from}&to=${to}`);
 const kalemRaporu = (kind: string) => h.ok<KalemRaporu>('patron', 'GET', `/reports/items?kind=${kind}&from=${bugun}&to=${bugun}`);
+/** Kapanan siparişlerde arama: bulunan siparişler ve sayaç */
+const kapananAra = async (q: string) => {
+  const { rows, count } = await h.ok<{ rows: { id: string; summary: string }[]; count: number }>('mudur', 'GET', `/history/orders?q=${encodeURIComponent(q)}`);
+  expect(count, q).toBe(rows.length);
+  return rows;
+};
 const csv = (type: string) => h.ok<string>('patron', 'GET', `/reports/export.csv?type=${type}&from=${bugun}&to=${bugun}`);
 
 /** Aynı veriyi çeşitleri ayırmayan (fiş dili Türkçe) mağaza gibi okur: listelerin bu sürümden önceki hali */
@@ -122,6 +128,9 @@ describe('kafe ve Türkçe mağaza: listeler eskisi gibi', () => {
       // Kafede özet dolu olsa da (profil sonradan değişti) kalemin adı olduğu gibi
       const kalem = { name: 'Latte', productId: urunler.kMavi!, isService: false, nitelikOzeti: 'Mavi' };
       expect(m.ad.satirAdlari([kalem])(kalem)).toBe('Latte');
+      // Kapanan siparişlerin araması da satırda yazanı bulur: ad bulunur, satırda yazmayan renk bulunmaz
+      expect((await kapananAra('deneme tabak')).map((r) => r.summary)).toEqual(['3 Deneme Tabak']);
+      expect(await kapananAra('turuncu')).toEqual([]);
       await gunKapat(id, date);
     };
     await dene('2026-08-01');
@@ -211,13 +220,13 @@ describe('mağaza: çeşitler her listede ayrı satır', () => {
     for (const ad of ADLAR) expect(dosya).toContain(`\n${ad};`);
   });
 
-  it('patron paneli ve kapanan siparişler çeşidi yazar; kapanan siparişte renkle aranır', async () => {
+  it('patron paneli ve kapanan siparişler çeşidi yazar; kapanan siparişte renkle ve stok koduyla aranır', async () => {
     const patron = await h.ok<{ top: { name: string }[]; netSales: number }>('patron', 'GET', '/reports/patron');
     expect(patron.top.map((p) => p.name).sort()).toEqual(ADLAR);
     const kapanan = await h.ok<{ rows: { id: string; summary: string; more: number }[] }>('mudur', 'GET', '/history/orders');
     expect(kapanan.rows.find((r) => r.id === kapananId)).toMatchObject({ summary: '3 Deneme Havlu · Mavi · 50x90, 2 Deneme Havlu · Krem · 50x90, 1 Deneme Havlu · Krem · 70x140', more: 3 });
-    const ara = await h.ok<{ rows: { id: string }[] }>('mudur', 'GET', `/history/orders?q=${encodeURIComponent('70x140')}`);
-    expect(ara.rows.map((r) => r.id)).toEqual([kapananId]);
+    // İptal edilen kalem satırın özetinde yazmaz, aramada da bulunmaz (DK-02 ikinci siparişte iptal)
+    for (const q of ['70x140', 'DK-02', 'kase krem dk-01']) expect((await kapananAra(q)).map((r) => r.id), q).toEqual([kapananId]);
   });
 
   it('AsilPOS Uzaktan: günlük özet çeşidi yazar, dönem toplamı kasadakiyle aynı; eski kasanın gününü de toplar', async () => {
@@ -262,6 +271,12 @@ describe('mağaza: çeşitler her listede ayrı satır', () => {
     const eskiGun = m.db.select().from(orderItems).where(eq(orderItems.orderId, kapananId)).all();
     for (const i of eskiGun) m.db.update(orderItems).set({ nitelikOzeti: null }).where(eq(orderItems.id, i.id)).run();
     expect((await urunRaporu()).products.map((p) => p.name).sort()).toEqual(ADLAR);
+    // Kapanan siparişlerin satırı da öyle yazar; arama satırda yazanı bulur
+    for (const q of ['70x140', 'mavi 50x90 dk-02']) {
+      const bulunan = await kapananAra(q);
+      expect(bulunan.map((r) => r.id), q).toEqual([kapananId]);
+      expect(bulunan[0]!.summary).toContain('1 Deneme Havlu · Krem · 70x140');
+    }
     // Satışta dondurulan renk, ürünün bugünkü rengini yener
     for (const i of eskiGun) m.db.update(orderItems).set({ nitelikOzeti: i.nitelikOzeti }).where(eq(orderItems.id, i.id)).run();
     const mavi = m.db.select().from(products).where(eq(products.id, urunler.mavi!)).get()!;
@@ -300,5 +315,26 @@ describe('satır adı kuralı (server/services/cesit-adi.ts)', () => {
     expect(liste.map(ad)).toEqual(['Deneme Kutu [r601]', 'Deneme Kutu', cesitliAd('Silinmiş Ürün', 'Gri'), 'Teslimat']);
     // Karar listenin satışına bakmaz: adaşı satılmayan gün de aynı ad
     expect(m.ad.satirAdlari(liste.slice(0, 1))(liste[0]!)).toBe('Deneme Kutu [r601]');
+  });
+
+  it('kısa adı aynı iki ürün: biri satılsa da ikisi satılsa da stok koduyla (satışa kısa ad yazılır)', async () => {
+    m.db.update(m.schema.businessDays).set({ date: '2026-08-03' }).where(eq(m.schema.businessDays.date, bugun)).run();
+    const id = await gunAc();
+    await urun('kupa1', 'Deneme Büyük Kupa', 10_000, 'r701', ['Krem'], 'K1');
+    await urun('kupa2', 'Deneme Küçük Kupa', 10_000, 'r702', ['Krem'], 'K2');
+    // Birinin adı, ötekinin kısa adıyla aynı
+    await urun('fincan1', 'Deneme Fincan', 10_000, 'r703', ['Krem'], 'F1');
+    await urun('fincan2', 'Deneme Küçük Fincan', 10_000, 'r704', ['Krem'], 'F2');
+    for (const k of ['kupa1', 'kupa2']) await h.ok('patron', 'PATCH', `/admin/products/${urunler[k]}`, { shortName: 'Kupa' });
+    await h.ok('patron', 'PATCH', `/admin/products/${urunler.fincan2}`, { shortName: 'Deneme Fincan' });
+    const adlar = () => araRapor(id).topProducts.map((p) => p.name).sort();
+    await ode(await sat([['kupa1', 1], ['fincan2', 1]]));
+    expect(adlar()).toEqual(['Deneme Fincan · Krem [F2]', 'Kupa · Krem [K1]']);
+    await ode(await sat([['kupa2', 1], ['fincan1', 1]]));
+    expect(adlar()).toEqual(['Deneme Fincan · Krem [F1]', 'Deneme Fincan · Krem [F2]', 'Kupa · Krem [K1]', 'Kupa · Krem [K2]']);
+    // Kısa adı sonradan yazılan ürün asıl adıyla da satılmıştı: adaşının adı o günden sonra da aynı kalır
+    await h.ok('patron', 'PATCH', `/admin/products/${urunler.fincan1}`, { shortName: 'Fincan' });
+    const eski = { productId: urunler.fincan2!, name: 'Deneme Fincan', nitelikOzeti: 'Krem', isService: false };
+    expect(m.ad.satirAdlari([eski])(eski)).toBe('Deneme Fincan · Krem [F2]');
   });
 });

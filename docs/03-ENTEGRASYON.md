@@ -1122,7 +1122,9 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
 - **Kasanın kendi listelerinde çeşit** (kasa 0.96.0; server/services/cesit-adi.ts, gün yüküyle ortak kural `cesitKodlari`):
   aynı mağazada Raporlar (Ürünler, Hazırlama, iptal, ikram, indirim), bunların CSV'leri, ara rapor ve gün sonunun "En çok
   satanlar"ı, patron paneli, Genel bakış, kapanan siparişlerin özeti ve AsilPOS Uzaktan'a giden günlük özet satırı aynı adla
-  yazar; ad burada POS adı değil kalemin adıdır (`Deneme Tabak · Mavi [DT-01]`). Raporlar ve Uzaktan'da satırın anahtarı
+  yazar; ad burada POS adı değil kalemin adıdır (`Deneme Tabak · Mavi [DT-01]`). Kalemin adı ürünün kısa adı
+  varsa odur: kısa adı aynı iki ürün de stok koduyla ayrılır, yalnız biri satılsa da. Kapanan siparişlerin araması satırda
+  yazan adla yapılır. Raporlar ve Uzaktan'da satırın anahtarı
   ürünün kimliğidir (`prod[]`'un ilk öğesi, değişmedi), gün sonunda satırın adı. Adet, ciro ve KDV değişmez: ayrılan
   satırların toplamı eski birleşik satırdır. Gün sonu kâğıdında ürün listesi yoktur. Eski dönem: Raporlar, CSV ve Uzaktan
   çeşidi dondurulmamış kalemi (0.91.0'dan önce satılmış) ürünün bugünkü nitelikleriyle yazar (Uzaktan'ın eski günleri

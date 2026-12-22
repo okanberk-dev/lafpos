@@ -37,6 +37,7 @@ const nitelikMetniOzeti = bellekli((metin) => ozetDuz(niteliklerOzeti(nitelikler
 export interface KatalogUrunu {
   id: string;
   name: string;
+  shortName: string | null;
   posName: string | null;
   priceL: number | null;
   attributes: string | null;
@@ -48,7 +49,7 @@ export interface KatalogUrunu {
 /** Katalogun satır adına giren alanları; satıştan kalkmış ve kasada açılmış ürün de (bir ad günden güne iki ürünü göstermemeli) */
 export function katalogUrunleri(t: Tx | DB = db): KatalogUrunu[] {
   const p = schema.products;
-  return t.select({ id: p.id, name: p.name, posName: p.posName, priceL: p.priceL, attributes: p.attributes, sku: p.sku, extSource: p.extSource, extId: p.extId }).from(p).all();
+  return t.select({ id: p.id, name: p.name, shortName: p.shortName, posName: p.posName, priceL: p.priceL, attributes: p.attributes, sku: p.sku, extSource: p.extSource, extId: p.extId }).from(p).all();
 }
 
 const katalogOzeti = (u: Pick<KatalogUrunu, 'attributes'>) => (u.attributes ? nitelikMetniOzeti(u.attributes) : '');
@@ -101,6 +102,15 @@ export function cesitKodlari(
   return out;
 }
 
+/**
+ * Ürünün kasanın kendi kalemlerinde alabildiği adlar: kısa adı varsa satışa o yazılır (server/services/orders.ts `addItems`),
+ * asıl adı da sayılır: kısa adı yazılmadan önce onunla satılmış olabilir, adaşının satır adı o gün değişmemeli
+ */
+const kalemAdlari = (u: KatalogUrunu): string[] => {
+  const kisa = u.shortName?.trim();
+  return kisa && kisa !== u.name ? [u.name, kisa] : [u.name];
+};
+
 /** Satır adına bakılan kalem alanları (`order_items` satırının parçası) */
 export type AdliKalem = Pick<typeof schema.orderItems.$inferSelect, 'name' | 'productId' | 'isService' | 'nitelikOzeti'>;
 
@@ -129,7 +139,7 @@ export function satirAdlari(kalemler: readonly AdliKalem[], t: Tx | DB = db): (i
     adaylar,
     [...adaylar.values()].map((a) => ({ ad: cesitliAd(a.ad, a.ozet), perakendeId: a.perakendeId })),
     () => katalog,
-    (u) => [u.name],
+    kalemAdlari,
   );
   return (i) => {
     const a = cozulen(i);

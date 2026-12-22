@@ -8,9 +8,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 - Mağazada aynı ürünün renkleri ve bedenleri kasanın kendi listelerinde de ayrı satırdır ("Deneme Tabak · Mavi"): Raporlar'da
   ürünler, iptal, ikram ve indirim, bunların CSV dosyaları, ara rapor ve gün sonunda en çok satanlar, patron paneli, kapanan
-  siparişler ve AsilPOS Uzaktan'ın raporları. Adı ve rengi aynı iki ürün stok koduyla ayrılır. Toplamlar, adetler ve KDV
-  değişmez. Eski dönemin raporu ürünün bugünkü rengiyle yazılır; daha önce kapanmış günlerin gün sonu ekranı kapandığı gibi
-  kalır. Kafe kasalarında ve Türkçe mağazada hiçbir şey değişmez.
+  siparişler ve AsilPOS Uzaktan'ın raporları. Adı (ya da kısa adı) ve rengi aynı iki ürün stok koduyla ayrılır; kapanan
+  siparişler satırda yazan renk, beden ve stok koduyla da aranır. Toplamlar, adetler ve KDV değişmez. Eski dönemin
+  raporu ürünün bugünkü rengiyle yazılır; daha önce kapanmış günlerin gün sonu ekranı kapandığı gibi kalır. Kafe kasalarında ve Türkçe mağazada hiçbir şey değişmez.
 
 ## 0.93.0 (22 Aralık 2026)
 
