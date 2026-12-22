@@ -123,7 +123,8 @@ export const REMOTE_STATES = [
     route: '/uzaktan-yonetim?sekme=erisim',
     name: 'davet-subeleri',
     run: async (page) => {
-      const { shops } = shopMocks(Date.now());
+      // Tek şube: birden çok şubede ekran önce şube seçtirir (REMOTE_SHOP_ROUTES)
+      const shops = shopMocks(Date.now()).shops.slice(0, 1);
       let giden = null;
       await page.route('**/api/uzaktan/dukkanlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shops) }));
       await page.route('**/api/kontrol/uye', (r) => ((giden = r.request().postDataJSON()), r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, kod: 'ORNK-1234-ABCD', bitis: Date.now() + 86_400_000 }) })));
