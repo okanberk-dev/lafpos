@@ -343,7 +343,7 @@ const iadeBelgesi = {
  * İngilizce fişler: mağaza düzeni (Kenya) ve dili İngilizce kafe (masa, garson, kişi, pay, servis); Kenya'nın gün sonu, ara
  * raporu, teslim ve deneme fişi; eğitim gününün damgalı fişleri (KP-19/2)
  */
-function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, IadeFisi, TeslimReceipt, TestReceipt, TahsilatFisi, HesapHareketleriFisi, fisKoduUret }) {
+function ingilizceOrnekler({ BillReceipt, HediyeFisi, StoreCopyReceipt, ZReceipt, IadeFisi, TeslimReceipt, TestReceipt, TahsilatFisi, HesapHareketleriFisi, fisKoduUret }) {
   const ayar = { businessName: 'Casa Linen & Home', receiptHeader: 'Bedding · Kitchen · Fragrance', businessAddress: 'Village Market, Limuru Road, Gigiri, Nairobi', businessPhone: '+254 700 000 000', receiptFooter: 'Thank you for shopping with us', serviceMode: 'self', sizeLabels: { M: 'Medium', L: 'Large' } };
   const magaza = { ...boot(ayar), branch: { name: 'Village Market', code: 'VMK' }, profil: KENYA_MAGAZA };
   // KDV dökümü kapalı mağaza (dili Türkçe olmayan mağazanın hazır ayarı; server/lib/settings.ts `magazaFisiniSadelestir`)
@@ -386,6 +386,9 @@ function ingilizceOrnekler({ BillReceipt, StoreCopyReceipt, ZReceipt, IadeFisi, 
     ['iade-kodu', createElement(BillReceipt, { order: { ...magazaSatisi, status: 'kapali', closedAt: AT, paid: magazaSatisi.total, fisKodu: kodlar[0] }, boot: magaza, sizeLabel, copy: true }), kodlar[0]],
     ['egitim-iade-kodu', createElement(BillReceipt, { order: { ...magazaSatisi, dayId: egitimGunu.day.id, fisKodu: kodlar[1] }, boot: egitimGunu, sizeLabel }), kodlar[1]],
     [SADE + 'musteri-nushasi', createElement(BillReceipt, { order: { ...magazaSatisi, status: 'kapali', closedAt: AT, paid: magazaSatisi.total, fisKodu: kodlar[0] }, boot: sade, sizeLabel, copy: true }), kodlar[0]],
+    // Fiyatsız hediye fişi (KP-36): aynı iade kodu; eğitim gününde damgalı
+    ['hediye-fisi', createElement(HediyeFisi, { order: { ...magazaSatisi, status: 'kapali', closedAt: AT, paid: magazaSatisi.total, fisKodu: kodlar[0] }, boot: magaza, sizeLabel }), kodlar[0]],
+    ['egitim-hediye-fisi', createElement(HediyeFisi, { order: { ...magazaSatisi, status: 'kapali', closedAt: AT, dayId: egitimGunu.day.id, fisKodu: kodlar[1] }, boot: egitimGunu, sizeLabel }), kodlar[1]],
     ['iade-fisi', createElement(IadeFisi, { belge: iadeBelgesi, boot: magaza }), null, UZUN_TOPLAM],
     [SADE + 'iade-fisi', createElement(IadeFisi, { belge: iadeBelgesi, boot: sade }), null, UZUN_TOPLAM],
     // Açık hesap tahsilatı: M-Pesa koduyla; eğitim gününde damgalı. Hesap hareketleri: iptal edilen tahsilat ve ters kaydı;

@@ -35,6 +35,8 @@ fişi, iç depolar ve okuyucuyla sayım, 0.92.0'a kadar ana dalda; GitHub Action
   kişilerin şubelerini Erişim'den seçmek; sahiplikten çıkacak kişi varsa docs/07 §4'teki
   sırayla (önce rol ve şubeleri yazılır, sonra ortam değişkeni değişir). Sıradaki: `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde), kalan mağaza dilimleri ve
   kişiye bağlı dil.
+- **Dalda bekleyen (M-K8):** `hediye-fisi` (0.95.0; mağazanın fiyatsız hediye fişi, docs/09). Kafeye dokunmaz, göç yok; tam
+  test ve tam e2e birleştirmeden önce. Panelde özellik kataloğunun `hediyefisi` satırı "var" olacak.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.

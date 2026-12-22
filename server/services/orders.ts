@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { hediyeFisiOlur } from '@shared/hediye-fisi';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { holdsUntilPaid, normalizeNumarator, numaratorLabel } from '@shared/service-mode';
@@ -1460,6 +1461,17 @@ export function printBill(t: Tx, actor: Actor, fx: Effects, orderId: string): Or
   const updated = loadOrder(t, orderId);
   orderEvents(fx, updated, actor.user.id, 'order.bill');
   return updated;
+}
+
+/**
+ * Hediye fişinin denetim kaydı (KP-36): fişi yeniden yazdırmanınki gibi, kendi adıyla. Satışa dokunmaz: `billPrintedAt`
+ * yazılmaz (hediye fişi hesap değildir, sonraki iptal "hesap yazdırıldıktan sonra" sayılmaz), sürümü ve günü aynı kalır,
+ * ekranlara olay yayılmaz (değişen bir şey yok). Yetkiyi uç denetler (`closedOrderDetail`)
+ */
+export function hediyeFisi(t: Tx, actor: Actor, fx: Effects, orderId: string): void {
+  const o = loadOrder(t, orderId);
+  if (!hediyeFisiOlur({ ...o, items: orderItems(t, orderId) })) throw conflict(ileti('hata.hediye_fisi'), 'hediye_fisi');
+  fx.audit(t, { userId: actor.user.id, action: 'order.gift_receipt', orderId, amount: o.total, message: `#${o.no} hediye fişi yazdırıldı` });
 }
 
 // ─── Ödeme ───────────────────────────────────────────────────────────────────

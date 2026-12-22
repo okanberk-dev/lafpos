@@ -381,6 +381,19 @@ posRoutes.post('/orders/:id/bill', (c) => {
   return c.json(dto(c, c.req.param('id')));
 });
 
+/**
+ * Mağazanın fiyatsız hediye fişi basılıyor (KP-36; M-K8). Yetki fişi yeniden yazdıranınki: kapanan satışın dökümünü açabilen
+ * (`closedOrderDetail`; bugünün dışındaki gün rapor yetkisi ister). Satış, stok ve gün değişmez, yalnız denetim kaydı; yanıt o
+ * döküm (ekran fişi ondan çizer). Kafe kasasında 403 `profil_kapali`
+ */
+posRoutes.post('/orders/:id/hediye-fisi', (c) => {
+  profilEkKapisi('magazaSatis');
+  const actor = actorFrom(c);
+  const dokum = closedOrderDetail(db, c.get('user'), c.req.param('id'));
+  write((t, fx) => orders.hediyeFisi(t, actor, fx, dokum.order.id));
+  return c.json(dokum);
+});
+
 posRoutes.post('/orders/:id/payments', async (c) => {
   const input = await body(
     c,

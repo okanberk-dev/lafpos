@@ -576,6 +576,49 @@ export function BillReceipt({
 }
 
 /**
+ * Hediye fişi (KP-36; M-K8): satış fişinin hediyeyle verilen, fiyatsız nüshası; yalnız mağazada (kapısı
+ * shared/hediye-fisi.ts ve `magazaSatis` eki, basması src/lib/hediye-fisi.tsx). Başlık, tarih, fiş no, ürünler (satış
+ * fişindeki ad, renk ve beden, adet) ve satış fişinin iade kodu: iade bu kâğıt okutularak da açılır. Tutar, toplam, ödeme,
+ * vergi, indirim, müşteri ve kasiyer yazılmaz; satır notu da (serbest yazı, tutar geçebilir). Tarih iki dilde de satışın
+ * kapandığı an. Eğitim gününün damgası, kâğıt genişliği ve sağ pay satış fişindeki gibi
+ */
+export function HediyeFisi({ order, boot, sizeLabel, trainingDay }: { order: OrderDTO; boot: BootstrapDTO; sizeLabel: (s: string) => string; trainingDay?: boolean | null }) {
+  const dil = fisDili(boot.profil);
+  const egitim = egitimGunu(boot, satisGunu(boot, order, trainingDay));
+  return (
+    <div className="rc">
+      <Header boot={boot} title={cevir(dil, 'fis.hediye')} />
+      {egitim && <EgitimDamgasi dil={dil} />}
+      <div className="rc-block">
+        <Row strong l={cevir(dil, 'fis.fisNo')} r={String(order.no)} />
+        <Row l={cevir(dil, 'fis.tarih')} r={fisTarihi(boot, order.closedAt ?? Date.now())} />
+      </div>
+      <Hr />
+      <div className="rc-items">
+        {order.items
+          .filter((i) => !i.voided)
+          .map((i) => (
+            <div key={i.id} className="rc-item">
+              <span className="rc-qty">{i.qty}x</span>
+              <span className="rc-item-name">
+                {cesitliAd(i.name, i.nitelikOzeti)}
+                {i.size !== 'TEK' ? ` ${sizeLabel(i.size)}` : ''}
+              </span>
+            </div>
+          ))}
+      </div>
+      <Hr />
+      {order.fisKodu && <IadeKodu kod={order.fisKodu} dil={dil} />}
+      {egitim && <EgitimDamgasi dil={dil} />}
+      <div className="rc-foot">
+        <div className="rc-strong">{cevir(dil, 'fis.alt')}</div>
+        {boot.settings.receiptFooter && <div className="rc-pre rc-foot-note">{boot.settings.receiptFooter}</div>}
+      </div>
+    </div>
+  );
+}
+
+/**
  * Satış fişinin iade kodu (KS21; KP-19/4): Code 128 (shared/barkod128.ts), yazı alanı genişliğinde, iki yanda 10 modül sessiz
  * bölgeyle; altında dörtlü gruplarla okunur yazısı (İade aramasına elle de yazılır). Yalnız mağaza düzeninde ve sunucu kodu
  * verdiyse (shared/fis-kodu.ts: mağaza, iade açık, fiş dili Türkçe değil): kafenin ve Türkiye mağazasının fişi bayt bayt aynı.

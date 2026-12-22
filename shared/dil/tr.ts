@@ -1223,6 +1223,7 @@ export const tr = {
   'fis.alt': 'BİLGİ FİŞİDİR · MALİ DEĞERİ YOKTUR',
   // Satış fişinin iade kodunun başlığı (KS21; yalnız dili Türkçe olmayan mağaza fişinde basılır)
   'fis.iadeKodu': 'İade kodu',
+  'fis.hediye': 'HEDİYE FİŞİ',
   'fis.isyeriAlt': 'İŞYERİ NÜSHASI · MALİ DEĞERİ YOKTUR',
   // Gün sonu (Z), ara rapor (X), teslim ve deneme fişi (KP-19/1). Türkçesi kâğıttaki eski metnin bayt bayt aynısı
   // (tests/fixtures/fis-tr.golden.json, fis-dili-tr.golden.json, fis-kes.golden.json)
@@ -1877,6 +1878,10 @@ export const tr = {
   'odemeSonuc.siradakiPay': 'Sıradaki pay',
   'odemeSonuc.kalaniAl': 'Kalanı al',
   'odemeSonuc.fisYazdir': 'Fiş yazdır',
+
+  // Mağazanın fiyatsız hediye fişi (KP-36; src/lib/hediye-fisi.tsx): ödeme sonucu, İşlemler ve kapanan satış
+  'hediyeFisi.yazdir': 'Hediye fişi yazdır',
+  'hediyeFisi.ipucu': 'Fiyat, toplam ve ödeme yazmaz',
   // ── Ödeme penceresi (KS08; src/pages/order/PaymentModal.tsx): mağazada görünen yollar (tutar ve kalem, nakit, kart,
   // M-Pesa, açık hesap, alınan ödemeler ve iptali). Türkçesi eski metnin aynısı (tests/odeme-dili.test.ts). Kafe yolları
   // (hesap bölme ve paylar, yemek kartı, bahşiş, yazarkasa, ciro dışı kapanış) Türkçe kalır: mağazada görünmezler ──
@@ -2142,6 +2147,7 @@ export const tr = {
   'hata.fis_kodu_bozuk': 'Fiş kodu okunamadı: yeniden okutun ya da fiş no ile arayın',
   'hata.fis_kodu_sube': 'Bu fiş başka bir şubenin; iadesi o şubede yapılır',
   'hata.fis_kodu_kasa': 'Bu fiş bu şubenin başka bir kasasının; iadesi o kasada yapılır',
+  'hata.hediye_fisi': 'Hediye fişi yalnız kapanmış satışa basılır',
   'hata.iade_sure_disi.gun': 'Fiş {sure} günlük iade süresinin dışında ({gecen} gün): süre dışı iade yetkili onayıyla yapılır',
   'hata.note_required.diger': '"Diğer" nedeninde açıklama yazılmalı',
   'hata.iade_stok_durumu': 'Aynı kalemin adetleri tek stok durumuyla iade edilir (satılabilir ya da hasarlı): ikisi için ayrı iade yapın',
@@ -4030,6 +4036,7 @@ export const tr = {
   'denetim.eylem.order.comp': 'İkram',
   'denetim.eylem.order.discount': 'İndirim',
   'denetim.eylem.order.discount_removed': 'İndirim kaldırma',
+  'denetim.eylem.order.gift_receipt': 'Hediye fişi yazdırma',
   'denetim.eylem.order.merge': 'Birleştirme',
   'denetim.eylem.order.move': 'Masa taşıma',
   'denetim.eylem.order.numarator': 'Numaratör',

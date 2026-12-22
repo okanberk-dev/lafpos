@@ -1149,6 +1149,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   // Müşavir teyidine açık: vergi faturası olmadığını açıkça söyler (docs/09-KENYA-PERAKENDE.md §7.2)
   'fis.alt': 'THIS IS NOT A TAX INVOICE',
   'fis.iadeKodu': 'Returns code',
+  'fis.hediye': 'GIFT RECEIPT',
   'fis.isyeriAlt': 'MERCHANT COPY · NOT A TAX INVOICE',
   // Gün sonu (Z), ara rapor (X), teslim ve deneme fişi (KP-19/1)
   'fis.z.baslik': 'END OF DAY · Z {no}',
@@ -1776,6 +1777,10 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'odemeSonuc.siradakiPay': 'Next share',
   'odemeSonuc.kalaniAl': 'Take the rest',
   'odemeSonuc.fisYazdir': 'Print receipt',
+
+  // Mağazanın fiyatsız hediye fişi (KP-36; src/lib/hediye-fisi.tsx): ödeme sonucu, İşlemler ve kapanan satış
+  'hediyeFisi.yazdir': 'Print gift receipt',
+  'hediyeFisi.ipucu': 'No prices, total or payment',
   // Ödeme penceresi (KS08): mağazada görünen yollar
   'odeme.baslik': 'Payment · {ad}',
   'odeme.altBaslik': 'Total {toplam}',
@@ -2026,6 +2031,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.fis_kodu_bozuk': 'The receipt code didn’t read correctly: scan it again or search by receipt no.',
   'hata.fis_kodu_sube': 'This receipt is from another branch; return it at that branch',
   'hata.fis_kodu_kasa': 'This receipt is from another till in this branch; return it at that till',
+  'hata.hediye_fisi': 'A gift receipt can only be printed for a closed sale',
   'hata.iade_sure_disi.gun': 'The receipt is past the {sure}-day return period ({gecen} days): a late return needs a manager’s approval',
   'hata.note_required.diger': 'Enter a note for the “Other” reason',
   'hata.iade_stok_durumu': 'All units of one item are returned in one stock state (sellable or damaged): make a separate return for each',
@@ -3858,6 +3864,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'denetim.eylem.order.comp': 'Complimentary',
   'denetim.eylem.order.discount': 'Discount',
   'denetim.eylem.order.discount_removed': 'Discount removed',
+  'denetim.eylem.order.gift_receipt': 'Gift receipt printed',
   'denetim.eylem.order.merge': 'Merge',
   'denetim.eylem.order.move': 'Table move',
   'denetim.eylem.order.numarator': 'Pager',

@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.95.0 (22 Aralık 2026)
+
+- Mağaza kasasında hediye fişi: satıştan sonra ödeme sonucundaki "Hediye fişi yazdır", eski fişte Siparişler › Kapanan'daki
+  dökümden ya da satışın İşlemler'inden basılır. Kâğıtta mağazanın adı, tarih, fiş no, ürünler (renk ve bedeniyle) ve adet
+  yazar; fiyat, toplam, ödeme, vergi ve müşteri yazmaz. Satış fişindeki iade kodunu taşır: ürünü hediye alan bu fişle iade
+  başlatabilir. Fişin dili şubenin dilidir. Basınca satış, stok ve gün sonu değişmez, yalnız denetim kaydına yazılır.
+  Kafelerde hiçbir şey değişmez.
+
 ## 0.93.0 (22 Aralık 2026)
 
 - AsilPOS Uzaktan'da kişinin göreceği şubeler seçilir: Erişim'de kişi eklerken "Bütün şubeler" ya da "Seçili şubeler"

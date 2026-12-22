@@ -2417,7 +2417,7 @@ async function siparislerIngilizce(browser, server, a, { yastik }, failures, den
         await detay.waitFor({ timeout: 8000 });
         const secili = await page.getByRole('tab', { selected: true }).filter({ visible: true }).first().textContent();
         if (!/^Closed/.test(secili ?? '')) problems.push(`seçili sekme ${JSON.stringify(secili)} (Closed beklenirdi)`);
-        for (const d of ['Return items', 'Void sale', 'Reprint receipt', 'Open sale']) await detay.getByRole('button', { name: d, exact: true }).waitFor({ timeout: 5000 });
+        for (const d of ['Return items', 'Void sale', 'Reprint receipt', 'Print gift receipt', 'Open sale']) await detay.getByRole('button', { name: d, exact: true }).waitFor({ timeout: 5000 });
         kontrol(problems, 'kapanan satışın dökümü', await metinler(detay));
       });
       await adim(
@@ -2862,6 +2862,18 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
       if (/VAT|Exempt/.test(f.metin) || f.pay !== '4mm' || !f.sag) failures.push(`perakende · satış akışı: mağazanın sade fişi değil (${f.kap}, sağ pay ${f.pay || 'yok'}): ${f.metin.slice(0, 300)}`);
       const eksik = BEKLENEN.filter((s) => !f.metin.includes(s));
       if (f.lang !== 'en' || eksik.length || TURKCE.test(f.metin)) failures.push(`perakende · satış akışı: fiş şubenin dilinde değil (${f.kap}, ${f.lang}; eksik: ${eksik.join(', ') || 'yok'}; Türkçe: ${TURKCE.exec(f.metin)?.[0] ?? 'yok'}): ${f.metin.slice(0, 300)}`);
+    }
+    await page.waitForTimeout(500);
+
+    adim = 'hediye fişi (ödeme sonucu)';
+    // Fiyatsız nüsha (KP-36): aynı iki yoldan, şubenin dilinde ve aynı sağ payla; tutar, ödeme, kod ve kasiyer yok
+    await page.evaluate(() => (window.__fisler = []));
+    await sonuc.getByRole('button', { name: 'Hediye fişi yazdır', exact: true }).click({ timeout: 5000 });
+    await until(() => page.evaluate(() => window.__fisler.length >= 2), 8000, 'hediye fişi iki yoldan çizilmedi');
+    for (const f of await page.evaluate(() => window.__fisler)) {
+      const eksik = ['GIFT RECEIPT', 'Receipt no.', 'Cotton Pillow', 'Returns code'].filter((s) => !f.metin.includes(s));
+      const fazla = /TOTAL|M-Pesa|SLK4H7Q2XZ|Cashier|Discount|VAT|KES|KSh|\d,\d{3}/.exec(f.metin.replace(/Date\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}/, ''))?.[0];
+      if (f.lang !== 'en' || f.pay !== '4mm' || eksik.length || fazla || TURKCE.test(f.metin)) failures.push(`perakende · satış akışı: hediye fişi (${f.kap}, ${f.lang}, sağ pay ${f.pay || 'yok'}; eksik: ${eksik.join(', ') || 'yok'}; fazla: ${fazla ?? 'yok'}): ${f.metin.slice(0, 300)}`);
     }
     await page.waitForTimeout(500);
 
@@ -3434,7 +3446,7 @@ async function magazaninGunu(browser, server, a, { yastik: kayit }, failures) {
 /**
  * Satış fişinin iade kodu (KS21; KP-19/4, KP-19/5). Yastık satışı ödenir; kapanmış satış ekranında İşlemler › Fiş yazdır:
  * doğrudan basmanın yazıcıya giden 1 bitlik görüntüsü (`POST /api/kasa/fis`, html-to-image ile 576 noktaya çizilmiş fiş;
- * yanıt tarayıcıda verilir, yazıcı yok) çözülür, kod satışın `fisKodu`'dur. Gün kapanır, iki gün öncesinin iş günü olur, yeni
+ * yanıt tarayıcıda verilir, yazıcı yok) çözülür, kod satışın `fisKodu`'dur; İşlemler › Hediye fişi yazdır'ınki de (KP-36). Gün kapanır, iki gün öncesinin iş günü olur, yeni
  * gün açılır. İade ekranında kutu odakta değilken kod okuyucu gibi okutulur: tek arama, o satışın dökümü açılır. Bozuk kod
  * (bir hane değişik) ve başka şubenin kodu şubenin değil cihazın dilinde net iletiyle döner. Satış ekranında okutulan kod ürün
  * değildir (404): kasiyere "İadeye git" çıkar, İade o kodla aranmış ve dökümü açık gelir, "Satışa dön" satışa bağlı;
@@ -3476,6 +3488,13 @@ async function iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, den
         const sutun = (x) => Array.from({ length: g.height }, (_, y) => (bayt[y * 72 + (x >> 3)] >> (7 - (x & 7))) & 1).some(Boolean);
         const dolu = Array.from({ length: 576 }, (_, x) => x).filter(sutun);
         if (g.width !== 576 || dolu[0] !== 0 || dolu.at(-1) > 544 || dolu.at(-1) < 541) failures.push(`perakende · iade kodu: basılan görüntü ${g.width} nokta, yazı ${dolu[0]}–${dolu.at(-1)}. noktada (beklenen 0–543)`);
+        // Hediye fişi (KP-36): kapanmış satışın İşlemler'inden, aynı yoldan; görüntüsündeki kod satış fişininki
+        await page.waitForTimeout(500);
+        await page.getByRole('button', { name: 'İşlemler', exact: true }).first().click({ timeout: 8000 });
+        await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Hediye fişi yazdır/ }).click({ timeout: 5000 });
+        await until(async () => gorseller.length >= 2, 10_000, 'hediye fişi doğrudan basmaya gitmedi');
+        const hediye = fisGorselindenCoz(gorseller[1]);
+        if (hediye.kod !== kod || hediye.farkli.length || hediye.satir < 60) failures.push(`perakende · iade kodu: hediye fişinin görüntüsünden okunan ${JSON.stringify(hediye)} (beklenen ${kod})`);
         writeFileSync(join(ROOT, 'e2e/out/perakende-iade-kodu-fis.json'), JSON.stringify({ kod, okunan, width: g.width, height: g.height }));
       } finally {
         await context.close();
