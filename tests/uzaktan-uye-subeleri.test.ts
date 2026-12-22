@@ -190,7 +190,7 @@ beforeEach(async () => {
   hazir = new Map(store);
 }, 60_000);
 
-const ornek = (yol: string) => yol.replace('*', 'x1');
+const ornek = (yol: string) => yol.replaceAll('*', 'x1');
 const siniftan = (...sinif: string[]) => EYLEMLER.filter((e) => sinif.includes(e.sinif));
 
 describe('kural', () => {
