@@ -812,6 +812,12 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'indir.bekleme.metin': 'The live view opens here by itself once the program is installed and set up',
   'indir.acilamadi.baslik': 'The live view couldn’t be opened right now',
   'indir.acilamadi.metin': 'You can still download the program here',
+  // Uzaktan'ın örnek veri şeridi (src/components/DemoSerit.tsx)
+  'demoSerit.ad': 'Sample view',
+  'demoSerit.baslik': 'Sample data',
+  'demoSerit.aciklama': ' · real figures appear once the till is connected',
+  'demoSerit.deneKisa': 'Try the till',
+  'demoSerit.dene': 'Try the till screen',
   // AsilPOS Uzaktan › "Tümü": şubelerin toplamı ve şube seçtiren ekran
   'tumu.ad': 'All branches',
   'tumu.subeAdsiz': 'Branch {kimlik}',

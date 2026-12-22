@@ -854,6 +854,12 @@ export const tr = {
   'indir.bekleme.metin': 'Program kurulup ayarlar girilince canlı görünüm burada kendiliğinden açılır',
   'indir.acilamadi.baslik': 'Canlı görünüm şu an açılamadı',
   'indir.acilamadi.metin': 'Program yine de buradan indirilebilir',
+  // Uzaktan'ın örnek veri şeridi (src/components/DemoSerit.tsx)
+  'demoSerit.ad': 'Örnek görünüm',
+  'demoSerit.baslik': 'Örnek veriler',
+  'demoSerit.aciklama': ' · kafedeki kasa bağlanınca gerçek rakamlar gelir',
+  'demoSerit.deneKisa': 'Kasayı dene',
+  'demoSerit.dene': 'Kasa ekranını dene',
   // AsilPOS Uzaktan › "Tümü": şubelerin toplamı ve şube seçtiren ekran
   'tumu.ad': 'Tümü',
   'tumu.subeAdsiz': 'Şube {kimlik}',

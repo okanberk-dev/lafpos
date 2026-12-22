@@ -6,8 +6,13 @@ import { aracCagrisi, baslangicIletisi, type Taslak, UZAKTAN_SISTEM_ISTEMI } fro
 import { cevir, type Degerler, type DilAnahtari, en, tr } from '../shared/dil';
 import { KASA_INGILIZCE_KURALI, KASA_SISTEM_ISTEMI, kasaBaslangicIletisi } from '../shared/kasa-asistan';
 import { SISTEM_ISTEMI } from '../scripts/elevenlabs-setup';
-import { gorusmeKunyesi, sureMetni } from '../src/pages/kontrol/AsistanKarti';
-import { taslakMetni } from '../src/pages/kontrol/AsistanPaneli';
+
+type Ceviri = (k: DilAnahtari, d?: Degerler) => string;
+// Değişkenle: testlerin tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz
+const KART = '../src/pages/kontrol/AsistanKarti';
+const PANEL = '../src/pages/kontrol/AsistanPaneli';
+const { gorusmeKunyesi, sureMetni } = (await import(/* @vite-ignore */ KART)) as { gorusmeKunyesi: (g: unknown, t?: Ceviri, dil?: 'tr' | 'en') => string; sureMetni: (sn: number, t?: Ceviri) => string };
+const { taslakMetni } = (await import(/* @vite-ignore */ PANEL)) as { taslakMetni: (x: Taslak, t: Ceviri) => string };
 
 /** Asistanın yanıt dili ve ekranları kişinin dilinde (K4); dili seçilmemiş kişide her ileti bugünküyle bayt bayt aynı */
 const enT = (k: DilAnahtari, d?: Degerler) => cevir('en', k, d);

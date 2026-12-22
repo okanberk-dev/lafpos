@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.98.0 (22 Aralık 2026)
+## 0.98.0 (23 Aralık 2026)
 
 - Ekranını İngilizce gören kişi AsilPOS Uzaktan'ın kalan ekranlarını da İngilizce görür: "Tümü" ve şubelerin ayar farkı,
   Merkez, İndir, yerel ikizler, servis modu, paket anahtarları ve asistan. Türkçe gören kişide hiçbir şey değişmez.

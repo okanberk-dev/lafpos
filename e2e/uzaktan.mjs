@@ -1427,7 +1427,7 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
       await adim(ad, async () => {
         await ac(`/patron?sube=${sube}`);
         await dilDenetle(page, 'en');
-        if (ad === 'tumu') await kalinti(page.locator('main').first());
+        if (ad === 'tumu') await kalinti(page.locator('body'));
         const bag = await page.locator('a[href="/raporlar"]:visible').allTextContents();
         if (bag.length && !bag.some((t) => t.includes('Reports'))) problems.push(`menü İngilizce değil: ${JSON.stringify(bag)}`);
       });
@@ -1447,7 +1447,7 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
       await page.goto(`${base}/merkez?uzaktan=1`, { waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: /^Örnek Kasa/ }).waitFor({ timeout: 15_000 });
       await dilDenetle(page, 'en');
-      await kalinti(page.locator('main').first());
+      await kalinti(page.locator('body'));
     });
     await adim('merkez-pencere', async () => {
       await page.getByRole('button', { name: /^Örnek Kasa/ }).click();
