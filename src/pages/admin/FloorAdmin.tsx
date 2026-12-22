@@ -563,7 +563,7 @@ export default function FloorAdmin() {
                 {sel.qrCode ? (
                   <>
                     <div className="flex items-start gap-3">
-                      <QrCode value={tableQrUrl(sel.qrCode)} label={cevir(dil, 'masaPlani.kart.qr', { name: sel.name })} className="size-28" />
+                      <QrCode value={tableQrUrl(sel.qrCode)} label={t('masaPlani.kart.qr', { name: sel.name })} className="size-28" />
                       <div className="min-w-0 space-y-1 text-xs text-[var(--admin-text-mute)]">
                         <p className="break-all font-mono text-[13px] font-semibold text-[var(--admin-text)]">{sel.qrCode}</p>
                         <p className="break-all">{tableQrUrl(sel.qrCode)}</p>

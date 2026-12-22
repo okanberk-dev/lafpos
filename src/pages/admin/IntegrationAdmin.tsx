@@ -624,7 +624,7 @@ function KaraokeStatus({ k }: { k: SyncStatus['karaoke'] }) {
         {k.closed
           ? t('entegre.karaoke.siteAcmadi')
           : k.pulledAt
-            ? t('entegre.karaoke.sonCekim', { pulledAt: fmtDateTime(k.pulledAt), count: k.count, date: k.date })
+            ? t('entegre.karaoke.sonCekim', { pulledAt: fmtDateTime(k.pulledAt), count: k.count, date: String(k.date) })
             : t('entegre.karaoke.cekilmedi')}
         {k.lastError && !k.closed && <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, k.lastError) })}</span>}
       </Status>

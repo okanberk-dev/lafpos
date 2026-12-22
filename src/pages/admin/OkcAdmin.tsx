@@ -257,7 +257,7 @@ function PavoDeviceForm({ s, onCancel }: { s: OkcStatus; onCancel?: () => void }
                       <span className="tabular block font-medium text-[var(--admin-text)] [overflow-wrap:anywhere]">{shortAddress(c.url)}</span>
                       {/* Seri no yazılıysa cihaz onu denetledi: tutuyorsa onay, tutmuyorsa cihazın sözü */}
                       {c.unrecognized ? (
-                        <span className="block text-xs text-[var(--admin-text-mute)]">{t('yazarkasa.pavo.secDogrula', { cihaz: sunucuMetni(dil, c.message) })}</span>
+                        <span className="block text-xs text-[var(--admin-text-mute)]">{t('yazarkasa.pavo.secDogrula', { cihaz: sunucuMetni(dil, c.message) ?? '' })}</span>
                       ) : found.serial && (
                         <span className={cn('block text-xs', c.ok ? 'text-[var(--admin-success)]' : 'text-[var(--admin-text-mute)]')}>
                           {c.ok ? t('yazarkasa.pavo.seriTutuyor') : t('yazarkasa.pavo.cihazSozu', { ek: c.message ? sunucuMetni(dil, c.message) : t('yazarkasa.pavo.seriTutmuyor') })}
@@ -1086,7 +1086,7 @@ export default function OkcAdmin() {
                 <div>
                   <p className="text-xs font-medium text-[var(--admin-text-mute)]">{t('yazarkasa.kablo.cihaz')}</p>
                   <p className={cn('mt-0.5 [overflow-wrap:anywhere]', test.terminal.error ? 'text-[var(--admin-danger-ink)]' : 'tabular font-medium text-[var(--admin-text)]')}>
-                    {test.terminal.error ? t('yazarkasa.token.terminalAlinamadi', { neden: sunucuMetni(dil, test.terminal.error) }) : t('yazarkasa.token.terminalSube', { terminalId: test.terminal.terminalId, branchId: test.terminal.branchId })}
+                    {test.terminal.error ? t('yazarkasa.token.terminalAlinamadi', { neden: sunucuMetni(dil, test.terminal.error) }) : t('yazarkasa.token.terminalSube', { terminalId: String(test.terminal.terminalId), branchId: String(test.terminal.branchId) })}
                   </p>
                 </div>
                 <div>
