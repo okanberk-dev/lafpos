@@ -22,6 +22,7 @@ import { expectedOpening, OPENING_REASON_MIN, type OpeningExpectation } from './
 import { dropPending } from '../sync/outbox-flight';
 import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduGirdisi } from './islem-kodu';
 import { oncekiGunIadeleri } from './iade';
+import { satirAdlari } from './cesit-adi';
 
 type DayRow = typeof schema.businessDays.$inferSelect;
 
@@ -590,6 +591,8 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
   let netSales = 0;
   // KDV dökümü: adisyonların saklı satırları oran başına; vergi kodlu şubede oran ve kod başına (KP-6b, shared/vergi.ts)
   const kdvSatirlari: KdvRow[] = [];
+  // Satır anahtarı satırın adıdır: mağazada renk ve bedeniyle, aynı kalan iki ürün stok koduyla (./cesit-adi.ts)
+  const satirAdi = satirAdlari(items, t);
   const products = new Map<string, { name: string; qty: number; amount: number }>();
   const byUser = new Map<string, { orders: number; amount: number }>();
 
@@ -609,8 +612,9 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
       }
       if (!i.voided && i.complimentary && i.compKind === 'zayi') zayi += i.qty * i.unitPrice;
       if (i.voided || i.complimentary) continue;
-      const key = `${i.name}|${i.size}`;
-      const p = products.get(key) ?? { name: i.size === 'TEK' ? i.name : `${i.name} ${i.size}`, qty: 0, amount: 0 };
+      const ad = satirAdi(i);
+      const key = `${ad}|${i.size}`;
+      const p = products.get(key) ?? { name: i.size === 'TEK' ? ad : `${ad} ${i.size}`, qty: 0, amount: 0 };
       p.qty += i.qty;
       p.amount += totals.lineNet[i.id] ?? 0;
       products.set(key, p);

@@ -33,7 +33,10 @@ fişi, iç depolar ve okuyucuyla sayım, 0.92.0'a kadar ana dalda; GitHub Action
 - **Dalda bekleyen:** `uzaktan-uye-subeleri` (0.93.0; Uzaktan'da üye başına şube, docs/07 §4). Kasaya dokunmaz, göç yok.
   Canlıya çıkınca sahibin işi: bildirimleri açık olan telefonda Uzaktan'ı bir kez açmak (bildirimler ondan sonra sürer),
   kişilerin şubelerini Erişim'den seçmek; sahiplikten çıkacak kişi varsa docs/07 §4'teki
-  sırayla (önce rol ve şubeleri yazılır, sonra ortam değişkeni değişir). Sıradaki: `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde), kalan mağaza dilimleri ve
+  sırayla (önce rol ve şubeleri yazılır, sonra ortam değişkeni değişir).
+  `magaza-cesit-raporlari` (0.96.0; mağazada renk ve beden Raporlar'da, gün sonunda, CSV'de ve Uzaktan'da ayrı satır;
+  docs/03 §4 "Kasanın kendi listelerinde çeşit"): göç yok, profil seviyesi yok, birleşince numarası main'in bir üstü olur.
+  Sıradaki: `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde), kalan mağaza dilimleri ve
   kişiye bağlı dil.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar

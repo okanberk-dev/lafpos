@@ -5,10 +5,12 @@ import { fisDili } from '@shared/profil';
 import { matchesTerms, matchesTermsOrTotal, searchTerms } from '@shared/search';
 import { addDays, currentBusinessDate } from '@shared/time';
 import type { KitchenTicket } from '@shared/types';
+import { cesitliAd } from '@shared/urun-alanlari';
 import { type DB, schema, type Tx } from '../db/client';
 import { type AuthUser, blindOrder, can, requirePermission, seesCashNumbers } from '../lib/auth';
 import { bad, ileti, notFound } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
+import { satirAdlari } from './cesit-adi';
 import { orderToDTO, userNameMap } from './dto';
 import { kitchenItemOf, kitchenTicketOf, orderLabel } from './floor';
 import { getOpenDay } from './orders';
@@ -269,12 +271,12 @@ export function closedOrders(
     const all = from().where(inDay).orderBy(desc(closedAtOf), desc(orders.id)).all();
     const itemNames = new Map<string, string>();
     for (const r of t
-      .select({ orderId: orderItems.orderId, name: orderItems.name })
+      .select({ orderId: orderItems.orderId, name: orderItems.name, nitelikOzeti: orderItems.nitelikOzeti })
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
       .where(and(inDay, eq(orderItems.voided, false)))
       .all()) {
-      itemNames.set(r.orderId, `${itemNames.get(r.orderId) ?? ''} ${r.name}`);
+      itemNames.set(r.orderId, `${itemNames.get(r.orderId) ?? ''} ${cesitliAd(r.name, r.nitelikOzeti)}`);
     }
     const hits = all.filter((r) =>
       matchesTermsOrTotal(
@@ -292,7 +294,7 @@ export function closedOrders(
 
   const ids = shown.map((r) => r.id);
   const items = t
-    .select({ orderId: orderItems.orderId, name: orderItems.name, qty: orderItems.qty, voided: orderItems.voided, complimentary: orderItems.complimentary })
+    .select({ orderId: orderItems.orderId, name: orderItems.name, productId: orderItems.productId, isService: orderItems.isService, nitelikOzeti: orderItems.nitelikOzeti, qty: orderItems.qty, voided: orderItems.voided, complimentary: orderItems.complimentary })
     .from(orderItems)
     .where(inArray(orderItems.orderId, ids))
     .orderBy(orderItems.createdAt, orderItems.id)
@@ -308,12 +310,13 @@ export function closedOrders(
     .orderBy(schema.fiscalReceipts.createdAt)
     .all();
 
+  const satirAdi = satirAdlari(items, t);
   const rows = shown.map((r): ClosedOrderRow => {
     const mine = items.filter((i) => i.orderId === r.id);
     const live = mine.filter((i) => !i.voided);
-    // Aynı ürünün satırları özetle tek parça ("2 Latte"), ilk üç ürün
+    // Aynı ürünün satırları özetle tek parça ("2 Latte"), ilk üç ürün; mağazada her renk ve beden ayrı
     const byName = new Map<string, number>();
-    for (const i of live) byName.set(i.name, (byName.get(i.name) ?? 0) + i.qty);
+    for (const i of live) byName.set(satirAdi(i), (byName.get(satirAdi(i)) ?? 0) + i.qty);
     const parts = [...byName].map(([name, qty]) => `${qty} ${name}`);
     return {
       id: r.id,

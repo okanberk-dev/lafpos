@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.96.0 (22 Aralık 2026)
+
+- Mağazada aynı ürünün renkleri ve bedenleri kasanın kendi listelerinde de ayrı satırdır ("Deneme Tabak · Mavi"): Raporlar'da
+  ürünler, iptal, ikram ve indirim, bunların CSV dosyaları, ara rapor ve gün sonunda en çok satanlar, patron paneli, kapanan
+  siparişler ve AsilPOS Uzaktan'ın raporları. Adı ve rengi aynı iki ürün stok koduyla ayrılır. Toplamlar, adetler ve KDV
+  değişmez. Eski dönemin raporu ürünün bugünkü rengiyle yazılır; daha önce kapanmış günlerin gün sonu ekranı kapandığı gibi
+  kalır. Kafe kasalarında ve Türkçe mağazada hiçbir şey değişmez.
+
 ## 0.93.0 (22 Aralık 2026)
 
 - AsilPOS Uzaktan'da kişinin göreceği şubeler seçilir: Erişim'de kişi eklerken "Bütün şubeler" ya da "Seçili şubeler"

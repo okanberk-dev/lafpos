@@ -16,6 +16,7 @@ import { auditForViewer } from '../delivery/commission';
 import { PRE_ACCEPTED_TTL_MS, platformSettings } from '../delivery/service';
 import { trainingMode } from '../lib/settings';
 import { addonCostOf, addonSiteIds, costMap, costsAt } from '../sync/lafmaliyet';
+import { satirAdlari } from './cesit-adi';
 import { deviceReceipts, onlineCounted } from './days';
 import { historyFor, type HistoryIn } from './gecmis';
 import { historyStore } from '../sync/modpos';
@@ -90,7 +91,7 @@ let okumaOnbellegi: Map<string, { read: { items: boolean; payments: boolean }; d
 /** Testler için: veritabanından yapılan son okumaların anahtarları (`başlangıç|bitiş|atlanan|kalem-ödeme`) */
 export const raporOkumalari: string[] = [];
 
-function tekOkumayla<T>(hesap: () => T): T {
+export function tekOkumayla<T>(hesap: () => T): T {
   if (okumaOnbellegi) return hesap();
   okumaOnbellegi = new Map();
   try {
@@ -98,6 +99,14 @@ function tekOkumayla<T>(hesap: () => T): T {
   } finally {
     okumaOnbellegi = null;
   }
+}
+
+/** Okunan kalemlerin satır adı (./cesit-adi.ts); aynı okumayı paylaşan raporlar (`tekOkumayla`) katalogu bir kez okur */
+const okumaAdlari = new WeakMap<ItemRow[], ReturnType<typeof satirAdlari>>();
+function satirAdiOf(items: ItemRow[]): ReturnType<typeof satirAdlari> {
+  const ad = okumaAdlari.get(items) ?? satirAdlari(items);
+  okumaAdlari.set(items, ad);
+  return ad;
 }
 
 function loadFromDb(range: Range, read: { items?: boolean; payments?: boolean } = {}, skip: string[] = []): Dataset {
@@ -333,6 +342,8 @@ export function productReport(range: Range, withCost: boolean, opts: { history?:
   const ds = load(range, {}, hist?.replaced ?? opts.skip);
   const closedIds = idsOf(ds.orders.filter(isSale));
   const voided = new Set(voidedItems(ds));
+  // Mağazada renk ve beden satırın adında (./cesit-adi.ts); satır anahtarı ürünün kendisi, toplamlar değişmez
+  const satirAdi = satirAdiOf(ds.items);
   const totals = new Map(ds.orders.map((o) => [o.id, totalsOf(o)]));
   const products = new Map(db.select().from(schema.products).all().map((p) => [p.id, p]));
   const categories = new Map(db.select().from(schema.categories).all().map((c) => [c.id, c]));
@@ -353,7 +364,7 @@ export function productReport(range: Range, withCost: boolean, opts: { history?:
       rows.get(key) ??
       {
         key,
-        name: i.name,
+        name: satirAdi(i),
         size: i.size,
         categoryId: p?.categoryId ?? null,
         category: p ? (categories.get(p.categoryId)?.name ?? '') : '',
@@ -557,9 +568,10 @@ export function prepReport(range: Range, skip: string[] = []) {
 export function prepRaw(range: Range, skip: string[] = []): { done: PrepDone[]; handoffs: number[] } {
   const ds = load(range, {}, skip);
   const orderNo = new Map(ds.orders.map((o) => [o.id, o.no]));
+  const satirAdi = satirAdiOf(ds.items);
   const done = ds.items
     .filter((i) => !i.voided && i.stationId && i.readyAt && i.readyAt >= i.sentAt)
-    .map((i): PrepDone => [i.name, i.size, i.sentAt, Math.round((i.readyAt! - i.sentAt) / 1000), orderNo.get(i.orderId) ?? 0]);
+    .map((i): PrepDone => [satirAdi(i), i.size, i.sentAt, Math.round((i.readyAt! - i.sentAt) / 1000), orderNo.get(i.orderId) ?? 0]);
   // Teslim: aynı adisyonda aynı anda teslim edilen kalemler tek teslimdir. Hiç "Hazır" görmeden teslime geçen kalem
   // (hazır anı teslim anına eşit) sayılmaz
   const handoffs = new Map<string, number>();
@@ -663,6 +675,7 @@ export function itemListReport(range: Range, kind: 'iptal' | 'ikram' | 'indirim'
   const orders = new Map(ds.orders.map((o) => [o.id, o]));
   const users = new Map(db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).all().map((u) => [u.id, u.name]));
   const tables = new Map(db.select({ id: schema.tables.id, name: schema.tables.name }).from(schema.tables).all().map((t) => [t.id, t.name]));
+  const satirAdi = satirAdiOf(ds.items);
   const pick = (i: ItemRow) =>
     kind === 'iptal' ? i.voided : kind === 'ikram' ? i.complimentary && !i.voided : kind === 'indirim' ? i.discount > 0 && !i.voided : i.happyHour && !i.voided;
   const rows = ds.items
@@ -677,7 +690,7 @@ export function itemListReport(range: Range, kind: 'iptal' | 'ikram' | 'indirim'
         orderId: o.id,
         orderNo: o.no,
         place: o.tableId ? (tables.get(o.tableId) ?? '') : ORDER_TYPE_LABEL[o.type],
-        name: i.name,
+        name: satirAdi(i),
         size: i.size,
         qty: i.qty,
         value,
