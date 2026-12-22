@@ -2143,8 +2143,9 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
       for (const o of el.querySelectorAll('option')) out.push(o.textContent ?? '');
       return out.map((x) => x.trim()).filter(Boolean);
     });
+  // Personelin "Screen language" listesinde dil kendi adıyla yazar ("Türkçe"): her dilde aynı
   const kontrol = (problems, ad, liste) => {
-    const turkce = liste.map(temizle).filter((x) => TR.test(x));
+    const turkce = liste.filter((x) => x !== 'Türkçe').map(temizle).filter((x) => TR.test(x));
     if (turkce.length) problems.push(`${ad}: İngilizcede Türkçe kaldı: ${[...new Set(turkce)].slice(0, 8).join(' | ')}`);
   };
   for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
@@ -3932,9 +3933,21 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
       await p.goto(`${server.base}/adisyon/${s5.id}`, { waitUntil: 'domcontentloaded' });
       await p.getByText('Bu satış bekliyor', { exact: true }).waitFor({ timeout: 8000 });
     }
+    // İki istek de yola çıkana dek ikisi de bekler: biri önce işlenirse canlı olay öbür kasanın düğmesini tam basılırken "Yeni
+    // satış"a çevirir, o kasa 409 almadan kendi satışına geçer (güvenli, ama burada denenen o değil)
+    let yolda = 0;
+    let ikisiDeYolda;
+    const yolaCiktilar = new Promise((r) => (ikisiDeYolda = r));
+    for (const k of [k1, k2])
+      await k.page.route('**/api/orders/*/geri-cagir', async (route) => {
+        if (++yolda === 2) ikisiDeYolda();
+        await Promise.race([yolaCiktilar, new Promise((r) => setTimeout(r, 5000))]);
+        await route.continue();
+      });
     await Promise.all([k1, k2].map((k) => k.page.getByRole('button', { name: 'Satışa devam et', exact: true }).click()));
     // Biri sürdürür; 409 alan kasa salt okunur kalır: satış onun ekranında düzenlenmez, ödemesi alınmaz
     await until(async () => [await sureklilik(k1.page), await sureklilik(k2.page)].sort().join() === 'baskada,surduruyor', 8000, 'bir kasa sürdürüp öbürü "başka kasada" demedi');
+    for (const k of [k1, k2]) await k.page.unroute('**/api/orders/*/geri-cagir');
     const kaybeden = (await sureklilik(k1.page)) === 'baskada' ? k1 : k2;
     if (await kaybeden.page.getByRole('button', { name: 'Ödeme al', exact: true }).count()) failures.push('perakende · beklet: 409 alan kasada "Ödeme al" var');
     await okuyucuHazir(kaybeden.page);

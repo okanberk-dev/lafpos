@@ -10,7 +10,7 @@ import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { type Ceviri, useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
-import { NEDEN, NOT, type SekmeProps } from './ortak';
+import { NEDEN, NOT, type SekmeProps, useYonetimT } from './ortak';
 import { fiyatGirdisi } from './yardimci';
 
 /** Kapalıyken saat kaybolmasın: kasadaki Ayarlar'ın varsayılanı */
@@ -139,7 +139,7 @@ export function AcilisKarti({ gun, neden, gonder }: { gun: NonNullable<KontrolDu
   const [aciklama, setAciklama] = useState('');
   const [hata, setHata] = useState<{ tutar?: string; neden?: string }>({});
   const [bekle, setBekle] = useState(false);
-  const t = useT();
+  const t = useYonetimT();
   const yeni = tutar.trim() ? parseTL(tutar) : null;
 
   const gonderIstek = async () => {

@@ -68,7 +68,8 @@ export interface BildirimDeps {
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
-const fail = (status: number, error: string, code: string) => json({ error, code }, status);
+/** `kural`: kodun çeşidi; arayüz iletiyi kendi dilinde ondan kurar (`hata.<kod>.<kural>`) */
+const fail = (status: number, error: string, code: string, kural?: string) => json({ error, code, ...(kural ? { kural } : {}) }, status);
 /** Ortam değişkeni: `ASILPOS_X` verilince Vercel'de eski adla duran değer de okunur (shared/pos-env.ts) */
 const env = (k: string) => (process.env[k] ?? '').trim() || (process.env[eskiEnvAdi(k) ?? ''] ?? '').trim();
 
@@ -220,7 +221,7 @@ export async function bildirim(req: Request, path: string, deps: BildirimDeps): 
 
   // Abonelik: gerçek oturumla
   if (!(await deps.admin())) {
-    if (await deps.viewer?.()) return fail(403, 'Bildirimleri yalnız panelin sahibi açar (sahibin üye girişi)', 'remote_admin');
+    if (await deps.viewer?.()) return fail(403, 'Bildirimleri yalnız panelin sahibi açar (sahibin üye girişi)', 'remote_admin', 'sahip');
     return fail(401, 'Bildirimler için üye girişi gerekir', 'unauthorized');
   }
   if (path === 'uzaktan/bildirim/abone' && req.method === 'POST') {

@@ -28,8 +28,11 @@
  * 11. Kasa açılışı: e2e/acilis.mjs (sunucu testlerinin sahte paneli gerçek HTTP ile: asıl yönetici girişi, iki adımlı kod,
  *    şube seçimi, bağlantıların yazılması ve bekçinin yeniden başlatması, ilk personelin PIN'leri; internet yokken sonraya
  *    bırakma, şerit ve sonradan bağlama). Taramadaki açılış penceresi durumları (1) sahte yanıtla çizilir; bu bölüm zinciri dener.
+ * 12. Kişinin ekran dili: e2e/dil.mjs (ortak tablette İngilizce ve Türkçe gören kişiler sırayla girer, fiş şubenin dilinde kalır;
+ *    giriş ekranının düğmesi, hesaba yazma sorusu, cihazın dili, Personel, panelden gelen dil; Türkçe kafe ve Kenya mağazası).
  *
- * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|acilis|kes|perakende  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
+ * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|acilis|kes|perakende|dil (virgülle birden çok; CI bölümleri
+ *             paralel işlere böyle dağıtır: .github/workflows/ci.yml › e2e)  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
  *             --targets=warn (küçük hedefleri yalnız raporla)  --out=klasör (görüntüler; varsayılan e2e/out)
  * Sorun varsa çıkış kodu 1'dir.
  */
@@ -45,6 +48,7 @@ import { runAcilis } from './acilis.mjs';
 import { runSitesiz } from './sitesiz.mjs';
 import { runKenya } from './kenya.mjs';
 import { runPerakende } from './perakende.mjs';
+import { runDil } from './dil.mjs';
 import { a11yIssues, apiClient, focusIssues, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
 
 const args = Object.fromEntries(
@@ -54,6 +58,19 @@ const args = Object.fromEntries(
   }),
 );
 const list = (v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : null);
+
+/** Denetimin bölümleri (`--only=`): tests/ci-e2e.test.ts CI'daki parçaların hepsini, birer kez koştuğunu buradan denetler */
+const BOLUMLER = ['tarama', 'akis', 'demo', 'internet', 'personel', 'fis', 'sitesiz', 'acilis', 'kes', 'perakende', 'dil', 'uzaktan'];
+const secili = list(args.only);
+// Yanlış yazılan bölüm ya da ekran boyutu hiçbir şey koşmadan "geçti" demesin
+const bilinmeyen = [...(secili ?? []).filter((b) => !BOLUMLER.includes(b)), ...(list(args.viewports) ?? []).filter((v) => !SWEEP_VIEWPORTS[v])];
+if (bilinmeyen.length) {
+  console.error(`Bilinmeyen bölüm ya da ekran boyutu: ${bilinmeyen.join(', ')}`);
+  process.exit(1);
+}
+const kosar = (bolum) => !secili || secili.includes(bolum);
+// Taramasız koşuda da klasör hazır olsun (tarama kendi klasörünü silip yeniden açar)
+mkdirSync(join(ROOT, 'e2e/out'), { recursive: true });
 
 /**
  * Varsayılan görünümde olmayan durum (seçili masa, açık pencere, ikinci sekme): adres açılır, `act` sayfayı o duruma
@@ -1098,69 +1115,69 @@ try {
   const seed = await seedFloor(api);
   const browser = await launchBrowser();
   try {
-    if (!args.only || args.only === 'tarama') {
+    if (kosar('tarama')) {
       const { failures, warnings, pages } = await sweep(server, api, seed, browser);
       for (const w of warnings) console.log(`  uyarı  ${w}`);
       for (const f of failures) console.log(`  HATA   ${f}`);
       console.log(`Tarama: ${pages} ekran, ${failures.length} sorun${warnings.length ? `, ${warnings.length} uyarı` : ''}`);
       if (failures.length) exitCode = 1;
     }
-    if (!args.only || args.only === 'akis') {
+    if (kosar('akis')) {
       const results = await runFlows({ server, api, seed, browser });
       for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Akışlar: ${results.length - failed}/${results.length} geçti`);
       if (failed) exitCode = 1;
     }
-    if (!args.only || args.only === 'demo') {
+    if (kosar('demo')) {
       const results = await runDemo(browser);
       for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Demo: ${results.length - failed}/${results.length} geçti`);
       if (failed) exitCode = 1;
     }
-    if (!args.only || args.only === 'internet') {
+    if (kosar('internet')) {
       const results = await runInternet(browser);
       for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
       const failed = results.filter((r) => !r.ok).length;
       console.log(`İnternet kesintisi: ${results.length - failed}/${results.length} geçti`);
       if (failed || results.length < 3) exitCode = 1;
     }
-    if (!args.only || args.only === 'personel') {
+    if (kosar('personel')) {
       const results = await runStaffLink(browser);
       for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Personel bağlantısı: ${results.length - failed}/${results.length} geçti`);
       if (failed || results.length < 4) exitCode = 1;
     }
-    if (!args.only || args.only === 'fis') {
+    if (kosar('fis')) {
       const results = await runReceipts(browser);
       for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Fişler: ${results.length - failed}/${results.length} geçti`);
       if (failed || !results.length) exitCode = 1;
     }
-    if (!args.only || args.only === 'sitesiz') {
+    if (kosar('sitesiz')) {
       const results = await runSitesiz(browser);
       for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Sitesiz kurulum: ${results.length - failed}/${results.length} geçti`);
       if (failed || results.length < 3) exitCode = 1;
     }
-    if (!args.only || args.only === 'acilis') {
+    if (kosar('acilis')) {
       const results = await runAcilis(browser);
       for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Kasa açılışı: ${results.length - failed}/${results.length} geçti`);
       if (failed || results.length < 6) exitCode = 1;
     }
-    if (!args.only || args.only === 'kes') {
+    if (kosar('kes')) {
       const { failures, pages } = await runKenya(browser);
       for (const f of failures) console.log(`  HATA   ${f}`);
       console.log(`Kenya şilini: ${pages} ekran, ${failures.length} sorun`);
       if (failures.length || !pages) exitCode = 1;
     }
-    if (!args.only || args.only === 'perakende') {
+    if (kosar('perakende')) {
       const { failures, pages, kp15 } = await runPerakende(browser);
       for (const f of failures) console.log(`  HATA   ${f}`);
       // Satış ekranı mağazanın satış ekranı gelene dek (KP-15) kafe sözlüğüyle: gezilen yer ve bulunan sözcükler
@@ -1168,7 +1185,14 @@ try {
       console.log(`Mağaza (perakende): ${pages} ekran, ${failures.length} sorun, ${kp15.length} yer KP-15'e bırakıldı`);
       if (failures.length || !pages) exitCode = 1;
     }
-    if (!args.only || args.only === 'uzaktan') {
+    if (kosar('dil')) {
+      const results = await runDil(browser);
+      for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
+      const failed = results.filter((r) => !r.ok).length;
+      console.log(`Kişinin ekran dili: ${results.length - failed}/${results.length} geçti`);
+      if (failed || results.length < 11) exitCode = 1;
+    }
+    if (kosar('uzaktan')) {
       const { failures, pages } = await runRemote(browser);
       for (const f of failures) console.log(`  HATA   ${f}`);
       console.log(`Uzaktan: ${pages} ekran, ${failures.length} sorun`);

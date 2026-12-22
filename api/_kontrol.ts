@@ -73,6 +73,7 @@ import {
 import { ONLINE_MS } from '../shared/lisans.js';
 import { tl } from '../shared/money.js';
 import { type Permission, ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
+import { type Dil, gecerliDil } from '../shared/dil/index.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { TUMU } from '../shared/uzaktan-sube.js';
 import { type AyarFarki, ayarFarki, ayarOzetiTemiz } from '../shared/ayar-farki.js';
@@ -204,7 +205,8 @@ export const UYELER_KEY = `${REDIS_ONEKI}uyeler`;
 // ─── Yardımcılar ─────────────────────────────────────────────────────────────
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
-const fail = (status: number, error: string, code: string) => json({ error, code }, status);
+/** `kural`: kodun çeşidi; arayüz iletiyi kendi dilinde ondan kurar (`hata.<kod>.<kural>`) */
+const fail = (status: number, error: string, code: string, kural?: string) => json({ error, code, ...(kural ? { kural } : {}) }, status);
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
@@ -397,6 +399,8 @@ export interface UyeKaydi {
   rol?: DavetRolu;
   t?: string;
   ts?: { at: number; kim: string };
+  /** Hesabın ekran dili (Hesabım ya da davet); seçilmediyse alan yok: ekran seçili şubenin kuralıyla */
+  dil?: Dil;
   /** Göreceği dükkânlar (api/_kapsam.ts `kapsamOku`): alan yoksa hepsi, boş ya da bozuksa hiçbiri; sahipken etkisiz */
   subeler?: string[];
 }
@@ -406,6 +410,8 @@ export interface DavetKaydi {
   rol: DavetRolu;
   at: number;
   kim: string;
+  /** Davet edenin seçtiği ekran dili; ilk girişte üye kaydına geçer */
+  dil?: Dil;
   /** Davette seçilen dükkânlar; üyelik açılınca kayda geçer. Alan yoksa hepsi */
   subeler?: string[];
 }
@@ -494,7 +500,7 @@ async function uyeListesi(deps: KontrolDeps, now: number): Promise<UzaktanUye[]>
     const d = davetGecerli(raws[sahipler.length + j * 2 + 1], now);
     const kayitRolu = davetRolu(k?.rol);
     if (k && kayitRolu) out.push({ eposta, rol: kayitRolu, durum: 'aktif', sabit: false, at: num(k.at), davetBitis: null, ...ikiAdimAlanlari(k), ...subeAlani(k) });
-    else if (d) out.push({ eposta, rol: d.rol, durum: 'davet', sabit: false, at: d.at, davetBitis: d.at + DAVET_OMRU_MS, ...subeAlani(d) });
+    else if (d) out.push({ eposta, rol: d.rol, durum: 'davet', sabit: false, at: d.at, davetBitis: d.at + DAVET_OMRU_MS, ...subeAlani(d), ...(gecerliDil(d.dil) ? { dil: d.dil } : {}) });
     else bayat.push(eposta);
   });
   // Süresi dolmuş davet ya da elle silinmiş kayıt kümeden de düşer
@@ -525,7 +531,7 @@ async function ikiAdimSifirla(req: Request, deps: KontrolDeps, ben: KontrolOturu
   for (let i = 0; i < KAYIT_DENEME; i++) {
     const raw = await deps.redis('GET', uyeKey(eposta));
     const kayit = parse<UyeKaydi>(raw);
-    if (!kayit || (!deps.sahipler.includes(eposta) && !davetRolu(kayit.rol))) return fail(404, 'Bu e-posta panelde yok', 'not_found');
+    if (!kayit || (!deps.sahipler.includes(eposta) && !davetRolu(kayit.rol))) return fail(404, 'Bu e-posta panelde yok', 'not_found', 'uye');
     if (!ikiAdimAcik(kayit)) return fail(409, 'Bu kişinin iki adımlı girişi zaten kapalı', 'iki_adim_kapali');
     // Bu arada kaldırıldıysa yeniden açılmaz; yarım kalmış kurulum da düşer
     if (!(await kayitDegistir(deps.redis, uyeKey(eposta), raw, sirsiz(kayit, { at: now, kim: ben.eposta ?? 'parola' })))) continue;
@@ -559,7 +565,7 @@ async function kisiyiDegistir(deps: KontrolDeps, eposta: string, now: number, de
       return json({ ok: true });
     }
     const davet = davetGecerli(rawDavet, now);
-    if (!davet) return fail(404, 'Bu e-posta panelde yok', 'not_found');
+    if (!davet) return fail(404, 'Bu e-posta panelde yok', 'not_found', 'uye');
     if (await kayitDegistir(deps.redis, davetKey(eposta), rawDavet, degistir(davet), Math.max(1, Math.ceil((davet.at + DAVET_OMRU_MS - now) / 1000)))) return json({ ok: true });
   }
   return kayitCakisti();
@@ -615,6 +621,9 @@ async function uyeIslemi(yol: string, req: Request, deps: KontrolDeps, ben: Kont
   if (!rol) return fail(400, 'Rol anlaşılamadı', 'bad_body');
   // Rol kayıttan okunur: oturum düşmez, yeni rol sonraki istekte geçer
   if (yol === 'uye-rol') return kisiyiDegistir(deps, eposta, now, (k) => ({ ...k, rol }));
+  // Ekran dili yalnız davette ve isteğe bağlı: seçilmezse kayıtta alan yok; açıkça null önceki davetin dilini kaldırır
+  const dil = yol === 'uye' ? body.dil : undefined;
+  if (dil != null && !gecerliDil(dil)) return fail(400, 'Dil anlaşılamadı', 'bad_body');
   // Davet yalnız üyelik açıkken: üye girişi ortamdaki sahip e-postasıyla açılır
   if (!deps.sahipler.length) return fail(409, 'Panele kişi eklemek için önce Vercel’de sahip e-postasını (ASILPOS_UYE_EPOSTA) tanımlayın', 'member_mode_off');
   // Davette şubeler açıkça seçilir: söylenmeyen seçim "hepsi" sayılmaz
@@ -624,12 +633,14 @@ async function uyeIslemi(yol: string, req: Request, deps: KontrolDeps, ben: Kont
   const kayit = parse<UyeKaydi>(rawUye);
   const davet = davetGecerli(rawDavet, now);
 
-  if (kayit && davetRolu(kayit.rol)) return fail(409, 'Bu e-posta zaten panelde; rolünü değiştirebilir ya da kaldırabilirsiniz', 'member_exists');
+  if (kayit && davetRolu(kayit.rol)) return fail(409, 'Bu e-posta zaten panelde; rolünü değiştirebilir ya da kaldırabilirsiniz', 'member_exists', 'panel');
   if (!davet && Number(await deps.redis('SCARD', UYELER_KEY)) >= UYE_EN_COK) return fail(409, `Panele en çok ${UYE_EN_COK} kişi eklenebilir; önce kullanılmayanları kaldırın`, 'too_many');
   // Rolsüz eski kayıt (ortamdan çıkarılmış sahip): davetle gelen kişi parolasını kodla yeniden belirler
   if (kayit) await deps.redis('DEL', uyeKey(eposta));
   const kod = davetKoduUret();
-  const yeni: DavetKaydi = { kod: davetOzeti(kod), rol, at: now, kim: ben.eposta ?? 'parola', ...secim };
+  // Yeni kod dilden söz etmeden istendiyse önceki davetin dili kalır
+  const davetDili = dil === undefined ? (gecerliDil(davet?.dil) ? davet.dil : undefined) : dil;
+  const yeni: DavetKaydi = { kod: davetOzeti(kod), rol, at: now, kim: ben.eposta ?? 'parola', ...secim, ...(davetDili ? { dil: davetDili } : {}) };
   // Yeniden davet eskisinin yerine geçer: önceki kod geçersiz olur
   await deps.redis('SET', davetKey(eposta), JSON.stringify(yeni), 'EX', Math.ceil(DAVET_OMRU_MS / 1000));
   await deps.redis('SADD', UYELER_KEY, eposta);
@@ -711,7 +722,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   }
   const hedefRoller = d.tur === 'personel.ekle' ? [veri.rol] : d.tur.startsWith('personel.') ? [hedef?.rol, veri.rol] : [];
   if (!uyeYapabilir(ben.rol, d.tur, hedefRoller, d.veri)) {
-    return fail(403, sahipNedeni(d.tur), 'not_allowed');
+    return fail(403, sahipNedeni(d.tur), 'not_allowed', 'islem');
   }
   // Gün sonu yalnız kasa bağlıyken (son nabız Merkez'in "çevrimiçi" süresinde): çevrimdışı kasanın kuyruğunda bekleyen
   // istek saatler sonra o arada açılan günü kapatırdı. Kasa da eski ya da günü değişmiş isteği reddeder (inceleme, 23 Kas
@@ -725,7 +736,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
     // Açılış nakdi düzeltmesi (KASA-24S) de yalnız kasa bağlıyken ve kasanın son özetinde gün açıkken (kasa yeniden denetler)
     if (d.tur === 'gun.acilis') {
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: açılış nakdi yalnız kasa bağlıyken düzeltilir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
-      if (durum.gun === null) return fail(409, 'Kasada gün kapalı; açılış nakdi yalnız açık günde düzeltilir', 'day_closed');
+      if (durum.gun === null) return fail(409, 'Kasada gün kapalı; açılış nakdi yalnız açık günde düzeltilir', 'day_closed', 'acilisGunYok');
     }
     // Menünün panelden alınması (GEÇ-OTO): yalnız kasa bağlıyken ve kasanın son özetinde geçiş dönemindeyken (kasa önkoşulları
     // yeniden denetler: panel istiyor, gün kapalı, engel yok, yedek)
@@ -738,7 +749,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
     if (d.tur === 'menu.ikiz') {
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: yerel ikiz işlemi yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
       const ikizIstek = d.veri as MenuIkiz;
-      if (ikizIstek.islem === 'uygula' && durum.gun) return fail(409, 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir', 'day_open');
+      if (ikizIstek.islem === 'uygula' && durum.gun) return fail(409, 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir', 'day_open', 'var');
       // Bekleyen kendiliğinden uygulama onayı varken elle uygulanmaz (kasa da reddeder; onay silinmez). Eski kasada da:
       // bu kapı yetenek kapısından önce; metin onayı geri çekmeyi önermez, kasa eskiyse onu da söyler
       const kasaEski = durum.ikiz?.elleNotsuz !== true;
@@ -778,7 +789,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       const bilgi = uzaktanSurumBilgisi((await deps.surumListesi?.().catch(() => null)) ?? null, kayit);
       if (bilgi.hata) return fail(503, `${bilgi.hata}; biraz sonra yeniden deneyin`, 'no_release');
       const hedef = bilgi.surumler.find((x) => x.build === (d.veri as { build: number }).build);
-      if (!hedef) return fail(409, 'Bu sürüm güncelleme kanalının listesinde yok (son 10 sürüm tutulur)', 'not_found');
+      if (!hedef) return fail(409, 'Bu sürüm güncelleme kanalının listesinde yok (son 10 sürüm tutulur)', 'not_found', 'surum');
       const engel = donusEngeli(hedef.denetimler);
       if (engel) return fail(409, engel, 'donus_engeli');
     }
@@ -790,7 +801,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       const bilgi = uzaktanSurumBilgisi((await deps.surumListesi?.().catch(() => null)) ?? null, kayit);
       if (bilgi.hata) return fail(503, `${bilgi.hata}; biraz sonra yeniden deneyin`, 'no_release');
       const hedef = bilgi.surumler.find((x) => x.build === (d.veri as { build: number }).build);
-      if (!hedef) return fail(409, 'Bu sürüm güncelleme kanalının listesinde yok (son 10 sürüm tutulur)', 'not_found');
+      if (!hedef) return fail(409, 'Bu sürüm güncelleme kanalının listesinde yok (son 10 sürüm tutulur)', 'not_found', 'surum');
       if (hedef.kalEngel) return fail(409, hedef.kalEngel, 'sabit_engeli');
     }
   }
@@ -802,7 +813,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   const saat = Math.floor(now / 3600_000);
   const sayac = Number(await deps.redis('INCR', sayacKey(id, saat, kim)));
   if (sayac === 1) await deps.redis('EXPIRE', sayacKey(id, saat, kim), 7200);
-  if (sayac > SAATLIK_EN_COK) return fail(429, 'Bu saat içinde çok işlem gönderildi; biraz sonra yeniden deneyin', 'rate_limited');
+  if (sayac > SAATLIK_EN_COK) return fail(429, 'Bu saat içinde çok işlem gönderildi; biraz sonra yeniden deneyin', 'rate_limited', 'saat');
 
   // Özet kasadaki adlarla; ürün ya da seçeneğin adı istekten (yalnız bekleyen satırın metni için: doğrulanmaz, kasa
   // sonuçla kendi adını gönderir ve geçmişe o yazılır)
@@ -838,10 +849,10 @@ async function komutIptal(req: Request, deps: KontrolDeps, ben: KontrolOturumu, 
   const id = await hedefKasa(deps, ben, body.hedef);
   if (id instanceof Response) return id;
   if (!KURULUM_RE.test(id)) return fail(409, 'Kasa Merkez’e bağlı değil', 'not_connected');
-  const yok = () => fail(404, 'Bu işlem artık kuyrukta değil; kasa uygulamış ya da iptal edilmiş olabilir', 'not_found');
+  const yok = () => fail(404, 'Bu işlem artık kuyrukta değil; kasa uygulamış ya da iptal edilmiş olabilir', 'not_found', 'islem');
   const kayit = parse<KomutKaydi>(await deps.redis('HGET', komutKey(id), komutId));
   if (!komutMu(kayit)) return yok();
-  if (ben.rol !== 'sahip' && kayit.kim !== ben.eposta) return fail(403, 'Başkasının gönderdiği işlemi yalnız sahip iptal edebilir', 'not_allowed');
+  if (ben.rol !== 'sahip' && kayit.kim !== ben.eposta) return fail(403, 'Başkasının gönderdiği işlemi yalnız sahip iptal edebilir', 'not_allowed', 'iptal');
   // Kasaya gitmiş komut iptal edilmez: kasa uygular ve sonucu bildirir (panel "iptal" deyip kasa uygulamış olmasın)
   const gitti = async () => {
     const teslim = Number(await deps.redis('GET', teslimKey(id)));
@@ -1083,10 +1094,10 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
     }
   }
   const f = istek?.ok ? istek.istek : null;
-  if (f?.toplu && ben.rol !== 'sahip') return fail(403, FIYAT_TOPLU_SAHIP, 'not_allowed');
+  if (f?.toplu && ben.rol !== 'sahip') return fail(403, FIYAT_TOPLU_SAHIP, 'not_allowed', 'fiyatToplu');
   // K1: öteki şubelerde de değiştirmek (birlikte; eski panelin `tabanOnay`'ı aynı şey) yalnız sahip. Panel de rolü yeniden
   // denetler (PR-P1); eski panel `takipci`yi bilmez, `tabanOnay`'ı bugünkü gibi uygular: kapı burada
-  if (f && (f.takipci === 'birlikte' || f.tabanOnay) && ben.rol !== 'sahip') return fail(403, FIYAT_BIRLIKTE_SAHIP, 'not_allowed');
+  if (f && (f.takipci === 'birlikte' || f.tabanOnay) && ben.rol !== 'sahip') return fail(403, FIYAT_BIRLIKTE_SAHIP, 'not_allowed', 'fiyatBirlikte');
   const id = await hedefKasa(deps, ben, post ? (f?.hedef ?? iptal?.hedef ?? undefined) : (url.searchParams.get('hedef') ?? undefined));
   if (id instanceof Response) {
     if (post) return id;
@@ -1118,7 +1129,7 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   const saat = Math.floor(now / 3600_000);
   const sayac = Number(await deps.redis('INCR', fiyatSayacKey(saat, eposta)));
   if (sayac === 1) await deps.redis('EXPIRE', fiyatSayacKey(saat, eposta), 7200);
-  if (sayac > FIYAT_SAATLIK_EN_COK) return fail(429, 'Bu saat içinde çok fiyat değiştirildi; biraz sonra yeniden deneyin', 'rate_limited');
+  if (sayac > FIYAT_SAATLIK_EN_COK) return fail(429, 'Bu saat içinde çok fiyat değiştirildi; biraz sonra yeniden deneyin', 'rate_limited', 'fiyat');
   if (iptal) return bekleyenIptal(deps, ben, id, sube, actor, eposta, iptal, cagri, now);
   if (!f) return fail(400, 'İstek okunamadı', 'bad_body');
   // Sahip olmayanın art arda yazımı (toplu bayrağı olmasa da): 10 dakikalık pencerede en çok FIYAT_SERI_EN_COK
@@ -1126,7 +1137,7 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   const seriSayilir = ben.rol !== 'sahip';
   if (seriSayilir && Number(await deps.redis('GET', fiyatSeriKey(pencere, eposta))) >= FIYAT_SERI_EN_COK && !(await deps.redis('GET', fiyatSeriIstekKey(f.requestId)))) {
     await deps.redis('DECR', fiyatSayacKey(saat, eposta));
-    return fail(403, FIYAT_SERI_SAHIP, 'not_allowed');
+    return fail(403, FIYAT_SERI_SAHIP, 'not_allowed', 'fiyatSeri');
   }
 
   const r = await panelCagir(
@@ -1284,7 +1295,7 @@ export async function kontrol(req: Request, url: URL, path: string, deps: Kontro
     if (yol === 'menu') return json({ ok: false, neden: 'Örnek görünüm: fiyat Asil yönetim paneline yazılmaz', kod: 'demo' } satisfies KontrolMenuYaniti);
     return json(yol === 'durum' ? demoPanel(now, await deps.demoSurum?.().catch(() => null) ?? null) : { uyeler: demoUyeler(now) });
   }
-  if (!(deps.secret.length >= 32)) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+  if (!(deps.secret.length >= 32)) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
   const ben = await deps.oturum();
   if (!ben) {
     if (await deps.gorunum?.()) return fail(403, 'Uzaktan yönetim için üye girişi gerekir', 'remote_admin');
@@ -1302,7 +1313,7 @@ export async function kontrol(req: Request, url: URL, path: string, deps: Kontro
   if (yol === 'komut') return komutEkle(req, deps, ben, now);
   if (yol === 'iptal') return komutIptal(req, deps, ben, now);
   // Panele kimin gireceğini yalnız sahip belirler
-  if (ben.rol !== 'sahip') return fail(403, 'Panel erişimini yalnız sahip yönetir', 'not_allowed');
+  if (ben.rol !== 'sahip') return fail(403, 'Panel erişimini yalnız sahip yönetir', 'not_allowed', 'erisim');
   if (yol === 'uyeler') return json({ uyeler: await uyeListesi(deps, now) });
   return uyeIslemi(yol, req, deps, ben, now);
 }
@@ -1419,7 +1430,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
 const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.93.0';
+export const DEMO_SURUM = '0.94.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

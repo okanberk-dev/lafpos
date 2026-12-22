@@ -502,9 +502,10 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       değişince ekran yeni şubenin açılış verisi gelene dek Türkçedir; oturum kapanınca da Türkçeye döner (kapanmadan önce
       giden açılış isteğinin geç yanıtı da dili yeniden kurmaz: oturumun sırası istek anında tutulur). "Tümü", kafe
       şubesi (Kenya kafesi dahil), profilsiz şube (Tuzla, Marina) ve dili Türkçe mağaza Türkçe kalır, çizim bayt bayt aynı
-      ("Tümü" paneli Kenya mağazası açıldıktan sonra da: `tests/uzaktan-tumu-tr-sabit.test.ts`). Cihazın dil seçimi
-      Uzaktan'da yoktur (kabuğun dil satırı gizli; aynı adreste açılan demonun seçimi taşınmaz) ve kasanın son bilinen şube
-      dili okunmaz, yerel depoya dil yazılmaz. Kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün
+      ("Tümü" paneli Kenya mağazası açıldıktan sonra da: `tests/uzaktan-tumu-tr-sabit.test.ts`). Kasanın cihaz dili ve
+      son bilinen şube dili Uzaktan'da okunmaz ve yazılmaz (kabuğun dil satırı gizli; aynı adreste açılan demonun seçimi
+      taşınmaz). Üyenin dili hesabındadır; giriş sayfasında seçilen dil (`asilpos.pref.uzaktanDil`) üyenin oturumunda
+      okunmaz (aşağıdaki "Hesabın dili"). Kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün
       listesi, Genel bakış; KS25-KS28, KS36) Kenya mağazası seçiliyken kendiliğinden İngilizcedir. Yönetim kartının
       dibindeki "Patron paneline dön" bağlantısının İngilizcesi 240 px kartta kırpılıyordu, "Back to dashboard" oldu. Henüz Türkçe:
       Uzaktan'a özgü ekranlar (Uzaktan yönetim sekmeleri, şube şeridi, açılış aşamaları, sayfa başlığı, "Çıkış"; 2. dilim)
@@ -532,13 +533,34 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       kasa kartındaki kasa sürümü dosyanın sürümünde sabit, uygulamanın sürüm artışı dosyayı bozmaz),
       sözlüğün Türkçesi ortak sabitlerle aynı, "Tümü"nün başlığı her dilde "Tümü · AsilPOS Uzaktan". Kenya mağazası
       seçiliyken sekmelerde ve pencerelerde Türkçe kalan sözcük yok (birim testi ve `e2e/uzaktan.mjs` `kenyaFlow`'un
-      Türkçe kalıntı taraması; Tuzla'ya dönünce Uzaktan yönetim yine Türkçe). Bilerek Türkçe kalan: hesap ekranları
-      (Ekip, Roller, Erişim, Geçmiş, Hesabım sekmeleri, adları, nedenleri, onayları ve ortak bileşenleri `SabitDil` ile
-      şubeden bağımsız Türkçe; asistan paneli de), Kasa sekmesindeki ve Merkez'deki Sürüm kartı (sürüm seçme listesi ve
+      Türkçe kalıntı taraması; Tuzla'ya dönünce Uzaktan yönetim yine Türkçe). Şubenin diline bakmayan: hesap ekranları
+      (Ekip, Roller, Erişim, Geçmiş, Hesabım sekmeleri, adları, nedenleri, onayları ve ortak bileşenleri `HesapDilinde` ile
+      hesabın dilinde, seçilmediyse Türkçe: aşağıdaki "Hesabın dili"), asistan paneli (Türkçe), Kasa sekmesindeki ve Merkez'deki Sürüm kartı (sürüm seçme listesi ve
       onayları, KS34), sunucunun yazdığı metinler (menünün nedeni, komut özetleri, kasanın ret iletisi, "yarın 05:00"
       etiketi), "Tümü" ve Tümü ekranları, yalnız Türkiye kafesinde açılan kartlar (yerel ikizler, paket servis anahtarları,
       servis modu, toplu fiyatta Tuzla'nın siteli ürün seçimi) ve dışa aktarılan listenin sütun adları (CSV, 3. dilim). Bulut ucu, göç
       ve profil seviyesi değişmedi; kasa güncellemesi gerekmez.
+    - **Hesabın dili (`tests/uzaktan-hesap-dili.test.ts`, `tests/uzaktan-hesap-ekranlari-dil.test.ts`):** her üye ekran
+      dilini Uzaktan yönetim › Hesabım › "Ekran dili"nden (TR | EN) seçer; seçim üyenin bulut kaydında durur (`dil`, isteğe
+      bağlı) ve bütün cihazlarında geçer. Seçen üye bütün ekranları kendi dilinde görür: "Tümü" ve Türkçe şubede İngilizce,
+      İngilizce mağazada Türkçe. Seçmemiş üye bugünkü gibi: mağaza sekmeleri şubenin dilinde, hesap ekranları (Ekip,
+      Roller, Erişim, Geçmiş, Hesabım, Sürüm) Türkçe. Sıra: hesabın dili, seçili mağaza şubesinin dili, Türkçe.
+      - `POST /api/uzaktan/dil` (`{ "dil": "tr" | "en" | null }`; null seçimi kaldırır): yalnız üyenin kendi oturumuyla, rolü ne
+        olursa olsun (şubesi sınırlı üye dahil), salt okunur kapısından önce; yalnız kendi kaydındaki `dil`'i ve kayıt okunduğu
+        gibi duruyorsa yazar, yanıtı kişinin kendisidir. Araya sahibin değişikliği (rol, şubeler, iki adım) girdiyse kayıt
+        yeniden okunur ve değişiklik korunur; hep araya girilirse 409 `cakisti`, kayıt kaldırıldıysa 401. Ortak parolada hesap yok: 403 `uye_gerekli`. Örnek görünümde yazmadan döner. Giriş yanıtının `me`'si ve
+        `GET auth/me` `dil`'i yalnız seçilmişse taşır, seçmemiş üyenin yanıtları bayt bayt aynıdır.
+      - Sahip kişi eklerken dilini de seçebilir (`POST kontrol/uye` `dil`, isteğe bağlı): davette durur, ilk girişte kişinin
+        kaydına geçer. Yeni kod penceresi önceki davetin dilini
+        seçili gösterir; "Seçilmedi" onu kaldırır, dilden söz etmeyen istek korur.
+      - Giriş sayfasındaki TR | EN yalnız o sayfayı ve o cihazı değiştirir (`asilpos.pref.uzaktanDil`; kasanın anahtarlarından
+        ayrı) ve üyenin oturumuna geçmez. Düğmeyi kullanıp giren, dili seçilmemiş üyeye bir kez "Hesabınızda da bu dil
+        kullanılsın mı?" sorulur. Ortak parolayla girişte kişi olmadığından cihazın bu seçimi oturumda da geçer.
+      - Uzaktan'ın imzalı personel komutları (`personel.ekle`, `personel.duzenle`, `personel.pin`) ve kasanın personel özeti dil
+        taşımaz (`tests/uzaktan-personel-imza-sabit.test.ts`): kasadaki kişinin dili kasada ya da panelden seçilir.
+      - Aynı hata kodunun birden çok anlamı olan yanıtlarda (`not_allowed`, `not_found`, `not_configured`, `member_exists`, `rate_limited`, `bad_password`, `remote_admin`) `kural`
+        alanı anlamı söyler; ekran İngilizce iletiyi ondan kurar. Hesap ekranlarının ve girişin kodlarının İngilizcesi var;
+        kalanların listesi `tests/hata-kodlari-dil.test.ts`'te. Henüz Türkçe: asistan, Merkez, İndir, "Tümü", komut özetleri.
     - **Uzaktan yönetimde mağaza (KP-11, 4. dilim; `tests/uzaktan-yonetim-magaza.test.ts`):** menünün fiyat penceresi
       (panel kalemi) şubenin para biçimiyle yazar ve okur: etiket "Fiyat (KES)", kutunun ilk değeri o biçimin ondalık
       ayracıyla, "5,000" beş bin şilin, alt sınır metni şilinle. Şubeler yan yana'da pencere sütunun şubesinin parasını alır:

@@ -1,0 +1,271 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createElement, type FC, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
+import type { KontrolPaneli } from '@shared/kontrol';
+import { demoPanel } from '../api/_kontrol';
+import ozet from '../api/demo-ozet.json';
+import type * as yardimci from '../src/pages/kontrol/yardimci';
+
+/**
+ * AsilPOS Uzaktan'ın hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Sürüm) ve giriş sayfası İngilizce: hesabı
+ * İngilizce olan kişi bu ekranlarda Türkçe söz görmez (veri dışında: adlar, sunucunun yazdığı işlem özeti). Türkçe çizim
+ * önceki sürümle bayt bayt aynı: tests/uzaktan-dil-ekranlar.test.ts. Asistan kartı henüz çevrilmedi, sayılmaz
+ */
+vi.mock('@/components/ui/Modal', () => ({
+  Modal: ({ title, subtitle, children, footer }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) => createElement('div', { role: 'dialog' }, createElement('h2', null, title), createElement('p', null, subtitle), children, footer),
+}));
+vi.mock('@/pages/kontrol/AsistanKarti', () => ({ AsistanKarti: () => null }));
+
+const AN = Date.parse('2026-12-14T21:40:00+03:00');
+const TR_HARF = /[çğıöşüÇĞİÖŞÜ]/;
+/** Türkçe harf taşımayan ama Türkçe olan sözcükler: harf denetiminden kaçmasın */
+const TURKCE_ASCII = new Set(['kaydet', 'tamam', 'sil', 'ekle', 'masa', 'kasa', 'kasada', 'kasaya', 'adet', 'tutar', 'fiyat', 'personel', 'rol', 'roller', 'sahip', 'hesap', 'parola', 'parolalı', 'kapat', 'kodu', 'davet', 'bekliyor', 'bekleyen', 'yeni', 'son', 'yok', 'etkin', 'ekip', 'siz', 'ad', 'kendi', 'uygula', 'iptal', 'gonder', 'oturum', 'panele', 'kurulu', 'sabit', 'onay', 'degil', 'neden']);
+const yukle = async <T,>(yol: string) => (await import(/* @vite-ignore */ yol)) as T;
+type Bilesen = FC<Record<string, unknown>>;
+
+/** Çizimin metni ve ipuçları; TR | EN'in kendi dilinde okunan "Türkçe"si (`lang="tr"`) sayılmaz */
+const metinler = (ham: string) => {
+  const html = ham.replace(/<span lang="tr"[\s\S]*?<\/span>/g, '');
+  const oz = [...html.matchAll(/(?:title|aria-label|placeholder)="([^"]*)"/g)].map((m) => m[1]);
+  return `${html.replace(/<[^>]+>/g, ' ')} ${oz.join(' ')}`.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+};
+/** Veride geçmeyen Türkçe sözcükler */
+function turkce(html: string, veri: string): string[] {
+  // Ortam değişkeninin adı ve e-posta adresi veridir
+  const sozcukler = metinler(html).replace(/ASILPOS_\w+|\S+@\S+/g, '').split(/[^\p{L}]+/u).filter(Boolean);
+  return [...new Set(sozcukler.filter((s) => (TR_HARF.test(s) || TURKCE_ASCII.has(s.toLowerCase())) && !veri.includes(s)))];
+}
+
+const SURUM = {
+  sabit: { build: 1765000000, surum: '0.78.0', at: AN - 3 * 3_600_000, kim: 'sahip@ornek.example', neden: 'Printer', donus: true },
+  donuldu: true,
+  hata: null,
+  surumler: [
+    { build: 1766000000, surum: '0.79.0', tarih: '2026-12-13T10:00:00Z', not: null, ozet: [], goc: null, menuKipleri: null, menuKipSeviyesi: 0, profilSeviyesi: 0, denetimler: [], engel: null, kurulu: false, kalEngel: null },
+    { build: 1765000000, surum: '0.78.0', tarih: '2026-12-10T10:00:00Z', not: null, ozet: [], goc: null, menuKipleri: null, menuKipSeviyesi: 0, profilSeviyesi: 0, denetimler: [{ kod: 'gun', ad: 'Gün kapalı', tamam: false, mesaj: 'Kasada gün açık' }], engel: 'Kasada gün açık', kurulu: true, kalEngel: null },
+  ],
+};
+const ornek = demoPanel(AN, '0.79.0');
+const panel = { ...ornek, demo: false, kasa: { ...ornek.kasa!, sonGorulme: AN - 60_000 }, surum: SURUM, kurulum: 'kasa-tuzla' } as unknown as KontrolPaneli;
+const UYELER = {
+  uyeler: [
+    { eposta: panel.ben.eposta ?? 'sahip@ornek.example', rol: 'sahip', durum: 'aktif', sabit: true, at: AN, davetBitis: null, ikiAdim: true, ikiAdimSifirlama: { at: AN, kim: 'ortam' } },
+    { eposta: 'mudur@ornek.example', rol: 'yonetici', durum: 'aktif', sabit: false, at: AN, davetBitis: null, ikiAdim: true, ikiAdimSifirlama: null },
+    { eposta: 'izler@ornek.example', rol: 'izleyici', durum: 'davet', sabit: false, at: AN, davetBitis: AN + 86_400_000, subeler: ['kasa-tuzla'] },
+    { eposta: 'bos@ornek.example', rol: 'izleyici', durum: 'aktif', sabit: false, at: AN, davetBitis: null, subeler: [] },
+    { eposta: 'ortak@ornek.example', rol: 'sahip', durum: 'aktif', sabit: true, at: AN, davetBitis: null, cikinca: { rol: 'yonetici', subeler: ['kasa-tuzla'] } },
+  ],
+};
+const veri = JSON.stringify([panel.durum?.personel, panel.bekleyen, panel.gecmis, ornek.durum?.personel, ornek.bekleyen, ornek.gecmis, ozet.bootstrap.settings, 'Uzaktan']);
+
+let KontrolPage: Bilesen;
+let RemoteLoginPage: Bilesen;
+let SurumBolumu: Bilesen;
+let SubeFormu: Bilesen;
+let y: typeof yardimci;
+let dilMod: typeof import('../src/lib/dil');
+let authMod: typeof import('../src/lib/auth');
+let sozlukMod: typeof import('@shared/dil');
+
+const ciz = (qc: QueryClient, yol: string, b: Bilesen, props: Record<string, unknown> = {}) => {
+  const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(MemoryRouter, { initialEntries: [yol] }, createElement(b, props))));
+  qc.clear();
+  return html;
+};
+const istemci = () => new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, enabled: false } } });
+function sayfa(sekme: string, p: KontrolPaneli = panel) {
+  const qc = istemci();
+  qc.setQueryData(['bootstrap'], { ...ozet.bootstrap, products: ozet.bootstrap.products.slice(0, 4), serverTime: AN });
+  qc.setQueryData(['kontrol', 'durum'], p);
+  qc.setQueryData(['kontrol', 'uyeler'], UYELER);
+  qc.setQueryData(['kontrol', 'iki-adim'], { acik: true, sifirlama: true });
+  return ciz(qc, `/uzaktan-yonetim?sekme=${sekme}`, KontrolPage);
+}
+const giris = (kurulum: Record<string, unknown>) => {
+  const qc = istemci();
+  qc.setQueryData(['uzaktan', 'kurulum'], { secret: true, password: true, redis: true, snapshotAt: null, demo: false, open: false, ...kurulum });
+  return ciz(qc, '/', RemoteLoginPage);
+};
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: AN });
+  vi.stubEnv('VITE_ASILPOS_UZAKTAN', '1');
+  vi.resetModules();
+  dilMod = await yukle('../src/lib/dil');
+  authMod = await yukle('../src/lib/auth');
+  sozlukMod = await yukle('../shared/dil/index');
+  ({ default: KontrolPage } = await yukle<{ default: Bilesen }>('../src/pages/kontrol/KontrolPage'));
+  ({ RemoteLoginPage } = await yukle<{ RemoteLoginPage: Bilesen }>('../src/pages/RemoteLoginPage'));
+  ({ SurumBolumu } = await yukle<{ SurumBolumu: Bilesen }>('../src/pages/kontrol/SurumBolumu'));
+  ({ SubeFormu } = await yukle<{ SubeFormu: Bilesen }>('../src/pages/kontrol/SubeSecimi'));
+  y = await yukle('../src/pages/kontrol/yardimci');
+}, 120_000);
+afterAll(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
+/** Oturumdaki üye; sunucuda çizimde zustand kancası ilk durumu verdiği için oraya da yazılır */
+function uye(me: unknown) {
+  authMod.useAuth.setState({ me: me as never });
+  Object.assign(authMod.useAuth.getInitialState(), { me });
+}
+/** Üyenin dili (`me.dil`) uygulanmış oturum */
+function oturum(dil: 'tr' | 'en' | undefined) {
+  uye({ id: 'uzaktan', name: 'x', role: 'patron', color: '#000', permissions: [], maxDiscountPct: 0, ...(dil ? { dil } : {}) });
+  dilMod.kisiDiliniKur(dil);
+}
+
+describe('hesabı İngilizce olan kişi', () => {
+  it('Ekip, Roller, Erişim, Geçmiş ve Hesabım Türkçe söz bırakmaz; sekme adları da İngilizce', () => {
+    oturum('en');
+    for (const sekme of ['ekip', 'roller', 'erisim', 'gecmis', 'hesap'])
+      for (const p of [panel, { ...panel, ben: { eposta: 'izler@ornek.example', rol: 'izleyici' } } as KontrolPaneli, ornek]) {
+        const html = sayfa(sekme, p);
+        expect(turkce(html, veri), `${sekme} ${p.ben.rol}`).toEqual([]);
+        for (const ad of ['Staff', 'Roles', 'Menu', 'Till', 'History', 'My account']) expect(metinler(html), sekme).toContain(ad);
+      }
+    expect(metinler(sayfa('hesap'))).toMatch(/Screen language[\s\S]*Saved to your account/);
+    // Dil seçmemiş üyede kart Türkçe ve TR işaretli; oturum yoksa (parolasız görünüm) kart yok
+    oturum(undefined);
+    const bos = sayfa('hesap');
+    expect(metinler(bos)).toMatch(/Ekran dili[\s\S]*Seçilmedi: /);
+    expect(bos).toMatch(/aria-pressed="true"[^>]*>TR</);
+    uye(null);
+    expect(metinler(sayfa('hesap'))).not.toContain('Ekran dili');
+  });
+
+  it('göreceği şubeler: satır, davetteki soru ve pencere İngilizce; Türkçede bugünkü metin', () => {
+    oturum('en');
+    for (const s of ['All branches', 'Branches: ', 'No branches to see', 'After ownership: Admin · Branches: ']) expect(metinler(sayfa('erisim'))).toContain(s);
+    const pencere = (i: number) => ciz(istemci(), '/', SubeFormu, { uye: UYELER.uyeler[i], onClose: () => {}, onKayit: () => {} });
+    // Veri göndermeyen şube kimliğinin başıyla yazılır ("kasa-t")
+    for (const i of [1, 2, 4]) expect(turkce(pencere(i), 'kasa-t'), UYELER.uyeler[i]!.eposta).toEqual([]);
+    expect(metinler(pencere(4))).toMatch(/Admin[\s\S]*View only/);
+    oturum(undefined);
+    expect(metinler(sayfa('erisim'))).toContain('Sahiplikten çıkınca: Yönetici · Şubeler: ');
+    expect(metinler(pencere(4))).toMatch(/Yönetici[\s\S]*Yalnız görür/);
+  });
+
+  it('Sürüm bölümü İngilizce: nedenler, sabitleme, liste ve onayın kasası', () => {
+    oturum('en');
+    const cevrimdisi = { ...panel, kasa: { ...panel.kasa!, sonGorulme: AN - 3_600_000 } } as KontrolPaneli;
+    for (const p of [panel, cevrimdisi, { ...panel, ben: { eposta: 'm@ornek.example', rol: 'yonetici' } } as KontrolPaneli])
+      for (const kap of ['kart', 'bolum']) {
+        const html = ciz(istemci(), '/', SurumBolumu, { kap, panel: p, neden: (tur: string) => y.islemNedeni(p, tur as never), genel: null, gonder: async () => ({}) });
+        expect(turkce(html, 'Merkez'), `${kap} ${p.ben.rol}`).toEqual([]);
+      }
+    const enT: yardimci.Ceviri = (k, d) => cevir('en', k, d);
+    expect(y.donusKasaAdi('Tuzla', '0.79.0', true, enT)).toBe('Tuzla till (0.79.0)');
+    expect(y.donusKasaAdi(null, null, true, enT)).toBe('This branch’s till (version not known)');
+  });
+
+  it('hesap ekranının işlemi hesabın dilinde duyurulur, mağazanınki ekranın dilinde', () => {
+    const enT: yardimci.Ceviri = (k, d) => cevir('en', k, d);
+    const trT: yardimci.Ceviri = (k, d) => cevir('tr', k, d);
+    const g = (tur: string) => ({ tur, durum: 'uygulandi', ozet: 'x', mesaj: null }) as Parameters<typeof y.sonucDuyurusu>[0];
+    const ingilizceHesap = y.hesapDuyurulari(enT);
+    expect(ingilizceHesap.sonucDuyurusu(g('personel.pin'), trT)?.duyuru).toBe('Applied: x');
+    expect(ingilizceHesap.sonucDuyurusu(g('urun.satis'), trT)?.duyuru).toBe('Uygulandı: x');
+    // Dil seçmemiş üye: bugünkü gibi Türkçe
+    expect(y.hesapDuyurulari(trT).sonucDuyurusu(g('personel.pin'), enT)?.duyuru).toBe('Uygulandı: x');
+  });
+});
+
+/** Mağaza sekmelerinin metinleri Geçmiş sekmesini kişinin ekranındaki adıyla söyler (`{gecmis}`) */
+describe('Menü ve Kasa sekmelerinde Geçmiş’in adı', () => {
+  const GECMISLI = (Object.keys(tr) as DilAnahtari[]).filter((k) => tr[k].includes('{gecmis}'));
+
+  it('İngilizce gören kişide “History”, dil seçmemiş kişinin İngilizce mağazasında sekmenin Türkçe adı; Türkçede bugünkü metin', () => {
+    const enT: yardimci.Ceviri = (k, d) => cevir('en', k, d);
+    const trT: yardimci.Ceviri = (k, d) => cevir('tr', k, d);
+    const kuyrukta = { ...panel, bekleyen: [{ tur: 'gun.sonu' }] } as unknown as KontrolPaneli;
+    const simdi = panel.kasa!.sonGorulme!;
+    expect(y.gunSonuNedeni(kuyrukta, simdi, y.gecmisAdiyla(enT, enT))).toBe('An end-of-day request is queued: the result shows in History once the till takes it; to cancel, use Undo');
+    expect(y.gunSonuNedeni(kuyrukta, simdi, y.gecmisAdiyla(enT, trT))).toContain('shows in Geçmiş once');
+    expect(y.gunSonuNedeni(kuyrukta, simdi)).toBe('Gün sonu isteği sırada: kasa alınca sonucu Geçmiş’te görünür; vazgeçmek için Geri al');
+    expect(y.paylasilanNotu()).toBe('Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez (Geçmiş’ten edilir); dokunursanız bu satır için yeni istek gider');
+    expect(GECMISLI.length).toBe(11);
+    for (const k of GECMISLI) {
+      expect(y.gecmisAdiyla(enT, enT)(k), k).toContain('History');
+      expect(y.gecmisAdiyla(enT, enT)(k), k).not.toMatch(/\{gecmis\}|Geçmiş/);
+      expect(y.TR(k), k).toContain('Geçmiş’');
+    }
+  });
+
+  it('sekmede çizilen metin sekmenin adıyla aynı', () => {
+    const kuyrukta = { ...panel, bekleyen: [...(panel.bekleyen ?? []), { ...ornek.gecmis![0]!, id: 'k-gs', tur: 'gun.sonu', durum: 'bekliyor', ozet: 'x' }] } as unknown as KontrolPaneli;
+    oturum('en');
+    expect(metinler(sayfa('kasa', kuyrukta))).toContain('the result shows in History once');
+    // Dil seçmemiş üye, İngilizce mağaza: sekmenin adı Türkçe, cümle onu söyler
+    oturum(undefined);
+    sozlukMod.etkinDiliKur('en');
+    dilMod.useDil.setState({ dil: 'en' });
+    const magaza = metinler(sayfa('kasa', kuyrukta));
+    sozlukMod.etkinDiliKur('tr');
+    dilMod.useDil.setState({ dil: 'tr' });
+    expect(magaza).toContain('the result shows in Geçmiş once');
+  });
+
+  it('`{gecmis}` geçen metni kullanan bileşen çeviriyi `useYonetimT` ile alır', () => {
+    const dizin = new URL('../src/pages/', import.meta.url);
+    const yardimcilar = ['gunSonuNedeni(', 'acilisNedeni(', 'menuPanelNedeni(', 'geriAlKarari(', 'paylasilanNotu('];
+    let bulunan = 0;
+    for (const ad of readdirSync(dizin, { recursive: true }) as string[]) {
+      if (!ad.endsWith('.tsx')) continue;
+      for (const parca of readFileSync(new URL(ad, dizin), 'utf8').split(/\n(?=(?:export )?(?:default )?function )/)) {
+        if (!GECMISLI.some((k) => parca.includes(`t('${k}'`)) && !yardimcilar.some((f) => parca.includes(f))) continue;
+        bulunan++;
+        expect(parca, `${ad}: ${parca.slice(0, 60)}`).toContain('const t = useYonetimT();');
+      }
+    }
+    expect(bulunan).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('giriş sayfası', () => {
+  const CESITLER = [{ member: 'ready' }, { member: 'new' }, { member: 'ready', demo: true, snapshotAt: AN }, { member: undefined }, { member: 'ready', redis: false }];
+  it('İngilizce seçiliyken Türkçe söz yok; TR | EN sayfada', () => {
+    uye(null);
+    dilMod.kisiDiliniBirak();
+    dilMod.girisDiliniSec('en');
+    try {
+      for (const k of CESITLER) {
+        const html = giris(k);
+        expect(turkce(html, 'Uzaktan'), JSON.stringify(k)).toEqual([]);
+        expect(html).toMatch(/role="group" aria-label="Language"/);
+      }
+    } finally {
+      dilMod.kisiDiliniBirak();
+      dilMod.girisDiliniSec('tr');
+    }
+  });
+  it('seçim yokken bugünkü Türkçe metinler', () => {
+    const metin = metinler(giris({ member: 'ready' }));
+    for (const s of ['Üye girişi', 'Kafeniz, bulunduğunuz yerden', 'Canlı ciro, masalar ve bar', 'E-posta', 'Parola', 'Davet kodum var', 'Kafe henüz bağlanmadı; girişten sonra programı indirip kurabilirsiniz']) expect(metin).toContain(s);
+    expect(sozlukMod.etkinDil()).toBe('tr');
+  });
+});
+
+describe('sözlük', () => {
+  it('hesap ekranlarının İngilizcesi eksiksiz, Türkçe harfsiz ve Türkçe sözcüksüz', () => {
+    const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => /^(hesap|erisim|uzakGiris|ikiAdim|kontrol|uzaktan)\./.test(k));
+    expect(anahtarlar.length).toBeGreaterThan(500);
+    for (const k of anahtarlar) {
+      expect(en[k], k).toBeTruthy();
+      expect(en[k], k).not.toMatch(TR_HARF);
+      // Merkez henüz Türkçe: adı anılır, seçeneğinin yazısı alıntılanmaz
+      expect(en[k], k).not.toMatch(/“[^”]*” (is chosen )?in Merkez/);
+      const sozcukler = en[k]!.replace(/\{\w+\}|ASILPOS_\w+|Uzaktan/g, '').toLowerCase().split(/[^\p{L}]+/u);
+      expect(sozcukler.filter((s) => TURKCE_ASCII.has(s)), k).toEqual([]);
+    }
+  });
+  it('panelin İngilizce adı tek: “Asil admin panel”', () => {
+    for (const [k, v] of Object.entries(en)) expect(v, k).not.toMatch(/Asil management panel/);
+  });
+});

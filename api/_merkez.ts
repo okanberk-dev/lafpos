@@ -155,7 +155,8 @@ export interface MerkezDeps {
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
-const fail = (status: number, error: string, code: string) => json({ error, code }, status);
+/** `kural`: kodun çeşidi; arayüz iletiyi kendi dilinde ondan kurar (`hata.<kod>.<kural>`) */
+const fail = (status: number, error: string, code: string, kural?: string) => json({ error, code, ...(kural ? { kural } : {}) }, status);
 
 const SET_KEY = `${REDIS_ONEKI}merkez:kurulumlar`;
 const PENDING_KEY = `${REDIS_ONEKI}merkez:bekleyen`;
@@ -463,7 +464,7 @@ function demoInstalls(release: Release | null, now: number) {
 async function gate(deps: MerkezDeps): Promise<Response | null> {
   if (await deps.admin()) return null;
   // Geçerli oturum ama sahip değil: panele eklenen yönetici ya da izleyici, parolasız görünüm
-  if (await deps.viewer?.()) return fail(403, 'Merkez’i yalnız panelin sahibi açar (sahibin üye girişi)', 'remote_admin');
+  if (await deps.viewer?.()) return fail(403, 'Merkez’i yalnız panelin sahibi açar (sahibin üye girişi)', 'remote_admin', 'sahip');
   return fail(401, 'Merkez için üye girişi gerekir', 'unauthorized');
 }
 

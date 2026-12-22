@@ -1,0 +1,511 @@
+/**
+ * Kişinin ekran dili (docs/10-DIL.md): ekran giriş yapanın dilinde, kâğıt şubenin dilinde. Birim testlerin
+ * (tests/kisi-dili*.test.ts, tests/giris-dili.test.ts, tests/panel-kisi-dilleri.test.ts) kurallarını gerçek tarayıcıda, ortak
+ * cihazda, kişi değiştirerek dener:
+ *
+ * 1. Türkçe kafe, ortak tablet: İngilizce seçmiş kasiyer İngilizce kabuk, sipariş ve müşteri ekranı görür; hata iletisi de
+ *    İngilizce; bastığı fiş Türkçe ve aynı kasiyerin Türkçe ekranda bastığıyla harfi harfine aynı. Kilitleyince giriş ekranı cihazın
+ *    dilinde, seçmemiş müdür Türkçe.
+ * 2. Giriş ekranındaki TR | EN yalnız o ekranı değiştirir: düğmeyi kullanan, dilini seçmemiş kişi oturumda cihazın dilini
+ *    görür ve bir kez "Hesabınızda da…" sorulur; yanıtlamadan kilitlenirse soru kalkar, sonraki kişiye sorulmaz. Kabul edilirse
+ *    ekran hemen çevrilir, seçim kişinin kaydına yazılır.
+ * 3. Araçlar: ayar yetkisi olan kişide iki satır (kendi dili ve bu cihazın dili); kendi dili olan kişinin ekranını cihazınki
+ *    değiştirmez, seçmemiş kişi cihazınkini görür. Yönetim › Personel'den seçilen dil "Varsayılan"a döner.
+ * 4. Kenya mağazası (şubenin dili İngilizce): Türkçe seçmiş kasiyer Türkçe ekran görür, fişi İngilizce basılır; panelin verdiği
+ *    dil bağlı müdürün ekranına gelir, müdürün kasadaki kendi seçimi öne geçer; seçmemiş patron şubenin dilinde.
+ *
+ * 5. Dar ekran ve koyu tema: Araçlar, personel çekmecesi ve girişteki soru İngilizce, iki telefon boyunda ve koyu temada
+ *    (masaüstü ve telefon): uzun İngilizce etiket taşmaz, kırpılmaz.
+ *
+ * İngilizce ekranda Türkçe harf aranır (veri ayıklanır: kişi, ürün, müşteri ve ödeme türü adları); her durakta yatay taşma ve
+ * dokunmatikte 44 px. AsilPOS Uzaktan'ın hesap dili e2e/uzaktan.mjs `hesapDiliFlow`'da. Görüntüler e2e/out/dil-*.png.
+ */
+import { createServer } from 'node:http';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { apiClient, freePort, openContext, overflowReport, PINS, ROOT, settle, smallTargets, startServer } from './lib.mjs';
+
+/** Kenya mağazasının profili (e2e/perakende.mjs PROFIL ile aynı) */
+const PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'] };
+
+const TR_HARF = /[çğıöşüÇĞİÖŞÜ]/;
+const KABUK = {
+  tr: { giris: 'Hoş geldiniz', dil: 'Dil', cihaz: 'Bu cihazın dili', ekranlar: 'Ekranlar', siparisler: 'Siparişler', kapanan: /^Kapanan/, yazdir: 'Hesabı yeniden yazdır', araclar: 'Araçlar', kilitle: 'Kilitle' },
+  en: { giris: 'Welcome', dil: 'Language', cihaz: 'This device’s language', ekranlar: 'Screens', siparisler: 'Orders', kapanan: /^Closed/, yazdir: 'Reprint receipt', araclar: 'Tools', kilitle: 'Lock' },
+};
+/** Girişten sonraki teklif: seçilen dilde yazılır */
+const TEKLIF = { en: 'Use English for your account?', evet: 'Yes, save it' };
+
+const bekle = (kosul, ileti) => {
+  if (!kosul) throw new Error(ileti);
+};
+
+async function until(fn, timeoutMs, label) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const v = await fn().catch(() => null);
+    if (v) return v;
+    if (Date.now() > deadline) throw new Error(`${label}: ${Math.round(timeoutMs / 1000)} sn içinde olmadı`);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+/** Ortak cihaz: tek tarayıcı bağlamında sırayla giren kişiler */
+function cihaz(page, problems, base, viewport, ad) {
+  const dokunmatik = !['bilgisayar', 'koyu'].includes(viewport);
+  const sayfaDili = () => page.evaluate(() => document.documentElement.lang);
+  const c = {
+    async girisEkrani(dil) {
+      await page.getByRole('heading', { name: KABUK[dil].giris, exact: true }).waitFor({ timeout: 15_000 });
+      bekle((await sayfaDili()) === dil, `giriş ekranında sayfanın dili ${await sayfaDili()}, beklenen ${dil}`);
+    },
+    async gir(kim) {
+      await page.keyboard.type(PINS[kim]);
+      if (PINS[kim].length < 6) await page.keyboard.press('Enter');
+      await page.waitForURL((u) => u.pathname !== '/giris', { timeout: 15_000 });
+      await settle(page);
+    },
+    /** Kabuğun dili: sayfanın `lang`'i ve menünün adı */
+    async kabuk(dil) {
+      await page.getByRole('navigation', { name: KABUK[dil].ekranlar, exact: true }).first().waitFor({ timeout: 15_000 });
+      bekle((await sayfaDili()) === dil, `sayfanın dili ${await sayfaDili()}, beklenen ${dil}`);
+      const obur = KABUK[dil === 'tr' ? 'en' : 'tr'];
+      bekle(!(await page.getByRole('navigation', { name: obur.ekranlar, exact: true }).count()), `menü ${dil} değil`);
+    },
+    async kilitle(dil) {
+      await page.locator('nav.lp-rail').getByRole('button', { name: KABUK[dil].kilitle }).click({ timeout: 15_000 });
+      await page.waitForURL((u) => u.pathname === '/giris', { timeout: 15_000 });
+      await settle(page);
+    },
+    /** Önceki durak yarıda kaldıysa: açık pencereyi kapatır, kilitler; sonraki durak giriş ekranından başlar */
+    async giriseDon() {
+      if (new URL(page.url()).pathname === '/giris') return;
+      await page.goto(`${base}/siparisler`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      if (new URL(page.url()).pathname === '/giris') return;
+      await c.kilitle(await sayfaDili());
+    },
+    async dilSec(ekran, yeni, grup = KABUK[ekran].dil) {
+      await page.getByRole('group', { name: grup, exact: true }).getByRole('button', { name: new RegExp(`^${yeni.toUpperCase()}\\b`) }).click({ timeout: 15_000 });
+    },
+    /** Siparişler'den açılır: girişten sonra satış ekranı yeni satışı açıp sayfa değiştirir, o sırada açılan çekmece kapanır */
+    async araclar(dil) {
+      await page.goto(`${base}/siparisler`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.locator('nav.lp-rail').getByRole('button', { name: KABUK[dil].araclar }).first().click({ timeout: 15_000 });
+      const cekmece = page.getByRole('dialog', { name: KABUK[dil].araclar });
+      await cekmece.waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(400);
+      return cekmece;
+    },
+    /** Kapanan satışın fişini Siparişler'den yeniden basar; sayfaya eklenen fişlerin dili ve metni */
+    async fis(dil, satis, etiket) {
+      await page.goto(`${base}/siparisler`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.getByRole('tab', { name: KABUK[dil].kapanan }).filter({ visible: true }).first().click({ timeout: 15_000 });
+      await page.locator(`[data-order-id="${satis.id}"]`).filter({ visible: true }).first().click({ timeout: 15_000 });
+      const dokum = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: KABUK[dil].yazdir, exact: true }) });
+      await dokum.waitFor({ timeout: 15_000 });
+      await c.denetle(etiket);
+      await page.evaluate(() => {
+        window.__fisler = [];
+        new MutationObserver((kayitlar) => {
+          for (const el of kayitlar.flatMap((k) => [...k.addedNodes])) {
+            if (el instanceof HTMLElement && el.matches('.rc-raster, .print-area')) window.__fisler.push({ kap: el.classList[0], lang: el.lang, html: el.innerHTML, metin: el.textContent });
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      await dokum.getByRole('button', { name: KABUK[dil].yazdir, exact: true }).click({ timeout: 15_000 });
+      await until(() => page.evaluate(() => window.__fisler.length >= 1), 8000, 'fiş çizilmedi');
+      await page.waitForTimeout(600);
+      // Yazıcı tanımlı değil: doğrudan yazdırma 409 döner, fiş tarayıcıdan basılır
+      problems.splice(0, problems.length, ...problems.filter((x) => !/\/api\/kasa\/fis|409/.test(x)));
+      return page.evaluate(() => window.__fisler);
+    },
+    /** Görünen metin ve erişilebilir adlarda Türkçe harf; `veri` (kişi, ürün, müşteri adları) ayıklanır */
+    async turkceKalan(kok, veri) {
+      const metinler = await kok.evaluate((el) => {
+        const out = [];
+        const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) if (!n.parentElement?.closest('script, style, noscript, [lang="tr"]')) out.push(n.nodeValue ?? '');
+        for (const e of el.querySelectorAll('[aria-label], [title], [placeholder]')) for (const a of ['aria-label', 'title', 'placeholder']) out.push(e.getAttribute(a) ?? '');
+        return out.map((x) => x.trim()).filter(Boolean);
+      });
+      const sirali = [...veri].sort((x, y) => y.length - x.length);
+      return [...new Set(metinler.map((s) => sirali.reduce((t, v) => t.split(v).join(' '), s)).filter((s) => TR_HARF.test(s)))];
+    },
+    async denetle(isim) {
+      // Kilitlenince yolda kalan istekler 401 alır; açık oturumda gelen 401 kişiyi zaten giriş ekranına atar, durak düşer
+      const found = problems.filter((x) => !/\b401\b/.test(x));
+      problems.length = 0;
+      const overflow = await overflowReport(page);
+      if (overflow.page > 1) found.push(`sayfa ${overflow.page} px yatay taşıyor`);
+      for (const o of overflow.items) found.push(`${o.kind ?? 'taşan öğe'}: ${o.text}`);
+      if (dokunmatik) {
+        const small = await smallTargets(page);
+        if (small.length) found.push(`44 px altı ${small.length} hedef: ${small.slice(0, 6).join(', ')}`);
+      }
+      await page.screenshot({ path: join(ROOT, `e2e/out/dil-${ad}-${isim}.png`) });
+      if (found.length) throw new Error(`${isim}: ${found.join('; ')}`);
+    },
+  };
+  return c;
+}
+
+/** Örnek hesap rolüyle bulunur: adları dili İngilizce mağazada İngilizce (server/db/seed.ts) */
+const kisi = async (api, rol) => (await api.call('patron', 'GET', '/admin/users')).find((u) => u.role === rol);
+
+export async function runDil(browser) {
+  const results = [];
+  // Hata anındaki ekran: dosyaya görüntüsü, iletiye adresi ve sayfanın dili
+  let acik = null;
+  const step = async (name, fn) => {
+    const page = acik;
+    try {
+      await fn();
+      results.push({ name, ok: true });
+      return true;
+    } catch (e) {
+      const ekran = await page?.evaluate(() => `${location.pathname} lang=${document.documentElement.lang}: ${document.body.innerText.replace(/\s+/g, ' ').slice(0, 160)}`).catch(() => null);
+      await page?.screenshot({ path: join(ROOT, `e2e/out/dil-hata-${results.length + 1}.png`) }).catch(() => null);
+      results.push({ name, ok: false, error: `${String(e?.message ?? e).split('\n')[0]}${ekran ? ` [${ekran}]` : ''}` });
+      return false;
+    }
+  };
+  step.sayfa = (p) => (acik = p);
+  await kafe(browser, step);
+  await magaza(browser, step);
+  return results;
+}
+
+/** Türkçe kafe: ortak tablet, giriş ekranının düğmesi, Araçlar ve Personel */
+async function kafe(browser, step) {
+  const server = await startServer();
+  try {
+    const api = apiClient(server.base);
+    await api.loginAll();
+    const boot = await api.call('kasa', 'GET', '/bootstrap');
+    await api.call('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    const MUSTERI = { name: 'Örnek Müşteri', phone: '05320000000' };
+    await api.call('patron', 'POST', '/customers', MUSTERI);
+    // Kapanmış masa dışı satış: fişi iki kişi de yeniden basar
+    let satis = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+    satis = await api.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: boot.products.find((p) => p.name === 'Latte').id, size: 'M', qty: 2 }] });
+    await api.call('kasa', 'POST', `/orders/${satis.id}/payments`, { methodId: boot.paymentMethods.find((m) => m.kind === 'nakit').id, amount: satis.total - satis.paid });
+    await api.call('kasa', 'PATCH', '/auth/me/dil', { dil: 'en' });
+    const veri = [...boot.users.map((u) => u.name), ...boot.products.map((p) => p.name), ...boot.categories.map((k) => k.name), ...boot.paymentMethods.map((m) => m.name), boot.settings.businessName, boot.branch?.name, MUSTERI.name].filter(Boolean);
+    // Avatarda adın ilk iki harfi
+    veri.push(...boot.users.map((u) => u.name.slice(0, 2).toLocaleUpperCase('tr-TR')));
+
+    const { context, page, problems } = await openContext(browser, 'tablet', null);
+    step.sayfa(page);
+    const c = cihaz(page, problems, server.base, 'tablet', 'kafe');
+    try {
+      await step('kafe: İngilizce seçmiş kasiyer İngilizce kabuk ve sipariş görür, fişi Türkçe ve Türkçe ekranda bastığının aynısı', async () => {
+        await page.goto(`${server.base}/giris`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await c.girisEkrani('tr');
+        await c.gir('kasa');
+        await c.kabuk('en');
+        const fisler = await c.fis('en', satis, 'kasiyer-en-satis');
+        const kalan = [...(await c.turkceKalan(page.locator('nav.lp-rail'), veri)), ...(await c.turkceKalan(page.getByRole('dialog').first(), veri))];
+        bekle(!kalan.length, `İngilizcede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
+        for (const f of fisler) bekle(f.lang === 'tr' && f.metin.includes('TOPLAM') && !/TOTAL|RECEIPT/.test(f.metin), `fiş şubenin dilinde değil (${f.kap}, lang=${f.lang}): ${f.metin.slice(0, 160)}`);
+        // Aynı kişi, aynı satış, Türkçe ekran (müdürle karşılaştırılmaz: kapanmış satışın ödemelerini görmek role bağlı)
+        await api.call('kasa', 'PATCH', '/auth/me/dil', { dil: null });
+        const turkceEkran = await c.fis('tr', satis, 'kasiyer-tr-satis');
+        await c.kabuk('tr');
+        // Türkçe fişte tarih yazdırma anınındır: iki baskı arasında dakika ilerleyebilir, yalnız saat eşitlenir
+        const saatsiz = (l) => l.map((f) => f.html.replace(/\b\d{2}:\d{2}\b/g, '00:00'));
+        const [a, b] = [saatsiz(fisler), saatsiz(turkceEkran)];
+        const fark = a.findIndex((x, k) => x !== b[k]);
+        const yer = fark < 0 ? 0 : [...a[fark]].findIndex((h, k) => h !== b[fark]?.[k]);
+        bekle(a.length === b.length && fark < 0, `İngilizce ve Türkçe ekrandan basılan fiş aynı değil (${a.length}/${b.length}): ${a[fark]?.slice(yer - 40, yer + 60)} ≠ ${b[fark]?.slice(yer - 40, yer + 60)}`);
+        await api.call('kasa', 'PATCH', '/auth/me/dil', { dil: 'en' });
+      });
+
+      await step('kafe: kasiyerin hata iletisi de İngilizce (kayıtlı telefon)', async () => {
+        await page.goto(`${server.base}/musteriler`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await page.getByRole('button', { name: 'New customer', exact: true }).first().click({ timeout: 15_000 });
+        const pencere = page.getByRole('dialog', { name: 'New customer' });
+        await pencere.waitFor({ timeout: 15_000 });
+        const kalan = await c.turkceKalan(pencere, veri);
+        bekle(!kalan.length, `pencerede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
+        await pencere.getByRole('textbox', { name: 'Full name' }).fill('Second Guest');
+        await pencere.getByRole('textbox', { name: 'Phone' }).fill(MUSTERI.phone);
+        await pencere.getByRole('button', { name: 'Save customer', exact: true }).click({ timeout: 15_000 });
+        await page.getByText(`This phone number is registered to ${MUSTERI.name}`, { exact: true }).first().waitFor({ timeout: 15_000 });
+        // Bilerek alınan 409
+        problems.splice(0, problems.length, ...problems.filter((x) => !/409/.test(x)));
+        await c.denetle('hata-en');
+        await page.keyboard.press('Escape');
+        await pencere.waitFor({ state: 'detached', timeout: 15_000 });
+      });
+
+      await step('kafe: kilitleyince giriş ekranı Türkçe; seçmemiş müdür Türkçe görür', async () => {
+        await c.kilitle('en');
+        await c.girisEkrani('tr');
+        await c.gir('mudur');
+        await c.kabuk('tr');
+        await c.denetle('mudur-tr');
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(300);
+        await c.kilitle('tr');
+      });
+
+      await step('kafe: girişte EN seçen garson oturumda Türkçe görür ve bir kez sorulur; yanıtlamadan kilitleyince soru kalkar', async () => {
+        await c.giriseDon();
+        await c.dilSec('tr', 'en');
+        await c.girisEkrani('en');
+        await c.denetle('giris-en');
+        await c.gir('garson');
+        await c.kabuk('tr');
+        await page.getByText(TEKLIF.en, { exact: true }).waitFor({ timeout: 15_000 });
+        await c.denetle('teklif');
+        await c.kilitle('tr');
+        await c.girisEkrani('en');
+        await page.getByText(TEKLIF.en, { exact: true }).waitFor({ state: 'detached', timeout: 3000 });
+        bekle(!(await kisi(api, 'garson')).dil, 'yanıtlanmayan soru garsonun kaydına yazıldı');
+        await c.gir('mudur');
+        await c.kabuk('tr');
+        await page.waitForTimeout(500);
+        bekle(!(await page.getByText(TEKLIF.en, { exact: true }).count()), 'düğmeyi kullanmayan müdüre soruldu');
+        await c.kilitle('tr');
+      });
+
+      await step('kafe: garson soruyu kabul edince ekran hemen İngilizce, seçim kaydında; müdürün ekranı Türkçe', async () => {
+        await c.giriseDon();
+        await c.dilSec('en', 'tr');
+        await c.girisEkrani('tr');
+        await c.dilSec('tr', 'en');
+        await c.girisEkrani('en');
+        await c.gir('garson');
+        await page.getByRole('button', { name: TEKLIF.evet, exact: true }).click({ timeout: 15_000 });
+        await c.kabuk('en');
+        await until(async () => (await kisi(api, 'garson')).dil === 'en', 5000, 'seçim garsonun kaydına yazılmadı');
+        await c.kilitle('en');
+        await c.gir('mudur');
+        await c.kabuk('tr');
+        await c.kilitle('tr');
+      });
+
+      await step('kafe: Araçlar › "Bu cihazın dili" kendi dili olan patronun ekranını değiştirmez, seçmemiş müdür onu görür', async () => {
+        await c.giriseDon();
+        await c.gir('patron');
+        await c.kabuk('tr');
+        await c.araclar('tr');
+        await c.dilSec('tr', 'tr');
+        await until(async () => (await kisi(api, 'patron')).dil === 'tr', 5000, 'patronun seçimi kaydına yazılmadı');
+        await c.dilSec('tr', 'en', KABUK.tr.cihaz);
+        await page.waitForTimeout(300);
+        await c.kabuk('tr');
+        await c.denetle('araclar');
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(400);
+        await c.kilitle('tr');
+        await c.gir('mudur');
+        await c.kabuk('en');
+        const cekmece = await c.araclar('en');
+        bekle((await kisi(api, 'mudur')).dil === undefined, 'cihazın dili müdürün kaydına yazıldı');
+        const kalan = await c.turkceKalan(cekmece, veri);
+        bekle(!kalan.length, `çekmecede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
+      });
+    } finally {
+      step.sayfa(null);
+      await context.close();
+    }
+
+    for (const viewport of ['telefon', 'kucuk-telefon']) {
+      await step(`kafe: Yönetim › Personel'den garsonun dili (${viewport})`, async () => {
+        const garson = await kisi(api, 'garson');
+        const yeni = viewport === 'telefon' ? null : 'en';
+        const ac = await openContext(browser, viewport, api.tokens.patron);
+        const t = cihaz(ac.page, ac.problems, server.base, viewport, viewport);
+        try {
+          await ac.page.goto(`${server.base}/yonetim/personel?kisi=${garson.id}`, { waitUntil: 'domcontentloaded' });
+          await settle(ac.page);
+          const secim = ac.page.getByRole('combobox', { name: 'Ekran dili' });
+          await secim.waitFor({ timeout: 15_000 });
+          bekle((await secim.inputValue()) === (garson.dil ?? ''), `seçili dil ${await secim.inputValue()}, kayıtta ${garson.dil}`);
+          await secim.scrollIntoViewIfNeeded();
+          await t.denetle('personel');
+          await secim.selectOption(yeni ?? '');
+          await ac.page.getByRole('button', { name: 'Kaydet', exact: true }).last().click({ timeout: 15_000 });
+          await until(async () => ((await kisi(api, 'garson')).dil ?? null) === yeni, 5000, 'dil kayda geçmedi');
+        } finally {
+          await ac.context.close();
+        }
+      });
+    }
+    // Uzun İngilizce etiketler dar ekranda ve koyu temada
+    await api.call('patron', 'PATCH', '/auth/me/dil', { dil: 'en' });
+    for (const viewport of ['telefon', 'kucuk-telefon', 'koyu', 'koyu-telefon']) {
+      await step(`kafe: Araçlar, personel çekmecesi ve girişteki soru İngilizce (${viewport})`, async () => {
+        const patron = await openContext(browser, viewport, api.tokens.patron);
+        const c = cihaz(patron.page, patron.problems, server.base, viewport, `${viewport}-en`);
+        try {
+          const { page } = patron;
+          await page.goto(`${server.base}/siparisler`, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          await page.getByRole('button', { name: /( menu$| menu · Tools$|^Tools$)/ }).filter({ visible: true }).first().click({ timeout: 15_000 });
+          const araclar = page.getByRole('dialog', { name: KABUK.en.araclar, exact: true });
+          await araclar.waitFor({ timeout: 15_000 });
+          await page.waitForTimeout(400);
+          await c.denetle('araclar');
+          await araclar.getByRole('group', { name: KABUK.en.cihaz, exact: true }).scrollIntoViewIfNeeded();
+          await c.denetle('araclar-dil');
+          const kalan = await c.turkceKalan(araclar, veri);
+          await page.goto(`${server.base}/yonetim/personel?kisi=${(await kisi(api, 'garson')).id}`, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          const secim = page.getByRole('combobox', { name: 'Screen language' });
+          await secim.waitFor({ timeout: 15_000 });
+          await c.denetle('personel');
+          await secim.scrollIntoViewIfNeeded();
+          await c.denetle('personel-dil');
+          kalan.push(...(await c.turkceKalan(page.getByRole('dialog').filter({ has: secim }), veri)));
+          bekle(!kalan.length, `İngilizcede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
+        } finally {
+          await patron.context.close();
+        }
+        const giris = await openContext(browser, viewport, null);
+        const g = cihaz(giris.page, giris.problems, server.base, viewport, `${viewport}-en`);
+        try {
+          await giris.page.goto(`${server.base}/giris`, { waitUntil: 'domcontentloaded' });
+          await settle(giris.page);
+          await g.dilSec('tr', 'en');
+          await g.girisEkrani('en');
+          await g.denetle('giris');
+          await g.gir('mudur');
+          await giris.page.getByText(TEKLIF.en, { exact: true }).waitFor({ timeout: 15_000 });
+          await g.denetle('teklif');
+        } finally {
+          await giris.context.close();
+        }
+      });
+    }
+  } catch (e) {
+    const ileti = String(e?.message ?? e).split('\n')[0];
+    await step('kafe: kurulum', () => Promise.reject(new Error(ileti)));
+  } finally {
+    await server.stop();
+  }
+}
+
+/** Sahte panel: mağaza profili, personel listesi ve bağlı müdürün panel hesabının dili */
+function fakePanel(port) {
+  const sorular = [];
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      const url = new URL(req.url ?? '/', 'http://x');
+      const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.method === 'POST' && url.pathname === '/api/asilpos/kurulum') return send(200, { ok: true, sube: { id: 'westlands', ad: 'Westlands' }, baglanti: {}, profil: PROFIL });
+      if (req.method === 'GET' && url.pathname === '/api/panel/pos/baglanti') {
+        sorular.push(url.searchParams.get('kdil'));
+        return send(200, { ok: true, profil: PROFIL, kisiDilleri: { 's:7': 'tr' } });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/panel/pos/personel') return send(200, { version: 1, now: new Date().toISOString(), sube: url.searchParams.get('sube'), items: [{ ref: 's:7', name: 'Store Manager', active: true, account: null }] });
+      return send(404, { ok: false, error: 'not_found' });
+    });
+  });
+  return { sorular, listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), close: () => new Promise((ok) => server.close(() => ok())) };
+}
+
+/** Kenya mağazası: Türkçe gören kasiyer, İngilizce fiş; panelden gelen dil ve kasadaki seçimin önceliği */
+async function magaza(browser, step) {
+  const port = await freePort();
+  const fake = fakePanel(port);
+  await fake.listen();
+  const adres = `http://127.0.0.1:${port}`;
+  const server = await startServer({
+    jobs: true,
+    env: { LAFMALIYET_URL: adres, LAFMALIYET_SYNC_SECRET: 'd'.repeat(40) },
+    prepare: (dataDir) => writeFileSync(join(dataDir, 'kurulum-kodu.json'), JSON.stringify({ adres, kod: 'Dil_kurulumu-'.repeat(3) })),
+  });
+  try {
+    const api = apiClient(server.base);
+    const gir = async (who) => (api.tokens[who] = (await api.call('', 'POST', '/auth/login', { pin: PINS[who] })).token);
+    await gir('patron');
+    const boot = await until(
+      async () => {
+        const b = await api.call('patron', 'GET', '/bootstrap');
+        return b.profil?.isTuru === 'perakende' && b.paymentMethods.some((m) => m.name === 'M-Pesa') ? b : null;
+      },
+      20_000,
+      'mağaza profili uygulanmadı',
+    );
+    await gir('kasa');
+    await gir('mudur');
+    const kat = await api.call('patron', 'POST', '/admin/categories', { name: 'Bedding', color: '#3f6b8a' });
+    const yastik = await api.call('patron', 'POST', '/admin/products', { categoryId: kat.id, name: 'Cotton Pillow', price: 189_000, kdvRate: 16 });
+    await api.call('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    const satis = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+    const dolu = await api.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 1 }] });
+    await api.call('kasa', 'POST', `/orders/${satis.id}/payments`, { methodId: boot.paymentMethods.find((m) => m.name === 'Cash').id, amount: dolu.total });
+    await api.call('kasa', 'PATCH', '/auth/me/dil', { dil: 'tr' });
+    await api.call('patron', 'PATCH', `/admin/users/${(await kisi(api, 'mudur')).id}`, { staffRef: 's:7' });
+    await until(() => api.call('patron', 'POST', '/admin/baglanti/panelden-al'), 20_000, 'bağlantı sorusu yapılamadı');
+
+    const { context, page, problems } = await openContext(browser, 'bilgisayar', null);
+    step.sayfa(page);
+    const c = cihaz(page, problems, server.base, 'bilgisayar', 'magaza');
+    try {
+      await step('mağaza: giriş ekranı şubenin dilinde; Türkçe seçmiş kasiyer Türkçe görür, fişi İngilizce basılır', async () => {
+        await page.goto(`${server.base}/giris`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await c.girisEkrani('en');
+        await c.gir('kasa');
+        await c.kabuk('tr');
+        const fisler = await c.fis('tr', satis, 'kasiyer-tr-satis');
+        for (const f of fisler) bekle(f.lang === 'en' && f.metin.includes('TOTAL') && !/TOPLAM|FİŞ|Tarih/.test(f.metin), `fiş şubenin dilinde değil (${f.kap}, lang=${f.lang}): ${f.metin.slice(0, 160)}`);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(300);
+        await c.kilitle('tr');
+        await c.girisEkrani('en');
+      });
+
+      await step('mağaza: panel hesabı Türkçe olan bağlı müdür Türkçe görür; kasada İngilizce seçince onunki geçer', async () => {
+        await c.giriseDon();
+        await until(async () => (await kisi(api, 'mudur')).panelDil === 'tr', 10_000, 'panelin dili müdüre gelmedi');
+        await c.gir('mudur');
+        await c.kabuk('tr');
+        await c.araclar('tr');
+        await c.dilSec('tr', 'en');
+        await until(async () => (await kisi(api, 'mudur')).dil === 'en', 5000, 'müdürün seçimi yazılmadı');
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(400);
+        await c.kabuk('en');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await c.kabuk('en');
+        // Panelin dilini öğrenen kasa sonraki soruda kaç kişide durduğunu söyler
+        // Elle sorma en sık yarım dakikada bir: kurulumdakinin üstünden süre geçince yanıt verir
+        await until(() => api.call('patron', 'POST', '/admin/baglanti/panelden-al'), 45_000, 'ikinci bağlantı sorusu yapılamadı');
+        bekle(fake.sorular.at(-1) === '1', `sorudaki kdil ${fake.sorular.at(-1)}`);
+        await c.denetle('mudur-en');
+        await c.kilitle('en');
+      });
+
+      await step('mağaza: dilini seçmemiş patron şubenin dilinde; Personel panelden gelen dili söyler', async () => {
+        await c.giriseDon();
+        await c.gir('patron');
+        await c.kabuk('en');
+        await api.call('mudur', 'PATCH', '/auth/me/dil', { dil: null });
+        await page.goto(`${server.base}/yonetim/personel?kisi=${(await kisi(api, 'mudur')).id}`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await page.getByText(/^From the panel account: Türkçe/).waitFor({ timeout: 15_000 });
+        await c.denetle('personel-panelden');
+      });
+    } finally {
+      step.sayfa(null);
+      await context.close();
+    }
+  } catch (e) {
+    const ileti = String(e?.message ?? e).split('\n')[0];
+    await step('mağaza: kurulum', () => Promise.reject(new Error(ileti)));
+  } finally {
+    await server.stop();
+    await fake.close();
+  }
+}

@@ -22,8 +22,8 @@ export const iletiMetni = (s: SozluIleti): string => cevir('tr', s.anahtar, hata
 
 /**
  * İstemciye Türkçe mesajla dönen iş kuralı hatası. İleti sözlükten verilirse (`ileti(...)`) metin sözlüğün Türkçesidir ve
- * anahtar hatada kalır (`soz`): şubenin dili Türkçe değilse yanıta `anahtar` ve `degerler` olarak yazılır (server/app.ts),
- * istemci iletiyi şubenin dilinde gösterir. Profilsiz (Türkçe) kasada yanıt gövdesi eskisiyle bayt bayt aynı
+ * anahtar hatada kalır (`soz`): kişinin ya da şubenin dili Türkçe değilse yanıta `anahtar` ve `degerler` olarak yazılır
+ * (server/app.ts), istemci iletiyi ekranın dilinde gösterir. Profilsiz (Türkçe) kasada yanıt gövdesi eskisiyle bayt bayt aynı
  */
 export class HttpError extends Error {
   /** İletinin sözlük karşılığı (KS09); metni kendisi kurulan hata `sozlu` ile bağlar */
@@ -49,8 +49,8 @@ export class HttpError extends Error {
 }
 
 /**
- * Hata yanıtına eklenen sözlük alanları (server/app.ts): yalnız şubenin dili Türkçe değilken (`fisDili`), ileti
- * sözlükten gelmişse. Türkçe kasada boş: yanıt bugünkü gibi `error`, `code` ve ek alanlar
+ * Hata yanıtına eklenen sözlük alanları (server/app.ts): ileti sözlükten gelmişse ve kişinin ya da şubenin dili Türkçe
+ * değilken. Türkçe kasada Türkçe gören kişide boş: yanıt bugünkü gibi `error`, `code` ve ek alanlar
  */
 export function sozluAlanlar(e: HttpError, dil: string): { anahtar?: DilAnahtari; degerler?: HataDegerleri } {
   if (!e.soz || dil === 'tr') return {};

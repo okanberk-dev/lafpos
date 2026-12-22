@@ -7,6 +7,7 @@ import { Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { installedVersion } from '../lib/surum';
+import { kisiDilleriHaber, panelKisiDiliSayisi } from '../lib/panel-kisi-dili';
 import { kasaSubesi } from '../lib/sube';
 import { signedFetch } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
@@ -194,6 +195,18 @@ function panelStok(json: unknown, now?: number) {
   }
 }
 
+/**
+ * Panelin `kisiDilleri` alanı (bağlı personelin panel hesabındaki dil; server/lib/panel-kisi-dili.ts): yalnız geçerli
+ * yanıtta, alan yoksa değişiklik yok. Hata bağlantı sorusunu durdurmaz
+ */
+function panelKisiDilleri(json: unknown, now?: number) {
+  try {
+    kisiDilleriHaber(json, now ?? Date.now());
+  } catch (e) {
+    console.error('[bağlantı] panelin kişi dilleri işlenemedi', e instanceof Error ? e.message : e);
+  }
+}
+
 export const bekleyenBaglanti = () => getSyncState<Bekleyen>(BEKLEYEN);
 const clearPending = () => db.delete(schema.syncState).where(eq(schema.syncState.key, BEKLEYEN)).run();
 
@@ -226,6 +239,9 @@ async function sor(opts: SoruSecenekleri): Promise<{ status: number; json: unkno
   // Mağaza kasasının stok belgesi seviyesi (KP-16b; §4l): kafe kasasında alan gitmez, sorgu bayt bayt aynı
   const stok = stokSorgusu();
   if (stok !== null) url.searchParams.set('stok', stok);
+  // Kasada duran kişi dili sayısı (§4.8): panel boşalan haritayı da yazsın diye. Hiç yokken alan gitmez, sorgu aynı
+  const kdil = panelKisiDiliSayisi();
+  if (kdil) url.searchParams.set('kdil', String(kdil));
   const res = await (opts.fetchImpl ?? signedFetch)(env.lafmaliyetToken, 'GET', url, undefined, 10_000);
   return { ...res, applied };
 }
@@ -249,6 +265,7 @@ function isle(res: { status: number; json: unknown; applied: string }, opts: Sor
   panelKimlik(res.json, opts.now);
   panelProfil(res.json, opts.now);
   panelStok(res.json, opts.now);
+  panelKisiDilleri(res.json, opts.now);
   const diff = dagitimFarki(res.json, process.env);
   if (!diff) return bekleyenBaglanti();
   if (!Object.keys(diff.edits).length) {

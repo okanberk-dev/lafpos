@@ -281,6 +281,13 @@
       "when": 1797916597046,
       "tag": "0039_cesit_satirlari",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1797922698745,
+      "tag": "0040_kisi_dili",
+      "breakpoints": true
     }
   ]
 }

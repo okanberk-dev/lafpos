@@ -13,13 +13,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Süre sınırı 60 dk: koşu bugün 36–41 dk (9–12 Aralık 2026 koşuları; 30 Kasım'da 25–29 dk idi, testler ve e2e
-  # akışları arttıkça uzadı). 45 dk sınırında pay 4–9 dakikaya inmişti; 30 dk sınırında küçük bir yavaşlama işi iptal
-  # ettiriyordu (30 Kasım 2026: kasa #234 ve main'de "uzaktan · koyu · akış" sırasında). Sınır yalnız takılan koşuyu
-  # durdurmak içindir; koşu 50 dakikayı bulursa e2e'yi bölmek (shard) ayrı iş.
+  # Tip denetimi, birim testleri ve derleme (~8 dk). Uçtan uca tarama 22 Aralık 2026'da ayrı işe (e2e) geçti: tek işte
+  # 54 dakikaya, 60 dakikalık sınıra dayanmıştı. Sınır yalnız takılan koşuyu durdurmak içindir
   denetim:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,11 +28,41 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npm run e2e
+
+  # Uçtan uca tarama, her parça kendi makinesinde (sırayla ~46, parça parça en çok ~12 dakika). Parçalar birlikte bütün
+  # bölümleri (e2e/run.mjs BOLUMLER) ve bütün ekran boyutlarını (e2e/lib.mjs SWEEP_VIEWPORTS) birer kez koşar:
+  # tests/ci-e2e.test.ts. Yeni bölüm ya da boyut eklenince burada bir parçaya yazılır, yoksa o test düşer
+  e2e:
+    name: e2e (${{ matrix.ad }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ad: telefon
+            secenek: --only=tarama --viewports=telefon,kucuk-telefon,yatay-telefon,koyu-telefon
+          - ad: tablet
+            secenek: --only=tarama --viewports=tablet,yatay-tablet,kucuk-pc
+          - ad: bilgisayar ve akışlar
+            secenek: --only=tarama,akis,demo,internet,personel,fis,sitesiz,acilis --viewports=bilgisayar,dokunmatik-pc,koyu
+          - ad: mağaza
+            secenek: --only=perakende
+          - ad: Uzaktan, Kenya ve dil
+            secenek: --only=uzaktan,kes,dil
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run e2e -- ${{ matrix.secenek }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-ekranlar
+          name: e2e-ekranlar-${{ strategy.job-index }}
           path: e2e/out/
           retention-days: 7
 

@@ -4,6 +4,20 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.94.0 (22 Aralık 2026)
+
+- Herkes kasayı kendi dilinde kullanır: Araçlar'daki TR | EN seçimi hesabınıza kaydedilir ve giriş yaptığınız her cihazda
+  geçer; ortak tablette sıradaki kişi kendi dilini görür. Yetkili kişi Yönetim › Personel'de "Ekran dili"nden de seçer.
+  Dil seçmeyen kişi ekranı bugünkü gibi görür. Kafe satışı ve kafe yönetiminde bazı metinler şimdilik Türkçe kalır.
+- Fişler, gün sonu ve müşteri ekranı kişinin dilinden etkilenmez, şubenin dilinde kalır.
+- Giriş ekranındaki TR | EN artık yalnız giriş ekranını değiştirir. Dili seçilmemiş kişi bu düğmeyi kullanıp girince bir kez
+  "Hesabınızda da bu dil kullanılsın mı?" diye sorulur. Cihazın dilini ayar yetkisi olan kişi Araçlar'dan değiştirir.
+- Asil yönetim panelinde hesabının dilini seçen personelin dili kasaya da gelir; kasada yaptığı seçim öndedir.
+- AsilPOS Uzaktan'da ekran dilinizi Uzaktan yönetim › Hesabım'dan seçersiniz; bütün cihazlarınızda geçer. Ekip, Roller,
+  Erişim, Geçmiş, Hesabım ve Sürüm ekranları da İngilizce görünebilir.
+- Açık ekranın bağlantısı kısa süre kesilince oturum kapanmaz. Yönetim › Personel'de yalnız adı, rengi ya da ekran dili
+  değişen kişi çalışmayı sürdürür; oturumu rolü, yetkisi ya da PIN'i değişince kapanır.
+
 ## 0.93.0 (22 Aralık 2026)
 
 - AsilPOS Uzaktan'da kişinin göreceği şubeler seçilir: Erişim'de kişi eklerken "Bütün şubeler" ya da "Seçili şubeler"

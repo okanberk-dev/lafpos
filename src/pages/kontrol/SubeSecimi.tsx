@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useId, useState } from 'react';
-import { DAVET_ROLLERI, type DavetRolu, UYE_ROL_ETIKET, type UzaktanUye } from '@shared/kontrol';
+import { DAVET_ROLLERI, type DavetRolu, type UzaktanUye } from '@shared/kontrol';
 import { subeEtiketiOf } from '@shared/uzaktan-sube';
 import { Field, Select } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { ErrorState } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { uyeSubeleriniYaz } from '@/lib/kontrol';
 import { type RemoteShop, remoteShopsQuery } from '@/lib/remote';
 import { toast } from '@/lib/toast';
@@ -97,6 +97,7 @@ export const secimHatasi = (k: SubeKapsami, t: Ceviri): string | null => (istekK
  */
 export function SubeFormu({ uye: u, onClose, onKayit }: { uye: UzaktanUye; onClose: () => void; onKayit: () => void }) {
   const t = useT();
+  const dil = useDilDegeri();
   const formId = useId();
   const [rol, setRol] = useState<DavetRolu>(u.sabit ? (u.cikinca?.rol ?? 'izleyici') : u.rol === 'yonetici' ? 'yonetici' : 'izleyici');
   const [kapsam, setKapsam] = useState<SubeKapsami>(u.sabit ? (u.cikinca ? kapsamdan(u.cikinca.subeler) : SECILMEDI) : kapsamdan(u.subeler));
@@ -114,7 +115,7 @@ export function SubeFormu({ uye: u, onClose, onKayit }: { uye: UzaktanUye; onClo
       onKayit();
       onClose();
     } catch (e) {
-      setHata(errorMessage(e, 'tr'));
+      setHata(errorMessage(e, dil));
       setBekle(false);
     }
   };
@@ -142,7 +143,7 @@ export function SubeFormu({ uye: u, onClose, onKayit }: { uye: UzaktanUye; onClo
               <Select value={rol} disabled={bekle} onChange={(e) => setRol(e.target.value as DavetRolu)}>
                 {DAVET_ROLLERI.map((r) => (
                   <option key={r} value={r}>
-                    {UYE_ROL_ETIKET[r]}
+                    {t(`hesap.uyeRol.${r}`)}
                   </option>
                 ))}
               </Select>

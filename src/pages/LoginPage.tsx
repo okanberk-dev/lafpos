@@ -179,7 +179,7 @@ export function LoginPage() {
                 {t('giris.sunucuYok')}
               </Notice>
             )}
-            {/* Başlığın sağında dil seçimi (TR | EN): bu cihazda saklanır, anında uygulanır */}
+            {/* Başlığın sağında dil seçimi (TR | EN): yalnız bu cihazın giriş ekranı; giren kişi kendi dilini görür */}
             <div className="mb-5 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h1 className="font-headline text-2xl font-bold tracking-[-0.035em] sm:text-[28px]">{t('giris.hosgeldiniz')}</h1>
