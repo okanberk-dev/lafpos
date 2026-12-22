@@ -60,9 +60,13 @@ export const REMOTE_STATES = [
       if (await pencere.getByRole('button', { name: 'Bağla', exact: true }).isEnabled()) throw new Error('Uzaktan bağı: seçim değişmeden düğme açık');
       await pencere.getByRole('combobox', { name: 'Uzaktan bağı' }).selectOption('TUZLA');
       await pencere.getByRole('button', { name: 'Bağla', exact: true }).click();
-      await page.getByRole('dialog', { name: 'Tuzla: TUZLA şubesine bağlansın mı?' }).waitFor({ timeout: 5000 });
-      if (yazilan) throw new Error('Uzaktan bağı onaydan önce yazıldı');
+      const onay = page.getByRole('dialog', { name: 'Tuzla: TUZLA şubesine bağlansın mı?' });
+      await onay.waitFor({ timeout: 5000 });
       return async () => {
+        // İki pencere üst üste: tarayıcının tek Escape'i yalnız üsttekini kapatır, onayı bu adım Vazgeç'le kapatır
+        await onay.getByRole('button', { name: 'Vazgeç' }).click();
+        await onay.waitFor({ state: 'detached', timeout: 5000 });
+        if (yazilan) throw new Error('Uzaktan bağı onaylanmadan yazıldı');
         await page.unroute('**/api/merkez/kurulumlar');
         await page.unroute('**/api/merkez/bag');
       };

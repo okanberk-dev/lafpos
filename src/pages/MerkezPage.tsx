@@ -138,6 +138,8 @@ export function UzaktanBagi({ row, subeler }: { row: Pick<Row, 'id' | 'ad' | 'ba
         ? `Bu kasanın özetini, raporlarını ve bulut yedeklerini yalnız ${secim} şubesinin anahtarı açar${simdi ? `; ${simdi} şubesinin kasası artık açamaz` : ''}`
         : 'Dükkân hiçbir şubeye bağlı kalmaz; kasa bir sonraki gönderiminde kendi şubesine yeniden bağlanır',
       confirmLabel: secim ? 'Bağla' : 'Bağı kaldır',
+      // Bağlamak bir şey silmez; bağı kaldırmak kırmızı kalır
+      tone: secim ? 'primary' : 'danger',
     });
     if (tamam) yaz.mutate();
   };
