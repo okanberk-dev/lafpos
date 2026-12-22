@@ -13,7 +13,7 @@ import { kafeFetch, uzaktanHatasi } from '../lib/kafe-anahtari';
 import { dukkanKaniti, remoteShop } from './merkez';
 import { getOpenDay } from '../services/orders';
 import { historyFor, type HistoryIn } from '../services/gecmis';
-import { checksReport, closingMinutes, crossDayPayments, hourlyReport, itemListReport, platformReport, prepRaw, productReport, refundReport, reportToday, staffReport, summaryReport } from '../services/reports';
+import { checksReport, closingMinutes, crossDayPayments, hourlyReport, itemListReport, platformReport, prepRaw, productReport, refundReport, reportToday, staffReport, summaryReport, tekOkumayla } from '../services/reports';
 import { cloudEnabled, patronSeesCash } from './cloud';
 
 /**
@@ -95,6 +95,11 @@ function daysOn(date: string) {
  * toplamdan yeniden hesaplanır
  */
 export function buildDayReport(date: string, now = Date.now()): RemoteDayReport | null {
+  // Bütün sekmeler günün aynı okumasından: gün, kalem ve (mağazada) katalog bir kez okunur
+  return tekOkumayla(() => gunRaporu(date, now));
+}
+
+function gunRaporu(date: string, now: number): RemoteDayReport | null {
   const days = daysOn(date);
   if (!days.count) return platformOnlyDay(date, now);
   const range = { from: date, to: date };

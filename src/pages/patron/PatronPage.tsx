@@ -174,6 +174,7 @@ export default function PatronPage() {
   const boot = useBoot();
   // Ödeme dağılımının yemek kartı satırı şubenin kapısıyla (mağazada ve Türkiye dışında yok; Uzaktan'da seçili kasanın)
   const yemekKarti = useKapi('yemekKarti');
+  const masa = useKapi('masa');
   const sizeLabels = boot.settings.sizeLabels;
   const now = useTick(30_000);
   // Telefonda başlık satırı yok (ekranın adı kabuğun şeridinde): tarih ve Z sahnenin alt satırında yalnız geniş ekranda
@@ -580,7 +581,8 @@ export default function PatronPage() {
                         </span>
                         <span className="min-w-0">
                           <span className="flex min-w-0 items-center text-[15px] leading-5">
-                            <span className="truncate font-medium text-ink" title={p.name}>
+                            {/* Mağazada rengi ve bedeni adın sonunda: ad kesilmez, sarılır */}
+                            <span className={cn(masa ? 'truncate' : 'min-w-0 break-words', 'font-medium text-ink')} title={p.name}>
                               {p.name}
                             </span>
                             {size && <SizeTag>{size}</SizeTag>}

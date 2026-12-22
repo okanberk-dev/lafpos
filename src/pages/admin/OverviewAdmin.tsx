@@ -359,7 +359,8 @@ export default function OverviewAdmin() {
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex min-w-0 items-center">
-                              <span className="truncate font-medium text-[var(--admin-text)]" title={p.name}>
+                              {/* Mağazada rengi ve bedeni adın sonunda: ad kesilmez, sarılır */}
+                              <span className={cn(kapiAcik('masa', profil) ? 'truncate' : 'min-w-0 break-words', 'font-medium text-[var(--admin-text)]')} title={p.name}>
                                 {p.name}
                               </span>
                               {(p.size === 'M' || p.size === 'L') && <SizeTag>{sizeLabels[p.size]}</SizeTag>}

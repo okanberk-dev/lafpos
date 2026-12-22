@@ -9,6 +9,7 @@ import { type DB, schema, type Tx } from '../db/client';
 import { type AuthUser, blindOrder, can, requirePermission, seesCashNumbers } from '../lib/auth';
 import { bad, ileti, notFound } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
+import { satirAdlari } from './cesit-adi';
 import { orderToDTO, userNameMap } from './dto';
 import { kitchenItemOf, kitchenTicketOf, orderLabel } from './floor';
 import { getOpenDay } from './orders';
@@ -232,7 +233,7 @@ function parseCursor(before?: string | null): { at: number; id: string } | null 
 
 /**
  * Kapanan adisyonlar, en son kapanan üstte, sayfa sayfa (en çok 100 satır). Arama: adisyon no, masa ya da tür, müşteri
- * (kayıtlı müşteri, telefon, gel-al adı) ve ürün adı; günün kapananlarında, Türkçe harfe duyarsız. Sayı biçimindeki sözcük
+ * (kayıtlı müşteri, telefon, gel-al adı) ve ürün adı (satırda yazdığı gibi; mağazada rengi, bedeni ve stok koduyla); günün kapananlarında, Türkçe harfe duyarsız. Sayı biçimindeki sözcük
  * ("450", "450,00", "450.00") bunlara ek olarak satırda gösterilen toplamı kuruşu kuruşuna bulur (`matchesTermsOrTotal`).
  * Günler arası aralık (`from`–`to`, `closedRange`; rapor yetkisi, en çok 31 gün): aramasız aralık SQL ile aynı imleçle
  * sayfalanır, aramalı aralık aynı bellek süzgeciyle; yanıtta aralık (`from`, `to`) ve satırın iş günü (`day`). Aralıksız
@@ -265,17 +266,19 @@ export function closedOrders(
       .limit(limit + 1)
       .all();
   } else {
-    // Arama günün bütün kapananlarında: ürün adları tek sorguyla, süzgeç bellekte (`foldTr`)
+    // Arama günün bütün kapananlarında: ürün adları tek sorguyla, süzgeç bellekte (`foldTr`). Ad, satırın özetindekiyle aynı
+    // işlevden (`satirAdlari`): kasiyer satırda yazan rengi, bedeni ve stok kodunu arayınca bulur. İptal edilen kalem özette
+    // yazmaz, aranmaz; ama satır adının kararına özetteki gibi girer
     const all = from().where(inDay).orderBy(desc(closedAtOf), desc(orders.id)).all();
     const itemNames = new Map<string, string>();
-    for (const r of t
-      .select({ orderId: orderItems.orderId, name: orderItems.name })
+    const kalemler = t
+      .select({ orderId: orderItems.orderId, name: orderItems.name, productId: orderItems.productId, isService: orderItems.isService, nitelikOzeti: orderItems.nitelikOzeti, voided: orderItems.voided })
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(and(inDay, eq(orderItems.voided, false)))
-      .all()) {
-      itemNames.set(r.orderId, `${itemNames.get(r.orderId) ?? ''} ${r.name}`);
-    }
+      .where(inDay)
+      .all();
+    const aranan = satirAdlari(kalemler, t);
+    for (const i of kalemler) if (!i.voided) itemNames.set(i.orderId, `${itemNames.get(i.orderId) ?? ''} ${aranan(i)}`);
     const hits = all.filter((r) =>
       matchesTermsOrTotal(
         `${r.source === 'laffogato' ? (r.extNo ?? r.no) : r.no} ${r.no} ${orderLabel(r, r.tableName)} ${ORDER_TYPE_LABEL[r.type] ?? ''} ${r.source === 'laffogato' ? 'online' : ''} ${r.deliveryName ?? ''} ${r.customerName ?? ''} ${r.customerPhone ?? ''} ${itemNames.get(r.id) ?? ''}`,
@@ -292,7 +295,7 @@ export function closedOrders(
 
   const ids = shown.map((r) => r.id);
   const items = t
-    .select({ orderId: orderItems.orderId, name: orderItems.name, qty: orderItems.qty, voided: orderItems.voided, complimentary: orderItems.complimentary })
+    .select({ orderId: orderItems.orderId, name: orderItems.name, productId: orderItems.productId, isService: orderItems.isService, nitelikOzeti: orderItems.nitelikOzeti, qty: orderItems.qty, voided: orderItems.voided, complimentary: orderItems.complimentary })
     .from(orderItems)
     .where(inArray(orderItems.orderId, ids))
     .orderBy(orderItems.createdAt, orderItems.id)
@@ -308,12 +311,13 @@ export function closedOrders(
     .orderBy(schema.fiscalReceipts.createdAt)
     .all();
 
+  const satirAdi = satirAdlari(items, t);
   const rows = shown.map((r): ClosedOrderRow => {
     const mine = items.filter((i) => i.orderId === r.id);
     const live = mine.filter((i) => !i.voided);
-    // Aynı ürünün satırları özetle tek parça ("2 Latte"), ilk üç ürün
+    // Aynı ürünün satırları özetle tek parça ("2 Latte"), ilk üç ürün; mağazada her renk ve beden ayrı
     const byName = new Map<string, number>();
-    for (const i of live) byName.set(i.name, (byName.get(i.name) ?? 0) + i.qty);
+    for (const i of live) byName.set(satirAdi(i), (byName.get(satirAdi(i)) ?? 0) + i.qty);
     const parts = [...byName].map(([name, qty]) => `${qty} ${name}`);
     return {
       id: r.id,

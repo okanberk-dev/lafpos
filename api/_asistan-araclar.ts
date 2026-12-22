@@ -54,6 +54,17 @@ export function temizMetin(v: unknown, max = METIN_EN_UZUN): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
+/**
+ * Ürün satırının adı, aynı temizlik ve aynı sınırla. Mağazada renk ve stok kodu adın sonundadır ("Ad · Mavi [DT-01]";
+ * shared/urun-alanlari.ts `cesitliAd`): uzun adda ürünün adı kısalır, çeşidi ayıran son kalır
+ */
+export function temizUrunAdi(v: unknown): string {
+  const tam = temizMetin(v, 400);
+  const son = tam.length > METIN_EN_UZUN ? tam.indexOf(' · ') : -1;
+  const kuyruk = son > 0 ? tam.slice(son).slice(-(METIN_EN_UZUN - 20)) : '';
+  return kuyruk ? `${tam.slice(0, METIN_EN_UZUN - 1 - kuyruk.length)}…${kuyruk}` : temizMetin(tam);
+}
+
 /** Maliyet ve kâr alanı (adın tamamı ya da parçası): hiçbir rolde dönmez */
 const MALIYET = /(cost|margin|profit|maliyet|kar$|kâr|karlilik|kârlılık|kazanc|kazanç)/i;
 
@@ -370,7 +381,7 @@ export const ARACLAR: readonly AsistanAraci[] = [
       const satirlar = [...dizi(r.products)].sort((a, b) => (args.siralama === 'adet' ? sayi(b.qty) - sayi(a.qty) : sayi(b.revenue) - sayi(a.revenue))).slice(0, n);
       return {
         toplam: sayi(r.total),
-        urunler: satirlar.map((p) => ({ ad: temizMetin(p.name), boy: temizMetin(p.size, 20) || null, kategori: temizMetin(p.category, 40) || null, adet: sayi(p.qty), ciro: sayi(p.revenue), payYuzde: sayi(p.share) })),
+        urunler: satirlar.map((p) => ({ ad: temizUrunAdi(p.name), boy: temizMetin(p.size, 20) || null, kategori: temizMetin(p.category, 40) || null, adet: sayi(p.qty), ciro: sayi(p.revenue), payYuzde: sayi(p.share) })),
       };
     }),
   },

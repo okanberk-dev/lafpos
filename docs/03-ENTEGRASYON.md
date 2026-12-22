@@ -1119,6 +1119,19 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   sınırı; uzun adın sonundan kısalır, çeşit ve kod kalır) ve günde tekildir. `ikram[]`, `iptal[]` ve `discountLines[]`
   aynı adı, `iadeler.docs[].lines[]` de çeşidi taşır. Kafede, Türkçe mağazada ve bu sürümden önce satılmış kalemde sütun `null`'dur: ad, anahtar ve gövde bayt
   bayt eskisi gibi, kapanmış gün yeniden gönderilse de adları değişmez (tests/cesit-satirlari.test.ts).
+- **Kasanın kendi listelerinde çeşit** (kasa 0.96.0; server/services/cesit-adi.ts, gün yüküyle ortak kural `cesitKodlari`):
+  aynı mağazada Raporlar (Ürünler, Hazırlama, iptal, ikram, indirim), bunların CSV'leri, ara rapor ve gün sonunun "En çok
+  satanlar"ı, patron paneli, Genel bakış, kapanan siparişlerin özeti ve AsilPOS Uzaktan'a giden günlük özet satırı aynı adla
+  yazar; ad burada POS adı değil kalemin adıdır (`Deneme Tabak · Mavi [DT-01]`). Kalemin adı ürünün kısa adı
+  varsa odur: kısa adı aynı iki ürün de stok koduyla ayrılır, yalnız biri satılsa da. Kapanan siparişlerin araması satırda
+  yazan adla yapılır. Raporlar ve Uzaktan'da satırın anahtarı
+  ürünün kimliğidir (`prod[]`'un ilk öğesi, değişmedi), gün sonunda satırın adı. Adet, ciro ve KDV değişmez: ayrılan
+  satırların toplamı eski birleşik satırdır. Gün sonu kâğıdında ürün listesi yoktur. Eski dönem: Raporlar, CSV ve Uzaktan
+  çeşidi dondurulmamış kalemi (0.91.0'dan önce satılmış) ürünün bugünkü nitelikleriyle yazar (Uzaktan'ın eski günleri
+  güncellemeden sonraki ilk günlük taramada yenilenir, o ana dek eski adıyla görünür); kapanmış günün gün sonu ekranı kapandığı
+  anda saklanan özettir, orada aynı adlı çeşitler birleşik kalır, gün yeniden açılıp kapanırsa ayrılır. Yalnız ad metni
+  değişir: eski kasa yeni bulutla, yeni kasa eski bulutla çalışır. "En çok satanlar" yine en çok 15 satırdır. Kafede ve Türkçe
+  mağazada katalog okunmaz, listeler bayt bayt aynıdır (tests/cesit-raporlari.test.ts).
 - `ikram[].kind`: `"ikram" | "odenmez" | "zayi"` (eski kayıtta tür boşsa ikram); `reason`'ın ön eki ("Ödenmez: ",
   "Zayi: ") eski lafmaliyet için kalır. `ikram[].personKind`: yalnız ödenmezde, `"personel" | "musteri" | "patron"`
   (kayıtlı müşteri musteri; kullanıcı rolü patron ise patron, öteki kullanıcı personel), kişisiz ödenmezde ve

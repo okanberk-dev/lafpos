@@ -198,7 +198,9 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   dağılım, Z numaraları, iptal, ikram, ödenmez, zayi, indirim, personel satışı ve kapanışların dakikası (bugünü
   içeren dönemin "aynı saate kadar" kıyası). Rakamlar Raporlar'ın kendi servisleriyle kurulur; Uzaktan'daki Raporlar
   (Ciro, Ürünler, Saatlik, Personel) dönemin günlerini toplar ve kafedekiyle aynı rakamı verir
-  (`tests/uzaktan-raporlar.test.ts`). Dönem en çok 400 gün; kıyas dönemi 420 günden eskiyse boş görünür.
+  (`tests/uzaktan-raporlar.test.ts`). Fiş dili Türkçe olmayan mağazada (0.96.0) ürün satırının adı rengi ve bedeniyle
+  gelir; satırın anahtarı ürünün kimliğidir ve değişmez, ad bulutta yalnız metindir (docs/03 §4 "Kasanın kendi
+  listelerinde çeşit"). Dönem en çok 400 gün; kıyas dönemi 420 günden eskiyse boş görünür.
   - Ritim: bugün ve dün değişiklikte en sık 5 dk'da bir (değişmeyen gün gitmez); ilk açılışta geçmiş 400 gün dakikada
     7 günlük paketlerle (yaklaşık bir saat); sonra günde bir kez, gün kapalıyken aynı tarama yalnız sonradan değişen
     günü (ör. eski güne ödeme iptali) iter. İnternetsizken gidemeyen gün kuyrukta bekler, durum alanında sayılır

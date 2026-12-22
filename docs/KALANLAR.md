@@ -40,6 +40,8 @@ dalda, 0.94.0; GitHub Actions kilitli, CI yerelde).
   `docs/10-DIL.md`'de): "Ekranın dili giriş yapan kişinindir; kâğıt, müşteri ekranı ve çağrı ekranı şubenin dilinde kalır.
   Modül gövdesinde `t()` yazılmaz; kurallar `docs/10-DIL.md`."
 - **Hediye fişi (M-K8) bitti** (0.95.0, göç yok; docs/09). Panelde özellik kataloğunun `hediyefisi` satırı "var" olacak.
+- **Çeşitler kasanın listelerinde ayrı satır, bitti** (0.96.0, göç yok; mağazada Raporlar, gün sonu, CSV, patron paneli,
+  kapanan siparişler ve Uzaktan; docs/03 §4 "Kasanın kendi listelerinde çeşit").
 - **Sıradaki:** kişiye bağlı dilin kalanı: K2 (kafe satışı, mutfak ve bar, rezervasyon, sipariş kutuları;
   `e2e/dil.mjs`'in İngilizce hesap bölme, yemek kartı, el cihazında garson ve bar ekranı durakları da bu dilimde), K3 (kafe
   yönetimi), K4 (Uzaktan'ın "Tümü" ve Merkez'i, asistan, Yardım); `s08-disa-aktarim-dili` (CSV başlıkları ekranın dilinde);

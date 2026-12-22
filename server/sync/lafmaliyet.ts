@@ -22,6 +22,7 @@ import { basketByRate } from '../okc/basket';
 import { batchesOf, cardBasis } from '../okc/card-basis';
 import type { PavoEodRecord } from '../okc/service';
 import type { TokenxBasket } from '../okc/tokenx';
+import { cesitKodlari, katalogUrunleri, ozetDuz } from '../services/cesit-adi';
 import { closedToday, computeSummary, deviceReceipts, lafmaliyetZ, openingCorrectionText, shiftCountsOf, workedUserIdsOf } from '../services/days';
 import { dayPushPending, type DevirState, kurusOf, lastClosedRealDay } from '../services/devir';
 import { getOpenDay, REFUND_REWRITE, REFUND_VOID } from '../services/orders';
@@ -29,7 +30,7 @@ import { notify } from './bildirim';
 import { dropPending, land, takeOff } from './outbox-flight';
 import { GUN_GOVDE_BAYT, yerelUrunAlani } from './yerel-urunler';
 import { TEL_KART_ALANI, TEL_KAYNAK } from '@shared/eski-adlar';
-import { cesitliAd, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
+import { cesitliAd } from '@shared/urun-alanlari';
 import { urunPerakendeKimligi } from '@shared/urun-kaynagi';
 import { iadeNo } from '@shared/iade';
 import { PANEL_ANAHTAR_METNI } from '@shared/pos-env';
@@ -253,8 +254,6 @@ interface Part {
   listPrice: number | null;
 }
 
-const ozetDuz = (ozet: string) => ozet.replace(/\s+/g, ' ').trim();
-
 /**
  * Kalemin değerini ana ürün ve ekleri arasında liste fiyatları oranında böler (satışta ve ikramda aynı oran).
  * POS-KİMLİK (lafmaliyet docs/ASILPOS.md): ana parça panelin satış kalemini taşır; iki boylu üründe (kalem M ya da L
@@ -304,49 +303,20 @@ const partKey = (p: Pick<Part, 'posName' | 'siteMenuId' | 'slot' | 'cesit' | 'pe
   `${posNameKey(p.posName)}|${p.siteMenuId ?? ''}|${p.siteMenuId ? (p.slot ?? '') : ''}${p.cesit ? `|r${p.perakendeId ?? ''}` : ''}`;
 
 /**
- * Katalogda aynı satır adını (ad ve nitelikler) alan ürünler: `posNameKey` anahtarı → ürün kimlikleri. Yalnız sorulan
- * adlar; satıştan kalkmış ve kasada açılmış ürün de sayılır, çünkü bir ad günden güne iki ürünü göstermemeli
- */
-function katalogAdlari(adlar: ReadonlySet<string>): Map<string, Set<string>> {
-  const p = schema.products;
-  const suffix = getSettings().posSizeSuffix;
-  const ulke = kasaProfili().ulke;
-  const out = new Map<string, Set<string>>();
-  for (const u of db.select({ id: p.id, name: p.name, posName: p.posName, priceL: p.priceL, attributes: p.attributes }).from(p).all()) {
-    for (const n of posNamesOf(u, suffix, ulke)) {
-      if (!adlar.has(posNameKey(n.name))) continue;
-      const k = posNameKey(cesitliAd(n.name, ozetDuz(niteliklerOzeti(niteliklerOku(u.attributes)))));
-      out.set(k, (out.get(k) ?? new Set<string>()).add(u.id));
-    }
-  }
-  return out;
-}
-
-/**
- * Aynı ada düşen çeşitli mağaza ürünleri stok koduyla ayrılır ("DENEME TABAK · Mavi [DT-01]"; kodu yoksa panelin kimliği).
- * Karar ürün başınadır, günün satışına bakmaz: katalogda adaşı olan ürün, adaşı o gün satılmasa, yalnız iptal ya da ikram
- * edilse de koduyla yazılır; bir ad iki güne iki ürün olarak gitmez. Kalemin adı satışta dondurulduğu için (ürünün adı ya
- * da niteliği sonra değişebilir) günün kendi parçaları da birbirine bakar. Kimliği olmayan (kasada açılmış) ürün adını
- * korur. Panel bir günde bir ada bir satır ister (`parsePosDay`). Dönen: satır anahtarı → kodlu ad
+ * Günün çakışan çeşit satırlarının kodlu adları: satır anahtarı → ad ("DENEME TABAK · Mavi [DT-01]"). Kural
+ * server/services/cesit-adi.ts `cesitKodlari` (kasanın kendi listeleriyle ortak); burada ad, ürünün POS adıdır. Panel bir
+ * günde bir ada bir satır ister (`parsePosDay`)
  */
 function cakisanCesitler(parts: Part[]): Map<string, string> {
-  const out = new Map<string, string>();
-  const cesitler = new Map<string, Part & Required<Pick<Part, 'cesit'>>>();
-  for (const p of parts) if (p.cesit && p.perakendeId !== null) cesitler.set(partKey(p), { ...p, cesit: p.cesit });
-  if (!cesitler.size) return out;
-  const gunde = new Map<string, Set<number | null>>();
-  for (const p of parts) {
-    const k = posNameKey(p.posName);
-    gunde.set(k, (gunde.get(k) ?? new Set<number | null>()).add(p.perakendeId));
-  }
-  const katalog = katalogAdlari(new Set([...cesitler.values()].map((p) => posNameKey(p.cesit.ad))));
-  for (const [k, { posName, perakendeId, cesit: c }] of cesitler) {
-    const ad = posNameKey(posName);
-    if (gunde.get(ad)!.size === 1 && ![...(katalog.get(ad) ?? [])].some((id) => id !== c.productId)) continue;
-    const sku = c.productId ? db.select({ sku: schema.products.sku }).from(schema.products).where(eq(schema.products.id, c.productId)).get()?.sku?.trim() : null;
-    out.set(k, cesitliAd(c.ad, c.ozet, sku || `r${perakendeId}`));
-  }
-  return out;
+  const adaylar = new Map(parts.flatMap((p) => (p.cesit ? [[partKey(p), { ...p.cesit, perakendeId: p.perakendeId }] as const] : [])));
+  const suffix = getSettings().posSizeSuffix;
+  const ulke = kasaProfili().ulke;
+  return cesitKodlari(
+    adaylar,
+    parts.map((p) => ({ ad: p.posName, perakendeId: p.perakendeId })),
+    katalogUrunleri,
+    (u) => posNamesOf(u, suffix, ulke).map((n) => n.name),
+  );
 }
 
 /** Sıralamada boy: M, L, boysuz (tutarlı karşılaştırma için) */
