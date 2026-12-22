@@ -1380,6 +1380,10 @@ adminRoutes.patch('/users/:id', async (c) => {
     pinFree(c, input.pin, target);
     patch.pinHash = hashPin(input.pin);
   }
+  // Ekran her kayıtta rolü ve yetkileri de gönderir: oturumu yalnız gerçek değişiklik kapatır (adı, rengi ya da ekran dili
+  // değişen kişi çalışmayı sürdürür)
+  const ayniKume = (a: readonly string[], b: readonly string[]) => new Set(a).size === new Set(b).size && a.every((x) => b.includes(x));
+  const oturumKapanir = !!input.pin || input.active === false || next.role !== target.role || !ayniKume(next.permGrant, target.permGrant) || !ayniKume(next.permRevoke, target.permRevoke);
   const link = input.staffRef !== undefined && input.staffRef !== target.staffRef ? { staffRef: input.staffRef, previous: target.staffRef } : null;
   if (link) {
     // Bağlamak taze listeye karşı (etkin, listede, boşta); öteki denetimlerden sonra, yazmadan hemen önce. Beklemeden sonra
@@ -1393,7 +1397,7 @@ adminRoutes.patch('/users/:id', async (c) => {
   tx((t) => {
     t.update(schema.users).set(fields).where(eq(schema.users.id, target.id)).run();
     // Yetki ya da PIN değişince açık oturumlar kapanır
-    if (input.pin || input.role || input.permGrant || input.permRevoke || input.active === false) t.delete(schema.sessions).where(eq(schema.sessions.userId, target.id)).run();
+    if (oturumKapanir) t.delete(schema.sessions).where(eq(schema.sessions.userId, target.id)).run();
     // Bağlantı ayrı denetim satırı: AsilPOS adı ve kimlik, ladmin'deki ad yazılmaz (KVKK; ad yalnız seçicide görünür)
     if (link) {
       const message = !link.staffRef

@@ -104,7 +104,8 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   if (!res.ok) {
     const d = (data ?? {}) as Record<string, unknown>;
     if (cacheKey) tagged.delete(cacheKey);
-    if (res.status === 401 && path !== '/auth/login') onUnauthorized?.();
+    // Önceki kişinin geç gelen 401'i sonrakinin oturumunu kapatmaz (ortak tablet)
+    if (res.status === 401 && path !== '/auth/login' && getToken() === token) onUnauthorized?.();
     throw new ApiError(res.status, (d.error as string) || statusMessage(res.status), (d.code as string) ?? null, d);
   }
   if (cacheKey) {

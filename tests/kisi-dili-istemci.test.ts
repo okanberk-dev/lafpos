@@ -4,6 +4,7 @@ import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Dil, etkinDil, etkinDiliKur, t } from '@shared/dil';
 import type { MeDTO } from '@shared/types';
+import { get } from '../src/lib/api';
 import { useAuth } from '../src/lib/auth';
 import { DIL_PREF, dilOku, GIRIS_DILI_PREF, girisDiliniSec, initDil, kisiDiliniBirak, kisiDiliniKur, SUBE_DILI_PREF, subeDiliniKur, useDil } from '../src/lib/dil';
 import { onSessionEnd } from '../src/lib/sessionEnd';
@@ -158,6 +159,71 @@ describe('birinin dili değişince açık ekranlar kişisini yeniden okur', () =
     oturum = null;
     await useAuth.getState().init();
     expect([useAuth.getState().me, depo.has('asilpos.token'), ekran()]).toEqual([null, false, 'tr']);
+  });
+});
+
+describe('önceki oturumun geç kalan yanıtı sonraki kişiyi etkilemez', () => {
+  /** `/auth/me` ve `/auth/logout` bekletilir; `yanitla` bekleyeni verilen yanıtla bitirir, öteki istekler sunucuya */
+  const beklet = () => {
+    const sunucu = globalThis.fetch;
+    const bekleyen: ((r: Response) => void)[] = [];
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (/\/auth\/(me|logout)$|\/orders$/.test(url) ? new Promise<Response>((r) => bekleyen.push(r)) : sunucu(url, init)));
+    return bekleyen;
+  };
+  const sonraki = () => [useAuth.getState().me?.id, depo.get('asilpos.token'), ekran()];
+
+  it('kişi yeniden okunurken ekran kilitlenip başkası girdi: geç yanıt adı ve dili değiştirmez, geç 401 oturumu kapatmaz', async () => {
+    for (const gec of [() => yanit(kisiler['1111']), () => yanit({ error: 'Oturum yok', code: 'unauthorized' }, 401), () => yanit({ error: 'Beklenmeyen bir hata oluştu', code: 'internal' }, 500)]) {
+      const asil = globalThis.fetch;
+      await useAuth.getState().login('1111');
+      const bekleyen = beklet();
+      const okuma = useAuth.getState().init();
+      expect(bekleyen).toHaveLength(1);
+      useAuth.getState().clear();
+      await useAuth.getState().login('3333');
+      bekleyen[0]!(gec());
+      await okuma;
+      expect(sonraki()).toEqual(['C', 'j-3333', 'tr']);
+      useAuth.getState().clear();
+      vi.stubGlobal('fetch', asil);
+    }
+  });
+
+  it('kilitlenen ekrana geç gelen yanıt kişiyi geri getirmez; açılış ekranı yine biter', async () => {
+    depo.set('asilpos.token', 'j-1111');
+    useAuth.setState({ ready: false });
+    const bekleyen = beklet();
+    const okuma = useAuth.getState().init();
+    useAuth.getState().clear();
+    bekleyen[0]!(yanit(kisiler['1111']));
+    await okuma;
+    expect([useAuth.getState().me, useAuth.getState().ready, depo.has('asilpos.token'), ekran()]).toEqual([null, true, false, 'tr']);
+  });
+
+  it('önceki kişinin herhangi bir isteği geç 401 alırsa sonraki kişinin oturumu açık kalır; kendi 401’i kapatır', async () => {
+    await useAuth.getState().login('1111');
+    const bekleyen = beklet();
+    const istek = get('/orders').catch(() => null);
+    useAuth.getState().clear();
+    await useAuth.getState().login('3333');
+    bekleyen[0]!(yanit({ error: 'Oturum yok', code: 'unauthorized' }, 401));
+    await istek;
+    expect(sonraki()).toEqual(['C', 'j-3333', 'tr']);
+    const kendi = get('/orders').catch(() => null);
+    bekleyen[1]!(yanit({ error: 'Oturum yok', code: 'unauthorized' }, 401));
+    await kendi;
+    expect([useAuth.getState().me, depo.has('asilpos.token')]).toEqual([null, false]);
+  });
+
+  it('çıkışın yanıtı beklenirken oturum kapanıp başkası girdiyse geç yanıt onu çıkarmaz', async () => {
+    await useAuth.getState().login('1111');
+    const bekleyen = beklet();
+    const cikis = useAuth.getState().logout();
+    useAuth.getState().clear();
+    await useAuth.getState().login('3333');
+    bekleyen[0]!(yanit({ ok: true }));
+    await cikis;
+    expect(sonraki()).toEqual(['C', 'j-3333', 'tr']);
   });
 });
 

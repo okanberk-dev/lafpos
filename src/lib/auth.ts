@@ -27,16 +27,21 @@ export const useAuth = create<AuthState>((set, al) => ({
   me: null,
   ready: false,
   init: async () => {
-    if (!getToken()) {
+    const jeton = getToken();
+    if (!jeton) {
       set({ ready: true });
       return;
     }
+    // Yanıt gelene dek ekran kilitlendi ya da başkası girdiyse yanıt da hata da önceki oturumundur, ekrandakini değiştirmez
+    const gecKaldi = () => getToken() !== jeton;
     try {
       const me = await get<MeDTO>('/auth/me');
+      if (gecKaldi()) return set({ ready: true });
       // Kişinin dili ekran çizilmeden önce
       kisiDiliniKur(me.dil);
       set({ me, ready: true });
     } catch (e) {
+      if (gecKaldi()) return set({ ready: true });
       // Açık ekran kişisini yeniden okurken (birinin kaydı ya da dili değişti) istek yarıda kaldıysa oturum sürer; bittiğini
       // yalnız 401 söyler (`setUnauthorizedHandler` kişiyi bu noktadan önce çıkarır)
       if (al().me && !(e instanceof ApiError && e.status === 401)) return;
@@ -55,11 +60,14 @@ export const useAuth = create<AuthState>((set, al) => ({
     return res.me;
   },
   logout: async () => {
+    const jeton = getToken();
     try {
       await post('/auth/logout');
     } catch {
       /* oturum zaten kapanmış olabilir */
     }
+    // Yanıt beklenirken başkası girdiyse kapanan onun oturumu değil
+    if (getToken() && getToken() !== jeton) return;
     setToken(null);
     set({ me: null });
     endSession();

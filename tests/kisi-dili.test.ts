@@ -125,6 +125,35 @@ describe('Yönetim › Personel: kişinin dili', () => {
     expect((await denetim())[0]).toMatch(/hesabını güncelledi \(ekran dili: varsayılan\)$/);
   });
 
+  it('çekmecenin gönderdiği tam gövdede yalnız dil değişince oturum açık kalır; rol, yetki ya da PIN gerçekten değişince kapanır', async () => {
+    // Çekmece (src/pages/admin/UsersAdmin.tsx `save`) her kayıtta rolü, yetkileri ve durumu da gönderir
+    const kaydet = async (rol: 'garson' | 'patron', fark: Record<string, unknown>) => {
+      const { name, role, color, maxDiscountPct, permGrant, permRevoke, active } = await kisi(rol);
+      const id = (await kisi(rol)).id;
+      await h.ok('patron', 'PATCH', `/admin/users/${id}`, { name, role, color, maxDiscountPct, permGrant, permRevoke, active, ...fark });
+      return (await h.call(rol, 'GET', '/auth/me')).status;
+    };
+    expect(await kaydet('garson', { dil: 'en' })).toBe(200);
+    expect(await kaydet('patron', { dil: 'en' })).toBe(200);
+    expect(await kaydet('garson', { name: 'Örnek Garson', color: '#112233' })).toBe(200);
+    expect(await kaydet('garson', { permGrant: ['odeme.al', 'rapor.gor'] })).toBe(401);
+    await h.login('garson', '2222');
+    // Aynı yetkiler başka sırada: değişiklik değil
+    expect(await kaydet('garson', { permGrant: ['rapor.gor', 'odeme.al'], dil: null })).toBe(200);
+    for (const fark of [{ permGrant: ['rapor.gor'] }, { permGrant: [], permRevoke: ['masa.islem'] }, { permRevoke: [] }, { pin: '864209' }]) {
+      expect(await kaydet('garson', fark), JSON.stringify(fark)).toBe(401);
+      await h.login('garson', 'pin' in fark ? '864209' : '2222');
+    }
+    const garson = await kisi('garson');
+    await h.ok('patron', 'PATCH', `/admin/users/${garson.id}`, { role: 'kurye' });
+    expect((await h.call('garson', 'GET', '/auth/me')).status).toBe(401);
+    await h.ok('patron', 'PATCH', `/admin/users/${garson.id}`, { role: 'garson' });
+    await h.login('garson', '864209');
+    expect(await kaydet('garson', { active: false })).toBe(401);
+    expect(await kaydet('garson', { active: true })).toBe(401);
+    await h.login('garson', '864209');
+  });
+
   it('yetkisiz kişi başkasının dilini değiştiremez; bilinmeyen dil yazılmaz', async () => {
     const garson = await kisi('garson');
     expect((await h.call('mudur', 'PATCH', `/admin/users/${garson.id}`, { dil: 'en' })).status).toBe(403);
