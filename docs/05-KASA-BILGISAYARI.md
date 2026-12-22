@@ -161,6 +161,10 @@ Hesabım sayfasına) şubeye özel indirme bağlantısı gider. Kasa bilgisayar�
 çalıştırılır; kurulum bitince kasa şubesini, gün sonu bağlantısını ve AsilPOS Uzaktan'ı kendiliğinden alır, Merkez'e
 şubenin adıyla kaydolur. Şube kimliği ya da anahtar elle yazılmaz (`docs/03-ENTEGRASYON.md` §4b).
 
+**Kasa yeniden kurulduysa** Merkez'de yeni bir kurulum olarak görünür. AsilPOS Uzaktan'da şubeleri seçilmiş kişiler varsa
+sahip Uzaktan yönetim › Erişim'de o kişilerin "Şubeler"inden şubeyi yeniden seçer: eski seçim eski kurulumu gösterir
+(`docs/07-UZAKTAN-ERISIM.md` §4 "Üye başına şube").
+
 **Her şubenin kendi kasası (27 Kasım 2026).** Yeni kurulum şubesiz açılır (eskiden `marina` varsayılırdı): şube ladmin
 kurulumundan gelene dek gün sonu, devir, personel listesi, site ve platform anahtarları bekler; Yönetim › Bağlantı
 bilgileri › Şube kurulumu ve Entegrasyon bunu söyler, hata vermez. Kapanan günler giden kutusunda kalır, şube gelince

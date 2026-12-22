@@ -119,6 +119,15 @@ export function upstashCommand(store: Map<string, string>, [cmd, key = '', ...re
       const son = Number(store.get(keys[0]!));
       if (store.has(keys[0]!) && Number.isFinite(son) && son >= Number(args[0])) result = 0;
       else (store.set(keys[0]!, String(args[0])), (result = 1));
+    } else if (key.startsWith('-- asilpos:kayit-degistir')) {
+      // api/_kontrol.ts KAYIT_BETIGI: kayıt okunduğu gibi duruyorsa değişir (1), değilse dokunulmaz (0)
+      if (store.get(keys[0]!) !== args[0]) result = 0;
+      else (store.set(keys[0]!, args[1]!), (result = 1));
+    } else if (key.startsWith('-- asilpos:davet-kullan')) {
+      // api/_kontrol.ts DAVET_BETIGI: üyelik varsa -1, davet değiştiyse 0, yoksa üyelik açılır ve davet silinir (1)
+      if (store.has(keys[1]!)) result = -1;
+      else if (store.get(keys[0]!) !== args[0]) result = 0;
+      else (store.set(keys[1]!, args[1]!), store.delete(keys[0]!), (result = 1));
     } else throw new Error('sahte Upstash: tanınmayan EVAL betiği');
   } else if (name === 'SMEMBERS') result = listOf(store, key);
   else if (name === 'SCARD') result = listOf(store, key).length;

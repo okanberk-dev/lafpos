@@ -41,7 +41,7 @@ import { DilSecimi } from './DilSecimi';
 import { KILIT_ETKINLIKLERI } from '@/lib/okuyucu/etkinlik';
 import { Segmented } from './ui/Field';
 import { Avatar } from './ui/misc';
-import { useUzaktanErisim } from '@/lib/kontrol';
+import { usePushEsitle, useUzaktanErisim } from '@/lib/kontrol';
 import { REMOTE, remoteNav, useRemoteSignOut } from '@/lib/remote';
 import { TopTabsClaim, TopTabsSlot } from './shellSlots';
 import { Button, IconButton, TOP_BTN } from './ui/Button';
@@ -181,6 +181,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const bar = useBarEnabled();
   // Uzakta Merkez yalnız panelin sahibine, Uzaktan yönetim parolasız görünümde hiç (kasada etkisiz)
   const erisim = useUzaktanErisim();
+  usePushEsitle();
   // Şube profilinin kapısı kapalı ekran (mağazada masa, bar, rezervasyon; KP-12) menüde yok
   const profil = useProfil();
   const items = remoteNav(visibleNav(can, mode, { tablesInUse, bar, profil }), REMOTE, erisim).map((n) => navMetni(n, dil));

@@ -47,7 +47,7 @@ export const UYE_SUBESIZ = { error: 'Hesabınıza henüz şube açılmadı; pane
 /**
  * - `acik`: oturum gerektirmez, dükkân verisi taşımaz (giriş, sağlık, kurulum durumu).
  * - `makine`: kasanın, panelin, platformun ya da asistan sağlayıcısının imzalı isteği; üyenin oturumuyla çalışmaz.
- * - `kisisel`: üyenin kendi hesabı (oturum bilgisi, iki adımlı giriş).
+ * - `kisisel`: üyenin kendi hesabı ve cihazı (oturum bilgisi, iki adımlı giriş, cihazının bildirimini bırakmak).
  * - `sube`: tek dükkânın verisi ya da işlemi; dükkân kümede olmalı.
  * - `kume`: dükkânların listesi ya da toplamı; yalnız kümeden kurulur (seçili dükkâna bakılmaz).
  * - `isletme`: bütün işletmeyi yönetir; sınırlı üyeye kapalı.
@@ -74,7 +74,7 @@ export const EYLEMLER: readonly Eylem[] = [
   ...sinifla('makine', 'POST', 'uzaktan/push', 'uzaktan/rapor', 'uzaktan/bildirim', 'uzaktan/menu-isareti', 'uzaktan/panel/kasa', 'uzaktan/yedek/yukle', 'uzaktan/yedek/liste', 'uzaktan/yedek/indir'),
   ...sinifla('makine', 'POST', 'yemeksepeti/*', 'getir/*', 'merkez/kayit', 'merkez/nabiz', 'merkez/komut-var', 'asistan-ses/kasa-oturum', 'asistan-ses/webhook', 'asistan-ses/arac/*'),
   ...sinifla('kisisel', 'GET', 'auth/me', 'uzaktan/iki-adim'),
-  ...sinifla('kisisel', 'POST', 'uzaktan/iki-adim/baslat', 'uzaktan/iki-adim/onayla', 'uzaktan/iki-adim/kapat'),
+  ...sinifla('kisisel', 'POST', 'uzaktan/iki-adim/baslat', 'uzaktan/iki-adim/onayla', 'uzaktan/iki-adim/kapat', 'uzaktan/bildirim/birak'),
   ...sinifla('sube', 'GET', 'uzaktan/durum', 'bootstrap', 'floor', 'kitchen', 'kitchen/board', 'orders/*', 'reports/patron'),
   ...sinifla('sube', 'GET', 'reports/summary', 'reports/hourly', 'reports/products', 'reports/staff', 'reports/prep', 'reports/items', 'reports/checks', 'reports/refunds', 'reports/platforms', 'reports/export.csv'),
   ...sinifla('sube', 'GET', 'kontrol/durum', 'kontrol/menu'),
@@ -84,7 +84,7 @@ export const EYLEMLER: readonly Eylem[] = [
   ...sinifla('isletme', 'GET', 'kontrol/uyeler', 'kontrol/paket-anahtarlari', 'merkez/kurulumlar', 'asistan-ses/ayar', 'asistan-ses/gecmis', 'uzaktan/bildirim/son'),
   ...sinifla('isletme', 'POST', 'kontrol/uye', 'kontrol/uye-rol', 'kontrol/uye-sube', 'kontrol/uye-sil', 'kontrol/uye-iki-adim', 'kontrol/paket-anahtarlari', 'asistan-ses/ayar'),
   ...sinifla('isletme', 'POST', 'merkez/kurulum', 'merkez/gonder', 'merkez/simdi-guncelle', 'merkez/sil', 'merkez/gecmis', 'merkez/sabit-kaldir', 'merkez/bag'),
-  ...sinifla('isletme', 'POST', 'uzaktan/bildirim/abone', 'uzaktan/bildirim/birak', 'uzaktan/bildirim/dene'),
+  ...sinifla('isletme', 'POST', 'uzaktan/bildirim/abone', 'uzaktan/bildirim/dene'),
 ];
 
 const TAM = new Map(EYLEMLER.filter((e) => !e.yol.endsWith('*')).map((e) => [`${e.yontem} ${e.yol}`, e.sinif]));

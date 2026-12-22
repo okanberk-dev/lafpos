@@ -11,6 +11,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   listede, "Tümü" toplamında, raporlarda ve asistanda öteki şubeler yer almaz. Değişiklik hemen geçerli olur, kişi yeniden
   giriş yapmaz. Bugünkü kişiler siz değiştirene kadar bütün şubeleri görür.
 - Sahiplikten çıkacak kişinin rolü ve göreceği şubeler önceden yazılır ("Sahiplikten çıkınca"); kişi sahipken etkisizdir.
+- Telefon bildirimleri yalnız sahibin cihazına gider. Bildirimleri açık olan telefonda bu sürümden sonra AsilPOS Uzaktan'ı
+  bir kez açın: bildirimler kendiliğinden sürer.
 
 ## 0.92.0 (22 Aralık 2026)
 

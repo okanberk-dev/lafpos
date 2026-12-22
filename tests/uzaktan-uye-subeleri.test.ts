@@ -6,7 +6,7 @@ import { ROLE_DEFAULTS } from '../shared/permissions';
 import { TUMU } from '../shared/uzaktan-sube';
 import { EYLEMLER, eylemSinifi, KAPSAM_EN_COK, kapsamKapisi, kapsamOku, subeListesi } from '../api/_kapsam';
 import { ApiError } from '../src/lib/api';
-import { listeBayat, subeKapandi } from '../src/lib/remote';
+import { listeAraligi, listeBayat, REMOTE_SLOW_POLL_MS, subeKapandi } from '../src/lib/remote';
 import { istekKapsami, kapsamdan, SECILMEDI } from '../src/pages/kontrol/subeKapsami';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
@@ -38,6 +38,8 @@ const store = new Map<string, string>();
 const log: UpstashCall[] = [];
 /** Okunduğunda Redis'in düştüğü anahtar */
 let dusen: string | null = null;
+/** Bir komut işlenmeden hemen önce araya giren istek (yarış); bir kez çalışır */
+let araya: { yazilan: string; yap: () => unknown } | null = null;
 const ENV = ['ASILPOS_CLOUD_SECRET', 'ASILPOS_UYE_EPOSTA', 'ASILPOS_UYE_DAVET', 'KV_REST_API_URL', 'KV_REST_API_TOKEN', 'ASILPOS_UZAKTAN_DEMO', 'ASILPOS_UZAKTAN_PAROLA', 'ASILPOS_UZAKTAN_PAROLA_GEREKLI', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', ...Object.keys(ASISTAN)];
 const saved: Record<string, string | undefined> = {};
 
@@ -149,6 +151,11 @@ beforeAll(() => {
     const url = String(input instanceof Request ? input.url : input);
     if (url === 'https://redis.test') {
       const cmd = JSON.parse(String(init!.body)) as string[];
+      if (araya && ['SET', 'EVAL'].includes(cmd[0]!) && cmd.includes(araya.yazilan)) {
+        const { yap } = araya;
+        araya = null;
+        await yap();
+      }
       if (dusen && cmd.includes(dusen)) return new Response(JSON.stringify({ error: 'kapalı' }), { status: 500 });
       return new Response(JSON.stringify({ result: upstashCommand(store, cmd, log) }));
     }
@@ -164,6 +171,7 @@ beforeEach(async () => {
   for (const k of ENV) delete process.env[k];
   Object.assign(process.env, { ASILPOS_CLOUD_SECRET: SECRET, ASILPOS_UYE_EPOSTA: `${SAHIP},${ORTAK}`, ASILPOS_UYE_DAVET: DAVET, KV_REST_API_URL: 'https://redis.test', KV_REST_API_TOKEN: 't', ASILPOS_UZAKTAN_DEMO: '0', ...ASISTAN });
   dusen = null;
+  araya = null;
   store.clear();
   if (hazir) {
     for (const [k, v] of hazir) store.set(k, v);
@@ -372,29 +380,75 @@ describe('sınırlı üye', () => {
     expect((await call('GET', 'kontrol/durum', { token: sahip, shop: A })).body.gecmis[0].ozet).toBe(row.ozet);
   });
 
-  it('fiyat yazımının yanıtı öteki şubeleri söylemez; sahibin yanıtı aynen', async () => {
+  /** Panelin yanıtıyla fiyat yazımı ya da iptali; Geçmiş satırlarıyla döner */
+  const FIYAT = { requestId: '0b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', item: { id: '1' }, set: { priceMinor: 100 }, effectiveFrom: null, surum: '0123456789ab', hedef: A, ad: 'Çay' };
+  const IPTAL = { islem: 'iptal', requestId: '1b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', item: { id: '1' }, effectiveFrom: '2026-12-24T02:00:00.000Z', surum: '0123456789ab', hedef: A };
+  const panelden = async (yanit: Record<string, unknown>, status: number, kapsam?: string[], istek: object = FIYAT) => {
     const { kontrol } = await import('../api/_kontrol');
+    const kayit = new Map([[`${REDIS_ONEKI}kontrol:durum:${A}`, JSON.stringify({ ...durumOf(A), menu: { kip: 'panel', sube: 'bahce' } })]]);
+    const url = new URL('https://bulut.test/api/kontrol/menu');
+    const res = await kontrol(new Request(url, { method: 'POST', body: JSON.stringify(istek) }), url, 'kontrol/menu', {
+      redis: (async (...cmd: (string | number)[]) => upstashCommand(kayit, cmd.map(String))) as never,
+      oturum: async () => ({ eposta: 'tek@ornek.test', rol: 'yonetici', ...(kapsam ? { kapsam } : {}) }),
+      demo: false,
+      dukkan: async () => A,
+      secret: SECRET,
+      sahipler: [],
+      vars: { ASILPOS_UZAKTAN_PANEL_SECRET: 'p'.repeat(40), ASIL_PANEL_URL: 'https://panel.test', ASILPOS_PANEL_URL: 'https://panel.test' },
+      panelFetch: (async () => Response.json(yanit, { status })) as never,
+    });
+    const gecmis = (JSON.parse(kayit.get(`${REDIS_ONEKI}kontrol:gecmis:${A}`) ?? '[]') as string[]).map((x) => JSON.parse(x) as { ozet: string; mesaj: string });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown>, gecmis };
+  };
+  /** Aynı satırlar sınırlı üyenin ve sahibin Geçmiş'inde */
+  const gecmisGor = async (rows: unknown[], token: string) => {
+    store.set(`${REDIS_ONEKI}kontrol:gecmis:${A}`, JSON.stringify(rows.map((x) => JSON.stringify(x))));
+    return (await call('GET', 'kontrol/durum', { token, shop: A })).body.gecmis as { ozet: string; mesaj: string | null }[];
+  };
+
+  it('fiyat yazımının yanıtı öteki şubeleri söylemez; sahibin yanıtı aynen', async () => {
     const yanit = { error: 'İskele şubesi de etkilenir', code: 'taban_etkiler', subeler: [{ id: 'iskele', ad: 'İskele' }] };
     const yaz = async (kapsam?: string[]) => {
-      const kayit = new Map([[`${REDIS_ONEKI}kontrol:durum:${A}`, JSON.stringify({ ...durumOf(A), menu: { kip: 'panel', sube: 'bahce' } })]]);
-      const url = new URL('https://bulut.test/api/kontrol/menu');
-      const res = await kontrol(new Request(url, { method: 'POST', body: JSON.stringify({ requestId: '0b6f2c1e-7a3d-4e5f-8b9c-1d2e3f4a5b6c', item: { id: '1' }, set: { priceMinor: 100 }, effectiveFrom: null, surum: '0123456789ab', hedef: A }) }), url, 'kontrol/menu', {
-        redis: (async (...cmd: (string | number)[]) => upstashCommand(kayit, cmd.map(String))) as never,
-        oturum: async () => ({ eposta: 'tek@ornek.test', rol: 'yonetici', ...(kapsam ? { kapsam } : {}) }),
-        demo: false,
-        dukkan: async () => A,
-        secret: SECRET,
-        sahipler: [],
-        vars: { ASILPOS_UZAKTAN_PANEL_SECRET: 'p'.repeat(40), ASIL_PANEL_URL: 'https://panel.test', ASILPOS_PANEL_URL: 'https://panel.test' },
-        panelFetch: (async () => Response.json(yanit, { status: 409 })) as never,
-      });
-      return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+      const { status, body } = await panelden(yanit, 409, kapsam);
+      return { status, body };
     };
     const genis = await yaz();
     const dar = await yaz([A]);
     expect(genis).toEqual({ status: 409, body: yanit });
     expect([dar.status, dar.body.code, dar.body.subeler]).toEqual([409, 'taban_etkiler', []]);
     expect(JSON.stringify(dar.body)).not.toContain('İskele');
+  });
+
+  it('yarım yazım ve öteki hatalar sınırlı üyeye olduğu gibi: yazılan M söylenir, seçilmiş seçenek önerilmez', async () => {
+    const sabitlenen = [{ id: 'iskele', ad: 'İskele' }];
+    const yarim = { error: 'M fiyatı yazıldı, L yazılamadı: Fiyat sitede bu arada değişti (İskele bugünkü fiyatında sabitlendi)', code: 'stale', kismi: { priceMinor: 100 }, sabitlenen };
+    const dar = await panelden(yarim, 409, [A]);
+    expect(dar.body).toMatchObject({ code: 'stale', kismi: { priceMinor: 100 } });
+    expect(dar.body.error).toMatch(/^M fiyatı yazıldı, L fiyatı yazılamadı/);
+    expect(JSON.stringify(dar.body)).not.toMatch(/İskele|iskele|Yalnız bu şube/);
+    // Geçmiş satırı panelin kendi metnini saklar (sahip hangi şubenin sabitlendiğini görür); sınırlı üyeye adsız gider
+    expect(dar.gecmis[0]).toMatchObject({ ozet: 'Fiyat: Çay: yalnız M yazıldı, L yazılamadı', mesaj: yarim.error });
+    expect((await gecmisGor(dar.gecmis, tekSubeli))[0]).toMatchObject({ ozet: 'Fiyat: Çay: yalnız M yazıldı, L yazılamadı', mesaj: 'M fiyatı yazıldı, L fiyatı yazılamadı' });
+    expect((await gecmisGor(dar.gecmis, sahip))[0]!.mesaj).toBe(yarim.error);
+    for (const [code, status, metin] of [['stale', 409, /bu arada değişti/], ['site', 502, /siteye yazılamadı/], ['sabitlenemedi', 409, /sahibe sorun/], ['server_error', 500, /yazılamadı/]] as const) {
+      const r = await panelden({ error: 'İskele bugünkü fiyatında sabitlendi', code, sabitlenen }, status, [A]);
+      expect(r.body.error, code).toMatch(metin);
+      expect(JSON.stringify(r.body), code).not.toMatch(/İskele|Yalnız bu şube/);
+    }
+  });
+
+  it('bekleyen fiyatın iptali: Geçmiş "yazıldı" demez, ret iptali anlatır ve öteki şubeyi söylemez', async () => {
+    const ok = await panelden({ ok: true, iptal: true, mesaj: 'Bahçe · Çay: 24 Ara 05:00 için bekleyen 75 ₺', effectiveFrom: IPTAL.effectiveFrom, isaret: '1', item: null }, 200, [A], IPTAL);
+    expect(ok.status).toBe(200);
+    const satir = (await gecmisGor(ok.gecmis, tekSubeli))[0]!;
+    expect(satir.ozet).toBe('Fiyat iptali: Bahçe · Çay: 24 Ara 05:00 için bekleyen 75 ₺');
+    expect(satir.mesaj).toBe('Asil yönetim panelinden silindi; kasa bugünkü fiyatla kalır');
+    // Panel ana şubeyi yalnız metinde adıyla anabilir (listede üyenin kendi şubesi durur)
+    const red = await panelden({ error: 'İskele fiyatı geçer; bunu yalnız sahip iptal edebilir', code: 'not_owner', subeler: [{ id: 'bahce', ad: 'Bahçe' }] }, 403, [A], IPTAL);
+    expect(red.body.error).toMatch(/iptal/);
+    expect(JSON.stringify(red.body)).not.toMatch(/İskele|Yalnız bu şube/);
+    // Ayrıntısı okunamayan yazım: ne olduğu bilinmeden "yazıldı" denmez
+    expect((await gecmisGor([{ id: `k_${'g'.repeat(24)}`, tur: 'fiyat.panel', ozet: 'Fiyat: İskele', kim: SAHIP, at: 1, durum: 'uygulandi', mesaj: 'İskele', bitti: 1 }], tekSubeli))[0]).toMatchObject({ ozet: 'Asil yönetim panelinde fiyat', mesaj: null });
   });
 });
 
@@ -479,6 +533,63 @@ describe('Erişim: şubeleri yalnız sahip belirler', () => {
   });
 });
 
+describe('aynı anda gelen yazımlar', () => {
+  const EP = 'yaris@ornek.test';
+  const davetAc = async () => (await call<{ kod: string }>('POST', 'kontrol/uye', { token: sahip, body: { eposta: EP, rol: 'yonetici', subeler: null } })).body.kod;
+  const kabul = (davet: string) => call('POST', 'uzaktan/uye', { body: { eposta: EP, parola: 'uye-parolasi-2026', davet } });
+
+  it('davet kabul edilirken daraltma: üyelik son seçimle açılır', async () => {
+    const kod = await davetAc();
+    let daralt = 0;
+    araya = { yazilan: `${REDIS_ONEKI}uye:${EP}`, yap: async () => (daralt = (await uyeSube(sahip, { eposta: EP, subeler: [A] })).status) };
+    const r = await kabul(kod);
+    expect([daralt, r.status]).toEqual([200, 200]);
+    expect(uyeKaydi(EP)).toMatchObject({ rol: 'yonetici', subeler: [A] });
+    expect(store.has(`${REDIS_ONEKI}uye-davet:${EP}`)).toBe(false);
+    expect((await call('GET', 'uzaktan/dukkanlar', { token: r.body.token })).body).toHaveLength(1);
+  });
+
+  it('daraltma yazılırken davet kabul edildi: sınır ve rol yeni üyeliğe işlenir', async () => {
+    const kod = await davetAc();
+    let kabulDurumu = 0;
+    araya = { yazilan: `${REDIS_ONEKI}uye-davet:${EP}`, yap: async () => (kabulDurumu = (await kabul(kod)).status) };
+    expect((await uyeSube(sahip, { eposta: EP, subeler: [A] })).status).toBe(200);
+    expect(kabulDurumu).toBe(200);
+    expect(uyeKaydi(EP)).toMatchObject({ subeler: [A] });
+    store.delete(`${REDIS_ONEKI}uye:${EP}`);
+    const kod2 = await davetAc();
+    araya = { yazilan: `${REDIS_ONEKI}uye-davet:${EP}`, yap: () => kabul(kod2) };
+    expect((await call('POST', 'kontrol/uye-rol', { token: sahip, body: { eposta: EP, rol: 'izleyici' } })).status).toBe(200);
+    expect(uyeKaydi(EP)).toMatchObject({ rol: 'izleyici' });
+  });
+
+  it('kaldırılan ya da yenilenen davetin eski kodu yarışla da geçmez', async () => {
+    const kod = await davetAc();
+    araya = { yazilan: `${REDIS_ONEKI}uye:${EP}`, yap: () => davetAc() };
+    expect((await kabul(kod)).status).toBe(403);
+    expect(uyeKaydi(EP)).toBeNull();
+  });
+
+  it('üyenin kendi yazımı, rol değişimi ve iki adım sıfırlama araya giren daraltmayı ezmez', async () => {
+    const uye = `${REDIS_ONEKI}uye:sinirsiz@ornek.test`;
+    const daralt = { yazilan: uye, yap: () => kayitYaz('sinirsiz@ornek.test', { subeler: [A] }) };
+    const { base32Coz, hotp, adimOf } = await import('../api/_iki-adim');
+    const baslat = await call('POST', 'uzaktan/iki-adim/baslat', { token: sinirsiz, body: { parola: 'uye-parolasi-2026' } });
+    const sir = /secret=([A-Z2-7]+)/.exec(baslat.text)![1]!;
+    araya = daralt;
+    expect((await call('POST', 'uzaktan/iki-adim/onayla', { token: sinirsiz, body: { kod: hotp(base32Coz(sir)!, adimOf(Date.now())) } })).status).toBe(200);
+    expect(uyeKaydi('sinirsiz@ornek.test')).toMatchObject({ subeler: [A], t: expect.any(String) });
+    for (const [yol, ek] of [['kontrol/uye-iki-adim', {}], ['kontrol/uye-rol', { rol: 'izleyici' }]] as const) {
+      kayitYaz('sinirsiz@ornek.test', { subeler: undefined });
+      araya = { ...daralt };
+      expect((await call('POST', yol, { token: sahip, body: { eposta: 'sinirsiz@ornek.test', ...ek } })).status, yol).toBe(200);
+      expect(uyeKaydi('sinirsiz@ornek.test')!.subeler, yol).toEqual([A]);
+    }
+    expect(uyeKaydi('sinirsiz@ornek.test')).toMatchObject({ rol: 'izleyici' });
+    expect(uyeKaydi('sinirsiz@ornek.test')!.t).toBeUndefined();
+  });
+});
+
 describe('sahiplikten çıkma sırası', () => {
   it('sınır sahipken etkisiz, adres ortamdan çıkınca işler; yazılmadıysa kişi giremez', async () => {
     const yaz = (ek: object) => uyeSube(sahip, { eposta: ORTAK, subeler: [A], ...ek });
@@ -524,6 +635,66 @@ describe('sahiplikten çıkma sırası', () => {
     expect(giden).toEqual(['https://push.test/sahip']);
     expect(store.get(`${REDIS_ONEKI}bildirim:aboneler`)).not.toContain('push.test/ortak');
   });
+
+  it('kime ait olduğu yazılmamış abonelik: şube bildirimi gitmez, cihaza bir kez adsız haber gider; sahip Uzaktan’ı açınca sürer', async () => {
+    Object.assign(process.env, { VAPID_PUBLIC_KEY: 'BPub', VAPID_PRIVATE_KEY: 'priv' });
+    const { broadcast, setPushSender } = await import('../api/_bildirim');
+    const giden: { endpoint: string; metin: string }[] = [];
+    setPushSender(async (sub, metin) => (giden.push({ endpoint: sub.endpoint, metin }), { statusCode: 201 }));
+    const anahtar = `${REDIS_ONEKI}bildirim:aboneler`;
+    const abonelik = (ad: string) => ({ endpoint: `https://push.test/${ad}`, keys: { p256dh: 'p', auth: 'a' } });
+    store.set(anahtar, JSON.stringify(Object.fromEntries(['eski', 'telefon'].map((ad) => [abonelik(ad).endpoint, abonelik(ad)]))));
+    const ortak = await sahipAc(ORTAK);
+    await uyeSube(sahip, { eposta: ORTAK, subeler: [A], rol: 'izleyici' });
+    process.env.ASILPOS_UYE_EPOSTA = SAHIP;
+    const deps = { redis: (async (...cmd: (string | number)[]) => upstashCommand(store, cmd.map(String))) as never, admin: async () => true, signed: () => true, sahipler: [SAHIP] };
+    const olay = { kind: 'kasa-farki', title: 'Kasa eksik', body: 'İskele: beklenen, sayılan', at: Date.now(), shop: 'İskele', dukkan: B };
+    expect(await broadcast(deps, olay)).toBe(0);
+    expect(giden.map((g) => g.endpoint).sort()).toEqual(['https://push.test/eski', 'https://push.test/telefon']);
+    for (const g of giden.splice(0)) expect(g.metin).not.toMatch(/İskele|Kasa eksik|sube=/);
+    // Haber bir kez
+    expect(await broadcast(deps, olay)).toBe(0);
+    expect(giden).toEqual([]);
+    // Sahibin cihazı kendi aboneliğini yeniden bildirir; ondan sonra yalnız ona gider
+    await call('POST', 'uzaktan/bildirim/abone', { token: sahip, body: { abonelik: abonelik('telefon') } });
+    expect(await broadcast(deps, olay)).toBe(1);
+    expect(giden.splice(0).map((g) => g.endpoint)).toEqual(['https://push.test/telefon']);
+    // Sahip olmayan üye yalnız kendi cihazınınkini bırakır, başkasının aboneliğini düşüremez
+    const birak = (token: string, ad: string) => call('POST', 'uzaktan/bildirim/birak', { token, body: { endpoint: abonelik(ad).endpoint } });
+    expect((await birak(ortak, 'telefon')).body).toEqual({ ok: true });
+    expect(store.get(anahtar)).toContain('push.test/telefon');
+    expect((await birak(ortak, 'eski')).body).toEqual({ ok: true });
+    expect(store.get(anahtar)).not.toContain('push.test/eski');
+    expect((await call('POST', 'uzaktan/bildirim/birak', { body: { endpoint: 'x' } })).status).toBe(401);
+    // Sahibi çıkmayan abonelik sonunda silinir
+    store.set(anahtar, JSON.stringify({ [abonelik('eski').endpoint]: { ...abonelik('eski'), soruldu: Date.now() - 15 * 86_400_000 } }));
+    expect(await broadcast(deps, olay)).toBe(0);
+    expect(store.get(anahtar)).toBe('{}');
+  });
+
+  it('cihazın aboneliği açılışta: sahipte yeniden bildirilir, sahip olmayan üyede bırakılır, abonelik yoksa istek yok', async () => {
+    const istekler: string[] = [];
+    vi.resetModules();
+    vi.doMock('../src/lib/api', () => ({ get: async () => ({}), post: async (yol: string) => void istekler.push(yol) }));
+    let birakildi = 0;
+    let sub: object | null = { endpoint: 'https://push.test/bu', toJSON: () => ({}), unsubscribe: async () => (birakildi++, true) };
+    vi.stubGlobal('window', { PushManager: 1, Notification: 1 });
+    vi.stubGlobal('navigator', { userAgent: 'x', serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }) } });
+    try {
+      const { pushEsitle } = await import('../src/lib/push');
+      await pushEsitle(true);
+      expect([istekler.splice(0), birakildi]).toEqual([['/uzaktan/bildirim/abone'], 0]);
+      await pushEsitle(false);
+      expect([istekler.splice(0), birakildi]).toEqual([['/uzaktan/bildirim/birak'], 1]);
+      sub = null;
+      await pushEsitle(true);
+      expect(istekler).toEqual([]);
+    } finally {
+      vi.doUnmock('../src/lib/api');
+      vi.stubGlobal('window', undefined);
+      vi.stubGlobal('navigator', undefined);
+    }
+  });
 });
 
 describe('ekran', () => {
@@ -546,5 +717,9 @@ describe('ekran', () => {
     expect(listeBayat({ subeler: [{ id: A }] }, [{ id: A }, { id: B }])).toBe(true);
     expect(listeBayat({ subeler: [{ id: A }] }, [{ id: A }])).toBe(false);
     expect(listeBayat(undefined, [{ id: A }])).toBe(false);
+    // Seçili şube açık kaldıysa hiçbir istek düşmez: birden çok şubede liste aralıkla yenilenir, tek şubede yoklanmaz
+    expect(listeAraligi([{ id: A }, { id: B }])).toBe(REMOTE_SLOW_POLL_MS);
+    expect(listeAraligi([{ id: A }])).toBe(false);
+    expect(listeAraligi(undefined)).toBe(false);
   });
 });

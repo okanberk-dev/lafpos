@@ -31,7 +31,8 @@ fişi, iç depolar ve okuyucuyla sayım, 0.92.0'a kadar ana dalda; GitHub Action
   denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki karo DK2'den (#410,
   yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
 - **Dalda bekleyen:** `uzaktan-uye-subeleri` (0.93.0; Uzaktan'da üye başına şube, docs/07 §4). Kasaya dokunmaz, göç yok.
-  Canlıya çıkınca sahibin işi: kişilerin şubelerini Erişim'den seçmek; sahiplikten çıkacak kişi varsa docs/07 §4'teki
+  Canlıya çıkınca sahibin işi: bildirimleri açık olan telefonda Uzaktan'ı bir kez açmak (bildirimler ondan sonra sürer),
+  kişilerin şubelerini Erişim'den seçmek; sahiplikten çıkacak kişi varsa docs/07 §4'teki
   sırayla (önce rol ve şubeleri yazılır, sonra ortam değişkeni değişir). Sıradaki: `s08-disa-aktarim-dili` (CSV başlıkları şubenin dilinde), kalan mağaza dilimleri ve
   kişiye bağlı dil.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.

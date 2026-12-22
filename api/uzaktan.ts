@@ -29,7 +29,7 @@ import { kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
 import { profilSeviyesi } from '../shared/profil.js';
 import { sabitlemeOku, type SurumListesi, surumListesiOku } from '../shared/surum-donusu.js';
 import { gerideKalma } from '../shared/surum-geride.js';
-import { davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, kontrol, type KontrolDeps, type KontrolOturumu, normalizeDavet, normalizeEposta, type UyeKaydi, uyeKey } from './_kontrol.js';
+import { DAVET_BETIGI, davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, KAYIT_DENEME, kayitCakisti, kayitDegistir, kontrol, type KontrolDeps, type KontrolOturumu, normalizeDavet, normalizeEposta, type UyeKaydi, uyeKey } from './_kontrol.js';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { RemoteDayExtra, RemoteDayReport, RemoteReportPush } from '../shared/remote-reports';
 import { fillHistory, type HistoryDay, historyFlag, historyKey, type HistoryMonthProducts, type HistoryProducts, historyProductsBlock, type HistoryProductsBlock, historyProductsShown, historyReport, historySpan, historyStatsDay, mergeHistoryStats, readHistory, readHistoryStore, validPushedMonth, validPushedProducts } from '../shared/gecmis.js';
@@ -241,13 +241,22 @@ async function member(email: string, fresh = false): Promise<Member | null> {
 }
 
 /**
- * Üyenin kendi işleminin (iki adımlı giriş) kaydı: rol ve şubeler o anki kayıttan alınır. Sahip aynı anda daralttıysa
- * üyenin yazımı eski kapsamı geri getirmez. Kayıt silinmişse yazılmaz
+ * Üyenin kendi işleminin (iki adımlı giriş) kaydı: rol ve şubeler o anki kayıttan alınır, araya yazım girdiyse yeniden
+ * okunur. Sahip aynı anda daralttıysa üyenin yazımı eski kapsamı geri getirmez. Kayıt silinmişse yazılmaz
  */
 async function uyeKendiYazar(email: string, kayit: Member): Promise<boolean> {
-  const simdi = await member(email, true);
-  if (!simdi) return false;
-  return (await redis('SET', memberKey(email), JSON.stringify({ ...kayit, rol: simdi.rol, subeler: simdi.subeler }), 'XX')) === 'OK';
+  for (let i = 0; i < KAYIT_DENEME; i++) {
+    const raw = await redis('GET', memberKey(email));
+    if (typeof raw !== 'string') return false;
+    let simdi: Member;
+    try {
+      simdi = JSON.parse(raw) as Member;
+    } catch {
+      return false;
+    }
+    if (await kayitDegistir(redis, memberKey(email), raw, { ...kayit, rol: simdi.rol, subeler: simdi.subeler })) return true;
+  }
+  return false;
 }
 
 /** Üyenin rolü: ortamdaki e-posta sahip; panelden eklenenin rolü kaydında; ikisi de değilse üye değil (null) */
@@ -2892,11 +2901,11 @@ async function handle(req: Request): Promise<Response> {
     if (!email || !password) return fail(400, 'E-posta ve parolayı girin', 'bad_body');
     if (path === 'uzaktan/uye') {
       // Kişisel davet her yolda okunur (sahipte de): yanıt süresi e-postanın ortamda olup olmadığını söylemez
-      const personal = davetGecerli(await redis('GET', davetKey(email)), Date.now());
+      let rawDavet = await redis('GET', davetKey(email));
+      let personal = davetGecerli(rawDavet, Date.now());
       const given = davetOzeti(login.davet);
-      let rol: Member['rol'] = undefined;
-      let kapsam: Kapsam = null;
-      if (members.includes(email)) {
+      const sahip = members.includes(email);
+      if (sahip) {
         // Ortamdaki sahip: ortak davet kodu (ASILPOS_UYE_DAVET)
         const invite = normalizeInvite(inviteCode());
         if (invite.length < 8) return fail(503, 'Üyelik davet kodu tanımlı değil (ASILPOS_UYE_DAVET)', 'not_configured');
@@ -2909,16 +2918,32 @@ async function handle(req: Request): Promise<Response> {
           if (normalizeInvite(inviteCode()).length < 8) return fail(503, 'Üyelik davet kodu tanımlı değil (ASILPOS_UYE_DAVET)', 'not_configured');
           return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed');
         }
-        rol = personal.rol;
-        // Davette seçilen şubeler üyelik kaydına geçer (bozuksa hiçbir dükkân)
-        kapsam = kapsamOku(personal);
       }
       if (password.length < 10 || password.length > 200) return fail(400, 'Parola en az 10 karakter olmalı', 'weak_password');
-      const record: Member = { h: hashPassword(password), at: Date.now(), ...(rol ? { rol } : {}), ...(kapsam ? { subeler: [...kapsam] } : {}) };
-      if ((await redis('SET', memberKey(email), JSON.stringify(record), 'NX')) !== 'OK') return fail(409, 'Bu üyelik zaten açılmış; e-posta ve parolanızla girin', 'member_exists');
+      const record: Member = { h: hashPassword(password), at: Date.now() };
+      const varOlan = () => fail(409, 'Bu üyelik zaten açılmış; e-posta ve parolanızla girin', 'member_exists');
+      let acildi = false;
+      if (sahip) {
+        if ((await redis('SET', memberKey(email), JSON.stringify(record), 'NX')) !== 'OK') return varOlan();
+        acildi = true;
+      }
+      // Davetin rolü ve şubeleri (bozuksa hiçbir dükkân) üyelik kaydına geçer, davet aynı adımda silinir. Sahip daveti bu
+      // arada değiştirdiyse yeniden okunur: üyelik son seçimle açılır; kod değiştiyse ya da davet kalktıysa açılmaz
+      for (let i = 0; !acildi && i < KAYIT_DENEME; i++) {
+        if (i) {
+          rawDavet = await redis('GET', davetKey(email));
+          personal = davetGecerli(rawDavet, Date.now());
+        }
+        if (!personal || !sameText(given, personal.kod)) return fail(403, 'E-posta ya da davet kodu yanlış', 'not_allowed');
+        const kapsam = kapsamOku(personal);
+        const uye: Member = { ...record, rol: personal.rol, ...(kapsam ? { subeler: [...kapsam] } : {}) };
+        const sonuc = Number(await redis('EVAL', DAVET_BETIGI, 2, davetKey(email), memberKey(email), String(rawDavet), JSON.stringify(uye)));
+        if (sonuc === -1) return varOlan();
+        acildi = sonuc === 1;
+      }
+      if (!acildi) return kayitCakisti();
       memberCache.delete(email);
-      // Kişisel davet bir kez kullanılır (deneme sayacıyla aynı komutta silinir)
-      await redis('DEL', ...(rol ? [davetKey(email)] : []), key);
+      await redis('DEL', key);
       return json({ token: issueMemberToken(secret(), email, record.h), me: ME });
     }
     // Listede olmayan e-postada da kayıt sorulur ve her yolda tam bir parola özeti hesaplanır: yanıt süresi e-postanın

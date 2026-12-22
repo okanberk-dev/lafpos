@@ -148,7 +148,18 @@ if (REMOTE) {
   setConditionalGets(true);
 }
 
-export const remoteShopsQuery = { queryKey: ['uzaktan', 'dukkanlar'], queryFn: () => get<RemoteShop[]>('/uzaktan/dukkanlar'), staleTime: 5 * 60_000 };
+/**
+ * Şube listesi: birden çok şubede açık ekran da listeyi 5 dakikada bir yeniler (sahip kişinin şubelerini değiştirdiyse ve
+ * seçili şube açık kaldıysa hiçbir istek düşmez, seçici eski adla kalırdı). Tek şubede yoklanmaz
+ */
+export const listeAraligi = (liste: readonly unknown[] | undefined): number | false => (liste && liste.length > 1 ? REMOTE_SLOW_POLL_MS : false);
+
+export const remoteShopsQuery = {
+  queryKey: ['uzaktan', 'dukkanlar'],
+  queryFn: () => get<RemoteShop[]>('/uzaktan/dukkanlar'),
+  staleTime: 5 * 60_000,
+  refetchInterval: (q: { state: { data?: RemoteShop[] } }) => listeAraligi(q.state.data),
+};
 
 /**
  * "Tümü"nün sorgusu: şubelerin rakamları ve gün durumu (son sipariş, gün sonu). Şubeden bağımsız değil (şube değişince

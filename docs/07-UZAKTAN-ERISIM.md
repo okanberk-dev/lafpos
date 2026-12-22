@@ -288,7 +288,10 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
     üyeye 404 `uye_subesiz` ve ekranda ne yapılacağı. **Yeni uç tabloya sınıfıyla yazılır:** yazılmazsa sınırlı üyeye
     kapalıdır ve kaynak taraması düşer.
   - **Anında:** kapsam her istekte üye kaydından okunur; daraltma sonraki istekte geçerlidir, oturum düşmez. Kayıt
-    okunamazsa istek 503 alır, geniş görünüm verilmez. Açık ekran kapanan şubeyi bırakır ve baştan açılır.
+    okunamazsa istek 503 alır, geniş görünüm verilmez. Açık ekran kapanan şubeyi bırakır ve baştan açılır; birden çok
+    şubede şube listesi açık ekranda 5 dakikada bir yenilenir (bir HGETALL ve adlar için bir MGET), seçicide kapanan şube
+    kalmaz. Üye ve davet kaydının her değişikliği yalnız okunan kayıt duruyorsa yazılır (`KAYIT_BETIGI`, `DAVET_BETIGI`):
+    daraltma, davetin kabulü ve üyenin kendi yazımı aynı anda gelse de son seçim kalır.
   - **Fiyat:** panelin kendi yetki denetimi aynen kalır; Uzaktan'ın kapısı ondan önce çalışır. Sınırlı üyede şube yalnız
     kasanın imzalı özetinden alınır; yanıtta ve Geçmiş'te öteki şubelerin adı yazılmaz.
   - **Uçlar:** `POST /api/kontrol/uye` `subeler` ister (null: bütün şubeler; yoksa 400 `sube_sorulur`);
@@ -297,8 +300,15 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
     Uzaktan yönetim › Erişim'de o kişinin satırındaki "Sahiplikten çıkınca" ile rolünü ve göreceği şubeleri yazar (kişi
     sahipken etkisizdir) ve satırda göründüğünü denetler; (3) e-posta `ASILPOS_UYE_EPOSTA`'dan çıkarılır (en az bir sahip
     kalmalı) ve proje yeniden dağıtılır; (4) Erişim'de kişinin seçilen rol ve şubelerle göründüğü denetlenir. Kişi parolasını
-    ve oturumunu korur. (2) atlanırsa kişi sahiplikten çıktığı an panele giremez, sahip Erişim'den davet edebilir.
-    Gün sonu bildirimleri yalnız sahiplere gider: kişi (3)'ten önce kendi cihazında bildirimleri kapatır.
+    ve oturumunu korur. (2) hiç yazılmadıysa kişi sahiplikten çıktığı an panele giremez, sahip Erişim'den davet edebilir.
+    **Kişi önceden panele davetle eklenmiş, sonra sahip yapılmışsa** satırında "Sahiplikten çıkınca" zaten yazılıdır ve o rol
+    ve şubeler geçerli olur ("Bütün şubeler" dahil): (3)'ten önce o satır her durumda okunur, gerekirse değiştirilir.
+    Telefon bildirimleri yalnız sahiplere gider: sahiplikten çıkanın aboneliği kendiliğinden düşer (aşağıda "Telefon
+    bildirimleri"); kişinin bir şey yapması gerekmez.
+  - **Kasa yeniden kurulunca:** `subeler` kurulum kimliklerini tutar, yeniden kurulan kasa yeni kimlik alır (eski kimliğin
+    son rakamları yedi gün durur). Şubeleri seçilmiş kişiler yeni kurulumu kendiliğinden görmez: sahip Erişim'de o kişilerin
+    "Şubeler"inden şubeyi yeniden seçer (sahiplikten çıkınca seçimi dahil). Sahip ve bütün şubeleri gören kişi yeni kasayı
+    hemen gördüğünden fark etmeyebilir.
   - Testler: `tests/uzaktan-uye-subeleri.test.ts` (bütün eylemler üzerinde döngü, sınıf taraması, "Tümü", asistan, davet,
     sahiplikten çıkma), `e2e/uzaktan.mjs` (davette seçim, şubesiz üye).
 - **İki adımlı giriş (TOTP, isteğe bağlı; 0.57.0):** her üye Uzaktan yönetim › Hesabım'dan açar: parola, sonra karekod
@@ -587,7 +597,12 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   an yazılır; internet yoksa dakika turunda (gidemezse en sık 5 dakikada bir) o anki durumla yeniden denenir, gün o
   arada kapandıysa hiç gitmez. Push servisinde en çok 1 saat bekler (öteki türler 6 saat). Site bir bildirimi kabul
   etmezse (400: eski sitede yeni tür) kasa onu düşürür, yeniden denemez; kuyruğun arkasındakini bekletmez. Telefonda patron Uzaktan › Merkez › Telefon bildirimleri › "Bu telefonda aç" der
-  (iPhone'da önce Ana Ekrana Ekle); abonelik yalnız gerçek oturumla. Bildirimde neden, müşteri adı ve maliyet yok.
+  (iPhone'da önce Ana Ekrana Ekle); abonelik yalnız gerçek oturumla. Üyelik açıkken bildirim yalnız sahibi yazılı ve o an
+  ortamda sahip olan aboneliğe gider (0.93.0); sahiplikten çıkanın aboneliği ilk bildirimde silinir. 0.93.0 öncesi
+  aboneliklerde sahip yazılı değildir: onlara şube bildirimi gitmez, cihaz bir kez "Uzaktan'ı bir kez açın" haberi alır
+  (şube ve olay yazmaz). Sahip o cihazda Uzaktan'ı açınca ekran aboneliği kendiliğinden yeniden bildirir ve bildirimler
+  sürer; yenilenmeyen abonelik haberden 14 gün sonra silinir. Sahip olmayan üyenin cihazında abonelik açılışta bırakılır
+  (`uzaktan/bildirim/birak` kendi cihazı için her üyeye açık). Bildirimde neden, müşteri adı ve maliyet yok.
   Anahtarlar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (Vercel); servis çalışanı `public/sw.js` (sayfa ve veri saklamaz).
 - **Derleme dosyalarının önbelleği (13 Aralık 2026):** Vercel `/assets/` dosyalarını `max-age=0, must-revalidate` ile
   verir; telefon her açılışta her dosyayı siteye soruyordu (dosya başına bir 304). Siteye `immutable` başlığı yazılmaz:

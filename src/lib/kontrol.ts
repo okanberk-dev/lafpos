@@ -1,10 +1,11 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { type DavetRolu, type DavetYaniti, type IkiAdimBaslatYaniti, type IkiAdimDurumu, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type KontrolVergisi, type UyeSubeIstegi, type UzaktanUye } from '@shared/kontrol';
 import { type FiyatIstegi, type FiyatYaniti, type IptalIstegi, type IptalYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
 import { ASISTAN_AYAR_YOLU, ASISTAN_GECMIS_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGecmisYaniti } from '@shared/asistan';
 import type { BootstrapDTO } from '@shared/types';
 import { get, post } from './api';
+import { pushEsitle } from './push';
 import { REMOTE, REMOTE_STALE_MS, remoteSetupQuery, type UzaktanErisim } from './remote';
 
 /**
@@ -87,6 +88,19 @@ export function useUzaktanErisim(): UzaktanErisim {
   const merkez = !parolasiz && (rol.data === undefined || rol.data === 'sahip');
   // Aynı değerde aynı nesne: menüyü kuran useMemo'lar her çizimde yeniden kurmasın
   return useMemo(() => ({ merkez, kontrol: !parolasiz }), [merkez, parolasiz]);
+}
+
+/**
+ * Kabukta bir kez: cihazın bildirim aboneliği oturumdaki kişiyle uzlaştırılır (src/lib/push.ts `pushEsitle`). Örnek ve
+ * parolasız görünümde hiç; kişi kabuğun zaten okuduğu panelden bilinir, ek okuma yok
+ */
+export function usePushEsitle() {
+  const setup = useQuery({ ...remoteSetupQuery, enabled: REMOTE, staleTime: Infinity, refetchOnWindowFocus: false });
+  const gercek = REMOTE && setup.isSuccess && !setup.data.demo && !setup.data.open;
+  const kisi = useQuery({ ...kontrolDurumSorgusu, enabled: gercek, refetchInterval: false, staleTime: 5 * 60_000, retry: false, select: (d) => (d.demo ? null : `${d.ben.rol} ${d.ben.eposta ?? ''}`) }).data;
+  useEffect(() => {
+    if (gercek && kisi) void pushEsitle(kisi.startsWith('sahip ')).catch(() => undefined);
+  }, [gercek, kisi]);
 }
 
 /**
