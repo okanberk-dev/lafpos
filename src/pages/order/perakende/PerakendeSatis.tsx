@@ -580,15 +580,11 @@ function Satis({ id }: { id: string }) {
     }
     printNow(<BillReceipt order={res} boot={boot} sizeLabel={(s) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s} trainingDay={trainingDay} />);
   };
-  /** Kapanmış satışın fiyatsız nüshası (KP-36): sunucu kaydeder, satış değişmez */
-  const hediyeFisi = () =>
-    void once(async () => {
-      try {
-        await hediyeFisiBas(boot, order.id);
-      } catch (e) {
-        toast.err(errorMessage(e));
-      }
-    });
+  /**
+   * Kapanmış satışın fiyatsız nüshası (KP-36): sunucu kaydeder, satış değişmez. `once` ile değil: fiş yazıcıyı beklerken
+   * bekleyen satış geri çağrılabilir (yinelenen dokunuşu `hediyeFisiBas` tek fişe indirir)
+   */
+  const hediyeFisi = () => void hediyeFisiBas(boot, order.id).catch((e: unknown) => toast.err(errorMessage(e)));
   /**
    * Yanıtı hata olan bekletme ve geri çağırma: ileti, ekrandaki satış ve liste güncel hâline döner (yanıt alınamadıysa da:
    * istek işlenmiş olabilir; bağlantı gelince yenilenir)

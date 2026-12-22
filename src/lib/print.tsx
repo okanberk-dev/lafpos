@@ -8,6 +8,7 @@ import { lineGross } from '@shared/order-calc';
 import { fmtDateTime, fmtDateTimeYerel } from '@shared/time';
 import type { BootstrapDTO, CompKind, IadeBelgesiDTO, OrderDTO, PaymentDTO, PublicSettings } from '@shared/types';
 import type { ZSummary } from '@shared/types';
+import { hediyeFisiKalemleri, type IadeEdilenAdet } from '@shared/hediye-fisi';
 import type { ClosedOrderDetailDTO } from '@shared/history';
 import { buyuk, cevir, type Dil, dilEtiketi } from '@shared/dil';
 import { barkodCizimi } from '@shared/barkod128';
@@ -579,10 +580,11 @@ export function BillReceipt({
  * Hediye fişi (KP-36; M-K8): satış fişinin hediyeyle verilen, fiyatsız nüshası; yalnız mağazada (kapısı
  * shared/hediye-fisi.ts ve `magazaSatis` eki, basması src/lib/hediye-fisi.tsx). Başlık, tarih, fiş no, ürünler (satış
  * fişindeki ad, renk ve beden, adet) ve satış fişinin iade kodu: iade bu kâğıt okutularak da açılır. Tutar, toplam, ödeme,
- * vergi, indirim, müşteri ve kasiyer yazılmaz; satır notu da (serbest yazı, tutar geçebilir). Tarih iki dilde de satışın
- * kapandığı an. Eğitim gününün damgası, kâğıt genişliği ve sağ pay satış fişindeki gibi
+ * vergi, indirim, müşteri ve kasiyer yazılmaz; satır notu da (serbest yazı, tutar geçebilir). Sonraki günlerde iade edilen
+ * adet (`iadeEdilen`) düşer: fiş hâlâ müşteride olan ürünleri yazar (yeniden yazdırılan satış fişi asıl satıştır, değişmez).
+ * Tarih iki dilde de satışın kapandığı an. Eğitim gününün damgası, kâğıt genişliği ve sağ pay satış fişindeki gibi
  */
-export function HediyeFisi({ order, boot, sizeLabel, trainingDay }: { order: OrderDTO; boot: BootstrapDTO; sizeLabel: (s: string) => string; trainingDay?: boolean | null }) {
+export function HediyeFisi({ order, iadeEdilen, boot, sizeLabel, trainingDay }: { order: OrderDTO; iadeEdilen?: IadeEdilenAdet; boot: BootstrapDTO; sizeLabel: (s: string) => string; trainingDay?: boolean | null }) {
   const dil = fisDili(boot.profil);
   const egitim = egitimGunu(boot, satisGunu(boot, order, trainingDay));
   return (
@@ -595,17 +597,15 @@ export function HediyeFisi({ order, boot, sizeLabel, trainingDay }: { order: Ord
       </div>
       <Hr />
       <div className="rc-items">
-        {order.items
-          .filter((i) => !i.voided)
-          .map((i) => (
-            <div key={i.id} className="rc-item">
-              <span className="rc-qty">{i.qty}x</span>
-              <span className="rc-item-name">
-                {cesitliAd(i.name, i.nitelikOzeti)}
-                {i.size !== 'TEK' ? ` ${sizeLabel(i.size)}` : ''}
-              </span>
-            </div>
-          ))}
+        {hediyeFisiKalemleri(order.items, iadeEdilen).map((i) => (
+          <div key={i.id} className="rc-item">
+            <span className="rc-qty">{i.qty}x</span>
+            <span className="rc-item-name">
+              {cesitliAd(i.name, i.nitelikOzeti)}
+              {i.size !== 'TEK' ? ` ${sizeLabel(i.size)}` : ''}
+            </span>
+          </div>
+        ))}
       </div>
       <Hr />
       {order.fisKodu && <IadeKodu kod={order.fisKodu} dil={dil} />}

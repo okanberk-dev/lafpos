@@ -2148,6 +2148,7 @@ export const tr = {
   'hata.fis_kodu_sube': 'Bu fiş başka bir şubenin; iadesi o şubede yapılır',
   'hata.fis_kodu_kasa': 'Bu fiş bu şubenin başka bir kasasının; iadesi o kasada yapılır',
   'hata.hediye_fisi': 'Hediye fişi yalnız kapanmış satışa basılır',
+  'hata.hediye_fisi.iade': 'Bu satışın bütün ürünleri iade edildi; hediye fişi basılmaz',
   'hata.iade_sure_disi.gun': 'Fiş {sure} günlük iade süresinin dışında ({gecen} gün): süre dışı iade yetkili onayıyla yapılır',
   'hata.note_required.diger': '"Diğer" nedeninde açıklama yazılmalı',
   'hata.iade_stok_durumu': 'Aynı kalemin adetleri tek stok durumuyla iade edilir (satılabilir ya da hasarlı): ikisi için ayrı iade yapın',

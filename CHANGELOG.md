@@ -9,8 +9,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Mağaza kasasında hediye fişi: satıştan sonra ödeme sonucundaki "Hediye fişi yazdır", eski fişte Siparişler › Kapanan'daki
   dökümden ya da satışın İşlemler'inden basılır. Kâğıtta mağazanın adı, tarih, fiş no, ürünler (renk ve bedeniyle) ve adet
   yazar; fiyat, toplam, ödeme, vergi ve müşteri yazmaz. Satış fişindeki iade kodunu taşır: ürünü hediye alan bu fişle iade
-  başlatabilir. Fişin dili şubenin dilidir. Basınca satış, stok ve gün sonu değişmez, yalnız denetim kaydına yazılır.
-  Kafelerde hiçbir şey değişmez.
+  başlatabilir. İade edilen ürünler fişte yer almaz; hepsi iade edilen satışa hediye fişi basılmaz. Fişin dili şubenin
+  dilidir. Basınca satış, stok ve gün sonu değişmez, yalnız denetim kaydına yazılır. Kafelerde hiçbir şey değişmez.
 
 ## 0.93.0 (22 Aralık 2026)
 

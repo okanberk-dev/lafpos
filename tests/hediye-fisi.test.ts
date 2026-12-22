@@ -30,6 +30,7 @@ const DOSYA = new URL('./fixtures/hediye-fisi.golden.json', import.meta.url);
 const URET = process.env.ASILPOS_GOLDEN === '1';
 // Değişkenle: sunucu tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz
 const PRINT = '../src/lib/print';
+const HEDIYE = '../src/lib/hediye-fisi';
 type Print = Record<'BillReceipt' | 'HediyeFisi', FC<Record<string, unknown>>>;
 
 const KE: SubeProfili = {
@@ -205,7 +206,7 @@ describe('kasada', () => {
   }, 60_000);
   afterAll(() => h?.cleanup());
 
-  const bas = (who: string, id: string) => h.call<ClosedOrderDetailDTO & { code?: string; error?: string; anahtar?: string }>(who, 'POST', `/orders/${id}/hediye-fisi`);
+  const bas = (who: string, id: string) => h.call<ClosedOrderDetailDTO & { iadeEdilen?: Record<string, number>; code?: string; error?: string; anahtar?: string }>(who, 'POST', `/orders/${id}/hediye-fisi`);
   const kayitlar = () => client.db.select().from(client.schema.auditLog).all().filter((a) => a.action === 'order.gift_receipt');
   /** Denetim kaydı ve oturumlar (son görülme anı) dışında bütün tablolar */
   const veri = () =>
@@ -294,5 +295,77 @@ describe('kasada', () => {
       expect([who, (await bas(who, fis.id)).status, (await h.call(who, 'GET', `/history/orders/${fis.id}`)).status]).toEqual([who, gorur ? 200 : 403, gorur ? 200 : 403]);
     }
     expect(kayitlar().length).toBeGreaterThan(once);
+  });
+
+  it('sonraki günlerde iade edilen adet düşer; hepsi iade edilince 409 ve kayıt yazılmaz', async () => {
+    const havlu = (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: ids.kat, kdvRate: 16, name: 'Bath Towel', price: 90000, barcode: '6001234500029' })).id;
+    const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+    const k = await h.ok<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: ids.urun, qty: 2 }, { productId: havlu, qty: 1 }] });
+    await h.ok('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: ids.nakit, amount: k.total });
+    await gunuKapat(2);
+    await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    const [yastik, banyo] = [ids.urun, havlu].map((u) => k.items.find((i) => i.productId === u)!);
+    const iadeEt = (satirlar: { itemId: string; qty: number }[], tutar: number) =>
+      h.ok('mudur', 'POST', '/iade', { orderId: o.id, lines: satirlar, reason: 'vazgecti', payments: [{ methodId: ids.nakit, amount: tutar }] });
+    const p = (await import(/* @vite-ignore */ PRINT)) as Print;
+    const kagit = async () => {
+      const r = await bas('mudur', o.id);
+      expect(r.status).toBe(200);
+      const html = renderToStaticMarkup(createElement(p.HediyeFisi, { order: r.json.order, iadeEdilen: r.json.iadeEdilen, boot: boot(KE), sizeLabel: (s: string) => s }));
+      return [...html.matchAll(/<span class="rc-qty">([^<]*)<\/span><span class="rc-item-name">([^<]*)</g)].map((x) => `${x[1]} ${x[2]}`);
+    };
+    const satisHali = async () => (await h.ok<ClosedOrderDetailDTO>('mudur', 'GET', `/history/orders/${o.id}`)).order;
+    const once = await satisHali();
+
+    expect(await kagit()).toEqual(['2x Cotton Pillow', '1x Bath Towel']);
+    expect((await bas('mudur', o.id)).json).not.toHaveProperty('iadeEdilen');
+    await iadeEt([{ itemId: yastik!.id, qty: 1 }], 145000);
+    expect(await kagit()).toEqual(['1x Cotton Pillow', '1x Bath Towel']);
+    await iadeEt([{ itemId: banyo!.id, qty: 1 }], 90000);
+    expect(await kagit()).toEqual(['1x Cotton Pillow']);
+    await iadeEt([{ itemId: yastik!.id, qty: 1 }], 145000);
+    const kayit = kayitlar().length;
+    const r = await bas('mudur', o.id);
+    expect([r.status, r.json.code, r.json.anahtar]).toEqual([409, 'hediye_fisi', 'hata.hediye_fisi.iade']);
+    expect(kayitlar()).toHaveLength(kayit);
+    // Satışın kendisi iadeyle de basmakla da değişmez: yeniden yazdırılan satış fişi asıl satıştır
+    expect(await satisHali()).toEqual(once);
+  });
+});
+
+describe('aynı satışın fişi basılırken', () => {
+  afterEach(() => {
+    vi.doUnmock('../src/lib/api');
+    vi.doUnmock('../src/lib/print');
+    vi.resetModules();
+  });
+
+  it('yinelenen dokunuş ikinci fiş basmaz, başka satışınki beklemez; bitince ya da hata olunca yeniden basılır', async () => {
+    const istekler: string[] = [];
+    const isler: { bitir: () => void; hata: (e: Error) => void }[] = [];
+    vi.resetModules();
+    vi.doMock('../src/lib/api', () => ({ post: async (yol: string) => (istekler.push(yol), { order: {} }) }));
+    vi.doMock('../src/lib/print', () => ({ HediyeFisi: () => null, printNow: () => new Promise<void>((bitir, hata) => isler.push({ bitir, hata })) }));
+    const { hediyeFisiBas } = (await import(/* @vite-ignore */ HEDIYE)) as { hediyeFisiBas: (b: BootstrapDTO, id: string) => Promise<void> };
+    const b = boot(KE);
+    const ilk = [hediyeFisiBas(b, 'A'), hediyeFisiBas(b, 'A')];
+    const oteki = hediyeFisiBas(b, 'B');
+    await vi.waitFor(() => expect(isler).toHaveLength(2));
+    expect(istekler).toEqual(['/orders/A/hediye-fisi', '/orders/B/hediye-fisi']);
+    isler[0]!.bitir();
+    await Promise.all(ilk);
+    isler[1]!.hata(new Error('yazıcı yok'));
+    await expect(oteki).rejects.toThrow('yazıcı yok');
+    const yine = [hediyeFisiBas(b, 'A'), hediyeFisiBas(b, 'B')];
+    await vi.waitFor(() => expect(isler).toHaveLength(4));
+    for (const i of isler.slice(2)) i.bitir();
+    await Promise.all(yine);
+  });
+
+  it("satışın İşlemler'inden basmak ekranı kilitlemez: bekleyen satış fiş yazıcıdayken de geri çağrılır", () => {
+    const s = src('src/pages/order/perakende/PerakendeSatis.tsx');
+    const govde = s.slice(s.indexOf('const hediyeFisi = '), s.indexOf('const bekletmeHatasi = '));
+    expect(govde).toContain('hediyeFisiBas(boot, order.id)');
+    expect(govde).not.toMatch(/\bonce\(|setMesgul/);
   });
 });

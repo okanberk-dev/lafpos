@@ -2032,6 +2032,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.fis_kodu_sube': 'This receipt is from another branch; return it at that branch',
   'hata.fis_kodu_kasa': 'This receipt is from another till in this branch; return it at that till',
   'hata.hediye_fisi': 'A gift receipt can only be printed for a closed sale',
+  'hata.hediye_fisi.iade': 'Every item on this sale has been returned, so there is no gift receipt to print',
   'hata.iade_sure_disi.gun': 'The receipt is past the {sure}-day return period ({gecen} days): a late return needs a manager’s approval',
   'hata.note_required.diger': 'Enter a note for the “Other” reason',
   'hata.iade_stok_durumu': 'All units of one item are returned in one stock state (sellable or damaged): make a separate return for each',
