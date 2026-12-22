@@ -5,7 +5,7 @@ import { cleanRecipientName } from '@shared/teslim';
 import { compReasonText } from '@shared/comp';
 import { allocate, paraKesri, splitKdv } from '@shared/money';
 import { calcOrder, offDeviceTotals } from '@shared/order-calc';
-import { PLATFORM_FEE_POS_NAME, posNameKey, posSlotOf, soldPosName } from '@shared/pos-name';
+import { PLATFORM_FEE_POS_NAME, posNameKey, posNamesOf, posSlotOf, soldPosName } from '@shared/pos-name';
 import { addDays, businessDate, fmtDateShort, isCalendarDate } from '@shared/time';
 import { isCompanyCardMove, type SelectedOption } from '@shared/types';
 import { db, schema, type Tx, tx } from '../db/client';
@@ -29,6 +29,7 @@ import { notify } from './bildirim';
 import { dropPending, land, takeOff } from './outbox-flight';
 import { GUN_GOVDE_BAYT, yerelUrunAlani } from './yerel-urunler';
 import { TEL_KART_ALANI, TEL_KAYNAK } from '@shared/eski-adlar';
+import { cesitliAd, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
 import { urunPerakendeKimligi } from '@shared/urun-kaynagi';
 import { iadeNo } from '@shared/iade';
 import { PANEL_ANAHTAR_METNI } from '@shared/pos-env';
@@ -185,10 +186,26 @@ export interface PartIds {
   panel: ReadonlyMap<string, string>;
   /** Yalnız mağaza kasasında (profilin mağaza ürün eki): kafe kasasında boş, gövde bayt bayt aynı */
   perakende: ReadonlyMap<string, number>;
+  /**
+   * Günlerin çeşidi satırda ayrı kalemlerinden niteliksiz olan ürünler (`nitelikOzeti` boş metin): aynı günlerde ürünün
+   * bu sütundan önce satılmış kalemi (`null`) de aynı satıra girer. Kafede ve bütün kalemleri eski olan günde boş
+   */
+  niteliksiz: ReadonlySet<string>;
 }
 
-export function partIds(): PartIds {
-  return { addon: addonSiteIds(), panel: panelSaleItemIds(), perakende: kasadaEkAcik('magazaUrun') ? panelPerakendeIds() : new Map() };
+export function partIds(dayIds: string[]): PartIds {
+  const magaza = kasadaEkAcik('magazaUrun');
+  return { addon: addonSiteIds(), panel: panelSaleItemIds(), perakende: magaza ? panelPerakendeIds() : new Map(), niteliksiz: magaza ? niteliksizUrunler(dayIds) : new Set() };
+}
+
+function niteliksizUrunler(dayIds: string[]): Set<string> {
+  const rows = db
+    .selectDistinct({ productId: schema.orderItems.productId })
+    .from(schema.orderItems)
+    .innerJoin(schema.orders, eq(schema.orders.id, schema.orderItems.orderId))
+    .where(and(inArray(schema.orders.dayId, dayIds), eq(schema.orders.source, 'pos'), eq(schema.orderItems.nitelikOzeti, '')))
+    .all();
+  return new Set(rows.flatMap((r) => r.productId ?? []));
 }
 
 /**
@@ -223,11 +240,20 @@ interface Part {
   /** KP-22b: panelin perakende ürün kimliği (`panelPerakendeIds`); ek parçasında, hizmette ve kimliği olmayan üründe null */
   perakendeId: number | null;
   /**
+   * Çeşidi satırda ayrı mağaza kalemi (kalemin `nitelikOzeti`'si `null` değil): perakende kimliği satır anahtarına girer.
+   * Ürün, çakışan ada yazılacak stok kodu için. Kafede, Türkçe mağazada ve sütundan önceki kalemde yok: satır eski
+   * kuralıyla (kapanmış gün yeniden gönderilirse adları değişmez). Kasada açılmış niteliksiz üründe de yok: ada ve
+   * anahtara ekleyeceği bir şey yok, eski kalemiyle tek satırda kalır
+   */
+  cesit?: { ad: string; ozet: string; productId: string | null };
+  /**
    * Parçanın dondurulan liste birim fiyatı (kuruş): ana parçada `basePrice`, ekte seçeneğin fiyatı. Hizmette (servis
    * ücreti, platform ücreti, karaoke odası: menü fiyatı değil, süreden ya da orandan hesaplanır) null
    */
   listPrice: number | null;
 }
+
+const ozetDuz = (ozet: string) => ozet.replace(/\s+/g, ' ').trim();
 
 /**
  * Kalemin değerini ana ürün ve ekleri arasında liste fiyatları oranında böler (satışta ve ikramda aynı oran).
@@ -235,7 +261,7 @@ interface Part {
  * satıldı) `slot` site bağı olmasa da yazılır, panel boyu bilmeden L satışını M'ye yazmasın. Hizmet satırına ve ek
  * parçasına kimlik yazılmaz
  */
-function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'size' | 'posName' | 'name' | 'isService' | 'extProductId' | 'productId' | 'qty'>, value: number, ids: PartIds, kesir = 2): Part[] {
+function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'size' | 'posName' | 'name' | 'isService' | 'extProductId' | 'productId' | 'qty' | 'nitelikOzeti'>, value: number, ids: PartIds, kesir = 2): Part[] {
   const addonIds = ids.addon;
   const addons = addonsOf(i.options);
   const weights = [i.unitPrice - addons.reduce((a, op) => a + op.price * op.qty, 0), ...addons.map((op) => op.price * op.qty)];
@@ -248,8 +274,11 @@ function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'siz
   const saleItemId = !isService && i.productId ? (ids.panel.get(i.productId) ?? null) : null;
   const perakendeId = !isService && i.productId ? (ids.perakende.get(i.productId) ?? null) : null;
   const slot = posSlotOf(i.extProductId, size) ?? (saleItemId && size !== 'TEK' ? size : null);
+  // Mağazanın çeşidi satırın adında ("DENEME TABAK · Mavi"): satışta dondurulan özetle, değerler dosyadaki yazımıyla
+  const ozet = i.nitelikOzeti != null ? ozetDuz(i.nitelikOzeti) : i.productId && ids.niteliksiz.has(i.productId) ? '' : null;
+  const cesit = !isService && ozet !== null && (ozet || perakendeId !== null) ? { ad: posName, ozet, productId: i.productId } : undefined;
   return [
-    { posName, siteMenuId: i.extProductId, slot, qty: i.qty, value: shares[0] ?? value, isService, isAddon: false, saleItemId, perakendeId, listPrice: isService ? null : i.basePrice },
+    { posName: cesit ? cesitliAd(cesit.ad, cesit.ozet) : posName, ...(cesit ? { cesit } : {}), siteMenuId: i.extProductId, slot, qty: i.qty, value: shares[0] ?? value, isService, isAddon: false, saleItemId, perakendeId, listPrice: isService ? null : i.basePrice },
     ...addons.map((op, k) => ({
       posName: ADDON_NAMES[op.key],
       siteMenuId: addonIds[op.key],
@@ -268,9 +297,57 @@ function itemParts(i: Pick<ItemRow, 'options' | 'unitPrice' | 'basePrice' | 'siz
 /**
  * Satır anahtarı `posName|siteMenuId|slot`; boy yalnız siteye bağlı parçada anahtara girer (`posSlotOf`). POS-KİMLİK'in
  * bağsız iki boylu üründe yazdığı `slot` anahtara girmez: aynı adı taşıyan bağsız ürünler (panelden gelen ve kasada
- * açılan) bugünkü gibi tek satırda toplanır, satır bölünmez, ad değişmez
+ * açılan) bugünkü gibi tek satırda toplanır, satır bölünmez, ad değişmez. Çeşidi satırda ayrı mağaza kaleminde (`cesit`)
+ * perakende kimliği de anahtardadır: aynı ad ve renkteki iki ürün (farklı ölçü, farklı fiyat) iki satırdır
  */
-const partKey = (p: Pick<Part, 'posName' | 'siteMenuId' | 'slot'>) => `${posNameKey(p.posName)}|${p.siteMenuId ?? ''}|${p.siteMenuId ? (p.slot ?? '') : ''}`;
+const partKey = (p: Pick<Part, 'posName' | 'siteMenuId' | 'slot' | 'cesit' | 'perakendeId'>) =>
+  `${posNameKey(p.posName)}|${p.siteMenuId ?? ''}|${p.siteMenuId ? (p.slot ?? '') : ''}${p.cesit ? `|r${p.perakendeId ?? ''}` : ''}`;
+
+/**
+ * Katalogda aynı satır adını (ad ve nitelikler) alan ürünler: `posNameKey` anahtarı → ürün kimlikleri. Yalnız sorulan
+ * adlar; satıştan kalkmış ve kasada açılmış ürün de sayılır, çünkü bir ad günden güne iki ürünü göstermemeli
+ */
+function katalogAdlari(adlar: ReadonlySet<string>): Map<string, Set<string>> {
+  const p = schema.products;
+  const suffix = getSettings().posSizeSuffix;
+  const ulke = kasaProfili().ulke;
+  const out = new Map<string, Set<string>>();
+  for (const u of db.select({ id: p.id, name: p.name, posName: p.posName, priceL: p.priceL, attributes: p.attributes }).from(p).all()) {
+    for (const n of posNamesOf(u, suffix, ulke)) {
+      if (!adlar.has(posNameKey(n.name))) continue;
+      const k = posNameKey(cesitliAd(n.name, ozetDuz(niteliklerOzeti(niteliklerOku(u.attributes)))));
+      out.set(k, (out.get(k) ?? new Set<string>()).add(u.id));
+    }
+  }
+  return out;
+}
+
+/**
+ * Aynı ada düşen çeşitli mağaza ürünleri stok koduyla ayrılır ("DENEME TABAK · Mavi [DT-01]"; kodu yoksa panelin kimliği).
+ * Karar ürün başınadır, günün satışına bakmaz: katalogda adaşı olan ürün, adaşı o gün satılmasa, yalnız iptal ya da ikram
+ * edilse de koduyla yazılır; bir ad iki güne iki ürün olarak gitmez. Kalemin adı satışta dondurulduğu için (ürünün adı ya
+ * da niteliği sonra değişebilir) günün kendi parçaları da birbirine bakar. Kimliği olmayan (kasada açılmış) ürün adını
+ * korur. Panel bir günde bir ada bir satır ister (`parsePosDay`). Dönen: satır anahtarı → kodlu ad
+ */
+function cakisanCesitler(parts: Part[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const cesitler = new Map<string, Part & Required<Pick<Part, 'cesit'>>>();
+  for (const p of parts) if (p.cesit && p.perakendeId !== null) cesitler.set(partKey(p), { ...p, cesit: p.cesit });
+  if (!cesitler.size) return out;
+  const gunde = new Map<string, Set<number | null>>();
+  for (const p of parts) {
+    const k = posNameKey(p.posName);
+    gunde.set(k, (gunde.get(k) ?? new Set<number | null>()).add(p.perakendeId));
+  }
+  const katalog = katalogAdlari(new Set([...cesitler.values()].map((p) => posNameKey(p.cesit.ad))));
+  for (const [k, { posName, perakendeId, cesit: c }] of cesitler) {
+    const ad = posNameKey(posName);
+    if (gunde.get(ad)!.size === 1 && ![...(katalog.get(ad) ?? [])].some((id) => id !== c.productId)) continue;
+    const sku = c.productId ? db.select({ sku: schema.products.sku }).from(schema.products).where(eq(schema.products.id, c.productId)).get()?.sku?.trim() : null;
+    out.set(k, cesitliAd(c.ad, c.ozet, sku || `r${perakendeId}`));
+  }
+  return out;
+}
 
 /** Sıralamada boy: M, L, boysuz (tutarlı karşılaştırma için) */
 const slotRank = (s: 'M' | 'L' | null) => (s === 'M' ? 0 : s === 'L' ? 1 : 2);
@@ -281,14 +358,17 @@ const slotRank = (s: 'M' | 'L' | null) => (s === 'M' ? 0 : s === 'L' ? 1 : 2);
  * eklenir. Siteye bağlı satır kalemiyle eşleştiği için ad yalnız bağsız üründe önemlidir; bağsız satır adını korur.
  * Panelin satış kalemi ve bağsız parçanın boyu anahtara girmez (satır bölünmez, ad değişmez): birleşen parçaların kalemi
  * ya da boyu farklıysa satır kimliksiz ve boysuz gider (panel bugünkü sırayla, adla bulur). Perakende kimliği de (KP-22b)
- * anahtara girmez: aynı adla birleşen parçalar farklı üründense (ya da biri kimliksizse) satır perakende kimliksiz gider
+ * anahtara girmez: aynı adla birleşen parçalar farklı üründense (ya da biri kimliksizse) satır perakende kimliksiz gider.
+ * Çeşidi satırda ayrı mağazada (`cesit`; server/lib/profil-kapisi.ts `cesitSatirda`) kimlik anahtardadır, satırlar birleşmez.
+ * `satilmayan`: günün ikram ve iptal parçaları; satıra girmez, çeşidin adını (`names`) satılanlarla aynı kuralla alır
  */
-function mergeParts(parts: (Part & { gross: number })[]): { lines: SaleLine[]; names: Map<string, string> } {
+function mergeParts(parts: (Part & { gross: number })[], satilmayan: Part[] = []): { lines: SaleLine[]; names: Map<string, string> } {
   const groups = new Map<string, SaleLine>();
+  const names = cakisanCesitler([...parts, ...satilmayan]);
   for (const p of parts) {
     const k = partKey(p);
     const cur = groups.get(k);
-    const line = cur ?? { posName: p.posName, siteMenuId: p.siteMenuId, slot: p.slot, qty: 0, revenue: 0, gross: 0, isService: p.isService, isAddon: false, saleItemId: p.saleItemId, perakendeId: p.perakendeId, listPrices: new Map<number, number>() };
+    const line = cur ?? { posName: names.get(k) ?? p.posName, siteMenuId: p.siteMenuId, slot: p.slot, qty: 0, revenue: 0, gross: 0, isService: p.isService, isAddon: false, saleItemId: p.saleItemId, perakendeId: p.perakendeId, listPrices: new Map<number, number>() };
     if (!cur) groups.set(k, line);
     else {
       if (line.saleItemId !== p.saleItemId) line.saleItemId = null;
@@ -314,7 +394,6 @@ function mergeParts(parts: (Part & { gross: number })[]): { lines: SaleLine[]; n
   const reserved = new Set(ordered.map(([, l]) => posNameKey(l.posName)));
   const used = new Set<string>();
   const free = (name: string) => !used.has(posNameKey(name)) && !reserved.has(posNameKey(name));
-  const names = new Map<string, string>();
   for (const [k, l] of ordered) {
     if (used.has(posNameKey(l.posName))) {
       const sizeTail = l.slot ? suffix[l.slot].trim() : '';
@@ -338,9 +417,10 @@ function closedPosOrders(dayIds: string[]) {
   return db.select().from(schema.orders).where(closedPosWhere(dayIds)).all();
 }
 
-function salesOf(dayIds: string[], ids = partIds(), kesir = paraKesri()) {
+function salesOf(dayIds: string[], ids = partIds(dayIds), kesir = paraKesri(), satilmayan: ItemRow[] = []) {
+  const ayri = satilmayan.flatMap((i) => itemParts(i, 0, ids, kesir));
   const orders = closedPosOrders(dayIds);
-  if (!orders.length) return { lines: [], names: new Map<string, string>() };
+  if (!orders.length) return mergeParts([], ayri);
   // Kalemler alt sorguyla: adisyon kimlikleri bağlanmaz (SQLite bir sorguda en çok 32.766 değişken alır)
   const saleIds = db.select({ id: schema.orders.id }).from(schema.orders).where(closedPosWhere(dayIds));
   const items = db.select().from(schema.orderItems).where(inArray(schema.orderItems.orderId, saleIds)).all();
@@ -356,7 +436,7 @@ function salesOf(dayIds: string[], ids = partIds(), kesir = paraKesri()) {
   for (const t of totals.values()) {
     if (t.service > 0) parts.push({ posName: SERVICE_POS_NAME, siteMenuId: null, slot: null, qty: 1, value: t.service, gross: t.service, isService: true, isAddon: false, saleItemId: null, perakendeId: null, listPrice: null });
   }
-  return mergeParts(parts);
+  return mergeParts(parts, ayri);
 }
 
 /** Kapanmış POS adisyonlarından ürün satış satırları (iptal, ikram ve online siparişler hariç); servis ücreti
@@ -533,8 +613,7 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
   // birimde (KES) tutar tam ana birim, tam olmayan tutar gövdeyi kurdurmaz (server/sync/gun-parasi.ts)
   const para = gunParasi(kasaProfili());
   const z = lafmaliyetZ(day, summary, para.tutar);
-  const ids = partIds();
-  const { lines, names } = salesOf([day.id], ids, para.kesir);
+  const ids = partIds([day.id]);
   // İkram: Z'nin `offRevenue`'u gibi yalnız kapanmış adisyonlardan (iptal edilen adisyonun ikramı tüketim değil);
   // içeceğin ekleri ayrı kayıt, menü değeri satıştaki oranla bölünür
   const closedIds = closedPosOrders([day.id]).map((o) => o.id);
@@ -544,6 +623,7 @@ export function buildDayPayload(dayId: string, opts: { eodAtClose?: boolean } = 
   // İptaller: günün bütün kasa adisyonlarından (kapanmış, açık, iptal edilmiş; Z'nin iptal toplamı gibi), online hariç
   const posIds = db.select({ id: schema.orders.id }).from(schema.orders).where(and(eq(schema.orders.dayId, day.id), eq(schema.orders.source, 'pos')));
   const voids = db.select().from(schema.orderItems).where(and(inArray(schema.orderItems.orderId, posIds), eq(schema.orderItems.voided, true))).orderBy(asc(schema.orderItems.createdAt), asc(schema.orderItems.id)).all();
+  const { lines, names } = salesOf([day.id], ids, para.kesir, [...comps, ...voids]);
   const roles = new Map(db.select({ id: schema.users.id, role: schema.users.role }).from(schema.users).all().map((u) => [u.id, u.role as string]));
   const methods = methodsById();
   const compTotal = (kind: 'ikram' | 'odenmez' | 'zayi') => comps.filter((i) => compKindOf(i.compKind) === kind).reduce((a, i) => a + i.qty * i.unitPrice, 0);

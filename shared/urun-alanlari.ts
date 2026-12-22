@@ -132,6 +132,26 @@ export const niteliklerMetni = (n: readonly UrunNiteligi[] | null | undefined): 
 /** Listede ikincil satır: değerler "Beige · 200x220" */
 export const niteliklerOzeti = (n: readonly UrunNiteligi[] | null | undefined): string => (n ?? []).map((x) => x.value).join(' · ');
 
+/** Gün yükünde satır adının sınırı (Asil yönetim paneli `src/lib/asilpos/day.ts` `posName`, iade satırında `name`): aşan ad günü reddettirir */
+export const SATIR_ADI_EN_COK = 160;
+
+/** Metni en çok `n` karaktere keser; ikiye bölünen simgenin yarısı kalmaz (tek başına yarım simge panelin kaydına yazılamaz) */
+const kes = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '').trimEnd());
+
+/**
+ * Çeşidi görünen satır adı: "Deneme Tabak · Mavi"; aynı ad ve nitelikteki başka ürünle çakışan satırda stok koduyla
+ * ("Deneme Tabak · Mavi [DT-01]"). Ad ve değerler çevrilmez, büyük küçük harfi değişmez. Sınırı aşarsa ürünün adı kısalır,
+ * çeşidi ayıran son kalır. Özet ve kod yoksa (kafe, Türkçe mağaza, niteliksiz ürün) ad olduğu gibi döner
+ */
+export function cesitliAd(ad: string, ozet: string | null | undefined, kod?: string | null): string {
+  if (!ozet && !kod) return ad;
+  const son = (o: string) => `${o ? ` · ${o}` : ''}${kod ? ` [${kod}]` : ''}`;
+  const tam = `${ad}${son(ozet ?? '')}`;
+  if (tam.length <= SATIR_ADI_EN_COK) return tam;
+  const kisa = son(kes(ozet ?? '', 100));
+  return `${kes(ad, SATIR_ADI_EN_COK - kisa.length)}${kisa}`;
+}
+
 /** Ürün kaydının mağaza sütunları (veritabanı satırı) */
 export interface UrunMagazaSatiri {
   sku: string | null;

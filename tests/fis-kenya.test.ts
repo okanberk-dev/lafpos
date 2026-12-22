@@ -84,7 +84,7 @@ interface Kalem {
 }
 const URUNLER: Kalem[] = [
   { ad: 'Cotton Pillow 50x70', adet: 2, fiyat: 145_000, oran: 16, kod: 'B' },
-  { ad: 'Egyptian Cotton King Duvet Cover Set with Two Pillowcases', adet: 1, fiyat: 1_289_500, oran: 16, kod: 'B', ek: { discount: 193_500, discountReason: 'Student' } },
+  { ad: 'Egyptian Cotton King Duvet Cover Set with Two Pillowcases', adet: 1, fiyat: 1_289_500, oran: 16, kod: 'B', ek: { discount: 193_500, discountReason: 'Student', nitelikOzeti: 'Ivory · 240x220' } },
   { ad: 'Scented Candle', adet: 1, fiyat: 98_000, oran: 16, kod: 'B', ek: { complimentary: true, compKind: 'ikram' } },
   { ad: 'Basmati Rice 2 kg', adet: 3, fiyat: 52_000, oran: 0, kod: 'C' },
   { ad: 'Cook Book', adet: 1, fiyat: 180_000, oran: 0, kod: 'A', ek: { note: 'Gift wrap' } },
@@ -220,6 +220,14 @@ describe('Kenya mağazasının satış fişleri İngilizce', () => {
     expect(o.totals.gross - o.totals.lineDiscounts - o.totals.orderDiscount).toBe(o.total);
     expect(o.items.filter((i) => !i.voided && !i.complimentary).reduce((a, i) => a + lineGross(i), 0)).toBe(o.totals.gross);
     expect(o.totals.kdv.reduce((a, k) => a + k.base + k.kdv, 0)).toBe(o.total);
+  });
+
+  it('renk ve beden adın yanında: satış fişi, iki nüsha; iki renk iki satır, niteliksiz ürün yalnız adıyla', async () => {
+    const ciz = await cizer(KE);
+    const tabak = (renk: string): Kalem => ({ ad: 'Deneme Tabak', adet: 2, fiyat: 45_000, oran: 16, kod: 'B', ek: { nitelikOzeti: renk } });
+    const o = satis(KE, { urunler: [tabak('Mavi'), tabak('Turuncu · 28 cm'), { ad: 'Deneme Mum', adet: 1, fiyat: 98_000, oran: 16, kod: 'B' }], odenen: (t) => [['Cash', t]] });
+    for (const h of [ciz('BillReceipt', { order: o }), ciz('BillReceipt', { order: o, copy: true }), ciz('StoreCopyReceipt', { order: o, payments: o.payments, cashier: KASIYER, at: AN })])
+      expect([...h.matchAll(/<span class="rc-item-name">([^<]*)</g)].map((m) => m[1])).toEqual(['Deneme Tabak · Mavi', 'Deneme Tabak · Turuncu · 28 cm', 'Deneme Mum']);
   });
 
   it('kalan: kısmen ödenmişte ödenen ve kalan; hiç ödenmemiş açık satışta yalnız kalan ("RECEIPT" ödeme belgesi sanılmasın)', async () => {

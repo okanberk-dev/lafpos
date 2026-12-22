@@ -16,6 +16,7 @@ import { typeOverPrefill } from '@/lib/numpad';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { deviceResult, deviceRoute, offDeviceLabel, okcPanelAuto, otherPosButton, otherPosNote } from '@shared/odeme-fisi';
 import { payConfirmFor, payConfirmGate } from '@shared/odeme-onay';
+import { cesitliAd } from '@shared/urun-alanlari';
 import { mealPosCashierWarning, tokenOperatorFor } from '@shared/yemek-karti';
 import { REMOTE } from '@/lib/remote';
 import { deviceCopyHere, printAfterComp, printAfterPayment } from '@/lib/after-payment';
@@ -888,8 +889,8 @@ export function PaymentModal({
                         <button aria-pressed={sel > 0} className="min-h-11 min-w-0 flex-1 text-left" onClick={() => setSelection({ ...selection, [i.id]: sel === left ? 0 : left })}>
                           {/* Dar pencerede kısalan ad ipucunda (mağaza; 320 px telefonda adet seçicinin yanında). Kafede
                               ipucu yok: kafe kasasının çizimi bayt bayt aynı kalır */}
-                          <span className="block truncate text-sm font-medium text-ink" title={magaza ? i.name : undefined}>
-                            {i.name} {i.size !== 'TEK' && <span className="font-normal text-muted">{boot.settings.sizeLabels[i.size]}</span>}
+                          <span className="block truncate text-sm font-medium text-ink" title={magaza ? cesitliAd(i.name, i.nitelikOzeti) : undefined}>
+                            {cesitliAd(i.name, i.nitelikOzeti)} {i.size !== 'TEK' && <span className="font-normal text-muted">{boot.settings.sizeLabels[i.size]}</span>}
                           </span>
                           <span className="tabular block text-xs text-muted">
                             {tt('odeme.kalemAdet', { adet: left, tutar: tl(unpaidLineAmount(order.totals, payLines.find((l) => l.id === i.id) ?? i, remaining, paraKesri())) })}

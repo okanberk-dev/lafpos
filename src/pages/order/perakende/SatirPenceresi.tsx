@@ -2,6 +2,7 @@ import { Percent, Shapes, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { paraSimgesi, parseTL, tl } from '@shared/money';
 import type { OrderDTO, OrderItemDTO } from '@shared/types';
+import { cesitliAd } from '@shared/urun-alanlari';
 import { Button } from '@/components/ui/Button';
 import { Chip, Input, Label, Segmented, Stepper } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -102,7 +103,7 @@ export function SatirPenceresi({
       onClose={() => !mesgulRef.current && onClose()}
       persistent={mesgul}
       size="sm"
-      title={`${item.qty}× ${item.name}`}
+      title={`${item.qty}× ${cesitliAd(item.name, item.nitelikOzeti)}`}
       subtitle={altBilgi}
       footer={
         kip === 'ana' ? undefined : (

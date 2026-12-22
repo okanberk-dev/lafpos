@@ -258,8 +258,8 @@ const magazaSatisi = {
   discountReason: 'Staff',
   serviceRate: 0,
   items: [
-    item('m1', 12, 'Egyptian Cotton King Duvet Cover Set with Two Pillowcases (ivory, 240x220)', 10_288_000, { discount: 12_345_600, discountReason: 'Damaged packaging' }),
-    item('m2', 2, 'Cotton Pillow 50x70', 145_000, { note: 'Gift wrap, separate bags' }),
+    item('m1', 12, 'Egyptian Cotton King Duvet Cover Set with Two Pillowcases (ivory, 240x220)', 10_288_000, { nitelikOzeti: 'Ivory · 240x220 · Egyptian cotton sateen', discount: 12_345_600, discountReason: 'Damaged packaging' }),
+    item('m2', 2, 'Cotton Pillow 50x70', 145_000, { nitelikOzeti: 'Ivory', note: 'Gift wrap, separate bags' }),
     item('m3', 1, 'Scented Candle', 98_000, { complimentary: true, compKind: 'ikram' }),
     item('m4', 1, 'Linen Napkin', 45_000, { complimentary: true, compKind: 'odenmez' }),
     item('m5', 1, 'Glass Vase', 210_000, { complimentary: true, compKind: 'zayi' }),
@@ -330,7 +330,7 @@ const iadeBelgesi = {
   approverName: 'Grace Wanjiru Kamau',
   lines: [
     { itemId: 'm1', name: 'Egyptian Cotton King Duvet Cover Set with Two Pillowcases (ivory, 240x220)', qty: 1, amount: 10_288_000, kdvRate: 16, taxCode: 'B', restock: false },
-    { itemId: 'm2', name: 'Cotton Pillow 50x70', qty: 1, amount: 145_000, kdvRate: 16, taxCode: 'B', restock: true },
+    { itemId: 'm2', name: 'Cotton Pillow 50x70 · Ivory', qty: 1, amount: 145_000, kdvRate: 16, taxCode: 'B', restock: true },
   ],
   payments: [
     { methodId: 'mpesa', name: 'M-Pesa', kind: 'mobil', amount: 10_000_000, reference: 'SLK4H7Q2XY' },

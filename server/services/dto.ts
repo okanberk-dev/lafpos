@@ -30,6 +30,7 @@ export function itemToDTO(i: ItemRow): OrderItemDTO {
     kdvRate: i.kdvRate,
     // Vergi kodu (KP-6b): yalnız dolu kalemde; Türkiye'de alan yok (yanıt aynı)
     ...(i.taxCode ? { taxCode: i.taxCode } : {}),
+    ...(i.nitelikOzeti ? { nitelikOzeti: i.nitelikOzeti } : {}),
     discount: i.discount,
     discountReason: i.discountReason,
     happyHour: i.happyHour,

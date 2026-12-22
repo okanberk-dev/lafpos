@@ -236,8 +236,8 @@ export function CustomerDisplayView({
                 className={cn('no-scrollbar min-h-0 flex-1 divide-y divide-[var(--d-line)] overflow-y-auto px-5 @3xl:px-7', moreAbove && '[mask-image:linear-gradient(to_bottom,transparent,black_48px)]')}
               >
                 {state.lines.map((l, i) => {
-                  // Boy ve seçenekler adın altında tek satır: ad tek başına okunur, uzun adda fiyatla yarışmaz
-                  const detail = [l.size, config.showOptions && l.options].filter(Boolean).join(' · ');
+                  // Renk ve beden (mağaza), boy ve seçenekler adın altında tek satır: ad tek başına okunur, uzun adda fiyatla yarışmaz
+                  const detail = [l.nitelik, l.size, config.showOptions && l.options].filter(Boolean).join(' · ');
                   return (
                     // Kasada eklenen kalem belirerek gelir (hareket azaltmada animasyon kapalı: index.css)
                     <li key={`${l.name}-${i}`} className="animate-fade flex items-start gap-4 py-3.5 @3xl:py-4 @[100rem]:py-5">

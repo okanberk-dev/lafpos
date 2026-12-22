@@ -7,6 +7,7 @@ import { paraKesri, tl } from '@shared/money';
 import { refundCalc, refundKeeps } from '@shared/order-calc';
 import type { OrderDTO } from '@shared/types';
 import { addDays, currentBusinessDate, fmtTime } from '@shared/time';
+import { cesitliAd } from '@shared/urun-alanlari';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { Button } from '@/components/ui/Button';
 import { Input, SearchInput, Segmented, Select, Toggle } from '@/components/ui/Field';
@@ -410,7 +411,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
                   <span className="tabular min-w-7 rounded-md bg-surface-3 px-1.5 text-center font-semibold">{i.qty}</span>
                   <span className="min-w-0 flex-1">
                     <span className={cn('block font-medium', i.voided && 'line-through opacity-70')}>
-                      {i.name}
+                      {cesitliAd(i.name, i.nitelikOzeti)}
                       {i.size !== 'TEK' && <span className="text-ink-2"> · {sizeLabel(i.size)}</span>}
                     </span>
                     {i.optionsText && <span className="block text-sm text-ink-2">{i.optionsText}</span>}
@@ -605,7 +606,7 @@ export function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: 
           {kalemler.map((i) => (
             <li key={i.id} className="flex min-h-14 items-center gap-3 px-3">
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{i.name}</span>
+                <span className="block truncate font-medium">{cesitliAd(i.name, i.nitelikOzeti)}</span>
                 <span className="block text-xs text-muted">{t('siparisler.iade.satir', { adet: i.qty, fiyat: tl(i.unitPrice) })}</span>
               </span>
               <Button variant="ghost" aria-label={t('siparisler.iade.azalt', { ad: i.name })} icon={<Minus className="size-4" />} disabled={!(adet[i.id] ?? 0)} onClick={() => degis(i.id, -1, i.qty)} />

@@ -13,6 +13,13 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   deneme fişinin bildirimleri ve çizilemeyen karekodun iletisi. Deneme modu kartında sayılar ekranın diliyle yazılır;
   Türkiye dışındaki mağazada silinecekler listesi rezervasyon, paket platformu ve yazarkasa fişi saymaz.
 
+## 0.91.0 (22 Aralık 2026)
+
+- Mağaza kasasında ürünün rengi ve bedeni satış fişinde, iki nüshada, iade ekranı ve fişinde, müşteri ekranında ve kapanan
+  siparişlerde adın yanında yazar ("Deneme Tabak · Mavi"). Gün sonunda her renk ve beden Asil yönetim paneline ayrı satır
+  gider; adı ve rengi aynı iki ürün stok koduyla ayrılır. Daha önce kapanmış günler değişmez. Kafe kasalarında ve Türkçe
+  mağazada hiçbir şey değişmez.
+
 ## 0.90.0 (22 Aralık 2026)
 
 - Mağaza kasasında sayım ve stok çıkışı da barkod okuyucuyla yapılır: Asil yönetim panelinde açık belgeler Yönetim › Stok'ta
