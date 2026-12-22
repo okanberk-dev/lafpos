@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { type DilAnahtari, en } from '@shared/dil';
-import { sunucuCevirisi } from '@/lib/sunucu-metni';
+import { sunucuCevirisi } from '../src/lib/sunucu-metni';
 
 /**
  * Sunucunun ve bulutun hata kodlarının İngilizcesi (`hata.<kod>`, `hata.<kod>.<durum>` ya da `hata.<kod>.<kural>`;

@@ -4,7 +4,7 @@ import { MENU_KIPLERI, menuKaynagiMetni } from '@shared/panel-menu';
 import { PANEL_PLATFORMLARI, panelDurumMetni, SINAMA_SONUCLARI } from '@shared/platform-panel';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import { printerSetupStep, type WinPrinter } from '../server/lib/yazici';
-import { cakismaDenetimi, magazaUyarisi, panelMagazaOku } from '../server/sync/panel-magaza';
+import { cakismaDenetimi, type KodCakismasi, magazaUyarisi, panelMagazaOku } from '../server/sync/panel-magaza';
 import { anomaliMetni } from '../src/lib/anomali-metni';
 import { ApiError, errorMessage } from '../src/lib/api';
 import { sunucuCevirisi, sunucuMetni } from '../src/lib/sunucu-metni';
@@ -67,11 +67,11 @@ describe('sunucunun metinleri', () => {
       expect(sunucuCevirisi('en', n), n).not.toBeNull();
       expect(sunucuMetni('en', n), n).not.toMatch(TURKCE_HARF);
     }
-    const uyari = magazaUyarisi(nedenler.slice(0, 5).map((neden, i) => ({ ad: `Pillow ${i}`, neden })) as Parameters<typeof magazaUyarisi>[0], [])!;
+    const uyari = magazaUyarisi(nedenler.slice(0, 5).map((neden, i) => ({ id: String(i), ad: `Pillow ${i}`, neden })), [])!;
     const c = sunucuMetni('en', uyari);
     expect(c).not.toMatch(TURKCE_HARF);
     expect(c).toContain('Pillow 0: ');
-    const cakisma = (['barkod', 'stok kodu'] as const).flatMap((alan) => [null, 'gizli', 'kaldirildi'].map((yer) => ({ extId: '1', ad: 'Towel', alan, deger: '600123', sahip: 'Bath Towel', sahipId: 'p1', yer }))) as unknown as Parameters<typeof magazaUyarisi>[1];
+    const cakisma = (['barkod', 'stok kodu'] as const).flatMap((alan) => [null, 'gizli', 'kaldirildi'].map((yer) => ({ extId: '1', ad: 'Towel', alan, deger: '600123', sahip: 'Bath Towel', sahipId: 'p1', yer }))) as unknown as KodCakismasi[];
     for (const l of [cakisma.slice(0, 3), cakisma.slice(3)]) {
       const m = sunucuMetni('en', magazaUyarisi([], l)!);
       expect(m).not.toMatch(TURKCE_HARF);
