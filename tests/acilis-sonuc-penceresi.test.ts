@@ -65,7 +65,7 @@ describe('ilk personelin sonuç penceresi Tamam’a basılana dek durur', () => 
   it('uçtan uca akış koşucuya bağlı ve üç senaryonun altı adımını bekler', () => {
     const run = read('e2e/run.mjs');
     expect(run).toContain("import { runAcilis } from './acilis.mjs';");
-    expect(run).toMatch(/args\.only === 'acilis'\) \{\s*const results = await runAcilis\(browser\);/);
+    expect(run).toMatch(/kosar\('acilis'\)\) \{\s*const results = await runAcilis\(browser\);/);
     expect(run).toMatch(/Kasa açılışı: \$\{results\.length - failed\}\/\$\{results\.length\} geçti`\);\s*if \(failed \|\| results\.length < 6\) exitCode = 1;/);
     const akis = read('e2e/acilis.mjs');
     // Sahte panel sunucu testlerininkiyle aynı dosya; iki yolda da sonuç penceresinin durduğu denetlenir
