@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, CircleCheck, ImagePlus, RotateCcw, Send } from 'lucide-react';
 import { type DragEvent, useEffect, useId, useRef, useState } from 'react';
 import { FOTO_FISI, FOTO_METIN, FOTO_TURLERI, type FotoDurumu, fotoFisi, type FotoSonucu } from '@shared/gun-fotografi';
+import { kapiAcik } from '@shared/profil-ekranlari';
 import type { BootstrapDTO } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
@@ -15,10 +16,11 @@ export const GUN_FOTO_KEY = 'gun-fotografi';
 
 /**
  * Kart bu günde görünür mü: gün sonu Asil yönetim paneline gidiyor (bağlantı kurulu), gün eğitim günü değil; AsilPOS
- * Uzaktan'da ve tarayıcı demosunda yok (fotoğraf kasa sunucusundan gider)
+ * Uzaktan'da ve tarayıcı demosunda yok (fotoğraf kasa sunucusundan gider). Yazarkasası olmayan şubede (profilin
+ * `yazarkasa` kapısı kapalı: Türkiye dışı; M-K2) fotoğrafı istenecek fiş yoktur, kart hiç çizilmez
  */
-export function fotoKartiAcik(boot: Pick<BootstrapDTO, 'integrations'>, day: { trainingDay?: boolean | null }, ortam: { remote: boolean; demo: boolean } = { remote: REMOTE, demo: DEMO }): boolean {
-  return !!boot.integrations.lafmaliyetPush && !day.trainingDay && !ortam.remote && !ortam.demo;
+export function fotoKartiAcik(boot: Pick<BootstrapDTO, 'integrations' | 'profil'>, day: { trainingDay?: boolean | null }, ortam: { remote: boolean; demo: boolean } = { remote: REMOTE, demo: DEMO }): boolean {
+  return !!boot.integrations.lafmaliyetPush && !day.trainingDay && !ortam.remote && !ortam.demo && kapiAcik('yazarkasa', boot.profil);
 }
 
 /**

@@ -1,4 +1,4 @@
-import { checkConnValue, connField } from '@shared/baglanti';
+import { checkConnValue, connField, SUBE_ANAHTARI_ENV } from '@shared/baglanti';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../db/client';
 import { env } from '../env';
@@ -58,12 +58,14 @@ import { panelBagli, panelRaporu, panelSinamaTuru } from './platform-sinama';
  */
 
 /** Dağıtılan anahtarlar. ladmin Uzaktan'ınkileri bugün eski adla gönderir: yanıt `yeniAdlarla` çevrilir, ayarlar dosyasına
- * yeni adla yazılır (dosyadaki eski adlı satır yerinde yeni ada döner; server/lib/ayar-dosyasi.ts) */
-export const DAGITILAN_ANAHTARLAR = ['ASILPOS_CLOUD_URL', 'ASILPOS_CLOUD_SECRET', 'LAFFOGATO_URL', 'LAFFOGATO_SYNC_SECRET'] as const;
-/** Adres anahtarı → onunla birlikte giden gizli anahtar (çift ya hep birlikte yazılır ya hiç) */
-const CIFTLER: [string, string][] = [
-  ['ASILPOS_CLOUD_URL', 'ASILPOS_CLOUD_SECRET'],
-  ['LAFFOGATO_URL', 'LAFFOGATO_SYNC_SECRET'],
+ * yeni adla yazılır (dosyadaki eski adlı satır yerinde yeni ada döner; server/lib/ayar-dosyasi.ts). Uzaktan'ın şube
+ * anahtarı (`ASILPOS_CLOUD_SUBE_SECRET`) yalnız yurt dışındaki ya da mağaza şubesine, ortak anahtarın yerine gelir
+ * (docs/07-UZAKTAN-ERISIM.md §6); alan gelmiyorsa (kafeler) kasada elle girilmiş şube anahtarına dokunulmaz */
+export const DAGITILAN_ANAHTARLAR = ['ASILPOS_CLOUD_URL', 'ASILPOS_CLOUD_SECRET', SUBE_ANAHTARI_ENV, 'LAFFOGATO_URL', 'LAFFOGATO_SYNC_SECRET'] as const;
+/** Adres anahtarı → onunla birlikte giden gizli anahtarlar (adres ve en az biri gelmezse hiçbiri yazılmaz) */
+const CIFTLER: [string, readonly string[]][] = [
+  ['ASILPOS_CLOUD_URL', ['ASILPOS_CLOUD_SECRET', SUBE_ANAHTARI_ENV]],
+  ['LAFFOGATO_URL', ['LAFFOGATO_SYNC_SECRET']],
 ];
 
 const BEKLEYEN = 'baglanti.bekleyen';
@@ -78,7 +80,8 @@ export interface Bekleyen {
 
 /**
  * ladmin'in yanıtından kasaya yazılacaklar (saf): tanınan, geçerli ve kasada tanımlı bağlantının farklı değerleri. Çift
- * eksikse (adres var anahtar yok) o çift yazılmaz
+ * eksikse (adres var anahtar yok) o çift yazılmaz. Uzaktan'da ortak anahtar yerine yalnız şube anahtarı gelebilir: o
+ * zaman yalnız o yazılır, kasadaki öbür satırlara dokunulmaz
  */
 export function dagitimFarki(json: unknown, current: Record<string, string | undefined>): { surum: string; edits: Record<string, string> } | null {
   if (!json || typeof json !== 'object') return null;
@@ -94,13 +97,14 @@ export function dagitimFarki(json: unknown, current: Record<string, string | und
     if ('value' in c && c.value) valid[key] = c.value;
   }
   const edits: Record<string, string> = {};
-  for (const [urlKey, secretKey] of CIFTLER) {
+  for (const [urlKey, secretKeys] of CIFTLER) {
     // Kasadaki değer yeni ya da eski adla (kurulu kasanın ayarlar.env'i)
     const nowUrl = envDegeri(current, urlKey)?.trim();
     // Kasada bu bağlantı yoksa (adres boş) dokunulmaz; ladmin'de çift tam değilse de
-    if (!nowUrl || !valid[urlKey] || !valid[secretKey]) continue;
+    const gelen = secretKeys.filter((k) => valid[k]);
+    if (!nowUrl || !valid[urlKey] || !gelen.length) continue;
     if (nowUrl.replace(/\/+$/, '') !== valid[urlKey].replace(/\/+$/, '')) edits[urlKey] = valid[urlKey];
-    if (envDegeri(current, secretKey)?.trim() !== valid[secretKey]) edits[secretKey] = valid[secretKey];
+    for (const k of gelen) if (envDegeri(current, k)?.trim() !== valid[k]) edits[k] = valid[k]!;
   }
   return { surum: o.surum, edits };
 }

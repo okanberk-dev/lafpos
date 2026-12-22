@@ -10,13 +10,15 @@ import { Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { DUKKAN_KANIT_BASLIGI, dukkanKanitMetni, subeEtiketi } from '@shared/baglanti';
-import { kafeFetch, subeAnahtari } from '../lib/kafe-anahtari';
-import { MIN_SECRET_LENGTH, signedFetch } from '../lib/signature';
+import { kafeAnahtariVar, kafeFetch, ortakAnahtarVar, subeAnahtari, uzaktanKurulu } from '../lib/kafe-anahtari';
+import { signedFetch } from '../lib/signature';
 import { ESKI_VARSAYILAN_SUBE, kasaSubesi } from '../lib/sube';
 import { installedVersion, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
 import { MENU_KIP_SEVIYESI } from '@shared/panel-menu';
 import { panelMenuGerekenKipler } from './panel-menu';
-import { kasaProfilSeviyesi } from '../lib/profil';
+import { kasaProfili, kasaProfilSeviyesi } from '../lib/profil';
+import { cevir } from '@shared/dil';
+import { fisDili } from '@shared/profil';
 import { bekleyenDonusuBirak, dbGocSonu, nabizSonrasi } from './surum-donusu';
 import { readSabit } from '../lib/surum';
 import { underBekci } from './yedek';
@@ -79,17 +81,19 @@ export interface MerkezLast {
   sabitKaldirildi?: number | null;
 }
 
-/** Merkez açık: adres ve kafenin ortak anahtarı (kayıt onunla imzalı; anahtarsız kasada lisans uygulanmaz) */
-export const merkezEnabled = () => !!env.merkezUrl && env.cloudSecret.length >= MIN_SECRET_LENGTH;
+/** Merkez açık: adres ve kafe anahtarı, ortak ya da şubenin kendi anahtarı (kayıt onunla imzalı; anahtarsız kasada lisans uygulanmaz) */
+export const merkezEnabled = () => !!env.merkezUrl && kafeAnahtariVar();
 
 /**
  * Merkez kapalıyken (ASILPOS_MERKEZ_URL=0) AsilPOS Uzaktan özeti, raporları ve bulut yedeklerini bütün kasaların ortak
  * `default` dükkânına yazar (`remoteShop`). Tek kasada sorun yok; birden çok şubenin kasası varken şubeler birbirinin
  * raporunu ve yedeğini ezer. İlk kasa Marina'nınki: şubesi başka olan kasa ikinci şubedir, Merkez kapalıysa uyarı
- * (Yönetim › Bağlantı bilgileri). Uzaktan kurulu değilse buluta bir şey gitmez, uyarı yok
+ * (Yönetim › Bağlantı bilgileri). Uzaktan kurulu değilse buluta bir şey gitmez, uyarı yok. Yalnız şube anahtarı olan kasada
+ * ortak dükkâna da yazılamaz (dükkân şubeye bağlanamaz, bulut 403 verir): hiçbir şeyin gitmediği söylenir
  */
 export function merkezKapaliUyarisi(): string | null {
-  if (merkezEnabled() || !env.cloudUrl || env.cloudSecret.length < MIN_SECRET_LENGTH) return null;
+  if (merkezEnabled() || !uzaktanKurulu()) return null;
+  if (!ortakAnahtarVar()) return cevir(fisDili(kasaProfili()), 'baglanti.merkezKapaliSubeAnahtari');
   const sube = kasaSubesi();
   if (!sube || sube === ESKI_VARSAYILAN_SUBE) return null;
   return 'Merkez kapalı (ASILPOS_MERKEZ_URL=0): AsilPOS Uzaktan bu kasanın özetini, raporlarını ve bulut yedeklerini bütün kasaların ortak "default" dükkânına yazar. Birden çok şubenin kasası varken şubeler birbirinin raporunu ve yedeğini ezer; ayarlar dosyasından ASILPOS_MERKEZ_URL=0 satırını kaldırın';
@@ -127,7 +131,7 @@ export const remoteShop = () => (merkezEnabled() ? identity().id : REMOTE_SHOP);
 
 /**
  * Dükkânın şubeye bağlanma kanıtı (shared/baglanti.ts `DUKKAN_KANIT_BASLIGI`, api/_kafe.ts): kurulumun kendi anahtarıyla
- * "bu dükkân bu şubenin". Özet ve rapor itmesine eklenir; bulut onu yalnız şube anahtarıyla imzalı istekte, Merkez'deki
+ * "bu dükkân bu şubenin". Özet ve rapor itmesine ve yedek isteklerine eklenir; bulut onu yalnız şube anahtarıyla imzalı istekte, Merkez'deki
  * kurulum kaydının anahtarıyla doğrular. Şube anahtarı yoksa ya da Merkez kapalıysa (dükkân `default`) boş
  */
 export function dukkanKaniti(): Record<string, string> {

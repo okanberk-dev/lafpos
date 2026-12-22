@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { LafTile } from '@/components/LafMark';
 import { Button } from '@/components/ui/Button';
 import { Avatar, Notice } from '@/components/ui/misc';
@@ -8,6 +9,7 @@ import { Numpad, PinDots } from '@/components/ui/Numpad';
 import { errorMessage, get } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { type Ceviri, type Dil, subeDiliniKur, uzunTarih, useDilDegeri, useT } from '@/lib/dil';
+import { sitesizSayfa, varsayilanIsletmeAdi } from '@/lib/kimlik';
 import { PinKorumasi } from '@/lib/okuyucu/PinKorumasi';
 import { businessDate, fmtTime } from '@shared/time';
 import { DilSecimi } from '@/components/DilSecimi';
@@ -126,9 +128,10 @@ export function LoginPage() {
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 -left-24 -z-10 hidden size-[420px] rounded-full border border-[color-mix(in_oklab,var(--k-on-select)_8%,transparent)] lg:block" />
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-56 -left-40 -z-10 hidden size-[560px] rounded-full border border-[color-mix(in_oklab,var(--k-on-select)_5%,transparent)] lg:block" />
           <div className="flex items-center gap-3">
-            <LafTile className="shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" />
+            {/* Siteye bağlı kasada işletmenin L'Af karosu; sitesiz kasada (mağaza) AsilPOS karosu (M-K3) */}
+            {sitesizSayfa() ? <AsilPosKaro className="shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" /> : <LafTile className="shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" />}
             <span className="min-w-0">
-              <span className="block truncate font-headline text-lg font-bold tracking-[-0.025em]">{info.data?.businessName ?? "L'Affogato"}</span>
+              <span className="block truncate font-headline text-lg font-bold tracking-[-0.025em]">{info.data?.businessName ?? varsayilanIsletmeAdi()}</span>
               <span className="block text-xs text-[var(--band-muted)]">{t('giris.urun')}</span>
             </span>
           </div>

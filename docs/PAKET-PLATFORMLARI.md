@@ -390,8 +390,9 @@ verisi şube ve alan adıdır (bir şubenin kaydı öbürüne ya da başka alana
 komut) ve Uzaktan'dan girilen değeri Vercel'dekinin üstüne koyar; yanıtın biçimi aynı, **kasa programı değişmez** (eski
 kasalar da alır). Redis'e ulaşılamazsa yalnız Vercel'dekiler gider. Asil yönetim panelinde bu şube için değer varsa kasada
 o geçer (yukarıda); buradan gelen anahtar platformu kendiliğinden açmaz. Ortak anahtar değişirken eski değer
-`ASILPOS_CLOUD_SECRET_ONCEKI`'de durdukça kayıt çözülür; önceki değer silindikten sonra çözülemeyen kayıt kasaya gitmez ve
-kartta "Kayıt okunamıyor: yeniden girin" yazar (`tests/paket-anahtar-uzaktan.test.ts`).
+`ASILPOS_CLOUD_SECRET_ONCEKI`'de durdukça kayıt çözülür ve okunduğu anda (kasanın çekimi ya da kartın açılması) yeni
+anahtarla yeniden yazılır (0.88.0): önceki değer silinince platform kapanmaz. Hiçbir anahtarla çözülemeyen kayıt kasaya
+gitmez ve kartta "Kayıt okunamıyor: yeniden girin" yazar (`tests/paket-anahtar-uzaktan.test.ts`).
 
 ## Anahtarlar buluttan
 

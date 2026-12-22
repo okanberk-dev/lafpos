@@ -509,8 +509,11 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     AsilPOS karosu ve simgeleri; işletmenin markası görünmez. Kasa derlemesi bunları `dist/web/asilpos-kimligi/`'ne yazar
     (`vite.config.ts` `sitesizKimligi`), kasa sunucusu şubenin site bağına göre aynı adreslerden verir (`server/app.ts`);
     sayfanın `<html data-kimlik="asilpos">` işaretiyle React'teki eş de AsilPOS karosunu çizer. Siteye bağlı kasa (Tuzla,
-    Marina) L'Af olarak kalır, yanıtları bayt bayt aynı (`tests/sitesiz-kimlik.test.ts`, `e2e/sitesiz.mjs`). Rayın,
-    giriş ekranının, müşteri ve çağrı ekranının L'Af karosu işletme logosu işinde (KALANLAR §4)
+    Marina) L'Af olarak kalır, yanıtları bayt bayt aynı (`tests/sitesiz-kimlik.test.ts`, `e2e/sitesiz.mjs`). Kasanın
+    kendi ekranları da aynı kuralı izler (M-K3): rayda, telefonun üst şeridinde, yönetimde ve Yardım'da `MarkaKarosu`,
+    girişte sayfanın kimliği (`src/lib/kimlik.ts`): sitesiz kasada L'Af karosunun yerinde AsilPOS karosu. Müşteri ekranında
+    logo yerine işletmenin adı yazılır, L'Affogato'nun sloganı mağazada boştur. Çağrı ekranının karosu işletme logosu
+    işinde (KALANLAR §4; mağazada kapalı)
   - **Hız:** durağan HTML ve satır içi biçem, dış kaynak yok (yollar satır içi SVG); uygulamanın biçemi ilk çizimi
     bekletmez (`vite.config.ts` `acilisBicemi`), ekran biçem yerine oturmadan kalkmaz. Zemin ilk karede uygulamanın
     zemini (iki temada; tema kararı uygulamanınkiyle aynı, tarayıcı çubuğu da); içerik **140 ms sonra** belirir: kasada

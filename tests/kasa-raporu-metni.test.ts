@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { en, tr } from '@shared/dil';
+import { paraAyarla, VARSAYILAN_PARA } from '@shared/money';
 import { basliktakiIsletme, cikanNotu, type GunSonuPaketi, kasaRaporuGirdisi, kasaRaporuMetni, type KasaRaporuAlanlari, type KasaRaporuMeta, zayiIkramOzeti } from '@shared/kasa-raporu-metni';
 import { type Harness, startApp } from './harness';
 
@@ -239,5 +241,62 @@ describe('GET /cash/days/:id/whatsapp', () => {
     expect(t2).toContain("Not: Açılış önceki raporun devrinden 35 ₺ fazla; AsilPOS'taki açılış yazıldı. Neden (AsilPOS): bozuk para.");
     const t1 = (await h.ok<{ text: string }>('mudur', 'GET', `/cash/days/${first.id}/whatsapp`)).text.replace(/\u00a0/g, ' ');
     expect(t1).toMatch(/Ertesi güne devir: 1\.000 ₺\n⚠️ \d+ \S+ açılışı \(1\.035 ₺\) bu devirle tutmuyor/);
+  });
+});
+
+describe('İngilizce şubenin WhatsApp metni (M-K2, Kenya mağazası)', () => {
+  const goldenEn = JSON.parse(readFileSync(join(process.cwd(), 'tests/fixtures/whatsapp-metni-en.golden.json'), 'utf8')) as Record<string, string>;
+  const KES = { ...VARSAYILAN_PARA, paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 } as typeof VARSAYILAN_PARA;
+  const kes = <T>(fn: () => T): T => {
+    paraAyarla(KES);
+    try {
+      return fn();
+    } finally {
+      paraAyarla(VARSAYILAN_PARA);
+    }
+  };
+  const paket: GunSonuPaketi = {
+    date: '2026-12-21',
+    bankPos: null,
+    z: { zNo: 12, receipts: 34, zTotal: 84_500, cash: 31_900, card: 40_000, mealCard: 0, online: 0, other: 12_600, offRevenue: 600, discounts: 1_200, openingCash: 5_000, cashOut: 850, countedCash: 6_000, handedOver: 30_000, cashIn: 200, expectedOpening: 5_200, openingDiff: -200, openingReason: 'Change for the float', closeNote: 'Quiet evening' },
+    cashMoves: [
+      { kind: 'harcama', amount: 850, description: 'Cleaning supplies' },
+      { kind: 'teslim', amount: 30_000, description: '', recipient: 'Banka' },
+    ],
+    companyCardExpenses: [{ amount: 1_500, description: 'Printer paper' }],
+    ikram: [{ posName: 'Bath towel', qty: 1.5, kind: 'zayi', reason: 'Damaged' }, { posName: 'Candle', qty: 1, kind: 'ikram' }],
+    iadeler: { count: 1, total: 2_400, cash: 400, payments: [{ name: 'Cash', amount: 400 }, { name: 'M-Pesa', amount: 2_000 }], vat: [{ rate: 16, code: 'B', base: 2_069, vat: 331 }] },
+  };
+  const turler = [{ ad: 'Cash', tutar: 31_900 }, { ad: 'Card', tutar: 40_000 }, { ad: 'M-Pesa', tutar: 12_600 }, { ad: 'Voucher', tutar: 0 }];
+  const metin = (p: GunSonuPaketi, o: Partial<Parameters<typeof kasaRaporuGirdisi>[1]> = {}) =>
+    kes(() => {
+      const g = kasaRaporuGirdisi(p, { isletme: 'Madame Coco', by: 'Jane', branchName: 'Links Road', dil: 'en', odemeler: turler, ...o });
+      return kasaRaporuMetni(g.rapor, g.meta, 'en');
+    });
+  const TURKCE = /[çğıöşüÇĞİÖŞÜâ]|(?<![\p{L}\d])(?:kasa|gün|ciro|tutar|kime|banka|nakit|kart|teslim|harcama|ikram|zayi|toplam|devir|fazla|eksik|az|neden|diğer)(?![\p{L}\d:])/iu;
+
+  it('altın metin: İngilizce, tam şilin, M-Pesa ve Card kendi adıyla, Banka "Bank"; Türkçe sözcük yok', () => {
+    const dolu = metin(paket, { onceki: '2026-12-20', sonraki: { date: '2026-12-22', opening: 5_500 } });
+    expect(dolu).toBe(goldenEn.magaza);
+    expect(metin({ ...paket, z: { ...paket.z, countedCash: null, openingReason: null, expectedOpening: null, openingDiff: null, closeNote: null, offRevenue: 0, discounts: 0, cashIn: 0 }, cashMoves: [], companyCardExpenses: [], ikram: [], iadeler: null })).toBe(goldenEn.sayimsiz);
+    for (const t of Object.values(goldenEn)) expect(TURKCE.exec(t)?.[0] ?? null).toBeNull();
+    expect(dolu).toContain('• M-Pesa: KES\u00a012,600');
+    expect(dolu).not.toContain('Other');
+  });
+
+  it('türlerin dökümü Z alanlarıyla tutmuyorsa (eski Z) Z alanları yazılır; sitede ödenen pay "Online" satırıdır', () => {
+    expect(metin(paket, { odemeler: [{ ad: 'Cash', tutar: 1 }] })).toContain('• Cash: KES\u00a031,900\n• Card: KES\u00a040,000\n• Other: KES\u00a012,600');
+    expect(metin(paket, { odemeler: null })).toContain('• Other: KES\u00a012,600');
+    expect(metin({ ...paket, z: { ...paket.z, online: 900 } })).toContain('• M-Pesa: KES\u00a012,600\n• Online: KES\u00a0900');
+  });
+
+  it('bütün whatsapp anahtarlarının İngilizcesi var ve Türkçe değil; yer tutucular aynı', () => {
+    const anahtarlar = (Object.keys(tr) as (keyof typeof tr)[]).filter((k) => k.startsWith('whatsapp.'));
+    expect(anahtarlar.length).toBeGreaterThan(50);
+    const yer = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    for (const k of anahtarlar) {
+      expect([k, yer(en[k] ?? '')]).toEqual([k, yer(tr[k])]);
+      expect([k, TURKCE.exec((en[k] ?? '').replace(/\{\w+\}/g, ''))?.[0] ?? null]).toEqual([k, null]);
+    }
   });
 });

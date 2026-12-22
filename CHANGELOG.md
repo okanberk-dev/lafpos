@@ -4,6 +4,19 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.88.0 (22 Aralık 2026)
+
+- AsilPOS Uzaktan'da her şube kendi anahtarıyla çalışabilir: şube anahtarı yalnız o şubenin kasasını açar. Kasa ortak
+  anahtar olmadan, yalnız şube anahtarıyla da Uzaktan'ı, bulut yedeğini ve bildirimleri kullanır. Bulut yedeği gidemiyorsa
+  nedeni Yönetim'de yazar; anahtar kalmadıysa "Durdu" görünür. Kafelerde bugünkü çalışma değişmez.
+- AsilPOS Uzaktan › Merkez'de her kasanın hangi şubeye bağlı olduğu görünür; kasa şubesine bağlanamadıysa ya da yanlış
+  şubeye bağlıysa sahip oradan seçer. Ortak anahtar değişince telefondan girilen paket servisi anahtarları yeniden
+  yazılmadan çalışmayı sürdürür.
+- Mağazada gün sonu: yazarkasası olmayan şubede yazarkasa fişinin fotoğrafı istenmez; "WhatsApp için kopyala" metni
+  İngilizce şubede İngilizcedir ve ödemeleri kendi adıyla yazar (M-Pesa, Card); devredecek nakdin uyarıları da İngilizce.
+- Sitesi olmayan kasada müşteri ekranı, giriş ekranı ve sol menü L'Affogato logosu yerine işletmenin adını ya da AsilPOS
+  işaretini gösterir; müşteri ekranındaki kafe sloganı mağazada kalkar.
+
 ## 0.87.0 (22 Aralık 2026)
 
 - Yönetim › Ayarlar ve yedek'e iki fiş ayarı geldi: "Fişte KDV dökümü" kapatılınca müşteriye verilen satış ve iade fişinde

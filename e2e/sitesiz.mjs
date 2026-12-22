@@ -13,6 +13,9 @@
  *    sitesizKimligi, server/app.ts): L'Af yolu yok, manifest'te işletme adı yok, kimlik dosyaları kasa derlemesinin
  *    dist/web/asilpos-kimligi/ klasöründekiler. Siteye bağlı kasada sayfa ve kimlik dosyaları dist/web'inkiler, bayt bayt.
  *
+ * 4. Kasanın kendi ekranlarında da (giriş, ray, telefonun üst şeridi, yönetim, Yardım) ve müşteri ekranında L'Af logosu yok
+ *    (M-K3); siteye bağlı kasada hepsinde bugünkü gibi.
+ *
  * Görüntüler e2e/out/sitesiz-*.png.
  */
 import { createServer } from 'node:http';
@@ -92,6 +95,40 @@ async function sitesizKimlik(browser, base, token) {
   }
   const hatalar = problems.filter((p) => p.startsWith('sayfa hatası'));
   return [...bulunan, ...hatalar];
+}
+
+/**
+ * Marka taraması (M-K3): her ekranda görünen L'Af logosu (LafMark'ın çizim kutusu) sayılır. Siteye bağlı kasada her birinde
+ * vardır, sitesiz kasada hiçbirinde yoktur: yerinde AsilPOS karosu, müşteri ekranında işletmenin adı
+ */
+async function markaTaramasi(browser, base, token, siteli) {
+  const bulunan = [];
+  const LAF = 'svg[viewBox="0 0 1035.2 846"]';
+  for (const [ad, viewport, jeton, yol, hazir] of [
+    ['giriş', 'bilgisayar', null, '/', (p) => p.getByRole('button', { name: '1', exact: true }).first()],
+    ['ray', 'bilgisayar', token, '/masalar', (p) => p.locator('.lp-rail-brand')],
+    ['telefon şeridi', 'telefon', token, '/masalar', (p) => p.locator('main').first()],
+    ['yönetim', 'telefon', token, '/yonetim', (p) => p.locator('main').first()],
+    ['yardım', 'bilgisayar', token, '/yardim', (p) => p.locator('main').first()],
+    ['müşteri ekranı', 'tablet', null, '/musteri-ekrani?ekran=marka', (p) => p.locator('h1').first()],
+  ]) {
+    const { context, page, problems } = await openContext(browser, viewport, jeton);
+    try {
+      await page.goto(base + yol, { waitUntil: 'domcontentloaded' });
+      await hazir(page).waitFor({ timeout: 8000 });
+      await settle(page);
+      const n = await page.locator(LAF).filter({ visible: true }).count();
+      if (siteli && !n) bulunan.push(`${ad}: L'Af logosu yok`);
+      if (!siteli && n) bulunan.push(`${ad}: ${n} L'Af logosu`);
+      const isim = await page.locator('[data-isletme-adi]').count();
+      if (ad === 'müşteri ekranı' && isim !== (siteli ? 0 : 1)) bulunan.push(`${ad}: işletme adı ${isim} kez`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/${siteli ? 'siteli' : 'sitesiz'}-marka-${ad.replace(/\W+/g, '-')}.png`) });
+      bulunan.push(...problems.filter((p) => p.startsWith('sayfa hatası')).map((p) => `${ad}: ${p}`));
+    } finally {
+      await context.close();
+    }
+  }
+  return bulunan;
 }
 
 /** Sahte panel: kurulum kodunu sitesiz şube yanıtıyla karşılar; başka her uca 404 (kasa o uçlara bugünkü gibi davranır) */
@@ -230,6 +267,10 @@ export async function runSitesiz(browser) {
       const bulunan = await sitesizKimlik(browser, server.base, api.tokens.patron);
       if (bulunan.length) throw new Error(bulunan.join(' | '));
     });
+    await step("giriş, ray, telefon şeridi, yönetim, Yardım ve müşteri ekranı AsilPOS karosuyla ya da işletme adıyla; L'Af logosu yok (M-K3)", async () => {
+      const bulunan = await markaTaramasi(browser, server.base, api.tokens.patron, false);
+      if (bulunan.length) throw new Error(bulunan.join(' | '));
+    });
   } finally {
     await server.stop();
   }
@@ -245,6 +286,12 @@ export async function runSitesiz(browser) {
       for (const p of ['/', '/masalar']) if ((await (await fetch(siteli.base + p)).text()) !== kasa) bulunan.push(`${p} dist/web/index.html değil`);
       if (karo(kasa).yol !== 2 || karo(kasa).nokta) bulunan.push("kasanın karosu L'Af değil");
       for (const f of KIMLIK) if (!(await bayt(`${siteli.base}/${f}`)).equals(readFileSync(join(ROOT, 'dist/web', f)))) bulunan.push(`/${f} kasanın dosyası değil`);
+      if (bulunan.length) throw new Error(bulunan.join(' | '));
+    });
+    await step("siteli kasa: giriş, ray, telefon şeridi, yönetim, Yardım ve müşteri ekranında L'Af logosu bugünkü gibi (M-K3)", async () => {
+      const api = apiClient(siteli.base);
+      await api.loginAll();
+      const bulunan = await markaTaramasi(browser, siteli.base, api.tokens.patron, true);
       if (bulunan.length) throw new Error(bulunan.join(' | '));
     });
     await step('siteli kasa: Online sekmesi, Masa planı\'nda QR üretimi ve laffogato.net/masa adresi, Entegrasyon\'un site kartları, Genel bakış\'ın site satırları görünür', async () => {

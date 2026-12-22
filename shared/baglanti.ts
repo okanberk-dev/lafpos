@@ -14,11 +14,14 @@ export type ConnFieldKind = 'url' | 'text' | 'secret';
 // ─── Şube anahtarı (docs/07-UZAKTAN-ERISIM.md §6) ───────────────────────────
 
 /**
- * Kasanın şube anahtarı: ayarlar dosyasında ayrı satır, ladmin'in dağıttığı ortak `ASILPOS_CLOUD_SECRET`'e dokunmaz
- * (server/sync/baglanti-dagitim.ts yalnız ortak anahtarı yazar). Tanımlıysa kasa AsilPOS Uzaktan'a giden her isteği bu
+ * Kasanın şube anahtarı: ayarlar dosyasında ayrı satır, ladmin'in dağıttığı ortak `ASILPOS_CLOUD_SECRET`'e dokunmaz.
+ * Kafede elle girilir; yurt dışındaki ya da mağaza şubesine panel ortak anahtar yerine bunu gönderebilir
+ * (server/sync/baglanti-dagitim.ts, kurulum-kodu.ts). Tek başına da yeter. Tanımlıysa kasa AsilPOS Uzaktan'a giden her isteği bu
  * anahtarla imzalar ve şubesini `SUBE_BASLIGI` ile söyler (server/lib/kafe-anahtari.ts)
  */
 export const SUBE_ANAHTARI_ENV = 'ASILPOS_CLOUD_SUBE_SECRET';
+/** Uzaktan'ın ortak anahtarının ayarlar dosyasındaki adı */
+export const ORTAK_ANAHTAR_ENV = 'ASILPOS_CLOUD_SECRET';
 /**
  * Kasanın imzalı isteğindeki şube başlığı (şube etiketi, `subeEtiketi`): bulut imzayı o şubenin kendi anahtarıyla
  * doğrular. Başlık imzaya girmez; yanlış şubeyi söyleyen istek o şubenin anahtarını bilmeden imzayı tutturamaz
@@ -54,6 +57,22 @@ export const SUBE_ONCEKI_RE = /^ASILPOS_CLOUD_SECRET_([A-Z0-9]{1,32})_ONCEKI$/;
  * başkasının dükkânını kendine bağlayamaz
  */
 export const DUKKAN_KANIT_BASLIGI = 'x-laf-dukkan-kanit';
+/**
+ * Bulutun 403 kodu: istek şube anahtarıyla imzalı ama istenen dükkân ya da restoran o şubeye bağlı değil (api/_kafe.ts
+ * `subeErisimi`). Ortak anahtarı da olan kasa aynı isteği ortak anahtarla yineler (server/lib/kafe-anahtari.ts `kafeFetch`)
+ */
+export const BAGSIZ_KODU = 'branch_not_bound';
+/**
+ * Bulutun 403 kodu: kasa dükkânın kendisi olduğunu kanıtladı ama bağ kanıtla kurulamaz (api/uzaktan.ts `kanitlaBagla`):
+ * dükkân kendi anahtarı olan başka bir şubeye bağlı ya da Merkez kaydı başka bir şube kodu taşıyor. Yalnız sahip AsilPOS
+ * Uzaktan › Merkez'den seçer; kasa bunu Bağlantı bilgileri'nde ve gönderimin hatasında söyler
+ */
+export const BAG_RED_KODU = 'branch_bind_refused';
+/**
+ * Merkez'deki şube kodu bu şubenin mi: kurulumun yazdığı kod etiketin ilk 12 karakteridir (server/sync/merkez.ts
+ * `kayitSube`; Merkez'in kod sınırı), sahibin yazdığı kodda tire ve küçük harf önemsiz. Kısaltma ("TZL") şubenin sayılmaz
+ */
+export const subeKoduMu = (kod: unknown, sube: string): boolean => subeEtiketi(kod)?.slice(0, 12) === sube.slice(0, 12);
 export const dukkanKanitMetni = (dukkan: string, sube: string) => `asilpos-dukkan-sube\n${dukkan}\n${sube}`;
 
 /**

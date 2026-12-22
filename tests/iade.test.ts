@@ -672,20 +672,23 @@ describe('mağaza kasasında günler arası iade', () => {
     expect(govde.iadeler.docs[0]).toMatchObject({ no: 'R-000001', originalDate: addDays(bugun, -3), reason: 'beden', late: false, total: 4770 });
     expect(JSON.stringify(govde.iadeler)).not.toMatch(/Wanjiru|254700000001|Kasa|Müdür/);
     const metin = (await h.ok<{ text: string }>('patron', 'GET', `/cash/days/${ids.gun2}/whatsapp`)).text;
-    expect(metin).toContain('Önceki gün nakit iadesi');
+    // Kenya mağazasının metni İngilizce (M-K2): ödeme satırları türün adıyla, "Diğer" yok
+    expect(metin).toContain('Cash refund for a sale on an earlier day');
+    expect(metin).toMatch(/^\*.+ · End-of-day cash report KR-\d{8}/);
+    expect(metin).not.toMatch(/Diğer|Açılış|Sayılan|Gün içinde|gün sonu/);
     // Kasa raporu metninde ayrı blok: belge sayısı ve toplam, yol başına (M-Pesa ve kart dahil), KDV dökümü, net ciro
     const { money } = await import('@shared/kasa-raporu-metni');
-    const blokMetni = metin.split('\n\n').find((b) => b.startsWith('*Önceki gün iadeleri*'))!;
+    const blokMetni = metin.split('\n\n').find((b) => b.startsWith('*Returns of earlier days’ sales*'))!;
     expect(blokMetni).toBeDefined();
-    expect(blokMetni).toContain(`5 iade belgesi: ${money(toplam / 100)} (ciroya girmez)`);
+    expect(blokMetni).toContain(`Return slips: 5 · ${money(toplam / 100)} (not in sales)`);
     for (const p of blok.payments) expect(blokMetni).toContain(`• ${p.name}: ${money(p.amount / 100)}`);
-    expect(blokMetni).toContain('• KDV C %0: matrah');
-    expect(blokMetni).toContain('• KDV B %16: matrah');
+    expect(blokMetni).toContain('• VAT C 0%: net');
+    expect(blokMetni).toContain('• VAT B 16%: net');
     const zToplam = (buildDayPayload(ids.gun2) as { z: { zTotal: number } }).z.zTotal;
-    expect(blokMetni).toContain(`Net ciro (satış − iade): ${money(Math.round((zToplam - toplam / 100) * 100) / 100)}`);
+    expect(blokMetni).toContain(`Net sales (sales − returns): ${money(Math.round((zToplam - toplam / 100) * 100) / 100)}`);
     // Blok Z'den sonra, Kasa'dan önce
-    expect(metin.indexOf('*Önceki gün iadeleri*')).toBeGreaterThan(metin.indexOf('*AsilPOS gün sonu (Z)*'));
-    expect(metin.indexOf('*Önceki gün iadeleri*')).toBeLessThan(metin.indexOf('*Kasa (nakit)*'));
+    expect(metin.indexOf('*Returns of earlier')).toBeGreaterThan(metin.indexOf('*End of day (Z)*'));
+    expect(metin.indexOf('*Returns of earlier')).toBeLessThan(metin.indexOf('*Cash drawer*'));
     // İadesiz paket (Türkiye): blok yok
     const { kasaRaporuGirdisi, kasaRaporuMetni } = await import('@shared/kasa-raporu-metni');
     const paket = buildDayPayload(ids.gun2) as Parameters<typeof kasaRaporuGirdisi>[0];

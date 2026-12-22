@@ -9,9 +9,10 @@ import { Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { ESKI_KASA_DENETIMI, ESKI_VARSAYILAN_SUBE, kasaSubesi } from '../lib/sube';
-import { kafeFetch, yedekAnahtari, yedekAnahtarIzi, yedekCozmeAnahtarlari } from '../lib/kafe-anahtari';
+import { kafeFetch, ortakAnahtarVar, subeAnahtari, uzaktanHatasi, yedekAnahtari, yedekAnahtarIzi, yedekCozmeAnahtarlari } from '../lib/kafe-anahtari';
 import { cloudEnabled } from './cloud';
-import { remoteShop } from './merkez';
+import { dukkanKaniti, remoteShop } from './merkez';
+import { REMOTE_SHOP } from '@shared/remote-reports';
 import { posEnv } from '@shared/pos-env';
 import { YEDEK_SIFRE_BILGISI } from '@shared/eski-adlar';
 
@@ -106,9 +107,10 @@ export function openBackupAny(buf: Buffer, secrets: string[]): Buffer {
 }
 
 async function cloud<T>(path: string, body: unknown): Promise<T> {
-  const res = await kafeFetch(env.cloudSecret, 'POST', new URL(`/api/uzaktan/yedek/${path}`, env.cloudUrl), body, 20_000, { 'x-laf-dukkan': remoteShop() });
+  // Dükkânın kanıtı burada da gider: şube anahtarına geçen kasanın yedeği ilk özet itmesini beklemeden kabul edilir
+  const res = await kafeFetch(env.cloudSecret, 'POST', new URL(`/api/uzaktan/yedek/${path}`, env.cloudUrl), body, 20_000, { 'x-laf-dukkan': remoteShop(), ...dukkanKaniti() });
   const json = (res.json ?? {}) as T & { error?: string };
-  if (res.status !== 200) throw new Error(json.error ?? `Bulut yanıt vermedi (${res.status})`);
+  if (res.status !== 200) throw new Error(uzaktanHatasi(res.status, res.json) ?? json.error ?? `Bulut yanıt vermedi (${res.status})`);
   return json;
 }
 
@@ -173,7 +175,31 @@ export interface CloudBackup {
   at: number;
 }
 
-export const listCloudBackups = (dukkan?: string) => cloud<{ shop: string; dukkanlar: string[]; yedekler: CloudBackup[] }>('liste', dukkan ? { dukkan } : {});
+interface CloudList {
+  shop: string;
+  dukkanlar: string[];
+  yedekler: CloudBackup[];
+}
+
+/**
+ * Bulut yedekleri. Şube anahtarıyla liste yalnız bu şubeye bağlı dükkânları taşır; şube anahtarından önceki bilgisayarın
+ * (bağsız) klasörleri görünmezdi. Ortak anahtarı da olan kasa onları ayrıca sorar (`default` hiçbir şubeye bağlanmaz:
+ * bulut ortak anahtarı ister, `kafeFetch` onunla yineler) ve kurulum listesine ekler: kafe şube anahtarına geçince eski
+ * yedeklerini kaybetmez. Yalnız şube anahtarı olan kasada ek istek yok
+ */
+export async function listCloudBackups(dukkan?: string): Promise<CloudList> {
+  const own = await cloud<CloudList>('liste', dukkan ? { dukkan } : {});
+  if (!subeAnahtari() || !ortakAnahtarVar()) return own;
+  const eski = await cloud<CloudList>('liste', { dukkan: REMOTE_SHOP }).catch(() => null);
+  return eski ? { ...own, dukkanlar: [...new Set([...own.dukkanlar, ...eski.dukkanlar])] } : own;
+}
+
+/**
+ * Bulut yedeği durdu mu: Uzaktan'ın adresi ya da bir anahtarı var (ya da daha önce yedek gitmiş) ama kasa bugün gönderemiyor
+ * (kullanılabilir anahtar kalmadı: anahtar silindi, şube anahtarı kısa ya da şube belli değil). Ekran bunu söyler; Uzaktan
+ * hiç kurulmamışsa false (kart eskisi gibi görünmez)
+ */
+export const bulutYedegiDurdu = () => !cloudEnabled() && (!!env.cloudUrl || !!env.cloudSecret || !!env.cloudSubeSecret || cloudBackupState().lastAt != null);
 
 /** Kurulum Windows bekçisiyle mi çalışıyor (geri yükleme ancak onunla: veritabanı sunucu dururken değişir) */
 export const underBekci = () => posEnv(process.env, 'STDIN_CONTROL') === '1';

@@ -121,7 +121,8 @@ export function onAyarMetinleri(p: SubeProfili): OnAyarMetinleri | null {
     odenmezReasons: ['Staff use', "Owner's account", 'Customer complaint', 'Test sale'],
     zayiReasons: ['Broken', 'Damaged packaging', 'Faulty item', 'Returned by customer'],
     sizeLabels: { M: 'Medium', L: 'Large' },
-    customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, welcomeTitle: 'Welcome', thanksTitle: 'Thank you for shopping with us', qrLabel: 'Scan with your phone' },
+    // Alt yazı L'Affogato'nun tescilli sloganıdır: mağazada boş (M-K3)
+    customerDisplay: { ...PUBLIC_DEFAULTS.customerDisplay, welcomeTitle: 'Welcome', welcomeSubtitle: '', thanksTitle: 'Thank you for shopping with us', qrLabel: 'Scan with your phone' },
   };
 }
 

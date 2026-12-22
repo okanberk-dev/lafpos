@@ -64,7 +64,7 @@ Uygulama sırası (8 Aralık): KP-1 (sözleşme) → KP-41 (kasa), KP-4 (kasa), 
 
 ## Durum (21 Aralık 2026)
 
-**Son durum.** Kasada planın kasa işleri ana dalda (main ve güncelleme kanalı 0.80.0, 20 Aralık 2026); hepsi squash
+**Son durum.** Kasada planın kasa işleri ana dalda (main ve güncelleme kanalı 0.84.0, 21 Aralık 2026); hepsi squash
 ile girdi, zincirlerin ara PR'ları notla kapandı: okanberk-dev/lafpos#309 … #319 (plan ve sözleşme, şube profili, dil,
 para, vergi, perakende ön ayarı, mağaza ürün alanları; 0.43.0 … 0.48.0), #354 (mağaza kasası, 0.58.0), #359 … #362
 (0.58.1 … 0.61.0), #368 (#363 … #369; 0.62.0 … 0.66.1), #370 (dalga 1, #370 … #374; 0.67.0 … 0.68.0; 16 Aralık), #379
@@ -598,13 +598,14 @@ Açılış koşulları (görev değil, denetim listesi):
    düşürmez. 2. dilimle (kasa 0.67.0) tek şube ekranları (patron paneli, raporlar, ürün listesi, şubeler yan yana)
    şilinle yazar, yerel ürünün fiyatı şilin kuralıyla okunur ve mağazada masa, bar ve kafe raporları görünmez. 4. dilimle
    menü fiyat penceresi ve ürün formları şilinle yazar ve okur, Kasa sekmesinde ve ödeme dağılımında kafe kartları yok.
-   Koşul 5. dilim (Uzaktan'ın ürün komutunda %16 ve vergi kodu) birleşene kadar sürer.
+   5. dilim (Uzaktan'ın ürün komutunda %16 ve vergi kodu; KS23) 0.75.0'da ana dala girdi: para ve vergi payı karşılandı.
+   Anahtar payı `docs/07-UZAKTAN-ERISIM.md` §6 "Her şubeyi kendi anahtarına geçirmek"teki sıra bitince karşılanır: her şube
+   kendi anahtarını kullanır (kasada "Şube anahtarı kullanılıyor").
 3. Kenya kasası canlı başlatmadan önce elle gönderime alınır (K9); güncelleme, eTIMS sözleşme testleri o derlemede
    geçtikten sonra gönderilir.
 4. §7'deki müşavir teyitleri alındı.
 5. Kenya personeline ve müdürüne panel hesabı KP-53'ün taraması yeşil olduktan sonra açılır.
-6. Açılış sayımı panelde (KP-48, dosyadan ya da okutarak) kasa gerçek kullanıma geçtikten sonra yapılır ve uygulanır;
-   stok defteri bundan doğar.
+   Taramayı Madame Coco bitirme planının M-P2 dilimi yazar.
 
 Açılışı beklemeyenler: KP-24, KP-25, KP-30, KP-33 ve KP-50 açılıştan hemen sonra; KP-31, KP-34 ve Dalga 5 (KP-52, KP-54
 dahil) koşula bağlı.

@@ -331,9 +331,9 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   `remote_admin` (oturum düşmez), kafe bağlanmadan örnek satır salt okunur.
   - **Kayıt:** kasa ilk açılışta gizli anahtar üretir, kurulum kimliği anahtarın özetidir (sha256'nın ilk 24'ü;
     `sync_state` `merkez.kimlik`, deneme bitirme silmez): kimliği gören başkası onu kendi anahtarıyla kaydedemez.
-    Merkez adresi `ASILPOS_MERKEZ_URL`, yoksa `ASILPOS_CLOUD_URL`; `ASILPOS_MERKEZ_URL=0` kapatır, `ASILPOS_CLOUD_SECRET`
-    yoksa da kapalıdır. İnternete ilk çıktığında `POST /api/merkez/kayit`, kafenin ortak anahtarıyla
-    (`ASILPOS_CLOUD_SECRET`) imzalı: dışarıdan kimse kurulum açamaz; aynı kimliğe başka anahtar 409 (kasa o zaman yeni
+    Merkez adresi `ASILPOS_MERKEZ_URL`, yoksa `ASILPOS_CLOUD_URL`; `ASILPOS_MERKEZ_URL=0` kapatır, ne ortak
+    anahtar ne şube anahtarı varsa da kapalıdır. İnternete ilk çıktığında `POST /api/merkez/kayit`, kafe anahtarıyla
+    (şube anahtarı ya da `ASILPOS_CLOUD_SECRET`; §6) imzalı: dışarıdan kimse kurulum açamaz; aynı kimliğe başka anahtar 409 (kasa o zaman yeni
     kimlik üretir), IP başına saatte 10 kayıt, onay bekleyen en çok 50 (429). Merkez'de "Onay bekliyor". Sonra 5
     dakikada bir `POST /api/merkez/nabiz`, kurulumun kendi anahtarıyla imzalı (`x-laf-kurulum` + imza başlıkları):
     sürüm, güncelleme durumu, gün açık mı. Nabız yalnız kendi alanlarını ayrı anahtara yazar
@@ -621,6 +621,10 @@ adım başlığıyla, `docs/03-ENTEGRASYON.md` §8). Anahtarlar ekrana basılmaz
 | AsilPOS Uzaktan "Kafeden henüz veri gelmedi" | Kafede `ASILPOS_CLOUD_URL` ve `ASILPOS_CLOUD_SECRET`, Vercel'de aynı anahtar; Yönetim › Ağ'daki son hata |
 | AsilPOS Uzaktan "Upstash Redis bağlı değil" | Vercel › `lafpos` projesi › Storage'dan Upstash Redis ekleyip yeniden yayınlayın |
 | Bağlantı bilgileri "Şube anahtarı bulutta yok ya da farklı" | Vercel'deki `ASILPOS_CLOUD_SECRET_<ŞUBE>` adı ve değeri kasadaki Şube anahtarıyla aynı mı, yeniden yayımlandı mı (§6) |
+| Bulut yedeği kartında "Durdu" ya da Genel bakış'ta "AsilPOS Uzaktan · Durdu" | Kasada kullanılabilir Uzaktan anahtarı yok: Bağlantı bilgileri › AsilPOS Uzaktan'da adres ve (kafede) Anahtar ya da (mağaza ve yurt dışı şubesinde) Şube anahtarı (§6) |
+| "Bu kayıt AsilPOS Uzaktan'da şubenize bağlı değil" | Yeni kurulan kasada birkaç dakikada geçer (önce Merkez kaydı); sürüyorsa `ASILPOS_MERKEZ_URL=0` satırı var mı (§6) |
+| "Kasa AsilPOS Uzaktan'da şubenize bağlanamadı" | Uzaktan › Merkez'de bu kasayı açın, **Uzaktan bağı**'ndan şubesini seçip Bağla (§6 "Uzaktan bağı") |
+| "AsilPOS Uzaktan bu kasanın anahtarını tanımadı" | Mağaza ya da yurt dışı şubesinin kasasında Şube anahtarı boş: Bağlantı bilgileri'nde yazın (§6) |
 | Platform kartında "Bu şubenin kendi anahtarı var" | Vercel'de şube anahtarı var ama kasada Şube anahtarı boş: aynı değeri kasaya yazın (§6) |
 | Anahtar değiştikten sonra Uzaktan dondu, kasanın istekleri 401 `bad_signature` | Vercel'deki değer kasadakinden önce değişti ve önceki değer `_ONCEKI` adıyla girilmedi: eski değeri `LAFPOS_CLOUD_SECRET_ONCEKI` (ya da `ASILPOS_CLOUD_SECRET_ONCEKI`) olarak ekleyip yeniden yayımlayın (§7) |
 
@@ -632,6 +636,10 @@ Ortak anahtar (`ASILPOS_CLOUD_SECRET`) bütün şubelerin kasalarında aynıdır
 şubenin platform anahtarlarını (Trendyol, Yemeksepeti), paket gelen kutusunu ve uzaktan görünümünü de isteyebilmesi
 demektir (`?sube=` ve `?restoran=` yalnız yanlışlık önlemiydi). Şube anahtarı bunu yetki sınırı yapar. İsteğe bağlıdır:
 anahtarı olmayan şube her şeyi eskisi gibi ortak anahtarla yapar; hiçbir şubeye anahtar verilmezse hiçbir şey değişmez.
+
+**Mağaza ve yurt dışı şubesi.** Bu şubelerin kasası Uzaktan'ı **yalnız şube anahtarıyla** kullanır (0.88.0'dan beri):
+kayıt, özet, raporlar, bulut yedeği, bildirim ve Uzaktan yönetim ortak anahtar olmadan çalışır. Şube anahtarı bulutta
+yalnız kendi şubesine bağlı dükkânı açar; bağsız dükkânı (eski bilgisayar, `default`) ve başka şubeninkini açmaz.
 
 **Sahibin yapacağı (bir şube için, birkaç dakika; sıra önemli):**
 
@@ -653,7 +661,43 @@ anahtarı olmayan şube her şeyi eskisi gibi ortak anahtarla yapar; hiçbir şu
    siparişleri ve platform anahtarları gelmez: değerleri hemen eşitleyin (ya da Vercel'deki satırı silip yeniden
    yayımlayın).
 
-Geri almak: önce Vercel'deki satırı silip yeniden yayımlayın, sonra kasadaki Şube anahtarı alanını boşaltın. Anahtar
+**Her şubeyi kendi anahtarına geçirmek, ardından ortak anahtarı değiştirmek.** Her şube kendi anahtarını kullanır, ortak
+anahtar geçiş bitince değişir. Sıra önemli; hiçbir adımda satış durmaz, yedek kaybolmaz. 3. ve 4. adımı **bütün kafeler
+kapalıyken** (gün kapandıktan sonra) yapın:
+
+1. **Sürüm:** bütün kasalar 0.88.0 ya da yenisinde (Merkez'de görünür). Uzaktan (Vercel) aynı sürümle kendiliğinden
+   yayımlanır. Panel de mağaza ve yurt dışı şubesine şube anahtarını dağıtan sürümde olmalı.
+2. **Her şubeye ayrı anahtar** üretin (`openssl rand -hex 32`). Şubenin adını kasada Yönetim › Bağlantı bilgileri ›
+   AsilPOS Uzaktan kartından okuyun (3. adımdan sonra "Vercel'de ASILPOS_CLOUD_SECRET_…" yazar). Değerleri kendi
+   kasanızda saklayın: Vercel'den geri okunamaz, bilgisayar değişince yeni kasaya da yazılır (yoksa eski yedekler açılmaz).
+3. **Önce kasalar:** her kasada kendi anahtarını Yönetim › Bağlantı bilgileri › AsilPOS Uzaktan › Şube anahtarı'na
+   yazıp Kaydet (sunucu birkaç saniye yeniden başlar: gün kapalıyken yapın).
+4. **Sonra Vercel (`lafpos` projesi), önce kafeler:** kafelerin satırları (`ASILPOS_CLOUD_SECRET_<ŞUBE>`), Redeploy. Kasa yeni
+   anahtara en geç 10 dakikada geçer; bu arada paket platformlarının siparişi kasaya düşmeyebilir, bu yüzden kafe açıkken
+   yapılmaz (beklememek için kasada AsilPOS'u yeniden başlatın). En geç 10 dakika sonra AsilPOS Uzaktan › Merkez'de her kafenin satırında "Uzaktan bağı" kendi şubesi olmalı; yoksa ya da
+   kasada "şubenize bağlanamadı" yazıyorsa Merkez'de kasayı açıp Uzaktan bağı'ndan şubesini seçin. **Kafeler bağlandıktan
+   sonra** mağaza ve yurt dışı şubesinin satırını girip yeniden yayımlayın (aynı ad ve değer panelin, lafmaliyet, projesine
+   de).
+5. **Denetim, her kasada** (en geç 10 dakika sonra): Merkez'de Uzaktan bağı kendi şubesi, kasadaki kart "Şube anahtarı
+   kullanılıyor"; sonra Yönetim › Ayarlar ve yedek › Bulut yedeği › "Şimdi yedekle" "Açık" kalmalı. Biri "Bulutta yok ya
+   da farklı" ya da "bağlanamadı" diyorsa 6. adıma geçmeyin.
+6. **Ortak anahtarı değiştirin** (§7'nin sırası: önce Uzaktan'da yeni değer ve `_ONCEKI`, sonra panel). Kafeler yeni
+   değeri gün kapanınca alır; mağaza ve yurt dışı şubesi şube anahtarıyla sürer.
+7. **`_ONCEKI`'yi silin:** kafeler yeni değeri aldıktan ve iki adımlı girişi açık üyeler bir kez girdikten sonra, geçiş
+   biter bitmez (telefondan girilen paket servis anahtarları için §7'nin 4. adımı). Silmeden önce bütün şubelerin kartı
+   hâlâ "Şube anahtarı kullanılıyor" demeli.
+8. Geçişten önce alınmış yedekler önceki anahtarla şifrelidir: kasadaki öbür anahtar satırlarını silmeyin.
+
+Sıra bozulursa kasa susmaz: anahtar tanınmıyorsa ya da dükkân bağlanamıyorsa Genel bakış'ta "AsilPOS Uzaktan · Gidemedi",
+Bulut yedeği kartında "Gidemedi" ve nedeni yazar; kullanılabilir anahtar hiç kalmadıysa ikisinde de "Durdu". Paket
+platformu: Getir'i açık bir kafeye anahtar vermeden önce Vercel'de `GETIR_<ŞUBE>_RESTAURANT_ID` tanımlı olsun (tanımsız
+restoranın siparişleri ortak kutudadır; onu yalnız ortak anahtarı da olan kasa çeker).
+
+Geri almak (**yalnız kafede**): önce Vercel'deki satırı silip yeniden yayımlayın, sonra kasadaki Şube anahtarı alanını
+boşaltın; kafe ortak anahtara döner. Mağaza ve yurt dışı şubesinde satır silinmez: kasa yalnız şube anahtarıyla çalışır,
+satır silinirse uzaktan görünüm ve bulut yedeği durur; alan boşaltılsa da panel onu gün kapanınca yeniden yazar. Orada bir
+sorun varsa değeri üç yerde (Uzaktan, panel, kasa) eşitleyin. Yalnız şube anahtarı olan kasa 0.88.0'dan eski sürüme dönmez
+("Önceki sürüme dön" nedenini yazar): eski sürüm şube anahtarını tek başına bilmez. Anahtar
 kaybolursa yenisini üretip 3. ve 4. adımı yineleyin (Vercel'deki değer "Sensitive" olduğu için geri okunamaz).
 
 **Ne değişir (anahtarı olan şube için):**
@@ -661,13 +705,24 @@ kaybolursa yenisini üretip 3. ve 4. adımı yineleyin (Vercel'deki değer "Sens
   kimliği `YEMEKSEPETI_<ŞUBE>_REMOTE_ID` / `GETIR_<ŞUBE>_RESTAURANT_ID` adındaki şubeden) yalnız bu anahtarla imzalı
   isteğe açılır; ortak anahtarla gelen istek 403 `branch_key_required` alır (neden kasada Bağlantı bilgileri'nde görünür).
   Sorgusuz eski kasa ortak listelerle yalnız açık restoranlarınkini görür.
-- Kasanın dükkânı (Merkez kurulum kimliği) şubeye bağlanır: kasa bu anahtarla imzalı özet ve rapor itmesine dükkânın
+- Şube anahtarı yalnız kendi şubesine bağlı kaydı açar: başka şubeninki 403 `other_branch`, hiçbir şubeye bağlı olmayan
+  (bağsız dükkân, `default`, kimliği ortamda şube adıyla tanımlanmamış restoranın ortak gelen kutusu) 403
+  `branch_not_bound`. Bağsız kayıt ortak anahtara eskisi gibi açıktır; iki anahtarı da olan kasa 403 `branch_not_bound`
+  yanıtında aynı isteği ortak anahtarla yineler (eski bilgisayarın yedekleri kafenin listesinde kalır). Yalnız şube
+  anahtarı olan kasa yinelemez.
+- Kasanın dükkânı (Merkez kurulum kimliği) şubeye bağlanır: kasa bu anahtarla imzalı özet, rapor ve yedek isteklerine dükkânın
   kendisi olduğunun kanıtını ekler (`x-laf-dukkan-kanit`: kurulumun kendi anahtarıyla HMAC; bulut Merkez'deki kurulum
   kaydının anahtarıyla doğrular). Sonra o dükkânın özetini, raporlarını ve bulut yedeklerini başka kasa yazamaz,
-  listeleyemez, indiremez. Dükkân kimliği görünümün dükkân listesinden okunabilir ama kurulumun anahtarı yalnız o
-  kasada: kendi anahtarı olan başka şubenin kasası başkasının dükkânını kendine bağlayamaz (kanıtsız istek bağ kuramaz,
-  bağı değiştiremez). Aynı kurulum başka şubenin anahtarıyla kanıt getirirse (bilgisayar şube değiştirdi) bağ taşınır.
-  Bağ sürüm hash'inde (`lafpos:surum`) ayrı alanda (`sube:<dükkân>`), süresiz: özetin süresi dolup görünüm sürümü
+  listeleyemez, indiremez. Kanıtsız istek bağ kuramaz, bağı değiştiremez.
+- **Uzaktan bağı.** Kurulmuş bağı kasa kendisi değiştirmez: dükkân kendi anahtarı olan başka bir şubeye bağlıysa ya da
+  Merkez'deki şube kodu başka bir şubeninkiyse bulut 403 `branch_bind_refused` der ve bağı yalnız sahip seçer. Şube kodu
+  şubenin etiketi (ya da ilk 12 karakteri) olmalı; "TZL" gibi bir kısaltma başka kod sayılır. Sahibin yeri: AsilPOS
+  Uzaktan › Merkez › dükkân › **Uzaktan bağı** (`POST /api/merkez/bag`, yalnız sahibin oturumu; yalnız kendi anahtarı olan
+  şubeler; "Bağı kaldır" bağsız bırakır, kasa yeniden kendi bağlanır). Bilgisayarı başka şubeye taşımak da buradan yapılır.
+  Bağlanamayan kasa susmaz: Bağlantı bilgileri'ndeki kartta ve gönderimin hatasında "şubenize bağlanamadı" ve ne
+  yapılacağı yazar; ortak anahtarı da olan kafe bu sırada ortak anahtarla eskisi gibi gönderir. Hiçbir şubenin anahtarı
+  yoksa Merkez'de bu bölüm görünmez.
+- Bağ sürüm hash'inde (`lafpos:surum`) ayrı alanda (`sube:<dükkân>`), süresiz: özetin süresi dolup görünüm sürümü
   silince de kalır. Kanıt yalnız bağ yokken ya da başka şubedeyken okunur (bir GET, bir HSET); bağlı dükkânın özet
   itmesinde ve yedek uçlarında ek komut yok (sürümle aynı HMGET), rapor itmesinde bir HGET. Merkez kapalı kasanın
   `default` dükkânı bağlanmaz.
@@ -678,7 +733,10 @@ kaybolursa yenisini üretip 3. ve 4. adımı yineleyin (Vercel'deki değer "Sens
   Kabul kasada kalıcıdır (yeniden başlayınca da); bulut reddedince ortak anahtara döner.
 - Bulut yedeği bu anahtarla şifrelenir; geri yüklemede önce şube anahtarı, sonra ortak anahtar denenir (şube anahtarından
   önce alınmış yedekler ortak anahtarla şifreli). Yeni bilgisayarda iki anahtar da yazılınca bütün yedekler açılır.
-- Merkez kaydı ve telefon bildirimi ikisini de kabul eder.
+- Merkez kaydı ve telefon bildirimi ikisini de kabul eder; şube anahtarıyla gelen yalnız kendi şubesi adına yapar. Kayıtta
+  başka şubenin kodu varsa ad ve kod yazılmaz (sahip Merkez'den verir). Bildirim yalnız o şubeye bağlı dükkân adına gider
+  (değilse 403 `branch_not_bound`), adı kasanın yazdığı değil Merkez'deki addır. Ortak anahtarla ikisi de eskisi gibi.
+- Uzaktan yönetimin özetindeki şube (`sube`) de bağla aynı kurala bakar; dükkânın şubesi değilse özet şubesiz sayılır.
 
 **Nasıl çalışır.** Kasa (`server/lib/kafe-anahtari.ts`) şube anahtarı tanımlıysa ve şubesi belliyse Uzaktan'a giden her
 isteği onunla imzalar ve şubesini `x-laf-sube` başlığıyla söyler. Bulut (`api/_kafe.ts`) başlıktaki şubenin
@@ -692,9 +750,17 @@ Merkez kaydında da: yanlışlık sessizce ortak anahtara düşmez, kasa nedeni 
 imzası Vercel'deki değerle ya da ortak anahtarla tutan isteğe söylenir; anahtarı bilmeyen düz 401 alır. Getir'e verilen anahtar bir şube anahtarıyla aynıysa aktarıcı kurulmamış sayılır.
 
 Şube anahtarı ladmin'in dağıttığı satırdan ayrıdır (`ASILPOS_CLOUD_SUBE_SECRET`; ayarlar dosyasında eski önekle de
-okunur): ladmin ortak anahtarı değiştirse de şube anahtarına dokunmaz. Ortak anahtar kasada kalır (Uzaktan'ın açık olup
-olmadığı ve geçişteki yineleme ona bakar). Güvencenin sınırı: Vercel ortamını ele geçiren her şubeyi açar; şube anahtarı
-ortak anahtarı bilen başka şubenin kasasına karşıdır. Testler: `tests/sube-anahtari.test.ts`.
+okunur): ladmin ortak anahtarı değiştirse de şube anahtarına dokunmaz. Yurt dışındaki ya da mağaza şubesine ladmin ortak
+anahtar yerine şube anahtarını gönderebilir (kurulum kodunda ve bağlantı sorusunda `ASILPOS_CLOUD_SUBE_SECRET`); kasa onu
+aynı kuralla (gün kapanınca) yazar. Kafede ortak anahtar kasada kalır (geçişteki yineleme ona bakar). Yalnız şube anahtarı
+olan kasada Uzaktan yine açıktır (`uzaktanKurulu`); dönecek anahtar olmadığından ret yinelenmez, nedeni ekranda yazar.
+Bulut iki anahtarı da reddettiyse kasa ortak anahtarı geçersiz sayar, şube anahtarını her istekte yeniden dener ve kart
+"ortak anahtar kullanılıyor" demez.
+Merkez kapalıysa (`ASILPOS_MERKEZ_URL=0`) böyle bir kasanın dükkânı bağlanamaz ve hiçbir şey gitmez: Bağlantı bilgileri
+uyarır. Güvencenin sınırı: Vercel ortamını ele geçiren her şubeyi açar; şube anahtarı ortak anahtarı bilen başka şubenin
+kasasına karşıdır. Testler: `tests/sube-anahtari.test.ts`, `tests/yalniz-sube-anahtari.test.ts` (şube anahtarı yalnız kendi
+şubesini açar; ortak anahtarsız kasa), `tests/sube-bagi.test.ts` (Uzaktan bağının kuralları, Merkez'de bağ, kasanın
+ekranındaki neden).
 
 ## 7. Anahtar değişimi (kasalar koparılmadan)
 
@@ -710,7 +776,7 @@ bütün istekleri reddedildi, Uzaktan perşembe gününde donup kaldı; değerle
 | Anahtar | Şimdiki değer | Önceki değer (yalnız değişim süresince) |
 |---|---|---|
 | Ortak anahtar (bütün kasalar; ladmin dağıtır) | `ASILPOS_CLOUD_SECRET` (bugün Vercel'de eski adıyla `LAFPOS_CLOUD_SECRET`) | `LAFPOS_CLOUD_SECRET_ONCEKI` (ladmin'in uyarısı da bu adı yazar); yeni adıyla `ASILPOS_CLOUD_SECRET_ONCEKI` da sayılır, ikisi birden tanımlıysa ikisi de |
-| Şube anahtarı (§6; kasaya elle yazılır) | `ASILPOS_CLOUD_SECRET_<ŞUBE>` | `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI` |
+| Şube anahtarı (§6; kafede kasaya elle yazılır, mağaza ve yurt dışı şubesine panel dağıtır) | `ASILPOS_CLOUD_SECRET_<ŞUBE>` | `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI` |
 
 Şimdiki değer hangi adla duruyorsa onu değiştirin: iki ad birden tanımlıysa yeni ad (`ASILPOS_*`) geçer, eski addaki
 değer şimdiki değer sayılmaz. Önceki değerde ad yarışı yok (27 Kasım 2026 incelemesi): iki ad birden tanımlıysa bulut
@@ -746,11 +812,31 @@ değer aynı adın sonuna `_ONCEKI` eklenmiş adla (ayrıntı laffogato deposund
    girişinde yeni anahtarla yeniden şifrelenir, başka hiçbir şey (kasanın geçmesi, gün sonu, sahibin girişi) onu taşımaz.
    Önceki değer, iki adımı açık son üye de girene kadar durur; daha önce silinirse girmemiş üye 503 `totp_unreadable` alır
    ve kapı kapalı kalır: sahip Erişim'den o kişinin iki adımını sıfırlar (sahibin kendisi için `ASILPOS_UYE_IKI_ADIM_SIFIRLA`).
+   **Telefondan girilen paket servis anahtarları** (Uzaktan › Kasa) yeni değere kendiliğinden geçer: kasa açıkken 10 dakikada
+   bir sorarken yeniden şifrelenir (Uzaktan 0.88.0 ve sonrası). O günlerde kasası hiç açılmamış şube varsa silmeden önce o
+   şubede "Paket servis anahtarları" kartını bir kez açın; geçmeden silinirse o platform kasada kapanır.
 
-**Şube anahtarını değiştirmek:** Vercel'de `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI` = eski değer,
+**Değişimden vazgeçmek:** eski değeri geri yazarken yeni değeri silmeyin, `_ONCEKI`'ye yazın: telefondan girilen paket servis
+anahtarları değişimden sonra yeni değerle saklanır, o değer tanımlı değilse kasaya gitmezler.
+
+**Şube anahtarını değiştirmek, kafe:** Vercel'de `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI` = eski değer,
 `ASILPOS_CLOUD_SECRET_<ŞUBE>` = yeni değer, Redeploy; sonra o şubenin kasasında Yönetim › Bağlantı bilgileri › AsilPOS
 Uzaktan › Şube anahtarı'na yeni değeri yazın (kaydedince sunucu birkaç saniye yeniden başlar: gün sonundan sonra ya da
 sakin bir anda). Kart "Şube anahtarı kullanılıyor" deyince `_ONCEKI`'yi silip yeniden yayımlayın.
+
+**Şube anahtarını değiştirmek, mağaza ve yurt dışı şubesi:** bu anahtarı kasaya panel dağıtır. Panelde eski değer
+durdukça kasaya elle yazılan yeni değer gün kapanınca eskisiyle ezilir ve kasa Uzaktan'dan kopar; bu yüzden panel kasadan
+önce değişir (panelin belgesinde aynısı: "Şube anahtarını değiştirmek"):
+
+1. Yeni değer üretin (`openssl rand -hex 32`).
+2. **Uzaktan:** `lafpos` projesinde `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI` = eski değer, `ASILPOS_CLOUD_SECRET_<ŞUBE>` = yeni
+   değer, Redeploy. Bulut ikisini de kabul eder.
+3. **Panel, hemen ardından:** lafmaliyet projesinde `ASILPOS_CLOUD_SECRET_<ŞUBE>` = aynı yeni değer, Redeploy (`_ONCEKI`
+   panelde gerekmez). Bu adımdan önce kasaya bir şey yazmayın.
+4. **Kasa** yeni değeri 10 dakika içinde kendisi alır, gün kapanınca yazar (gün kapalıysa hemen). Elle yazmak gerekmez.
+5. **`_ONCEKI`'yi** aynı gün silmeyin: gün kapanmadan kart eski değerle de "Şube anahtarı kullanılıyor" der. Bir gün
+   kapandıktan sonra kasada Denetim kaydında bağlantı bilgilerinin güncellendiği yazıyor ve kart hâlâ "Şube anahtarı
+   kullanılıyor" diyorsa silip yeniden yayımlayın.
 
 **Anahtar sızdıysa:** aynı sıra, ama kafe kapalıyken yapın (gün kapalı kasa yeni değeri 10 dakika içinde yazar) ve kasalar
 geçer geçmez `_ONCEKI`'yi silin. Önceki değer tanımlı oldukça onu bilen herkes de kabul edilir.
@@ -766,7 +852,7 @@ geçer geçmez `_ONCEKI`'yi silin. Önceki değer tanımlı oldukça onu bilen h
 - **Önceki değer duruyor mu:** herkese açık `GET /api/health` `onceki` (ortak anahtarın geçerli bir önceki değeri tanımlı
   mı) ve `oncekiAdlari` (tanımlı adlar, değer değil) döner. Bütün kasalar yeni değeri uyguladığı halde `onceki: true`
   kalıyorsa ladmin silmeyi hatırlatır: unutulan `_ONCEKI` eski anahtarı süresiz geçerli tutar. Şube anahtarının önceki
-  değeri bu alana girmez (ladmin şube anahtarını dağıtmaz; kasada Bağlantı bilgileri kartı söyler).
+  değeri bu alana girmez (kasada Bağlantı bilgileri kartı söyler; ladmin'in sınaması yalnız ortak anahtara bakar).
 - Bulutun kasaya imzaladığı tek şey uzaktan yönetim komutudur: kasanın kullandığı anahtarla imzalanır. Bulut bunu kasanın
   son özetindeki açık anahtar imzasından (`anahtarImza`) anlar: o imza önceki değerle tutuyorsa komut da önceki değerle,
   yoksa şimdiki değerle (`api/_kontrol.ts`). Kasa yeni değere geçince özeti değişir ve hemen yeniden gider. Kasa tam geçiş
@@ -783,6 +869,8 @@ geçer geçmez `_ONCEKI`'yi silin. Önceki değer tanımlı oldukça onu bilen h
   yok sayılır. Şubenin önceki değeri yalnız şubenin şimdiki anahtarı geçerliyken sayılır, yalnız o şubeyi açar. `ONCEKI`
   şube adı olamaz (`ASILPOS_CLOUD_SECRET_ONCEKI` ortak anahtarın önceki değeridir). Getir'e verilen anahtar
   (`GETIR_WEBHOOK_SECRET`) önceki değerlerden biriyle de aynı olamaz: aynıysa Getir aktarıcısı kurulmamış sayılır.
+- Telefondan girilen paket servis anahtarları (`lafpos:pk:<ŞUBE>`) da ortak anahtardan türeyen anahtarla şifreli: önceki
+  değerle açılan kayıt okunduğu anda (kasanın çekimi ya da sahibin kartı) yeni anahtarla yeniden yazılır.
 - **Bulut yedeği:** kasa yedeği kafe anahtarıyla şifreler (§6). Değişimden önce alınmış yedekler eski değerle şifreli
   kalır. Kasa yeni değeri ayarlar dosyasına yazarken eskisini `ASILPOS_CLOUD_SECRET_ONCEKI` satırında tutar (şube anahtarı
   için `ASILPOS_CLOUD_SUBE_SECRET_ONCEKI`; eski önekli satırı yerinde yeni ada çevirerek) ve geri yüklerken onu da dener. Yeni anahtarla

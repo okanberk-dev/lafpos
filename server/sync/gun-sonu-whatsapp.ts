@@ -2,11 +2,14 @@
  * Kasadaki "WhatsApp için kopyala"nın metni (TUT-1 PR-3): Asil yönetim paneline giden gün sonu paketinden
  * (`buildDayPayload`), panelin Kasa raporu metniyle aynı biçimde (shared/kasa-raporu-metni.ts). Panel o paketten aynı
  * eşlemeyle otomatik raporu yazar: iki metin aynı rakamları ve bölümleri yazar. İnternet ve panel gerekmez: paket kasada
- * kurulur, gönderilmez.
+ * kurulur, gönderilmez. Fişinin dili İngilizce olan şubede (Kenya mağazası; M-K2) metin İngilizcedir ve ödeme satırları
+ * Z'nin dökümündeki türün adıyla yazılır (M-Pesa, Card); Türkçe metin değişmedi.
  */
 import { and, asc, desc, eq, gt, isNotNull, lt } from 'drizzle-orm';
+import { fisDili } from '@shared/profil';
 import { basliktakiIsletme, type GunSonuPaketi, kasaRaporuGirdisi, kasaRaporuMetni } from '@shared/kasa-raporu-metni';
 import { db, schema } from '../db/client';
+import { kasaProfili } from '../lib/profil';
 import { getSettings } from '../lib/settings';
 import { subeAdi } from '../lib/sube';
 import { buildDayPayload } from './lafmaliyet';
@@ -36,16 +39,18 @@ function sonrakiGun(zNo: number): { date: string; opening: number } | null {
 /** Kapanmış günün metni (sayılmamış günde sayım satırları yok) */
 export function gunSonuWhatsapp(dayId: string): string {
   const payload: GunSonuPaketi = buildDayPayload(dayId);
-  const day = db.select({ closedBy: bd.closedBy, openedBy: bd.openedBy, zNo: bd.zNo }).from(bd).where(eq(bd.id, dayId)).get();
+  const day = db.select({ closedBy: bd.closedBy, openedBy: bd.openedBy, zNo: bd.zNo, summary: bd.summary }).from(bd).where(eq(bd.id, dayId)).get();
   const userId = day?.closedBy ?? day?.openedBy ?? null;
   const by = userId ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, userId)).get()?.name : null;
   const sube = subeAdi();
+  const dil = fisDili(kasaProfili());
   const girdi = kasaRaporuGirdisi(payload, {
     isletme: basliktakiIsletme(getSettings().businessName, sube),
     by: by?.trim() || 'AsilPOS',
     branchName: sube,
     onceki: day ? oncekiGun(day.zNo) : null,
     sonraki: day ? sonrakiGun(day.zNo) : null,
+    ...(dil === 'tr' ? {} : { dil, odemeler: day?.summary?.payments.map((p) => ({ ad: p.name, tutar: p.amount / 100 })) ?? null }),
   });
-  return kasaRaporuMetni(girdi.rapor, girdi.meta);
+  return kasaRaporuMetni(girdi.rapor, girdi.meta, dil);
 }

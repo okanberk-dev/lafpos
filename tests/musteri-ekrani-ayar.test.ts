@@ -74,6 +74,66 @@ describe('müşteri ekranı ayarı', () => {
   });
 });
 
+describe('mağazada kafenin sloganı gösterilmez (M-K3): bir kerelik boşaltma', () => {
+  const SLOGAN = 'Drink it. Eat the cup.';
+  const MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }] }, ozellikler: ['barkod'] };
+  const hazirla = async (altYazi: string, profil: unknown) => {
+    const s = await import('../server/lib/settings');
+    s.setSyncState('ayar-guncellemeleri', (s.getSyncState<string[]>('ayar-guncellemeleri') ?? []).filter((x) => x !== 'magaza-slogani'));
+    s.updateSettings({ customerDisplay: { ...s.getSettings().customerDisplay, welcomeTitle: 'Karibu', welcomeSubtitle: altYazi } });
+    s.setSyncState('panel.profil', profil ? { uygulanan: profil, bekleyen: null, at: 1 } : {});
+    return s;
+  };
+  const kayitlar = async () => (await h.ok<{ message: string }[]>('patron', 'GET', '/admin/audit?limit=50')).filter((a) => a.message.includes('alt yazısı boşaltıldı')).length;
+  afterAll(async () => {
+    (await import('../server/lib/settings')).setSyncState('panel.profil', {});
+  });
+
+  it('kurulu mağazada varsayılan slogan boşalır, öteki metinler kalır; denetime yazılır; ikinci açılışta sonradan yazılana dokunulmaz', async () => {
+    const s = await hazirla(SLOGAN, MAGAZA);
+    const once = await kayitlar();
+    s.upgradeStoredSettings();
+    expect(s.getSettings().customerDisplay).toMatchObject({ welcomeTitle: 'Karibu', welcomeSubtitle: '' });
+    expect((await h.ok<DisplayConfigDTO>('', 'GET', '/public/display-config')).welcomeSubtitle).toBe('');
+    expect(await kayitlar()).toBe(once + 1);
+    // Sahip aynı sloganı bilerek yazarsa kalır: işlem bir kez
+    s.updateSettings({ customerDisplay: { ...s.getSettings().customerDisplay, welcomeSubtitle: SLOGAN } });
+    s.upgradeStoredSettings();
+    expect(s.getSettings().customerDisplay.welcomeSubtitle).toBe(SLOGAN);
+    expect(await kayitlar()).toBe(once + 1);
+  });
+
+  it('aynı açılışta başka bir düzeltmenin yazdığı işaret silinmez', async () => {
+    const s = await hazirla(SLOGAN, MAGAZA);
+    const { db } = await import('../server/db/client');
+    const { sql } = await import('drizzle-orm');
+    // Sloganı boşaltan yazımla aynı anda başka bir düzeltme kendi işaretini yazar
+    db.run(sql.raw(`CREATE TRIGGER deneme_isareti AFTER UPDATE ON settings WHEN NEW.key = 'customerDisplay' BEGIN UPDATE sync_state SET value = json_insert(value, '$[#]', 'baska-duzeltme') WHERE key = 'ayar-guncellemeleri'; END`));
+    try {
+      s.upgradeStoredSettings();
+    } finally {
+      db.run(sql.raw('DROP TRIGGER deneme_isareti'));
+    }
+    const isaretler = s.getSyncState<string[]>('ayar-guncellemeleri')!;
+    expect(isaretler).toEqual(expect.arrayContaining(['baska-duzeltme', 'magaza-slogani']));
+    expect(new Set(isaretler).size).toBe(isaretler.length);
+    s.setSyncState('ayar-guncellemeleri', isaretler.filter((x) => x !== 'baska-duzeltme'));
+  });
+
+  it('mağazada değiştirilmiş metne dokunulmaz; kafede (profilsiz, Türkiye) hiçbir şey yazılmaz, iş mağaza olunca yapılır', async () => {
+    const s = await hazirla('Home of good linen', MAGAZA);
+    const once = await kayitlar();
+    s.upgradeStoredSettings();
+    expect(s.getSettings().customerDisplay.welcomeSubtitle).toBe('Home of good linen');
+    await hazirla(SLOGAN, null);
+    const isaret = s.getSyncState<string[]>('ayar-guncellemeleri');
+    s.upgradeStoredSettings();
+    expect(s.getSettings().customerDisplay.welcomeSubtitle).toBe(SLOGAN);
+    expect(s.getSyncState<string[]>('ayar-guncellemeleri')).toEqual(isaret);
+    expect(await kayitlar()).toBe(once);
+  });
+});
+
 // İnceleme bulguları: Ayarlar'ın kaydı müşteri ekranını geri alıyordu, uzun karekod adresi sayfayı düşürüyordu
 describe('müşteri ekranı ayarının ekranları', () => {
   const src = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');

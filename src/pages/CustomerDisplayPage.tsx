@@ -6,6 +6,7 @@ import type { CustomerDisplaySettings, DisplayConfigDTO, DisplayStateDTO } from 
 import { CustomerDisplayView, DISPLAY_DEFAULTS } from '@/components/display/CustomerDisplayView';
 import { get } from '@/lib/api';
 import { DISPLAY_CONFIG_KEY } from '@/lib/bootDark';
+import { sitesizSayfa } from '@/lib/kimlik';
 import { useTick } from '@/lib/hooks';
 import { useMusteriGorselleri } from '@/lib/musteriGorselleri';
 import { paraEkranProfiliniKur } from '@/lib/para';
@@ -73,7 +74,9 @@ export default function CustomerDisplayPage() {
   // Para biçimi ekran ayarının şube profilinden (KP-5a), tutar çizilmeden önce: ayar her gelişinde (yerelde saklanan da)
   // yeniden kurulur, profil değişince sonraki okumada izler. Aynı değerle yeniden kurmak zararsız
   if (config.data) paraEkranProfiliniKur(config.data);
-  const settings: CustomerDisplaySettings = { ...DISPLAY_DEFAULTS, ...config.data, ...(params.get('tema') === 'acik' ? { theme: 'porselen' as const } : {}) };
+  // Sitesiz kasada (mağaza) ayar gelene dek de L'Affogato'nun sloganı ve logosu görünmez (M-K3)
+  const sitesiz = sitesizSayfa();
+  const settings: CustomerDisplaySettings = { ...DISPLAY_DEFAULTS, ...(sitesiz ? { welcomeSubtitle: '' } : {}), ...config.data, ...(params.get('tema') === 'acik' ? { theme: 'porselen' as const } : {}) };
   // Sayfanın kendi teması ekranın temasını izler (kaydırma çubuğu, odak): porselen açık, gece ve yeşil koyu
   const forced = settings.theme === 'porselen' ? 'light' : 'dark';
   const setForce = useTheme((s) => s.setForce);
@@ -122,5 +125,5 @@ export default function CustomerDisplayPage() {
   // Şubenin dili ayarla gelir (KS17; yalnız Türkçe değilse): bu cihazda seçili dil ekranı değiştirmez. Yerelde saklanan
   // ayar da taşır: kasaya ulaşılamayan açılış son bilinen dilde
   const dil = gecerliDil(config.data?.dil) ? config.data.dil : VARSAYILAN_DIL;
-  return <CustomerDisplayView className="h-full" state={state} config={settings} businessName={config.data?.businessName || businessName} now={now} images={images} dil={dil} />;
+  return <CustomerDisplayView className="h-full" state={state} config={settings} businessName={config.data?.businessName || businessName} now={now} images={images} dil={dil} logo={!sitesiz} />;
 }

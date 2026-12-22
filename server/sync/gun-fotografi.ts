@@ -6,6 +6,7 @@ import { db, schema } from '../db/client';
 import { env } from '../env';
 import { HttpError } from '../lib/http';
 import { isNetworkError } from '../lib/internet';
+import { kasadaAcik } from '../lib/profil-kapisi';
 import { signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
 import { flushOutbox, httpErrorText, lafmaliyetConfigured, realDay } from './lafmaliyet';
@@ -185,7 +186,8 @@ function kapaliGun(dayId: string) {
 
 /** Kart görünmeli mi: bağlantı, şube ve gerçek gün */
 function baglantiVar(day: { trainingDay: boolean | null }): string | null {
-  if (!lafmaliyetConfigured() || !realDay(day)) return null;
+  // Yazarkasası olmayan şubede (profilin kapısı kapalı; M-K2) fotoğrafı istenecek fiş yok: panele sorulmaz, gönderilmez
+  if (!lafmaliyetConfigured() || !realDay(day) || !kasadaAcik('yazarkasa')) return null;
   return kasaSubesi();
 }
 

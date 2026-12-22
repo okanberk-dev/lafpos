@@ -16,6 +16,8 @@ import { type Harness, startApp } from './harness';
  */
 
 const SECRET = 'g'.repeat(48);
+/** Kenya mağazasının profili (yazarkasa kapısı kapalı) */
+const KE_MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }] }, ozellikler: ['barkod'] };
 const PATH = '/api/panel/pos/gun-fotografi';
 
 interface PanelCall {
@@ -141,6 +143,21 @@ describe('kasa sunucusu → panel (imzalı iletim)', () => {
     const again = await h.call<FotoDurumu>('kasa', 'GET', `/sync/lafmaliyet/gun/${dayId}/fotograf`);
     expect(again.status).toBe(200);
     expect(fotoCalls().length).toBe(n);
+  });
+
+  it('yazarkasası olmayan şubede (Kenya; M-K2) panele sorulmaz, fotoğraf gönderilmez', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    const { setSyncState } = await import('../server/lib/settings');
+    setSyncState('panel.profil', { uygulanan: KE_MAGAZA, bekleyen: null, at: 1 });
+    const once = fotoCalls().length;
+    try {
+      expect((await status()).json).toMatchObject({ durum: 'kapali', istenir: false, etiket: null });
+      expect((await send('kasa', jpeg(9))).json).toMatchObject({ code: 'not_configured' });
+      expect(fotoCalls().length).toBe(once);
+    } finally {
+      db.delete(schema.syncState).where(eq(schema.syncState.key, 'panel.profil')).run();
+    }
   });
 
   it('gönderim: pos/gun ile aynı imza, sözleşmenin gövdesi; anahtar tarayıcıya dönmez', async () => {
@@ -468,6 +485,10 @@ describe('kart: gönderimden sonra durum, yeniden sorma, eklenemeyen durumun met
     expect(fotoKartiAcik({ integrations: { ...h.boot.integrations, lafmaliyetPush: false } }, { trainingDay: false }, yerel)).toBe(false);
     expect(fotoKartiAcik(h.boot, {}, { remote: true, demo: false })).toBe(false);
     expect(fotoKartiAcik(h.boot, {}, { remote: false, demo: true })).toBe(false);
+    // Yazarkasası olmayan şube (Türkiye dışı; M-K2): fişi olmayan kasada kart yok. Profil Türkiye'ninse eskisi gibi
+    const { VARSAYILAN_PROFIL } = await import('@shared/profil');
+    expect(fotoKartiAcik({ ...h.boot, profil: KE_MAGAZA }, { trainingDay: false }, yerel)).toBe(false);
+    expect(fotoKartiAcik({ ...h.boot, profil: VARSAYILAN_PROFIL }, { trainingDay: false }, yerel)).toBe(true);
     const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
     const render = (boot: unknown, day: Record<string, unknown>) => {
       const qc = new QueryClient();
