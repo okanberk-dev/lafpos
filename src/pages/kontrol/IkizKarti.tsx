@@ -7,6 +7,7 @@ import { errorMessage } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useDilDegeri } from '@/lib/dil';
+import { ikizNotu } from '@/lib/ikiz-notu';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT, SATIR, type SekmeProps, useYonetimT } from './ortak';
@@ -188,8 +189,8 @@ export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: Iki
                     {s.ikizFiyat ? t('ikiz.satir.siteli', { fiyat: s.ikizFiyat }) : ''}
                   </span>
                 </div>
-                <p className={cn('mt-0.5', NOT)}>{s.not}</p>
-                {s.uyari && <p className={cn('mt-0.5', NEDEN)}>{t('ikiz.satir.dikkat', { metin: s.uyari })}</p>}
+                <p className={cn('mt-0.5', NOT)}>{ikizNotu(s.not, dil)}</p>
+                {s.uyari && <p className={cn('mt-0.5', NEDEN)}>{t('ikiz.satir.dikkat', { metin: ikizNotu(s.uyari, dil) })}</p>}
                 <SatirDuzeltmesi
                   istasyon={duzeltme.istasyon !== undefined ? ikizIstasyonDuzeltmesi(s, boot, t) : null}
                   platform={duzeltme.platform !== undefined && !!ikizPlatformDuzeltmesi(s)}
@@ -199,7 +200,7 @@ export function IkizKarti({ ikiz, nedenler, duzeltme = {}, gonder }: { ikiz: Iki
                   onIstasyon={() => void istasyonEsitle(s)}
                   onPlatform={() => void platformTasi(s)}
                 />
-                {s.bilgi && <p className={cn('mt-0.5', NOT)}>{t('ikiz.satir.bilgi', { metin: s.bilgi })}</p>}
+                {s.bilgi && <p className={cn('mt-0.5', NOT)}>{t('ikiz.satir.bilgi', { metin: ikizNotu(s.bilgi, dil) })}</p>}
                 {notsuz && disaridaNedeni.has(s) && <p className={cn('mt-0.5', NOT)}>{t('ikiz.satir.disinda', { neden: disaridaNedeni.get(s) ?? '' })}</p>}
               </li>
             ))}
@@ -388,7 +389,7 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
                         {s.yerel}
                         {s.ikiz && s.ikiz !== s.yerel ? ` → ${s.ikiz}` : ''}
                         <span className="text-muted"> · {s.yerelFiyat}{s.lKapanir ? t('ikiz.oto.buyukKapali') : ''}</span>
-                        {s.bilgi && <span className="block text-[13px] text-muted">{s.bilgi}</span>}
+                        {s.bilgi && <span className="block text-[13px] text-muted">{ikizNotu(s.bilgi, dil)}</span>}
                       </span>
                     </label>
                   </li>

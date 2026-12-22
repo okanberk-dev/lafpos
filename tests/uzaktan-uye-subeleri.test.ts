@@ -414,7 +414,7 @@ describe('sınırlı üye', () => {
     };
     const genis = await yaz();
     const dar = await yaz([A]);
-    expect(genis).toEqual({ status: 409, body: yanit });
+    expect(genis).toEqual({ status: 409, body: { ...yanit, kural: 'fiyat' } });
     expect([dar.status, dar.body.code, dar.body.subeler]).toEqual([409, 'taban_etkiler', []]);
     expect(JSON.stringify(dar.body)).not.toContain('İskele');
   });

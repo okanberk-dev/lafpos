@@ -7,7 +7,8 @@ import type { FaqContext, FaqGroup } from './faq';
  * Sık sorulan soruların İngilizcesi (K4): soru, yanıt ve grup adları; hangi sorunun kime görüneceği Türkçesiyle ortaktır
  * (src/lib/faq.ts `ENTRIES`). Yanıtın andığı düğme ve ekran adları sözlükten okunur (`ad`): sözlükte ad değişirse yanıt da
  * değişir. Sözlükte henüz olmayan kafe adları (`KAFE_ADLARI`) o ekranların çevirisiyle aynı yazılır
- * (tests/yardim-dil.test.ts). Sade Birleşik Krallık İngilizcesi; içerik Türkçesinin aynısı, fazlası yok
+ * (tests/yardim-dil.test.ts). Mağaza şubesine satış ekranı kendi düğmeleriyle (`perakende.*`) ve "bill" yerine "sale" ile
+ * anlatılır. Sade Birleşik Krallık İngilizcesi; içerik Türkçesinin aynısı, fazlası yok
  */
 
 /** Ekranın İngilizce adları, etiket olarak: `ad('nav.kasa.ad')` → `[[Till]]`; birden çok anahtar yol olur */
@@ -18,6 +19,8 @@ const adi = (k: DilAnahtari) => cevir('en', k);
 export const KAFE_ADLARI = {
   ode: 'Pay',
   paylas: 'Split',
+  /** Adisyonun İşlemler menüsündeki "Böl" (ödeme penceresindeki "Paylaş" ile aynı ad) */
+  bol: 'Split',
   ciroDisi: 'Close outside sales',
   bahsisEkle: 'Add a tip',
   iptalEt: 'Cancel item',
@@ -38,6 +41,8 @@ const kafe = (...k: (keyof typeof KAFE_ADLARI)[]) => `[[${k.map((x) => KAFE_ADLA
 
 const TILL = ad('nav.kasa.ad');
 const seesCash = (c: FaqContext) => c.can('kasa.rakam') || c.can('rapor.gor');
+/** src/lib/faq.ts ile aynı koşul: mağaza şubesinin satış ekranı perakendedir */
+const magazaMi = (c: FaqContext) => !kapiAcik('masa', c.profil);
 
 export const FAQ_GRUPLARI_EN: Record<FaqGroup, string> = {
   gun: 'Day and till',
@@ -63,8 +68,8 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
   'gun-sonu': {
     question: 'How do I take the end of day (Z)?',
     answer: (c) =>
-      `On the ${TILL} screen press ${ad('kasa.gunSonu')}; the end of day has three steps. If any bills are open, they are listed first: tap one to open it, or ${
-        c.can('siparis.al') ? `use ${ad('acikSatis.hepsiniKapat')} to confirm and close them together (empty ones are deleted, those with items are voided or closed as no charge)` : 'ask someone with permission to close them'
+      `On the ${TILL} screen press ${ad('kasa.gunSonu')}; the end of day has three steps. If any ${magazaMi(c) ? 'sales' : 'bills'} are open, they are listed first: tap one to open it, or ${
+        c.can('siparis.al') ? `use ${ad('acikSatis.hepsiniKapat')} to confirm and close them together (empty ones are deleted, those with items are ${magazaMi(c) ? 'cancelled' : 'voided'} or closed as no charge)` : 'ask someone with permission to close them'
       }. ${ad('gunSonu.adim.say')}: count all the cash in the drawer (including cash you will hand over tonight) and enter the total, then enter the totals of ${
         kapiAcik('yemekKarti', c.profil) ? 'the card slips and meal cards' : 'the card slips and the other payment methods'
       }${c.can('kasa.hareket') ? `; add any expense or cash drop you forgot with ${ad('kasa.hareket.ekle.harcama')} and ${ad('kasa.hareket.ekle.teslim')}` : ''}. If you can’t count now, press ${ad('gunSonu.say.sonra')}; you can enter the count later on the ${TILL} screen with ${ad('kasa.sayimYok.dugme')} (also if the day was closed from Uzaktan or by itself). ${ad('gunSonu.adim.devir')}: enter the amount that stays in the till for tomorrow, or the ${ad('gunSonu.teslim')}, and the other one fills in by itself; if there is a cash drop, choose who it goes to under ${ad('kasa.teslim.kime')}, and it is recorded with the end of day. Then read the summary and press ${ad('gunSonu.kapat')}; if the difference is large, you are asked for the reason. If there is a cash drop, ${ad('gunSonu.sonuc.teslimFisi')} prints a slip to sign. If a closing time is set, a ${ad('kapanis.gunSonu')} notice appears at the bottom right 30 minutes before closing and a short alert plays once on this device; if AsilPOS Uzaktan is set up, the owner’s phone gets a notification too. ${
@@ -109,7 +114,7 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
   'hesap-bol': {
     question: 'How do I split a bill?',
     answer: (c) =>
-      `Press ${kafe('ode')}: with ${ad('odeme.yol.tutar')} take any part of the bill, with ${ad('odeme.yol.kalem')} take one person’s items, and with ${kafe('paylas')} take equal shares or shares per person. You can take each part with a different method (some cash, some card); what is left shows on the screen, and for cash, once you enter ${ad('odeme.verilen')}, the ${ad('odemeSonuc.paraUstu')} appears.${c.can('masa.islem') ? ' To move items to a separate bill, use [[Split]].' : ''}`,
+      `Press ${kafe('ode')}: with ${ad('odeme.yol.tutar')} take any part of the bill, with ${ad('odeme.yol.kalem')} take one person’s items, and with ${kafe('paylas')} take equal shares or shares per person. You can take each part with a different method (some cash, some card); what is left shows on the screen, and for cash, once you enter ${ad('odeme.verilen')}, the ${ad('odemeSonuc.paraUstu')} appears.${c.can('masa.islem') ? ` To move items to a separate bill, use [[${adi('perakende.islemler')} › ${KAFE_ADLARI.bol}]] on the bill.` : ''}`,
   },
   bahsis: {
     question: 'How do I enter a tip?',
@@ -126,12 +131,14 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
   iptal: {
     question: 'How do I remove an item entered by mistake?',
     answer: (c) =>
-      `If the item ${c.bar ? 'hasn’t been sent to the bar' : 'hasn’t been saved'}, lower its quantity or delete it on the bill. If it ${c.bar ? 'has been sent to the bar' : 'has been saved'}, tap its row, press ${kafe('iptalEt')} and enter the reason; it goes into the audit log, and if you don’t have permission, manager approval is needed.`,
+      magazaMi(c)
+        ? `Lower its quantity with the minus on the line, or tap the line, press ${ad('perakende.satirSil')} and enter the reason. Both go into the audit log; if you don’t have permission, manager approval is needed.`
+        : `If the item ${c.bar ? 'hasn’t been sent to the bar' : 'hasn’t been saved'}, lower its quantity or delete it on the bill. If it ${c.bar ? 'has been sent to the bar' : 'has been saved'}, tap its row, press ${kafe('iptalEt')} and enter the reason; it goes into the audit log, and if you don’t have permission, manager approval is needed.`,
   },
   iade: {
-    question: 'How do I refund items from a closed bill?',
-    answer: () =>
-      `Open the bill in ${ad('nav.siparisler.ad', 'siparisler.sekme.kapanan')} and press ${ad('siparisler.iade.dugme')}, choose the item to return and enter the reason; the amount ${ad('siparisler.iade.geriVerilecek')} shows on the screen. If the bill needs correcting from the start, use ${ad('perakende.islemler', 'perakende.yenidenAc')}; both may need manager approval.`,
+    question: (c) => `How do I refund items from a closed ${magazaMi(c) ? 'sale' : 'bill'}?`,
+    answer: (c) =>
+      `Open the ${magazaMi(c) ? 'sale' : 'bill'} in ${ad('nav.siparisler.ad', 'siparisler.sekme.kapanan')} and press ${ad('siparisler.iade.dugme')}, choose the item to return and enter the reason; the amount ${ad('siparisler.iade.geriVerilecek')} shows on the screen. If the ${magazaMi(c) ? 'sale' : 'bill'} needs correcting from the start, use ${ad('perakende.islemler', 'perakende.yenidenAc')}; both may need manager approval.`,
   },
   'odeme-duzelt': {
     question: 'I took a payment with the wrong method. How do I correct it?',
@@ -140,13 +147,21 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
   },
   indirim: {
     question: 'How do I give a discount?',
-    answer: () =>
-      `For the whole bill use ${ad('perakende.indirim')}; for one item, tap its row and use ${kafe('kalemIndirimi')}. Enter a percentage or an amount and choose the reason; if you choose a ready-made reason, its percentage fills in by itself. A discount above your limit needs manager approval.`,
+    answer: (c) =>
+      `${
+        magazaMi(c)
+          ? `For the whole sale use ${ad('perakende.islemler', 'perakende.satisIndirimi')}; for one item, tap its line and use ${ad('perakende.satiraIndirim')}`
+          : `For the whole bill use ${ad('perakende.indirim')}; for one item, tap its row and use ${kafe('kalemIndirimi')}`
+      }. Enter a percentage or an amount and choose the reason; if you choose a ready-made reason, its percentage fills in by itself. A discount above your limit needs manager approval.`,
   },
   'acik-hesap': {
     question: 'How do I put a sale on account?',
-    answer: () =>
-      `Choose the customer on the bill with ${ad('odeme.musteriEkle')}, then in ${kafe('ode')} close it with the on-account method; the amount is added to what the customer owes. A warning appears if it goes over the customer’s limit. The balance and payments are on the ${ad('nav.musteriler.ad')} screen.`,
+    answer: (c) =>
+      `${
+        magazaMi(c)
+          ? `Choose the customer on the sale with ${ad('perakende.islemler', 'perakende.musteriSec')}, then in ${ad('perakende.odemeAl')}`
+          : `Choose the customer on the bill with ${ad('odeme.musteriEkle')}, then in ${kafe('ode')}`
+      } close it with the on-account method; the amount is added to what the customer owes. A warning appears if it goes over the customer’s limit. The balance and payments are on the ${ad('nav.musteriler.ad')} screen.`,
   },
   'yetkili-onay': {
     question: 'What happens if I don’t have permission for something?',
@@ -184,7 +199,7 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
     answer: (c) =>
       kapiAcik('mutfak', c.profil)
         ? `On the sale screen, press and hold the product’s card for half a second and choose ${ad('urunDurum.tukendiIsaretle')}; when it is back, use ${ad('urunDurum.satisaAc')} on the same card. For an option such as oat milk, press ${ad('urunDurum.tukendi')} on the bar screen or ${ad('perakende.islemler', 'tukenen.baslik')} on the bill. It works at once on the till even without internet; the website updates when the internet is back.`
-        : `On the sale screen, press and hold the product’s card for half a second and choose ${ad('urunDurum.tukendiIsaretle')} (or use ${ad('perakende.islemler', 'tukenen.baslik')}). When it is back, use ${ad('urunDurum.satisaAc')} in the same place. It works at once on the till even without internet.`,
+        : `In ${ad('nav.yonetim.ad', 'yonetim.bolum.menu.ad')}, choose ${ad('urunDurum.tukendiIsaretle')} from the product’s actions; the product stops selling. When it is back, use ${ad('urunDurum.satisaAc')} in the same place. It works at once on the till even without internet.`,
   },
 
   // ——— Cihaz ve internet

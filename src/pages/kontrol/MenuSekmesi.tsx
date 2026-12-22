@@ -25,6 +25,7 @@ import { errorMessage, get } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { kalemNedeni, kapaliNedeni } from '@/lib/fiyat-metni';
 import { useTick } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
 import { kontrolDurumSorgusu, kontrolMenuSorgusu } from '@/lib/kontrol';
@@ -173,14 +174,14 @@ export function MenuSekmesi({
             : t('kontrol.menu.okunuyor')
           : menu.ok
             ? null
-            : menu.neden;
+            : kapaliNedeni(menu, dil);
   const urunFiyati = (u: (typeof urunler)[number]) => {
     const d = duzenleyiciOf(u);
     if (d === 'kasa') return { d, satir: null, neden: kasaUrunu.has(u.id) ? yerelNeden : t('kontrol.menu.buradaDegismez'), ozel: null };
     const kalem = menu?.ok ? panelKalemiBul(u, menu.kalemler) : null;
     const satir: FiyatSatiri | null = kalem ? fiyatSatiri(u, kalem, kasaAcik, now, paraAyari(), dil) : null;
     // Ürüne özgü neden satırda yazılır; panel yolunun genel nedeni listenin üstünde bir kez
-    const ozel = fiyatNedeni ? null : !kalem ? t('kontrol.menu.karsiligiYokSube') : kalem.can !== true ? kalem.can : null;
+    const ozel = fiyatNedeni ? null : !kalem ? t('kontrol.menu.karsiligiYokSube') : kalem.can !== true ? kalemNedeni(kalem.can, dil) : null;
     return { d, satir, neden: fiyatNedeni ?? ozel, ozel };
   };
   const acikFiyat = fiyatUrunu ? urunler.find((u) => u.id === fiyatUrunu) : undefined;

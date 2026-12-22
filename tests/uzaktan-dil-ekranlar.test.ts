@@ -507,6 +507,10 @@ describe('Uzaktan yönetimin sözlüğü', () => {
     expect(remoteTitle(true, false, sube, trT)).toBe('Westlands · AsilPOS Uzaktan');
     expect(remoteTitle(true, false, null, trT)).toBe('Şube · AsilPOS Uzaktan');
     expect(remoteTitle(true, false, sube, enT)).toBe('Westlands · AsilPOS Uzaktan');
+    // Adı gelmemiş şube de ekranın dilinde
+    const adsiz = { id: '3f2a9c', ad: null } as never;
+    expect(remoteTitle(true, false, adsiz, trT)).toBe('Şube 3f2a · AsilPOS Uzaktan');
+    expect(remoteTitle(true, false, adsiz, enT)).toBe('Branch 3f2a · AsilPOS Uzaktan');
     // Ürünün adı çevrilmez: İngilizcede de her yerde "AsilPOS Uzaktan" (sekme başlığı, Tümü, bağlantı ve iki adım metinleri)
     expect(Object.entries(en).filter(([, v]) => /AsilPOS Remote/.test(v))).toEqual([]);
     expect(remoteTitle(false, false, sube, enT)).toBeNull();

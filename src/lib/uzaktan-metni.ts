@@ -68,6 +68,9 @@ export function ayarFarkiEtiketi(f: { key: string; etiket: string }, dil: Dil): 
 export const ayarKasitliNedeni = (neden: string, dil: Dil) =>
   etiketMetni(neden, ['ayarFarki.neden.adres', 'ayarFarki.neden.telefon', 'ayarFarki.neden.yazici', 'ayarFarki.neden.saat', 'ayarFarki.neden.karaoke', 'ayarFarki.neden.yazarkasa'], dil);
 
+/** Bulutun adsız şubeye yazdığı ad ("Şube 3f2a", kimliğin başı) bu dilde; kendi adı olan şube aynen */
+export const adsizSubeAdi = (s: { id: string; ad: string }, dil: Dil) => (s.ad === cevir('tr', 'tumu.subeAdsiz', { kimlik: s.id.slice(0, 4) }) ? cevir(dil, 'tumu.subeAdsiz', { kimlik: s.id.slice(0, 4) }) : s.ad);
+
 /** Şubenin karşılaştırmaya girmeme nedeni */
 export const ayarEksikNedeni = (neden: string, dil: Dil) => etiketMetni(neden, ['ayarFarki.eksik.ozetYok', 'ayarFarki.eksik.eskiSurum', 'ayarFarki.eksik.para'], dil);
 

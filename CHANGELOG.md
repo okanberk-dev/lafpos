@@ -12,7 +12,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Kasadaki ve Uzaktan'daki asistan, ekranını İngilizce gören kişiye İngilizce yanıt verir.
 - Raporlar'dan, denetim kaydından, stoktan ve işlem listesinden indirilen CSV dosyalarının sütun başlıkları baktığınız
   ekranın dilindedir. Değerler, sayı biçimi ve sütunların sırası değişmez; Asil yönetim paneline giden liste Türkçe kalır.
-- AsilPOS Uzaktan'ın ve asistanın hata iletileri de İngilizce görünür.
+- AsilPOS Uzaktan'ın ve asistanın hata iletileri de İngilizce görünür; Menü'deki fiyat nedenleri ve yerel ikizlerin notları da.
+- Mağazada Yardım'ın yanıtları mağaza satışının düğmelerini anar; mağazada olmayan ikramın sorusu görünmez.
 
 ## 0.96.0 (22 Aralık 2026)
 

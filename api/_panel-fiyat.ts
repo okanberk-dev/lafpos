@@ -51,9 +51,10 @@ export function panelImzasi(key: string, timestamp: number, method: string, url:
   return createHmac('sha256', key).update(canonical).digest('hex');
 }
 
-export type PanelSonucu = { tur: 'yanit'; status: number; json: Record<string, unknown> } | { tur: 'kapali'; neden: string; kod: string; status: number };
+export type PanelSonucu = { tur: 'yanit'; status: number; json: Record<string, unknown> } | { tur: 'kapali'; neden: string; kod: string; status: number; kural: string };
 
-const kapali = (neden: string, kod: string, status = 503): PanelSonucu => ({ tur: 'kapali', neden, kod, status });
+/** `kural`: ekranın çevirisini seçen çeşit (`hata.<kod>.fiyat`; src/lib/api.ts `hataCevirisi`) */
+const kapali = (neden: string, kod: string, status = 503, kural = 'fiyat'): PanelSonucu => ({ tur: 'kapali', neden, kod, status, kural });
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** Panelin bağlantıyla ilgili kodları: kullanıcı düzeltemez, yol kapalı sayılır (anahtar iki projede aynı değil, panel eski) */
@@ -99,7 +100,7 @@ export async function panelCagir(govde: Record<string, unknown>, o: PanelCagri =
         ? 'Asil yönetim paneli zamanında yanıt vermedi: fiyat yazılmış olabilir. Yeniden deneyin; aynı istek ikinci kez yazılmaz'
         : 'Asil yönetim paneli zamanında yanıt vermedi; biraz sonra yeniden deneyin'
       : 'Asil yönetim paneline ulaşılamadı; biraz sonra yeniden deneyin';
-    return kapali(metin, 'panel_ulasilamadi', 502);
+    return kapali(metin, 'panel_ulasilamadi', 502, zaman && yazim ? 'fiyatZaman' : 'fiyat');
   }
   const json = (await res.json().catch(() => null)) as unknown;
   // Eski panel: uç yok (Next'in 404 sayfası) ya da yönlendirme. `item_not_found` ise kalem yok (aşağıda geçer)

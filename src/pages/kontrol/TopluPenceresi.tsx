@@ -30,9 +30,10 @@ import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, Segmented } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
-import { ApiError, errorMessage } from '@/lib/api';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDilDegeri } from '@/lib/dil';
+import { fiyatHatasi, kalemNedeni, yarinEtiketi, yazimMesaji } from '@/lib/fiyat-metni';
 import { fiyatYaz, kontrolAnahtari } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
 import { FormHatasi, NOT, useYonetimT } from './ortak';
@@ -157,7 +158,7 @@ export function TopluPenceresi({
   const yuzdeHatasi = yuzde.trim() && (y == null || y === 0 || y < TOPLU_YUZDE_EN_AZ || y > TOPLU_YUZDE_EN_COK) ? t('kontrol.toplu.yuzdeAraligi', { enAz: TOPLU_YUZDE_EN_AZ, enCok: TOPLU_YUZDE_EN_COK }) : null;
   const zamanli = gec !== 'hemen';
   const effectiveFrom = !zamanli || !menu ? null : gec === 'yarin' ? menu.yarin0500 : yerelAndan(an);
-  const gecerlilikMetni = !effectiveFrom ? t('kontrol.fp.hemen') : gec === 'yarin' ? (menu?.yarin0500Etiket ?? t('kontrol.toplu.yarin')) : t('kontrol.fp.itibariyla', { an: anMetni(effectiveFrom, dil) });
+  const gecerlilikMetni = !effectiveFrom ? t('kontrol.fp.hemen') : gec === 'yarin' ? (menu ? yarinEtiketi(menu, dil) : t('kontrol.toplu.yarin')) : t('kontrol.fp.itibariyla', { an: anMetni(effectiveFrom, dil) });
   const ikiSecenek = takipciBilinir(menu);
   const tuzlaSiteli = !!menu?.home && urunler.some((u) => u.kalem?.siteMenuId);
 
@@ -169,7 +170,7 @@ export function TopluPenceresi({
       // Panel kaleminde önceki fiyat panelin şimdiki fiyatıdır (yazım onun üzerinden), kasada açılmışta kasanınki
       const onceki = u.kalem ? { m: u.kalem.fiyat.priceMinor, l: tek ? null : u.kalem.fiyat.priceMinorL || null } : { m: u.fiyat, l: u.fiyatL };
       const bek = u.kalem ? topluBekleyen(u.kalem.bekleyen, effectiveFrom, Date.now(), para, dil) : { engel: null, not: null };
-      const engel = u.engel ?? (zamanli && (!panelde || u.kalem?.zamanli !== true) ? (typeof u.kalem?.zamanli === 'string' ? u.kalem.zamanli : t('kontrol.toplu.yalnizHemen')) : bek.engel);
+      const engel = u.engel ?? (zamanli && (!panelde || u.kalem?.zamanli !== true) ? (typeof u.kalem?.zamanli === 'string' ? kalemNedeni(u.kalem.zamanli, dil) : t('kontrol.toplu.yalnizHemen')) : bek.engel);
       return topluSatiri({ urun: u.id, ad: u.ad, yol: panelde ? 'panel' : 'kasa', onceki, yuzde: y, adim, engel, not: bek.not, dil });
     });
     // t, dil ile aynı değişir
@@ -221,7 +222,7 @@ export function TopluPenceresi({
     const requestId = eski?.ozet === ozet ? eski.id : istekKimligi();
     kimlikler.current.set(u.id, { ozet, id: requestId });
     const r = await fiyatYaz({ requestId, ...govde });
-    return { urun: u.id, ad: u.ad, ok: true, metin: r.mesaj };
+    return { urun: u.id, ad: u.ad, ok: true, metin: yazimMesaji(r, dil) };
   };
 
   const calistir = async (liste: TopluSatir[], o: Onay) => {
@@ -245,7 +246,7 @@ export function TopluPenceresi({
             ? t('kontrol.toplu.panelDegisti')
             : kod === 'taban_etkiler'
               ? t('kontrol.toplu.otekiEtkiliyor')
-              : errorMessage(e, dil);
+              : fiyatHatasi(e, dil);
         out.push({ urun: s.urun, ad: s.ad, ok: false, metin });
       }
       setIlerleme(out.length);
@@ -356,7 +357,7 @@ export function TopluPenceresi({
                   zamanSecilir && menu
                     ? [
                         { value: 'hemen', label: t('kontrol.fp.hemen') },
-                        { value: 'yarin', label: menu.yarin0500Etiket },
+                        { value: 'yarin', label: yarinEtiketi(menu, dil) },
                         { value: 'baska', label: t('kontrol.fp.baskaAn') },
                       ]
                     : [{ value: 'hemen', label: t('kontrol.fp.hemen') }]

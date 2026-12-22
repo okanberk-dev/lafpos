@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/misc';
 import { get } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
-import { ayarEksikNedeni, ayarFarkiDegeri, ayarFarkiEtiketi, ayarKasitliNedeni } from '@/lib/uzaktan-metni';
+import { adsizSubeAdi, ayarEksikNedeni, ayarFarkiDegeri, ayarFarkiEtiketi, ayarKasitliNedeni } from '@/lib/uzaktan-metni';
 import { GROUP } from './TodayStats';
 
 /**
@@ -35,7 +35,7 @@ export function AyarFarki({ subeSayisi }: { subeSayisi: number }) {
             {subeler.length < 2 ? t('ayarFarki.ikiKasa') : ortak.length ? t('ayarFarki.farkli', { sayi: ortak.length }) : t('ayarFarki.ayni')}
           </span>
         </summary>
-        {eksik.length > 0 && <p className="mt-1 text-xs leading-4 text-muted">{eksik.map((e) => `${e.ad}: ${ayarEksikNedeni(e.neden, dil)}`).join(' · ')}</p>}
+        {eksik.length > 0 && <p className="mt-1 text-xs leading-4 text-muted">{eksik.map((e) => `${adsizSubeAdi(e, dil)}: ${ayarEksikNedeni(e.neden, dil)}`).join(' · ')}</p>}
         {farklar.length > 0 && (
           <ul className="mt-2 divide-y divide-[var(--admin-divider)]">
             {farklar.map((f) => (
@@ -47,7 +47,7 @@ export function AyarFarki({ subeSayisi }: { subeSayisi: number }) {
                 <dl className="mt-1 grid gap-0.5">
                   {subeler.map((s) => (
                     <div key={s.id} className="flex min-w-0 gap-2 text-[13px] leading-5">
-                      <dt className="shrink-0 text-muted">{s.ad}</dt>
+                      <dt className="shrink-0 text-muted">{adsizSubeAdi(s, dil)}</dt>
                       <dd className="min-w-0 break-words text-ink-2">{ayarFarkiDegeri(f.degerler[s.id] ?? 'bilinmiyor', dil)}</dd>
                     </div>
                   ))}

@@ -49,7 +49,7 @@ dalda, 0.94.0; GitHub Actions kilitli, CI yerelde).
   "Tümü", Merkez, İndir, ikizler, asistan ekranları, Yardım, kasa asistanı (yanıtının dili de) ve indirilen CSV'nin sütun
   başlıkları. Kalan: K2 ve K3 birleşince `src/lib/faq-en.ts` `KAFE_ADLARI`'ndaki düğme adları o dilimlerin sözlük
   anahtarına bağlanır; gerekçesini kasanın kurduğu iki hata (`donus_engeli`, `sabit_engeli`) ve uygulamalar arası
-  uçların kodları Türkçe. **Sahibin işi:** Uzaktan'daki asistanın İngilizce görüşmesi ajanda
+  uçların kodları Türkçe; listenin geri kalanı kasanın kendi uçlarıdır (K2, K3). **Sahibin işi:** Uzaktan'daki asistanın İngilizce görüşmesi ajanda
   istem izni ister (docs/ASISTAN-SES.md "Yanıtın dili"); kurulum betiği kasa asistanından bu yana çalıştırılmadıysa bir kez
   çalıştırılmalı. Türkçe görüşme izne bakmaz.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.

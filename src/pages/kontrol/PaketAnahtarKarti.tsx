@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { alanAdi, connField } from '@shared/baglanti';
+import { alanAdi, checkConnValue, connField } from '@shared/baglanti';
 import type { PaketAnahtarDurumu, PaketAnahtarYaniti } from '@shared/paket-anahtar';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input } from '@/components/ui/Field';
 import { Badge, Card } from '@/components/ui/misc';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { errorMessage, get, post } from '@/lib/api';
+import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBootQuery } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { type Ceviri, type Dil, useDilDegeri, useT } from '@/lib/dil';
@@ -18,6 +18,20 @@ import { NEDEN, NOT } from './ortak';
 const UC = '/kontrol/paket-anahtarlari';
 
 const zaman = (at: number | null, dil: Dil) => (at ? new Date(at).toLocaleString(dil === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null);
+
+/**
+ * Bulutun reddettiği değerin nedeni (400 `bad_value`) ekranın dilinde: alan kuralı istemcide de var (`checkConnValue`),
+ * gönderilen değerler yeniden denetlenir. Türkçede ve istemcinin bulamadığı nedende null (sunucunun iletisi kalır)
+ */
+export function paketDegerHatasi(degerler: Record<string, string | null>, dil: Dil): string | null {
+  if (dil === 'tr') return null;
+  const hatalar = Object.entries(degerler).flatMap(([key, deger]) => {
+    const f = deger === null ? undefined : connField(key);
+    const r = f && checkConnValue(f, deger!, dil);
+    return r && 'error' in r ? [r.error] : [];
+  });
+  return hatalar.join(' · ') || null;
+}
 
 /** Alanın kaynağı ve durumu, tek satır (değer yok) */
 function kaynak(a: PaketAnahtarDurumu, t: Ceviri, dil: Dil): { metin: string; ton: 'ok' | 'uyari' | 'yok' } {
@@ -63,7 +77,7 @@ export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }
       const silindi = Object.values(degerler).every((v) => v === null);
       toast.ok(silindi ? t('paketAnahtar.kaldirildi') : t('paketAnahtar.kaydedildi'));
     },
-    onError: (e) => toast.err(errorMessage(e)),
+    onError: (e, degerler) => toast.err((e instanceof ApiError && e.code === 'bad_value' && paketDegerHatasi(degerler, dil)) || errorMessage(e, dil)),
   });
 
   const kaydet = (alanlar: PaketAnahtarDurumu[]) => {
@@ -94,7 +108,7 @@ export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }
       {acik && sube && (
         <>
           {q.isPending && <p className="px-5 py-4 text-sm text-muted" role="status">{t('paketAnahtar.yukleniyor')}</p>}
-          {q.isError && <p className={cn('px-5 py-3', NEDEN)} role="alert">{errorMessage(q.error)}</p>}
+          {q.isError && <p className={cn('px-5 py-3', NEDEN)} role="alert">{errorMessage(q.error, dil)}</p>}
           {q.data?.gruplar.map((g) => {
             const dolu = g.alanlar.some((a) => (taslak[a.key] ?? '').trim() !== '');
             return (

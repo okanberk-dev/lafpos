@@ -337,7 +337,7 @@ describe('Uzaktan ucu: kontrol/menu', () => {
     expect([stale.status, stale.body.code]).toEqual([409, 'stale']);
     expect((stale.body.item as PanelKalem).fiyat).toEqual({ priceMinor: 6000, priceMinorL: 8000 });
     const taban = await yaz(deps, ISTEK);
-    expect(taban.body).toEqual({ error: 'Marina şubesinde bu ürünün kendi fiyatı yok', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] });
+    expect(taban.body).toEqual({ error: 'Marina şubesinde bu ürünün kendi fiyatı yok', code: 'taban_etkiler', kural: 'fiyat', subeler: [{ id: 'marina', ad: 'Marina' }] });
     const yok = await yaz(deps, ISTEK);
     expect([yok.status, yok.body.code]).toEqual([404, 'item_not_found']);
     expect((await yaz(deps, ISTEK)).status).toBe(502);
@@ -440,15 +440,15 @@ describe('K1: öteki şubeler için seçim (takipci), sahip kapısı, Geçmiş�
     const notOwner = { error: 'Marina şubesinin fiyatını da birlikte değiştirmeyi yalnız sahip onaylayabilir; Tuzla fiyatı değişmedi', code: 'not_owner', subeler: [{ id: 'marina', ad: 'Marina' }] };
     const a = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 403, json: notOwner })).f });
     const r1 = await yaz(a.deps, { ...ISTEK, takipci: 'birlikte' });
-    expect([r1.status, r1.body]).toEqual([403, notOwner]);
+    expect([r1.status, r1.body]).toEqual([403, { ...notOwner, kural: 'fiyat' }]);
     const site = { error: 'laffogato.net’e ulaşılamadı (Marina bugünkü fiyatında sabitlendi; fiyatı değişmedi, Fiyatlar › Sabitleme’den geri alınabilir)', code: 'site', sabitlenen: [{ id: 'marina', ad: 'Marina', fazla: 1 }] };
     const b = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 502, json: site })).f });
     const r2 = await yaz(b.deps, { ...ISTEK, takipci: 'sabitle' });
-    expect([r2.status, r2.body]).toEqual([502, { error: site.error, code: 'site', sabitlenen: [{ id: 'marina', ad: 'Marina' }] }]);
+    expect([r2.status, r2.body]).toEqual([502, { error: site.error, code: 'site', kural: 'fiyat', sabitlenen: [{ id: 'marina', ad: 'Marina' }] }]);
     const sabitlenemedi = { error: 'Marina şubesinin fiyatı sabitlenemedi; Tuzla fiyatı değişmedi', code: 'sabitlenemedi', subeler: [{ id: 'marina', ad: 'Marina' }], sabitlenen: [] };
     const c = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 409, json: sabitlenemedi })).f });
     const r3 = await yaz(c.deps, { ...ISTEK, takipci: 'sabitle' });
-    expect([r3.status, r3.body]).toEqual([409, { error: sabitlenemedi.error, code: 'sabitlenemedi', subeler: [{ id: 'marina', ad: 'Marina' }] }]);
+    expect([r3.status, r3.body]).toEqual([409, { error: sabitlenemedi.error, code: 'sabitlenemedi', kural: 'fiyat', subeler: [{ id: 'marina', ad: 'Marina' }] }]);
   });
 
   it('yazımın zaman aşımı "yazılmış olabilir, yeniden deneyin" der (okumanınki demez)', async () => {
@@ -486,7 +486,7 @@ describe('K1: öteki şubeler için seçim (takipci), sahip kapısı, Geçmiş�
   it('bugünkü panel takipci’yi bilmez: "yalnız bu şube"ye de 409 taban_etkiler döner, aynen iletilir (ekran sahibe onay sorar)', async () => {
     const { deps } = kur({ oturum: sahip, panelFetch: sahtePanel(() => ({ status: 409, json: { error: 'Marina şubesi de etkilenir', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] } })).f });
     const r = await yaz(deps, { ...ISTEK, takipci: 'sabitle' });
-    expect(r.body).toEqual({ error: 'Marina şubesi de etkilenir', code: 'taban_etkiler', subeler: [{ id: 'marina', ad: 'Marina' }] });
+    expect(r.body).toEqual({ error: 'Marina şubesi de etkilenir', code: 'taban_etkiler', kural: 'fiyat', subeler: [{ id: 'marina', ad: 'Marina' }] });
   });
 
   it('panelin sabitlediği şubeler yanıta yalnız kimlik ve adla geçer', async () => {

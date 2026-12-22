@@ -50,6 +50,42 @@ describe('sık sorulan soruların İngilizcesi', () => {
     expect([...eksik]).toEqual([]);
   });
 
+  it('mağaza şubesinde yanıtın andığı düğmeler perakende ekranınındır, "bill" değil "sale" denir', () => {
+    const c = ctx(ALL_PERMISSIONS, { bar: false, profil: MAGAZA });
+    const adlar = (d: 'tr' | 'en', id: string) => answerParts(faqFor({ ...c, dil: d }).find((i) => i.id === id)?.answer ?? '').flatMap((p) => ('label' in p ? p.label : []));
+    for (const [d, soz] of [['en', en], ['tr', tr]] as const) {
+      expect(adlar(d, 'iptal')).toEqual([soz['perakende.satirSil']]);
+      expect(adlar(d, 'indirim')).toEqual([soz['perakende.islemler'], soz['perakende.satisIndirimi'], soz['perakende.satiraIndirim']]);
+      expect(adlar(d, 'acik-hesap')).toEqual([soz['perakende.islemler'], soz['perakende.musteriSec'], soz['perakende.odemeAl'], soz['nav.musteriler.ad']]);
+      expect(adlar(d, 'tukendi')).toEqual([soz['nav.yonetim.ad'], soz['yonetim.bolum.menu.ad'], soz['urunDurum.tukendiIsaretle'], soz['urunDurum.satisaAc']]);
+    }
+    // Kafenin satış ekranındaki adlar mağazada hiç geçmez (perakendede de olan "Cancel" gibi ortak adlar dışında)
+    const ortak = new Set<string>(Object.values(en));
+    const kafe = new Set<string>(Object.values(KAFE_ADLARI).filter((a) => !ortak.has(a)));
+    for (const p of [ALL_PERMISSIONS, ...Object.values(ROLE_DEFAULTS)]) {
+      for (const i of faqFor(ctx(p, { bar: false, profil: MAGAZA, dil: 'en' }))) {
+        expect(`${i.question} ${answerText(i.answer)}`, i.id).not.toMatch(/\bbills?\b|press and hold/i);
+        for (const x of answerParts(i.answer)) if ('label' in x) for (const l of x.label) expect(kafe.has(l), `${i.id}: ${l}`).toBe(false);
+      }
+      for (const i of faqFor(ctx(p, { bar: false, profil: MAGAZA }))) expect(`${i.question} ${answerText(i.answer)}`, i.id).not.toMatch(/adisyon|basılı tut/i);
+    }
+  });
+
+  it('mağazada ciro dışı kapatma yok; tükendi ürünleri yönetene anlatılır', () => {
+    const ids = (p: Iterable<Permission>, profil?: SubeProfili) => faqFor(ctx(p, { bar: false, profil })).map((i) => i.id);
+    expect(ids(ALL_PERMISSIONS)).toContain('ikram');
+    expect(ids(ALL_PERMISSIONS, MAGAZA)).not.toContain('ikram');
+    expect(ids(['urun.tukendi'])).toContain('tukendi');
+    expect(ids(['urun.tukendi'], MAGAZA)).not.toContain('tukendi');
+    expect(ids(['menu.yonet'], MAGAZA)).toContain('tukendi');
+  });
+
+  it('hesap bölmede iki ayrı "Split" karışmaz: adisyonunki yoluyla yazılır', () => {
+    const yanit = faqFor(ctx(ALL_PERMISSIONS, { dil: 'en' })).find((i) => i.id === 'hesap-bol')!.answer;
+    expect(yanit).toMatch(/use \[\[Actions › Split\]\] on the bill/);
+    expect(yanit.match(/\[\[Split\]\]/g)).toHaveLength(1);
+  });
+
   it('maliyet, kasa rakamı ve kafe konuları İngilizcede de yalnız görebilene', () => {
     for (const c of BAGLAMLAR) {
       const metin = faqFor({ ...c, dil: 'en' }).map((i) => `${i.question} ${answerText(i.answer)}`).join(' ');

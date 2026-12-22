@@ -825,13 +825,13 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
       if ('ad' in body) next.ad = text(body.ad, 60) || null;
       if ('kod' in body) {
         const kod = normalizeBranchCode(body.kod);
-        if (kod === undefined) return fail(400, 'Şube kodu yalnız harf, rakam ve tire olabilir; en çok 12 karakter', 'bad_body');
+        if (kod === undefined) return fail(400, 'Şube kodu yalnız harf, rakam ve tire olabilir; en çok 12 karakter', 'bad_body', 'subeKodu');
         next.kod = kod;
       }
       if (body.mod === 'elle' || body.mod === 'otomatik') next.mod = body.mod;
       if (body.lisans === 'aktif') {
         const bitis = body.bitis == null || body.bitis === '' ? null : String(body.bitis);
-        if (bitis != null && !/^\d{4}-\d{2}-\d{2}$/.test(bitis)) return fail(400, 'Bitiş tarihi anlaşılamadı', 'bad_body');
+        if (bitis != null && !/^\d{4}-\d{2}-\d{2}$/.test(bitis)) return fail(400, 'Bitiş tarihi anlaşılamadı', 'bad_body', 'bitis');
         next.lisans = { durum: 'aktif', bitis };
       } else if (body.lisans === 'pasif') {
         // Zaten pasifse uyarı süresi baştan başlamaz
@@ -846,7 +846,7 @@ export async function merkez(req: Request, url: URL, path: string, deps: MerkezD
     }
 
     const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string' && ID_RE.test(x)).slice(0, 200) : [];
-    if (!ids.length) return fail(400, 'Dükkân seçin', 'bad_body');
+    if (!ids.length) return fail(400, 'Dükkân seçin', 'bad_body', 'dukkan');
     const release = await deps.fetchRelease();
 
     // Şimdi güncelle (requestUpdateNow): hedef kanalın son derlemesi ve kasaya "hemen denetle" isteği

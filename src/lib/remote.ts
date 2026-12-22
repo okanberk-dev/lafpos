@@ -216,7 +216,7 @@ export function listeBayat(tumu: unknown, liste: unknown): boolean {
 export function remoteTitle(multi: boolean, tumu: boolean, current: RemoteShop | null, t: (anahtar: DilAnahtari, degerler?: Degerler) => string = etkinCeviri): string | null {
   if (!multi) return null;
   if (tumu) return t('uzaktan.baslik', { ad: t('tumu.ad') });
-  return t('uzaktan.baslik', { ad: current ? subeEtiketiOf(current) : t('uzaktan.sube') });
+  return t('uzaktan.baslik', { ad: current ? subeEtiketiOf(current, t) : t('uzaktan.sube') });
 }
 
 /** Uzakta görünen ekranlar; Merkez, Uzaktan yönetim ve İndir (siteden kurulum) yalnız uzakta ve yalnız oturumda */

@@ -1951,7 +1951,7 @@ export function sumStaff(range: Range, days: DayRep[]) {
 export function reportRange(url: URL, today: string): Range | Response {
   const from = url.searchParams.get('from') ?? today;
   const to = url.searchParams.get('to') ?? today;
-  if (!isCalendarDate(from) || !isCalendarDate(to)) return fail(422, 'Tarih geçersiz', 'validation');
+  if (!isCalendarDate(from) || !isCalendarDate(to)) return fail(422, 'Tarih geçersiz', 'validation', 'tarih');
   const r = from <= to ? { from, to } : { from: to, to: from };
   if (dayCount(r) > REPORT_MAX_DAYS) return fail(422, `Rapor dönemi en çok ${REPORT_MAX_DAYS} gün olabilir; daha kısa bir aralık seçin`, 'range_too_long');
   return r;
@@ -2940,7 +2940,7 @@ async function handle(req: Request): Promise<Response> {
     if (tries > LOGIN_LIMIT) return fail(429, 'Çok fazla deneme; 15 dakika sonra yeniden deneyin', 'rate_limited');
     const email = normalizeEmail(login.eposta);
     const password = String(login.parola ?? '');
-    if (!email || !password) return fail(400, 'E-posta ve parolayı girin', 'bad_body');
+    if (!email || !password) return fail(400, 'E-posta ve parolayı girin', 'bad_body', 'giris');
     if (path === 'uzaktan/uye') {
       // Kişisel davet her yolda okunur (sahipte de): yanıt süresi e-postanın ortamda olup olmadığını söylemez
       let rawDavet = await redis('GET', davetKey(email));

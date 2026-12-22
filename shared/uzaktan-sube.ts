@@ -10,7 +10,7 @@
  * Para birimi (KP-11): toplam ve toplamın günü yalnız ana para birimindeki (Türk lirası) şubelerden. Başka para birimiyle
  * çalışan şube (`para`) kendi satırında kendi simgesiyle durur, toplama girmez; kur çevirisi yok
  */
-import { cevir, type Dil, VARSAYILAN_DIL } from './dil/index.js';
+import { cevir, type Degerler, type Dil, type DilAnahtari } from './dil/index.js';
 import type { SubeGunu } from './gun-durumu.js';
 import { paraBicimi, type ParaProfili, VARSAYILAN_PARA } from './money.js';
 
@@ -173,5 +173,8 @@ export function subeDurumu(s: Pick<TumuSube, 'at' | 'gunAcik'>, now: number): Su
   return s.gunAcik && age > SUBE_ESKI_MS ? 'eski' : 'canli';
 }
 
-/** Seçicide ve başlıkta şubenin adı: ad yoksa kimliğin başı ("Şube 3f2a"; İngilizcede "Branch 3f2a") */
-export const subeEtiketiOf = (s: { id: string; ad: string | null }, dil: Dil = VARSAYILAN_DIL) => s.ad?.trim() || cevir(dil, 'tumu.subeAdsiz', { kimlik: s.id.slice(0, 4) });
+/** Seçicide ve başlıkta şubenin adı: ad yoksa kimliğin başı ("Şube 3f2a"; İngilizcede "Branch 3f2a"). Dil ya da ekranın çevirisi hep verilir */
+export const subeEtiketiOf = (s: { id: string; ad: string | null }, dil: Dil | ((anahtar: DilAnahtari, degerler?: Degerler) => string)) => {
+  const kimlik = { kimlik: s.id.slice(0, 4) };
+  return s.ad?.trim() || (typeof dil === 'function' ? dil('tumu.subeAdsiz', kimlik) : cevir(dil, 'tumu.subeAdsiz', kimlik));
+};

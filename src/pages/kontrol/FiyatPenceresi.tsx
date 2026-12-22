@@ -35,9 +35,10 @@ import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, Segmented } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
-import { ApiError, errorMessage } from '@/lib/api';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { fiyatHatasi, kalemNedeni, yarinEtiketi, yazilmisOlabilirDedi, yazimMesaji } from '@/lib/fiyat-metni';
 import { fiyatIptal, fiyatYaz, kontrolAnahtari } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
 import { FormAlti, FormHatasi, NOT } from './ortak';
@@ -186,7 +187,7 @@ export function FiyatPenceresi({
   const bekleyenler = k.bekleyen.filter((b) => Date.parse(b.effectiveFrom) > now);
   const paneldeFarkli = !ayniFiyat(urun, k.fiyat, tek);
 
-  const gecerlilikMetni = (effectiveFrom: string | null) => (!effectiveFrom ? t('kontrol.fp.hemen') : gec === 'yarin' ? menu.yarin0500Etiket : t('kontrol.fp.itibariyla', { an: anMetni(effectiveFrom, dil) }));
+  const gecerlilikMetni = (effectiveFrom: string | null) => (!effectiveFrom ? t('kontrol.fp.hemen') : gec === 'yarin' ? yarinEtiketi(menu, dil) : t('kontrol.fp.itibariyla', { an: anMetni(effectiveFrom, dil) }));
 
   /** Panel öteki şubeler için iki seçeneği biliyor (PR-P1); "onlarda da değişsin"i ayrıca biliyor mu */
   const ikiSecenek = takipciBilinir(menu);
@@ -234,9 +235,10 @@ export function FiyatPenceresi({
       // Kasa açılış verisini hemen yeniden sorar (değişmediyse 304); satır kasaya geçişi 15 sn'de bir izler
       void qc.invalidateQueries({ queryKey: ['bootstrap'] });
       // Panelin iletisi sabitlenen şubeyi zaten söyler (" · Marina bugünkü fiyatında kaldı"); söylemiyorsa eklenir
-      const sabit = r.sabitlenen?.length && !r.mesaj.includes('bugünkü fiyatında') ? t('kontrol.fp.sabitKaldi', { subeler: r.sabitlenen.map((x) => x.ad).join(', ') }) : '';
-      if (r.degisti) toast.ok(`${r.mesaj}.${sabit} ${effectiveFrom ? t('kontrol.fp.oAnda') : kasaAcik ? t('kontrol.fp.kasayaGecer', { sure }) : t('kontrol.fp.acilincaUygulanir')}`);
-      else toast.info(r.mesaj);
+      const mesaj = yazimMesaji(r, dil);
+      const sabit = r.sabitlenen?.length && !mesaj.includes('bugünkü fiyatında') ? t('kontrol.fp.sabitKaldi', { subeler: r.sabitlenen.map((x) => x.ad).join(', ') }) : '';
+      if (r.degisti) toast.ok(`${mesaj}.${sabit} ${effectiveFrom ? t('kontrol.fp.oAnda') : kasaAcik ? t('kontrol.fp.kasayaGecer', { sure }) : t('kontrol.fp.acilincaUygulanir')}`);
+      else toast.info(mesaj);
       if (r.degisti && r.hemen) onYazildi?.(r, { m: pm, l: tek ? null : pl });
       onClose();
     } catch (e) {
@@ -248,7 +250,7 @@ export function FiyatPenceresi({
         if (yeni) {
           gorulenYenile(yeni);
           setDegisti(true);
-          if (kismi) setHata(errorMessage(e));
+          if (kismi) setHata(fiyatHatasi(e, dil));
           void qc.invalidateQueries({ queryKey: [...kontrolAnahtari.hepsi, 'menu'] });
           return;
         }
@@ -260,12 +262,12 @@ export function FiyatPenceresi({
         // seçip yeniden yazar
         if (ikiSecenek) {
           setTakipci('sabitle');
-          setSecim({ subeler, mesaj: e.message });
+          setSecim({ subeler, mesaj: fiyatHatasi(e, dil) });
           return;
         }
         // Eski panel: bugünkü onay ("Yine de değiştir" öteki şubelerde de değiştirir); yalnız sahip (bulut da denetler)
-        if (!sahip) return setHata(t('kontrol.fp.yalnizSahip', { mesaj: e.message }));
-        const ok = await confirmDialog({ title: t('kontrol.fp.baskaSube'), body: `${e.message}${subeler.length ? ` (${subeler.join(', ')})` : ''}`, confirmLabel: t('kontrol.fp.yineDeDegistir'), tone: 'primary' });
+        if (!sahip) return setHata(t('kontrol.fp.yalnizSahip', { mesaj: fiyatHatasi(e, dil) }));
+        const ok = await confirmDialog({ title: t('kontrol.fp.baskaSube'), body: `${fiyatHatasi(e, dil)}${subeler.length ? ` (${subeler.join(', ')})` : ''}`, confirmLabel: t('kontrol.fp.yineDeDegistir'), tone: 'primary' });
         // `await`: ikinci istek bitmeden bu çağrının `finally`'si düğmeyi açmasın
         if (ok) return await gonder({ tabanOnay: true }, true);
         return;
@@ -274,7 +276,7 @@ export function FiyatPenceresi({
       if (e instanceof ApiError && Array.isArray(e.data.sabitlenen)) void qc.invalidateQueries({ queryKey: [...kontrolAnahtari.hepsi, 'menu'] });
       // Zaman aşımı ya da bağlantı kopması: panel yazmış olabilir; aynı gövdeyle yeniden basmak aynı istek kimliğini kullanır
       const belirsiz = e instanceof ApiError && (e.status === 0 || e.status === 504 || e.code === 'panel_ulasilamadi');
-      setHata(belirsiz && !/yazılmış olabilir/.test(errorMessage(e)) ? `${errorMessage(e, dil)}. ${t('kontrol.fp.yazilmisOlabilir')}` : errorMessage(e, dil));
+      setHata(belirsiz && !yazilmisOlabilirDedi(e) ? `${fiyatHatasi(e, dil)}. ${t('kontrol.fp.yazilmisOlabilir')}` : fiyatHatasi(e, dil));
     } finally {
       setBekle(false);
     }
@@ -304,7 +306,7 @@ export function FiyatPenceresi({
       const r = await fiyatIptal({ requestId, ...govde }, dukkan);
       void qc.invalidateQueries({ queryKey: [...kontrolAnahtari.hepsi, 'menu'] });
       void qc.invalidateQueries({ queryKey: kontrolAnahtari.durum });
-      toast.ok(r.mesaj);
+      toast.ok(dil === 'tr' ? r.mesaj : t('kontrol.fp.iptalEdildi'));
       if (r.item) {
         // Panelin güncel kalemi: ekranın sonraki okuması aynı özetle gelir, "bu arada değişti" sayılmaz
         setGorulen(r.item);
@@ -317,7 +319,7 @@ export function FiyatPenceresi({
         void qc.invalidateQueries({ queryKey: [...kontrolAnahtari.hepsi, 'menu'] });
       }
       const belirsiz = e instanceof ApiError && (e.status === 0 || e.status === 504 || e.code === 'panel_ulasilamadi');
-      setHata(belirsiz ? t('kontrol.fp.iptalOlabilir', { hata: errorMessage(e, dil) }) : errorMessage(e, dil));
+      setHata(belirsiz ? t('kontrol.fp.iptalOlabilir', { hata: fiyatHatasi(e, dil) }) : fiyatHatasi(e, dil));
     } finally {
       setIptalBekle(null);
     }
@@ -336,7 +338,7 @@ export function FiyatPenceresi({
   const secenekler: { value: Gecerlilik; label: string }[] = zamanli
     ? [
         { value: 'hemen', label: t('kontrol.fp.hemen') },
-        { value: 'yarin', label: menu.yarin0500Etiket },
+        { value: 'yarin', label: yarinEtiketi(menu, dil) },
         { value: 'baska', label: t('kontrol.fp.baskaAn') },
       ]
     : [{ value: 'hemen', label: t('kontrol.fp.hemen') }];
@@ -416,7 +418,7 @@ export function FiyatPenceresi({
         <fieldset className="mt-4">
           <legend className="mb-1.5 text-sm font-medium text-ink">{t('kontrol.fp.gecerlilik')}</legend>
           <Segmented<Gecerlilik> label={t('kontrol.fp.gecerlilik')} value={zamanli ? gec : 'hemen'} onChange={setGec} options={secenekler} wrap />
-          {!zamanli && <p className={cn('mt-1.5', NOT)}>{typeof k.zamanli === 'string' ? k.zamanli : t('kontrol.fp.hemenGecerli')}</p>}
+          {!zamanli && <p className={cn('mt-1.5', NOT)}>{typeof k.zamanli === 'string' ? kalemNedeni(k.zamanli, dil) : t('kontrol.fp.hemenGecerli')}</p>}
           {zamanli && gec === 'baska' && (
             <Field label={t('kontrol.fp.an')} error={alanin('an')} className="mt-3">
               <Input type="datetime-local" value={an} onChange={(e) => setAn(e.target.value)} />

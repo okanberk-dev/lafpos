@@ -120,7 +120,7 @@ export const gorusmeKey = (conversationId: string) => `${GORUSME_ONEKI}${createH
 // ─── Yardımcılar ─────────────────────────────────────────────────────────────
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
-const fail = (status: number, error: string, code: string) => json({ error, code }, status);
+const fail = (status: number, error: string, code: string, kural?: string) => json({ error, code, ...(kural ? { kural } : {}) }, status);
 const yasak = () => json({ tamam: false, hata: YETKISIZ_METNI }, 403);
 const imzaHatasi = () => json({ error: 'imza' }, 401);
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -244,7 +244,7 @@ async function ayarUcu(req: Request, url: URL, deps: AsistanDeps): Promise<Respo
   const p = ayarIstegi.safeParse(govde);
   if (!p.success) return fail(400, 'Ayar anlaşılamadı', 'bad_body');
   const yeni: AsistanAyari = { ...simdiki, ...Object.fromEntries(Object.entries(p.data).filter(([, v]) => v !== undefined)) } as AsistanAyari;
-  if (yeni.denemeSubesi && !(await deps.veri.dukkanlar()).some((d) => d.id === yeni.denemeSubesi)) return fail(400, 'Bu şube veri göndermiyor', 'bad_body');
+  if (yeni.denemeSubesi && !(await deps.veri.dukkanlar()).some((d) => d.id === yeni.denemeSubesi)) return fail(400, 'Bu şube veri göndermiyor', 'bad_body', 'denemeSubesi');
   await deps.redis('SET', ayarKey, JSON.stringify({ ...yeni, at: (deps.now ?? Date.now)(), kim: ben.eposta }));
   return json({ demo: false, hazir, ortam, ayar: yeni } satisfies AsistanAyarYaniti);
 }
@@ -362,7 +362,7 @@ async function oturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise<Res
   const ayar = ayarOku(rawAyar);
   if (!ayar.acik) return fail(409, OTURUM_METINLERI.ayarKapali, 'asistan_kapali');
   if (ayar.deneme && ben.rol !== 'sahip') return fail(403, OTURUM_METINLERI.deneme, 'asistan_deneme');
-  if ((await say(deps.redis, oturumSayacKey(Math.floor(nowMs / 60_000), uid), 120)) > OTURUM_SINIRI) return fail(429, OTURUM_METINLERI.hiz, 'rate_limited');
+  if ((await say(deps.redis, oturumSayacKey(Math.floor(nowMs / 60_000), uid), 120)) > OTURUM_SINIRI) return fail(429, OTURUM_METINLERI.hiz, 'rate_limited', 'dakika');
   if (Number(rawGun ?? 0) >= ayar.gunlukSinir) return fail(429, OTURUM_METINLERI.gunlukSinir(ayar.gunlukSinir), 'asistan_sinir');
   // Kapsam: deneme modunda seçilmiş tek şube; sınırlı üyede onun şubeleri; değilse bütün şubeler
   let kapsam: OturumKapsami = 'hepsi';
@@ -458,7 +458,7 @@ async function kasaOturumUcu(req: Request, url: URL, deps: AsistanDeps): Promise
   const sube = kafe.sube ?? govdeSube ?? 'kafe';
   const nowMs = (deps.now ?? Date.now)();
   const tarih = isGunu(nowMs);
-  if ((await say(deps.redis, kasaDakikaKey(Math.floor(nowMs / 60_000), sube), 120)) > KASA_DAKIKA_SINIRI) return fail(429, KASA_OTURUM_METINLERI.hiz, 'rate_limited');
+  if ((await say(deps.redis, kasaDakikaKey(Math.floor(nowMs / 60_000), sube), 120)) > KASA_DAKIKA_SINIRI) return fail(429, KASA_OTURUM_METINLERI.hiz, 'rate_limited', 'dakika');
   if (Number((await deps.redis('GET', kasaGunKey(tarih, sube))) ?? 0) >= KASA_GUNLUK_GORUSME) return fail(429, KASA_OTURUM_METINLERI.gunluk(KASA_GUNLUK_GORUSME), 'asistan_sinir');
   let signedUrl: string;
   try {

@@ -105,6 +105,9 @@ export interface KontrolMenuKapali {
   ok: false;
   neden: string;
   kod: string;
+  /** Nedenin ekranın dilindeki karşılığını seçer (`hata.<kod>.<kural>` ya da `hata.<kod>.<durum>`); Türkçe ekran `neden`i yazar */
+  kural?: string;
+  durum?: number;
 }
 export type KontrolMenuYaniti = KontrolMenuPaneli | KontrolMenuKapali;
 
