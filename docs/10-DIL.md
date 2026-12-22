@@ -14,7 +14,7 @@ fiş değişmez. Yalnız Türkçe ve İngilizce (`shared/dil`).
 | Uzaktan, giriş sayfası ve ortak parola | bu cihazda giriş sayfasında seçilen › seçili mağaza şubesinin dili › Türkçe |
 
 - **Kendi seçimi:** Araçlar'daki TR | EN (`PATCH /api/auth/me/dil`, `{ "dil": "tr" | "en" | null }`; oturum yeter, yetki
-  istemez) ya da Yönetim › Personel'de kişinin "Ekran dili" (`personel` yetkisi, denetim kaydına yazılır). null seçimi
+  istemez) ya da Yönetim › Personel'de kişinin "Ekran dili" (`personel.yonet` yetkisi, denetim kaydına yazılır). null seçimi
   kaldırır. Ekran yanıtı beklemeden değişir; yazılamazsa eski dile döner.
 - **Panel hesabındaki dil:** bağlantı sorusunun yanıtıyla gelir (`docs/03-ENTEGRASYON.md` §4.8 "Kişi dilleri"); kasadaki
   seçim hep üstündür. Kişinin sonraki girişinde görünür.

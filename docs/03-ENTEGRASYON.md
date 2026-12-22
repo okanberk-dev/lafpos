@@ -1659,7 +1659,8 @@ hesabında dil seçiliyse, dil bağlantı sorusunun (§4b) yanıtıyla gelir. Ye
 - _Sorgu:_ kasada n kişinin panel dili duruyorsa `kdil=<n>` (en sonda). Hiç yokken alan gitmez: kafe kasasının sorusu ve
   yanıtı bayt bayt aynıdır.
 - Kasa haritayı `sync_state` `panel.kisiDilleri`'nde ve bellekte tutar (`server/lib/panel-kisi-dili.ts`). Kişinin kasadaki
-  kendi seçimi (`users.dil`; Araçlar'daki TR | EN ya da Yönetim › Personel) hep önce gelir. Yeni değer kişinin sonraki
+  kendi seçimi (`users.dil`; Araçlar'daki TR | EN, `PATCH /api/auth/me/dil`, ya da Yönetim › Personel) hep önce gelir ve
+  panele gitmez (sıranın tamamı `docs/10-DIL.md` §1). Yeni değer kişinin sonraki
   girişinde ya da sayfa açılışında görünür; açık ekranın dili iş ortasında değişmez. Yönetim › Personel'de kişinin dili
   "Varsayılan"ken "Panel hesabından: English" yazar.
 - Fiş, Z, müşteri ekranı ve gün sonu metni kişinin dilinden etkilenmez; şubenin dilindedir.
