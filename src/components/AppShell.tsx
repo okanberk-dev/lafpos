@@ -382,13 +382,24 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   );
 
   const dilRow = (
-    // Dil: Türkçe ya da İngilizce (bu cihazda saklanır, anında uygulanır); tema satırının kalıbında
-    <div className={cn(drawerRow, 'flex-wrap gap-y-2 hover:pl-0.5')} style={{ animationDelay: `${155 + items.length * 35}ms` }}>
-      <DrawerLabel hint={t('dil.ipucu')}>{t('dil.etiket')}</DrawerLabel>
-      <span>
-        <DilSecimi />
-      </span>
-    </div>
+    // Dil: Türkçe ya da İngilizce; kişinin hesabına yazılır (demoda cihaza), anında uygulanır; tema satırının kalıbında.
+    // Ayar yetkisi olan kişi bu cihazın dilini de seçer: kendi dilini seçmemiş personel cihazda onu görür
+    <>
+      <div className={cn(drawerRow, 'flex-wrap gap-y-2 hover:pl-0.5')} style={{ animationDelay: `${155 + items.length * 35}ms` }}>
+        <DrawerLabel hint={t(DEMO && !me.dil ? 'dil.ipucu' : 'dil.hesapIpucu')}>{t('dil.etiket')}</DrawerLabel>
+        <span>
+          <DilSecimi />
+        </span>
+      </div>
+      {!DEMO && can('ayar.yonet') && (
+        <div className={cn(drawerRow, 'flex-wrap gap-y-2 hover:pl-0.5')} style={{ animationDelay: `${190 + items.length * 35}ms` }}>
+          <DrawerLabel hint={t('dil.cihazIpucu')}>{t('dil.cihaz')}</DrawerLabel>
+          <span>
+            <DilSecimi hedef="cihaz" />
+          </span>
+        </div>
+      )}
+    </>
   );
 
   return (

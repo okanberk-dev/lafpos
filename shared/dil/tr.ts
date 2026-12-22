@@ -9,6 +9,11 @@ export const tr = {
   // Dil seçimi (giriş ekranı ve Araçlar çekmecesi)
   'dil.etiket': 'Dil',
   'dil.ipucu': 'Bu cihazda saklanır',
+  'dil.hesapIpucu': 'Hesabınıza kaydedilir',
+  'dil.cihaz': 'Bu cihazın dili',
+  'dil.cihazIpucu': 'Dilini seçmeyen personel bunu görür',
+  'dil.teklif': 'Hesabınızda da Türkçe kullanılsın mı?',
+  'dil.teklifEvet': 'Evet, kaydet',
   'dil.kisi': 'Ekran dili',
   'dil.kisiIpucu': 'fişler şubenin dilinde kalır',
   'dil.varsayilan': 'Varsayılan (cihaz / şube)',

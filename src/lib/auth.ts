@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import type { Permission } from '@shared/permissions';
+import type { Dil } from '@shared/dil';
 import type { MeDTO } from '@shared/types';
-import { get, getToken, post, setToken, setUnauthorizedHandler } from './api';
+import { get, getToken, patch, post, setToken, setUnauthorizedHandler } from './api';
+import { girisTeklifiniAl, kisiDiliniBirak, kisiDiliniKur } from './dil';
+import { dilTeklifEt } from './dilTeklifi';
 import { endSession } from './sessionEnd';
 
 interface AuthState {
@@ -12,9 +15,14 @@ interface AuthState {
   logout: () => Promise<void>;
   /** Oturumu sunucuda kapatmadan ekranı kilitler (aynı cihaz, başka kullanıcı) */
   clear: () => void;
+  /** Kişinin ekran dili: ekran hemen değişir, hesabına yazılır (bütün cihazlarda geçer). Yazılamazsa eski dile döner ve hatayı atar */
+  dilSec: (dil: Dil) => Promise<void>;
 }
 
-export const useAuth = create<AuthState>((set) => ({
+/** Art arda dil seçiminde yalnız son seçimin yanıtı ekrana uygulanır */
+let dilSirasi = 0;
+
+export const useAuth = create<AuthState>((set, al) => ({
   me: null,
   ready: false,
   init: async () => {
@@ -24,16 +32,22 @@ export const useAuth = create<AuthState>((set) => ({
     }
     try {
       const me = await get<MeDTO>('/auth/me');
+      // Kişinin dili ekran çizilmeden önce
+      kisiDiliniKur(me.dil);
       set({ me, ready: true });
     } catch {
       setToken(null);
+      kisiDiliniBirak();
       set({ me: null, ready: true });
     }
   },
   login: async (pin) => {
     const res = await post<{ token: string; me: MeDTO }>('/auth/login', { pin, device: navigator.userAgent.slice(0, 120) });
     setToken(res.token);
+    kisiDiliniKur(res.me.dil);
+    const teklif = girisTeklifiniAl();
     set({ me: res.me });
+    if (teklif) dilTeklifEt(teklif, () => al().dilSec(teklif));
     return res.me;
   },
   logout: async () => {
@@ -50,6 +64,23 @@ export const useAuth = create<AuthState>((set) => ({
     setToken(null);
     set({ me: null });
     endSession();
+  },
+  dilSec: async (dil) => {
+    const sira = ++dilSirasi;
+    const kisi = al().me?.id;
+    // İstek sürerken ekran kilitlendiyse ya da yeni seçim yapıldıysa bu yanıt ekranı değiştirmez
+    const gecerli = () => sira === dilSirasi && !!kisi && al().me?.id === kisi;
+    kisiDiliniKur(dil);
+    try {
+      const me = await patch<MeDTO>('/auth/me/dil', { dil });
+      if (gecerli()) {
+        kisiDiliniKur(me.dil);
+        set({ me });
+      }
+    } catch (e) {
+      if (gecerli()) kisiDiliniKur(al().me?.dil);
+      throw e;
+    }
   },
 }));
 

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { cevir, type Degerler, type Dil, type DilAnahtari, dilEtiketi, etkinDiliKur, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import type { SubeProfili } from '@shared/profil';
 import { fmtDateLong, fmtDateShort } from '@shared/time';
+import { getToken } from './api';
 import { ekranProfili, REMOTE, storedShop } from './remote';
 import { onSessionEnd } from './sessionEnd';
 import { readLocalPref, removeLocalPref, writeLocalPref } from './tercih';
@@ -19,17 +20,34 @@ export const DIL_PREF = 'dil';
  */
 export const SUBE_DILI_PREF = import.meta.env.MODE === 'demo' ? 'demo.subeDili' : 'subeDili';
 
-/** Cihazda seçilen dil; seçim yoksa (ya da bozuksa) null */
-function seciliDil(): Dil | null {
-  const v = readLocalPref<unknown>(DIL_PREF, null);
+/**
+ * Giriş ekranındaki TR | EN'in anahtarı (`asilpos.pref.girisDili`): yalnız oturum yokken okunur. Ortak tablette düğmeyi
+ * kullanan kişinin seçimi sonraki kişinin oturumuna ve hesabına geçmez; kilitlenen ekran yine o dilde bekler
+ */
+export const GIRIS_DILI_PREF = 'girisDili';
+
+const kayitliDil = (anahtar: string): Dil | null => {
+  const v = readLocalPref<unknown>(anahtar, null);
   return gecerliDil(v) ? v : null;
-}
+};
+
+/** Cihazda seçilen dil; seçim yoksa (ya da bozuksa) null */
+const seciliDil = () => kayitliDil(DIL_PREF);
 
 /**
- * Bu oturumda cihazın dili seçildi mi (`setDil`, ya da açılışta okunan seçim). Seçim yerel depoya yazılamazsa (özel
- * pencere, dolu depo) bellekte kalır; şubenin dili onu oturum boyunca ezmesin diye `subeDiliniKur` buna da bakar
+ * Cihazın bu sayfadaki seçimi (`setDil`, ya da açılışta okunan). Seçim yerel depoya yazılamazsa (özel pencere, dolu depo)
+ * bellekte kalır; şubenin dili onu oturum boyunca ezmesin diye `subeDiliniKur` buna da bakar
  */
-let secimVar = false;
+let bellektekiSecim: Dil | null = null;
+
+/** Oturumdaki kişinin kendi dili uygulandı: şubenin ve cihazın dili ekranı değiştirmez */
+let kisiVar = false;
+
+/** Oturum açık mı: kapalıyken giriş ekranının dili geçer */
+let oturumVar = false;
+
+/** Giriş ekranındaki düğmeyle bu girişte seçilen dil; girişte bir kez okunur, oturum kapanınca silinir */
+let akistaSecilen: Dil | null = null;
 
 /**
  * Cihazda seçim yoksa dil: şubenin dili (KS04; şube profilinin `dil`'i). Giriş ekranı onu GET /auth/users yanıtından,
@@ -49,13 +67,60 @@ export function varsayilanDil(): Dil {
  */
 export function dilOku(): Dil {
   if (REMOTE) return VARSAYILAN_DIL;
-  return seciliDil() ?? varsayilanDil();
+  return seciliDil() ?? bellektekiSecim ?? varsayilanDil();
+}
+
+/** Oturum yokken ekranın dili: giriş ekranında seçilen, yoksa cihazınki */
+const oturumsuzDil = (): Dil => (REMOTE ? null : (akistaSecilen ?? kayitliDil(GIRIS_DILI_PREF))) ?? dilOku();
+
+function ekranaUygula(dil: Dil) {
+  dilUygula(dil);
+  useDil.setState({ dil });
+}
+
+/**
+ * Kişi girdi (giriş, sayfa açılışındaki /auth/me ya da kişinin dili değişti): kendi dili (`me.dil`) üstündür; seçmemiş
+ * kişide cihazın, yoksa şubenin dili. Giriş ekranında seçilen dil oturuma geçmez. Yerel depoya yazılmaz: ortak tablette
+ * sonraki kişi kendi dilini görür. AsilPOS Uzaktan'da bir şey yapmaz (`uzaktanDiliniKur`)
+ */
+export function kisiDiliniKur(dil: Dil | null | undefined): void {
+  if (REMOTE) return;
+  oturumVar = true;
+  kisiVar = gecerliDil(dil);
+  ekranaUygula(gecerliDil(dil) ? dil : dilOku());
+}
+
+/** Oturum kapandı (çıkış, kilit, sunucunun 401'i): kişinin dili bırakılır, giriş ekranı cihazın giriş dilinde */
+export function kisiDiliniBirak(): void {
+  if (REMOTE) return;
+  oturumVar = false;
+  kisiVar = false;
+  akistaSecilen = null;
+  ekranaUygula(oturumsuzDil());
+}
+
+/** Giriş ekranındaki TR | EN: bu cihazın giriş ekranını çevirir, cihazın ve kişinin dilini değiştirmez */
+export function girisDiliniSec(dil: Dil): void {
+  akistaSecilen = dil;
+  writeLocalPref(GIRIS_DILI_PREF, dil);
+  ekranaUygula(dil);
+}
+
+/**
+ * Az önce giren kişiye bir kez sorulacak dil ("Hesabınızda da bu dil kullanılsın mı?"): giriş ekranındaki düğmeyi bu
+ * girişte kullandıysa, kendi dili yoksa ve açılan ekran o dilde değilse. Okununca silinir: sonraki kişiye sorulmaz
+ */
+export function girisTeklifiniAl(): Dil | null {
+  const dil = akistaSecilen;
+  akistaSecilen = null;
+  return dil && !kisiVar && dil !== useDil.getState().dil ? dil : null;
 }
 
 /**
  * Şubenin dili geldi (giriş ekranının yanıtı ya da açılış verisinin profili; alan yoksa Türkçe). Son bilinen değer
  * saklanır: Türkçe olmayan dil yazılır, Türkçeye dönen şubenin kaydı silinir; değişmediyse yerel depoya dokunulmaz.
- * Cihazda seçim yoksa ekran hemen o dile geçer; seçim varsa o üstündür. Seçim yazılmaz (`setDil` değil): şube dili
+ * Cihazda seçim yoksa ekran hemen o dile geçer; seçim varsa o üstündür. Oturumdaki kişinin kendi dili ve giriş ekranında
+ * seçilen dil de üstündür. Seçim yazılmaz (`setDil` değil): şube dili
  * cihazın seçimi sayılmaz. AsilPOS Uzaktan'da bir şey yapmaz: orada dil `uzaktanDiliniKur`'dan, son bilinen değer de
  * saklanmaz (kasanın anahtarı)
  */
@@ -66,9 +131,9 @@ export function subeDiliniKur(dil: Dil | null | undefined): void {
   if (sube === VARSAYILAN_DIL) {
     if (kayitli !== null) removeLocalPref(SUBE_DILI_PREF);
   } else if (kayitli !== sube) writeLocalPref(SUBE_DILI_PREF, sube);
-  if (seciliDil() || secimVar || useDil.getState().dil === sube) return;
-  dilUygula(sube);
-  useDil.setState({ dil: sube });
+  if (kisiVar || (!oturumVar && (akistaSecilen ?? kayitliDil(GIRIS_DILI_PREF)))) return;
+  if (seciliDil() || bellektekiSecim || useDil.getState().dil === sube) return;
+  ekranaUygula(sube);
 }
 
 /** Oturumun sırası: her oturum sonunda artar (`uzaktanDiliniKur`'un yarış koruması) */
@@ -90,8 +155,7 @@ export function uzaktanDiliniKur(profil: SubeProfili | null | undefined, sube: s
   const p = ekranProfili(profil, sube);
   const dil = p && p.isTuru === 'perakende' && gecerliDil(p.dil) ? p.dil : VARSAYILAN_DIL;
   if (useDil.getState().dil === dil) return;
-  dilUygula(dil);
-  useDil.setState({ dil });
+  ekranaUygula(dil);
 }
 
 // Uzaktan'da oturum kapanınca giriş ekranı Türkçe (önceki şubenin dili kalmaz); sıra artar, kapanmadan önce giden
@@ -99,6 +163,7 @@ export function uzaktanDiliniKur(profil: SubeProfili | null | undefined, sube: s
 onSessionEnd(() => {
   oturumSirasi++;
   uzaktanDiliniKur(null);
+  kisiDiliniBirak();
 });
 
 /**
@@ -114,20 +179,26 @@ export function dilUygula(dil: Dil) {
 
 export const useDil = create<{ dil: Dil; setDil: (d: Dil) => void }>((set) => ({
   dil: VARSAYILAN_DIL,
+  // Bu cihazın dili (Araçlar'da ayar yetkisiyle; tarayıcı demosunda herkes): kendi dili olan kişinin ekranını değiştirmez
   setDil: (dil) => {
-    secimVar = true;
+    bellektekiSecim = dil;
     writeLocalPref(DIL_PREF, dil);
+    if (kisiVar) return;
     dilUygula(dil);
     set({ dil });
   },
 }));
 
-/** Açılışta (main.tsx) cihazın tercihini okur ve uygular */
+/**
+ * Açılışta (main.tsx) cihazın tercihini okur ve uygular; oturum yoksa giriş ekranının dilini. Açık oturumda kişinin dili
+ * /auth/me yanıtıyla gelir (src/lib/auth.ts)
+ */
 export function initDil() {
-  secimVar = seciliDil() !== null;
-  const dil = dilOku();
-  dilUygula(dil);
-  useDil.setState({ dil });
+  bellektekiSecim = seciliDil();
+  akistaSecilen = null;
+  kisiVar = false;
+  oturumVar = false;
+  ekranaUygula(getToken() ? dilOku() : oturumsuzDil());
 }
 
 export type Ceviri = (anahtar: DilAnahtari, degerler?: Degerler) => string;

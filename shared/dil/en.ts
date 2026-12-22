@@ -7,6 +7,11 @@ import type { DilAnahtari } from './tr';
 export const en: Partial<Record<DilAnahtari, string>> = {
   'dil.etiket': 'Language',
   'dil.ipucu': 'Saved on this device',
+  'dil.hesapIpucu': 'Saved to your account',
+  'dil.cihaz': 'This device’s language',
+  'dil.cihazIpucu': 'For staff who haven’t chosen their own',
+  'dil.teklif': 'Use English for your account?',
+  'dil.teklifEvet': 'Yes, save it',
   'dil.kisi': 'Screen language',
   'dil.kisiIpucu': 'receipts stay in the branch language',
   'dil.varsayilan': 'Default (device / branch)',
