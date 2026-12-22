@@ -333,11 +333,11 @@ describe('bileşenler', () => {
     expect([2, 6, 11, 12, 15, 20, 23].map((h) => greeting(saat(h), enT, 'en'))).toEqual(['Good evening', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening']);
   });
 
-  it('İngilizce notlar henüz Türkçe kalan düğmenin adını Türkçe verir; menünün, bölümün ve düğmenin adı sözlükteki gibi (KS25, KS28)', () => {
+  it('notlar düğmenin adını kendi dilinde verir; menünün, bölümün ve düğmenin adı sözlükteki gibi (KS25, KS28)', () => {
     // Denemeyi bitirme düğmesi KS28'den beri sözlükte: not düğmenin o dildeki adını verir
     expect(tr['ayarlar.deneme.bitir']).toBe('Denemeyi bitir, gerçek kullanıma başla');
     expect(tr['giris.demoNot']).toContain(`${tr['nav.yonetim.ad']} › ${tr['yonetim.bolum.ayarlar.ad']} › “${tr['ayarlar.deneme.bitir']}”`);
     expect(en['giris.demoNot']).toContain(`${en['nav.yonetim.ad']} › ${en['yonetim.bolum.ayarlar.ad']} › “${en['ayarlar.deneme.bitir']}”`);
-    expect(en['ses.onlineIpucu']).toContain('“Gördüm”');
+    expect(en['ses.onlineIpucu']).toContain(`“${en['siteUyari.gordum']}”`);
   });
 });

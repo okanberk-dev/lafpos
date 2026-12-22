@@ -4,6 +4,7 @@ import { splitEven, tl } from '@shared/money';
 import { splitAmountsError, splitState } from '@shared/order-calc';
 import type { OrderDTO } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * Hesap bölme: 2-3-4-5-6 hazır sayılar (en çok 30) ve elle paylar. Elle tutarlar siparişte saklanır
@@ -202,7 +203,7 @@ describe('hesap değişince elle paylar düşer', () => {
 });
 
 describe('ödeme penceresi (kaynak)', () => {
-  const modal = readFileSync(new URL('../src/pages/order/PaymentModal.tsx', import.meta.url), 'utf8');
+  const modal = kaynakTr(readFileSync(new URL('../src/pages/order/PaymentModal.tsx', import.meta.url), 'utf8'));
 
   it('kaydedilmemiş elle paylar pencereyi açık tutar: Escape ve arka plan kapatmaz, yalnız Kapat', () => {
     expect(modal).toMatch(/const dirty = devicePending \|\|[^;]*\|\| \(mode === 'paylas' && sharesDirty\);/);

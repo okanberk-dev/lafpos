@@ -5,6 +5,7 @@ import { deviceRoute, type DeviceRouteInput, offDeviceLabel, otherPosButton, oth
 import { payConfirmFor } from '@shared/odeme-onay';
 import type { OrderDTO, ZSummary } from '@shared/types';
 import { type Harness, startApp } from './harness';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * "Başka POS'tan çekildi" (docs/04-YAZARKASA.md §4.2): kart yazarkasaya gidecekken kasiyer kartı başka bir POS'tan çektiyse
@@ -83,7 +84,7 @@ describe('düğme koşulu ve onay (saf)', () => {
   });
 
   it('ödeme penceresi: düğme koşulla çizilir, cihazsız yol ve onay kodu notu kullanılır', () => {
-    const src = readFileSync(join(__dirname, '../src/pages/order/PaymentModal.tsx'), 'utf8');
+    const src = kaynakTr(readFileSync(join(__dirname, '../src/pages/order/PaymentModal.tsx'), 'utf8'));
     expect(src).toContain('otherPosButton(route, method) && !deviceError');
     expect(src).toContain('Başka POS’tan çekildi');
     expect(src).toContain('record({ cihazDisi: true, note: otherPosNote(otherPosCodeRef.current) })');

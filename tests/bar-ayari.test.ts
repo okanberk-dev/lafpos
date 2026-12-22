@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { OrderDTO } from '@shared/types';
 import { navFor, POS_NAV } from '../src/lib/nav';
 import { type Harness, startApp } from './harness';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * Bar ekranı ve "Bara gönder" ayarı (operatör, 20 Kasım 2026: "bara gönder seçeneğini de ayarlardan açma kapatma olsun;
@@ -54,7 +55,7 @@ describe('bar ayarı', () => {
   });
 
   it('ekran (kaynak): bar ekranı kapalıyken not gösterir; adisyon "Kaydet" der; ayar Yönetim › Ayarlar\'da', () => {
-    const kitchen = readFileSync(new URL('../src/pages/KitchenPage.tsx', import.meta.url), 'utf8');
+    const kitchen = kaynakTr(readFileSync(new URL('../src/pages/KitchenPage.tsx', import.meta.url), 'utf8'));
     expect(kitchen).toMatch(/if \(boot\.settings\.barEnabled === false\) \{[\s\S]*?title="Bar ekranı kapalı"/);
     const page = readFileSync(new URL('../src/pages/order/OrderPage.tsx', import.meta.url), 'utf8');
     expect(page).toContain("const barOn = boot.settings.barEnabled !== false;");

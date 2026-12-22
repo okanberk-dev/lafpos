@@ -7,7 +7,7 @@ import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
  * Ödeme penceresinin mağazada görünen metinleri sözlükte (KS08; KP-32/3): tutar ve kalem seçimi, nakit (verilen, para
  * üstü, eksik), kart ve M-Pesa, açık hesap, alınan ödemeler ve ödeme iptali. Türkçesi eski metnin harfi harfine aynısı
  * (değerler doldurulmuş hâliyle karşılaştırılır); İngilizcesi her anahtarda var. Kafe yolları (hesap bölme ve paylar, yemek
- * kartı, bahşiş, yazarkasa, ciro dışı kapanış) Türkçe kalır: mağaza profilinde kapalıdırlar. Tarayıcıda
+ * kartı, bahşiş, yazarkasa, ciro dışı kapanış) da sözlükte (tests/kafe-satis-dil.test.ts). Tarayıcıda
  * e2e/perakende.mjs `odemeIngilizce`
  */
 const root = join(__dirname, '..');
@@ -72,11 +72,12 @@ describe('ödeme penceresinin metinleri (KS08)', () => {
 
   it('bütün odeme.* anahtarları denetlenir ve İngilizcesi var; İngilizcede Türkçe harf yok', () => {
     const anahtarlar = Object.keys(tr).filter((k) => k.startsWith('odeme.'));
-    expect(anahtarlar.sort()).toEqual(ESKI.map(([k]) => k).sort());
+    expect(anahtarlar).toEqual(expect.arrayContaining(ESKI.map(([k]) => k)));
     for (const k of anahtarlar) {
       const v = en[k as DilAnahtari];
       expect(v, k).toBeTruthy();
-      expect(v, k).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
+      // Resmi terim ayraçta özgün adıyla kalır: "information slip (bilgi fişi)"
+      expect(v!.replace(/ \((?:bilgi|mali) fişi?\)/g, ''), k).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
     }
   });
 
@@ -95,7 +96,7 @@ describe('ödeme penceresinin metinleri (KS08)', () => {
     expect(k).not.toMatch(/title=\{(i\.name|cesitliAd\()/);
   });
 
-  it('mağazada görünen Türkçe metin pencerenin kaynağında kalmadı (kafe yolları kalır)', () => {
+  it('Türkçe metin pencerenin kaynağında kalmadı, kafe yollarında da', () => {
     const k = kod(PENCERE);
     for (const s of [
       '`Ödeme · ',
@@ -131,7 +132,7 @@ describe('ödeme penceresinin metinleri (KS08)', () => {
     ])
       expect(k, s).not.toContain(s);
     for (const s of ['Ödeme türü', 'Verilen', 'Tamamı', 'Yarısı', 'Eksik']) expect(k, s).not.toMatch(new RegExp(`>\\s*${s}\\s*<`));
-    // Kafe yolları bilerek Türkçe: hesap bölme, yemek kartı grubu, ciro dışı kapanış, yazarkasa
-    for (const s of ['Kaç kişiye bölünsün?', "label: 'Yemek kartı'", 'Ciro dışı kapat', 'Başka yoldan aldım']) expect(k, s).toContain(s);
+    // Kafe yolları da: hesap bölme, yemek kartı grubu, ciro dışı kapanış, yazarkasa
+    for (const s of ['Kaç kişiye bölünsün?', "label: 'Yemek kartı'", 'Ciro dışı kapat', 'Başka yoldan aldım']) expect(k, s).not.toContain(s);
   });
 });

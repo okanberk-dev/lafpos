@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tr } from '@shared/dil';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * Renk değerlerinin erişilebilirliği (WCAG 2.2): okunan metin zeminde en az 4.5:1, alan kenarı ve odak halkası 3:1.
@@ -368,7 +369,7 @@ describe('köşe ve gölge belirteçleri, sahne', () => {
 
   it('adisyonun kategorileri yönetimin alt menüsüyle tek bileşen; yerleşim ve ızgara belirteçlerle (operatör, 20 Kas 2026)', () => {
     // "espresso based vs. kısmı da ekteki gibi olabilir, componentleri bir yap farklı olmasın; layoutları gridleri de belirle"
-    const panel = src('pages/order/ProductPanel.tsx');
+    const panel = kaynakTr(src('pages/order/ProductPanel.tsx'));
     expect(panel).toContain('<nav aria-label="Menü" className="lp-subnav hidden w-[var(--side-w)] shrink-0 xl:block">');
     expect(panel).toContain('<div className="lp-menu lp-menu-col">');
     expect(panel).toContain('<span className="lp-menu-label">Kategoriler</span>');

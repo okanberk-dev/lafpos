@@ -52,8 +52,13 @@ describe('müşterinin gördüğü ekranlar', () => {
     expect(await ikiKisi('CustomerDisplayPage', [[['display-config'], { ...ayar, dil: 'en' }]])).toContain('Welcome');
   });
 
-  it('çağrı ekranı', async () => {
-    expect(await ikiKisi('PickupBoardPage', [[['pickup-board'], { preparing: [], ready: [{ id: 'a', label: '34', readyAt: 0 }] }]])).toContain('Hazırlanıyor');
+  it('çağrı ekranı: Türkçe şubede Türkçe, İngilizce şubede İngilizce', async () => {
+    const pano = { preparing: [], ready: [{ id: 'a', label: '34', readyAt: 0 }] };
+    expect(await ikiKisi('PickupBoardPage', [[['pickup-board'], pano]])).toContain('Hazırlanıyor');
+    // Dili İngilizce şubede İngilizce; kişinin dili yine sorulmaz
+    const ing = await ikiKisi('PickupBoardPage', [[['pickup-board'], { ...pano, dil: 'en' }]]);
+    expect(ing).toContain('Preparing');
+    expect(ing).not.toContain('Hazırlanıyor');
   });
 });
 

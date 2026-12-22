@@ -4,6 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.97.0 (22 Aralık 2026)
+
+- Dili İngilizce olan kişi kafenin satış ekranlarını da İngilizce görür: masalar, sipariş ekranı ve sepet, seçenekler, hesap
+  bölme, bahşiş, yemek kartı ve ödenmez, yazarkasa kutusu, bar ekranı, eğitim cihazı, rezervasyonlar, online ve paket
+  siparişi şeritleri, gün sonundaki çalışanlar ve gün fotoğrafı. Bu ekranların hata iletileri de İngilizce gelir. Kurulumla
+  gelen ödeme türü, neden ve boy adları ("Nakit", "Yanlış giriş", "Büyük") ekranda çevrilir; sizin yazdığınız adlar, fiş ve
+  raporlar değişmez. Dil seçmeyen ve Türkçe kullanan kişide hiçbir ekran değişmez.
+- Müşterinin gördüğü çağrı ekranı şubenin dilindedir; ekranı açan kişinin dili onu değiştirmez.
+- Mağazada gün sonunun çalışanlar notunda yemek kartı, deneme gününü silme sorusunda kafe sözü geçmez.
+
 ## 0.96.0 (22 Aralık 2026)
 
 - Mağazada aynı ürünün renkleri ve bedenleri kasanın kendi listelerinde de ayrı satırdır ("Deneme Tabak · Mavi"): Raporlar'da

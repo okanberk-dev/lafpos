@@ -263,7 +263,7 @@ describe('ödeme penceresinin kaynağı', () => {
   it('Öde (düğme, Enter kısayolu, Başka yoldan aldım) tek yoldan geçer: önce onay, sonra cihaza gönderim ya da ödeme kaydı', () => {
     expect(src).toMatch(/onEnter: \(\) => \{\s*if \(valid && !busy && !splitBusy\) void pay\(\);/);
     expect(src).toContain('onClick={() => void pay(true)}');
-    expect(src).toContain('const ask = payConfirmFor({ method, amount, tip, withoutDevice: withoutDevice || otherPos, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send, otherPos });');
+    expect(src).toContain('const ask = payConfirmFor({ method: gorunenTur, amount, tip, withoutDevice: withoutDevice || otherPos, offDeviceConfirm: !!offDevice?.confirm, toDevice: route.send, otherPos }, dil);');
     // "Başka POS'tan çekildi" (tests/kart-elle.test.ts) aynı kapıdan geçer: cihazsız kayıt, onay kodu notta
     expect(src).toContain('const go = () => (otherPos ? record({ cihazDisi: true, note: otherPosNote(otherPosCodeRef.current) }) : route.send && !withoutDevice ? payOnDevice() : record());');
     expect(src).toContain('await confirmGate.current.run(ask, confirmKey, go, { retry: !!deviceError && !withoutDevice && !otherPos });');
@@ -283,7 +283,7 @@ describe('ödeme penceresinin kaynağı', () => {
     const cust = readFileSync(join(process.cwd(), 'src/pages/CustomersPage.tsx'), 'utf8');
     const i = cust.indexOf('const ask = collectConfirmFor(');
     expect(i).toBeGreaterThan(0);
-    expect(cust.slice(i)).toMatch(/^const ask = collectConfirmFor\(\{ method: boot\.paymentMethods\.find\(\(m\) => m\.id === collect\.methodId\), amount \}\);\s*if \(ask && !\(await confirmDialog\(ask\)\)\) return;/);
+    expect(cust.slice(i)).toMatch(/^const ask = collectConfirmFor\(\{ method: boot\.paymentMethods\.find\(\(m\) => m\.id === collect\.methodId\), amount \}, dil\);\s*if \(ask && !\(await confirmDialog\(ask\)\)\) return;/);
     expect(i).toBeLessThan(cust.indexOf("post('/cash/collect'"));
   });
 

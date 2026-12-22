@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DenemeStatusDTO } from '@shared/types';
 import { type Harness, startApp } from './harness';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * Sahadan gelen düzeltmeler (Kasım 2026, Marina): patron PIN'i değişince deneme modu sessizce kapanmamalı; yarım kalmış
@@ -67,7 +68,7 @@ describe('adisyon ekranı', () => {
   });
 
   it('ödenecek tutar yokken "Alınan ödemeler" ödeme penceresini açar; iade yetkisi aynı', () => {
-    const s = src('pages/order/OrderPage.tsx');
+    const s = kaynakTr(src('pages/order/OrderPage.tsx'));
     expect(s).toMatch(/refundEntry = [^\n]*odeme\.iade[^\n]*due <= 0[^\n]*refundedAt/);
     expect(s).toContain("label: 'Alınan ödemeler'");
     expect(s).toMatch(/Alınan ödemeler\s*<\/Button>/);

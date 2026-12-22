@@ -6,6 +6,7 @@ import { holdsUntilPaid } from '@shared/service-mode';
 import type { FloorStateDTO, KitchenTicket, OrderDTO, PickupBoardDTO } from '@shared/types';
 import { cartGroupOf, groupCartItems } from '../src/pages/order/cartGroups';
 import { type Harness, PINS, startApp } from './harness';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * Ödeme alınınca bara (4 Kasım 2026, operatör: "ödemesi alınınca bar tarafına gitsin"): tezgâh satışında "Öde" ile
@@ -319,7 +320,7 @@ describe('tezgâh satışında "Öde": ödeme alınınca bara', () => {
 
 describe('ekran (kaynak)', () => {
   const page = readFileSync(new URL('../src/pages/order/OrderPage.tsx', import.meta.url), 'utf8');
-  const cart = readFileSync(new URL('../src/pages/order/CartPanel.tsx', import.meta.url), 'utf8');
+  const cart = kaynakTr(readFileSync(new URL('../src/pages/order/CartPanel.tsx', import.meta.url), 'utf8'));
   const outbox = readFileSync(new URL('../src/lib/outbox.ts', import.meta.url), 'utf8');
 
   it('"Öde" tezgâh satışında bekletir, "Bara gönder" hemen gönderir', () => {
