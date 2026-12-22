@@ -12,6 +12,7 @@ import { ekYetkileriniSuz } from '@shared/profil-ekranlari';
 import { db, schema, sqlite } from '../db/client';
 import { env } from '../env';
 import { HttpError, type SozluIleti } from './http';
+import { panelKisiDili } from './panel-kisi-dili';
 import { PIN_IMZA_ONEKI } from '@shared/eski-adlar';
 
 export interface AuthUser {
@@ -22,7 +23,7 @@ export interface AuthUser {
   permissions: Set<Permission>;
   maxDiscountPct: number;
   sessionId: string;
-  /** Kişinin ekran dili; seçilmemişse alan yok (ekran cihazın ya da şubenin dilinde) */
+  /** Kişinin ekran dili: kasadaki seçimi, yoksa bağlı panel hesabınınki; ikisi de yoksa alan yok (ekran cihazın ya da şubenin dilinde) */
   dil?: Dil;
 }
 
@@ -294,6 +295,7 @@ export function onSessionsChanged(fn: () => void): () => void {
 type UserRow = typeof schema.users.$inferSelect;
 
 export function toAuthUser(u: UserRow, sessionId = ''): AuthUser {
+  const dil = gecerliDil(u.dil) ? u.dil : panelKisiDili(u.staffRef);
   return {
     id: u.id,
     name: u.name,
@@ -303,7 +305,7 @@ export function toAuthUser(u: UserRow, sessionId = ''): AuthUser {
     permissions: new Set(ekYetkileriniSuz(effectivePermissions(u.role, { grant: u.permGrant, revoke: u.permRevoke }, getSettings().rolePermissions), kasaProfili())),
     maxDiscountPct: u.maxDiscountPct,
     sessionId,
-    ...(gecerliDil(u.dil) ? { dil: u.dil } : {}),
+    ...(dil ? { dil } : {}),
   };
 }
 

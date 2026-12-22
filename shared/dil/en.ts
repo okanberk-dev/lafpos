@@ -15,6 +15,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'dil.kisi': 'Screen language',
   'dil.kisiIpucu': 'receipts stay in the branch language',
   'dil.varsayilan': 'Default (device / branch)',
+  'dil.panelden': 'From the panel account: {dil}',
 
   'giris.selam.sabah': 'Good morning',
   'giris.selam.gun': 'Good afternoon',

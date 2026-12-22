@@ -35,8 +35,10 @@ interface UserRow {
   staffRef?: string | null;
   /** Kişinin ekran dili; seçilmemişse alan yok */
   dil?: Dil;
+  /** Bağlı panel hesabının dili: kişi kasada seçmediyse ekranı bu dilde; yoksa alan yok */
+  panelDil?: Dil;
 }
-type Draft = Omit<UserRow, 'id' | 'lastLoginAt' | 'staffRef' | 'dil'> & { id?: string; pin: string; dil: Dil | null };
+type Draft = Omit<UserRow, 'id' | 'lastLoginAt' | 'staffRef' | 'dil' | 'panelDil'> & { id?: string; pin: string; dil: Dil | null };
 
 const COLORS = ['#1e4031', '#6b1a2b', '#a87c2e', '#3f6b8a', '#5e8f45', '#a23e6b', '#9a3b2f', '#7a6a5f'];
 
@@ -401,7 +403,7 @@ function UserDrawer({
             <NumberInput value={d.maxDiscountPct} min={0} max={100} fallback={0} disabled={isMe} onCommit={(maxDiscountPct) => setD({ ...d, maxDiscountPct })} />
           </Field>
           {/* Kişi bunu Araçlar'dan kendisi de seçer; fişin ve müşteri ekranının dili şubenindir */}
-          <Field label={t('dil.kisi')} className="sm:col-span-2" hint={t('dil.kisiIpucu')}>
+          <Field label={t('dil.kisi')} className="sm:col-span-2" hint={!d.dil && user?.panelDil ? `${t('dil.panelden', { dil: DIL_ADI[user.panelDil] })}; ${t('dil.kisiIpucu')}` : t('dil.kisiIpucu')}>
             <Select value={d.dil ?? ''} onChange={(e) => setD({ ...d, dil: gecerliDil(e.target.value) ? e.target.value : null })}>
               <option value="">{t('dil.varsayilan')}</option>
               {DILLER.map((x) => (

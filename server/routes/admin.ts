@@ -45,6 +45,7 @@ import { pavoEodRunning } from '../okc/providers/pavo';
 import { DONUS_NEDENI_EN_COK, surumAdi } from '@shared/surum-donusu';
 import { busyNow } from '../lib/mesgul';
 import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
+import { panelKisiDili } from '../lib/panel-kisi-dili';
 import { pickReceiptPrinter, PRINTERS_KEY, TEST_PRINT_KEY, type WinPrinter } from '../lib/yazici';
 import { checkConnValue, CONN_GROUPS, connField } from '@shared/baglanti';
 import { Effects } from '../lib/effects';
@@ -1127,8 +1128,11 @@ adminRoutes.get('/users', (c) => {
       .from(schema.users)
       .orderBy(asc(schema.users.name))
       .all()
-      // Dil yalnız seçilmişse gider: kimsenin seçmediği kasada liste eskisi gibi
-      .map(({ dil, ...u }) => ({ ...u, permGrant: u.permGrant.filter(isPermission), permRevoke: u.permRevoke.filter(isPermission), ...(dil ? { dil } : {}) })),
+      // Dil yalnız seçilmişse gider (`panelDil`: bağlı panel hesabınınki): kimsenin seçmediği kasada liste eskisi gibi
+      .map(({ dil, ...u }) => {
+        const panelDil = panelKisiDili(u.staffRef);
+        return { ...u, permGrant: u.permGrant.filter(isPermission), permRevoke: u.permRevoke.filter(isPermission), ...(dil ? { dil } : {}), ...(panelDil ? { panelDil } : {}) };
+      }),
   );
 });
 

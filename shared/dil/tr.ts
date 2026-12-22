@@ -17,6 +17,7 @@ export const tr = {
   'dil.kisi': 'Ekran dili',
   'dil.kisiIpucu': 'fişler şubenin dilinde kalır',
   'dil.varsayilan': 'Varsayılan (cihaz / şube)',
+  'dil.panelden': 'Panel hesabından: {dil}',
 
   // Giriş ekranı: sol bant
   'giris.selam.sabah': 'Günaydın',
