@@ -6,6 +6,7 @@ import type { LiveEvent } from '@shared/events';
 import type { PanelMenuDurumu } from '@shared/panel-menu';
 import { type Harness, startApp } from './harness';
 import { kalem, PANEL_ADRESI, type SahteMenuPaneli, sahteMenuPaneli } from './sahte-panel-menu';
+import { turkceKaynak } from './turkce-kaynak';
 
 /**
  * Menünün kaynağı (kip) ve sürüm uyumu (docs/03-ENTEGRASYON.md §4e; tasarım lafmaliyet
@@ -179,9 +180,9 @@ describe('eski panel, tanınmayan kip, bağlantısız kasa: bugünkü davranış
     expect(urunler().filter((p) => p.extSource === 'panel')).toEqual([]);
     expect(await kart()).toMatchObject({ kip: 'site', istenen: 'panel', bekleyen: null });
     // Kart bunu söyler
-    const page = readFileSync(join(__dirname, '../src/pages/admin/IntegrationAdmin.tsx'), 'utf8');
+    const page = turkceKaynak('src/pages/admin/IntegrationAdmin.tsx');
     expect(page).toContain("{m.istenen === 'panel' && gecis && !m.kilit && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Gün kapalıyken engel yoksa kasa kendisi geçer (önce yedek alır)");
-    expect(page).toContain('kasa kendiliğinden geçmez: geçmek için gün kapalıyken “{MENU_GECIS_ADLARI.gec}”');
+    expect(page).toContain('kasa kendiliğinden geçmez: geçmek için gün kapalıyken “{GECIS_ADI.gec}”');
   });
 
   it('panel bağlantısı olmayan kasa: kayıtta ne yazarsa yazsın site gibi davranır, hiç istek atmaz', async () => {

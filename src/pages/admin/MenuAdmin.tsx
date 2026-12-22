@@ -12,7 +12,7 @@ import { type KisimRaporu, oranUyarisi } from '@shared/okc-kisim';
 import { etkinVarsayilanVergiOrani, etkinVergiKodlari, etkinVergiKodu, etkinVergiOranlari, oranSecenekleri } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
 import { magazaDegisenAlanlar, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, NITELIK_EN_COK, nitelikAnahtari, niteliklerOzeti, SATIS_BIRIMLERI, satisBirimiMi, URUN_KODU_EN_COK } from '@shared/urun-alanlari';
-import { buyuk, cevir } from '@shared/dil';
+import { buyuk, cevir, etkinDil } from '@shared/dil';
 import { newGroupDraft, OptionGroupEditor } from '@/components/admin/OptionGroupEditor';
 import { ActionMenu, ActionRow, ActionRows, Badge, Card, CARD, CODE, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
@@ -30,6 +30,7 @@ import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { menuyuYenile } from '@/lib/menuYenile';
 import { type Ceviri, useT } from '@/lib/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 
 interface AdminMenu {
   categories: { id: string; name: string; color: string; stationId: string | null; sort: number; active: boolean; extSource: string | null; customizable: boolean }[];
@@ -886,7 +887,7 @@ function ProductDrawer({
               </div>
               {/* Site ürününde KDV formda yok (sitede değişir): oran burada okunur */}
               <div className="text-xs text-[var(--admin-text-mute)]">{product.taxCode ? vergiEtiketi({ rate: product.kdvRate, code: product.taxCode }) : t('urunler.kdvDahil', { oran: product.kdvRate })}</div>
-              {oranUyarisi(product.kdvRate, okc.data?.kisim) && <div className="mt-0.5 text-xs font-medium text-[var(--admin-danger-ink)] [overflow-wrap:anywhere]">{oranUyarisi(product.kdvRate, okc.data?.kisim)}</div>}
+              {oranUyarisi(product.kdvRate, okc.data?.kisim) && <div className="mt-0.5 text-xs font-medium text-[var(--admin-danger-ink)] [overflow-wrap:anywhere]">{sunucuMetni(etkinDil(), oranUyarisi(product.kdvRate, okc.data?.kisim))}</div>}
               {/* Maliyet KDV hariç (lafmaliyet): marj KDV hariç fiyattan, M / tek boy fiyatıyla (maliyet M'nin; L'nin
                   maliyeti ayrı tutulmaz). Raporlar › Ürünler'in brüt kârıyla aynı kural */}
               {can('rapor.maliyet') && product.cost != null && (
@@ -970,7 +971,7 @@ function ProductDrawer({
               </Field>
               {oranUyarisi(f.kdvRate, okc.data?.kisim) && (
                 <Notice tone="warn" className="text-[13px] sm:col-span-2 [overflow-wrap:anywhere]">
-                  {oranUyarisi(f.kdvRate, okc.data?.kisim)}
+                  {sunucuMetni(etkinDil(), oranUyarisi(f.kdvRate, okc.data?.kisim))}
                 </Notice>
               )}
               <Toggle block checked={f.isService} onChange={(v) => setF({ ...f, isService: v })} label={t('urunler.form.hizmet')} hint={karaokeAcik ? t('urunler.form.hizmetKaraoke') : t('urunler.form.hizmetMagaza')} className="sm:col-span-2" />

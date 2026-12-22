@@ -64,6 +64,17 @@ ekler, ekran iletiyi kendi dilinde kurar. Türkçe gören kişinin yanıtı Tür
 olmayanlar `tests/hata-kodlari-dil.test.ts`'teki listede; liste yalnız kısalır. Her çağrı kendi durumu ve çeşidiyle (`kural`)
 sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmiş yapmaz, o çağrı listede `kod.durum` adıyla durur.
 
+Aynı kodu çok sayıda ayrı iletiyle atan yerlerde (yazarkasa, paket platformları, site ve panel eşitlemesi) ve kayıtlı durum
+metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri istemcidedir, yanıt ve kayıt değişmez:
+
+- `shared/dil`'deki `sunucu.*` anahtarının Türkçesi sunucunun metninin harfi harfine aynısıdır, `{ad}` değişken parçadır
+  (boş da olabilir). `src/lib/sunucu-metni.ts` metni anahtarla baştan sona eşleştirir; değişken parça ve "ad: neden; ad:
+  neden" listesinin nedenleri de biliniyorsa çevrilir, adlar ve sistemin iletisi olduğu gibi kalır.
+- Hata iletisinde sıra (`errorMessage`): yanıttaki `anahtar`, kodun çeşidi (`kural`, `ek`), iletinin `sunucu.*` karşılığı,
+  kodun genel karşılığı (`hata.<kod>`), sunucunun iletisi.
+- Sunucudaki bir metni değiştiren PR `sunucu.*` anahtarını da değiştirir (`tests/yonetim-dil-ks37.test.ts` kaynakla
+  karşılaştırır).
+
 ## 5. Yeni ekran metni nasıl yazılır
 
 1. Metni `shared/dil/tr.ts` ve `en.ts`'e ekle; `t('ekran.ad')` ya da `useT()` ile oku.
@@ -71,7 +82,10 @@ sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmi
    ortak tablette ilk kişinin dilinde donar (`tests/kisi-dili-istemci.test.ts` denetler). Sabit listede anahtar tutulur.
 3. Sunucunun hatası `hata.*` anahtarıyla atılır.
 4. Çevrilen dosya `tests/dil.test.ts`'teki `CEVRILEN_DOSYALAR`'a, sözlük öneki `CEVRILEN` listesine girer.
-5. İngilizce, İngiltere İngilizcesidir; resmî terimin aslı parantezde kalır ("VAT (KDV)").
+5. İngilizce, İngiltere İngilizcesidir; resmî terimin aslı parantezde kalır ("VAT (KDV)"). Yazarkasanın kendi menüsündeki
+   adlar Türkçe kalır, kişi cihazda o yazıyı arar; izinli terimler `tests/dil-terimleri.ts`'te.
+6. Metni kaynakta arayan test dosyayı `tests/turkce-kaynak.ts` ile okur: sözlük çağrılarının yerine Türkçesi konur, test
+   Türkçe ekranın yazdığını denetlemeye devam eder.
 
 ## 6. Hangi ekran İngilizce
 
@@ -83,12 +97,13 @@ sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmi
 | Yönetim'in ortak bölümleri (ürünler, personel, roller, ayarlar, ödeme türleri, stok, denetim kaydı) | İngilizce |
 | Uzaktan: mağaza ekranları, giriş sayfası, hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Sürüm) | İngilizce |
 | Kafe satışı (masalar, sipariş ekranı, sepet, seçenekler, bölme ve yemek kartı), mutfak ve bar, rezervasyon, site ve paket siparişi kutuları | Türkçe kalanlar var: K2 |
-| Kafe yönetimi (yazarkasa, bağlantı bilgileri, paket platformları, salonlar, müşteri ekranı, seçenekler, mal girişi) | Türkçe kalanlar var: K3 |
+| Yönetim'in kalanı: Kurulum kartı, Site ve Asil paneli, bağlantı bilgileri, müşteri ekranı, yazarkasa, paket platformları, masa planı, seçenekler, mal girişi | İngilizce |
 | Uzaktan: "Tümü", Merkez, İndir, ikizler, ayar farkı, asistan; Yardım ve kasa asistanı | Türkçe kalanlar var: K4 |
 
 ## 7. Testler
 
 `tests/kisi-dili.test.ts` (kayıt, uçlar, hata anahtarı), `kisi-dili-istemci` (sıra, ortak tablet), `giris-dili` (giriş ekranı ve
 teklif), `kisi-dili-kafe-sabit` ve `kisi-dili-kagit-sabit` (kafe ve kâğıt değişmez), `panel-kisi-dilleri` (panelden gelen dil),
+`yonetim-dil-ks37`, `yonetim-dil-kafe` ve `kurulum-dil` (yönetim ekranları, sunucunun metinleri, Kurulum kartı),
 `uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-personel-imza-sabit`; uçtan uca `e2e/dil.mjs`
 (`npm run e2e -- --only=dil`) ve `e2e/uzaktan.mjs` `hesapDiliFlow`.

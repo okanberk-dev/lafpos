@@ -6,7 +6,8 @@ import { PLATFORM_LABEL } from '@shared/platforms';
 import { islemKoduAcik, mobilParaAcik } from '@shared/profil';
 import { type IslemKoduAyari, islemKoduSorulur } from '@shared/islem-kodu';
 import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
-import { VARSAYILAN_DIL } from '@shared/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
+import { type Dil, VARSAYILAN_DIL } from '@shared/dil';
 import { useKapi } from '@/lib/profilKapisi';
 import type { PaymentMethodDTO } from '@shared/types';
 import { type ExternalMealPlan, type MealPosPlan, TAHSILAT_YOLU_KISA, TAHSILAT_YOLU_LABEL, type TahsilatYolu } from '@shared/yemek-karti';
@@ -68,9 +69,9 @@ function KindTile({ kind, color, off, small }: { kind: Method['kind']; color: st
  * Tahsilat yolu (yalnız yemek kartı): satırda ve çekmecede iki seçenekli segment "Telefondan" / "POS’tan" (sahip, 30 Kas
  * 2026), tek dokunuşla değişir. Uzun adı (`TAHSILAT_YOLU_LABEL`) ipucu ve denetim kaydı söyler; ne olacağı satırın altında
  */
-const VIA: { value: TahsilatYolu; label: string }[] = [
-  { value: 'harici', label: TAHSILAT_YOLU_KISA.harici },
-  { value: 'cihaz', label: TAHSILAT_YOLU_KISA.cihaz },
+const viaSecenekleri = (dil: Dil): { value: TahsilatYolu; label: string }[] => [
+  { value: 'harici', label: sunucuMetni(dil, TAHSILAT_YOLU_KISA.harici) },
+  { value: 'cihaz', label: sunucuMetni(dil, TAHSILAT_YOLU_KISA.cihaz) },
 ];
 
 /**
@@ -89,9 +90,10 @@ function viaNote(t: Ceviri, m: Pick<Method, 'collectVia' | 'pos' | 'phone' | 'de
 }
 
 function ViaNote({ m, className }: { m: Pick<Method, 'collectVia' | 'pos' | 'phone' | 'deviceAuto'>; className?: string }) {
+  const dil = useDilDegeri();
   const n = viaNote(useT(), m);
   if (!n) return null;
-  return <span className={cn('block whitespace-normal text-pretty text-xs leading-4', n.warn ? 'font-medium text-[var(--admin-danger-ink)]' : 'text-[var(--admin-text-mute)]', className)}>{n.text}</span>;
+  return <span className={cn('block whitespace-normal text-pretty text-xs leading-4', n.warn ? 'font-medium text-[var(--admin-danger-ink)]' : 'text-[var(--admin-text-mute)]', className)}>{sunucuMetni(dil, n.text)}</span>;
 }
 
 /** Çekmecenin bölüm başlığı kart başlığının ölçüsünde (16/600): 13 px alan etiketlerinden ayrılır (Ürünler'deki gibi) */
@@ -207,8 +209,8 @@ export default function PaymentsAdmin() {
         m.kind === 'yemek' ? (
           // Segment sütunda daralmaz (kendi kaydırıcısında "Telefondan" gizlenirdi): sütun ona göre genişler. Altında seçili
           // yolun bu kurulumda ne yaptığı; eşleme ya da uygulama eksikse uyarı rengi
-          <span className="flex flex-col items-start gap-1" title={TAHSILAT_YOLU_LABEL[m.collectVia]}>
-            <Segmented label={tt('odemeTurleri.yolEtiketi', { ad: m.name })} value={m.collectVia} onChange={(v) => void setCollect(m, v)} options={VIA} className="max-w-none shrink-0 overflow-visible" />
+          <span className="flex flex-col items-start gap-1" title={sunucuMetni(dil, TAHSILAT_YOLU_LABEL[m.collectVia])}>
+            <Segmented label={tt('odemeTurleri.yolEtiketi', { ad: m.name })} value={m.collectVia} onChange={(v) => void setCollect(m, v)} options={viaSecenekleri(dil)} className="max-w-none shrink-0 overflow-visible" />
             <ViaNote m={m} className="max-w-[18rem]" />
           </span>
         ) : (
@@ -260,7 +262,7 @@ export default function PaymentsAdmin() {
                 {joinMeta([
                   zFieldName(tt, m.zField) !== kindName(tt, m.kind) && tt('odemeTurleri.meta.alan', { alan: zFieldName(tt, m.zField) }),
                   m.channel && tt('odemeTurleri.meta.kanal', { kanal: channelName(m.channel) }),
-                  m.kind === 'yemek' && tt('odemeTurleri.meta.yol', { yol: TAHSILAT_YOLU_KISA[m.collectVia] }),
+                  m.kind === 'yemek' && tt('odemeTurleri.meta.yol', { yol: sunucuMetni(dil, TAHSILAT_YOLU_KISA[m.collectVia]) }),
                   kodAcik && m.reference && tt('odemeTurleri.meta.kod', { ayar: tt('islemKodu.ayar'), deger: tt(m.reference === 'zorunlu' ? 'islemKodu.ayar.zorunlu' : 'islemKodu.ayar.istege') }),
                 ])}
               </span>
@@ -366,7 +368,7 @@ export default function PaymentsAdmin() {
                   label={tt('odemeTurleri.tahsilatYolu')}
                   value={edit.collectVia}
                   onChange={(collectVia) => setEdit({ ...edit, collectVia })}
-                  options={VIA}
+                  options={viaSecenekleri(dil)}
                 />
                 <p className="text-pretty text-xs leading-5 text-[var(--admin-text-mute)]">
                   {edit.collectVia === 'harici' ? tt('odemeTurleri.yol.hariciNot') : tt('odemeTurleri.yol.cihazNot')}

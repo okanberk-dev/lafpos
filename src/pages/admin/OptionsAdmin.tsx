@@ -14,6 +14,7 @@ import { del, errorMessage, get, post, put } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { toast } from '@/lib/toast';
+import { t, useT } from '@/lib/dil';
 
 interface Group {
   id: string;
@@ -36,20 +37,22 @@ interface Item {
   active: boolean;
 }
 
-const KIND_LABEL = { single: 'Tek seçim', multi: 'Çoklu seçim', counter: 'Adetli' };
-const DAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const KIND_LABEL = { get single() { return t('secenek.tur.tek'); }, get multi() { return t('secenek.tur.coklu'); }, get counter() { return t('secenek.tur.adetli'); } };
+/** Haftanın günleri (1 pazartesi); kısa adları raporların sözlüğünden */
+const DAYS = ['pzt', 'sal', 'car', 'per', 'cum', 'cmt', 'paz'] as const;
 
 /** Kuralın günleri okunur biçimde: bütün hafta, hafta içi ve hafta sonu adıyla; öteki günler kısaltmayla */
 function dayText(days: number[]): string {
   const sorted = [...days].sort((a, b) => a - b);
   const key = sorted.join();
-  if (key === '1,2,3,4,5,6,7') return 'Her gün';
-  if (key === '1,2,3,4,5') return 'Hafta içi';
-  if (key === '6,7') return 'Hafta sonu';
-  return sorted.map((x) => DAYS[x - 1]).join(', ');
+  if (key === '1,2,3,4,5,6,7') return t('secenek.gun.her');
+  if (key === '1,2,3,4,5') return t('secenek.gun.haftaIci');
+  if (key === '6,7') return t('secenek.gun.haftaSonu');
+  return sorted.map((x) => t(`rapor.haftaGunu.${DAYS[x - 1]}`)).join(', ');
 }
 
 export default function OptionsAdmin() {
+  const t = useT();
   const boot = useBoot();
   const qc = useQueryClient();
   const data = useQuery({ queryKey: ['admin', 'menu'], queryFn: () => get<{ categories: { id: string; name: string; sort: number }[]; products: ProductDTO[]; optionGroups: Group[]; optionItems: Item[] }>('/admin/menu') });
@@ -64,7 +67,7 @@ export default function OptionsAdmin() {
     qc.invalidateQueries({ queryKey: ['bootstrap'] });
   };
 
-  const happyErrors = happy ? { name: happy.name.trim() ? null : 'Kural adı gerekli', days: happy.days.length ? null : 'En az bir gün seçin' } : null;
+  const happyErrors = happy ? { name: happy.name.trim() ? null : t('secenek.kural.adGerekli'), days: happy.days.length ? null : t('secenek.kural.gunGerekli') } : null;
   const openHappy = (h: NonNullable<typeof happy>) => {
     setTried(false);
     setHappy(h);
@@ -81,7 +84,7 @@ export default function OptionsAdmin() {
       const { id, ...body } = happy;
       if (id) await put(`/admin/happy-hours/${id}`, body);
       else await post('/admin/happy-hours', body);
-      toast.ok('Happy hour kuralı kaydedildi');
+      toast.ok(t('secenek.kural.kaydedildi'));
       setHappy(null);
       refresh();
     } catch (e) {
@@ -91,10 +94,10 @@ export default function OptionsAdmin() {
     }
   };
   const removeHappy = async (h: HappyHourDTO) => {
-    if (!(await confirmDialog({ title: `${h.name} kuralı silinsin mi`, body: 'Bundan sonra indirim uygulanmaz; geçmiş satışlar değişmez', confirmLabel: 'Kuralı sil' }))) return;
+    if (!(await confirmDialog({ title: t('secenek.kural.silOnay', { name: h.name }), body: t('secenek.kural.silMetni'), confirmLabel: t('secenek.kural.sil') }))) return;
     try {
       await del(`/admin/happy-hours/${h.id}`);
-      toast.ok(`${h.name} silindi`);
+      toast.ok(t('secenek.kural.silindi', { name: h.name }));
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -120,26 +123,26 @@ export default function OptionsAdmin() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Seçenek ve happy hour"
+        title={t('yonetim.bolum.secenekler.ad')}
         // Site bağı olmayan kasada (DS-2) sitenin sabit listesi yok: gruplar kasada açılır
-        description={boot.integrations.laffogatoUrl ? 'Süt, şurup ve shot site kodundaki sabit listeden gelir; kasaya özel seçenek için yerel grup ekleyin' : 'Süt, şurup, shot gibi seçenek grupları ve indirim saatleri; grup ekleyip ürünlere bağlayın'}
+        description={boot.integrations.laffogatoUrl ? t('secenek.aciklama.site') : t('secenek.aciklama.sade')}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={newGroup}>
-            Grup ekle
+            {t('secenek.grupEkle')}
           </Button>
         }
       />
       {data.isPending ? (
-        <div role="status" aria-label="Yükleniyor…" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div role="status" aria-label={t('ui.yukleniyor')} className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-32 rounded-[var(--r-card)]" />
           ))}
         </div>
       ) : data.isError && !data.data ? (
-        <ErrorState className={CARD} title="Seçenek grupları alınamadı" error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
+        <ErrorState className={CARD} title={t('secenek.alinamadi')} error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
       ) : groups.length === 0 ? (
-        <EmptyState icon={<ListChecks />} title="Seçenek grubu yok" action={<Button variant="primary" icon={<Plus className="size-4" />} onClick={newGroup}>Grup ekle</Button>}>
-          {boot.integrations.laffogatoUrl ? 'Süt, şurup ve shot sitenin sabit listesinden, site bağlantısıyla gelir; kasaya özel seçenek için Grup ekle’ye basın' : 'Süt, şurup ya da shot gibi bir seçenek için Grup ekle’ye basın; grubu ürünlere bağlayın'}
+        <EmptyState icon={<ListChecks />} title={t('secenek.grupYok')} action={<Button variant="primary" icon={<Plus className="size-4" />} onClick={newGroup}>{t('secenek.grupEkle')}</Button>}>
+          {boot.integrations.laffogatoUrl ? t('secenek.grupYokNot.site') : t('secenek.grupYokNot.sade')}
         </EmptyState>
       ) : (
       <section aria-labelledby="secenek-gruplari" className="space-y-3">
@@ -147,10 +150,10 @@ export default function OptionsAdmin() {
             ve kartların ızgarasını aşağıdaki Happy hour kartından ayırır */}
         <div className="flex flex-wrap items-baseline gap-x-2">
           <h2 id="secenek-gruplari" className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]">
-            Seçenek grupları
+            {t('secenek.gruplar')}
           </h2>
           <span className="text-[13px] tabular-nums text-[var(--admin-text-mute)]">
-            {groups.length} grup{localCount > 0 && ` · ${localCount} yerel`}
+            {t('secenek.grupSayisi', { groups: groups.length, localCount: localCount > 0 ? t('secenek.yerelSayisi', { localCount }) : '' })}
           </span>
         </div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -168,12 +171,12 @@ export default function OptionsAdmin() {
                   {/* Kaynak bilgidir, olumlu durum değil: sitenin her yerdeki tonu (kategori çubuğunda "Site kategorisi") */}
                   {g.extSource ? (
                     <Badge tone="info">
-                      <Globe aria-hidden="true" className="size-3" /> Site
+                      <Globe aria-hidden="true" className="size-3" />{' '}{t('secenek.site')}
                     </Badge>
                   ) : (
-                    <Badge>Yerel</Badge>
+                    <Badge>{t('secenek.yerel')}</Badge>
                   )}
-                  {!g.active && <Badge>Kapalı</Badge>}
+                  {!g.active && <Badge>{t('secenek.kapali')}</Badge>}
                 </span>
               }
               // Grubun türü ve kapsamı kartın alt satırında (13 px, kitin kart başlığı): başlık bloğu iki satır olunca
@@ -181,16 +184,16 @@ export default function OptionsAdmin() {
               subtitle={
                 <>
                   {KIND_LABEL[g.kind]}
-                  {g.kind === 'multi' && ` · en çok ${g.maxSelect}`}
+                  {g.kind === 'multi' && t('secenek.enCokSecim', { maxSelect: g.maxSelect })}
                   {/* Adetli grupta zorunluluk sayılmaz (sıfır adet de geçerli) */}
-                  {g.required && g.kind !== 'counter' && ' · zorunlu'}
-                  {` · ${linked.length ? `${linked.length} ürün` : 'ürüne bağlı değil'}`}
+                  {g.required && g.kind !== 'counter' && t('secenek.zorunluEk')}
+                  {` · ${linked.length ? t('secenek.urunSayisi', { linked: linked.length }) : t('secenek.urunsuz')}`}
                 </>
               }
               actions={
                 !g.extSource && (
                   <Button size="sm" onClick={() => setEdit(groupDraft(g, its, linked))}>
-                    Düzenle
+                    {t('secenek.duzenle')}
                   </Button>
                 )
               }
@@ -202,13 +205,13 @@ export default function OptionsAdmin() {
                     <li key={i.id} className={cn('inline-flex items-baseline gap-1.5 rounded-[var(--r-chip)] border border-[var(--admin-border)] px-2.5 py-1 text-xs text-[var(--admin-text)]', i.isDefault && 'bg-[var(--admin-panel)]')}>
                       <span>{i.name}</span>
                       {i.price > 0 && <span className="tabular-nums text-[var(--admin-text-soft)]">+{tl(i.price)}</span>}
-                      {g.kind === 'counter' && i.maxQty > 1 && <span className="text-[var(--admin-text-mute)]">en çok {i.maxQty}</span>}
-                      {i.isDefault && <span className="text-[11px] text-[var(--admin-text-mute)]">varsayılan</span>}
+                      {g.kind === 'counter' && i.maxQty > 1 && <span className="text-[var(--admin-text-mute)]">{t('secenek.enCokAdet', { maxQty: i.maxQty })}</span>}
+                      {i.isDefault && <span className="text-[11px] text-[var(--admin-text-mute)]">{t('secenek.varsayilan')}</span>}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="px-4 pb-4 text-[13px] text-[var(--admin-text-mute)] sm:px-5 sm:pb-5">Açık seçenek yok</p>
+                <p className="px-4 pb-4 text-[13px] text-[var(--admin-text-mute)] sm:px-5 sm:pb-5">{t('secenek.acikYok')}</p>
               )}
             </Card>
           );
@@ -220,11 +223,11 @@ export default function OptionsAdmin() {
       {/* Izgaradan bir boy açık durur (kartlar arası 12, bölümler arası 24): ayrı bir bölüm olduğu okunur */}
       <Card
         className="mt-6"
-        title="Happy hour"
-        subtitle="Saat ve güne göre otomatik indirim"
+        title={t('secenek.happyHour')}
+        subtitle={t('secenek.happyHourAlt')}
         actions={
           <Button size="sm" icon={<Plus className="size-4" />} onClick={newHappy}>
-            Kural ekle
+            {t('secenek.kural.ekle')}
           </Button>
         }
         flush
@@ -232,10 +235,10 @@ export default function OptionsAdmin() {
         {hh.isPending ? (
           <ListSkeleton rows={2} />
         ) : hh.isError && !hh.data ? (
-          <ErrorState compact title="Happy hour kuralları alınamadı" error={hh.error} onRetry={() => void hh.refetch()} retrying={hh.isFetching} />
+          <ErrorState compact title={t('secenek.kural.alinamadi')} error={hh.error} onRetry={() => void hh.refetch()} retrying={hh.isFetching} />
         ) : !hh.data?.length ? (
-          <EmptyState bare icon={<BadgePercent />} title="Happy hour kuralı yok" action={<Button size="sm" icon={<Plus className="size-4" />} onClick={newHappy}>Kural ekle</Button>}>
-            Seçtiğiniz gün ve saatlerde menüye yüzde indirim uygular
+          <EmptyState bare icon={<BadgePercent />} title={t('secenek.kural.yok')} action={<Button size="sm" icon={<Plus className="size-4" />} onClick={newHappy}>{t('secenek.kural.ekle')}</Button>}>
+            {t('secenek.kural.yokNot')}
           </EmptyState>
         ) : (
         <ul className="divide-y divide-[var(--admin-divider)]">
@@ -248,19 +251,19 @@ export default function OptionsAdmin() {
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-semibold text-[var(--admin-text)]">{h.name}</span>
                   <Badge tone={h.active ? 'success' : 'neutral'} dot>
-                    {h.active ? 'Açık' : 'Kapalı'}
+                    {h.active ? t('secenek.kural.acik') : t('secenek.kapali')}
                   </Badge>
                 </span>
                 <span className="mt-0.5 block text-[13px] text-[var(--admin-text-mute)]">
-                  {dayText(h.days)} · {h.start}–{h.end} · {h.categoryIds.length ? h.categoryIds.map((c) => boot.categories.find((x) => x.id === c)?.name).filter(Boolean).join(', ') : 'bütün menü'}
+                  {dayText(h.days)} · {h.start}–{h.end} · {h.categoryIds.length ? h.categoryIds.map((c) => boot.categories.find((x) => x.id === c)?.name).filter(Boolean).join(', ') : t('secenek.kural.butunMenu')}
                 </span>
               </span>
               <span className="flex shrink-0 gap-2 max-sm:w-full max-sm:pl-14">
                 <Button size="sm" onClick={() => openHappy({ ...h })}>
-                  Düzenle
+                  {t('secenek.duzenle')}
                 </Button>
                 <Button size="sm" variant="dangerOutline" onClick={() => void removeHappy(h)}>
-                  Sil
+                  {t('secenek.kural.silKisa')}
                 </Button>
               </span>
             </li>
@@ -276,7 +279,7 @@ export default function OptionsAdmin() {
           products={productChoices}
           onClose={() => setEdit(null)}
           onSaved={({ name }) => {
-            toast.ok(`${name} kaydedildi`);
+            toast.ok(t('secenek.kaydedildi', { name }));
             setEdit(null);
             refresh();
           }}
@@ -286,13 +289,13 @@ export default function OptionsAdmin() {
       <Modal
         open={!!happy}
         onClose={() => setHappy(null)}
-        title="Happy hour kuralı"
+        title={t('secenek.kural.baslik')}
         footer={
           // Telefonda iki eşit düğme (onay penceresi gibi); geniş ekranda sağa yaslı
           <div className="flex justify-end gap-2 max-sm:[&>*]:flex-1">
-            <Button onClick={() => setHappy(null)}>Vazgeç</Button>
+            <Button onClick={() => setHappy(null)}>{t('ui.vazgec')}</Button>
             <Button variant="primary" icon={<Save className="size-4" />} loading={saving} onClick={() => void saveHappy()}>
-              Kaydet
+              {t('ayarlar.kaydet')}
             </Button>
           </div>
         }
@@ -302,21 +305,21 @@ export default function OptionsAdmin() {
             {/* Başlangıç ve bitiş telefonda da yan yana (bir aralığın iki ucu, saat alanı dar sütuna sığar); ad ve oran
                 telefonda tam genişlikte */}
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Ad" className="col-span-2 sm:col-span-1" required error={tried ? happyErrors?.name : null}>
-                <Input value={happy.name} onChange={(e) => setHappy({ ...happy, name: e.target.value })} placeholder="Ör. öğleden sonra kahvesi" />
+              <Field label={t('secenek.kural.ad')} className="col-span-2 sm:col-span-1" required error={tried ? happyErrors?.name : null}>
+                <Input value={happy.name} onChange={(e) => setHappy({ ...happy, name: e.target.value })} placeholder={t('secenek.kural.adOrnek')} />
               </Field>
-              <Field label="İndirim (%)" className="col-span-2 sm:col-span-1" hint="1–100">
+              <Field label={t('secenek.kural.indirim')} className="col-span-2 sm:col-span-1" hint="1–100">
                 <NumberInput value={happy.percent} min={1} max={100} onCommit={(percent) => setHappy({ ...happy, percent })} />
               </Field>
-              <Field label="Başlangıç">
+              <Field label={t('secenek.kural.baslangic')}>
                 <Input type="time" value={happy.start} onChange={(e) => setHappy({ ...happy, start: e.target.value })} />
               </Field>
-              <Field label="Bitiş">
+              <Field label={t('secenek.kural.bitis')}>
                 <Input type="time" value={happy.end} onChange={(e) => setHappy({ ...happy, end: e.target.value })} />
               </Field>
             </div>
-            <div role="group" aria-label="Günler">
-              <Label hint="en az bir gün">Günler</Label>
+            <div role="group" aria-label={t('secenek.kural.gunler')}>
+              <Label hint={t('secenek.kural.gunlerNot')}>{t('secenek.kural.gunler')}</Label>
               {/* Yedi gün tek sırada eşit hücrelerde: telefonda "Paz" alt satıra tek başına düşmez. Kitin seçim çipi (ürün
                   çekmecesindeki seçenek grubu çipiyle aynı): kapsül, mürekkep seçim */}
               <div className="grid grid-cols-7 gap-1.5">
@@ -324,7 +327,7 @@ export default function OptionsAdmin() {
                   const on = happy.days.includes(i + 1);
                   return (
                     <Chip key={d} on={on} onClick={() => setHappy({ ...happy, days: on ? happy.days.filter((x) => x !== i + 1) : [...happy.days, i + 1].sort((a, b) => a - b) })} className="px-0">
-                      {d}
+                      {t(`rapor.haftaGunu.${d}`)}
                     </Chip>
                   );
                 })}
@@ -335,8 +338,8 @@ export default function OptionsAdmin() {
                 </p>
               )}
             </div>
-            <div role="group" aria-label="Kategoriler">
-              <Label hint="boşsa bütün menü">Kategoriler</Label>
+            <div role="group" aria-label={t('secenek.kural.kategoriler')}>
+              <Label hint={t('secenek.kural.kategorilerNot')}>{t('secenek.kural.kategoriler')}</Label>
               <div className="flex flex-wrap gap-1.5">
                 {boot.categories.map((c) => {
                   const on = happy.categoryIds.includes(c.id);
@@ -350,7 +353,7 @@ export default function OptionsAdmin() {
             </div>
             {/* Seçenek grubundaki "Grup açık" gibi: etiket ve ipucu solda, anahtar sağda */}
             <div className="border-t border-[var(--admin-divider)] pt-3">
-              <Toggle block checked={happy.active} onChange={(v) => setHappy({ ...happy, active: v })} label="Kural açık" hint="Kapalı kural indirim uygulamaz; kayıtlı kalır" />
+              <Toggle block checked={happy.active} onChange={(v) => setHappy({ ...happy, active: v })} label={t('secenek.kural.acikMi')} hint={t('secenek.kural.acikMiNot')} />
             </div>
           </div>
         )}

@@ -18,6 +18,7 @@ import { errorMessage, get, post, put } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { useProfil } from '@/lib/profilKapisi';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
@@ -129,10 +130,11 @@ export const PANEL_TON: Record<PanelTonu, string> = { iyi: '', bilgi: '', uyari:
  * Platform kartında bağlantı sınamasının sonucu (yalnız değerleri panelden gelen platformda): sade cümle ve sınamanın
  * saati. Platform neden açılmadıysa burada yazar (shared/platform-panel.ts `panelDurumMetni`)
  */
-export function panelLine(platform: PanelPlatform, panel: PanelGorunumu | undefined): { metin: string; ton: PanelTonu } | null {
+export function panelLine(platform: PanelPlatform, panel: PanelGorunumu | undefined, dil: Dil = 'tr'): { metin: string; ton: PanelTonu } | null {
   const d = panel?.platformlar[platform];
   if (!d) return null;
-  const { metin, ton } = panelDurumMetni(platform, d.mod, d.sonuc, panel!.otomatik);
+  const { metin: turkce, ton } = panelDurumMetni(platform, d.mod, d.sonuc, panel!.otomatik);
+  const metin = sunucuMetni(dil, turkce);
   return { metin: d.at ? `${metin} · ${fmtTime(d.at)}` : metin, ton };
 }
 
@@ -192,7 +194,7 @@ function GroupCard({
   const dil = useDilDegeri();
   const baslik = grupAdi(group, dil);
   const cloudGroup = CLOUD_KEY_GROUPS.some((g) => g.id === group.id);
-  const panelDurumu = (PANEL_PLATFORMLARI as readonly string[]).includes(group.id) ? panelLine(group.id as PanelPlatform, panel) : null;
+  const panelDurumu = (PANEL_PLATFORMLARI as readonly string[]).includes(group.id) ? panelLine(group.id as PanelPlatform, panel, dil) : null;
   const initial = () => Object.fromEntries(group.fields.map((f) => [f.key, f.kind === 'secret' ? '' : (state.find((s) => s.key === f.key)?.value ?? '')]));
   const [draft, setDraft] = useState<Record<string, string>>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -525,7 +527,7 @@ export default function ConnectionsAdmin() {
       void qc.invalidateQueries({ queryKey: ['platforms'] });
       void qc.invalidateQueries({ queryKey: ['bootstrap'] });
       const lines = PANEL_PLATFORMLARI.map((p) => {
-        const line = panelLine(p, v.panel);
+        const line = panelLine(p, v.panel, dil);
         return line ? `${PLATFORM_LABEL[p]}: ${line.metin}` : null;
       }).filter(Boolean);
       toast.ok(lines.length ? t('baglanti.paneldenAlindi', { liste: lines.join(' · ') }) : t('baglanti.paneldenAlindiYok'));

@@ -1,6 +1,8 @@
 import { useProfil } from '@/lib/profilKapisi';
 import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
 import { tarihSaat, yuzde } from '@/lib/rapor-bicim';
+import { anomaliMetni } from '@/lib/anomali-metni';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import type { Dil } from '@shared/dil';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -175,20 +177,20 @@ export default function OverviewAdmin() {
   // Platformun süresi işleyen siparişi en üstte: kabul ve ret üstteki şeritte (her ekranda)
   const waiting = platforms.data?.orders.filter((o) => o.status === 'bekliyor').length ?? 0;
   if (waiting) attention.push({ key: 'platform', tone: 'danger', title: waiting === 1 ? t('genel.dikkat.platformBir') : t('genel.dikkat.platform', { sayi: waiting }), detail: t('genel.dikkat.platformDetay') });
-  for (const a of d?.anomalies ?? []) attention.push({ key: `an-${a.title}`, tone: a.level === 'alarm' ? 'danger' : 'warning', title: a.title, detail: a.detail, to: audit });
+  for (const a of d?.anomalies ?? []) attention.push({ key: `an-${a.title}`, tone: a.level === 'alarm' ? 'danger' : 'warning', title: anomaliMetni(dil, a.title), detail: anomaliMetni(dil, a.detail), to: audit });
   for (const a of (d?.alerts ?? []).slice(0, 6)) attention.push({ key: `al-${a.id}`, tone: a.severity === 'alarm' ? 'danger' : 'warning', title: a.message, detail: fmtTime(a.at), to: audit });
   // Yalnız denenip gidemeyen gün alarmdır; kuyruğa yeni giren (Geçmiş günleri gönder) sırasını bekler
   const integration = to('/yonetim/entegrasyon');
-  if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: t('genel.dikkat.panel', { gun: s.lafmaliyet.failing }), detail: s.lafmaliyet.lastError ?? s.lafmaliyet.pendingDays.join(', '), to: integration });
-  if (s?.online.soldOutPush.pending) attention.push({ key: 'site-tukendi', tone: 'warning', title: t('genel.dikkat.siteBildirilemeyen', { sayi: s.online.soldOutPush.pending }), detail: s.online.soldOutPush.lastError ?? t('genel.dikkat.yenidenDenenecek'), to: integration });
+  if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: t('genel.dikkat.panel', { gun: s.lafmaliyet.failing }), detail: sunucuMetni(dil, s.lafmaliyet.lastError) ?? s.lafmaliyet.pendingDays.join(', '), to: integration });
+  if (s?.online.soldOutPush.pending) attention.push({ key: 'site-tukendi', tone: 'warning', title: t('genel.dikkat.siteBildirilemeyen', { sayi: s.online.soldOutPush.pending }), detail: sunucuMetni(dil, s.online.soldOutPush.lastError) ?? t('genel.dikkat.yenidenDenenecek'), to: integration });
   if (s?.online.soldOutPush.rejected) attention.push({ key: 'site-red', tone: 'warning', title: t('genel.dikkat.siteReddetti', { sayi: s.online.soldOutPush.rejected }), detail: t('genel.dikkat.siteReddettiDetay'), to: integration });
   // Cihazda karşılığı olmayan KDV oranı: o ürünlü hesap yazarkasaya gidemez (satıştan önce görülsün)
   if (s && s.okc.provider !== 'kapali') {
     for (const k of s.okc.kisim?.issues ?? []) {
-      attention.push({ key: `kdv-${k.rate}`, tone: k.state === 'cihazda_yok' || k.state === 'pavo_yok' ? 'danger' : 'warning', title: t('genel.dikkat.kdv', { oran: k.rate }), detail: k.message ?? '', to: to('/yonetim/yazarkasa') });
+      attention.push({ key: `kdv-${k.rate}`, tone: k.state === 'cihazda_yok' || k.state === 'pavo_yok' ? 'danger' : 'warning', title: t('genel.dikkat.kdv', { oran: k.rate }), detail: sunucuMetni(dil, k.message) ?? '', to: to('/yonetim/yazarkasa') });
     }
   }
-  if (s?.okc.lastError) attention.push({ key: 'okc', tone: 'warning', title: t('genel.dikkat.yazarkasa'), detail: `${s.okc.lastError.message} · ${fmtTime(s.okc.lastError.at)}`, to: to('/yonetim/yazarkasa') });
+  if (s?.okc.lastError) attention.push({ key: 'okc', tone: 'warning', title: t('genel.dikkat.yazarkasa'), detail: `${sunucuMetni(dil, s.okc.lastError.message)} · ${fmtTime(s.okc.lastError.at)}`, to: to('/yonetim/yazarkasa') });
   if (d && !d.dayOpen) attention.push({ key: 'gun', tone: 'neutral', title: t('genel.dikkat.gunKapali'), detail: t('genel.dikkat.gunKapaliDetay'), to: can('kasa.gun') ? '/kasa' : undefined });
   // Uyarıların ilk altısı burada; fazlası denetim kaydında
   const moreAlerts = d && d.alerts.length > 6 && audit ? d.alerts.length : 0;
@@ -215,7 +217,7 @@ export default function OverviewAdmin() {
                 label: t('genel.saglik.menu'),
                 tone: s.menu.state?.lastError ? 'danger' : s.menu.state?.lastSuccessAt ? 'success' : 'neutral',
                 state: s.menu.state?.lastError ? t('genel.saglik.hata') : s.menu.auto ? t('genel.saglik.otomatik') : t('genel.saglik.elle'),
-                detail: s.menu.state?.lastError ?? t('genel.saglik.sonEsitleme', { zaman: ago(s.menu.state?.lastSuccessAt) }),
+                detail: sunucuMetni(dil, s.menu.state?.lastError) ?? t('genel.saglik.sonEsitleme', { zaman: ago(s.menu.state?.lastSuccessAt) }),
               },
               {
                 key: 'online',
@@ -225,7 +227,7 @@ export default function OverviewAdmin() {
                 // Çekim kapalıyken yeşil değil (sipariş kasaya düşmüyor): Yazarkasa'nın "Kapalı"sı gibi nötr
                 tone: !s.online.configured || !s.online.enabled ? 'neutral' : s.online.state?.lastError ? 'danger' : 'success',
                 state: !s.online.configured ? t('genel.saglik.anahtarYok') : s.online.enabled ? t('genel.saglik.acik') : t('genel.saglik.kapali'),
-                detail: s.online.state?.lastError ?? t('genel.saglik.sonKontrol', { zaman: ago(s.online.state?.lastSuccessAt), sayi: s.online.open }),
+                detail: sunucuMetni(dil, s.online.state?.lastError) ?? t('genel.saglik.sonKontrol', { zaman: ago(s.online.state?.lastSuccessAt), sayi: s.online.open }),
               },
             ] satisfies HealthRow[])
           : []),
@@ -246,7 +248,7 @@ export default function OverviewAdmin() {
                   : t('genel.saglik.guncel'),
           detail: !s.lafmaliyet.configured
             ? t('genel.saglik.elleAktarim')
-            : (s.lafmaliyet.lastError ?? s.lafmaliyet.waitingReason ?? (s.lafmaliyet.training ? t('genel.saglik.kurulumModundaGitmez') : t('genel.saglik.sonGonderim', { zaman: ago(s.lafmaliyet.push?.lastSuccessAt) }))),
+            : (sunucuMetni(dil, s.lafmaliyet.lastError ?? s.lafmaliyet.waitingReason) ?? (s.lafmaliyet.training ? t('genel.saglik.kurulumModundaGitmez') : t('genel.saglik.sonGonderim', { zaman: ago(s.lafmaliyet.push?.lastSuccessAt) }))),
         },
         ...(s.cloud.configured
           ? [
@@ -257,7 +259,7 @@ export default function OverviewAdmin() {
                 label: t('genel.saglik.uzaktan'),
                 tone: (s.cloud.lastError ? 'warning' : s.cloud.lastSuccessAt ? 'success' : 'neutral') as Tone,
                 state: s.cloud.lastError ? t('genel.saglik.gidemediDurum') : s.cloud.lastSuccessAt ? t('genel.saglik.guncel') : t('genel.saglik.bekliyor'),
-                detail: s.cloud.lastError ? t('genel.saglik.hataSonBasarili', { hata: s.cloud.lastError, zaman: ago(s.cloud.lastSuccessAt) }) : t('genel.saglik.sonGonderim', { zaman: ago(s.cloud.lastSuccessAt) }),
+                detail: s.cloud.lastError ? t('genel.saglik.hataSonBasarili', { hata: sunucuMetni(dil, s.cloud.lastError), zaman: ago(s.cloud.lastSuccessAt) }) : t('genel.saglik.sonGonderim', { zaman: ago(s.cloud.lastSuccessAt) }),
               },
             ]
           : s.cloud.durdu
@@ -270,7 +272,7 @@ export default function OverviewAdmin() {
           label: t('genel.saglik.yazarkasa'),
           tone: s.okc.provider === 'kapali' ? 'neutral' : s.okc.lastError ? 'warning' : s.okc.provider === 'simulator' ? 'info' : 'success',
           state: s.okc.provider === 'kapali' ? t('genel.saglik.kapali') : s.okc.provider === 'simulator' ? t('genel.saglik.egitimCihazi') : s.okc.provider === 'pavo' ? 'Pavo' : 'TokenX',
-          detail: s.okc.lastError ? s.okc.lastError.message : s.okc.provider === 'tokenx' ? (s.okc.mode === 'liste' ? t('genel.saglik.listeSepet') : t('genel.saglik.anlikSepet')) : s.okc.provider === 'pavo' ? t('genel.saglik.pavo') : s.okc.provider === 'tokenkablo' ? t('genel.saglik.kablolu') : t('genel.saglik.egitimDetay'),
+          detail: s.okc.lastError ? sunucuMetni(dil, s.okc.lastError.message) : s.okc.provider === 'tokenx' ? (s.okc.mode === 'liste' ? t('genel.saglik.listeSepet') : t('genel.saglik.anlikSepet')) : s.okc.provider === 'pavo' ? t('genel.saglik.pavo') : s.okc.provider === 'tokenkablo' ? t('genel.saglik.kablolu') : t('genel.saglik.egitimDetay'),
         },
         ...(can('ayar.yonet')
           ? [

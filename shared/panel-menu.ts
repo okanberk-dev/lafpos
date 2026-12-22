@@ -2,6 +2,7 @@
  * Menünün Asil yönetim panelinden alınması: kasa ile ekranın paylaştığı saf kurallar (docs/03-ENTEGRASYON.md §4e).
  * Şubenin kipi panelin ayarıdır; kasa onu bağlantı sorusunun ve menü ucunun yanıtından öğrenir.
  */
+import { cevir, type Dil } from './dil/index.js';
 
 /** Şubenin kipi: kasa menüyü nereden alır. `site` bugünkü davranış ve varsayılan */
 export const MENU_KIPLERI = ['site', 'karma', 'panel'] as const;
@@ -129,11 +130,14 @@ export function menuKipiOku(v: unknown): MenuKipi | null {
 /** Menü işaretinin biçimi `"<yazım sayacı>.<fiyat anı>"`; panel başka biçimi yok sayar, kasa da */
 export const MENU_ISARET_DESENI = /^\d{1,10}\.\d{1,12}$/;
 
-/** Durum kartındaki "Menünün kaynağı" metni (panelin Şube ayarları'ndaki satırla aynı söz). `site`: kasa siteye bağlı mı */
-export function menuKaynagiMetni(kip: MenuKipi, site: boolean): string {
-  if (kip === 'panel') return 'Asil yönetim paneli';
-  if (kip === 'karma') return site ? 'laffogato.net ve Asil yönetim paneli (geçiş dönemi)' : 'Kasa ve Asil yönetim paneli (geçiş dönemi)';
-  return site ? 'laffogato.net (bugünkü gibi)' : 'Kasa (bugünkü gibi)';
+/**
+ * Durum kartındaki "Menünün kaynağı" metni (panelin Şube ayarları'ndaki satırla aynı söz), ekranın dilinde. `site`: kasa
+ * siteye bağlı mı
+ */
+export function menuKaynagiMetni(kip: MenuKipi, site: boolean, dil: Dil = 'tr'): string {
+  if (kip === 'panel') return cevir(dil, 'entegre.kaynak.panel');
+  if (kip === 'karma') return cevir(dil, site ? 'entegre.kaynak.karmaSite' : 'entegre.kaynak.karmaKasa');
+  return cevir(dil, site ? 'entegre.kaynak.site' : 'entegre.kaynak.kasa');
 }
 
 /** `GET /api/sync/status` › `panelMenu`: Yönetim › Site ve Asil paneli'ndeki kart (eski sunucu göndermez) */

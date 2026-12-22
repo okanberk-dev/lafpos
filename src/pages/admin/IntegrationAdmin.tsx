@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, CloudDownload, History, Info, RefreshCw, XCircle } from 'lucide-react';
 import { createContext, Fragment, type ReactNode, useContext, useState } from 'react';
+import type { Dil } from '@shared/dil';
 import { type GecisSatiri, menuKaynagiMetni, type PanelMenuDurumu } from '@shared/panel-menu';
 import { SUBE_YOK_METNI } from '@shared/sube';
-import { MENU_GECIS_ADLARI, type TerimAdi } from '@shared/terimler';
+import type { TerimAdi } from '@shared/terimler';
 import { fmtDateTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -19,6 +20,8 @@ import { cn } from '@/lib/cn';
 import { answerText, type DayAnswer, dayLabel, type StaffIssues, staffAnswerText, unmatchedCount, unmatchedLine, unmatchedText } from '@/lib/lafmaliyet';
 import { toast } from '@/lib/toast';
 import { SITE_ANAHTAR_ENV } from '@shared/eski-adlar';
+import { parcala, t, useDilDegeri, useT } from '@/lib/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 
 interface SyncStatus {
   menu: { linked: boolean; auto: boolean; state: { lastCheckAt?: number; lastSuccessAt?: number; lastError?: string | null; lastErrorAt?: number; lastChanges?: number; etag?: string } | null };
@@ -127,15 +130,15 @@ function health(s: SyncStatus): Record<'menu' | 'online' | 'lafmaliyet', { tone:
   return {
     menu: {
       tone: !s.menu.linked ? 'neutral' : s.menu.state?.lastError ? 'danger' : s.menu.state?.lastSuccessAt ? 'success' : 'neutral',
-      state: !s.menu.linked ? 'Kurulmadı' : s.menu.state?.lastError ? 'Hata' : s.menu.auto ? 'Otomatik' : 'Elle',
+      state: !s.menu.linked ? t('genel.saglik.kurulmadi') : s.menu.state?.lastError ? t('genel.saglik.hata') : s.menu.auto ? t('genel.saglik.otomatik') : t('genel.saglik.elle'),
     },
     online: {
       tone: !s.online.configured || !s.online.enabled ? 'neutral' : s.online.state?.lastError ? 'danger' : 'success',
-      state: !s.menu.linked ? 'Kurulmadı' : !s.online.configured ? 'Anahtar yok' : s.online.enabled ? 'Açık' : 'Kapalı',
+      state: !s.menu.linked ? t('genel.saglik.kurulmadi') : !s.online.configured ? t('genel.saglik.anahtarYok') : s.online.enabled ? t('genel.saglik.acik') : t('genel.saglik.kapali'),
     },
     lafmaliyet: {
       tone: !lm.configured ? 'neutral' : lm.failing ? 'danger' : lm.pending || lm.training ? 'info' : 'success',
-      state: !lm.configured ? 'Kurulmadı' : lm.failing ? `${lm.failing} gidemedi` : lm.pending ? `${lm.pending} gün sırada` : lm.training ? 'Kurulum modu' : 'Güncel',
+      state: !lm.configured ? t('genel.saglik.kurulmadi') : lm.failing ? t('entegre.gidemedi', { failing: lm.failing }) : lm.pending ? t('entegre.gunSirada', { pending: lm.pending }) : lm.training ? t('genel.saglik.kurulumModu') : t('genel.saglik.guncel'),
     },
   };
 }
@@ -149,6 +152,8 @@ const StateBadge = ({ h }: { h: { tone: Tone; state: string } }) => (
 const address = (url: string | null | undefined) => (url ? <span className="[overflow-wrap:anywhere]">{url}</span> : undefined);
 
 export default function IntegrationAdmin() {
+  const dil = useDilDegeri();
+  const t = useT();
   const boot = useBoot();
   const can = useCan();
   const qc = useQueryClient();
@@ -170,8 +175,8 @@ export default function IntegrationAdmin() {
     setBusy('tables');
     try {
       const r = await post<{ sent: number; failed: number }>('/admin/tables/qr/sync');
-      if (r.sent) toast.ok('Masa kodları siteye gönderildi');
-      else toast.warn('Site masa kodlarını henüz almıyor; 6 saatte bir yeniden denenecek');
+      if (r.sent) toast.ok(t('entegre.masaKodu.gonderildi'));
+      else toast.warn(t('entegre.masaKodu.almiyor'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -183,7 +188,7 @@ export default function IntegrationAdmin() {
     setBusy(path);
     try {
       const r = await post<{ warning?: string }>(path);
-      if (r?.warning) toast.warn(r.warning);
+      if (r?.warning) toast.warn(sunucuMetni(dil, r.warning));
       else toast.ok(ok);
       void qc.invalidateQueries({ queryKey: ['bootstrap'] });
     } catch (e) {
@@ -196,18 +201,18 @@ export default function IntegrationAdmin() {
   // Site kartları yalnız siteye bağlı kasada (sunucunun `siteLinked()`; DS-2, Ş-E9): sitesiz kasada ekran yalnız panelindir
   const site = !!boot.integrations.laffogatoUrl;
   const header = site ? (
-    <PageHeader title="Site ve Asil yönetim paneli" description="Ürünler siteden gelir, satış ve Z Asil yönetim paneline gider" />
+    <PageHeader title={t('entegre.baslik.site')} description={t('entegre.aciklama.site')} />
   ) : (
-    <PageHeader title="Asil yönetim paneli" description="Menü panelden gelir, satış ve Z panele gider" />
+    <PageHeader title={t('entegre.baslik.panel')} description={t('entegre.aciklama.panel')} />
   );
   if (!data.data)
     return (
       <div className="space-y-4">
         {header}
         {data.isError ? (
-          <ErrorState className={CARD} title="Bağlantı durumu alınamadı" error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
+          <ErrorState className={CARD} title={t('genel.saglik.alinamadi')} error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
         ) : (
-          <div role="status" aria-label="Yükleniyor…" className="space-y-4">
+          <div role="status" aria-label={t('ui.yukleniyor')} className="space-y-4">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-36 rounded-[var(--r-card)]" />
             ))}
@@ -229,24 +234,24 @@ export default function IntegrationAdmin() {
       {header}
       {/* Adres kartın alt başlığında (telefonda başlığa sıkışmaz); sağlığı durum satırları söyler */}
       {site && (
-      <Card title="Site · menü" subtitle={s.menu.linked ? address(boot.integrations.laffogatoUrl) : undefined} actions={<StateBadge h={state.menu} />}>
+      <Card title={t('entegre.site.menu')} subtitle={s.menu.linked ? address(boot.integrations.laffogatoUrl) : undefined} actions={<StateBadge h={state.menu} />}>
         <div className="space-y-2">
           {s.menu.linked ? (
             <>
               <Status ok={!!menu?.lastSuccessAt} idle={!menu?.lastSuccessAt} error={!!menu?.lastError}>
-                {menu?.lastSuccessAt ? `Son başarılı kontrol ${fmtDateTime(menu.lastSuccessAt)}` : 'Henüz eşitlenmedi'}
-                {menu?.lastError && <span className={ERR}>Hata: {menu.lastError}</span>}
+                {menu?.lastSuccessAt ? t('entegre.site.sonKontrol', { lastSuccessAt: fmtDateTime(menu.lastSuccessAt) }) : t('entegre.site.esitlenmedi')}
+                {menu?.lastError && <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, menu.lastError) })}</span>}
               </Status>
-              <p className="text-xs text-muted">Gün açıkken 15 dakikada bir kontrol edilir, gece sorulmaz; AsilPOS siteye Tükendi yazınca hemen bir kez</p>
+              <p className="text-xs text-muted">{t('entegre.site.siklik')}</p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Toggle checked={s.menu.auto} disabled={!canSync} onChange={(v) => setting({ menuAutoSync: v })} label="Otomatik eşitle" />
-                <Button size="sm" icon={<RefreshCw className="size-4" />} loading={busy === '/sync/menu/apply'} onClick={() => void run('/sync/menu/apply', 'Menü eşitlendi')}>
-                  Şimdi eşitle
+                <Toggle checked={s.menu.auto} disabled={!canSync} onChange={(v) => setting({ menuAutoSync: v })} label={t('entegre.site.otomatik')} />
+                <Button size="sm" icon={<RefreshCw className="size-4" />} loading={busy === '/sync/menu/apply'} onClick={() => void run('/sync/menu/apply', t('entegre.site.esitlendi'))}>
+                  {t('entegre.site.simdi')}
                 </Button>
               </div>
             </>
           ) : (
-            <Status idle>Site bağlantısı kurulmadı: AsilPOS siteye hiç bağlanmaz; menü olduğu gibi kalır, görseller ve online siparişler gelmez</Status>
+            <Status idle>{t('entegre.site.yok')}</Status>
           )}
         </div>
       </Card>
@@ -254,7 +259,7 @@ export default function IntegrationAdmin() {
       {/* Bağlantı kalkmış `panel`deki kasada da: kart sorunu ve geri dönüş düğmesini gösterir */}
       {(s.panelMenu?.bagli || s.panelMenu?.kip === 'panel') && <PanelMenuCard m={s.panelMenu} canSync={canSync} />}
       {site && (
-      <Card title="Site · online siparişler ve Tükendi" actions={<StateBadge h={state.online} />}>
+      <Card title={t('entegre.online.baslik')} actions={<StateBadge h={state.online} />}>
         <div className="space-y-2">
           <StatusGroup>
             {/* Anahtarın varlığı bağlantının çalıştığını söylemez: ilk başarılı çekime dek sakin. Çekim kapalıysa (anahtar
@@ -262,54 +267,53 @@ export default function IntegrationAdmin() {
             <Status ok={pulling && !!orders?.lastSuccessAt} idle={s.online.configured ? !pulling || !orders?.lastSuccessAt : !s.menu.linked}>
               {s.online.configured
                 ? s.online.enabled
-                  ? <><Terim ad="anahtar">Anahtar</Terim> tanımlı, siparişler doğrulanmış bağlantıyla çekilir</>
-                  : 'Online sipariş çekimi kapalı: uygulama ve web siparişleri kasaya düşmez'
+                  ? <>{parcala(t('entegre.online.acik'), { terim: <Terim ad="anahtar">{t('entegre.online.anahtar')}</Terim> })}</>
+                  : t('entegre.online.kapali')
                 : s.menu.linked
-                  ? <><Terim ad="anahtar">Anahtar</Terim> yok: online siparişler gelmez, Tükendi yalnız AsilPOS’ta değişir</>
-                  : 'Site bağlantısı kurulmadı: online siparişler gelmez, Tükendi yalnız AsilPOS’ta değişir'}
+                  ? <>{parcala(t('entegre.online.anahtarYok'), { terim: <Terim ad="anahtar">{t('entegre.online.anahtar')}</Terim> })}</>
+                  : t('entegre.online.siteYok')}
             </Status>
             {s.online.configured && (
               <>
                 {s.online.enabled && (
                   <Status ok={s.online.versionSignal && !!orders?.lastSuccessAt} idle={s.online.versionSignal && !orders?.lastSuccessAt}>
                     {s.online.versionSignal
-                      ? 'Yeni online sipariş 20 sn içinde kasaya düşer; gün açıkken 15 dakikada bir liste ayrıca yenilenir'
-                      : 'Site anlık bildirim göndermiyor: online siparişler 5 dakikada bir kontrol edilir'}
+                      ? t('entegre.online.sinyal')
+                      : t('entegre.online.sinyalYok')}
                   </Status>
                 )}
                 {/* Kapalıyken son çekim eski bilgidir: onay almaz */}
                 <Status ok={pulling && !!orders?.lastSuccessAt} idle={!pulling || !orders?.lastSuccessAt} error={!!orders?.lastError}>
-                  {orders?.lastSuccessAt ? `Son çekim ${fmtDateTime(orders.lastSuccessAt)} · ${s.online.open} açık online sipariş` : 'Henüz çekilmedi'}
-                  {orders?.lastError && <span className={ERR}>Hata: {orders.lastError}</span>}
+                  {orders?.lastSuccessAt ? t('entegre.online.sonCekim', { lastSuccessAt: fmtDateTime(orders.lastSuccessAt), open: s.online.open }) : t('entegre.online.cekilmedi')}
+                  {orders?.lastError && <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, orders.lastError) })}</span>}
                 </Status>
                 {s.online.soldOutPush.pending > 0 && (
                   <Status>
-                    Satışta bilgisi siteye gidemedi: {s.online.soldOutPush.pending} ürün; yeniden denenecek
-                    {s.online.soldOutPush.lastError && <span className={DETAIL}>Son hata: {s.online.soldOutPush.lastError}</span>}
+                    {t('entegre.online.satistaGitmedi', { pending: s.online.soldOutPush.pending })}
+                    {s.online.soldOutPush.lastError && <span className={DETAIL}>{t('entegre.sonHata', { lastError: sunucuMetni(dil, s.online.soldOutPush.lastError) })}</span>}
                   </Status>
                 )}
                 {s.online.soldOutPush.rejected > 0 && (
                   <Status>
-                    Site {s.online.soldOutPush.rejected} ürünün Satışta bilgisini reddetti; ürün AsilPOS’ta açılınca ya da sitede aynı duruma gelince kalkar
-                    {!s.online.soldOutPush.pending && s.online.soldOutPush.lastError && <span className={DETAIL}>Son hata: {s.online.soldOutPush.lastError}</span>}
+                    {t('entegre.online.satistaRet', { rejected: s.online.soldOutPush.rejected })}
+                    {!s.online.soldOutPush.pending && s.online.soldOutPush.lastError && <span className={DETAIL}>{t('entegre.sonHata', { lastError: sunucuMetni(dil, s.online.soldOutPush.lastError) })}</span>}
                   </Status>
                 )}
                 {s.online.tablesPush?.unsupported && (
                   <Status idle>
-                    Masa QR kodları siteye gönderildi ama site henüz almıyor: QR’lar menüyü açar, uygulamadan masaya sipariş site güncellenince düşer; 6 saatte bir yeniden denenir.{' '}
+                    {t('entegre.masaKodu.siteAlmiyor')}
                     <button type="button" disabled={busy === 'tables'} aria-busy={busy === 'tables' || undefined} className="min-h-11 font-medium text-primary-ink underline underline-offset-2 disabled:cursor-progress disabled:opacity-60 pointer-fine:min-h-6" onClick={() => void resendTables()}>
-                      {busy === 'tables' ? 'Gönderiliyor…' : 'Şimdi yeniden gönder'}
+                      {busy === 'tables' ? t('entegre.gonderiliyor') : t('entegre.yenidenGonder')}
                     </button>
                   </Status>
                 )}
                 {s.online.tablesPush?.lastError && !s.online.tablesPush.unsupported && (
                   <Status error>
-                    Masa QR kodları siteye gidemedi
-                    <span className={ERR}>Hata: {s.online.tablesPush.lastError}</span>
+                    {parcala(t('entegre.masaKodu.gidemedi'), { parca: <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, s.online.tablesPush.lastError) })}</span> })}
                   </Status>
                 )}
                 {s.online.tablesPush?.lastSentAt && !s.online.tablesPush.lastError && !s.online.tablesPush.unsupported && (
-                  <Status ok>Masa QR kodları sitede: {fmtDateTime(s.online.tablesPush.lastSentAt)}</Status>
+                  <Status ok>{t('entegre.masaKodu.sitede', { lastSentAt: fmtDateTime(s.online.tablesPush.lastSentAt) })}</Status>
                 )}
               </>
             )}
@@ -317,7 +321,7 @@ export default function IntegrationAdmin() {
           {s.online.configured && (
             <>
               {/* Anahtar durum satırlarından menü kartındaki gibi bir boy açık */}
-              <Toggle className="pt-1" checked={s.online.enabled} disabled={!canSync} onChange={(v) => setting({ onlineOrdersSync: v })} label="Online siparişleri çek" />
+              <Toggle className="pt-1" checked={s.online.enabled} disabled={!canSync} onChange={(v) => setting({ onlineOrdersSync: v })} label={t('entegre.online.cek')} />
               <KaraokeStatus k={s.karaoke} />
             </>
           )}
@@ -329,25 +333,28 @@ export default function IntegrationAdmin() {
         {site ? (
           <>
             <p>
-              Kasa bilgisayarının ayarları: site için <code className={CODE}>LAFFOGATO_URL</code> ve <code className={CODE}>LAFFOGATO_SYNC_SECRET</code>, Asil yönetim paneli için <code className={CODE}>LAFMALIYET_URL</code> ve <code className={CODE}>LAFMALIYET_SYNC_SECRET</code> (en az 32 karakter). Adres yoksa o sisteme hiç istek gitmez.
+              {parcala(t('entegre.not.adresler'), { kod: <code className={CODE}>LAFFOGATO_URL</code>, kod2: <code className={CODE}>LAFFOGATO_SYNC_SECRET</code>, kod3: <code className={CODE}>LAFMALIYET_URL</code>, kod4: <code className={CODE}>LAFMALIYET_SYNC_SECRET</code> })}
             </p>
             <p>
-              Karaoke rezervasyonları sitede <code className={CODE}>{SITE_ANAHTAR_ENV}</code> tanımlıysa ve anahtar aynıysa açılır. Masa QR kodları sitenin <code className={CODE}>PUT /api/panel/tables</code> ucuna gider.
+              {parcala(t('entegre.not.karaoke'), { kod: <code className={CODE}>{SITE_ANAHTAR_ENV}</code>, kod2: <code className={CODE}>PUT /api/panel/tables</code> })}
             </p>
-            <p>Menü ETag ile sorulur; CDN’deki kopya eskiyince istek sitenin veritabanını uyandırır.</p>
+            <p>{t('entegre.not.etag')}</p>
           </>
         ) : (
           <p>
-            Kasa bilgisayarının ayarları: Asil yönetim paneli için <code className={CODE}>LAFMALIYET_URL</code> ve <code className={CODE}>LAFMALIYET_SYNC_SECRET</code> (en az 32 karakter). Adres yoksa panele hiç istek gitmez.
+            {parcala(t('entegre.not.panelAdresi'), { kod: <code className={CODE}>LAFMALIYET_URL</code>, kod2: <code className={CODE}>LAFMALIYET_SYNC_SECRET</code> })}
           </p>
         )}
         <p>
-          Açılış adımları ve sözleşme: <code className={CODE}>docs/03-ENTEGRASYON.md</code> (Asil yönetim paneli §8).
+          {parcala(t('entegre.not.sozlesme'), { kod: <code className={CODE}>docs/03-ENTEGRASYON.md</code> })}
         </p>
       </SetupNotes>
     </div>
   );
 }
+
+/** Eşitlemenin uyarısı bir ya da iki cümle öbeği (atlanan kalemler, mağaza bilgileri, çakışan kodlar): her öbek ayrı çevrilir */
+const uyariMetni = (dil: Dil, metin: string) => metin.split(/(?<=ürünü denetleyin)\. (?=\d)/).map((x) => sunucuMetni(dil, x)).join('. ');
 
 /**
  * Menünün Asil yönetim panelinden alınması (docs/03-ENTEGRASYON.md §4e, §4f): menünün kaynağı (şubenin panel ayarı),
@@ -356,49 +363,51 @@ export default function IntegrationAdmin() {
  * döneminde ve panel kipinde görünür
  */
 function PanelMenuCard({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
+  const dil = useDilDegeri();
+  const t = useT();
   const gecis = m.kip === 'karma';
   const panelde = m.kip === 'panel';
   const cekiyor = gecis || panelde;
   return (
     <Card
-      title="Asil yönetim paneli · menü"
+      title={t('entegre.panelMenu.baslik')}
       actions={
         <Badge tone={!cekiyor ? 'neutral' : m.lastError ? 'danger' : m.lastSuccessAt ? 'success' : 'neutral'} dot>
-          {!cekiyor ? 'Bugünkü gibi' : m.lastError ? 'Hata' : panelde ? 'Panelden' : <Terim ad="geçiş dönemi">Geçiş dönemi</Terim>}
+          {!cekiyor ? t('entegre.panelMenu.bugunkuGibi') : m.lastError ? t('genel.saglik.hata') : panelde ? t('entegre.panelMenu.panelden') : <Terim ad="geçiş dönemi">{t('entegre.panelMenu.gecisDonemi')}</Terim>}
         </Badge>
       }
     >
       <div className="space-y-2">
         <StatusGroup>
           <Status ok={cekiyor} idle={!cekiyor} error={!!m.kipHata}>
-            Menünün kaynağı: {menuKaynagiMetni(m.kip, m.site)}
-            {m.bekleyen === 'karma' && !m.kipHata && !panelde && <span className={DETAIL}>Asil yönetim paneli bu şubede <Terim ad="geçiş dönemi">geçiş dönemini</Terim> açtı: gün kapanınca başlar, kasa önce yedek alır</span>}
-            {m.bekleyen === 'karma' && !m.kipHata && panelde && <span className={DETAIL}>Asil yönetim paneli <Terim ad="geçiş dönemi">geçiş dönemine</Terim> dönülmesini istedi: gün kapanınca kasa önce yedek alır, siteden gelen ürünleri yeniden siteye bağlar</span>}
-            {m.istenen === 'panel' && gecis && !m.kilit && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Gün kapalıyken engel yoksa kasa kendisi geçer (önce yedek alır); önce görmek için “{MENU_GECIS_ADLARI.dene}”, hemen geçmek için gün kapalıyken “{MENU_GECIS_ADLARI.gec}”</span>}
-            {m.istenen === 'panel' && gecis && m.kilit && <span className={DETAIL}>Asil yönetim paneli menünün tamamını panelden göndermek istiyor. Kasada menü yine siteden alındığı için kasa kendiliğinden geçmez: geçmek için gün kapalıyken “{MENU_GECIS_ADLARI.gec}”</span>}
-            {m.kipHata && <span className={ERR}>{m.kipHata}</span>}
-            {m.siteOnerisi && <span className={DETAIL}>{m.siteOnerisi}</span>}
+            {t('entegre.panelMenu.kaynak', { kip: menuKaynagiMetni(m.kip, m.site, dil) })}
+            {m.bekleyen === 'karma' && !m.kipHata && !panelde && <span className={DETAIL}>{parcala(t('entegre.panelMenu.karmaBekliyor'), { terim: <Terim ad="geçiş dönemi">{t('entegre.panelMenu.gecisDonemini')}</Terim> })}</span>}
+            {m.bekleyen === 'karma' && !m.kipHata && panelde && <span className={DETAIL}>{parcala(t('entegre.panelMenu.karmayaDonus'), { terim: <Terim ad="geçiş dönemi">{t('entegre.panelMenu.gecisDonemine')}</Terim> })}</span>}
+            {m.istenen === 'panel' && gecis && !m.kilit && <span className={DETAIL}>{t('entegre.panelMenu.istenen', { dene: GECIS_ADI.dene, gec: GECIS_ADI.gec })}</span>}
+            {m.istenen === 'panel' && gecis && m.kilit && <span className={DETAIL}>{t('entegre.panelMenu.istenenKilit', { gec: GECIS_ADI.gec })}</span>}
+            {m.kipHata && <span className={ERR}>{sunucuMetni(dil, m.kipHata)}</span>}
+            {m.siteOnerisi && <span className={DETAIL}>{sunucuMetni(dil, m.siteOnerisi)}</span>}
           </Status>
           <Status ok={m.urun > 0} idle={m.urun === 0}>
-            Asil yönetim panelinden: {m.urun} ürün
-            {m.kaldirilan > 0 && <span className={DETAIL}>{m.kaldirilan} ürün şubenin menüsünden kaldırılmış; geçmiş satışları ve raporları yerinde</span>}
-            {m.kip === 'site' && m.urun + m.kaldirilan > 0 && <span className={DETAIL}>Panelden gelmiş ürünler artık eşitlenmiyor: adı ve fiyatı Yönetim › Ürünler’de değiştirilebilir</span>}
+            {t('entegre.panelMenu.urun', { urun: m.urun })}
+            {m.kaldirilan > 0 && <span className={DETAIL}>{t('entegre.panelMenu.kaldirilan', { kaldirilan: m.kaldirilan })}</span>}
+            {m.kip === 'site' && m.urun + m.kaldirilan > 0 && <span className={DETAIL}>{t('entegre.panelMenu.artikEsitlenmiyor')}</span>}
           </Status>
           {cekiyor && (
             <Status ok={!!m.lastSuccessAt} idle={!m.lastSuccessAt} error={!!m.lastError}>
-              {m.lastSuccessAt ? `Son eşitleme ${fmtDateTime(m.lastSuccessAt)}` : 'Henüz eşitlenmedi: gün açılınca alınır'}
-              {m.lastError && <span className={ERR}>Hata: {m.lastError}</span>}
-              {!m.lastError && m.not && <span className={DETAIL}>{m.not}</span>}
-              {m.uyari && <span className={DETAIL}>{m.uyari}</span>}
+              {m.lastSuccessAt ? t('entegre.panelMenu.sonEsitleme', { lastSuccessAt: fmtDateTime(m.lastSuccessAt) }) : t('entegre.panelMenu.gunAcilinca')}
+              {m.lastError && <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, m.lastError) })}</span>}
+              {!m.lastError && m.not && <span className={DETAIL}>{sunucuMetni(dil, m.not)}</span>}
+              {m.uyari && <span className={DETAIL}>{uyariMetni(dil, m.uyari)}</span>}
             </Status>
           )}
         </StatusGroup>
-        {gecis && <p className="text-xs text-muted">Asil yönetim panelinde menü değişince kasa en geç 10 dakikada alır; gün kapalıyken alınmaz, gün açılınca bir kez. Siteden gelen ürünler bugünkü gibi siteden eşitlenir</p>}
+        {gecis && <p className="text-xs text-muted">{t('entegre.panelMenu.gecisNot')}</p>}
         {panelde && (
           <p className="text-xs text-muted">
             {m.site
-              ? 'Ürün, ad, fiyat ve KDV Asil yönetim panelinden gelir. Siteden yalnız Tükendi bilgisi ve süt, şurup gibi seçenekler alınır; online sipariş ve masa QR’ı bugünkü gibi'
-              : 'Ürün, ad, fiyat ve KDV Asil yönetim panelinden gelir; Tükendi kasada işaretlenir'}
+              ? t('entegre.panelMenu.panelNotSite')
+              : t('entegre.panelMenu.panelNot')}
           </p>
         )}
         {/* Kurulumda panel kipinde doğan sitesiz kasada geçiş ve geri dönüş yoktur (DS-2): bölüm yalnız raporu ya da geçişi varsa */}
@@ -410,14 +419,22 @@ function PanelMenuCard({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean })
 
 /** Geçiş raporunun satır türü → görünen ad ve (sözcük teknikse) açıklaması (shared/terimler.ts; anlamlar shared/panel-menu.ts GecisSatirTuru'nda) */
 const SATIR_ETIKETI: Record<GecisSatiri['tur'], { ad: string; terim?: TerimAdi }> = {
-  eslesen: { ad: 'Eşleşen', terim: 'eşleşen' },
-  'alan-farki': { ad: 'Alan farkı', terim: 'alan farkı' },
-  'kasada-var': { ad: 'Kasada var, panelde yok' },
-  'eski-site': { ad: 'Eski site ürünü', terim: 'eski site ürünü' },
-  'panelde-var': { ad: 'Panelde var, kasada yok' },
-  cakisan: { ad: 'Çakışan', terim: 'çakışan' },
-  yerel: { ad: 'Yerel ürün', terim: 'yerel ürün' },
-  ikiz: { ad: 'Yerel ikizi var' },
+  eslesen: { get ad() { return t('entegre.satir.eslesen'); }, terim: 'eşleşen' },
+  'alan-farki': { get ad() { return t('entegre.satir.alanFarki'); }, terim: 'alan farkı' },
+  'kasada-var': { get ad() { return t('entegre.satir.kasadaVar'); } },
+  'eski-site': { get ad() { return t('entegre.satir.eskiSite'); }, terim: 'eski site ürünü' },
+  'panelde-var': { get ad() { return t('entegre.satir.paneldeVar'); } },
+  cakisan: { get ad() { return t('entegre.satir.cakisan'); }, terim: 'çakışan' },
+  yerel: { get ad() { return t('entegre.satir.yerel'); }, terim: 'yerel ürün' },
+  ikiz: { get ad() { return t('entegre.satir.ikiz'); } },
+};
+
+/** Menüyü panelden alma düğmelerinin adları, ekranın dilinde (Türkçesi shared/terimler.ts `MENU_GECIS_ADLARI` ile aynı) */
+const GECIS_ADI = {
+  get dene() { return t('kontrol.menuAdi.dene'); },
+  get gec() { return t('kontrol.menuAdi.gec'); },
+  get geri() { return t('kontrol.menuAdi.geri'); },
+  get baslik() { return t('entegre.gecis.baslik'); },
 };
 
 /** Rapordan gösterilen satır sayısı (tamamı denetim için durum kaydında) */
@@ -427,9 +444,11 @@ const GORUNEN_SATIR = 12;
  * Panele geçiş (tasarım §5.3): "Menüyü panelden almayı dene" (eski adı "Panele geçişi dene") raporu hiçbir ürünü yazmaz;
  * "Menüyü tamamen panelden al" ("Panele geç") yalnız panel istiyorken, gün kapalıyken ve son rapor temizken açılır; panel
  * kipinde "Menüyü yine siteden al" ("Menüyü yeniden siteden al") kasayı hemen geçiş dönemine döndürür. Görünen adlar
- * shared/terimler.ts `MENU_GECIS_ADLARI`'ndadır; uç adları ve kayıt değerleri aynı. Düğmeler yalnız patron ve yönetici (`senkron.yonet`); sunucu da denetler
+ * `GECIS_ADI`'ndadır; uç adları ve kayıt değerleri aynı. Düğmeler yalnız patron ve yönetici (`senkron.yonet`); sunucu da denetler
  */
 function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
+  const dil = useDilDegeri();
+  const t = useT();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [tumu, setTumu] = useState(false);
@@ -440,15 +459,15 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
   const neden = !gecis
     ? null
     : m.istenen !== 'panel'
-      ? 'Asil yönetim panelinde bu şubenin menü kaynağı henüz “Asil yönetim paneli” değil'
+      ? t('entegre.gecis.nedenIstenmedi')
       : !r
-        ? `Önce “${MENU_GECIS_ADLARI.dene}”`
+        ? t('entegre.gecis.nedenOnce', { dene: GECIS_ADI.dene })
         : r.engelleyen
-          ? `Raporda ${r.engelleyen} engelleyen satır var`
+          ? t('entegre.gecis.nedenEngel', { engelleyen: r.engelleyen })
           : r.kaynak !== 'panel'
-            ? 'Rapor panel geçişi istemeden önce çıkarıldı; yeniden deneyin'
+            ? t('entegre.gecis.nedenEskiRapor')
             : m.gunAcik
-              ? 'Gün açıkken geçilmez: önce günü kapatın'
+              ? t('entegre.gecis.nedenGunAcik')
               : null;
   // "Menüyü tamamen panelden al" ve "Menüyü yine siteden al" patronun PIN'iyle (sunucu ister: `approval_required`, PIN
   // penceresi açılır; patron kendisi yapsa da PIN'ini yeniden girer). Vazgeçilirse hiçbir şey olmaz
@@ -470,20 +489,20 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
   };
   const gec = async () => {
     const ok = await confirmDialog({
-      title: 'Menünün kaynağı Asil yönetim paneli olsun mu',
-      body: `Kasa önce yedek alır. ${r?.sayilar.eslesen ?? 0} site ürünü panele bağlanır${r?.sayilar.paneldeVar ? `, ${r.sayilar.paneldeVar} ürün açılır` : ''}; satırlar, adisyonlar ve Z raporu değişmez. Geri dönmek için “${MENU_GECIS_ADLARI.geri}”`,
-      confirmLabel: MENU_GECIS_ADLARI.gec,
+      title: t('entegre.gecis.onay'),
+      body: t('entegre.gecis.onayMetni', { eslesen: r?.sayilar.eslesen ?? 0, ek: r?.sayilar.paneldeVar ? t('entegre.gecis.onayYeni', { paneldeVar: r.sayilar.paneldeVar }) : '', geri: GECIS_ADI.geri }),
+      confirmLabel: GECIS_ADI.gec,
       tone: 'primary',
     });
-    if (ok) await yap('gec', '/sync/panel-menu/gecis', 'Menünün kaynağı Asil yönetim paneli oldu', true);
+    if (ok) await yap('gec', '/sync/panel-menu/gecis', t('entegre.gecis.oldu'), true);
   };
   const geri = async () => {
     const ok = await confirmDialog({
-      title: 'Menü yine siteden alınsın mı',
-      body: 'Kasa hemen geçiş dönemine döner: siteden gelen ürünler yeniden siteden eşitlenir, panelden açılan ürünler panelden. Açık adisyonlar ve geçmiş satışlar değişmez',
-      confirmLabel: MENU_GECIS_ADLARI.geri,
+      title: t('entegre.gecis.geriOnay'),
+      body: t('entegre.gecis.geriOnayMetni'),
+      confirmLabel: GECIS_ADI.geri,
     });
-    if (ok) await yap('geri', '/sync/panel-menu/geri', 'Menü yine siteden alınıyor', true);
+    if (ok) await yap('geri', '/sync/panel-menu/geri', t('entegre.gecis.geriOldu'), true);
   };
   const satirlar = r ? (tumu ? r.satirlar : r.satirlar.slice(0, GORUNEN_SATIR)) : [];
   const s = r?.sayilar;
@@ -491,38 +510,38 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
   // (shared/panel-menu.ts); teknik sözcüklerin açıklaması üzerine gelince ya da dokununca
   const sayimlar: { n: number; ad: string; terim?: TerimAdi }[] = s
     ? [
-        { n: s.eslesen, ad: 'eşleşen', terim: 'eşleşen' as const },
-        { n: s.alanFarki, ad: 'alan farkı', terim: 'alan farkı' as const },
-        { n: s.kasadaVar, ad: 'kasada var, panelde yok' },
-        { n: s.cakisan, ad: 'çakışan', terim: 'çakışan' as const },
-        { n: s.ikiz ?? 0, ad: 'yerel ikizi var' },
-        { n: s.paneldeVar, ad: 'panelde var, kasada yok' },
-        { n: s.eskiSite, ad: 'eski site ürünü', terim: 'eski site ürünü' as const },
-        { n: s.yerel, ad: 'yerel ürün', terim: 'yerel ürün' as const },
-        { n: s.zatenPanel, ad: 'zaten panelden' },
+        { n: s.eslesen, ad: t('entegre.sayim.eslesen'), terim: 'eşleşen' as const },
+        { n: s.alanFarki, ad: t('entegre.sayim.alanFarki'), terim: 'alan farkı' as const },
+        { n: s.kasadaVar, ad: t('entegre.sayim.kasadaVar') },
+        { n: s.cakisan, ad: t('entegre.sayim.cakisan'), terim: 'çakışan' as const },
+        { n: s.ikiz ?? 0, ad: t('entegre.sayim.ikiz') },
+        { n: s.paneldeVar, ad: t('entegre.sayim.paneldeVar') },
+        { n: s.eskiSite, ad: t('entegre.sayim.eskiSite'), terim: 'eski site ürünü' as const },
+        { n: s.yerel, ad: t('entegre.sayim.yerel'), terim: 'yerel ürün' as const },
+        { n: s.zatenPanel, ad: t('entegre.sayim.zatenPanel') },
       ].filter((x, i) => i === 0 || x.n)
     : [];
   return (
     <div className={SECTION}>
-      <h3 className={SECTION_TITLE}>{MENU_GECIS_ADLARI.baslik}</h3>
+      <h3 className={SECTION_TITLE}>{GECIS_ADI.baslik}</h3>
       {m.gecis && (
         <Status ok idle={m.gecis.yon === 'geri'}>
-          {m.gecis.yon === 'panel' ? `Menü tamamen panelden alınmaya başlandı ${fmtDateTime(m.gecis.at)} (${m.gecis.kim})` : `Geçiş dönemine dönüldü ${fmtDateTime(m.gecis.at)} (${m.gecis.kim})`}
+          {m.gecis.yon === 'panel' ? t('entegre.gecis.panelBasladi', { at: fmtDateTime(m.gecis.at), kim: sunucuMetni(dil, m.gecis.kim) }) : t('entegre.gecis.karmayaDonuldu', { at: fmtDateTime(m.gecis.at), kim: sunucuMetni(dil, m.gecis.kim) })}
           <span className={DETAIL}>
             {m.gecis.yon === 'panel'
-              ? `${m.gecis.urun} ürün eşlendi${m.gecis.yeni ? `, ${m.gecis.yeni} yeni` : ''}${m.gecis.eskiSite ? `, ${m.gecis.eskiSite} eski site ürünü menüden kaldırılmış sayıldı` : ''}`
-              : `${m.gecis.urun} ürün yeniden siteden eşitleniyor`}
-            {m.gecis.yedek ? ` · yedek: ${m.gecis.yedek}` : ''}
+              ? t('entegre.gecis.eslendi', { urun: m.gecis.urun, ek: m.gecis.yeni ? t('entegre.gecis.eslendiYeni', { yeni: m.gecis.yeni }) : '', ek2: m.gecis.eskiSite ? t('entegre.gecis.eslendiEski', { eskiSite: m.gecis.eskiSite }) : '' })
+              : t('entegre.gecis.yenidenSiteden', { urun: m.gecis.urun })}
+            {m.gecis.yedek ? t('entegre.gecis.yedek', { yedek: m.gecis.yedek }) : ''}
           </span>
         </Status>
       )}
       {r && s && (
         <Status ok={r.engelleyen === 0} error={r.engelleyen > 0}>
-          <Terim ad="geçiş raporu">Geçiş raporu</Terim>
+          <Terim ad="geçiş raporu">{t('entegre.gecis.rapor')}</Terim>
           {` ${fmtDateTime(r.at)}: `}
           {r.engelleyen ? `${r.engelleyen} ` : ''}
-          <Terim ad="engel">engelleyen satır</Terim>
-          {r.engelleyen ? '' : ' yok'}
+          <Terim ad="engel">{t('entegre.gecis.engelleyen')}</Terim>
+          {r.engelleyen ? '' : t('entegre.gecis.engelYok')}
           <span className={DETAIL}>
             {sayimlar.map((x, i) => (
               <Fragment key={x.ad}>
@@ -533,11 +552,11 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
           </span>
           {r.genel.map((g) => (
             <span key={g} className={ERR}>
-              {g}
+              {sunucuMetni(dil, g)}
             </span>
           ))}
           <span className={DETAIL}>
-            {r.panele === 'panel' ? 'Rapor Asil yönetim paneline de gönderildi' : r.panele === 'hata' ? 'Rapor Asil yönetim paneline gönderilemedi; kasada duruyor' : 'Rapor yalnız kasada (Asil yönetim panelinin geçiş ekranı henüz yok)'}
+            {r.panele === 'panel' ? t('entegre.gecis.raporGitti') : r.panele === 'hata' ? t('entegre.gecis.raporGitmedi') : t('entegre.gecis.raporKasada')}
           </span>
         </Status>
       )}
@@ -549,38 +568,38 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
                 {SATIR_ETIKETI[x.tur].terim ? <Terim ad={SATIR_ETIKETI[x.tur].terim!}>{SATIR_ETIKETI[x.tur].ad}</Terim> : SATIR_ETIKETI[x.tur].ad}
               </span>
               {` · ${x.ad}: `}
-              <span className="text-muted">{x.detay}</span>
+              <span className="text-muted">{sunucuMetni(dil, x.detay)}</span>
             </li>
           ))}
         </ul>
       )}
       {r && (r.satirlar.length > GORUNEN_SATIR || r.kesilen > 0) && (
         <Button size="sm" variant="ghost" onClick={() => setTumu(!tumu)}>
-          {tumu ? 'Daha az göster' : `Bütün satırlar (${r.satirlar.length + r.kesilen})`}
+          {tumu ? t('entegre.gecis.dahaAz') : t('entegre.gecis.butunSatirlar', { satirlar: r.satirlar.length + r.kesilen })}
         </Button>
       )}
       {canSync ? (
         <div className="flex flex-wrap items-center gap-3 pt-1">
           {gecis && (
-            <Button size="sm" icon={<RefreshCw className="size-4" />} loading={busy === 'dene'} disabled={!!busy} onClick={() => void yap('dene', '/sync/panel-menu/gecis/dene', 'Rapor hazır; hiçbir şey değişmedi')}>
-              {MENU_GECIS_ADLARI.dene}
+            <Button size="sm" icon={<RefreshCw className="size-4" />} loading={busy === 'dene'} disabled={!!busy} onClick={() => void yap('dene', '/sync/panel-menu/gecis/dene', t('entegre.gecis.raporHazir'))}>
+              {GECIS_ADI.dene}
             </Button>
           )}
           {gecis && (
             <Button size="sm" variant="primary" loading={busy === 'gec'} disabled={!!busy || !temiz || !!neden} onClick={() => void gec()}>
-              {MENU_GECIS_ADLARI.gec}
+              {GECIS_ADI.gec}
             </Button>
           )}
           {panelde && (
             <Button size="sm" variant="dangerOutline" loading={busy === 'geri'} disabled={!!busy} onClick={() => void geri()}>
-              {MENU_GECIS_ADLARI.geri}
+              {GECIS_ADI.geri}
             </Button>
           )}
         </div>
       ) : (
-        <p className="text-xs text-muted">Bu düğmeler yalnız patron ve yönetici içindir.</p>
+        <p className="text-xs text-muted">{t('entegre.gecis.yetki')}</p>
       )}
-      {canSync && gecis && neden && <p className="text-xs text-muted">“{MENU_GECIS_ADLARI.gec}” kapalı: {neden}</p>}
+      {canSync && gecis && neden && <p className="text-xs text-muted">{t('entegre.gecis.kapali', { gec: GECIS_ADI.gec, neden })}</p>}
     </div>
   );
 }
@@ -590,10 +609,12 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
  * kapalıyken de. Planda oda yoksa hiç okunmaz
  */
 function KaraokeStatus({ k }: { k: SyncStatus['karaoke'] }) {
+  const t = useT();
+  const dil = useDilDegeri();
   if (!k.on) {
     return (
       <div className={SECTION}>
-        <Status idle>Karaoke rezervasyonları okunmuyor: masa planında karaoke odası (oda türünde masa) yok</Status>
+        <Status idle>{t('entegre.karaoke.odaYok')}</Status>
       </div>
     );
   }
@@ -601,13 +622,13 @@ function KaraokeStatus({ k }: { k: SyncStatus['karaoke'] }) {
     <div className={SECTION}>
       <Status ok={!!k.pulledAt} idle={k.closed || !k.pulledAt} error={!!k.lastError && !k.closed}>
         {k.closed
-          ? 'Site karaoke rezervasyonlarını AsilPOS’a açmadı: sitedeki anahtar eksik ya da farklı'
+          ? t('entegre.karaoke.siteAcmadi')
           : k.pulledAt
-            ? `Karaoke rezervasyonları: son çekim ${fmtDateTime(k.pulledAt)} · ${k.count} rezervasyon (${k.date})`
-            : 'Karaoke rezervasyonları henüz çekilmedi: gün açılınca ya da oda adisyonu açılınca'}
-        {k.lastError && !k.closed && <span className={ERR}>Hata: {k.lastError}</span>}
+            ? t('entegre.karaoke.sonCekim', { pulledAt: fmtDateTime(k.pulledAt), count: k.count, date: k.date })
+            : t('entegre.karaoke.cekilmedi')}
+        {k.lastError && !k.closed && <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, k.lastError) })}</span>}
       </Status>
-      <p className="text-xs text-muted">Gün açıkken site rezervasyon değişince, en sık 5 dakikada bir; oda adisyonu açılınca ve elle. “Online siparişleri çek” kapalıyken de okunur</p>
+      <p className="text-xs text-muted">{t('entegre.karaoke.siklik')}</p>
     </div>
   );
 }
@@ -631,16 +652,18 @@ function LafmaliyetCard({
   run: (path: string, ok: string) => Promise<void>;
   busy: string | null;
 }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [sending, setSending] = useState(false);
   const from = range?.from ?? s.backfill.from ?? '';
   const to = range?.to ?? s.backfill.to;
-  const answer = s.answer ? answerText(s.answer) : null;
+  const answer = s.answer ? answerText(s.answer, dil) : null;
   const unmatched = s.answer ? unmatchedCount(s.answer) : 0;
   // Ana para birimi olmayan şubede panelde Bağla yok (P7): satır sakin bilgi, Bağla'nın yolu yazılmaz
-  const unmatchedRow = unmatchedLine(useBoot().profil?.paraBirimi);
-  const staff = s.answer ? staffAnswerText(s.answer, s.staffIssues) : null;
+  const unmatchedRow = unmatchedLine(useBoot().profil?.paraBirimi, dil);
+  const staff = s.answer ? staffAnswerText(s.answer, s.staffIssues, dil) : null;
   // Para birimi yüzünden bekleyen günler kendi satırında; giden kutusu satırı ötekileri sayar (bekleyen yoksa bugünkü gibi)
   const waitingDays = s.waitingDays ?? [];
   const queued = s.pending - (s.waiting ?? 0);
@@ -652,11 +675,11 @@ function LafmaliyetCard({
     try {
       const r = await post<{ queued: number; training?: number; failed?: number }>('/sync/lafmaliyet/backfill', { from, to });
       // Kurulum modunda kapanan günler hiç gitmez (eğitim günü); gövdesi kurulamayan günün nedeni denetim kaydında
-      const training = r.training ? `; ${r.training} eğitim günü (kurulum modunda kapandı) gönderilmez` : '';
-      const failed = r.failed ? `; ${r.failed} günün gövdesi kurulamadı, gönderilmedi (nedeni denetim kaydında)` : '';
-      if (r.queued) toast.ok(`${r.queued} gün kuyruğa alındı, gönderim başladı${training}${failed}`);
-      else if (r.failed) toast.err(`Gün gönderilmedi: ${r.failed} günün gövdesi kurulamadı (nedeni denetim kaydında)${training}`);
-      else toast.info(`Bu aralıkta gönderilecek kapanmış gün yok${training}`);
+      const training = r.training ? t('entegre.gonder.egitim', { training: r.training }) : '';
+      const failed = r.failed ? t('entegre.gonder.kurulamadi', { failed: r.failed }) : '';
+      if (r.queued) toast.ok(t('entegre.gonder.sirada', { queued: r.queued, training, failed }));
+      else if (r.failed) toast.err(t('entegre.gonder.gitmedi', { failed: r.failed, training }));
+      else toast.info(t('entegre.gonder.yok', { training }));
       setRange(null);
     } catch (e) {
       toast.err(errorMessage(e));
@@ -669,35 +692,35 @@ function LafmaliyetCard({
 
   return (
     // Adres alt başlıkta; bağlantının sağlığını giden kutusu satırı söyler (adresin tanımlı olması "bağlı" demek değil)
-    <Card title="Asil yönetim paneli · günlük satış, Z ve maliyet" subtitle={s.configured ? address(s.url) : undefined} actions={badge}>
+    <Card title={t('entegre.aktarim.baslik')} subtitle={s.configured ? address(s.url) : undefined} actions={badge}>
       <div className="space-y-2">
         {!s.configured ? (
           <Status idle>
-            {s.url ? `Asil yönetim paneli bağlantısı yarım: adres var (${s.url}), anahtar eksik ya da kısa.` : 'Asil yönetim paneli bağlantısı kurulmadı.'} Gün sonu gitmez; satış listesi ve Z elle aktarılır (Raporlar › Asil paneline aktarım, Kasa › Z)
+            {t('entegre.aktarim.elle', { ek: s.url ? t('entegre.aktarim.yarim', { url: s.url }) : t('entegre.aktarim.kurulmadi') })}
           </Status>
         ) : (
           <>
             <StatusGroup>
-              {s.branch === null && <Status idle>{SUBE_YOK_METNI}</Status>}
+              {s.branch === null && <Status idle>{sunucuMetni(dil, SUBE_YOK_METNI)}</Status>}
               {s.training && (
                 <Status idle>
-                  Kurulum modu: günler Asil yönetim paneline gönderilmez (örnek PIN’ler açık ya da yazarkasa eğitim simülatöründe). Bu modda kapanan gün eğitim günüdür, kurulum modu kapansa da hiç gitmez.{canCost ? ' Bağlantıyı denemek için “Maliyetleri çek” yeterli.' : ''} Gerçek ilk gün kurulum modu kapandıktan sonra açılıp kapanınca gider
+                  {t('entegre.aktarim.kurulumModu', { ek: canCost ? t('entegre.aktarim.maliyetYeter') : '' })}
                 </Status>
               )}
               {(queued > 0 || !waitingDays.length) && (
                 <Status ok={!s.failing} idle={!!queued && !s.failing} error={!!s.failing}>
                   {!queued
-                    ? 'Giden kutusu boş'
+                    ? t('entegre.kutu.bos')
                     : s.failing
-                      ? `Giden kutusunda ${queued} gün, ${s.failing} gün gönderilemedi (${queuedDays.join(', ')})`
-                      : `Giden kutusunda ${queued} gün sırasını bekliyor, dakikada 20 gün gider (${queuedDays.join(', ')})`}
-                  {s.lastError && <span className={ERR}>Son hata: {s.lastError}</span>}
+                      ? t('entegre.kutu.gidemedi', { queued, failing: s.failing, join: queuedDays.join(', ') })
+                      : t('entegre.kutu.sirada', { queued, join: queuedDays.join(', ') })}
+                  {s.lastError && <span className={ERR}>{t('entegre.sonHata', { lastError: sunucuMetni(dil, s.lastError) })}</span>}
                 </Status>
               )}
               {waitingDays.length > 0 && (
                 <Status idle>
-                  {`Giden kutusunda ${waitingDays.length} gün bekliyor, kendiliğinden yeniden gönderilecek (${waitingDays.join(', ')})`}
-                  {s.waitingReason && <span className={DETAIL}>{s.waitingReason}</span>}
+                  {t('entegre.kutu.bekliyor', { waitingDays: waitingDays.length, join: waitingDays.join(', ') })}
+                  {s.waitingReason && <span className={DETAIL}>{sunucuMetni(dil, s.waitingReason)}</span>}
                 </Status>
               )}
               {answer && (
@@ -707,8 +730,7 @@ function LafmaliyetCard({
               )}
               {s.answer && unmatched > 0 && (
                 <Status idle={unmatchedRow.idle}>
-                  {unmatchedRow.title} {unmatched} ürün ({dayLabel(s.answer.date)}){s.answer.unmatched?.length ? `: ${unmatchedText(s.answer.unmatched, unmatched)}` : ''}
-                  <span className={DETAIL}>{unmatchedRow.detail}</span>
+                  {parcala(t('entegre.eslesmeyen'), { title: unmatchedRow.title, unmatched, date: dayLabel(s.answer.date, dil), ek: s.answer.unmatched?.length ? `: ${unmatchedText(s.answer.unmatched, unmatched, undefined, dil)}` : '', parca: <span className={DETAIL}>{unmatchedRow.detail}</span> })}
                 </Status>
               )}
               {staff && (
@@ -720,28 +742,27 @@ function LafmaliyetCard({
             </StatusGroup>
 
             <div className={SECTION}>
-              <h3 className={SECTION_TITLE}>Geçmiş günler</h3>
+              <h3 className={SECTION_TITLE}>{t('entegre.gecmis.baslik')}</h3>
               <p className="text-xs text-muted">
-                {!s.backfill.from
-                  ? 'Asil yönetim panelinin geçiş günü henüz bilinmiyor (seçilmedi ya da hiç gün gönderilmedi). Bağlantı sonradan kurulduysa gönderilecek aralığı seçin'
+                {t('entegre.gecmis.not', { ek: !s.backfill.from
+                  ? t('entegre.gecmis.bilinmiyor')
                   : s.backfill.from > s.backfill.to
-                    ? `Asil yönetim panelindeki geçiş günü ${dayLabel(s.backfill.from)}: o güne kadar gönderilecek geçmiş gün yok`
+                    ? t('entegre.gecmis.yok', { from: dayLabel(s.backfill.from, dil) })
                     : s.backfill.unsent
-                      ? `Geçiş günü ${dayLabel(s.backfill.from)}: o günden düne kadar gönderilmemiş ${s.backfill.unsent} kapanmış gün var`
-                      : `Geçiş günü ${dayLabel(s.backfill.from)}: o günden bu yana gönderilmemiş kapanmış gün yok`}
-                . Daha önce gitmiş gün yeniden gitmez; tek günü yeniden göndermek için Kasa › Geçmiş günler › Z › Gönder
+                      ? t('entegre.gecmis.var', { from: dayLabel(s.backfill.from, dil), unsent: s.backfill.unsent })
+                      : t('entegre.gecmis.hepsiGitti', { from: dayLabel(s.backfill.from, dil) }) })}
               </p>
               {/* Telefonda iki tarih yan yana, düğme altta tam genişlik; genişte tek satır. Düğme alanlarla aynı boyda (36 / 44 px):
                   yan yana duran alan ve düğmenin tabanı ve tepesi hizalı */}
               <div className="grid grid-cols-2 items-end gap-2 pt-1 sm:flex sm:flex-wrap sm:gap-3">
-                <Field label="Başlangıç" className="sm:w-40">
+                <Field label={t('entegre.gecmis.baslangic')} className="sm:w-40">
                   <Input type="date" value={from} max={to} onChange={(e) => setRange({ from: e.target.value, to })} />
                 </Field>
-                <Field label="Bitiş" className="sm:w-40">
+                <Field label={t('entegre.gecmis.bitis')} className="sm:w-40">
                   <Input type="date" value={to} min={from || undefined} onChange={(e) => setRange({ from, to: e.target.value })} />
                 </Field>
                 <Button className="col-span-2 sm:col-auto" icon={<History className="size-4" />} loading={sending} disabled={!canSync || s.training || !from || !to || from > to} onClick={backfill}>
-                  Geçmiş günleri gönder
+                  {t('entegre.gecmis.gonder')}
                 </Button>
               </div>
             </div>
@@ -751,11 +772,11 @@ function LafmaliyetCard({
             {canCost && (
               <div className={SECTION}>
                 <Status ok={!!s.costsAt} idle={!s.costsAt} error={!!costsError}>
-                  {s.costsAt ? `Maliyetler ${fmtDateTime(s.costsAt)} tarihinde çekildi; her gün sonunda kendiliğinden yenilenir` : 'Maliyetler henüz çekilmedi; ilk gün sonunda kendiliğinden çekilir'}
-                  {costsError && <span className={ERR}>Son deneme: {costsError}</span>}
+                  {s.costsAt ? t('entegre.maliyet.sonCekim', { costsAt: fmtDateTime(s.costsAt) }) : t('entegre.maliyet.cekilmedi')}
+                  {costsError && <span className={ERR}>{t('entegre.maliyet.sonDeneme', { costsError: sunucuMetni(dil, costsError) })}</span>}
                 </Status>
-                <Button size="sm" icon={<CloudDownload className="size-4" />} loading={busy === '/sync/lafmaliyet/costs/pull'} disabled={!canSync} onClick={() => void run('/sync/lafmaliyet/costs/pull', 'Maliyetler çekildi')}>
-                  Maliyetleri çek
+                <Button size="sm" icon={<CloudDownload className="size-4" />} loading={busy === '/sync/lafmaliyet/costs/pull'} disabled={!canSync} onClick={() => void run('/sync/lafmaliyet/costs/pull', t('entegre.maliyet.cekildi'))}>
+                  {t('entegre.maliyet.cek')}
                 </Button>
               </div>
             )}

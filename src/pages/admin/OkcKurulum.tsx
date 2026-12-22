@@ -15,6 +15,8 @@ import { cn } from '@/lib/cn';
 import { isVirtualPrinter, PRINTER_CARD_ID, printerQuery, useTestReceipt } from '@/lib/deneme-fisi';
 import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
+import { t, useT, useDilDegeri } from '@/lib/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 
 /**
  * Yazarkasa kurulumunun tek düğmeli parçaları (Yönetim › Yazarkasa POS): Token kablolu kartı (durum, "Kurulumu yap",
@@ -47,14 +49,14 @@ export interface TokenKabloStatus {
 }
 
 const PHASE: Record<KabloPhase, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' | 'info' }> = {
-  kapali: { label: 'Kapalı', tone: 'neutral' },
-  desteklenmiyor: { label: 'Windows gerekli', tone: 'neutral' },
-  kurulum: { label: 'Kurulum gerekli', tone: 'warning' },
-  baslatiliyor: { label: 'Başlıyor', tone: 'info' },
-  bekliyor: { label: 'Kablo bekleniyor', tone: 'warning' },
-  baglaniyor: { label: 'Bağlanıyor', tone: 'info' },
-  bagli: { label: 'Bağlı', tone: 'success' },
-  hata: { label: 'Hata', tone: 'danger' },
+  kapali: { get label() { return t('yazarkasa.kablo.durum.kapali'); }, tone: 'neutral' },
+  desteklenmiyor: { get label() { return t('yazarkasa.kablo.durum.windows'); }, tone: 'neutral' },
+  kurulum: { get label() { return t('yazarkasa.kablo.durum.kurulum'); }, tone: 'warning' },
+  baslatiliyor: { get label() { return t('yazarkasa.kablo.durum.basliyor'); }, tone: 'info' },
+  bekliyor: { get label() { return t('yazarkasa.kablo.durum.bekliyor'); }, tone: 'warning' },
+  baglaniyor: { get label() { return t('yazarkasa.kablo.durum.baglaniyor'); }, tone: 'info' },
+  bagli: { get label() { return t('yazarkasa.kablo.durum.bagli'); }, tone: 'success' },
+  hata: { get label() { return t('yazarkasa.kablo.durum.hata'); }, tone: 'danger' },
 };
 
 /**
@@ -62,29 +64,31 @@ const PHASE: Record<KabloPhase, { label: string; tone: 'success' | 'warning' | '
  * yazıcısı adımı bitince altında deneme fişi ve yazıcı seçimi (`PrinterStepActions`)
  */
 export function SetupSteps({ run }: { run: SetupRun }) {
+  const t = useT();
+  const dil = useDilDegeri();
   return (
     <ol className="space-y-2" aria-live="polite">
       {run.steps.map((st) => (
         <li key={st.key} className="flex gap-2.5 text-sm">
           <span className="mt-0.5 shrink-0">
             {st.status === 'tamam' ? (
-              <CheckCircle2 aria-label="Tamam" className="size-4 text-[var(--admin-success)]" />
+              <CheckCircle2 aria-label={t('yazarkasa.adim.tamam')} className="size-4 text-[var(--admin-success)]" />
             ) : st.status === 'uyari' ? (
-              <AlertTriangle aria-label="Uyarı" className="size-4 text-[var(--admin-warning)]" />
+              <AlertTriangle aria-label={t('yazarkasa.adim.uyari')} className="size-4 text-[var(--admin-warning)]" />
             ) : st.status === 'hata' ? (
-              <XCircle aria-label="Hata" className="size-4 text-[var(--admin-danger-ink)]" />
+              <XCircle aria-label={t('yazarkasa.kablo.durum.hata')} className="size-4 text-[var(--admin-danger-ink)]" />
             ) : st.status === 'suruyor' ? (
-              <Loader2 aria-label="Sürüyor" className="size-4 animate-spin text-[var(--admin-primary)] motion-reduce:animate-none" />
+              <Loader2 aria-label={t('yazarkasa.adim.suruyor')} className="size-4 animate-spin text-[var(--admin-primary)] motion-reduce:animate-none" />
             ) : st.status === 'atlandi' ? (
-              <MinusCircle aria-label="Gerekmedi" className="size-4 text-[var(--admin-text-mute)]" />
+              <MinusCircle aria-label={t('yazarkasa.adim.gerekmedi')} className="size-4 text-[var(--admin-text-mute)]" />
             ) : (
-              <Circle aria-label="Bekliyor" className="size-4 text-[var(--admin-border-field)]" />
+              <Circle aria-label={t('yazarkasa.adim.bekliyor')} className="size-4 text-[var(--admin-border-field)]" />
             )}
           </span>
           <span className="min-w-0">
-            <span className={cn('font-medium', st.status === 'bekliyor' ? 'text-[var(--admin-text-mute)]' : 'text-[var(--admin-text)]')}>{st.label}</span>
-            {st.status === 'atlandi' && <span className="text-[var(--admin-text-mute)]"> · gerekmedi</span>}
-            {st.detail && <span className={cn('block text-[13px] [overflow-wrap:anywhere]', st.status === 'hata' ? 'text-[var(--admin-danger-ink)]' : 'text-[var(--admin-text-soft)]')}>{st.detail}</span>}
+            <span className={cn('font-medium', st.status === 'bekliyor' ? 'text-[var(--admin-text-mute)]' : 'text-[var(--admin-text)]')}>{sunucuMetni(dil, st.label)}</span>
+            {st.status === 'atlandi' && <span className="text-[var(--admin-text-mute)]">{' '}{t('yazarkasa.adim.gerekmediEk')}</span>}
+            {st.detail && <span className={cn('block text-[13px] [overflow-wrap:anywhere]', st.status === 'hata' ? 'text-[var(--admin-danger-ink)]' : 'text-[var(--admin-text-soft)]')}>{sunucuMetni(dil, st.detail)}</span>}
             {st.key === 'yazici' && (st.status === 'tamam' || st.status === 'uyari') && !REMOTE && <PrinterStepActions step={st} />}
           </span>
         </li>
@@ -99,6 +103,7 @@ export function SetupSteps({ run }: { run: SetupRun }) {
  * yazıcı listesi o andan beri değiştiyse şimdiki durum da yazılır
  */
 function PrinterStepActions({ step }: { step: SetupRun['steps'][number] }) {
+  const t = useT();
   const q = useQuery(printerQuery);
   const test = useTestReceipt();
   const d = q.data;
@@ -110,23 +115,21 @@ function PrinterStepActions({ step }: { step: SetupRun['steps'][number] }) {
     <span className="mt-2 block space-y-2">
       {changed && (
         <span className="block text-[13px] text-[var(--admin-text)] [overflow-wrap:anywhere]">
-          {effective ? `Şu an fiş ${effective} yazıcısından çıkar` : 'Şu an fişin çıkacağı yazıcı belli değil'}
+          {effective ? t('yazarkasa.yazici.simdi', { effective }) : t('yazarkasa.yazici.belirsiz')}
         </span>
       )}
       <span className="flex flex-wrap gap-2 max-sm:[&>*]:grow">
         <Button size="sm" icon={<Printer className="size-4" />} loading={test.busy} onClick={() => void test.print(effective)}>
-          Deneme fişi yazdır
+          {t('yazarkasa.yazici.deneme')}
         </Button>
         {real.length > 1 && (
           <Link to={`/yonetim/ayarlar#${PRINTER_CARD_ID}`} className={buttonClass('ghost', 'sm')}>
-            {effective ? 'Yazıcıyı değiştir' : 'Yazıcıyı seç'}
+            {effective ? t('yazarkasa.yazici.degistir') : t('yazarkasa.yazici.sec')}
           </Link>
         )}
       </span>
       <span className="block text-xs text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
-        {d?.reportedAt ? `Yazıcı listesi kasa bilgisayarından gelir, son bildirim ${fmtDateTime(d.reportedAt)}. ` : 'Kasa bilgisayarı henüz yazıcı bildirmedi. '}
-        Liste AsilPOS Kasa açılırken, kasa açıkken de bilgisayara yeni yazıcı kurulunca yarım dakika içinde yenilenir. Az önce takılan yazıcı görünmüyorsa AsilPOS Kasa’yı kapatıp açın,
-        sonra yeniden “Kurulumu yap”a basın. Deneme fişini kasa bilgisayarında basın
+        {t('yazarkasa.yazici.not', { ek: d?.reportedAt ? t('yazarkasa.yazici.sonBildirim', { reportedAt: fmtDateTime(d.reportedAt) }) : t('yazarkasa.yazici.bildirimYok') })}
       </span>
     </span>
   );
@@ -138,6 +141,8 @@ function PrinterStepActions({ step }: { step: SetupRun['steps'][number] }) {
  * kart durum sorgusunu sık yeniler
  */
 export function TokenKabloCard({ status, active, oto, onOto, savingOto }: { status: TokenKabloStatus; active: boolean; oto: boolean; onOto: (v: boolean) => void; savingOto: boolean }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<'kur' | 'yeniden' | null>(null);
   const run = status.setup;
@@ -154,7 +159,7 @@ export function TokenKabloCard({ status, active, oto, onOto, savingOto }: { stat
     setBusy(what);
     try {
       await post(what === 'kur' ? '/okc/token-kablo/kur' : '/okc/token-kablo/yeniden');
-      if (what === 'yeniden') toast.ok('Token köprüsü yeniden başlatıldı');
+      if (what === 'yeniden') toast.ok(t('yazarkasa.kablo.yenidenBasladi'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -164,11 +169,11 @@ export function TokenKabloCard({ status, active, oto, onOto, savingOto }: { stat
     }
   };
   const phase = PHASE[status.phase];
-  const apps = status.paymentApps.map((id) => TOKEN_PAYMENT_APPS[id] ?? `Uygulama ${id}`);
+  const apps = status.paymentApps.map((id) => TOKEN_PAYMENT_APPS[id] ?? t('yazarkasa.kablo.uygulama', { id }));
   return (
     <Card
-      title="Token kablolu (Beko 300TR, X30TR)"
-      subtitle="Cihaz kasa bilgisayarına kabloyla bağlanır; internet ve Token hesabı gerekmez"
+      title={t('yazarkasa.kablo.baslik')}
+      subtitle={t('yazarkasa.kablo.aciklama')}
       actions={
         <Badge tone={phase.tone} dot>
           {phase.label}
@@ -178,32 +183,32 @@ export function TokenKabloCard({ status, active, oto, onOto, savingOto }: { stat
     >
       {status.phase === 'bagli' ? (
         <div className="max-w-2xl">
-          <DefRow label="Cihaz">
+          <DefRow label={t('yazarkasa.kablo.cihaz')}>
             <span className="tabular break-all">
               {status.model ?? 'Token'}
               {status.fiscalId ? ` · ${status.fiscalId}` : ''}
             </span>
           </DefRow>
           {status.sections.length > 0 && (
-            <DefRow label="Kısımlar">
-              <span className="[overflow-wrap:anywhere]">{status.sections.map((x) => kisimYazisi(x)).join(' · ')}</span>
+            <DefRow label={t('yazarkasa.kablo.kisimlar')}>
+              <span className="[overflow-wrap:anywhere]">{status.sections.map((x) => sunucuMetni(dil, kisimYazisi(x))).join(' · ')}</span>
             </DefRow>
           )}
           {apps.length > 0 && (
-            <DefRow label="Ödeme uygulamaları">
+            <DefRow label={t('yazarkasa.kablo.uygulamalar')}>
               <span className="[overflow-wrap:anywhere]">{apps.join(', ')}</span>
             </DefRow>
           )}
         </div>
       ) : (
-        status.message && <p className="text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">{status.message}</p>
+        status.message && <p className="text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">{sunucuMetni(dil, status.message)}</p>
       )}
       {!active && status.phase === 'bagli' && (
-        <Notice tone="info">{status.held ? `${status.held}. “Kurulumu yap” bağlantıyı hemen Token kabloluya geçirir` : 'Cihaz bağlı ama bağlantı başka cihazda: “Kurulumu yap” bağlantıyı Token kabloluya geçirir'}</Notice>
+        <Notice tone="info">{status.held ? t('yazarkasa.kablo.bekletildi', { neden: sunucuMetni(dil, status.held) }) : t('yazarkasa.kablo.baskaCihaz')}</Notice>
       )}
       {run && (
         <div className="rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-4 ring-1 ring-inset ring-[var(--admin-border)]">
-          <p className="mb-3 text-xs font-medium text-[var(--admin-text-mute)]">{running ? 'Kurulum sürüyor' : run.ok ? 'Kurulum tamamlandı' : 'Kurulum yarım kaldı'}</p>
+          <p className="mb-3 text-xs font-medium text-[var(--admin-text-mute)]">{running ? t('yazarkasa.kablo.kurulumSuruyor') : run.ok ? t('yazarkasa.kablo.kurulumTamam') : t('yazarkasa.kablo.kurulumYarim')}</p>
           <SetupSteps run={run} />
         </div>
       )}
@@ -213,24 +218,23 @@ export function TokenKabloCard({ status, active, oto, onOto, savingOto }: { stat
         checked={oto}
         disabled={savingOto}
         onChange={onOto}
-        label="Kablo takılınca kendiliğinden bağlan"
-        hint="Cihaz takılınca kısımlar ve yemek kartları eşlenir; yazarkasa kapalıysa ya da eğitim cihazındaysa (gün açık değilken) bağlantı Token kabloluya geçer"
+        label={t('yazarkasa.kablo.oto')}
+        hint={t('yazarkasa.kablo.otoNot')}
       />
       <div className="flex flex-wrap gap-2 border-t border-[var(--admin-divider)] pt-4 max-sm:[&>*]:grow">
         <Button variant="primary" icon={<Wand2 className="size-4" />} loading={busy === 'kur' || running} disabled={!!busy || running || status.phase === 'desteklenmiyor'} onClick={() => void act('kur')}>
-          Kurulumu yap
+          {t('yazarkasa.kablo.kur')}
         </Button>
         {(status.phase === 'bekliyor' || status.phase === 'hata' || status.phase === 'bagli') && (
           <Button icon={<RotateCw className="size-4" />} loading={busy === 'yeniden'} disabled={!!busy || running} onClick={() => void act('yeniden')}>
-            Köprüyü yeniden başlat
+            {t('yazarkasa.kablo.yenidenBaslat')}
           </Button>
         )}
       </div>
       <p className="flex gap-2 text-xs text-muted">
         <Cable aria-hidden="true" className="mt-px size-3.5 shrink-0" />
         <span>
-          300TR: Menü › Ayarlar › Harici Cihaz Modu › GMP3 › TOKENX CONNECT, kablo beşikte RS232’de, cihaz satış ekranında. X30TR: kablo soldaki Type-C’de, Satış Uygulamaları’ndan
-          “TokenX Connect Uygulaması (Kablolu)” açık; cihazdaki izin sorusunu onaylayın
+          {t('yazarkasa.kablo.ayarNot')}
         </span>
       </p>
     </Card>
@@ -242,6 +246,7 @@ export function TokenKabloCard({ status, active, oto, onOto, savingOto }: { stat
  * eşleştir (cihazda onay), dene, yemek kartı ödeme araçlarını eşle
  */
 export function PavoQuickSetup({ serial: initial, className }: { serial?: string | null; className?: string }) {
+  const t = useT();
   const qc = useQueryClient();
   const [serial, setSerial] = useState(initial ?? '');
   const [address, setAddress] = useState('');
@@ -250,14 +255,14 @@ export function PavoQuickSetup({ serial: initial, className }: { serial?: string
   const [error, setError] = useState<string | null>(null);
   const go = async () => {
     if (busy) return;
-    if (serial.trim().length < 3) return setError('Seri numarasını yazın');
+    if (serial.trim().length < 3) return setError(t('yazarkasa.pavo.seriGerekli'));
     setBusy(true);
     setError(null);
     setRun(null);
     try {
       const r = await post<{ run: SetupRun }>('/okc/pavo/kur', { serial: serial.trim(), address: address.trim() || null });
       setRun(r.run);
-      if (r.run.ok) toast.ok('Pavo kuruldu ve eşleştirildi');
+      if (r.run.ok) toast.ok(t('yazarkasa.pavo.kuruldu'));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -275,14 +280,14 @@ export function PavoQuickSetup({ serial: initial, className }: { serial?: string
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Seri numarası" hint="Cihazda Terminal Ayarları › Seri Numarası (PAV ile başlar)" error={error === 'Seri numarasını yazın' ? error : null}>
+        <Field label={t('yazarkasa.pavo.seri')} hint={t('yazarkasa.pavo.seriNot')} error={error === t('yazarkasa.pavo.seriGerekli') ? error : null}>
           <Input value={serial} onChange={(e) => setSerial(e.target.value.toUpperCase())} placeholder="PAV860…" autoCapitalize="characters" spellCheck={false} className="tabular" />
         </Field>
-        <Field label="IP adresi (isteğe bağlı)" hint="Boşsa cihaz ağda aranır">
+        <Field label={t('yazarkasa.pavo.ip')} hint={t('yazarkasa.pavo.ipNot')}>
           <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="192.168.1.50" inputMode="url" autoCapitalize="none" spellCheck={false} className="tabular" />
         </Field>
       </div>
-      {error && error !== 'Seri numarasını yazın' && (
+      {error && error !== t('yazarkasa.pavo.seriGerekli') && (
         <Notice tone="danger" className="text-[13px] [overflow-wrap:anywhere]">
           {error}
         </Notice>
@@ -294,10 +299,10 @@ export function PavoQuickSetup({ serial: initial, className }: { serial?: string
       )}
       <div className="flex flex-wrap gap-2 max-sm:[&>*]:grow">
         <Button type="submit" variant="primary" icon={<Wand2 className="size-4" />} loading={busy}>
-          Pavo’yu kur
+          {t('yazarkasa.pavo.kur')}
         </Button>
       </div>
-      {busy && <p className="text-xs text-muted">Cihaz aranıyor ve eşleştiriliyor; cihazdaki onay ekranını onaylayın (en çok 2 dakika)</p>}
+      {busy && <p className="text-xs text-muted">{t('yazarkasa.pavo.araniyor')}</p>}
     </form>
   );
 }
@@ -325,7 +330,9 @@ export function MealCardMap({
   /** Sunucunun kararı (`okcStatus` › `mealPos`): POS'tan alınan tür → yazarkasaya yolu; eksik olan uyarı rengiyle */
   pos?: Record<string, MealPosPlan>;
 }) {
+  const t = useT();
   const boot = useBoot();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const meal = boot.paymentMethods.filter((m) => m.kind === 'yemek');
   const offDevice = new Set(meal.filter((m) => m.collectVia === 'harici').map((m) => m.id));
@@ -350,7 +357,7 @@ export function MealCardMap({
   }, [current, dirty, boot.paymentMethods]);
   if (!meal.length) return null;
   const options: { value: string; label: string }[] = pavo
-    ? mediators.filter((x) => x.id != null && x.id !== 1 && x.id !== 2).map((x) => ({ value: String(x.id), label: `${x.id} · ${x.name ?? 'Adsız'}` }))
+    ? mediators.filter((x) => x.id != null && x.id !== 1 && x.id !== 2).map((x) => ({ value: String(x.id), label: `${x.id} · ${x.name ?? t('yazarkasa.yemek.adsiz')}` }))
     : Object.entries(TOKEN_PAYMENT_APPS)
         .filter(([id]) => isMealOperator(Number(id)))
         .map(([id, name]) => ({ value: id, label: name }));
@@ -362,13 +369,13 @@ export function MealCardMap({
     const kept = Object.keys(next).length;
     for (const [methodId, no] of Object.entries(sel)) if (no && !offDevice.has(methodId)) next[no] = methodId;
     // Aynı cihaz no'su iki karta verilmez
-    if (Object.keys(next).length !== kept + Object.entries(sel).filter(([id, no]) => no && !offDevice.has(id)).length) return toast.err('Aynı cihaz karşılığı iki yemek kartına verilemez');
+    if (Object.keys(next).length !== kept + Object.entries(sel).filter(([id, no]) => no && !offDevice.has(id)).length) return toast.err(t('yazarkasa.yemek.ayniCihaz'));
     setSaving(true);
     try {
       const out = await put('/okc/settings', pavo ? { pavoMediatorMethods: next } : { operatorMethods: { ...Object.fromEntries(Object.entries(operatorMethods).filter(([, id]) => !meal.some((m) => m.id === id))), ...next } });
       qc.setQueryData(['okc', 'status'], out);
       setDirty(false);
-      toast.ok('Yemek kartı eşlemesi kaydedildi');
+      toast.ok(t('yazarkasa.yemek.kaydedildi'));
       void qc.invalidateQueries({ queryKey: ['bootstrap'] });
     } catch (e) {
       toast.err(errorMessage(e));
@@ -378,23 +385,23 @@ export function MealCardMap({
   };
   return (
     <Card
-      title="Yemek kartları cihazda"
+      title={t('yazarkasa.yemek.baslik')}
       subtitle={
         pavo
-          ? 'Eşlenen yemek kartı kasada seçilince cihaza o ödeme aracıyla gider; eşlenmeyen kart AsilPOS’a yazılır. Liste cihazdan gelir (“Bağlantıyı dene”)'
-          : 'Kasada seçilen yemek kartı cihazda o uygulamayla açılır ve bilgi fişi kesilir; eşlenmezse kasiyer cihazda seçer'
+          ? t('yazarkasa.yemek.pavoAlt')
+          : t('yazarkasa.yemek.tokenAlt')
       }
       bodyClassName="space-y-4"
     >
-      {pavo && !options.length && onDevice.length > 0 && <p className="text-sm text-muted">Cihazın ödeme araçları henüz okunmadı: Pavo kartında “Bağlantıyı dene”ye basın</p>}
+      {pavo && !options.length && onDevice.length > 0 && <p className="text-sm text-muted">{t('yazarkasa.yemek.okunmadi')}</p>}
       <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
         {meal.map((m) => {
           if (offDevice.has(m.id)) {
             const saved = Object.entries(current).find(([, id]) => id === m.id)?.[0] ?? null;
-            const savedLabel = saved == null ? null : pavo ? (options.find((o) => o.value === saved)?.label ?? `Araç ${saved}`) : (TOKEN_PAYMENT_APPS[Number(saved)] ?? saved);
+            const savedLabel = saved == null ? null : pavo ? (options.find((o) => o.value === saved)?.label ?? t('yazarkasa.yemek.arac', { saved })) : (TOKEN_PAYMENT_APPS[Number(saved)] ?? saved);
             // Token'da eşlemesiz kart POS'ta kanalından gider (Multinet 1002...)
             const op = !pavo && m.channel ? TOKEN_MEAL_OPERATORS[m.channel] : undefined;
-            const fallback = op != null && TOKEN_PAYMENT_APPS[op] ? `${TOKEN_PAYMENT_APPS[op]} (komisyon kanalından)` : null;
+            const fallback = op != null && TOKEN_PAYMENT_APPS[op] ? t('yazarkasa.yemek.kanaldan', { TOKEN_PAYMENT_APPS: TOKEN_PAYMENT_APPS[op] }) : null;
             return <OffDeviceMeal key={m.id} name={m.name} plan={external[m.id]} saved={savedLabel ?? fallback} />;
           }
           if (pavo && !options.length) return null;
@@ -408,7 +415,7 @@ export function MealCardMap({
                     setDirty(true);
                   }}
                 >
-                  <option value="">{pavo ? 'Cihaza gitmez' : 'Cihazda seçilir'}</option>
+                  <option value="">{pavo ? t('yazarkasa.yemek.gitmez') : t('yazarkasa.yemek.cihazda')}</option>
                   {options.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
@@ -419,7 +426,7 @@ export function MealCardMap({
               {/* Kayıtlı eşlemenin yolu (Ödeme türleri satırıyla aynı karar); seçim değişip kaydedilmediyse eskimiş olur, gizlenir */}
               {!dirty && pos[m.id] && (
                 <p role={pos[m.id]!.warn ? 'status' : undefined} className={cn('mt-1 text-pretty text-xs leading-4', pos[m.id]!.warn ? 'font-medium text-[var(--admin-danger-ink)]' : 'text-muted')}>
-                  {pos[m.id]!.note}
+                  {sunucuMetni(dil, pos[m.id]!.note)}
                 </p>
               )}
             </div>
@@ -429,7 +436,7 @@ export function MealCardMap({
       {(!pavo || options.length > 0) && onDevice.length > 0 && (
         <div className="flex border-t border-[var(--admin-divider)] pt-4 max-sm:[&>*]:flex-1">
           <Button variant="primary" icon={<Save className="size-4" />} loading={saving} disabled={saving || !dirty} onClick={() => void save()}>
-            Eşlemeyi kaydet
+            {t('yazarkasa.yemek.kaydet')}
           </Button>
         </div>
       )}
@@ -442,15 +449,17 @@ export function MealCardMap({
  * kesilebiliyorsa onu, kesilemiyorsa nedenini söyler; saklı eşleme (POS'a geri alınınca geçerli) görünür
  */
 function OffDeviceMeal({ name, plan, saved }: { name: string; plan: ExternalMealPlan | undefined; saved: string | null }) {
+  const t = useT();
+  const dil = useDilDegeri();
   return (
     <div className="rounded-xl border border-[var(--admin-border)] px-3 py-2.5 text-sm">
       <p className="font-medium text-[var(--admin-text)]">{name}</p>
-      <p className="mt-0.5 text-[13px] font-medium text-ink-2">Cihaz dışında alınıyor: eşleme kullanılmıyor</p>
-      {plan && <p className="mt-1 text-pretty text-xs leading-5 text-muted">{plan.send ? 'Kasada seçilince fiş yazarkasadan yemek kartı bilgi fişi olarak çıkar; cihazda kart işlemi başlamaz' : plan.reason}</p>}
+      <p className="mt-0.5 text-[13px] font-medium text-ink-2">{t('yazarkasa.yemek.disarida')}</p>
+      {plan && <p className="mt-1 text-pretty text-xs leading-5 text-muted">{plan.send ? t('yazarkasa.yemek.disaridaNot') : sunucuMetni(dil, plan.reason)}</p>}
       <p className="mt-1 text-xs leading-5 text-muted">
-        {saved ? `Saklı eşleme: ${saved} (POS’a geri alınınca geçerli)` : 'Saklı eşleme yok'} ·{' '}
+        {saved ? t('yazarkasa.yemek.sakli', { saved }) : t('yazarkasa.yemek.sakliYok')} ·{' '}
         <Link to="/yonetim/odeme" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">
-          Ödeme türlerinden değiştirin
+          {t('yazarkasa.yemek.degistir')}
         </Link>
       </p>
     </div>

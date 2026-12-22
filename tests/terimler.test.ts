@@ -8,6 +8,7 @@ import { MENU_GECIS_ADLARI, PANELLE_AYNI, TERIM_BOLUMLERI, TERIMLER, TERIMLER_EN
 import { ARA_PX, balonKonumu, BALON_GENISLIK_PX, KENAR_PX, kaydirmaSonrasiAcikMi, terimAcikMi, type TerimOlay, UST_YER_PX } from '../src/components/ui/terim-core';
 import { faqFor } from '../src/lib/faq';
 import { ROLE_DEFAULTS } from '../shared/permissions';
+import { turkceKaynak } from './turkce-kaynak';
 
 /**
  * TERİM-1 (kasa payı): kasada ve AsilPOS Uzaktan'da teknik sözcükler sade Türkçe ya da açıklamalı. Tek sözlük
@@ -143,11 +144,12 @@ describe('görünen adlar: eski teknik adlar ekranda kalmadı, iç değerler de�
       geri: 'Menüyü yine siteden al',
       baslik: 'Menüyü panelden alma',
     });
-    const kart = read('src/pages/admin/IntegrationAdmin.tsx');
-    expect(kart).toContain('{MENU_GECIS_ADLARI.dene}');
-    expect(kart).toContain('{MENU_GECIS_ADLARI.gec}');
-    expect(kart).toContain('{MENU_GECIS_ADLARI.geri}');
-    expect(kart).toContain('{MENU_GECIS_ADLARI.baslik}');
+    // Adlar ekranın dilinde sözlükten; Türkçesi ortak adların aynısı
+    const kart = turkceKaynak('src/pages/admin/IntegrationAdmin.tsx');
+    for (const [ad, metin] of Object.entries(MENU_GECIS_ADLARI)) {
+      expect(kart).toContain(`{GECIS_ADI.${ad}}`);
+      expect(kart).toContain(`${ad}: '${metin}'`);
+    }
     expect(kart).toContain('<Terim ad="geçiş dönemi">');
     expect(kart).toContain('<Terim ad="geçiş raporu">');
   });

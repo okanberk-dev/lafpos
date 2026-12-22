@@ -1,10 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SUBE_YOK_ACILIS, YALNIZ_ASIL_ACAR } from '@shared/acilis';
 import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
+import { SITE_SUBELER_ENV } from '@shared/eski-adlar';
+import { PANEL_ANAHTAR_METNI } from '@shared/pos-env';
 import { ANA_SUBE_TUKENDI_NOTU, type AvailabilityResultDTO, availabilityNotice } from '@shared/tukendi';
+import { ASIL_PANELI, SITE_PANELI } from '@shared/urun-kaynagi';
 import { sunucuCevirisi, sunucuMetni } from '../src/lib/sunucu-metni';
+import { terimsiz } from './dil-terimleri';
 
 /**
  * İngilizce mağazada kalan yönetim ekranları (KS37): Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı, komut paleti,
@@ -26,7 +30,7 @@ describe('sözlük', () => {
     expect(anahtarlar.length).toBeGreaterThan(350);
     for (const k of anahtarlar) {
       expect(en[k], k).toBeTruthy();
-      expect(en[k]!, k).not.toMatch(TURKCE_HARF);
+      expect(terimsiz(en[k]!), k).not.toMatch(TURKCE_HARF);
       expect(yt(en[k]!), k).toEqual(yt(tr[k]));
     }
   });
@@ -57,24 +61,39 @@ describe('sözlük', () => {
   });
 });
 
+/** Kaynakta parçadan kurulan metinler (`Getir Yemek’e ulaşılamadı`, `barkodu geçersiz`): tests/yonetim-dil-kafe.test.ts üretileniyle karşılaştırır */
+const URETILEN = /^sunucu\.(panelPlatform\.ag\.|panelMagaza\.neden\.(barkod|stokKodu|grupKodu)(Uzun)?$|yaziciAdimi\.(kendiliginden|secildi)$)/;
+
 describe('sunucunun bilinen metinleri', () => {
   it("`sunucu.` anahtarlarının Türkçe parçaları sunucunun ve betiklerin kaynağında harfi harfine var", () => {
-    const kaynak = [
-      'shared/surum-donusu.ts',
-      'server/routes/admin.ts',
-      'server/services/ilk-personel.ts',
-      'scripts/kasa/windows/kurulum/guncelle.mjs',
-      'scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1',
-    ]
+    const altindakiler = (dizin: string): string[] =>
+      readdirSync(join(root, dizin)).flatMap((ad) => {
+        const yol = `${dizin}/${ad}`;
+        return statSync(join(root, yol)).isDirectory() ? (yol === 'shared/dil' ? [] : altindakiler(yol)) : /\.(ts|mjs|ps1)$/.test(ad) ? [yol] : [];
+      });
+    const ham = [...altindakiler('server'), ...altindakiler('shared'), ...altindakiler('api'), 'scripts/kasa/windows/kurulum/guncelle.mjs', 'scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1']
       .map(read)
       // Betiğin Türkçe harfleri `Tr` ile ({g} → ğ)
       .map((x) => x.replace(/\{([cgiosu])\}/g, (_, h: string) => 'çğıöşü'['cgiosu'.indexOf(h)]!))
       .join('\n')
       // Kaynakta tırnak kaçışlı yazılan kesme (Merkez\'e)
       .replace(/\\'/g, "'");
-    for (const k of anahtarlar.filter((a) => a.startsWith('sunucu.'))) {
-      for (const parca of tr[k].split(/\{\w+\}/).filter((p) => p.trim().length > 3)) expect(kaynak, `${k}: ${parca}`).toContain(parca);
-    }
+    // Metne konan adlı sabitler (`${PANEL_ADI}`) sözlükte değeriyle durur
+    const SABIT: Record<string, string> = {
+      PANEL_ADI: 'Asil yönetim paneli',
+      RESEND: 'Kasa › Geçmiş günler › Z › Gönder',
+      SITE_SUBELER_ENV,
+      SITE_NOT_LINKED: 'Site bağlantısı kurulmadı',
+      NOT_LISTED_TEXT: 'Bu ürün bu şubenin menüsünde değil; Asil yönetim panelinden eklenir',
+      PANEL_ANAHTAR_METNI,
+      SITE_PANELI,
+      ASIL_PANELI,
+    };
+    const kaynak = ham.replace(/\$\{(\w+)\}/g, (tam, ad: string) => SABIT[ad] ?? tam);
+    const eksik = anahtarlar
+      .filter((a) => a.startsWith('sunucu.') && !URETILEN.test(a))
+      .flatMap((k) => tr[k].split(/\{\w+\}/).filter((p) => p.trim().length > 3 && !kaynak.includes(p)).map((p) => `${k}: ${p}`));
+    expect(eksik).toEqual([]);
   });
 
   it('İngilizcede çevrilir (yakalanan parça da bilinen metinse), Türkçede ve bilinmeyen metinde olduğu gibi', () => {

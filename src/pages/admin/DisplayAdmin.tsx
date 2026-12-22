@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink, ImagePlus, MonitorPlay, Plus, QrCode as QrCodeIcon, Save, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MUSTERI_GORSEL_MAX } from '@shared/musteri-gorselleri';
+import { cevir, type Dil, type DilAnahtari } from '@shared/dil';
 import { fisDili } from '@shared/profil';
 import { CUSTOMER_DISPLAY_THEMES, type CustomerDisplaySettings, type CustomerDisplayTheme, type DisplayConfigDTO, type DisplayStateDTO } from '@shared/types';
 import { Badge, Card, CODE, PageHeader, Segmented, SetupNotes } from '@/components/admin/ui';
@@ -14,7 +15,8 @@ import { useBoot } from '@/lib/boot';
 import { useKapi } from '@/lib/profilKapisi';
 import { cn } from '@/lib/cn';
 import { appUrl } from '@/lib/demo';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT, t, parcala } from '@/lib/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { musteriEkraniYolu } from '@/lib/display';
 import { useTick } from '@/lib/hooks';
 import { GorselHatasi, musteriGorseliHazirla, useMusteriGorselListesi } from '@/lib/musteriGorselleri';
@@ -22,42 +24,44 @@ import { toast } from '@/lib/toast';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
 
 const THEMES: Record<CustomerDisplayTheme, { label: string; hint: string; swatch: string; ink: string }> = {
-  gece: { label: 'Gece', hint: 'Loş salonda göz almaz; tutar açık kartta', swatch: 'radial-gradient(60% 50% at 50% 0%, rgb(255 90 31 / 0.3), #050607 75%)', ink: '#eef0ec' },
-  porselen: { label: 'Açık (Keel)', hint: 'Gün ışığında; tutar mürekkep kartta', swatch: '#fafaf7', ink: '#0d1012' },
-  yesil: { label: 'Ev yeşili', hint: 'Marka yüzeyi, krem yazı', swatch: 'radial-gradient(130% 95% at 18% 0%, #1d6d56 0%, #155240 46%, #0c3b2d 100%)', ink: '#fbf6f1' },
+  gece: { get label() { return t('musteriEkraniAyar.tema.gece'); }, get hint() { return t('musteriEkraniAyar.tema.geceIpucu'); }, swatch: 'radial-gradient(60% 50% at 50% 0%, rgb(255 90 31 / 0.3), #050607 75%)', ink: '#eef0ec' },
+  porselen: { get label() { return t('musteriEkraniAyar.tema.acik'); }, get hint() { return t('musteriEkraniAyar.tema.acikIpucu'); }, swatch: '#fafaf7', ink: '#0d1012' },
+  yesil: { get label() { return t('musteriEkraniAyar.tema.yesil'); }, get hint() { return t('musteriEkraniAyar.tema.yesilIpucu'); }, swatch: 'radial-gradient(130% 95% at 18% 0%, #1d6d56 0%, #155240 46%, #0c3b2d 100%)', ink: '#fbf6f1' },
 };
 
 type Preview = 'karsilama' | 'siparis' | 'tesekkur';
-const SAMPLE: Record<Preview, DisplayStateDTO> = {
-  karsilama: { kind: 'idle', at: 0 },
-  siparis: {
-    kind: 'order',
-    at: 0,
-    label: 'Masa 4',
-    lines: [
-      { name: 'Latte', size: 'Büyük', qty: 2, options: 'Yulaf sütü', total: 49000 },
-      { name: "L'Affogato", size: null, qty: 1, options: '', total: 28000 },
-      { name: 'San Sebastian', size: null, qty: 1, options: '', total: 26000 },
-    ],
-    discount: 0,
-    service: 0,
-    total: 103000,
-    paid: 0,
-    due: 103000,
-  },
-  tesekkur: { kind: 'thanks', at: 0, total: 103000, call: 'No 34' },
-};
-
-/** Mağaza şubesinin önizleme siparişi (KP-12): masa ve kahve yerine tezgâh satışı */
-const MAGAZA_SIPARISI = {
-  ...SAMPLE.siparis,
-  label: 'Tezgâh',
-  lines: [
-    { name: 'Pamuk yastık', size: null, qty: 2, options: '', total: 49000 },
-    { name: 'Nevresim takımı', size: null, qty: 1, options: '', total: 28000 },
-    { name: 'Hediye paketi', size: null, qty: 1, options: '', total: 26000 },
-  ],
-} as DisplayStateDTO;
+/**
+ * Önizlemenin örnekleri (`dil`: şubenin dili; müşterinin göreceği ekranın birebir küçüğü): karşılama, sipariş, teşekkür.
+ * Mağaza şubesinde (KP-12) masa ve kahve yerine tezgâh satışı
+ */
+function ornekler(dil: Dil, magaza: boolean): Record<Preview, DisplayStateDTO> {
+  const m = (k: DilAnahtari) => cevir(dil, k);
+  return {
+    karsilama: { kind: 'idle', at: 0 },
+    siparis: {
+      kind: 'order',
+      at: 0,
+      label: magaza ? m('musteriEkraniAyar.ornek.tezgah') : m('musteriEkraniAyar.ornek.masa'),
+      lines: magaza
+        ? [
+            { name: m('musteriEkraniAyar.ornek.yastik'), size: null, qty: 2, options: '', total: 49000 },
+            { name: m('musteriEkraniAyar.ornek.nevresim'), size: null, qty: 1, options: '', total: 28000 },
+            { name: m('musteriEkraniAyar.ornek.hediyePaketi'), size: null, qty: 1, options: '', total: 26000 },
+          ]
+        : [
+            { name: 'Latte', size: m('musteriEkraniAyar.ornek.buyuk'), qty: 2, options: m('musteriEkraniAyar.ornek.yulaf'), total: 49000 },
+            { name: "L'Affogato", size: null, qty: 1, options: '', total: 28000 },
+            { name: 'San Sebastian', size: null, qty: 1, options: '', total: 26000 },
+          ],
+      discount: 0,
+      service: 0,
+      total: 103000,
+      paid: 0,
+      due: 103000,
+    },
+    tesekkur: { kind: 'thanks', at: 0, total: 103000, call: 'No 34' },
+  };
+}
 
 /**
  * 1280×720'lik ekranı kabın genişliğine ölçekleyen çerçeve: önizleme gerçek ekranın birebir küçüğüdür. Ekran ince bir
@@ -90,6 +94,8 @@ function ScaledScreen({ children }: { children: ReactNode }) {
  * görsel ayar taslağının parçası değildir. Sağ alttaki Asil Pos yazısı görselin üstünde kalır
  */
 function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thumbs: { id: string; url: string }[]; onChange: () => Promise<unknown> }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   // Sunucuya giden liste kayıtlı kimliklerden kurulur, inen küçük resimlerden değil: liste yüklenmeden ya da bir küçük
@@ -104,7 +110,7 @@ function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thum
       await onChange();
       toast.ok(done);
     } catch (e) {
-      toast.err(e instanceof GorselHatasi ? e.message : errorMessage(e));
+      toast.err(e instanceof GorselHatasi ? sunucuMetni(dil, e.message) : errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -120,46 +126,46 @@ function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thum
       prepared = await Promise.all(picked.map((f) => musteriGorseliHazirla(f)));
     } catch (e) {
       setBusy(false);
-      toast.err(e instanceof GorselHatasi ? e.message : errorMessage(e));
+      toast.err(e instanceof GorselHatasi ? sunucuMetni(dil, e.message) : errorMessage(e));
       return;
     }
-    if (files.length > room) toast.err(`En çok ${MUSTERI_GORSEL_MAX} görsel: ilk ${room} tanesi eklendi`);
-    await write([...saved, ...prepared], 'Görsel eklendi; ekran yarım dakika içinde gösterir');
+    if (files.length > room) toast.err(t('musteriEkraniAyar.gorsel.fazla', { MUSTERI_GORSEL_MAX, room }));
+    await write([...saved, ...prepared], t('musteriEkraniAyar.gorsel.eklendi'));
   };
   return (
     <Card
-      title="Ekran görselleri"
-      subtitle="Ekran boştayken karşılama yerine eklediğiniz görsel tam ekran görünür; birden çoksa 10 saniyede bir döner. Sağ altta Asil Pos yazısı kalır"
+      title={t('musteriEkraniAyar.gorsel.baslik')}
+      subtitle={t('musteriEkraniAyar.gorsel.aciklama')}
       actions={
         <Badge>
           <span className="tabular-nums">
             {saved.length} / {MUSTERI_GORSEL_MAX}
           </span>
-          <span className="sr-only"> görsel</span>
+          <span className="sr-only">{' '}{t('musteriEkraniAyar.gorsel.sayac')}</span>
         </Badge>
       }
     >
       {saved.length > 0 && (
         <ol className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {saved.map((id, i) => {
-            const url = thumbs.find((t) => t.id === id)?.url;
+            const url = thumbs.find((g) => g.id === id)?.url;
             return (
               <li key={id} className="relative overflow-hidden rounded-[var(--r-tile)] border border-[var(--admin-border)] bg-black">
                 {url ? (
-                  <img src={url} alt={`Görsel ${i + 1}`} className="aspect-video w-full object-contain" draggable={false} />
+                  <img src={url} alt={t('musteriEkraniAyar.gorsel.ad', { i: i + 1 })} className="aspect-video w-full object-contain" draggable={false} />
                 ) : (
-                  <div role="img" aria-label={`Görsel ${i + 1} yükleniyor`} className="aspect-video w-full animate-pulse bg-[var(--admin-surface-2)]" />
+                  <div role="img" aria-label={t('musteriEkraniAyar.gorsel.yukleniyor', { i: i + 1 })} className="aspect-video w-full animate-pulse bg-[var(--admin-surface-2)]" />
                 )}
                 <span aria-hidden="true" className="absolute left-1.5 top-1.5 grid size-6 place-items-center rounded-md bg-[var(--admin-surface)] text-xs font-semibold tabular-nums text-[var(--admin-text-soft)]">
                   {i + 1}
                 </span>
                 <span className="absolute right-1 top-1">
                   <IconButton
-                    label={`Görsel ${i + 1}'i kaldır`}
+                    label={t('musteriEkraniAyar.gorsel.kaldir', { i: i + 1 })}
                     size="sm"
                     disabled={busy}
                     className="bg-[var(--admin-surface)]"
-                    onClick={() => void write(saved.filter((x) => x !== id), 'Görsel kaldırıldı')}
+                    onClick={() => void write(saved.filter((x) => x !== id), t('musteriEkraniAyar.gorsel.kaldirildi'))}
                   >
                     <X className="size-4" />
                   </IconButton>
@@ -183,9 +189,9 @@ function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thum
         }}
       />
       <Button icon={<ImagePlus className="size-4" />} loading={busy} disabled={full || loading} onClick={() => input.current?.click()}>
-        {full ? `En çok ${MUSTERI_GORSEL_MAX} görsel` : 'Görsel ekle'}
+        {full ? t('musteriEkraniAyar.gorsel.enCok', { MUSTERI_GORSEL_MAX }) : t('musteriEkraniAyar.gorsel.ekle')}
       </Button>
-      <p className="mt-2 text-xs text-[var(--admin-text-mute)]">JPEG, PNG ya da WebP; yatay (16:9) görsel ekranı tam doldurur, ötekilerin kenarı görselin bulanık hâliyle dolar</p>
+      <p className="mt-2 text-xs text-[var(--admin-text-mute)]">{t('musteriEkraniAyar.gorsel.not')}</p>
     </Card>
   );
 }
@@ -209,6 +215,9 @@ export default function DisplayAdmin() {
   const [tried, setTried] = useState(false);
   const now = useTick(30_000);
   const t = useT();
+  // Müşterinin gördüğü ekranın dili (önizleme). Örnek sipariş ve boş başlığın örneği Türkçe ekranda Türkçe kalır
+  const subeDili = fisDili(boot.profil);
+  const ornekDili = useDilDegeri() === 'tr' ? 'tr' : subeDili;
   // Ekran görselleri ekranın okuduğu ayardan (kimlikler); görsel bir kez iner
   const displayConfig = useQuery({ queryKey: ['display-config'], queryFn: () => get<DisplayConfigDTO>('/public/display-config') });
   const images = useMusteriGorselListesi(displayConfig.data?.images);
@@ -224,7 +233,7 @@ export default function DisplayAdmin() {
   const set = <K extends keyof CustomerDisplaySettings>(k: K, v: CustomerDisplaySettings[K]) => setDraft((d) => ({ ...d, [k]: v }));
   // Sınır kesilerek değil hatayla: yapıştırılan uzun bağlantı 300'de kesilse geçerli görünen bozuk bir adres kaydedilirdi
   const qrTrim = draft.qrUrl.trim();
-  const qrError = !qrTrim ? null : qrTrim.length > 300 ? 'Adres en çok 300 karakter olabilir' : !/^https?:\/\/\S+$/.test(qrTrim) ? 'Adres http:// ya da https:// ile başlamalı' : null;
+  const qrError = !qrTrim ? null : qrTrim.length > 300 ? t('musteriEkraniAyar.qr.uzun') : !/^https?:\/\/\S+$/.test(qrTrim) ? t('musteriEkraniAyar.qr.bicim') : null;
   // Önizleme geçersiz adresi çizmez (kaydedilemeyecek karekod gösterilmesin)
   const shown = qrError ? { ...draft, qrUrl: '' } : draft;
   const screenUrl = appUrl('/musteri-ekrani?ekran=kasa');
@@ -260,7 +269,7 @@ export default function DisplayAdmin() {
         qc.invalidateQueries({ queryKey: ['display-config'] }),
         qc.invalidateQueries({ queryKey: ['admin', 'settings'] }),
       ]);
-      toast.ok('Müşteri ekranı kaydedildi; ekran yarım dakika içinde yenilenir');
+      toast.ok(t('musteriEkraniAyar.kaydedildi'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -284,16 +293,16 @@ export default function DisplayAdmin() {
   return (
     <>
       <PageHeader
-        title="Müşteri ekranı"
-        description="İki ekranlı kasada müşteriye dönük ekran: görünüm, görseller, karşılama ve teşekkür metni, duyurular ve karekod"
+        title={t('yonetim.bolum.musteriEkrani.ad')}
+        description={t('musteriEkraniAyar.aciklama')}
         actions={
           <>
             <a href={screenUrl} target="_blank" rel="noreferrer" className={buttonClass('secondary', 'md')}>
               <ExternalLink className="size-4" aria-hidden="true" />
-              Ekranı aç
+              {t('musteriEkraniAyar.ekraniAc')}
             </a>
             <Button variant="primary" icon={<Save className="size-4" />} loading={saving} disabled={!dirty} onClick={() => void save()}>
-              Kaydet
+              {t('ayarlar.kaydet')}
             </Button>
           </>
         }
@@ -303,39 +312,39 @@ export default function DisplayAdmin() {
             gerekmez. Sayfada da önce gelir (görsel sıra ile odak ve okuma sırası aynı; `order` yalnız görüntüyü taşırdı);
             geniş ekranda açık yerleşimle sağ sütunda, kayarken yerinde */}
         <div className="min-w-0 xl:sticky xl:top-4 xl:col-start-2 xl:row-start-1 xl:self-start">
-          <Card title="Önizleme" subtitle="Gerçek ekranın birebir küçüğü; kaydetmeden görürsünüz">
+          <Card title={t('musteriEkraniAyar.onizleme')} subtitle={t('musteriEkraniAyar.onizlemeAlt')}>
             {/* Durum seçimi kartın içinde: başlık şeridinde telefonda başlığı tek kelimelik sütuna sıkıştırıyordu */}
             <Segmented<Preview>
-              label="Önizlenen durum"
+              label={t('musteriEkraniAyar.onizlemeDurumu')}
               value={preview}
               onChange={setPreview}
               className="mb-3 max-sm:flex max-sm:w-full max-sm:[&>button]:flex-1"
               options={[
-                { value: 'karsilama', label: 'Karşılama' },
-                { value: 'siparis', label: 'Sipariş' },
-                { value: 'tesekkur', label: 'Teşekkür' },
+                { value: 'karsilama', label: t('musteriEkraniAyar.durum.karsilama') },
+                { value: 'siparis', label: t('musteriEkraniAyar.durum.siparis') },
+                { value: 'tesekkur', label: t('musteriEkraniAyar.durum.tesekkur') },
               ]}
             />
             <ScaledScreen>
-              <CustomerDisplayView state={preview === 'siparis' && !kafe ? MAGAZA_SIPARISI : SAMPLE[preview]} config={shown} businessName={boot.settings.businessName} now={now} logo={!!boot.integrations.laffogatoUrl} images={images.map((g) => g.url)} dil={fisDili(boot.profil)} />
+              <CustomerDisplayView state={ornekler(ornekDili, !kafe)[preview]} config={shown} businessName={boot.settings.businessName} now={now} logo={!!boot.integrations.laffogatoUrl} images={images.map((g) => g.url)} dil={subeDili} />
             </ScaledScreen>
           </Card>
         </div>
 
         <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-1">
-          <Card title="Görünüm" subtitle="Tema ekranın bütününü değiştirir; tutar her temada ayrı, büyük bir kartta">
+          <Card title={t('musteriEkraniAyar.gorunum')} subtitle={t('musteriEkraniAyar.gorunumAlt')}>
             {/* Tema karosu: üstte temanın örneği, altta adı ve radyo işareti (seçili mürekkep dairede tik, öteki boş halka);
                 telefonda üç iri karo alt alta iki ekran boyu tutmasın diye yatay satır, örnek solda */}
-            <div role="radiogroup" aria-label="Tema" className="grid gap-2 sm:grid-cols-3 sm:gap-3">
-              {CUSTOMER_DISPLAY_THEMES.map((t) => {
-                const on = draft.theme === t;
+            <div role="radiogroup" aria-label={t('musteriEkraniAyar.tema')} className="grid gap-2 sm:grid-cols-3 sm:gap-3">
+              {CUSTOMER_DISPLAY_THEMES.map((tema) => {
+                const on = draft.theme === tema;
                 return (
                   <button
-                    key={t}
+                    key={tema}
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    onClick={() => set('theme', t)}
+                    onClick={() => set('theme', tema)}
                     className={cn(
                       'flex overflow-hidden rounded-[var(--r-tile)] border bg-[var(--admin-surface)] text-left transition-[border-color,box-shadow] duration-150 sm:flex-col',
                       on ? 'k-picked' : 'border-[var(--admin-border)] hover:border-[var(--admin-border-field)] hover:shadow-[var(--shadow-control)]',
@@ -345,16 +354,16 @@ export default function DisplayAdmin() {
                     <span
                       aria-hidden="true"
                       className="grid shrink-0 place-items-center border-[var(--admin-border)] max-sm:min-h-16 max-sm:w-28 max-sm:border-r sm:h-20 sm:border-b"
-                      style={{ background: THEMES[t].swatch, color: THEMES[t].ink }}
+                      style={{ background: THEMES[tema].swatch, color: THEMES[tema].ink }}
                     >
-                      <span className="font-headline text-[13px] font-extrabold tracking-[-0.03em] sm:text-[15px]">Hoş geldiniz</span>
+                      <span className="font-headline text-[13px] font-extrabold tracking-[-0.03em] sm:text-[15px]">{cevir(ornekDili, 'musteriEkrani.hosGeldiniz')}</span>
                     </span>
                     {/* Telefonda daire satırın sağında ortada; geniş ekranda adın hizasında köşede (açıklama karonun bütün
                         genişliğini kullanır, dar karoda üç satıra kırılmaz) */}
                     <span className="relative flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 sm:block">
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold text-[var(--admin-text)] sm:pr-7">{THEMES[t].label}</span>
-                        <span className="block text-xs text-[var(--admin-text-mute)]">{THEMES[t].hint}</span>
+                        <span className="block text-sm font-semibold text-[var(--admin-text)] sm:pr-7">{THEMES[tema].label}</span>
+                        <span className="block text-xs text-[var(--admin-text-mute)]">{THEMES[tema].hint}</span>
                       </span>
                       {/* Seçili tema yalnız kenarla değil, işaretle de ayrılır (radyo düğmesinin dairesi) */}
                       <span
@@ -372,35 +381,35 @@ export default function DisplayAdmin() {
               })}
             </div>
             <div className="mt-4 space-y-3 border-t border-[var(--admin-divider)] pt-4">
-              <Toggle block checked={draft.showClock} onChange={(v) => set('showClock', v)} label="Saat" hint="Sağ üstte büyük saat" />
-              {secenekAcik && <Toggle block checked={draft.showOptions} onChange={(v) => set('showOptions', v)} label="Seçenekleri göster" hint="Siparişte süt, şurup gibi seçimler satırın altında" />}
+              <Toggle block checked={draft.showClock} onChange={(v) => set('showClock', v)} label={t('musteriEkraniAyar.saat')} hint={t('musteriEkraniAyar.saatIpucu')} />
+              {secenekAcik && <Toggle block checked={draft.showOptions} onChange={(v) => set('showOptions', v)} label={t('musteriEkraniAyar.secenekler')} hint={t('musteriEkraniAyar.secenekIpucu')} />}
             </div>
           </Card>
 
           <ImagesCard ids={displayConfig.data?.images} thumbs={images} onChange={() => qc.invalidateQueries({ queryKey: ['display-config'] })} />
 
-          <Card title="Metinler" subtitle="Boş başlık varsayılana döner">
+          <Card title={t('musteriEkraniAyar.metinler')} subtitle={t('musteriEkraniAyar.metinlerAlt')}>
             <div className="space-y-4">
-              <Field label="Karşılama başlığı" hint={`${draft.welcomeTitle.length}/60`}>
-                <Input value={draft.welcomeTitle} maxLength={60} placeholder={DISPLAY_DEFAULTS.welcomeTitle} onChange={(e) => set('welcomeTitle', e.target.value)} />
+              <Field label={t('musteriEkraniAyar.karsilamaBasligi')} hint={`${draft.welcomeTitle.length}/60`}>
+                <Input value={draft.welcomeTitle} maxLength={60} placeholder={cevir(ornekDili, 'musteriEkrani.hosGeldiniz')} onChange={(e) => set('welcomeTitle', e.target.value)} />
               </Field>
-              <Field label="Alt satır" hint={`slogan, boşsa gösterilmez · ${draft.welcomeSubtitle.length}/90`}>
+              <Field label={t('musteriEkraniAyar.altSatir')} hint={t('musteriEkraniAyar.altSatirIpucu', { welcomeSubtitle: draft.welcomeSubtitle.length })}>
                 <Input value={draft.welcomeSubtitle} maxLength={90} placeholder={boot.integrations.laffogatoUrl ? 'Drink it. Eat the cup.' : undefined} onChange={(e) => set('welcomeSubtitle', e.target.value)} />
               </Field>
-              <Field label="Teşekkür başlığı" hint={`${draft.thanksTitle.length}/60`}>
-                <Input value={draft.thanksTitle} maxLength={60} placeholder={DISPLAY_DEFAULTS.thanksTitle} onChange={(e) => set('thanksTitle', e.target.value)} />
+              <Field label={t('musteriEkraniAyar.tesekkurBasligi')} hint={`${draft.thanksTitle.length}/60`}>
+                <Input value={draft.thanksTitle} maxLength={60} placeholder={cevir(ornekDili, 'musteriEkrani.tesekkurler')} onChange={(e) => set('thanksTitle', e.target.value)} />
               </Field>
             </div>
           </Card>
 
           <Card
-            title="Duyurular"
-            subtitle="Boşta ve sipariş sırasında 6 saniyede bir döner; en çok 6"
+            title={t('musteriEkraniAyar.duyurular')}
+            subtitle={t('musteriEkraniAyar.duyurularAlt')}
             // Kaç yer kaldığı başlıkta: altıncı duyuruda alan kapanır, neden kapandığı önceden görünür
             actions={
               <Badge>
                 <span className="tabular-nums">{draft.messages.length} / 6</span>
-                <span className="sr-only"> duyuru</span>
+                <span className="sr-only">{' '}{t('musteriEkraniAyar.duyuruSayac')}</span>
               </Badge>
             }
           >
@@ -413,7 +422,7 @@ export default function DisplayAdmin() {
                       {i + 1}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-[var(--admin-text)]">{m}</span>
-                    <IconButton label={`“${m}” duyurusunu kaldır`} size="sm" onClick={() => set('messages', draft.messages.filter((_, j) => j !== i))}>
+                    <IconButton label={t('musteriEkraniAyar.duyuruKaldir', { m })} size="sm" onClick={() => set('messages', draft.messages.filter((_, j) => j !== i))}>
                       <X className="size-4" />
                     </IconButton>
                   </li>
@@ -425,8 +434,8 @@ export default function DisplayAdmin() {
                 value={newMessage}
                 maxLength={90}
                 disabled={draft.messages.length >= 6}
-                placeholder={draft.messages.length >= 6 ? 'En çok 6 duyuru' : 'Ör. Happy hour 15:00-17:00, ikinci kahve yarı fiyat'}
-                aria-label="Yeni duyuru"
+                placeholder={draft.messages.length >= 6 ? t('musteriEkraniAyar.duyuruEnCok') : (kafe ? t('musteriEkraniAyar.duyuruOrnek') : t('musteriEkraniAyar.duyuruOrnekMagaza'))}
+                aria-label={t('musteriEkraniAyar.yeniDuyuru')}
                 onChange={(e) => setNewMessage(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -436,26 +445,26 @@ export default function DisplayAdmin() {
                 }}
               />
               <Button icon={<Plus className="size-4" />} disabled={!newMessage.trim() || draft.messages.length >= 6} onClick={addMessage}>
-                Ekle
+                {t('musteriEkraniAyar.ekle')}
               </Button>
             </div>
           </Card>
 
-          <Card title="Karekod" subtitle="Uygulama, menü ya da Instagram: http ya da https ile başlayan bir adres; boşsa çizilmez">
+          <Card title={t('musteriEkraniAyar.qr.baslik')} subtitle={t('musteriEkraniAyar.qr.aciklama')}>
             {/* Alanların yanında ekrana çizilecek karekod (telefonda yukarıdaki önizleme yeter); adres boş ya da hatalıyken
                 kesikli boş kutu. Süs: anlamı alanlar taşır */}
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-5">
               <div className="min-w-0 space-y-4">
-                <Field label="Adres" error={tried ? qrError : null}>
+                <Field label={t('musteriEkraniAyar.qr.adres')} error={tried ? qrError : null}>
                   <Input value={draft.qrUrl} inputMode="url" placeholder="https://laffogato.net" onChange={(e) => set('qrUrl', e.target.value)} />
                 </Field>
-                <Field label="Karekodun yanındaki yazı" hint={`${draft.qrLabel.length}/60`}>
-                  <Input value={draft.qrLabel} maxLength={60} placeholder="Uygulamayı indirin, damga kazanın" onChange={(e) => set('qrLabel', e.target.value)} />
+                <Field label={t('musteriEkraniAyar.qr.yazi')} hint={`${draft.qrLabel.length}/60`}>
+                  <Input value={draft.qrLabel} maxLength={60} placeholder={kafe ? t('musteriEkraniAyar.qr.yaziOrnek') : t('musteriEkraniAyar.qr.yaziOrnekMagaza')} onChange={(e) => set('qrLabel', e.target.value)} />
                 </Field>
               </div>
               <div aria-hidden="true" className="grid size-32 place-items-center rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-2 ring-1 ring-inset ring-[var(--admin-border)] max-sm:hidden sm:mt-6">
                 {shown.qrUrl.trim() ? (
-                  <QrCode value={shown.qrUrl.trim()} label="Karekod" className="size-full" />
+                  <QrCode value={shown.qrUrl.trim()} label={t('musteriEkraniAyar.qr.baslik')} className="size-full" />
                 ) : (
                   <span className="grid size-full place-items-center rounded-lg border border-dashed border-[var(--admin-border-field)] text-[var(--admin-text-mute)]">
                     <QrCodeIcon className="size-7" />
@@ -468,19 +477,19 @@ export default function DisplayAdmin() {
       </div>
       {/* Kurulum bir kez okunur: sayfa sonunda, kapalı (öteki yönetim sayfalarındaki gibi) */}
       <div className="mt-4">
-        <SetupNotes summary="Kurulum: ikinci ekran ya da müşteriye dönük tablet">
+        <SetupNotes summary={t('musteriEkraniAyar.kurulum.baslik')}>
           <ol className="list-decimal space-y-1.5 pl-4">
             <li>
-              İkinci ekranda tarayıcıyla <span className={CODE}>{origin}{screenUrl}</span> adresini tam ekran açın; personel girişi istemez
+              {parcala(t('musteriEkraniAyar.kurulum.adres'), { parca: <span className={CODE}>{origin}{screenUrl}</span> })}
             </li>
-            <li>Kasada Adisyon › İşlemler › Müşteri ekranı’nda “Bu cihazdaki adisyonlar müşteri ekranına yansısın”ı açın: adisyon, tutar ve teşekkür bu ekrana gider</li>
+            <li>{kafe ? t('musteriEkraniAyar.kurulum.yansit') : t('musteriEkraniAyar.kurulum.yansitMagaza')}</li>
             <li>
               {t('musteriEkrani.adminIkinci')} <span className={CODE}>{origin}{appUrl(musteriEkraniYolu('kasa-2'))}</span>
             </li>
           </ol>
           <p className="flex items-start gap-2">
             <MonitorPlay className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Ekran yeni ayarı yarım dakika içinde kendisi alır; kaydettikten sonra yenilemeye gerek yok
+            {t('musteriEkraniAyar.kurulum.not')}
           </p>
         </SetupNotes>
       </div>
@@ -494,7 +503,7 @@ export default function DisplayAdmin() {
             {/* Telefonda yazı yalnız ekran okuyucuya: iki düğmenin yanında iki satıra kırılır. Sarı nokta: kaydedilmemiş */}
             <span className="flex items-center gap-2 text-[13px] text-[var(--admin-text-soft)] max-sm:sr-only">
               <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--admin-warning)]" />
-              Kaydedilmemiş değişiklik
+              {t('ayarlar.kaydedilmemis')}
             </span>
             <span className="flex-1" />
             <Button
@@ -505,10 +514,10 @@ export default function DisplayAdmin() {
                 setNewMessage('');
               }}
             >
-              Vazgeç
+              {t('ayarlar.vazgec')}
             </Button>
             <Button variant="primary" icon={<Save className="size-4" />} loading={saving} onClick={() => void save()}>
-              Kaydet
+              {t('ayarlar.kaydet')}
             </Button>
           </div>
         </div>
