@@ -61,7 +61,8 @@ Bir cihazı sırayla kullanan kişilerin dili birbirine karışmaz:
 
 Sunucu Türkçe metni hep gönderir. Kişinin ya da şubenin dili Türkçe değilse yanıta sözlük anahtarını ve değerlerini de
 ekler, ekran iletiyi kendi dilinde kurar. Türkçe gören kişinin yanıtı Türkçe şubede bayt bayt aynıdır. İngilizcesi henüz
-olmayan kodlar `tests/hata-kodlari-dil.test.ts`'teki listede; liste yalnız kısalır.
+olmayanlar `tests/hata-kodlari-dil.test.ts`'teki listede; liste yalnız kısalır. Her çağrı kendi durumu ve çeşidiyle (`kural`)
+sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmiş yapmaz, o çağrı listede `kod.durum` adıyla durur.
 
 ## 5. Yeni ekran metni nasıl yazılır
 

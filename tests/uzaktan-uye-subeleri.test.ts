@@ -563,6 +563,46 @@ describe('aynı anda gelen yazımlar', () => {
     expect(uyeKaydi(EP)).toMatchObject({ rol: 'izleyici' });
   });
 
+  it('üyenin kendi dilini yazması sahibin araya giren rol ve şube değişikliğini geri almaz', async () => {
+    const eposta = 'tek@ornek.test';
+    const anahtar = `${REDIS_ONEKI}uye:${eposta}`;
+    const dil = (d: unknown) => call('POST', 'uzaktan/dil', { token: tekSubeli, shop: A, body: { dil: d } });
+    // Sınırlı üye de kendi dilini seçer; kaydın kalanı (şubeler dahil) aynı
+    const once = uyeKaydi(eposta)!;
+    expect(await dil('en')).toMatchObject({ status: 200, body: { dil: 'en' } });
+    expect(uyeKaydi(eposta)).toEqual({ ...once, dil: 'en' });
+
+    let sahibin: Yanit[] = [];
+    araya = { yazilan: anahtar, yap: async () => (sahibin = [await call('POST', 'kontrol/uye-rol', { token: sahip, body: { eposta, rol: 'izleyici' } }), await uyeSube(sahip, { eposta, subeler: [B] })]) };
+    expect(await dil('tr')).toMatchObject({ status: 200, body: { dil: 'tr' } });
+    expect(sahibin.map((r) => r.status)).toEqual([200, 200]);
+    expect(uyeKaydi(eposta)).toEqual({ ...once, rol: 'izleyici', subeler: [B], dil: 'tr' });
+
+    // İki adımı sahip o sırada sıfırladıysa sır da geri gelmez
+    kayitYaz(eposta, { t: 'eski-sir' });
+    araya = { yazilan: anahtar, yap: async () => (sahibin = [await call('POST', 'kontrol/uye-iki-adim', { token: sahip, body: { eposta } })]) };
+    expect((await dil('en')).status).toBe(200);
+    expect(sahibin[0]!.status).toBe(200);
+    expect(uyeKaydi(eposta)).toMatchObject({ rol: 'izleyici', subeler: [B], dil: 'en', ts: { kim: SAHIP } });
+    expect('t' in uyeKaydi(eposta)!).toBe(false);
+
+    // O sırada kaldırılan üyenin kaydı geri gelmez: oturum kapalı
+    araya = { yazilan: anahtar, yap: () => call('POST', 'kontrol/uye-sil', { token: sahip, body: { eposta } }) };
+    expect(await dil('tr')).toMatchObject({ status: 401, body: { code: 'unauthorized' } });
+    expect(uyeKaydi(eposta)).toBeNull();
+  });
+
+  it('araya hep yazım girerse dil yazılmaz: yeniden deneyin (409)', async () => {
+    const anahtar = `${REDIS_ONEKI}uye:tek@ornek.test`;
+    let n = 0;
+    const yazan = { yazilan: anahtar, yap: () => (kayitYaz('tek@ornek.test', { at: ++n }), (araya = { ...yazan })) };
+    araya = yazan;
+    const r = await call('POST', 'uzaktan/dil', { token: tekSubeli, body: { dil: 'en' } });
+    araya = null;
+    expect(r).toMatchObject({ status: 409, body: { code: 'cakisti' } });
+    expect('dil' in uyeKaydi('tek@ornek.test')!).toBe(false);
+  });
+
   it('kaldırılan ya da yenilenen davetin eski kodu yarışla da geçmez', async () => {
     const kod = await davetAc();
     araya = { yazilan: `${REDIS_ONEKI}uye:${EP}`, yap: () => davetAc() };
@@ -572,13 +612,13 @@ describe('aynı anda gelen yazımlar', () => {
 
   it('üyenin kendi yazımı, rol değişimi ve iki adım sıfırlama araya giren daraltmayı ezmez', async () => {
     const uye = `${REDIS_ONEKI}uye:sinirsiz@ornek.test`;
-    const daralt = { yazilan: uye, yap: () => kayitYaz('sinirsiz@ornek.test', { subeler: [A] }) };
+    const daralt = { yazilan: uye, yap: () => kayitYaz('sinirsiz@ornek.test', { subeler: [A], dil: 'en' }) };
     const { base32Coz, hotp, adimOf } = await import('../api/_iki-adim');
     const baslat = await call('POST', 'uzaktan/iki-adim/baslat', { token: sinirsiz, body: { parola: 'uye-parolasi-2026' } });
     const sir = /secret=([A-Z2-7]+)/.exec(baslat.text)![1]!;
     araya = daralt;
     expect((await call('POST', 'uzaktan/iki-adim/onayla', { token: sinirsiz, body: { kod: hotp(base32Coz(sir)!, adimOf(Date.now())) } })).status).toBe(200);
-    expect(uyeKaydi('sinirsiz@ornek.test')).toMatchObject({ subeler: [A], t: expect.any(String) });
+    expect(uyeKaydi('sinirsiz@ornek.test')).toMatchObject({ subeler: [A], dil: 'en', t: expect.any(String) });
     for (const [yol, ek] of [['kontrol/uye-iki-adim', {}], ['kontrol/uye-rol', { rol: 'izleyici' }]] as const) {
       kayitYaz('sinirsiz@ornek.test', { subeler: undefined });
       araya = { ...daralt };

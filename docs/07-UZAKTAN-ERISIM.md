@@ -546,8 +546,9 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       İngilizce mağazada Türkçe. Seçmemiş üye bugünkü gibi: mağaza sekmeleri şubenin dilinde, hesap ekranları (Ekip,
       Roller, Erişim, Geçmiş, Hesabım, Sürüm) Türkçe. Sıra: hesabın dili, seçili mağaza şubesinin dili, Türkçe.
       - `POST /api/uzaktan/dil` (`{ "dil": "tr" | "en" | null }`; null seçimi kaldırır): yalnız üyenin kendi oturumuyla, rolü ne
-        olursa olsun, salt okunur kapısından önce; yalnız kendi kaydına ve kayıt varsa (`SET … XX`) yazar, yanıtı kişinin
-        kendisidir. Ortak parolada hesap yok: 403 `uye_gerekli`. Örnek görünümde yazmadan döner. Giriş yanıtının `me`'si ve
+        olursa olsun (şubesi sınırlı üye dahil), salt okunur kapısından önce; yalnız kendi kaydındaki `dil`'i ve kayıt okunduğu
+        gibi duruyorsa yazar, yanıtı kişinin kendisidir. Araya sahibin değişikliği (rol, şubeler, iki adım) girdiyse kayıt
+        yeniden okunur ve değişiklik korunur; hep araya girilirse 409 `cakisti`, kayıt kaldırıldıysa 401. Ortak parolada hesap yok: 403 `uye_gerekli`. Örnek görünümde yazmadan döner. Giriş yanıtının `me`'si ve
         `GET auth/me` `dil`'i yalnız seçilmişse taşır, seçmemiş üyenin yanıtları bayt bayt aynıdır.
       - Sahip kişi eklerken dilini de seçebilir (`POST kontrol/uye` `dil`, isteğe bağlı): davette durur, ilk girişte kişinin
         kaydına geçer. Yeni kod istenirse önceki davetin dili kalır.
@@ -556,7 +557,7 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
         kullanılsın mı?" sorulur. Ortak parolayla girişte kişi olmadığından cihazın bu seçimi oturumda da geçer.
       - Uzaktan'ın imzalı personel komutları (`personel.ekle`, `personel.duzenle`, `personel.pin`) ve kasanın personel özeti dil
         taşımaz (`tests/uzaktan-personel-imza-sabit.test.ts`): kasadaki kişinin dili kasada ya da panelden seçilir.
-      - Aynı hata kodunun birden çok anlamı olan yanıtlarda (`not_allowed`, `not_found`, `member_exists`, `rate_limited`, `bad_password`, `remote_admin`) `kural`
+      - Aynı hata kodunun birden çok anlamı olan yanıtlarda (`not_allowed`, `not_found`, `not_configured`, `member_exists`, `rate_limited`, `bad_password`, `remote_admin`) `kural`
         alanı anlamı söyler; ekran İngilizce iletiyi ondan kurar. Hesap ekranlarının ve girişin kodlarının İngilizcesi var;
         kalanların listesi `tests/hata-kodlari-dil.test.ts`'te. Henüz Türkçe: asistan, Merkez, İndir, "Tümü", komut özetleri.
     - **Uzaktan yönetimde mağaza (KP-11, 4. dilim; `tests/uzaktan-yonetim-magaza.test.ts`):** menünün fiyat penceresi

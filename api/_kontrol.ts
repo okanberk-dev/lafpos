@@ -736,7 +736,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
     // Açılış nakdi düzeltmesi (KASA-24S) de yalnız kasa bağlıyken ve kasanın son özetinde gün açıkken (kasa yeniden denetler)
     if (d.tur === 'gun.acilis') {
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: açılış nakdi yalnız kasa bağlıyken düzeltilir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
-      if (durum.gun === null) return fail(409, 'Kasada gün kapalı; açılış nakdi yalnız açık günde düzeltilir', 'day_closed');
+      if (durum.gun === null) return fail(409, 'Kasada gün kapalı; açılış nakdi yalnız açık günde düzeltilir', 'day_closed', 'acilisGunYok');
     }
     // Menünün panelden alınması (GEÇ-OTO): yalnız kasa bağlıyken ve kasanın son özetinde geçiş dönemindeyken (kasa önkoşulları
     // yeniden denetler: panel istiyor, gün kapalı, engel yok, yedek)
@@ -749,7 +749,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
     if (d.tur === 'menu.ikiz') {
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: yerel ikiz işlemi yalnız kasa bağlıyken istenir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
       const ikizIstek = d.veri as MenuIkiz;
-      if (ikizIstek.islem === 'uygula' && durum.gun) return fail(409, 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir', 'day_open');
+      if (ikizIstek.islem === 'uygula' && durum.gun) return fail(409, 'Kasada gün açık: yerel ikizler yalnız gün kapalıyken değiştirilir', 'day_open', 'var');
       // Bekleyen kendiliğinden uygulama onayı varken elle uygulanmaz (kasa da reddeder; onay silinmez). Eski kasada da:
       // bu kapı yetenek kapısından önce; metin onayı geri çekmeyi önermez, kasa eskiyse onu da söyler
       const kasaEski = durum.ikiz?.elleNotsuz !== true;
@@ -1094,10 +1094,10 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
     }
   }
   const f = istek?.ok ? istek.istek : null;
-  if (f?.toplu && ben.rol !== 'sahip') return fail(403, FIYAT_TOPLU_SAHIP, 'not_allowed');
+  if (f?.toplu && ben.rol !== 'sahip') return fail(403, FIYAT_TOPLU_SAHIP, 'not_allowed', 'fiyatToplu');
   // K1: öteki şubelerde de değiştirmek (birlikte; eski panelin `tabanOnay`'ı aynı şey) yalnız sahip. Panel de rolü yeniden
   // denetler (PR-P1); eski panel `takipci`yi bilmez, `tabanOnay`'ı bugünkü gibi uygular: kapı burada
-  if (f && (f.takipci === 'birlikte' || f.tabanOnay) && ben.rol !== 'sahip') return fail(403, FIYAT_BIRLIKTE_SAHIP, 'not_allowed');
+  if (f && (f.takipci === 'birlikte' || f.tabanOnay) && ben.rol !== 'sahip') return fail(403, FIYAT_BIRLIKTE_SAHIP, 'not_allowed', 'fiyatBirlikte');
   const id = await hedefKasa(deps, ben, post ? (f?.hedef ?? iptal?.hedef ?? undefined) : (url.searchParams.get('hedef') ?? undefined));
   if (id instanceof Response) {
     if (post) return id;
@@ -1129,7 +1129,7 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   const saat = Math.floor(now / 3600_000);
   const sayac = Number(await deps.redis('INCR', fiyatSayacKey(saat, eposta)));
   if (sayac === 1) await deps.redis('EXPIRE', fiyatSayacKey(saat, eposta), 7200);
-  if (sayac > FIYAT_SAATLIK_EN_COK) return fail(429, 'Bu saat içinde çok fiyat değiştirildi; biraz sonra yeniden deneyin', 'rate_limited');
+  if (sayac > FIYAT_SAATLIK_EN_COK) return fail(429, 'Bu saat içinde çok fiyat değiştirildi; biraz sonra yeniden deneyin', 'rate_limited', 'fiyat');
   if (iptal) return bekleyenIptal(deps, ben, id, sube, actor, eposta, iptal, cagri, now);
   if (!f) return fail(400, 'İstek okunamadı', 'bad_body');
   // Sahip olmayanın art arda yazımı (toplu bayrağı olmasa da): 10 dakikalık pencerede en çok FIYAT_SERI_EN_COK
@@ -1137,7 +1137,7 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   const seriSayilir = ben.rol !== 'sahip';
   if (seriSayilir && Number(await deps.redis('GET', fiyatSeriKey(pencere, eposta))) >= FIYAT_SERI_EN_COK && !(await deps.redis('GET', fiyatSeriIstekKey(f.requestId)))) {
     await deps.redis('DECR', fiyatSayacKey(saat, eposta));
-    return fail(403, FIYAT_SERI_SAHIP, 'not_allowed');
+    return fail(403, FIYAT_SERI_SAHIP, 'not_allowed', 'fiyatSeri');
   }
 
   const r = await panelCagir(
@@ -1295,7 +1295,7 @@ export async function kontrol(req: Request, url: URL, path: string, deps: Kontro
     if (yol === 'menu') return json({ ok: false, neden: 'Örnek görünüm: fiyat Asil yönetim paneline yazılmaz', kod: 'demo' } satisfies KontrolMenuYaniti);
     return json(yol === 'durum' ? demoPanel(now, await deps.demoSurum?.().catch(() => null) ?? null) : { uyeler: demoUyeler(now) });
   }
-  if (!(deps.secret.length >= 32)) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured');
+  if (!(deps.secret.length >= 32)) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
   const ben = await deps.oturum();
   if (!ben) {
     if (await deps.gorunum?.()) return fail(403, 'Uzaktan yönetim için üye girişi gerekir', 'remote_admin');

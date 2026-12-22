@@ -55,7 +55,9 @@ const UYELER = {
   uyeler: [
     { eposta: panel.ben.eposta ?? 'sahip@ornek.example', rol: 'sahip', durum: 'aktif', sabit: true, at: AN, davetBitis: null, ikiAdim: true, ikiAdimSifirlama: { at: AN, kim: 'ortam' } },
     { eposta: 'mudur@ornek.example', rol: 'yonetici', durum: 'aktif', sabit: false, at: AN, davetBitis: null, ikiAdim: true, ikiAdimSifirlama: null },
-    { eposta: 'izler@ornek.example', rol: 'izleyici', durum: 'davet', sabit: false, at: AN, davetBitis: AN + 86_400_000 },
+    { eposta: 'izler@ornek.example', rol: 'izleyici', durum: 'davet', sabit: false, at: AN, davetBitis: AN + 86_400_000, subeler: ['kasa-tuzla'] },
+    { eposta: 'bos@ornek.example', rol: 'izleyici', durum: 'aktif', sabit: false, at: AN, davetBitis: null, subeler: [] },
+    { eposta: 'ortak@ornek.example', rol: 'sahip', durum: 'aktif', sabit: true, at: AN, davetBitis: null, cikinca: { rol: 'yonetici', subeler: ['kasa-tuzla'] } },
   ],
 };
 const veri = JSON.stringify([panel.durum?.personel, panel.bekleyen, panel.gecmis, ornek.durum?.personel, ornek.bekleyen, ornek.gecmis, ozet.bootstrap.settings, 'Uzaktan']);
@@ -63,6 +65,7 @@ const veri = JSON.stringify([panel.durum?.personel, panel.bekleyen, panel.gecmis
 let KontrolPage: Bilesen;
 let RemoteLoginPage: Bilesen;
 let SurumBolumu: Bilesen;
+let SubeFormu: Bilesen;
 let y: typeof yardimci;
 let dilMod: typeof import('../src/lib/dil');
 let authMod: typeof import('../src/lib/auth');
@@ -98,6 +101,7 @@ beforeAll(async () => {
   ({ default: KontrolPage } = await yukle<{ default: Bilesen }>('../src/pages/kontrol/KontrolPage'));
   ({ RemoteLoginPage } = await yukle<{ RemoteLoginPage: Bilesen }>('../src/pages/RemoteLoginPage'));
   ({ SurumBolumu } = await yukle<{ SurumBolumu: Bilesen }>('../src/pages/kontrol/SurumBolumu'));
+  ({ SubeFormu } = await yukle<{ SubeFormu: Bilesen }>('../src/pages/kontrol/SubeSecimi'));
   y = await yukle('../src/pages/kontrol/yardimci');
 }, 120_000);
 afterAll(() => {
@@ -134,6 +138,18 @@ describe('hesabı İngilizce olan kişi', () => {
     expect(bos).toMatch(/aria-pressed="true"[^>]*>TR</);
     uye(null);
     expect(metinler(sayfa('hesap'))).not.toContain('Ekran dili');
+  });
+
+  it('göreceği şubeler: satır, davetteki soru ve pencere İngilizce; Türkçede bugünkü metin', () => {
+    oturum('en');
+    for (const s of ['All branches', 'Branches: ', 'No branches to see', 'After ownership: Admin · Branches: ']) expect(metinler(sayfa('erisim'))).toContain(s);
+    const pencere = (i: number) => ciz(istemci(), '/', SubeFormu, { uye: UYELER.uyeler[i], onClose: () => {}, onKayit: () => {} });
+    // Veri göndermeyen şube kimliğinin başıyla yazılır ("kasa-t")
+    for (const i of [1, 2, 4]) expect(turkce(pencere(i), 'kasa-t'), UYELER.uyeler[i]!.eposta).toEqual([]);
+    expect(metinler(pencere(4))).toMatch(/Admin[\s\S]*View only/);
+    oturum(undefined);
+    expect(metinler(sayfa('erisim'))).toContain('Sahiplikten çıkınca: Yönetici · Şubeler: ');
+    expect(metinler(pencere(4))).toMatch(/Yönetici[\s\S]*Yalnız görür/);
   });
 
   it('Sürüm bölümü İngilizce: nedenler, sabitleme, liste ve onayın kasası', () => {
@@ -238,7 +254,7 @@ describe('giriş sayfası', () => {
 
 describe('sözlük', () => {
   it('hesap ekranlarının İngilizcesi eksiksiz, Türkçe harfsiz ve Türkçe sözcüksüz', () => {
-    const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => /^(hesap|uzakGiris|ikiAdim|kontrol|uzaktan)\./.test(k));
+    const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => /^(hesap|erisim|uzakGiris|ikiAdim|kontrol|uzaktan)\./.test(k));
     expect(anahtarlar.length).toBeGreaterThan(500);
     for (const k of anahtarlar) {
       expect(en[k], k).toBeTruthy();

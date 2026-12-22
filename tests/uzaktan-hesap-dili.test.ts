@@ -75,8 +75,9 @@ describe('bulut: üyenin dili', () => {
     raw.length = 0;
     const r = await call('POST', 'uzaktan/dil', { token, body: { dil: 'en' } });
     expect(r).toEqual({ status: 200, body: { ...bos, dil: 'en' } });
-    // Yalnız varsa yazılır (XX): bu arada kaldırılan üye yeniden açılmaz
-    expect(raw.filter((c) => c[0] === 'SET')).toEqual([['SET', uyeKey(OWNER), JSON.stringify({ ...once, dil: 'en' }), 'XX']]);
+    // Yalnız okunduğu gibi duran kayda yazılır: bu arada değişen ya da kaldırılan üyenin eski hâli geri gelmez
+    expect(raw.filter((c) => c[0] === 'SET')).toEqual([]);
+    expect(raw.filter((c) => c[0] === 'EVAL').map((c) => c.slice(2))).toEqual([[1, uyeKey(OWNER), JSON.stringify(once), JSON.stringify({ ...once, dil: 'en' })]]);
     expect((await me()).dil).toBe('en');
     expect((await gir()).me.dil).toBe('en');
     // Önbellekteki eski kayıt başka örnekte olsa da auth/me kaydı yeniden okur
@@ -113,6 +114,12 @@ describe('bulut: üyenin dili', () => {
     const sinir = new ApiError(429, 'Çok fazla deneme; 15 dakika sonra yeniden deneyin', 'rate_limited', {});
     expect(uyeHatasi(sinir, 'tr')).toBe(sinir.message);
     expect(uyeHatasi(sinir, 'en')).toBe('Too many attempts; try again in 15 minutes');
+    // Kurulumda davet kodu yokken: ortamdaki sahip ve davetsiz kişi aynı yanıtı alır, ileti yine sayfanın dilinde
+    delete process.env.ASILPOS_UYE_DAVET;
+    const kurulmamis = await Promise.all([OWNER, 'yok@ornek.test'].map((eposta) => call('POST', 'uzaktan/uye', { body: { eposta, parola: PASSWORD, davet: 'AAAA-BBBB-CCCC' } })));
+    expect(kurulmamis[0]).toEqual(kurulmamis[1]);
+    expect(kurulmamis[0]).toMatchObject({ status: 503, body: { error: 'Üyelik davet kodu tanımlı değil (ASILPOS_UYE_DAVET)', code: 'not_configured' } });
+    expect(ileti(kurulmamis[0]!)).toBe('Membership invites aren’t set up yet (ASILPOS_UYE_DAVET); ask the panel owner');
     // Türkçe ekranda sunucunun kendi iletisi
     expect(hataCevirisi('not_allowed', 403, davet.body, 'tr')).toBeNull();
   });
@@ -123,7 +130,7 @@ describe('bulut: üyenin dili', () => {
 
   it('davette seçilen dil kişinin kaydına geçer; seçilmediyse davet ve kayıt bugünkü gibi', async () => {
     const davetli = async (eposta: string, ek: Record<string, unknown>) => {
-      const d = await call<{ kod: string }>('POST', 'kontrol/uye', { token, body: { eposta, rol: 'yonetici', ...ek } });
+      const d = await call<{ kod: string }>('POST', 'kontrol/uye', { token, body: { eposta, rol: 'yonetici', subeler: null, ...ek } });
       expect(d.status).toBe(200);
       const davet = JSON.parse(store.get(`${REDIS_ONEKI}uye-davet:${eposta}`)!) as Record<string, unknown>;
       const r = await call<{ token: string; me: Record<string, unknown> }>('POST', 'uzaktan/uye', { body: { eposta, parola: PASSWORD, davet: d.body.kod } });
@@ -144,7 +151,7 @@ describe('bulut: üyenin dili', () => {
     // İzleyici de kendi dilini seçer (yetki değil, kendi hesabı)
     expect((await call('POST', 'uzaktan/dil', { token: iki.token, body: { dil: 'tr' } })).status).toBe(200);
     expect(kayit('iki@ornek.test').dil).toBe('tr');
-    expect((await call('POST', 'kontrol/uye', { token, body: { eposta: 'uc@ornek.test', rol: 'yonetici', dil: 'de' } })).status).toBe(400);
+    expect((await call('POST', 'kontrol/uye', { token, body: { eposta: 'uc@ornek.test', rol: 'yonetici', subeler: null, dil: 'de' } })).status).toBe(400);
   });
 
   it('ortak parolalı oturumda hesap yok: yazılmaz (403); örnek görünümde yazmadan döner', async () => {
