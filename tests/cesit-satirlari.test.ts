@@ -220,4 +220,83 @@ describe('kasa sunucusu: çeşitler ayrı satır', () => {
     const b = await h.ok<IadeBelgesiDTO>('mudur', 'POST', '/iade', { orderId: fis.id, lines: [{ itemId: l.itemId, qty: 1, restock: true }], reason: 'vazgecti', payments: [{ methodId: nakitId, amount: l.net }] });
     expect(b.lines.map((x) => x.name)).toEqual(['Deneme Tabak · Turuncu · 28 cm']);
   });
+
+  /** Kalemin özeti satıştan sonra boşaltılır: güncellemeden önce satılmış gibi */
+  const eskiKalem = (o: OrderDTO) => mod.db.update(mod.schema.orderItems).set({ nitelikOzeti: null }).where(eq(mod.schema.orderItems.orderId, o.id)).run();
+  const satirlari = (gun: string) => govdesi(gunler[gun]!).lines.map((l) => [l.posName, l.qty, l.perakendeId]);
+
+  it('adı ve rengi aynı iki ürün: yalnız iptal ya da ikram edilen kendi koduyla görünür, satılan öbürününkiyle karışmaz', async () => {
+    await gunKapat('iade', '2026-08-03');
+    const s1 = await urun('Deneme Sepet', 30_000, 'r511', ['Krem'], 'DS-01');
+    const s2 = await urun('Deneme Sepet', 40_000, 'r512', ['Krem'], 'DS-02');
+    await gunAc('iptalli');
+    const o = await sat([s2, s1]);
+    await ode(await h.ok<OrderDTO>('mudur', 'POST', `/orders/${o.id}/items/${o.items[0]!.id}/void`, { qty: 1, reason: 'Yanlış okutuldu' }));
+    expect(satirlari('iptalli')).toEqual([['DENEME SEPET · Krem [DS-01]', 1, 511]]);
+    expect(govdesi(gunler.iptalli!).iptal.map((x) => x.posName)).toEqual(['DENEME SEPET · Krem [DS-02]']);
+    await gunKapat('iptalli', '2026-08-04');
+
+    await gunAc('ikramli');
+    const o2 = await sat([s2, s1]);
+    await ode(await h.ok<OrderDTO>('mudur', 'POST', `/orders/${o2.id}/items/${o2.items[0]!.id}/comp`, { qty: 1, reason: 'Deneme', kind: 'ikram' }));
+    expect(satirlari('ikramli')).toEqual([['DENEME SEPET · Krem [DS-01]', 1, 511]]);
+    expect(govdesi(gunler.ikramli!).ikram.map((x) => x.posName)).toEqual(['DENEME SEPET · Krem [DS-02]']);
+    await gunKapat('ikramli', '2026-08-05');
+  });
+
+  it('adı ve rengi aynı iki ürün ayrı günlerde satılsa da hep kendi adıyla: bir ad iki ürüne gitmez', async () => {
+    const urunler = mod.db.select().from(mod.schema.products).all();
+    const id = (extId: string) => urunler.find((p) => p.extId === extId)!.id;
+    const gunSat = async (ad: string, date: string, ids: string[]) => {
+      await gunAc(ad);
+      await ode(await sat(ids));
+      const l = satirlari(ad).sort((a, b) => Number(a[2]) - Number(b[2]));
+      await gunKapat(ad, date);
+      return l;
+    };
+    const birinci = ['DENEME SEPET · Krem [DS-01]', 1, 511];
+    const ikinci = ['DENEME SEPET · Krem [DS-02]', 1, 512];
+    expect(await gunSat('yalniz1', '2026-08-06', [id('r511')])).toEqual([birinci]);
+    expect(await gunSat('yalniz2', '2026-08-07', [id('r512')])).toEqual([ikinci]);
+    expect(await gunSat('ikisi', '2026-08-08', [id('r511'), id('r512')])).toEqual([birinci, ikinci]);
+    // Kasada açılmış adaş adını korur; panelin ürünü onun satılmadığı gün de koduyla
+    const panelin = await urun('Deneme Kutu', 10_000, 'r513', [], 'KT-01');
+    const yerel = await urun('Deneme Kutu', 10_000, null);
+    expect(await gunSat('yalnizPanel', '2026-08-09', [panelin])).toEqual([['DENEME KUTU [KT-01]', 1, 513]]);
+    expect(await gunSat('yalnizYerel', '2026-08-10', [yerel])).toEqual([['DENEME KUTU', 1, undefined]]);
+    // Gün içinde adı değişen ürün: kalemler satıştaki adıyla, aynı ada düşenler yine ayrılır
+    await gunAc('adDegisti');
+    const [f1, f2] = [await urun('Deneme Fincan', 10_000, 'r514', ['Gri'], 'DF-01'), await urun('Deneme Fincan', 10_000, 'r515', ['Gri'], 'DF-02')];
+    await ode(await sat([f1, f2]));
+    mod.db.update(mod.schema.products).set({ name: 'Deneme Fincan Yeni' }).where(eq(mod.schema.products.id, f1)).run();
+    expect(satirlari('adDegisti').map((l) => l[0]).sort()).toEqual(['DENEME FINCAN · Gri [DF-01]', 'DENEME FINCAN · Gri [DF-02]']);
+    await gunKapat('adDegisti', '2026-08-11');
+  });
+
+  it('gün ortasında güncellenen kasa: niteliksiz ürünün eski ve yeni kalemleri tek satır, gereksiz kod ya da "(yerel)" yok', async () => {
+    const mum = await urun('Deneme Mum', 10_000, 'r600', [], 'DM-01');
+    const poset = await urun('Deneme Poset', 10_000, null);
+    const urunler = mod.db.select().from(mod.schema.products).all();
+    const [bardak1, bardak2] = ['r505', 'r506'].map((x) => urunler.find((p) => p.extId === x)!.id) as [string, string];
+    await gunAc('karisik');
+    const eski = await sat([mum, poset]);
+    eskiKalem(eski);
+    await ode(eski);
+    // Yeni kalemi yalnız iptal: satılan eski satırın adıyla
+    const iptalli = await sat([poset, mum]);
+    await ode(await h.ok<OrderDTO>('mudur', 'POST', `/orders/${iptalli.id}/items/${iptalli.items[1]!.id}/void`, { qty: 1, reason: 'Deneme' }));
+    expect(satirlari('karisik').sort()).toEqual([['DENEME MUM', 1, 600], ['DENEME POSET', 2, undefined]]);
+    expect(govdesi(gunler.karisik!).iptal.map((x) => x.posName)).toEqual(['DENEME MUM']);
+    await ode(await sat([mum]));
+    expect(satirlari('karisik').sort()).toEqual([['DENEME MUM', 2, 600], ['DENEME POSET', 2, undefined]]);
+    // Günleri birleştiren elle liste de aynı kuralla
+    expect(mod.lm.salesLines([gunler.karisik!]).map((l) => [l.posName, l.qty]).sort()).toEqual([['DENEME MUM', 2], ['DENEME POSET', 2]]);
+
+    // Adaşı olan ürünün eski kalemi de yeni satırına katılır; yalnız eski kalemi olan adaş eski adıyla kalır
+    const eskiAdas = await sat([bardak1, bardak2]);
+    eskiKalem(eskiAdas);
+    await ode(eskiAdas);
+    await ode(await sat([bardak1]));
+    expect(satirlari('karisik').filter((l) => String(l[0]).includes('BARDAK'))).toEqual([['DENEME BARDAK [r505]', 2, 505], ['DENEME BARDAK', 1, 506]]);
+  });
 });

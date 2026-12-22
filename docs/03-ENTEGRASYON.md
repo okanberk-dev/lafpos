@@ -1111,9 +1111,13 @@ kalemlerden yeniden hesaplanır; gövde yine geçerlidir. Tutarlar TL, iki ondal
   server/lib/profil-kapisi.ts) ürünün nitelik değerleri satışta kaleme dondurulur (`order_items.nitelik_ozeti`) ve satırın
   adına yazılır: `ad · değer · değer` (`DENEME TABAK · Mavi · 28 cm`; değerler paneldeki yazımıyla, çevrilmez). Bu kalemlerde
   `perakendeId` satır anahtarına girer: iki renk iki satır, her biri kendi kimliğiyle. Adı ve nitelikleri aynı iki ürün
-  stok koduyla ayrılır (`… [DK-01]`; kodu yoksa `[r503]`). Ad en çok 160 karakter (panelin sınırı; uzun adın sonundan
-  kısalır, çeşit ve kod kalır) ve günde tekildir. `ikram[]`, `iptal[]` ve `discountLines[]` aynı adı, `iadeler.docs[].lines[]`
-  de çeşidi taşır. Kafede, Türkçe mağazada ve bu sürümden önce satılmış kalemde sütun `null`'dur: ad, anahtar ve gövde bayt
+  stok koduyla ayrılır (`… [DK-01]`; kodu yoksa `[r503]`). Karar günün satışına değil kataloğa bakar: adaşı olan ürün,
+  adaşı o gün satılmasa ya da yalnız iptal veya ikram edilse de koduyla yazılır, bir ad günden güne iki ürünü göstermez
+  (satıştan kalkmış ve kasada açılmış adaş da sayılır; kasada açılmış ürün adını korur). Kod, `perakendeId` gibi paketin
+  kurulduğu anki katalogdan gelir: adaşı sonradan eklenen ürünün eski günü yeniden gönderilirse adı kodlanır, kimliği
+  aynı kalır. Niteliksiz ürünün eski (`null`) ve yeni kalemleri aynı günde tek satırdır. Ad en çok 160 karakter (panelin
+  sınırı; uzun adın sonundan kısalır, çeşit ve kod kalır) ve günde tekildir. `ikram[]`, `iptal[]` ve `discountLines[]`
+  aynı adı, `iadeler.docs[].lines[]` de çeşidi taşır. Kafede, Türkçe mağazada ve bu sürümden önce satılmış kalemde sütun `null`'dur: ad, anahtar ve gövde bayt
   bayt eskisi gibi, kapanmış gün yeniden gönderilse de adları değişmez (tests/cesit-satirlari.test.ts).
 - `ikram[].kind`: `"ikram" | "odenmez" | "zayi"` (eski kayıtta tür boşsa ikram); `reason`'ın ön eki ("Ödenmez: ",
   "Zayi: ") eski lafmaliyet için kalır. `ikram[].personKind`: yalnız ödenmezde, `"personel" | "musteri" | "patron"`
