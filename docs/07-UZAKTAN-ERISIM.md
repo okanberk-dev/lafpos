@@ -662,7 +662,8 @@ yalnız kendi şubesine bağlı dükkânı açar; bağsız dükkânı (eski bilg
    yayımlayın).
 
 **Her şubeyi kendi anahtarına geçirmek, ardından ortak anahtarı değiştirmek.** Her şube kendi anahtarını kullanır, ortak
-anahtar geçiş bitince değişir. Sıra önemli; hiçbir adımda kasa buluttan kopmaz, yedek durmaz:
+anahtar geçiş bitince değişir. Sıra önemli; hiçbir adımda satış durmaz, yedek kaybolmaz. 3. ve 4. adımı **bütün kafeler
+kapalıyken** (gün kapandıktan sonra) yapın:
 
 1. **Sürüm:** bütün kasalar 0.88.0 ya da yenisinde (Merkez'de görünür). Uzaktan (Vercel) aynı sürümle kendiliğinden
    yayımlanır. Panel de mağaza ve yurt dışı şubesine şube anahtarını dağıtan sürümde olmalı.
@@ -671,8 +672,9 @@ anahtar geçiş bitince değişir. Sıra önemli; hiçbir adımda kasa buluttan 
    kasanızda saklayın: Vercel'den geri okunamaz, bilgisayar değişince yeni kasaya da yazılır (yoksa eski yedekler açılmaz).
 3. **Önce kasalar:** her kasada kendi anahtarını Yönetim › Bağlantı bilgileri › AsilPOS Uzaktan › Şube anahtarı'na
    yazıp Kaydet (sunucu birkaç saniye yeniden başlar: gün kapalıyken yapın).
-4. **Sonra Vercel (`lafpos` projesi), önce kafeler:** kafelerin satırları (`ASILPOS_CLOUD_SECRET_<ŞUBE>`), Redeploy. En geç
-   10 dakika sonra AsilPOS Uzaktan › Merkez'de her kafenin satırında "Uzaktan bağı" kendi şubesi olmalı; yoksa ya da
+4. **Sonra Vercel (`lafpos` projesi), önce kafeler:** kafelerin satırları (`ASILPOS_CLOUD_SECRET_<ŞUBE>`), Redeploy. Kasa yeni
+   anahtara en geç 10 dakikada geçer; bu arada paket platformlarının siparişi kasaya düşmeyebilir, bu yüzden kafe açıkken
+   yapılmaz (beklememek için kasada AsilPOS'u yeniden başlatın). En geç 10 dakika sonra AsilPOS Uzaktan › Merkez'de her kafenin satırında "Uzaktan bağı" kendi şubesi olmalı; yoksa ya da
    kasada "şubenize bağlanamadı" yazıyorsa Merkez'de kasayı açıp Uzaktan bağı'ndan şubesini seçin. **Kafeler bağlandıktan
    sonra** mağaza ve yurt dışı şubesinin satırını girip yeniden yayımlayın (aynı ad ve değer panelin, lafmaliyet, projesine
    de).
@@ -813,6 +815,9 @@ değer aynı adın sonuna `_ONCEKI` eklenmiş adla (ayrıntı laffogato deposund
    **Telefondan girilen paket servis anahtarları** (Uzaktan › Kasa) yeni değere kendiliğinden geçer: kasa açıkken 10 dakikada
    bir sorarken yeniden şifrelenir (Uzaktan 0.88.0 ve sonrası). O günlerde kasası hiç açılmamış şube varsa silmeden önce o
    şubede "Paket servis anahtarları" kartını bir kez açın; geçmeden silinirse o platform kasada kapanır.
+
+**Değişimden vazgeçmek:** eski değeri geri yazarken yeni değeri silmeyin, `_ONCEKI`'ye yazın: telefondan girilen paket servis
+anahtarları değişimden sonra yeni değerle saklanır, o değer tanımlı değilse kasaya gitmezler.
 
 **Şube anahtarını değiştirmek, kafe:** Vercel'de `ASILPOS_CLOUD_SECRET_<ŞUBE>_ONCEKI` = eski değer,
 `ASILPOS_CLOUD_SECRET_<ŞUBE>` = yeni değer, Redeploy; sonra o şubenin kasasında Yönetim › Bağlantı bilgileri › AsilPOS
