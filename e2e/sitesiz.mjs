@@ -13,8 +13,12 @@
  *    sitesizKimligi, server/app.ts): L'Af yolu yok, manifest'te işletme adı yok, kimlik dosyaları kasa derlemesinin
  *    dist/web/asilpos-kimligi/ klasöründekiler. Siteye bağlı kasada sayfa ve kimlik dosyaları dist/web'inkiler, bayt bayt.
  *
- * 4. Kasanın kendi ekranlarında da (giriş, ray, telefonun üst şeridi, yönetim, Yardım) ve müşteri ekranında L'Af logosu yok
- *    (M-K3); siteye bağlı kasada hepsinde bugünkü gibi.
+ * 4. Kasanın kendi ekranlarında da (giriş, ray, telefonun üst şeridi, yönetim, Yardım), Araçlar çekmecesinde, çağrı ekranında
+ *    ve müşteri ekranında L'Af logosu yok (M-K3); siteye bağlı kasada hepsinde bugünkü gibi. Asil Pos'un köşe imzası müşteri
+ *    ekranında iki kasada da, girişte yalnız sitesiz kasada.
+ *
+ * 5. Kenya mağaza profiliyle aynı kurulum (0.97.0, K1 ve K4): panel işletme adı vermez, kasada ad yazılmaz; ad her ekranda
+ *    şubenin adıdır. Kafenin adı, sloganı ve eski fiş üstü hiçbir ekranda, sekme başlığında, form alanında ve ipucunda yok.
  *
  * Görüntüler e2e/out/sitesiz-*.png.
  */
@@ -97,6 +101,66 @@ async function sitesizKimlik(browser, base, token) {
   return [...bulunan, ...hatalar];
 }
 
+/** Araçlar çekmecesini açar (cihazın dilinde: Türkçe ya da İngilizce) */
+async function araclariAc(page) {
+  await page.getByRole('button', { name: /Araçlar|Tools/ }).filter({ visible: true }).first().click();
+  return page.getByRole('dialog', { name: /^(Araçlar|Tools)$/ });
+}
+
+/** Kenya mağazasının profili (e2e/perakende.mjs PROFIL ile aynı) */
+const KE_MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'] };
+/** Kafenin adı, sloganı ve fiş üstü: kendi adı olmayan mağazada hiçbir yerde görünmez (K4) */
+const KAFE_IZI = /l['’]?affogato|eat the cup|since 1897/i;
+
+/**
+ * Ad taraması (0.97.0, K1 ve K4): sayfanın metninde, sekme başlığında, form alanlarında, ipuçlarında ve öğe adlarında kafenin
+ * izi aranır; `adli` ekranlarda işletmenin adı (şubeninki) okunur
+ */
+async function adTaramasi(browser, base, token, isletme) {
+  const bulunan = [];
+  for (const [ad, viewport, jeton, yol, adli, hazir] of [
+    ['giriş', 'bilgisayar', null, '/', true],
+    ['satış', 'bilgisayar', token, '/', true],
+    ['araçlar', 'bilgisayar', token, '/', true, araclariAc],
+    ['telefon', 'telefon', token, '/siparisler', false],
+    ['siparişler', 'bilgisayar', token, '/siparisler', false],
+    ['kasa', 'bilgisayar', token, '/kasa', false],
+    ['yardım', 'bilgisayar', token, '/yardim', false],
+    ['raporlar', 'bilgisayar', token, '/raporlar', false],
+    ['yönetim', 'telefon', token, '/yonetim', false],
+    ['genel bakış', 'bilgisayar', token, '/yonetim/genel', false],
+    ['ürünler', 'bilgisayar', token, '/yonetim/menu', false],
+    ['ayarlar', 'bilgisayar', token, '/yonetim/ayarlar', true],
+    ['müşteri ekranı ayarı', 'bilgisayar', token, '/yonetim/musteri-ekrani', true],
+    ['çağrı ekranı', 'bilgisayar', null, '/cagri', false],
+    ['müşteri ekranı', 'bilgisayar', null, '/musteri-ekrani?ekran=ad', true],
+    ['müşteri ekranı telefonda', 'telefon', null, '/musteri-ekrani?ekran=ad', true],
+  ]) {
+    const { context, page, problems } = await openContext(browser, viewport, jeton);
+    try {
+      await page.goto(base + yol, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      if (hazir) await (await hazir(page)).waitFor({ timeout: 8000 });
+      const parcalar = await page.evaluate(() => [
+        document.title,
+        ...document.body.innerText.split('\n'),
+        ...[...document.querySelectorAll('input, textarea')].flatMap((e) => [e.value, e.placeholder]),
+        ...[...document.querySelectorAll('[aria-label], [title], [alt]')].flatMap((e) => ['aria-label', 'title', 'alt'].map((k) => e.getAttribute(k) ?? '')),
+      ]);
+      for (const x of new Set(parcalar)) if (KAFE_IZI.test(x)) bulunan.push(`${ad}: "${x.trim().slice(0, 80)}"`);
+      if (adli && !parcalar.some((x) => x.includes(isletme))) bulunan.push(`${ad}: "${isletme}" yok`);
+      if (await page.locator('svg[viewBox="0 0 1035.2 846"]').filter({ visible: true }).count()) bulunan.push(`${ad}: L'Af logosu`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/magaza-ad-${ad.replace(/[^\p{L}]+/gu, '-')}.png`) });
+      bulunan.push(...problems.filter((p) => p.startsWith('sayfa hatası')).map((p) => `${ad}: ${p}`));
+    } catch (e) {
+      bulunan.push(`${ad}: ${String(e?.message ?? e).split('\n')[0]}`);
+    } finally {
+      await context.close();
+    }
+  }
+  return bulunan;
+}
+
 /**
  * Marka taraması (M-K3): her ekranda görünen L'Af logosu (LafMark'ın çizim kutusu) sayılır. Siteye bağlı kasada her birinde
  * vardır, sitesiz kasada hiçbirinde yoktur: yerinde AsilPOS karosu, müşteri ekranında işletmenin adı
@@ -110,16 +174,21 @@ async function markaTaramasi(browser, base, token, siteli) {
     ['telefon şeridi', 'telefon', token, '/masalar', (p) => p.locator('main').first()],
     ['yönetim', 'telefon', token, '/yonetim', (p) => p.locator('main').first()],
     ['yardım', 'bilgisayar', token, '/yardim', (p) => p.locator('main').first()],
+    ['araçlar', 'bilgisayar', token, '/masalar', araclariAc],
+    ['çağrı ekranı', 'bilgisayar', null, '/cagri', (p) => p.locator('h1').first()],
     ['müşteri ekranı', 'tablet', null, '/musteri-ekrani?ekran=marka', (p) => p.locator('h1').first()],
   ]) {
     const { context, page, problems } = await openContext(browser, viewport, jeton);
     try {
       await page.goto(base + yol, { waitUntil: 'domcontentloaded' });
-      await hazir(page).waitFor({ timeout: 8000 });
       await settle(page);
+      await (await hazir(page)).waitFor({ timeout: 8000 });
       const n = await page.locator(LAF).filter({ visible: true }).count();
       if (siteli && !n) bulunan.push(`${ad}: L'Af logosu yok`);
       if (!siteli && n) bulunan.push(`${ad}: ${n} L'Af logosu`);
+      const imza = await page.locator('[data-asilpos-imza]').filter({ visible: true }).count();
+      const beklenen = ad === 'müşteri ekranı' || (ad === 'giriş' && !siteli) ? 1 : 0;
+      if (imza !== beklenen) bulunan.push(`${ad}: köşe imzası ${imza} kez`);
       const isim = await page.locator('[data-isletme-adi]').count();
       if (ad === 'müşteri ekranı' && isim !== (siteli ? 0 : 1)) bulunan.push(`${ad}: işletme adı ${isim} kez`);
       await page.screenshot({ path: join(ROOT, `e2e/out/${siteli ? 'siteli' : 'sitesiz'}-marka-${ad.replace(/\W+/g, '-')}.png`) });
@@ -132,7 +201,7 @@ async function markaTaramasi(browser, base, token, siteli) {
 }
 
 /** Sahte panel: kurulum kodunu sitesiz şube yanıtıyla karşılar; başka her uca 404 (kasa o uçlara bugünkü gibi davranır) */
-function fakePanel(port) {
+function fakePanel(port, yanit = { sube: { id: 'kadikoy', ad: 'Kadıköy' } }) {
   const seen = [];
   const server = createServer((req, res) => {
     let raw = '';
@@ -143,7 +212,7 @@ function fakePanel(port) {
       const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       if (req.method === 'POST' && url.pathname === '/api/asilpos/kurulum') {
         // Panel DS-1: üst düzeyde `site` ve `kip` (yalnız ekleme); bağlantılar ayarlar dosyasına yazılmasın diye boş
-        return send(200, { ok: true, sube: { id: 'kadikoy', ad: 'Kadıköy' }, baglanti: {}, site: false, kip: 'panel' });
+        return send(200, { ok: true, baglanti: {}, site: false, kip: 'panel', ...yanit });
       }
       return send(404, { ok: false, error: 'not_found' });
     });
@@ -267,12 +336,40 @@ export async function runSitesiz(browser) {
       const bulunan = await sitesizKimlik(browser, server.base, api.tokens.patron);
       if (bulunan.length) throw new Error(bulunan.join(' | '));
     });
-    await step("giriş, ray, telefon şeridi, yönetim, Yardım ve müşteri ekranı AsilPOS karosuyla ya da işletme adıyla; L'Af logosu yok (M-K3)", async () => {
+    await step("giriş, ray, telefon şeridi, yönetim, Yardım, Araçlar, çağrı ekranı ve müşteri ekranı AsilPOS karosuyla ya da işletme adıyla; L'Af logosu yok (M-K3); köşe imzası girişte ve müşteri ekranında", async () => {
       const bulunan = await markaTaramasi(browser, server.base, api.tokens.patron, false);
       if (bulunan.length) throw new Error(bulunan.join(' | '));
     });
   } finally {
     await server.stop();
+  }
+
+  // Aynı kurulum Kenya mağaza profiliyle: panel işletme adı vermez, ad şubeninkidir (0.97.0)
+  const magazaPort = await freePort();
+  const magazaPanel = fakePanel(magazaPort, { sube: { id: 'ornek', ad: 'Ornek Magaza' }, profil: KE_MAGAZA });
+  let magaza = null;
+  try {
+    await magazaPanel.listen();
+    const magazaAdres = `http://127.0.0.1:${magazaPort}`;
+    magaza = await startServer({
+      jobs: true,
+      env: { LAFMALIYET_URL: magazaAdres, LAFMALIYET_SYNC_SECRET: 'p'.repeat(40) },
+      prepare: (dataDir) => writeFileSync(join(dataDir, 'kurulum-kodu.json'), JSON.stringify({ adres: magazaAdres, kod: 'Magaza_kurulumu-'.repeat(2) })),
+    });
+    await step('Kenya mağazası: ad şubeden gelir; giriş, satış, Araçlar, yönetim, çağrı ve müşteri ekranında kafenin adı, sloganı ve logosu yok (K1, K4)', async () => {
+      const api = apiClient(magaza.base);
+      await api.loginAll();
+      await until(async () => (await api.call('patron', 'GET', '/bootstrap')).profil?.isTuru === 'perakende', 20_000, 'mağaza profili uygulanmadı');
+      const ayar = await api.call('patron', 'GET', '/admin/settings');
+      if (ayar.businessName !== 'Ornek Magaza' || !ayar.turetilen?.includes('businessName')) throw new Error(`işletme adı: ${ayar.businessName}`);
+      const bulunan = await adTaramasi(browser, magaza.base, api.tokens.patron, 'Ornek Magaza');
+      if (bulunan.length) throw new Error([...new Set(bulunan)].join(' | '));
+    });
+  } catch (e) {
+    results.push({ name: 'Kenya mağazası açılmadı', ok: false, error: String(e?.message ?? e).split('\n')[0] });
+  } finally {
+    await magaza?.stop();
+    await magazaPanel.close();
   }
 
   // Karşılaştırma: siteye bağlı kasa (LAFFOGATO_URL; Tuzla ve Marina böyle) bugünkü gibi çizilir. Site adresi sahte
@@ -288,7 +385,7 @@ export async function runSitesiz(browser) {
       for (const f of KIMLIK) if (!(await bayt(`${siteli.base}/${f}`)).equals(readFileSync(join(ROOT, 'dist/web', f)))) bulunan.push(`/${f} kasanın dosyası değil`);
       if (bulunan.length) throw new Error(bulunan.join(' | '));
     });
-    await step("siteli kasa: giriş, ray, telefon şeridi, yönetim, Yardım ve müşteri ekranında L'Af logosu bugünkü gibi (M-K3)", async () => {
+    await step("siteli kasa: giriş, ray, telefon şeridi, yönetim, Yardım, Araçlar, çağrı ekranı ve müşteri ekranında L'Af logosu bugünkü gibi (M-K3); köşe imzası yalnız müşteri ekranında", async () => {
       const api = apiClient(siteli.base);
       await api.loginAll();
       const bulunan = await markaTaramasi(browser, siteli.base, api.tokens.patron, true);

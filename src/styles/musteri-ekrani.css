@@ -93,6 +93,10 @@
 /* Siteye bağlı kafenin karşılamasında duyuru ve karekod satırı: karekod kartı imzanın üstünde biter; yalnız duyuru varken satır
    yerinde kalır, uzun duyuru imzanın solunda kırılır. Dikeyde satır bütünüyle imzanın üstünde */
 .d-dibi[data-kart] {
+  /* Kartın yumuşak gölgesi imzanın sekmesinde kesilmez */
+  position: relative;
+  z-index: 6;
+  flex-wrap: nowrap;
   padding-bottom: calc(var(--d-serit) + 6px);
 }
 .d-dibi:not([data-kart]) > p {
@@ -416,11 +420,14 @@
   .d-karsilama[data-kart] {
     --d-adim: 6px;
   }
+  .d-karsilama[data-kart] .d-sahne {
+    padding-top: 0;
+  }
   .d-karsilama[data-kart] .d-selam {
     font-size: max(24px, min(4.3cqi, 5.8cqh, calc(150cqi / var(--n))));
   }
   .d-karsilama[data-kart] .d-ad {
-    font-size: max(26px, min(7.7cqi, 10cqh, calc(150cqi / var(--w)), max(var(--tek), min(6.1cqi, calc(300cqi / (var(--n) + 5))))));
+    font-size: max(26px, min(7.7cqi, 9cqh, calc(150cqi / var(--w)), max(var(--tek), min(6.1cqi, calc(300cqi / (var(--n) + 5))))));
   }
   .d-karsilama[data-kart] .d-alt {
     margin-top: 0.6em;
@@ -491,7 +498,7 @@
     font-size: max(28px, min(5.8cqi, calc(290cqi / var(--n))));
   }
   .d-ad {
-    font-size: max(28px, min(12.4cqi, calc(150cqi / var(--w)), calc(400cqi / (var(--n) + 6))));
+    font-size: max(28px, min(12.4cqi, calc(150cqi / var(--w)), calc(290cqi / (var(--n) + 5))));
   }
   .d-resim + .d-ad {
     margin-top: 0;

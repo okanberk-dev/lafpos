@@ -38,35 +38,48 @@ export const ISIK_GECIS_MS = 2_500;
 
 /**
  * Tek hareket: 30 saniyede bir, ışının içinden kısa bir ışık iner (yalnız dönüşüm ve opaklık, tek ince öğe). Sayfa
- * günlerce açık kalır: sürekli animasyon yok. Sayfa gizliyken ve hareket azaltmada zamanlayıcı hiç kurulmaz
+ * günlerce açık kalır: sürekli animasyon yok. Sayfa gizliyken ve hareket azaltmada zamanlayıcı hiç kurulmaz; ikisi değişince
+ * yeniden bakılır. Döndürdüğü işlev hepsini kaldırır
  */
+export function isikZamanlayicisi(gecis: () => void, azalt: Pick<MediaQueryList, 'matches' | 'addEventListener' | 'removeEventListener'>, belge: Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>): () => void {
+  let zaman: ReturnType<typeof setInterval> | null = null;
+  const kaldir = () => {
+    if (zaman) clearInterval(zaman);
+    zaman = null;
+  };
+  const kur = () => {
+    kaldir();
+    if (!azalt.matches && !belge.hidden) zaman = setInterval(gecis, ISIK_ARASI_MS);
+  };
+  kur();
+  belge.addEventListener('visibilitychange', kur);
+  azalt.addEventListener('change', kur);
+  return () => {
+    kaldir();
+    belge.removeEventListener('visibilitychange', kur);
+    azalt.removeEventListener('change', kur);
+  };
+}
+
 function useIsikGecisi(ref: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const azalt = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let zaman: ReturnType<typeof setInterval> | null = null;
-    const gecis = () =>
-      ref.current?.animate(
-        [
-          { transform: 'translateY(-290%)', opacity: 0 },
-          { opacity: 1, offset: 0.18 },
-          { transform: 'none', opacity: 1, offset: 0.72 },
-          { transform: 'none', opacity: 0 },
-        ],
-        { duration: ISIK_GECIS_MS, easing: 'cubic-bezier(0.45, 0, 0.3, 1)' },
-      );
-    const kur = () => {
-      if (zaman) clearInterval(zaman);
-      zaman = azalt.matches || document.hidden ? null : setInterval(gecis, ISIK_ARASI_MS);
-    };
-    kur();
-    document.addEventListener('visibilitychange', kur);
-    azalt.addEventListener('change', kur);
-    return () => {
-      if (zaman) clearInterval(zaman);
-      document.removeEventListener('visibilitychange', kur);
-      azalt.removeEventListener('change', kur);
-    };
-  }, [ref]);
+  useEffect(
+    () =>
+      isikZamanlayicisi(
+        () =>
+          ref.current?.animate(
+            [
+              { transform: 'translateY(-290%)', opacity: 0 },
+              { opacity: 1, offset: 0.18 },
+              { transform: 'none', opacity: 1, offset: 0.72 },
+              { transform: 'none', opacity: 0 },
+            ],
+            { duration: ISIK_GECIS_MS, easing: 'cubic-bezier(0.45, 0, 0.3, 1)' },
+          ),
+        window.matchMedia('(prefers-reduced-motion: reduce)'),
+        document,
+      ),
+    [ref],
+  );
 }
 
 export function AsilPosKarsilama({

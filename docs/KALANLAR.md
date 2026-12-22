@@ -491,14 +491,18 @@ PAVO_SERIAL=<cihazın seri numarası>
   denetlenir; "Panele geçişi dene" PIN istemez). Panele geçiş gerçek kasa yedeğinin kopyasında denenmedi.
 - **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026): Yönetim › Müşteri ekranı'nda logo yükleme; müşteri ekranı,
   çağrı ekranı ve kasa bilgisayarının duvar kâğıdının ortasında. L'Affogato'nun iki şubesi orijinal yeşil-beyaz L'Af
-  logosu; logosuz işletmeye işletme adıyla sade bir varsayılan. Karşılama başlığı, alt satır ve karekod yazısı yine
+  logosu; logosuz işletmenin varsayılanı yapıldı (0.97.0; sahip, 22 Aralık 2026): müşteri ekranında işletmenin adıyla
+  AsilPOS karşılaması ve her durumda kalıcı köşe imzası, çağrı ekranında AsilPOS karosu (DESIGN.md "Müşteriye dönük
+  ekranlar"). Logo yükleme gelince mağazanın logosu karşılamada ortadaki noktalı A'nın yerine geçer, köşe imzası kalır.
+  Karşılama başlığı, alt satır ve karekod yazısı yine
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
   gösterildi, onayı alınmadı; o güne dek duvar kâğıdının ortasındaki karo Asil Pos işaretidir (DK2, #410). Ürün
   kartının fotoğrafsız yer tutucusu için bağlanma noktası hazır: `IsletmeLogosu` (`src/components/IsletmeLogosu.tsx`;
   bugün site bağlıyken L'Af, işletmenin yüklediği logo gelince buraya bağlanır, çağıranlar değişmez).
 - **Sitesiz kurulumun kalanları (DS-2):** kasanın marka işareti (K-6, DS-8) 0.88.0'da AsilPOS karosu, müşteri ekranında
-  işletmenin adı oldu (M-K3; işletmenin yüklediği logo yukarıdaki madde); satış yapmış sitesiz kasanın site
+  işletmenin adı oldu (M-K3; işletmenin yüklediği logo yukarıdaki madde); 0.97.0'da kendi adı olmayan mağaza adını şubenin
+  adından alır, kafenin adı ve sloganı hiçbir ekranında kalmaz (profili varsayılan franchise kafe adını korur); satış yapmış sitesiz kasanın site
   ürünleri (DS-3; veri siler, sahibe sorulur).
 - **Siteye bağlı kasanın (Tuzla, Marina) açılış ekranı ve uygulama simgesi** hâlâ L'Af (Uzaktan'ınki 30 Kasım'dan,
   sitesiz kasanınki 0.76.1'den beri AsilPOS, KS32; kasa ile Uzaktan aynı `index.html`'i paylaşır, Uzaktan derleme

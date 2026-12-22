@@ -1984,8 +1984,16 @@ göndermez, eski kasa yok sayar):
 ```
 200 { "ok": true, "sube": {…}, "baglanti": {…}, "site": false, "kip": "panel" }
       site: şube siteye bağlı mı (panel siteBagli); kip: şubenin menü kaynağı (site | karma | panel; okunamazsa yok)
-      isletme?: işletmenin adı (bugün gönderilmez; gelirse işletme adı ve fiş başlığı onu yazar, gelmezse marka kalır)
+      isletme?: işletmenin adı (bugün gönderilmez; gelirse işletme adı ve fiş başlığı onu yazar, gelmezse aşağıdaki sıra)
 ```
+
+**Kendi adı olmayan mağaza (0.97.0).** Siteye bağlı olmayan ve profili varsayılandan farklı kasada işletme adı sırasıyla
+panelin kimliğinden (`kimlik.isletme`), kasada yazılandan, panelin verdiği şube adından gelir; hiçbiri yoksa boştur. "Yazılmamış"
+demek ayar satırının olmaması ya da eski varsayılanın kendisidir (0.96.0 ve öncesinin kurulumu). Fiş üstü, fiş altı ve müşteri
+ekranının metinleri aynı kuralla okunur. Değer okunurken hesaplanır, kayda yazılmaz: şubenin adı değişince kendiliğinden izler;
+`GET /api/admin/settings` böyle alanları `turetilen` listesinde söyler, değiştirilmeden geri gönderilen değer kaydedilmez
+(`server/lib/settings.ts` `adsizMagazaAyarlari`). Profili varsayılan kasada (Tuzla, Marina ve siteye bağlı olmayan franchise kafe) hiçbir
+değer ve yanıt değişmez.
 
 - Tohum ilk açılışta, kod panele verilmeden ÖNCE koşar (`server/index.ts` `seedIfEmpty`) ve her yeni kasaya
   L'Affogato'nun menüsünü, köşkün masa planını ve karaokeyi yazar; yazdığı satırların kimlikleri `sync_state`
