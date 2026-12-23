@@ -10,6 +10,7 @@
  * Para birimi (KP-11): toplam ve toplamın günü yalnız ana para birimindeki (Türk lirası) şubelerden. Başka para birimiyle
  * çalışan şube (`para`) kendi satırında kendi simgesiyle durur, toplama girmez; kur çevirisi yok
  */
+import { cevir, type Degerler, type Dil, type DilAnahtari } from './dil/index.js';
 import type { SubeGunu } from './gun-durumu.js';
 import { paraBicimi, type ParaProfili, VARSAYILAN_PARA } from './money.js';
 
@@ -140,13 +141,6 @@ export interface TumuYaniti {
   subeler: (TumuSube & { dahil: TumuDahil })[];
 }
 
-/** Toplamın dışında kalan şubenin nedeni (Tümü panelinin satırı ve özeti); `baska-para`nınki sözlükte (`tumu.baskaPara`) */
-export const DISINDA_NEDENI: Record<Exclude<TumuDahil, 'dahil' | 'baska-para'>, string> = {
-  'baska-gun': 'bugünün verisi yok',
-  'veri-yok': 'rakam gelmedi',
-  'eski-kurulum': 'eski kurulum, kasa yeniden kuruldu',
-};
-
 /**
  * Şubelerin toplamı. Yalnız ana para birimindeki (Türk lirası) şubelerin aynı iş gününün rakamları toplanır: en yeni gün
  * toplamın günüdür, başka günde kalan şube (gece kapanmış ve bugün açılmamış, ya da günlerdir çevrimdışı kasa) toplama
@@ -179,5 +173,8 @@ export function subeDurumu(s: Pick<TumuSube, 'at' | 'gunAcik'>, now: number): Su
   return s.gunAcik && age > SUBE_ESKI_MS ? 'eski' : 'canli';
 }
 
-/** Seçicide ve başlıkta şubenin adı: ad yoksa kimliğin başı ("Şube 3f2a") */
-export const subeEtiketiOf = (s: { id: string; ad: string | null }) => s.ad?.trim() || `Şube ${s.id.slice(0, 4)}`;
+/** Seçicide ve başlıkta şubenin adı: ad yoksa kimliğin başı ("Şube 3f2a"; İngilizcede "Branch 3f2a"). Dil ya da ekranın çevirisi hep verilir */
+export const subeEtiketiOf = (s: { id: string; ad: string | null }, dil: Dil | ((anahtar: DilAnahtari, degerler?: Degerler) => string)) => {
+  const kimlik = { kimlik: s.id.slice(0, 4) };
+  return s.ad?.trim() || (typeof dil === 'function' ? dil('tumu.subeAdsiz', kimlik) : cevir(dil, 'tumu.subeAdsiz', kimlik));
+};

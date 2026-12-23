@@ -18,7 +18,7 @@ type Ceviri = ReturnType<typeof useT>;
 /** Şubenin adı; veri göndermeyen (listede olmayan) şube kimliğinin başıyla */
 export const subeAdi = (id: string, dukkanlar: RemoteShop[], t: Ceviri): string => {
   const d = dukkanlar.find((s) => s.id === id);
-  return d ? subeEtiketiOf(d) : t('erisim.sube.bilinmeyen', { kod: id.slice(0, 6) });
+  return d ? subeEtiketiOf(d, t) : t('erisim.sube.bilinmeyen', { kod: id.slice(0, 6) });
 };
 /** Satırda kapsam: "Bütün şubeler", "Şubeler: Bahçe, İskele" ya da "Göreceği şube yok" */
 export function kapsamMetni(subeler: string[] | undefined, dukkanlar: RemoteShop[], t: Ceviri): string {

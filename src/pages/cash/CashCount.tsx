@@ -5,6 +5,7 @@ import { paraSimgesi, parseTL, tl, tlShort } from '@shared/money';
 import type { ZSummary } from '@shared/types';
 import { useBoot } from '@/lib/boot';
 import { useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { useKapi } from '@/lib/profilKapisi';
 import { countStarted, type CountResult, denominations, slipDiff, slipRows } from '@/lib/cashCount';
 import { fieldClass, Segmented } from '@/components/ui/Field';
@@ -277,7 +278,7 @@ export function SlipCounts({
           return (
             <div key={m.methodId} className="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2">
               <span className="min-w-0 flex-1 text-sm">
-                <span className="font-medium">{m.name}</span>
+                <span className="font-medium">{hazirAd('odeme', m.name)}</span>
                 {/* Telefondan alınan yemek kartının slibi yok: uygulamanın günlük toplamı sorulur */}
                 {m.phoneApp && <span className="block text-xs text-ink-2">{t('sayim.slip.telefonToplam')}</span>}
                 {m.expected != null && (
@@ -299,7 +300,7 @@ export function SlipCounts({
                 }}
                 inputMode="decimal"
                 autoComplete="off"
-                aria-label={t(isCari ? 'sayim.slip.defterTutari' : m.phoneApp ? 'sayim.slip.uygulamaTutari' : 'sayim.slip.slipTutari', { ad: m.name })}
+                aria-label={t(isCari ? 'sayim.slip.defterTutari' : m.phoneApp ? 'sayim.slip.uygulamaTutari' : 'sayim.slip.slipTutari', { ad: hazirAd('odeme', m.name) })}
                 placeholder={isCari ? t('sayim.slip.defter') : m.phoneApp ? t('sayim.slip.uygulama') : t('sayim.slip.slip')}
                 className={cn(fieldClass, 'tabular h-11 w-28 shrink-0 px-3 text-right')}
               />

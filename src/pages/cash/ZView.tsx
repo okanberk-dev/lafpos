@@ -12,6 +12,7 @@ import { Card, EmptyState, Stat } from '@/components/ui/misc';
 import { errorMessage, get, getToken, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { useBoot } from '@/lib/boot';
 import { useKapi, useProfil } from '@/lib/profilKapisi';
 import { copyText } from '@/lib/clipboard';
@@ -173,7 +174,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
               {summary.payments.map((p) => (
                 <li key={p.methodId} className="flex justify-between gap-3 px-4 py-2">
                   <span className="min-w-0">
-                    {p.name} <span className="text-muted">({p.count})</span>
+                    {hazirAd('odeme', p.name)} <span className="text-muted">({p.count})</span>
                   </span>
                   <span className="tabular whitespace-nowrap font-medium">{tl(p.amount)}</span>
                 </li>
@@ -322,7 +323,7 @@ function OncekiGunIadeleriKart({ r }: { r: NonNullable<ZSummary['oncekiGunIadele
       <ul className="divide-y divide-[var(--admin-divider)] text-sm">
         <Line l={t('iade.z.belge', { sayi: r.count })} k={r.total} minus />
         {r.payments.map((p) => (
-          <Line key={p.methodId} l={`${p.name} (${p.count})`} k={p.amount} minus />
+          <Line key={p.methodId} l={`${hazirAd('odeme', p.name)} (${p.count})`} k={p.amount} minus />
         ))}
         {r.kdv.length > 0 && <Group>{t('iade.z.kdv')}</Group>}
         {r.kdv.map((k) => (

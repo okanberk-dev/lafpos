@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { COMP_CLOSE_LABEL, COMP_CONFIRM_LABEL, COMP_DONE_TOAST, COMP_HINT, COMP_KINDS, compCloseSubtitle, compReasonsOf } from '@shared/comp';
+import { COMP_KINDS, compReasonsOf } from '@shared/comp';
 import { tl, tlShort } from '@shared/money';
 import { fmtElapsed, fmtTime } from '@shared/time';
 import type { CompKind, FloorStateDTO, OrderDTO, ProductDTO, Size } from '@shared/types';
@@ -51,12 +51,13 @@ import { batchBody } from '@/lib/outbox';
 import { cn } from '@/lib/cn';
 import { joinMeta } from '@/lib/text';
 import { previewTotals } from '@/lib/estimate';
-import { useT } from '@/lib/dil';
+import { type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { useMediaQuery, useTick } from '@/lib/hooks';
 import { BillReceipt, printNow, satisGunuIsareti } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { menuyuYenile } from '@/lib/menuYenile';
-import { ORDER_TYPE_LABEL } from '@shared/labels';
+import { cevir } from '@shared/dil';
+import { fisDili } from '@shared/profil';
 import { type EkranAdi, ekranAdiniHatirla, hatirlananEkranAdi, KASA_PC, musteriEkraniYolu, musteriPencereAdi, sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { CartPanel } from './CartPanel';
 import { CustomerModal } from './CustomerModal';
@@ -70,12 +71,13 @@ import { GuestsModal, MoveModal, OrderDiscountModal, ReasonModal, TransferModal 
 import { useOrder } from './useOrder';
 import { REMOTE } from '@/lib/remote';
 import { openCounterSale } from '@/lib/counter';
-import { asksNumarator, callFor, callText, holdsUntilPaid, isCounterFirst, numaratorLabel, showsTables } from '@shared/service-mode';
+import { asksNumarator, callFor, callText, holdsUntilPaid, isCounterFirst, showsTables } from '@shared/service-mode';
 import { useSetNavOrigin } from '@/lib/nav';
 import { useServiceMode } from '@/lib/serviceMode';
 import { NumaratorModal } from './NumaratorModal';
 import { appUrl } from '@/lib/demo';
 import { PlatformBadge } from '@/components/PlatformBadge';
+import { cagriAdi, compAlt, compBitti, compIpucu, compKapat, compOnay, etiketAdi, masaNoAdi, siparisNotu, turAdi } from '@/lib/kafe-dil';
 import { RoomBox } from './RoomBox';
 import { useEk, useKapi } from '@/lib/profilKapisi';
 /**
@@ -91,10 +93,10 @@ const COMP_ICON: Record<CompKind, React.ReactNode> = { ikram: <Gift className="s
 
 /** İşlemler menüsünün bölümleri: adisyonun kendisi, ciro dışı kapanış, ekranlar; yıkıcı eylem en altta, çizgiyle ayrı */
 type MenuGroup = 'adisyon' | 'ciro' | 'ekran' | 'tehlike';
-const MENU_GROUPS: [MenuGroup, string | null][] = [
-  ['adisyon', 'Adisyon'],
-  ['ciro', 'Ciro dışı kapat'],
-  ['ekran', 'Ekran ve menü'],
+const MENU_GROUPS: [MenuGroup, DilAnahtari | null][] = [
+  ['adisyon', 'siparis.grup.adisyon'],
+  ['ciro', 'siparis.grup.ciro'],
+  ['ekran', 'siparis.grup.ekran'],
   ['tehlike', null],
 ];
 
@@ -143,9 +145,11 @@ function KafeAdisyon() {
   const wide = useMediaQuery('(min-width: 768px)');
   const now = useTick(30_000);
   const t = useT();
+  const dil = useDilDegeri();
   const { order, isLoading, isError, error, refetch, isFetching, act } = useOrder(id);
   const pending = usePending(id);
   const waitingBatch = useBatch(id);
+  const waitingCount = waitingBatch?.lines.reduce((a, l) => a + l.qty, 0) ?? 0;
   const cart = useCart();
   const [tab, setTab] = useState<'menu' | 'adisyon'>(REMOTE ? 'adisyon' : 'menu');
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -195,7 +199,9 @@ function KafeAdisyon() {
   // Müşteri ekranı (bu cihaz yansıtıyorsa): kalemler ve gönderilmemişler dahil tahmini tutar
   const [displayCode, setDisplayCode] = useDisplayCode();
   const call = order ? callFor(order, mode) : null;
-  const displayLabel = order ? (table?.name ?? (call ? callText(call) : ORDER_TYPE_LABEL[order.type])) : '';
+  // Müşterinin gördüğü etiket şubenin dilinde
+  const subeDili = fisDili(boot.profil);
+  const displayLabel = order ? (table?.name ?? (call ? cevir(subeDili, call.kind === 'masa' ? 'fis.masaNo' : 'siparisler.no', { no: call.value }) : cevir(subeDili, `acikSatis.tur.${order.type}`))) : '';
   // Yansıtılan ekran bu sayfanın tercihi: İşlemler › Müşteri ekranı'ndan açılan ekran bu adisyonda başlar
   useCustomerDisplay(boot, order, pending, displayLabel, displayCode);
   // Gün sonu penceresinin açık adisyon listesinden açıldı (Kasa › Gün sonu (Z)): dönüş oraya, pencere kaldığı yerden
@@ -219,17 +225,17 @@ function KafeAdisyon() {
   if (!order) {
     const home = (
       <Link to="/" className={buttonClass('secondary', 'sm')}>
-        Ana ekrana dön
+        {t('siparis.anaEkran')}
       </Link>
     );
     return (
       <div className="grid h-full place-items-center p-6">
         {/* Bağlantı hatası "bulunamadı" diye okunmasın: hata ise yeniden dene, yoksa ana ekrana */}
         {isError && !(error && 'status' in error && error.status === 404) ? (
-          <ErrorState title="Adisyon alınamadı" error={error} retrying={isFetching} onRetry={() => void refetch()} action={home} />
+          <ErrorState title={t('siparis.alinamadi')} error={error} retrying={isFetching} onRetry={() => void refetch()} action={home} />
         ) : (
-          <EmptyState title="Adisyon bulunamadı" action={home}>
-            Kapanmış ya da başka bir adisyonla birleşmiş olabilir
+          <EmptyState title={t('siparis.bulunamadi')} action={home}>
+            {t('siparis.bulunamadiMetin')}
           </EmptyState>
         )}
       </div>
@@ -245,15 +251,13 @@ function KafeAdisyon() {
   const title =
     order.tableName ??
     (isOnline
-      ? (order.extLabel ?? 'Online')
+      ? etiketAdi(order.extLabel ?? 'Online')
       : order.numarator
-        ? numaratorLabel(order.numarator)
+        ? masaNoAdi(order.numarator)
         : order.type === 'tezgah'
-          ? 'Tezgâh'
-          : order.type === 'gelal'
-            ? `Gel-al${order.deliveryName ? ` · ${order.deliveryName}` : ''}`
-            : `Paket${order.deliveryName ? ` · ${order.deliveryName}` : ''}`);
-  const titleType = !order.tableName && !isOnline && order.numarator ? `${ORDER_TYPE_LABEL[order.type]}${order.deliveryName ? ` · ${order.deliveryName}` : ''}` : null;
+          ? turAdi('tezgah')
+          : `${turAdi(order.type === 'gelal' ? 'gelal' : 'paket')}${order.deliveryName ? ` · ${order.deliveryName}` : ''}`);
+  const titleType = !order.tableName && !isOnline && order.numarator ? `${turAdi(order.type)}${order.deliveryName ? ` · ${order.deliveryName}` : ''}` : null;
   const orderNo = isOnline ? (order.extNo ?? order.no) : order.no;
   const titleBadge = order.platform ? <PlatformBadge platform={order.platform} code={order.platformCode} className="shrink-0" /> : null;
 
@@ -305,7 +309,7 @@ function KafeAdisyon() {
     if (queued) {
       if (!waiting) {
         queueBatch(order.id, batch);
-        toast.warn('Kasaya ulaşılamadı; bağlantı gelince kendiliğinden gönderilecek');
+        toast.warn(t('siparis.kasayaUlasilamadi'));
       }
       return false;
     }
@@ -317,7 +321,7 @@ function KafeAdisyon() {
     }
     if (waiting) dropBatch(order.id, waiting.id);
     // Ödeme bekleyende bildirim yok: ödeme penceresi açılır, bara ödeme alınınca gider. Bar kapalıysa "kaydedildi"
-    if (!batch.hold) toast.ok(`${count} ürün ${barOn ? 'gönderildi' : 'kaydedildi'}`);
+    if (!batch.hold) toast.ok(barOn ? t(count === 1 ? 'siparis.gonderildiTek' : 'siparis.gonderildi', { sayi: count }) : t(count === 1 ? 'siparis.kaydedildiTek' : 'siparis.kaydedildi', { sayi: count }));
     if (!waiting) cart.consume(order.id, sent);
     qc.invalidateQueries({ queryKey: ['kitchen'] });
     if (!wide) showView('adisyon');
@@ -367,7 +371,7 @@ function KafeAdisyon() {
     setDialog(null);
     if (value !== order.numarator) {
       // Satış akışında ayrı bildirim yok (ödeme ekranı masayı gösterir); düzenlemede onay
-      const res = await act(() => put<OrderDTO>(`/orders/${order.id}/numarator`, { numarator: value }), next ? undefined : value ? `${numaratorLabel(value)} yazıldı` : 'Masa no kaldırıldı');
+      const res = await act(() => put<OrderDTO>(`/orders/${order.id}/numarator`, { numarator: value }), next ? undefined : value ? t('siparis.masaNoYazildi', { masa: masaNoAdi(value) }) : t('siparis.masaNoKaldirildi'));
       if (!res && next) return;
     }
     if (next === 'pay') {
@@ -390,8 +394,8 @@ function KafeAdisyon() {
     const saved = pending;
     const orderId = order.id;
     cart.clear(orderId);
-    toast.ok(`${pendingCount} ürün silindi`, {
-      action: { label: 'Geri al', run: () => useCart.setState((st) => ({ byOrder: { ...st.byOrder, [orderId]: restoreLines(st.byOrder[orderId] ?? [], saved) } })) },
+    toast.ok(t(pendingCount === 1 ? 'siparis.urunSilindiTek' : 'siparis.urunSilindi', { sayi: pendingCount }), {
+      action: { label: t('siparis.geriAl'), run: () => useCart.setState((st) => ({ byOrder: { ...st.byOrder, [orderId]: restoreLines(st.byOrder[orderId] ?? [], saved) } })) },
     });
   };
 
@@ -421,7 +425,7 @@ function KafeAdisyon() {
   const zeroClose = editable && hasItems && due <= 0 && !order.room && !pending.length;
   const closeZero = () =>
     void once(async () => {
-      const done = await act(() => post<OrderDTO>(`/orders/${order.id}/close`), 'Adisyon kapandı');
+      const done = await act(() => post<OrderDTO>(`/orders/${order.id}/close`), t('siparis.kapandiBildirim'));
       if (!done) return;
       cart.clear(order.id);
       // Tahsilat yok: müşteri ekranı teşekkür etmez, hoş geldinize döner (ödeme penceresinin ciro dışı kapanışı gibi). Yeni
@@ -444,55 +448,55 @@ function KafeAdisyon() {
 
   // Ciro dışı kapanış sunucudaki kalemlere uygulanır: gönderilmemiş satırlar önce gönderilir ya da silinir (sessizce düşmesin)
   const compable = editable && order.paid === 0 && !order.room && (pending.length > 0 || order.items.some((i) => !i.voided && !i.complimentary));
-  const compAll = (kind: CompKind) => (pending.length ? toast.warn('Önce gönderilmemiş kalemleri gönderin ya da silin') : setDialog(kind));
+  const compAll = (kind: CompKind) => (pending.length ? toast.warn(t('siparis.onceGonder')) : setDialog(kind));
   const menuItems: { group: MenuGroup; icon: React.ReactNode; label: string; hint?: string; onClick: () => void; show: boolean; danger?: boolean }[] = [
     // Masa taşıma, birleştirme, hesap bölme ve kalem taşıma masa kavramı: mağaza şubesinde yok (KP-12; sunucu da 403)
-    { group: 'adisyon', icon: <Merge className="size-5" />, label: 'Masa taşı / birleştir', onClick: () => setDialog('tasi'), show: editable && masaAcik },
-    { group: 'adisyon', icon: <Split className="size-5" />, label: 'Hesabı böl / kalem taşı', onClick: () => setDialog('bol'), show: editable && masaAcik && order.items.some((i) => !i.voided) },
-    { group: 'adisyon', icon: <Percent className="size-5" />, label: order.discountType ? 'Adisyon indirimini değiştir' : 'Adisyon indirimi', onClick: openDiscount, show: editable },
+    { group: 'adisyon', icon: <Merge className="size-5" />, label: t('siparis.masaTasi'), onClick: () => setDialog('tasi'), show: editable && masaAcik },
+    { group: 'adisyon', icon: <Split className="size-5" />, label: t('siparis.hesabiBol'), onClick: () => setDialog('bol'), show: editable && masaAcik && order.items.some((i) => !i.voided) },
+    { group: 'adisyon', icon: <Percent className="size-5" />, label: order.discountType ? t('siparis.indirimDegistir') : t('siparis.indirimEkle'), onClick: openDiscount, show: editable },
     // Kişi sayısı yalnız masada anlamlı (raporlar da yalnız masa adisyonunun kişisini sayar)
-    { group: 'adisyon', icon: <Users className="size-5" />, label: `Kişi sayısı: ${order.guests}`, onClick: () => setDialog('kisi'), show: editable && order.type === 'masa' },
-    { group: 'adisyon', icon: <UserRound className="size-5" />, label: order.customer ? `Müşteri: ${order.customer.name}` : 'Müşteri ekle', hint: boot.integrations.localStamps ? 'Açık hesap ve damga kartı için' : 'Açık hesap ve sipariş geçmişi için', onClick: () => setDialog('musteri'), show: isOpen && !isOnline },
+    { group: 'adisyon', icon: <Users className="size-5" />, label: t('siparis.kisiSayisi', { sayi: order.guests }), onClick: () => setDialog('kisi'), show: editable && order.type === 'masa' },
+    { group: 'adisyon', icon: <UserRound className="size-5" />, label: order.customer ? t('siparis.musteri', { ad: order.customer.name }) : t('siparis.musteriEkle'), hint: boot.integrations.localStamps ? t('siparis.musteriDamga') : t('siparis.musteriGecmis'), onClick: () => setDialog('musteri'), show: isOpen && !isOnline },
     {
       group: 'adisyon',
       icon: <TableProperties className="size-5" />,
-      label: order.numarator ? `Masa no: ${order.numarator}` : 'Masa no / numaratör',
-      hint: 'Hazır olunca personel bu masaya götürür',
+      label: order.numarator ? t('siparis.masaNo', { no: order.numarator }) : t('siparis.masaNoGir'),
+      hint: t('siparis.masaNoIpucu'),
       onClick: () => setDialog('numarator'),
       show: !REMOTE && !isOnline && (order.type === 'tezgah' || order.type === 'gelal') && (order.status === 'acik' || order.status === 'kapali') && (asksNumarator(mode) || !!order.numarator),
     },
-    { group: 'adisyon', icon: <StickyNote className="size-5" />, label: order.note ? 'Notu değiştir' : 'Not ekle', onClick: () => { setNoteText(order.note ?? ''); setDialog('not'); }, show: editable },
-    { group: 'adisyon', icon: <Printer className="size-5" />, label: 'Hesap yazdır', onClick: printBill, show: !isOnline && order.items.some((i) => !i.voided) },
-    { group: 'adisyon', icon: <CircleDollarSign className="size-5" />, label: 'Adisyonu kapat', hint: 'Ödenecek tutar yok', onClick: closeZero, show: zeroClose },
-    { group: 'adisyon', icon: <Wallet className="size-5" />, label: 'Alınan ödemeler', hint: 'Ödemeyi iptal etmek için', onClick: () => setDialog('odeme'), show: refundEntry },
-    { group: 'adisyon', icon: <RotateCcw className="size-5" />, label: 'Yeniden aç', hint: 'Yetkili onayı ister', onClick: () => setDialog('yenidenac'), show: order.status === 'kapali' && !isOnline },
+    { group: 'adisyon', icon: <StickyNote className="size-5" />, label: order.note ? t('siparis.notDegistir') : t('siparis.notEkle'), onClick: () => { setNoteText(order.note ?? ''); setDialog('not'); }, show: editable },
+    { group: 'adisyon', icon: <Printer className="size-5" />, label: t('siparis.hesapYazdir'), onClick: printBill, show: !isOnline && order.items.some((i) => !i.voided) },
+    { group: 'adisyon', icon: <CircleDollarSign className="size-5" />, label: t('siparis.adisyonuKapat'), hint: t('siparis.tutarYok'), onClick: closeZero, show: zeroClose },
+    { group: 'adisyon', icon: <Wallet className="size-5" />, label: t('siparis.alinanOdemeler'), hint: t('siparis.odemeIptalIcin'), onClick: () => setDialog('odeme'), show: refundEntry },
+    { group: 'adisyon', icon: <RotateCcw className="size-5" />, label: t('siparis.yenidenAc'), hint: t('siparis.yetkiliOnayi'), onClick: () => setDialog('yenidenac'), show: order.status === 'kapali' && !isOnline },
     // Ciro dışı kapanış (ikram, ödenmez, zayi): ödeme alınmamış adisyonun bütün kalemleri (kısmen ödenmişte kalan kalem kalem yazılır)
-    ...COMP_KINDS.map((kind) => ({ group: 'ciro' as const, icon: COMP_ICON[kind], label: COMP_CLOSE_LABEL[kind], hint: COMP_HINT[kind], onClick: () => compAll(kind), show: compable })),
-    { group: 'ekran', icon: <MonitorUp className="size-5" />, label: displayCode ? 'Müşteri ekranı: açık' : 'Müşteri ekranı', hint: 'İkinci ekran ya da müşteriye dönük tablet', onClick: () => setDialog('ekran'), show: !isOnline },
-    { group: 'ekran', icon: <PackageX className="size-5" />, label: 'Tükenen ürünler', hint: 'Ürünü ya da seçeneği tükendi işaretle, satışa aç', onClick: () => setDialog('tukendi'), show: can('urun.tukendi') || can('menu.yonet') },
+    ...COMP_KINDS.map((kind) => ({ group: 'ciro' as const, icon: COMP_ICON[kind], label: compKapat(kind), hint: compIpucu(kind), onClick: () => compAll(kind), show: compable })),
+    { group: 'ekran', icon: <MonitorUp className="size-5" />, label: displayCode ? t('siparis.ekranAcik') : t('siparis.ekran'), hint: t('siparis.ekranIpucu'), onClick: () => setDialog('ekran'), show: !isOnline },
+    { group: 'ekran', icon: <PackageX className="size-5" />, label: t('siparis.tukenen'), hint: t('siparis.tukenenIpucu'), onClick: () => setDialog('tukendi'), show: can('urun.tukendi') || can('menu.yonet') },
     // Her kullanıcı (yalnız okur; sunucu 30 sn'de bir kabul eder): sitede ya da Asil yönetim panelinde az önce yapılan değişiklik hemen gelir
-    { group: 'ekran', icon: <RefreshCw className="size-5" />, label: 'Menüyü yenile', hint: 'Sitede ya da Asil yönetim panelinde az önce değişeni hemen alır', onClick: () => void menuyuYenile(qc), show: !REMOTE && !!boot.integrations.menuYenile },
-    { group: 'tehlike', icon: <Ban className="size-5" />, label: 'Adisyonu iptal et', hint: 'Bütün kalemler iptal olur', onClick: () => setDialog('iptal'), show: editable && order.paid === 0, danger: true },
+    { group: 'ekran', icon: <RefreshCw className="size-5" />, label: t('siparis.menuyuYenile'), hint: t('siparis.menuyuYenileIpucu'), onClick: () => void menuyuYenile(qc), show: !REMOTE && !!boot.integrations.menuYenile },
+    { group: 'tehlike', icon: <Ban className="size-5" />, label: t('siparis.iptalEt'), hint: t('siparis.iptalIpucu'), onClick: () => setDialog('iptal'), show: editable && order.paid === 0, danger: true },
   ];
-  const menuSections = MENU_GROUPS.map(([group, label]) => ({ group, label, items: menuItems.filter((m) => m.show && m.group === group) })).filter((s) => s.items.length > 0);
+  const menuSections = MENU_GROUPS.map(([group, label]) => ({ group, label: label && t(label), items: menuItems.filter((m) => m.show && m.group === group) })).filter((s) => s.items.length > 0);
 
   // Durum çipleri: başlığın altında, bir bakışta (kapanmış, iptal, birleşmiş; hesap yazdırıldı, kısmen ödendi, bölündü).
   // Gönderilmemiş ürün çip değil: sepetin "Gönderilmedi" grubu ve "Bara gönder (N)" söyler (sade ekran, tek uyarı).
   // Online siparişin "Sitede ödendi"si hemen altındaki mor şeritte, burada yinelenmez
   const chips: { key: string; tone: BadgeTone; label: string }[] = [
     ...(order.status !== 'acik'
-      ? [{ key: 'durum', tone: (order.status === 'kapali' ? 'green' : order.status === 'iptal' ? 'red' : 'neutral') as BadgeTone, label: order.status === 'kapali' ? 'Kapandı' : order.status === 'iptal' ? 'İptal' : 'Birleşti' }]
+      ? [{ key: 'durum', tone: (order.status === 'kapali' ? 'green' : order.status === 'iptal' ? 'red' : 'neutral') as BadgeTone, label: order.status === 'kapali' ? t('siparis.durum.kapandi') : order.status === 'iptal' ? t('siparis.durum.iptal') : t('siparis.durum.birlesti') }]
       : []),
-    ...(isOpen && !isOnline && order.billPrintedAt ? [{ key: 'hesap', tone: 'warn' as const, label: 'Hesap yazdırıldı' }] : []),
-    ...(isOpen && order.paid > 0 && due > 0 ? [{ key: 'kismen', tone: 'pink' as const, label: 'Kısmen ödendi' }] : []),
-    ...(isOpen && order.split ? [{ key: 'bolundu', tone: 'neutral' as const, label: `${order.split.people} kişiye bölündü` }] : []),
+    ...(isOpen && !isOnline && order.billPrintedAt ? [{ key: 'hesap', tone: 'warn' as const, label: t('siparis.cip.hesapYazdirildi') }] : []),
+    ...(isOpen && order.paid > 0 && due > 0 ? [{ key: 'kismen', tone: 'pink' as const, label: t('siparis.cip.kismen') }] : []),
+    ...(isOpen && order.split ? [{ key: 'bolundu', tone: 'neutral' as const, label: t('siparis.cip.bolundu', { sayi: order.split.people }) }] : []),
   ];
   // Başlık: Gabarito masa adı ve numara; künye (kişi, garson, açılış saati ve süresi, müşteri, not); durum çipleri
   const header = (
     // Telefonda tam ekran: ana ekrandan açılan uygulamada çentik ve durum çubuğu payı
     <div className="border-b border-[var(--admin-divider)] bg-surface px-2 pb-3 pt-[max(0.5rem,env(safe-area-inset-top))] md:px-3 md:pt-3">
       <div className="flex items-start gap-1.5">
-        <IconButton label="Geri" onClick={goBack}>
+        <IconButton label={t('siparis.geri')} onClick={goBack}>
           <ArrowLeft className="size-5" />
         </IconButton>
         <div className="min-w-0 flex-1 pt-1">
@@ -506,12 +510,12 @@ function KafeAdisyon() {
           <div className="mt-0.5 truncate text-xs text-muted">
             {joinMeta([
               titleType,
-              order.type === 'masa' && `${order.guests} kişi`,
+              order.type === 'masa' && t(order.guests === 1 ? 'siparis.kisiTek' : 'siparis.kisi', { sayi: order.guests }),
               order.waiterName,
-              `açılış ${fmtTime(order.openedAt)}`,
-              isOpen && now - order.openedAt >= 60_000 && fmtElapsed(order.openedAt, now),
+              t('siparis.acilis', { saat: fmtTime(order.openedAt) }),
+              isOpen && now - order.openedAt >= 60_000 && fmtElapsed(order.openedAt, now, dil),
               order.customer?.name,
-              order.note && `Not: ${order.note}`,
+              order.note && t('siparis.not', { not: siparisNotu(order.note) }),
             ])}
           </div>
           {chips.length > 0 && (
@@ -527,7 +531,7 @@ function KafeAdisyon() {
         {!REMOTE && (
           // Telefonda İşlemler başlıkta (ürünler görünümünde de erişilir); tablet ve bilgisayarda hızlı işlemlerin sonunda
           <div className="md:hidden">
-            <IconButton label="İşlemler" onClick={() => setDialog('menu')}>
+            <IconButton label={t('siparis.islemler')} onClick={() => setDialog('menu')}>
               <MoreVertical className="size-5" />
             </IconButton>
           </div>
@@ -543,15 +547,15 @@ function KafeAdisyon() {
   const tableChecks = order.tableId ? floor.data?.tables[order.tableId] : undefined;
   const sharesTable = !!order.tableId && (!floor.data || (tableChecks ?? []).some((o) => o.id !== order.id));
   const isRoom = table?.kind === 'oda';
-  const place = table?.name ?? (isRoom ? 'Oda' : 'Masa');
+  const place = table?.name ?? (isRoom ? t('siparis.oda') : t('siparis.masa'));
   const [blankLabel, blankAsk, blankDone] =
     order.type !== 'masa'
-      ? ['Boş siparişi kapat', 'Boş sipariş kapatılsın mı', 'Sipariş kapatıldı']
+      ? [t('siparis.bosSiparis'), t('siparis.bosSiparisSoru'), t('siparis.siparisKapatildi')]
       : sharesTable
-        ? ['Boş hesabı kapat', 'Boş hesap kapatılsın mı', 'Hesap kapatıldı']
+        ? [t('siparis.bosHesap'), t('siparis.bosHesapSoru'), t('siparis.hesapKapatildi')]
         : isRoom
-          ? ['Odayı boşalt', `${place} boşaltılsın mı`, 'Oda boşaltıldı']
-          : ['Masayı boşalt', `${place} boşaltılsın mı`, 'Masa boşaltıldı'];
+          ? [t('siparis.odayiBosalt'), t('siparis.bosaltilsinMi', { yer: place }), t('siparis.odaBosaltildi')]
+          : [t('siparis.masayiBosalt'), t('siparis.bosaltilsinMi', { yer: place }), t('siparis.masaBosaltildi')];
   // Başkasının adisyonunda önce sorulur: başka bir cihazda girilen ya da "Bu cihazda beklesin" denen ürünler bu cihazdan
   // görünmez; boşaltılınca o cihazın Gönder'i "Bu adisyon kapalı" alır, sipariş yeniden girilir. Kendi adisyonunda
   // (yanlış masa açıldı) tek dokunuş
@@ -562,7 +566,7 @@ function KafeAdisyon() {
       !ownCheck &&
       !(await confirmDialog({
         title: blankAsk,
-        body: order.waiterName ? `${order.waiterName} başka bir cihazda ürün giriyor olabilir; gönderilmemiş ürünler kaybolur` : 'Başka bir cihazda gönderilmemiş ürün varsa kaybolur',
+        body: order.waiterName ? t('siparis.baskaCihaz', { ad: order.waiterName }) : t('siparis.baskaCihazAdsiz'),
         confirmLabel: blankLabel,
       }))
     )
@@ -574,12 +578,12 @@ function KafeAdisyon() {
   };
   const backButton = (
     <Button size="lg" block icon={<ArrowLeft className="size-4" />} onClick={() => navigate(backPath)}>
-      {fromDayClose ? 'Gün sonuna dön' : order.tableId ? 'Masalara dön' : 'Siparişlere dön'}
+      {fromDayClose ? t('siparis.gunSonunaDon') : order.tableId ? t('siparis.masalaraDon') : t('siparis.sipariseDon')}
     </Button>
   );
   // Gönderilmemişleri silmek: kare çöp kutusu (geri alınabilir); birincil düğme satırın kalanını alır
   const discardButton = (
-    <IconButton label="Gönderilmemişleri sil" variant="secondary" size="lg" disabled={sending} onClick={discardPending}>
+    <IconButton label={t('siparis.gonderilmemisSil')} variant="secondary" size="lg" disabled={sending} onClick={discardPending}>
       <Trash2 className="size-4" />
     </IconButton>
   );
@@ -589,7 +593,7 @@ function KafeAdisyon() {
   const canPay = can('odeme.al');
   const payNow = (previewTotals(boot, order, pending)?.total ?? order.total) - order.paid;
   // Bar ekranı ayardan kapalıysa (barEnabled) kalemler bara gitmez: aynı düğme "Kaydet (N)" (adisyona yazar)
-  const sendLabel = barOn ? `Bara gönder (${pendingCount})` : `Kaydet (${pendingCount})`;
+  const sendLabel = barOn ? t('siparis.baraGonderSayi', { sayi: pendingCount }) : t('siparis.kaydetSayi', { sayi: pendingCount });
   const sendIcon = barOn ? <Send className="size-4" /> : <Check className="size-4" />;
   const barContent = blank ? (
     counter ? null : editable ? (
@@ -604,7 +608,7 @@ function KafeAdisyon() {
     // yazılır (dar hesap kartında üç düğme yan yana sığmıyordu)
     <div className="grid gap-2">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-        <IconButton label="Gönderilmemişleri sil" disabled={sending} onClick={discardPending}>
+        <IconButton label={t('siparis.gonderilmemisSil')} disabled={sending} onClick={discardPending}>
           <Trash2 className="size-4" />
         </IconButton>
         <Button wrap loading={sending} icon={sendIcon} onClick={sendOnly} className="min-w-0">
@@ -612,7 +616,7 @@ function KafeAdisyon() {
         </Button>
       </div>
       <Button size="lg" variant="ink" block loading={sending} onClick={() => void sendAndPay()}>
-        <PayLabel action="Öde" amount={payNow} inline />
+        <PayLabel action={t('siparis.ode')} amount={payNow} inline />
       </Button>
     </div>
   ) : pending.length > 0 ? (
@@ -627,26 +631,26 @@ function KafeAdisyon() {
     // sıfır adisyonu kapatmak ödeme değil, sipariş işi: o zaman aşağıdaki kapanış şeridi
     <>
       <Button size="lg" variant="primary" block icon={<Printer className="size-4" />} onClick={printBill} disabled={!hasItems}>
-        Hesap yazdır
+        {t('siparis.hesapYazdir')}
       </Button>
-      <p className="-mt-0.5 text-center text-xs text-muted">Ödemeyi kasa alır</p>
+      <p className="-mt-0.5 text-center text-xs text-muted">{t('siparis.odemeyiKasaAlir')}</p>
     </>
   ) : isOpen && !isOnline && !REMOTE ? (
     zeroClose ? (
       <>
         <Button size="lg" variant="ink" block loading={sending} onClick={closeZero}>
-          Adisyonu kapat
+          {t('siparis.adisyonuKapat')}
         </Button>
         {refundEntry && (
           <Button block icon={<Wallet className="size-4" />} disabled={sending} onClick={() => setDialog('odeme')}>
-            Alınan ödemeler
+            {t('siparis.alinanOdemeler')}
           </Button>
         )}
       </>
     ) : (
 
       <Button size="lg" variant="ink" block disabled={due <= 0} onClick={() => setDialog('odeme')}>
-        <PayLabel action="Öde" amount={due} inline />
+        <PayLabel action={t('siparis.ode')} amount={due} inline />
       </Button>
     )
   ) : (
@@ -665,14 +669,14 @@ function KafeAdisyon() {
   // eylemi hesabı yazdırmaksa burada yinelenmez; İşlemler telefonda başlıkta (ürünler görünümünde de erişilsin)
   const printIsPrimary = isOpen && !isOnline && !canPay && !zeroClose && !pending.length;
   const quickActions = [
-    { key: 'bol', label: 'Böl', icon: <Split />, onClick: () => setDialog('bol'), show: editable && masaAcik && order.items.some((i) => !i.voided && i.qty - i.paidQty > 0) },
-    { key: 'indirim', label: 'İndirim', icon: <Percent />, onClick: openDiscount, show: editable && (hasItems || pending.length > 0) },
-    { key: 'tasi', label: 'Taşı', icon: <ArrowRightLeft />, onClick: () => setDialog('tasi'), show: editable && masaAcik && showsTables(mode) },
-    { key: 'yazdir', label: 'Hesap yazdır', icon: <Printer />, onClick: printBill, show: !isOnline && !REMOTE && hasItems && !printIsPrimary },
-    { key: 'islemler', label: 'İşlemler', icon: <MoreHorizontal />, onClick: () => setDialog('menu'), show: !REMOTE, wideOnly: true },
+    { key: 'bol', label: t('siparis.bol'), icon: <Split />, onClick: () => setDialog('bol'), show: editable && masaAcik && order.items.some((i) => !i.voided && i.qty - i.paidQty > 0) },
+    { key: 'indirim', label: t('siparis.indirim'), icon: <Percent />, onClick: openDiscount, show: editable && (hasItems || pending.length > 0) },
+    { key: 'tasi', label: t('siparis.tasi'), icon: <ArrowRightLeft />, onClick: () => setDialog('tasi'), show: editable && masaAcik && showsTables(mode) },
+    { key: 'yazdir', label: t('siparis.hesapYazdir'), icon: <Printer />, onClick: printBill, show: !isOnline && !REMOTE && hasItems && !printIsPrimary },
+    { key: 'islemler', label: t('siparis.islemler'), icon: <MoreHorizontal />, onClick: () => setDialog('menu'), show: !REMOTE, wideOnly: true },
   ].filter((q) => q.show);
   const quickRow = quickActions.some((q) => !q.wideOnly) || (wide && quickActions.length > 0) ? (
-    <div role="group" aria-label="Hızlı işlemler" className="flex gap-1 px-2 pt-2">
+    <div role="group" aria-label={t('siparis.hizliIslemler')} className="flex gap-1 px-2 pt-2">
       {quickActions.map((q) => (
         <button
           key={q.key}
@@ -706,7 +710,7 @@ function KafeAdisyon() {
         ref={cartBarRef}
         type="button"
         onClick={() => showView('adisyon')}
-        aria-label={`Sepet: ${itemCount} ürün, ${tl(cartTotal)}`}
+        aria-label={t(itemCount === 1 ? 'siparis.sepetOkuTek' : 'siparis.sepetOku', { sayi: itemCount, tutar: tl(cartTotal) })}
         className={cn(
           'flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-2xl border px-3 text-left transition-[background-color,filter] duration-150',
           cartLead ? 'border-transparent bg-[var(--admin-ink-fill)] text-[var(--admin-on-ink)] shadow-[0_10px_24px_-14px_rgb(13_16_18/0.6)] active:brightness-95' : 'border-line bg-surface-2 active:bg-press',
@@ -722,18 +726,18 @@ function KafeAdisyon() {
           )}
         </span>
         <span aria-hidden="true" className="min-w-0 flex-1 leading-tight">
-          <span className={cn('block truncate text-xs', cartLead ? 'opacity-85' : 'text-muted')}>{itemCount > 0 ? `${itemCount} ürün` : 'Sepet boş'}</span>
+          <span className={cn('block truncate text-xs', cartLead ? 'opacity-85' : 'text-muted')}>{itemCount > 0 ? t(itemCount === 1 ? 'siparis.urunSayiTek' : 'siparis.urunSayi', { sayi: itemCount }) : t('siparis.sepetBos')}</span>
           <span className="tabular block whitespace-nowrap font-headline text-lg font-bold">{tlShort(cartTotal)}</span>
         </span>
         <span aria-hidden="true" className={cn('inline-flex shrink-0 items-center gap-0.5 text-sm font-semibold', !cartLead && 'text-ink')}>
-          {pending.length === 0 && 'Sepet'}
+          {pending.length === 0 && t('siparis.sepet')}
           <ChevronRight className="size-4" />
         </span>
       </button>
       {pending.length > 0 && (
         // Dar sepet çubuğunda halka yok: 360 px'te tutar kesilmesin
         <Button size="lg" variant="primary" ring={false} loading={sending} icon={sendIcon} onClick={sendOnly} aria-label={sendLabel} className="shrink-0 px-4">
-          {barOn ? 'Bara gönder' : 'Kaydet'}
+          {barOn ? t('siparis.baraGonder') : t('siparis.kaydet')}
         </Button>
       )}
     </div>
@@ -744,11 +748,11 @@ function KafeAdisyon() {
     <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface">
       {waitingBatch && (
         <p role="status" className="mx-3 mb-2 rounded-xl border border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] px-3 py-2 text-[13px] font-medium leading-5 text-ink md:mx-0">
-          Kasaya ulaşılamıyor: {waitingBatch.lines.reduce((a, l) => a + l.qty, 0)} ürün bekliyor, bağlantı gelince kendiliğinden gönderilecek
+          {t(waitingCount === 1 ? 'siparis.bekliyorTek' : 'siparis.bekliyor', { sayi: waitingCount })}
         </p>
       )}
       {isOnline && <OnlineOrderBar order={order} act={act} />}
-      {!REMOTE && (can('mutfak.ekran') || can('siparis.al')) && <ReadyBar order={order} name={call ? callText(call) : `${title} #${orderNo}`} />}
+      {!REMOTE && (can('mutfak.ekran') || can('siparis.al')) && <ReadyBar order={order} name={call ? cagriAdi(call) : `${title} #${orderNo}`} />}
       {table?.kind === 'oda' && (order.room || editable) && <RoomBox order={order} table={table} editable={editable} act={act} now={now} onClosed={() => navigate(backPath)} />}
       <CartPanel
         order={order}
@@ -790,7 +794,7 @@ function KafeAdisyon() {
           {/* Ürün eklenemeyen adisyonda (kapanmış, online, uzaktan, siparişe yetkisiz rol) katalog çizilmez: soluk ama
               aranabilir yarım ekran yerine adisyon ortada */}
           {editable && (
-            <section aria-label="Ürünler" className="min-w-0 flex-1 overflow-hidden">
+            <section aria-label={t('siparis.urunler')} className="min-w-0 flex-1 overflow-hidden">
               <ProductPanel onQuickAdd={quickAdd} onCustomize={(p, size) => setOptions({ product: p, size, editing: null })} />
             </section>
           )}
@@ -821,7 +825,7 @@ function KafeAdisyon() {
                     className="flex min-h-11 items-center gap-2 border-b border-[var(--admin-divider)] bg-surface px-4 text-sm font-semibold text-primary-ink transition-colors duration-150 active:bg-press"
                   >
                     <Plus aria-hidden="true" className="size-4" />
-                    Ürün ekle
+                    {t('siparis.urunEkle')}
                   </button>
                 )}
                 {right}
@@ -845,7 +849,7 @@ function KafeAdisyon() {
         />
       )}
 
-      <Modal open={dialog === 'menu'} onClose={() => setDialog(null)} title="İşlemler" size="sm">
+      <Modal open={dialog === 'menu'} onClose={() => setDialog(null)} title={t('siparis.islemler')} size="sm">
         <div className="px-3 pb-3">
           {menuSections.map((s, si) => (
             <section key={s.group} className={cn(s.group === 'tehlike' && 'mt-2 border-t border-[var(--admin-divider)] pt-2', !s.label && si === 0 && 'pt-3')}>
@@ -877,7 +881,7 @@ function KafeAdisyon() {
 
       <SoldOutDialog open={dialog === 'tukendi'} onClose={() => setDialog(null)} />
 
-      <Modal open={dialog === 'ekran'} onClose={() => setDialog(null)} title="Müşteri ekranı" subtitle="Müşteri siparişini ve tutarı görür; ödeme bitince teşekkür eder" size="sm">
+      <Modal open={dialog === 'ekran'} onClose={() => setDialog(null)} title={t('siparis.ekran')} subtitle={t('siparis.ekranMetin')} size="sm">
         <div className="space-y-4 p-5">
           <Toggle
             checked={!!displayCode}
@@ -885,7 +889,7 @@ function KafeAdisyon() {
               if (!v) sendDisplay(displayCode, { kind: 'idle' });
               setDisplayCode(v ? hatirlananEkranAdi() : '');
             }}
-            label="Bu cihazdaki adisyonlar müşteri ekranına yansısın"
+            label={t('siparis.ekranYansisin')}
           />
           {/* Hangi ekran (sahibin onayı, 14 Aralık 2026): ikinci kasa "Kasa 2"yi seçer, ekranlar birbirini ezmez. Kasa
               bilgisayarı ikinci monitörüne (`?ekran=kasa`) yansıtır: orada seçici yok */}
@@ -911,13 +915,14 @@ function KafeAdisyon() {
             </div>
           )}
           <Button block icon={<MonitorUp className="size-4" />} onClick={() => window.open(appUrl(musteriEkraniYolu(displayCode)), musteriPencereAdi(displayCode))}>
-            Ekranı yeni pencerede aç
+            {t('siparis.yeniPencere')}
           </Button>
           {/* Adres uygulamanın kökünden (demoda /demo öneki korunur); tablete elle yazılacağı için koyu ve kırılabilir. "Kasa"
               ekranı adressiz açılır (varsayılan), "Kasa 2" adıyla */}
           <p className="text-xs text-muted">
-            İkinci monitörde pencereyi oraya taşıyıp tam ekran yapın. Müşteriye dönük tablette tarayıcıda{' '}
-            <span className="break-all font-medium text-ink-2">{new URL(appUrl(displayCode && displayCode !== 'kasa' ? musteriEkraniYolu(displayCode) : '/musteri-ekrani'), window.location.origin).href}</span> adresini açın; personel girişi gerekmez
+            {parcala(t('siparis.ekranAdres'), {
+              adres: <span className="break-all font-medium text-ink-2">{new URL(appUrl(displayCode && displayCode !== 'kasa' ? musteriEkraniYolu(displayCode) : '/musteri-ekrani'), window.location.origin).href}</span>,
+            })}
           </p>
         </div>
       </Modal>
@@ -937,7 +942,7 @@ function KafeAdisyon() {
         open={dialog === 'odeme'}
         onClose={() => setDialog(null)}
         act={act}
-        doneLabel={fromDayClose ? 'Gün sonuna dön' : undefined}
+        doneLabel={fromDayClose ? t('siparis.gunSonunaDon') : undefined}
         onDone={(closed, opts) => {
           setDialog(null);
           if (closed) {
@@ -971,14 +976,14 @@ function KafeAdisyon() {
       <CustomerModal order={order} open={dialog === 'musteri'} onClose={() => setDialog(null)} act={act} />
       <ReasonModal
         open={dialog === 'iptal'}
-        title="Adisyonu iptal et"
-        subtitle="Bütün kalemler iptal edilir ve patron paneline düşer"
+        title={t('siparis.iptalEt')}
+        subtitle={t('siparis.iptalMetin')}
         reasons={boot.settings.voidReasons}
-        confirmLabel="İptal et"
+        confirmLabel={t('siparis.iptalOnay')}
         danger
         onClose={() => setDialog(null)}
         onConfirm={async (reason) => {
-          const res = await act((pin) => post(`/orders/${order.id}/cancel`, { reason, approverPin: pin }), 'Adisyon iptal edildi');
+          const res = await act((pin) => post(`/orders/${order.id}/cancel`, { reason, approverPin: pin }), t('siparis.iptalEdildi'));
           if (res) {
             cart.clear(order.id);
             navigate(backPath);
@@ -987,12 +992,12 @@ function KafeAdisyon() {
       />
       <OdenmezModal
         open={dialog === 'odenmez'}
-        title="Ödenmez kapat · kimin adına?"
-        subtitle={compCloseSubtitle('odenmez', tl(order.total))}
-        confirmLabel={() => COMP_CONFIRM_LABEL.odenmez}
+        title={t('siparis.odenmezKime')}
+        subtitle={compAlt('odenmez', tl(order.total))}
+        confirmLabel={() => compOnay('odenmez')}
         onClose={() => setDialog(null)}
         onConfirm={async ({ person, reason }) => {
-          const res = await act((pin) => post<OrderDTO>(`/orders/${order.id}/comp`, { kind: 'odenmez', reason, person, approverPin: pin }), COMP_DONE_TOAST.odenmez);
+          const res = await act((pin) => post<OrderDTO>(`/orders/${order.id}/comp`, { kind: 'odenmez', reason, person, approverPin: pin }), compBitti('odenmez'));
           if (res) {
             printAfterComp({ boot, order: res, kind: 'odenmez' });
             cart.clear(order.id);
@@ -1004,13 +1009,13 @@ function KafeAdisyon() {
         <ReasonModal
           key={kind}
           open={dialog === kind}
-          title={COMP_CLOSE_LABEL[kind]}
-          subtitle={compCloseSubtitle(kind, tl(order.total))}
+          title={compKapat(kind)}
+          subtitle={compAlt(kind, tl(order.total))}
           reasons={compReasonsOf(boot.settings, kind)}
-          confirmLabel={COMP_CONFIRM_LABEL[kind]}
+          confirmLabel={compOnay(kind)}
           onClose={() => setDialog(null)}
           onConfirm={async (reason) => {
-            const res = await act((pin) => post<OrderDTO>(`/orders/${order.id}/comp`, { kind, reason, approverPin: pin }), COMP_DONE_TOAST[kind]);
+            const res = await act((pin) => post<OrderDTO>(`/orders/${order.id}/comp`, { kind, reason, approverPin: pin }), compBitti(kind));
             if (res) {
               printAfterComp({ boot, order: res, kind });
               cart.clear(order.id);
@@ -1021,13 +1026,13 @@ function KafeAdisyon() {
       ))}
       <ReasonModal
         open={dialog === 'yenidenac'}
-        title="Adisyonu yeniden aç"
-        subtitle="Kapanmış adisyonu açmak yetkili onayı ister ve kayda geçer"
+        title={t('siparis.yenidenAcBaslik')}
+        subtitle={t('siparis.yenidenAcMetin')}
         reasons={['Ödeme türü yanlış girildi', 'Ürün eklenecek', 'Hesap yanlış kapandı']}
-        confirmLabel="Yeniden aç"
+        confirmLabel={t('siparis.yenidenAc')}
         onClose={() => setDialog(null)}
         onConfirm={async (reason) => {
-          await act((pin) => post(`/orders/${order.id}/reopen`, { reason, approverPin: pin }), 'Adisyon yeniden açıldı');
+          await act((pin) => post(`/orders/${order.id}/reopen`, { reason, approverPin: pin }), t('siparis.yenidenAcildi'));
           setDialog(null);
         }}
       />
@@ -1036,12 +1041,12 @@ function KafeAdisyon() {
         open={dialog === 'not'}
         onClose={() => setDialog(null)}
         persistent={savingNote}
-        title="Adisyon notu"
+        title={t('siparis.notBaslik')}
         size="sm"
         footer={
           <div className="flex justify-end gap-2">
             <Button onClick={() => setDialog(null)} disabled={savingNote}>
-              Vazgeç
+              {t('ui.vazgec')}
             </Button>
             <Button
               variant="primary"
@@ -1053,16 +1058,16 @@ function KafeAdisyon() {
                 if (saved) setDialog(null);
               }}
             >
-              Kaydet
+              {t('siparis.kaydet')}
             </Button>
           </div>
         }
       >
         <div className="p-4">
-          <Textarea value={noteText} onChange={(e) => setNoteText(e.target.value.slice(0, 300))} className="min-h-24" placeholder="Ör. doğum günü, pastayı 21:00’de getir" aria-label="Adisyon notu" />
+          <Textarea value={noteText} onChange={(e) => setNoteText(e.target.value.slice(0, 300))} className="min-h-24" placeholder={t('siparis.notOrnek')} aria-label={t('siparis.notBaslik')} />
         </div>
       </Modal>
-      <Modal open={dialog === 'cikis'} onClose={() => setDialog(null)} title={barOn ? 'Gönderilmemiş ürünler var' : 'Kaydedilmemiş ürünler var'} subtitle={barOn ? `${pendingCount} ürün henüz bara ya da mutfağa gitmedi` : `${pendingCount} ürün henüz adisyona yazılmadı`} size="sm">
+      <Modal open={dialog === 'cikis'} onClose={() => setDialog(null)} title={barOn ? t('siparis.cikis.gonderilmemis') : t('siparis.cikis.kaydedilmemis')} subtitle={barOn ? t(pendingCount === 1 ? 'siparis.cikis.baraGitmediTek' : 'siparis.cikis.baraGitmedi', { sayi: pendingCount }) : t(pendingCount === 1 ? 'siparis.cikis.yazilmadiTek' : 'siparis.cikis.yazilmadi', { sayi: pendingCount })} size="sm">
         <div className="grid gap-2 p-4">
           {/* Tek seferlik (once): çift dokunuş kalemleri bara iki kez göndermez; gönderilemezse pencere açık kalır */}
           <Button
@@ -1078,14 +1083,14 @@ function KafeAdisyon() {
               })
             }
           >
-            {barOn ? 'Gönder ve çık' : 'Kaydet ve çık'}
+            {barOn ? t('siparis.cikis.gonder') : t('siparis.cikis.kaydet')}
           </Button>
           <Button size="lg" onClick={() => navigate(backPath)}>
-            Bu cihazda beklesin
+            {t('siparis.cikis.beklesin')}
           </Button>
           {/* Gönderim sürerken silinmez (discardPending): düğme de kapalı, "sildim" sanılıp kalemler bara gitmesin */}
           <Button variant="dangerGhost" disabled={sending} onClick={() => { discardPending(); navigate(backPath); }}>
-            Sil ve çık
+            {t('siparis.cikis.sil')}
           </Button>
         </div>
       </Modal>

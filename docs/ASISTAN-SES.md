@@ -103,7 +103,7 @@ ortam "hazır değil" sayılır.
   ortam tamken görünür: seçili kasanın paneli (`GET /api/kontrol/durum`) o zaman `asistan: true` taşır (yalnız ortam
   değişkenine bakılır; Redis'e ve ElevenLabs'e gidilmez, başka alan değişmez; "Tümü"de yok). Anahtarsız Uzaktan bayt bayt
   eskisi gibidir. "Asistanı aç" oturum ucunu (`kanal: yazili`) çağırır; asistan Erişim'de kapalıysa ya da sınır dolduysa
-  ucun Türkçe nedeni kartta görünür.
+  ucun nedeni ekranın dilinde kartta görünür.
 - **Bağlantı:** tarayıcı imzalı adrese doğrudan WebSocket'le bağlanır (paket eklenmedi; `shared/asistan-istemci.ts`).
   Adres yalnız `wss://…elevenlabs.io/…` olabilir. İlk ileti `conversation_initiation_client_data`: yalnız metin
   (`text_only`, mikrofon ve ses yok) ve oturum ucunun dinamik değişkenleri. `ping`e `pong`; ajanın metni en çok 4000
@@ -237,6 +237,14 @@ diye söyler: bu ileti yalnız ElevenLabs'in geçersiz kılma reddinde (`overrid
 kurulum söylenmez: "Asistan görüşmeyi başlatmadı. Biraz sonra yeniden bağlanmayı deneyin; sürerse işletme sahibine
 bildirin". Hiç açılmayan bağlantı "bağlantı koptu" der.
 Çözüm (1)'deki betiği çalıştırmaktır; kasada değişecek bir şey yoktur.
+
+**Yanıtın dili (0.99.0).** Asistan, ekranını Türkçe görene Türkçe, İngilizce görene İngilizce yanıt verir. Türkçede iki
+görüşmenin ilk iletisi önceki sürümle bayt bayt aynıdır. İngilizcede kasa aynı istemin sonuna İngilizce kuralını ekler
+(`shared/kasa-asistan.ts` `KASA_INGILIZCE_KURALI`); Uzaktan'ın görüşmesi de o zaman istemi (betiğin ajana yazdığı aynı metin,
+`shared/asistan-istemci.ts` `UZAKTAN_SISTEM_ISTEMI`, artı `UZAKTAN_INGILIZCE_KURALI`) görüşme başında geçersiz kılar, bunun için yukarıdaki
+istem izni gerekir. İzin yazılmamışsa yalnız İngilizce görüşme başlamaz ve panel kurulumun yenilenmesi gerektiğini söyler. Araçlar,
+parametreleri ve ajana dönen iletiler iki dilde de Türkçedir; ajan kişiye çevirerek anlatır, ürün ve masa adlarını çevirmez
+(`tests/asistan-dil.test.ts`).
 
 **Kimde:** sipariş alma yetkisi olan herkes (sol rayda ve telefonda üst çubukta asistan düğmesi; kısayol Ctrl+J).
 Araçlar kişinin yetkisiyle çalışır: ödeme yetkisi olmayan garson satış açar ama ödeme alamaz (adisyon açık kalır, kalemler

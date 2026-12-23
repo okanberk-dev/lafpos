@@ -103,7 +103,10 @@ describe('kurulum betiği', () => {
     expect(gonderilen(kasaBaslangicIletisi({})).sort()).toEqual(['agent.prompt.prompt', 'conversation.text_only']);
     const izinli = yapraklar(GECERSIZ_KILMA_IZINLERI).sort();
     expect(izinli).toEqual([...new Set([...gonderilen(baslangicIletisi({})), ...gonderilen(kasaBaslangicIletisi({}))])].sort());
-    // Uzaktan istemi geçersiz kılmaz; kasa kendi istemini gönderir (işletme adı ve rol yerine yazılmış)
+    // Kişinin dili İngilizceyken Uzaktan da istemi gönderir: aynı izinle, yeni alan yok
+    expect(gonderilen(baslangicIletisi({}, 'en')).sort()).toEqual(izinli);
+    expect(gonderilen(kasaBaslangicIletisi({}, 'en')).sort()).toEqual(izinli);
+    // Uzaktan Türkçede istemi geçersiz kılmaz; kasa kendi istemini gönderir (işletme adı ve rol yerine yazılmış)
     const kasa = JSON.parse(kasaBaslangicIletisi({ isletme: 'Deneme {{x}}', kullanici_rolu: 'Kasiyer' })) as { conversation_config_override: { agent: { prompt: { prompt: string } } } };
     expect(kasa.conversation_config_override.agent.prompt.prompt).toContain('Deneme  x');
     expect(kasa.conversation_config_override.agent.prompt.prompt).not.toContain('{{');

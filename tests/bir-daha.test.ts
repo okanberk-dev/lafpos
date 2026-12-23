@@ -363,7 +363,7 @@ describe('ekran (kaynak) ve sözlük', () => {
     expect(cart).toContain("t('adisyon.birDaha.secenekTukendi', { ad: again.tukenenSecenek })");
     // En üstte: ikramdan önce
     expect(cart.indexOf("title={t('adisyon.birDaha')}")).toBeGreaterThan(0);
-    expect(cart.indexOf("title={t('adisyon.birDaha')}")).toBeLessThan(cart.indexOf('title="İkram et"'));
+    expect(cart.indexOf("title={t('adisyon.birDaha')}")).toBeLessThan(cart.indexOf("title={t('sepet.ikramEt')}"));
   });
 
   it('metinler sözlükten, iki dilde', () => {

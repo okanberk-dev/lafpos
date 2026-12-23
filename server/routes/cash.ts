@@ -11,7 +11,7 @@ import { type AppEnv, type AuthUser, actorFrom, can, need, requirePermission, se
 import { kasaProfili } from '../lib/profil';
 import { islemKoduAcik } from '@shared/profil';
 import { cevir } from '@shared/dil';
-import { csvBicimi, type CsvValue, money, toCsv } from '@shared/report-csv';
+import { csvBicimi, csvDili, type CsvValue, money, toCsv } from '@shared/report-csv';
 import { islemKoduCinsAnahtari } from '@shared/islem-kodu';
 import { bad, body, HttpError, ileti, kurus, query, tamBirim } from '../lib/http';
 import { summaryFor } from '../lib/kor-kasa';
@@ -267,7 +267,7 @@ cashRoutes.post('/day/close', async (c) => {
   // 23 Kas 2026)
   const remote = actor.user.id === 'uzaktan';
   // Uzaktan gün sonu sayımsızdır, kasadan para çıkmaz: teslim taşıyan uzaktan istek reddedilir
-  if (remote && handover) throw bad('Uzaktan gün sonunda teslim yazılmaz', 'handover_not_allowed');
+  if (remote && handover) throw bad(ileti('hata.gun.uzaktanTeslim'), 'handover_not_allowed');
   let day;
   try {
     // Teslim ve kapanış tek işlemde (docs/03-ENTEGRASYON.md §4.6): kapanış reddedilirse (açık adisyon, neden, yetki)
@@ -358,9 +358,9 @@ cashRoutes.post('/open-orders/close', async (c) => {
   // kalmasın. Listeden sonra değişmiş olan zaten atlanır (`changed`), ona neden sorulmaz
   if ([...now.values()].some((o) => !o.manual && !o.empty && seen.get(o.id) === o.updatedAt)) {
     if (input.mode === 'iptal') need(actor, 'siparis.iptal', ileti('hata.onay.satislariIptal'));
-    else need(actor, 'siparis.odenmez', 'Adisyonları ödenmez kapatmak yetkili onayı gerektirir');
+    else need(actor, 'siparis.odenmez', ileti('hata.odenmez.topluOnay'));
     if (!reason) throw bad(input.mode === 'iptal' ? ileti('hata.reason_required.iptal') : 'Ödenmez nedeni yazılmalı', 'reason_required');
-    if (input.mode === 'odenmez' && !input.person) throw bad('Ödenmez kayıtlı bir kişiye yazılır: personel ya da müşteri seçin', 'person_required');
+    if (input.mode === 'odenmez' && !input.person) throw bad(ileti('hata.odenmez.kisiGerekli'), 'person_required');
   }
   const blind = !seesCashNumbers(user);
   const res: BulkCloseResultDTO = { closed: [], skipped: [], alreadyClosed: 0 };
@@ -408,14 +408,14 @@ cashRoutes.post('/days/:id/delete', async (c) => {
   const dayId = c.req.param('id');
   // Yedekten önce denetim: silinemeyecek gün için yedek alınmaz
   const check = dayDeleteCheck(db, dayId);
-  if (input.confirmDate !== check.date) throw new HttpError(422, 'Yazdığınız tarih günün tarihiyle aynı değil: hiçbir şey silinmedi', 'confirm_mismatch');
-  if (check.block) throw new HttpError(409, check.block, 'day_not_deletable');
+  if (input.confirmDate !== check.date) throw new HttpError(422, ileti('hata.deneme.tarihAyniDegil'), 'confirm_mismatch');
+  if (check.block) throw new HttpError(409, ileti('hata.metin', { neden: check.block }), 'day_not_deletable');
   let backup: string;
   try {
     backup = await backupNamed('gun-silme-oncesi');
   } catch (e) {
     console.error('[gün silme] yedek alınamadı', e);
-    throw new HttpError(500, 'Yedek alınamadı; hiçbir şey silinmedi. Diskte yer olduğundan emin olup yeniden deneyin', 'backup_failed');
+    throw new HttpError(500, ileti('hata.yedek.alinamadi'), 'backup_failed');
   }
   return c.json(deleteTrialDay(user, { dayId, confirmDate: input.confirmDate }, backup));
 });
@@ -590,7 +590,7 @@ cashRoutes.get('/days/:id/lafmaliyet.json', (c) => {
 function islemKoduGunu(c: { get: (k: 'user') => AuthUser; req: { param: (k: string) => string } }) {
   const user = c.get('user');
   if (!can(user, 'kasa.gun')) requirePermission(user, 'rapor.gor');
-  if (!islemKoduAcik(kasaProfili())) throw new HttpError(403, 'İşlem kodu yalnız Türkiye dışındaki şubede tutulur', 'profil_kapali');
+  if (!islemKoduAcik(kasaProfili())) throw new HttpError(403, ileti('hata.gun.islemKoduYok'), 'profil_kapali');
   if (!seesNumbers(user)) throw new HttpError(403, ileti('hata.forbidden.islemListesi'), 'forbidden');
   return getDay(db, c.req.param('id'));
 }
@@ -601,7 +601,7 @@ cashRoutes.get('/days/:id/islem-kodlari', (c) => {
 });
 
 /**
- * İşlem listesinin CSV'si (shared/report-csv.ts): başlıklar şubenin dilinde; liste yalnız profili varsayılan olmayan kasada
+ * İşlem listesinin CSV'si (shared/report-csv.ts): başlıklar indirenin ekranının dilinde (`dil`, yoksa şubenin); liste yalnız profili varsayılan olmayan kasada
  * açık olduğundan sayı ve tarih şubenin biçiminde (virgül ayraç, noktalı ondalık, "2026-12-11 19:20")
  */
 cashRoutes.get('/days/:id/islem-kodlari.csv', (c) => {
@@ -609,8 +609,10 @@ cashRoutes.get('/days/:id/islem-kodlari.csv', (c) => {
   const { dil, kesir } = kasaProfili();
   const bicim = csvBicimi(kesir);
   const b = (k: Parameters<typeof cevir>[1]) => cevir(dil, k);
+  const basligi = csvDili(c.req.query('dil'), dil);
+  const baslik = (k: Parameters<typeof cevir>[1]) => cevir(basligi, k);
   const rows: CsvValue[][] = [
-    [b('islemKodu.kod'), b('islemKodu.tur'), b('islemKodu.cins'), b('islemKodu.tutar'), b('islemKodu.saat'), b('islemKodu.kasiyer'), b('islemKodu.adisyon'), b('islemKodu.durum')],
+    [baslik('islemKodu.kod'), baslik('islemKodu.tur'), baslik('islemKodu.cins'), baslik('islemKodu.tutar'), baslik('islemKodu.saat'), baslik('islemKodu.kasiyer'), baslik('islemKodu.adisyon'), baslik('islemKodu.durum')],
     ...islemKodlari(db, day.id).map((r) => [r.reference ?? '', r.methodName, b(islemKoduCinsAnahtari(r.kind)), money(r.amount + r.tip), bicim.tarih(r.at), r.cashier ?? '', r.orderNo ?? b('islemKodu.tahsilat'), r.refunded ? b('islemKodu.iptal') : '']),
   ];
   c.header('content-type', 'text/csv; charset=utf-8');
@@ -626,7 +628,7 @@ cashRoutes.get('/days/:id/islem-kodlari.csv', (c) => {
 cashRoutes.get('/days/:id/whatsapp', (c) => {
   const user = c.get('user');
   if (!can(user, 'kasa.gun') && !can(user, 'rapor.gor')) requirePermission(user, 'rapor.gor');
-  if (!seesNumbers(user)) throw new HttpError(403, 'Gün sonu metni kasa rakamlarını gösterir; yalnız rakamları gören kullanıcı kopyalar', 'forbidden');
+  if (!seesNumbers(user)) throw new HttpError(403, ileti('hata.gun.metinRakam'), 'forbidden');
   const day = getDay(db, c.req.param('id'));
   if (day.closedAt == null) throw new HttpError(409, ileti('hata.day_open.kapanmadi'), 'day_open');
   return c.json({ text: gunSonuWhatsapp(day.id) });

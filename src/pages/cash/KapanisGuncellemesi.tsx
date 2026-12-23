@@ -3,6 +3,7 @@ import { CircleCheck, Loader2, TriangleAlert } from 'lucide-react';
 import { get } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { cn } from '@/lib/cn';
+import { useDilDegeri } from '@/lib/dil';
 import { type KapanisGuncellemesi as Kapanis, kapanisMetni } from '@shared/kapanis-guncellemesi';
 
 /** Bekçinin isteği alıp kanala sorması ve kurulumun bitmesi beklenirken bu aralıkla sorulur (bu bilgisayardaki dosya) */
@@ -17,6 +18,7 @@ const SORMA_MS = 3_000;
  */
 export function KapanisGuncellemesi({ since }: { since: number }) {
   const can = useCan();
+  const dil = useDilDegeri();
   const allowed = can('ayar.yonet') || can('kasa.gun');
   const q = useQuery({
     queryKey: ['guncelleme', 'kapanis', since],
@@ -28,7 +30,7 @@ export function KapanisGuncellemesi({ since }: { since: number }) {
     refetchInterval: (query) => (query.state.data?.asama === 'bitti' || query.state.data?.asama === 'desteklenmiyor' ? false : SORMA_MS),
     refetchIntervalInBackground: true,
   });
-  const { ton, metin } = kapanisMetni(allowed ? (q.data?.asama ?? null) : null, q.data?.yeni ?? null);
+  const { ton, metin } = kapanisMetni(allowed ? (q.data?.asama ?? null) : null, q.data?.yeni ?? null, dil);
   const Icon = { tamam: CircleCheck, hata: TriangleAlert, kur: Loader2, bekle: Loader2, not: null }[ton];
   return (
     <p

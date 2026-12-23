@@ -351,7 +351,7 @@ export default function AuditAdmin() {
     }
     setIndiriliyor(true);
     try {
-      const res = await fetch(`/api/admin/audit.csv?from=${r.from}&to=${r.to}&severity=${severity}`, { headers: { authorization: `Bearer ${getToken()}` } }).catch(() => null);
+      const res = await fetch(`/api/admin/audit.csv?from=${r.from}&to=${r.to}&severity=${severity}&dil=${dil}`, { headers: { authorization: `Bearer ${getToken()}` } }).catch(() => null);
       if (!res?.ok) {
         // Hata (dönem 92 günden uzun, çok kayıt) dosya olarak inmez: sunucunun iletisi ekranın dilinde
         const body = (await res?.json().catch(() => null)) as Record<string, unknown> | null;

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tr } from '@shared/dil';
 import { gerekenProfilSeviyesi, PROFIL_SEVIYESI, profilEngeli, profilEngeliNotu, profilOku, profilSeviyesi, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import { type DonusKasasi, donusDenetimleri, donusEngeli, kalmaEngeli, type SurumKaydi, surumListesiOku, uzaktanSurumBilgisi } from '@shared/surum-donusu';
 import { type Harness, startApp } from './harness';
@@ -272,8 +273,10 @@ describe('Merkez: profili uygulayamayan son sürüm dükkâna gönderilmez', () 
   it("gönderimin bildirimi `kipEngeli` sayısının iki nedenini de söyler (profil engeli de o sayıya girer)", () => {
     const merkezSayfasi = read('src/pages/MerkezPage.tsx');
     const sentText = merkezSayfasi.slice(merkezSayfasi.indexOf('function sentText'), merkezSayfasi.indexOf('function sentText') + 600);
-    expect(sentText).toContain('dükkâna gönderilmedi: son sürüm bu dükkânın menü kaynağını ya da şube profilini bilmiyor');
-    expect(sentText).not.toContain('menünün Asil yönetim panelinden alınmasını bilmiyor');
+    // Metin sözlükte (K4)
+    expect(sentText).toContain("'merkez.sonuc.kip'");
+    expect(tr['merkez.sonuc.kip']).toContain('dükkâna gönderilmedi: son sürüm bu dükkânın menü kaynağını ya da şube profilini bilmiyor');
+    expect(`${sentText} ${tr['merkez.sonuc.kip']}`).not.toContain('menünün Asil yönetim panelinden alınmasını bilmiyor');
   });
 });
 

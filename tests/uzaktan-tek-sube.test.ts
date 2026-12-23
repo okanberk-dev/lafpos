@@ -162,7 +162,7 @@ describe('panelin fiyat cümleleri şubenin parasıyla (shared/panel-fiyat.ts)',
 
   it('şilinli şubede tutar şubenin biçimiyle; ₺ yok', () => {
     expect(fiyatMetni({ priceMinor: 526_000, priceMinorL: null }, kes)).toBe(`KES${NB}5,260`);
-    expect(fiyatOzeti({ sube: 'Nairobi', ad: 'Kikoy Throw', onceki: { priceMinor: 526_000, priceMinorL: null }, yeni: { m: 500_000, l: null }, tek: true, gecerlilik: 'Hemen', para: kes })).toBe(`Nairobi · Kikoy Throw: KES${NB}5,260 → KES${NB}5,000 (−4,9 %) · Hemen`);
+    expect(fiyatOzeti({ sube: 'Nairobi', ad: 'Kikoy Throw', onceki: { priceMinor: 526_000, priceMinorL: null }, yeni: { m: 500_000, l: null }, tek: true, gecerlilik: 'Hemen', para: kes })).toBe(`Nairobi · Kikoy Throw: KES${NB}5,260 → KES${NB}5,000 (−4.9 %) · Hemen`);
     const an = Date.parse('2026-12-16T09:00:00Z');
     const s = fiyatSatiri({ fiyat: 526_000, fiyatL: null }, kalem({ bekleyen: [{ effectiveFrom: '2026-12-17T02:00:00Z', priceMinor: 580_000, priceMinorL: 0, kim: 'Örnek' }] }), false, an, kes);
     expect(s.kasada).toBe(`Kasada şu an KES${NB}5,260`);

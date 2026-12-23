@@ -5,6 +5,7 @@ import { tr } from '@shared/dil';
 import { foldTr, matchesTerms, searchTerms } from '@shared/search';
 import type { KitchenTicket, OrderDTO } from '@shared/types';
 import { type Harness, startApp } from './harness';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * Geçmiş siparişler (22 Kasım 2026, sahip: "geçmiş siparişleri de baristalar vs biz ekrandan görebilelim, karışıklık
@@ -164,7 +165,7 @@ describe('kapanan adisyonlar', () => {
 });
 
 describe('arayüz', () => {
-  const kitchen = readFileSync(new URL('../src/pages/KitchenPage.tsx', import.meta.url), 'utf8');
+  const kitchen = kaynakTr(readFileSync(new URL('../src/pages/KitchenPage.tsx', import.meta.url), 'utf8'));
   const closed = readFileSync(new URL('../src/pages/orders/ClosedOrders.tsx', import.meta.url), 'utf8');
   it('bar geçmişinde künye, arama ve yetkiye bağlı Geri al; kapananda arama, gün seçici ve yeniden yazdır', () => {
     for (const s of ['label="Bugünkü fişlerde ara"', '>Sipariş</dt>', '>Hazır</dt>', '>Teslim</dt>', 'canBar', 'Teslim bekliyor']) expect(kitchen, s).toContain(s);

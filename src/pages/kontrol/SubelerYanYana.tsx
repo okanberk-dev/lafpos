@@ -7,6 +7,7 @@ import { Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { kalemNedeni, kapaliNedeni } from '@/lib/fiyat-metni';
 import { dukkanAcilisSorgusu, dukkanPaneliSorgusu, kontrolMenuSorgusu } from '@/lib/kontrol';
 import { REMOTE, type RemoteShop } from '@/lib/remote';
 import { fold } from '@/lib/shell';
@@ -73,12 +74,12 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
             : p?.demo
               ? t('kontrol.menu.ornekFiyat')
               : null
-          : okuma.neden;
+          : kapaliNedeni(okuma, dil);
     const cevrimici = kasaCevrimici(p?.kasa?.sonGorulme, now);
     const para = paraBicimi(b?.profil ?? null);
     return {
       shop,
-      ad: okuma?.ok ? okuma.subeAdi : subeEtiketiOf(shop),
+      ad: okuma?.ok ? okuma.subeAdi : subeEtiketiOf(shop, dil),
       urunler: b ? urunSatirlari(b) : [],
       menu: okuma?.ok ? okuma : null,
       neden,
@@ -152,7 +153,7 @@ export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[
                   const yerel = duzenleyiciOf(u) === 'kasa';
                   const kalem = !yerel && s.menu ? panelKalemiBul(u, s.menu.kalemler) : null;
                   const f = kalem ? fiyatSatiri(u, kalem, s.kasaAcik, now, s.para, dil) : null;
-                  const kapali = ayniSube ? t('kontrol.yanyana.kapali') : yerel ? t('kontrol.yanyana.kasadaAcilmis') : s.neden ? s.neden : !kalem ? t('kontrol.yanyana.karsiligiYok') : kalem.can !== true ? kalem.can : null;
+                  const kapali = ayniSube ? t('kontrol.yanyana.kapali') : yerel ? t('kontrol.yanyana.kasadaAcilmis') : s.neden ? s.neden : !kalem ? t('kontrol.yanyana.karsiligiYok') : kalem.can !== true ? kalemNedeni(kalem.can, dil) : null;
                   const fiyat = u.fiyatL != null ? `${s.para.tlShort(u.fiyat)} / ${s.para.tlShort(u.fiyatL)}` : s.para.tlShort(u.fiyat);
                   const icerik = (
                     <>

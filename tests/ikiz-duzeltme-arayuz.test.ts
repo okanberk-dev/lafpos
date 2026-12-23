@@ -71,10 +71,10 @@ describe('ikiz kartının satır düzeltmeleri', () => {
     const kart = readFileSync('src/pages/kontrol/IkizKarti.tsx', 'utf8');
     expect(kart).toContain("await gonder({ tur: 'urun.duzenle', veri: r.veri, ad: s.ikiz ?? undefined });");
     expect(kart).toContain("await gonder({ tur: 'platform.ikiz', veri, ad: s.yerel });");
-    expect(kart).toContain('Fişin yerini eşitle');
-    expect(kart).toContain('Paket eşlemesini siteli kopyaya taşı');
+    expect(kart).toContain("t('ikiz.fis.esitle')");
+    expect(kart).toContain("t('ikiz.platform.tasi')");
     expect(kart.match(/await confirmDialog\(/g)!.length).toBeGreaterThanOrEqual(4);
-    expect(readFileSync('src/pages/kontrol/KasaSekmesi.tsx', 'utf8')).toContain('duzeltme={ikizDuzeltmeNedeni(panel)}');
+    expect(readFileSync('src/pages/kontrol/KasaSekmesi.tsx', 'utf8')).toContain('duzeltme={ikizDuzeltmeNedeni(panel, t)}');
   });
 });
 

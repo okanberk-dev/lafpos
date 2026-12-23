@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { paraSimgesi, parseTL, tl } from '@shared/money';
 import type { OrderDTO, OrderItemDTO } from '@shared/types';
 import { cesitliAd } from '@shared/urun-alanlari';
+import { NedenGirdisi } from '@/components/NedenGirdisi';
 import { Button } from '@/components/ui/Button';
 import { Chip, Input, Label, Segmented, Stepper } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -11,6 +12,7 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/dil';
+import { hazirAd, secenekMetni } from '@/lib/kafe-dil';
 import { newRequestId } from '@/lib/requestId';
 
 type Act = <T>(fn: (approverPin?: string) => Promise<T>, ok?: string) => Promise<T | null>;
@@ -96,7 +98,7 @@ export function SatirPenceresi({
     }
   };
 
-  const altBilgi = [item.optionsText, tl(item.qty * item.unitPrice)].filter(Boolean).join(' · ');
+  const altBilgi = [secenekMetni(item.optionsText), tl(item.qty * item.unitPrice)].filter(Boolean).join(' · ');
   return (
     <Modal
       open
@@ -180,14 +182,14 @@ export function SatirPenceresi({
                     setHata(null);
                   }}
                 >
-                  {r}
+                  {hazirAd('neden', r)}
                 </Chip>
               ))}
             </div>
-            <Input
+            <NedenGirdisi
               value={neden}
-              onChange={(e) => {
-                setNeden(e.target.value.slice(0, 200));
+              onChange={(metin) => {
+                setNeden(metin);
                 setHata(null);
               }}
               placeholder={t('perakende.nedenYaz')}

@@ -2,6 +2,7 @@ import { PROFIL_KAPALI } from '@shared/profil-ekranlari';
 import { useQuery } from '@tanstack/react-query';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { cevir, type Dil, type DilAnahtari, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { fmtTime } from '@shared/time';
 import type { PickupBoardDTO, PickupEntryDTO } from '@shared/types';
@@ -10,7 +11,7 @@ import { IconButton } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/misc';
 import { AsilPosImza } from '@/components/AsilPosImza';
 import { AsilPosKaro } from '@/components/AsilPosLogo';
-import { ApiError, get } from '@/lib/api';
+import { ApiError, get, hataCevirisi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
 import { sitesizSayfa } from '@/lib/kimlik';
@@ -51,6 +52,9 @@ export default function PickupBoardPage() {
     known.current = new Set(ready.map((r) => r.id));
   }, [board.data, sound]);
 
+  // Müşterinin gördüğü ekran şubenin dilinde (docs/10-DIL.md): bu cihazda seçili dil ve ekranı açan kişi değiştirmez
+  const dil = gecerliDil(board.data?.dil) ? board.data.dil : VARSAYILAN_DIL;
+  const t = (anahtar: DilAnahtari) => cevir(dil, anahtar);
   const preparing = board.data?.preparing ?? [];
   const ready = board.data?.ready ?? [];
   // İlk yüklemede iskelet; hiç veri gelmeden bağlantı koptuysa sütun bunu söyler: bekleyen müşteri sahte "sipariş yok" görmesin
@@ -62,7 +66,7 @@ export default function PickupBoardPage() {
     return (
       <div className="grid h-full place-items-center bg-bg p-6">
         <p role="status" className="max-w-[32ch] text-balance text-center text-xl text-muted md:text-2xl">
-          {board.error.message}
+          {hataCevirisi(board.error.code, board.error.status, board.error.data, gecerliDil(board.error.data?.dil) ? board.error.data.dil : VARSAYILAN_DIL) ?? board.error.message}
         </p>
       </div>
     );
@@ -76,10 +80,10 @@ export default function PickupBoardPage() {
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-semibold md:text-2xl">{businessName}</h1>
           {/* Telefonda sütunlar alt alta: yön tarifi yalnız geniş ekranda */}
-          <p className="hidden text-base text-muted md:block">Numaranız Hazır listesine geçince siparişiniz hazırdır</p>
+          <p className="hidden text-base text-muted md:block">{t('cagriEkrani.yon')}</p>
         </div>
         {/* Personel kontrolü müşteri yüzünde sessiz: yalnız ikon; aç-kapa düğmesinin adı sabit, durumu aria-pressed */}
-        <IconButton label="Hazır sesi" title={sound ? 'Sesi kapat' : 'Sesi aç'} aria-pressed={sound} onClick={() => setSound(!sound)} className="text-muted">
+        <IconButton label={t('cagriEkrani.ses')} title={sound ? t('barEkrani.sesKapat') : t('barEkrani.sesAc')} aria-pressed={sound} onClick={() => setSound(!sound)} className="text-muted">
           {sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
         </IconButton>
         {/* Saat numaralarla yarışmaz; yoklama düşerse personel küçük bir işaret görür (müşteriyi korkutmaz) */}
@@ -90,21 +94,21 @@ export default function PickupBoardPage() {
           {board.isError && !offline && (
             <span role="status" className="inline-flex items-center gap-1.5 text-[13px] text-muted">
               <span aria-hidden="true" className="size-2 rounded-full bg-[var(--admin-warning)]" />
-              Bağlantı bekleniyor
+              {t('cagriEkrani.baglanti')}
             </span>
           )}
         </span>
       </header>
 
       <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-[1fr_1.4fr]">
-        <Column title="Hazırlanıyor" count={preparing.length} tone="muted" loading={loading} empty={offline ? 'Bağlantı bekleniyor' : 'Şu an hazırlanan sipariş yok'}>
+        <Column title={t('cagriEkrani.hazirlaniyor')} count={preparing.length} tone="muted" loading={loading} empty={offline ? t('cagriEkrani.baglanti') : t('cagriEkrani.bosHazirlanan')}>
           {preparing.map((e) => (
-            <Entry key={e.id} entry={e} />
+            <Entry key={e.id} entry={e} dil={dil} />
           ))}
         </Column>
-        <Column title="Hazır" count={ready.length} tone="ready" loading={loading} empty={offline ? 'Bağlantı gelince numaralar burada görünür' : 'Numaranız hazır olunca burada görünür'}>
+        <Column title={t('cagriEkrani.hazir')} count={ready.length} tone="ready" loading={loading} empty={offline ? t('cagriEkrani.bosBaglanti') : t('cagriEkrani.bosHazir')}>
           {ready.map((e) => (
-            <Entry key={e.id} entry={e} ready fresh={now - e.readyAt < FRESH_MS} />
+            <Entry key={e.id} entry={e} dil={dil} ready fresh={now - e.readyAt < FRESH_MS} />
           ))}
         </Column>
       </div>
@@ -138,7 +142,8 @@ function Column({ title, count, tone, loading, empty, children }: { title: strin
   );
 }
 
-function Entry({ entry, ready, fresh }: { entry: PickupEntryDTO; ready?: boolean; fresh?: boolean }) {
+function Entry({ entry, dil, ready, fresh }: { entry: PickupEntryDTO; dil: Dil; ready?: boolean; fresh?: boolean }) {
+  const t = (anahtar: DilAnahtari) => cevir(dil, anahtar);
   // Platformun kodu müşterinin uygulamada gördüğü kimlik ("A7KX", Getir'de 4 rakam); uzun kod küçük yazılır, kırpılmaz
   const big = entry.table ?? entry.code ?? String(entry.no);
   const long = !entry.table && !!entry.code && entry.code.length > 5;
@@ -152,7 +157,7 @@ function Entry({ entry, ready, fresh }: { entry: PickupEntryDTO; ready?: boolean
       )}
     >
       {/* Yarı self servis: numara yerine masa; müşteri kalkmaz, personel getirir. Etiketler büyük harfsiz, uzaktan okunur boyda */}
-      {entry.table && <span className="mb-1 text-base font-semibold text-ink-2">Masa</span>}
+      {entry.table && <span className="mb-1 text-base font-semibold text-ink-2">{t('cagriEkrani.masa')}</span>}
       <span
         className={cn(
           'tabular max-w-full leading-none tracking-tight',
@@ -162,10 +167,10 @@ function Entry({ entry, ready, fresh }: { entry: PickupEntryDTO; ready?: boolean
       >
         {big}
       </span>
-      {entry.table && <span className="mt-2 text-sm font-medium text-ink-2">{ready ? 'Masanıza geliyor' : 'Masanıza getirilecek'}</span>}
+      {entry.table && <span className="mt-2 text-sm font-medium text-ink-2">{ready ? t('cagriEkrani.geliyor') : t('cagriEkrani.getirilecek')}</span>}
       {entry.platform && !entry.table && <span className="mt-2 text-base font-semibold text-ink-2">{PLATFORM_LABEL[entry.platform]}</span>}
       {entry.name && <span className="mt-2 max-w-full truncate text-lg font-semibold">{entry.name}</span>}
-      {entry.online && <span className="mt-1 text-sm font-medium text-muted">Uygulama</span>}
+      {entry.online && <span className="mt-1 text-sm font-medium text-muted">{t('cagriEkrani.uygulama')}</span>}
     </div>
   );
 }

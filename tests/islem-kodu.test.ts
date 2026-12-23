@@ -434,6 +434,11 @@ describe('Kenya kasası', () => {
     expect(mpesa).toBeDefined();
     expect(mpesa).toMatch(/^REQ0000001,M-Pesa,Mobile money,\d+,\d{4}-\d{2}-\d{2} \d{2}:\d{2},/);
     expect(satirlar).toHaveLength(liste.rows.length + 1);
+    // Türkçe ekrana Türkçe başlık; satırlar aynı
+    const turkce = await h.call<string>('mudur', 'GET', `/cash/days/${gun.day.id}/islem-kodlari.csv?dil=tr`);
+    const satirlarTr = turkce.json.replace(/^\uFEFF/, '').trim().split('\r\n');
+    expect(satirlarTr[0]).toBe('Kod,Tür,Cins,Tutar,Saat,Kasiyer,Satış,Durum');
+    expect(satirlarTr.slice(1)).toEqual(satirlar.slice(1));
   });
 
   // Değişkenle: sunucu tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz

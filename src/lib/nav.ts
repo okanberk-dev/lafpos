@@ -115,9 +115,11 @@ export function navAriaLabel(n: NavItem, dil: Dil = 'tr'): string | undefined {
 
 /**
  * Menü öğesinin seçili dildeki adları (sözlükte `nav.<yol>.ad` ve `nav.<yol>.baslik`). Türkçede öğe olduğu gibi döner;
- * sözlükte olmayan ekran (Uzaktan'ın Merkez ve İndir'i) Türkçe kalır. Menünün kendisi (yetki, sıra, sekmeler) değişmez
+ * sözlükte olmayan ekran Türkçe kalır. Menünün kendisi (yetki, sıra, sekmeler) değişmez. AsilPOS Uzaktan'ın şubeye ait
+ * olmayan ekranları (Merkez, İndir) seçili şubenin değil hesabın dilinde (`hesap`; verilmezse ekranınki)
  */
-export function navMetni(n: NavItem, dil: Dil): NavItem {
+export function navMetni(n: NavItem, ekranDili: Dil, hesap: Dil = ekranDili): NavItem {
+  const dil = HESAP_EKRANLARI.includes(n.to) ? hesap : ekranDili;
   if (dil === 'tr') return n;
   const yol = n.to.slice(1);
   const ad = `nav.${yol}.ad`;
@@ -128,6 +130,9 @@ export function navMetni(n: NavItem, dil: Dil): NavItem {
     title: cevirisiVar(dil, baslik) ? cevir(dil, baslik) : n.title,
   };
 }
+
+/** Uzaktan'ın hesaba ait ekranları (src/lib/download.ts; adları hesabın dilinde) */
+const HESAP_EKRANLARI: readonly string[] = ['/merkez', '/indir'];
 
 /** Adisyonun geldiği ekran: rayda ve alt sekmede o ekran etkin görünür */
 export const useNavOrigin = create<{ to: string | null }>(() => ({ to: null }));

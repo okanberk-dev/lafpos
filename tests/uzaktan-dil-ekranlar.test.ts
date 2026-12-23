@@ -497,15 +497,20 @@ describe('Uzaktan yönetimin sözlüğü', () => {
       expect(kalan, `${k}: ${en[k]}`).toEqual([]);
     }
 
-    // Sayfa başlığı: "Tümü" her dilde bugünkü Türkçe; mağazada şubenin dilinde, Türkçede bugünkü metin
+    // Sayfa başlığı: "Tümü" kişinin dilinde (K4), Türkçesi bugünkü metin; mağazada şubenin dilinde, Türkçede bugünkü metin
     const { remoteTitle } = await import('../src/lib/remote');
     const enT = (k: Parameters<typeof cevir>[1], d?: Parameters<typeof cevir>[2]) => cevir('en', k, d);
     const trT = (k: Parameters<typeof cevir>[1], d?: Parameters<typeof cevir>[2]) => cevir('tr', k, d);
     const sube = { id: 'ke01', ad: 'Westlands' } as never;
-    expect(remoteTitle(true, true, null, enT)).toBe('Tümü · AsilPOS Uzaktan');
+    expect(remoteTitle(true, true, null, trT)).toBe('Tümü · AsilPOS Uzaktan');
+    expect(remoteTitle(true, true, null, enT)).toBe('All branches · AsilPOS Uzaktan');
     expect(remoteTitle(true, false, sube, trT)).toBe('Westlands · AsilPOS Uzaktan');
     expect(remoteTitle(true, false, null, trT)).toBe('Şube · AsilPOS Uzaktan');
     expect(remoteTitle(true, false, sube, enT)).toBe('Westlands · AsilPOS Uzaktan');
+    // Adı gelmemiş şube de ekranın dilinde
+    const adsiz = { id: '3f2a9c', ad: null } as never;
+    expect(remoteTitle(true, false, adsiz, trT)).toBe('Şube 3f2a · AsilPOS Uzaktan');
+    expect(remoteTitle(true, false, adsiz, enT)).toBe('Branch 3f2a · AsilPOS Uzaktan');
     // Ürünün adı çevrilmez: İngilizcede de her yerde "AsilPOS Uzaktan" (sekme başlığı, Tümü, bağlantı ve iki adım metinleri)
     expect(Object.entries(en).filter(([, v]) => /AsilPOS Remote/.test(v))).toEqual([]);
     expect(remoteTitle(false, false, sube, enT)).toBeNull();

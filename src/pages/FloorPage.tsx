@@ -4,7 +4,7 @@ import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { paraSimgesi, tlShort } from '@shared/money';
 import { bookingHours, bookingPayment } from '@shared/karaoke';
-import { TABLE_CALL_OPEN_MS, type TableCallDTO, tableCallReasonText } from '@shared/site-alerts';
+import { TABLE_CALL_OPEN_MS, type TableCallDTO } from '@shared/site-alerts';
 import { fmtAgo, fmtElapsed } from '@shared/time';
 import type { FloorOrderSummary, FloorStateDTO, OrderDTO, SiteKaraokeBookingDTO, TableDTO } from '@shared/types';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
@@ -16,14 +16,18 @@ import { errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
 import { PLAN_RATIO, planMinHeight } from '@/lib/floorLayout';
 import { useFinePointer, useLocalPref, useMediaQuery, useTick } from '@/lib/hooks';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { REMOTE, remotePollMs } from '@/lib/remote';
 import { openCounterSale } from '@/lib/counter';
+import { cagriNedeni, etiketAdi } from '@/lib/kafe-dil';
 
 export default function FloorPage() {
+  const tt = useT();
+  const dil = useDilDegeri();
   const boot = useBoot();
   const can = useCan();
   const navigate = useNavigate();
@@ -52,7 +56,7 @@ export default function FloorPage() {
     if (orders.length === 1 && orders[0].source === 'pos') return navigate(`/adisyon/${orders[0].id}`);
     if (orders.length) return setChoose({ table: t, orders });
     if (!boot.day) {
-      toast.warn('Gün açılmadı. Önce Kasa ekranından günü açın');
+      toast.warn(tt('masalar.gunAcilmadi'));
       return navigate('/kasa');
     }
     open.mutate({ type: 'masa', tableId: t.id });
@@ -68,7 +72,7 @@ export default function FloorPage() {
   if (floor.isError && !floor.data) {
     return (
       <div className="grid h-full place-items-center p-4">
-        <ErrorState title="Masalar alınamadı" error={floor.error} retrying={floor.isFetching} onRetry={() => void floor.refetch()} />
+        <ErrorState title={tt('masalar.alinamadi')} error={floor.error} retrying={floor.isFetching} onRetry={() => void floor.refetch()} />
       </div>
     );
   }
@@ -94,15 +98,15 @@ export default function FloorPage() {
   // Açık hesap: kasanın adisyonlarında tahsil edilecek (sitede ödenmiş QR siparişi girmez)
   const openDue = occupied.reduce((sum, t) => sum + (floor.data?.tables[t.id] ?? []).filter((o) => o.source === 'pos').reduce((a, o) => a + Math.max(0, o.total - o.paid), 0), 0);
   const sectionBusy = tables.filter((t) => (floor.data?.tables[t.id]?.length ?? 0) > 0).length;
-  const today = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }).format(now);
+  const today = new Intl.DateTimeFormat(dil === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }).format(now);
 
   const viewToggle = wide && (
     // Keel segmenti (.k-seg): saydam mürekkep ray, seçili beyaz başparmak
-    <div role="radiogroup" aria-label="Görünüm" className="k-seg inline-flex">
+    <div role="radiogroup" aria-label={tt('masalar.gorunum')} className="k-seg inline-flex">
       {(
         [
-          ['plan', 'Plan görünümü', LayoutGrid],
-          ['liste', 'Liste görünümü', List],
+          ['plan', tt('masalar.plan'), LayoutGrid],
+          ['liste', tt('masalar.liste'), List],
         ] as const
       ).map(([v, label, Icon]) => (
         <button
@@ -128,39 +132,39 @@ export default function FloorPage() {
        * satırının sağında yan yana, en sağda ana eylem (panonun "Add New Wallet"ı)
        */}
       <Button icon={<ShoppingBag className="size-4" />} onClick={() => setTakeaway('gelal')} className="max-sm:hidden">
-        Gel-al
+        {tt('masalar.gelal')}
       </Button>
-      <IconButton label="Gel-al" variant="secondary" onClick={() => setTakeaway('gelal')} className="sm:hidden">
+      <IconButton label={tt('masalar.gelal')} variant="secondary" onClick={() => setTakeaway('gelal')} className="sm:hidden">
         <ShoppingBag className="size-[18px]" />
       </IconButton>
       {can('paket.yonet') && (
         <>
           <Button icon={<Bike className="size-4" />} onClick={() => setTakeaway('paket')} className="max-sm:hidden">
-            Paket
+            {tt('masalar.paket')}
           </Button>
-          <IconButton label="Paket" variant="secondary" onClick={() => setTakeaway('paket')} className="sm:hidden">
+          <IconButton label={tt('masalar.paket')} variant="secondary" onClick={() => setTakeaway('paket')} className="sm:hidden">
             <Bike className="size-[18px]" />
           </IconButton>
         </>
       )}
       <Button variant="primary" className="max-sm:flex-1" loading={open.isPending && open.variables?.type === 'tezgah'} onClick={() => (boot.day ? open.mutate({ type: 'tezgah' }) : navigate('/kasa'))}>
-        Tezgâh satışı
+        {tt('masalar.tezgah')}
       </Button>
     </>
   );
 
   // Masasız siparişler ve bugünkü rezervasyonlar: geniş ekranda sağdaki ikinci dizin kartında, darda yaprakta
   const othersList = (
-    <section aria-label="Masasız siparişler">
+    <section aria-label={tt('masalar.masasiz')}>
           <div className="flex items-end gap-2 px-4 pb-2 pt-4 md:px-5 md:pt-5 lg:px-2.5 lg:pt-3">
-            <h2 className="flex-1 font-headline text-base font-semibold tracking-[-0.015em]">Masasız siparişler</h2>
+            <h2 className="flex-1 font-headline text-base font-semibold tracking-[-0.015em]">{tt('masalar.masasiz')}</h2>
             {/* Sayı hapı sıfırsa gizli (kit kuralı) */}
             {list.length > 0 && <span className="tabular min-w-6 rounded-full bg-[var(--admin-ink-fill)] px-2 py-0.5 text-center text-xs font-semibold text-[var(--admin-on-ink)]">{list.length}</span>}
           </div>
           <div className="flex-1 px-2 pb-3 md:px-3 lg:px-0 lg:pb-0">
             {list.length === 0 && (
-              <EmptyState compact art="fis" title="Masasız açık sipariş yok">
-                Tezgâh, gel-al, paket ve online siparişler burada
+              <EmptyState compact art="fis" title={tt('masalar.masasizYok')}>
+                {tt('masalar.masasizMetin')}
               </EmptyState>
             )}
             <div className="lp-enter">
@@ -171,20 +175,20 @@ export default function FloorPage() {
                   </span>
                   <span className="min-w-0 flex-1">
                     {/* Platformun kısa kodu ("Trendyol Go 049") kurye ve barın söylediği numara: dar sütunda üç noktayla yutulmaz, alt satıra iner; tam adı ipucunda */}
-                    <span className="line-clamp-2 break-words font-headline text-[15px] font-bold leading-tight tracking-[-0.02em]" title={o.label}>
-                      {o.label}
+                    <span className="line-clamp-2 break-words font-headline text-[15px] font-bold leading-tight tracking-[-0.02em]" title={etiketAdi(o.label)}>
+                      {etiketAdi(o.label)}
                     </span>
-                    <span className="text-xs text-muted">{joinMeta([o.itemCount > 0 && `${o.itemCount} ürün`, fmtAgo(o.openedAt, now)])}</span>
+                    <span className="text-xs text-muted">{joinMeta([o.itemCount > 0 && tt(o.itemCount === 1 ? 'siparisler.urunTek' : 'siparisler.urun', { sayi: o.itemCount }), fmtAgo(o.openedAt, now, dil)])}</span>
                   </span>
                   {o.itemCount === 0 ? (
-                    <span className="text-xs text-muted">Boş</span>
+                    <span className="text-xs text-muted">{tt('siparisler.bosAdisyon')}</span>
                   ) : (
                     <span className="tabular text-right font-headline text-base font-bold">
                       {tlShort(o.total)}
                       {/* Sitede ödenen tutar tahsil edilecek gibi okunmasın: mor "Sitede ödendi" (seçim penceresiyle aynı söz) */}
-                      {o.source === 'laffogato' && <span className="block font-sans text-xs font-medium text-violet-ink">Sitede ödendi</span>}
+                      {o.source === 'laffogato' && <span className="block font-sans text-xs font-medium text-violet-ink">{tt('siparisler.sitedeOdendi')}</span>}
                       {/* Hazırlanan mavi (bar ekranıyla aynı dil); sarı yalnız zamana */}
-                      {o.pendingKitchen > 0 && <span className="block font-sans text-xs font-medium text-blue-ink">{o.pendingKitchen} barda</span>}
+                      {o.pendingKitchen > 0 && <span className="block font-sans text-xs font-medium text-blue-ink">{tt('siparisler.barda', { sayi: o.pendingKitchen })}</span>}
                     </span>
                   )}
                 </button>
@@ -194,13 +198,13 @@ export default function FloorPage() {
               <div className="mt-2 border-t border-[var(--admin-divider)] px-2 pt-3">
                 {/* Mikro etiket Poppins (h3 kendiliğinden Gabarito alır) */}
                 <h3 className="flex items-center gap-1.5 pb-1.5 font-sans text-xs font-medium tracking-normal text-muted">
-                  <CalendarClock className="size-3.5" /> Bugünkü rezervasyonlar
+                  <CalendarClock className="size-3.5" /> {tt('masalar.rezervasyonlar')}
                 </h3>
                 {reservations.map((r) => (
                   <div key={r.id} className="flex items-center gap-2 rounded-lg px-1 py-1.5 text-sm">
                     <span className="tabular font-semibold">{r.time}</span>
                     <span className="flex-1 truncate">{r.name}</span>
-                    <span className="text-xs text-muted">{r.guests} kişi</span>
+                    <span className="text-xs text-muted">{tt(r.guests === 1 ? 'masalar.kisiTek' : 'masalar.kisi', { sayi: r.guests })}</span>
                   </div>
                 ))}
                 {siteKaraoke.map((b) => (
@@ -216,19 +220,19 @@ export default function FloorPage() {
     // Pano: başlık satırında ad ve gün, sağda büyük sayılar ve eylemler; bölümler üst çubuğun ortasında (telefonda hap
     // şeridi); yaprakta masa planı, geniş ekranda sağ kartta masasız siparişler
     <Stage
-      name="Masalar"
+      name={tt('nav.masalar.ad')}
       // Doluluk ve hesap büyük sayılarda: cümle yalnız günü ve salonun büyüklüğünü söyler (sütun kısa kalır)
-      sub={`${today} · ${boot.tables.length} masa`}
+      sub={tt(boot.tables.length === 1 ? 'masalar.altBaslikTek' : 'masalar.altBaslik', { bugun: today, sayi: boot.tables.length })}
       hero={[
-        { label: 'Dolu masa', value: occupied.length },
-        ...(billed > 0 ? [{ label: 'Hesap istendi', value: billed, tone: 'signal' as const }] : []),
-        { label: 'Açık hesap', value: tlShort(openDue), money: true },
+        { label: tt('masalar.doluMasa'), value: occupied.length },
+        ...(billed > 0 ? [{ label: tt('masalar.hesapIstendi'), value: billed, tone: 'signal' as const }] : []),
+        { label: tt('masalar.acikHesap'), value: tlShort(openDue), money: true },
       ]}
       actions={actions}
       menu={
         boot.sections.length > 1 && (
           // Bölümler: geniş ekranda numaralı büyük satırlar (dolu masa sayısıyla), darda hap şeridi
-          <div role="tablist" aria-label="Bölümler" className="lp-menu">
+          <div role="tablist" aria-label={tt('masalar.bolumler')} className="lp-menu">
             {boot.sections.map((sec) => (
               <button key={sec.id} type="button" role="tab" aria-selected={sec.id === section?.id} onClick={() => setSectionId(sec.id)} className="lp-menu-item">
                 <span className="min-w-0 flex-1 truncate" data-text={sec.name}>
@@ -241,7 +245,7 @@ export default function FloorPage() {
         )
       }
       aside={othersList}
-      leafLabel="Masa planı"
+      leafLabel={tt('masalar.masaPlani')}
       leafClassName="flex flex-col"
     >
       {/*
@@ -249,19 +253,19 @@ export default function FloorPage() {
        * Alçak ekranda (küçük kasa bilgisayarı, Windows'ta %125-150 ölçek, yatay telefon) bölüm en küçük boyunun altına
        * inmez, yaprak kayar: plan düğme olmaktan çıkacak kadar küçülmez, altındaki bölümle üst üste binmez
        */}
-      <section aria-label={section?.name ?? 'Masalar'} className="flex min-w-0 flex-col md:flex-1">
+      <section aria-label={section?.name ?? tt('nav.masalar.ad')} className="flex min-w-0 flex-col md:flex-1">
         {/* Yaprağın başı: seçili bölümün adı ve doluluğu, sağda görünüm */}
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--admin-divider)] px-4 py-3.5 md:px-5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h2 className="text-lg font-bold tracking-[-0.025em]">{section?.name ?? 'Masalar'}</h2>
+            <h2 className="text-lg font-bold tracking-[-0.025em]">{section?.name ?? tt('nav.masalar.ad')}</h2>
             {/* Bölümün özeti sade sayaçlarda: toplam, dolu (turuncu nokta), boş */}
             <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-2">
-              <span className="tabular inline-flex h-6 items-center rounded-lg bg-surface-2 px-2 ring-1 ring-inset ring-[var(--admin-border)]">{tables.length} masa</span>
+              <span className="tabular inline-flex h-6 items-center rounded-lg bg-surface-2 px-2 ring-1 ring-inset ring-[var(--admin-border)]">{tt(tables.length === 1 ? 'masalar.masaTek' : 'masalar.masa', { sayi: tables.length })}</span>
               <span className="tabular inline-flex h-6 items-center gap-1.5 rounded-lg bg-[var(--admin-primary-soft)] px-2 text-[var(--admin-primary-ink)]">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--admin-primary)]" />
-                {sectionBusy} dolu
+                {tt('masalar.dolu', { sayi: sectionBusy })}
               </span>
-              <span className="tabular inline-flex h-6 items-center rounded-lg bg-surface-2 px-2 ring-1 ring-inset ring-[var(--admin-border)]">{Math.max(0, tables.length - sectionBusy)} boş</span>
+              <span className="tabular inline-flex h-6 items-center rounded-lg bg-surface-2 px-2 ring-1 ring-inset ring-[var(--admin-border)]">{tt('masalar.bosSayi', { sayi: Math.max(0, tables.length - sectionBusy) })}</span>
             </span>
           </div>
           {viewToggle}
@@ -271,10 +275,10 @@ export default function FloorPage() {
         {!boot.day && !REMOTE && (
           <div role="status" className="mx-4 mt-2 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-full border border-[var(--admin-warning-line)] bg-[var(--admin-warning-soft)] py-1 pl-4 pr-1.5 text-[13px] text-ink md:mx-6">
             <Lock aria-hidden="true" className="size-3.5 shrink-0 text-[var(--admin-warning)]" />
-            <span className="min-w-0 flex-1">{can('kasa.gun') ? 'Gün açılmadı. Masa açmak için önce günü açın' : 'Gün açılmadı. Yetkili birinin günü açması gerekiyor'}</span>
+            <span className="min-w-0 flex-1">{can('kasa.gun') ? tt('masalar.gunAcin') : tt('masalar.gunYetkili')}</span>
             {can('kasa.gun') && (
               <Link to="/kasa" className={buttonClass('secondary', 'sm')}>
-                Günü aç
+                {tt('masalar.gunuAc')}
               </Link>
             )}
           </div>
@@ -290,16 +294,16 @@ export default function FloorPage() {
           {tables.length === 0 ? (
             <EmptyState
               icon={<LayoutGrid />}
-              title="Masa planı boş"
+              title={tt('masalar.planBos')}
               action={
                 can('ayar.yonet') && (
                   <Link to="/yonetim/masa-plani" className={buttonClass('primary', 'sm')}>
-                    Masa planını aç
+                    {tt('masalar.planiAc')}
                   </Link>
                 )
               }
             >
-              Masaları Yönetim › Masa planı’ndan ekleyin; tezgâh, gel-al ve paket satışı masasız da çalışır
+              {tt('masalar.planBosMetin')}
             </EmptyState>
           ) : effectiveView === 'plan' ? (
             // Plan kabın hem enine hem boyuna sığar (16:10; en çok kabın eni ya da boyunun 1.6 katı), en küçük boyunun
@@ -329,20 +333,20 @@ export default function FloorPage() {
           )}
         </div>
         <footer className="hidden shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-t border-[var(--admin-divider)] px-5 py-3 text-xs text-muted sm:flex">
-          <Legend className="border border-[var(--admin-border-strong)] bg-surface" label="Boş" />
-          <Legend className="[background:var(--table-busy)]" label="Dolu" />
-          <Legend className="shadow-[inset_2px_0_0_var(--table-busy-edge),inset_5px_0_0_var(--table-flag)] [background:var(--table-busy)]" label="Hesap istendi" />
-          <Legend className="shadow-[inset_0_-2px_0_var(--table-busy-edge),inset_0_-5px_0_var(--table-flag)] [background:var(--table-busy)]" label="Kısmen ödendi" />
+          <Legend className="border border-[var(--admin-border-strong)] bg-surface" label={tt('siparisler.bosAdisyon')} />
+          <Legend className="[background:var(--table-busy)]" label={tt('masalar.doluKisa')} />
+          <Legend className="shadow-[inset_2px_0_0_var(--table-busy-edge),inset_5px_0_0_var(--table-flag)] [background:var(--table-busy)]" label={tt('masalar.hesapIstendi')} />
+          <Legend className="shadow-[inset_0_-2px_0_var(--table-busy-edge),inset_0_-5px_0_var(--table-flag)] [background:var(--table-busy)]" label={tt('masalar.kismen')} />
           {/* Online sipariş yalnız siteye bağlı kasada gelir (DS-2) */}
           {!!boot.integrations.laffogatoUrl && <Legend className="border border-violet-line bg-violet-soft" label="Online" />}
-          <Legend className="border border-[var(--admin-border-strong)] bg-surface" dot label="Rezerve" />
+          <Legend className="border border-[var(--admin-border-strong)] bg-surface" dot label={tt('masalar.rezerve')} />
         </footer>
       </section>
 
       {/* Masasız siparişler: geniş ekranda sağdaki kartta, darda yaprağın altında saç teliyle ayrılan bölüm */}
       <div className="shrink-0 border-t border-[var(--admin-border)] lg:hidden">{othersList}</div>
 
-      <Modal open={!!choose} onClose={() => setChoose(null)} title={choose ? `${choose.table.name} hesapları` : ''} size="sm">
+      <Modal open={!!choose} onClose={() => setChoose(null)} title={choose ? tt('masalar.hesaplari', { ad: choose.table.name }) : ''} size="sm">
         <div className="space-y-2 p-4">
           {choose?.orders.map((o) => {
             const online = o.source === 'laffogato';
@@ -352,15 +356,15 @@ export default function FloorPage() {
                 <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                   {online && <Globe className="size-4 shrink-0 text-[var(--admin-hue-violet)]" />}
                   <span className="truncate">
-                    {online ? 'Online sipariş' : `Hesap ${checkNo}`} <span className="text-muted">#{o.no}</span>
+                    {online ? tt('masalar.onlineSiparis') : tt('masalar.hesap', { no: checkNo })} <span className="text-muted">#{o.no}</span>
                   </span>
                 </span>
-                {online ? <span className="shrink-0 text-xs font-medium text-violet-ink">Sitede ödendi</span> : <span className="tabular shrink-0 font-semibold">{tlShort(o.total)}</span>}
+                {online ? <span className="shrink-0 text-xs font-medium text-violet-ink">{tt('siparisler.sitedeOdendi')}</span> : <span className="tabular shrink-0 font-semibold">{tlShort(o.total)}</span>}
               </button>
             );
           })}
           <Button block icon={<Plus className="size-4" />} onClick={() => choose && open.mutate({ type: 'masa', tableId: choose.table.id, newCheck: true })}>
-            {choose?.orders.some((o) => o.source === 'pos') ? 'Yeni ayrı hesap aç' : 'Yeni hesap aç'}
+            {choose?.orders.some((o) => o.source === 'pos') ? tt('masalar.yeniAyriHesap') : tt('masalar.yeniHesap')}
           </Button>
         </div>
       </Modal>
@@ -372,18 +376,20 @@ export default function FloorPage() {
 
 /** Sitedeki karaoke rezervasyonu (yan listede): saat aralığı, ad, kişi, ödeme durumu, not */
 function SiteKaraokeRow({ booking: b, past }: { booking: SiteKaraokeBookingDTO; past: boolean }) {
-  const pay = bookingPayment(b);
+  const t = useT();
+  const dil = useDilDegeri();
+  const pay = bookingPayment(b, dil);
   return (
     <div className={cn('rounded-lg px-1 py-1.5 text-sm', past && 'opacity-60')}>
       <div className="flex items-center gap-2">
-        <Mic2 className="size-3.5 shrink-0 text-[var(--admin-hue-violet)]" aria-label="Karaoke odası" />
+        <Mic2 className="size-3.5 shrink-0 text-[var(--admin-hue-violet)]" aria-label={t('masalar.karaokeOdasi')} />
         <span className="tabular font-semibold">{bookingHours(b)}</span>
-        <span className="min-w-0 flex-1 truncate">{b.firstName || 'Adsız'}</span>
-        <span className="text-xs text-muted">{b.guests} kişi</span>
+        <span className="min-w-0 flex-1 truncate">{b.firstName || t('masalar.adsiz')}</span>
+        <span className="text-xs text-muted">{t(b.guests === 1 ? 'masalar.kisiTek' : 'masalar.kisi', { sayi: b.guests })}</span>
       </div>
       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 pl-5">
         <Badge tone={pay.tone}>{pay.text}</Badge>
-        {b.session?.active && <span className="text-xs text-muted">#{b.session.orderNo} sayaçta</span>}
+        {b.session?.active && <span className="text-xs text-muted">{t('masalar.sayacta', { no: b.session.orderNo })}</span>}
       </div>
       {b.note && (
         <div className="truncate pl-5 text-xs italic text-ink-2" title={b.note}>
@@ -406,7 +412,7 @@ function Legend({ className, dot, label }: { className: string; dot?: boolean; l
 }
 
 /** Masa kartındaki çağrı hapının kısa sebebi */
-const CALL_SHORT: Record<string, string> = { waiter: 'Garson', water: 'Su', napkin: 'Peçete' };
+const CALL_SHORT: Record<string, DilAnahtari> = { waiter: 'cagri.garsonKisa', water: 'cagri.suKisa', napkin: 'cagri.peceteKisa' };
 
 /**
  * Masa (kitin gemi kartı): boş masa kesikli kenarlı açık kart, dolu masa marka turuncusunun degradesinde (uzaktan bir
@@ -443,6 +449,8 @@ function TableTile({
   className?: string;
   style?: React.CSSProperties;
 }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const busy = orders.length > 0;
   // Tutar, hesap ve kısmi ödeme yalnız kasanın adisyonlarından: sunucu sitede ödenmiş QR siparişini tutarı kadar ödenmiş
   // yazar; toplama girse yalnız onu olan masa borçlu "Dolu", yanında adisyon olan masa "Kısmen ödendi" görünürdü
@@ -463,7 +471,7 @@ function TableTile({
   const round = table.shape === 'round';
   // Turuncu kartta ikincil yazı da beyaz (degradenin en açık durağında 4.5:1; saydamlık bunun altına indirirdi)
   const soft = inked ? 'text-white' : 'text-ink-2';
-  const elapsed = room ? `Oda ${fmtElapsed(room, now)}` : fmtAgo(openedAt, now);
+  const elapsed = room ? t('masalar.odaSuresi', { sure: fmtElapsed(room, now, dil) }) : fmtAgo(openedAt, now, dil);
 
   return (
     <button
@@ -508,49 +516,49 @@ function TableTile({
           {call && (
             <span
               className="inline-flex h-5 items-center gap-1 rounded-full bg-[var(--admin-hue-violet)] px-1.5 text-[11px] font-semibold text-[var(--admin-surface)]"
-              title={tableCallReasonText(call.reason)}
+              title={cagriNedeni(call.reason)}
             >
               <BellRing aria-hidden="true" className="size-3 shrink-0" />
               <span aria-hidden="true" className="hidden @min-[7rem]:inline">
-                {CALL_SHORT[call.reason] ?? 'Çağrı'}
+                {t(CALL_SHORT[call.reason] ?? 'masalar.cagri')}
               </span>
-              <span className="sr-only">Masa çağrısı: {tableCallReasonText(call.reason)}</span>
+              <span className="sr-only">{t('masalar.masaCagrisi', { neden: cagriNedeni(call.reason) })}</span>
             </span>
           )}
           {billed && (
-            <span className="inline-flex h-5 items-center gap-1 rounded-full bg-[var(--table-flag)] px-1.5 text-[11px] font-semibold text-[var(--table-flag-ink)]" title="Hesap istendi">
+            <span className="inline-flex h-5 items-center gap-1 rounded-full bg-[var(--table-flag)] px-1.5 text-[11px] font-semibold text-[var(--table-flag-ink)]" title={t('masalar.hesapIstendi')}>
               <Receipt aria-hidden="true" className="size-3 shrink-0" />
-              <span className="hidden @min-[7rem]:inline">Hesap</span>
-              <span className="sr-only @min-[7rem]:hidden">Hesap istendi</span>
+              <span className="hidden @min-[7rem]:inline">{t('masalar.hesapKisa')}</span>
+              <span className="sr-only @min-[7rem]:hidden">{t('masalar.hesapIstendi')}</span>
             </span>
           )}
           {/* Alçak kartta rozet satırına yer yok: hazır sayısı köşeye iner (bekleyen kalem adisyonda görünür) */}
           {ready > 0 && (
-            <span className="tabular hidden h-5 items-center gap-0.5 rounded-full bg-white px-1.5 text-[11px] font-semibold text-[var(--table-ready-ink)] tile-mini:inline-flex" title={`${ready} kalem hazır`}>
+            <span className="tabular hidden h-5 items-center gap-0.5 rounded-full bg-white px-1.5 text-[11px] font-semibold text-[var(--table-ready-ink)] tile-mini:inline-flex" title={t(ready === 1 ? 'masalar.kalemHazirTek' : 'masalar.kalemHazir', { sayi: ready })}>
               <Check aria-hidden="true" className="size-3 shrink-0" />
               {ready}
-              <span className="sr-only"> hazır</span>
+              <span className="sr-only"> {t('masalar.hazir')}</span>
             </span>
           )}
           {/* Online her boyda ve mor: adisyonlu masada da sitedeki sipariş görünür kalır */}
-          {online && <Globe className={cn('size-4 shrink-0', inked ? '' : 'text-violet-ink')} aria-label="Online sipariş" />}
-          {table.kind === 'oda' && <Mic2 className="hidden size-4 shrink-0 @min-[6rem]:block" aria-label="Oda" />}
+          {online && <Globe className={cn('size-4 shrink-0', inked ? '' : 'text-violet-ink')} aria-label={t('masalar.onlineSiparis')} />}
+          {table.kind === 'oda' && <Mic2 className="hidden size-4 shrink-0 @min-[6rem]:block" aria-label={t('masalar.oda')} />}
         </span>
       </div>
       {busy ? (
         <div className={cn('w-full min-w-0 tile-flat:w-auto tile-flat:shrink-0', round && 'text-center')}>
           {tone === 'online' ? (
             // Tahsil edilecek bir şey yok: tutar yerine söz
-            <div className="text-[13px] font-semibold leading-tight text-violet-ink">Sitede ödendi</div>
+            <div className="text-[13px] font-semibold leading-tight text-violet-ink">{t('siparisler.sitedeOdendi')}</div>
           ) : empty ? (
-            <div className={cn('text-[13px] font-medium leading-tight', soft)}>Boş adisyon</div>
+            <div className={cn('text-[13px] font-medium leading-tight', soft)}>{t('masalar.bosAdisyon')}</div>
           ) : (
             <TableAmount text={tlShort(total)} />
           )}
           {partial ? (
             // Kısmen ödendi: renk tek başına taşımaz, kalan tutar yazılır (süre satırının yerinde); altta ödenen pay çubuğu
             <div className={cn('tabular mt-1 truncate text-xs font-medium tile-low:hidden', soft)}>
-              {tlShort(total - paid)} kaldı<span className="hidden @min-[8.5rem]:inline"> · {elapsed}</span>
+              {t('siparisler.kaldi', { tutar: tlShort(total - paid) })}<span className="hidden @min-[8.5rem]:inline"> · {elapsed}</span>
             </div>
           ) : (
             // Meta satırı: bir dakikadan kısa süre "az önce" ("0 dk" değil), ayraç joinMeta'nın (eşit boşluk); oda sayacı süre
@@ -561,13 +569,13 @@ function TableTile({
           {(pending > 0 || ready > 0) && (
             <div className={cn('mt-1.5 flex gap-1 text-[11px] font-medium tile-mini:hidden', round && 'justify-center')}>
               {pending > 0 && (
-                <span className={cn('tabular inline-flex items-center gap-0.5 rounded-full px-2 py-0.5', inked ? 'bg-[var(--table-chip)] text-white' : 'bg-surface text-ink-2 ring-1 ring-inset ring-blue-line')} title={`${pending} kalem barda`}>
+                <span className={cn('tabular inline-flex items-center gap-0.5 rounded-full px-2 py-0.5', inked ? 'bg-[var(--table-chip)] text-white' : 'bg-surface text-ink-2 ring-1 ring-inset ring-blue-line')} title={t(pending === 1 ? 'masalar.kalemBardaTek' : 'masalar.kalemBarda', { sayi: pending })}>
                   <ChefHat className="size-3" />
                   {pending}
                 </span>
               )}
               {/* Hazır: turuncu kartta beyaz hap, koyu yeşil yazı ve nabız */}
-              {ready > 0 && <span className="animate-ring animate-ring-sm motion-reduce:animate-none tabular whitespace-nowrap rounded-full bg-white px-2 py-0.5 font-semibold text-[var(--table-ready-ink)]">{ready} hazır</span>}
+              {ready > 0 && <span className="animate-ring animate-ring-sm motion-reduce:animate-none tabular whitespace-nowrap rounded-full bg-white px-2 py-0.5 font-semibold text-[var(--table-ready-ink)]">{t('siparisler.hazirSayi', { sayi: ready })}</span>}
             </div>
           )}
           {partial && !round && (
@@ -587,7 +595,7 @@ function TableTile({
         // Odanın ikonu köşede (mikrofon); satırda ücretin türü
         <span className={cn('hidden items-center gap-1 text-[13px] text-muted @min-[5rem]:inline-flex tile-flat:hidden!', round && 'justify-center')}>
           {table.kind === 'oda' ? <Clock3 aria-hidden="true" className="size-3.5 shrink-0" /> : <Users aria-hidden="true" className="size-3.5 shrink-0" />}
-          {table.kind === 'oda' ? 'Saatlik ücret' : `${table.seats} kişilik`}
+          {table.kind === 'oda' ? t('masalar.saatlikUcret') : t('masalar.kisilik', { sayi: table.seats })}
         </span>
       )}
       </span>
@@ -606,6 +614,7 @@ function TakeawayModal({
   onCreate: (body: Record<string, unknown>) => void;
   busy: boolean;
 }) {
+  const t = useT();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -617,7 +626,7 @@ function TakeawayModal({
   const submit = () => {
     // Paket adressiz açılmaz: düğme sessizce soluk kalmaz, ileti alanın altında
     if (kind === 'paket' && !address.trim()) {
-      setAddressError('Adres gerekli');
+      setAddressError(t('masalar.adresGerekli'));
       addressRef.current?.focus();
       return;
     }
@@ -627,26 +636,26 @@ function TakeawayModal({
     <Modal
       open
       onClose={onClose}
-      title={kind === 'gelal' ? 'Gel-al siparişi' : 'Paket siparişi'}
-      subtitle={kind === 'paket' ? 'Müşteri ve adres bilgisi kurye fişine yazılır' : 'Sipariş hazır olunca bu adla çağrılır'}
+      title={kind === 'gelal' ? t('masalar.gelalSiparisi') : t('masalar.paketSiparisi')}
+      subtitle={kind === 'paket' ? t('masalar.paketAlt') : t('masalar.gelalAlt')}
       footer={
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Vazgeç</Button>
+          <Button onClick={onClose}>{t('ui.vazgec')}</Button>
           <Button variant="primary" loading={busy} onClick={submit}>
-            Siparişi aç
+            {t('masalar.siparisiAc')}
           </Button>
         </div>
       }
     >
       <div className="grid gap-3 p-5 sm:grid-cols-2">
-        <Field label="Ad">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ör. Ayşe" autoFocus={fine} autoCapitalize="words" enterKeyHint="next" />
+        <Field label={t('masalar.ad')}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('masalar.adOrnek')} autoFocus={fine} autoCapitalize="words" enterKeyHint="next" />
         </Field>
-        <Field label="Telefon">
-          <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" spellCheck={false} placeholder="Ör. 0532 123 45 67" />
+        <Field label={t('masalar.telefon')}>
+          <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" spellCheck={false} placeholder={t('musteri.telefonOrnek')} />
         </Field>
         {kind === 'paket' && (
-          <Field label="Adres" className="sm:col-span-2" required error={addressError}>
+          <Field label={t('masalar.adres')} className="sm:col-span-2" required error={addressError}>
             <Textarea
               ref={addressRef}
               value={address}
@@ -656,12 +665,12 @@ function TakeawayModal({
               }}
               autoComplete="off"
               spellCheck={false}
-              placeholder="Ör. mahalle, sokak, bina, daire, tarif"
+              placeholder={t('masalar.adresOrnek')}
             />
           </Field>
         )}
-        <Field label="Not" className="sm:col-span-2">
-          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ör. 15 dk sonra alacak" />
+        <Field label={t('masalar.not')} className="sm:col-span-2">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('masalar.notOrnek')} />
         </Field>
       </div>
     </Modal>

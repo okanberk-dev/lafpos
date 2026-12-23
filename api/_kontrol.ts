@@ -511,7 +511,7 @@ async function uyeListesi(deps: KontrolDeps, now: number): Promise<UzaktanUye[]>
 /** Üye uçlarının ortak girdisi: e-posta biçimi ve ortamdaki sahip (panelden değiştirilmez) */
 function uyeEpostasi(body: Record<string, unknown>, deps: KontrolDeps): string | Response {
   const eposta = normalizeEposta(body.eposta);
-  if (!EPOSTA_RE.test(eposta) || eposta.length > 254) return fail(400, 'E-posta anlaşılamadı', 'bad_body');
+  if (!EPOSTA_RE.test(eposta) || eposta.length > 254) return fail(400, 'E-posta anlaşılamadı', 'bad_body', 'eposta');
   if (deps.sahipler.includes(eposta)) return fail(409, 'Bu e-posta Vercel’de sahip olarak tanımlı; panelden değiştirilmez ve kaldırılmaz', 'owner_fixed');
   return eposta;
 }
@@ -526,7 +526,7 @@ async function ikiAdimSifirla(req: Request, deps: KontrolDeps, ben: KontrolOturu
   const body = await govde(req);
   if (body instanceof Response) return body;
   const eposta = normalizeEposta(body.eposta);
-  if (!EPOSTA_RE.test(eposta) || eposta.length > 254) return fail(400, 'E-posta anlaşılamadı', 'bad_body');
+  if (!EPOSTA_RE.test(eposta) || eposta.length > 254) return fail(400, 'E-posta anlaşılamadı', 'bad_body', 'eposta');
   if (ben.eposta && eposta === ben.eposta) return fail(409, 'Kendi iki adımlı girişinizi Hesabım’dan kapatırsınız', 'kendisi');
   for (let i = 0; i < KAYIT_DENEME; i++) {
     const raw = await deps.redis('GET', uyeKey(eposta));
@@ -581,13 +581,13 @@ async function uyeSubeleri(req: Request, deps: KontrolDeps, now: number): Promis
   const body = await govde(req);
   if (body instanceof Response) return body;
   const eposta = normalizeEposta(body.eposta);
-  if (!EPOSTA_RE.test(eposta) || eposta.length > 254) return fail(400, 'E-posta anlaşılamadı', 'bad_body');
+  if (!EPOSTA_RE.test(eposta) || eposta.length > 254) return fail(400, 'E-posta anlaşılamadı', 'bad_body', 'eposta');
   const secim = subeSecimi(body.subeler);
   if (!secim) return fail(400, SUBE_SORULUR, 'sube_sorulur');
   if (!deps.sahipler.includes(eposta)) return kisiyiDegistir(deps, eposta, now, ({ subeler: _subeler, ...kalan }) => ({ ...kalan, ...secim }));
 
   const rol = davetRolu(body.rol);
-  if (!rol && body.rol !== null) return fail(400, 'Sahiplikten çıkınca kalacağı rolü seçin', 'bad_body');
+  if (!rol && body.rol !== null) return fail(400, 'Sahiplikten çıkınca kalacağı rolü seçin', 'bad_body', 'kalacakRol');
   for (let i = 0; i < KAYIT_DENEME; i++) {
     const raw = await deps.redis('GET', uyeKey(eposta));
     const kayit = parse<UyeKaydi>(raw);
@@ -766,7 +766,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       // olanlarını yazar. Alanı bilmeyen (0.33.1'den eski) kasanın doğrulaması onu düşürür, imza tutmaz, uygulanmaz: özet
       // sürüm geri alındıktan sonra bir nabız eski kalsa da eski kasa elle uygulamayı yazamaz
       if (ikizIstek.islem === 'uygula' && !ikizIstek.secilen?.length) {
-        return fail(400, 'Uygulanacak satırlar gelmedi: sayfayı yenileyip listeye yeniden bakın', 'bad_body');
+        return fail(400, 'Uygulanacak satırlar gelmedi: sayfayı yenileyip listeye yeniden bakın', 'bad_body', 'satirlar');
       }
       // Görülen liste kasanın son özetindeki listeyle aynı olmalı (kasa da son kuru çalıştırmasıyla karşılaştırır)
       if (ikizIstek.islem === 'uygula' && ikizIstek.iz && durum.ikiz?.plan && durum.ikiz.plan.iz !== ikizIstek.iz) {
@@ -1016,7 +1016,9 @@ const FIYAT_TOPLU_SAHIP = 'Toplu fiyat değişikliğini yalnız sahip onaylar';
 const FIYAT_SERI_SAHIP = `Art arda çok ürünün fiyatını (10 dakikada ${FIYAT_SERI_EN_COK} üründen fazla) yalnız sahip değiştirir; biraz sonra yeniden deneyin ya da sahibe sorun`;
 /** Metni öteki şubeyi anabilen kodlar (listede yalnız üyenin şubesi dursa da) */
 const SUBELI_KODLAR: readonly unknown[] = ['taban_etkiler', 'not_owner', 'sabitlenemedi'];
-/** Sınırlı üyeye giden hata cümlesi: ne olduğu (yazılan M, araya giren değişiklik) kodundan söylenir, öteki şube söylenmez */
+/** Metni şubesiz cümleye dönen üç kodun çeşidi: ekran da kendi dilinde şubesiz karşılığını yazar */
+const subesizCesit = (ben: KontrolOturumu, code: unknown, islem: 'fiyat' | 'iptal') => (ben.kapsam && SUBELI_KODLAR.includes(code) ? { kural: `${islem}Subesiz` } : {});
+/** Sınırlı üyeye giden hata cümlesi (İngilizcesi sözlükte: `hata.<kod>.fiyatSubesiz`, `.iptalSubesiz`): ne olduğu (yazılan M, araya giren değişiklik) kodundan söylenir, öteki şube söylenmez */
 function subesizHata(j: Record<string, unknown>, islem: 'fiyat' | 'iptal'): string {
   if (islem === 'iptal') {
     if (j.code === 'not_owner') return 'Bekleyen fiyat iptal edilmedi; bunu yalnız sahip iptal edebilir';
@@ -1073,7 +1075,7 @@ const PANEL_HATA_DURUMLARI = new Set([400, 403, 404, 409, 413, 422, 429, 502, 50
  */
 async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
   const post = req.method === 'POST';
-  const kapali = (neden: string, kod: string, status = 409) => (post ? fail(status, neden, kod) : json({ ok: false, neden, kod } satisfies KontrolMenuYaniti));
+  const kapali = (neden: string, kod: string, status = 409, kural = 'fiyat') => (post ? fail(status, neden, kod, kural) : json({ ok: false, neden, kod, kural } satisfies KontrolMenuYaniti));
   if (ben.rol === 'izleyici') return kapali(FIYAT_IZLEYICI, 'remote_readonly', 403);
   if (!ben.eposta) return kapali(FIYAT_EPOSTASIZ, 'eposta_yok', 403);
   const eposta = ben.eposta;
@@ -1102,7 +1104,7 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
   if (id instanceof Response) {
     if (post) return id;
     const b = (await id.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
-    return json({ ok: false, neden: temizMetin(b?.error) || SUBE_SECILMELI, kod: typeof b?.code === 'string' ? b.code : 'sube_secilmeli' } satisfies KontrolMenuYaniti);
+    return json({ ok: false, neden: temizMetin(b?.error) || SUBE_SECILMELI, kod: typeof b?.code === 'string' ? b.code : 'sube_secilmeli', durum: id.status } satisfies KontrolMenuYaniti);
   }
   if (!KURULUM_RE.test(id)) return kapali('Kasa Merkez’e bağlı değil', 'not_connected');
 
@@ -1119,10 +1121,10 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
 
   if (!post || (!f && !iptal)) {
     const r = await panelCagir({ v: 1, op: 'oku', branch: sube, actor }, { ...cagri, timeoutMs: PANEL_OKU_MS });
-    if (r.tur === 'kapali') return json({ ok: false, neden: r.neden, kod: r.kod } satisfies KontrolMenuYaniti);
-    if (r.status !== 200) return json({ ok: false, neden: temizMetin(r.json.error) || 'Asil yönetim panelinden fiyatlar okunamadı', kod: typeof r.json.code === 'string' ? r.json.code.slice(0, 40) : 'panel_hata' } satisfies KontrolMenuYaniti);
+    if (r.tur === 'kapali') return json({ ok: false, neden: r.neden, kod: r.kod, kural: r.kural } satisfies KontrolMenuYaniti);
+    if (r.status !== 200) return json({ ok: false, neden: temizMetin(r.json.error) || 'Asil yönetim panelinden fiyatlar okunamadı', kod: typeof r.json.code === 'string' ? r.json.code.slice(0, 40) : 'panel_hata', kural: 'fiyat' } satisfies KontrolMenuYaniti);
     const okuma = panelOkumasi(r.json);
-    if (!okuma) return json({ ok: false, neden: 'Asil yönetim panelinin yanıtı okunamadı', kod: 'panel_yanit' } satisfies KontrolMenuYaniti);
+    if (!okuma) return json({ ok: false, neden: 'Asil yönetim panelinin yanıtı okunamadı', kod: 'panel_yanit', kural: 'fiyat' } satisfies KontrolMenuYaniti);
     return json(okuma satisfies KontrolMenuYaniti);
   }
 
@@ -1147,7 +1149,7 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
     { v: 1, op: 'fiyat', requestId: f.requestId, branch: sube, actor, item: f.item, set: f.set, effectiveFrom: f.effectiveFrom, surum: f.surum, ...(f.takipci ? { takipci: f.takipci } : f.tabanOnay ? { tabanOnay: true } : {}) },
     { ...cagri, timeoutMs: PANEL_YAZ_MS },
   );
-  if (r.tur === 'kapali') return fail(r.status, r.neden, r.kod);
+  if (r.tur === 'kapali') return fail(r.status, r.neden, r.kod, r.kural);
   const j = ben.kapsam ? subesizYanit(r.json, sube, 'fiyat') : r.json;
   // Panel hiçbir şey yazmadan öteki şubeler için seçim istedi (409 `taban_etkiler`): bu deneme saatlik sayaçtan düşülür,
   // seçimli tekrar tek yazım sayılır (panelin kendi kaba sınırı ayrıca durur)
@@ -1178,6 +1180,8 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
       {
         error: hataMetni,
         code: typeof j.code === 'string' ? j.code.slice(0, 40) : 'panel_hata',
+        kural: 'fiyat',
+        ...subesizCesit(ben, j.code, 'fiyat'),
         ...(item !== undefined ? { item } : {}),
         ...(subeli ? { subeler: etkilenenSubeler(j.subeler) } : {}),
         ...(kismi ? { kismi } : {}),
@@ -1240,7 +1244,7 @@ async function bekleyenIptal(
   now: number,
 ): Promise<Response> {
   const r = await panelCagir({ v: 1, op: 'iptal', requestId: i.requestId, branch: sube, actor, item: i.item, effectiveFrom: i.effectiveFrom, surum: i.surum }, { ...cagri, timeoutMs: PANEL_YAZ_MS });
-  if (r.tur === 'kapali') return fail(r.status, r.neden, r.kod);
+  if (r.tur === 'kapali') return fail(r.status, r.neden, r.kod, r.kural);
   const j = ben.kapsam ? subesizYanit(r.json, sube, 'iptal') : r.json;
   if (r.status !== 200 || j.ok !== true) {
     const item = j.item === undefined ? undefined : panelKalemiOku(j.item);
@@ -1251,6 +1255,8 @@ async function bekleyenIptal(
       {
         error: eski ? 'Asil yönetim paneli bekleyen fiyatın iptalini henüz bilmiyor (panel güncellenince açılır)' : temizMetin(j.error) || 'Bekleyen fiyat iptal edilemedi; biraz sonra yeniden deneyin',
         code: eski ? 'panel_eski' : typeof j.code === 'string' ? j.code.slice(0, 40) : 'panel_hata',
+        kural: 'fiyat',
+        ...subesizCesit(ben, j.code, 'iptal'),
         ...(item !== undefined ? { item } : {}),
         ...(j.code === 'not_owner' ? { subeler: etkilenenSubeler(j.subeler) } : {}),
       },
@@ -1292,7 +1298,7 @@ export async function kontrol(req: Request, url: URL, path: string, deps: Kontro
   if (deps.demo) {
     if (post) return fail(403, 'Örnek görünümde değişiklik yapılmaz', 'remote_readonly');
     if (yol === 'ayar-farki') return json(ayarFarki([]));
-    if (yol === 'menu') return json({ ok: false, neden: 'Örnek görünüm: fiyat Asil yönetim paneline yazılmaz', kod: 'demo' } satisfies KontrolMenuYaniti);
+    if (yol === 'menu') return json({ ok: false, neden: 'Örnek görünüm: fiyat Asil yönetim paneline yazılmaz', kod: 'demo', kural: 'fiyat' } satisfies KontrolMenuYaniti);
     return json(yol === 'durum' ? demoPanel(now, await deps.demoSurum?.().catch(() => null) ?? null) : { uyeler: demoUyeler(now) });
   }
   if (!(deps.secret.length >= 32)) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
@@ -1430,7 +1436,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
 const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.99.0';
+export const DEMO_SURUM = '0.100.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

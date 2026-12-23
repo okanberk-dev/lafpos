@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { demoPanel } from '../api/_kontrol';
 import { paraAyarla, paraBicimi } from '@shared/money';
-import { bekleyenYerineGecerNotu, type KontrolMenuPaneli, type PanelKalem, topluBekleyen, tuzlaMNotu } from '@shared/panel-fiyat';
+import { bekleyenYerineGecerNotu, fiyatOzeti, type KontrolMenuPaneli, oranMetni, type PanelKalem, topluBekleyen, tuzlaMNotu } from '@shared/panel-fiyat';
 import type { SubeProfili } from '@shared/profil';
 import type { BootstrapDTO } from '@shared/types';
 import { boyUyarisi, fiyatGirdisi, panelFiyatGirdisi } from '../src/pages/kontrol/yardimci';
@@ -191,8 +191,28 @@ describe('bekleyen fiyatın ve ana şubenin notları şubenin parasıyla; Türk 
     expect(notlar[2]).toBe(`Bekleyen fiyat var (2 Oca 05:00: KES${NB}6,000): anı gelince bu yeni fiyatın yerine geçer`);
   });
 
+  it('İngilizce ekranda ana şubenin M notu İngilizce, an iki yazımıyla da', () => {
+    expect(tuzlaMNotu({ ...tuzla, m: 21_550, an: 'Tomorrow 05:00 (2 Jan)' }, tr, 'en')).toBe('This also carries the M price at 215,50 ₺: when it takes effect Tomorrow 05:00 (2 Jan), M goes back to 215,50 ₺. If you’ll change M before then, enter the M price here too');
+    expect(tuzlaMNotu({ ...tuzla, m: 550_000, an: 'from 2 Jan 05:00' }, kes, 'en')).toBe(`This also carries the M price at KES${NB}5,500: when it takes effect from 2 Jan 05:00, M goes back to KES${NB}5,500. If you’ll change M before then, enter the M price here too`);
+    expect(tuzlaMNotu({ ...tuzla, home: false, m: 21_550 }, tr, 'en')).toBeNull();
+  });
+
+  it('değişim yüzdesinin ondalığı şubenin sayı biçiminde; Türk lirasında bugünkü', () => {
+    for (const para of [undefined, tr]) expect([0.125, -0.4, 0].map((o) => oranMetni(o, para))).toEqual(['+12,5 %', '−40 %', '0 %']);
+    expect([0.125, -0.4, 0].map((o) => oranMetni(o, kes))).toEqual(['+12.5 %', '−40 %', '0 %']);
+    const ozet = { sube: 'Westlands', ad: 'Kikoy', onceki: { priceMinor: 120_000, priceMinorL: null }, yeni: { m: 135_000, l: null }, tek: true, gecerlilik: 'Now' };
+    expect(fiyatOzeti({ ...ozet, para: kes, dil: 'en' })).toContain('(+12.5 %)');
+    expect(fiyatOzeti({ ...ozet, para: tr })).toContain('(+12,5 %)');
+    // Pencerelerde yüzde hep şubenin parasıyla yazılır
+    for (const f of ['FiyatPenceresi.tsx', 'TopluPenceresi.tsx', 'YerelFiyatPenceresi.tsx']) {
+      const cagrilar = read(`src/pages/kontrol/${f}`).match(/oranMetni\([^()]*\)/g) ?? [];
+      expect(cagrilar.length, f).toBeGreaterThan(0);
+      for (const c of cagrilar) expect(c, f).toMatch(/, para\)$/);
+    }
+  });
+
   it('pencereler kendi paralarını notlara geçirir', () => {
-    expect(read('src/pages/kontrol/FiyatPenceresi.tsx')).toMatch(/tuzlaMNotu\(\{[^}]*\}, para\)/);
+    expect(read('src/pages/kontrol/FiyatPenceresi.tsx')).toMatch(/tuzlaMNotu\(\{[^}]*\}, para, dil\)/);
     expect(read('src/pages/kontrol/FiyatPenceresi.tsx')).toContain('bekleyenYerineGecerNotu(bekleyenler, now, para, dil)');
     expect(read('src/pages/kontrol/TopluPenceresi.tsx')).toContain('topluBekleyen(u.kalem.bekleyen, effectiveFrom, Date.now(), para, dil)');
   });

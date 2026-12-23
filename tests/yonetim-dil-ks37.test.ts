@@ -95,7 +95,7 @@ describe('sunucunun bilinen metinleri', () => {
     const kaynak = ham.replace(/\$\{(\w+)\}/g, (tam, ad: string) => SABIT[ad] ?? tam);
     const eksik = anahtarlar
       .filter((a) => a.startsWith('sunucu.') && !URETILEN.test(a))
-      .flatMap((k) => tr[k].split(/\{\w+\}/).filter((p) => p.trim().length > 3 && !kaynak.includes(p)).map((p) => `${k}: ${p}`));
+      .flatMap((k) => tr[k].split(/\{\w+\}/).filter((p) => p.trim().length > 3 && !kaynak.includes(p.replace(/^[.;:] /, '').replace(/(: | \()$/, ''))).map((p) => `${k}: ${p}`));
     expect(eksik).toEqual([]);
   });
 

@@ -1,6 +1,8 @@
 import { type LiveEvent, SITE_EVENT } from '@shared/events';
 import type { Permission } from '@shared/permissions';
 import { ONLINE_ALERT_MAX_AGE_MS, type OnlineAlertDTO, type SiteAlertsDTO, TABLE_CALL_OPEN_MS, type TableCallDTO } from '@shared/site-alerts';
+import { t } from './dil';
+import { canliMetin } from './kafe-dil';
 
 /**
  * Diğer sistemlerden gelen uyarıların kuralları (DOM'a dokunmaz; çizim ve ses src/components/SiteInbox.tsx'te,
@@ -198,42 +200,42 @@ export function siteEventCue(e: Pick<LiveEvent, 'topic' | 'kind' | 'message' | '
     const on = prefs.online;
     switch (e.kind) {
       case SITE_EVENT.onlineNew:
-        return { refetch: true, ...(on && e.message ? { toast: { tone: 'info', text: e.message } } : {}) };
+        return { refetch: true, ...(on && e.message ? { toast: { tone: 'info', text: canliMetin(e.message) } } : {}) };
       case SITE_EVENT.onlineUpdated:
         return { refetch: true, ...(e.orderId ? { ack: e.orderId } : {}) };
       case SITE_EVENT.onlineStage:
         return { refetch: true };
       case SITE_EVENT.onlineDone:
-        return { refetch: true, ...(on && e.message ? { ...sound('tek'), toast: { tone: 'info', text: e.message } } : {}) };
+        return { refetch: true, ...(on && e.message ? { ...sound('tek'), toast: { tone: 'info', text: canliMetin(e.message) } } : {}) };
       // Sitede kasada ödendi işaretlenen sipariş: bara düşmez, personel adisyon olarak çalar (tek fiş)
       case SITE_EVENT.onlineTill:
-        return on && e.message ? { ...sound('tek'), toast: { tone: 'warn', text: e.message } } : null;
+        return on && e.message ? { ...sound('tek'), toast: { tone: 'warn', text: canliMetin(e.message) } } : null;
       // İnternetsiz basılan aşamayı site kabul etmedi (sipariş sitede iptal edildi ya da değişti): ekranlar yenilenir
       case SITE_EVENT.onlineStageRejected:
-        return { refetch: true, ...(on && e.message ? { ...sound('tek'), toast: { tone: 'warn', text: e.message } } : {}) };
+        return { refetch: true, ...(on && e.message ? { ...sound('tek'), toast: { tone: 'warn', text: canliMetin(e.message) } } : {}) };
       default:
         return null;
     }
   }
   // Masadan çağrı: zil döngüdedir (bekleyen listesi), burada bildirim ve yenileme
   if (e.topic === 'tables' && perms.online) {
-    if (e.kind === SITE_EVENT.callNew) return { refetch: true, ...(prefs.online && e.message ? { toast: { tone: 'info', text: `Masa çağrısı · ${e.message}` } } : {}) };
+    if (e.kind === SITE_EVENT.callNew) return { refetch: true, ...(prefs.online && e.message ? { toast: { tone: 'info', text: t('siteUyari.cagriBildirim', { metin: canliMetin(e.message) }) } } : {}) };
     if (e.kind === SITE_EVENT.callDone) return { refetch: true };
     return null;
   }
   if (e.topic === 'reservations' && perms.karaoke && prefs.karaoke && e.message) {
-    if (e.kind === SITE_EVENT.karaokeNew) return { ...sound('ring'), toast: { tone: 'info', text: `Yeni rezervasyon · ${e.message}` } };
-    if (e.kind === SITE_EVENT.karaokeCancelled) return { ...sound('iptal'), toast: { tone: 'warn', text: `Rezervasyon iptal · ${e.message}` } };
-    if (e.kind === SITE_EVENT.karaokeMoved) return { ...sound('tek'), toast: { tone: 'info', text: `Rezervasyon değişti · ${e.message}` } };
+    if (e.kind === SITE_EVENT.karaokeNew) return { ...sound('ring'), toast: { tone: 'info', text: t('siteUyari.rezYeni', { metin: canliMetin(e.message) }) } };
+    if (e.kind === SITE_EVENT.karaokeCancelled) return { ...sound('iptal'), toast: { tone: 'warn', text: t('siteUyari.rezIptal', { metin: canliMetin(e.message) }) } };
+    if (e.kind === SITE_EVENT.karaokeMoved) return { ...sound('tek'), toast: { tone: 'info', text: t('siteUyari.rezDegisti', { metin: canliMetin(e.message) }) } };
   }
   return null;
 }
 
 /** Şeridin başlığı: "Yeni online sipariş" / "3 yeni online sipariş" */
-export const pendingTitle = (n: number) => (n === 1 ? 'Yeni online sipariş' : `${n} yeni online sipariş`);
+export const pendingTitle = (n: number) => (n === 1 ? t('siteUyari.yeniSiparis') : t('siteUyari.yeniSiparisler', { sayi: n }));
 
 /** Çağrı varken şeridin başlığı: "Masa çağrısı" / "2 masa çağrısı" */
-export const callsTitle = (n: number) => (n === 1 ? 'Masa çağrısı' : `${n} masa çağrısı`);
+export const callsTitle = (n: number) => (n === 1 ? t('siteUyari.cagri') : t('siteUyari.cagrilar', { sayi: n }));
 
 // ─── Bar ekranıyla çift ses olmasın ─────────────────────────────────────────
 

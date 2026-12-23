@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db, schema, tx } from '../db/client';
 import type { Actor } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { conflict, HttpError } from '../lib/http';
+import { conflict, HttpError, ileti } from '../lib/http';
 import { type AllSettings, getSettings, getSyncState, setSyncState, updateSettings } from '../lib/settings';
 import { getOpenDay } from '../services/orders';
 import { fromTokenxSale } from './providers/tokenx';
@@ -86,10 +86,10 @@ export function kabloConnected(state: KabloState, actorId: string | null = null,
  */
 export async function rereadSections(actor: Actor): Promise<{ applied: string[] }> {
   const s = getSettings();
-  if (s.okcProvider !== 'tokenkablo' && s.okcProvider !== 'tokenx') throw conflict('Kısımlar yalnız Token cihazından okunur', 'okc_no_test');
-  if (s.okcProvider === 'tokenkablo' && !kablo.connected) throw conflict(notConnectedMessage(kablo.state), 'okc_not_configured');
+  if (s.okcProvider !== 'tokenkablo' && s.okcProvider !== 'tokenx') throw conflict(ileti('hata.yazarkasa.kisimToken'), 'okc_no_test');
+  if (s.okcProvider === 'tokenkablo' && !kablo.connected) throw conflict(ileti('hata.metin', { neden: notConnectedMessage(kablo.state) }), 'okc_not_configured');
   const got = await readSections(true);
-  if (!got.read) throw new HttpError(502, `Cihazın kısımları okunamadı${got.reason ? ` (${got.reason})` : ''}: cihazı satış ekranına alıp yeniden deneyin`, 'okc_kisim_read');
+  if (!got.read) throw new HttpError(502, got.reason ? ileti('hata.yazarkasa.kisimOkunamadiNeden', { neden: got.reason }) : ileti('hata.yazarkasa.kisimOkunamadi'), 'okc_kisim_read');
   if (s.okcProvider === 'tokenkablo') return { applied: kabloConnected(kablo.state, actor.user.id, false, 'yeniden').applied };
   const heal = await healSectionMap(
     kisimDurumu().rates.map((r) => r.rate),
@@ -272,11 +272,11 @@ let setupRunning: Promise<SetupRun> | null = null;
  * planda sürer; adımlar `okcStatus().tokenKablo.setup`'ta
  */
 export function startTokenKabloSetup(actor: Actor): SetupRun {
-  if (!kablo.supported) throw conflict('Kablolu Token kurulumu yalnız Windows kasa bilgisayarında yapılır (AsilPOS’u kasa bilgisayarına kurun)', 'okc_windows');
+  if (!kablo.supported) throw conflict(ileti('hata.yazarkasa.kabloWindows'), 'okc_windows');
   if (setupRunning) return getSyncState<SetupRun>(SETUP_KEY)!;
   const s = getSettings();
   if (s.okcProvider !== 'tokenkablo' && s.okcProvider !== 'kapali' && s.okcProvider !== 'simulator' && actor.user.role !== 'patron') {
-    throw new HttpError(403, 'Yazarkasa bağlantısını yalnız patron değiştirir', 'patron_only');
+    throw new HttpError(403, ileti('hata.yazarkasa.baglantiPatron'), 'patron_only');
   }
   const st = new Steps(
     'tokenkablo',
@@ -353,7 +353,7 @@ export function startTokenKabloSetup(actor: Actor): SetupRun {
  */
 export async function runPavoSetup(actor: Actor, input: { serial: string; address?: string | null }): Promise<SetupRun> {
   const s = getSettings();
-  if (s.okcProvider !== 'pavo' && actor.user.role !== 'patron') throw new HttpError(403, 'Yazarkasa bağlantısını yalnız patron değiştirir', 'patron_only');
+  if (s.okcProvider !== 'pavo' && actor.user.role !== 'patron') throw new HttpError(403, ileti('hata.yazarkasa.baglantiPatron'), 'patron_only');
   const st = new Steps(
     'pavo',
     [

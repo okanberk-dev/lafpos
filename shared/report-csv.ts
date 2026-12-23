@@ -1,6 +1,6 @@
 /**
  * Raporların CSV'si: kasa (server/routes/reports.ts) ve AsilPOS Uzaktan (api/uzaktan.ts) aynı satırları buradan kurar.
- * İçe aktarma yok (Vercel işlevi bunu çalışma anında yükler); para ve tarih biçimi shared/money.ts `tlPlain` ve
+ * Sözlükten başka içe aktarma yok (Vercel işlevi bunu çalışma anında yükler); para ve tarih biçimi shared/money.ts `tlPlain` ve
  * shared/time.ts `fmtDateTime` ile aynı (tests/uzaktan-ek-raporlar.test.ts denetler).
  *
  * Excel'in Türkçe ayarıyla açılır: noktalı virgül ayraç, virgüllü ondalık, UTF-8 BOM, CRLF satır sonu. Personelin
@@ -10,7 +10,15 @@
  * Profili varsayılan olmayan kasanın kendi listeleri (KP-18 işlem kodları) `csvBicimi(kesir)` ile yazılır: virgül ayraç,
  * noktalı ondalık, binlik ayraçsız, tarih "2026-12-11 19:20"; İngilizce ayarlı Excel sayıyı sayı olarak okur. Türkiye'nin
  * CSV'si varsayılan biçimde kalır.
+ *
+ * Sütun başlıkları indirenin baktığı ekranın dilinde (istekteki `dil`; `csvDili`): yalnız başlık çevrilir, değerler, ayraç,
+ * sayı biçimi, kodlama ve sütun sırası aynı. Muhasebeye ve başka sisteme giden dosya (satislar.csv) Türkçe kalır.
  */
+import { cevir, type Dil, type DilAnahtari, gecerliDil } from './dil/index.js';
+
+/** İstekteki `dil` (ekranın dili): geçerliyse o, yoksa ya da tanınmıyorsa ucun önceki dili (`yoksa`) */
+export const csvDili = (dil: string | null | undefined, yoksa: Dil = 'tr'): Dil => (gecerliDil(dil) ? dil : yoksa);
+
 export type CsvValue = string | number | null | undefined | { kurus: number };
 
 /** Para hücresi: "1234,50" */
@@ -98,27 +106,33 @@ interface ItemRep {
 
 /**
  * Bir CSV türünün satırları; `withCost` platformların komisyon sütunları (yalnız maliyet yetkisi, kasada). Tarih hücreleri
- * `b`'nin biçiminde (varsayılan Türkçe; AsilPOS Uzaktan başka para birimli şubede `csvBicimi`)
+ * `b`'nin biçiminde (varsayılan Türkçe; AsilPOS Uzaktan başka para birimli şubede `csvBicimi`). `dil` yalnız başlıkların
  */
-export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBicim = TR_CSV): CsvValue[][] {
+export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBicim = TR_CSV, dil: Dil = 'tr'): CsvValue[][] {
+  const basliklar = (...k: DilAnahtari[]) => k.map((x) => cevir(dil, x));
   if (type === 'urunler') {
     const r = rep as ProductRep;
-    return [['Ürün', 'Boy', 'Kategori', 'Adet', 'Ciro', 'Pay %', 'İkram adet', 'İptal adet'], ...r.products.map((p) => [p.name, p.size, p.category, p.qty, money(p.revenue), p.share, p.complimentary, p.voided])];
+    return [basliklar('csv.urunler.urun', 'csv.urunler.boy', 'csv.urunler.kategori', 'csv.adet', 'csv.ciro', 'csv.urunler.pay', 'csv.urunler.ikramAdet', 'csv.urunler.iptalAdet'), ...r.products.map((p) => [p.name, p.size, p.category, p.qty, money(p.revenue), p.share, p.complimentary, p.voided])];
   }
   if (type === 'adisyonlar') {
     const r = rep as ChecksRep;
-    return [['No', 'Durum', 'Tür', 'Yer', 'Açılış', 'Kapanış', 'Garson', 'Adet', 'Tutar', 'Ödeme'], ...r.rows.map((o) => [o.no, o.status, o.type, o.place ?? '', b.tarih(o.openedAt), o.closedAt ? b.tarih(o.closedAt) : '', o.waiter ?? '', o.qty, money(o.total), o.methods.join(', ')])];
+    return [basliklar('csv.adisyonlar.no', 'csv.adisyonlar.durum', 'csv.tur', 'csv.yer', 'csv.adisyonlar.acilis', 'csv.adisyonlar.kapanis', 'csv.adisyonlar.garson', 'csv.adet', 'csv.tutar', 'csv.adisyonlar.odeme'), ...r.rows.map((o) => [o.no, o.status, o.type, o.place ?? '', b.tarih(o.openedAt), o.closedAt ? b.tarih(o.closedAt) : '', o.waiter ?? '', o.qty, money(o.total), o.methods.join(', ')])];
   }
   if (type === 'saatlik') {
     // İş günü sırasıyla: 05:00'ten başlar, gece yarısından sonraki saatler, gün uzadıysa ertesi günün saatleri en sonda
     const r = rep as HourlyRep;
-    return [['Saat', 'Adisyon', 'Ciro'], ...r.hours.map((h) => [`${String(h.hour).padStart(2, '0')}:00${h.nextDay ? ' (ertesi gün)' : ''}`, h.orders, money(h.revenue)])];
+    return [basliklar('csv.saatlik.saat', 'csv.saatlik.adisyon', 'csv.ciro'), ...r.hours.map((h) => [`${String(h.hour).padStart(2, '0')}:00${h.nextDay ? ' (ertesi gün)' : ''}`, h.orders, money(h.revenue)])];
   }
   if (type === 'platformlar') {
     // Komisyon sütunları yalnız maliyet yetkisine (ekrandaki gibi); kaçan tutar müşterinin ödeyeceği, ciroya girmez
     const r = rep as PlatformRep;
     return [
-      ['Platform', 'Sipariş', 'Ciro', 'Ort. sepet', 'Ciro payı %', 'Restoran indirimi', 'Platform kampanyası', 'Platformda tahsil', 'Kasada tahsil', 'Açık sipariş', 'Açık tutar', 'Reddedilen', 'Süresi dolan', 'İptal', 'Kasaya alınmadı', 'Kaçan tutar', ...(withCost ? ['Komisyon oranı % (bugünkü)', 'Tahmini komisyon'] : [])],
+      basliklar(
+        'csv.platformlar.platform', 'csv.platformlar.siparis', 'csv.ciro', 'csv.platformlar.ortSepet', 'csv.platformlar.ciroPayi', 'csv.platformlar.restoranIndirimi',
+        'csv.platformlar.platformKampanyasi', 'csv.platformlar.platformdaTahsil', 'csv.platformlar.kasadaTahsil', 'csv.platformlar.acikSiparis', 'csv.platformlar.acikTutar',
+        'csv.platformlar.reddedilen', 'csv.platformlar.suresiDolan', 'csv.platformlar.iptal', 'csv.platformlar.alinmadi', 'csv.platformlar.kacanTutar',
+        ...(withCost ? (['csv.platformlar.komisyonOrani', 'csv.platformlar.tahminiKomisyon'] as const) : []),
+      ),
       ...r.platforms.map((p) => [
         p.label,
         p.orders,
@@ -144,7 +158,7 @@ export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBic
   const r = rep as ItemRep;
   const kind = type === 'ikram';
   return [
-    ['Zaman', 'Adisyon', 'Yer', 'Ürün', 'Adet', 'Tutar', ...(kind ? ['Tür', 'Kişi'] : []), 'Neden', 'Yapan', 'Onaylayan'],
+    basliklar('csv.kalem.zaman', 'csv.adisyon', 'csv.yer', 'csv.urunler.urun', 'csv.adet', 'csv.tutar', ...(kind ? (['csv.tur', 'csv.kalem.kisi'] as const) : []), 'csv.kalem.neden', 'csv.kalem.yapan', 'csv.kalem.onaylayan'),
     ...r.rows.map((x) => [
       b.tarih(x.at),
       x.orderNo,

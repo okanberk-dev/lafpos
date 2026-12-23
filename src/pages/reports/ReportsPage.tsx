@@ -33,13 +33,14 @@ import { PlatformBadge } from '@/components/PlatformBadge';
 import { Badge, Card, CARD, type Column, type KpiCell, KpiStrip, KpiStripSkeleton, PageHeader, Segmented, SetupNotes, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Field, Input, SearchInput, Select } from '@/components/ui/Field';
 import { EmptyState, ErrorState, ListSkeleton, Notice, SizeTag, Skeleton } from '@/components/ui/misc';
-import { get, getToken } from '@/lib/api';
+import { ApiError, errorMessage, get, getToken } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { type Ceviri, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { ayAdi, kisaGun, sayi, tarihSaat, yuzde } from '@/lib/rapor-bicim';
 import { useDelayed, useLocalPref } from '@/lib/hooks';
+import { nedenAdi } from '@/lib/kafe-dil';
 import { joinMeta } from '@/lib/text';
 import { staleCostsText } from '@/lib/lafmaliyet';
 import { byBusinessHour, hourTitle, PERIOD_LABELS, type PeriodKey, periodLabel, periodRange } from '@/lib/period';
@@ -133,7 +134,8 @@ export default function ReportsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const busyRef = useRef(false);
 
-  const exportCsv = async (key: string, path = `/api/reports/export.csv?type=${key}&from=${range.from}&to=${range.to}`) => {
+  // Sütun başlıkları ekranın dilinde (`dil`); panele giden satış listesi (Aktarım) hep Türkçe
+  const exportCsv = async (key: string, path = `/api/reports/export.csv?type=${key}&from=${range.from}&to=${range.to}&dil=${dil}`) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(key);
@@ -143,8 +145,8 @@ export default function ReportsPage() {
       const res = await fetch(path, { headers: { authorization: `Bearer ${getToken()}`, ...(shop ? { 'x-laf-dukkan': shop } : {}) } }).catch(() => null);
       if (!res?.ok) {
         // Hata (ör. dönem 400 günden uzun) dosya olarak inmez, sunucunun metniyle bildirilir
-        const body = (await res?.json().catch(() => null)) as { error?: string } | null;
-        toast.err(body?.error ?? t('rapor.csvAlinamadi'));
+        const body = (await res?.json().catch(() => null)) as Record<string, unknown> | null;
+        toast.err(res && body?.error ? errorMessage(new ApiError(res.status, String(body.error), typeof body.code === 'string' ? body.code : null, body)) : t('rapor.csvAlinamadi'));
         return;
       }
       const blob = await res.blob();
@@ -460,7 +462,7 @@ const placeLabel = (t: Ceviri, place: string) => {
 };
 /** Sunucunun iade iptaline yazdığı neden ("İade: " + nedeni; server/services/orders.ts `REFUND_VOID`, veri) ekran dilinde */
 const REFUND_VOID = 'İade: ';
-const reasonLabel = (t: Ceviri, reason: string | null) => (reason?.startsWith(REFUND_VOID) ? t('rapor.iadeNedeni', { neden: reason.slice(REFUND_VOID.length) }) : reason);
+const reasonLabel = (t: Ceviri, reason: string | null) => (reason?.startsWith(REFUND_VOID) ? t('rapor.iadeNedeni', { neden: nedenAdi(reason.slice(REFUND_VOID.length)) }) : reason && nedenAdi(reason));
 
 interface HistorySpan {
   kaynak: string;
@@ -1812,12 +1814,12 @@ function RefundsReport({ range, today }: { range: Range; today: string }) {
                 { key: 'zaman', header: range.from === range.to ? t('rapor.saat') : t('rapor.zaman'), className: 'whitespace-nowrap', cell: (r) => <span className="text-muted">{at(r.at)}</span> },
                 { key: 'adisyon', header: t('rapor.adisyon'), className: 'whitespace-nowrap', cell: (r) => (r.orderNo != null ? `#${r.orderNo}` : <Dash />) },
                 { key: 'odeme', header: t('rapor.odemeTuru'), cell: (r) => r.method },
-                { key: 'neden', header: t('rapor.neden'), cell: (r) => <span className="text-ink-2">{r.reason ?? '—'}</span> },
+                { key: 'neden', header: t('rapor.neden'), cell: (r) => <span className="text-ink-2">{reasonLabel(t, r.reason) ?? '—'}</span> },
                 { key: 'yapan', header: t('rapor.yapan'), hideBelow: 'lg', cell: (r) => r.by ?? <Dash /> },
                 { key: 'tutar', header: t('rapor.tutar'), align: 'right', className: 'whitespace-nowrap', cell: (r) => <span className="font-semibold">{tl(r.amount)}</span> },
               ]}
               phoneTitle={(r) => `${r.method}${r.orderNo != null ? ` · #${r.orderNo}` : ''}`}
-              phoneMeta={(r) => joinMeta([at(r.at), r.reason, r.by])}
+              phoneMeta={(r) => joinMeta([at(r.at), reasonLabel(t, r.reason), r.by])}
               phoneAside={(r) => tl(r.amount)}
             />
           )}

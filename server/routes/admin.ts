@@ -15,7 +15,7 @@ import { plainHistoryText } from '@shared/gecmis';
 import { tl } from '@shared/money';
 import { cevir, DIL_ADI, type DilAnahtari, DILLER } from '@shared/dil';
 import { denetimEylemAdi } from '@shared/denetim-eylem';
-import { csvBicimi, type CsvValue, DENETIM_CSV_GUN, TR_CSV, toCsv } from '@shared/report-csv';
+import { csvBicimi, csvDili, type CsvValue, DENETIM_CSV_GUN, TR_CSV, toCsv } from '@shared/report-csv';
 import { subeParasi } from '@shared/uzaktan-sube';
 import { istanbulParts } from '@shared/time';
 import { basePosName, posNameKey, posNamesOf, posSlotOf } from '@shared/pos-name';
@@ -1927,7 +1927,8 @@ adminRoutes.get('/audit', (c) => {
 /**
  * Denetim kaydının CSV'si (Yönetim › Denetim kaydı › CSV indir): seçili dönemin (`from`, `to`; ms) ve önemin bütün kayıtları,
  * eskiden yeniye. Yetki ve maskeleme listeyle aynı (`denetimSatirlari`). Sütunlar: tarih, önem, işlem, kişi, onaylayan,
- * ileti; başlık, önem ve işlemin adı şubenin dilinde (ekrandaki adlar, `denetim.` sözlüğü), ileti sunucunun yazdığı gibi.
+ * ileti; başlıklar indirenin ekranının dilinde (`dil`, yoksa şubenin), önem ve işlemin adı şubenin dilinde (ekrandaki adlar,
+ * `denetim.` sözlüğü), ileti sunucunun yazdığı gibi.
  * Biçim şubenin: ana para birimli şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20"
  * (shared/report-csv.ts; formül koruması ikisinde de). Dönem en çok DENETIM_CSV_GUN gün, satır en çok DENETIM_CSV_SATIR:
  * aşılınca dosya kesilmez, 422 ile söylenir
@@ -1948,9 +1949,11 @@ adminRoutes.get('/audit.csv', (c) => {
   const bicim = para ? csvBicimi(para.kesir) : TR_CSV;
   const dil = fisDili(profil);
   const b = (k: DilAnahtari) => cevir(dil, k);
+  const basligi = csvDili(c.req.query('dil'), dil);
+  const baslik = (k: DilAnahtari) => cevir(basligi, k);
   const onem = { info: b('denetim.bilgi'), uyari: b('denetim.uyari'), alarm: b('denetim.alarm') } as const;
   const satirlar: CsvValue[][] = [
-    [b('denetim.csv.tarih'), b('denetim.csv.onem'), b('denetim.csv.islem'), b('denetim.csv.kisi'), b('denetim.csv.onaylayan'), b('denetim.csv.ileti')],
+    [baslik('denetim.csv.tarih'), baslik('denetim.csv.onem'), baslik('denetim.csv.islem'), baslik('denetim.csv.kisi'), baslik('denetim.csv.onaylayan'), baslik('denetim.csv.ileti')],
     ...rows.map((a) => [
       bicim.tarih(a.at),
       onem[a.severity] ?? a.severity,

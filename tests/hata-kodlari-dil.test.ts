@@ -12,53 +12,28 @@ import { kaynakOku, metinler, sabitleriOku, tsDosyalari } from './ileti-metinler
  * (`kod`; bir kısmı çevrilmişse `kod.durum`): çevrilen listeden çıkar, yeni kod İngilizcesiyle gelir; liste yalnız kısalır
  */
 const KALAN = `
-  asistan_ag asistan_bulut asistan_deneme asistan_elevenlabs asistan_kapali asistan_kurulmadi asistan_ortam asistan_sinir asistan_sube
-  asistan_uzaktan bad_body bad_branch bad_id bad_origin bad_query bad_remote_id bad_restaurant bad_value booking_not_found
-  booking_not_linkable booking_running branch_key_required changed copy_taken day_closed.409 day_not_deletable day_open.409
-  donus_engeli due.409 duplicate_phone.409 expired forbidden.403 foto_gecersiz future handover_not_allowed has_payments.409 hold_not_counter
-  inbox_full install_exists invalid item_paid.409 karma_degil license_active license_inactive method method_not_allowed
-  no_chain_code no_plan no_snapshot not_cancel_pending not_configured.409 not_configured.503 not_open not_pending nothing nothing_held
-  nothing_to_comp numarator_invalid okc_pending okc_unresolved online_order option_invalid option_required option_sold_out order_closed.409
-  order_not_found other_branch oto_bekliyor overpay.409 panel_eski panel_hata panel_key_invalid person_inactive person_not_allowed
-  person_required pin_changed plan_changed platform_order portions profil_kapali.403 range_too_long rate_limited.429 reason_required.400
-  redis_missing remote_id_not_yours replay room_linked room_reservation room_running site_call site_not_found site_stage
-  size_invalid split_active split_amounts_count split_changed split_done split_items split_off split_people stage_from_bar stale stamps_off
-  table_busy tip_disabled tip_on_account too_large too_many_pending untrusted_callback validation.422 wrong_branch
+  bad_id bad_remote_id bad_restaurant branch_key_required day_open.409 donus_engeli forbidden.403 inbox_full
+  invalid.400 license_inactive method no_chain_code no_plan not_configured.409 not_configured.503 nothing order_not_found
+  other_branch panel_key_invalid.503 pin_changed rate_limited.429 remote_id_not_yours replay
+  untrusted_callback
 `
   .trim()
   .split(/\s+/);
 
-/** Kodu olmayan ve iletisi henüz çevrilmeyen çağrılar (iletinin kaynaktaki parçası): kafe satışının dilimi (K2) */
+/** Kodu olmayan ve iletisi çevrilmeyen çağrılar (iletinin kaynaktaki parçası) */
 const KODSUZ_KALAN = [
-  'Bu sipariş sitede ödendi',
-  'Bu sepet artık iptal edilemez',
-  'Bu sepet simülatöre ait değil',
-  'Sepet artık beklemiyor',
-  'Müşteri adı yazılmalı',
-  'damga; hediye için yetmez',
-  'Adres yazılmalı',
-  'Masa seçilmeli',
-  'İptal edilmiş kalem ikram ya da zayi yazılamaz',
-  'Kalem ikram ya da zayi değil',
-  'Kalem zaten ikram, ödenmez ya da zayi',
-  'Masa no / numaratör yalnız tezgâh ve gel-al siparişinde girilir',
-  'Aynı adisyon birleştirilemez',
-  'Taşınacak kalem seçilmedi',
-  'Kaynak ve hedef aynı',
-  'Yalnız paket ve gel-al siparişlerinde',
-  'Oda sayacı yalnız oda/masa adisyonunda çalışır',
-  'Bu masa saatlik oda değil',
-  'Saatlik oda ürünü tanımlı değil',
   // Sitenin kendi iletisi (değişken)
   'e instanceof Error ? e.message : String(e)',
 ];
 
-/** Hata kuran çağrılar: durum (sabitse sayı, değilse kaçıncı değer), ileti, kod ve ek bilginin yeri */
-const CAGRILAR: Record<string, { durum: number | { yer: number }; ileti: number; kod: number; ek: number }> = {
+/** Hata kuran çağrılar: durum (sabitse sayı, değilse kaçıncı değer), ileti, kod, ek bilginin yeri ve verilmezse çeşidi */
+const CAGRILAR: Record<string, { durum: number | { yer: number }; ileti: number; kod: number; ek: number; cesit?: string }> = {
   HttpError: { durum: { yer: 0 }, ileti: 1, kod: 2, ek: 3 },
   fail: { durum: { yer: 0 }, ileti: 1, kod: 2, ek: 3 },
   bad: { durum: 400, ileti: 0, kod: 1, ek: 2 },
   conflict: { durum: 409, ileti: 0, kod: 1, ek: 2 },
+  // Panel yolunun kapanması (api/_panel-fiyat.ts, api/_kontrol.ts): neden ekranda `menu.neden` ya da kaydetme hatası olur
+  kapali: { durum: { yer: 2 }, ileti: 0, kod: 1, ek: 3, cesit: 'fiyat' },
 };
 
 /** Kodun tek kullanımı: ekran iletiyi kod, durum ve çeşitten kurar, yer tutucuları yanıtın alanlarından doldurur */
@@ -144,12 +119,14 @@ function kullanimlar(): { hepsi: Map<string, string>; koddan: Kullanim[]; kodsuz
           kodsuz.push({ yer: `${dosya}:${kaynak.getLineAndCharacterOfPosition(n.getStart()).line + 1}`, ileti: a[c.ileti]!.getText(), iletiler: okunan.every((m) => m != null) ? (okunan as string[]) : [] });
         }
         // Bulutta dördüncü değer çeşidin kendisi, kasada `{ kural }` ya da `{ ek }` taşıyan nesne
-        const cesitler = a[c.ek] && ts.isStringLiteralLike(a[c.ek]!) ? degerler(a[c.ek]) : ekler.has('kural') ? degerler(ekler.get('kural')) : [];
+        const cesitler = a[c.ek] && ts.isStringLiteralLike(a[c.ek]!) ? degerler(a[c.ek]) : ekler.has('kural') ? degerler(ekler.get('kural')) : c.cesit ? [c.cesit] : [];
         ekle(n, a[c.kod], typeof c.durum === 'number' ? [String(c.durum)] : degerler(a[c.durum.yer]), ekler, cesitler, sozlukten(n, a[c.ileti]), a[c.ileti]);
       } else if (ts.isObjectLiteralExpression(n)) {
         // Yanıtı elle yazılan hata: `{ error, code }` (durumu nesnede ya da `json(…, 429)`ün ikinci değerinde)
         const alan = alanlari(n);
         const ust = n.parent;
+        // Okumanın 200 ile dönen kapalı yanıtı: `{ ok: false, neden, kod, kural }`
+        if (alan.has('neden') && alan.has('kod') && alan.has('ok')) ekle(n, alan.get('kod'), degerler(alan.get('durum')), alan, degerler(alan.get('kural')), false, alan.get('neden'));
         if (alan.has('error') && alan.has('code')) ekle(n, alan.get('code'), degerler(alan.get('status') ?? (ts.isCallExpression(ust) ? ust.arguments[1] : undefined)), alan, degerler(alan.get('kural')), false, alan.get('error'));
       }
       ts.forEachChild(n, gez);
@@ -209,6 +186,29 @@ describe('hata kodlarının İngilizcesi', () => {
     // Yer tutucu yanıttan dolmazsa ekran sunucunun Türkçesine düşer
     expect(ceviriliMi(u('rate_limited', { durum: 429 }))).toBe(false);
     expect(ceviriliMi(u('rate_limited', { durum: 429, alanlar: ['beklemeSn'] }))).toBe(true);
+  });
+
+  it('Uzaktan ekranlarının çağırdığı uçlarda çevrilmemiş hata yok; bulutta kalanlar uygulamalar arası uçlarda', () => {
+    // Kasanın, panelin, sitenin ve platformların çağırdığı uçlar (kişinin ekranına çıkmaz), girişin 15 dakikalık sınırı
+    // (iletisini src/lib/uyeHatasi.ts kurar) ve gerekçesini kasanın sürüm denetiminin kurduğu kod (docs/KALANLAR.md)
+    const MAKINE = /^(bad_signature|bad_id|bad_remote_id|bad_restaurant|branch_key_\w+|other_branch|inbox_full|remote_id_\w+|merkez|order_not_found|untrusted_callback|mw_unreachable|no_chain_code|replay|license_inactive|pin_changed|method|forbidden\.403|invalid\.400|panel_key_invalid\.503|not_configured\.503|rate_limited\.429)$/;
+    const bulut = eksik.filter((u) => u.yer.startsWith('api/')).filter((u) => !MAKINE.test(adi(u)));
+    expect([...new Set(bulut.map((u) => adi(u)))].sort()).toEqual(['donus_engeli']);
+    // Kod ortak, ucu değil: kişinin uçlarında çeşitsiz hız sınırı ve kurulum hatası kalmaz
+    const kisinin = eksik.filter((u) => /^api\/_(kontrol|asistan|bildirim|paket-anahtar|panel-fiyat)\.ts/.test(u.yer)).map((u) => `${adi(u)} (${u.yer.split(':')[0]})`);
+    expect([...new Set(kisinin)].sort()).toEqual(['donus_engeli (api/_kontrol.ts)']);
+  });
+
+  it('fiyat ucunun kodları ve panelden gelenler çevrili', () => {
+    for (const kod of ['not_configured', 'panel_key_invalid', 'panel_ulasilamadi', 'panel_eski', 'panel_yanit', 'panel_baglanti', 'eposta_yok', 'sube_uyusmuyor', 'sube_yok', 'remote_readonly', 'demo']) {
+      const u = koddan.filter((x) => x.kod === kod && x.cesit?.startsWith('fiyat'));
+      expect(u.length, kod).toBeGreaterThan(0);
+      expect(u.every(ceviriliMi), kod).toBe(true);
+    }
+    // Panelin fiyat ucunun kendi kodları kaynakta yazmaz, bulut olduğu gibi geçirir (api/_kontrol.ts kontrolMenu)
+    for (const kod of ['stale', 'site', 'rule', 'item_not_found', 'not_admin', 'home_timed', 'taban_etkiler', 'not_owner', 'sabitlenemedi', 'duplicate', 'in_progress', 'invalid', 'server_error', 'panel_hata', 'rate_limited']) expect(Object.hasOwn(en, `hata.${kod}.fiyat`), kod).toBe(true);
+    // Şubesi sınırlı üyenin çeşitleri (öteki şube söylenmez)
+    for (const kod of ['taban_etkiler', 'not_owner', 'sabitlenemedi']) for (const cesit of ['fiyatSubesiz', 'iptalSubesiz']) expect(Object.hasOwn(en, `hata.${kod}.${cesit}`), `${kod}.${cesit}`).toBe(true);
   });
 
   it('hesap ekranlarının ve Uzaktan girişinin bütün iletileri çevrili', () => {

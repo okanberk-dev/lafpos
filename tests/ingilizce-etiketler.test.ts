@@ -9,8 +9,8 @@ import { terimsiz } from './dil-terimleri';
  * adı ekranda bulur. Yanında: çift yazılmış sözcük yok, "Yönetim konsolu"nun tek karşılığı var, sayıyı anan metin bir için de doğru
  */
 const hepsi = (Object.keys(tr) as DilAnahtari[]).filter((k) => en[k]);
-/** Çevrilmeyen ürün adı ve panelin kendi ekranı (Asil yönetim paneli › Kasa raporu): etiket değil */
-const ETIKET_DEGIL = ['Uzaktan', 'Asil yönetim paneli › Kasa raporu'];
+/** Çevrilmeyen ürün adı, panelin kendi ekranı (Asil yönetim paneli › Kasa raporu) ve telefonun kendi menüsü: etiket değil */
+const ETIKET_DEGIL = ['Uzaktan', 'Asil yönetim paneli › Kasa raporu', 'Paylaş › Ana Ekrana Ekle'];
 const temizle = (s: string) => s.replaceAll('’', "'").toLocaleLowerCase('en');
 
 /** Türkçe etiket → sözlükteki İngilizceleri (aynı ad iki yerde başka çevrilmiş olabilir) */
@@ -22,7 +22,9 @@ for (const k of hepsi) {
 }
 /** Kafenin satış ekranındaki adlar (src/pages/order/OrderPage.tsx: işlemler menüsünün bölümü ve Müşteri ekranı penceresinin anahtarı) */
 const SATIS_EKRANI: Record<string, string> = { Adisyon: 'Bill', 'Bu cihazdaki adisyonlar müşteri ekranına yansısın': 'Show bills from this device on the customer display' };
-for (const [ad, karsilik] of Object.entries(SATIS_EKRANI)) (etiketler.get(ad) ?? etiketler.set(ad, new Set()).get(ad)!).add(karsilik);
+/** Yönetim › Ürünler'in Türkçe metinlerde geçen eski adı */
+const ESKI_AD: Record<string, string> = { Menü: en['yonetim.bolum.menu.ad']! };
+for (const [ad, karsilik] of [...Object.entries(SATIS_EKRANI), ...Object.entries(ESKI_AD)]) (etiketler.get(ad) ?? etiketler.set(ad, new Set()).get(ad)!).add(karsilik);
 const adlar = [...etiketler.keys()].sort((a, b) => b.length - a.length);
 /** Türkçe metin mağazada da kafenin adını anar, ekrandaki anahtar mağazanın kendi adıyla */
 const MAGAZADA_AYRI_AD: Record<string, DilAnahtari> = { 'Bu cihazdaki adisyonlar müşteri ekranına yansısın': 'perakende.musteriEkraniYansit' };

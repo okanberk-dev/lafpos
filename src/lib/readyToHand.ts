@@ -1,6 +1,6 @@
-import { ORDER_TYPE_LABEL } from '@shared/labels';
-import { callFor, callText, numaratorLabel, type ServiceMode } from '@shared/service-mode';
+import { callFor, type ServiceMode } from '@shared/service-mode';
 import type { KitchenTicket, KitchenTicketItem, OrderDTO } from '@shared/types';
+import { cagriAdi, etiketAdi, masaNoAdi, turAdi } from './kafe-dil';
 import { joinMeta } from './text';
 
 /**
@@ -58,7 +58,7 @@ export function orderCardName(
   mode: ServiceMode,
 ): { name: string; head: string | null } {
   const call = o.platform ? null : callFor(o, mode);
-  const head = call?.kind === 'numara' ? callText(call) : o.platform && o.type === 'gelal' ? o.platformCode : null;
+  const head = call?.kind === 'numara' ? cagriAdi(call) : o.platform && o.type === 'gelal' ? o.platformCode : null;
   if (head) return { name: joinMeta([head, o.deliveryName]), head };
-  return { name: o.tableName ?? o.extLabel ?? o.deliveryName ?? (o.numarator ? numaratorLabel(o.numarator) : ORDER_TYPE_LABEL[o.type]), head: null };
+  return { name: o.tableName ?? (o.extLabel ? etiketAdi(o.extLabel) : null) ?? o.deliveryName ?? (o.numarator ? masaNoAdi(o.numarator) : turAdi(o.type)), head: null };
 }

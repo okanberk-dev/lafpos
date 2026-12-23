@@ -4,7 +4,7 @@ import { posNameOf } from '@shared/pos-name';
 import type { SelectedOption, Size } from '@shared/types';
 import { type DB, db, schema, type Tx } from '../db/client';
 import type { Effects } from '../lib/effects';
-import { bad, conflict, notFound } from '../lib/http';
+import { bad, conflict, ileti, notFound } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
 import { kasadaAcik } from '../lib/profil-kapisi';
 import { getSettings } from '../lib/settings';
@@ -45,7 +45,7 @@ export function loadSaleProduct(t: Tx | DB, productId: string): SaleProduct {
 
 export function sizePrice(product: Product, size: Size): number {
   if (size === 'L') {
-    if (product.priceL == null) throw bad(`${product.name} tek boy; L seçilemez`, 'size_invalid');
+    if (product.priceL == null) throw bad(ileti('hata.secenek.tekBoy', { urun: product.name }), 'size_invalid');
     return product.priceL;
   }
   if (size === 'M' && product.priceL == null) return product.price;
@@ -77,28 +77,28 @@ export function resolveOptions(
   { lenient = false, refuseSoldOut = false }: { lenient?: boolean; refuseSoldOut?: boolean } = {},
 ): SelectedOption[] {
   const out: SelectedOption[] = [];
-  const refuse = (item: Item, hint?: string) => {
-    if (refuseSoldOut && item.soldOut) throw conflict(`${item.name} tükendi${hint ? `; ${hint}` : ''}`, 'option_sold_out');
+  const refuse = (item: Item, grup?: string) => {
+    if (refuseSoldOut && item.soldOut) throw conflict(grup ? ileti('hata.secenek.tukendiSecin', { urun: item.name, grup }) : ileti('hata.sold_out', { urun: item.name }), 'option_sold_out');
   };
   for (const g of sp.groups) {
     const chosen = picked.filter((p) => g.items.some((i) => i.id === p.itemId));
     if (lenient && !chosen.length) continue;
     if (g.kind === 'single') {
-      if (chosen.length > 1) throw bad(`${g.name}: tek seçim yapılabilir`, 'option_invalid');
+      if (chosen.length > 1) throw bad(ileti('hata.secenek.tekSecim', { grup: g.name }), 'option_invalid');
       const item = chosen[0] ? g.items.find((i) => i.id === chosen[0].itemId) : g.items.find((i) => i.isDefault);
       if (!item) {
-        if (g.required) throw bad(`${g.name} seçilmeli`, 'option_required');
+        if (g.required) throw bad(ileti('hata.secenek.gerekli', { grup: g.name }), 'option_required');
         continue;
       }
       // Seçilmeyen grupta varsayılan yazılır. Tükendiyse: isteğe bağlı grupta seçenek yazılmaz (Normal süt bitti, su
       // yine satılır); zorunlu grupta kasiyer başkasını seçer (409 "Orta tükendi; Şeker seçin")
       if (!chosen[0] && item.soldOut && !g.required) continue;
-      refuse(item, chosen[0] ? undefined : `${g.name} seçin`);
+      refuse(item, chosen[0] ? undefined : g.name);
       out.push(toSelected(g, item, 1));
     } else if (g.kind === 'multi') {
       const unique = [...new Set(chosen.map((c) => c.itemId))];
-      if (unique.length > g.maxSelect) throw bad(`${g.name}: en çok ${g.maxSelect} seçim`, 'option_invalid');
-      if (g.required && unique.length === 0) throw bad(`${g.name} seçilmeli`, 'option_required');
+      if (unique.length > g.maxSelect) throw bad(ileti('hata.secenek.enCok', { grup: g.name, sayi: g.maxSelect }), 'option_invalid');
+      if (g.required && unique.length === 0) throw bad(ileti('hata.secenek.gerekli', { grup: g.name }), 'option_required');
       for (const id of unique) {
         const item = g.items.find((i) => i.id === id)!;
         refuse(item);
@@ -110,12 +110,12 @@ export function resolveOptions(
       const qtyOf = new Map<string, number>();
       for (const c of chosen) {
         const qty = Math.trunc(c.qty ?? 1);
-        if (qty < 0) throw bad(`${g.name}: adet geçersiz`, 'option_invalid');
+        if (qty < 0) throw bad(ileti('hata.secenek.adet', { grup: g.name }), 'option_invalid');
         qtyOf.set(c.itemId, (qtyOf.get(c.itemId) ?? 0) + qty);
       }
       for (const [id, qty] of qtyOf) {
         const item = g.items.find((i) => i.id === id)!;
-        if (qty > item.maxQty) throw bad(`${item.name}: en çok ${item.maxQty}`, 'option_invalid');
+        if (qty > item.maxQty) throw bad(ileti('hata.secenek.enCokAdet', { ad: item.name, sayi: item.maxQty }), 'option_invalid');
         if (qty > 0) {
           refuse(item);
           out.push(toSelected(g, item, qty));
@@ -125,7 +125,7 @@ export function resolveOptions(
   }
   const known = new Set(sp.groups.flatMap((g) => g.items.map((i) => i.id)));
   const unknown = picked.find((p) => !known.has(p.itemId));
-  if (unknown) throw bad('Bu ürüne ait olmayan bir seçenek gönderildi', 'option_invalid');
+  if (unknown) throw bad(ileti('hata.secenek.yabanci'), 'option_invalid');
   return out;
 }
 

@@ -1105,6 +1105,8 @@ export interface PickupEntryDTO {
 }
 
 export interface PickupBoardDTO {
+  /** Şubenin dili, yalnız Türkçe değilse (müşteri ekranının ayarı gibi): ekran cihazın seçimine değil buna bakar */
+  dil?: string;
   preparing: PickupEntryDTO[];
   /** En yeni üstte; hazır olduktan 10 dakika sonra ya da teslim edilince düşer */
   ready: (PickupEntryDTO & { readyAt: number })[];

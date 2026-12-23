@@ -12,7 +12,8 @@ import { errorMessage, get, getToken } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { toast } from '@/lib/toast';
 
 /**
@@ -33,6 +34,7 @@ export function IslemKodlari({ dayId, date, className }: { dayId: string; date: 
   const acik = useIslemKodlariAcik();
   const kodSoranTur = useBoot().paymentMethods.some((m) => !!m.reference);
   const t = useT();
+  const dil = useDilDegeri();
   const [indiriliyor, setIndiriliyor] = useState(false);
   const q = useQuery({
     queryKey: ['cash', 'islem-kodlari', dayId],
@@ -48,7 +50,7 @@ export function IslemKodlari({ dayId, date, className }: { dayId: string; date: 
   const indir = async () => {
     setIndiriliyor(true);
     try {
-      const res = await fetch(`/api/cash/days/${dayId}/islem-kodlari.csv`, { headers: { authorization: `Bearer ${getToken()}` } });
+      const res = await fetch(`/api/cash/days/${dayId}/islem-kodlari.csv?dil=${dil}`, { headers: { authorization: `Bearer ${getToken()}` } });
       if (!res.ok) throw new Error(t('islemKodu.alinamadi'));
       const blob = await res.blob();
       const a = document.createElement('a');
@@ -97,7 +99,7 @@ export function IslemKodlari({ dayId, date, className }: { dayId: string; date: 
                   {r.refunded && <Badge>{t('islemKodu.iptal')}</Badge>}
                 </span>
                 <span className="mt-0.5 block text-xs text-muted">
-                  {[r.methodName !== t(islemKoduCinsAnahtari(r.kind)) ? `${r.methodName} · ${t(islemKoduCinsAnahtari(r.kind))}` : r.methodName, fmtTime(r.at), r.cashier, r.orderNo != null ? `${t('islemKodu.adisyon')} #${r.orderNo}` : t('islemKodu.tahsilat')]
+                  {[r.methodName !== t(islemKoduCinsAnahtari(r.kind)) ? `${hazirAd('odeme', r.methodName)} · ${t(islemKoduCinsAnahtari(r.kind))}` : hazirAd('odeme', r.methodName), fmtTime(r.at), r.cashier, r.orderNo != null ? `${t('islemKodu.adisyon')} #${r.orderNo}` : t('islemKodu.tahsilat')]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>

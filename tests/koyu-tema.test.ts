@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tr } from '@shared/dil';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * Koyu tema "gece" (sahibin isteği, 29 Kas 2026: sitenin gece zemini ve turuncusu; 22 Kas 2026'dan beri bordo yok).
@@ -231,7 +232,7 @@ describe('koyu tema: gece', () => {
     const misc = readFileSync(join(root, 'src/components/ui/misc.tsx'), 'utf8');
     expect(misc).toContain("pink: 'bg-[var(--admin-partial-soft)] text-[var(--admin-partial)]'");
     expect(misc).toContain("pink: 'bg-[var(--admin-partial)]'");
-    expect(readFileSync(join(root, 'src/pages/order/OrderPage.tsx'), 'utf8')).toContain("tone: 'pink' as const, label: 'Kısmen ödendi'");
+    expect(kaynakTr(readFileSync(join(root, 'src/pages/order/OrderPage.tsx'), 'utf8'))).toContain("tone: 'pink' as const, label: 'Kısmen ödendi'");
     // Kalan tutar sözlükten (KS14): Türkçesi eskisinin aynısı ("{tutar} kaldı")
     expect(readFileSync(join(root, 'src/pages/OrdersPage.tsx'), 'utf8')).toContain(`text-partial-ink">{t('siparisler.kaldi', { tutar: tl(o.total - o.paid) })}`);
     expect(tr['siparisler.kaldi']).toBe('{tutar} kaldı');

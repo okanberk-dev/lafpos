@@ -2,7 +2,7 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { cevir, type DilAnahtari } from '@shared/dil';
 import { fisDili } from '@shared/profil';
-import { csvBicimi, type CsvValue, TR_CSV, toCsv } from '@shared/report-csv';
+import { csvBicimi, csvDili, type CsvValue, TR_CSV, toCsv } from '@shared/report-csv';
 import { STOK_OLAY_ADET_EN_COK, STOK_OLAY_KOD_EN_COK } from '@shared/stok-belgesi';
 import { STOK_CSV_SATIR, STOK_DURUMLARI, STOK_ESIK_EN_AZ, STOK_ESIK_EN_COK, STOK_ESIK_VARSAYILAN } from '@shared/stok-listesi';
 import { istanbulParts } from '@shared/time';
@@ -64,7 +64,7 @@ stokRoutes.get('/depolar', (c) => c.json({ depolar: stokDepolari(db) }));
 /**
  * Stok listesinin CSV'si (Yönetim › Stok › CSV indir): ekrandaki süzgeçle (`q`, `durum`, `esik`, `depo`) bütün ürünler, adla
  * sıralı; yer seçiliyse "Kalan" o yerin adedi (sütunlar ve dosya adı aynı).
- * Sütunlar ürün, barkod, stok kodu, kalan, son hareket; maliyet, fiyat ve değer yok. Başlık şubenin dilinde; biçim şubenin:
+ * Sütunlar ürün, barkod, stok kodu, kalan, son hareket; maliyet, fiyat ve değer yok. Başlık indirenin ekranının dilinde (`dil`, yoksa şubenin); biçim şubenin:
  * ana para birimli şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20"
  * (shared/report-csv.ts; formül koruması ikisinde de). Hiç hareketi olmayan ürünün kalanı 0, son hareketi boş. Satır en
  * çok STOK_CSV_SATIR: aşılınca dosya kesilmez, 422 ile söylenir. Kapı listeyle aynı (mağaza kapısı ve `stok.yonet`)
@@ -78,8 +78,10 @@ stokRoutes.get('/export.csv', (c) => {
   const bicim = para ? csvBicimi(para.kesir) : TR_CSV;
   const dil = fisDili(profil);
   const b = (k: DilAnahtari) => cevir(dil, k);
+  const basligi = csvDili(c.req.query('dil'), dil);
+  const baslik = (k: DilAnahtari) => cevir(basligi, k);
   const tablo: CsvValue[][] = [
-    [b('stok.csv.urun'), b('stok.csv.barkod'), b('stok.csv.stokKodu'), b('stok.csv.kalan'), b('stok.csv.sonHareket')],
+    [baslik('stok.csv.urun'), baslik('stok.csv.barkod'), baslik('stok.csv.stokKodu'), baslik('stok.csv.kalan'), baslik('stok.csv.sonHareket')],
     ...satirlar.map((s) => [s.name, s.barcode ?? '', s.sku ?? '', s.qty, s.tracked && s.updatedAt != null ? bicim.tarih(s.updatedAt) : '']),
   ];
   // Dosya adı şubenin dilinde ve ASCII: "asilpos-stok-az-kalan-3-2026-12-21.csv", "asilpos-stock-low-stock-3-2026-12-21.csv"

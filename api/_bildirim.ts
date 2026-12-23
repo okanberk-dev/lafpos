@@ -225,7 +225,7 @@ export async function bildirim(req: Request, path: string, deps: BildirimDeps): 
     return fail(401, 'Bildirimler için üye girişi gerekir', 'unauthorized');
   }
   if (path === 'uzaktan/bildirim/abone' && req.method === 'POST') {
-    if (!pushConfigured()) return fail(503, 'Bildirim anahtarı tanımlı değil (VAPID_PUBLIC_KEY)', 'not_configured');
+    if (!pushConfigured()) return fail(503, 'Bildirim anahtarı tanımlı değil (VAPID_PUBLIC_KEY)', 'not_configured', 'bildirim');
     const sub = ((await req.json().catch(() => ({}))) as { abonelik?: unknown }).abonelik;
     if (!validSub(sub)) return fail(400, 'Abonelik anlaşılamadı', 'bad_body');
     const all = await subs(deps);

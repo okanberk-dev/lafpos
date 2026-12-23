@@ -11,6 +11,7 @@
  * Araçların parametreleri VERİDİR: ad metni menüdeki kayda çevrilmeden hiçbir uca gitmez.
  */
 // Göreli yollar `.js` uzantılı (shared/kontrol.ts'in notu)
+import type { Dil } from './dil/index.js';
 import { parseTL } from './money.js';
 import { foldTr } from './search.js';
 
@@ -185,16 +186,29 @@ export const KASA_SISTEM_ISTEMI = [
   '11. Adisyonu numarasıyla söylerken "#12" yaz; yalnız sayı ("5") masa adı sayılır.',
 ].join('\n');
 
+/**
+ * İngilizce kullanan kişide isteme eklenen kural (K4): asistan İngilizce yanıtlar. Araçlar, parametreleri ve ajana dönen
+ * metin Türkçe kalır; ajan kişiye çevirir, adlar ve tutarlar çevrilmez. Türkçede istem olduğu gibi
+ */
+export const KASA_INGILIZCE_KURALI = [
+  '',
+  'Dil: Kişi İngilizce kullanıyor. Her yanıtını YALNIZ sade Birleşik Krallık İngilizcesiyle, çok kısa yaz; yukarıdaki "Türkçe konuş" bu görüşmede geçerli değildir.',
+  'Araç yanıtındaki Türkçe cümleyi İngilizceye çevirerek söyle; ürün, masa, müşteri ve ödeme türü adını, tutarı ve fiş numarasını aynen yaz.',
+  'Araca ürün adını kişinin yazdığı gibi gönder. Ödeme türünde kişinin yazdığı ad tutmazsa Türkçesini gönder ("credit card" yerine "kredi kartı", "cash" yerine "nakit", "meal card" yerine "yemek kartı"); boyda "large" yerine "büyük".',
+  'Ekrandaki adlar İngilizcedir: Tükendi "Sold out", Gün sonu "End of day", İptal "Void", Yazarkasa "cash register".',
+].join('\n');
+
 /** Dinamik değişkenin isteme giden değeri: tek satır, kısa, şablon işareti yok */
-const istemDegeri = (v: string | undefined) => (v ?? '').replace(/[\u0000-\u001f\u007f{}]+/g, ' ').trim().slice(0, 60);
+export const istemDegeri = (v: string | undefined) => (v ?? '').replace(/[\u0000-\u001f\u007f{}]+/g, ' ').trim().slice(0, 60);
 
 /**
  * Kasa görüşmesinin ilk iletisi: yalnız metin, istem kasanınki (işletme adı ve rol yerine yazılmış) ve oturum ucunun dinamik
  * değişkenleri. Ajanın bu iki alanı geçersiz kılma izni kurulum betiğiyle açılır (scripts/elevenlabs-setup.ts
- * `GECERSIZ_KILMA_IZINLERI`; tests/asistan-kurulum.test.ts iletinin alanlarını izinle karşılaştırır)
+ * `GECERSIZ_KILMA_IZINLERI`; tests/asistan-kurulum.test.ts iletinin alanlarını izinle karşılaştırır). `dil`: ekranın dili,
+ * İngilizcede isteme dil kuralı eklenir
  */
-export function kasaBaslangicIletisi(dinamik: Record<string, string>): string {
-  const istem = KASA_SISTEM_ISTEMI.replaceAll('{{isletme}}', istemDegeri(dinamik.isletme) || 'İşletme').replaceAll('{{kullanici_rolu}}', istemDegeri(dinamik.kullanici_rolu) || 'Kasa');
+export function kasaBaslangicIletisi(dinamik: Record<string, string>, dil: Dil = 'tr'): string {
+  const istem = (dil === 'en' ? `${KASA_SISTEM_ISTEMI}\n${KASA_INGILIZCE_KURALI}` : KASA_SISTEM_ISTEMI).replaceAll('{{isletme}}', istemDegeri(dinamik.isletme) || 'İşletme').replaceAll('{{kullanici_rolu}}', istemDegeri(dinamik.kullanici_rolu) || 'Kasa');
   return JSON.stringify({
     type: 'conversation_initiation_client_data',
     conversation_config_override: { agent: { prompt: { prompt: istem } }, conversation: { text_only: true } },

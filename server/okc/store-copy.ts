@@ -5,7 +5,7 @@ import type { OrderDTO } from '@shared/types';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { type Actor, blindOrder, needDirect, seesStaffOf } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { conflict, notFound } from '../lib/http';
+import { conflict, ileti, notFound } from '../lib/http';
 import { getSettings } from '../lib/settings';
 import { getOpenDay, getOrderDTO, loadOrder } from '../services/orders';
 
@@ -110,7 +110,7 @@ export function claimStoreCopy(actor: Actor, receiptId: string, now = Date.now()
     }
     return before;
   });
-  if (!row) throw conflict('Bu işyeri nüshası başka bir ekranda basıldı ya da artık basılmıyor', 'copy_taken');
+  if (!row) throw conflict(ileti('hata.yazarkasa.nushaBasildi'), 'copy_taken');
   fx.emit({ topic: 'okc', kind: 'okc.store_copy' });
   fx.flush();
   return printable(actor, row, claim);
@@ -145,7 +145,7 @@ export function storeCopyPrinted(actor: Actor, receiptId: string, claim: string,
     });
     return 'ok' as const;
   });
-  if (outcome === 'gone') throw conflict('Bu işyeri nüshası başka bir ekrana verildi', 'copy_taken');
+  if (outcome === 'gone') throw conflict(ileti('hata.yazarkasa.nushaVerildi'), 'copy_taken');
   if (outcome === 'ok') {
     fx.emit({ topic: 'okc', kind: 'okc.store_copy' });
     fx.flush();

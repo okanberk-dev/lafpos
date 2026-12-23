@@ -26,9 +26,12 @@ export function posYonlendirmesi(message: string, cause = message): string {
   return `${message.replace(/[\s.;:]+$/, '')}. ${POS_YENIDEN_BASLAT}`;
 }
 
-/** Pencerede ileti ve yönlendirme ayrı satırda: yönlendirme yoksa yalnız ileti */
-export function posIletisiBol(message: string): { ileti: string; yonlendirme: string | null } {
-  const at = message.lastIndexOf(POS_YENIDEN_BASLAT);
+/**
+ * Pencerede ileti ve yönlendirme ayrı satırda: yönlendirme yoksa yalnız ileti. `cevrilmis`: yönlendirmenin ekranın
+ * dilindeki hâli; İngilizce görende hata yanıtı çevrilmiş, canlı olayın metni Türkçe gelir, ikisi de bölünür
+ */
+export function posIletisiBol(message: string, cevrilmis: string = POS_YENIDEN_BASLAT): { ileti: string; yonlendirme: string | null } {
+  const at = Math.max(message.lastIndexOf(POS_YENIDEN_BASLAT), message.lastIndexOf(cevrilmis));
   if (at < 0) return { ileti: message, yonlendirme: null };
-  return { ileti: message.slice(0, at).replace(/[\s.;:]+$/, ''), yonlendirme: POS_YENIDEN_BASLAT };
+  return { ileti: message.slice(0, at).replace(/[\s.;:]+$/, ''), yonlendirme: cevrilmis };
 }

@@ -1,4 +1,5 @@
 import { cevir, type Degerler, type Dil, type DilAnahtari, tr } from '@shared/dil';
+import { dogrulanacakOdeme, paketOdemesi } from './paket-odemesi';
 
 /**
  * Sunucunun ve kasa bilgisayarındaki betiklerin yazdığı bilinen Türkçe metinlerin ekranın dilindeki hâli (KS37): sürüme
@@ -6,7 +7,10 @@ import { cevir, type Degerler, type Dil, type DilAnahtari, tr } from '@shared/di
  * uygulanamama nedeni. Sözlükteki `sunucu.` anahtarlarının Türkçesi sunucunun metninin harfi harfine aynısıdır; `{ad}`
  * değişken parçadır (sürüm adı, sistemin hata iletisi; ek cümle gibi boş da kalabilir). Metin bir anahtarla baştan sona
  * eşleşirse o anahtarın bu dildeki metni, yakalanan parçalar da (başka bir bilinen metin ya da neden listesiyse) çevrilerek
- * döner. Yanıt ve kayıt değişmez; Türkçede metin olduğu gibi döner, eşleşmeyen metin (sistemin kendi iletisi, veri) de
+ * döner. Yazarkasanın kaydına ve paket siparişinin kartına hata iletisi de yazılır ("Ödeme alındı ama AsilPOS'a işlenemedi:
+ * …"): `sunucu.` anahtarı tutmayan metin `hata.` anahtarlarıyla aranır. Ödeme etiketinin geniş kalıpları
+ * (`sunucu.paket.odeme.`) burada aranmaz (paket-odemesi.ts). Yanıt ve kayıt değişmez; Türkçede metin olduğu gibi döner,
+ * eşleşmeyen metin (sistemin kendi iletisi, veri) de
  */
 
 /**
@@ -31,41 +35,75 @@ interface Kalip {
   adlar: string[];
 }
 
-/** Aranan anahtarlar: sunucunun metinleri; Genel bakış'ın uyarılarında denetim kaydının cümleleri de (`uyari.`) */
-type Kume = 'sunucu' | 'uyari';
-const ONEKLER: Record<Kume, readonly string[]> = { sunucu: ['sunucu.'], uyari: ['uyari.', 'sunucu.'] };
+/**
+ * Aranan anahtarlar: sunucunun metinleri (`sunucu.`, tutmazsa `hata.`); hata yanıtının iletisinde yalnız `sunucu.` (yanıtın
+ * kodu ve anahtarı daha kesindir, src/lib/api.ts); Genel bakış'ın uyarılarında denetim kaydının cümleleri de (`uyari.`)
+ */
+type Kume = 'sunucu' | 'ileti' | 'uyari';
 const kaliplar: Partial<Record<Kume, Kalip[]>> = {};
+/** `hata.` kalıbının sabit metni en az bu kadar harf: kısası ("{urun} tükendi") cihazın ya da kişinin yazdığına da uyar */
+const HATA_EN_AZ = 10;
+/** Platform notunun tutar ve kod parçaları tek sözcüktür (₺1.234,50): "Getir toplamı {tutar}" ardından gelen metni yutmaz */
+const TEK_SOZCUK = /^sunucu\.paket\.(?:not|dogrula)\.[^:]+:(?:tutar|indirimli|kalemler|fark|kod)$/;
+/** İç içe neden: kartın metni › platformun nedeni › Getir'in kodu › adı */
+const EN_DERIN = 4;
 const kacir = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Sözlük anahtarlarından kalıplar: sabit metni uzun olan önce, geneli ("{tutar} eksik") özelin önüne geçmez */
+const sabitMetin = (k: DilAnahtari) => tr[k].replace(/\{\w+\}/g, '');
+const sabitHarf = (k: DilAnahtari) => sabitMetin(k).replace(/[^\p{L}]/gu, '').length;
+const sunucuAnahtari = (k: DilAnahtari) => k.startsWith('sunucu.') && !k.startsWith('sunucu.paket.odeme.');
+
 function kaliplariKur(kume: Kume): Kalip[] {
+  if (kume === 'uyari') return kumeyiKur((k) => k.startsWith('uyari.') || sunucuAnahtari(k));
+  if (kume === 'ileti') return kumeyiKur(sunucuAnahtari);
+  return [...kumeyiKur(sunucuAnahtari), ...kumeyiKur((k) => k.startsWith('hata.') && sabitHarf(k) >= HATA_EN_AZ)];
+}
+
+/**
+ * Sözlük anahtarlarından kalıplar: sabit metni uzun olan önce, geneli ("{tutar} eksik") özelin önüne geçmez; yer tutucuyla
+ * başlayan en sonda ("{toplam}, kalemler …" önündeki "Otomatik kabul edilmedi: "yi yutmaz)
+ */
+function kumeyiKur(secilir: (k: DilAnahtari) => boolean): Kalip[] {
   const out: Kalip[] = [];
   for (const k of Object.keys(tr) as DilAnahtari[]) {
-    if (!ONEKLER[kume].some((o) => k.startsWith(o))) continue;
+    if (!secilir(k)) continue;
     const adlar: string[] = [];
     const govde = tr[k]
       .split(/\{(\w+)\}/)
       .map((p, i) => {
         if (i % 2 === 0) return kacir(p);
         adlar.push(p);
-        return '(.*?)';
+        return TEK_SOZCUK.test(`${k}:${p}`) ? '(\\S+?)' : '(.*?)';
       })
       .join('');
     out.push({ anahtar: k, re: new RegExp(`^${govde}$`, 's'), adlar });
   }
-  const sabit = (k: Kalip) => tr[k.anahtar].replace(/\{\w+\}/g, '').length;
-  return out.sort((a, b) => sabit(b) - sabit(a) || a.adlar.length - b.adlar.length);
+  const acik = (k: Kalip) => Number(tr[k.anahtar].startsWith('{'));
+  return out.sort((a, b) => acik(a) - acik(b) || sabitMetin(b.anahtar).length - sabitMetin(a.anahtar).length || a.adlar.length - b.adlar.length);
 }
 
 /** Bilinen metnin bu dildeki hâli (`magaza`: mağazanın sözüyle); bilinmeyen metinde null */
 export function sunucuCevirisi(dil: Dil, metin: string, derinlik = 0, kume: Kume = 'sunucu', magaza = etkinMagaza()): string | null {
-  for (const k of (kaliplar[kume] ??= kaliplariKur(kume))) {
+  // İletinin içindeki neden bütün metinlerle aranır
+  const icKume = kume === 'ileti' ? 'sunucu' : kume;
+  return eslesen((kaliplar[kume] ??= kaliplariKur(kume)), dil, metin, derinlik, icKume, magaza) ?? (dogrulanacakOdeme(metin) ? paketOdemesi(dil, metin) : null);
+}
+
+let notKaliplari: Kalip[] | null = null;
+/** Platformun yazdığı sabit söz ("Kapıyı çalmayın", "Teslim kodu 4821"); müşterinin yazdığında null (siparisNotu, kafe-dil.ts) */
+export function paketNotu(dil: Dil, parca: string): string | null {
+  notKaliplari ??= kumeyiKur((k) => k.startsWith('sunucu.paket.not.'));
+  return eslesen(notKaliplari, dil, parca, 0, 'sunucu', false);
+}
+
+function eslesen(kalipKumesi: Kalip[], dil: Dil, metin: string, derinlik: number, kume: Kume, magaza: boolean): string | null {
+  for (const k of kalipKumesi) {
     const m = k.re.exec(metin);
     if (!m) continue;
     const degerler: Degerler = {};
     k.adlar.forEach((ad, i) => {
       const v = m[i + 1]!;
-      degerler[ad] = (derinlik < 2 && (sunucuCevirisi(dil, v, derinlik + 1, kume, magaza) ?? listeCevirisi(dil, v, derinlik + 1, kume, magaza))) || v;
+      degerler[ad] = (derinlik < EN_DERIN && (sunucuCevirisi(dil, v, derinlik + 1, kume, magaza) ?? listeCevirisi(dil, v, derinlik + 1, kume, magaza))) || v;
     });
     return cevir(dil, magazaAnahtari(k.anahtar, magaza), degerler);
   }
@@ -100,3 +138,6 @@ export function sunucuMetni(dil: Dil, metin: string | null | undefined, magaza =
 
 /** Denetim kaydının uyarısı ekranın dilinde (Genel bakış'ın listesi); bilinmeyen cümlede null */
 export const uyariCevirisi = (dil: Dil, metin: string): string | null => sunucuCevirisi(dil, metin, 0, 'uyari');
+
+/** Hata yanıtının iletisi ekranın dilinde (koddan önce), yalnız kendi `sunucu.` anahtarıyla; bilinmeyen iletide null */
+export const iletiCevirisi = (dil: Dil, metin: string): string | null => sunucuCevirisi(dil, metin, 0, 'ileti');

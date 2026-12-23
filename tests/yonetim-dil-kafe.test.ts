@@ -108,7 +108,7 @@ describe('sunucunun metinleri', () => {
   });
 
   it('platformun ağ ve ret nedenleri: bilinen parça çevrilir, sistemin iletisi kalır', () => {
-    expect(sunucuMetni('en', 'kimlik reddedildi: invalid client')).toBe('credentials refused: invalid client');
+    expect(sunucuMetni('en', 'kimlik reddedildi: invalid client')).toBe('the login details were refused: invalid client');
     expect(sunucuMetni('en', 'sipariş zaten onaylanmış (Getir 12)')).toBe('the order is already accepted (Getir 12)');
     expect(sunucuMetni('en', 'Getir yoklanamadı: bağlantı kurulamadı')).not.toMatch(TURKCE_HARF);
   });

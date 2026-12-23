@@ -417,7 +417,7 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
       {eod ? (
         <div className="max-w-2xl">
           <DefRow label={t('yazarkasa.bankaGunSonu.sonDeneme')}>
-            {tarihSaat(eod.at, dil)} · {eod.trigger === 'elle' ? t('yazarkasa.elle') : t('yazarkasa.bankaGunSonu.kendiliginden')}
+            {tarihSaat(eod.at, dil)} · {eod.trigger === 'elle' ? t('yazarkasa.tetikElle') : t('yazarkasa.bankaGunSonu.kendiliginden')}
           </DefRow>
           {eod.batchNo && (
             <DefRow label={t('yazarkasa.bankaGunSonu.batch')}>
@@ -774,7 +774,7 @@ export default function OkcAdmin() {
     ? [
         s.active.capabilities.instant && t('yazarkasa.mod.kasada'),
         s.active.capabilities.list && t('yazarkasa.mod.masada'),
-        s.active.capabilities.splitPayment && t('yazarkasa.bolunmus'),
+        s.active.capabilities.splitPayment && t('yazarkasa.bolunmusOdeme'),
         ...s.active.capabilities.docKinds.map((d) => DOC_LABEL[d] ?? d),
       ].filter((x): x is string => !!x)
     : [];
@@ -821,7 +821,7 @@ export default function OkcAdmin() {
         )}
         {s.provider === 'simulator' && (
           <p className="text-sm text-muted">
-            {parcala(t('yazarkasa.egitimNot'), { bag: <Link to="/cihaz" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">{t('yazarkasa.egitimCihazi')}</Link> })}
+            {parcala(t('yazarkasa.egitimNot'), { bag: <Link to="/cihaz" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">{t('yazarkasa.egitimCihaziAdi')}</Link> })}
           </p>
         )}
         {(s.provider === 'pavo' || s.provider === 'tokenkablo') && (

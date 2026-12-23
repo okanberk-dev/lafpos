@@ -1,3 +1,4 @@
+import { cevir, type Dil } from './dil';
 import { tl } from './money';
 
 /**
@@ -74,21 +75,21 @@ const hh = (h: number) => `${String(h % 24).padStart(2, '0')}:00`;
 export const bookingHours = (b: Pick<SiteKaraokeBooking, 'startHour' | 'hours'>) => `${hh(b.startHour)}-${b.startHour + b.hours === 24 ? '24:00' : hh(b.startHour + b.hours)}`;
 
 /** Ödeme durumunun kasadaki adı ve tonu (rozet) */
-export function bookingPayment(b: SiteKaraokeBooking): { text: string; tone: 'green' | 'warn' | 'neutral' | 'red' } {
-  if (b.status === 'cancelled') return { text: 'İptal', tone: 'neutral' };
+export function bookingPayment(b: SiteKaraokeBooking, dil: Dil = 'tr'): { text: string; tone: 'green' | 'warn' | 'neutral' | 'red' } {
+  if (b.status === 'cancelled') return { text: cevir(dil, 'rezOdeme.iptal'), tone: 'neutral' };
   switch (b.paymentStatus) {
     case 'paid':
-      return { text: 'Sitede ödendi', tone: 'green' };
+      return { text: cevir(dil, 'siparisler.sitedeOdendi'), tone: 'green' };
     case 'none':
-      return isMakeGood(b) ? { text: 'Ücretsiz telafi saati', tone: 'green' } : { text: `Köşkte ödenecek · ${tl(b.totalMinor)}`, tone: 'warn' };
+      return isMakeGood(b) ? { text: cevir(dil, 'rezOdeme.telafi'), tone: 'green' } : { text: cevir(dil, 'rezOdeme.koskte', { tutar: tl(b.totalMinor) }), tone: 'warn' };
     case 'pending':
-      return { text: 'Ödemesi sürüyor', tone: 'warn' };
+      return { text: cevir(dil, 'rezOdeme.suruyor'), tone: 'warn' };
     case 'refunding':
-      return { text: 'İadesi sürüyor', tone: 'neutral' };
+      return { text: cevir(dil, 'rezOdeme.iadeSuruyor'), tone: 'neutral' };
     case 'refunded':
-      return { text: 'İade edildi', tone: 'neutral' };
+      return { text: cevir(dil, 'rezOdeme.iade'), tone: 'neutral' };
     default:
-      return { text: 'Ödeme süresi doldu', tone: 'red' };
+      return { text: cevir(dil, 'rezOdeme.sureDoldu'), tone: 'red' };
   }
 }
 
