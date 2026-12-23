@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.97.0 (22 Aralık 2026)
+## 0.97.0 (23 Aralık 2026)
 
 - Mağazalarda ve siteye bağlı olmayan kasalarda müşteri ekranının yeni karşılaması: üstte ışıkla çizilen noktalı A, altında
   karşılama yazısı ve en büyük yazı olarak mağazanın adı. Tema, başlık, alt satır, teşekkür, duyurular, karekod, saat ve ekran
