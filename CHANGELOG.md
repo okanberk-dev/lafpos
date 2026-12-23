@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.103.0 (23 Aralık 2026)
+
+- Mağazada Yönetim › Stok'un "Az kalan" listesi, Asil yönetim panelinde ürüne ya da mağazaya verdiğiniz eşiği kullanır. Eşiği
+  0 olan ürün az kalan sayılmaz; eşiği olmayan ürünler ekrandaki sınırla süzülür.
+
 ## 0.102.0 (23 Aralık 2026)
 
 - Mağazada değişim tek akışta: satışta İşlemler › Değişim'e basın, getirilen ürünün fişini bulup ürünü seçin, yeni ürünü okutun.

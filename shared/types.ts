@@ -1284,6 +1284,8 @@ export interface StokListesiDTO {
   tam: StokBakiyeDTO | null;
   sayfa: number;
   sayfaBoyu: number;
+  /** Yalnız az kalan süzgecinde ve panelden eşiği gelen ürün varken: o ürünler kendi eşiğiyle süzülür */
+  panelEsigi?: true;
 }
 
 /** Stok hareketi (GET /api/stock/:id/moves) */

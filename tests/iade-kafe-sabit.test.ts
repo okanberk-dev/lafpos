@@ -193,6 +193,12 @@ describe('profili varsayılan kasada aynı günün iadesi, önceki günün reddi
           expect(s.dil).toBeNull();
           delete s.dil;
         }
+      // Ürünün panelden gelen az kalan eşiği (mağaza) de sonradan eklendi: kafede hep boş
+      if (ad === 'products')
+        for (const s of satirlar) {
+          expect(s.low_stock_limit).toBeNull();
+          delete s.low_stock_limit;
+        }
       veritabani[ad] = satirlar.map((s) => (ad === 'users' ? { ...s, pin_hash: 'PIN' } : s));
     }
 

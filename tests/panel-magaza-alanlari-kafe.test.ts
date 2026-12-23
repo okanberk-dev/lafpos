@@ -4,7 +4,7 @@ import { type Harness, startApp } from './harness';
 import { kalem, PANEL_ADRESI, type SahteMenuPaneli, sahteMenuPaneli } from './sahte-panel-menu';
 
 /**
- * Panelin mağaza alanları (KP-22a) kafe kasasında hiçbir şeyi değiştirmez (Tuzla ve Marina): altı alanı taşıyan liste ile
+ * Panelin mağaza alanları (KP-22a; az kalan eşiği dahil) kafe kasasında hiçbir şeyi değiştirmez (Tuzla ve Marina): altı alanı taşıyan liste ile
  * taşımayan liste aynı menü kaydını, aynı ürün satırını, aynı denetim kaydını ve aynı isteği üretir; kayda mağaza izi girmez,
  * ürünün barkodu kasanın alanı olarak kalır. Mağaza kasası tests/panel-magaza-alanlari.test.ts'te
  */
@@ -31,8 +31,9 @@ const NEVRESIM = {
   birim: 'takim',
   taxCode: 'B',
   listPriceMinor: 284000,
+  azEsigi: 10,
 };
-const BOS_SUTUNLAR = { barcode: null, sku: null, groupCode: null, attributes: null, saleUnit: null, listPrice: null };
+const BOS_SUTUNLAR = { barcode: null, sku: null, groupCode: null, attributes: null, saleUnit: null, listPrice: null, lowStockLimit: null };
 
 let h: Harness;
 let panel: SahteMenuPaneli;
@@ -46,7 +47,7 @@ const saat = () => (saatMs += 61_000);
 const urun = (extId: string) => client.db.select().from(client.schema.products).where(and(eq(client.schema.products.extSource, 'panel'), eq(client.schema.products.extId, extId))).get();
 const sutunlar = (extId: string) => {
   const p = urun(extId)!;
-  return { barcode: p.barcode, sku: p.sku, groupCode: p.groupCode, attributes: p.attributes, saleUnit: p.saleUnit, listPrice: p.listPrice };
+  return { barcode: p.barcode, sku: p.sku, groupCode: p.groupCode, attributes: p.attributes, saleUnit: p.saleUnit, listPrice: p.listPrice, lowStockLimit: p.lowStockLimit };
 };
 const durum = () => client.db.select().from(client.schema.syncState).where(eq(client.schema.syncState.key, 'panel.menu')).get()?.value as Record<string, unknown>;
 const sonDenetim = () => client.db.select().from(client.schema.auditLog).all().filter((a) => a.action === 'menu.sync').at(-1)!;
@@ -80,8 +81,8 @@ describe('kafe kasası: hiçbir şey değişmez', () => {
   const kayit = () => JSON.stringify(durum(), (k, v) => (/At$/.test(k) ? undefined : v));
 
   it('altı alanı taşıyan liste ile taşımayan liste aynı kaydı, aynı ürünü, aynı isteği üretir', async () => {
-    const { barcode, sku, grup, nitelikler, birim, taxCode, listPriceMinor, ...cekirdek } = NEVRESIM;
-    const alanlar = { barcode, sku, grup, nitelikler, birim, taxCode, listPriceMinor };
+    const { barcode, sku, grup, nitelikler, birim, taxCode, listPriceMinor, azEsigi, ...cekirdek } = NEVRESIM;
+    const alanlar = { barcode, sku, grup, nitelikler, birim, taxCode, listPriceMinor, azEsigi };
     const dene = async (ek: Record<string, unknown>) => {
       // Her deneme baştan: ürünler ve menü kaydı silinir, işaret aynı
       client.db.delete(client.schema.products).where(eq(client.schema.products.extSource, 'panel')).run();

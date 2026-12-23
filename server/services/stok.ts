@@ -449,7 +449,7 @@ const kacis = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 export interface StokSuzgeci {
   ara?: string;
   durum?: StokDurumu;
-  /** `az`'ın eşiği (verilmezse STOK_ESIK_VARSAYILAN); öbür durumlarda bakılmaz */
+  /** `az`'ın eşiği (verilmezse STOK_ESIK_VARSAYILAN), panelden kendi eşiği gelmeyen ürünler için; öbür durumlarda bakılmaz */
   esik?: number;
 }
 
@@ -474,12 +474,20 @@ const bakiyeDTO = (r: { id: string; name: string; barcode: string | null; sku: s
   updatedAt: r.updatedAt,
 });
 
-/** Durumun koşulu: biten izlenen ve 0, eksi 0'dan küçük, az 0'dan büyük ve eşikten küçük ya da eşit */
+/** Ürünün az kalan eşiği: panelden gelen, yoksa sorgunun eşiği. 0 hiçbir adedi yakalamaz (az kalan 0'dan büyüktür) */
+const urunEsigi = (esik: number): SQL => sql`coalesce(${schema.products.lowStockLimit}, ${esik})`;
+
+/** Panelden az kalan eşiği gelmiş ürün var mı (ekranın sınırı o ürünlere bakmaz) */
+export const panelEsigiVar = (t: Tx | DB): boolean => !!t.select({ id: schema.products.id }).from(schema.products).where(isNotNull(schema.products.lowStockLimit)).limit(1).get();
+/** Az kalan listesinin eki: yalnız panelden eşik geldiyse; yoksa yanıt eşikten önceki gibi */
+const panelEsigiEki = (t: Tx | DB, durum: StokDurumu | undefined): { panelEsigi?: true } => (durum === 'az' && panelEsigiVar(t) ? { panelEsigi: true } : {});
+
+/** Durumun koşulu: biten izlenen ve 0, eksi 0'dan küçük, az 0'dan büyük ve ürünün eşiğinden küçük ya da eşit */
 function durumKosulu(durum: StokDurumu, esik = STOK_ESIK_VARSAYILAN): SQL | undefined {
   const B = schema.stockBalances;
   if (durum === 'biten') return and(isNotNull(B.productId), eq(B.qty, 0));
   if (durum === 'eksi') return lt(B.qty, 0);
-  return and(gt(B.qty, 0), lte(B.qty, esik));
+  return and(gt(B.qty, 0), lte(B.qty, urunEsigi(esik)));
 }
 
 /**
@@ -571,7 +579,7 @@ function yerSorgusu(t: Tx | DB, depo: StokYeri): YerSorgusu {
 function yerDurumKosulu(qty: SQL, durum: StokDurumu, esik = STOK_ESIK_VARSAYILAN): SQL {
   if (durum === 'biten') return sql`${qty} = 0`;
   if (durum === 'eksi') return sql`${qty} < 0`;
-  return sql`(${qty} > 0 and ${qty} <= ${esik})`;
+  return sql`(${qty} > 0 and ${qty} <= ${urunEsigi(esik)})`;
 }
 
 function yerKosulu(y: YerSorgusu, s: StokSuzgeci): SQL | undefined {
@@ -613,6 +621,7 @@ function yerListesi(t: Tx | DB, depo: StokYeri, opts: StokSuzgeci & { sayfa?: nu
     tam: tamSatir ? bakiyeDTO(tamSatir) : null,
     sayfa,
     sayfaBoyu: STOK_SAYFA,
+    ...panelEsigiEki(t, opts.durum),
   };
 }
 
@@ -623,7 +632,7 @@ function yerListesi(t: Tx | DB, depo: StokYeri, opts: StokSuzgeci & { sayfa?: nu
  * toplamı süzer, aramayla birlikte de; sıra aynı. Okuyucunun tam kodu (`tam`) durumdan bağımsızdır: okutulan ürün
  * süzgeçte olmasa da geçmişi açılır
  */
-export function stokListesi(t: Tx | DB, opts: StokSuzgeci & { sayfa?: number; depo?: StokYeri }): { satirlar: StokBakiyeDTO[]; toplam: number; tam: StokBakiyeDTO | null; sayfa: number; sayfaBoyu: number } {
+export function stokListesi(t: Tx | DB, opts: StokSuzgeci & { sayfa?: number; depo?: StokYeri }): { satirlar: StokBakiyeDTO[]; toplam: number; tam: StokBakiyeDTO | null; sayfa: number; sayfaBoyu: number; panelEsigi?: true } {
   // Yer seçilince ayrı sorgu; seçilmeyince (bütün yerlerin toplamı) aşağıdaki sorgu bugünküyle aynı (tests/stok-suzgec.test.ts)
   if (opts.depo !== undefined) return yerListesi(t, opts.depo, opts);
   const P = schema.products;
@@ -656,7 +665,7 @@ export function stokListesi(t: Tx | DB, opts: StokSuzgeci & { sayfa?: number; de
     .offset(sayfa * STOK_SAYFA)
     .all()
     .map(bakiyeDTO);
-  return { satirlar, toplam: Number(toplam), tam, sayfa, sayfaBoyu: STOK_SAYFA };
+  return { satirlar, toplam: Number(toplam), tam, sayfa, sayfaBoyu: STOK_SAYFA, ...panelEsigiEki(t, opts.durum) };
 }
 
 /**

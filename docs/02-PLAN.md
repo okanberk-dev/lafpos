@@ -629,7 +629,8 @@ Yalnız okuma, göç ve dizin yok (`orders_day_idx` var); İade ekranının aram
 **Mağaza stokunda biten, eksi ve az kalan süzgeci ve CSV** (21 Aralık 2026): Mağaza kasasının Yönetim › Stok'unda (profil
 perakende ve `stok` özelliği; patron ve müdür, `stok.yonet`) liste durum sekmeleriyle süzülür: Tümü, Biten (izlenen ve kalanı
 0; hiç hareketi olmayan ürün "biten" sayılmaz), Eksi (kalanı 0'dan küçük), Az kalan (kalanı 0'dan büyük ve sınırdan küçük ya
-da eşit). Sınır tam sayı, 1 … 999, varsayılan 3; cihazın tercihidir (`asilpos.pref.stok.esik`), şubeye yazılmaz. Süzgeç
+da eşit). Sınır tam sayı, 1 … 999, varsayılan 3; cihazın tercihidir (`asilpos.pref.stok.esik`), şubeye yazılmaz;
+0.103.0'dan beri panelden az kalan eşiği gelen ürün kendi eşiğiyle süzülür (docs/03-ENTEGRASYON.md §4e `azEsigi`). Süzgeç
 sunucuda: `GET /api/stock` isteğe bağlı `durum` ve `esik` alır (`shared/stok-listesi.ts`), aramayla birlikte çalışır, sıra
 aynı (ad); okuyucunun tam kodu (`tam`) süzgeçten bağımsız, okutulan ürünün geçmişi süzgeçte olmasa da açılır. Süzgeçsiz
 yanıt önceki sürümle bayt bayt aynı. "CSV indir" `GET /api/stock/export.csv`: ekrandaki süzgeç ve aramayla bütün liste;

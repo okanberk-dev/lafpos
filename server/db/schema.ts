@@ -238,6 +238,11 @@ export const products = sqliteTable(
     saleUnit: text('sale_unit'),
     /** Liste fiyatı (üstü çizili eski fiyat): alt birim tam sayı, KDV dahil; satış fiyatından (`price`) küçük olamaz */
     listPrice: integer('list_price'),
+    /**
+     * Az kalan eşiği (0 … 9999; 0 = hiç az kalan sayılmaz): yalnız panelin mağaza kaleminden (`azEsigi`) yazılır. Boşsa
+     * Yönetim › Stok'un kendi sınırı geçer (shared/stok-listesi.ts)
+     */
+    lowStockLimit: integer('low_stock_limit'),
     /** lafmaliyet satış listesinde görünecek ad (boşsa "AD BOY") */
     posName: text('pos_name'),
     /** HİZMET (karaoke saati gibi): lafmaliyet'te ayrı eşlenir */
