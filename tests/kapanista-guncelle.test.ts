@@ -127,6 +127,13 @@ describe('kapanışta güncelleme: gün sonu penceresi', () => {
     expect(kapanisMetni('desteklenmiyor').metin).toBe('Bilgisayarı 10 dakika açık bırakın; güncellemeler kurulur');
   });
 
+  it('dili İngilizce olan kişiye her aşama İngilizce yazar', () => {
+    for (const a of ['desteklenmiyor', 'denetleniyor', 'kuruluyor', 'bitti', 'hata', 'yok', null] as const) expect(kapanisMetni(a, null, 'en').metin).toMatch(/computer/);
+    expect(kapanisMetni('kuruluyor', YENI, 'en').metin).toBe('Installing the update (AsilPOS 0.25.2), don’t turn off the computer (1–2 min)');
+    for (const a of ['desteklenmiyor', 'kuruluyor', 'hata'] as const) expect(kapanisMetni(a, YENI, 'en').ton).toBe(kapanisMetni(a, YENI).ton);
+    expect(read('src/pages/cash/KapanisGuncellemesi.tsx')).toContain('dil);');
+  });
+
   it('pencere "Gün kapandı" adımında gün sonunun anıyla sorar; pencere sayfanın kendiliğinden yenilenmesini bekletir', () => {
     const akis = read('src/pages/cash/DayCloseFlow.tsx');
     expect(akis).toContain('<KapanisGuncellemesi since={at} />');
