@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { AYAR_FARKI_ALANLARI, ayarFarki } from '@shared/ayar-farki';
+import { AYAR_FARKI_ALANLARI, ayarDegeriMetni, ayarFarki } from '@shared/ayar-farki';
 import { kipEngeliNotu } from '@shared/menu-kipi-uyumu';
 import { ROLES } from '@shared/permissions';
 import { profilEngeliNotu } from '@shared/profil';
-import { deliveryStatus, updateStatusLabel } from '../api/_merkez';
-import { ayarEksikNedeni, ayarFarkiDegeri, ayarFarkiEtiketi, ayarKasitliNedeni, gonderimEtiketi, guncellemeEtiketi, kipEngeliMetni } from '../src/lib/uzaktan-metni';
+import { SERVICE_MODES } from '@shared/service-mode';
+import { deliveryStatus, requestUpdateNowFor, updateStatusLabel } from '../api/_merkez';
+import { ayarEksikNedeni, ayarFarkiDegeri, ayarFarkiEtiketi, ayarKasitliNedeni, gonderimEtiketi, guncellemeEtiketi, guncellemeNotu, kipEngeliMetni } from '../src/lib/uzaktan-metni';
 
 /**
  * Bulutun Türkçe kurduğu kısa etiketler ekranın dilinde (K4): metinler sunucunun kendi fonksiyonlarından alınır. Yeni bir
@@ -58,6 +59,43 @@ describe('Merkez satırının etiketleri', () => {
   });
 });
 
+describe('"Gün sonu al ve güncelle"de güncellemenin gönderilmeme nedeni', () => {
+  const sonuc = async (ek: object, release: object = {}) => {
+    const i = { id: 'a'.repeat(24), ad: 'Deneme', mod: 'elle', build: 2000, surum: '0.97.0', ...ek };
+    const { REDIS_ONEKI } = await import('@shared/eski-adlar');
+    const store = new Map([[`${REDIS_ONEKI}merkez:kurulum:${i.id}`, JSON.stringify(i)]]);
+    const redis = (async (...cmd: (string | number)[]) => (cmd[0] === 'MGET' ? cmd.slice(1).map((k) => store.get(String(k)) ?? null) : 'OK')) as never;
+    return requestUpdateNowFor(redis, i.id, 1_000, { version: '0.98.0', build: 3000, ...release } as never, null);
+  };
+  const sabit = (surum: string) => ({ sabit: { surum, build: 2000, neden: null, kim: 'Deneme', at: 1 } });
+
+  it('sürüm sabit: bulutun cümlesi İngilizcede de sürümüyle; Türkçede aynen', async () => {
+    const r = await sonuc(sabit('0.97.0'));
+    expect(r).toEqual({ sonuc: 'sabit', not: 'Kasanın sürümü sabit (0.97.0 (2000)); güncellemek için önce sabitlemeyi kaldırın' });
+    expect(guncellemeNotu(r!, 'tr')).toBe(r!.not);
+    expect(guncellemeNotu(r!, 'en')).toBe('The till’s version is pinned (0.97.0 (2000)); to update, remove the pin first');
+    expect(guncellemeNotu((await sonuc(sabit('')))!, 'en')).toBe('The till’s version is pinned (version (2000)); to update, remove the pin first');
+  });
+
+  it('uyum engeli (menü kaynağı ve şube profili) İngilizcede de nedeniyle', async () => {
+    for (const ek of [{ gerekenKipler: ['panel'] }, { gerekenKipler: ['yeni-kip'] }, { profilSeviyesi: 1 }]) {
+      const r = await sonuc(ek, { menuKipleri: ['site'] });
+      expect(r!.sonuc).toBe('kip');
+      expect(guncellemeNotu(r!, 'tr')).toBe(r!.not);
+      expect(guncellemeNotu(r!, 'en')).toBe(kipEngeliMetni(r!.not!, 'en'));
+      expect(guncellemeNotu(r!, 'en')).toContain('0.98.0');
+      expect(guncellemeNotu(r!, 'en')).not.toMatch(TURKCE);
+    }
+  });
+
+  it('notsuz ya da tanınmayan notta sözlüğün genel cümlesi; gönderilen güncellemede not yok', () => {
+    expect(guncellemeNotu({ sonuc: 'sabit', not: null }, 'tr')).toBe('Kasanın sürümü sabit; güncelleme gönderilmedi');
+    expect(guncellemeNotu({ sonuc: 'sabit', not: 'Yeni bir cümle: şöyle' }, 'en')).toBe('The till’s version is pinned; no update was sent');
+    expect(guncellemeNotu({ sonuc: 'kip', not: null }, 'en')).toBe('The latest version doesn’t know this till’s menu source; no update was sent');
+    for (const x of [undefined, { sonuc: 'istendi', not: 'Seçilen sürüm' }, { sonuc: 'guncel', not: null }] as const) expect(guncellemeNotu(x, 'en')).toBeNull();
+  });
+});
+
 describe('"Tümü"nün ayar farkı', () => {
   it('ayarların adı, kasıtlı ve eksik nedenleri çevrilir', () => {
     const hepsi = (deger: string) => Object.fromEntries(AYAR_FARKI_ALANLARI.map((a) => [a.key, deger]));
@@ -85,5 +123,16 @@ describe('"Tümü"nün ayar farkı', () => {
 
   it('kişinin yazdığı değer olduğu gibi kalır', () => {
     for (const v of ['Teşekkür ederiz', '10, 20, 50', '23:30']) expect(ayarFarkiDegeri(v, 'en')).toBe(v);
+    // Fişin alt yazısına "self" yazan şubenin metni ayar kodu sayılmaz
+    expect(ayarFarkiDegeri('self', 'en', 'receiptFooter')).toBe('self');
+  });
+
+  it('kodla saklanan ayar (servis modu, seçenek sorma) İngilizcede ayar ekranındaki adıyla; Türkçede bugünkü', () => {
+    const ad = (key: string, v: string) => ayarFarkiDegeri(ayarDegeriMetni(key, v), 'en', key);
+    expect(SERVICE_MODES.map((m) => ad('serviceMode', m))).toEqual(['Table service', 'Semi self-service', 'Self-service', 'QR + self-service']);
+    expect(['zorunlu', 'hep'].map((v) => ad('askOptions', v))).toEqual(['When a choice is required', 'For every product with options']);
+    for (const m of SERVICE_MODES) expect(ayarFarkiDegeri(m, 'tr', 'serviceMode')).toBe(m);
+    expect(ayarFarkiDegeri('bilinmiyor', 'en', 'serviceMode')).toBe(ayarFarkiDegeri('bilinmiyor', 'en'));
+    expect(ayarFarkiDegeri('yeni_mod', 'en', 'serviceMode')).toBe('yeni_mod');
   });
 });

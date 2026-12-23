@@ -48,7 +48,7 @@ export function AyarFarki({ subeSayisi }: { subeSayisi: number }) {
                   {subeler.map((s) => (
                     <div key={s.id} className="flex min-w-0 gap-2 text-[13px] leading-5">
                       <dt className="shrink-0 text-muted">{adsizSubeAdi(s, dil)}</dt>
-                      <dd className="min-w-0 break-words text-ink-2">{ayarFarkiDegeri(f.degerler[s.id] ?? 'bilinmiyor', dil)}</dd>
+                      <dd className="min-w-0 break-words text-ink-2">{ayarFarkiDegeri(f.degerler[s.id] ?? 'bilinmiyor', dil, f.key)}</dd>
                     </div>
                   ))}
                 </dl>

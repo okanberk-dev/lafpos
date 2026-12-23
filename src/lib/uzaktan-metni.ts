@@ -1,7 +1,9 @@
 import { checkConnValue, connField } from '@shared/baglanti';
 import { cevir, cevirisiVar, type Dil, type DilAnahtari, tr } from '@shared/dil';
+import type { GuncellemeIstegiSonucu } from '@shared/kontrol';
 import { type Permission, PERMISSIONS } from '@shared/permissions';
 import { yetkiAdi } from '@shared/profil-ekranlari';
+import type { ServiceMode } from '@shared/service-mode';
 
 /**
  * AsilPOS Uzaktan'da bulutun ve kasanın Türkçe kurduğu kısa etiketler ekranın dilinde (K4). `sunucu-metni.ts`'in kuralı:
@@ -54,6 +56,19 @@ export const gonderimEtiketi = (etiket: string, dil: Dil) => etiketMetni(etiket,
 /** Son sürümün bu dükkâna gönderilmeme nedeni (shared/menu-kipi-uyumu.ts `kipEngeliNotu`, shared/profil.ts `profilEngeliNotu`) */
 export const kipEngeliMetni = (metin: string, dil: Dil) => etiketMetni(metin, ['merkez.engel.panelMenu', 'merkez.engel.kip', 'merkez.engel.profil'], dil);
 
+/**
+ * "Gün sonu al ve güncelle"de güncellemenin gönderilmeme nedeni (api/_merkez.ts `requestUpdateNowFor` notu); gönderildiyse
+ * ya da kasa güncelse null. Notsuz yanıtta ve İngilizcede tanınmayan notta sözlüğün genel cümlesi
+ */
+export function guncellemeNotu(g: GuncellemeIstegiSonucu | null | undefined, dil: Dil): string | null {
+  if (g?.sonuc !== 'kip' && g?.sonuc !== 'sabit') return null;
+  const genel = cevir(dil, g.sonuc === 'kip' ? 'kontrol.guncelleme.kip' : 'kontrol.guncelleme.sabit');
+  if (!g.not) return genel;
+  if (dil === 'tr') return g.not;
+  const metin = g.sonuc === 'kip' ? kipEngeliMetni(g.not, dil) : etiketMetni(g.not, ['kontrol.guncelleme.sabitSurum'], dil, (surum) => etiketMetni(surum, ['kontrol.guncelleme.adsizSurum'], dil));
+  return metin === g.not ? genel : metin;
+}
+
 // ─── "Tümü"nün ayar farkı (shared/ayar-farki.ts) ─────────────────────────────
 
 /** Satırın adı: ayarın anahtarından, rolün satırı ("rol:kasiyer") rolün adıyla; tanınmayan ayar sunucunun adıyla */
@@ -77,9 +92,20 @@ export const ayarEksikNedeni = (neden: string, dil: Dil) => etiketMetni(neden, [
 
 const izinler = new Map((Object.entries(PERMISSIONS) as [Permission, string][]).map(([izin, ad]) => [ad, izin]));
 
-/** Ayarın değeri: açık, kapalı, yok ve yetki adları çevrilir; kişinin yazdığı değer (ad, neden listesi, saat) olduğu gibi */
-export const ayarFarkiDegeri = (deger: string, dil: Dil) =>
-  etiketMetni(
+/** Kodla saklanan ayarların değerleri, ayar ekranındaki adlarıyla */
+const AYAR_KODLARI: Readonly<Record<string, Readonly<Record<string, DilAnahtari>>>> = {
+  serviceMode: { masa: 'ayarlar.mod.masa.ad', yari_self: 'ayarlar.mod.yari_self.ad', self: 'ayarlar.mod.self.ad', qr_self: 'ayarlar.mod.qr_self.ad' } satisfies Record<ServiceMode, DilAnahtari>,
+  askOptions: { zorunlu: 'ayarlar.secenek.zorunlu', hep: 'ayarlar.secenek.hep' },
+};
+
+/**
+ * Ayarın değeri (`key`: satırın ayarı): açık, kapalı, yok, yetki adları ve kodla saklanan değerler çevrilir; kişinin
+ * yazdığı değer (ad, neden listesi, saat) olduğu gibi
+ */
+export function ayarFarkiDegeri(deger: string, dil: Dil, key?: string): string {
+  const kod = dil !== 'tr' && key ? AYAR_KODLARI[key]?.[deger] : undefined;
+  if (kod) return cevir(dil, kod);
+  return etiketMetni(
     deger,
     ['ayarFarki.deger.yok', 'ayarFarki.deger.acik', 'ayarFarki.deger.kapali', 'ayarFarki.deger.bilinmiyor', 'ayarFarki.deger.okcYok', 'ayarFarki.deger.okcKablolu', 'ayarFarki.deger.okcEgitim', 'ayarFarki.deger.fazla', 'ayarFarki.deger.yalniz'],
     dil,
@@ -89,6 +115,7 @@ export const ayarFarkiDegeri = (deger: string, dil: Dil) =>
         .map((ad) => (izinler.has(ad) ? yetkiAdi(izinler.get(ad)!, dil, true, null) : ad))
         .join('; '),
   );
+}
 
 /**
  * Bulutun reddettiği değerin nedeni (400 `bad_value`) ekranın dilinde: alan kuralı istemcide de var (`checkConnValue`),

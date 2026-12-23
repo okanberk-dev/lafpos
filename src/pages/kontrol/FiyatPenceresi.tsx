@@ -210,7 +210,7 @@ export function FiyatPenceresi({
     const onayAnahtari = JSON.stringify([pm, pl, effectiveFrom, k.fiyat.priceMinor, k.fiyat.priceMinorL]);
     if (!onaylandi && onayli.current !== onayAnahtari && d.seviye === 'tehlike' && d.oran != null) {
       const ozet = fiyatOzeti({ sube: menu.subeAdi, ad: urun.ad, onceki: k.fiyat, yeni: { m: pm, l: pl }, tek, gecerlilik: gecerlilikMetni(effectiveFrom), para, dil });
-      const ok = await confirmDialog({ title: t('kontrol.fp.cokDegisiyor'), body: t('kontrol.fp.cokDegisiyorMetni', { ozet, oran: oranMetni(d.oran) }), confirmLabel: t('kontrol.fp.yineDeYaz'), tone: 'danger' });
+      const ok = await confirmDialog({ title: t('kontrol.fp.cokDegisiyor'), body: t('kontrol.fp.cokDegisiyorMetni', { ozet, oran: oranMetni(d.oran, para) }), confirmLabel: t('kontrol.fp.yineDeYaz'), tone: 'danger' });
       if (!ok) return;
       onayli.current = onayAnahtari;
     }
@@ -353,7 +353,7 @@ export function FiyatPenceresi({
   const digerleri = secim?.subeler.length ? secim.subeler.join(', ') : t('kontrol.fp.otekiSubeler');
   // Dalga 2: Tuzla'nın zamanlı satırı yalnız L'yi değiştirse de M'yi taşır; Hemen yazılırken bekleyen fiyat anı gelince yerine geçer
   const gidecekFiyat = yeniVar ? gonderilecekFiyat({ m: ym!, l: yl }, k.fiyat, tek) : null;
-  const mNotu = gidecekFiyat && efSecim ? tuzlaMNotu({ home: menu.home, siteli: !!k.siteMenuId, hemen: false, set: gidecekFiyat, m: k.fiyat.priceMinor, an: gecerlilikMetni(efSecim) }, para) : null;
+  const mNotu = gidecekFiyat && efSecim ? tuzlaMNotu({ home: menu.home, siteli: !!k.siteMenuId, hemen: false, set: gidecekFiyat, m: k.fiyat.priceMinor, an: gecerlilikMetni(efSecim) }, para, dil) : null;
   const yerineNotu = !efSecim ? bekleyenYerineGecerNotu(bekleyenler, now, para, dil) : null;
   const iptalVar = menu.iptal === true;
   const radyo = 'mt-0.5 size-5 shrink-0 accent-[var(--admin-ink-fill)]';
@@ -434,7 +434,7 @@ export function FiyatPenceresi({
         {yerineNotu && <p className={cn('mt-3', NOT)}>{yerineNotu}</p>}
         {degisim && degisim.oran != null && (degisim.seviye === 'uyari' || degisim.seviye === 'tehlike') && (
           <Notice tone={degisim.seviye === 'tehlike' ? 'danger' : 'warn'} className="mt-3">
-            {t('kontrol.fp.degisiyor', { oran: oranMetni(degisim.oran) })}
+            {t('kontrol.fp.degisiyor', { oran: oranMetni(degisim.oran, para) })}
             {degisim.seviye === 'tehlike' ? t('kontrol.fp.onayIstenir') : ''}
           </Notice>
         )}

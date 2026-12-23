@@ -71,6 +71,22 @@ describe('sık sorulan soruların İngilizcesi', () => {
     }
   });
 
+  it('siteye bağlı olmayan mağazada hiçbir yanıt siteyi, online siparişi ya da kafeyi anmaz; kafede anılır', () => {
+    const metin = (dil: 'tr' | 'en', profil?: SubeProfili) => faqFor(ctx(ALL_PERMISSIONS, { bar: false, profil, dil })).map((i) => `${i.id}: ${i.question} ${answerText(i.answer)}`);
+    // Yönetim bölümünün adı ("Site ve Asil paneli") mağazada da böyledir
+    const adsiz = (s: string) => s.replaceAll(tr['yonetim.bolum.entegrasyon.ad'], '').replaceAll(en['yonetim.bolum.entegrasyon.ad'], '');
+    expect(metin('tr', MAGAZA).filter((s) => /\bsite|online|kafe/i.test(adsiz(s)))).toEqual([]);
+    expect(metin('en', MAGAZA).filter((s) => /website|online|caf[eé]/i.test(adsiz(s)))).toEqual([]);
+    const yanit = (dil: 'tr' | 'en', id: string, profil?: SubeProfili) => faqFor(ctx(ALL_PERMISSIONS, { profil, dil })).find((i) => i.id === id)!.answer;
+    expect(yanit('tr', 'internet')).toContain('(Asil yönetim paneline gün sonu, sitenin Tükendi bilgisi, Uzaktan özeti)');
+    expect(yanit('tr', 'internet', MAGAZA)).toContain('(Asil yönetim paneline gün sonu, Uzaktan özeti)');
+    expect(yanit('en', 'internet')).toContain('(the end of day to the Asil admin panel, Sold out for the website, the summary for Uzaktan)');
+    expect(yanit('en', 'internet', MAGAZA)).toContain('(the end of day to the Asil admin panel, the summary for Uzaktan)');
+    expect(yanit('tr', 'lafmaliyet')).toContain('çalışanlar gider. Sitede ödenmiş online siparişler satış listesine girmez. İnternet yoksa');
+    expect(yanit('tr', 'lafmaliyet', MAGAZA)).toContain('çalışanlar gider. İnternet yoksa');
+    expect(yanit('en', 'lafmaliyet')).toContain('Online orders paid on the website don’t go into the sales list.');
+  });
+
   it('mağazada ciro dışı kapatma yok; tükendi ürünleri yönetene anlatılır', () => {
     const ids = (p: Iterable<Permission>, profil?: SubeProfili) => faqFor(ctx(p, { bar: false, profil })).map((i) => i.id);
     expect(ids(ALL_PERMISSIONS)).toContain('ikram');

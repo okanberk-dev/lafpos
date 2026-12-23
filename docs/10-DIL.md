@@ -100,14 +100,16 @@ Kısa kurallar:
   `src/lib/uzaktan-metni.ts` ile kendi diline çevirir, tanımadığını olduğu gibi yazar. Yeni etiket sözlüğe de yazılır
   (`tests/uzaktan-metni.test.ts`).
 - **Panel fiyatı:** neden ve hata metni bulutta Türkçe, yanında kodu ve çeşidi (`kural: 'fiyat'`); ekran `hata.<kod>.fiyat`
-  metnini ya da panelin sabit cümlesinin karşılığını (`kontrol.fiyatNedeni.*`) yazar (`src/lib/fiyat-metni.ts`).
+  metnini ya da panelin sabit cümlesinin karşılığını (`kontrol.fiyatNedeni.*`) yazar (`src/lib/fiyat-metni.ts`). Şubesi
+  sınırlı üyeye öteki şube hiçbir dilde söylenmez: bulut çeşidi `fiyatSubesiz` ya da `iptalSubesiz` gönderir. Değişim
+  yüzdesinin ondalığı şubenin sayı biçimindedir.
 - **İkizlerin notları:** kasa notu Türkçe kurar (`shared/menu-ikiz.ts`); `src/lib/ikiz-notu.ts` cümleleri sözlüğün
   Türkçesiyle (`ikizNot.*`) tanıyıp çevirir, tanımadığını aynen yazar. Kasaya yeni not cümlesi eklenince sözlüğe de eklenir.
 - **Asistan:** İngilizce gören kişiye İngilizce yanıt verir; araçların adları, parametreleri ve ajana dönen iletileri
   Türkçedir (docs/ASISTAN-SES.md "Yanıtın dili").
 - **Yardım:** soruların İngilizcesi `src/lib/faq-en.ts`'te; kimin hangi soruyu göreceği iki dilde aynı koşuldan gelir. Kafe
   ekranlarının düğme adları (`KAFE_ADLARI`) o ekranların sözlüğüyle aynı yazılır. Mağazada yanıtlar mağaza satışının
-  düğmelerini anar (`perakende.*`); mağazada olmayan özelliğin sorusu görünmez.
+  düğmelerini anar (`perakende.*`); mağazada olmayan özelliğin sorusu görünmez, öteki yanıtlar da onu (siteyi, online siparişi) anmaz.
 - **İndirilen CSV:** sütun başlıkları indirenin baktığı ekranın dilinde (istekte `dil=tr|en`; göndermeyen istek önceki
   dosyayı alır). Yalnız başlık çevrilir: değerler, ayraç, sayı biçimi, kodlama, sütun sırası ve dosyanın adı aynı kalır. Panele giden satış
   listesi (`satislar.csv`) hep Türkçe (`tests/csv-dil.test.ts`).

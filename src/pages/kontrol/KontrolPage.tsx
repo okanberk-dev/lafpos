@@ -11,7 +11,7 @@ import { Stage } from '@/components/ui/Stage';
 import { ApiError } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { HesapDilinde, useHesapT, useT } from '@/lib/dil';
+import { type Dil, HesapDilinde, useDilDegeri, useHesapDili, useHesapT, useT } from '@/lib/dil';
 import { DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, komutIptal, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
@@ -20,6 +20,7 @@ import { subeEtiketiOf, type TumuSube } from '@shared/uzaktan-sube';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { confirmLeave } from '@/lib/unsavedGuard';
+import { guncellemeNotu } from '@/lib/uzaktan-metni';
 import { EkipSekmesi } from './EkipSekmesi';
 import { ErisimSekmesi } from './ErisimSekmesi';
 import { GecmisSekmesi } from './GecmisSekmesi';
@@ -85,6 +86,8 @@ export default function KontrolPage() {
   const rol = p?.ben.rol;
   const t = useT();
   const hesapT = useHesapT();
+  const dil = useDilDegeri();
+  const hesapDili = useHesapDili();
   const { duyuruCevirisi, sonucDuyurusu } = useMemo(() => hesapDuyurulari(hesapT), [hesapT]);
   // Hesabım (iki adımlı giriş) yalnız üye girişinde: parolalı girişin hesabı yok. Panel gelmeden açık sayılır (adresteki
   // ?sekme=hesap yüklenirken Ekip'e düşmesin)
@@ -186,7 +189,7 @@ export default function KontrolPage() {
   // Duyurular ekranın dilinde; hesap sekmeleri (Ekip, Roller), asistan ve Kasa sekmesindeki Sürüm kartı hesabın
   // dilinde (Sürüm kartı türüne göre, duyuruCevirisi)
   const gonderIle = useCallback(
-    (ekranT: typeof t) => async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
+    (ekranT: typeof t, ekranDili: Dil) => async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
       const tt = duyuruCevirisi(istek.tur, ekranT);
       // Komut panelin gösterdiği kasaya: seçim o arada değiştiyse bulut reddeder (hedef_uyusmuyor), başka kasaya gitmez
       // Ürün komutu seçili kasanın vergi görüntüsüyle (KS23; Türkiye kasasında yok: bugünkü doğrulama)
@@ -199,12 +202,7 @@ export default function KontrolPage() {
       const sira = siraMetni(istek.tur, kasaCevrimici(panelKasa?.sonGorulme, Date.now()), hizli, tt);
       // `sessiz`: çağıran kendi iletisini verir (geri almanın ters isteği). "Gün sonu al ve güncelle"de kanalın son sürümü
       // kasanın menü kipini bilmiyorsa (MO-51a) güncelleme gönderilmedi: gün sonu yine alınır, neden aynı duyuruda
-      const kip =
-        r.guncelleme?.sonuc === 'kip'
-          ? (r.guncelleme.not ?? tt('kontrol.guncelleme.kip'))
-          : r.guncelleme?.sonuc === 'sabit'
-            ? (r.guncelleme.not ?? tt('kontrol.guncelleme.sabit'))
-            : null;
+      const kip = guncellemeNotu(r.guncelleme, ekranDili);
       if (!secenek?.sessiz) {
         if (kip) toast.warn(`${sira.metin}. ${kip}`);
         else (sira.ton === 'ok' ? toast.ok : toast.warn)(sira.metin);
@@ -213,8 +211,8 @@ export default function KontrolPage() {
     },
     [qc, panelKasa?.sonGorulme, hedef, hizli, durum?.vergi, duyuruCevirisi],
   );
-  const gonder = useMemo(() => gonderIle(t), [gonderIle, t]);
-  const gonderHesap = useMemo(() => gonderIle(hesapT), [gonderIle, hesapT]);
+  const gonder = useMemo(() => gonderIle(t, dil), [gonderIle, t, dil]);
+  const gonderHesap = useMemo(() => gonderIle(hesapT, hesapDili), [gonderIle, hesapT, hesapDili]);
 
   // Bekleyen işlemi satırın kendi düğmesiyle geri almak (son niyet, yardimci.ts sonNiyet): Geçmiş'teki İptal'in ucu.
   // Kasaya gitmiş (409 delivered) ya da artık kuyrukta olmayan (404) işlem geri döner, çağıran ters isteği gönderir

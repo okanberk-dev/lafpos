@@ -271,7 +271,7 @@ export function TopluPenceresi({
     setHata(null);
     // Önizlemenin (bu çizimin) ürünleri, anı ve seçimi: onaydan sonra okuma yenilense de gönderilen bunlar
     const anlik: Onay = { satirlar: yazilacak, urunler: new Map(urunler.map((u) => [u.id, u])), effectiveFrom, takipci: takipci === 'birlikte' && sahip ? 'birlikte' : 'sabitle' };
-    const ozet = t('kontrol.toplu.ozet', { sube: subeAdi, n: yazilacak.length, oran: oranMetni(y / 100), gecerlilik: gecerlilikMetni });
+    const ozet = t('kontrol.toplu.ozet', { sube: subeAdi, n: yazilacak.length, oran: oranMetni(y / 100, para), gecerlilik: gecerlilikMetni });
     const ok = await confirmDialog({
       title: tehlike.length ? t('kontrol.toplu.cokDegisiyor') : t('kontrol.toplu.baslik'),
       body: `${ozet}.${tehlike.length ? t('kontrol.toplu.onayTehlike', { n: tehlike.length }) : ''}${notlu.length ? t('kontrol.toplu.onayNotlu', { n: notlu.length }) : ''}${atlanan.length ? t('kontrol.toplu.onayAtlanan', { n: atlanan.length }) : ''}${t('kontrol.toplu.onaySon')}`,
@@ -434,7 +434,7 @@ export function TopluPenceresi({
                       <span className="text-muted">{fiyatYazisi(s.onceki)}</span> → <span className="font-semibold text-ink">{fiyatYazisi(s.yeni)}</span>
                       {s.degisim?.oran != null && (
                         <span className={cn('ml-1 text-xs', s.degisim.seviye === 'tehlike' ? 'font-semibold text-[var(--admin-danger-ink)]' : s.degisim.seviye === 'uyari' ? 'font-semibold text-[var(--admin-warning)]' : 'text-muted')}>
-                          ({oranMetni(s.degisim.oran)})
+                          ({oranMetni(s.degisim.oran, para)})
                         </span>
                       )}
                     </span>

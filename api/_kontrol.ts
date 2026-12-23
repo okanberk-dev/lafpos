@@ -1016,7 +1016,9 @@ const FIYAT_TOPLU_SAHIP = 'Toplu fiyat değişikliğini yalnız sahip onaylar';
 const FIYAT_SERI_SAHIP = `Art arda çok ürünün fiyatını (10 dakikada ${FIYAT_SERI_EN_COK} üründen fazla) yalnız sahip değiştirir; biraz sonra yeniden deneyin ya da sahibe sorun`;
 /** Metni öteki şubeyi anabilen kodlar (listede yalnız üyenin şubesi dursa da) */
 const SUBELI_KODLAR: readonly unknown[] = ['taban_etkiler', 'not_owner', 'sabitlenemedi'];
-/** Sınırlı üyeye giden hata cümlesi: ne olduğu (yazılan M, araya giren değişiklik) kodundan söylenir, öteki şube söylenmez */
+/** Metni şubesiz cümleye dönen üç kodun çeşidi: ekran da kendi dilinde şubesiz karşılığını yazar */
+const subesizCesit = (ben: KontrolOturumu, code: unknown, islem: 'fiyat' | 'iptal') => (ben.kapsam && SUBELI_KODLAR.includes(code) ? { kural: `${islem}Subesiz` } : {});
+/** Sınırlı üyeye giden hata cümlesi (İngilizcesi sözlükte: `hata.<kod>.fiyatSubesiz`, `.iptalSubesiz`): ne olduğu (yazılan M, araya giren değişiklik) kodundan söylenir, öteki şube söylenmez */
 function subesizHata(j: Record<string, unknown>, islem: 'fiyat' | 'iptal'): string {
   if (islem === 'iptal') {
     if (j.code === 'not_owner') return 'Bekleyen fiyat iptal edilmedi; bunu yalnız sahip iptal edebilir';
@@ -1179,6 +1181,7 @@ async function kontrolMenu(req: Request, url: URL, deps: KontrolDeps, ben: Kontr
         error: hataMetni,
         code: typeof j.code === 'string' ? j.code.slice(0, 40) : 'panel_hata',
         kural: 'fiyat',
+        ...subesizCesit(ben, j.code, 'fiyat'),
         ...(item !== undefined ? { item } : {}),
         ...(subeli ? { subeler: etkilenenSubeler(j.subeler) } : {}),
         ...(kismi ? { kismi } : {}),
@@ -1253,6 +1256,7 @@ async function bekleyenIptal(
         error: eski ? 'Asil yönetim paneli bekleyen fiyatın iptalini henüz bilmiyor (panel güncellenince açılır)' : temizMetin(j.error) || 'Bekleyen fiyat iptal edilemedi; biraz sonra yeniden deneyin',
         code: eski ? 'panel_eski' : typeof j.code === 'string' ? j.code.slice(0, 40) : 'panel_hata',
         kural: 'fiyat',
+        ...subesizCesit(ben, j.code, 'iptal'),
         ...(item !== undefined ? { item } : {}),
         ...(j.code === 'not_owner' ? { subeler: etkilenenSubeler(j.subeler) } : {}),
       },

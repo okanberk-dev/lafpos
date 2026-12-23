@@ -23,7 +23,7 @@ export const KAFE_ADLARI = {
   bol: 'Split',
   ciroDisi: 'Close outside sales',
   bahsisEkle: 'Add a tip',
-  iptalEt: 'Cancel item',
+  iptalEt: 'Void item',
   kalemIndirimi: 'Discount this item',
   baraGonder: 'Send to the bar',
   basla: 'Start',
@@ -32,9 +32,9 @@ export const KAFE_ADLARI = {
   gor: 'View',
   hazirlik: 'Preparation',
   reddet: 'Reject',
-  pavoKapaninca: 'Take the device’s end of day when the day closes',
+  pavoKapaninca: 'Run the device’s end of day when the day closes',
   pavoBanka: 'End of day (bank)',
-  pavoAl: 'Take end of day on the device',
+  pavoAl: 'Run end of day on the device',
   pavoKagit: 'Print the slip again',
 } as const;
 const kafe = (...k: (keyof typeof KAFE_ADLARI)[]) => `[[${k.map((x) => KAFE_ADLARI[x]).join(' › ')}]]`;
@@ -43,6 +43,7 @@ const TILL = ad('nav.kasa.ad');
 const seesCash = (c: FaqContext) => c.can('kasa.rakam') || c.can('rapor.gor');
 /** src/lib/faq.ts ile aynı koşul: mağaza şubesinin satış ekranı perakendedir */
 const magazaMi = (c: FaqContext) => !kapiAcik('masa', c.profil);
+const siteVar = (c: FaqContext) => kapiAcik('site', c.profil);
 
 export const FAQ_GRUPLARI_EN: Record<FaqGroup, string> = {
   gun: 'Day and till',
@@ -207,7 +208,7 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
     question: 'Do sales stop if the internet goes down?',
     answer: (c) => {
       const list = ['sales', ...(kapiAcik('masa', c.profil) ? ['tables'] : []), 'payments', ...(kapiAcik('yazarkasa', c.profil) ? ['Pavo'] : [])];
-      return `No. The till runs on its own computer: ${list.slice(0, -1).join(', ')} and ${list.at(-1)} keep working without internet. Records that have to go out (the end of day to the Asil admin panel, Sold out for the website, the summary for Uzaktan) wait; the top of the screen says “${cevir('en', 'kabuk.internetYok', { sayi: 'N' })}”. When the internet is back they are sent by themselves and ${ad('kabuk.gonderildi')} appears. If a tablet can’t reach the till, the order waits too, and is sent once when the connection is back.`;
+      return `No. The till runs on its own computer: ${list.slice(0, -1).join(', ')} and ${list.at(-1)} keep working without internet. Records that have to go out (the end of day to the Asil admin panel,${siteVar(c) ? ' Sold out for the website,' : ''} the summary for Uzaktan) wait; the top of the screen says “${cevir('en', 'kabuk.internetYok', { sayi: 'N' })}”. When the internet is back they are sent by themselves and ${ad('kabuk.gonderildi')} appears. If a tablet can’t reach the till, the order waits too, and is sent once when the connection is back.`;
     },
   },
   yazarkasa: {
@@ -247,7 +248,7 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
   lafmaliyet: {
     question: 'What is sent to the Asil admin panel?',
     answer: (c) =>
-      `At the end of day: the day’s Z summary, the product sales list, the cash movements and who worked that day. Online orders paid on the website don’t go into the sales list. Without internet the record waits and is sent later; if the day is reopened and closed, or counted again, the same day is sent again. ${
+      `At the end of day: the day’s Z summary, the product sales list, the cash movements and who worked that day.${siteVar(c) ? ' Online orders paid on the website don’t go into the sales list.' : ''} Without internet the record waits and is sent later; if the day is reopened and closed, or counted again, the same day is sent again. ${
         c.can('senkron.yonet') || c.can('ayar.yonet') ? `The status is in ${ad('nav.yonetim.ad', 'yonetim.bolum.entegrasyon.ad')}.` : `The sales list is in ${ad('nav.raporlar.ad', 'rapor.sekme.aktarim')}.`
       }`,
   },

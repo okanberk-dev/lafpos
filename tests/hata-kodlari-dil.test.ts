@@ -205,6 +205,8 @@ describe('hata kodlarının İngilizcesi', () => {
     }
     // Panelin fiyat ucunun kendi kodları kaynakta yazmaz, bulut olduğu gibi geçirir (api/_kontrol.ts kontrolMenu)
     for (const kod of ['stale', 'site', 'rule', 'item_not_found', 'not_admin', 'home_timed', 'taban_etkiler', 'not_owner', 'sabitlenemedi', 'duplicate', 'in_progress', 'invalid', 'server_error', 'panel_hata', 'rate_limited']) expect(Object.hasOwn(en, `hata.${kod}.fiyat`), kod).toBe(true);
+    // Şubesi sınırlı üyenin çeşitleri (öteki şube söylenmez)
+    for (const kod of ['taban_etkiler', 'not_owner', 'sabitlenemedi']) for (const cesit of ['fiyatSubesiz', 'iptalSubesiz']) expect(Object.hasOwn(en, `hata.${kod}.${cesit}`), `${kod}.${cesit}`).toBe(true);
   });
 
   it('hesap ekranlarının ve Uzaktan girişinin bütün iletileri çevrili', () => {

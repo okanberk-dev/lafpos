@@ -91,6 +91,8 @@ const any =
 const all = () => true;
 /** Mağaza şubesi: satış ekranı perakende (`perakende.*` düğmeleri), adisyon yerine satış denir */
 const magazaMi = (c: FaqContext) => !kapiAcik('masa', c.profil);
+/** Şubenin laffogato sitesi olabilir mi: mağazada yok, yanıt siteyi ve online siparişi anmaz */
+const siteVar = (c: FaqContext) => kapiAcik('site', c.profil);
 /** Kasa rakamlarını (ara rapor, beklenen nakit, Z özeti) görür mü: sunucunun `seesCashNumbers` kuralı (server/lib/auth.ts) */
 const seesCash = (c: FaqContext) => c.can('kasa.rakam') || c.can('rapor.gor');
 
@@ -304,7 +306,7 @@ const ENTRIES: Entry[] = [
     question: 'İnternet giderse satış durur mu?',
     answer: (c) =>
       `Hayır. Kasa kendi bilgisayarında çalışır: ${internetsizSurenler(c.profil)} internetsiz sürer.` +
-      ' Dışarı gidecek kayıtlar (Asil yönetim paneline gün sonu, sitenin Tükendi bilgisi, Uzaktan özeti) bekler; üstte “İnternet yok · N kayıt bekliyor” yazar. İnternet gelince kendiliğinden gönderilir ve [[Bekleyenler gönderildi]] görünür. Tablet kasaya ulaşamazsa da sipariş bekletilir, bağlantı gelince bir kez gönderilir.',
+      ` Dışarı gidecek kayıtlar (Asil yönetim paneline gün sonu,${siteVar(c) ? ' sitenin Tükendi bilgisi,' : ''} Uzaktan özeti) bekler; üstte “İnternet yok · N kayıt bekliyor” yazar. İnternet gelince kendiliğinden gönderilir ve [[Bekleyenler gönderildi]] görünür. Tablet kasaya ulaşamazsa da sipariş bekletilir, bağlantı gelince bir kez gönderilir.`,
   },
   {
     id: 'yazarkasa',
@@ -364,7 +366,7 @@ const ENTRIES: Entry[] = [
     show: any('rapor.gor', 'senkron.yonet'),
     question: 'Asil yönetim paneline ne gider?',
     answer: (c) =>
-      `Gün sonunda günün Z özeti, ürün satış listesi, kasa hareketleri ve o gün çalışanlar gider. Sitede ödenmiş online siparişler satış listesine girmez. İnternet yoksa kayıt bekler, gelince gider; gün yeniden açılıp kapanırsa ya da yeniden sayılırsa aynı gün yeniden gönderilir. ${
+      `Gün sonunda günün Z özeti, ürün satış listesi, kasa hareketleri ve o gün çalışanlar gider.${siteVar(c) ? ' Sitede ödenmiş online siparişler satış listesine girmez.' : ''} İnternet yoksa kayıt bekler, gelince gider; gün yeniden açılıp kapanırsa ya da yeniden sayılırsa aynı gün yeniden gönderilir. ${
         c.can('senkron.yonet') || c.can('ayar.yonet') ? 'Gönderimin durumu [[Yönetim › Site ve Asil paneli]]’nde.' : 'Satış listesi [[Raporlar › Asil paneline aktarım]]’da.'
       }`,
   },
@@ -372,7 +374,7 @@ const ENTRIES: Entry[] = [
     id: 'uzaktan',
     group: 'ekip',
     show: any('patron.panel'),
-    question: 'Kafede değilken rakamlara nasıl bakarım?',
+    question: (c) => (kapiAcik('masa', c.profil) ? 'Kafede değilken rakamlara nasıl bakarım?' : 'Mağazada değilken rakamlara nasıl bakarım?'),
     answer: (c) =>
       `AsilPOS Uzaktan’dan (${ALAN_ADI}): telefonun tarayıcısından girersiniz; ${kapiAcik('masa', c.profil) ? 'patron paneli, masalar, bar kuyruğu ve raporlar' : 'patron paneli ve raporlar'} kasadan gelen özetle görünür, işlem yapılmaz.${c.can('rapor.maliyet') ? ' Maliyet ve kâr, PIN’ler ve müşteri telefonları buluta gitmez.' : ' PIN’ler ve müşteri telefonları buluta gitmez.'}`,
   },
