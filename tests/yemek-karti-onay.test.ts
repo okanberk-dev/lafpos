@@ -281,9 +281,11 @@ describe('ödeme penceresinin kaynağı', () => {
 
   it('Müşteriler › açık hesap tahsilatı telefondan alınan yemek kartında önce onay sorar, vazgeçilirse istek gitmez', () => {
     const cust = readFileSync(join(process.cwd(), 'src/pages/CustomersPage.tsx'), 'utf8');
+    // Seçili tür; adı onayda kişinin dilinde
+    expect(cust).toContain('const tur = boot.paymentMethods.find((m) => m.id === collect.methodId);');
     const i = cust.indexOf('const ask = collectConfirmFor(');
     expect(i).toBeGreaterThan(0);
-    expect(cust.slice(i)).toMatch(/^const ask = collectConfirmFor\(\{ method: boot\.paymentMethods\.find\(\(m\) => m\.id === collect\.methodId\), amount \}, dil\);\s*if \(ask && !\(await confirmDialog\(ask\)\)\) return;/);
+    expect(cust.slice(i)).toMatch(/^const ask = collectConfirmFor\(\{ method: tur && \{ \.\.\.tur, name: hazirAd\('odeme', tur\.name\) \}, amount \}, dil\);\s*if \(ask && !\(await confirmDialog\(ask\)\)\) return;/);
     expect(i).toBeLessThan(cust.indexOf("post('/cash/collect'"));
   });
 
