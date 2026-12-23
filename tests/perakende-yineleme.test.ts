@@ -277,6 +277,16 @@ describe('satış ekranı (src/pages/order/perakende)', () => {
     expect(pencere).toContain("act((pin) => kimlikli(() => post(`${yol}/void`, { qty: adet, reason: neden.trim(), istek, approverPin: pin })), t('perakende.silindi'))");
   });
 
+  it('eklenmeyen ürün sesle ve adıyla söylenir: barkod araması, adet, yeni satır, kuyrukta düşenler', () => {
+    expect(ekran).toMatch(/const eklenmediAd = \(ad: string, e\?: unknown\) => \{\s*uyar\(\);\s*toast\.err\(t\('perakende\.eklenmediAd', \{ ad \}\)/);
+    const isle = ekran.slice(ekran.indexOf('const isle = async'), ekran.indexOf('const isleRef = useRef'));
+    expect(isle).not.toContain('toast.err(');
+    expect(isle.match(/eklenmediAd\(/g)).toHaveLength(5);
+    expect(isle).toContain("if (!o || o.status !== 'acik' || o.bekletme || kilitli) eklenmediAd(ad);");
+    expect(cevir('en', 'perakende.eklenmediAd', { ad: 'Towel' })).toBe('Not added: Towel. Scan it again');
+    expect(cevir('tr', 'perakende.eklenmediAd', { ad: 'Havlu' })).toBe('Eklenmedi: Havlu. Yeniden okutun');
+  });
+
   it('kuyrukta ya da yolda istek varken Ödeme ve sıfır kapanış kapalı', () => {
     expect(ekran).toContain('const istekYolda = bekleyen > 0 || yolda > 0;');
     expect(ekran).toMatch(/<Button size="lg" variant="ink" block disabled=\{REMOTE \|\| !odemeAlir \|\| kalan <= 0 \|\| istekYolda\} onClick=\{\(\) => setPencere\('odeme'\)\}>/);

@@ -355,8 +355,18 @@ function Satis({ id }: { id: string }) {
     }
   };
 
-  /** Kuyruğun bir adımı: ürünü bulur, satırın adedini artırır ya da yeni satır ekler. Hata bildirilir, kuyruk sürer */
-  const isle = async (is: Is) => {
+  /** Eklenmeyen ürün adıyla söylenir (okuyucu ötse de satıra girmedi): kasiyer hangisini yeniden okutacağını bilir */
+  const eklenmediAd = (ad: string, e?: unknown) => {
+    uyar();
+    toast.err(t('perakende.eklenmediAd', { ad }) + (e === undefined ? '' : `. ${errorMessage(e)}`));
+  };
+  const isAdi = (is: Is) => ('kod' in is ? is.kod : (urunu(is.urunId)?.name ?? ''));
+
+  /**
+   * Kuyruğun bir adımı: ürünü bulur, satırın adedini artırır ya da yeni satır ekler. Hata bildirilir, kuyruk sürer; ürün
+   * satıra girdiyse true döner
+   */
+  const isle = async (is: Is): Promise<boolean | void> => {
     let urunId: string;
     const ekle = 'adet' in is && is.adet ? is.adet : 1;
     if ('kod' in is) {
@@ -383,11 +393,14 @@ function Satis({ id }: { id: string }) {
           setSecim({ kod: is.kod, matches: secilebilir.slice(0, 20) });
           return;
         }
-        toast.err(errorMessage(e));
+        eklenmediAd(is.kod, e);
         return;
       }
     } else urunId = is.urunId;
+    const ad = urunu(urunId)?.name ?? isAdi(is);
     const o = guncel();
+    // Kuyrukta beklerken satış değişti: düşen her ürün adıyla, nedeni aşağıdaki iletide
+    if (!o || o.status !== 'acik' || o.bekletme || kilitli) eklenmediAd(ad);
     if (!o || o.status !== 'acik') {
       // Satış bu arada kapandı ya da yüklü değil: okutma sessizce düşmez
       uyar();
@@ -414,11 +427,11 @@ function Satis({ id }: { id: string }) {
         const res = await kimlikli(() => post<OrderDTO>(`/orders/${o.id}/items/${hedef.id}/adet`, { ekle, istek }));
         setOrder(res);
         isaretle(hedef.id);
-        return;
+        return true;
       } catch (e) {
         // Fiyatı ya da vergisi değişmiş satır: ürün yeni satır olur (aşağıda). Başka hata bildirilir
         if (!(e instanceof ApiError && e.code === 'line_not_mergeable')) {
-          toast.err(errorMessage(e));
+          eklenmediAd(ad, e);
           if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ['order', o.id] });
           return;
         }
@@ -427,18 +440,28 @@ function Satis({ id }: { id: string }) {
     // Gönderim kimliği onayla yinelenen istekte de aynı: reddedilen ilk deneme sunucuda kimliği harcamaz
     const gonderim = newBatchId();
     const res = await act((pin) => kimlikli(() => post<OrderDTO>(`/orders/${o.id}/items`, { items: [{ productId: urunId, qty: ekle }], clientBatchId: gonderim, ...(pin ? { approverPin: pin } : {}) })));
-    if (!res) return;
+    if (!res) {
+      eklenmediAd(ad);
+      return;
+    }
     if (istenen) toast.info(t('perakende.yeniSatira'));
     const yeni = [...res.items].reverse().find((i) => i.productId === urunId && !i.voided);
     if (yeni) isaretle(yeni.id);
+    return true;
   };
-  const isleRef = useRef(isle);
-  isleRef.current = isle;
+  const adim = async (is: Is) => {
+    try {
+      await isle(is);
+    } catch (e) {
+      eklenmediAd(isAdi(is), e);
+    }
+  };
+  const isleRef = useRef(adim);
+  isleRef.current = adim;
   const sira = useCallback((is: Is) => {
     setBekleyen((n) => n + 1);
     kuyruk.current = kuyruk.current
       .then(() => isleRef.current(is))
-      .catch((e: unknown) => toast.err(errorMessage(e)))
       .then(() => setBekleyen((n) => n - 1));
   }, []);
 

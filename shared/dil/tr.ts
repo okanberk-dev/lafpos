@@ -2752,6 +2752,7 @@ export const tr = {
   'perakende.pencereAcik': 'Okutulan ürün eklenmedi: önce açık pencereyi kapatın',
   'perakende.gizli': '{ad} kasada gizli, satılmaz: Yönetim › Ürünler’de gizlemeyi kaldırın',
   'perakende.eklenmedi': 'Okutulan ürün eklenmedi: satış açık değil. Yeniden okutun',
+  'perakende.eklenmediAd': 'Eklenmedi: {ad}. Yeniden okutun',
   'perakende.devirDustu': 'Yeni satış açılamadığı için okutulan {n} ürün eklenmedi. Yeniden okutun',
   'perakende.yeniSatira': 'Ürün yeni satır olarak eklendi',
   'perakende.satirBaslik': '{ad}',
