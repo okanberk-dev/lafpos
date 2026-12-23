@@ -257,9 +257,9 @@ describe('mağazanın sözü', () => {
     for (const ad of ['export default function IntegrationAdmin()', 'function PanelMenuCard(', 'function PanelGecisi(']) expect(sayfa.slice(sayfa.indexOf(ad), sayfa.indexOf(ad) + 400), ad).toContain('const t = useMagazaT();');
   });
 
-  it('Müşteri ekranı: adresin örneği Türkçe ekranda hep eskisi gibi, başka dilde sitesiz kasada yansız; karekodun açıklaması mağazanın sözüyle', () => {
+  it('Müşteri ekranı: siteye bağlı olmayan kasada adresin örneği yansız ve ekranın dilinde; karekodun açıklaması mağazanın sözüyle', () => {
     const sayfa = readFileSync(join(__dirname, '../src/pages/admin/DisplayAdmin.tsx'), 'utf8');
-    expect(sayfa).toContain("placeholder={dil === 'tr' || boot.integrations.laffogatoUrl ? 'https://laffogato.net' : 'https://example.com'}");
+    expect(sayfa).toContain("placeholder={siteBagli ? 'https://laffogato.net' : dil === 'tr' ? 'https://ornek.com' : 'https://example.com'}");
     expect(sayfa.slice(sayfa.indexOf('export default function DisplayAdmin()'))).toContain('const t = useMagazaT();');
     expect(en[magazaAnahtari('musteriEkraniAyar.qr.aciklama', true)]).toBe('App, website or Instagram: an address starting with http or https; not drawn if empty');
   });

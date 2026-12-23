@@ -43,7 +43,10 @@ function reloadPage() {
 function cachedConfig(): DisplayConfigDTO | undefined {
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
-    return raw ? ({ ...DISPLAY_DEFAULTS, businessName: '', ...JSON.parse(raw) } as DisplayConfigDTO) : undefined;
+    if (!raw) return undefined;
+    const c = { ...DISPLAY_DEFAULTS, businessName: '', ...JSON.parse(raw) } as DisplayConfigDTO;
+    // 0.97.0'dan önce saklanan ayar mağazada kafenin adını taşıyabilir: ad kasadan yeniden gelene dek boş kalır
+    return sitesizSayfa() && c.businessName === "L'Affogato" ? { ...c, businessName: '' } : c;
   } catch {
     return undefined;
   }

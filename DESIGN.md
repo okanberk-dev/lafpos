@@ -511,9 +511,11 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     sayfanın `<html data-kimlik="asilpos">` işaretiyle React'teki eş de AsilPOS karosunu çizer. Siteye bağlı kasa (Tuzla,
     Marina) L'Af olarak kalır, yanıtları bayt bayt aynı (`tests/sitesiz-kimlik.test.ts`, `e2e/sitesiz.mjs`). Kasanın
     kendi ekranları da aynı kuralı izler (M-K3): rayda, telefonun üst şeridinde, yönetimde ve Yardım'da `MarkaKarosu`,
-    girişte sayfanın kimliği (`src/lib/kimlik.ts`): sitesiz kasada L'Af karosunun yerinde AsilPOS karosu. Müşteri ekranında
-    logo yerine işletmenin adı yazılır, L'Affogato'nun sloganı mağazada boştur. Çağrı ekranının karosu işletme logosu
-    işinde (KALANLAR §4; mağazada kapalı)
+    girişte sayfanın kimliği (`src/lib/kimlik.ts`): sitesiz kasada L'Af karosunun yerinde AsilPOS karosu. Müşteri ekranı
+    boşta AsilPOS karşılamasını çizer (aşağıda "Müşteriye dönük ekranlar"), satışta ve teşekkürde logo yerine işletmenin
+    adını yazar; L'Affogato'nun sloganı siteye bağlı olmayan hiçbir kasada görünmez. Çağrı ekranının karosu da bu kasalarda
+    AsilPOS'unki (0.97.0). Girişin sağ alt köşesinde müşteri ekranındaki köşe imzası durur (`KoseImzasi`); siteye bağlı
+    kasanın girişi değişmez. **Kendi adı olmayan mağaza kafenin adını taşımaz** (`tests/magaza-adi.test.ts`)
   - **Hız:** durağan HTML ve satır içi biçem, dış kaynak yok (yollar satır içi SVG); uygulamanın biçemi ilk çizimi
     bekletmez (`vite.config.ts` `acilisBicemi`), ekran biçem yerine oturmadan kalkmaz. Zemin ilk karede uygulamanın
     zemini (iki temada; tema kararı uygulamanınkiyle aynı, tarayıcı çubuğu da); içerik **140 ms sonra** belirir: kasada
@@ -612,12 +614,35 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     servis; kısmi ödemede toplam, ödenen ve dolan çubuk, başlık "Ödeme alınıyor", tutar "Kalan tutar"), en altta
     karekod ve dönen duyuru (karekod yalnız yatay kapta; alçak ve dar dikey kapta şerit çizilmez). Ödemeden sonra
     teşekkür: haleli onay imi, "Ödeme alındı" hapı (0 TL'de yazılmaz) ve self serviste bilet gibi çağrı numarası (uzun
-    kimlik, "Masa WWWWWW", ekranla küçülen yazı ve kırılan kelimeyle telefonda da taşmaz). **Değiştirilebilir:** Yönetim ›
+    kimlik, "Masa WWWWWW", ekranla küçülen yazı ve kırılan kelimeyle telefonda da taşmaz). Bu karşılama siteye bağlı kafenindir (Tuzla, Marina).
+    **AsilPOS karşılaması** (0.97.0; siteye bağlı olmayan kasa, `AsilPosKarsilama`): yukarıdan inen ince turuncu ışık
+    küçük noktalı A'nın ilk nokta sırasında biter, altında yere düşen ışık gibi nokta nokta yayılır; zeminde işaretin
+    kendi ızgarası (aynı adım, aynı hiza), karşılama yazısından önce söner. Altında karşılama (1280'de 55 px, ikincil
+    mürekkep) ve en büyük yazı olarak **mağazanın adı** (99 px / 600): mağaza ev sahibidir, A onun logosu sanılmasın diye
+    ada yapışmaz. Ad bilinmiyorsa karşılama adın boyunu alır. Boylar harf sayısından gelir (38 harfli ad iki satır), ölçüm
+    kodu yok; karşılamanın tavanı adın boyunun %94'ü, telefonda adın tabanı 32 px, karşılamanınki 28 px (uzun büyük harfli ad
+    üç satır olabilir). Karekod varken yazı kartın üstündeki yere sığar: 1000 px'ten alçak geniş ekranda (1600×900) işaret ve
+    kart 1280'deki boyda, kısa dikey telefonda öbek kartın üstünde kalan yerde ortalanır; tümü büyük harf adda satır aralığı 1.2. Dikey ekranda yazı öbeğinin ortası yüksekliğin %45'inde. Tek
+    hareket: 30 saniyede bir, ışının içinden inen 2,5 saniyelik ışık (dönüşüm ve opaklık); sayfa gizliyken ve hareket
+    azaltmada zamanlayıcı kurulmaz. Yeşil temada ışık ve noktalar altın sarısı, turuncu yok. Ekran görseli eklenince
+    karşılamanın yerine görsel çizilir. **Köşe imzası** (`KoseImzasi`; sahip, 22 Aralık 2026: "değişse de sağ alt köşede
+    asilpos yazsın ve logo ile asilpos com yazsın"): her kasada, her temada ve her durumda (karşılama, sipariş, ödeme,
+    teşekkür, çağrı numarası, görsel) sağ altta noktalı A, "Asil Pos" (600) ve "asilpos.com" (ikincil mürekkep). Zemin
+    renginde opak bir köşe sekmesidir: karşılamada ayırt edilmez, fotoğrafın üstünde küçük bir kâğıt köşe olur. 1280'de
+    17 px yazı, 27 px işaret, 56 px şerit (1920'de 23/36/76, telefonda 14/22/46); şerit sipariş ve teşekkürde alttan,
+    karşılamada duyuru ve karekoddan ayrılır, hiçbir öğe ona değmez (`e2e/sitesiz.mjs` alçak ekranlarda ölçer); yanındaki
+    duyurunun bırakacağı en `--d-imza-yeri`. Alçak kapta (576-704 px ve altı) çağrı numaralı teşekkür mağazada bir boy
+    küçülür; kafede yalnız 8 harften uzun masa adında, "No 34" ve "Masa 12" aynı kalır. Dar ekranda sipariş başlığında uzun
+    mağaza adı kısalır, sipariş numarası kısalmaz. Ayarı ve onu gizleyen bir parametresi yoktur
+    (`tests/imza.test.ts`), kâğıt fişte yoktur. Ölçü takımı tek yerde: `src/styles/musteri-ekrani.css` `.d-olcu`.
+    **Değiştirilebilir:** Yönetim ›
     Müşteri ekranı'ndan tema (gece ve porselen uygulamanın iki temasının değerlerinde, ev yeşili kafenin kendi rengi; §0
     "Renk sistemi"), karşılama başlığı ve alt satırı, teşekkür başlığı, en çok 6
     duyuru, karekod adresi ve yazısı, saat ve seçenekler; sağda gerçek ekranın canlı önizlemesi (aynı bileşen,
     `CustomerDisplayView`). Ayar sunucuda (`customerDisplay`), ekran oturumsuz okur (`GET /api/public/display-config`,
-    yarım dakikada bir; son görünüm cihazda saklanır). `?tema=acik` porselen açar (eski kurulum adresleri).
+    yarım dakikada bir; son görünüm cihazda saklanır). Siteye bağlı olmayan kasada ayrıca "AsilPOS karşılamasına dön"
+    (başlık, alt satır, teşekkür ve tema şubenin dilindeki ilk hâline; taslağa yazar, görselleri silmez) ve "Karşılamada
+    Asil Pos işareti" (kapalıyken yalnız ortadaki A gider; alan yalnız kapalıyken yazılır). `?tema=acik` porselen açar (eski kurulum adresleri).
   - **Çağrı ekranı** `/cagri`: Hazırlanıyor ve büyük numaralı Hazır; platformun gel-al siparişinde platformun kodu ve adı.
   İkisi de ilk karesinden koyu açılır (gece loş salonda en parlak yüzey olmasın).
 - **Grafik** (pano): tek seri; sütunlar gri bağlam, tek vurgulu sütun turuncu (en yüksek değer ya da sayfanın seçtiği;

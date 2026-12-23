@@ -358,6 +358,11 @@ export interface CustomerDisplaySettings {
   showClock: boolean;
   /** Sipariş satırlarında seçenekler (süt, şurup) */
   showOptions: boolean;
+  /**
+   * AsilPOS karşılamasının ortasındaki noktalı A (0.97.0; yalnız siteye bağlı olmayan kasada). Yalnız kapalıyken yazılır ve
+   * gönderilir: alan yoksa (eski kayıt, eski kasa, açık) işaret çizilir. Köşe imzasını etkilemez
+   */
+  welcomeMark?: false;
 }
 
 /** `GET /api/public/display-config`: müşteri ekranının ayarları ve işletme adı */

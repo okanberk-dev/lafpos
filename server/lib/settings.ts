@@ -4,8 +4,9 @@ import { PLATFORM_DEFAULTS, type PlatformId, type PlatformSettings } from '@shar
 import { DEFAULT_SERVICE_MODE } from '@shared/service-mode';
 import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi, ogeVarsayilani } from '@shared/kasa-bilgisayari';
 import type { PublicSettings } from '@shared/types';
-import { fisDili } from '@shared/profil';
-import { ekAcik, profilAyarlari, type ProfilEkAnahtari } from '@shared/profil-ekranlari';
+import { bosTesekkur, gorunenAltYazi, KAFE_SLOGANI, MAGAZA_TESEKKURU } from '@shared/musteri-ekrani';
+import { fisDili, type SubeProfili } from '@shared/profil';
+import { ekAcik, profilAyarlari, type ProfilEkAnahtari, profilKafedenFarkli } from '@shared/profil-ekranlari';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { Effects } from './effects';
 import { kasaProfili } from './profil';
@@ -73,7 +74,7 @@ export const PUBLIC_DEFAULTS: PublicSettings = {
   customerDisplay: {
     theme: 'porselen',
     welcomeTitle: 'Hoş geldiniz',
-    welcomeSubtitle: 'Drink it. Eat the cup.',
+    welcomeSubtitle: KAFE_SLOGANI,
     thanksTitle: 'Teşekkürler, afiyet olsun',
     messages: [],
     qrUrl: '',
@@ -273,17 +274,69 @@ export function getLocalSettings(): AllSettings {
 }
 
 /**
+ * Panelden kurulumun son denemesi (server/sync/kurulum-kodu.ts yazar). `sube` o denemenin verdiği şubedir, başarısız
+ * denemede null; `bilinen` kasanın bugünkü şubesinin panelin son verdiği adı, başarısız denemede de kalır
+ */
+export const KURULUM_SUBE_KEY = 'kurulum.sube';
+type AdliSube = { id?: string; ad?: string } | null;
+
+/** Panelin şubeye verdiği ad: kurulum kaydı bu şubeninse; yoksa null (kimlikten ad türetilmez). Kayıttan doğrudan okunmaz */
+export function panelinSubeAdi(id: string | null | undefined): string | null {
+  if (!id) return null;
+  const kayit = getSyncState<{ sube?: AdliSube; bilinen?: AdliSube }>(KURULUM_SUBE_KEY);
+  for (const s of [kayit?.sube, kayit?.bilinen]) if (s?.id === id && s.ad?.trim()) return s.ad.trim();
+  return null;
+}
+
+/** Kafenin site adresi yazan fiş altı varsayılanının adressiz hâli, fişin dilinde */
+const FIS_ALTI: Record<'tr' | 'en', string> = MAGAZA_TESEKKURU;
+
+/**
+ * Kendi adı olmayan mağaza L'Affogato adını taşımaz (0.97.0). Varsayılan ayarlar ilk kafenindir; profili varsayılan
+ * olmayan şubede (mağaza ya da Türkiye dışı; siteye hiç bağlanmaz) yazılmamış ya da tam olarak eski varsayılanda duran
+ * alanlar okurken türetilir: işletme adı şubenin adı (yoksa boş), fiş üstü işletmenin adı, fiş altı adressiz teşekkür;
+ * müşteri ekranında kafenin sloganı düşer, dili Türkçe olmayan şubede Türkçe başlıklar sözlüğe bırakılır (boş), Türkçe
+ * mağazada kafenin teşekkürü ("afiyet olsun") mağazanınki olur ve kafenin karekod yazısı düşer. Kayda
+ * yazılmaz: şubenin adı değişince izler. Öncelik: panel › kasada yazılan › şube adı › boş. Profili varsayılan olan kasada
+ * (siteye bağlı kafeler ve franchise) boş döner, hiçbir değer değişmez
+ */
+export function adsizMagazaAyarlari(local: AllSettings, kimlik: PanelKimligi, profil: SubeProfili): Partial<AllSettings> {
+  if (!profilKafedenFarkli(profil)) return {};
+  const out: Partial<AllSettings> = {};
+  const varsayilanda = (k: KimlikAyari) => kimlik[k] === undefined && local[k] === PUBLIC_DEFAULTS[k];
+  if (varsayilanda('businessName') || (kimlik.businessName === undefined && !local.businessName.trim())) out.businessName = panelinSubeAdi(local.branchId) ?? '';
+  if (varsayilanda('receiptHeader')) out.receiptHeader = kimlik.businessName ?? out.businessName ?? local.businessName;
+  if (varsayilanda('receiptFooter')) out.receiptFooter = FIS_ALTI[fisDili(profil) === 'tr' ? 'tr' : 'en'];
+  const ekran = { ...local.customerDisplay };
+  const ilk = PUBLIC_DEFAULTS.customerDisplay;
+  ekran.welcomeSubtitle = gorunenAltYazi(ekran.welcomeSubtitle, false);
+  if (fisDili(profil) !== 'tr') for (const k of ['welcomeTitle', 'thanksTitle', 'qrLabel'] as const) if (ekran[k] === ilk[k]) ekran[k] = '';
+  if (fisDili(profil) === 'tr' && profil.isTuru === 'perakende') {
+    if (!ekran.thanksTitle.trim() || ekran.thanksTitle === ilk.thanksTitle) ekran.thanksTitle = bosTesekkur(profil);
+    if (ekran.qrLabel === ilk.qrLabel) ekran.qrLabel = '';
+  }
+  if (JSON.stringify(ekran) !== JSON.stringify(local.customerDisplay)) out.customerDisplay = ekran;
+  return out;
+}
+
+/** Kasanın bugünkü türetilen ayarları (yukarıda): Yönetim › Ayarlar "şube adından" der, kayıt bunları yazmaz */
+export const turetilenAyarlar = (): Partial<AllSettings> => adsizMagazaAyarlari(getLocalSettings(), panelKimligi(), kasaProfili());
+
+/**
  * Geçerli ayarlar: kasanın kayıtlı ayarları, üstünde panelden gelen kimlik, en üstte şube profilinin kapıları (KP-12;
  * shared/profil-ekranlari.ts `PROFIL_AYARLARI`): mağaza şubesinde servis modu self servis, bar ekranı, bahşiş ve servis
  * ücreti kapalı; Türkiye dışında yazarkasa ve site eşitlemesi kapalı. Kayıtlı değer değişmez (yazım yalnız gönderilen
- * anahtarları yazar). Profil varsayılansa (bugünkü her kasa) kapılar hiçbir alanı değiştirmez
+ * anahtarları yazar). Kendi adı olmayan mağazanın adı da burada türetilir (`adsizMagazaAyarlari`). Profil varsayılansa
+ * (bugünkü her kafe) kapılar hiçbir alanı değiştirmez
  */
 export function getSettings(): AllSettings {
   if (cache) return cache;
   // Önce yerel ayarlar önbelleğe: kimliğin koşulu (bağlantı kurulu mu) şubeyi ayardan okur, o okuma yerel değeri görür
   const local = getLocalSettings();
   cache = local;
-  cache = profilAyarlari({ ...local, ...panelKimligi() }, kasaProfili());
+  const kimlik = panelKimligi();
+  const profil = kasaProfili();
+  cache = profilAyarlari({ ...local, ...adsizMagazaAyarlari(local, kimlik, profil), ...kimlik }, profil);
   return cache;
 }
 
@@ -368,6 +421,8 @@ export function setSyncState(key: string, value: unknown) {
     .values({ key, value, updatedAt: now })
     .onConflictDoUpdate({ target: schema.syncState.key, set: { value, updatedAt: now } })
     .run();
+  // Adını şubeden alan mağaza (`adsizMagazaAyarlari`) yeni adı hemen görür
+  if (key === KURULUM_SUBE_KEY) cache = null;
 }
 
 /**
@@ -447,13 +502,15 @@ export function upgradeStoredSettings() {
   // Mağaza siteye bağlanmaz (M-K3): müşteri ekranının alt yazısı L'Affogato'nun sloganı olan varsayılanda duruyorsa bir kez
   // boşalır; kasada değiştirilmiş metne dokunulmaz, sonradan yazılan da kalır. Kafede hiçbir şey okunmaz ve yazılmaz
   if (!done.has('magaza-slogani') && kasaProfili().isTuru === 'perakende') {
-    const ekran = getSettings().customerDisplay;
+    // Kayıtlı değer: okunan ayarda slogan zaten görünmez (`adsizMagazaAyarlari`)
+    const ekran = getLocalSettings().customerDisplay;
     const slogan = PUBLIC_DEFAULTS.customerDisplay.welcomeSubtitle;
     const fx = new Effects();
     tx((t) => {
       if (ekran.welcomeSubtitle === slogan) {
         updateSettings({ customerDisplay: { ...ekran, welcomeSubtitle: '' } }, t);
-        fx.audit(t, { action: 'settings.update', entity: 'settings', entityId: 'customerDisplay', message: `Müşteri ekranının alt yazısı boşaltıldı (mağazada kafenin sloganı "${slogan}" gösterilmez)`, data: { from: slogan, to: '' } });
+        // Kayıt da mağazanın ekranında okunur (Yönetim › Denetim): slogan yazılmaz
+        fx.audit(t, { action: 'settings.update', entity: 'settings', entityId: 'customerDisplay', message: ALT_YAZI_BOSALDI, data: { to: '' } });
         fx.emit({ topic: 'settings', kind: 'settings.updated' });
       }
       isaretle('magaza-slogani', done);
@@ -461,6 +518,12 @@ export function upgradeStoredSettings() {
     fx.flush();
   }
 }
+
+const ALT_YAZI_BOSALDI = 'Müşteri ekranının alt yazısı boşaltıldı (hazır metin mağazada gösterilmez)';
+
+/** 0.97.0'dan önce yazılmış boşaltma kaydı sloganı taşıyordu: satır durur, gösterilirken bugünkü iletiyle ve eski değersiz gider */
+export const slogansizKayit = <T extends { message: string; data: Record<string, unknown> | null }>(a: T): T =>
+  a.message.startsWith('Müşteri ekranının alt yazısı boşaltıldı') ? { ...a, message: ALT_YAZI_BOSALDI, data: { to: '' } } : a;
 
 const MAGAZA_FISI_SADE = 'magaza-fisi-sade';
 

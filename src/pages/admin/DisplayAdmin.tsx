@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ExternalLink, ImagePlus, MonitorPlay, Plus, QrCode as QrCodeIcon, Save, X } from 'lucide-react';
+import { Check, ExternalLink, ImagePlus, MonitorPlay, Plus, QrCode as QrCodeIcon, RotateCcw, Save, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MUSTERI_GORSEL_MAX } from '@shared/musteri-gorselleri';
 import { cevir, type Dil, type DilAnahtari } from '@shared/dil';
+import { bosTesekkur, gorunenAltYazi, ilkKarsilama } from '@shared/musteri-ekrani';
+import { MUSTERI_GORSEL_MAX } from '@shared/musteri-gorselleri';
 import { fisDili } from '@shared/profil';
 import { CUSTOMER_DISPLAY_THEMES, type CustomerDisplaySettings, type CustomerDisplayTheme, type DisplayConfigDTO, type DisplayStateDTO } from '@shared/types';
 import { Badge, Card, CODE, PageHeader, Segmented, SetupNotes } from '@/components/admin/ui';
@@ -33,9 +34,10 @@ const THEMES: Record<CustomerDisplayTheme, { label: string; hint: string; swatch
 type Preview = 'karsilama' | 'siparis' | 'tesekkur';
 /**
  * Önizlemenin örnekleri (`dil`: şubenin dili; müşterinin göreceği ekranın birebir küçüğü): karşılama, sipariş, teşekkür.
- * Mağaza şubesinde (KP-12) masa ve kahve yerine tezgâh satışı
+ * Mağaza şubesinde (KP-12) masa ve kahve yerine tezgâh satışı; siteye bağlı olmayan kafede L'Affogato'nun ürünü yerine
+ * herkesin kahvesi (0.97.0)
  */
-function ornekler(dil: Dil, magaza: boolean): Record<Preview, DisplayStateDTO> {
+function ornekler(dil: Dil, magaza: boolean, siteBagli: boolean): Record<Preview, DisplayStateDTO> {
   const m = (k: DilAnahtari) => cevir(dil, k);
   return {
     karsilama: { kind: 'idle', at: 0 },
@@ -51,7 +53,7 @@ function ornekler(dil: Dil, magaza: boolean): Record<Preview, DisplayStateDTO> {
           ]
         : [
             { name: 'Latte', size: m('musteriEkraniAyar.ornek.buyuk'), qty: 2, options: m('musteriEkraniAyar.ornek.yulaf'), total: 49000 },
-            { name: "L'Affogato", size: null, qty: 1, options: '', total: 28000 },
+            { name: siteBagli ? "L'Affogato" : m('musteriEkraniAyar.ornek.filtreKahve'), size: null, qty: 1, options: '', total: 28000 },
             { name: 'San Sebastian', size: null, qty: 1, options: '', total: 26000 },
           ],
       discount: 0,
@@ -92,7 +94,7 @@ function ScaledScreen({ children }: { children: ReactNode }) {
 /**
  * Ekran görselleri (sahibin isteği, 7 Ara 2026; shared/musteri-gorselleri.ts): eklenen görsel boştaki ekranda karşılama
  * yerine tam ekran görünür, birden çoksa 10 sn'de bir döner. Ekleme ve kaldırma hemen kaydedilir (Kaydet'i beklemez):
- * görsel ayar taslağının parçası değildir. Sağ alttaki Asil Pos yazısı görselin üstünde kalır
+ * görsel ayar taslağının parçası değildir. Sağ alttaki Asil Pos imzası görselin üstünde kalır
  */
 function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thumbs: { id: string; url: string }[]; onChange: () => Promise<unknown> }) {
   const t = useT();
@@ -192,7 +194,7 @@ function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thum
       <Button icon={<ImagePlus className="size-4" />} loading={busy} disabled={full || loading} onClick={() => input.current?.click()}>
         {full ? t('musteriEkraniAyar.gorsel.enCok', { MUSTERI_GORSEL_MAX }) : t('musteriEkraniAyar.gorsel.ekle')}
       </Button>
-      <p className="mt-2 text-xs text-[var(--admin-text-mute)]">{t('musteriEkraniAyar.gorsel.not')}</p>
+      <p className="mt-2 text-xs text-[var(--admin-text-mute)]">{t('musteriEkraniAyar.gorsel.not')}. {t('musteriEkrani.asilpos.gorselNotu')}</p>
     </Card>
   );
 }
@@ -208,7 +210,15 @@ export default function DisplayAdmin() {
   const secenekAcik = useKapi('secenek');
   const kafe = useKapi('masa');
   const qc = useQueryClient();
-  const saved = { ...DISPLAY_DEFAULTS, ...boot.settings.customerDisplay };
+  // Siteye bağlı olmayan kasada AsilPOS karşılaması çizilir; kafenin sloganı (eski varsayılan) formda da yazmaz
+  const siteBagli = !!boot.integrations.laffogatoUrl;
+  // Müşterinin gördüğü ekranın dili
+  const subeDili = fisDili(boot.profil);
+  const kayitli = (): CustomerDisplaySettings => {
+    const c = { ...DISPLAY_DEFAULTS, ...boot.settings.customerDisplay };
+    return { ...c, welcomeSubtitle: gorunenAltYazi(c.welcomeSubtitle, siteBagli) };
+  };
+  const saved = kayitli();
   const [draft, setDraft] = useState<CustomerDisplaySettings>(saved);
   const [preview, setPreview] = useState<Preview>('karsilama');
   const [newMessage, setNewMessage] = useState('');
@@ -217,8 +227,7 @@ export default function DisplayAdmin() {
   const now = useTick(30_000);
   const t = useMagazaT();
   const dil = useDilDegeri();
-  // Müşterinin gördüğü ekranın dili (önizleme). Örnek sipariş ve boş başlığın örneği Türkçe ekranda Türkçe kalır
-  const subeDili = fisDili(boot.profil);
+  // Önizlemenin örnek siparişi ve tema karosunun yazısı şubenin dilinde; Türkçe ekranda Türkçe kalır
   const ornekDili = dil === 'tr' ? 'tr' : subeDili;
   // Ekran görselleri ekranın okuduğu ayardan (kimlikler); görsel bir kez iner
   const displayConfig = useQuery({ queryKey: ['display-config'], queryFn: () => get<DisplayConfigDTO>('/public/display-config') });
@@ -228,16 +237,27 @@ export default function DisplayAdmin() {
   // Başka bir cihaz kaydederse (canlı ayar olayı) ve burada değişiklik yoksa taslak yenilenir
   const savedKey = JSON.stringify(boot.settings.customerDisplay);
   useEffect(() => {
-    if (!dirty) setDraft({ ...DISPLAY_DEFAULTS, ...boot.settings.customerDisplay });
+    if (!dirty) setDraft(kayitli());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedKey]);
 
   const set = <K extends keyof CustomerDisplaySettings>(k: K, v: CustomerDisplaySettings[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  // İşaret alanı yalnız kapalıyken yazılır (shared/types.ts): açılınca alan taslaktan düşer
+  const isaretiYaz = (d: CustomerDisplaySettings, acik: boolean): CustomerDisplaySettings => {
+    const { welcomeMark: _, ...geri } = d;
+    return acik ? geri : { ...geri, welcomeMark: false };
+  };
+  // "AsilPOS karşılamasına dön": başlık, alt satır, teşekkür ve tema şubenin dilindeki ilk hâline, işaret açık. Yalnız
+  // taslağa yazar (Kaydet ile geçer); görsellere, duyurulara ve karekoda dokunmaz
+  const asilposaDon = () => {
+    setDraft((d) => isaretiYaz({ ...d, ...ilkKarsilama(boot.profil) }, true));
+    setPreview('karsilama');
+  };
   // Sınır kesilerek değil hatayla: yapıştırılan uzun bağlantı 300'de kesilse geçerli görünen bozuk bir adres kaydedilirdi
   const qrTrim = draft.qrUrl.trim();
   const qrError = !qrTrim ? null : qrTrim.length > 300 ? t('musteriEkraniAyar.qr.uzun') : !/^https?:\/\/\S+$/.test(qrTrim) ? t('musteriEkraniAyar.qr.bicim') : null;
   // Önizleme geçersiz adresi çizmez (kaydedilemeyecek karekod gösterilmesin)
-  const shown = qrError ? { ...draft, qrUrl: '' } : draft;
+  const shown = { ...draft, thanksTitle: draft.thanksTitle.trim() || bosTesekkur(boot.profil), ...(qrError ? { qrUrl: '' } : {}) };
   const screenUrl = appUrl('/musteri-ekrani?ekran=kasa');
   const addMessage = () => {
     const m = newMessage.trim();
@@ -328,8 +348,9 @@ export default function DisplayAdmin() {
               ]}
             />
             <ScaledScreen>
-              <CustomerDisplayView state={ornekler(ornekDili, !kafe)[preview]} config={shown} businessName={boot.settings.businessName} now={now} logo={!!boot.integrations.laffogatoUrl} images={images.map((g) => g.url)} dil={subeDili} />
+              <CustomerDisplayView state={ornekler(ornekDili, !kafe, siteBagli)[preview]} config={shown} businessName={boot.settings.businessName} now={now} logo={!!boot.integrations.laffogatoUrl} images={images.map((g) => g.url)} dil={subeDili} />
             </ScaledScreen>
+            <p className="mt-2 text-xs text-[var(--admin-text-mute)]">{t('musteriEkrani.asilpos.kalici')}</p>
           </Card>
         </div>
 
@@ -340,6 +361,8 @@ export default function DisplayAdmin() {
             <div role="radiogroup" aria-label={t('musteriEkraniAyar.tema')} className="grid gap-2 sm:grid-cols-3 sm:gap-3">
               {CUSTOMER_DISPLAY_THEMES.map((tema) => {
                 const on = draft.theme === tema;
+                // Yeşil tema kafenin marka yüzeyidir; öbür işletmede yalnız rengiyle anlatılır
+                const sade = tema === 'yesil' && !siteBagli;
                 return (
                   <button
                     key={tema}
@@ -364,8 +387,8 @@ export default function DisplayAdmin() {
                         genişliğini kullanır, dar karoda üç satıra kırılmaz) */}
                     <span className="relative flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 sm:block">
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold text-[var(--admin-text)] sm:pr-7">{THEMES[tema].label}</span>
-                        <span className="block text-xs text-[var(--admin-text-mute)]">{THEMES[tema].hint}</span>
+                        <span className="block text-sm font-semibold text-[var(--admin-text)] sm:pr-7">{sade ? t('musteriEkrani.asilpos.temaYesil') : THEMES[tema].label}</span>
+                        <span className="block text-xs text-[var(--admin-text-mute)]">{sade ? t('musteriEkrani.asilpos.temaYesilIpucu') : THEMES[tema].hint}</span>
                       </span>
                       {/* Seçili tema yalnız kenarla değil, işaretle de ayrılır (radyo düğmesinin dairesi) */}
                       <span
@@ -385,6 +408,7 @@ export default function DisplayAdmin() {
             <div className="mt-4 space-y-3 border-t border-[var(--admin-divider)] pt-4">
               <Toggle block checked={draft.showClock} onChange={(v) => set('showClock', v)} label={t('musteriEkraniAyar.saat')} hint={t('musteriEkraniAyar.saatIpucu')} />
               {secenekAcik && <Toggle block checked={draft.showOptions} onChange={(v) => set('showOptions', v)} label={t('musteriEkraniAyar.secenekler')} hint={t('musteriEkraniAyar.secenekIpucu')} />}
+              {!siteBagli && <Toggle block checked={draft.welcomeMark !== false} onChange={(v) => setDraft((d) => isaretiYaz(d, v))} label={t('musteriEkrani.asilpos.isaret')} hint={t('musteriEkrani.asilpos.isaretIpucu')} />}
             </div>
           </Card>
 
@@ -393,14 +417,25 @@ export default function DisplayAdmin() {
           <Card title={t('musteriEkraniAyar.metinler')} subtitle={t('musteriEkraniAyar.metinlerAlt')}>
             <div className="space-y-4">
               <Field label={t('musteriEkraniAyar.karsilamaBasligi')} hint={`${draft.welcomeTitle.length}/60`}>
-                <Input value={draft.welcomeTitle} maxLength={60} placeholder={cevir(ornekDili, 'musteriEkrani.hosGeldiniz')} onChange={(e) => set('welcomeTitle', e.target.value)} />
+                <Input value={draft.welcomeTitle} maxLength={60} placeholder={cevir(subeDili, 'musteriEkrani.hosGeldiniz')} onChange={(e) => set('welcomeTitle', e.target.value)} />
               </Field>
               <Field label={t('musteriEkraniAyar.altSatir')} hint={t('musteriEkraniAyar.altSatirIpucu', { welcomeSubtitle: draft.welcomeSubtitle.length })}>
-                <Input value={draft.welcomeSubtitle} maxLength={90} placeholder={boot.integrations.laffogatoUrl ? 'Drink it. Eat the cup.' : undefined} onChange={(e) => set('welcomeSubtitle', e.target.value)} />
+                <Input value={draft.welcomeSubtitle} maxLength={90} placeholder={siteBagli ? 'Drink it. Eat the cup.' : undefined} onChange={(e) => set('welcomeSubtitle', e.target.value)} />
               </Field>
               <Field label={t('musteriEkraniAyar.tesekkurBasligi')} hint={`${draft.thanksTitle.length}/60`}>
-                <Input value={draft.thanksTitle} maxLength={60} placeholder={cevir(ornekDili, 'musteriEkrani.tesekkurler')} onChange={(e) => set('thanksTitle', e.target.value)} />
+                <Input value={draft.thanksTitle} maxLength={60} placeholder={bosTesekkur(boot.profil)} onChange={(e) => set('thanksTitle', e.target.value)} />
               </Field>
+              {!siteBagli && (
+                <div className="border-t border-[var(--admin-divider)] pt-4">
+                  <Button icon={<RotateCcw className="size-4" />} onClick={asilposaDon}>
+                    {t('musteriEkrani.asilpos.don')}
+                  </Button>
+                  <p className="mt-2 text-xs text-[var(--admin-text-mute)]">
+                    {t('musteriEkrani.asilpos.donNotu')}
+                    {!!displayConfig.data?.images?.length && ` ${t('musteriEkrani.asilpos.donGorsel')}`}
+                  </p>
+                </div>
+              )}
             </div>
           </Card>
 
@@ -458,10 +493,10 @@ export default function DisplayAdmin() {
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-5">
               <div className="min-w-0 space-y-4">
                 <Field label={t('musteriEkraniAyar.qr.adres')} error={tried ? qrError : null}>
-                  <Input value={draft.qrUrl} inputMode="url" placeholder={dil === 'tr' || boot.integrations.laffogatoUrl ? 'https://laffogato.net' : 'https://example.com'} onChange={(e) => set('qrUrl', e.target.value)} />
+                  <Input value={draft.qrUrl} inputMode="url" placeholder={siteBagli ? 'https://laffogato.net' : dil === 'tr' ? 'https://ornek.com' : 'https://example.com'} onChange={(e) => set('qrUrl', e.target.value)} />
                 </Field>
                 <Field label={t('musteriEkraniAyar.qr.yazi')} hint={`${draft.qrLabel.length}/60`}>
-                  <Input value={draft.qrLabel} maxLength={60} placeholder={kafe ? t('musteriEkraniAyar.qr.yaziOrnek') : t('musteriEkraniAyar.qr.yaziOrnekMagaza')} onChange={(e) => set('qrLabel', e.target.value)} />
+                  <Input value={draft.qrLabel} maxLength={60} placeholder={siteBagli ? t('musteriEkraniAyar.qr.yaziOrnek') : t('musteriEkrani.asilpos.karekodOrnegi')} onChange={(e) => set('qrLabel', e.target.value)} />
                 </Field>
               </div>
               <div aria-hidden="true" className="grid size-32 place-items-center rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-2 ring-1 ring-inset ring-[var(--admin-border)] max-sm:hidden sm:mt-6">

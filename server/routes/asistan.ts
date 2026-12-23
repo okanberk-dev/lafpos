@@ -2,10 +2,12 @@ import { Hono } from 'hono';
 import { elevenLabsAdresiMi } from '@shared/asistan-istemci';
 import { subeEtiketi } from '@shared/baglanti';
 import { KASA_OTURUM_BULUT_YOLU, KASA_SABIT_DEGISKENLER, type KasaAsistanOturumu, type KasaOturumIstegi } from '@shared/kasa-asistan';
+import { profilKafedenFarkli } from '@shared/profil-ekranlari';
 import { env } from '../env';
 import { type AppEnv, requirePermission } from '../lib/auth';
 import { HttpError } from '../lib/http';
 import { kafeFetch, uzaktanKurulu } from '../lib/kafe-anahtari';
+import { kasaProfili } from '../lib/profil';
 import { getSettings } from '../lib/settings';
 
 /**
@@ -52,10 +54,14 @@ asistanRoutes.post('/oturum', async (c) => {
   // Dinamik değişkenler yalnız bilinen iki ad, kısa metin (bulutun yanıtı ajana olduğu gibi gitmez); sabitleri kasa koyar
   const d = b.dinamikDegiskenler && typeof b.dinamikDegiskenler === 'object' ? (b.dinamikDegiskenler as Record<string, unknown>) : {};
   const metin = (v: unknown, yedek: string) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : yedek);
+  // Bulutun adı bütün şubelerin ortak ayarıdır: mağazada kasanın kendi adı geçer (yazılan ya da şubeden gelen), kafede önce
+  // bulutunki
+  const kendiAdi = getSettings().businessName || 'işletmeniz';
+  const isletme = profilKafedenFarkli(kasaProfili()) ? metin(kendiAdi, kendiAdi) : metin(d.isletme, kendiAdi);
   const out: KasaAsistanOturumu = {
     signedUrl: b.signedUrl,
     bitis: typeof b.bitis === 'string' && !Number.isNaN(Date.parse(b.bitis)) ? b.bitis : new Date(Date.now() + 15 * 60_000).toISOString(),
-    dinamikDegiskenler: { isletme: metin(d.isletme, getSettings().businessName || 'işletmeniz'), kullanici_rolu: metin(d.kullanici_rolu, user.role), ...KASA_SABIT_DEGISKENLER },
+    dinamikDegiskenler: { isletme, kullanici_rolu: metin(d.kullanici_rolu, user.role), ...KASA_SABIT_DEGISKENLER },
   };
   return c.json(out);
 });
