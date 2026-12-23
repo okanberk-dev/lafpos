@@ -7,6 +7,7 @@ import { tl } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
 import { fisKoduCoz } from '@shared/fis-kodu';
 import { hediyeFisiOlur } from '@shared/hediye-fisi';
+import type { ClosedOrderDetailDTO } from '@shared/history';
 import { fisDili } from '@shared/profil';
 import { fmtTime } from '@shared/time';
 import type { BekleyenSatisDTO, GeriCagirmaDTO, OrderDTO, OrderItemDTO, ProductDTO } from '@shared/types';
@@ -626,12 +627,17 @@ function Satis({ id }: { id: string }) {
     }
   };
   const fisYazdir = async () => {
-    const res = acik ? await act(() => post<OrderDTO>(`/orders/${order.id}/bill`)) : order;
+    let res = acik ? await act(() => post<OrderDTO>(`/orders/${order.id}/bill`)) : order;
     if (!res) return;
     // Başka günün satışı (Siparişler'den açılan kapanmış satış): o günün eğitim işareti, fişin damgası (`satisGunuIsareti`)
     let trainingDay: boolean | undefined;
     try {
       trainingDay = await satisGunuIsareti(boot, res);
+      if (fisDili(boot.profil) !== 'tr' && res.status === 'kapali' && res.dayId === boot.day?.id && res.total > 0 && !res.payments.length) {
+        // Kör kasada kapanan satışın ödemeleri satışla gelmez: bugünün satışının fişine dökümden, yalnız kâğıda
+        const { fisOdemeleri } = await get<ClosedOrderDetailDTO>(`/history/orders/${res.id}`);
+        if (fisOdemeleri) res = { ...res, payments: fisOdemeleri as OrderDTO['payments'] };
+      }
     } catch (e) {
       toast.err(errorMessage(e));
       return;

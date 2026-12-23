@@ -111,6 +111,8 @@ describe('kapanan adisyonlar', () => {
     const blind = await h.ok<ClosedOrderDetailDTO>('kasa', 'GET', `/history/orders/${o.id}`);
     expect(blind.paymentsHidden).toBe(true);
     expect(blind.order.payments).toEqual([]);
+    // Mağazanın fiş alanı kafede hiç yok
+    expect('fisOdemeleri' in blind).toBe(false);
     expect(blind.order.items.map((i) => i.name)).toEqual(['Türk Kahvesi']);
 
     const boss = await h.ok<ClosedOrderDetailDTO>('mudur', 'GET', `/history/orders/${o.id}`);

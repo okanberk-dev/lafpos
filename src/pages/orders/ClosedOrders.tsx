@@ -367,7 +367,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
             <Button variant="secondary" className="flex-1" onClick={() => navigate(`/adisyon/${o.id}`)}>
               {t('siparisler.dokum.adisyonuAc')}
             </Button>
-            <Button variant="primary" className="flex-1" icon={<Printer className="size-4" />} onClick={() => printNow(<BillReceipt order={o} boot={boot} sizeLabel={sizeLabel} trainingDay={d?.trainingDay} />)}>
+            <Button variant="primary" className="flex-1" icon={<Printer className="size-4" />} onClick={() => printNow(<BillReceipt order={o} boot={boot} sizeLabel={sizeLabel} trainingDay={d?.trainingDay} alinan={d?.fisOdemeleri} />)}>
               {t('siparisler.dokum.yazdir')}
             </Button>
             {magaza && hediyeFisiOlur(o) && <HediyeFisiDugmesi orderId={o.id} className="basis-full" />}
