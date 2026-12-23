@@ -89,6 +89,7 @@ describe("Genel bakış'ın uyarıları", () => {
       'server/routes/admin.ts',
       'server/sync/bildirim.ts',
       'server/sync/panel-menu.ts',
+      'server/sync/panel-menu.ts',
       'server/sync/sitesiz-kurulum.ts',
       'server/sync/yedek.ts',
     ]);
@@ -96,6 +97,8 @@ describe("Genel bakış'ın uyarıları", () => {
 
   it('gerçek satırlar: içindeki neden, tutar yönü, belge adı ve tarih de çevrilir; kişi, ürün ve not olduğu gibi', () => {
     const ornek: [string, string][] = [
+      ['Bath Towel: kasada açılmış ürün panelin ürününe bağlandı (barkod 6001). Fiyat KSh 1,000 → KSh 1,200', 'Bath Towel: the product added at the till is now linked to the panel’s product (barcode 6001). Price KSh 1,000 → KSh 1,200'],
+      ['Bath Towel: 6001 kodu kasadaki “Hand Towel” ürününde; bu ürüne yazılmadı. O üründen kodu kaldırın', 'Bath Towel: code 6001 belongs to “Hand Towel” at the till, so it was not written. Remove the code from that product'],
       ['Kasa Asil yönetim panelinden kuruldu: şube Westlands (westlands)', 'The till was set up from the Asil admin panel: branch Westlands (westlands)'],
       ['Kasa Asil yönetim panelinden kuruldu: şube Westlands (westlands); bağlantılar: ORNEK_URL, ORNEK_SECRET', 'The till was set up from the Asil admin panel: branch Westlands (westlands); connections: ORNEK_URL, ORNEK_SECRET'],
       ['Şube profili Asil yönetim panelinden uygulandı (gün kapalıyken): KE, perakende, KES, dil en', 'The branch profile from the Asil admin panel was applied (while the day was closed): KE, retail, KES, language en'],

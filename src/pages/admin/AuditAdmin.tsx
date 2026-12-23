@@ -100,6 +100,7 @@ const ACTION_LABEL: Record<string, string> = {
   'item.zayi': 'Zayi',
   'kasa.bakim': 'Kasa penceresi bakımı',
   'kitchen.undo': 'Hazır geri alındı',
+  'menu.baglandi': 'Ürün panele bağlandı',
   'menu.category': 'Kategori',
   'menu.happy': 'Happy hour',
   'menu.kaynak': 'Menünün kaynağı',

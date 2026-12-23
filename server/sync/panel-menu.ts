@@ -32,7 +32,7 @@ import { getOpenDay } from '../services/orders';
 import { siteLinked, siteSigned } from './laffogato-link';
 import { fetchPanelMenu, NON_CUSTOMIZABLE, type PanelMenu, type PanelRead } from './laffogato-menu';
 import { boyKapali } from './menu-ikiz';
-import { type BozukAlan, cakismaDenetimi, cakismaIzi, type KodCakismasi, magazaFarki, magazaIziOf, magazaKodlariniDagit, magazaUyarisi, type PanelMagazaAlanlari, panelMagazaOku } from './panel-magaza';
+import { type BaglananUrun, baglandiMetni, barkodlaBaglanacaklar, type BozukAlan, cakismaDenetimi, cakismaIzi, type KodCakismasi, magazaFarki, magazaIziOf, magazaKodlariniDagit, magazaUyarisi, type PanelMagazaAlanlari, panelMagazaOku } from './panel-magaza';
 import { ikizCiftleri } from '@shared/menu-ikiz';
 import { SITE_GROUP_KEYS, siteGroupsFor } from './option-profile';
 
@@ -585,6 +585,8 @@ export interface PanelMenuUygulama {
   eksik: string[];
   /** Başka üründe olduğu için yazılmayan barkod ve stok kodları (KP-22a; kafede hep boş) */
   cakismalar: KodCakismasi[];
+  /** Barkodundan panelin ürününe bağlanan, kasada açılmış ürünler (yalnız mağazada ve `panel` kipinde) */
+  baglananlar: BaglananUrun[];
 }
 
 const boyMetni = (k: number | null) => (k ? tl(k) : 'yok');
@@ -609,7 +611,8 @@ const boyMetni = (k: number | null) => (k ? tl(k) : 'yok');
  * kimliğiyle açılır ve kategorisi siteninse site seçenek grupları (süt, şurup, shot) ilk gelişte bağlanır
  *
  * Mağaza kaleminin (`i.magaza`; KP-22a) barkodu, stok kodu, grup kodu, nitelikleri, satış birimi ve liste fiyatı da alan
- * alan karşılaştırılıp yazılır; kod başka üründeyse ürün o kod olmadan yazılır (`magazaKodlariniDagit`, `cakismalar`)
+ * alan karşılaştırılıp yazılır; kod başka üründeyse ürün o kod olmadan yazılır (`magazaKodlariniDagit`, `cakismalar`).
+ * Menü yalnız panelden geliyorsa (`panel`) kasada açılmış ürün aynı barkodlu yeni kaleme bağlanır (`barkodlaBaglanacaklar`)
  */
 export function applyPanelMenu(
   t: Tx,
@@ -620,7 +623,7 @@ export function applyPanelMenu(
   const C = schema.categories;
   const now = opts.now;
   const panelKipi = opts.kip === 'panel';
-  const out: PanelMenuUygulama = { changes: [], writes: 0, created: 0, updated: 0, removed: 0, restored: 0, siteBagli: 0, eksik: [], cakismalar: [] };
+  const out: PanelMenuUygulama = { changes: [], writes: 0, created: 0, updated: 0, removed: 0, restored: 0, siteBagli: 0, eksik: [], cakismalar: [], baglananlar: [] };
   const yerel = t.select().from(P).where(eq(P.extSource, 'panel')).all();
   const byExt = new Map(yerel.map((p) => [p.extId ?? '', p]));
   // Site kimliğini taşıyan ürünler, kaynak ne olursa olsun: aynı site kalemi iki üründe olamaz (`products_site_menu_idx`)
@@ -680,6 +683,19 @@ export function applyPanelMenu(
 
   // Büyük boyu bu şubede kapalı ürünler (MARINA-İKİZ): panelin L fiyatı yazılmaz, ürün tek boy kalır
   const kapaliL = boyKapali(t);
+  // Kasada açılmış ürün panelin aynı barkodlu yeni kalemine bağlanır; ad, fiyat ve öteki alanlar aşağıda olağan yoldan yazılır
+  if (panelKipi && liste.magaza) {
+    for (const [extId, id] of barkodlaBaglanacaklar(t, liste.items, (x) => byExt.has(x))) {
+      const i = liste.items.find((x) => x.id === extId)!;
+      const eski = t.select().from(P).where(eq(P.id, id)).get()!;
+      t.update(P).set({ extSource: 'panel', extId, extRev: null, updatedAt: now }).where(eq(P.id, id)).run();
+      out.writes++;
+      const b: BaglananUrun = { productId: id, extId, ad: i.name, kod: i.magaza!.barcode!, eski: eski.price, yeni: i.priceMinor };
+      out.baglananlar.push(b);
+      out.changes.push({ kind: 'baglandi', productId: id, extId, name: i.name, detail: baglandiMetni(b) });
+      byExt.set(extId, { ...eski, extSource: 'panel', extId, extRev: null });
+    }
+  }
   // Mağaza kalemlerinin barkodu ve stok kodu (KP-22a), çakışmalar çözülmüş; mağaza kalemi yoksa hiçbir sorgu ve yazım yok
   const dagitim = magazaKodlariniDagit(t, liste, (extId) => byExt.has(extId));
   out.cakismalar = dagitim.cakismalar;
@@ -1132,6 +1148,7 @@ function denetimMetni(r: PanelMenuUygulama): string {
     say('kdv') && `${say('kdv')} KDV`,
     say('magaza') && `${say('magaza')} mağaza bilgisi`,
     say('kategori') && `${say('kategori')} kategori`,
+    r.baglananlar.length && `${r.baglananlar.length} ürün panele bağlandı`,
     r.removed && `${r.removed} menüden kaldırıldı`,
     r.restored && `${r.restored} yeniden menüde`,
   ].filter(Boolean);
@@ -1154,6 +1171,7 @@ function uyariOf(liste: PanelMenuListesi, r: PanelMenuUygulama): string | null {
  */
 function magazaKaydi(t: Tx, fx: Effects, d: Durum, liste: PanelMenuListesi, r: PanelMenuUygulama, tamam: boolean): Pick<Durum, 'magazaIzi' | 'magazaCakisma'> {
   if (!liste.magaza) return { magazaIzi: undefined, magazaCakisma: undefined };
+  for (const b of r.baglananlar) fx.audit(t, { action: 'menu.baglandi', entity: 'product', entityId: b.productId, severity: 'uyari', message: baglandiMetni(b), data: { kaynak: 'panel', extId: b.extId, kod: b.kod, eski: b.eski, yeni: b.yeni } });
   const bilinen = new Set(d.magazaCakisma ?? []);
   const yeni = r.cakismalar.filter((c) => !bilinen.has(cakismaIzi(c)));
   if (yeni.length) fx.audit(t, { action: 'menu.sync', severity: 'uyari', message: cakismaDenetimi(yeni), data: { kaynak: 'panel', isaret: liste.isaret, cakismalar: yeni.slice(0, 100) } });
