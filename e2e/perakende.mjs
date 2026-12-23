@@ -344,7 +344,7 @@ const stokAzKalanPanel = state('/yonetim/stok', 'az-kalan-panel', async (page) =
   });
   try {
     await page.getByRole('tablist', { name: 'Stok durumu' }).getByRole('tab', { name: 'Az kalan', exact: true }).click({ timeout: 5000 });
-    await page.getByText('Sınırı Asil yönetim panelinde seçilen ürün onunla sayılır; bu sayı öbürleri için', { exact: true }).waitFor({ timeout: 8000 });
+    await page.getByText('Asil yönetim panelinde ürüne ya da mağazaya verilen sınır geçerlidir; bu sayı yalnız sınırı olmayan ürünler için', { exact: true }).waitFor({ timeout: 8000 });
     await page.getByText(/ürün bulundu$|^Az kalan ürün yok$/).first().waitFor({ timeout: 5000 });
   } finally {
     await page.unroute(yol);

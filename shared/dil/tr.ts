@@ -1570,7 +1570,7 @@ export const tr = {
   'stok.durum.eksi': 'Eksi',
   'stok.durum.az': 'Az kalan',
   'stok.esik': 'Az kalan sınırı',
-  'stok.esikPanel': 'Sınırı Asil yönetim panelinde seçilen ürün onunla sayılır; bu sayı öbürleri için',
+  'stok.esikPanel': 'Asil yönetim panelinde ürüne ya da mağazaya verilen sınır geçerlidir; bu sayı yalnız sınırı olmayan ürünler için',
   'stok.durumBos.biten': 'Biten ürün yok',
   'stok.durumBos.eksi': 'Eksiye düşen ürün yok',
   'stok.durumBos.az': '{esik} ya da daha az kalan ürün yok',

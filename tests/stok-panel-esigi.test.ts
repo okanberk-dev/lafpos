@@ -133,4 +133,11 @@ describe('sınırlar ve metinler (saf)', () => {
       expect(en[k]).not.toMatch(/[çğıöşüÇĞİÖŞÜ₺]/);
     }
   });
+
+  it('sınırın altındaki cümle eşiğin iki yerini de söyler: ürün ve mağazanın tamamı', () => {
+    // Mağazanın eşiği seçiliyse panel onu her ürünle gönderir: yalnız ürünü anan cümle, ekrandaki sayının neden etkisiz
+    // kaldığını açıklamaz
+    expect(tr['stok.esikPanel']).toMatch(/ürüne ya da mağazaya/);
+    expect(en['stok.esikPanel']).toMatch(/for a product or for the whole store/);
+  });
 });
