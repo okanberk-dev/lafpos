@@ -21,7 +21,7 @@ import { useCan } from '@/lib/auth';
 import { useBoot, useProducts } from '@/lib/boot';
 import { newBatchId } from '@/lib/cart';
 import { cn } from '@/lib/cn';
-import { ekrandakiSatisiYaz, openCounterSale } from '@/lib/counter';
+import { ekrandakiSatisiUnut, ekrandakiSatisiYaz, openCounterSale } from '@/lib/counter';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { useMediaQuery } from '@/lib/hooks';
@@ -269,11 +269,13 @@ function Satis({ id }: { id: string }) {
   const guncel = () => qc.getQueryData<OrderDTO>(['order', id]);
 
   const editable = !REMOTE && !!order && acik && !kilitli && order.source !== 'laffogato' && can('siparis.al');
-  // Ekrandan ayrılan kasiyer "Satış"a basınca (tarayıcı kapanıp açılsa da) bu satışa döner (src/lib/counter.ts `surenSatis`)
+  // Ekrandan ayrılan kasiyer "Satış"a basınca (tarayıcı kapanıp açılsa da) bu satışa döner (src/lib/counter.ts `surenSatis`).
+  // Bekletilen ya da başka kasanın aldığı satışa dönmez; burada "Satışa devam et"le sürerse yeniden yazılır
   const donulecek = editable && order.type === 'tezgah' && order.source === 'pos';
   useEffect(() => {
     if (donulecek) ekrandakiSatisiYaz(id);
-  }, [donulecek, id]);
+    else if (kilitli) ekrandakiSatisiUnut(id);
+  }, [donulecek, kilitli, id]);
   // Satış düzenlenemez olduysa (başka kasada bekletildi, kapandı) açık "öbür renk ve ebatlar" penceresi kapanır: satış yeniden
   // açılınca bayat pencere geri gelmez
   if (grup && !editable) setGrup(null);
@@ -382,10 +384,13 @@ function Satis({ id }: { id: string }) {
     }
   };
 
-  /** Eklenmeyen ürün adıyla söylenir (okuyucu ötse de satıra girmedi): kasiyer hangisini yeniden okutacağını bilir */
-  const eklenmediAd = (ad: string, e?: unknown) => {
+  /**
+   * Eklenmeyen ürün adıyla söylenir (okuyucu ötse de satıra girmedi): kasiyer hangisini yeniden okutacağını bilir. Düşen
+   * okutma başına tek ses ve tek kart, nedeni aynı kartta (dar ekranda üst üste kartlar satırları örtmesin)
+   */
+  const eklenmediAd = (ad: string, neden?: string) => {
     uyar();
-    toast.err(t('perakende.eklenmediAd', { ad }) + (e === undefined ? '' : `. ${errorMessage(e)}`));
+    toast.err(t('perakende.eklenmediAd', { ad }) + (neden ? `. ${neden}` : ''));
   };
   const isAdi = (is: Is) => ('kod' in is ? is.kod : (urunu(is.urunId)?.name ?? ''));
 
@@ -420,30 +425,20 @@ function Satis({ id }: { id: string }) {
           setSecim({ kod: is.kod, matches: secilebilir.slice(0, 20) });
           return;
         }
-        eklenmediAd(is.kod, e);
+        eklenmediAd(is.kod, errorMessage(e));
         return;
       }
     } else urunId = is.urunId;
     const ad = urunu(urunId)?.name ?? isAdi(is);
     const o = guncel();
-    // Kuyrukta beklerken satış değişti: düşen her ürün adıyla, nedeni aşağıdaki iletide
-    if (!o || o.status !== 'acik' || o.bekletme || kilitli) eklenmediAd(ad);
     if (!o || o.status !== 'acik') {
-      // Satış bu arada kapandı ya da yüklü değil: okutma sessizce düşmez
-      uyar();
-      toast.warn(t('perakende.eklenmedi'));
+      // Kuyrukta beklerken satış kapandı ya da yüklü değil: okutma sessizce düşmez
+      eklenmediAd(ad, t('perakende.acikDegil'));
       return;
     }
-    if (o.bekletme) {
-      // Bu arada başka kasada bekletildi
-      uyar();
-      toast.warn(t('perakende.bekliyorOkutma'));
-      return;
-    }
-    if (kilitli) {
-      // Bekletme bu ekran sürdürmeden kalktı: satış başka kasanın
-      uyar();
-      toast.warn(t(devamYarim ? 'perakende.bekliyorOkutma' : 'perakende.baskaKasadaOkutma'));
+    if (o.bekletme || kilitli) {
+      // Bu arada bekletildi ya da bekletme bu ekran sürdürmeden kalktı (satış başka kasanın)
+      eklenmediAd(ad, t(o.bekletme || devamYarim ? 'perakende.bekliyorBaslik' : 'perakende.baskaKasadaBaslik'));
       return;
     }
     const istenen = 'satirId' in is && is.satirId ? o.items.find((i) => i.id === is.satirId) : undefined;
@@ -458,17 +453,21 @@ function Satis({ id }: { id: string }) {
       } catch (e) {
         // Fiyatı ya da vergisi değişmiş satır: ürün yeni satır olur (aşağıda). Başka hata bildirilir
         if (!(e instanceof ApiError && e.code === 'line_not_mergeable')) {
-          eklenmediAd(ad, e);
+          eklenmediAd(ad, errorMessage(e));
           if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ['order', o.id] });
           return;
         }
       }
     }
+    // Hatayı `act` ayrıca bildirmez: ürünün adıyla aynı kartta söylenir
+    let hata: string | undefined;
     // Gönderim kimliği onayla yinelenen istekte de aynı: reddedilen ilk deneme sunucuda kimliği harcamaz
     const gonderim = newBatchId();
-    const res = await act((pin) => kimlikli(() => post<OrderDTO>(`/orders/${o.id}/items`, { items: [{ productId: urunId, qty: ekle }], clientBatchId: gonderim, ...(pin ? { approverPin: pin } : {}) })));
+    const res = await act((pin) => kimlikli(() => post<OrderDTO>(`/orders/${o.id}/items`, { items: [{ productId: urunId, qty: ekle }], clientBatchId: gonderim, ...(pin ? { approverPin: pin } : {}) })), undefined, (e) => {
+      hata = errorMessage(e);
+    });
     if (!res) {
-      eklenmediAd(ad);
+      eklenmediAd(ad, hata);
       return;
     }
     if (istenen) toast.info(t('perakende.yeniSatira'));
@@ -480,7 +479,7 @@ function Satis({ id }: { id: string }) {
     try {
       if (await isle(is)) return;
     } catch (e) {
-      eklenmediAd(isAdi(is), e);
+      eklenmediAd(isAdi(is), errorMessage(e));
     }
     // Eklenmeyen ürün varken ödeme penceresi kendiliğinden açılmaz
     odemeVazgec();

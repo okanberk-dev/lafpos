@@ -278,11 +278,17 @@ describe('satış ekranı (src/pages/order/perakende)', () => {
   });
 
   it('eklenmeyen ürün sesle ve adıyla söylenir: barkod araması, adet, yeni satır, kuyrukta düşenler', () => {
-    expect(ekran).toMatch(/const eklenmediAd = \(ad: string, e\?: unknown\) => \{\s*uyar\(\);\s*toast\.err\(t\('perakende\.eklenmediAd', \{ ad \}\)/);
+    expect(ekran).toMatch(/const eklenmediAd = \(ad: string, neden\?: string\) => \{\s*uyar\(\);\s*toast\.err\(t\('perakende\.eklenmediAd', \{ ad \}\)/);
     const isle = ekran.slice(ekran.indexOf('const isle = async'), ekran.indexOf('const isleRef = useRef'));
     expect(isle).not.toContain('toast.err(');
-    expect(isle.match(/eklenmediAd\(/g)).toHaveLength(5);
-    expect(isle).toContain("if (!o || o.status !== 'acik' || o.bekletme || kilitli) eklenmediAd(ad);");
+    expect(isle.match(/eklenmediAd\(/g)).toHaveLength(6);
+    expect(isle).toMatch(/if \(!o \|\| o\.status !== 'acik'\) \{\s*\/\/[^\n]*\n\s*eklenmediAd\(ad, t\('perakende\.acikDegil'\)\);\s*return;/);
+    // Düşen okutma başına tek kart ve tek ses: neden ürünün adıyla aynı kartta, ayrı uyarı yok
+    const eklerken = isle.slice(isle.indexOf('const o = guncel();'));
+    expect(eklerken).not.toMatch(/uyar\(\)|toast\.(warn|err)\(/);
+    expect(eklerken).toMatch(/\(e\) => \{\s*hata = errorMessage\(e\);\s*\}\);\s*if \(!res\) \{\s*eklenmediAd\(ad, hata\);/);
+    expect(src('src/pages/order/useOrder.ts')).toContain('if (bildir) bildir(e);\n        else toast.err(errorMessage(e));');
+    expect([cevir('tr', 'perakende.acikDegil'), cevir('en', 'perakende.acikDegil')]).toEqual(['Satış açık değil', 'The sale isn’t open']);
     expect(cevir('en', 'perakende.eklenmediAd', { ad: 'Towel' })).toBe('Not added: Towel. Scan it again');
     expect(cevir('tr', 'perakende.eklenmediAd', { ad: 'Havlu' })).toBe('Eklenmedi: Havlu. Yeniden okutun');
   });

@@ -7,7 +7,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 ## 0.101.0 (23 Aralık 2026)
 
 - Mağazada yarım kalan satış kaybolmaz: başka ekrana geçip "Satış"a basınca aynı satışa dönersiniz. Öbür yarım satışlar
-  "Bekleyen satışlar"da "Yarım kaldı" işaretiyle durur ve "Aç" ile açılır.
+  "Bekleyen satışlar"da "Yarım kaldı" işaretiyle durur ve "Aç" ile açılır. Bekletilen satışı başka kasa geri çağırdıysa
+  "Satış" yeni satış açar.
 - Mağazada kasiyer değişince boş satış geride kalmaz; gün sonunda boş satışlar sayılmaz, doğrudan kasa sayımı açılır.
 - Mağazada iade bitince "Değişim için yeni satış" düğmesi çıkar. Yeni satışın üstünde neyin geri verildiği yazar; yeni ürünü
   okutup tam fiyatını alırsınız. Yardım'da "Ürün değişimi nasıl yapılır?" sorusu var.

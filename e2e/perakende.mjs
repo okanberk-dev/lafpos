@@ -3839,7 +3839,7 @@ async function bekleyenlerPenceresi(page, n) {
  * satışta "Geri çağır" kapalı ve nedeni yazılı. Siparişler'den açılan bekleyen satış salt okunur: okutulan ürün uyarıyla
  * eklenmez, "Satışa devam et"ten sonra eklenir. İki kasa birlikte "Satışa devam et"e basınca 409 alanda arama kutusu ve
  * "Ödeme al" yok, okuttuğu ürün öbür satışa eklenmez; bekleyen satışı izleyen kasa, satış başka kasada geri çağrılınca
- * salt okunur kalır; yanıtı kaybolan geri çağırma yinelenip satışa geçer; aynı PIN'le öbür kasanın boş satışından geri
+ * salt okunur kalır; o kasada "Satış" (başka ekrandayken de) yeni satış açar; yanıtı kaybolan geri çağırma yinelenip satışa geçer; aynı PIN'le öbür kasanın boş satışından geri
  * çağıran kasanın sıradaki yeni satışı o boş satış olmaz. Pencereler ve bekleyen satış telefonlarda, dikey tablette ve kasa
  * bilgisayarlarında gezilir; başlık her durumda denetlenir (`basligiDenetle`)
  */
@@ -4080,6 +4080,33 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
     await k2.page.getByText('Okutulan ürün eklenmedi: bu satış başka kasada sürüyor. Yeni satışa geçin').first().waitFor({ timeout: 5000 });
     await k2.page.waitForTimeout(400);
     if ((await canli(s6.id)) !== 'Cotton Pillow×1') failures.push(`perakende · beklet: izleyen kasanın okuttuğu ürün öbür kasanın satışına eklendi (${await canli(s6.id)})`);
+
+    // Satışı burada açık olan kasa: satış başka kasada bekletilip geri çağrılınca "Satış" ona dönmez, yeni satış açar. Önce
+    // kasa satışı gösterirken, sonra başka ekrandayken
+    for (const baskaEkranda of [false, true]) {
+      adim = `başka kasanın aldığı satış, "Satış"${baskaEkranda ? ' (başka ekrandan)' : ''}`;
+      const alinan = await yeniSatis(1);
+      await k2.page.goto(`${server.base}/adisyon/${alinan.id}`, { waitUntil: 'domcontentloaded' });
+      await k2.page.getByRole('searchbox', { name: 'Ürün ara' }).waitFor({ timeout: 8000 });
+      const cihazinSatisi = () => k2.page.evaluate(() => localStorage.getItem('asilpos.counterDraft'));
+      await until(async () => (await cihazinSatisi()) === alinan.id, 8000, 'ekrandaki satış cihaza yazılmadı');
+      const ray = k2.page.locator('nav.lp-rail');
+      if (baskaEkranda) {
+        await ray.locator('a[href="/kasa"]').first().click({ timeout: 5000 });
+        await k2.page.waitForURL((u) => u.pathname === '/kasa', { timeout: 8000 });
+      }
+      await a.call('kasa', 'POST', `/orders/${alinan.id}/beklet`, {});
+      if (!baskaEkranda) await k2.page.getByText('Bu satış bekliyor', { exact: true }).waitFor({ timeout: 8000 });
+      await until(async () => (await cihazinSatisi()) !== alinan.id, 8000, 'bekletilen satış cihazın kaydında kaldı');
+      await a.call('kasa', 'POST', `/orders/${alinan.id}/geri-cagir`, {});
+      if (!baskaEkranda) await k2.page.getByText('Bu satış başka kasada sürüyor', { exact: true }).waitFor({ timeout: 8000 });
+      await ray.locator('a[href="/satis"]').first().click({ timeout: 5000 });
+      await satisaGec(k2.page, alinan.id);
+      await k2.page.getByRole('searchbox', { name: 'Ürün ara' }).waitFor({ timeout: 8000 });
+      acilan.push(ekrandakiSatis(k2.page));
+      if (await k2.page.locator('li[data-satir]').count()) failures.push(`perakende · beklet: ${adim} boş satış açmadı`);
+      if ((await canli(alinan.id)) !== 'Cotton Pillow×1') failures.push(`perakende · beklet: ${adim} öbür kasanın satışını değiştirdi`);
+    }
 
     adim = 'geri çağırmanın yanıtı yolda kaybolur';
     const s7 = await yeniSatis(1);

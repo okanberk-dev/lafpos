@@ -2660,6 +2660,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'perakende.gizli': '{ad} is hidden at the register and can’t be sold. Unhide it in Admin › Products',
   'perakende.eklenmedi': 'Scanned item not added: the sale isn’t open. Scan it again',
   'perakende.eklenmediAd': 'Not added: {ad}. Scan it again',
+  'perakende.acikDegil': 'The sale isn’t open',
   'perakende.devirDustu': 'The new sale didn’t open, so {n} scanned items were not added. Scan them again',
   'perakende.yeniSatira': 'Item added as a new line',
   'perakende.satirBaslik': '{ad}',

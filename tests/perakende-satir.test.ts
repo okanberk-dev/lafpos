@@ -75,7 +75,7 @@ describe('okutma sessizce düşmez (inceleme düzeltmesi)', () => {
     expect(barkod).toMatch(/setSecim\(\{ kod: is\.kod, matches: secilebilir\.slice\(0, 20\) \}\)/);
   });
   it('satış açık ya da yüklü değilse, ekran düzenlenemiyorsa ve geçiş süresi dolarsa kasiyer uyarılır', () => {
-    expect(src).toMatch(/if \(!o \|\| o\.status !== 'acik'\) \{\s*\/\/[^\n]*\n\s*uyar\(\);\s*toast\.warn\(t\('perakende\.eklenmedi'\)\);/);
+    expect(src).toMatch(/if \(!o \|\| o\.status !== 'acik'\) \{\s*\/\/[^\n]*\n\s*eklenmediAd\(ad, t\('perakende\.acikDegil'\)\);/);
     expect(src).toMatch(/if \(!editable\) \{\s*uyar\(\);\s*toast\.warn\(t\('perakende\.eklenmedi'\)\);/);
     expect(src).not.toMatch(/if \(!o \|\| o\.status !== 'acik'\) return;/);
     expect(src).not.toMatch(/if \(!editable\) return;\s*sira\(/);

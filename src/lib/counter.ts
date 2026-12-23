@@ -37,6 +37,21 @@ export function ekrandakiSatisiYaz(id: string): void {
 }
 
 /**
+ * Satış artık bu cihazın değil (bekletildi ya da başka kasa geri çağırdı): "Satış" ona dönmez, yeni satış açılır; satış
+ * "Bekleyen satışlar"dan açılır. Yalnız bu satışın kaydı silinir. Sekmenin kaydı boş yazılır: silinseydi sekme cihazın
+ * kaydına, yani öbür sekmenin satışına geçerdi
+ */
+export function ekrandakiSatisiUnut(id: string): void {
+  if (oku('sessionStorage', KEY) === id) sekmeyeYaz(KEY, '');
+  if (oku('localStorage', KEY) !== id) return;
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* okunabildi ama silinemedi: satışın durumuna `surenSatis` bakar */
+  }
+}
+
+/**
  * Tezgâh satışı açar. Bu cihazın (sekmenin) son boş tezgâh adisyonu varsa sunucu onu yeniden kullanır: art arda
  * basış ya da satış sonrası "Yeni satış" boş adisyon biriktirmez, aynı PIN'le açık iki kasa da aynı adisyonu almaz.
  */

@@ -10,7 +10,7 @@ const isOrder = (x: unknown): x is OrderDTO => !!x && typeof x === 'object' && '
 
 /**
  * Adisyon sorgusu ve işlem yardımcısı. `act`, sunucu yetkili onayı isterse PIN sorar, dönen güncel adisyonu
- * önbelleğe yazar ve hatayı Türkçe bildirir.
+ * önbelleğe yazar ve hatayı Türkçe bildirir (`bildir` verilirse hatayı çağıran söyler, ikinci bildirim çıkmaz).
  */
 export function useOrder(id: string) {
   const qc = useQueryClient();
@@ -19,7 +19,7 @@ export function useOrder(id: string) {
   const setOrder = useCallback((o: OrderDTO) => qc.setQueryData(['order', o.id], o), [qc]);
 
   const act = useCallback(
-    async <T,>(fn: (approverPin?: string) => Promise<T>, okMessage?: string): Promise<T | null> => {
+    async <T,>(fn: (approverPin?: string) => Promise<T>, okMessage?: string, bildir?: (e: unknown) => void): Promise<T | null> => {
       try {
         const res = await withApproval(fn);
         if (res === null) return null;
@@ -29,7 +29,8 @@ export function useOrder(id: string) {
         if (okMessage) toast.ok(okMessage);
         return res;
       } catch (e) {
-        toast.err(errorMessage(e));
+        if (bildir) bildir(e);
+        else toast.err(errorMessage(e));
         // Çakışma: adisyon başka cihazda değişmiş (pay, kalem, durum); ekran güncel hâli göstersin
         if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ['order', id] });
         return null;

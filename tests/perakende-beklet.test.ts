@@ -587,13 +587,13 @@ describe('bekleyen satışın ekranı', () => {
   const ekran = src('src/pages/order/perakende/PerakendeSatis.tsx');
   it('okutulan ürün eklenmez ve sessizce düşmez: okuma anında da kuyruktaki ürün işlenirken de uyarı', () => {
     expect(ekran).toMatch(/if \(bekliyor\) \{\s*uyar\(\);\s*toast\.warn\(t\('perakende\.bekliyorOkutma'\)\);\s*return;/);
-    expect(ekran).toMatch(/if \(o\.bekletme\) \{\s*\/\/[^\n]*\n\s*uyar\(\);\s*toast\.warn\(t\('perakende\.bekliyorOkutma'\)\);\s*return;/);
+    expect(ekran).toMatch(/if \(o\.bekletme \|\| kilitli\) \{\s*\/\/[^\n]*\n\s*eklenmediAd\(ad, t\(o\.bekletme \|\| devamYarim \? 'perakende\.bekliyorBaslik' : 'perakende\.baskaKasadaBaslik'\)\);\s*return;/);
   });
   it('bekletmesi bu ekran sürdürmeden kalkan satış (başka kasada geri çağrıldı) salt okunur kalır; okutma ona gitmez', () => {
     expect(ekran).toMatch(/const editable = [^;\n]*!kilitli[^;\n]*;/);
     expect(ekran).toMatch(/const bekletmeKalkti = acik && !order\.bekletme && gorulenBekletme !== null && gorulenBekletme !== surdurulen;/);
-    // Okuma anında ve kuyruktaki ürün işlenirken
-    expect(ekran.match(/if \(kilitli\) \{[^}]*uyar\(\);\s*toast\.warn\(t\(devamYarim \? 'perakende\.bekliyorOkutma' : 'perakende\.baskaKasadaOkutma'\)\);\s*return;/g)).toHaveLength(2);
+    // Okuma anında (kuyruktaki ürün işlenirken: yukarıda)
+    expect(ekran.match(/if \(kilitli\) \{[^}]*uyar\(\);\s*toast\.warn\(t\(devamYarim \? 'perakende\.bekliyorOkutma' : 'perakende\.baskaKasadaOkutma'\)\);\s*return;/g)).toHaveLength(1);
     // Ana eylem "Yeni satış"; geri çağırma o satışı ekrandaki diye bekletmez
     expect(ekran).toMatch(/\) : baskaKasada \? \(\s*<Button[^>]*onClick=\{\(\) => void yeniSatis\(\)\}>/);
     expect(ekran).toContain('ekrandaki: bekletmeKalkti ? null : order.id, istek');

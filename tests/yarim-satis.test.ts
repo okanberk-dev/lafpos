@@ -14,7 +14,7 @@ class Depo {
   removeItem = (k: string) => void this.m.delete(k);
 }
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock('../src/lib/api', () => ({ get, post }));
+vi.mock('../src/lib/api', () => ({ get, post, getToken: () => 'anahtar', sessionEnded: () => undefined }));
 
 const GUN = 'gun1';
 const satis = (ek: Partial<OrderDTO> = {}) =>
@@ -78,6 +78,57 @@ describe('surenSatis', () => {
   });
 });
 
+describe('ekrandakiSatisiUnut', () => {
+  const kayit = () => [oturum.getItem('asilpos.counterDraft'), cihaz.getItem('asilpos.counterDraft')];
+  it('bekletilen ya da başka kasaya geçen satışa "Satış" dönmez, sunucuda açık görünse de; yeniden yazılınca döner', async () => {
+    c.ekrandakiSatisiYaz('s1');
+    c.ekrandakiSatisiUnut('s1');
+    get.mockResolvedValue(satis());
+    expect(await c.surenSatis(GUN)).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+    c.ekrandakiSatisiYaz('s1');
+    expect((await c.surenSatis(GUN))?.id).toBe('s1');
+  });
+  it('yalnız o satışın kaydı silinir: başka satışın ve öbür sekmenin kaydı kalır, bu sekme öbürünün satışına geçmez', async () => {
+    c.ekrandakiSatisiYaz('s2');
+    c.ekrandakiSatisiUnut('s1');
+    expect(kayit()).toEqual(['s2', 's2']);
+    c.ekrandakiSatisiYaz('s1');
+    cihaz.setItem('asilpos.counterDraft', 'öbür-sekme');
+    c.ekrandakiSatisiUnut('s1');
+    expect(cihaz.getItem('asilpos.counterDraft')).toBe('öbür-sekme');
+    get.mockResolvedValue(satis({ id: 'öbür-sekme' }));
+    expect(await c.surenSatis(GUN)).toBeNull();
+  });
+  it('depolama kapalıyken hata vermez', () => {
+    vi.stubGlobal('sessionStorage', undefined);
+    vi.stubGlobal('localStorage', undefined);
+    expect(() => c.ekrandakiSatisiUnut('s1')).not.toThrow();
+  });
+  it('satış başka kasada bekletilince cihaz başka ekrandayken de unutur; öbür olaylar kaydı değiştirmez', async () => {
+    const { startLive, stopLive } = await import('../src/lib/live');
+    const olay = (kind: string, orderId: string) => `event: live\ndata: ${JSON.stringify({ topic: 'orders', kind, orderId })}\n\n`;
+    let akis!: ReadableStreamDefaultController<Uint8Array>;
+    vi.stubGlobal('fetch', async () => new Response(new ReadableStream<Uint8Array>({ start: (k) => void (akis = k) })));
+    c.ekrandakiSatisiYaz('s1');
+    startLive({ invalidateQueries: async () => undefined } as never);
+    try {
+      await vi.waitFor(() => expect(akis).toBeDefined());
+      const yolla = async (metin: string) => {
+        akis.enqueue(new TextEncoder().encode(metin));
+        await new Promise((r) => setTimeout(r, 20));
+      };
+      await yolla(olay('order.items', 's1') + olay('order.parked', 's2') + olay('order.recalled', 's1'));
+      expect(kayit()).toEqual(['s1', 's1']);
+      await yolla(olay('order.parked', 's1'));
+      expect(oturum.getItem('asilpos.counterDraft')).toBeFalsy();
+      expect(cihaz.getItem('asilpos.counterDraft')).toBeNull();
+    } finally {
+      stopLive();
+    }
+  });
+});
+
 describe('openCounterSale', () => {
   it('açılan satış iki depoya da yazılır; başka satış ekrana gelse de sıradaki "Yeni satış" bu sekmenin boş satışını önerir', async () => {
     post.mockResolvedValueOnce(satis({ id: 'bos' }));
@@ -96,6 +147,9 @@ describe('ekranlar', () => {
   it('yalnız mağazanın "Satış" girişi yarım satışa döner; "Yeni satış" yolları hep yeni satış açar', () => {
     expect(src('src/pages/CounterSalePage.tsx')).toContain('(magaza ? surenSatis(gunId).then((o) => o ?? openCounterSale()) : openCounterSale())');
     for (const p of ['src/pages/FloorPage.tsx', 'src/pages/order/OrderPage.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx']) expect(src(p), p).not.toContain('surenSatis(');
+  });
+  it('satış ekranı kaydı satış burada düzenlenirken yazar, bekleyen ya da başka kasadaki satışta siler', () => {
+    expect(src('src/pages/order/perakende/PerakendeSatis.tsx')).toMatch(/if \(donulecek\) ekrandakiSatisiYaz\(id\);\s*else if \(kilitli\) ekrandakiSatisiUnut\(id\);\s*\}, \[donulecek, kilitli, id\]\);/);
   });
   it('liste: ekrandaki satış girmez; yanıtı kaybolan geri çağırmanın satışı yarım görünse de bekletilmiş kalır', async () => {
     // Yol değişkenle: testlerin tsconfig'i JSX derlemez
