@@ -12,7 +12,6 @@ import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { useFinePointer, useTick } from '@/lib/hooks';
 import { pinSifrele, sifrelemeVar } from '@/lib/kontrol';
-import { useRolAdi } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
 import { BekliyorRozeti, FormAlti, FormHatasi, KasaGuncelDegil, NEDEN, NOT, RolRozeti, SATIR, type SekmeProps } from './ortak';
 import { adHatasi, type BekleyenIs, pinGirdisi, pinHatasi, sonGirisMetni, temizAd } from './yardimci';
@@ -25,14 +24,13 @@ const sirala = (a: KontrolPersonel, b: KontrolPersonel) => Number(b.aktif) - Num
 /** Rol seçicisi: yönetici patron rolünü veremez (seçenek kapalı, nedeni yazılı) */
 function RolSecenekleri({ uyeRol, tur }: { uyeRol: UyeRolu; tur: 'personel.ekle' | 'personel.duzenle' }) {
   const t = useT();
-  const rolAdi = useRolAdi();
   return (
     <>
       {ROLES.map((r) => {
         const kapali = !uyeYapabilir(uyeRol, tur, [r]);
         return (
           <option key={r} value={r} disabled={kapali}>
-            {rolAdi(r)}
+            {t(`rol.${r}`)}
             {kapali ? t('hesap.ekip.yalnizSahip') : ''}
           </option>
         );
@@ -236,7 +234,6 @@ function EkleFormu({ uyeRol, durum, gonder, onClose }: { uyeRol: UyeRolu; durum:
 
 function DuzenleFormu({ uyeRol, kisi, gonder, onClose }: { uyeRol: UyeRolu; kisi: KontrolPersonel; gonder: SekmeProps['gonder']; onClose: () => void }) {
   const t = useT();
-  const rolAdi = useRolAdi();
   const dil = useDilDegeri();
   const formId = useId();
   const [ad, setAd] = useState(kisi.ad);
@@ -273,7 +270,7 @@ function DuzenleFormu({ uyeRol, kisi, gonder, onClose }: { uyeRol: UyeRolu; kisi
     }
   };
   return (
-    <Modal open onClose={onClose} title={kisi.ad} subtitle={`${rolAdi(kisi.rol)} · ${kisi.aktif ? t('hesap.ekip.etkin') : t('hesap.ekip.kapali')}`} footer={<FormAlti formId={formId} bekle={bekle} etiket={t('hesap.ekip.gonder')} onClose={onClose} />}>
+    <Modal open onClose={onClose} title={kisi.ad} subtitle={`${t(`rol.${kisi.rol}`)} · ${kisi.aktif ? t('hesap.ekip.etkin') : t('hesap.ekip.kapali')}`} footer={<FormAlti formId={formId} bekle={bekle} etiket={t('hesap.ekip.gonder')} onClose={onClose} />}>
       <form id={formId} onSubmit={(e) => void submit(e)} noValidate className="px-5 py-4 sm:px-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('personel.form.ad')} required error={denendi ? adHatasi(ad, t) : null} className="sm:col-span-2">
