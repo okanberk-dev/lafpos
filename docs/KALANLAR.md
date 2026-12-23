@@ -63,6 +63,7 @@ fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce a
 - **Mağazada tek akışta değişim bitti** (0.102.0, göç 0041; docs/kenya/iade-tasarim.md §9): satış ekranından fişi bul, geri
   gelen satırı seç, yeni ürünü okut; yalnız fark alınır ya da verilir. Eski ödemenin mağazada kalan kısmı yeni satışa aynı türle
   geçer, iade ve satış tek işlemde yazılır, tek fiş çıkar. Panelde iş yok; kafede yok. Mağaza kredisi başlamadı.
+| KP-22 Kasa, panelin az kalan eşiğini kullanır: menü kalemindeki isteğe bağlı `azEsigi` | kasa | `magaza-az-esigi` | | Yapılıyor |
 - **Sıradaki:** kalan mağaza dilimleri.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
