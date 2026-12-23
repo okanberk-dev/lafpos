@@ -50,6 +50,14 @@ describe('sık sorulan soruların İngilizcesi', () => {
     expect([...eksik]).toEqual([]);
   });
 
+  it('indirim: mağazada hazır neden yalnız boş alana yüzde yazar, kafede her zaman', () => {
+    const yanit = (dil: 'tr' | 'en', magaza: boolean) => answerText(faqFor({ ...ctx(ALL_PERMISSIONS, magaza ? { bar: false, profil: MAGAZA } : {}), dil }).find((i) => i.id === 'indirim')!.answer);
+    expect(yanit('tr', true)).toContain('hazır bir neden, alan boşsa yüzdesini kendiliğinden yazar; yazdığınız indirimi değiştirmez');
+    expect(yanit('en', true)).toContain('a ready-made reason fills in its percentage only when the field is empty; it does not change what you typed');
+    expect(yanit('tr', false)).toContain('hazır bir neden seçerseniz yüzdesi kendiliğinden yazılır');
+    expect(yanit('en', false)).toContain('if you choose a ready-made reason, its percentage fills in by itself');
+  });
+
   it('mağaza şubesinde yanıtın andığı düğmeler perakende ekranınındır, "bill" değil "sale" denir', () => {
     const c = ctx(ALL_PERMISSIONS, { bar: false, profil: MAGAZA });
     const adlar = (d: 'tr' | 'en', id: string) => answerParts(faqFor({ ...c, dil: d }).find((i) => i.id === id)?.answer ?? '').flatMap((p) => ('label' in p ? p.label : []));

@@ -157,7 +157,11 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
         magazaMi(c)
           ? `For the whole sale use ${ad('perakende.islemler', 'perakende.satisIndirimi')}; for one item, tap its line and use ${ad('perakende.satiraIndirim')}`
           : `For the whole bill use ${ad('perakende.indirim')}; for one item, tap its row and use ${kafe('kalemIndirimi')}`
-      }. Enter a percentage or an amount and choose the reason; if you choose a ready-made reason, its percentage fills in by itself. A discount above your limit needs manager approval.`,
+      }. Enter a percentage or an amount and choose the reason${
+        magazaMi(c)
+          ? '. For the whole sale, a ready-made reason fills in its percentage only when the field is empty; it does not change what you typed'
+          : '; if you choose a ready-made reason, its percentage fills in by itself'
+      }. A discount above your limit needs manager approval.`,
   },
   'acik-hesap': {
     question: 'How do I put a sale on account?',

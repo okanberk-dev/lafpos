@@ -243,7 +243,7 @@ const ENTRIES: Entry[] = [
     question: 'İndirim nasıl yapılır?',
     answer: (c) =>
       magazaMi(c)
-        ? 'Bütün satışa [[İşlemler › Satış indirimi]], tek ürüne satıra dokunup [[Satıra indirim]]. Yüzde ya da tutar yazıp nedeni seçin; hazır bir neden seçerseniz yüzdesi kendiliğinden yazılır. Kişinin indirim sınırını aşan indirim yetkili onayı ister.'
+        ? 'Bütün satışa [[İşlemler › Satış indirimi]], tek ürüne satıra dokunup [[Satıra indirim]]. Yüzde ya da tutar yazıp nedeni seçin. Satış indiriminde hazır bir neden, alan boşsa yüzdesini kendiliğinden yazar; yazdığınız indirimi değiştirmez. Kişinin indirim sınırını aşan indirim yetkili onayı ister.'
         : 'Bütün adisyona [[İndirim]], tek kaleme satıra dokunup [[Kaleme indirim]]. Yüzde ya da tutar yazıp nedeni seçin; hazır bir neden seçerseniz yüzdesi kendiliğinden yazılır. Kişinin indirim sınırını aşan indirim yetkili onayı ister.',
   },
   {
