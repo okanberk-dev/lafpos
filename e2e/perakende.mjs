@@ -3782,6 +3782,8 @@ async function satistanIade(browser, server, a, { yastik, satis }, gorunumler, f
  * satışlar da (başka akışların bıraktığı, `yarim`) eklenir; bekletilenlerin tam sayısı açılan pencerede denetlenir
  */
 const bekleyenGirisi = (page, n) => page.getByRole('button', { name: new RegExp(`^Bekleyen satışlar \\((${n}|[1-9]\\d*)\\)$`) });
+/** Bekletilen satışlar: aynı listedeki yarım kalan satışlar (`yarim`) bekletilmemiştir, geri çağrılmaz */
+const bekletilenler = async (a) => (await a.call('kasa', 'GET', '/orders/bekleyenler')).filter((o) => !o.yarim);
 /** Satış ekranının adresindeki satış */
 const ekrandakiSatis = (page) => new URL(page.url()).pathname.split('/').pop();
 
@@ -4018,7 +4020,7 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
   /** 409 alan kasanın beklenen izleri ve yanıtı kesilen isteğin konsol satırı dışında sorun yok */
   const beklenmeyen = (problems) => problems.filter((x) => !/^istek 409: POST \/api\/orders\/[^/]+\/geri-cagir$/.test(x) && !/^konsol: Failed to load resource.*(409|ERR_FAILED)/.test(x));
   const temizle = async () => {
-    for (const o of await a.call('kasa', 'GET', '/orders/bekleyenler')) await a.call('kasa', 'POST', `/orders/${o.id}/geri-cagir`, {});
+    for (const o of await bekletilenler(a)) await a.call('kasa', 'POST', `/orders/${o.id}/geri-cagir`, {});
   };
   const sureklilik = async (p) =>
     (await p.getByRole('searchbox', { name: 'Ürün ara' }).count()) ? 'surduruyor' : (await p.getByText('Bu satış başka kasada sürüyor', { exact: true }).count()) ? 'baskada' : 'belirsiz';
@@ -4152,7 +4154,7 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
     };
     let asama = 'beklet';
     try {
-      for (const o of await a.call('kasa', 'GET', '/orders/bekleyenler')) await a.call('kasa', 'POST', `/orders/${o.id}/geri-cagir`, {});
+      for (const o of await bekletilenler(a)) await a.call('kasa', 'POST', `/orders/${o.id}/geri-cagir`, {});
       const s = await yeniSatis(3);
       await g.page.goto(`${server.base}/adisyon/${s.id}`, { waitUntil: 'domcontentloaded' });
       await settle(g.page);
@@ -4203,7 +4205,7 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
   // ve yeniden açma pencereleri ve yetkili onayı da (KS07)
   const en = await openContext(browser, 'kucuk-telefon', a.tokens.kasa, { dil: 'en' });
   try {
-    for (const o of await a.call('kasa', 'GET', '/orders/bekleyenler')) await a.call('kasa', 'POST', `/orders/${o.id}/geri-cagir`, {});
+    for (const o of await bekletilenler(a)) await a.call('kasa', 'POST', `/orders/${o.id}/geri-cagir`, {});
     const s = await yeniSatis(1);
     await a.call('kasa', 'POST', `/orders/${s.id}/beklet`, { ad: 'blue jacket' });
     const denetleEn = async (kok, slug) => {
