@@ -1,7 +1,8 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Printer, Receipt, RotateCcw, Search, ShieldAlert } from 'lucide-react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Printer, Receipt, RotateCcw, Search, ShieldAlert } from 'lucide-react';
 import { type FormEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import type { DegisimOnizleme } from '@shared/degisim';
 import { IADE_NEDENLERI, type IadeNedeni, iadeNo, varsayilanStokaDoner } from '@shared/iade';
 import { paraKesri, parseTL, tl, tlPlain } from '@shared/money';
 import { iadeSatirTutari } from '@shared/order-calc';
@@ -18,8 +19,9 @@ import { withApproval } from '@/lib/approval';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { degisimTaslaginiYaz } from '@/lib/degisim-taslagi';
 import { useKisaTarih, useT } from '@/lib/dil';
-import { iadeDonusu, iadeKodu, kapananDurumu, oncekiEkranVar, useSetNavOrigin } from '@/lib/nav';
+import { degisimSatisi, iadeDonusu, iadeKodu, kapananDurumu, oncekiEkranVar, useSetNavOrigin } from '@/lib/nav';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { fisKabiDili, IadeFisi, printNow } from '@/lib/print';
 import { newRequestId } from '@/lib/requestId';
@@ -32,7 +34,9 @@ import { toast } from '@/lib/toast';
  * iade edilmez: Siparişler › kapananlardan var olan iadeyle geri alınır; aramayla eşleşirse "bulunamadı" yerine ayrı listede
  * Siparişler › Kapanan'a bağlantıyla gelir (KS14). Tutarı sunucu yeniden hesaplar; ekranın hesabı aynı
  * saf işlevle (shared/order-calc.ts `iadeSatirTutari`). İki girişi var: Kasa › Bugün ve satış ekranının İşlemler menüsü;
- * satıştan gelince (`iadeDonusu`) ekran boyunca "Satışa dön" durur, iade bitince sonuç kartında
+ * satıştan gelince (`iadeDonusu`) ekran boyunca "Satışa dön" durur, iade bitince sonuç kartında.
+ * İşlemler › Değişim'den gelince (`degisimSatisi`) aynı ekran yalnız seçim yapar: bugünün fişi de seçilir, para alanları yok,
+ * hiçbir şey yazılmaz; seçim satışa taslak olarak döner ve yeni ürünler orada okutulur (src/lib/degisim-taslagi.ts)
  */
 export default function IadePage() {
   const t = useT();
@@ -42,15 +46,16 @@ export default function IadePage() {
   // Satış ekranından gelindiyse o satış: rayda Satış etkin görünür, "Satışa dön" ona döner
   const konum = useLocation();
   const donus = iadeDonusu(konum.state);
+  const degisim = degisimSatisi(konum.state);
   // Satış ekranında okutulan fiş kodu (KS21): ilk aramada bir kez kullanılır (dökümden geri dönünce yeniden aranmaz)
   const [ilkKod, setIlkKod] = useState(() => iadeKodu(konum.state));
   useSetNavOrigin(donus ? '/satis' : null);
   const bitti = !!boot.day && !!belge;
 
   return (
-    <Stage leafLabel={t('iade.baslik')}>
+    <Stage leafLabel={t(degisim ? 'degisim.baslik' : 'iade.baslik')}>
       <div className="lp-leaf-pad mx-auto w-full max-w-3xl space-y-4">
-        <PageHeader title={t('iade.baslik')} subtitle={t('iade.altBaslik')} actions={donus && !bitti ? <SatisaDon donus={donus} /> : undefined} />
+        <PageHeader title={t(degisim ? 'degisim.baslik' : 'iade.baslik')} subtitle={t(degisim ? 'degisim.altBaslik' : 'iade.altBaslik')} actions={donus && !bitti ? <SatisaDon donus={donus} /> : undefined} />
         {!boot.day ? (
           <Notice tone="warn" title={t('iade.gunKapali')} action={<Link to="/kasa" className="font-semibold underline underline-offset-2">{t('iade.kasayaGit')}</Link>} />
         ) : belge ? (
@@ -63,11 +68,11 @@ export default function IadePage() {
             }}
           />
         ) : siparisId ? (
-          <FisDokumu orderId={siparisId} onGeri={() => setSiparisId(null)} onBitti={setBelge} />
+          <FisDokumu orderId={siparisId} onGeri={() => setSiparisId(null)} onBitti={setBelge} degisim={degisim} />
         ) : (
-          <FisAra onSec={setSiparisId} ilkKod={ilkKod} kodKullanildi={() => setIlkKod(null)} />
+          <FisAra onSec={setSiparisId} ilkKod={ilkKod} kodKullanildi={() => setIlkKod(null)} bugunDe={!!degisim} />
         )}
-        {boot.day && !siparisId && !belge && <BugununIadeleri />}
+        {boot.day && !siparisId && !belge && !degisim && <BugununIadeleri />}
       </div>
     </Stage>
   );
@@ -108,9 +113,10 @@ function odemeSirasi(payments: IadeAramaSatiri['payments'], kod: string) {
 
 /**
  * Fişi bul. Okuyucu ekranda kurulu (KS21; KP-19/4): fişin iade kodu (ya da fiş no, işlem kodu) kutuya odaklanılmadan da okutulur,
- * kutuya yazılır ve aranır; kod tek satışa çıkınca döküm açılır. Satış ekranından kodla gelince (`ilkKod`) bir kez aranır
+ * kutuya yazılır ve aranır; kod tek satışa çıkınca döküm açılır. Satış ekranından kodla gelince (`ilkKod`) bir kez aranır.
+ * `bugunDe`: değişimde bugünün fişi de burada seçilir
  */
-function FisAra({ onSec, ilkKod, kodKullanildi }: { onSec: (orderId: string) => void; ilkKod?: string | null; kodKullanildi?: () => void }) {
+function FisAra({ onSec, ilkKod, kodKullanildi, bugunDe }: { onSec: (orderId: string) => void; ilkKod?: string | null; kodKullanildi?: () => void; bugunDe?: boolean }) {
   const t = useT();
   const kisaTarih = useKisaTarih();
   const [aranan, setAranan] = useState('');
@@ -148,6 +154,7 @@ function FisAra({ onSec, ilkKod, kodKullanildi }: { onSec: (orderId: string) => 
       setAranan(islemKoduNormal(metin));
       // Okutulan ya da yazılan kod tek fişe çıktıysa doğrudan açılır (bugünün fişi de eşleştiyse seçim kasiyerin)
       if (r.rows.length === 1 && metin.trim() && !r.todayRows?.length) onSec(r.rows[0]!.orderId);
+      else if (bugunDe && metin.trim() && r.rows.length === 0 && r.todayRows?.length === 1) onSec(r.todayRows[0]!.orderId);
     } catch (err) {
       // Bozuk ya da başka şubenin fiş kodu (KS21): önceki aramanın sonucu kalmaz, yalnız ileti
       if (err instanceof ApiError && err.code?.startsWith('fis_kodu_')) {
@@ -263,7 +270,7 @@ function FisAra({ onSec, ilkKod, kodKullanildi }: { onSec: (orderId: string) => 
             </ul>
           </>
         ))}
-      {sonuc && bugunku.length > 0 && <BugununFisleri rows={bugunku} aranan={aranan} />}
+      {sonuc && bugunku.length > 0 && <BugununFisleri rows={bugunku} aranan={aranan} onSec={bugunDe ? onSec : undefined} />}
     </Card>
   );
 }
@@ -271,9 +278,10 @@ function FisAra({ onSec, ilkKod, kodKullanildi }: { onSec: (orderId: string) => 
 /**
  * Aramayla eşleşen bugünün fişleri (KS14; KP-19/3): burada iade edilmez (sunucu 409 `iade_bugun`), "bulunamadı" yerine ayrı
  * listede. Satır Siparişler › Kapanan'ı o fişin numarasıyla aranmış ve dökümü açık açar (kalem iadesi, satışın iptali);
- * Siparişler'e giremeyen rolde (ne `siparis.al` ne `paket.yonet`) bağlantısız, notu işi yetkiliye bırakır
+ * Siparişler'e giremeyen rolde (ne `siparis.al` ne `paket.yonet`) bağlantısız, notu işi yetkiliye bırakır. `onSec`: değişimde
+ * bugünün fişi de seçilir, satır düğmedir
  */
-export function BugununFisleri({ rows, aranan }: { rows: IadeBugunSatiri[]; aranan: string }) {
+export function BugununFisleri({ rows, aranan, onSec }: { rows: IadeBugunSatiri[]; aranan: string; onSec?: (orderId: string) => void }) {
   const t = useT();
   const can = useCan();
   // Siparişler'e girebilen rol (adresin koruması gibi); giremeyen özel rolde satır bağlantısız, not ne yapılacağını söyler
@@ -284,7 +292,7 @@ export function BugununFisleri({ rows, aranan }: { rows: IadeBugunSatiri[]; aran
         <h3 id="iade-bugunun-fisi" className="text-sm font-semibold">
           {t('siparisler.bugunFis.baslik')}
         </h3>
-        <p className="mt-0.5 text-xs text-muted">{t('siparisler.bugunFis.metin')}</p>
+        {!onSec && <p className="mt-0.5 text-xs text-muted">{t('siparisler.bugunFis.metin')}</p>}
       </div>
       <ul className="divide-y divide-[var(--admin-divider)]">
         {rows.map((r) => {
@@ -304,20 +312,24 @@ export function BugununFisleri({ rows, aranan }: { rows: IadeBugunSatiri[]; aran
                     ))}
                   </span>
                 )}
-                {acabilir ? (
+                {onSec ? null : acabilir ? (
                   <span className="mt-0.5 block text-xs font-semibold text-primary-ink">{t('siparisler.bugunFis.ac')}</span>
                 ) : (
                   <span className="mt-0.5 block text-xs text-muted">{t('siparisler.bugunFis.yetkisiz')}</span>
                 )}
               </span>
               <span className="tabular shrink-0 text-sm font-semibold">{tl(r.total)}</span>
-              {acabilir && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />}
+              {(acabilir || !!onSec) && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />}
             </>
           );
           const satir = 'flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left';
           return (
             <li key={r.orderId}>
-              {acabilir ? (
+              {onSec ? (
+                <button type="button" onClick={() => onSec(r.orderId)} className={cn(satir, 'transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none')}>
+                  {icerik}
+                </button>
+              ) : acabilir ? (
                 <Link
                   to="/siparisler"
                   state={kapananDurumu(r.orderId, r.orderNo)}
@@ -350,11 +362,16 @@ function dagit(toplam: number, yollar: IadeSiparisDTO['ways']): Record<string, n
   return out;
 }
 
-function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () => void; onBitti: (b: IadeBelgesiDTO) => void }) {
+/**
+ * Seçilen fişin dökümü. `degisim` (satışın kimliği) verilince yalnız seçim: alıcı ve geri ödeme alanları yok, tutarı sunucunun ön
+ * izlemesi verir (bugünün fişinde de), düğme seçimi satışa taslak yazıp yeni ürünü okutmaya döner
+ */
+function FisDokumu({ orderId, onGeri, onBitti, degisim }: { orderId: string; onGeri: () => void; onBitti: (b: IadeBelgesiDTO) => void; degisim?: string | null }) {
   const t = useT();
   const kisaTarih = useKisaTarih();
   const qc = useQueryClient();
-  const fis = useQuery({ queryKey: ['iade', 'siparis', orderId], queryFn: () => get<IadeSiparisDTO>(`/iade/siparis/${orderId}`) });
+  const navigate = useNavigate();
+  const fis = useQuery({ queryKey: ['iade', degisim ? 'degisim' : 'siparis', orderId], queryFn: () => get<IadeSiparisDTO>(degisim ? `/exchanges/receipt/${orderId}` : `/iade/siparis/${orderId}`) });
   const [adet, setAdet] = useState<Record<string, number>>({});
   const [doner, setDoner] = useState<Record<string, boolean>>({});
   const [neden, setNeden] = useState<IadeNedeni | null>(null);
@@ -394,6 +411,19 @@ function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () =
   // Adet değişince elle yazılan dağıtım geçersizleşir: yeniden kendiliğinden
   useEffect(() => setYolElle(null), [toplam]);
 
+  const secili = satirlar.filter((s) => s.n > 0);
+  const hijyenEngel = secili.some((s) => s.noReturn && (neden !== 'kusurlu' || (doner[s.itemId] ?? true)));
+  const iadeSatirlari = neden ? secili.map((s) => ({ itemId: s.itemId, qty: s.n, restock: doner[s.itemId] ?? varsayilanStokaDoner(neden) })) : [];
+  const onizlemeGovdesi = { orderId, returnLines: iadeSatirlari, reason: neden };
+  const onizleme = useQuery({
+    queryKey: ['iade', 'degisimOnizleme', onizlemeGovdesi],
+    queryFn: () => post<DegisimOnizleme>('/exchanges/preview', onizlemeGovdesi),
+    enabled: !!degisim && iadeSatirlari.length > 0 && !hijyenEngel,
+    placeholderData: keepPreviousData,
+    retry: false,
+    gcTime: 0,
+  });
+
   if (fis.isPending) return <ListSkeleton rows={5} />;
   if (fis.isError || !d) {
     return (
@@ -406,15 +436,34 @@ function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () =
     );
   }
 
-  const secili = satirlar.filter((s) => s.n > 0);
   const nedenSecildi = (n: IadeNedeni) => {
     setNeden(n);
     // Stok durumu nedenden gelir (kusurlu → hasarlı); kasiyer satır başına değiştirir
     setDoner(Object.fromEntries(d.lines.map((l) => [l.itemId, l.noReturn ? false : varsayilanStokaDoner(n)])));
   };
-  const hijyenEngel = secili.some((s) => s.noReturn && (neden !== 'kusurlu' || (doner[s.itemId] ?? true)));
   const kodEksik = d.ways.some((w) => w.reference === 'zorunlu' && yolTutari(w.methodId) > 0 && !(kodlar[w.methodId] ?? '').trim());
   const hazir = secili.length > 0 && !!neden && (neden !== 'diger' || !!not.trim()) && fark === 0 && toplam > 0 && !hijyenEngel && !kodEksik;
+
+  const iadeTutari = degisim && secili.length > 0 && neden && onizleme.data && !onizleme.isPlaceholderData ? onizleme.data.returnTotal : null;
+  const secimHazir = iadeTutari != null && onizleme.isSuccess && !!neden && (neden !== 'diger' || !!not.trim()) && !hijyenEngel;
+  /** Seçim satışa taslak olarak yazılır, satış ekranına dönülür: yeni ürünler orada okutulur */
+  const yeniUruneGec = () => {
+    if (!secimHazir || !degisim || !neden || iadeTutari == null) return;
+    degisimTaslaginiYaz({
+      saleId: degisim,
+      orderId,
+      orderNo: d.orderNo,
+      bugun: !!d.bugun,
+      returnLines: iadeSatirlari,
+      reason: neden,
+      note: not.trim() || null,
+      sureDisi: d.late,
+      returnTotal: iadeTutari,
+      requestId: newRequestId(),
+    });
+    if (oncekiEkranVar(window.history.state)) navigate(-1);
+    else navigate(iadeDonusu({ satis: degisim })!, { replace: true });
+  };
 
   const yap = async () => {
     if (!hazir || !neden) return;
@@ -534,66 +583,76 @@ function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () =
           <Field label={t('iade.not')} required={neden === 'diger'} error={neden === 'diger' && !not.trim() ? t('iade.notZorunlu') : null}>
             <Input value={not} onChange={(e) => setNot(e.target.value)} maxLength={200} />
           </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t('iade.alici.ad')} hint={t('iade.alici.ipucu')}>
-              <Input value={aliciAd} onChange={(e) => setAliciAd(e.target.value)} maxLength={80} autoComplete="off" />
-            </Field>
-            <Field label={t('iade.alici.telefon')}>
-              <Input value={aliciTel} onChange={(e) => setAliciTel(e.target.value)} maxLength={30} inputMode="tel" autoComplete="off" />
-            </Field>
-          </div>
+          {!degisim && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={t('iade.alici.ad')} hint={t('iade.alici.ipucu')}>
+                <Input value={aliciAd} onChange={(e) => setAliciAd(e.target.value)} maxLength={80} autoComplete="off" />
+              </Field>
+              <Field label={t('iade.alici.telefon')}>
+                <Input value={aliciTel} onChange={(e) => setAliciTel(e.target.value)} maxLength={30} inputMode="tel" autoComplete="off" />
+              </Field>
+            </div>
+          )}
         </div>
       </Card>
 
-      <Card title={t('iade.yol.baslik')}>
-        <div className="space-y-3 px-4 pb-4 pt-1">
-          {d.ways.length === 0 ? (
-            <Notice tone="warn">{t('iade.yol.yok')}</Notice>
-          ) : (
-            d.ways.map((w) => (
-              <div key={w.methodId} className="grid gap-2 sm:grid-cols-2">
-                <Field label={t('iade.yol.tutar', { ad: w.name })} hint={t('iade.yol.sinir', { tutar: tl(w.left) })}>
-                  <Input
-                    value={yolElle ? (yolElle[w.methodId] ?? '') : otomatik[w.methodId] ? tlPlain(otomatik[w.methodId]!) : ''}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setYolElle((x) => ({ ...(x ?? Object.fromEntries(d.ways.map((y) => [y.methodId, otomatik[y.methodId] ? tlPlain(otomatik[y.methodId]!) : '']))), [w.methodId]: v }));
-                    }}
-                    inputMode="decimal"
-                    className="tabular text-right"
-                    disabled={w.left <= 0}
-                  />
-                </Field>
-                {w.reference && yolTutari(w.methodId) > 0 && (
-                  <Field label={t('iade.yol.kod')} hint={t('iade.yol.kodIpucu')} required={w.reference === 'zorunlu'}>
-                    <Input value={kodlar[w.methodId] ?? ''} onChange={(e) => setKodlar((k) => ({ ...k, [w.methodId]: e.target.value.toUpperCase() }))} maxLength={20} autoCapitalize="characters" />
+      {!degisim && (
+        <Card title={t('iade.yol.baslik')}>
+          <div className="space-y-3 px-4 pb-4 pt-1">
+            {d.ways.length === 0 ? (
+              <Notice tone="warn">{t('iade.yol.yok')}</Notice>
+            ) : (
+              d.ways.map((w) => (
+                <div key={w.methodId} className="grid gap-2 sm:grid-cols-2">
+                  <Field label={t('iade.yol.tutar', { ad: w.name })} hint={t('iade.yol.sinir', { tutar: tl(w.left) })}>
+                    <Input
+                      value={yolElle ? (yolElle[w.methodId] ?? '') : otomatik[w.methodId] ? tlPlain(otomatik[w.methodId]!) : ''}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setYolElle((x) => ({ ...(x ?? Object.fromEntries(d.ways.map((y) => [y.methodId, otomatik[y.methodId] ? tlPlain(otomatik[y.methodId]!) : '']))), [w.methodId]: v }));
+                      }}
+                      inputMode="decimal"
+                      className="tabular text-right"
+                      disabled={w.left <= 0}
+                    />
                   </Field>
-                )}
-              </div>
-            ))
-          )}
-          {toplam > 0 && fark !== 0 && (
-            <p role="status" className="text-sm text-[var(--admin-danger-ink)]">
-              {fark > 0 ? t('iade.yol.eksik', { tutar: tl(fark) }) : t('iade.yol.fazla', { tutar: tl(-fark) })}
-            </p>
-          )}
-        </div>
-      </Card>
+                  {w.reference && yolTutari(w.methodId) > 0 && (
+                    <Field label={t('iade.yol.kod')} hint={t('iade.yol.kodIpucu')} required={w.reference === 'zorunlu'}>
+                      <Input value={kodlar[w.methodId] ?? ''} onChange={(e) => setKodlar((k) => ({ ...k, [w.methodId]: e.target.value.toUpperCase() }))} maxLength={20} autoCapitalize="characters" />
+                    </Field>
+                  )}
+                </div>
+              ))
+            )}
+            {toplam > 0 && fark !== 0 && (
+              <p role="status" className="text-sm text-[var(--admin-danger-ink)]">
+                {fark > 0 ? t('iade.yol.eksik', { tutar: tl(fark) }) : t('iade.yol.fazla', { tutar: tl(-fark) })}
+              </p>
+            )}
+          </div>
+        </Card>
+      )}
 
-      {hata && (
+      {(hata || (degisim && onizleme.isError)) && (
         <Notice tone="danger" role="alert">
-          {hata}
+          {hata ?? errorMessage(onizleme.error)}
         </Notice>
       )}
       <div className="flex flex-wrap items-center gap-3 rounded-[var(--r-card)] border border-line bg-surface px-4 py-3">
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted">{t('iade.toplam')}</p>
-          <p className="tabular font-headline text-2xl font-semibold">{tl(toplam)}</p>
+          <p className="tabular font-headline text-2xl font-semibold">{tl(iadeTutari ?? toplam)}</p>
           {secili.length === 0 && <p className="text-xs text-muted">{t('iade.secimYok')}</p>}
         </div>
-        <Button variant="primary" size="lg" icon={<RotateCcw className="size-4" />} loading={busy} disabled={!hazir} onClick={() => void yap()} className="max-sm:w-full">
-          {t('iade.yap')}
-        </Button>
+        {degisim ? (
+          <Button variant="primary" size="lg" icon={<ArrowRight className="size-4" />} disabled={!secimHazir} onClick={yeniUruneGec} className="max-sm:w-full">
+            {t('degisim.yeniUrun')}
+          </Button>
+        ) : (
+          <Button variant="primary" size="lg" icon={<RotateCcw className="size-4" />} loading={busy} disabled={!hazir} onClick={() => void yap()} className="max-sm:w-full">
+            {t('iade.yap')}
+          </Button>
+        )}
       </div>
     </div>
   );

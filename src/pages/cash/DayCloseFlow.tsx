@@ -330,7 +330,7 @@ export function DayCloseFlow({
               (zWithBank ? (
                 <p className="text-pretty text-sm text-muted">{t('gunSonu.sonuc.zBankayla')}</p>
               ) : (
-                <Button icon={<Printer className="size-4" />} onClick={() => void printNow(<ZReceipt boot={boot} date={r.day.date} zNo={r.day.zNo} s={r.summary!} closedAt={r.day.closedAt} trainingDay={r.day.trainingDay} />).catch((e) => toast.err(errorMessage(e)))}>
+                <Button icon={<Printer className="size-4" />} onClick={() => void printNow(<ZReceipt boot={boot} date={r.day.date} zNo={r.day.zNo} s={r.summary!} closedAt={r.day.closedAt} trainingDay={r.day.trainingDay} exchanges={r.day.exchanges} />).catch((e) => toast.err(errorMessage(e)))}>
                   {t('gunSonu.sonuc.zFisi')}
                 </Button>
               ))}

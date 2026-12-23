@@ -22,12 +22,13 @@ import { useBoot, useProducts } from '@/lib/boot';
 import { newBatchId } from '@/lib/cart';
 import { cn } from '@/lib/cn';
 import { ekrandakiSatisiUnut, ekrandakiSatisiYaz, openCounterSale } from '@/lib/counter';
+import { type DegisimTaslagi, degisimTaslaginiSil, useDegisimTaslagi } from '@/lib/degisim-taslagi';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { useMediaQuery } from '@/lib/hooks';
 import { menuyuYenile } from '@/lib/menuYenile';
 import { hazirAd } from '@/lib/kafe-dil';
-import { degisimden, iadeDurumu, useSetNavOrigin } from '@/lib/nav';
+import { degisimden, degisimSecimDurumu, iadeDurumu, useSetNavOrigin } from '@/lib/nav';
 import { type Okutma } from '@/lib/okuyucu/algilayici';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { hediyeFisiBas } from '@/lib/hediye-fisi';
@@ -43,6 +44,7 @@ import { OrderDiscountModal, ReasonModal } from '../TableOps';
 import { useOrder } from '../useOrder';
 import { BekleyenGirisi, BEKLEYENLER_KEY, BekleyenSatislar, BekletPenceresi, ekliListe, useBekleyenSatislar } from './BekleyenSatislar';
 import { AramaSonucSatiri } from './AramaSonucu';
+import { DegisimPenceresi, DegisimSeridi, farkEtiketi } from './Degisim';
 import { GrupPenceresi, type GrupSecimi } from './GrupPenceresi';
 import { MusteriEkraniPenceresi } from './MusteriEkraniPenceresi';
 import { adetOku, aramaBolumleri, bekletmeEngeli, birlesecekSatir, EKLE_EN_COK, enterUrunu, type Eslesen, gorunenSatirlar, SATIR_EN_COK, satirTutari, secilebilirEslesenler, urunAdedi } from './satir';
@@ -70,6 +72,9 @@ import { baglantiHatasi, yanitGelenedek } from './yineleme';
  * - İndirim, ödeme ve fiş var olan pencerelerle; toplamları yalnız sunucu hesaplar. Ödemeden sonra ekran boş yeni satıştır.
  * - İşlemler › İade (KP-17; `iade` özelliği ve `iade.yap`): önceki günlerin fişinden iade kendi ekranında (IadePage). Satışın
  *   kimliği adres durumunda gider, İade "Satışa dön" ile bu satışa döner; açık satış sunucuda durur, kaybolmaz.
+ * - İşlemler › Değişim (docs/kenya/iade-tasarim.md §8): getirilen ürün İade ekranında seçilir, yeni ürünler burada okutulur;
+ *   şerit iadeyi, yeni ürünleri ve farkı gösterir, ana eylem "Değişimi bitir" ikisini tek istekte yazar (Degisim.tsx). Seçim
+ *   sekmede satışın kimliğiyle durur (src/lib/degisim-taslagi.ts): ekrandan ayrılınca satışla birlikte bulunur, sıradaki satışa geçmez.
  * - İşlemler › Müşteri seç (KS15; KP-15b): kafenin müşteri penceresi (CustomerModal, mağazada damga kartı ve "adisyon" sözü
  *   yok) satışa müşteri bağlar ya da kaldırır (PATCH /api/orders/:id `customerId`; kapanmış ve bekleyen satışta sunucu 409).
  *   Bağlı müşterinin adı başlığın altında ve fişte (dili Türkçe olmayan mağazanın fişinde ayardan bağımsız; print.tsx).
@@ -209,6 +214,11 @@ function Satis({ id }: { id: string }) {
   const kuyruk = useRef<Promise<void>>(Promise.resolve());
   const [displayCode, setDisplayCode] = useDisplayCode();
   const acik = order?.status === 'acik';
+  // Yarım değişim (yalnız iade yetkisi olan mağaza kasasında): ödemesi alınmamış açık satışta
+  const saklanan = useDegisimTaslagi(id);
+  const taslak = iadeVar && acik && order.paid === 0 ? saklanan : null;
+  /** "Değişimi bitir" penceresinin seçimi: değişim yazılınca taslak silinir, sonuç penceresi bununla durur */
+  const [bitirilen, setBitirilen] = useState<DegisimTaslagi | null>(null);
   const bekliyor = acik && !!order.bekletme;
   /**
    * Bekletmenin izi: ekranın bekliyor gördüğü bekletmenin anı ve bu ekranın "Satışa devam et"le sürdürdüğü. Bekletme bu
@@ -233,7 +243,9 @@ function Satis({ id }: { id: string }) {
   // Bekleyen ya da başka kasadaki satış müşteri ekranında durmaz (ekran karşılamaya döner). Satışın müşteri ekranındaki adı
   // şubenin dilinde (KS17; kasiyerin cihazında seçtiği dilde değil); ekran bu ekranın durumundaki adla yansır: İşlemler ›
   // Müşteri ekranı açınca ya da ekranı değiştirince o satışta yansımaya başlar
-  useCustomerDisplay(boot, kilitli ? undefined : order, [], order ? cevir(fisDili(boot.profil), 'perakende.no', { no: order.no }) : '', displayCode);
+  // Değişimde müşteri ekranı iade düşüldükten sonra ödeneceği gösterir (iade ödenmiş sayılır)
+  const yansiyan = useMemo(() => (order && taslak ? { ...order, paid: Math.min(taslak.returnTotal, order.total) } : order), [order, taslak]);
+  useCustomerDisplay(boot, kilitli ? undefined : yansiyan, [], order ? cevir(fisDili(boot.profil), 'perakende.no', { no: order.no }) : '', displayCode);
   useEffect(() => {
     if (kilitli) sendDisplay(displayCode, { kind: 'idle' });
   }, [kilitli, displayCode]);
@@ -255,7 +267,9 @@ function Satis({ id }: { id: string }) {
     if (!odemeBekliyor || istekYolda) return;
     setOdemeBekliyor(false);
     if (odemeAcilir) setPencere('odeme');
-  }, [odemeBekliyor, istekYolda, odemeAcilir]);
+    // Yarım değişimi olan satışta ödeme penceresinin yerine "Değişimi bitir"
+    if (odemeAcilir) setBitirilen(taslak);
+  }, [odemeBekliyor, istekYolda, odemeAcilir, taslak]);
   useEffect(() => {
     if (!odemeBekliyor) return;
     const zaman = setTimeout(() => setOdemeBekliyor(false), ODEME_BEKLER_MS);
@@ -615,7 +629,7 @@ function Satis({ id }: { id: string }) {
   const kalemVar = satirlar.length > 0;
   const odemeAlir = can('odeme.al');
   const indirimYetkisi = can('siparis.indirim');
-  const sifirKapanis = editable && kalemVar && kalan <= 0 && !order.room;
+  const sifirKapanis = editable && kalemVar && kalan <= 0 && !order.room && !taslak;
   const odemeGirisi = acik && !REMOTE && (can('odeme.iade') || odemeAlir) && kalan <= 0 && order.payments.some((p) => !p.refundedAt);
 
   const once = async (fn: () => Promise<void>) => {
@@ -758,6 +772,10 @@ function Satis({ id }: { id: string }) {
       setYolda((n) => n - 1);
     }
   };
+  const degisimKapat = () => {
+    setPencere(null);
+    setBitirilen(null);
+  };
   const odemeyeGec = () => {
     adetTaslagi.current?.();
     setOdemeBekliyor(true);
@@ -861,7 +879,9 @@ function Satis({ id }: { id: string }) {
 
   // Biten iadeden açılan satış: neyin geri verildiği ve yeni ürünün tam fiyatının alınacağı, satış bitene dek
   const degisim = editable ? degisimden(konum.state) : null;
-  const degisimNotu = degisim && (
+  const degisimNotu = taslak && editable ? (
+    <DegisimSeridi taslak={taslak} yeni={order.total} />
+  ) : degisim && (
     <div className="border-b border-[var(--admin-divider)] bg-surface px-3 py-2" data-degisim="">
       <Notice tone="info" icon={<ArrowRightLeft />} role="status">
         {t('degisim.satisNotu', { tutar: tl(degisim.tutar), yol: degisim.yollar.map((y) => hazirAd('odeme', y)).join(', ') })}
@@ -1019,8 +1039,8 @@ function Satis({ id }: { id: string }) {
       {order.totals.orderDiscount > 0 && satirToplam(t('perakende.satisIndirimi'), `−${tl(order.totals.orderDiscount)}`, 'satis')}
       {order.paid > 0 && satirToplam(t('perakende.odenen'), tl(order.paid), 'odenen')}
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-sm font-medium">{order.paid > 0 && acik ? t('perakende.kalan') : t('perakende.toplam')}</span>
-        <span className="tabular font-headline text-3xl font-bold tracking-tight">{tl(order.paid > 0 && acik ? Math.max(0, kalan) : order.total)}</span>
+        <span className="text-sm font-medium">{taslak ? t(farkEtiketi(order.total - taslak.returnTotal)) : order.paid > 0 && acik ? t('perakende.kalan') : t('perakende.toplam')}</span>
+        <span className="tabular font-headline text-3xl font-bold tracking-tight">{tl(taslak ? Math.abs(order.total - taslak.returnTotal) : order.paid > 0 && acik ? Math.max(0, kalan) : order.total)}</span>
       </div>
     </div>
   );
@@ -1043,7 +1063,7 @@ function Satis({ id }: { id: string }) {
     </Button>
   ) : (
     <Button size="lg" variant="ink" block loading={odemeBekliyor && istekYolda} disabled={REMOTE || !odemeAlir || kalan <= 0} onClick={odemeyeGec}>
-      {t('perakende.odemeAl')}
+      {t(taslak ? 'degisim.bitir' : 'perakende.odemeAl')}
     </Button>
   );
   const yanEylemler = !REMOTE && (
@@ -1083,6 +1103,14 @@ function Satis({ id }: { id: string }) {
     { key: 'odemeler', icon: <Wallet />, label: t('perakende.alinanOdemeler'), hint: t('perakende.alinanOdemelerIpucu'), run: () => setPencere('odeme'), show: odemeGirisi },
     { key: 'yenidenac', icon: <RotateCcw />, label: t('perakende.yenidenAc'), hint: t('perakende.yenidenAcIpucu'), run: () => setPencere('yenidenac'), show: order.status === 'kapali' },
     { key: 'iade', icon: <Undo2 />, label: t('perakende.iade'), hint: t('perakende.iadeIpucu'), run: () => navigate('/iade', { state: iadeDurumu(order.id) }), show: iadeVar },
+    {
+      key: 'degisim',
+      icon: <ArrowRightLeft />,
+      label: t('degisim.baslik'),
+      hint: t(taslak ? 'degisim.menuYeniden' : 'degisim.menuIpucu'),
+      run: () => navigate('/iade', { state: degisimSecimDurumu(order.id) }),
+      show: iadeVar && odemeAlir && editable && order.type === 'tezgah' && order.source === 'pos' && order.paid === 0 && !order.payments.some((p) => !p.refundedAt),
+    },
     // Müşteri ekranı (KS17): cihazın ayarı, satışın durumuna bakmaz. Ekranı yalnız ödeme alan yazabildiğinden (sunucu) ona görünür
     {
       key: 'ekran',
@@ -1134,7 +1162,7 @@ function Satis({ id }: { id: string }) {
 
       <PaymentModal
         order={order}
-        open={pencere === 'odeme'}
+        open={pencere === 'odeme' && !bitirilen}
         onClose={() => setPencere(null)}
         act={act}
         onDone={(closed) => {
@@ -1144,6 +1172,7 @@ function Satis({ id }: { id: string }) {
           void yeniSatis();
         }}
       />
+      {pencere === 'odeme' && bitirilen && <DegisimPenceresi key={bitirilen.requestId} order={order} taslak={bitirilen} act={act} onClose={degisimKapat} onYeniSatis={() => void yeniSatis()} />}
       <OrderDiscountModal order={order} open={pencere === 'indirim'} onClose={() => setPencere(null)} act={act} title={t('perakende.satisIndirimi')} oneri="bosa" />
       <Modal open={pencere === 'menu'} onClose={() => setPencere(null)} title={t('perakende.islemler')} size="sm">
         <div className="grid gap-1 p-3">
@@ -1184,6 +1213,7 @@ function Satis({ id }: { id: string }) {
         onConfirm={async (reason) => {
           const res = await act((pin) => post(`/orders/${order.id}/cancel`, { reason, approverPin: pin }), t('perakende.iptalEdildi'));
           if (!res) return;
+          degisimTaslaginiSil(order.id);
           setPencere(null);
           await yeniSatis();
         }}

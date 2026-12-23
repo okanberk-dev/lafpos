@@ -115,7 +115,6 @@ function openingFor(user: AuthUser) {
   return { suggested: exp.amount, source: exp.source, ...(exp.source === 'lafmaliyet' && exp.ladminSource ? { ladminSource: exp.ladminSource } : {}), fromDate: exp.fromDate };
 }
 
-/** Açık gün, ara rapor (X) ve kasa hareketleri */
 /** Kasanın gün raporundaki gün: değişimi olan günde (yalnız mağaza) sayısıyla; öbür her günde bugünkü gibi */
 function raporGunu(day: Parameters<typeof dayToDTO>[1]) {
   const dto = dayToDTO(db, day);
@@ -123,6 +122,7 @@ function raporGunu(day: Parameters<typeof dayToDTO>[1]) {
   return dto && n > 0 ? { ...dto, exchanges: n } : dto;
 }
 
+/** Açık gün, ara rapor (X) ve kasa hareketleri */
 cashRoutes.get('/day', (c) => {
   const user = c.get('user');
   const day = getOpenDay(db);

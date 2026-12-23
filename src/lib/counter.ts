@@ -1,5 +1,6 @@
 import type { OrderDTO } from '@shared/types';
 import { get, post } from './api';
+import { degisimTaslagi, degisimTaslaginiSil } from './degisim-taslagi';
 
 /** Bu cihazın ekrandaki satışı: mağazada "Satış"a basınca (ya da tarayıcı yeniden açılınca) dönülür (`surenSatis`) */
 const KEY = 'asilpos.counterDraft';
@@ -59,6 +60,8 @@ export async function openCounterSale(): Promise<OrderDTO> {
   const reuse = oku('sessionStorage', BOS_KEY);
   const order = await post<OrderDTO>('/orders', { type: 'tezgah', ...(reuse ? { reuse } : {}) });
   sekmeyeYaz(BOS_KEY, order.id);
+  // "Yeni satış" hep boş başlar: yeniden kullanılan boş satışta kalan yarım değişim sıradaki müşteriye geçmez
+  degisimTaslaginiSil(order.id);
   ekrandakiSatisiYaz(order.id);
   return order;
 }
@@ -69,14 +72,16 @@ export const yarimSatis = (o: OrderDTO, gunId: string): boolean =>
 
 /**
  * Mağazada bu cihazın yarım kalan satışı: ekrandan ayrılıp "Satış"a basan (ya da kasayı devralan) kasiyer ona döner. Önce
- * sekmenin, sonra cihazın kaydı; satış kapandıysa, bekliyorsa, boşsa ya da okunamıyorsa null (yeni satış açılır)
+ * sekmenin, sonra cihazın kaydı; satış kapandıysa, bekliyorsa, boşsa ya da okunamıyorsa null (yeni satış açılır).
+ * Değişimi yarım satışa ürün okutulmadan da dönülür
  */
 export async function surenSatis(gunId: string): Promise<OrderDTO | null> {
   const id = oku('sessionStorage', KEY) ?? oku('localStorage', KEY);
   if (!id) return null;
   try {
     const o = await get<OrderDTO>(`/orders/${encodeURIComponent(id)}`);
-    return yarimSatis(o, gunId) ? o : null;
+    const degisimYarim = o.status === 'acik' && o.dayId === gunId && !o.bekletme && !!degisimTaslagi(id);
+    return yarimSatis(o, gunId) || degisimYarim ? o : null;
   } catch {
     return null;
   }

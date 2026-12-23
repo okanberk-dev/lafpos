@@ -48,6 +48,8 @@
  *   de "Satışa dön" aynı satışa döner, satırları durur, okuyucu yine ekler; `iade.yap`'sız kasiyerin menüsünde İade yok.
  *   Dönüş geçmişte satışın ikinci kaydını bırakmaz (Geri satıştan önceki ekrana; ödeme ve yeni satıştan sonra kapanan satışa
  *   değil); iade isteği yoldayken dönülürse olmayan iade bildirimle söylenir.
+ * - Tek akışta değişim (`degisimAkisi`, akış koşusunda da): İşlemler › Değişim, getirilen ürün ve yeni ürün, farkın ödenmesi ve
+ *   geri verilmesi; 1093 × 614'te yalnız klavyeyle, yarıda bırakınca hiçbir şey yazılmadan, İngilizce kasada önceki günün fişiyle.
  * - Fişin dili (KP-19): cihaz Türkçeyken Kenya mağazasının satış ve iade fişi şubenin dilinde (İngilizce) çizilir.
  * - Fişin iade kodu (KS21; `iadeKoduAkisi`, akış koşusunda da): doğrudan basmanın yazıcıya giden görüntüsünden çözülen Code 128
  *   satışın kodu; ertesi gün İade ekranında okutulunca o satışın dökümü açılır, bozuk ve başka şubenin kodu iletiyle döner;
@@ -910,7 +912,8 @@ export async function runPerakende(browser) {
       await gunSonuIngilizce(browser, server, a, denetle);
       await zEkraniIngilizce(browser, server, a, denetle);
       // Günü kapatıp yeni gün açar: akışların sonuncusu
-      await iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, denetle);
+      const oncekiSatis = await iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, denetle);
+      await degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSatis }, failures, denetle);
       await magazaninGunu(browser, server, a, { yastik }, failures);
       return { failures, pages, kp15: [] };
     }
@@ -1305,7 +1308,8 @@ export async function runPerakende(browser) {
     await kasaIngilizce(browser, server, a, denetle);
     await gunSonuIngilizce(browser, server, a, denetle);
     await zEkraniIngilizce(browser, server, a, denetle);
-    await iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, denetle);
+    const oncekiSatis = await iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, denetle);
+    await degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSatis }, failures, denetle);
     // Mağazanın bir günü uçtan uca (KS30): günü kapatıp ertesi günü açar, en sona
     await magazaninGunu(browser, server, a, { yastik }, failures);
   } catch (e) {
@@ -3680,6 +3684,249 @@ async function iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, den
   } finally {
     if (kimlik.acik) await a.call('patron', 'POST', `/orders/${kimlik.acik}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
   }
+  return kimlik.satis;
+}
+
+/** Yetkili onayında müdürün PIN'i klavyeyle */
+async function klavyeyleOnayla(page, ad = 'Yetkili onayı') {
+  await page.getByRole('dialog', { name: ad }).waitFor({ timeout: 8000 });
+  await page.waitForTimeout(200);
+  await page.keyboard.type(PINS.mudur, { delay: 150 });
+  await page.keyboard.press('Enter');
+}
+
+/**
+ * Tek akışta değişim (docs/kenya/iade-tasarim.md §8): kasiyerin açık satışında İşlemler › Değişim.
+ * - Küçük kasa bilgisayarı (1093 × 614), bugünün fişi, yeni ürün pahalı, fark M-Pesa: getirilen ürün seçilir, ekrandan ayrılınca
+ *   hiçbir şey yazılmamıştır ve "Satış" ürünsüz de olsa aynı satışa şeridiyle döner; yeni ürün okutulur, şerit ve büyük tutar
+ *   farkı gösterir (üstünü bir şey örtmez), bitirme yalnız klavyeyle; sonuçta okutulan ürün yeni satışa eklenir.
+ * - Telefon, bugünün fişi, yeni ürün ucuz: fark nakit geri verilir. İngilizce kasa, önceki günün fişi: metinler İngilizce,
+ *   vazgeçince satış olağan satışa döner.
+ * Ekranlar taşma, 44 px ve kafe sözü kurallarıyla denetlenir; tutarlar sunucunun kaydından doğrulanır
+ */
+async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSatis }, failures, denetle) {
+  const ONAY = [/^istek 403: POST \/api\/exchanges$/, /^konsol: Failed to load resource.*403/];
+  const temizle = (problems) => problems.filter((p) => !ONAY.some((r) => r.test(p)));
+  const acikKalan = new Set();
+  const satisAc = async () => {
+    const o = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+    acikKalan.add(o.id);
+    return o;
+  };
+  const odenmis = async (urun, odeme) => {
+    const o = await satisAc();
+    const dolu = await a.call('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: urun.id, qty: 1 }] });
+    await a.call('kasa', 'POST', `/orders/${o.id}/payments`, { ...odeme, amount: dolu.total });
+    acikKalan.delete(o.id);
+    return a.call('kasa', 'GET', `/orders/${o.id}`);
+  };
+  const okuyucuHazir = (page) => until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu kurulmadı');
+  const degisimeGec = async (page, { islemler = 'İşlemler', degisim = /^Değişim/, alan = 'Fiş no ya da işlem kodu' } = {}) => {
+    await page.getByRole('button', { name: islemler, exact: true }).first().click({ timeout: 8000 });
+    await page.getByRole('dialog', { name: islemler }).getByRole('button', { name: degisim }).click({ timeout: 5000 });
+    await page.waitForURL((u) => u.pathname === '/iade', { timeout: 8000 });
+    await page.getByRole('textbox', { name: alan }).waitFor({ timeout: 8000 });
+    await okuyucuHazir(page);
+    await page.getByRole('heading', { level: 1 }).first().click();
+  };
+  const serit = (page) => page.locator('[data-degisim-serit]');
+  let adim = 'hazırlık';
+  let nerede = 'kucuk-pc';
+  let acikSayfa = null;
+  try {
+    const mpesa = (await a.call('kasa', 'GET', '/bootstrap')).paymentMethods.find((m) => m.name === 'M-Pesa');
+    // Fark: yastık 1.890, paket kâğıdı 100
+    const FARK = yastik.price - hediye.price;
+    {
+      const eski = await odenmis(hediye, { methodId: mpesa.id, reference: 'DGS4H7Q2XA' });
+      const yeni = await satisAc();
+      const { context, page, problems } = await openContext(browser, 'kucuk-pc', a.tokens.kasa);
+      acikSayfa = page;
+      try {
+        adim = 'getirilen ürün';
+        await page.goto(`${server.base}/adisyon/${yeni.id}`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await degisimeGec(page);
+        await denetle(page, temizle(problems), { viewport: 'kucuk-pc', role: 'kasa', ad: '/iade › değişim', sinif: 'temiz', slug: 'degisim-arama' });
+        await okut(page, eski.fisKodu);
+        await page.locator('li', { hasText: 'Gift Wrap' }).getByRole('group', { name: 'İade adedi' }).getByRole('button', { name: 'Artır' }).click({ timeout: 8000 });
+        const okutDugmesi = page.getByRole('button', { name: 'Yeni ürünü okut', exact: true });
+        if (await okutDugmesi.isEnabled()) failures.push('perakende · değişim: neden seçilmeden "Yeni ürünü okut" açık');
+        await page.getByRole('button', { name: 'Beden, ebat ya da renk uymadı', exact: true }).click();
+        await until(() => okutDugmesi.isEnabled(), 8000, '"Yeni ürünü okut" açılmadı');
+        await settle(page);
+        await denetle(page, temizle(problems), { viewport: 'kucuk-pc', role: 'kasa', ad: '/iade › değişim dökümü', sinif: 'temiz', slug: 'degisim-dokum' });
+        await okutDugmesi.click();
+        await page.waitForURL((u) => u.pathname === `/adisyon/${yeni.id}`, { timeout: 8000 });
+        await serit(page).waitFor({ timeout: 8000 });
+
+        adim = 'yarıda bırak, geri dön';
+        await page.goto(`${server.base}/kasa`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        const durur = await a.call('kasa', 'GET', `/orders/${eski.id}`);
+        if (durur.total !== eski.total || durur.items.length !== 1 || durur.payments.some((p) => p.refundedAt)) failures.push('perakende · değişim: yarıda bırakılan değişim eski satışı değiştirdi');
+        await page.goto(`${server.base}/satis`, { waitUntil: 'domcontentloaded' });
+        await page.waitForURL((u) => u.pathname === `/adisyon/${yeni.id}`, { timeout: 8000 });
+        await serit(page).waitFor({ timeout: 8000 });
+
+        adim = 'yeni ürünü okut';
+        await okuyucuHazir(page);
+        await page.getByRole('heading', { level: 1 }).first().click();
+        await okut(page, yastik.barcode);
+        await until(async () => (await page.locator('li[data-satir]').count()) === 1, 8000, 'okutulan ürün satışa girmedi');
+        await serit(page).getByText('Ödenecek').waitFor({ timeout: 8000 });
+        await settle(page);
+        const metin = await serit(page).innerText();
+        if (!/−KES 100(?!\d)/.test(metin) || !metin.includes('KES 1,890') || !metin.includes('KES 1,790')) failures.push(`perakende · değişim: şerit ${metin.replace(/\n/g, ' · ')}`);
+        // Büyük tutar farktır, ekranın içindedir ve üstünü hiçbir şey örtmez
+        const buyuk = await page.locator('.font-headline.text-3xl').last().evaluate((el) => {
+          const k = el.getBoundingClientRect();
+          const ust = document.elementFromPoint(k.left + k.width / 2, k.top + k.height / 2);
+          return { metin: el.textContent, gorunur: k.top >= 0 && k.bottom <= innerHeight && (ust === el || el.contains(ust)) };
+        });
+        if (buyuk.metin !== 'KES 1,790' || !buyuk.gorunur) failures.push(`perakende · değişim: büyük tutar ${JSON.stringify(buyuk)}`);
+        await denetle(page, temizle(problems), { viewport: 'kucuk-pc', role: 'kasa', ad: 'satış › değişim şeridi', sinif: 'satis', slug: 'degisim-serit' });
+
+        adim = 'klavyeyle bitir';
+        problems.length = 0;
+        await page.getByRole('button', { name: 'Değişimi bitir', exact: true }).focus();
+        await page.keyboard.press('Enter');
+        const pencere = page.getByRole('dialog', { name: 'Değişimi bitir' });
+        const tur = pencere.getByRole('button', { name: 'M-Pesa', exact: true });
+        await tur.waitFor({ timeout: 8000 });
+        await tur.focus();
+        await page.keyboard.press('Enter');
+        const kodAlani = pencere.getByRole('textbox', { name: 'M-Pesa kodu' });
+        await until(() => kodAlani.evaluate((el) => el === document.activeElement), 5000, 'odak M-Pesa kodu alanında değil');
+        await page.keyboard.type('DGS4H7Q2XB', { delay: 130 });
+        await settle(page);
+        await denetle(page, temizle(problems), { viewport: 'kucuk-pc', role: 'kasa', ad: 'satış › değişimi bitir', sinif: 'satis', slug: 'degisim-bitir' });
+        await page.keyboard.press('Enter');
+        await klavyeyleOnayla(page);
+        await page.getByText('Değişim tamam', { exact: true }).waitFor({ timeout: 8000 });
+        acikKalan.delete(yeni.id);
+        await settle(page);
+        await denetle(page, temizle(problems), { viewport: 'kucuk-pc', role: 'kasa', ad: 'satış › değişim tamam', sinif: 'satis', slug: 'degisim-tamam' });
+        const d = await a.call('kasa', 'GET', `/exchanges/sale/${yeni.id}`);
+        if (d.difference !== FARK || d.carried !== hediye.price || d.payments[0]?.reference !== 'DGS4H7Q2XB' || !d.approverName) failures.push(`perakende · değişim: kayıt ${JSON.stringify([d.difference, d.carried, d.payments, d.approverName])}`);
+
+        adim = 'sonuçta okutma yeni satışa';
+        await okut(page, yastik.barcode);
+        await page.waitForURL((u) => u.pathname.startsWith('/adisyon/') && u.pathname !== `/adisyon/${yeni.id}`, { timeout: 8000 });
+        acikKalan.add(ekrandakiSatis(page));
+        await until(async () => (await page.locator('li[data-satir]').count()) === 1, 8000, 'sonuçta okutulan ürün yeni satışa girmedi');
+        if (await serit(page).count()) failures.push('perakende · değişim: bitmiş değişimin şeridi yeni satışta');
+
+        adim = 'değişim fişi yeniden';
+        await siparislerdekiDegisimFisi(page, server, yeni);
+      } finally {
+        await context.close();
+      }
+    }
+    {
+      nerede = 'telefon';
+      adim = 'ucuz ürün, nakit geri';
+      const eski = await odenmis(yastik, { methodId: cash.id });
+      const yeni = await satisAc();
+      await a.call('kasa', 'POST', `/orders/${yeni.id}/items`, { items: [{ productId: hediye.id, qty: 1 }] });
+      const { context, page, problems } = await openContext(browser, 'telefon', a.tokens.kasa);
+      acikSayfa = page;
+      try {
+        await page.goto(`${server.base}/adisyon/${yeni.id}`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await degisimeGec(page);
+        await okut(page, eski.fisKodu);
+        await page.locator('li', { hasText: 'Cotton Pillow' }).getByRole('group', { name: 'İade adedi' }).getByRole('button', { name: 'Artır' }).click({ timeout: 8000 });
+        await page.getByRole('button', { name: 'Kusurlu', exact: true }).click();
+        await page.getByRole('button', { name: 'Yeni ürünü okut', exact: true }).click({ timeout: 8000 });
+        await serit(page).getByText('Geri verilecek').waitFor({ timeout: 8000 });
+        await settle(page);
+        await denetle(page, temizle(problems), { viewport: 'telefon', role: 'kasa', ad: 'satış › değişim şeridi', sinif: 'satis', slug: 'degisim-serit' });
+        await page.getByRole('button', { name: 'Değişimi bitir', exact: true }).click();
+        const ver = page.getByRole('dialog', { name: 'Değişimi bitir' }).getByRole('button', { name: 'KES 1,790 geri ver ve bitir', exact: true });
+        await ver.waitFor({ timeout: 8000 });
+        await settle(page);
+        await denetle(page, temizle(problems), { viewport: 'telefon', role: 'kasa', ad: 'satış › değişimi bitir', sinif: 'satis', slug: 'degisim-bitir' });
+        await ver.click();
+        await klavyeyleOnayla(page);
+        await page.getByText('Müşteriye geri verin · Nakit', { exact: true }).or(page.getByText('Müşteriye geri verin · Cash', { exact: true })).waitFor({ timeout: 8000 });
+        acikKalan.delete(yeni.id);
+        await settle(page);
+        await denetle(page, temizle(problems), { viewport: 'telefon', role: 'kasa', ad: 'satış › değişim tamam', sinif: 'satis', slug: 'degisim-tamam' });
+        const d = await a.call('kasa', 'GET', `/exchanges/sale/${yeni.id}`);
+        if (d.difference !== -FARK || d.refunds[0]?.amount !== FARK || d.returned[0]?.restock !== false) failures.push(`perakende · değişim: ucuz ürünün kaydı ${JSON.stringify([d.difference, d.refunds, d.returned])}`);
+      } finally {
+        await context.close();
+      }
+    }
+    if (oncekiSatis) {
+      nerede = 'bilgisayar (İngilizce)';
+      adim = 'önceki günün fişi';
+      const kod = (await a.call('kasa', 'GET', `/orders/${oncekiSatis}`)).fisKodu;
+      const yeni = await satisAc();
+      await a.call('kasa', 'POST', `/orders/${yeni.id}/items`, { items: [{ productId: yastik.id, qty: 1 }] });
+      const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.kasa, { dil: 'en' });
+      acikSayfa = page;
+      const turkcesiz = async (yer) => {
+        const metin = await page.locator('body').innerText();
+        const bulunan = metin.match(/[çğıöşüÇĞİÖŞÜ]\p{L}*/gu);
+        if (bulunan) failures.push(`perakende · değişim · ${yer}: İngilizce kasada Türkçe ${[...new Set(bulunan)].slice(0, 5).join(', ')}`);
+      };
+      try {
+        await page.goto(`${server.base}/adisyon/${yeni.id}`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        const sec = async () => {
+          await degisimeGec(page, { islemler: 'Actions', degisim: /^Exchange/, alan: 'Receipt no. or transaction code' });
+          await okut(page, kod);
+          await page.locator('li', { hasText: 'Cotton Pillow' }).locator('[data-iade-adet] button').last().click({ timeout: 8000 });
+          await page.getByRole('group', { name: 'Reason' }).getByRole('button').nth(1).click();
+          await turkcesiz('döküm');
+          await page.getByRole('button', { name: 'Scan the new item', exact: true }).click({ timeout: 8000 });
+          await serit(page).waitFor({ timeout: 8000 });
+        };
+        await sec();
+        adim = 'vazgeç';
+        await serit(page).getByRole('button', { name: 'Drop the exchange' }).click();
+        await page.getByRole('dialog', { name: 'Drop this exchange?' }).getByRole('button', { name: 'Drop the exchange', exact: true }).click({ timeout: 5000 });
+        await page.getByRole('button', { name: 'Take payment', exact: true }).waitFor({ timeout: 8000 });
+        adim = 'eşit tutar';
+        await sec();
+        await turkcesiz('şerit');
+        await page.getByRole('button', { name: 'Finish exchange', exact: true }).click();
+        const pencere = page.getByRole('dialog', { name: 'Finish exchange' });
+        await pencere.getByText('Both amounts are the same: nothing to pay or refund').waitFor({ timeout: 8000 });
+        await turkcesiz('pencere');
+        await denetle(page, temizle(problems), { viewport: 'bilgisayar', role: 'kasa', ad: 'satış › değişimi bitir (en)', sinif: 'satis', slug: 'degisim-bitir-en' });
+        await pencere.getByRole('button', { name: 'Finish exchange', exact: true }).click();
+        await klavyeyleOnayla(page, 'Manager approval');
+        await page.getByText('Exchange complete', { exact: true }).waitFor({ timeout: 8000 });
+        acikKalan.delete(yeni.id);
+        await turkcesiz('sonuç');
+        const d = await a.call('kasa', 'GET', `/exchanges/sale/${yeni.id}`);
+        if (d.difference !== 0 || !d.returnNo || d.carried !== yastik.price) failures.push(`perakende · değişim: önceki günün kaydı ${JSON.stringify([d.difference, d.returnNo, d.carried])}`);
+      } finally {
+        await context.close();
+      }
+    }
+    adim = 'günün sayısı';
+    const gun = await a.call('mudur', 'GET', '/cash/day');
+    const n = oncekiSatis ? 3 : 2;
+    if (gun.day?.exchanges !== n) failures.push(`perakende · değişim: günün değişim sayısı ${gun.day?.exchanges} (beklenen ${n})`);
+  } catch (e) {
+    failures.push(`perakende · değişim · ${nerede} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await acikSayfa?.screenshot({ path: join(ROOT, 'e2e/out/perakende-degisim-hata.png') }).catch(() => undefined);
+  } finally {
+    for (const id of acikKalan) await a.call('patron', 'POST', `/orders/${id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
+  }
+}
+
+/** Siparişler › Kapanan'da değişimin yeni satışı: "Değişim fişini yazdır" dökümde */
+async function siparislerdekiDegisimFisi(page, server, satis) {
+  await page.goto(`${server.base}/siparisler`, { waitUntil: 'domcontentloaded' });
+  await settle(page);
+  await page.getByRole('tab', { name: /^Kapanan/ }).click({ timeout: 8000 });
+  await page.locator(`[data-order-card][data-order-id="${satis.id}"]`).click({ timeout: 8000 });
+  await page.getByRole('button', { name: 'Değişim fişini yazdır', exact: true }).waitFor({ timeout: 8000 });
 }
 
 /**

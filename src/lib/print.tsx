@@ -288,14 +288,14 @@ export function PrintHost() {
 }
 
 /** İki sütunlu satır: solda metin (uzunsa alt satıra kayar, kesilmez), sağda tutar (kırılmaz, sağa yaslı) */
-const Row = ({ l, r, strong, small }: { l: ReactNode; r?: ReactNode; strong?: boolean; small?: boolean }) => (
+export const Row = ({ l, r, strong, small }: { l: ReactNode; r?: ReactNode; strong?: boolean; small?: boolean }) => (
   <div className={['rc-row', strong ? 'rc-strong' : '', small ? 'rc-small' : ''].filter(Boolean).join(' ')}>
     <span className="rc-l">{l}</span>
     {r !== undefined && <span className="rc-r">{r}</span>}
   </div>
 );
 /** Bölüm ayıracı: kesik çizgi */
-const Hr = () => <div className="rc-hr" aria-hidden="true" />;
+export const Hr = () => <div className="rc-hr" aria-hidden="true" />;
 
 /**
  * Merkez'deki dükkân adı ve şube kodu (Merkez'e bağlı değilse yok): "Şube Marina · MRN", İngilizce fişte "Branch: …".
@@ -313,7 +313,7 @@ const branchLine = (boot: BootstrapDTO) => {
 export type FisOdemesi = Pick<PaymentDTO, 'id' | 'methodName' | 'amount' | 'reference'> & Partial<Pick<PaymentDTO, 'given' | 'change' | 'userName'>>;
 
 /** Fişin tarihi ve saati: Türkçe fişte bugünkü biçim, öbür dilde profilin yereliyle ("15/12/2026, 18:30", en-KE) */
-const fisTarihi = (boot: BootstrapDTO, ms: number) => (boot.profil && fisDili(boot.profil) !== 'tr' ? fmtDateTimeYerel(ms, boot.profil.yerel) : fmtDateTime(ms));
+export const fisTarihi = (boot: BootstrapDTO, ms: number) => (boot.profil && fisDili(boot.profil) !== 'tr' ? fmtDateTimeYerel(ms, boot.profil.yerel) : fmtDateTime(ms));
 
 /**
  * Mağaza düzeni: masa kapısı kapalı şubenin satış fişinde kafe sözü çıkmaz; siparişin yeri ("Tezgâh"), çağrı numarası,
@@ -397,7 +397,7 @@ export async function satisGunuIsareti(
 }
 
 /** Eğitim gününün damgası: fişin başında (başlığın altında) ve sonunda, çerçeveli */
-const EgitimDamgasi = ({ dil }: { dil: Dil }) => <div className="rc-stamp">{cevir(dil, 'fis.egitimDamgasi')}</div>;
+export const EgitimDamgasi = ({ dil }: { dil: Dil }) => <div className="rc-stamp">{cevir(dil, 'fis.egitimDamgasi')}</div>;
 
 /**
  * Adın altına basılan fiş üstü. Mağazada ilk satırı adın aynısıysa o satır düşer: yazılmamış fiş üstü adın kendisidir
@@ -410,7 +410,7 @@ function fisUstu(boot: BootstrapDTO): string {
   return ilk!.trim() === businessName.trim() ? kalan.join('\n').trim() : receiptHeader;
 }
 
-function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
+export function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
   const s = boot.settings;
   const branch = branchLine(boot);
   const ust = fisUstu(boot);
@@ -432,7 +432,7 @@ function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
  * Vergi kodlu şubede (KP-6b) satır oran ve kod başına, etiket koddan ("VAT B 16%", "Exempt"); Türkiye'de "%10" aynen (kodsuz
  * oran İngilizce fişte "10%"). `dil`: fişin dili. Başlık bütün fişlerde (satış, iade, Z) sözlükten
  */
-const KdvRows = ({ rows, dil }: { rows: { rate: number; code?: string; base: number; kdv: number }[]; dil: Dil }) =>
+export const KdvRows = ({ rows, dil }: { rows: { rate: number; code?: string; base: number; kdv: number }[]; dil: Dil }) =>
   rows.length ? (
     <div className="rc-block">
       <Row small l={cevir(dil, 'fis.kdvBaslik')} r={cevir(dil, 'fis.kdv')} />
@@ -446,7 +446,7 @@ const KdvRows = ({ rows, dil }: { rows: { rate: number; code?: string; base: num
  * Müşteriye verilen fişte (satış ve iade) KDV dökümü basılır mı: ayar `receiptVat`, varsayılan açık (Yönetim › Ayarlar ›
  * İşletme ve fiş). Z ve X bu ayara bakmaz
  */
-const kdvliFis = (boot: BootstrapDTO) => boot.settings.receiptVat !== false;
+export const kdvliFis = (boot: BootstrapDTO) => boot.settings.receiptVat !== false;
 
 /**
  * Fişte müşteri adı yalnız ayar açıkken (Yönetim › Ayarlar › İşletme ve fiş; varsayılan kapalı) ve adisyonda müşteri varsa.
@@ -463,7 +463,7 @@ export const receiptCustomerName = (order: Pick<OrderDTO, 'customer'>, settings:
  * Ödemenin işlem kodu (KP-18): kodlu ödeme satırının altında kısa satır ("M-Pesa ref SLK4H7Q2XY"). Kod yalnız profili
  * varsayılan olmayan kasada yazılır: Türkiye'nin fişinde satır yok
  */
-function KodSatiri({ p, dil }: { p: { methodName: string; reference?: string }; dil: Dil }) {
+export function KodSatiri({ p, dil }: { p: { methodName: string; reference?: string }; dil: Dil }) {
   if (!p.reference) return null;
   return <div className="rc-small">{cevir(dil, 'islemKodu.fisSatiri', { tur: p.methodName, kod: p.reference })}</div>;
 }
@@ -656,7 +656,7 @@ export function HediyeFisi({ order, iadeEdilen, boot, sizeLabel, trainingDay }: 
  * Çizgiler SVG dikdörtgeni (`crispEdges`): doğrudan basmada fişle birlikte 576 noktaya, yazdırmada kâğıda ölçeklenir; modül
  * 80 mm'de ~3,5, 58 mm'de ~2,3 nokta
  */
-function IadeKodu({ kod, dil }: { kod: string; dil: Dil }) {
+export function IadeKodu({ kod, dil }: { kod: string; dil: Dil }) {
   const { genislik, cubuklar } = barkodCizimi(kod);
   return (
     <div className="rc-barkod" data-fis-kodu={kod}>
@@ -784,9 +784,9 @@ export function StoreCopyReceipt({
  * Gün sonu (Z) ya da gün açıkken ara rapor (X) çıktısı: X'te kapanış anı yoktur. Metin şubenin dilinde (`cevir(dil, …)`;
  * Türkçesi eski kâğıdın bayt bayt aynısı). Dili Türkçe olmayan fişte mağaza düzeni: kişi sayısı yok, bar ve mutfak
  * ekranı kapalıyken iptalde "hazırlandıktan sonra" yok; yazarkasası olmayan şubede (Türkiye dışı) "Yazarkasadan geçmeyen"
- * yok. `trainingDay`: kapanmış günün eğitim işareti (`egitimGunu`)
+ * yok. `trainingDay`: kapanmış günün eğitim işareti (`egitimGunu`). `exchanges`: günün değişim sayısı (yalnız mağazada, varsa)
  */
-export function ZReceipt({ boot, date, zNo, s, closedAt, trainingDay }: { boot: BootstrapDTO; date: string; zNo: number; s: ZSummary; closedAt: number | null; trainingDay?: boolean | null }) {
+export function ZReceipt({ boot, date, zNo, s, closedAt, trainingDay, exchanges }: { boot: BootstrapDTO; date: string; zNo: number; s: ZSummary; closedAt: number | null; trainingDay?: boolean | null; exchanges?: number }) {
   const dil = fisDili(boot.profil);
   const egitim = egitimGunu(boot, { kapali: closedAt != null, trainingDay });
   const mutfaksiz = zMutfaksiz(boot.profil);
@@ -808,6 +808,7 @@ export function ZReceipt({ boot, date, zNo, s, closedAt, trainingDay }: { boot: 
         <span className="rc-r">{tlFis(s.netSales)}</span>
       </div>
       {magazaDuzeni(boot) ? <Row l={cevir(dil, 'fis.z.fisSayisi')} r={String(s.receipts)} /> : <Row l={cevir(dil, 'fis.z.adisyonKisi')} r={`${s.receipts} / ${s.guests}`} />}
+      {!!exchanges && <Row l={cevir(dil, 'degisim.z')} r={String(exchanges)} />}
       <Hr />
       <div className="rc-caption">{cevir(dil, 'fis.z.odemeler')}</div>
       {s.payments.map((p) => (

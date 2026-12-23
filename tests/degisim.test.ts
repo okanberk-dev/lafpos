@@ -125,7 +125,7 @@ async function hareket() {
 const bakiye = (id: string) => db().select().from(client.schema.stockBalances).all().find((b) => b.productId === id)?.qty ?? 0;
 const satirlari = (o: OrderDTO, restock = true) => o.items.filter((i) => !i.voided).map((i) => ({ itemId: i.id, qty: 1, restock }));
 
-type Istek = Record<string, unknown> & { payments: { methodId: string; amount: number; reference?: string }[]; refunds: { methodId: string; amount: number; reference?: string }[] };
+type Istek = Record<string, unknown> & { payments: { methodId: string; amount: number; given?: number; reference?: string }[]; refunds: { methodId: string; amount: number; reference?: string }[] };
 /** Ekranın yaptığı: ön izleme, plan, istek */
 async function istekKur(eski: OrderDTO, yeni: OrderDTO, over: { restock?: boolean; reason?: string } = {}): Promise<Istek> {
   const reason = over.reason ?? 'beden';
@@ -150,7 +150,7 @@ const dene = (istek: Istek, kim = 'kasa') => h.call<{ code: string }>(kim, 'POST
 /** Kitapların tamamı: reddedilen istek hiçbirini değiştirmez */
 const kitaplar = () => {
   const S = client.schema;
-  return JSON.stringify([S.orders, S.orderItems, S.payments, S.paymentReferenceKinds, S.returns, S.returnItems, S.returnPayments, S.exchanges, S.stockMoves, S.stockBalances, S.auditLog, S.customerLedger].map((x) => db().select().from(x).all()).concat([db().select().from(S.syncState).all().filter((s) => s.key.endsWith('.no'))]));
+  return JSON.stringify([S.orders, S.orderItems, S.payments, S.paymentReferenceKinds, S.returns, S.returnItems, S.returnPayments, S.exchanges, S.stockMoves, S.stockBalances, S.auditLog, S.customerLedger].map((x): unknown[] => db().select().from(x).all()).concat([db().select().from(S.syncState).all().filter((s) => s.key.endsWith('.no'))]));
 };
 
 describe('kafe kasası', () => {
@@ -436,7 +436,7 @@ describe('mağaza kasasında değişim', () => {
     const yeni = await sepet([[ids.pahali, 1]]);
     const istek = await istekKur(await odenmis([[ids.eski, 1]], 'nakit'), yeni);
     // Nakit farkta verilen ve para üstü fişte
-    const d = await yap({ ...istek, payments: [{ methodId: ids.nakit, amount: 50_000, given: 100_000 }] as Istek['payments'] });
+    const d = await yap({ ...istek, payments: [{ methodId: ids.nakit, amount: 50_000, given: 100_000 }] });
     expect(d.payments).toEqual([{ name: expect.any(String), amount: 50_000, given: 100_000, change: 50_000, reference: null }]);
     expect(d.fisKodu).toMatch(/^\d{22}$/);
     expect(await h.ok('kasa', 'GET', `/exchanges/sale/${yeni.id}`)).toEqual(d);

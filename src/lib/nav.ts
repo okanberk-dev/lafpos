@@ -179,6 +179,18 @@ export function iadeKodu(state: unknown): string | null {
 }
 
 /**
+ * Satış ekranının İşlemler › Değişim'inden İade ekranına geçiş (docs/kenya/iade-tasarim.md §8): ekran aynı, kasiyer getirilen
+ * ürünün fişini ve satırlarını seçer (bugünün fişi de seçilir), hiçbir şey yazılmadan geldiği satışa döner
+ */
+export const degisimSecimDurumu = (satis: string) => ({ satis, kip: 'degisim' as const });
+
+/** İade ekranı değişim için açıldıysa yeni ürünlerin okutulacağı satışın kimliği; öbür yollarda null */
+export function degisimSatisi(state: unknown): string | null {
+  const d = state as { satis?: unknown; kip?: unknown } | null | undefined;
+  return d?.kip === 'degisim' && typeof d.satis === 'string' && d.satis ? d.satis : null;
+}
+
+/**
  * Biten iadeden "Değişim için yeni satış"la açılan satışın adres durumu: geri verilen tutar (kuruş) ve yolları. Yalnız
  * gösterim için, saklanmaz; satıştan çıkılınca ya da sıradaki satışta yoktur
  */

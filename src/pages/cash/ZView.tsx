@@ -135,7 +135,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
             {waCopied ? t('kasa.z.kopyalandi') : t('kasa.z.whatsapp')}
           </Button>
         )}
-        <Button icon={<Printer className="size-4" />} onClick={() => printNow(<ZReceipt boot={boot} date={day.date} zNo={day.zNo} s={summary} closedAt={day.closedAt} trainingDay={day.trainingDay} />)}>
+        <Button icon={<Printer className="size-4" />} onClick={() => printNow(<ZReceipt boot={boot} date={day.date} zNo={day.zNo} s={summary} closedAt={day.closedAt} trainingDay={day.trainingDay} exchanges={day.exchanges} />)}>
           {t('kasa.z.yazdir')}
         </Button>
       </div>
@@ -221,6 +221,13 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
             ))}
             {(summary.zayi ?? 0) > 0 && <Line l={t('kasa.z.zayi')} k={summary.zayi ?? 0} />}
             <Line l={summary.voidAfterSendCount > 0 && !mutfaksiz ? t('kasa.z.iptalHazir', { sayi: summary.voidAfterSendCount }) : t('kasa.z.iptal')} k={summary.voided} />
+            {/* Günün değişimleri (yalnız mağazada, varsa): satışta tam, iadede tam sayılır; burada yalnız kaç tane olduğu */}
+            {!!day.exchanges && (
+              <li className="flex justify-between gap-3 px-4 py-2" data-degisim-sayisi>
+                <span>{t('degisim.z')}</span>
+                <span className="tabular whitespace-nowrap font-medium">{day.exchanges}</span>
+              </li>
+            )}
             {summary.onlineOrders > 0 && <Line l={t('kasa.z.online', { sayi: summary.onlineOrders })} k={summary.onlineTotal} />}
             <Group>{t('kasa.z.kasa')}</Group>
             <Line l={t('kasa.acilisNakdi')} k={summary.openingCash} />
