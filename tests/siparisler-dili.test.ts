@@ -439,6 +439,19 @@ describe('çizim: Türkçe eski metin, İngilizcede Türkçe yok', () => {
     expect(turkceKalan(enHtml)).toEqual([]);
   });
 
+  it('mağazanın kalem iadesi penceresi: mobil para varken geri ödemenin yolu alt başlıkta, iki dilde', async () => {
+    const { IadePenceresi } = (await load('src/pages/orders/ClosedOrders.tsx')) as { IadePenceresi: FC<Record<string, unknown>> };
+    const KE = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', ozellikler: ['barkod', 'mobilpara'] };
+    const cizIade = () => {
+      const qc = istemci(['odeme.al']);
+      qc.setQueryData(['bootstrap'], (b: object | undefined) => ({ ...b, profil: KE, paymentMethods: [{ id: 'mp', name: 'M-Pesa', kind: 'mobil', zField: 'other', channel: null, color: '', reference: 'zorunlu' }] }));
+      return ciz(qc, createElement(IadePenceresi, { open: true, order: siparis(), fiscal: false, onClose: () => {}, onDone: () => {} }));
+    };
+    expect(cizIade()).toContain('Nakit iade kasadan çıkar; kart iadesi kart cihazından, M-Pesa iadesi M-Pesa’dan yapılır');
+    dilde('en');
+    expect(cizIade()).toContain('A cash refund comes out of the till; do card refunds on the card terminal and M-Pesa refunds in M-Pesa');
+  });
+
   it('Siparişler ekranı: sekmeler, başlık, kart (geçen süre, kalan, rozetler) ve boş durum', async () => {
     const { default: OrdersPage } = (await load('src/pages/OrdersPage.tsx')) as { default: FC };
     const cizSiparisler = (acik: unknown[]) => {
@@ -471,5 +484,12 @@ describe('çizim: Türkçe eski metin, İngilizcede Türkçe yok', () => {
     const gelen = ciz(qc, createElement(OrdersPage), '/siparisler', kapananDurumu('o1', 12));
     expect(secili(gelen)).toContain('Kapanan');
     expect(gelen).toContain('value="12"');
+  });
+});
+
+describe('kapanan siparişin penceresi', () => {
+  it('içeriğin kenar boşluğu pencerenin başlığı ve düğmeleriyle aynı hizada', () => {
+    const govde = readFileSync(join(__dirname, '..', 'src/pages/orders/ClosedOrders.tsx'), 'utf8').split('function ClosedDetail(')[1]!;
+    expect(govde.match(/className="flex flex-col gap-[24] p-5 sm:px-6"/g)).toHaveLength(2);
   });
 });

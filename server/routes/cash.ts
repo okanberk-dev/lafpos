@@ -1,6 +1,7 @@
 import { tutarIcerir } from '@shared/money';
 import { Hono } from 'hono';
 import { afterDayClose, afterDeviceEod, afterLoss, lossOf } from '../sync/bildirim';
+import { KAPANIS_TESLIMI } from '@shared/teslim';
 import { staleDayMessage } from '@shared/time';
 import { z } from 'zod';
 import { and, asc, desc, eq } from 'drizzle-orm';
@@ -229,9 +230,6 @@ cashRoutes.post('/day/opening', async (c) => {
   return c.json(dayToDTO(db, day));
 });
 
-/** Gün sonu akışının teslim satırına açıklama yazılmadıysa */
-const CLOSE_HANDOVER_TEXT = 'Gün sonu teslimi';
-
 cashRoutes.post('/day/close', async (c) => {
   const input = await body(
     c,
@@ -277,7 +275,7 @@ cashRoutes.post('/day/close', async (c) => {
         addCashMovement(t, actor, fx, {
           kind: 'teslim',
           amount: handover.amount,
-          description: handover.description?.trim() || CLOSE_HANDOVER_TEXT,
+          description: handover.description?.trim() || KAPANIS_TESLIMI,
           recipientUserId: handover.recipientUserId,
           recipientName: handover.recipientName,
         });

@@ -537,7 +537,7 @@ export interface DenemeStatusDTO {
   earlyRealDays: DayRangeDTO | null;
   /** Gerçek olduğu kanıtlı (Pavo fişi, lafmaliyet'e gönderim) ya da kanıtlı günden sonraki, silinmeye önerilmeyen gerçek gün sayısı */
   provenRealDays?: number;
-  counts: { orders: number; payments: number; days: number; cashMovements: number; reservations: number; customers: number; platformOrders: number; fiscalReceipts: number; audit: number };
+  counts: { orders: number; payments: number; days: number; cashMovements: number; reservations: number; customers: number; platformOrders: number; fiscalReceipts: number; audit: number; /** Mağazanın stoğu: ürün ve hareket; stok kapalıyken 0 */ stockProducts?: number; stockMovements?: number };
   /** Örnek PIN'iyle duran öbür açık hesaplar (bitirince kapanır) */
   samplePinUsers: { id: string; name: string; role: string }[];
   /** Patronun kendi PIN'i örnek PIN: bitirirken yeni PIN zorunlu */
@@ -752,6 +752,8 @@ export interface BekleyenSatisDTO {
   parkedBy: string | null;
   /** Kasiyerin verdiği kısa ad */
   label: string | null;
+  /** Bekletilmemiş, yarım kalmış satış: `parkedAt` açıldığı an, `parkedBy` açan kişi. Bekletilende alan yok */
+  yarim?: true;
 }
 
 /**
@@ -1060,6 +1062,14 @@ export interface IadeBelgesiDTO {
   kdv: { rate: number; code?: string; gross: number; base: number; kdv: number }[];
 }
 
+/**
+ * Aynı gün kalem iadesinin fişi (mağaza): iade belgesi değildir (numarası yok), iadenin yanıtında bir kez gelir. Satır
+ * tutarları geri verilen toplamın satırlara dağıtımıdır (toplamları `total`); `reason` kasiyerin yazdığı neden
+ */
+export interface KalemIadeFisiDTO extends Pick<IadeBelgesiDTO, 'at' | 'orderNo' | 'reason' | 'total' | 'training' | 'userName' | 'approverName' | 'lines' | 'kdv'> {
+  payments: { methodId: string; name: string; amount: number; reference: string | null }[];
+}
+
 /** Yönetim › Ayarlar'ın mağaza kartı: iade süresi */
 export interface IadeAyarDTO {
   sureGun: number;
@@ -1190,6 +1200,8 @@ export interface OpenCheckDTO {
   items: number;
   /** Ürünü ve ödemesi olmayan adisyon: toplu kapatmada silinir (iptal, nedensiz ve onaysız) */
   empty: boolean;
+  /** Yalnız mağazada: hiç dokunulmamış satışı gün sonu kendisi kapatır; ekran saymaz ve listelemez */
+  kendiKapanir?: true;
   openedAt: number;
   /** Listenin gördüğü sürüm: toplu kapatma bununla gider, arada değişen adisyon kapanmaz */
   updatedAt: number;

@@ -344,6 +344,12 @@ describe('mağaza kasasında (Kenya, stok açık)', () => {
     client.db.insert(client.schema.stockDocsApplied).values({ panelDocId: 7, kind: 'sayim', isaret: 1, appliedAt: Date.now() }).run();
     const x = await h.ok<{ summary: { expectedCash: number } | null }>('patron', 'GET', '/cash/day');
     await h.ok('patron', 'POST', '/cash/day/close', { countedCash: x.summary?.expectedCash ?? 0 });
+    // Pencere önce söyler: hareketi ya da bakiyesi olan ürünler ve hareketler
+    const { db, schema } = await import('../server/db/client');
+    const kayitlar = db.select().from(schema.stockMoves).all();
+    const urunler = new Set([...kayitlar.map((x) => x.productId), ...db.select().from(schema.stockBalances).all().filter((x) => x.qty !== 0).map((x) => x.productId)]);
+    expect(urunler.size).toBeGreaterThan(0);
+    expect((await h.ok<{ counts: Record<string, number> }>('patron', 'GET', '/admin/deneme')).counts).toMatchObject({ stockProducts: urunler.size, stockMovements: kayitlar.length });
     const r = await h.ok<{ already: boolean }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
     expect(r.already).toBe(false);
     expect(hareketler()).toEqual([]);

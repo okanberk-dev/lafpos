@@ -3662,6 +3662,9 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   mağaza kasasında; stok kapalıyken, kafede de, alan yok sayılır: yanıt ve etki alanın hiç gelmediği iadeyle aynı). İade
   satırı (`iade` +n) ile aynı işlemde `iade_hasarli` (−n) yazılır, yalnız siparişte o ürünün satış hareketi varsa; bakiye
   değişmez; denetim kaydı `stok.hasarli_iade` (uyarı). Kalem iade penceresinde anahtar yalnız mağazada.
+- **Aynı gün iadesinin kodu ve fişi** (yalnız mağaza, 0.101.0; panele gitmez): aynı uç isteğe bağlı `references: { methodId,
+  reference }[]` alır (biçimi iade belgesinin koduyla aynı denetlenir, denetim kaydında `data.references`) ve yanıtta iade
+  fişinin içeriğini döner (`fis`). Kafede istek ve yanıt değişmez.
 - **Düşmeyenler:** hizmet (kalemin satış anında dondurulan `isService`'i: karaoke saati, etkinlik ücreti; ürün sonradan
   hizmete ya da mala çevrilse de satılan kalem aynı kuralla geri alınır), ürünü olmayan kalem.
   Bakiye eksiye inebilir; satış engellenmez ("stok yetersizse satma" KP-16c, eTIMS dalgası). Site ve paket platformu

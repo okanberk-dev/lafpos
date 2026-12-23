@@ -7,8 +7,9 @@ import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, type AuthUser, seesCashNumbers } from '../lib/auth';
 import type { Effects } from '../lib/effects';
 import { conflict, ileti } from '../lib/http';
+import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { orderItems, orderPayments } from './dto';
-import { cancelOrder, compOrder, type CompPersonInput, getOpenDay } from './orders';
+import { cancelOrder, compOrder, type CompPersonInput, getOpenDay, isEmptyOrder } from './orders';
 
 /**
  * Gün sonunda açık adisyonlar (sahibin isteği, 29 Kasım 2026: "açık adisyon var" diyen gün sonu, onayla hepsini
@@ -106,6 +107,8 @@ function toDTO(t: Tx | DB, o: OrderRow, user: AuthUser, names: Map<string, strin
     items: live.length,
     // Ödemesi olan adisyon boş sayılmaz (kalemsiz tutar ödemesi); o `paid` olarak elle kapatılır
     empty: live.length === 0 && !manual,
+    // Yalnız mağazada: `closeDay`'in kendiliğinden kapatacağı satış (aynı ölçüt) gün sonunu bekletmez
+    ...(kasadaEkAcik('magazaSatis', t) && isEmptyOrder(t, o.id) ? { kendiKapanir: true as const } : {}),
     openedAt: o.openedAt,
     updatedAt: o.updatedAt,
     // Kör kasa: tutar alanı hiç gönderilmez (beklenen nakit toplanıp bulunamasın; AGENTS kural 3)

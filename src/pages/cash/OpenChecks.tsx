@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Check, ChevronRight, HandCoins, Receipt, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { cevir, cevirisiVar, type Dil, VARSAYILAN_DIL } from '@shared/dil';
+import { cevir, cevirisiVar, type Dil, type DilAnahtari, VARSAYILAN_DIL } from '@shared/dil';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { tl } from '@shared/money';
 import { fmtAgo } from '@shared/time';
@@ -15,6 +15,7 @@ import { Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, hataCevirisi, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useCart } from '@/lib/cart';
+import { gunSonunuTutan } from '@/lib/acik-satis';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -22,6 +23,7 @@ import { markDayCloseResume } from '@/lib/dayCloseDraft';
 import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
 import { hazirAd } from '@/lib/kafe-dil';
 import { useEk } from '@/lib/profilKapisi';
+import { magazaAnahtari } from '@/lib/sunucu-metni';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { OdenmezModal } from '../order/OdenmezModal';
@@ -54,9 +56,23 @@ export function acikSatisEtiketi(o: Pick<OpenCheckDTO, 'label' | 'type'>, dil: D
  * Toplu kapatmaya girmeyenin nedeni: Türkçede sunucunun metni (adıyla, platformuyla); öbür dillerde nedenin kodundan
  * (`acikSatis.elle.<kod>`), kodun karşılığı yoksa sunucunun metni
  */
-export function elleNedeni(m: NonNullable<OpenCheckDTO['manual']>, dil: Dil): string {
+export function elleNedeni(m: { code: string; reason: string }, dil: Dil): string {
   const anahtar = `acikSatis.elle.${m.code}`;
   return dil !== VARSAYILAN_DIL && cevirisiVar(dil, anahtar) ? cevir(dil, anahtar) : m.reason;
+}
+
+/** Toplu kapatmada kapanmayanın nedenlerinden kodu sözlükteki iletinin adıyla aynı olmayanlar */
+const ATLAMA_ILETISI: Record<string, DilAnahtari> = { changed: 'hata.adisyon.buAradaDegisti', order_closed: 'hata.adisyon.buAradaKapandi' };
+
+/**
+ * Toplu kapatmada kapanmayan adisyonun nedeni: Türkçede sunucunun metni; öbür dillerde kodun iletisi (mağazada mağazanın
+ * sözüyle), hatanın çevirisi, `acikSatis.elle.<kod>` ve en sonda sunucunun metni
+ */
+export function atlamaNedeni(s: { code: string; reason: string }, dil: Dil, magaza: boolean): string {
+  if (dil === VARSAYILAN_DIL) return s.reason;
+  const ileti = Object.hasOwn(ATLAMA_ILETISI, s.code) ? ATLAMA_ILETISI[s.code] : null;
+  if (ileti) return cevir(dil, magazaAnahtari(ileti, magaza));
+  return hataCevirisi(s.code, undefined, undefined, dil) ?? elleNedeni(s, dil);
 }
 
 /** "Masa 3 (#4)": aynı adlı iki tezgâh adisyonu numarasıyla ayrılır */
@@ -92,7 +108,7 @@ export function OpenChecks({ dayId }: { dayId: string }) {
     return () => clearInterval(t);
   }, []);
 
-  const orders = q.data?.orders ?? [];
+  const orders = gunSonunuTutan(q.data?.orders ?? []);
   if (q.isPending) {
     return (
       <div aria-hidden="true" className="rounded-[var(--r-card)] bg-surface-2 px-4 py-3">
@@ -182,7 +198,7 @@ export function OpenChecks({ dayId }: { dayId: string }) {
             {result.skipped.map((s) => (
               <li key={s.id} className="text-pretty">
                 <span className="font-medium text-ink">{nameOf({ ...s, type: orders.find((o) => o.id === s.id)?.type ?? 'tezgah' }, dil, magaza)}</span>
-                {`: ${hataCevirisi(s.code) ?? s.reason}`}
+                {`: ${atlamaNedeni(s, dil, magaza)}`}
               </li>
             ))}
           </ul>

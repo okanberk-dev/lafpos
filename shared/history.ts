@@ -78,11 +78,26 @@ export interface ClosedOrderReceipt {
   amount: number | null;
 }
 
+export interface FisOdemeSatiri {
+  id: string;
+  methodId: string;
+  methodName: string;
+  zField: string;
+  amount: number;
+  tip: number;
+  reference?: string;
+}
+
 export interface ClosedOrderDetailDTO {
   /** Kişiye göre süzülmüş adisyon: kör kasada ödeme dökümü boş, başkasının adisyonunda garson ve ödemeyi alan gizli */
   order: OrderDTO;
   /** Ödeme dökümü bu kişiye gösterilmiyor (kör kasa): ekran "yok" demez, nedenini söyler */
   paymentsHidden: boolean;
+  /**
+   * Yalnız mağazanın kör kasasında, bugünün kapanan tek satışında: yeniden yazdırılan fişin ve kalem iadesinin ödeme
+   * satırları (tür, tutar, işlem kodu). `order.payments` yine boş; günün toplamları ve öbür günler gelmez
+   */
+  fisOdemeleri?: FisOdemeSatiri[];
   receipts: ClosedOrderReceipt[];
   /** Adisyonun iş günü (YYYY-MM-DD) */
   date: string;

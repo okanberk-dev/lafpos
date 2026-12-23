@@ -12,7 +12,7 @@ import { bekleyenOzet, bekleyenPatronGecer, ilkPersoneliUygula } from './ilk-per
 import type { IlkPersonelOzetiDTO } from '@shared/acilis';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { getOpenDay } from './orders';
-import { stokDefterSirasiniDaralt, stokSiparisleriniSil, stokTablolariniSil } from './stok';
+import { stokAcik, stokDefterSirasiniDaralt, stokSiparisleriniSil, stokTablolariniSil } from './stok';
 import { baskaGundeIadeEdilenler, gunlerinIadeleri, iadeleriSil, iadeTablolariniSil } from './iade';
 import { denemedeUygulananlariSakla } from './stok-belgesi';
 import { stokOzetiYazGuvenli } from '../sync/stok-belgesi';
@@ -46,7 +46,16 @@ function countRows(t: Tx | DB) {
     platformOrders: n(schema.platformOrders),
     fiscalReceipts: n(schema.fiscalReceipts),
     audit: n(schema.auditLog),
+    ...stokSayilari(t),
   };
+}
+
+/** Silinecek stok (mağaza): bakiyesi ya da hareketi olan ürünler ve hareketler. Stok kapalıyken (her kafe) sıfır */
+function stokSayilari(t: Tx | DB) {
+  if (!stokAcik(t)) return { stockProducts: 0, stockMovements: 0 };
+  const urunler = new Set(t.selectDistinct({ id: schema.stockMoves.productId }).from(schema.stockMoves).all().map((r) => r.id));
+  for (const r of t.select({ id: schema.stockBalances.productId }).from(schema.stockBalances).where(ne(schema.stockBalances.qty, 0)).all()) urunler.add(r.id);
+  return { stockProducts: urunler.size, stockMovements: t.select({ n: sql<number>`count(*)` }).from(schema.stockMoves).get()?.n ?? 0 };
 }
 
 export type DenemeCounts = ReturnType<typeof countRows>;

@@ -83,6 +83,13 @@ describe('müşterinin gördüğü ekranlar', () => {
     expect(ing).toContain('Preparing');
     expect(ing).not.toContain('Hazırlanıyor');
   });
+
+  it('çağrı ekranında sayfanın dili metinlerinin dili: açan kişinin dili <html lang>’de kalmaz', () => {
+    const kaynak = readFileSync(new URL('../src/pages/PickupBoardPage.tsx', import.meta.url), 'utf8');
+    expect(kaynak).toMatch(/useLayoutEffect\(\(\) => \{\s*document\.documentElement\.lang = dilEtiketi\(sayfaDili\);\s*\}\);/);
+    expect(kaynak).toMatch(/const iletiDili = kapali\(board\.error\) \? board\.error\.data\?\.dil : dil;/);
+    expect(kaynak).toContain('document.documentElement.lang = onceki;');
+  });
 });
 
 describe('kâğıdın ve müşteri ekranlarının kaynağı kişinin dilini içe aktarmaz', () => {

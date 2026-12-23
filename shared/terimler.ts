@@ -157,6 +157,22 @@ export const TERIMLER = {
 export type TerimAdi = keyof typeof TERIMLER;
 
 /**
+ * Yalnız kapısı açık şubede geçen terimler (değer: shared/profil-ekranlari.ts PROFIL_KAPILARI anahtarı): menünün siteden
+ * panele taşınması siteye bağlı kafenin, ÖKC Türkiye'nin işidir. Listede olmayan terim her şubede görünür
+ */
+export const TERIM_KAPILARI: Partial<Record<TerimAdi, 'site' | 'yazarkasa'>> = {
+  'geçiş dönemi': 'site',
+  'geçiş raporu': 'site',
+  engel: 'site',
+  eşleşen: 'site',
+  'alan farkı': 'site',
+  çakışan: 'site',
+  'eski site ürünü': 'site',
+  'yerel ürün': 'site',
+  ÖKC: 'yazarkasa',
+};
+
+/**
  * Terimlerin İngilizcesi: ekranın dili İngilizceyken balonda ve çocuksuz `<Terim>`'de bu görünür (`terimTanimi(ad, dil)`).
  * Türkçe satırlardan ayrı durur ki panelle aynı olanlar (`PANELLE_AYNI`) harfi harfine kalsın; aynı yazım kuralı geçerlidir
  */

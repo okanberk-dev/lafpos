@@ -399,7 +399,7 @@ tamamlanır. Ayrıntı: `docs/04-YAZARKASA.md` §9.2 adım 6.
 **Fişin düzeni** (`src/lib/print.tsx`, `src/index.css` `.rc-*`): adisyon, X/Z ve deneme fişi aynı düzende. Başlıkta
 işletme adı, fiş üstü, adres, telefon ve Merkez'den gelen şube (dükkân adı ve şube kodu), kalın çizgiler arasında fişin
 adı; sonra yer ve adisyon no, tarih, garson. Kalemler adet, ad (uzun ad kesilmez, alta kayar) ve tutar sütununda;
-seçenek, not ve kalem indirimi girintili. Ara toplam ve indirim, kalın çizgiler arasında TOPLAM, ödemeler, kalan, KDV
+seçenek, not ve kalem indirimi girintili. Ara toplam ve indirim (mağazada yalnız satışın bütününe yapılan indirim), kalın çizgiler arasında TOPLAM, ödemeler, kalan, KDV
 dökümü ve alt yazı. Yazdırma alanı 80 mm, iki yanda 4 mm boşlukla yazı 72 mm (XP-80C'nin basabildiği genişlik); yalnız
 siyah yazı ve çizgi (termal kâğıtta gri ve zemin noktalı basılır), sistemin eş aralıklı yazısı (Consolas; yazdırma
 anında yüklenecek yazı tipi yok), sütunlu rakam. Tutarlar sunucunun hesabıdır; fiş yeniden hesaplamaz. Adisyona bağlı

@@ -356,7 +356,7 @@ describe('mağaza kasası (Kenya)', () => {
       expect([r.status, r.json.product?.id]).toEqual([200, yerel]);
       expect(durum().uyari).toMatch(/^1 barkod ya da stok kodu başka bir üründe olduğu için yazılmadı \(Duvet Cover Set Beige King: barkod 8680000000013, “Eski Nevresim” ürününde\)\. Kodu öteki üründen kaldırın/);
       expect(uyarilar()).toHaveLength(n + 1);
-      expect(uyarilar().at(-1)!.message).toContain('1 barkod ya da stok kodu yazılmadı, kod başka bir üründe: Duvet Cover Set Beige King: barkod 8680000000013, “Eski Nevresim” ürününde');
+      expect(uyarilar().at(-1)!.message).toBe('Duvet Cover Set Beige King: 8680000000013 kodu kasadaki “Eski Nevresim” ürününde; bu ürüne yazılmadı. O üründen kodu kaldırın');
       expect(uyarilar().at(-1)!.data).toMatchObject({ cakismalar: [{ extId: 'r184', alan: 'barkod', deger: '8680000000013', sahipId: yerel }] });
       // İşaret uygulanmış sayılır (çekim döngüye girmez); çakışma sürerken sıradaki olağan çekim koşulsuz, kayıt yinelenmez
       expect(durum()).toMatchObject({ uygulanan: panel.isaret() });
@@ -442,6 +442,76 @@ describe('mağaza kasası (Kenya)', () => {
     });
   });
 
+  describe('kasada açılmış ürün panelin aynı barkodlu ürününe bağlanır (menü yalnız panelden)', () => {
+    const uygula = (items: unknown[], kip: 'karma' | 'panel' = 'panel') => {
+      const r = pm.panelMenuOku({ version: 1, sube: 'marina', kaynak: kip, isaret: '9.0', complete: true, categories: panel.categories, items }, 'marina');
+      if (!r.ok) throw new Error(r.hata);
+      return client.tx((t) => pm.applyPanelMenu(t, r.liste, { now: Date.now(), oncekiEksik: [], barStationId: null, kip }));
+    };
+    const urunler = () => client.db.select().from(client.schema.products).all();
+
+    it('aynı satır panele bağlanır: kimlik ve stok bakiyesi durur, ad ve fiyat panelinki; ikinci çekim bir şey yazmaz', async () => {
+      const yerel = await yerelUrun('Eski Nevresim', { barcode: '8680000000013', price: 150000 });
+      const loc = client.db.select().from(client.schema.stockBalances).all().length;
+      client.db.insert(client.schema.stockBalances).values({ productId: yerel, qty: 7, updatedAt: Date.now() }).run();
+      const r = uygula([NEVRESIM]);
+      expect(r.cakismalar).toEqual([]);
+      expect(r.created).toBe(0);
+      expect(urunler()).toHaveLength(1);
+      expect(urun('r184')).toMatchObject({ id: yerel, name: NEVRESIM.name, price: 199000, extRev: 3, ...NEVRESIM_SUTUNLARI });
+      expect(client.db.select().from(client.schema.stockBalances).all()).toHaveLength(loc + 1);
+      expect(client.db.select().from(client.schema.stockBalances).where(eq(client.schema.stockBalances.productId, yerel)).get()!.qty).toBe(7);
+      expect(r.baglananlar).toEqual([{ productId: yerel, extId: 'r184', ad: NEVRESIM.name, kod: '8680000000013', eski: 150000, yeni: 199000 }]);
+      expect(r.changes.map((c) => c.kind)).toEqual(expect.arrayContaining(['baglandi', 'fiyat', 'ad']));
+      expect(r.changes.find((c) => c.kind === 'baglandi')!.detail).toMatch(/^Duvet Cover Set Beige King: kasada açılmış ürün panelin ürününe bağlandı \(barkod 8680000000013\)\. Fiyat .+ → .+$/);
+      const iki = uygula([NEVRESIM]);
+      expect([iki.writes, iki.baglananlar.length, iki.changes.length]).toEqual([0, 0, 0]);
+      client.db.delete(client.schema.stockBalances).where(eq(client.schema.stockBalances.productId, yerel)).run();
+    });
+
+    it('GTIN denkleri aynı barkoddur; geçiş döneminde (karma) bağlanmaz', async () => {
+      const yerel = await yerelUrun('Yerel Havlu', { barcode: '036000291452' });
+      expect(uygula([sade('r1', 'Towel', 50000, { barcode: '0036000291452' })], 'karma').cakismalar).toHaveLength(1);
+      expect(urun('r1')!.id).not.toBe(yerel);
+      client.db.delete(client.schema.products).where(eq(client.schema.products.extId, 'r1')).run();
+      uygula([sade('r1', 'Towel', 50000, { barcode: '0036000291452' })]);
+      expect(urun('r1')!.id).toBe(yerel);
+    });
+
+    it('bağlanmaz: yalnız stok kodu tutuyorsa, kod iki üründeyse, listede iki kalemdeyse, ürün siteden geldiyse ya da gizliyse', async () => {
+      const bagli = (r: ReturnType<typeof uygula>) => r.baglananlar.length;
+      await yerelUrun('Yalnız stok kodu', { sku: 'SK-1' });
+      expect(bagli(uygula([sade('r1', 'Bir', 10000, { sku: 'SK-1' })]))).toBe(0);
+      const site = await yerelUrun('Siteden', { barcode: '6003' });
+      client.db.update(client.schema.products).set({ extSource: 'laffogato', extId: '55' }).where(eq(client.schema.products.id, site)).run();
+      const gizli = await yerelUrun('Gizli', { barcode: '6004' });
+      client.db.update(client.schema.products).set({ hidden: true }).where(eq(client.schema.products.id, gizli)).run();
+      await yerelUrun('İki kalem', { barcode: '036000291452' });
+      const ilk = await yerelUrun('Barkod', { barcode: '6006' });
+      client.db.insert(client.schema.products).values({ id: 'ikinci', categoryId: client.db.select().from(client.schema.products).where(eq(client.schema.products.id, ilk)).get()!.categoryId, name: 'Aynı kod', price: 100, kdvRate: 0, sku: '6006' }).run();
+      const r = uygula([
+        sade('r1', 'Bir', 10000, { sku: 'SK-1' }),
+        sade('r3', 'Üç', 10000, { barcode: '6003' }),
+        sade('r4', 'Dört', 10000, { barcode: '6004' }),
+        sade('r5', 'Beş', 10000, { barcode: '036000291452' }),
+        sade('r6', 'Altı', 10000, { barcode: '0036000291452' }),
+        sade('r7', 'Yedi', 10000, { barcode: '6006' }),
+        sade('r8', 'Sekiz', 10000),
+      ]);
+      expect(bagli(r)).toBe(0);
+      expect(r.cakismalar.map((c) => c.extId).sort()).toEqual(['r1', 'r3', 'r4', 'r5', 'r6', 'r7']);
+    });
+
+    it('bağlanma ve çakışma Genel bakış uyarısında ekranın dilinde', async () => {
+      const { uyariCevirisi } = await import('../src/lib/sunucu-metni');
+      const { baglandiMetni, cakismaDenetimi } = await import('../server/sync/panel-magaza');
+      expect(uyariCevirisi('en', baglandiMetni({ productId: 'x', extId: 'r1', ad: 'Towel', kod: '6001', eski: 100000, yeni: 120000 }))).toMatch(/^Towel: the product added at the till is now linked to the panel’s product \(barcode 6001\)\. Price /);
+      const c = { extId: 'r1', ad: 'Towel', alan: 'barkod' as const, deger: '6001', sahipId: 'y', sahip: 'Havlu', yer: null };
+      expect(uyariCevirisi('en', cakismaDenetimi([c]))).toBe('Towel: code 6001 belongs to “Havlu” at the till, so it was not written. Remove the code from that product');
+      expect(uyariCevirisi('en', cakismaDenetimi([c, { ...c, ad: 'Sheet', deger: '6002' }]))).toBe('Barcodes or SKUs from the Asil admin panel not saved, another product has them: 2 (Towel: barcode 6001, on “Havlu”; Sheet: barcode 6002, on “Havlu”)');
+    });
+  });
+
   describe('kasada düzenleme', () => {
     it('altı alan kasada değişmez (409 synced_field); aynı değer ve kasa alanları geçer', async () => {
       await listele([NEVRESIM]);
@@ -474,16 +544,21 @@ describe('mağaza kasası (Kenya)', () => {
   });
 
   it('menünün tamamı panelden alınırken (geçiş) alanlar, iz ve çakışma aynı yoldan yazılır', async () => {
-    await yerelUrun('Yerel Havlu', { barcode: '6001' });
+    // Kodu stok kodu olarak tutan ürün bağlanmaz, çakışma sürer; barkodu tutan bağlanır ve denetime uyarı düşer
+    await yerelUrun('Yerel Havlu', { sku: '6001' });
+    const bornoz = await yerelUrun('Yerel Bornoz', { barcode: '6009' });
     const gun = client.db.select().from(client.schema.businessDays).all().at(-1)!;
     await h.ok('kasa', 'POST', '/cash/day/close', { countedCash: null });
     panel.kaynak = 'panel';
-    panel.degistir((p) => (p.items = [NEVRESIM, sade('r200', 'Towel', 50000, { barcode: '6001', birim: 'litre' })]));
+    panel.degistir((p) => (p.items = [NEVRESIM, sade('r200', 'Towel', 50000, { barcode: '6001', birim: 'litre' }), sade('r201', 'Bathrobe', 90000, { barcode: '6009' })]));
     await baglanti.pullConnections();
     await pm.paneleGec({ kim: 'Patron', now: saat(), backup: async () => '/yedekler/panele-gecis-oncesi.db' });
     expect(pm.panelMenuKipi()).toBe('panel');
     expect(sutunlar('r184')).toEqual(NEVRESIM_SUTUNLARI);
     expect(urun('r200')!.barcode).toBeNull();
+    expect(urun('r201')!.id).toBe(bornoz);
+    const kayit = client.db.select().from(client.schema.auditLog).all().filter((a) => a.action === 'menu.baglandi');
+    expect(kayit.map((a) => [a.severity, a.entityId])).toEqual([['uyari', bornoz]]);
     expect(durum().uyari).toMatch(/^1 mağaza bilgisi geçersiz geldi.*\. 1 barkod ya da stok kodu başka bir üründe/);
     expect(durum()).not.toHaveProperty('magazaIzi');
     await h.ok('mudur', 'POST', `/cash/days/${gun.id}/reopen`, { reason: 'Geçişten sonra' });

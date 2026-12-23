@@ -7,7 +7,7 @@ import type { Effects } from '../lib/effects';
 import { HttpError, ileti, notFound } from '../lib/http';
 import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { orderItems, orderPayments, userNameMap } from './dto';
-import { assertNoPendingDevice, cancelOrder, isEmptyOrder } from './orders';
+import { assertNoPendingDevice, cancelOrder, getOpenDay, isEmptyOrder } from './orders';
 
 /**
  * Mağazada satışı bekletme ve geri çağırma (KP-15b; docs/09-KENYA-PERAKENDE.md §4). Bekletilen satış sunucuda açık durur,
@@ -177,25 +177,45 @@ export function bekletmeyiDusur(t: Tx, id: string): void {
   if (o && o.status !== 'acik') t.delete(schema.parkedSales).where(eq(schema.parkedSales.orderId, id)).run();
 }
 
-/** Bekleyen satışlar, en eskisi üstte. Yalnız hâlâ açık olanlar: başka yoldan kapanan ya da iptal edilen listede yok */
+/**
+ * Bekleyen satışlar, en eskisi üstte; yalnız hâlâ açık olanlar (başka yoldan kapanan ya da iptal edilen listede yok). Ardından
+ * açık günün yarım kalan satışları (`yarim`), açılış sırasıyla: kasada açılmış, bekletilmemiş, canlı satırı ya da geri
+ * verilmemiş ödemesi olan tezgâh satışı. Ekrandan ayrılan kasiyerin satışı da böylece her kasadan bulunur
+ */
 export function bekleyenSatislar(t: Tx | DB): BekleyenSatisDTO[] {
-  const rows = t
+  const bekletilen = t
     .select({ id: schema.orders.id, no: schema.orders.no, total: schema.orders.total, parkedAt: schema.parkedSales.parkedAt, parkedBy: schema.parkedSales.parkedBy, label: schema.parkedSales.label })
     .from(schema.parkedSales)
     .innerJoin(schema.orders, eq(schema.orders.id, schema.parkedSales.orderId))
     .where(eq(schema.orders.status, 'acik'))
     .orderBy(asc(schema.parkedSales.parkedAt), asc(schema.orders.no))
     .all();
-  if (!rows.length) return [];
+  const bekleyenler = new Set(bekletilen.map((r) => r.id));
+  const gun = getOpenDay(t);
+  const acik = gun
+    ? t
+        .select({ id: schema.orders.id, no: schema.orders.no, total: schema.orders.total, parkedAt: schema.orders.openedAt, parkedBy: schema.orders.openedBy })
+        .from(schema.orders)
+        .where(and(eq(schema.orders.dayId, gun.id), eq(schema.orders.status, 'acik'), eq(schema.orders.type, 'tezgah'), eq(schema.orders.source, 'pos')))
+        .orderBy(asc(schema.orders.openedAt), asc(schema.orders.no))
+        .all()
+        .filter((r) => !bekleyenler.has(r.id))
+    : [];
+  const kimlikler = [...bekleyenler, ...acik.map((r) => r.id)];
+  if (!kimlikler.length) return [];
   const adetler = new Map(
     t
       .select({ orderId: schema.orderItems.orderId, n: sql<number>`sum(${schema.orderItems.qty})` })
       .from(schema.orderItems)
-      .where(and(inArray(schema.orderItems.orderId, rows.map((r) => r.id)), eq(schema.orderItems.voided, false)))
+      .where(and(inArray(schema.orderItems.orderId, kimlikler), eq(schema.orderItems.voided, false)))
       .groupBy(schema.orderItems.orderId)
       .all()
       .map((r) => [r.orderId, r.n]),
   );
   const adlar = userNameMap(t);
-  return rows.map((r) => ({ ...r, parkedBy: adlar.get(r.parkedBy) ?? null, items: adetler.get(r.id) ?? 0 }));
+  const satirda = (r: { id: string; parkedBy: string | null }) => ({ parkedBy: (r.parkedBy && adlar.get(r.parkedBy)) || null, items: adetler.get(r.id) ?? 0 });
+  return [
+    ...bekletilen.map((r) => ({ ...r, ...satirda(r) })),
+    ...acik.filter((r) => adetler.has(r.id) || odemesiVar(t, r.id)).map((r) => ({ ...r, label: null, ...satirda(r), yarim: true as const })),
+  ];
 }

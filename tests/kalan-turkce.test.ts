@@ -86,6 +86,21 @@ describe('"Denemeyi bitir": silinecek kayıtlar', () => {
     ]);
   });
 
+  it('mağazada stoğun da silineceği söylenir (sayılarla); stok kapalı ve kaydı yoksa söylenmez, kafede liste aynı kalır', () => {
+    expect(metin(magaza, 'en', { stockProducts: 640, stockMovements: 1310 })).toContain('Stock: on-hand quantities of 640 products and 1,310 stock movements (including the opening count, goods receipts and transfers)');
+    expect(metin(magaza, 'tr', { stockProducts: 0, stockMovements: 0 })).toContain('Stok: 0 ürünün eldeki adedi ve 0 stok hareketi (açılış sayımı, mal kabul, transfer dahil)');
+    const stoksuz = { ...magaza, ozellikler: ['barkod'] } as SubeProfili;
+    expect(metin(stoksuz, 'en', { stockProducts: 0, stockMovements: 0 })).toHaveLength(4);
+    expect(metin(stoksuz, 'en', { stockProducts: 1, stockMovements: 0 })).toHaveLength(5);
+    expect(metin(null, 'tr', { stockProducts: 0, stockMovements: 0 })).toEqual(kafe);
+    expect(cevir('en', 'deneme.ayrica.stok')).toBe('Stock starts from zero. Do the opening count after this step, with the day open on the till');
+  });
+
+  it('mağazada yeni PIN’iyle girecek ilk personel "örnek PIN’i kapanır" listesinde sayılmaz', () => {
+    const kart = read('src/components/admin/DenemeCard.tsx');
+    expect(kart).toContain("const kapananlar = magaza && ilk ? status.samplePinUsers.filter((u) => !ilk.some((k) => k.ad === u.name)) : status.samplePinUsers;");
+  });
+
   it('silinecek kaydı varsa gizlenmez (kasa mağaza olmadan önce kafe gibi denendiyse)', () => {
     const m = metin(magaza, 'en', { fiscalReceipts: 3, reservations: 2 });
     expect(m[0]).toContain('cash register receipts (3)');

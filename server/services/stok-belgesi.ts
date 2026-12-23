@@ -916,6 +916,8 @@ export interface OlayKaydi {
   ozet: { ad: string | null; tur?: StokOkutmaTuru };
 }
 
+/** Okutma kimliğinin biçimi (uuid, küçük harf) */
+const OLAY_KIMLIGI = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const olayAnahtari = (belge: number, id: string) => `olay:${belge}:${id}`;
 
 /** Kaydın biçimi yerinde mi (eski ya da bozuk kayıt gönderilmez) */
@@ -947,7 +949,10 @@ export function okutulanUrun(t: Tx, kod: string): { id: string; ad: string; pera
 
 /** Okutmayı giden kutusuna yazar (olay başına bir kayıt; dedupe anahtarı belge ve olay kimliği) */
 export function okutmayiKuyrugaYaz(t: Tx, k: OlayKaydi, now: number): void {
-  kayitYaz(t, olayAnahtari(k.baglam.belge, k.olay.id), k, now);
+  const anahtar = olayAnahtari(k.baglam.belge, k.olay.id);
+  // Okutmanın kimliğini sunucu üretir ve kimlik bir kez yazılır: her okutma kendi satırı, kendi kişisiyle durur
+  if (!OLAY_KIMLIGI.test(k.olay.id) || kayitBul(t, anahtar)) throw new Error('Okutmanın kimliği geçersiz ya da kullanılmış');
+  kayitYaz(t, anahtar, k, now);
 }
 
 /** Belgenin okutma kayıtları (eskisi önce) */

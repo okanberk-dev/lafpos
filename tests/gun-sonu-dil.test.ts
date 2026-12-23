@@ -310,6 +310,20 @@ describe('açık adisyon adı ve elle kapatma nedeni', () => {
     expect(elleNedeni({ code: 'yeni', reason: 'Yeni neden' }, 'en')).toBe('Yeni neden');
   });
 
+  it('toplu kapatmada kapanmayanın nedeni: Türkçede sunucunun metni, İngilizcede kodundan; mağazada "sale"', async () => {
+    const { atlamaNedeni } = await load('src/pages/cash/OpenChecks.tsx');
+    const s = (code: string, reason = 'Sunucunun metni') => ({ code, reason });
+    for (const kod of ['changed', 'order_closed', 'paid', 'baska']) for (const magaza of [true, false]) expect(atlamaNedeni(s(kod), 'tr', magaza)).toBe('Sunucunun metni');
+    expect(atlamaNedeni(s('changed'), 'en', true)).toBe('It changed after you opened the list; open the sale and check, or try again');
+    expect(atlamaNedeni(s('changed'), 'en', false)).toBe('It changed after you opened the list; open the bill and check, or try again');
+    expect(atlamaNedeni(s('order_closed'), 'en', true)).toBe('It was closed in the meantime');
+    for (const kod of ['online', 'platform', 'okc', 'paid', 'room', 'editing']) {
+      expect(atlamaNedeni(s(kod), 'en', true), kod).not.toMatch(/[çğışöüİ]|\bbill\b/);
+      expect(atlamaNedeni(s(kod), 'en', true), kod).not.toBe('Sunucunun metni');
+    }
+    expect(atlamaNedeni(s('baska'), 'en', true)).toBe('Sunucunun metni');
+  });
+
   it('ödenmez penceresinin alt satırı: Türkçe ödeme ekranınınkiyle aynı, İngilizcede İngilizce', async () => {
     const { odenmezSubtitle } = await load('src/pages/cash/OpenChecks.tsx');
     const k = (total: number, empty = false) => ({ total, empty, items: empty ? 0 : 1 });

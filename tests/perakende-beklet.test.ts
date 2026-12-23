@@ -152,7 +152,8 @@ describe('mağaza kasasında', () => {
   const beklet = (id: string, ad?: string, kim = 'kasa') => h.call<OrderDTO & Hata>(kim, 'POST', `/orders/${id}/beklet`, ad === undefined ? {} : { ad });
   const geriCagir = (id: string, ekrandaki?: string, kim = 'kasa', istek?: string) =>
     h.call<GeriCagirmaDTO & Hata>(kim, 'POST', `/orders/${id}/geri-cagir`, { ...(ekrandaki ? { ekrandaki } : {}), ...(istek ? { istek } : {}) });
-  const liste = (kim = 'kasa') => h.ok<BekleyenSatisDTO[]>(kim, 'GET', '/orders/bekleyenler');
+  // Bekletilmeden açık duran satışlar da listede (aşağıda "yarım kalan satışlar"); burada bekletilenler denetlenir
+  const liste = async (kim = 'kasa') => (await h.ok<BekleyenSatisDTO[]>(kim, 'GET', '/orders/bekleyenler')).filter((x) => !x.yarim);
   const oku = (id: string, kim = 'kasa') => h.ok<OrderDTO>(kim, 'GET', `/orders/${id}`);
   const iptal = (id: string) => h.ok('mudur', 'POST', `/orders/${id}/cancel`, { reason: 'Deneme' });
   const ode = (o: OrderDTO, tutar = o.total) => h.ok<{ order: OrderDTO }>('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: nakit, amount: tutar });
@@ -529,17 +530,70 @@ describe('mağaza kasasında', () => {
   });
 });
 
+describe('yarım kalan satışlar listede (bekletilmeden ekrandan ayrılınan)', () => {
+  let urun = '';
+  let nakit = '';
+  const acilan: string[] = [];
+  const satis = async (adet: number) => {
+    const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+    acilan.push(o.id);
+    return adet ? h.ok<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: urun, qty: adet }] }) : o;
+  };
+  const liste = (kim = 'kasa') => h.ok<BekleyenSatisDTO[]>(kim, 'GET', '/orders/bekleyenler');
+  beforeAll(async () => {
+    client.db.update(client.schema.businessDays).set({ date: '2026-01-06' }).run();
+    await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    urun = client.db.select().from(client.schema.products).where(eq(client.schema.products.name, 'Cotton Pillow')).get()!.id;
+    nakit = h.boot.paymentMethods.find((m) => m.kind === 'nakit')!.id;
+  });
+
+  it('ürünlü ve ödemesi yarım kalan satış sonda, açılış sırasıyla ve `yarim` ile; bekletilen önce ve alansız; boş satış yok', async () => {
+    const a = await satis(2);
+    const b = await satis(1);
+    const kismi = await h.ok<{ order: OrderDTO }>('kasa', 'POST', `/orders/${b.id}/payments`, { methodId: nakit, amount: 10_000 });
+    const bekletilen = await satis(1);
+    await h.ok('kasa', 'POST', `/orders/${bekletilen.id}/beklet`, { ad: 'mavi' });
+    await satis(0);
+    const silinmis = await satis(1);
+    await h.ok('mudur', 'POST', `/orders/${silinmis.id}/items/${silinmis.items[0]!.id}/void`, { qty: 1, reason: 'Vazgeçti' });
+    // Gel-al siparişi tezgâh satışı değildir
+    const gelal = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'gelal' });
+    await h.ok('kasa', 'POST', `/orders/${gelal.id}/items`, { items: [{ productId: urun, qty: 1 }] });
+    acilan.push(gelal.id);
+
+    const l = await liste('mudur');
+    expect(l.map((x) => [x.no, x.yarim, x.items, x.label])).toEqual([
+      [bekletilen.no, undefined, 1, 'mavi'],
+      [a.no, true, 2, null],
+      [b.no, true, 1, null],
+    ]);
+    expect(Object.hasOwn(l[0]!, 'yarim')).toBe(false);
+    expect(l[1]).toEqual({ id: a.id, no: a.no, total: a.total, items: 2, parkedAt: a.openedAt, parkedBy: a.waiterName, label: null, yarim: true });
+    expect(l[2]!.total).toBe(kismi.order.total);
+    // Kapanınca düşer
+    await h.ok('kasa', 'POST', `/orders/${b.id}/payments`, { methodId: nakit, amount: b.total - 10_000 });
+    expect((await liste()).map((x) => x.id)).toEqual([bekletilen.id, a.id]);
+  });
+
+  it('kapanmış günün satışı listede yok', async () => {
+    const once = await liste();
+    expect(once.some((x) => x.yarim)).toBe(true);
+    client.db.update(client.schema.businessDays).set({ closedAt: 1 }).where(sql`closed_at is null`).run();
+    expect((await liste()).filter((x) => x.yarim)).toEqual([]);
+  });
+});
+
 describe('bekleyen satışın ekranı', () => {
   const ekran = src('src/pages/order/perakende/PerakendeSatis.tsx');
   it('okutulan ürün eklenmez ve sessizce düşmez: okuma anında da kuyruktaki ürün işlenirken de uyarı', () => {
     expect(ekran).toMatch(/if \(bekliyor\) \{\s*uyar\(\);\s*toast\.warn\(t\('perakende\.bekliyorOkutma'\)\);\s*return;/);
-    expect(ekran).toMatch(/if \(o\.bekletme\) \{\s*\/\/[^\n]*\n\s*uyar\(\);\s*toast\.warn\(t\('perakende\.bekliyorOkutma'\)\);\s*return;/);
+    expect(ekran).toMatch(/if \(o\.bekletme \|\| kilitli\) \{\s*\/\/[^\n]*\n\s*eklenmediAd\(ad, t\(o\.bekletme \|\| devamYarim \? 'perakende\.bekliyorBaslik' : 'perakende\.baskaKasadaBaslik'\)\);\s*return;/);
   });
   it('bekletmesi bu ekran sürdürmeden kalkan satış (başka kasada geri çağrıldı) salt okunur kalır; okutma ona gitmez', () => {
     expect(ekran).toMatch(/const editable = [^;\n]*!kilitli[^;\n]*;/);
     expect(ekran).toMatch(/const bekletmeKalkti = acik && !order\.bekletme && gorulenBekletme !== null && gorulenBekletme !== surdurulen;/);
-    // Okuma anında ve kuyruktaki ürün işlenirken
-    expect(ekran.match(/if \(kilitli\) \{[^}]*uyar\(\);\s*toast\.warn\(t\(devamYarim \? 'perakende\.bekliyorOkutma' : 'perakende\.baskaKasadaOkutma'\)\);\s*return;/g)).toHaveLength(2);
+    // Okuma anında (kuyruktaki ürün işlenirken: yukarıda)
+    expect(ekran.match(/if \(kilitli\) \{[^}]*uyar\(\);\s*toast\.warn\(t\(devamYarim \? 'perakende\.bekliyorOkutma' : 'perakende\.baskaKasadaOkutma'\)\);\s*return;/g)).toHaveLength(1);
     // Ana eylem "Yeni satış"; geri çağırma o satışı ekrandaki diye bekletmez
     expect(ekran).toMatch(/\) : baskaKasada \? \(\s*<Button[^>]*onClick=\{\(\) => void yeniSatis\(\)\}>/);
     expect(ekran).toContain('ekrandaki: bekletmeKalkti ? null : order.id, istek');

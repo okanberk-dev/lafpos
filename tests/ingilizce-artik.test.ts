@@ -5,8 +5,10 @@ import { DOGRULAMA_BEKLIYOR, ILK_PERSONEL_ETIKETI, ILK_PERSONEL_ROLLERI } from '
 import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
 import { KASA_BILGISAYARI_ETIKET, KASA_BILGISAYARI_OGELERI } from '@shared/kasa-bilgisayari';
 import { GRACE_DAYS, LISANS_NEDENLERI, licenseState, TRIAL_DAYS } from '@shared/lisans';
+import { fmtDateTime } from '@shared/time';
 import { hareketNotu } from '../src/lib/hesap-notu';
 import { lisansMetni } from '../src/lib/lisans';
+import { tarihSaat } from '../src/lib/rapor-bicim';
 
 /**
  * İngilizce mağazada Türkçe kalan ekranlar ve iletiler (KS34): Müşteriler ekranı (liste, kart, yeni müşteri, tahsilat ve
@@ -297,6 +299,9 @@ const SONRAKI: DilAnahtari[] = [
   'musteriler.hareketler.yazdirAdi',
   'deneme.sil.adisyonlarYalin',
   'deneme.sil.rezervasyonYalin',
+  'deneme.sil.stok',
+  'deneme.ayrica.stok',
+  'musteriler.cariKapali',
 ];
 
 describe('sözlük', () => {
@@ -456,5 +461,16 @@ describe('kaynak', () => {
     // Tahsilat ve sınır istekleri dile bakmaz
     expect(src).toContain("const send = (pin?: string) => post('/cash/collect', { customerId: selected, methodId: collect.methodId, amount, ...islemKoduGovdesi(ref, refOverride.current), requestId, approverPin: pin });");
     expect(src).toContain('await withApproval((pin) => patch(`/customers/${cust.id}`, { creditLimit: limit ? parseTL(limit) : null, approverPin: pin }));');
+  });
+});
+
+describe('Müşteriler ekranının tarihleri', () => {
+  it('son ziyaret, hesap hareketi ve son siparişler ekranın dilinde; Türkçesi bugünkü biçim', () => {
+    const an = Date.parse('2026-12-04T14:05:00+03:00');
+    expect(tarihSaat(an, 'tr')).toBe(fmtDateTime(an));
+    expect(tarihSaat(an, 'en')).toBe('04/12/2026, 14:05');
+    const kaynak = read('src/pages/CustomersPage.tsx');
+    expect(kaynak).not.toMatch(/fmtDateTime\(/);
+    expect(kaynak.match(/tarihSaat\([a-z.]+At, dil\)/gi)).toHaveLength(3);
   });
 });

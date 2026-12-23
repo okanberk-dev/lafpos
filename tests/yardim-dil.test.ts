@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { cevir, en, tr } from '@shared/dil';
 import { ALL_PERMISSIONS, type Permission, ROLE_DEFAULTS } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
-import { TERIM_BOLUMLERI, terimlerBolumlu } from '@shared/terimler';
-import { answerParts, answerText, FAQ_GROUPS, type FaqContext, faqFor, faqGrupAdi } from '../src/lib/faq';
+import { TERIM_BOLUMLERI, TERIMLER, terimlerBolumlu } from '@shared/terimler';
+import { answerParts, answerText, FAQ_GROUPS, type FaqContext, faqFor, faqGrupAdi, terimGorunur } from '../src/lib/faq';
 import { FAQ_EN, KAFE_ADLARI } from '../src/lib/faq-en';
 
 /** Yardım (sık sorulan sorular ve terimler) kişinin dilinde (K4): aynı kişiye iki dilde aynı sorular görünür */
@@ -48,6 +48,14 @@ describe('sık sorulan soruların İngilizcesi', () => {
     const eksik = new Set<string>();
     for (const c of BAGLAMLAR) for (const i of faqFor({ ...c, dil: 'en' })) for (const p of answerParts(i.answer)) if ('label' in p) for (const l of p.label) if (!adlar.has(l)) eksik.add(`${i.id}: ${l}`);
     expect([...eksik]).toEqual([]);
+  });
+
+  it('indirim: mağazada hazır neden yalnız boş alana yüzde yazar, kafede her zaman', () => {
+    const yanit = (dil: 'tr' | 'en', magaza: boolean) => answerText(faqFor({ ...ctx(ALL_PERMISSIONS, magaza ? { bar: false, profil: MAGAZA } : {}), dil }).find((i) => i.id === 'indirim')!.answer);
+    expect(yanit('tr', true)).toContain('hazır bir neden, alan boşsa yüzdesini kendiliğinden yazar; yazdığınız indirimi değiştirmez');
+    expect(yanit('en', true)).toContain('a ready-made reason fills in its percentage only when the field is empty; it does not change what you typed');
+    expect(yanit('tr', false)).toContain('hazır bir neden seçerseniz yüzdesi kendiliğinden yazılır');
+    expect(yanit('en', false)).toContain('if you choose a ready-made reason, its percentage fills in by itself');
   });
 
   it('mağaza şubesinde yanıtın andığı düğmeler perakende ekranınındır, "bill" değil "sale" denir', () => {
@@ -123,5 +131,18 @@ describe('sık sorulan soruların İngilizcesi', () => {
       for (const x of b.terimler) expect(`${x.tanim.ad} ${x.tanim.aciklama}`, x.id).not.toMatch(TURKCE);
     }
     expect(tr['yardim.baslik']).toBe('Sık sorulan sorular');
+  });
+
+  it('terimler şubenin profiline göre: kafede hepsi, mağazada siteyi, menü geçişini ve yurt dışında yazarkasayı anan yok', () => {
+    const adlar = (dil: 'tr' | 'en', profil?: SubeProfili) => terimlerBolumlu(dil).flatMap((b) => b.terimler).filter((x) => terimGorunur(x.id, profil));
+    expect(adlar('tr')).toHaveLength(Object.keys(TERIMLER).length);
+    const magaza = adlar('en', MAGAZA);
+    expect(magaza.map((x) => x.id)).toEqual(expect.arrayContaining(['kör sayım', 'devir', 'z raporu', 'anahtar', 'sürüm sabitleme']));
+    for (const x of magaza) expect(`${x.tanim.ad} ${x.tanim.aciklama}`, x.id).not.toMatch(/website|caf[eé]|training device|transition/i);
+    for (const x of adlar('tr', MAGAZA)) expect(`${x.tanim.ad} ${x.tanim.aciklama}`, x.id).not.toMatch(/\bsite|kafe|ÖKC/i);
+    // Türkiye'deki mağaza yazarkasa kullanır
+    const trMagaza = { ...MAGAZA, ulke: 'TR', paraBirimi: 'TRY', dil: 'tr' } as SubeProfili;
+    expect(adlar('tr', trMagaza).map((x) => x.id)).toContain('ÖKC');
+    expect(adlar('tr', trMagaza).map((x) => x.id)).not.toContain('geçiş raporu');
   });
 });

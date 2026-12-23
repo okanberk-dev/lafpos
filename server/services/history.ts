@@ -9,6 +9,7 @@ import { type DB, schema, type Tx } from '../db/client';
 import { type AuthUser, blindOrder, can, requirePermission, seesCashNumbers } from '../lib/auth';
 import { bad, ileti, notFound } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
+import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { satirAdlari } from './cesit-adi';
 import { orderToDTO, userNameMap } from './dto';
 import { kitchenItemOf, kitchenTicketOf, orderLabel } from './floor';
@@ -372,9 +373,16 @@ export function closedOrderDetail(t: Tx | DB, user: AuthUser, id: string): Close
     .where(and(eq(schema.fiscalReceipts.orderId, id), inArray(schema.fiscalReceipts.status, ['tamamlandi', 'fis_iptal']), isNotNull(schema.fiscalReceipts.receiptNo)))
     .orderBy(schema.fiscalReceipts.createdAt)
     .all();
+  const dto = orderToDTO(t, o);
+  // Mağazanın kör kasası fişi yeniden basar ve kalem iadesini geri ödeme yoluyla yapar: yalnız bugünün bu satışının
+  // ödemeleri, ayrı alanda (günün toplamı ve başka günler yok). Kafede alan hiç yok
+  const fisOdemeleri = !sees && o.status === 'kapali' && today.ids.includes(o.dayId) && kasadaEkAcik('magazaSatis', t) ? dto.payments.filter((p) => !p.refundedAt) : null;
   return {
-    order: blindOrder(user, orderToDTO(t, o)),
+    order: blindOrder(user, dto),
     paymentsHidden: o.status !== 'acik' && !sees,
+    ...(fisOdemeleri
+      ? { fisOdemeleri: fisOdemeleri.map((p) => ({ id: p.id, methodId: p.methodId, methodName: p.methodName, zField: p.zField, amount: p.amount, tip: p.tip, ...(p.reference ? { reference: p.reference } : {}) })) }
+      : {}),
     receipts: receipts.map((r) => ({ id: r.id, zNo: r.zNo, receiptNo: r.receiptNo, at: r.completedAt ?? r.updatedAt, cancelled: r.status === 'fis_iptal', amount: sees ? r.amount : null })),
     date: day?.date ?? today.today,
     // Eğitim gününün satışı (fişin damgası, KP-19/2): yalnız dili Türkçe olmayan şubede, damga da yalnız orada basılır;

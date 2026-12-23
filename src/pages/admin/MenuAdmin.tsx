@@ -530,11 +530,13 @@ export default function MenuAdmin() {
                 )
               }
             >
-              {siteUrl
-                ? t('urunler.bos.site', { yer: duzenlemeYeri(t, 'laffogato', kip) })
-                : kip === 'panel'
-                  ? t('urunler.bos.panel', { yer: duzenlemeYeri(t, 'panel', kip) })
-                  : t('urunler.bos.yerel')}
+              {magaza && kip === 'panel'
+                ? t('urunler.bos.magaza')
+                : siteUrl
+                  ? t('urunler.bos.site', { yer: duzenlemeYeri(t, 'laffogato', kip) })
+                  : kip === 'panel'
+                    ? t('urunler.bos.panel', { yer: duzenlemeYeri(t, 'panel', kip) })
+                    : t('urunler.bos.yerel')}
             </EmptyState>
           ) : (
             <EmptyState art="arama" title={q.trim() ? t('urunler.bos.arama', { q: q.trim() }) : t('urunler.bos.suzgec')} action={<Button onClick={clearFilters}>{t('urunler.suzgeciTemizle')}</Button>}>

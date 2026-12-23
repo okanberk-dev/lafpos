@@ -12,13 +12,14 @@ import { Chip, Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { applyNumpadKey, Numpad } from '@/components/ui/Numpad';
 import { Notice } from '@/components/ui/misc';
+import { gunSonunuTutan } from '@/lib/acik-satis';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { type Ceviri, useT } from '@/lib/dil';
 import { tusMetni } from '@/lib/numpad';
-import { useKapi } from '@/lib/profilKapisi';
+import { useEk, useKapi } from '@/lib/profilKapisi';
 import { closeFlowBody, type FarkIpucu, farkIpuclari, handoverFromKeep, keepFromHandover, splitError, suggestedKeep } from '@/lib/cashCount';
 import { cn } from '@/lib/cn';
 import { type DayCloseStep, resetDayCloseDraft, useDayCloseDraft } from '@/lib/dayCloseDraft';
@@ -123,6 +124,7 @@ export function DayCloseFlow({
   const t = useT();
   // Yemek kartı Türkiye kafesinin (KP-12): mağazada ve yurt dışında sayım başlığı ve ipuçları onu anmaz
   const yemekKarti = useKapi('yemekKarti');
+  const magaza = useEk('magazaSatis');
   const qc = useQueryClient();
   const me = useAuth((s) => s.me);
   const d = useDayCloseDraft();
@@ -145,7 +147,7 @@ export function DayCloseFlow({
     enabled: open && !!day && !result,
     refetchInterval: 30_000,
   });
-  const openCount = checks.data?.orders.length ?? 0;
+  const openCount = gunSonunuTutan(checks.data?.orders ?? []).length;
   const hadChecks = useRef(false);
   if (openCount > 0) hadChecks.current = true;
   // Pencere her açılışta yeniden bakar: önceki açılışta görülen liste bu açılışın adımını tutmasın
@@ -154,8 +156,8 @@ export function DayCloseFlow({
   }, [open]);
   useEffect(() => {
     if (!open || result || d.step !== 0 || !checks.data || checks.isFetching) return;
-    if (!checks.data.orders.length && !hadChecks.current) set({ step: 1 });
-  }, [open, result, d.step, checks.data, checks.isFetching]);
+    if (!openCount && !hadChecks.current) set({ step: 1 });
+  }, [open, result, d.step, checks.data, checks.isFetching, openCount]);
 
   const total = kurusOf(d.totalText);
   const counted = d.counted && d.totalText !== '';
@@ -307,7 +309,7 @@ export function DayCloseFlow({
         }
       >
         <div className="space-y-4 p-5">
-          <DayCloseDone summary={r.summary} closedAt={r.day.closedAt} lafmaliyet={boot.integrations.lafmaliyetPush && !r.day.trainingDay} counted={r.counted} keep={r.keep} handover={r.handover} />
+          <DayCloseDone summary={r.summary} closedAt={r.day.closedAt} lafmaliyet={boot.integrations.lafmaliyetPush && !r.day.trainingDay} counted={r.counted} keep={r.keep} handover={r.handover} mobilTurler={magaza ? boot.paymentMethods.filter((m) => m.kind === 'mobil').map((m) => m.id) : undefined} />
           {device === 'token' && <BekoNotice panel={ladminPush} kart={fotoKartiAcik(boot, r.day)} />}
           {/* Yazarkasa fişinin fotoğrafı (GF1): isteğe bağlı, gün kapandıktan sonra; "Bitti" her zaman kapatır */}
           <DayClosePhotoSlot day={r.day} device={device} />

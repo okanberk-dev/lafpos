@@ -1,6 +1,7 @@
 import type { SubeProfili } from '@shared/profil';
-import { kapiAcik, type ProfilKapiAnahtari } from '@shared/profil-ekranlari';
+import { ekAcik, kapiAcik, type ProfilKapiAnahtari } from '@shared/profil-ekranlari';
 import type { Permission } from '@shared/permissions';
+import { TERIM_KAPILARI, type TerimAdi } from '@shared/terimler';
 import type { Dil } from '@shared/dil';
 import { ALAN_ADI } from '@shared/eski-adlar';
 import { FAQ_EN, FAQ_GRUPLARI_EN, FAQ_SIPARIS_GRUBU_EN } from './faq-en';
@@ -91,6 +92,10 @@ const any =
 const all = () => true;
 /** Mağaza şubesi: satış ekranı perakende (`perakende.*` düğmeleri), adisyon yerine satış denir */
 const magazaMi = (c: FaqContext) => !kapiAcik('masa', c.profil);
+/** Önceki günlerin fişinden iade ekranı bu kişide açık mı */
+const gunlerArasiIade = (c: FaqContext) => ekAcik('magazaIade', c.profil) && c.can('iade.yap');
+/** Yardım'daki Terimler listesinde bu terim görünür mü: sorular gibi şubenin profiline göre; kafede hepsi */
+export const terimGorunur = (id: TerimAdi, profil: SubeProfili | null | undefined): boolean => kapiAcik(TERIM_KAPILARI[id], profil);
 /** Şubenin laffogato sitesi olabilir mi: mağazada yok, yanıt siteyi ve online siparişi anmaz */
 const siteVar = (c: FaqContext) => kapiAcik('site', c.profil);
 /** Kasa rakamlarını (ara rapor, beklenen nakit, Z özeti) görür mü: sunucunun `seesCashNumbers` kuralı (server/lib/auth.ts) */
@@ -216,6 +221,15 @@ const ENTRIES: Entry[] = [
         : '[[Siparişler › Kapanan]]’da adisyonu açıp [[Kalem iade et]]’e basın, iade edilecek kalemi seçip nedenini yazın; [[Geri verilecek]] tutar ekranda yazar. Adisyonu baştan düzeltmek gerekirse [[İşlemler › Yeniden aç]]; ikisi de yetkili onayı isteyebilir.',
   },
   {
+    // Yalnız mağaza: önce iade, sonra tam fiyatlı yeni satış (iki ayrı kayıt)
+    id: 'degisim',
+    group: 'satis',
+    show: (c) => magazaMi(c) && c.can('odeme.al') && c.can('siparis.al'),
+    question: 'Ürün değişimi nasıl yapılır?',
+    answer: (c) =>
+      `Önce ürünü iade alın: bugünün satışında [[Siparişler › Kapanan]]’da satışı açıp [[Kalem iade et]]’e basın${gunlerArasiIade(c) ? ', daha önceki günün satışında [[İşlemler › İade]]’de fişin kodunu okutun' : ''}; yetkili onaylar. Para müşterinin ödediği yoldan geri verilir. Sonra [[Değişim için yeni satış]]’a basın, yeni ürünü okutun ve tam fiyatını alın.`,
+  },
+  {
     id: 'odeme-duzelt',
     group: 'satis',
     show: any('odeme.al'),
@@ -229,7 +243,7 @@ const ENTRIES: Entry[] = [
     question: 'İndirim nasıl yapılır?',
     answer: (c) =>
       magazaMi(c)
-        ? 'Bütün satışa [[İşlemler › Satış indirimi]], tek ürüne satıra dokunup [[Satıra indirim]]. Yüzde ya da tutar yazıp nedeni seçin; hazır bir neden seçerseniz yüzdesi kendiliğinden yazılır. Kişinin indirim sınırını aşan indirim yetkili onayı ister.'
+        ? 'Bütün satışa [[İşlemler › Satış indirimi]], tek ürüne satıra dokunup [[Satıra indirim]]. Yüzde ya da tutar yazıp nedeni seçin. Satış indiriminde hazır bir neden, alan boşsa yüzdesini kendiliğinden yazar; yazdığınız indirimi değiştirmez. Kişinin indirim sınırını aşan indirim yetkili onayı ister.'
         : 'Bütün adisyona [[İndirim]], tek kaleme satıra dokunup [[Kaleme indirim]]. Yüzde ya da tutar yazıp nedeni seçin; hazır bir neden seçerseniz yüzdesi kendiliğinden yazılır. Kişinin indirim sınırını aşan indirim yetkili onayı ister.',
   },
   {

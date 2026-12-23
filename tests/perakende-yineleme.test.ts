@@ -262,8 +262,8 @@ describe('satış ekranı (src/pages/order/perakende)', () => {
 
   it('okutma, adet ve azaltma istek kimliği taşır; kimlik onayla yinelenen istekte de aynı (işlevin dışında üretilir)', () => {
     // Satırın adedi (okutma ve yazılan adet) ve azaltma: kimlik `kimlikli`nin dışında, yeni okutma yeni kimlik
-    expect(ekran.match(/const istek = newRequestId\(\);\s*(?:const res = await |void act\(\(\) => )kimlikli\(\(\) => post<OrderDTO>\(`\/orders\/\$\{[^}]+\}\/items\/\$\{[^}]+\}\/adet`, \{ ekle, istek \}\)\)/g)).toHaveLength(2);
-    expect(ekran).toMatch(/const istek = newRequestId\(\);\s*void act\(\(pin\) => kimlikli\(\(\) => post<OrderDTO>\(`\/orders\/\$\{order\.id\}\/items\/\$\{it\.id\}\/void`, \{ qty, reason: cevir\(fisDili\(boot\.profil\), 'perakende\.azaltNedeni'\), istek, approverPin: pin \}\)\)\);/);
+    expect(ekran.match(/const istek = newRequestId\(\);\s*(?:const res = await |void adetIstegi\(act\(\(\) => )kimlikli\(\(\) => post<OrderDTO>\(`\/orders\/\$\{[^}]+\}\/items\/\$\{[^}]+\}\/adet`, \{ ekle, istek \}\)\)/g)).toHaveLength(2);
+    expect(ekran).toMatch(/const istek = newRequestId\(\);\s*void adetIstegi\(act\(\(pin\) => kimlikli\(\(\) => post<OrderDTO>\(`\/orders\/\$\{order\.id\}\/items\/\$\{it\.id\}\/void`, \{ qty, reason: cevir\(fisDili\(boot\.profil\), 'perakende\.azaltNedeni'\), istek, approverPin: pin \}\)\)\)\);/);
     // Kayda geçen neden şubenin dilinde, ekranın dilinde değil: profilsiz (Türkiye) kasada eski metin harfi harfine
     expect(cevir(fisDili(null), 'perakende.azaltNedeni')).toBe('Adet azaltıldı');
     expect(cevir(fisDili(MAGAZA_PROFILI), 'perakende.azaltNedeni')).toBe('Quantity reduced');
@@ -277,9 +277,33 @@ describe('satış ekranı (src/pages/order/perakende)', () => {
     expect(pencere).toContain("act((pin) => kimlikli(() => post(`${yol}/void`, { qty: adet, reason: neden.trim(), istek, approverPin: pin })), t('perakende.silindi'))");
   });
 
-  it('kuyrukta ya da yolda istek varken Ödeme ve sıfır kapanış kapalı', () => {
+  it('eklenmeyen ürün sesle ve adıyla söylenir: barkod araması, adet, yeni satır, kuyrukta düşenler', () => {
+    expect(ekran).toMatch(/const eklenmediAd = \(ad: string, neden\?: string\) => \{\s*uyar\(\);\s*toast\.err\(t\('perakende\.eklenmediAd', \{ ad \}\)/);
+    const isle = ekran.slice(ekran.indexOf('const isle = async'), ekran.indexOf('const isleRef = useRef'));
+    expect(isle).not.toContain('toast.err(');
+    expect(isle.match(/eklenmediAd\(/g)).toHaveLength(6);
+    expect(isle).toMatch(/if \(!o \|\| o\.status !== 'acik'\) \{\s*\/\/[^\n]*\n\s*eklenmediAd\(ad, t\('perakende\.acikDegil'\)\);\s*return;/);
+    // Düşen okutma başına tek kart ve tek ses: neden ürünün adıyla aynı kartta, ayrı uyarı yok
+    const eklerken = isle.slice(isle.indexOf('const o = guncel();'));
+    expect(eklerken).not.toMatch(/uyar\(\)|toast\.(warn|err)\(/);
+    expect(eklerken).toMatch(/\(e\) => \{\s*hata = errorMessage\(e\);\s*\}\);\s*if \(!res\) \{\s*eklenmediAd\(ad, hata\);/);
+    expect(src('src/pages/order/useOrder.ts')).toContain('if (bildir) bildir(e);\n        else toast.err(errorMessage(e));');
+    expect([cevir('tr', 'perakende.acikDegil'), cevir('en', 'perakende.acikDegil')]).toEqual(['Satış açık değil', 'The sale isn’t open']);
+    expect(cevir('en', 'perakende.eklenmediAd', { ad: 'Towel' })).toBe('Not added: Towel. Scan it again');
+    expect(cevir('tr', 'perakende.eklenmediAd', { ad: 'Havlu' })).toBe('Eklenmedi: Havlu. Yeniden okutun');
+  });
+
+  it('kuyrukta ya da yolda istek varken sıfır kapanış kapalı; basılan Ödeme istek bitince açılır, istek olmazsa düşer', () => {
     expect(ekran).toContain('const istekYolda = bekleyen > 0 || yolda > 0;');
-    expect(ekran).toMatch(/<Button size="lg" variant="ink" block disabled=\{REMOTE \|\| !odemeAlir \|\| kalan <= 0 \|\| istekYolda\} onClick=\{\(\) => setPencere\('odeme'\)\}>/);
+    expect(ekran).toContain('<Button size="lg" variant="ink" block loading={odemeBekliyor && istekYolda} disabled={REMOTE || !odemeAlir || kalan <= 0} onClick={odemeyeGec}>');
+    // Pencere yalnız istekler bitince; başka pencere açıksa ya da satış kilitlendiyse açılmaz; en çok 5 sn beklenir
+    expect(ekran).toMatch(/if \(!odemeBekliyor \|\| istekYolda\) return;\s*setOdemeBekliyor\(false\);\s*if \(odemeAcilir\) setPencere\('odeme'\);/);
+    expect(ekran).toContain('const odemeAcilir = !!order && acik && !kilitli && order.total > order.paid && !satir && pencere === null;');
+    expect(ekran).toContain('const ODEME_BEKLER_MS = 5000;');
+    expect(ekran).toMatch(/if \(!\(await istek\)\) odemeVazgec\(\);/);
+    // Yazılmakta olan adet okutmadan ve ödemeden önce uygulanır
+    expect(ekran).toMatch(/adetTaslagi\.current\?\.\(\);\s*sira\(\{ kod \}\);/);
+    expect(ekran).toMatch(/const odemeyeGec = \(\) => \{\s*adetTaslagi\.current\?\.\(\);\s*setOdemeBekliyor\(true\);/);
     expect(ekran).toMatch(/<Button size="lg" variant="ink" block loading=\{mesgul\} disabled=\{istekYolda\} onClick=\{sifirKapat\}>/);
     expect(ekran).toMatch(/const sifirKapat = \(\) =>\s*void once\(async \(\) => \{\s*if \(istekYolda\) return;/);
     // Sayaç her kimlikli istekte artar ve yanıtla (hata da) düşer

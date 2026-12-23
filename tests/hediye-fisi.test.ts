@@ -257,6 +257,18 @@ describe('kasada', () => {
     // Yanıt kapanan satışın dökümü: kod satış fişininki, kör kasada ödeme dökümü yine gizli
     expect(r.json).toEqual(await h.ok('kasa', 'GET', `/history/orders/${fis.id}`));
     expect([r.json.order.fisKodu, r.json.paymentsHidden, r.json.order.payments]).toEqual([fis.fisKodu, true, []]);
+    // Yeniden yazdırılan fişin ödeme satırları (K15): yalnız bugünün bu satışınınki, ayrı alanda; listede ve toplamda yok
+    const nakit = (await h.ok<ClosedOrderDetailDTO>('mudur', 'GET', `/history/orders/${fis.id}`)).order.payments;
+    expect(nakit).toHaveLength(1);
+    const p = nakit[0]!;
+    expect(r.json.fisOdemeleri).toEqual([{ id: p.id, methodId: p.methodId, methodName: p.methodName, zField: 'cash', amount: fis.total, tip: 0 }]);
+    expect((await h.ok<ClosedOrderDetailDTO>('mudur', 'GET', `/history/orders/${fis.id}`)).fisOdemeleri).toBeUndefined();
+    expect((await h.ok<{ rows: { methods: string[] }[] }>('kasa', 'GET', '/history/orders')).rows.every((x) => !x.methods.length)).toBe(true);
+    const { BillReceipt } = (await import(/* @vite-ignore */ PRINT)) as Print;
+    paraAyarla(KE);
+    const kagit = renderToStaticMarkup(createElement(BillReceipt, { order: r.json.order, boot: boot(KE), sizeLabel: (s: string) => s, alinan: r.json.fisOdemeleri }));
+    paraAyarla(null);
+    expect(kagit).toContain(`<span class="rc-l">${p.methodName}</span>`);
     expect((await bas('garson', fis.id)).status).toBe(200);
     expect({ veri: veri(), govde: govde(), gun: await gun() }).toEqual(once);
 
@@ -287,6 +299,8 @@ describe('kasada', () => {
     expect((await ara(kod)).todayRows!.map((x) => x.orderId)).toEqual([fis.id]);
     await gunuKapat(3);
     await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+    // Önceki günün satışında ödeme satırları gelmez
+    expect((await h.call<ClosedOrderDetailDTO>('kasa', 'GET', `/history/orders/${fis.id}`)).json.fisOdemeleri).toBeUndefined();
     expect((await ara(kod)).rows.map((x) => x.orderId)).toEqual([fis.id]);
     const once = kayitlar().length;
     const yetkiler = async (who: string) => (await h.acilis<BootstrapDTO>(who)).me.permissions.includes('rapor.gor');

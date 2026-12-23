@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Layers } from 'lucide-react';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { subeEtiketiOf, TUMU } from '@shared/uzaktan-sube';
 import { cn } from '@/lib/cn';
@@ -81,6 +81,13 @@ export function RemoteShopBar() {
     document.title = title ?? BASE_TITLE;
   }, [title]);
 
+  // Telefonda şerit yana kayar: seçili şubenin adı yarım kalmasın
+  const seciliRef = useRef<HTMLButtonElement>(null);
+  const seciliId = tumu ? TUMU : current?.id;
+  useEffect(() => {
+    seciliRef.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }, [multi, seciliId, shops.length]);
+
   if (!multi) return null;
   const options = [{ id: TUMU, label: hesapT('tumu.ad') }, ...shops.map((s) => ({ id: s.id, label: subeEtiketiOf(s, hesapDili) }))];
   return (
@@ -91,6 +98,7 @@ export function RemoteShopBar() {
           return (
             <button
               key={o.id}
+              ref={on ? seciliRef : undefined}
               type="button"
               aria-pressed={on}
               onClick={() => select(o.id)}

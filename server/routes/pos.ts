@@ -498,15 +498,18 @@ posRoutes.post('/orders/:id/refund-items', async (c) => {
       items: z.array(z.object({ itemId: z.string(), qty: z.number().int().min(1), damaged: z.boolean().optional() })).min(1).max(100),
       reason,
       expectTotal: kurus.nullish(),
+      // Geri ödemenin işlem kodu (M-Pesa, kart): isteğe bağlı, yalnız mağaza kasasında okunur
+      references: z.array(z.object({ methodId: z.string(), reference: z.string().max(200).nullish() })).max(50).optional(),
       ...approver,
     }),
   );
   const actor = actorFrom(c, input.approverPin);
   const id = c.req.param('id');
   const before = lossOf('iptal', id).value;
-  const res = write((t, fx) => orders.refundItems(t, actor, fx, id, { items: input.items, reason: input.reason, expectTotal: input.expectTotal }));
+  const res = write((t, fx) => orders.refundItems(t, actor, fx, id, { items: input.items, reason: input.reason, expectTotal: input.expectTotal, references: input.references }));
   afterLoss('iptal', id, before, actor.user.id);
-  return c.json({ order: dto(c, id), refunded: res.refunded, methods: res.methods });
+  // `fis`: mağazada basılacak iade fişi; kafede alan yok
+  return c.json({ order: dto(c, id), refunded: res.refunded, methods: res.methods, ...(res.fis ? { fis: res.fis } : {}) });
 });
 
 /**

@@ -1,8 +1,15 @@
 import type { Dil, DilAnahtari } from '@shared/dil';
 import type { SubeProfili } from '@shared/profil';
-import { kapiAcik } from '@shared/profil-ekranlari';
+import { ekAcik, kapiAcik } from '@shared/profil-ekranlari';
 import type { DenemeStatusDTO } from '@shared/types';
 import { sayi } from './rapor-bicim';
+
+/**
+ * Pencere stoktan söz eder mi: şubede mağaza stoku açık ya da silinecek stok kaydı var (kafede ikisi de olmaz). Deneme bitince
+ * stok sıfırdan başlar; açılış sayımını denemede yapan mağaza bunu önceden bilsin. Stok sayısı gelmediyse söz edilmez
+ */
+export const stokSilinir = (c: DenemeStatusDTO['counts'], profil: SubeProfili | null | undefined): boolean =>
+  c.stockProducts != null && c.stockMovements != null && (ekAcik('magazaStok', profil) || c.stockProducts > 0 || c.stockMovements > 0);
 
 /**
  * "Denemeyi bitir" penceresinin "Silinecek deneme kayıtları" satırları (components/admin/DenemeCard.tsx): sözlük anahtarı ve
@@ -24,6 +31,7 @@ export function silinecekSatirlari(c: DenemeStatusDTO['counts'], profil: SubePro
       : kapiAcik('rezervasyon', profil) || c.reservations > 0
         ? [{ anahtar: 'deneme.sil.rezervasyonYalin' as const, degerler: { rezervasyon: n(c.reservations) } }]
         : []),
+    ...(stokSilinir(c, profil) ? [{ anahtar: 'deneme.sil.stok' as const, degerler: { urun: n(c.stockProducts ?? 0), hareket: n(c.stockMovements ?? 0) } }] : []),
     { anahtar: 'deneme.sil.musteriler' as const, degerler: { sayi: n(c.customers) } },
     { anahtar: 'deneme.sil.denetim' as const, degerler: { sayi: n(c.audit) } },
   ];

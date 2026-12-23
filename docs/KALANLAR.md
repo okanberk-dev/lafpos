@@ -11,7 +11,7 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 
 Son güncelleme: 22 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni, S-08'in 1. ve 2. dilimi, mağazanın sade
 fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce arama, Uzaktan'da üyeye şube sınırı ana dalda, 0.93.0; kişiye bağlı dil
-0.94.0, 0.98.0, 0.99.0 ve 0.100.0; GitHub Actions kilitli, CI yerelde).
+0.94.0, 0.98.0, 0.99.0 ve 0.100.0; testler GitHub Actions'ta).
 
 ## 0. Şu anki durum (22 Aralık 2026)
 
@@ -54,6 +54,12 @@ fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce a
   mağazanın sözüyle), Site ve Asil paneli, bağlantı bilgileri, müşteri ekranı, yazarkasa, paket platformları, masa planı,
   seçenekler, mal girişi ve bu ekranların gösterdiği sunucu metinleri, dikkat isteyenler listesi. Bilerek Türkçe kalan: Denetim kaydı
   ekranının satırları, listenin yazarkasa, paket platformu ve site uyarıları ile yetki ve ayar adlarını sayan satırları, siparişe yazılmış ödeme ve not metinleri (veri), yazarkasanın kendi menü adları.
+- **Mağazanın açılış düzeltmeleri bitti** (0.101.0, göç yok; dal `magaza-acilis-duzeltmeleri`, birleştirme bekliyor): yarım
+  satışa dönüş, boş satışın el değiştirmesi, aynı gün iadesinin kodu ve fişi, değişim için yeni satış, Ürünleri yenile,
+  barkoddan bağlama, gün sonu özetinde mobil para, denemeyi bitirirken stok uyarısı; docs/02 "Gün sonunda açık adisyonlar",
+  docs/03 §4l ve docs/kenya/iade-tasarim.md.
+  Mağaza fişinde ara toplam ve altındaki indirim satırı yalnız satışın bütününe yapılan indirimi anlatır (ürünün indirimi kendi
+  satırının altında); `tests/fixtures/fis-kenya.golden.json` bunun için sahibin onayıyla yenilendi (23 Aralık 2026).
 - **Sıradaki:** kalan mağaza dilimleri.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar

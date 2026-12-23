@@ -8,6 +8,7 @@ import { cevir, type DilAnahtari, en, etkinDiliKur, tr } from '@shared/dil';
 import { paraAyarla } from '@shared/money';
 import type { SubeProfili } from '@shared/profil';
 import { UNSPECIFIED_RECIPIENT } from '@shared/teslim';
+import type { ZSummary } from '@shared/types';
 import { pushToast } from '../src/lib/lafmaliyet';
 
 /**
@@ -106,6 +107,7 @@ const ESKI: [DilAnahtari, string][] = [
   ['kasa.z.dagilim', 'Ödeme dağılımı: {liste}'],
   ['kasa.z.dagilimPay', '{ad} yüzde {pay}'],
   ['kasa.z.dagilimBaslik', '{ad} %{pay}'],
+  ['kasa.z.diger', 'Diğer'],
   ['kasa.z.grup.nakit', 'Nakit'],
   ['kasa.z.grup.kart', 'Kart'],
   ['kasa.z.grup.yemek', 'Yemek kartı'],
@@ -297,6 +299,32 @@ describe('gün sonu özeti', () => {
     const tuttu = await ozetCiz({ summary: ozet({ cashDiff: 0 }), counted: 1, keep: 1, handover: null, lafmaliyet: false });
     expect(tuttu).toContain('Balanced');
     for (const html of [tam, kor, sayimsiz, tuttu]) expect(metin(html)).not.toMatch(TURKCE);
+  });
+
+  it('mağazada karolar net satışı tamamlar: M-Pesa adıyla, veresiye "Other", önceki gün iadesi ayrı; kafede yalnız nakit ve kart', async () => {
+    paraAyarla(KES);
+    useDil.setState({ dil: 'en' });
+    const s = ozet({
+      netSales: 100000,
+      byZField: { cash: 30000, card: 20000, meal_card: 0, online: 0, other: 50000 },
+      payments: [
+        { methodId: 'n', name: 'Cash', zField: 'cash', channel: null, count: 1, amount: 30000, tips: 0 },
+        { methodId: 'k', name: 'Card', zField: 'card', channel: null, count: 1, amount: 20000, tips: 0 },
+        { methodId: 'm', name: 'M-Pesa', zField: 'other', channel: null, count: 2, amount: 35000, tips: 0 },
+        { methodId: 'c', name: 'On account', zField: 'other', channel: null, count: 1, amount: 15000, tips: 0 },
+      ],
+      oncekiGunIadeleri: { count: 1, total: 5000, cash: 5000, payments: [], kdv: [], docs: [] },
+    }) as unknown as ZSummary;
+    const { odemeKarolari } = await import('../src/lib/gun-sonu-karolari');
+    const k = odemeKarolari(s, ['m']);
+    expect(k).toEqual({ mobil: [{ id: 'm', ad: 'M-Pesa', tutar: 35000 }], diger: 15000 });
+    expect(s.byZField.cash + s.byZField.card + k.mobil[0]!.tutar + k.diger).toBe(s.netSales);
+    // Tür dökümü olmayan eski özet: hepsi tek karoda
+    expect(odemeKarolari({ byZField: s.byZField }, ['m'])).toEqual({ mobil: [], diger: 50000 });
+    const magaza = await ozetCiz({ summary: s, counted: 1, keep: 1, handover: null, mobilTurler: ['m'] });
+    for (const x of ['M-Pesa', 'Other', 'Returns from earlier days']) expect(magaza).toContain(x);
+    const eski = await ozetCiz({ summary: s, counted: 1, keep: 1, handover: null });
+    for (const x of ['M-Pesa', 'Other', 'Returns from earlier days']) expect(eski).not.toContain(x);
   });
 
   it('İngilizce "Kasayı say" adımının hareket bölümü', async () => {

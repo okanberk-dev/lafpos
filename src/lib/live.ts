@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
 import type { LiveEvent, LiveTopic } from '@shared/events';
 import { getToken, sessionEnded } from './api';
+import { ekrandakiSatisiUnut } from './counter';
 
 type Status = 'baglaniyor' | 'canli' | 'kopuk';
 
@@ -122,5 +123,7 @@ function handleChunk(qc: QueryClient, chunk: string) {
   // (açılış verisinin `autoEod`'u), kapanış ekranı bayat kararla açılmasın
   if (e.topic === 'okc' && e.kind === 'okc.eod') qc.invalidateQueries({ queryKey: ['bootstrap'] });
   if (e.orderId) qc.invalidateQueries({ queryKey: ['order', e.orderId] });
+  // Mağazada bekletilen satış herhangi bir kasada geri çağrılabilir: başka ekranda duran cihazın "Satış"ı da ona dönmez
+  if (e.kind === 'order.parked' && e.orderId) ekrandakiSatisiUnut(e.orderId);
   for (const fn of listeners) fn(e);
 }

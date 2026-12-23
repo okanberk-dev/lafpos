@@ -11,8 +11,9 @@ import { applyNumpadKey, Numpad } from '@/components/ui/Numpad';
 import { EmptyState, ErrorState, Skeleton, Tabs } from '@/components/ui/misc';
 import { get, patch, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { cn } from '@/lib/cn';
+import { hazirYuzdeYazilir } from '@/lib/hazir-neden';
 import { hazirAd, secenekMetni } from '@/lib/kafe-dil';
 import { groupTyped } from '@/lib/numpad';
 import { TypedAmount } from './TypedAmount';
@@ -214,9 +215,10 @@ export function TransferModal({
  * `title`: mağazanın satış ekranında "Satış indirimi" (KP-15a); verilmezse kafedeki "Adisyon indirimi". Metinler ekranın
  * dilinde (KS07); hazır nedenler şubenin ayarından, çevrilmez
  */
-export function OrderDiscountModal({ order, open, onClose, act, title }: { order: OrderDTO; open: boolean; onClose: () => void; act: Act; title?: string }) {
+export function OrderDiscountModal({ order, open, onClose, act, title, oneri }: { order: OrderDTO; open: boolean; onClose: () => void; act: Act; title?: string; /** Mağaza: hazır nedenin yüzdesi yalnız boş değere yazılır (@/lib/hazir-neden) */ oneri?: 'bosa' }) {
   const boot = useBoot();
   const t = useT();
+  const dil = useDilDegeri();
   const [type, setType] = useState<'percent' | 'amount'>('percent');
   const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
@@ -233,6 +235,11 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
   }, [open]);
   if (!open) return null;
   const numeric = type === 'percent' ? Number(value || 0) : (parseTL(value || '0') ?? 0);
+  const hazirYuzde = boot.settings.discountPresetPct;
+  const yuzdeli = hazirYuzdeYazilir({ yuzde: hazirYuzde, deger: numeric, oneri });
+  // Yüzde işareti İngilizce mağazada rakamın ardında (5%)
+  const isaretSonda = oneri === 'bosa' && dil === 'en';
+  const yuzdeIsareti = <span className={cn(isaretSonda ? 'ml-0.5' : 'mr-0.5', 'align-baseline text-[0.6em] font-medium text-muted')}>%</span>;
   // İndirim kalem indirimlerinden sonraki ara toplama uygulanır (sunucuyla aynı)
   const subtotal = order.totals.gross - order.totals.lineDiscounts;
   // Sunucu yüzdeyi 100'e, tutarı ara toplama kırpar: %150 ya da ₺19,50 yerine yazılan ₺1.950 sessizce %100 olmasın, alan söyler
@@ -302,8 +309,9 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
           >
             {type === 'percent' ? (
               <>
-                <span className="mr-0.5 align-baseline text-[0.6em] font-medium text-muted">%</span>
+                {!isaretSonda && yuzdeIsareti}
                 {groupTyped(value)}
+                {isaretSonda && yuzdeIsareti}
               </>
             ) : (
               <TypedAmount text={value} />
@@ -336,13 +344,13 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
                     setReason(r);
                     setError(null);
                     // Hazır nedenin yüzdesi (Öğrenci, Çalışan %15) kendiliğinden yazılır: tek dokunuş, sonra Uygula
-                    if (boot.settings.discountPresetPct > 0) {
+                    if (yuzdeli) {
                       setType('percent');
-                      setValue(String(boot.settings.discountPresetPct));
+                      setValue(String(hazirYuzde));
                     }
                   }}
                 >
-                  {boot.settings.discountPresetPct > 0 ? t('indirim.hazirYuzde', { neden: hazirAd('neden', r), yuzde: boot.settings.discountPresetPct }) : hazirAd('neden', r)}
+                  {yuzdeli ? t('indirim.hazirYuzde', { neden: hazirAd('neden', r), yuzde: hazirYuzde }) : hazirAd('neden', r)}
                 </Chip>
               ))}
             </div>

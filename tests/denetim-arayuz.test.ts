@@ -47,6 +47,10 @@ describe('dükkân seçici (bulgu 29; şube şeridi, 29 Kas 2026)', () => {
     expect(header).not.toMatch(/RemoteShop/);
     expect(shell).toMatch(/<LicenseStrip \/>[\s\S]{0,200}\{REMOTE && <RemoteShopBar \/>\}/);
     expect(shell).not.toMatch(/RemoteShopPicker \/>/);
+    // Telefonda seçili şubenin adı yarım kalmaz
+    const serit = src('src/components/RemoteShopPicker.tsx');
+    expect(serit).toContain("seciliRef.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' });");
+    expect(serit).toContain('ref={on ? seciliRef : undefined}');
   });
 });
 

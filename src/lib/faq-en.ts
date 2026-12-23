@@ -1,6 +1,6 @@
 import { ALAN_ADI } from '@shared/eski-adlar';
 import { cevir, type DilAnahtari } from '@shared/dil';
-import { kapiAcik } from '@shared/profil-ekranlari';
+import { ekAcik, kapiAcik } from '@shared/profil-ekranlari';
 import type { FaqContext, FaqGroup } from './faq';
 
 /**
@@ -140,6 +140,11 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
     answer: (c) =>
       `Open the ${magazaMi(c) ? 'sale' : 'bill'} in ${ad('nav.siparisler.ad', 'siparisler.sekme.kapanan')} and press ${ad('siparisler.iade.dugme')}, choose the item to return and enter the reason; the amount ${ad('siparisler.iade.geriVerilecek')} shows on the screen. If the ${magazaMi(c) ? 'sale' : 'bill'} needs correcting from the start, use ${ad('perakende.islemler', 'perakende.yenidenAc')}; both may need manager approval.`,
   },
+  degisim: {
+    question: 'How do I exchange an item?',
+    answer: (c) =>
+      `Take the item back first: for a sale made today, open it in ${ad('nav.siparisler.ad', 'siparisler.sekme.kapanan')} and press ${ad('siparisler.iade.dugme')}${ekAcik('magazaIade', c.profil) && c.can('iade.yap') ? `; for an earlier day, scan the receipt code in ${ad('perakende.islemler', 'perakende.iade')}` : ''}. A manager approves it. The money goes back the way the customer paid. Then press ${ad('degisim.yeniSatis')}, scan the new item and take its full price.`,
+  },
   'odeme-duzelt': {
     question: 'I took a payment with the wrong method. How do I correct it?',
     answer: () =>
@@ -152,7 +157,11 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
         magazaMi(c)
           ? `For the whole sale use ${ad('perakende.islemler', 'perakende.satisIndirimi')}; for one item, tap its line and use ${ad('perakende.satiraIndirim')}`
           : `For the whole bill use ${ad('perakende.indirim')}; for one item, tap its row and use ${kafe('kalemIndirimi')}`
-      }. Enter a percentage or an amount and choose the reason; if you choose a ready-made reason, its percentage fills in by itself. A discount above your limit needs manager approval.`,
+      }. Enter a percentage or an amount and choose the reason${
+        magazaMi(c)
+          ? '. For the whole sale, a ready-made reason fills in its percentage only when the field is empty; it does not change what you typed'
+          : '; if you choose a ready-made reason, its percentage fills in by itself'
+      }. A discount above your limit needs manager approval.`,
   },
   'acik-hesap': {
     question: 'How do I put a sale on account?',

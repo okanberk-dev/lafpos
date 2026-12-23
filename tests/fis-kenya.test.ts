@@ -184,8 +184,9 @@ describe('Kenya mağazasının satış fişleri İngilizce', () => {
       expect(h, ad).toContain('>Branch: Village Market · VMK<');
       expect(h, ad).toContain(satir('Date', '15/12/2026, 18:30'));
       expect(h, ad).toContain(`<span class="rc-l">Cashier: ${KASIYER}</span></div>`);
-      expect(h, ad).toContain(satir('Subtotal', tlPlain(o.totals.gross)));
-      expect(h, ad).toContain(satir('Discount (Staff)', `-${tlPlain(o.totals.lineDiscounts + o.totals.orderDiscount)}`));
+      // Ürünün indirimi kendi satırının altında; alttaki iki satır yalnız satışın bütününe yapılan indirimi anlatır
+      expect(h, ad).toContain(satir('Subtotal', tlPlain(o.totals.gross - o.totals.lineDiscounts)));
+      expect(h, ad).toContain(satir('Discount (Staff)', `-${tlPlain(o.totals.orderDiscount)}`));
       expect(h, ad).toContain(`>Discount (Student)</span><span class="rc-r">-${tlPlain(193_500)}<`);
       expect(h, ad).toContain('>Scented Candle</span><span class="rc-r">FREE<');
       expect(h, ad).toContain('>Note: Gift wrap<');
@@ -220,6 +221,17 @@ describe('Kenya mağazasının satış fişleri İngilizce', () => {
     expect(o.totals.gross - o.totals.lineDiscounts - o.totals.orderDiscount).toBe(o.total);
     expect(o.items.filter((i) => !i.voided && !i.complimentary).reduce((a, i) => a + lineGross(i), 0)).toBe(o.totals.gross);
     expect(o.totals.kdv.reduce((a, k) => a + k.base + k.kdv, 0)).toBe(o.total);
+  });
+
+  it('yalnız ürüne indirim: ara toplam ve alttaki indirim satırı yok, ürünün altındaki indirim durur', async () => {
+    const ciz = await cizer(KE);
+    const o = satis(KE);
+    const yalnizSatir = { ...o, discountReason: null, totals: { ...o.totals, orderDiscount: 0 } } as OrderDTO;
+    for (const h of [ciz('BillReceipt', { order: yalnizSatir }), ciz('BillReceipt', { order: yalnizSatir, copy: true }), ciz('StoreCopyReceipt', { order: yalnizSatir, payments: o.payments, cashier: KASIYER, at: AN })]) {
+      expect(h).not.toContain('>Subtotal<');
+      expect(h.match(/>Discount/g)).toHaveLength(1);
+      expect(h).toContain(`>Discount (Student)</span><span class="rc-r">-${tlPlain(193_500)}<`);
+    }
   });
 
   it('renk ve beden adın yanında: satış fişi, iki nüsha; iki renk iki satır, niteliksiz ürün yalnız adıyla', async () => {

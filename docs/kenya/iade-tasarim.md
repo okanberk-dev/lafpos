@@ -164,7 +164,9 @@ varken).
 
 ## 8. Kancalar (kapsam dışı, sonraki işler)
 
-- **KP-17b değişim ve mağaza kredisi:** değişim iki kayıttır (bu iade belgesi + yeni satış). İade yolu listesine
+- **KP-17b değişim ve mağaza kredisi:** değişim iki kayıttır (bu iade belgesi + yeni satış). İlk adımı 0.101.0'da: biten iadeden
+  "Değişim için yeni satış" boş satışı açar, geri verilen tutar ve yol yalnız adres durumunda taşınır (`src/lib/nav.ts`
+  `degisimDurumu`); iki kayıt arasında bağ yazılmaz, tutar değişmez. İade yolu listesine
   `magaza_kredisi` türü eklenir (`return_payments.kind`); kredinin defteri müşteri hesabına benzer ayrı tablo olur. Bu iş
   yalnız ekleme ister; `magazakredisi` özelliği kapısı kullanılır.
 - **KP-26 vergi bildirimi:** her geri alma iade belgesinden geçer; bildirim belge no'su (`R-…`), asıl satışın fatura no'su,

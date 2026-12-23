@@ -1,4 +1,5 @@
 import { isNotNull, or } from 'drizzle-orm';
+import { cevir } from '@shared/dil';
 import { paraKesri, tamBirimMi, tl, tlKesin } from '@shared/money';
 import { PANEL_ADI } from '@shared/platform-panel';
 import {
@@ -249,6 +250,58 @@ export function magazaKodlariniDagit(
   return out;
 }
 
+/** Panelin ürününe bağlanan, kasada açılmış ürün */
+export interface BaglananUrun {
+  productId: string;
+  extId: string;
+  ad: string;
+  kod: string;
+  eski: number;
+  yeni: number;
+}
+
+/**
+ * Kasada açılmış ürünün panelin yeni kalemiyle aynı ürün olduğu tek durum (yalnız `panel` kipinde): menüdeki kalem kasada
+ * henüz yok, barkodu kasada tam bir üründe (stok kodu olarak da başkasında değil) ve listede başka kalemde yok; o ürün
+ * kasada açılmış ve gizli değil. Kimliği döner; çağıran satırı panele bağlar: ürün kimliği, satış geçmişi, stok bakiyesi
+ * ve açık satışın kalemleri yerinde kalır, ad ve fiyat panelinki olur ve değişiklik söylenir. Öteki bütün durumlarda kodu
+ * tutan ürün kodunu korur (`magazaKodlariniDagit` kural 1) ve uyarı verilir
+ */
+export function barkodlaBaglanacaklar(t: Tx, items: readonly { id: string; onMenu: boolean; siteMenuId: string | null; magaza?: PanelMagazaAlanlari }[], kasadaVar: (extId: string) => boolean): Map<string, string> {
+  const out = new Map<string, string>();
+  const adaylar = items.filter((i) => i.magaza?.barcode && i.onMenu && !i.siteMenuId && !kasadaVar(i.id));
+  if (!adaylar.length) return out;
+  const listedeKac = new Map<string, number>();
+  for (const i of items) if (i.magaza?.barcode) listedeKac.set(anahtar(i.magaza.barcode), (listedeKac.get(anahtar(i.magaza.barcode)) ?? 0) + 1);
+  const P = schema.products;
+  const satirlar = t
+    .select({ id: P.id, barcode: P.barcode, sku: P.sku, extSource: P.extSource, hidden: P.hidden, extRemovedAt: P.extRemovedAt })
+    .from(P)
+    .where(or(isNotNull(P.barcode), isNotNull(P.sku)))
+    .all();
+  const tasiyan = new Map<string, Set<string>>();
+  const barkodlu = new Map<string, (typeof satirlar)[number]>();
+  for (const p of satirlar) {
+    for (const v of [p.barcode, p.sku]) {
+      if (!v) continue;
+      const k = anahtar(barkodYaz(v) ?? v);
+      (tasiyan.get(k) ?? tasiyan.set(k, new Set()).get(k)!).add(p.id);
+    }
+    if (p.barcode) barkodlu.set(anahtar(barkodYaz(p.barcode) ?? p.barcode), p);
+  }
+  for (const i of adaylar) {
+    const k = anahtar(i.magaza!.barcode!);
+    const p = barkodlu.get(k);
+    if (!p || listedeKac.get(k) !== 1 || tasiyan.get(k)!.size !== 1) continue;
+    if (p.extSource != null || p.hidden || p.extRemovedAt != null) continue;
+    out.set(i.id, p.id);
+  }
+  return out;
+}
+
+/** Bağlanan ürünün iletisi: değişiklik listesi ve denetim kaydı (Genel bakış uyarısı ekranın dilinde yazar) */
+export const baglandiMetni = (b: BaglananUrun): string => cevir('tr', 'uyari.menuBaglandi', { ad: b.ad, kod: b.kod, eski: tl(b.eski), yeni: tl(b.yeni) });
+
 // ─── Karşılaştırma ve metinler ──────────────────────────────────────────────
 
 const ozet = (metin: string | null) => {
@@ -279,7 +332,9 @@ const ornekler = (l: string[]) => `${l.slice(0, 3).join('; ')}${l.length > 3 ? '
 
 /** Çakışmanın denetim kaydı: yalnız yeni çıkan çakışmalar (aynı çakışma her çekimde yeniden yazılmaz) */
 export const cakismaDenetimi = (l: KodCakismasi[]): string =>
-  `${PANEL_ADI}nden gelen ${l.length} barkod ya da stok kodu yazılmadı, kod başka bir üründe: ${ornekler(l.map(cakismaMetni))}`;
+  l.length === 1
+    ? cevir('tr', 'uyari.menuKodCakisma', { ad: l[0]!.ad, kod: l[0]!.deger, sahip: l[0]!.sahip })
+    : `${PANEL_ADI}nden gelen ${l.length} barkod ya da stok kodu yazılmadı, kod başka bir üründe: ${ornekler(l.map(cakismaMetni))}`;
 
 /** Çakışmanın kayıttaki izi: kalem, alan, değer ve kodu taşıyan ürün */
 export const cakismaIzi = (c: KodCakismasi): string => `${c.extId}|${c.alan}|${c.deger}|${c.sahipId}`;

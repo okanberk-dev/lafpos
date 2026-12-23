@@ -507,6 +507,9 @@ her adisyonu tek bir kişinin hesabına yazar, ancak bilerek seçilir. Toplu kap
 giren kişinin 2 dakikalık onaysız penceresi toplu kapatmada PIN'siz geçmez); sonra her adisyon kendi işleminde
 `closeOpenCheck` ile yeniden denetlenir ve `cancelOrder` ya da `compOrder` çağrılır (denetim, canlı olay, büyük iptal ve
 ikram bildirimi tek tek; bildirim tek adisyonun uçlarıyla aynı kuralla: iptalde denetim kaydı `info` ise gitmez). Liste sürümüyle gider (`updatedAt`): listeden sonra değişen adisyon atlanır (`changed`).
+Mağazada (0.101.0) hiç dokunulmamış satış listede ve sayıda yok: sunucu onu `kendiKapanir: true` ile işaretler (`closeDay`'in
+ölçütü, `isEmptyOrder`), yalnız böyleleri kaldıysa akış sayımdan başlar. Boş satış birikmesin diye `POST /orders` `reuse` ile
+gelen boş tezgâh satışı mağazada sıradaki kasiyerin olur (`openedBy`, `waiterId`); kafede yalnız açan kişinindir.
 Toplu kapatmaya girmeyenler "Elle kapatılacaklar"da nedeniyle: sitede ödenmiş online sipariş ve paket platformu siparişi
 (kural 7; platformun durumu platformdan), yazarkasada sepeti bekleyen ya da mali fişi kesilmiş (`tamamlandi`, ya da belgeli `hata`: sonucu "ödendi", fiş ya da Z no
 yazılı; belgesiz `hata`, yani kesin ret ya da "sepet cihaza ulaşmadı", fiş kesilmemiştir ve toplu kapatmaya girer), ödemesi

@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
-import { answerParts, answerText, FAQ_GROUPS, type FaqItem, faqFor, faqGrupAdi } from '@/lib/faq';
+import { answerParts, answerText, FAQ_GROUPS, type FaqItem, faqFor, faqGrupAdi, terimGorunur } from '@/lib/faq';
 import { useBarEnabled } from '@/lib/serviceMode';
 import { fold } from '@/lib/shell';
 import { terimlerBolumlu } from '@shared/terimler';
@@ -124,6 +124,7 @@ export default function HelpPage() {
   const shown = needle ? items.filter((i) => fold(`${i.question} ${answerText(i.answer)}`).includes(needle)) : items;
   // Terimler: ekranda kesik alt çizgiyle yazılan sözcüklerin açıklaması (shared/terimler.ts); aynı arama süzer
   const terimBolumleri = terimlerBolumlu(dil)
+    .map((b) => ({ ...b, terimler: b.terimler.filter((x) => terimGorunur(x.id, profil)) }))
     .map((b) => ({ ...b, terimler: needle ? b.terimler.filter((x) => fold(`${x.tanim.ad} ${x.tanim.aciklama}`).includes(needle)) : b.terimler }))
     .filter((b) => b.terimler.length > 0);
   const terimSayisi = terimBolumleri.reduce((n, b) => n + b.terimler.length, 0);

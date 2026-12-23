@@ -89,6 +89,7 @@ const ESKI: [DilAnahtari, string][] = [
   ['urunler.yerelUrunEkle', 'Yerel ürün ekle'],
   ['urunler.bos.site', 'Ürünler {yer} eklenir; eşitleyince buraya gelir'],
   ['urunler.bos.panel', 'Ürünler {yer} eklenir; gün açıkken kasaya gelir'],
+  ['urunler.bos.magaza', 'Ürünler kasada gün açılınca gelir'],
   ['urunler.bos.yerel', 'Kasada satılan ürünleri yerel ürün olarak ekleyin'],
   ['urunler.bos.arama', '“{q}” ile eşleşen ürün yok'],
   ['urunler.bos.suzgec', 'Bu süzgeçte ürün yok'],
@@ -291,6 +292,12 @@ describe('yönetim kabuğu', () => {
     for (const s of visibleSections(hepsi, false) as { key: string; label: string; desc: string }[]) expect(`${s.label} ${s.desc}`, s.key).not.toMatch(TURKCE_HARF);
     expect(ADMIN_GROUPS.map((g: { label: string }) => g.label)).toEqual(['General', 'Menu', 'Floor and till', 'Team', 'Connections', 'System']);
     expect(ADMIN_SECTIONS.find((s: { key: string }) => s.key === 'menu').label).toBe('Products');
+  });
+
+  it('boş ürün listesi: ürünü panelden gelen mağazada gün açılınca geleceği yazar, öbür kasalarda bugünkü üç metin', () => {
+    const kaynak = read('src/pages/admin/MenuAdmin.tsx').replace(/\s+/g, ' ');
+    expect(kaynak).toContain("{magaza && kip === 'panel' ? t('urunler.bos.magaza') : siteUrl ? t('urunler.bos.site',");
+    expect(cevir('en', 'urunler.bos.magaza')).toBe('Products arrive when the day is opened on the till');
   });
 
   it('ekranların kaynağında yorum dışında Türkçe metin kalmadı (arama sözcükleri hariç)', () => {
