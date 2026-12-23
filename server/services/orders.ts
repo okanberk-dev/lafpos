@@ -3,10 +3,13 @@ import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { holdsUntilPaid, normalizeNumarator, numaratorLabel } from '@shared/service-mode';
 import { allocate, birimAdimi, birimeYuvarla, paraKesri, percentOf, tl } from '@shared/money';
+import { islemKoduBicimi, ISLEM_KODU_BICIM_METNI, islemKoduNormal, islemKoduSorulur } from '@shared/islem-kodu';
 import { etkinVergiKodu } from '@shared/vergi';
 import {
   discountGrowth,
   happyHourUnit,
+  iadeKdvDokumu,
+  iadeSatirTutari,
   itemPayLines,
   itemsBreakdown,
   lineGross,
@@ -21,7 +24,7 @@ import {
 import { addDays, businessDate, staleDayMessage } from '@shared/time';
 import { cevir } from '@shared/dil';
 import { COMP_LABEL, compPermission } from '@shared/comp';
-import type { CompKind, CompPersonKind, OrderDTO, Size } from '@shared/types';
+import type { CompKind, CompPersonKind, KalemIadeFisiDTO, OrderDTO, Size } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, approverFor, can, need, needDirect, REMOTE_USER_ID } from '../lib/auth';
 import type { Effects } from '../lib/effects';
@@ -29,13 +32,13 @@ import type { DilAnahtari } from '@shared/dil';
 import { bad, conflict, HttpError, ileti, notFound, type SozluIleti, subeTarihi } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { cesitSatirda, kasadaAcik, kasadaEkAcik } from '../lib/profil-kapisi';
-import { getSettings } from '../lib/settings';
+import { getSettings, trainingDayNow } from '../lib/settings';
 import { localStampsOn } from '../sync/laffogato-link';
 import { assertCanSell } from '../sync/merkez';
 import { enqueueSiteAvailability, enqueueSiteSoldOut } from '../sync/site-outbox';
 import { bekleyenSatisaYazilmaz, bekleyenSatisinMusterisiDegismez } from './bekleyen-satis';
 import { calcFor, calcInputFor, orderItems, orderPayments, orderToDTO } from './dto';
-import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduKarari } from './islem-kodu';
+import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduKarari, koduTasir } from './islem-kodu';
 import { type HasarliSatir, stokAcik, stokSiparis, stokToplu } from './stok';
 import {
   defaultsOf,
@@ -52,7 +55,7 @@ import {
 } from './menu';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
 import { otherPosCode } from '@shared/odeme-fisi';
-import { niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
+import { cesitliAd, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
 
 type OrderRow = typeof schema.orders.$inferSelect;
 type ItemRow = typeof schema.orderItems.$inferSelect;
@@ -2031,7 +2034,12 @@ export interface RefundItemsResult {
   refunded: number;
   /** Ödeme türüne göre geri verilen: nakit kasadan çıkar, kart banka POS'undan iade edilir */
   methods: { methodId: string; name: string; zField: string; amount: number }[];
+  /** Yalnız mağazada: basılacak iade fişi (satırlar, geri ödeme yolları ve kodları, yapan, onaylayan) */
+  fis?: KalemIadeFisiDTO;
 }
+
+/** Geri ödemenin işlem kodu, ödeme türüne göre (mağaza; isteğe bağlı) */
+type IadeKodlari = { methodId: string; reference?: string | null }[];
 
 /**
  * Kalem kalem iade (sahip, 22 Kas 2026): bugünün kapanmış kasa siparişinde seçilen kalemler (adet seçerek) iade edilir.
@@ -2058,7 +2066,7 @@ export function refundItems(
   actor: Actor,
   fx: Effects,
   orderId: string,
-  input: { items: { itemId: string; qty: number; damaged?: boolean }[]; reason: string; expectTotal?: number | null },
+  input: { items: { itemId: string; qty: number; damaged?: boolean }[]; reason: string; expectTotal?: number | null; references?: IadeKodlari },
 ): RefundItemsResult {
   // Hasarlı iade (stoğa dönmez) yalnız stok defteri olan mağaza kasasında (KP-16a). Stok kapalıyken (kafe) alan yok
   // sayılır: yanıt ve etki alanın hiç gelmediği bugünkü iadeyle aynı (tests/stok-kafe-sabit.test.ts)
@@ -2067,7 +2075,13 @@ export function refundItems(
   return stokToplu(t, fx, 'iade', actor.user.id, () => refundItemsIc(t, actor, fx, orderId, input), () => hasarli);
 }
 
-function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input: { items: { itemId: string; qty: number }[]; reason: string; expectTotal?: number | null }): RefundItemsResult {
+function refundItemsIc(
+  t: Tx,
+  actor: Actor,
+  fx: Effects,
+  orderId: string,
+  input: { items: { itemId: string; qty: number; damaged?: boolean }[]; reason: string; expectTotal?: number | null; references?: IadeKodlari },
+): RefundItemsResult {
   // Kalan aynı ödeme türleriyle yeniden yazılır ve nakit kasadan geri verilir: ödeme alamayan (garson) yetkili onayıyla
   // da yapamaz (Siparişler › kapananlarda düğme de yalnız `odeme.al`'a görünür)
   needDirect(actor, 'odeme.al');
@@ -2090,6 +2104,9 @@ function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input:
     if (it.complimentary) throw conflict(ileti('hata.refund_item.ikram', { urun: it.name }), 'refund_item');
     if (qty > it.qty) throw conflict(ileti('hata.refund_qty', { urun: it.name, adet: it.qty }), 'refund_qty');
   }
+  // Kodun biçimi onaydan önce denetlenir; mağaza dışında kod okunmaz, yanıta ve kayda fiş girmez
+  const magaza = kasadaEkAcik('magazaSatis', t);
+  const kodlar = magaza ? iadeKodlari(t, input.references) : new Map<string, string>();
   const approverId = need(actor, 'odeme.iade', ileti('hata.onay.iade'));
   const plan = refundCalc(
     calcInputFor(o, items),
@@ -2139,6 +2156,7 @@ function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input:
     }
   });
   const result = { refunded: plan.refund, methods: [...methods.values()] };
+  const geriKodlar = result.methods.flatMap((m) => (kodlar.has(m.methodId) ? [{ methodId: m.methodId, name: m.name, reference: kodlar.get(m.methodId)! }] : []));
   fx.audit(t, {
     userId: actor.user.id,
     approverId,
@@ -2147,8 +2165,9 @@ function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input:
     orderId,
     amount: plan.refund,
     message: `${actor.user.name} #${o.no} siparişte ${tl(plan.refund)} iade etti (${why})${result.methods.length ? `: ${result.methods.map((m) => `${m.name} ${tl(m.amount)}`).join(', ')}` : ''}`,
-    data: { methods: result.methods.map((m) => ({ name: m.name, amount: m.amount })) },
+    data: { methods: result.methods.map((m) => ({ name: m.name, amount: m.amount })), ...(geriKodlar.length ? { references: geriKodlar } : {}) },
   });
+  const fis = magaza ? kalemIadeFisi(t, actor, { order: o, items, selection, hasarli: input.items, refund: plan.refund, reason: why, approverId, methods: result.methods, kodlar }) : null;
   let after = loadOrder(t, orderId);
   if (after.status === 'acik') {
     // Hiç kalem kalmadıysa sipariş iptal olur (bütünü iade); geriye ücretsiz kalem (ikram) kaldıysa adisyon kapanır
@@ -2160,7 +2179,72 @@ function refundItemsIc(t: Tx, actor: Actor, fx: Effects, orderId: string, input:
     t.update(schema.orders).set({ closedAt: o.closedAt, closedBy: o.closedBy }).where(eq(schema.orders.id, orderId)).run();
     after = loadOrder(t, orderId);
   }
-  return { order: after, ...result };
+  return { order: after, ...result, ...(fis ? { fis } : {}) };
+}
+
+/**
+ * Geri ödemelerin işlem kodları (tür → kod): kod taşıyan türde (KP-18) yazılmışsa biçimi denetlenir. Kod isteğe bağlıdır:
+ * geri ödeme (M-Pesa'da iptal, kart cihazında iade) sonradan onaylanabilir. Kod taşımayan türün kodu okunmaz
+ */
+function iadeKodlari(t: Tx, gelen: IadeKodlari | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const g of gelen ?? []) {
+    const kod = islemKoduNormal(g.reference);
+    if (!kod) continue;
+    const m = t.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, g.methodId)).get();
+    if (!m || !islemKoduSorulur(m.kind) || !koduTasir(m, t)) continue;
+    const bicim = islemKoduBicimi(kod, m.kind);
+    if (bicim) throw bad(ISLEM_KODU_BICIM_METNI[bicim], 'reference_format').sozlu(`hata.reference_format.${bicim}`);
+    out.set(m.id, kod);
+  }
+  return out;
+}
+
+/** Aynı gün iadesinin fişi: geri verilen tutar satırlara ödenen paylarıyla dağıtılır, toplamları geri verilenle aynıdır */
+function kalemIadeFisi(
+  t: Tx,
+  actor: Actor,
+  g: {
+    order: OrderRow;
+    items: ItemRow[];
+    selection: Map<string, number>;
+    hasarli: { itemId: string; damaged?: boolean }[];
+    refund: number;
+    reason: string;
+    approverId: string | null;
+    methods: RefundItemsResult['methods'];
+    kodlar: Map<string, string>;
+  },
+): KalemIadeFisiDTO {
+  const { lineNet } = calcFor(g.order, g.items);
+  const secili = [...g.selection].map(([itemId, qty]) => ({ i: g.items.find((x) => x.id === itemId)!, qty }));
+  const paylar = allocate(g.refund, secili.map(({ i, qty }) => iadeSatirTutari(lineNet[i.id] ?? 0, i.qty, 0, 0, qty, paraKesri())), paraKesri());
+  const ad = (id: string | null) => (id ? (t.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, id)).get()?.name ?? null) : null);
+  const vergiKodu = (i: ItemRow) => {
+    const taxCode = i.taxCode ?? etkinVergiKodu(i.kdvRate);
+    return taxCode ? { taxCode } : {};
+  };
+  const lines = secili.map(({ i, qty }, n) => ({
+    itemId: i.id,
+    name: cesitliAd(i.name, i.nitelikOzeti),
+    qty,
+    amount: paylar[n] ?? 0,
+    kdvRate: i.kdvRate,
+    ...vergiKodu(i),
+    restock: !(stokAcik(t) && g.hasarli.some((h) => h.itemId === i.id && h.damaged)),
+  }));
+  return {
+    at: Date.now(),
+    orderNo: g.order.no,
+    reason: g.reason,
+    total: g.refund,
+    training: trainingDayNow(),
+    userName: actor.user.name,
+    approverName: ad(g.approverId),
+    lines,
+    payments: g.methods.map((m) => ({ methodId: m.methodId, name: m.name, amount: m.amount, reference: g.kodlar.get(m.methodId) ?? null })),
+    kdv: iadeKdvDokumu(lines),
+  };
 }
 
 // ─── Bar / mutfak durumları ──────────────────────────────────────────────────

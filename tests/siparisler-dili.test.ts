@@ -439,6 +439,19 @@ describe('çizim: Türkçe eski metin, İngilizcede Türkçe yok', () => {
     expect(turkceKalan(enHtml)).toEqual([]);
   });
 
+  it('mağazanın kalem iadesi penceresi: mobil para varken geri ödemenin yolu alt başlıkta, iki dilde', async () => {
+    const { IadePenceresi } = (await load('src/pages/orders/ClosedOrders.tsx')) as { IadePenceresi: FC<Record<string, unknown>> };
+    const KE = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', ozellikler: ['barkod', 'mobilpara'] };
+    const cizIade = () => {
+      const qc = istemci(['odeme.al']);
+      qc.setQueryData(['bootstrap'], (b: object | undefined) => ({ ...b, profil: KE, paymentMethods: [{ id: 'mp', name: 'M-Pesa', kind: 'mobil', zField: 'other', channel: null, color: '', reference: 'zorunlu' }] }));
+      return ciz(qc, createElement(IadePenceresi, { open: true, order: siparis(), fiscal: false, onClose: () => {}, onDone: () => {} }));
+    };
+    expect(cizIade()).toContain('Nakit iade kasadan çıkar; kart iadesi kart cihazından, M-Pesa iadesi M-Pesa’dan yapılır');
+    dilde('en');
+    expect(cizIade()).toContain('A cash refund comes out of the till; do card refunds on the card terminal and M-Pesa refunds in M-Pesa');
+  });
+
   it('Siparişler ekranı: sekmeler, başlık, kart (geçen süre, kalan, rozetler) ve boş durum', async () => {
     const { default: OrdersPage } = (await load('src/pages/OrdersPage.tsx')) as { default: FC };
     const cizSiparisler = (acik: unknown[]) => {

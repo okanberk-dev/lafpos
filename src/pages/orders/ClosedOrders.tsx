@@ -1,18 +1,20 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bike, Globe, Minus, Plus, Printer, ReceiptText, ShoppingBag, Store, Trash2, Undo2, UtensilsCrossed } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { hediyeFisiOlur } from '@shared/hediye-fisi';
-import { CLOSED_PAGE_DEFAULT, type ClosedOrderDetailDTO, type ClosedOrderRow, type ClosedOrdersDTO, HISTORY_QUERY_MAX } from '@shared/history';
+import { CLOSED_PAGE_DEFAULT, type ClosedOrderDetailDTO, type ClosedOrderRow, type ClosedOrdersDTO, type FisOdemeSatiri, HISTORY_QUERY_MAX } from '@shared/history';
+import { ISLEM_KODU_UZUNLUK, islemKoduBicimi, islemKoduNormal, islemKoduSorulur } from '@shared/islem-kodu';
 import { paraKesri, tl } from '@shared/money';
 import { refundCalc, refundKeeps } from '@shared/order-calc';
-import type { OrderDTO } from '@shared/types';
+import { islemKoduAcik } from '@shared/profil';
+import type { KalemIadeFisiDTO, OrderDTO } from '@shared/types';
 import { addDays, currentBusinessDate, fmtTime } from '@shared/time';
 import { cesitliAd } from '@shared/urun-alanlari';
 import { HediyeFisiDugmesi } from '@/components/HediyeFisiDugmesi';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { Button } from '@/components/ui/Button';
-import { Input, SearchInput, Segmented, Select, Toggle } from '@/components/ui/Field';
+import { Field, Input, SearchInput, Segmented, Select, Toggle } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Terim } from '@/components/ui/Terim';
 import { Badge, EmptyState, ErrorState, FLOAT_CARD, Notice, Skeleton } from '@/components/ui/misc';
@@ -26,7 +28,7 @@ import { hazirAd, kalemNotu, nedenAdi, secenekMetni } from '@/lib/kafe-dil';
 import { useEk } from '@/lib/profilKapisi';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { BillReceipt, printNow } from '@/lib/print';
+import { BillReceipt, IadeFisi, printNow } from '@/lib/print';
 import { orderCardName } from '@/lib/readyToHand';
 import { useServiceMode } from '@/lib/serviceMode';
 import { kisaGun } from '@/lib/rapor-bicim';
@@ -497,10 +499,12 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
         <IadePenceresi
           open={iade}
           order={o}
+          odemeler={d?.fisOdemeleri}
           fiscal={!!d?.receipts.some((r) => !r.cancelled)}
           onClose={() => setIade(false)}
           onDone={() => {
-            setIade(false);
+            // Mağazada pencere sonuçla açık kalır: iade fişi oradan basılır
+            if (!magaza) setIade(false);
             void qc.invalidateQueries({ queryKey: ['orders'] });
           }}
         />
@@ -518,10 +522,17 @@ const iadeYolu = (t: Ceviri, m: { name: string; zField: string; amount: number }
  * (`POST /orders/:id/refund-items`): kalan aynı ödeme türleriyle yeniden yazılır, nakit iade kasadan düşer.
  * Tutar ortak hesaptan (`refundCalc`, sunucunun yazdığıyla aynı): indirimler düşülmüş, müşterinin ödediği kadar.
  * Ekran adet × liste fiyatı gösteriyordu: %20 indirimli lattede kasiyer ₺39 fazla veriyordu (inceleme, 23 Kas 2026).
- * Birden çok ödeme türü varsa hangisinden ne kadar geri verileceği onaydan önce yazar (son alınan ödemeden başlar)
+ * Birden çok ödeme türü varsa hangisinden ne kadar geri verileceği onaydan önce yazar (son alınan ödemeden başlar).
+ * Mağazada kod taşıyan her geri ödemeye (M-Pesa, kart) isteğe bağlı işlem kodu yazılır, iade bitince pencere sonucu gösterir
+ * ve iade fişini basar. `odemeler`: kör kasada satışın ödemeleri satışla gelmez, dökümün ayrı alanından
  */
-export function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: boolean; order: OrderDTO; fiscal: boolean; onClose: () => void; onDone: () => void }) {
-  const tipsOn = useBoot().settings.tipsEnabled;
+export function IadePenceresi({ open, order, odemeler: fisOdemeleri, fiscal, onClose, onDone }: { open: boolean; order: OrderDTO; odemeler?: FisOdemeSatiri[]; fiscal: boolean; onClose: () => void; onDone: () => void }) {
+  const boot = useBoot();
+  const tipsOn = boot.settings.tipsEnabled;
+  const magaza = useEk('magazaSatis');
+  const [kodlar, setKodlar] = useState<Record<string, string>>({});
+  /** Mağazada biten iadenin fişi: pencere sonucu gösterir */
+  const [bitti, setBitti] = useState<KalemIadeFisiDTO | null>(null);
   const t = useT();
   // Mağaza kasasının stok defteri (KP-16a): hasarlı iade stoğa dönmez. Anahtar yalnız orada; kafede gövde değişmez
   const stokAcik = useEk('magazaStok');
@@ -548,7 +559,7 @@ export function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: 
   ].filter(Boolean);
   const fark = nedenler.length ? t('siparisler.iade.listeNedenli', { tutar: tl(liste), nedenler: nedenler.join(', ') }) : t('siparisler.iade.liste', { tutar: tl(liste) });
   // Ödeme türüne göre geri verilecek (kör kasada kapanan adisyonun ödemeleri gelmez: döküm iadeden sonra bildirimde)
-  const odemeler = order.payments.filter((p) => !p.refundedAt);
+  const odemeler: Pick<FisOdemeSatiri, 'methodId' | 'methodName' | 'zField' | 'amount' | 'tip'>[] = fisOdemeleri ?? order.payments.filter((p) => !p.refundedAt);
   const kalan = refundKeeps(odemeler, plan.total);
   const yollar = new Map<string, { name: string; zField: string; amount: number }>();
   odemeler.forEach((p, i) => {
@@ -560,23 +571,35 @@ export function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: 
     m.amount += geri;
     yollar.set(p.methodId, m);
   });
+  // Kod taşıyan geri ödemeler (KP-18'in ayarı): isteğe bağlı, iptal ya da iade sonradan onaylanabilir
+  const turler = new Map((magaza ? boot.paymentMethods : []).map((m) => [m.id, m]));
+  const kodluYollar = islemKoduAcik(boot.profil) ? [...yollar].filter(([id]) => turler.get(id)?.reference && islemKoduSorulur(turler.get(id)!.kind)) : [];
+  const kodHatasi = (id: string) => {
+    const kod = islemKoduNormal(kodlar[id]);
+    return kod ? islemKoduBicimi(kod, turler.get(id)!.kind) : null;
+  };
+  const mobilVar = [...turler.values()].some((m) => m.kind === 'mobil');
   const degis = (id: string, d: number, max: number) => setAdet((a) => ({ ...a, [id]: Math.max(0, Math.min(max, (a[id] ?? 0) + d)) }));
   const gonder = async () => {
     if (!secili.length) return toast.err(t('siparisler.iade.kalemSecin'));
     if (!neden.trim()) return toast.err(t('siparisler.iade.nedenYazin'));
+    if (kodluYollar.some(([id]) => kodHatasi(id))) return;
+    const references = kodluYollar.flatMap(([methodId]) => (islemKoduNormal(kodlar[methodId]) ? [{ methodId, reference: islemKoduNormal(kodlar[methodId]) }] : []));
     setBusy(true);
     try {
       // expectTotal: yanıt kaybolur da yeniden basılırsa sunucu ikinci kez iade etmez (toplam değişmiştir)
       const done = await withApproval((pin) =>
-        post<{ refunded: number; methods: { name: string; zField: string; amount: number }[] }>(`/orders/${order.id}/refund-items`, {
+        post<{ refunded: number; methods: { name: string; zField: string; amount: number }[]; fis?: KalemIadeFisiDTO }>(`/orders/${order.id}/refund-items`, {
           items: secili.map((i) => ({ itemId: i.id, qty: adet[i.id], ...(stokAcik && hasarli ? { damaged: true } : {}) })),
           reason: neden.trim(),
           expectTotal: order.total,
+          ...(references.length ? { references } : {}),
           approverPin: pin,
         }),
       );
       if (done) {
-        toast.ok(
+        if (magaza && done.fis) setBitti(done.fis);
+        else toast.ok(
           done.methods.length
             ? t('siparisler.iade.edildiYollar', { tutar: tl(done.refunded), yollar: done.methods.map((m) => iadeYolu(t, m)).join(', ') })
             : t('siparisler.iade.edildi', { tutar: tl(done.refunded) }),
@@ -584,6 +607,7 @@ export function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: 
         setAdet({});
         setNeden('');
         setHasarli(false);
+        setKodlar({});
         onDone();
       }
     } catch (e) {
@@ -592,12 +616,51 @@ export function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: 
       setBusy(false);
     }
   };
+  const kapat = () => {
+    setBitti(null);
+    onClose();
+  };
+  if (bitti) {
+    return (
+      <Modal
+        open={open}
+        onClose={kapat}
+        title={t('iade.sonuc.baslik')}
+        footer={
+          <div className="flex w-full flex-wrap gap-2">
+            <Button className="flex-1" onClick={kapat}>
+              {t('ui.kapat')}
+            </Button>
+            <Button
+              className="flex-1"
+              icon={<Printer className="size-4" />}
+              onClick={() => void printNow(<IadeFisi boot={boot} belge={bitti} />).catch((e: unknown) => toast.err(errorMessage(e)))}
+            >
+              {t('siparisler.iade.fisYazdir')}
+            </Button>
+          </div>
+        }
+      >
+        <div role="status" className="space-y-3 p-5" data-iade-bitti="">
+          <p className="tabular font-headline text-2xl font-bold">{t('siparisler.iade.edildi', { tutar: tl(bitti.total) })}</p>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm">
+            {bitti.payments.map((p) => (
+              <Fragment key={p.methodId}>
+                <dt className="min-w-0 text-ink-2 [overflow-wrap:anywhere]">{joinMeta([hazirAd('odeme', p.name), p.reference])}</dt>
+                <dd className="tabular text-right font-medium">{tl(p.amount)}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={t('siparisler.iade.dugme')}
-      subtitle={t(fiscal ? 'siparisler.iade.yazarkasa' : 'siparisler.iade.altBaslik')}
+      subtitle={t(fiscal ? 'siparisler.iade.yazarkasa' : mobilVar ? 'siparisler.iade.altBaslikMobil' : 'siparisler.iade.altBaslik')}
       footer={
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:justify-end">
           <Button onClick={onClose}>{t('siparisler.iade.vazgec')}</Button>
@@ -633,6 +696,14 @@ export function IadePenceresi({ open, order, fiscal, onClose, onDone }: { open: 
           </div>
         )}
         <Input value={neden} onChange={(e) => setNeden(e.target.value)} maxLength={200} placeholder={t('siparisler.iade.nedenOrnek')} aria-label={t('siparisler.iade.neden')} />
+        {kodluYollar.map(([id, m]) => {
+          const hata = kodHatasi(id);
+          return (
+            <Field key={id} label={t('siparisler.iade.kod', { yol: hazirAd('odeme', m.name) })} hint={t('islemKodu.istege')} error={hata ? t(`islemKodu.bicim.${hata}`) : null}>
+              <Input value={kodlar[id] ?? ''} onChange={(e) => setKodlar((k) => ({ ...k, [id]: e.target.value.toUpperCase() }))} maxLength={ISLEM_KODU_UZUNLUK} autoCapitalize="characters" autoComplete="off" />
+            </Field>
+          );
+        })}
         {stokAcik && <Toggle block checked={hasarli} onChange={setHasarli} label={t('stok.hasarliIade')} hint={t('stok.hasarliIadeIpucu')} />}
       </div>
     </Modal>

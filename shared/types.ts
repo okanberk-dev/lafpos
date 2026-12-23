@@ -1062,6 +1062,14 @@ export interface IadeBelgesiDTO {
   kdv: { rate: number; code?: string; gross: number; base: number; kdv: number }[];
 }
 
+/**
+ * Aynı gün kalem iadesinin fişi (mağaza): iade belgesi değildir (numarası yok), iadenin yanıtında bir kez gelir. Satır
+ * tutarları geri verilen toplamın satırlara dağıtımıdır (toplamları `total`); `reason` kasiyerin yazdığı neden
+ */
+export interface KalemIadeFisiDTO extends Pick<IadeBelgesiDTO, 'at' | 'orderNo' | 'reason' | 'total' | 'training' | 'userName' | 'approverName' | 'lines' | 'kdv'> {
+  payments: { methodId: string; name: string; amount: number; reference: string | null }[];
+}
+
 /** Yönetim › Ayarlar'ın mağaza kartı: iade süresi */
 export interface IadeAyarDTO {
   sureGun: number;

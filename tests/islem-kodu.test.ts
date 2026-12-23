@@ -6,7 +6,7 @@ import { cevir, hataDegerleriniCoz } from '@shared/dil';
 import { islemKoduBicimi, islemKoduNormal } from '@shared/islem-kodu';
 import { paraAyarla } from '@shared/money';
 import { islemKoduAcik, PROFIL_SEVIYESI, profilOku, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
-import type { BootstrapDTO, IslemKoduSatiri, OrderDTO, PaymentMethodDTO } from '@shared/types';
+import type { BootstrapDTO, IslemKoduSatiri, KalemIadeFisiDTO, OrderDTO, PaymentMethodDTO } from '@shared/types';
 import { vergiAyarla } from '@shared/vergi';
 import { type Harness, PINS, startApp } from './harness';
 
@@ -333,6 +333,39 @@ describe('Kenya kasası', () => {
       ['ONAY-9001', true],
       ['ONAY-9001', false],
     ]);
+  });
+
+  it('kalem iadesinde geri ödemenin kodu: isteğe bağlı, biçimi denetlenir, denetim kaydında ve iade fişinde', async () => {
+    const o = await satis(3);
+    expect((await ode('kasa', o, { methodId: tur.mpesa.id, reference: 'IAD1234567' })).status).toBe(200);
+    const govde = { items: [{ itemId: o.items[0]!.id, qty: 1 }], reason: 'Renk uymadı' };
+    const uc = `/orders/${o.id}/refund-items`;
+    // Biçim onaydan önce denetlenir: kasiyer PIN istemeden düzeltir, satış değişmez
+    const bozuk = await h.call<PayRes>('kasa', 'POST', uc, { ...govde, references: [{ methodId: tur.mpesa.id, reference: 'KISA' }] });
+    expect([bozuk.status, bozuk.json.code]).toEqual([400, 'reference_format']);
+    expect((await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o.id}`)).total).toBe(o.total);
+
+    type Iade = { order: OrderDTO; refunded: number; fis: KalemIadeFisiDTO };
+    const r = await h.call<Iade>('kasa', 'POST', uc, { ...govde, references: [{ methodId: tur.mpesa.id, reference: 'rev 1234567' }, { methodId: tur.nakit.id, reference: 'YOK-1' }], approverPin: PINS.mudur });
+    expect(r.status).toBe(200);
+    const { fis } = r.json;
+    expect(fis.lines.map((l) => [l.qty, l.amount, l.restock])).toEqual([[1, r.json.refunded, true]]);
+    expect(fis.payments).toEqual([{ methodId: tur.mpesa.id, name: tur.mpesa.name, amount: r.json.refunded, reference: 'REV1234567' }]);
+    expect([fis.orderNo, fis.total, fis.reason, !!fis.userName, !!fis.approverName]).toEqual([o.no, r.json.refunded, 'Renk uymadı', true, true]);
+    expect((await denetim('order.refund_items')).at(-1)!.data).toMatchObject({ references: [{ methodId: tur.mpesa.id, name: tur.mpesa.name, reference: 'REV1234567' }] });
+    // Kod satışın ödemesine geçmez: kalan ödeme asıl koduyla durur
+    expect((await h.ok<OrderDTO>('mudur', 'GET', `/orders/${o.id}`)).payments.filter((p) => !p.refundedAt).map((p) => p.reference)).toEqual(['IAD1234567']);
+
+    // Fiş, iade belgesinin düzeninde; numarası ve asıl günü yok
+    const { IadeFisi } = (await import(/* @vite-ignore */ '../src/lib/print' as string)) as { IadeFisi: FC<Record<string, unknown>> };
+    const html = renderToStaticMarkup(createElement(IadeFisi, { boot: { profil: keProfili(), settings: { businessName: 'Örnek Ev' }, integrations: {} }, belge: fis }));
+    for (const s of ['RETURN', 'Original receipt', `#${o.no}`, 'Reason: Renk uymadı', 'REV1234567', `Processed by: ${fis.userName}`, `Approved by: ${fis.approverName}`]) expect(html, s).toContain(s);
+    expect(html).not.toMatch(/Return no\.| · Z /);
+
+    // Kodsuz iade de olur: iptal sonradan onaylanabilir
+    const kodsuz = await h.ok<Iade>('mudur', 'POST', uc, govde);
+    expect(kodsuz.fis.payments[0]!.reference).toBeNull();
+    expect((await denetim('order.refund_items')).at(-1)!.data).not.toHaveProperty('references');
   });
 
   it('kart kodu aynı gün 409, farklı cinste aynı kod serbest; ertesi gün kart kodu serbest, M-Pesa kodu değil', async () => {

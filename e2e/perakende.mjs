@@ -2444,6 +2444,9 @@ async function siparislerIngilizce(browser, server, a, { yastik }, failures, den
           // Kasiyer kör kasada: geri ödeme yolu yazılmaz, yalnız tutar
           await page.getByText(/^\D*[\d,]+ refunded/).first().waitFor({ timeout: 8000 });
           await p.waitFor({ state: 'hidden', timeout: 8000 });
+          const sonuc = page.getByRole('dialog', { name: 'Return complete' });
+          await sonuc.getByRole('button', { name: 'Print return slip', exact: true }).waitFor({ timeout: 5000 });
+          kontrol(problems, 'biten iade', await metinler(sonuc));
         },
         ONAY_403,
       );
@@ -2451,6 +2454,7 @@ async function siparislerIngilizce(browser, server, a, { yastik }, failures, den
         await adim(
           'satis-iptal',
           async () => {
+            await page.getByRole('dialog', { name: 'Return complete' }).getByRole('button', { name: 'Close', exact: true }).last().click({ timeout: 5000 });
             await detay.getByRole('button', { name: 'Void sale', exact: true }).click({ timeout: 8000 });
             const soru = page.getByRole('dialog', { name: 'Void sale' });
             await soru.waitFor({ timeout: 5000 });

@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import { tlFis, tlKesinPlain, tlPlain } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
 import { fmtDateTime, fmtDateTimeYerel } from '@shared/time';
-import type { BootstrapDTO, CompKind, IadeBelgesiDTO, OrderDTO, PaymentDTO, PublicSettings } from '@shared/types';
+import type { BootstrapDTO, CompKind, IadeBelgesiDTO, KalemIadeFisiDTO, OrderDTO, PaymentDTO, PublicSettings } from '@shared/types';
 import type { ZSummary } from '@shared/types';
 import { hediyeFisiKalemleri, type IadeEdilenAdet } from '@shared/hediye-fisi';
 import type { ClosedOrderDetailDTO } from '@shared/history';
@@ -884,28 +884,31 @@ function OncekiGunIadeleriZ({ s, dil }: { s: ZSummary; dil: Dil }) {
 
 /**
  * İade fişi (KP-17a): önceki günün fişinden yapılan iadenin belgesi; asıl fiş, satırlar, KDV dökümü, geri ödeme yolları,
- * yapan ve onaylayan, müşteri imzası. Mali değeri yoktur (mağazada eTIMS kredi notu KP-31'de). Tutarlar sunucunun DTO'su
+ * yapan ve onaylayan, müşteri imzası. Mali değeri yoktur (mağazada eTIMS kredi notu KP-31'de). Tutarlar sunucunun DTO'su.
+ * Aynı gün kalem iadesinin fişi (`KalemIadeFisiDTO`) aynı düzendedir: iade belgesi olmadığından iade numarası, asıl fişin
+ * günü ve alıcı yazılmaz, neden kasiyerin yazdığıdır
  */
-export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelgesiDTO }) {
+export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelgesiDTO | KalemIadeFisiDTO }) {
   const b = belge;
+  const kayit = 'no' in b ? b : null;
   const dil = fisDili(boot.profil);
   // İade belgesinin kendi işareti: belge eğitim gününde yazıldı (sunucuda `trainingDayNow`)
   const egitim = egitimGunu(boot, { kapali: true, trainingDay: b.training });
   // Kişiler: Türkçe fişte sağ sütunda, bugünkü gibi; öbür dilde etiketin yanında, uzun ad alt satıra kayar (sağ sütun
   // kırılmaz, etiketi harf harf bölüyor ve dar kâğıtta taşıyordu; teslim fişindeki kural)
   const kisi = (etiket: string, ad: string) => (dil === 'tr' ? <Row l={etiket} r={ad} /> : <Row l={ad ? `${etiket}: ${ad}` : etiket} />);
-  const asilGun = `${b.originalDate} · Z ${b.originalZNo}`;
+  const asilGun = kayit && `${kayit.originalDate} · Z ${kayit.originalZNo}`;
   return (
     <div className="rc">
       <Header boot={boot} title={cevir(dil, 'iade.fis.baslik')} />
       {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-block">
-        <Row l={cevir(dil, 'iade.fis.no')} r={iadeNo(b.no)} />
+        {kayit && <Row l={cevir(dil, 'iade.fis.no')} r={iadeNo(kayit.no)} />}
         <Row l={cevir(dil, 'iade.fis.tarih')} r={fisTarihi(boot, b.at)} />
-        <Row l={cevir(dil, 'iade.fis.asil')} r={dil === 'tr' ? `#${b.orderNo} · ${asilGun}` : `#${b.orderNo}`} />
-        {dil !== 'tr' && <Row small l={asilGun} />}
-        <Row l={cevir(dil, 'iade.fis.neden')} r={cevir(dil, `iade.neden.${b.reason as 'kusurlu'}`)} />
-        {b.note && <Row small l={b.note} />}
+        <Row l={cevir(dil, 'iade.fis.asil')} r={dil === 'tr' && asilGun ? `#${b.orderNo} · ${asilGun}` : `#${b.orderNo}`} />
+        {dil !== 'tr' && asilGun && <Row small l={asilGun} />}
+        {kayit ? <Row l={cevir(dil, 'iade.fis.neden')} r={cevir(dil, `iade.neden.${kayit.reason as 'kusurlu'}`)} /> : <Row l={`${cevir(dil, 'iade.fis.neden')}: ${b.reason}`} />}
+        {kayit?.note && <Row small l={kayit.note} />}
         {b.training && <Row strong l={cevir(dil, 'iade.egitim')} />}
       </div>
       <Hr />
@@ -937,7 +940,7 @@ export function IadeFisi({ boot, belge }: { boot: BootstrapDTO; belge: IadeBelge
       <div className="rc-block">
         {kisi(cevir(dil, 'iade.fis.kasiyer'), b.userName ?? '')}
         {b.approverName && kisi(cevir(dil, 'iade.fis.yetkili'), b.approverName)}
-        {(b.buyerName || b.buyerPhone) && kisi(cevir(dil, 'iade.fis.alici'), [b.buyerName, b.buyerPhone].filter(Boolean).join(' · '))}
+        {kayit && (kayit.buyerName || kayit.buyerPhone) && kisi(cevir(dil, 'iade.fis.alici'), [kayit.buyerName, kayit.buyerPhone].filter(Boolean).join(' · '))}
         <Row l={cevir(dil, 'iade.fis.imza')} />
         <div className="rc-sign" aria-hidden="true" />
       </div>
