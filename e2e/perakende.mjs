@@ -2588,6 +2588,7 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
   const beklenen = (x) =>
     /^istek (404|409): GET \/api\/urunler\/barkod$/.test(x) ||
     /^istek 409: POST \/api\/kasa\/fis$/.test(x) ||
+    /^istek 409: POST \/api\/orders\/[^/]+\/items\/[^/]+\/adet$/.test(x) ||
     /^istek 403: POST \/api\/orders\/[^/]+\/items\/[^/]+\/void$/.test(x) ||
     /^konsol: Failed to load resource: (the server responded with a status of (403|404|409)|net::ERR_FAILED)/.test(x);
   let adim = 'açılış';
@@ -2709,7 +2710,7 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
 
     adim = 'yanıtı kaybolan artırma ve azaltma';
     // KS05: sunucu işler, yanıt tarayıcıya ulaşmaz (bağlantı koptu). Ekran aynı istek kimliğiyle yineler, sunucu ikinci kez
-    // yazmaz: adet bir kez değişir. Yanıt gelene dek Ödeme kapalı, gelince açılır
+    // yazmaz: adet bir kez değişir. Yanıt gelene dek ödeme penceresi açılmaz
     {
       const satisId = new URL(page.url()).pathname.split('/').pop();
       const odemeDugmesi = page.getByRole('button', { name: 'Ödeme al', exact: true }).first();
@@ -2731,11 +2732,19 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
         await page.getByRole('button', { name: dugme, exact: true }).click();
         await until(async () => govdeler.length === 1, 5000, `${yol} isteği gitmedi`);
         await page.waitForTimeout(200);
-        if (await odemeDugmesi.isEnabled()) failures.push(`perakende · satış akışı: ${yol} isteğinin yanıtı beklenirken Ödeme açık`);
+        await odemeDugmesi.click();
+        await page.waitForTimeout(200);
+        if ((await odemeDugmesi.getAttribute('aria-busy')) !== 'true' || (await page.getByRole('dialog').count())) failures.push(`perakende · satış akışı: ${yol} isteğinin yanıtı beklenirken Ödeme beklemedi`);
         birak();
         await page.getByText('Bağlantı koptu: işlem yeniden deneniyor. Yanıt gelene dek ödeme alınmaz').first().waitFor({ timeout: 5000 });
         await adetBekle('Cotton Pillow', adetSonra);
-        await until(() => odemeDugmesi.isEnabled(), 8000, `${yol} yanıtı gelince Ödeme açılmadı`);
+        // Basılan Ödeme yutulmaz: yanıt 5 sn içinde gelirse pencere kendiliğinden açılır, gelmezse düğme yeniden basılır olur
+        await until(async () => (await page.getByRole('dialog').count()) > 0 || (await odemeDugmesi.getAttribute('aria-busy')) !== 'true', 8000, `${yol} yanıtı gelince Ödeme beklemede kaldı`);
+        await page.waitForTimeout(150);
+        if (await page.getByRole('dialog').count()) {
+          await page.keyboard.press('Escape');
+          await until(async () => (await page.getByRole('dialog').count()) === 0, 5000, 'ödeme penceresi kapanmadı');
+        }
         await page.unroute(`**/api/orders/*/items/*/${yol}`);
         if (govdeler.length !== 2 || !/^[A-Za-z0-9_-]{8,64}$/.test(govdeler[0]?.istek ?? '') || govdeler[0].istek !== govdeler[1]?.istek)
           failures.push(`perakende · satış akışı: yanıtı kaybolan ${yol} isteği aynı kimlikle bir kez yinelenmedi (${JSON.stringify(govdeler)})`);
@@ -2751,6 +2760,46 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
     await page.getByRole('textbox', { name: 'Adet: Linen Fabric' }).fill('6');
     await page.keyboard.press('Enter');
     await adetBekle('Linen Fabric', 6);
+
+    adim = 'yazılan adet: okutma ve Ödeme al önce onu uygular';
+    // Kutudan çıkılmadan: 7 yazılır, sıradaki ürün okutulur; adet de okutulan ürün de satırda. Sonra 6 yazılıp tek dokunuşla
+    // ödeme: istek geç yanıtlanır, düğme bekler, pencere kendiliğinden doğru tutarla açılır
+    {
+      const kutu = page.getByRole('textbox', { name: 'Adet: Linen Fabric' });
+      await kutu.click();
+      await page.keyboard.type('7', { delay: 60 });
+      await until(async () => (await kutu.inputValue()) === '7', 3000, 'adet kutusuna 7 yazılmadı');
+      await okut(page, YASTIK);
+      await adetBekle('Linen Fabric', 7);
+      await adetBekle('Cotton Pillow', 7);
+      await page.getByRole('button', { name: 'Azalt: Cotton Pillow', exact: true }).click();
+      await adetBekle('Cotton Pillow', 6);
+      await page.route('**/api/orders/*/items/*/void', async (route) => {
+        await new Promise((r) => setTimeout(r, 700));
+        await route.continue();
+      });
+      await kutu.click();
+      await page.keyboard.type('6', { delay: 60 });
+      await until(async () => (await kutu.inputValue()) === '6', 3000, 'adet kutusuna 6 yazılmadı');
+      await page.getByRole('button', { name: 'Ödeme al', exact: true }).first().click();
+      const odeme = page.getByRole('dialog').first();
+      await odeme.waitFor({ timeout: 8000 });
+      await adetBekle('Linen Fabric', 6);
+      const satis = await a.call('kasa', 'GET', `/orders/${new URL(page.url()).pathname.split('/').pop()}`);
+      const tutar = String(Math.round(satis.total / 100)).replace(/\B(?=(\d{3})+$)/g, '[.,]');
+      if (!new RegExp(tutar).test(await odeme.innerText())) failures.push(`perakende · satış akışı: yazılan adetten sonra ödeme penceresinin tutarı satışınki değil (${satis.total})`);
+      await page.unroute('**/api/orders/*/items/*/void');
+      await page.keyboard.press('Escape');
+      await odeme.waitFor({ state: 'detached', timeout: 5000 });
+    }
+
+    adim = 'eklenemeyen ürün adıyla söylenir';
+    await page.route('**/api/orders/*/items/*/adet', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'Satır bu arada değişti', code: 'satir_degisti' }) }));
+    await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+    await okut(page, YASTIK);
+    await page.getByText('Eklenmedi: Cotton Pillow. Yeniden okutun').first().waitFor({ timeout: 5000 });
+    await page.unroute('**/api/orders/*/items/*/adet');
+    await adetBekle('Cotton Pillow', 6);
 
     adim = 'azaltma (yetkili onayı)';
     // Yanlış okutma penceresi (2 dakika) geçmiş satır: akış saatten bağımsız olsun diye satır kayıtta eskitilir
