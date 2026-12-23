@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Cake, ChevronLeft, Gift, Mail, MapPin, Phone, Plus, Printer, Receipt, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { paraKesri, paraSimgesi, parseTL, tl, tlPlain } from '@shared/money';
-import { fmtDateTime, isCalendarDate } from '@shared/time';
+import { isCalendarDate } from '@shared/time';
 import { collectConfirmFor } from '@shared/odeme-onay';
 import type { BootstrapDTO, BorcluMusterilerDTO, BorcOzetiDTO } from '@shared/types';
 import { Button } from '@/components/ui/Button';
@@ -24,6 +24,7 @@ import { hazirAd, nedenAdi } from '@/lib/kafe-dil';
 import { IslemKoduAlani, islemKoduDurumu, islemKoduGovdesi, yineDeKullanSor } from '@/components/IslemKoduAlani';
 import { useEk } from '@/lib/profilKapisi';
 import { hareketNotu } from '@/lib/hesap-notu';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { HesapHareketleriFisi, printNow, TahsilatFisi } from '@/lib/print';
 
 interface Customer {
@@ -636,7 +637,7 @@ export default function CustomersPage() {
               <Stat label={tt('musteriler.acikHesap')} value={tl(c.balance)} hint={c.creditLimit != null ? tt('musteriler.sinirDeger', { tutar: tl(c.creditLimit) }) : tt('musteriler.sinirsiz')} tone={c.creditLimit != null && c.balance > c.creditLimit ? 'bad' : undefined} />
               {stamps && <Stat label={tt('musteriler.damga')} value={`${c.stamps} / ${goal}`} />}
               <Stat label={tt('musteriler.toplamHarcama')} value={tl(c.totalSpent)} />
-              <Stat label={tt('musteriler.ziyaret')} value={String(c.visits)} hint={c.lastVisitAt ? tt('musteriler.sonZiyaret', { zaman: fmtDateTime(c.lastVisitAt) }) : undefined} />
+              <Stat label={tt('musteriler.ziyaret')} value={String(c.visits)} hint={c.lastVisitAt ? tt('musteriler.sonZiyaret', { zaman: tarihSaat(c.lastVisitAt, dil) }) : undefined} />
             </div>
             <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
               {/* Sınır, bakiyesini değiştirdiği hesabın kartında */}
@@ -674,7 +675,7 @@ export default function CustomersPage() {
                           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                             {l.note && <Badge>{tt(LEDGER_LABEL[l.kind])}</Badge>}
                             {tahsilatIptali && l.kind === 'tahsilat' && l.paymentId && iptalEdilen.has(l.paymentId) && <Badge>{tt('tahsilatIptali.iptalEdildi')}</Badge>}
-                            <span className="tabular">{fmtDateTime(l.createdAt)}</span>
+                            <span className="tabular">{tarihSaat(l.createdAt, dil)}</span>
                           </span>
                         </span>
                         <span className={cn('tabular shrink-0 text-right font-semibold', l.kind === 'tahsilat' && 'text-success-ink')}>
@@ -733,7 +734,7 @@ export default function CustomersPage() {
                   {detail.data!.orders.map((o) => (
                     <li key={o.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                       <span className="tabular min-w-0">
-                        #{o.no} <span className="text-muted">· {fmtDateTime(o.openedAt)}</span>
+                        #{o.no} <span className="text-muted">· {tarihSaat(o.openedAt, dil)}</span>
                       </span>
                       <span className="tabular shrink-0 font-semibold">{tl(o.total)}</span>
                     </li>
