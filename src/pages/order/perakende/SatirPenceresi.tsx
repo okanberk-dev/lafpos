@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { paraSimgesi, parseTL, tl } from '@shared/money';
 import type { OrderDTO, OrderItemDTO } from '@shared/types';
 import { cesitliAd } from '@shared/urun-alanlari';
+import { NedenGirdisi } from '@/components/NedenGirdisi';
 import { Button } from '@/components/ui/Button';
 import { Chip, Input, Label, Segmented, Stepper } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -185,10 +186,10 @@ export function SatirPenceresi({
                 </Chip>
               ))}
             </div>
-            <Input
-              value={hazirAd('neden', neden)}
-              onChange={(e) => {
-                setNeden(e.target.value.slice(0, 200));
+            <NedenGirdisi
+              value={neden}
+              onChange={(metin) => {
+                setNeden(metin);
                 setHata(null);
               }}
               placeholder={t('perakende.nedenYaz')}

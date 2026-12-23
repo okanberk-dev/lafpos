@@ -6,6 +6,7 @@ import { paraSimgesi, tl } from '@shared/money';
 import { holdsUntilPaid } from '@shared/service-mode';
 import { fmtTime } from '@shared/time';
 import type { CompKind, OrderDTO, OrderItemDTO } from '@shared/types';
+import { NedenGirdisi } from '@/components/NedenGirdisi';
 import { Button } from '@/components/ui/Button';
 import { Chip, Input, Label, Segmented, Stepper } from '@/components/ui/Field';
 import { EmptyState, SizeTag } from '@/components/ui/misc';
@@ -278,7 +279,7 @@ export function CartPanel({
         {(t.lineDiscounts + t.orderDiscount > 0 || t.complimentary > 0 || t.service > 0) && (
           <div className="mb-1.5 space-y-0.5 text-[13px] text-muted">
             <Row l={tt('sepet.araToplam')} r={tl(t.gross)} />
-            {t.lineDiscounts + t.orderDiscount > 0 && <Row l={order.discountReason ? tt('sepet.indirimNeden', { neden: hazirAd('neden', order.discountReason) }) : tt('sepet.indirim')} r={`−${tl(t.lineDiscounts + t.orderDiscount)}`} />}
+            {t.lineDiscounts + t.orderDiscount > 0 && <Row l={order.discountReason ? tt('sepet.indirimNeden', { neden: nedenAdi(order.discountReason) }) : tt('sepet.indirim')} r={`−${tl(t.lineDiscounts + t.orderDiscount)}`} />}
             {/* Yalnız ikram varsa "İkram"; ödenmez ya da zayi de varsa hepsi birlikte "Ciro dışı" */}
             {t.complimentary > 0 && <Row l={order.items.some((i) => i.complimentary && !i.voided && i.compKind && i.compKind !== 'ikram') ? tt('sepet.ciroDisi') : tt('sepet.ikram')} r={tl(t.complimentary)} />}
             {t.service > 0 && <Row l={tt('sepet.servis', { oran: order.serviceRate })} r={tl(t.service)} />}
@@ -499,7 +500,7 @@ function ItemSheet({
             <SheetButton
               icon={<StickyNote />}
               title={item.note ? t('siparis.notDegistir') : t('siparis.notEkle')}
-              hint={item.note ? t('sepet.not', { not: item.note }) : t('sepet.notIpucu')}
+              hint={item.note ? t('sepet.not', { not: kalemNotu(item.note) }) : t('sepet.notIpucu')}
               onClick={() => {
                 setNoteText(item.note ?? '');
                 setMode('not');
@@ -593,7 +594,7 @@ function ItemSheet({
                 </Chip>
               ))}
             </div>
-            <Input value={hazirAd('neden', reason)} onChange={(e) => setReason(e.target.value.slice(0, 200))} placeholder={t('sepet.nedenYaz')} aria-label={t('neden.etiket')} className="mt-2" />
+            <NedenGirdisi value={reason} onChange={setReason} placeholder={t('sepet.nedenYaz')} aria-label={t('neden.etiket')} className="mt-2" />
           </div>
           )}
         </div>

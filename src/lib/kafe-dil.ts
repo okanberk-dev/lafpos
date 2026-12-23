@@ -4,7 +4,8 @@ import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import type { CallId } from '@shared/service-mode';
 import type { CompKind } from '@shared/types';
-import { sunucuMetni } from './sunucu-metni';
+import { kuryeParasi, paketOdemesi } from './paket-odemesi';
+import { paketNotu, sunucuMetni } from './sunucu-metni';
 
 /**
  * Kafe ekranlarının ortak adları kişinin dilinde (docs/10-DIL.md). Ortak kütüphanedeki Türkçe sabitler (shared/comp.ts,
@@ -188,6 +189,27 @@ export function nedenAdi(neden: string): string {
   return neden;
 }
 
+/** Neden alanında kişinin yazdığı metin ve düzeltmeye başlamadan önceki neden */
+export interface NedenYazimi {
+  metin: string;
+  onceki: string;
+}
+
+/**
+ * Neden alanında görünen: düğmeyle seçilen ya da kayıttan gelen neden kişinin dilinde, kişinin yazdığı yazdığı gibi
+ * (hazır nedenle aynı harfler olsa da yazarken değişmez)
+ */
+export const nedenGoster = (neden: string, yazim: NedenYazimi | null): string => (yazim?.metin === neden ? neden : nedenAdi(neden));
+
+/**
+ * Alana yazılınca kayda gidecek neden: görünen metnin kendisi. Seçilen nedenin görünen adına geri dönülürse yine seçilen
+ * neden kalır (rapor onu şubenin adıyla sayar)
+ */
+export function nedenYaz(metin: string, neden: string, yazim: NedenYazimi | null): { neden: string; yazim: NedenYazimi | null } {
+  const onceki = yazim?.metin === neden ? yazim.onceki : neden;
+  return metin === nedenAdi(onceki) ? { neden: onceki, yazim: null } : { neden: metin, yazim: { metin, onceki } };
+}
+
 // ─── Kaydın seçenek metni ───────────────────────────────────────────────────
 
 /** "2 sa 15 dk" → "2 h 15 min"; süre değilse null */
@@ -225,8 +247,31 @@ export const secenekMetni = (metin: string, dil: Dil = etkinDil()): string =>
         .map((p) => secenekParcasi(p, dil))
         .join(' · ');
 
-/** Satırın notu ekranda: oda satırına sunucunun yazdığı "Site rezervasyonu ABC" kişinin dilinde, yazılan not olduğu gibi */
+const UCRETLER: DilAnahtari[] = ['sunucu.paket.ucret.teslimat', 'sunucu.paket.ucret.ambalaj', 'sunucu.paket.ucret.hizmet', 'sunucu.paket.ucret.kucuk'];
+
+/**
+ * Satırın notu ekranda: sunucunun oda satırına yazdığı "Site rezervasyonu ABC" ve platformun ücret satırının adı
+ * ("Teslimat ücreti") kişinin dilinde, yazılan not olduğu gibi
+ */
 export function kalemNotu(not: string): string {
-  const m = turkce() ? null : /^Site rezervasyonu (\S+)$/.exec(not);
-  return m ? t('oda.satir.not', { kod: m[1] }) : not;
+  if (turkce()) return not;
+  const m = /^Site rezervasyonu (\S+)$/.exec(not);
+  if (m) return t('oda.satir.not', { kod: m[1] });
+  const ucret = UCRETLER.find((k) => tr[k] === not);
+  return ucret ? t(ucret) : not;
+}
+
+const PLATFORM_KODU = new RegExp(`^(?:${Object.values(PLATFORM_LABEL).join('|')}) \\S`);
+
+/**
+ * Adisyonun ve paket kartının notu ekranda. Platform siparişinin notunu sunucu kurar: "Getir Yemek 0761 · Kapıda nakit ·
+ * müşterinin notu · Kapıyı çalmayın". Koddan sonraki parça ödeme etiketidir; programın sabit sözleri her yerde tanınır;
+ * kişinin ve müşterinin yazdığı olduğu gibi. Kayıt ve fiş değişmez
+ */
+export function siparisNotu(not: string): string {
+  if (turkce()) return not;
+  const dil = etkinDil();
+  const parcalar = not.split(' · ');
+  const platform = PLATFORM_KODU.test(parcalar[0]);
+  return parcalar.map((p, i) => kuryeParasi(dil, p) ?? paketNotu(dil, p) ?? (platform && i === 1 ? paketOdemesi(dil, p) : p)).join(' · ');
 }

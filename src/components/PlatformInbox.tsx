@@ -17,9 +17,10 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
-import { canliMetin } from '@/lib/kafe-dil';
+import { canliMetin, kalemNotu, siparisNotu } from '@/lib/kafe-dil';
 import { onLive } from '@/lib/live';
 import { beep } from '@/lib/sound';
+import { paketOdemesi } from '@/lib/paket-odemesi';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 import { PlatformBadge } from './PlatformBadge';
@@ -226,14 +227,14 @@ function PendingCard({ order, now, defaultPrep, onDone }: { order: PlatformOrder
       </div>
       <p className="mt-1.5 text-sm text-muted">
         {p.courier === 'platform' ? <Bike aria-hidden="true" className="mr-1 inline size-4 align-[-3px]" /> : <PackageCheck aria-hidden="true" className="mr-1 inline size-4 align-[-3px]" />}
-        {t(`platformSerit.kurye.${p.courier}`)} · {sunucuMetni(dil, p.paymentLabel)} · {t('platformSerit.gelis', { saat: fmtTime(p.placedAt) })}
+        {t(`platformSerit.kurye.${p.courier}`)} · {paketOdemesi(dil, p.paymentLabel)} · {t('platformSerit.gelis', { saat: fmtTime(p.placedAt) })}
       </p>
       <ul className="mt-2 space-y-1 text-sm">
         {p.lines.map((l, i) => (
           <li key={i} className="flex gap-2">
             <span className="tabular w-7 shrink-0 font-semibold">{l.qty}×</span>
             <span className="min-w-0 flex-1">
-              {l.name}
+              {l.kind === 'fee' ? kalemNotu(l.name) : l.name}
               {(l.modifiers.length > 0 || l.note) && <span className="block text-xs text-muted">{[...l.modifiers, l.note].filter(Boolean).join(' · ')}</span>}
             </span>
             <span className="tabular shrink-0 text-ink-2">{tl(l.unitPrice * l.qty)}</span>
@@ -246,7 +247,7 @@ function PendingCard({ order, now, defaultPrep, onDone }: { order: PlatformOrder
         <Row l={t('platformSerit.musteriOder')} r={tl(p.customerTotal)} strong />
       </div>
       {(p.customer.name || p.note || p.customer.address) && (
-        <p className="mt-2 text-xs text-muted">{[p.customer.name, p.customer.address, p.customer.phone, p.note].filter(Boolean).join(' · ')}</p>
+        <p className="mt-2 text-xs text-muted">{[p.customer.name, p.customer.address, p.customer.phone, p.note && siparisNotu(p.note)].filter(Boolean).join(' · ')}</p>
       )}
       {/* Uyarılar kitin Notice'i: yumuşak zemin ve durum çizgisi, yazı mürekkepte, renk ikonda */}
       {order.unmatched.length > 0 && (

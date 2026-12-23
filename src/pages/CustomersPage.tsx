@@ -20,7 +20,7 @@ import { denemeBirakilir, newRequestId } from '@/lib/requestId';
 import { fmtPhone, joinMeta, telHref } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
-import { hazirAd } from '@/lib/kafe-dil';
+import { hazirAd, nedenAdi } from '@/lib/kafe-dil';
 import { IslemKoduAlani, islemKoduDurumu, islemKoduGovdesi, yineDeKullanSor } from '@/components/IslemKoduAlani';
 import { useEk } from '@/lib/profilKapisi';
 import { hareketNotu } from '@/lib/hesap-notu';
@@ -669,7 +669,7 @@ export default function CustomersPage() {
                       // Açıklama üstte, tür ve tarih altında; tutar bakiyeye etkisiyle (borç artı, tahsilat eksi ve yeşil)
                       <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{l.note ? hareketNotu(l.note, dil, tt) : tt(LEDGER_LABEL[l.kind])}</span>
+                          <span className="block truncate font-medium">{l.note ? hareketNotu(l.note, dil, tt, nedenAdi) : tt(LEDGER_LABEL[l.kind])}</span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                             {l.note && <Badge>{tt(LEDGER_LABEL[l.kind])}</Badge>}
                             {tahsilatIptali && l.kind === 'tahsilat' && l.paymentId && iptalEdilen.has(l.paymentId) && <Badge>{tt('tahsilatIptali.iptalEdildi')}</Badge>}

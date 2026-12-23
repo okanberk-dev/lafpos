@@ -102,15 +102,19 @@ describe('sözcükler', () => {
 
 describe('ekranda gösterilen kayıttaki ad çevrilmeden yazılmaz', () => {
   // Kâğıda giden (`sizeLabel={…}`) ve sunucuya yollanan değer kayıttaki hâlidir; ekrana yazılan `hazirAd`, `nedenAdi` ya da `secenekMetni`'nden geçer
-  const EKRANLAR = ['src/pages/FloorPage.tsx', 'src/pages/KitchenPage.tsx', 'src/pages/OrdersPage.tsx', 'src/pages/CustomersPage.tsx', 'src/pages/cash/OpenChecks.tsx', 'src/pages/cash/ZView.tsx', 'src/pages/cash/CashCount.tsx', 'src/pages/orders/ClosedOrders.tsx', ...['CartPanel', 'OdenmezModal', 'OptionsModal', 'OrderPage', 'PaymentModal', 'ProductPanel', 'TableOps'].map((a) => `src/pages/order/${a}.tsx`), 'src/pages/order/perakende/SatirPenceresi.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx'];
-  const CEVIREN = /^(hazirAd|nedenAdi|secenekMetni)$/;
-  const HAM = /\.(voidReason|compReason|discountReason|refundReason|methodName|optionsText)$|\.sizeLabels(\.\w+|\[.+\])$/;
+  const EKRANLAR = ['src/pages/FloorPage.tsx', 'src/pages/KitchenPage.tsx', 'src/pages/OrdersPage.tsx', 'src/pages/CustomersPage.tsx', 'src/components/PlatformInbox.tsx', 'src/pages/cash/OpenChecks.tsx', 'src/pages/cash/ZView.tsx', 'src/pages/cash/CashCount.tsx', 'src/pages/orders/ClosedOrders.tsx', ...['CartPanel', 'OdenmezModal', 'OptionsModal', 'OrderPage', 'PaymentModal', 'ProductPanel', 'TableOps'].map((a) => `src/pages/order/${a}.tsx`), 'src/pages/order/perakende/SatirPenceresi.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx'];
+  // Kayıttaki neden yalnız `nedenAdi`'ndan geçer: `hazirAd` sunucunun yazdığını ("Getir Yemek kampanyası") tanımaz
+  const NEDEN = /\.(voidReason|compReason|discountReason|refundReason)$/;
+  // Gönderilmiş satırın ve adisyonun notu; gönderilmemiş satırın (`l`), müşterinin ve rezervasyonun notunu kişi yazar
+  const NOT = /^(i|item|order|p)\.note$/;
+  const HAM = /\.(methodName|optionsText)$|\.sizeLabels(\.\w+|\[.+\])$/;
+  const ceviren = (metin: string) => (NEDEN.test(metin) ? /^nedenAdi$/ : NOT.test(metin) ? /^(kalemNotu|siparisNotu)$/ : HAM.test(metin) ? /^(hazirAd|secenekMetni)$/ : null);
 
   it.each(EKRANLAR)('%s', (dosya) => {
     const sf = ts.createSourceFile(dosya, kaynak(dosya), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const ham: string[] = [];
     const gez = (n: ts.Node): void => {
-      if ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) && HAM.test(n.getText()) && yazilir(n)) ham.push(n.getText());
+      if ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) && yazilir(n, ceviren(n.getText()))) ham.push(n.getText());
       ts.forEachChild(n, gez);
     };
     gez(sf);
@@ -130,9 +134,10 @@ describe('ekranda gösterilen kayıttaki ad çevrilmeden yazılmaz', () => {
   });
 
   /** Değer ekrana mı gidiyor: JSX'in içinde ya da çevirinin değeri; koşulun kendisi, çevrilen ve kâğıda giden sayılmaz */
-  function yazilir(n: ts.Node): boolean {
+  function yazilir(n: ts.Node, cevirir: RegExp | null): boolean {
+    if (!cevirir) return false;
     for (let c: ts.Node = n, p = n.parent; p; c = p, p = p.parent) {
-      if (ts.isCallExpression(p) && ts.isIdentifier(p.expression) && CEVIREN.test(p.expression.text)) return false;
+      if (ts.isCallExpression(p) && ts.isIdentifier(p.expression) && cevirir.test(p.expression.text)) return false;
       if (ts.isConditionalExpression(p) && p.condition === c) return false;
       if (ts.isBinaryExpression(p) && p.left === c && p.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionToken) return false;
       if (ts.isJsxAttribute(p)) return /^(title|subtitle|label|aria-label|l)$/.test(p.name.getText());

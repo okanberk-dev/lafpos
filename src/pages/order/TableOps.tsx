@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { paraSimgesi, parseTL, tl } from '@shared/money';
 import type { FloorStateDTO, OrderDTO } from '@shared/types';
+import { NedenGirdisi } from '@/components/NedenGirdisi';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
-import { Chip, Field, Input, Label, Segmented, Select, Stepper } from '@/components/ui/Field';
+import { Chip, Field, Label, Segmented, Select, Stepper } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { applyNumpadKey, Numpad } from '@/components/ui/Numpad';
 import { EmptyState, ErrorState, Skeleton, Tabs } from '@/components/ui/misc';
@@ -348,10 +349,10 @@ export function OrderDiscountModal({ order, open, onClose, act, title }: { order
           )}
           {/* Ayarlarda hazır neden yoksa ya da hiçbiri uymuyorsa elle yazılır */}
           <Field error={error}>
-            <Input
-              value={hazirAd('neden', reason)}
-              onChange={(e) => {
-                setReason(e.target.value.slice(0, 200));
+            <NedenGirdisi
+              value={reason}
+              onChange={(neden) => {
+                setReason(neden);
                 setError(null);
               }}
               onKeyDown={(e) => {
@@ -482,10 +483,10 @@ export function ReasonModal({
           </div>
         )}
         <Field error={error}>
-          <Input
-            value={hazirAd('neden', reason)}
-            onChange={(e) => {
-              setReason(e.target.value.slice(0, 200));
+          <NedenGirdisi
+            value={reason}
+            onChange={(neden) => {
+              setReason(neden);
               setError(null);
             }}
             onKeyDown={(e) => {

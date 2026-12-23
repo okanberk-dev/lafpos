@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Role } from '@shared/permissions';
 import { odenmezSuggestion, phoneTail } from '@shared/comp';
 import type { CompPersonKind } from '@shared/types';
+import { NedenGirdisi } from '@/components/NedenGirdisi';
 import { Button } from '@/components/ui/Button';
-import { Chip, Field, Input, Label, SearchInput, Stepper } from '@/components/ui/Field';
+import { Chip, Field, Label, SearchInput, Stepper } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Avatar } from '@/components/ui/misc';
 import { get } from '@/lib/api';
@@ -248,12 +249,12 @@ export function OdenmezModal({
             </div>
           )}
           <Field error={error.reason}>
-            <Input
-              value={hazirAd('neden', reason)}
+            <NedenGirdisi
+              value={reason}
               aria-label={tt('neden.etiket')}
               placeholder={tt('sepet.nedenYaz')}
-              onChange={(e) => {
-                setReason(e.target.value.slice(0, 200));
+              onChange={(neden) => {
+                setReason(neden);
                 suggested.current = null;
                 setError((er) => ({ ...er, reason: undefined }));
               }}

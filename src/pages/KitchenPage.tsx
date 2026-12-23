@@ -28,7 +28,7 @@ import { toast } from '@/lib/toast';
 import { REMOTE, remotePollMs } from '@/lib/remote';
 import { useServiceMode } from '@/lib/serviceMode';
 import { appUrl } from '@/lib/demo';
-import { etiketAdi, secenekMetni } from '@/lib/kafe-dil';
+import { etiketAdi, kalemNotu, secenekMetni, siparisNotu } from '@/lib/kafe-dil';
 
 /**
  * Bar ekranının görünümü: hazırlanacak fişler, teslim bekleyen hazırlar (son 30 dk) ve Geçmiş (bugün hazırlanan ve
@@ -455,7 +455,8 @@ function KitchenScreen() {
                         : 'bg-[var(--admin-border-field)]';
             const name = head.call ?? (t.platform ? t.label : etiketAdi(t.label, masaAdi));
             // Platform siparişinin notu etiketle başlar ("Getir Yemek 0761 · Kapıda Pluxee"): başlıktaki kod notta yinelenmez
-            const note = t.platform && t.note?.startsWith(t.label) ? t.note.slice(t.label.length).replace(/^\s*·\s*/, '') || null : t.note;
+            const metin = t.note && siparisNotu(t.note);
+            const note = t.platform && metin?.startsWith(t.label) ? metin.slice(t.label.length).replace(/^\s*·\s*/, '') || null : metin;
             // Bu fişin bir isteği sürerken fişin öteki düğmeleri de kilitli (çift dokunuş iki kez göndermesin)
             const ticketBusy = !!busy && busy.startsWith(`${t.key}:`);
             // Geçmiş: bekleme süresi siparişten hazıra (hazır anı bilinmeyen site siparişinde yok); geri alma adımı "Hazır"ı
@@ -601,7 +602,7 @@ function KitchenScreen() {
                           {i.optionsText && <span className="mt-0.5 block text-sm font-medium text-ink-2 md:text-base">{secenekMetni(i.optionsText)}</span>}
                           {i.note && (
                             <span className="mt-1 block text-sm md:text-base">
-                              <NoteChip>{i.note}</NoteChip>
+                              <NoteChip>{kalemNotu(i.note)}</NoteChip>
                             </span>
                           )}
                           {i.voided && <span className="block text-sm font-bold text-[var(--admin-danger-ink)]">{tt('barEkrani.iptalYapmayin')}</span>}

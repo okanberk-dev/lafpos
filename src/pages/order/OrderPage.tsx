@@ -77,7 +77,7 @@ import { useServiceMode } from '@/lib/serviceMode';
 import { NumaratorModal } from './NumaratorModal';
 import { appUrl } from '@/lib/demo';
 import { PlatformBadge } from '@/components/PlatformBadge';
-import { cagriAdi, compAlt, compBitti, compIpucu, compKapat, compOnay, etiketAdi, masaNoAdi, turAdi } from '@/lib/kafe-dil';
+import { cagriAdi, compAlt, compBitti, compIpucu, compKapat, compOnay, etiketAdi, masaNoAdi, siparisNotu, turAdi } from '@/lib/kafe-dil';
 import { RoomBox } from './RoomBox';
 import { useEk, useKapi } from '@/lib/profilKapisi';
 /**
@@ -515,7 +515,7 @@ function KafeAdisyon() {
               t('siparis.acilis', { saat: fmtTime(order.openedAt) }),
               isOpen && now - order.openedAt >= 60_000 && fmtElapsed(order.openedAt, now, dil),
               order.customer?.name,
-              order.note && t('siparis.not', { not: order.note }),
+              order.note && t('siparis.not', { not: siparisNotu(order.note) }),
             ])}
           </div>
           {chips.length > 0 && (

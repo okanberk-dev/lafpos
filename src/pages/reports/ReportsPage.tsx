@@ -40,6 +40,7 @@ import { cn } from '@/lib/cn';
 import { type Ceviri, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { ayAdi, kisaGun, sayi, tarihSaat, yuzde } from '@/lib/rapor-bicim';
 import { useDelayed, useLocalPref } from '@/lib/hooks';
+import { nedenAdi } from '@/lib/kafe-dil';
 import { joinMeta } from '@/lib/text';
 import { staleCostsText } from '@/lib/lafmaliyet';
 import { byBusinessHour, hourTitle, PERIOD_LABELS, type PeriodKey, periodLabel, periodRange } from '@/lib/period';
@@ -460,7 +461,7 @@ const placeLabel = (t: Ceviri, place: string) => {
 };
 /** Sunucunun iade iptaline yazdığı neden ("İade: " + nedeni; server/services/orders.ts `REFUND_VOID`, veri) ekran dilinde */
 const REFUND_VOID = 'İade: ';
-const reasonLabel = (t: Ceviri, reason: string | null) => (reason?.startsWith(REFUND_VOID) ? t('rapor.iadeNedeni', { neden: reason.slice(REFUND_VOID.length) }) : reason);
+const reasonLabel = (t: Ceviri, reason: string | null) => (reason?.startsWith(REFUND_VOID) ? t('rapor.iadeNedeni', { neden: nedenAdi(reason.slice(REFUND_VOID.length)) }) : reason && nedenAdi(reason));
 
 interface HistorySpan {
   kaynak: string;
@@ -1812,12 +1813,12 @@ function RefundsReport({ range, today }: { range: Range; today: string }) {
                 { key: 'zaman', header: range.from === range.to ? t('rapor.saat') : t('rapor.zaman'), className: 'whitespace-nowrap', cell: (r) => <span className="text-muted">{at(r.at)}</span> },
                 { key: 'adisyon', header: t('rapor.adisyon'), className: 'whitespace-nowrap', cell: (r) => (r.orderNo != null ? `#${r.orderNo}` : <Dash />) },
                 { key: 'odeme', header: t('rapor.odemeTuru'), cell: (r) => r.method },
-                { key: 'neden', header: t('rapor.neden'), cell: (r) => <span className="text-ink-2">{r.reason ?? '—'}</span> },
+                { key: 'neden', header: t('rapor.neden'), cell: (r) => <span className="text-ink-2">{reasonLabel(t, r.reason) ?? '—'}</span> },
                 { key: 'yapan', header: t('rapor.yapan'), hideBelow: 'lg', cell: (r) => r.by ?? <Dash /> },
                 { key: 'tutar', header: t('rapor.tutar'), align: 'right', className: 'whitespace-nowrap', cell: (r) => <span className="font-semibold">{tl(r.amount)}</span> },
               ]}
               phoneTitle={(r) => `${r.method}${r.orderNo != null ? ` · #${r.orderNo}` : ''}`}
-              phoneMeta={(r) => joinMeta([at(r.at), r.reason, r.by])}
+              phoneMeta={(r) => joinMeta([at(r.at), reasonLabel(t, r.reason), r.by])}
               phoneAside={(r) => tl(r.amount)}
             />
           )}

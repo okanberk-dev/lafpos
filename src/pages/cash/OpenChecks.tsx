@@ -7,8 +7,9 @@ import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { tl } from '@shared/money';
 import { fmtAgo } from '@shared/time';
 import type { BulkCloseMode, BulkCloseResultDTO, OpenCheckDTO, OpenChecksDTO } from '@shared/types';
+import { NedenGirdisi } from '@/components/NedenGirdisi';
 import { Button } from '@/components/ui/Button';
-import { Chip, Input, Label } from '@/components/ui/Field';
+import { Chip, Label } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, hataCevirisi, post } from '@/lib/api';
@@ -466,17 +467,16 @@ function BulkConfirm({
                 ))}
               </div>
             )}
-            <Input
+            <NedenGirdisi
               ref={reasonRef}
-              value={hazirAd('neden', reason)}
-              onChange={(e) => {
-                setReason(e.target.value);
+              value={reason}
+              onChange={(neden) => {
+                setReason(neden);
                 setError(null);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.repeat) void submit();
               }}
-              maxLength={200}
               enterKeyHint="done"
               aria-label={t('acikSatis.iptalNedeni')}
               aria-invalid={!!error || undefined}
