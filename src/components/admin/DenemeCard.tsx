@@ -407,7 +407,7 @@ function PinAdimi({
             <section>
               <h3 className="font-semibold">{t('deneme.kalacaklar')}</h3>
               <p className="mt-1.5 text-ink-2">
-                {t('deneme.kalacaklarGecis', { gercek: !early || !purgeReal ? t('deneme.gercekGunler', { sayi: n(status.realDays) }) : '', masa: kapiAcik('masa', profil) ? t('deneme.masaPlani') : '' })}
+                {t(kapiAcik('masa', profil) ? 'deneme.kalacaklarGecis' : 'deneme.kalacaklarGecisMagaza', { gercek: !early || !purgeReal ? t('deneme.gercekGunler', { sayi: n(status.realDays) }) : '', masa: kapiAcik('masa', profil) ? t('deneme.masaPlani') : '' })}
               </p>
             </section>
             {kapananlar.length > 0 && (
@@ -427,7 +427,7 @@ function PinAdimi({
         <section>
           <h3 className="font-semibold">{t('deneme.kalacaklar')}</h3>
           <p className="mt-1.5 text-ink-2">
-            {t('deneme.kalacaklarDeneme', { masa: kapiAcik('masa', profil) ? t('deneme.masaPlaniQr') : '', istasyon: kapiAcik('mutfak', profil) ? t('deneme.istasyonlar') : '' })}
+            {t(kapiAcik('masa', profil) ? 'deneme.kalacaklarDeneme' : 'deneme.kalacaklarDenemeMagaza', { masa: kapiAcik('masa', profil) ? t('deneme.masaPlaniQr') : '', istasyon: kapiAcik('mutfak', profil) ? t('deneme.istasyonlar') : '' })}
           </p>
         </section>
         <section>

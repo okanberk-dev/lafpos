@@ -640,8 +640,8 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
   const collections = pays.filter((p) => !p.orderId);
   const byZField = Object.fromEntries(Z_FIELDS.map((f) => [f, 0])) as Record<ZField, number>;
   const payMap = new Map<string, ZSummary['payments'][number]>();
-  // Önceki günün fişinden değişimle geçen ödeme bugün cihazdan geçmedi: tutarda kalır, slipte beklenmez (kafede hiç yok).
-  // Nakdin beklenen tutarı bunu önceki gün iadesiyle zaten düşer
+  // Önceki günün fişinden değişimle geçen ödeme bugün cihazdan geçmedi: tutarda ve sayıda kalır, sayım ekranı ayırır (kafede
+  // hiç yok). Beklenen tutar ondan değil önceki gün iadesinden düşer: nakitte burada, öbür türlerde src/lib/cashCount.ts
   const gecenler = oncekiGundenGecenler(t, day.id);
   for (const p of salesPays) {
     byZField[p.zField] += p.amount;
@@ -650,7 +650,10 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
     row.count += 1;
     row.amount += p.amount;
     row.tips += p.tip;
-    if (p.zField !== 'cash' && gecenler.has(p.id)) row.oncekiGunden = (row.oncekiGunden ?? 0) + p.amount;
+    if (p.zField !== 'cash' && gecenler.has(p.id)) {
+      row.oncekiGunden = (row.oncekiGunden ?? 0) + p.amount;
+      row.oncekiGundenAdet = (row.oncekiGundenAdet ?? 0) + 1;
+    }
     payMap.set(p.methodId, row);
   }
   // Çekmeceye giren nakit, Z'nin nakit alanıyla aynı bilgiden: ödemeye alındığı an dondurulan Z alanı. Ödeme türü

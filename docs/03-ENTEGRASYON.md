@@ -3445,7 +3445,9 @@ değişmez** (`tests/profil-kapilari-sabit.test.ts`: menü, açılış verisi, k
   Mağazada yetki adları kafe sözü geçmeden ("Satış açma ve ürün ekleme"), "Kasiyer / Barista" da "Kasiyer" (`rolAnahtari`).
 - **AsilPOS Uzaktan komutları** kasada aynı kapıdan geçer: servis modu ve seçenek komutları mağazada, yerel ikiz ve paket
   eşlemesi komutu mağazada ve yurt dışında reddedilir, ret kasanın denetim kaydına yazılır (`uzaktan.red`); komutun
-  çağırdığı uç da aynı uç kapısından geçer. Uzaktan'ın kendi arayüzü değişmez (KP-11).
+  çağırdığı uç da aynı uç kapısından geçer. Uzaktan'ın Ekip sekmesinde seçili kasanın kabul etmediği
+  rol listelenmez ve yeni kişi aynı ilk rolle başlar (`yeniKisiRolu`); rol adları genel adıyla kalır, kendi arayüzünün
+  geri kalanı değişmez (KP-11).
 - **Eğitim kipi:** deneme modu (`demoMode`, "Denemeyi bitir") mağaza ve yurt dışı kasada da çalışır; Türkiye dışında
   yazarkasa kapalı olduğundan eğitim cihazı kipi açmaz. Vergi bildirimi (KRA eTIMS) bu sürümde yok; eğitim kipinin tek okuma
   noktası `server/lib/settings.ts` `trainingMode` (vergi bildirimi geldiğinde ona oradan bağlanır).

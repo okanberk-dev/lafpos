@@ -2,6 +2,7 @@ import { KeyRound, Pencil } from 'lucide-react';
 import { type FormEvent, useId, useMemo, useState } from 'react';
 import { type KontrolDurumu, type KontrolPersonel, type UyeRolu, uyeYapabilir } from '@shared/kontrol';
 import { type Role, ROLES } from '@shared/permissions';
+import { formRolu, rolAcik, yeniKisiRolu } from '@shared/profil-ekranlari';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, NumberInput, Select, Toggle } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
@@ -12,6 +13,7 @@ import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { useFinePointer, useTick } from '@/lib/hooks';
 import { pinSifrele, sifrelemeVar } from '@/lib/kontrol';
+import { useProfil } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
 import { BekliyorRozeti, FormAlti, FormHatasi, KasaGuncelDegil, NEDEN, NOT, RolRozeti, SATIR, type SekmeProps } from './ortak';
 import { adHatasi, type BekleyenIs, pinGirdisi, pinHatasi, sonGirisMetni, temizAd } from './yardimci';
@@ -21,12 +23,16 @@ type Form = { tur: 'ekle' } | { tur: 'duzenle'; kisi: KontrolPersonel } | { tur:
 /** Etkinler önce, sonra rol sırası ve ad */
 const sirala = (a: KontrolPersonel, b: KontrolPersonel) => Number(b.aktif) - Number(a.aktif) || ROLES.indexOf(a.rol) - ROLES.indexOf(b.rol) || a.ad.localeCompare(b.ad, 'tr');
 
-/** Rol seçicisi: yönetici patron rolünü veremez (seçenek kapalı, nedeni yazılı) */
-function RolSecenekleri({ uyeRol, tur }: { uyeRol: UyeRolu; tur: 'personel.ekle' | 'personel.duzenle' }) {
+/**
+ * Rol seçicisi: yönetici patron rolünü veremez (seçenek kapalı, nedeni yazılı). Seçili kasanın kabul etmediği rol (mağazada
+ * garson, bar) listede yok; kişinin kayıtlı rolü durur
+ */
+function RolSecenekleri({ uyeRol, tur, kayitli }: { uyeRol: UyeRolu; tur: 'personel.ekle' | 'personel.duzenle'; kayitli?: Role }) {
   const t = useT();
+  const profil = useProfil();
   return (
     <>
-      {ROLES.map((r) => {
+      {ROLES.filter((r) => rolAcik(r, profil) || r === kayitli).map((r) => {
         const kapali = !uyeYapabilir(uyeRol, tur, [r]);
         return (
           <option key={r} value={r} disabled={kapali}>
@@ -175,13 +181,16 @@ function PinAlanlari({ pin, tekrar, setPin, setTekrar, goster, yeni }: { pin: st
   );
 }
 
-function EkleFormu({ uyeRol, durum, gonder, onClose }: { uyeRol: UyeRolu; durum: KontrolDurumu; gonder: SekmeProps['gonder']; onClose: () => void }) {
+export function EkleFormu({ uyeRol, durum, gonder, onClose }: { uyeRol: UyeRolu; durum: KontrolDurumu; gonder: SekmeProps['gonder']; onClose: () => void }) {
   const t = useT();
   const dil = useDilDegeri();
   const fine = useFinePointer();
   const formId = useId();
   const [ad, setAd] = useState('');
-  const [rol, setRol] = useState<Role>('garson');
+  // Kutuda görünen rol ile gönderilen hep aynı (`formRolu`); ilk rol seçili kasanınki: mağazada kasiyer
+  const profil = useProfil();
+  const [secilen, setRol] = useState<Role>(() => yeniKisiRolu(profil));
+  const rol = formRolu(secilen, undefined, profil);
   const [indirim, setIndirim] = useState(10);
   const [pin, setPin] = useState('');
   const [tekrar, setTekrar] = useState('');
@@ -232,7 +241,7 @@ function EkleFormu({ uyeRol, durum, gonder, onClose }: { uyeRol: UyeRolu; durum:
   );
 }
 
-function DuzenleFormu({ uyeRol, kisi, gonder, onClose }: { uyeRol: UyeRolu; kisi: KontrolPersonel; gonder: SekmeProps['gonder']; onClose: () => void }) {
+export function DuzenleFormu({ uyeRol, kisi, gonder, onClose }: { uyeRol: UyeRolu; kisi: KontrolPersonel; gonder: SekmeProps['gonder']; onClose: () => void }) {
   const t = useT();
   const dil = useDilDegeri();
   const formId = useId();
@@ -278,7 +287,7 @@ function DuzenleFormu({ uyeRol, kisi, gonder, onClose }: { uyeRol: UyeRolu; kisi
           </Field>
           <Field label={t('personel.rol')}>
             <Select value={rol} onChange={(e) => setRol(e.target.value as Role)}>
-              <RolSecenekleri uyeRol={uyeRol} tur="personel.duzenle" />
+              <RolSecenekleri uyeRol={uyeRol} tur="personel.duzenle" kayitli={kisi.rol} />
             </Select>
           </Field>
           <Field label={t('personel.form.indirim')} hint={t('personel.form.indirimIpucu')}>

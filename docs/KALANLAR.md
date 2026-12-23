@@ -66,9 +66,10 @@ fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce a
 - **Mağaza kasası panelin az kalan eşiğini kullanır, bitti** (KP-22; 0.103.0, göç 0042 yalnız ekleme; dal `magaza-az-esigi`,
   #440; docs/03 §4e "Mağaza kalemi" `azEsigi`): eşiği gelen ürün Yönetim › Stok'ta onunla, gelmeyen ekranın sınırıyla süzülür.
   Kafede yok. Panel alanı göndermeye kendi #616'sıyla başlar; o güne kadar liste bugünkü gibi.
-- **Mağaza kasası, açılış provasının bulguları, bitti** (0.104.0, göç yok; dal `magaza-prova-duzeltme`, #441): önceki günün
-  fişinden değişimle geçen kart ve M-Pesa tutarı gün sonunun beklediği tutardan düşer (docs/kenya/iade-tasarim.md §9 "Gün
-  sonu"); yeni personelin rolü kasiyer başlar; rol adında ve Ayarlar'da kafe sözü yok. Kafede ve panelin gövdesinde fark yok.
+- **Mağaza kasası, açılış provasının bulguları, bitti** (0.104.0, göç yok; dal `magaza-prova-duzeltme`, #441): gün
+  sonu kart ve M-Pesa'da cihazın net toplamını bekler, önceki günlerin fişlerine yapılan değişim ve iade düşülür
+  (docs/kenya/iade-tasarim.md §9 "Gün sonu"); yeni personelin rolü kasada ve Uzaktan'da kasiyer başlar; rol adında, Personel'de
+  ve Ayarlar'da kafe sözü yok. Kafede ve panelin gövdesinde fark yok.
 - **Sıradaki:** kalan mağaza dilimleri.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar

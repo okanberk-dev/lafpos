@@ -8,7 +8,7 @@ import type { Dil } from '@shared/dil';
 import { ROLES } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
 import { formRolu, rolAcik, rolAnahtari, yeniKisiRolu } from '@shared/profil-ekranlari';
-import type { MeDTO, OrderDTO, ZSummary } from '@shared/types';
+import type { DenemeStatusDTO, MeDTO, OrderDTO, ZSummary } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
@@ -96,8 +96,14 @@ async function profiliKur(p: SubeProfili | null) {
 const okunan = (html: string): string[] =>
   [...html.matchAll(/(?:aria-label|placeholder|title)="([^"]+)"|>([^<]+)</g)].map((m) => (m[1] ?? m[2])!.replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
 
+/** Önceki günlerin fişlerine karta yapılan iade (günün özetindeki bölüm) */
+const iadesi = (amount: number): ZSummary['oncekiGunIadeleri'] => {
+  const { methodId, name, zField } = ozet.payments.find((p) => p.zField === 'card')!;
+  return { count: 1, total: amount, cash: 0, payments: [{ methodId, name, zField, kind: 'kart', channel: null, count: 1, amount }], kdv: [], docs: [] };
+};
+
 /** Kasanın bugünkü profiliyle ekranların çizimi */
-async function ekranlar(dil: Dil, sayilan: ZSummary = ozet) {
+async function ekranlar(dil: Dil, sayilan: ZSummary = ozet, methodCounts: Record<string, number> = {}) {
   const { useDil } = await import('../src/lib/dil');
   const { useAuth } = await import('../src/lib/auth');
   const { magazaSozunuKur } = await import('../src/lib/sunucu-metni');
@@ -120,18 +126,34 @@ async function ekranlar(dil: Dil, sayilan: ZSummary = ozet) {
   paraAyarla(boot.profil ?? null);
   const ciz = (C: FC<Record<string, unknown>>, adres: string, props: Record<string, unknown> = {}) =>
     renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(MemoryRouter, { initialEntries: [adres] }, createElement(C, props))));
-  const [ayarlar, personel, roller, sayim] = await Promise.all(['SettingsAdmin', 'UsersAdmin', 'RolesAdmin', '../cash/CashCount'].map((f) => yukle(`../src/pages/admin/${f}`)));
+  const [ayarlar, personel, roller, sayim, deneme] = await Promise.all(['SettingsAdmin', 'UsersAdmin', 'RolesAdmin', '../cash/CashCount', '../../components/admin/DenemeCard'].map((f) => yukle(`../src/pages/admin/${f}`)));
   vi.stubGlobal('document', { body: {}, documentElement: { lang: '' }, addEventListener: () => {}, removeEventListener: () => {} });
   try {
     const kisi = ciz(personel!.default!, '/yonetim/personel?kisi=yeni');
     // Çekmecenin ilk seçim kutusu rolündür: seçenekler ve seçili olan (seçilisi yoksa tarayıcı ilkini gösterir)
     const kutu = kisi.match(/<select[\s\S]*?<\/select>/)![0];
+    // Yalnız mağazada: kişisi olmayan liste ve denemeyi bitirme penceresi (süren deneme ve yarım kalmış geçiş)
+    const oteki: string[] = [];
+    if (boot.profil?.isTuru === 'perakende') {
+      const kisiler = qc.getQueryData(['users', 'admin']);
+      qc.setQueryData(['users', 'admin'], []);
+      oteki.push(...okunan(ciz(personel!.default!, '/yonetim/personel')));
+      qc.setQueryData(['users', 'admin'], kisiler);
+      const durum = qc.getQueryData<DenemeStatusDTO>(['admin', 'deneme'])!;
+      qc.setQueryData(['admin', 'acilis'], { gerekli: false });
+      for (const ek of [{ finalizeOnly: false }, { finalizeOnly: true, deneme: false, realDays: 2 }]) {
+        qc.setQueryData(['admin', 'deneme'], { ...durum, dayOpen: false, liveSince: null, samplePinUsers: durum.samplePinUsers.slice(0, 1), ...ek });
+        oteki.push(...okunan(ciz(deneme!.DenemeCard!, '/yonetim/ayarlar')), ...okunan(ciz(deneme!.DenemeFinishLauncher!, '/yonetim/ayarlar', { onClose: () => {} })));
+      }
+      qc.setQueryData(['admin', 'deneme'], durum);
+    }
     return {
       ayarlar: okunan(ciz(ayarlar!.default!, '/yonetim/ayarlar')),
       kisi: okunan(kisi.slice(kisi.indexOf('id="kisi-bilgi"'), kisi.indexOf('aria-labelledby="kisi-yetki"'))),
       rol: { secili: kutu.match(/<option value="(\w+)" selected=""/)?.[1] ?? null, secenekler: [...kutu.matchAll(/<option value="(\w+)"[^>]*>([^<]+)</g)].map((m) => [m[1]!, m[2]!]) },
       roller: okunan(ciz(roller!.default!, '/yonetim/roller')).filter((x) => / · |varsayılana dön|reset to default/.test(x)),
-      sayim: okunan(ciz(sayim!.SlipCounts!, '/kasa', { summary: sayilan, value: { countedCash: 0, banknotes: {}, methodCounts: {} }, onChange: () => {} })),
+      sayim: okunan(ciz(sayim!.SlipCounts!, '/kasa', { summary: sayilan, value: { countedCash: 0, banknotes: {}, methodCounts }, onChange: () => {} })),
+      ...(oteki.length ? { oteki } : {}),
     };
   } finally {
     vi.unstubAllGlobals();
@@ -154,30 +176,51 @@ describe('kafe', () => {
 
 describe('mağaza', () => {
   // Kenya mağazası İngilizce, Türkiye mağazası Türkçe
-  const KAFE_SOZU = { en: /\b(bill|table|barista|waiter|kitchen|size)s?\b/i, tr: /adisyon|masa(?!üst)|barista|garson|mutfak|hesap fişi|boy ad|boylar/i } as const;
+  const KAFE_SOZU = { en: /\b(bill|menu|table|barista|waiter|kitchen|size)s?\b/i, tr: /adisyon|menü|masa(?!üst)|barista|garson|mutfak|hesap fişi|boy ad|boylar/i } as const;
   const ROLLER = {
     en: [['patron', 'Owner'], ['mudur', 'Manager'], ['kasiyer', 'Cashier'], ['kurye', 'Courier']],
     tr: [['patron', 'Patron'], ['mudur', 'Müdür'], ['kasiyer', 'Kasiyer'], ['kurye', 'Kurye']],
   } as const;
   const BEKLENEN = {
-    en: ['the receipt says “this is not a tax invoice” by itself', 'if a customer is linked to the sale, their name is printed on the receipt', 'not taken while a sale is open; the count is entered later', 'Sales, payments and ends of day during the trial are training', 'So far: 2 sales, 3 payments, 1 days'],
-    tr: ['fişe “mali değeri yoktur” kendiliğinden yazılır', 'satışa müşteri bağlıysa adı fişe yazılır', 'açık satış varsa alınmaz; sayım sonra Kasa föyünden girilir', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir', 'Şu ana kadar: 2 satış, 3 ödeme, 1 gün'],
+    en: ['the receipt says “this is not a tax invoice” by itself', 'if a customer is linked to the sale, their name is printed on the receipt', 'not taken while a sale is open; the count is entered later', 'Sales, payments and ends of day during the trial are training', 'So far: 2 sales, 3 payments, 1 days', 'e.g. broken, damaged'],
+    tr: ['fişe “mali değeri yoktur” kendiliğinden yazılır', 'satışa müşteri bağlıysa adı fişe yazılır', 'açık satış varsa alınmaz; sayım sonra Kasa föyünden girilir', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir', 'Şu ana kadar: 2 satış, 3 ödeme, 1 gün', 'ör. kırıldı, hasarlı'],
+  } as const;
+  const OTEKI = {
+    en: ['Deactivated people are listed here; their name stays on past sales', 'Products and prices, staff and roles, payment types, printers and all settings.', 'Real days (2) and their records. Products and prices, staff and roles, payment types, printers, customers'],
+    tr: ['Kapatılan kişi burada listelenir; geçmiş satışlarında adı kalır', 'Ürünler ve fiyatlar, personel ve roller, ödeme türleri, yazıcılar ve bütün ayarlar.', 'Ürünler ve fiyatlar, personel ve roller, ödeme türleri, yazıcılar, müşteriler'],
   } as const;
 
   for (const [dil, profil] of [['en', KE], ['tr', TR_MAGAZA]] as const) {
     it(`${profil.ulke}, ${dil}: yeni kişi kasiyerdir, kutuda görünen odur; kasiyerin adında bar yok; ayarlarda satış ve fiş yazar`, async () => {
       await profiliKur(profil);
-      const degisimli = { ...ozet, payments: ozet.payments.map((p) => (p.zField === 'card' ? { ...p, amount: 475_800, oncekiGunden: 29_500 } : p)) };
+      const degisimli = { ...ozet, payments: ozet.payments.map((p) => (p.zField === 'card' ? { ...p, count: 2, amount: 475_800, oncekiGunden: 29_500, oncekiGundenAdet: 1 } : p)), oncekiGunIadeleri: iadesi(29_500) };
       const e = await ekranlar(dil, degisimli);
       expect(e.rol).toEqual({ secili: 'kasiyer', secenekler: ROLLER[dil] });
       expect(e.roller.some((x) => x.startsWith(dil === 'en' ? 'Cashier · ' : 'Kasiyer · '))).toBe(true);
-      expect([...e.ayarlar, ...e.kisi].filter((x) => KAFE_SOZU[dil].test(x))).toEqual([]);
+      expect([...e.ayarlar, ...e.kisi, ...e.oteki!].filter((x) => KAFE_SOZU[dil].test(x))).toEqual([]);
       expect(e.roller.join()).not.toContain('Barista');
       for (const x of BEKLENEN[dil]) expect(e.ayarlar.some((y) => y.startsWith(x)), x).toBe(true);
+      for (const x of OTEKI[dil]) expect(e.oteki!.some((y) => y.includes(x)), x).toBe(true);
       // Sayımda satır: beklenen 4.463, altında tek satır açıklama; ötekinde ve değişimsiz günde yok
       const metin = e.sayim.join('\n').replaceAll('\u00a0', ' ');
       expect(metin).toContain(dil === 'en' ? 'System KES 4,463 · transactions: 1\nKES 295 exchanged from an earlier day’s receipt is not counted here' : 'Sistem ₺4.463,00 · 1 işlem\nÖnceki günün fişinden değişimle geçen ₺295,00 burada sayılmaz');
-      expect((await ekranlar(dil)).sayim.join('\n')).not.toMatch(/earlier day|Önceki günün/);
+      expect((await ekranlar(dil)).sayim.join('\n')).not.toMatch(/earlier day|Önceki gün/);
+      // Karta geri verilen düşülür; geri verilen alınandan fazlaysa beklenen eksidir ve yazılacak kutu yoktur
+      const sayim = async (amount: number, iade: number, methodCounts?: Record<string, number>) => {
+        const kart = ozet.payments.find((p) => p.zField === 'card')!;
+        const x = await ekranlar(dil, { ...ozet, payments: amount ? [{ ...kart, count: 1, amount }] : [], oncekiGunIadeleri: iadesi(iade) }, methodCounts);
+        return x.sayim.join('\n').replaceAll('\u00a0', ' ');
+      };
+      const kutuAdi = dil === 'en' ? /slip amount/ : /slip tutarı/;
+      const duz = await sayim(100_000, 21_300);
+      expect(duz).toContain(dil === 'en' ? 'System KES 787 · transactions: 1\nKES 213 refunded on earlier days’ receipts is deducted' : 'Sistem ₺787,00 · 1 işlem\nÖnceki günlerin fişlerine geri verilen ₺213,00 düşüldü');
+      expect(duz).toMatch(kutuAdi);
+      const eksi = await sayim(0, 21_300);
+      expect(eksi).toContain(dil === 'en' ? 'System −KES 213 · transactions: 0' : 'Sistem −₺213,00 · 0 işlem');
+      expect(eksi).toContain(dil === 'en' ? 'More was refunded than taken; enter nothing here' : 'Geri verilen alınandan fazla; buraya tutar yazılmaz');
+      expect(eksi).not.toMatch(kutuAdi);
+      // Önceden yazılmış tutar düzeltilebilsin diye kutu durur
+      expect(await sayim(0, 21_300, { [ozet.payments.find((p) => p.zField === 'card')!.methodId]: 500 })).toMatch(kutuAdi);
     });
   }
 

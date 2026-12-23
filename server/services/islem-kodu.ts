@@ -172,7 +172,7 @@ export function islemKoduAsimKaydi(t: Tx, fx: Effects, actor: Actor, karar: Isle
  * Önceki günün fişinden değişimle bugünün satışına geçen ödemeler (docs/kenya/iade-tasarim.md §9): para o gün alınmıştır,
  * bugünün ekstresinde ve kart cihazının raporunda yoktur. Bugünün fişinden geçen ödeme bugün alınmıştır ve sayılmaz; o fiş de
  * bir değişim satışıysa asıl ödemesine bakılır (değişim kaydının `kaynaklar`ı; eski kayıtta aynı tür ve kod, belirsizse
- * bugünün ödemesi sayılır). Değişimsiz günde boş. İşlem kodu listesinin işareti ve gün sonunda slipte beklenen tutar buradan
+ * bugünün ödemesi sayılır). Değişimsiz günde boş. İşlem kodu listesinin işareti ve gün sonu sayımının ayırdığı ödemeler buradan
  */
 export function oncekiGundenGecenler(t: Tx | DB, dayId: string): Set<string> {
   const gecen = new Set<string>();

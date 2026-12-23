@@ -300,7 +300,9 @@ const SONRAKI: DilAnahtari[] = [
   'deneme.sil.adisyonlarYalin',
   'deneme.sil.rezervasyonYalin',
   'deneme.sil.stok',
-  // Mağazada adisyon yerine satış
+  // Mağazada adisyon yerine satış, menü yerine ürünler
+  'deneme.kalacaklarGecisMagaza',
+  'deneme.kalacaklarDenemeMagaza',
   'deneme.silinecekGunlerNotMagaza',
   'deneme.sil.adisyonlarMagaza',
   'deneme.sil.adisyonlarYalinMagaza',

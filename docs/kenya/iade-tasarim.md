@@ -240,11 +240,15 @@ durur (`IadeBelgesiDTO.exchange`) ve aynı kâğıdı basar; iade fişi basılma
 kâğıdın başında ve sonunda "SATIŞ İPTAL EDİLDİ" yazar, iade kodu basılmaz. Deneme gününün fişi iki dilde de "Deneme değişimi"
 satırını taşır.
 
-**Gün sonu.** Önceki günün fişinden geçen para bugün cihazdan geçmedi: özetin ödeme satırında `oncekiGunden` olarak ayrılır
-(yalnız nakit dışı türde ve böyle bir değişim varsa) ve sayımın beklediği tutardan düşülür (`src/lib/cashCount.ts` `slipRows`);
-satırın altında tutarıyla yazar. Bugünün fişinden geçen para bugün alınmıştır, düşülmez. Nakdin beklenen tutarı iadeyi zaten
-düşer. Örnek: dün kartla 295, yeni ürün 395, fark nakit; bugünün öbür kart satışı 4.463 ise kart satırı 4.758 taşır, sayım
-4.463 bekler. Satırın tutarı, toplamlar, vergi, Z ve panelin gövdesi değişmez.
+**Gün sonu.** Sayım nakit dışı türde cihazın net toplamını bekler, beklenen nakitteki kuralla (`src/lib/cashCount.ts`
+`slipRows`): türün bugünkü tutarı ve bahşişi, eksi önceki günlerin fişlerine bugün o türle yapılan iade (`oncekiGunIadeleri`;
+değişimsiz iade de). Değişimle geçen para iadenin de yeni satışın da içindedir, kendiliğinden düşer; geri verilen fark da
+düşülür. Örnek: dün kartla 295, yeni ürün 395, fark nakit; bugünün öbür kart satışı 4.463 ise kart satırı 4.758 taşır, sayım
+4.463 bekler. Dün kartla 4.463, yeni ürün 4.250, 213 karta döner; öbür kart satışı 1.000 ise sayım 787 bekler. Geçen ödemenin
+tutarı ve sayısı özetin ödeme satırında `oncekiGunden` ve `oncekiGundenAdet` olarak ayrılır (yalnız nakit dışı türde ve böyle
+bir değişim varsa): satırın işlem sayısı onu saymaz, altında geçen ve geri verilen tutar ayrı yazar. Bugün satışı olmayan ama
+iadesi olan türün de satırı vardır; beklenen eksiyse (geri verilen alınandan fazla) ekran tutarı eksiyle gösterir ve kutu
+çizmez, eksi sayım yazılmaz. Satırın tutarı, toplamlar, vergi, Z ve panelin gövdesi değişmez.
 
 **Rapor ve panel.** Satışlar yeni satışı, iadeler iadeyi tam sayar (aynı günde eski satış küçülür); net fark kalır. Kasanın
 gün raporu ve Z fişi (banka gün sonuyla basılan da) değişimi olan günde "Değişim: n" yazar. Gün sonunun işlem kodu

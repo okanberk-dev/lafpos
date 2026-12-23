@@ -1,4 +1,4 @@
-import { useProfil, useRolAdi } from '@/lib/profilKapisi';
+import { useKapi, useProfil, useRolAdi } from '@/lib/profilKapisi';
 import { ekranYetkiAdi, formRolu, rolAcik, yeniKisiRolu, yetkiAcik, yetkiGrubuAdi, yetkiSayaci } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, KeyRound, Lock, Pencil, Plus, Power, Save, SearchX } from 'lucide-react';
@@ -93,6 +93,8 @@ export default function UsersAdmin() {
   const me = useAuth((s) => s.me);
   const t = useT();
   const rolAdi = useRolAdi();
+  // Mağazada adisyon yok, satış var
+  const masali = useKapi('masa');
   const [params, setParams] = useSearchParams();
   const data = useQuery({ queryKey: ['users', 'admin'], queryFn: () => get<UserRow[]>('/admin/users') });
   // lafmaliyet bağlantısı tanımlı mı: kişi çekmecesinin "lafmaliyet personeli" bölümü (liste yalnız bağlıyken çekilir)
@@ -253,7 +255,7 @@ export default function UsersAdmin() {
                   ) : undefined
                 }
               >
-                {q.trim() ? t('personel.bos.aramaIpucu') : t('personel.bos.kapaliIpucu')}
+                {q.trim() ? t('personel.bos.aramaIpucu') : t(masali ? 'personel.bos.kapaliIpucu' : 'personel.bos.kapaliIpucuMagaza')}
               </EmptyState>
             }
           />

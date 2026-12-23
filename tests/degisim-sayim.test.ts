@@ -8,10 +8,10 @@ import { slipRows } from '../src/lib/cashCount';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
- * Gün sonunun sayımında değişim (docs/kenya/iade-tasarim.md §9): önceki günün fişinden yeni satışa geçen kart ya da M-Pesa
- * parası bugün cihazdan geçmedi; tür satırının tutarında kalır, slipte beklenen tutardan düşülür (`ZSummary.payments`
- * `oncekiGunden`, src/lib/cashCount.ts `slipRows`). Bugünün fişinden geçen para bugün alınmıştır, düşülmez. Her senaryo
- * cihazın gerçekten gösterdiği satışla karşılaştırılır. Toplam, vergi, işlem kodu listesi ve panel gövdesi değişmez
+ * Gün sonunun sayımında değişim ve önceki gün iadesi (docs/kenya/iade-tasarim.md §9): slipte beklenen tutar cihazın net
+ * toplamıdır, beklenen nakit gibi: türün bugünkü tutarı eksi önceki günlerin fişlerine o türle yapılan iade (src/lib/cashCount.ts
+ * `slipRows`). Değişimle geçen para iadenin de satışın da içindedir, birbirini götürür. Her senaryo cihazın gerçekten gösterdiği
+ * net toplamla karşılaştırılır. Toplam, vergi, işlem kodu listesi ve panel gövdesi değişmez
  */
 
 const MAGAZA = {
@@ -37,7 +37,7 @@ let turler: PaymentMethodDTO[];
 let gun2 = '';
 const ids = {} as Record<Tur, string>;
 const urun: Record<number, string> = {};
-const dun = {} as Record<'kucuk' | 'buyuk' | 'havale' | 'coklu' | 'ikiTur' | 'zincir' | 'karma' | 'iptal' | 'nakit', OrderDTO>;
+const dun = {} as Record<'kucuk' | 'buyuk' | 'havale' | 'coklu' | 'ikiTur' | 'zincir' | 'karma' | 'iptal' | 'nakit' | 'iade' | 'net', OrderDTO>;
 let sayac = 0;
 const kod = (on: string) => `${on}${String(++sayac).padStart(10 - on.length, '0')}`;
 
@@ -122,6 +122,8 @@ beforeAll(async () => {
   dun.karma = await satis([295], [['kart', 295]]);
   dun.iptal = await satis([1000], [['mpesa', 1000]]);
   dun.nakit = await satis([500], [['nakit', 500]]);
+  dun.iade = await satis([500, 1000], [['kart', 1500]]);
+  dun.net = await satis([295], [['kart', 295]]);
   const x = await ozet();
   expect(x.payments.some((p) => 'oncekiGunden' in p)).toBe(false);
   await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: x.expectedCash });
@@ -143,27 +145,46 @@ describe('önceki günün fişi', () => {
     // Tutar, toplam ve Z alanı satışın tamamını taşımaya devam eder
     const s = await ozet();
     const kart = s.payments.find((p) => p.methodId === ids.kart)!;
-    expect(kart).toMatchObject({ amount: 475_800, count: 2, oncekiGunden: 29_500 });
+    expect(kart).toMatchObject({ amount: 475_800, count: 2, oncekiGunden: 29_500, oncekiGundenAdet: 1 });
     expect(s.byZField.card).toBe(475_800);
     expect(s.payments.reduce((a, p) => a + p.amount, 0)).toBe(s.netSales);
-    expect(slipRows(s, turler).find((r) => r.methodId === ids.kart)).toMatchObject({ expected: 446_300, count: 2, oncekiGunden: 29_500 });
+    expect(slipRows(s, turler).find((r) => r.methodId === ids.kart)).toMatchObject({ expected: 446_300, count: 1, oncekiGunden: 29_500 });
+    expect(slipRows(s, turler).find((r) => r.methodId === ids.kart)).not.toHaveProperty('iade');
   });
 
-  it('4.463 kartla alınmış ürün 4.250 ile değişir, 213 karta geri verilir: kart satışı yok', async () => {
+  it('4.463 kartla alınmış ürün 4.250 ile değişir, 213 karta geri verilir: cihazın net toplamı 213 azalır', async () => {
     let geri: DegisimDTO['refunds'] = [];
     expect(
       await farki(async () => {
         geri = (await degistir(dun.buyuk, [4250])).d.refunds;
       }),
-    ).toEqual(YOK);
+    ).toEqual({ ...YOK, kart: -213 });
     expect(geri).toMatchObject([{ name: 'Card', amount: 21_300 }]);
+    expect(slipRows(await ozet(), turler).find((r) => r.methodId === ids.kart)).toMatchObject({ expected: 425_000, count: 1, oncekiGunden: 454_500, iade: 21_300 });
+  });
+
+  it('295 kart, 100 farkla 395 olur, aynı gün 100 ile değişir ve 295 karta döner: cihazda 100 satış, 295 iade', async () => {
+    let ilk!: OrderDTO;
+    expect(
+      await farki(async () => {
+        ilk = (await degistir(dun.net, [395], [['kart', 100]])).satis;
+      }),
+    ).toEqual({ ...YOK, kart: 100 });
+    expect(await farki(() => degistir(ilk, [100]))).toEqual({ ...YOK, kart: -295 });
+  });
+
+  it('değişimsiz iade de düşülür: 500 karta geri verilir', async () => {
+    const kalem = dun.iade.items.find((i) => i.unitPrice === 50_000)!;
+    const iade = () => h.ok('kasa', 'POST', '/iade', { orderId: dun.iade.id, lines: [{ itemId: kalem.id, qty: 1, restock: true }], reason: 'vazgecti', payments: [{ methodId: ids.kart, amount: 50_000, reference: kod('IA') }], approverPin: PINS.mudur });
+    expect(await farki(iade)).toEqual({ ...YOK, kart: -500 });
   });
 
   it('kodu olmayan tür (havale) ve nakit: geçen para beklenmez, nakdin hesabı aynı', async () => {
     expect(await farki(() => degistir(dun.havale, [500]))).toEqual(YOK);
     expect(await farki(() => degistir(dun.nakit, [500]))).toEqual(YOK);
     const s = await ozet();
-    expect(s.payments.find((p) => p.methodId === ids.havale)).toMatchObject({ amount: 50_000, oncekiGunden: 50_000 });
+    expect(s.payments.find((p) => p.methodId === ids.havale)).toMatchObject({ amount: 50_000, oncekiGunden: 50_000, oncekiGundenAdet: 1 });
+    expect(slipRows(s, turler).find((r) => r.methodId === ids.havale)).toMatchObject({ expected: 0, count: 0 });
     expect(s.payments.find((p) => p.methodId === ids.nakit)).not.toHaveProperty('oncekiGunden');
   });
 
@@ -200,7 +221,7 @@ describe('önceki günün fişi', () => {
     expect(await farki(() => degistir(ilk, [395]))).toEqual(YOK);
   });
 
-  it('değişimin yeni satışından kalem iadesi, sonra satışın iptali: geçen kısım yine beklenmez', async () => {
+  it('değişimin yeni satışından kalem iadesi, sonra satışın iptali: geçen para da geri verilince o da düşülür', async () => {
     const eski = await oku(dun.iptal.id);
     let yeni!: OrderDTO;
     expect(
@@ -211,9 +232,9 @@ describe('önceki günün fişi', () => {
     // Sondan geri verilir: bugünün 500'ü çıkar, önceki günün 1.000'i kalır
     const kalem = yeni.items.find((i) => i.unitPrice === 50_000)!;
     expect(await farki(() => h.ok('mudur', 'POST', `/orders/${yeni.id}/refund-items`, { items: [{ itemId: kalem.id, qty: 1 }], reason: 'Test', references: [{ methodId: ids.mpesa, reference: kod('IA') }] }))).toEqual({ ...YOK, mpesa: -500 });
-    // Satışın bütünü iptal: geçen ödeme de düşer, beklenen değişmez
+    // Satışın bütünü iptal: önceki günün 1.000'i de bugün geri verildi, cihazın net toplamı o kadar azalır
     const kalan = yeni.items.find((i) => i.unitPrice === 100_000)!;
-    expect(await farki(() => h.ok('mudur', 'POST', `/orders/${yeni.id}/refund-items`, { items: [{ itemId: kalan.id, qty: 1 }], reason: 'Test' }))).toEqual(YOK);
+    expect(await farki(() => h.ok('mudur', 'POST', `/orders/${yeni.id}/refund-items`, { items: [{ itemId: kalan.id, qty: 1 }], reason: 'Test' }))).toEqual({ ...YOK, mpesa: -1000 });
     expect((await oku(yeni.id)).status).toBe('iptal');
   });
 });
@@ -291,6 +312,25 @@ describe('yazılan ve gönderilen', () => {
     expect(Object.fromEntries(govde.payments.map((p) => [p.name, p.amount]))).toMatchObject(Object.fromEntries(s.payments.map((p) => [p.name, p.amount / 100])));
     const gun = await h.ok<{ summary: ZSummary }>('patron', 'GET', `/cash/days/${gun2}`);
     expect(gun.summary.payments).toEqual(s.payments);
+  });
+});
+
+describe('slipRows', () => {
+  const ode = (methodId: string, amount: number, o: object = {}) => ({ methodId, name: methodId, zField: 'other', channel: null, count: 1, amount, tips: 0, ...o });
+  const gun = (payments: object[], iadeler?: object[]) => ({ payments, ...(iadeler ? { oncekiGunIadeleri: { payments: iadeler } } : {}) }) as unknown as ZSummary;
+
+  it('bugün satışı olmayan türün iadesi kendi satırında, beklenen eksi; nakit iade satır açmaz', () => {
+    expect(slipRows(gun([ode('mpesa', 10_000)], [ode('kart', 21_300, { zField: 'card' }), ode('nakit', 5000, { zField: 'cash' })]), [])).toEqual([
+      { methodId: 'mpesa', name: 'mpesa', expected: 10_000, tips: 0, count: 1 },
+      { methodId: 'kart', name: 'kart', expected: -21_300, tips: 0, count: 0, iade: 21_300 },
+    ]);
+  });
+
+  it('geçen ve geri verilen ayrı yazılır, bahşiş beklenende kalır; iadesiz günde satır eskisi gibi', () => {
+    expect(slipRows(gun([ode('kart', 525_000, { count: 2, tips: 1000, oncekiGunden: 425_000, oncekiGundenAdet: 1 })], [ode('kart', 446_300)]), [])).toEqual([
+      { methodId: 'kart', name: 'kart', expected: 79_700, tips: 1000, count: 1, oncekiGunden: 425_000, iade: 21_300 },
+    ]);
+    expect(slipRows(gun([ode('kart', 5000)]), [])).toEqual([{ methodId: 'kart', name: 'kart', expected: 5000, tips: 0, count: 1 }]);
   });
 });
 
