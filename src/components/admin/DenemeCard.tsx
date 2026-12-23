@@ -480,6 +480,7 @@ function PinAdimi({
 function IlkPersonelSonucu({ sonuc, footerEl, onClose }: { sonuc: IlkPersonelOzetiDTO; footerEl: HTMLElement | null; onClose: () => void }) {
   const t = useT();
   const dil = useDilDegeri();
+  const profil = useProfil();
   return (
     <>
       <AdimFooter el={footerEl}>
