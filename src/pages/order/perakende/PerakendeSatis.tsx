@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Gift, Minus, MonitorSmartphone, MonitorUp, MoreHorizontal, Percent, Plus, Printer, RefreshCw, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Ban, CircleDollarSign, CirclePause, Gift, Minus, MonitorSmartphone, MonitorUp, MoreHorizontal, Percent, Plus, Printer, RefreshCw, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { cevir } from '@shared/dil';
 import { tl } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
@@ -26,7 +26,8 @@ import { useDilDegeri, useT } from '@/lib/dil';
 import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { useMediaQuery } from '@/lib/hooks';
 import { menuyuYenile } from '@/lib/menuYenile';
-import { iadeDurumu, useSetNavOrigin } from '@/lib/nav';
+import { hazirAd } from '@/lib/kafe-dil';
+import { degisimden, iadeDurumu, useSetNavOrigin } from '@/lib/nav';
 import { type Okutma } from '@/lib/okuyucu/algilayici';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { hediyeFisiBas } from '@/lib/hediye-fisi';
@@ -176,6 +177,7 @@ function Satis({ id }: { id: string }) {
   const can = useCan();
   const iadeVar = useEk('magazaIade') && can('iade.yap');
   const navigate = useNavigate();
+  const konum = useLocation();
   const qc = useQueryClient();
   const urunListesi = useProducts();
   const wide = useMediaQuery('(min-width: 768px)');
@@ -858,6 +860,16 @@ function Satis({ id }: { id: string }) {
     </div>
   );
 
+  // Biten iadeden açılan satış: neyin geri verildiği ve yeni ürünün tam fiyatının alınacağı, satış bitene dek
+  const degisim = editable ? degisimden(konum.state) : null;
+  const degisimNotu = degisim && (
+    <div className="border-b border-[var(--admin-divider)] bg-surface px-3 py-2" data-degisim="">
+      <Notice tone="info" icon={<ArrowRightLeft />} role="status">
+        {t('degisim.satisNotu', { tutar: tl(degisim.tutar), yol: degisim.yollar.map((y) => hazirAd('odeme', y)).join(', ') })}
+      </Notice>
+    </div>
+  );
+
   const aramaAcik = editable && ara.trim() !== '';
   const aramaBlogu = editable && (
     <div className="relative border-b border-[var(--admin-divider)] bg-surface px-3 py-2">
@@ -1099,6 +1111,7 @@ function Satis({ id }: { id: string }) {
           <section aria-label={t('perakende.baslik')} className="lp-leaf flex min-w-0 flex-1 flex-col overflow-hidden">
             {baslik}
             {aramaBlogu || bekliyorNotu}
+            {degisimNotu}
             {satirListesi}
           </section>
           <aside aria-label={t('perakende.toplam')} className="lp-leaf flex w-[var(--cart-w)] flex-none flex-col justify-end gap-4 overflow-y-auto bg-surface p-4">
@@ -1111,6 +1124,7 @@ function Satis({ id }: { id: string }) {
         <>
           {baslik}
           {aramaBlogu || bekliyorNotu}
+          {degisimNotu}
           {satirListesi}
           <div ref={eylemBlogu} data-action-bar="" className="grid gap-2 border-t border-[var(--admin-divider)] bg-surface px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
             {ozet}

@@ -11,6 +11,7 @@ import { islemKoduAcik } from '@shared/profil';
 import type { KalemIadeFisiDTO, OrderDTO } from '@shared/types';
 import { addDays, currentBusinessDate, fmtTime } from '@shared/time';
 import { cesitliAd } from '@shared/urun-alanlari';
+import { DegisimDugmesi } from '@/components/DegisimDugmesi';
 import { HediyeFisiDugmesi } from '@/components/HediyeFisiDugmesi';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { Button } from '@/components/ui/Button';
@@ -638,6 +639,7 @@ export function IadePenceresi({ open, order, odemeler: fisOdemeleri, fiscal, onC
             >
               {t('siparisler.iade.fisYazdir')}
             </Button>
+            <DegisimDugmesi className="basis-full" tutar={bitti.total} yollar={bitti.payments.map((p) => p.name)} />
           </div>
         }
       >

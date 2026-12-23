@@ -7,7 +7,8 @@ import { paraKesri, parseTL, tl, tlPlain } from '@shared/money';
 import { iadeSatirTutari } from '@shared/order-calc';
 import { islemKoduNormal } from '@shared/islem-kodu';
 import { fmtTime } from '@shared/time';
-import type { IadeAramaSatiri, IadeBelgesiDTO, IadeBugunSatiri, IadeSiparisDTO } from '@shared/types';
+import type { IadeAramaSatiri, IadeBelgesiDTO, IadeBugunSatiri, IadeSiparisDTO, OrderDTO } from '@shared/types';
+import { DegisimDugmesi } from '@/components/DegisimDugmesi';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { Chip, Field, Input, Segmented, Stepper, Toggle } from '@/components/ui/Field';
 import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice, PageHeader } from '@/components/ui/misc';
@@ -77,7 +78,7 @@ export default function IadePage() {
  * oluşsaydı Geri ilk basışta bir şey yapmaz, satış ödendikten sonra da kapanan satışı açardı (orada okuyucu dinlemez). Önceki
  * kayıt yoksa İade'nin yerine satışın adresi geçer. İki yolda da tarayıcının Geri'si bitmiş iadeyi açmaz
  */
-function SatisaDon({ donus }: { donus: string }) {
+function SatisaDon({ donus, ana }: { donus: string; ana?: boolean }) {
   const t = useT();
   const navigate = useNavigate();
   const donuyor = useRef(false);
@@ -90,7 +91,7 @@ function SatisaDon({ donus }: { donus: string }) {
     navigate(-1);
   };
   return (
-    <Link to={donus} replace onClick={geriSar} className={buttonClass('secondary')}>
+    <Link to={donus} replace onClick={geriSar} className={buttonClass(ana ? 'primary' : 'secondary')}>
       <ArrowLeft aria-hidden="true" className="size-4" />
       {t('iade.satisaDon')}
     </Link>
@@ -603,6 +604,10 @@ function FisDokumu({ orderId, onGeri, onBitti }: { orderId: string; onGeri: () =
 function Sonuc({ belge, donus, onYeni }: { belge: IadeBelgesiDTO; donus: string | null; onYeni: () => void }) {
   const t = useT();
   const boot = useBoot();
+  // Satıştan gelindi ve o satışta ürün var: kasiyer yarım satışına döner, değişim ikinci düğme
+  const satisId = donus?.split('/').pop() ?? '';
+  const satis = useQuery({ queryKey: ['order', satisId], queryFn: () => get<OrderDTO>(`/orders/${satisId}`), enabled: !!satisId });
+  const doluSatis = !!donus && !!satis.data?.items.some((i) => !i.voided);
   const yazdir = () => void printNow(<IadeFisi boot={boot} belge={belge} />).catch((e: unknown) => toast.err(errorMessage(e)));
   return (
     <Card>
@@ -619,13 +624,15 @@ function Sonuc({ belge, donus, onYeni }: { belge: IadeBelgesiDTO; donus: string 
           <IadeFisi boot={boot} belge={belge} />
         </div>
         <div className="flex flex-wrap justify-center gap-2 max-sm:[&>*]:flex-1">
-          <Button variant="primary" icon={<Printer className="size-4" />} onClick={yazdir}>
+          {doluSatis && <SatisaDon donus={donus} ana />}
+          <DegisimDugmesi tutar={belge.total} yollar={belge.payments.map((p) => p.name)} ikincil={doluSatis} yerine />
+          <Button icon={<Printer className="size-4" />} onClick={yazdir}>
             {t('iade.sonuc.yazdir')}
           </Button>
           <Button icon={<RotateCcw className="size-4" />} onClick={onYeni}>
             {t('iade.sonuc.yeni')}
           </Button>
-          {donus && <SatisaDon donus={donus} />}
+          {donus && !doluSatis && <SatisaDon donus={donus} />}
         </div>
       </div>
     </Card>

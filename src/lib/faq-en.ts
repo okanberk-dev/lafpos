@@ -1,6 +1,6 @@
 import { ALAN_ADI } from '@shared/eski-adlar';
 import { cevir, type DilAnahtari } from '@shared/dil';
-import { kapiAcik } from '@shared/profil-ekranlari';
+import { ekAcik, kapiAcik } from '@shared/profil-ekranlari';
 import type { FaqContext, FaqGroup } from './faq';
 
 /**
@@ -139,6 +139,11 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
     question: (c) => `How do I refund items from a closed ${magazaMi(c) ? 'sale' : 'bill'}?`,
     answer: (c) =>
       `Open the ${magazaMi(c) ? 'sale' : 'bill'} in ${ad('nav.siparisler.ad', 'siparisler.sekme.kapanan')} and press ${ad('siparisler.iade.dugme')}, choose the item to return and enter the reason; the amount ${ad('siparisler.iade.geriVerilecek')} shows on the screen. If the ${magazaMi(c) ? 'sale' : 'bill'} needs correcting from the start, use ${ad('perakende.islemler', 'perakende.yenidenAc')}; both may need manager approval.`,
+  },
+  degisim: {
+    question: 'How do I exchange an item?',
+    answer: (c) =>
+      `Take the item back first: for a sale made today, open it in ${ad('nav.siparisler.ad', 'siparisler.sekme.kapanan')} and press ${ad('siparisler.iade.dugme')}${ekAcik('magazaIade', c.profil) && c.can('iade.yap') ? `; for an earlier day, scan the receipt code in ${ad('perakende.islemler', 'perakende.iade')}` : ''}. A manager approves it. The money goes back the way the customer paid. Then press ${ad('degisim.yeniSatis')}, scan the new item and take its full price.`,
   },
   'odeme-duzelt': {
     question: 'I took a payment with the wrong method. How do I correct it?',

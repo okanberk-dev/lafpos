@@ -2451,10 +2451,20 @@ async function siparislerIngilizce(browser, server, a, { yastik }, failures, den
         ONAY_403,
       );
       if (yaz) {
+        // Değişim: biten iadeden boş satış açılır, neyin geri verildiği satışın üstünde yazar
+        await adim('degisim', async () => {
+          await page.getByRole('dialog', { name: 'Return complete' }).getByRole('button', { name: 'New sale for the exchange', exact: true }).click({ timeout: 5000 });
+          await page.waitForURL(/\/adisyon\//, { timeout: 8000 });
+          const not = page.locator('[data-degisim]').filter({ visible: true });
+          await not.getByText(/^Exchange: .*[\d,]+ was refunded \(Cash\)\. Scan the new item and take its full price$/).waitFor({ timeout: 8000 });
+          kontrol(problems, 'değişim satışı', await metinler(not));
+        });
         await adim(
           'satis-iptal',
           async () => {
-            await page.getByRole('dialog', { name: 'Return complete' }).getByRole('button', { name: 'Close', exact: true }).last().click({ timeout: 5000 });
+            await page.goto(`${server.base}/siparisler`, { waitUntil: 'domcontentloaded' });
+            await page.getByRole('tab', { name: /^Closed/ }).filter({ visible: true }).first().click({ timeout: 8000 });
+            await page.locator(`[data-order-id="${s0.id}"]`).first().click({ timeout: 8000 });
             await detay.getByRole('button', { name: 'Void sale', exact: true }).click({ timeout: 8000 });
             const soru = page.getByRole('dialog', { name: 'Void sale' });
             await soru.waitFor({ timeout: 5000 });

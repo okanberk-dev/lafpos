@@ -2307,6 +2307,8 @@ export const tr = {
   'iade.baslik': 'İade',
   'iade.altBaslik': 'Önceki günlerin fişinden iade; bugünün fişi Siparişler › kapananlardan iade edilir',
   'iade.kasaDugmesi': 'İade',
+  'degisim.yeniSatis': 'Değişim için yeni satış',
+  'degisim.satisNotu': 'Değişim: {tutar} geri verildi ({yol}). Yeni ürünü okutun, tam fiyatını alın',
   'iade.satisaDon': 'Satışa dön',
   'iade.ara.baslik': 'Fişi bul',
   'iade.ara.alan': 'Fiş no ya da işlem kodu',

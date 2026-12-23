@@ -1,5 +1,5 @@
 import type { SubeProfili } from '@shared/profil';
-import { kapiAcik, type ProfilKapiAnahtari } from '@shared/profil-ekranlari';
+import { ekAcik, kapiAcik, type ProfilKapiAnahtari } from '@shared/profil-ekranlari';
 import type { Permission } from '@shared/permissions';
 import type { Dil } from '@shared/dil';
 import { ALAN_ADI } from '@shared/eski-adlar';
@@ -91,6 +91,8 @@ const any =
 const all = () => true;
 /** Mağaza şubesi: satış ekranı perakende (`perakende.*` düğmeleri), adisyon yerine satış denir */
 const magazaMi = (c: FaqContext) => !kapiAcik('masa', c.profil);
+/** Önceki günlerin fişinden iade ekranı bu kişide açık mı */
+const gunlerArasiIade = (c: FaqContext) => ekAcik('magazaIade', c.profil) && c.can('iade.yap');
 /** Şubenin laffogato sitesi olabilir mi: mağazada yok, yanıt siteyi ve online siparişi anmaz */
 const siteVar = (c: FaqContext) => kapiAcik('site', c.profil);
 /** Kasa rakamlarını (ara rapor, beklenen nakit, Z özeti) görür mü: sunucunun `seesCashNumbers` kuralı (server/lib/auth.ts) */
@@ -214,6 +216,15 @@ const ENTRIES: Entry[] = [
       magazaMi(c)
         ? '[[Siparişler › Kapanan]]’da satışı açıp [[Kalem iade et]]’e basın, iade edilecek kalemi seçip nedenini yazın; [[Geri verilecek]] tutar ekranda yazar. Satışı baştan düzeltmek gerekirse [[İşlemler › Yeniden aç]]; ikisi de yetkili onayı isteyebilir.'
         : '[[Siparişler › Kapanan]]’da adisyonu açıp [[Kalem iade et]]’e basın, iade edilecek kalemi seçip nedenini yazın; [[Geri verilecek]] tutar ekranda yazar. Adisyonu baştan düzeltmek gerekirse [[İşlemler › Yeniden aç]]; ikisi de yetkili onayı isteyebilir.',
+  },
+  {
+    // Yalnız mağaza: önce iade, sonra tam fiyatlı yeni satış (iki ayrı kayıt)
+    id: 'degisim',
+    group: 'satis',
+    show: (c) => magazaMi(c) && c.can('odeme.al') && c.can('siparis.al'),
+    question: 'Ürün değişimi nasıl yapılır?',
+    answer: (c) =>
+      `Önce ürünü iade alın: bugünün satışında [[Siparişler › Kapanan]]’da satışı açıp [[Kalem iade et]]’e basın${gunlerArasiIade(c) ? ', daha önceki günün satışında [[İşlemler › İade]]’de fişin kodunu okutun' : ''}; yetkili onaylar. Para müşterinin ödediği yoldan geri verilir. Sonra [[Değişim için yeni satış]]’a basın, yeni ürünü okutun ve tam fiyatını alın.`,
   },
   {
     id: 'odeme-duzelt',

@@ -179,6 +179,17 @@ export function iadeKodu(state: unknown): string | null {
 }
 
 /**
+ * Biten iadeden "Değişim için yeni satış"la açılan satışın adres durumu: geri verilen tutar (kuruş) ve yolları. Yalnız
+ * gösterim için, saklanmaz; satıştan çıkılınca ya da sıradaki satışta yoktur
+ */
+export const degisimDurumu = (tutar: number, yollar: string[]) => ({ degisim: { tutar, yollar } });
+
+export function degisimden(state: unknown): { tutar: number; yollar: string[] } | null {
+  const d = (state as { degisim?: { tutar?: unknown; yollar?: unknown } } | null | undefined)?.degisim;
+  return d && typeof d.tutar === 'number' && d.tutar > 0 && Array.isArray(d.yollar) ? { tutar: d.tutar, yollar: d.yollar.filter((y): y is string => typeof y === 'string') } : null;
+}
+
+/**
  * İade aramasında bulunan bugünün fişi Siparişler › Kapanan'da (KS14; KP-19/3): İade ekranının bağlantısı fişin kimliğini
  * ve numarasını adres durumunda verir (`state: { kapanan: { id, no } }`); Siparişler Kapanan sekmesinde, fişin numarasıyla
  * aranmış ve dökümü açık gelir (kalem iadesi, satışın iptali). Adresle ya da menüden açılan Siparişler'de null

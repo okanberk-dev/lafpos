@@ -2223,6 +2223,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'iade.baslik': 'Returns',
   'iade.altBaslik': 'Returns from earlier days\' receipts; today\'s receipts are returned from Orders › closed',
   'iade.kasaDugmesi': 'Return',
+  'degisim.yeniSatis': 'New sale for the exchange',
+  'degisim.satisNotu': 'Exchange: {tutar} was refunded ({yol}). Scan the new item and take its full price',
   'iade.satisaDon': 'Back to sale',
   'iade.ara.baslik': 'Find the receipt',
   'iade.ara.alan': 'Receipt no. or transaction code',

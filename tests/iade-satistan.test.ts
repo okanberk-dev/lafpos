@@ -7,7 +7,8 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cevir, etkinDiliKur } from '@shared/dil';
 import { ROLE_DEFAULTS } from '@shared/permissions';
-import { iadeDonusu, navAlias, oncekiEkranVar } from '../src/lib/nav';
+import { faqFor } from '../src/lib/faq';
+import { degisimden, degisimDurumu, iadeDonusu, navAlias, oncekiEkranVar } from '../src/lib/nav';
 
 /**
  * Satış ekranından İade (KP-17; docs/kenya/iade-tasarim.md §2): mağaza satış ekranının İşlemler menüsündeki "İade" İade
@@ -104,5 +105,33 @@ describe('mağaza satış ekranının İşlemler menüsü', () => {
 
   it('kafenin adisyon ekranında ve tezgâh satışında İade girişi yok', () => {
     for (const f of ['src/pages/order/OrderPage.tsx', 'src/pages/CounterSalePage.tsx', 'src/pages/order/TableOps.tsx']) expect(src(f), f).not.toMatch(/\/iade|magazaIade|iade\.yap/);
+  });
+});
+
+describe('değişim için yeni satış', () => {
+  it('geri verilen tutar ve yolları yalnız adres durumunda; bozuk durumda satır yok', () => {
+    expect(degisimden(degisimDurumu(200_000, ['M-Pesa']))).toEqual({ tutar: 200_000, yollar: ['M-Pesa'] });
+    for (const x of [null, undefined, {}, { satis: SATIS }, { degisim: null }, { degisim: { tutar: '5', yollar: [] } }, { degisim: { tutar: 0, yollar: [] } }, { degisim: { tutar: 5 } }]) expect(degisimden(x)).toBeNull();
+  });
+
+  it('biten iadenin iki yerinde de; satıştan gelinen ve ürünü olan satışta ana eylem "Satışa dön" kalır', () => {
+    expect(src('src/pages/orders/ClosedOrders.tsx')).toContain('<DegisimDugmesi className="basis-full" tutar={bitti.total}');
+    const sonuc = src('src/pages/IadePage.tsx').split('function Sonuc(')[1]!;
+    expect(sonuc).toMatch(/\{doluSatis && <SatisaDon donus=\{donus\} ana \/>\}\s+<DegisimDugmesi [\s\S]*?ikincil=\{doluSatis\} yerine \/>/);
+    // Düğme yalnız mağazada, açık günde ve satış açabilene; satış her zamanki uçla açılır
+    const dugme = src('src/components/DegisimDugmesi.tsx');
+    expect(dugme).toContain("if (REMOTE || !magaza || !gunAcik || !can('siparis.al')) return null;");
+    expect(dugme).toContain('await openCounterSale()');
+  });
+
+  it('metinleri iki dilde; Yardım konusu yalnız mağazada', () => {
+    expect(cevir('en', 'degisim.satisNotu', { tutar: 'KES 2,000', yol: 'M-Pesa' })).toBe('Exchange: KES 2,000 was refunded (M-Pesa). Scan the new item and take its full price');
+    expect(cevir('tr', 'degisim.satisNotu', { tutar: '₺2.000', yol: 'Nakit' })).toBe('Değişim: ₺2.000 geri verildi (Nakit). Yeni ürünü okutun, tam fiyatını alın');
+    const magaza = (ozellikler: string[]) => ({ v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', ozellikler }) as never;
+    const konu = (profil: unknown, dil: 'tr' | 'en') => faqFor({ can: () => true, tips: false, bar: false, profil: profil as never, dil }).find((i) => i.id === 'degisim');
+    expect(konu(null, 'tr')).toBeUndefined();
+    expect(konu(magaza(['iade']), 'en')!.answer).toContain('[[Actions › Return]]');
+    expect(konu(magaza([]), 'en')!.answer).not.toContain('[[Actions › Return]]');
+    expect(konu(magaza(['iade']), 'tr')!.answer).toContain('[[Değişim için yeni satış]]');
   });
 });
