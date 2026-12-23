@@ -96,6 +96,10 @@ describe('Denemeyi bitir', () => {
     expect(count(schema.businessDays)).toBe(1);
   });
 
+  it('stok defteri olmayan kasada silinecek stok yok', async () => {
+    expect((await h.ok<DenemeStatusDTO>('patron', 'GET', '/admin/deneme')).counts).toMatchObject({ stockProducts: 0, stockMovements: 0 });
+  });
+
   it('yalnız patron, kendi PIN’iyle; örnek PIN’den yeni PIN zorunlu', async () => {
     const path = '/admin/deneme/bitir';
     expect((await h.call('mudur', 'POST', path, { pin: PINS.mudur, newPin: '482915' })).status).toBe(403);

@@ -537,7 +537,7 @@ export interface DenemeStatusDTO {
   earlyRealDays: DayRangeDTO | null;
   /** Gerçek olduğu kanıtlı (Pavo fişi, lafmaliyet'e gönderim) ya da kanıtlı günden sonraki, silinmeye önerilmeyen gerçek gün sayısı */
   provenRealDays?: number;
-  counts: { orders: number; payments: number; days: number; cashMovements: number; reservations: number; customers: number; platformOrders: number; fiscalReceipts: number; audit: number };
+  counts: { orders: number; payments: number; days: number; cashMovements: number; reservations: number; customers: number; platformOrders: number; fiscalReceipts: number; audit: number; /** Mağazanın stoğu: ürün ve hareket; stok kapalıyken 0 */ stockProducts?: number; stockMovements?: number };
   /** Örnek PIN'iyle duran öbür açık hesaplar (bitirince kapanır) */
   samplePinUsers: { id: string; name: string; role: string }[];
   /** Patronun kendi PIN'i örnek PIN: bitirirken yeni PIN zorunlu */

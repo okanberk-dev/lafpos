@@ -1,4 +1,4 @@
-import { useProfil } from '@/lib/profilKapisi';
+import { useEk, useProfil } from '@/lib/profilKapisi';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, FlaskConical, KeyRound, Rocket } from 'lucide-react';
@@ -14,7 +14,7 @@ import { Notice } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { type Dil, type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
-import { silinecekSatirlari } from '@/lib/deneme-silinecek';
+import { silinecekSatirlari, stokSilinir } from '@/lib/deneme-silinecek';
 import { sayi } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
@@ -273,6 +273,9 @@ function PinAdimi({
   };
   const [tried, setTried] = useState(false);
   const ilk = status.ilkPersonel ?? (acik?.adim === 'hazir' ? acik.ilkPersonel : undefined) ?? null;
+  // Mağazada iki listede de görünen kişi (yeni PIN'iyle girecek) "örnek PIN'i kapanır" listesinde sayılmaz: hesabı sürer
+  const magaza = useEk('magazaSatis');
+  const kapananlar = magaza && ilk ? status.samplePinUsers.filter((u) => !ilk.some((k) => k.ad === u.name)) : status.samplePinUsers;
   const patronGelir = !!ilk?.some((k) => k.rol === 'patron');
   // Bekleyen patron PIN'i geçer; patron isterse kendi yeni PIN'ini yazar (o geçer)
   const [kendiPin, setKendiPin] = useState(false);
@@ -406,8 +409,8 @@ function PinAdimi({
                 {t('deneme.kalacaklarGecis', { gercek: !early || !purgeReal ? t('deneme.gercekGunler', { sayi: n(status.realDays) }) : '', masa: kapiAcik('masa', profil) ? t('deneme.masaPlani') : '' })}
               </p>
             </section>
-            {status.samplePinUsers.length > 0 && (
-              <p className="text-ink-2">{parcala(t('deneme.ornekPinKapanir'), { kisiler: <b className="font-semibold text-ink">{status.samplePinUsers.map((u) => u.name).join(', ')}</b> })}</p>
+            {kapananlar.length > 0 && (
+              <p className="text-ink-2">{parcala(t('deneme.ornekPinKapanir'), { kisiler: <b className="font-semibold text-ink">{kapananlar.map((u) => u.name).join(', ')}</b> })}</p>
             )}
           </>
         ) : (
@@ -432,9 +435,10 @@ function PinAdimi({
             <li>{t('deneme.ayrica.yedek')}</li>
             {status.okcProvider === 'simulator' && <li>{t('deneme.ayrica.simulator')}</li>}
             <li>{t('deneme.ayrica.gercek')}</li>
-            {status.samplePinUsers.length > 0 && (
-              <li>{parcala(t('deneme.ornekPinKapanir'), { kisiler: <b className="font-semibold text-ink">{status.samplePinUsers.map((u) => u.name).join(', ')}</b> })}</li>
+            {kapananlar.length > 0 && (
+              <li>{parcala(t('deneme.ornekPinKapanir'), { kisiler: <b className="font-semibold text-ink">{kapananlar.map((u) => u.name).join(', ')}</b> })}</li>
             )}
+            {stokSilinir(c, profil) && <li>{t('deneme.ayrica.stok')}</li>}
           </ul>
         </section>
           </>
