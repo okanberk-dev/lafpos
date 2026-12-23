@@ -60,6 +60,7 @@ fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce a
   docs/03 §4l ve docs/kenya/iade-tasarim.md.
   Mağaza fişinde ara toplam ve altındaki indirim satırı yalnız satışın bütününe yapılan indirimi anlatır (ürünün indirimi kendi
   satırının altında); `tests/fixtures/fis-kenya.golden.json` bunun için sahibin onayıyla yenilendi (23 Aralık 2026).
+- Mağazada tek akışta değişim: satış ekranından fişi bul, geri gelen satırı seç, yeni ürünü okut; yalnız fark alınır ya da verilir. Eski ödemenin mağazada kalan kısmı yeni satışa aynı türle taşınır, iade ve satış birlikte yazılır. Kafede yok.
 - **Sıradaki:** kalan mağaza dilimleri.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
