@@ -3864,7 +3864,7 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
     if (oncekiSatis) {
       nerede = 'bilgisayar (İngilizce)';
       adim = 'önceki günün fişi';
-      const kod = (await a.call('kasa', 'GET', `/orders/${oncekiSatis}`)).fisKodu;
+      const kod = (await a.call('mudur', 'GET', `/orders/${oncekiSatis}`)).fisKodu;
       const yeni = await satisAc();
       await a.call('kasa', 'POST', `/orders/${yeni.id}/items`, { items: [{ productId: yastik.id, qty: 1 }] });
       const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.kasa, { dil: 'en' });

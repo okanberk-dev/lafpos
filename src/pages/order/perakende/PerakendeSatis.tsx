@@ -218,7 +218,9 @@ function Satis({ id }: { id: string }) {
   const saklanan = useDegisimTaslagi(id);
   const taslak = iadeVar && acik && order.paid === 0 ? saklanan : null;
   /** "Değişimi bitir" penceresinin seçimi: değişim yazılınca taslak silinir, sonuç penceresi bununla durur */
-  const [bitirilen, setBitirilen] = useState<DegisimTaslagi | null>(null);
+  const [bitirilecek, setBitirilen] = useState<DegisimTaslagi | null>(null);
+  // Yalnız ekrandaki satışın: ekran başka satışa geçince önceki değişimin penceresi açılmaz
+  const bitirilen = bitirilecek?.saleId === id ? bitirilecek : null;
   const bekliyor = acik && !!order.bekletme;
   /**
    * Bekletmenin izi: ekranın bekliyor gördüğü bekletmenin anı ve bu ekranın "Satışa devam et"le sürdürdüğü. Bekletme bu
