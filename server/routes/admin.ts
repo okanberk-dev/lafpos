@@ -69,7 +69,7 @@ import { assertLinkable, ladminStaff, linkedUsers, STAFF_REF, STAFF_REFRESH_MIN_
 import { reopenWithSite, type SiteWrite } from '../sync/laffogato-orders';
 import { dropSiteSoldOut, enqueueSiteAvailability, enqueueSiteTables, flushSiteOutbox, retireTableCode } from '../sync/site-outbox';
 import { generateTableCode, tableQrUrl } from '@shared/table-qr';
-import { getLocalSettings, getSettings, getSyncState, KIMLIK_AYARLARI, panelKimligi, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, updateSettings } from '../lib/settings';
+import { getLocalSettings, getSettings, getSyncState, KIMLIK_AYARLARI, panelKimligi, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, slogansizKayit, turetilenAyarlar, updateSettings } from '../lib/settings';
 import { CUSTOMER_DISPLAY_THEMES } from '@shared/types';
 import { SERVICE_MODE_LABEL, SERVICE_MODES, serviceModeOf } from '@shared/service-mode';
 import { ayarIletisiTam, settingLabel } from '@shared/settings-labels';
@@ -1576,9 +1576,15 @@ adminRoutes.patch('/payment-methods/:id', async (c) => {
 
 /**
  * Yönetim › Ayarlar'ın biçimi: kasanın kendi kayıtlı ayarları ve `panelden` (Asil yönetim panelinden gelen işletme ve
- * şube kimliği, TUT-1). Panelden gelen alan ekranda kilitli gösterilir; yerel değer altta saklı kalır
+ * şube kimliği, TUT-1). Panelden gelen alan ekranda kilitli gösterilir; yerel değer altta saklı kalır. Kendi adı olmayan
+ * mağazada türetilen değerler (server/lib/settings.ts `adsizMagazaAyarlari`) yerindedir ve `turetilen` hangi işletme
+ * alanlarının yazılmadığını söyler; türetilen yoksa (her kafe) alan da yok
  */
-const ayarlarYaniti = () => ({ ...getLocalSettings(), panelden: panelKimligi() });
+function ayarlarYaniti() {
+  const t = turetilenAyarlar();
+  const turetilen = KIMLIK_AYARLARI.filter((k) => t[k] !== undefined);
+  return { ...getLocalSettings(), ...t, panelden: panelKimligi(), ...(turetilen.length ? { turetilen } : {}) };
+}
 
 adminRoutes.get('/settings', (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
@@ -1672,6 +1678,8 @@ const settingsShape = patchOf(
       qrLabel: z.string().trim().max(60),
       showClock: z.boolean(),
       showOptions: z.boolean(),
+      // Yalnız kapalıyken yazılır (shared/types.ts): işareti açık kasanın kaydı ve yanıtı bugünkü gibi
+      welcomeMark: z.literal(false).optional(),
     }),
     // Uzaktan yönetim (docs/UZAKTAN-YONETIM.md): yalnız patron değiştirir (PATRON_SETTINGS)
     remoteControl: z.boolean(),
@@ -1720,6 +1728,9 @@ adminRoutes.put('/settings', async (c) => {
   // Panelden gelen kimlik alanı kasada yazılmaz (TUT-1): bütün formu yeniden gönderen kayıt yerel değeri ezmesin
   const panelden = panelKimligi();
   for (const k of KIMLIK_AYARLARI) if (panelden[k] !== undefined) delete (input as Record<string, unknown>)[k];
+  // Türetilen değer (şubeden gelen ad) aynen geri gelirse kayda geçmez: şubenin adı değişince izlemeye devam eder
+  const turetilen = turetilenAyarlar();
+  for (const k of KIMLIK_AYARLARI) if (turetilen[k] !== undefined && (input as Record<string, unknown>)[k] === turetilen[k]) delete (input as Record<string, unknown>)[k];
   const prev = getSettings();
   // Şube profilinin kapısı kapalı ayarı (mağazada servis modu, bar, bahşiş; yurt dışında yazarkasa; KP-12) değişmez: farklı
   // değer 403 `profil_kapali`, etkin değerin aynısı (bütün formu gönderen kayıt) yazılmaz, kayıtlı değer yerinde kalır
@@ -1879,7 +1890,7 @@ function denetimSatirlari(user: AuthUser, conds: (SQL | undefined)[], limit: num
   // Patron paneli yetkilisi maliyeti görmeyebilir: platform ayarının komisyon oranı ona maskelenir
   const sees = seesCommission(user);
   // Eski kayıtlar "ModPOS dönemi" der (MK4-a): satır DB'de aynen kalır, yalnız yanıtta sade gider
-  return rows.map((a) => auditForViewer({ ...a, message: plainHistoryText(a.message) }, sees));
+  return rows.map((a) => auditForViewer(slogansizKayit({ ...a, message: plainHistoryText(a.message) }), sees));
 }
 
 /** Zaman aralığının ve önemin koşulları (liste ve CSV) */

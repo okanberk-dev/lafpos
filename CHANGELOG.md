@@ -16,6 +16,22 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Mağazada Yardım'ın yanıtları mağaza satışının düğmelerini anar; mağazada olmayan ikramın sorusu görünmez, site ve online
   sipariş anılmaz.
 
+## 0.97.0 (23 Aralık 2026)
+
+- Mağazalarda ve siteye bağlı olmayan kasalarda müşteri ekranının yeni karşılaması: üstte ışıkla çizilen noktalı A, altında
+  karşılama yazısı ve en büyük yazı olarak mağazanın adı. Tema, başlık, alt satır, teşekkür, duyurular, karekod, saat ve ekran
+  görselleri yine değiştirilir; Yönetim › Müşteri ekranı'ndaki "AsilPOS karşılamasına dön" ilk hâline getirir, görselleri
+  silmez. Ortadaki işaret "Karşılamada Asil Pos işareti" ile kapatılabilir.
+- Müşteri ekranının sağ alt köşesinde her görünümde Asil Pos işareti, adı ve asilpos.com durur; kapatılmaz. Kafelerin müşteri
+  ekranında yalnız bu imza ve ona ayrılan yer değişti: alçak ekranda uzun duyuru imzanın solunda alt satıra geçer, uzun masa
+  adlı ("Masa Bahçe 12") teşekkür bir boy küçülür. Fişlere bir şey eklenmedi.
+- İşletme adı girilmemiş mağazada ekranlarda, fişte ve mesajlarda artık kafenin adı değil şubenin adı yazar. Yönetim ›
+  Ayarlar'da adın şubeden geldiği söylenir; kendi adınızı yazınca o geçer. Kurulum bağlantısı yeniden denenip
+  başarısız olsa da ad kalır. Fişte aynı ad şube satırında yinelenmez, yalnız şubenin kodu yazar. Fiş üstüne
+  yazdığınız satırlar adın altına basılır, ad iki kez yazılmaz; kasanın sesli asistanı da mağazanın adını söyler. Kafe
+  kasalarının adı değişmez.
+- Türkçe mağazada müşteri ekranının hazır teşekkürü "Bizi tercih ettiğiniz için teşekkürler" oldu.
+
 ## 0.96.0 (22 Aralık 2026)
 
 - Mağazada aynı ürünün renkleri ve bedenleri kasanın kendi listelerinde de ayrı satırdır ("Deneme Tabak · Mavi"): Raporlar'da

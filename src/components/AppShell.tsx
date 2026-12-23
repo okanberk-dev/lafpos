@@ -438,7 +438,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
         {/* Tablet ve bilgisayar: marka rayı (panonun menüsü). Ekranlar ikon ve kısa adla; dipte Araçlar ve Kilitle */}
         <nav aria-label={t('nav.ekranlar')} className="lp-rail">
           {/* Marka karosu rayın başında (her ekranda aynı yerde; ana ekrana götürür) */}
-          <NavLink to="/" title={REMOTE ? 'AsilPOS Uzaktan' : boot.integrations.laffogatoUrl ? "L'Affogato · AsilPOS" : `${boot.settings.businessName} · AsilPOS`} aria-label={t('nav.anaEkran')} className="lp-rail-brand">
+          <NavLink to="/" title={REMOTE ? 'AsilPOS Uzaktan' : boot.integrations.laffogatoUrl ? "L'Affogato · AsilPOS" : [boot.settings.businessName, 'AsilPOS'].filter(Boolean).join(' · ')} aria-label={t('nav.anaEkran')} className="lp-rail-brand">
             {REMOTE ? <AsilPosKaro size="md" /> : <MarkaKarosu size="md" />}
           </NavLink>
           <div className="lp-rail-list">
@@ -745,7 +745,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             </span>
           </span>
         }
-        foot={`L’Affogato · AsilPOS · ${boot.day ? t('cekmece.gunAcik', { no: boot.day.zNo }) : t('cekmece.gunKapali')} · ${fmtTime(now)}`}
+        // Siteye bağlı kafede bugünkü marka; öbür kasalarda işletmenin adı, adı yoksa yalnız AsilPOS
+        foot={`${boot.integrations.laffogatoUrl ? 'L’Affogato · ' : boot.settings.businessName ? `${boot.settings.businessName} · ` : ''}AsilPOS · ${boot.day ? t('cekmece.gunAcik', { no: boot.day.zNo }) : t('cekmece.gunKapali')} · ${fmtTime(now)}`}
       >
         <DrawerGroup label={t('nav.ekranlar')} className="max-md:hidden">
           {drawerRows}

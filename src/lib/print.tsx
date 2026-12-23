@@ -16,7 +16,7 @@ import { fisKoduGorunumu } from '@shared/fis-kodu';
 import { iadeNo } from '@shared/iade';
 import { recipientShown } from '@shared/teslim';
 import { fisDili, type SubeProfili } from '@shared/profil';
-import { kapiAcik } from '@shared/profil-ekranlari';
+import { kapiAcik, profilKafedenFarkli } from '@shared/profil-ekranlari';
 import { cesitliAd } from '@shared/urun-alanlari';
 import { vergiAnahtari } from '@shared/vergi';
 import { vergiEtiketi } from '@shared/vergi-etiketi';
@@ -297,11 +297,16 @@ const Row = ({ l, r, strong, small }: { l: ReactNode; r?: ReactNode; strong?: bo
 /** Bölüm ayıracı: kesik çizgi */
 const Hr = () => <div className="rc-hr" aria-hidden="true" />;
 
-/** Merkez'deki dükkân adı ve şube kodu (Merkez'e bağlı değilse yok): "Şube Marina · MRN", İngilizce fişte "Branch: …" */
+/**
+ * Merkez'deki dükkân adı ve şube kodu (Merkez'e bağlı değilse yok): "Şube Marina · MRN", İngilizce fişte "Branch: …".
+ * Mağazada işletmenin adı şubeden geliyorsa ad hemen üstte yazılıdır: satırda yalnız kod kalır, kod da yoksa satır basılmaz
+ */
 const branchLine = (boot: BootstrapDTO) => {
   const b = boot.branch;
   if (!b || (!b.name && !b.code)) return null;
-  return cevir(fisDili(boot.profil), 'fis.sube', { ad: [b.name, b.code].filter(Boolean).join(' · ') });
+  const ustte = profilKafedenFarkli(boot.profil) && b.name?.trim() === boot.settings.businessName.trim();
+  if (ustte && !b.code) return null;
+  return cevir(fisDili(boot.profil), 'fis.sube', { ad: [ustte ? null : b.name, b.code].filter(Boolean).join(' · ') });
 };
 
 /** Fişe yazılan ödeme: sunucunun dökümünden ya da ödeme ekranından (verilen nakit ve para üstü varsa) */
@@ -376,13 +381,26 @@ export async function satisGunuIsareti(
 /** Eğitim gününün damgası: fişin başında (başlığın altında) ve sonunda, çerçeveli */
 const EgitimDamgasi = ({ dil }: { dil: Dil }) => <div className="rc-stamp">{cevir(dil, 'fis.egitimDamgasi')}</div>;
 
+/**
+ * Adın altına basılan fiş üstü. Mağazada ilk satırı adın aynısıysa o satır düşer: yazılmamış fiş üstü adın kendisidir
+ * (server/lib/settings.ts), altına satır eklenen de adla başlar. Kafenin fişi ayarındaki gibi kalır
+ */
+function fisUstu(boot: BootstrapDTO): string {
+  const { receiptHeader, businessName } = boot.settings;
+  if (!receiptHeader || !profilKafedenFarkli(boot.profil)) return receiptHeader;
+  const [ilk, ...kalan] = receiptHeader.split('\n');
+  return ilk!.trim() === businessName.trim() ? kalan.join('\n').trim() : receiptHeader;
+}
+
 function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
   const s = boot.settings;
   const branch = branchLine(boot);
+  const ust = fisUstu(boot);
   return (
     <div className="rc-head">
-      <div className="rc-name">{s.businessName}</div>
-      {s.receiptHeader && <div className="rc-sub rc-pre">{s.receiptHeader}</div>}
+      {/* Adı olmayan mağazada boş satır yok; ad iki kez basılmaz (`fisUstu`) */}
+      {s.businessName && <div className="rc-name">{s.businessName}</div>}
+      {ust && <div className="rc-sub rc-pre">{ust}</div>}
       {s.businessAddress && <div className="rc-sub">{s.businessAddress}</div>}
       {s.businessPhone && <div className="rc-sub">Tel {s.businessPhone}</div>}
       {branch && <div className="rc-sub">{branch}</div>}
@@ -671,7 +689,7 @@ export function StoreCopyReceipt({
   return (
     <div className="rc">
       <div className="rc-head">
-        <div className="rc-name">{boot.settings.businessName}</div>
+        {boot.settings.businessName && <div className="rc-name">{boot.settings.businessName}</div>}
         {branch && <div className="rc-sub">{branch}</div>}
         <div className="rc-title">{cevir(dil, 'fis.isyeriNushasi')}</div>
       </div>
