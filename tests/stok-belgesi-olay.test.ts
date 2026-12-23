@@ -685,7 +685,7 @@ describe('mağaza kasası', () => {
 
     it('okutmanın kimliğini sunucu üretir; istekteki kimlik okunmaz, kimlik iki kez yazılmaz, geri almada biçimi denetlenir', async () => {
       const id = crypto.randomUUID();
-      const iki = [];
+      const iki: string[] = [];
       for (const kim of ['patron', 'mudur']) iki.push((await h.ok<StokOkutmaDTO>(kim, 'POST', '/stock/belge/22/okut', { kod: BARKOD.nevresim, adet: 1, id })).id);
       expect(new Set([...iki, id]).size).toBe(3);
       const satirlar = kutu().filter((r) => iki.includes((r.payload as { olay: { id: string } }).olay.id));

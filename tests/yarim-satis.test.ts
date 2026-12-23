@@ -98,7 +98,9 @@ describe('ekranlar', () => {
     for (const p of ['src/pages/FloorPage.tsx', 'src/pages/order/OrderPage.tsx', 'src/pages/order/perakende/PerakendeSatis.tsx']) expect(src(p), p).not.toContain('surenSatis(');
   });
   it('liste: ekrandaki satış girmez; yanıtı kaybolan geri çağırmanın satışı yarım görünse de bekletilmiş kalır', async () => {
-    const { ekliListe } = await import('../src/pages/order/perakende/BekleyenSatislar');
+    // Yol değişkenle: testlerin tsconfig'i JSX derlemez
+    const yol = join(__dirname, '..', 'src/pages/order/perakende/BekleyenSatislar.tsx');
+    const { ekliListe } = (await import(/* @vite-ignore */ yol)) as { ekliListe: (liste: BekleyenSatisDTO[] | undefined, alinan: BekleyenSatisDTO | null, ekrandaki: string | null) => BekleyenSatisDTO[] };
     const x = (id: string, yarim?: true) => ({ id, ...(yarim ? { yarim } : {}) }) as BekleyenSatisDTO;
     expect(ekliListe([x('a'), x('b', true), x('c', true)], null, 'b').map((r) => r.id)).toEqual(['a', 'c']);
     expect(ekliListe([x('a'), x('b', true)], x('b'), 'c')).toEqual([x('a'), x('b')]);
