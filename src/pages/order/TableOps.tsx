@@ -12,7 +12,7 @@ import { get, patch, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { useT } from '@/lib/dil';
 import { cn } from '@/lib/cn';
-import { hazirAd } from '@/lib/kafe-dil';
+import { hazirAd, secenekMetni } from '@/lib/kafe-dil';
 import { groupTyped } from '@/lib/numpad';
 import { TypedAmount } from './TypedAmount';
 
@@ -197,7 +197,7 @@ export function TransferModal({
                 {/* Birim fiyat: "2 × ₺195,00" (ödeme penceresindeki "2 adet · ₺390,00" satır tutarıdır) */}
                 <span className="tabular block truncate text-xs text-muted">
                   {left} × {tl(i.unitPrice)}
-                  {i.optionsText && ` · ${i.optionsText}`}
+                  {i.optionsText && ` · ${secenekMetni(i.optionsText)}`}
                 </span>
               </button>
               <Stepper value={q} max={left} label={tt('sepet.adedi', { ad: i.name })} onChange={(v) => setSel({ ...sel, [i.id]: v })} />

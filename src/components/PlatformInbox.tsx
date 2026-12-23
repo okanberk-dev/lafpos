@@ -142,7 +142,7 @@ function PendingStrip({ waitingOrders, cancelOrders, settings }: { waitingOrders
   const first = pending[0]!;
   const waiting = waitingOrders.length;
   const headline = waiting === 0 ? t('platformSerit.iptalEtti') : waiting === 1 ? t('platformSerit.onayBekliyor') : t('platformSerit.onayBekliyorlar', { sayi: waiting });
-  const cancelNote = waiting > 0 && cancelOrders.length > 0 ? t('platformSerit.iptalNot', { sayi: cancelOrders.length }) : '';
+  const cancelNote = waiting > 0 && cancelOrders.length > 0 ? ` · ${t('platformSerit.iptalNot', { sayi: cancelOrders.length })}` : '';
   const orderNote = ` · ${PLATFORM_LABEL[first.platform]} ${first.payload.code} · ${tl(first.payload.customerTotal)}`;
   return (
     <>

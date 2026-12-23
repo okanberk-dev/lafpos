@@ -20,6 +20,7 @@ import { denemeBirakilir, newRequestId } from '@/lib/requestId';
 import { fmtPhone, joinMeta, telHref } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { IslemKoduAlani, islemKoduDurumu, islemKoduGovdesi, yineDeKullanSor } from '@/components/IslemKoduAlani';
 import { useEk } from '@/lib/profilKapisi';
 import { hareketNotu } from '@/lib/hesap-notu';
@@ -283,7 +284,8 @@ export default function CustomersPage() {
       refInput.current?.focus();
       return;
     }
-    const ask = collectConfirmFor({ method: boot.paymentMethods.find((m) => m.id === collect.methodId), amount }, dil);
+    const tur = boot.paymentMethods.find((m) => m.id === collect.methodId);
+    const ask = collectConfirmFor({ method: tur && { ...tur, name: hazirAd('odeme', tur.name) }, amount }, dil);
     if (ask && !(await confirmDialog(ask))) return;
     // Ekranda görülen bakiye değiştiyse (tahsilat yazıldı, ekran yenilendi) yeni denemedir; kod soran türde kod da
     const key = JSON.stringify([selected, collect.methodId, amount, detail.data?.customer.balance ?? null, ...(ref.sor ? [ref.kod] : [])]);
@@ -357,7 +359,7 @@ export default function CustomersPage() {
     const method = boot.paymentMethods.find((m) => m.id === l.methodId)?.name;
     const reason = await promptDialog({
       title: tt('tahsilatIptali.baslik'),
-      body: tt('tahsilatIptali.govde', { odeme: `${method ? `${method} · ` : ''}${tl(Math.abs(l.amount))}` }),
+      body: tt('tahsilatIptali.govde', { odeme: `${method ? `${hazirAd('odeme', method)} · ` : ''}${tl(Math.abs(l.amount))}` }),
       label: tt('odeme.iptal.neden'),
       placeholder: tt('odeme.iptal.ornek'),
       maxLength: 200,
@@ -830,7 +832,7 @@ export default function CustomersPage() {
               >
                 {collectMethods.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name}
+                    {hazirAd('odeme', m.name)}
                   </option>
                 ))}
               </Select>

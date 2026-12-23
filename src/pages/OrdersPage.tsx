@@ -262,7 +262,7 @@ export default function OrdersPage() {
                     </span>
                     {/* Açıkta geçen süre (açılış saati ipucunda), kapananda kapanış saati; boş parça düşer */}
                     <span className="block text-[13px] text-muted" title={t('siparisler.acilis', { saat: fmtTime(o.openedAt) })}>
-                      {joinMeta([itemCount > 0 && t('siparisler.urun', { sayi: itemCount }), o.status === 'acik' ? fmtAgo(o.openedAt, now, dil) : o.closedAt && t('siparisler.kapanis', { saat: fmtTime(o.closedAt) })])}
+                      {joinMeta([itemCount > 0 && t(itemCount === 1 ? 'siparisler.urunTek' : 'siparisler.urun', { sayi: itemCount }), o.status === 'acik' ? fmtAgo(o.openedAt, now, dil) : o.closedAt && t('siparisler.kapanis', { saat: fmtTime(o.closedAt) })])}
                     </span>
                   </span>
                   {itemCount === 0 ? (

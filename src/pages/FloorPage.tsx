@@ -178,7 +178,7 @@ export default function FloorPage() {
                     <span className="line-clamp-2 break-words font-headline text-[15px] font-bold leading-tight tracking-[-0.02em]" title={etiketAdi(o.label)}>
                       {etiketAdi(o.label)}
                     </span>
-                    <span className="text-xs text-muted">{joinMeta([o.itemCount > 0 && tt('siparisler.urun', { sayi: o.itemCount }), fmtAgo(o.openedAt, now, dil)])}</span>
+                    <span className="text-xs text-muted">{joinMeta([o.itemCount > 0 && tt(o.itemCount === 1 ? 'siparisler.urunTek' : 'siparisler.urun', { sayi: o.itemCount }), fmtAgo(o.openedAt, now, dil)])}</span>
                   </span>
                   {o.itemCount === 0 ? (
                     <span className="text-xs text-muted">{tt('siparisler.bosAdisyon')}</span>

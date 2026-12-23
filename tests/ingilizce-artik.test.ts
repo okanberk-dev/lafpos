@@ -433,7 +433,7 @@ describe('kaynak', () => {
       ['#12 adisyon', 'Sale #12'],
       ['#7 adisyon (yazarkasa)', 'Sale #7 (cash register)'],
       ['Ödeme iptali: Yanlış müşteri', 'Payment cancelled: Yanlış müşteri'],
-      ['Yazarkasa fiş iptali: Hatalı fiş', 'Cash register receipt cancelled: Hatalı fiş'],
+      ['Yazarkasa fiş iptali: Hatalı fiş', 'Cash register receipt voided: Hatalı fiş'],
       ['Elle yazılan not', 'Elle yazılan not'],
       ['#12 adisyonu', '#12 adisyonu'],
     ];

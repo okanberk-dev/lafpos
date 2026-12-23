@@ -88,22 +88,31 @@ sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmi
 | Kafe yönetimi (yazarkasa, bağlantı bilgileri, paket platformları, salonlar, müşteri ekranı, seçenekler, mal girişi) | Türkçe kalanlar var: K3 |
 | Uzaktan: "Tümü", Merkez, İndir, ikizler, ayar farkı, asistan; Yardım ve kasa asistanı | Türkçe kalanlar var: K4 |
 
-Kafe ekranlarında ekranın kendi metni olmayan üç şey de kişinin dilinde görünür, kayıttaki hâli değişmez (`src/lib/kafe-dil.ts`):
+Kafe ekranlarında ekranın kendi metni olmayan dört şey de kişinin dilinde görünür, kayıttaki hâli değişmez (`src/lib/kafe-dil.ts`):
 
 - **Hazır adlar** (`hazirAd.*`): kurulumun yazdığı ödeme türü, neden ve boy adı hâlâ aynıysa çevrilir ("Nakit" → "Cash").
   İşletmenin değiştirdiği ya da eklediği ad olduğu gibi kalır. Sunucuya, fişe ve rapora hep kayıttaki ad gider. Kurulumun
-  adı değişirse sözlükteki eşi de değişir (`tests/kafe-satis-dil.test.ts` denetler).
+  adı değişirse sözlükteki eşi de değişir (`tests/kafe-satis-dil.test.ts` denetler). İptal, ikram, indirim ve ödeme iptali
+  nedeni `nedenAdi` ile yazılır: sunucunun yazdığı neden de ("İade: …", "Sitede iptal edildi") tanınır.
+- **Satırın seçenek metni** (`secenekMetni`): programın kendi sözcükleri ("2 şeker", "Koyu kavrum", oda ücretinin süresi)
+  çevrilir, seçeneğin adı çevrilmez. Bar ve mutfak fişi kayıttaki metinle basılır. Müşteri ekranına giden adisyon
+  (`displayOrder`) gönderilmemiş satırla birlikte şubenin dilindedir; kasadaki kişinin dili onu değiştirmez.
 - **Canlı olaylar ve etiketler** (`canli.*`): "Tezgâh #3 · 2 ürün hazır" her cihaza aynı metinle gider; ekran Türkçe
   kalıbından tanır. Tanınmayan metin olduğu gibi görünür.
 - **Cihazın, sitenin ve platformun nedeni** (`sunucu.*`, `src/lib/sunucu-metni.ts`): hata yanıtının `neden` değeri sunucunun
-  bildiği bir metinse çevrilir; cihazın kendi yazdığı ileti çevrilmez.
+  bildiği bir metinse çevrilir; cihazın kendi yazdığı ileti çevrilmez. İçindeki neden de aranır, hata iletisiyse `hata.*`
+  anahtarlarıyla. `tests/sunucu-metni-dil.test.ts` yazarkasanın, paket siparişinin ve sitedeki oda listesinin nedenlerini
+  sunucunun kaynağından toplar: karşılığı olmayan yeni neden orada düşer.
+
+İngilizcede bir işin tek adı vardır: alınan ödemenin iptali "cancel", silinen satır ve iptal edilen mali fiş "void",
+rezervasyon "booking". "Refund" yalnız iadedir.
 
 Kapalı özelliğin iletisi (403 `profil_kapali`) özelliğin adını da taşır: dili Türkçe olmayan şubede ya da kişide yanıta
 `anahtar` ve `degerler` eklenir.
 
 ## 7. Testler
 
-`tests/kafe-satis-dil.test.ts` (kafe ekranlarının sözlüğü, hazır adlar, canlı metin), `tests/kisi-dili.test.ts` (kayıt, uçlar, hata anahtarı), `kisi-dili-istemci` (sıra, ortak tablet), `giris-dili` (giriş ekranı ve
+`tests/kafe-satis-dil.test.ts` (kafe ekranlarının sözlüğü, hazır adlar, canlı metin), `sunucu-metni-dil` (sunucunun yazdığı nedenler), `tests/kisi-dili.test.ts` (kayıt, uçlar, hata anahtarı), `kisi-dili-istemci` (sıra, ortak tablet), `giris-dili` (giriş ekranı ve
 teklif), `kisi-dili-kafe-sabit` ve `kisi-dili-kagit-sabit` (kafe ve kâğıt değişmez), `panel-kisi-dilleri` (panelden gelen dil),
 `uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-personel-imza-sabit`; uçtan uca `e2e/dil.mjs`
 (`npm run e2e -- --only=dil`) ve `e2e/uzaktan.mjs` `hesapDiliFlow`.

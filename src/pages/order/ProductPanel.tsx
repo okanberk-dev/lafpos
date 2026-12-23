@@ -21,6 +21,7 @@ import { cn } from '@/lib/cn';
 import { useLocalPref } from '@/lib/hooks';
 import { DEMO, demoProductImage } from '@/lib/demo';
 import { useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { sonEklenenUrunler } from '@/lib/sonEklenen';
 import { useUzunBasis } from '@/lib/uzunBasis';
 import { productTap } from './productTap';
@@ -493,8 +494,8 @@ function ProductTile({
       {twoSizes && (
         // İki boy kartın dibinde ikiye bölünmüş sade şerit: üstte saç teli, ortada ayraç; dokununca zemin bir ton koyulaşır
         <div className="grid grid-cols-2 divide-x divide-[var(--admin-divider)] border-t border-[var(--admin-divider)]">
-          <SizeButton disabled={soldOut} dialog={ask} label={boot.settings.sizeLabels.M} price={p.price} onClick={() => addSize('M')} />
-          <SizeButton disabled={soldOut} dialog={ask} label={boot.settings.sizeLabels.L} price={p.priceL!} onClick={() => addSize('L')} />
+          <SizeButton disabled={soldOut} dialog={ask} label={hazirAd('boy', boot.settings.sizeLabels.M)} price={p.price} onClick={() => addSize('M')} />
+          <SizeButton disabled={soldOut} dialog={ask} label={hazirAd('boy', boot.settings.sizeLabels.L)} price={p.priceL!} onClick={() => addSize('L')} />
         </div>
       )}
     </div>

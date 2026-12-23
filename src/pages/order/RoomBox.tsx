@@ -14,6 +14,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { t, useDilDegeri, useT } from '@/lib/dil';
 import { REMOTE } from '@/lib/remote';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 
 type Act = <T>(fn: (approverPin?: string) => Promise<T>, okMessage?: string) => Promise<T | null>;
@@ -124,7 +125,9 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
 
   const elapsedMin = room ? Math.max(0, Math.floor((now - room.startedAt) / 60_000)) : 0;
   const state = karaoke.data?.state;
-  const siteNote = !siteOn || REMOTE ? null : state === 'kapali' ? (karaoke.data?.message ?? t('oda.siteKapali')) : state === 'hata' ? t('oda.listeEski', { neden: karaoke.data?.message ?? t('oda.siteYanitsiz') }) : null;
+  // Kasa sunucusunun nedeni ("Siteye ulaşılamadı: …") kişinin dilinde
+  const siteNeden = sunucuMetni(dil, karaoke.data?.message);
+  const siteNote = !siteOn || REMOTE ? null : state === 'kapali' ? (siteNeden ?? t('oda.siteKapali')) : state === 'hata' ? t('oda.listeEski', { neden: siteNeden ?? t('oda.siteYanitsiz') }) : null;
 
   return (
     // Sayacı çalışan oda dolu masa gibi mavi (durum); mor yalnız siteden gelen siparişin rengi
@@ -224,7 +227,7 @@ export function RoomBox({ order, table, editable, act, now, onClosed }: { order:
         <div className="space-y-2 p-4">
           {listBroken && (
             <p className="text-xs text-[var(--admin-warning)]">
-              {t('oda.listeEskiMetin', { neden: karaoke.data?.message ? `: ${karaoke.data.message}` : '' })}
+              {t('oda.listeEskiMetin', { neden: siteNeden ? `: ${siteNeden}` : '' })}
             </p>
           )}
           {choices.atHand.map((b) => (

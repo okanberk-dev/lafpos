@@ -19,6 +19,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { markDayCloseResume } from '@/lib/dayCloseDraft';
 import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { useEk } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -460,14 +461,14 @@ function BulkConfirm({
                       setError(null);
                     }}
                   >
-                    {r}
+                    {hazirAd('neden', r)}
                   </Chip>
                 ))}
               </div>
             )}
             <Input
               ref={reasonRef}
-              value={reason}
+              value={hazirAd('neden', reason)}
               onChange={(e) => {
                 setReason(e.target.value);
                 setError(null);

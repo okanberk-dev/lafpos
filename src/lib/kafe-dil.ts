@@ -1,6 +1,7 @@
-import type { DilAnahtari } from '@shared/dil';
-import { etkinDil, sozlukteVar, t, tr, VARSAYILAN_DIL } from '@shared/dil';
+import type { Dil, DilAnahtari } from '@shared/dil';
+import { cevir, etkinDil, sozlukteVar, t, tr, VARSAYILAN_DIL } from '@shared/dil';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
+import { PLATFORM_LABEL } from '@shared/platforms';
 import type { CallId } from '@shared/service-mode';
 import type { CompKind } from '@shared/types';
 import { sunucuMetni } from './sunucu-metni';
@@ -149,4 +150,83 @@ export function hazirAd(tur: HazirTur, ad: string): string {
   hazirlar ??= new Map((Object.keys(tr) as DilAnahtari[]).filter((k) => k.startsWith('hazirAd.')).map((k) => [`${k.split('.')[1]}:${tr[k]}`, k]));
   const k = hazirlar.get(`${tur}:${ad}`);
   return k ? t(k) : ad;
+}
+
+const PLATFORMLAR = new Set<string>(Object.values(PLATFORM_LABEL));
+
+/** Nedeni kişi değil sunucu yazdıysa (kalem iadesi, platformun ve sitenin iptali); sıra önemli: dar kalıp önce */
+const YAZILAN: DilAnahtari[] = [
+  'hazirAd.yazilan.sitede',
+  'hazirAd.yazilan.kasadaOdendi',
+  'hazirAd.yazilan.adisyonIptali',
+  'hazirAd.yazilan.fisIptal',
+  'hazirAd.yazilan.iade',
+  'hazirAd.yazilan.platformIptalNeden',
+  'hazirAd.yazilan.platformIptal',
+  'hazirAd.yazilan.kampanya',
+];
+let yazilanlar: { anahtar: DilAnahtari; re: RegExp; adlar: string[] }[] | null = null;
+
+/**
+ * Kayıttaki neden ekranda: hazır neden (`hazirAd`), sunucunun yazdığı neden ("İade: …", "Getir Yemek iptal etti: …") ve
+ * içindeki neden kişinin dilinde; kişinin yazdığı neden olduğu gibi. Yalnız gösterim, `hazirAd` gibi
+ */
+export function nedenAdi(neden: string): string {
+  if (turkce()) return neden;
+  const hazir = hazirAd('neden', neden);
+  if (hazir !== neden) return hazir;
+  yazilanlar ??= YAZILAN.map((anahtar) => ({ anahtar, ...kalip(tr[anahtar]) }));
+  for (const { anahtar, re, adlar } of yazilanlar) {
+    const m = re.exec(neden);
+    if (!m) continue;
+    const degerler: Record<string, string> = {};
+    adlar.forEach((ad, i) => (degerler[ad] = m[i + 1]));
+    if (degerler.platform !== undefined && !PLATFORMLAR.has(degerler.platform)) continue;
+    if (degerler.neden !== undefined) degerler.neden = nedenAdi(degerler.neden);
+    return t(anahtar, degerler);
+  }
+  return neden;
+}
+
+// ─── Kaydın seçenek metni ───────────────────────────────────────────────────
+
+/** "2 sa 15 dk" → "2 h 15 min"; süre değilse null */
+function sureMetni(metin: string, dil: Dil): string | null {
+  const m = /^(?:(\d+) sa)? ?(?:(\d+) dk)?$/.exec(metin);
+  if (!m || (!m[1] && !m[2])) return null;
+  return [m[1] && cevir(dil, 'oda.saat', { sayi: m[1] }), m[2] && cevir(dil, 'oda.dakika', { sayi: m[2] })].filter(Boolean).join(' ');
+}
+
+function secenekParcasi(p: string, dil: Dil): string {
+  const seker = /^(\d+) şeker$/.exec(p);
+  if (seker) return cevir(dil, 'secenek.seker', { sayi: seker[1] });
+  const kavrum = /^(.+) kavrum$/.exec(p);
+  if (kavrum) return cevir(dil, 'secenek.kavrum', { ad: kavrum[1] });
+  // Oda ücretinin satırı (server/services/rooms.ts)
+  const asan = /^aşan (.+) \((\d+) sa sitede ödendi\)$/.exec(p);
+  if (asan) return cevir(dil, 'oda.satir.asan', { sure: sureMetni(asan[1], dil) ?? asan[1], saat: asan[2] });
+  const asimYok = /^aşım yok \((\d+) sa sitede ödendi\)$/.exec(p);
+  if (asimYok) return cevir(dil, 'oda.satir.asimYok', { saat: asimYok[1] });
+  const rez = /^(\d+) sa rezervasyon(?: \+ (.+))?$/.exec(p);
+  if (rez) return rez[2] ? cevir(dil, 'oda.satir.rezervasyonArti', { saat: rez[1], sure: sureMetni(rez[2], dil) ?? rez[2] }) : cevir(dil, 'oda.satir.rezervasyon', { saat: rez[1] });
+  return sureMetni(p, dil) ?? p;
+}
+
+/**
+ * Gönderilmiş satırın seçenek metni (`optionsText`) ekranda: programın yazdığı sözcükler ("2 şeker", "Koyu kavrum", oda
+ * ücretinin süresi) bu dilde, seçeneğin adı olduğu gibi. Kayıt, bar ve mutfak fişi kayıttaki metinle basılır. Müşteri
+ * ekranı şubenin dilini verir
+ */
+export const secenekMetni = (metin: string, dil: Dil = etkinDil()): string =>
+  dil === VARSAYILAN_DIL
+    ? metin
+    : metin
+        .split(' · ')
+        .map((p) => secenekParcasi(p, dil))
+        .join(' · ');
+
+/** Satırın notu ekranda: oda satırına sunucunun yazdığı "Site rezervasyonu ABC" kişinin dilinde, yazılan not olduğu gibi */
+export function kalemNotu(not: string): string {
+  const m = turkce() ? null : /^Site rezervasyonu (\S+)$/.exec(not);
+  return m ? t('oda.satir.not', { kod: m[1] }) : not;
 }

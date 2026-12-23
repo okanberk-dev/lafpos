@@ -11,7 +11,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   siparişi şeritleri, gün sonundaki çalışanlar ve gün fotoğrafı. Bu ekranların hata iletileri de İngilizce gelir. Kurulumla
   gelen ödeme türü, neden ve boy adları ("Nakit", "Yanlış giriş", "Büyük") ekranda çevrilir; sizin yazdığınız adlar, fiş ve
   raporlar değişmez. Dil seçmeyen ve Türkçe kullanan kişide hiçbir ekran değişmez.
-- Müşterinin gördüğü çağrı ekranı şubenin dilindedir; ekranı açan kişinin dili onu değiştirmez.
+- Müşterinin gördüğü çağrı ekranı ve müşteri ekranı şubenin dilindedir; kasadaki kişinin dili onları değiştirmez.
 - Mağazada gün sonunun çalışanlar notunda yemek kartı, deneme gününü silme sorusunda kafe sözü geçmez.
 
 ## 0.96.0 (22 Aralık 2026)

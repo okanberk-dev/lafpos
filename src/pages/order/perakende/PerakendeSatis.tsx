@@ -736,7 +736,7 @@ function Satis({ id }: { id: string }) {
             </Badge>
           )}
         </div>
-        <div className="mt-0.5 truncate text-xs text-muted">{joinMeta([order.waiterName, fmtTime(order.openedAt), adet > 0 && t('perakende.urunSayisi', { sayi: adet })])}</div>
+        <div className="mt-0.5 truncate text-xs text-muted">{joinMeta([order.waiterName, fmtTime(order.openedAt), adet > 0 && t(adet === 1 ? 'perakende.urunSayisiTek' : 'perakende.urunSayisi', { sayi: adet })])}</div>
         {/* Satışa bağlı müşteri (KS15): adı kendi satırında, dar sütunda kırpılır; ekran okuyucuya "Müşteri: ad" */}
         {order.customer && (
           <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs font-medium text-ink-2">

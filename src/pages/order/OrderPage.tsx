@@ -56,7 +56,8 @@ import { useMediaQuery, useTick } from '@/lib/hooks';
 import { BillReceipt, printNow, satisGunuIsareti } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { menuyuYenile } from '@/lib/menuYenile';
-import { ORDER_TYPE_LABEL } from '@shared/labels';
+import { cevir } from '@shared/dil';
+import { fisDili } from '@shared/profil';
 import { type EkranAdi, ekranAdiniHatirla, hatirlananEkranAdi, KASA_PC, musteriEkraniYolu, musteriPencereAdi, sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { CartPanel } from './CartPanel';
 import { CustomerModal } from './CustomerModal';
@@ -198,7 +199,9 @@ function KafeAdisyon() {
   // Müşteri ekranı (bu cihaz yansıtıyorsa): kalemler ve gönderilmemişler dahil tahmini tutar
   const [displayCode, setDisplayCode] = useDisplayCode();
   const call = order ? callFor(order, mode) : null;
-  const displayLabel = order ? (table?.name ?? (call ? callText(call) : ORDER_TYPE_LABEL[order.type])) : '';
+  // Müşterinin gördüğü etiket şubenin dilinde
+  const subeDili = fisDili(boot.profil);
+  const displayLabel = order ? (table?.name ?? (call ? cevir(subeDili, call.kind === 'masa' ? 'fis.masaNo' : 'siparisler.no', { no: call.value }) : cevir(subeDili, `acikSatis.tur.${order.type}`))) : '';
   // Yansıtılan ekran bu sayfanın tercihi: İşlemler › Müşteri ekranı'ndan açılan ekran bu adisyonda başlar
   useCustomerDisplay(boot, order, pending, displayLabel, displayCode);
   // Gün sonu penceresinin açık adisyon listesinden açıldı (Kasa › Gün sonu (Z)): dönüş oraya, pencere kaldığı yerden

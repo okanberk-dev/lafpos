@@ -17,10 +17,10 @@ import { birDahaSatiri } from '@/lib/bir-daha';
 import { estimateUnit, pendingOptionsText, pendingProblem, useBoot } from '@/lib/boot';
 import { type PendingLine, useCart } from '@/lib/cart';
 import { cn } from '@/lib/cn';
-import { type DilAnahtari, useT } from '@/lib/dil';
+import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
 import { useMediaQuery } from '@/lib/hooks';
 import { previewTotals } from '@/lib/estimate';
-import { compAdi, hazirAd } from '@/lib/kafe-dil';
+import { compAdi, hazirAd, kalemNotu, nedenAdi, secenekMetni } from '@/lib/kafe-dil';
 import { REMOTE } from '@/lib/remote';
 import { parseTL } from '@shared/money';
 import { groupTyped } from '@/lib/numpad';
@@ -87,6 +87,7 @@ export function CartPanel({
   act: <T>(fn: (approverPin?: string) => Promise<T>, ok?: string) => Promise<T | null>;
 }) {
   const tt = useT();
+  const dil = useDilDegeri();
   const boot = useBoot();
   const cart = useCart();
   const can = useCan();
@@ -161,7 +162,7 @@ export function CartPanel({
                 const p = boot.products.find((x) => x.id === l.productId);
                 if (!p) return null;
                 const unit = l.priceOverride ?? estimateUnit(boot, p, l.size, l.options);
-                const text = [pendingOptionsText(boot, p, l.options), l.priceOverride != null ? tt('sepet.elleFiyat') : ''].filter(Boolean).join(' · ');
+                const text = [pendingOptionsText(boot, p, l.options, dil), l.priceOverride != null ? tt('sepet.elleFiyat') : ''].filter(Boolean).join(' · ');
                 // Sunucunun reddedeceği satır (seçeneği tükendi, grubu kapandı): Gönder'in 409 / 400 bildirimi satırı
                 // adlandırmaz, burada kırmızı yazar; dokununca düzenleme penceresi açılır
                 const problem = pendingProblem(boot, p, l.options);
@@ -237,11 +238,11 @@ export function CartPanel({
                         {twoSizes(boot, i.productId, i.size) && <SizeTag>{hazirAd('boy', boot.settings.sizeLabels[i.size])}</SizeTag>}
                       </span>
                       {/* Seçenekler soluk tek satır, not ayrı satırda: kalem bir bakışta okunur, çip kalabalığı yok */}
-                      {i.optionsText && <span className="mt-0.5 block text-xs text-ink-2">{i.optionsText}</span>}
-                      {i.note && <span className="mt-0.5 block text-xs text-ink-2">{tt('sepet.not', { not: i.note })}</span>}
+                      {i.optionsText && <span className="mt-0.5 block text-xs text-ink-2">{secenekMetni(i.optionsText)}</span>}
+                      {i.note && <span className="mt-0.5 block text-xs text-ink-2">{tt('sepet.not', { not: kalemNotu(i.note) })}</span>}
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium">
                         {i.voided ? (
-                          <span className="text-[var(--admin-danger-ink)]">{tt('sepet.iptalNeden', { neden: i.voidReason ?? '' })}</span>
+                          <span className="text-[var(--admin-danger-ink)]">{tt('sepet.iptalNeden', { neden: nedenAdi(i.voidReason ?? '') })}</span>
                         ) : (
                           <>
                             {/* Durum grubun başlığında; Barda'da bekliyor mu hazırlanıyor mu ayrıca yazar */}
@@ -441,7 +442,7 @@ function ItemSheet({
       persistent={busy}
       size="sm"
       title={itemTitle}
-      subtitle={[item.optionsText, tl(item.qty * item.unitPrice)].filter(Boolean).join(' · ')}
+      subtitle={[secenekMetni(item.optionsText), tl(item.qty * item.unitPrice)].filter(Boolean).join(' · ')}
       // Geri ve onay pencerenin altında sabit (seçenek ve onay pencereleriyle aynı): telefonda tuş takımıyla kayıp gitmez
       footer={
         mode ? (

@@ -28,7 +28,7 @@ import { toast } from '@/lib/toast';
 import { REMOTE, remotePollMs } from '@/lib/remote';
 import { useServiceMode } from '@/lib/serviceMode';
 import { appUrl } from '@/lib/demo';
-import { etiketAdi } from '@/lib/kafe-dil';
+import { etiketAdi, secenekMetni } from '@/lib/kafe-dil';
 
 /**
  * Bar ekranının görünümü: hazırlanacak fişler, teslim bekleyen hazırlar (son 30 dk) ve Geçmiş (bugün hazırlanan ve
@@ -408,7 +408,7 @@ function KitchenScreen() {
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {r.options.map((o) => (
                       <span key={o.text} className="tabular rounded-lg bg-surface-3 px-2 py-0.5 text-sm font-medium text-ink md:text-base">
-                        {o.text} {o.qty}
+                        {secenekMetni(o.text)} {o.qty}
                       </span>
                     ))}
                   </div>
@@ -598,7 +598,7 @@ function KitchenScreen() {
                             {i.name}
                             {i.size !== 'TEK' && <span className="ml-1.5 rounded-lg bg-surface-3 px-1.5 text-sm font-semibold md:px-2 md:text-base">{i.size}</span>}
                           </span>
-                          {i.optionsText && <span className="mt-0.5 block text-sm font-medium text-ink-2 md:text-base">{i.optionsText}</span>}
+                          {i.optionsText && <span className="mt-0.5 block text-sm font-medium text-ink-2 md:text-base">{secenekMetni(i.optionsText)}</span>}
                           {i.note && (
                             <span className="mt-1 block text-sm md:text-base">
                               <NoteChip>{i.note}</NoteChip>

@@ -22,7 +22,7 @@ import { withApproval } from '@/lib/approval';
 import { toast } from '@/lib/toast';
 import { useCan } from '@/lib/auth';
 import { type Ceviri, type Dil, t as tAnlik, useDilDegeri, useT } from '@/lib/dil';
-import { hazirAd } from '@/lib/kafe-dil';
+import { hazirAd, kalemNotu, nedenAdi, secenekMetni } from '@/lib/kafe-dil';
 import { useEk } from '@/lib/profilKapisi';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -291,7 +291,7 @@ function ClosedCard({ r, gun, mode, onOpen, onCancel }: { r: ClosedOrderRow; gun
             {!head && <span className="tabular font-normal text-muted"> #{r.extNo ?? r.no}</span>}
           </span>
           {/* Aralıkta adisyonun günü önde ("Dün · 3 ürün · kapanış 14:05"); tek günün listesinde yok */}
-          <span className="block text-[13px] text-muted">{joinMeta([gun, r.itemCount > 0 && t('siparisler.urun', { sayi: r.itemCount }), r.closedAt && t('siparisler.kapanis', { saat: fmtTime(r.closedAt) })])}</span>
+          <span className="block text-[13px] text-muted">{joinMeta([gun, r.itemCount > 0 && t(r.itemCount === 1 ? 'siparisler.urunTek' : 'siparisler.urun', { sayi: r.itemCount }), r.closedAt && t('siparisler.kapanis', { saat: fmtTime(r.closedAt) })])}</span>
         </span>
         <span className="tabular text-right font-semibold">{tl(r.total)}</span>
       </span>
@@ -418,12 +418,12 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
                   <span className="min-w-0 flex-1">
                     <span className={cn('block font-medium', i.voided && 'line-through opacity-70')}>
                       {cesitliAd(i.name, i.nitelikOzeti)}
-                      {i.size !== 'TEK' && <span className="text-ink-2"> · {sizeLabel(i.size)}</span>}
+                      {i.size !== 'TEK' && <span className="text-ink-2"> · {hazirAd('boy', sizeLabel(i.size))}</span>}
                     </span>
-                    {i.optionsText && <span className="block text-sm text-ink-2">{i.optionsText}</span>}
-                    {i.note && <span className="block text-sm text-ink-2">{t('siparisler.dokum.not', { not: i.note })}</span>}
-                    {i.voided && <span className="block text-sm font-semibold text-[var(--admin-danger-ink)]">{i.voidReason ? t('siparisler.dokum.iptalNeden', { neden: i.voidReason }) : t('siparisler.dokum.iptal')}</span>}
-                    {i.complimentary && !i.voided && <span className="block text-sm font-semibold text-[var(--admin-warning)]">{i.compReason ? t('siparisler.dokum.ikramNeden', { neden: i.compReason }) : t('siparisler.dokum.ikram')}</span>}
+                    {i.optionsText && <span className="block text-sm text-ink-2">{secenekMetni(i.optionsText)}</span>}
+                    {i.note && <span className="block text-sm text-ink-2">{t('siparisler.dokum.not', { not: kalemNotu(i.note) })}</span>}
+                    {i.voided && <span className="block text-sm font-semibold text-[var(--admin-danger-ink)]">{i.voidReason ? t('siparisler.dokum.iptalNeden', { neden: nedenAdi(i.voidReason) }) : t('siparisler.dokum.iptal')}</span>}
+                    {i.complimentary && !i.voided && <span className="block text-sm font-semibold text-[var(--admin-warning)]">{i.compReason ? t('siparisler.dokum.ikramNeden', { neden: nedenAdi(i.compReason) }) : t('siparisler.dokum.ikram')}</span>}
                   </span>
                   <span className={cn('tabular shrink-0 text-right', (i.voided || i.complimentary) && 'text-muted line-through')}>{tl(i.unitPrice * i.qty)}</span>
                 </li>
@@ -434,7 +434,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
           <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
             {o.totals.lineDiscounts + o.totals.orderDiscount > 0 && (
               <>
-                <dt className="text-ink-2">{o.discountReason ? t('siparisler.dokum.indirimNeden', { neden: o.discountReason }) : t('siparisler.dokum.indirim')}</dt>
+                <dt className="text-ink-2">{o.discountReason ? t('siparisler.dokum.indirimNeden', { neden: nedenAdi(o.discountReason) }) : t('siparisler.dokum.indirim')}</dt>
                 <dd className="tabular text-right">−{tl(o.totals.lineDiscounts + o.totals.orderDiscount)}</dd>
               </>
             )}
@@ -466,7 +466,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
                   <li key={p.id} className={cn('flex items-start gap-3 px-3 py-2.5', p.refundedAt && 'text-muted')}>
                     <span className="min-w-0 flex-1">
                       <span className={cn('block font-medium', p.refundedAt && 'line-through')}>{hazirAd('odeme', p.methodName)}</span>
-                      <span className="block text-sm text-ink-2">{joinMeta([fmtTime(p.createdAt), p.userName && t('siparisler.dokum.alan', { ad: p.userName }), p.refundedAt && (p.refundReason ? t('siparisler.dokum.odemeIptalNeden', { neden: p.refundReason }) : t('siparisler.dokum.odemeIptal'))])}</span>
+                      <span className="block text-sm text-ink-2">{joinMeta([fmtTime(p.createdAt), p.userName && t('siparisler.dokum.alan', { ad: p.userName }), p.refundedAt && (p.refundReason ? t('siparisler.dokum.odemeIptalNeden', { neden: nedenAdi(p.refundReason) }) : t('siparisler.dokum.odemeIptal'))])}</span>
                     </span>
                     <span className="tabular shrink-0 text-right">{tl(p.amount)}</span>
                   </li>
