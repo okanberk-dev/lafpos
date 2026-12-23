@@ -538,7 +538,7 @@ export default function FloorAdmin() {
               </div>
               <Field label={t('masaPlani.form.tur')} hint={!odaAcilir && sel.kind !== 'oda' ? t('masaPlani.form.odaNot') : undefined}>
                 <Select value={sel.kind} onChange={(e) => updateTable(sel.id, { kind: e.target.value as Table['kind'] })}>
-                  <option value="masa">{t('masaPlani.masa')}</option>
+                  <option value="masa">{t('masaPlani.form.turMasa')}</option>
                   <option value="oda" disabled={!odaAcilir && sel.kind !== 'oda'}>
                     {t('masaPlani.form.oda')}
                   </option>

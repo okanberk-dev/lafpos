@@ -1959,7 +1959,7 @@ async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
     try {
       await adim('ag', 'temiz', async () => {
         await page.goto(`${server.base}/yonetim/ag`, { waitUntil: 'domcontentloaded' });
-        await page.getByRole('heading', { name: 'Network and remote access', exact: true }).first().waitFor({ timeout: 8000 });
+        await page.getByRole('heading', { name: 'Network access', exact: true }).first().waitFor({ timeout: 8000 });
       });
       // Palet Ağ ekranının üstünde (taranan sayfa paletle birlikte bütün sayfa: altta veri olmasın diye Denetim kaydında değil)
       await adim('palet', 'temiz', async () => {

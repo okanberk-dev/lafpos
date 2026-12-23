@@ -1202,7 +1202,7 @@ export default function OkcAdmin() {
 
       {s.provider !== 'tokenx' && <TokenSetup />}
       {s.provider !== 'pavo' && (
-        <SetupNotes summary="Pavo kurulumu">
+        <SetupNotes summary={t('yazarkasa.pavoKurulumu')}>
           <p>{parcala(t('yazarkasa.nasilPavo'), { kod: <code className={CODE}>docs/04-YAZARKASA.md</code> })}</p>
         </SetupNotes>
       )}

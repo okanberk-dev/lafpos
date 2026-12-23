@@ -12,6 +12,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   Genel bakış'ın ve patron panelinin dikkat isteyenler listesi de İngilizce okunur. Yazarkasanın kendi menüsündeki adlar
   cihazda göründüğü gibi kalır, Denetim kaydı'nın satırları yazıldığı gibi durur. Türkçe kullanan kişinin ekranında hiçbir
   şey değişmez.
+
 ## 0.97.0 (23 Aralık 2026)
 
 - Mağazalarda ve siteye bağlı olmayan kasalarda müşteri ekranının yeni karşılaması: üstte ışıkla çizilen noktalı A, altında

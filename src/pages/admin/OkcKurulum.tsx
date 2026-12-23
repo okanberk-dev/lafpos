@@ -48,6 +48,12 @@ export interface TokenKabloStatus {
   held?: string | null;
 }
 
+/** Kısmın kısa yazısı; İngilizcede yüzde işareti sayıdan sonra gelir ("1 · GIDA 10%") */
+const kisimMetni = (dil: 'tr' | 'en', x: TokenKabloStatus['sections'][number]) => {
+  const yazi = sunucuMetni(dil, kisimYazisi(x));
+  return dil === 'en' ? yazi.replace(/%(\d+)$/, '$1%') : yazi;
+};
+
 const PHASE: Record<KabloPhase, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' | 'info' }> = {
   kapali: { get label() { return t('yazarkasa.kablo.durum.kapali'); }, tone: 'neutral' },
   desteklenmiyor: { get label() { return t('yazarkasa.kablo.durum.windows'); }, tone: 'neutral' },
@@ -192,7 +198,7 @@ export function TokenKabloCard({ status, active, oto, onOto, savingOto }: { stat
           </DefRow>
           {status.sections.length > 0 && (
             <DefRow label={t('yazarkasa.kablo.kisimlar')}>
-              <span className="[overflow-wrap:anywhere]">{status.sections.map((x) => sunucuMetni(dil, kisimYazisi(x))).join(' · ')}</span>
+              <span className="[overflow-wrap:anywhere]">{status.sections.map((x) => kisimMetni(dil, x)).join(' · ')}</span>
             </DefRow>
           )}
           {apps.length > 0 && (

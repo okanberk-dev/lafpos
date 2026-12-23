@@ -114,7 +114,7 @@ describe("Genel bakış'ın uyarıları", () => {
       ['Bir personel çok sayıda hatalı yetkili PIN\'i girdi; yetkili onayı 5 dakika kilitlendi. PIN taranıyor olabilir', 'A staff member entered many wrong manager PINs; manager approval is locked for 5 minutes. Someone may be guessing PINs'],
       ['Owner, Brian hesabının Asil paneli personel bağlantısını değiştirdi: s:7 → s:9', 'Owner changed Brian’s link to the Asil panel staff list: s:7 → s:9'],
       ['Buluttan geri yüklendi (Owner): backup-1.db; önceki veritabanı onceki.db', 'Restored from the cloud (Owner): backup-1.db; previous database onceki.db'],
-      ['Şube profili kasanın kurulumundan farklı (kurulum: kafe, TR; şimdi: mağaza, KE). Masalar, ödeme türleri ve ürünler değişmedi: masa planı ve bar ekranı mağazada kullanılmıyor, ödeme türleri Yönetim › Ödeme türleri’nde düzenlenir', 'The branch profile differs from how the till was set up (setup: cafe, TR; now: shop, KE). Tables, payment types and products didn’t change: the floor plan and bar screen aren’t used in a shop, payment types are edited in Admin › Payment types'],
+      ['Şube profili kasanın kurulumundan farklı (kurulum: kafe, TR; şimdi: mağaza, KE). Masalar, ödeme türleri ve ürünler değişmedi: masa planı ve bar ekranı mağazada kullanılmıyor, ödeme türleri Yönetim › Ödeme türleri’nde düzenlenir', 'The branch profile differs from how the till was set up (setup: cafe, TR; now: shop, KE). Tables, payment types and products didn’t change: the floor plan and bar screen aren’t used in a shop, payment types are edited in Admin › Payment methods'],
     ];
     for (const [satir, ceviri] of ornek) {
       expect(uyariMetni('en', satir)).toBe(ceviri);
