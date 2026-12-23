@@ -21,7 +21,7 @@ import {
   type PlatformStoreOpen,
 } from '@shared/platforms';
 import { PANEL_ADI, PANEL_PLATFORMLARI, type PanelGorunumu, type PanelPlatform, panelDurumMetni } from '@shared/platform-panel';
-import { addDays, fmtDateTime, fmtTime, istanbulParts } from '@shared/time';
+import { addDays, fmtTime, istanbulParts } from '@shared/time';
 import { Badge, Card, CARD, CODE, EmptyState, PageHeader, Segmented, type Tone } from '@/components/admin/ui';
 import { PlatformBadge } from '@/components/PlatformBadge';
 import { type PlatformsData, usePlatforms } from '@/components/PlatformInbox';
@@ -33,6 +33,7 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { parcala, useDilDegeri, useT, t } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 
@@ -69,10 +70,10 @@ function LiveNeeds({ platform }: { platform: PlatformId }): ReactNode {
 const STATUS_TONE: Record<PlatformOrderStatus, Tone> = { bekliyor: 'info', kabul: 'success', ret: 'warning', iptal: 'danger', suresi_doldu: 'warning' };
 
 /** Satırdaki zaman: bugünse yalnız saat, dünse "dün 18:50", daha eskiyse tarihiyle (eski kalem bugünmüş gibi okunmasın) */
-function seenAt(ms: number) {
+function seenAt(ms: number, dil: Dil) {
   const today = istanbulParts(Date.now()).date;
   const day = istanbulParts(ms).date;
-  return day === today ? fmtTime(ms) : day === addDays(today, -1) ? t('paketPlatform.dun', { ms: fmtTime(ms) }) : fmtDateTime(ms);
+  return day === today ? fmtTime(ms) : day === addDays(today, -1) ? t('paketPlatform.dun', { ms: fmtTime(ms) }) : tarihSaat(ms, dil);
 }
 
 /** Kabulün hazırlık süresi: kayıttaki `reason` sunucunun sabit biçimidir (`20 dk`, otomatikse `20 dk, otomatik`) */
@@ -160,6 +161,7 @@ export default function PlatformsAdmin() {
 /** Ürün eşleme: platformdan gelen her kalem (kimliğiyle) burada; eşlenmeyen ada göre eşlenir, kasada yoksa "Platform ürünü" olur */
 function ProductMapping({ canEdit }: { canEdit: boolean }) {
   const t = useT();
+  const dil = useDilDegeri();
   const boot = useBoot();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['platforms', 'products'], queryFn: () => get<{ products: PlatformProductDTO[] }>('/platforms/products') });
@@ -199,7 +201,7 @@ function ProductMapping({ canEdit }: { canEdit: boolean }) {
                 <span className="block truncate font-medium text-[var(--admin-text)]">{r.name}</span>
                 {/* Platformun kimliği yalnız ipucunda: sahibe bir şey söylemez, telefonda satırı kesiyordu */}
                 <span className="block truncate text-xs text-[var(--admin-text-mute)]" title={`#${r.externalId}`}>
-                  {t('paketPlatform.esleme.sonSiparis', { lastSeenAt: seenAt(r.lastSeenAt) })}
+                  {t('paketPlatform.esleme.sonSiparis', { lastSeenAt: seenAt(r.lastSeenAt, dil) })}
                 </span>
               </span>
               <label className="w-full sm:w-64">
@@ -349,12 +351,12 @@ function PlatformCard({
             {panelMetni && (
               <p data-panel-durum className={cn(PANEL_TON[panelMetni.ton])}>
                 {sunucuMetni(dil, PANEL_ADI)}: {sunucuMetni(dil, panelMetni.metin)}
-                {panelDurumu?.at ? ` · ${fmtDateTime(panelDurumu.at)}` : ''}
+                {panelDurumu?.at ? ` · ${tarihSaat(panelDurumu.at, dil)}` : ''}
               </p>
             )}
             {settings.mode === 'canli' && live && (
               <p className={cn(live.lastError && 'text-[var(--admin-danger-ink)]')}>
-                {(live.lastError ? sunucuMetni(dil, live.lastError) : null) ?? (live.lastPollAt ? t('paketPlatform.sonYoklama', { lastPollAt: fmtDateTime(live.lastPollAt) }) : t('paketPlatform.yoklanmadi'))}
+                {(live.lastError ? sunucuMetni(dil, live.lastError) : null) ?? (live.lastPollAt ? t('paketPlatform.sonYoklama', { lastPollAt: tarihSaat(live.lastPollAt, dil) }) : t('paketPlatform.yoklanmadi'))}
                 {live.openOrders > 0 && t('paketPlatform.acikSiparis', { openOrders: live.openOrders })}
               </p>
             )}

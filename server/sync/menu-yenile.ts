@@ -67,7 +67,7 @@ export async function menuyuYenile(user: { id: string; name: string }, now = Dat
   const degisiklik = (out.site && out.site.durum !== 'hata' ? out.site.degisiklik : 0) + (out.panel?.degisiklik ?? 0);
   const eksik = siteHata ? ' Site menüsü alınamadı.' : panelHata ? ` ${PANEL_ADI}nden menü alınamadı.` : '';
   const uyari = out.site && out.site.durum !== 'hata' && out.site.uyari ? ` ${out.site.uyari}` : '';
-  out.metin = `${degisiklik ? `Menü yenilendi: ${degisiklik} değişiklik` : 'Menü yenilendi; değişiklik yok'}.${eksik}${uyari}`.trim();
+  out.metin = `${degisiklik ? `Menü yenilendi: ${degisiklik} değişiklik.` : 'Menü yenilendi; değişiklik yok.'}${eksik}${uyari}`.trim();
 
   // Denetim kaydı (kural 4): kim yeniledi; ürün değişiklikleri eşitlemenin kendi kaydında ("menü senkronu")
   const fx = new Effects();

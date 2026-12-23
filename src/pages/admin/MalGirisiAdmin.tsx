@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PackagePlus, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { STOK_METIN, STOK_SINIR, stokAnahtari, type StokGirisSatiri, type StokMalzeme, type StokMalzemeListesi } from '@shared/stok-girisi';
-import { fmtAgo, fmtDateShort, fmtDateTime } from '@shared/time';
+import { fmtAgo, fmtDateShort } from '@shared/time';
 import { Badge, Card, CARD, EmptyState, PageHeader } from '@/components/admin/ui';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Field, Input, NumberInput, SearchInput, Select } from '@/components/ui/Field';
@@ -13,6 +13,7 @@ import { onLive } from '@/lib/live';
 import { foldTr } from '@shared/search';
 import { toast } from '@/lib/toast';
 import { t, useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 
 interface Satir {
@@ -180,7 +181,7 @@ function MalGirisiFormu() {
       )}
       {l?.hata && !l.eskiPanel && (
         <Notice tone="info" role="status" title={t('malGirisi.ulasilamiyor')}>
-          {t('malGirisi.eskiListe', { at: fmtAgo(l.at), hata: sunucuMetni(dil, l.hata) })}
+          {t('malGirisi.eskiListe', { at: fmtAgo(l.at, undefined, dil), hata: sunucuMetni(dil, l.hata) })}
         </Notice>
       )}
 
@@ -195,7 +196,7 @@ function MalGirisiFormu() {
           {sunucuMetni(dil, STOK_METIN.eskiPanel)}
         </EmptyState>
       ) : (
-        <Card title={t('malGirisi.yeni')} subtitle={t('malGirisi.yeniAlt', { items: l!.items.length, at: fmtAgo(l!.at) })}>
+        <Card title={t('malGirisi.yeni')} subtitle={t('malGirisi.yeniAlt', { items: l!.items.length, at: fmtAgo(l!.at, undefined, dil) })}>
           <div className="space-y-4">
             <div>
               <SearchInput value={ara} onChange={setAra} label={t('malGirisi.ara')} placeholder={t('malGirisi.araIpucu')} />
@@ -296,9 +297,9 @@ function MalGirisiFormu() {
             {son.map((g) => (
               <li key={g.anahtar} className="px-5 py-3">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--admin-text-mute)]">
-                  <span className="tabular-nums">{fmtDateTime(g.at)}</span>
+                  <span className="tabular-nums">{tarihSaat(g.at, dil)}</span>
                   <Badge tone={DURUM[g.durum].tone}>{DURUM[g.durum].label}</Badge>
-                  <span>{t('malGirisi.gun', { gun: fmtDateShort(g.gun) })}</span>
+                  <span>{t('malGirisi.gun', { gun: fmtDateShort(g.gun, dil) })}</span>
                   {g.kisi && <span>· {g.kisi}</span>}
                   {g.tedarikci && <span className="[overflow-wrap:anywhere]">· {g.tedarikci}</span>}
                 </div>

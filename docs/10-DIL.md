@@ -63,6 +63,7 @@ Sunucu Türkçe metni hep gönderir. Kişinin ya da şubenin dili Türkçe deği
 ekler, ekran iletiyi kendi dilinde kurar. Türkçe gören kişinin yanıtı Türkçe şubede bayt bayt aynıdır. İngilizcesi henüz
 olmayanlar `tests/hata-kodlari-dil.test.ts`'teki listede; liste yalnız kısalır. Her çağrı kendi durumu ve çeşidiyle (`kural`)
 sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmiş yapmaz, o çağrı listede `kod.durum` adıyla durur.
+Kodu olmayan hatanın iletisi `sunucu.*` anahtarıyla çevrilir; çevrilmeyenler aynı testin ikinci listesinde (`KODSUZ_KALAN`).
 
 Aynı kodu çok sayıda ayrı iletiyle atan yerlerde (yazarkasa, paket platformları, site ve panel eşitlemesi) ve kayıtlı durum
 metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri istemcidedir, yanıt ve kayıt değişmez:
@@ -89,7 +90,12 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
 4. Çevrilen dosya `tests/dil.test.ts`'teki `CEVRILEN_DOSYALAR`'a, sözlük öneki `CEVRILEN` listesine girer.
 5. İngilizce, İngiltere İngilizcesidir; resmî terimin aslı parantezde kalır ("VAT (KDV)"). Yazarkasanın kendi menüsündeki
    adlar Türkçe kalır, kişi cihazda o yazıyı arar; izinli terimler `tests/dil-terimleri.ts`'te.
-6. Metni kaynakta arayan test dosyayı `tests/turkce-kaynak.ts` ile okur: sözlük çağrılarının yerine Türkçesi konur, test
+   Ekrandaki düğmeyi, alanı ya da "A › B" yolunu anan metin o adın sözlükteki İngilizcesini kullanır; "Yönetim konsolu"
+   "management console", "Yönetim paneli" "admin panel"dir. Sayı "Products: {n}" gibi yazılır, bir için de doğru kalır
+   (üçünü `tests/ingilizce-etiketler.test.ts` denetler).
+6. Mağazada menü ve adisyon yerine ürün ve satış denir: anahtarın mağazadaki hâli `magaza.<anahtar>` adıyla eklenir
+   (Türkçesi aynısı), ekran `useMagazaT()` ile, sunucunun metni `sunucuMetni(dil, metin, magaza)` ile okunur.
+7. Metni kaynakta arayan test dosyayı `tests/turkce-kaynak.ts` ile okur: sözlük çağrılarının yerine Türkçesi konur, test
    Türkçe ekranın yazdığını denetlemeye devam eder.
 
 ## 6. Hangi ekran İngilizce
@@ -109,7 +115,7 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
 
 `tests/kisi-dili.test.ts` (kayıt, uçlar, hata anahtarı), `kisi-dili-istemci` (sıra, ortak tablet), `giris-dili` (giriş ekranı ve
 teklif), `kisi-dili-kafe-sabit` ve `kisi-dili-kagit-sabit` (kafe ve kâğıt değişmez), `panel-kisi-dilleri` (panelden gelen dil),
-`yonetim-dil-ks37`, `yonetim-dil-kafe`, `kurulum-dil` ve `uyari-dili` (yönetim ekranları, sunucunun metinleri, Kurulum kartı,
-dikkat isteyenler),
+`ingilizce-etiketler` (adlar, sayılar, terimler), `yonetim-dil-ks37`, `yonetim-dil-kafe`, `kurulum-dil` ve `uyari-dili`
+(yönetim ekranları, sunucunun metinleri, Kurulum kartı, dikkat isteyenler),
 `uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-personel-imza-sabit`; uçtan uca `e2e/dil.mjs`
 (`npm run e2e -- --only=dil`) ve `e2e/uzaktan.mjs` `hesapDiliFlow`.

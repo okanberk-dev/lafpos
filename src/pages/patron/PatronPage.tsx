@@ -288,7 +288,7 @@ export default function PatronPage() {
   // adisyona, olmayan denetim kaydına götürür (uzaktan görünümde yönetim yok: satır düz kalır)
   const audit = REMOTE ? undefined : '/yonetim/denetim';
   const attention = [
-    ...d.anomalies.map((a, i) => ({ key: `an-${i}`, alarm: a.level === 'alarm', title: anomaliMetni(dil, a.title), meta: anomaliMetni(dil, a.detail), to: audit })),
+    ...d.anomalies.map((a, i) => ({ key: `an-${i}`, alarm: a.level === 'alarm', title: anomaliMetni(dil, a.title, !masa), meta: anomaliMetni(dil, a.detail, !masa), to: audit })),
     ...d.alerts.map((a) => ({ key: `al-${a.id}`, alarm: a.severity === 'alarm', title: uyariMetni(dil, a.message), meta: fmtTime(a.at), to: a.orderId ? `/adisyon/${a.orderId}` : audit })),
   ];
   const shownAttention = allAttention ? attention : attention.slice(0, ATTENTION_ROWS);

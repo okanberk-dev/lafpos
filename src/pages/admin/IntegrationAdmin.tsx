@@ -5,7 +5,6 @@ import type { Dil } from '@shared/dil';
 import { type GecisSatiri, menuKaynagiMetni, type PanelMenuDurumu } from '@shared/panel-menu';
 import { SUBE_YOK_METNI } from '@shared/sube';
 import type { TerimAdi } from '@shared/terimler';
-import { fmtDateTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, Toggle } from '@/components/ui/Field';
@@ -21,6 +20,9 @@ import { answerText, type DayAnswer, dayLabel, type StaffIssues, staffAnswerText
 import { toast } from '@/lib/toast';
 import { SITE_ANAHTAR_ENV } from '@shared/eski-adlar';
 import { parcala, t, useDilDegeri, useT } from '@/lib/dil';
+import { useMagazaT } from '@/lib/magaza-dili';
+import { useKapi } from '@/lib/profilKapisi';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 
 interface SyncStatus {
@@ -153,7 +155,7 @@ const address = (url: string | null | undefined) => (url ? <span className="[ove
 
 export default function IntegrationAdmin() {
   const dil = useDilDegeri();
-  const t = useT();
+  const t = useMagazaT();
   const boot = useBoot();
   const can = useCan();
   const qc = useQueryClient();
@@ -239,7 +241,7 @@ export default function IntegrationAdmin() {
           {s.menu.linked ? (
             <>
               <Status ok={!!menu?.lastSuccessAt} idle={!menu?.lastSuccessAt} error={!!menu?.lastError}>
-                {menu?.lastSuccessAt ? t('entegre.site.sonKontrol', { lastSuccessAt: fmtDateTime(menu.lastSuccessAt) }) : t('entegre.site.esitlenmedi')}
+                {menu?.lastSuccessAt ? t('entegre.site.sonKontrol', { lastSuccessAt: tarihSaat(menu.lastSuccessAt, dil) }) : t('entegre.site.esitlenmedi')}
                 {menu?.lastError && <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, menu.lastError) })}</span>}
               </Status>
               <p className="text-xs text-muted">{t('entegre.site.siklik')}</p>
@@ -284,7 +286,7 @@ export default function IntegrationAdmin() {
                 )}
                 {/* Kapalıyken son çekim eski bilgidir: onay almaz */}
                 <Status ok={pulling && !!orders?.lastSuccessAt} idle={!pulling || !orders?.lastSuccessAt} error={!!orders?.lastError}>
-                  {orders?.lastSuccessAt ? t('entegre.online.sonCekim', { lastSuccessAt: fmtDateTime(orders.lastSuccessAt), open: s.online.open }) : t('entegre.online.cekilmedi')}
+                  {orders?.lastSuccessAt ? t('entegre.online.sonCekim', { lastSuccessAt: tarihSaat(orders.lastSuccessAt, dil), open: s.online.open }) : t('entegre.online.cekilmedi')}
                   {orders?.lastError && <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, orders.lastError) })}</span>}
                 </Status>
                 {s.online.soldOutPush.pending > 0 && (
@@ -301,7 +303,7 @@ export default function IntegrationAdmin() {
                 )}
                 {s.online.tablesPush?.unsupported && (
                   <Status idle>
-                    {t('entegre.masaKodu.siteAlmiyor')}
+                    {t('entegre.masaKodu.siteAlmiyor')}{' '}
                     <button type="button" disabled={busy === 'tables'} aria-busy={busy === 'tables' || undefined} className="min-h-11 font-medium text-primary-ink underline underline-offset-2 disabled:cursor-progress disabled:opacity-60 pointer-fine:min-h-6" onClick={() => void resendTables()}>
                       {busy === 'tables' ? t('entegre.gonderiliyor') : t('entegre.yenidenGonder')}
                     </button>
@@ -313,7 +315,7 @@ export default function IntegrationAdmin() {
                   </Status>
                 )}
                 {s.online.tablesPush?.lastSentAt && !s.online.tablesPush.lastError && !s.online.tablesPush.unsupported && (
-                  <Status ok>{t('entegre.masaKodu.sitede', { lastSentAt: fmtDateTime(s.online.tablesPush.lastSentAt) })}</Status>
+                  <Status ok>{t('entegre.masaKodu.sitede', { lastSentAt: tarihSaat(s.online.tablesPush.lastSentAt, dil) })}</Status>
                 )}
               </>
             )}
@@ -354,7 +356,7 @@ export default function IntegrationAdmin() {
 }
 
 /** Eşitlemenin uyarısı bir ya da iki cümle öbeği (atlanan kalemler, mağaza bilgileri, çakışan kodlar): her öbek ayrı çevrilir */
-const uyariMetni = (dil: Dil, metin: string) => metin.split(/(?<=ürünü denetleyin)\. (?=\d)/).map((x) => sunucuMetni(dil, x)).join('. ');
+const uyariMetni = (dil: Dil, metin: string, magaza: boolean) => metin.split(/(?<=ürünü denetleyin)\. (?=\d)/).map((x) => sunucuMetni(dil, x, magaza)).join('. ');
 
 /**
  * Menünün Asil yönetim panelinden alınması (docs/03-ENTEGRASYON.md §4e, §4f): menünün kaynağı (şubenin panel ayarı),
@@ -364,7 +366,9 @@ const uyariMetni = (dil: Dil, metin: string) => metin.split(/(?<=ürünü denetl
  */
 function PanelMenuCard({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
   const dil = useDilDegeri();
-  const t = useT();
+  const t = useMagazaT();
+  const magaza = !useKapi('masa');
+  const GECIS_ADI = gecisAdlari(t);
   const gecis = m.kip === 'karma';
   const panelde = m.kip === 'panel';
   const cekiyor = gecis || panelde;
@@ -385,8 +389,8 @@ function PanelMenuCard({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean })
             {m.bekleyen === 'karma' && !m.kipHata && panelde && <span className={DETAIL}>{parcala(t('entegre.panelMenu.karmayaDonus'), { terim: <Terim ad="geçiş dönemi">{t('entegre.panelMenu.gecisDonemine')}</Terim> })}</span>}
             {m.istenen === 'panel' && gecis && !m.kilit && <span className={DETAIL}>{t('entegre.panelMenu.istenen', { dene: GECIS_ADI.dene, gec: GECIS_ADI.gec })}</span>}
             {m.istenen === 'panel' && gecis && m.kilit && <span className={DETAIL}>{t('entegre.panelMenu.istenenKilit', { gec: GECIS_ADI.gec })}</span>}
-            {m.kipHata && <span className={ERR}>{sunucuMetni(dil, m.kipHata)}</span>}
-            {m.siteOnerisi && <span className={DETAIL}>{sunucuMetni(dil, m.siteOnerisi)}</span>}
+            {m.kipHata && <span className={ERR}>{sunucuMetni(dil, m.kipHata, magaza)}</span>}
+            {m.siteOnerisi && <span className={DETAIL}>{sunucuMetni(dil, m.siteOnerisi, magaza)}</span>}
           </Status>
           <Status ok={m.urun > 0} idle={m.urun === 0}>
             {t('entegre.panelMenu.urun', { urun: m.urun })}
@@ -395,10 +399,10 @@ function PanelMenuCard({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean })
           </Status>
           {cekiyor && (
             <Status ok={!!m.lastSuccessAt} idle={!m.lastSuccessAt} error={!!m.lastError}>
-              {m.lastSuccessAt ? t('entegre.panelMenu.sonEsitleme', { lastSuccessAt: fmtDateTime(m.lastSuccessAt) }) : t('entegre.panelMenu.gunAcilinca')}
-              {m.lastError && <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, m.lastError) })}</span>}
-              {!m.lastError && m.not && <span className={DETAIL}>{sunucuMetni(dil, m.not)}</span>}
-              {m.uyari && <span className={DETAIL}>{uyariMetni(dil, m.uyari)}</span>}
+              {m.lastSuccessAt ? t('entegre.panelMenu.sonEsitleme', { lastSuccessAt: tarihSaat(m.lastSuccessAt, dil) }) : t('entegre.panelMenu.gunAcilinca')}
+              {m.lastError && <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, m.lastError, magaza) })}</span>}
+              {!m.lastError && m.not && <span className={DETAIL}>{sunucuMetni(dil, m.not, magaza)}</span>}
+              {m.uyari && <span className={DETAIL}>{uyariMetni(dil, m.uyari, magaza)}</span>}
             </Status>
           )}
         </StatusGroup>
@@ -429,13 +433,8 @@ const SATIR_ETIKETI: Record<GecisSatiri['tur'], { ad: string; terim?: TerimAdi }
   ikiz: { get ad() { return t('entegre.satir.ikiz'); } },
 };
 
-/** Menüyü panelden alma düğmelerinin adları, ekranın dilinde (Türkçesi shared/terimler.ts `MENU_GECIS_ADLARI` ile aynı) */
-const GECIS_ADI = {
-  get dene() { return t('kontrol.menuAdi.dene'); },
-  get gec() { return t('kontrol.menuAdi.gec'); },
-  get geri() { return t('kontrol.menuAdi.geri'); },
-  get baslik() { return t('entegre.gecis.baslik'); },
-};
+/** Menüyü panelden alma düğmelerinin adları, ekranın dilinde (Türkçesi shared/terimler.ts `MENU_GECIS_ADLARI` ile aynı); mağazada ürünün sözüyle */
+const gecisAdlari = (t: ReturnType<typeof useMagazaT>) => ({ dene: t('kontrol.menuAdi.dene'), gec: t('kontrol.menuAdi.gec'), geri: t('kontrol.menuAdi.geri'), baslik: t('entegre.gecis.baslik') });
 
 /** Rapordan gösterilen satır sayısı (tamamı denetim için durum kaydında) */
 const GORUNEN_SATIR = 12;
@@ -448,7 +447,8 @@ const GORUNEN_SATIR = 12;
  */
 function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
   const dil = useDilDegeri();
-  const t = useT();
+  const t = useMagazaT();
+  const GECIS_ADI = gecisAdlari(t);
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [tumu, setTumu] = useState(false);
@@ -526,7 +526,7 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
       <h3 className={SECTION_TITLE}>{GECIS_ADI.baslik}</h3>
       {m.gecis && (
         <Status ok idle={m.gecis.yon === 'geri'}>
-          {m.gecis.yon === 'panel' ? t('entegre.gecis.panelBasladi', { at: fmtDateTime(m.gecis.at), kim: sunucuMetni(dil, m.gecis.kim) }) : t('entegre.gecis.karmayaDonuldu', { at: fmtDateTime(m.gecis.at), kim: sunucuMetni(dil, m.gecis.kim) })}
+          {m.gecis.yon === 'panel' ? t('entegre.gecis.panelBasladi', { at: tarihSaat(m.gecis.at, dil), kim: sunucuMetni(dil, m.gecis.kim) }) : t('entegre.gecis.karmayaDonuldu', { at: tarihSaat(m.gecis.at, dil), kim: sunucuMetni(dil, m.gecis.kim) })}
           <span className={DETAIL}>
             {m.gecis.yon === 'panel'
               ? t('entegre.gecis.eslendi', { urun: m.gecis.urun, ek: m.gecis.yeni ? t('entegre.gecis.eslendiYeni', { yeni: m.gecis.yeni }) : '', ek2: m.gecis.eskiSite ? t('entegre.gecis.eslendiEski', { eskiSite: m.gecis.eskiSite }) : '' })
@@ -538,7 +538,7 @@ function PanelGecisi({ m, canSync }: { m: PanelMenuDurumu; canSync: boolean }) {
       {r && s && (
         <Status ok={r.engelleyen === 0} error={r.engelleyen > 0}>
           <Terim ad="geçiş raporu">{t('entegre.gecis.rapor')}</Terim>
-          {` ${fmtDateTime(r.at)}: `}
+          {` ${tarihSaat(r.at, dil)}: `}
           {r.engelleyen ? `${r.engelleyen} ` : ''}
           <Terim ad="engel">{t('entegre.gecis.engelleyen')}</Terim>
           {r.engelleyen ? '' : t('entegre.gecis.engelYok')}
@@ -624,7 +624,7 @@ function KaraokeStatus({ k }: { k: SyncStatus['karaoke'] }) {
         {k.closed
           ? t('entegre.karaoke.siteAcmadi')
           : k.pulledAt
-            ? t('entegre.karaoke.sonCekim', { pulledAt: fmtDateTime(k.pulledAt), count: k.count, date: String(k.date) })
+            ? t('entegre.karaoke.sonCekim', { pulledAt: tarihSaat(k.pulledAt, dil), count: k.count, date: String(k.date) })
             : t('entegre.karaoke.cekilmedi')}
         {k.lastError && !k.closed && <span className={ERR}>{t('entegre.hata', { lastError: sunucuMetni(dil, k.lastError) })}</span>}
       </Status>
@@ -772,7 +772,7 @@ function LafmaliyetCard({
             {canCost && (
               <div className={SECTION}>
                 <Status ok={!!s.costsAt} idle={!s.costsAt} error={!!costsError}>
-                  {s.costsAt ? t('entegre.maliyet.sonCekim', { costsAt: fmtDateTime(s.costsAt) }) : t('entegre.maliyet.cekilmedi')}
+                  {s.costsAt ? t('entegre.maliyet.sonCekim', { costsAt: tarihSaat(s.costsAt, dil) }) : t('entegre.maliyet.cekilmedi')}
                   {costsError && <span className={ERR}>{t('entegre.maliyet.sonDeneme', { costsError: sunucuMetni(dil, costsError) })}</span>}
                 </Status>
                 <Button size="sm" icon={<CloudDownload className="size-4" />} loading={busy === '/sync/lafmaliyet/costs/pull'} disabled={!canSync} onClick={() => void run('/sync/lafmaliyet/costs/pull', t('entegre.maliyet.cekildi'))}>

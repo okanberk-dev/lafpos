@@ -12,10 +12,10 @@ const bicimle = (metin: string) =>
 /**
  * Günün dikkat isteyen satırları (server/services/reports.ts `anomalies`) ekranın dilinde. Sunucu satırı Türkçe biçimle
  * yazar ("%4,5", "(2 Kas Pzt)") ve yanıt değişmez: İngilizcede cümle sözlükten (`sunucu.anomali.`), kısa tarih ve ondalık
- * virgül burada çevrilir; Türkçede ve bilinmeyen satırda metin olduğu gibi
+ * virgül burada çevrilir; Türkçede ve bilinmeyen satırda metin olduğu gibi. `magaza`: masasız şubenin sözüyle
  */
-export function anomaliMetni(dil: Dil, metin: string): string {
-  const ceviri = sunucuMetni(dil, metin);
+export function anomaliMetni(dil: Dil, metin: string, magaza = false): string {
+  const ceviri = sunucuMetni(dil, metin, magaza);
   return ceviri === metin ? metin : bicimle(ceviri);
 }
 

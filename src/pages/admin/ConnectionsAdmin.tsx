@@ -156,7 +156,7 @@ export function cloudLine(state: FieldState[], bulut: ConnView['bulut'], dil: Di
   const fromPanel = state.some((s) => s.source === 'panel');
   const fromCloud = state.some((s) => s.source === 'bulut');
   const fromLocal = state.some((s) => s.source === 'yerel');
-  const error = bulut?.ok === false && bulut.error ? bulut.error : null;
+  const error = bulut?.ok === false && bulut.error ? sunucuMetni(dil, bulut.error) : null;
   const line = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
   const c = (k: Parameters<typeof cevir>[1], saat?: number) => cevir(dil, k, saat === undefined ? undefined : { saat: fmtTime(saat) });
   if (fromPanel) return line(c(fromLocal ? 'baglanti.kaynak.panelYerel' : 'baglanti.kaynak.panel'), bulut?.panelAt ? c('baglanti.sonAlim', bulut.panelAt) : null);
@@ -377,7 +377,7 @@ function KurulumCard({ k }: { k: KurulumView }) {
       {d && !d.ok && (
         <Notice tone={d.kalici ? 'danger' : 'warn'} title={d.kalici ? t('baglanti.kurulum.yapilamadi') : t('baglanti.kurulum.henuzYapilamadi')} className="text-[13px]">
           <span data-kurulum-hata>
-            {t('baglanti.kurulum.hataSatiri', { hata: d.hata ?? t('baglanti.kurulum.bilinmeyenHata'), zaman: tarihSaat(d.at, dil) })}
+            {t('baglanti.kurulum.hataSatiri', { hata: sunucuMetni(dil, d.hata) ?? t('baglanti.kurulum.bilinmeyenHata'), zaman: tarihSaat(d.at, dil) })}
             {d.kalici ? '' : t('baglanti.kurulum.yenidenDenenir')}
           </span>
         </Notice>
@@ -386,7 +386,7 @@ function KurulumCard({ k }: { k: KurulumView }) {
       {!d && !k.kodBekliyor && <p className="text-[var(--admin-text-soft)]">{t('baglanti.kurulum.elleKurulan')}</p>}
       {k.merkezUyarisi && (
         <Notice tone="warn" title={t('baglanti.kurulum.merkezKapali')} className="text-[13px]">
-          {k.merkezUyarisi}
+          {sunucuMetni(dil, k.merkezUyarisi)}
         </Notice>
       )}
     </Card>

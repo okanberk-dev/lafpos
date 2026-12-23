@@ -1,4 +1,4 @@
-import { useProfil } from '@/lib/profilKapisi';
+import { useKapi, useProfil } from '@/lib/profilKapisi';
 import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
 import { tarihSaat, yuzde } from '@/lib/rapor-bicim';
 import { anomaliMetni, uyariMetni } from '@/lib/anomali-metni';
@@ -93,6 +93,7 @@ export default function OverviewAdmin() {
   const qc = useQueryClient();
   const t = useT();
   const dil = useDilDegeri();
+  const magaza = !useKapi('masa');
   const ago = agoOf(t, dil);
   // Boyun ayardaki adı (Orta, Büyük): Raporlar ve Patron'daki gibi
   const boot = useBoot();
@@ -177,7 +178,7 @@ export default function OverviewAdmin() {
   // Platformun süresi işleyen siparişi en üstte: kabul ve ret üstteki şeritte (her ekranda)
   const waiting = platforms.data?.orders.filter((o) => o.status === 'bekliyor').length ?? 0;
   if (waiting) attention.push({ key: 'platform', tone: 'danger', title: waiting === 1 ? t('genel.dikkat.platformBir') : t('genel.dikkat.platform', { sayi: waiting }), detail: t('genel.dikkat.platformDetay') });
-  for (const a of d?.anomalies ?? []) attention.push({ key: `an-${a.title}`, tone: a.level === 'alarm' ? 'danger' : 'warning', title: anomaliMetni(dil, a.title), detail: anomaliMetni(dil, a.detail), to: audit });
+  for (const a of d?.anomalies ?? []) attention.push({ key: `an-${a.title}`, tone: a.level === 'alarm' ? 'danger' : 'warning', title: anomaliMetni(dil, a.title, magaza), detail: anomaliMetni(dil, a.detail, magaza), to: audit });
   for (const a of (d?.alerts ?? []).slice(0, 6)) attention.push({ key: `al-${a.id}`, tone: a.severity === 'alarm' ? 'danger' : 'warning', title: uyariMetni(dil, a.message), detail: fmtTime(a.at), to: audit });
   // Yalnız denenip gidemeyen gün alarmdır; kuyruğa yeni giren (Geçmiş günleri gönder) sırasını bekler
   const integration = to('/yonetim/entegrasyon');

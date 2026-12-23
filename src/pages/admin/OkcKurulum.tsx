@@ -3,7 +3,6 @@ import { AlertTriangle, Cable, CheckCircle2, Circle, Loader2, MinusCircle, Print
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { kisimYazisi } from '@shared/okc-kisim';
-import { fmtDateTime } from '@shared/time';
 import { type ExternalMealPlan, type MealPosPlan, TOKEN_MEAL_OPERATORS, TOKEN_PAYMENT_APPS, isMealOperator } from '@shared/yemek-karti';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Field, Input, Select, Toggle } from '@/components/ui/Field';
@@ -16,6 +15,7 @@ import { isVirtualPrinter, PRINTER_CARD_ID, printerQuery, useTestReceipt } from 
 import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { t, useT, useDilDegeri } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 
 /**
@@ -104,6 +104,7 @@ export function SetupSteps({ run }: { run: SetupRun }) {
  */
 function PrinterStepActions({ step }: { step: SetupRun['steps'][number] }) {
   const t = useT();
+  const dil = useDilDegeri();
   const q = useQuery(printerQuery);
   const test = useTestReceipt();
   const d = q.data;
@@ -129,7 +130,7 @@ function PrinterStepActions({ step }: { step: SetupRun['steps'][number] }) {
         )}
       </span>
       <span className="block text-xs text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
-        {t('yazarkasa.yazici.not', { ek: d?.reportedAt ? t('yazarkasa.yazici.sonBildirim', { reportedAt: fmtDateTime(d.reportedAt) }) : t('yazarkasa.yazici.bildirimYok') })}
+        {t('yazarkasa.yazici.not', { ek: d?.reportedAt ? t('yazarkasa.yazici.sonBildirim', { reportedAt: tarihSaat(d.reportedAt, dil) }) : t('yazarkasa.yazici.bildirimYok') })}
       </span>
     </span>
   );

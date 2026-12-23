@@ -1,13 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cevir, type DilAnahtari, en, etkinDiliKur, tr } from '@shared/dil';
 import { MENU_KIPLERI, menuKaynagiMetni } from '@shared/panel-menu';
 import { PANEL_PLATFORMLARI, panelDurumMetni, SINAMA_SONUCLARI } from '@shared/platform-panel';
+import { AUTO_SKIP_PREFIX } from '@shared/platforms';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
+import { fmtDateTime } from '@shared/time';
 import { printerSetupStep, type WinPrinter } from '../server/lib/yazici';
+import { pushErrorText } from '../server/sync/lafmaliyet';
 import { cakismaDenetimi, type KodCakismasi, magazaUyarisi, panelMagazaOku } from '../server/sync/panel-magaza';
 import { anomaliMetni } from '../src/lib/anomali-metni';
 import { ApiError, errorMessage } from '../src/lib/api';
-import { sunucuCevirisi, sunucuMetni } from '../src/lib/sunucu-metni';
+import { menuYenileMetni } from '../src/lib/menuYenile';
+import { tarihSaat } from '../src/lib/rapor-bicim';
+import { magazaAnahtari, sunucuCevirisi, sunucuMetni } from '../src/lib/sunucu-metni';
+import { cloudLine } from '../src/pages/admin/ConnectionsAdmin';
 import { terimsiz } from './dil-terimleri';
 import { turkceKaynak } from './turkce-kaynak';
 
@@ -104,6 +112,74 @@ describe('sunucunun metinleri', () => {
     for (const x of [dolu, bos]) expect(sunucuMetni('en', x), x).not.toMatch(TURKCE_HARF);
   });
 
+  /** Çevrilir, Türkçe harf kalmaz, Türkçede aynı */
+  const cevrilir = (metin: string): string => {
+    const c = sunucuMetni('en', metin);
+    expect(c, metin).not.toBe(metin);
+    expect(terimsiz(c), metin).not.toMatch(TURKCE_HARF);
+    expect(sunucuMetni('tr', metin)).toBe(metin);
+    return c;
+  };
+
+  it('gün sonunun 409 yanıtı: panelde kayıtlı Z cümlesi de çevrilir', () => {
+    const govde = { z: { zNo: 13 } };
+    expect(cevrilir(pushErrorText(409, { zNo: 12 }, govde))).toContain('The Asil admin panel already has Z 12 for this day; the one sent was Z 13. It isn’t');
+    expect(cevrilir(pushErrorText(409, {}, govde))).toMatch(/HTTP 409\. It isn’t/);
+    for (const durum of [400, 422]) cevrilir(pushErrorText(durum, {}, govde));
+  });
+
+  it('Bağlantı bilgileri: kurulumun hatası, Merkez uyarısı ve buluttan çekimin hatası', () => {
+    const son = '. Asil yönetim paneli › Şubeler’den yeni indirme bağlantısı alın';
+    // Panelin kurulum yanıtındaki nedenler (docs/03-ENTEGRASYON.md §4b) ve kasanın kendi nedeni
+    for (const neden of ['Kurulum kodu geçersiz', 'Kurulum kodu bulunamadı', 'Bu kurulum bağlantısı kullanılmış', 'Bu kurulum bağlantısı yenisiyle değiştirildi', 'Kurulum bağlantısının süresi dolmuş', 'Şube kapatıldı; bu kurulum bağlantısı geçersiz', 'Şube bulunamadı']) cevrilir(neden + son);
+    expect(cevrilir('Asil yönetim paneline ulaşılamadı (fetch failed); internet gelince yeniden denenir')).toContain('(fetch failed)');
+    cevrilir('Asil yönetim paneli yanıtı anlaşılmadı (HTTP 500); yeniden denenecek');
+    expect(cevrilir('Şube kimliği kilitli (tuzla); marina yapılmadı')).toBe('The branch ID is locked (tuzla); it wasn’t changed to marina');
+    for (const neden of ['en az 32 karakter olmalı', 'ortak anahtarla (ASILPOS_CLOUD_SECRET) aynı olamaz', 'ASILPOS_CLOUD_SECRET_B ile aynı olamaz']) expect(cevrilir(`Şube anahtarı geçersiz (ASILPOS_CLOUD_SECRET_A ${neden})`)).toMatch(/\(ASILPOS_CLOUD_SECRET_A (must|can’t) be/);
+    const satir = cloudLine([], { uzaktan: true, sube: 'moda', at: null, ok: false, error: 'Uzaktan’a ulaşılamadı' } as unknown as Parameters<typeof cloudLine>[1], 'en');
+    expect(satir).not.toMatch(TURKCE_HARF);
+    const sayfa = readFileSync(join(__dirname, '../src/pages/admin/ConnectionsAdmin.tsx'), 'utf8');
+    expect(sayfa).toContain('sunucuMetni(dil, d.hata)');
+    expect(sayfa).toContain('{sunucuMetni(dil, k.merkezUyarisi)}');
+  });
+
+  it('yazarkasa: bankanın gün sonu (nedeni "; " taşısa da) ve kablolu Token’ın yaptığı ayarlar, bağlantı adıyla', () => {
+    const neden = tr['sunucu.pavoSaglayici.ozetYok'];
+    expect(neden).toContain('; ');
+    expect(cevrilir(`Cihaz gün sonu: ${neden}`)).toBe(`Device end of day: ${en['sunucu.pavoSaglayici.ozetYok']}`);
+    expect(sunucuMetni('en', 'Cihaz gün sonu: DEVICE BUSY')).toBe('Device end of day: DEVICE BUSY');
+    const adlar = { kapali: 'yazarkasa.saglayici.kapali', simulator: 'yazarkasa.saglayici.egitim', tokenx: 'yazarkasa.saglayici.bulut' } as const;
+    for (const [id, ad] of Object.entries(adlar)) expect(cevrilir(`bağlantı ${id} → Token kablolu`)).toBe(`connection: ${en[ad]} → ${en['yazarkasa.saglayici.kablo']}`);
+    const hepsi = cevrilir('bağlantı pavo → Token kablolu; KDV → kısım %10→1, %20→2; yemek kartı 1 uygulama eşlendi');
+    expect(hepsi).toBe('connection: Pavo → Token over cable; VAT → department: %10→1, %20→2; meal card apps matched: 1');
+    expect(cevrilir('KDV → kısım %10→1; yemek kartı 3 uygulama eşlendi')).toContain('meal card apps matched: 3');
+    expect(readFileSync(join(__dirname, '../src/pages/admin/OkcAdmin.tsx'), 'utf8')).toContain("sunucuMetni(dil, r.applied.join('; '))");
+  });
+
+  it('paket platformunun ve site kuyruğunun son hatası', () => {
+    expect(cevrilir(`${AUTO_SKIP_PREFIX}: adisyon ₺120,00, platformun tutarı ₺100,00`)).toContain('the bill is ₺120,00, the platform’s amount is ₺100,00');
+    expect(cevrilir('Yemeksepeti: yeniden onay gönderilemedi (bağlantı kurulamadı)')).toMatch(/^Yemeksepeti: /);
+    cevrilir('Yemeksepeti: kasada iptal edilen sipariş platforma bildirilemedi (bağlantı kurulamadı)');
+    cevrilir('Yemeksepeti iptal etti ama adisyon kapatılamadı: Paid');
+    cevrilir('Yemeksepeti iptal etti; kasada elle kapatıldı');
+    for (const m of ['Site Satışta bilgisini reddetti (HTTP 400)', 'Site Satışta bilgisini alamadı: HTTP 500', 'Site masa kodlarını reddetti (HTTP 400)', 'Site masa kodlarını alamadı: HTTP 500', "Site masa kodlarını reddetti: bir kod sitede başka şubenin masası (T1). Sitenin panelinde Masalar › masa › Düzenle › Şube'den düzeltip yeniden gönderin", 'Bu ürün bu şubenin menüsünde değil; Asil yönetim panelinden eklenir; kasada da kapatıldı']) cevrilir(m);
+  });
+
+  it('"Menüyü yenile"nin sonucu: her cümle ve eşitlemenin uyarısı', () => {
+    const uyari = 'Satışta ve fiyat bilgisi alınamadı, ürünlerin Satışta durumu ve fiyatı değişmedi: HTTP 500';
+    const satirlar = [
+      { metin: 'Menü yenilendi: 1 değişiklik.' },
+      { metin: 'Menü yenilendi; değişiklik yok. Site menüsü alınamadı.' },
+      { metin: `Menü yenilendi: 3 değişiklik. Asil yönetim panelinden menü alınamadı. ${uyari}`, site: { durum: 'uygulandi', uyari } },
+    ];
+    for (const r of satirlar) {
+      expect(menuYenileMetni(r, 'tr')).toBe(r.metin);
+      expect(menuYenileMetni(r, 'en')).not.toMatch(TURKCE_HARF);
+    }
+    expect(menuYenileMetni(satirlar[0]!, 'en')).toBe('Menu refreshed; changes: 1.');
+    expect(menuYenileMetni(satirlar[2]!, 'en')).toMatch(/^Menu refreshed; changes: 3\. The menu couldn’t be fetched from the Asil admin panel\. .+: HTTP 500$/);
+  });
+
   it('alan farkı satırı: parçaları ayrı ayrı', () => {
     const satir = ['fiyat kasada ₺100,00, panelde ₺120,00', 'ad kasada “Çay”, panelde “Demleme Çay”'];
     const c = sunucuMetni('en', satir.join('; '));
@@ -115,6 +191,12 @@ describe('sunucunun metinleri', () => {
 
 describe('hata iletileri', () => {
   const hata = (code: string, metin: string, ek: Record<string, unknown> = {}) => new ApiError(409, metin, code, { code, error: metin, ...ek });
+
+  it('kodu olmayan hatanın iletisi de çevrilir', () => {
+    const e = new ApiError(409, 'Açık adisyonu olan masa kaldırılamaz', null, { error: 'Açık adisyonu olan masa kaldırılamaz' });
+    expect(errorMessage(e, 'en')).toBe('A table with an open bill can’t be removed');
+    expect(errorMessage(e, 'tr')).toBe('Açık adisyonu olan masa kaldırılamaz');
+  });
 
   it('bilinen ileti koddan önce gelir; bilinmeyen iletide kodun genel karşılığı; Türkçede sunucunun iletisi', () => {
     const anahtar: DilAnahtari = 'sunucu.panelMenu.gec.gunAcik';
@@ -137,5 +219,52 @@ describe('günün dikkat isteyen satırları', () => {
     expect(anomaliMetni('en', satirlar[1]!)).toContain('4.5%');
     expect(anomaliMetni('en', satirlar[2]!)).toContain('(Mon, 2 Nov)');
     expect(anomaliMetni('en', satirlar[3]!)).toBe('₺50,00 short at the end of day of Z 12 (Sun, 30 Aug)');
+  });
+});
+
+describe('mağazanın sözü', () => {
+  const magazada = (Object.keys(tr) as DilAnahtari[]).filter((k) => k.startsWith('magaza.'));
+
+  it('`magaza.<anahtar>`: Türkçesi anahtarınkinin aynısı, İngilizcesinde menü ve adisyon sözü yok', () => {
+    expect(magazada.length).toBeGreaterThan(30);
+    for (const k of magazada) {
+      const asil = k.slice('magaza.'.length) as DilAnahtari;
+      expect(tr[k], k).toBe(tr[asil]);
+      expect(yt(en[k]!), k).toEqual(yt(tr[k]));
+      expect(en[k], k).not.toMatch(TURKCE_HARF);
+      expect(en[k], k).not.toMatch(/\b(menu|bill|table|syrup)s?\b/i);
+      expect(magazaAnahtari(asil, true)).toBe(k);
+      expect(magazaAnahtari(asil, false)).toBe(asil);
+    }
+  });
+
+  it('Asil yönetim paneli ekranı, bulut hataları ve dikkat isteyenler listesi mağazada kendi sözüyle; kafede aynı', () => {
+    expect(anomaliMetni('en', 'Kapanmış adisyon açıldı', true)).toBe('Closed sale reopened');
+    expect(anomaliMetni('en', 'Kapanmış adisyon açıldı')).toBe('Closed bill reopened');
+    expect(anomaliMetni('tr', 'Kapanmış adisyon açıldı', true)).toBe('Kapanmış adisyon açıldı');
+    expect(sunucuMetni('en', tr['sunucu.panelMenu.ulasilamadi'], true)).toBe(en['magaza.sunucu.panelMenu.ulasilamadi']);
+    const sayfa = readFileSync(join(__dirname, '../src/pages/admin/IntegrationAdmin.tsx'), 'utf8');
+    for (const ad of ['export default function IntegrationAdmin()', 'function PanelMenuCard(', 'function PanelGecisi(']) expect(sayfa.slice(sayfa.indexOf(ad), sayfa.indexOf(ad) + 400), ad).toContain('const t = useMagazaT();');
+  });
+
+  it('Müşteri ekranı: sitenin adresi yalnız siteye bağlı kasada örnek', () => {
+    expect(readFileSync(join(__dirname, '../src/pages/admin/DisplayAdmin.tsx'), 'utf8')).toContain("placeholder={boot.integrations.laffogatoUrl ? 'https://laffogato.net' : 'https://example.com'}");
+  });
+});
+
+describe('tarih ve boşluk', () => {
+  it('yönetimin bu ekranlarında tarih ve saat ekranın dilinde; Türkçesi aynı', () => {
+    const at = Date.UTC(2026, 11, 18, 11, 30);
+    expect(tarihSaat(at, 'tr')).toBe(fmtDateTime(at));
+    expect(tarihSaat(at, 'en')).toBe('18/12/2026, 14:30');
+    for (const ad of ['IntegrationAdmin', 'OkcAdmin', 'PlatformsAdmin', 'MalGirisiAdmin', 'OkcKurulum', 'ConnectionsAdmin']) {
+      const sayfa = readFileSync(join(__dirname, `../src/pages/admin/${ad}.tsx`), 'utf8');
+      expect(sayfa, ad).not.toMatch(/fmtDateTime\(/);
+      for (const [cagri] of sayfa.matchAll(/fmt(?:Ago|DateShort|DateLong)\([^()]*\)/g)) expect(cagri, ad).toContain('dil');
+    }
+  });
+
+  it('cümle ile ardındaki düğme arasında boşluk kalır', () => {
+    expect(turkceKaynak('src/pages/admin/IntegrationAdmin.tsx')).toContain("yeniden denenir.{' '}");
   });
 });

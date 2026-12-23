@@ -3,7 +3,6 @@ import { CheckCircle2, Landmark, Link2, Pencil, PlugZap, Printer, Radar, RotateC
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { tl } from '@shared/money';
-import { fmtDateTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog, type ConfirmOptions } from '@/components/ui/Confirm';
 import { Field, Input, Label, Toggle } from '@/components/ui/Field';
@@ -18,6 +17,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { REMOTE } from '@/lib/remote';
 import { t, useDilDegeri, useT, parcala } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 import { MealCardMap, PavoQuickSetup, TokenKabloCard, type TokenKabloStatus } from './OkcKurulum';
@@ -417,7 +417,7 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
       {eod ? (
         <div className="max-w-2xl">
           <DefRow label={t('yazarkasa.bankaGunSonu.sonDeneme')}>
-            {fmtDateTime(eod.at)} · {eod.trigger === 'elle' ? t('yazarkasa.elle') : t('yazarkasa.bankaGunSonu.kendiliginden')}
+            {tarihSaat(eod.at, dil)} · {eod.trigger === 'elle' ? t('yazarkasa.elle') : t('yazarkasa.bankaGunSonu.kendiliginden')}
           </DefRow>
           {eod.batchNo && (
             <DefRow label={t('yazarkasa.bankaGunSonu.batch')}>
@@ -539,7 +539,7 @@ function KisimDurumu({ kisim }: { kisim: KisimRaporu }) {
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 [&>*]:min-w-0">
         <div className="rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-4 ring-1 ring-inset ring-[var(--admin-border)]">
           <p className="text-xs font-medium text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
-            {t('yazarkasa.kisim.cihazdaki', { ek: kisim.readAt ? ` · ${fmtDateTime(kisim.readAt)}` : '' })}
+            {t('yazarkasa.kisim.cihazdaki', { ek: kisim.readAt ? ` · ${tarihSaat(kisim.readAt, dil)}` : '' })}
           </p>
           {kisim.sections ? (
             <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
@@ -647,7 +647,7 @@ export default function OkcAdmin() {
       const r = await post<{ applied: string[]; status: OkcStatus }>('/okc/kisimlar/oku');
       qc.setQueryData(['okc', 'status'], r.status);
       setMapDirty(false);
-      toast.ok(r.applied.length ? t('yazarkasa.kisim.okundu', { join: r.applied.join('; ') }) : t('yazarkasa.kisim.okunduUygun'));
+      toast.ok(r.applied.length ? t('yazarkasa.kisim.okundu', { join: sunucuMetni(dil, r.applied.join('; ')) }) : t('yazarkasa.kisim.okunduUygun'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -940,7 +940,7 @@ export default function OkcAdmin() {
               </div>
             )}
             {s.lastError && (
-              <Notice tone="danger" title={t('yazarkasa.sonHata', { at: fmtDateTime(s.lastError.at) })} className="text-[13px]">
+              <Notice tone="danger" title={t('yazarkasa.sonHata', { at: tarihSaat(s.lastError.at, dil) })} className="text-[13px]">
                 {sunucuMetni(dil, s.lastError.message)}
                 {s.pairingLost && s.pavo.configured && (
                   <div className="mt-2">
@@ -1009,7 +1009,7 @@ export default function OkcAdmin() {
                 {s.pavo.exchanges.map((x, i) => (
                   <li key={`${x.at}-${i}`} className="py-2 first:pt-0">
                     <p className="text-[13px] font-medium text-[var(--admin-text)]">
-                      {x.path} <span className="font-normal text-[var(--admin-text-mute)]">· {fmtDateTime(x.at)} · {x.ok ? t('yazarkasa.tamamKisa') : t('yazarkasa.hataKisa')}</span>
+                      {x.path} <span className="font-normal text-[var(--admin-text-mute)]">· {tarihSaat(x.at, dil)} · {x.ok ? t('yazarkasa.tamamKisa') : t('yazarkasa.hataKisa')}</span>
                     </p>
                     {(x.message || x.errorCode) && (
                       <p className="[overflow-wrap:anywhere]">
@@ -1076,7 +1076,7 @@ export default function OkcAdmin() {
               <p className="text-xs text-muted">{t('yazarkasa.token.webhookYok')}</p>
             )}
             {s.lastError && (
-              <Notice tone="danger" title={t('yazarkasa.sonHata', { at: fmtDateTime(s.lastError.at) })} className="text-[13px]">
+              <Notice tone="danger" title={t('yazarkasa.sonHata', { at: tarihSaat(s.lastError.at, dil) })} className="text-[13px]">
                 {sunucuMetni(dil, s.lastError.message)}
               </Notice>
             )}

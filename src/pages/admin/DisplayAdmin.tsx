@@ -456,7 +456,7 @@ export default function DisplayAdmin() {
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-5">
               <div className="min-w-0 space-y-4">
                 <Field label={t('musteriEkraniAyar.qr.adres')} error={tried ? qrError : null}>
-                  <Input value={draft.qrUrl} inputMode="url" placeholder="https://laffogato.net" onChange={(e) => set('qrUrl', e.target.value)} />
+                  <Input value={draft.qrUrl} inputMode="url" placeholder={boot.integrations.laffogatoUrl ? 'https://laffogato.net' : 'https://example.com'} onChange={(e) => set('qrUrl', e.target.value)} />
                 </Field>
                 <Field label={t('musteriEkraniAyar.qr.yazi')} hint={`${draft.qrLabel.length}/60`}>
                   <Input value={draft.qrLabel} maxLength={60} placeholder={kafe ? t('musteriEkraniAyar.qr.yaziOrnek') : t('musteriEkraniAyar.qr.yaziOrnekMagaza')} onChange={(e) => set('qrLabel', e.target.value)} />
