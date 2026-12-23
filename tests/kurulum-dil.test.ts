@@ -47,7 +47,7 @@ describe('Kurulum kartının dili', () => {
       expect([m.title === s.title && s.key !== 'menu', m.detail === s.detail], s.key).toEqual([false, false]);
       expect(m.detail.match(/\d+/g), s.key).toEqual(s.detail.match(/\d+/g));
     }
-    expect(adimMetni({ key: 'pavo', title: 'Yazarkasa', detail: 'Token kablolu kuruldu · X30TR', done: true, to: '' }, 'en', true).detail).toBe('Cabled Token set up · X30TR');
+    expect(adimMetni({ key: 'pavo', title: 'Yazarkasa', detail: 'Token kablolu kuruldu · X30TR', done: true, to: '' }, 'en', true).detail).toBe('Token over cable set up · X30TR');
   });
 
   it('mağazada: ürünler, personel, fiş, deneme satışı, canlı kullanım; adisyon ve masa sözü geçmez', async () => {

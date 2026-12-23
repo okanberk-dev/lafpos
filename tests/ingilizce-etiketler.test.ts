@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type DilAnahtari, en, tr } from '@shared/dil';
+import { magazaAnahtari } from '../src/lib/sunucu-metni';
 import { terimsiz } from './dil-terimleri';
 
 /**
@@ -19,7 +20,15 @@ for (const k of hepsi) {
   if (/[{}.:;]/.test(ad) || ad.length < 3 || ad.length > 45) continue;
   (etiketler.get(ad) ?? etiketler.set(ad, new Set()).get(ad)!).add(en[k]!);
 }
+/** Kafenin satış ekranındaki adlar (src/pages/order/OrderPage.tsx: işlemler menüsünün bölümü ve Müşteri ekranı penceresinin anahtarı) */
+const SATIS_EKRANI: Record<string, string> = { Adisyon: 'Bill', 'Bu cihazdaki adisyonlar müşteri ekranına yansısın': 'Show bills from this device on the customer display' };
+for (const [ad, karsilik] of Object.entries(SATIS_EKRANI)) (etiketler.get(ad) ?? etiketler.set(ad, new Set()).get(ad)!).add(karsilik);
 const adlar = [...etiketler.keys()].sort((a, b) => b.length - a.length);
+/** Türkçe metin mağazada da kafenin adını anar, ekrandaki anahtar mağazanın kendi adıyla */
+const MAGAZADA_AYRI_AD: Record<string, DilAnahtari> = { 'Bu cihazdaki adisyonlar müşteri ekranına yansısın': 'perakende.musteriEkraniYansit' };
+const MAGAZANIN = /^magaza\.|Magaza$/;
+/** AsilPOS Uzaktan'ın Kasa sekmesi kendi düğmesini kafedeki adıyla yazar */
+const YALNIZ_KAFE = /^kontrol\./;
 const SINIR = /^$|^[^\p{L}\p{N}]/u;
 
 /** Metnin andığı etiketler: tırnak içindekiler ve "A › B" yolunun adımları (ek almış son adım da: "Ürünler’de") */
@@ -45,11 +54,29 @@ describe('İngilizce metinler ekrandaki adı anar', () => {
       anilanlar(tr[k]).flatMap((ad) => {
         sayi++;
         const metin = temizle(en[k]!);
-        const karsiliklar = [...etiketler.get(ad)!];
+        const karsiliklar = MAGAZADA_AYRI_AD[ad] && MAGAZANIN.test(k) ? [en[MAGAZADA_AYRI_AD[ad]!]!] : [...etiketler.get(ad)!];
         return karsiliklar.some((x) => metin.includes(temizle(x))) ? [] : [`${k}: ${ad} → ${karsiliklar.join(' | ')}: ${en[k]}`];
       }),
     );
     expect(sayi).toBeGreaterThan(200);
+    expect(eksik).toEqual([]);
+  });
+
+  it('mağazada okunan metin adın mağazadaki hâlini anar (“Take the products from the website again”)', () => {
+    const magazaAdlari = new Map<string, string[]>();
+    for (const k of hepsi) if (k.startsWith('magaza.') && etiketler.has(tr[k])) magazaAdlari.set(tr[k], [...(magazaAdlari.get(tr[k]) ?? []), en[k]!]);
+    expect(magazaAdlari.get(tr['kontrol.menuAdi.geri'])).toEqual([en['magaza.kontrol.menuAdi.geri']]);
+    let sayi = 0;
+    const eksik = hepsi.filter((k) => !YALNIZ_KAFE.test(k)).flatMap((k) =>
+      anilanlar(tr[k]).flatMap((ad) => {
+        const karsiliklar = magazaAdlari.get(ad);
+        if (!karsiliklar) return [];
+        sayi++;
+        const metin = en[magazaAnahtari(k, true)]!;
+        return karsiliklar.some((x) => temizle(metin).includes(temizle(x))) ? [] : [`${k}: ${ad} → ${karsiliklar.join(' | ')}: ${metin}`];
+      }),
+    );
+    expect(sayi).toBeGreaterThan(3);
     expect(eksik).toEqual([]);
   });
 

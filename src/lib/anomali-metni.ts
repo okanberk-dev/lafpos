@@ -1,5 +1,5 @@
 import type { Dil } from '@shared/dil';
-import { sunucuMetni, uyariCevirisi } from './sunucu-metni';
+import { etkinMagaza, sunucuMetni, uyariCevirisi } from './sunucu-metni';
 
 const AYLAR = { Oca: 'Jan', Şub: 'Feb', Mar: 'Mar', Nis: 'Apr', May: 'May', Haz: 'Jun', Tem: 'Jul', Ağu: 'Aug', Eyl: 'Sep', Eki: 'Oct', Kas: 'Nov', Ara: 'Dec' } as const;
 const GUNLER = { Pzt: 'Mon', Sal: 'Tue', Çar: 'Wed', Per: 'Thu', Cum: 'Fri', Cmt: 'Sat', Paz: 'Sun' } as const;
@@ -14,7 +14,7 @@ const bicimle = (metin: string) =>
  * yazar ("%4,5", "(2 Kas Pzt)") ve yanıt değişmez: İngilizcede cümle sözlükten (`sunucu.anomali.`), kısa tarih ve ondalık
  * virgül burada çevrilir; Türkçede ve bilinmeyen satırda metin olduğu gibi. `magaza`: masasız şubenin sözüyle
  */
-export function anomaliMetni(dil: Dil, metin: string, magaza = false): string {
+export function anomaliMetni(dil: Dil, metin: string, magaza = etkinMagaza()): string {
   const ceviri = sunucuMetni(dil, metin, magaza);
   return ceviri === metin ? metin : bicimle(ceviri);
 }

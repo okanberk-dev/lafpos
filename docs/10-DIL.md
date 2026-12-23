@@ -94,7 +94,9 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
    "management console", "Yönetim paneli" "admin panel"dir. Sayı "Products: {n}" gibi yazılır, bir için de doğru kalır
    (üçünü `tests/ingilizce-etiketler.test.ts` denetler).
 6. Mağazada menü ve adisyon yerine ürün ve satış denir: anahtarın mağazadaki hâli `magaza.<anahtar>` adıyla eklenir
-   (Türkçesi aynısı), ekran `useMagazaT()` ile, sunucunun metni `sunucuMetni(dil, metin, magaza)` ile okunur.
+   (Türkçesi aynısı), ekran `useMagazaT()` ile okunur. Sunucunun metni ve hata bildirimi (`sunucuMetni`, `errorMessage`)
+   şubenin sözünü açılış verisinden bilir. Mağazada okunan metin düğmeyi mağazadaki adıyla anar
+   (`tests/ingilizce-etiketler.test.ts`).
 7. Metni kaynakta arayan test dosyayı `tests/turkce-kaynak.ts` ile okur: sözlük çağrılarının yerine Türkçesi konur, test
    Türkçe ekranın yazdığını denetlemeye devam eder.
 

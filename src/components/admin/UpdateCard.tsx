@@ -9,7 +9,8 @@ import { Terim } from '@/components/ui/Terim';
 import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { parcala, useDilDegeri } from '@/lib/dil';
+import { useMagazaT } from '@/lib/magaza-dili';
 import type { DilAnahtari } from '@shared/dil';
 import { surumEtiketi } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -78,7 +79,7 @@ const working = (d: UpdateData | undefined) => !!d && (!!d.request || d.status?.
  * dosyası yoktur; kart yalnız sürümü söyler
  */
 export function UpdateCard() {
-  const t = useT();
+  const t = useMagazaT();
   const dil = useDilDegeri();
   const qc = useQueryClient();
   const me = useAuth((s) => s.me);

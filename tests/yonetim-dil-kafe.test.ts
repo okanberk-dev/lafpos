@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cevir, type DilAnahtari, en, etkinDiliKur, tr } from '@shared/dil';
 import { MENU_KIPLERI, menuKaynagiMetni } from '@shared/panel-menu';
@@ -7,13 +9,14 @@ import { PANEL_PLATFORMLARI, panelDurumMetni, SINAMA_SONUCLARI } from '@shared/p
 import { AUTO_SKIP_PREFIX } from '@shared/platforms';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import { fmtDateTime } from '@shared/time';
+import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
 import { printerSetupStep, type WinPrinter } from '../server/lib/yazici';
 import { pushErrorText } from '../server/sync/lafmaliyet';
 import { cakismaDenetimi, type KodCakismasi, magazaUyarisi, panelMagazaOku } from '../server/sync/panel-magaza';
 import { anomaliMetni } from '../src/lib/anomali-metni';
 import { ApiError, errorMessage } from '../src/lib/api';
 import { tarihSaat } from '../src/lib/rapor-bicim';
-import { magazaAnahtari, sunucuCevirisi, sunucuMetni } from '../src/lib/sunucu-metni';
+import { magazaAnahtari, magazaSozunuKur, sunucuCevirisi, sunucuMetni } from '../src/lib/sunucu-metni';
 import { terimsiz } from './dil-terimleri';
 import { turkceKaynak } from './turkce-kaynak';
 
@@ -30,7 +33,10 @@ const ONEKLER = ['entegre.', 'musteriEkraniAyar.', 'masaPlani.', 'secenek.', 'ma
 const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => ONEKLER.some((o) => k.startsWith(o)));
 const yt = (x: string) => [...x.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
-afterEach(() => etkinDiliKur('tr'));
+afterEach(() => {
+  etkinDiliKur('tr');
+  magazaSozunuKur(false);
+});
 
 describe('sözlük', () => {
   it('her anahtarın İngilizcesi var; özgün terimler dışında Türkçe harf yok, yer tutucular aynı', () => {
@@ -251,8 +257,65 @@ describe('mağazanın sözü', () => {
     for (const ad of ['export default function IntegrationAdmin()', 'function PanelMenuCard(', 'function PanelGecisi(']) expect(sayfa.slice(sayfa.indexOf(ad), sayfa.indexOf(ad) + 400), ad).toContain('const t = useMagazaT();');
   });
 
-  it('Müşteri ekranı: sitenin adresi yalnız siteye bağlı kasada örnek', () => {
-    expect(readFileSync(join(__dirname, '../src/pages/admin/DisplayAdmin.tsx'), 'utf8')).toContain("placeholder={boot.integrations.laffogatoUrl ? 'https://laffogato.net' : 'https://example.com'}");
+  it('Müşteri ekranı: adresin örneği Türkçe ekranda hep eskisi gibi, başka dilde sitesiz kasada yansız; karekodun açıklaması mağazanın sözüyle', () => {
+    const sayfa = readFileSync(join(__dirname, '../src/pages/admin/DisplayAdmin.tsx'), 'utf8');
+    expect(sayfa).toContain("placeholder={dil === 'tr' || boot.integrations.laffogatoUrl ? 'https://laffogato.net' : 'https://example.com'}");
+    expect(sayfa.slice(sayfa.indexOf('export default function DisplayAdmin()'))).toContain('const t = useMagazaT();');
+    expect(en[magazaAnahtari('musteriEkraniAyar.qr.aciklama', true)]).toBe('App, website or Instagram: an address starting with http or https; not drawn if empty');
+  });
+
+  it('menünün kaynağı ve sürüm denetimlerinin menüyü anan her metninin mağazadaki hâli var', () => {
+    const anan = (Object.keys(tr) as DilAnahtari[]).filter((k) => /^sunucu\.(panelMenu|surum|guncelleme|siteMenu|senkron)\./.test(k) && /\b(menu|bill|table)s?\b/i.test(en[k]!));
+    expect(anan.length).toBeGreaterThan(40);
+    expect(anan.filter((k) => magazaAnahtari(k, true) === k)).toEqual([]);
+  });
+
+  it('bayrak verilmeyen her yer şubenin sözünü kullanır: durum satırı, hata bildirimi, sürüm listesi; kafede ve Türkçede aynı', async () => {
+    const zaten = tr['sunucu.panelMenu.gec.zaten'];
+    const hata = new ApiError(409, zaten, 'panel_menu', { code: 'panel_menu', error: zaten });
+    const { DenetimListesi } = await load('src/components/admin/SurumSecimi.tsx');
+    const { SabitDil } = await load('src/lib/dil.ts');
+    const liste = () => renderToStaticMarkup(createElement(SabitDil, { dil: 'en' }, createElement(DenetimListesi, { denetimler: [{ kod: 'kip', ad: tr['sunucu.surum.ad.kip'], tamam: false, mesaj: tr['sunucu.surum.kipYok'] }] }))).replaceAll('&quot;', '"');
+    etkinDiliKur('en');
+    expect(errorMessage(hata)).toBe(en['sunucu.panelMenu.gec.zaten']);
+    expect(liste()).toContain('Menu source');
+    magazaSozunuKur(true);
+    expect(errorMessage(hata)).toBe('The product source is already the Asil admin panel');
+    expect(sunucuMetni('en', tr['sunucu.panelMenu.rapor.kaldirilmis'])).toBe(en['magaza.sunucu.panelMenu.rapor.kaldirilmis']);
+    expect(liste()).toContain('Product source');
+    expect(liste()).toContain(en['magaza.kontrol.menuAdi.geri']);
+    expect(liste()).not.toMatch(/\bmenu\b/i);
+    expect(errorMessage(hata, 'tr')).toBe(zaten);
+    expect(sunucuMetni('tr', zaten)).toBe(zaten);
+  });
+
+  it('şubenin sözü açılış verisinin profilinden: mağazada açılır, kafenin verisiyle kapanır', async () => {
+    const { acilisiTamamla } = await load('src/lib/boot.ts');
+    const { etkinMagaza } = await load('src/lib/sunucu-metni.ts');
+    await acilisiTamamla({ products: [], profil: MAGAZA_PROFILI });
+    expect(etkinMagaza()).toBe(true);
+    await acilisiTamamla({ products: [] });
+    expect(etkinMagaza()).toBe(false);
+  });
+});
+
+describe('aynı şeyin tek adı', () => {
+  it('Kurulum modunun nedeni bölümü ve örnek PIN’i öteki metinler gibi adlandırır', () => {
+    expect(en['sunucu.panel.kurulum']).toContain(`(Admin › ${en['yonetim.bolum.ayarlar.ad']} › ${en['ayarlar.kurulum.ad']})`);
+    expect((Object.keys(en) as DilAnahtari[]).filter((k) => /example PIN|Admin › Settings(?! and backup)/i.test(en[k]!))).toEqual([]);
+  });
+
+  it('kablolu Token her yerde yazarkasa ekranındaki adıyla', () => {
+    const ad = en['yazarkasa.saglayici.kablo']!;
+    expect([en['genel.kurulum.metin.token'], en['genel.kurulum.metin.tokenModel']]).toEqual([`${ad} set up`, `${ad} set up · {model}`]);
+    expect((Object.keys(en) as DilAnahtari[]).filter((k) => /cabled token/i.test(en[k]!))).toEqual([]);
+  });
+
+  it('Müşteri ekranının kurulum adımı satış ekranındaki anahtarın adını anar (kafede adisyon, mağazada satış)', () => {
+    // Kafenin anahtarı src/pages/order/OrderPage.tsx'te; İngilizcesi "bills" sözüyle
+    expect(tr['musteriEkraniAyar.kurulum.yansit']).toContain('“Bu cihazdaki adisyonlar müşteri ekranına yansısın”');
+    expect(en['musteriEkraniAyar.kurulum.yansit']).toContain('“Show bills from this device on the customer display”');
+    expect(en['musteriEkraniAyar.kurulum.yansitMagaza']).toContain(`“${en['perakende.musteriEkraniYansit']}”`);
   });
 });
 

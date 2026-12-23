@@ -16,6 +16,15 @@ import { cevir, type Degerler, type Dil, type DilAnahtari, tr } from '@shared/di
  */
 export const magazaAnahtari = (anahtar: DilAnahtari, magaza: boolean): DilAnahtari => (magaza && Object.hasOwn(tr, `magaza.${anahtar}`) ? (`magaza.${anahtar}` as DilAnahtari) : anahtar);
 
+let magazaSozu = false;
+
+/** Etkin şube mağaza mı (masasız): `magaza` bayrağı verilmeyen her çeviri bunu okur; açılış verisi gelmeden kafe */
+export const etkinMagaza = (): boolean => magazaSozu;
+/** Şubenin sözünü kurar (src/lib/boot.ts `acilisiTamamla`; etkin dil ve para biçimi gibi açılış verisinin profilinden) */
+export function magazaSozunuKur(magaza: boolean) {
+  magazaSozu = magaza;
+}
+
 interface Kalip {
   anahtar: DilAnahtari;
   re: RegExp;
@@ -49,7 +58,7 @@ function kaliplariKur(kume: Kume): Kalip[] {
 }
 
 /** Bilinen metnin bu dildeki hâli (`magaza`: mağazanın sözüyle); bilinmeyen metinde null */
-export function sunucuCevirisi(dil: Dil, metin: string, derinlik = 0, kume: Kume = 'sunucu', magaza = false): string | null {
+export function sunucuCevirisi(dil: Dil, metin: string, derinlik = 0, kume: Kume = 'sunucu', magaza = etkinMagaza()): string | null {
   for (const k of (kaliplar[kume] ??= kaliplariKur(kume))) {
     const m = k.re.exec(metin);
     if (!m) continue;
@@ -67,7 +76,7 @@ export function sunucuCevirisi(dil: Dil, metin: string, derinlik = 0, kume: Kume
  * Satır satır neden listesi (`Latte: fiyatı geçersiz (0); Mocha: …`) ya da nedene eklenmiş sistem iletisi (`kimlik
  * reddedildi: …`): her satırın bilinen parçası çevrilir, adı ve iletisi olduğu gibi. Bilinen parça yoksa null
  */
-function listeCevirisi(dil: Dil, metin: string, derinlik = 0, kume: Kume = 'sunucu', magaza = false): string | null {
+function listeCevirisi(dil: Dil, metin: string, derinlik = 0, kume: Kume = 'sunucu', magaza = etkinMagaza()): string | null {
   let bulundu = false;
   const satirlar = metin.split('; ').map((s) => {
     const i = s.indexOf(': ');
@@ -81,10 +90,10 @@ function listeCevirisi(dil: Dil, metin: string, derinlik = 0, kume: Kume = 'sunu
   return bulundu ? satirlar.join('; ') : null;
 }
 
-/** Sunucunun metni ekranın dilinde: Türkçede ve bilinmeyen metinde olduğu gibi */
+/** Sunucunun metni ekranın dilinde (`magaza` verilmezse etkin şubenin sözüyle): Türkçede ve bilinmeyen metinde olduğu gibi */
 export function sunucuMetni(dil: Dil, metin: string, magaza?: boolean): string;
 export function sunucuMetni(dil: Dil, metin: string | null | undefined, magaza?: boolean): string | null | undefined;
-export function sunucuMetni(dil: Dil, metin: string | null | undefined, magaza = false): string | null | undefined {
+export function sunucuMetni(dil: Dil, metin: string | null | undefined, magaza = etkinMagaza()): string | null | undefined {
   if (dil === 'tr' || !metin) return metin;
   return sunucuCevirisi(dil, metin, 0, 'sunucu', magaza) ?? listeCevirisi(dil, metin, 0, 'sunucu', magaza) ?? metin;
 }

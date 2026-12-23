@@ -153,8 +153,8 @@ export function errorMessage(e: unknown, dil: Dil = etkinDil()): string {
  * saatlik sınırında da; `validation` her doğrulamada), bu yüzden anlamı tek olan kod ve durum ya da kod ve çeşit çifti
  * çevrilir. Metnin yer tutucusu yanıtın alanından dolmazsa (PIN kilidinin süresi `beklemeSn` gelmediyse) çevrilmez: süre
  * kaybolmasın, sunucunun iletisi kalır. Aynı kod birçok ayrı iletiyle geliyorsa (`okc_pending`, `menu_yenile`) her iletinin
- * kendisi `sunucu.` anahtarıdır (src/lib/sunucu-metni.ts): `ileti` verilince kodun çeşidinden sonra, koddan önce ona bakılır. Türkçede ya da
- * sözlükte yoksa null
+ * kendisi `sunucu.` anahtarıdır (src/lib/sunucu-metni.ts; mağazada mağazanın sözüyle): `ileti` verilince kodun çeşidinden
+ * sonra, koddan önce ona bakılır. Türkçede ya da sözlükte yoksa null
  */
 export function hataCevirisi(code: string | null | undefined, durum?: number, veri?: Record<string, unknown>, dil: Dil = etkinDil(), ileti?: string): string | null {
   if (dil === 'tr') return null;
