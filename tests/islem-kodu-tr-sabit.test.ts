@@ -200,6 +200,12 @@ describe('profili varsayılan kasada ödeme, ödeme türleri ve gün sonu deği�
           expect(s.dil).toBeNull();
           delete s.dil;
         }
+      // Ürünün panelden gelen az kalan eşiği (mağaza) de sonradan eklendi: kafede hep boş
+      if (ad === 'products')
+        for (const s of satirlar) {
+          expect(s.low_stock_limit).toBeNull();
+          delete s.low_stock_limit;
+        }
       veritabani[ad] = satirlar.map((s) => {
         if (ad === 'users') return { ...s, pin_hash: 'PIN' };
         if (ad !== 'payments' && ad !== 'payment_methods') return s;

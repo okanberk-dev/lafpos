@@ -12,7 +12,7 @@ import { type AppEnv, requirePermission } from '../lib/auth';
 import { body, HttpError, ileti, notFound, query } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
 import { profilEkKapisi } from '../lib/profil-kapisi';
-import { stokDepolari, stokDokumu, stokHareketleri, stokListesi } from '../services/stok';
+import { panelEsigiVar, stokDepolari, stokDokumu, stokHareketleri, stokListesi } from '../services/stok';
 import { belgeOkutmaDurumu, belgeyeOkut, okutmayiGeriAl, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeleriElleAl } from '../sync/stok-belgesi';
 
 /**
@@ -35,7 +35,8 @@ stokRoutes.use('*', async (c, next) => {
 
 /**
  * Listenin ve CSV'nin süzgeci: `q` ad, kısa ad, barkod ya da stok kodunda geçen; `durum` biten, eksi ya da az kalan
- * (shared/stok-listesi.ts); `esik` az kalanın sınırı (tam sayı, 1 … 999; verilmezse 3, öbür durumlarda bakılmaz); `depo`
+ * (shared/stok-listesi.ts); `esik` az kalanın sınırı (tam sayı, 1 … 999; verilmezse 3, öbür durumlarda bakılmaz; panelden
+ * eşiği gelen ürün kendi eşiğiyle); `depo`
  * yer: `magaza` (satış alanı: toplam eksi depolar) ya da iç deponun kimliği (1 … 2 147 483 647; yalnız o depoda kaydı olan
  * ürünler, deponun adediyle; bilinmeyen depo boş liste). `depo` yoksa bütün yerlerin toplamı: yanıt ve sorgu bugünkü
  */
@@ -85,7 +86,8 @@ stokRoutes.get('/export.csv', (c) => {
     ...satirlar.map((s) => [s.name, s.barcode ?? '', s.sku ?? '', s.qty, s.tracked && s.updatedAt != null ? bicim.tarih(s.updatedAt) : '']),
   ];
   // Dosya adı şubenin dilinde ve ASCII: "asilpos-stok-az-kalan-3-2026-12-21.csv", "asilpos-stock-low-stock-3-2026-12-21.csv"
-  const durum = q.durum ? `-${b(`stok.csv.dosyaDurum.${q.durum}`)}${q.durum === 'az' ? `-${q.esik ?? STOK_ESIK_VARSAYILAN}` : ''}` : '';
+  // Panelden eşik geldiyse liste tek bir sayının listesi değildir: adda sayı yok
+  const durum = q.durum ? `-${b(`stok.csv.dosyaDurum.${q.durum}`)}${q.durum === 'az' && !panelEsigiVar(db) ? `-${q.esik ?? STOK_ESIK_VARSAYILAN}` : ''}` : '';
   c.header('content-type', 'text/csv; charset=utf-8');
   c.header('content-disposition', `attachment; filename="asilpos-${b('stok.csv.dosya')}${durum}-${istanbulParts(Date.now()).date}.csv"`);
   return c.body(toCsv(tablo, bicim));

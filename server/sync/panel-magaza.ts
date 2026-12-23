@@ -2,6 +2,7 @@ import { isNotNull, or } from 'drizzle-orm';
 import { cevir } from '@shared/dil';
 import { paraKesri, tamBirimMi, tl, tlKesin } from '@shared/money';
 import { PANEL_ADI } from '@shared/platform-panel';
+import { panelEsigi } from '@shared/stok-listesi';
 import {
   barkodDenkleri,
   barkodYaz,
@@ -18,7 +19,7 @@ import { schema, type Tx } from '../db/client';
 
 /**
  * Asil yönetim panelinin mağaza kaleminin altı alanı (KP-22a; docs/03-ENTEGRASYON.md §4e "Mağaza kalemi"): barkod, stok
- * kodu, grup kodu, nitelikler, satış birimi ve liste fiyatı. Menü eşitlemesi (server/sync/panel-menu.ts) bu alanları yalnız
+ * kodu, grup kodu, nitelikler, satış birimi ve liste fiyatı; yanlarında ürünün az kalan eşiği (`azEsigi`). Menü eşitlemesi (server/sync/panel-menu.ts) bu alanları yalnız
  * mağaza kasasında (`PROFIL_EKLERI.magazaUrun`) ve yalnız panelin perakende kaleminde (`r<ürün numarası>`) okur ve yazar;
  * kafe kasasında ve panelin satış kaleminde (sayısal kimlik) bu dosyanın hiçbir kuralı çalışmaz, sütunlara dokunulmaz.
  *
@@ -29,9 +30,9 @@ import { schema, type Tx } from '../db/client';
 /**
  * Alanların okunma kuralının sürümü: uygulanan işaretle birlikte kayda yazılır (`panel.menu` › `magazaIzi`, `"1@41.17"`).
  * Kural değişip eskiden düşen bir değer artık kabul edilecekse (yeni satış birimi gibi) bir artırılır: kasa aynı işareti bir
- * kez koşulsuz çeker
+ * kez koşulsuz çeker. 2: az kalan eşiği okunuyor
  */
-const OKUMA_SURUMU = 1;
+const OKUMA_SURUMU = 2;
 /** Uygulanan işaretin mağaza izi: hangi okuma kuralıyla, hangi işarette */
 export const magazaIziOf = (isaret: string | null | undefined): string | null => (isaret ? `${OKUMA_SURUMU}@${isaret}` : null);
 
@@ -45,6 +46,8 @@ export interface PanelMagazaAlanlari {
   saleUnit: string | null;
   /** Liste fiyatı (alt birim); satış fiyatından küçük olamaz */
   listPrice: number | null;
+  /** Az kalan eşiği (0 … 9999); boşsa Yönetim › Stok'un kendi sınırı geçer */
+  lowStockLimit: number | null;
 }
 
 /** Bozuk geldiği için yazılmayan mağaza alanı */
@@ -63,7 +66,8 @@ const bos = (v: unknown) => v === undefined || v === null || v === '' || (Array.
  * Kalemin mağaza alanları. Bozuk alan yalnız kendini düşürür: o alan boş sayılır (kasadaki eski değeri de kalkar; değer
  * artık panelin değeri değildir, eski liste fiyatı yanlış indirim gösterirdi) ve nedeni döner, kalem yine yazılır. Sınırlar
  * Yönetim › Ürünler'in kurallarıyla aynı (shared/urun-alanlari.ts; liste fiyatında tam birim ve "satış fiyatından küçük
- * değil"). Nitelik çiftinin bilinmeyen alanları okunmaz (kalemin kendisi gibi)
+ * değil"). Nitelik çiftinin bilinmeyen alanları okunmaz (kalemin kendisi gibi). Geçersiz az kalan eşiği hiç gelmemiş
+ * sayılır, uyarı vermez: kasanın kendi sınırı geçer
  */
 export function panelMagazaOku(o: Record<string, unknown>, satisFiyati: number): { alanlar: PanelMagazaAlanlari; bozuk: string[] } {
   const bozuk: string[] = [];
@@ -97,6 +101,7 @@ export function panelMagazaOku(o: Record<string, unknown>, satisFiyati: number):
       attributes: nitelikler(o.nitelikler),
       saleUnit: bos(o.birim) ? null : satisBirimiMi(o.birim) ? o.birim : red(`satış birimi bilinmiyor (${kisa(o.birim)})`),
       listPrice: listeFiyati(o.listPriceMinor),
+      lowStockLimit: panelEsigi(o.azEsigi),
     },
     bozuk,
   };
@@ -311,7 +316,8 @@ const ozet = (metin: string | null) => {
 
 /**
  * Kayıtlı ürünle panelin değerleri arasındaki fark, denetim kaydının diliyle (eski → yeni); fark yoksa null. Liste fiyatı
- * ayrı: fiyat değişikliği gibi sayılır ve tutarıyla söylenir (AGENTS.md kural 4)
+ * ayrı: fiyat değişikliği gibi sayılır ve tutarıyla söylenir (AGENTS.md kural 4). Az kalan eşiği burada yok: sessiz yazılır
+ * (applyPanelMenu), mağazanın eşiği değişince bütün ürünler listeye dökülmesin
  */
 export function magazaFarki(once: PanelMagazaAlanlari, yeni: PanelMagazaAlanlari): { bilgi: string | null; liste: string | null } {
   const satir = (ad: string, a: string | null, b: string | null, yaz: (v: string | null) => string = (v) => v ?? 'yok') => (a !== b ? `${ad} ${yaz(a)} → ${yaz(b)}` : null);

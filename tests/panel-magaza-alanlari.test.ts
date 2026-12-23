@@ -304,12 +304,67 @@ describe('mağaza kasası (Kenya)', () => {
     });
   });
 
+  describe('az kalan eşiği (azEsigi)', () => {
+    const esik = (extId: string) => urun(extId)!.lowStockLimit;
+
+    it('alanla 0 ve 9999 dahil yazılır; alan yoksa boş', async () => {
+      await listele([{ ...NEVRESIM, azEsigi: 10 }, sade('r1', 'Towel', 50000, { azEsigi: 0 }), sade('r2', 'Pillow', 50000, { azEsigi: 9999 }), sade('r3', 'Rug', 50000)]);
+      expect(['r184', 'r1', 'r2', 'r3'].map(esik)).toEqual([10, 0, 9999, null]);
+      expect(sutunlar('r184')).toEqual(NEVRESIM_SUTUNLARI);
+      expect(durum().uyari).toBeNull();
+    });
+
+    it('yalnız eşik değişince (rev aynı) yazılır, denetim kaydına girmez; aynı değer hiçbir şey yazmaz; alan kalkınca boşalır', async () => {
+      await listele([{ ...NEVRESIM, azEsigi: 10 }]);
+      const n = denetim().length;
+      const once = urun('r184')!;
+      expect(await listele([{ ...NEVRESIM, azEsigi: 4 }])).toMatchObject({ durum: 'uygulandi', status: 200, changes: [] });
+      const { updatedAt: _u, syncedAt: _s, ...sonra } = urun('r184')!;
+      const { updatedAt: _u2, syncedAt: _s2, ...onceki } = once;
+      expect(sonra).toEqual({ ...onceki, lowStockLimit: 4 });
+      panel.n++;
+      expect(await cek()).toMatchObject({ durum: 'degismedi', status: 200 });
+      expect(await listele([{ ...NEVRESIM, azEsigi: 0 }])).toMatchObject({ durum: 'uygulandi' });
+      expect(esik('r184')).toBe(0);
+      expect(await listele([NEVRESIM])).toMatchObject({ durum: 'uygulandi' });
+      expect(esik('r184')).toBeNull();
+      expect(urun('r184')!.extRev).toBe(3);
+      expect(denetim()).toHaveLength(n);
+    });
+
+    it('geçersiz değer alan yokmuş gibidir: eski değer kalkar, kalem ve liste yazılır, uyarı yok', async () => {
+      for (const v of [-1, 10000, 2.5, '5', '', null, true, [], { n: 5 }]) {
+        const ne = JSON.stringify(v);
+        await listele([{ ...NEVRESIM, azEsigi: 10 }]);
+        expect(esik('r184'), ne).toBe(10);
+        expect(await listele([{ ...NEVRESIM, azEsigi: v }, sade('r2', 'Towel', 50000, { azEsigi: 6 })]), ne).toMatchObject({ durum: 'uygulandi', status: 200, atlanan: [] });
+        expect([esik('r184'), esik('r2')], ne).toEqual([null, 6]);
+        expect(sutunlar('r184'), ne).toEqual(NEVRESIM_SUTUNLARI);
+        expect(durum(), ne).toMatchObject({ uyari: null, uygulanan: panel.isaret() });
+      }
+    });
+
+    it('eşiği okumayan sürümden geçen kasa aynı işarette bir kez koşulsuz çeker', async () => {
+      await listele([{ ...NEVRESIM, azEsigi: 10 }]);
+      settings.setSyncState('panel.menu', { ...durum(), magazaIzi: `1@${panel.isaret()}` });
+      client.db.update(client.schema.products).set({ lowStockLimit: null }).where(eq(client.schema.products.extId, 'r184')).run();
+      expect(await yenidenBaslat()).toMatchObject({ durum: 'uygulandi', status: 200 });
+      expect(esik('r184')).toBe(10);
+      expect(await yenidenBaslat()).toMatchObject({ durum: 'degismedi', status: 304 });
+    });
+
+    it('panelin sayısal kimlikli kaleminde okunmaz', async () => {
+      await listele([{ ...NEVRESIM, id: '901', azEsigi: 10 }]);
+      expect(esik('901')).toBeNull();
+    });
+  });
+
   describe('koşullu istek ve sürüm geçişi', () => {
     it('alanları bilmeyen sürümden geçen kasa: işaret aynı olsa da ilk çekim koşulsuz, alanlar iner; sonra yine 304', async () => {
       await listele([NEVRESIM]);
       // Eski sürümün bıraktığı hal: aynı işaret uygulanmış, sütunlar boş, iz yok
       const { magazaIzi, ...eski } = durum();
-      expect(magazaIzi).toBe(`1@${panel.isaret()}`);
+      expect(magazaIzi).toBe(`2@${panel.isaret()}`);
       settings.setSyncState('panel.menu', eski);
       client.db.update(client.schema.products).set(BOS_SUTUNLAR).where(eq(client.schema.products.extId, 'r184')).run();
       expect((await okut('8680000000013')).status).toBe(404);
@@ -369,7 +424,7 @@ describe('mağaza kasası (Kenya)', () => {
       await h.ok('patron', 'PATCH', `/admin/products/${yerel}`, { barcode: null });
       expect(await yenidenBaslat()).toMatchObject({ durum: 'uygulandi', status: 200 });
       expect(urun('r184')!.barcode).toBe('8680000000013');
-      expect(durum()).toMatchObject({ uyari: null, magazaIzi: `1@${panel.isaret()}` });
+      expect(durum()).toMatchObject({ uyari: null, magazaIzi: `2@${panel.isaret()}` });
       expect(durum()).not.toHaveProperty('magazaCakisma');
       expect(await yenidenBaslat()).toMatchObject({ status: 304 });
     });
@@ -565,7 +620,7 @@ describe('mağaza kasası (Kenya)', () => {
     panel.degistir((p) => (p.items = [NEVRESIM]));
     await cek();
     await cek();
-    expect(durum()).toMatchObject({ kip: 'panel', uyari: null, magazaIzi: `1@${panel.isaret()}` });
+    expect(durum()).toMatchObject({ kip: 'panel', uyari: null, magazaIzi: `2@${panel.isaret()}` });
   });
 });
 

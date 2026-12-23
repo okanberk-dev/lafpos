@@ -333,6 +333,25 @@ const stokAzKalan = state('/yonetim/stok', 'az-kalan', async (page) => {
 });
 
 /**
+ * Yönetim › Stok › Az kalan, panelden eşiği gelen ürün varken: sınırın altında kısa cümle. Taramanın kataloğunda böyle ürün
+ * yok; listenin yanıtına yalnız panelin işareti eklenir, sonra gerçeğine döner
+ */
+const stokAzKalanPanel = state('/yonetim/stok', 'az-kalan-panel', async (page) => {
+  const yol = /\/api\/stock\?.*durum=az/;
+  await page.route(yol, async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: { ...(await r.json()), panelEsigi: true } });
+  });
+  try {
+    await page.getByRole('tablist', { name: 'Stok durumu' }).getByRole('tab', { name: 'Az kalan', exact: true }).click({ timeout: 5000 });
+    await page.getByText('Sınırı Asil yönetim panelinde seçilen ürün onunla sayılır; bu sayı öbürleri için', { exact: true }).waitFor({ timeout: 8000 });
+    await page.getByText(/ürün bulundu$|^Az kalan ürün yok$/).first().waitFor({ timeout: 5000 });
+  } finally {
+    await page.unroute(yol);
+  }
+});
+
+/**
  * Yönetim › Stok › Panelden gelen belgeler (KP-16b): kart (bağlantı sorusu taramanın ortasında gelir; önce "göndermiyor"
  * notu, sonra uygulanan ve bekleyen belge)
  */
@@ -536,6 +555,7 @@ const ROUTES = {
     sinif(stokBos, 'temiz'),
     sinif(stokBiten, 'temiz'),
     sinif(stokAzKalan, 'temiz'),
+    sinif(stokAzKalanPanel, 'temiz'),
     sinif(stokBelgeleri, 'temiz'),
     sinif(stokMalKabul, 'temiz'),
     sinif(stokYer, 'temiz'),

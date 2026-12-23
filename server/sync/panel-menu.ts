@@ -611,7 +611,7 @@ const boyMetni = (k: number | null) => (k ? tl(k) : 'yok');
  * kimliğiyle açılır ve kategorisi siteninse site seçenek grupları (süt, şurup, shot) ilk gelişte bağlanır
  *
  * Mağaza kaleminin (`i.magaza`; KP-22a) barkodu, stok kodu, grup kodu, nitelikleri, satış birimi ve liste fiyatı da alan
- * alan karşılaştırılıp yazılır; kod başka üründeyse ürün o kod olmadan yazılır (`magazaKodlariniDagit`, `cakismalar`).
+ * alan karşılaştırılıp yazılır (az kalan eşiği de, sessizce); kod başka üründeyse ürün o kod olmadan yazılır (`magazaKodlariniDagit`, `cakismalar`).
  * Menü yalnız panelden geliyorsa (`panel`) kasada açılmış ürün aynı barkodlu yeni kaleme bağlanır (`barkodlaBaglanacaklar`)
  */
 export function applyPanelMenu(
@@ -811,7 +811,9 @@ export function applyPanelMenu(
     if (p.extRemovedAt != null && extRemovedAt == null) kayit('geri', 'Yeniden şubenin menüsünde');
     // Görsel sessiz yazılır (değişiklik listesine girmez): panel görseli duyurmadıysa (`undefined`) kasadakine dokunulmaz
     const gorselDegisti = i.image !== undefined && (p.image ?? null) !== i.image;
-    const sessiz = p.isService !== i.service || (p.siteMenuId ?? null) !== i.siteMenuId || p.extRev !== i.rev || gorselDegisti || kodDegisti;
+    // Az kalan eşiği de sessiz; panel yalnız eşik değişince `rev`'i artırmaz, bu yüzden değer karşılaştırılır
+    const esikDegisti = magaza != null && p.lowStockLimit !== magaza.lowStockLimit;
+    const sessiz = p.isService !== i.service || (p.siteMenuId ?? null) !== i.siteMenuId || p.extRev !== i.rev || gorselDegisti || kodDegisti || esikDegisti;
     if (!degisen.length && !sessiz) continue;
     t.update(P)
       .set({

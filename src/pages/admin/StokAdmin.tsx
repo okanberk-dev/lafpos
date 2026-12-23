@@ -58,7 +58,8 @@ function yaziAlaninda(el: EventTarget | null): boolean {
 /**
  * Yönetim › Stok (KP-16a; server/routes/stok.ts): mağaza kasasının stok defteri, salt okunur. Ürünlerin kalan adedi,
  * adla, barkodla ya da stok koduyla arama, ürünün hareket geçmişi. Durum sekmeleri (Tümü, Biten, Eksi, Az kalan) listeyi
- * sunucuda süzer, aramayla birlikte de; az kalanın sınırı (1 … 999, varsayılan 3) cihazda saklanır. "CSV indir" ekrandaki
+ * sunucuda süzer, aramayla birlikte de; az kalanın sınırı (1 … 999, varsayılan 3) cihazda saklanır, eşiği panelden gelen
+ * ürüne bakmaz. "CSV indir" ekrandaki
  * süzgeçle bütün listeyi indirir (maliyet ve fiyat yok). Klavye gibi çalışan barkod okuyucu arama alanına yazar ve Enter
  * basar: tam eşleşen ürün varsa geçmişi hemen açılır (süzgeçte olmasa da). Odak başka yerdeyken okutulan ilk karakter
  * arama alanına yönlenir. Bölüm yalnız mağaza profilinde (perakende ve `stok` özelliği) görünür; kafe kasasında menüde yok,
@@ -79,6 +80,8 @@ export default function StokAdmin() {
   const [esikTercihi, setEsik] = useLocalPref<number>(STOK_ESIK_PREF, STOK_ESIK_VARSAYILAN);
   // Bozuk ya da sınır dışı kayıtlı tercih varsayılana düşer
   const esik = stokEsigi(esikTercihi) ?? STOK_ESIK_VARSAYILAN;
+  // Panelden eşiği gelen ürün var mı: yeni sınırın listesi yüklenirken son bilinen kalır (cümle yanıp sönmesin)
+  const [panelEsigi, setPanelEsigi] = useState(false);
   /** Okutma penceresi açık belge */
   const [okutma, setOkutma] = useState<StokAcikBelgeDTO | null>(null);
   /** Enter ile gönderilen arama: sonucu tek ürünse o ürün açılır */
@@ -115,6 +118,9 @@ export default function StokAdmin() {
 
   // Okutulan kodun sonucu gelince: tam eşleşen ürün açılır, yoksa bildirim
   const ilk = liste.data?.pages[0];
+  useEffect(() => {
+    if (ilk && sekme === 'az') setPanelEsigi(!!ilk.panelEsigi);
+  }, [ilk, sekme]);
   useEffect(() => {
     if (!ilk || okutulan.current === null || okutulan.current !== aranan) return;
     const kod = okutulan.current;
@@ -192,10 +198,14 @@ export default function StokAdmin() {
         </div>
         {sekme === 'az' && (
           // Az kalanın sınırı: yazarken geçerli sayı hemen süzer, alandan çıkınca sınırın içine çekilir; cihazda kalır
-          <label className="-mt-1 mb-3 flex items-center gap-2 text-[13px] text-[var(--admin-text-soft)]">
-            <span>{t('stok.esik')}</span>
-            <NumberInput value={esik} onCommit={setEsik} min={STOK_ESIK_EN_AZ} max={STOK_ESIK_EN_COK} fallback={STOK_ESIK_VARSAYILAN} commitOnChange maxLength={3} className="w-20" />
-          </label>
+          // Panelden eşiği gelen ürün onunla süzülür; o zaman altta sayının hangi ürünler için olduğu yazar
+          <div className="-mt-1 mb-3 text-[13px] text-[var(--admin-text-soft)]">
+            <label className="flex items-center gap-2">
+              <span>{t('stok.esik')}</span>
+              <NumberInput value={esik} onCommit={setEsik} min={STOK_ESIK_EN_AZ} max={STOK_ESIK_EN_COK} fallback={STOK_ESIK_VARSAYILAN} commitOnChange maxLength={3} className="w-20" />
+            </label>
+            {panelEsigi && <p className="mt-1.5 text-xs text-[var(--admin-text-mute)]">{t('stok.esikPanel')}</p>}
+          </div>
         )}
         {/* Denetim kaydındaki gibi arama ve CSV kartın üstünde tek satır: telefonda da düğme görünür, arama kalan yeri alır */}
         <div className="flex items-center gap-2">
@@ -236,8 +246,8 @@ export default function StokAdmin() {
               {sekme === 'tumu' ? t('stok.aramaBosMetin', { ara: aranan }) : t('stok.durumAramaBos', { ara: aranan })}
             </EmptyState>
           ) : sekme !== 'tumu' ? (
-            <EmptyState bare icon={<Boxes />} title={t(`stok.durumBos.${sekme}`, { esik })} action={<Button onClick={() => setSekme('tumu')}>{t('stok.tumunuGoster')}</Button>}>
-              {t(`stok.durumBosMetin.${sekme}`)}
+            <EmptyState bare icon={<Boxes />} title={sekme === 'az' && ilk?.panelEsigi ? t('stok.durumBosPanel') : t(`stok.durumBos.${sekme}`, { esik })} action={<Button onClick={() => setSekme('tumu')}>{t('stok.tumunuGoster')}</Button>}>
+              {sekme === 'az' && ilk?.panelEsigi ? null : t(`stok.durumBosMetin.${sekme}`)}
             </EmptyState>
           ) : typeof yer === 'number' ? (
             <EmptyState bare icon={<Boxes />} title={t('stok.yerBos')} action={<Button onClick={() => setYer('tumu')}>{t('stok.tumunuGoster')}</Button>}>
