@@ -401,7 +401,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
       }
     >
       {detail.isPending ? (
-        <div role="status" aria-label={t('siparisler.dokum.yukleniyor')} className="flex flex-col gap-2">
+        <div role="status" aria-label={t('siparisler.dokum.yukleniyor')} className="flex flex-col gap-2 p-5 sm:px-6">
           <Skeleton className="h-12 rounded-xl" />
           <Skeleton className="h-12 rounded-xl" />
           <Skeleton className="h-24 rounded-xl" />
@@ -409,7 +409,7 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
       ) : detail.isError || !o || !d ? (
         <ErrorState title={t('siparisler.dokum.alinamadi')} error={detail.error} retrying={detail.isFetching} onRetry={() => void detail.refetch()} />
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 p-5 sm:px-6">
           <section aria-labelledby="kapanan-kalemler">
             <h3 id="kapanan-kalemler" className="mb-1.5 text-sm font-semibold text-muted">
               {t('siparisler.dokum.kalemler')}

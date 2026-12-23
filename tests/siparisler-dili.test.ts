@@ -486,3 +486,10 @@ describe('çizim: Türkçe eski metin, İngilizcede Türkçe yok', () => {
     expect(gelen).toContain('value="12"');
   });
 });
+
+describe('kapanan siparişin penceresi', () => {
+  it('içeriğin kenar boşluğu pencerenin başlığı ve düğmeleriyle aynı hizada', () => {
+    const govde = readFileSync(join(__dirname, '..', 'src/pages/orders/ClosedOrders.tsx'), 'utf8').split('function ClosedDetail(')[1]!;
+    expect(govde.match(/className="flex flex-col gap-[24] p-5 sm:px-6"/g)).toHaveLength(2);
+  });
+});
