@@ -12,10 +12,8 @@ import { pushErrorText } from '../server/sync/lafmaliyet';
 import { cakismaDenetimi, type KodCakismasi, magazaUyarisi, panelMagazaOku } from '../server/sync/panel-magaza';
 import { anomaliMetni } from '../src/lib/anomali-metni';
 import { ApiError, errorMessage } from '../src/lib/api';
-import { menuYenileMetni } from '../src/lib/menuYenile';
 import { tarihSaat } from '../src/lib/rapor-bicim';
 import { magazaAnahtari, sunucuCevirisi, sunucuMetni } from '../src/lib/sunucu-metni';
-import { cloudLine } from '../src/pages/admin/ConnectionsAdmin';
 import { terimsiz } from './dil-terimleri';
 import { turkceKaynak } from './turkce-kaynak';
 
@@ -25,6 +23,9 @@ import { turkceKaynak } from './turkce-kaynak';
  * değişmez, Türkçe ekran eskisinin aynısı
  */
 const TURKCE_HARF = /[çğıöşüÇĞİÖŞÜ]/;
+// Ekran bileşenleri sunucu yapılandırmasında derlenmez: çalışırken yüklenir
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const load = (p: string): Promise<any> => import(/* @vite-ignore */ join(__dirname, '..', p));
 const ONEKLER = ['entegre.', 'musteriEkraniAyar.', 'masaPlani.', 'secenek.', 'malGirisi.', 'paketPlatform.', 'yazarkasa.', 'genel.kurulum.'];
 const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => ONEKLER.some((o) => k.startsWith(o)));
 const yt = (x: string) => [...x.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -128,7 +129,7 @@ describe('sunucunun metinleri', () => {
     for (const durum of [400, 422]) cevrilir(pushErrorText(durum, {}, govde));
   });
 
-  it('Bağlantı bilgileri: kurulumun hatası, Merkez uyarısı ve buluttan çekimin hatası', () => {
+  it('Bağlantı bilgileri: kurulumun hatası, Merkez uyarısı ve buluttan çekimin hatası', async () => {
     const son = '. Asil yönetim paneli › Şubeler’den yeni indirme bağlantısı alın';
     // Panelin kurulum yanıtındaki nedenler (docs/03-ENTEGRASYON.md §4b) ve kasanın kendi nedeni
     for (const neden of ['Kurulum kodu geçersiz', 'Kurulum kodu bulunamadı', 'Bu kurulum bağlantısı kullanılmış', 'Bu kurulum bağlantısı yenisiyle değiştirildi', 'Kurulum bağlantısının süresi dolmuş', 'Şube kapatıldı; bu kurulum bağlantısı geçersiz', 'Şube bulunamadı']) cevrilir(neden + son);
@@ -136,7 +137,9 @@ describe('sunucunun metinleri', () => {
     cevrilir('Asil yönetim paneli yanıtı anlaşılmadı (HTTP 500); yeniden denenecek');
     expect(cevrilir('Şube kimliği kilitli (tuzla); marina yapılmadı')).toBe('The branch ID is locked (tuzla); it wasn’t changed to marina');
     for (const neden of ['en az 32 karakter olmalı', 'ortak anahtarla (ASILPOS_CLOUD_SECRET) aynı olamaz', 'ASILPOS_CLOUD_SECRET_B ile aynı olamaz']) expect(cevrilir(`Şube anahtarı geçersiz (ASILPOS_CLOUD_SECRET_A ${neden})`)).toMatch(/\(ASILPOS_CLOUD_SECRET_A (must|can’t) be/);
-    const satir = cloudLine([], { uzaktan: true, sube: 'moda', at: null, ok: false, error: 'Uzaktan’a ulaşılamadı' } as unknown as Parameters<typeof cloudLine>[1], 'en');
+    const { cloudLine } = await load('src/pages/admin/ConnectionsAdmin.tsx');
+    const satir = cloudLine([], { uzaktan: true, sube: 'moda', at: null, ok: false, error: 'Uzaktan’a ulaşılamadı' }, 'en');
+    expect(satir).toContain(en['sunucu.platformAnahtar.ulasilamadi']);
     expect(satir).not.toMatch(TURKCE_HARF);
     const sayfa = readFileSync(join(__dirname, '../src/pages/admin/ConnectionsAdmin.tsx'), 'utf8');
     expect(sayfa).toContain('sunucuMetni(dil, d.hata)');
@@ -165,7 +168,8 @@ describe('sunucunun metinleri', () => {
     for (const m of ['Site Satışta bilgisini reddetti (HTTP 400)', 'Site Satışta bilgisini alamadı: HTTP 500', 'Site masa kodlarını reddetti (HTTP 400)', 'Site masa kodlarını alamadı: HTTP 500', "Site masa kodlarını reddetti: bir kod sitede başka şubenin masası (T1). Sitenin panelinde Masalar › masa › Düzenle › Şube'den düzeltip yeniden gönderin", 'Bu ürün bu şubenin menüsünde değil; Asil yönetim panelinden eklenir; kasada da kapatıldı']) cevrilir(m);
   });
 
-  it('"Menüyü yenile"nin sonucu: her cümle ve eşitlemenin uyarısı', () => {
+  it('"Menüyü yenile"nin sonucu: her cümle ve eşitlemenin uyarısı', async () => {
+    const { menuYenileMetni } = await load('src/lib/menuYenile.ts');
     const uyari = 'Satışta ve fiyat bilgisi alınamadı, ürünlerin Satışta durumu ve fiyatı değişmedi: HTTP 500';
     const satirlar = [
       { metin: 'Menü yenilendi: 1 değişiklik.' },
