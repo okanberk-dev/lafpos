@@ -3,12 +3,14 @@ import { cevir, type Dil, kucuk } from '@shared/dil';
 import { paraKesri } from '@shared/money';
 import { happyHourPercentAt, happyHourUnit } from '@shared/order-calc';
 import { fisDili } from '@shared/profil';
+import { kapiAcik } from '@shared/profil-ekranlari';
 import type { AcilisYaniti, BootstrapDTO, OptionGroupDTO, OptionItemDTO, ProductDTO, SelectedOption, Size } from '@shared/types';
 import { get } from './api';
 import { subeDiliniKur, t, uzaktanDiliniKur, uzaktanOturumSirasi } from './dil';
 import { paraProfiliniKur } from './para';
-import { REMOTE, REMOTE_SLOW_POLL_MS, storedShop } from './remote';
+import { ekranProfili, REMOTE, REMOTE_SLOW_POLL_MS, storedShop } from './remote';
 import { onSessionEnd } from './sessionEnd';
+import { magazaSozunuKur } from './sunucu-metni';
 
 /**
  * Açılış verisini alır ve ekrana verilmeden önce para biçimini ve ekranın varsayılan dilini şube profilinden kurar
@@ -33,6 +35,8 @@ export function fetchBoot(): Promise<BootstrapDTO> {
  * değişmediyse 304, liste inmez); maliyetli liste (`rapor.maliyet`) önbelleğe yazılmaz, yeniden iner. Ürünü kullanan her ekran listeyi açılış verisinden (`useBoot().products`, `useProducts`) okur
  */
 export async function acilisiTamamla(boot: AcilisYaniti, sube: string | null = storedShop(), oturum = uzaktanOturumSirasi()): Promise<BootstrapDTO> {
+  // Mağazanın sözü (hata ve durum metinleri); Uzaktan'da geç dönen önceki kasanın yanıtı yeni kasanınkini ezmez (para.ts gibi)
+  if (!REMOTE || sube === storedShop()) magazaSozunuKur(!kapiAcik('masa', ekranProfili(boot.profil, sube)));
   paraProfiliniKur(boot, sube);
   subeDiliniKur(boot.profil?.dil);
   uzaktanDiliniKur(boot.profil, sube, oturum);

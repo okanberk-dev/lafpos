@@ -8,6 +8,7 @@ import { errorMessage, post, put } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { fold } from '@/lib/shell';
 import { toast } from '@/lib/toast';
+import { useT } from '@/lib/dil';
 
 export type OptionKind = 'single' | 'multi' | 'counter';
 type EditItem = { id?: string; name: string; price: string; isDefault: boolean; maxQty: number };
@@ -77,12 +78,13 @@ export function OptionGroupEditor({
    */
   canClose?: boolean;
 }) {
+  const t = useT();
   const [edit, setEdit] = useState(initial);
   const [saving, setSaving] = useState(false);
   // Eksik alan Kaydet'e basınca alanın altında söylenir (düğme sessizce soluk kalmaz)
   const [tried, setTried] = useState(false);
   const [q, setQ] = useState('');
-  const errors = { name: edit.name.trim() ? null : 'Grup adı gerekli', items: edit.items.some((i) => i.name.trim()) ? null : 'En az bir seçenek yazın' };
+  const errors = { name: edit.name.trim() ? null : t('secenek.grup.adGerekli'), items: edit.items.some((i) => i.name.trim()) ? null : t('secenek.grup.secenekGerekli') };
   const shown = useMemo(() => {
     const k = fold(q.trim());
     return (products ?? []).filter((p) => !k || fold(`${p.name} ${p.category ?? ''}`).includes(k));
@@ -129,13 +131,13 @@ export function OptionGroupEditor({
       open
       onClose={onClose}
       size="lg"
-      title={edit.id ? 'Seçenek grubu' : 'Yeni seçenek grubu'}
+      title={edit.id ? t('secenek.grup.baslik') : t('secenek.grup.yeni')}
       footer={
         // Telefonda iki eşit düğme (onay penceresi gibi); geniş ekranda sağa yaslı
         <div className="flex justify-end gap-2 max-sm:[&>*]:flex-1">
-          <Button onClick={onClose}>Vazgeç</Button>
+          <Button onClick={onClose}>{t('ui.vazgec')}</Button>
           <Button variant="primary" icon={<Save className="size-4" />} loading={saving} onClick={() => void save()}>
-            Kaydet
+            {t('ayarlar.kaydet')}
           </Button>
         </div>
       }
@@ -143,18 +145,18 @@ export function OptionGroupEditor({
       <div className="space-y-4 p-5">
         {/* Grubun kendi ayarları tek satırda; çoklu seçimde yanına sınır gelir */}
         <div className={cn('grid gap-3', multi ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]' : 'sm:grid-cols-2')}>
-          <Field label="Ad" required error={tried ? errors.name : null}>
-            <Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="Ör. bardak" maxLength={40} />
+          <Field label={t('secenek.grup.ad')} required error={tried ? errors.name : null}>
+            <Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={t('secenek.grup.adOrnek')} maxLength={40} />
           </Field>
-          <Field label="Tür">
+          <Field label={t('secenek.grup.tur')}>
             <Select value={edit.kind} onChange={(e) => setKind(e.target.value as OptionKind)}>
-              <option value="single">Tek seçim</option>
-              <option value="multi">Çoklu seçim</option>
-              <option value="counter">Adetli (ör. ekstra şeker)</option>
+              <option value="single">{t('secenek.grup.tekSecim')}</option>
+              <option value="multi">{t('secenek.grup.cokluSecim')}</option>
+              <option value="counter">{t('secenek.grup.adetliOrnek')}</option>
             </Select>
           </Field>
           {multi && (
-            <Field label="En çok seçim" hint={`1–${MAX_SELECT}`}>
+            <Field label={t('secenek.grup.enCokSecim')} hint={`1–${MAX_SELECT}`}>
               <NumberInput value={edit.maxSelect} min={1} max={MAX_SELECT} onCommit={(maxSelect) => setEdit({ ...edit, maxSelect })} />
             </Field>
           )}
@@ -162,26 +164,26 @@ export function OptionGroupEditor({
         <div className="space-y-2">
           {/* Sütun adları: satırdaki alanlar yalnız yer tutucu taşımasın */}
           <div className="flex items-center gap-2 text-xs font-medium text-[var(--admin-text-mute)]" aria-hidden="true">
-            <span className="min-w-0 flex-1">Seçenek</span>
-            <span className="w-20 shrink-0 text-right">Ek fiyat ({paraSimgesi()})</span>
-            {edit.kind === 'single' && <span className="w-[4.5rem] shrink-0 text-center">Varsayılan</span>}
-            {edit.kind === 'counter' && <span className="w-16 shrink-0 text-right">En çok</span>}
+            <span className="min-w-0 flex-1">{t('secenek.grup.secenek')}</span>
+            <span className="w-20 shrink-0 text-right">{t('secenek.grup.ekFiyat', { paraSimgesi: paraSimgesi() })}</span>
+            {edit.kind === 'single' && <span className="w-[4.5rem] shrink-0 text-center">{t('secenek.grup.varsayilan')}</span>}
+            {edit.kind === 'counter' && <span className="w-16 shrink-0 text-right">{t('secenek.grup.enCok')}</span>}
             <span className="w-11 shrink-0 pointer-fine:w-9" />
           </div>
           {edit.items.map((it, i) => (
             <div key={i} className="flex items-center gap-2">
               {/* Kısa örnek: telefonda ad alanı ~130 px kalır, uzun örnek yarıda kesilirdi */}
-              <Input value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} placeholder="Ör. yulaf" aria-label={`${i + 1}. seçenek adı`} maxLength={40} className="min-w-0 flex-1" />
-              <Input value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} placeholder="0" aria-label={`${i + 1}. seçenek ek fiyatı (${paraSimgesi()})`} className="tabular w-20 shrink-0 text-right" inputMode="decimal" />
+              <Input value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} placeholder={t('secenek.grup.secenekOrnek')} aria-label={t('secenek.grup.secenekAdi', { i: i + 1 })} maxLength={40} className="min-w-0 flex-1" />
+              <Input value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} placeholder="0" aria-label={t('secenek.grup.secenekFiyati', { i: i + 1, paraSimgesi: paraSimgesi() })} className="tabular w-20 shrink-0 text-right" inputMode="decimal" />
               {edit.kind === 'single' && (
                 // Bütün hücre dokunma alanı (44 px); sütun adı üstte, ekran okuyucuya satırın kendi adı
                 <label className="flex min-h-11 w-[4.5rem] shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-hover pointer-fine:min-h-9">
                   <input type="radio" name="varsayilan" checked={it.isDefault} onChange={() => setEdit({ ...edit, items: edit.items.map((x, j) => ({ ...x, isDefault: j === i })) })} className="size-4 accent-[var(--admin-primary)]" />
-                  <span className="sr-only">{`${i + 1}. seçenek varsayılan`}</span>
+                  <span className="sr-only">{t('secenek.grup.secenekVarsayilan', { i: i + 1 })}</span>
                 </label>
               )}
-              {edit.kind === 'counter' && <NumberInput value={it.maxQty} min={1} max={9} fallback={1} aria-label={`${i + 1}. seçenekten en çok adet`} onCommit={(maxQty) => setItem(i, { maxQty })} className="w-16 shrink-0" />}
-              <IconButton label={`${i + 1}. seçeneği sil`} className="text-[var(--admin-text-mute)] hover:text-[var(--admin-danger-ink)]" onClick={() => setEdit({ ...edit, items: edit.items.filter((_, j) => j !== i) })}>
+              {edit.kind === 'counter' && <NumberInput value={it.maxQty} min={1} max={9} fallback={1} aria-label={t('secenek.grup.secenekEnCok', { i: i + 1 })} onCommit={(maxQty) => setItem(i, { maxQty })} className="w-16 shrink-0" />}
+              <IconButton label={t('secenek.grup.secenekSil', { i: i + 1 })} className="text-[var(--admin-text-mute)] hover:text-[var(--admin-danger-ink)]" onClick={() => setEdit({ ...edit, items: edit.items.filter((_, j) => j !== i) })}>
                 <Trash2 className="size-4" />
               </IconButton>
             </div>
@@ -192,21 +194,21 @@ export function OptionGroupEditor({
             </p>
           )}
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEdit({ ...edit, items: [...edit.items, { name: '', price: '', isDefault: false, maxQty: 1 }] })}>
-            Seçenek ekle
+            {t('secenek.grup.secenekEkle')}
           </Button>
         </div>
         {/* Anahtarlar etiket ve ipucuyla, durumu anahtarın kendisi gösterir ("Evet / Hayır" yazısı yok). Adetli grupta
             zorunluluk yok: sıfır adet de geçerli (sunucu ve kasa saymaz) */}
         {(edit.kind !== 'counter' || canClose) && (
           <div className="space-y-3 border-t border-[var(--admin-divider)] pt-4">
-            {edit.kind !== 'counter' && <Toggle block checked={edit.required} onChange={(v) => setEdit({ ...edit, required: v })} label="Zorunlu" hint="Kasada seçim yapılmadan ürün eklenmez" />}
-            {canClose && <Toggle block checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} label="Grup açık" hint="Kapalı grup kasada sorulmaz; ürün bağları durur" />}
+            {edit.kind !== 'counter' && <Toggle block checked={edit.required} onChange={(v) => setEdit({ ...edit, required: v })} label={t('secenek.grup.zorunlu')} hint={t('secenek.grup.zorunluNot')} />}
+            {canClose && <Toggle block checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })} label={t('secenek.grup.acik')} hint={t('secenek.grup.acikNot')} />}
           </div>
         )}
         {products && (
-          <div role="group" aria-label="Ürünler">
-            <Label hint={edit.productIds.length ? `${edit.productIds.length} ürün seçili` : 'kasada bu ürünlerde sorulur'}>Ürünler</Label>
-            <SearchInput dense value={q} onChange={setQ} label="Ürün ara" placeholder="Ürün ya da kategori ara" wrapperClassName="mb-2" />
+          <div role="group" aria-label={t('secenek.grup.urunler')}>
+            <Label hint={edit.productIds.length ? t('secenek.grup.urunSecili', { productIds: edit.productIds.length }) : t('secenek.grup.urunlerNot')}>{t('secenek.grup.urunler')}</Label>
+            <SearchInput dense value={q} onChange={setQ} label={t('secenek.grup.urunAra')} placeholder={t('secenek.grup.urunAraIpucu')} wrapperClassName="mb-2" />
             <ul className="scroll-thin max-h-[min(16rem,40dvh)] divide-y divide-[var(--admin-divider)] overflow-y-auto overscroll-contain rounded-xl border border-[var(--admin-border)]">
               {shown.map((p) => (
                 <li key={p.id}>
@@ -217,7 +219,7 @@ export function OptionGroupEditor({
                   </label>
                 </li>
               ))}
-              {!shown.length && <li className="px-3 py-3 text-sm text-[var(--admin-text-mute)]">{q.trim() ? `“${q.trim()}” ile eşleşen ürün yok` : 'Menüde ürün yok'}</li>}
+              {!shown.length && <li className="px-3 py-3 text-sm text-[var(--admin-text-mute)]">{q.trim() ? t('secenek.grup.eslesmeyen', { trim: q.trim() }) : t('secenek.grup.menuBos')}</li>}
             </ul>
           </div>
         )}

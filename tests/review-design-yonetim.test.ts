@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tr } from '@shared/dil';
 import { type Harness, startApp } from './harness';
+import { turkceKaynak } from './turkce-kaynak';
 
 /**
  * Tasarım geçişinin incelemesi (4 Kas 2026): Yönetim › Ayarlar, Ürünler, Müşteri ekranı, Site ve lafmaliyet, Genel bakış
@@ -81,7 +82,7 @@ describe('yönetim ekranlarının kuralları (kaynak)', () => {
   });
 
   it('Site ve lafmaliyet: "Online siparişleri çek" kapalıyken kart siparişin düştüğünü söylemez, son çekim onay almaz', () => {
-    const page = src('pages/admin/IntegrationAdmin.tsx');
+    const page = turkceKaynak('src/pages/admin/IntegrationAdmin.tsx');
     expect(page).toMatch(/const pulling = s\.online\.configured && s\.online\.enabled;/);
     expect(page).toMatch(/s\.online\.enabled\s*\? <><Terim ad="anahtar">Anahtar<\/Terim> tanımlı, siparişler doğrulanmış bağlantıyla çekilir<\/>\s*: 'Online sipariş çekimi kapalı: uygulama ve web siparişleri kasaya düşmez'/);
     // 20 sn / 5 dk satırı yalnız çekim açıkken
@@ -101,7 +102,7 @@ describe('yönetim ekranlarının kuralları (kaynak)', () => {
   });
 
   it('Müşteri ekranı: önizleme sayfada da formdan önce (görsel sıra ile odak sırası aynı), genişte açık yerleşimle sağda', () => {
-    const page = src('pages/admin/DisplayAdmin.tsx');
+    const page = turkceKaynak('src/pages/admin/DisplayAdmin.tsx');
     expect(page).not.toMatch(/order-first|order-last/);
     expect(page.indexOf('<Card title="Önizleme"')).toBeLessThan(page.indexOf('<Card title="Görünüm"'));
     expect(page).toMatch(/<div className="min-w-0 xl:sticky xl:top-4 xl:col-start-2 xl:row-start-1 xl:self-start">\s*<Card title="Önizleme"/);

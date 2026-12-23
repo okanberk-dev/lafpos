@@ -11,7 +11,7 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 
 Son güncelleme: 22 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni, S-08'in 1. ve 2. dilimi, mağazanın sade
 fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce arama, Uzaktan'da üyeye şube sınırı ana dalda, 0.93.0; kişiye bağlı dil
-0.94.0, 0.98.0 ve 0.99.0; GitHub Actions kilitli, CI yerelde).
+0.94.0, 0.98.0, 0.99.0 ve 0.100.0; GitHub Actions kilitli, CI yerelde).
 
 ## 0. Şu anki durum (22 Aralık 2026)
 
@@ -43,14 +43,18 @@ fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce a
 - **Çeşitler kasanın listelerinde ayrı satır, bitti** (0.96.0, göç yok; mağazada Raporlar, gün sonu, CSV, patron paneli,
   kapanan siparişler ve Uzaktan; docs/03 §4 "Kasanın kendi listelerinde çeşit").
 - **Kişiye bağlı dilin 2. dilimi (K2) bitti** (0.98.0, göç yok; kafe satışı, ödeme, bar, rezervasyon ve sipariş kutuları;
-  `docs/10-DIL.md` §6). Yönetimin kendi hata kodları `tests/hata-kodlari-dil.test.ts` `KALAN` listesinde K3'ü bekliyor.
+  `docs/10-DIL.md` §6).
 - **Kişiye bağlı dilin 4. dilimi (K4) ve `s08-disa-aktarim-dili` bitti** (0.99.0, göç yok; docs/10-DIL.md §6): Uzaktan'ın
   "Tümü", Merkez, İndir, ikizler, asistan ekranları, Yardım, kasa asistanı (yanıtının dili de) ve indirilen CSV'nin sütun
-  başlıkları. Kalan: K3 birleşince `src/lib/faq-en.ts` `KAFE_ADLARI`'ndaki Pavo adları o dilimin sözlük anahtarına bağlanır;
-  gerekçesini kasanın kurduğu iki hata (`donus_engeli`, `sabit_engeli`) ve uygulamalar arası uçların kodları Türkçe.
+  başlıkları. Gerekçesini kasanın kurduğu hata (`donus_engeli`) ve uygulamalar arası uçların kodları Türkçe
+  (`tests/hata-kodlari-dil.test.ts` `KALAN`).
   **Sahibin işi:** Uzaktan'daki asistanın İngilizce görüşmesi ajanda istem izni ister (docs/ASISTAN-SES.md "Yanıtın dili");
   kurulum betiği kasa asistanından bu yana çalıştırılmadıysa bir kez çalıştırılmalı. Türkçe görüşme izne bakmaz.
-- **Sıradaki:** kişiye bağlı dilin kalanı: K3 (kafe yönetimi); kalan mağaza dilimleri.
+- **Kişiye bağlı dilin 3. dilimi (K3) bitti** (0.100.0, göç yok; `docs/10-DIL.md` §4 ve §6): Kurulum kartı (mağazada
+  mağazanın sözüyle), Site ve Asil paneli, bağlantı bilgileri, müşteri ekranı, yazarkasa, paket platformları, masa planı,
+  seçenekler, mal girişi ve bu ekranların gösterdiği sunucu metinleri, dikkat isteyenler listesi. Bilerek Türkçe kalan: Denetim kaydı
+  ekranının satırları, listenin yazarkasa, paket platformu ve site uyarıları ile yetki ve ayar adlarını sayan satırları, siparişe yazılmış ödeme ve not metinleri (veri), yazarkasanın kendi menü adları.
+- **Sıradaki:** kalan mağaza dilimleri.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.
@@ -165,13 +169,11 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
    listelerin sütun adları. Hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım) ve Sürüm kartı hesabın dilinde,
    seçilmediyse Türkçe. Bilerek Türkçe kalan: asistan, sunucunun yazdığı metinler, "Tümü" ve yalnız Türkiye kafesinde açılan kartlar (`docs/07-UZAKTAN-ERISIM.md`).
 2. **Kasanın İngilizcesinin kalanı (KP-32, KP-33):** kasanın dil dilimleri (KS04, KS07 … KS14, KS17, KS25 … KS28, KS34,
-   KS36, KS37) ana dalda. Bilerek Türkçe kalan (KS37'nin listesi): Yardım içeriği (K-24, koşula bağlı), Bağlantı
-   bilgilerinde sunucunun yazdığı kurulum hatası, Merkez uyarısı ve buluttan çekim hatası, paket platformu sınamasının
-   cümlesi (platformlar mağazada kapalı), denetim kaydının iletileri ve Patron uyarıları (sunucunun verisi), kurulum
-   adımları, ödeme ve kanal adları, eşitleme hataları, güncelleyicinin kurulum uyarısı, Hata kaydının panoya kopyalanan
-   destek metni, dışa aktarılan listelerin sütun adları. Ayrıca: `index.html`'de betik çalışmadan önce çizilen açılış
-   yazısı ("AsilPOS açılıyor"; `tests/acilis-ekrani.test.ts` işaretlemeyi ve tek satır içi betiği sabitler), kasa
-   asistanı, çağrı ekranı, Yönetim › Müşteri ekranı sayfası ve önizlemenin örnek ürün adları, güncelleyicinin bilinmeyen
+   KS36, KS37) ana dalda, yönetimin kalanı K3'te (0.100.0). Bilerek Türkçe kalan:
+   denetim kaydının iletileri (veri), ödeme ve kanal adları, güncelleyicinin kurulum uyarısı, Hata kaydının panoya kopyalanan
+   destek metni. Ayrıca: `index.html`'de betik çalışmadan önce çizilen açılış
+   yazısı ("AsilPOS açılıyor"; `tests/acilis-ekrani.test.ts` işaretlemeyi ve tek satır içi betiği sabitler),
+   çağrı ekranı, güncelleyicinin bilinmeyen
    hata iletisi (İngilizce ekranda yerine genel metin çıkar). İlk açılışta (şube dili henüz saklanmamışken) giriş ekranı
    yanıt gelene dek bir an Türkçe çizilir; saklanan şube dili bozuksa kayıt silinmez, Türkçe açılır.
 3. **KP-19 fiş (geçerli kurallar):** fişin dili şube profilinden (`fisDili`); yeni fiş metni `cevir(dil, …)` ile yazılır,

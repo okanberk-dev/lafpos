@@ -768,7 +768,7 @@ async function applyReconfirm(a: PlatformAdapter, platform: PlatformId, external
     try {
       result = await a.reconfirm(row.payload);
     } catch (e) {
-      const why = `${prefix} (${message(e)})`;
+      const why = `${a.label}: yeniden onay gönderilemedi (${message(e)})`;
       patchRow(
         row.id,
         { lastError: why },

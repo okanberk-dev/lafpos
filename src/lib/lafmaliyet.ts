@@ -34,19 +34,19 @@ export interface StaffIssues {
  * kayıt: Yönetim › Personel'de yeniden bağlanır) ve hangileri başka şubenin kaydı (ladmin Maaşlar'da şubesi
  * düzeltilir). `null`: gün personelsiz gitti ya da lafmaliyet bu alanı bilmiyor
  */
-export function staffAnswerText(a: DayAnswer, issues: StaffIssues | null | undefined): { tone: 'ok' | 'warn'; text: string; detail: string | null } | null {
+export function staffAnswerText(a: DayAnswer, issues: StaffIssues | null | undefined, dil: Dil = 'tr'): { tone: 'ok' | 'warn'; text: string; detail: string | null } | null {
   if (!a.staff) return null;
   const who = (list: { ref: string; name: string | null }[]) => list.map((p) => (p.name ? `${p.name} (${p.ref})` : p.ref)).join(', ');
   const parts = [
-    issues?.unknown.length ? `Asil yönetim panelinde bulunamadı: ${who(issues.unknown)}` : null,
-    issues?.otherBranch.length ? `başka şubenin kaydı: ${who(issues.otherBranch)}` : null,
+    issues?.unknown.length ? cevir(dil, 'entegre.gun.personelBulunamadi', { kisiler: who(issues.unknown) }) : null,
+    issues?.otherBranch.length ? cevir(dil, 'entegre.gun.personelBaskaSube', { kisiler: who(issues.otherBranch) }) : null,
   ].filter((x): x is string => !!x);
-  const day = dayLabel(a.date);
-  if (!parts.length) return { tone: 'ok', text: `${day}: Asil yönetim paneli ${a.staff.counted.length} personelin gününü saydı`, detail: null };
+  const day = dayLabel(a.date, dil);
+  if (!parts.length) return { tone: 'ok', text: cevir(dil, 'entegre.gun.personelSayildi', { gun: day, sayi: a.staff.counted.length }), detail: null };
   return {
     tone: 'warn',
-    text: `${day}: Asil yönetim paneli ${a.staff.counted.length} personelin gününü saydı; ${parts.join('; ')}`,
-    detail: "Bulunamayan kişi Yönetim › Personel'de yeniden bağlanır; başka şubenin kaydı Asil yönetim panelinin Maaşlar ekranında şubesi düzeltilince sayılır",
+    text: `${cevir(dil, 'entegre.gun.personelSayildi', { gun: day, sayi: a.staff.counted.length })}; ${parts.join('; ')}`,
+    detail: cevir(dil, 'entegre.gun.personelNot'),
   };
 }
 
@@ -76,36 +76,34 @@ export function openingSourceText(o: Pick<OpeningSuggestion, 'source' | 'ladminS
 }
 
 const dayFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
-/** "2026-11-10" → "10 Kasım" */
-export const dayLabel = (date: string) => dayFmt.format(new Date(`${date}T12:00:00Z`));
+const dayFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
+/** "2026-11-10" → "10 Kasım"; İngilizcede "10 November" */
+export const dayLabel = (date: string, dil: Dil = 'tr') => (dil === 'tr' ? dayFmt : dayFmtEn).format(new Date(`${date}T12:00:00Z`));
 
 /**
  * Son gönderilen günün lafmaliyet'teki durumu. `idle`: hata değil, sakin bilgi (geçiş gününden önceki günler deneme
  * olarak saklanır, hesaplara girmez; sahibin kararı). Geçiş gününün sahibi lafmaliyet'tir, AsilPOS yalnız yanıtı okur.
  */
-export function answerText(a: DayAnswer): { tone: 'ok' | 'idle'; text: string } {
-  const day = dayLabel(a.date);
+export function answerText(a: DayAnswer, dil: Dil = 'tr'): { tone: 'ok' | 'idle'; text: string } {
+  const gun = dayLabel(a.date, dil);
   if (a.counted === true) {
-    return { tone: 'ok', text: a.switchDay ? `${day} Asil yönetim panelinde sayılıyor (geçiş günü ${dayLabel(a.switchDay)})` : `${day} Asil yönetim panelinde sayılıyor` };
+    return { tone: 'ok', text: a.switchDay ? cevir(dil, 'entegre.gun.sayiliyorGecis', { gun, gecis: dayLabel(a.switchDay, dil) }) : cevir(dil, 'entegre.gun.sayiliyor', { gun }) };
   }
   if (a.counted === false) {
     return {
       tone: 'idle',
       text: a.switchDay
-        ? `Asil yönetim paneli ${day} gününü saymıyor (geçiş günü ${dayLabel(a.switchDay)}): deneme olarak saklandı, hesaplara girmez`
-        : `Asil yönetim paneli ${day} gününü saymıyor: geçiş günü seçilmedi, AsilPOS henüz asıl kasa sayılmıyor. Gün deneme olarak saklandı, hesaplara girmez`,
+        ? cevir(dil, 'entegre.gun.saymiyorGecis', { gun, gecis: dayLabel(a.switchDay, dil) })
+        : cevir(dil, 'entegre.gun.saymiyor', { gun }),
     };
   }
-  return { tone: 'idle', text: `${day} Asil yönetim paneline gönderildi (panel geçiş gününü bildirmedi)` };
+  return { tone: 'idle', text: cevir(dil, 'entegre.gun.gonderildi', { gun }) };
 }
-
-const dayFmtEn = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
 
 /** "Gönder" sonrası kısa bildirim; ekranın dilinde (`kasa.z.gonderildi*`; Türkçesi eski metnin aynısı) */
 export function pushToast(a: DayAnswer | null | undefined, dil: Dil = 'tr'): string {
   if (a?.counted === false) {
-    const gun = (d: string) => (dil === 'tr' ? dayLabel(d) : dayFmtEn.format(new Date(`${d}T12:00:00Z`)));
-    const gecis = a.switchDay ? cevir(dil, 'kasa.z.gecisGunu', { tarih: gun(a.switchDay) }) : cevir(dil, 'kasa.z.gecisYok');
+    const gecis = a.switchDay ? cevir(dil, 'kasa.z.gecisGunu', { tarih: dayLabel(a.switchDay, dil) }) : cevir(dil, 'kasa.z.gecisYok');
     return cevir(dil, 'kasa.z.gonderildiDeneme', { gecis });
   }
   return cevir(dil, 'kasa.z.gonderildi');
@@ -121,10 +119,10 @@ export function unmatchedCount(a: DayAnswer): number {
 }
 
 /** lafmaliyet'te ürüne bağlanamayan adlar: ilk birkaçı ve kalan sayı (`total`: gerçek sayı, gelen adlardan çok olabilir) */
-export function unmatchedText(names: string[], total = names.length, shown = 5): string {
+export function unmatchedText(names: string[], total = names.length, shown = 5, dil: Dil = 'tr'): string {
   const head = names.slice(0, shown).join(', ');
   const rest = Math.max(total, names.length) - Math.min(shown, names.length);
-  return rest > 0 ? (head ? `${head} ve ${rest} ad daha` : `${rest} ad`) : head;
+  return rest > 0 ? (head ? cevir(dil, 'entegre.eslesmeyen.adDaha', { adlar: head, sayi: rest }) : cevir(dil, 'entegre.eslesmeyen.ad', { sayi: rest })) : head;
 }
 
 /**
@@ -134,18 +132,18 @@ export function unmatchedText(names: string[], total = names.length, shown = 5):
  * bugünkü gibi (dikkat, Bağla'nın yolu); başka para birimli kasada sakin bilgi, yol yok. `paraBirimi` profilin
  * `paraBirimi`'si (yoksa varsayılan)
  */
-export function unmatchedLine(paraBirimi: string | null | undefined): { idle: boolean; title: string; detail: string } {
+export function unmatchedLine(paraBirimi: string | null | undefined, dil: Dil = 'tr'): { idle: boolean; title: string; detail: string } {
   if (!paraBirimi || paraBirimi === VARSAYILAN_PROFIL.paraBirimi) {
     return {
       idle: false,
-      title: 'Asil yönetim panelinde eşleşmeyen',
-      detail: 'Asil yönetim paneli › Ayarlar › AsilPOS (kasa) bölümünde Bağla ya da Ürünler › Site menüsü; kayıtlı günler yeniden gönderilmeden bağlanır',
+      title: cevir(dil, 'entegre.eslesmeyen.baslik'),
+      detail: cevir(dil, 'entegre.eslesmeyen.yol'),
     };
   }
   return {
     idle: true,
-    title: 'Asil yönetim panelinde ürüne bağlanmayan',
-    detail: 'Bu şubede ürün bağlama yok: satırlar panelin ürünlerine bağlanmaz, gün yine sayılır',
+    title: cevir(dil, 'entegre.eslesmeyen.baglanmayan'),
+    detail: cevir(dil, 'entegre.eslesmeyen.baglamaYok'),
   };
 }
 

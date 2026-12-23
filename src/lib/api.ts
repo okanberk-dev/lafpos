@@ -1,7 +1,7 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
 import { cevir, cevirisiVar, type Degerler, type Dil, type DilAnahtari, doldur, etkinDil, gecerliDil, hataDegerleriniCoz, t } from '@shared/dil';
-import { sunucuMetni } from './sunucu-metni';
 import { paraAdi, tl } from '@shared/money';
+import { iletiCevirisi, sunucuMetni } from './sunucu-metni';
 
 export class ApiError extends Error {
   constructor(
@@ -135,13 +135,14 @@ export const del = <T>(path: string) => api<T>('DELETE', path);
 
 /**
  * Kullanıcıya gösterilecek hata metni. Sunucu metni Türkçe yazar; dil Türkçe değilken önce yanıtın sözlük anahtarı
- * (`anahtar`, kişinin ya da şubenin dili Türkçe değilse gelir), sonra hata kodunun karşılığı aranır (`hataCevirisi`), yoksa sunucunun
- * Türkçe iletisi gösterilir
+ * (`anahtar`, kişinin ya da şubenin dili Türkçe değilse gelir), sonra iletinin kendisi (`sunucu.` anahtarları) ve hata
+ * kodunun karşılığı aranır (`hataCevirisi`), en son ileti başka bir işin bilinen metni mi diye bakılır (`sunucuMetni`); o da
+ * yoksa sunucunun Türkçe iletisi gösterilir
  */
 export function errorMessage(e: unknown, dil: Dil = etkinDil()): string {
   // `.map(errorMessage)` sırayı ikinci değer olarak verir: geçerli dil değilse etkin dil
   const d = gecerliDil(dil) ? dil : etkinDil();
-  if (e instanceof ApiError) return hataCevirisi(e.code, e.status, e.data, d) ?? e.message;
+  if (e instanceof ApiError) return hataCevirisi(e.code, e.status, e.data, d, e.message) ?? sunucuMetni(d, e.message);
   if (e instanceof Error) return e.message;
   return cevir(d, 'hata.beklenmeyen');
 }
@@ -152,17 +153,22 @@ export function errorMessage(e: unknown, dil: Dil = etkinDil()): string {
  * (`pin_invalid` girişte 401 "PIN hatalı", personel PIN'inin biçiminde 400; `rate_limited` PIN kilidinde de Uzaktan'ın
  * saatlik sınırında da; `validation` her doğrulamada), bu yüzden anlamı tek olan kod ve durum ya da kod ve çeşit çifti
  * çevrilir. Metnin yer tutucusu yanıtın alanından dolmazsa (PIN kilidinin süresi `beklemeSn` gelmediyse) çevrilmez: süre
- * kaybolmasın, sunucunun iletisi kalır. Türkçede ya da sözlükte yoksa null
+ * kaybolmasın, sunucunun iletisi kalır. Aynı kod birçok ayrı iletiyle geliyorsa (`okc_pending`, `menu_yenile`) her iletinin
+ * kendisi `sunucu.` anahtarıdır (src/lib/sunucu-metni.ts; mağazada mağazanın sözüyle): `ileti` verilince kodun çeşidinden
+ * sonra, koddan önce ona bakılır. Türkçede ya da sözlükte yoksa null
  */
-export function hataCevirisi(code: string | null | undefined, durum?: number, veri?: Record<string, unknown>, dil: Dil = etkinDil()): string | null {
+export function hataCevirisi(code: string | null | undefined, durum?: number, veri?: Record<string, unknown>, dil: Dil = etkinDil(), ileti?: string): string | null {
   if (dil === 'tr') return null;
   // Sunucu iletiyi sözlükten verdiyse (yanıtta `anahtar`, kişinin ya da şubenin dili Türkçe değilken; KS09) o anahtar; yer
   // tutucusu dolmazsa koddan aranır
   const sozlu = typeof veri?.anahtar === 'string' && veri.anahtar.startsWith('hata.') && cevirisiVar(dil, veri.anahtar) ? doldurulmus(cevir(dil, veri.anahtar), veri, dil) : null;
   if (sozlu != null) return sozlu;
-  if (!code) return null;
   const cesit = typeof veri?.kural === 'string' ? veri.kural : typeof veri?.ek === 'string' ? `ek.${veri.ek}` : null;
-  const anahtar = [cesit != null ? `hata.${code}.${cesit}` : null, durum != null ? `hata.${code}.${durum}` : null, `hata.${code}`].find(
+  const cesitli = code && cesit != null ? `hata.${code}.${cesit}` : null;
+  const metin = ileti && !(cesitli && cevirisiVar(dil, cesitli)) ? iletiCevirisi(dil, ileti) : null;
+  if (metin != null) return metin;
+  if (!code) return null;
+  const anahtar = [cesitli, durum != null ? `hata.${code}.${durum}` : null, `hata.${code}`].find(
     (a): a is DilAnahtari => !!a && cevirisiVar(dil, a),
   );
   if (!anahtar) return null;

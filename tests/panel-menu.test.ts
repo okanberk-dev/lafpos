@@ -10,6 +10,7 @@ import type { OrderDTO } from '@shared/types';
 import { type FakeSite, startFakeSite } from './fake-site';
 import { type Harness, startApp } from './harness';
 import { kalem, PANEL_ADRESI, type SahteMenuPaneli, sahteMenuPaneli } from './sahte-panel-menu';
+import { turkceKaynak } from './turkce-kaynak';
 
 /**
  * Menünün Asil yönetim panelinden alınması, `karma` kipi (docs/03-ENTEGRASYON.md §4e; tasarım lafmaliyet
@@ -114,9 +115,9 @@ describe('geçiş dönemi başlar, ilk menü gelir', () => {
     const k = await kart();
     expect(k).toMatchObject({ bagli: true, site: true, kip: 'karma', istenen: 'karma', bekleyen: null, urun: 2, kaldirilan: 0, lastError: null });
     expect(k.lastSuccessAt).toBeGreaterThan(0);
-    const page = readFileSync(join(__dirname, '../src/pages/admin/IntegrationAdmin.tsx'), 'utf8');
+    const page = turkceKaynak('src/pages/admin/IntegrationAdmin.tsx');
     expect(page).toContain('Asil yönetim panelinden: {m.urun} ürün');
-    expect(page).toContain('Menünün kaynağı: {menuKaynagiMetni(m.kip, m.site)}');
+    expect(page).toContain('Menünün kaynağı: {menuKaynagiMetni(m.kip, m.site, dil)}');
     // Bağlıyken; bağlantısı kalkmış `panel`deki kasada da (kart sorunu söyler)
     expect(page).toContain("{(s.panelMenu?.bagli || s.panelMenu?.kip === 'panel') && <PanelMenuCard m={s.panelMenu} canSync={canSync} />}");
     const { menuKaynagiMetni } = await import('@shared/panel-menu');

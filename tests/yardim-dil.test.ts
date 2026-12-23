@@ -43,8 +43,8 @@ describe('sık sorulan soruların İngilizcesi', () => {
     }
   });
 
-  it('yanıtın andığı her ad İngilizce ekranda var (sözlükte ya da çevirisi başka dilimde olan Pavo adlarında)', () => {
-    const adlar = new Set<string>([...Object.values(en), ...Object.values(KAFE_ADLARI)]);
+  it('yanıtın andığı her ad İngilizce ekranda var', () => {
+    const adlar = new Set<string>(Object.values(en));
     const eksik = new Set<string>();
     for (const c of BAGLAMLAR) for (const i of faqFor({ ...c, dil: 'en' })) for (const p of answerParts(i.answer)) if ('label' in p) for (const l of p.label) if (!adlar.has(l)) eksik.add(`${i.id}: ${l}`);
     expect([...eksik]).toEqual([]);
@@ -60,7 +60,7 @@ describe('sık sorulan soruların İngilizcesi', () => {
       expect(adlar(d, 'tukendi')).toEqual([soz['nav.yonetim.ad'], soz['yonetim.bolum.menu.ad'], soz['urunDurum.tukendiIsaretle'], soz['urunDurum.satisaAc']]);
     }
     // Kafenin satış ekranındaki adlar mağazada hiç geçmez (perakendede de olan "Cancel" gibi ortak adlar dışında)
-    const KAFE_ONEKLERI = /^(siparis|sepet|barEkrani|platformSerit|siteUyari|egitimCihazi|odeme)\./;
+    const KAFE_ONEKLERI = /^(siparis|sepet|barEkrani|platformSerit|siteUyari|egitimCihazi|odeme|yazarkasa)\./;
     const ortak = new Set<string>(Object.entries(en).filter(([k]) => !KAFE_ONEKLERI.test(k)).map(([, v]) => v));
     const kafe = new Set<string>(Object.values(KAFE_ADLARI).filter((a) => !ortak.has(a)));
     expect(kafe.size).toBeGreaterThan(8);

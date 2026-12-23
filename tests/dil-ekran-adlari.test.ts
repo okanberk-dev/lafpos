@@ -6,7 +6,7 @@ import { ayarFarkiEtiketi } from '../src/lib/uzaktan-metni';
  * İngilizce metnin yol gösterirken andığı ekran, menüde yazan adıyla anılır ("Admin › Fiscal POS"): bölümün adı sözlükte
  * değişince onu anan metinler de düzelir
  */
-const bolumler = (Object.keys(en) as DilAnahtari[]).filter((k) => /^yonetim\.bolum\.\w+\.ad$/.test(k)).map((k) => en[k]!);
+const bolumler = (Object.keys(en) as DilAnahtari[]).filter((k) => /^yonetim\.(bolum\.\w+\.ad|grup\.\w+)$/.test(k)).map((k) => en[k]!);
 // Uzaktan yönetimin sekmesi (kasadaki bölüm değil)
 const UZAKTAN_SEKMELERI = [en['hesap.sekme.erisim']!];
 

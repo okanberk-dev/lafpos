@@ -63,6 +63,23 @@ Sunucu Türkçe metni hep gönderir. Kişinin ya da şubenin dili Türkçe deği
 ekler, ekran iletiyi kendi dilinde kurar. Türkçe gören kişinin yanıtı Türkçe şubede bayt bayt aynıdır. İngilizcesi henüz
 olmayanlar `tests/hata-kodlari-dil.test.ts`'teki listede; liste yalnız kısalır. Her çağrı kendi durumu ve çeşidiyle (`kural`)
 sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmiş yapmaz, o çağrı listede `kod.durum` adıyla durur.
+Kodu olmayan hatanın iletisi `sunucu.*` anahtarıyla çevrilir; çevrilmeyenler aynı testin ikinci listesinde (`KODSUZ_KALAN`).
+
+Aynı kodu çok sayıda ayrı iletiyle atan yerlerde (yazarkasa, paket platformları, site ve panel eşitlemesi) ve kayıtlı durum
+metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri istemcidedir, yanıt ve kayıt değişmez:
+
+- `shared/dil`'deki `sunucu.*` anahtarının Türkçesi sunucunun metninin harfi harfine aynısıdır, `{ad}` değişken parçadır
+  (boş da olabilir). `src/lib/sunucu-metni.ts` metni anahtarla baştan sona eşleştirir; değişken parça ve "ad: neden; ad:
+  neden" listesinin nedenleri de biliniyorsa çevrilir, adlar ve sistemin iletisi olduğu gibi kalır.
+- Birden çok kalıp uyarsa sabit metni en uzun olan seçilir: genel kalıp ("{tutar} eksik") özel cümlenin önüne geçmez.
+- Denetim kaydı Türkçe yazılır ve Denetim kaydı ekranında öyle durur (veri). Aynı satırlar Genel bakış'ın ve patron
+  panelinin dikkat isteyenler listesinde ekranın dilinde okunur: cümleler `uyari.*` anahtarlarında, yalnız `uyariMetni`
+  (`src/lib/anomali-metni.ts`) bakar. "Uyarı" ya da "alarm" önemli yeni denetim satırı İngilizcesiyle gelir
+  (`tests/uyari-dili.test.ts`; kafeye ve Türkiye'ye özgü yazarkasa, paket platformu ve site satırları Türkçe kalır).
+- Hata iletisinde sıra (`errorMessage`): yanıttaki `anahtar`, kodun çeşidi (`kural`, `ek`), iletinin `sunucu.*` karşılığı,
+  kodun genel karşılığı (`hata.<kod>`), sunucunun iletisi.
+- Sunucudaki bir metni değiştiren PR `sunucu.*` anahtarını da değiştirir (`tests/yonetim-dil-ks37.test.ts` kaynakla
+  karşılaştırır).
 
 ## 5. Yeni ekran metni nasıl yazılır
 
@@ -71,10 +88,20 @@ sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmi
    ortak tablette ilk kişinin dilinde donar (`tests/kisi-dili-istemci.test.ts` denetler). Sabit listede anahtar tutulur.
 3. Sunucunun hatası `hata.*` anahtarıyla atılır.
 4. Çevrilen dosya `tests/dil.test.ts`'teki `CEVRILEN_DOSYALAR`'a, sözlük öneki `CEVRILEN` listesine girer.
-5. İngilizce, İngiltere İngilizcesidir; resmî terimin aslı parantezde kalır ("VAT (KDV)").
-6. Sayıyla değişen sözcük İngilizcede `{n?bill:bills}` yazılır: değer 1 ise soldaki, değilse sağdaki (`tests/dil-cogul.test.ts`).
+5. İngilizce, İngiltere İngilizcesidir; resmî terimin aslı parantezde kalır ("VAT (KDV)"). Yazarkasanın kendi menüsündeki
+   adlar Türkçe kalır, kişi cihazda o yazıyı arar; izinli terimler `tests/dil-terimleri.ts`'te.
+   Ekrandaki düğmeyi, alanı ya da "A › B" yolunu anan metin o adın sözlükteki İngilizcesini kullanır; "Yönetim konsolu"
+   "management console", "Yönetim paneli" "admin panel"dir. Sayı "Products: {n}" gibi ya da 8. kuraldaki gibi yazılır, bir için de doğru kalır
+   (üçünü `tests/ingilizce-etiketler.test.ts` denetler).
+6. Mağazada menü ve adisyon yerine ürün ve satış denir: anahtarın mağazadaki hâli `magaza.<anahtar>` adıyla eklenir
+   (Türkçesi aynısı), ekran `useMagazaT()` ile okunur. Sunucunun metni ve hata bildirimi (`sunucuMetni`, `errorMessage`)
+   şubenin sözünü açılış verisinden bilir. Mağazada okunan metin düğmeyi mağazadaki adıyla anar
+   (`tests/ingilizce-etiketler.test.ts`).
+7. Metni kaynakta arayan test dosyayı `tests/turkce-kaynak.ts` ile okur: sözlük çağrılarının yerine Türkçesi konur, test
+   Türkçe ekranın yazdığını denetlemeye devam eder.
+8. Sayıyla değişen sözcük İngilizcede `{n?bill:bills}` yazılır: değer 1 ise soldaki, değilse sağdaki (`tests/dil-cogul.test.ts`).
    Türkçede sözcük değişmez, gerekmez.
-7. Metin başka bir ekrana yol gösteriyorsa ekranın sözlükteki adı yazılır ("Admin › Fiscal POS";
+9. Metin başka bir ekrana yol gösteriyorsa ekranın sözlükteki adı yazılır ("Admin › Fiscal POS";
    `tests/dil-ekran-adlari.test.ts`).
 
 ## 6. Hangi ekran İngilizce
@@ -89,7 +116,7 @@ sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmi
 | Kafe satışı (masalar, sipariş ekranı, sepet, seçenekler, bölme, bahşiş, yemek kartı, ödenmez, yazarkasa kutusu), bar ekranı, eğitim cihazı, rezervasyon, site ve paket siparişi kutuları, gün sonunun çalışanları ve fotoğrafı | İngilizce (0.98.0) |
 | Çağrı ekranı (müşterinin gördüğü) | Şubenin dilinde; kişinin dili sorulmaz |
 | Gün sonu rehberi (yazdırılıp asılan sayfa) | Türkçe: kâğıttır, Türkiye kafesi için yazılmıştır |
-| Kafe yönetimi (yazarkasa, bağlantı bilgileri, paket platformları, salonlar, müşteri ekranı, seçenekler, mal girişi) | Türkçe kalanlar var: K3 |
+| Yönetim'in kalanı: Kurulum kartı, Site ve Asil paneli, bağlantı bilgileri, müşteri ekranı, yazarkasa, paket platformları, masa planı, seçenekler, mal girişi | İngilizce (0.100.0) |
 | Uzaktan'ın kalanı: "Tümü" ve ayar farkı, Merkez, İndir, yerel ikizler, servis modu, paket anahtarları, asistan; Yardım (sorular ve terimler) ve kasa asistanı | İngilizce |
 | Uzaktan › Menü'de Asil yönetim panelinin fiyat nedenleri ve hataları, yerel ikizlerin satır notları | İngilizce: bilinen cümle ekranda çevrilir |
 | Kasanın Uzaktan'a yazdığı metinler (Geçmiş'teki isteğin özeti ve ret nedeni, menü eşitleme uyarıları, ikizlerin kendiliğinden işlem sonucu, asistan görüşmesinin özeti) | Türkçe: kasanın kaydıdır, veri sayılır |
@@ -110,7 +137,7 @@ Kısa kurallar:
 - **Asistan:** İngilizce gören kişiye İngilizce yanıt verir; araçların adları, parametreleri ve ajana dönen iletileri
   Türkçedir (docs/ASISTAN-SES.md "Yanıtın dili").
 - **Yardım:** soruların İngilizcesi `src/lib/faq-en.ts`'te; kimin hangi soruyu göreceği iki dilde aynı koşuldan gelir. Kafe
-  ekranlarının düğme adları (`KAFE_ADLARI`) o ekranların sözlüğünden okunur (Pavo ayarınınki K3'te bağlanır). Mağazada yanıtlar mağaza satışının
+  ekranlarının düğme adları da o ekranların sözlüğünden okunur (`KAFE_ADLARI`). Mağazada yanıtlar mağaza satışının
   düğmelerini anar (`perakende.*`); mağazada olmayan özelliğin sorusu görünmez, öteki yanıtlar da onu (siteyi, online siparişi) anmaz.
 - **İndirilen CSV:** sütun başlıkları indirenin baktığı ekranın dilinde (istekte `dil=tr|en`; göndermeyen istek önceki
   dosyayı alır). Yalnız başlık çevrilir: değerler, ayraç, sayı biçimi, kodlama, sütun sırası ve dosyanın adı aynı kalır. Panele giden satış
@@ -149,6 +176,8 @@ Kapalı özelliğin iletisi (403 `profil_kapali`) özelliğin adını da taşır
 
 `tests/kafe-satis-dil.test.ts` (kafe ekranlarının sözlüğü, hazır adlar, canlı metin), `sunucu-metni-dil` (sunucunun yazdığı nedenler), `paket-metni-dil` (platform siparişinin ödemesi ve notu, neden alanı), `tests/kisi-dili.test.ts` (kayıt, uçlar, hata anahtarı), `kisi-dili-istemci` (sıra, ortak tablet), `giris-dili` (giriş ekranı ve
 teklif), `kisi-dili-kafe-sabit` ve `kisi-dili-kagit-sabit` (kafe ve kâğıt değişmez), `panel-kisi-dilleri` (panelden gelen dil),
+`ingilizce-etiketler` (adlar, sayılar, terimler), `yonetim-dil-ks37`, `yonetim-dil-kafe`, `kurulum-dil` ve `uyari-dili`
+(yönetim ekranları, sunucunun metinleri, Kurulum kartı, dikkat isteyenler),
 `uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-kalan-dil`, `uzaktan-metni`, `fiyat-metni-dil`, `ikiz-notu-dil`, `uzaktan-personel-imza-sabit`, `yardim-dil`,
 `asistan-dil`, `csv-dil`; uçtan uca `e2e/dil.mjs`
 (`npm run e2e -- --only=dil`) ve `e2e/uzaktan.mjs` `hesapDiliFlow`.

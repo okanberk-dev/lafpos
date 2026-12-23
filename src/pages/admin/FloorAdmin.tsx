@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LayoutGrid, Mic2, Plus, Printer, QrCode as QrCodeIcon, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { cevir, type Dil } from '@shared/dil';
 import { paraSimgesi, parseTL, tl } from '@shared/money';
+import { fisDili } from '@shared/profil';
 import { tableQrUrl } from '@shared/table-qr';
 import { Badge, CARD, DefRow, EmptyState, PageHeader, StatusTabs } from '@/components/admin/ui';
 import { QrCode } from '@/components/QrCode';
@@ -16,6 +18,7 @@ import { printNow } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
 import { layoutChanges, mergeServerTables, settleSaved } from '@/lib/floorLayout';
+import { useT } from '@/lib/dil';
 
 interface Section {
   id: string;
@@ -43,15 +46,16 @@ interface Table {
 /**
  * A4 masa kartları (yazdırma): her kartta masanın QR'ı (sitenin masa adresi), adı ve işletme adı. Sayfa kuralı
  * index.css `.print-sheet`; kart bölünmez (`breakInside`). Sitenin kendi kart sayfasıyla aynı düzen.
+ * Kartı müşteri okur: yazısı personelin değil şubenin dilinde (`dil`).
  */
-function TableCardsSheet({ tables, businessName }: { tables: Table[]; businessName: string }) {
+function TableCardsSheet({ tables, businessName, dil }: { tables: Table[]; businessName: string; dil: Dil }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10mm' }}>
-      {tables.map((t) => (
-        <section key={t.id} style={{ breakInside: 'avoid', border: '1px solid #999', borderRadius: 12, padding: 18, textAlign: 'center', color: '#0c0e1b', background: '#fff' }}>
-          <QrCode value={tableQrUrl(t.qrCode ?? '')} label={`${t.name} QR kodu`} className="mx-auto w-full max-w-56 border-0" />
-          <div style={{ marginTop: 10, fontSize: 22, fontWeight: 700 }}>{t.name}</div>
-          <div style={{ marginTop: 4, fontSize: 13, color: '#5f594e' }}>Menü · Uygulamadan masaya sipariş</div>
+      {tables.map((masa) => (
+        <section key={masa.id} style={{ breakInside: 'avoid', border: '1px solid #999', borderRadius: 12, padding: 18, textAlign: 'center', color: '#0c0e1b', background: '#fff' }}>
+          <QrCode value={tableQrUrl(masa.qrCode ?? '')} label={cevir(dil, 'masaPlani.kart.qr', { name: masa.name })} className="mx-auto w-full max-w-56 border-0" />
+          <div style={{ marginTop: 10, fontSize: 22, fontWeight: 700 }}>{masa.name}</div>
+          <div style={{ marginTop: 4, fontSize: 13, color: '#5f594e' }}>{cevir(dil, 'masaPlani.kart.not')}</div>
           <div style={{ marginTop: 2, fontSize: 12, color: '#5f594e' }}>{businessName}</div>
         </section>
       ))}
@@ -92,6 +96,7 @@ function freeSpot(taken: Table[], w: number, h: number): { x: number; y: number 
 }
 
 export default function FloorAdmin() {
+  const t = useT();
   const boot = useBoot();
   // Masa QR'ı sitenin masa adresini basar, sitedeki masa adı ve karaoke ücreti sitenindir: yalnız siteye bağlı kasada
   // (sunucunun `siteLinked()`; DS-2, Ş-E9). Sitesiz kasada plan, kişi, şekil ve oda yerinde
@@ -222,7 +227,7 @@ export default function FloorAdmin() {
       const next = settleSaved(dirtyRef.current, tablesRef.current, sent, before);
       dirtyRef.current = next;
       setDirty(next);
-      toast.ok('Masa planı kaydedildi');
+      toast.ok(t('masaPlani.kaydedildi'));
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -239,7 +244,7 @@ export default function FloorAdmin() {
       const name = nextTableName(here, tables);
       const r = await post<{ id: string }>('/admin/tables', { sectionId, name, seats: 2, shape: 'square', ...freeSpot(here, NEW_W, NEW_H), w: NEW_W, h: NEW_H });
       setSelected(r.id);
-      toast.ok(`${name} eklendi; sürükleyip yerine koyun`);
+      toast.ok(t('masaPlani.masaEklendi', { name }));
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -248,7 +253,7 @@ export default function FloorAdmin() {
     }
   };
   const addSection = async () => {
-    const name = await promptDialog({ title: 'Yeni bölüm', label: 'Bölüm adı', placeholder: 'Ör. Teras', confirmLabel: 'Bölümü ekle', tone: 'primary', required: true, maxLength: 40 });
+    const name = await promptDialog({ title: t('masaPlani.bolum.yeni'), label: t('masaPlani.bolum.adi'), placeholder: t('masaPlani.bolum.ornek'), confirmLabel: t('masaPlani.bolum.ekleOnay'), tone: 'primary', required: true, maxLength: 40 });
     if (!name) return;
     try {
       const r = await post<{ id: string }>('/admin/sections', { name });
@@ -270,20 +275,20 @@ export default function FloorAdmin() {
   };
 
   /** Masa QR'ı: üret ya da yenile (yenilemede basılı eski kart o anda geçersiz olur) */
-  const makeQr = async (t: Table, rotate = false) => {
+  const makeQr = async (masa: Table, rotate = false) => {
     if (
       rotate &&
       !(await confirmDialog({
-        title: `${t.name} masasının kodu yenilensin mi`,
-        body: 'Eski kod siteye pasif olarak bildirilir; site alana dek eski kart menüyü açmaya devam eder. Yeni kartı yazdırıp eskisini masadan kaldırın',
-        confirmLabel: 'Kodu yenile',
+        title: t('masaPlani.qr.yenileOnay', { name: masa.name }),
+        body: t('masaPlani.qr.yenileMetni'),
+        confirmLabel: t('masaPlani.qr.yenile'),
       }))
     )
       return;
     try {
-      const r = await post<{ qrCode: string; changed: boolean }>(`/admin/tables/${t.id}/qr`, { rotate });
-      setTables((all) => all.map((x) => (x.id === t.id ? { ...x, qrCode: r.qrCode } : x)));
-      toast.ok(rotate ? `${t.name} kodu yenilendi; kartı yeniden yazdırın` : `${t.name} için QR üretildi`);
+      const r = await post<{ qrCode: string; changed: boolean }>(`/admin/tables/${masa.id}/qr`, { rotate });
+      setTables((all) => all.map((x) => (x.id === masa.id ? { ...x, qrCode: r.qrCode } : x)));
+      toast.ok(rotate ? t('masaPlani.qr.yenilendi', { name: masa.name }) : t('masaPlani.qr.uretildi', { name: masa.name }));
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -293,7 +298,7 @@ export default function FloorAdmin() {
     setBusy('qr');
     try {
       const r = await post<{ created: number }>('/admin/tables/qr', {});
-      toast.ok(r.created ? `${r.created} masaya QR üretildi` : 'Bütün masaların QR kodu zaten var');
+      toast.ok(r.created ? t('masaPlani.qr.topluUretildi', { created: r.created }) : t('masaPlani.qr.hepsiVar'));
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -301,15 +306,15 @@ export default function FloorAdmin() {
       setBusy(null);
     }
   };
-  const removeTable = async (t: Table) => {
-    if (!(await confirmDialog({ title: `${t.name} plandan kaldırılsın mı`, body: 'Geçmiş adisyonlar değişmez', confirmLabel: 'Masayı kaldır' }))) return;
+  const removeTable = async (masa: Table) => {
+    if (!(await confirmDialog({ title: t('masaPlani.kaldirOnay', { name: masa.name }), body: t('masaPlani.kaldirMetni'), confirmLabel: t('masaPlani.masayiKaldir') }))) return;
     setSelected(null);
-    await updateTable(t.id, { active: false });
+    await updateTable(masa.id, { active: false });
   };
   const printCards = (list: Table[]) => {
     const withCode = list.filter((t) => t.qrCode);
-    if (!withCode.length) return toast.warn('Önce masalara QR üretin');
-    printNow(<TableCardsSheet tables={withCode} businessName={boot.settings.businessName} />, { sheet: true });
+    if (!withCode.length) return toast.warn(t('masaPlani.qr.onceUretin'));
+    printNow(<TableCardsSheet tables={withCode} businessName={boot.settings.businessName} dil={fisDili(boot.profil)} />, { sheet: true });
   };
 
   const sections = data.data?.sections ?? [];
@@ -329,25 +334,25 @@ export default function FloorAdmin() {
 
   const header = (
     <PageHeader
-      title="Masa planı"
-      description={site ? 'Masaları sürükleyin, köşeden boyutlandırın; QR ve karaoke odası da burada' : odaAcilir ? 'Masaları sürükleyin, köşeden boyutlandırın; saatlik oda da burada' : 'Masaları sürükleyin, köşeden boyutlandırın'}
+      title={t('yonetim.bolum.masaPlani.ad')}
+      description={site ? t('masaPlani.aciklama.site') : odaAcilir ? t('masaPlani.aciklama.oda') : t('masaPlani.aciklama.sade')}
       actions={
         data.data ? (
           <>
             {!site ? null : missingQr > 0 ? (
               <Button icon={<QrCodeIcon className="size-4" />} loading={busy === 'qr'} onClick={makeAllQr}>
-                Eksik QR’ları üret ({missingQr})
+                {t('masaPlani.qr.eksikUret', { missingQr })}
               </Button>
             ) : (
               <Button icon={<Printer className="size-4" />} onClick={() => printCards(qrTables)} disabled={!qrTables.length}>
-                Masa kartlarını yazdır
+                {t('masaPlani.qr.kartlar')}
               </Button>
             )}
             <Button icon={<Plus className="size-4" />} loading={busy === 'masa'} disabled={!sectionId} onClick={addTable}>
-              Masa ekle
+              {t('masaPlani.masaEkle')}
             </Button>
             <Button variant="primary" icon={<Save className="size-4" />} loading={busy === 'plan'} disabled={!changes.length} onClick={saveLayout}>
-              Planı kaydet{changes.length ? ` (${changes.length})` : ''}
+              {t('masaPlani.plani', { ek: changes.length ? ` (${changes.length})` : '' })}
             </Button>
           </>
         ) : undefined
@@ -360,7 +365,7 @@ export default function FloorAdmin() {
     return (
       <div>
         {header}
-        <div role="status" aria-label="Yükleniyor…" className="grid items-start gap-4 xl:grid-cols-[1fr_320px]">
+        <div role="status" aria-label={t('ui.yukleniyor')} className="grid items-start gap-4 xl:grid-cols-[1fr_320px]">
           <Skeleton className="aspect-[16/10] w-full rounded-[var(--r-card)]" />
           <Skeleton className="h-48 rounded-[var(--r-card)]" />
         </div>
@@ -370,7 +375,7 @@ export default function FloorAdmin() {
     return (
       <div>
         {header}
-        <ErrorState className={CARD} title="Masa planı alınamadı" error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
+        <ErrorState className={CARD} title={t('masaPlani.alinamadi')} error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
       </div>
     );
 
@@ -379,20 +384,18 @@ export default function FloorAdmin() {
       {header}
       {siteHourly != null && priceMismatch.length > 0 && (
         <Notice tone="warn" role="status" className="mb-4 text-[13px]">
-          Sitedeki karaoke saat ücreti {tl(siteHourly)},{' '}
-          {priceMismatch.map((t) => `${t.name} ${t.hourlyRate ? tl(t.hourlyRate) : 'ücretsiz'}`).join(', ')}. Sitede ödenen rezervasyonu aşan süre kasada odanın ücretiyle
-          alınır; ikisini aynı tutun
+          {t('masaPlani.ucretFarki', { siteHourly: tl(siteHourly), join: priceMismatch.map((masa) => `${masa.name} ${masa.hourlyRate ? tl(masa.hourlyRate) : t('masaPlani.ucretsiz')}`).join(', ') })}
         </Notice>
       )}
       {/* Bölüm sekmeleri ve yanında "Bölüm ekle": sekmeler telefonda kendi içinde kayar, düğme yerinde kalır (telefonda yalnız ikon) */}
       <div className="flex items-start gap-2 [&>[role=tablist]]:mx-0 [&>[role=tablist]]:min-w-0 [&>[role=tablist]]:flex-1 [&>[role=tablist]]:px-0">
-        <StatusTabs label="Bölüm" value={sectionId} onChange={setSectionId} tabs={sections.map((s) => ({ value: s.id, label: s.name, count: tables.filter((t) => t.sectionId === s.id && t.active).length }))} />
+        <StatusTabs label={t('masaPlani.bolum.ad')} value={sectionId} onChange={setSectionId} tabs={sections.map((s) => ({ value: s.id, label: s.name, count: tables.filter((t) => t.sectionId === s.id && t.active).length }))} />
         <Button icon={<Plus className="size-4" />} onClick={() => void addSection()} className="mb-4 shrink-0 max-sm:w-11 max-sm:px-0">
-          <span className="max-sm:sr-only">Bölüm ekle</span>
+          <span className="max-sm:sr-only">{t('masaPlani.bolum.ekle')}</span>
         </Button>
       </div>
       <p id={keysHint} className="sr-only">
-        Enter ile seçin; ok tuşları masayı taşır, Shift ile ok tuşları boyutlandırır
+        {t('masaPlani.klavye')}
       </p>
       {/* items-start: uzun düzenleme paneli satırı uzatınca 16/10 plan, oranı yüzünden genişleyip kartı taşırıyordu */}
       <div className="grid items-start gap-4 xl:grid-cols-[1fr_320px]">
@@ -409,64 +412,64 @@ export default function FloorAdmin() {
           {visible.length === 0 && (
             <div className="absolute inset-0 grid place-items-center p-4" onPointerDown={(e) => e.stopPropagation()}>
               {sections.length === 0 ? (
-                <EmptyState bare icon={<LayoutGrid />} title="Henüz bölüm yok" action={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void addSection()}>Bölüm ekle</Button>}>
+                <EmptyState bare icon={<LayoutGrid />} title={t('masaPlani.bolum.yok')} action={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void addSection()}>{t('masaPlani.bolum.ekle')}</Button>}>
                   {/* Telefonda plan alçak: açıklama sığmaz, başlık ve düğme yeter */}
-                  <span className="max-sm:hidden">Önce salon, bahçe ya da teras gibi bir bölüm ekleyin; masalar bölümün içine yerleşir</span>
+                  <span className="max-sm:hidden">{t('masaPlani.bolum.yokNot')}</span>
                 </EmptyState>
               ) : (
-                <EmptyState bare icon={<LayoutGrid />} title="Bu bölümde masa yok" action={<Button variant="primary" icon={<Plus className="size-4" />} loading={busy === 'masa'} onClick={addTable}>Masa ekle</Button>}>
-                  <span className="max-sm:hidden">Eklenen masa sol üst köşeye gelir; sürükleyip yerine koyun</span>
+                <EmptyState bare icon={<LayoutGrid />} title={t('masaPlani.bolum.bos')} action={<Button variant="primary" icon={<Plus className="size-4" />} loading={busy === 'masa'} onClick={addTable}>{t('masaPlani.masaEkle')}</Button>}>
+                  <span className="max-sm:hidden">{t('masaPlani.bolum.bosNot')}</span>
                 </EmptyState>
               )}
             </div>
           )}
-          {visible.map((t) => (
+          {visible.map((masa) => (
             <div
-              key={t.id}
+              key={masa.id}
               // Klavye ve ekran okuyucu da seçer: Tab ile gelinir, Enter seçer, oklar taşır (aria-describedby)
               role="button"
               tabIndex={0}
-              aria-pressed={selected === t.id}
-              aria-label={`${t.name}, ${t.kind === 'oda' ? 'saatlik oda' : `${t.seats} kişilik`}${site && t.qrCode ? ', QR kodu var' : ''}`}
+              aria-pressed={selected === masa.id}
+              aria-label={`${masa.name}, ${masa.kind === 'oda' ? t('masaPlani.saatlikOda') : t('masaPlani.kisilikMasa', { seats: masa.seats })}${site && masa.qrCode ? t('masaPlani.qrVar') : ''}`}
               aria-describedby={keysHint}
               // Karonun boyu salonun planından gelir (telefonda plan küçülür): 44 px taraması bu karoları saymaz
               data-tap-ok
-              onPointerDown={(e) => onPointerDown(e, t, 'move')}
-              onKeyDown={(e) => onTileKey(e, t)}
-              data-table-id={t.id}
-              style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%` }}
+              onPointerDown={(e) => onPointerDown(e, masa, 'move')}
+              onKeyDown={(e) => onTileKey(e, masa)}
+              data-table-id={masa.id}
+              style={{ left: `${masa.x}%`, top: `${masa.y}%`, width: `${masa.w}%`, height: `${masa.h}%` }}
               // Karo kitin karo köşesinde (12); seçili masa mürekkep kenarlı (yönetimin seçim dili), ötekiler
               // beyaz ve hafif gölgeyle noktalı zeminden kalkar. Geçiş yalnız renkte: sürüklerken yer anında izler
               className={cn(
                 // Adlı kap (tile): alçak karoda kişi sayısı çekilir, ad kalır (index.css tile-flat; küçük telefonda plan küçülür)
                 'group absolute flex cursor-grab flex-col items-center justify-center gap-0.5 border px-1 text-center [container:tile/size] text-sm font-semibold leading-tight tracking-[-0.01em] text-[var(--admin-text)] transition-[border-color,background-color,box-shadow] duration-150 active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]',
-                t.shape === 'round' ? 'rounded-full' : 'rounded-[var(--r-tile)]',
-                selected === t.id
+                masa.shape === 'round' ? 'rounded-full' : 'rounded-[var(--r-tile)]',
+                selected === masa.id
                   ? 'k-picked'
                   : 'border-[var(--admin-border-field)]/60 bg-[var(--admin-surface)] shadow-[var(--shadow-control)] hover:border-[var(--admin-border-field)]',
               )}
             >
-              {t.name}
+              {masa.name}
               {/* Oda kasadaki masa planı gibi mikrofon ve "Saatlik"le ayrılır (mor zemin değil: mor online siparişin rengi) */}
               <span className="inline-flex items-center gap-1 text-xs font-normal tabular-nums tracking-normal text-[var(--admin-text-mute)] tile-flat:hidden">
-                {t.kind === 'oda' ? (
+                {masa.kind === 'oda' ? (
                   <>
                     <Mic2 aria-hidden="true" className="size-3" />
-                    Saatlik
+                    {t('masaPlani.saatlik')}
                   </>
                 ) : (
-                  `${t.seats} kişi`
+                  t('masaPlani.kisiSayisi', { seats: masa.seats })
                 )}
               </span>
-              {site && t.qrCode && <QrCodeIcon aria-hidden="true" className="absolute left-1.5 top-1.5 size-3.5 text-[var(--admin-text-mute)]" />}
+              {site && masa.qrCode && <QrCodeIcon aria-hidden="true" className="absolute left-1.5 top-1.5 size-3.5 text-[var(--admin-text-mute)]" />}
               {/* Boyutlandırma kulpu yalnız seçili masada (farede üzerine gelince de): her masada hep görünen mavi köşe
                   gürültüydü. Görünen köşe 16 px; parmakla tutturulsun diye dokunma alanı 44 px (farede 24) */}
               <span
-                onPointerDown={(e) => onPointerDown(e, t, 'size')}
+                onPointerDown={(e) => onPointerDown(e, masa, 'size')}
                 aria-hidden="true"
                 className={cn(
                   'absolute -bottom-3 -right-3 z-[1] grid size-11 cursor-nwse-resize place-items-center transition-opacity pointer-fine:-bottom-1 pointer-fine:-right-1 pointer-fine:size-6',
-                  selected === t.id ? 'opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100',
+                  selected === masa.id ? 'opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100',
                 )}
               >
                 <span className="size-4 rounded-sm border-b-2 border-r-2 border-[var(--admin-primary)]" />
@@ -478,22 +481,22 @@ export default function FloorAdmin() {
         <div ref={panel} className={cn(CARD, 'scroll-m-4 p-4 sm:p-5')}>
           {!sel ? (
             <>
-              <EmptyState bare icon={<LayoutGrid />} title="Masa seçilmedi">
-                Düzenlemek için plandan bir masaya dokunun
+              <EmptyState bare icon={<LayoutGrid />} title={t('masaPlani.secilmedi')}>
+                {t('masaPlani.secilmediNot')}
               </EmptyState>
               {visible.length > 0 && (
                 <div className="mt-2 border-t border-[var(--admin-divider)] pt-3">
                   <p className="mb-1 text-[13px] font-medium text-[var(--admin-text-mute)]">{sectionName}</p>
                   {sectionMasa.length > 0 && (
                     <>
-                      <DefRow label="Masa">
+                      <DefRow label={t('masaPlani.masa')}>
                         <span className="tabular-nums">{sectionMasa.length}</span>
                       </DefRow>
-                      <DefRow label="Kapasite">
-                        <span className="tabular-nums">{sectionSeats} kişi</span>
+                      <DefRow label={t('masaPlani.kapasite')}>
+                        <span className="tabular-nums">{t('masaPlani.kapasiteDeger', { sectionSeats })}</span>
                       </DefRow>
                       {site && (
-                        <DefRow label="QR kodu olan">
+                        <DefRow label={t('masaPlani.qrOlan')}>
                           <span className="tabular-nums">
                             {sectionQr} / {sectionMasa.length}
                           </span>
@@ -502,7 +505,7 @@ export default function FloorAdmin() {
                     </>
                   )}
                   {sectionOda > 0 && (
-                    <DefRow label="Saatlik oda">
+                    <DefRow label={t('masaPlani.odaSayisi')}>
                       <span className="tabular-nums">{sectionOda}</span>
                     </DefRow>
                   )}
@@ -515,79 +518,79 @@ export default function FloorAdmin() {
               <div className="border-b border-[var(--admin-divider)] pb-3">
                 <h3 className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]">{sel.name}</h3>
                 {/* Klavyeli cihazda: seçili masa oklarla da taşınır */}
-                <p className="mt-0.5 text-[13px] text-[var(--admin-text-mute)] pointer-coarse:hidden">Ok tuşları taşır, Shift ile boyutlandırır</p>
+                <p className="mt-0.5 text-[13px] text-[var(--admin-text-mute)] pointer-coarse:hidden">{t('masaPlani.klavyeKisa')}</p>
               </div>
-              <Field label="Ad">
+              <Field label={t('masaPlani.form.ad')}>
                 <Input defaultValue={sel.name} key={`n${sel.id}`} onBlur={(e) => e.target.value.trim() && e.target.value !== sel.name && updateTable(sel.id, { name: e.target.value.trim() })} />
               </Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Kişi">
+                <Field label={t('masaPlani.form.kisi')}>
                   <NumberInput key={`s${sel.id}`} value={sel.seats} min={1} max={40} onCommit={(seats) => updateTable(sel.id, { seats })} />
                 </Field>
-                <Field label="Şekil">
+                <Field label={t('masaPlani.form.sekil')}>
                   <Select value={sel.shape} onChange={(e) => updateTable(sel.id, { shape: e.target.value as Table['shape'] })}>
-                    <option value="square">Kare</option>
-                    <option value="rect">Dikdörtgen</option>
-                    <option value="round">Yuvarlak</option>
-                    <option value="bar">Bar tezgâhı</option>
+                    <option value="square">{t('masaPlani.form.kare')}</option>
+                    <option value="rect">{t('masaPlani.form.dikdortgen')}</option>
+                    <option value="round">{t('masaPlani.form.yuvarlak')}</option>
+                    <option value="bar">{t('masaPlani.form.bar')}</option>
                   </Select>
                 </Field>
               </div>
-              <Field label="Tür" hint={!odaAcilir && sel.kind !== 'oda' ? 'Oda için menüde oda ücretinin yazılacağı gizli hizmet ürünü gerekir' : undefined}>
+              <Field label={t('masaPlani.form.tur')} hint={!odaAcilir && sel.kind !== 'oda' ? t('masaPlani.form.odaNot') : undefined}>
                 <Select value={sel.kind} onChange={(e) => updateTable(sel.id, { kind: e.target.value as Table['kind'] })}>
-                  <option value="masa">Masa</option>
+                  <option value="masa">{t('masaPlani.form.turMasa')}</option>
                   <option value="oda" disabled={!odaAcilir && sel.kind !== 'oda'}>
-                    Oda (saatlik ücret, sayaç)
+                    {t('masaPlani.form.oda')}
                   </option>
                 </Select>
               </Field>
               {sel.kind === 'oda' && (
-                <Field label={`Saatlik ücret (${paraSimgesi()})`} hint={siteHourly != null ? `Sitede ${tl(siteHourly)}` : undefined}>
+                <Field label={t('masaPlani.form.ucret', { paraSimgesi: paraSimgesi() })} hint={siteHourly != null ? t('masaPlani.form.sitede', { siteHourly: tl(siteHourly) }) : undefined}>
                   <Input defaultValue={sel.hourlyRate ? String(sel.hourlyRate / 100) : ''} key={`r${sel.id}`} inputMode="decimal" onBlur={(e) => updateTable(sel.id, { hourlyRate: parseTL(e.target.value || '0') || null })} />
                 </Field>
               )}
               {site && (
-                <Field label="Sitedeki masa adı" hint="Sitede ayrı adla tanımlı masanın online siparişini bu masaya düşürür; QR kodu olan masada gerekmez">
-                  <Input defaultValue={sel.siteTableCode ?? ''} key={`c${sel.id}`} placeholder="Ör. Masa 4" spellCheck={false} onBlur={(e) => updateTable(sel.id, { siteTableCode: e.target.value.trim() || null })} />
+                <Field label={t('masaPlani.form.siteAdi')} hint={t('masaPlani.form.siteAdiNot')}>
+                  <Input defaultValue={sel.siteTableCode ?? ''} key={`c${sel.id}`} placeholder={t('masaPlani.form.siteAdiOrnek')} spellCheck={false} onBlur={(e) => updateTable(sel.id, { siteTableCode: e.target.value.trim() || null })} />
                 </Field>
               )}
               {site && sel.kind === 'masa' && (
               <div className="space-y-2 rounded-xl border border-[var(--admin-border)] p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-[var(--admin-text-soft)]">Masa QR</span>
-                  {sel.qrCode ? <Badge tone="success">Kod var</Badge> : <Badge>Kod yok</Badge>}
+                  <span className="text-sm font-medium text-[var(--admin-text-soft)]">{t('masaPlani.qr.baslik')}</span>
+                  {sel.qrCode ? <Badge tone="success">{t('masaPlani.qr.var')}</Badge> : <Badge>{t('masaPlani.qr.yok')}</Badge>}
                 </div>
                 {sel.qrCode ? (
                   <>
                     <div className="flex items-start gap-3">
-                      <QrCode value={tableQrUrl(sel.qrCode)} label={`${sel.name} QR kodu`} className="size-28" />
+                      <QrCode value={tableQrUrl(sel.qrCode)} label={t('masaPlani.kart.qr', { name: sel.name })} className="size-28" />
                       <div className="min-w-0 space-y-1 text-xs text-[var(--admin-text-mute)]">
                         <p className="break-all font-mono text-[13px] font-semibold text-[var(--admin-text)]">{sel.qrCode}</p>
                         <p className="break-all">{tableQrUrl(sel.qrCode)}</p>
-                        <p>Müşteri okutunca sitenin menüsü açılır, uygulamadan bu masaya sipariş verir; sipariş kasada bu masaya düşer</p>
+                        <p>{t('masaPlani.qr.varNot')}</p>
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" icon={<Printer className="size-4" />} onClick={() => printCards([sel])}>
-                        Kartı yazdır
+                        {t('masaPlani.qr.yazdir')}
                       </Button>
                       <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} onClick={() => void makeQr(sel, true)}>
-                        Kodu yenile
+                        {t('masaPlani.qr.yenile')}
                       </Button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <p className="text-xs text-[var(--admin-text-mute)]">Masaya özel QR: müşteri okutunca uygulamadan bu masaya sipariş verir, sipariş kasada masaya düşer. Kodu AsilPOS üretir, sitenin biçimiyle</p>
+                    <p className="text-xs text-[var(--admin-text-mute)]">{t('masaPlani.qr.yokNot')}</p>
                     <Button size="sm" icon={<QrCodeIcon className="size-4" />} onClick={() => void makeQr(sel)}>
-                      QR üret
+                      {t('masaPlani.qr.uret')}
                     </Button>
                   </>
                 )}
               </div>
               )}
               <Button variant="dangerOutline" icon={<Trash2 className="size-4" />} onClick={() => void removeTable(sel)}>
-                Masayı kaldır
+                {t('masaPlani.masayiKaldir')}
               </Button>
             </div>
           )}

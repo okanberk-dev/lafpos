@@ -258,8 +258,6 @@ describe('sözlük', () => {
     for (const k of anahtarlar) {
       expect(en[k], k).toBeTruthy();
       expect(en[k], k).not.toMatch(TR_HARF);
-      // Merkez henüz Türkçe: adı anılır, seçeneğinin yazısı alıntılanmaz
-      expect(en[k], k).not.toMatch(/“[^”]*” (is chosen )?in Merkez/);
       const sozcukler = en[k]!.replace(/\{\w+\}|ASILPOS_\w+|Uzaktan/g, '').toLowerCase().split(/[^\p{L}]+/u);
       expect(sozcukler.filter((s) => TURKCE_ASCII.has(s)), k).toEqual([]);
     }

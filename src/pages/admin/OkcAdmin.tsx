@@ -3,7 +3,6 @@ import { CheckCircle2, Landmark, Link2, Pencil, PlugZap, Printer, Radar, RotateC
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { tl } from '@shared/money';
-import { fmtDateTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog, type ConfirmOptions } from '@/components/ui/Confirm';
 import { Field, Input, Label, Toggle } from '@/components/ui/Field';
@@ -17,6 +16,9 @@ import type { BankEodSlip } from '@/lib/print';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { REMOTE } from '@/lib/remote';
+import { t, useDilDegeri, useT, parcala } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 import { MealCardMap, PavoQuickSetup, TokenKabloCard, type TokenKabloStatus } from './OkcKurulum';
 import type { ExternalMealPlan, MealPosPlan } from '@shared/yemek-karti';
@@ -125,51 +127,46 @@ type Mode = OkcStatus['mode'];
 /** Cihazda her zaman eşlenebilen oranlar; menüde başka bir oran varsa o da listelenir */
 const RATES = ['1', '10', '20'];
 
-const PROVIDER_LABEL: Record<Provider, string> = { kapali: 'Kapalı', simulator: 'Eğitim cihazı', tokenkablo: 'Token kablolu', tokenx: 'Token bulut', pavo: 'Pavo' };
-const MODE_LABEL: Record<Mode, string> = { anlik: 'Kasada ödeme', liste: 'Masada ödeme' };
+const PROVIDER_LABEL: Record<Provider, string> = { get kapali() { return t('yazarkasa.saglayici.kapali'); }, get simulator() { return t('yazarkasa.saglayici.egitim'); }, get tokenkablo() { return t('yazarkasa.saglayici.kablo'); }, get tokenx() { return t('yazarkasa.saglayici.bulut'); }, pavo: 'Pavo' };
+const MODE_LABEL: Record<Mode, string> = { get anlik() { return t('yazarkasa.mod.kasada'); }, get liste() { return t('yazarkasa.mod.masada'); } };
 /** Ödeme yerinin anlamı; Token cihazında aynı mod ayrıca seçilir */
 const MODE_HINT: Record<Mode, { what: string; token: string }> = {
-  anlik: { what: 'Sepet hemen cihaza düşer, ödeme kasada alınır', token: 'Token cihazında “Sepet ödemesini hemen al” seçili olmalı' },
-  liste: { what: 'Cihaz açık hesapları listeler, ödeme masada alınır', token: 'Token cihazında “Birden fazla sepeti listele” seçili olmalı' },
+  anlik: { get what() { return t('yazarkasa.mod.kasadaNe'); }, get token() { return t('yazarkasa.mod.kasadaToken'); } },
+  liste: { get what() { return t('yazarkasa.mod.masadaNe'); }, get token() { return t('yazarkasa.mod.masadaToken'); } },
 };
-const DOC_LABEL: Record<string, string> = { okc_fis: 'Mali fiş', bilgi_fisi: 'Bilgi fişi', e_arsiv: 'e-Arşiv', e_fatura: 'e-Fatura' };
+const DOC_LABEL: Record<string, string> = { get okc_fis() { return t('yazarkasa.belge.mali'); }, get bilgi_fisi() { return t('yazarkasa.belge.bilgi'); }, get e_arsiv() { return t('yazarkasa.belge.eArsiv'); }, e_fatura: 'e-Fatura' };
 
 /**
  * Bağlantı değişince sorulur: mali fiş buna bağlı. Kapatmak yıkıcı (kırmızı): adisyon cihaza gitmez, fişi kasiyer
  * yazarkasada elle keser; öteki seçimler bundan sonraki hesapların nereye gideceğini söyler
  */
 const PROVIDER_CONFIRM: Record<Provider, ConfirmOptions> = {
-  kapali: { title: 'Yazarkasa bağlantısı kapatılsın mı', body: 'Adisyonlar cihaza gitmez; mali fişi kasiyer yazarkasada elle keser', confirmLabel: 'Bağlantıyı kapat', tone: 'danger' },
-  simulator: { title: 'Eğitim cihazına geçilsin mi', body: 'Hesaplar eğitim cihazı ekranına gider, mali fiş kesilmez; gerçek cihaz bağlanana kadar deneme ve eğitim için', confirmLabel: 'Eğitim cihazına geç', tone: 'primary' },
-  tokenx: { title: 'Token bulut bağlantısına geçilsin mi', body: 'Bundan sonraki hesaplar TokenX Connect bulutu üzerinden Token cihazına gider; ödeme ve mali fiş cihazda alınır', confirmLabel: 'Token buluta geç', tone: 'primary' },
+  kapali: { get title() { return t('yazarkasa.onay.kapat.baslik'); }, get body() { return t('yazarkasa.onay.kapat.metin'); }, get confirmLabel() { return t('yazarkasa.onay.kapat.dugme'); }, tone: 'danger' },
+  simulator: { get title() { return t('yazarkasa.onay.egitim.baslik'); }, get body() { return t('yazarkasa.onay.egitim.metin'); }, get confirmLabel() { return t('yazarkasa.onay.egitim.dugme'); }, tone: 'primary' },
+  tokenx: { get title() { return t('yazarkasa.onay.bulut.baslik'); }, get body() { return t('yazarkasa.onay.bulut.metin'); }, get confirmLabel() { return t('yazarkasa.onay.bulut.dugme'); }, tone: 'primary' },
   tokenkablo: {
-    title: 'Token kabloluya geçilsin mi',
-    body: 'Bundan sonraki hesaplar kasa bilgisayarına kabloyla bağlı Token cihazına (Beko 300TR, X30TR) gider; ödeme ve mali fiş cihazda alınır',
-    confirmLabel: 'Token kabloluya geç',
+    get title() { return t('yazarkasa.onay.kablo.baslik'); },
+    get body() { return t('yazarkasa.onay.kablo.metin'); },
+    get confirmLabel() { return t('yazarkasa.onay.kablo.dugme'); },
     tone: 'primary',
   },
   pavo: {
-    title: 'Pavo cihazına geçilsin mi',
-    body: 'Bundan sonraki hesaplar kafenin ağındaki Pavo cihazına gider; ödeme cihazda alınır, e-Arşiv belgesi cihazdan çıkar. Önce cihazı eşleştirin ve küçük bir satışla deneyin',
-    confirmLabel: 'Pavo’ya geç',
+    get title() { return t('yazarkasa.onay.pavo.baslik'); },
+    get body() { return t('yazarkasa.onay.pavo.metin'); },
+    get confirmLabel() { return t('yazarkasa.onay.pavo.dugme'); },
     tone: 'primary',
   },
 };
 
 /** Bağlantısı henüz olmayan markalar: neden ve üreticiden ne istenecek (docs/04-OKC.md'de ayrıntı) */
 const OTHER_VENDORS: { name: string; channel: string; state: string }[] = [
-  { name: 'Hugin', channel: 'Cloud Link (TSM)', state: 'Açık belge eksik: satış sonucunun ödeme, Z ve fiş alanları istenecek' },
-  { name: 'Ingenico', channel: 'GMP-3 DLL (Windows)', state: 'Geliştirici programı ve sürüm başına kayıt gerekir' },
-  { name: 'Verifone, Inpos, Profilo, PayGo, Vera', channel: 'TSM ya da kablolu', state: 'Açık belge yok; üreticiden istenecek' },
+  { name: 'Hugin', channel: 'Cloud Link (TSM)', get state() { return t('yazarkasa.marka.hugin'); } },
+  { name: 'Ingenico', channel: 'GMP-3 DLL (Windows)', get state() { return t('yazarkasa.marka.ingenico'); } },
+  { name: 'Verifone, Inpos, Profilo, PayGo, Vera', get channel() { return t('yazarkasa.marka.tsm'); }, get state() { return t('yazarkasa.marka.belgeYok'); } },
 ];
 
 /** Hesabın cihaza gidişi, sırasıyla ("Nasıl çalışır" kartı) */
-const STEPS = [
-  'Ödeme penceresinde “Hesabı yazarkasaya gönder”e basılır (kalem seçerek bölünmüş hesap da gönderilebilir)',
-  'Kasiyer cihazda nakit, kart ya da yemek kartıyla ödemeyi alır; mali fiş cihazdan çıkar',
-  'Sonuç AsilPOS’a gelir, ödemeler adisyona işlenir, adisyon kapanır; Z no ve fiş no adisyonda kalır',
-  'Cihazda fiş iptal edilirse AsilPOS ödemesi geri alınır, adisyon yeniden açılır ve patron paneline alarm düşer',
-];
+const STEPS = ['yazarkasa.adimlar.gonder', 'yazarkasa.adimlar.ode', 'yazarkasa.adimlar.sonuc', 'yazarkasa.adimlar.iptal'] as const;
 
 /** Yazılan adresin kısa hâli: varsayılan şema ve port gösterilmez (192.168.1.50) */
 const shortAddress = (url: string | null) => (url ?? '').replace(/^https:\/\//, '').replace(/:4567$/, '');
@@ -180,6 +177,8 @@ const shortAddress = (url: string | null) => (url ?? '').replace(/^https:\/\//, 
  * da seri no değiştiyse eşleştirme sıfırlanır (sunucu); sıradaki adım "Eşleştir"
  */
 function PavoDeviceForm({ s, onCancel }: { s: OkcStatus; onCancel?: () => void }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const [address, setAddress] = useState(() => shortAddress(s.pavo.url));
   const [serial, setSerial] = useState(s.pavo.serial ?? '');
@@ -189,14 +188,14 @@ function PavoDeviceForm({ s, onCancel }: { s: OkcStatus; onCancel?: () => void }
 
   const save = async () => {
     if (doing) return;
-    if (!address.trim()) return setError({ field: 'address', message: 'Cihazın IP adresini yazın' });
-    if (!serial.trim()) return setError({ field: 'serial', message: 'Seri numarasını yazın' });
+    if (!address.trim()) return setError({ field: 'address', message: t('yazarkasa.pavo.adresGerekli') });
+    if (!serial.trim()) return setError({ field: 'serial', message: t('yazarkasa.pavo.seriGerekli') });
     setDoing('save');
     setError(null);
     try {
       const next = await put<OkcStatus>('/okc/pavo', { address, serial });
       qc.setQueryData(['okc', 'status'], next);
-      toast.ok(next.pavo.paired ? 'Pavo cihazının bilgileri kaydedildi' : 'Pavo cihazı kaydedildi; şimdi Eşleştir’e basın');
+      toast.ok(next.pavo.paired ? t('yazarkasa.pavo.bilgiKaydedildi') : t('yazarkasa.pavo.cihazKaydedildi'));
       onCancel?.();
     } catch (e) {
       const code = (e as { code?: string | null }).code;
@@ -234,10 +233,10 @@ function PavoDeviceForm({ s, onCancel }: { s: OkcStatus; onCancel?: () => void }
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Cihazın IP adresi" hint="Port yazılmazsa 4567" error={error?.field === 'address' ? error.message : null}>
+        <Field label={t('yazarkasa.pavo.adres')} hint={t('yazarkasa.pavo.adresNot')} error={error?.field === 'address' ? error.message : null}>
           <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="192.168.1.50" inputMode="url" autoCapitalize="none" spellCheck={false} className="tabular" />
         </Field>
-        <Field label="Seri numarası" hint="Cihazda Terminal Ayarları › Seri Numarası (PAV ile başlar; Terminal ID değil)" error={error?.field === 'serial' ? error.message : null}>
+        <Field label={t('yazarkasa.pavo.seri')} hint={t('yazarkasa.pavo.seriNotUzun')} error={error?.field === 'serial' ? error.message : null}>
           <Input value={serial} onChange={(e) => setSerial(e.target.value.toUpperCase())} placeholder="PAV860…" autoCapitalize="characters" spellCheck={false} className="tabular" />
         </Field>
       </div>
@@ -250,7 +249,7 @@ function PavoDeviceForm({ s, onCancel }: { s: OkcStatus; onCancel?: () => void }
         <div className="space-y-2 rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-4 ring-1 ring-inset ring-[var(--admin-border)]">
           {found.candidates.length ? (
             <>
-              <p className="text-xs font-medium text-[var(--admin-text-mute)]">Ağda bulunan Pavo cihazları</p>
+              <p className="text-xs font-medium text-[var(--admin-text-mute)]">{t('yazarkasa.pavo.agdaki')}</p>
               <ul className="divide-y divide-[var(--admin-divider)]">
                 {found.candidates.map((c) => (
                   <li key={c.url} className="flex flex-wrap items-center gap-2.5 py-1.5">
@@ -258,15 +257,15 @@ function PavoDeviceForm({ s, onCancel }: { s: OkcStatus; onCancel?: () => void }
                       <span className="tabular block font-medium text-[var(--admin-text)] [overflow-wrap:anywhere]">{shortAddress(c.url)}</span>
                       {/* Seri no yazılıysa cihaz onu denetledi: tutuyorsa onay, tutmuyorsa cihazın sözü */}
                       {c.unrecognized ? (
-                        <span className="block text-xs text-[var(--admin-text-mute)]">{c.message}; seçip “Bağlantıyı dene” ile doğrulayın</span>
+                        <span className="block text-xs text-[var(--admin-text-mute)]">{t('yazarkasa.pavo.secDogrula', { cihaz: sunucuMetni(dil, c.message) ?? '' })}</span>
                       ) : found.serial && (
                         <span className={cn('block text-xs', c.ok ? 'text-[var(--admin-success)]' : 'text-[var(--admin-text-mute)]')}>
-                          {c.ok ? 'Seri no tutuyor' : `Cihaz: ${c.message ?? 'seri no tutmuyor'}`}
+                          {c.ok ? t('yazarkasa.pavo.seriTutuyor') : t('yazarkasa.pavo.cihazSozu', { ek: c.message ? sunucuMetni(dil, c.message) : t('yazarkasa.pavo.seriTutmuyor') })}
                         </span>
                       )}
                     </span>
                     <Button size="sm" variant="soft" onClick={() => setAddress(shortAddress(c.url))} disabled={shortAddress(c.url) === address.trim()}>
-                      {shortAddress(c.url) === address.trim() ? 'Seçildi' : 'Bunu kullan'}
+                      {shortAddress(c.url) === address.trim() ? t('yazarkasa.pavo.secildi') : t('yazarkasa.pavo.bunuKullan')}
                     </Button>
                   </li>
                 ))}
@@ -275,41 +274,40 @@ function PavoDeviceForm({ s, onCancel }: { s: OkcStatus; onCancel?: () => void }
           ) : (
             <p className="text-sm text-[var(--admin-text-soft)]">
               {found.scanned
-                ? `Ağda Pavo bulunamadı (${found.subnets.join(', ')} tarandı). Cihaz açık ve kasayla aynı ağda mı, cihazda REST açık mı bakın; adresi cihazın Network Ayarları’ndan da okuyabilirsiniz`
-                : 'Bu bilgisayarın yerel ağ adresi bulunamadı; cihazın adresini Network Ayarları’ndan okuyup yazın'}
+                ? t('yazarkasa.pavo.bulunamadi', { join: found.subnets.join(', ') })
+                : t('yazarkasa.pavo.agYok')}
             </p>
           )}
         </div>
       )}
       <div className="flex flex-wrap gap-2 max-sm:[&>*]:grow">
         <Button type="submit" variant="primary" icon={<Save className="size-4" />} loading={doing === 'save'} disabled={!!doing && doing !== 'save'}>
-          Kaydet
+          {t('ayarlar.kaydet')}
         </Button>
         <Button icon={<Radar className="size-4" />} loading={doing === 'find'} disabled={!!doing && doing !== 'find'} onClick={() => void find()}>
-          Cihazı ağda ara
+          {t('yazarkasa.pavo.agdaAra')}
         </Button>
         {onCancel && (
           <Button variant="ghost" disabled={!!doing} onClick={onCancel}>
-            Vazgeç
+            {t('ayarlar.vazgec')}
           </Button>
         )}
       </div>
-      {doing === 'find' && <p className="text-xs text-muted">Ağ taranıyor; 15-20 saniye sürebilir</p>}
+      {doing === 'find' && <p className="text-xs text-muted">{t('yazarkasa.pavo.taraniyor')}</p>}
     </form>
   );
 }
 
 /** Pavo kurulumu: cihazın kendi ayarları (Pavo seçiliyse kartının altında; bilgiler eksikse açık) */
 function PavoSetup({ open }: { open?: boolean }) {
+  const t = useT();
   return (
     <SetupNotes open={open}>
       <p>
-        Cihaz ve kasa bilgisayarı aynı ağda olmalı (Wi-Fi ya da kablo). Cihazda Ayarlar › Çevresel Donanımlar › Network Ayarları’nda REST açık olmalı ve REST ağı Wi-Fi ya da
-        Ethernet seçili olmalı (mobil veride çalışmaz). Cihazın IP adresini modemden sabitlerseniz adres değişmez.
+        {t('yazarkasa.pavo.kurulum1')}
       </p>
       <p>
-        Adresi ve seri numarasını yukarıya yazın (ya da “Cihazı ağda ara”), “Eşleştir”e basıp cihazdaki onay ekranını onaylayın, “Bağlantıyı dene” ile doğrulayın. İlk satışı küçük
-        bir tutarla deneyin: cihaz gerçek e-Arşiv belgesi keser. Pavo günde bir eşleştirmeyi önerir. Ayrıntı: <code className={CODE}>docs/04-YAZARKASA.md</code>
+        {parcala(t('yazarkasa.pavo.kurulum2'), { kod: <code className={CODE}>docs/04-YAZARKASA.md</code> })}
       </p>
     </SetupNotes>
   );
@@ -317,28 +315,27 @@ function PavoSetup({ open }: { open?: boolean }) {
 
 /** Token kurulumu: Token seçiliyse kartının hemen altında (eksikse açık), değilse sayfa sonunda kapalı */
 function TokenSetup({ open }: { open?: boolean }) {
+  const t = useT();
   return (
     <SetupNotes open={open}>
       <p>
-        TokenX Connect bilgileri (kimlik ve sepet adresi, uygulama kimliği ve anahtarı, terminal, masada ödeme için şube, webhook anahtarı) Token’dan alınır ve{' '}
-        <Link to="/yonetim/baglanti-bilgileri" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">
-          Yönetim › Bağlantı bilgileri
-        </Link>
-        ’ne yazılır; AsilPOS birkaç saniyede yeni bilgilerle açılır, sonra “Bağlantıyı dene”.
+        {parcala(t('yazarkasa.token.kurulum1'), { bag: <Link to="/yonetim/baglanti-bilgileri" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">
+          {t('yazarkasa.token.baglantiBilgileri')}
+        </Link> })}
       </p>
       <p>
-        Ayrıntı ve diğer markalar için üreticiden istenecekler: <code className={CODE}>docs/04-YAZARKASA.md</code>
+        {parcala(t('yazarkasa.token.kurulum2'), { kod: <code className={CODE}>docs/04-YAZARKASA.md</code> })}
       </p>
     </SetupNotes>
   );
 }
 
 const EOD_BADGE: Record<PavoEod['status'], { tone: 'success' | 'danger' | 'warning' | 'info' | 'neutral'; label: string }> = {
-  ok: { tone: 'success', label: 'Alındı' },
-  failed: { tone: 'danger', label: 'Alınamadı' },
-  unknown: { tone: 'warning', label: 'Sonuç belirsiz' },
-  running: { tone: 'info', label: 'Sürüyor' },
-  skipped: { tone: 'neutral', label: 'Atlandı' },
+  ok: { tone: 'success', get label() { return t('yazarkasa.bankaGunSonu.durum.alindi'); } },
+  failed: { tone: 'danger', get label() { return t('yazarkasa.bankaGunSonu.durum.alinamadi'); } },
+  unknown: { tone: 'warning', get label() { return t('yazarkasa.bankaGunSonu.durum.belirsiz'); } },
+  running: { tone: 'info', get label() { return t('yazarkasa.bankaGunSonu.durum.suruyor'); } },
+  skipped: { tone: 'neutral', get label() { return t('yazarkasa.bankaGunSonu.durum.atlandi'); } },
 };
 
 /**
@@ -346,6 +343,8 @@ const EOD_BADGE: Record<PavoEod['status'], { tone: 'success' | 'danger' | 'warni
  * toplam ve banka satırları), gün kapanınca otomatik alma anahtarı, elle alma ve doğrulama. Tutarlar kör kasada gelmez
  */
 function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus; onAuto: (v: boolean) => void; savingAuto: boolean; onFis: (v: boolean) => void; savingFis: boolean }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const [running, setRunning] = useState<'eod' | 'verify' | 'reprint' | null>(null);
   const boot = useBoot();
@@ -360,7 +359,7 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
     try {
       const { slip } = await post<{ slip: BankEodSlip }>('/okc/eod/slip', { again: true });
       await printBankEodSlip(boot, slip);
-      toast.ok('Gün sonu kâğıdı yazıcıya gönderildi');
+      toast.ok(t('yazarkasa.bankaGunSonu.kagitGonderildi'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -373,9 +372,9 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
     if (
       what === 'eod' &&
       !(await confirmDialog({
-        title: 'Cihazda gün sonu alınsın mı',
-        body: 'Cihaz bankalardaki kart işlemlerini kapatır (batch). Bundan sonra bu işlemler iptal edilemez, yalnız iade edilebilir',
-        confirmLabel: 'Gün sonu al',
+        title: t('yazarkasa.bankaGunSonu.onay'),
+        body: t('yazarkasa.bankaGunSonu.onayMetni'),
+        confirmLabel: t('yazarkasa.bankaGunSonu.onayDugme'),
         tone: 'primary',
       }))
     )
@@ -384,13 +383,13 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
     try {
       if (what === 'eod') {
         await post('/okc/eod', {});
-        toast.ok('Cihazda gün sonu alındı');
+        toast.ok(t('yazarkasa.bankaGunSonu.alindi'));
       } else {
         // Değişen sonuç ya "alındı" (cihazda bulundu) ya da "alınmamış" (yeniden denenmeli)
         const r = await post<{ changed: boolean; message: string; record: Pick<PavoEod, 'status'> | null }>('/okc/eod/verify', {});
-        if (!r.changed) toast.info(r.message);
-        else if (r.record?.status === 'ok') toast.ok(r.message);
-        else toast.warn(r.message);
+        if (!r.changed) toast.info(sunucuMetni(dil, r.message));
+        else if (r.record?.status === 'ok') toast.ok(sunucuMetni(dil, r.message));
+        else toast.warn(sunucuMetni(dil, r.message));
       }
     } catch (e) {
       toast.err(errorMessage(e));
@@ -404,7 +403,7 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
   const diff = eod && eod.status === 'ok' && eod.grandTotalKurus != null && eod.dayCardKurus != null ? eod.grandTotalKurus - eod.dayCardKurus : 0;
   return (
     <Card
-      title="Gün sonu (banka)"
+      title={t('yazarkasa.bankaGunSonu.baslik')}
       actions={
         badge ? (
           <Badge tone={badge.tone} dot>
@@ -414,47 +413,47 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
       }
       bodyClassName="space-y-4 text-sm"
     >
-      <p className="text-muted">Cihaz bankalardaki kart işlemlerini kapatır. AsilPOS gün sonu bunu beklemez: cihaz yanıt vermese de gün kapanır, sonuç burada görünür</p>
+      <p className="text-muted">{t('yazarkasa.bankaGunSonu.aciklama')}</p>
       {eod ? (
         <div className="max-w-2xl">
-          <DefRow label="Son deneme">
-            {fmtDateTime(eod.at)} · {eod.trigger === 'elle' ? 'elle' : 'gün kapanınca'}
+          <DefRow label={t('yazarkasa.bankaGunSonu.sonDeneme')}>
+            {tarihSaat(eod.at, dil)} · {eod.trigger === 'elle' ? t('yazarkasa.tetikElle') : t('yazarkasa.bankaGunSonu.kendiliginden')}
           </DefRow>
           {eod.batchNo && (
-            <DefRow label="Batch no">
+            <DefRow label={t('yazarkasa.bankaGunSonu.batch')}>
               <span className="tabular">{eod.batchNo}</span>
             </DefRow>
           )}
           {eod.deviceDateTime && (
-            <DefRow label="Cihaz saati">
+            <DefRow label={t('yazarkasa.bankaGunSonu.cihazSaati')}>
               <span className="tabular">{eod.deviceDateTime}</span>
             </DefRow>
           )}
           {eod.status === 'ok' && (eod.grandTotalKurus != null || eod.amountsHidden) && (
-            <DefRow label="Genel toplam">{eod.amountsHidden ? <span className="font-normal text-[var(--admin-text-mute)]">Gizli</span> : <span className="tabular">{tl(eod.grandTotalKurus!)}</span>}</DefRow>
+            <DefRow label={t('yazarkasa.bankaGunSonu.toplam')}>{eod.amountsHidden ? <span className="font-normal text-[var(--admin-text-mute)]">{t('yazarkasa.bankaGunSonu.gizli')}</span> : <span className="tabular">{tl(eod.grandTotalKurus!)}</span>}</DefRow>
           )}
           {diff !== 0 && (
-            <DefRow label={eod.dayCardSinceBatch ? `AsilPOS kartı (batch ${eod.dayCardSinceBatch} sonrası)` : 'AsilPOS kart toplamı'}>
+            <DefRow label={eod.dayCardSinceBatch ? t('yazarkasa.bankaGunSonu.kartSonrasi', { dayCardSinceBatch: eod.dayCardSinceBatch }) : t('yazarkasa.bankaGunSonu.kartToplami')}>
               <span className="tabular">{tl(eod.dayCardKurus!)}</span>
             </DefRow>
           )}
           {eod.earlier.length > 0 && (
-            <DefRow label="Aynı günün önceki gün sonları">
-              <span className="tabular">{eod.earlier.map((b) => b.batchNo ?? 'batch no yok').join(', ')}</span>
+            <DefRow label={t('yazarkasa.bankaGunSonu.oncekiler')}>
+              <span className="tabular">{eod.earlier.map((b) => b.batchNo ?? t('yazarkasa.bankaGunSonu.batchYok')).join(', ')}</span>
             </DefRow>
           )}
         </div>
       ) : (
-        <p className="text-muted">Bu cihazda AsilPOS’tan henüz gün sonu alınmadı</p>
+        <p className="text-muted">{t('yazarkasa.bankaGunSonu.yok')}</p>
       )}
       {eod && eod.status === 'ok' && eod.acquirers.length > 0 && (
         <div>
-          <p className="text-xs font-medium text-[var(--admin-text-mute)]">Bankalar</p>
+          <p className="text-xs font-medium text-[var(--admin-text-mute)]">{t('yazarkasa.bankaGunSonu.bankalar')}</p>
           <ul className="mt-1 max-w-md divide-y divide-[var(--admin-divider)]">
             {eod.acquirers.map((a, i) => (
               <li key={`${a.name}-${i}`} className="flex items-center gap-2.5 py-1.5">
                 <span className="min-w-0 flex-1 truncate text-[var(--admin-text)]">{a.name}</span>
-                {a.count != null && <span className="shrink-0 text-xs tabular-nums text-[var(--admin-text-mute)]">{a.count} işlem</span>}
+                {a.count != null && <span className="shrink-0 text-xs tabular-nums text-[var(--admin-text-mute)]">{t('yazarkasa.bankaGunSonu.islem', { count: a.count })}</span>}
                 {a.totalKurus != null && <span className="shrink-0 tabular-nums font-medium text-[var(--admin-text)]">{tl(a.totalKurus)}</span>}
               </li>
             ))}
@@ -462,13 +461,13 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
         </div>
       )}
       {diff !== 0 && (
-        <Notice tone="warn" title="Cihazın toplamı AsilPOS’un kart toplamından farklı" className="text-[13px]">
-          Cihazda AsilPOS dışı ya da başka güne ait kart işlemi, başka cihazda alınan kart ödemesi olabilir; denetim kaydında ayrıntı var
+        <Notice tone="warn" title={t('yazarkasa.bankaGunSonu.fark')} className="text-[13px]">
+          {t('yazarkasa.bankaGunSonu.farkNot')}
         </Notice>
       )}
       {eod && eod.status !== 'ok' && eod.message && (
-        <Notice tone={eod.status === 'failed' ? 'danger' : eod.status === 'unknown' ? 'warn' : 'info'} title={eod.status === 'unknown' ? 'Önce doğrulayın' : undefined} className="text-[13px] [overflow-wrap:anywhere]">
-          {eod.message}
+        <Notice tone={eod.status === 'failed' ? 'danger' : eod.status === 'unknown' ? 'warn' : 'info'} title={eod.status === 'unknown' ? t('yazarkasa.bankaGunSonu.onceDogrula') : undefined} className="text-[13px] [overflow-wrap:anywhere]">
+          {sunucuMetni(dil, eod.message)}
         </Notice>
       )}
       <div className="max-w-2xl border-t border-[var(--admin-divider)] pt-4">
@@ -477,8 +476,8 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
           checked={s.pavoAutoEod}
           disabled={savingAuto}
           onChange={onAuto}
-          label="Gün kapanınca cihazda gün sonu al"
-          hint="AsilPOS gün sonundan hemen sonra, gün başına bir kez; cihaz alamazsa ya da yanıt vermezse alarm düşer, yeniden deneme elle"
+          label={t('yazarkasa.bankaGunSonu.oto')}
+          hint={t('yazarkasa.bankaGunSonu.otoNot')}
         />
         {s.pavoEodFis !== undefined && (
           <Toggle
@@ -487,40 +486,40 @@ function PavoEodCard({ s, onAuto, savingAuto, onFis, savingFis }: { s: OkcStatus
             checked={s.pavoEodFis}
             disabled={savingFis}
             onChange={onFis}
-            label="Gün sonu kâğıdı fiş yazıcısından da çıksın"
-            hint="Cihaz kendi slibini her gün sonunda basar. Açıkken kasa ekranı fiş yazıcısından da AsilPOS Z’sini ve bankalarla Pavo - AsilPOS kıyasını basar (her gün sonunda bir kez; kör kasada Z basılmaz)"
+            label={t('yazarkasa.bankaGunSonu.fis')}
+            hint={t('yazarkasa.bankaGunSonu.fisNot')}
           />
         )}
       </div>
       <div className="flex flex-wrap gap-2 border-t border-[var(--admin-divider)] pt-4 max-sm:[&>*]:grow">
         <Button icon={<Landmark className="size-4" />} loading={running === 'eod'} disabled={!ready || !!running || !!s.pavo.busy} onClick={() => void run('eod')}>
-          Cihazda gün sonu al
+          {t('yazarkasa.bankaGunSonu.al')}
         </Button>
         <Button icon={<ShieldCheck className="size-4" />} loading={running === 'verify'} disabled={!ready || !!running || !!s.pavo.busy} onClick={() => void run('verify')}>
-          Doğrula
+          {t('yazarkasa.bankaGunSonu.dogrula')}
         </Button>
         {canReprint && eod?.status === 'ok' && eod.batchNo && (
           <Button icon={<Printer className="size-4" />} loading={running === 'reprint'} disabled={!!running} onClick={() => void reprint()}>
-            Kâğıdı yeniden bas
+            {t('yazarkasa.bankaGunSonu.yenidenBas')}
           </Button>
         )}
       </div>
       {running === 'eod' ? (
-        <p className="text-xs text-muted">Cihaz bankalara bağlanıyor; birkaç dakika sürebilir</p>
+        <p className="text-xs text-muted">{t('yazarkasa.bankaGunSonu.baglaniyor')}</p>
       ) : (
-        !ready && <p className="text-xs text-muted">Gün sonu için cihaz eşleştirilmiş olmalı</p>
+        !ready && <p className="text-xs text-muted">{t('yazarkasa.bankaGunSonu.eslesmeGerek')}</p>
       )}
     </Card>
   );
 }
 
 const ORAN_ROZET: Record<OranDurumu, { tone: 'success' | 'info' | 'warning' | 'danger'; label: string }> = {
-  tamam: { tone: 'success', label: 'Eşli' },
-  eslenecek: { tone: 'info', label: 'Satışta eşlenir' },
-  cihazda_yok: { tone: 'danger', label: 'Cihazda yok' },
-  eslesmiyor: { tone: 'warning', label: 'Cihazla çelişiyor' },
-  eslenmemis: { tone: 'warning', label: 'Eşlenmedi' },
-  pavo_yok: { tone: 'danger', label: 'Pavo almıyor' },
+  tamam: { tone: 'success', get label() { return t('yazarkasa.kisim.durum.esli'); } },
+  eslenecek: { tone: 'info', get label() { return t('yazarkasa.kisim.durum.satista'); } },
+  cihazda_yok: { tone: 'danger', get label() { return t('yazarkasa.kisim.durum.yok'); } },
+  eslesmiyor: { tone: 'warning', get label() { return t('yazarkasa.kisim.durum.celisiyor'); } },
+  eslenmemis: { tone: 'warning', get label() { return t('yazarkasa.kisim.durum.eslenmedi'); } },
+  pavo_yok: { tone: 'danger', get label() { return t('yazarkasa.kisim.durum.pavo'); } },
 };
 
 /**
@@ -528,17 +527,19 @@ const ORAN_ROZET: Record<OranDurumu, { tone: 'success' | 'info' | 'warning' | 'd
  * satıştan önce görülür (kaç ürün, ilk üçü, ne yapılacağı)
  */
 function KisimDurumu({ kisim }: { kisim: KisimRaporu }) {
+  const t = useT();
+  const dil = useDilDegeri();
   return (
     <div className="space-y-3">
       {kisim.issues.map((r) => (
-        <Notice key={r.rate} tone={r.state === 'cihazda_yok' ? 'danger' : 'warn'} title={`%${r.rate} KDV`} className="text-[13px] [overflow-wrap:anywhere]">
-          {r.message}
+        <Notice key={r.rate} tone={r.state === 'cihazda_yok' ? 'danger' : 'warn'} title={t('yazarkasa.kisim.kdv', { rate: r.rate })} className="text-[13px] [overflow-wrap:anywhere]">
+          {sunucuMetni(dil, r.message)}
         </Notice>
       ))}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 [&>*]:min-w-0">
         <div className="rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-4 ring-1 ring-inset ring-[var(--admin-border)]">
           <p className="text-xs font-medium text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
-            Cihazın bildirdiği kısımlar{kisim.readAt ? ` · ${fmtDateTime(kisim.readAt)}` : ''}
+            {t('yazarkasa.kisim.cihazdaki', { ek: kisim.readAt ? ` · ${tarihSaat(kisim.readAt, dil)}` : '' })}
           </p>
           {kisim.sections ? (
             <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
@@ -546,34 +547,34 @@ function KisimDurumu({ kisim }: { kisim: KisimRaporu }) {
                 <li key={x.sectionNo} className="flex items-center gap-2.5 py-1.5 text-sm">
                   <span className="grid size-6 shrink-0 place-items-center rounded-[var(--r-chip)] bg-[var(--admin-surface)] text-xs font-semibold tabular-nums text-[var(--admin-text-soft)] ring-1 ring-inset ring-[var(--admin-border)]">{x.sectionNo}</span>
                   <span className="min-w-0 flex-1 truncate text-[var(--admin-text)]">{x.name}</span>
-                  <span className="shrink-0 tabular-nums text-[var(--admin-text-mute)]">{kisimOrani(x.taxPercent) == null ? `oran okunamadı (${x.taxPercent})` : `%${kisimOrani(x.taxPercent)}`}</span>
+                  <span className="shrink-0 tabular-nums text-[var(--admin-text-mute)]">{kisimOrani(x.taxPercent) == null ? t('yazarkasa.kisim.oranOkunamadi', { taxPercent: x.taxPercent }) : t('yazarkasa.oran', { oran: kisimOrani(x.taxPercent)! })}</span>
                 </li>
               ))}
             </ul>
           ) : (
             <p className="mt-1 text-sm text-[var(--admin-text-soft)]">
-              {kisim.provider === 'simulator' ? 'Eğitim cihazı kısım bildirmez' : 'Henüz okunmadı: cihaz bağlıyken “Cihazdan yeniden oku”ya basın'}
+              {kisim.provider === 'simulator' ? t('yazarkasa.kisim.egitim') : t('yazarkasa.kisim.okunmadi')}
             </p>
           )}
         </div>
         <div className="rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-4 ring-1 ring-inset ring-[var(--admin-border)]">
-          <p className="text-xs font-medium text-[var(--admin-text-mute)]">Menüdeki oranlar</p>
+          <p className="text-xs font-medium text-[var(--admin-text-mute)]">{t('yazarkasa.kisim.menudeki')}</p>
           {kisim.rates.length ? (
             <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
               {kisim.rates.map((r) => (
                 <li key={r.rate} className="flex items-center gap-2.5 py-1.5 text-sm">
-                  <span className="w-10 shrink-0 font-semibold tabular-nums text-[var(--admin-text)]">%{r.rate}</span>
+                  <span className="w-10 shrink-0 font-semibold tabular-nums text-[var(--admin-text)]">{t('yazarkasa.oran', { oran: r.rate })}</span>
                   <span className="min-w-0 flex-1 truncate text-[var(--admin-text-soft)]">
-                    {r.products ? `${r.products} ürün` : ''}
-                    {r.service ? `${r.products ? ' · ' : ''}servis ücreti` : ''}
-                    {r.section != null && r.state !== 'pavo_yok' ? ` · kısım ${r.section}${r.sectionName ? ` ${r.sectionName}` : ''}` : ''}
+                    {r.products ? t('yazarkasa.kisim.urun', { products: r.products }) : ''}
+                    {r.service ? t('yazarkasa.kisim.servis', { ek: r.products ? ' · ' : '' }) : ''}
+                    {r.section != null && r.state !== 'pavo_yok' ? t('yazarkasa.kisim.no', { section: r.section, ek: r.sectionName ? ` ${r.sectionName}` : '' }) : ''}
                   </span>
                   <Badge tone={ORAN_ROZET[r.state].tone}>{ORAN_ROZET[r.state].label}</Badge>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-sm text-[var(--admin-text-soft)]">Menüde ürün yok</p>
+            <p className="mt-1 text-sm text-[var(--admin-text-soft)]">{t('yazarkasa.kisim.urunYok')}</p>
           )}
         </div>
       </div>
@@ -582,6 +583,8 @@ function KisimDurumu({ kisim }: { kisim: KisimRaporu }) {
 }
 
 export default function OkcAdmin() {
+  const t = useT();
+  const dil = useDilDegeri();
   const boot = useBoot();
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<OkcStatus>('/okc/status') });
@@ -606,7 +609,7 @@ export default function OkcAdmin() {
     setMapDirty(true);
   };
   /** Ayar kaydı: sunucu güncel durumu döndürür, ekran onunla hemen güncellenir (seçim bir an eski değerde kalmaz) */
-  const save = async (body: Record<string, unknown>, done = 'Yazarkasa ayarı kaydedildi') => {
+  const save = async (body: Record<string, unknown>, done = t('yazarkasa.kaydedildi')) => {
     try {
       const next = await put<OkcStatus>('/okc/settings', body);
       qc.setQueryData(['okc', 'status'], next);
@@ -622,14 +625,14 @@ export default function OkcAdmin() {
   const saveMap = async () => {
     if (saving) return;
     setSaving('map');
-    if (await save({ sectionMap: Object.fromEntries(Object.entries(map).filter(([, v]) => v).map(([k, v]) => [k, Number(v)])) }, 'Kısım eşlemesi kaydedildi')) setMapDirty(false);
+    if (await save({ sectionMap: Object.fromEntries(Object.entries(map).filter(([, v]) => v).map(([k, v]) => [k, Number(v)])) }, t('yazarkasa.kisim.kaydedildi'))) setMapDirty(false);
     setSaving(null);
   };
   const registerWebhook = async () => {
     setChecking('webhook');
     try {
       const r = await post<{ url: string }>('/okc/webhook/register');
-      toast.ok(`Webhook kaydedildi: ${r.url}`);
+      toast.ok(t('yazarkasa.token.webhookKaydedildi', { url: r.url }));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -644,7 +647,7 @@ export default function OkcAdmin() {
       const r = await post<{ applied: string[]; status: OkcStatus }>('/okc/kisimlar/oku');
       qc.setQueryData(['okc', 'status'], r.status);
       setMapDirty(false);
-      toast.ok(r.applied.length ? `Kısımlar okundu: ${r.applied.join('; ')}` : 'Kısımlar okundu; eşleme zaten uygun');
+      toast.ok(r.applied.length ? t('yazarkasa.kisim.okundu', { join: sunucuMetni(dil, r.applied.join('; ')) }) : t('yazarkasa.kisim.okunduUygun'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -658,7 +661,7 @@ export default function OkcAdmin() {
     setChecking('kur');
     try {
       await post('/okc/token-kablo/kur');
-      toast.info('Kurulum başladı; adımlar Token kablolu kartında');
+      toast.info(t('yazarkasa.kablo.kurulumBasladi'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -671,7 +674,7 @@ export default function OkcAdmin() {
     try {
       const r = await post<TestResult>('/okc/test');
       setTest(r);
-      toast.ok('Token bağlantısı çalışıyor');
+      toast.ok(t('yazarkasa.token.calisiyor'));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {
@@ -685,13 +688,13 @@ export default function OkcAdmin() {
     try {
       if (what === 'pair') {
         await post('/okc/pair');
-        toast.ok('Pavo cihazı eşleştirildi');
+        toast.ok(t('yazarkasa.pavo.eslestirildiBildirim'));
         setPavoTest(null);
       } else {
         const r = await post<PavoTest>('/okc/test');
         setPavoTest(r);
-        if (r.paired) toast.ok('Pavo bağlantısı çalışıyor');
-        else toast.warn('Cihaz yanıt veriyor ama eşleştirme gerekli');
+        if (r.paired) toast.ok(t('yazarkasa.pavo.calisiyor'));
+        else toast.warn(t('yazarkasa.pavo.eslesmeGerekli'));
       }
     } catch (e) {
       toast.err(errorMessage(e));
@@ -701,15 +704,15 @@ export default function OkcAdmin() {
     }
   };
 
-  const header = <PageHeader title="Yazarkasa POS" description="Bağlantı açıkken adisyon cihaza sepet olarak gider; ödeme ve mali fiş cihazda alınır" />;
+  const header = <PageHeader title={t('yonetim.bolum.yazarkasa.ad')} description={t('yazarkasa.aciklama')} />;
   if (!status.data)
     return (
       <div className="space-y-4">
         {header}
         {status.isError ? (
-          <ErrorState className={CARD} title="Yazarkasa durumu alınamadı" error={status.error} onRetry={() => void status.refetch()} retrying={status.isFetching} />
+          <ErrorState className={CARD} title={t('yazarkasa.alinamadi')} error={status.error} onRetry={() => void status.refetch()} retrying={status.isFetching} />
         ) : (
-          <div role="status" aria-label="Yükleniyor…" className="space-y-4">
+          <div role="status" aria-label={t('ui.yukleniyor')} className="space-y-4">
             <Skeleton className="h-40 rounded-[var(--r-card)]" />
             <Skeleton className="h-28 rounded-[var(--r-card)]" />
           </div>
@@ -724,44 +727,44 @@ export default function OkcAdmin() {
     if (v === s.provider || saving) return;
     if (!(await confirmDialog(PROVIDER_CONFIRM[v]))) return;
     setSaving('provider');
-    await save({ provider: v }, v === 'kapali' ? 'Yazarkasa bağlantısı kapatıldı' : `Yazarkasa bağlantısı: ${PROVIDER_LABEL[v]}`);
+    await save({ provider: v }, v === 'kapali' ? t('yazarkasa.baglantiKapandi') : t('yazarkasa.baglantiSecildi', { PROVIDER_LABEL: PROVIDER_LABEL[v] }));
     setSaving(null);
   };
   const setMode = async (v: Mode) => {
     if (v === s.mode || saving) return;
     setSaving('mode');
-    await save({ mode: v }, `Ödeme yeri: ${MODE_LABEL[v]}`);
+    await save({ mode: v }, t('yazarkasa.odemeYeriSecildi', { MODE_LABEL: MODE_LABEL[v] }));
     setSaving(null);
   };
   const setAuto = async (v: boolean) => {
     if (v === s.auto || saving) return;
     setSaving('auto');
-    await save({ auto: v }, v ? 'Ödeme alınınca hesap cihaza kendiliğinden gidecek' : 'Hesap cihaza “Yazarkasaya gönder” ile gidecek');
+    await save({ auto: v }, v ? t('yazarkasa.oto.acildi') : t('yazarkasa.oto.kapandi'));
     setSaving(null);
   };
   const setSecili = async (v: boolean) => {
     if (saving) return;
     setSaving('secili');
-    await save(s.provider === 'tokenkablo' ? { tokenOdemeSecili: v } : { pavoOdemeSecili: v }, v ? 'Kasada seçilen ödeme türü cihazda hazır gelecek' : 'Ödeme türü cihazda seçilecek');
+    await save(s.provider === 'tokenkablo' ? { tokenOdemeSecili: v } : { pavoOdemeSecili: v }, v ? t('yazarkasa.secili.acildi') : t('yazarkasa.secili.kapandi'));
     setSaving(null);
   };
   const setOto = async (v: boolean) => {
     if (saving) return;
     setSaving('oto');
-    await save({ tokenKabloOto: v }, v ? 'Kablo takılınca Token cihazı kendiliğinden bağlanacak' : 'Token cihazı yalnız “Kurulumu yap” ile bağlanacak');
+    await save({ tokenKabloOto: v }, v ? t('yazarkasa.kablo.otoAcildi') : t('yazarkasa.kablo.otoKapandi'));
     setSaving(null);
   };
   const setEodFis = async (v: boolean) => {
     if (v === s.pavoEodFis || saving) return;
     setSaving('fis');
     // Cihaz kendi slibini ayardan bağımsız basar: ayar yalnız fiş yazıcısının kâğıdını açıp kapatır
-    await save({ pavoEodFis: v }, v ? 'Gün sonu kâğıdı fiş yazıcısından da çıkacak' : 'Gün sonu kâğıdı yalnız cihazdan çıkacak');
+    await save({ pavoEodFis: v }, v ? t('yazarkasa.bankaGunSonu.fisAcildi') : t('yazarkasa.bankaGunSonu.fisKapandi'));
     setSaving(null);
   };
   const setAutoEod = async (v: boolean) => {
     if (v === s.pavoAutoEod || saving) return;
     setSaving('eod');
-    await save({ pavoAutoEod: v }, v ? 'Gün kapanınca cihazda gün sonu alınacak' : 'Cihazda gün sonu elle alınacak');
+    await save({ pavoAutoEod: v }, v ? t('yazarkasa.bankaGunSonu.otoAcildi') : t('yazarkasa.bankaGunSonu.otoKapandi'));
     setSaving(null);
   };
   // Ayarlar sırayla kaydedilir: biri kaydedilirken iki ray da soluk ve kilitli (dokunuş sessizce yutulmaz, kilit görünür)
@@ -769,11 +772,11 @@ export default function OkcAdmin() {
 
   const caps = s.active
     ? [
-        s.active.capabilities.instant && 'Kasada ödeme',
-        s.active.capabilities.list && 'Masada ödeme',
-        s.active.capabilities.splitPayment && 'Bölünmüş ödeme',
+        s.active.capabilities.instant && t('yazarkasa.mod.kasada'),
+        s.active.capabilities.list && t('yazarkasa.mod.masada'),
+        s.active.capabilities.splitPayment && t('yazarkasa.bolunmusOdeme'),
         ...s.active.capabilities.docKinds.map((d) => DOC_LABEL[d] ?? d),
-      ].filter((t): t is string => !!t)
+      ].filter((x): x is string => !!x)
     : [];
 
   // Menüde kullanılan oranlar (küçükten büyüğe) cihazda eşlenmeli: eşlenmeyen oranlı hesap kasada gönderilemez
@@ -792,25 +795,25 @@ export default function OkcAdmin() {
       {!REMOTE && <UpdateCard />}
       {/* Bağlantı ve ödeme yeri tek seçimli ray (Paket platformlarındaki mod seçimi gibi): oklar gezer, seçim Enter ya da
           dokunuşla; telefonda ray tam genişlik, sığmayan seçenek alt satıra iner */}
-      <Card title="Bağlantı" bodyClassName="space-y-4">
+      <Card title={t('yazarkasa.baglanti')} bodyClassName="space-y-4">
         <div {...locked('provider')}>
           <Segmented
-            label="Yazarkasa bağlantısı"
+            label={t('yazarkasa.baglantiAdi')}
             value={s.provider}
             onChange={(v) => void setProvider(v)}
             options={(['kapali', 'simulator', 'tokenkablo', 'tokenx', 'pavo'] as const).map((value) => ({ value, label: PROVIDER_LABEL[value] }))}
           />
         </div>
-        {s.provider === 'kapali' && <p className="text-sm text-muted">Adisyon cihaza gitmez; mali fişi kasiyer yazarkasada elle keser</p>}
+        {s.provider === 'kapali' && <p className="text-sm text-muted">{t('yazarkasa.kapaliNot')}</p>}
         {caps.length > 0 && (
           // Cihazın yapabildikleri sakin bir onay listesi (kutu kalabalığı değil): yeşil tik, soluk yazı
           <div>
-            <span className="text-xs font-medium text-[var(--admin-text-mute)]">Cihaz destekliyor</span>
+            <span className="text-xs font-medium text-[var(--admin-text-mute)]">{t('yazarkasa.destekliyor')}</span>
             <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
-              {caps.map((t) => (
-                <li key={t} className="inline-flex items-center gap-1.5 text-[13px] text-[var(--admin-text-soft)]">
+              {caps.map((ad) => (
+                <li key={ad} className="inline-flex items-center gap-1.5 text-[13px] text-[var(--admin-text-soft)]">
                   <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0 text-[var(--admin-success)]" />
-                  {t}
+                  {ad}
                 </li>
               ))}
             </ul>
@@ -818,20 +821,20 @@ export default function OkcAdmin() {
         )}
         {s.provider === 'simulator' && (
           <p className="text-sm text-muted">
-            Gerçek cihaz bağlanana kadar akışı denemek ve personeli eğitmek için; sepetler <Link to="/cihaz" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">eğitim cihazı</Link> ekranında ödenir
+            {parcala(t('yazarkasa.egitimNot'), { bag: <Link to="/cihaz" className="font-semibold text-[var(--admin-primary-ink)] underline underline-offset-2">{t('yazarkasa.egitimCihaziAdi')}</Link> })}
           </p>
         )}
         {(s.provider === 'pavo' || s.provider === 'tokenkablo') && (
           <p className="border-t border-[var(--admin-divider)] pt-4 text-sm text-muted">
-            Ödeme yeri: kasada ödeme. Hesap cihazın ekranına düşer; {s.provider === 'pavo' ? 'Pavo' : 'kablolu Token'} masada ödeme listesi tutmaz
+            {t('yazarkasa.odemeYeriKasada', { ek: s.provider === 'pavo' ? 'Pavo' : t('yazarkasa.kabloluToken') })}
           </p>
         )}
         {s.provider !== 'kapali' && s.provider !== 'pavo' && s.provider !== 'tokenkablo' && (
           // Bağlantıdan sonra ikinci karar: satır ayracıyla ayrı bölüm (seçim rayı ve açıklaması birlikte)
           <div className="border-t border-[var(--admin-divider)] pt-4">
-            <Label>Ödeme yeri</Label>
+            <Label>{t('yazarkasa.odemeYeri')}</Label>
             <div {...locked('mode')}>
-              <Segmented label="Ödeme yeri" value={s.mode} onChange={(v) => void setMode(v)} options={(['anlik', 'liste'] as const).map((value) => ({ value, label: MODE_LABEL[value] }))} />
+              <Segmented label={t('yazarkasa.odemeYeri')} value={s.mode} onChange={(v) => void setMode(v)} options={(['anlik', 'liste'] as const).map((value) => ({ value, label: MODE_LABEL[value] }))} />
             </div>
             {/* Seçime göre tek cümle; Token cihazının kendi ayarı yalnız Token seçiliyken */}
             <p className="mt-1.5 text-xs text-muted">{s.provider === 'tokenx' ? `${MODE_HINT[s.mode].what}; ${MODE_HINT[s.mode].token}` : MODE_HINT[s.mode].what}</p>
@@ -844,8 +847,8 @@ export default function OkcAdmin() {
               checked={s.auto}
               disabled={saving === 'auto'}
               onChange={(v) => void setAuto(v)}
-              label="Ödemeyi alınca cihaza gönder"
-              hint={`Ödeme penceresinde “Ödemeyi al”a basınca hesap kendiliğinden cihaza gider; kapalıyken “Yazarkasaya gönder” ile${s.provider === 'simulator' ? '. Eğitim cihazında varsayılan kapalı' : ''}`}
+              label={t('yazarkasa.oto.ad')}
+              hint={t('yazarkasa.oto.not', { ek: s.provider === 'simulator' ? t('yazarkasa.oto.egitim') : '' })}
             />
             {(s.provider === 'pavo' || s.provider === 'tokenkablo') && (
               <Toggle
@@ -854,11 +857,11 @@ export default function OkcAdmin() {
                 checked={s.provider === 'tokenkablo' ? s.tokenOdemeSecili !== false : s.pavoOdemeSecili !== false}
                 disabled={saving === 'secili'}
                 onChange={(v) => void setSecili(v)}
-                label="Ödeme türü cihazda hazır gelsin"
+                label={t('yazarkasa.secili.ad')}
                 hint={
                   s.provider === 'tokenkablo'
-                    ? 'Kasada seçilen tür sepetle gider: nakitte cihaz fişi hemen keser, kartta kart uygulaması, yemek kartında o kartın uygulaması açılır. Kapalıyken kasiyer cihazda seçer'
-                    : 'Kasada “Kredi kartı al” denince cihaz doğrudan kartla, “Nakit al” denince nakitle, eşlenmiş yemek kartında o araçla açılır; kasiyer cihazda tür seçmez. Cihaz beklenmedik davranırsa kapatın'
+                    ? t('yazarkasa.secili.tokenNot')
+                    : t('yazarkasa.secili.pavoNot')
                 }
               />
             )}
@@ -870,7 +873,7 @@ export default function OkcAdmin() {
         <TokenKabloCard status={s.tokenKablo} active={s.provider === 'tokenkablo'} oto={s.tokenKabloOto !== false} onOto={(v) => void setOto(v)} savingOto={saving === 'oto'} />
       )}
       {(s.provider === 'kapali' || s.provider === 'simulator') && (
-        <Card title="Pavo’yu tek düğmeyle kur" subtitle="Seri numarasını yazın: cihaz ağda bulunur, kaydedilir, eşleştirilir ve denenir; bağlantı Pavo’ya geçer">
+        <Card title={t('yazarkasa.pavo.tekDugme')} subtitle={t('yazarkasa.pavo.tekDugmeNot')}>
           <PavoQuickSetup />
         </Card>
       )}
@@ -878,15 +881,15 @@ export default function OkcAdmin() {
       {s.provider === 'pavo' && (
         <>
           <Card
-            title="Pavo (yerel ağ)"
+            title={t('yazarkasa.pavo.baslik')}
             actions={
               s.pavo.configured ? (
                 <Badge tone={s.pavo.paired ? 'success' : 'warning'} dot>
-                  {s.pavo.paired ? 'Eşleştirildi' : 'Eşleştirilmedi'}
+                  {s.pavo.paired ? t('yazarkasa.pavo.eslesti') : t('yazarkasa.pavo.eslesmedi')}
                 </Badge>
               ) : (
                 <Badge tone="danger" dot>
-                  Bilgiler eksik
+                  {t('yazarkasa.pavo.bilgiEksik')}
                 </Badge>
               )
             }
@@ -896,53 +899,53 @@ export default function OkcAdmin() {
               <>
                 {!s.pavo.configured && (
                   <>
-                    <p className="text-muted">Tek düğme: seri numarasını yazıp “Pavo’yu kur”a basın; cihaz ağda bulunur, eşleştirilir ve denenir</p>
+                    <p className="text-muted">{t('yazarkasa.pavo.adimTek')}</p>
                     <PavoQuickSetup className="border-b border-[var(--admin-divider)] pb-4" />
-                    <p className="text-muted">Ya da adresi ve seri numarasını elle yazın, sonra Eşleştir</p>
+                    <p className="text-muted">{t('yazarkasa.pavo.adimElle')}</p>
                   </>
                 )}
                 <PavoDeviceForm s={s} onCancel={s.pavo.configured ? () => setEditDevice(false) : undefined} />
               </>
             ) : (
               <div className="max-w-2xl">
-                <DefRow label="Cihaz adresi">
+                <DefRow label={t('yazarkasa.pavo.cihazAdresi')}>
                   <span className="tabular break-all">{shortAddress(s.pavo.url)}</span>
                 </DefRow>
-                <DefRow label="Seri no">
+                <DefRow label={t('yazarkasa.pavo.seriNo')}>
                   <span className="tabular break-all">{s.pavo.serial}</span>
                 </DefRow>
                 {s.pavo.source === 'dosya' && (
-                  <DefRow label="Kaynak">
-                    <span className="font-normal text-[var(--admin-text-mute)]">Ayarlar dosyası (değiştirince buradaki geçerli olur)</span>
+                  <DefRow label={t('yazarkasa.pavo.kaynak')}>
+                    <span className="font-normal text-[var(--admin-text-mute)]">{t('yazarkasa.pavo.kaynakDosya')}</span>
                   </DefRow>
                 )}
-                <DefRow label="Program kimliği">
+                <DefRow label={t('yazarkasa.pavo.programKimligi')}>
                   <span className="tabular break-all">
                     {s.pavo.fingerprint}
                     <span className="font-normal text-[var(--admin-text-mute)]">
-                      {s.pavo.fingerprintSource === 'yok' ? ' · ilk eşleştirmede kuruluma özel kimlik üretilir' : s.pavo.fingerprintSource === 'dosya' ? ' · ayarlar dosyasından' : s.pavo.fingerprintSource === 'eski' ? ' · önceki eşleştirmeden' : ''}
+                      {s.pavo.fingerprintSource === 'yok' ? t('yazarkasa.pavo.kimlikIlk') : s.pavo.fingerprintSource === 'dosya' ? t('yazarkasa.pavo.kimlikDosya') : s.pavo.fingerprintSource === 'eski' ? t('yazarkasa.pavo.kimlikEski') : ''}
                     </span>
                   </span>
                 </DefRow>
                 {s.pavo.certificate && (
-                  <DefRow label="Sertifika izi">
+                  <DefRow label={t('yazarkasa.pavo.sertifika')}>
                     <span className="tabular break-all text-xs">{s.pavo.certificate.slice(0, 23)}…</span>
                   </DefRow>
                 )}
                 {s.pavo.busy && (
-                  <DefRow label="Şu an">
-                    <span>{s.pavo.busy === 'GUNSONU' ? 'Cihazda gün sonu sürüyor' : 'Cihazın ekranında süren bir satış var'}</span>
+                  <DefRow label={t('yazarkasa.pavo.suAn')}>
+                    <span>{s.pavo.busy === 'GUNSONU' ? t('yazarkasa.pavo.mesgulGunSonu') : t('yazarkasa.pavo.mesgulSatis')}</span>
                   </DefRow>
                 )}
               </div>
             )}
             {s.lastError && (
-              <Notice tone="danger" title={`Son hata · ${fmtDateTime(s.lastError.at)}`} className="text-[13px]">
-                {s.lastError.message}
+              <Notice tone="danger" title={t('yazarkasa.sonHata', { at: tarihSaat(s.lastError.at, dil) })} className="text-[13px]">
+                {sunucuMetni(dil, s.lastError.message)}
                 {s.pairingLost && s.pavo.configured && (
                   <div className="mt-2">
                     <Button size="sm" variant="primary" icon={<Link2 className="size-4" />} loading={checking === 'pair'} disabled={!!checking} onClick={() => void runPavo('pair')}>
-                      Yeniden eşleştir
+                      {t('yazarkasa.pavo.yenidenEslestir')}
                     </Button>
                   </div>
                 )}
@@ -956,20 +959,20 @@ export default function OkcAdmin() {
                   ) : (
                     <XCircle aria-hidden="true" className="size-4 shrink-0 text-[var(--admin-danger-ink)]" />
                   )}
-                  {pavoTest.ping.ok ? 'Cihaz yanıt veriyor' : `Cihaz yanıtı: ${pavoTest.ping.message ?? 'hata'}`}
+                  {pavoTest.ping.ok ? t('yazarkasa.pavo.yanitVeriyor') : t('yazarkasa.pavo.yanit', { ek: pavoTest.ping.message ? sunucuMetni(dil, pavoTest.ping.message) : t('yazarkasa.hataKisa') })}
                 </p>
-                {pavoTest.pairingHint && <p className="text-[var(--admin-danger-ink)] [overflow-wrap:anywhere]">{pavoTest.pairingHint}</p>}
-                {pavoTest.mediatorsNote && <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{pavoTest.mediatorsNote}</p>}
+                {pavoTest.pairingHint && <p className="text-[var(--admin-danger-ink)] [overflow-wrap:anywhere]">{sunucuMetni(dil, pavoTest.pairingHint)}</p>}
+                {pavoTest.mediatorsNote && <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{sunucuMetni(dil, pavoTest.mediatorsNote)}</p>}
                 {pavoTest.mediators.length > 0 && (
                   <div>
-                    <p className="text-xs font-medium text-[var(--admin-text-mute)]">Cihazdaki ödeme araçları</p>
+                    <p className="text-xs font-medium text-[var(--admin-text-mute)]">{t('yazarkasa.pavo.araclar')}</p>
                     <ul className="mt-1 max-w-md divide-y divide-[var(--admin-divider)]">
                       {pavoTest.mediators.map((m, i) => (
                         <li key={`${m.id}-${i}`} className="flex items-center gap-2.5 py-1.5">
                           <span className="grid size-6 shrink-0 place-items-center rounded-[var(--r-chip)] bg-[var(--admin-surface)] text-xs font-semibold tabular-nums text-[var(--admin-text-soft)] ring-1 ring-inset ring-[var(--admin-border)]">
                             {m.id ?? '–'}
                           </span>
-                          <span className="min-w-0 flex-1 truncate text-[var(--admin-text)]">{m.name ?? 'Adsız'}</span>
+                          <span className="min-w-0 flex-1 truncate text-[var(--admin-text)]">{m.name ?? t('yazarkasa.yemek.adsiz')}</span>
                         </li>
                       ))}
                     </ul>
@@ -985,36 +988,36 @@ export default function OkcAdmin() {
                 disabled={!s.pavo.configured || !!checking}
                 onClick={() => void runPavo('pair')}
               >
-                Eşleştir
+                {t('yazarkasa.pavo.eslestir')}
               </Button>
               <Button icon={<PlugZap className="size-4" />} loading={checking === 'test'} disabled={!s.pavo.configured || !!checking} onClick={() => void runPavo('test')}>
-                Bağlantıyı dene
+                {t('yazarkasa.baglantiyiDene')}
               </Button>
               {s.pavo.configured && !editDevice && (
                 <Button variant="ghost" icon={<Pencil className="size-4" />} disabled={!!checking || !!s.pavo.busy} onClick={() => setEditDevice(true)}>
-                  Adresi değiştir
+                  {t('yazarkasa.pavo.adresDegistir')}
                 </Button>
               )}
             </div>
-            {checking === 'pair' && <p className="text-xs text-muted">Cihazdaki onay ekranını onaylayın (en çok 2 dakika beklenir)</p>}
+            {checking === 'pair' && <p className="text-xs text-muted">{t('yazarkasa.pavo.onayla')}</p>}
           </Card>
           {s.pavo.configured && <PavoEodCard s={s} onAuto={(v) => void setAutoEod(v)} savingAuto={saving === 'eod'} onFis={(v) => void setEodFis(v)} savingFis={saving === 'fis'} />}
           {s.pavo.exchanges.length > 0 && (
             // Destek için: cihazın son yanıtlarının özeti (gövde değil); belgesiz yanıt biçimi buradan tanınır
-            <SetupNotes summary="Cihazın son yanıtları">
+            <SetupNotes summary={t('yazarkasa.pavo.sonYanitlar')}>
               <ul className="divide-y divide-[var(--admin-divider)]">
                 {s.pavo.exchanges.map((x, i) => (
                   <li key={`${x.at}-${i}`} className="py-2 first:pt-0">
                     <p className="text-[13px] font-medium text-[var(--admin-text)]">
-                      {x.path} <span className="font-normal text-[var(--admin-text-mute)]">· {fmtDateTime(x.at)} · {x.ok ? 'tamam' : 'hata'}</span>
+                      {x.path} <span className="font-normal text-[var(--admin-text-mute)]">· {tarihSaat(x.at, dil)} · {x.ok ? t('yazarkasa.tamamKisa') : t('yazarkasa.hataKisa')}</span>
                     </p>
                     {(x.message || x.errorCode) && (
                       <p className="[overflow-wrap:anywhere]">
-                        {x.message}
-                        {x.errorCode ? ` (kod ${x.errorCode})` : ''}
+                        {sunucuMetni(dil, x.message)}
+                        {x.errorCode ? t('yazarkasa.kod', { kod: x.errorCode }) : ''}
                       </p>
                     )}
-                    {x.dataKeys.length > 0 && <p className="text-xs [overflow-wrap:anywhere]">Alanlar: {x.dataKeys.join(', ')}</p>}
+                    {x.dataKeys.length > 0 && <p className="text-xs [overflow-wrap:anywhere]">{t('yazarkasa.pavo.alanlar', { join: x.dataKeys.join(', ') })}</p>}
                   </li>
                 ))}
               </ul>
@@ -1029,15 +1032,15 @@ export default function OkcAdmin() {
           {/* Durum başlığın sağında rozet (Genel bakış'ın sistem sağlığı gibi); tanımlı bilgiler etiket ve değer satırları,
               Token'a giden iki istek kartın dibinde kendi şeridinde */}
           <Card
-            title="TokenX Connect (bulut)"
+            title={t('yazarkasa.token.baslik')}
             actions={
               s.tokenx.configured ? (
                 <Badge tone="success" dot>
-                  Bilgiler tanımlı
+                  {t('yazarkasa.token.tanimli')}
                 </Badge>
               ) : (
                 <Badge tone="danger" dot>
-                  Bilgiler eksik
+                  {t('yazarkasa.pavo.bilgiEksik')}
                 </Badge>
               )
             }
@@ -1046,69 +1049,69 @@ export default function OkcAdmin() {
             {!s.tokenx.configured && (
               <p className="flex items-center gap-2">
                 <XCircle aria-hidden="true" className="size-5 shrink-0 text-[var(--admin-danger-ink)]" />
-                Token bilgileri eksik; kurulum adımları aşağıda
+                {t('yazarkasa.token.eksik')}
               </p>
             )}
             {((s.tokenx.configured && (s.tokenx.terminalId || s.tokenx.branchId)) || s.tokenx.webhookUrl) && (
               // Okunur genişlikte: geniş ekranda etiket ile değer kartın iki ucuna kaçmaz
               <div className="max-w-2xl">
                 {s.tokenx.configured && s.tokenx.terminalId && (
-                  <DefRow label="Terminal">
+                  <DefRow label={t('yazarkasa.token.terminal')}>
                     <span className="tabular break-all">{s.tokenx.terminalId}</span>
                   </DefRow>
                 )}
                 {s.tokenx.configured && s.tokenx.branchId && (
-                  <DefRow label="Şube">
+                  <DefRow label={t('yazarkasa.token.sube')}>
                     <span className="tabular break-all">{s.tokenx.branchId}</span>
                   </DefRow>
                 )}
                 {s.tokenx.webhookUrl && (
-                  <DefRow label="Webhook adresi">
+                  <DefRow label={t('yazarkasa.token.webhook')}>
                     <span className="break-all">{s.tokenx.webhookUrl}</span>
                   </DefRow>
                 )}
               </div>
             )}
             {!s.tokenx.webhookUrl && (
-              <p className="text-xs text-muted">Webhook adresi yok: kafedeki sunucu internetten erişilemiyorsa AsilPOS sepet durumunu 2,5 sn’de bir sorgular; sonuç yine gelir</p>
+              <p className="text-xs text-muted">{t('yazarkasa.token.webhookYok')}</p>
             )}
             {s.lastError && (
-              <Notice tone="danger" title={`Son hata · ${fmtDateTime(s.lastError.at)}`} className="text-[13px]">
-                {s.lastError.message}
+              <Notice tone="danger" title={t('yazarkasa.sonHata', { at: tarihSaat(s.lastError.at, dil) })} className="text-[13px]">
+                {sunucuMetni(dil, s.lastError.message)}
               </Notice>
             )}
             {test && (
               // Denemenin sonucu kart içinde karo: cihaz ve kısımları (no, ad, oran), altında önerilen eşleme
               <div className="space-y-3 rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-4 ring-1 ring-inset ring-[var(--admin-border)]">
                 <div>
-                  <p className="text-xs font-medium text-[var(--admin-text-mute)]">Cihaz</p>
+                  <p className="text-xs font-medium text-[var(--admin-text-mute)]">{t('yazarkasa.kablo.cihaz')}</p>
                   <p className={cn('mt-0.5 [overflow-wrap:anywhere]', test.terminal.error ? 'text-[var(--admin-danger-ink)]' : 'tabular font-medium text-[var(--admin-text)]')}>
-                    {test.terminal.error ? `Terminal bilgisi alınamadı: ${test.terminal.error}` : `${test.terminal.terminalId} · şube ${test.terminal.branchId}`}
+                    {test.terminal.error ? t('yazarkasa.token.terminalAlinamadi', { neden: sunucuMetni(dil, test.terminal.error) }) : t('yazarkasa.token.terminalSube', { terminalId: String(test.terminal.terminalId), branchId: String(test.terminal.branchId) })}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-[var(--admin-text-mute)]">Kısımlar (KDV)</p>
+                  <p className="text-xs font-medium text-[var(--admin-text-mute)]">{t('yazarkasa.token.kisimlar')}</p>
                   <ul className="mt-1 max-w-md divide-y divide-[var(--admin-divider)]">
                     {test.sections.map((x) => (
                       <li key={x.sectionNo} className="flex items-center gap-2.5 py-1.5">
                         <span className="grid size-6 shrink-0 place-items-center rounded-[var(--r-chip)] bg-[var(--admin-surface)] text-xs font-semibold tabular-nums text-[var(--admin-text-soft)] ring-1 ring-inset ring-[var(--admin-border)]">{x.sectionNo}</span>
                         <span className="min-w-0 flex-1 truncate text-[var(--admin-text)]">{x.name}</span>
-                        <span className="shrink-0 tabular-nums text-[var(--admin-text-mute)]">{kisimOrani(x.taxPercent) == null ? `oran okunamadı (${x.taxPercent})` : `%${kisimOrani(x.taxPercent)}`}</span>
+                        <span className="shrink-0 tabular-nums text-[var(--admin-text-mute)]">{kisimOrani(x.taxPercent) == null ? t('yazarkasa.kisim.oranOkunamadi', { taxPercent: x.taxPercent }) : t('yazarkasa.oran', { oran: kisimOrani(x.taxPercent)! })}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
                 <Button size="sm" variant="soft" onClick={() => editMap(Object.fromEntries(Object.entries(test.suggestedSectionMap).map(([k, v]) => [k, String(v)])))}>
-                  Önerilen eşlemeyi kullan
+                  {t('yazarkasa.token.onerilen')}
                 </Button>
               </div>
             )}
             <div className="flex flex-wrap gap-2 border-t border-[var(--admin-divider)] pt-4 max-sm:[&>*]:grow">
               <Button icon={<PlugZap className="size-4" />} loading={checking === 'test'} disabled={!s.tokenx.configured} onClick={() => void runTest()}>
-                Bağlantıyı dene
+                {t('yazarkasa.baglantiyiDene')}
               </Button>
               <Button icon={<Webhook className="size-4" />} loading={checking === 'webhook'} disabled={!s.tokenx.configured || !s.tokenx.webhookUrl || !s.tokenx.webhookSecret} onClick={() => void registerWebhook()}>
-                Webhook’u Token’a kaydet
+                {t('yazarkasa.token.webhookKaydet')}
               </Button>
             </div>
           </Card>
@@ -1124,8 +1127,8 @@ export default function OkcAdmin() {
       {s.provider !== 'kapali' && s.provider !== 'pavo' && (
         // Açıklama kartın alt satırında (13 px soluk); Kaydet kartın dibinde ayraçlı şeritte, alanların hizasında (telefonda tam genişlik)
         <Card
-          title="KDV oranı → cihazdaki kısım"
-          subtitle={`Her KDV oranı cihazda tanımlı bir kısma (departman) gider. ${usedRates.length ? `Menüde kullanılan oranlar: ${usedRates.map((r) => `%${r}`).join(', ')}` : 'Menüde KDV oranı tanımlı ürün yok'}`}
+          title={t('yazarkasa.kisim.baslik')}
+          subtitle={t('yazarkasa.kisim.aciklama', { ek: usedRates.length ? t('yazarkasa.kisim.kullanilan', { join: usedRates.map((r) => t('yazarkasa.oran', { oran: r })).join(', ') }) : t('yazarkasa.kisim.oranYok') })}
           bodyClassName="space-y-4"
         >
           <div className="grid grid-cols-3 gap-3 sm:max-w-lg">
@@ -1137,17 +1140,17 @@ export default function OkcAdmin() {
                   // İki satırlık etiket her alanda aynı: dar ekranda kırılan ipucu alanları kaydırmaz
                   label={
                     <>
-                      <span className="block">%{r} KDV</span>
+                      <span className="block">{t('yazarkasa.kisim.kdvOrani', { r })}</span>
                       {/* Menüde olan oran turuncu noktalı: eşlenmesi gereken oranlar bir bakışta ayrılır */}
                       <span className="flex items-center gap-1.5 text-xs font-normal text-muted">
                         <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', used ? 'bg-[var(--admin-primary)]' : 'bg-[var(--admin-border-field)]')} />
-                        {used ? 'menüde var' : 'menüde yok'}
+                        {used ? t('yazarkasa.kisim.menudeVar') : t('yazarkasa.kisim.menudeYok')}
                       </span>
                     </>
                   }
-                  error={invalid.includes(r) ? '1–99 arası' : missing.includes(r) ? 'Eşlenmedi' : null}
+                  error={invalid.includes(r) ? t('yazarkasa.kisim.noSinir') : missing.includes(r) ? t('yazarkasa.kisim.durum.eslenmedi') : null}
                 >
-                  <Input value={map[r] ?? ''} onChange={(e) => editMap({ ...map, [r]: e.target.value.replace(/\D/g, '').slice(0, 2) })} inputMode="numeric" maxLength={2} placeholder="Kısım no" className="tabular" />
+                  <Input value={map[r] ?? ''} onChange={(e) => editMap({ ...map, [r]: e.target.value.replace(/\D/g, '').slice(0, 2) })} inputMode="numeric" maxLength={2} placeholder={t('yazarkasa.kisim.noAdi')} className="tabular" />
                 </Field>
               );
             })}
@@ -1156,16 +1159,16 @@ export default function OkcAdmin() {
           {/* Bağlantı ya da ödeme yeri kaydedilirken kapalı görünür (tıklama yutulmaz); Token denemesi sürerken kaydeder */}
           <div className="flex flex-wrap gap-2 border-t border-[var(--admin-divider)] pt-4 max-sm:[&>*]:grow">
             <Button variant="primary" icon={<Save className="size-4" />} loading={saving === 'map'} disabled={!!saving || !mapDirty || invalid.length > 0} onClick={() => void saveMap()}>
-              Eşlemeyi kaydet
+              {t('yazarkasa.kisim.kaydet')}
             </Button>
             {(s.provider === 'tokenkablo' || s.provider === 'tokenx') && (
               <Button icon={<RotateCw className="size-4" />} loading={checking === 'kisim'} disabled={!!checking || (s.provider === 'tokenkablo' && s.tokenKablo?.phase !== 'bagli')} onClick={() => void rereadSections()}>
-                Cihazdan yeniden oku
+                {t('yazarkasa.kisim.yenidenOku')}
               </Button>
             )}
             {s.provider === 'tokenkablo' && (
               <Button icon={<Wand2 className="size-4" />} loading={checking === 'kur' || !!s.tokenKablo?.setup?.running} disabled={!!checking || !!s.tokenKablo?.setup?.running || s.tokenKablo?.phase === 'desteklenmiyor'} onClick={() => void runSetup()}>
-                Kurulumu yap
+                {t('yazarkasa.kablo.kur')}
               </Button>
             )}
           </div>
@@ -1173,10 +1176,10 @@ export default function OkcAdmin() {
       )}
 
       {s.provider === 'pavo' && kisim && kisim.issues.length > 0 && (
-        <Card title="KDV oranları" subtitle="Pavo yalnız %10 ve %20 KDV grubunu kabul ediyor" bodyClassName="space-y-3">
+        <Card title={t('yazarkasa.kisim.oranlar')} subtitle={t('yazarkasa.kisim.pavoOranlar')} bodyClassName="space-y-3">
           {kisim.issues.map((r) => (
-            <Notice key={r.rate} tone="warn" title={`%${r.rate} KDV`} className="text-[13px] [overflow-wrap:anywhere]">
-              {r.message}
+            <Notice key={r.rate} tone="warn" title={t('yazarkasa.kisim.kdv', { rate: r.rate })} className="text-[13px] [overflow-wrap:anywhere]">
+              {sunucuMetni(dil, r.message)}
             </Notice>
           ))}
         </Card>
@@ -1184,14 +1187,14 @@ export default function OkcAdmin() {
 
       {/* Dört adım numaralı karolarda (yumuşak turuncu dairede sıra no): telefonda alt alta, genişte ikişer; sırayı liste söyler,
           daire yalnız göz için */}
-      <Card title="Nasıl çalışır">
+      <Card title={t('yazarkasa.nasil')}>
         <ol className="grid gap-3 sm:grid-cols-2">
           {STEPS.map((step, i) => (
             <li key={i} className="flex gap-3 rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-3.5 text-sm text-[var(--admin-text-soft)] ring-1 ring-inset ring-[var(--admin-border)]">
               <span aria-hidden="true" className={cn('grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums', TONE_SOFT.primary)}>
                 {i + 1}
               </span>
-              <span className="min-w-0 pt-0.5 leading-5">{step}</span>
+              <span className="min-w-0 pt-0.5 leading-5">{t(step)}</span>
             </li>
           ))}
         </ol>
@@ -1199,13 +1202,13 @@ export default function OkcAdmin() {
 
       {s.provider !== 'tokenx' && <TokenSetup />}
       {s.provider !== 'pavo' && (
-        <SetupNotes summary="Pavo kurulumu">
-          <p>Pavo (N86 ve diğer PavoPay cihazları) kafenin ağında bağlanır: yukarıdan Pavo seçilir, cihazın IP adresi ve seri numarası yazılır (ya da cihaz ağda aranır), cihaz eşleştirilir. Ayrıntı: <code className={CODE}>docs/04-YAZARKASA.md</code></p>
+        <SetupNotes summary={t('yazarkasa.pavoKurulumu')}>
+          <p>{parcala(t('yazarkasa.nasilPavo'), { kod: <code className={CODE}>docs/04-YAZARKASA.md</code> })}</p>
         </SetupNotes>
       )}
 
       {/* Geliştirici bilgisi ana akışta kart değil: kurulum notu gibi kapalı durur, telefonda tablo yerine liste */}
-      <SetupNotes summary="Diğer yazarkasa markaları">
+      <SetupNotes summary={t('yazarkasa.digerMarkalar')}>
         <ul className="divide-y divide-[var(--admin-divider)]">
           {OTHER_VENDORS.map((v) => (
             <li key={v.name} className="py-2 first:pt-0">
@@ -1216,7 +1219,7 @@ export default function OkcAdmin() {
             </li>
           ))}
         </ul>
-        <p>AsilPOS’ta her marka ayrı bir sağlayıcıdır; üretici belgeyi ve test bilgilerini verince sağlayıcı eklenir, adisyon ve ödeme akışı değişmez. Masada ödemede GMP-3 §6.1 gereği üreticinin bulut kanalının bilgi fişi ve TSM kaydını desteklediği yazılı teyit edilmeli</p>
+        <p>{t('yazarkasa.digerMarkalarNot')}</p>
       </SetupNotes>
     </div>
   );

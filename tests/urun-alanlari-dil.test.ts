@@ -173,10 +173,11 @@ describe('sunucunun hataları (kafe kasası)', () => {
     expect(ileti(r, 'en')).toBe('Store product details are only used in a store branch');
   });
 
-  it('doğrulama: kafede kural alanı yok, ileti sunucunun (Türkçe) kalır', async () => {
+  it('doğrulama: kafede kural alanı yok; İngilizcesi iletinin kendisinden', async () => {
     const r = await yeni({ name: 'Kafe ürünü', kdvRate: 10, sku: 'x'.repeat(41) });
     expect(r.json).not.toHaveProperty('kural');
-    expect(ileti(r, 'en')).toBe('Geçersiz alan: sku (En çok 40 harf olmalı)');
+    expect(ileti(r, 'tr')).toBe('Geçersiz alan: sku (En çok 40 harf olmalı)');
+    expect(ileti(r, 'en')).toBe('The SKU can be at most 40 characters');
   });
 });
 

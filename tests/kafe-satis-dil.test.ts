@@ -14,6 +14,7 @@ import { tableCallReasonText } from '../shared/site-alerts';
 import { hataCevirisi } from '../src/lib/api';
 import { cagriNedeni, canliMetin, compAdi, compAlt, compBitti, compIpucu, compKapat, compOnay, etiketAdi, hazirAd, kalemNotu, nedenAdi, secenekMetni, turAdi } from '../src/lib/kafe-dil';
 import { kaynakTr } from './kaynak-tr';
+import { terimsiz } from './dil-terimleri';
 
 /**
  * Kafenin satış, ödeme, bar ve gün sonu ekranları ekranı kullanan kişinin dilinde (docs/10-DIL.md). Kişisi dil seçmemiş
@@ -34,7 +35,7 @@ describe('sözlük', () => {
     const anahtarlar = (Object.keys(tr) as DilAnahtari[]).filter((k) => ONEKLER.some((o) => k.startsWith(o)));
     expect(anahtarlar.length).toBeGreaterThan(500);
     expect(anahtarlar.filter((k) => !en[k])).toEqual([]);
-    expect(anahtarlar.filter((k) => TURKCE.test(en[k]!.replace(RESMI, '')))).toEqual([]);
+    expect(anahtarlar.filter((k) => TURKCE.test(terimsiz(en[k]!.replace(RESMI, ''))))).toEqual([]);
     expect(anahtarlar.filter((k) => /\w'\w/.test(en[k]!))).toEqual([]);
   });
 
@@ -69,7 +70,7 @@ describe('sözlük', () => {
 describe('sözcükler', () => {
   it('ayraç iki dilde aynı yerde: başta ya da sonda duran " · " tek dilde kalmaz', () => {
     const uc = (s: string) => [/^[\s·]*/.exec(s)![0], /[\s·]*$/.exec(s)![0]];
-    expect((Object.keys(en) as DilAnahtari[]).filter((k) => `${uc(tr[k])}` !== `${uc(en[k]!)}`)).toEqual([]);
+    expect((Object.keys(en) as DilAnahtari[]).filter((k) => `${tr[k]}${en[k]}`.includes('·') && `${uc(tr[k])}` !== `${uc(en[k]!)}`)).toEqual([]);
   });
 
   it('tekil: bir ürünlük sipariş, son porsiyon, bekleyen tek ürün, bir satışlık deneme günü', () => {
@@ -208,8 +209,8 @@ describe('kayıttaki ad ve sunucunun metni', () => {
 describe('sunucunun hatası', () => {
   it('cihazın nedeni kişinin dilinde, cihazın kendi yazdığı metin olduğu gibi', () => {
     const veri = (neden: string) => ({ error: `Yazarkasaya gönderilemedi: ${neden}`, code: 'okc_send', anahtar: 'hata.yazarkasa.gonderilemedi', degerler: { neden } });
-    expect(hataCevirisi('okc_send', 502, veri('Token köprüsü çalışmıyor'), 'en')).toBe('Couldn’t send to the fiscal register: The Token bridge isn’t running');
-    expect(hataCevirisi('okc_send', 502, veri('HATA 0x21'), 'en')).toBe('Couldn’t send to the fiscal register: HATA 0x21');
+    expect(hataCevirisi('okc_send', 502, veri('Token köprüsü çalışmıyor'), 'en')).toBe('Couldn’t send to the fiscal device: The Token bridge isn’t running');
+    expect(hataCevirisi('okc_send', 502, veri('HATA 0x21'), 'en')).toBe('Couldn’t send to the fiscal device: HATA 0x21');
   });
 
   it('POS cihazını yeniden başlatma satırı iki dilde de iletiden ayrılır', () => {

@@ -6,8 +6,7 @@ import type { FaqContext, FaqGroup } from './faq';
 /**
  * Sık sorulan soruların İngilizcesi (K4): soru, yanıt ve grup adları; hangi sorunun kime görüneceği Türkçesiyle ortaktır
  * (src/lib/faq.ts `ENTRIES`). Yanıtın andığı düğme ve ekran adları sözlükten okunur (`ad`): sözlükte ad değişirse yanıt da
- * değişir. Sözlükte henüz olmayan Pavo adları (`KAFE_ADLARI`) o ekranın çevirisiyle aynı yazılır
- * (tests/yardim-dil.test.ts). Mağaza şubesine satış ekranı kendi düğmeleriyle (`perakende.*`) ve "bill" yerine "sale" ile
+ * değişir, sözlükte olmayan ad burada yazılmaz (tests/yardim-dil.test.ts). Mağaza şubesine satış ekranı kendi düğmeleriyle (`perakende.*`) ve "bill" yerine "sale" ile
  * anlatılır. Sade Birleşik Krallık İngilizcesi; içerik Türkçesinin aynısı, fazlası yok
  */
 
@@ -15,7 +14,7 @@ import type { FaqContext, FaqGroup } from './faq';
 const ad = (...anahtarlar: DilAnahtari[]) => `[[${anahtarlar.map((k) => cevir('en', k)).join(' › ')}]]`;
 const adi = (k: DilAnahtari) => cevir('en', k);
 
-/** Kafe satışının, bar ve platform şeridinin düğmeleri sözlükten; Pavo ayarının sözlük anahtarları kafe yönetimi diliminde (K3) */
+/** Kafe satışının, bar ve platform şeridinin düğmeleri ile Yazarkasa POS'taki Pavo ayarının adları */
 export const KAFE_ADLARI = {
   ode: adi('siparis.ode'),
   paylas: adi('odeme.yol.paylas'),
@@ -32,10 +31,10 @@ export const KAFE_ADLARI = {
   gor: adi('platformSerit.gor'),
   hazirlik: adi('platformSerit.hazirlik'),
   reddet: adi('platformSerit.reddet'),
-  pavoKapaninca: 'Run the device’s end of day when the day closes',
-  pavoBanka: 'End of day (bank)',
-  pavoAl: 'Run end of day on the device',
-  pavoKagit: 'Print the slip again',
+  pavoKapaninca: adi('yazarkasa.bankaGunSonu.oto'),
+  pavoBanka: adi('yazarkasa.bankaGunSonu.baslik'),
+  pavoAl: adi('yazarkasa.bankaGunSonu.al'),
+  pavoKagit: adi('yazarkasa.bankaGunSonu.yenidenBas'),
 } as const;
 const kafe = (...k: (keyof typeof KAFE_ADLARI)[]) => `[[${k.map((x) => KAFE_ADLARI[x]).join(' › ')}]]`;
 

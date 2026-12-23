@@ -16,9 +16,7 @@ import { ESKI_VARSAYILAN_SUBE, kasaSubesi } from '../lib/sube';
 import { installedVersion, readUpdateStatus, UPDATE_CHOICE_KEY, type UpdateChoiceRecord, writeUpdateRequest } from '../lib/surum';
 import { MENU_KIP_SEVIYESI } from '@shared/panel-menu';
 import { panelMenuGerekenKipler } from './panel-menu';
-import { kasaProfili, kasaProfilSeviyesi } from '../lib/profil';
-import { cevir } from '@shared/dil';
-import { fisDili } from '@shared/profil';
+import { kasaProfilSeviyesi } from '../lib/profil';
 import { bekleyenDonusuBirak, dbGocSonu, nabizSonrasi } from './surum-donusu';
 import { readSabit } from '../lib/surum';
 import { underBekci } from './yedek';
@@ -89,11 +87,12 @@ export const merkezEnabled = () => !!env.merkezUrl && kafeAnahtariVar();
  * `default` dükkânına yazar (`remoteShop`). Tek kasada sorun yok; birden çok şubenin kasası varken şubeler birbirinin
  * raporunu ve yedeğini ezer. İlk kasa Marina'nınki: şubesi başka olan kasa ikinci şubedir, Merkez kapalıysa uyarı
  * (Yönetim › Bağlantı bilgileri). Uzaktan kurulu değilse buluta bir şey gitmez, uyarı yok. Yalnız şube anahtarı olan kasada
- * ortak dükkâna da yazılamaz (dükkân şubeye bağlanamaz, bulut 403 verir): hiçbir şeyin gitmediği söylenir
+ * ortak dükkâna da yazılamaz (dükkân şubeye bağlanamaz, bulut 403 verir): hiçbir şeyin gitmediği söylenir. Metin Türkçe,
+ * ekran kendi diline çevirir (`sunucu.merkezKapali.*`)
  */
 export function merkezKapaliUyarisi(): string | null {
   if (merkezEnabled() || !uzaktanKurulu()) return null;
-  if (!ortakAnahtarVar()) return cevir(fisDili(kasaProfili()), 'baglanti.merkezKapaliSubeAnahtari');
+  if (!ortakAnahtarVar()) return 'Merkez kapalı (ASILPOS_MERKEZ_URL=0) ve bu kasanın yalnız şube anahtarı var: özet, raporlar ve bulut yedeği gitmiyor. Ayarlar dosyasından ASILPOS_MERKEZ_URL=0 satırını kaldırın';
   const sube = kasaSubesi();
   if (!sube || sube === ESKI_VARSAYILAN_SUBE) return null;
   return 'Merkez kapalı (ASILPOS_MERKEZ_URL=0): AsilPOS Uzaktan bu kasanın özetini, raporlarını ve bulut yedeklerini bütün kasaların ortak "default" dükkânına yazar. Birden çok şubenin kasası varken şubeler birbirinin raporunu ve yedeğini ezer; ayarlar dosyasından ASILPOS_MERKEZ_URL=0 satırını kaldırın';

@@ -1902,7 +1902,7 @@ async function raporlarIngilizce(browser, server, a, failures, denetle) {
  * Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı, Bağlantı bilgileri ve komut paleti şubenin dilinde (KS37): seçimsiz
  * cihazda patron dört görünümde; sayfanın dili `en`, görünen metinde, erişilebilir adlarda ve ipuçlarında Türkçe harf ve
  * sözcük yok. Veri ayıklanır: denetim kaydının, ağ bilgisinin ve hata kaydının yanıtındaki her metin, Bağlantı
- * bilgilerinde sunucunun yazdığı alanlar (kurulumun hatası, şube adı, Merkez uyarısı, buluttan çekimin hatası; yanıtın
+ * bilgilerinde yalnız şube adı (kurulumun hatası, Merkez uyarısı ve buluttan çekimin hatası ekranın diline çevrilir; yanıtın
  * geri kalanı kimlik ve anahtar adı olduğundan ayıklanmaz), kişi ve ürün adları; ayar kaydının satırı (Türkçe alan
  * adlarıyla kısaltılmış ileti) veridir
  */
@@ -1920,7 +1920,7 @@ async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
     ...metinleri(await a.call('patron', 'GET', '/admin/audit?severity=tum&limit=300')),
     ...metinleri(await a.call('patron', 'GET', '/admin/network')),
     ...metinleri(await a.call('patron', 'GET', '/admin/hata-kaydi')),
-    ...(await a.call('patron', 'GET', '/admin/baglanti').then((b) => [b.kurulum?.durum?.hata, b.kurulum?.subeAdi, b.kurulum?.merkezUyarisi, b.bulut?.error])).filter((x) => typeof x === 'string'),
+    ...(await a.call('patron', 'GET', '/admin/baglanti').then((b) => [b.kurulum?.subeAdi])).filter((x) => typeof x === 'string'),
   ];
   // Masaüstündeki kısayolun adı (özel ad)
   const veri = ['AsilPOS Kasa', ...boot.users.map((u) => u.name), ...menu.products.map((p) => p.name), ...menu.categories.map((c) => c.name)].filter(Boolean);
@@ -1959,7 +1959,7 @@ async function yonetimKalanIngilizce(browser, server, a, failures, denetle) {
     try {
       await adim('ag', 'temiz', async () => {
         await page.goto(`${server.base}/yonetim/ag`, { waitUntil: 'domcontentloaded' });
-        await page.getByRole('heading', { name: 'Network and remote access', exact: true }).first().waitFor({ timeout: 8000 });
+        await page.getByRole('heading', { name: 'Network access', exact: true }).first().waitFor({ timeout: 8000 });
       });
       // Palet Ağ ekranının üstünde (taranan sayfa paletle birlikte bütün sayfa: altta veri olmasın diye Denetim kaydında değil)
       await adim('palet', 'temiz', async () => {

@@ -5,6 +5,7 @@ import { collectConfirmFor, isPhoneMeal, PHONE_MEAL_TITLE, type PayConfirm, payC
 import type { OrderDTO } from '@shared/types';
 import { AUTO_OFF_NOTE, mealPosCashierWarning, mealPosPlan, TAHSILAT_YOLU_KISA, tahsilatYolu } from '@shared/yemek-karti';
 import { type Harness, startApp } from './harness';
+import { turkceKaynak } from './turkce-kaynak';
 
 /**
  * Telefondan alınan yemek kartında "Ödemeyi aldığınıza emin misiniz?" onayı ve POS'tan alınan yemek kartının yazarkasa
@@ -290,7 +291,7 @@ describe('ödeme penceresinin kaynağı', () => {
   });
 
   it('Ödeme türleri: segment Telefondan / POS’tan, satırın altında yolun notu (uyarı rengi)', () => {
-    const admin = readFileSync(join(process.cwd(), 'src/pages/admin/PaymentsAdmin.tsx'), 'utf8');
+    const admin = turkceKaynak('src/pages/admin/PaymentsAdmin.tsx');
     expect(admin).toContain("{ value: 'harici', label: TAHSILAT_YOLU_KISA.harici }");
     expect(admin).toContain('<ViaNote m={m}');
     expect(admin).not.toMatch(/label: 'Telefon uygulamasından'|label: 'POS cihazından'/);

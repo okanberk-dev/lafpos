@@ -19,7 +19,10 @@
  *
  * 6. Kafenin kendi ekranları: garson telefonda masa açar ve bara gönderir, bar ekranı fişi alır ve teslim eder, kasiyer
  *    hesabı böler ve telefondan alınan yemek kartını yazar; hepsi İngilizce, kayıttaki adlar (ödeme türü, masa) değişmez.
- * 7. Yardım (sorular ve terimler) İngilizce, telefonda ve bilgisayarda; Raporlar'dan inen CSV'nin sütun başlıkları ekranın
+ * 7. Yönetim: Kenya mağazasında patronun menüsündeki her bölüm İngilizce (Genel bakış'taki Kurulum kartı mağazanın sözüyle),
+ *    telefonda ve bilgisayarda; Türkçe kafede İngilizce seçmiş müdür yazarkasa, paket platformları, masa planı, seçenekler ve
+ *    mal girişini İngilizce görür. Denetim kaydının satırları veridir, Türkçe kalır.
+ * 8. Yardım (sorular ve terimler) İngilizce, telefonda ve bilgisayarda; Raporlar'dan inen CSV'nin sütun başlıkları ekranın
  *    dilinde, satırları Türkçe ekranınkiyle aynı.
  *
  * İngilizce ekranda Türkçe harf aranır (veri ayıklanır: kişi, ürün, müşteri ve ödeme türü adları); her durakta yatay taşma ve
@@ -155,6 +158,37 @@ function cihaz(page, problems, base, viewport, ad) {
     },
   };
   return c;
+}
+
+/** İngilizcede özgün adıyla kalan terimler (yazarkasanın kendi menüsü, belge adları): tek liste tests/dil-terimleri.ts */
+const OZGUN_TERIMLER = [...readFileSync(new URL('../tests/dil-terimleri.ts', import.meta.url), 'utf8').matchAll(/^ {2}'(.+)',$/gm)].map((m) => m[1]);
+/** Boş alanın örneği müşterinin göreceği metindir: müşteri ekranı gibi şubenin dilinde */
+const MUSTERI_EKRANI_METNI = ['Hoş geldiniz', 'Teşekkürler, afiyet olsun'];
+
+/** Yönetim bölümleri İngilizce ekranda: yatay taşma, 44 px ve Türkçe kalan metin; bütün bölümler gezilir, eksikler birlikte söylenir */
+async function yonetimGez(browser, base, token, viewport, ad, bolumler, veri, ek) {
+  const { context, page, problems } = await openContext(browser, viewport, token);
+  const c = cihaz(page, problems, base, viewport, ad);
+  const eksik = [];
+  try {
+    await page.goto(`${base}/yonetim/genel`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    bekle((await page.evaluate(() => document.documentElement.lang)) === 'en', 'yönetim İngilizce açılmadı');
+    for (const yol of bolumler) {
+      await page.goto(`${base}${yol}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      bekle(new URL(page.url()).pathname === yol, `${yol} açılmadı: ${page.url()}`);
+      // Kapalı açıklama bölümleri de okunur
+      await page.evaluate(() => document.querySelectorAll('main details:not([open])').forEach((d) => (d.open = true)));
+      const kalan = yol === '/yonetim/denetim' ? [] : await c.turkceKalan(page.locator('main').first(), veri);
+      if (kalan.length) eksik.push(`${yol}: ${kalan.slice(0, 5).join(' | ')}`);
+      await c.denetle(`yonetim-${yol.split('/').pop()}`).catch((e) => eksik.push(String(e.message)));
+      await ek?.(yol, page);
+    }
+  } finally {
+    await context.close();
+  }
+  bekle(!eksik.length, eksik.join(' ;; '));
 }
 
 /** Örnek hesap rolüyle bulunur: adları dili İngilizce mağazada İngilizce (server/db/seed.ts) */
@@ -391,6 +425,13 @@ async function kafe(browser, step) {
         }
       });
     }
+    await step('kafe: İngilizce seçmiş patronun kafeye özgü yönetim ekranları İngilizce (yazarkasa, paket, masa planı, seçenekler, mal girişi)', async () => {
+      await api.call('patron', 'PATCH', '/auth/me/dil', { dil: 'en' });
+      const tam = await api.call('patron', 'GET', '/bootstrap');
+      const adlar = [...veri, ...OZGUN_TERIMLER, ...MUSTERI_EKRANI_METNI, ...[...tam.sections, ...tam.tables, ...tam.stations].map((x) => x.name), ...tam.optionGroups.flatMap((g) => [g.name, ...g.items.map((o) => o.name)]), tam.branchName].filter(Boolean);
+      const bolumler = ['yazarkasa', 'platformlar', 'masa-plani', 'secenekler', 'mal-girisi', 'musteri-ekrani', 'entegrasyon', 'baglanti-bilgileri'].map((x) => `/yonetim/${x}`);
+      await yonetimGez(browser, server.base, api.tokens.patron, 'bilgisayar', 'kafe-en', bolumler, adlar);
+    });
     for (const viewport of ['telefon', 'bilgisayar']) {
       await step(`kafe: Yardım İngilizce (${viewport})`, async () => {
         const { context, page, problems } = await openContext(browser, viewport, api.tokens.patron);
@@ -678,6 +719,24 @@ async function magaza(browser, step) {
         await settle(page);
         await page.getByText(/^From the panel account: Türkçe/).waitFor({ timeout: 15_000 });
         await c.denetle('personel-panelden');
+      });
+
+      await step('mağaza: patronun yönetim ekranlarının hepsi İngilizce; Kurulum kartı mağazanın sözüyle', async () => {
+        await page.goto(`${server.base}/yonetim/genel`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        const bolumler = [...new Set(await page.locator('a[href^="/yonetim/"]').evaluateAll((l) => l.map((a) => new URL(a.href).pathname)))];
+        bekle(bolumler.length >= 10 && !bolumler.includes('/yonetim/yazarkasa') && !bolumler.includes('/yonetim/masa-plani'), `mağazanın bölümleri: ${bolumler.join(', ')}`);
+        const veri = [...boot.users.map((u) => u.name), boot.settings.businessName, boot.branch?.name, 'Türkçe'].filter(Boolean);
+        const kart = async (yol, sayfa) => {
+          if (yol !== '/yonetim/genel') return;
+          const metin = await sayfa.locator('main').first().innerText();
+          for (const x of ['Setup', 'Staff and PINs', 'Receipt printing', 'Trial sale', 'Start live use']) bekle(metin.includes(x), `Kurulum kartında "${x}" yok`);
+          bekle(!/\b(bill|table|floor plan|kitchen)\b/i.test(metin), `mağazanın Genel bakış'ında kafe sözü var: ${metin.match(/.{0,40}\b(bill|table|floor plan|kitchen)\b.{0,40}/i)?.[0]}`);
+        };
+        // İki boy da gezilir, eksikler birlikte söylenir
+        const eksik = [];
+        for (const v of ['bilgisayar', 'telefon']) await yonetimGez(browser, server.base, api.tokens.patron, v, `magaza-${v}`, bolumler, veri, kart).catch((e) => eksik.push(`${v}: ${e.message}`));
+        bekle(!eksik.length, eksik.join(' ;; '));
       });
     } finally {
       step.sayfa(null);

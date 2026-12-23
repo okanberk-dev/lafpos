@@ -6,16 +6,10 @@ import { Button } from '@/components/ui/Button';
 import { get, put } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
+import { adimMetni, type KurulumAdimi } from '@/lib/kurulum-adimlari';
+import { useKapi } from '@/lib/profilKapisi';
 import { REMOTE } from '@/lib/remote';
-
-interface Step {
-  key: string;
-  title: string;
-  detail: string;
-  done: boolean;
-  to: string;
-}
 
 const KEY = ['admin', 'kurulum'];
 
@@ -27,7 +21,9 @@ export function SetupCard() {
   const can = useCan();
   const qc = useQueryClient();
   const t = useT();
-  const q = useQuery({ queryKey: KEY, queryFn: () => get<{ steps: Step[]; hidden: boolean }>('/admin/kurulum'), enabled: can('ayar.yonet') && !REMOTE });
+  const dil = useDilDegeri();
+  const masali = useKapi('masa');
+  const q = useQuery({ queryKey: KEY, queryFn: () => get<{ steps: KurulumAdimi[]; hidden: boolean }>('/admin/kurulum'), enabled: can('ayar.yonet') && !REMOTE });
   const hide = useMutation({ mutationFn: () => put('/admin/kurulum', { hidden: true }), onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }) });
   const d = q.data;
   if (!d || d.hidden) return null;
@@ -64,9 +60,9 @@ export function SetupCard() {
               <span className="min-w-0 flex-1">
                 <span className={cn('block text-[15px]', s.done && 'text-muted')}>
                   <span className="sr-only">{s.done ? t('genel.kurulum.tamam') : t('genel.kurulum.yapilacak')}</span>
-                  {s.title}
+                  {adimMetni(s, dil, masali).title}
                 </span>
-                <span className="block text-[13px] font-normal text-muted">{s.detail}</span>
+                <span className="block text-[13px] font-normal text-muted">{adimMetni(s, dil, masali).detail}</span>
               </span>
               <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" />
             </Link>

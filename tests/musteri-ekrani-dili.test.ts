@@ -188,7 +188,9 @@ describe('ekranın çizimi (CustomerDisplayView)', () => {
     expect(sayfa).toContain('const dil = gecerliDil(config.data?.dil) ? config.data.dil : VARSAYILAN_DIL;');
     expect(sayfa).toMatch(/<CustomerDisplayView [^>]*dil=\{dil\}/);
     expect(sayfa).not.toMatch(/useT\(|\bt\('/);
-    expect(read('src/pages/admin/DisplayAdmin.tsx')).toContain('images={images.map((g) => g.url)} dil={fisDili(boot.profil)} />');
+    const ayar = read('src/pages/admin/DisplayAdmin.tsx');
+    expect(ayar).toContain('const subeDili = fisDili(boot.profil);');
+    expect(ayar).toContain('images={images.map((g) => g.url)} dil={subeDili} />');
     const bilesen = read('src/components/display/CustomerDisplayView.tsx');
     // Cihazın diline bakan çeviri yok: yalnız verilen dille `cevir`
     expect(bilesen).not.toMatch(/useT\(|\bt\('|etkinDil/);

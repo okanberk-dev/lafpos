@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { encode } from 'uqr';
 import type { DisplayConfigDTO } from '@shared/types';
 import { type Harness, startApp } from './harness';
+import { turkceKaynak } from './turkce-kaynak';
 
 /**
  * Müşteri ekranının özelleştirmesi (Yönetim › Müşteri ekranı): ayar sunucuda, ekran oturumsuz okur; yalnız ayar yetkisi
@@ -157,7 +158,7 @@ describe('müşteri ekranı ayarının ekranları', () => {
   it('karekod adresi sunucunun sınırında (300, kesmeden hatayla); sığmayan içerik çizimi düşürmez', () => {
     expect(src('server/routes/admin.ts')).toMatch(/qrUrl: z\.union\(\[z\.literal\(''\), z\.string\(\)\.trim\(\)\.max\(300\)/);
     // Uzun adres kesilmez (kesilen bağlantı geçerli görünür ama bozuktur): hata gösterilir, önizleme çizmez
-    const page = src('src/pages/admin/DisplayAdmin.tsx');
+    const page = turkceKaynak('src/pages/admin/DisplayAdmin.tsx');
     expect(page).toContain("qrTrim.length > 300 ? 'Adres en çok 300 karakter olabilir'");
     expect(page).not.toMatch(/value=\{draft\.qrUrl\}[^>]*maxLength/);
     // uqr bu boyu karekoda sığdıramaz: QrCode bunu yakalar
