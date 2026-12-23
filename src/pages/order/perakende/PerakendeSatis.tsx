@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Gift, Minus, MonitorSmartphone, MonitorUp, MoreHorizontal, Percent, Plus, Printer, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, CircleDollarSign, CirclePause, Gift, Minus, MonitorSmartphone, MonitorUp, MoreHorizontal, Percent, Plus, Printer, RefreshCw, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { cevir } from '@shared/dil';
@@ -24,6 +24,7 @@ import { ekrandakiSatisiYaz, openCounterSale } from '@/lib/counter';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { useMediaQuery } from '@/lib/hooks';
+import { menuyuYenile } from '@/lib/menuYenile';
 import { iadeDurumu, useSetNavOrigin } from '@/lib/nav';
 import { type Okutma } from '@/lib/okuyucu/algilayici';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
@@ -320,6 +321,8 @@ function Satis({ id }: { id: string }) {
     satirlarRef.current?.querySelector(`[data-satir="${CSS.escape(sonEklenen)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [sonEklenen, order]);
 
+  // Panelde az önce kaydedilen ürün ve fiyat (İşlemler › Ürünleri yenile): menüsü panelden ya da siteden gelen kasada
+  const yenilenir = !REMOTE && !!boot.integrations.menuYenile;
   const bulunamadi = (kod: string) => {
     uyar();
     // Ürün olmayan kod satış fişinin iade koduysa (KS21; KP-19/5): iade yetkisi olan kasiyere "İadeye git" (İade bu kodla
@@ -328,7 +331,7 @@ function Satis({ id }: { id: string }) {
       toast.warn(t('perakende.fisKodu'), { action: { label: t('perakende.iadeyeGit'), run: () => navigate('/iade', { state: iadeDurumu(id, kod) }) } });
       return;
     }
-    toast.warn(t('perakende.bulunamadi', { kod }), {
+    toast.warn(t('perakende.bulunamadi', { kod }) + (yenilenir ? `. ${t('perakende.bulunamadiYeni')}` : ''), {
       action: {
         label: t('perakende.aramadaAc'),
         run: () => {
@@ -1011,6 +1014,7 @@ function Satis({ id }: { id: string }) {
       run: () => setPencere('ekran'),
       show: !REMOTE && odemeAlir,
     },
+    { key: 'yenile', icon: <RefreshCw />, label: t('perakende.yenile'), hint: t('perakende.yenileIpucu'), run: () => void menuyuYenile(qc), show: yenilenir },
     { key: 'iptal', icon: <Ban />, label: t('perakende.iptalEt'), hint: t('perakende.iptalIpucu'), run: () => setPencere('iptal'), show: editable && order.paid === 0, danger: true },
   ];
   const seciliSatir = satir ? (order.items.find((i) => i.id === satir.id && !i.voided) ?? null) : null;

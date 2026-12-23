@@ -14,7 +14,7 @@ import { printerSetupStep, type WinPrinter } from '../server/lib/yazici';
 import { pushErrorText } from '../server/sync/lafmaliyet';
 import { cakismaDenetimi, type KodCakismasi, magazaUyarisi, panelMagazaOku } from '../server/sync/panel-magaza';
 import { anomaliMetni } from '../src/lib/anomali-metni';
-import { ApiError, errorMessage } from '../src/lib/api';
+import { ApiError, errorMessage, hataCevirisi } from '../src/lib/api';
 import { tarihSaat } from '../src/lib/rapor-bicim';
 import { magazaAnahtari, magazaSozunuKur, sunucuCevirisi, sunucuMetni } from '../src/lib/sunucu-metni';
 import { terimsiz } from './dil-terimleri';
@@ -268,6 +268,18 @@ describe('mağazanın sözü', () => {
     const anan = (Object.keys(tr) as DilAnahtari[]).filter((k) => /^sunucu\.(panelMenu|surum|guncelleme|siteMenu|senkron)\./.test(k) && /\b(menu|bill|table)s?\b/i.test(en[k]!));
     expect(anan.length).toBeGreaterThan(40);
     expect(anan.filter((k) => magazaAnahtari(k, true) === k)).toEqual([]);
+  });
+
+  it('satış ekranının "Ürünleri yenile"si: sonuç ve 30 saniye sınırının iletisi İngilizce ve ürün sözüyle', async () => {
+    const { menuYenileMetni } = await load('src/lib/menuYenile.ts');
+    magazaSozunuKur(true);
+    expect(menuYenileMetni({ metin: 'Menü yenilendi: 2 değişiklik.' }, 'en')).toBe('Products refreshed; changes: 2.');
+    expect(menuYenileMetni({ metin: 'Menü yenilendi; değişiklik yok. Asil yönetim panelinden menü alınamadı.' }, 'en')).toBe('Products refreshed; no changes. The products couldn’t be fetched from the Asil admin panel.');
+    expect(hataCevirisi('menu_yenile_sik', 429, {}, 'en', 'Menü az önce yenilendi; 12 saniye sonra yeniden deneyin')).toBe('Products were refreshed a moment ago; try again in 12 s');
+    expect(menuYenileMetni({ metin: 'Menü yenilendi: 2 değişiklik.' }, 'tr')).toBe('Menü yenilendi: 2 değişiklik.');
+    const ekran = readFileSync(join(__dirname, '../src/pages/order/perakende/PerakendeSatis.tsx'), 'utf8');
+    expect(ekran).toContain('const yenilenir = !REMOTE && !!boot.integrations.menuYenile;');
+    expect(ekran).toContain("run: () => void menuyuYenile(qc), show: yenilenir }");
   });
 
   it('bayrak verilmeyen her yer şubenin sözünü kullanır: durum satırı, hata bildirimi, sürüm listesi; kafede ve Türkçede aynı', async () => {

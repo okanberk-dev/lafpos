@@ -4237,6 +4237,36 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
       await asan.waitFor({ state: 'detached', timeout: 5000 });
     }
     if ((await a.call('kasa', 'GET', `/orders/${s.id}`)).discountType) failures.push('perakende · beklet, İngilizce: vazgeçilen onayla indirim yazıldı');
+    // Ürünleri yenile: menüsü panelden gelen kasada var, gelmeyende yok; sık basmanın iletisi İngilizce ve ürün sözüyle
+    // (yanıtlar benzetimle: istek kasanın dışına çıkmaz)
+    let yenilenir = false;
+    await en.page.route('**/api/bootstrap', async (route) => {
+      const yanit = await route.fetch();
+      const govde = await yanit.json();
+      await route.fulfill({ response: yanit, json: { ...govde, integrations: { ...govde.integrations, menuYenile: yenilenir } } });
+    });
+    await en.page.route('**/api/sync/menu/refresh', (route) => route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'Menü az önce yenilendi; 12 saniye sonra yeniden deneyin', code: 'menu_yenile_sik' }) }));
+    for (yenilenir of [false, true]) {
+      await en.page.reload({ waitUntil: 'domcontentloaded' });
+      await en.page.getByRole('searchbox', { name: 'Search products' }).waitFor({ timeout: 8000 });
+      await en.page.getByRole('button', { name: 'Actions', exact: true }).click();
+      const d = en.page.getByRole('dialog', { name: 'Actions' });
+      await d.waitFor({ timeout: 5000 });
+      const dugme = d.getByRole('button', { name: /^Refresh products/ });
+      if ((await dugme.count()) !== (yenilenir ? 1 : 0)) failures.push(`perakende · İngilizce: Refresh products ${yenilenir ? 'yok' : 'menüsü bağlı olmayan kasada var'}`);
+      if (!yenilenir) {
+        await en.page.keyboard.press('Escape');
+        await d.waitFor({ state: 'detached', timeout: 5000 });
+        continue;
+      }
+      await denetleEn(d, 'islemler');
+      await dugme.click();
+      await en.page.getByText('Products were refreshed a moment ago; try again in 12 s', { exact: true }).first().waitFor({ timeout: 5000 });
+    }
+    await settle(en.page);
+    en.problems.splice(0, en.problems.length, ...en.problems.filter((x) => !/menu\/refresh|status of 429/.test(x)));
+    await en.page.unroute('**/api/sync/menu/refresh');
+    await en.page.unroute('**/api/bootstrap');
     await islem(/^Cancel sale/);
     const iptal = en.page.getByRole('dialog', { name: 'Cancel sale' });
     await iptal.waitFor({ timeout: 5000 });

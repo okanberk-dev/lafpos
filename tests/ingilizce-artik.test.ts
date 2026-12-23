@@ -297,6 +297,9 @@ const SONRAKI: DilAnahtari[] = [
   'musteriler.hareketler.yazdirAdi',
   'deneme.sil.adisyonlarYalin',
   'deneme.sil.rezervasyonYalin',
+  'deneme.sil.stok',
+  'deneme.ayrica.stok',
+  'musteriler.cariKapali',
 ];
 
 describe('sözlük', () => {
