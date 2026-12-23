@@ -1,3 +1,4 @@
+import { cevir, type Dil } from './dil';
 import { tl } from './money';
 import type { PublicSettings } from './types';
 
@@ -43,9 +44,9 @@ export interface DeviceRouteInput {
 
 /**
  * `on`: otomatik gönderim bu kurulumda açık (kapalıysa ödeme penceresi bugünkü gibi çalışır). `send`: bu ödeme cihaza
- * gider. Gitmiyorsa `reason` kasiyere bir cümleyle neden AsilPOS'a yazılacağını söyler.
+ * gider. Gitmiyorsa `reason` kasiyere bir cümleyle neden AsilPOS'a yazılacağını söyler (`dil`: ekrandaki kişinin dili).
  */
-export function deviceRoute(i: DeviceRouteInput): { on: boolean; send: boolean; reason: string | null; block?: true; external?: true } {
+export function deviceRoute(i: DeviceRouteInput, dil: Dil = 'tr'): { on: boolean; send: boolean; reason: string | null; block?: true; external?: true } {
   const on = i.provider !== 'kapali' && i.mode === 'anlik' && i.auto && i.canSend;
   if (!on) return { on, send: false, reason: null };
   if (!i.methodKind) return { on, send: false, reason: null };
@@ -54,19 +55,19 @@ export function deviceRoute(i: DeviceRouteInput): { on: boolean; send: boolean; 
   // ödeme aracına eşlenmişse (§8.6). Cihaz dışı yemek kartı yalnız sunucu "fiş işlem başlatmadan kesilir" dediyse (§10)
   const meal = i.mealOnDevice ?? (i.provider !== 'pavo' && !external);
   const kinds = meal ? ['nakit', 'kart', 'yemek'] : ['nakit', 'kart'];
-  if (external && !meal) return { on, send: false, reason: 'Yemek kartı telefondan alınıyor: AsilPOS’a yazılır, mali fişi cihazdan ayrıca kesin' };
-  if (i.methodKind === 'yemek' && !meal && i.provider === 'pavo') return { on, send: false, reason: 'Bu yemek kartı cihazın ödeme aracına eşlenmedi, AsilPOS’a yazılır (Yönetim › Yazarkasa POS)' };
+  if (external && !meal) return { on, send: false, reason: cevir(dil, 'odeme.yonlendirme.telefon') };
+  if (i.methodKind === 'yemek' && !meal && i.provider === 'pavo') return { on, send: false, reason: cevir(dil, 'odeme.yonlendirme.eslesmedi') };
   const no = (reason: string) => ({ on, send: false, reason });
-  if (!kinds.includes(i.methodKind)) return no('Bu ödeme türü yazarkasaya gitmez, AsilPOS’a yazılır');
+  if (!kinds.includes(i.methodKind)) return no(cevir(dil, 'odeme.yonlendirme.turGitmez'));
   // Hiç pay alınmamış bölünmüş hesap cihaza bütün olarak gider (Yazarkasa bölümü: cihazda N ayrı ödeme, tek fiş)
-  if (i.payMode === 'paylas' || i.splitActive) return no(i.nothingPaid ? 'Paylaşımlı hesap: aşağıdaki Yazarkasa bölümünden bütün hesabı cihaza gönderin' : 'Paylaşımlı hesapta pay AsilPOS’a yazılır');
+  if (i.payMode === 'paylas' || i.splitActive) return no(cevir(dil, i.nothingPaid ? 'odeme.yonlendirme.paylasimBos' : 'odeme.yonlendirme.paylasim'));
   // Bahşişli ödeme cihaza gitmez; hesabın tamamı sessizce AsilPOS'a yazılmasın (kart çekilmez, fiş kesilmez): ödeme
   // düğmesi kapanır, hesap bahşişsiz cihazdan alınır
-  if (i.tip > 0) return { on, send: false, reason: 'Bahşişi ayrı alın: önce hesabı bahşişsiz cihazdan alın', block: true };
+  if (i.tip > 0) return { on, send: false, reason: cevir(dil, 'odeme.yonlendirme.bahsis'), block: true };
   const yes = external ? ({ on, send: true, reason: null, external: true } as const) : { on, send: true, reason: null };
   if (i.payMode === 'kalem') return i.pickedCount > 0 ? yes : { on, send: false, reason: null };
-  if (i.amountPaidHere) return no('Adisyonda AsilPOS’ta alınmış ödeme var: kalan AsilPOS’a yazılır ya da kalemleri seçin');
-  if (i.amount < i.remaining) return no('Kısmi tutar yazarkasaya gitmez, AsilPOS’a yazılır; tamamı ya da kalem seçerek cihaza gider');
+  if (i.amountPaidHere) return no(cevir(dil, 'odeme.yonlendirme.kismiOdenmis'));
+  if (i.amount < i.remaining) return no(cevir(dil, 'odeme.yonlendirme.kismiTutar'));
   return yes;
 }
 
@@ -82,11 +83,11 @@ export function okcPanelAuto(routeOn: boolean, split: { shares: unknown[] } | nu
  * Otomatik gönderim açıkken cihaza gitmeyen nakit, kart ya da yemek ödemesi: düğme bunu söyler, kart ve yemekte onay
  * sorulur (para bu cihazdan alınmaz). Gönderim kapalıysa ya da tür zaten cihaz dışıysa (havale, açık hesap) null
  */
-export function offDeviceLabel(route: { on: boolean; send: boolean }, method: { kind: string; name: string; collectVia?: string } | null, total: number): { label: string; confirm: boolean } | null {
+export function offDeviceLabel(route: { on: boolean; send: boolean }, method: { kind: string; name: string; collectVia?: string } | null, total: number, dil: Dil = 'tr'): { label: string; confirm: boolean } | null {
   if (!route.on || route.send || !method) return null;
   // Cihaz dışında (telefondan) alınan yemek kartı zaten cihaz dışıdır: onay sorulmaz, fiş ayrıca kesilir (nakitteki gibi)
-  if (method.kind === 'nakit' || (method.kind === 'yemek' && method.collectVia === 'harici')) return { label: `${tl(total)} ${method.name}: AsilPOS’a yaz (fiş ayrıca)`, confirm: false };
-  if (method.kind === 'kart' || method.kind === 'yemek') return { label: `${tl(total)} ${method.name}: cihazsız kaydet`, confirm: true };
+  if (method.kind === 'nakit' || (method.kind === 'yemek' && method.collectVia === 'harici')) return { label: cevir(dil, 'odeme.cihazsizYaz', { tutar: tl(total), tur: method.name }), confirm: false };
+  if (method.kind === 'kart' || method.kind === 'yemek') return { label: cevir(dil, 'odeme.cihazsizKaydet', { tutar: tl(total), tur: method.name }), confirm: true };
   return null;
 }
 

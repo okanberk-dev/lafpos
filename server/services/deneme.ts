@@ -4,7 +4,7 @@ import type { DayRangeDTO, DenemeStatusDTO } from '@shared/types';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { type AuthUser, hashPin } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { conflict, HttpError } from '../lib/http';
+import { conflict, HttpError, ileti } from '../lib/http';
 import { getSettings, trainingMode, updateSettings } from '../lib/settings';
 import { isSamplePin, isSamplePinHash } from '../lib/ornek-pin';
 import { dogrulama } from '../sync/acilis-kasa';
@@ -192,8 +192,8 @@ export interface FinishInput {
  * kapanıyor, sonraki gün gerçek kaydediliyordu); yalnız başlangıç yazılır ve örnek PIN'li hesaplar kapanır
  */
 function assertCanFinish(t: Tx | DB, user: AuthUser): { finalize: boolean } {
-  if (user.role !== 'patron') throw new HttpError(403, 'Denemeyi yalnız patron bitirir', 'patron_only');
-  if (getOpenDay(t)) throw conflict('Açık bir gün var: önce Kasa’dan gün sonunu alın, sonra denemeyi bitirin', 'day_open');
+  if (user.role !== 'patron') throw new HttpError(403, ileti('hata.deneme.patronBitirir'), 'patron_only');
+  if (getOpenDay(t)) throw conflict(ileti('hata.deneme.acikGun'), 'day_open');
   return { finalize: realDayCount(t) > 0 };
 }
 
@@ -202,19 +202,19 @@ export function checkFinish(user: AuthUser, input: FinishInput) {
   assertCanFinish(db, user);
   const me = db.select({ pinHash: schema.users.pinHash }).from(schema.users).where(eq(schema.users.id, user.id)).get();
   const needPin = !!me && isSamplePinHash(me.pinHash) && !bekleyenPatronGecer(db, user.id);
-  if (needPin && !input.newPin) throw new HttpError(422, 'PIN’iniz hâlâ örnek PIN: gerçek kullanım için yeni PIN’inizi yazın', 'new_pin_required');
+  if (needPin && !input.newPin) throw new HttpError(422, ileti('hata.deneme.yeniPin'), 'new_pin_required');
   if (input.newPin) {
-    if (!/^\d{4,6}$/.test(input.newPin)) throw new HttpError(422, 'Yeni PIN 4-6 haneli rakam olmalı', 'pin_invalid');
-    if (isSamplePin(input.newPin)) throw new HttpError(422, 'Bu PIN deneme döneminin örnek PIN’i, herkes biliyor: başka bir PIN seçin', 'pin_sample');
+    if (!/^\d{4,6}$/.test(input.newPin)) throw new HttpError(422, ileti('hata.deneme.pinBicim'), 'pin_invalid');
+    if (isSamplePin(input.newPin)) throw new HttpError(422, ileti('hata.deneme.ornekPin'), 'pin_sample');
     const other = db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.pinHash, hashPin(input.newPin))).get();
-    if (other && other.id !== user.id) throw new HttpError(422, 'Bu PIN kullanılamaz: başka bir PIN seçin', 'pin_taken');
+    if (other && other.id !== user.id) throw new HttpError(422, ileti('hata.deneme.pinAlinmis'), 'pin_taken');
   }
   if (input.purgeReal && !finalizeDays(db).earlyReal) throw purgeNotAllowed();
   return { already: false as const };
 }
 
 const purgeNotAllowed = () =>
-  new HttpError(422, 'Gerçek günler silinemez: bugün ya da sonrası kaydedilmiş gün var. Yalnız deneme günleri silinebilir', 'purge_not_allowed');
+  new HttpError(422, ileti('hata.deneme.gercekGun'), 'purge_not_allowed');
 
 export interface FinishResult {
   already: boolean;
@@ -539,7 +539,7 @@ export function dayDeleteCheck(t: Tx | DB, dayId: string): DayDeleteCheck {
 
 /** Yalnız patron (kasadaki kişi; Uzaktan'ın patron kimliği değil) */
 export function assertCanDeleteDay(user: AuthUser) {
-  if (user.role !== 'patron' || user.id === 'uzaktan') throw new HttpError(403, 'Günü yalnız patron siler', 'patron_only');
+  if (user.role !== 'patron' || user.id === 'uzaktan') throw new HttpError(403, ileti('hata.deneme.patronSiler'), 'patron_only');
 }
 
 export interface DayDeleteResult {
@@ -559,8 +559,8 @@ export function deleteTrialDay(user: AuthUser, input: { dayId: string; confirmDa
   const fx = new Effects();
   const result = tx((t): DayDeleteResult => {
     const check = dayDeleteCheck(t, input.dayId);
-    if (input.confirmDate !== check.date) throw new HttpError(422, 'Yazdığınız tarih günün tarihiyle aynı değil: hiçbir şey silinmedi', 'confirm_mismatch');
-    if (check.block) throw conflict(check.block, 'day_not_deletable');
+    if (input.confirmDate !== check.date) throw new HttpError(422, ileti('hata.deneme.tarihAyniDegil'), 'confirm_mismatch');
+    if (check.block) throw conflict(ileti('hata.metin', { neden: check.block }), 'day_not_deletable');
     const day = t.select({ id: schema.businessDays.id, date: schema.businessDays.date, trainingDay: schema.businessDays.trainingDay }).from(schema.businessDays).where(eq(schema.businessDays.id, input.dayId)).get()!;
     const { counts } = purgeDays(t, [day], 0);
     fx.audit(t, {

@@ -6,7 +6,7 @@ import { AUTO_ACCEPT_MAX_AGE_MS, AUTO_ACCEPT_MIN_LEFT_MS, AUTO_SKIP_PREFIX, PLAT
 import { db, schema, type Tx, tx } from '../db/client';
 import type { AuthUser } from '../lib/auth';
 import { type AuditEntry, Effects } from '../lib/effects';
-import { conflict, HttpError } from '../lib/http';
+import { conflict, HttpError, ileti } from '../lib/http';
 import { getSettings, getSyncState, setSyncState, trainingMode } from '../lib/settings';
 import { requireCurrentDay } from '../services/orders';
 import { salesAllowed } from '@shared/lisans';
@@ -150,7 +150,7 @@ function pollTarget(platform: PlatformId): { a: PlatformAdapter; intake: boolean
 function realAdapter(row: Pick<PlatformRow, 'platform' | 'payload'>): PlatformAdapter | null {
   if (row.payload.simulated) return null;
   const a = adapterFor(row.platform);
-  if (!a?.configured()) throw new HttpError(409, `${PLATFORM_LABEL[row.platform]} bağlantısı tanımlı değil (anahtarlar Yönetim › Bağlantı bilgileri'nde yok): bu siparişi platform uygulamasından yönetin`, 'platform_off');
+  if (!a?.configured()) throw new HttpError(409, ileti('hata.paket.anahtarYok', { platform: PLATFORM_LABEL[row.platform] }), 'platform_off');
   return a;
 }
 
@@ -213,7 +213,7 @@ function patchRow(id: string, set: Partial<PlatformRow>, audit?: AuditEntry) {
 export async function withDecisionLock<T>(id: string, fn: () => Promise<T>, opts: { auto?: boolean; whileAuto?: () => HttpError } = {}): Promise<T> {
   const holder = deciding.get(id);
   if (holder === 'auto' && opts.whileAuto) throw opts.whileAuto();
-  if (holder) throw new HttpError(409, 'Bu sipariş şu an başka bir ekranda işleniyor; birkaç saniye sonra yeniden bakın', 'busy');
+  if (holder) throw new HttpError(409, ileti('hata.paket.isleniyor'), 'busy');
   deciding.set(id, opts.auto ? 'auto' : 'manual');
   if (!opts.auto) manualDecision.add(id);
   try {
@@ -222,9 +222,6 @@ export async function withDecisionLock<T>(id: string, fn: () => Promise<T>, opts
     deciding.delete(id);
   }
 }
-
-/** Otomatik kabul platform çağrısındayken kasadaki Reddet: ret gitmez, kabul edilirse sipariş adisyondan iptal edilir */
-export const AUTO_ACCEPTING_MESSAGE = 'Otomatik kabul ediliyor; kabul edilirse adisyondan iptal edin';
 
 /**
  * Kasadaki Reddet otomatik kabulün kilidine denk geldi: ret platforma gitmez (kabul platformda sürüyor), kişinin ret
@@ -244,7 +241,7 @@ export function rejectWhileAutoAccepting(user: AuthUser, id: string, reason: str
     }),
   );
   fx.flush();
-  return new HttpError(409, AUTO_ACCEPTING_MESSAGE, 'auto_accepting');
+  return new HttpError(409, ileti('hata.auto_accepting'), 'auto_accepting');
 }
 
 class Rehearsal extends Error {}
@@ -281,7 +278,7 @@ export async function announceAccept(row: PlatformRow, prepMinutes: number, opts
   } catch (e) {
     const why = `${a.label}: kabul bildirilemedi (${message(e)})`;
     patchRow(row.id, { lastError: why });
-    throw new HttpError(502, `${why}. Yeniden deneyin; olmazsa platform uygulamasından kabul edin`, 'platform_unreachable');
+    throw new HttpError(502, ileti('hata.paket.kabulUlasmadi', { platform: a.label, neden: message(e) }), 'platform_unreachable');
   }
   if (result === 'already' && opts.auto) {
     markAcceptedElsewhere(row);
@@ -320,9 +317,9 @@ class AcceptedElsewhere extends Error {}
 export async function acceptFlow(user: AuthUser, id: string, prepMinutes?: number, opts: { auto?: boolean } = {}) {
   return withDecisionLock(id, async () => {
     const row = getPlatformOrder(db, id);
-    if (row.status !== 'bekliyor') throw conflict('Sipariş artık onay beklemiyor', 'not_pending');
+    if (row.status !== 'bekliyor') throw conflict(ileti('hata.paket.beklemiyor'), 'not_pending');
     const announced = row.notifiedStatus === 'picked';
-    if (!announced && row.expiresAt != null && row.expiresAt <= Date.now()) throw conflict(expiredMessage(row), 'expired');
+    if (!announced && row.expiresAt != null && row.expiresAt <= Date.now()) throw conflict(ileti('hata.metin', { neden: expiredMessage(row) }), 'expired');
     if (opts.auto) {
       const why = autoAcceptBlocker(row);
       if (why) throw new AutoSkip(why);
@@ -479,7 +476,7 @@ async function autoAcceptNew(platform: PlatformId, created: string[]) {
 /** Retten önce platforma (`unsupplied`); reddederse 502, yerelde reddedilmez */
 export async function announceReject(row: PlatformRow, reason: string): Promise<string | null> {
   // Platformun tabletinde zaten kabul edilmiş sipariş kasadan reddedilmez
-  if (row.payload.preAccepted) throw new HttpError(409, `${PLATFORM_LABEL[row.platform]} siparişi platformun tabletinde kabul edildi: ret ve iptal oradan yapılır`, 'pre_accepted');
+  if (row.payload.preAccepted) throw new HttpError(409, ileti('hata.paket.tablette', { platform: PLATFORM_LABEL[row.platform] }), 'pre_accepted');
   const a = realAdapter(row);
   if (!a) return null;
   if (row.notifiedStatus === 'unsupplied') return 'unsupplied';
@@ -488,7 +485,7 @@ export async function announceReject(row: PlatformRow, reason: string): Promise<
   } catch (e) {
     const why = `${a.label}: ret bildirilemedi (${message(e)})`;
     patchRow(row.id, { lastError: why });
-    throw new HttpError(502, `${why}. Yeniden deneyin; olmazsa platform uygulamasından reddedin`, 'platform_unreachable');
+    throw new HttpError(502, ileti('hata.paket.retUlasmadi', { platform: a.label, neden: message(e) }), 'platform_unreachable');
   }
   patchRow(row.id, { notifiedStatus: 'unsupplied', lastError: null });
   return 'unsupplied';

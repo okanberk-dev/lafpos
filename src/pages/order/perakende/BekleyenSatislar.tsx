@@ -124,7 +124,7 @@ export function BekleyenSatislar({
                       <span className="min-w-0 truncate text-[15px] font-medium">{ad}</span>
                       {x.label && <span className="tabular shrink-0 text-[13px] text-muted">#{x.no}</span>}
                     </p>
-                    <p className="truncate text-xs text-muted">{joinMeta([fmtTime(x.parkedAt), t('perakende.urunSayisi', { sayi: x.items }), x.parkedBy])}</p>
+                    <p className="truncate text-xs text-muted">{joinMeta([fmtTime(x.parkedAt), t(x.items === 1 ? 'perakende.urunSayisiTek' : 'perakende.urunSayisi', { sayi: x.items }), x.parkedBy])}</p>
                   </div>
                   <span className="tabular text-right text-[15px] font-semibold">{tl(x.total)}</span>
                   <Button

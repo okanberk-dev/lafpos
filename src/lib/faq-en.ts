@@ -6,7 +6,7 @@ import type { FaqContext, FaqGroup } from './faq';
 /**
  * Sık sorulan soruların İngilizcesi (K4): soru, yanıt ve grup adları; hangi sorunun kime görüneceği Türkçesiyle ortaktır
  * (src/lib/faq.ts `ENTRIES`). Yanıtın andığı düğme ve ekran adları sözlükten okunur (`ad`): sözlükte ad değişirse yanıt da
- * değişir. Sözlükte henüz olmayan kafe adları (`KAFE_ADLARI`) o ekranların çevirisiyle aynı yazılır
+ * değişir. Sözlükte henüz olmayan Pavo adları (`KAFE_ADLARI`) o ekranın çevirisiyle aynı yazılır
  * (tests/yardim-dil.test.ts). Mağaza şubesine satış ekranı kendi düğmeleriyle (`perakende.*`) ve "bill" yerine "sale" ile
  * anlatılır. Sade Birleşik Krallık İngilizcesi; içerik Türkçesinin aynısı, fazlası yok
  */
@@ -15,23 +15,23 @@ import type { FaqContext, FaqGroup } from './faq';
 const ad = (...anahtarlar: DilAnahtari[]) => `[[${anahtarlar.map((k) => cevir('en', k)).join(' › ')}]]`;
 const adi = (k: DilAnahtari) => cevir('en', k);
 
-/** Kafe satışı, bar, platform şeridi ve Pavo ayarının İngilizce adları: bu ekranların sözlük anahtarları başka dilimde */
+/** Kafe satışının, bar ve platform şeridinin düğmeleri sözlükten; Pavo ayarının sözlük anahtarları kafe yönetimi diliminde (K3) */
 export const KAFE_ADLARI = {
-  ode: 'Pay',
-  paylas: 'Split',
+  ode: adi('siparis.ode'),
+  paylas: adi('odeme.yol.paylas'),
   /** Adisyonun İşlemler menüsündeki "Böl" (ödeme penceresindeki "Paylaş" ile aynı ad) */
-  bol: 'Split',
-  ciroDisi: 'Close outside sales',
-  bahsisEkle: 'Add a tip',
-  iptalEt: 'Void item',
-  kalemIndirimi: 'Discount this item',
-  baraGonder: 'Send to the bar',
-  basla: 'Start',
-  hepsiHazir: 'All ready',
-  gordum: 'Got it',
-  gor: 'View',
-  hazirlik: 'Preparation',
-  reddet: 'Reject',
+  bol: adi('siparis.bol'),
+  ciroDisi: adi('siparis.grup.ciro'),
+  bahsisEkle: adi('odeme.bahsisEkle'),
+  iptalEt: adi('sepet.iptalEt'),
+  kalemIndirimi: adi('sepet.indirimKalem'),
+  baraGonder: adi('siparis.baraGonder'),
+  basla: adi('barEkrani.basla'),
+  hepsiHazir: adi('barEkrani.hepsiHazir'),
+  gordum: adi('siteUyari.gordum'),
+  gor: adi('platformSerit.gor'),
+  hazirlik: adi('platformSerit.hazirlik'),
+  reddet: adi('platformSerit.reddet'),
   pavoKapaninca: 'Run the device’s end of day when the day closes',
   pavoBanka: 'End of day (bank)',
   pavoAl: 'Run end of day on the device',

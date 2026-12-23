@@ -89,7 +89,7 @@ describe('"Denemeyi bitir": silinecek kayıtlar', () => {
   it('silinecek kaydı varsa gizlenmez (kasa mağaza olmadan önce kafe gibi denendiyse)', () => {
     const m = metin(magaza, 'en', { fiscalReceipts: 3, reservations: 2 });
     expect(m[0]).toContain('cash register receipts (3)');
-    expect(m[2]).toBe('Reservations (2)');
-    expect(metin(magaza, 'en', { platformOrders: 1 })[2]).toBe('Reservations (0), delivery platform orders (1)');
+    expect(m[2]).toBe('Bookings (2)');
+    expect(metin(magaza, 'en', { platformOrders: 1 })[2]).toBe('Bookings (0), delivery platform orders (1)');
   });
 });

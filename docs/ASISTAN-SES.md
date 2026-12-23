@@ -238,7 +238,7 @@ kurulum söylenmez: "Asistan görüşmeyi başlatmadı. Biraz sonra yeniden bağ
 bildirin". Hiç açılmayan bağlantı "bağlantı koptu" der.
 Çözüm (1)'deki betiği çalıştırmaktır; kasada değişecek bir şey yoktur.
 
-**Yanıtın dili (0.98.0).** Asistan, ekranını Türkçe görene Türkçe, İngilizce görene İngilizce yanıt verir. Türkçede iki
+**Yanıtın dili (0.99.0).** Asistan, ekranını Türkçe görene Türkçe, İngilizce görene İngilizce yanıt verir. Türkçede iki
 görüşmenin ilk iletisi önceki sürümle bayt bayt aynıdır. İngilizcede kasa aynı istemin sonuna İngilizce kuralını ekler
 (`shared/kasa-asistan.ts` `KASA_INGILIZCE_KURALI`); Uzaktan'ın görüşmesi de o zaman istemi (betiğin ajana yazdığı aynı metin,
 `shared/asistan-istemci.ts` `UZAKTAN_SISTEM_ISTEMI`, artı `UZAKTAN_INGILIZCE_KURALI`) görüşme başında geçersiz kılar, bunun için yukarıdaki

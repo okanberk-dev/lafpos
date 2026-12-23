@@ -12,31 +12,21 @@ import { type DilAnahtari, en } from '@shared/dil';
  * (`kod`; bir kısmı çevrilmişse `kod.durum`): çevrilen listeden çıkar, yeni kod İngilizcesiyle gelir; liste yalnız kısalır
  */
 const KALAN = `
-  adres_gecersiz adres_yanlis auto_accept_user auto_accepting backup_failed bad_id bad_remote_id bad_restaurant bad_signature bilinmeyen_kip
-  booking_not_found booking_not_linkable booking_running branch_key_invalid branch_key_required branch_locked branch_managed busy cash_pair changed
-  cloud collect_via_kind confirm_mismatch copy_taken day_closed.409 day_not_deletable day_open.409 display_code display_image_invalid
-  display_image_large display_image_limit display_image_missing display_image_type display_limit donus_bekliyor donus_engeli donus_yedek due.409
-  duplicate.409 duplicate_phone.409 eod ertele_olmaz escalation expired forbidden.403 foto_gecersiz gecis_engelli gecis_suruyor gun_acik
-  handover_not_allowed has_payments.409 hold_not_counter inbox_full internet invalid.400 invalid_reference.422 invalid_value item_paid.409
-  kip_degisti kitchen_alarm ladmin_asil_degil ladmin_cok_deneme ladmin_gerekli ladmin_hatali ladmin_iki_adim_kurulmali ladmin_kilitli
-  ladmin_kod_hatali ladmin_oturum_doldu ladmin_sube_secilemez ladmin_sunucu ladmin_ulasilamadi ladmin_unavailable ladmin_yanit ladmin_zaten_kurulu
-  lafmaliyet_costs lafmaliyet_modpos lafmaliyet_push last_patron license_inactive list_missing live menu_bagli_degil menu_yenile menu_yenile_sik
-  merkez method mobil_alan mobil_profil mw_unreachable new_pin_required no_branch no_chain_code no_plan no_printer_address no_update
-  not_cancel_pending not_configured.409 not_configured.503 not_installed not_listed not_local not_open not_pending not_setup_mode not_supported
-  not_synced not_table not_test_mode not_test_order nothing nothing_held nothing_to_comp numarator_invalid okc_amount okc_basket okc_busy okc_delete
-  okc_eod_unknown okc_kisim okc_kisim_read okc_meal_external okc_meal_method okc_mode okc_no_eod okc_no_pair okc_no_slip okc_no_test
-  okc_not_configured okc_not_paired okc_off okc_paid okc_partial okc_pending okc_send okc_unknown okc_unresolved okc_windows online_order
-  option_invalid option_required option_sold_out order_closed.409 order_not_found other_branch overpay.409 panel_anahtar panel_bagli_degil
-  panel_degil panel_hiz panel_istemiyor panel_key_invalid.503 panel_sube panel_uc_yok panel_ulasilamadi.502 panel_yanit.502 patron_gerekir patron_only pavo_address
-  pavo_cert pavo_device pavo_eod pavo_eod_nocopy pavo_eod_unknown pavo_pairing pavo_send pavo_serial person_inactive person_not_allowed
-  person_required pin_changed pin_invalid.400 pin_invalid.403 pin_invalid.422 pin_sample pin_taken platform_off platform_order platform_unreachable
-  portions pos_name_reserved pos_name_taken pre_accepted printer_unreachable profil_kapali.403 purge_not_allowed qr_code range rate_limited.429
-  reason_required.400 remote_id_not_yours remote_id_taken removed.409 replay role_locked room_linked room_reservation room_running sabit
-  sabit_engeli self_edit site_branch site_call site_closed site_group site_karaoke site_menu site_not_found site_orders site_stage size_invalid
-  split_active split_amounts_count split_changed split_done split_items split_off split_people staff_ref_inactive staff_ref_taken staff_ref_unknown
-  stage_from_bar stale.409 stamps_off stok_ayni_anahtar stok_birim stok_malzeme sube_secilemez synced_field.409 table_busy test_order tip_disabled
-  tip_on_account tokenkablo_send too_many_groups too_soon training_day training_mode unknown_key untrusted_callback validation.422 write_failed
-  wrong_branch yedek_yok z_start_low zaten_panel
+  adres_gecersiz adres_yanlis auto_accept_user backup_failed bad_id bad_remote_id bad_restaurant bad_signature bilinmeyen_kip
+  branch_key_invalid branch_key_required branch_locked branch_managed busy cash_pair cloud collect_via_kind day_open.409
+  display_image_invalid display_image_large display_image_limit display_image_missing display_image_type donus_bekliyor donus_engeli
+  donus_yedek eod ertele_olmaz escalation forbidden.403 foto_gecersiz gecis_engelli gecis_suruyor gun_acik inbox_full internet invalid.400
+  invalid_value kip_degisti kitchen_alarm ladmin_asil_degil ladmin_cok_deneme ladmin_gerekli ladmin_hatali ladmin_iki_adim_kurulmali
+  ladmin_kilitli ladmin_kod_hatali ladmin_oturum_doldu ladmin_sube_secilemez ladmin_sunucu ladmin_ulasilamadi ladmin_unavailable
+  ladmin_yanit ladmin_zaten_kurulu lafmaliyet_costs lafmaliyet_modpos lafmaliyet_push last_patron license_inactive list_missing live
+  menu_bagli_degil menu_yenile menu_yenile_sik merkez method mobil_alan mobil_profil mw_unreachable new_pin_required no_branch no_chain_code
+  no_plan no_printer_address no_update not_configured.409 not_configured.503 not_installed not_local not_setup_mode not_supported not_synced
+  not_table not_test_mode nothing order_not_found other_branch panel_anahtar panel_bagli_degil panel_degil panel_hiz panel_istemiyor
+  panel_key_invalid.503 panel_sube panel_uc_yok panel_ulasilamadi.502 panel_yanit.502 patron_gerekir patron_only pin_changed pin_invalid.400
+  pin_invalid.403 pin_sample pin_taken pos_name_reserved pos_name_taken printer_unreachable qr_code range rate_limited.429
+  remote_id_not_yours remote_id_taken replay role_locked sabit sabit_engeli self_edit site_group site_menu staff_ref_inactive
+  staff_ref_taken staff_ref_unknown stok_ayni_anahtar stok_birim stok_malzeme sube_secilemez synced_field.409 too_many_groups too_soon
+  training_day training_mode unknown_key untrusted_callback validation.422 write_failed wrong_branch yedek_yok z_start_low zaten_panel
 `
   .trim()
   .split(/\s+/);

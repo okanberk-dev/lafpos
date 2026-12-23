@@ -13,6 +13,7 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { toast } from '@/lib/toast';
 
 /**
@@ -98,7 +99,7 @@ export function IslemKodlari({ dayId, date, className }: { dayId: string; date: 
                   {r.refunded && <Badge>{t('islemKodu.iptal')}</Badge>}
                 </span>
                 <span className="mt-0.5 block text-xs text-muted">
-                  {[r.methodName !== t(islemKoduCinsAnahtari(r.kind)) ? `${r.methodName} · ${t(islemKoduCinsAnahtari(r.kind))}` : r.methodName, fmtTime(r.at), r.cashier, r.orderNo != null ? `${t('islemKodu.adisyon')} #${r.orderNo}` : t('islemKodu.tahsilat')]
+                  {[r.methodName !== t(islemKoduCinsAnahtari(r.kind)) ? `${hazirAd('odeme', r.methodName)} · ${t(islemKoduCinsAnahtari(r.kind))}` : hazirAd('odeme', r.methodName), fmtTime(r.at), r.cashier, r.orderNo != null ? `${t('islemKodu.adisyon')} #${r.orderNo}` : t('islemKodu.tahsilat')]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>

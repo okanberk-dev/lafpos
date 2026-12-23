@@ -5,7 +5,10 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Dil, etkinDiliKur } from '@shared/dil';
+import type { BootstrapDTO, OrderDTO } from '@shared/types';
+import type { PendingLine } from '../src/lib/cart';
 import { useDil } from '../src/lib/dil';
+import { displayOrder } from '../src/lib/estimate';
 
 /**
  * Kâğıt ve müşterinin gördüğü ekran şubenin dilindedir, ekranı kullanan kişinin değil. Fişlerin sabit dosyalarını
@@ -52,8 +55,33 @@ describe('müşterinin gördüğü ekranlar', () => {
     expect(await ikiKisi('CustomerDisplayPage', [[['display-config'], { ...ayar, dil: 'en' }]])).toContain('Welcome');
   });
 
-  it('çağrı ekranı', async () => {
-    expect(await ikiKisi('PickupBoardPage', [[['pickup-board'], { preparing: [], ready: [{ id: 'a', label: '34', readyAt: 0 }] }]])).toContain('Hazırlanıyor');
+  it('müşteri ekranına giden adisyon: gönderilmemiş ve gönderilmiş satırın şeker ve kavrumu şubenin dilinde', () => {
+    const grup = (id: string, extKey: string, kind: string, ad: string) => ({ id, name: id, extKey, kind, required: true, maxSelect: 1, items: [{ id: `${id}-1`, name: ad, price: 0, isDefault: false, soldOut: false, maxQty: 5 }] });
+    const urun = { id: 'p', name: 'Filtre kahve', price: 9000, priceL: null, categoryId: 'k', optionGroupIds: ['seker', 'kavrum'] };
+    const boot = { products: [urun], optionGroups: [grup('seker', 'sugar', 'counter', 'Şeker'), grup('kavrum', 'roast', 'single', 'Koyu')], happyHours: [], settings: { sizeLabels: { M: 'Orta', L: 'Büyük' } } } as unknown as BootstrapDTO;
+    const kalem = { id: 'i', name: 'Filtre kahve', size: 'TEK', qty: 1, unitPrice: 9000, kdvRate: 10, discount: 0, complimentary: false, voided: false, optionsText: '1 şeker · Koyu kavrum' };
+    const order = { items: [kalem], totals: { lineDiscounts: 0, orderDiscount: 0, service: 0 }, total: 9000, paid: 0, serviceRate: 0, discountType: null, discountValue: null } as unknown as OrderDTO;
+    const bekleyen = [{ key: 'b', productId: 'p', size: 'TEK', qty: 1, options: [{ itemId: 'seker-1', qty: 2 }, { itemId: 'kavrum-1' }] }] as unknown as PendingLine[];
+    const giden = (dil: Dil, b: BootstrapDTO) => {
+      kisiyiUygula(dil);
+      return displayOrder(b, order, bekleyen, 'Masa 12');
+    };
+    const turkce = giden('tr', boot);
+    expect(turkce!.lines.map((l) => l.options)).toEqual(['1 şeker · Koyu kavrum', '2 şeker · Koyu kavrum']);
+    expect(giden('en', boot)).toEqual(turkce);
+    const ingilizceSube = { ...boot, profil: { dil: 'en' } } as unknown as BootstrapDTO;
+    const ing = giden('tr', ingilizceSube);
+    expect(ing!.lines.map((l) => l.options)).toEqual(['sugar × 1 · Koyu roast', 'sugar × 2 · Koyu roast']);
+    expect(giden('en', ingilizceSube)).toEqual(ing);
+  });
+
+  it('çağrı ekranı: Türkçe şubede Türkçe, İngilizce şubede İngilizce', async () => {
+    const pano = { preparing: [], ready: [{ id: 'a', label: '34', readyAt: 0 }] };
+    expect(await ikiKisi('PickupBoardPage', [[['pickup-board'], pano]])).toContain('Hazırlanıyor');
+    // Dili İngilizce şubede İngilizce; kişinin dili yine sorulmaz
+    const ing = await ikiKisi('PickupBoardPage', [[['pickup-board'], { ...pano, dil: 'en' }]]);
+    expect(ing).toContain('Preparing');
+    expect(ing).not.toContain('Hazırlanıyor');
   });
 });
 

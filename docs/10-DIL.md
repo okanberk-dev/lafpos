@@ -86,7 +86,9 @@ sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmi
 | Giriş, kabuk, Araçlar, sipariş listesi, mağaza satışı, ödeme, iade, Kasa ve gün sonu, raporlar, müşteriler | İngilizce |
 | Yönetim'in ortak bölümleri (ürünler, personel, roller, ayarlar, ödeme türleri, stok, denetim kaydı) | İngilizce |
 | Uzaktan: mağaza ekranları, giriş sayfası, hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Sürüm) | İngilizce |
-| Kafe satışı (masalar, sipariş ekranı, sepet, seçenekler, bölme ve yemek kartı), mutfak ve bar, rezervasyon, site ve paket siparişi kutuları | Türkçe kalanlar var: K2 |
+| Kafe satışı (masalar, sipariş ekranı, sepet, seçenekler, bölme, bahşiş, yemek kartı, ödenmez, yazarkasa kutusu), bar ekranı, eğitim cihazı, rezervasyon, site ve paket siparişi kutuları, gün sonunun çalışanları ve fotoğrafı | İngilizce (0.98.0) |
+| Çağrı ekranı (müşterinin gördüğü) | Şubenin dilinde; kişinin dili sorulmaz |
+| Gün sonu rehberi (yazdırılıp asılan sayfa) | Türkçe: kâğıttır, Türkiye kafesi için yazılmıştır |
 | Kafe yönetimi (yazarkasa, bağlantı bilgileri, paket platformları, salonlar, müşteri ekranı, seçenekler, mal girişi) | Türkçe kalanlar var: K3 |
 | Uzaktan'ın kalanı: "Tümü" ve ayar farkı, Merkez, İndir, yerel ikizler, servis modu, paket anahtarları, asistan; Yardım (sorular ve terimler) ve kasa asistanı | İngilizce |
 | Uzaktan › Menü'de Asil yönetim panelinin fiyat nedenleri ve hataları, yerel ikizlerin satır notları | İngilizce: bilinen cümle ekranda çevrilir |
@@ -108,15 +110,44 @@ Kısa kurallar:
 - **Asistan:** İngilizce gören kişiye İngilizce yanıt verir; araçların adları, parametreleri ve ajana dönen iletileri
   Türkçedir (docs/ASISTAN-SES.md "Yanıtın dili").
 - **Yardım:** soruların İngilizcesi `src/lib/faq-en.ts`'te; kimin hangi soruyu göreceği iki dilde aynı koşuldan gelir. Kafe
-  ekranlarının düğme adları (`KAFE_ADLARI`) o ekranların sözlüğüyle aynı yazılır. Mağazada yanıtlar mağaza satışının
+  ekranlarının düğme adları (`KAFE_ADLARI`) o ekranların sözlüğünden okunur (Pavo ayarınınki K3'te bağlanır). Mağazada yanıtlar mağaza satışının
   düğmelerini anar (`perakende.*`); mağazada olmayan özelliğin sorusu görünmez, öteki yanıtlar da onu (siteyi, online siparişi) anmaz.
 - **İndirilen CSV:** sütun başlıkları indirenin baktığı ekranın dilinde (istekte `dil=tr|en`; göndermeyen istek önceki
   dosyayı alır). Yalnız başlık çevrilir: değerler, ayraç, sayı biçimi, kodlama, sütun sırası ve dosyanın adı aynı kalır. Panele giden satış
   listesi (`satislar.csv`) hep Türkçe (`tests/csv-dil.test.ts`).
 
+Kafe ekranlarında ekranın kendi metni olmayan beş şey de kişinin dilinde görünür, kayıttaki hâli değişmez (`src/lib/kafe-dil.ts`):
+
+- **Hazır adlar** (`hazirAd.*`): kurulumun yazdığı ödeme türü, neden ve boy adı hâlâ aynıysa çevrilir ("Nakit" → "Cash").
+  İşletmenin değiştirdiği ya da eklediği ad olduğu gibi kalır. Sunucuya, fişe, rapora ve CSV'ye hep kayıttaki ad gider;
+  Raporlar'ın neden sütunu ekranda çevrilir. Kurulumun
+  adı değişirse sözlükteki eşi de değişir (`tests/kafe-satis-dil.test.ts` denetler). İptal, ikram, indirim ve ödeme iptali
+  nedeni `nedenAdi` ile yazılır: sunucunun yazdığı neden de ("İade: …", "Sitede iptal edildi", "Getir Yemek kampanyası")
+  tanınır. Neden yazılan alan `NedenGirdisi`'dir: düğmeyle seçilen neden kişinin dilinde görünür, şubenin adıyla kaydedilir;
+  elle yazılan yazıldığı gibi görünür ve kaydedilir.
+- **Satırın seçenek metni** (`secenekMetni`): programın kendi sözcükleri ("2 şeker", "Koyu kavrum", oda ücretinin süresi)
+  çevrilir, seçeneğin adı çevrilmez. Bar ve mutfak fişi kayıttaki metinle basılır. Müşteri ekranına giden adisyon
+  (`displayOrder`) gönderilmemiş satırla birlikte şubenin dilindedir; kasadaki kişinin dili onu değiştirmez.
+- **Platform siparişinin metni** (`sunucu.paket.odeme.*`, `.not.*`, `.ucret.*`): ödeme etiketi `paketOdemesi`, adisyonun ve
+  paket kartının notu `siparisNotu`, satırın notu ve ücret satırının adı `kalemNotu` ile gösterilir. Nottaki sabit sözler
+  ("Kapıyı çalmayın", "Teslim kodu 4821") çevrilir; kart markası ve müşterinin yazdığı olduğu gibi kalır.
+  `tests/paket-metni-dil.test.ts` etiketleri ve sözleri üç platformun kaynağından toplar.
+- **Canlı olaylar ve etiketler** (`canli.*`): "Tezgâh #3 · 2 ürün hazır" her cihaza aynı metinle gider; ekran Türkçe
+  kalıbından tanır. Tanınmayan metin olduğu gibi görünür.
+- **Cihazın, sitenin ve platformun nedeni** (`sunucu.*`, `src/lib/sunucu-metni.ts`): hata yanıtının `neden` değeri sunucunun
+  bildiği bir metinse çevrilir; cihazın kendi yazdığı ileti çevrilmez. İçindeki neden de aranır, hata iletisiyse `hata.*`
+  anahtarlarıyla. `tests/sunucu-metni-dil.test.ts` yazarkasanın, paket siparişinin ve sitedeki oda listesinin nedenlerini
+  sunucunun kaynağından toplar: karşılığı olmayan yeni neden orada düşer.
+
+İngilizcede bir işin tek adı vardır: alınan ödemenin iptali "cancel", silinen satır ve iptal edilen mali fiş "void",
+rezervasyon "booking". "Refund" yalnız iadedir.
+
+Kapalı özelliğin iletisi (403 `profil_kapali`) özelliğin adını da taşır: dili Türkçe olmayan şubede ya da kişide yanıta
+`anahtar` ve `degerler` eklenir.
+
 ## 7. Testler
 
-`tests/kisi-dili.test.ts` (kayıt, uçlar, hata anahtarı), `kisi-dili-istemci` (sıra, ortak tablet), `giris-dili` (giriş ekranı ve
+`tests/kafe-satis-dil.test.ts` (kafe ekranlarının sözlüğü, hazır adlar, canlı metin), `sunucu-metni-dil` (sunucunun yazdığı nedenler), `paket-metni-dil` (platform siparişinin ödemesi ve notu, neden alanı), `tests/kisi-dili.test.ts` (kayıt, uçlar, hata anahtarı), `kisi-dili-istemci` (sıra, ortak tablet), `giris-dili` (giriş ekranı ve
 teklif), `kisi-dili-kafe-sabit` ve `kisi-dili-kagit-sabit` (kafe ve kâğıt değişmez), `panel-kisi-dilleri` (panelden gelen dil),
 `uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-kalan-dil`, `uzaktan-metni`, `fiyat-metni-dil`, `ikiz-notu-dil`, `uzaktan-personel-imza-sabit`, `yardim-dil`,
 `asistan-dil`, `csv-dil`; uçtan uca `e2e/dil.mjs`

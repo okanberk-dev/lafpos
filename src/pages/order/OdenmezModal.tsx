@@ -1,16 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ROLE_LABELS, type Role } from '@shared/permissions';
+import { type Role } from '@shared/permissions';
 import { odenmezSuggestion, phoneTail } from '@shared/comp';
 import type { CompPersonKind } from '@shared/types';
+import { NedenGirdisi } from '@/components/NedenGirdisi';
 import { Button } from '@/components/ui/Button';
-import { Chip, Field, Input, Label, SearchInput, Stepper } from '@/components/ui/Field';
+import { Chip, Field, Label, SearchInput, Stepper } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Avatar } from '@/components/ui/misc';
 import { get } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { parcala, useT } from '@/lib/dil';
+import { hazirAd, rolAdi } from '@/lib/kafe-dil';
 import { fold } from '@/lib/shell';
 
 /** Ödenmez kaydının bağlandığı kişi: kayıtlı personel ya da müşteri (ad ekranda; sunucuya tür ve kimlik gider) */
@@ -53,6 +56,7 @@ export function OdenmezModal({
   /** Söz dönerse yanıt gelene dek ikinci dokunuş yok sayılır */
   onConfirm: (input: { person: { kind: CompPersonKind; id: string }; reason: string; qty: number }) => unknown;
 }) {
+  const tt = useT();
   const boot = useBoot();
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -82,7 +86,7 @@ export function OdenmezModal({
 
   const staff = useMemo(() => {
     const term = fold(q.trim());
-    return boot.users.filter((u) => u.active && (!term || fold(u.name).includes(term) || fold(ROLE_LABELS[u.role as Role] ?? '').includes(term)));
+    return boot.users.filter((u) => u.active && (!term || fold(u.name).includes(term) || fold(rolAdi(u.role)).includes(term)));
   }, [boot.users, q]);
   // Müşteriler sunucudan: boş aramada son gelenler (en çok 6), yazınca ad ya da telefonla
   const customers = useQuery({
@@ -109,7 +113,7 @@ export function OdenmezModal({
 
   const confirm = async () => {
     if (busyRef.current) return;
-    const errs = { person: person ? undefined : 'Kimin adına yazılacağını seçin', reason: reason.trim() ? undefined : 'Bir neden seçin ya da yazın' };
+    const errs = { person: person ? undefined : tt('odenmez.kisiSecin'), reason: reason.trim() ? undefined : tt('neden.gerekli') };
     setError(errs);
     if (!person || !reason.trim()) return;
     busyRef.current = true;
@@ -141,7 +145,7 @@ export function OdenmezModal({
       footer={
         <div className="grid grid-cols-2 gap-2">
           <Button onClick={onClose} disabled={busy}>
-            Vazgeç
+            {tt('ui.vazgec')}
           </Button>
           <Button variant="primary" wrap loading={busy} onClick={() => void confirm()}>
             {confirmLabel(qty)}
@@ -152,21 +156,21 @@ export function OdenmezModal({
       <div className="space-y-4 px-5 py-4">
         {qtyMax != null && qtyMax > 1 && (
           <div className="flex items-center justify-between gap-3">
-            <Label className="mb-0">Adet</Label>
-            <Stepper value={qty} onChange={setQty} min={1} max={qtyMax} label="Adet" />
+            <Label className="mb-0">{tt('ui.adet')}</Label>
+            <Stepper value={qty} onChange={setQty} min={1} max={qtyMax} label={tt('ui.adet')} />
           </div>
         )}
         <div>
-          <Label hint="zorunlu">Kimin adına?</Label>
-          <SearchInput label="Personel ya da müşteri ara" placeholder="Ad ya da telefon" value={q} onChange={setQ} />
+          <Label hint={tt('ui.zorunlu')}>{tt('odenmez.kiminAdina')}</Label>
+          <SearchInput label={tt('odenmez.ara')} placeholder={tt('odenmez.araOrnek')} value={q} onChange={setQ} />
           {error.person && (
             <p role="alert" className="mt-1.5 text-[13px] font-medium text-[var(--admin-danger-ink)]">
               {error.person}
             </p>
           )}
           <div className="scroll-thin mt-2 max-h-[min(46vh,22rem)] space-y-3 overflow-y-auto pr-0.5">
-            <div role="group" aria-label="Personel">
-              <div className={groupLabel}>Personel</div>
+            <div role="group" aria-label={tt('odenmez.personel')}>
+              <div className={groupLabel}>{tt('odenmez.personel')}</div>
               {staff.length ? (
                 <ul className="space-y-1.5">
                   {staff.map((u) => {
@@ -179,7 +183,7 @@ export function OdenmezModal({
                             <span className="block truncate text-sm font-medium text-ink" title={u.name}>
                               {u.name}
                             </span>
-                            <span className="block truncate text-xs text-muted">{ROLE_LABELS[u.role as Role] ?? u.role}</span>
+                            <span className="block truncate text-xs text-muted">{rolAdi(u.role)}</span>
                           </span>
                           {on && <Check aria-hidden="true" className="size-5 shrink-0 text-ink" />}
                         </button>
@@ -188,15 +192,15 @@ export function OdenmezModal({
                   })}
                 </ul>
               ) : (
-                <p className="px-1 py-2 text-[13px] text-muted">Bu aramayla personel yok</p>
+                <p className="px-1 py-2 text-[13px] text-muted">{tt('odenmez.personelYok')}</p>
               )}
             </div>
-            <div role="group" aria-label="Müşteriler">
-              <div className={groupLabel}>{debounced ? 'Müşteriler' : 'Müşteriler · son gelenler'}</div>
+            <div role="group" aria-label={tt('odenmez.musteriler')}>
+              <div className={groupLabel}>{debounced ? tt('odenmez.musteriler') : tt('odenmez.sonGelenler')}</div>
               {customers.isPending ? (
-                <p className="px-1 py-2 text-[13px] text-muted">Müşteriler yükleniyor</p>
+                <p className="px-1 py-2 text-[13px] text-muted">{tt('odenmez.yukleniyor')}</p>
               ) : customers.isError ? (
-                <p className="px-1 py-2 text-[13px] text-[var(--admin-danger-ink)]">Müşteri listesi alınamadı; personel seçebilir ya da yeniden arayabilirsiniz</p>
+                <p className="px-1 py-2 text-[13px] text-[var(--admin-danger-ink)]">{tt('odenmez.alinamadi')}</p>
               ) : list.length ? (
                 <ul className="space-y-1.5">
                   {list.map((cst) => {
@@ -210,7 +214,7 @@ export function OdenmezModal({
                             <span className="block truncate text-sm font-medium text-ink" title={cst.name}>
                               {cst.name}
                             </span>
-                            <span className="tabular block truncate text-xs text-muted">{tail ? `Telefon •• ${tail}` : 'Telefon kayıtlı değil'}</span>
+                            <span className="tabular block truncate text-xs text-muted">{tail ? tt('odenmez.telefon', { son: tail }) : tt('odenmez.telefonYok')}</span>
                           </span>
                           {on && <Check aria-hidden="true" className="size-5 shrink-0 text-ink" />}
                         </button>
@@ -219,15 +223,15 @@ export function OdenmezModal({
                   })}
                 </ul>
               ) : (
-                <p className="px-1 py-2 text-[13px] text-muted">{debounced ? 'Bu aramayla kayıtlı müşteri yok' : 'Kayıtlı müşteri yok'}</p>
+                <p className="px-1 py-2 text-[13px] text-muted">{debounced ? tt('odenmez.aramaBos') : tt('odenmez.musteriYok')}</p>
               )}
             </div>
           </div>
         </div>
         <div>
-          <Label hint="zorunlu">Neden</Label>
+          <Label hint={tt('ui.zorunlu')}>{tt('neden.etiket')}</Label>
           {reasons.length > 0 && (
-            <div role="group" aria-label="Hazır nedenler" className="mb-2 flex flex-wrap gap-1.5">
+            <div role="group" aria-label={tt('neden.hazir')} className="mb-2 flex flex-wrap gap-1.5">
               {reasons.map((r) => (
                 <Chip
                   key={r}
@@ -239,18 +243,18 @@ export function OdenmezModal({
                     setError((e) => ({ ...e, reason: undefined }));
                   }}
                 >
-                  {r}
+                  {hazirAd('neden', r)}
                 </Chip>
               ))}
             </div>
           )}
           <Field error={error.reason}>
-            <Input
+            <NedenGirdisi
               value={reason}
-              aria-label="Neden"
-              placeholder="Ya da nedeni yazın"
-              onChange={(e) => {
-                setReason(e.target.value.slice(0, 200));
+              aria-label={tt('neden.etiket')}
+              placeholder={tt('sepet.nedenYaz')}
+              onChange={(neden) => {
+                setReason(neden);
                 suggested.current = null;
                 setError((er) => ({ ...er, reason: undefined }));
               }}
@@ -262,7 +266,7 @@ export function OdenmezModal({
           </Field>
           {person && (
             <p className="mt-2 text-[13px] text-ink-2">
-              <span className="font-semibold">{person.name}</span> adına yazılır; raporlarda kişi kişi görünür
+              {parcala(tt('odenmez.adina'), { ad: <span className="font-semibold">{person.name}</span> })}
             </p>
           )}
         </div>

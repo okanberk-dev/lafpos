@@ -6,6 +6,7 @@ import { sendableOptions } from './boot';
 import { flushBatch, type SendBatch, useCart } from './cart';
 import { REMOTE } from './remote';
 import { toast } from './toast';
+import { t } from './dil';
 
 /** Gönderimin gövdesi (adisyon ekranının "Gönder"i ve arka plan döngüsü aynı kimlikle aynı gövdeyi yollar) */
 export function batchBody(boot: BootstrapDTO, batch: SendBatch, approverPin?: string | null) {
@@ -36,8 +37,8 @@ export function useOutbox(boot: BootstrapDTO) {
         if (!up) return;
         for (const [orderId, batch] of Object.entries(useCart.getState().batches ?? {})) {
           const result = await flushBatch(orderId, batch, () => post(`/orders/${orderId}/items`, batchBody(boot, batch)));
-          if (result === 'sent') toast.ok('Bekleyen sipariş kasaya gönderildi');
-          if (result === 'rejected') toast.err('Bekleyen sipariş kasada kabul edilmedi; ürünler adisyonun sepetine geri kondu');
+          if (result === 'sent') toast.ok(t('siteUyari.bekleyenGitti'));
+          if (result === 'rejected') toast.err(t('siteUyari.bekleyenRed'));
           if (result === 'sent' || result === 'rejected') {
             void qc.invalidateQueries({ queryKey: ['kitchen'] });
             void qc.invalidateQueries({ queryKey: ['floor'] });

@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.98.0 (23 Aralık 2026)
+## 0.99.0 (23 Aralık 2026)
 
 - Ekranını İngilizce gören kişi AsilPOS Uzaktan'ın kalan ekranlarını da İngilizce görür: "Tümü" ve şubelerin ayar farkı,
   Merkez, İndir, yerel ikizler, servis modu, paket anahtarları ve asistan. Türkçe gören kişide hiçbir şey değişmez.
@@ -15,6 +15,19 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - AsilPOS Uzaktan'ın ve asistanın hata iletileri de İngilizce görünür; Menü'deki fiyat nedenleri ve yerel ikizlerin notları da.
 - Mağazada Yardım'ın yanıtları mağaza satışının düğmelerini anar; mağazada olmayan ikramın sorusu görünmez, site ve online
   sipariş anılmaz.
+
+## 0.98.0 (23 Aralık 2026)
+
+- Dili İngilizce olan kişi kafenin satış ekranlarını da İngilizce görür: masalar, sipariş ekranı ve sepet, seçenekler, hesap
+  bölme, bahşiş, yemek kartı ve ödenmez, yazarkasa kutusu, bar ekranı, eğitim cihazı, rezervasyonlar, online ve paket
+  siparişi şeritleri, gün sonundaki çalışanlar ve gün fotoğrafı. Bu ekranların hata iletileri de İngilizce gelir. Kurulumla
+  gelen ödeme türü, neden ve boy adları ("Nakit", "Yanlış giriş", "Büyük") ekranda çevrilir; sizin yazdığınız adlar, fiş ve
+  raporlar değişmez. Dil seçmeyen ve Türkçe kullanan kişide hiçbir ekran değişmez.
+- Paket siparişinin ödemesi (kapıda mı online mı, ne ile), platformun hazır notları ("Kapıyı çalmayın", teslim kodu) ve
+  kampanyası İngilizce kullanan kişiye İngilizce görünür; müşterinin notu yazıldığı gibi kalır. İptal, ikram ve indirim
+  nedenine elle yazılan metin yazıldığı gibi kaydedilir.
+- Müşterinin gördüğü çağrı ekranı ve müşteri ekranı şubenin dilindedir; kasadaki kişinin dili onları değiştirmez.
+- Mağazada gün sonunun çalışanlar notunda yemek kartı, deneme gününü silme sorusunda kafe sözü geçmez.
 
 ## 0.97.0 (23 Aralık 2026)
 

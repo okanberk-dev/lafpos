@@ -4,7 +4,7 @@ import { COMP_LABEL } from '@shared/comp';
 import { fmtDateTime, isCalendarDate } from '@shared/time';
 import { type AppEnv, can, requirePermission, seesCashNumbers, seesStaffOf } from '../lib/auth';
 import { CSV_TYPES, csvDili, csvRows, TR_CSV, toCsv } from '@shared/report-csv';
-import { HttpError, query } from '../lib/http';
+import { HttpError, ileti, query } from '../lib/http';
 import {
   checksReport,
   dayCount,
@@ -35,7 +35,7 @@ function range(c: Parameters<typeof query>[0]) {
   const today = reportToday();
   const q = query(c, z.object({ from: date.default(today), to: date.default(today) }));
   const r = q.from <= q.to ? q : { from: q.to, to: q.from };
-  if (dayCount(r) > MAX_RANGE_DAYS) throw new HttpError(422, `Rapor dönemi en çok ${MAX_RANGE_DAYS} gün olabilir; daha kısa bir aralık seçin`, 'range_too_long');
+  if (dayCount(r) > MAX_RANGE_DAYS) throw new HttpError(422, ileti('hata.rapor.enCokGun', { gun: MAX_RANGE_DAYS }), 'range_too_long');
   return r;
 }
 export { range as reportRange };

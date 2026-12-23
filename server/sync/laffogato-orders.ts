@@ -8,7 +8,7 @@ import { etkinVergiKodu } from '@shared/vergi';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
-import { conflict, HttpError, notFound } from '../lib/http';
+import { conflict, HttpError, ileti, notFound } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { internetState, isNetworkError } from '../lib/internet';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
@@ -119,16 +119,16 @@ export async function fetchPanelOrders(): Promise<{ orders: PanelOrder[]; comple
   const url = new URL(`${env.laffogatoUrl}/api/panel/orders`);
   url.searchParams.set('branch', siteBranch());
   const { status, json } = await signedFetch(env.laffogatoPanelSecret, 'GET', url);
-  if (status !== 200) throw new HttpError(502, `Site siparişleri alınamadı (HTTP ${status})`, 'site_orders');
+  if (status !== 200) throw new HttpError(502, ileti('hata.site.siparisHttp', { kod: status }), 'site_orders');
   const body = json as { version?: unknown; branch?: unknown; orders?: unknown; complete?: unknown; calls?: unknown; closed?: unknown } | null;
-  if (!body || !Array.isArray(body.orders)) throw new HttpError(502, 'Site siparişleri beklenen biçimde gelmedi', 'site_orders');
+  if (!body || !Array.isArray(body.orders)) throw new HttpError(502, ileti('hata.site.siparisBicim'), 'site_orders');
   // Başka şubenin listesi (site şubeyi yok saydı ya da anahtar başka şubeye bağlı): hiçbir şey yazılmaz, kapanmaz.
   // Alanı göndermeyen eski site tanınır (bugünkü davranış)
   const other = wrongSiteBranch(body.branch);
-  if (other) throw new HttpError(502, `Site başka şubenin siparişlerini verdi (${other}); bu kasanın şubesi ${siteBranch()}`, 'site_branch');
+  if (other) throw new HttpError(502, ileti('hata.site.baskaSube', { diger: other, sube: siteBranch() }), 'site_branch');
   // Tanınmayan biçim: liste okunmaz, çekim başarısız sayılır, hiçbir sipariş kapanmaz (alanı göndermeyen eski site tanınır)
   const version = unknownSiteListVersion(body);
-  if (version !== null) throw new HttpError(502, `Site siparişleri tanınmayan biçimde (sürüm ${version})`, 'site_orders');
+  if (version !== null) throw new HttpError(502, ileti('hata.site.siparisSurum', { surum: version }), 'site_orders');
   const orders = body.orders.filter(isPanelOrder);
   return { orders, complete: body.complete !== false && orders.length === body.orders.length, calls: parsePanelCalls(body.calls), closed: parsePanelClosed(body.closed) };
 }
@@ -668,7 +668,7 @@ function queueStage(orderId: string, action: StageAction, actorName: string): { 
     const o = t.select().from(schema.orders).where(eq(schema.orders.id, orderId)).get();
     if (!o || o.source !== 'laffogato' || !o.extId) throw notFound('Online sipariş');
     const local: SiteStage = o.extStage === 'preparing' || o.extStage === 'ready' ? o.extStage : 'new';
-    if (o.status !== 'acik' || !stageAllowed(action, local, o.extFulfillment ?? null)) throw conflict('Sipariş bu aşamada değil; ekranı yenileyin', 'stale');
+    if (o.status !== 'acik' || !stageAllowed(action, local, o.extFulfillment ?? null)) throw conflict(ileti('hata.site.asamaEski'), 'stale');
     const key = `stage:${o.extId}`;
     const pending = t
       .select()
@@ -729,18 +729,18 @@ export async function setOnlineStage(orderId: string, action: StageAction, actor
   // Başka şubenin siparişi (sitede şube, §2.3 "Şube"): yeniden denenmez, sipariş bu kasanın ekranından kalkar
   if (status === 409 && (json as { error?: unknown } | null)?.error === 'wrong_branch') {
     closeOtherBranch(o.id, actorName);
-    throw conflict('Bu sipariş başka şubenin; bu kasanın ekranından kaldırıldı', 'wrong_branch');
+    throw conflict(ileti('hata.site.baskaSubenin'), 'wrong_branch');
   }
   if (status === 409) {
     await syncOnlineOrders().catch(() => undefined);
-    throw conflict('Sipariş bu arada sitede değişti; ekran yenilendi', 'stale');
+    throw conflict(ileti('hata.site.degisti'), 'stale');
   }
   // Sitede yok ya da artık bar ekranı siparişi değil (iptal, iade): liste yeniden çekilir, sipariş "Siteden kalktı" kapanır
   if (status === 404) {
     await syncOnlineOrders().catch(() => undefined);
-    throw new HttpError(404, 'Sipariş sitede bulunamadı; liste yenilendi', 'site_not_found');
+    throw new HttpError(404, ileti('hata.site.bulunamadi'), 'site_not_found');
   }
-  if (status !== 200) throw new HttpError(502, `Site aşamayı kabul etmedi (HTTP ${status})`, 'site_stage');
+  if (status !== 200) throw new HttpError(502, ileti('hata.site.asama', { kod: status }), 'site_stage');
   const next = (json as { order?: PanelOrder | null })?.order ?? null;
   const fx = new Effects();
   tx((t) => {
@@ -935,17 +935,17 @@ export async function writeSiteAvailability(p: Pick<ProductRow, 'siteMenuId'>, a
   // İnternet yok ya da site geçici olarak yanıt vermiyor: çağıran isterse yazım kuyruğa girer (kalıcı ret girmez)
   const offline = !res || res.status >= 500 || res.status === 429;
   if (offline && opts.queueOffline) return 'kuyrukta';
-  if (!res) throw new HttpError(502, "Siteye ulaşılamadı; AsilPOS'ta da değiştirilmedi. İnternet gelince yeniden deneyin", 'site_menu');
+  if (!res) throw new HttpError(502, ileti('hata.site.ulasilamadi'), 'site_menu');
   // Site kalemi menüden kaldırmış: AsilPOS açamaz, yalnız sitenin paneli menüye geri koyar (laffogato'nun kasa belgesi,
   // shared/eski-adlar.ts SITE_BELGESI)
   if (res.status === 409 && (res.json as { error?: unknown } | null)?.error === 'site_closed') {
-    throw new HttpError(409, "Site bu ürünü menüden kaldırmış; AsilPOS'tan açılamaz. sitenin panelinde menüye geri koyun", 'site_closed');
+    throw new HttpError(409, ileti('hata.site.urunKaldirilmis'), 'site_closed');
   }
   // Kalem bu şubenin menüsünde değil (site S3b): kasanın anahtarı bu şubede açamaz, Asil yönetim paneli ekler
   if (res.status === 409 && (res.json as { error?: unknown } | null)?.error === 'not_listed') {
-    throw new HttpError(409, `${NOT_LISTED_TEXT}; AsilPOS'ta da değiştirilmedi`, 'not_listed');
+    throw new HttpError(409, ileti('hata.site.menudeDegil', { neden: { anahtar: 'hata.site.subedeYok' } }), 'not_listed');
   }
-  if (res.status !== 200) throw new HttpError(502, `Site Satışta bilgisini kabul etmedi (HTTP ${res.status}); AsilPOS'ta da değiştirilmedi`, 'site_menu');
+  if (res.status !== 200) throw new HttpError(502, ileti('hata.site.satista', { kod: res.status }), 'site_menu');
   return 'guncellendi';
 }
 
@@ -963,9 +963,9 @@ export function setAvailability(productId: string, active: boolean, actor: { nam
     const p = db.select().from(schema.products).where(eq(schema.products.id, productId)).get();
     if (!p) throw notFound('Ürün');
     // Şubenin menüsünden kaldırılan ürün (K8) kasadan satışa açılmaz: menüye geri konunca eşitleme kendisi açar
-    if (active && p.extRemovedAt != null) throw new HttpError(409, `${p.name} bu şubenin menüsünden kaldırıldı; Asil yönetim panelinde menüye geri konunca kasaya kendiliğinden gelir`, 'removed');
+    if (active && p.extRemovedAt != null) throw new HttpError(409, ileti('hata.site.subedenKaldirildi', { urun: p.name }), 'removed');
     const siteClosed = active && !p.active && p.soldOutBy === 'site';
-    if (siteClosed && !actor.manager) throw new HttpError(403, `${p.name} sitede satışta değil; yalnız menü yetkisi olan biri satışa açabilir`, 'site_closed');
+    if (siteClosed && !actor.manager) throw new HttpError(403, ileti('hata.site.sitedeKapali', { urun: p.name }), 'site_closed');
     // İnternet kesikken elle Tükendi / Satışa aç beklemez: yerelde hemen geçerli, siteye giden kutusundan gider
     const site = await writeSiteAvailability(p, active, actor.name, { queueOffline: true });
     // Ağ hatası interneti "yok" yazar (server/lib/signature.ts); yanıt gelen 5xx/429 "var": kasiyere "internet yok"

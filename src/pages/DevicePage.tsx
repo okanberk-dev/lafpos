@@ -14,6 +14,7 @@ import { withApproval } from '@/lib/approval';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { parcala, useT } from '@/lib/dil';
 import { onLive } from '@/lib/live';
 import { beep } from '@/lib/sound';
 import { toast } from '@/lib/toast';
@@ -40,16 +41,17 @@ interface SimReceipt {
 
 // Ödeme türleri mürekkep tuş (ödeme ticari son adım, DESIGN); türü ikon ayırır. Cihaz ekranı uygulamanın temasında
 const TYPES = [
-  { type: 1, label: 'Nakit', icon: Banknote },
-  { type: 3, label: 'Kredi kartı', icon: CreditCard },
-  { type: 7, label: 'Yemek kartı', icon: Utensils },
-];
+  { type: 1, label: 'odemeTurleri.tur.nakit', icon: Banknote },
+  { type: 3, label: 'odemeTurleri.tur.kart', icon: CreditCard },
+  { type: 7, label: 'odemeTurleri.tur.yemek', icon: Utensils },
+] as const;
 
 /**
  * Eğitim cihazı: Token ÖKC'nin AsilPOS içindeki benzeri. Ayar "simülatör" iken kasadan gönderilen sepetler burada
  * belirir; ödeme alınınca sonuç gerçek cihazdaki gibi (Z no, fiş no, ödeme kalemleri) adisyona işlenir.
  */
 export default function DevicePage() {
+  const tt = useT();
   const boot = useBoot();
   const can = useCan();
   const qc = useQueryClient();
@@ -82,16 +84,16 @@ export default function DevicePage() {
       <div className="p-6">
         <EmptyState
           icon={<MonitorSmartphone />}
-          title="Eğitim cihazı kapalı"
+          title={tt('egitimCihazi.kapali')}
           action={
             can('ayar.yonet') && (
               <Link to="/yonetim/yazarkasa" className={buttonClass('secondary', 'sm')}>
-                Yazarkasa ayarları
+                {tt('egitimCihazi.ayarlar')}
               </Link>
             )
           }
         >
-          Yazarkasa şu an {boot.integrations.okc.provider === 'tokenx' ? 'gerçek cihaza (TokenX) bağlı' : boot.integrations.okc.provider === 'tokenkablo' ? 'gerçek cihaza (Token kablolu) bağlı' : boot.integrations.okc.provider === 'pavo' ? 'gerçek cihaza (Pavo) bağlı' : 'kapalı'}. Denemek için Yönetim › Yazarkasa POS’ta eğitim cihazını seçin
+          {tt('egitimCihazi.kapaliMetin', { durum: boot.integrations.okc.provider === 'tokenx' ? tt('egitimCihazi.durum.tokenx') : boot.integrations.okc.provider === 'tokenkablo' ? tt('egitimCihazi.durum.tokenkablo') : boot.integrations.okc.provider === 'pavo' ? tt('egitimCihazi.durum.pavo') : tt('egitimCihazi.durum.kapali') })}
         </EmptyState>
       </div>
     );
@@ -116,7 +118,7 @@ export default function DevicePage() {
     try {
       await post(`/okc/simulator/baskets/${current.id}/pay`, { payments });
       beep('tamam');
-      toast.ok('Fiş basıldı, ödeme AsilPOS’a işlendi');
+      toast.ok(tt('egitimCihazi.odendi'));
       setOpenId(null);
       qc.invalidateQueries({ queryKey: ['okc'] });
     } catch (e) {
@@ -132,7 +134,7 @@ export default function DevicePage() {
       // Fiş iptali ödeme iptalidir: yetkisi yoksa yetkili PIN’i istenir
       const done = await withApproval((pin) => post(`/okc/simulator/baskets/${id}/cancel`, { voidReceipt, approverPin: pin }));
       if (done === null) return;
-      toast.warn(voidReceipt ? 'Fiş iptal edildi; AsilPOS ödemesi geri alındı' : 'Cihazda ödemeden vazgeçildi');
+      toast.warn(voidReceipt ? tt('egitimCihazi.fisIptalEdildi') : tt('egitimCihazi.vazgecildiBildirim'));
       setOpenId(null);
       qc.invalidateQueries({ queryKey: ['okc'] });
     } catch (e) {
@@ -145,27 +147,27 @@ export default function DevicePage() {
   const splitTotal = (split ?? []).reduce((a, s) => a + (parseTL(s.amount) ?? 0), 0);
 
   return (
-    <Stage leafLabel="Eğitim cihazı">
+    <Stage leafLabel={tt('egitimCihazi.baslik')}>
     <div className="lp-leaf-pad">
-      <PageHeader title="Eğitim cihazı" subtitle={<><Terim ad="ÖKC">Token ÖKC</Terim> benzeri: kasadan gönderilen sepetler burada ödenir. Gerçek cihaz bağlanınca bu ekran kullanılmaz</>} />
+      <PageHeader title={tt('egitimCihazi.baslik')} subtitle={parcala(tt('egitimCihazi.altBaslik'), { cihaz: <Terim ad="ÖKC">{tt('egitimCihazi.cihaz')}</Terim> })} />
       <div className="grid gap-6 lg:grid-cols-[minmax(320px,420px)_1fr]">
         {/* Cihazın çerçevesi gece mürekkebi; ekran uygulamanın temasında. İnce açık halka çerçeveyi koyu sayfadan ayırır */}
         <div className="mx-auto w-full max-w-[420px] rounded-[2.2rem] border-[10px] border-night bg-night p-1 shadow-[var(--shadow-pop)] ring-1 ring-white/10">
           <div className="min-h-[560px] overflow-hidden rounded-[1.6rem] bg-surface text-ink">
             <div className="flex items-center justify-between bg-surface-3 px-4 py-2 text-xs text-ink-2">
-              <span className="font-semibold">Token ÖKC · eğitim</span>
+              <span className="font-semibold">{tt('egitimCihazi.ekranBasligi')}</span>
               <span className="tabular">{fmtTime(Date.now())}</span>
             </div>
             {!current ? (
               <div className="p-3">
-                <div className="mb-2 px-1 text-xs font-medium text-muted">Açık sepetler</div>
+                <div className="mb-2 px-1 text-xs font-medium text-muted">{tt('egitimCihazi.acikSepetler')}</div>
                 {baskets.isPending ? (
                   <ListSkeleton rows={2} className="p-1" />
                 ) : baskets.isError && !baskets.data ? (
-                  <ErrorState compact title="Sepetler alınamadı" error={baskets.error} retrying={baskets.isFetching} onRetry={() => void baskets.refetch()} />
+                  <ErrorState compact title={tt('egitimCihazi.sepetHata')} error={baskets.error} retrying={baskets.isFetching} onRetry={() => void baskets.refetch()} />
                 ) : baskets.data.length === 0 ? (
-                  <EmptyState compact icon={<Receipt />} title="Kasadan sepet bekleniyor…">
-                    Kasada “Hesabı yazarkasaya gönder” deyince burada belirir
+                  <EmptyState compact icon={<Receipt />} title={tt('egitimCihazi.bekleniyor')}>
+                    {tt('egitimCihazi.bekleniyorMetin')}
                   </EmptyState>
                 ) : (
                   <div className="space-y-2">
@@ -177,13 +179,13 @@ export default function DevicePage() {
                       >
                         <Receipt aria-hidden="true" className="size-5 text-primary" />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate font-semibold">{b.basket.title ?? 'Sepet'}</div>
+                          <div className="truncate font-semibold">{b.basket.title ?? tt('egitimCihazi.sepet')}</div>
                           <div className="text-xs text-muted">
                             #{b.basket.checkNumber} · {b.basket.filter} · {fmtTime(b.createdAt)}
                           </div>
                         </div>
                         <div className="tabular font-semibold">{tl(b.amount)}</div>
-                        {b.status === 'kilitli' && <Lock className="size-4 text-muted" aria-label="Kilitli" />}
+                        {b.status === 'kilitli' && <Lock className="size-4 text-muted" aria-label={tt('egitimCihazi.kilitli')} />}
                       </button>
                     ))}
                   </div>
@@ -192,7 +194,7 @@ export default function DevicePage() {
             ) : (
               <div className="flex min-h-[520px] flex-col p-3">
                 <Button size="sm" variant="ghost" icon={<ArrowLeft className="size-4" />} className="-ml-1 mb-2 self-start" onClick={close}>
-                  Listeye dön
+                  {tt('egitimCihazi.listeyeDon')}
                 </Button>
                 <div className="font-semibold">
                   {current.basket.title} · #{current.basket.checkNumber}
@@ -208,48 +210,48 @@ export default function DevicePage() {
                       </div>
                       <div className="flex justify-between text-[11px] text-muted">
                         <span>
-                          KDV %{it.taxPercent / 100} · kısım {it.sectionNo}
+                          {tt('egitimCihazi.kdvKisim', { oran: it.taxPercent / 100, no: it.sectionNo })}
                         </span>
-                        {it.adjust?.totalValue ? <span>İND. -{tl(it.adjust.totalValue)}</span> : null}
+                        {it.adjust?.totalValue ? <span>{tt('egitimCihazi.indirim', { tutar: tl(it.adjust.totalValue) })}</span> : null}
                       </div>
                     </div>
                   ))}
                 </div>
                 <div className="my-3 flex justify-between border-t border-dashed border-line pt-2 text-lg font-bold">
-                  <span>TOPLAM</span>
+                  <span>{tt('egitimCihazi.toplam')}</span>
                   <span className="tabular">{tl(current.amount)}</span>
                 </div>
                 {!split ? (
                   <div className="grid grid-cols-2 gap-2">
-                    {TYPES.map((t) => (
-                      <Button key={t.type} variant="ink" size="xl" ring={false} block icon={<t.icon aria-hidden="true" className="size-5" />} disabled={!!busy} aria-busy={busy === 'pay' || undefined} onClick={() => pay([{ type: t.type, amount: current.amount }])} className="h-14 pointer-coarse:h-14">
-                        {t.label}
+                    {TYPES.map((tur) => (
+                      <Button key={tur.type} variant="ink" size="xl" ring={false} block icon={<tur.icon aria-hidden="true" className="size-5" />} disabled={!!busy} aria-busy={busy === 'pay' || undefined} onClick={() => pay([{ type: tur.type, amount: current.amount }])} className="h-14 pointer-coarse:h-14">
+                        {tt(tur.label)}
                       </Button>
                     ))}
                     <Button variant="secondary" size="xl" block icon={<Split aria-hidden="true" className="size-5" />} disabled={!!busy} onClick={() => setSplit([{ type: 3, amount: '' }, { type: 1, amount: '' }])} className="h-14 pointer-coarse:h-14">
-                      Böl
+                      {tt('egitimCihazi.bol')}
                     </Button>
                     <Button variant="dangerGhost" block icon={<XCircle className="size-4" />} className="col-span-2" disabled={!!busy} onClick={() => cancel(current.id)}>
-                      Ödemeden vazgeç
+                      {tt('egitimCihazi.vazgec')}
                     </Button>
                   </div>
                 ) : (
                   <div className="space-y-2">
                     {split.map((s, i) => (
                       <div key={i} className="grid grid-cols-2 gap-2">
-                        <Select value={s.type} onChange={(e) => setSplit(split.map((x, j) => (j === i ? { ...x, type: Number(e.target.value) } : x)))} aria-label="Ödeme türü">
-                          {TYPES.map((t) => (
-                            <option key={t.type} value={t.type}>
-                              {t.label}
+                        <Select value={s.type} onChange={(e) => setSplit(split.map((x, j) => (j === i ? { ...x, type: Number(e.target.value) } : x)))} aria-label={tt('egitimCihazi.odemeTuru')}>
+                          {TYPES.map((tur) => (
+                            <option key={tur.type} value={tur.type}>
+                              {tt(tur.label)}
                             </option>
                           ))}
                         </Select>
-                        <Input value={s.amount} onChange={(e) => setSplit(split.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} placeholder="Tutar" inputMode="decimal" aria-label="Tutar" className="tabular min-w-0 text-right" />
+                        <Input value={s.amount} onChange={(e) => setSplit(split.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} placeholder={tt('egitimCihazi.tutar')} inputMode="decimal" aria-label={tt('egitimCihazi.tutar')} className="tabular min-w-0 text-right" />
                       </div>
                     ))}
                     <div className="flex items-center justify-between gap-2 text-sm">
                       <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} className="-ml-1" onClick={() => setSplit([...split, { type: 3, amount: '' }])}>
-                        Ödeme ekle
+                        {tt('egitimCihazi.odemeEkle')}
                       </Button>
                       {/* Toplam tutunca yeşil, aşınca kırmızı; eksikken gri (henüz yazılıyor) */}
                       <span className={cn('tabular font-medium', splitTotal === current.amount ? 'text-success-ink' : splitTotal > current.amount ? 'text-danger-ink' : 'text-muted')}>
@@ -258,7 +260,7 @@ export default function DevicePage() {
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <Button variant="secondary" size="xl" block onClick={() => setSplit(null)}>
-                        Geri
+                        {tt('egitimCihazi.geri')}
                       </Button>
                       <Button
                         variant="ink"
@@ -269,7 +271,7 @@ export default function DevicePage() {
                         aria-busy={busy === 'pay' || undefined}
                         onClick={() => pay(split.map((s) => ({ type: s.type, amount: parseTL(s.amount) ?? 0 })).filter((s) => s.amount > 0))}
                       >
-                        Öde ve fiş bas
+                        {tt('egitimCihazi.odeFis')}
                       </Button>
                     </div>
                   </div>
@@ -280,22 +282,22 @@ export default function DevicePage() {
         </div>
 
         <div className="space-y-3">
-          <Card title="Gerçek cihazda akış aynı">
+          <Card title={tt('egitimCihazi.gercek')}>
             <ol className="list-decimal space-y-1 p-4 pl-9 text-sm leading-relaxed text-ink-2">
-              <li>Kasada “Hesabı yazarkasaya gönder” denir; sepet (ürünler, KDV kısımları, indirimler) cihaza gider</li>
-              <li>Kasiyer cihazda nakit, kart ya da yemek kartıyla ödemeyi alır; mali fiş cihazdan çıkar</li>
-              <li>Sonuç (Z no, fiş no, ödeme kalemleri) AsilPOS’a gelir; adisyon kendiliğinden kapanır</li>
-              <li>Cihazda fiş iptal edilirse AsilPOS ödemesi geri alınır ve patron paneline alarm düşer</li>
+              <li>{tt('egitimCihazi.gercek1')}</li>
+              <li>{tt('egitimCihazi.gercek2')}</li>
+              <li>{tt('egitimCihazi.gercek3')}</li>
+              <li>{tt('egitimCihazi.gercek4')}</li>
             </ol>
           </Card>
-          <Card title="Son fişler">
+          <Card title={tt('egitimCihazi.sonFisler')}>
             {recent.isPending ? (
               <ListSkeleton rows={3} />
             ) : recent.isError && !recent.data ? (
-              <ErrorState compact title="Son fişler alınamadı" error={recent.error} retrying={recent.isFetching} onRetry={() => void recent.refetch()} />
+              <ErrorState compact title={tt('egitimCihazi.sonFislerHata')} error={recent.error} retrying={recent.isFetching} onRetry={() => void recent.refetch()} />
             ) : recent.data.length === 0 ? (
-              <EmptyState compact title="Henüz fiş yok">
-                Cihazda alınan ödemeler burada listelenir
+              <EmptyState compact title={tt('egitimCihazi.fisYok')}>
+                {tt('egitimCihazi.fisYokMetin')}
               </EmptyState>
             ) : (
               <ul className="divide-y divide-[var(--admin-divider)]">
@@ -304,14 +306,14 @@ export default function DevicePage() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{r.basket.title}</span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
-                        {r.status === 'tamamlandi' ? <span>{`Z ${r.zNo} · fiş ${r.receiptNo}`}</span> : <Badge tone={r.status === 'fis_iptal' ? 'red' : 'neutral'}>{r.status === 'fis_iptal' ? 'Fiş iptal' : 'Vazgeçildi'}</Badge>}
+                        {r.status === 'tamamlandi' ? <span>{tt('egitimCihazi.zFis', { z: String(r.zNo), fis: String(r.receiptNo) })}</span> : <Badge tone={r.status === 'fis_iptal' ? 'red' : 'neutral'}>{r.status === 'fis_iptal' ? tt('egitimCihazi.fisIptal') : tt('egitimCihazi.vazgecildi')}</Badge>}
                         <span>{fmtTime(r.createdAt)}</span>
                       </span>
                     </span>
                     <span className={cn('tabular shrink-0 font-semibold', r.status !== 'tamamlandi' && 'text-muted line-through decoration-1')}>{tl(r.amount)}</span>
                     {r.status === 'tamamlandi' && (
                       <Button size="sm" variant="dangerGhost" loading={busy === r.id} disabled={!!busy} onClick={() => cancel(r.id, true)}>
-                        Fiş iptal
+                        {tt('egitimCihazi.fisIptal')}
                       </Button>
                     )}
                   </li>

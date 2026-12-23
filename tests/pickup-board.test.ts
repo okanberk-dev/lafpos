@@ -26,6 +26,8 @@ describe('çağrı ekranı', () => {
     await h.ok('garson', 'POST', `/orders/${dine.id}/items`, { items: [{ productId: product('Türk Kahvesi').id, qty: 1 }] });
 
     let board = await h.ok<PickupBoardDTO>('', 'GET', '/public/board');
+    // Ekranın dili şubenindir ve yalnız Türkçe değilse yazılır: Türkçe kasanın yanıtı eskisinin aynısı
+    expect(Object.keys(board).sort()).toEqual(['preparing', 'ready']);
     expect(board.preparing.map((e) => e.no).sort()).toEqual([counter.no, pickup.no].sort());
     // Yalnız ad: soyadı çağrı ekranına çıkmaz
     expect(board.preparing.find((e) => e.id === pickup.id)?.name).toBe('Ayşe');
@@ -89,6 +91,8 @@ describe('çağrı ekranı', () => {
     expect(order.type).toBe('gelal');
 
     let board = await h.ok<PickupBoardDTO>('', 'GET', '/public/board');
+    // Ekranın dili şubenindir ve yalnız Türkçe değilse yazılır: Türkçe kasanın yanıtı eskisinin aynısı
+    expect(Object.keys(board).sort()).toEqual(['preparing', 'ready']);
     // Müşteri AsilPOS numarasını bilmez, platformun kodunu bilir
     expect(board.preparing.find((e) => e.id === orderId)).toMatchObject({ code: 'K9TX', platform: 'yemeksepeti', name: 'Deniz' });
     // Hazır uyarısı platform bilgisini taşır: paket yetkili her cihazda çalar (kabul eden kafede olmayabilir)
@@ -157,6 +161,8 @@ describe('çağrı ekranı', () => {
     ready = await h.ok<KitchenTicket[]>('bar', 'GET', '/kitchen?ready=1');
     expect(ready.filter((tk) => [counter.id, pickup.id, dine.id].includes(tk.orderId))).toEqual([]);
     let board = await h.ok<PickupBoardDTO>('', 'GET', '/public/board');
+    // Ekranın dili şubenindir ve yalnız Türkçe değilse yazılır: Türkçe kasanın yanıtı eskisinin aynısı
+    expect(Object.keys(board).sort()).toEqual(['preparing', 'ready']);
     expect([...board.ready, ...board.preparing].some((e) => e.id === counter.id || e.id === pickup.id)).toBe(false);
     // Masa karosundaki "N hazır" teslimle düşer
     floor = await h.ok<FloorStateDTO>('garson', 'GET', '/floor');

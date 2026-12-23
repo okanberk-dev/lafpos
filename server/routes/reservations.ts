@@ -5,7 +5,7 @@ import { businessDate } from '@shared/time';
 import { db, schema } from '../db/client';
 import { type AppEnv, requirePermission } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { body, clockTime, conflict, isoDate, notFound, patchFields, patchOf, query } from '../lib/http';
+import { body, clockTime, conflict, ileti, isoDate, notFound, patchFields, patchOf, query } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { normalizePhone } from '../services/customers';
 
@@ -51,13 +51,11 @@ const shape = z.object({
  * onu siteden okur (docs/03-ENTEGRASYON.md §2.4). Burada yazılan oda rezervasyonu sitedekiyle çakışırdı. Masa
  * rezervasyonu (kafenin kendi defteri) olduğu gibi kalır.
  */
-export const ROOM_RESERVATION_REFUSED = "Karaoke rezervasyonu sitedeki /karaoke'den alınır; burada yalnız masa rezervasyonu yazılır";
-
 function refuseRoom(tableId: string | null | undefined) {
   if (!tableId) return;
   const table = db.select({ kind: schema.tables.kind }).from(schema.tables).where(eq(schema.tables.id, tableId)).get();
   // Bilinmeyen masa kimliği yazımda kısıta takılır (422 invalid_reference)
-  if (table?.kind === 'oda') throw conflict(ROOM_RESERVATION_REFUSED, 'room_reservation');
+  if (table?.kind === 'oda') throw conflict(ileti('hata.room_reservation'), 'room_reservation');
 }
 
 reservationRoutes.post('/', async (c) => {

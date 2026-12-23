@@ -287,7 +287,7 @@ describe('pencereler: Türkçe çizim eski metinle, İngilizce çizimde Türkçe
       expect(trHtml).toContain(s);
     dilde('en');
     const enHtml = ciz(pencere('Sale discount'));
-    for (const s of ['<h2>Sale discount</h2>', '<p>Subtotal ₺120,00</p>', 'Discount type', '>Percent (%)<', '>Amount (₺)<', 'aria-label="Discount percent"', '>Reason<', '>required<', '>Öğrenci 15%<', 'placeholder="Or type another reason"', '>Cancel<', '>Apply<'])
+    for (const s of ['<h2>Sale discount</h2>', '<p>Subtotal ₺120,00</p>', 'Discount type', '>Percent (%)<', '>Amount (₺)<', 'aria-label="Discount percent"', '>Reason<', '>required<', '>Student 15%<', 'placeholder="Or type another reason"', '>Cancel<', '>Apply<'])
       expect(enHtml).toContain(s);
     expect(yazi(enHtml).filter((x) => TURKCE.test(x) && !/^(Öğrenci|Çalışan) /.test(x))).toEqual([]);
   });

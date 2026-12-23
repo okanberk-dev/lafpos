@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { kucuk, t } from '@shared/dil';
+import { cevir, type Dil, kucuk } from '@shared/dil';
 import { paraKesri } from '@shared/money';
 import { happyHourPercentAt, happyHourUnit } from '@shared/order-calc';
+import { fisDili } from '@shared/profil';
 import type { AcilisYaniti, BootstrapDTO, OptionGroupDTO, OptionItemDTO, ProductDTO, SelectedOption, Size } from '@shared/types';
 import { get } from './api';
-import { subeDiliniKur, uzaktanDiliniKur, uzaktanOturumSirasi } from './dil';
+import { subeDiliniKur, t, uzaktanDiliniKur, uzaktanOturumSirasi } from './dil';
 import { paraProfiliniKur } from './para';
 import { REMOTE, REMOTE_SLOW_POLL_MS, storedShop } from './remote';
 import { onSessionEnd } from './sessionEnd';
@@ -182,15 +183,15 @@ export function estimateUnit(boot: BootstrapDTO, p: ProductDTO, size: Size, pick
 /**
  * Gönderilmemiş kalemin seçenek metni: sunucunun yazacağı seçenekler (`resolvedPicks`) sunucunun `optionsText`
  * kuralıyla. İsteğe bağlı grubun ücretsiz varsayılanı (Normal süt) yazılmaz, ücretli varsayılan (Karton) ve zorunlu
- * grubun seçimi (Orta) yazılır
+ * grubun seçimi (Orta) yazılır. Dil verilmezse şubenin dili (müşteri ekranı); sepet kişinin dilini verir
  */
-export function pendingOptionsText(boot: BootstrapDTO, p: ProductDTO, picks: { itemId: string; qty?: number }[]): string {
+export function pendingOptionsText(boot: BootstrapDTO, p: ProductDTO, picks: { itemId: string; qty?: number }[], dil: Dil = fisDili(boot.profil)): string {
   const parts: string[] = [];
   for (const { g, item, qty } of resolvedPicks(boot, p, picks)) {
     if (g.items.find((i) => i.isDefault)?.id === item.id && item.price === 0 && !g.required) continue;
     if (g.extKey === 'extraShot') parts.push(qty > 1 ? `+${qty} shot` : '+1 shot');
-    else if (g.extKey === 'sugar') parts.push(`${qty} şeker`);
-    else if (g.extKey === 'roast') parts.push(`${item.name} kavrum`);
+    else if (g.extKey === 'sugar') parts.push(cevir(dil, 'secenek.seker', { sayi: qty }));
+    else if (g.extKey === 'roast') parts.push(cevir(dil, 'secenek.kavrum', { ad: item.name }));
     else parts.push(qty > 1 ? `${qty}× ${item.name}` : item.name);
   }
   return parts.join(' · ');
@@ -292,11 +293,11 @@ export function pickSingle(g: OptionGroupDTO, picks: Record<string, number>, ite
  */
 export function pickHint(g: OptionGroupDTO, picks: Record<string, number>): string | null {
   const gone = g.items.find((i) => i.soldOut && picks[i.id] && !lapsedDefault(g, i));
-  if (gone) return `${gone.name} tükendi, ${g.kind !== 'single' ? 'kaldırın' : g.required ? 'başka birini seçin' : 'başka birini seçin ya da bırakın'}`;
+  if (gone) return t(g.kind !== 'single' ? 'secenek.tukendiKaldirin' : g.required ? 'secenek.tukendiSecin' : 'secenek.tukendiBirakin', { ad: gone.name });
   if (g.kind !== 'single' || !g.required || g.items.some((i) => picks[i.id])) return null;
   const d = g.items.find((i) => i.isDefault);
-  if (d) return d.soldOut ? `${d.name} tükendi, başka birini seçin` : null;
-  return g.items.some((i) => i.soldOut) ? 'Birini seçin' : null;
+  if (d) return d.soldOut ? t('secenek.tukendiSecin', { ad: d.name }) : null;
+  return g.items.some((i) => i.soldOut) ? t('secenek.biriniSecin') : null;
 }
 
 /**
@@ -306,7 +307,7 @@ export function pickHint(g: OptionGroupDTO, picks: Record<string, number>): stri
 export function pickNote(g: OptionGroupDTO, picks: Record<string, number>): string | null {
   if (g.kind !== 'single' || g.required || g.items.some((i) => picks[i.id] && !lapsedDefault(g, i))) return null;
   const d = g.items.find((i) => i.isDefault);
-  return d?.soldOut ? `${d.name} tükendi` : null;
+  return d?.soldOut ? t('secenek.tukendi', { ad: d.name }) : null;
 }
 
 /** Sunucunun gönderilmemiş satırı reddetme nedeni (`pendingIssue`) */

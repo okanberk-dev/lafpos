@@ -6,7 +6,7 @@ import { businessDate, fmtTime } from '@shared/time';
 import { schema, type Tx } from '../db/client';
 import { type Actor, needDirect } from '../lib/auth';
 import type { Effects } from '../lib/effects';
-import { bad, conflict, notFound } from '../lib/http';
+import { bad, conflict, ileti, notFound } from '../lib/http';
 import { ulid } from '../lib/ids';
 import { getSettings } from '../lib/settings';
 import { posNameFor } from './menu';
@@ -134,15 +134,15 @@ function blockOf(t: Tx, session: SessionRow): { block: RoomBlock | null; booking
 export function startRoom(t: Tx, actor: Actor, fx: Effects, orderId: string, opts: { bookingId?: string | null } = {}) {
   needDirect(actor, 'siparis.al');
   const o = loadOrder(t, orderId);
-  if (o.status !== 'acik') throw conflict('Adisyon kapalı');
+  if (o.status !== 'acik') throw conflict(ileti('hata.adisyon.kapali'));
   // Sitede ödenmiş siparişe oda ücreti yazılmaz: tahsil edilemez (kural 7)
   assertPosOrder(o);
-  if (!o.tableId) throw bad('Oda sayacı yalnız oda/masa adisyonunda çalışır');
+  if (!o.tableId) throw bad(ileti('hata.oda.yalnizOda'));
   const table = t.select().from(schema.tables).where(eq(schema.tables.id, o.tableId)).get();
-  if (!table || table.kind !== 'oda' || !table.hourlyRate) throw bad('Bu masa saatlik oda değil');
+  if (!table || table.kind !== 'oda' || !table.hourlyRate) throw bad(ileti('hata.oda.saatlikDegil'));
   // Sepet cihazda beklerken sayaç başlamaz: cihaz ödemesi adisyonu kapatır, oda ücreti kapanmış adisyona yazılamazdı
   assertNoPendingDevice(t, orderId);
-  if (activeRoom(t, orderId)) throw conflict('Oda sayacı zaten çalışıyor', 'room_running');
+  if (activeRoom(t, orderId)) throw conflict(ileti('hata.oda.calisiyor'), 'room_running');
   // Bir odada aynı anda tek sayaç: odanın başka hesabında ("Yeni hesap", aynı odada ayrı hesaba taşıma) sayaç
   // çalışırken ikincisi başlarsa oda iki kez faturalanır (inceleme, 27 Eki 2026). Kapanmış adisyonda kalmış eski sayaç
   // odayı tutmaz: ücret yazılamaz, durdurulamaz
@@ -152,7 +152,7 @@ export function startRoom(t: Tx, actor: Actor, fx: Effects, orderId: string, opt
     .innerJoin(schema.orders, eq(schema.orders.id, schema.roomSessions.orderId))
     .where(and(eq(schema.roomSessions.tableId, table.id), isNull(schema.roomSessions.endedAt), eq(schema.orders.status, 'acik')))
     .get();
-  if (holder) throw conflict(`${table.name} sayacı #${holder.no} adisyonda çalışıyor; oda ücreti o hesaba yazılır`, 'room_running');
+  if (holder) throw conflict(ileti('hata.oda.baskaAdisyon', { masa: table.name, no: holder.no }), 'room_running');
   requireCurrentDay(t);
   const link = opts.bookingId ? bookingToLink(t, opts.bookingId) : null;
   t.insert(schema.roomSessions)
@@ -183,11 +183,11 @@ export function startRoom(t: Tx, actor: Actor, fx: Effects, orderId: string, opt
 export function linkRoom(t: Tx, actor: Actor, fx: Effects, orderId: string, bookingId: string) {
   needDirect(actor, 'siparis.al');
   const o = loadOrder(t, orderId);
-  if (o.status !== 'acik') throw conflict('Adisyon kapalı');
+  if (o.status !== 'acik') throw conflict(ileti('hata.adisyon.kapali'));
   assertPosOrder(o);
   const session = activeRoom(t, orderId);
   if (!session) throw notFound('Çalışan oda sayacı');
-  if (session.bookingId) throw conflict(`Sayaç zaten ${bookingCode(session.bookingId)} rezervasyonuna bağlı`, 'room_linked');
+  if (session.bookingId) throw conflict(ileti('hata.oda.bagli', { kod: bookingCode(session.bookingId) }), 'room_linked');
   const link = bookingToLink(t, bookingId);
   t.update(schema.roomSessions)
     .set({ bookingId: link.booking.id, booking: link.booking, prepaidMinutes: link.remaining })
@@ -207,17 +207,17 @@ export function linkRoom(t: Tx, actor: Actor, fx: Effects, orderId: string, book
 
 /** Sayaca bağlanacak rezervasyon: okunan bugünkü listede, odayı tutuyor, başka çalışan sayaca bağlı değil */
 function bookingToLink(t: Tx, bookingId: string): { booking: RoomBookingSnapshot; remaining: number; label: string } {
-  if (!siteKaraokeOn()) throw conflict('Sitedeki karaoke rezervasyonları okunmuyor (site bağlantısı kurulmadı)', 'not_configured');
+  if (!siteKaraokeOn()) throw conflict(ileti('hata.oda.siteYok'), 'not_configured');
   const b = siteBookingsToday().find((x) => x.id === bookingId);
-  if (!b || b.date !== businessDate(Date.now())) throw conflict('Rezervasyon sitenin bugünkü listesinde yok; listeyi yenileyip yeniden seçin', 'booking_not_found');
-  if (!linkableBooking(b)) throw conflict(`${bookingCode(b.id)} sayaca bağlanamaz (iptal edilmiş, iadesi süren ya da ödeme süresi dolmuş); sayaç rezervasyonsuz başlatılabilir`, 'booking_not_linkable');
+  if (!b || b.date !== businessDate(Date.now())) throw conflict(ileti('hata.oda.rezYok'), 'booking_not_found');
+  if (!linkableBooking(b)) throw conflict(ileti('hata.oda.rezBaglanmaz', { kod: bookingCode(b.id) }), 'booking_not_linkable');
   const running = t
     .select({ no: schema.orders.no })
     .from(schema.roomSessions)
     .innerJoin(schema.orders, eq(schema.orders.id, schema.roomSessions.orderId))
     .where(and(eq(schema.roomSessions.bookingId, b.id), isNull(schema.roomSessions.endedAt)))
     .get();
-  if (running) throw conflict(`${bookingCode(b.id)} #${running.no} adisyonda sayaca bağlı`, 'booking_running');
+  if (running) throw conflict(ileti('hata.oda.rezBagli', { kod: bookingCode(b.id), no: running.no }), 'booking_running');
   const { used } = blockHistory(t, b.id);
   const terms = blockTerms(b);
   const label = terms === 'paid' ? 'sitede ödendi' : terms === 'till' ? (b.totalMinor ? `köşkte ödenecek ${tl(b.totalMinor)}` : 'ücretsiz telafi') : 'ödemesi sürüyor';
@@ -231,14 +231,14 @@ function bookingToLink(t: Tx, bookingId: string): { booking: RoomBookingSnapshot
 export function stopRoom(t: Tx, actor: Actor, fx: Effects, orderId: string, opts: { at?: number } = {}) {
   needDirect(actor, 'siparis.al');
   const o = loadOrder(t, orderId);
-  if (o.status !== 'acik') throw conflict('Adisyon kapalı; oda ücretini yazmak için önce adisyonu yeniden açın', 'order_closed');
+  if (o.status !== 'acik') throw conflict(ileti('hata.oda.adisyonKapali'), 'order_closed');
   assertPosOrder(o);
   const session = activeRoom(t, orderId);
   if (!session) throw notFound('Çalışan oda sayacı');
   // Oda ücreti ürünü: POS'ta gizli hizmet ürünü ("Karaoke odası"); kişi başı karaoke gibi görünür hizmetler değil
   const services = t.select().from(schema.products).where(and(eq(schema.products.isService, true), eq(schema.products.active, true))).all();
   const product = services.find((p) => p.posName === 'KARAOKE ODASI') ?? services.find((p) => p.hidden) ?? services[0];
-  if (!product) throw conflict('Saatlik oda ürünü tanımlı değil (Yönetim › Menü, gizli "hizmet" ürünü)');
+  if (!product) throw conflict(ileti('hata.oda.urunYok'));
   const s = getSettings();
   const now = Math.max(session.startedAt, Math.min(Date.now(), opts.at ?? Date.now()));
   const { block, booking, gone } = blockOf(t, session);

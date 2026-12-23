@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db, tx } from '../db/client';
 import { type AppEnv, actorFrom, blindOrder, requirePermission } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { body, conflict, HttpError } from '../lib/http';
+import { body, conflict, HttpError, ileti } from '../lib/http';
 import { getSettings, updateSettings } from '../lib/settings';
 import {
   cancelDeviceBasket,
@@ -66,13 +66,13 @@ okcRoutes.put('/settings', async (c) => {
   // Pavo ve Token kablolu yalnız kasada ödeme bilir (cihaz açık hesap listesi tutmaz)
   const kasaOnly = (p: string) => p === 'pavo' || p === 'tokenkablo';
   const mode = input.provider && kasaOnly(input.provider) ? 'anlik' : input.mode;
-  if (input.mode === 'liste' && kasaOnly(input.provider ?? prev.okcProvider)) throw conflict('Bu cihaz yalnız kasada ödemeyle çalışır', 'okc_mode');
+  if (input.mode === 'liste' && kasaOnly(input.provider ?? prev.okcProvider)) throw conflict(ileti('hata.yazarkasa.yalnizKasada'), 'okc_mode');
   const providerChanged = !!input.provider && input.provider !== prev.okcProvider;
   const modeChanged = !!mode && mode !== prev.okcMode;
   // Sağlayıcı ve mod mali sonucu değiştirir (fiş kesilir mi, gün eğitim günü mü): yalnız patron, eski → yeni kayıtla
-  if ((providerChanged || modeChanged) && user.role !== 'patron') throw new HttpError(403, 'Yazarkasa sağlayıcısını ve modunu yalnız patron değiştirir', 'patron_only');
+  if ((providerChanged || modeChanged) && user.role !== 'patron') throw new HttpError(403, ileti('hata.yazarkasa.saglayiciPatron'), 'patron_only');
   // Gerçek kullanım başladıktan sonra eğitim cihazına geçilmez: o gün eğitim günü sayılır, fişsiz kapanır
-  if (providerChanged && input.provider === 'simulator' && prev.liveSince != null) throw new HttpError(422, 'Gerçek kullanım başladı: eğitim cihazına geçilmez. Cihaz arızalıysa Kapalı’yı seçin', 'live');
+  if (providerChanged && input.provider === 'simulator' && prev.liveSince != null) throw new HttpError(422, ileti('hata.yazarkasa.gercekKullanim'), 'live');
   const fx = new Effects();
   tx((t) => {
     updateSettings(
@@ -134,7 +134,7 @@ okcRoutes.post('/kisimlar/oku', async (c) => {
 /** Token kablolu köprüsünü yeniden başlatır (cihaz takılı ama görünmüyorsa) */
 okcRoutes.post('/token-kablo/yeniden', (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');
-  if (!kabloWanted()) throw conflict('Token kablolu bu bilgisayarda çalışmıyor (Windows kasa bilgisayarında, Token kablolu ya da kendiliğinden geçiş açıkken)', 'okc_off');
+  if (!kabloWanted()) throw conflict(ileti('hata.yazarkasa.kabloCalismiyor'), 'okc_off');
   kablo.restart();
   return c.json(okcStatus(c.get('user')));
 });

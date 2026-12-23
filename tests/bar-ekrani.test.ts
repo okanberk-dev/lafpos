@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * Bar ekranı (4 Kasım 2026, operatör: "daha güzel ve daha grid dayalı düzenli bir tasarım"): fişler kabın genişliğine göre
@@ -7,7 +8,7 @@ import { describe, expect, it } from 'vitest';
  * hazırlanıyor, teslim bekliyor, geciken); fişin üstünde durum çizgisi, künye ikinci satırda, ödemesi alınmış siparişte
  * "Ödendi". Davranış, istekler ve e2e'nin seçtiği adlar aynı.
  */
-const page = readFileSync(new URL('../src/pages/KitchenPage.tsx', import.meta.url), 'utf8');
+const page = kaynakTr(readFileSync(new URL('../src/pages/KitchenPage.tsx', import.meta.url), 'utf8'));
 
 describe('bar ekranı: ızgara ve düzen', () => {
   it('fişler kabın genişliğine göre sütunlu ızgarada (container query), serbest auto-fill ve items-start yok', () => {

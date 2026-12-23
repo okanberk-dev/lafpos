@@ -3,6 +3,7 @@ import { NUMARATOR_MAX, numaratorInput } from '@shared/service-mode';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { applyNumpadKey, Numpad } from '@/components/ui/Numpad';
+import { useT } from '@/lib/dil';
 
 /**
  * Yarı self servis: masa no / numaratör. Tezgâh satışında "Öde" ya da "Gönder"e basınca bir kez sorulur (isteğe
@@ -23,6 +24,7 @@ export function NumaratorModal({
   onClose: () => void;
   onConfirm: (value: string | null) => void;
 }) {
+  const t = useT();
   const [value, setValue] = useState('');
   useEffect(() => {
     if (open) setValue(initial ?? '');
@@ -34,33 +36,33 @@ export function NumaratorModal({
     <div className="grid grid-cols-2 gap-2">
       {flow ? (
         <Button size="lg" onClick={() => onConfirm(null)}>
-          Numarasız devam
+          {t('numarator.devamsiz')}
         </Button>
       ) : initial ? (
         <Button size="lg" onClick={() => onConfirm(null)}>
-          Kaldır
+          {t('numarator.kaldir')}
         </Button>
       ) : (
         <Button size="lg" onClick={onClose}>
-          Vazgeç
+          {t('ui.vazgec')}
         </Button>
       )}
       <Button size="lg" variant="primary" disabled={!value} onClick={() => onConfirm(value)}>
-        {flow ? 'Devam' : 'Kaydet'}
+        {flow ? t('numarator.devam') : t('siparis.kaydet')}
       </Button>
     </div>
   );
 
   return (
-    <Modal open={open} onClose={onClose} size="sm" title="Masa no / numaratör" subtitle="Sipariş hazır olunca personel bu masaya götürür" footer={footer}>
+    <Modal open={open} onClose={onClose} size="sm" title={t('siparis.masaNoGir')} subtitle={t('numarator.altBaslik')} footer={footer}>
       <div className="space-y-3 px-5 py-4">
         {/* Yazı boyu etikette (text-4xl): dokunmatikte alanların 16 px kuralı 1em'i üst öğeden okur, değer 36 px kalır.
             Alan yazıyla büyür (field-sizing), "Masa" ile birlikte ortada durur; en uzun ad (6 harf) sığar. Odak halkası
             yalnız alan odaktayken */}
         <label className="flex items-baseline justify-center gap-2 rounded-xl border border-line-strong px-4 py-3 text-4xl transition-[border-color,box-shadow] duration-150 focus-within:border-primary focus-within:ring-4 focus-within:ring-[var(--admin-primary-soft)]">
-          <span className="shrink-0 text-2xl font-semibold text-muted">Masa</span>
+          <span className="shrink-0 text-2xl font-semibold text-muted">{t('siparis.masa')}</span>
           <input
-            aria-label="Masa no"
+            aria-label={t('numarator.masaNo')}
             value={value}
             onChange={(e) => setValue(numaratorInput(e.target.value))}
             onKeyDown={(e) => {

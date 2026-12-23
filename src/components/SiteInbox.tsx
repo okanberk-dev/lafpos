@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { type OnlineAlertDTO, type SiteAlertsDTO, type TableCallDTO, tableCallReasonText } from '@shared/site-alerts';
+import { type OnlineAlertDTO, type SiteAlertsDTO, type TableCallDTO } from '@shared/site-alerts';
 import { fmtAgo, fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
@@ -12,7 +12,10 @@ import { Modal } from '@/components/ui/Modal';
 import { useAlertPrefs } from '@/lib/alertPrefs';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
+import { kucuk } from '@shared/dil';
+import { type Ceviri, type Dil, t, useDilDegeri, useT } from '@/lib/dil';
 import { useTick } from '@/lib/hooks';
+import { cagriNedeni, etiketAdi } from '@/lib/kafe-dil';
 import { onLive } from '@/lib/live';
 import {
   ACKS_KEY,
@@ -36,11 +39,11 @@ import { audioUnlocked, beep, onAudioChange, ring, unlockAudio } from '@/lib/sou
 import { toast } from '@/lib/toast';
 
 /** Siparişin alt satırı: "Az önce geldi", "12 dk önce geldi"; planlı siparişte "Saat 09:00 için" */
-function alertWhen(o: OnlineAlertDTO, now: number): string {
+function alertWhen(o: OnlineAlertDTO, now: number, t: Ceviri, dil: Dil): string {
   const at = o.scheduledFor ? Date.parse(o.scheduledFor) : Number.NaN;
-  if (Number.isFinite(at)) return `Saat ${fmtTime(at)} için`;
-  const ago = fmtAgo(o.openedAt, now);
-  return ago === 'az önce' ? 'Az önce geldi' : `${ago} önce geldi`;
+  if (Number.isFinite(at)) return t('siteUyari.saatIcin', { saat: fmtTime(at) });
+  const ago = fmtAgo(o.openedAt, now, dil);
+  return now - o.openedAt < 60_000 ? t('siteUyari.azOnceGeldi') : t('siteUyari.onceGeldi', { ago });
 }
 
 function readAcks(): Acks {
@@ -70,6 +73,8 @@ function writeAcks(acks: Acks) {
  * bu cihazda. Kurallar src/lib/siteAlerts.ts; siteye istek atmaz (liste var olan sipariş çekiminden).
  */
 export function SiteInbox() {
+  const tt = useT();
+  const dil = useDilDegeri();
   const can = useCan();
   const perms = alertPerms(can);
   const any = perms.online || perms.karaoke;
@@ -243,14 +248,14 @@ export function SiteInbox() {
     >
       <span className={cn(stripAction('violet'), 'gap-1.5 bg-transparent')}>
         <VolumeX aria-hidden="true" className="size-4" />
-        <span className="max-sm:hidden">Sesi açmak için dokunun</span>
-        <span className="sm:hidden">Sesi aç</span>
+        <span className="max-sm:hidden">{tt('siteUyari.sesAcDokun')}</span>
+        <span className="sm:hidden">{tt('siteUyari.sesAc')}</span>
       </span>
     </button>
   );
 
   // Şeritte kısalabilen ek bilgi: tamamı `title`'da da durur (kısalan etiket üstüne gelince okunur)
-  const callNote = firstCall ? ` · ${firstCall.label} · ${tableCallReasonText(firstCall.reason)}${pending.length > 0 ? ` · ${pendingTitle(pending.length).toLocaleLowerCase('tr-TR')}` : ''}` : '';
+  const callNote = firstCall ? ` · ${etiketAdi(firstCall.label)} · ${cagriNedeni(firstCall.reason)}${pending.length > 0 ? ` · ${kucuk(pendingTitle(pending.length), dil)}` : ''}` : '';
   const orderNote = first ? ` · #${first.no}${first.label ? ` · ${first.label}` : ''}` : '';
 
   return (
@@ -258,7 +263,7 @@ export function SiteInbox() {
       {/* Şerit (platform şeridinin kardeşi, inboxStrip.ts): online siparişin rengi mor (Masalar ve Siparişler'de olduğu
           gibi), kartın yüzeyinde çok hafif mor yıkama, başında dolu mor dairede zil (yeni çağrı ya da sipariş gelince
           sallanır, rozetin rakamı döner); dokununca liste, sağda "Gördüm" hapı. Telefonda kenardan içeride kart */}
-      <div role="region" aria-label="Sitenin uyarıları" className={cn(strip('violet'), 'gap-1 py-0 pr-1')}>
+      <div role="region" aria-label={tt('siteUyari.baslik')} className={cn(strip('violet'), 'gap-1 py-0 pr-1')}>
         {firstCall ? (
           <button type="button" onClick={() => setOpen(true)} className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 text-left transition-[filter] duration-150 active:brightness-95">
             <InboxBell count={total} tone="violet" />
@@ -277,8 +282,8 @@ export function SiteInbox() {
             </span>
           </button>
         ) : (
-          <span title="Tarayıcının sesi kapalı; uyarı çalamadı" className={cn('min-w-0 flex-1 truncate pl-1', STRIP_TITLE)}>
-            Tarayıcının sesi kapalı; uyarı çalamadı
+          <span title={tt('siteUyari.sesKapali')} className={cn('min-w-0 flex-1 truncate pl-1', STRIP_TITLE)}>
+            {tt('siteUyari.sesKapali')}
           </span>
         )}
         {unlockChip}
@@ -289,7 +294,7 @@ export function SiteInbox() {
             onClick={() => void answer(firstCall)}
             className="group inline-flex min-h-11 shrink-0 items-center px-0.5 disabled:cursor-progress"
           >
-            <span className={stripAction('violet')}>Gördüm</span>
+            <span className={stripAction('violet')}>{tt('siteUyari.gordum')}</span>
           </button>
         ) : first && (
           <button
@@ -297,15 +302,15 @@ export function SiteInbox() {
             onClick={() => ack(pending.map((o) => onlineAckKey(o)))}
             className="group inline-flex min-h-11 shrink-0 items-center px-0.5"
           >
-            <span className={stripAction('violet')}>Gördüm</span>
+            <span className={stripAction('violet')}>{tt('siteUyari.gordum')}</span>
           </button>
         )}
       </div>
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title={!calls.length ? (pending.length === 1 ? 'Yeni online sipariş' : 'Yeni online siparişler') : !pending.length ? (calls.length === 1 ? 'Masa çağrısı' : 'Masa çağrıları') : 'Sitenin uyarıları'}
-        subtitle={!calls.length ? 'Sitede ödendi; bar ekranında da görünür' : !pending.length ? 'Uygulamadan; Gördüm çağrıyı sitede de yanıtlar' : 'Masa çağrıları ve yeni online siparişler'}
+        title={!calls.length ? (pending.length === 1 ? tt('siteUyari.yeniSiparis') : tt('siteUyari.siparislerBaslik')) : !pending.length ? (calls.length === 1 ? tt('siteUyari.cagri') : tt('siteUyari.cagrilarBaslik')) : tt('siteUyari.baslik')}
+        subtitle={!calls.length ? tt('siteUyari.odendiAlt') : !pending.length ? tt('siteUyari.cagriAlt') : tt('siteUyari.ikisiAlt')}
         size="sm"
       >
         <ul className="divide-y divide-line px-4 pb-4">
@@ -313,12 +318,12 @@ export function SiteInbox() {
             <li key={c.id} className="flex flex-wrap items-center gap-2 py-3">
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">
-                  {c.label} · {tableCallReasonText(c.reason)}
+                  {etiketAdi(c.label)} · {cagriNedeni(c.reason)}
                 </span>
-                <span className="block text-[13px] text-muted">{fmtAgo(c.createdAt, now) === 'az önce' ? 'Az önce çağırdı' : `${fmtAgo(c.createdAt, now)} önce çağırdı`}</span>
+                <span className="block text-[13px] text-muted">{now - c.createdAt < 60_000 ? tt('siteUyari.azOnceCagirdi') : tt('siteUyari.onceCagirdi', { sure: fmtAgo(c.createdAt, now, dil) })}</span>
               </span>
               <Button size="sm" loading={answering === c.id} onClick={() => void answer(c)}>
-                Gördüm
+                {tt('siteUyari.gordum')}
               </Button>
             </li>
           ))}
@@ -329,10 +334,10 @@ export function SiteInbox() {
                   #{o.no}
                   {o.label ? ` · ${o.label}` : ''}
                 </span>
-                <span className="block text-[13px] text-muted">{alertWhen(o, now)}</span>
+                <span className="block text-[13px] text-muted">{alertWhen(o, now, tt, dil)}</span>
               </span>
               <Button size="sm" onClick={() => ack([onlineAckKey(o)])}>
-                Gördüm
+                {tt('siteUyari.gordum')}
               </Button>
               {canOpen && (
                 <Button
@@ -344,7 +349,7 @@ export function SiteInbox() {
                     navigate(`/adisyon/${o.orderId}`);
                   }}
                 >
-                  Aç
+                  {tt('siteUyari.ac')}
                 </Button>
               )}
             </li>

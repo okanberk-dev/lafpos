@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { cn } from './cn';
+import { useT } from './dil';
 import { type Toast, type ToastOptions, type Tone, useToasts } from './toastStore';
 
 export type { ToastAction, ToastOptions } from './toastStore';
@@ -64,6 +65,7 @@ function Glyph({ tone }: { tone: Tone }) {
 
 /** Bildirim kartı (dışa açık: testler sunucuda çizer) */
 export function ToastItem({ t }: { t: Toast }) {
+  const tt = useT();
   const leave = useToasts((s) => s.leave);
   const act = useToasts((s) => s.act);
   // Sayaç üzerine gelince ve odaktayken durur, ayrılınca kalan süreyle sürer
@@ -132,7 +134,7 @@ export function ToastItem({ t }: { t: Toast }) {
         type="button"
         tabIndex={t.leaving ? -1 : undefined}
         onClick={() => leave(t.id)}
-        aria-label="Kapat"
+        aria-label={tt('ui.kapat')}
         className="-my-0.5 -mr-0.5 grid size-9 shrink-0 place-items-center rounded-[10px] opacity-70 transition-opacity hover:opacity-100 focus-visible:-outline-offset-2 pointer-coarse:-my-1.5 pointer-coarse:-mr-1.5 pointer-coarse:size-11"
       >
         <X aria-hidden="true" className="size-4" />

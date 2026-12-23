@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { DisplayConfigDTO, DisplayStateDTO } from '@shared/types';
+import type { DisplayConfigDTO, DisplayStateDTO, PickupBoardDTO } from '@shared/types';
 import { getPublicSettings } from '../lib/settings';
 import { db } from '../db/client';
 import { pickupBoard } from '../services/floor';
 import { type AppEnv, requirePermission } from '../lib/auth';
-import { bad, body, kurus, notFound } from '../lib/http';
+import { bad, body, ileti, kurus, notFound } from '../lib/http';
 import { musteriGorseli, musteriGorselleri } from '../lib/musteri-gorselleri';
 import { kasaProfili } from '../lib/profil';
 import { VARSAYILAN_PARA } from '@shared/money';
@@ -23,7 +23,7 @@ const MAX_DISPLAYS = 20;
 const states = new Map<string, DisplayStateDTO>();
 /** Ekran adı: küçük harf, rakam, tire */
 function codeOf(raw: string): string {
-  if (!/^[a-z0-9-]{1,24}$/.test(raw)) throw bad('Ekran adı geçersiz', 'display_code');
+  if (!/^[a-z0-9-]{1,24}$/.test(raw)) throw bad(ileti('hata.display_code'), 'display_code');
   return raw;
 }
 const text = (max: number) => z.string().max(max);
@@ -65,7 +65,7 @@ displayRoutes.put('/:code', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'odeme.al');
   const k = codeOf(c.req.param('code'));
-  if (!states.has(k) && states.size >= MAX_DISPLAYS) throw bad('Çok fazla ekran adı', 'display_limit');
+  if (!states.has(k) && states.size >= MAX_DISPLAYS) throw bad(ileti('hata.display_limit'), 'display_limit');
   const state = { ...(await body(c, stateShape)), at: Date.now() } as DisplayStateDTO;
   states.set(k, state);
   // Canlı olay yayılmaz (inceleme, 23 Kas 2026): ekran durumu veritabanında değil, ekran onu oturumsuz yoklayarak okur
@@ -109,4 +109,7 @@ displayPublicRoutes.get('/display-image/:id', (c) => {
 });
 
 /** Çağrı ekranı (oturumsuz): numara ve yalnız ad; televizyonda zaten herkes görür */
-displayPublicRoutes.get('/board', (c) => c.json(pickupBoard(db)));
+displayPublicRoutes.get('/board', (c) => {
+  const { dil } = kasaProfili();
+  return c.json({ ...pickupBoard(db), ...(dil !== VARSAYILAN_PROFIL.dil ? { dil } : {}) } satisfies PickupBoardDTO);
+});

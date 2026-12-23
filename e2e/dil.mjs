@@ -17,7 +17,9 @@
  * 5. Dar ekran ve koyu tema: Araçlar, personel çekmecesi ve girişteki soru İngilizce, iki telefon boyunda ve koyu temada
  *    (masaüstü ve telefon): uzun İngilizce etiket taşmaz, kırpılmaz.
  *
- * 6. Yardım (sorular ve terimler) İngilizce, telefonda ve bilgisayarda; Raporlar'dan inen CSV'nin sütun başlıkları ekranın
+ * 6. Kafenin kendi ekranları: garson telefonda masa açar ve bara gönderir, bar ekranı fişi alır ve teslim eder, kasiyer
+ *    hesabı böler ve telefondan alınan yemek kartını yazar; hepsi İngilizce, kayıttaki adlar (ödeme türü, masa) değişmez.
+ * 7. Yardım (sorular ve terimler) İngilizce, telefonda ve bilgisayarda; Raporlar'dan inen CSV'nin sütun başlıkları ekranın
  *    dilinde, satırları Türkçe ekranınkiyle aynı.
  *
  * İngilizce ekranda Türkçe harf aranır (veri ayıklanır: kişi, ürün, müşteri ve ödeme türü adları); her durakta yatay taşma ve
@@ -319,6 +321,8 @@ async function kafe(browser, step) {
       await context.close();
     }
 
+    await kafeEkranlari(browser, step, { api, base: server.base, boot, veri });
+
     for (const viewport of ['telefon', 'kucuk-telefon']) {
       await step(`kafe: Yönetim › Personel'den garsonun dili (${viewport})`, async () => {
         const garson = await kisi(api, 'garson');
@@ -433,6 +437,141 @@ async function kafe(browser, step) {
   } finally {
     await server.stop();
   }
+}
+
+/**
+ * Kafenin satış ve bar ekranları İngilizce: garson telefonda sipariş alır, bar hazırlar, kasiyer hesabı böler ve yemek kartını
+ * yazar. Her durakta görünen metinde Türkçe harf aranır (menü, masa ve kişi adları veridir) ve kayda giden ad denetlenir
+ */
+async function kafeEkranlari(browser, step, { api, base, boot, veri: ortak }) {
+  const kisiler = ['garson', 'bar', 'kasa'];
+  const eski = {};
+  for (const kim of kisiler) {
+    eski[kim] = (await api.call(kim, 'GET', '/auth/me')).dil ?? null;
+    await api.call(kim, 'PATCH', '/auth/me/dil', { dil: 'en' });
+  }
+  const masa = boot.tables.filter((t) => t.kind !== 'oda')[3];
+  // Bara düşen, tek boy, seçeneksiz ürün: tek dokunuşla sepete girer
+  const istasyonu = (p) => p.stationId ?? boot.categories.find((k) => k.id === p.categoryId)?.stationId;
+  const urun = boot.products.find((p) => p.active && !p.hidden && !p.isService && p.priceL == null && !p.optionGroupIds.length && istasyonu(p));
+  const latte = boot.products.find((p) => p.name === 'Latte');
+  const veri = [...ortak, ...boot.products.map((p) => p.shortName).filter(Boolean), ...[...boot.tables, ...boot.sections].map((x) => x.name), ...boot.optionGroups.flatMap((g) => [g.name, ...g.items.map((i) => i.name)])];
+  const ekranda = async (viewport, kim, ad, fn) => {
+    const { context, page, problems } = await openContext(browser, viewport, api.tokens[kim]);
+    step.sayfa(page);
+    const c = cihaz(page, problems, base, viewport, ad);
+    const temiz = async (isim, kok = page.locator('body')) => {
+      // Seçilen çip ve düğme rengini geçişle değiştirir: geçiş bitmeden okunurluk ölçülmez
+      await page.waitForTimeout(400);
+      const kalan = await c.turkceKalan(kok, veri);
+      bekle(!kalan.length, `${isim}: İngilizcede Türkçe kaldı: ${kalan.slice(0, 8).join(' | ')}`);
+      await c.denetle(isim);
+    };
+    const git = async (yol) => {
+      await page.goto(`${base}${yol}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+    };
+    try {
+      await fn({ page, temiz, git });
+    } catch (e) {
+      // Sayfa kapanmadan: düşen durağın ekranı ve yeri
+      const yer = await page.evaluate(() => `${location.pathname}: ${document.body.innerText.replace(/\s+/g, ' ').slice(0, 200)}`).catch(() => '');
+      await page.screenshot({ path: join(ROOT, `e2e/out/dil-${ad}-hata.png`) }).catch(() => null);
+      throw new Error(`${String(e?.message ?? e).split('\n').slice(0, 3).join(' ')} [${yer}]`);
+    } finally {
+      step.sayfa(null);
+      await context.close();
+    }
+  };
+  let adisyon = null;
+
+  await step('kafe: telefonda garson İngilizce masa açar, ürün ekler, bara gönderir', () =>
+    ekranda('telefon', 'garson', 'garson-telefon', async ({ page, temiz, git }) => {
+      await git('/masalar');
+      await temiz('masalar');
+      await page.getByRole('button', { name: new RegExp(`^${masa.name}\\b`) }).first().click({ timeout: 15_000 });
+      await page.waitForURL(/\/adisyon\//, { timeout: 15_000 });
+      const id = new URL(page.url()).pathname.split('/').pop();
+      await page.getByPlaceholder('Search products').fill(urun.name);
+      await page.getByRole('button', { name: new RegExp(`^${urun.shortName || urun.name}`) }).first().click({ timeout: 15_000 });
+      await temiz('urunler');
+      await page.getByRole('button', { name: 'Basket: 1 item', exact: false }).first().click({ timeout: 15_000 });
+      await temiz('sepet');
+      await page.getByRole('button', { name: /^Send to the bar \(1\)/ }).filter({ visible: true }).first().click({ timeout: 15_000 });
+      await until(async () => (await api.call('garson', 'GET', `/orders/${id}`)).items.length === 1, 10_000, 'sipariş kasaya yazılmadı');
+      adisyon = await api.call('garson', 'GET', `/orders/${id}`);
+      bekle(adisyon.items[0].productId === urun.id, `beklenen ürün değil: ${adisyon.items[0].name}`);
+    }),
+  );
+
+  await step('kafe: bar ekranı İngilizce; fiş başlar, hazır olur, teslim edilir', () =>
+    ekranda('tablet', 'bar', 'bar', async ({ page, temiz, git }) => {
+      bekle(adisyon, 'garsonun siparişi yok');
+      await git('/mutfak');
+      const fis = page.getByRole('article').filter({ hasText: masa.name }).first();
+      await fis.waitFor({ timeout: 15_000 });
+      await temiz('fisler');
+      await fis.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 15_000 });
+      await fis.getByRole('button', { name: 'All ready', exact: true }).click({ timeout: 15_000 });
+      await page.getByRole('radio', { name: /^Ready/ }).or(page.getByRole('tab', { name: /^Ready/ })).or(page.getByRole('button', { name: /^Ready/ })).filter({ visible: true }).first().click({ timeout: 15_000 });
+      await temiz('hazir');
+      await page.getByRole('button', { name: /Handed over/ }).filter({ visible: true }).first().click({ timeout: 15_000 });
+      await until(async () => (await api.call('kasa', 'GET', `/orders/${adisyon.id}`)).items.every((i) => i.status === 'servis'), 10_000, 'kalem teslim edilmedi');
+    }),
+  );
+
+  await step('kafe: kasiyer hesabı İngilizce böler, payları elle görür ve nakit alır; ödeme kayıtta kendi adıyla', () =>
+    ekranda('tablet', 'kasa', 'bolme', async ({ page, temiz, git }) => {
+      const o = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      await api.call('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: latte.id, size: 'M', qty: 2 }] });
+      await git(`/adisyon/${o.id}`);
+      await temiz('adisyon');
+      await page.getByRole('button', { name: /^Pay · / }).first().click({ timeout: 15_000 });
+      const pencere = page.getByRole('dialog', { name: /^Payment · / });
+      await pencere.waitFor({ timeout: 15_000 });
+      await pencere.getByRole('button', { name: 'Split', exact: true }).click({ timeout: 15_000 });
+      await temiz('kac-kisi', pencere);
+      await pencere.getByRole('button', { name: '2 people', exact: true }).click({ timeout: 15_000 });
+      await pencere.getByText('Share 1 · next').waitFor({ timeout: 15_000 });
+      await temiz('paylar', pencere);
+      await pencere.getByRole('button', { name: 'Manual', exact: true }).click({ timeout: 15_000 });
+      await pencere.getByRole('textbox', { name: 'Amount of share 1' }).waitFor({ timeout: 15_000 });
+      await temiz('elle', pencere);
+      await pencere.getByRole('button', { name: 'Equal', exact: true }).click({ timeout: 15_000 });
+      await pencere.getByRole('button', { name: 'Cash', exact: true }).click({ timeout: 15_000 });
+      await pencere.getByRole('button', { name: 'Exact', exact: true }).click({ timeout: 15_000 });
+      await pencere.getByRole('button', { name: /^Take .* · Cash$/ }).click({ timeout: 15_000 });
+      await page.getByRole('button', { name: 'Next share', exact: true }).waitFor({ timeout: 15_000 });
+      await temiz('pay-sonucu');
+      const odeme = (await api.call('kasa', 'GET', `/orders/${o.id}`)).payments[0];
+      bekle(odeme?.methodName === 'Nakit' && odeme.shareNo === 1 && odeme.shareOf === 2, `pay kayda beklendiği gibi yazılmadı: ${JSON.stringify(odeme)}`);
+    }),
+  );
+
+  await step('kafe: telefondan alınan yemek kartında onay İngilizce; "Yes, I have" ödemeyi yazar', () =>
+    ekranda('tablet', 'kasa', 'yemek-karti', async ({ page, temiz, git }) => {
+      const kart = boot.paymentMethods.find((m) => m.kind === 'yemek' && m.collectVia === 'harici');
+      bekle(kart, 'telefondan alınan yemek kartı yok');
+      const o = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      await api.call('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: latte.id, size: 'M', qty: 1 }] });
+      await git(`/adisyon/${o.id}`);
+      await page.getByRole('button', { name: /^Pay · / }).first().click({ timeout: 15_000 });
+      const pencere = page.getByRole('dialog', { name: /^Payment · / });
+      await pencere.getByRole('button', { name: kart.name, exact: true }).click({ timeout: 15_000 });
+      await temiz('secildi', pencere);
+      await pencere.getByRole('button', { name: new RegExp(`^Take .* · ${kart.name}$`) }).click({ timeout: 15_000 });
+      const onay = page.getByRole('dialog', { name: 'Are you sure you’ve taken the payment?', exact: true });
+      await onay.waitFor({ timeout: 15_000 });
+      await temiz('onay', onay);
+      await onay.getByRole('button', { name: 'Yes, I have', exact: true }).click({ timeout: 15_000 });
+      await page.getByRole('heading', { name: 'Bill closed' }).waitFor({ timeout: 15_000 });
+      // Kapanan satışın ödemelerini kör kasadaki kasiyer görmez: kaydı patron okur
+      const son = await api.call('patron', 'GET', `/orders/${o.id}`);
+      bekle(son.status === 'kapali' && son.payments[0]?.methodName === kart.name, `yemek kartı ödemesi yazılmadı: ${son.status} ${JSON.stringify(son.payments)}`);
+    }),
+  );
+
+  for (const kim of kisiler) await api.call(kim, 'PATCH', '/auth/me/dil', { dil: eski[kim] });
 }
 
 /** Sahte panel: mağaza profili, personel listesi ve bağlı müdürün panel hesabının dili */

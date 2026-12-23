@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { OrderDTO, OrderItemDTO } from '@shared/types';
 import { cartGroupOf, groupCartItems } from '../src/pages/order/cartGroups';
 import { type Harness, PINS, startApp } from './harness';
+import { cevir } from '../shared/dil';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * Adisyon ekranının yenilenmesi (4 Kasım 2026): kalemler duruma göre gruplu (Gönderilmedi, Barda, Hazır, Teslim, İptal),
@@ -64,8 +66,8 @@ describe('gönderilmiş kaleme not', () => {
 });
 
 describe('ekranın kuralları (kaynak)', () => {
-  const page = src('OrderPage.tsx');
-  const cart = src('CartPanel.tsx');
+  const page = kaynakTr(src('OrderPage.tsx'));
+  const cart = kaynakTr(src('CartPanel.tsx'));
 
   it('tek birincil eylem mürekkep "Öde"; gönderilmemiş varken ikincil "Bara gönder (N)" (bar kapalıysa "Kaydet (N)")', () => {
     expect(page).toContain("const sendLabel = barOn ? `Bara gönder (${pendingCount})` : `Kaydet (${pendingCount})`;");
@@ -84,7 +86,8 @@ describe('ekranın kuralları (kaynak)', () => {
   });
 
   it('telefonda önce ürünler, yapışkan sepet çubuğu sepeti açar', () => {
-    expect(page).toContain('aria-label={`Sepet: ${itemCount} ürün, ${tl(cartTotal)}`}');
+    expect(page).toContain("aria-label={t(itemCount === 1 ? 'siparis.sepetOkuTek' : 'siparis.sepetOku', { sayi: itemCount, tutar: tl(cartTotal) })}");
+    for (const k of ['siparis.sepetOku', 'siparis.sepetOkuTek'] as const) expect(cevir('tr', k, { sayi: 1, tutar: '₺90,00' })).toBe('Sepet: 1 ürün, ₺90,00');
     expect(page).not.toContain('role="tablist"');
     expect(page).toContain('Ürün ekle');
   });
@@ -92,7 +95,8 @@ describe('ekranın kuralları (kaynak)', () => {
   it('telefonda sepet çubuğu kalemsiz adisyonda da durur (oda sayacı, "Masayı boşalt" sepette); tutar kısa ve kesilmez', () => {
     expect(page).toContain('const cartBar = (\n');
     expect(page).not.toMatch(/const cartBar = \(itemCount > 0/);
-    expect(page).toContain("{itemCount > 0 ? `${itemCount} ürün` : 'Sepet boş'}");
+    expect(page).toMatch(/\{itemCount > 0 \? t\(itemCount === 1 \? 'siparis\.urunSayiTek' : 'siparis\.urunSayi', \{ sayi: itemCount \}\) : 'Sepet boş'\}/);
+    for (const k of ['siparis.urunSayi', 'siparis.urunSayiTek'] as const) expect(cevir('tr', k, { sayi: 1 })).toBe('1 ürün');
     expect(page).toContain('whitespace-nowrap font-headline text-lg font-bold">{tlShort(cartTotal)}');
     // Dar çubukta görünen ad kısa, erişilebilir ad adetli ("Bara gönder (N)")
     expect(page).toMatch(/aria-label=\{sendLabel\} className="shrink-0 px-4">\s*\{barOn \? 'Bara gönder' : 'Kaydet'\}\s*</);

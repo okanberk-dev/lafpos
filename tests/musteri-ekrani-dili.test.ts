@@ -9,6 +9,7 @@ import type { CustomerDisplaySettings, DisplayConfigDTO, DisplayStateDTO } from 
 import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
 import { useDil } from '../src/lib/dil';
 import { type Harness, startApp } from './harness';
+import { kaynakTr } from './kaynak-tr';
 
 /**
  * Müşteri ekranı şubenin dilinde (KS17; KP-32/8, açık E): `GET /api/public/display-config` şubenin dilini yalnız Türkçe
@@ -234,7 +235,7 @@ describe('mağaza satış ekranının penceresi (MusteriEkraniPenceresi)', () =>
     expect(satis).toContain("<MusteriEkraniPenceresi open={pencere === 'ekran'} onClose={() => setPencere(null)} code={displayCode} onCode={setDisplayCode} />");
     expect(satis).toContain("order ? cevir(fisDili(boot.profil), 'perakende.no', { no: order.no }) : '', displayCode);");
     // Kafenin penceresi değişmedi; yansıtma da pencerenin değiştirdiği adla (adisyonda açılan ekran o adisyonda başlar)
-    const kafe = read('src/pages/order/OrderPage.tsx');
+    const kafe = kaynakTr(read('src/pages/order/OrderPage.tsx'));
     expect(kafe).toContain('useCustomerDisplay(boot, order, pending, displayLabel, displayCode);');
     expect(kafe).toContain('label="Bu cihazdaki adisyonlar müşteri ekranına yansısın"');
   });

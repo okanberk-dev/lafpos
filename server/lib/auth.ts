@@ -11,7 +11,7 @@ import { kasaProfili } from './profil';
 import { ekYetkileriniSuz } from '@shared/profil-ekranlari';
 import { db, schema, sqlite } from '../db/client';
 import { env } from '../env';
-import { HttpError, type SozluIleti } from './http';
+import { HttpError, ileti, type SozluIleti } from './http';
 import { panelKisiDili } from './panel-kisi-dili';
 import { PIN_IMZA_ONEKI } from '@shared/eski-adlar';
 
@@ -389,7 +389,7 @@ export function can(user: AuthUser, perm: Permission): boolean {
 }
 
 export function requirePermission(user: AuthUser, perm: Permission) {
-  if (!can(user, perm)) throw new HttpError(403, 'Bu işlem için yetkiniz yok', 'forbidden', { permission: perm });
+  if (!can(user, perm)) throw new HttpError(403, ileti('hata.yetkiYok'), 'forbidden', { permission: perm });
 }
 
 /** İşlemi yapan kişi ve (verildiyse) PIN'i doğrulanmış yetkili. */

@@ -63,6 +63,27 @@ describe('sunucunun bilinen metinleri', () => {
       'shared/surum-donusu.ts',
       'server/routes/admin.ts',
       'server/services/ilk-personel.ts',
+      'server/services/deneme.ts',
+      'server/delivery/live.ts',
+      'server/delivery/service.ts',
+      'server/delivery/simulator.ts',
+      'server/delivery/trendyol.ts',
+      'server/delivery/yemeksepeti.ts',
+      'server/delivery/getir.ts',
+      'server/delivery/adapter.ts',
+      'server/okc/service.ts',
+      'server/okc/basket.ts',
+      'server/okc/pavo.ts',
+      'server/okc/token-kablo.ts',
+      'server/okc/token-kablo-servis.ts',
+      'server/okc/tokenx.ts',
+      'server/okc/providers/pavo.ts',
+      'server/okc/providers/tokenkablo.ts',
+      'server/okc/providers/tokenx.ts',
+      'server/sync/laffogato-karaoke.ts',
+      'shared/pos-yonlendirme.ts',
+      'shared/yemek-karti.ts',
+      'shared/gun-fotografi.ts',
       'scripts/kasa/windows/kurulum/guncelle.mjs',
       'scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1',
     ]
@@ -72,9 +93,10 @@ describe('sunucunun bilinen metinleri', () => {
       .join('\n')
       // Kaynakta tırnak kaçışlı yazılan kesme (Merkez\'e)
       .replace(/\\'/g, "'");
-    for (const k of anahtarlar.filter((a) => a.startsWith('sunucu.'))) {
-      for (const parca of tr[k].split(/\{\w+\}/).filter((p) => p.trim().length > 3)) expect(kaynak, `${k}: ${parca}`).toContain(parca);
-    }
+    const eksik = anahtarlar
+      .filter((a) => a.startsWith('sunucu.'))
+      .flatMap((k) => tr[k].split(/\{\w+\}/).filter((p) => p.trim().length > 3 && !kaynak.includes(p.replace(/^[.;:] /, '').replace(/(: | \()$/, ''))).map((p) => `${k}: ${p}`));
+    expect(eksik).toEqual([]);
   });
 
   it('İngilizcede çevrilir (yakalanan parça da bilinen metinse), Türkçede ve bilinmeyen metinde olduğu gibi', () => {

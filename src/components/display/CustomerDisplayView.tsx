@@ -467,7 +467,8 @@ function PanelRow({ label, value }: { label: string; value: string }) {
  */
 function CallNumber({ call, dil, sikisik }: { call: string; dil: Dil; sikisik: boolean }) {
   const no = /^No (.+)$/.exec(call)?.[1];
-  const shown = no ?? call;
+  const masa = /^Masa (.+)$/.exec(call)?.[1];
+  const shown = no ?? (masa ? cevir(dil, 'fis.masaNo', { no: masa }) : call);
   // Uzun kimlik ("Masa WWWWWW"): çağrı ekranındaki gibi ekranla küçülen yazı ve kırılan kelime (390 px'te taşmasın)
   const long = shown.length > 5;
   return (

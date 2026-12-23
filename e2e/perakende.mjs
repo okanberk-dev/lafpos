@@ -1276,12 +1276,12 @@ export async function runPerakende(browser) {
         await context.close();
       }
     }
-    // Çağrı ekranı oturumsuz: sunucu 403 profil_kapali verir, ekran nedenini söyler
+    // Çağrı ekranı oturumsuz: sunucu 403 profil_kapali verir, ekran nedenini şubenin dilinde söyler (cihazın dili Türkçe de olsa)
     {
       const { context, page, problems } = await openContext(browser, 'telefon', null);
       try {
         await page.goto(`${server.base}/cagri`, { waitUntil: 'domcontentloaded' });
-        await page.getByText('Çağrı ekranı mağaza şubesinde kullanılmıyor', { exact: true }).waitFor({ timeout: 8000 });
+        await page.getByText('Call screen: not used in a store branch', { exact: true }).waitFor({ timeout: 8000 });
         pages++;
         for (const p of problems.filter((x) => !/^istek 403: GET \/api\/public\/board$/.test(x) && !/^konsol: Failed to load resource.*403/.test(x))) failures.push(`perakende · telefon · /cagri: ${p}`);
       } catch (e) {
