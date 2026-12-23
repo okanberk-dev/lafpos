@@ -3702,6 +3702,9 @@ async function klavyeyleOnayla(page, ad = 'Yetkili onayı') {
  *   farkı gösterir (üstünü bir şey örtmez), bitirme yalnız klavyeyle; sonuçta okutulan ürün yeni satışa eklenir.
  * - Telefon, bugünün fişi, yeni ürün ucuz: fark nakit geri verilir. İngilizce kasa, önceki günün fişi: metinler İngilizce,
  *   vazgeçince satış olağan satışa döner.
+ * - Küçük kasa bilgisayarı, iki kalemli fiş: kalemlerden biri başka kasada iade edilince döküm yenilenir ve seçim düşer. Bitirme
+ *   yazılır ama yanıtı kaybolur, sonra bağlantı kopup gelir: girilenler ve düğme durur, yineleme para üstünü gösterir, değişim
+ *   bir kez yazılır. Farkın ödemesi iptal edilince satış ekrandan bütünüyle iptal edilir.
  * Ekranlar taşma, 44 px ve kafe sözü kurallarıyla denetlenir; tutarlar sunucunun kaydından doğrulanır
  */
 async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSatis }, failures, denetle) {
@@ -3861,6 +3864,85 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
         await context.close();
       }
     }
+    {
+      nerede = 'kucuk-pc (yanıt kaybı)';
+      adim = 'başka kasada değişen fiş';
+      const acik = await satisAc();
+      const dolu = await a.call('kasa', 'POST', `/orders/${acik.id}/items`, { items: [{ productId: yastik.id, qty: 1 }, { productId: hediye.id, qty: 1 }] });
+      await a.call('kasa', 'POST', `/orders/${acik.id}/payments`, { methodId: cash.id, amount: dolu.total });
+      acikKalan.delete(acik.id);
+      const eski = await a.call('kasa', 'GET', `/orders/${acik.id}`);
+      const yeni = await satisAc();
+      await a.call('kasa', 'POST', `/orders/${yeni.id}/items`, { items: [{ productId: yastik.id, qty: 2 }] });
+      const { context, page } = await openContext(browser, 'kucuk-pc', a.tokens.kasa);
+      acikSayfa = page;
+      try {
+        await page.goto(`${server.base}/adisyon/${yeni.id}`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await degisimeGec(page);
+        await okut(page, eski.fisKodu);
+        const adedi = (urun) => page.locator('li', { hasText: urun }).getByRole('group', { name: 'İade adedi' });
+        await adedi('Gift Wrap').getByRole('button', { name: 'Artır' }).click({ timeout: 8000 });
+        await a.call('mudur', 'POST', `/orders/${eski.id}/refund-items`, { items: [{ itemId: eski.items.find((i) => i.productId === hediye.id).id, qty: 1 }], reason: 'Tarama' });
+        await page.getByRole('button', { name: 'Beden, ebat ya da renk uymadı', exact: true }).click();
+        await until(async () => (await adedi('Gift Wrap').count()) === 0, 8000, 'başka kasada iade edilen kalem dökümde hâlâ seçilir');
+        await page.getByRole('main').getByRole('alert').first().waitFor({ timeout: 8000 });
+        await adedi('Cotton Pillow').getByRole('button', { name: 'Artır' }).click({ timeout: 8000 });
+        await page.getByRole('button', { name: 'Yeni ürünü okut', exact: true }).click({ timeout: 8000 });
+        await serit(page).waitFor({ timeout: 8000 });
+
+        adim = 'yanıt kaybolur';
+        let kesik = true;
+        let yazildi = false;
+        await page.route('**/api/exchanges', async (route) => {
+          if (!kesik) return route.continue();
+          // Onaylı ilk istek sunucuya ulaşır ve yazılır, yanıtı ekrana gelmez; sonrakiler hiç ulaşmaz
+          if (!yazildi) {
+            const yanit = await route.fetch();
+            if (yanit.status() !== 200) return route.fulfill({ response: yanit });
+            yazildi = true;
+          }
+          return route.abort();
+        });
+        await page.getByRole('button', { name: 'Değişimi bitir', exact: true }).click();
+        const pencere = page.getByRole('dialog', { name: 'Değişimi bitir' });
+        await pencere.getByRole('button', { name: cash.name, exact: true }).or(pencere.getByRole('button', { name: 'Nakit', exact: true })).first().click({ timeout: 8000 });
+        await pencere.getByRole('button', { name: /2,000$/ }).first().click();
+        const al = pencere.getByRole('button', { name: /1,890 al ve bitir$/ });
+        await al.click({ timeout: 8000 });
+        await klavyeyleOnayla(page);
+        await pencere.getByText('Değişim yazılmış olabilir', { exact: false }).waitFor({ timeout: 8000 });
+        adim = 'bağlantı gelir';
+        await page.evaluate(() => {
+          window.dispatchEvent(new Event('offline'));
+          window.dispatchEvent(new Event('online'));
+        });
+        await settle(page);
+        await page.waitForTimeout(500);
+        await until(() => al.isEnabled(), 8000, 'yanıtı kaybolan değişim yinelenemiyor');
+        kesik = false;
+        await al.click();
+        await page.getByText('Değişim tamam', { exact: true }).waitFor({ timeout: 8000 });
+        acikKalan.delete(yeni.id);
+        const sonuc = (await page.locator('[data-degisim-sonuc]').innerText()).replaceAll('\u00a0', ' ');
+        if (!sonuc.includes('KES 110')) failures.push(`perakende · değişim: yinelenen istekte para üstü yok ${sonuc.replace(/\n/g, ' · ')}`);
+
+        adim = 'açık kalan değişim satışının iptali';
+        const farkOdemesi = (await a.call('mudur', 'GET', `/orders/${yeni.id}`)).payments.find((p) => !p.note?.startsWith('degisim:'));
+        await a.call('mudur', 'POST', `/orders/${yeni.id}/payments/${farkOdemesi.id}/refund`, { reason: 'Tarama' });
+        await page.goto(`${server.base}/adisyon/${yeni.id}`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        await page.getByRole('button', { name: 'İşlemler', exact: true }).first().click({ timeout: 8000 });
+        await page.getByRole('dialog', { name: 'İşlemler' }).getByRole('button', { name: /^Satışı iptal et/ }).click({ timeout: 5000 });
+        const iptal = page.getByRole('dialog', { name: 'Satışı iptal et' });
+        await iptal.getByText(/müşteriye geri verin: .*1,890/).waitFor({ timeout: 8000 });
+        await a.call('mudur', 'POST', `/orders/${yeni.id}/cancel`, { reason: 'Tarama' });
+        const son = await a.call('mudur', 'GET', `/orders/${yeni.id}`);
+        if (son.status !== 'iptal' || son.payments.some((p) => !p.refundedAt)) failures.push(`perakende · değişim: iptal edilen satış ${JSON.stringify([son.status, son.payments.length])}`);
+      } finally {
+        await context.close();
+      }
+    }
     if (oncekiSatis) {
       nerede = 'bilgisayar (İngilizce)';
       adim = 'önceki günün fişi';
@@ -3912,7 +3994,7 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
     }
     adim = 'günün sayısı';
     const gun = await a.call('mudur', 'GET', '/cash/day');
-    const n = oncekiSatis ? 3 : 2;
+    const n = oncekiSatis ? 4 : 3;
     if (gun.day?.exchanges !== n) failures.push(`perakende · değişim: günün değişim sayısı ${gun.day?.exchanges} (beklenen ${n})`);
   } catch (e) {
     failures.push(`perakende · değişim · ${nerede} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);

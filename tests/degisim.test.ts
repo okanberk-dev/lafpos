@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type DegisimDTO, degisimNo, type DegisimOnizleme, degisimPlani, type DegisimYolu } from '@shared/degisim';
 import type { SubeProfili } from '@shared/profil';
 import { addDays, businessDate } from '@shared/time';
-import type { IadeSiparisDTO, OrderDTO, ZSummary } from '@shared/types';
+import type { IadeSiparisDTO, IslemKoduSatiri, OrderDTO, ZSummary } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
@@ -173,7 +173,7 @@ describe('kafe kasası', () => {
 
 describe('mağaza kasasında değişim', () => {
   const dunku = new Map<string, OrderDTO>();
-  const ek = { sinir: {} as OrderDTO, hijyen: {} as OrderDTO, kod: {} as OrderDTO, coklu: {} as OrderDTO, hasarli: {} as OrderDTO };
+  const ek = { sinir: {} as OrderDTO, hijyen: {} as OrderDTO, kod: {} as OrderDTO, coklu: {} as OrderDTO, hasarli: {} as OrderDTO, liste: {} as OrderDTO, belge: {} as OrderDTO, duz: {} as OrderDTO };
 
   beforeAll(async () => {
     await profiliKur(MAGAZA);
@@ -192,6 +192,9 @@ describe('mağaza kasasında değişim', () => {
     ek.hijyen = await odenmis([[ids.eski, 1]], 'nakit');
     ek.kod = await odenmis([[ids.eski, 1]], 'mpesa');
     ek.hasarli = await odenmis([[ids.eski, 1]], 'nakit');
+    ek.liste = await odenmis([[ids.eski, 1]], 'mpesa');
+    ek.belge = await odenmis([[ids.eski, 1]], 'nakit');
+    ek.duz = await odenmis([[ids.eski, 1]], 'nakit');
     // Aynı türle iki ödeme: her kısım kendi koduyla geçer
     const o = await sepet([[ids.eski, 1]]);
     await h.ok('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: ids.mpesa, amount: 120_000, reference: 'COKLU00001' });
@@ -419,6 +422,80 @@ describe('mağaza kasasında değişim', () => {
     expect(gecen.map((p) => [p.methodId, p.amount, p.customerId])).toEqual([[cari.id, FIYAT.ucuz, musteri.id]]);
   });
 
+  it('sınırı sonradan düşürülen müşterinin değişimi: geçen borç sınıra takılmaz, açık hesaba yazılan fark takılır', async () => {
+    const C = client.schema.customers;
+    const musteri = await h.ok<{ id: string }>('kasa', 'POST', '/customers', { name: 'Örnek Sınırlı' });
+    const cari = h.boot.paymentMethods.find((m) => m.kind === 'cari')!;
+    const hesaba = async (kalemler: [string, number][]) => {
+      const o = await sepet(kalemler);
+      await h.ok('mudur', 'POST', `/orders/${o.id}/payments`, { methodId: cari.id, amount: o.total, customerId: musteri.id });
+      return h.ok<OrderDTO>('patron', 'GET', `/orders/${o.id}`);
+    };
+    const borc = () => db().select().from(C).where(eq(C.id, musteri.id)).get()!.balance;
+    const ikili = await hesaba([[ids.eski, 1], [ids.ucuz, 1]]);
+    const eski = await hesaba([[ids.eski, 1]]);
+    const toplam = borc();
+    db().update(C).set({ creditLimit: 120_000 }).where(eq(C.id, musteri.id)).run();
+    // Eşit değişim: borç aynı yerde biter
+    await yap(await istekKur(eski, await sepet([[ids.esit, 1]])));
+    expect(borc()).toBe(toplam);
+    // İki kalemli fişin bir kalemi: fişte kalanın borcu da yeniden sorulmaz
+    const returnLines = [{ itemId: ikili.items.find((i) => i.productId === ids.eski)!.id, qty: 1, restock: true }];
+    const yeni = await sepet([[ids.pahali, 1]]);
+    await h.ok('kasa', 'PATCH', `/orders/${yeni.id}`, { customerId: musteri.id });
+    const istek: Istek = { ...(await istekKur(ikili, yeni)), returnLines, expectReturn: FIYAT.eski, refunds: [], payments: [{ methodId: cari.id, amount: FIYAT.pahali - FIYAT.eski }] };
+    const kitap = kitaplar();
+    expect((await dene(istek)).json.code).toBe('credit_limit');
+    expect(kitaplar()).toBe(kitap);
+    await yap({ ...istek, payments: [{ methodId: ids.nakit, amount: FIYAT.pahali - FIYAT.eski }] });
+    expect(borc()).toBe(toplam);
+    // Olağan kalem iadesi de sınıra takılmaz: borç yalnız azalır
+    await h.ok('mudur', 'POST', `/orders/${yeni.id}/refund-items`, { items: [{ itemId: (await h.ok<OrderDTO>('patron', 'GET', `/orders/${yeni.id}`)).items[0]!.id, qty: 1 }], reason: 'Test' });
+    expect(borc()).toBe(toplam - FIYAT.eski);
+  });
+
+  it('gün sonunun işlem listesinde önceki günden geçen ödeme işaretli; bugün alınan ödemenin geçen kısmı değil', async () => {
+    const liste = async () => (await h.ok<{ rows: IslemKoduSatiri[] }>('mudur', 'GET', `/cash/days/${ids.gun2}/islem-kodlari`)).rows;
+    const kodlu = (rows: IslemKoduSatiri[], reference: string) => rows.filter((r) => r.reference === reference).map((r) => [r.amount, r.refunded, r.exchange ?? false]);
+    // Değişimi olmayan günde alan hiç yok
+    const oncekiGun = (await h.ok<{ rows: IslemKoduSatiri[] }>('mudur', 'GET', `/cash/days/${ids.gun1}/islem-kodlari`)).rows;
+    expect(oncekiGun.length).toBeGreaterThan(0);
+    for (const r of oncekiGun) expect(r).not.toHaveProperty('exchange');
+
+    // Önceki gün M-Pesa: ekstrede bugün yok, işaretli. Farkın bugünkü ödemesi işaretsiz
+    const yeni = await sepet([[ids.pahali, 1]]);
+    const istek = await istekKur(ek.liste, yeni);
+    await yap(istek);
+    const eskiKod = ek.liste.payments[0]!.reference!;
+    expect(kodlu(await liste(), eskiKod)).toEqual([[FIYAT.eski, false, true]]);
+    expect(kodlu(await liste(), istek.payments[0]!.reference!)).toEqual([[50_000, false, false]]);
+    const csv = (await h.call<string>('mudur', 'GET', `/cash/days/${ids.gun2}/islem-kodlari.csv`)).json;
+    expect(csv.split(/\r?\n/).find((l) => l.includes(eskiKod))).toMatch(/From an exchange/);
+    expect(csv.split(/\r?\n/).find((l) => l.includes(istek.payments[0]!.reference!))).not.toMatch(/exchange/);
+
+    // Aynı satış bugün yeniden değiştirilir: önceki günden gelen para yine bugünün ekstresinde değil, bugünkü fark öyle
+    const s = await h.ok<OrderDTO>('patron', 'GET', `/orders/${yeni.id}`);
+    await yap(await istekKur(s, await sepet([[ids.pahali, 1]])));
+    expect(kodlu(await liste(), eskiKod)).toEqual([[FIYAT.eski, true, true], [FIYAT.eski, false, true]]);
+    expect(kodlu(await liste(), istek.payments[0]!.reference!)).toEqual([[50_000, true, false], [50_000, false, false]]);
+
+    // Bugünün fişi: para bugünün ekstresinde; eski satır iptal, geçen satır olağan
+    const bugunku = await odenmis([[ids.eski, 1]], 'mpesa');
+    await yap(await istekKur(bugunku, await sepet([[ids.esit, 1]])));
+    expect(kodlu(await liste(), bugunku.payments[0]!.reference!)).toEqual([[FIYAT.eski, true, false], [FIYAT.eski, false, false]]);
+  });
+
+  it('değişimin iade belgesi bugünün iadelerinde değişimiyle gelir; olağan iadede alan yok', async () => {
+    type Satir = { no: number; exchange?: { no: number; saleId: string } };
+    const yeni = await sepet([[ids.esit, 1]]);
+    const d = await yap(await istekKur(ek.belge, yeni));
+    const olagan = await h.ok<Satir>('kasa', 'POST', '/iade', { orderId: ek.duz.id, lines: satirlari(ek.duz), reason: 'beden', payments: [{ methodId: ids.nakit, amount: ek.duz.total }], approverPin: PINS.mudur });
+    const rows = (await h.ok<{ rows: Satir[] }>('kasa', 'GET', '/iade/bugun')).rows;
+    expect(rows.find((r) => r.no === d.returnNo)!.exchange).toEqual({ no: d.no, saleId: yeni.id });
+    expect(olagan).not.toHaveProperty('exchange');
+    expect(rows.find((r) => r.no === olagan.no)).not.toHaveProperty('exchange');
+  });
+
   it('geçen ödeme tek başına iptal edilmez (kalem iadesinden sonra da); farkın ödemesi ve satışın bütünü edilir', async () => {
     const yeni = await sepet([
       [ids.pahali, 1],
@@ -446,6 +523,39 @@ describe('mağaza kasasında değişim', () => {
     const farkOdemesi = (await h.ok<OrderDTO>('patron', 'GET', `/orders/${y2.id}`)).payments.find((p) => p.methodId === ids.mpesa)!;
     expect((await h.call('mudur', 'POST', `/orders/${y2.id}/payments/${farkOdemesi.id}/refund`, { reason: 'Test' })).status).toBe(200);
     await h.ok('kasa', 'POST', `/orders/${y2.id}/payments`, { methodId: ids.nakit, amount: farkOdemesi.amount });
+  });
+
+  it('farkın ödemesi iptal edilen ya da yeniden açılan değişim satışı bütünüyle iptal edilir; başka ödemesi varken edilmez', async () => {
+    const iptalEt = (id: string, over: Record<string, unknown> = {}, kim = 'mudur') => h.call<{ code: string }>(kim, 'POST', `/orders/${id}/cancel`, { reason: 'Test', ...over });
+    const canli = async (id: string) => (await h.ok<OrderDTO>('patron', 'GET', `/orders/${id}`)).payments.filter((p) => !p.refundedAt);
+    for (const odeme of ['nakit', 'mpesa'] as const) {
+      const eski = await odenmis([[ids.eski, 1]], odeme);
+      const yeni = await sepet([[ids.pahali, 1]]);
+      const once = await hareket();
+      const stok = bakiye(ids.pahali);
+      const d = await yap(await istekKur(eski, yeni));
+      // Yeniden açılan satışta farkın olağan ödemesi durdukça her satıştaki gibi önce o iptal edilir
+      if (odeme === 'mpesa') {
+        await h.ok('mudur', 'POST', `/orders/${yeni.id}/reopen`, { reason: 'Test' });
+        const r = await iptalEt(yeni.id);
+        expect([r.status, r.json.code]).toEqual([409, 'has_payments']);
+      }
+      const fark = (await canli(yeni.id)).find((p) => p.note !== `degisim:${d.no}`)!;
+      await h.ok('mudur', 'POST', `/orders/${yeni.id}/payments/${fark.id}/refund`, { reason: 'Test' });
+      expect((await canli(yeni.id)).map((p) => p.note)).toEqual([`degisim:${d.no}`]);
+      // Geçen ödeme de geri verilir: ödeme iptalinin yetkili onayı gerekir, onaysız hiçbir şey yazılmaz
+      const kitap = kitaplar();
+      expect((await iptalEt(yeni.id, {}, 'kasa')).json.code).toBe('approval_required');
+      expect(kitaplar()).toBe(kitap);
+      expect((await iptalEt(yeni.id, { approverPin: PINS.mudur }, 'kasa')).status).toBe(200);
+      expect((await h.ok<OrderDTO>('patron', 'GET', `/orders/${yeni.id}`)).status).toBe('iptal');
+      expect(await canli(yeni.id)).toEqual([]);
+      expect(bakiye(ids.pahali)).toBe(stok);
+      // Müşteri getirdiğinin parasını aynı türle geri aldı: eski ödeme kadar eksik, öbür türler aynı
+      const sonra = await hareket();
+      const bekle = { nakit: 0, mpesa: 0, kart: 0, [odeme]: -FIYAT.eski };
+      expect({ nakit: sonra.nakit - once.nakit, mpesa: sonra.mpesa - once.mpesa, kart: sonra.kart - once.kart }).toEqual(bekle);
+    }
   });
 
   it('değişim fişi yeniden okunur; kapanan satışın dökümü numarayı verir, öbür satışta alan yok', async () => {
@@ -477,7 +587,7 @@ describe('mağaza kasasında değişim', () => {
     const acik = db().select().from(client.schema.orders).all().filter((o) => o.status === 'acik');
     for (const o of acik) {
       const p = await h.ok<OrderDTO>('patron', 'GET', `/orders/${o.id}`);
-      for (const x of p.payments.filter((x) => !x.refundedAt)) await h.ok('mudur', 'POST', `/orders/${o.id}/payments/${x.id}/refund`, { reason: 'Test' });
+      for (const x of p.payments.filter((x) => !x.refundedAt && !x.note?.startsWith('degisim:'))) await h.ok('mudur', 'POST', `/orders/${o.id}/payments/${x.id}/refund`, { reason: 'Test' });
       await h.ok('mudur', 'POST', `/orders/${o.id}/cancel`, { reason: 'Test' });
     }
     const x = await xOzet();

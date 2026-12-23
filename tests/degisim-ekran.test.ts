@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DegisimDTO } from '@shared/degisim';
+import { type DegisimDTO, degisimdenGecen, REFUND_REWRITE } from '@shared/degisim';
 import { type Dil, DILLER, en, etkinDiliKur, tr } from '@shared/dil';
 import { fisKoduUret } from '@shared/fis-kodu';
 import { paraAyarla } from '@shared/money';
@@ -106,6 +106,9 @@ describe('değişim fişi', () => {
       yer = bu;
     }
     expect(m).not.toMatch(/[ığşĞŞ]\p{L}* \| (?:ürün|fiş)|KDV|DEĞİŞİM/u);
+    // Getirilenlerin toplamı geri verilen para değildir: iade fişinin sözü değişim kâğıdında yok
+    expect(m).toContain('RETURN TOTAL');
+    expect(m).not.toContain('REFUNDED');
     // Yeni satışın iade kodu: dörtlü öbekler ve çubuklar
     expect(m.replace(/\s/g, '')).toContain(KOD);
   });
@@ -139,6 +142,48 @@ describe('gün sonu', () => {
     for (const exchanges of [undefined, 0]) expect(ciz({ exchanges })).toBe(yalin);
     expect(metni(ciz({ exchanges: 2 }))).toMatch(/Exchanges \| 2 \|/);
     expect(yalin).not.toContain('Exchanges');
+  });
+});
+
+describe('sonucu bilinmeyen değişim isteği', () => {
+  const yukle = async () => ({ ...(await import('../src/pages/order/perakende/degisimBitir')), ...(await import('../src/lib/api')) });
+
+  it('yanıtı alınamayan istek ve sunucu hatası belirsizdir; sunucunun reddi değildir', async () => {
+    const { sonucBilinmiyor, ApiError } = await yukle();
+    for (const e of [new ApiError(0, '', 'network', {}), new TypeError('gövde kesildi'), new ApiError(500, '', null, {}), new ApiError(503, '', null, {})]) expect(sonucBilinmiyor(e)).toBe(true);
+    for (const s of [400, 403, 409, 422]) expect(sonucBilinmiyor(new ApiError(s, '', null, {}))).toBe(false);
+  });
+
+  it('istek yoldayken ve sonucu bilinmezken eldeki ön izleme geçerli kalır: alanlar durur, aynı istek yinelenebilir', async () => {
+    const { onizlemeDurumu } = await yukle();
+    const data = { returnTotal: 1, ways: [] };
+    const bos = { mesgul: false, belirsiz: false };
+    // Bağlantı gelince yenilenen ön izleme, satırlar iade edildiği için reddedildi
+    const ret = { data, isError: true, isFetching: false };
+    expect(onizlemeDurumu(ret, { mesgul: false, belirsiz: true })).toEqual({ goster: true, hazir: true });
+    expect(onizlemeDurumu({ ...ret, isFetching: true }, { mesgul: false, belirsiz: true })).toEqual({ goster: true, hazir: true });
+    expect(onizlemeDurumu(ret, { mesgul: true, belirsiz: false }).goster).toBe(true);
+    // Olağan durumda ret ekrana yazılır, yenilenirken bitirilmez
+    expect(onizlemeDurumu(ret, bos)).toEqual({ goster: false, hazir: false });
+    expect(onizlemeDurumu({ data, isError: false, isFetching: true }, bos)).toEqual({ goster: true, hazir: false });
+    expect(onizlemeDurumu({ data, isError: false, isFetching: false }, bos)).toEqual({ goster: true, hazir: true });
+    // Ön izleme hiç alınamadıysa belirsizlik onun yerine geçmez
+    expect(onizlemeDurumu({ data: undefined, isError: true, isFetching: false }, { mesgul: false, belirsiz: true })).toEqual({ goster: false, hazir: false });
+  });
+});
+
+describe('değişimden geçen ödeme', () => {
+  it('kalem iadesinin yeniden yazdığı kalan asıl ödemesine kadar izlenir; öbür notlar sayılmaz', () => {
+    const p = [
+      { id: 'A', note: 'degisim:7' },
+      { id: 'B', note: `${REFUND_REWRITE}A` },
+      { id: 'C', note: `${REFUND_REWRITE}B` },
+      { id: 'D', note: null },
+      { id: 'E', note: `${REFUND_REWRITE}D` },
+      { id: 'F', note: `${REFUND_REWRITE}F` },
+      { id: 'G', note: 'kapıda' },
+    ];
+    expect(p.filter((x) => degisimdenGecen(x, p)).map((x) => x.id)).toEqual(['A', 'B', 'C']);
   });
 });
 

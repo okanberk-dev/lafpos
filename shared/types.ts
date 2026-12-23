@@ -635,6 +635,8 @@ export interface IslemKoduSatiri {
   orderNo: number | null;
   /** Ödeme iptal edildi (kodu serbest) */
   refunded: boolean;
+  /** Önceki günün fişinden değişimle geçen ödeme: bugünün ekstresinde yoktur, karşılaştırmaya girmez (mağaza; yoksa alan yok) */
+  exchange?: true;
 }
 
 export interface CustomerLite {
@@ -1064,6 +1066,8 @@ export interface IadeBelgesiDTO {
   lines: { itemId: string; name: string; qty: number; amount: number; kdvRate: number; taxCode?: string; restock: boolean }[];
   payments: { methodId: string; name: string; kind: string; amount: number; reference: string | null }[];
   kdv: { rate: number; code?: string; gross: number; base: number; kdv: number }[];
+  /** Değişimin iadesi: değişim numarası ve yeni satış (basılacak kâğıt değişim fişidir); olağan iadede alan yok */
+  exchange?: { no: number; saleId: string };
 }
 
 /**

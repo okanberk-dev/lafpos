@@ -37,7 +37,7 @@ export function DegisimKagidi({ boot, belge: b }: { boot: BootstrapDTO; belge: D
           {!l.restock && <Row small l={`  ${cevir(dil, 'iade.fis.hasarli')}`} />}
         </Fragment>
       ))}
-      <Row strong l={cevir(dil, 'iade.fis.toplam')} r={`-${tlPlain(b.returnTotal)}`} />
+      <Row strong l={cevir(dil, 'degisim.fis.iadeToplam')} r={`-${tlPlain(b.returnTotal)}`} />
       <Hr />
       <div className="rc-caption">{cevir(dil, 'degisim.fis.yeni')}</div>
       {b.sold.map((l, i) => (

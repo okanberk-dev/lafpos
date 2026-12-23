@@ -11,7 +11,10 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Mağazada değişimin tek fişi var: getirilen ve yeni ürünler, fark, ödeme ve iade kodu aynı kâğıtta. Siparişler › Kapanan'dan
   yeniden yazdırılır.
 - Mağazada değişimi yarıda bırakırsanız hiçbir şey yazılmaz; "Satış"a basınca aynı satışa ve seçtiğiniz ürüne dönersiniz.
-- Mağazada gün raporu ve gün sonu fişi o günkü değişim sayısını yazar.
+- Mağazada gün raporu ve gün sonu fişi o günkü değişim sayısını yazar. İşlem kodu listesinde önceki günün fişinden geçen ödeme
+  "Değişimden" diye ayrılır; bugünün ekstresinde aranmaz.
+- Mağazada değişimi bitirirken bağlantı koparsa girdikleriniz durur; yeniden bastığınızda değişim ikinci kez yazılmaz, para üstü
+  ve fiş yine gelir.
 
 ## 0.101.0 (23 Aralık 2026)
 

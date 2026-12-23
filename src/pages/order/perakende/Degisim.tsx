@@ -24,6 +24,7 @@ import { printNow } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { choice, PayIcon, QuickButton, SECTION, toInput, typedField } from '../PaymentModal';
 import { TypedAmount } from '../TypedAmount';
+import { onizlemeDurumu, sonucBilinmiyor } from './degisimBitir';
 
 /**
  * Tek akışta değişim, satış ekranındaki yarısı (docs/kenya/iade-tasarim.md §9). Getirilen ürün İade ekranında seçildi
@@ -79,9 +80,18 @@ interface Parca {
   reference: string | null;
 }
 
+interface Istek {
+  odemeler: Parca[];
+  expectReturn: number;
+  expectNew: number;
+  refunds: { methodId: string; amount: number; reference: string | null }[];
+}
+
 /**
  * "Değişimi bitir": fark müşteriden alınacaksa ödeme türü (parçalı da), geri verilecekse yolu ve kodu; fark yoksa yalnız onay.
- * Yolların dağılımı ekranda ve sunucuda aynı saf hesaptır (`degisimPlani`). Klavyeyle ve okuyucuyla da biter
+ * Yolların dağılımı ekranda ve sunucuda aynı saf hesaptır (`degisimPlani`). Klavyeyle ve okuyucuyla da biter. Yanıtı alınamayan
+ * istek yazılmış olabilir (`belirsiz`): tutarlar ve ön izleme olduğu gibi durur, aynı kimlikle yinelenir; satışın kapandığı
+ * görülünce kendiliğinden, sonuç (para üstü, geri verilen, fiş) yine gösterilir
  */
 export function DegisimPenceresi({
   order,
@@ -101,7 +111,12 @@ export function DegisimPenceresi({
   const boot = useBoot();
   const qc = useQueryClient();
   const govde = { orderId: taslak.orderId, returnLines: taslak.returnLines, reason: taslak.reason };
-  const onizleme = useQuery({ queryKey: ['iade', 'degisimBitir', taslak.requestId], queryFn: () => post<DegisimOnizleme>('/exchanges/preview', govde), retry: false, gcTime: 0, staleTime: 0, refetchOnWindowFocus: false });
+  const [mesgul, setMesgul] = useState(false);
+  const [sonuc, setSonuc] = useState<DegisimDTO | null>(null);
+  /** Son isteğin sonucu bilinmiyor: ön izleme yenilenmez (bağlantı gelince bütün sorgular yenilenir, src/lib/live.ts) */
+  const [belirsiz, setBelirsiz] = useState(false);
+  const onizleme = useQuery({ queryKey: ['iade', 'degisimBitir', taslak.requestId], queryFn: () => post<DegisimOnizleme>('/exchanges/preview', govde), enabled: !belirsiz && !sonuc, retry: false, gcTime: 0, staleTime: 0, refetchOnWindowFocus: false });
+  const onizlemeHali = onizlemeDurumu(onizleme, { mesgul, belirsiz });
   const [parcalar, setParcalar] = useState<Parca[]>([]);
   const [method, setMethod] = useState<PaymentMethodDTO | null>(null);
   /** Yazılan tutar; null: kalanın tamamı (satış değişse de kalan kadar) */
@@ -111,15 +126,15 @@ export function DegisimPenceresi({
   const [kodDokunuldu, setKodDokunuldu] = useState(false);
   const [geriKodlari, setGeriKodlari] = useState<Record<string, string>>({});
   const [odak, setOdak] = useState<'tutar' | 'verilen'>('tutar');
-  const [mesgul, setMesgul] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
-  const [sonuc, setSonuc] = useState<DegisimDTO | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const tutarRef = useRef<HTMLButtonElement>(null);
   const verilenRef = useRef<HTMLButtonElement>(null);
   const kodRef = useRef<HTMLInputElement>(null);
   /** "Yine de kullan" denen kodlar: istek yetkili PIN'iyle yinelenince de aşma işaretiyle gider */
   const asimlar = useRef(new Set<string>());
+  /** Son gönderilen istek: sonucu bilinmiyorsa aynısı yinelenir */
+  const sonIstek = useRef<Istek | null>(null);
 
   const iade = onizleme.data?.returnTotal ?? taslak.returnTotal;
   const plan = degisimPlani(onizleme.data?.ways ?? [], iade, order.total);
@@ -138,7 +153,7 @@ export function DegisimPenceresi({
   // Bugünün fişinde geri ödemenin kodu isteğe bağlı (kalem iadesindeki gibi), önceki günün fişinde türün ayarına göre
   const kodGerekli = (y: (typeof geri)[number]) => y.reference === 'zorunlu' && !taslak.bugun;
   const geriKodEksik = geri.some((y) => kodGerekli(y) && !(geriKodlari[y.methodId] ?? '').trim());
-  const hazir = onizleme.isSuccess && !onizleme.isFetching && plan.yeter && order.total > 0 && parcaTamam && !geriKodEksik;
+  const hazir = onizlemeHali.hazir && plan.yeter && order.total > 0 && parcaTamam && !geriKodEksik;
 
   const tusla = (k: string) => {
     if (fark <= 0) return;
@@ -164,15 +179,26 @@ export function DegisimPenceresi({
 
   const bitir = async () => {
     if (!hazir || mesgul) return;
-    setHata(null);
     if (parcali) {
+      setHata(null);
       setParcalar(guncelParca());
       sifirla();
       odaklan(tutarRef);
       return;
     }
+    await yolla({
+      odemeler: guncelParca(),
+      expectReturn: iade,
+      expectNew: order.total,
+      refunds: geri.map((y) => ({ methodId: y.methodId, amount: y.geri, reference: (geriKodlari[y.methodId] ?? '').trim() || null })),
+    });
+  };
+
+  const yolla = async (istek: Istek) => {
+    sonIstek.current = istek;
+    const { odemeler, ...tutarlar } = istek;
+    setHata(null);
     setMesgul(true);
-    const odemeler = guncelParca();
     const gonder = (approverPin?: string) =>
       post<DegisimDTO>('/exchanges', {
         requestId: taslak.requestId,
@@ -180,10 +206,8 @@ export function DegisimPenceresi({
         note: taslak.note,
         sureDisi: taslak.sureDisi,
         saleId: order.id,
-        expectReturn: iade,
-        expectNew: order.total,
+        ...tutarlar,
         payments: odemeler.map((p) => ({ methodId: p.method.id, amount: p.amount, given: p.given, ...(p.reference ? { reference: p.reference, ...(asimlar.current.has(p.reference) ? { referenceOverride: true } : {}) } : {}) })),
-        refunds: geri.map((y) => ({ methodId: y.methodId, amount: y.geri, reference: (geriKodlari[y.methodId] ?? '').trim() || null })),
         approverPin,
       });
     const res = await act(
@@ -207,6 +231,7 @@ export function DegisimPenceresi({
       undefined,
       (e) => {
         setHata(errorMessage(e));
+        setBelirsiz(sonucBilinmiyor(e));
         if (e instanceof ApiError && e.status === 409) void onizleme.refetch();
       },
     );
@@ -216,7 +241,16 @@ export function DegisimPenceresi({
     printAfterExchange(boot, res);
     setSonuc(res);
     for (const k of ['order', 'orders', 'cash']) void qc.invalidateQueries({ queryKey: [k] });
+    // Kullanılan fişin dökümü ve bugünün iadeleri değişti; bu pencerenin ön izlemesinin işi bitti
+    void qc.invalidateQueries({ queryKey: ['iade'], predicate: (q) => q.queryKey[1] !== 'degisimBitir' });
   };
+  // Yanıtı alınamayan istek yazılmış: satış kapandı. Aynı istek bir kez kendiliğinden yinelenir, sunucu ilk sonucu döner
+  const kapandi = order.status === 'kapali';
+  const yollaRef = useRef(yolla);
+  yollaRef.current = yolla;
+  useEffect(() => {
+    if (belirsiz && kapandi && sonIstek.current) void yollaRef.current(sonIstek.current);
+  }, [belirsiz, kapandi]);
 
   useNumpadKeys({ enabled: !sonuc, root: panelRef, decimal: true, onKey: tusla, onEnter: () => void bitir() });
   // Fark geri verilecekse ilk kod alanı odakta; yoksa pencere: Enter bitirir
@@ -230,11 +264,11 @@ export function DegisimPenceresi({
 
   const adim = !order.total ? t('degisim.adimUrun') : fark > 0 && parcaTamam && parcali ? t('degisim.parcaEkle', { tutar: tl(tutar), tur: hazirAd('odeme', method?.name ?? '') }) : fark > 0 && kalan > 0 && !method ? t('odeme.adim.turSecin') : kodDurumu.eksik ? t('islemKodu.gerekli') : null;
   const dugme = adim ?? (fark > 0 ? t('degisim.farkiAl', { tutar: tl(kalan > 0 ? kalan : fark) }) : fark < 0 ? t('degisim.farkiVer', { tutar: tl(-fark) }) : t('degisim.bitir'));
-  const yarim = mesgul || parcalar.length > 0 || !!method || tutarMetni != null || Object.values(geriKodlari).some(Boolean);
+  const yarim = mesgul || belirsiz || parcalar.length > 0 || !!method || tutarMetni != null || Object.values(geriKodlari).some(Boolean);
 
   let govdeEkrani: ReactNode;
   if (onizleme.isPending) govdeEkrani = <ListSkeleton rows={3} />;
-  else if (onizleme.isError) govdeEkrani = <ErrorState compact title={t('degisim.alinamadi')} error={onizleme.error} onRetry={() => void onizleme.refetch()} retrying={onizleme.isFetching} />;
+  else if (!onizlemeHali.goster) govdeEkrani = <ErrorState compact title={t('degisim.alinamadi')} error={onizleme.error} onRetry={() => void onizleme.refetch()} retrying={onizleme.isFetching} />;
   else if (!plan.yeter) govdeEkrani = <Notice tone="warn" className="m-5">{t('hata.exchange_ways')}</Notice>;
   else if (fark === 0) govdeEkrani = <p className="px-5 py-6 text-center text-sm text-ink-2">{t('degisim.farkYokMetin')}</p>;
   else if (fark < 0) {
@@ -400,6 +434,7 @@ export function DegisimPenceresi({
         {hata && (
           <Notice tone="danger" role="alert" className="mx-5 mt-4">
             {hata}
+            {belirsiz && <p className="mt-1">{t('degisim.yanitYok')}</p>}
           </Notice>
         )}
         {govdeEkrani}

@@ -9,6 +9,24 @@ import type { KdvRow } from './order-calc';
 /** Yeni satışa geçen ödemenin notu: değişim numarasıyla */
 export const DEGISIM_NOTU = 'degisim:';
 
+/** İade sonrası yeniden yazılan ödemenin notu, ardından iptal edilen asıl ödemenin kimliği (server/services/orders.ts `refundItems`) */
+export const REFUND_REWRITE = 'İade sonrası: ';
+
+/**
+ * Ödeme iadeden mi geçti: notu değişim numarasını taşır. Kalem iadesinin yeniden yazdığı kalan, asıl ödemesine kadar izlenir
+ * (`odemeler`: satışın iptal edilenler dahil bütün ödemeleri)
+ */
+export function degisimdenGecen(odeme: { note: string | null }, odemeler: readonly { id: string; note: string | null }[]): boolean {
+  let not = odeme.note;
+  for (let i = 0; i <= odemeler.length && not; i++) {
+    if (not.startsWith(DEGISIM_NOTU)) return true;
+    if (!not.startsWith(REFUND_REWRITE)) return false;
+    const asil: string = not.slice(REFUND_REWRITE.length);
+    not = odemeler.find((p) => p.id === asil)?.note ?? null;
+  }
+  return false;
+}
+
 /** Değişim belgesinin numarası: X-000001 */
 export const degisimNo = (no: number): string => `X-${String(no).padStart(6, '0')}`;
 

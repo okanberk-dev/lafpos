@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Printer, Receipt, RotateCcw, Search, ShieldAlert } from 'lucide-react';
 import { type FormEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import type { DegisimOnizleme } from '@shared/degisim';
+import { type DegisimDTO, degisimNo, type DegisimOnizleme } from '@shared/degisim';
 import { IADE_NEDENLERI, type IadeNedeni, iadeNo, varsayilanStokaDoner } from '@shared/iade';
 import { paraKesri, parseTL, tl, tlPlain } from '@shared/money';
 import { iadeSatirTutari } from '@shared/order-calc';
@@ -19,6 +19,7 @@ import { withApproval } from '@/lib/approval';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { DegisimKagidi } from '@/lib/degisim-kagidi';
 import { degisimTaslaginiYaz } from '@/lib/degisim-taslagi';
 import { useKisaTarih, useT } from '@/lib/dil';
 import { degisimSatisi, iadeDonusu, iadeKodu, kapananDurumu, oncekiEkranVar, useSetNavOrigin } from '@/lib/nav';
@@ -398,7 +399,8 @@ function FisDokumu({ orderId, onGeri, onBitti, degisim }: { orderId: string; onG
     () =>
       (d?.lines ?? []).map((l) => {
         const kalan = l.qty - l.returnedQty;
-        const n = adet[l.itemId] ?? 0;
+        // Döküm yenilenince (başka kasa iade etti) seçim kalan adede iner
+        const n = l.blocked ? 0 : Math.min(adet[l.itemId] ?? 0, Math.max(0, kalan));
         return { ...l, kalan, n, tutar: iadeSatirTutari(l.net, l.qty, l.returnedQty, l.returnedAmount, n, kesir) };
       }),
     [d, adet, kesir],
@@ -423,6 +425,13 @@ function FisDokumu({ orderId, onGeri, onBitti, degisim }: { orderId: string; onG
     retry: false,
     gcTime: 0,
   });
+  // Fiş başka yerde değişmiş: `yap`taki gibi döküm yenilenir, adetler ve engeller doğru görünür; ileti sonraki seçime dek durur
+  const { refetch: fisiYenile } = fis;
+  useEffect(() => {
+    if (!degisim || !(onizleme.error instanceof ApiError) || onizleme.error.status !== 409) return;
+    setHata(errorMessage(onizleme.error));
+    void fisiYenile();
+  }, [degisim, onizleme.error, fisiYenile]);
 
   if (fis.isPending) return <ListSkeleton rows={5} />;
   if (fis.isError || !d) {
@@ -437,6 +446,7 @@ function FisDokumu({ orderId, onGeri, onBitti, degisim }: { orderId: string; onG
   }
 
   const nedenSecildi = (n: IadeNedeni) => {
+    if (degisim) setHata(null);
     setNeden(n);
     // Stok durumu nedenden gelir (kusurlu → hasarlı); kasiyer satır başına değiştirir
     setDoner(Object.fromEntries(d.lines.map((l) => [l.itemId, l.noReturn ? false : varsayilanStokaDoner(n)])));
@@ -549,7 +559,15 @@ function FisDokumu({ orderId, onGeri, onBitti, degisim }: { orderId: string; onG
                   ) : (
                     <div className="ml-auto flex shrink-0 items-center gap-3" data-iade-adet>
                       {s.n > 0 && <span className="tabular text-sm font-semibold">{tl(s.tutar)}</span>}
-                      <Stepper value={s.n} max={s.kalan} label={t('iade.dokum.adet')} onChange={(n) => setAdet((a) => ({ ...a, [s.itemId]: n }))} />
+                      <Stepper
+                        value={s.n}
+                        max={s.kalan}
+                        label={t('iade.dokum.adet')}
+                        onChange={(n) => {
+                          if (degisim) setHata(null);
+                          setAdet((a) => ({ ...a, [s.itemId]: n }));
+                        }}
+                      />
                     </div>
                   )}
                 </div>
@@ -703,6 +721,14 @@ function BugununIadeleri() {
   const boot = useBoot();
   const q = useQuery({ queryKey: ['iade', 'bugun'], queryFn: () => get<{ rows: IadeBelgesiDTO[] }>('/iade/bugun') });
   const rows = q.data?.rows ?? [];
+  // Değişimin iadesinde tutarın bir kısmı ya da tamamı yeni satışa geçti: iade fişi değil değişimin tek fişi basılır
+  const bas = async (b: IadeBelgesiDTO) => {
+    try {
+      await printNow(b.exchange ? <DegisimKagidi boot={boot} belge={await get<DegisimDTO>(`/exchanges/sale/${b.exchange.saleId}`)} /> : <IadeFisi boot={boot} belge={b} />);
+    } catch (e) {
+      toast.err(errorMessage(e));
+    }
+  };
   return (
     <Card title={t('iade.bugun.baslik')}>
       {q.isPending ? (
@@ -720,11 +746,11 @@ function BugununIadeleri() {
                   {iadeNo(b.no)} <span className="font-normal text-muted">· {t('iade.fisNo', { no: b.orderNo })}</span>
                 </span>
                 <span className="block text-xs text-muted [overflow-wrap:anywhere]">
-                  {fmtTime(b.at)} · {t(`iade.neden.${b.reason as IadeNedeni}`)} · {b.payments.map((p) => p.name).join(', ')}
+                  {fmtTime(b.at)} · {t(`iade.neden.${b.reason as IadeNedeni}`)} · {b.exchange ? `${t('degisim.baslik')} ${degisimNo(b.exchange.no)}` : b.payments.map((p) => p.name).join(', ')}
                 </span>
               </span>
               <span className="tabular text-sm font-semibold">{tl(b.total)}</span>
-              <IconButton label={t('iade.sonuc.yazdir')} onClick={() => void printNow(<IadeFisi boot={boot} belge={b} />).catch((e: unknown) => toast.err(errorMessage(e)))}>
+              <IconButton label={t(b.exchange ? 'degisim.fisYazdir' : 'iade.sonuc.yazdir')} onClick={() => void bas(b)}>
                 <Printer className="size-4" />
               </IconButton>
             </li>

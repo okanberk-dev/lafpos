@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
+import { degisimdenGecen } from '@shared/degisim';
 import { islemKoduBicimi, ISLEM_KODU_BICIM_METNI, islemKoduNormal, islemKoduTumGecmis } from '@shared/islem-kodu';
 import { tl } from '@shared/money';
 import { islemKoduAcik } from '@shared/profil';
@@ -168,12 +169,32 @@ export function islemKoduAsimKaydi(t: Tx, fx: Effects, actor: Actor, karar: Isle
 }
 
 /**
+ * Önceki günün fişinden değişimle bugünün satışına geçen ödemeler (docs/kenya/iade-tasarim.md §9): para o gün alınmıştır,
+ * bugünün ekstresinde ve kart cihazının raporunda yoktur. Bugünün fişinden geçen ödeme bugün alınmıştır ve sayılmaz; o fiş de
+ * bir değişim satışıysa asıl ödemesine bakılır (aynı tür ve kod; belirsizse bugünün ödemesi sayılır). Değişimsiz günde boş
+ */
+function oncekiGundenGecenler(t: Tx | DB, dayId: string): Set<string> {
+  const gecen = new Set<string>();
+  const odemeleri = (orderId: string) => t.select().from(schema.payments).where(eq(schema.payments.orderId, orderId)).all();
+  for (const x of t.select().from(schema.exchanges).where(eq(schema.exchanges.dayId, dayId)).orderBy(asc(schema.exchanges.no)).all()) {
+    const satis = odemeleri(x.saleId);
+    const kaynak = x.returnId ? [] : odemeleri(x.orderId);
+    for (const p of satis.filter((o) => degisimdenGecen(o, satis))) {
+      const asil = kaynak.filter((k) => k.methodId === p.methodId && (k.reference ?? '') === (p.reference ?? ''));
+      if (x.returnId || (asil.length > 0 && asil.every((k) => gecen.has(k.id)))) gecen.add(p.id);
+    }
+  }
+  return gecen;
+}
+
+/**
  * Günün işlem listesi (gün sonu, günün raporu, CSV): kodun sorulduğu ödemeler (kodlu ya da kodsuz), saat sırasıyla. Ödemeye
  * donan cinsten kurulur (`payment_reference_kinds`): türün ayarı ya da cinsi sonradan değişse de kapanmış günün listesi
- * değişmez. Kapı kapalıysa ya da günde böyle bir ödeme yoksa boş
+ * değişmez. Kapı kapalıysa ya da günde böyle bir ödeme yoksa boş. `exchange`: önceki günün fişinden değişimle geçen ödeme
  */
 export function islemKodlari(t: Tx | DB, dayId: string): IslemKoduSatiri[] {
   if (!islemKoduAcik(kasaProfili(t))) return [];
+  const gecenler = oncekiGundenGecenler(t, dayId);
   return t
     .select({ p: schema.payments, kind: schema.paymentReferenceKinds.kind, no: schema.orders.no, user: schema.users.name })
     .from(schema.payments)
@@ -194,5 +215,6 @@ export function islemKodlari(t: Tx | DB, dayId: string): IslemKoduSatiri[] {
       cashier: r.user ?? null,
       orderNo: r.no ?? null,
       refunded: r.p.refundedAt != null,
+      ...(gecenler.has(r.p.id) ? { exchange: true as const } : {}),
     }));
 }

@@ -619,7 +619,7 @@ cashRoutes.get('/days/:id/islem-kodlari.csv', (c) => {
   const baslik = (k: Parameters<typeof cevir>[1]) => cevir(basligi, k);
   const rows: CsvValue[][] = [
     [baslik('islemKodu.kod'), baslik('islemKodu.tur'), baslik('islemKodu.cins'), baslik('islemKodu.tutar'), baslik('islemKodu.saat'), baslik('islemKodu.kasiyer'), baslik('islemKodu.adisyon'), baslik('islemKodu.durum')],
-    ...islemKodlari(db, day.id).map((r) => [r.reference ?? '', r.methodName, b(islemKoduCinsAnahtari(r.kind)), money(r.amount + r.tip), bicim.tarih(r.at), r.cashier ?? '', r.orderNo ?? b('islemKodu.tahsilat'), r.refunded ? b('islemKodu.iptal') : '']),
+    ...islemKodlari(db, day.id).map((r) => [r.reference ?? '', r.methodName, b(islemKoduCinsAnahtari(r.kind)), money(r.amount + r.tip), bicim.tarih(r.at), r.cashier ?? '', r.orderNo ?? b('islemKodu.tahsilat'), [r.exchange && b('islemKodu.degisimden'), r.refunded && b('islemKodu.iptal')].filter(Boolean).join(' · ')]),
   ];
   c.header('content-type', 'text/csv; charset=utf-8');
   c.header('content-disposition', `attachment; filename="asilpos-islem-kodlari-${day.date}.csv"`);

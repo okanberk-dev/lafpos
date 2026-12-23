@@ -219,12 +219,22 @@ gün, kasiyer, onaylayan, `request_id` ve basılan fişin donmuş içeriği. "De
 hep boştur.
 
 **Sonrası.** Geçen ödeme tek başına iptal edilmez (409 `exchange_payment`); yeni satışın kendisi olağan satış gibi iptal ya da
-iade edilir. Yeni satışın iadesi geçen parayı da o türle geri verir.
+iade edilir. Yeni satışın iadesi geçen parayı da o türle geri verir. Farkın ödemesi iptal edilince ya da satış yeniden açılınca
+açık kalan satışta "Satışı iptal et" geçen ödemeyi de iptal eder (ödeme iptalinin yetkisiyle); başka ödeme duruyorsa önce o.
+Geçen kısım açık hesaptaysa müşterinin sınırı yeniden sorulmaz: iade borcu az önce düşmüştür, borç artmaz. Farkın açık hesaba
+yazılması sınıra bakar. Mağazada kalem iadesinin yeniden yazdığı kalan da aynı kuraldadır.
+
+**Yanıtı alınamayan istek.** Bitirme yazılmış olabilir: pencere girilenleri ve ön izlemeyi olduğu gibi tutar, aynı `requestId` ile
+yineler (satışın kapandığı görülünce kendiliğinden) ve sonucu gösterir (`src/pages/order/perakende/degisimBitir.ts`). Seçimde fiş
+başka kasada değiştiyse (409) döküm yenilenir, seçilen adet kalana iner.
 
 **Fiş.** Tek kâğıt, şubenin dilinde (`src/lib/degisim-kagidi.tsx`): getirilen ürünler eksiyle ve asıl fişin numarasıyla, yeni
 ürünler, fark, ödeme ya da geri verme, yeni ürünlerin ve iadenin vergi dökümü ayrı, yeni satışın iade kodu. Siparişler ›
-Kapanan'da yeni satışın dökümünden yeniden basılır.
+Kapanan'da yeni satışın dökümünden yeniden basılır. İade ekranının "Bugünün iadeleri"nde değişimin iadesi değişim numarasıyla
+durur (`IadeBelgesiDTO.exchange`) ve aynı kâğıdı basar; iade fişi basılmaz.
 
 **Rapor ve panel.** Satışlar yeni satışı, iadeler iadeyi tam sayar (aynı günde eski satış küçülür); net fark kalır. Kasanın gün
-raporu ve Z fişi değişimi olan günde "Değişim: n" yazar. Gün yükü değişmez ve `PROFIL_SEVIYESI` yükselmez: eski sürüm aynı iade,
+raporu ve Z fişi değişimi olan günde "Değişim: n" yazar. Gün sonunun işlem kodu listesinde ve CSV'sinde önceki günün fişinden
+geçen ödeme "Değişimden" işaretlidir ve karşılaştırılacak ödemelerden sayılmaz: para o günün ekstresindedir. Bugünün fişinden
+geçen ödeme bugün alınmıştır, işaretlenmez. Gün yükü değişmez ve `PROFIL_SEVIYESI` yükselmez: eski sürüm aynı iade,
 satış ve ödeme satırlarını okur, toplamları tutar.

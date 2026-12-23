@@ -607,6 +607,8 @@ function belgeDTO(t: Tx | DB, r: ReturnRow): IadeBelgesiDTO {
   const ad = (uid: string | null) => (uid ? (t.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, uid)).get()?.name ?? null) : null);
   const lines = t.select().from(schema.returnItems).where(eq(schema.returnItems.returnId, r.id)).all();
   const pays = t.select().from(schema.returnPayments).where(eq(schema.returnPayments.returnId, r.id)).all();
+  // Değişimin iadesi: tutarın bir kısmı ya da tamamı yeni satışa geçti; ekran iade fişi yerine değişim fişini basar
+  const degisim = t.select({ no: schema.exchanges.no, saleId: schema.exchanges.saleId }).from(schema.exchanges).where(eq(schema.exchanges.returnId, r.id)).get();
   return {
     id: r.id,
     no: r.no,
@@ -627,6 +629,7 @@ function belgeDTO(t: Tx | DB, r: ReturnRow): IadeBelgesiDTO {
     lines: lines.map((l) => ({ itemId: l.orderItemId, name: l.name, qty: l.qty, amount: l.amount, kdvRate: l.kdvRate, ...(l.taxCode ? { taxCode: l.taxCode } : {}), restock: l.restock })),
     payments: pays.map((p) => ({ methodId: p.methodId, name: p.methodName, kind: p.kind, amount: p.amount, reference: p.reference })),
     kdv: iadeKdvDokumu(lines),
+    ...(degisim ? { exchange: degisim } : {}),
   };
 }
 

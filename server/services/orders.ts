@@ -54,7 +54,7 @@ import {
   stationFor,
 } from './menu';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
-import { DEGISIM_NOTU } from '@shared/degisim';
+import { degisimdenGecen, REFUND_REWRITE } from '@shared/degisim';
 import { otherPosCode } from '@shared/odeme-fisi';
 import { cesitliAd, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
 
@@ -1648,9 +1648,10 @@ export function addPayment(
   /**
    * İç kullanım: kalem iadesinde kalanın yeniden yazımı iptal edilen ödemenin işlem kodunu olduğu gibi taşır (kod o ödemeyle
    * serbest kalmıştır; ayar sonradan değiştiyse de denetlenmez). `degisim`: değişimde iadeden yeni satışa geçen ödeme; para
-   * daha önce alınmıştır, tür sonradan kapatılmış olsa da yazılır
+   * daha önce alınmıştır, tür sonradan kapatılmış olsa da yazılır. `ayniBorc`: açık hesapta az önce düşülen borcun kalanı geri
+   * yazılır, borç artmaz: müşterinin sınırı (sonradan düşürülmüş olabilir) yeniden sorulmaz
    */
-  ic?: { reference: string | null; kind: string | null; degisim?: true },
+  ic?: { reference: string | null; kind: string | null; degisim?: true; ayniBorc?: boolean },
 ): { order: OrderRow; closed: boolean; change: number; amount: number; share: { no: number; of: number } | null; payment: { id: string; methodName: string; amount: number; tip: number; reference?: string } } {
   needDirect(actor, 'odeme.al');
   // Yanıtı kaybolan istek yeniden geldiyse (kasiyer "Öde"ye tekrar bastı) ödeme ikinci kez yazılmaz: ilk sonuç döner.
@@ -1780,7 +1781,7 @@ export function addPayment(
     if (!customerId) throw bad(ileti('hata.customer_required'), 'customer_required');
     const cust = t.select().from(schema.customers).where(eq(schema.customers.id, customerId)).get();
     if (!cust) throw notFound('Müşteri');
-    if (cust.creditLimit != null && cust.balance + amount > cust.creditLimit) {
+    if (!ic?.ayniBorc && cust.creditLimit != null && cust.balance + amount > cust.creditLimit) {
       throw conflict(ileti('hata.credit_limit', { ad: cust.name, sinir: tl(cust.creditLimit), bakiye: tl(cust.balance) }), 'credit_limit');
     }
     t.update(schema.customers).set({ balance: cust.balance + amount }).where(eq(schema.customers.id, customerId)).run();
@@ -1873,14 +1874,7 @@ export function closeOrder(t: Tx, actor: Actor, fx: Effects, orderId: string): O
 function degisimOdemesi(t: Tx, p: typeof schema.payments.$inferSelect): boolean {
   if (!p.orderId || !p.note) return false;
   if (!t.select({ id: schema.exchanges.id }).from(schema.exchanges).where(eq(schema.exchanges.saleId, p.orderId)).get()) return false;
-  const notlar = new Map(orderPayments(t, p.orderId).map((x) => [x.id, x.note]));
-  let not: string | null | undefined = p.note;
-  for (let i = 0; i <= notlar.size && not; i++) {
-    if (not.startsWith(DEGISIM_NOTU)) return true;
-    if (!not.startsWith(REFUND_REWRITE)) return false;
-    not = notlar.get(not.slice(REFUND_REWRITE.length));
-  }
-  return false;
+  return degisimdenGecen(p, orderPayments(t, p.orderId));
 }
 
 /**
@@ -1983,7 +1977,11 @@ export function cancelOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, r
   assertNoPendingDevice(t, orderId);
   // Çalışan oda sayacı kalem görünmeyen ücrettir: "boş adisyon" diye onaysız silinmesin, önce durdurulup yazılır
   assertNoActiveRoom(t, orderId);
-  if (orderPayments(t, orderId).some((p) => !p.refundedAt)) throw conflict(ileti('hata.has_payments.iptal'), 'has_payments');
+  const alinan = orderPayments(t, orderId).filter((p) => !p.refundedAt);
+  // Değişimden geçen ödeme tek başına iptal edilmez: açık kalan değişim satışında (farkın ödemesi iptal edildi ya da satış
+  // yeniden açıldı) satışla birlikte gider, ödeme iptalinin yetkisi ve nedeniyle. Başka ödeme varsa önce o iptal edilir
+  if (alinan.some((p) => !degisimOdemesi(t, p))) throw conflict(ileti('hata.has_payments.iptal'), 'has_payments');
+  for (const p of alinan) refundPayment(t, actor, fx, orderId, { paymentId: p.id, reason, butunSatis: true });
   const live = orderItems(t, orderId).filter((i) => !i.voided);
   const now = Date.now();
   const allFresh = live.every((i) => i.held || (i.status === 'yeni' && !i.startedAt && i.createdBy === actor.user.id && now - i.sentAt < VOID_GRACE_MS));
@@ -2049,8 +2047,8 @@ function cancelClosedOrderIc(t: Tx, actor: Actor, fx: Effects, orderId: string, 
   return cancelOrder(t, actor, fx, orderId, why);
 }
 
-/** İade sonrası yeniden yazılan ödemenin notu: iade raporu net tutarı bununla bulur (`refundReport`) */
-export const REFUND_REWRITE = 'İade sonrası: ';
+// İade raporu net tutarı yeniden yazılan ödemenin notuyla bulur (`refundReport`)
+export { REFUND_REWRITE };
 /** Kalem iadesinin iptal nedeni öneki: iade hesaptan sonra iptal sayılmaz (raporlar `voidedAfterBill`) */
 export const REFUND_VOID = 'İade: ';
 
@@ -2171,7 +2169,7 @@ function refundItemsIc(
     if (keep <= 0) return;
     const rewrite = `${REFUND_REWRITE}${p.id}`;
     // İşlem kodu kalanla birlikte yeniden yazılır (iptal edilen ödemenin kodu; yeniden denetlenmez)
-    addPayment(t, actor, fx, orderId, { methodId: p.methodId, amount: keep, tip: keptTip, customerId: p.customerId, note: rewrite }, { reference: p.reference || null, kind: islemKoduCinsi(t, p) });
+    addPayment(t, actor, fx, orderId, { methodId: p.methodId, amount: keep, tip: keptTip, customerId: p.customerId, note: rewrite }, { reference: p.reference || null, kind: islemKoduCinsi(t, p), ayniBorc: magaza });
     const fresh = orderPayments(t, orderId).find((x) => !x.refundedAt && x.note === rewrite);
     if (!fresh) return;
     // Kalan, alınan ödemenin devamıdır: saati ve alan kişi asıl ödemeninki (saatlik satış, "aynı saate kadar" kıyası,

@@ -4,6 +4,7 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { cevir } from '@shared/dil';
 import { tl } from '@shared/money';
+import { degisimdenGecen } from '@shared/degisim';
 import { lineGross } from '@shared/order-calc';
 import { fisKoduCoz } from '@shared/fis-kodu';
 import { hediyeFisiOlur } from '@shared/hediye-fisi';
@@ -634,6 +635,11 @@ function Satis({ id }: { id: string }) {
   const sifirKapanis = editable && kalemVar && kalan <= 0 && !order.room && !taslak;
   const odemeGirisi = acik && !REMOTE && (can('odeme.iade') || odemeAlir) && kalan <= 0 && order.payments.some((p) => !p.refundedAt);
 
+  // Açık kalan değişim satışı (farkın ödemesi iptal edildi ya da satış yeniden açıldı): geçen ödeme tek başına iptal edilmez,
+  // satışla birlikte iptal edilir. Başka ödeme duruyorsa önce o
+  const alinan = order.payments.filter((p) => !p.refundedAt);
+  const gecenler = acik && alinan.every((p) => degisimdenGecen(p, order.payments)) ? alinan : [];
+
   const once = async (fn: () => Promise<void>) => {
     if (mesgul) return;
     setMesgul(true);
@@ -1123,7 +1129,7 @@ function Satis({ id }: { id: string }) {
       show: !REMOTE && odemeAlir,
     },
     { key: 'yenile', icon: <RefreshCw />, label: t('perakende.yenile'), hint: t('perakende.yenileIpucu'), run: () => void menuyuYenile(qc), show: yenilenir },
-    { key: 'iptal', icon: <Ban />, label: t('perakende.iptalEt'), hint: t('perakende.iptalIpucu'), run: () => setPencere('iptal'), show: editable && order.paid === 0, danger: true },
+    { key: 'iptal', icon: <Ban />, label: t('perakende.iptalEt'), hint: t('perakende.iptalIpucu'), run: () => setPencere('iptal'), show: editable && (order.paid === 0 || gecenler.length > 0), danger: true },
   ];
   const seciliSatir = satir ? (order.items.find((i) => i.id === satir.id && !i.voided) ?? null) : null;
   const seciliUrun = seciliSatir ? urunu(seciliSatir.productId) : undefined;
@@ -1207,7 +1213,7 @@ function Satis({ id }: { id: string }) {
       <ReasonModal
         open={pencere === 'iptal'}
         title={t('perakende.iptalEt')}
-        subtitle={t('perakende.iptalAlt')}
+        subtitle={gecenler.length ? t('degisim.iptalAlt', { yollar: gecenler.map((p) => `${hazirAd('odeme', p.methodName)} ${tl(p.amount)}`).join(', ') }) : t('perakende.iptalAlt')}
         reasons={boot.settings.voidReasons}
         confirmLabel={t('perakende.iptalOnay')}
         danger

@@ -226,7 +226,7 @@ export function degisimYaz(t: Tx, actor: Actor, fx: Effects, input: DegisimGirdi
       fx,
       satis.id,
       { methodId: k.odeme.methodId, amount: tutar, customerId: k.odeme.customerId, note: `${DEGISIM_NOTU}${no}` },
-      { reference: k.odeme.reference || null, kind: islemKoduCinsi(t, k.odeme), degisim: true },
+      { reference: k.odeme.reference || null, kind: islemKoduCinsi(t, k.odeme), degisim: true, ayniBorc: true },
     );
   }
 
