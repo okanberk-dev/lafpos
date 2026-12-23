@@ -11,7 +11,7 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 
 Son güncelleme: 22 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni, S-08'in 1. ve 2. dilimi, mağazanın sade
 fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce arama, Uzaktan'da üyeye şube sınırı ana dalda, 0.93.0; kişiye bağlı dil
-dalda, 0.94.0 ve 0.97.0; GitHub Actions kilitli, CI yerelde).
+dalda, 0.94.0 ve 0.98.0; GitHub Actions kilitli, CI yerelde).
 
 ## 0. Şu anki durum (22 Aralık 2026)
 
@@ -42,7 +42,7 @@ dalda, 0.94.0 ve 0.97.0; GitHub Actions kilitli, CI yerelde).
 - **Hediye fişi (M-K8) bitti** (0.95.0, göç yok; docs/09). Panelde özellik kataloğunun `hediyefisi` satırı "var" olacak.
 - **Çeşitler kasanın listelerinde ayrı satır, bitti** (0.96.0, göç yok; mağazada Raporlar, gün sonu, CSV, patron paneli,
   kapanan siparişler ve Uzaktan; docs/03 §4 "Kasanın kendi listelerinde çeşit").
-- **Kişiye bağlı dilin 2. dilimi (K2) bitti** (0.97.0, göç yok; kafe satışı, ödeme, bar, rezervasyon ve sipariş kutuları;
+- **Kişiye bağlı dilin 2. dilimi (K2) bitti** (0.98.0, göç yok; kafe satışı, ödeme, bar, rezervasyon ve sipariş kutuları;
   `docs/10-DIL.md` §6). Yönetimin kendi hata kodları `tests/hata-kodlari-dil.test.ts` `KALAN` listesinde K3 ve K4'ü bekliyor.
 - **Sıradaki:** kişiye bağlı dilin kalanı: K3 (kafe yönetimi), K4 (Uzaktan'ın "Tümü" ve Merkez'i, asistan, Yardım);
   `s08-disa-aktarim-dili` (CSV başlıkları ekranın dilinde); kalan mağaza dilimleri.
@@ -491,14 +491,18 @@ PAVO_SERIAL=<cihazın seri numarası>
   denetlenir; "Panele geçişi dene" PIN istemez). Panele geçiş gerçek kasa yedeğinin kopyasında denenmedi.
 - **İşletmeye özel logo alanı** (sahip, 29 Kasım 2026): Yönetim › Müşteri ekranı'nda logo yükleme; müşteri ekranı,
   çağrı ekranı ve kasa bilgisayarının duvar kâğıdının ortasında. L'Affogato'nun iki şubesi orijinal yeşil-beyaz L'Af
-  logosu; logosuz işletmeye işletme adıyla sade bir varsayılan. Karşılama başlığı, alt satır ve karekod yazısı yine
+  logosu; logosuz işletmenin varsayılanı yapıldı (0.97.0; sahip, 22 Aralık 2026): müşteri ekranında işletmenin adıyla
+  AsilPOS karşılaması ve her durumda kalıcı köşe imzası, çağrı ekranında AsilPOS karosu (DESIGN.md "Müşteriye dönük
+  ekranlar"). Logo yükleme gelince mağazanın logosu karşılamada ortadaki noktalı A'nın yerine geçer, köşe imzası kalır.
+  Karşılama başlığı, alt satır ve karekod yazısı yine
   düzenlenebilir. Duvar kâğıdı yeşil kalır (yeni turuncu kullanılmaz), köşede küçük Asil Pos işareti ve "Asil Pos"
   yazısı (`scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1`, ASCII + CRLF; işaret `src/lib/imza.ts`). Taslak görsel
   gösterildi, onayı alınmadı; o güne dek duvar kâğıdının ortasındaki karo Asil Pos işaretidir (DK2, #410). Ürün
   kartının fotoğrafsız yer tutucusu için bağlanma noktası hazır: `IsletmeLogosu` (`src/components/IsletmeLogosu.tsx`;
   bugün site bağlıyken L'Af, işletmenin yüklediği logo gelince buraya bağlanır, çağıranlar değişmez).
 - **Sitesiz kurulumun kalanları (DS-2):** kasanın marka işareti (K-6, DS-8) 0.88.0'da AsilPOS karosu, müşteri ekranında
-  işletmenin adı oldu (M-K3; işletmenin yüklediği logo yukarıdaki madde); satış yapmış sitesiz kasanın site
+  işletmenin adı oldu (M-K3; işletmenin yüklediği logo yukarıdaki madde); 0.97.0'da kendi adı olmayan mağaza adını şubenin
+  adından alır, kafenin adı ve sloganı hiçbir ekranında kalmaz (profili varsayılan franchise kafe adını korur); satış yapmış sitesiz kasanın site
   ürünleri (DS-3; veri siler, sahibe sorulur).
 - **Siteye bağlı kasanın (Tuzla, Marina) açılış ekranı ve uygulama simgesi** hâlâ L'Af (Uzaktan'ınki 30 Kasım'dan,
   sitesiz kasanınki 0.76.1'den beri AsilPOS, KS32; kasa ile Uzaktan aynı `index.html`'i paylaşır, Uzaktan derleme

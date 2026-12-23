@@ -82,7 +82,7 @@ sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmi
 | Giriş, kabuk, Araçlar, sipariş listesi, mağaza satışı, ödeme, iade, Kasa ve gün sonu, raporlar, müşteriler | İngilizce |
 | Yönetim'in ortak bölümleri (ürünler, personel, roller, ayarlar, ödeme türleri, stok, denetim kaydı) | İngilizce |
 | Uzaktan: mağaza ekranları, giriş sayfası, hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Sürüm) | İngilizce |
-| Kafe satışı (masalar, sipariş ekranı, sepet, seçenekler, bölme, bahşiş, yemek kartı, ödenmez, yazarkasa kutusu), bar ekranı, eğitim cihazı, rezervasyon, site ve paket siparişi kutuları, gün sonunun çalışanları ve fotoğrafı | İngilizce (0.97.0) |
+| Kafe satışı (masalar, sipariş ekranı, sepet, seçenekler, bölme, bahşiş, yemek kartı, ödenmez, yazarkasa kutusu), bar ekranı, eğitim cihazı, rezervasyon, site ve paket siparişi kutuları, gün sonunun çalışanları ve fotoğrafı | İngilizce (0.98.0) |
 | Çağrı ekranı (müşterinin gördüğü) | Şubenin dilinde; kişinin dili sorulmaz |
 | Gün sonu rehberi (yazdırılıp asılan sayfa) | Türkçe: kâğıttır, Türkiye kafesi için yazılmıştır |
 | Kafe yönetimi (yazarkasa, bağlantı bilgileri, paket platformları, salonlar, müşteri ekranı, seçenekler, mal girişi) | Türkçe kalanlar var: K3 |

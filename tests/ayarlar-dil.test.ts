@@ -23,6 +23,10 @@ const TURKCE_HARF = /[çğıöşüÇĞİÖŞÜ]/;
 /** Eski ekranın metinleri (KS28 öncesi): sözlüğün Türkçesi bunların aynısı */
 const ESKI: [DilAnahtari, string][] = [
   ['ayarlar.panelden', 'Asil yönetim panelindeki şube kaydından gelir; orada değişir'],
+  // 0.97.0: kendi adı olmayan mağazada adın nereden geldiği (yeni metinler)
+  ['ayarlar.subeden', 'Yazılmadı: şube adından gelir'],
+  ['ayarlar.subedenYok', 'Yazılmadı; şubenin adı belli olunca o yazılır'],
+  ['ayarlar.fisUstuAddan', 'Yazılmadı: fişte işletme adı yeter'],
   ['ayarlar.geceIpucu', 'gece saatleri o gecenin kapanışıdır (01:00: günün kapanışı ertesi gece 01:00)'],
   ['ayarlar.baslik', 'Ayarlar ve yedek'],
   ['ayarlar.aciklama', 'Fiş, kasa, uyarılar ve nedenler; değişiklik yapınca Kaydet altta çıkar'],

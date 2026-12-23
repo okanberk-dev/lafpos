@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.97.0 (22 Aralık 2026)
+## 0.98.0 (23 Aralık 2026)
 
 - Dili İngilizce olan kişi kafenin satış ekranlarını da İngilizce görür: masalar, sipariş ekranı ve sepet, seçenekler, hesap
   bölme, bahşiş, yemek kartı ve ödenmez, yazarkasa kutusu, bar ekranı, eğitim cihazı, rezervasyonlar, online ve paket
@@ -16,6 +16,22 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   nedenine elle yazılan metin yazıldığı gibi kaydedilir.
 - Müşterinin gördüğü çağrı ekranı ve müşteri ekranı şubenin dilindedir; kasadaki kişinin dili onları değiştirmez.
 - Mağazada gün sonunun çalışanlar notunda yemek kartı, deneme gününü silme sorusunda kafe sözü geçmez.
+
+## 0.97.0 (23 Aralık 2026)
+
+- Mağazalarda ve siteye bağlı olmayan kasalarda müşteri ekranının yeni karşılaması: üstte ışıkla çizilen noktalı A, altında
+  karşılama yazısı ve en büyük yazı olarak mağazanın adı. Tema, başlık, alt satır, teşekkür, duyurular, karekod, saat ve ekran
+  görselleri yine değiştirilir; Yönetim › Müşteri ekranı'ndaki "AsilPOS karşılamasına dön" ilk hâline getirir, görselleri
+  silmez. Ortadaki işaret "Karşılamada Asil Pos işareti" ile kapatılabilir.
+- Müşteri ekranının sağ alt köşesinde her görünümde Asil Pos işareti, adı ve asilpos.com durur; kapatılmaz. Kafelerin müşteri
+  ekranında yalnız bu imza ve ona ayrılan yer değişti: alçak ekranda uzun duyuru imzanın solunda alt satıra geçer, uzun masa
+  adlı ("Masa Bahçe 12") teşekkür bir boy küçülür. Fişlere bir şey eklenmedi.
+- İşletme adı girilmemiş mağazada ekranlarda, fişte ve mesajlarda artık kafenin adı değil şubenin adı yazar. Yönetim ›
+  Ayarlar'da adın şubeden geldiği söylenir; kendi adınızı yazınca o geçer. Kurulum bağlantısı yeniden denenip
+  başarısız olsa da ad kalır. Fişte aynı ad şube satırında yinelenmez, yalnız şubenin kodu yazar. Fiş üstüne
+  yazdığınız satırlar adın altına basılır, ad iki kez yazılmaz; kasanın sesli asistanı da mağazanın adını söyler. Kafe
+  kasalarının adı değişmez.
+- Türkçe mağazada müşteri ekranının hazır teşekkürü "Bizi tercih ettiğiniz için teşekkürler" oldu.
 
 ## 0.96.0 (22 Aralık 2026)
 

@@ -10,9 +10,11 @@ import { LafTile } from '@/components/LafMark';
 import { IconButton } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/misc';
 import { AsilPosImza } from '@/components/AsilPosImza';
+import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { ApiError, get, hataCevirisi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useTick } from '@/lib/hooks';
+import { sitesizSayfa } from '@/lib/kimlik';
 import { useBusinessName } from '@/lib/publicInfo';
 import { beep, unlockAudio } from '@/lib/sound';
 import { useTheme } from '@/lib/theme';
@@ -73,7 +75,8 @@ export default function PickupBoardPage() {
   return (
     <div className="flex h-full flex-col gap-3 bg-bg p-3 md:p-5" onPointerDown={unlockAudio}>
       <header className="flex items-center gap-4 px-1">
-        <LafTile size="lg" />
+        {/* Siteye bağlı olmayan kasada kafenin karosu yerine AsilPOS'unki */}
+        {sitesizSayfa() ? <AsilPosKaro size="lg" /> : <LafTile size="lg" />}
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-semibold md:text-2xl">{businessName}</h1>
           {/* Telefonda sütunlar alt alta: yön tarifi yalnız geniş ekranda */}

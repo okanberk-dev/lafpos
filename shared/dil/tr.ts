@@ -65,6 +65,18 @@ export const tr = {
   'musteriEkrani.numaraniz': 'Numaranız',
   'musteriEkrani.cagriEkraninda': 'Hazır olunca çağrı ekranında görünür',
   'musteriEkrani.masaniza': 'Masanıza getirilecek',
+
+  // Yönetim › Müşteri ekranı: AsilPOS karşılaması ve kalıcı köşe imzası (0.97.0)
+  'musteriEkrani.asilpos.don': 'AsilPOS karşılamasına dön',
+  'musteriEkrani.asilpos.donNotu': 'Başlık, alt satır, teşekkür ve tema ilk hâline döner; Kaydet ile geçer.',
+  'musteriEkrani.asilpos.donGorsel': 'Ekran görselleriniz silinmez: görsel varken karşılama yerine onlar görünür.',
+  'musteriEkrani.asilpos.isaret': 'Karşılamada Asil Pos işareti',
+  'musteriEkrani.asilpos.isaretIpucu': 'Kapalıyken ışık ve noktalar kalır, ortadaki A görünmez',
+  'musteriEkrani.asilpos.kalici': 'Sağ alt köşedeki Asil Pos imzası kalıcıdır; her görünümde ve görsellerin üstünde durur',
+  'musteriEkrani.asilpos.gorselNotu': 'Sağ alt köşede Asil Pos imzası durur, oraya yazı koymayın',
+  'musteriEkrani.asilpos.temaYesil': 'Yeşil',
+  'musteriEkrani.asilpos.temaYesilIpucu': 'Koyu yeşil zemin, altın sarısı vurgu',
+  'musteriEkrani.asilpos.karekodOrnegi': 'Telefonunuzla okutun',
   // Satış: ürün kartına uzun basınca (Tükendi / Satışa aç)
   'urunDurum.satista': 'Satışta',
   'urunDurum.tukendi': 'Tükendi',
@@ -2871,6 +2883,9 @@ export const tr = {
   'odemeTurleri.form.alan': 'Asil paneli alanı',
   'odemeTurleri.form.kanal': 'Komisyon kanalı',
   'ayarlar.panelden': 'Asil yönetim panelindeki şube kaydından gelir; orada değişir',
+  'ayarlar.subeden': 'Yazılmadı: şube adından gelir',
+  'ayarlar.subedenYok': 'Yazılmadı; şubenin adı belli olunca o yazılır',
+  'ayarlar.fisUstuAddan': 'Yazılmadı: fişte işletme adı yeter',
   'ayarlar.geceIpucu': 'gece saatleri o gecenin kapanışıdır (01:00: günün kapanışı ertesi gece 01:00)',
   'ayarlar.baslik': 'Ayarlar ve yedek',
   'ayarlar.aciklama': 'Fiş, kasa, uyarılar ve nedenler; değişiklik yapınca Kaydet altta çıkar',

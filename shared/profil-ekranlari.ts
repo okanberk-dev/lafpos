@@ -100,6 +100,12 @@ export function profilKapaliNedeni(kapi: ProfilKapiAnahtari, p: SubeProfili | nu
 }
 
 /**
+ * Profil bir kafe ya da Türkiye kapısını kapatıyor mu (mağaza ya da Türkiye dışı). Böyle bir şube siteye bağlanmaz; kurulum
+ * temizliği (server/sync/sitesiz-kurulum.ts) ve kendi adı olmayan mağazanın adı (server/lib/settings.ts) aynı sınıra bakar
+ */
+export const profilKafedenFarkli = (p: SubeProfili | null | undefined): boolean => PROFIL_KAPI_ANAHTARLARI.some((k) => !kapiAcik(k, p));
+
+/**
  * Kapalı kapının metni (hata iletisi, adresle açılan kapalı ekran): nedeni önce iş türü ("Masalar mağaza şubesinde
  * kullanılmıyor"), sonra ülke ("Yazarkasa POS Türkiye dışındaki şubede kullanılmıyor")
  */

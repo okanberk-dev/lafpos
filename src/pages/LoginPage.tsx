@@ -2,12 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { AsilPosKaro } from '@/components/AsilPosLogo';
+import { KoseImzasi } from '@/components/display/KoseImzasi';
 import { LafTile } from '@/components/LafMark';
 import { Button } from '@/components/ui/Button';
 import { Avatar, Notice } from '@/components/ui/misc';
 import { Numpad, PinDots } from '@/components/ui/Numpad';
 import { errorMessage, get } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { cn } from '@/lib/cn';
 import { type Ceviri, type Dil, subeDiliniKur, uzunTarih, useDilDegeri, useT } from '@/lib/dil';
 import { sitesizSayfa, varsayilanIsletmeAdi } from '@/lib/kimlik';
 import { PinKorumasi } from '@/lib/okuyucu/PinKorumasi';
@@ -116,11 +118,13 @@ export function LoginPage() {
 
   const today = businessDate(now);
   const users = info.data?.users ?? [];
+  const sitesiz = sitesizSayfa();
+  const isletme = info.data?.businessName ?? varsayilanIsletmeAdi();
   return (
     // Pano girişi (Keel): zeminde solda ters kart (mürekkep zemin; logo, işletme, iri saat, tarih ve ekip),
     // sağda beyaz PIN kartı. Telefonda marka ve saat şerit olarak kartın üstünde. Zemin belirteçten gelir: ray beyaz
     // olunca bu kartın yazıları görünmez kalmıştı (22 Kas 2026)
-    <div className="flex min-h-full items-center justify-center bg-bg p-3 sm:p-6 lg:p-10">
+    <div className={cn('flex min-h-full items-center justify-center bg-bg p-3 sm:p-6 lg:p-10', sitesiz && 'd-giris')}>
       <div className="grid w-full max-w-5xl items-stretch gap-3 lg:min-h-[580px] lg:grid-cols-[1fr_minmax(380px,430px)] lg:gap-5">
         <section className="relative isolate flex items-center justify-between gap-4 overflow-hidden rounded-[var(--r-card)] k-inverse px-4 py-3.5 shadow-[var(--shadow-lift)] [--band-muted:var(--k-inv-mute)] [--band-text:var(--k-on-select)] sm:px-5 lg:h-full lg:flex-col lg:items-stretch lg:justify-between lg:rounded-[var(--r-stage)] lg:p-9">
           {/* Süs: sağ üstte yumuşak turuncu ışıltı ve ince halkalar (Keel'in koyu kartındaki derinlik); yazının altında kalır */}
@@ -131,7 +135,7 @@ export function LoginPage() {
             {/* Siteye bağlı kasada işletmenin L'Af karosu; sitesiz kasada (mağaza) AsilPOS karosu (M-K3) */}
             {sitesizSayfa() ? <AsilPosKaro className="shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" /> : <LafTile className="shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]" />}
             <span className="min-w-0">
-              <span className="block truncate font-headline text-lg font-bold tracking-[-0.025em]">{info.data?.businessName ?? varsayilanIsletmeAdi()}</span>
+              {isletme && <span className="block truncate font-headline text-lg font-bold tracking-[-0.025em]">{isletme}</span>}
               <span className="block text-xs text-[var(--band-muted)]">{t('giris.urun')}</span>
             </span>
           </div>
@@ -225,6 +229,8 @@ export function LoginPage() {
           </div>
         </section>
       </div>
+      {/* Sitesiz kasada müşteri ekranındaki köşe imzası girişte de; siteye bağlı kasanın girişi değişmez */}
+      {sitesiz && <KoseImzasi />}
     </div>
   );
 }

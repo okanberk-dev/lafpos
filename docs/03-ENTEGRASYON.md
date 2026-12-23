@@ -1973,8 +1973,9 @@ POST {adres}/api/asilpos/kurulum   { "kod": "…" }   (404: eski panel, aynısı
    - `baglanti`'dan yalnız bu yedi anahtar, Bağlantı bilgileri'nin kurallarıyla (`checkConnValue`: https, en az 32
      karakterlik anahtar) ayarlar dosyasına yazılır; bekçi sunucuyu yeni ayarlarla yeniden başlatır.
    - Başarıda ve kalıcı hatada (404, 410) dosya `kurulum-kodu.json.kullanildi` olur; internet yoksa kalır, yeniden denenir.
-     Durum `sync_state` `kurulum.sube`.
-5. AsilPOS Uzaktan'a (Merkez) ilk kayıt şubenin adını ve kodunu taşır (`sube: { ad, kod }`; kod şube kimliğinin büyük
+     Durum `sync_state` `kurulum.sube`: son denemenin sonucu. Şubenin panelden gelen adı başarısız ya da kilitli denemede
+     de aynı kayıtta kalır (`bilinen`); ad kayıttan doğrudan değil `panelinSubeAdi` ile okunur.
+5. AsilPOS Uzaktan'a (Merkez) ilk kayıt kasanın bugünkü şubesinin adını ve kodunu taşır (`sube: { ad, kod }`; kod şube kimliğinin büyük
    harflisi): dükkân bu adla açılır, sahip yine onaylar.
 
 **Sitesiz kurulum (DS-2, 1 Aralık 2026; panel DS-1).** Kurulum kodunun ve Yönetim konsolu hesabıyla bağlamanın
@@ -1984,8 +1985,18 @@ göndermez, eski kasa yok sayar):
 ```
 200 { "ok": true, "sube": {…}, "baglanti": {…}, "site": false, "kip": "panel" }
       site: şube siteye bağlı mı (panel siteBagli); kip: şubenin menü kaynağı (site | karma | panel; okunamazsa yok)
-      isletme?: işletmenin adı (bugün gönderilmez; gelirse işletme adı ve fiş başlığı onu yazar, gelmezse marka kalır)
+      isletme?: işletmenin adı (bugün gönderilmez; gelirse işletme adı ve fiş başlığı onu yazar, gelmezse aşağıdaki sıra)
 ```
+
+**Kendi adı olmayan mağaza (0.97.0).** Siteye bağlı olmayan ve profili varsayılandan farklı kasada işletme adı sırasıyla
+panelin kimliğinden (`kimlik.isletme`), kasada yazılandan, panelin verdiği şube adından gelir; hiçbiri yoksa boştur. "Yazılmamış"
+demek ayar satırının olmaması ya da eski varsayılanın kendisidir (0.96.0 ve öncesinin kurulumu). Fiş üstü, fiş altı ve müşteri
+ekranının metinleri aynı kuralla okunur. Değer okunurken hesaplanır, kayda yazılmaz: şubenin adı değişince kendiliğinden izler;
+`GET /api/admin/settings` böyle alanları `turetilen` listesinde söyler, değiştirilmeden geri gönderilen değer kaydedilmez
+(`server/lib/settings.ts` `adsizMagazaAyarlari`). Yazılmamış fiş üstü formda boş alandır, ad silik yazıyla durur; fişte ilk satırı
+adın aynısı olan fiş üstünün o satırı basılmaz. Kasa içi asistan da bu adı söyler; kafede bulutun `ASISTAN_ISLETME_ADI` değeri önce
+gelir. Profili varsayılan kasada (Tuzla, Marina ve siteye bağlı olmayan franchise kafe) hiçbir
+değer ve yanıt değişmez.
 
 - Tohum ilk açılışta, kod panele verilmeden ÖNCE koşar (`server/index.ts` `seedIfEmpty`) ve her yeni kasaya
   L'Affogato'nun menüsünü, köşkün masa planını ve karaokeyi yazar; yazdığı satırların kimlikleri `sync_state`
