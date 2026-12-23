@@ -752,6 +752,8 @@ export interface BekleyenSatisDTO {
   parkedBy: string | null;
   /** Kasiyerin verdiği kısa ad */
   label: string | null;
+  /** Bekletilmemiş, yarım kalmış satış: `parkedAt` açıldığı an, `parkedBy` açan kişi. Bekletilende alan yok */
+  yarim?: true;
 }
 
 /**

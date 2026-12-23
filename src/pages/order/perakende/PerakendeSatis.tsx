@@ -20,7 +20,7 @@ import { useCan } from '@/lib/auth';
 import { useBoot, useProducts } from '@/lib/boot';
 import { newBatchId } from '@/lib/cart';
 import { cn } from '@/lib/cn';
-import { openCounterSale } from '@/lib/counter';
+import { ekrandakiSatisiYaz, openCounterSale } from '@/lib/counter';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { sendDisplay, useCustomerDisplay, useDisplayCode } from '@/lib/display';
 import { useMediaQuery } from '@/lib/hooks';
@@ -83,6 +83,8 @@ import { baglantiHatasi, yanitGelenedek } from './yineleme';
  *   Ekranın bekliyor gördüğü satışı başka kasa geri çağırırsa (ya da "Satışa devam et" 409 alırsa) ekran salt okunur kalır:
  *   "Bu satış başka kasada sürüyor", ana eylem "Yeni satış"; okutma o satışa gitmez. Geri çağırma istek kimliği taşır:
  *   yanıtı yolda kaybolan istek bir kez yinelenir, yine olmazsa aynı kimlikle elle yinelenir (sunucu ilk sonucu döner).
+ * - Yarım kalan satış (bekletilmeden ekrandan ayrılınan, ödemesi yarım kalan) gözden kaybolmaz: "Satış" bu cihazın satışına
+ *   döner, öbürleri "Bekleyen satışlar"da "Yarım kaldı" rozetiyle durur ve "Aç" ile açılır.
  * - Ekranda "adisyon" ve "masa" geçmez; metinler sözlükten (`perakende.*`).
  */
 export default function PerakendeSatis() {
@@ -231,7 +233,7 @@ function Satis({ id }: { id: string }) {
   }, [kilitli, displayCode]);
   const bekletmeVar = !REMOTE && can('siparis.al');
   const bekleyenler = useBekleyenSatislar(bekletmeVar);
-  const bekleyenListesi = useMemo(() => ekliListe(bekleyenler.data, yarim?.satis), [bekleyenler.data, yarim]);
+  const bekleyenListesi = useMemo(() => ekliListe(bekleyenler.data, yarim?.satis, id), [bekleyenler.data, id, yarim]);
   useSetNavOrigin(order ? (order.type === 'tezgah' ? '/satis' : '/siparisler') : null);
 
   const urunler = useMemo(() => new Map(urunListesi.map((p) => [p.id, p])), [urunListesi]);
@@ -239,6 +241,11 @@ function Satis({ id }: { id: string }) {
   const guncel = () => qc.getQueryData<OrderDTO>(['order', id]);
 
   const editable = !REMOTE && !!order && acik && !kilitli && order.source !== 'laffogato' && can('siparis.al');
+  // Ekrandan ayrılan kasiyer "Satış"a basınca (tarayıcı kapanıp açılsa da) bu satışa döner (src/lib/counter.ts `surenSatis`)
+  const donulecek = editable && order.type === 'tezgah' && order.source === 'pos';
+  useEffect(() => {
+    if (donulecek) ekrandakiSatisiYaz(id);
+  }, [donulecek, id]);
   // Satış düzenlenemez olduysa (başka kasada bekletildi, kapandı) açık "öbür renk ve ebatlar" penceresi kapanır: satış yeniden
   // açılınca bayat pencere geri gelmez
   if (grup && !editable) setGrup(null);
@@ -666,6 +673,13 @@ function Satis({ id }: { id: string }) {
       void qc.invalidateQueries({ queryKey: BEKLEYENLER_KEY });
       setPencere(null);
       d.satisId = x.id;
+      navigate(`/adisyon/${x.id}`, { replace: true });
+    });
+  /** Yarım kalan satışa gidiş: yalnız ekran değişir. Ekrandaki satış bekletilmez (ödemesi alınmış olsa da), o da yarım kalanlarda durur */
+  const yarimaGit = (x: BekleyenSatisDTO) =>
+    void once(async () => {
+      await kuyruk.current;
+      setPencere(null);
       navigate(`/adisyon/${x.id}`, { replace: true });
     });
   const sifirKapat = () =>
@@ -1116,6 +1130,7 @@ function Satis({ id }: { id: string }) {
         bekletir={editable && kalemVar}
         mesgul={mesgul}
         onGeriCagir={geriCagir}
+        onAc={yarimaGit}
       />
       <SatirPenceresi
         order={order}

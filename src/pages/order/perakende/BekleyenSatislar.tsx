@@ -7,7 +7,7 @@ import type { BekleyenSatisDTO } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
-import { EmptyState, ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
+import { Badge, EmptyState, ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { get } from '@/lib/api';
 import { useT } from '@/lib/dil';
 import { useFinePointer } from '@/lib/hooks';
@@ -17,6 +17,7 @@ import { joinMeta } from '@/lib/text';
 /**
  * Mağazanın bekleyen satışları (KP-15b): satış ekranının başlığındaki giriş, liste penceresi ve "Satışı beklet" penceresi.
  * Liste sunucudan gelir, bütün kasalar aynısını görür. Geri çağırma ve bekletme PerakendeSatis'tedir (okutma geçişi orada).
+ * Bekletilmeden bırakılan satışlar da (`yarim`) sonda durur: "Aç" yalnız o satışa gider, ekrandaki satışı bekletmez.
  */
 
 export const BEKLEYENLER_KEY = ['bekleyen-satislar'] as const;
@@ -25,7 +26,8 @@ const AD_EN_COK = 40;
 
 /**
  * Bekleyen satışların sorgusu. `['orders']` altında değil: o konu her okutmada yenilenir, bu liste yalnız bekletme ve geri
- * çağırmada ya da listedeki bir satış değişince (başka yoldan kapandı, iptal edildi) yenilenir
+ * çağırmada ya da listedeki bir satış değişince (başka yoldan kapandı, iptal edildi) yenilenir; yarım kalan satış yalnız
+ * kapanınca ya da iptal edilince (öbür kasada okutma sürerken her ürün listeyi yenilemez). Satış ekranı açılınca da tazelenir
  */
 export function useBekleyenSatislar(acik: boolean) {
   const qc = useQueryClient();
@@ -33,19 +35,21 @@ export function useBekleyenSatislar(acik: boolean) {
     if (!acik) return;
     return onLive((e) => {
       if (e.topic !== 'orders') return;
-      const listede = !!e.orderId && !!qc.getQueryData<BekleyenSatisDTO[]>(BEKLEYENLER_KEY)?.some((x) => x.id === e.orderId);
+      const bitti = e.kind === 'order.closed' || e.kind === 'order.cancelled';
+      const listede = !!e.orderId && !!qc.getQueryData<BekleyenSatisDTO[]>(BEKLEYENLER_KEY)?.some((x) => x.id === e.orderId && (bitti || !x.yarim));
       if (listede || e.kind === 'order.parked' || e.kind === 'order.recalled') void qc.invalidateQueries({ queryKey: BEKLEYENLER_KEY });
     });
   }, [acik, qc]);
-  return useQuery({ queryKey: BEKLEYENLER_KEY, queryFn: () => get<BekleyenSatisDTO[]>('/orders/bekleyenler'), enabled: acik, refetchInterval: 60_000 });
+  return useQuery({ queryKey: BEKLEYENLER_KEY, queryFn: () => get<BekleyenSatisDTO[]>('/orders/bekleyenler'), enabled: acik, refetchInterval: 60_000, refetchOnMount: 'always' });
 }
 
 /**
  * Sunucunun listesi ve yanıtı alınamamış geri çağırmanın satışı (`ek`; PerakendeSatis `yarim`): işlenip yanıtı kaybolan
- * geri çağırmada satış sunucunun listesinde yoktur, yinelemek için listede kalır (en sonda)
+ * geri çağırmada satış sunucunun listesinde bekletilmiş görünmez, yinelemek için listede kalır (en sonda). Ekrandaki satış
+ * (`ekrandaki`) listeye ve başlıktaki sayıya girmez
  */
-export function ekliListe(liste: BekleyenSatisDTO[] | undefined, ek: BekleyenSatisDTO | null | undefined): BekleyenSatisDTO[] {
-  const l = liste ?? [];
+export function ekliListe(liste: BekleyenSatisDTO[] | undefined, ek: BekleyenSatisDTO | null | undefined, ekrandaki?: string): BekleyenSatisDTO[] {
+  const l = (liste ?? []).filter((x) => x.id !== ekrandaki && !(x.yarim && x.id === ek?.id));
   return ek && !l.some((x) => x.id === ek.id) ? [...l, ek] : l;
 }
 
@@ -62,9 +66,9 @@ export function BekleyenGirisi({ sayi, onClick }: { sayi: number; onClick: () =>
 }
 
 /**
- * Liste penceresi: en eski üstte. `engel`: ekrandaki satış bekletilemiyor, "Geri çağır" kapalı ve nedeni üstte; `bekletir`:
- * ekrandaki satışta ürün var, geri çağırınca o bekler; `ek`: yanıtı alınamamış geri çağırmanın satışı (`ekliListe`). Pencere
- * açılınca liste tazelenir
+ * Liste penceresi: en eski üstte, yarım kalanlar sonda. `engel`: ekrandaki satış bekletilemiyor, "Geri çağır" kapalı ve nedeni
+ * üstte (yarım kalanın "Aç"ı her zaman açık); `bekletir`: ekrandaki satışta ürün var, geri çağırınca o bekler; `ek`: yanıtı
+ * alınamamış geri çağırmanın satışı (`ekliListe`). Pencere açılınca liste tazelenir
  */
 export function BekleyenSatislar({
   open,
@@ -76,6 +80,7 @@ export function BekleyenSatislar({
   bekletir,
   mesgul,
   onGeriCagir,
+  onAc,
 }: {
   open: boolean;
   onClose: () => void;
@@ -86,6 +91,7 @@ export function BekleyenSatislar({
   bekletir: boolean;
   mesgul: boolean;
   onGeriCagir: (x: BekleyenSatisDTO) => void;
+  onAc: (x: BekleyenSatisDTO) => void;
 }) {
   const t = useT();
   const nedenId = useId();
@@ -94,7 +100,8 @@ export function BekleyenSatislar({
   useEffect(() => {
     if (open) void refetch();
   }, [open, refetch]);
-  const liste = ekliListe(sorgu.data, ek);
+  const liste = ekliListe(sorgu.data, ek, ekrandaki);
+  const bekletilenVar = liste.some((x) => !x.yarim);
   return (
     <Modal open={open} onClose={onClose} title={t('perakende.bekleyenler')} size="md">
       {sorgu.isPending && !liste.length ? (
@@ -107,7 +114,7 @@ export function BekleyenSatislar({
         </EmptyState>
       ) : (
         <>
-          {engel ? (
+          {!bekletilenVar ? null : engel ? (
             <div id={nedenId} className="px-5 pt-4 sm:px-6">
               <Notice tone="warn">{engel === 'odeme' ? t('perakende.geriCagirOdeme') : t('perakende.geriCagirTur')}</Notice>
             </div>
@@ -122,6 +129,11 @@ export function BekleyenSatislar({
                   <div className="min-w-0">
                     <p className="flex min-w-0 items-baseline gap-2">
                       <span className="min-w-0 truncate text-[15px] font-medium">{ad}</span>
+                      {x.yarim && (
+                        <Badge tone="warn" className="shrink-0 self-center">
+                          {t('perakende.yarim')}
+                        </Badge>
+                      )}
                       {x.label && <span className="tabular shrink-0 text-[13px] text-muted">#{x.no}</span>}
                     </p>
                     <p className="truncate text-xs text-muted">{joinMeta([fmtTime(x.parkedAt), t(x.items === 1 ? 'perakende.urunSayisiTek' : 'perakende.urunSayisi', { sayi: x.items }), x.parkedBy])}</p>
@@ -130,16 +142,16 @@ export function BekleyenSatislar({
                   <Button
                     size="sm"
                     className="max-sm:col-span-2"
-                    aria-label={t('perakende.geriCagirAdi', { ad: x.label ? `${x.label} #${x.no}` : ad })}
-                    aria-describedby={engel ? nedenId : undefined}
-                    disabled={(!!engel && x.id !== ekrandaki) || mesgul}
+                    aria-label={t(x.yarim ? 'perakende.yarimAcAdi' : 'perakende.geriCagirAdi', { ad: x.label ? `${x.label} #${x.no}` : ad })}
+                    aria-describedby={engel && !x.yarim ? nedenId : undefined}
+                    disabled={(!!engel && !x.yarim) || mesgul}
                     loading={mesgul && secilen === x.id}
                     onClick={() => {
                       setSecilen(x.id);
-                      onGeriCagir(x);
+                      (x.yarim ? onAc : onGeriCagir)(x);
                     }}
                   >
-                    {t('perakende.geriCagir')}
+                    {t(x.yarim ? 'perakende.yarimAc' : 'perakende.geriCagir')}
                   </Button>
                 </li>
               );

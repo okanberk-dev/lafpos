@@ -887,6 +887,7 @@ export async function runPerakende(browser) {
     if (yalnizAkis) {
       await satisAkisi(browser, server, a, { hediye, yastik }, failures, denetle);
       await bekletAkisi(browser, server, a, yastik, failures, denetle);
+      await yarimSatisAkisi(browser, server, a, yastik, failures);
       await aramaDarEkranda(browser, server, a, failures);
       await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
       await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
@@ -1040,6 +1041,7 @@ export async function runPerakende(browser) {
     await satisAkisi(browser, server, a, { hediye, yastik }, failures, denetle);
     // Satışı bekletme ve geri çağırma (KP-15b)
     await bekletAkisi(browser, server, a, yastik, failures, denetle);
+    await yarimSatisAkisi(browser, server, a, yastik, failures);
     await aramaDarEkranda(browser, server, a, failures);
     // "Ürün bul"da stok adedi (KS35; S-03): İngilizce kasada, 320 px telefonda ve bilgisayarda; ayar kapalıyken yok
     await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
@@ -3712,8 +3714,11 @@ async function satistanIade(browser, server, a, { yastik, satis }, gorunumler, f
   return yapilan;
 }
 
-/** Satış ekranının başlığındaki giriş ("Bekleyen satışlar (2)"); `n` bekleyen sayısı */
-const bekleyenGirisi = (page, n) => page.getByRole('button', { name: `Bekleyen satışlar (${n})`, exact: true });
+/**
+ * Satış ekranının başlığındaki giriş ("Bekleyen satışlar (2)"). Sayı en az `n`: bekletilenlere, bekletilmeden açık duran
+ * satışlar da (başka akışların bıraktığı, `yarim`) eklenir; bekletilenlerin tam sayısı açılan pencerede denetlenir
+ */
+const bekleyenGirisi = (page, n) => page.getByRole('button', { name: new RegExp(`^Bekleyen satışlar \\((${n}|[1-9]\\d*)\\)$`) });
 /** Satış ekranının adresindeki satış */
 const ekrandakiSatis = (page) => new URL(page.url()).pathname.split('/').pop();
 
@@ -3756,6 +3761,8 @@ async function bekleyenlerPenceresi(page, n) {
   await bekleyenGirisi(page, n).click({ timeout: 8000 });
   const pencere = page.getByRole('dialog', { name: 'Bekleyen satışlar' });
   await pencere.waitFor({ timeout: 5000 });
+  const geriCagir = pencere.getByRole('button', { name: /^Geri çağır: / });
+  await until(async () => (await geriCagir.count()) === n, 8000, `listede ${n} bekletilen satış olmadı`);
   return pencere;
 }
 
@@ -3952,6 +3959,12 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
   };
   const sureklilik = async (p) =>
     (await p.getByRole('searchbox', { name: 'Ürün ara' }).count()) ? 'surduruyor' : (await p.getByText('Bu satış başka kasada sürüyor', { exact: true }).count()) ? 'baskada' : 'belirsiz';
+  /** Cihazın ekrandaki satışı unutulur: "Satış" yarım kalan satışa dönmez, boş satış açar */
+  const yeniSekmeGibi = (p) =>
+    p.evaluate(() => {
+      sessionStorage.clear();
+      localStorage.removeItem('asilpos.counterDraft');
+    });
   adim = 'iki kasa birlikte "Satışa devam et"';
   try {
     await temizle();
@@ -4006,6 +4019,7 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
     adim = 'geri çağırmanın yanıtı yolda kaybolur';
     const s7 = await yeniSatis(1);
     await a.call('kasa', 'POST', `/orders/${s7.id}/beklet`, {});
+    await yeniSekmeGibi(k1.page);
     await k1.page.goto(`${server.base}/satis`, { waitUntil: 'domcontentloaded' });
     await k1.page.waitForURL(/\/adisyon\//, { timeout: 8000 });
     await settle(k1.page);
@@ -4034,6 +4048,7 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
     const s8 = await yeniSatis(1);
     await a.call('kasa', 'POST', `/orders/${s8.id}/beklet`, {});
     // k1'in taslağı (boş) ikinci kasada açılır, oradan geri çağrılır, sonra yeniden bekletilir
+    await yeniSekmeGibi(k1.page);
     await k1.page.goto(`${server.base}/satis`, { waitUntil: 'domcontentloaded' });
     await k1.page.waitForURL(/\/adisyon\//, { timeout: 8000 });
     const k1Taslak = ekrandakiSatis(k1.page);
@@ -4108,6 +4123,8 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
       await g.page.getByRole('searchbox', { name: 'Ürün ara' }).waitFor({ timeout: 8000 });
       asama = 'boş liste';
       await bekleyenGirisi(g.page, 0).waitFor({ timeout: 8000 });
+      // Başka akışların açık satışları da listededir (`yarim`): boş liste benzetimle
+      await g.page.route('**/api/orders/bekleyenler', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
       const bos = await bekleyenlerPenceresi(g.page, 0);
       await bos.getByText('Bekleyen satış yok', { exact: true }).waitFor({ timeout: 5000 });
       await gor('bekleyen yok', 'bekleyen-yok');
@@ -4136,11 +4153,30 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
     await en.page.goto(`${server.base}/adisyon/${s.id}`, { waitUntil: 'domcontentloaded' });
     await en.page.getByText('This sale is on hold', { exact: true }).waitFor({ timeout: 8000 });
     await denetleEn(en.page.getByRole('status').filter({ hasText: 'This sale is on hold' }), 'bekliyor');
-    await en.page.getByRole('button', { name: 'Held sales (1)', exact: true }).click();
-    const liste = en.page.getByRole('dialog', { name: 'Held sales' });
+    // Ekrandaki satış listeye girmez: liste başka satışın ekranından. Bekletilmeden bırakılan satış (KP-15b'nin yanında
+    // "Unfinished") yalnız açılır, ekrandaki satış bekletilmez
+    const yarimKalan = await yeniSatis(1);
+    const bosSatis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+    acilan.push(bosSatis.id);
+    await en.page.goto(`${server.base}/adisyon/${bosSatis.id}`, { waitUntil: 'domcontentloaded' });
+    const heldAc = async () => {
+      await en.page.getByRole('button', { name: /^Held sales \(\d+\)$/ }).click();
+      const d = en.page.getByRole('dialog', { name: 'Held sales' });
+      await d.waitFor({ timeout: 5000 });
+      return d;
+    };
+    const liste = await heldAc();
     await liste.getByRole('button', { name: `Recall: blue jacket #${s.no}`, exact: true }).waitFor({ timeout: 5000 });
-    await denetleEn(liste.getByRole('listitem'), 'bekleyenler');
+    await denetleEn(liste.getByRole('list'), 'bekleyenler');
+    await liste.locator(`[data-bekleyen="${yarimKalan.id}"]`).getByText('Unfinished', { exact: true }).waitFor({ timeout: 5000 });
+    await liste.getByRole('button', { name: `Open unfinished sale: Sale #${yarimKalan.no}`, exact: true }).click();
+    await en.page.waitForURL((u) => u.pathname === `/adisyon/${yarimKalan.id}`, { timeout: 8000 });
+    await en.page.getByRole('searchbox', { name: 'Search products' }).waitFor({ timeout: 8000 });
+    const l2 = await heldAc();
+    if (await l2.locator(`[data-bekleyen="${yarimKalan.id}"]`).count()) failures.push('perakende · beklet, İngilizce: ekrandaki satış listede');
+    if ((await a.call('kasa', 'GET', `/orders/${yarimKalan.id}`)).bekletme) failures.push('perakende · beklet, İngilizce: yarım kalan satış açılınca bekletildi');
     await en.page.keyboard.press('Escape');
+    await en.page.goto(`${server.base}/adisyon/${s.id}`, { waitUntil: 'domcontentloaded' });
     await en.page.getByRole('button', { name: 'Resume sale', exact: true }).click();
     await en.page.getByRole('searchbox', { name: 'Search products' }).waitFor({ timeout: 8000 });
     await en.page.getByRole('button', { name: 'Actions', exact: true }).click();
@@ -4231,6 +4267,63 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
       const o = await a.call('patron', 'GET', `/orders/${id}`);
       if (o.status === 'acik') await a.call('patron', 'POST', `/orders/${id}/cancel`, { reason: 'Tarama' });
     }
+  }
+}
+
+/**
+ * Yarım kalan satış gözden kaybolmaz: iki ürün okutulup başka ekrana gidilince "Satış" aynı satışa, aynı satırlarla döner;
+ * ödemesi yarım kalmış satışta da; başka kişi girince de. Ödeme tamamlanınca "Yeni satış" yeni numaradır
+ */
+async function yarimSatisAkisi(browser, server, a, yastik, failures) {
+  const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.kasa);
+  const satirlar = page.locator('li[data-satir]');
+  const satisaGit = async () => {
+    await page.goto(`${server.base}/satis`, { waitUntil: 'domcontentloaded' });
+    await page.waitForURL(/\/adisyon\//, { timeout: 8000 });
+    await settle(page);
+    return ekrandakiSatis(page);
+  };
+  let adim = 'iki ürün okut, Kasa, Satış';
+  try {
+    await page.goto(`${server.base}/satis`, { waitUntil: 'domcontentloaded' });
+    await page.waitForURL(/\/adisyon\//, { timeout: 8000 });
+    await settle(page);
+    const id = ekrandakiSatis(page);
+    await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
+    await page.getByRole('heading', { level: 1 }).click();
+    await page.waitForTimeout(300);
+    for (const k of ['6001234500012', '6001234500029']) await okut(page, k);
+    await until(async () => (await satirlar.count()) === 2, 8000, 'iki ürün eklenmedi');
+    const ray = page.locator('nav.lp-rail');
+    await ray.locator('a[href="/kasa"]').first().click({ timeout: 5000 });
+    await page.waitForURL((u) => u.pathname === '/kasa', { timeout: 8000 });
+    await ray.locator('a[href="/satis"]').first().click({ timeout: 5000 });
+    await page.waitForURL(/\/adisyon\//, { timeout: 8000 });
+    if (ekrandakiSatis(page) !== id) failures.push('perakende · yarım satış: "Satış" okutulan satışa dönmedi');
+    await until(async () => (await satirlar.count()) === 2, 8000, 'dönülen satışın satırları yok');
+
+    adim = 'ödemesi yarım kalan satış';
+    const cash = (await a.call('kasa', 'GET', '/bootstrap')).paymentMethods.find((m) => m.name === 'Cash');
+    const o = await a.call('kasa', 'GET', `/orders/${id}`);
+    await a.call('kasa', 'POST', `/orders/${id}/payments`, { methodId: cash.id, amount: 100_000 });
+    if ((await satisaGit()) !== id) failures.push('perakende · yarım satış: ödemesi yarım kalan satışa dönülmedi');
+
+    adim = 'başka kişi girince';
+    // Aynı cihaz, öbür kişinin oturumu: kasiyer kasayı bıraktı, müdür sürdürüyor
+    await context.addInitScript((t) => localStorage.setItem('asilpos.token', t), a.tokens.mudur);
+    if ((await satisaGit()) !== id) failures.push('perakende · yarım satış: başka kişi girince satışa dönülmedi');
+
+    adim = 'ödenince yeni satış';
+    await a.call('kasa', 'POST', `/orders/${id}/payments`, { methodId: cash.id, amount: o.total - 100_000 });
+    const yeni = await satisaGit();
+    if (yeni === id) failures.push('perakende · yarım satış: kapanan satışa dönüldü');
+    if ((await satirlar.count()) !== 0) failures.push('perakende · yarım satış: yeni satış boş değil');
+    for (const p of problems) failures.push(`perakende · yarım satış: ${p}`);
+  } catch (e) {
+    failures.push(`perakende · yarım satış · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-yarim-satis-hata.png') }).catch(() => undefined);
+  } finally {
+    await context.close();
   }
 }
 

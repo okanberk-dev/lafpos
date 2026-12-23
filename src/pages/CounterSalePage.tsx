@@ -4,18 +4,21 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState, ErrorState, PageLoading } from '@/components/ui/misc';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
-import { openCounterSale } from '@/lib/counter';
+import { openCounterSale, surenSatis } from '@/lib/counter';
 import { useT } from '@/lib/dil';
+import { useEk } from '@/lib/profilKapisi';
 
 /**
  * Yeni satış (self ve yarı self servisin açılış ekranı, menüde "Satış"): bu cihazın boş tezgâh adisyonunu açar
- * ya da yeniden kullanır ve doğrudan adisyona geçer. Gün açılmamışsa kasaya yönlendiren boş durum.
+ * ya da yeniden kullanır ve doğrudan adisyona geçer. Gün açılmamışsa kasaya yönlendiren boş durum. Mağazada önce bu cihazın
+ * yarım kalan satışına dönülür (`surenSatis`): başka ekrana gidip gelen kasiyerin okuttukları gözden kaybolmaz.
  */
 export default function CounterSalePage() {
   const t = useT();
   const boot = useBoot();
   const can = useCan();
   const navigate = useNavigate();
+  const magaza = useEk('magazaSatis');
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   const started = useRef(-1);
@@ -24,10 +27,11 @@ export default function CounterSalePage() {
     // Geliştirmede efekt iki kez çalışır; aynı deneme için tek adisyon açılsın
     if (!boot.day || started.current === attempt) return;
     started.current = attempt;
-    openCounterSale()
+    const gunId = boot.day.id;
+    (magaza ? surenSatis(gunId).then((o) => o ?? openCounterSale()) : openCounterSale())
       .then((o) => navigate(`/adisyon/${o.id}`, { replace: true }))
       .catch((e: unknown) => setError(e ?? new Error(t('yeniSatis.acilamadi'))));
-  }, [boot.day, attempt, navigate]);
+  }, [boot.day, attempt, magaza, navigate]);
 
   if (!boot.day) {
     return (
