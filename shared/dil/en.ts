@@ -3175,6 +3175,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'urunler.yerelUrunEkle': 'Add local product',
   'urunler.bos.site': 'Products are added {yer}; they arrive here when you sync',
   'urunler.bos.panel': 'Products are added {yer}; they reach the till while the day is open',
+  'urunler.bos.magaza': 'Products arrive when the day is opened on the till',
   'urunler.bos.yerel': 'Add the products you sell on the till as local products',
   'urunler.bos.arama': 'No products match “{q}”',
   'urunler.bos.suzgec': 'No products in this filter',

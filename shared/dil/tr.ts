@@ -3302,6 +3302,7 @@ export const tr = {
   'urunler.yerelUrunEkle': 'Yerel ürün ekle',
   'urunler.bos.site': 'Ürünler {yer} eklenir; eşitleyince buraya gelir',
   'urunler.bos.panel': 'Ürünler {yer} eklenir; gün açıkken kasaya gelir',
+  'urunler.bos.magaza': 'Ürünler kasada gün açılınca gelir',
   'urunler.bos.yerel': 'Kasada satılan ürünleri yerel ürün olarak ekleyin',
   'urunler.bos.arama': '“{q}” ile eşleşen ürün yok',
   'urunler.bos.suzgec': 'Bu süzgeçte ürün yok',

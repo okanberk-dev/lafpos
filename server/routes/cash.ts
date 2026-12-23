@@ -230,7 +230,6 @@ cashRoutes.post('/day/opening', async (c) => {
   return c.json(dayToDTO(db, day));
 });
 
-
 cashRoutes.post('/day/close', async (c) => {
   const input = await body(
     c,
