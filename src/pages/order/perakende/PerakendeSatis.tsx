@@ -1060,7 +1060,7 @@ function Satis({ id }: { id: string }) {
           void yeniSatis();
         }}
       />
-      <OrderDiscountModal order={order} open={pencere === 'indirim'} onClose={() => setPencere(null)} act={act} title={t('perakende.satisIndirimi')} />
+      <OrderDiscountModal order={order} open={pencere === 'indirim'} onClose={() => setPencere(null)} act={act} title={t('perakende.satisIndirimi')} oneri="bosa" />
       <Modal open={pencere === 'menu'} onClose={() => setPencere(null)} title={t('perakende.islemler')} size="sm">
         <div className="grid gap-1 p-3">
           {menu

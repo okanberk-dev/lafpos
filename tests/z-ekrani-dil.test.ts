@@ -321,9 +321,9 @@ describe('gün sonu özeti', () => {
     expect(s.byZField.cash + s.byZField.card + k.mobil[0]!.tutar + k.diger).toBe(s.netSales);
     // Tür dökümü olmayan eski özet: hepsi tek karoda
     expect(odemeKarolari({ byZField: s.byZField }, ['m'])).toEqual({ mobil: [], diger: 50000 });
-    const magaza = metin(await ozetCiz({ summary: s, counted: 1, keep: 1, handover: null, mobilTurler: ['m'] }));
+    const magaza = await ozetCiz({ summary: s, counted: 1, keep: 1, handover: null, mobilTurler: ['m'] });
     for (const x of ['M-Pesa', 'Other', 'Returns from earlier days']) expect(magaza).toContain(x);
-    const eski = metin(await ozetCiz({ summary: s, counted: 1, keep: 1, handover: null }));
+    const eski = await ozetCiz({ summary: s, counted: 1, keep: 1, handover: null });
     for (const x of ['M-Pesa', 'Other', 'Returns from earlier days']) expect(eski).not.toContain(x);
   });
 

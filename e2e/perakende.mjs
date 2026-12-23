@@ -4201,6 +4201,14 @@ async function bekletAkisi(browser, server, a, yastik, failures, denetle) {
     await indirim.getByRole('button', { name: 'Apply', exact: true }).click();
     await indirim.getByText('Pick or type a reason', { exact: true }).waitFor({ timeout: 5000 });
     await denetleEn(indirim, 'indirim-neden');
+    // Hazır neden yazılan yüzdeyi değiştirmez; değer boşken ayardaki yüzdeyi yazar. Yüzde işareti rakamın ardında
+    const nedenler = indirim.getByRole('group', { name: 'Preset reasons' });
+    const deger = async () => (await indirim.locator('output').first().innerText()).replace(/\s/g, '');
+    await nedenler.getByRole('button', { name: 'Staff', exact: true }).click();
+    if ((await deger()) !== '5%') failures.push(`perakende · indirim: hazır neden yazılan yüzdeyi değiştirdi (${await deger()})`);
+    await indirim.getByRole('button', { name: 'Delete', exact: true }).click();
+    await nedenler.getByRole('button', { name: /^Student \d+%$/ }).click();
+    if (!/^[1-9]\d*%$/.test(await deger())) failures.push(`perakende · indirim: boş değerde hazır yüzde yazılmadı (${await deger()})`);
     await indirim.getByRole('button', { name: 'Cancel', exact: true }).click();
     await indirim.waitFor({ state: 'detached', timeout: 5000 });
 

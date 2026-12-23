@@ -292,6 +292,24 @@ describe('pencereler: Türkçe çizim eski metinle, İngilizce çizimde Türkçe
     expect(yazi(enHtml).filter((x) => TURKCE.test(x) && !/^(Öğrenci|Çalışan) /.test(x))).toEqual([]);
   });
 
+  it('mağazanın indirim penceresi: hazır nedenin yüzdesi yalnız boş değere; İngilizcede yüzde işareti rakamın ardında', async () => {
+    const { hazirYuzdeYazilir } = await import('../src/lib/hazir-neden');
+    // %5 yazılıyken nedene dokunmak %5'i bozmaz; tutar da kalır; boş değerde ayardaki yüzde yazılır
+    expect(hazirYuzdeYazilir({ yuzde: 15, deger: 5, oneri: 'bosa' })).toBe(false);
+    expect(hazirYuzdeYazilir({ yuzde: 15, deger: 20000, oneri: 'bosa' })).toBe(false);
+    expect(hazirYuzdeYazilir({ yuzde: 15, deger: 0, oneri: 'bosa' })).toBe(true);
+    expect(hazirYuzdeYazilir({ yuzde: 0, deger: 0, oneri: 'bosa' })).toBe(false);
+    // Kafede bugünkü gibi
+    expect(hazirYuzdeYazilir({ yuzde: 15, deger: 5 })).toBe(true);
+    const { OrderDiscountModal } = (await load('src/pages/order/TableOps.tsx')) as { OrderDiscountModal: FC<Record<string, unknown>> };
+    const order = { id: 'o1', discountType: null, discountValue: 0, discountReason: null, totals: { gross: 12000, lineDiscounts: 0 } };
+    const isaret = (oneri?: 'bosa') => ciz(createElement(OrderDiscountModal, { order, open: true, onClose: () => undefined, act: async () => null, oneri }));
+    expect(isaret('bosa')).toContain('<span class="mr-0.5 ');
+    dilde('en');
+    expect(isaret('bosa')).toContain('<span class="ml-0.5 ');
+    expect(isaret()).toContain('<span class="mr-0.5 ');
+  });
+
   it('ortak parçalar: alan, arama, adet seçici, hata ve yükleniyor durumu, Kapat, zil', async () => {
     const { Field, Input, SearchInput, Stepper } = (await load('src/components/ui/Field.tsx')) as Record<string, FC<Record<string, unknown>>>;
     const { ErrorState, ListSkeleton } = (await load('src/components/ui/misc.tsx')) as Record<string, FC<Record<string, unknown>>>;
