@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedHeaders } from '../server/lib/signature';
 import { type UpstashCall, upstashCommand } from './fake-upstash';
+import { MAGAZA_PROFILI } from '../scripts/olcum/katalog';
 import { type Harness, startApp } from './harness';
 import { REDIS_ONEKI } from '@shared/eski-adlar';
 import { KASA_GUNLUK_GORUSME, KASA_OTURUM_BULUT_YOLU } from '@shared/kasa-asistan';
@@ -113,6 +114,25 @@ describe('kasa → AsilPOS Uzaktan → ElevenLabs', () => {
     const r = await oturum();
     expect(r.json.dinamikDegiskenler.isletme).toMatch(/^Deneme Kahve x+$/);
     expect(r.json.dinamikDegiskenler.isletme.length).toBeLessThanOrEqual(60);
+  });
+
+  it('mağazada kasanın bildiği ad geçer (şubenin adı ya da yazılan); bulutun ortak adı mağazaya söylenmez', async () => {
+    const { setSyncState } = await import('../server/lib/settings');
+    vercel = { ...HAZIR, ASISTAN_ISLETME_ADI: 'Deneme Kahve' };
+    const ad = async () => (await oturum()).json.dinamikDegiskenler.isletme;
+    const profil = (p: unknown) => setSyncState('panel.profil', { uygulanan: p, bekleyen: null, at: Date.now() });
+    try {
+      profil(MAGAZA_PROFILI);
+      expect(await ad()).toBe('işletmeniz');
+      setSyncState('kurulum.sube', { ok: true, sube: { id: 'marina', ad: 'Ornek Magaza' }, at: Date.now(), hata: null });
+      expect(await ad()).toBe('Ornek Magaza');
+      await h.ok('patron', 'PUT', '/admin/settings', { businessName: 'Kendi Adi' });
+      expect(await ad()).toBe('Kendi Adi');
+    } finally {
+      profil(null);
+    }
+    // Kafede sıra bugünkü: önce bulutun adı
+    expect(await ad()).toBe('Deneme Kahve');
   });
 
   it('ayar kapalıysa 409 ve buluta hiç istek gitmez (varsayılan kapalı)', async () => {

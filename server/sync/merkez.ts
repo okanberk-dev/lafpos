@@ -8,7 +8,7 @@ import { env } from '../env';
 import { getOpenDay } from '../services/orders';
 import { Effects } from '../lib/effects';
 import { HttpError } from '../lib/http';
-import { getSettings, getSyncState, setSyncState } from '../lib/settings';
+import { getSettings, getSyncState, panelinSubeAdi, setSyncState } from '../lib/settings';
 import { DUKKAN_KANIT_BASLIGI, dukkanKanitMetni, subeEtiketi } from '@shared/baglanti';
 import { kafeAnahtariVar, kafeFetch, ortakAnahtarVar, subeAnahtari, uzaktanKurulu } from '../lib/kafe-anahtari';
 import { signedFetch } from '../lib/signature';
@@ -381,10 +381,10 @@ export async function merkezHemen(now = Date.now()): Promise<boolean | null> {
  * kaydı bu adla açar (sahip yine onaylar). Kurulumdan gelmeyen kasada alan yok
  */
 function kayitSube(): { sube?: { ad: string; kod: string | null } } {
-  // kurulum-kodu.ts'in kaydı (döngüsel içe aktarma olmasın diye anahtardan okunur)
-  const ad = getSyncState<{ sube?: { ad?: string } | null }>('kurulum.sube')?.sube?.ad ?? null;
+  const { branchId } = getSettings();
+  const ad = panelinSubeAdi(branchId);
   if (!ad) return {};
-  const kod = subeEtiketi(getSettings().branchId)?.slice(0, 12) ?? null;
+  const kod = subeEtiketi(branchId)?.slice(0, 12) ?? null;
   return { sube: { ad, kod } };
 }
 

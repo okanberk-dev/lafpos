@@ -4,7 +4,7 @@ import { checkConnValue, connField, SUBE_ANAHTARI_ENV } from '@shared/baglanti';
 import { env } from '../env';
 import { settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
 import { Effects } from '../lib/effects';
-import { getSettings, getSyncState, setSyncState, updateSettings } from '../lib/settings';
+import { getSettings, getSyncState, KURULUM_SUBE_KEY, panelinSubeAdi, setSyncState, updateSettings } from '../lib/settings';
 import { db } from '../db/client';
 import { branchLocked } from './lafmaliyet';
 import { subeDegisti } from './sube-degisti';
@@ -30,7 +30,7 @@ import { type KurulumKipi, kurulumKipiOku, kurulumUyumu, profilOnAyariGerekir, s
 export const KOD_DOSYASI = 'kurulum-kodu.json';
 /** ladmin'in kurulum kodu ucu (ad değişikliğinden önceki panelde yalnız `ESKI_KURULUM_YOLU`) */
 export const KURULUM_YOLU = '/api/asilpos/kurulum';
-const STATE = 'kurulum.sube';
+const STATE = KURULUM_SUBE_KEY;
 
 /**
  * ladmin'in verebileceği bağlantı anahtarları (başkası yazılmaz). Uzaktan'ınkiler eski adla da gelir (`yeniAdlarla`); yurt
@@ -204,8 +204,11 @@ export async function redeemInstallCode(opts: { dataDir?: string; fetchImpl?: ty
   }
 }
 
+/** Son denemeyi saklar; kasanın şubesinin bilinen adı (`panelinSubeAdi`) başarısız ya da kilitli denemede de kayıtta kalır */
 function save(d: KurulumDurumu): KurulumDurumu {
-  setSyncState(STATE, d);
+  const id = getSettings().branchId;
+  const ad = d.ok ? null : panelinSubeAdi(id);
+  setSyncState(STATE, ad ? { ...d, bilinen: { id, ad } } : d);
   return d;
 }
 

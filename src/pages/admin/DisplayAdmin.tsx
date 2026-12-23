@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ExternalLink, ImagePlus, MonitorPlay, Plus, QrCode as QrCodeIcon, Save, X } from 'lucide-react';
+import { Check, ExternalLink, ImagePlus, MonitorPlay, Plus, QrCode as QrCodeIcon, RotateCcw, Save, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { cevir } from '@shared/dil';
+import { bosTesekkur, gorunenAltYazi, ilkKarsilama } from '@shared/musteri-ekrani';
 import { MUSTERI_GORSEL_MAX } from '@shared/musteri-gorselleri';
 import { fisDili } from '@shared/profil';
 import { CUSTOMER_DISPLAY_THEMES, type CustomerDisplaySettings, type CustomerDisplayTheme, type DisplayConfigDTO, type DisplayStateDTO } from '@shared/types';
@@ -48,6 +50,12 @@ const SAMPLE: Record<Preview, DisplayStateDTO> = {
   tesekkur: { kind: 'thanks', at: 0, total: 103000, call: 'No 34' },
 };
 
+/** Siteye bağlı olmayan kafenin önizleme siparişi: L'Affogato'nun ürünü yerine herkesin kahvesi (0.97.0) */
+const SITESIZ_KAFE_SIPARISI = {
+  ...SAMPLE.siparis,
+  lines: (SAMPLE.siparis as Extract<DisplayStateDTO, { kind: 'order' }>).lines.map((l) => (l.name === "L'Affogato" ? { ...l, name: 'Filtre kahve' } : l)),
+} as DisplayStateDTO;
+
 /** Mağaza şubesinin önizleme siparişi (KP-12): masa ve kahve yerine tezgâh satışı */
 const MAGAZA_SIPARISI = {
   ...SAMPLE.siparis,
@@ -87,9 +95,10 @@ function ScaledScreen({ children }: { children: ReactNode }) {
 /**
  * Ekran görselleri (sahibin isteği, 7 Ara 2026; shared/musteri-gorselleri.ts): eklenen görsel boştaki ekranda karşılama
  * yerine tam ekran görünür, birden çoksa 10 sn'de bir döner. Ekleme ve kaldırma hemen kaydedilir (Kaydet'i beklemez):
- * görsel ayar taslağının parçası değildir. Sağ alttaki Asil Pos yazısı görselin üstünde kalır
+ * görsel ayar taslağının parçası değildir. Sağ alttaki Asil Pos imzası görselin üstünde kalır
  */
 function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thumbs: { id: string; url: string }[]; onChange: () => Promise<unknown> }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   // Sunucuya giden liste kayıtlı kimliklerden kurulur, inen küçük resimlerden değil: liste yüklenmeden ya da bir küçük
@@ -129,7 +138,7 @@ function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thum
   return (
     <Card
       title="Ekran görselleri"
-      subtitle="Ekran boştayken karşılama yerine eklediğiniz görsel tam ekran görünür; birden çoksa 10 saniyede bir döner. Sağ altta Asil Pos yazısı kalır"
+      subtitle="Ekran boştayken karşılama yerine eklediğiniz görsel tam ekran görünür; birden çoksa 10 saniyede bir döner"
       actions={
         <Badge>
           <span className="tabular-nums">
@@ -142,7 +151,7 @@ function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thum
       {saved.length > 0 && (
         <ol className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {saved.map((id, i) => {
-            const url = thumbs.find((t) => t.id === id)?.url;
+            const url = thumbs.find((g) => g.id === id)?.url;
             return (
               <li key={id} className="relative overflow-hidden rounded-[var(--r-tile)] border border-[var(--admin-border)] bg-black">
                 {url ? (
@@ -185,7 +194,7 @@ function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thum
       <Button icon={<ImagePlus className="size-4" />} loading={busy} disabled={full || loading} onClick={() => input.current?.click()}>
         {full ? `En çok ${MUSTERI_GORSEL_MAX} görsel` : 'Görsel ekle'}
       </Button>
-      <p className="mt-2 text-xs text-[var(--admin-text-mute)]">JPEG, PNG ya da WebP; yatay (16:9) görsel ekranı tam doldurur, ötekilerin kenarı görselin bulanık hâliyle dolar</p>
+      <p className="mt-2 text-xs text-[var(--admin-text-mute)]">JPEG, PNG ya da WebP; yatay (16:9) görsel ekranı tam doldurur, ötekilerin kenarı görselin bulanık hâliyle dolar. {t('musteriEkrani.asilpos.gorselNotu')}</p>
     </Card>
   );
 }
@@ -201,7 +210,14 @@ export default function DisplayAdmin() {
   const secenekAcik = useKapi('secenek');
   const kafe = useKapi('masa');
   const qc = useQueryClient();
-  const saved = { ...DISPLAY_DEFAULTS, ...boot.settings.customerDisplay };
+  // Siteye bağlı olmayan kasada AsilPOS karşılaması çizilir; kafenin sloganı (eski varsayılan) formda da yazmaz
+  const siteBagli = !!boot.integrations.laffogatoUrl;
+  const subeDili = fisDili(boot.profil);
+  const kayitli = (): CustomerDisplaySettings => {
+    const c = { ...DISPLAY_DEFAULTS, ...boot.settings.customerDisplay };
+    return { ...c, welcomeSubtitle: gorunenAltYazi(c.welcomeSubtitle, siteBagli) };
+  };
+  const saved = kayitli();
   const [draft, setDraft] = useState<CustomerDisplaySettings>(saved);
   const [preview, setPreview] = useState<Preview>('karsilama');
   const [newMessage, setNewMessage] = useState('');
@@ -217,16 +233,27 @@ export default function DisplayAdmin() {
   // Başka bir cihaz kaydederse (canlı ayar olayı) ve burada değişiklik yoksa taslak yenilenir
   const savedKey = JSON.stringify(boot.settings.customerDisplay);
   useEffect(() => {
-    if (!dirty) setDraft({ ...DISPLAY_DEFAULTS, ...boot.settings.customerDisplay });
+    if (!dirty) setDraft(kayitli());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedKey]);
 
   const set = <K extends keyof CustomerDisplaySettings>(k: K, v: CustomerDisplaySettings[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  // İşaret alanı yalnız kapalıyken yazılır (shared/types.ts): açılınca alan taslaktan düşer
+  const isaretiYaz = (d: CustomerDisplaySettings, acik: boolean): CustomerDisplaySettings => {
+    const { welcomeMark: _, ...geri } = d;
+    return acik ? geri : { ...geri, welcomeMark: false };
+  };
+  // "AsilPOS karşılamasına dön": başlık, alt satır, teşekkür ve tema şubenin dilindeki ilk hâline, işaret açık. Yalnız
+  // taslağa yazar (Kaydet ile geçer); görsellere, duyurulara ve karekoda dokunmaz
+  const asilposaDon = () => {
+    setDraft((d) => isaretiYaz({ ...d, ...ilkKarsilama(boot.profil) }, true));
+    setPreview('karsilama');
+  };
   // Sınır kesilerek değil hatayla: yapıştırılan uzun bağlantı 300'de kesilse geçerli görünen bozuk bir adres kaydedilirdi
   const qrTrim = draft.qrUrl.trim();
   const qrError = !qrTrim ? null : qrTrim.length > 300 ? 'Adres en çok 300 karakter olabilir' : !/^https?:\/\/\S+$/.test(qrTrim) ? 'Adres http:// ya da https:// ile başlamalı' : null;
   // Önizleme geçersiz adresi çizmez (kaydedilemeyecek karekod gösterilmesin)
-  const shown = qrError ? { ...draft, qrUrl: '' } : draft;
+  const shown = { ...draft, thanksTitle: draft.thanksTitle.trim() || bosTesekkur(boot.profil), ...(qrError ? { qrUrl: '' } : {}) };
   const screenUrl = appUrl('/musteri-ekrani?ekran=kasa');
   const addMessage = () => {
     const m = newMessage.trim();
@@ -317,8 +344,9 @@ export default function DisplayAdmin() {
               ]}
             />
             <ScaledScreen>
-              <CustomerDisplayView state={preview === 'siparis' && !kafe ? MAGAZA_SIPARISI : SAMPLE[preview]} config={shown} businessName={boot.settings.businessName} now={now} logo={!!boot.integrations.laffogatoUrl} images={images.map((g) => g.url)} dil={fisDili(boot.profil)} />
+              <CustomerDisplayView state={preview !== 'siparis' ? SAMPLE[preview] : !kafe ? MAGAZA_SIPARISI : siteBagli ? SAMPLE.siparis : SITESIZ_KAFE_SIPARISI} config={shown} businessName={boot.settings.businessName} now={now} logo={!!boot.integrations.laffogatoUrl} images={images.map((g) => g.url)} dil={fisDili(boot.profil)} />
             </ScaledScreen>
+            <p className="mt-2 text-xs text-[var(--admin-text-mute)]">{t('musteriEkrani.asilpos.kalici')}</p>
           </Card>
         </div>
 
@@ -327,15 +355,17 @@ export default function DisplayAdmin() {
             {/* Tema karosu: üstte temanın örneği, altta adı ve radyo işareti (seçili mürekkep dairede tik, öteki boş halka);
                 telefonda üç iri karo alt alta iki ekran boyu tutmasın diye yatay satır, örnek solda */}
             <div role="radiogroup" aria-label="Tema" className="grid gap-2 sm:grid-cols-3 sm:gap-3">
-              {CUSTOMER_DISPLAY_THEMES.map((t) => {
-                const on = draft.theme === t;
+              {CUSTOMER_DISPLAY_THEMES.map((tema) => {
+                const on = draft.theme === tema;
+                // Yeşil tema kafenin marka yüzeyidir; öbür işletmede yalnız rengiyle anlatılır
+                const sade = tema === 'yesil' && !siteBagli;
                 return (
                   <button
-                    key={t}
+                    key={tema}
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    onClick={() => set('theme', t)}
+                    onClick={() => set('theme', tema)}
                     className={cn(
                       'flex overflow-hidden rounded-[var(--r-tile)] border bg-[var(--admin-surface)] text-left transition-[border-color,box-shadow] duration-150 sm:flex-col',
                       on ? 'k-picked' : 'border-[var(--admin-border)] hover:border-[var(--admin-border-field)] hover:shadow-[var(--shadow-control)]',
@@ -345,7 +375,7 @@ export default function DisplayAdmin() {
                     <span
                       aria-hidden="true"
                       className="grid shrink-0 place-items-center border-[var(--admin-border)] max-sm:min-h-16 max-sm:w-28 max-sm:border-r sm:h-20 sm:border-b"
-                      style={{ background: THEMES[t].swatch, color: THEMES[t].ink }}
+                      style={{ background: THEMES[tema].swatch, color: THEMES[tema].ink }}
                     >
                       <span className="font-headline text-[13px] font-extrabold tracking-[-0.03em] sm:text-[15px]">Hoş geldiniz</span>
                     </span>
@@ -353,8 +383,8 @@ export default function DisplayAdmin() {
                         genişliğini kullanır, dar karoda üç satıra kırılmaz) */}
                     <span className="relative flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 sm:block">
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold text-[var(--admin-text)] sm:pr-7">{THEMES[t].label}</span>
-                        <span className="block text-xs text-[var(--admin-text-mute)]">{THEMES[t].hint}</span>
+                        <span className="block text-sm font-semibold text-[var(--admin-text)] sm:pr-7">{sade ? t('musteriEkrani.asilpos.temaYesil') : THEMES[tema].label}</span>
+                        <span className="block text-xs text-[var(--admin-text-mute)]">{sade ? t('musteriEkrani.asilpos.temaYesilIpucu') : THEMES[tema].hint}</span>
                       </span>
                       {/* Seçili tema yalnız kenarla değil, işaretle de ayrılır (radyo düğmesinin dairesi) */}
                       <span
@@ -374,6 +404,7 @@ export default function DisplayAdmin() {
             <div className="mt-4 space-y-3 border-t border-[var(--admin-divider)] pt-4">
               <Toggle block checked={draft.showClock} onChange={(v) => set('showClock', v)} label="Saat" hint="Sağ üstte büyük saat" />
               {secenekAcik && <Toggle block checked={draft.showOptions} onChange={(v) => set('showOptions', v)} label="Seçenekleri göster" hint="Siparişte süt, şurup gibi seçimler satırın altında" />}
+              {!siteBagli && <Toggle block checked={draft.welcomeMark !== false} onChange={(v) => setDraft((d) => isaretiYaz(d, v))} label={t('musteriEkrani.asilpos.isaret')} hint={t('musteriEkrani.asilpos.isaretIpucu')} />}
             </div>
           </Card>
 
@@ -382,14 +413,25 @@ export default function DisplayAdmin() {
           <Card title="Metinler" subtitle="Boş başlık varsayılana döner">
             <div className="space-y-4">
               <Field label="Karşılama başlığı" hint={`${draft.welcomeTitle.length}/60`}>
-                <Input value={draft.welcomeTitle} maxLength={60} placeholder={DISPLAY_DEFAULTS.welcomeTitle} onChange={(e) => set('welcomeTitle', e.target.value)} />
+                <Input value={draft.welcomeTitle} maxLength={60} placeholder={cevir(subeDili, 'musteriEkrani.hosGeldiniz')} onChange={(e) => set('welcomeTitle', e.target.value)} />
               </Field>
               <Field label="Alt satır" hint={`slogan, boşsa gösterilmez · ${draft.welcomeSubtitle.length}/90`}>
-                <Input value={draft.welcomeSubtitle} maxLength={90} placeholder={boot.integrations.laffogatoUrl ? 'Drink it. Eat the cup.' : undefined} onChange={(e) => set('welcomeSubtitle', e.target.value)} />
+                <Input value={draft.welcomeSubtitle} maxLength={90} placeholder={siteBagli ? 'Drink it. Eat the cup.' : undefined} onChange={(e) => set('welcomeSubtitle', e.target.value)} />
               </Field>
               <Field label="Teşekkür başlığı" hint={`${draft.thanksTitle.length}/60`}>
-                <Input value={draft.thanksTitle} maxLength={60} placeholder={DISPLAY_DEFAULTS.thanksTitle} onChange={(e) => set('thanksTitle', e.target.value)} />
+                <Input value={draft.thanksTitle} maxLength={60} placeholder={bosTesekkur(boot.profil)} onChange={(e) => set('thanksTitle', e.target.value)} />
               </Field>
+              {!siteBagli && (
+                <div className="border-t border-[var(--admin-divider)] pt-4">
+                  <Button icon={<RotateCcw className="size-4" />} onClick={asilposaDon}>
+                    {t('musteriEkrani.asilpos.don')}
+                  </Button>
+                  <p className="mt-2 text-xs text-[var(--admin-text-mute)]">
+                    {t('musteriEkrani.asilpos.donNotu')}
+                    {!!displayConfig.data?.images?.length && ` ${t('musteriEkrani.asilpos.donGorsel')}`}
+                  </p>
+                </div>
+              )}
             </div>
           </Card>
 
@@ -447,10 +489,10 @@ export default function DisplayAdmin() {
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-5">
               <div className="min-w-0 space-y-4">
                 <Field label="Adres" error={tried ? qrError : null}>
-                  <Input value={draft.qrUrl} inputMode="url" placeholder="https://laffogato.net" onChange={(e) => set('qrUrl', e.target.value)} />
+                  <Input value={draft.qrUrl} inputMode="url" placeholder={siteBagli ? 'https://laffogato.net' : 'https://ornek.com'} onChange={(e) => set('qrUrl', e.target.value)} />
                 </Field>
                 <Field label="Karekodun yanındaki yazı" hint={`${draft.qrLabel.length}/60`}>
-                  <Input value={draft.qrLabel} maxLength={60} placeholder="Uygulamayı indirin, damga kazanın" onChange={(e) => set('qrLabel', e.target.value)} />
+                  <Input value={draft.qrLabel} maxLength={60} placeholder={siteBagli ? 'Uygulamayı indirin, damga kazanın' : t('musteriEkrani.asilpos.karekodOrnegi')} onChange={(e) => set('qrLabel', e.target.value)} />
                 </Field>
               </div>
               <div aria-hidden="true" className="grid size-32 place-items-center rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] p-2 ring-1 ring-inset ring-[var(--admin-border)] max-sm:hidden sm:mt-6">
