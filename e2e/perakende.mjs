@@ -2267,6 +2267,9 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
       await adim('personel-yeni', async () => {
         await page.goto(`${server.base}/yonetim/personel?kisi=yeni`, { waitUntil: 'domcontentloaded' });
         const d = page.getByRole('dialog', { name: 'New staff member' });
+        // Rol kasiyer olarak gelir; mağazada olmayan rol seçenekte yok
+        const rol = await d.locator('select').first().evaluate((s) => [s.value, [...s.options].map((o) => o.textContent).join(', ')], undefined, { timeout: 8000 });
+        if (rol[0] !== 'kasiyer' || rol[1] !== 'Owner, Manager, Cashier, Courier') problems.push(`yeni kişinin rolü: ${rol.join(' · ')}`);
         await d.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 8000 });
         await d.getByText('Name is required', { exact: true }).waitFor({ timeout: 5000 });
         await d.getByText('PIN is required (4–6 digits)', { exact: true }).waitFor({ timeout: 5000 });
@@ -2276,7 +2279,7 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
         await page.goto(`${server.base}/yonetim/roller`, { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: 'Roles and permissions', exact: true }).first().waitFor({ timeout: 8000 });
         // Kasiyerin (telefonda seçili rol) ilk yetkisi değişir: kaydedilmemiş değişiklik şeridi; kaydedilmez
-        const kutu = viewport === 'bilgisayar' ? page.getByRole('checkbox', { name: /^Cashier \/ Barista: / }).first() : page.locator('main input[type="checkbox"]:not([disabled])').filter({ visible: true }).first();
+        const kutu = viewport === 'bilgisayar' ? page.getByRole('checkbox', { name: /^Cashier: / }).first() : page.locator('main input[type="checkbox"]:not([disabled])').filter({ visible: true }).first();
         await kutu.click({ timeout: 5000 });
         const serit = page.locator('[data-action-bar]');
         await serit.getByText(/^Unsaved changes/).first().waitFor({ state: 'attached', timeout: 5000 });

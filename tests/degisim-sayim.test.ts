@@ -1,0 +1,310 @@
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type DegisimDTO, type DegisimOnizleme, degisimPlani, gecenAsli, REFUND_REWRITE } from '@shared/degisim';
+import type { SubeProfili } from '@shared/profil';
+import { addDays, businessDate } from '@shared/time';
+import type { OrderDTO, PaymentMethodDTO, ZSummary } from '@shared/types';
+import { slipRows } from '../src/lib/cashCount';
+import { type Harness, PINS, startApp } from './harness';
+
+/**
+ * Gün sonunun sayımında değişim (docs/kenya/iade-tasarim.md §9): önceki günün fişinden yeni satışa geçen kart ya da M-Pesa
+ * parası bugün cihazdan geçmedi; tür satırının tutarında kalır, slipte beklenen tutardan düşülür (`ZSummary.payments`
+ * `oncekiGunden`, src/lib/cashCount.ts `slipRows`). Bugünün fişinden geçen para bugün alınmıştır, düşülmez. Her senaryo
+ * cihazın gerçekten gösterdiği satışla karşılaştırılır. Toplam, vergi, işlem kodu listesi ve panel gövdesi değişmez
+ */
+
+const MAGAZA = {
+  v: 1,
+  ulke: 'KE',
+  isTuru: 'perakende',
+  sektor: 'ev_yasam',
+  paraBirimi: 'KES',
+  yerel: 'en-KE',
+  kesir: 0,
+  dil: 'en',
+  vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] },
+  ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'],
+} as const;
+
+type Tur = 'nakit' | 'kart' | 'mpesa' | 'havale';
+type Para = [Tur, number][];
+const FIYATLAR = [100, 295, 395, 500, 1000, 4250, 4463];
+
+let h: Harness;
+let client: typeof import('../server/db/client');
+let turler: PaymentMethodDTO[];
+let gun2 = '';
+const ids = {} as Record<Tur, string>;
+const urun: Record<number, string> = {};
+const dun = {} as Record<'kucuk' | 'buyuk' | 'havale' | 'coklu' | 'ikiTur' | 'zincir' | 'karma' | 'iptal' | 'nakit', OrderDTO>;
+let sayac = 0;
+const kod = (on: string) => `${on}${String(++sayac).padStart(10 - on.length, '0')}`;
+
+const odeme = ([tur, tutar]: [Tur, number]) => ({ methodId: ids[tur], amount: tutar * 100, ...(tur === 'kart' || tur === 'mpesa' ? { reference: kod(tur === 'kart' ? 'KA' : 'MP') } : {}) });
+async function sepet(fiyatlar: number[]) {
+  const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+  return h.ok<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items`, { items: fiyatlar.map((f) => ({ productId: urun[f], qty: 1 })) });
+}
+async function satis(fiyatlar: number[], para: Para) {
+  const o = await sepet(fiyatlar);
+  for (const p of para) await h.ok('kasa', 'POST', `/orders/${o.id}/payments`, odeme(p));
+  return oku(o.id);
+}
+const oku = (id: string) => h.ok<OrderDTO>('patron', 'GET', `/orders/${id}`);
+/** Ekranın yaptığı gibi: ön izleme, plan, istek. `getirilen`: fişin getirilen satırlarının fiyatları (yoksa hepsi) */
+async function degistir(eski: OrderDTO, yeni: number[], fark: Para = [], getirilen?: number[]) {
+  const s = await sepet(yeni);
+  const kalan = [...(getirilen ?? [])];
+  const satirlar = eski.items.filter((i) => {
+    if (i.voided) return false;
+    if (!getirilen) return true;
+    const n = kalan.indexOf(i.unitPrice / 100);
+    if (n >= 0) kalan.splice(n, 1);
+    return n >= 0;
+  });
+  const returnLines = satirlar.map((i) => ({ itemId: i.id, qty: 1, restock: true }));
+  const on = await h.ok<DegisimOnizleme>('kasa', 'POST', '/exchanges/preview', { orderId: eski.id, returnLines, reason: 'beden' });
+  const plan = degisimPlani(on.ways, on.returnTotal, s.total);
+  const d = await h.ok<DegisimDTO>('kasa', 'POST', '/exchanges', {
+    requestId: kod('istek-'),
+    orderId: eski.id,
+    returnLines,
+    reason: 'beden',
+    saleId: s.id,
+    expectReturn: on.returnTotal,
+    expectNew: s.total,
+    payments: fark.map(odeme),
+    refunds: plan.yollar.filter((y) => y.geri > 0).map((y) => ({ methodId: y.methodId, amount: y.geri, ...(y.reference ? { reference: kod('IA') } : {}) })),
+    approverPin: PINS.mudur,
+  });
+  return { d, satis: await oku(s.id) };
+}
+const ozet = async () => (await h.ok<{ summary: ZSummary }>('mudur', 'GET', '/cash/day')).summary;
+/** Sayım ekranının türe göre beklediği ("System") */
+async function sistem() {
+  const s = await ozet();
+  const satirlar = slipRows(s, turler);
+  const t = (tur: Tur) => (satirlar.find((r) => r.methodId === ids[tur])?.expected ?? 0) / 100;
+  return { kart: t('kart'), mpesa: t('mpesa'), havale: t('havale'), nakit: s.expectedCash / 100 };
+}
+/** Senaryonun beklenenlere kattığı */
+async function farki(is: () => Promise<unknown>) {
+  const once = await sistem();
+  await is();
+  const sonra = await sistem();
+  return { kart: sonra.kart - once.kart, mpesa: sonra.mpesa - once.mpesa, havale: sonra.havale - once.havale, nakit: sonra.nakit - once.nakit };
+}
+const YOK = { kart: 0, mpesa: 0, havale: 0, nakit: 0 };
+
+beforeAll(async () => {
+  h = await startApp();
+  client = await import('../server/db/client');
+  const { profilHaber } = await import('../server/sync/panel-profil');
+  expect(['uygulandi', 'ayni']).toContain(profilHaber(MAGAZA as unknown as SubeProfili));
+  for (const [kim, pin] of Object.entries(PINS)) await h.login(kim, pin);
+  const categoryId = client.db.select().from(client.schema.categories).all().find((c) => !c.extSource)!.id;
+  for (const f of FIYATLAR) urun[f] = (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId, kdvRate: 16, name: `Deneme ${f}`, price: f * 100 })).id;
+  const tur = async (name: string, kind: string, zField: string, reference?: string) => (await h.ok<{ id: string }>('patron', 'POST', '/admin/payment-methods', { name, kind, zField, ...(reference ? { reference } : {}) })).id;
+  ids.kart = await tur('Card', 'kart', 'card', 'zorunlu');
+  ids.mpesa = await tur('M-Pesa', 'mobil', 'other', 'zorunlu');
+  ids.havale = await tur('Bank transfer', 'diger', 'other');
+  ids.nakit = h.boot.paymentMethods.find((m) => m.kind === 'nakit')!.id;
+  turler = (await h.acilis('patron')).paymentMethods;
+
+  const gun1 = (await h.ok<{ id: string }>('kasa', 'POST', '/cash/day/open', { openingCash: 0 })).id;
+  dun.kucuk = await satis([295], [['kart', 295]]);
+  dun.buyuk = await satis([4463], [['kart', 4463]]);
+  dun.havale = await satis([500], [['havale', 500]]);
+  dun.coklu = await satis([500, 1000], [['mpesa', 1500]]);
+  dun.ikiTur = await satis([1000], [['kart', 600], ['mpesa', 400]]);
+  dun.zincir = await satis([500], [['kart', 500]]);
+  dun.karma = await satis([295], [['kart', 295]]);
+  dun.iptal = await satis([1000], [['mpesa', 1000]]);
+  dun.nakit = await satis([500], [['nakit', 500]]);
+  const x = await ozet();
+  expect(x.payments.some((p) => 'oncekiGunden' in p)).toBe(false);
+  await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: x.expectedCash });
+  await new Promise((r) => setTimeout(r, 200));
+  const D = client.schema.businessDays;
+  client.db.update(D).set({ date: addDays(businessDate(Date.now()), -1) }).where(eq(D.id, gun1)).run();
+  // Çekmece dolu açılır: önceki günün iadesi nakitle geri verilebilir
+  gun2 = (await h.ok<{ id: string }>('kasa', 'POST', '/cash/day/open', { openingCash: 1_000_000 })).id;
+}, 120_000);
+afterAll(() => h?.cleanup());
+
+describe('önceki günün fişi', () => {
+  it('295 kartla alınmış ürün 395 ile değişir, 100 nakit alınır; başka kart satışı 4.463: cihaz 4.463 gösterir', async () => {
+    await satis([4463], [['kart', 4463]]);
+    expect((await ozet()).payments.some((p) => 'oncekiGunden' in p)).toBe(false);
+    const f = await farki(() => degistir(dun.kucuk, [395], [['nakit', 100]]));
+    expect(f).toEqual({ ...YOK, nakit: 100 });
+    expect((await sistem()).kart).toBe(4463);
+    // Tutar, toplam ve Z alanı satışın tamamını taşımaya devam eder
+    const s = await ozet();
+    const kart = s.payments.find((p) => p.methodId === ids.kart)!;
+    expect(kart).toMatchObject({ amount: 475_800, count: 2, oncekiGunden: 29_500 });
+    expect(s.byZField.card).toBe(475_800);
+    expect(s.payments.reduce((a, p) => a + p.amount, 0)).toBe(s.netSales);
+    expect(slipRows(s, turler).find((r) => r.methodId === ids.kart)).toMatchObject({ expected: 446_300, count: 2, oncekiGunden: 29_500 });
+  });
+
+  it('4.463 kartla alınmış ürün 4.250 ile değişir, 213 karta geri verilir: kart satışı yok', async () => {
+    let geri: DegisimDTO['refunds'] = [];
+    expect(
+      await farki(async () => {
+        geri = (await degistir(dun.buyuk, [4250])).d.refunds;
+      }),
+    ).toEqual(YOK);
+    expect(geri).toMatchObject([{ name: 'Card', amount: 21_300 }]);
+  });
+
+  it('kodu olmayan tür (havale) ve nakit: geçen para beklenmez, nakdin hesabı aynı', async () => {
+    expect(await farki(() => degistir(dun.havale, [500]))).toEqual(YOK);
+    expect(await farki(() => degistir(dun.nakit, [500]))).toEqual(YOK);
+    const s = await ozet();
+    expect(s.payments.find((p) => p.methodId === ids.havale)).toMatchObject({ amount: 50_000, oncekiGunden: 50_000 });
+    expect(s.payments.find((p) => p.methodId === ids.nakit)).not.toHaveProperty('oncekiGunden');
+  });
+
+  it('fişin bir ürünü getirilir, sonra ötekisi: iki değişimde de yalnız fark beklenir', async () => {
+    expect(await farki(() => degistir(dun.coklu, [1000], [['mpesa', 500]], [500]))).toEqual({ ...YOK, mpesa: 500 });
+    expect(await farki(() => degistir(dun.coklu, [4250], [['kart', 3250]], [1000]))).toEqual({ ...YOK, kart: 3250 });
+  });
+
+  it('kart ve M-Pesa ile ödenmiş fiş: iki türün geçen kısmı da beklenmez', async () => {
+    const f = await farki(() => degistir(dun.ikiTur, [1000, 100], [['kart', 100]]));
+    expect(f).toEqual({ ...YOK, kart: 100 });
+  });
+
+  it('art arda iki değişim: önceki günün parası ikinci yeni satışta da beklenmez, bugün alınan fark beklenir', async () => {
+    let ilk!: OrderDTO;
+    expect(
+      await farki(async () => {
+        ilk = (await degistir(dun.zincir, [1000], [['mpesa', 500]])).satis;
+      }),
+    ).toEqual({ ...YOK, mpesa: 500 });
+    expect(await farki(() => degistir(ilk, [1000, 100], [['nakit', 100]]))).toEqual({ ...YOK, nakit: 100 });
+  });
+
+  it('geçen kart ile aynı satışta bugün çekilen kart, kodları aynı görünse de ikinci değişimde ayrılır', async () => {
+    let ilk!: OrderDTO;
+    expect(
+      await farki(async () => {
+        ilk = (await degistir(dun.karma, [395], [['kart', 100]])).satis;
+      }),
+    ).toEqual({ ...YOK, kart: 100 });
+    // Asıl fişin iki kart ödemesinin kodu aynıysa ayrım koddan değil, yazılan kaynaktan gelir
+    const P = client.schema.payments;
+    client.db.update(P).set({ reference: 'AYNIKOD001' }).where(eq(P.orderId, ilk.id)).run();
+    expect(await farki(() => degistir(ilk, [395]))).toEqual(YOK);
+  });
+
+  it('değişimin yeni satışından kalem iadesi, sonra satışın iptali: geçen kısım yine beklenmez', async () => {
+    const eski = await oku(dun.iptal.id);
+    let yeni!: OrderDTO;
+    expect(
+      await farki(async () => {
+        yeni = (await degistir(eski, [500, 1000], [['mpesa', 500]])).satis;
+      }),
+    ).toEqual({ ...YOK, mpesa: 500 });
+    // Sondan geri verilir: bugünün 500'ü çıkar, önceki günün 1.000'i kalır
+    const kalem = yeni.items.find((i) => i.unitPrice === 50_000)!;
+    expect(await farki(() => h.ok('mudur', 'POST', `/orders/${yeni.id}/refund-items`, { items: [{ itemId: kalem.id, qty: 1 }], reason: 'Test', references: [{ methodId: ids.mpesa, reference: kod('IA') }] }))).toEqual({ ...YOK, mpesa: -500 });
+    // Satışın bütünü iptal: geçen ödeme de düşer, beklenen değişmez
+    const kalan = yeni.items.find((i) => i.unitPrice === 100_000)!;
+    expect(await farki(() => h.ok('mudur', 'POST', `/orders/${yeni.id}/refund-items`, { items: [{ itemId: kalan.id, qty: 1 }], reason: 'Test' }))).toEqual(YOK);
+    expect((await oku(yeni.id)).status).toBe('iptal');
+  });
+});
+
+describe('bugünün fişi', () => {
+  it('pahalı, eşit, ucuz: cihazın gösterdiği kadar; satırda alan yok', async () => {
+    const once = (await ozet()).payments.find((p) => p.methodId === ids.kart)!.oncekiGunden;
+    // 295 kart; değişince 100 nakit alınır: cihazda 295 satış durur
+    expect(await farki(async () => degistir(await satis([295], [['kart', 295]]), [395], [['nakit', 100]]))).toEqual({ ...YOK, kart: 295, nakit: 100 });
+    expect(await farki(async () => degistir(await satis([500], [['kart', 500]]), [500]))).toEqual({ ...YOK, kart: 500 });
+    // 4.463 kart; 213 karta geri verilir
+    expect(await farki(async () => degistir(await satis([4463], [['kart', 4463]]), [4250]))).toEqual({ ...YOK, kart: 4250 });
+    expect((await ozet()).payments.find((p) => p.methodId === ids.kart)!.oncekiGunden).toBe(once);
+  });
+
+  it('bir ürünü getirilen iki türlü fiş, art arda iki değişim ve sonradan iptal', async () => {
+    let yeni!: OrderDTO;
+    expect(
+      await farki(async () => {
+        const eski = await satis([500, 1000], [['kart', 900], ['mpesa', 600]]);
+        yeni = (await degistir(eski, [1000], [['nakit', 500]], [500])).satis;
+        yeni = (await degistir(yeni, [1000, 100], [['kart', 100]])).satis;
+      }),
+    ).toEqual({ ...YOK, kart: 1000, mpesa: 600, nakit: 500 });
+    // Satışın bütünü geri verilir: değişimden kalan 1.000'lik asıl ürünün parası durur
+    const kalemler = yeni.items.filter((i) => !i.voided).map((i) => ({ itemId: i.id, qty: 1 }));
+    const f = await farki(() => h.ok('mudur', 'POST', `/orders/${yeni.id}/refund-items`, { items: kalemler, reason: 'Test' }));
+    expect(f.kart + f.mpesa + f.havale + f.nakit).toBe(-1100);
+    expect((await oku(yeni.id)).payments.every((p) => p.refundedAt)).toBe(true);
+  });
+});
+
+describe('yazılan ve gönderilen', () => {
+  it('kaynak ödeme değişim kaydında, ekranın gördüğü değişimde yok; eski kayıtta tür ve kodla bulunur', async () => {
+    const E = client.schema.exchanges;
+    const P = client.schema.payments;
+    const kayitlar = client.db.select().from(E).all();
+    for (const x of kayitlar) {
+      const gecen = client.db.select().from(P).where(eq(P.orderId, x.saleId)).all().filter((p) => p.note?.startsWith('degisim:'));
+      expect(Object.keys(x.receipt.kaynaklar!).sort()).toEqual(gecen.map((p) => p.id).sort());
+      for (const p of gecen) expect(client.db.select().from(P).where(eq(P.id, x.receipt.kaynaklar![p.id]!)).get()).toMatchObject({ orderId: x.orderId, methodId: p.methodId });
+      const dto = await h.ok<Record<string, unknown>>('kasa', 'GET', `/exchanges/sale/${x.saleId}`);
+      expect(dto).not.toHaveProperty('kaynaklar');
+      expect(dto).not.toHaveProperty('istek');
+    }
+    // 0.103.0'ın yazdığı kayıt gibi: alan yok, tek ödemeli fişlerde sonuç aynı
+    const once = await sistem();
+    const zincir = kayitlar.filter((x) => x.orderId === dun.zincir.id || kayitlar.some((y) => y.orderId === dun.zincir.id && y.saleId === x.orderId));
+    expect(zincir).toHaveLength(2);
+    for (const x of zincir) {
+      const { kaynaklar: _, ...receipt } = x.receipt;
+      client.db.update(E).set({ receipt }).where(eq(E.id, x.id)).run();
+    }
+    expect(await sistem()).toEqual(once);
+    for (const x of zincir) client.db.update(E).set({ receipt: x.receipt }).where(eq(E.id, x.id)).run();
+  });
+
+  it('işlem kodu listesinin işaretlediği tutar, kod sorulan türde beklenenden düşülenle aynı', async () => {
+    const s = await ozet();
+    const { islemKodlari } = await import('../server/services/islem-kodu');
+    const liste = islemKodlari(client.db, gun2);
+    for (const [ad, tur] of [['Card', 'kart'], ['M-Pesa', 'mpesa']] as const) {
+      const isaretli = liste.filter((x) => x.methodName === ad && x.exchange && !x.refunded).reduce((a, x) => a + x.amount, 0);
+      expect(isaretli, ad).toBe(s.payments.find((p) => p.methodId === ids[tur])!.oncekiGunden ?? 0);
+      expect(isaretli, ad).toBeGreaterThan(0);
+    }
+  });
+
+  it('panel gövdesinde alan yok, tutarlar satışın tamamı; kapanan günün Z özeti onu saklar', async () => {
+    const { buildDayPayload } = await import('../server/sync/lafmaliyet');
+    const s = await ozet();
+    await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: s.expectedCash });
+    const govde = buildDayPayload(gun2) as unknown as { payments: { name: string; amount: number }[] };
+    expect(JSON.stringify(govde)).not.toMatch(/oncekiGunden|kaynaklar|exchange|degisim/i);
+    expect(Object.fromEntries(govde.payments.map((p) => [p.name, p.amount]))).toMatchObject(Object.fromEntries(s.payments.map((p) => [p.name, p.amount / 100])));
+    const gun = await h.ok<{ summary: ZSummary }>('patron', 'GET', `/cash/days/${gun2}`);
+    expect(gun.summary.payments).toEqual(s.payments);
+  });
+});
+
+describe('gecenAsli', () => {
+  it('kalanı geçerken yazılan ödemeye kadar izler; öbürlerinde null', () => {
+    const p = [
+      { id: 'A', note: 'degisim:7' },
+      { id: 'B', note: `${REFUND_REWRITE}A` },
+      { id: 'C', note: `${REFUND_REWRITE}B` },
+      { id: 'D', note: null },
+      { id: 'E', note: `${REFUND_REWRITE}D` },
+      { id: 'F', note: `${REFUND_REWRITE}F` },
+      { id: 'G', note: `${REFUND_REWRITE}yok` },
+    ];
+    expect(p.map((x) => gecenAsli(x, p))).toEqual(['A', 'A', 'A', null, null, null, null]);
+  });
+});

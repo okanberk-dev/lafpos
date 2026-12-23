@@ -1,5 +1,6 @@
 import { useEk, useProfil } from '@/lib/profilKapisi';
-import { kapiAcik } from '@shared/profil-ekranlari';
+import type { SubeProfili } from '@shared/profil';
+import { kapiAcik, rolAnahtari } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, FlaskConical, KeyRound, Rocket } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -29,7 +30,7 @@ type Ceviri = (k: DilAnahtari, d?: Record<string, string | number>) => string;
 const rangeText = (r: DayRangeDTO, t: Ceviri, dil: Dil) =>
   t(r.days === 1 ? 'deneme.gunSayisiBir' : 'deneme.gunSayisi', { sayi: sayi(r.days, dil) }) + (r.from && r.to ? (r.from === r.to ? ` (${fmtDay(r.from, dil)})` : ` (${fmtDay(r.from, dil)} – ${fmtDay(r.to, dil)})`) : '');
 /** İlk personelin rolü ("Patron", "Müdür", "Barista"; shared/acilis.ts ILK_PERSONEL_ETIKETI) sözlükten */
-const rolAdi = (t: Ceviri, rol: IlkPersonelRolu) => t(`deneme.rol.${rol}`);
+const rolAdi = (t: Ceviri, rol: IlkPersonelRolu, profil: SubeProfili | null) => t(rol === 'kasiyer' && !kapiAcik('mutfak', profil) ? rolAnahtari(rol, profil) : `deneme.rol.${rol}`);
 
 /**
  * Yönetim › Ayarlar ve yedek › Deneme modu (yalnız patron). Yeni kurulum deneme modunda açılır: satışlar eğitimdir.
@@ -76,7 +77,7 @@ export function DenemeCard() {
         >
           <div className="grid gap-3 text-sm">
             <p className="text-ink-2">
-              {parcala(t('ayarlar.deneme.not'), {
+              {parcala(t(kapiAcik('masa', profil) ? 'ayarlar.deneme.not' : 'ayarlar.deneme.notMagaza'), {
                 yazarkasa: kapiAcik('yazarkasa', profil) ? t('ayarlar.deneme.yazarkasa') : '',
                 kurulum: kapiAcik('masa', profil) ? t('ayarlar.deneme.kurulumMasa') : t('ayarlar.deneme.kurulum'),
               })}
@@ -369,7 +370,7 @@ function PinAdimi({
             <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
               {ilk.map((k) => (
                 <li key={k.rol}>
-                  {rolAdi(t, k.rol)}: <b className="font-semibold text-ink">{k.ad}</b>
+                  {rolAdi(t, k.rol, profil)}: <b className="font-semibold text-ink">{k.ad}</b>
                 </li>
               ))}
             </ul>
@@ -378,7 +379,7 @@ function PinAdimi({
         )}
         {acik?.adim === 'hazir' && acik.ilkPersonelAtlanan && acik.ilkPersonelAtlanan.length > 0 && (
           <Notice tone="warn" title={t('deneme.inmeyenler')}>
-            {t('deneme.inmeyenlerNot', { liste: acik.ilkPersonelAtlanan.map((a) => `${rolAdi(t, a.rol)} (${a.ad}): ${sunucuMetni(dil, a.neden)}`).join('. ') })}
+            {t('deneme.inmeyenlerNot', { liste: acik.ilkPersonelAtlanan.map((a) => `${rolAdi(t, a.rol, profil)} (${a.ad}): ${sunucuMetni(dil, a.neden)}`).join('. ') })}
           </Notice>
         )}
         {finalize ? (
@@ -387,7 +388,7 @@ function PinAdimi({
               <h3 className="font-semibold">{t('deneme.silinecekGunler')}</h3>
               <p className="mt-1.5 text-ink-2">
                 {gone && gone.days > 0 ? (
-                  <>{parcala(t('deneme.silinecekGunlerNot'), { aralik: <b className="tabular font-semibold text-ink">{rangeText(gone, t, dil)}</b> })}</>
+                  <>{parcala(t(kapiAcik('masa', profil) ? 'deneme.silinecekGunlerNot' : 'deneme.silinecekGunlerNotMagaza'), { aralik: <b className="tabular font-semibold text-ink">{rangeText(gone, t, dil)}</b> })}</>
                 ) : (
                   t('deneme.silinecekYok')
                 )}
@@ -495,7 +496,7 @@ function IlkPersonelSonucu({ sonuc, footerEl, onClose }: { sonuc: IlkPersonelOze
             <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
               {sonuc.islenen.map((k) => (
                 <li key={k.rol}>
-                  {rolAdi(t, k.rol)}: <b className="font-semibold text-ink">{k.ad}</b>
+                  {rolAdi(t, k.rol, profil)}: <b className="font-semibold text-ink">{k.ad}</b>
                 </li>
               ))}
             </ul>
@@ -507,7 +508,7 @@ function IlkPersonelSonucu({ sonuc, footerEl, onClose }: { sonuc: IlkPersonelOze
             <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
               {sonuc.atlanan.map((k) => (
                 <li key={k.rol}>
-                  {rolAdi(t, k.rol)} ({k.ad}): {sunucuMetni(dil, k.neden)}
+                  {rolAdi(t, k.rol, profil)} ({k.ad}): {sunucuMetni(dil, k.neden)}
                 </li>
               ))}
             </ul>

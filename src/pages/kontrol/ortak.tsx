@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge, EmptyState, FLOAT_CARD, Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { type Ceviri, useHesapT, useT } from '@/lib/dil';
+import { useRolAdi } from '@/lib/profilKapisi';
 import { type BekleyenIs, gecmisAdiyla, GECMIS_TON, type Hedef } from './yardimci';
 
 /** Sekmelerin ortak verisi (KontrolPage hazırlar) */
@@ -69,11 +70,11 @@ export function GecmisRozeti({ durum }: { durum: GecmisDurumu }) {
 
 /** Rol rozeti sakin ve renksiz (rol bir durum değil); patron kilitle ayrılır (Yönetim › Personel gibi) */
 export function RolRozeti({ rol }: { rol: Role }) {
-  const t = useT();
+  const rolAdi = useRolAdi();
   return (
     <Badge>
       {rol === 'patron' && <Lock aria-hidden="true" className="size-3" />}
-      {t(`rol.${rol}`)}
+      {rolAdi(rol)}
     </Badge>
   );
 }

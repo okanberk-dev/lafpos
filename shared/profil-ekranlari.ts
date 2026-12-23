@@ -493,6 +493,18 @@ export const PROFIL_ROLLERI: Readonly<Partial<Record<Role, ProfilKapiAnahtari>>>
 
 export const rolAcik = (rol: Role, p: SubeProfili | null | undefined): boolean => kapiAcik(PROFIL_ROLLERI[rol], p);
 
+/** Yeni kişinin formda ilk rolü: garson; mağazada garson olmadığından kasiyer. Patron kendiliğinden seçili gelmez */
+export const yeniKisiRolu = (p: SubeProfili | null | undefined): Role => (rolAcik('garson', p) ? 'garson' : 'kasiyer');
+
+/**
+ * Kişi formunun rolü: bu şubede seçilebilen rol ya da kişinin kayıtlı rolü, değilse yeni kişinin ilk rolü. Seçim kutusu ve
+ * kaydedilen ikisi de bunu okur: kutuda görünen neyse o yazılır
+ */
+export const formRolu = (rol: Role, kayitli: Role | undefined, p: SubeProfili | null | undefined): Role => (rol === kayitli || rolAcik(rol, p) ? rol : yeniKisiRolu(p));
+
+/** Rolün ekrandaki adının sözlük anahtarı: mağazada bar yok, "Kasiyer / Barista" yalnız "Kasiyer"dir */
+export const rolAnahtari = (rol: Role, p: SubeProfili | null | undefined): `rol.${Role}` | 'rol.magaza.kasiyer' => (rol === 'kasiyer' && !kapiAcik('mutfak', p) ? 'rol.magaza.kasiyer' : `rol.${rol}`);
+
 /** Kapıya bağlı ödeme türü cinsleri: yemek kartı ve yemek platformu Türkiye kafesinin */
 export const PROFIL_ODEME_CINSLERI: Readonly<Record<string, ProfilKapiAnahtari>> = { yemek: 'yemekKarti', online: 'paketPlatform' };
 
@@ -517,6 +529,7 @@ export const PROFIL_KARTLARI = {
   odaUcreti: 'karaoke',
   siteEsitleme: 'site',
   seceneklerSor: 'secenek',
+  boylar: 'secenek',
 } as const satisfies Record<string, ProfilKapiAnahtari>;
 
 /**

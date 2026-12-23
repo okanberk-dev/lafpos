@@ -39,7 +39,7 @@ const ESKI: [DilAnahtari, string][] = [
 
 describe('sözlük', () => {
   it('Türkçesi eski metnin aynısı, İngilizcesi var ve Türkçe harf taşımaz', () => {
-    for (const [k, v] of [...ESKI, ['ayarlar.deneme.sayacMagaza', tr['ayarlar.deneme.sayac']] as [DilAnahtari, string]]) {
+    for (const [k, v] of [...ESKI, ['ayarlar.deneme.sayacMagaza', 'Şu ana kadar: {adisyon} satış, {odeme} ödeme, {gun} gün'] as [DilAnahtari, string]]) {
       expect(tr[k], k).toBe(v);
       expect(en[k], k).toBeTruthy();
       expect(en[k]!, k).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
@@ -72,9 +72,9 @@ describe('"Denemeyi bitir": silinecek kayıtlar', () => {
     'Denetim kaydı (2.100); yerine bu işlemin kaydı yazılır',
   ];
 
-  it('kafede ve Türkiye mağazasında liste ve sayı biçimi aynen', () => {
+  it('kafede liste ve sayı biçimi aynen; Türkiye mağazasında yalnız adisyon yerine satış', () => {
     expect(metin(null, 'tr')).toEqual(kafe);
-    expect(metin({ ...magaza, ulke: 'TR', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'tr', vergi: undefined } as SubeProfili, 'tr')).toEqual(kafe);
+    expect(metin({ ...magaza, ulke: 'TR', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'tr', vergi: undefined } as SubeProfili, 'tr')).toEqual([kafe[0]!.replace('Adisyonlar', 'Satışlar'), ...kafe.slice(1)]);
   });
 
   it('Türkiye dışındaki mağazada yazarkasa, rezervasyon ve paket platformu yok; sayılar ekranın dilinde', () => {

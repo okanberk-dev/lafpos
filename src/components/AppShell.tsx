@@ -1,4 +1,5 @@
 import { useProfil } from '@/lib/profilKapisi';
+import { rolAnahtari } from '@shared/profil-ekranlari';
 import { ChevronDown, Expand, Lock, LogOut, MoreHorizontal, RotateCw, Search, Shrink, SlidersHorizontal, SquarePlus, WifiOff } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
@@ -305,8 +306,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
     );
   const tabPill = (_on: boolean) => 'grid h-7 place-items-center';
   // Menünün başlığı kişi: adı ve rolü (tek şubeli kasada işletmenin adı bilgi taşımaz)
-  const rolAnahtari = `rol.${me.role}`;
-  const roleLabel = cevirisiVar(dil, rolAnahtari) ? cevir(dil, rolAnahtari) : ROLE_LABELS[me.role];
+  const rolKey = rolAnahtari(me.role, profil);
+  const roleLabel = cevirisiVar(dil, rolKey) ? cevir(dil, rolKey) : ROLE_LABELS[me.role];
   const menuSubtitle = REMOTE ? t('cekmece.yalnizGoruntuleme') : (roleLabel !== me.name ? roleLabel : undefined);
   // Uzaktan giriş ekranı parola sormadan giriyorsa (demo ya da parolasız görünüm) çıkış aynı oturumu yeniden açar: satır yok
   const remoteSignOut = useRemoteSignOut();

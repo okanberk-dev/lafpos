@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { degisimdenGecen } from '@shared/degisim';
+import { gecenAsli } from '@shared/degisim';
 import { islemKoduBicimi, ISLEM_KODU_BICIM_METNI, islemKoduNormal, islemKoduTumGecmis } from '@shared/islem-kodu';
 import { tl } from '@shared/money';
 import { islemKoduAcik } from '@shared/profil';
@@ -171,16 +171,20 @@ export function islemKoduAsimKaydi(t: Tx, fx: Effects, actor: Actor, karar: Isle
 /**
  * Önceki günün fişinden değişimle bugünün satışına geçen ödemeler (docs/kenya/iade-tasarim.md §9): para o gün alınmıştır,
  * bugünün ekstresinde ve kart cihazının raporunda yoktur. Bugünün fişinden geçen ödeme bugün alınmıştır ve sayılmaz; o fiş de
- * bir değişim satışıysa asıl ödemesine bakılır (aynı tür ve kod; belirsizse bugünün ödemesi sayılır). Değişimsiz günde boş
+ * bir değişim satışıysa asıl ödemesine bakılır (değişim kaydının `kaynaklar`ı; eski kayıtta aynı tür ve kod, belirsizse
+ * bugünün ödemesi sayılır). Değişimsiz günde boş. İşlem kodu listesinin işareti ve gün sonunda slipte beklenen tutar buradan
  */
-function oncekiGundenGecenler(t: Tx | DB, dayId: string): Set<string> {
+export function oncekiGundenGecenler(t: Tx | DB, dayId: string): Set<string> {
   const gecen = new Set<string>();
   const odemeleri = (orderId: string) => t.select().from(schema.payments).where(eq(schema.payments.orderId, orderId)).all();
   for (const x of t.select().from(schema.exchanges).where(eq(schema.exchanges.dayId, dayId)).orderBy(asc(schema.exchanges.no)).all()) {
     const satis = odemeleri(x.saleId);
     const kaynak = x.returnId ? [] : odemeleri(x.orderId);
-    for (const p of satis.filter((o) => degisimdenGecen(o, satis))) {
-      const asil = kaynak.filter((k) => k.methodId === p.methodId && (k.reference ?? '') === (p.reference ?? ''));
+    for (const p of satis) {
+      const gecis = gecenAsli(p, satis);
+      if (!gecis) continue;
+      const kaynagi = x.receipt.kaynaklar?.[gecis];
+      const asil = kaynak.filter((k) => (kaynagi ? k.id === kaynagi : k.methodId === p.methodId && (k.reference ?? '') === (p.reference ?? '')));
       if (x.returnId || (asil.length > 0 && asil.every((k) => gecen.has(k.id)))) gecen.add(p.id);
     }
   }

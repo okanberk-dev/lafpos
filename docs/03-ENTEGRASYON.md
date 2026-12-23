@@ -3441,7 +3441,8 @@ değişmez** (`tests/profil-kapilari-sabit.test.ts`: menü, açılış verisi, k
 - **Yetkiler ve roller:** kapalı ekranın yetkileri (`masa.islem`, `mutfak.ekran`, `rezervasyon.yonet`) rol ve personel
   ekranında görünmez; düzenleme onları ne siler ne ekler (kayıtlı rol setleri ve kişinin ek ya da kaldırılan yetkileri
   korunur). İşi kapalı ekranda olan rol (garson, bar ekranı) yeni personele ve rol değişikliğinde seçilemez (403); var olan
-  hesap rolünde kalır. Mağazada yetki adları kafe sözü geçmeden ("Satış açma ve ürün ekleme").
+  hesap rolünde kalır. Yeni kişinin formu mağazada kasiyerle açılır (`yeniKisiRolu`), kutuda görünen rol kaydedilenle aynıdır.
+  Mağazada yetki adları kafe sözü geçmeden ("Satış açma ve ürün ekleme"), "Kasiyer / Barista" da "Kasiyer" (`rolAnahtari`).
 - **AsilPOS Uzaktan komutları** kasada aynı kapıdan geçer: servis modu ve seçenek komutları mağazada, yerel ikiz ve paket
   eşlemesi komutu mağazada ve yurt dışında reddedilir, ret kasanın denetim kaydına yazılır (`uzaktan.red`); komutun
   çağırdığı uç da aynı uç kapısından geçer. Uzaktan'ın kendi arayüzü değişmez (KP-11).

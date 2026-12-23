@@ -240,8 +240,16 @@ durur (`IadeBelgesiDTO.exchange`) ve aynı kâğıdı basar; iade fişi basılma
 kâğıdın başında ve sonunda "SATIŞ İPTAL EDİLDİ" yazar, iade kodu basılmaz. Deneme gününün fişi iki dilde de "Deneme değişimi"
 satırını taşır.
 
-**Rapor ve panel.** Satışlar yeni satışı, iadeler iadeyi tam sayar (aynı günde eski satış küçülür); net fark kalır. Kasanın gün
-raporu ve Z fişi (banka gün sonuyla basılan da) değişimi olan günde "Değişim: n" yazar. Gün sonunun işlem kodu listesinde ve CSV'sinde önceki günün fişinden
-geçen ödeme "Değişimden" işaretlidir ve karşılaştırılacak ödemelerden sayılmaz: para o günün ekstresindedir. Bugünün fişinden
-geçen ödeme bugün alınmıştır, işaretlenmez. Gün yükü değişmez ve `PROFIL_SEVIYESI` yükselmez: eski sürüm aynı iade,
-satış ve ödeme satırlarını okur, toplamları tutar.
+**Gün sonu.** Önceki günün fişinden geçen para bugün cihazdan geçmedi: özetin ödeme satırında `oncekiGunden` olarak ayrılır
+(yalnız nakit dışı türde ve böyle bir değişim varsa) ve sayımın beklediği tutardan düşülür (`src/lib/cashCount.ts` `slipRows`);
+satırın altında tutarıyla yazar. Bugünün fişinden geçen para bugün alınmıştır, düşülmez. Nakdin beklenen tutarı iadeyi zaten
+düşer. Örnek: dün kartla 295, yeni ürün 395, fark nakit; bugünün öbür kart satışı 4.463 ise kart satırı 4.758 taşır, sayım
+4.463 bekler. Satırın tutarı, toplamlar, vergi, Z ve panelin gövdesi değişmez.
+
+**Rapor ve panel.** Satışlar yeni satışı, iadeler iadeyi tam sayar (aynı günde eski satış küçülür); net fark kalır. Kasanın
+gün raporu ve Z fişi (banka gün sonuyla basılan da) değişimi olan günde "Değişim: n" yazar. Gün sonunun işlem kodu
+listesinde ve CSV'sinde önceki günün fişinden geçen ödeme "Değişimden" işaretlidir ve karşılaştırılacak ödemelerden
+sayılmaz: para o günün ekstresindedir. Bugünün fişinden geçen ödeme bugün alınmıştır, işaretlenmez. Değişim kaydı geçen her
+ödemenin asıl fişteki ödemesini de tutar (`exchanges.receipt` `kaynaklar`): yeni satış aynı gün yeniden değişirse önceki
+günün parası bugün çekilenden ayrılır. Gün yükü değişmez ve `PROFIL_SEVIYESI` yükselmez: eski sürüm aynı iade, satış ve
+ödeme satırlarını okur, toplamları tutar.

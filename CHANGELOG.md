@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.104.0 (24 Aralık 2026)
+
+- Mağazada önceki günün fişinden yapılan değişim gün sonunda kart ya da M-Pesa farkı göstermez: "Sistem" tutarı yalnız bugün
+  cihazdan geçen parayı bekler, değişimle geçen tutar satırın altında yazar.
+- Mağazada Yönetim › Personel'de yeni kişinin rolü Kasiyer gelir; listede görünen rol neyse o kaydedilir.
+- Mağazada kasiyer rolünün adı "Kasiyer"dir. Yönetim › Ayarlar ve yedek'te adisyon yerine satış ve fiş yazar, M ve L boy
+  alanları görünmez.
+
 ## 0.103.0 (23 Aralık 2026)
 
 - Mağazada Yönetim › Stok'un "Az kalan" listesi, Asil yönetim panelinde ürüne ya da mağazaya verdiğiniz eşiği kullanır. Eşiği

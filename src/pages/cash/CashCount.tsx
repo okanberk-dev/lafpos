@@ -288,6 +288,7 @@ export function SlipCounts({
                     {` · ${t('sayim.slip.islem', { sayi: m.count ?? 0 })}`}
                   </span>
                 )}
+                {!!m.oncekiGunden && <span className="block text-xs text-muted">{t('sayim.slip.degisimden', { tutar: tl(m.oncekiGunden) })}</span>}
               </span>
               <input
                 defaultValue={counted != null ? String(counted / 100).replace('.', ',') : ''}

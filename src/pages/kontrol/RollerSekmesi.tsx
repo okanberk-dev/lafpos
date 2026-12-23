@@ -10,7 +10,7 @@ import { errorMessage } from '@/lib/api';
 import { useSiteBagli } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
-import { useProfil } from '@/lib/profilKapisi';
+import { useProfil, useRolAdi } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
@@ -31,6 +31,7 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
   const dil = useDilDegeri();
   const site = useSiteBagli();
   const profil = useProfil();
+  const rolAdi = useRolAdi();
   const roller = useMemo<KontrolRol[]>(
     () => ROLES.map((r) => durum?.roller.find((x) => x.rol === r) ?? { rol: r, izinler: r === 'patron' ? ALL_PERMISSIONS : ROLE_DEFAULTS[r], ozel: false, kisi: 0 }),
     [durum?.roller],
@@ -76,7 +77,7 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
           const komut = await gonder({ tur: 'rol.yetki', veri: { rol: x.rol, izinler } });
           setGonderilen((g) => ({ ...g, [x.rol]: { izinler, id: komut.id } }));
         } catch (e) {
-          toast.err(`${t(`rol.${x.rol}`)}: ${errorMessage(e, dil)}`);
+          toast.err(`${rolAdi(x.rol)}: ${errorMessage(e, dil)}`);
           return;
         }
         setTaslak((onceki) => {
@@ -98,7 +99,7 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
             <Select value={r.rol} onChange={(e) => setSecili(e.target.value as Role)}>
               {roller.map((x) => (
                 <option key={x.rol} value={x.rol}>
-                  {joinMeta([t(`rol.${x.rol}`), t('hesap.roller.kisi', { n: x.kisi }), bekliyor(x) && t('hesap.roller.bekliyor'), degisen.includes(x) && t('hesap.roller.degisti')])}
+                  {joinMeta([rolAdi(x.rol), t('hesap.roller.kisi', { n: x.kisi }), bekliyor(x) && t('hesap.roller.bekliyor'), degisen.includes(x) && t('hesap.roller.degisti')])}
                 </option>
               ))}
             </Select>
@@ -164,7 +165,7 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
           <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-[var(--r-card)] border border-[var(--card-line)] bg-surface px-4 py-3 shadow-[var(--shadow-lift)] sm:px-5">
             <span className="flex min-w-0 flex-[1_1_12rem] items-center gap-2 text-[13px] text-ink-2">
               <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[var(--admin-warning)]" />
-              {degisen.length === 1 ? t('roller.kaydedilmemisRol', { rol: t(`rol.${degisen[0].rol}`) }) : t('roller.kaydedilmemisSayi', { sayi: degisen.length })}
+              {degisen.length === 1 ? t('roller.kaydedilmemisRol', { rol: rolAdi(degisen[0].rol) }) : t('roller.kaydedilmemisSayi', { sayi: degisen.length })}
             </span>
             <div className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
               <Button disabled={kaydediyor} onClick={() => setTaslak({})}>

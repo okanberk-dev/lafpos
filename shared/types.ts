@@ -932,7 +932,11 @@ export interface ZSummary {
   voidAfterSendCount: number;
   service: number;
   netSales: number;
-  payments: { methodId: string; name: string; zField: ZField; channel: string | null; count: number; amount: number; tips: number }[];
+  /**
+   * `oncekiGunden` (0.104.0): `amount`'un önceki günün fişinden değişimle geçen kısmı; bugün cihazdan geçmedi, slipte
+   * beklenmez (src/lib/cashCount.ts `slipRows`). Yalnız nakit dışı türde ve böyle bir değişim varsa; panele gitmez
+   */
+  payments: { methodId: string; name: string; zField: ZField; channel: string | null; count: number; amount: number; tips: number; oncekiGunden?: number }[];
   byZField: Record<ZField, number>;
   /**
    * Yazarkasadan geçmeyen kart ve nakit (bahşiş hariç; shared/order-calc.ts `offDeviceTotals`): `byZField`'ın kart ve

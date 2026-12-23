@@ -126,6 +126,8 @@ export interface SlipRow {
   /** Beklenen tutara dahil bahşiş */
   tips: number | null;
   count: number | null;
+  /** Önceki günün fişinden değişimle geçen, slipte beklenmeyen tutar (yalnız varsa) */
+  oncekiGunden?: number;
   /**
    * Telefondaki uygulamadan alınan yemek kartı (tahsilat yolu `harici`): satır slip değil uygulamanın günlük toplamını
    * sorar. Kapatılmış türde bilinmez (açılış verisinde yok): slip
@@ -138,8 +140,9 @@ export interface SlipRow {
  * ödemenin türüyle alınır: kartla verilen bahşiş karttan çekilir, slip tutar + bahşişi gösterir (nakit bahşiş de
  * beklenen nakde böyle girer). Bu yüzden beklenen = ödeme tutarı + bahşiş. Açık hesap (cari) böyle değil: müşterinin
  * hesabına yalnız ödeme tutarı borç yazılır, bahşiş yazılmaz; satırı müşterilere yazılan borçla karşılaştırılır,
- * beklenen = ödeme tutarı. Özet yoksa kör sayım: satırlar açılış verisinin ödeme türlerinden (açık hesap hariç),
- * sistem tarafı boş.
+ * beklenen = ödeme tutarı. Önceki günün fişinden değişimle geçen kısım (`oncekiGunden`) bugün cihazdan geçmedi:
+ * beklenenden düşülür. Özet yoksa kör sayım: satırlar açılış verisinin ödeme türlerinden (açık hesap hariç), sistem
+ * tarafı boş.
  */
 export function slipRows(summary: ZSummary | null, methods: PaymentMethodDTO[]): SlipRow[] {
   const phone = new Set(methods.filter((m) => m.kind === 'yemek' && m.collectVia === 'harici').map((m) => m.id));
@@ -150,7 +153,7 @@ export function slipRows(summary: ZSummary | null, methods: PaymentMethodDTO[]):
     .filter((p) => p.zField !== 'cash')
     .map((p) => {
       const tips = cari.has(p.methodId) ? 0 : p.tips;
-      return { methodId: p.methodId, name: p.name, expected: p.amount + tips, tips, count: p.count, ...via(p.methodId) };
+      return { methodId: p.methodId, name: p.name, expected: p.amount + tips - (p.oncekiGunden ?? 0), tips, count: p.count, ...(p.oncekiGunden ? { oncekiGunden: p.oncekiGunden } : {}), ...via(p.methodId) };
     });
 }
 

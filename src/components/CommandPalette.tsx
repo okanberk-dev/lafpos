@@ -1,4 +1,5 @@
 import { useProfil } from '@/lib/profilKapisi';
+import { rolAnahtari } from '@shared/profil-ekranlari';
 import { useQuery } from '@tanstack/react-query';
 import { CircleQuestionMark, Coffee, CornerDownLeft, Lock, LogOut, Moon, Plus, Search, Sun, UserPlus, UserRound } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -125,8 +126,8 @@ function Palette({ onClose }: { onClose: () => void }) {
       out.push({ id: 'eylem:personel', group: 'eylem', label: t('personel.ekle'), icon: <UserPlus />, keywords: t('palet.personelEkleAnahtar'), run: go('/yonetim/personel?kisi=yeni') });
       // Kişi tek kişi ikonuyla ve rolüyle (aynı adlı iki kişi ayrılsın); rolüyle aynı adlı hesapta rol yinelenmez
       for (const u of users.data ?? []) {
-        const rolAnahtari = `rol.${u.role}`;
-        const role = cevirisiVar(dil, rolAnahtari) ? cevir(dil, rolAnahtari) : ROLE_LABELS[u.role];
+        const rolKey = rolAnahtari(u.role, profil);
+        const role = cevirisiVar(dil, rolKey) ? cevir(dil, rolKey) : ROLE_LABELS[u.role];
         out.push({ id: `kisi:${u.id}`, group: 'kisi', label: u.name, hint: [role !== u.name && role, !u.active && t('palet.kapali')].filter(Boolean).join(' · '), icon: <UserRound />, run: go(`/yonetim/personel?kisi=${u.id}`) });
       }
     }
