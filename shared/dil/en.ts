@@ -2341,6 +2341,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'kasa.z.bahsis': 'Tips (not in sales)',
   'kasa.z.yazarkasaDisi': 'Not through the fiscal device',
   'kasa.z.kart': 'Card',
+  'kasa.z.diger': 'Other',
   'kasa.z.nakit': 'Cash',
   'kasa.z.yazarkasaDisiNot': 'Payments recorded in AsilPOS without going to the device, excluding tips; their fiscal receipt is issued on the device separately',
   'kasa.z.dokum': 'Sales and cash breakdown',

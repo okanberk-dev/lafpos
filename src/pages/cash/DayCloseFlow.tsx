@@ -18,7 +18,7 @@ import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { type Ceviri, useT } from '@/lib/dil';
 import { tusMetni } from '@/lib/numpad';
-import { useKapi } from '@/lib/profilKapisi';
+import { useEk, useKapi } from '@/lib/profilKapisi';
 import { closeFlowBody, type FarkIpucu, farkIpuclari, handoverFromKeep, keepFromHandover, splitError, suggestedKeep } from '@/lib/cashCount';
 import { cn } from '@/lib/cn';
 import { type DayCloseStep, resetDayCloseDraft, useDayCloseDraft } from '@/lib/dayCloseDraft';
@@ -123,6 +123,7 @@ export function DayCloseFlow({
   const t = useT();
   // Yemek kartı Türkiye kafesinin (KP-12): mağazada ve yurt dışında sayım başlığı ve ipuçları onu anmaz
   const yemekKarti = useKapi('yemekKarti');
+  const magaza = useEk('magazaSatis');
   const qc = useQueryClient();
   const me = useAuth((s) => s.me);
   const d = useDayCloseDraft();
@@ -307,7 +308,7 @@ export function DayCloseFlow({
         }
       >
         <div className="space-y-4 p-5">
-          <DayCloseDone summary={r.summary} closedAt={r.day.closedAt} lafmaliyet={boot.integrations.lafmaliyetPush && !r.day.trainingDay} counted={r.counted} keep={r.keep} handover={r.handover} />
+          <DayCloseDone summary={r.summary} closedAt={r.day.closedAt} lafmaliyet={boot.integrations.lafmaliyetPush && !r.day.trainingDay} counted={r.counted} keep={r.keep} handover={r.handover} mobilTurler={magaza ? boot.paymentMethods.filter((m) => m.kind === 'mobil').map((m) => m.id) : undefined} />
           {device === 'token' && <BekoNotice panel={ladminPush} kart={fotoKartiAcik(boot, r.day)} />}
           {/* Yazarkasa fişinin fotoğrafı (GF1): isteğe bağlı, gün kapandıktan sonra; "Bitti" her zaman kapatır */}
           <DayClosePhotoSlot day={r.day} device={device} />

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Terim } from '@/components/ui/Terim';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/dil';
+import { odemeKarolari } from '@/lib/gun-sonu-karolari';
 import { signedTL } from './CashCount';
 import { type DayCloseMove, MOVE_ICON, type Movement, MovementList } from './Movements';
 
@@ -82,6 +83,7 @@ export function DayCloseDone({
   counted,
   keep,
   handover,
+  mobilTurler,
 }: {
   summary: ZSummary | null;
   closedAt: number | null;
@@ -89,8 +91,12 @@ export function DayCloseDone({
   counted: number | null;
   keep: number | null;
   handover: CloseHandover | null;
+  /** Mağazada mobil para türleri (kimlik): karolar net satışı tamamlar, önceki gün iadesi ayrı. Kafede verilmez */
+  mobilTurler?: string[];
 }) {
   const t = useT();
+  const karolar = summary && mobilTurler ? odemeKarolari(summary, mobilTurler) : null;
+  const iade = karolar ? (summary?.oncekiGunIadeleri?.total ?? 0) : 0;
   const diff = summary?.cashDiff ?? null;
   const uncounted = counted == null;
   return (
@@ -121,6 +127,9 @@ export function DayCloseDone({
             <Tile label={t('kasa.z.netCiro')} value={tl(summary.netSales)} />
             <Tile label={t('kasa.z.nakit')} value={tl(summary.byZField.cash)} />
             <Tile label={t('kasa.z.kart')} value={tl(summary.byZField.card)} />
+            {karolar?.mobil.map((m) => <Tile key={m.id} label={m.ad} value={tl(m.tutar)} />)}
+            {!!karolar?.diger && <Tile label={t('kasa.z.diger')} value={tl(karolar.diger)} />}
+            {iade > 0 && <Tile label={t('iade.z.baslik')} value={`-${tl(iade)}`} />}
             <Tile label={t('kasa.z.kasaFarki')} value={diff == null ? t('kasa.z.sayilmadi') : diff === 0 ? t('kasa.ozet.tuttu') : signedTL(diff)} tone={diff == null ? undefined : diff === 0 ? 'ok' : 'bad'} />
           </>
         ) : (

@@ -2425,6 +2425,7 @@ export const tr = {
   'kasa.z.bahsis': 'Bahşiş (ciro dışı)',
   'kasa.z.yazarkasaDisi': 'Yazarkasadan geçmeyen',
   'kasa.z.kart': 'Kart',
+  'kasa.z.diger': 'Diğer',
   'kasa.z.nakit': 'Nakit',
   'kasa.z.yazarkasaDisiNot': 'Cihaza gitmeden AsilPOS’a yazılan ödemeler, bahşiş hariç; mali fişi yazarkasada ayrıca kesilir',
   'kasa.z.dokum': 'Satış ve kasa dökümü',
