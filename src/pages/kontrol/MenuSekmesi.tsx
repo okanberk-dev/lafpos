@@ -277,7 +277,7 @@ export function MenuSekmesi({
   // Bekleyen satırın notu: geri alma (paylaşılan istekte öteki satırın isteğine dokunulmadığı), kasa çevrimdışıysa süresi
   const notu = (anahtar: string) => {
     const isler = bekleyen.get(anahtar) ?? [];
-    return bekleyenNotu(isler.at(-1)?.komut.at ?? now, cevrimici, isler.some((i) => paylasilan.has(i.komut.id)) ? paylasilanNotu(t) : undefined, t);
+    return bekleyenNotu(isler.at(-1)?.komut.at ?? now, cevrimici, isler.some((i) => paylasilan.has(i.komut.id)) ? paylasilanNotu(t) : undefined, t, dil);
   };
 
   const nedenSatiri = (n: string | null) => n && n !== genel && <p className={cn('border-b border-[var(--admin-divider)] px-5 py-2.5', NEDEN)}>{n}</p>;

@@ -90,7 +90,7 @@ sayılır: kodun bir çeşidinin çevrilmesi çeşitsiz çağrısını çevrilmi
 | Kafe yönetimi (yazarkasa, bağlantı bilgileri, paket platformları, salonlar, müşteri ekranı, seçenekler, mal girişi) | Türkçe kalanlar var: K3 |
 | Uzaktan'ın kalanı: "Tümü" ve ayar farkı, Merkez, İndir, yerel ikizler, servis modu, paket anahtarları, asistan; Yardım (sorular ve terimler) ve kasa asistanı | İngilizce |
 | Uzaktan › Menü'de Asil yönetim panelinin fiyat nedenleri ve hataları, yerel ikizlerin satır notları | İngilizce: bilinen cümle ekranda çevrilir |
-| Kasanın Uzaktan'a yazdığı uzun notlar (menü eşitleme uyarıları, ikizlerin kendiliğinden işlem sonucu, asistan görüşmesinin özeti) | Türkçe: kasanın kaydıdır, veri sayılır |
+| Kasanın Uzaktan'a yazdığı metinler (Geçmiş'teki isteğin özeti ve ret nedeni, menü eşitleme uyarıları, ikizlerin kendiliğinden işlem sonucu, asistan görüşmesinin özeti) | Türkçe: kasanın kaydıdır, veri sayılır |
 
 Kısa kurallar:
 

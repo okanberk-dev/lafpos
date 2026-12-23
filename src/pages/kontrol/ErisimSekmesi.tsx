@@ -3,7 +3,6 @@ import { Copy, KeyRound, Lock, ShieldCheck, ShieldOff, Store, UserMinus } from '
 import { type FormEvent, useId, useState } from 'react';
 import { DAVET_ROLLERI, type DavetRolu, type DavetYaniti, type KontrolPaneli, type UzaktanUye } from '@shared/kontrol';
 import { DIL_ADI, type Dil, DILLER, gecerliDil } from '@shared/dil';
-import { fmtDateTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input, Select } from '@/components/ui/Field';
@@ -12,6 +11,7 @@ import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice } from '@/com
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { useFinePointer } from '@/lib/hooks';
 import { kontrolAnahtari, uyeDavetEt, uyeIkiAdimSifirla, uyeKaldir, uyelerSorgusu, uyeRolDegistir } from '@/lib/kontrol';
 import { type RemoteShop, remoteShopsQuery } from '@/lib/remote';
@@ -174,6 +174,7 @@ function UyeSatiri({
   onSube: () => void;
 }) {
   const t = useT();
+  const dil = useDilDegeri();
   // E-posta Türkçe kurala göre küçültülmez (I → ı olurdu)
   const kendisi = !!ben && ben.toLowerCase() === u.eposta.toLowerCase();
   // İki adımı sahip başkası için sıfırlar (ortamdaki öteki sahip dahil); kendisininkini Hesabım'dan kapatır
@@ -181,7 +182,7 @@ function UyeSatiri({
   // Öteki sahibin sahiplikten çıkınca kalacağı rol ve şubeler önceden yazılır (üyeliği açıksa)
   const cikincaYazilir = u.sabit && !kendisi && u.durum === 'aktif';
   const iz = u.ikiAdimSifirlama;
-  const durum = u.durum === 'davet' ? (u.davetBitis ? t('hesap.erisim.davetSonGun', { tarih: fmtDateTime(u.davetBitis) }) : t('hesap.erisim.davetBekliyor')) : t('personel.etkin');
+  const durum = u.durum === 'davet' ? (u.davetBitis ? t('hesap.erisim.davetSonGun', { tarih: tarihSaat(u.davetBitis, dil) }) : t('hesap.erisim.davetBekliyor')) : t('personel.etkin');
   return (
     <li className={cn(SATIR, 'flex flex-wrap items-center gap-x-4 gap-y-2')}>
       <div className="min-w-0 flex-[1_1_14rem]">
@@ -204,7 +205,7 @@ function UyeSatiri({
         <p className="mt-0.5 text-[13px] text-muted">{durum}</p>
         {!u.sabit && <p className="mt-0.5 text-pretty text-[13px] text-muted [overflow-wrap:anywhere]">{kapsamMetni(u.subeler, dukkanlar, t)}</p>}
         {u.cikinca && <p className={cn('mt-0.5 [overflow-wrap:anywhere]', NEDEN)}>{t('erisim.cikinca.satir', { rol: t(`hesap.uyeRol.${u.cikinca.rol}`), subeler: kapsamMetni(u.cikinca.subeler, dukkanlar, t) })}</p>}
-        {iz && <p className={cn('mt-0.5', NEDEN)}>{t('ikiAdim.sifirlama.iz', { tarih: fmtDateTime(iz.at), kim: iz.kim === 'ortam' ? t('ikiAdim.sifirlama.ortam') : iz.kim })}</p>}
+        {iz && <p className={cn('mt-0.5', NEDEN)}>{t('ikiAdim.sifirlama.iz', { tarih: tarihSaat(iz.at, dil), kim: iz.kim === 'ortam' ? t('ikiAdim.sifirlama.ortam') : iz.kim })}</p>}
         {u.sabit && <p className={cn('mt-0.5', NEDEN)}>{t('hesap.erisim.sabitNot')}</p>}
       </div>
       {(!u.sabit || sifirlanir || cikincaYazilir) && (
@@ -325,7 +326,7 @@ function DavetFormu({ ilk, onClose, onDavet }: { ilk: { eposta: string; rol: Dav
               {t('hesap.erisim.kopyala')}
             </Button>
           </div>
-          <p className={NOT}>{t('hesap.erisim.sonGun', { not: davetNotu, tarih: fmtDateTime(davet.bitis) })}</p>
+          <p className={NOT}>{t('hesap.erisim.sonGun', { not: davetNotu, tarih: tarihSaat(davet.bitis, dil) })}</p>
         </div>
       </Modal>
     );

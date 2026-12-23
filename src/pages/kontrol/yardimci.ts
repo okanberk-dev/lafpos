@@ -30,9 +30,9 @@ import { PROFIL_EK_YETKILERI } from '@shared/profil-ekranlari';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
 import { cevir, type Degerler, type Dil, type DilAnahtari } from '@shared/dil';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
-import { fmtDateTime } from '@shared/time';
 import type { BootstrapDTO } from '@shared/types';
 import { satistaGorunur, siteMenuIdOf } from '@shared/urun-kaynagi';
+import { tarihSaat } from '../../lib/rapor-bicim';
 import { REMOTE_STALE_MS } from '../../lib/remote';
 
 /**
@@ -368,10 +368,10 @@ export function geriAlKarari<K extends Pick<KontrolGecmisi, 'id' | 'kim'>>(
  * Bekleyen işlemin satırdaki notu. Kasa çevrimiçiyse yalnız geri alma; çevrimdışıysa işlemin ne zamana dek geçerli
  * olduğu da (kasa `KOMUT_OMRU_MS`'ten eski isteği uygulamaz). `at`: işlemin kuyruğa girdiği an
  */
-export function bekleyenNotu(at: number, cevrimici: boolean, geriAl?: string, t: Ceviri = TR): string {
+export function bekleyenNotu(at: number, cevrimici: boolean, geriAl?: string, t: Ceviri = TR, dil: Dil = 'tr'): string {
   const metin = geriAl ?? t('kontrol.bekleyen.dokun');
   if (cevrimici) return metin;
-  return t('kontrol.bekleyen.cevrimdisi', { geriAl: metin, an: fmtDateTime(at + KOMUT_OMRU_MS) });
+  return t('kontrol.bekleyen.cevrimdisi', { geriAl: metin, an: tarihSaat(at + KOMUT_OMRU_MS, dil) });
 }
 
 // ─── Menü satırları (uzaktan özetin açılış verisinden) ───────────────────────
@@ -986,25 +986,25 @@ export const hesapDuyurulari = (hesapT: Ceviri) => ({
 });
 
 /** Son görülme: "az önce", "12 dk önce", "3 sa önce", bir günden eskisi tarih ve saat */
-export function gorulmeMetni(at: number | null | undefined, simdi: number, t: Ceviri = TR): string {
+export function gorulmeMetni(at: number | null | undefined, simdi: number, t: Ceviri = TR, dil: Dil = 'tr'): string {
   if (at == null) return t('kontrol.gorulme.hic');
   const dk = Math.floor(Math.max(0, simdi - at) / 60_000);
   if (dk < 1) return t('kontrol.gorulme.azOnce');
   if (dk < 60) return t('kontrol.gorulme.dk', { dk });
   if (dk < 24 * 60) return t('kontrol.gorulme.sa', { sa: Math.floor(dk / 60) });
-  return fmtDateTime(at);
+  return tarihSaat(at, dil);
 }
 
 /**
  * Kişinin son girişi (Ekip satırı). Kasa saati saat başına yuvarlar (her girişte özet değişmesin): giriş `at` ile bir
  * saat sonrası arasındadır, dakika gösterilmez
  */
-export function sonGirisMetni(at: number | null, simdi: number, t: Ceviri = TR): string {
+export function sonGirisMetni(at: number | null, simdi: number, t: Ceviri = TR, dil: Dil = 'tr'): string {
   if (at == null) return t('personel.hicGirmedi');
   const sa = Math.floor(Math.max(0, simdi - at) / 3_600_000);
   if (sa < 1) return t('hesap.ekip.sonGiris.saatIci');
   if (sa < 24) return t('hesap.ekip.sonGiris.saat', { sa });
-  return t('hesap.ekip.sonGiris.tarih', { tarih: fmtDateTime(at) });
+  return t('hesap.ekip.sonGiris.tarih', { tarih: tarihSaat(at, dil) });
 }
 
 /**

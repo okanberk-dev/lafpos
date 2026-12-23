@@ -5449,7 +5449,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'kontrol.acilisNakdi.dogruAcilis': 'Correct opening cash ({simge})',
   'kontrol.alan.neden': 'Reason',
   'kontrol.kaydaYazilir': 'written to the log',
-  'kontrol.acilisNakdi.ornek': 'E.g. 150 was typed instead of 1,500 at opening',
+  'kontrol.acilisNakdi.ornek': 'E.g. 150 typed instead of 1,500',
   'kontrol.acilisNakdi.not': 'Corrects an amount typed wrong when opening the day; if the till was handed over, the expected amounts of the handovers shift too. A closed day can’t be corrected here. Owner and manager',
   'kontrol.gunSonu.alinamadiGeriAl': 'The till had already taken the end-of-day request; it couldn’t be undone, the result appears in {gecmis}',
   'kontrol.gunSonu.geriAlindi': 'Undone: the end-of-day request won’t go to the till',

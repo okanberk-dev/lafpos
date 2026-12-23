@@ -121,6 +121,7 @@ function KisiSatiri({
   onPin: () => void;
 }) {
   const t = useT();
+  const dil = useDilDegeri();
   // Sayfanın üstünde yazan genel neden satırda yinelenmez; yalnız bu kişiye özgü olan (patron hesabı) yazılır
   const ozel = [duzenleNeden, pinNeden].find((n) => n && n !== genel);
   return (
@@ -137,7 +138,7 @@ function KisiSatiri({
             </Badge>
             {isler && <BekliyorRozeti isler={isler} />}
           </div>
-          <p className="mt-0.5 text-[13px] text-muted">{joinMeta([sonGirisMetni(k.sonGiris, now, t), t('hesap.ekip.indirimSiniri', { n: k.indirim })])}</p>
+          <p className="mt-0.5 text-[13px] text-muted">{joinMeta([sonGirisMetni(k.sonGiris, now, t, dil), t('hesap.ekip.indirimSiniri', { n: k.indirim })])}</p>
           {ozel && <p className={cn('mt-0.5', NEDEN)}>{ozel}</p>}
         </div>
       </div>

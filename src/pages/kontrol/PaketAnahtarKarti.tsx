@@ -122,7 +122,7 @@ export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }
                       <div key={a.key} className="min-w-0">
                         <Field label={alan(a)}>{a.gizli ? <PasswordInput {...giris} showLabel={t('paketAnahtar.goster')} hideLabel={t('paketAnahtar.gizle')} /> : <Input {...giris} />}</Field>
                         <div className="mt-1.5 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1">
-                          <Badge tone={k.ton === 'ok' ? 'success' : k.ton === 'uyari' ? 'warning' : 'neutral'}>{k.metin}</Badge>
+                          <Badge tone={k.ton === 'ok' ? 'success' : k.ton === 'uyari' ? 'warning' : 'neutral'} className="max-w-full whitespace-normal wrap-anywhere">{k.metin}</Badge>
                           {a.uzaktan && (
                             <Button size="sm" variant="ghost" loading={yaz.isPending} onClick={() => void kaldir(a, g.ad)}>
                               {t('paketAnahtar.kaldir')}

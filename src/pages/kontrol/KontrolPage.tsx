@@ -392,6 +392,7 @@ export default function KontrolPage() {
 /** Sayfanın başı: dükkân, kasanın son görülmesi ve sürümü, uzaktan yönetimin kasadaki anahtarı, teslim süresi */
 function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; dukkan: string; now: number; coklu: boolean; gun: TumuSube | undefined }) {
   const t = useT();
+  const dil = useDilDegeri();
   const kasa = panel.kasa;
   const durum = gecerliDurum(panel.durum);
   const online = kasaCevrimici(kasa?.sonGorulme, now);
@@ -405,7 +406,7 @@ function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; d
           </h2>
           <p className="mt-0.5 text-[13px] text-muted">
             {kasa
-              ? joinMeta([online ? t('kontrol.kart.cevrimici') : t('kontrol.kart.sonGorulme', { ne: gorulmeMetni(kasa.sonGorulme, now, t) }), kasa.surum ? t('kontrol.kart.surum', { surum: kasa.surum }) : t('kontrol.kart.surumYok'), kasa.gunAcik == null ? null : kasa.gunAcik ? t('kontrol.kart.gunAcik') : t('kontrol.kart.gunKapali')])
+              ? joinMeta([online ? t('kontrol.kart.cevrimici') : t('kontrol.kart.sonGorulme', { ne: gorulmeMetni(kasa.sonGorulme, now, t, dil) }), kasa.surum ? t('kontrol.kart.surum', { surum: kasa.surum }) : t('kontrol.kart.surumYok'), kasa.gunAcik == null ? null : kasa.gunAcik ? t('kontrol.kart.gunAcik') : t('kontrol.kart.gunKapali')])
               : t('kontrol.kart.bagliDegil')}
           </p>
           {/* Son sipariş ve son gün sonu (UZ2): kasa çevrimdışıysa verinin hangi andan olduğu da yazılır */}

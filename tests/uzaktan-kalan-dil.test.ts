@@ -4,7 +4,7 @@ import { cevir, type Degerler, type DilAnahtari, en, tr } from '../shared/dil';
 import { IKIZ_DUZELTME_YALNIZ_SAHIP, IKIZ_OTO_YALNIZ_SAHIP, ISTASYON_KASA_ESKI, KONTROL_SURUM } from '../shared/kontrol';
 import { disaridaDokumu, elleSecimi, IKIZ_ELLE_KASA_ESKI, IKIZ_ONAY_BEKLIYOR, type IkizSatiri, otoSecimi } from '../shared/menu-ikiz';
 import { SERVICE_MODE_HINT, SERVICE_MODE_LABEL, SERVICE_MODES } from '../shared/service-mode';
-import { ikizDisaridaNedeni, ikizDokumu, ikizDuzeltmeNedeni, ikizNedeni, istasyonNedeni } from '../src/pages/kontrol/yardimci';
+import { bekleyenNotu, gorulmeMetni, ikizDisaridaNedeni, ikizDokumu, ikizDuzeltmeNedeni, ikizNedeni, istasyonNedeni, sonGirisMetni } from '../src/pages/kontrol/yardimci';
 
 /**
  * AsilPOS Uzaktan'ın kişi dilinde kalan ekranları (K4): Merkez, İndir, "Tümü", ayar farkı, yerel ikizler, paket servis
@@ -61,6 +61,18 @@ describe('yerel ikizler kartı ekranın dilinde', () => {
       expect(tr[`ayarlar.mod.${m}.ad`]).toBe(SERVICE_MODE_LABEL[m]);
       expect(tr[`ayarlar.mod.${m}.ipucu`]).toBe(SERVICE_MODE_HINT[m]);
     }
+  });
+});
+
+describe("Uzaktan yönetim'de tarih ve saat ekranın dilinde", () => {
+  it('son görülme, son giriş ve bekleyen isteğin süresi: Türkçesi aynı, İngilizcesi gün/ay/yıl', () => {
+    const at = Date.parse('2026-12-14T18:30:00+03:00');
+    const simdi = at + 3 * 86_400_000;
+    expect([gorulmeMetni(at, simdi), gorulmeMetni(at, simdi, enT, 'en')]).toEqual(['14.12.2026 18:30', '14/12/2026, 18:30']);
+    expect(sonGirisMetni(at, simdi)).toContain('14.12.2026 18:30');
+    expect(sonGirisMetni(at, simdi, enT, 'en')).toContain('14/12/2026, 18:30');
+    expect(bekleyenNotu(at, false)).toContain('15.12.2026 18:30');
+    expect(bekleyenNotu(at, false, undefined, enT, 'en')).toContain('15/12/2026, 18:30');
   });
 });
 

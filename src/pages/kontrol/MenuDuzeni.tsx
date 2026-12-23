@@ -11,7 +11,7 @@ import { Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { type Ceviri, useT } from '@/lib/dil';
+import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
 import { fold } from '@/lib/shell';
 import { useProfil } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
@@ -72,6 +72,7 @@ export function MenuDuzeni({
 }) {
   const boot = useBoot();
   const t = useYonetimT();
+  const dil = useDilDegeri();
   /** Bekleyen değişikliği olan kasa ürününde Düzenle kapalı: nedeni satırda yazılır (telefonda ipucu görünmez) */
   const DUZENLE_BEKLIYOR = t('kontrol.duzen.bekliyor');
   /** Geri al başka satırla paylaşılan isteği iptal etmez (yardimci.ts paylasilanIsler): bu ürün için ters istek gönderir */
@@ -202,7 +203,7 @@ export function MenuDuzeni({
     geriAlKarari(panel, isler, { paylasilan, tersVar: () => true, tersNeden: geriKoyNeden, tersGitti: tersGitti(isler, p.id, p.name, false) }, t);
   /** Bekleyen satırın notu: Geri al ne yapar (kapalıysa nedeni), kasa çevrimdışıysa süresi */
   const geriAlNotu = (isler: KontrolGecmisi[], karar: GeriAlKarari<KontrolGecmisi>, acik: string) =>
-    bekleyenNotu(isler.at(-1)!.at, cevrimici, karar.kilit ? t('kontrol.duzen.geriAlKapali', { neden: karar.kilit }) : isler.some((k) => paylasilan.has(k.id)) ? PAYLASILAN_GERI_AL : acik, t);
+    bekleyenNotu(isler.at(-1)!.at, cevrimici, karar.kilit ? t('kontrol.duzen.geriAlKapali', { neden: karar.kilit }) : isler.some((k) => paylasilan.has(k.id)) ? PAYLASILAN_GERI_AL : acik, t, dil);
 
   // Kartın üstündeki neden (ürün ekleme kapalı) satırlarda yinelenmez; yalnız bu işleme özgü olan (kasa sürümü) yazılır
   const satirNedeni = [duzenleNeden, kaldirNeden].find((n) => n && n !== kapali);
