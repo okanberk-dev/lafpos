@@ -1,6 +1,5 @@
 /** Sunucu API istemcisi. Oturum jetonu `Authorization` başlığında gider. */
 import { cevir, cevirisiVar, type Degerler, type Dil, type DilAnahtari, doldur, etkinDil, gecerliDil, hataDegerleriniCoz, t } from '@shared/dil';
-import { sunucuMetni } from './sunucu-metni';
 import { paraAdi, tl } from '@shared/money';
 import { iletiCevirisi, sunucuMetni } from './sunucu-metni';
 
