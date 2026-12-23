@@ -8,7 +8,8 @@ import { type Harness, PINS, startApp } from './harness';
  * Eğitim gününün damgası (KP-19/2) banka gün sonuyla basılan Z'de: Pavo'da gün sonu alınınca kasa ekranı kapanan günün Z'sini
  * banka kâğıdıyla birlikte basar (`takeEodSlip`, `reprintEodSlip`; src/lib/after-payment.tsx `printBankEodSlip`). Kâğıdın Z'si
  * günün işaretini (`business_days.trainingDay`) Siparişler'in dökümüyle aynı koşulla taşır: yalnız eğitim gününde ve fişin
- * dili Türkçe değilken (Türkiye'nin İngilizce mağazası). Türkiye'nin (Pavo, Türkçe fiş) yanıtı ve kâğıdı bugünkü gibi
+ * dili Türkçe değilken (Türkiye'nin İngilizce mağazası). Türkiye'nin (Pavo, Türkçe fiş) yanıtı ve kâğıdı bugünkü gibi. Günün
+ * değişim sayısı da (yalnız mağazada, varsa) kâğıda geçer
  */
 let h: Harness;
 const GUN = 'egitim-gunu';
@@ -16,7 +17,7 @@ const GUN = 'egitim-gunu';
 const TR_EN = { v: 1, ulke: 'TR', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'en', ozellikler: ['barkod', 'stok', 'iade'] };
 const DAMGA = 'rc-stamp';
 
-type Slip = { batchNo: string; z: ({ date: string; zNo: number; closedAt: number | null; summary: unknown } & { trainingDay?: true }) | null };
+type Slip = { batchNo: string; z: ({ date: string; zNo: number; closedAt: number | null; summary: unknown; exchanges?: number } & { trainingDay?: true }) | null };
 const kagit = async () => (await h.ok<{ slip: Slip }>('mudur', 'POST', '/okc/eod/slip', { again: true })).slip;
 
 async function gunIsareti(trainingDay: boolean | null) {
@@ -74,6 +75,18 @@ describe('banka gün sonuyla basılan Z’de günün eğitim işareti', () => {
     expect((await kagit()).z!.trainingDay).toBe(true);
   });
 
+  it('günün değişim sayısı yalnız değişimi olan günde gelir (gün raporundan basılan Z ile aynı satır)', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { eq } = await import('drizzle-orm');
+    expect((await kagit()).z!).not.toHaveProperty('exchanges');
+    const satis = (id: string, no: number) => ({ id, no, dayId: GUN, type: 'tezgah' as const, status: 'kapali' as const, openedAt: Date.now(), updatedAt: Date.now() });
+    db.insert(schema.orders).values([satis('DEG-ESKI', 9001), satis('DEG-YENI', 9002)] as (typeof schema.orders.$inferInsert)[]).run();
+    db.insert(schema.exchanges).values({ id: 'DEG-1', no: 1, orderId: 'DEG-ESKI', saleId: 'DEG-YENI', carried: 0, difference: 0, dayId: GUN, createdAt: Date.now(), userId: 'x', requestId: 'deg-1', receipt: { istek: [] } } as unknown as typeof schema.exchanges.$inferInsert).run();
+    expect((await kagit()).z!.exchanges).toBe(1);
+    db.delete(schema.orders).where(eq(schema.orders.dayId, GUN)).run();
+    expect((await kagit()).z!).not.toHaveProperty('exchanges');
+  });
+
   it('kasa ekranı işareti Z fişine geçirir: eğitim gününün Z’si damgalı, banka kâğıdı damgasız', async () => {
     const basilan: string[] = [];
     vi.stubGlobal('window', { location: { hostname: 'localhost' } });
@@ -94,6 +107,12 @@ describe('banka gün sonuyla basılan Z’de günün eğitim işareti', () => {
       await gunIsareti(false);
       await printBankEodSlip(boot, await kagit());
       expect(basilan.map(damga)).toEqual([0, 0]);
+      // Günün değişim sayısı (yalnız değişimi olan günde gelir) kâğıda geçer
+      expect(basilan.join('')).not.toContain('Exchanges');
+      const slip = await kagit();
+      basilan.length = 0;
+      await printBankEodSlip(boot, { ...slip, z: { ...slip.z!, exchanges: 2 } });
+      expect(basilan.map((x) => x.includes('Exchanges'))).toEqual([true, false]);
     } finally {
       vi.doUnmock('../src/lib/print');
       vi.unstubAllGlobals();

@@ -34,9 +34,9 @@ export interface BankEodSlip {
   at: number;
   /**
    * Kapanan günün Z'si (eski sunucuda yok): banka gün sonuyla birlikte basılır. `trainingDay`: gün eğitim günüyse ve fişin
-   * dili Türkçe değilse (Z'de damga; `egitimGunu`)
+   * dili Türkçe değilse (Z'de damga; `egitimGunu`). `exchanges`: günün değişim sayısı (yalnız mağazada, varsa)
    */
-  z?: { date: string; zNo: number; closedAt: number | null; summary: ZSummary; trainingDay?: true } | null;
+  z?: { date: string; zNo: number; closedAt: number | null; summary: ZSummary; trainingDay?: true; exchanges?: number } | null;
 }
 import { callFor, serviceModeOf } from '@shared/service-mode';
 

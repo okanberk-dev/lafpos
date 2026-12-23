@@ -193,7 +193,7 @@ export function eodSlipHere(boot: BootstrapDTO): boolean {
  */
 export function printBankEodSlip(boot: BootstrapDTO, slip: BankEodSlip) {
   return printEach([
-    ...(slip.z ? [<ZReceipt key="z" boot={boot} date={slip.z.date} zNo={slip.z.zNo} s={slip.z.summary} closedAt={slip.z.closedAt} trainingDay={slip.z.trainingDay} />] : []),
+    ...(slip.z ? [<ZReceipt key="z" boot={boot} date={slip.z.date} zNo={slip.z.zNo} s={slip.z.summary} closedAt={slip.z.closedAt} trainingDay={slip.z.trainingDay} exchanges={slip.z.exchanges} />] : []),
     <BankEodReceipt key="b" boot={boot} slip={slip} />,
   ]);
 }
