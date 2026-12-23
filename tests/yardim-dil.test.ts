@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { cevir, en, tr } from '@shared/dil';
 import { ALL_PERMISSIONS, type Permission, ROLE_DEFAULTS } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
-import { TERIM_BOLUMLERI, terimlerBolumlu } from '@shared/terimler';
-import { answerParts, answerText, FAQ_GROUPS, type FaqContext, faqFor, faqGrupAdi } from '../src/lib/faq';
+import { TERIM_BOLUMLERI, TERIMLER, terimlerBolumlu } from '@shared/terimler';
+import { answerParts, answerText, FAQ_GROUPS, type FaqContext, faqFor, faqGrupAdi, terimGorunur } from '../src/lib/faq';
 import { FAQ_EN, KAFE_ADLARI } from '../src/lib/faq-en';
 
 /** Yardım (sık sorulan sorular ve terimler) kişinin dilinde (K4): aynı kişiye iki dilde aynı sorular görünür */
@@ -123,5 +123,18 @@ describe('sık sorulan soruların İngilizcesi', () => {
       for (const x of b.terimler) expect(`${x.tanim.ad} ${x.tanim.aciklama}`, x.id).not.toMatch(TURKCE);
     }
     expect(tr['yardim.baslik']).toBe('Sık sorulan sorular');
+  });
+
+  it('terimler şubenin profiline göre: kafede hepsi, mağazada siteyi, menü geçişini ve yurt dışında yazarkasayı anan yok', () => {
+    const adlar = (dil: 'tr' | 'en', profil?: SubeProfili) => terimlerBolumlu(dil).flatMap((b) => b.terimler).filter((x) => terimGorunur(x.id, profil));
+    expect(adlar('tr')).toHaveLength(Object.keys(TERIMLER).length);
+    const magaza = adlar('en', MAGAZA);
+    expect(magaza.map((x) => x.id)).toEqual(expect.arrayContaining(['kör sayım', 'devir', 'z raporu', 'anahtar', 'sürüm sabitleme']));
+    for (const x of magaza) expect(`${x.tanim.ad} ${x.tanim.aciklama}`, x.id).not.toMatch(/website|caf[eé]|training device|transition/i);
+    for (const x of adlar('tr', MAGAZA)) expect(`${x.tanim.ad} ${x.tanim.aciklama}`, x.id).not.toMatch(/\bsite|kafe|ÖKC/i);
+    // Türkiye'deki mağaza yazarkasa kullanır
+    const trMagaza = { ...MAGAZA, ulke: 'TR', paraBirimi: 'TRY', dil: 'tr' } as SubeProfili;
+    expect(adlar('tr', trMagaza).map((x) => x.id)).toContain('ÖKC');
+    expect(adlar('tr', trMagaza).map((x) => x.id)).not.toContain('geçiş raporu');
   });
 });

@@ -1,6 +1,7 @@
 import type { SubeProfili } from '@shared/profil';
 import { ekAcik, kapiAcik, type ProfilKapiAnahtari } from '@shared/profil-ekranlari';
 import type { Permission } from '@shared/permissions';
+import { TERIM_KAPILARI, type TerimAdi } from '@shared/terimler';
 import type { Dil } from '@shared/dil';
 import { ALAN_ADI } from '@shared/eski-adlar';
 import { FAQ_EN, FAQ_GRUPLARI_EN, FAQ_SIPARIS_GRUBU_EN } from './faq-en';
@@ -93,6 +94,8 @@ const all = () => true;
 const magazaMi = (c: FaqContext) => !kapiAcik('masa', c.profil);
 /** Önceki günlerin fişinden iade ekranı bu kişide açık mı */
 const gunlerArasiIade = (c: FaqContext) => ekAcik('magazaIade', c.profil) && c.can('iade.yap');
+/** Yardım'daki Terimler listesinde bu terim görünür mü: sorular gibi şubenin profiline göre; kafede hepsi */
+export const terimGorunur = (id: TerimAdi, profil: SubeProfili | null | undefined): boolean => kapiAcik(TERIM_KAPILARI[id], profil);
 /** Şubenin laffogato sitesi olabilir mi: mağazada yok, yanıt siteyi ve online siparişi anmaz */
 const siteVar = (c: FaqContext) => kapiAcik('site', c.profil);
 /** Kasa rakamlarını (ara rapor, beklenen nakit, Z özeti) görür mü: sunucunun `seesCashNumbers` kuralı (server/lib/auth.ts) */
