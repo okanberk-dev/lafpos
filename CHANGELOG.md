@@ -21,6 +21,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Mağazada veresiye satış kart cirosu sayılmaz. Veresiye kapalıysa Müşteriler ekranı nereden açılacağını söyler.
 - Mağazada hazır indirim nedenine dokunmak yazdığınız indirimi değiştirmez.
 - "Denemeyi bitir" penceresi mağazada stoğun da silineceğini söyler: açılış sayımını bu adımdan sonra yapın.
+- Mağaza fişinde ürüne yapılan indirim bir kez yazılır: ürünün altında. Alttaki ara toplam ve indirim satırı yalnız satışın
+  bütününe yapılan indirimi gösterir; ödenecek toplam ve KDV aynıdır.
 - Mağazada kasa rakamlarını görmeyen kasiyerin yeniden yazdırdığı bugünün fişinde ödeme satırları da var.
 - Mağazanın boş ürün listesi, ürünlerin gün açılınca geleceğini söyler; Yardım'daki terimler yalnız mağazada geçenlerdir.
 - İngilizce ekranda müşteri kartının tarihleri, gün sonunun teslim satırı ve "Hepsini kapat"ta kapanmayan satışın nedeni de

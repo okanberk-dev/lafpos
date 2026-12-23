@@ -58,9 +58,8 @@ fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce a
   satışa dönüş, boş satışın el değiştirmesi, aynı gün iadesinin kodu ve fişi, değişim için yeni satış, Ürünleri yenile,
   barkoddan bağlama, gün sonu özetinde mobil para, denemeyi bitirirken stok uyarısı; docs/02 "Gün sonunda açık adisyonlar",
   docs/03 §4l ve docs/kenya/iade-tasarim.md.
-  **Karar bekliyor:** mağaza fişinde satır indirimi satırın altında yazılıyken ara toplamın altındaki indirim satırı ikisinin
-  toplamı. Yalnız satışın bütününe yapılan indirimi yazması `tests/fixtures/fis-kenya.golden.json`'un ve
-  `tests/fis-kenya.test.ts`'in bilerek yenilenmesini ister; kilitli dosya izinsiz değişmedi.
+  Mağaza fişinde ara toplam ve altındaki indirim satırı yalnız satışın bütününe yapılan indirimi anlatır (ürünün indirimi kendi
+  satırının altında); `tests/fixtures/fis-kenya.golden.json` bunun için sahibin onayıyla yenilendi (23 Aralık 2026).
 - **Sıradaki:** kalan mağaza dilimleri.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar

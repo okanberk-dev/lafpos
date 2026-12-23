@@ -339,6 +339,24 @@ const FisNoSatiri = ({ order, boot, dil }: { order: OrderDTO; boot: BootstrapDTO
 /** "İndirim" ya da nedeniyle "İndirim (Öğrenci)" */
 const indirimEtiketi = (dil: Dil, neden: string | null | undefined) => `${cevir(dil, 'fis.indirim')}${neden ? ` (${neden})` : ''}`;
 
+/**
+ * Toplamdan önceki ara toplam ve indirim (müşterinin fişi, iki nüsha). Mağaza düzeninde satır indirimi ürünün altında
+ * zaten yazılı: ara toplam onlar düşülmüş tutardır, indirim satırı yalnız satışın bütününe yapılandır; o yoksa iki satır da
+ * yok (ara toplam toplamın aynısı olurdu). Türkçe fişler (kafe ve Türkçe mağaza) bugünkü gibi: brüt ve indirimlerin toplamı
+ */
+function IndirimSatirlari({ order, boot, dil }: { order: OrderDTO; boot: BootstrapDTO; dil: Dil }) {
+  const t = order.totals;
+  const magaza = magazaDuzeni(boot);
+  const indirim = magaza ? t.orderDiscount : t.lineDiscounts + t.orderDiscount;
+  if (indirim <= 0) return null;
+  return (
+    <>
+      <Row l={cevir(dil, 'fis.araToplam')} r={tlPlain(magaza ? t.gross - t.lineDiscounts : t.gross)} />
+      <Row l={indirimEtiketi(dil, order.discountReason)} r={`-${tlPlain(indirim)}`} />
+    </>
+  );
+}
+
 /** Ciro dışı kalemin tutarı yerine yazılan türü ("İKRAM") */
 const ciroDisiEtiketi = (dil: Dil, tur: CompKind | null | undefined) => cevir(dil, `fis.ciroDisi.${tur ?? 'ikram'}`);
 
@@ -538,12 +556,7 @@ export function BillReceipt({
         ))}
       </div>
       <Hr />
-      {t.lineDiscounts + t.orderDiscount > 0 && (
-        <>
-          <Row l={cevir(dil, 'fis.araToplam')} r={tlPlain(t.gross)} />
-          <Row l={indirimEtiketi(dil, order.discountReason)} r={`-${tlPlain(t.lineDiscounts + t.orderDiscount)}`} />
-        </>
-      )}
+      <IndirimSatirlari order={order} boot={boot} dil={dil} />
       {t.service > 0 && <Row l={cevir(dil, 'fis.servis', { oran: order.serviceRate })} r={tlPlain(t.service)} />}
       <div className="rc-total">
         <span>{cevir(dil, 'fis.toplam')}</span>
@@ -727,12 +740,7 @@ export function StoreCopyReceipt({
           ))}
       </div>
       <Hr />
-      {t.lineDiscounts + t.orderDiscount > 0 && (
-        <>
-          <Row l={cevir(dil, 'fis.araToplam')} r={tlPlain(t.gross)} />
-          <Row l={indirimEtiketi(dil, order.discountReason)} r={`-${tlPlain(t.lineDiscounts + t.orderDiscount)}`} />
-        </>
-      )}
+      <IndirimSatirlari order={order} boot={boot} dil={dil} />
       {t.service > 0 && <Row l={cevir(dil, 'fis.servis', { oran: order.serviceRate })} r={tlPlain(t.service)} />}
       <Row l={cevir(dil, 'fis.adisyonToplami')} r={tlPlain(order.total)} />
       <div className="rc-block">
