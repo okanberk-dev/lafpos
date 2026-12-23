@@ -2,7 +2,7 @@ import { PROFIL_KAPALI } from '@shared/profil-ekranlari';
 import { useQuery } from '@tanstack/react-query';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { cevir, type Dil, type DilAnahtari, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
+import { cevir, type Dil, type DilAnahtari, dilEtiketi, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { fmtTime } from '@shared/time';
 import type { PickupBoardDTO, PickupEntryDTO } from '@shared/types';
@@ -55,6 +55,19 @@ export default function PickupBoardPage() {
   // Müşterinin gördüğü ekran şubenin dilinde (docs/10-DIL.md): bu cihazda seçili dil ve ekranı açan kişi değiştirmez
   const dil = gecerliDil(board.data?.dil) ? board.data.dil : VARSAYILAN_DIL;
   const t = (anahtar: DilAnahtari) => cevir(dil, anahtar);
+  // Sayfanın dili metinlerinin dilidir (kapalı ekranda iletinin): ekranı açan kişinin dili <html lang>'de kalmaz. Her çizimde
+  // yazılır, çünkü kişinin dili sayfa açıkken de uygulanabilir; sayfadan çıkınca önceki değer döner
+  const iletiDili = kapali(board.error) ? board.error.data?.dil : dil;
+  const sayfaDili = gecerliDil(iletiDili) ? iletiDili : VARSAYILAN_DIL;
+  useLayoutEffect(() => {
+    const onceki = document.documentElement.lang;
+    return () => {
+      document.documentElement.lang = onceki;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    document.documentElement.lang = dilEtiketi(sayfaDili);
+  });
   const preparing = board.data?.preparing ?? [];
   const ready = board.data?.ready ?? [];
   // İlk yüklemede iskelet; hiç veri gelmeden bağlantı koptuysa sütun bunu söyler: bekleyen müşteri sahte "sipariş yok" görmesin
@@ -66,7 +79,7 @@ export default function PickupBoardPage() {
     return (
       <div className="grid h-full place-items-center bg-bg p-6">
         <p role="status" className="max-w-[32ch] text-balance text-center text-xl text-muted md:text-2xl">
-          {hataCevirisi(board.error.code, board.error.status, board.error.data, gecerliDil(board.error.data?.dil) ? board.error.data.dil : VARSAYILAN_DIL) ?? board.error.message}
+          {hataCevirisi(board.error.code, board.error.status, board.error.data, sayfaDili) ?? board.error.message}
         </p>
       </div>
     );
