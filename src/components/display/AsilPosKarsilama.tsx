@@ -85,7 +85,7 @@ export function AsilPosKarsilama({
     <div className="d-olcu d-karsilama" data-karsilama="asilpos" data-tema={tema} data-isaret={isaret ? undefined : 'yok'} data-kart={qr ? '' : undefined}>
       <div className="d-ust">{saat && <span className="d-saat tabular font-headline">{saat}</span>}</div>
       <div className="d-sahne">
-        <div className="d-obek">
+        <div className="d-obek" style={olcu(ad || karsilama)}>
           <div aria-hidden="true" className="d-resim">
             <div className="d-isaret">
               <div className="d-izgara" />
@@ -105,12 +105,12 @@ export function AsilPosKarsilama({
               <p className="d-selam font-headline" style={olcu(karsilama)} data-buyuk={buyukHarfli(karsilama)}>
                 {karsilama}
               </p>
-              <h1 data-isletme-adi="" className="d-ad font-headline" style={olcu(ad)} data-buyuk={buyukHarfli(ad)}>
+              <h1 data-isletme-adi="" className="d-ad font-headline" data-buyuk={buyukHarfli(ad)}>
                 {ad}
               </h1>
             </>
           ) : (
-            <h1 className="d-ad font-headline" style={olcu(karsilama)} data-buyuk={buyukHarfli(karsilama)}>
+            <h1 className="d-ad font-headline" data-buyuk={buyukHarfli(karsilama)}>
               {karsilama}
             </h1>
           )}

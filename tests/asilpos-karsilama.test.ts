@@ -31,7 +31,7 @@ describe('siteye bağlı olmayan kasanın boştaki ekranı', () => {
     expect(html).toMatch(/<p class="d-selam[^>]*>Karibu<\/p><h1 data-isletme-adi=""[^>]*>Ornek Magaza<\/h1>/);
     expect(html.match(/data-isletme-adi/g)).toHaveLength(1);
     // Boyu harf sayısından gelir: ölçüm kodu yok
-    expect(html).toContain('--n:12;--w:6');
+    expect(html).toContain('<div class="d-obek" style="--n:12;--w:6">');
   });
 
   it('başlık boşsa şubenin dilinde yazılır, yazılan metin çevrilmez', async () => {
@@ -107,6 +107,13 @@ describe('ışığın geçişi', () => {
     expect(vi.getTimerCount()).toBe(0);
     belge.dispatchEvent(new Event('visibilitychange'));
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('karşılamanın tavanı adın boyudur: en büyük yazı her ekranda mağazanın adı', () => {
+    const css = read('src/styles/musteri-ekrani.css');
+    expect(css).toContain('font-size: min(var(--selam), calc(var(--ad) * 0.94));');
+    // Boylar yalnız değişkenle değişir: ekrana özel kural bu tavanı atlayamaz
+    expect(css.match(/\.d-(ad|selam) \{[^}]*font-size: (?!var\(--ad\)|min\(var\(--selam\))/g)).toBeNull();
   });
 
   it('biçemde sürekli animasyon yok', () => {

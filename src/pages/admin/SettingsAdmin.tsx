@@ -484,7 +484,14 @@ export default function SettingsAdmin() {
               <Input value={panelden.businessPhone ?? s.businessPhone} disabled={panelden.businessPhone !== undefined} inputMode="tel" onChange={(e) => set({ businessPhone: e.target.value })} />
             </Field>
             <Field label={t('ayarlar.isletme.fisUstu')} hint={panelden.receiptHeader !== undefined ? t('ayarlar.panelden') : turetildi('receiptHeader') ? t('ayarlar.fisUstuAddan') : undefined}>
-              <Textarea value={panelden.receiptHeader ?? s.receiptHeader} disabled={panelden.receiptHeader !== undefined} onChange={(e) => set({ receiptHeader: e.target.value })} />
+              {/* Yazılmamış fiş üstü boş alandır, işletme adı silik yazı: altına satır eklenince ad kayda geçmez. Boşaltılan
+                  alan yazılmamışa döner */}
+              <Textarea
+                value={panelden.receiptHeader ?? (turetildi('receiptHeader') ? '' : s.receiptHeader)}
+                placeholder={turetildi('receiptHeader') ? (panelden.businessName ?? s.businessName) : undefined}
+                disabled={panelden.receiptHeader !== undefined}
+                onChange={(e) => set({ receiptHeader: !e.target.value && s.turetilen?.includes('receiptHeader') && data.data ? data.data.receiptHeader : e.target.value })}
+              />
             </Field>
             <Field label={t('ayarlar.isletme.fisAlti')} hint={panelden.receiptFooter !== undefined ? t('ayarlar.panelden') : t('ayarlar.isletme.fisAltiIpucu')}>
               <Textarea value={panelden.receiptFooter ?? s.receiptFooter} disabled={panelden.receiptFooter !== undefined} onChange={(e) => set({ receiptFooter: e.target.value })} />

@@ -227,6 +227,21 @@ async function imzaOlcumu(browser, base, yol, [width, height], okunan) {
         const [w, h] = [Math.min(r.right, i.right) - Math.max(r.left, i.left), Math.min(r.bottom, i.bottom) - Math.max(r.top, i.top)];
         if (r.width && w > 1 && h > 1) out.push(`imzaya değen ${e.tagName} "${(e.textContent ?? '').trim().slice(0, 30)}" ${Math.round(w)}x${Math.round(h)}`);
       }
+      // Karşılama: yazının satırları karekod kartına ve duyuruya değmez, en büyük yazı mağazanın adı
+      const satirlar = (e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        return [...r.getClientRects()];
+      };
+      const engeller = [...document.querySelectorAll('.d-kart')].map((e) => e.getBoundingClientRect()).concat([...document.querySelectorAll('.d-duyuru')].flatMap(satirlar));
+      for (const e of document.querySelectorAll('.d-selam, .d-ad, .d-alt')) {
+        for (const r of satirlar(e)) {
+          const y = Math.max(0, ...engeller.filter((k) => Math.min(r.right, k.right) - Math.max(r.left, k.left) > 1).map((k) => Math.min(r.bottom, k.bottom) - Math.max(r.top, k.top)));
+          if (y > 1) out.push(`"${e.textContent.slice(0, 30)}" karekoda ya da duyuruya ${Math.round(y)} px giriyor`);
+        }
+      }
+      const boyu = (s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize);
+      if (document.querySelector('.d-selam') && boyu('.d-selam') >= boyu('.d-ad')) out.push(`karşılama (${boyu('.d-selam')} px) mağazanın adından (${boyu('.d-ad')} px) küçük değil`);
       const o = sec && document.querySelector(sec);
       if (o && o.scrollWidth > o.clientWidth + 1) out.push(`"${o.textContent}" kesiliyor`);
       return out;
@@ -239,10 +254,19 @@ async function imzaOlcumu(browser, base, yol, [width, height], okunan) {
 }
 /** En uzun duyuru (90 karakter) ve imzanın sıkıştığı alçak ekranlar: küçük kasa bilgisayarı, yatay telefon */
 const UZUN_DUYURU = 'Yeni sezon ürünlerinde bu hafta sonuna kadar ikinci üründe yüzde elli indirim sizi bekliyor'.slice(0, 90);
+const UZUN_AD = 'ÖRNEK MOBİLYA VE EV TEKSTİLİ MAĞAZALAR';
 const ALCAK = [
   [1093, 614],
   [844, 390],
 ];
+/** Karşılamanın en dolu hâli: karekod kartı ve sınırdaki metinler */
+const KAREKODLU = {
+  welcomeTitle: 'Welcome to the new season of homeware, please take a look !',
+  welcomeSubtitle: 'The widest range of porcelain, textiles and home decoration in town, all under one roof ok',
+  messages: [],
+  qrUrl: 'https://ornek.com',
+  qrLabel: 'Scan the code to see the new season catalogue on our site ok',
+};
 
 /** Sahte panel: kurulum kodunu sitesiz şube yanıtıyla karşılar; başka her uca 404 (kasa o uçlara bugünkü gibi davranır) */
 function fakePanel(port, yanit = { sube: { id: 'kadikoy', ad: 'Kadıköy' } }) {
@@ -417,7 +441,7 @@ export async function runSitesiz(browser) {
     });
     await step('Kenya mağazası, 38 harfli ad: girişte ve müşteri ekranının her durumunda hiçbir şey köşe imzasına değmez, telefonda sipariş numarası okunur (K3)', async () => {
       const { customerDisplay } = await api.call('patron', 'GET', '/admin/settings');
-      await api.call('patron', 'PUT', '/admin/settings', { businessName: 'ÖRNEK MOBİLYA VE EV TEKSTİLİ MAĞAZALAR', customerDisplay: { ...customerDisplay, thanksTitle: 'Thank you for shopping with us, we hope to see you back soon', messages: [UZUN_DUYURU] } });
+      await api.call('patron', 'PUT', '/admin/settings', { businessName: UZUN_AD, customerDisplay: { ...customerDisplay, thanksTitle: 'Thank you for shopping with us, we hope to see you back soon', messages: [UZUN_DUYURU] } });
       // Teşekkür 15 saniye durur: durum her ölçümden önce yeniden gönderilir
       const siparis = { kind: 'order', label: 'Sale 1234', lines: [{ name: 'Pillow', size: null, qty: 1, options: '', total: 100 }], discount: 0, service: 0, total: 100, paid: 0, due: 100 };
       const bulunan = [];
@@ -428,8 +452,16 @@ export async function runSitesiz(browser) {
         bulunan.push(...(await imzaOlcumu(browser, magaza.base, '/musteri-ekrani?ekran=olcu-siparis', boy, '[data-siparis-no]')));
         bulunan.push(...(await imzaOlcumu(browser, magaza.base, '/musteri-ekrani?ekran=olcu-numara', boy, 'h1')));
       }
+      // Karekod, en uzun başlık ve alt satır: 1000 px'ten alçak geniş ekran, kasa bilgisayarı, yatay ve kısa dikey telefon
+      await api.call('patron', 'PUT', '/admin/settings', {
+        businessName: 'Ornek Homeware and Furniture Store Ltd',
+        customerDisplay: { ...customerDisplay, ...KAREKODLU },
+      });
+      for (const boy of [[1600, 900], [1600, 850], [1920, 1080], [1366, 768], [1280, 720], ...ALCAK, [800, 1280], [390, 844], [375, 553]]) {
+        bulunan.push(...(await imzaOlcumu(browser, magaza.base, '/musteri-ekrani?ekran=olcu-karekod', boy)));
+      }
       // Giriş canlı kipte (örnek PIN kutusu yokken) küçük kasa bilgisayarında kaydırmadan sığar
-      await api.call('patron', 'PUT', '/admin/settings', { demoMode: false });
+      await api.call('patron', 'PUT', '/admin/settings', { businessName: UZUN_AD, demoMode: false });
       for (const boy of [[1093, 614], [1280, 800], [390, 844]]) bulunan.push(...(await imzaOlcumu(browser, magaza.base, '/', boy)));
       if (bulunan.length) throw new Error([...new Set(bulunan)].join(' | '));
     });

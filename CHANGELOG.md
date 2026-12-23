@@ -15,7 +15,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   adlı ("Masa Bahçe 12") teşekkür bir boy küçülür. Fişlere bir şey eklenmedi.
 - İşletme adı girilmemiş mağazada ekranlarda, fişte ve mesajlarda artık kafenin adı değil şubenin adı yazar. Yönetim ›
   Ayarlar'da adın şubeden geldiği söylenir; kendi adınızı yazınca o geçer. Kurulum bağlantısı yeniden denenip
-  başarısız olsa da ad kalır. Fişte aynı ad şube satırında yinelenmez, yalnız şubenin kodu yazar. Kafe kasalarının adı değişmez.
+  başarısız olsa da ad kalır. Fişte aynı ad şube satırında yinelenmez, yalnız şubenin kodu yazar. Fiş üstüne
+  yazdığınız satırlar adın altına basılır, ad iki kez yazılmaz; kasanın sesli asistanı da mağazanın adını söyler. Kafe
+  kasalarının adı değişmez.
 - Türkçe mağazada müşteri ekranının hazır teşekkürü "Bizi tercih ettiğiniz için teşekkürler" oldu.
 
 ## 0.96.0 (22 Aralık 2026)

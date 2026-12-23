@@ -620,7 +620,9 @@ standı (kategoride ürün yok), fincan (adisyon boş), espresso (bekleyen fiş 
     kendi ızgarası (aynı adım, aynı hiza), karşılama yazısından önce söner. Altında karşılama (1280'de 55 px, ikincil
     mürekkep) ve en büyük yazı olarak **mağazanın adı** (99 px / 600): mağaza ev sahibidir, A onun logosu sanılmasın diye
     ada yapışmaz. Ad bilinmiyorsa karşılama adın boyunu alır. Boylar harf sayısından gelir (38 harfli ad iki satır), ölçüm
-    kodu yok; telefonda adın tabanı 32 px, karşılamanınki 28 px (uzun büyük harfli ad üç satır olabilir); tümü büyük harf adda satır aralığı 1.2. Dikey ekranda yazı öbeğinin ortası yüksekliğin %45'inde. Tek
+    kodu yok; karşılamanın tavanı adın boyunun %94'ü, telefonda adın tabanı 32 px, karşılamanınki 28 px (uzun büyük harfli ad
+    üç satır olabilir). Karekod varken yazı kartın üstündeki yere sığar: 1000 px'ten alçak geniş ekranda (1600×900) işaret ve
+    kart 1280'deki boyda, kısa dikey telefonda öbek kartın üstünde kalan yerde ortalanır; tümü büyük harf adda satır aralığı 1.2. Dikey ekranda yazı öbeğinin ortası yüksekliğin %45'inde. Tek
     hareket: 30 saniyede bir, ışının içinden inen 2,5 saniyelik ışık (dönüşüm ve opaklık); sayfa gizliyken ve hareket
     azaltmada zamanlayıcı kurulmaz. Yeşil temada ışık ve noktalar altın sarısı, turuncu yok. Ekran görseli eklenince
     karşılamanın yerine görsel çizilir. **Köşe imzası** (`KoseImzasi`; sahip, 22 Aralık 2026: "değişse de sağ alt köşede

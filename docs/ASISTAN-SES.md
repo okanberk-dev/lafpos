@@ -32,7 +32,7 @@ Kod: `api/_asistan.ts` (uçlar), `api/_asistan-belirtec.ts` (belirteç, webhook 
 | `AGENT_TOOL_SECRET` | Araç başlığının (`X-Agent-Secret`) gizli değeri, en az 32; ElevenLabs'te "secret" olarak durur |
 | `AGENT_SESSION_SECRET` | Oturum belirtecinin imza anahtarı, en az 32; `AGENT_TOOL_SECRET`'tan farklı olmalı |
 | `ELEVENLABS_WEBHOOK_SECRET` | Görüşme sonrası webhook'un HMAC gizli değeri |
-| `ASISTAN_ISLETME_ADI` | İsteğe bağlı: ajanın andığı işletme adı (yoksa "işletmeniz"; kodda işletme adı yok) |
+| `ASISTAN_ISLETME_ADI` | İsteğe bağlı: ajanın andığı işletme adı (yoksa "işletmeniz"; kodda işletme adı yok). Mağaza kasasının kendi asistanı bunu değil kasanın bildiği adı söyler |
 
 Biri eksik ya da kısaysa (`shared/asistan.ts` `ORTAM_EN_KISA`), ajan kimliği biçimsizse ya da iki gizli değer aynıysa
 ortam "hazır değil" sayılır.

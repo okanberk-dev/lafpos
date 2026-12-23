@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -147,6 +148,14 @@ describe('Yönetim › Ayarlar', () => {
     expect((await adlar()).ad).toBe('Ornek Yeni Ad');
   });
 
+  it('yazılmamış fiş üstü alanı boştur, ad silik yazıdır: eklenen satır şubenin adını kayda taşımaz; boşaltınca yine yazılmamış sayılır', () => {
+    const kaynak = readFileSync(new URL('../src/pages/admin/SettingsAdmin.tsx', import.meta.url), 'utf8');
+    const alan = kaynak.slice(kaynak.indexOf("label={t('ayarlar.isletme.fisUstu')}"), kaynak.indexOf("label={t('ayarlar.isletme.fisAlti')}"));
+    expect(alan).toContain("value={panelden.receiptHeader ?? (turetildi('receiptHeader') ? '' : s.receiptHeader)}");
+    expect(alan).toContain("placeholder={turetildi('receiptHeader') ? (panelden.businessName ?? s.businessName) : undefined}");
+    expect(alan).toContain("set({ receiptHeader: !e.target.value && s.turetilen?.includes('receiptHeader') && data.data ? data.data.receiptHeader : e.target.value })");
+  });
+
   it('yazılan ad kaydedilir ve işaret düşer', async () => {
     const s = await h.ok<Ayar>('patron', 'PUT', '/admin/settings', { businessName: 'Kendi Adi' });
     expect(s).toMatchObject({ businessName: 'Kendi Adi', receiptHeader: 'Kendi Adi', turetilen: ['receiptHeader', 'receiptFooter'] });
@@ -167,6 +176,15 @@ describe('fişin başlığı', () => {
     expect((await baslik(MAGAZA_PROFILI, 'Ornek Magaza', 'Ornek Magaza')).match(/Ornek Magaza/g)).toHaveLength(1);
     expect(await baslik(MAGAZA_PROFILI, '', '')).not.toMatch(/rc-name|rc-sub/);
     expect(await baslik(MAGAZA_PROFILI, 'Ornek Magaza', 'Bedding and kitchen')).toContain('>Bedding and kitchen</div>');
+  });
+
+  it('fiş üstünün ilk satırı mağazanın adıysa ad yinelenmez, altındaki satırlar basılır; adı başka satırda ya da başka adla yazan metin kalır', async () => {
+    const iki = await baslik(MAGAZA_PROFILI, 'Ornek Magaza', 'Ornek Magaza \nOpen every day\nOrnek Road 5');
+    expect(iki.match(/Ornek Magaza/g)).toHaveLength(1);
+    expect(iki).toContain('>Open every day\nOrnek Road 5</div>');
+    expect(await baslik(MAGAZA_PROFILI, 'Ornek Magaza', 'Bedding\nOrnek Magaza')).toContain('>Bedding\nOrnek Magaza</div>');
+    expect(await baslik(MAGAZA_PROFILI, 'Ornek Magaza', 'Ornek Magaza Outlet')).toContain('>Ornek Magaza Outlet</div>');
+    expect(await baslik(undefined, 'Ornek Kafe', 'Ornek Kafe\nHer gün açık')).toContain('>Ornek Kafe\nHer gün açık</div>');
   });
 
   it('mağazanın adı şubeden geliyorsa şube satırı onu yinelemez: yalnız kod, kod da yoksa satır yok; başka ad yazılır', async () => {

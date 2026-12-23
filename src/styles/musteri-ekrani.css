@@ -183,6 +183,10 @@
   padding: 2.5cqh var(--d-pay) 0;
 }
 .d-obek {
+  /* Adın boyu harf sayısından (`--n` harf, `--w` en uzun kelime): tutarın boyu gibi, ölçüm yok. Karşılama da bunu okur: her
+     boyda ondan küçük kalır, en büyük yazı mağazanın adıdır */
+  --tek: calc(158cqi / var(--n));
+  --ad: max(30px, min(7.7cqi, 14cqh, calc(150cqi / var(--w)), max(var(--tek), min(6.1cqi, calc(300cqi / (var(--n) + 5))))));
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -315,13 +319,14 @@
   opacity: var(--isik-dolu);
 }
 
-/* Önce mağaza. Boylar yazının kendi uzunluğundan (`--n` harf, `--w` en uzun kelime): tutarın boyu gibi, ölçüm yok */
+/* Önce mağaza. Karşılamanın boyu kendi harf sayısından, tavanı adınki */
 .d-selam {
+  --selam: max(26px, min(4.3cqi, 7.2cqh, calc(150cqi / var(--n))));
   position: relative;
   max-width: 100%;
   margin-top: calc(var(--d-adim) * 2);
   color: var(--d-soft);
-  font-size: max(26px, min(4.3cqi, 7.2cqh, calc(150cqi / var(--n))));
+  font-size: min(var(--selam), calc(var(--ad) * 0.94));
   font-weight: 500;
   letter-spacing: -0.025em;
   line-height: 1.12;
@@ -329,12 +334,11 @@
   text-wrap: balance;
 }
 .d-ad {
-  --tek: calc(158cqi / var(--n));
   position: relative;
   max-width: 100%;
   margin-top: 0.12em;
   padding-bottom: 0.06em;
-  font-size: max(30px, min(7.7cqi, 14cqh, calc(150cqi / var(--w)), max(var(--tek), min(6.1cqi, calc(300cqi / (var(--n) + 5))))));
+  font-size: var(--ad);
   font-weight: 600;
   letter-spacing: -0.042em;
   line-height: 1.06;
@@ -412,7 +416,7 @@
   height: 112px;
 }
 
-@container (width >= 1600px) and (height >= 850px) {
+@container (width >= 1600px) and (height >= 1000px) {
   .d-ust {
     padding-top: 44px;
   }
@@ -430,7 +434,18 @@
     height: 150px;
   }
 }
-/* Alçak yatay ekranda (kasa bilgisayarı 1093×614) karekod varken resim ve yazı bir boy küçülür: karta değmez */
+/* Karekod varken resim ve yazı kartın üstündeki yere sığar: geniş ama 1000 px'ten alçak ekranda (1600×900) işaret 1280'dekinin
+   boyunda, kart da öyle; 760 px'in altında işaret, 700 px'in altında (kasa bilgisayarı 1093×614) yazı da küçülür */
+@container (width >= 1600px) and (height < 1000px) {
+  .d-karsilama[data-kart] {
+    --d-adim: 9px;
+  }
+}
+@container (height < 760px) and (orientation: landscape) {
+  .d-karsilama[data-kart] {
+    --d-adim: 7px;
+  }
+}
 @container (height < 700px) and (orientation: landscape) {
   .d-karsilama[data-kart] {
     --d-adim: 6px;
@@ -439,13 +454,13 @@
     padding-top: 0;
   }
   .d-karsilama[data-kart] .d-selam {
-    font-size: max(24px, min(4.3cqi, 5.8cqh, calc(150cqi / var(--n))));
+    --selam: max(24px, min(4.3cqi, 5.8cqh, calc(150cqi / var(--n))));
   }
-  .d-karsilama[data-kart] .d-ad {
-    font-size: max(26px, min(7.7cqi, 9cqh, calc(150cqi / var(--w)), max(var(--tek), min(6.1cqi, calc(300cqi / (var(--n) + 5))))));
+  .d-karsilama[data-kart] .d-obek {
+    --ad: max(26px, min(7.7cqi, 9cqh, calc(150cqi / var(--w)), max(var(--tek), min(6.1cqi, calc(300cqi / (var(--n) + 5))))));
   }
   .d-karsilama[data-kart] .d-alt {
-    margin-top: 0.6em;
+    margin-top: 0.35em;
   }
 }
 @container (width < 600px) {
@@ -485,8 +500,18 @@
   .d-karsilama[data-kart] {
     --d-adim: 4px;
   }
-  .d-karsilama[data-kart] .d-ad {
-    font-size: max(26px, min(7.7cqi, 12cqh, calc(150cqi / var(--w)), var(--tek)));
+}
+/* Yatay telefon. Uzun alt satır kırılmadan sığar (ikinci satırı duyuruya ya da karta inerdi), karekod varken ad da tek satır */
+@container (height < 576px) and (orientation: landscape) {
+  .d-alt {
+    max-width: 70ch;
+  }
+  .d-karsilama[data-kart] .d-obek {
+    --ad: max(26px, min(7.7cqi, 12cqh, calc(150cqi / var(--w)), calc(138cqi / var(--n))));
+  }
+  .d-karsilama[data-kart] .d-alt {
+    margin-top: 0.3em;
+    font-size: 16px;
   }
 }
 /* Dikey ekran: yazı öbeğinin ortası yüksekliğin %45'inde, resim onun üstünde; duyuru ve karekod ortada alt alta */
@@ -497,6 +522,8 @@
     padding: 0;
   }
   .d-obek {
+    /* Tabanı karşılamanınkinden büyük: telefonda uzun ad üç satıra iner ama en büyük yazı kalır */
+    --ad: max(32px, min(12.4cqi, calc(150cqi / var(--w)), calc(290cqi / (var(--n) + 5))));
     position: absolute;
     top: 45cqh;
     right: var(--d-pay);
@@ -509,12 +536,8 @@
     margin-bottom: calc(var(--d-adim) * 2);
   }
   .d-selam {
+    --selam: max(28px, min(5.8cqi, calc(290cqi / var(--n))));
     margin-top: 0;
-    font-size: max(28px, min(5.8cqi, calc(290cqi / var(--n))));
-  }
-  /* Tabanı karşılamanınkinden büyük: telefonda uzun ad üç satıra iner ama en büyük yazı kalır */
-  .d-ad {
-    font-size: max(32px, min(12.4cqi, calc(150cqi / var(--w)), calc(290cqi / (var(--n) + 5))));
   }
   .d-resim + .d-ad {
     margin-top: 0;
@@ -534,5 +557,41 @@
   }
   .d-kart {
     justify-self: center;
+  }
+}
+/* Kısa dikey telefonda (tarayıcı çubuğuyla 375×553) öbek sabit yükseklikte değil, kartın ve duyurunun üstünde kalan yerde
+   ortalanır: alt satır onlara inmez */
+@container (height < 700px) and (orientation: portrait) {
+  .d-karsilama[data-kart] {
+    --d-adim: 4px;
+  }
+  .d-karsilama[data-kart] .d-ust {
+    min-height: 0;
+    height: 0;
+    padding-top: 0;
+  }
+  .d-karsilama[data-kart] .d-saat {
+    position: absolute;
+    top: 12px;
+    right: var(--d-pay);
+  }
+  .d-karsilama[data-kart] .d-sahne {
+    position: static;
+    padding: 0 var(--d-pay);
+  }
+  .d-karsilama[data-kart] .d-obek,
+  .d-karsilama[data-kart] .d-resim {
+    position: static;
+    transform: none;
+  }
+  .d-karsilama[data-kart] .d-resim {
+    margin-bottom: 4px;
+  }
+  .d-karsilama[data-kart] .d-alt {
+    margin-top: 0.3em;
+    font-size: 16px;
+  }
+  .d-karsilama[data-kart] .d-dip {
+    row-gap: 4px;
   }
 }

@@ -381,15 +381,26 @@ export async function satisGunuIsareti(
 /** Eğitim gününün damgası: fişin başında (başlığın altında) ve sonunda, çerçeveli */
 const EgitimDamgasi = ({ dil }: { dil: Dil }) => <div className="rc-stamp">{cevir(dil, 'fis.egitimDamgasi')}</div>;
 
+/**
+ * Adın altına basılan fiş üstü. Mağazada ilk satırı adın aynısıysa o satır düşer: yazılmamış fiş üstü adın kendisidir
+ * (server/lib/settings.ts), altına satır eklenen de adla başlar. Kafenin fişi ayarındaki gibi kalır
+ */
+function fisUstu(boot: BootstrapDTO): string {
+  const { receiptHeader, businessName } = boot.settings;
+  if (!receiptHeader || !profilKafedenFarkli(boot.profil)) return receiptHeader;
+  const [ilk, ...kalan] = receiptHeader.split('\n');
+  return ilk!.trim() === businessName.trim() ? kalan.join('\n').trim() : receiptHeader;
+}
+
 function Header({ boot, title }: { boot: BootstrapDTO; title: string }) {
   const s = boot.settings;
   const branch = branchLine(boot);
+  const ust = fisUstu(boot);
   return (
     <div className="rc-head">
-      {/* Adı olmayan mağazada boş satır yok; mağazada fiş üstü yazılmadıysa adın aynısıdır (server/lib/settings.ts), iki kez
-          basılmaz. Kafenin fişi ayarındaki gibi kalır */}
+      {/* Adı olmayan mağazada boş satır yok; ad iki kez basılmaz (`fisUstu`) */}
       {s.businessName && <div className="rc-name">{s.businessName}</div>}
-      {s.receiptHeader && !(s.receiptHeader === s.businessName && profilKafedenFarkli(boot.profil)) && <div className="rc-sub rc-pre">{s.receiptHeader}</div>}
+      {ust && <div className="rc-sub rc-pre">{ust}</div>}
       {s.businessAddress && <div className="rc-sub">{s.businessAddress}</div>}
       {s.businessPhone && <div className="rc-sub">Tel {s.businessPhone}</div>}
       {branch && <div className="rc-sub">{branch}</div>}

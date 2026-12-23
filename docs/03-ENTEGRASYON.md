@@ -1993,7 +1993,9 @@ panelin kimliğinden (`kimlik.isletme`), kasada yazılandan, panelin verdiği ş
 demek ayar satırının olmaması ya da eski varsayılanın kendisidir (0.96.0 ve öncesinin kurulumu). Fiş üstü, fiş altı ve müşteri
 ekranının metinleri aynı kuralla okunur. Değer okunurken hesaplanır, kayda yazılmaz: şubenin adı değişince kendiliğinden izler;
 `GET /api/admin/settings` böyle alanları `turetilen` listesinde söyler, değiştirilmeden geri gönderilen değer kaydedilmez
-(`server/lib/settings.ts` `adsizMagazaAyarlari`). Profili varsayılan kasada (Tuzla, Marina ve siteye bağlı olmayan franchise kafe) hiçbir
+(`server/lib/settings.ts` `adsizMagazaAyarlari`). Yazılmamış fiş üstü formda boş alandır, ad silik yazıyla durur; fişte ilk satırı
+adın aynısı olan fiş üstünün o satırı basılmaz. Kasa içi asistan da bu adı söyler; kafede bulutun `ASISTAN_ISLETME_ADI` değeri önce
+gelir. Profili varsayılan kasada (Tuzla, Marina ve siteye bağlı olmayan franchise kafe) hiçbir
 değer ve yanıt değişmez.
 
 - Tohum ilk açılışta, kod panele verilmeden ÖNCE koşar (`server/index.ts` `seedIfEmpty`) ve her yeni kasaya
