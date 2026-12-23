@@ -54,6 +54,8 @@ fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce a
   mağazanın sözüyle), Site ve Asil paneli, bağlantı bilgileri, müşteri ekranı, yazarkasa, paket platformları, masa planı,
   seçenekler, mal girişi ve bu ekranların gösterdiği sunucu metinleri, dikkat isteyenler listesi. Bilerek Türkçe kalan: Denetim kaydı
   ekranının satırları, listenin yazarkasa, paket platformu ve site uyarıları ile yetki ve ayar adlarını sayan satırları, siparişe yazılmış ödeme ve not metinleri (veri), yazarkasanın kendi menü adları.
+- **Yapılıyor (dal `magaza-acilis-duzeltmeleri`):** mağazanın uçtan uca denemesinde çıkan düzeltmeler: yarım kalan satışa
+  dönüş, gün sonu özetinde mobil para, denemeyi bitirirken stok uyarısı, satış ekranından ürünleri yenileme.
 - **Sıradaki:** kalan mağaza dilimleri.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
