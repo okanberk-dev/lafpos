@@ -179,6 +179,18 @@ export function iadeKodu(state: unknown): string | null {
 }
 
 /**
+ * Satış ekranının İşlemler › Değişim'inden İade ekranına geçiş (docs/kenya/iade-tasarim.md §9): ekran aynı, kasiyer getirilen
+ * ürünün fişini ve satırlarını seçer (bugünün fişi de seçilir), hiçbir şey yazılmadan geldiği satışa döner
+ */
+export const degisimSecimDurumu = (satis: string) => ({ satis, kip: 'degisim' as const });
+
+/** İade ekranı değişim için açıldıysa yeni ürünlerin okutulacağı satışın kimliği; öbür yollarda null */
+export function degisimSatisi(state: unknown): string | null {
+  const d = state as { satis?: unknown; kip?: unknown } | null | undefined;
+  return d?.kip === 'degisim' && typeof d.satis === 'string' && d.satis ? d.satis : null;
+}
+
+/**
  * Biten iadeden "Değişim için yeni satış"la açılan satışın adres durumu: geri verilen tutar (kuruş) ve yolları. Yalnız
  * gösterim için, saklanmaz; satıştan çıkılınca ya da sıradaki satışta yoktur
  */
@@ -218,6 +230,9 @@ export const EXTRA_TITLES: Record<string, string> = { '/cihaz': 'Eğitim cihazı
  * cihazı ve Yardım, KS04: Türkçesi EXTRA_TITLES'takinin aynısı)
  */
 export const EXTRA_TITLE_KEYS: Record<string, DilAnahtari> = { '/iade': 'iade.baslik', '/cihaz': 'kabuk.baslik.cihaz', '/yardim': 'cekmece.yardim' };
+
+/** O adın sözlük anahtarı; değişim için açılan İade ekranı (`degisimSatisi`) sayfasındaki gibi "Değişim" */
+export const ekBaslikAnahtari = (pathname: string, state: unknown): DilAnahtari | undefined => (pathname === '/iade' && degisimSatisi(state) ? 'degisim.baslik' : EXTRA_TITLE_KEYS[pathname]);
 
 /** Yönetim paneli ve raporlar Innex kabuğunda açılır; kasanın sol menüsü ve üst şeridi orada çizilmez */
 export function isAdminArea(pathname: string): boolean {

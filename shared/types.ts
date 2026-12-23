@@ -225,6 +225,8 @@ export interface BusinessDayDTO {
   /** Gün sonu kurulum modunda alındı (true, eğitim günü) ya da gerçek (false); null açık ya da işaretten önce kapandı.
    * lafmaliyet'e yalnız false giden gün gider */
   trainingDay?: boolean | null;
+  /** Günün değişim sayısı (mağaza; yalnız kasanın gün raporunda ve sıfırdan büyükken) */
+  exchanges?: number;
 }
 
 export interface PublicSettings {
@@ -633,6 +635,8 @@ export interface IslemKoduSatiri {
   orderNo: number | null;
   /** Ödeme iptal edildi (kodu serbest) */
   refunded: boolean;
+  /** Önceki günün fişinden değişimle geçen ödeme: bugünün ekstresinde yoktur, karşılaştırmaya girmez (mağaza; yoksa alan yok) */
+  exchange?: true;
 }
 
 export interface CustomerLite {
@@ -1037,6 +1041,8 @@ export interface IadeSiparisDTO {
   }[];
   ways: { methodId: string; name: string; kind: string; zField: ZField; paid: number; left: number; reference: 'istege' | 'zorunlu' | null }[];
   returns: { id: string; no: number; at: number; total: number }[];
+  /** Bugünün fişi (yalnız değişim akışında; iade ekranı bugünün fişini açmaz) */
+  bugun?: true;
 }
 
 /** Yazılmış iade belgesi (fiş ve sonuç ekranı) */
@@ -1060,6 +1066,8 @@ export interface IadeBelgesiDTO {
   lines: { itemId: string; name: string; qty: number; amount: number; kdvRate: number; taxCode?: string; restock: boolean }[];
   payments: { methodId: string; name: string; kind: string; amount: number; reference: string | null }[];
   kdv: { rate: number; code?: string; gross: number; base: number; kdv: number }[];
+  /** Değişimin iadesi: değişim numarası ve yeni satış (basılacak kâğıt değişim fişidir); olağan iadede alan yok */
+  exchange?: { no: number; saleId: string };
 }
 
 /**

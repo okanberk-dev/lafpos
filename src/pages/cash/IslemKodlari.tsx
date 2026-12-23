@@ -46,7 +46,9 @@ export function IslemKodlari({ dayId, date, className }: { dayId: string; date: 
   const rows = q.data?.rows ?? [];
   // Kod soran tür yokken (hiç açılmamış ya da kapatılmış) bölüm yalnız günde kodun sorulduğu ödeme varsa
   if (!kodSoranTur && !rows.length) return null;
-  const kodsuz = rows.filter((r) => !r.reference && !r.refunded).length;
+  // Önceki günün fişinden değişimle geçen ödeme bugünün ekstresinde yok: karşılaştırılacak ödeme sayılmaz
+  const bugunun = rows.filter((r) => !r.exchange);
+  const kodsuz = bugunun.filter((r) => !r.reference && !r.refunded).length;
   const indir = async () => {
     setIndiriliyor(true);
     try {
@@ -68,7 +70,7 @@ export function IslemKodlari({ dayId, date, className }: { dayId: string; date: 
     <Card
       className={className}
       title={t('islemKodu.liste')}
-      subtitle={rows.length ? t('islemKodu.ozet', { sayi: rows.length, kodsuz }) : t('islemKodu.listeAciklama')}
+      subtitle={rows.length ? t('islemKodu.ozet', { sayi: bugunun.length, kodsuz }) : t('islemKodu.listeAciklama')}
       actions={
         rows.length > 0 && (
           <Button size="sm" icon={<Download className="size-4" />} loading={indiriliyor} onClick={() => void indir()} aria-label={t('islemKodu.disaAktar')} title={t('islemKodu.disaAktar')}>
@@ -85,10 +87,10 @@ export function IslemKodlari({ dayId, date, className }: { dayId: string; date: 
         <EmptyState compact title={t('islemKodu.bos')} />
       ) : (
         // Satır: kod (yoksa "Kodsuz" uyarı rengiyle), tür ve cins, saat, kasiyer, satış; sağda tutar. İptal edilen ödeme
-        // soluk ve üstü çizili tutarla (kodu serbest)
+        // soluk ve üstü çizili tutarla (kodu serbest); değişimle geçen ödeme soluk ve rozetli
         <ul className="divide-y divide-[var(--admin-divider)] text-sm" aria-label={t('islemKodu.liste')}>
           {rows.map((r) => (
-            <li key={r.paymentId} className={cn('flex items-start justify-between gap-3 px-4 py-2.5 sm:px-5', r.refunded && 'text-muted')}>
+            <li key={r.paymentId} className={cn('flex items-start justify-between gap-3 px-4 py-2.5 sm:px-5', (r.refunded || r.exchange) && 'text-muted')}>
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-2">
                   {r.reference ? (
@@ -96,6 +98,7 @@ export function IslemKodlari({ dayId, date, className }: { dayId: string; date: 
                   ) : (
                     <Badge tone="warn">{t('islemKodu.kodsuz')}</Badge>
                   )}
+                  {r.exchange && <Badge>{t('islemKodu.degisimden')}</Badge>}
                   {r.refunded && <Badge>{t('islemKodu.iptal')}</Badge>}
                 </span>
                 <span className="mt-0.5 block text-xs text-muted">

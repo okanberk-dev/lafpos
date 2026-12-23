@@ -30,6 +30,7 @@ import { posRoutes } from './routes/pos';
 import { reportRoutes } from './routes/reports';
 import { reservationRoutes } from './routes/reservations';
 import { stokRoutes } from './routes/stok';
+import { degisimRoutes } from './routes/degisim';
 import { iadeRoutes } from './routes/iade';
 import { URUNLER_ONBELLEK, urunRoutes } from './routes/urunler';
 import { syncRoutes } from './routes/sync';
@@ -305,6 +306,7 @@ export function createApp() {
   app.route('/api/platforms', platformRoutes);
   app.route('/api/stock', stokRoutes);
   app.route('/api/iade', iadeRoutes);
+  app.route('/api/exchanges', degisimRoutes);
   app.route('/api/urunler', urunRoutes);
   app.route('/api/asistan', asistanRoutes);
   app.route('/api', posRoutes);

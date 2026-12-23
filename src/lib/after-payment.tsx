@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { DegisimDTO } from '@shared/degisim';
 import { cevir, type DilAnahtari } from '@shared/dil';
 import { afterPaymentParts, afterPaymentPrints, bankEodSlipHere, isKasaHost, printOnce } from '@shared/odeme-fisi';
 import { fisDili } from '@shared/profil';
@@ -7,6 +8,7 @@ import type { BootstrapDTO, CompKind, OrderDTO } from '@shared/types';
 // (tests/isyeri-nushasi.test.ts; vitest'te yalnız @shared takma adı var)
 import { ApiError, get, post } from './api';
 import { useAuth } from './auth';
+import { DegisimKagidi } from './degisim-kagidi';
 import { onLive, useLive } from './live';
 import { BankEodReceipt, type BankEodSlip, BillReceipt, type FisOdemesi, printEach, StoreCopyReceipt, ZReceipt } from './print';
 import { type ClaimedStoreCopy, type StoreCopyApi, storeCopyQueue } from './store-copies';
@@ -78,6 +80,12 @@ export function printAfterComp(opts: { boot: BootstrapDTO; order: OrderDTO; kind
       ),
     ),
   ).catch(() => undefined);
+}
+
+/** Değişim bitince müşteri nüshasının yerine tek değişim fişi: aynı ayar (kasa ekranı, fiş yazıcısı, müşteri nüshası açık) */
+export function printAfterExchange(boot: BootstrapDTO, belge: DegisimDTO) {
+  if (!plannedParts(boot).includes('musteri') || !once(`degisim:${belge.id}`)) return;
+  void printEach([<DegisimKagidi key="d" boot={boot} belge={belge} />]).catch(() => undefined);
 }
 
 /**
@@ -185,7 +193,7 @@ export function eodSlipHere(boot: BootstrapDTO): boolean {
  */
 export function printBankEodSlip(boot: BootstrapDTO, slip: BankEodSlip) {
   return printEach([
-    ...(slip.z ? [<ZReceipt key="z" boot={boot} date={slip.z.date} zNo={slip.z.zNo} s={slip.z.summary} closedAt={slip.z.closedAt} trainingDay={slip.z.trainingDay} />] : []),
+    ...(slip.z ? [<ZReceipt key="z" boot={boot} date={slip.z.date} zNo={slip.z.zNo} s={slip.z.summary} closedAt={slip.z.closedAt} trainingDay={slip.z.trainingDay} exchanges={slip.z.exchanges} />] : []),
     <BankEodReceipt key="b" boot={boot} slip={slip} />,
   ]);
 }

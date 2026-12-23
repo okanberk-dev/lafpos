@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import type { DegisimFisi } from '@shared/degisim';
 import type { Dil } from '@shared/dil';
 import type { Role } from '@shared/permissions';
 import type { Permission } from '@shared/permissions';
@@ -1266,3 +1267,46 @@ export const parkedSales = sqliteTable('parked_sales', {
   parkedBy: text('parked_by').notNull(),
   label: text('label'),
 });
+
+// ─── Değişim (mağaza) ───────────────────────────────────────────────────────
+
+/**
+ * Tek akışta değişim (yalnız mağaza kasası, `iade` özelliği; docs/kenya/iade-tasarim.md §9): bir iade ile bir yeni satışı
+ * birbirine bağlar. Para ve stok iadenin ve satışın kendi satırlarındadır; burada tutar yalnız bilgidir. `orderId` asıl
+ * fişin satışı, `returnId` önceki günün fişinde iade belgesi (bugünün fişinde null: iade asıl satışın üstüne yazılır),
+ * `saleId` yeni satış. `carried` iadeden yeni satışa geçen, `difference` yeni satış eksi iade (artı: müşteri öder, eksi:
+ * geri verilir). `receipt` fişin değişim anında donmuş içeriği (yeniden basım). Kafede hiç satır yok
+ */
+export const exchanges = sqliteTable(
+  'exchanges',
+  {
+    id: text('id').primaryKey(),
+    no: integer('no').notNull(),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    returnId: text('return_id').references(() => returns.id, { onDelete: 'cascade' }),
+    saleId: text('sale_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    carried: integer('carried').notNull(),
+    difference: integer('difference').notNull(),
+    dayId: text('day_id')
+      .notNull()
+      .references(() => businessDays.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+    userId: text('user_id').notNull(),
+    approverId: text('approver_id'),
+    /** İsteğin istemcide üretilen kimliği: yinelenen istek ilk sonucu döner, ikinci değişim yazılmaz */
+    requestId: text('request_id').notNull(),
+    /** Basılan fişin donmuş içeriği; `istek` yazan isteğin ödemeleri ve geri ödemeleri (yinelemede karşılaştırılır, ekrana gitmez) */
+    receipt: text('receipt', { mode: 'json' }).$type<DegisimFisi & { istek: string[] }>().notNull(),
+  },
+  (t) => [
+    uniqueIndex('exchanges_no_idx').on(t.no),
+    uniqueIndex('exchanges_request_idx').on(t.requestId),
+    uniqueIndex('exchanges_sale_idx').on(t.saleId),
+    index('exchanges_order_idx').on(t.orderId),
+    index('exchanges_day_idx').on(t.dayId),
+  ],
+);

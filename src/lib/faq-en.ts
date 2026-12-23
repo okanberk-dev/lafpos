@@ -143,7 +143,9 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
   degisim: {
     question: 'How do I exchange an item?',
     answer: (c) =>
-      `Take the item back first: for a sale made today, open it in ${ad('nav.siparisler.ad', 'siparisler.sekme.kapanan')} and press ${ad('siparisler.iade.dugme')}${ekAcik('magazaIade', c.profil) && c.can('iade.yap') ? `; for an earlier day, scan the receipt code in ${ad('perakende.islemler', 'perakende.iade')}` : ''}. A manager approves it. The money goes back the way the customer paid. Then press ${ad('degisim.yeniSatis')}, scan the new item and take its full price.`,
+      ekAcik('magazaIade', c.profil) && c.can('iade.yap')
+        ? `In a new sale press ${ad('perakende.islemler', 'degisim.baslik')}. Scan or search the receipt of the item brought back (today’s receipts work too), choose the item, quantity, reason and whether it is sellable or damaged, then press ${ad('degisim.yeniUrun')}. Scan the new item on the sale screen: the strip shows what is returned, what is new and the difference. ${ad('degisim.bitir')} takes or refunds the difference, a manager approves the return and one receipt is printed. If you leave before that, nothing is recorded. If the customer takes nothing now, ${ad('perakende.islemler', 'perakende.iade')} is enough; when they choose later, press ${ad('degisim.yeniSatis')} and take the full price.`
+        : `Take the item back first: for a sale made today, open it in ${ad('nav.siparisler.ad', 'siparisler.sekme.kapanan')} and press ${ad('siparisler.iade.dugme')}. A manager approves it. The money goes back the way the customer paid. Then press ${ad('degisim.yeniSatis')}, scan the new item and take its full price.`,
   },
   'odeme-duzelt': {
     question: 'I took a payment with the wrong method. How do I correct it?',

@@ -13,6 +13,7 @@ import { kasaProfili } from '../lib/profil';
 import { bad, conflict, HttpError, ileti, notFound } from '../lib/http';
 import { getSettings, getSyncState, okcAutoOn, setSyncState, trainingMode, updateSettings } from '../lib/settings';
 import { bekleyenSatisaYazilmaz } from '../services/bekleyen-satis';
+import { gunDegisimSayisi } from '../services/degisim';
 import { orderItems, orderPayments } from '../services/dto';
 import { enqueueDay, flushOutbox } from '../sync/lafmaliyet';
 import { addExternalPayments, assertNoActiveRoom, fiscalHeldQty, freeQty, getOpenDay, loadOrder, mergeSelection, refundExternalPayments, splitActive } from '../services/orders';
@@ -1599,6 +1600,8 @@ export interface PavoEodSlip {
      * ve fişin dili Türkçe değilse (Siparişler'in dökümüyle aynı koşul); Türkiye'nin yanıtında alan yok
      */
     trainingDay?: true;
+    /** Günün değişim sayısı (yalnız mağazada, varsa): gün raporundan basılan Z ile aynı satır; öbür günde alan yok */
+    exchanges?: number;
   } | null;
   trigger: 'otomatik' | 'elle';
   at: number;
@@ -1616,7 +1619,8 @@ function zOf(user: AuthUser, dayId: string | null): PavoEodSlip['z'] {
   const summary = zSummaryFor(user, d.summary);
   if (!summary) return null;
   // Eğitim gününün Z'si (damga, KP-19/2): yalnız fişin dili Türkçe değilse; Türkiye'nin kâğıdı ve yanıtı bugünkü gibi
-  return { date: d.date, zNo: d.zNo, closedAt: d.closedAt, summary, ...(d.trainingDay === true && fisDili(kasaProfili()) !== 'tr' ? { trainingDay: true as const } : {}) };
+  const degisim = gunDegisimSayisi(db, dayId);
+  return { date: d.date, zNo: d.zNo, closedAt: d.closedAt, summary, ...(d.trainingDay === true && fisDili(kasaProfili()) !== 'tr' ? { trainingDay: true as const } : {}), ...(degisim > 0 ? { exchanges: degisim } : {}) };
 }
 
 /** Bu süreden eski gün sonunun kâğıdı basılmaz (kasa ekranı ertesi gün açıldığında eski kâğıt çıkmasın) */

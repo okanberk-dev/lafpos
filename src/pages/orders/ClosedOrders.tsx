@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Bike, Globe, Minus, Plus, Printer, ReceiptText, ShoppingBag, Store, Trash2, Undo2, UtensilsCrossed } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import type { DegisimDTO } from '@shared/degisim';
 import { hediyeFisiOlur } from '@shared/hediye-fisi';
 import { CLOSED_PAGE_DEFAULT, type ClosedOrderDetailDTO, type ClosedOrderRow, type ClosedOrdersDTO, type FisOdemeSatiri, HISTORY_QUERY_MAX } from '@shared/history';
 import { ISLEM_KODU_UZUNLUK, islemKoduBicimi, islemKoduNormal, islemKoduSorulur } from '@shared/islem-kodu';
@@ -29,6 +30,7 @@ import { hazirAd, kalemNotu, nedenAdi, secenekMetni } from '@/lib/kafe-dil';
 import { useEk } from '@/lib/profilKapisi';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { DegisimKagidi } from '@/lib/degisim-kagidi';
 import { BillReceipt, IadeFisi, printNow } from '@/lib/print';
 import { orderCardName } from '@/lib/readyToHand';
 import { useServiceMode } from '@/lib/serviceMode';
@@ -357,6 +359,15 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
   })() : t('siparisler.dokum.adisyon');
   const sizeLabel = (s: string) => boot.settings.sizeLabels[s as 'M' | 'L'] ?? s;
   const payments = o?.payments ?? [];
+  // Değişimin yeni satışı: tek kâğıt (iade ve yeni ürünler) değişim anındaki içeriğiyle yeniden basılır
+  const degisimFisiBas = async (saleId: string) => {
+    try {
+      const belge = await get<DegisimDTO>(`/exchanges/sale/${saleId}`);
+      await printNow(<DegisimKagidi boot={boot} belge={belge} />);
+    } catch (e) {
+      toast.err(errorMessage(e));
+    }
+  };
 
   return (
     <Modal
@@ -373,6 +384,11 @@ function ClosedDetail({ id, today, onClose }: { id: string | null; today: string
             <Button variant="primary" className="flex-1" icon={<Printer className="size-4" />} onClick={() => printNow(<BillReceipt order={o} boot={boot} sizeLabel={sizeLabel} trainingDay={d?.trainingDay} alinan={d?.fisOdemeleri} />)}>
               {t('siparisler.dokum.yazdir')}
             </Button>
+            {magaza && d?.exchangeNo != null && (
+              <Button className="basis-full" icon={<Printer className="size-4" />} onClick={() => void degisimFisiBas(o.id)}>
+                {t('degisim.fisYazdir')}
+              </Button>
+            )}
             {magaza && hediyeFisiOlur(o) && <HediyeFisiDugmesi orderId={o.id} className="basis-full" />}
             {/* İade kalanı aynı türle yeniden yazar: ödeme alamayan (garson) yetkili onayıyla da yapamaz, düğme görünmez */}
             {d && d.date === today && o.status === 'kapali' && o.source === 'pos' && !o.extPaid && can('odeme.al') && (

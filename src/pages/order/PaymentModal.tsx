@@ -46,21 +46,21 @@ type Mode = 'tutar' | 'kalem' | 'paylas';
 /** Ciro dışı kapanış düğmeleri: ikram hediye, ödenmez el, zayi damla (İşlemler menüsüyle aynı) */
 const COMP_ICON: Record<CompKind, ReactNode> = { ikram: <Gift className="size-4" />, odenmez: <HandCoins className="size-4" />, zayi: <Droplets className="size-4" /> };
 
-const toInput = (k: number) => (k % 100 === 0 ? String(k / 100) : (k / 100).toFixed(2).replace('.', ','));
+export const toInput = (k: number) => (k % 100 === 0 ? String(k / 100) : (k / 100).toFixed(2).replace('.', ','));
 
 /** Seçim kartı (ödeme türü, kalem satırı): seçili mürekkep kenar (Keel `.k-picked`); dinlenmede ince kenar */
-const choice = (on: boolean) =>
+export const choice = (on: boolean) =>
   cn('rounded-xl border transition-[color,background-color,border-color,box-shadow] duration-150', on ? 'k-picked' : 'border-line bg-surface text-ink hover:border-[var(--admin-border-field)] hover:bg-hover active:bg-press');
 
 /** Tuş takımıyla yazılan alan (Tutar, Verilen): düğme görünümünde, rakam Inter; yazılan alan mürekkep kenar ve kuyu halka */
-const typedField = (on: boolean) =>
+export const typedField = (on: boolean) =>
   cn('tabular w-full rounded-xl border px-4 text-right font-headline font-semibold transition-[border-color,box-shadow] duration-150', on ? 'border-[var(--k-select)] ring-4 ring-[var(--k-well-2)]' : 'border-line-strong hover:border-[var(--admin-border-field)]');
 
 /** Ödeme türünün ikonu (karonun içinde, türün renginde): nakit banknot, kart, yemek kartı çatal bıçak, havale banka, mobil para telefon */
 const PAY_ICON: Record<PaymentMethodDTO['kind'], LucideIcon> = { nakit: Banknote, kart: CreditCard, yemek: UtensilsCrossed, havale: Landmark, cari: NotebookPen, online: Globe, diger: Wallet, mobil: Smartphone };
 
 /** Bölüm etiketi (Ödeme türü, Verilen, Ciro dışı kapat): 13 px, gri */
-const SECTION = 'mb-2 text-[13px] font-medium text-muted';
+export const SECTION = 'mb-2 text-[13px] font-medium text-muted';
 
 /**
  * Ödeme penceresi. Telefonda tek sütun; tablet ve bilgisayarda solda tutar (tuş takımı, kalem seçimi ya da paylar) ve
@@ -1414,7 +1414,7 @@ function SplitPanel({
 }
 
 /** Hızlı tutar (Tamamı, Yarısı, Tam, ₺200): kitin küçük ikincil düğmesi, rakam hizalı */
-function QuickButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+export function QuickButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
     <Button size="sm" className="tabular" onClick={onClick}>
       {children}
@@ -1423,7 +1423,7 @@ function QuickButton({ onClick, children }: { onClick: () => void; children: Rea
 }
 
 /** Ödeme türünün karosu: türün renginin açık tonunda yumuşak kare, ikon türün renginin koyu tonunda; seçiliyken beyaz */
-function PayIcon({ kind, color, on, big }: { kind: PaymentMethodDTO['kind']; color: string; on: boolean; big?: boolean }) {
+export function PayIcon({ kind, color, on, big }: { kind: PaymentMethodDTO['kind']; color: string; on: boolean; big?: boolean }) {
   const Icon = PAY_ICON[kind] ?? Wallet;
   return (
     <span

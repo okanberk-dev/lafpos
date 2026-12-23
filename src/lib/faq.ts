@@ -227,7 +227,9 @@ const ENTRIES: Entry[] = [
     show: (c) => magazaMi(c) && c.can('odeme.al') && c.can('siparis.al'),
     question: 'Ürün değişimi nasıl yapılır?',
     answer: (c) =>
-      `Önce ürünü iade alın: bugünün satışında [[Siparişler › Kapanan]]’da satışı açıp [[Kalem iade et]]’e basın${gunlerArasiIade(c) ? ', daha önceki günün satışında [[İşlemler › İade]]’de fişin kodunu okutun' : ''}; yetkili onaylar. Para müşterinin ödediği yoldan geri verilir. Sonra [[Değişim için yeni satış]]’a basın, yeni ürünü okutun ve tam fiyatını alın.`,
+      gunlerArasiIade(c)
+        ? `Yeni satışta [[İşlemler › Değişim]]’e basın. Getirilen ürünün fişini okutun ya da arayın (bugünün fişi de olur), ürünü, adedi, nedeni ve satılabilir mi hasarlı mı olduğunu seçip [[Yeni ürünü okut]]’a basın. Satış ekranında yeni ürünü okutun: şerit iadeyi, yeni ürünü ve farkı gösterir. [[Değişimi bitir]]’e basınca fark alınır ya da geri verilir, iadeyi yetkili onaylar ve tek fiş çıkar. Bitirmeden çıkarsanız hiçbir şey yazılmaz. Müşteri şimdi yeni ürün almıyorsa [[İşlemler › İade]] yeterlidir; sonradan seçerse [[Değişim için yeni satış]]’la tam fiyatını alın.`
+        : `Önce ürünü iade alın: bugünün satışında [[Siparişler › Kapanan]]’da satışı açıp [[Kalem iade et]]’e basın; yetkili onaylar. Para müşterinin ödediği yoldan geri verilir. Sonra [[Değişim için yeni satış]]’a basın, yeni ürünü okutun ve tam fiyatını alın.`,
   },
   {
     id: 'odeme-duzelt',

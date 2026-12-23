@@ -288,6 +288,13 @@
       "when": 1797922698745,
       "tag": "0040_kisi_dili",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798035181572,
+      "tag": "0041_degisim",
+      "breakpoints": true
     }
   ]
 }
