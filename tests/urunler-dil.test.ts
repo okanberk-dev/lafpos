@@ -294,9 +294,9 @@ describe('yönetim kabuğu', () => {
     expect(ADMIN_SECTIONS.find((s: { key: string }) => s.key === 'menu').label).toBe('Products');
   });
 
-  it('boş ürün listesi: mağazada ürünün gün açılınca geleceği yazar, kafede bugünkü üç metin', () => {
+  it('boş ürün listesi: ürünü panelden gelen mağazada gün açılınca geleceği yazar, öbür kasalarda bugünkü üç metin', () => {
     const kaynak = read('src/pages/admin/MenuAdmin.tsx').replace(/\s+/g, ' ');
-    expect(kaynak).toContain("{magaza ? t('urunler.bos.magaza') : siteUrl ? t('urunler.bos.site',");
+    expect(kaynak).toContain("{magaza && kip === 'panel' ? t('urunler.bos.magaza') : siteUrl ? t('urunler.bos.site',");
     expect(cevir('en', 'urunler.bos.magaza')).toBe('Products arrive when the day is opened on the till');
   });
 

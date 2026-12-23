@@ -530,7 +530,7 @@ export default function MenuAdmin() {
                 )
               }
             >
-              {magaza
+              {magaza && kip === 'panel'
                 ? t('urunler.bos.magaza')
                 : siteUrl
                   ? t('urunler.bos.site', { yer: duzenlemeYeri(t, 'laffogato', kip) })
