@@ -26,7 +26,7 @@ import { choice, PayIcon, QuickButton, SECTION, toInput, typedField } from '../P
 import { TypedAmount } from '../TypedAmount';
 
 /**
- * Tek akışta değişim, satış ekranındaki yarısı (docs/kenya/iade-tasarim.md §8). Getirilen ürün İade ekranında seçildi
+ * Tek akışta değişim, satış ekranındaki yarısı (docs/kenya/iade-tasarim.md §9). Getirilen ürün İade ekranında seçildi
  * (`DegisimTaslagi`), yeni ürünler her zamanki gibi okutulur; şerit iadeyi, yeni ürünleri ve farkı gösterir, pencere farkı alır
  * ya da geri verir. Kayıt tek istekte (POST /api/exchanges): öncesinde hiçbir şey yazılmaz, hata olursa hiçbiri yazılmaz
  */

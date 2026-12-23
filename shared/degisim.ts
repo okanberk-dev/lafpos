@@ -1,7 +1,7 @@
 import type { KdvRow } from './order-calc';
 
 /**
- * Tek akışta değişim (mağaza; docs/kenya/iade-tasarim.md §8): sunucu ile ekranın paylaştığı saf hesap. Değişim bir iade ile
+ * Tek akışta değişim (mağaza; docs/kenya/iade-tasarim.md §9): sunucu ile ekranın paylaştığı saf hesap. Değişim bir iade ile
  * bir yeni satıştır. İadenin yeni satışı karşılayan kısmı (`gecen`) kasadan çıkmaz: iadenin ödeme türleriyle yeni satışa
  * yazılır, her tür gerçekte el değiştiren paraya iner. Kapı `PROFIL_EKLERI.magazaIade`; yazma server/services/degisim.ts
  */

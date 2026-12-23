@@ -22,7 +22,7 @@ import { islemKoduCinsi } from './islem-kodu';
 import { addPayment, assertPosOrder, loadOrder, recalc, refundItems, requireOpenDay } from './orders';
 
 /**
- * Tek akışta değişim (mağaza; docs/kenya/iade-tasarim.md §8): bir iade ile bir yeni satış tek veritabanı işleminde yazılır.
+ * Tek akışta değişim (mağaza; docs/kenya/iade-tasarim.md §9): bir iade ile bir yeni satış tek veritabanı işleminde yazılır.
  * Yeni para kuralı yoktur; iade ve satış bugünkü işlevlerle yapılır:
  *
  * - Önceki günün fişi `iadeYaz` (iade belgesi), bugünün fişi `refundItems` (asıl satış küçülür); denetimleri, onayları, stok

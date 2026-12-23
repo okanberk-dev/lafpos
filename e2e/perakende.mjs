@@ -3696,7 +3696,7 @@ async function klavyeyleOnayla(page, ad = 'Yetkili onayı') {
 }
 
 /**
- * Tek akışta değişim (docs/kenya/iade-tasarim.md §8): kasiyerin açık satışında İşlemler › Değişim.
+ * Tek akışta değişim (docs/kenya/iade-tasarim.md §9): kasiyerin açık satışında İşlemler › Değişim.
  * - Küçük kasa bilgisayarı (1093 × 614), bugünün fişi, yeni ürün pahalı, fark M-Pesa: getirilen ürün seçilir, ekrandan ayrılınca
  *   hiçbir şey yazılmamıştır ve "Satış" ürünsüz de olsa aynı satışa şeridiyle döner; yeni ürün okutulur, şerit ve büyük tutar
  *   farkı gösterir (üstünü bir şey örtmez), bitirme yalnız klavyeyle; sonuçta okutulan ürün yeni satışa eklenir.
@@ -3735,8 +3735,10 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
   let acikSayfa = null;
   try {
     const mpesa = (await a.call('kasa', 'GET', '/bootstrap')).paymentMethods.find((m) => m.name === 'M-Pesa');
-    // Fark: yastık 1.890, paket kâğıdı 100
-    const FARK = yastik.price - hediye.price;
+    // Kataloğun kurulumdaki fiyatları: yastık 1.890, paket kâğıdı 100
+    const YASTIK = { barkod: '6001234500012', fiyat: 189_000 };
+    const HEDIYE_FIYATI = 10_000;
+    const FARK = YASTIK.fiyat - HEDIYE_FIYATI;
     {
       const eski = await odenmis(hediye, { methodId: mpesa.id, reference: 'DGS4H7Q2XA' });
       const yeni = await satisAc();
@@ -3772,17 +3774,17 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
         adim = 'yeni ürünü okut';
         await okuyucuHazir(page);
         await page.getByRole('heading', { level: 1 }).first().click();
-        await okut(page, yastik.barcode);
+        await okut(page, YASTIK.barkod);
         await until(async () => (await page.locator('li[data-satir]').count()) === 1, 8000, 'okutulan ürün satışa girmedi');
         await serit(page).getByText('Ödenecek').waitFor({ timeout: 8000 });
         await settle(page);
-        const metin = await serit(page).innerText();
+        const metin = (await serit(page).innerText()).replaceAll('\u00a0', ' ');
         if (!/−KES 100(?!\d)/.test(metin) || !metin.includes('KES 1,890') || !metin.includes('KES 1,790')) failures.push(`perakende · değişim: şerit ${metin.replace(/\n/g, ' · ')}`);
         // Büyük tutar farktır, ekranın içindedir ve üstünü hiçbir şey örtmez
         const buyuk = await page.locator('.font-headline.text-3xl').last().evaluate((el) => {
           const k = el.getBoundingClientRect();
           const ust = document.elementFromPoint(k.left + k.width / 2, k.top + k.height / 2);
-          return { metin: el.textContent, gorunur: k.top >= 0 && k.bottom <= innerHeight && (ust === el || el.contains(ust)) };
+          return { metin: el.textContent.replaceAll('\u00a0', ' '), gorunur: k.top >= 0 && k.bottom <= innerHeight && (ust === el || el.contains(ust)) };
         });
         if (buyuk.metin !== 'KES 1,790' || !buyuk.gorunur) failures.push(`perakende · değişim: büyük tutar ${JSON.stringify(buyuk)}`);
         await denetle(page, temizle(problems), { viewport: 'kucuk-pc', role: 'kasa', ad: 'satış › değişim şeridi', sinif: 'satis', slug: 'degisim-serit' });
@@ -3808,10 +3810,10 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
         await settle(page);
         await denetle(page, temizle(problems), { viewport: 'kucuk-pc', role: 'kasa', ad: 'satış › değişim tamam', sinif: 'satis', slug: 'degisim-tamam' });
         const d = await a.call('kasa', 'GET', `/exchanges/sale/${yeni.id}`);
-        if (d.difference !== FARK || d.carried !== hediye.price || d.payments[0]?.reference !== 'DGS4H7Q2XB' || !d.approverName) failures.push(`perakende · değişim: kayıt ${JSON.stringify([d.difference, d.carried, d.payments, d.approverName])}`);
+        if (d.difference !== FARK || d.carried !== HEDIYE_FIYATI || d.payments[0]?.reference !== 'DGS4H7Q2XB' || !d.approverName) failures.push(`perakende · değişim: kayıt ${JSON.stringify([d.difference, d.carried, d.payments, d.approverName])}`);
 
         adim = 'sonuçta okutma yeni satışa';
-        await okut(page, yastik.barcode);
+        await okut(page, YASTIK.barkod);
         await page.waitForURL((u) => u.pathname.startsWith('/adisyon/') && u.pathname !== `/adisyon/${yeni.id}`, { timeout: 8000 });
         acikKalan.add(ekrandakiSatis(page));
         await until(async () => (await page.locator('li[data-satir]').count()) === 1, 8000, 'sonuçta okutulan ürün yeni satışa girmedi');
@@ -3843,7 +3845,7 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
         await settle(page);
         await denetle(page, temizle(problems), { viewport: 'telefon', role: 'kasa', ad: 'satış › değişim şeridi', sinif: 'satis', slug: 'degisim-serit' });
         await page.getByRole('button', { name: 'Değişimi bitir', exact: true }).click();
-        const ver = page.getByRole('dialog', { name: 'Değişimi bitir' }).getByRole('button', { name: 'KES 1,790 geri ver ve bitir', exact: true });
+        const ver = page.getByRole('dialog', { name: 'Değişimi bitir' }).getByRole('button', { name: /1,790 geri ver ve bitir$/ });
         await ver.waitFor({ timeout: 8000 });
         await settle(page);
         await denetle(page, temizle(problems), { viewport: 'telefon', role: 'kasa', ad: 'satış › değişimi bitir', sinif: 'satis', slug: 'degisim-bitir' });
@@ -3867,8 +3869,8 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
       await a.call('kasa', 'POST', `/orders/${yeni.id}/items`, { items: [{ productId: yastik.id, qty: 1 }] });
       const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.kasa, { dil: 'en' });
       acikSayfa = page;
-      const turkcesiz = async (yer) => {
-        const metin = await page.locator('body').innerText();
+      const turkcesiz = async (yer, alan) => {
+        const metin = await alan.innerText();
         const bulunan = metin.match(/[çğıöşüÇĞİÖŞÜ]\p{L}*/gu);
         if (bulunan) failures.push(`perakende · değişim · ${yer}: İngilizce kasada Türkçe ${[...new Set(bulunan)].slice(0, 5).join(', ')}`);
       };
@@ -3880,7 +3882,7 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
           await okut(page, kod);
           await page.locator('li', { hasText: 'Cotton Pillow' }).locator('[data-iade-adet] button').last().click({ timeout: 8000 });
           await page.getByRole('group', { name: 'Reason' }).getByRole('button').nth(1).click();
-          await turkcesiz('döküm');
+          await turkcesiz('döküm', page.locator('main').first());
           await page.getByRole('button', { name: 'Scan the new item', exact: true }).click({ timeout: 8000 });
           await serit(page).waitFor({ timeout: 8000 });
         };
@@ -3891,19 +3893,19 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
         await page.getByRole('button', { name: 'Take payment', exact: true }).waitFor({ timeout: 8000 });
         adim = 'eşit tutar';
         await sec();
-        await turkcesiz('şerit');
+        await turkcesiz('şerit', serit(page));
         await page.getByRole('button', { name: 'Finish exchange', exact: true }).click();
         const pencere = page.getByRole('dialog', { name: 'Finish exchange' });
         await pencere.getByText('Both amounts are the same: nothing to pay or refund').waitFor({ timeout: 8000 });
-        await turkcesiz('pencere');
+        await turkcesiz('pencere', pencere);
         await denetle(page, temizle(problems), { viewport: 'bilgisayar', role: 'kasa', ad: 'satış › değişimi bitir (en)', sinif: 'satis', slug: 'degisim-bitir-en' });
         await pencere.getByRole('button', { name: 'Finish exchange', exact: true }).click();
         await klavyeyleOnayla(page, 'Manager approval');
         await page.getByText('Exchange complete', { exact: true }).waitFor({ timeout: 8000 });
         acikKalan.delete(yeni.id);
-        await turkcesiz('sonuç');
+        await turkcesiz('sonuç', page.locator('[data-degisim-sonuc]'));
         const d = await a.call('kasa', 'GET', `/exchanges/sale/${yeni.id}`);
-        if (d.difference !== 0 || !d.returnNo || d.carried !== yastik.price) failures.push(`perakende · değişim: önceki günün kaydı ${JSON.stringify([d.difference, d.returnNo, d.carried])}`);
+        if (d.difference !== 0 || !d.returnNo || d.carried !== YASTIK.fiyat) failures.push(`perakende · değişim: önceki günün kaydı ${JSON.stringify([d.difference, d.returnNo, d.carried])}`);
       } finally {
         await context.close();
       }

@@ -8,7 +8,7 @@ import type { BootstrapDTO } from '@shared/types';
 import { EgitimDamgasi, egitimGunu, fisTarihi, Header, Hr, IadeKodu, KdvRows, kdvliFis, KodSatiri, Row } from './print';
 
 /**
- * Değişim fişi (mağaza; docs/kenya/iade-tasarim.md §8): iadenin ve yeni satışın tek kâğıdı, şubenin dilinde. Getirilen ürünler
+ * Değişim fişi (mağaza; docs/kenya/iade-tasarim.md §9): iadenin ve yeni satışın tek kâğıdı, şubenin dilinde. Getirilen ürünler
  * eksiyle ve asıl fişin numarasıyla, yeni ürünler, fark, farkın nasıl ödendiği ya da geri verildiği, vergi dökümü yeni satış ve
  * iade için ayrı, altta yeni satışın iade kodu. Tutarlar sunucunun değişim anında dondurduğu içerikten; yeniden basım aynı kâğıt
  */

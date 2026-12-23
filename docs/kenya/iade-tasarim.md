@@ -166,7 +166,8 @@ varken).
 
 - **KP-17b değişim ve mağaza kredisi:** değişim iki kayıttır (bu iade belgesi + yeni satış). İlk adımı 0.101.0'da: biten iadeden
   "Değişim için yeni satış" boş satışı açar, geri verilen tutar ve yol yalnız adres durumunda taşınır (`src/lib/nav.ts`
-  `degisimDurumu`); iki kayıt arasında bağ yazılmaz, tutar değişmez. İade yolu listesine
+  `degisimDurumu`); iki kayıt arasında bağ yazılmaz, tutar değişmez. İkinci adımı 0.102.0'da: ikisi tek akışta ve tek işlemde
+  (§9). Mağaza kredisi başlamadı: iade yolu listesine
   `magaza_kredisi` türü eklenir (`return_payments.kind`); kredinin defteri müşteri hesabına benzer ayrı tablo olur. Bu iş
   yalnız ekleme ister; `magazakredisi` özelliği kapısı kullanılır.
 - **KP-26 vergi bildirimi:** her geri alma iade belgesinden geçer; bildirim belge no'su (`R-…`), asıl satışın fatura no'su,
@@ -176,3 +177,54 @@ varken).
   metninin "Önceki gün iadeleri" bloğunun aynası, hesap sözleşmesinin kopyası ve SHA testi. Bu kasa sürümü o PR'dan sonra
   birleşir (§4 "Yokken").
 - **AsilPOS Uzaktan:** canlı özette iade toplamı bu işte yok (Türkiye özeti aynı); gerekirse yalnız ekleme alan.
+
+## 9. Tek akışta değişim (KP-17b, 0.102.0, göç 0041)
+
+Değişim, olağan bir iade ile olağan bir satışın **tek veritabanı işleminde** yazılmasıdır. Eski ödemenin mağazada kalan kısmı
+iadenin ödeme türleriyle yeni satışa geçer; her tür gerçekte el değiştiren paraya iner. Raporlar, gün sonu ve panel yeni alan
+istemez. Müşteri şimdi ürün almıyorsa işlem iadedir; mağaza kredisi ve bakiye yazılmaz. İadeden sonraki "Değişim için yeni
+satış" (ilk adım) durur.
+
+**Akış.** Satış ekranı › İşlemler › Değişim → İade ekranı seçim kipinde (`src/lib/nav.ts` `degisimSecimDurumu`; bugünün fişi de
+seçilir, para alanı yok) → Yeni ürünü okut → aynı satış, üstte şerit (İade, Yeni, Ödenecek ya da Geri verilecek) → Değişimi
+bitir. Seçim sekmenin belleğinde, açık satışın kimliğiyle durur (`src/lib/degisim-taslagi.ts`); sunucuda bitirmeye dek hiçbir
+şey yazılmaz. Ekrandan ayrılan kasiyer satışı her yarım satış gibi bulur, şerit onunla gelir; "Yeni satış" seçimi taşımaz.
+
+**Uçlar** (`server/routes/degisim.ts`; hepsi `iade.yap`, yazma ayrıca `odeme.al` ve iadenin yetkili onayı; kafede 403
+`profil_kapali`):
+
+| Uç | İş |
+| --- | --- |
+| `GET /api/exchanges/receipt/:orderId` | Fişin iade edilebilir dökümü; bugünün fişi de açılır |
+| `POST /api/exchanges/preview` | Seçilen satırların tutarı ve ödeme yolları; hiçbir şey yazmaz |
+| `POST /api/exchanges` | Değişimi yazar (`requestId` yinelenirse ilk sonuç döner) |
+| `GET /api/exchanges/sale/:saleId` | Yazılmış değişimin fişi (yeniden basım) |
+
+**Yazma sırası** (`server/services/degisim.ts`, tek işlem; bir adım olmazsa hepsi geri alınır):
+
+1. İade: önceki günün fişinde `iadeYaz` (iade belgesi), bugünün fişinde `refundItems`. Süre, hijyen, adet, onay ve stok
+   kuralları onlarındır, burada yinelenmez.
+2. Geçen tutar `min(iade, yeni)`. Kod isteyen türden başlar, nakit en son geçer (`shared/degisim.ts` `degisimPlani`): geri
+   verilen para mümkünse nakittir, kart ya da M-Pesa iptali gerekmez.
+3. Geçen tutar yeni satışa tür başına, ilk ödemenin işlem koduyla ve `degisim:<no>` notuyla yazılır; "kod kullanılmış"
+   denetimi yalnız bu satırlarda aranmaz.
+4. Yeni ürün pahalıysa fark olağan ödemeyle ve kendi koduyla alınır; ucuzsa yalnız kalan geri verilir ve iptal kodu yalnız o
+   kısım için istenir. Satış kapanır.
+
+Örnek: dün 2.000 M-Pesa, yeni ürün 2.500. İade −2.000, satış 2.500 = 2.000 (geçen) + 500 (yeni kod); bugünün M-Pesa'sı +500.
+Yeni ürün 1.500 ise −2.000 + 1.500 = −500, tek iptal 500.
+
+**Saklama.** Tek tablo `exchanges`: no (`X-000001`), asıl satış, iade belgesi (bugünün fişinde boş), yeni satış, geçen, fark,
+gün, kasiyer, onaylayan, `request_id` ve basılan fişin donmuş içeriği. "Denemeyi bitir" satışlarla birlikte siler. Kafede
+hep boştur.
+
+**Sonrası.** Geçen ödeme tek başına iptal edilmez (409 `exchange_payment`); yeni satışın kendisi olağan satış gibi iptal ya da
+iade edilir. Yeni satışın iadesi geçen parayı da o türle geri verir.
+
+**Fiş.** Tek kâğıt, şubenin dilinde (`src/lib/degisim-kagidi.tsx`): getirilen ürünler eksiyle ve asıl fişin numarasıyla, yeni
+ürünler, fark, ödeme ya da geri verme, yeni ürünlerin ve iadenin vergi dökümü ayrı, yeni satışın iade kodu. Siparişler ›
+Kapanan'da yeni satışın dökümünden yeniden basılır.
+
+**Rapor ve panel.** Satışlar yeni satışı, iadeler iadeyi tam sayar (aynı günde eski satış küçülür); net fark kalır. Kasanın gün
+raporu ve Z fişi değişimi olan günde "Değişim: n" yazar. Gün yükü değişmez ve `PROFIL_SEVIYESI` yükselmez: eski sürüm aynı iade,
+satış ve ödeme satırlarını okur, toplamları tutar.

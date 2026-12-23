@@ -72,7 +72,7 @@ import { baglantiHatasi, yanitGelenedek } from './yineleme';
  * - İndirim, ödeme ve fiş var olan pencerelerle; toplamları yalnız sunucu hesaplar. Ödemeden sonra ekran boş yeni satıştır.
  * - İşlemler › İade (KP-17; `iade` özelliği ve `iade.yap`): önceki günlerin fişinden iade kendi ekranında (IadePage). Satışın
  *   kimliği adres durumunda gider, İade "Satışa dön" ile bu satışa döner; açık satış sunucuda durur, kaybolmaz.
- * - İşlemler › Değişim (docs/kenya/iade-tasarim.md §8): getirilen ürün İade ekranında seçilir, yeni ürünler burada okutulur;
+ * - İşlemler › Değişim (docs/kenya/iade-tasarim.md §9): getirilen ürün İade ekranında seçilir, yeni ürünler burada okutulur;
  *   şerit iadeyi, yeni ürünleri ve farkı gösterir, ana eylem "Değişimi bitir" ikisini tek istekte yazar (Degisim.tsx). Seçim
  *   sekmede satışın kimliğiyle durur (src/lib/degisim-taslagi.ts): ekrandan ayrılınca satışla birlikte bulunur, sıradaki satışa geçmez.
  * - İşlemler › Müşteri seç (KS15; KP-15b): kafenin müşteri penceresi (CustomerModal, mağazada damga kartı ve "adisyon" sözü

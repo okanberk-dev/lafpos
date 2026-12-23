@@ -12,7 +12,7 @@ import { vergiAyarla } from '@shared/vergi';
 import type { DegisimTaslagi } from '../src/lib/degisim-taslagi';
 
 /**
- * Tek akışta değişimin ekranı ve kâğıdı (docs/kenya/iade-tasarim.md §8). Yarım değişim yalnız bu sekmede, satışın kimliğiyle
+ * Tek akışta değişimin ekranı ve kâğıdı (docs/kenya/iade-tasarim.md §9). Yarım değişim yalnız bu sekmede, satışın kimliğiyle
  * durur: "Satış" ona döner, "Yeni satış" taşımaz. Değişim fişi şubenin dilinde tek kâğıttır (cihazın dili değiştirmez). Gün
  * sonunun değişim satırı yalnız değişimi olan günde. Sunucu ve tutarlar: tests/degisim.test.ts; ekranda: e2e/perakende.mjs
  */

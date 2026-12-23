@@ -11,7 +11,7 @@ import { islemKoduGirdisi, islemKoduGovdesi } from '../services/islem-kodu';
 import { afterLoss, lossOf } from '../sync/bildirim';
 
 /**
- * Tek akışta değişim (docs/kenya/iade-tasarim.md §8, server/services/degisim.ts). Hepsi önce mağaza kapısı (kafe kasasında
+ * Tek akışta değişim (docs/kenya/iade-tasarim.md §9, server/services/degisim.ts). Hepsi önce mağaza kapısı (kafe kasasında
  * 403 `profil_kapali`, hiçbir şey okunmaz ve yazılmaz) ve `iade.yap`; yazma ayrıca `odeme.al` ile iadenin yetkili onayını
  * ister. Yeni dönemsel istek yok: ekran yalnız değişim yapılırken sorar
  */

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { IadeNedeni } from '@shared/iade';
 
 /**
- * Yarım değişim (mağaza; docs/kenya/iade-tasarim.md §8): getirilen ürünün fişi, seçilen satırlar ve neden, yeni ürünlerin
+ * Yarım değişim (mağaza; docs/kenya/iade-tasarim.md §9): getirilen ürünün fişi, seçilen satırlar ve neden, yeni ürünlerin
  * okutulduğu açık satışın kimliğiyle bu sekmede durur. Sunucuda hiçbir şey yazılmamıştır: iade ile yeni satış ancak "Değişimi
  * bitir"de birlikte yazılır. Kasiyer ekrandan ayrılırsa satış yarım kalan her satış gibi bulunur, taslak onunla geri gelir;
  * sekme kapanırsa yalnız seçim kaybolur

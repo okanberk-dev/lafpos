@@ -8,7 +8,7 @@ import type { IadeSiparisDTO, OrderDTO, ZSummary } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
- * Tek akışta değişim (docs/kenya/iade-tasarim.md §8; server/services/degisim.ts, server/routes/degisim.ts): bir iade ile bir
+ * Tek akışta değişim (docs/kenya/iade-tasarim.md §9; server/services/degisim.ts, server/routes/degisim.ts): bir iade ile bir
  * yeni satış tek işlemde. Plan (geçen kısım kod isteyen türden, geri verilen nakitten), göç, kafe kapısı ve veritabanıyla
  * dizey: bugünün ve önceki günün fişi × pahalı, eşit, ucuz × nakit, M-Pesa, kart, karışık; her tür gerçekte el değiştiren
  * paraya iner. Beklenen nakit, vergi dökümü, stok, kör kasa, yinelenen istek, yanlış kodda geri alma, tek başına iptal
@@ -401,6 +401,22 @@ describe('mağaza kasasında değişim', () => {
     } finally {
       db().update(M).set({ active: true }).where(eq(M.id, ids.mpesa)).run();
     }
+  });
+
+  it('açık hesaba yazılmış fişte müşterinin borcu yalnız fark kadar azalır; yeni satış aynı müşterinin hesabında', async () => {
+    const musteri = await h.ok<{ id: string }>('kasa', 'POST', '/customers', { name: 'Örnek Müşteri' });
+    const cari = h.boot.paymentMethods.find((m) => m.kind === 'cari')!;
+    const eski = await sepet([[ids.eski, 1]]);
+    await h.ok('mudur', 'POST', `/orders/${eski.id}/payments`, { methodId: cari.id, amount: eski.total, customerId: musteri.id });
+    const borc = () => db().select().from(client.schema.customers).where(eq(client.schema.customers.id, musteri.id)).get()!.balance;
+    expect(borc()).toBe(FIYAT.eski);
+    const yeni = await sepet([[ids.ucuz, 1]]);
+    const once = await hareket();
+    const d = await yap(await istekKur(await h.ok<OrderDTO>('patron', 'GET', `/orders/${eski.id}`), yeni));
+    expect([d.carried, d.difference, borc()]).toEqual([FIYAT.ucuz, FIYAT.ucuz - FIYAT.eski, FIYAT.ucuz]);
+    expect((await hareket()).beklenen).toBe(once.beklenen);
+    const gecen = db().select().from(client.schema.payments).where(eq(client.schema.payments.orderId, yeni.id)).all();
+    expect(gecen.map((p) => [p.methodId, p.amount, p.customerId])).toEqual([[cari.id, FIYAT.ucuz, musteri.id]]);
   });
 
   it('geçen ödeme tek başına iptal edilmez (kalem iadesinden sonra da); farkın ödemesi ve satışın bütünü edilir', async () => {

@@ -179,7 +179,7 @@ export function iadeKodu(state: unknown): string | null {
 }
 
 /**
- * Satış ekranının İşlemler › Değişim'inden İade ekranına geçiş (docs/kenya/iade-tasarim.md §8): ekran aynı, kasiyer getirilen
+ * Satış ekranının İşlemler › Değişim'inden İade ekranına geçiş (docs/kenya/iade-tasarim.md §9): ekran aynı, kasiyer getirilen
  * ürünün fişini ve satırlarını seçer (bugünün fişi de seçilir), hiçbir şey yazılmadan geldiği satışa döner
  */
 export const degisimSecimDurumu = (satis: string) => ({ satis, kip: 'degisim' as const });

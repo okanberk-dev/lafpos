@@ -1271,7 +1271,7 @@ export const parkedSales = sqliteTable('parked_sales', {
 // ─── Değişim (mağaza) ───────────────────────────────────────────────────────
 
 /**
- * Tek akışta değişim (yalnız mağaza kasası, `iade` özelliği; docs/kenya/iade-tasarim.md §8): bir iade ile bir yeni satışı
+ * Tek akışta değişim (yalnız mağaza kasası, `iade` özelliği; docs/kenya/iade-tasarim.md §9): bir iade ile bir yeni satışı
  * birbirine bağlar. Para ve stok iadenin ve satışın kendi satırlarındadır; burada tutar yalnız bilgidir. `orderId` asıl
  * fişin satışı, `returnId` önceki günün fişinde iade belgesi (bugünün fişinde null: iade asıl satışın üstüne yazılır),
  * `saleId` yeni satış. `carried` iadeden yeni satışa geçen, `difference` yeni satış eksi iade (artı: müşteri öder, eksi:

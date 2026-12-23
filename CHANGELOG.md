@@ -4,6 +4,15 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.102.0 (23 Aralık 2026)
+
+- Mağazada değişim tek akışta: satışta İşlemler › Değişim'e basın, getirilen ürünün fişini bulup ürünü seçin, yeni ürünü okutun.
+  Şerit iadeyi, yeni ürünü ve farkı gösterir; yalnız fark alınır ya da geri verilir. Bugünün fişi de seçilebilir.
+- Mağazada değişimin tek fişi var: getirilen ve yeni ürünler, fark, ödeme ve iade kodu aynı kâğıtta. Siparişler › Kapanan'dan
+  yeniden yazdırılır.
+- Mağazada değişimi yarıda bırakırsanız hiçbir şey yazılmaz; "Satış"a basınca aynı satışa ve seçtiğiniz ürüne dönersiniz.
+- Mağazada gün raporu ve gün sonu fişi o günkü değişim sayısını yazar.
+
 ## 0.101.0 (23 Aralık 2026)
 
 - Mağazada yarım kalan satış kaybolmaz: başka ekrana geçip "Satış"a basınca aynı satışa dönersiniz. Öbür yarım satışlar
