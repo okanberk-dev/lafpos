@@ -4,6 +4,30 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.101.0 (23 Aralık 2026)
+
+- Mağazada yarım kalan satış kaybolmaz: başka ekrana geçip "Satış"a basınca aynı satışa dönersiniz. Öbür yarım satışlar
+  "Bekleyen satışlar"da "Yarım kaldı" işaretiyle durur ve "Aç" ile açılır.
+- Mağazada kasiyer değişince boş satış geride kalmaz; gün sonunda boş satışlar sayılmaz, doğrudan kasa sayımı açılır.
+- Mağazada iade bitince "Değişim için yeni satış" düğmesi çıkar. Yeni satışın üstünde neyin geri verildiği yazar; yeni ürünü
+  okutup tam fiyatını alırsınız. Yardım'da "Ürün değişimi nasıl yapılır?" sorusu var.
+- Mağazada aynı gün iadesinde kart ya da M-Pesa iadesinin kodu yazılabilir ve iade fişi basılır.
+- Mağazanın satış ekranında İşlemler › Ürünleri yenile: panelde az önce kaydedilen ürün ve fiyat hemen gelir.
+- Mağazada kasada açılmış ürün, panelde aynı barkodla açılan ürüne kendiliğinden bağlanır; stoku ve geçmiş satışları kalır.
+  Değişen fiyat menü değişikliklerinde yazar.
+- Mağazada yazılan adet hemen sayılır; okutmanın hemen ardından basılan "Ödeme al" kaybolmaz. Satışa eklenemeyen ürün adıyla
+  ve sesle söylenir.
+- Mağazada gün sonu özeti M-Pesa'yı ve öbür ödemeleri de gösterir; rakamlar net satışı tamamlar.
+- Mağazada veresiye satış kart cirosu sayılmaz. Veresiye kapalıysa Müşteriler ekranı nereden açılacağını söyler.
+- Mağazada hazır indirim nedenine dokunmak yazdığınız indirimi değiştirmez.
+- "Denemeyi bitir" penceresi mağazada stoğun da silineceğini söyler: açılış sayımını bu adımdan sonra yapın.
+- Mağazada kasa rakamlarını görmeyen kasiyerin yeniden yazdırdığı bugünün fişinde ödeme satırları da var.
+- Mağazanın boş ürün listesi, ürünlerin gün açılınca geleceğini söyler; Yardım'daki terimler yalnız mağazada geçenlerdir.
+- İngilizce ekranda müşteri kartının tarihleri, gün sonunun teslim satırı ve "Hepsini kapat"ta kapanmayan satışın nedeni de
+  İngilizce.
+- AsilPOS Uzaktan'da telefonda seçili şubenin adı yarım kalmaz.
+- Kapanan siparişin penceresinde yazılar kenara yapışmaz.
+
 ## 0.100.0 (23 Aralık 2026)
 
 - Yönetim'in kalan ekranları İngilizce kullanan kişiye ve İngilizce konuşulan mağazaya artık İngilizce: Genel bakış'taki
