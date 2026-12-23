@@ -48,6 +48,7 @@ import { profilEkKapisi } from '../lib/profil-kapisi';
 import { autoEodExpected, deviceEndOfDay } from '../okc/service';
 import { gunSonuWhatsapp } from '../sync/gun-sonu-whatsapp';
 import { afterDayClosed, anyStaffLinked, categoriesIfStale, devirIfStale, enqueueDay, expenseCategories, flushOutbox, lafmaliyetConfigured } from '../sync/lafmaliyet';
+import { gunDegisimSayisi } from '../services/degisim';
 import { expectedOpening } from '../services/devir';
 import { onlineOrdersDayOpened } from '../sync/laffogato-orders';
 import { getOpenDay, requireOpenDay } from '../services/orders';
@@ -115,6 +116,13 @@ function openingFor(user: AuthUser) {
 }
 
 /** Açık gün, ara rapor (X) ve kasa hareketleri */
+/** Kasanın gün raporundaki gün: değişimi olan günde (yalnız mağaza) sayısıyla; öbür her günde bugünkü gibi */
+function raporGunu(day: Parameters<typeof dayToDTO>[1]) {
+  const dto = dayToDTO(db, day);
+  const n = dto ? gunDegisimSayisi(db, dto.id) : 0;
+  return dto && n > 0 ? { ...dto, exchanges: n } : dto;
+}
+
 cashRoutes.get('/day', (c) => {
   const user = c.get('user');
   const day = getOpenDay(db);
@@ -141,7 +149,7 @@ cashRoutes.get('/day', (c) => {
   }
   // Dünden açık kalan gün: yeni satış reddedilir (409 stale_day), kasa aynı metni bant olarak gösterir
   return c.json({
-    day: dayToDTO(db, day),
+    day: raporGunu(day),
     summary: blind ? null : summaryFor(user, computeSummary(db, day)),
     movements: movementsOf(day.id),
     shiftCounts: shiftCountsFor(user, day.id),
@@ -301,7 +309,7 @@ cashRoutes.post('/day/close', async (c) => {
     .catch((e) => console.warn('[pavo] gün sonu', e instanceof Error ? e.message : e))
     .finally(() => requestUpdateAfterDayClose(underBekci()));
   if (!seesNumbers(c.get('user'))) return c.json({ day: dayToDTO(db, day), summary: null, lafmaliyet: null, blind: true });
-  return c.json({ day: dayToDTO(db, day), summary: summaryFor(c.get('user'), day.summary), lafmaliyet: day.summary ? lafmaliyetZ(day, day.summary) : null, blind: false });
+  return c.json({ day: raporGunu(day), summary: summaryFor(c.get('user'), day.summary), lafmaliyet: day.summary ? lafmaliyetZ(day, day.summary) : null, blind: false });
 });
 
 /**
@@ -532,7 +540,7 @@ cashRoutes.get('/days/:id', (c) => {
   const day = getDay(db, c.req.param('id'));
   const summary = day.summary ?? computeSummary(db, day);
   return c.json({
-    day: dayToDTO(db, day),
+    day: raporGunu(day),
     summary: summaryFor(c.get('user'), summary),
     movements: movementsOf(day.id),
     shiftCounts: shiftCountsFor(c.get('user'), day.id),

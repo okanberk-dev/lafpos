@@ -54,6 +54,7 @@ import {
   stationFor,
 } from './menu';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
+import { DEGISIM_NOTU } from '@shared/degisim';
 import { otherPosCode } from '@shared/odeme-fisi';
 import { cesitliAd, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
 
@@ -1646,9 +1647,10 @@ export function addPayment(
   input: PaymentInput,
   /**
    * İç kullanım: kalem iadesinde kalanın yeniden yazımı iptal edilen ödemenin işlem kodunu olduğu gibi taşır (kod o ödemeyle
-   * serbest kalmıştır; ayar sonradan değiştiyse de denetlenmez)
+   * serbest kalmıştır; ayar sonradan değiştiyse de denetlenmez). `degisim`: değişimde iadeden yeni satışa geçen ödeme; para
+   * daha önce alınmıştır, tür sonradan kapatılmış olsa da yazılır
    */
-  ic?: { reference: string | null; kind: string | null },
+  ic?: { reference: string | null; kind: string | null; degisim?: true },
 ): { order: OrderRow; closed: boolean; change: number; amount: number; share: { no: number; of: number } | null; payment: { id: string; methodName: string; amount: number; tip: number; reference?: string } } {
   needDirect(actor, 'odeme.al');
   // Yanıtı kaybolan istek yeniden geldiyse (kasiyer "Öde"ye tekrar bastı) ödeme ikinci kez yazılmaz: ilk sonuç döner.
@@ -1679,7 +1681,7 @@ export function addPayment(
   assertNoPendingDevice(t, orderId);
   const day = requireOpenDay(t);
   const method = t.select().from(schema.paymentMethods).where(eq(schema.paymentMethods.id, input.methodId)).get();
-  if (!method || !method.active) throw bad(ileti('hata.odemeTuruGecersiz'));
+  if (!method || (!method.active && !ic?.degisim)) throw bad(ileti('hata.odemeTuruGecersiz'));
 
   const items = orderItems(t, orderId);
   const totals = calcFor(o, items);
@@ -1865,11 +1867,29 @@ export function closeOrder(t: Tx, actor: Actor, fx: Effects, orderId: string): O
 }
 
 /**
+ * Ödeme değişimde iadeden mi geçti (server/services/degisim.ts; mağaza): satışın değişim kaydı var ve ödeme değişim notunu
+ * taşıyor. Kalem iadesinin yeniden yazdığı kalan, asıl ödemesine kadar izlenir. Kafede tablo boş, hep hayır
+ */
+function degisimOdemesi(t: Tx, p: typeof schema.payments.$inferSelect): boolean {
+  if (!p.orderId || !p.note) return false;
+  if (!t.select({ id: schema.exchanges.id }).from(schema.exchanges).where(eq(schema.exchanges.saleId, p.orderId)).get()) return false;
+  const notlar = new Map(orderPayments(t, p.orderId).map((x) => [x.id, x.note]));
+  let not: string | null | undefined = p.note;
+  for (let i = 0; i <= notlar.size && not; i++) {
+    if (not.startsWith(DEGISIM_NOTU)) return true;
+    if (!not.startsWith(REFUND_REWRITE)) return false;
+    not = notlar.get(not.slice(REFUND_REWRITE.length));
+  }
+  return false;
+}
+
+/**
  * Ödeme iptali. `partOfRefund`: kalem iadesinin iç adımı (refundItems kalanı aynı türle hemen yeniden yazar): denetimde
  * bilgi düzeyinde kalır, patron panelinin uyarılarına "₺390 Nakit ödemesini iptal etti" diye düşmez; iadenin kendi
- * özet kaydı (geri verilen tutar ve tür) alarmdır (inceleme, 23 Kas 2026)
+ * özet kaydı (geri verilen tutar ve tür) alarmdır (inceleme, 23 Kas 2026). `butunSatis`: satışın iptalinin iç adımı.
+ * Değişimden gelen ödeme tek başına iptal edilmez (409 `exchange_payment`), satışın iptali ve iadesiyle birlikte gider
  */
-export function refundPayment(t: Tx, actor: Actor, fx: Effects, orderId: string, input: { paymentId: string; reason: string; partOfRefund?: boolean }): OrderRow {
+export function refundPayment(t: Tx, actor: Actor, fx: Effects, orderId: string, input: { paymentId: string; reason: string; partOfRefund?: boolean; butunSatis?: boolean }): OrderRow {
   const approverId = need(actor, 'odeme.iade', ileti('hata.onay.odemeIptali'));
   const o = loadOrder(t, orderId);
   assertPosOrder(o);
@@ -1877,6 +1897,7 @@ export function refundPayment(t: Tx, actor: Actor, fx: Effects, orderId: string,
   const p = t.select().from(schema.payments).where(and(eq(schema.payments.id, input.paymentId), eq(schema.payments.orderId, orderId))).get();
   if (!p) throw notFound('Ödeme');
   if (p.refundedAt) throw conflict(ileti('hata.odemeZatenIptal'));
+  if (!input.partOfRefund && !input.butunSatis && degisimOdemesi(t, p)) throw conflict(ileti('hata.exchange_payment'), 'exchange_payment');
   const day = requireOpenDay(t);
   if (p.dayId !== day.id) throw conflict(ileti('hata.day_closed.odemeIptali'), 'day_closed');
   const reason = input.reason.trim();
@@ -2022,7 +2043,7 @@ function cancelClosedOrderIc(t: Tx, actor: Actor, fx: Effects, orderId: string, 
   const why = reason.trim();
   if (!why) throw bad(ileti('hata.reason_required.iptal'), 'reason_required');
   need(actor, 'odeme.iade', ileti('hata.onay.kapanmisIptal'));
-  for (const p of orderPayments(t, orderId).filter((p) => !p.refundedAt)) refundPayment(t, actor, fx, orderId, { paymentId: p.id, reason: why });
+  for (const p of orderPayments(t, orderId).filter((p) => !p.refundedAt)) refundPayment(t, actor, fx, orderId, { paymentId: p.id, reason: why, butunSatis: true });
   // Ödemesiz kapanmış adisyon (ikram, ödenmez): önce açılır
   if (loadOrder(t, orderId).status === 'kapali') reopenOrder(t, actor, fx, orderId, why);
   return cancelOrder(t, actor, fx, orderId, why);

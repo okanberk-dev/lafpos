@@ -54,11 +54,11 @@ type ItemRow = typeof schema.orderItems.$inferSelect;
 type MethodRow = typeof schema.paymentMethods.$inferSelect;
 type ReturnRow = typeof schema.returns.$inferSelect;
 
-function durumOku(t: Tx | DB, key: string): unknown {
+export function durumOku(t: Tx | DB, key: string): unknown {
   return t.select({ value: schema.syncState.value }).from(schema.syncState).where(eq(schema.syncState.key, key)).get()?.value;
 }
 
-function durumYaz(t: Tx, key: string, value: unknown, now = Date.now()) {
+export function durumYaz(t: Tx, key: string, value: unknown, now = Date.now()) {
   t.insert(schema.syncState).values({ key, value, updatedAt: now }).onConflictDoUpdate({ target: schema.syncState.key, set: { value, updatedAt: now } }).run();
 }
 
@@ -224,10 +224,30 @@ function dokum(t: Tx | DB, o: OrderRow, od: DayRow, bugun: DayRow): Dokum {
 }
 
 /**
+ * Değişimin asıl fişi: bugünün ya da önceki günün kapanmış kasa fişi, kalemleri ve iade yollarıyla. Önceki günün fişinde
+ * iade ekranıyla aynı kural; bugünün fişi de olur (iadesi asıl satışın üstüne yazılır)
+ */
+export function degisimDokumu(t: Tx | DB, orderId: string): Dokum & { bugunku: boolean } {
+  const bugun = getOpenDay(t);
+  if (!bugun) throw new HttpError(409, ileti('hata.gunAcilmamis'), 'day_closed');
+  const o = t.select().from(schema.orders).where(eq(schema.orders.id, orderId)).get();
+  if (!o) throw notFound('Fiş');
+  if (o.dayId === bugun.id) {
+    if (o.status !== 'kapali') throw conflict(ileti('hata.iade_uygun_degil.kapanmamis'), 'iade_uygun_degil');
+    if (o.source !== 'pos' || o.extPaid || o.platform) throw conflict(ileti('hata.iade_uygun_degil.online'), 'iade_uygun_degil');
+    return { ...dokum(t, o, bugun, bugun), bugunku: true };
+  }
+  const od = gunOf(t, o.dayId);
+  const hata = uygunlukHatasi(o, od, bugun, trainingDayNow());
+  if (hata) throw hata;
+  return { ...dokum(t, o, od!, bugun), bugunku: false };
+}
+
+/**
  * İade satırının adı (iade ekranı, belgesi ve fişi, gün yükünün `iadeler` bloğu): seçeneği ve satışta dondurulan çeşidiyle
  * ("Deneme Tabak · Mavi"); çeşitli ad panelin sınırında (160) kalır
  */
-const iadeSatirAdi = (i: Pick<typeof schema.orderItems.$inferSelect, 'name' | 'optionsText' | 'nitelikOzeti'>): string =>
+export const iadeSatirAdi = (i: Pick<typeof schema.orderItems.$inferSelect, 'name' | 'optionsText' | 'nitelikOzeti'>): string =>
   cesitliAd(i.optionsText ? `${i.name} (${i.optionsText})` : i.name, i.nitelikOzeti);
 
 /** İade ekranının fiş dökümü (önceki günün kapanmış fişi) */
@@ -388,6 +408,54 @@ export interface IadeGirdisi {
   /** Süre dışı fişin iadesi bilerek isteniyor (ekran uyarıyı gösterdi) */
   sureDisi?: boolean;
   requestId?: string | null;
+  /**
+   * Yalnız değişimden (server/services/degisim.ts): tür başına yeni satışa geçen, geri verilmeyen tutar. Tamamı geçen türde
+   * geri ödeme yoktur, işlem kodu istenmez
+   */
+  gecen?: ReadonlyMap<string, number>;
+}
+
+interface IadeSatiri {
+  item: ItemRow;
+  qty: number;
+  amount: number;
+  restock: boolean;
+  hijyen: boolean;
+}
+
+/** Seçilen satırların denetimi ve tutarları (yazma ve değişimin ön izlemesi); hiçbir şey yazmaz */
+export function iadeSatirlari(dto: IadeSiparisDTO, items: ItemRow[], lines: IadeGirdisi['lines'], neden: IadeNedeni): IadeSatiri[] {
+  // Satırlar: kalem başına toplanır; adet tam sayı, satılan eksi önceki iadeler kadar. Belgede kalem başına tek stok durumu
+  // vardır: aynı kalem iki satırda farklı durumla gelirse (biri satılabilir, biri hasarlı) toplanmaz, 400 (sonuncusu ötekini
+  // ezerdi: satılabilir adet stoğa dönmez ya da hasarlı adet döner)
+  const secim = new Map<string, { qty: number; restock: boolean }>();
+  for (const l of lines) {
+    const q = Math.trunc(l.qty);
+    if (!(q >= 1)) continue;
+    const s = secim.get(l.itemId);
+    const restock = l.restock ?? s?.restock ?? neden !== 'kusurlu';
+    if (s && s.restock !== restock) throw bad(ileti('hata.iade_stok_durumu'), 'iade_stok_durumu');
+    secim.set(l.itemId, { qty: (s?.qty ?? 0) + q, restock });
+  }
+  if (!secim.size) throw bad(ileti('hata.items_required'), 'items_required');
+  const kesir = paraKesri();
+  const satirlar: IadeSatiri[] = [];
+  for (const [itemId, s] of secim) {
+    const line = dto.lines.find((l) => l.itemId === itemId);
+    const item = items.find((i) => i.id === itemId);
+    if (!line || !item) throw conflict(ileti('hata.refund_item.fisteYok'), 'refund_item');
+    if (line.blocked === 'iptal') throw conflict(ileti('hata.refund_item.iptal', { urun: line.name }), 'refund_item');
+    if (line.blocked === 'ikram') throw conflict(ileti('hata.refund_item.ikramOdenmez', { urun: line.name }), 'refund_item');
+    if (line.blocked === 'tutarsiz') throw conflict(ileti('hata.refund_item.tutarsiz', { urun: line.name }), 'refund_item');
+    const kalan = line.qty - line.returnedQty;
+    if (s.qty > kalan) throw conflict(kalan > 0 ? ileti('hata.iade_adet.enCok', { urun: line.name, adet: kalan }) : ileti('hata.iade_adet.zaten', { urun: line.name }), 'iade_adet');
+    if (line.noReturn && !hijyenUygun(neden, s.restock)) {
+      throw new HttpError(422, ileti('hata.iade_hijyen.urun', { urun: line.name }), 'iade_hijyen');
+    }
+    const amount = iadeSatirTutari(line.net, line.qty, line.returnedQty, line.returnedAmount, s.qty, kesir);
+    satirlar.push({ item, qty: s.qty, amount, restock: s.restock, hijyen: line.noReturn });
+  }
+  return satirlar;
 }
 
 /**
@@ -416,36 +484,7 @@ export function iadeYaz(t: Tx, actor: Actor, fx: Effects, input: IadeGirdisi): I
   const not = input.note?.trim().slice(0, 200) || null;
   if (neden === 'diger' && !not) throw bad(ileti('hata.note_required.diger'), 'note_required');
 
-  // Satırlar: kalem başına toplanır; adet tam sayı, satılan eksi önceki iadeler kadar. Belgede kalem başına tek stok durumu
-  // vardır: aynı kalem iki satırda farklı durumla gelirse (biri satılabilir, biri hasarlı) toplanmaz, 400 (sonuncusu ötekini
-  // ezerdi: satılabilir adet stoğa dönmez ya da hasarlı adet döner)
-  const secim = new Map<string, { qty: number; restock: boolean }>();
-  for (const l of input.lines) {
-    const q = Math.trunc(l.qty);
-    if (!(q >= 1)) continue;
-    const s = secim.get(l.itemId);
-    const restock = l.restock ?? s?.restock ?? neden !== 'kusurlu';
-    if (s && s.restock !== restock) throw bad(ileti('hata.iade_stok_durumu'), 'iade_stok_durumu');
-    secim.set(l.itemId, { qty: (s?.qty ?? 0) + q, restock });
-  }
-  if (!secim.size) throw bad(ileti('hata.items_required'), 'items_required');
-  const kesir = paraKesri();
-  const satirlar: { item: ItemRow; qty: number; amount: number; restock: boolean; hijyen: boolean }[] = [];
-  for (const [itemId, s] of secim) {
-    const line = dto.lines.find((l) => l.itemId === itemId);
-    const item = items.find((i) => i.id === itemId);
-    if (!line || !item) throw conflict(ileti('hata.refund_item.fisteYok'), 'refund_item');
-    if (line.blocked === 'iptal') throw conflict(ileti('hata.refund_item.iptal', { urun: line.name }), 'refund_item');
-    if (line.blocked === 'ikram') throw conflict(ileti('hata.refund_item.ikramOdenmez', { urun: line.name }), 'refund_item');
-    if (line.blocked === 'tutarsiz') throw conflict(ileti('hata.refund_item.tutarsiz', { urun: line.name }), 'refund_item');
-    const kalan = line.qty - line.returnedQty;
-    if (s.qty > kalan) throw conflict(kalan > 0 ? ileti('hata.iade_adet.enCok', { urun: line.name, adet: kalan }) : ileti('hata.iade_adet.zaten', { urun: line.name }), 'iade_adet');
-    if (line.noReturn && !hijyenUygun(neden, s.restock)) {
-      throw new HttpError(422, ileti('hata.iade_hijyen.urun', { urun: line.name }), 'iade_hijyen');
-    }
-    const amount = iadeSatirTutari(line.net, line.qty, line.returnedQty, line.returnedAmount, s.qty, kesir);
-    satirlar.push({ item, qty: s.qty, amount, restock: s.restock, hijyen: line.noReturn });
-  }
+  const satirlar = iadeSatirlari(dto, items, input.lines, neden);
   const total = satirlar.reduce((a, s) => a + s.amount, 0);
   if (input.expectTotal != null && input.expectTotal !== total) throw conflict(ileti('hata.iade_degisti.dokum'), 'iade_degisti');
   if (total <= 0) throw conflict(ileti('hata.refund_zero'), 'refund_zero');
@@ -467,7 +506,7 @@ export function iadeYaz(t: Tx, actor: Actor, fx: Effects, input: IadeGirdisi): I
     if (y.amount > way.left) throw conflict(ileti('hata.iade_yolu_siniri.tutar', { yol: way.name, tutar: tl(way.left) }), 'iade_yolu_siniri');
     const method = methods.get(methodId);
     let reference: string | null = null;
-    if (way.reference) {
+    if (way.reference && y.amount > (input.gecen?.get(methodId) ?? 0)) {
       const kod = islemKoduNormal(y.reference);
       if (!kod && way.reference === 'zorunlu') throw bad(ileti('hata.reference_required.iade', { yol: way.name }), 'reference_required');
       if (kod) {

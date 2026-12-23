@@ -11,6 +11,7 @@ import { bad, ileti, notFound } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
 import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { satirAdlari } from './cesit-adi';
+import { degisimNumarasi } from './degisim';
 import { orderToDTO, userNameMap } from './dto';
 import { kitchenItemOf, kitchenTicketOf, orderLabel } from './floor';
 import { getOpenDay } from './orders';
@@ -374,12 +375,15 @@ export function closedOrderDetail(t: Tx | DB, user: AuthUser, id: string): Close
     .orderBy(schema.fiscalReceipts.createdAt)
     .all();
   const dto = orderToDTO(t, o);
+  const degisim = degisimNumarasi(t, o.id);
   // Mağazanın kör kasası fişi yeniden basar ve kalem iadesini geri ödeme yoluyla yapar: yalnız bugünün bu satışının
   // ödemeleri, ayrı alanda (günün toplamı ve başka günler yok). Kafede alan hiç yok
   const fisOdemeleri = !sees && o.status === 'kapali' && today.ids.includes(o.dayId) && kasadaEkAcik('magazaSatis', t) ? dto.payments.filter((p) => !p.refundedAt) : null;
   return {
     order: blindOrder(user, dto),
     paymentsHidden: o.status !== 'acik' && !sees,
+    // Mağazada değişimin yeni satışı: numarası (değişim fişi yeniden basılır); başka satışta ve kafede alan yok
+    ...(degisim != null ? { exchangeNo: degisim } : {}),
     ...(fisOdemeleri
       ? { fisOdemeleri: fisOdemeleri.map((p) => ({ id: p.id, methodId: p.methodId, methodName: p.methodName, zField: p.zField, amount: p.amount, tip: p.tip, ...(p.reference ? { reference: p.reference } : {}) })) }
       : {}),

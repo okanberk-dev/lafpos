@@ -2523,6 +2523,12 @@ export const tr = {
   'iade.hijyenIpucu': 'İç giyim, kozmetik gibi: yalnız kusurluysa geri alınır',
   'hata.iade_adet': 'Bu kalemin iade edilebilecek adedi aşıldı; fişi yenileyin',
   'hata.iade_hijyen': 'Bu ürün iade edilmez (hijyen): yalnız kusurlu ve hasarlı olarak geri alınır',
+  // Tek akışta değişim (mağaza)
+  'hata.exchange_payment': 'Değişimden gelen ödeme tek başına iptal edilmez',
+  'hata.exchange_changed': 'Satış ya da iade değişti: tutarlara yeniden bakıp bitirin',
+  'hata.exchange_sale': 'Değişim yalnız açık ve ödemesi alınmamış satışta yapılır',
+  'hata.exchange_empty': 'Önce yeni ürünü okutun',
+  'hata.exchange_ways': 'Fişteki ödemeler bu iadeyi karşılamıyor',
   'hata.iade_degisti': 'Fiş değişti (başka bir iade yazılmış olabilir): fişi yenileyip yeniden deneyin',
   'hata.iade_sure_disi': 'Fiş iade süresinin dışında: süre dışı iade yetkili onayıyla yapılır',
   'hata.iade_bugun': 'Bugünün fişi Siparişler › kapananlardan iade edilir',

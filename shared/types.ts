@@ -225,6 +225,8 @@ export interface BusinessDayDTO {
   /** Gün sonu kurulum modunda alındı (true, eğitim günü) ya da gerçek (false); null açık ya da işaretten önce kapandı.
    * lafmaliyet'e yalnız false giden gün gider */
   trainingDay?: boolean | null;
+  /** Günün değişim sayısı (mağaza; yalnız kasanın gün raporunda ve sıfırdan büyükken) */
+  exchanges?: number;
 }
 
 export interface PublicSettings {
@@ -1037,6 +1039,8 @@ export interface IadeSiparisDTO {
   }[];
   ways: { methodId: string; name: string; kind: string; zField: ZField; paid: number; left: number; reference: 'istege' | 'zorunlu' | null }[];
   returns: { id: string; no: number; at: number; total: number }[];
+  /** Bugünün fişi (yalnız değişim akışında; iade ekranı bugünün fişini açmaz) */
+  bugun?: true;
 }
 
 /** Yazılmış iade belgesi (fiş ve sonuç ekranı) */

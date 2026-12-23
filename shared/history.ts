@@ -98,6 +98,8 @@ export interface ClosedOrderDetailDTO {
    * satırları (tür, tutar, işlem kodu). `order.payments` yine boş; günün toplamları ve öbür günler gelmez
    */
   fisOdemeleri?: FisOdemeSatiri[];
+  /** Değişimin yeni satışıysa değişim numarası (mağaza); başka satışta ve kafede alan yok */
+  exchangeNo?: number;
   receipts: ClosedOrderReceipt[];
   /** Adisyonun iş günü (YYYY-MM-DD) */
   date: string;
