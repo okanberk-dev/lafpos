@@ -505,8 +505,8 @@ function FisDokumu({ orderId, onGeri, onBitti, degisim }: { orderId: string; onG
         toast.err(reddedildi ? t('iade.yapilmadi', { neden: errorMessage(err) }) : t('iade.sonucBilinmiyor'));
         return;
       }
-      // Fiş değiştiyse (başka iade) döküm yenilenir; yeni deneme yeni istek kimliğiyle
-      if (err instanceof ApiError && ['iade_degisti', 'iade_adet'].includes(err.code ?? '')) {
+      // Fiş değiştiyse (başka iade, ya da yanıtı kaybolan ilk istek yazılmış) döküm yenilenir; yeni deneme yeni istek kimliğiyle
+      if (err instanceof ApiError && ['iade_degisti', 'iade_adet', 'request_reused'].includes(err.code ?? '')) {
         istek.current = newRequestId();
         void fis.refetch();
       }

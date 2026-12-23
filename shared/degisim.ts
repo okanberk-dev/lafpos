@@ -123,6 +123,8 @@ export interface DegisimFisi {
 
 export interface DegisimDTO extends DegisimFisi {
   id: string;
+  /** Yeni satış sonradan iptal edildi: fişin içeriği aynı kalır, kâğıt iptali yazar ve iade kodu basmaz */
+  iptal?: true;
   /** Yeni satışın fiş kodu (kod basan kasada) */
   fisKodu?: string;
 }

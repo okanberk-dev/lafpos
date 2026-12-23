@@ -308,6 +308,37 @@ describe('mağaza kasasında değişim', () => {
     expect(kitaplar()).toBe(once);
   });
 
+  it('aynı kimlik başka ödeme ya da geri ödemeyle gelirse ilk sonuç dönmez: 409, nasıl yazıldığını söyler', async () => {
+    type Ret = { code: string; error: string; anahtar?: string; degerler?: { no?: string } };
+    const reddedilir = async (istek: Istek, ilk: DegisimDTO, soz: RegExp) => {
+      const once = kitaplar();
+      const r = await h.call<Ret>('kasa', 'POST', '/exchanges', istek);
+      expect([r.status, r.json.code, r.json.anahtar, r.json.degerler?.no]).toEqual([409, 'request_reused', 'hata.request_reused.degisim', degisimNo(ilk.no)]);
+      expect(r.json.error).toMatch(soz);
+      expect(kitaplar()).toBe(once);
+    };
+    const pahali = await istekKur(await odenmis([[ids.eski, 1]], 'nakit'), await sepet([[ids.pahali, 1]]));
+    const nakitle: Istek = { ...pahali, payments: [{ methodId: ids.nakit, amount: 50_000, given: 100_000 }] };
+    const ilk = await yap(nakitle);
+    // Kod sormayan türde gelen kod yok sayılır: aynı istek aynı sonucu verir
+    expect(await yap(nakitle)).toEqual(ilk);
+    await reddedilir(pahali, ilk, /500.* alındı/);
+    await reddedilir({ ...nakitle, payments: [{ methodId: ids.nakit, amount: 30_000 }, { methodId: ids.nakit, amount: 20_000 }] }, ilk, /500.* alındı/);
+    await reddedilir({ ...nakitle, expectNew: nakitle.expectNew as number + 100 }, ilk, /500.* alındı/);
+
+    const kodlu = await istekKur(await odenmis([[ids.eski, 1]], 'nakit'), await sepet([[ids.pahali, 1]]));
+    const ikinci = await yap(kodlu);
+    await reddedilir({ ...kodlu, payments: [{ ...kodlu.payments[0]!, reference: kod('MP') }] }, ikinci, /M-Pesa.*500.* alındı/);
+    // Kodun yazılışı (boşluk, küçük harf) fark sayılmaz
+    expect(await yap({ ...kodlu, payments: [{ ...kodlu.payments[0]!, reference: ` ${kodlu.payments[0]!.reference!.toLowerCase()} ` }] })).toEqual(ikinci);
+
+    const ucuz = await istekKur(await odenmis([[ids.eski, 1]], 'mpesa'), await sepet([[ids.ucuz, 1]]));
+    const ucuncu = await yap(ucuz);
+    expect(await yap(ucuz)).toEqual(ucuncu);
+    await reddedilir({ ...ucuz, refunds: [{ methodId: ids.nakit, amount: 50_000 }] }, ucuncu, /M-Pesa.*500.* geri verildi/);
+    expect(ucuncu).not.toHaveProperty('istek');
+  });
+
   it('yanlış ya da eksik kodda her şey geri alınır', async () => {
     const kullanilmis = (await odenmis([[ids.ucuz, 1]], 'mpesa')).payments[0]!.reference!;
     const bugunku = await odenmis([[ids.eski, 1]], 'mpesa');
@@ -570,6 +601,16 @@ describe('mağaza kasasında değişim', () => {
     const duz = await odenmis([[ids.ucuz, 1]], 'nakit');
     expect(await h.ok('kasa', 'GET', `/history/orders/${duz.id}`)).not.toHaveProperty('exchangeNo');
     expect((await h.call('kasa', 'GET', `/exchanges/sale/${duz.id}`)).status).toBe(404);
+  });
+
+  it('yeni satışı iptal edilen değişimin fişi iptali taşır, iade kodu taşımaz; öbür değişimde alan yok', async () => {
+    const yeni = await sepet([[ids.esit, 1]]);
+    const d = await yap(await istekKur(await odenmis([[ids.eski, 1]], 'nakit'), yeni));
+    expect(d).not.toHaveProperty('iptal');
+    await h.ok('mudur', 'POST', `/orders/${yeni.id}/cancel-closed`, { reason: 'Test' });
+    const { fisKodu, ...kalan } = d;
+    expect(fisKodu).toBeTruthy();
+    expect(await h.ok('kasa', 'GET', `/exchanges/sale/${yeni.id}`)).toEqual({ ...kalan, iptal: true });
   });
 
   it('değişim denetim kaydına yazılır: iki satış, tutarlar, onaylayan', async () => {

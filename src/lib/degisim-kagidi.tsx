@@ -10,16 +10,19 @@ import { EgitimDamgasi, egitimGunu, fisTarihi, Header, Hr, IadeKodu, KdvRows, kd
 /**
  * Değişim fişi (mağaza; docs/kenya/iade-tasarim.md §9): iadenin ve yeni satışın tek kâğıdı, şubenin dilinde. Getirilen ürünler
  * eksiyle ve asıl fişin numarasıyla, yeni ürünler, fark, farkın nasıl ödendiği ya da geri verildiği, vergi dökümü yeni satış ve
- * iade için ayrı, altta yeni satışın iade kodu. Tutarlar sunucunun değişim anında dondurduğu içerikten; yeniden basım aynı kâğıt
+ * iade için ayrı, altta yeni satışın iade kodu. Tutarlar sunucunun değişim anında dondurduğu içerikten; yeniden basım aynı kâğıt.
+ * Yeni satış sonradan iptal edildiyse (`iptal`) başında ve sonunda iptal yazar, iade kodu yoktur
  */
 export function DegisimKagidi({ boot, belge: b }: { boot: BootstrapDTO; belge: DegisimDTO }) {
   const dil = fisDili(boot.profil);
   const egitim = egitimGunu(boot, { kapali: true, trainingDay: b.training });
   const kisi = (etiket: string, ad: string) => (dil === 'tr' ? <Row l={etiket} r={ad} /> : <Row l={`${etiket}: ${ad}`} />);
+  const iptal = b.iptal && <div className="rc-stamp">{cevir(dil, 'degisim.fis.iptal')}</div>;
   return (
     <div className="rc">
       <Header boot={boot} title={cevir(dil, 'degisim.fis.baslik')} />
       {egitim && <EgitimDamgasi dil={dil} />}
+      {iptal}
       <div className="rc-block">
         <Row l={cevir(dil, 'degisim.fis.no')} r={degisimNo(b.no)} />
         <Row l={cevir(dil, 'fis.fisNo')} r={`#${b.saleNo}`} />
@@ -28,6 +31,7 @@ export function DegisimKagidi({ boot, belge: b }: { boot: BootstrapDTO; belge: D
         <Row small l={[b.originalDate, b.returnNo != null && iadeNo(b.returnNo)].filter(Boolean).join(' · ')} />
         <Row l={cevir(dil, 'iade.fis.neden')} r={cevir(dil, `iade.neden.${b.reason as 'kusurlu'}`)} />
         {b.note && <Row small l={b.note} />}
+        {b.training && <Row strong l={cevir(dil, 'degisim.fis.egitim')} />}
       </div>
       <Hr />
       <div className="rc-caption">{cevir(dil, 'degisim.fis.iadeEdilen')}</div>
@@ -85,7 +89,7 @@ export function DegisimKagidi({ boot, belge: b }: { boot: BootstrapDTO; belge: D
         <Row l={cevir(dil, 'iade.fis.imza')} />
         <div className="rc-sign" aria-hidden="true" />
       </div>
-      {b.fisKodu && <IadeKodu kod={b.fisKodu} dil={dil} />}
+      {iptal || (b.fisKodu && <IadeKodu kod={b.fisKodu} dil={dil} />)}
       {egitim && <EgitimDamgasi dil={dil} />}
       <div className="rc-foot">
         <div className="rc-strong">{cevir(dil, 'fis.alt')}</div>

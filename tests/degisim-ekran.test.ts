@@ -131,6 +131,24 @@ describe('değişim fişi', () => {
   });
 });
 
+describe('değişim fişinin işaretleri', () => {
+  it('deneme gününün fişi iki dilde de işaretli (iade fişindeki gibi); gerçek günde satır yok', async () => {
+    for (const [profil, soz] of [[TR_MAGAZA, 'Deneme değişimi'], [KE, 'Training exchange']] as const) {
+      expect(metni(await kagit(profil, { ...BELGE, training: true })), soz).toContain(`| ${soz} |`);
+      expect(metni(await kagit(profil, BELGE)), soz).not.toContain(soz);
+    }
+  });
+
+  it('iptal edilen satışın fişi başında ve sonunda iptali yazar, iade kodu basmaz', async () => {
+    for (const [profil, soz] of [[TR_MAGAZA, 'SATIŞ İPTAL EDİLDİ'], [KE, 'SALE VOIDED']] as const) {
+      const m = metni(await kagit(profil, { ...BELGE, iptal: true }));
+      expect(m.split(soz).length - 1, soz).toBe(2);
+      expect(m.replace(/\s/g, ''), soz).not.toContain(KOD);
+      expect(metni(await kagit(profil, BELGE)), soz).not.toContain(soz);
+    }
+  });
+});
+
 describe('gün sonu', () => {
   it('değişim sayısı yalnız değişimi olan günde yazar; olmayan günün kâğıdı bayt bayt aynı', async () => {
     const { ZReceipt } = (await import(/* @vite-ignore */ PRINT)) as { ZReceipt: Bilesen };
@@ -169,6 +187,16 @@ describe('sonucu bilinmeyen değişim isteği', () => {
     expect(onizlemeDurumu({ data, isError: false, isFetching: false }, bos)).toEqual({ goster: true, hazir: true });
     // Ön izleme hiç alınamadıysa belirsizlik onun yerine geçmez
     expect(onizlemeDurumu({ data: undefined, isError: true, isFetching: false }, { mesgul: false, belirsiz: true })).toEqual({ goster: false, hazir: false });
+  });
+});
+
+describe('ön izlemenin reddi', () => {
+  it('sunucu seçimi reddettiyse ürün yeniden seçilir; bağlantı, oturum ve sunucu hatasında yeniden denenir', async () => {
+    const { secimReddedildi } = await import('../src/pages/order/perakende/degisimBitir');
+    const { ApiError } = await import('../src/lib/api');
+    for (const s of [400, 404, 409, 422]) expect(secimReddedildi(new ApiError(s, '', null, {})), String(s)).toBe(true);
+    for (const s of [0, 401, 403, 408, 429, 500, 503]) expect(secimReddedildi(new ApiError(s, '', null, {})), String(s)).toBe(false);
+    for (const e of [null, undefined, new TypeError('gövde kesildi')]) expect(secimReddedildi(e)).toBe(false);
   });
 });
 

@@ -459,6 +459,25 @@ export function iadeSatirlari(dto: IadeSiparisDTO, items: ItemRow[], lines: Iade
 }
 
 /**
+ * Aynı kimlikle gelen iade isteği: fiş, adetler ve geri ödeme yolları (sorulduysa kodu) yazılanla aynıysa ilk belge döner.
+ * Yanıtı alınamayan istekten sonra değiştirilmişse 409: ekran "yapıldı" demez, belgenin nasıl yazıldığını söyler
+ */
+function yinelenenIade(belge: IadeBelgesiDTO, input: IadeGirdisi): IadeBelgesiDTO {
+  const topla = (satirlar: [string, number][]) => {
+    const m = new Map<string, number>();
+    for (const [k, n] of satirlar) if (Math.trunc(n) > 0) m.set(k, (m.get(k) ?? 0) + Math.trunc(n));
+    return JSON.stringify([...m].sort(([a], [b]) => (a < b ? -1 : 1)));
+  };
+  const ayni =
+    belge.orderId === input.orderId &&
+    topla(belge.lines.map((l) => [l.itemId, l.qty])) === topla(input.lines.map((l) => [l.itemId, l.qty])) &&
+    topla(belge.payments.map((p) => [p.methodId, p.amount])) === topla(input.payments.map((p) => [p.methodId, p.amount])) &&
+    belge.payments.every((p) => !p.reference || p.reference === islemKoduNormal(input.payments.find((x) => x.methodId === p.methodId)?.reference));
+  if (ayni) return belge;
+  throw conflict(ileti('hata.request_reused.iade', { no: iadeNo(belge.no), yollar: belge.payments.map((p) => `${p.name} ${tl(p.amount)}`).join(', ') }), 'request_reused');
+}
+
+/**
  * İade belgesini yazar (tek veritabanı işlemi, çağıranın işlemi). Sıra: yetki (`iade.onay`, yoksa yetkili PIN'i), fişin
  * uygunluğu, süre, neden, satırlar (adet, ikram ve iptal, hijyen), tutar ve beklenen toplam, yollar (tür başına sınır,
  * toplam, işlem kodu), sonra belge, stok hareketleri ve denetim kaydı. Herhangi bir ret hiçbir şey yazmaz
@@ -467,7 +486,7 @@ export function iadeYaz(t: Tx, actor: Actor, fx: Effects, input: IadeGirdisi): I
   needDirect(actor, 'iade.yap');
   if (input.requestId) {
     const onceki = t.select().from(schema.returns).where(eq(schema.returns.requestId, input.requestId)).get();
-    if (onceki) return iadeBelgesi(t, onceki.id);
+    if (onceki) return yinelenenIade(iadeBelgesi(t, onceki.id), input);
   }
   const bugun = requireOpenDay(t);
   const egitim = trainingDayNow();

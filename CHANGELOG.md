@@ -14,7 +14,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Mağazada gün raporu ve gün sonu fişi o günkü değişim sayısını yazar. İşlem kodu listesinde önceki günün fişinden geçen ödeme
   "Değişimden" diye ayrılır; bugünün ekstresinde aranmaz.
 - Mağazada değişimi bitirirken bağlantı koparsa girdikleriniz durur; yeniden bastığınızda değişim ikinci kez yazılmaz, para üstü
-  ve fiş yine gelir.
+  ve fiş yine gelir. Değişim ya da iade daha önce başka ödemeyle yazıldıysa ekran nasıl yazıldığını söyler.
+- Mağazada değişimi bitirirken fiş başka kasada değiştiyse getirilen ürünü yeniden seçersiniz; okuttuğunuz yeni ürünler kalır.
+- Mağazada iptal edilen satışın değişim fişi iptali yazar ve iade kodu taşımaz.
 
 ## 0.101.0 (23 Aralık 2026)
 

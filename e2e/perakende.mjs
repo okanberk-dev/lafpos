@@ -3702,8 +3702,9 @@ async function klavyeyleOnayla(page, ad = 'Yetkili onayı') {
  *   farkı gösterir (üstünü bir şey örtmez), bitirme yalnız klavyeyle; sonuçta okutulan ürün yeni satışa eklenir.
  * - Telefon, bugünün fişi, yeni ürün ucuz: fark nakit geri verilir. İngilizce kasa, önceki günün fişi: metinler İngilizce,
  *   vazgeçince satış olağan satışa döner.
- * - Küçük kasa bilgisayarı, iki kalemli fiş: kalemlerden biri başka kasada iade edilince döküm yenilenir ve seçim düşer. Bitirme
- *   yazılır ama yanıtı kaybolur, sonra bağlantı kopup gelir: girilenler ve düğme durur, yineleme para üstünü gösterir, değişim
+ * - Küçük kasa bilgisayarı, iki kalemli fiş: kalemlerden biri başka kasada iade edilince döküm yenilenir ve seçim düşer; bitirme
+ *   penceresinde öbürü de iade edilince ürün yeniden seçilir, okutulan yeni ürünler satışta kalır. Bitirme yazılır ama yanıtı
+ *   kaybolur, sonra bağlantı kopup gelir: girilenler kilitli, düğme açık durur, yineleme para üstünü gösterir, değişim
  *   bir kez yazılır. Farkın ödemesi iptal edilince satış ekrandan bütünüyle iptal edilir.
  * Ekranlar taşma, 44 px ve kafe sözü kurallarıyla denetlenir; tutarlar sunucunun kaydından doğrulanır
  */
@@ -3891,6 +3892,29 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
         await page.getByRole('button', { name: 'Yeni ürünü okut', exact: true }).click({ timeout: 8000 });
         await serit(page).waitFor({ timeout: 8000 });
 
+        adim = 'bitirirken başka kasada değişen fiş';
+        await page.getByRole('button', { name: 'Değişimi bitir', exact: true }).click();
+        const ilk = page.getByRole('dialog', { name: 'Değişimi bitir' });
+        await ilk.getByRole('button', { name: 'M-Pesa', exact: true }).click({ timeout: 8000 });
+        await ilk.getByRole('textbox', { name: 'M-Pesa kodu' }).fill('DGS4H7Q2XC');
+        await a.call('mudur', 'POST', `/orders/${eski.id}/refund-items`, { items: [{ itemId: eski.items.find((i) => i.productId === yastik.id).id, qty: 1 }], reason: 'Tarama' });
+        await page.keyboard.press('Enter');
+        const yenidenSec = ilk.getByRole('button', { name: 'Getirilen ürünü yeniden seç', exact: true });
+        await yenidenSec.waitFor({ timeout: 8000 });
+        if (await ilk.getByRole('button', { name: 'Yeniden dene' }).count()) failures.push('perakende · değişim: değişen fişte sonuç vermeyecek "Yeniden dene" var');
+        if ((await ilk.getByRole('alert').count()) !== 1) failures.push('perakende · değişim: fişin neden değiştiği bir kez yazmıyor');
+        await yenidenSec.click();
+        await page.waitForURL((u) => u.pathname === '/iade', { timeout: 8000 });
+        await page.getByRole('textbox', { name: 'Fiş no ya da işlem kodu' }).waitFor({ timeout: 8000 });
+        await okuyucuHazir(page);
+        await page.getByRole('heading', { level: 1 }).first().click();
+        await okut(page, (await odenmis(yastik, { methodId: cash.id })).fisKodu);
+        await adedi('Cotton Pillow').getByRole('button', { name: 'Artır' }).click({ timeout: 8000 });
+        await page.getByRole('button', { name: 'Beden, ebat ya da renk uymadı', exact: true }).click();
+        await page.getByRole('button', { name: 'Yeni ürünü okut', exact: true }).click({ timeout: 8000 });
+        await page.waitForURL((u) => u.pathname === `/adisyon/${yeni.id}`, { timeout: 8000 });
+        await serit(page).waitFor({ timeout: 8000 });
+
         adim = 'yanıt kaybolur';
         let kesik = true;
         let yazildi = false;
@@ -3920,6 +3944,7 @@ async function degisimAkisi(browser, server, a, { yastik, hediye, cash, oncekiSa
         await settle(page);
         await page.waitForTimeout(500);
         await until(() => al.isEnabled(), 8000, 'yanıtı kaybolan değişim yinelenemiyor');
+        if (!(await pencere.getByRole('button', { name: 'M-Pesa', exact: true }).isDisabled())) failures.push('perakende · değişim: sonucu bilinmeyen istekte ödeme türü değiştirilebiliyor');
         kesik = false;
         await al.click();
         await page.getByText('Değişim tamam', { exact: true }).waitFor({ timeout: 8000 });

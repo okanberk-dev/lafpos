@@ -476,8 +476,14 @@ describe('mağaza kasasında günler arası iade', () => {
     expect(r1.kdv.find((k) => k.code === 'C')).toMatchObject({ rate: 0, gross: 27000, kdv: 0 });
     expect(r1.kdv.find((k) => k.code === 'B')).toMatchObject({ rate: 16, gross: 450000 });
     // Aynı istek yeniden: ikinci belge yok
-    const yine = await h.ok<IadeBelgesiDTO>('kasa', 'POST', '/iade', { orderId: fis.a.id, lines: [{ itemId: nev.itemId, qty: 1 }], reason: 'beden', payments: [{ methodId: ids.nakit, amount: 450000 }], requestId: 'iade-istek-1', approverPin: PINS.mudur });
-    expect(yine.id).toBe(r1.id);
+    const ayni = { orderId: fis.a.id, lines: [{ itemId: nev.itemId, qty: 1 }, { itemId: def.itemId, qty: 1, restock: false }], reason: 'beden', payments: [{ methodId: ids.nakit, amount: 477000 }], requestId: 'iade-istek-1', approverPin: PINS.mudur };
+    expect((await h.ok<IadeBelgesiDTO>('kasa', 'POST', '/iade', ayni)).id).toBe(r1.id);
+    // Aynı kimlikle başka satır ya da yol: ilk belge "yapıldı" diye dönmez, nasıl yazıldığı söylenir
+    for (const over of [{ lines: [ayni.lines[0]] }, { payments: [{ methodId: ids.nakit, amount: 400000 }, { methodId: ids.kart, amount: 77000, reference: 'RFND00' }] }]) {
+      const r = await h.call<{ code: string; error: string }>('kasa', 'POST', '/iade', { ...ayni, ...over });
+      expect([r.status, r.json.code]).toEqual([409, 'request_reused']);
+      expect(r.json.error).toMatch(/R-000001.*4[.,]770/);
+    }
     expect(say(client.schema.returns)).toBe(1);
     // Stok: satılabilir "iade" +1; hasarlı "iade" +1 ve "iade_hasarli" −1 (bakiye yerinde)
     expect(hareketler(r1.id)).toEqual([

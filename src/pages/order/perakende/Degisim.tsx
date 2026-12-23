@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRightLeft, CheckCircle2, Printer, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { type DegisimDTO, degisimNo, type DegisimOnizleme, degisimPlani } from '@shared/degisim';
 import { parseTL, suggestCash, tl, tlShort } from '@shared/money';
 import type { OrderDTO, PaymentMethodDTO } from '@shared/types';
@@ -12,19 +13,20 @@ import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { Modal } from '@/components/ui/Modal';
 import { applyNumpadKey, Numpad, useNumpadKeys } from '@/components/ui/Numpad';
 import { printAfterExchange } from '@/lib/after-payment';
-import { ApiError, errorMessage, hataDegerleri, post } from '@/lib/api';
+import { ApiError, errorMessage, get, hataDegerleri, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { type DegisimTaslagi, degisimTaslaginiSil } from '@/lib/degisim-taslagi';
 import { useT } from '@/lib/dil';
 import { hazirAd } from '@/lib/kafe-dil';
+import { degisimSecimDurumu } from '@/lib/nav';
 import { typeOverPrefill } from '@/lib/numpad';
 import { DegisimKagidi } from '@/lib/degisim-kagidi';
 import { printNow } from '@/lib/print';
 import { toast } from '@/lib/toast';
 import { choice, PayIcon, QuickButton, SECTION, toInput, typedField } from '../PaymentModal';
 import { TypedAmount } from '../TypedAmount';
-import { onizlemeDurumu, sonucBilinmiyor } from './degisimBitir';
+import { onizlemeDurumu, secimReddedildi, sonucBilinmiyor } from './degisimBitir';
 
 /**
  * Tek akışta değişim, satış ekranındaki yarısı (docs/kenya/iade-tasarim.md §9). Getirilen ürün İade ekranında seçildi
@@ -90,8 +92,9 @@ interface Istek {
 /**
  * "Değişimi bitir": fark müşteriden alınacaksa ödeme türü (parçalı da), geri verilecekse yolu ve kodu; fark yoksa yalnız onay.
  * Yolların dağılımı ekranda ve sunucuda aynı saf hesaptır (`degisimPlani`). Klavyeyle ve okuyucuyla da biter. Yanıtı alınamayan
- * istek yazılmış olabilir (`belirsiz`): tutarlar ve ön izleme olduğu gibi durur, aynı kimlikle yinelenir; satışın kapandığı
- * görülünce kendiliğinden, sonuç (para üstü, geri verilen, fiş) yine gösterilir
+ * istek yazılmış olabilir (`belirsiz`): alanlar kilitlenir, ön izleme olduğu gibi durur ve aynı istek yinelenir; satışın
+ * kapandığı görülünce kendiliğinden, sonuç (para üstü, geri verilen, fiş) yine gösterilir. Değişim başka ödemeyle yazılmışsa
+ * (409 `request_reused`) sonuç yazılan kayıttır, nedeni üstünde yazar. Fiş başka yerde değiştiyse ürün yeniden seçilir
  */
 export function DegisimPenceresi({
   order,
@@ -110,9 +113,10 @@ export function DegisimPenceresi({
   const t = useT();
   const boot = useBoot();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const govde = { orderId: taslak.orderId, returnLines: taslak.returnLines, reason: taslak.reason };
   const [mesgul, setMesgul] = useState(false);
-  const [sonuc, setSonuc] = useState<DegisimDTO | null>(null);
+  const [sonuc, setSonuc] = useState<{ belge: DegisimDTO; uyari: string | null } | null>(null);
   /** Son isteğin sonucu bilinmiyor: ön izleme yenilenmez (bağlantı gelince bütün sorgular yenilenir, src/lib/live.ts) */
   const [belirsiz, setBelirsiz] = useState(false);
   const onizleme = useQuery({ queryKey: ['iade', 'degisimBitir', taslak.requestId], queryFn: () => post<DegisimOnizleme>('/exchanges/preview', govde), enabled: !belirsiz && !sonuc, retry: false, gcTime: 0, staleTime: 0, refetchOnWindowFocus: false });
@@ -153,10 +157,10 @@ export function DegisimPenceresi({
   // Bugünün fişinde geri ödemenin kodu isteğe bağlı (kalem iadesindeki gibi), önceki günün fişinde türün ayarına göre
   const kodGerekli = (y: (typeof geri)[number]) => y.reference === 'zorunlu' && !taslak.bugun;
   const geriKodEksik = geri.some((y) => kodGerekli(y) && !(geriKodlari[y.methodId] ?? '').trim());
-  const hazir = onizlemeHali.hazir && plan.yeter && order.total > 0 && parcaTamam && !geriKodEksik;
+  const hazir = belirsiz || (onizlemeHali.hazir && plan.yeter && order.total > 0 && parcaTamam && !geriKodEksik);
 
   const tusla = (k: string) => {
-    if (fark <= 0) return;
+    if (fark <= 0 || mesgul || belirsiz) return;
     if (odak === 'verilen') setVerilenMetni((v) => applyNumpadKey(v, k, { decimal: true, maxLength: 9 }));
     else setTutarMetni((v) => typeOverPrefill(v ?? toInput(kalan), k, v == null, { decimal: true, maxLength: 9 }));
   };
@@ -179,6 +183,8 @@ export function DegisimPenceresi({
 
   const bitir = async () => {
     if (!hazir || mesgul) return;
+    // Sonucu bilinmeyen istek değiştirilmeden yinelenir
+    if (belirsiz && sonIstek.current) return yolla(sonIstek.current);
     if (parcali) {
       setHata(null);
       setParcalar(guncelParca());
@@ -197,6 +203,7 @@ export function DegisimPenceresi({
   const yolla = async (istek: Istek) => {
     sonIstek.current = istek;
     const { odemeler, ...tutarlar } = istek;
+    let uyari: string | null = null;
     setHata(null);
     setMesgul(true);
     const gonder = (approverPin?: string) =>
@@ -216,6 +223,13 @@ export function DegisimPenceresi({
           try {
             return await gonder(pin);
           } catch (e) {
+            // Değişim daha önce başka ödemeyle yazılmış (yanıtı kaybolan istek, sonra yeniden açılan pencere): yazılan kayıt gösterilir
+            if (e instanceof ApiError && e.code === 'request_reused') {
+              const yazilan = await get<DegisimDTO>(`/exchanges/sale/${order.id}`).catch(() => null);
+              if (!yazilan) throw e;
+              uyari = errorMessage(e);
+              return yazilan;
+            }
             if (!(e instanceof ApiError) || e.code !== 'reference_taken') throw e;
             const kodu = String(hataDegerleri(e.data).kod ?? '');
             // Aşma yalnız sorulan koda verilir; öbür parçanın kodu kendi sorusunu sorar
@@ -232,14 +246,15 @@ export function DegisimPenceresi({
       (e) => {
         setHata(errorMessage(e));
         setBelirsiz(sonucBilinmiyor(e));
-        if (e instanceof ApiError && e.status === 409) void onizleme.refetch();
+        // 422: ürün bu arada iade edilmez (hijyen) olarak işaretlendi
+        if (e instanceof ApiError && (e.status === 409 || e.status === 422)) void onizleme.refetch();
       },
     );
     setMesgul(false);
     if (!res) return;
     degisimTaslaginiSil(order.id);
     printAfterExchange(boot, res);
-    setSonuc(res);
+    setSonuc({ belge: res, uyari });
     for (const k of ['order', 'orders', 'cash']) void qc.invalidateQueries({ queryKey: [k] });
     // Kullanılan fişin dökümü ve bugünün iadeleri değişti; bu pencerenin ön izlemesinin işi bitti
     void qc.invalidateQueries({ queryKey: ['iade'], predicate: (q) => q.queryKey[1] !== 'degisimBitir' });
@@ -252,6 +267,11 @@ export function DegisimPenceresi({
     if (belirsiz && kapandi && sonIstek.current) void yollaRef.current(sonIstek.current);
   }, [belirsiz, kapandi]);
 
+  // Kilitlenen alan odağı bırakır: Enter yine bitirir
+  useEffect(() => {
+    if (belirsiz) panelRef.current?.focus({ preventScroll: true });
+  }, [belirsiz]);
+
   useNumpadKeys({ enabled: !sonuc, root: panelRef, decimal: true, onKey: tusla, onEnter: () => void bitir() });
   // Fark geri verilecekse ilk kod alanı odakta; yoksa pencere: Enter bitirir
   const ilkKod = geri.find((y) => y.reference)?.methodId;
@@ -260,14 +280,21 @@ export function DegisimPenceresi({
     if (ilkKod) geriRef.current?.focus({ preventScroll: true });
   }, [ilkKod]);
 
-  if (sonuc) return <Sonuc belge={sonuc} onYeniSatis={onYeniSatis} />;
+  if (sonuc) return <Sonuc belge={sonuc.belge} uyari={sonuc.uyari} onYeniSatis={onYeniSatis} />;
 
   const adim = !order.total ? t('degisim.adimUrun') : fark > 0 && parcaTamam && parcali ? t('degisim.parcaEkle', { tutar: tl(tutar), tur: hazirAd('odeme', method?.name ?? '') }) : fark > 0 && kalan > 0 && !method ? t('odeme.adim.turSecin') : kodDurumu.eksik ? t('islemKodu.gerekli') : null;
   const dugme = adim ?? (fark > 0 ? t('degisim.farkiAl', { tutar: tl(kalan > 0 ? kalan : fark) }) : fark < 0 ? t('degisim.farkiVer', { tutar: tl(-fark) }) : t('degisim.bitir'));
   const yarim = mesgul || belirsiz || parcalar.length > 0 || !!method || tutarMetni != null || Object.values(geriKodlari).some(Boolean);
 
+  /** Seçim yenilenir: okutulan yeni ürünler satışta kalır, yeni seçim eskisinin yerine geçer */
+  const yenidenSec = () => {
+    void qc.invalidateQueries({ queryKey: ['iade', 'degisim'] });
+    navigate('/iade', { state: degisimSecimDurumu(order.id) });
+  };
+
   let govdeEkrani: ReactNode;
   if (onizleme.isPending) govdeEkrani = <ListSkeleton rows={3} />;
+  else if (!onizlemeHali.goster && secimReddedildi(onizleme.error)) govdeEkrani = <ErrorState compact title={t('degisim.fisDegisti')} error={onizleme.error} action={<Button onClick={yenidenSec}>{t('degisim.yenidenSec')}</Button>} />;
   else if (!onizlemeHali.goster) govdeEkrani = <ErrorState compact title={t('degisim.alinamadi')} error={onizleme.error} onRetry={() => void onizleme.refetch()} retrying={onizleme.isFetching} />;
   else if (!plan.yeter) govdeEkrani = <Notice tone="warn" className="m-5">{t('hata.exchange_ways')}</Notice>;
   else if (fark === 0) govdeEkrani = <p className="px-5 py-6 text-center text-sm text-ink-2">{t('degisim.farkYokMetin')}</p>;
@@ -431,20 +458,31 @@ export function DegisimPenceresi({
       }
     >
       <div ref={panelRef} tabIndex={-1} className="outline-none" data-degisim-pencere="">
-        {hata && (
+        {/* Ön izleme alınamadıysa nedeni aşağıda yazar: aynı cümle iki kez görünmez */}
+        {hata && (onizlemeHali.goster || onizleme.isPending) && (
           <Notice tone="danger" role="alert" className="mx-5 mt-4">
             {hata}
             {belirsiz && <p className="mt-1">{t('degisim.yanitYok')}</p>}
           </Notice>
         )}
-        {govdeEkrani}
+        {/* İstek yoldayken de değiştirilemez: ekrandaki ödeme hep gönderilendir. Odak yerinde kalsın diye alan kapatılmaz */}
+        <fieldset
+          disabled={belirsiz}
+          aria-busy={mesgul || undefined}
+          onKeyDownCapture={(e) => {
+            if (mesgul && e.key !== 'Tab') e.preventDefault();
+          }}
+          className={cn('min-w-0', mesgul && 'pointer-events-none', belirsiz && 'opacity-60')}
+        >
+          {govdeEkrani}
+        </fieldset>
       </div>
     </Modal>
   );
 }
 
 /** Biten değişim: kasiyerin vereceği para (para üstü ya da geri ödeme) en üstte; fiş ve yeni satış */
-function Sonuc({ belge, onYeniSatis }: { belge: DegisimDTO; onYeniSatis: () => void }) {
+function Sonuc({ belge, uyari, onYeniSatis }: { belge: DegisimDTO; uyari: string | null; onYeniSatis: () => void }) {
   const t = useT();
   const boot = useBoot();
   const paraUstu = belge.payments.reduce((a, p) => a + p.change, 0);
@@ -466,6 +504,11 @@ function Sonuc({ belge, onYeniSatis }: { belge: DegisimDTO; onYeniSatis: () => v
           {degisimNo(belge.no)}
           {belge.payments.length > 0 && ` · ${belge.payments.map((p) => `${tl(p.amount)} ${hazirAd('odeme', p.name)}`).join(', ')}`}
         </p>
+        {uyari && (
+          <Notice tone="warn" role="alert" className="mt-3 text-left">
+            {uyari}
+          </Notice>
+        )}
         {paraUstu > 0 && kutu(t('odemeSonuc.paraUstu'), paraUstu, 'ustu')}
         {belge.refunds.map((r, i) => kutu(t('degisim.geriVerildi', { yol: hazirAd('odeme', r.name) }), r.amount, String(i)))}
         <div className="mt-5 grid gap-2">

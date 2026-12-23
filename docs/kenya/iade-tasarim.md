@@ -197,7 +197,7 @@ bitir. Seçim sekmenin belleğinde, açık satışın kimliğiyle durur (`src/li
 | --- | --- |
 | `GET /api/exchanges/receipt/:orderId` | Fişin iade edilebilir dökümü; bugünün fişi de açılır |
 | `POST /api/exchanges/preview` | Seçilen satırların tutarı ve ödeme yolları; hiçbir şey yazmaz |
-| `POST /api/exchanges` | Değişimi yazar (`requestId` yinelenirse ilk sonuç döner) |
+| `POST /api/exchanges` | Değişimi yazar (aynı istek yinelenirse ilk sonuç; aynı `requestId` başka ödemeyle gelirse 409 `request_reused`) |
 | `GET /api/exchanges/sale/:saleId` | Yazılmış değişimin fişi (yeniden basım) |
 
 **Yazma sırası** (`server/services/degisim.ts`, tek işlem; bir adım olmazsa hepsi geri alınır):
@@ -224,17 +224,24 @@ açık kalan satışta "Satışı iptal et" geçen ödemeyi de iptal eder (ödem
 Geçen kısım açık hesaptaysa müşterinin sınırı yeniden sorulmaz: iade borcu az önce düşmüştür, borç artmaz. Farkın açık hesaba
 yazılması sınıra bakar. Mağazada kalem iadesinin yeniden yazdığı kalan da aynı kuraldadır.
 
-**Yanıtı alınamayan istek.** Bitirme yazılmış olabilir: pencere girilenleri ve ön izlemeyi olduğu gibi tutar, aynı `requestId` ile
-yineler (satışın kapandığı görülünce kendiliğinden) ve sonucu gösterir (`src/pages/order/perakende/degisimBitir.ts`). Seçimde fiş
-başka kasada değiştiyse (409) döküm yenilenir, seçilen adet kalana iner.
+**Yanıtı alınamayan istek.** Bitirme yazılmış olabilir: pencere girilenleri kilitler, aynı isteği aynı `requestId` ile yineler
+(satışın kapandığı görülünce kendiliğinden) ve sonucu gösterir (`src/pages/order/perakende/degisimBitir.ts`). Sunucu yinelenen
+isteğin tutarlarını, ödemelerini ve geri ödemelerini (tür, tutar, kod) yazılanla karşılaştırır; tutmazsa 409 `request_reused`
+değişimin nasıl yazıldığını söyler, ekran yazılan kaydı bu uyarıyla gösterir. `POST /api/iade` de aynı kuraldadır.
+
+**Fiş başka kasada değiştiyse.** Seçimde (409) döküm yenilenir, seçilen adet kalana iner. Bitirme penceresinde neden bir kez
+yazar ve "Getirilen ürünü yeniden seç" seçime döner; okutulan yeni ürünler satışta kalır. "Yeniden dene" yalnız bağlantı ve
+sunucu hatasındadır.
 
 **Fiş.** Tek kâğıt, şubenin dilinde (`src/lib/degisim-kagidi.tsx`): getirilen ürünler eksiyle ve asıl fişin numarasıyla, yeni
 ürünler, fark, ödeme ya da geri verme, yeni ürünlerin ve iadenin vergi dökümü ayrı, yeni satışın iade kodu. Siparişler ›
 Kapanan'da yeni satışın dökümünden yeniden basılır. İade ekranının "Bugünün iadeleri"nde değişimin iadesi değişim numarasıyla
-durur (`IadeBelgesiDTO.exchange`) ve aynı kâğıdı basar; iade fişi basılmaz.
+durur (`IadeBelgesiDTO.exchange`) ve aynı kâğıdı basar; iade fişi basılmaz. Yeni satış iptal edildiyse (`DegisimDTO.iptal`)
+kâğıdın başında ve sonunda "SATIŞ İPTAL EDİLDİ" yazar, iade kodu basılmaz. Deneme gününün fişi iki dilde de "Deneme değişimi"
+satırını taşır.
 
 **Rapor ve panel.** Satışlar yeni satışı, iadeler iadeyi tam sayar (aynı günde eski satış küçülür); net fark kalır. Kasanın gün
-raporu ve Z fişi değişimi olan günde "Değişim: n" yazar. Gün sonunun işlem kodu listesinde ve CSV'sinde önceki günün fişinden
+raporu ve Z fişi (banka gün sonuyla basılan da) değişimi olan günde "Değişim: n" yazar. Gün sonunun işlem kodu listesinde ve CSV'sinde önceki günün fişinden
 geçen ödeme "Değişimden" işaretlidir ve karşılaştırılacak ödemelerden sayılmaz: para o günün ekstresindedir. Bugünün fişinden
 geçen ödeme bugün alınmıştır, işaretlenmez. Gün yükü değişmez ve `PROFIL_SEVIYESI` yükselmez: eski sürüm aynı iade,
 satış ve ödeme satırlarını okur, toplamları tutar.

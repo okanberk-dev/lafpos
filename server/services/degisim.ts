@@ -2,6 +2,7 @@ import { eq, inArray, or, sql } from 'drizzle-orm';
 import { type DegisimDTO, type DegisimFisi, degisimNo, DEGISIM_NOTU, type DegisimOnizleme, type DegisimPlani, degisimPlani, type DegisimSatiri, type DegisimYolu } from '@shared/degisim';
 import { cevir } from '@shared/dil';
 import { gunFarki, type IadeNedeni, iadeNo } from '@shared/iade';
+import { islemKoduNormal } from '@shared/islem-kodu';
 import { tl } from '@shared/money';
 import { iadeKdvDokumu, refundCalc, refundKeeps } from '@shared/order-calc';
 import { fisDili } from '@shared/profil';
@@ -131,8 +132,27 @@ function geriOdemelerTutarli(refunds: DegisimGirdisi['refunds'], plan: DegisimPl
   return gelen.size === beklenen.length && beklenen.every((y) => gelen.get(y.methodId) === y.geri);
 }
 
+/** İsteğin parası: ödemeler ve geri ödemeler (tür, tutar, kod), sıradan bağımsız */
+const istekParasi = (input: Pick<DegisimGirdisi, 'payments' | 'refunds'>): string[] => {
+  const satir = (yon: string) => (p: { methodId: string; amount: number; reference?: string | null }) => [yon, p.methodId, p.amount, islemKoduNormal(p.reference)].join('|');
+  return [...input.payments.map(satir('al')), ...input.refunds.map(satir('ver'))].sort();
+};
+
 /**
- * Değişimi yazar (çağıranın veritabanı işlemi). Aynı `requestId` ilk sonucu döner. Sıra: yeni satışın denetimi, iadenin
+ * Aynı kimlikle gelen istek yazılmış değişimle aynı mı. Yanıtı alınamayan istekten sonra ödeme değiştirilmişse "tamam" denmez:
+ * alınan ikinci ödeme hiçbir yere yazılmamış olurdu. 409 değişimin nasıl yazıldığını söyler
+ */
+function yinelemeDenetle(onceki: ExchangeRow, input: DegisimGirdisi): void {
+  if (onceki.orderId !== input.orderId || onceki.saleId !== input.saleId) throw conflict(ileti('hata.exchange_changed'), 'request_reused');
+  const { istek, returnTotal, newTotal, difference, payments, refunds } = onceki.receipt;
+  if (returnTotal === input.expectReturn && newTotal === input.expectNew && JSON.stringify(istek) === JSON.stringify(istekParasi(input))) return;
+  const yollar = (difference > 0 ? payments : refunds).map((p) => `${p.name} ${tl(p.amount)}`).join(', ');
+  const kayit = difference > 0 ? ({ anahtar: 'degisim.kayit.alindi', degerler: { yollar } } as const) : difference < 0 ? ({ anahtar: 'degisim.kayit.verildi', degerler: { yollar } } as const) : ({ anahtar: 'degisim.kayit.yok' } as const);
+  throw conflict(ileti('hata.request_reused.degisim', { no: degisimNo(onceki.no), kayit }), 'request_reused');
+}
+
+/**
+ * Değişimi yazar (çağıranın veritabanı işlemi). Aynı istek (`requestId`, ödemeler ve tutarlar) ilk sonucu döner. Sıra: yeni satışın denetimi, iadenin
  * tutarı ve planı, iade, geçen ödemeler, farkın ödemeleri (satış kapanır), değişim kaydı ve denetim kaydı
  */
 export function degisimYaz(t: Tx, actor: Actor, fx: Effects, input: DegisimGirdisi): DegisimDTO {
@@ -140,7 +160,7 @@ export function degisimYaz(t: Tx, actor: Actor, fx: Effects, input: DegisimGirdi
   needDirect(actor, 'odeme.al');
   const onceki = t.select().from(schema.exchanges).where(eq(schema.exchanges.requestId, input.requestId)).get();
   if (onceki) {
-    if (onceki.orderId !== input.orderId || onceki.saleId !== input.saleId) throw conflict(ileti('hata.exchange_changed'), 'request_reused');
+    yinelemeDenetle(onceki, input);
     return degisimDTO(t, onceki);
   }
   const gun = requireOpenDay(t);
@@ -290,7 +310,7 @@ export function degisimYaz(t: Tx, actor: Actor, fx: Effects, input: DegisimGirdi
     userId: actor.user.id,
     approverId,
     requestId: input.requestId,
-    receipt: fis,
+    receipt: { ...fis, istek: istekParasi(input) },
   };
   t.insert(schema.exchanges).values(row).run();
   const farkMetni = plan.fark > 0 ? `${tl(plan.fark)} alındı` : plan.fark < 0 ? `${tl(-plan.fark)} geri verildi` : 'fark yok';
@@ -312,7 +332,10 @@ export function degisimYaz(t: Tx, actor: Actor, fx: Effects, input: DegisimGirdi
 
 function degisimDTO(t: Tx | DB, r: ExchangeRow): DegisimDTO {
   const satis = t.select().from(schema.orders).where(eq(schema.orders.id, r.saleId)).get();
-  return { ...r.receipt, id: r.id, ...(satis ? fisKoduAlani(t, satis) : {}) };
+  const { istek: _, ...fis } = r.receipt;
+  // İptal edilen satışın fişi iptali yazar; iade kodu verilmez, o satıştan iade yapılamaz
+  if (satis?.status === 'iptal') return { ...fis, id: r.id, iptal: true };
+  return { ...fis, id: r.id, ...(satis ? fisKoduAlani(t, satis) : {}) };
 }
 
 /** Yeni satışın değişim fişi (yeniden basım) */
