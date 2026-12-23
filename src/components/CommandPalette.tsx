@@ -12,7 +12,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { trapTab } from '@/lib/focus';
 import { cevir, cevirisiVar } from '@shared/dil';
-import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { parcala, useDilDegeri, useHesapDili, useT } from '@/lib/dil';
 import { navAllowed, navFor, navMetni } from '@/lib/nav';
 import { useBarEnabled, useServiceMode } from '@/lib/serviceMode';
 import { fold, useShell } from '@/lib/shell';
@@ -76,6 +76,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const erisim = useUzaktanErisim();
   const t = useT();
   const dil = useDilDegeri();
+  const hesapDili = useHesapDili();
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -105,7 +106,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     // Paletten her ekran bulunur (self serviste kullanılmayan Masalar da); uzaktan görünümde yalnız oradaki ekranlar
     for (const n of remoteNav(navFor(mode, { tablesInUse: true, bar, profil }), REMOTE, erisim)) {
       if (n.to === '/yonetim' || !navAllowed(n, can)) continue;
-      out.push({ id: `ekran:${n.to}`, group: 'ekran', label: navMetni(n, dil).title, icon: <n.icon />, keywords: n.keywords, run: go(n.to) });
+      out.push({ id: `ekran:${n.to}`, group: 'ekran', label: navMetni(n, dil, hesapDili).title, icon: <n.icon />, keywords: n.keywords, run: go(n.to) });
     }
     // Bölümün açıklaması satırda yazılmaz (dar satırda yarım kalırdı), aramada bulunur ("süt" Seçenekler'i bulur)
     for (const s of REMOTE ? [] : visibleSections(can, !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush, profil)) {
@@ -164,7 +165,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boot.products, users.data, theme, mode, bar, profil, onBar, barDark, remoteSignOut, erisim, dil]);
+  }, [boot.products, users.data, theme, mode, bar, profil, onBar, barDark, remoteSignOut, erisim, dil, hesapDili]);
 
   const results = useMemo(() => {
     const k = fold(q.trim());

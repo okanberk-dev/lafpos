@@ -63,7 +63,7 @@ export function YerelFiyatPenceresi({
     if (!r.veri) return setHata(t('kontrol.yerel.degismedi'));
     setHata(null);
     if (degisim?.seviye === 'tehlike' && degisim.oran != null) {
-      const ok = await confirmDialog({ title: t('kontrol.fp.cokDegisiyor'), body: t('kontrol.fp.cokDegisiyorMetni', { ozet: ozet ?? '', oran: oranMetni(degisim.oran) }), confirmLabel: t('kontrol.duzen.yineDeGonder'), tone: 'danger' });
+      const ok = await confirmDialog({ title: t('kontrol.fp.cokDegisiyor'), body: t('kontrol.fp.cokDegisiyorMetni', { ozet: ozet ?? '', oran: oranMetni(degisim.oran, para) }), confirmLabel: t('kontrol.duzen.yineDeGonder'), tone: 'danger' });
       if (!ok) return;
     }
     onSave(r.veri);
@@ -99,7 +99,7 @@ export function YerelFiyatPenceresi({
         )}
         {degisim && degisim.oran != null && (degisim.seviye === 'uyari' || degisim.seviye === 'tehlike') && (
           <Notice tone={degisim.seviye === 'tehlike' ? 'danger' : 'warn'} className="mt-3">
-            {t('kontrol.fp.degisiyor', { oran: oranMetni(degisim.oran) })}
+            {t('kontrol.fp.degisiyor', { oran: oranMetni(degisim.oran, para) })}
             {degisim.seviye === 'tehlike' ? t('kontrol.yerel.onayIstenir') : ''}
           </Notice>
         )}

@@ -3,12 +3,13 @@ import { type ReactNode, useState } from 'react';
 import { fiyatIziOku, GECMIS_TUR_ETIKET, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
 import { paraAyari } from '@shared/money';
 import { fiyatMetni } from '@shared/panel-fiyat';
-import { fmtDateTime, fmtTime } from '@shared/time';
+import { fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { komutIptal, kontrolAnahtari } from '@/lib/kontrol';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -97,7 +98,8 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
 
 function GecmisSatiri({ k, ben, neden, children }: { k: KontrolGecmisi; ben: string | null; neden?: string | null; children?: ReactNode }) {
   const t = useT();
-  const zaman = k.bitti ? `${fmtDateTime(k.at)} → ${fmtTime(k.bitti)}` : fmtDateTime(k.at);
+  const an = tarihSaat(k.at, useDilDegeri());
+  const zaman = k.bitti ? `${an} → ${fmtTime(k.bitti)}` : an;
   return (
     <li className={cn(SATIR, 'flex flex-wrap items-start gap-x-4 gap-y-2')}>
       <div className="min-w-0 flex-[1_1_14rem]">

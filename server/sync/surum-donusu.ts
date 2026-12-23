@@ -190,7 +190,7 @@ export interface DonusIstegi {
 export async function onceSurumeDon(r: DonusIstegi, now = Date.now()): Promise<{ istendi: boolean; hedef: SurumKaydi; yedek: string }> {
   if (!underBekci()) throw new HttpError(409, 'Önceki sürüme dönüş yalnız Windows kurulumunda yapılır; bu sunucu elle güncellenir', 'not_installed');
   const neden = r.neden.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, DONUS_NEDENI_EN_COK);
-  if (!neden) throw new HttpError(400, 'Dönüşün nedenini yazın', 'bad_body');
+  if (!neden) throw new HttpError(400, 'Dönüşün nedenini yazın', 'bad_body', { kural: 'donusNedeni' });
   bekleyenDonusuBirak(now);
   const b = bekleyen();
   if (b) throw new HttpError(409, `${surumAdi(b)} sürümüne dönüş zaten bekliyor`, 'donus_bekliyor');

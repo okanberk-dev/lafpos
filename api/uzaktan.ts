@@ -35,7 +35,7 @@ import type { RemoteDayExtra, RemoteDayReport, RemoteReportPush } from '../share
 import { fillHistory, type HistoryDay, historyFlag, historyKey, type HistoryMonthProducts, type HistoryProducts, historyProductsBlock, type HistoryProductsBlock, historyProductsShown, historyReport, historySpan, historyStatsDay, mergeHistoryStats, readHistory, readHistoryStore, validPushedMonth, validPushedProducts } from '../shared/gecmis.js';
 import type { PatronStats } from '../shared/today-stats';
 import { type CheckRow, crossPayIn, type ItemListRow, mergeChecks, mergeOdenmez, mergePlatforms, mergeRows, prepFrom, reportStatsDates, type StatsDayReport, type StatsPatron, statsFromReports, sumOffDevice } from '../shared/remote-calc.js';
-import { CSV_TYPES, type CsvBicim, csvBicimi, type CsvType, csvRows, TR_CSV, toCsv } from '../shared/report-csv.js';
+import { CSV_TYPES, type CsvBicim, csvBicimi, csvDili, type CsvType, csvRows, TR_CSV, toCsv } from '../shared/report-csv.js';
 import { vergiAnahtari, vergiSirasi } from '../shared/vergi.js';
 import { BAG_RED_KODU, CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyName, subeKoduMu } from '../shared/baglanti.js';
 import { eskiEnvAdi } from '../shared/pos-env.js';
@@ -1951,7 +1951,7 @@ export function sumStaff(range: Range, days: DayRep[]) {
 export function reportRange(url: URL, today: string): Range | Response {
   const from = url.searchParams.get('from') ?? today;
   const to = url.searchParams.get('to') ?? today;
-  if (!isCalendarDate(from) || !isCalendarDate(to)) return fail(422, 'Tarih geçersiz', 'validation');
+  if (!isCalendarDate(from) || !isCalendarDate(to)) return fail(422, 'Tarih geçersiz', 'validation', 'tarih');
   const r = from <= to ? { from, to } : { from: to, to: from };
   if (dayCount(r) > REPORT_MAX_DAYS) return fail(422, `Rapor dönemi en çok ${REPORT_MAX_DAYS} gün olabilir; daha kısa bir aralık seçin`, 'range_too_long');
   return r;
@@ -2526,8 +2526,10 @@ function serveExtra(kind: string, url: URL, r: Range, days: DayRep[], extras: Re
   const type = url.searchParams.get('type') ?? '';
   if (!(CSV_TYPES as readonly string[]).includes(type)) return fail(400, 'CSV türü anlaşılamadı', 'bad_query');
   const t = type as CsvType;
+  // Sütun başlıkları indirenin ekranının dilinde (`dil`; yoksa Türkçe)
+  const dil = csvDili(url.searchParams.get('dil'));
   const rep = t === 'urunler' ? sumProducts(r, days, cat) : t === 'adisyonlar' ? checks(null) : t === 'saatlik' ? sumHourly(r, days) : t === 'platformlar' ? platforms() : items(t);
-  return new Response(toCsv(csvRows(t, rep, false, csv), csv), {
+  return new Response(toCsv(csvRows(t, rep, false, csv, dil), csv), {
     headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="asilpos-${t}-${r.from}_${r.to}.csv"`, 'cache-control': 'no-store' },
   });
 }
@@ -2938,7 +2940,7 @@ async function handle(req: Request): Promise<Response> {
     if (tries > LOGIN_LIMIT) return fail(429, 'Çok fazla deneme; 15 dakika sonra yeniden deneyin', 'rate_limited');
     const email = normalizeEmail(login.eposta);
     const password = String(login.parola ?? '');
-    if (!email || !password) return fail(400, 'E-posta ve parolayı girin', 'bad_body');
+    if (!email || !password) return fail(400, 'E-posta ve parolayı girin', 'bad_body', 'giris');
     if (path === 'uzaktan/uye') {
       // Kişisel davet her yolda okunur (sahipte de): yanıt süresi e-postanın ortamda olup olmadığını söylemez
       let rawDavet = await redis('GET', davetKey(email));

@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { ASISTAN_ORTAM, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGorusmesi, GUNLUK_SINIR_SECENEKLERI, ORTAM_ETIKET } from '@shared/asistan';
+import { ASISTAN_ORTAM, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGorusmesi, GUNLUK_SINIR_SECENEKLERI } from '@shared/asistan';
 import { Button } from '@/components/ui/Button';
 import { Select, Toggle } from '@/components/ui/Field';
 import { Badge, Card, ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { type Ceviri, type Dil, trCeviri, useDilDegeri, useT } from '@/lib/dil';
 import { asistanAyarSorgusu, asistanAyarYaz, asistanGecmisSorgusu } from '@/lib/kontrol';
 import { REMOTE, remoteShopsQuery } from '@/lib/remote';
 import { toast } from '@/lib/toast';
@@ -17,15 +18,17 @@ import { KartNotu, NEDEN, NOT, SATIR } from './ortak';
  * (yalnız sahip kullanır, isteğe bağlı tek şube), kişi başı günlük görüşme sınırı ve ortamın hazır olup olmadığı (her
  * değişken için yalnız var/yok; değer asla). Ortam hazır değilse kart "Ortam hazır değil" der ve düğmeler kapalıdır:
  * asistan anahtarlar Vercel'e girilince açılır. Ortam hazırken altta son görüşmeler (KEL-3). Kart açılınca bir kez okunur,
- * yoklanmaz
+ * yoklanmaz. Metinler hesabın dilinde (`HesapDilinde` içinde çizilir); görüşme özeti ve hatası veridir, çevrilmez
  */
 export function AsistanKarti() {
+  const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const q = useQuery(asistanAyarSorgusu);
   const shops = useQuery({ ...remoteShopsQuery, enabled: REMOTE });
   const [mesgul, setMesgul] = useState(false);
   const d = q.data;
-  const kapali = !d ? 'Yükleniyor' : d.demo ? 'Örnek görünüm: ayar değişmez' : !d.hazir ? 'Ortam hazır değil' : null;
+  const kapali = !d ? t('asistanKarti.yukleniyor') : d.demo ? t('asistanKarti.ornekKapali') : !d.hazir ? t('asistanKarti.ortamYok') : null;
   const subeler = shops.data ?? [];
 
   const yaz = async (istek: AsistanAyarIstegi, ileti: string) => {
@@ -35,7 +38,7 @@ export function AsistanKarti() {
       qc.setQueryData<AsistanAyarYaniti>(asistanAyarSorgusu.queryKey, yeni);
       toast.ok(ileti);
     } catch (e) {
-      toast.err(errorMessage(e, 'tr'));
+      toast.err(errorMessage(e, dil));
     } finally {
       setMesgul(false);
     }
@@ -43,49 +46,49 @@ export function AsistanKarti() {
 
   return (
     <Card
-      title="Asistan"
-      subtitle="Raporları sesli ya da yazılı soran asistan"
-      actions={d && (d.demo ? <Badge>Örnek görünüm</Badge> : d.hazir ? <Badge tone={d.ayar.acik ? 'success' : 'neutral'} dot>{d.ayar.acik ? 'Açık' : 'Kapalı'}</Badge> : <Badge tone="warning">Ortam hazır değil</Badge>)}
+      title={t('uzAsistan.baslik')}
+      subtitle={t('asistanKarti.alt')}
+      actions={d && (d.demo ? <Badge>{t('asistanKarti.ornek')}</Badge> : d.hazir ? <Badge tone={d.ayar.acik ? 'success' : 'neutral'} dot>{d.ayar.acik ? t('asistanKarti.acik') : t('asistanKarti.kapali')}</Badge> : <Badge tone="warning">{t('asistanKarti.ortamYok')}</Badge>)}
     >
       {q.isPending ? (
         <ListSkeleton rows={3} />
       ) : q.isError && !d ? (
-        <ErrorState compact title="Asistan ayarı alınamadı" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+        <ErrorState compact title={t('asistanKarti.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : d ? (
         <>
           <KartNotu>
             {d.hazir
-              ? 'Asistan yalnız okur: ciro, fiş, ödeme, en çok satanlar ve şube karşılaştırması. Maliyet ve kâr hiçbir rolde söylenmez'
-              : 'Asistan anahtarlar girilince açılır: aşağıdaki değerler AsilPOS Uzaktan’ın sunucu ayarına (Vercel) girilince buradan açabilirsiniz'}
+              ? t('asistanKarti.not')
+              : t('asistanKarti.notKurulum')}
           </KartNotu>
           <ul>
             <li className={SATIR}>
-              <Toggle block checked={d.ayar.acik} disabled={!!kapali || mesgul} onChange={(v) => void yaz({ acik: v }, v ? 'Asistan açıldı' : 'Asistan kapatıldı')} label="Asistan açık" hint={kapali ?? 'Kapalıyken kimse asistanı başlatamaz'} />
+              <Toggle block checked={d.ayar.acik} disabled={!!kapali || mesgul} onChange={(v) => void yaz({ acik: v }, v ? t('asistanKarti.acildi') : t('asistanKarti.kapatildi'))} label={t('asistanKarti.ac')} hint={kapali ?? t('asistanKarti.acIpucu')} />
             </li>
             <li className={SATIR}>
               <Toggle
                 block
                 checked={d.ayar.deneme}
                 disabled={!!kapali || mesgul}
-                onChange={(v) => void yaz({ deneme: v }, v ? 'Deneme modu açıldı' : 'Deneme modu kapatıldı')}
-                label="Deneme modu"
-                hint="Açıkken asistanı yalnız siz kullanırsınız; kapalıyken panele eklenen herkes kendi rolüyle kullanır"
+                onChange={(v) => void yaz({ deneme: v }, v ? t('asistanKarti.denemeAcildi') : t('asistanKarti.denemeKapandi'))}
+                label={t('asistanKarti.deneme')}
+                hint={t('asistanKarti.denemeIpucu')}
               />
             </li>
             {d.ayar.deneme && subeler.length > 1 && (
               <li className={cn(SATIR, 'flex flex-wrap items-center gap-x-4 gap-y-2')}>
                 <label htmlFor="asistan-deneme-subesi" className="min-w-0 flex-[1_1_12rem] text-sm leading-5">
-                  Deneme şubesi
-                  <span className={cn('mt-0.5 block', NEDEN)}>Deneme modunda asistan yalnız bu şubeyi okur</span>
+                  {t('asistanKarti.sube')}
+                  <span className={cn('mt-0.5 block', NEDEN)}>{t('asistanKarti.subeIpucu')}</span>
                 </label>
                 <Select
                   id="asistan-deneme-subesi"
                   value={d.ayar.denemeSubesi ?? ''}
                   disabled={!!kapali || mesgul}
-                  onChange={(e) => void yaz({ denemeSubesi: e.target.value || null }, 'Deneme şubesi kaydedildi')}
+                  onChange={(e) => void yaz({ denemeSubesi: e.target.value || null }, t('asistanKarti.subeKaydedildi'))}
                   className="min-w-40 max-sm:w-full"
                 >
-                  <option value="">Bütün şubeler</option>
+                  <option value="">{t('asistanKarti.butunSubeler')}</option>
                   {subeler.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.ad ?? s.id}
@@ -96,39 +99,39 @@ export function AsistanKarti() {
             )}
             <li className={cn(SATIR, 'flex flex-wrap items-center gap-x-4 gap-y-2')}>
               <label htmlFor="asistan-gunluk-sinir" className="min-w-0 flex-[1_1_12rem] text-sm leading-5">
-                Kişi başı günlük görüşme
-                <span className={cn('mt-0.5 block', NEDEN)}>Sınır dolunca asistan ertesi güne dek başlamaz</span>
+                {t('asistanKarti.gunluk')}
+                <span className={cn('mt-0.5 block', NEDEN)}>{t('asistanKarti.gunlukIpucu')}</span>
               </label>
               <Select
                 id="asistan-gunluk-sinir"
                 value={String(d.ayar.gunlukSinir)}
                 disabled={!!kapali || mesgul}
-                onChange={(e) => void yaz({ gunlukSinir: Number(e.target.value) }, 'Günlük sınır kaydedildi')}
+                onChange={(e) => void yaz({ gunlukSinir: Number(e.target.value) }, t('asistanKarti.gunlukKaydedildi'))}
                 className="min-w-28 max-sm:w-full"
               >
                 {[...new Set([...GUNLUK_SINIR_SECENEKLERI, d.ayar.gunlukSinir])]
                   .sort((a, b) => a - b)
                   .map((n) => (
                     <option key={n} value={n}>
-                      {n} görüşme
+                      {t('asistanKarti.gunlukSecenek', { n })}
                     </option>
                   ))}
               </Select>
             </li>
           </ul>
-          <section aria-label="Ortam" className="border-t border-[var(--admin-divider)] px-5 py-3">
-            <h4 className="text-sm font-semibold leading-5">{d.hazir ? 'Ortam hazır' : 'Ortam hazır değil'}</h4>
+          <section aria-label={t('asistanKarti.ortam')} className="border-t border-[var(--admin-divider)] px-5 py-3">
+            <h4 className="text-sm font-semibold leading-5">{d.hazir ? t('asistanKarti.ortamVar') : t('asistanKarti.ortamYok')}</h4>
             <ul className="mt-2 grid gap-1.5">
               {ASISTAN_ORTAM.map((ad) => (
                 <li key={ad} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px] leading-5">
                   <span className="min-w-0">
-                    {ORTAM_ETIKET[ad]} <code className="text-muted [overflow-wrap:anywhere]">{ad}</code>
+                    {t(`asistanKarti.ortam.${ad}`)} <code className="text-muted [overflow-wrap:anywhere]">{ad}</code>
                   </span>
-                  <Badge tone={d.ortam[ad] ? 'success' : 'neutral'}>{d.ortam[ad] ? 'Var' : 'Yok'}</Badge>
+                  <Badge tone={d.ortam[ad] ? 'success' : 'neutral'}>{d.ortam[ad] ? t('asistanKarti.var') : t('asistanKarti.yok')}</Badge>
                 </li>
               ))}
             </ul>
-            {!d.hazir && ASISTAN_ORTAM.every((ad) => d.ortam[ad]) && <p className={cn('mt-2', NOT)}>Değerler var ama birlikte kullanılamıyor: ajan kimliğini ve iki gizli değerin farklı olduğunu denetleyin</p>}
+            {!d.hazir && ASISTAN_ORTAM.every((ad) => d.ortam[ad]) && <p className={cn('mt-2', NOT)}>{t('asistanKarti.uyumsuz')}</p>}
           </section>
           {d.hazir && !d.demo && <SonGorusmeler />}
         </>
@@ -137,22 +140,23 @@ export function AsistanKarti() {
   );
 }
 
-const anFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const anBicimi = { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } as const;
+const anFmt = { tr: new Intl.DateTimeFormat('tr-TR', anBicimi), en: new Intl.DateTimeFormat('en-GB', anBicimi) };
 /** "42 sn", "3 dk 5 sn", "12 dk" */
-export function sureMetni(sn: number): string {
+export function sureMetni(sn: number, t: Ceviri = trCeviri): string {
   const s = Math.max(0, Math.round(sn));
-  if (s < 60) return `${s} sn`;
+  if (s < 60) return t('asistanKarti.sure.sn', { sn: s });
   const dk = Math.floor(s / 60);
-  return s % 60 ? `${dk} dk ${s % 60} sn` : `${dk} dk`;
+  return s % 60 ? t('asistanKarti.sure.dkSn', { dk, sn: s % 60 }) : t('asistanKarti.sure.dk', { dk });
 }
 
 /** Görüşmenin tek satırlık künyesi: ne zaman, ne kadar, nasıl, kaç rapor */
-export function gorusmeKunyesi(g: AsistanGorusmesi): string {
+export function gorusmeKunyesi(g: AsistanGorusmesi, t: Ceviri = trCeviri, dil: Dil = 'tr'): string {
   return [
-    anFmt.format(new Date(g.baslangic ?? g.at)),
-    g.sureSn != null ? sureMetni(g.sureSn) : null,
-    g.kanal === 'sesli' ? 'Sesli' : g.kanal === 'yazili' ? 'Yazılı' : null,
-    g.aracSayisi ? `${g.aracSayisi} rapor okundu` : 'Rapor okunmadı',
+    anFmt[dil].format(new Date(g.baslangic ?? g.at)),
+    g.sureSn != null ? sureMetni(g.sureSn, t) : null,
+    g.kanal === 'sesli' ? t('asistanKarti.sesli') : g.kanal === 'yazili' ? t('asistanKarti.yazili') : null,
+    g.aracSayisi ? t('asistanKarti.raporOkundu', { n: g.aracSayisi }) : t('asistanKarti.raporOkunmadi'),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -164,16 +168,18 @@ export function gorusmeKunyesi(g: AsistanGorusmesi): string {
  * kimin sorduğu bu listede gösterilmez (görüşme özeti üyeyi yazmaz; nerede durduğu `AsistanGorusmesi`'nin notunda)
  */
 function SonGorusmeler() {
+  const t = useT();
+  const dil = useDilDegeri();
   const q = useQuery(asistanGecmisSorgusu);
   const liste = q.data?.gorusmeler ?? [];
   return (
     <section aria-labelledby="asistan-son-gorusmeler" className="border-t border-[var(--admin-divider)]">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pt-3">
         <h4 id="asistan-son-gorusmeler" className="text-sm font-semibold leading-5">
-          Son görüşmeler
+          {t('asistanKarti.gorusmeler')}
         </h4>
         <Button size="sm" icon={<RefreshCw className="size-4" />} loading={q.isFetching} onClick={() => void q.refetch()}>
-          Yenile
+          {t('asistanKarti.yenile')}
         </Button>
       </div>
       {q.isPending ? (
@@ -182,26 +188,26 @@ function SonGorusmeler() {
         </div>
       ) : q.isError && !q.data ? (
         <div className="px-5 py-3">
-          <ErrorState compact title="Görüşmeler alınamadı" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+          <ErrorState compact title={t('asistanKarti.gorusmelerAlinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
         </div>
       ) : liste.length === 0 ? (
-        <p className={cn('px-5 pb-4 pt-2', NOT)}>Henüz görüşme yok. Görüşme bittikten birkaç dakika sonra burada görünür ve 30 gün durur</p>
+        <p className={cn('px-5 pb-4 pt-2', NOT)}>{t('asistanKarti.gorusmeYok')}</p>
       ) : (
         <>
-          <ul aria-label="Son görüşmeler" className="mt-1">
+          <ul aria-label={t('asistanKarti.gorusmeler')} className="mt-1">
             {liste.map((g, i) => (
               <li key={`${g.at}-${i}`} className={SATIR}>
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <span className="tabular min-w-0 text-[13px] leading-5 text-ink-2">{gorusmeKunyesi(g)}</span>
-                  {g.hata && <Badge tone="danger">Yarıda kaldı</Badge>}
+                  <span className="tabular min-w-0 text-[13px] leading-5 text-ink-2">{gorusmeKunyesi(g, t, dil)}</span>
+                  {g.hata && <Badge tone="danger">{t('asistanKarti.yarida')}</Badge>}
                 </div>
-                <p className="mt-1 line-clamp-4 text-pretty text-sm leading-5 [overflow-wrap:anywhere]">{g.ozet ?? 'Özet yok'}</p>
+                <p className="mt-1 line-clamp-4 text-pretty text-sm leading-5 [overflow-wrap:anywhere]">{g.ozet ?? t('asistanKarti.ozetYok')}</p>
                 {g.hata && <p className={cn('mt-1 [overflow-wrap:anywhere]', NEDEN)}>{g.hata}</p>}
               </li>
             ))}
           </ul>
           <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>
-            Son {liste.length} görüşme. AsilPOS döküm ve ses saklamaz; döküm ElevenLabs hesabınızın görüşme geçmişinde kalır. Kimin sorduğu bu listede gösterilmez
+            {t('asistanKarti.gorusmeNotu', { n: liste.length })}
           </p>
         </>
       )}

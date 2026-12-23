@@ -1,28 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { alanAdi, connField } from '@shared/baglanti';
 import type { PaketAnahtarDurumu, PaketAnahtarYaniti } from '@shared/paket-anahtar';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Field, Input } from '@/components/ui/Field';
 import { Badge, Card } from '@/components/ui/misc';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { errorMessage, get, post } from '@/lib/api';
+import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBootQuery } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { type Ceviri, type Dil, useDilDegeri, useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
+import { paketDegerHatasi } from '@/lib/uzaktan-metni';
 import { NEDEN, NOT } from './ortak';
 
 /** Uç (api/_paket-anahtar.ts): okuma GET, yazma POST; değer hiçbir yanıtta dönmez */
 const UC = '/kontrol/paket-anahtarlari';
 
-const zaman = (at: number | null) => (at ? new Date(at).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null);
+const zaman = (at: number | null, dil: Dil) => (at ? new Date(at).toLocaleString(dil === 'en' ? 'en-GB' : 'tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null);
 
 /** Alanın kaynağı ve durumu, tek satır (değer yok) */
-function kaynak(a: PaketAnahtarDurumu): { metin: string; ton: 'ok' | 'uyari' | 'yok' } {
-  if (a.uzaktan?.cozulemedi) return { metin: 'Kayıt okunamıyor (Uzaktan’ın anahtarı değişti): yeniden girin', ton: 'uyari' };
-  if (a.uzaktan) return { metin: ['Uzaktan’dan girildi', zaman(a.uzaktan.at), a.uzaktan.kim].filter(Boolean).join(' · '), ton: 'ok' };
-  if (a.vercel) return { metin: 'Vercel’de tanımlı', ton: 'ok' };
-  return { metin: a.istegeBagli ? 'Tanımlı değil (isteğe bağlı)' : 'Tanımlı değil', ton: 'yok' };
+function kaynak(a: PaketAnahtarDurumu, t: Ceviri, dil: Dil): { metin: string; ton: 'ok' | 'uyari' | 'yok' } {
+  if (a.uzaktan?.cozulemedi) return { metin: t('paketAnahtar.kaynak.okunamiyor'), ton: 'uyari' };
+  if (a.uzaktan) return { metin: [t('paketAnahtar.kaynak.uzaktan'), zaman(a.uzaktan.at, dil), a.uzaktan.kim].filter(Boolean).join(' · '), ton: 'ok' };
+  if (a.vercel) return { metin: t('paketAnahtar.kaynak.vercel'), ton: 'ok' };
+  return { metin: a.istegeBagli ? t('paketAnahtar.kaynak.istegeBagli') : t('paketAnahtar.kaynak.yok'), ton: 'yok' };
 }
 
 /**
@@ -32,6 +35,13 @@ function kaynak(a: PaketAnahtarDurumu): { metin: string; ton: 'ok' | 'uyari' | '
  * şube için değer varsa kasada o geçer; buradan gelen anahtar platformu kendiliğinden açmaz
  */
 export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }) {
+  const t = useT();
+  const dil = useDilDegeri();
+  // Alanın adı Bağlantı bilgileri'ndekiyle aynı: tanınan alan ekranın dilinde, tanınmayan bulutun yazdığı adla
+  const alan = (a: PaketAnahtarDurumu) => {
+    const f = connField(a.key);
+    return f ? alanAdi(f, dil) : a.ad;
+  };
   const qc = useQueryClient();
   // Kasanın şube kimliği (ayarlardaki branchId: kasanın çekimindeki `?sube=`); açılış verisinde panel bağlıyken var,
   // yoksa özetteki şube etiketi (yalnız şube anahtarlı kasa gönderir)
@@ -50,11 +60,11 @@ export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }
     mutationFn: (degerler: Record<string, string | null>) => post<PaketAnahtarYaniti>(UC, { sube, degerler }),
     onSuccess: (y, degerler) => {
       qc.setQueryData(anahtar, y);
-      setTaslak((t) => Object.fromEntries(Object.entries(t).filter(([k]) => !(k in degerler))));
+      setTaslak((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !(k in degerler))));
       const silindi = Object.values(degerler).every((v) => v === null);
-      toast.ok(silindi ? 'Kaldırıldı; kasa en geç 10 dakikada bırakır' : 'Kaydedildi; kasa en geç 10 dakikada alır');
+      toast.ok(silindi ? t('paketAnahtar.kaldirildi') : t('paketAnahtar.kaydedildi'));
     },
-    onError: (e) => toast.err(errorMessage(e)),
+    onError: (e, degerler) => toast.err((e instanceof ApiError && e.code === 'bad_value' && paketDegerHatasi(degerler, dil)) || errorMessage(e, dil)),
   });
 
   const kaydet = (alanlar: PaketAnahtarDurumu[]) => {
@@ -63,9 +73,9 @@ export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }
   };
   const kaldir = async (a: PaketAnahtarDurumu, grup: string) => {
     const ok = await confirmDialog({
-      title: `${grup}: ${a.ad} kaldırılsın mı`,
-      body: a.vercel ? 'Uzaktan’dan girilen değer silinir; Vercel’deki değer geçerli olur' : 'Uzaktan’dan girilen değer silinir; kasa bu alanı en geç 10 dakikada bırakır',
-      confirmLabel: 'Kaldır',
+      title: t('paketAnahtar.kaldir.soru', { grup, ad: alan(a) }),
+      body: a.vercel ? t('paketAnahtar.kaldir.vercel') : t('paketAnahtar.kaldir.govde'),
+      confirmLabel: t('paketAnahtar.kaldir'),
       tone: 'danger',
     });
     if (ok) yaz.mutate({ [a.key]: null });
@@ -73,19 +83,19 @@ export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }
 
   return (
     <Card
-      title="Paket servis anahtarları"
-      subtitle="Trendyol, Yemeksepeti ve Getir bilgileri telefondan; değerler bir daha gösterilmez"
+      title={t('paketAnahtar.baslik')}
+      subtitle={t('paketAnahtar.alt')}
       actions={
-        <Button variant={acik ? 'ghost' : 'secondary'} disabled={!sube} title={sube ? undefined : 'Kasanın şube kimliği bilinmiyor'} onClick={() => setAcik((v) => !v)} aria-expanded={acik}>
-          {acik ? 'Kapat' : 'Anahtarları gir'}
+        <Button variant={acik ? 'ghost' : 'secondary'} disabled={!sube} title={sube ? undefined : t('paketAnahtar.subeYok')} onClick={() => setAcik((v) => !v)} aria-expanded={acik}>
+          {acik ? t('paketAnahtar.kapat') : t('paketAnahtar.gir')}
         </Button>
       }
     >
-      {!sube && <p className={cn('px-5 py-3', NEDEN)}>Kasanın şube kimliği bilinmiyor: kasada Yönetim › Ayarlar ve yedek › Kasa ve gün › Şube kimliği girilince kart açılır</p>}
+      {!sube && <p className={cn('px-5 py-3', NEDEN)}>{t('paketAnahtar.subeYokYol')}</p>}
       {acik && sube && (
         <>
-          {q.isPending && <p className="px-5 py-4 text-sm text-muted" role="status">Yükleniyor…</p>}
-          {q.isError && <p className={cn('px-5 py-3', NEDEN)} role="alert">{errorMessage(q.error)}</p>}
+          {q.isPending && <p className="px-5 py-4 text-sm text-muted" role="status">{t('paketAnahtar.yukleniyor')}</p>}
+          {q.isError && <p className={cn('px-5 py-3', NEDEN)} role="alert">{errorMessage(q.error, dil)}</p>}
           {q.data?.gruplar.map((g) => {
             const dolu = g.alanlar.some((a) => (taslak[a.key] ?? '').trim() !== '');
             return (
@@ -93,29 +103,29 @@ export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-sm font-semibold text-ink">{g.ad}</h4>
                   <Button size="sm" variant="primary" disabled={!dolu} loading={yaz.isPending} onClick={() => kaydet(g.alanlar)}>
-                    Kaydet
+                    {t('paketAnahtar.kaydet')}
                   </Button>
                 </div>
                 {g.id === 'getir' && (
-                  <p className="mb-3 text-pretty text-[13px] leading-5 text-muted">Kasa 0.29.0 ve sonrası Getir anahtarını buradan alır; eski sürüm yok sayar. Getir’i açmak kasada (Yönetim › Paket platformları)</p>
+                  <p className="mb-3 text-pretty text-[13px] leading-5 text-muted">{t('paketAnahtar.getirNotu')}</p>
                 )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   {g.alanlar.map((a) => {
-                    const k = kaynak(a);
+                    const k = kaynak(a, t, dil);
                     const giris = {
                       value: taslak[a.key] ?? '',
                       autoComplete: 'off',
-                      placeholder: a.uzaktan || a.vercel ? 'Değiştirmek için yeni değeri yazın' : undefined,
-                      onChange: (e: React.ChangeEvent<HTMLInputElement>) => setTaslak((t) => ({ ...t, [a.key]: e.target.value })),
+                      placeholder: a.uzaktan || a.vercel ? t('paketAnahtar.yeniDeger') : undefined,
+                      onChange: (e: React.ChangeEvent<HTMLInputElement>) => setTaslak((x) => ({ ...x, [a.key]: e.target.value })),
                     };
                     return (
                       <div key={a.key} className="min-w-0">
-                        <Field label={a.ad}>{a.gizli ? <PasswordInput {...giris} showLabel="Değeri göster" hideLabel="Değeri gizle" /> : <Input {...giris} />}</Field>
+                        <Field label={alan(a)}>{a.gizli ? <PasswordInput {...giris} showLabel={t('paketAnahtar.goster')} hideLabel={t('paketAnahtar.gizle')} /> : <Input {...giris} />}</Field>
                         <div className="mt-1.5 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1">
-                          <Badge tone={k.ton === 'ok' ? 'success' : k.ton === 'uyari' ? 'warning' : 'neutral'}>{k.metin}</Badge>
+                          <Badge tone={k.ton === 'ok' ? 'success' : k.ton === 'uyari' ? 'warning' : 'neutral'} className="max-w-full whitespace-normal wrap-anywhere">{k.metin}</Badge>
                           {a.uzaktan && (
                             <Button size="sm" variant="ghost" loading={yaz.isPending} onClick={() => void kaldir(a, g.ad)}>
-                              Kaldır
+                              {t('paketAnahtar.kaldir')}
                             </Button>
                           )}
                         </div>
@@ -128,8 +138,7 @@ export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }
           })}
           {q.data && (
             <p className={cn('px-5 py-3', NOT)}>
-              Şube {q.data.sube}. Kasa en geç 10 dakikada alır. Asil yönetim panelinde bu şube için girilmiş anahtar varsa kasada o geçer. Buradan gelen anahtar platformu kendiliğinden
-              açmaz: kasada Yönetim › Paket platformları
+              {t('paketAnahtar.not', { sube: q.data.sube })}
             </p>
           )}
         </>

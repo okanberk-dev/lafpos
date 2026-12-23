@@ -8,6 +8,7 @@ import { Stage } from '@/components/ui/Stage';
 import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { answerParts, answerText, FAQ_GROUPS, type FaqItem, faqFor, faqGrupAdi } from '@/lib/faq';
 import { useBarEnabled } from '@/lib/serviceMode';
 import { fold } from '@/lib/shell';
@@ -19,7 +20,7 @@ import { terimlerBolumlu } from '@shared/terimler';
  * Uyarlama: renkler Keel belirteçlerinden (soru kuyuda, açık soru beyaz ve saç telli, yanıt Keel'in mürekkep kartı gibi:
  * açıkta mürekkep zemin beyaz yazı, gecede tersi), marka yalnız L'Af karosunda; balon en az 44 px; ok tuşları, Home ve
  * End sorular arasında gezer; hareket azaltmada her şey anında. Ekrandaki adlar yanıtın içinde etiket gibi çizilir.
- * İçerik ve rol kuralı `src/lib/faq.ts`'te: kişi yalnız kendi işinin sorularını görür.
+ * İçerik ve rol kuralı `src/lib/faq.ts`'te: kişi yalnız kendi işinin sorularını görür, ekranın dilinde (K4).
  */
 
 const SEND: Transition = { type: 'spring', visualDuration: 0.38, bounce: 0.22 };
@@ -107,6 +108,8 @@ function Bubble({ item, uid, openId, reduced, onToggle }: { item: FaqItem; uid: 
 }
 
 export default function HelpPage() {
+  const t = useT();
+  const dil = useDilDegeri();
   const perms = useAuth((s) => s.me?.permissions);
   const tips = useBoot().settings.tipsEnabled;
   const bar = useBarEnabled();
@@ -116,15 +119,15 @@ export default function HelpPage() {
   const [openId, setOpenId] = useState<string | null>(null);
 
   const profil = useProfil();
-  const items = useMemo(() => faqFor({ can: (p) => !!perms?.includes(p), tips, bar, profil }), [perms, tips, bar, profil]);
+  const items = useMemo(() => faqFor({ can: (p) => !!perms?.includes(p), tips, bar, profil, dil }), [perms, tips, bar, profil, dil]);
   const needle = fold(q.trim());
   const shown = needle ? items.filter((i) => fold(`${i.question} ${answerText(i.answer)}`).includes(needle)) : items;
   // Terimler: ekranda kesik alt çizgiyle yazılan sözcüklerin açıklaması (shared/terimler.ts); aynı arama süzer
-  const terimBolumleri = terimlerBolumlu()
-    .map((b) => ({ ...b, terimler: needle ? b.terimler.filter((t) => fold(`${t.tanim.ad} ${t.tanim.aciklama}`).includes(needle)) : b.terimler }))
+  const terimBolumleri = terimlerBolumlu(dil)
+    .map((b) => ({ ...b, terimler: needle ? b.terimler.filter((x) => fold(`${x.tanim.ad} ${x.tanim.aciklama}`).includes(needle)) : b.terimler }))
     .filter((b) => b.terimler.length > 0);
   const terimSayisi = terimBolumleri.reduce((n, b) => n + b.terimler.length, 0);
-  const groups = FAQ_GROUPS.map((g) => ({ ...g, label: faqGrupAdi(g, profil), items: shown.filter((i) => i.group === g.key) })).filter((g) => g.items.length);
+  const groups = FAQ_GROUPS.map((g) => ({ ...g, label: faqGrupAdi(g, profil, dil), items: shown.filter((i) => i.group === g.key) })).filter((g) => g.items.length);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = KEY_STEPS[e.key];
@@ -137,24 +140,24 @@ export default function HelpPage() {
   };
 
   return (
-    <Stage name="Sık sorulan sorular" sub="Kasada ve yönetimde en çok sorulanlar; yanıtta ekrandaki düğmenin adı yazar" leafLabel="Sık sorulan sorular" float>
+    <Stage name={t('yardim.baslik')} sub={t('yardim.alt')} leafLabel={t('yardim.baslik')} float>
       <div className="lp-leaf-pad">
         <div className="mx-auto max-w-[1180px]">
           <div className="mb-3 max-w-md">
-            <SearchInput value={q} onChange={setQ} label="Sorularda ara" placeholder="Sorularda ara" />
+            <SearchInput value={q} onChange={setQ} label={t('yardim.ara')} placeholder={t('yardim.ara')} />
           </div>
           {/* Arama sonucu ekran okuyucuya söylenir */}
           <p className="sr-only" role="status" aria-live="polite">
-            {needle ? (shown.length + terimSayisi ? `${shown.length} soru, ${terimSayisi} terim bulundu` : 'Soru bulunamadı') : ''}
+            {needle ? (shown.length + terimSayisi ? t('yardim.bulundu', { soru: shown.length, terim: terimSayisi }) : t('yardim.bulunamadi')) : ''}
           </p>
           {groups.length === 0 && terimSayisi === 0 ? (
-            <EmptyState art="arama" title="Bu aramayla soru yok" className="rounded-[var(--r-card)] bg-surface">
-              Başka bir kelime deneyin ya da aramayı temizleyin
+            <EmptyState art="arama" title={t('yardim.yok')} className="rounded-[var(--r-card)] bg-surface">
+              {t('yardim.yokMetin')}
             </EmptyState>
           ) : (
             <div onKeyDown={onKeyDown} className="grid items-start gap-3 lg:grid-cols-2">
               {groups.map((g) => (
-                <Card key={g.key} title={g.label} actions={<span className="tabular text-[13px] text-muted">{g.items.length} soru</span>}>
+                <Card key={g.key} title={g.label} actions={<span className="tabular text-[13px] text-muted">{t(g.items.length === 1 ? 'yardim.soruSayisiBir' : 'yardim.soruSayisi', { n: g.items.length })}</span>}>
                   <div className="flex flex-col gap-2.5 px-4 pb-5 pt-3 sm:px-5">
                     {g.items.map((item) => (
                       <Bubble key={item.id} item={item} uid={uid} openId={openId} reduced={reduced} onToggle={() => setOpenId((cur) => (cur === item.id ? null : item.id))} />
@@ -163,16 +166,16 @@ export default function HelpPage() {
                 </Card>
               ))}
               {terimBolumleri.length > 0 && (
-                <Card title="Terimler" subtitle="Ekranlarda kesik alt çizgiyle yazılan sözcükler: üzerine gelince ya da dokununca açıklaması açılır" className="lg:col-span-2">
+                <Card title={t('yardim.terimler')} subtitle={t('yardim.terimlerAlt')} className="lg:col-span-2">
                   <div className="grid gap-x-8 gap-y-5 px-4 pb-5 pt-3 sm:px-5 lg:grid-cols-2">
                     {terimBolumleri.map((b) => (
-                      <section key={b.bolum} aria-label={b.bolum}>
-                        <h3 className="mb-1.5 text-sm font-semibold text-muted">{b.bolum}</h3>
+                      <section key={b.bolum} aria-label={b.ad}>
+                        <h3 className="mb-1.5 text-sm font-semibold text-muted">{b.ad}</h3>
                         <dl className="space-y-2.5 text-sm leading-6">
-                          {b.terimler.map((t) => (
-                            <div key={t.id}>
-                              <dt className="font-semibold text-ink">{t.tanim.ad}</dt>
-                              <dd className="text-pretty text-ink-2">{t.tanim.aciklama}</dd>
+                          {b.terimler.map((x) => (
+                            <div key={x.id}>
+                              <dt className="font-semibold text-ink">{x.tanim.ad}</dt>
+                              <dd className="text-pretty text-ink-2">{x.tanim.aciklama}</dd>
                             </div>
                           ))}
                         </dl>

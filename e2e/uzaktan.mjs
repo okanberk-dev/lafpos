@@ -1324,8 +1324,8 @@ async function memberFlow(browser, base, viewport, failures) {
 /**
  * Hesabın dili (docs/10-DIL.md "AsilPOS Uzaktan"; tests/uzaktan-hesap-dili.test.ts). Üye giriş sayfasında EN seçip üyeliğini
  * oluşturur, teklifi kabul eder: ekran İngilizceye geçer, seçim üyenin kaydına yazılır ve başka cihazda da geçer (o cihazın
- * giriş sayfası Türkçe). Ardından örnek günde dili İngilizce olan üye: "Tümü"de ve Türkçe şubede İngilizce, hesap ekranları
- * İngilizce ve taşmasız; Hesabım'dan TR seçince hemen Türkçe, İngilizce mağazada da. Telefonda ve bilgisayarda; sayfa sayısını
+ * giriş sayfası Türkçe). Ardından örnek günde dili İngilizce olan üye: "Tümü"de ve Türkçe şubede İngilizce, hesap ekranları,
+ * Merkez (listesi ve dükkân penceresi) ve İndir İngilizce ve taşmasız; Hesabım'dan TR seçince hemen Türkçe, İngilizce mağazada da. Telefonda ve bilgisayarda; sayfa sayısını
  * döner
  */
 async function hesapDiliFlow(browser, base, viewport, failures) {
@@ -1415,12 +1415,19 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
     await page.getByRole('group', { name: SUBE_GRUBU }).waitFor({ timeout: 15_000 });
     await settle(page);
   };
+  // Türkçe harfli sözcük yalnız veride (şube ve kasa adları) olur
+  const kalinti = async (kok) => {
+    const metin = await kok.evaluate((e) => `${e.innerText} ${[...e.querySelectorAll('[title],[aria-label],[placeholder]')].map((x) => ['title', 'aria-label', 'placeholder'].map((a) => x.getAttribute(a) ?? '').join(' ')).join(' ')}`);
+    const kalan = [...new Set([...mock.shops.map((s) => s.ad), 'Örnek Kasa'].reduce((t, v) => t.split(v).join(' '), metin).split(/[\s.,:;()“”"’·/|→–—!?%]+/).filter((w) => TR_HARF.test(w)))];
+    if (kalan.length) problems.push(`İngilizcede Türkçe kalan sözcük ${JSON.stringify(kalan.slice(0, 12))}`);
+  };
   try {
     await signIn(page, base);
     for (const [ad, sube] of [['tumu', 'tumu'], ['turkce-sube', SUBE_A]])
       await adim(ad, async () => {
         await ac(`/patron?sube=${sube}`);
         await dilDenetle(page, 'en');
+        if (ad === 'tumu') await kalinti(page.locator('body'));
         const bag = await page.locator('a[href="/raporlar"]:visible').allTextContents();
         if (bag.length && !bag.some((t) => t.includes('Reports'))) problems.push(`menü İngilizce değil: ${JSON.stringify(bag)}`);
       });
@@ -1432,6 +1439,29 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
         const adlar = (await page.getByRole('tab').filter({ visible: true }).allTextContents()).filter((t) => TR_HARF.test(t));
         if (adlar.length) problems.push(`sekme adı Türkçe kaldı: ${adlar.join(', ')}`);
       });
+    // Merkez'in örnek listesi: güncel, gönderilen ve kurulamayan kasa; dükkân penceresi de açılır
+    const satir = (harf, ad, ek) => ({ id: harf.repeat(24), ad, kod: null, bag: null, surum: '0.88.0', build: 1_796_500_000, createdAt: 1_790_000_000_000, lastSeen: Date.now(), online: true, gunAcik: false, guncelleme: null, gonderim: null, lisans: { durum: 'aktif', bitis: null, state: 'aktif', message: 'Lisans etkin' }, mod: 'otomatik', hedef: null, gonderildi: null, bekleyen: false, ...ek });
+    const kurulumlar = [satir('a', 'Örnek Kasa', { guncelleme: { durum: 'bekliyor', mesaj: '', yeni: null, secim: 'gunsonu', etiket: 'Gün sonunda kurulacak', kurulumUyari: null } }), satir('b', 'Second Till', { online: false, gonderim: { etiket: 'Kasa aldı · gün sonunda kurulacak', ton: 'info' } })];
+    await context.route('**/api/merkez/kurulumlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ kurulumlar, enYeni: null, bagSubeleri: [] }) }));
+    await adim('merkez', async () => {
+      await page.goto(`${base}/merkez?uzaktan=1`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: /^Örnek Kasa/ }).waitFor({ timeout: 15_000 });
+      await dilDenetle(page, 'en');
+      await kalinti(page.locator('body'));
+    });
+    await adim('merkez-pencere', async () => {
+      await page.getByRole('button', { name: /^Örnek Kasa/ }).click();
+      const pencere = page.getByRole('dialog', { name: 'Örnek Kasa' });
+      await pencere.waitFor({ timeout: 5000 });
+      await kalinti(pencere);
+    });
+    await adim('indir', async () => {
+      await page.goto(`${base}/indir?uzaktan=1`, { waitUntil: 'domcontentloaded' });
+      await page.locator('a[href$="AsilPOS-Kur.cmd"]').first().waitFor({ timeout: 15_000 });
+      await dilDenetle(page, 'en');
+      await kalinti(page.locator('main').first());
+      await ac(`/uzaktan-yonetim?sekme=hesap&sube=${SUBE_A}`);
+    });
     await adim('hesabim-tr', async () => {
       dil = 'tr';
       await page.locator('main').getByRole('group', { name: 'Language', exact: true }).getByRole('button', { name: /^TR\b/ }).click();

@@ -1,7 +1,9 @@
 import type { SubeProfili } from '@shared/profil';
 import { kapiAcik, type ProfilKapiAnahtari } from '@shared/profil-ekranlari';
 import type { Permission } from '@shared/permissions';
+import type { Dil } from '@shared/dil';
 import { ALAN_ADI } from '@shared/eski-adlar';
+import { FAQ_EN, FAQ_GRUPLARI_EN, FAQ_SIPARIS_GRUBU_EN } from './faq-en';
 
 /**
  * Sık sorulan sorular (`/yardim`): kasadaki kişinin ve yöneticinin gerçekten sorduğu sorular. Yanıtlar yalnız kodun ve
@@ -14,6 +16,7 @@ import { ALAN_ADI } from '@shared/eski-adlar';
  * Rol gözetilir: her soru yalnız işi o kişiye düşene görünür (`show`), maliyet ve kâr yalnız `rapor.maliyet`, kasa
  * rakamları yalnız onları gören (`seesCash`: sunucuyla aynı kural, kasa.rakam ya da rapor.gor) olana anlatılır; gerisi
  * kör kasadır. Yanıtta hiçbir zaman verinin kendisi (tutar) yazmaz.
+ * İngilizcesi `faq-en.ts`'te (`FaqContext.dil`): hangi sorunun kime görüneceği burada, iki dilde aynı.
  * Saf modül: React ve tarayıcı yok, testler doğrudan okur.
  */
 
@@ -25,6 +28,8 @@ export interface FaqContext {
   bar: boolean;
   /** Şube profili (KP-12): kapısı kapalı konunun sorusu (mağazada hesap bölme ve bar, yurt dışında yazarkasa) yok */
   profil?: SubeProfili | null;
+  /** Ekranın dili (K4); yoksa Türkçe */
+  dil?: Dil;
 }
 
 /** İnternetsiz sürenler: Türkiye kafesinde "satış, masa, ödeme ve Pavo"; mağazada masa, yurt dışında Pavo yok (KP-12) */
@@ -34,13 +39,16 @@ function internetsizSurenler(p: SubeProfili | null | undefined): string {
 }
 
 /** Grubun adı: mağaza şubesinde bar yok, "Bar ve siparişler" "Siparişler" olur (KP-12) */
-export function faqGrupAdi(g: (typeof FAQ_GROUPS)[number], p: SubeProfili | null | undefined): string {
+export function faqGrupAdi(g: (typeof FAQ_GROUPS)[number], p: SubeProfili | null | undefined, dil: Dil = 'tr'): string {
+  if (dil === 'en') return g.key === 'siparis' && !kapiAcik('mutfak', p) ? FAQ_SIPARIS_GRUBU_EN : FAQ_GRUPLARI_EN[g.key];
   return g.key === 'siparis' && !kapiAcik('mutfak', p) ? 'Siparişler' : g.label;
 }
 
 /** Sorunun bağlı olduğu profil kapısı (shared/profil-ekranlari.ts); listede olmayan soru her profilde */
 const SORU_KAPILARI: Readonly<Record<string, ProfilKapiAnahtari>> = {
   'hesap-bol': 'masa',
+  // Mağazanın ödeme penceresinde ciro dışı kapatma yok
+  ikram: 'masa',
   bahsis: 'bahsis',
   'bara-gonder': 'mutfak',
   'bar-ekrani': 'mutfak',
@@ -81,6 +89,10 @@ const any =
   (c: FaqContext) =>
     perms.some((p) => c.can(p));
 const all = () => true;
+/** Mağaza şubesi: satış ekranı perakende (`perakende.*` düğmeleri), adisyon yerine satış denir */
+const magazaMi = (c: FaqContext) => !kapiAcik('masa', c.profil);
+/** Şubenin laffogato sitesi olabilir mi: mağazada yok, yanıt siteyi ve online siparişi anmaz */
+const siteVar = (c: FaqContext) => kapiAcik('site', c.profil);
 /** Kasa rakamlarını (ara rapor, beklenen nakit, Z özeti) görür mü: sunucunun `seesCashNumbers` kuralı (server/lib/auth.ts) */
 const seesCash = (c: FaqContext) => c.can('kasa.rakam') || c.can('rapor.gor');
 
@@ -103,7 +115,7 @@ const ENTRIES: Entry[] = [
     question: 'Gün sonunu (Z) nasıl alırım?',
     // Kör kasada sunucu Z özetini göndermez (server/routes/cash.ts): kasa yalnız "Gün kapandı" bildirimini gösterir
     answer: (c) =>
-      `[[Kasa]] ekranında [[Gün sonu (Z)]]’ye basın; gün sonu üç adımdır. Açık adisyon varsa önce o listelenir: dokunup açın ya da ${c.can('siparis.al') ? '[[Hepsini kapat]] ile onaylayıp topluca kapatın (boşlar silinir, ürünlüler iptal ya da ödenmez olur)' : 'yetkili birine kapattırın'}. [[Kasayı say]]: çekmecedeki bütün nakdi (akşam teslim edilecek para da dahil) sayıp toplamı yazın, ${kapiAcik('yemekKarti', c.profil) ? 'kart slibi ve yemek kartı toplamlarını girin' : 'kart slibinin ve öteki ödeme türlerinin toplamlarını girin'}${c.can('kasa.hareket') ? '; unutulan harcama ya da teslimi [[Harcama ekle]] ve [[Teslim ekle]] ile girin' : ''}. Şimdi sayılamıyorsa [[Şimdi sayamıyorum]]; sayımı sonra [[Kasa]] ekranında [[Sayımı şimdi gir]] ile girersiniz (gün Uzaktan ya da kendiliğinden kapandıysa da). [[Devredecek nakit]]: yarına kasada kalacak tutarı ya da [[Teslim edilen nakit]]’i yazın, öteki kendiliğinden dolar; teslim varsa [[Kime]]’yi seçin, teslim gün sonuyla birlikte kaydedilir. Sonra özeti okuyup [[Günü kapat]]; fark büyükse nedeni sorulur. Teslim varsa [[Teslim fişini yazdır]] ile imzalı fiş basılır. Kapanış saati ayarlıysa kapanışa 30 dakika kala sağ altta [[Gün sonu al]] bildirimi çıkar ve bu cihazda bir kez kısa bir uyarı sesi çalar; AsilPOS Uzaktan kuruluysa patronun telefonuna da bildirim gider. ${
+      `[[Kasa]] ekranında [[Gün sonu (Z)]]’ye basın; gün sonu üç adımdır. ${magazaMi(c) ? 'Açık satış' : 'Açık adisyon'} varsa önce o listelenir: dokunup açın ya da ${c.can('siparis.al') ? '[[Hepsini kapat]] ile onaylayıp topluca kapatın (boşlar silinir, ürünlüler iptal ya da ödenmez olur)' : 'yetkili birine kapattırın'}. [[Kasayı say]]: çekmecedeki bütün nakdi (akşam teslim edilecek para da dahil) sayıp toplamı yazın, ${kapiAcik('yemekKarti', c.profil) ? 'kart slibi ve yemek kartı toplamlarını girin' : 'kart slibinin ve öteki ödeme türlerinin toplamlarını girin'}${c.can('kasa.hareket') ? '; unutulan harcama ya da teslimi [[Harcama ekle]] ve [[Teslim ekle]] ile girin' : ''}. Şimdi sayılamıyorsa [[Şimdi sayamıyorum]]; sayımı sonra [[Kasa]] ekranında [[Sayımı şimdi gir]] ile girersiniz (gün Uzaktan ya da kendiliğinden kapandıysa da). [[Devredecek nakit]]: yarına kasada kalacak tutarı ya da [[Teslim edilen nakit]]’i yazın, öteki kendiliğinden dolar; teslim varsa [[Kime]]’yi seçin, teslim gün sonuyla birlikte kaydedilir. Sonra özeti okuyup [[Günü kapat]]; fark büyükse nedeni sorulur. Teslim varsa [[Teslim fişini yazdır]] ile imzalı fiş basılır. Kapanış saati ayarlıysa kapanışa 30 dakika kala sağ altta [[Gün sonu al]] bildirimi çıkar ve bu cihazda bir kez kısa bir uyarı sesi çalar; AsilPOS Uzaktan kuruluysa patronun telefonuna da bildirim gider. ${
         seesCash(c)
           ? 'Gün kapanınca özet ve katlı ayrıntılı Z raporu ekranda açılır; [[Z fişini yazdır]] ile basılır.'
           : 'Rolünüzde kör kasa açık (kasa rakamlarını görmeden sayarsınız): gün kapanınca kendi sayımınız ve teslim görünür, Z raporu ve sayım farkı yöneticinin ekranında.'
@@ -189,15 +201,19 @@ const ENTRIES: Entry[] = [
     show: any('siparis.al'),
     question: 'Yanlış girilen ürünü nasıl silerim?',
     answer: (c) =>
-      `${c.bar ? 'Bara gönderilmemiş' : 'Kaydedilmemiş'} kalemi adisyonda adetten azaltın ya da silin. ${c.bar ? 'Bara gitmiş' : 'Kaydedilmiş'} kalemde satıra dokunup [[İptal et]]’e basın ve nedenini yazın; iptal denetim kaydına girer, yetkiniz yoksa yetkili onayı istenir.`,
+      magazaMi(c)
+        ? 'Satırdaki eksiyle adedini azaltın ya da satıra dokunup [[Satırı sil]]’e basın ve nedenini yazın. İkisi de denetim kaydına girer; yetkiniz yoksa yetkili onayı istenir.'
+        : `${c.bar ? 'Bara gönderilmemiş' : 'Kaydedilmemiş'} kalemi adisyonda adetten azaltın ya da silin. ${c.bar ? 'Bara gitmiş' : 'Kaydedilmiş'} kalemde satıra dokunup [[İptal et]]’e basın ve nedenini yazın; iptal denetim kaydına girer, yetkiniz yoksa yetkili onayı istenir.`,
   },
   {
     id: 'iade',
     group: 'satis',
     show: any('odeme.al'),
-    question: 'Kapanmış adisyonda iade nasıl yapılır?',
-    answer: () =>
-      '[[Siparişler › Kapanan]]’da adisyonu açıp [[Kalem iade et]]’e basın, iade edilecek kalemi seçip nedenini yazın; [[Geri verilecek]] tutar ekranda yazar. Adisyonu baştan düzeltmek gerekirse [[İşlemler › Yeniden aç]]; ikisi de yetkili onayı isteyebilir.',
+    question: (c) => (magazaMi(c) ? 'Kapanmış satışta iade nasıl yapılır?' : 'Kapanmış adisyonda iade nasıl yapılır?'),
+    answer: (c) =>
+      magazaMi(c)
+        ? '[[Siparişler › Kapanan]]’da satışı açıp [[Kalem iade et]]’e basın, iade edilecek kalemi seçip nedenini yazın; [[Geri verilecek]] tutar ekranda yazar. Satışı baştan düzeltmek gerekirse [[İşlemler › Yeniden aç]]; ikisi de yetkili onayı isteyebilir.'
+        : '[[Siparişler › Kapanan]]’da adisyonu açıp [[Kalem iade et]]’e basın, iade edilecek kalemi seçip nedenini yazın; [[Geri verilecek]] tutar ekranda yazar. Adisyonu baştan düzeltmek gerekirse [[İşlemler › Yeniden aç]]; ikisi de yetkili onayı isteyebilir.',
   },
   {
     id: 'odeme-duzelt',
@@ -211,16 +227,20 @@ const ENTRIES: Entry[] = [
     group: 'satis',
     show: any('siparis.al'),
     question: 'İndirim nasıl yapılır?',
-    answer: () =>
-      'Bütün adisyona [[İndirim]], tek kaleme satıra dokunup [[Kaleme indirim]]. Yüzde ya da tutar yazıp nedeni seçin; hazır bir neden seçerseniz yüzdesi kendiliğinden yazılır. Kişinin indirim sınırını aşan indirim yetkili onayı ister.',
+    answer: (c) =>
+      magazaMi(c)
+        ? 'Bütün satışa [[İşlemler › Satış indirimi]], tek ürüne satıra dokunup [[Satıra indirim]]. Yüzde ya da tutar yazıp nedeni seçin; hazır bir neden seçerseniz yüzdesi kendiliğinden yazılır. Kişinin indirim sınırını aşan indirim yetkili onayı ister.'
+        : 'Bütün adisyona [[İndirim]], tek kaleme satıra dokunup [[Kaleme indirim]]. Yüzde ya da tutar yazıp nedeni seçin; hazır bir neden seçerseniz yüzdesi kendiliğinden yazılır. Kişinin indirim sınırını aşan indirim yetkili onayı ister.',
   },
   {
     id: 'acik-hesap',
     group: 'satis',
     show: any('cari.yonet'),
     question: 'Veresiye (açık hesap) nasıl yazılır?',
-    answer: () =>
-      'Adisyonda [[Müşteri ekle]] ile müşteriyi seçin, [[Öde]]’de açık hesap türüyle kapatın; tutar müşterinin hesabına borç yazılır. Müşterinin sınırı aşılıyorsa uyarı çıkar. Bakiye ve tahsilat [[Müşteriler]] ekranında.',
+    answer: (c) =>
+      magazaMi(c)
+        ? 'Satışta [[İşlemler › Müşteri seç]] ile müşteriyi seçin, [[Ödeme al]]’da açık hesap türüyle kapatın; tutar müşterinin hesabına borç yazılır. Müşterinin sınırı aşılıyorsa uyarı çıkar. Bakiye ve tahsilat [[Müşteriler]] ekranında.'
+        : 'Adisyonda [[Müşteri ekle]] ile müşteriyi seçin, [[Öde]]’de açık hesap türüyle kapatın; tutar müşterinin hesabına borç yazılır. Müşterinin sınırı aşılıyorsa uyarı çıkar. Bakiye ve tahsilat [[Müşteriler]] ekranında.',
   },
   {
     id: 'yetkili-onay',
@@ -268,13 +288,14 @@ const ENTRIES: Entry[] = [
   {
     id: 'tukendi',
     group: 'siparis',
-    show: any('urun.tukendi'),
+    // Mağazanın satış ekranında tükendi düğmesi yok: iş, ürünleri yönetenin
+    show: (c) => c.can(magazaMi(c) ? 'menu.yonet' : 'urun.tukendi'),
     question: 'Biten ürünü nasıl tükendi yaparım?',
     answer: (c) =>
       kapiAcik('mutfak', c.profil)
         ? 'Satışta ürünün kartına yarım saniye basılı tutun ve [[Tükendi işaretle]]’ye basın; gelince aynı karttan [[Satışa aç]]. Yulaf sütü gibi bir seçenek için bar ekranında [[Tükendi]]’ye ya da adisyonda [[İşlemler › Tükenen ürünler]]’e basın. İnternet yokken de kasada hemen geçerlidir, site internet gelince güncellenir.'
         : // Mağaza şubesi (KP-12): bar ekranı ve seçenek yok, site yok
-          'Satışta ürünün kartına yarım saniye basılı tutun ve [[Tükendi işaretle]]’ye basın (ya da [[İşlemler › Tükenen ürünler]]). Gelince aynı yerden [[Satışa aç]]. İnternet yokken de kasada hemen geçerlidir.',
+          '[[Yönetim › Ürünler]]’de ürünün işlemlerinden [[Tükendi işaretle]]’ye basın; ürün satışta kapanır. Gelince aynı yerden [[Satışa aç]]. İnternet yokken de kasada hemen geçerlidir.',
   },
 
   // ——— Cihaz ve internet
@@ -285,7 +306,7 @@ const ENTRIES: Entry[] = [
     question: 'İnternet giderse satış durur mu?',
     answer: (c) =>
       `Hayır. Kasa kendi bilgisayarında çalışır: ${internetsizSurenler(c.profil)} internetsiz sürer.` +
-      ' Dışarı gidecek kayıtlar (Asil yönetim paneline gün sonu, sitenin Tükendi bilgisi, Uzaktan özeti) bekler; üstte “İnternet yok · N kayıt bekliyor” yazar. İnternet gelince kendiliğinden gönderilir ve [[Bekleyenler gönderildi]] görünür. Tablet kasaya ulaşamazsa da sipariş bekletilir, bağlantı gelince bir kez gönderilir.',
+      ` Dışarı gidecek kayıtlar (Asil yönetim paneline gün sonu,${siteVar(c) ? ' sitenin Tükendi bilgisi,' : ''} Uzaktan özeti) bekler; üstte “İnternet yok · N kayıt bekliyor” yazar. İnternet gelince kendiliğinden gönderilir ve [[Bekleyenler gönderildi]] görünür. Tablet kasaya ulaşamazsa da sipariş bekletilir, bağlantı gelince bir kez gönderilir.`,
   },
   {
     id: 'yazarkasa',
@@ -345,7 +366,7 @@ const ENTRIES: Entry[] = [
     show: any('rapor.gor', 'senkron.yonet'),
     question: 'Asil yönetim paneline ne gider?',
     answer: (c) =>
-      `Gün sonunda günün Z özeti, ürün satış listesi, kasa hareketleri ve o gün çalışanlar gider. Sitede ödenmiş online siparişler satış listesine girmez. İnternet yoksa kayıt bekler, gelince gider; gün yeniden açılıp kapanırsa ya da yeniden sayılırsa aynı gün yeniden gönderilir. ${
+      `Gün sonunda günün Z özeti, ürün satış listesi, kasa hareketleri ve o gün çalışanlar gider.${siteVar(c) ? ' Sitede ödenmiş online siparişler satış listesine girmez.' : ''} İnternet yoksa kayıt bekler, gelince gider; gün yeniden açılıp kapanırsa ya da yeniden sayılırsa aynı gün yeniden gönderilir. ${
         c.can('senkron.yonet') || c.can('ayar.yonet') ? 'Gönderimin durumu [[Yönetim › Site ve Asil paneli]]’nde.' : 'Satış listesi [[Raporlar › Asil paneline aktarım]]’da.'
       }`,
   },
@@ -353,7 +374,7 @@ const ENTRIES: Entry[] = [
     id: 'uzaktan',
     group: 'ekip',
     show: any('patron.panel'),
-    question: 'Kafede değilken rakamlara nasıl bakarım?',
+    question: (c) => (kapiAcik('masa', c.profil) ? 'Kafede değilken rakamlara nasıl bakarım?' : 'Mağazada değilken rakamlara nasıl bakarım?'),
     answer: (c) =>
       `AsilPOS Uzaktan’dan (${ALAN_ADI}): telefonun tarayıcısından girersiniz; ${kapiAcik('masa', c.profil) ? 'patron paneli, masalar, bar kuyruğu ve raporlar' : 'patron paneli ve raporlar'} kasadan gelen özetle görünür, işlem yapılmaz.${c.can('rapor.maliyet') ? ' Maliyet ve kâr, PIN’ler ve müşteri telefonları buluta gitmez.' : ' PIN’ler ve müşteri telefonları buluta gitmez.'}`,
   },
@@ -363,7 +384,10 @@ const ENTRIES: Entry[] = [
 export function faqFor(c: FaqContext): FaqItem[] {
   const order = FAQ_GROUPS.map((g) => g.key);
   return ENTRIES.filter((e) => e.show(c) && kapiAcik(SORU_KAPILARI[e.id], c.profil))
-    .map((e) => ({ id: e.id, group: e.group, question: typeof e.question === 'function' ? e.question(c) : e.question, answer: e.answer(c) }))
+    .map((e) => {
+      const { question, answer } = (c.dil === 'en' && FAQ_EN[e.id]) || e;
+      return { id: e.id, group: e.group, question: typeof question === 'function' ? question(c) : question, answer: answer(c) };
+    })
     .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
 }
 

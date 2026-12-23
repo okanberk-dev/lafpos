@@ -105,6 +105,9 @@ export interface KontrolMenuKapali {
   ok: false;
   neden: string;
   kod: string;
+  /** Nedenin ekranın dilindeki karşılığını seçer (`hata.<kod>.<kural>` ya da `hata.<kod>.<durum>`); Türkçe ekran `neden`i yazar */
+  kural?: string;
+  durum?: number;
 }
 export type KontrolMenuYaniti = KontrolMenuPaneli | KontrolMenuKapali;
 
@@ -479,10 +482,10 @@ export function enBuyukDegisim(d: Degisim[]): Degisim {
   return d.reduce<Degisim>((a, b) => (sira[b.seviye] > sira[a.seviye] || (sira[b.seviye] === sira[a.seviye] && Math.abs(b.oran ?? 0) > Math.abs(a.oran ?? 0)) ? b : a), { oran: 0, seviye: 'yok' });
 }
 
-/** "+12,5 %", "−40 %" (Türkçe ondalık, en çok bir hane) */
-export function oranMetni(oran: number): string {
+/** "+12,5 %", "−40 %" (en çok bir ondalık). `para`: ondalık ayracı şubenin sayı biçiminden (verilmezse Türk lirasınınki) */
+export function oranMetni(oran: number, para?: ParaBicimi): string {
   const yuzde = Math.round(oran * 1000) / 10;
-  const s = Math.abs(yuzde).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+  const s = Math.abs(yuzde).toLocaleString(para?.yerel ?? VARSAYILAN_PARA.yerel, { maximumFractionDigits: 1 });
   return `${yuzde > 0 ? '+' : yuzde < 0 ? '−' : ''}${s} %`;
 }
 
@@ -494,7 +497,7 @@ export function oranMetni(oran: number): string {
 export function fiyatOzeti(o: { sube: string; ad: string; onceki: { priceMinor: number; priceMinorL: number | null }; yeni: { m: number; l: number | null }; tek: boolean; gecerlilik: string; para?: ParaBicimi; dil?: Dil }): string {
   const parca = (etiket: string, eski: number | null, yeni: number) => {
     const d = degisimOrani(eski, yeni);
-    return `${etiket}${eski ? lira(eski, o.para) : '—'} → ${lira(yeni, o.para)}${d.oran != null ? ` (${oranMetni(d.oran)})` : ''}`;
+    return `${etiket}${eski ? lira(eski, o.para) : '—'} → ${lira(yeni, o.para)}${d.oran != null ? ` (${oranMetni(d.oran, o.para)})` : ''}`;
   };
   const degisen: string[] = [];
   if (o.tek) {
@@ -583,9 +586,9 @@ export function birlikteEtiketi(subeler: readonly string[], dil: Dil = VARSAYILA
  * M'si boş olamaz; panelin `homePinnedNote`'u). Arada M Hemen ile değişirse satırın anında eski M geri gelir: pencere
  * söyler. Ana şube değilse, Hemen'se ya da M de değişiyorsa null. `para`: şubenin para biçimi (KP-11/4; verilmezse Türk lirası)
  */
-export function tuzlaMNotu(o: { home: boolean; siteli: boolean; hemen: boolean; set: FiyatIstegi['set']; m: number; an: string }, para?: ParaBicimi): string | null {
+export function tuzlaMNotu(o: { home: boolean; siteli: boolean; hemen: boolean; set: FiyatIstegi['set']; m: number; an: string }, para?: ParaBicimi, dil: Dil = VARSAYILAN_DIL): string | null {
   if (!o.home || !o.siteli || o.hemen || o.set.priceMinor !== undefined || o.set.priceMinorL === undefined) return null;
-  return `Satır M fiyatını da ${lira(o.m, para)} olarak taşır: ${o.an} M yeniden ${lira(o.m, para)} olur. Arada M’yi değiştirecekseniz M’yi de burada yazın`;
+  return cevir(dil, 'kontrol.fiyat.mNotu', { fiyat: lira(o.m, para), an: o.an });
 }
 
 /**

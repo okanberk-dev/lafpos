@@ -414,7 +414,7 @@ describe('sınırlı üye', () => {
     };
     const genis = await yaz();
     const dar = await yaz([A]);
-    expect(genis).toEqual({ status: 409, body: yanit });
+    expect(genis).toEqual({ status: 409, body: { ...yanit, kural: 'fiyat' } });
     expect([dar.status, dar.body.code, dar.body.subeler]).toEqual([409, 'taban_etkiler', []]);
     expect(JSON.stringify(dar.body)).not.toContain('İskele');
   });
@@ -435,6 +435,30 @@ describe('sınırlı üye', () => {
       expect(r.body.error, code).toMatch(metin);
       expect(JSON.stringify(r.body), code).not.toMatch(/İskele|Yalnız bu şube/);
     }
+  });
+
+  it('İngilizce gören sınırlı üyeye de öteki şube söylenmez: metin Türkçesinin karşılığı', async () => {
+    const { ApiError } = await import('../src/lib/api');
+    const { fiyatHatasi } = await import('../src/lib/fiyat-metni');
+    const { cevir } = await import('@shared/dil');
+    for (const [istek, cesit] of [[FIYAT, 'fiyatSubesiz'], [IPTAL, 'iptalSubesiz']] as const) {
+      for (const [code, status] of [['taban_etkiler', 409], ['not_owner', 403], ['sabitlenemedi', 409]] as const) {
+        const yanit = { error: 'İskele şubesi de etkilenir', code, subeler: [{ id: 'iskele', ad: 'İskele' }], sabitlenen: [{ id: 'iskele', ad: 'İskele' }] };
+        const dar = await panelden(yanit, status, [A], istek);
+        const e = new ApiError(dar.status, dar.body.error as string, dar.body.code as string, dar.body);
+        const anahtar = `hata.${code}.${cesit}` as Parameters<typeof cevir>[1];
+        expect(dar.body.kural, anahtar).toBe(cesit);
+        expect(fiyatHatasi(e, 'tr'), anahtar).toBe(cevir('tr', anahtar));
+        const en = fiyatHatasi(e, 'en');
+        expect(en, anahtar).toBe(cevir('en', anahtar));
+        expect(en, anahtar).not.toMatch(/other branch|İskele|[çğıöşüÇĞİÖŞÜ]/i);
+        // Sınırsız üye etkiyi görür: çeşidi ve metni aynı kalır
+        const genis = await panelden(yanit, status, undefined, istek);
+        expect(genis.body.kural).toBe('fiyat');
+      }
+    }
+    // Öteki kodların çeşidi değişmez
+    expect((await panelden({ error: 'İskele bugünkü fiyatında sabitlendi', code: 'stale', sabitlenen: [{ id: 'iskele', ad: 'İskele' }] }, 409, [A])).body.kural).toBe('fiyat');
   });
 
   it('bekleyen fiyatın iptali: Geçmiş "yazıldı" demez, ret iptali anlatır ve öteki şubeyi söylemez', async () => {

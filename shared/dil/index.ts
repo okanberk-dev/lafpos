@@ -24,10 +24,16 @@ const SOZLUK: Record<Dil, Partial<Record<DilAnahtari, string>>> = { tr, en };
 
 export type Degerler = Record<string, string | number>;
 
-/** `{ad}` yer tutucularını doldurur; değeri verilmeyen yer tutucu olduğu gibi kalır */
+/**
+ * `{ad}` yer tutucularını doldurur; değeri verilmeyen yer tutucu olduğu gibi kalır. `{n?row:rows}` sayının yanındaki
+ * kelimeyi seçer (İngilizce): değer 1 ise ilki, değilse ikincisi
+ */
 export function doldur(metin: string, degerler?: Degerler): string {
   if (!degerler) return metin;
-  return metin.replace(/\{(\w+)\}/g, (m, ad: string) => (ad in degerler ? String(degerler[ad]) : m));
+  return metin.replace(/\{(\w+)(?:\?([^{}:]*):([^{}]*))?\}/g, (m, ad: string, bir?: string, cok?: string) => {
+    if (!(ad in degerler)) return m;
+    return bir === undefined ? String(degerler[ad]) : Number(degerler[ad]) === 1 ? bir : cok!;
+  });
 }
 
 /** Verilen dilde metin; anahtar o dilde yoksa Türkçesi */

@@ -815,7 +815,9 @@ describe('tablet ve telefon: ana ekrana ekleme (kiosku bozmadan)', () => {
 
   it('sahibin okuduğu metinler: Android uygulama sözü vermez, karekodun yanı menüdeki yolu söyler, kasadan çıkış bakım arası', () => {
     // http'de Android yalnız kısayol ekler (docs/05 §5): "uygulama gibi" sözü yalnız Safari yoluna
-    const metinler = { indir: read('src/pages/DownloadPage.tsx'), readme: read('README.md'), benioku: read(`${K}BENIOKU.txt`) };
+    // İndir'in metinleri sözlükte (K4, `indir.`)
+    expect(read('src/pages/DownloadPage.tsx')).toContain("'indir.bilgi.tablet'");
+    const metinler = { indir: tr['indir.bilgi.tablet'], readme: read('README.md'), benioku: read(`${K}BENIOKU.txt`) };
     for (const [ad, t] of Object.entries(metinler)) {
       expect(t, ad).not.toContain('Ana ekrana ekle ile uygulama gibi');
       expect(t, ad).toMatch(/Android[’']de[^.]*kısayol/);

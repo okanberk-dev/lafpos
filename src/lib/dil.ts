@@ -258,7 +258,7 @@ const SabitDilBaglami = createContext<Dil | null>(null);
 
 /**
  * Alt ağaç ekranın dilinden bağımsız bu dilde çizilir (S-08, 2. dilim): AsilPOS Uzaktan'da şubeye ait olmayan hesap
- * ekranları (`HesapDilinde`) ve henüz çevrilmemiş Asistan.
+ * ekranları (`HesapDilinde`: Ekip, Erişim, Merkez, Asistan) ve bu ekranlardan açılan pencereler.
  * `useT`, `useDilDegeri` ve onları kullanan ortak bileşenler (alanın "Zorunlu"su, hata durumunun "Yeniden dene"si ve
  * iletisi) bunu okur; ortak `t()` ve `etkinDil()` okumaz (pencereler `dil` seçeneğiyle, hata iletisi `errorMessage(e, dil)`)
  */

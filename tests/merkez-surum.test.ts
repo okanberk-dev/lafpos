@@ -185,8 +185,8 @@ describe('Merkez dükkân penceresinin düzeni (DESIGN.md: pencere kalıbı)', (
     // Seçenekler yazısından dar olmaz (kitin seçeneği shrink-0, nowrap): telefonda kırpılmaz, kalan yeri paylaşır
     expect(merkez).toMatch(/const SEGMENT_TAM = 'flex w-full \[&>button\]:grow';/);
     expect(dialog.match(/className=\{SEGMENT_TAM\}/g)).toHaveLength(2);
-    expect(dialog).toMatch(/<Label className="mb-0">Lisans<\/Label>/);
-    expect(dialog).toMatch(/<Label className="mb-0">Güncelleme<\/Label>/);
+    expect(dialog).toContain(`<Label className="mb-0">{t('merkez.lisans')}</Label>`);
+    expect(dialog).toContain(`<Label className="mb-0">{t('merkez.guncelleme')}</Label>`);
     // Eski, payı olmayan etiket kalıbı kalmadı
     expect(dialog).not.toMatch(/mb-1\.5 text-\[13px\] font-medium text-ink-2/);
   });

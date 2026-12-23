@@ -11,7 +11,7 @@ import { type AppEnv, type AuthUser, actorFrom, can, need, requirePermission, se
 import { kasaProfili } from '../lib/profil';
 import { islemKoduAcik } from '@shared/profil';
 import { cevir } from '@shared/dil';
-import { csvBicimi, type CsvValue, money, toCsv } from '@shared/report-csv';
+import { csvBicimi, csvDili, type CsvValue, money, toCsv } from '@shared/report-csv';
 import { islemKoduCinsAnahtari } from '@shared/islem-kodu';
 import { bad, body, HttpError, ileti, kurus, query, tamBirim } from '../lib/http';
 import { summaryFor } from '../lib/kor-kasa';
@@ -601,7 +601,7 @@ cashRoutes.get('/days/:id/islem-kodlari', (c) => {
 });
 
 /**
- * İşlem listesinin CSV'si (shared/report-csv.ts): başlıklar şubenin dilinde; liste yalnız profili varsayılan olmayan kasada
+ * İşlem listesinin CSV'si (shared/report-csv.ts): başlıklar indirenin ekranının dilinde (`dil`, yoksa şubenin); liste yalnız profili varsayılan olmayan kasada
  * açık olduğundan sayı ve tarih şubenin biçiminde (virgül ayraç, noktalı ondalık, "2026-12-11 19:20")
  */
 cashRoutes.get('/days/:id/islem-kodlari.csv', (c) => {
@@ -609,8 +609,10 @@ cashRoutes.get('/days/:id/islem-kodlari.csv', (c) => {
   const { dil, kesir } = kasaProfili();
   const bicim = csvBicimi(kesir);
   const b = (k: Parameters<typeof cevir>[1]) => cevir(dil, k);
+  const basligi = csvDili(c.req.query('dil'), dil);
+  const baslik = (k: Parameters<typeof cevir>[1]) => cevir(basligi, k);
   const rows: CsvValue[][] = [
-    [b('islemKodu.kod'), b('islemKodu.tur'), b('islemKodu.cins'), b('islemKodu.tutar'), b('islemKodu.saat'), b('islemKodu.kasiyer'), b('islemKodu.adisyon'), b('islemKodu.durum')],
+    [baslik('islemKodu.kod'), baslik('islemKodu.tur'), baslik('islemKodu.cins'), baslik('islemKodu.tutar'), baslik('islemKodu.saat'), baslik('islemKodu.kasiyer'), baslik('islemKodu.adisyon'), baslik('islemKodu.durum')],
     ...islemKodlari(db, day.id).map((r) => [r.reference ?? '', r.methodName, b(islemKoduCinsAnahtari(r.kind)), money(r.amount + r.tip), bicim.tarih(r.at), r.cashier ?? '', r.orderNo ?? b('islemKodu.tahsilat'), r.refunded ? b('islemKodu.iptal') : '']),
   ];
   c.header('content-type', 'text/csv; charset=utf-8');

@@ -11,7 +11,7 @@ import { Stage } from '@/components/ui/Stage';
 import { ApiError } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { HesapDilinde, SabitDil, useHesapT, useT } from '@/lib/dil';
+import { type Dil, HesapDilinde, useDilDegeri, useHesapDili, useHesapT, useT } from '@/lib/dil';
 import { DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, komutIptal, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
@@ -20,6 +20,7 @@ import { subeEtiketiOf, type TumuSube } from '@shared/uzaktan-sube';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { confirmLeave } from '@/lib/unsavedGuard';
+import { guncellemeNotu } from '@/lib/uzaktan-metni';
 import { EkipSekmesi } from './EkipSekmesi';
 import { ErisimSekmesi } from './ErisimSekmesi';
 import { GecmisSekmesi } from './GecmisSekmesi';
@@ -37,7 +38,6 @@ import {
   hedefBulucu,
   hesapDuyurulari,
   hizliKomutVar,
-  TR,
   islemNedeni,
   kasaCevrimici,
   type Sekme,
@@ -86,6 +86,8 @@ export default function KontrolPage() {
   const rol = p?.ben.rol;
   const t = useT();
   const hesapT = useHesapT();
+  const dil = useDilDegeri();
+  const hesapDili = useHesapDili();
   const { duyuruCevirisi, sonucDuyurusu } = useMemo(() => hesapDuyurulari(hesapT), [hesapT]);
   // Hesabım (iki adımlı giriş) yalnız üye girişinde: parolalı girişin hesabı yok. Panel gelmeden açık sayılır (adresteki
   // ?sekme=hesap yüklenirken Ekip'e düşmesin)
@@ -100,7 +102,7 @@ export default function KontrolPage() {
   // Panelin kasasının satırı: kurulum kimliği dükkân kimliğidir; kimlik gelmediyse (eski bulut) tek şubeli kurulumda tek satır
   const gunSubeleri = gunSorgusu.data?.subeler ?? [];
   const gunSubesi = gunSubeleri.find((x) => x.id === (p?.kurulum ?? storedShop())) ?? (gunSubeleri.length === 1 ? gunSubeleri[0] : undefined);
-  const dukkan = (panelSubesi && coklu ? subeEtiketiOf(panelSubesi) : null) || boot.branch?.name || panelSubesi?.ad || boot.settings.businessName || 'Kafe';
+  const dukkan = (panelSubesi && coklu ? subeEtiketiOf(panelSubesi, t) : null) || boot.branch?.name || panelSubesi?.ad || boot.settings.businessName || 'Kafe';
 
   // Sekme adreste (?sekme=): yenileyince ve paylaşılan bağlantıda aynı sekme açılır. Roller'de kaydedilmemiş değişiklik
   // varken sekme değişmeden önce sorulur (sekme değişince taslak gider)
@@ -184,10 +186,10 @@ export default function KontrolPage() {
   const hizli = hizliKomutVar(durum);
   // Geçmiş'in "Önceki fiyata dön"ü (K1): Menü sekmesine geçilir, fiyat penceresi önceki fiyatla açılır
   const [dolgu, setDolgu] = useState<KontrolFiyatIzi | null>(null);
-  // Duyurular ekranın dilinde; hesap sekmeleri (Ekip, Roller) ve Kasa sekmesindeki Sürüm kartı hesabın dilinde (türüne
-  // göre, duyuruCevirisi), asistan Türkçe (`gonderTr`)
+  // Duyurular ekranın dilinde; hesap sekmeleri (Ekip, Roller), asistan ve Kasa sekmesindeki Sürüm kartı hesabın
+  // dilinde (Sürüm kartı türüne göre, duyuruCevirisi)
   const gonderIle = useCallback(
-    (ekranT: typeof t) => async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
+    (ekranT: typeof t, ekranDili: Dil) => async (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => {
       const tt = duyuruCevirisi(istek.tur, ekranT);
       // Komut panelin gösterdiği kasaya: seçim o arada değiştiyse bulut reddeder (hedef_uyusmuyor), başka kasaya gitmez
       // Ürün komutu seçili kasanın vergi görüntüsüyle (KS23; Türkiye kasasında yok: bugünkü doğrulama)
@@ -200,12 +202,7 @@ export default function KontrolPage() {
       const sira = siraMetni(istek.tur, kasaCevrimici(panelKasa?.sonGorulme, Date.now()), hizli, tt);
       // `sessiz`: çağıran kendi iletisini verir (geri almanın ters isteği). "Gün sonu al ve güncelle"de kanalın son sürümü
       // kasanın menü kipini bilmiyorsa (MO-51a) güncelleme gönderilmedi: gün sonu yine alınır, neden aynı duyuruda
-      const kip =
-        r.guncelleme?.sonuc === 'kip'
-          ? (r.guncelleme.not ?? tt('kontrol.guncelleme.kip'))
-          : r.guncelleme?.sonuc === 'sabit'
-            ? (r.guncelleme.not ?? tt('kontrol.guncelleme.sabit'))
-            : null;
+      const kip = guncellemeNotu(r.guncelleme, ekranDili);
       if (!secenek?.sessiz) {
         if (kip) toast.warn(`${sira.metin}. ${kip}`);
         else (sira.ton === 'ok' ? toast.ok : toast.warn)(sira.metin);
@@ -214,9 +211,8 @@ export default function KontrolPage() {
     },
     [qc, panelKasa?.sonGorulme, hedef, hizli, durum?.vergi, duyuruCevirisi],
   );
-  const gonder = useMemo(() => gonderIle(t), [gonderIle, t]);
-  const gonderHesap = useMemo(() => gonderIle(hesapT), [gonderIle, hesapT]);
-  const gonderTr = useMemo(() => gonderIle(TR), [gonderIle]);
+  const gonder = useMemo(() => gonderIle(t, dil), [gonderIle, t, dil]);
+  const gonderHesap = useMemo(() => gonderIle(hesapT, hesapDili), [gonderIle, hesapT, hesapDili]);
 
   // Bekleyen işlemi satırın kendi düğmesiyle geri almak (son niyet, yardimci.ts sonNiyet): Geçmiş'teki İptal'in ucu.
   // Kasaya gitmiş (409 delivered) ya da artık kuyrukta olmayan (404) işlem geri döner, çağıran ters isteği gönderir
@@ -378,13 +374,13 @@ export default function KontrolPage() {
             {/* Kasa Asistanı (KEL-2): yazılı sohbet ve taslaklar; yalnız bulutta kuruluyken (anahtarsız hiç görünmez), örnek
                 görünümde yok (oturum ucu da reddeder) */}
             {!p.demo && p.asistan && (
-              <SabitDil dil="tr">
+              <HesapDilinde>
                 <AsistanPaneli
                   panel={p}
-                  gonder={gonderTr}
+                  gonder={gonderHesap}
                   sayfaAc={(s) => (s === 'raporlar' ? void navigate('/raporlar') : void sec(s))}
                 />
-              </SabitDil>
+              </HesapDilinde>
             )}
           </>
         )}
@@ -396,6 +392,7 @@ export default function KontrolPage() {
 /** Sayfanın başı: dükkân, kasanın son görülmesi ve sürümü, uzaktan yönetimin kasadaki anahtarı, teslim süresi */
 function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; dukkan: string; now: number; coklu: boolean; gun: TumuSube | undefined }) {
   const t = useT();
+  const dil = useDilDegeri();
   const kasa = panel.kasa;
   const durum = gecerliDurum(panel.durum);
   const online = kasaCevrimici(kasa?.sonGorulme, now);
@@ -409,7 +406,7 @@ function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; d
           </h2>
           <p className="mt-0.5 text-[13px] text-muted">
             {kasa
-              ? joinMeta([online ? t('kontrol.kart.cevrimici') : t('kontrol.kart.sonGorulme', { ne: gorulmeMetni(kasa.sonGorulme, now, t) }), kasa.surum ? t('kontrol.kart.surum', { surum: kasa.surum }) : t('kontrol.kart.surumYok'), kasa.gunAcik == null ? null : kasa.gunAcik ? t('kontrol.kart.gunAcik') : t('kontrol.kart.gunKapali')])
+              ? joinMeta([online ? t('kontrol.kart.cevrimici') : t('kontrol.kart.sonGorulme', { ne: gorulmeMetni(kasa.sonGorulme, now, t, dil) }), kasa.surum ? t('kontrol.kart.surum', { surum: kasa.surum }) : t('kontrol.kart.surumYok'), kasa.gunAcik == null ? null : kasa.gunAcik ? t('kontrol.kart.gunAcik') : t('kontrol.kart.gunKapali')])
               : t('kontrol.kart.bagliDegil')}
           </p>
           {/* Son sipariş ve son gün sonu (UZ2): kasa çevrimdışıysa verinin hangi andan olduğu da yazılır */}

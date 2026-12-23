@@ -346,8 +346,8 @@ describe('ekranlar aynı sözlükten okur', () => {
   it('Yardım sayfası Terimler bölümünü sözlükten çizer', () => {
     const yardim = read('src/pages/HelpPage.tsx');
     expect(yardim).toContain("from '@shared/terimler'");
-    expect(yardim).toContain('terimlerBolumlu()');
-    expect(yardim).toContain('title="Terimler"');
+    expect(yardim).toContain('terimlerBolumlu(dil)');
+    expect(yardim).toContain("title={t('yardim.terimler')}");
   });
 
   it('sık sorulan sorular aynı sözcüklere uyar: devir, vardiya devri, kör kasa açıklamalı', () => {

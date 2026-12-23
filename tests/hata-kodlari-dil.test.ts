@@ -12,33 +12,33 @@ import { type DilAnahtari, en } from '@shared/dil';
  * (`kod`; bir kısmı çevrilmişse `kod.durum`): çevrilen listeden çıkar, yeni kod İngilizcesiyle gelir; liste yalnız kısalır
  */
 const KALAN = `
-  adres_gecersiz adres_yanlis asistan_ag asistan_bulut asistan_deneme asistan_elevenlabs asistan_kapali asistan_kurulmadi asistan_ortam
-  asistan_sinir asistan_sube asistan_uzaktan auto_accept_user backup_failed bad_body bad_branch bad_id bad_origin bad_query bad_remote_id
-  bad_restaurant bad_signature bad_value bilinmeyen_kip branch_key_invalid branch_key_required branch_locked branch_managed busy cash_pair cloud
-  collect_via_kind day_open.409 display_image_invalid display_image_large display_image_limit display_image_missing display_image_type
-  donus_bekliyor donus_engeli donus_yedek eod ertele_olmaz escalation forbidden.403 foto_gecersiz future gecis_engelli gecis_suruyor gun_acik
-  inbox_full install_exists internet invalid invalid_value karma_degil kip_degisti kitchen_alarm ladmin_asil_degil ladmin_cok_deneme ladmin_gerekli
-  ladmin_hatali ladmin_iki_adim_kurulmali ladmin_kilitli ladmin_kod_hatali ladmin_oturum_doldu ladmin_sube_secilemez ladmin_sunucu
-  ladmin_ulasilamadi ladmin_unavailable ladmin_yanit ladmin_zaten_kurulu lafmaliyet_costs lafmaliyet_modpos lafmaliyet_push last_patron
-  license_active license_inactive list_missing live menu_bagli_degil menu_yenile menu_yenile_sik merkez method method_not_allowed mobil_alan
-  mobil_profil mw_unreachable new_pin_required no_branch no_chain_code no_plan no_printer_address no_snapshot no_update not_configured.409
-  not_configured.503 not_installed not_local not_setup_mode not_supported not_synced not_table not_test_mode nothing order_not_found other_branch
-  oto_bekliyor panel_anahtar panel_bagli_degil panel_degil panel_eski panel_hata panel_hiz panel_istemiyor panel_key_invalid panel_sube panel_uc_yok
-  panel_ulasilamadi panel_yanit patron_gerekir patron_only pin_changed pin_invalid.400 pin_invalid.403 pin_sample pin_taken plan_changed
-  pos_name_reserved pos_name_taken printer_unreachable qr_code range range_too_long rate_limited.429 redis_missing remote_id_not_yours
-  remote_id_taken replay role_locked sabit sabit_engeli self_edit site_group site_menu staff_ref_inactive staff_ref_taken staff_ref_unknown
-  stok_ayni_anahtar stok_birim stok_malzeme sube_secilemez synced_field.409 too_large too_many_groups too_many_pending too_soon training_day
-  training_mode unknown_key untrusted_callback validation.422 write_failed wrong_branch yedek_yok z_start_low zaten_panel
+  adres_gecersiz adres_yanlis auto_accept_user backup_failed bad_id bad_remote_id bad_restaurant bad_signature bilinmeyen_kip
+  branch_key_invalid branch_key_required branch_locked branch_managed busy cash_pair cloud collect_via_kind day_open.409
+  display_image_invalid display_image_large display_image_limit display_image_missing display_image_type donus_bekliyor donus_engeli
+  donus_yedek eod ertele_olmaz escalation forbidden.403 foto_gecersiz gecis_engelli gecis_suruyor gun_acik inbox_full internet invalid.400
+  invalid_value kip_degisti kitchen_alarm ladmin_asil_degil ladmin_cok_deneme ladmin_gerekli ladmin_hatali ladmin_iki_adim_kurulmali
+  ladmin_kilitli ladmin_kod_hatali ladmin_oturum_doldu ladmin_sube_secilemez ladmin_sunucu ladmin_ulasilamadi ladmin_unavailable
+  ladmin_yanit ladmin_zaten_kurulu lafmaliyet_costs lafmaliyet_modpos lafmaliyet_push last_patron license_inactive list_missing live
+  menu_bagli_degil menu_yenile menu_yenile_sik merkez method mobil_alan mobil_profil mw_unreachable new_pin_required no_branch no_chain_code
+  no_plan no_printer_address no_update not_configured.409 not_configured.503 not_installed not_local not_setup_mode not_supported not_synced
+  not_table not_test_mode nothing order_not_found other_branch panel_anahtar panel_bagli_degil panel_degil panel_hiz panel_istemiyor
+  panel_key_invalid.503 panel_sube panel_uc_yok panel_ulasilamadi.502 panel_yanit.502 patron_gerekir patron_only pin_changed pin_invalid.400
+  pin_invalid.403 pin_sample pin_taken pos_name_reserved pos_name_taken printer_unreachable qr_code range rate_limited.429
+  remote_id_not_yours remote_id_taken replay role_locked sabit sabit_engeli self_edit site_group site_menu staff_ref_inactive
+  staff_ref_taken staff_ref_unknown stok_ayni_anahtar stok_birim stok_malzeme sube_secilemez synced_field.409 too_many_groups too_soon
+  training_day training_mode unknown_key untrusted_callback validation.422 write_failed wrong_branch yedek_yok z_start_low zaten_panel
 `
   .trim()
   .split(/\s+/);
 
-/** Hata kuran çağrılar: durum (sabitse sayı, değilse kaçıncı değer), ileti, kod ve ek bilginin yeri */
-const CAGRILAR: Record<string, { durum: number | { yer: number }; ileti: number; kod: number; ek: number }> = {
+/** Hata kuran çağrılar: durum (sabitse sayı, değilse kaçıncı değer), ileti, kod, ek bilginin yeri ve verilmezse çeşidi */
+const CAGRILAR: Record<string, { durum: number | { yer: number }; ileti: number; kod: number; ek: number; cesit?: string }> = {
   HttpError: { durum: { yer: 0 }, ileti: 1, kod: 2, ek: 3 },
   fail: { durum: { yer: 0 }, ileti: 1, kod: 2, ek: 3 },
   bad: { durum: 400, ileti: 0, kod: 1, ek: 2 },
   conflict: { durum: 409, ileti: 0, kod: 1, ek: 2 },
+  // Panel yolunun kapanması (api/_panel-fiyat.ts, api/_kontrol.ts): neden ekranda `menu.neden` ya da kaydetme hatası olur
+  kapali: { durum: { yer: 2 }, ileti: 0, kod: 1, ek: 3, cesit: 'fiyat' },
 };
 const root = join(__dirname, '..');
 
@@ -120,12 +120,14 @@ function kullanimlar(): { hepsi: Map<string, string>; koddan: Kullanim[] } {
         const a = n.arguments ?? [];
         const ekler = alanlari(a[c.ek]);
         // Bulutta dördüncü değer çeşidin kendisi, kasada `{ kural }` ya da `{ ek }` taşıyan nesne
-        const cesitler = a[c.ek] && ts.isStringLiteralLike(a[c.ek]!) ? degerler(a[c.ek]) : ekler.has('kural') ? degerler(ekler.get('kural')) : [];
+        const cesitler = a[c.ek] && ts.isStringLiteralLike(a[c.ek]!) ? degerler(a[c.ek]) : ekler.has('kural') ? degerler(ekler.get('kural')) : c.cesit ? [c.cesit] : [];
         ekle(n, a[c.kod], typeof c.durum === 'number' ? [String(c.durum)] : degerler(a[c.durum.yer]), ekler, cesitler, sozlukten(n, a[c.ileti]));
       } else if (ts.isObjectLiteralExpression(n)) {
         // Yanıtı elle yazılan hata: `{ error, code }` (durumu nesnede ya da `json(…, 429)`ün ikinci değerinde)
         const alan = alanlari(n);
         const ust = n.parent;
+        // Okumanın 200 ile dönen kapalı yanıtı: `{ ok: false, neden, kod, kural }`
+        if (alan.has('neden') && alan.has('kod') && alan.has('ok')) ekle(n, alan.get('kod'), degerler(alan.get('durum')), alan, degerler(alan.get('kural')), false);
         if (alan.has('error') && alan.has('code')) ekle(n, alan.get('code'), degerler(alan.get('status') ?? (ts.isCallExpression(ust) ? ust.arguments[1] : undefined)), alan, degerler(alan.get('kural')), false);
       }
       ts.forEachChild(n, gez);
@@ -172,6 +174,29 @@ describe('hata kodlarının İngilizcesi', () => {
     // Yer tutucu yanıttan dolmazsa ekran sunucunun Türkçesine düşer
     expect(ceviriliMi(u('rate_limited', { durum: 429 }))).toBe(false);
     expect(ceviriliMi(u('rate_limited', { durum: 429, alanlar: ['beklemeSn'] }))).toBe(true);
+  });
+
+  it('Uzaktan ekranlarının çağırdığı uçlarda çevrilmemiş hata yok; bulutta kalanlar uygulamalar arası uçlarda', () => {
+    // Kasanın, panelin, sitenin ve platformların çağırdığı uçlar (kişinin ekranına çıkmaz), girişin 15 dakikalık sınırı
+    // (iletisini src/lib/uyeHatasi.ts kurar) ve gerekçesini kasanın sürüm denetiminin kurduğu iki kod (docs/KALANLAR.md)
+    const MAKINE = /^(bad_signature|bad_id|bad_remote_id|bad_restaurant|branch_key_\w+|other_branch|inbox_full|remote_id_\w+|merkez|order_not_found|untrusted_callback|mw_unreachable|no_chain_code|replay|license_inactive|pin_changed|method|forbidden\.403|invalid\.400|panel_key_invalid\.503|not_configured\.503|rate_limited\.429)$/;
+    const bulut = eksik.filter((u) => u.yer.startsWith('api/')).filter((u) => !MAKINE.test(adi(u)));
+    expect([...new Set(bulut.map((u) => adi(u)))].sort()).toEqual(['donus_engeli', 'sabit_engeli']);
+    // Kod ortak, ucu değil: kişinin uçlarında çeşitsiz hız sınırı ve kurulum hatası kalmaz
+    const kisinin = eksik.filter((u) => /^api\/_(kontrol|asistan|bildirim|paket-anahtar|panel-fiyat)\.ts/.test(u.yer)).map((u) => `${adi(u)} (${u.yer.split(':')[0]})`);
+    expect([...new Set(kisinin)].sort()).toEqual(['bad_signature (api/_bildirim.ts)', 'donus_engeli (api/_kontrol.ts)', 'sabit_engeli (api/_kontrol.ts)']);
+  });
+
+  it('fiyat ucunun kodları ve panelden gelenler çevrili', () => {
+    for (const kod of ['not_configured', 'panel_key_invalid', 'panel_ulasilamadi', 'panel_eski', 'panel_yanit', 'panel_baglanti', 'eposta_yok', 'sube_uyusmuyor', 'sube_yok', 'remote_readonly', 'demo']) {
+      const u = koddan.filter((x) => x.kod === kod && x.cesit?.startsWith('fiyat'));
+      expect(u.length, kod).toBeGreaterThan(0);
+      expect(u.every(ceviriliMi), kod).toBe(true);
+    }
+    // Panelin fiyat ucunun kendi kodları kaynakta yazmaz, bulut olduğu gibi geçirir (api/_kontrol.ts kontrolMenu)
+    for (const kod of ['stale', 'site', 'rule', 'item_not_found', 'not_admin', 'home_timed', 'taban_etkiler', 'not_owner', 'sabitlenemedi', 'duplicate', 'in_progress', 'invalid', 'server_error', 'panel_hata', 'rate_limited']) expect(Object.hasOwn(en, `hata.${kod}.fiyat`), kod).toBe(true);
+    // Şubesi sınırlı üyenin çeşitleri (öteki şube söylenmez)
+    for (const kod of ['taban_etkiler', 'not_owner', 'sabitlenemedi']) for (const cesit of ['fiyatSubesiz', 'iptalSubesiz']) expect(Object.hasOwn(en, `hata.${kod}.${cesit}`), `${kod}.${cesit}`).toBe(true);
   });
 
   it('hesap ekranlarının ve Uzaktan girişinin bütün iletileri çevrili', () => {

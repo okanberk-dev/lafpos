@@ -13,12 +13,11 @@ import type * as yardimci from '../src/pages/kontrol/yardimci';
 /**
  * AsilPOS Uzaktan'ın hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Sürüm) ve giriş sayfası İngilizce: hesabı
  * İngilizce olan kişi bu ekranlarda Türkçe söz görmez (veri dışında: adlar, sunucunun yazdığı işlem özeti). Türkçe çizim
- * önceki sürümle bayt bayt aynı: tests/uzaktan-dil-ekranlar.test.ts. Asistan kartı henüz çevrilmedi, sayılmaz
+ * önceki sürümle bayt bayt aynı: tests/uzaktan-dil-ekranlar.test.ts. Asistan kartı da (K4)
  */
 vi.mock('@/components/ui/Modal', () => ({
   Modal: ({ title, subtitle, children, footer }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) => createElement('div', { role: 'dialog' }, createElement('h2', null, title), createElement('p', null, subtitle), children, footer),
 }));
-vi.mock('@/pages/kontrol/AsistanKarti', () => ({ AsistanKarti: () => null }));
 
 const AN = Date.parse('2026-12-14T21:40:00+03:00');
 const TR_HARF = /[çğıöşüÇĞİÖŞÜ]/;
@@ -190,7 +189,7 @@ describe('Menü ve Kasa sekmelerinde Geçmiş’in adı', () => {
     expect(y.gunSonuNedeni(kuyrukta, simdi, y.gecmisAdiyla(enT, trT))).toContain('shows in Geçmiş once');
     expect(y.gunSonuNedeni(kuyrukta, simdi)).toBe('Gün sonu isteği sırada: kasa alınca sonucu Geçmiş’te görünür; vazgeçmek için Geri al');
     expect(y.paylasilanNotu()).toBe('Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez (Geçmiş’ten edilir); dokunursanız bu satır için yeni istek gider');
-    expect(GECMISLI.length).toBe(11);
+    expect(GECMISLI.length).toBe(14);
     for (const k of GECMISLI) {
       expect(y.gecmisAdiyla(enT, enT)(k), k).toContain('History');
       expect(y.gecmisAdiyla(enT, enT)(k), k).not.toMatch(/\{gecmis\}|Geçmiş/);
