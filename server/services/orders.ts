@@ -325,7 +325,8 @@ export function createOrder(t: Tx, actor: Actor, fx: Effects, input: CreateOrder
   }
   if (input.type === 'tezgah' && input.reuse) {
     // Yalnız bu cihazın kendi boş tezgâh adisyonu yeniden kullanılır (istemci kimliğini verir): aynı PIN'le açık
-    // iki kasa aynı adisyonu almasın. İndirimli, bölünmüş, müşterili ya da notlu adisyon yeni satış değildir
+    // iki kasa aynı adisyonu almasın. İndirimli, bölünmüş, müşterili ya da notlu adisyon yeni satış değildir.
+    // Mağazada kasiyer değişince de: boş satış sıradaki kasiyerin olur, geride sahipsiz satış kalmaz
     const prev = t.select().from(schema.orders).where(eq(schema.orders.id, input.reuse)).get();
     if (
       prev &&
@@ -333,7 +334,7 @@ export function createOrder(t: Tx, actor: Actor, fx: Effects, input: CreateOrder
       prev.type === 'tezgah' &&
       prev.source === 'pos' &&
       prev.dayId === day.id &&
-      prev.openedBy === actor.user.id &&
+      (prev.openedBy === actor.user.id || kasadaEkAcik('magazaSatis', t)) &&
       !prev.customerId &&
       !prev.note &&
       !prev.numarator &&
@@ -341,7 +342,11 @@ export function createOrder(t: Tx, actor: Actor, fx: Effects, input: CreateOrder
       prev.splitPeople == null &&
       isEmptyOrder(t, prev.id)
     ) {
-      return prev;
+      if (prev.openedBy === actor.user.id) return prev;
+      t.update(schema.orders).set({ openedBy: actor.user.id, waiterId: actor.user.id, updatedAt: Date.now() }).where(eq(schema.orders.id, prev.id)).run();
+      const devralinan = loadOrder(t, prev.id);
+      orderEvents(fx, devralinan, actor.user.id, 'order.updated');
+      return devralinan;
     }
   }
   if (input.type === 'paket') needDirect(actor, 'paket.yonet');

@@ -1200,6 +1200,8 @@ export interface OpenCheckDTO {
   items: number;
   /** Ürünü ve ödemesi olmayan adisyon: toplu kapatmada silinir (iptal, nedensiz ve onaysız) */
   empty: boolean;
+  /** Yalnız mağazada: hiç dokunulmamış satışı gün sonu kendisi kapatır; ekran saymaz ve listelemez */
+  kendiKapanir?: true;
   openedAt: number;
   /** Listenin gördüğü sürüm: toplu kapatma bununla gider, arada değişen adisyon kapanmaz */
   updatedAt: number;

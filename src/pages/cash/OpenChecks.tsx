@@ -15,6 +15,7 @@ import { Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, hataCevirisi, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useCart } from '@/lib/cart';
+import { gunSonunuTutan } from '@/lib/acik-satis';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -107,7 +108,7 @@ export function OpenChecks({ dayId }: { dayId: string }) {
     return () => clearInterval(t);
   }, []);
 
-  const orders = q.data?.orders ?? [];
+  const orders = gunSonunuTutan(q.data?.orders ?? []);
   if (q.isPending) {
     return (
       <div aria-hidden="true" className="rounded-[var(--r-card)] bg-surface-2 px-4 py-3">

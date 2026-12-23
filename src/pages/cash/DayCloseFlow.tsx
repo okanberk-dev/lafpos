@@ -12,6 +12,7 @@ import { Chip, Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { applyNumpadKey, Numpad } from '@/components/ui/Numpad';
 import { Notice } from '@/components/ui/misc';
+import { gunSonunuTutan } from '@/lib/acik-satis';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useAuth } from '@/lib/auth';
@@ -146,7 +147,7 @@ export function DayCloseFlow({
     enabled: open && !!day && !result,
     refetchInterval: 30_000,
   });
-  const openCount = checks.data?.orders.length ?? 0;
+  const openCount = gunSonunuTutan(checks.data?.orders ?? []).length;
   const hadChecks = useRef(false);
   if (openCount > 0) hadChecks.current = true;
   // Pencere her açılışta yeniden bakar: önceki açılışta görülen liste bu açılışın adımını tutmasın
@@ -155,8 +156,8 @@ export function DayCloseFlow({
   }, [open]);
   useEffect(() => {
     if (!open || result || d.step !== 0 || !checks.data || checks.isFetching) return;
-    if (!checks.data.orders.length && !hadChecks.current) set({ step: 1 });
-  }, [open, result, d.step, checks.data, checks.isFetching]);
+    if (!openCount && !hadChecks.current) set({ step: 1 });
+  }, [open, result, d.step, checks.data, checks.isFetching, openCount]);
 
   const total = kurusOf(d.totalText);
   const counted = d.counted && d.totalText !== '';
