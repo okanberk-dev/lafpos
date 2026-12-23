@@ -431,7 +431,6 @@ async function kafe(browser, step) {
       const adlar = [...veri, ...OZGUN_TERIMLER, ...MUSTERI_EKRANI_METNI, ...[...tam.sections, ...tam.tables, ...tam.stations].map((x) => x.name), ...tam.optionGroups.flatMap((g) => [g.name, ...g.items.map((o) => o.name)]), tam.branchName].filter(Boolean);
       const bolumler = ['yazarkasa', 'platformlar', 'masa-plani', 'secenekler', 'mal-girisi', 'musteri-ekrani', 'entegrasyon', 'baglanti-bilgileri'].map((x) => `/yonetim/${x}`);
       await yonetimGez(browser, server.base, api.tokens.patron, 'bilgisayar', 'kafe-en', bolumler, adlar);
-      await api.call('patron', 'PATCH', '/auth/me/dil', { dil: null });
     });
     for (const viewport of ['telefon', 'bilgisayar']) {
       await step(`kafe: Yardım İngilizce (${viewport})`, async () => {
