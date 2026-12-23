@@ -5,6 +5,8 @@ import { Chip } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Badge, Card, EmptyState, Notice } from '@/components/ui/misc';
 import { errorMessage, put } from '@/lib/api';
+import { useT } from '@/lib/dil';
+import { useKapi } from '@/lib/profilKapisi';
 import { toast } from '@/lib/toast';
 
 /** GET /cash/days/:id `worked`: o gün çalışanlar (docs/03-ENTEGRASYON.md §4.8) */
@@ -26,6 +28,7 @@ export interface WorkedDTO {
  * lafmaliyet'e yeniden gider
  */
 export function WorkedStaffCard({ dayId, worked, editable, onSaved }: { dayId: string; worked: WorkedDTO; editable: boolean; onSaved: () => void }) {
+  const t = useT();
   const [editing, setEditing] = useState(false);
   const byId = new Map(worked.people.map((p) => [p.id, p]));
   const people = worked.ids
@@ -35,24 +38,24 @@ export function WorkedStaffCard({ dayId, worked, editable, onSaved }: { dayId: s
   const anyLinked = worked.people.some((p) => p.linked);
   return (
     <Card
-      title="Bugün çalışanlar"
-      subtitle={worked.corrected ? 'Elle düzeltildi' : 'Günün kayıtlarından: adisyon, ödeme, kasa hareketi, gün açma ve kapama'}
+      title={t('calisanlar.baslik')}
+      subtitle={worked.corrected ? t('calisanlar.elle') : t('calisanlar.kayittan')}
       actions={
         editable ? (
           <Button size="sm" icon={<Pencil className="size-4" />} className="pointer-coarse:min-h-11" onClick={() => setEditing(true)}>
-            Düzelt
+            {t('calisanlar.duzelt')}
           </Button>
         ) : undefined
       }
     >
       {people.length === 0 ? (
-        <EmptyState compact icon={<Users />} title={worked.corrected ? 'Bu gün kimse çalışmadı olarak düzeltildi' : 'Kayıtlarda çalışan yok'} />
+        <EmptyState compact icon={<Users />} title={worked.corrected ? t('calisanlar.kimseYok') : t('calisanlar.kayitYok')} />
       ) : (
-        <ul className="flex flex-wrap gap-2 px-4 py-3" aria-label="Çalışanlar">
+        <ul className="flex flex-wrap gap-2 px-4 py-3" aria-label={t('calisanlar.etiket')}>
           {people.map((p) => (
             <li key={p.id} className="flex items-center gap-1.5 rounded-[var(--r-chip)] border border-[var(--admin-border)] bg-surface-2 px-3 py-1.5 text-sm">
               <span className="font-medium">{p.name}</span>
-              {anyLinked && !p.linked && <Badge>Asil yönetim paneline bağlı değil</Badge>}
+              {anyLinked && !p.linked && <Badge>{t('calisanlar.bagliDegil')}</Badge>}
             </li>
           ))}
         </ul>
@@ -63,6 +66,9 @@ export function WorkedStaffCard({ dayId, worked, editable, onSaved }: { dayId: s
 }
 
 function WorkedEditor({ dayId, worked, onClose, onSaved }: { dayId: string; worked: WorkedDTO; onClose: () => void; onSaved: () => void }) {
+  const t = useT();
+  // Yemek kartı kapısı kapalı şubede (mağaza, yurt dışı) yemek kartından söz edilmez
+  const yemekKarti = useKapi('yemekKarti');
   const [picked, setPicked] = useState<string[]>(worked.ids);
   const [saving, setSaving] = useState(false);
   const derived = new Set(worked.derivedIds);
@@ -71,7 +77,7 @@ function WorkedEditor({ dayId, worked, onClose, onSaved }: { dayId: string; work
     setSaving(true);
     try {
       await put(`/cash/days/${dayId}/worked`, { userIds });
-      toast.ok(userIds == null ? 'Çalışanlar kayıtlara döndü' : 'Çalışanlar kaydedildi');
+      toast.ok(userIds == null ? t('calisanlar.kayitlaraDondu') : t('calisanlar.kaydedildi'));
       onSaved();
       onClose();
     } catch (e) {
@@ -85,33 +91,33 @@ function WorkedEditor({ dayId, worked, onClose, onSaved }: { dayId: string; work
       open
       onClose={onClose}
       size="md"
-      title="Bugün çalışanları düzelt"
-      subtitle="Ortak girişle çalışanı ya da hiç giriş yapmayanı ekleyin, yalnız günü kapatanı çıkarın"
+      title={t('calisanlar.duzeltBaslik')}
+      subtitle={t('calisanlar.duzeltAlt')}
       footer={
         <>
           {worked.corrected && (
             <Button icon={<RotateCcw className="size-4" />} disabled={saving} onClick={() => void save(null)}>
-              Kayıtlara döndür
+              {t('calisanlar.kayitlaraDondur')}
             </Button>
           )}
           <div className="flex-1" />
-          <Button onClick={onClose}>Vazgeç</Button>
+          <Button onClick={onClose}>{t('ui.vazgec')}</Button>
           <Button variant="primary" icon={<Save className="size-4" />} loading={saving} onClick={() => void save(picked)}>
-            Kaydet
+            {t('siparis.kaydet')}
           </Button>
         </>
       }
     >
       <div className="space-y-3 p-4">
-        <div role="group" aria-label="Çalışanlar" className="flex flex-wrap gap-2">
+        <div role="group" aria-label={t('calisanlar.etiket')} className="flex flex-wrap gap-2">
           {worked.people.map((p) => (
             <Chip key={p.id} on={picked.includes(p.id)} tone="ink" className="pointer-fine:min-h-11" onClick={() => toggle(p.id)}>
               {p.name}
-              {derived.has(p.id) && <span className="sr-only"> (kayıtlarda var)</span>}
+              {derived.has(p.id) && <span className="sr-only"> {t('calisanlar.kayitlardaVar')}</span>}
             </Chip>
           ))}
         </div>
-        <Notice tone="info">Kaydedince gün Asil yönetim paneline yeniden gider; Asil yönetim paneli yemek kartı günlerini yalnız personeline bağlı kişilerde sayar (Yönetim › Personel)</Notice>
+        <Notice tone="info">{t(yemekKarti ? 'calisanlar.kafeNot' : 'calisanlar.magazaNot')}</Notice>
       </div>
     </Modal>
   );

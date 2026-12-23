@@ -73,7 +73,9 @@ describe('ekranın kuralları (kaynak)', () => {
   });
 
   it('ödeme iptali bankada iptal edilecek tutarı (bahşiş dahil) söyler', () => {
-    expect(src('PaymentModal.tsx')).toMatch(/body: tt\('odeme\.iptal\.govde', \{ odeme: `\$\{p\.methodName\} · \$\{tl\(p\.amount \+ p\.tip\)\}/);
+    expect(src('PaymentModal.tsx')).toContain("const tutar = `${hazirAd('odeme', p.methodName)} · ${tl(p.amount + p.tip)}`;");
+    expect(src('PaymentModal.tsx')).toContain("body: tt('odeme.iptal.govde', { odeme: p.tip > 0 ? tt('odeme.bahsisDahilParantez', { metin: tutar, tutar: tl(p.tip) }) : tutar }),");
+    expect(cevir('tr', 'odeme.bahsisDahilParantez', { metin: 'Nakit · ₺110,00', tutar: '₺10,00' })).toBe('Nakit · ₺110,00 (₺10,00 bahşiş dahil)');
   });
 
   it('hediye içecekten sonra adisyondaki damga sayısı hemen düşer (düğme ikinci hediyeye açık kalmaz)', () => {

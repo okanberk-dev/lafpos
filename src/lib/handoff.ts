@@ -1,4 +1,5 @@
 import { errorMessage, post } from './api';
+import { t } from './dil';
 import { toast } from './toast';
 
 /**
@@ -15,9 +16,9 @@ export async function deliverItems(itemIds: string[], name: string, refresh: () 
     return false;
   }
   void refresh();
-  toast.ok(`${name} teslim edildi`, {
+  toast.ok(t('hazirSerit.bildirim', { ad: name }), {
     action: {
-      label: 'Geri al',
+      label: t('siparis.geriAl'),
       run: () =>
         void post('/kitchen/status', { itemIds, status: 'hazir' }).then(
           () => void refresh(),

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { MiddlewareHandler } from 'hono';
-import { ekAcik, kapiAcik, PROFIL_KAPALI, type ProfilEkAnahtari, profilEkKapaliMetni, profilEkOzelligiKapali, PROFIL_ODEME_CINSLERI, PROFIL_ROLLERI, yetkiAcik, type ProfilKapiAnahtari, profilKapaliMetni, ucKapisi } from '@shared/profil-ekranlari';
+import { ekAcik, kapiAcik, PROFIL_KAPALI, type ProfilEkAnahtari, profilEkKapaliMetni, profilEkOzelligiKapali, PROFIL_ODEME_CINSLERI, PROFIL_ROLLERI, yetkiAcik, type ProfilKapiAnahtari, profilKapaliMetni, profilKapaliNedeni, ucKapisi } from '@shared/profil-ekranlari';
 import type { Permission, Role } from '@shared/permissions';
 import { fisDili, type SubeProfili } from '@shared/profil';
 import { type DB, db, schema, type Tx } from '../db/client';
@@ -16,7 +16,10 @@ import { kasaProfili } from './profil';
 
 /** Kapalı kapının hatası */
 export function profilKapaliHatasi(kapi: ProfilKapiAnahtari, p: SubeProfili = kasaProfili()): HttpError {
-  return new HttpError(403, profilKapaliMetni(kapi, p), PROFIL_KAPALI, { kapi });
+  // Adı ve nedeni sözlükte: ekranını İngilizce gören kişi ve İngilizce şube iletiyi kendi dilinde okur. `dil` oturumsuz çağrı
+  // ekranı için (kişisi yok, şubenin dilini bilmez); yalnız Türkçe olmayan şubede gider
+  const neden = profilKapaliNedeni(kapi, p) === 'isTuru' ? 'hata.profil_kapali.magazada' : 'hata.profil_kapali.ulkede';
+  return new HttpError(403, profilKapaliMetni(kapi, p), PROFIL_KAPALI, { kapi, ...(p.dil !== 'tr' ? { dil: p.dil } : {}) }).sozlu(neden, { ozellik: { anahtar: `hata.profil_kapali.kapi.${kapi}` } });
 }
 
 /** Kapı kapalıysa 403 fırlatır (gövdeye bağlı kapılar: masa siparişi, kişi sayısı, ayar alanı, porsiyon) */

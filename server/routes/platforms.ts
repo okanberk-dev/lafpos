@@ -4,7 +4,7 @@ import { AUTO_ACCEPT_MAX_LIMIT, PLATFORM_MODES, PLATFORMS, type PlatformId, type
 import { db, tx } from '../db/client';
 import { type AppEnv, actorFrom, can, requirePermission } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { body, conflict, HttpError, patchOf } from '../lib/http';
+import { body, conflict, HttpError, ileti, patchOf } from '../lib/http';
 import { seesCommission } from '../delivery/commission';
 import { acceptFlow, announceReject, autoAccept, liveStatus, rejectWhileAutoAccepting, withDecisionLock } from '../delivery/live';
 import {
@@ -34,7 +34,7 @@ function write<T>(fn: (t: Parameters<Parameters<typeof tx>[0]>[0], fx: Effects) 
 }
 
 const platformParam = (raw: string): PlatformId => {
-  if (!(PLATFORMS as readonly string[]).includes(raw)) throw new HttpError(404, 'Böyle bir platform yok', 'not_found');
+  if (!(PLATFORMS as readonly string[]).includes(raw)) throw new HttpError(404, ileti('hata.paket.platformYok'), 'not_found');
   return raw as PlatformId;
 };
 
@@ -128,14 +128,14 @@ platformRoutes.post('/orders/:id/reject', async (c) => {
   const user = c.get('user');
   requirePermission(user, 'paket.yonet');
   const input = await body(c, z.object({ reason: z.string().max(100) }));
-  if (!input.reason.trim()) throw new HttpError(400, 'Ret nedeni seçilmeli', 'reason_required');
+  if (!input.reason.trim()) throw new HttpError(400, ileti('hata.paket.retNedeni'), 'reason_required');
   // Otomatik kabul o an platforma kabul yazıyorsa ret gitmez: 409 `auto_accepting` (kabul edilirse adisyondan iptal),
   // deneme denetim kaydına
   return withDecisionLock(
     c.req.param('id'),
     async () => {
       const row = getPlatformOrder(db, c.req.param('id'));
-      if (row.status !== 'bekliyor') throw conflict('Sipariş artık onay beklemiyor', 'not_pending');
+      if (row.status !== 'bekliyor') throw conflict(ileti('hata.paket.beklemiyor'), 'not_pending');
       const notifiedStatus = await announceReject(row, input.reason.trim());
       write((t, fx) => rejectPlatformOrder(t, user, fx, row.id, input.reason, { notifiedStatus }));
       return c.json({ ok: true });

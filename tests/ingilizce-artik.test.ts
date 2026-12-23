@@ -433,7 +433,7 @@ describe('kaynak', () => {
       ['#12 adisyon', 'Sale #12'],
       ['#7 adisyon (yazarkasa)', 'Sale #7 (cash register)'],
       ['Ödeme iptali: Yanlış müşteri', 'Payment cancelled: Yanlış müşteri'],
-      ['Yazarkasa fiş iptali: Hatalı fiş', 'Cash register receipt cancelled: Hatalı fiş'],
+      ['Yazarkasa fiş iptali: Hatalı fiş', 'Cash register receipt voided: Hatalı fiş'],
       ['Elle yazılan not', 'Elle yazılan not'],
       ['#12 adisyonu', '#12 adisyonu'],
     ];
@@ -441,10 +441,12 @@ describe('kaynak', () => {
       expect(hareketNotu(kayit, 'tr', tr_), kayit).toBe(kayit);
       expect(hareketNotu(kayit, 'en', en_), kayit).toBe(ingilizce);
     }
+    // Ekran içindeki nedeni de çevirir
+    expect(hareketNotu('Ödeme iptali: Adisyon iptali', 'en', en_, () => 'Bill cancelled')).toBe('Payment cancelled: Bill cancelled');
     // Sözlüğün Türkçesi kaydın kalıbını kurar
     expect(tr_('musteriler.not.adisyon', { no: 12 })).toBe('#12 adisyon');
     expect(tr_('musteriler.not.fisIptali', { neden: 'x' })).toBe('Yazarkasa fiş iptali: x');
-    expect(read('src/pages/CustomersPage.tsx')).toContain('{l.note ? hareketNotu(l.note, dil, tt) : tt(LEDGER_LABEL[l.kind])}');
+    expect(read('src/pages/CustomersPage.tsx')).toContain('{l.note ? hareketNotu(l.note, dil, tt, nedenAdi) : tt(LEDGER_LABEL[l.kind])}');
   });
 
   it('Müşteriler: tarih ve tutar ipucu ekranın dilinde; kayda giden değerler aynı', () => {

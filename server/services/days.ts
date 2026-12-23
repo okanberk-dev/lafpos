@@ -818,10 +818,10 @@ export function workedUserIdsOf(t: Tx | DB, day: Pick<DayRow, 'id' | 'openedBy' 
  */
 export function setWorkedUsers(t: Tx, actor: { id: string; name: string }, fx: Effects, dayId: string, userIds: string[] | null): DayRow {
   const day = getDay(t, dayId);
-  if (!day.closedAt) throw conflict('Çalışanlar gün sonundan sonra düzeltilir (Kasa › Geçmiş günler)', 'day_open');
+  if (!day.closedAt) throw conflict(ileti('hata.gun.calisanlarSonra'), 'day_open');
   const names = new Map(t.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).all().map((u) => [u.id, u.name]));
   const ids = userIds == null ? null : [...new Set(userIds)];
-  if (ids?.some((id) => !names.has(id))) throw new HttpError(422, 'Listede olmayan personel seçildi; sayfayı yenileyip yeniden seçin', 'validation');
+  if (ids?.some((id) => !names.has(id))) throw new HttpError(422, ileti('hata.gun.personelListede'), 'validation');
   const before = workedUserIdsOf(t, day);
   const derived = new Set(before.derived);
   const picked = new Set(ids);

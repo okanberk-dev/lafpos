@@ -9,8 +9,10 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { DEMO } from '@/lib/demo';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { FotoHazirlikHatasi, fotoHazirla, type HazirFoto } from '@/lib/gunFotografi';
 import { REMOTE } from '@/lib/remote';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 
 export const GUN_FOTO_KEY = 'gun-fotografi';
 
@@ -68,6 +70,8 @@ export function DayClosePhotoSlot({ day, device, onSkip }: { day: { id: string; 
  * Aynı fotoğrafın yeniden denemesi panelde ikinci kayıt açmaz. Eski panelde (uç yok) ve internet yokken sade bir not.
  */
 export function DayClosePhoto({ dayId, device, onSkip }: { dayId: string; device: 'token' | 'pavo' | null; onSkip?: () => void }) {
+  const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const id = useId();
   const status = useQuery({
@@ -105,6 +109,7 @@ export function DayClosePhoto({ dayId, device, onSkip }: { dayId: string; device
   if (skipped || status.isError || !status.data || status.data.durum === 'kapali') return null;
   const d = status.data;
   const fis = FOTO_FISI[fotoFisi(device, d)];
+  const baslik = sunucuMetni(dil, fis.baslik);
   // Fotoğraf eklenemeyen durumlar: yalnız not (eski panel, son 14 gün dışı, elle rapor, panelin saymadığı gün)
   const closed = d.durum === 'eski_panel' || d.durum === 'gun_disi' || d.durum === 'rapor_elle' || (d.durum === 'gun_yok' && d.gonderildi);
 
@@ -116,7 +121,7 @@ export function DayClosePhoto({ dayId, device, onSkip }: { dayId: string; device
     try {
       setPhoto(await fotoHazirla(file));
     } catch (e) {
-      setProblem({ text: e instanceof FotoHazirlikHatasi ? e.message : FOTO_METIN.buyuk, retry: false });
+      setProblem({ text: e instanceof FotoHazirlikHatasi ? sunucuMetni(dil, e.message) : sunucuMetni(dil, FOTO_METIN.buyuk), retry: false });
     } finally {
       setPreparing(false);
       if (input.current) input.current.value = '';
@@ -133,9 +138,9 @@ export function DayClosePhoto({ dayId, device, onSkip }: { dayId: string; device
         // Sürmekte olan durum sorusu (internet yokken dakikada bir) eski notu geri yazmasın
         await qc.cancelQueries({ queryKey: [GUN_FOTO_KEY, dayId] });
         qc.setQueryData<FotoDurumu>([GUN_FOTO_KEY, dayId], (old) => (old ? gonderimSonrasi(old, r) : old));
-        setDone(r.durum === 'bekliyor' ? 'Fotoğraf gönderildi; gün raporu yazılınca bağlanır' : 'Fotoğraf Asil yönetim paneline gönderildi');
+        setDone(r.durum === 'bekliyor' ? t('gunFoto.bekliyor') : t('gunFoto.gonderildi'));
         setPhoto(null);
-      } else setProblem({ text: r.mesaj, retry: r.yeniden });
+      } else setProblem({ text: sunucuMetni(dil, r.mesaj), retry: r.yeniden });
     } catch (e) {
       // Kasa sunucusuna ulaşılamadı ya da sunucu hatası: aynı fotoğraf yeniden denenebilir (panelde çift kayıt olmaz)
       setProblem({ text: errorMessage(e), retry: !(e instanceof ApiError) || e.status === 0 || e.status >= 500 });
@@ -150,7 +155,7 @@ export function DayClosePhoto({ dayId, device, onSkip }: { dayId: string; device
     if (!closed) void pick(e.dataTransfer.files?.[0]);
   };
 
-  const note = d.durum === 'eski_panel' ? FOTO_METIN.eskiPanel : d.mesaj;
+  const note = sunucuMetni(dil, d.durum === 'eski_panel' ? FOTO_METIN.eskiPanel : d.mesaj);
 
   return (
     <section
@@ -168,15 +173,15 @@ export function DayClosePhoto({ dayId, device, onSkip }: { dayId: string; device
         <Camera aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-ink-2" />
         <div className="min-w-0 flex-[1_1_14rem]">
           <h4 id={id} className="text-sm font-semibold text-ink">
-            {fis.baslik} <span className="font-normal text-muted">· isteğe bağlı</span>
+            {baslik} <span className="font-normal text-muted">{t('gunFoto.istege')}</span>
           </h4>
           {/* Eklenemeyen durumda "buradan ekleyebilirsiniz" ipucu yok: yalnız aşağıdaki not (telefon yolu) */}
-          {!closed && <p className="text-pretty text-sm text-ink-2">{fis.metin}</p>}
+          {!closed && <p className="text-pretty text-sm text-ink-2">{sunucuMetni(dil, fis.metin)}</p>}
         </div>
         {d.var > 0 && (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-ink">
             <CircleCheck aria-hidden="true" className="size-3.5" />
-            Eklendi ({d.var})
+            {t('gunFoto.eklendi', { sayi: d.var })}
           </span>
         )}
       </div>
@@ -196,11 +201,11 @@ export function DayClosePhoto({ dayId, device, onSkip }: { dayId: string; device
             accept={FOTO_TURLERI}
             // Gizli: "Fotoğraf seç" düğmesi açar (1 px'lik görünmez hedef dokunma denetimine takılmasın)
             hidden
-            aria-label={`${fis.baslik}: dosya seç`}
+            aria-label={t('gunFoto.dosyaSec', { baslik })}
             onChange={(e) => void pick(e.target.files?.[0])}
           />
           {photo && (
-            <img src={photo.url} alt={`${fis.baslik} önizlemesi`} className="max-h-56 w-auto max-w-full rounded-xl border border-line bg-surface object-contain" />
+            <img src={photo.url} alt={t('gunFoto.onizleme', { baslik })} className="max-h-56 w-auto max-w-full rounded-xl border border-line bg-surface object-contain" />
           )}
           {problem && (
             <p role="alert" className="text-pretty text-[13px] text-danger-ink">
@@ -216,30 +221,30 @@ export function DayClosePhoto({ dayId, device, onSkip }: { dayId: string; device
             {photo ? (
               <>
                 <Button variant="primary" icon={problem?.retry ? <RotateCcw className="size-4" /> : <Send className="size-4" />} loading={sending} onClick={() => void send()}>
-                  {problem?.retry ? 'Yeniden dene' : 'Gönder'}
+                  {problem?.retry ? t('odeme.yenidenDene') : t('gunFoto.gonder')}
                 </Button>
                 <Button icon={<ImagePlus className="size-4" />} disabled={sending} loading={preparing} onClick={() => input.current?.click()}>
-                  Başka fotoğraf
+                  {t('gunFoto.baskaFoto')}
                 </Button>
               </>
             ) : (
               <Button icon={<ImagePlus className="size-4" />} loading={preparing} onClick={() => input.current?.click()}>
-                {d.var > 0 || done ? 'Bir fotoğraf daha ekle' : 'Fotoğraf seç'}
+                {d.var > 0 || done ? t('gunFoto.birDaha') : t('gunFoto.sec')}
               </Button>
             )}
             {!done && (
               <Button variant="ghost" disabled={sending} onClick={skip}>
-                Şimdi değil
+                {t('gunFoto.simdiDegil')}
               </Button>
             )}
-            <span className="text-xs text-muted pointer-coarse:hidden">ya da fotoğrafı buraya sürükleyin</span>
+            <span className="text-xs text-muted pointer-coarse:hidden">{t('gunFoto.surukleyin')}</span>
           </div>
         </>
       )}
       {closed && (
         <div>
           <Button variant="ghost" onClick={skip}>
-            Şimdi değil
+            {t('gunFoto.simdiDegil')}
           </Button>
         </div>
       )}

@@ -1,3 +1,5 @@
+import { cevir, type Dil, VARSAYILAN_DIL } from './dil/index.js';
+
 /**
  * Gün sonu penceresinin güncelleme iletisi (KAPANIŞTA-GÜNCELLE, 4 Aralık 2026). Aşamayı sunucu belirler
  * (server/lib/surum.ts kapanisGuncellemesi), metni pencere gösterir (src/pages/cash/KapanisGuncellemesi.tsx).
@@ -13,26 +15,24 @@ export interface KapanisGuncellemesi {
   yeni: { surum: string; build: number } | null;
 }
 
-/** Eski not: güncelleyicisi olmayan kurulumda ya da durum okunamazken */
-export const KAPANIS_ESKI_NOT = 'Bilgisayarı 10 dakika açık bırakın; güncellemeler kurulur';
-
 export type KapanisTonu = 'not' | 'bekle' | 'kur' | 'tamam' | 'hata';
 
-/** Saf: aşamadan pencerenin alt satırı (ton ve metin) */
-export function kapanisMetni(asama: KapanisAsamasi | null, yeni: KapanisGuncellemesi['yeni'] = null): { ton: KapanisTonu; metin: string } {
+/** Saf: aşamadan pencerenin alt satırı (ton ve metin), ekrana bakan kişinin dilinde */
+export function kapanisMetni(asama: KapanisAsamasi | null, yeni: KapanisGuncellemesi['yeni'] = null, dil: Dil = VARSAYILAN_DIL): { ton: KapanisTonu; metin: string } {
   switch (asama) {
     case 'denetleniyor':
-      return { ton: 'bekle', metin: 'Yeni sürüm var mı bakılıyor; bilgisayarı kapatmayın' };
+      return { ton: 'bekle', metin: cevir(dil, 'gunSonu.guncelleme.bakiliyor') };
     case 'kuruluyor':
       // İndirme de bu adıma sayılır (sahibin istediği tek ileti; indirme kafenin internetine göre biraz uzayabilir)
-      return { ton: 'kur', metin: `Güncelleme kuruluyor${yeni ? ` (AsilPOS ${yeni.surum})` : ''}, bilgisayarı kapatmayın (1–2 dk)` };
+      return { ton: 'kur', metin: yeni ? cevir(dil, 'gunSonu.guncelleme.kuruluyorSurum', { surum: yeni.surum }) : cevir(dil, 'gunSonu.guncelleme.kuruluyor') };
     case 'bitti':
-      return { ton: 'tamam', metin: 'Güncelleme kuruldu. Kapatabilirsiniz' };
+      return { ton: 'tamam', metin: cevir(dil, 'gunSonu.guncelleme.kuruldu') };
     case 'hata':
-      return { ton: 'hata', metin: 'Güncelleme şu an kurulamadı; eski sürüm çalışıyor. Kapatabilirsiniz, sonraki açılışta yeniden denenir' };
+      return { ton: 'hata', metin: cevir(dil, 'gunSonu.guncelleme.kurulamadi') };
     case 'yok':
-      return { ton: 'tamam', metin: 'Kapatabilirsiniz' };
+      return { ton: 'tamam', metin: cevir(dil, 'gunSonu.guncelleme.kapatabilirsiniz') };
     default:
-      return { ton: 'not', metin: KAPANIS_ESKI_NOT };
+      // Eski not: güncelleyicisi olmayan kurulumda ya da durum okunamazken
+      return { ton: 'not', metin: cevir(dil, 'gunSonu.guncelleme.acikBirakin') };
   }
 }

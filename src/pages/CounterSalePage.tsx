@@ -5,12 +5,14 @@ import { EmptyState, ErrorState, PageLoading } from '@/components/ui/misc';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { openCounterSale } from '@/lib/counter';
+import { useT } from '@/lib/dil';
 
 /**
  * Yeni satış (self ve yarı self servisin açılış ekranı, menüde "Satış"): bu cihazın boş tezgâh adisyonunu açar
  * ya da yeniden kullanır ve doğrudan adisyona geçer. Gün açılmamışsa kasaya yönlendiren boş durum.
  */
 export default function CounterSalePage() {
+  const t = useT();
   const boot = useBoot();
   const can = useCan();
   const navigate = useNavigate();
@@ -24,7 +26,7 @@ export default function CounterSalePage() {
     started.current = attempt;
     openCounterSale()
       .then((o) => navigate(`/adisyon/${o.id}`, { replace: true }))
-      .catch((e: unknown) => setError(e ?? new Error('Yeni satış açılamadı')));
+      .catch((e: unknown) => setError(e ?? new Error(t('yeniSatis.acilamadi'))));
   }, [boot.day, attempt, navigate]);
 
   if (!boot.day) {
@@ -32,16 +34,16 @@ export default function CounterSalePage() {
       <div className="grid h-full place-items-center p-4">
         <EmptyState
           art="kapi"
-          title="Gün açılmadı"
+          title={t('yeniSatis.gunAcilmadi')}
           action={
             can('kasa.gun') ? (
               <Button variant="primary" size="lg" onClick={() => navigate('/kasa')}>
-                Günü aç
+                {t('masalar.gunuAc')}
               </Button>
             ) : undefined
           }
         >
-          {can('kasa.gun') ? 'Satışa başlamak için önce kasada günü açın' : 'Satışa başlamak için yetkili birinin günü açması gerekiyor'}
+          {can('kasa.gun') ? t('yeniSatis.gunuAcin') : t('yeniSatis.yetkiliAcsin')}
         </EmptyState>
       </div>
     );
@@ -51,7 +53,7 @@ export default function CounterSalePage() {
     return (
       <div className="grid h-full place-items-center p-4">
         <ErrorState
-          title="Yeni satış açılamadı"
+          title={t('yeniSatis.acilamadi')}
           error={error}
           onRetry={() => {
             setError(null);
@@ -62,5 +64,5 @@ export default function CounterSalePage() {
     );
   }
 
-  return <PageLoading label="Yeni satış açılıyor…" />;
+  return <PageLoading label={t('yeniSatis.aciliyor')} />;
 }

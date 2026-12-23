@@ -12,7 +12,7 @@ import type { SiteKaraokeDTO } from '@shared/types';
 import { db, schema } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
-import { HttpError } from '../lib/http';
+import { HttpError, ileti } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { signedFetch } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
@@ -127,7 +127,7 @@ export function toSiteBooking(raw: unknown): SiteKaraokeBooking | null {
 /** `reservations` dizisi olmayan 200 (bakım sayfası, ağ geçidi) başarısız çekimdir: eldeki liste silinmez */
 export function parseKaraokeBody(json: unknown, day: string): { bookings: SiteKaraokeBooking[]; complete: boolean } {
   const body = json as { reservations?: unknown; complete?: unknown } | null;
-  if (!body || !Array.isArray(body.reservations)) throw new HttpError(502, 'Site karaoke listesi beklenen biçimde gelmedi', 'site_karaoke');
+  if (!body || !Array.isArray(body.reservations)) throw new HttpError(502, ileti('hata.metin', { neden: 'Site karaoke listesi beklenen biçimde gelmedi' }), 'site_karaoke');
   const rows = body.reservations.map(toSiteBooking);
   const bookings = rows.filter((b): b is SiteKaraokeBooking => b !== null && b.date === day).sort((a, b) => a.startHour - b.startHour || (a.id < b.id ? -1 : 1));
   return { bookings, complete: body.complete !== false && rows.every((b) => b !== null) };
@@ -224,7 +224,7 @@ function pullOnce(now: number): Promise<SiteKaraokeDTO> {
     const fail = (status: number | null, message: string, closed = false): never => {
       setSyncState(STATE_KEY, { ...before, lastError: message, lastErrorAt: Date.now(), lastStatus: status, closed } satisfies KaraokeState);
       if (closed) retryAt = now + CLOSED_BACKOFF_MS;
-      throw new HttpError(502, message, 'site_karaoke');
+      throw new HttpError(502, ileti('hata.metin', { neden: message }), 'site_karaoke');
     };
     let res: { status: number; json: unknown };
     try {

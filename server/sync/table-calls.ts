@@ -4,7 +4,7 @@ import { TABLE_CALL_OPEN_MS, type TableCallDTO, tableCallText } from '@shared/si
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
-import { HttpError, notFound } from '../lib/http';
+import { HttpError, ileti, notFound } from '../lib/http';
 import { signedFetch } from '../lib/signature';
 import { requireSiteSigned, siteBranch, siteSigned } from './laffogato-link';
 import { masaCagrilariKapali } from './panel-ozellikler';
@@ -176,11 +176,11 @@ export async function ackTableCall(id: string, actor: { id: string; name: string
   if (!call) throw notFound('Çağrı');
   const name = actor.name.trim().slice(0, ACTOR_MAX).trim() || SITE_AKTOR;
   const { status, json } = await signedFetch(env.laffogatoPanelSecret, 'POST', new URL(`${env.laffogatoUrl}/api/panel/calls/ack`), { id, actor: name, branch: siteBranch() }).catch(() => {
-    throw new HttpError(502, 'Siteye ulaşılamadı; çağrı sitede açık kaldı. İnternet gelince yeniden deneyin', 'site_call');
+    throw new HttpError(502, ileti('hata.site.cagri'), 'site_call');
   });
   // Başka şubenin çağrısı (409 `wrong_branch`, §2.3 "Şube"): yeniden denenmez, kart düşer (sitede yok gibi)
   const otherBranch = status === 409 && (json as { error?: unknown } | null)?.error === 'wrong_branch';
-  if (status !== 200 && status !== 404 && !otherBranch) throw new HttpError(502, `Site çağrının yanıtını kabul etmedi (HTTP ${status})`, 'site_call');
+  if (status !== 200 && status !== 404 && !otherBranch) throw new HttpError(502, ileti('hata.site.cagriHttp', { kod: status }), 'site_call');
   const fx = new Effects();
   const first = tx((t) => {
     const s = readState(t);
