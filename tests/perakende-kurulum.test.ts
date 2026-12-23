@@ -78,12 +78,14 @@ describe('tek işlem: yarıda kalan temizlik hiçbir şeyi değiştirmez', () =>
 });
 
 describe('mağaza kurulumu (Kenya)', () => {
-  it('masa yok; ödeme türleri Cash, Card, M-Pesa; profilin oranlarında olmayan ürün yok; garson ve bar ekranı hesapları kapalı', async () => {
+  it('masa yok; ödeme türleri Cash, Card, M-Pesa (veresiye kapalı); profilin oranlarında olmayan ürün yok; garson ve bar ekranı hesapları kapalı', async () => {
     await kur({ site: false, kip: 'panel' });
     const d = await durum();
     expect(d.bolum).toBe(0);
     expect(d.masa).toBe(0);
-    expect(d.odeme).toEqual(['Cash|nakit|cash', 'Card|kart|card', 'M-Pesa|mobil|other']);
+    expect(d.odeme).toEqual(['Cash|nakit|cash', 'Card|kart|card', 'M-Pesa|mobil|other', 'On account|cari|other']);
+    const { db, schema } = await import('../server/db/client');
+    expect(db.select().from(schema.paymentMethods).all().filter((m) => !m.active).map((m) => m.name)).toEqual(['On account']);
     // KP-6a'nın açık noktası: kafe tohumunun yerel ürünleri (karaoke saati ve kişi başı, etkinlik ücreti, yenilebilir bardak;
     // %10 ve %20) ve sonradan açılmış %10'luk ürün kalmadı
     expect(d.urun.filter((p) => ![16, 0].includes(p.kdvRate))).toEqual([]);

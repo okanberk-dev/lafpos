@@ -544,6 +544,7 @@ describe('Kenya kasası', () => {
       ['Cash', null],
       ['Card', 'zorunlu'],
       ['M-Pesa', 'zorunlu'],
+      ['On account', null],
     ]);
     const trMagaza = profilOku({ ...KE, ulke: 'TR', paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2, dil: 'tr', vergi: undefined });
     if (trMagaza.durum !== 'gecerli') throw new Error('profil');

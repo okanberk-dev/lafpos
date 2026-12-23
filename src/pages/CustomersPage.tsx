@@ -473,6 +473,7 @@ export default function CustomersPage() {
               </Button>
             }
           />
+          {tahsilatIptali && !boot.paymentMethods.some((m) => m.kind === 'cari') && <p className="text-pretty text-[13px] leading-5 text-muted">{tt('musteriler.cariKapali')}</p>}
           <BorcBasligi sekme={sekme} onSekme={setSekme} ozet={ozet} />
           <SearchInput value={q} onChange={setQ} label={tt('musteri.ara')} placeholder={tt('musteriler.araIpucu')} />
         </div>

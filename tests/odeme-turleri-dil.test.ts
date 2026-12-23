@@ -84,6 +84,8 @@ const ESKI: [DilAnahtari, string][] = [
   ['odemeTurleri.raporBaslik', 'Asil yönetim panelinin Kasa raporu'],
   ['odemeTurleri.form.alan', 'Asil paneli alanı'],
   ['odemeTurleri.form.kanal', 'Komisyon kanalı'],
+  // Mağazanın uyarısı (veresiye türü kart alanında)
+  ['odemeTurleri.cariKart', 'Cari satış kart satışı sayılır. Diğer seçin'],
 ];
 
 describe('sözlük', () => {

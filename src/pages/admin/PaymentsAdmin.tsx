@@ -8,7 +8,7 @@ import { type IslemKoduAyari, islemKoduSorulur } from '@shared/islem-kodu';
 import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { type Dil, VARSAYILAN_DIL } from '@shared/dil';
-import { useKapi } from '@/lib/profilKapisi';
+import { useEk, useKapi } from '@/lib/profilKapisi';
 import type { PaymentMethodDTO } from '@shared/types';
 import { type ExternalMealPlan, type MealPosPlan, TAHSILAT_YOLU_KISA, TAHSILAT_YOLU_LABEL, type TahsilatYolu } from '@shared/yemek-karti';
 import { ActionMenu, Badge, CARD, type Column, DataTable, EmptyState, PageHeader, QuickLook, Segmented, TableSkeleton } from '@/components/admin/ui';
@@ -20,6 +20,7 @@ import { errorMessage, get, patch, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useBootQuery } from '@/lib/boot';
 import { useFinePointer } from '@/lib/hooks';
+import { cariKartta, ONLY_FIELD, turunAlani } from '@/lib/odeme-alani';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 
@@ -37,10 +38,6 @@ const kindName = (t: Ceviri, k: Method['kind']) => t(`odemeTurleri.tur.${k}`);
 const ZFIELDS: Method['zField'][] = ['cash', 'card', 'meal_card', 'online', 'other'];
 const ZFIELD_KEY = { cash: 'cash', card: 'card', meal_card: 'mealCard', online: 'online', other: 'other' } as const;
 const zFieldName = (t: Ceviri, z: Method['zField']) => t(`odemeTurleri.alan.${ZFIELD_KEY[z]}`);
-/** Türün olağan lafmaliyet alanı: tür değişince alan da ona geçer (nakit türü yalnız Nakit alanına gider) */
-const ZFIELD_OF: Record<Method['kind'], Method['zField']> = { nakit: 'cash', kart: 'card', yemek: 'meal_card', havale: 'other', cari: 'other', online: 'online', diger: 'other', mobil: 'other' };
-/** Türün bağlanabildiği tek alan: nakit yalnız Nakit'e, mobil para yalnız Diğer'e (sunucu da denetler) */
-const ONLY_FIELD: Partial<Record<Method['kind'], Method['zField']>> = { nakit: 'cash', mobil: 'other' };
 /** Komisyon kanalının ekrandaki adı (kayıtta lafmaliyet'in anahtarı durur: pluxee, getir…); platformlar Paket platformlarındaki adla */
 const CHANNEL_LABEL: Record<PaymentChannel, string> = { pluxee: 'Pluxee', multinet: 'Multinet', edenred: 'Edenred', setcard: 'Setcard', metropol: 'Metropol', ...PLATFORM_LABEL };
 const channelName = (c: string) => CHANNEL_LABEL[c as PaymentChannel] ?? c;
@@ -118,6 +115,7 @@ export default function PaymentsAdmin() {
   // Yemek kartı, platform türü ve komisyon kanalları Türkiye kafesinin (KP-12): mağazada ve yurt dışında seçicide yok
   const yemekAcik = useKapi('yemekKarti');
   const platformAcik = useKapi('paketPlatform');
+  const magaza = useEk('magazaSatis');
   const [edit, setEdit] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
@@ -327,7 +325,7 @@ export default function PaymentsAdmin() {
                     onChange={(e) => {
                       const kind = e.target.value as Method['kind'];
                       // Yemek kartına geçen türün yolu varsayılandan (telefon), öteki türler hep cihaz
-                      setEdit({ ...edit, kind, zField: ONLY_FIELD[kind] || edit.zField === 'cash' ? ZFIELD_OF[kind] : edit.zField, collectVia: kind === 'yemek' ? (edit.kind === 'yemek' ? edit.collectVia : 'harici') : 'cihaz' });
+                      setEdit({ ...edit, kind, zField: turunAlani(kind, edit, magaza), collectVia: kind === 'yemek' ? (edit.kind === 'yemek' ? edit.collectVia : 'harici') : 'cihaz' });
                     }}
                   >
                     {KINDS.filter((k) => (k !== 'mobil' || mobilAcik || edit.kind === 'mobil') && (k !== 'yemek' || yemekAcik || edit.kind === 'yemek') && (k !== 'online' || platformAcik || edit.kind === 'online')).map((k) => (
@@ -400,6 +398,11 @@ export default function PaymentsAdmin() {
                     ))}
                   </Select>
                 </Field>
+                {cariKartta(edit, magaza) && (
+                  <p role="status" className="self-center text-pretty text-xs font-medium leading-5 text-[var(--admin-danger-ink)]">
+                    {tt('odemeTurleri.cariKart')}
+                  </p>
+                )}
                 {(yemekAcik || !!edit.channel) && (
                   <Field label={tt('odemeTurleri.form.kanal')}>
                     <Select value={edit.channel ?? ''} onChange={(e) => setEdit({ ...edit, channel: e.target.value || null })}>

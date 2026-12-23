@@ -89,7 +89,8 @@ export const profilOnAyariGerekir = (p: SubeProfili): boolean => profilKafedenFa
 /**
  * Mağaza ve yurt dışı kurulumunun ödeme türleri: şubenin diliyle Nakit ve Kart; Kenya'da M-Pesa (mobil para, Z'de Diğer).
  * Kenya'da M-Pesa ve Kart işlem kodu ister (KP-18, `reference: 'zorunlu'`; yönetici Yönetim › Ödeme türleri'nden gevşetir);
- * öbür ülkelerde kod sorulmaz. Kurulmuş kasada veri göçü yok: ayar ekrandan açılır
+ * öbür ülkelerde kod sorulmaz. İngilizce mağazada veresiye türü de hazır durur ama kapalı: yönetici Ödeme türleri'nden açar,
+ * alanı doğru (Diğer) gelir. Kurulmuş kasada veri göçü yok: ayar ekrandan açılır
  */
 export function onAyarOdemeTurleri(p: SubeProfili): Omit<typeof schema.paymentMethods.$inferInsert, 'id'>[] {
   const en = p.dil === 'en';
@@ -98,6 +99,7 @@ export function onAyarOdemeTurleri(p: SubeProfili): Omit<typeof schema.paymentMe
     { name: en ? 'Cash' : 'Nakit', kind: 'nakit', zField: 'cash', color: '#2f7354', sort: 0 },
     { name: en ? 'Card' : 'Kart', kind: 'kart', zField: 'card', color: '#1e4031', sort: 1, ...(ke ? { reference: 'zorunlu' as const } : {}) },
     ...(ke ? [{ name: 'M-Pesa', kind: 'mobil' as const, zField: 'other' as const, color: '#3f8f3a', sort: 2, reference: 'zorunlu' as const }] : []),
+    ...(en && p.isTuru === 'perakende' ? [{ name: 'On account', kind: 'cari' as const, zField: 'other' as const, color: '#6b6257', sort: 9, active: false }] : []),
   ];
 }
 
