@@ -300,4 +300,12 @@ describe('yarım değişim', () => {
     expect(iadeDonusu(degisimSecimDurumu('S1'))).toBe(iadeDonusu(iadeDurumu('S1')));
     for (const s of [null, undefined, {}, iadeDurumu('S1'), { kip: 'degisim' }, { kip: 'degisim', satis: 5 }]) expect(degisimSatisi(s)).toBeNull();
   });
+
+  it('telefonun üst şeridi değişimde sayfanın adını yazar; olağan iadede ve öbür ekranlarda bugünkü ad', async () => {
+    const { degisimSecimDurumu, ekBaslikAnahtari, iadeDurumu } = await import('../src/lib/nav');
+    expect(ekBaslikAnahtari('/iade', degisimSecimDurumu('S1'))).toBe('degisim.baslik');
+    for (const s of [null, iadeDurumu('S1')]) expect(ekBaslikAnahtari('/iade', s)).toBe('iade.baslik');
+    expect(ekBaslikAnahtari('/yardim', degisimSecimDurumu('S1'))).toBe('cekmece.yardim');
+    expect(ekBaslikAnahtari('/kasa', null)).toBeUndefined();
+  });
 });

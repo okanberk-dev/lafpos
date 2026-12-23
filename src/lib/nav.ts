@@ -231,6 +231,9 @@ export const EXTRA_TITLES: Record<string, string> = { '/cihaz': 'Eğitim cihazı
  */
 export const EXTRA_TITLE_KEYS: Record<string, DilAnahtari> = { '/iade': 'iade.baslik', '/cihaz': 'kabuk.baslik.cihaz', '/yardim': 'cekmece.yardim' };
 
+/** O adın sözlük anahtarı; değişim için açılan İade ekranı (`degisimSatisi`) sayfasındaki gibi "Değişim" */
+export const ekBaslikAnahtari = (pathname: string, state: unknown): DilAnahtari | undefined => (pathname === '/iade' && degisimSatisi(state) ? 'degisim.baslik' : EXTRA_TITLE_KEYS[pathname]);
+
 /** Yönetim paneli ve raporlar Innex kabuğunda açılır; kasanın sol menüsü ve üst şeridi orada çizilmez */
 export function isAdminArea(pathname: string): boolean {
   return pathname.startsWith('/yonetim') || pathname.startsWith('/raporlar');

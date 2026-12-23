@@ -12,7 +12,7 @@ import { useOutbox } from '@/lib/outbox';
 import { cn } from '@/lib/cn';
 import { DEMO } from '@/lib/demo';
 import { useLive } from '@/lib/live';
-import { EXTRA_TITLE_KEYS, EXTRA_TITLES, isAdminArea, navAlias, navAriaLabel, type NavItem, navMetni, phoneTabs, useNavOrigin, visibleNav } from '@/lib/nav';
+import { ekBaslikAnahtari, EXTRA_TITLES, isAdminArea, navAlias, navAriaLabel, type NavItem, navMetni, phoneTabs, useNavOrigin, visibleNav } from '@/lib/nav';
 import { useDilDegeri, useHesapDili, useT } from '@/lib/dil';
 import { cevir, cevirisiVar } from '@shared/dil';
 import { usePushEsitle } from '@/lib/pushEsitle';
@@ -196,6 +196,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const on = (to: string, isActive: boolean) => isActive || to === alias;
   // Telefon üst şeridinde saat yerine ekranın adı (saat rayda ve kilit ekranında); "Daha"daki ekrandaysa Daha etkin
   const current = items.find((n) => isAt(n.to));
+  const ekBaslik = ekBaslikAnahtari(location.pathname, location.state);
   const moreHere = more.some((n) => isAt(n.to));
   const moreActive = moreHere || more.some((n) => n.to === alias);
   const admin = isAdminArea(location.pathname);
@@ -421,7 +422,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
               kendisi, orada AsilPOS logosu (29 Kas 2026) */}
           {REMOTE ? <AsilPosKaro size="md" title="AsilPOS" /> : <MarkaKarosu size="md" />}
           <div className="ml-1 min-w-0 flex-1">
-            <p className="truncate font-headline text-[18px] font-bold leading-[1.375rem] tracking-[-0.025em]">{current?.title ?? (EXTRA_TITLE_KEYS[location.pathname] ? t(EXTRA_TITLE_KEYS[location.pathname]!) : EXTRA_TITLES[location.pathname]) ?? ''}</p>
+            <p className="truncate font-headline text-[18px] font-bold leading-[1.375rem] tracking-[-0.025em]">{current?.title ?? (ekBaslik ? t(ekBaslik) : EXTRA_TITLES[location.pathname]) ?? ''}</p>
             <p className="mt-px flex min-w-0 items-center truncate text-xs leading-4 text-muted">{phoneStatus}</p>
           </div>
           {!REMOTE && <InternetBadge compact />}
