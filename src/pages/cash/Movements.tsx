@@ -1,7 +1,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, Wallet } from 'lucide-react';
 import { tr } from '@shared/dil';
 import { tl } from '@shared/money';
-import { recipientShown } from '@shared/teslim';
+import { aciklamaShown, recipientShown } from '@shared/teslim';
 import { fmtTime } from '@shared/time';
 import { type CashMovePayment, isCompanyCardMove } from '@shared/types';
 import { cn } from '@/lib/cn';
@@ -56,7 +56,7 @@ export function MovementList({ movements, className, rowClassName }: { movements
         return (
           <li key={m.id} className={cn('flex items-center gap-3 px-4 py-2.5 text-sm', rowClassName)}>
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{m.description || moveLabel(m.kind, t)}</span>
+              <span className="block truncate font-medium">{aciklamaShown(m.description, t) || moveLabel(m.kind, t)}</span>
               <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
                 {m.description && (
                   <>

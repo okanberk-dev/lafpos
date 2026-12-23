@@ -1798,6 +1798,7 @@ export const tr = {
   // Teslimin alıcısı (RecipientPicker.tsx). "Banka" kayıtta Türkçe kalır (shared/teslim.ts BANK_RECIPIENT; panele gider):
   // yalnız gösterimi çevrilir
   'kasa.teslim.kime': 'Kime',
+  'kasa.teslim.gunSonu': 'Gün sonu teslimi',
   'kasa.teslim.banka': 'Banka',
   'kasa.teslim.baska': 'Başka',
   'kasa.teslim.alanAdi': 'Teslim alanın adı',

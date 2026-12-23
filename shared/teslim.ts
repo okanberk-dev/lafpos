@@ -23,6 +23,11 @@ export const RECIPIENT_MAX = 60;
 export const recipientShown = (name: string, t: (anahtar: DilAnahtari) => string) =>
   name === BANK_RECIPIENT ? t('kasa.teslim.banka') : name === UNSPECIFIED_RECIPIENT ? t('kasa.z.belirtilmemis') : name;
 
+/** Gün sonu akışının yazdığı teslimin açıklaması: kayıtta ve panelde hep bu Türkçe metin */
+export const KAPANIS_TESLIMI = 'Gün sonu teslimi';
+/** Hareketin görünen açıklaması: sistemin yazdığı teslim metni ekranın dilinde, kişinin yazdığı olduğu gibi */
+export const aciklamaShown = (metin: string, t: (anahtar: DilAnahtari) => string) => (metin === KAPANIS_TESLIMI ? t('kasa.teslim.gunSonu') : metin);
+
 /** Alıcıya göre teslim toplamı (kuruş). `userId`: alıcı kullanıcıysa kimliği, değilse null */
 export interface HandoverRecipient {
   userId: string | null;

@@ -296,6 +296,15 @@ describe('ekran parçaları', () => {
     expect(enHtml.replace(/<[^>]+>/g, ' ').replace('Akşam', '')).not.toMatch(TURKCE);
   });
 
+  it('gün sonunun yazdığı teslimin açıklaması ekranın dilinde; kayıt ve kişinin yazdığı metin değişmez', async () => {
+    const { MovementList } = (await load('src/pages/cash/Movements.tsx')) as { MovementList: FC<Record<string, unknown>> };
+    const satir = (description: string) => renderToStaticMarkup(createElement(MovementList, { movements: [{ ...hareketler[1], description }] }));
+    expect(satir('Gün sonu teslimi')).toContain('>Gün sonu teslimi<');
+    useDil.setState({ dil: 'en' });
+    expect(satir('Gün sonu teslimi')).toContain('>End-of-day handover<');
+    expect(satir('Gün sonu teslimi 2')).toContain('>Gün sonu teslimi 2<');
+  });
+
   it('teslimin alıcı seçicisi İngilizce; Banka seçeneği "Bank" yazar', async () => {
     const { RecipientPicker } = (await load('src/pages/cash/RecipientPicker.tsx')) as { RecipientPicker: FC<Record<string, unknown>> };
     const ciz = () => renderToStaticMarkup(createElement(RecipientPicker, { users: [], value: { kind: 'other' }, text: '', onPick: () => {}, onText: () => {} }));

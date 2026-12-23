@@ -1735,6 +1735,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'kasa.hareket.bosMetin': 'Expenses, cash drops and cash in are listed here',
   'kasa.hareket.kime': 'To: {ad}',
   'kasa.teslim.kime': 'To',
+  'kasa.teslim.gunSonu': 'End-of-day handover',
   'kasa.teslim.banka': 'Bank',
   'kasa.teslim.baska': 'Other',
   'kasa.teslim.alanAdi': 'Recipient’s name',
