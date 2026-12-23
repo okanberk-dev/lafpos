@@ -682,5 +682,22 @@ describe('mağaza kasası', () => {
       const p = await belgePenceresi(21);
       expect([p.acik, p.yazilmadi]).toEqual([false, 1]);
     });
+
+    it('okutmanın kimliğini sunucu üretir; istekteki kimlik okunmaz, kimlik iki kez yazılmaz, geri almada biçimi denetlenir', async () => {
+      const id = crypto.randomUUID();
+      const iki = [];
+      for (const kim of ['patron', 'mudur']) iki.push((await h.ok<StokOkutmaDTO>(kim, 'POST', '/stock/belge/22/okut', { kod: BARKOD.nevresim, adet: 1, id })).id);
+      expect(new Set([...iki, id]).size).toBe(3);
+      const satirlar = kutu().filter((r) => iki.includes((r.payload as { olay: { id: string } }).olay.id));
+      expect(satirlar).toHaveLength(2);
+      expect(new Set(satirlar.map((r) => (r.payload as { olay: { kisi: string } }).olay.kisi)).size).toBe(2);
+      const { okutmayiKuyrugaYaz } = await import('../server/services/stok-belgesi');
+      const { db } = await import('../server/db/client');
+      const kayit = satirlar[0]!.payload as Parameters<typeof okutmayiKuyrugaYaz>[1];
+      for (const olay of [kayit.olay, { ...kayit.olay, id: 'x' }]) expect(() => db.transaction((t) => okutmayiKuyrugaYaz(t, { ...kayit, olay }, Date.now()))).toThrow(/kimliği/);
+      expect((await h.call('patron', 'POST', '/stock/belge/22/geri-al', { olay: 'x' })).status).toBe(422);
+      for (const olay of iki) await h.ok('patron', 'POST', '/stock/belge/22/geri-al', { olay });
+      await gonder();
+    });
   });
 });
