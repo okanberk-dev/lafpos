@@ -3937,6 +3937,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.adisyon.kapali': 'The bill is closed',
   'hata.adisyon.buAradaKapandi': 'It was closed in the meantime',
   'hata.adisyon.buAradaDegisti': 'It changed after you opened the list; open the bill and check, or try again',
+  'magaza.hata.adisyon.buAradaDegisti': 'It changed after you opened the list; open the sale and check, or try again',
   'hata.adisyon.sitedeOdendi': 'This order was paid on the website',
   'hata.yazarkasa.sepetBekliyor': 'This bill’s basket is waiting on the fiscal device; pay it on the device or cancel the basket first',
   'hata.yazarkasa.islenmemisFis': 'This bill has a receipt issued on the fiscal device that isn’t fully recorded. Take the rest at the till or void the receipt on the device',

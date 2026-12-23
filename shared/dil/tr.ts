@@ -4084,6 +4084,7 @@ export const tr = {
   'hata.adisyon.kapali': 'Adisyon kapalı',
   'hata.adisyon.buAradaKapandi': 'Bu arada kapandı',
   'hata.adisyon.buAradaDegisti': 'Siz listeye baktıktan sonra değişti; adisyonu açıp bakın ya da yeniden deneyin',
+  'magaza.hata.adisyon.buAradaDegisti': 'Siz listeye baktıktan sonra değişti; adisyonu açıp bakın ya da yeniden deneyin',
   'hata.adisyon.sitedeOdendi': 'Bu sipariş sitede ödendi',
   'hata.yazarkasa.sepetBekliyor': 'Bu adisyonun sepeti yazarkasada bekliyor; önce cihazda ödeyin ya da sepeti iptal edin',
   'hata.yazarkasa.islenmemisFis': 'Adisyonda yazarkasada kesilmiş ama işlenmemiş bir fiş var. Kalanı kasadan alın ya da fişi cihazdan iptal edin',
