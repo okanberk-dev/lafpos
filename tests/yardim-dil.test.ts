@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { en, tr } from '@shared/dil';
+import { cevir, en, tr } from '@shared/dil';
 import { ALL_PERMISSIONS, type Permission, ROLE_DEFAULTS } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
 import { TERIM_BOLUMLERI, terimlerBolumlu } from '@shared/terimler';
@@ -74,7 +74,7 @@ describe('sık sorulan soruların İngilizcesi', () => {
   it('siteye bağlı olmayan mağazada hiçbir yanıt siteyi, online siparişi ya da kafeyi anmaz; kafede anılır', () => {
     const metin = (dil: 'tr' | 'en', profil?: SubeProfili) => faqFor(ctx(ALL_PERMISSIONS, { bar: false, profil, dil })).map((i) => `${i.id}: ${i.question} ${answerText(i.answer)}`);
     // Yönetim bölümünün adı ("Site ve Asil paneli") mağazada da böyledir
-    const adsiz = (s: string) => s.replaceAll(tr['yonetim.bolum.entegrasyon.ad'], '').replaceAll(en['yonetim.bolum.entegrasyon.ad'], '');
+    const adsiz = (s: string) => s.replaceAll(cevir('tr', 'yonetim.bolum.entegrasyon.ad'), '').replaceAll(cevir('en', 'yonetim.bolum.entegrasyon.ad'), '');
     expect(metin('tr', MAGAZA).filter((s) => /\bsite|online|kafe/i.test(adsiz(s)))).toEqual([]);
     expect(metin('en', MAGAZA).filter((s) => /website|online|caf[eé]/i.test(adsiz(s)))).toEqual([]);
     const yanit = (dil: 'tr' | 'en', id: string, profil?: SubeProfili) => faqFor(ctx(ALL_PERMISSIONS, { profil, dil })).find((i) => i.id === id)!.answer;
