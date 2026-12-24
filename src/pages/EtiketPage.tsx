@@ -222,7 +222,7 @@ export default function EtiketPage() {
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="min-w-0 space-y-4">
             {((is && is.id !== kapatilan) || yazici.yarim) && (
-              <div ref={isAlani} tabIndex={-1} className="scroll-mt-4 space-y-4 rounded-[var(--r-card)]">
+              <div ref={isAlani} tabIndex={-1} className="scroll-mt-4 space-y-4 outline-none">
                 {is && is.id !== kapatilan && <IsKarti is={is} yarim={yazici.yarim} ayarlar={ayarlar} />}
                 {yazici.yarim && <YarimUyarisi />}
               </div>

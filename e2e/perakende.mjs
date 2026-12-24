@@ -5910,7 +5910,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
     const dibe = () => page.evaluate(() => { const el = document.querySelector('.lp-leaf'); el.scrollTop = el.scrollHeight; return el.scrollTop; });
     let adim = 'ürünler';
     try {
-      for (let n = 1; n <= 12; n++) ekUrunler.push((await a.call('patron', 'POST', '/admin/products', { categoryId: havlu.categoryId, kdvRate: 16, name: `Hand Towel ${n}`, price: 45_000, listPrice: 60_000 })).id);
+      for (let n = 1; n <= 12; n++) ekUrunler.push((await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, name: `Hand Towel ${n}`, price: 45_000, listPrice: 60_000 })).id);
       await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
       await settle(page);
       await page.getByRole('button', { name: 'Discounted', exact: true }).click({ timeout: 5000 });
