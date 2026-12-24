@@ -98,6 +98,8 @@ export interface EtiketCihaziDTO {
   neden: 'dil' | 'cozunurluk' | null;
   engel: EtiketYaziciEngeli | null;
   bagli: boolean;
+  /** Zebra'yı başka bir program (çoğu zaman kendi Windows yazıcısı) tutuyor: AsilPOS ona ulaşamıyor */
+  baskaProgram: boolean;
 }
 
 export interface EtiketYaziciDurumuDTO {
@@ -134,7 +136,9 @@ export interface EtiketAyariDTO {
   asagi: number;
   ters: boolean;
   koyuluk: Koyuluk;
-  /** Rulo ölçüsünün sürümü: iş, kişinin gördüğü ölçüyle başlar */
+  /** Yazıcının bastığı en büyük genişlik (mm); null: her hazır boydan geniş. Rulodan darsa etiket bu genişlikte çizilir */
+  enCok: number | null;
+  /** Kullanılan ölçünün sürümü: iş, kişinin gördüğü ölçüyle başlar */
   surum: number;
 }
 

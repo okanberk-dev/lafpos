@@ -1436,7 +1436,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
 const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay', 'etiket.bas'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.109.0';
+export const DEMO_SURUM = '0.110.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

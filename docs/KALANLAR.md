@@ -9,7 +9,7 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 24 Aralık 2026 (0.106.0'a kadar her şey ana dalda, #449; 0.107.0 `etiket-ekrani` dalında, #447).
+Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.110.0 `zebra-her-modeli-tani` dalında, #451).
 
 ## 0. Şu anki durum (24 Aralık 2026)
 
@@ -87,6 +87,18 @@ Son güncelleme: 24 Aralık 2026 (0.106.0'a kadar her şey ana dalda, #449; 0.10
   6. İki yazıcı takılıyken on fiş fiş yazıcısından çıkar, etiket yazıcısından hiç çıkmaz.
   7. Gün kapalıyken panelde değişen fiyat: Ürünleri yenile, sonra indirimli etiket.
   8. Mağazanın profilinde `etiket` özelliği var (panelden açılır).
+- **Zebra etiket yazıcıları modelinden tanınır, yazıldı** (0.110.0, göç yok; dal `zebra-her-modeli-tani`, #451; docs/05 §3
+  "Zebra"): bağlı yazıcıya modeli ve çözünürlüğü sorulur, dar kafalı modelde etiket kafanın genişliğinde çizilir, her etiket
+  başka programdan kalan ayarı sıfırlar. 300 dpi henüz basılmaz (sonraki dilim). **Gerçek Zebra'da hiç denenmedi;** yalnız
+  mağazada görülebilecekler:
+  1. Yazıcının altındaki etiket: modeli, dpi'si, şeritli mi doğrudan termal mi.
+  2. ZDesigner yazıcısı Windows'ta kuruluyken ama boştayken basıyor mu; kaldırılıp yazıcı yeniden takılınca Windows sürücüyü geri
+     getiriyor mu; tutulan yazıcıda ekranın yazısı çıkıyor mu.
+  3. Yazıcının `~HI` yanıtı (`sync_state` `etiket.yazici` kaydındaki `model` ve `dpm`).
+  4. Sıfırlama komutları ve `^FO`'nun üçüncü değeri bu yazıcının sürümünde sorunsuz: etiket düz, tam ve bir kez çıkar.
+  5. Cetvelle: 50 mm ruloda deneme etiketinin çerçevesi 48 mm (203 dpi).
+  6. Kullanılmış yazıcıda kapatıp açtıktan sonra eski kayma ya da resim kalıyor mu.
+  7. On fişin hiçbiri Zebra'dan çıkmaz; okuyucu çıkan etiketleri okur.
 - **Etiket, sonraki dilimler:** fiyatı değişenlerin ve hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
   etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
 - **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):

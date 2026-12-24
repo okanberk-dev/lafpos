@@ -1,4 +1,4 @@
-import { type Etiket, type EtiketRulosu, indirimYuzdesi, NOKTA_MM } from './etiket';
+import { type BaskiOlcusu, type Etiket, indirimYuzdesi, NOKTA_MM } from './etiket';
 import { type BarkodCizimi, type CizilmemeNedeni, etiketBarkodu, etiketMetni, nitelikKisalt, ortadanKisalt, satirlaraBol } from './etiket-barkod';
 import { metinCiz, noktaYaz, yaziBoyu, yaziEni } from './etiket-harf';
 import { type Kurus, paraBicimi, type ParaBicimi } from './money';
@@ -164,21 +164,24 @@ export function barkodModulu(c: BarkodCizimi, en: number): number | null {
 }
 
 /** Kodun bu ruloda çizilememe nedeni (`etiketYerlesimi`nin `barkodNedeni`si, yerleşim kurmadan); çiziliyorsa null */
-export function barkodSorunu(kod: string | null, rulo: EtiketRulosu): CizilmemeNedeni | null {
+export function barkodSorunu(kod: string | null, olcu: BaskiOlcusu): CizilmemeNedeni | null {
   const c = etiketBarkodu(kod);
-  return c.simge === null ? c.neden : barkodModulu(c, etiketOlcusu(rulo).en) === null ? 'uzun' : null;
+  return c.simge === null ? c.neden : barkodModulu(c, etiketOlcusu(olcu).en) === null ? 'uzun' : null;
 }
 
+/** Çizilen genişlik (mm): rulonunki, yazıcının kafası darsa kafanınki */
+const cizilenEn = ({ rulo, enCok }: BaskiOlcusu): number => Math.min(rulo.en, enCok ?? rulo.en);
+
 /** Etiketin görüntü ölçüsü (nokta): genişlik 8'in katına iner */
-export const etiketOlcusu = (rulo: EtiketRulosu): { en: number; boy: number } => ({ en: Math.floor((rulo.en * NOKTA_MM) / 8) * 8, boy: Math.floor(rulo.boy * NOKTA_MM) });
+export const etiketOlcusu = (o: BaskiOlcusu): { en: number; boy: number } => ({ en: Math.floor((cizilenEn(o) * NOKTA_MM) / 8) * 8, boy: Math.floor(o.rulo.boy * NOKTA_MM) });
 
 /** Etiketin parçalarının yeri. Kutular birbirine değmez ve etiketin içindedir (tests/etiket-cizim.test.ts) */
-export function etiketYerlesimi(e: Etiket, rulo: EtiketRulosu): EtiketYerlesimi {
-  const { en: W, boy: H } = etiketOlcusu(rulo);
+export function etiketYerlesimi(e: Etiket, o: BaskiOlcusu): EtiketYerlesimi {
+  const { en: W, boy: H } = etiketOlcusu(o);
   const ic = W - 2 * YAN_KENAR;
-  const alcak = rulo.boy <= 30;
+  const alcak = o.rulo.boy <= 30;
   const olcu = {
-    ad: nokta(rulo.en <= 40 ? 2.8 : 3.3),
+    ad: nokta(cizilenEn(o) <= 40 ? 2.8 : 3.3),
     nitelik: nokta(alcak ? 2.3 : 2.8),
     eski: nokta(alcak ? 3 : 3.6),
     kod: nokta(alcak ? 2.5 : 2.8),
@@ -268,8 +271,8 @@ function doldur(r: Raster, x: number, y: number, en: number, boy: number): void 
 }
 
 /** Etiketin yazıcıya giden görüntüsü (dik, kaydırılmamış; `rasterAyarla` yazıcının ayarını uygular) */
-export function etiketCiz(e: Etiket, rulo: EtiketRulosu): Raster {
-  const y = etiketYerlesimi(e, rulo);
+export function etiketCiz(e: Etiket, o: BaskiOlcusu): Raster {
+  const y = etiketYerlesimi(e, o);
   const r: Raster = { width: y.en, height: y.boy, bits: new Uint8Array((y.en / 8) * y.boy) };
   for (const k of y.kutular) {
     if (k.tur === 'rozet') doldur(r, k.x, k.y, k.en, k.boy);
@@ -292,8 +295,8 @@ const DENEME_KODU = '2000000000008';
  * Deneme etiketi: kenardan 1 mm içeride çerçeve (hizalama ve kaydırma ondan görülür), başlık, rulonun ölçüsü ve okutulabilen
  * örnek bir barkod. Fiyat yazmaz
  */
-export function denemeEtiketi(rulo: EtiketRulosu, baslik: string): Raster {
-  const { en: W, boy: H } = etiketOlcusu(rulo);
+export function denemeEtiketi(o: BaskiOlcusu, baslik: string): Raster {
+  const { en: W, boy: H } = etiketOlcusu(o);
   const r: Raster = { width: W, height: H, bits: new Uint8Array((W / 8) * H) };
   const [pay, kalinlik] = [nokta(1), 3];
   doldur(r, pay, pay, W - 2 * pay, kalinlik);
@@ -310,7 +313,7 @@ export function denemeEtiketi(rulo: EtiketRulosu, baslik: string): Raster {
     y += ust + alt + SATIR_ARASI;
   };
   yaz(duz(baslik), nokta(4), true);
-  yaz(`${rulo.en} x ${rulo.boy} mm`, nokta(3), false);
+  yaz(`${o.rulo.en} x ${o.rulo.boy} mm`, nokta(3), false);
   const c = etiketBarkodu(DENEME_KODU);
   const modul = c.simge === null ? null : barkodModulu(c, W - 2 * (pay + kalinlik));
   if (c.simge === null || modul === null) return r;

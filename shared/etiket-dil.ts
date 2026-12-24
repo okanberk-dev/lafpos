@@ -1,10 +1,11 @@
-import { type EtiketRulosu, NOKTA_MM } from './etiket';
+import type { EtiketRulosu } from './etiket';
 import type { Raster } from './raster';
 
 /**
  * Etiket yazıcısının iki dili: TSPL (Xprinter, TSC, HPRT, Rongta) ve ZPL (Zebra). Etiket hep hazır görüntü olarak gider,
- * yazıcının yazı tipi ve barkodu kullanılmaz. Ölçü, aralık, koyuluk ve TSPL'de yön her etikette yeniden gönderilir; yazıcının
- * hafızasındaki öteki ayarlar (başlangıç noktası, kaydırma) olduğu gibi kalır, baskı kayık çıkarsa "Yazıyı kaydır" düzeltir.
+ * yazıcının yazı tipi ve barkodu kullanılmaz. Ölçü, aralık, koyuluk ve TSPL'de yön her etikette yeniden gönderilir; ZPL'de
+ * başka programdan kalıp etiketi bozabilecek ayarlar da her etikette başa döner (`ZPL_SIFIRLA`). Yazıcının kalıcı ayarına
+ * hiçbir şey yazılmaz; baskı kayık çıkarsa "Yazıyı kaydır" düzeltir.
  * Saf: DOM'a ve Node'a bağlı değil
  */
 
@@ -57,13 +58,22 @@ export function tsplEtiket(r: Raster, b: BaskiIstegi): Uint8Array {
   );
 }
 
-const zplOlcu = (r: EtiketRulosu) => `^PW${r.en * NOKTA_MM}^LL${r.boy * NOKTA_MM}^MNY`;
+/**
+ * Her ZPL etiketinin başı: birim nokta ve çevrim yok (^MUD), bellekteki resim bir sonraki etikete kalmaz (^MCY), kâğıt bitince
+ * yarım kalan etiket yeniden basılır (^JZY), tam çözünürlük (^JMA), başlangıç ve sola kaydırma sıfır (^LH, ^LS), düz, aynasız
+ * ve renkleri çevrilmemiş (^PON, ^PMN, ^LRN), alan yönü düz ve sola dayalı (^FWN,0). Hepsi yalnız o ana dek geçerlidir, yazıcıya
+ * kaydedilmez. Etiketi ayırma ve ısıtma kipi, hız ve yukarı kaydırma (^MM, ^MT, ^PR, ^LT) yazıcınınkidir, dokunulmaz
+ */
+const ZPL_SIFIRLA = '^MUD,200,200^MCY^JZY^JMA^LH0,0^LS0^PON^PMN^LRN^FWN,0';
+
+/** Ölçü görüntüden gelir: dar kafalı yazıcıda etiket rulodan dardır */
+const zplOlcu = (r: Raster) => `^PW${r.width}^LL${r.height}^MNY`;
 
 /** ZPL etiketi. ^GFA'da 1 siyahtır; görüntü onaltılık yazılır */
 export function zplEtiket(r: Raster, b: BaskiIstegi): Uint8Array {
   const satir = denetle(r, b.kopya);
   const hex = Array.from(r.bits, (x) => x.toString(16).toUpperCase().padStart(2, '0')).join('');
-  return ascii(`^XA${zplOlcu(b.rulo)}^MD${ZPL_KOYULUK[b.koyuluk]}^FO0,0^GFA,${r.bits.length},${r.bits.length},${satir},${hex}^FS^PQ${b.kopya}^XZ`);
+  return ascii(`^XA${ZPL_SIFIRLA}${zplOlcu(r)}^MD${ZPL_KOYULUK[b.koyuluk]}^FO0,0,0^GFA,${r.bits.length},${r.bits.length},${satir},${hex}^FS^PQ${b.kopya}^XZ`);
 }
 
 export const etiketBaytlari = (dil: EtiketDili, r: Raster, b: BaskiIstegi): Uint8Array => (dil === 'tspl' ? tsplEtiket(r, b) : zplEtiket(r, b));
@@ -72,7 +82,8 @@ export const etiketBaytlari = (dil: EtiketDili, r: Raster, b: BaskiIstegi): Uint
 
 /** Ölçü, aralık, boşluğu öğren */
 export const tsplHizala = (rulo: EtiketRulosu): Uint8Array => ascii(`${tsplOlcu(rulo)}GAPDETECT\r\n`);
-export const zplHizala = (rulo: EtiketRulosu): Uint8Array => ascii(`^XA${zplOlcu(rulo)}^XZ~JC`);
+/** `r`: ardından basılacak etiketin görüntüsü */
+export const zplHizala = (r: Raster): Uint8Array => ascii(`^XA${ZPL_SIFIRLA}${zplOlcu(r)}^XZ~JC`);
 
 // ─── Durum ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -121,4 +132,26 @@ export function zplDurumu(yanit: Uint8Array): EtiketYaziciDurumu | null {
     basiyor: n[4]! > 0 || m[8]! > 0,
     baskaHata: n[9] === 1 || n[10] === 1 || n[11] === 1,
   };
+}
+
+// ─── Yazıcının kendini tanıtması ─────────────────────────────────────────────────────────────────
+
+/** ZPL yazıcısına modelini ve çözünürlüğünü sorar (`~HI`); yalnız bağlı etiket yazıcısına gönderilir */
+export const ZPL_KIMLIK_SORUSU = ascii('~HI\r\n');
+
+export interface ZplKimligi {
+  /** Yazıcının yazdığı gibi: "ZD421-203dpi", "GK420d-200dpi" */
+  model: string;
+  /** Milimetredeki nokta: 6, 8 (203 dpi), 12 (300 dpi) ya da 24 */
+  dpm: number;
+}
+
+/** `~HI` yanıtı: STX ile ETX arasında "model,sürüm,nokta/mm,bellek,seçenekler". Tanınmayan ya da bozuk yanıt null */
+export function zplKimligi(yanit: Uint8Array): ZplKimligi | null {
+  const metin = Array.from(yanit, (x) => String.fromCharCode(x)).join('');
+  for (const [, govde] of metin.matchAll(/\x02([^\x02\x03]*)\x03/g)) {
+    const [model, , dpm, bellek] = govde!.split(',').map((x) => x.trim());
+    if (model && bellek && /^(?:6|8|12|24)$/.test(dpm ?? '')) return { model: model.slice(0, 40), dpm: Number(dpm) };
+  }
+  return null;
 }
