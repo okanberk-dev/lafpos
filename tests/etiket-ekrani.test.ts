@@ -24,8 +24,17 @@ const ciz = (C: FC<Record<string, unknown>>, p: Record<string, unknown>) =>
     .replaceAll('&amp;', '&');
 afterEach(() => useDil.setState({ dil: 'tr' }));
 
-const IS: EtiketIsiDTO = { id: 'i', at: Date.UTC(2026, 11, 24, 9, 5), asama: 'bitti', neden: null, gonderilen: 6, toplam: 6, sonEtiketSorulur: false, iptalEdiliyor: false, atlanan: [], satirlar: [{ productId: 'a', kopya: 5, eski: false }] };
-const is = (o: Partial<EtiketIsiDTO> = {}, ayarlar = true) => ciz(IsKarti, { is: { ...IS, ...o }, yarim: false, ayarlar });
+const IS: EtiketIsiDTO = { id: 'i', at: Date.UTC(2026, 11, 24, 9, 5), asama: 'bitti', neden: null, gonderilen: 6, toplam: 6, sonEtiket: null, iptalEdiliyor: false, atlanan: [], satirlar: [{ productId: 'a', kopya: 5, eski: false }], kalan: [] };
+const CIHAZ: EtiketCihaziDTO = { yol: 'u', ad: 'Ornek ET-9', sinif: 'bilinmiyor', neden: null, engel: null, bagli: false };
+const YAZICI: EtiketYaziciDurumuDTO = { kopru: 'hazir', sanal: false, bagli: null, kopuk: null, dil: null, dilSorulur: false, yarim: false, deneme: null, cihazlar: [CIHAZ], fisPenceresi: false, fisYazicisiYok: false };
+const BAGLI: EtiketYaziciDurumuDTO = { ...YAZICI, bagli: { ad: 'Ornek ET-9' }, dil: 'tspl', cihazlar: [{ ...CIHAZ, bagli: true }] };
+const is = (o: Partial<EtiketIsiDTO> = {}, ayarlar = true, y: Partial<EtiketYaziciDurumuDTO> = {}) => ciz(IsKarti, { is: { ...IS, ...o }, yazici: { ...BAGLI, ...y }, ayarlar });
+/** Adı `ad` olan düğme kapalı mı */
+const dugmeKapali = (html: string, ad: string) => {
+  const d = [...html.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)].find((m) => m[0].includes(ad));
+  expect(d, ad).toBeTruthy();
+  return / disabled=""/.test(d![0]);
+};
 const atlanan = (o: Partial<AtlananDTO>): AtlananDTO => ({ productId: 'a', ad: 'Yastık', neden: 'degisti', gonderilen: 0, ...o });
 
 describe('baskı işinin kartı', () => {
@@ -55,10 +64,48 @@ describe('baskı işinin kartı', () => {
     expect(is({ atlanan: [atlanan({})] })).toContain(etiketTr['etiket.is.degisen']);
     expect(is({ atlanan: [atlanan({ neden: 'yok' })] })).not.toContain(etiketTr['etiket.is.degisenEkle']);
   });
+
+  it('satıştan kalkan ürünün çıkan etiketleri için "yeniden basın" denmez', () => {
+    for (const neden of ['yok', 'sifir'] as const) {
+      const html = is({ atlanan: [atlanan({ neden, gonderilen: 5 })] });
+      expect(html).toContain(etiketTr['etiket.is.kalkan']);
+      expect(html).toContain('Yastık: 5 etiket');
+      expect(html).not.toContain(etiketTr['etiket.is.eskiKalan']);
+    }
+  });
+
+  it('durdurulan işte önce kalan etiketler listeye eklenir, sonra bütünü', () => {
+    const o = { asama: 'iptal', atlanan: [atlanan({ gonderilen: 5 })], kalan: [{ productId: 'a', kopya: 10, eski: false }, { productId: 'b', kopya: 20, eski: true }] } as const;
+    const html = is(o as unknown as Partial<EtiketIsiDTO>);
+    expect(html.indexOf('Kalan 30 etiketi listeye ekle')).toBeGreaterThan(-1);
+    expect(html.indexOf('Kalan 30 etiketi listeye ekle')).toBeLessThan(html.indexOf(etiketTr['etiket.is.tekrar']));
+    // Değişenler kalanların içinde
+    expect(html).not.toContain(etiketTr['etiket.is.degisenEkle']);
+    expect(is({ asama: 'iptal' })).not.toContain('Kalan');
+  });
+
+  it('yarıda kalan iş yazıcı hazır değilken sürdürülemez, nedeni kartta yazar', () => {
+    const o = { asama: 'yarida', sonEtiket: { ad: 'Yastık', kopya: 5 } } as const;
+    const devam = etiketTr['etiket.is.devam'];
+    expect(dugmeKapali(is(o), devam)).toBe(false);
+    const kopuk = is(o, true, { bagli: null, dil: null, kopuk: 'Ornek ET-9', cihazlar: [] });
+    expect(dugmeKapali(kopuk, devam)).toBe(true);
+    expect(kopuk).toContain('Ornek ET-9 takılı değil. USB kablosunu');
+    // Bırakmak her zaman açık
+    expect(dugmeKapali(kopuk, etiketTr['etiket.is.birak'])).toBe(false);
+    const hal = (y: Partial<EtiketYaziciDurumuDTO>, metin: string, ayarlar = true) => {
+      const html = is(o, ayarlar, y);
+      expect(dugmeKapali(html, devam), metin).toBe(true);
+      expect(html).toContain(metin);
+    };
+    hal({ bagli: null, dil: null, kopru: 'baslatiliyor', kopuk: 'Ornek ET-9' }, etiketTr['etiket.yazici.araniyor']);
+    hal({ bagli: null, dil: null }, etiketTr['etiket.once.yazici']);
+    hal({ dil: null }, etiketTr['etiket.yazici.dilBilinmiyor.yetkisiz'], false);
+    hal({ deneme: { asama: 'bekliyor', neden: 'kapak' } }, etiketTr['etiket.is.bekle.kapak']);
+    expect(dugmeKapali(is(o, true, { yarim: true }), devam)).toBe(true);
+  });
 });
 
-const CIHAZ: EtiketCihaziDTO = { yol: 'u', ad: 'Ornek ET-9', sinif: 'bilinmiyor', neden: null, engel: null, bagli: false };
-const YAZICI: EtiketYaziciDurumuDTO = { kopru: 'hazir', sanal: false, bagli: null, kopuk: null, dil: null, dilSorulur: false, yarim: false, deneme: null, cihazlar: [CIHAZ], fisPenceresi: false, fisYazicisiYok: false };
 const yazici = (o: Partial<EtiketYaziciDurumuDTO>, ayarlar = true, isi: EtiketIsiDTO | null = null) => {
   const ekran: EtiketEkraniDTO = { yazici: { ...YAZICI, ...o }, ayar: { rulo: '50x30', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', surum: 1 }, is: isi, urunlerAlindi: null, gunAcik: true };
   return ciz(YaziciKarti, { ekran, ayarlar, etiket: null });
@@ -70,10 +117,41 @@ describe('yazıcı kartı', () => {
     expect(yazici({})).not.toContain(etiketTr['etiket.yazici.yok']);
     expect(yazici({}, false)).toContain(etiketTr['etiket.yazici.ayarYetkisi']);
     expect(yazici({}, false)).not.toMatch(/kablosunu|listeden/);
-    // Yalnız fiş yazıcısı takılı: seçilecek yazıcı yok
-    const fis = { cihazlar: [{ ...CIHAZ, sinif: 'fis' as const }] };
-    for (const a of [true, false]) expect(yazici(fis, a)).toContain(etiketTr['etiket.yazici.yok']);
-    expect(yazici(fis, false)).not.toContain(etiketTr['etiket.yazici.ayarYetkisi']);
+    expect(yazici({}, false)).not.toMatch(/<button/);
+    for (const a of [true, false]) expect(yazici({ cihazlar: [] }, a)).toContain(etiketTr['etiket.yazici.yok']);
+  });
+
+  it('takılı yazıcı etiket basamıyorsa nedeni kasiyere de yazar, düğmesiz', () => {
+    const desteksiz = { ...CIHAZ, ad: 'Ornek 300', sinif: 'desteklenmiyor' as const, neden: 'cozunurluk' as const };
+    const fis = { ...CIHAZ, ad: 'Ornek Fis', sinif: 'fis' as const };
+    for (const a of [true, false]) {
+      const html = yazici({ cihazlar: [desteksiz, fis] }, a);
+      expect(html).toContain(etiketTr['etiket.yazici.kullanilamaz']);
+      expect(html).toContain('Ornek 300');
+      expect(html).toContain(etiketTr['etiket.yazici.cozunurluk']);
+      expect(html).not.toContain(etiketTr['etiket.yazici.yok']);
+      // Yalnız fiş yazıcısı takılı: etiket yazıcısının kablosu yine bakılacak yerdir
+      const yalniz = yazici({ cihazlar: [fis] }, a);
+      expect(yalniz).toContain(etiketTr['etiket.yazici.yalnizFis']);
+      expect(yalniz).toContain('Ornek Fis');
+      expect(yalniz).not.toContain(etiketTr['etiket.yazici.ayarYetkisi']);
+    }
+    // Ayarı değiştiremeyene ayarın yeri söylenmez
+    const secili = { cihazlar: [{ ...fis, engel: 'fis_secili' as const }] };
+    expect(yazici(secili)).toContain(etiketTr['etiket.yazici.fisSecili']);
+    expect(yazici(secili, false)).not.toContain(etiketTr['etiket.yazici.fisSecili']);
+    // Bağlı yazıcısı olan kasiyere öteki yazıcılar gösterilmez
+    expect(yazici({ ...BAGLI, cihazlar: [...BAGLI.cihazlar, fis] }, false)).not.toContain('Ornek Fis');
+  });
+
+  it('bekleyen deneme etiketi yazıcının nedenini söyler', () => {
+    const bekleyen = (neden: 'kagit' | 'kapak' | 'yanit', ayarlar = true) => yazici({ ...BAGLI, deneme: { asama: 'bekliyor', neden } }, ayarlar);
+    expect(bekleyen('kagit')).toContain(etiketTr['etiket.yazici.bekle.kagit']);
+    expect(bekleyen('kagit')).toContain(tr['etiket.yazici.hizala']);
+    expect(bekleyen('kagit', false)).toContain(etiketTr['etiket.yazici.bekle.kagit.yetkisiz']);
+    expect(bekleyen('kapak')).toContain(etiketTr['etiket.is.bekle.kapak']);
+    expect(bekleyen('yanit')).toContain(etiketTr['etiket.is.bekle.yanit']);
+    expect(yazici({ ...BAGLI, deneme: { asama: 'suruyor', neden: null } })).toContain(etiketTr['etiket.yazici.basiyor']);
   });
 
   it('dili bilinmeyen yazıcıda deneme etiketi yalnız basabilene söylenir', () => {
@@ -99,6 +177,15 @@ it('üründe en çok basılacak etikete gelince satırda yazar', () => {
   expect(satir(99)).not.toContain('en çok');
 });
 
+it('önizlemenin uyarıları satırda da yazar', () => {
+  const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
+  const ad = 'Nakışlı Çift Kişilik Pamuk Saten Nevresim Takımı Özel Koleksiyon '.repeat(4).trim();
+  const urun = { productId: 'a', ad, nitelik: '', barkod: null, sku: 'K-1', fiyat: 1000, eski: null, birim: '', gizli: false, extSource: 'x', extId: null, siteMenuId: null };
+  const satir = (a: string) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya: 1, eski: null }], bilgi: new Map([['a', { productId: 'a', urun: { ...urun, ad: a }, etiket: { ad: a, nitelik: '', fiyat: 1000, eskiFiyat: null, birim: '', barkod: null, sku: 'K-1', para } }]]), yanit: null, secili: null, rulo: { en: 50, boy: 30 }, fiyatVerir: false });
+  expect(satir(ad)).toContain(etiketTr['etiket.onizleme.kisaldi']);
+  expect(satir('Yastık')).not.toContain(etiketTr['etiket.onizleme.kisaldi']);
+});
+
 describe('ekranın sözlüğü', () => {
   const yer = (s: string) => [...new Set([...s.matchAll(/\{(\w+)/g)].map((m) => m[1]))].sort();
   it('iki dilde aynı anahtarlar ve yer tutucular; ana sözlükte ikinci kez yok; İngilizcesinde Türkçe harf yok', () => {
@@ -112,7 +199,7 @@ describe('ekranın sözlüğü', () => {
   });
 
   it('metinlerin andığı düğmeler ekrandaki adıyla yazılı', () => {
-    expect(etiketEn['etiket.is.bekle.kagit']).toContain(en['etiket.yazici.hizala']!);
+    for (const k of ['etiket.is.bekle.kagit', 'etiket.yazici.bekle.kagit'] as const) expect(etiketEn[k]).toContain(en['etiket.yazici.hizala']!);
     for (const k of ['etiket.yenileIpucu', 'etiket.gunKapali'] as const) {
       expect(etiketTr[k]).toContain(tr['etiket.yenile']);
       expect(etiketEn[k]).toContain(en['etiket.yenile']!);

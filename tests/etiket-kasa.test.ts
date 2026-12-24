@@ -27,6 +27,8 @@ const XP420 = cihaz({ ad: 'Xprinter XP-420B', kapi: 'USB002', kuyruklar: [{ ad: 
 const TE200 = cihaz({ ad: 'TSC TE200' });
 const IKI_KIPLI = cihaz({ ad: 'Xprinter XP-365B', kapi: 'USB003', kuyruklar: [{ ad: 'XP-365B', surucu: 'XP-365B' }] });
 const YABANCI = cihaz({ ad: 'Ornek ET-9' });
+/** Yeni takılan yazıcının ilk taramalarda okunamayan kimliği */
+const okunmadan = (c: UsbYazici): UsbYazici => ({ ...c, uretici: null, model: null, id1284: null });
 const FIS = cihaz({ ad: 'Xprinter XP-80C', kapi: 'USB001', kuyruklar: [{ ad: 'POS-80C', surucu: 'POS-80C' }] });
 
 /** Yazmaları elle bitirilebilen sahte köprü */
@@ -135,7 +137,7 @@ afterAll(() => {
 
 describe('kafede kapalı', () => {
   const UCLAR: [string, string][] = [
-    ['GET', '/etiket'], ['GET', '/etiket/urunler?kaynak=indirimli'], ['POST', '/etiket/onizleme'], ['POST', '/etiket/is'], ['POST', `/etiket/is/${no(1)}/devam`], ['POST', `/etiket/is/${no(1)}/iptal`],
+    ['GET', '/etiket'], ['GET', '/etiket/urunler?kaynak=indirimli'], ['POST', '/etiket/onizleme'], ['POST', '/etiket/is'], ['GET', `/etiket/is/${no(1)}`], ['POST', `/etiket/is/${no(1)}/devam`], ['POST', `/etiket/is/${no(1)}/iptal`],
     ['PATCH', '/etiket/yazici'], ['POST', '/etiket/yazici/hizala'], ['POST', '/etiket/yazici/deneme'], ['POST', '/etiket/yazici/deneme-sonucu'], ['POST', '/etiket/yazici/acildi'],
   ];
   it('her uç 403 profil_kapali; köprü başlamaz, yetki kimsede yok, hiçbir şey yazılmaz', async () => {
@@ -165,6 +167,7 @@ describe('mağaza', () => {
     await profiliKur(MAGAZA);
     urun('a');
     urun('b', { listPrice: 150_000, barcode: '4006381333931', attributes: JSON.stringify([{ name: 'Colour', value: 'White' }]) });
+    urun('c');
     urun('sifir', { price: 0 });
     urun('gizli', { hidden: true });
     urun('kalkan', { extRemovedAt: 1 });
@@ -429,7 +432,7 @@ describe('mağaza', () => {
     await bekle('bekliyor');
     y.stop();
     const is = await bekle('yarida');
-    expect(is).toMatchObject({ gonderilen: 0, sonEtiketSorulur: true });
+    expect(is).toMatchObject({ gonderilen: 0, sonEtiket: { ad: 'Urun a', kopya: 1 } });
     y.tut = false;
     y.start();
     await Promise.resolve();
@@ -439,6 +442,120 @@ describe('mağaza', () => {
     await h.ok('kasa', 'POST', `/etiket/is/${json.id}/devam`, { sonEtiketCikti: false });
     expect(await bekle('bitti')).toMatchObject({ gonderilen: 1 });
     expect(denetim()).toHaveLength(1);
+  });
+
+  /** Yazımı yarıda bırakılan iş: yazıcıda yarım etiket kalır */
+  const yarimBirak = async () => {
+    y.tut = true;
+    const { json } = await basla([satir('a')]);
+    await bekle('bekliyor');
+    await h.ok('kasa', 'POST', `/etiket/is/${json.id}/iptal`);
+    await bekle('iptal');
+    y.tut = false;
+    expect((await ekran()).yazici.yarim).toBe(true);
+  };
+
+  it('yazıcı kapalıyken "Kapatıp açtım" denirse sonraki yarım etiket başka yazıcı takılınca silinmez', async () => {
+    await yarimBirak();
+    y.tak([]);
+    await Promise.resolve();
+    await h.ok('kasa', 'POST', '/etiket/yazici/acildi');
+    y.tak([XP420]);
+    await Promise.resolve();
+    await yarimBirak();
+    y.tak([XP420, TE200]);
+    await Promise.resolve();
+    expect((await ekran()).yazici.yarim).toBe(true);
+  });
+
+  it('köprü yeniden başlayınca kimliği ilk taramada okunamayan yazıcı kapanmış sayılmaz', async () => {
+    y.tut = true;
+    await basla([satir('a')]);
+    await bekle('bekliyor');
+    y.stop();
+    await bekle('yarida');
+    y.tut = false;
+    y.liste = [okunmadan(XP420)];
+    y.start();
+    await Promise.resolve();
+    expect((await ekran()).yazici.yarim).toBe(true);
+    y.tak([XP420]);
+    await Promise.resolve();
+    expect((await ekran()).yazici).toMatchObject({ yarim: true, bagli: { ad: 'Xprinter XP-420B' } });
+  });
+
+  it('etiket yazıcısı kapalıyken takılan aynı numaralı başka yazıcı, kimliği okunmadan yarım etiketi sildirmez', async () => {
+    await yarimBirak();
+    for (const liste of [[], [okunmadan(FIS)], [FIS]]) {
+      y.tak(liste);
+      await Promise.resolve();
+    }
+    y.stop();
+    expect((await ekran()).yazici.yarim).toBe(true);
+    y.start();
+    y.tak([FIS, okunmadan(XP420)]);
+    await Promise.resolve();
+    expect((await ekran()).yazici.yarim).toBe(true);
+    y.tak([FIS, XP420]);
+    await Promise.resolve();
+    expect((await ekran()).yazici.yarim).toBe(false);
+  });
+
+  it('kâğıt beklerken fiyat değişip iş durdurulursa çıkan etiketler yine söylenir; yarıda kalan bırakılınca da', async () => {
+    const baslat = async () => {
+      degistir('a', { price: 100_000 });
+      y.tut = true;
+      const { json } = await basla([satir('a', 10), satir('b', 2)]);
+      await vi.waitFor(() => expect(y.suren).toBeTruthy());
+      y.durumlar = { kagitYok: true };
+      y.tut = false;
+      const s = y.suren!;
+      y.suren = null;
+      s.tamam();
+      await bekle('bekliyor');
+      return json.id;
+    };
+    const beklenen = { gonderilen: 5, atlanan: [{ productId: 'a', neden: 'degisti', gonderilen: 5 }], kalan: [{ productId: 'a', kopya: 10 }, { productId: 'b', kopya: 2 }] };
+    let id = await baslat();
+    degistir('a', { price: 120_000 });
+    await h.ok('kasa', 'POST', `/etiket/is/${id}/iptal`);
+    expect(await bekle('iptal')).toMatchObject(beklenen);
+    y.durumlar = {};
+    id = await baslat();
+    y.tak([]);
+    await bekle('yarida');
+    degistir('a', { price: 120_000 });
+    expect(await h.ok('kasa', 'POST', `/etiket/is/${id}/iptal`)).toMatchObject(beklenen);
+    expect(denetim().map((d) => d.data)).toMatchObject([{ eskiFiyatli: 1 }, { eskiFiyatli: 1 }]);
+  });
+
+  it('durdurulan iş basılmayan etiketleri ürün ürün söyler; biten işte kalan yok', async () => {
+    y.tut = true;
+    const { json } = await basla([satir('c'), satir('a', 7), satir('b', 2, 100_000, 150_000)]);
+    for (let n = 0; n < 2; n++) {
+      await vi.waitFor(() => expect(y.suren).toBeTruthy());
+      const s = y.suren!;
+      y.suren = null;
+      if (n) y.durumlar = { kagitYok: true };
+      s.tamam();
+    }
+    await vi.waitFor(async () => expect((await ekran()).is).toMatchObject({ asama: 'bekliyor', neden: 'kagit', gonderilen: 6, kalan: [] }));
+    await h.ok('kasa', 'POST', `/etiket/is/${json.id}/iptal`);
+    expect((await bekle('iptal')).kalan).toEqual([{ productId: 'a', kopya: 2, eski: false }, { productId: 'b', kopya: 2, eski: true }]);
+    y.durumlar = {};
+    y.tut = false;
+    await basla([satir('a')]);
+    expect((await bekle('bitti')).kalan).toEqual([]);
+  });
+
+  it('iş kimliğiyle sorulur: araya başka iş girdiyse de sonucu söyler; başlamamış iş 404', async () => {
+    const id = no(++sira);
+    await basla([satir('a', 2)], id);
+    await bekle('bitti');
+    await basla([satir('b')]);
+    await bekle('bitti');
+    expect(await h.call('kasa', 'GET', `/etiket/is/${id}`)).toMatchObject({ status: 200, json: { id, asama: 'bitti', gonderilen: 2 } });
+    expect(await h.call('kasa', 'GET', `/etiket/is/${no(++sira)}`)).toMatchObject({ status: 404 });
   });
 
   it('sağlıklı baskıda iptal öbeğin bitmesini bekler, yarım etiket kalmaz', async () => {
@@ -466,7 +583,7 @@ describe('mağaza', () => {
       y.suren!.red(new Hata('yazilamadi', 'çıkarıldı', true));
       y.suren = null;
       y.tut = false;
-      expect(await bekle('yarida')).toMatchObject({ gonderilen: 5, toplam: 12, sonEtiketSorulur: true });
+      expect(await bekle('yarida')).toMatchObject({ gonderilen: 5, toplam: 12, sonEtiket: { ad: 'Urun a', kopya: 5 } });
       expect((await ekran()).yazici).toMatchObject({ bagli: null, kopuk: 'Xprinter XP-420B' });
       expect(await h.call('kasa', 'POST', `/etiket/is/${json.id}/devam`, { sonEtiketCikti: true })).toMatchObject({ status: 409 });
       y.tak([{ ...XP420, yol: 'usb#baska-kapi', kapi: 'USB005' }]);
@@ -478,14 +595,51 @@ describe('mağaza', () => {
     expect(await basla([satir('b')])).toMatchObject({ status: 409, json: { code: 'etiket_yazici_mesgul' } });
     await h.ok('kasa', 'POST', `/etiket/is/${id}/devam`, { sonEtiketCikti: true });
     expect(await bekle('bitti')).toMatchObject({ gonderilen: 12 });
-    expect(y.yazilan).toHaveLength(2);
+    // Yarım kalan ikinci öbek basılmamıştır: soru ilk öbek içindir, ikincisi sorulmadan yinelenir
+    expect(y.yazilan).toHaveLength(3);
     id = await yaridaBirak();
     await h.ok('kasa', 'POST', `/etiket/is/${id}/devam`, { sonEtiketCikti: false });
     expect(await bekle('bitti')).toMatchObject({ gonderilen: 12 });
-    expect(y.yazilan).toHaveLength(3);
+    expect(y.yazilan).toHaveLength(4);
     id = await yaridaBirak();
     expect(await h.ok('kasa', 'POST', `/etiket/is/${id}/iptal`)).toMatchObject({ asama: 'iptal', gonderilen: 5 });
     expect(denetim()).toHaveLength(3);
+  });
+
+  it('yazımı yarım kalan ürün basılmış sayılmaz: soru önceki ürünü adıyla sorar, "evet" yarım kalanı yeniden basar', async () => {
+    y.tut = true;
+    const { json } = await basla([satir('a'), satir('b'), satir('c')]);
+    await vi.waitFor(() => expect(y.suren).toBeTruthy());
+    const ilk = y.suren!;
+    y.suren = null;
+    ilk.tamam();
+    await vi.waitFor(() => expect(y.suren).toBeTruthy());
+    y.tak([]);
+    y.suren!.red(new Hata('yazilamadi', 'çıkarıldı', true));
+    y.suren = null;
+    y.tut = false;
+    expect(await bekle('yarida')).toMatchObject({ gonderilen: 1, sonEtiket: { ad: 'Urun a', kopya: 1 } });
+    y.tak([XP420]);
+    await vi.waitFor(async () => expect((await ekran()).yazici.yarim).toBe(false));
+    await h.ok('kasa', 'POST', `/etiket/is/${json.id}/devam`, { sonEtiketCikti: true });
+    expect(await bekle('bitti')).toMatchObject({ gonderilen: 3, atlanan: [] });
+    expect(y.yazilan).toHaveLength(3);
+  });
+
+  it('ilk öbeğin yazımı yarım kaldıysa sorulacak etiket yok', async () => {
+    y.tut = true;
+    const { json } = await basla([satir('a', 2)]);
+    await vi.waitFor(() => expect(y.suren).toBeTruthy());
+    y.tak([]);
+    y.suren!.red(new Hata('yazilamadi', 'çıkarıldı', true));
+    y.suren = null;
+    y.tut = false;
+    expect(await bekle('yarida')).toMatchObject({ gonderilen: 0, sonEtiket: null });
+    y.tak([XP420]);
+    await vi.waitFor(async () => expect((await ekran()).yazici.yarim).toBe(false));
+    await h.ok('kasa', 'POST', `/etiket/is/${json.id}/devam`, { sonEtiketCikti: true });
+    expect(await bekle('bitti')).toMatchObject({ gonderilen: 2 });
+    expect(y.yazilan).toHaveLength(1);
   });
 
   it('yazıcıya hiçbir şey gitmediyse son etiket önceki öbeğindir', async () => {
@@ -507,7 +661,7 @@ describe('mağaza', () => {
     const id = no(++sira);
     setSyncState('etiket.is', { id, userId: 'u', at: 1, satirlar: [{ productId: 'a', ad: 'Urun a', kopya: 10, fiyat: 100_000, eski: null }], toplam: 10, atlanan: [] });
     setSyncState('etiket.is.ilerleme', { id, asama: 'suruyor', neden: null, satir: 0, kopya: 5, gonderilen: 5, son: { satir: 0, kopya: 0, adet: 5, once: 0 }, ucusta: false, atlanan: [] });
-    expect((await ekran()).is).toMatchObject({ id, asama: 'yarida', gonderilen: 5, sonEtiketSorulur: true });
+    expect((await ekran()).is).toMatchObject({ id, asama: 'yarida', gonderilen: 5, sonEtiket: { ad: 'Urun a', kopya: 5 } });
     expect(await basla([satir('a')], id)).toMatchObject({ status: 200, json: { id, asama: 'yarida' } });
     expect(y.yazilan).toEqual([]);
     await h.ok('kasa', 'POST', `/etiket/is/${id}/devam`, { sonEtiketCikti: false });
@@ -622,6 +776,61 @@ describe('yazıcının seçilmesi', () => {
     expect(await fis()).toBe('Etiketlik');
   });
 
+  it('yanlış kapıya kurulan fiş yazıcısı kendi kapısına alınınca fişler ona döner', async () => {
+    const fis = async () => (await h.ok<{ effective: string | null }>('patron', 'GET', '/admin/yazici')).effective;
+    const kuyruk = (ad: string, surucu = ad) => ({ ad, surucu });
+    await yazicilar({ Name: 'Etiketlik', PortName: 'USB002', DriverName: 'Genel' }, { Name: 'POS-80C', PortName: 'USB002', DriverName: 'POS-80C' });
+    await tak({ ...XP420, kuyruklar: [kuyruk('Etiketlik', 'Genel'), kuyruk('POS-80C')] }, { ...FIS, kuyruklar: [] });
+    expect(await fis()).toBeNull();
+    // Kuyruk etiket yazıcısının kapısından ayrıldı; fiş yazıcısı henüz takılı değil
+    await tak(XP420);
+    expect(await fis()).toBe('POS-80C');
+    // Etiket yazıcısı taşındıktan sonra kuyruk takılı öteki yazıcıya geçti
+    await tak({ ...XP420, kuyruklar: [kuyruk('Etiketlik', 'Genel'), kuyruk('POS-80C')] });
+    await tak({ ...XP420, yol: 'usb#yeni', kapi: 'USB004', kuyruklar: [] });
+    expect(await fis()).toBeNull();
+    await tak({ ...XP420, yol: 'usb#yeni', kapi: 'USB004', kuyruklar: [] }, FIS);
+    expect(await fis()).toBe('POS-80C');
+  });
+
+  it('kimliği ilk taramada okunamayan yazıcı okununca bağlı kalır, iki yönde de', async () => {
+    const ZEBRA = cihaz({ ad: 'Zebra', uretici: 'Zebra Technologies', model: 'ZTC ZD220-203dpi ZPL', id1284: 'MFG:Zebra Technologies;MDL:ZTC ZD220-203dpi ZPL;CMD:ZPL;', kapi: 'USB006', kuyruklar: [{ ad: 'ZDesigner ZD220-203dpi ZPL', surucu: 'ZDesigner ZD220-203dpi ZPL' }] });
+    expect(await tak(okunmadan(ZEBRA))).toMatchObject({ bagli: { ad: 'ZDesigner ZD220-203dpi ZPL' }, dil: 'zpl' });
+    expect(await tak(ZEBRA)).toMatchObject({ bagli: { ad: 'Zebra Technologies ZTC ZD220-203dpi ZPL' }, kopuk: null, dil: 'zpl' });
+    await basla([satir('a')]);
+    await bekle('bitti');
+    // Çıkarılıp takıldı, kimliği yine geç okundu: adı ve kimliği unutulmaz
+    await tak();
+    expect(await tak(okunmadan(ZEBRA))).toMatchObject({ bagli: { ad: 'Zebra Technologies ZTC ZD220-203dpi ZPL' }, kopuk: null });
+    // Aynı donanım numaralı başka model, başka kapıda: kimliği okunmadan o sayılmaz
+    expect(await tak({ ...okunmadan(ZEBRA), yol: 'usb#baska', kapi: 'USB009', kuyruklar: [] })).toMatchObject({ bagli: null, kopuk: 'Zebra Technologies ZTC ZD220-203dpi ZPL' });
+    expect(await tak({ ...ZEBRA, yol: 'usb#baska', kapi: 'USB009', kuyruklar: [] })).toMatchObject({ bagli: { ad: 'Zebra Technologies ZTC ZD220-203dpi ZPL' } });
+  });
+
+  it('kimliği okunmadan yarım kalan etiket, kimliği okununca da o yazıcınındır', async () => {
+    const [once, sonra] = [okunmadan(XP420), XP420].map((c) => ({ ...c, kuyruklar: [{ ad: 'XP-420B', surucu: 'XP-420B' }] }));
+    expect(await tak(once!)).toMatchObject({ bagli: { ad: 'XP-420B' }, dil: 'tspl' });
+    y.tut = true;
+    const { json } = await basla([satir('a')]);
+    await bekle('bekliyor');
+    await h.ok('kasa', 'POST', `/etiket/is/${json.id}/iptal`);
+    await bekle('iptal');
+    y.tut = false;
+    // Aynı donanım numaralı fiş yazıcısı da takılı
+    expect(await tak(sonra!, FIS)).toMatchObject({ yarim: true });
+    await tak(FIS);
+    await Promise.resolve();
+    await tak(sonra!, FIS);
+    expect((await ekran()).yazici.yarim).toBe(false);
+  });
+
+  it('kendiliğinden bağlanan yazıcının kimliği okununca basılamayan model çıkarsa bırakılır', async () => {
+    const z = cihaz({ ad: 'Zebra ZTC', uretici: 'Zebra Technologies', model: 'ZTC ZD421-300dpi ZPL', id1284: 'MFG:Zebra Technologies;MDL:ZTC ZD421-300dpi ZPL;CMD:ZPL;', kapi: 'USB006', kuyruklar: [{ ad: 'ZDesigner ZD421', surucu: 'ZDesigner ZD421' }] });
+    expect((await tak(okunmadan(z))).bagli).toEqual({ ad: 'ZDesigner ZD421' });
+    expect(await tak(z)).toMatchObject({ bagli: null, kopuk: null, cihazlar: [{ sinif: 'desteklenmiyor', neden: 'cozunurluk' }] });
+    expect(await tak(z, XP420)).toMatchObject({ bagli: { ad: 'Xprinter XP-420B' } });
+  });
+
   it('kişinin seçtiği iki kipli yazıcı taşınınca fişler fiş yazıcısında kalır', async () => {
     const kasa = { Name: 'Kasa', PortName: 'USB001', DriverName: 'Generic / Text Only' };
     const fis = async () => (await h.ok<{ effective: string | null }>('patron', 'GET', '/admin/yazici')).effective;
@@ -641,31 +850,65 @@ describe('yazıcının seçilmesi', () => {
     expect(await basla([satir('a')])).toMatchObject({ status: 409, json: { code: 'etiket_dil_bilinmiyor' } });
     expect(await h.call('patron', 'POST', '/etiket/yazici/hizala')).toMatchObject({ status: 409, json: { code: 'etiket_dil_bilinmiyor' } });
     const metin = () => Buffer.from(y.yazilan.at(-1)!).toString('latin1');
-    expect(await h.ok<DenemeSonucuDTO>('patron', 'POST', '/etiket/yazici/deneme')).toEqual({ dil: 'tspl', sor: true, bekliyor: false });
+    expect(await h.ok<DenemeSonucuDTO>('patron', 'POST', '/etiket/yazici/deneme')).toEqual({ dil: 'tspl', sor: true, bekliyor: false, neden: null });
     expect(metin()).toMatch(/^SIZE 50 mm,30 mm/);
     const sonuc = (g: object) => h.ok<DenemeSonucuDTO>('patron', 'POST', '/etiket/yazici/deneme-sonucu', g);
-    expect(await sonuc({ dil: 'tspl', dogru: false })).toEqual({ dil: 'zpl', sor: true, bekliyor: false });
+    expect(await sonuc({ dil: 'tspl', dogru: false })).toEqual({ dil: 'zpl', sor: true, bekliyor: false, neden: null });
     expect(metin()).toMatch(/^\^XA/);
-    expect(await sonuc({ dil: 'zpl', dogru: true })).toEqual({ dil: 'zpl', sor: false, bekliyor: false });
+    expect(await sonuc({ dil: 'zpl', dogru: true })).toEqual({ dil: 'zpl', sor: false, bekliyor: false, neden: null });
     expect((await ekran()).yazici).toMatchObject({ dil: 'zpl', dilSorulur: true });
     await basla([satir('a')]);
     await bekle('bitti');
     expect(metin()).toMatch(/^\^XA/);
-    expect(await sonuc({ dil: 'zpl', dogru: false })).toEqual({ dil: null, sor: false, bekliyor: false });
+    expect(await sonuc({ dil: 'zpl', dogru: false })).toEqual({ dil: null, sor: false, bekliyor: false, neden: null });
     expect((await ekran()).yazici.dil).toBeNull();
   });
 
   it('hizalama boşluğu öğretir ve deneme etiketi basar; bekleyen deneme sırasında iş başlamaz', async () => {
     await tak(XP420);
-    expect(await h.ok('patron', 'POST', '/etiket/yazici/hizala')).toEqual({ dil: 'tspl', sor: false, bekliyor: false });
+    expect(await h.ok('patron', 'POST', '/etiket/yazici/hizala')).toEqual({ dil: 'tspl', sor: false, bekliyor: false, neden: null });
     expect(Buffer.from(y.yazilan[0]!).toString('latin1')).toMatch(/GAPDETECT\r\nSIZE/);
     y.tut = true;
     expect(await h.ok('patron', 'POST', '/etiket/yazici/deneme')).toMatchObject({ bekliyor: true });
-    expect((await ekran()).yazici.deneme).toBe('bekliyor');
+    expect((await ekran()).yazici.deneme).toEqual({ asama: 'bekliyor', neden: 'yanit' });
+    // Neden arada yeniden okunur
+    y.durumlar = { kagitYok: true };
+    await vi.waitFor(async () => expect((await ekran()).yazici.deneme).toEqual({ asama: 'bekliyor', neden: 'kagit' }));
+    y.durumlar = {};
     expect(await basla([satir('a')])).toMatchObject({ status: 409, json: { code: 'etiket_yazici_mesgul' } });
     y.tut = false;
     y.suren!.tamam();
     await vi.waitFor(async () => expect((await ekran()).yazici.deneme).toBeNull());
+  });
+
+  it('deneme etiketi yazıcının durumunu önce sorar: kapak, şerit ve duraklatma adıyla söylenir, yazıcıya bir şey gitmez', async () => {
+    await tak(XP420);
+    for (const [bayt, neden] of [[0x01, 'kapak'], [0x08, 'serit'], [0x10, 'durakladi']] as const) {
+      y.durumlar = { yanit: Uint8Array.of(bayt) };
+      for (const yol of ['hizala', 'deneme']) expect(await h.call('patron', 'POST', `/etiket/yazici/${yol}`), `${yol} ${neden}`).toMatchObject({ status: 409, json: { code: `etiket_yazici_hazir_degil`, neden } });
+    }
+    expect(y.yazilan).toEqual([]);
+    expect((await ekran()).yazici.deneme).toBeNull();
+    // Kâğıt yok diyen yazıcıya hizalama yine gider (etiketin arasını bilmeyen yazıcı da böyle der); "gönderildi" denmez
+    y.durumlar = { kagitYok: true };
+    expect(await h.ok('patron', 'POST', '/etiket/yazici/hizala')).toEqual({ dil: 'tspl', sor: false, bekliyor: false, neden: 'kagit' });
+    expect(y.yazilan).toHaveLength(1);
+  });
+
+  it('deneme yazıcısında kâğıt yokken ve kapak açıkken hizalama nedenini söyler, düzelince biter', async () => {
+    const { SanalYazici } = await import('../server/lib/etiket-kopru');
+    const v = new SanalYazici();
+    yaziciModulu.etiketKoprusunuKur(v);
+    yaziciModulu.etiketKoprusuAyarla();
+    v.kagit(false);
+    expect(await h.ok('patron', 'POST', '/etiket/yazici/hizala')).toMatchObject({ bekliyor: true, neden: 'kagit' });
+    expect((await ekran()).yazici.deneme).toEqual({ asama: 'bekliyor', neden: 'kagit' });
+    v.kagit(true);
+    await vi.waitFor(async () => expect((await ekran()).yazici.deneme).toBeNull());
+    v.kapak(true);
+    expect(await h.call('patron', 'POST', '/etiket/yazici/hizala')).toMatchObject({ status: 409, json: { neden: 'kapak' } });
+    v.kapak(false);
+    expect(await h.ok('patron', 'POST', '/etiket/yazici/hizala')).toMatchObject({ bekliyor: false, neden: null });
   });
 
   it('ayar: sınır dışı kaydırma 422, boş istek 422; yalnız boy sürümü artırır', async () => {

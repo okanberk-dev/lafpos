@@ -11,7 +11,15 @@ import { getSyncState, setSyncState } from './settings';
 export const ETIKET_YAZICI_KEY = 'etiket.yazici';
 
 export type YaziciKimlikKaydi = Pick<UsbYazici, 'vid' | 'pid' | 'seri' | 'uretici' | 'model'>;
-export const kimlikTutar = (a: YaziciKimlikKaydi, b: YaziciKimlikKaydi) => (['vid', 'pid', 'seri', 'uretici', 'model'] as const).every((k) => a[k] === b[k]);
+/** Yeni takılan yazıcının üretici ve modeli ilk taramalarda okunamayabilir (server/lib/etiket-kopru-betik.ts): bilinmiyor, farklı değil */
+export const kimlikOkundu = (k: YaziciKimlikKaydi) => k.uretici !== null || k.model !== null;
+export const kimlikAyni = (a: YaziciKimlikKaydi, b: YaziciKimlikKaydi) => (['vid', 'pid', 'seri', 'uretici', 'model'] as const).every((k) => a[k] === b[k]);
+/**
+ * İki kimlik aynı yazıcının olabilir: üretici ve model yalnız ikisinde de okunduysa karşılaştırılır. Yarım etiketin engeli
+ * bununla bakar (yanılırsa kişiye sorulur, yarım etiketin üstüne basılmaz); basılacak yazıcı bununla seçilmez, ek kanıt ister
+ */
+export const kimlikTutar = (a: YaziciKimlikKaydi, b: YaziciKimlikKaydi) =>
+  kimlikOkundu(a) && kimlikOkundu(b) ? kimlikAyni(a, b) : a.vid === b.vid && a.pid === b.pid && a.seri === b.seri;
 
 export interface SeciliYazici {
   kimlik: YaziciKimlikKaydi;
@@ -23,7 +31,7 @@ export interface SeciliYazici {
   /** Deneme etiketinden öğrenilen dil; null: modelinki */
   dil: EtiketDili | null;
   /** Yazıcının takıldığı kapılardaki Windows yazıcıları: başka kapıya taşınınca eskisi de Windows'ta kalabilir, ikisi de tutulur */
-  kuyruklar: string[];
+  kuyruklar: { ad: string; kapi: string | null }[];
 }
 
 export interface EtiketYaziciKaydi {
@@ -56,9 +64,10 @@ export function etiketAyariYaz(degisen: Partial<EtiketYaziciKaydi>): EtiketYazic
 export const yarimMi = ({ secili, yarimlar }: EtiketYaziciKaydi = etiketAyari()): boolean => !!secili && yarimlar.some((k) => kimlikTutar(k, secili.kimlik));
 
 export function yarimYaz(kimlik: YaziciKimlikKaydi, var_: boolean): void {
-  const oteki = etiketAyari().yarimlar.filter((k) => !kimlikTutar(k, kimlik));
+  // Kimliği okunmamış kayıt, okunmuş olanı silmez: hangisi olduğu bilinmiyor, ikisi de kalır
+  const oteki = etiketAyari().yarimlar.filter((k) => !kimlikTutar(k, kimlik) || (var_ && kimlikOkundu(k) && !kimlikOkundu(kimlik)));
   etiketAyariYaz({ yarimlar: var_ ? [...oteki, kimlik] : oteki });
 }
 
 /** Etiket yazıcısına bağlı Windows yazıcılarının son bilinen adları: fişler onlara gitmez */
-export const etiketKuyruklari = (): readonly string[] => getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY)?.secili?.kuyruklar ?? [];
+export const etiketKuyruklari = (): readonly string[] => (getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY)?.secili?.kuyruklar ?? []).map((k) => k.ad);

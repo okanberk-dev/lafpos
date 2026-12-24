@@ -46,6 +46,8 @@ describe('sayıya bakan kelime', () => {
     expect([1, 2].map((n) => metin('etiket.eskisiz', { n }))).toEqual(['1 product has no old price and gets a normal label', '2 products have no old price and get a normal label']);
     expect(metin('etiket.is.gonderilen', { n: 1, toplam: 1 })).toBe('1 of 1 label sent to the printer');
     expect(metin('etiket.is.bitti', { n: 1 })).toBe('1 label sent to the printer');
+    expect(metin('etiket.is.kalanEkle', { n: 1 })).toBe('Add the remaining 1 label to the list');
+    expect([1, 5].map((n) => doldur(etiketEn['etiket.is.ciktiMetin'], { ad: 'Towel', n }))).toEqual(['Towel: 1 label. If it came out, the rest is printed. If not, it is printed again', 'Towel: 5 labels. If they came out, the rest is printed. If not, they are printed again']);
     expect(metin('etiket.ekle.eklendi', { n: 1 })).toBe('1 product added to the list');
   });
 

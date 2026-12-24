@@ -7,7 +7,7 @@ import { type AppEnv, requirePermission } from '../lib/auth';
 import { body, patchFields, query } from '../lib/http';
 import { profilEkKapisi } from '../lib/profil-kapisi';
 import { etiketListesi, etiketOnizleme } from '../services/etiket';
-import { etiketEkrani, etiketIsiBaslat, etiketIsiniBitir, etiketIsiSurdur } from '../services/etiket-is';
+import { etiketEkrani, etiketIsiBaslat, etiketIsiBul, etiketIsiniBitir, etiketIsiSurdur } from '../services/etiket-is';
 import { denemeBas, denemeSonucu, etiketYaziciAyarla, yarimiTemizle } from '../services/etiket-yazici';
 
 /**
@@ -61,6 +61,9 @@ etiketRoutes.post('/is', async (c) => {
   );
   return c.json(etiketIsiBaslat(c.get('user'), g));
 });
+
+/** Yanıtı kaybolan isteğin işi: başladıysa durumu, başlamadıysa 404 */
+etiketRoutes.get('/is/:id', (c) => c.json(etiketIsiBul(c.req.param('id'))));
 
 etiketRoutes.post('/is/:id/devam', async (c) => {
   const g = await body(c, z.object({ sonEtiketCikti: z.boolean() }));

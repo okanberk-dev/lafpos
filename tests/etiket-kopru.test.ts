@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DURUM_SORUSU, tsplDurumu } from '@shared/etiket-dil';
 import { kimlikCoz } from '@shared/etiket-yazici';
 import { EtiketKopru, EtiketKopruError, kapiDurumu, komutSatiri, SANAL_YAZICI, SanalYazici, satirCoz, usbKimligi, type UsbYazici } from '../server/lib/etiket-kopru';
 import { ETIKET_KOPRU_PS1 } from '../server/lib/etiket-kopru-betik';
@@ -455,6 +456,8 @@ describe('sanal yazıcı', () => {
     v.start();
     v.kapak(true);
     expect(await v.durum('sanal')).toMatchObject({ kagitYok: false, hata: true });
+    // Dilindeki soruya kapağı ayrı söyler
+    expect(tsplDurumu((await v.durum('sanal', DURUM_SORUSU.tspl)).yanit)).toMatchObject({ kapakAcik: true, kagitYok: false });
     const bekliyor = vi.fn();
     const bitti = vi.fn();
     const p = v.yaz('sanal', VERI, bekliyor).then(bitti);

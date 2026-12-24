@@ -1,11 +1,35 @@
 import { cevir, type Degerler, type DilAnahtari, doldur } from '@shared/dil';
 import { type EtiketEkraniAnahtari, etiketEn, etiketTr } from '@shared/dil/etiket';
+import type { BeklemeNedeni, DenemeDurumuDTO, EtiketYaziciDurumuDTO } from '@shared/etiket-ekrani';
 import { useDilDegeri } from '@/lib/dil';
 
 /** Ekranın kendi sözlüğü ile ana sözlük birlikte */
 export type EtiketAnahtari = DilAnahtari | EtiketEkraniAnahtari;
 
 const SOZLUK = { tr: etiketTr, en: etiketEn };
+
+type Soz = [anahtar: EtiketAnahtari, degerler?: Degerler];
+
+/** Yazıcının beklediği, iş sürerken; `ayarlar`: kişi yazıcıyı ayarlayabilir (hizalama) */
+export const isBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden === 'kagit' && !ayarlar ? 'etiket.is.bekle.kagit.yetkisiz' : `etiket.is.bekle.${neden}`);
+/** Yazıcının beklediği, deneme etiketi basılırken: kâğıdın çaresi işinkinden ayrı */
+export const denemeBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden !== 'kagit' ? isBeklemesi(neden, ayarlar) : ayarlar ? 'etiket.yazici.bekle.kagit' : 'etiket.yazici.bekle.kagit.yetkisiz');
+export const denemeSozu = (d: DenemeDurumuDTO, ayarlar: boolean): EtiketAnahtari => (d.asama === 'bekliyor' ? denemeBeklemesi(d.neden ?? 'yanit', ayarlar) : 'etiket.yazici.basiyor');
+export const dilSozu = (ayarlar: boolean): EtiketAnahtari => (ayarlar ? 'etiket.yazici.dilBilinmiyor' : 'etiket.yazici.dilBilinmiyor.yetkisiz');
+
+/** Yazıcı programının ya da seçili yazıcının engeli; null: yazıcı bağlı ya da seçilmedi */
+export const kopukSozu = (y: EtiketYaziciDurumuDTO): Soz | null =>
+  y.bagli
+    ? null
+    : y.kopru === 'desteklenmiyor'
+      ? ['etiket.yazici.yalnizWindows']
+      : y.kopru === 'hata'
+        ? ['etiket.yazici.acilamadi']
+        : y.kopru !== 'hazir'
+          ? ['etiket.yazici.araniyor']
+          : y.kopuk
+            ? ['etiket.yazici.kopuk', { ad: y.kopuk }]
+            : null;
 
 /** Etiket bas ekranının çevirisi (`useT` gibi): ekranın kendi metinleri ayrı sözlükte (shared/dil/etiket.ts) */
 export function useEtiketT() {

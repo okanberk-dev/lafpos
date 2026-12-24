@@ -44,16 +44,16 @@ const bosalt = () => {
 const kopyaSiniri = (n: number) => Math.max(1, Math.min(KOPYA_EN_COK, n));
 const satirlariKoy = (satirlar: EtiketSatiri[]) => (satirlar.length ? koy({ satirlar }) : bosalt());
 
-/** Okutulan ya da aranan ürün başa gelir; listedeyse etiketi bir artar. Liste ya da ürünün etiketi sınırdaysa eklenmez */
+/** Okutulan ya da aranan ürün başa gelir; listedeyse etiketi bir artar, uzun listede de görünsün diye yine başa gelir. Liste ya da ürünün etiketi sınırdaysa eklenmez */
 export function etiketEkle(productId: string): 'eklendi' | 'listeDolu' | 'urunDolu' {
   const { satirlar } = al();
   const var_ = satirlar.find((s) => s.productId === productId);
   if (!var_ && satirlar.length >= IS_ETIKET_EN_COK) return 'listeDolu';
-  koy({ satirlar: var_ ? satirlar.map((s) => (s === var_ ? { ...s, kopya: kopyaSiniri(s.kopya + 1) } : s)) : [{ productId, kopya: 1, eski: null }, ...satirlar], secili: productId });
+  koy({ satirlar: [var_ ? { ...var_, kopya: kopyaSiniri(var_.kopya + 1) } : { productId, kopya: 1, eski: null }, ...satirlar.filter((s) => s !== var_)], secili: productId });
   return var_ && var_.kopya >= KOPYA_EN_COK ? 'urunDolu' : 'eklendi';
 }
 
-/** Toplu ekleme (kategori, indirimdekiler, son iş): listede olan ürüne dokunmaz. Eklenen ürün sayısı; sığmazsa null */
+/** Toplu ekleme (kategori, indirimdekiler): listede olan ürüne dokunmaz. Eklenen ürün sayısı; sığmazsa null */
 export function etiketleriEkle(yeni: readonly EtiketSatiri[]): number | null {
   const { satirlar } = al();
   const olan = new Set(satirlar.map((s) => s.productId));
@@ -61,6 +61,24 @@ export function etiketleriEkle(yeni: readonly EtiketSatiri[]): number | null {
   if (satirlar.length + eklenen.length > IS_ETIKET_EN_COK) return null;
   if (eklenen.length) koy({ satirlar: [...eklenen, ...satirlar], secili: eklenen[0]!.productId });
   return eklenen.length;
+}
+
+/**
+ * Yazıcıdaki işten geri gelen ürünler: listede olanın sayısı işinkine çıkar (daha çoksa kalır), hepsi başa gelir. Eklenen ya da
+ * sayısı artan ürün sayısı; sığmazsa null
+ */
+export function etiketleriTamamla(yeni: readonly EtiketSatiri[]): number | null {
+  const { satirlar } = al();
+  const olan = new Map(satirlar.map((s) => [s.productId, s]));
+  const degisen = yeni.flatMap((y) => {
+    const s = olan.get(y.productId);
+    return !s ? [y] : s.kopya < y.kopya ? [{ ...s, kopya: kopyaSiniri(y.kopya) }] : [];
+  });
+  const idler = new Set(degisen.map((s) => s.productId));
+  const son = [...degisen, ...satirlar.filter((s) => !idler.has(s.productId))];
+  if (son.length > IS_ETIKET_EN_COK) return null;
+  if (degisen.length) koy({ satirlar: son, secili: degisen[0]!.productId });
+  return degisen.length;
 }
 
 export const etiketKopyasi = (productId: string, kopya: number) => koy({ satirlar: al().satirlar.map((s) => (s.productId === productId ? { ...s, kopya: kopyaSiniri(kopya) } : s)) });
@@ -94,7 +112,8 @@ export function etiketIstegi(govde: string, satirlar: readonly GidenSatir[]): st
 export const etiketIstegiBirak = (): void => {
   bekleyen = null;
 };
-export const yanitsizEtiketIstegi = (): boolean => bekleyen !== null;
+/** Yanıtı gelmemiş isteğin kimliği */
+export const yanitsizEtiketIstegi = (): string | null => bekleyen?.id ?? null;
 /** Sunucudaki iş yanıtı beklenen istekse satırları listeden düşer */
 export function etiketIstegiKabul(isId: string): boolean {
   if (bekleyen?.id !== isId) return false;

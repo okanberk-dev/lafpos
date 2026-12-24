@@ -2,16 +2,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ListPlus, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { IS_ETIKET_EN_COK } from '@shared/etiket';
-import type { EtiketEkraniDTO, EtiketIsiDTO } from '@shared/etiket-ekrani';
+import type { EtiketEkraniDTO, EtiketIsiDTO, EtiketYaziciDurumuDTO } from '@shared/etiket-ekrani';
 import { paraAyari } from '@shared/money';
 import { fmtDateTimeYerel } from '@shared/time';
 import { Button, CloseButton } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Card, Notice } from '@/components/ui/misc';
 import { errorMessage, post } from '@/lib/api';
-import { etiketIsiniGizle, etiketleriEkle } from '@/lib/etiket-listesi';
+import { etiketIsiniGizle, etiketleriTamamla } from '@/lib/etiket-listesi';
 import { toast } from '@/lib/toast';
-import { useEtiketT } from './metin';
+import { denemeSozu, dilSozu, isBeklemesi, kopukSozu, useEtiketT } from './metin';
 
 /** Ekranın açılış yanıtının sorgusu (GET /etiket) */
 export const ETIKET_DURUM_KEY = ['etiket', 'durum'];
@@ -21,7 +21,7 @@ export const ETIKET_DURUM_KEY = ['etiket', 'durum'];
  * "Basıldı" denmez, "yazıcıya gönderildi" denir: kâğıda çıkanı kasa görmez. Süren işten başkasında başladığı saat yazar,
  * kapanan işin kartı kapatılabilir. `ayarlar`: kişi yazıcıyı ayarlayabilir (hizalama)
  */
-export function IsKarti({ is, yarim, ayarlar }: { is: EtiketIsiDTO; yarim: boolean; ayarlar: boolean }) {
+export function IsKarti({ is, yazici: y, ayarlar }: { is: EtiketIsiDTO; yazici: EtiketYaziciDurumuDTO; ayarlar: boolean }) {
   const t = useEtiketT();
   const qc = useQueryClient();
   const [mesgul, setMesgul] = useState(false);
@@ -44,13 +44,17 @@ export function IsKarti({ is, yarim, ayarlar }: { is: EtiketIsiDTO; yarim: boole
   };
   const kapali = is.asama === 'bitti' || is.asama === 'iptal';
   const listeye = (satirlar: EtiketIsiDTO['satirlar'], eklendi: (n: number) => string) => {
-    const eklenen = etiketleriEkle(satirlar.map((s) => ({ ...s, eski: null })));
+    const eklenen = etiketleriTamamla(satirlar.map((s) => ({ ...s, eski: null })));
     if (eklenen === null) toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
     else if (eklenen) toast.ok(eklendi(eklenen));
     else toast.info(t('etiket.ekle.hepsiVar'));
   };
   // Fiyatı değişen ürünün çıkan etiketleri de geçersiz: bütün sayısıyla yeniden listeye girer
   const degisenler = new Set(is.atlanan.filter((a) => a.neden === 'degisti').map((a) => a.productId));
+  const kalan = is.kalan.reduce((x, s) => x + s.kopya, 0);
+  // Yarıda kalan iş yazıcı hazır olunca sürer. Yarım etiketin sözü ve düğmesi kartın altında (YarimUyarisi)
+  const engel = is.asama !== 'yarida' || y.yarim ? null : !y.bagli ? (kopukSozu(y) ?? (['etiket.once.yazici'] as const)) : y.deneme ? ([denemeSozu(y.deneme, ayarlar)] as const) : !y.dil ? ([dilSozu(ayarlar)] as const) : null;
+  const cikan = (degisti: boolean) => is.atlanan.filter((a) => a.gonderilen && (a.neden === 'degisti') === degisti).map((a) => t('etiket.is.eskiAdet', { ad: a.ad, n: a.gonderilen }));
 
   const baslik =
     is.asama === 'yarida' ? t('etiket.is.yarida', { n, toplam }) : is.asama === 'bitti' ? t('etiket.is.bitti', { n }) : is.asama === 'iptal' ? t('etiket.is.iptal', { n, toplam }) : t('etiket.is.gonderilen', { n, toplam });
@@ -66,11 +70,13 @@ export function IsKarti({ is, yarim, ayarlar }: { is: EtiketIsiDTO; yarim: boole
             <div className="h-full rounded-full bg-[var(--admin-primary)] transition-[width] duration-300" style={{ width: `${toplam ? (n * 100) / toplam : 0}%` }} />
           </div>
         )}
-        {is.neden && !is.iptalEdiliyor && <Notice tone="warn" role="alert">{t(is.neden === 'kagit' && !ayarlar ? 'etiket.is.bekle.kagit.yetkisiz' : `etiket.is.bekle.${is.neden}`)}</Notice>}
+        {is.neden && !is.iptalEdiliyor && <Notice tone="warn" role="alert">{t(isBeklemesi(is.neden, ayarlar))}</Notice>}
         {is.iptalEdiliyor && <p className="text-sm text-muted">{t('etiket.is.durduruluyor')}</p>}
         <Atlananlar baslik={t('etiket.is.basilmayan')} adlar={is.atlanan.filter((a) => !a.gonderilen && a.neden !== 'degisti').map((a) => a.ad)} />
         <Atlananlar baslik={t('etiket.is.degisen')} adlar={is.atlanan.filter((a) => !a.gonderilen && a.neden === 'degisti').map((a) => a.ad)} />
-        <Atlananlar baslik={t('etiket.is.eskiKalan')} adlar={is.atlanan.filter((a) => a.gonderilen).map((a) => t('etiket.is.eskiAdet', { ad: a.ad, n: a.gonderilen }))} />
+        <Atlananlar baslik={t('etiket.is.eskiKalan')} adlar={cikan(true)} />
+        <Atlananlar baslik={t('etiket.is.kalkan')} adlar={cikan(false)} />
+        {engel && <Notice tone="warn">{t(...engel)}</Notice>}
         <div className="flex flex-wrap gap-2">
           {acik && (
             <Button size="lg" loading={mesgul} disabled={is.iptalEdiliyor} onClick={() => void istek('iptal')}>
@@ -79,7 +85,7 @@ export function IsKarti({ is, yarim, ayarlar }: { is: EtiketIsiDTO; yarim: boole
           )}
           {is.asama === 'yarida' && (
             <>
-              <Button variant="primary" size="lg" loading={mesgul} disabled={yarim} onClick={() => (is.sonEtiketSorulur ? setSoru(true) : void istek('devam', { sonEtiketCikti: true }))}>
+              <Button variant="primary" size="lg" loading={mesgul} disabled={y.yarim || !!engel} onClick={() => (is.sonEtiket ? setSoru(true) : void istek('devam', { sonEtiketCikti: true }))}>
                 {t('etiket.is.devam')}
               </Button>
               <Button size="lg" disabled={mesgul} onClick={() => void istek('iptal')}>
@@ -87,13 +93,19 @@ export function IsKarti({ is, yarim, ayarlar }: { is: EtiketIsiDTO; yarim: boole
               </Button>
             </>
           )}
-          {degisenler.size > 0 && (
-            <Button icon={<ListPlus className="size-4" />} onClick={() => listeye(is.satirlar.filter((s) => degisenler.has(s.productId)), (n) => t('etiket.ekle.eklendi', { n }))}>
+          {/* Durdurulan işte değişenler kalanların içinde */}
+          {kalan > 0 && (
+            <Button size="lg" wrap icon={<ListPlus className="size-4" />} onClick={() => listeye(is.kalan, (n) => t('etiket.ekle.eklendi', { n }))}>
+              {t('etiket.is.kalanEkle', { n: kalan })}
+            </Button>
+          )}
+          {degisenler.size > 0 && !kalan && (
+            <Button size="lg" icon={<ListPlus className="size-4" />} onClick={() => listeye(is.satirlar.filter((s) => degisenler.has(s.productId)), (n) => t('etiket.ekle.eklendi', { n }))}>
               {t('etiket.is.degisenEkle')}
             </Button>
           )}
           {kapali && is.satirlar.length > 0 && (
-            <Button icon={<RotateCcw className="size-4" />} onClick={() => listeye(is.satirlar, () => t('etiket.is.tekrarEklendi'))}>
+            <Button size="lg" icon={<RotateCcw className="size-4" />} onClick={() => listeye(is.satirlar, () => t('etiket.is.tekrarEklendi'))}>
               {t('etiket.is.tekrar')}
             </Button>
           )}
@@ -115,7 +127,7 @@ export function IsKarti({ is, yarim, ayarlar }: { is: EtiketIsiDTO; yarim: boole
           </div>
         }
       >
-        <p className="p-5 text-sm">{t('etiket.is.ciktiMetin')}</p>
+        {is.sonEtiket && <p className="p-5 text-sm [overflow-wrap:anywhere]">{t('etiket.is.ciktiMetin', { ad: is.sonEtiket.ad, n: is.sonEtiket.kopya })}</p>}
       </Modal>
     </Card>
   );

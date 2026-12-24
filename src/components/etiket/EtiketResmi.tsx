@@ -1,24 +1,33 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { type Etiket, RULO_HAZIR } from '@shared/etiket';
+import { type Etiket, type EtiketRulosu, RULO_HAZIR } from '@shared/etiket';
 import { ayarTasiyor, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
 import type { EtiketAyariDTO } from '@shared/etiket-ekrani';
 import { Card, Notice } from '@/components/ui/misc';
-import { useEtiketT } from './metin';
+import { type EtiketAnahtari, useEtiketT } from './metin';
 
-/**
- * Etiketin önizlemesi: yazıcıya giden görüntünün aynısı (shared/etiket-cizim.ts), kaydırma ve ters baskı da uygulanmış.
- * Kısalan ve sığmayan parçalar altında yazar
- */
-export function EtiketOnizlemesi({ etiket, ayar }: { etiket: Etiket | null; ayar: EtiketAyariDTO }) {
+/** Etikette kısalan ve sığmayan parçalar; listenin satırında da yazar */
+export function onizlemeNotlari(etiket: Etiket, rulo: EtiketRulosu): EtiketAnahtari[] {
+  const { kisaldi, kodKisaldi, dusen } = etiketYerlesimi(etiket, rulo);
+  const notlar: [boolean, EtiketAnahtari][] = [
+    [kisaldi, 'etiket.onizleme.kisaldi'],
+    [kodKisaldi, 'etiket.onizleme.kodKisaldi'],
+    [dusen.includes('nitelik'), 'etiket.onizleme.nitelikDustu'],
+    [dusen.includes('rozet'), 'etiket.onizleme.rozetDustu'],
+  ];
+  return notlar.flatMap(([var_, anahtar]) => (var_ ? [anahtar] : []));
+}
+
+/** Etiketin resmi: yazıcıya giden görüntünün aynısı (shared/etiket-cizim.ts), kaydırma ve ters baskı da uygulanmış */
+export function EtiketTuvali({ etiket, ayar }: { etiket: Etiket; ayar: EtiketAyariDTO }) {
   const t = useEtiketT();
   const tuval = useRef<HTMLCanvasElement>(null);
-  const cizim = useMemo(() => (etiket ? { yer: etiketYerlesimi(etiket, RULO_HAZIR[ayar.rulo]), raster: rasterAyarla(etiketCiz(etiket, RULO_HAZIR[ayar.rulo]), ayar) } : null), [etiket, ayar]);
+  const raster = useMemo(() => rasterAyarla(etiketCiz(etiket, RULO_HAZIR[ayar.rulo]), ayar), [etiket, ayar]);
 
   useEffect(() => {
     const el = tuval.current;
     const ctx = el?.getContext('2d');
-    if (!cizim || !el || !ctx) return;
-    const { width, height, bits } = cizim.raster;
+    if (!el || !ctx) return;
+    const { width, height, bits } = raster;
     el.width = width;
     el.height = height;
     const resim = ctx.createImageData(width, height);
@@ -31,32 +40,30 @@ export function EtiketOnizlemesi({ etiket, ayar }: { etiket: Etiket | null; ayar
       }
     }
     ctx.putImageData(resim, 0, 0);
-  }, [cizim]);
+  }, [raster]);
 
-  const notlar = cizim
-    ? [
-        cizim.yer.kisaldi && t('etiket.onizleme.kisaldi'),
-        cizim.yer.kodKisaldi && t('etiket.onizleme.kodKisaldi'),
-        cizim.yer.dusen.includes('nitelik') && t('etiket.onizleme.nitelikDustu'),
-        cizim.yer.dusen.includes('rozet') && t('etiket.onizleme.rozetDustu'),
-      ].filter((x): x is string => !!x)
-    : [];
-  const { en, boy } = RULO_HAZIR[ayar.rulo];
+  // Oran baştan belli: resim çizilince altındakiler kaymaz
   return (
-    <Card title={t('etiket.onizleme.baslik')} subtitle={t('etiket.yazici.boyDeger', { en, boy })}>
+    <div className="rounded-xl bg-[var(--k-well)] p-4">
+      <canvas ref={tuval} width={raster.width} height={raster.height} role="img" aria-label={t('etiket.onizleme.resim', { ad: etiket.ad })} data-etiket-onizleme className="mx-auto block h-auto w-full max-w-[26rem] rounded-md bg-white" />
+    </div>
+  );
+}
+
+/** Geniş ekranda listenin yanındaki önizleme; dar ekranda resim seçili satırın içindedir (EtiketSatirlari.tsx) */
+export function EtiketOnizlemesi({ etiket, ayar }: { etiket: Etiket | null; ayar: EtiketAyariDTO }) {
+  const t = useEtiketT();
+  const rulo = RULO_HAZIR[ayar.rulo];
+  const notlar = useMemo(() => (etiket ? onizlemeNotlari(etiket, rulo) : []), [etiket, rulo]);
+  return (
+    <Card title={t('etiket.onizleme.baslik')} subtitle={t('etiket.yazici.boyDeger', { en: rulo.en, boy: rulo.boy })}>
       <div className="space-y-3 p-5">
-        {cizim ? (
-          <div className="rounded-xl bg-[var(--k-well)] p-4">
-            <canvas ref={tuval} role="img" aria-label={t('etiket.onizleme.resim', { ad: etiket!.ad })} data-etiket-onizleme className="mx-auto block h-auto w-full max-w-[26rem] rounded-md bg-white" />
-          </div>
-        ) : (
-          <p className="text-sm text-muted">{t('etiket.onizleme.bos')}</p>
-        )}
+        {etiket ? <EtiketTuvali etiket={etiket} ayar={ayar} /> : <p className="text-sm text-muted">{t('etiket.onizleme.bos')}</p>}
         {notlar.length > 0 && (
           <Notice tone="warn">
             <ul className="space-y-1">
               {notlar.map((n) => (
-                <li key={n}>{n}</li>
+                <li key={n}>{t(n)}</li>
               ))}
             </ul>
           </Notice>

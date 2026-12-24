@@ -464,16 +464,25 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
   kart sorar, sorulmadan hiçbir yazıcıya bir şey gönderilmez. Fişler için seçilmiş yazıcı alınmaz; fişlerin kendiliğinden
   gittiği yazıcı ancak onayla etiket yazıcısı olur. Seçim yazıcının kimliğiyle saklanır (`sync_state` `etiket.yazici`),
   başka USB kapısında da tanınır. Windows yeni kapıya ikinci bir yazıcı ekleyip eskisini bırakabilir: aynı yazıcı seçili
-  kaldıkça iki ad da etiket yazıcısının sayılır, fişler hiçbirine gitmez; seçim bırakılınca ya da değişince unutulur.
+  kaldıkça iki ad da etiket yazıcısının sayılır, fişler hiçbirine gitmez; ad Windows'ta başka kapıya alınınca, seçim
+  bırakılınca ya da değişince unutulur. Yeni takılan yazıcının modeli birkaç saniye okunamayabilir; o sürede bağlı kalır.
+  Takılı yazıcı etiket basamıyorsa kart nedenini kasiyere de yazar.
+- **Hizalama ve deneme** yazıcının durumunu önce sorar: kapak açık, şerit bitmiş ya da yazıcı duraklatılmışsa bir şey
+  gönderilmez, nedeni yazar. Etiket bitmişse gönderilir (arasını bilmeyen yazıcı da "etiket yok" der, çaresi hizalamadır) ve
+  ekran ruloyu taktırır.
 - **Etiketteki fiyat:** ürün yazıcıya gitmeden hemen önce kasadan yeniden okunur. Ekranda görülenden başkaysa o ürün
   basılmaz ve listelenir. Yazıcıya gitmiş etiket geri alınmaz: kâğıt beklerken fiyatı değişen ürünün çıkan etiketleri
-  sayısıyla listelenir, kullanılmaz ve yeniden basılır (**Bunları listeye ekle**). Üstü çizili eski fiyat panelin liste fiyatıdır (indirimdeyse); her listede sorulur, elle yazılmaz.
+  sayısıyla listelenir (iş durdurulsa da), kullanılmaz ve yeniden basılır (**Bunları listeye ekle**). Üstü çizili eski fiyat panelin liste fiyatıdır (indirimdeyse); her listede sorulur, elle yazılmaz.
   Gün kapalıyken panelde değişen fiyat için ekrandaki **Ürünleri yenile**.
 - **Baskı işi** (`server/services/etiket-is.ts`; `sync_state` `etiket.is`): aynı anda tek iş, kopyalar en çok beşerli gider.
   Etiket biter ya da kapak açılırsa iş bekler, düzelince sürer. Sunucu kapanır ya da yazıcı çıkarılırsa iş yarıda kalır ve
-  kendiliğinden sürmez: ekran son etiketin çıkıp çıkmadığını sorar. Yarım kalan etiket gönderildiği yazıcıya yazılır:
+  kendiliğinden sürmez: ekran yazıcıya en son giden etiketin çıkıp çıkmadığını ürünün adı ve sayısıyla sorar. Köprü yazımın
+  bitmediğini bildirdiyse o etiketler çıkmamıştır, sorulmadan yeniden basılır. Durdurulan işin basılmayanları **Kalan
+  etiketleri listeye ekle** ile geri gelir. Yanıtı kaybolan istek kimliğiyle sorulur (`GET /api/etiket/is/:id`), ikinci kez
+  basılmaz. Yarım kalan etiket gönderildiği yazıcıya yazılır:
   o yazıcı kapatılıp açılana (ya da kişi "kapatıp açtım" diyene) dek ona basılmaz, seçim bırakılsa ya da değişse de. Biten ya da durdurulan iş denetim kaydına bir satır
   yazar.
+- **Önizleme** geniş ekranda listenin yanında yapışık durur, dar ekranda dokunulan satırın içinde açılır; okutulan ürün başa gelir.
 - **Ekranın metinleri** ayrı sözlükte (`shared/dil/etiket.ts`) ve ekranla birlikte iner: kafenin açılışı büyümez.
 - **Köprü** (`server/lib/etiket-kopru.ts`): sunucunun açtığı küçük bir PowerShell süreci, klasörü veri klasöründeki
   `etiket-kopru`; özellik açılınca başlar, kapanınca durur, kafede hiç çalışmaz. Windows dışında ekran bunu söyler.

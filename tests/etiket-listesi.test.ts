@@ -12,6 +12,7 @@ import {
   etiketIstegiKabul,
   etiketKopyasi,
   etiketleriEkle,
+  etiketleriTamamla,
   etiketListesiniTemizle,
   etiketYaniti,
   useEtiketListesi,
@@ -26,11 +27,11 @@ const indirimli = { eski: { tutar: 229_000 } } as unknown as Parameters<typeof e
 describe('etiket listesi', () => {
   beforeEach(etiketListesiniTemizle);
 
-  it('okutulan ürün başa gelir; listedeki ürünün etiketi bir artar, yeri değişmez', () => {
+  it('okutulan ürün başa gelir; listedeyse etiketi bir artar ve o da başa gelir (uzun listede görünsün)', () => {
     etiketEkle('a');
     etiketEkle('b');
     etiketEkle('a');
-    expect(satirlar()).toEqual([['b', 1], ['a', 2]]);
+    expect(satirlar()).toEqual([['a', 2], ['b', 1]]);
     expect(al().secili).toBe('a');
   });
 
@@ -54,6 +55,20 @@ describe('etiket listesi', () => {
     expect(satirlar()).toEqual([['b', 1], ['a', 4]]);
     expect(etiketleriEkle(Array.from({ length: IS_ETIKET_EN_COK }, (_, i) => satir(`x${i}`)))).toBeNull();
     expect(al().satirlar).toHaveLength(2);
+  });
+
+  it('işten geri gelen ürün listedeyse sayısı işinkine tamamlanır, fazlası azalmaz', () => {
+    for (const id of ['a', 'b', 'c']) etiketEkle(id);
+    etiketKopyasi('b', 7);
+    etiketEskisi('a', true);
+    const satir = (productId: string, kopya: number) => ({ productId, kopya, eski: null });
+    expect(etiketleriTamamla([satir('a', 10), satir('b', 5), satir('d', 2)])).toBe(2);
+    expect(satirlar()).toEqual([['a', 10], ['d', 2], ['c', 1], ['b', 7]]);
+    expect(al().satirlar[0]!.eski).toBe(true);
+    expect(al().secili).toBe('a');
+    expect(etiketleriTamamla([satir('a', 10)])).toBe(0);
+    expect(etiketleriTamamla(Array.from({ length: IS_ETIKET_EN_COK }, (_, i) => satir(`x${i}`, 1)))).toBeNull();
+    expect(satirlar()).toHaveLength(4);
   });
 
   it('eski fiyat: yanıt bütün listeye, anahtar yalnız kendi satırına; indirimde olmayan üründe hiç basılmaz', () => {
@@ -98,12 +113,13 @@ describe('etiket listesi', () => {
     const giden = [{ productId: 'a', kopya: 1 }];
     const id = etiketIstegi('govde', giden);
     expect(etiketIstegi('govde', giden)).toBe(id);
-    expect(yanitsizEtiketIstegi()).toBe(true);
+    expect(yanitsizEtiketIstegi()).toBe(id);
     // Ekrandan çıkılıp dönüldü, bu arada yeni ürün okutuldu
     etiketEkle('b');
     expect(etiketIstegiKabul('baska-is')).toBe(false);
     expect(etiketIstegiKabul(id)).toBe(true);
     expect(satirlar()).toEqual([['b', 1]]);
+    expect(yanitsizEtiketIstegi()).toBeNull();
     expect(etiketIstegiKabul(id)).toBe(false);
     expect(etiketIstegi('govde', giden)).not.toBe(id);
   });

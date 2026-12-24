@@ -60,7 +60,10 @@ export class EtiketKopruError extends Error {
   constructor(
     readonly kod: EtiketKopruHataKodu,
     message: string,
-    /** Yazıcıya bir şey gitmiş olabilir: etiketin çıkıp çıkmadığını yalnız kasadaki kişi bilir */
+    /**
+     * Yazıcıya baytların bir kısmı gitti. `kapali` kodunda (köprü yazım sürerken kapandı) hepsi de gitmiş olabilir: etiketin
+     * çıkıp çıkmadığını yalnız kasadaki kişi bilir
+     */
     readonly yarim = false,
   ) {
     super(message);
@@ -591,8 +594,10 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
     return Promise.resolve();
   }
 
-  durum(yol: string, _soru?: Uint8Array): Promise<YaziciDurumu> {
+  /** TSPL'in durum sorusuna yanıtı kapağı ve kâğıdı ayırır (shared/etiket-dil.ts `tsplDurumu`) */
+  durum(yol: string, soru?: Uint8Array): Promise<YaziciDurumu> {
     const bilinen = !this.sessizMi && this.cihazlar().some((c) => c.yol === yol);
-    return Promise.resolve({ kagitYok: bilinen ? !this.kagitVar : null, hata: bilinen ? !this.basabilir : null, yanit: new Uint8Array() });
+    const yanit = bilinen && soru?.length ? Uint8Array.of((this.kapakAcik ? 0x01 : 0) | (this.kagitVar ? 0 : 0x04)) : new Uint8Array();
+    return Promise.resolve({ kagitYok: bilinen ? !this.kagitVar : null, hata: bilinen ? !this.basabilir : null, yanit });
   }
 }

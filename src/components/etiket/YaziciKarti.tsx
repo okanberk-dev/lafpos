@@ -13,7 +13,7 @@ import { ApiError, errorMessage, patch, post } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { kaydirmaTasiyor } from './EtiketResmi';
 import { ETIKET_DURUM_KEY } from './IsKarti';
-import { useEtiketT } from './metin';
+import { denemeBeklemesi, denemeSozu, dilSozu, kopukSozu, useEtiketT } from './metin';
 
 const RULOLAR = Object.keys(RULO_HAZIR) as RuloBoyu[];
 /** Etiket yazıcısı olarak seçilemeyen */
@@ -73,7 +73,10 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
   const denemeSonucu = (r: DenemeSonucuDTO | undefined) => {
     if (!r) return;
     if (r.sor) setDeneme(r);
-    else if (!r.bekliyor) toast.ok(t('etiket.yazici.gonderildi'));
+    // Yazıcı aldı ama kâğıdı yok dedi: etiket çıkmamış olabilir
+    if (r.bekliyor) return;
+    if (r.neden) toast.warn(t(denemeBeklemesi(r.neden, ayarlar)));
+    else if (!r.sor) toast.ok(t('etiket.yazici.gonderildi'));
   };
   const yanitla = async (dogru: boolean) => {
     const r = await calistir(() => post<DenemeSonucuDTO>('/etiket/yazici/deneme-sonucu', { dil: deneme!.dil, dogru }));
@@ -83,21 +86,16 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
     void qc.invalidateQueries({ queryKey: ETIKET_DURUM_KEY });
   };
 
-  const durum =
-    y.kopru === 'desteklenmiyor'
-      ? t('etiket.yazici.yalnizWindows')
-      : y.kopru === 'hata'
-        ? t('etiket.yazici.acilamadi')
-        : y.kopru !== 'hazir'
-          ? t('etiket.yazici.araniyor')
-          : y.kopuk
-            ? t('etiket.yazici.kopuk', { ad: y.kopuk })
-            : !secilebilir
-              ? t('etiket.yazici.yok')
-              : ayarlar
-                ? t('etiket.yazici.secin')
-                : null;
-  const secilecek = ayarlar && y.cihazlar.some((c) => !c.bagli) ? y.cihazlar : [];
+  const engel = kopukSozu(y);
+  const durum = engel
+    ? t(...engel)
+    : secilebilir
+      ? ayarlar
+        ? t('etiket.yazici.secin')
+        : null
+      : t(y.cihazlar.some((c) => c.sinif === 'desteklenmiyor') ? 'etiket.yazici.kullanilamaz' : y.cihazlar.length ? 'etiket.yazici.yalnizFis' : 'etiket.yazici.yok');
+  // Kasiyer yazıcı bağlı değilken görür: takılı olanın neden basmadığı yazar, düğmesi yoktur
+  const secilecek = (ayarlar || !bagli) && y.cihazlar.some((c) => !c.bagli) ? y.cihazlar : [];
   const sayi = (n: number) => new Intl.NumberFormat(paraAyari().yerel, { maximumFractionDigits: 1 }).format(n);
 
   return (
@@ -113,9 +111,9 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
         )}
         {/* Düğmesi listenin üstünde (IsKarti.tsx YarimUyarisi) */}
         {y.yarim && <p className="text-sm text-[var(--admin-danger-ink)]">{t('etiket.yazici.yarim')}</p>}
-        {y.deneme === 'suruyor' && <p role="status" className="text-sm text-muted">{t('etiket.yazici.basiyor')}</p>}
-        {y.deneme === 'bekliyor' && <Notice tone="warn" role="alert">{t('etiket.yazici.bekliyor')}</Notice>}
-        {bagli && !y.dil && !deneme && <Notice tone="warn">{t(ayarlar ? 'etiket.yazici.dilBilinmiyor' : 'etiket.yazici.dilBilinmiyor.yetkisiz')}</Notice>}
+        {y.deneme?.asama === 'suruyor' && <p role="status" className="text-sm text-muted">{t(denemeSozu(y.deneme, ayarlar))}</p>}
+        {y.deneme?.asama === 'bekliyor' && <Notice tone="warn" role="alert">{t(denemeSozu(y.deneme, ayarlar))}</Notice>}
+        {bagli && !y.dil && !deneme && <Notice tone="warn">{t(dilSozu(ayarlar))}</Notice>}
         {y.fisPenceresi && <Notice tone="info">{t('etiket.yazici.fisPenceresi')}</Notice>}
         {y.fisYazicisiYok && !y.fisPenceresi && <p className="text-sm text-muted">{t('etiket.yazici.fisYok')}</p>}
         {deneme && (
@@ -136,7 +134,7 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
             <h3 className="text-[13px] font-medium text-muted">{t('etiket.yazici.takili')}</h3>
             <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
               {secilecek.map((c) => (
-                <Cihaz key={c.yol} c={c} kapali={kapali} onSec={() => void sec(c)} />
+                <Cihaz key={c.yol} c={c} kapali={kapali} onSec={ayarlar ? () => void sec(c) : null} />
               ))}
             </ul>
           </section>
@@ -209,19 +207,19 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
   );
 }
 
-/** Takılı bir yazıcı: etiket yazıcısı olabiliyorsa düğmesi, olamıyorsa nedeni */
-function Cihaz({ c, kapali, onSec }: { c: EtiketCihaziDTO; kapali: boolean; onSec: () => void }) {
+/** Takılı bir yazıcı: etiket yazıcısı olabiliyorsa düğmesi (`onSec` null: kişi seçemez), olamıyorsa nedeni */
+function Cihaz({ c, kapali, onSec }: { c: EtiketCihaziDTO; kapali: boolean; onSec: (() => void) | null }) {
   const t = useEtiketT();
   const kapaliCihaz = engelli(c);
   const sorulur = !kapaliCihaz && (c.sinif === 'bilinmiyor' || c.engel === 'kapi');
   const not =
     c.engel === 'fis_secili'
-      ? t('etiket.yazici.fisSecili')
+      ? t(onSec ? 'etiket.yazici.fisSecili' : 'etiket.yazici.fis')
       : c.sinif === 'desteklenmiyor'
         ? t(c.neden === 'cozunurluk' ? 'etiket.yazici.cozunurluk' : 'etiket.yazici.calismaz')
         : c.sinif === 'fis'
           ? t('etiket.yazici.fis')
-          : sorulur && !c.bagli
+          : onSec && sorulur && !c.bagli
             ? t('etiket.yazici.sor')
             : null;
   return (
@@ -233,7 +231,8 @@ function Cihaz({ c, kapali, onSec }: { c: EtiketCihaziDTO; kapali: boolean; onSe
       {c.bagli ? (
         <Badge tone="green">{t('etiket.yazici.kullanilan')}</Badge>
       ) : (
-        !kapaliCihaz && (
+        !kapaliCihaz &&
+        onSec && (
           <Button size="lg" wrap disabled={kapali} onClick={onSec}>
             {t(sorulur ? 'etiket.yazici.evetEtiket' : 'etiket.yazici.kullan')}
           </Button>

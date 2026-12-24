@@ -67,13 +67,20 @@ export interface EtiketIsiDTO {
   /** Yazıcıya gönderilen etiket ve işin bütün etiketi */
   gonderilen: number;
   toplam: number;
-  /** Yarıda kalan işte sürmeden önce sorulur: son etiket çıktı mı */
-  sonEtiketSorulur: boolean;
+  /** Yarıda kalan işte sürmeden önce sorulur: yazıcıya en son giden bu etiketler çıktı mı. Sorulacak bir şey yoksa null */
+  sonEtiket: { ad: string; kopya: number } | null;
   /** İptal istendi, yazıcıdaki öbeğin bitmesi bekleniyor */
   iptalEdiliyor: boolean;
   atlanan: AtlananDTO[];
   /** "Tekrar bas" için işin satırları */
-  satirlar: { productId: string; kopya: number; eski: boolean }[];
+  satirlar: IsinSatiri[];
+  /** Durdurulan işte basılmayı bekleyen etiketler; fiyatı değiştiği için geçersiz çıkanlar bütün sayısıyla */
+  kalan: IsinSatiri[];
+}
+export interface IsinSatiri {
+  productId: string;
+  kopya: number;
+  eski: boolean;
 }
 
 /**
@@ -106,13 +113,19 @@ export interface EtiketYaziciDurumuDTO {
   dilSorulur: boolean;
   /** Yarım etiket gönderildi: yazıcı kapatılıp açılana dek basılmaz */
   yarim: boolean;
-  /** Süren deneme etiketi ya da hizalama; `bekliyor`: 15 saniyede bitmedi */
-  deneme: 'suruyor' | 'bekliyor' | null;
+  /** Süren deneme etiketi ya da hizalama */
+  deneme: DenemeDurumuDTO | null;
   cihazlar: EtiketCihaziDTO[];
   /** Windows'un varsayılan yazıcısı hâlâ etiket yazıcısı: fiş için kasa penceresi yeniden açılmalı */
   fisPenceresi: boolean;
   /** Bu kasada fiş yazıcısı yok (yalnız etiket yazıcısı var) */
   fisYazicisiYok: boolean;
+}
+
+/** `bekliyor`: yazım 15 saniyede bitmedi, yazıcı `neden`i bekliyor */
+export interface DenemeDurumuDTO {
+  asama: 'suruyor' | 'bekliyor';
+  neden: BeklemeNedeni | null;
 }
 
 export interface EtiketAyariDTO {
@@ -155,4 +168,6 @@ export interface DenemeSonucuDTO {
   sor: boolean;
   /** Yazıcı 15 saniyede almadı; yazım sürüyor */
   bekliyor: boolean;
+  /** Yazıcının bildirdiği engel: gönderildi ama etiket çıkmamış olabilir */
+  neden: BeklemeNedeni | null;
 }
