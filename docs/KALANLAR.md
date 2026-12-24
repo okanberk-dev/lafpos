@@ -72,6 +72,7 @@ Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında
 - **Açılış sırası baştan sona denendi (24 Aralık 2026):** yerelde, uydurma ürün ve satışlarla üç gün; kasa, panelin Kasa
   raporu, Satışlar ve aylık dosya aynı tutarı gösterdi. Çıkan kasa kusurları 0.104.0'da düzeldi. Denenmeyenler: Uzaktan'ın
   bu sıradaki ekranları ve gerçek donanım (yazıcı, okuyucu, çekmece).
+- **Yapılıyor: Kasada Etiket bas ekranı ve kendiliğinden bağlanan etiket yazıcısı.** Çizim (445) ve köprü (446) bu dalda birleşir; indirimli etikette eski fiyat üstü çizili basılır, etiket her zaman kasanın alacağı fiyatı gösterir.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Okutma kimliği:** okutmanın kimliğini tarayıcı versin, sunucu denetlesin; yanıtı kaybolan okutma stok belgesinde iki
      kez sayılmasın (`server/sync/stok-belgesi.ts`, `server/routes/stok.ts`). Adedi etkiler, bağımsız inceleme ister.
