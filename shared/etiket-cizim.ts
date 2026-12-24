@@ -163,6 +163,12 @@ export function barkodModulu(c: BarkodCizimi, en: number): number | null {
   return MODULLER.find((m) => n * m <= en) ?? null;
 }
 
+/** Kodun bu ruloda çizilememe nedeni (`etiketYerlesimi`nin `barkodNedeni`si, yerleşim kurmadan); çiziliyorsa null */
+export function barkodSorunu(kod: string | null, rulo: EtiketRulosu): CizilmemeNedeni | null {
+  const c = etiketBarkodu(kod);
+  return c.simge === null ? c.neden : barkodModulu(c, etiketOlcusu(rulo).en) === null ? 'uzun' : null;
+}
+
 /** Etiketin görüntü ölçüsü (nokta): genişlik 8'in katına iner */
 export const etiketOlcusu = (rulo: EtiketRulosu): { en: number; boy: number } => ({ en: Math.floor((rulo.en * NOKTA_MM) / 8) * 8, boy: Math.floor(rulo.boy * NOKTA_MM) });
 
@@ -276,6 +282,41 @@ export function etiketCiz(e: Etiket, rulo: EtiketRulosu): Raster {
     if (k.tur === 'barkod' && y.barkod)
       for (const m of y.barkod.cizim.moduller.matchAll(/1+/g)) doldur(r, y.barkod.x + m.index * y.barkod.modul, k.y, m[0].length * y.barkod.modul, k.boy);
   }
+  return r;
+}
+
+/** Deneme etiketindeki örnek barkod: mağaza içi kodların aralığında, hiçbir ürüne verilmez */
+const DENEME_KODU = '2000000000008';
+
+/**
+ * Deneme etiketi: kenardan 1 mm içeride çerçeve (hizalama ve kaydırma ondan görülür), başlık, rulonun ölçüsü ve okutulabilen
+ * örnek bir barkod. Fiyat yazmaz
+ */
+export function denemeEtiketi(rulo: EtiketRulosu, baslik: string): Raster {
+  const { en: W, boy: H } = etiketOlcusu(rulo);
+  const r: Raster = { width: W, height: H, bits: new Uint8Array((W / 8) * H) };
+  const [pay, kalinlik] = [nokta(1), 3];
+  doldur(r, pay, pay, W - 2 * pay, kalinlik);
+  doldur(r, pay, H - pay - kalinlik, W - 2 * pay, kalinlik);
+  doldur(r, pay, pay, kalinlik, H - 2 * pay);
+  doldur(r, W - pay - kalinlik, pay, kalinlik, H - 2 * pay);
+  const ic = W - 2 * (pay + kalinlik + SATIR_ARASI);
+  let y = pay + kalinlik + SATIR_ARASI;
+  const yaz = (metin: string, enBuyuk: number, kalin: boolean) => {
+    let boy = enBuyuk;
+    while (boy > 1 && yaziEni(metin, kalin, boy) > ic) boy--;
+    const { ust, alt } = yaziBoyu(metin, kalin, boy);
+    metinCiz(r, metin, Math.floor((W - yaziEni(metin, kalin, boy)) / 2), y + ust, boy, kalin);
+    y += ust + alt + SATIR_ARASI;
+  };
+  yaz(duz(baslik), nokta(4), true);
+  yaz(`${rulo.en} x ${rulo.boy} mm`, nokta(3), false);
+  const c = etiketBarkodu(DENEME_KODU);
+  const modul = c.simge === null ? null : barkodModulu(c, W - 2 * (pay + kalinlik));
+  if (c.simge === null || modul === null) return r;
+  const x = Math.floor((W - (c.moduller.length + c.sessiz[0] + c.sessiz[1]) * modul) / 2) + c.sessiz[0] * modul;
+  const cubuk = Math.min(nokta(10), H - pay - kalinlik - SATIR_ARASI - y);
+  for (const m of c.moduller.matchAll(/1+/g)) doldur(r, x + m.index * modul, y, m[0].length * modul, cubuk);
   return r;
 }
 

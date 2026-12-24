@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { kimlikCoz } from '@shared/etiket-yazici';
 import { posEnv } from '@shared/pos-env';
 import type { BridgeProcess } from '../okc/token-kablo';
 import { ETIKET_KOPRU_PS1 } from './etiket-kopru-betik';
@@ -27,9 +28,7 @@ export interface UsbYazici {
   seri: string | null;
   uretici: string | null;
   model: string | null;
-  /** 1284 kimliğindeki komut dili (`CMD`), yazıcının yazdığı gibi: "TSPL", "ZPL", "XPP,XL" … */
-  cmd: string | null;
-  /** IEEE 1284 kimliğinin tamamı; okunamadıysa null */
+  /** IEEE 1284 kimliğinin tamamı; okunamadıysa null. Komut dili (`CMD`) buradan okunur (shared/etiket-yazici.ts `kimlikCoz`) */
   id1284: string | null;
   /** Aygıt açılamadıysa ya da kimliği okunamadıysa Windows'un nedeni */
   hata: string | null;
@@ -89,17 +88,6 @@ export interface EtiketYazicisi {
 }
 
 const metin = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
-
-/** 1284 kimliğinin üretici, model ve komut alanları; kısa ve uzun anahtarlar, boş alan null */
-export function kimlikAlanlari(id1284: string | null): Pick<UsbYazici, 'uretici' | 'model' | 'cmd'> {
-  const alan = new Map<string, string>();
-  for (const parca of (id1284 ?? '').split(';')) {
-    const i = parca.indexOf(':');
-    if (i > 0) alan.set(parca.slice(0, i).trim().toUpperCase(), parca.slice(i + 1).trim());
-  }
-  const oku = (...adlar: string[]) => adlar.map((a) => alan.get(a)).find(Boolean) ?? null;
-  return { uretici: oku('MFG', 'MANUFACTURER'), model: oku('MDL', 'MODEL'), cmd: oku('CMD', 'COMMAND SET') };
-}
 
 /** Aygıt kimliğinden (`USB\VID_1234&PID_ABCD\SERI`) ya da yoldan VID, PID ve seri */
 export function usbKimligi(ornek: string): Pick<UsbYazici, 'vid' | 'pid' | 'seri'> {
@@ -162,7 +150,8 @@ function yaziciCoz(ham: unknown): UsbYazici | null {
   const kuyruklar = (Array.isArray(o.kuyruklar) ? o.kuyruklar : []).flatMap((k: { ad?: unknown; surucu?: unknown } | null) =>
     typeof k?.ad === 'string' ? [{ ad: k.ad, surucu: typeof k.surucu === 'string' ? k.surucu : '' }] : [],
   );
-  return { yol: o.yol, ...usbKimligi(metin(o.ornek) ?? o.yol), ...kimlikAlanlari(id1284), id1284, hata: metin(o.hata), kapi: metin(o.kapi), kuyruklar };
+  const kimlik = kimlikCoz(id1284);
+  return { yol: o.yol, ...usbKimligi(metin(o.ornek) ?? o.yol), uretici: kimlik?.uretici ?? null, model: kimlik?.model ?? null, id1284, hata: metin(o.hata), kapi: metin(o.kapi), kuyruklar };
 }
 
 /** Komut satırı: `kimlik<TAB>komut<TAB>base64(gövde)`; yazıcıya giden komutta gövde `hedef<LF>baytlar` */
@@ -493,7 +482,6 @@ export const SANAL_YAZICI: UsbYazici = {
   seri: null,
   uretici: 'AsilPOS',
   model: 'Deneme',
-  cmd: 'TSPL',
   id1284: 'MFG:AsilPOS;MDL:Deneme;CMD:TSPL;CLS:PRINTER;',
   hata: null,
   kapi: null,

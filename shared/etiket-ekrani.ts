@@ -1,0 +1,156 @@
+import type { Etiket, RuloBoyu } from './etiket';
+import type { EtiketDili, Koyuluk } from './etiket-dil';
+import type { EtiketYaziciSinifi } from './etiket-yazici';
+
+/**
+ * Etiket bas ekranının (/etiket) ve `/api/etiket` uçlarının ortak tipleri. Yalnız etiket basımı açık mağazada kullanılır;
+ * tutarlar kuruş
+ */
+
+/** Kaydırma sınırı ve adımı (mm) */
+export const KAYDIRMA_EN_COK = 2;
+export const KAYDIRMA_ADIMI = 0.5;
+
+/** Üstü çizilecek eski fiyatın kaynağı: `panel`, panelin (ya da Yönetim › Ürünler'in) liste fiyatı */
+export type EskiFiyatKaynagi = 'panel';
+export interface EskiFiyat {
+  kaynak: EskiFiyatKaynagi;
+  tutar: number;
+}
+
+/** Listeye eklenebilen ürün: kasanın o anki kaydı */
+export interface EtiketUrunuDTO {
+  productId: string;
+  ad: string;
+  /** Renk ve ebat: "Beyaz · 200x220"; yoksa boş */
+  nitelik: string;
+  barkod: string | null;
+  sku: string | null;
+  fiyat: number;
+  /** Liste fiyatı satış fiyatından büyükse */
+  eski: EskiFiyat | null;
+  birim: string;
+  /** Kasada gizli: listede ve aramada çıkmaz, okutulunca eklenir */
+  gizli: boolean;
+  /** "İndirimli fiyat ver" bağlantısı için ürünün kaynağı (shared/urun-kaynagi.ts `panelUrunAdresi`) */
+  extSource: string | null;
+  extId: string | null;
+  siteMenuId: string | null;
+}
+
+export interface EtiketListesiDTO {
+  satirlar: EtiketUrunuDTO[];
+  toplam: number;
+  sayfa: number;
+  sayfaBoyu: number;
+}
+
+/** Basılmayan satırın nedeni: fiyatı 0, artık satışta değil, fiyatı baskı sırasında değişti */
+export type AtlamaNedeni = 'sifir' | 'yok' | 'degisti';
+export interface AtlananDTO {
+  productId: string;
+  ad: string;
+  neden: AtlamaNedeni;
+}
+
+/** Yazıcının beklediği iş: kâğıt, şerit, kapak, duraklatma düğmesi ya da yanıt */
+export type BeklemeNedeni = 'kagit' | 'serit' | 'kapak' | 'durakladi' | 'yanit';
+export type EtiketIsAsamasi = 'suruyor' | 'bekliyor' | 'yarida' | 'bitti' | 'iptal';
+
+export interface EtiketIsiDTO {
+  id: string;
+  at: number;
+  asama: EtiketIsAsamasi;
+  neden: BeklemeNedeni | null;
+  /** Yazıcıya gönderilen etiket ve işin bütün etiketi */
+  gonderilen: number;
+  toplam: number;
+  /** Yarıda kalan işte sürmeden önce sorulur: son etiket çıktı mı */
+  sonEtiketSorulur: boolean;
+  /** İptal istendi, yazıcıdaki öbeğin bitmesi bekleniyor */
+  iptalEdiliyor: boolean;
+  atlanan: AtlananDTO[];
+  /** "Tekrar bas" için işin satırları */
+  satirlar: { productId: string; kopya: number; eski: boolean }[];
+}
+
+/**
+ * Yazıcının seçilmesini durduran neden: `fis_secili` kişinin seçtiği fiş yazıcısı (hiçbir zaman alınmaz), `fis` fişler
+ * şu an kendiliğinden ondan çıkıyor (onay ister), `kapi` seçili fiş yazıcısı mı anlaşılamıyor (kişiye sorulur)
+ */
+export type EtiketYaziciEngeli = 'fis_secili' | 'fis' | 'kapi';
+
+export interface EtiketCihaziDTO {
+  yol: string;
+  /** Üretici ve model ya da Windows'taki adı; ikisi de yoksa boş */
+  ad: string;
+  sinif: EtiketYaziciSinifi;
+  /** Desteklenmeyenin nedeni */
+  neden: 'dil' | 'cozunurluk' | null;
+  engel: EtiketYaziciEngeli | null;
+  bagli: boolean;
+}
+
+export interface EtiketYaziciDurumuDTO {
+  kopru: 'kapali' | 'desteklenmiyor' | 'baslatiliyor' | 'hazir' | 'hata';
+  /** Deneme yazıcısı: kâğıda bir şey basılmaz */
+  sanal: boolean;
+  /** Bağlı etiket yazıcısı; takılı değilse null */
+  bagli: { ad: string } | null;
+  /** Seçilmiş ama takılı olmayan yazıcının adı */
+  kopuk: string | null;
+  dil: EtiketDili | null;
+  /** Yazıcının dili modelinden bilinmiyor: deneme etiketinden sonra sorulur */
+  dilSorulur: boolean;
+  /** Yarım etiket gönderildi: yazıcı kapatılıp açılana dek basılmaz */
+  yarim: boolean;
+  /** Süren deneme etiketi ya da hizalama; `bekliyor`: 15 saniyede bitmedi */
+  deneme: 'suruyor' | 'bekliyor' | null;
+  cihazlar: EtiketCihaziDTO[];
+  /** Windows'un varsayılan yazıcısı hâlâ etiket yazıcısı: fiş için kasa penceresi yeniden açılmalı */
+  fisPenceresi: boolean;
+  /** Bu kasada fiş yazıcısı yok (yalnız etiket yazıcısı var) */
+  fisYazicisiYok: boolean;
+}
+
+export interface EtiketAyariDTO {
+  rulo: RuloBoyu;
+  sag: number;
+  asagi: number;
+  ters: boolean;
+  koyuluk: Koyuluk;
+  /** Rulo ölçüsünün sürümü: iş, kişinin gördüğü ölçüyle başlar */
+  surum: number;
+}
+
+export interface EtiketEkraniDTO {
+  yazici: EtiketYaziciDurumuDTO;
+  ayar: EtiketAyariDTO;
+  is: EtiketIsiDTO | null;
+  /** Ürünlerin panelden (ya da siteden) son alındığı an */
+  urunlerAlindi: number | null;
+  gunAcik: boolean;
+}
+
+/**
+ * Listedeki ürünlerin kasadaki son hali ve sunucunun kurduğu etiketi (indirimdeyse eski fiyatıyla): istemci yazıcıya
+ * gidenle aynı çizimle gösterir. Artık satışta olmayan üründe ikisi de null
+ */
+export interface EtiketOnizlemeDTO {
+  etiketler: { productId: string; urun: EtiketUrunuDTO | null; etiket: Etiket | null }[];
+}
+
+/** `fiyat_degisti` yanıtının satırları: kasanın şimdiki fiyatları */
+export interface DegisenFiyatDTO {
+  productId: string;
+  fiyat: number;
+  eski: EskiFiyat | null;
+}
+
+/** Deneme etiketinin ve yanıtının sonucu: `sor` doğruysa "Etiket düzgün çıktı mı?" sorulur */
+export interface DenemeSonucuDTO {
+  dil: EtiketDili | null;
+  sor: boolean;
+  /** Yazıcı 15 saniyede almadı; yazım sürüyor */
+  bekliyor: boolean;
+}

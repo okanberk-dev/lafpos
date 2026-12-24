@@ -18,6 +18,7 @@ import { paraProfiliniKur } from './lib/para';
 import { acilistaDonus } from './sync/surum-donusu';
 import { posEnv } from '@shared/pos-env';
 import { hataKaydet } from './lib/hata-kaydi';
+import { etiketKoprusuAyarla, etiketKoprusunuDurdur } from './services/etiket-yazici';
 import { acilistaMagazaBarkodlari } from './services/urun-katalogu';
 
 runMigrations();
@@ -68,6 +69,8 @@ const server = serve({ fetch: app.fetch, port: env.port, hostname: env.host }, (
 });
 
 startJobs();
+// USB etiket yazıcısının köprüsü: yalnız etiket basımı açık mağazada (kafede süreç başlamaz)
+etiketKoprusuAyarla();
 
 /**
  * Düzgün kapanış: veritabanı kapanınca WAL ana dosyaya yazılır, veritabanı dosyası tek başına da eksiksiz olur. Windows'ta
@@ -79,6 +82,7 @@ function shutdown() {
   if (closing) return;
   closing = true;
   stopJobs();
+  etiketKoprusunuDurdur();
   server.close();
   try {
     sqlite.close();

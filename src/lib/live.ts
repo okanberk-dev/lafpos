@@ -17,7 +17,7 @@ const INVALIDATE: Record<LiveTopic, string[][]> = {
   orders: [['orders'], ['floor']],
   tables: [['floor']],
   kitchen: [['kitchen']],
-  menu: [['bootstrap'], ['stok-defteri', 'liste']],
+  menu: [['bootstrap'], ['stok-defteri', 'liste'], ['etiket', 'liste']],
   cash: [['cash']],
   settings: [['bootstrap'], ['cash']],
   sync: [['sync']],
@@ -28,6 +28,7 @@ const INVALIDATE: Record<LiveTopic, string[][]> = {
   users: [['bootstrap'], ['users']],
   alerts: [['alerts'], ['patron']],
   okc: [['okc']],
+  etiket: [['etiket', 'durum']],
 };
 
 type Listener = (e: LiveEvent) => void;

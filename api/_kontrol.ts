@@ -1433,7 +1433,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
  * `PROFIL_EK_YETKILERI`; o dosya api/'den yüklenemez, uzantısız içe aktarımları var). Gerçek kafe kasası rol setlerini
  * `ekYetkileriniSuz` ile süzerek gönderir; örnek de aynısını gösterir (tests/kontrol-bulut.test.ts eşitliği denetler)
  */
-const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay'];
+const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay', 'etiket.bas'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
 export const DEMO_SURUM = '0.104.1';

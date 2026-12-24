@@ -1,0 +1,103 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { IS_ETIKET_EN_COK, KOPYA_EN_COK, RULO_HAZIR, type RuloBoyu } from '@shared/etiket';
+import { KOYULUKLAR } from '@shared/etiket-dil';
+import { KAYDIRMA_ADIMI, KAYDIRMA_EN_COK } from '@shared/etiket-ekrani';
+import { type AppEnv, requirePermission } from '../lib/auth';
+import { body, patchFields, query } from '../lib/http';
+import { profilEkKapisi } from '../lib/profil-kapisi';
+import { etiketListesi, etiketOnizleme } from '../services/etiket';
+import { etiketEkrani, etiketIsiBaslat, etiketIsiniBitir, etiketIsiSurdur } from '../services/etiket-is';
+import { denemeBas, denemeSonucu, etiketYaziciAyarla, yarimiTemizle } from '../services/etiket-yazici';
+
+/**
+ * Etiket bas ekranı (server/services/etiket*.ts). Hepsi önce mağaza kapısı (profil `perakende` ve `etiket` özelliği; kafe
+ * kasasında 403 `profil_kapali`, hiçbir şey okunmaz ve yazılmaz). Baskı uçları `etiket.bas`, yazıcının ayarı ve deneme
+ * etiketi `ayar.yonet` ister. Arama ve okutma GET /api/urunler/ara ve /barkod, ürünleri yenileme POST /api/sync/menu/refresh
+ */
+export const etiketRoutes = new Hono<AppEnv>();
+
+etiketRoutes.use('*', async (c, next) => {
+  profilEkKapisi('magazaEtiket');
+  requirePermission(c.get('user'), /^\/api\/etiket\/yazici(?!\/acildi$)/.test(c.req.path) ? 'ayar.yonet' : 'etiket.bas');
+  return next();
+});
+
+const kimlik = z.string().min(1).max(80);
+const tutar = z.number().int().min(0).max(1_000_000_000);
+
+etiketRoutes.get('/', (c) => c.json(etiketEkrani()));
+
+etiketRoutes.get('/urunler', (c) => {
+  const q = query(c, z.object({ kaynak: z.enum(['kategori', 'indirimli']), kategori: kimlik.optional(), sayfa: z.coerce.number().int().min(1).max(1000).default(1) }));
+  return c.json(etiketListesi(q));
+});
+
+etiketRoutes.post('/onizleme', async (c) => {
+  const g = await body(c, z.object({ productIds: z.array(kimlik).max(IS_ETIKET_EN_COK) }));
+  return c.json(etiketOnizleme(g.productIds));
+});
+
+etiketRoutes.post('/is', async (c) => {
+  const g = await body(
+    c,
+    z.object({
+      id: z.string().regex(/^[0-9a-f-]{32,36}$/i),
+      ruloSurumu: z.number().int(),
+      satirlar: z
+        .array(
+          z.object({
+            productId: kimlik,
+            kopya: z.number().int().min(1).max(KOPYA_EN_COK),
+            fiyat: tutar,
+            eski: z.object({ kaynak: z.literal('panel'), tutar }).nullish(),
+          }),
+        )
+        .min(1)
+        // Etiket sınırı işte denetlenir (`etiket_cok`): satır sınırı onun üstündedir
+        .max(IS_ETIKET_EN_COK * 5)
+        .refine((s) => new Set(s.map((x) => x.productId)).size === s.length, 'Ürün listede iki kez var'),
+    }),
+  );
+  return c.json(etiketIsiBaslat(c.get('user'), g));
+});
+
+etiketRoutes.post('/is/:id/devam', async (c) => {
+  const g = await body(c, z.object({ sonEtiketCikti: z.boolean() }));
+  return c.json(etiketIsiSurdur(c.req.param('id'), g.sonEtiketCikti));
+});
+
+etiketRoutes.post('/is/:id/iptal', async (c) => c.json(await etiketIsiniBitir(c.req.param('id'))));
+
+/** Yazıcıyı kapatıp açtım: yarım etiketten sonra baskı yeniden açılır (kapanınca USB'den düşmeyen yazıcı için) */
+etiketRoutes.post('/yazici/acildi', (c) => {
+  yarimiTemizle();
+  return c.json(etiketEkrani());
+});
+
+const RULOLAR = Object.keys(RULO_HAZIR) as [RuloBoyu, ...RuloBoyu[]];
+const kaydirma = z.number().min(-KAYDIRMA_EN_COK).max(KAYDIRMA_EN_COK).multipleOf(KAYDIRMA_ADIMI);
+
+etiketRoutes.patch('/yazici', async (c) => {
+  const g = await body(
+    c,
+    z.object({
+      cihaz: z.string().min(1).max(600).nullable().optional(),
+      onay: z.boolean().optional(),
+      rulo: z.enum(RULOLAR).optional(),
+      sag: kaydirma.optional(),
+      asagi: kaydirma.optional(),
+      ters: z.boolean().optional(),
+      koyuluk: z.enum(KOYULUKLAR).optional(),
+    }),
+  );
+  etiketYaziciAyarla(c.get('user'), patchFields(g));
+  return c.json(etiketEkrani());
+});
+
+etiketRoutes.post('/yazici/hizala', async (c) => c.json(await denemeBas({ hizala: true })));
+etiketRoutes.post('/yazici/deneme', async (c) => c.json(await denemeBas()));
+etiketRoutes.post('/yazici/deneme-sonucu', async (c) => {
+  const g = await body(c, z.object({ dil: z.enum(['tspl', 'zpl']), dogru: z.boolean() }));
+  return c.json(await denemeSonucu(c.get('user'), g));
+});

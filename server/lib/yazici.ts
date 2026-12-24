@@ -49,15 +49,16 @@ const adiFiseBenzer = (p: WinPrinter) => RECEIPT.test(`${p.name} ${p.driver ?? '
  * basımı bu kasada kapalıysa (her kafe) boş: seçim bugünkü gibi. Açıksa adından ya da sürücüsünden yalnız etiket bastığı
  * anlaşılanlar, tek yazıcı olsalar da; etiket de fiş de basanlar (iki kipli) ancak yanlarında adındaki sözden (POS,
  * receipt, 80 mm) ya da model tablosundan fiş yazıcısı olduğu anlaşılan başka bir yazıcı varsa. Yalnız üreticisi bilinen
- * model fiş yazıcısı sayılmaz: seçim bugünkü gibi
+ * model fiş yazıcısı sayılmaz: seçim bugünkü gibi. `bagliAdlar` bağlı etiket yazıcısının Windows'taki adlarıdır (server/lib/
+ * etiket-ayar.ts), adından anlaşılmasa da ayrılır
  */
-export function etiketYaziciAdlari(printers: WinPrinter[], etiketAcik: boolean): ReadonlySet<string> {
+export function etiketYaziciAdlari(printers: WinPrinter[], etiketAcik: boolean, bagliAdlar: readonly string[] = []): ReadonlySet<string> {
   if (!etiketAcik) return ETIKETSIZ;
-  const adlar = new Set<string>();
+  const adlar = new Set<string>(bagliAdlar.filter((ad) => printers.some((p) => p.name === ad)));
   const ikiKipli: string[] = [];
   let fisYazicisiVar = false;
   for (const p of printers) {
-    if (isVirtualPrinter(p)) continue;
+    if (isVirtualPrinter(p) || adlar.has(p.name)) continue;
     const turler = modelTurleri(p);
     if (turler.includes('etiket') || turler.includes('desteklenmiyor')) adlar.add(p.name);
     else if (turler.includes('iki_kipli')) ikiKipli.push(p.name);

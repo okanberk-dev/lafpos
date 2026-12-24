@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EtiketKopru, EtiketKopruError, kapiDurumu, kimlikAlanlari, komutSatiri, SANAL_YAZICI, SanalYazici, satirCoz, usbKimligi, type UsbYazici } from '../server/lib/etiket-kopru';
+import { kimlikCoz } from '@shared/etiket-yazici';
+import { EtiketKopru, EtiketKopruError, kapiDurumu, komutSatiri, SANAL_YAZICI, SanalYazici, satirCoz, usbKimligi, type UsbYazici } from '../server/lib/etiket-kopru';
 import { ETIKET_KOPRU_PS1 } from '../server/lib/etiket-kopru-betik';
 import type { BridgeProcess } from '../server/okc/token-kablo';
 
@@ -74,7 +75,7 @@ describe('köprü satırları', () => {
       t: 'cihaz',
       liste: [
         {
-          yol: YOL, vid: '1234', pid: 'ABCD', seri: 'SERI01', uretici: 'Ornek', model: 'ET-100', cmd: 'TSPL',
+          yol: YOL, vid: '1234', pid: 'ABCD', seri: 'SERI01', uretici: 'Ornek', model: 'ET-100',
           id1284: 'MFG:Ornek;MDL:ET-100;CMD:TSPL;', hata: null, kapi: 'USB001', kuyruklar: [{ ad: 'Etiket', surucu: 'Ornek ET' }],
         },
       ],
@@ -86,12 +87,6 @@ describe('köprü satırları', () => {
     expect(usbKimligi(BASKA_YOL)).toEqual({ vid: '1234', pid: 'ABCD', seri: null });
     expect(usbKimligi('USB\\VID_1234&PID_ABCD&MI_00\\7&1&0&0000')).toEqual({ vid: '1234', pid: 'ABCD', seri: null });
     expect(usbKimligi('baska')).toEqual({ vid: null, pid: null, seri: null });
-  });
-
-  it('1284 alanları: kısa ve uzun anahtar, boşluk, boş komut dili', () => {
-    expect(kimlikAlanlari('MANUFACTURER: Ornek ;COMMAND SET:ZPL;MODEL:Z 1;')).toEqual({ uretici: 'Ornek', model: 'Z 1', cmd: 'ZPL' });
-    expect(kimlikAlanlari('mfg:Ornek;CMD:;MDL:ET')).toEqual({ uretici: 'Ornek', model: 'ET', cmd: null });
-    expect(kimlikAlanlari(null)).toEqual({ uretici: null, model: null, cmd: null });
   });
 
   it('kapı durumu: kâğıt yok, hata; boş bayt bilinmiyor', () => {
@@ -399,7 +394,7 @@ describe('sanal yazıcı', () => {
     v.on('cihaz', (l: UsbYazici[]) => olaylar.push(l.length));
     expect(v.start().asama).toBe('hazir');
     expect(v.cihazlar()).toEqual([SANAL_YAZICI]);
-    expect(kimlikAlanlari(SANAL_YAZICI.id1284)).toEqual({ uretici: SANAL_YAZICI.uretici, model: SANAL_YAZICI.model, cmd: SANAL_YAZICI.cmd });
+    expect(kimlikCoz(SANAL_YAZICI.id1284)).toEqual({ uretici: SANAL_YAZICI.uretici, model: SANAL_YAZICI.model, komutlar: ['TSPL'] });
     await v.yaz('sanal', VERI);
     await expect(v.yaz('baska', VERI)).rejects.toMatchObject({ kod: 'cihaz_yok' });
     v.stop();
