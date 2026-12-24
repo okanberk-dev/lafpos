@@ -83,8 +83,11 @@ function oynat(olaylar: readonly Olay[], esleOf: (o: Belge) => Esleme, ilkNo = 0
   const yaz = (m: Partial<DefterHareketi> & Pick<DefterHareketi, 'productId' | 'qty' | 'type' | 'ref' | 'at'>) => hareketler.push({ id: ++no, effectiveAt: null, locationId: null, originalQty: null, ...m });
   for (const o of olaylar) {
     if (o.tur === 'satis') yaz({ productId: o.urun, qty: -o.adet, type: 'satis', ref: o.siparis, at: o.an });
-    else if (o.tur === 'iptal') yaz({ productId: o.urun, qty: o.adet, type: 'iptal', ref: o.siparis, at: o.an });
-    else if (o.tur === 'iade' || o.tur === 'hasarli') {
+    else if ('siparis' in o) {
+      if (o.tur === 'iptal') {
+        yaz({ productId: o.urun, qty: o.adet, type: 'iptal', ref: o.siparis, at: o.an });
+        continue;
+      }
       yaz({ productId: o.urun, qty: o.adet, type: 'iade', ref: `iade-${o.siparis}`, at: o.an });
       if (o.tur === 'hasarli') yaz({ productId: o.urun, qty: -o.adet, type: 'iade_hasarli', ref: `iade-${o.siparis}`, at: o.an });
     } else {
