@@ -55,18 +55,21 @@ export const ETIKET_MODELLERI: readonly EtiketModeli[] = [
   // Rongta
   { ornek: 'Rongta RP410', desen: /\bRP[- ]?4[0-2]\d/i, tur: 'etiket', dil: 'TSPL' },
   { ornek: 'Rongta RP326', desen: /\bRP[- ]?(?:58|80|3[23]\d|8\d\d)/i, tur: 'fis' },
-  // Gprinter: ikinci hanesi 2 olan 203 dpi, 3 olan 300 dpi
+  // Gprinter: ikinci hanesi 2 olan 203 dpi, 3 olan 300 dpi. Fiş yazıcısının adı kâğıt eniyle başlar (58, 80); GP-H420F ve
+  // GP-H430F doğrulanmadı, tabloda yok
   { ornek: 'Gprinter GP-1324D', desen: /\bGP[- ]?1[1-6]2\d/i, tur: 'etiket', dil: 'TSPL' },
   { ornek: 'Gprinter GP-1134T', desen: /\bGP[- ]?1[1-6]3\d/i, tur: 'desteklenmiyor', neden: 'cozunurluk' },
   { ornek: 'Gprinter GP-3120TU', desen: /\bGP[- ]?[23]1[25]\d/i, tur: 'iki_kipli', dil: 'TSPL' },
-  { ornek: 'Gprinter GP-L80160I', desen: /\bGP[- ]?(?:58|80|[CHLU]\d{2})/i, tur: 'fis' },
+  { ornek: 'Gprinter GP-L80160I', desen: /\bGP[- ]?[CHLU]?(?:58|80)/i, tur: 'fis' },
   // Kendi dilini konuşan etiket yazıcıları
   { ornek: 'Brother QL-800', desen: /\bQL[- ]?\d{3,4}/i, tur: 'desteklenmiyor', neden: 'dil' },
   { ornek: 'DYMO LabelWriter 450', desen: /\bLABELWRITER\b/i, tur: 'desteklenmiyor', neden: 'dil' },
+  // Bixolon'un 4 inçlik etiket yazıcısı (SLCS); SRP'nin 1-6 ile başlayanları fiş yazıcısı
+  { ornek: 'BIXOLON SRP-770III', desen: /\bSRP[- ]?E?770/i, tur: 'desteklenmiyor', neden: 'dil' },
   // Fiş yazıcıları. Epson'un "L" modeli fiş ve etiket kâğıdı alır
   { ornek: 'EPSON TM-L90', desen: /\bTM[- ]?L\d/i, tur: 'iki_kipli' },
   { ornek: 'EPSON TM-T20III', desen: /\bTM[- ]?[HMPTU]\d/i, tur: 'fis' },
-  { ornek: 'BIXOLON SRP-350', desen: /\bSRP[- ]?\d/i, tur: 'fis' },
+  { ornek: 'BIXOLON SRP-350', desen: /\bSRP[- ]?[1-6]\d/i, tur: 'fis' },
   { ornek: 'Star TSP143', desen: /\bTSP[- ]?\d/i, tur: 'fis' },
   { ornek: 'Citizen CT-S310II', desen: /\bCT[- ]?S\d/i, tur: 'fis' },
   { ornek: 'POS-80C', desen: /\bPOS[- ]?(?:58|76|80)(?!\d)/i, tur: 'fis' },

@@ -28,17 +28,17 @@ describe('model tablosu', () => {
   });
 
   it('fiş yazıcıları etiket yazıcısı sayılmaz', () => {
-    for (const ad of ['POS-80C', 'POS-58', 'XP-80 Thermal', 'XP-80C', 'XP-58IIH', 'XP-Q80', 'XP-N160II', 'XP-C260K', 'XP-T80A', 'XP-Q200', 'EPSON TM-T20III Receipt', 'EPSON TM-T88V Receipt5', 'BIXOLON SRP-350III', 'BIXOLON SRP-275III', 'Star TSP100 Cutter (TSP143)', 'Citizen CT-S310II', 'RONGTA RP326', 'RP80 Printer', 'HPRT TP805', 'Gprinter GP-80160', 'GP-C80250I Series'])
+    for (const ad of ['POS-80C', 'POS-58', 'XP-80 Thermal', 'XP-80C', 'XP-58IIH', 'XP-Q80', 'XP-N160II', 'XP-C260K', 'XP-T80A', 'XP-Q200', 'EPSON TM-T20III Receipt', 'EPSON TM-T88V Receipt5', 'BIXOLON SRP-350III', 'BIXOLON SRP-275III', 'Star TSP100 Cutter (TSP143)', 'Citizen CT-S310II', 'RONGTA RP326', 'RP80 Printer', 'HPRT TP805', 'Gprinter GP-80160', 'GP-C80250I Series', 'GP-U80300I', 'GP-H80300', 'GP-5890XIII', 'SRP-275', 'SRP-382'])
       expect(etiketModeli(ad)?.tur, ad).toBe('fis');
   });
 
   it('tabloda olmayan yazıcı: karar yok', () => {
-    for (const ad of ['HP LaserJet Pro M404', 'Canon Ofis', 'KASA', 'Generic / Text Only', 'Microsoft Print to PDF', 'Sewoo SLK-T21EB', '80mm Series Printer', '', null, undefined]) expect(etiketModeli(ad), String(ad)).toBeNull();
+    for (const ad of ['HP LaserJet Pro M404', 'Canon Ofis', 'KASA', 'Generic / Text Only', 'Microsoft Print to PDF', 'Sewoo SLK-T21EB', 'Gprinter GP-H430F', 'GP-H420F', 'SRP-780', '80mm Series Printer', '', null, undefined]) expect(etiketModeli(ad), String(ad)).toBeNull();
   });
 
   it('etiket yazıcılarının Windows adları; alt çizgi boşluk yerine geçer', () => {
     for (const ad of ['XP-420B', 'XP-460B (Copy 1)', 'Xprinter_XP-470B', 'XP-D463B', 'XP-DT426B', 'XP-D4601B', 'Xprinter XP-T4601B', 'XP-H500B', 'XP-DT108B LABEL', 'XP-TT437B', 'TSC TE210', 'TSC TDP-225', 'TSC TTP-247', 'ZDesigner GK420d', 'ZDesigner ZD420-203dpi ZPL', 'ZDesigner LP 2824 Plus (ZPL)', 'RONGTA RP421', 'HPRT HT300']) expect(etiketModeli(ad)?.tur, ad).toBe('etiket');
-    for (const ad of ['XP-H500E', 'XP-TT434B', 'ZDesigner ZD420-300dpi ZPL', 'ZDesigner GX430t', 'TSC TE310', 'Brother QL-1110NWB', 'ZDesigner TLP 2844', 'DYMO LabelWriter 450 Turbo']) expect(etiketModeli(ad)?.tur, ad).toBe('desteklenmiyor');
+    for (const ad of ['XP-H500E', 'XP-TT434B', 'ZDesigner ZD420-300dpi ZPL', 'ZDesigner GX430t', 'TSC TE310', 'Brother QL-1110NWB', 'ZDesigner TLP 2844', 'SRP-770III', 'BIXOLON SRP-770II', 'BIXOLON SRP-E770III', 'DYMO LabelWriter 450 Turbo']) expect(etiketModeli(ad)?.tur, ad).toBe('desteklenmiyor');
     for (const ad of ['XP-365B', 'XP-235B', 'XP-P323B', 'EPSON TM-L90']) expect(etiketModeli(ad)?.tur, ad).toBe('iki_kipli');
   });
 });

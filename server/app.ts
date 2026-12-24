@@ -246,10 +246,12 @@ export function createApp() {
     const once = fisYazicisi();
     setSyncState(PRINTERS_KEY, { at: reported.length ? Date.now() : (known?.at ?? Date.now()), printers });
     const { name } = fisYazicisi().pick;
-    yaziciYanitiniSakla(name, reported, once.varsayilan);
+    yaziciYanitiniSakla(name, reported);
     // Kasa ekranı açılış verisini bu bildirimden önce aldı: kendiliğinden fişin durumu değiştiyse yeniden alsın
+    // (yalnız etiket basımı açıkken; öbür kasalarda bugünkü gibi olay yok)
     const sonra = fisYazicisi();
-    if (sonra.yenidenAc !== once.yenidenAc || sonra.yalnizDogrudan !== once.yalnizDogrudan) bus.publish({ topic: 'settings', kind: 'ayar.yazici' });
+    const degisti = sonra.otomatikFis !== once.otomatikFis || sonra.yenidenAc !== once.yenidenAc || sonra.yalnizDogrudan !== once.yalnizDogrudan;
+    if (sonra.etiketAcik && degisti) bus.publish({ topic: 'settings', kind: 'ayar.yazici' });
     return c.json({ name });
   });
 

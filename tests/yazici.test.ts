@@ -136,6 +136,17 @@ describe('etiket yazıcısı fiş yazıcısı seçilmez (etiket basan mağaza)',
     }
   });
 
+  it('fiş yazıcısı olduğu kanıtlanmayan model iki kipliyi çıkarmaz: bugünkü seçim sürer', () => {
+    // Üretici adı yetmez: aynı üretici etiket yazıcısı da yapar
+    for (const ad of ['GP-H430F', 'Gprinter GP-H430F', 'BIXOLON SLP-TX400', 'Sewoo LK-B24', 'XP-42020B']) {
+      const list = [p(ad), IKI_KIPLI];
+      expect(adlar(list), ad).toEqual([]);
+      expect(sec(list), ad).toEqual(pickReceiptPrinter(list, null));
+    }
+    // Yalnız etiket basan SRP modeli fiş yazıcısı sayılmaz
+    for (const ad of ['SRP-770III', 'BIXOLON SRP-770III']) expect(sec([p(ad), IKI_KIPLI]), ad).toEqual({ name: 'XP-365B', auto: true });
+  });
+
   it('kişinin seçtiği yazıcı etiket yazıcısı olsa da o', () => {
     expect(sec([FIS, ETIKET], 'XP-420B')).toEqual({ name: 'XP-420B', auto: false });
     expect(sec([ETIKET], 'XP-420B')).toEqual({ name: 'XP-420B', auto: false });

@@ -16,15 +16,24 @@ const SECIM_KAYDI = 'ayar.yazici';
 /**
  * Son bildirimden sonra Windows'un varsayılan yazıcısı; `undefined`: bilinmiyor. Kayıt yalnız kendi bildirimi için
  * geçerlidir. Son bildirim etiket basımı kapalıyken (ya da eski sürüme) geldiyse kayıt yoktur: betiğe o gün etiket
- * yazıcıları ayrılmadan seçilen ad söylendi, ad çıkmadıysa varsayılan bildirildiği gibi kaldı. Seçim bildirimden sonra
- * değiştiyse o gün ne söylendiği bilinmez
+ * yazıcıları ayrılmadan seçilen ad söylendi. Bilinmeyen durumlar: o gün ad çıkmadı (betik varsayılanı sabitlemedi), seçim
+ * bildirimden sonra değişti, ya da seçilen yazıcı o bildirimde yoktu ve varsayılan bir etiket yazıcısı
  */
-function windowsVarsayilani(son: Bildirim, chosen: string | null): string | null | undefined {
-  const kayit = getSyncState<{ name: string; at: number }>(YAZICI_YANIT_KEY);
-  if (kayit?.at === son.at) return kayit.name;
+function windowsVarsayilani(son: Bildirim, chosen: string | null, etiketAdlari: ReadonlySet<string>): string | undefined {
+  const kayit = getSyncState<{ name: string | null; at: number }>(YAZICI_YANIT_KEY);
+  if (kayit?.at === son.at) return kayit.name ?? undefined;
   const A = schema.auditLog;
   if (db.select({ id: A.id }).from(A).where(and(gt(A.at, son.at), eq(A.action, SECIM_KAYDI))).limit(1).get()) return undefined;
-  return pickReceiptPrinter(son.printers, chosen).name ?? son.printers.find((p) => p.isDefault)?.name ?? null;
+  const { name } = pickReceiptPrinter(son.printers, chosen);
+  if (!name) return undefined;
+  // Seçilen yazıcı son sıradaysa bildirimde olmayıp listede tutulmuş olabilir (server/app.ts): o zaman betik onu
+  // varsayılan yapamadı, varsayılan bildirilendir. Tutulan satırda eski işaret kalabilir: başka satırın işareti önce gelir
+  const sonuncu = son.printers.at(-1);
+  if (name === chosen && sonuncu?.name === name) {
+    const baska = son.printers.find((p) => p.isDefault && p.name !== name);
+    if (baska ? etiketAdlari.has(baska.name) : !sonuncu.isDefault) return undefined;
+  }
+  return name;
 }
 
 /**
@@ -45,7 +54,7 @@ export function fisYazicisi() {
   const etiketAdlari = etiketYaziciAdlari(printers, etiketAcik);
   const pick = pickReceiptPrinter(printers, chosen, etiketAdlari);
   const address = printerAddress(printers.find((p) => p.name === pick.name)?.port);
-  const varsayilan = etiketAcik && seen ? windowsVarsayilani(seen, chosen) : null;
+  const varsayilan = etiketAcik && seen ? windowsVarsayilani(seen, chosen, etiketAdlari) : null;
   const yanlisVarsayilan = varsayilan === undefined ? !!pick.name && !etiketAdlari.has(pick.name) : varsayilan !== pick.name && etiketAdlari.has(varsayilan ?? '');
   const yenidenAc = etiketAdlari.size > 0 && !!pick.name && yanlisVarsayilan;
   const yalnizDogrudan = yenidenAc && receiptDirect && !!address;
@@ -55,12 +64,14 @@ export function fisYazicisi() {
 
 /**
  * Bildirimin ardından Windows'un varsayılanını saklar (yalnız etiket basımı açıkken; liste kaydedildikten sonra çağrılır).
- * Betik ancak listesinde gördüğü yazıcıyı varsayılan yapar: yazıcı söylenmediyse ya da söylenen bu bildirimde yoksa
- * (henüz bağlanmamış ağ yazıcısı) varsayılan bildirilendir, o da yazmıyorsa öncekidir. Boş bildirim hiçbir şey söylemez
+ * Betik ad alınca "varsayılanı Windows yönetsin"i kapatır ve listesinde gördüğü yazıcıyı varsayılan yapar: söylenen bu
+ * bildirimde yoksa (henüz bağlanmamış ağ yazıcısı) varsayılan bildirilendir. Ad söylenmediyse betik hiçbir şeyi
+ * sabitlemez, Windows varsayılanı son kullanılan yazıcıya çevirebilir: bilinmiyor (null) saklanır. Bildirimde varsayılan
+ * yazmıyorsa da öyle. Boş bildirim hiçbir şey söylemez
  */
-export function yaziciYanitiniSakla(name: string | null, reported: readonly WinPrinter[], onceki: string | null | undefined) {
+export function yaziciYanitiniSakla(name: string | null, reported: readonly WinPrinter[]) {
   const at = getSyncState<Bildirim>(PRINTERS_KEY)?.at;
   if (at === undefined || !reported.length || !kasadaEkAcik('magazaEtiket')) return;
-  const yeni = name && reported.some((p) => p.name === name) ? name : (reported.find((p) => p.isDefault)?.name ?? onceki);
-  if (yeni) setSyncState(YAZICI_YANIT_KEY, { name: yeni, at });
+  const varsayilan = name && !reported.some((p) => p.name === name) ? (reported.find((p) => p.isDefault)?.name ?? null) : name;
+  setSyncState(YAZICI_YANIT_KEY, { name: varsayilan, at });
 }

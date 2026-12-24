@@ -75,10 +75,15 @@ describe('etiket basımı kapalı kasada seçim ve yanıtlar aynı', () => {
     ['etiketsiz mağaza', ETIKETSIZ],
   ])('%s', async (_, p) => {
     if (p) await profiliKur(p);
+    const { bus } = await import('../server/lib/events');
+    const yay = vi.spyOn(bus, 'publish');
     // Bugünkü kural: tek yazıcı seçilir; adı fişe benzeyen iki yazıcıda seçim beklenir
     expect(await bildir([ETIKET])).toBe('XP-420B');
     expect(await fisCikar()).toBe(true);
     expect(await bildir([FIS, ETIKET])).toBeNull();
+    // Kendiliğinden fişin durumu değişti, ama bugünkü gibi olay yayılmaz
+    expect(yay).not.toHaveBeenCalled();
+    yay.mockRestore();
     const v = await gorunum();
     expect(Object.keys(v).sort()).toEqual(['auto', 'chosen', 'effective', 'printers', 'reportedAt']);
     expect(v.effective).toBeNull();
@@ -104,14 +109,14 @@ describe('etiket basan mağaza', () => {
     expect(await fisCikar()).toBe(true);
   });
 
-  it('yalnız etiket yazıcısı varsa fiş yazıcısı yok; son söylenen ad silinmez', async () => {
+  it('yalnız etiket yazıcısı varsa fiş yazıcısı yok; betiğe ad söylenmediyse varsayılan bilinmez', async () => {
     expect(await bildir([ETIKET])).toBeNull();
     expect(await fisCikar()).toBe(false);
     const v = await gorunum();
     expect(v).toMatchObject({ effective: null, labelPrinters: ['XP-420B'] });
     // Yeniden açmak bir şey değiştirmez: not yok
     expect(v).not.toHaveProperty('reopen');
-    expect(await yanit()).toBe('POS-80C');
+    expect(await yanit()).toBeNull();
   });
 
   it("Windows'un varsayılanı hâlâ etiket yazıcısıysa kendiliğinden fiş durur; kasa penceresi yeniden açılınca sürer ve ekran haber alır", async () => {
@@ -157,29 +162,51 @@ describe('etiket basan mağaza', () => {
     expect(await gorunum()).not.toHaveProperty('reopen');
   });
 
-  it('bildirimde görünmeyen yazıcı varsayılan yapılamaz: saklanan ad değişmez', async () => {
+  it('bildirimde görünmeyen yazıcı varsayılan yapılamaz: varsayılan bildirilendir, boş bildirim onu değiştirmez', async () => {
     await bildir([AG_FIS, FIS, ETIKET]);
     await sec('KASA');
-    await bildir([FIS, ETIKET]);
-    await yanitYaz('POS-80C');
-    expect(await bildir([FIS, ETIKET])).toBe('KASA');
+    expect(await bildir([varsayilan(FIS), ETIKET])).toBe('KASA');
     expect(await yanit()).toBe('POS-80C');
+    expect(await gorunum()).not.toHaveProperty('reopen');
     expect(await bildir([])).toBe('KASA');
     expect(await yanit()).toBe('POS-80C');
+    // Bildirimde varsayılan yazmıyorsa bilinmez
+    expect(await bildir([FIS, ETIKET])).toBe('KASA');
+    expect(await yanit()).toBeNull();
+    expect(await gorunum()).toMatchObject({ effective: 'KASA', reopen: true });
   });
 
-  it("betiğe yazıcı söylenmediyse Windows'un varsayılanı bildirilendir: sonra seçilen yazıcı için pencere yeniden açılır", async () => {
-    expect(await bildir([FIS, FIS58, varsayilan(ETIKET)])).toBeNull();
-    expect(await yanit()).toBe('XP-420B');
+  it('kendiliğinden fiş durunca ya da başlayınca açık kasa ekranı haber alır; değişmeyince almaz', async () => {
+    const { bus } = await import('../server/lib/events');
+    await bildir([varsayilan(FIS), ETIKET]);
+    const yay = vi.spyOn(bus, 'publish');
+    const haber = async (printers: unknown[]) => {
+      yay.mockClear();
+      await bildir(printers);
+      return yay.mock.calls.map(([e]) => [e.topic, e.kind]);
+    };
+    expect(await haber([varsayilan(ETIKET)])).toEqual([['settings', 'ayar.yazici']]);
+    expect(await fisCikar()).toBe(false);
+    expect(await haber([varsayilan(ETIKET)])).toEqual([]);
+    expect(await haber([FIS, varsayilan(ETIKET)])).toEqual([['settings', 'ayar.yazici']]);
+    expect(await fisCikar()).toBe(true);
+    expect(await haber([varsayilan(FIS), ETIKET])).toEqual([]);
+    yay.mockRestore();
+  });
+
+  // Betik ad almadıysa varsayılanı sabitlemez: Windows onu son kullanılan yazıcıya çevirebilir, liste değişmediği için de
+  // yeni bildirim gelmez
+  it.each([
+    ['etiket yazıcısı', [FIS, FIS58, varsayilan(ETIKET)]],
+    ['fiş yazıcısı', [varsayilan(FIS), FIS58, ETIKET]],
+    ['bilinmiyor', [FIS, FIS58, ETIKET]],
+  ])('betiğe yazıcı söylenmediyse (bildirilen varsayılan: %s) sonra seçilen yazıcı için pencere yeniden açılır', async (_, liste) => {
+    expect(await bildir(liste)).toBeNull();
+    expect(await yanit()).toBeNull();
     expect(await sec('POS-58')).toMatchObject({ effective: 'POS-58', reopen: true });
     expect(await fisCikar()).toBe(false);
-    expect(await bildir([FIS, FIS58, varsayilan(ETIKET)])).toBe('POS-58');
+    expect(await bildir(liste)).toBe('POS-58');
     expect(await gorunum()).not.toHaveProperty('reopen');
-    expect(await fisCikar()).toBe(true);
-    // Varsayılan fiş yazıcısıysa seçim hemen geçerli
-    await sec(null);
-    expect(await bildir([varsayilan(FIS), FIS58, ETIKET])).toBeNull();
-    expect(await sec('POS-58')).not.toHaveProperty('reopen');
     expect(await fisCikar()).toBe(true);
   });
 
@@ -222,14 +249,56 @@ describe('etiket basımı yazıcılar takılıyken açılınca (yeni bildirim ge
     expect(await acilinca([FIS, varsayilan(ETIKET)])).toMatchObject({ v: { reopen: true }, fis: false });
   });
 
-  it('varsayılan fiş yazıcısıysa ya da betiğe o söylendiyse fiş sürer', async () => {
-    const bildirilen = await acilinca([varsayilan(FIS), ETIKET]);
-    expect(bildirilen.fis).toBe(true);
-    expect(bildirilen.v).not.toHaveProperty('reopen');
-    // Betik listeyi varsayılanı değiştirmeden önce bildirir: söylenen ad geçer
-    const soylenen = await acilinca([FIS, varsayilan(ETIKET)], 'POS-80C');
-    expect(soylenen.fis).toBe(true);
-    expect(soylenen.v).not.toHaveProperty('reopen');
+  it('betiğe fiş yazıcısı söylendiyse fiş sürer: betik listeyi varsayılanı değiştirmeden önce bildirir', async () => {
+    for (const secili of ['POS-80C', null]) {
+      // Seçilmemişken tek fiş yazıcısı söylenir (etiket yazıcısının adı fişe benzemiyor)
+      const etiket = secili ? ETIKET : { ...ETIKET, Name: 'Depo', DriverName: 'TSC TE200' };
+      const r = await acilinca([FIS, varsayilan(etiket)], secili);
+      expect(r).toMatchObject({ v: { effective: 'POS-80C' }, fis: true });
+      expect(r.v).not.toHaveProperty('reopen');
+    }
+  });
+
+  it('betiğe ad söylenmediyse bildirilen varsayılana güvenilmez: pencere yeniden açılana dek fiş durur', async () => {
+    for (const liste of [[varsayilan(FIS), ETIKET], [FIS, ETIKET]]) expect(await acilinca(liste)).toMatchObject({ v: { effective: 'POS-80C', reopen: true }, fis: false });
+    expect(await bildir([varsayilan(FIS), ETIKET])).toBe('POS-80C');
+    expect(await gorunum()).not.toHaveProperty('reopen');
+    expect(await fisCikar()).toBe(true);
+  });
+
+  it('seçilen yazıcı son bildirimde yokken listede tutulduysa varsayılan yapılmış sayılmaz', async () => {
+    /** Kapı kapalıyken seçilen yazıcı önce görünür (`once`), son bildirimde (`sonra`) yoktur */
+    const kayipken = async (secili: { Name: string }, once: unknown[], sonra: unknown[]) => {
+      await profiliKur(ETIKETSIZ);
+      await sec(secili.Name);
+      await bildir(once);
+      await birAn();
+      expect(await bildir(sonra)).toBe(secili.Name);
+      await profiliKur(MAGAZA);
+      return { v: await gorunum(), b: await baglanti() };
+    };
+    const PAYLASIM = { ...AG_FIS, PortName: 'WSD-1' };
+    const sonra = [FIS, varsayilan(ETIKET)];
+    // Ağ adresi varsa fiş yalnız doğrudan gider, yoksa durur
+    let r = await kayipken(AG_FIS, [AG_FIS, FIS, ETIKET], sonra);
+    expect(r).toMatchObject({ v: { effective: 'KASA', reopen: true }, b: { receiptPrinter: true, receiptDirectOnly: true } });
+    r = await kayipken(PAYLASIM, [PAYLASIM, FIS, ETIKET], sonra);
+    expect(r).toMatchObject({ v: { effective: 'KASA', reopen: true }, b: { receiptPrinter: false } });
+    // Tutulan satırda eski varsayılan işareti kalmış olabilir
+    r = await kayipken(PAYLASIM, [varsayilan(PAYLASIM), FIS, ETIKET], sonra);
+    expect(r).toMatchObject({ v: { effective: 'KASA', reopen: true }, b: { receiptPrinter: false } });
+    // Etiket basımı açıkken gelen aynı bildirim de aynı sonucu verir
+    await bildir(sonra);
+    expect(await gorunum()).toMatchObject({ effective: 'KASA', reopen: true });
+    // Varsayılan başka bir fiş yazıcısıysa iki durumda da etikete gitmez: not yok
+    r = await kayipken(PAYLASIM, [PAYLASIM, FIS, ETIKET], [varsayilan(FIS), ETIKET]);
+    expect(r.b.receiptPrinter).toBe(true);
+    expect(r.v).not.toHaveProperty('reopen');
+    // Son sırada ama gerçekten bildirildi ve varsayılan
+    r = await kayipken(PAYLASIM, [FIS, ETIKET, PAYLASIM], [FIS, ETIKET, varsayilan(PAYLASIM)]);
+    expect(r.b.receiptPrinter).toBe(true);
+    expect(r.v).not.toHaveProperty('reopen');
+    await sec(null);
   });
 
   it('seçim son bildirimden sonra değiştiyse söylenen bilinmez: pencere yeniden açılana dek fiş durur', async () => {

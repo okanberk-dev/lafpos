@@ -14,7 +14,7 @@ import { etiketModeli } from '@shared/etiket-yazici';
 
 /** Kasa betiğinin son bildirdiği yazıcılar (`sync_state`) */
 export const PRINTERS_KEY = 'kasa.yazicilar';
-/** Son bildirimden sonra Windows'un varsayılan yazıcısı ve o bildirimin anı (`sync_state`; yalnız etiket basan mağazada) */
+/** Son bildirimden sonra Windows'un varsayılan yazıcısı (null: bilinmiyor) ve o bildirimin anı (`sync_state`; yalnız etiket basan mağazada) */
 export const YAZICI_YANIT_KEY = 'kasa.yaziciYanit';
 
 export interface WinPrinter {
@@ -36,6 +36,9 @@ export const isVirtualPrinter = (p: Pick<WinPrinter, 'name' | 'driver' | 'port'>
 /** Fiş için seçilebilecek yazıcılar: kâğıda basanlar, etiket yazıcısı sayılanlar hariç */
 const fisAdaylari = (printers: WinPrinter[], etiketAdlari: ReadonlySet<string>) => printers.filter((p) => !isVirtualPrinter(p) && !etiketAdlari.has(p.name));
 
+/** Üreticiye ve modele bakmadan fiş yazıcısı diyen söz: aynı üretici etiket yazıcısı da yapar, model tablodan tanınır */
+const FIS_SOZU = /\bpos\b|pos-?\d|receipt|thermal|termal|\b80\s?mm\b/i;
+
 const ETIKETSIZ: ReadonlySet<string> = new Set();
 
 const modelTurleri = (p: WinPrinter) => [etiketModeli(p.driver)?.tur, etiketModeli(p.name)?.tur];
@@ -44,8 +47,9 @@ const adiFiseBenzer = (p: WinPrinter) => RECEIPT.test(`${p.name} ${p.driver ?? '
 /**
  * Kendiliğinden fiş yazıcısı seçilmeyecek Windows yazıcılarının adları (saf; tanıma shared/etiket-yazici.ts). Etiket
  * basımı bu kasada kapalıysa (her kafe) boş: seçim bugünkü gibi. Açıksa adından ya da sürücüsünden yalnız etiket bastığı
- * anlaşılanlar, tek yazıcı olsalar da; etiket de fiş de basanlar (iki kipli) ancak yanlarında adından ya da model
- * tablosundan fiş yazıcısı olduğu anlaşılan başka bir yazıcı varsa
+ * anlaşılanlar, tek yazıcı olsalar da; etiket de fiş de basanlar (iki kipli) ancak yanlarında adındaki sözden (POS,
+ * receipt, 80 mm) ya da model tablosundan fiş yazıcısı olduğu anlaşılan başka bir yazıcı varsa. Yalnız üreticisi bilinen
+ * model fiş yazıcısı sayılmaz: seçim bugünkü gibi
  */
 export function etiketYaziciAdlari(printers: WinPrinter[], etiketAcik: boolean): ReadonlySet<string> {
   if (!etiketAcik) return ETIKETSIZ;
@@ -57,7 +61,7 @@ export function etiketYaziciAdlari(printers: WinPrinter[], etiketAcik: boolean):
     const turler = modelTurleri(p);
     if (turler.includes('etiket') || turler.includes('desteklenmiyor')) adlar.add(p.name);
     else if (turler.includes('iki_kipli')) ikiKipli.push(p.name);
-    else if (turler.includes('fis') || adiFiseBenzer(p)) fisYazicisiVar = true;
+    else if (turler.includes('fis') || FIS_SOZU.test(`${p.name} ${p.driver ?? ''}`)) fisYazicisiVar = true;
   }
   if (fisYazicisiVar) for (const ad of ikiKipli) adlar.add(ad);
   return adlar;
