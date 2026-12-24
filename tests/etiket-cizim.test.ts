@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { type Etiket, etiketBirimi, indirimYuzdesi, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
 import { etiketMetni, yazilabilir } from '@shared/etiket-barkod';
-import { type EtiketKutusu, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
+import { ayarTasiyor, type EtiketKutusu, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
 import { metinCiz, yaziBoyu, yaziEni } from '@shared/etiket-harf';
 import { YAZI_KALIN, YAZI_NORMAL } from '@shared/etiket-yazi';
 import type { Raster } from '@shared/raster';
@@ -11,7 +13,8 @@ import type { Raster } from '@shared/raster';
 /**
  * Rulo etiketin çizimi (shared/etiket-cizim.ts, shared/etiket-harf.ts): her ölçüde kilitli görüntü, üst üste binmeyen
  * parçalar, görüntüden okunan barkod, Türkçe harfler, büyük tutarlar, üstü çizili eski fiyat, kaydırma ve baş aşağı basma.
- * Çözücüler test yardımcısıdır ve kodlayıcının tablosunu okumaz (Code 128: e2e/barkod-coz.mjs; EAN: aşağıda)
+ * Barkodu iki yoldan okur: gerçek okuyucu (zxing-wasm) etiketin bütün görüntüsünde simgeyi kendisi bulur; satır çözücüler her
+ * nokta satırının modülünü ve sessiz alanını denetler, kodlayıcının tablosunu okumaz (Code 128: e2e/barkod-coz.mjs; EAN: aşağıda)
  */
 
 const KES = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
@@ -75,7 +78,18 @@ function eanCoz(satir: number[]): { kod: string; modul: number; sessiz: [number,
 let satirCoz: (siyah: ArrayLike<number>) => string | null;
 beforeAll(async () => {
   ({ satirCoz } = (await import(/* @vite-ignore */ join(__dirname, '..', 'e2e/barkod-coz.mjs'))) as { satirCoz: typeof satirCoz });
+  // Okuyucunun dosyası paketten okunur: testte ağ yok
+  const wasm = readFileSync(join(__dirname, '..', 'node_modules/zxing-wasm/dist/reader/zxing_reader.wasm'));
+  prepareZXingModule({ overrides: { wasmBinary: Uint8Array.from(wasm).buffer } });
 });
+
+/** Etiketin bütün görüntüsü gerçek okuyucuyla: bulunan her barkod "simge kod" olarak (nokta başına bir piksel) */
+async function okuyucu(r: Raster): Promise<string[]> {
+  const data = new Uint8ClampedArray(r.width * r.height * 4).fill(255);
+  for (let y = 0; y < r.height; y++) for (let x = 0; x < r.width; x++) if (siyahMi(r, x, y)) data.fill(0, (y * r.width + x) * 4, (y * r.width + x) * 4 + 3);
+  const resim = { data, width: r.width, height: r.height, colorSpace: 'srgb' as const };
+  return (await readBarcodes(resim, { tryHarder: true })).map((b) => `${b.format} ${b.text}`);
+}
 
 /** Barkod kutusunun bütün satırları (etiketin tam genişliğinde) */
 function barkodSatirlari(e: Etiket, boy: RuloBoyu): number[][] {
@@ -143,6 +157,8 @@ describe('yerleşim', () => {
                 }
               });
               for (const tur of ['fiyat', ...(eskiFiyat ? ['eski'] : [])]) if (!y.kutular.some((k) => k.tur === tur)) hata.push(`${tur} yok`);
+              const kod = y.kutular.find((k) => k.tur === 'kod');
+              if (y.kodKisaldi !== (kod?.yazilar[0]!.metin.includes('…') ?? false)) hata.push('kodun kısaldığı yazmıyor');
               if ((y.barkod === null) !== (y.barkodNedeni !== null)) hata.push('barkodun nedeni yazmıyor');
               expect(hata, kim).toEqual([]);
               sayac++;
@@ -206,6 +222,25 @@ describe('yerleşim', () => {
     expect([neden(null), neden('4006381333932'), neden('ŞAL-1'), neden('X'.repeat(30)), neden('4006381333931')]).toEqual(['yok', 'saglama', 'karakter', 'uzun', null]);
     expect([neden('ORNEK-ABCDEFGH', '40x30'), neden('ORNEK-ABCDEFGH', '60x40')]).toEqual(['uzun', null]);
   });
+
+  it.each(BOYLAR)('%s: uzun kod önce küçülür, yine sığmazsa ortasından kısalır ve söylenir; yalnız sonu farklı iki kod karışmaz', (boy) => {
+    const yer = (x: Partial<Etiket>) => etiketYerlesimi(etiket(x), RULO_HAZIR[boy]);
+    const kodYazisi = (x: Partial<Etiket>) => yer(x).kutular.find((k) => k.tur === 'kod')!.yazilar[0]!;
+    const tamBoy = kodYazisi({ barkod: null, sku: 'ORN-42' }).boy;
+    const [a, b] = ['ORNEK-URUN-CIFT-KISILIK-LACIVERT-200X220', 'ORNEK-URUN-CIFT-KISILIK-LACIVERT-160X220'];
+    // Barkodsuz ürünün kodu da, çizgileri sığmayan barkod da aynı satırdadır
+    for (const alan of [(k: string) => ({ barkod: null, sku: k }), (k: string) => ({ barkod: k })]) {
+      expect(ozet(etiketCiz(etiket(alan(a)), RULO_HAZIR[boy]))).not.toBe(ozet(etiketCiz(etiket(alan(b)), RULO_HAZIR[boy])));
+      const orta = 'ORNEK-CIFT-LACIVERT-200X220';
+      expect([kodYazisi(alan(orta)).metin, yer(alan(orta)).kodKisaldi]).toEqual([orta, false]);
+      const uzun = `${'ORNEK-'.repeat(9)}200X220`;
+      expect(kodYazisi(alan(uzun)).metin).toMatch(/^ORNEK-ORNEK.*….*-200X220$/);
+      expect(kodYazisi(alan(uzun)).boy).toBeLessThan(tamBoy);
+      expect(kodYazisi(alan(uzun)).boy).toBeGreaterThanOrEqual(1.8 * 8);
+      expect([yer(alan(uzun)).kodKisaldi, yer(alan(uzun)).kisaldi]).toEqual([true, false]);
+    }
+    expect([kodYazisi({}).boy, yer({}).kodKisaldi, yer({ barkod: null }).kodKisaldi]).toEqual([tamBoy, false, false]);
+  });
 });
 
 describe('barkod görüntüden okunur', () => {
@@ -233,6 +268,25 @@ describe('barkod görüntüden okunur', () => {
       const okunan = barkodSatirlari(etiket({ barkod: kod }), boy).map((s) => satirCoz(s));
       expect([...new Set(okunan)]).toEqual([kod]);
     }
+  });
+
+  it.each(BOYLAR)('%s: gerçek okuyucu bütün etikette tek barkod bulur ve kodu okur; düz, indirimli, dik ve baş aşağı', async (boy) => {
+    // UPC-A'yı okuyucu başına sıfır eklenmiş EAN-13 olarak da verebilir (kasada denktir)
+    const kodlar: [string, RegExp][] = [
+      ['4006381333931', /^EAN-?13 4006381333931$/],
+      ['036000291452', /^(UPC-?A 0?|EAN-?13 0)036000291452$/],
+      ['96385074', /^EAN-?8 96385074$/],
+      ['ORN-0123', /^Code ?128 ORN-0123$/],
+      ['1234567890', /^Code ?128 1234567890$/],
+    ];
+    for (const [barkod, beklenen] of kodlar)
+      for (const eskiFiyat of [null, 1_250_000])
+        for (const ters of [false, true]) {
+          const okunan = await okuyucu(rasterAyarla(etiketCiz(etiket({ barkod, eskiFiyat }), RULO_HAZIR[boy]), { sag: 0, asagi: 0, ters }));
+          expect(okunan, `${barkod} ${eskiFiyat} ${ters}`).toEqual([expect.stringMatching(beklenen)]);
+        }
+    // Çizilmeyen barkodun etiketinde okuyucunun bulacağı bir şey yok
+    for (const barkod of ['4006381333932', null]) expect(await okuyucu(etiketCiz(etiket({ barkod }), RULO_HAZIR[boy]))).toEqual([]);
   });
 
   it('baş aşağı etikette barkod sağdan sola aynı koddur', () => {
@@ -371,6 +425,22 @@ describe('yazıcının ayarı', () => {
     const e = etiketCiz(etiket(), RULO_HAZIR['50x30']);
     const iki = rasterAyarla(rasterAyarla(e, { sag: 0, asagi: 0, ters: true }), { sag: 0, asagi: 0, ters: true });
     expect(ozet(iki)).toBe(ozet(e));
+  });
+
+  it.each(BOYLAR)('%s: kaydırma yazıyı ya da çizgiyi etiketin dışına taşırsa söylenir; 1 mm her yöne sığar, 2 mm yukarı ve aşağı kesilir', (boy) => {
+    const tumu = (r: Raster) => say(r, { x: 0, y: 0, en: r.width, boy: r.height });
+    const adimlar = Array.from({ length: 9 }, (_, i) => -2 + i * 0.5);
+    for (const e of [etiket({ fiyat: 987_654_300, birim: '/ kg' }), etiket({ eskiFiyat: 1_250_000 })]) {
+      const r = etiketCiz(e, RULO_HAZIR[boy]);
+      for (const ters of [false, true]) {
+        for (const [sag, asagi] of [...adimlar.map((a) => [a, 0]), ...adimlar.map((a) => [0, a]), [2, 2], [-2, -2]] as [number, number][]) {
+          const a = { sag, asagi, ters };
+          expect([a, ayarTasiyor(r, a)]).toEqual([a, tumu(rasterAyarla(r, a)) < tumu(r)]);
+          if (Math.abs(sag) <= 1 && Math.abs(asagi) <= 1) expect([a, ayarTasiyor(r, a)]).toEqual([a, false]);
+          if (Math.abs(asagi) === 2) expect([a, ayarTasiyor(r, a)]).toEqual([a, true]);
+        }
+      }
+    }
   });
 });
 

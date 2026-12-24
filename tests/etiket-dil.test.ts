@@ -74,4 +74,16 @@ describe('durum', () => {
     expect(zplDurumu(yanit('030,0,0,1245,000,0,0,0,000,0,0,1', B))).toEqual({ ...HAZIR, baskaHata: true });
     for (const bozuk of ['', '\x00', `\x02${A}\x03\r\n`, `\x02${A}\x03\r\n\x02000,0,0`, `\x02a,b\x03\x02${B}\x03`]) expect(zplDurumu(latin(bozuk))).toBeNull();
   });
+
+  it('ZPL: okunmayan alan harf olabilir (baskı kipi "K"); okunan alan sayı değilse yanıt bilinmiyor', () => {
+    const [A, B] = ['030,0,0,1245,000,0,0,0,000,0,0,0', '000,0,0,0,0,2,4,0,00000000,1,000'];
+    const oku = (a: string, b: string) => zplDurumu(latin(`\x02${a}\x03\r\n\x02${b}\x03\r\n\x021234,0\x03\r\n`));
+    const degis = (satir: string, sira: number, deger: string) => satir.split(',').map((x, i) => (i === sira ? deger : x)).join(',');
+    expect(oku(A, '000,0,1,0,0,K,4,0,00000000,1,000')).toEqual({ ...HAZIR, kapakAcik: true });
+    expect(oku('030,1,0,1245,000,0,0,0,000,0,0,0', degis(B, 5, 'K'))).toEqual({ ...HAZIR, kagitYok: true });
+    for (const deger of ['K', '']) {
+      for (const sira of [1, 2, 4, 9, 10, 11]) expect([sira, oku(degis(A, sira, deger), B)]).toEqual([sira, null]);
+      for (const sira of [2, 3, 8]) expect([sira, oku(A, degis(B, sira, deger))]).toEqual([sira, null]);
+    }
+  });
 });

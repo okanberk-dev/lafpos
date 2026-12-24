@@ -3,8 +3,9 @@ import type { Raster } from './raster';
 
 /**
  * Etiket yazıcısının iki dili: TSPL (Xprinter, TSC, HPRT, Rongta) ve ZPL (Zebra). Etiket hep hazır görüntü olarak gider,
- * yazıcının yazı tipi ve barkodu kullanılmaz. Ölçü ve aralık her etikette yeniden gönderilir: yazıcıda kalmış başka ayar
- * baskıyı bozmaz. Saf: DOM'a ve Node'a bağlı değil
+ * yazıcının yazı tipi ve barkodu kullanılmaz. Ölçü, aralık, koyuluk ve TSPL'de yön her etikette yeniden gönderilir; yazıcının
+ * hafızasındaki öteki ayarlar (başlangıç noktası, kaydırma) olduğu gibi kalır, baskı kayık çıkarsa "Yazıyı kaydır" düzeltir.
+ * Saf: DOM'a ve Node'a bağlı değil
  */
 
 export type EtiketDili = 'tspl' | 'zpl';
@@ -102,12 +103,14 @@ export function tsplDurumu(yanit: Uint8Array): EtiketYaziciDurumu | null {
 /**
  * ZPL'in `~HS` yanıtı: STX ile başlayıp ETX ile biten üç satır, virgülle ayrılmış alanlar. İlk satır: 2. alan kâğıt yok,
  * 3. duraklatıldı, 5. alınmış ama basılmamış iş, 10. bellek hatası, 11. soğuk, 12. sıcak kafa. İkinci satır: 3. alan kapak açık,
- * 4. şerit yok, 9. işten kalan etiket. İlk iki satır tam gelmediyse null: durum bilinmiyor sayılır
+ * 4. şerit yok, 9. işten kalan etiket. İlk iki satır tam gelmediyse ya da bu alanlardan biri sayı değilse null: durum bilinmiyor
+ * sayılır. Öteki alanlara bakılmaz (ikinci satırın 6. alanı, baskı kipi, harf olabilir)
  */
 export function zplDurumu(yanit: Uint8Array): EtiketYaziciDurumu | null {
   const metin = Array.from(yanit, (x) => String.fromCharCode(x)).join('');
   const [a, b] = [...metin.matchAll(/\x02([^\x02\x03]*)\x03/g)].map((m) => m[1]!.split(',').map((x) => x.trim()));
-  if (!a || !b || a.length < 12 || b.length < 11 || ![...a, ...b].every((x) => /^\d+$/.test(x))) return null;
+  if (!a || !b || a.length < 12 || b.length < 11) return null;
+  if (![...[1, 2, 4, 9, 10, 11].map((i) => a[i]!), ...[2, 3, 8].map((i) => b[i]!)].every((x) => /^\d+$/.test(x))) return null;
   const [n, m] = [a.map(Number), b.map(Number)];
   return {
     kagitYok: n[1] === 1,

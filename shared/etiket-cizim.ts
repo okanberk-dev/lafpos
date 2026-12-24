@@ -1,5 +1,5 @@
 import { type Etiket, type EtiketRulosu, indirimYuzdesi, NOKTA_MM } from './etiket';
-import { type BarkodCizimi, type CizilmemeNedeni, etiketBarkodu, etiketMetni, kisalt, nitelikKisalt, satirlaraBol } from './etiket-barkod';
+import { type BarkodCizimi, type CizilmemeNedeni, etiketBarkodu, etiketMetni, nitelikKisalt, ortadanKisalt, satirlaraBol } from './etiket-barkod';
 import { metinCiz, noktaYaz, yaziBoyu, yaziEni } from './etiket-harf';
 import { type Kurus, paraBicimi, type ParaBicimi } from './money';
 import type { Raster } from './raster';
@@ -8,7 +8,8 @@ import type { Raster } from './raster';
  * Rulo etiketin yerleşimi ve 1 bitlik çizimi. Tek yerleşim, ölçüden hesaplanır; yazıcıya giden görüntü ekrandaki önizlemenin
  * aynısıdır. Yukarıdan aşağıya: ad, renk ve ebat, üstü çizili eski fiyat ile indirim rozeti, satış fiyatı ve birimi, barkod,
  * haneleri. Bütün ölçüler tam nokta (8 nokta/mm). Yer daralırsa önce rozet, sonra renk ve ebat düşer; fiyat ve barkod sessizce
- * düşmez: barkod çizilemezse nedeni `barkodNedeni`'ndedir ve kod yazıyla basılır. Saf: DOM'a ve Node'a bağlı değil
+ * düşmez: barkod çizilemezse nedeni `barkodNedeni`'ndedir ve kod yazıyla basılır; o da sığmazsa `kodKisaldi`. Saf: DOM'a ve
+ * Node'a bağlı değil
  */
 
 const nokta = (mm: number) => Math.round(mm * NOKTA_MM);
@@ -26,6 +27,8 @@ const AD_ARASI = 2;
 const MODULLER = [3, 2] as const;
 
 const AD_EN_AZ = Math.ceil(2.3 * NOKTA_MM);
+/** Uzun kod bu boya dek küçülür; altında okunup kasada yazılamaz */
+const KOD_EN_AZ = Math.ceil(1.8 * NOKTA_MM);
 const FIYAT_EN_COK = nokta(14);
 /** Fiyat yükseklikten bunun altına inecekse renk ve ebat düşer */
 const FIYAT_EN_AZ = nokta(5);
@@ -67,6 +70,8 @@ export interface EtiketYerlesimi {
   barkodNedeni: CizilmemeNedeni | null;
   /** Ad ya da renk ve ebat "…" ile kısaldı: benzer adlı iki ürünün etiketi karışabilir */
   kisaldi: boolean;
+  /** Barkodun ya da ürün kodunun yazısı "…" ile kısaldı: etiketteki kod kasada elle yazılamaz */
+  kodKisaldi: boolean;
   /** Yer kalmadığı için basılmayanlar */
   dusen: ('rozet' | 'nitelik')[];
 }
@@ -144,6 +149,14 @@ function haneler(c: BarkodCizimi): string {
   return k;
 }
 
+/** Kodun yazısı: sığana dek küçülür; yine sığmazsa ortasından kısalır (çeşitleri çoğu zaman kodun sonu ayırır: "…-200X220") */
+function kodKutusu(metin: string, en: number, enBuyuk: number): { kutu: EtiketKutusu; kisaldi: boolean } {
+  let boy = enBuyuk;
+  while (boy > KOD_EN_AZ && yaziEni(metin, false, boy) > en) boy--;
+  const yazi = ortadanKisalt(metin, en, (m) => yaziEni(m, false, boy));
+  return { kutu: yaziKutusu('kod', yazi, boy, false), kisaldi: yazi !== metin };
+}
+
 /** Barkodun etiketteki modülü (nokta): sessiz alanlarıyla sığan en büyük tam nokta; 2 nokta da sığmıyorsa null */
 export function barkodModulu(c: BarkodCizimi, en: number): number | null {
   const n = c.moduller.length + c.sessiz[0] + c.sessiz[1];
@@ -175,8 +188,10 @@ export function etiketYerlesimi(e: Etiket, rulo: EtiketRulosu): EtiketYerlesimi 
   let barkod: EtiketYerlesimi['barkod'] = null;
   let alt = H - ALT_KENAR;
   const kodMetni = duz(c.simge !== null && modul !== null ? haneler(c) : (e.barkod ?? e.sku ?? ''));
+  let kodKisaldi = false;
   if (kodMetni) {
-    const k = yaziKutusu('kod', kisalt(kodMetni, ic, (m) => yaziEni(m, false, olcu.kod)), olcu.kod, false);
+    const { kutu: k, kisaldi } = kodKutusu(kodMetni, ic, olcu.kod);
+    kodKisaldi = kisaldi;
     k.y = alt - k.boy;
     k.x = Math.floor((W - k.en) / 2);
     kutular.push(k);
@@ -239,7 +254,7 @@ export function etiketYerlesimi(e: Etiket, rulo: EtiketRulosu): EtiketYerlesimi 
     y += eskiBoyu + SATIR_ARASI;
   }
   koy(fiyat, 0);
-  return { en: W, boy: H, kutular, barkod, barkodNedeni: c.simge === null ? c.neden : modul === null ? 'uzun' : null, kisaldi: s.kisaldi, dusen };
+  return { en: W, boy: H, kutular, barkod, barkodNedeni: c.simge === null ? c.neden : modul === null ? 'uzun' : null, kisaldi: s.kisaldi, kodKisaldi, dusen };
 }
 
 function doldur(r: Raster, x: number, y: number, en: number, boy: number): void {
@@ -271,19 +286,34 @@ export interface BaskiAyari {
   ters: boolean;
 }
 
-/**
- * Ayarı görüntüye uygular: önce çevirir, sonra kaydırır; önizleme de aynı görüntüyü gösterir. Kaydırma yazıcının kaçıklığını
- * düzelttiğinden kâğıda göredir: baş aşağı basınca yönü değişmez. Dışarı taşan nokta kesilir
- */
-export function rasterAyarla(r: Raster, a: BaskiAyari): Raster {
+/** Siyah noktaların ayardan sonraki yeri: önce çevrilir, sonra kaydırılır. `gor` true dönerse durur */
+function ayarliNoktalar(r: Raster, a: BaskiAyari, gor: (x: number, y: number) => boolean | void): void {
   const [dx, dy] = [nokta(a.sag), nokta(a.asagi)];
-  if (!a.ters && dx === 0 && dy === 0) return r;
-  const out: Raster = { width: r.width, height: r.height, bits: new Uint8Array(r.bits.length) };
   const satir = r.width >> 3;
   for (let y = 0; y < r.height; y++)
     for (let x = 0; x < r.width; x++) {
       if ((r.bits[y * satir + (x >> 3)]! & (0x80 >> (x & 7))) === 0) continue;
-      noktaYaz(out, (a.ters ? r.width - 1 - x : x) + dx, (a.ters ? r.height - 1 - y : y) + dy, true);
+      if (gor((a.ters ? r.width - 1 - x : x) + dx, (a.ters ? r.height - 1 - y : y) + dy)) return;
     }
+}
+
+/**
+ * Ayarı görüntüye uygular; önizleme de aynı görüntüyü gösterir. Kaydırma yazıcının kaçıklığını düzelttiğinden kâğıda göredir:
+ * baş aşağı basınca yönü değişmez. Dışarı taşan nokta kesilir (`ayarTasiyor` söyler)
+ */
+export function rasterAyarla(r: Raster, a: BaskiAyari): Raster {
+  if (!a.ters && nokta(a.sag) === 0 && nokta(a.asagi) === 0) return r;
+  const out: Raster = { width: r.width, height: r.height, bits: new Uint8Array(r.bits.length) };
+  ayarliNoktalar(r, a, (x, y) => noktaYaz(out, x, y, true));
   return out;
+}
+
+/**
+ * Bu ayarla etiketin bir parçası kesiliyor mu: kenar boşluğu 1 mm (yanlarda 1,5 mm), kaydırma ondan büyük olabilir. Ekran
+ * kaydırma ayarının yanında uyarır; kesilen barkodun hanesi, ad ya da fiyat olabilir
+ */
+export function ayarTasiyor(r: Raster, a: BaskiAyari): boolean {
+  let tasti = false;
+  ayarliNoktalar(r, a, (x, y) => (tasti = x < 0 || y < 0 || x >= r.width || y >= r.height));
+  return tasti;
 }
