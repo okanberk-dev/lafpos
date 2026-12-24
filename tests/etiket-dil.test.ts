@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RULO_HAZIR } from '@shared/etiket';
-import { DURUM_SORUSU, etiketBaytlari, tsplDurumu, tsplEtiket, tsplHizala, zplDurumu, zplEtiket, zplHizala } from '@shared/etiket-dil';
+import { etiketCiz } from '@shared/etiket-cizim';
+import { DURUM_SORUSU, etiketBaytlari, tsplDurumu, tsplEtiket, tsplHizala, ZPL_KIMLIK_SORUSU, zplDurumu, zplEtiket, zplHizala, zplKimligi } from '@shared/etiket-dil';
 import type { Raster } from '@shared/raster';
 
 /** Etiket yazıcısının iki dili (shared/etiket-dil.ts): bayt bayt komutlar ve durum yanıtları */
@@ -18,8 +19,8 @@ describe('etiket', () => {
     expect([...R.bits]).toEqual([0x80, 0x00, 0x0d, 0xff]);
   });
 
-  it('ZPL: ölçü, aralıklı kâğıt, koyuluk, onaltılık görüntü (1 siyah), kopya', () => {
-    expect(metin(zplEtiket(R, { rulo: RULO, kopya: 3, koyuluk: 'normal' }))).toBe('^XA^PW400^LL240^MNY^MD0^FO0,0^GFA,4,4,2,80000DFF^FS^PQ3^XZ');
+  it('ZPL: başka programdan kalan ayar sıfırlanır; ölçü görüntüden, aralıklı kâğıt, koyuluk, onaltılık görüntü (1 siyah), kopya', () => {
+    expect(metin(zplEtiket(R, { rulo: RULO, kopya: 3, koyuluk: 'normal' }))).toBe('^XA^MUD,200,200^MCY^JZY^JMA^LH0,0^LS0^PON^PMN^LRN^FWN,0^PW16^LL2^MNY^MD0^FO0,0,0^GFA,4,4,2,80000DFF^FS^PQ3^XZ');
   });
 
   it('koyuluk iki dilde de açıktan koyuya artar; dil seçimi aynı baytları verir', () => {
@@ -40,7 +41,24 @@ describe('etiket', () => {
 
   it('hizalama: ölçü ve aralık, sonra boşluğu öğrenme komutu', () => {
     expect(metin(tsplHizala(RULO_HAZIR['58x40']))).toBe('SIZE 58 mm,40 mm\r\nGAP 2 mm,0 mm\r\nGAPDETECT\r\n');
-    expect(metin(zplHizala(RULO_HAZIR['58x40']))).toBe('^XA^PW464^LL320^MNY^XZ~JC');
+    expect(metin(zplHizala(R))).toBe('^XA^MUD,200,200^MCY^JZY^JMA^LH0,0^LS0^PON^PMN^LRN^FWN,0^PW16^LL2^MNY^XZ~JC');
+  });
+
+  it('ZPL: gerçek etiketin görüntüsü bayttan geri okununca aynısı; kalıcı kayda ve yazıcının kendi ayarına dokunan komut yok', () => {
+    for (const enCok of [null, 56]) {
+      const r = etiketCiz({ ad: 'Örnek Havlu', nitelik: 'Beyaz', fiyat: 95_000, eskiFiyat: 125_000, birim: '', barkod: '4006381333931', sku: null, para: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 } }, { rulo: RULO_HAZIR['60x40'], enCok });
+      const b = metin(zplEtiket(r, { rulo: RULO_HAZIR['60x40'], kopya: 2, koyuluk: 'koyu' }));
+      const [, en, boy] = b.match(/\^PW(\d+)\^LL(\d+)/)!;
+      expect([Number(en), Number(boy)]).toEqual([enCok ? 448 : 480, 320]);
+      const [, n, toplam, satir, hex] = b.match(/\^GFA,(\d+),(\d+),(\d+),([0-9A-F]+)\^FS/)!;
+      expect([Number(n), Number(toplam), Number(satir)]).toEqual([r.bits.length, r.bits.length, r.width / 8]);
+      expect(Buffer.from(hex!, 'hex').equals(Buffer.from(r.bits))).toBe(true);
+      for (const komut of [b, metin(zplHizala(r))]) {
+        expect(komut).not.toMatch(/\^(?:JU|MF|ML|CC|CD|CT|SZ1|JMB|MCN|MM|MT|PR|LT)|~(?!JC)|setvar/i);
+        expect(komut.indexOf('^MUD')).toBeLessThan(komut.indexOf('^PW'));
+      }
+      expect(b).not.toContain('~');
+    }
   });
 });
 
@@ -85,5 +103,21 @@ describe('durum', () => {
       for (const sira of [1, 2, 4, 9, 10, 11]) expect([sira, oku(degis(A, sira, deger), B)]).toEqual([sira, null]);
       for (const sira of [2, 3, 8]) expect([sira, oku(A, degis(B, sira, deger))]).toEqual([sira, null]);
     }
+  });
+});
+
+describe('yazıcının kendini tanıtması', () => {
+  it('soru ve yanıt: model ile milimetredeki nokta', () => {
+    expect(metin(ZPL_KIMLIK_SORUSU)).toBe('~HI\r\n');
+    expect(zplKimligi(latin('\x02ZD421-203dpi,V93.21.26Z,8,8192KB\x03\r\n'))).toEqual({ model: 'ZD421-203dpi', dpm: 8 });
+    expect(zplKimligi(latin('\x02GK420d-200dpi,V61.17.17Z,8,2104KB,X\x03'))).toEqual({ model: 'GK420d-200dpi', dpm: 8 });
+    expect(zplKimligi(latin('\x02ZT410-300dpi,V75.20.21Z , 12 ,65536KB\x03'))).toEqual({ model: 'ZT410-300dpi', dpm: 12 });
+    expect(zplKimligi(latin('\x02110Xi4-600dpi,V53.17.12Z,24,65536KB\x03'))?.dpm).toBe(24);
+  });
+
+  it('önceki sorudan kalan yanıtın ardından da okunur; eksik, bozuk ve başka yanıt bilinmiyor', () => {
+    expect(zplKimligi(latin('\x021234,0\x03\r\n\x02ZD220-203dpi,V1,8,8192KB\x03\r\n'))).toEqual({ model: 'ZD220-203dpi', dpm: 8 });
+    const hs = '\x02030,0,0,1245,000,0,0,0,000,0,0,0\x03\r\n\x02000,0,0,0,0,2,4,0,00000000,1,000\x03\r\n\x021234,0\x03\r\n';
+    for (const bozuk of ['', '\x00', 'ZD421-203dpi,V1,8,8192KB', '\x02ZD421-203dpi,V1,8,8192KB', '\x02ZD421-203dpi,V1,9,8192KB\x03', '\x02ZD421-203dpi,V1,,8192KB\x03', '\x02,V1,8,8192KB\x03', '\x02ZD421\x03', hs]) expect(zplKimligi(latin(bozuk)), JSON.stringify(bozuk)).toBeNull();
   });
 });

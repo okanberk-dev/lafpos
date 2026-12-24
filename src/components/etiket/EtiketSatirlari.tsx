@@ -1,7 +1,7 @@
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { type Etiket, type EtiketRulosu, KOPYA_EN_COK } from '@shared/etiket';
+import { type BaskiOlcusu, type Etiket, KOPYA_EN_COK } from '@shared/etiket';
 import type { CizilmemeNedeni } from '@shared/etiket-barkod';
 import { barkodSorunu } from '@shared/etiket-cizim';
 import type { EtiketOnizlemeDTO, EtiketUrunuDTO } from '@shared/etiket-ekrani';
@@ -32,14 +32,14 @@ export const satirinEtiketi = (s: EtiketSatiri, bilgi: UrunBilgisi | undefined, 
  * Basılacak etiketlerin satırları: ürün, fiyat, etiket sayısı, eski fiyat anahtarı ve etikette eksik kalacak olanın nedeni.
  * `onizleme`: dar ekranda seçili satırın içinde açılan resim
  */
-export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, rulo, fiyatVerir, onSec, onizleme }: { satirlar: EtiketSatiri[]; bilgi: Map<string, UrunBilgisi>; yanit: boolean | null; secili: string | null; rulo: EtiketRulosu; fiyatVerir: boolean; onSec: (productId: string) => void; onizleme?: ReactNode }) {
+export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, olcu, fiyatVerir, onSec, onizleme }: { satirlar: EtiketSatiri[]; bilgi: Map<string, UrunBilgisi>; yanit: boolean | null; secili: string | null; olcu: BaskiOlcusu; fiyatVerir: boolean; onSec: (productId: string) => void; onizleme?: ReactNode }) {
   const t = useEtiketT();
   const [sinir, setSinir] = useState(PARCA);
   return (
     <>
       <ul className="divide-y divide-[var(--admin-divider)]" data-etiket-listesi>
         {satirlar.slice(0, sinir).map((s) => (
-          <Satir key={s.productId} s={s} bilgi={bilgi.get(s.productId)} yanit={yanit} secik={s.productId === secili} rulo={rulo} fiyatVerir={fiyatVerir} onSec={onSec} onizleme={s.productId === secili ? onizleme : undefined} />
+          <Satir key={s.productId} s={s} bilgi={bilgi.get(s.productId)} yanit={yanit} secik={s.productId === secili} olcu={olcu} fiyatVerir={fiyatVerir} onSec={onSec} onizleme={s.productId === secili ? onizleme : undefined} />
         ))}
       </ul>
       {satirlar.length > sinir && (
@@ -51,17 +51,17 @@ export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, rulo, fiyatVer
   );
 }
 
-const Satir = memo(function Satir({ s, bilgi, yanit, secik, rulo, fiyatVerir, onSec, onizleme }: { s: EtiketSatiri; bilgi: UrunBilgisi | undefined; yanit: boolean | null; secik: boolean; rulo: EtiketRulosu; fiyatVerir: boolean; onSec: (productId: string) => void; onizleme?: ReactNode }) {
+const Satir = memo(function Satir({ s, bilgi, yanit, secik, olcu, fiyatVerir, onSec, onizleme }: { s: EtiketSatiri; bilgi: UrunBilgisi | undefined; yanit: boolean | null; secik: boolean; olcu: BaskiOlcusu; fiyatVerir: boolean; onSec: (productId: string) => void; onizleme?: ReactNode }) {
   const t = useEtiketT();
   const { productId: id, kopya } = s;
   const u = bilgi?.urun;
   const ad = u?.ad ?? '…';
   const eskiyle = eskiBasilir(s, u, yanit);
-  const sorun = u ? barkodSorunu(u.barkod, rulo) : null;
+  const sorun = u ? barkodSorunu(u.barkod, olcu) : null;
   const eksikler = useMemo(() => {
     const etiket = basilir(bilgi?.urun) ? satirinEtiketi(s, bilgi, yanit) : null;
-    return etiket ? onizlemeNotlari(etiket, rulo) : [];
-  }, [s, bilgi, yanit, rulo]);
+    return etiket ? onizlemeNotlari(etiket, olcu) : [];
+  }, [s, bilgi, yanit, olcu]);
   const notlar = [bilgi && !u && t('etiket.liste.satistaDegil'), u && u.fiyat <= 0 && t('etiket.liste.fiyatSifir'), sorun && t(BARKOD_NOTU[sorun]), ...eksikler.map((k) => t(k)), kopya >= KOPYA_EN_COK && t('etiket.liste.enCok', { n: KOPYA_EN_COK })].filter((x): x is string => !!x);
   return (
     <li className={cn('px-5 py-3', secik && 'bg-hover')} data-urun={id}>

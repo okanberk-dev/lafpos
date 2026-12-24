@@ -36,6 +36,7 @@ import { iadeRoutes } from './routes/iade';
 import { URUNLER_ONBELLEK, urunRoutes } from './routes/urunler';
 import { syncRoutes } from './routes/sync';
 import { bus } from './lib/events';
+import { fisYazicisiDegisti } from './services/etiket-yazici';
 import { fisYazicisi, yaziciYanitiniSakla } from './services/fis-yazicisi';
 import { productImage, thumbFor } from './services/media';
 import { getOpenDay } from './services/orders';
@@ -253,6 +254,7 @@ export function createApp() {
     const sonra = fisYazicisi();
     const degisti = sonra.otomatikFis !== once.otomatikFis || sonra.yenidenAc !== once.yenidenAc || sonra.yalnizDogrudan !== once.yalnizDogrudan;
     if (sonra.etiketAcik && degisti) bus.publish({ topic: 'settings', kind: 'ayar.yazici' });
+    fisYazicisiDegisti();
     return c.json({ name });
   });
 

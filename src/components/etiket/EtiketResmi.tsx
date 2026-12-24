@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { type Etiket, type EtiketRulosu, RULO_HAZIR } from '@shared/etiket';
+import { type BaskiOlcusu, baskiOlcusu, type Etiket, RULO_HAZIR } from '@shared/etiket';
 import { ayarTasiyor, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
 import type { EtiketAyariDTO } from '@shared/etiket-ekrani';
 import { Card, Notice } from '@/components/ui/misc';
 import { type EtiketAnahtari, useEtiketT } from './metin';
 
 /** Etikette kısalan ve sığmayan parçalar; listenin satırında da yazar */
-export function onizlemeNotlari(etiket: Etiket, rulo: EtiketRulosu): EtiketAnahtari[] {
-  const { kisaldi, kodKisaldi, dusen } = etiketYerlesimi(etiket, rulo);
+export function onizlemeNotlari(etiket: Etiket, olcu: BaskiOlcusu): EtiketAnahtari[] {
+  const { kisaldi, kodKisaldi, dusen } = etiketYerlesimi(etiket, olcu);
   const notlar: [boolean, EtiketAnahtari][] = [
     [kisaldi, 'etiket.onizleme.kisaldi'],
     [kodKisaldi, 'etiket.onizleme.kodKisaldi'],
@@ -21,7 +21,7 @@ export function onizlemeNotlari(etiket: Etiket, rulo: EtiketRulosu): EtiketAnaht
 export function EtiketTuvali({ etiket, ayar }: { etiket: Etiket; ayar: EtiketAyariDTO }) {
   const t = useEtiketT();
   const tuval = useRef<HTMLCanvasElement>(null);
-  const raster = useMemo(() => rasterAyarla(etiketCiz(etiket, RULO_HAZIR[ayar.rulo]), ayar), [etiket, ayar]);
+  const raster = useMemo(() => rasterAyarla(etiketCiz(etiket, baskiOlcusu(ayar)), ayar), [etiket, ayar]);
 
   useEffect(() => {
     const el = tuval.current;
@@ -54,7 +54,7 @@ export function EtiketTuvali({ etiket, ayar }: { etiket: Etiket; ayar: EtiketAya
 export function EtiketOnizlemesi({ etiket, ayar }: { etiket: Etiket | null; ayar: EtiketAyariDTO }) {
   const t = useEtiketT();
   const rulo = RULO_HAZIR[ayar.rulo];
-  const notlar = useMemo(() => (etiket ? onizlemeNotlari(etiket, rulo) : []), [etiket, rulo]);
+  const notlar = useMemo(() => (etiket ? onizlemeNotlari(etiket, baskiOlcusu(ayar)) : []), [etiket, ayar]);
   return (
     <Card title={t('etiket.onizleme.baslik')} subtitle={t('etiket.yazici.boyDeger', { en: rulo.en, boy: rulo.boy })}>
       <div className="space-y-3 p-5">
@@ -74,4 +74,4 @@ export function EtiketOnizlemesi({ etiket, ayar }: { etiket: Etiket | null; ayar
 }
 
 /** Kaydırma önizlemedeki etiketin bir kenarını kesiyor mu */
-export const kaydirmaTasiyor = (etiket: Etiket | null, ayar: EtiketAyariDTO): boolean => !!etiket && ayarTasiyor(etiketCiz(etiket, RULO_HAZIR[ayar.rulo]), ayar);
+export const kaydirmaTasiyor = (etiket: Etiket | null, ayar: EtiketAyariDTO): boolean => !!etiket && ayarTasiyor(etiketCiz(etiket, baskiOlcusu(ayar)), ayar);

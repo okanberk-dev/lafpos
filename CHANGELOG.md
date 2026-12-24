@@ -11,6 +11,16 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   silinmez. Bitirme penceresi sonraki sürümde gelir; o zamana kadar stok tutan mağazada "Denemeyi bitir" kapalı kalır.
 - Yönetim › Stok'ta "Panelden belgeleri al" 30 saniye sonra kendiliğinden yeniden açılır; sayfayı yenilemek gerekmez.
 
+## 0.110.0 (25 Aralık 2026)
+
+- Etiket yazıcınız Zebra ise artık hemen hemen her modeli tanınır (203 dpi olanlar) ve USB'ye takınca bağlanır. Etiket
+  basamayan bir modelse ekran nedenini yazar.
+- Bazı küçük Zebra yazıcılar 56 mm'den geniş basamaz. Böyle bir yazıcıda 58 ve 60 mm'lik etiketin yazısı kesilmez, biraz
+  dar çizilir; ekrandaki önizleme de aynısını gösterir.
+- Yazıcıyı başka bir program kullanıyorsa ekran bunu ve ne yapacağınızı söyler. Yazıcı daha önce başka bir programla
+  kullanıldıysa ilk etiketten önce bir kez kapatıp açın.
+- Fişler Zebra etiket yazıcısına gitmez; fiş yazıcınız aynı kalır. Kafelerde bir şey değişmez.
+
 ## 0.109.0 (25 Aralık 2026)
 
 - Mağaza kasası, deneme bitince sayımların ve stok belgelerinin gerçek stok olduğunu Asil yönetim paneline sırayla

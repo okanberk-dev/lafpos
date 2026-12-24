@@ -2,7 +2,8 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { kimlikCoz } from '@shared/etiket-yazici';
+import type { EtiketDili } from '@shared/etiket-dil';
+import { kimlikCoz, ZEBRA_VID } from '@shared/etiket-yazici';
 import { posEnv } from '@shared/pos-env';
 import type { BridgeProcess } from '../okc/token-kablo';
 import { ETIKET_KOPRU_PS1 } from './etiket-kopru-betik';
@@ -30,7 +31,7 @@ export interface UsbYazici {
   model: string | null;
   /** IEEE 1284 kimliğinin tamamı; okunamadıysa null. Komut dili (`CMD`) buradan okunur (shared/etiket-yazici.ts `kimlikCoz`) */
   id1284: string | null;
-  /** Aygıt açılamadıysa ya da kimliği okunamadıysa Windows'un nedeni */
+  /** Aygıt açılamadıysa ya da kimliği okunamadıysa Windows'un nedeni; hata numarası başta ("32: …") */
   hata: string | null;
   /** Windows kapısı ("USB001"); bilinmiyorsa null */
   kapi: string | null;
@@ -44,6 +45,8 @@ export interface YaziciDurumu {
   hata: boolean | null;
   /** Yazıcının soruya yanıtı (TSPL `ESC !?`, ZPL `~HS`); yanıt vermeyen yazıcıda boş */
   yanit: Uint8Array;
+  /** Yazıcı açılamadı, başka program tutuyor: soru ona ulaşmadı */
+  tutuluyor?: true;
 }
 
 /** `desteklenmiyor`: Windows değil. `hata`: köprü açılamadı ya da kapandı (`neden`) */
@@ -89,6 +92,9 @@ export interface EtiketYazicisi {
   on(olay: 'hal', fn: (h: KopruHali) => void): unknown;
   on(olay: 'cihaz', fn: (liste: UsbYazici[]) => void): unknown;
 }
+
+/** Windows'un nedeni "başka program tutuyor" mu: 5 erişim yok, 32 paylaşım çakışması */
+export const baskaProgramda = (neden: string | null): boolean => /^(?:5|32): /.test(neden ?? '');
 
 const metin = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
@@ -467,7 +473,7 @@ export class EtiketKopru extends EventEmitter implements EtiketYazicisi {
         bitir(bilinmiyor);
       }, DURUM_MS);
       const id = this.gonder('durum', yol, soru, {
-        bitir: (r) => bitir(r.ok ? { ...kapiDurumu(r.kapi), yanit: r.yanit } : bilinmiyor),
+        bitir: (r) => bitir(r.ok ? { ...kapiDurumu(r.kapi), yanit: r.yanit } : baskaProgramda(r.message) ? { ...bilinmiyor, tutuluyor: true } : bilinmiyor),
         kopru: () => bitir(bilinmiyor),
       });
     });
@@ -476,6 +482,9 @@ export class EtiketKopru extends EventEmitter implements EtiketYazicisi {
 
 const KODLAR: readonly string[] = ['cihaz_yok', 'mesgul', 'iptal'] satisfies EtiketKopruHataKodu[];
 const hataKodu = (kod: string): EtiketKopruHataKodu => (KODLAR.includes(kod) ? (kod as EtiketKopruHataKodu) : 'yazilamadi');
+
+/** `ASILPOS_ETIKET_SANAL`: `1` TSPL konuşan deneme yazıcısı, `zpl203` 203 dpi Zebra; başka değer ya da boş: gerçek yazıcı */
+export const sanalYaziciDili = (deger: string | undefined): EtiketDili | null => (deger === '1' ? 'tspl' : deger === 'zpl203' ? 'zpl' : null);
 
 /** Demonun ve uçtan uca testlerin yazıcısı: yalnız etiket basan, TSPL konuşan bir model */
 export const SANAL_YAZICI: UsbYazici = {
@@ -491,6 +500,15 @@ export const SANAL_YAZICI: UsbYazici = {
   kuyruklar: [],
 };
 
+/** ZPL konuşan deneme yazıcısı: gerçek bir Zebra'nın kimliğiyle, tanıma da denenir */
+export const SANAL_ZEBRA: UsbYazici = {
+  ...SANAL_YAZICI,
+  vid: ZEBRA_VID,
+  uretici: 'Zebra Technologies',
+  model: 'ZTC ZD421-203dpi ZPL',
+  id1284: 'MFG:Zebra Technologies;MDL:ZTC ZD421-203dpi ZPL;CMD:ZPL;CLS:PRINTER;',
+};
+
 /**
  * Gerçek köprüyle aynı yüz, süreçsiz ve kâğıtsız: tarayıcı demosu ve uçtan uca testler. Gelen baytları `dosya`
  * verildiyse sonuna ekler. `kagit`, `kapak`, `sessiz` ve `takili` ile kâğıt bitmesi, açık kapak, durum bildirmeyen
@@ -504,7 +522,8 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   private sessizMi = false;
   private suren: { tamam: () => void; red: (e: Error) => void } | null = null;
 
-  constructor(private ayar: { dosya?: string } = {}) {
+  /** `dpm`: ZPL yazıcısının söylediği çözünürlük (nokta/mm) */
+  constructor(private ayar: { dosya?: string; dil?: EtiketDili; dpm?: number } = {}) {
     super();
   }
 
@@ -528,7 +547,7 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   }
 
   cihazlar(): UsbYazici[] {
-    return this.hal.asama === 'hazir' && this.takiliMi ? [SANAL_YAZICI] : [];
+    return this.hal.asama === 'hazir' && this.takiliMi ? [this.ayar.dil === 'zpl' ? SANAL_ZEBRA : SANAL_YAZICI] : [];
   }
 
   /** Kabloyu takar ya da çıkarır */
@@ -594,10 +613,18 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
     return Promise.resolve();
   }
 
-  /** TSPL'in durum sorusuna yanıtı kapağı ve kâğıdı ayırır (shared/etiket-dil.ts `tsplDurumu`) */
+  /** Yazıcının dilindeki sorunun yanıtı; durumda kapak ve kâğıt ayrı (shared/etiket-dil.ts `tsplDurumu`, `zplDurumu`, `zplKimligi`) */
+  private yanitla(soru: Uint8Array): Uint8Array {
+    if (this.ayar.dil !== 'zpl') return Uint8Array.of((this.kapakAcik ? 0x01 : 0) | (this.kagitVar ? 0 : 0x04));
+    const satirlar = Buffer.from(soru).toString('latin1').startsWith('~HI')
+      ? [`ZD421-203dpi,V93.21.26Z,${this.ayar.dpm ?? 8},8192KB`]
+      : [`030,${this.kagitVar ? 0 : 1},0,0240,000,0,0,0,000,0,0,0`, `000,0,${this.kapakAcik ? 1 : 0},0,0,2,4,0,00000000,1,000`, '1234,0'];
+    return new Uint8Array(Buffer.from(satirlar.map((s) => `\x02${s}\x03\r\n`).join(''), 'latin1'));
+  }
+
   durum(yol: string, soru?: Uint8Array): Promise<YaziciDurumu> {
     const bilinen = !this.sessizMi && this.cihazlar().some((c) => c.yol === yol);
-    const yanit = bilinen && soru?.length ? Uint8Array.of((this.kapakAcik ? 0x01 : 0) | (this.kagitVar ? 0 : 0x04)) : new Uint8Array();
+    const yanit = bilinen && soru?.length ? this.yanitla(soru) : new Uint8Array();
     return Promise.resolve({ kagitYok: bilinen ? !this.kagitVar : null, hata: bilinen ? !this.basabilir : null, yanit });
   }
 }

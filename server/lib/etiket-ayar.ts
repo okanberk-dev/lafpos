@@ -1,11 +1,11 @@
 import { KOYULUKLAR, type EtiketDili, type Koyuluk } from '@shared/etiket-dil';
-import { RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
+import { type BaskiOlcusu, baskiOlcusu, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
 import type { UsbYazici } from './etiket-kopru';
 import { getSyncState, setSyncState } from './settings';
 
 /**
- * Bu kasanın etiket yazıcısı ayarı (`sync_state`): seçilen yazıcının kimliği, Windows'taki adları, dili, rulo ölçüsü,
- * kaydırma, ters baskı ve koyuluk. Ayarlara ve açılış verisine yazılmaz. Fiş yazıcısı koruması buradaki adları köprü kapalıyken de
+ * Bu kasanın etiket yazıcısı ayarı (`sync_state`): seçilen yazıcının kimliği, dili, etiket yazıcılarının Windows'taki
+ * adları, rulo ölçüsü, kaydırma, ters baskı ve koyuluk. Ayarlara ve açılış verisine yazılmaz. Fiş yazıcısı koruması buradaki adları köprü kapalıyken de
  * okur (server/services/fis-yazicisi.ts)
  */
 export const ETIKET_YAZICI_KEY = 'etiket.yazici';
@@ -21,6 +21,12 @@ export const kimlikAyni = (a: YaziciKimlikKaydi, b: YaziciKimlikKaydi) => (['vid
 export const kimlikTutar = (a: YaziciKimlikKaydi, b: YaziciKimlikKaydi) =>
   kimlikOkundu(a) && kimlikOkundu(b) ? kimlikAyni(a, b) : a.vid === b.vid && a.pid === b.pid && a.seri === b.seri;
 
+/** Bir Windows yazıcısı ve son görüldüğü kapı */
+export interface WindowsAdi {
+  ad: string;
+  kapi: string | null;
+}
+
 export interface SeciliYazici {
   kimlik: YaziciKimlikKaydi;
   /** Son bağlandığı yol: kimliği aynı iki yazıcı takılıysa o seçilir */
@@ -30,8 +36,15 @@ export interface SeciliYazici {
   kisi: boolean;
   /** Deneme etiketinden öğrenilen dil; null: modelinki */
   dil: EtiketDili | null;
+  /** Milimetredeki nokta, bilen söylediyse: yazıcının kendisi ya da deneme etiketine bakan kişi */
+  dpm?: number;
+  dpmKaynak?: 'yazici' | 'kisi';
+  /** Yazıcının kendi söylediği model ("ZD421-203dpi") */
+  model?: string;
+  /** Kafasının bastığı en büyük genişlik (mm); modelden bilinir, null: her hazır boydan geniş */
+  enCok?: number | null;
   /** Yazıcının takıldığı kapılardaki Windows yazıcıları: başka kapıya taşınınca eskisi de Windows'ta kalabilir, ikisi de tutulur */
-  kuyruklar: { ad: string; kapi: string | null }[];
+  kuyruklar: WindowsAdi[];
 }
 
 export interface EtiketYaziciKaydi {
@@ -44,9 +57,14 @@ export interface EtiketYaziciKaydi {
   surum: number;
   /** Yarım etiket gönderilen yazıcılar: kapatılıp açılana dek onlara basılmaz (seçim değişse de) */
   yarimlar: YaziciKimlikKaydi[];
+  /**
+   * USB kimliğinden yalnız etiket bastığı anlaşılan yazıcıların Windows adları, bağlı olmasalar da: genel sürücüyle kurulan
+   * yazıcı adından tanınmaz. Yazıcı çıkarılınca kalır, seçim kaldırılınca unutulur (fişler için seçilen yazıcınınki kalır)
+   */
+  taninanlar: WindowsAdi[];
 }
 
-const VARSAYILAN: EtiketYaziciKaydi = { secili: null, rulo: VARSAYILAN_RULO, sag: 0, asagi: 0, ters: false, koyuluk: 'normal', surum: 1, yarimlar: [] };
+const VARSAYILAN: EtiketYaziciKaydi = { secili: null, rulo: VARSAYILAN_RULO, sag: 0, asagi: 0, ters: false, koyuluk: 'normal', surum: 1, yarimlar: [], taninanlar: [] };
 
 export function etiketAyari(): EtiketYaziciKaydi {
   const k = { ...VARSAYILAN, ...getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY) };
@@ -54,8 +72,20 @@ export function etiketAyari(): EtiketYaziciKaydi {
   return { ...k, rulo: k.rulo in RULO_HAZIR ? k.rulo : VARSAYILAN_RULO, koyuluk: KOYULUKLAR.includes(k.koyuluk) ? k.koyuluk : 'normal' };
 }
 
-export function etiketAyariYaz(degisen: Partial<EtiketYaziciKaydi>): EtiketYaziciKaydi {
-  const yeni = { ...etiketAyari(), ...degisen };
+/** Etiketin çizildiği ölçü: hem önizleme hem baskı bunu kullanır */
+export const kayitliOlcu = (k: EtiketYaziciKaydi = etiketAyari()): BaskiOlcusu => baskiOlcusu({ rulo: k.rulo, enCok: k.secili?.enCok ?? null });
+
+/** Kullanılan ölçü: rulonun boyu, etiketin çizildiği genişlik (kafa rulodan genişse rulonunki) ve çözünürlük (söylenmediyse 203 dpi) */
+function olcuIzi(k: EtiketYaziciKaydi): string {
+  const { rulo, enCok } = kayitliOlcu(k);
+  return JSON.stringify([k.rulo, Math.min(rulo.en, enCok ?? rulo.en), k.secili?.dpm ?? 8]);
+}
+
+/** Kullanılan ölçü değişince `surum` artar: eski önizlemeye bakılıp gönderilen iş başlamaz (`rulo_degisti`) */
+export function etiketAyariYaz(degisen: Partial<Omit<EtiketYaziciKaydi, 'surum'>>): EtiketYaziciKaydi {
+  const once = etiketAyari();
+  const yeni = { ...once, ...degisen };
+  if (olcuIzi(yeni) !== olcuIzi(once)) yeni.surum = once.surum + 1;
   setSyncState(ETIKET_YAZICI_KEY, yeni);
   return yeni;
 }
@@ -69,5 +99,8 @@ export function yarimYaz(kimlik: YaziciKimlikKaydi, var_: boolean): void {
   etiketAyariYaz({ yarimlar: var_ ? [...oteki, kimlik] : oteki });
 }
 
-/** Etiket yazıcısına bağlı Windows yazıcılarının son bilinen adları: fişler onlara gitmez */
-export const etiketKuyruklari = (): readonly string[] => (getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY)?.secili?.kuyruklar ?? []).map((k) => k.ad);
+/** Bağlı etiket yazıcısının ve yalnız etiket basan öbür yazıcıların Windows'taki son bilinen adları: fişler onlara gitmez */
+export function etiketKuyruklari(): readonly string[] {
+  const k = getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY);
+  return [...(k?.secili?.kuyruklar ?? []), ...(k?.taninanlar ?? [])].map((x) => x.ad);
+}

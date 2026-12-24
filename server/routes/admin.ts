@@ -6,6 +6,7 @@ import { bulutYedegiDurdu, cloudBackupState, listCloudBackups, restartForRestore
 import { cloudEnabled } from '../sync/cloud';
 import { getOpenDay } from '../services/orders';
 import { stokHareketiVar } from '../services/stok';
+import { fisYazicisiDegisti } from '../services/etiket-yazici';
 import { fisYazicisi } from '../services/fis-yazicisi';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -2331,6 +2332,7 @@ adminRoutes.put('/yazici', async (c) => {
     fx.emit({ topic: 'settings', kind: 'ayar.yazici', message: 'Fiş yazıcısı değişti', byUserId: user.id });
   });
   fx.flush();
+  fisYazicisiDegisti();
   return c.json(printerView());
 });
 

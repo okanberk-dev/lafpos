@@ -371,7 +371,9 @@ basıldıysa "son kullanılan"ı hatırlayabilir: yazdırma önizlemesini kapata
 **Etiket yazıcısı fiş yazıcısı seçilmez (24 Aralık 2026; yalnız etiket basımı açık mağazada,
 `PROFIL_EKLERI.magazaEtiket`).** Kendiliğinden seçim, adından ya da sürücüsünden etiket yazıcısı olduğu anlaşılan
 yazıcıları saymaz (model tablosu `shared/etiket-yazici.ts`; `etiketYaziciAdlari`): fiş ve etiket yazıcısı birlikte
-takılıyken fiş yazıcısı aynı kalır, yalnız etiket yazıcısı takılıysa fiş yazıcısı yoktur. Etiket de fiş de basan
+takılıyken fiş yazıcısı aynı kalır, yalnız etiket yazıcısı takılıysa fiş yazıcısı yoktur. Zebra'nın etiket modelleri ve etiket basamadığımız modelleri de
+öyledir; KR serisi fiş yazıcısıdır. Genel sürücüyle kurulmuş ("Generic / Text Only") etiket yazıcısı USB kimliğinden
+tanınır; Windows adı kasada saklanır, fişler yazıcı çıkarılınca da ona gitmez. Etiket de fiş de basan
 modeller ancak yanlarında adındaki sözden (POS, receipt, 80 mm) ya da model tablosundan anlaşılan bir fiş yazıcısı varsa
 çıkarılır; üretici adı yetmez. Karttan elle seçilen yazıcı, etiket yazıcısı da olsa geçerlidir. Tabloda olmayan yazıcıda
 bugünkü kural sürer. Kart etiket yazıcısını satırında söyler. Tarayıcıdan basılan fiş Windows'un varsayılanına gittiği
@@ -455,7 +457,28 @@ fişi Türkçe olan mağazada hiçbir şey değişmez. Denetim: `tests/magaza-fi
 `tests/fis-bicimi.test.ts`, `e2e/fis.mjs` (iki yolda 4 mm payla bütün örnek fişler, iade kodu görüntüden okunur).
 **Etiket yazıcısı ve Etiket bas ekranı (0.107.0, 24 Aralık 2026; yalnız etiket basımı açık mağazada).** Yazıcı USB'ye
 takılır, sürücü kurulmaz; kasa onu birkaç saniyede bulur. Tek renk doğrudan termal, 203 dpi, TSPL ya da ZPL konuşan bir
-model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Brother QL uygun değil.
+model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Brother QL uygun değil. Zebra'nın ZPL konuşan
+203 dpi modellerinin hepsi tanınır (ZD, GC, GK, GX, GT, ZT, ZM ve öbürleri; 0.110.0).
+
+- **Zebra (0.110.0):**
+  - **Windows yazıcısı kurulmaz, kuruluysa kaldırılır.** Zebra'nın kendi Windows yazıcısı (adı "ZDesigner …") yazıcıyı tutarsa
+    AsilPOS ona ulaşamaz; ekran bunu söyler. Ayarlar › Bluetooth ve cihazlar › Yazıcılar ve tarayıcılar'da yazıcıyı kaldırın.
+    Sonra sürücüsünü de kaldırın ki Windows yazıcı takılınca yeniden kurmasın: Yazdırma sunucusu özellikleri › Sürücüler ›
+    ZDesigner › Kaldır › **Sürücüyü ve sürücü paketini kaldır**, ya da Zebra'nın kurulum programı `PrnInst.exe` ile kaldırma.
+    Yazıcı 30 saniye içinde kendiliğinden bağlanır. Fişler Zebra'nın Windows yazıcısından çıkıyorsa kaldırmayın.
+  - **Daha önce başka programla kullanılmış yazıcıyı takmadan önce bir kez kapatıp açın:** bellekte kalmış resim ilk etikete
+    basılabilir. Her etiket başka programdan kalan ayarları (başlangıç noktası, ters ya da ayna baskı, birim) kendisi
+    sıfırlar; yazıcının kalıcı ayarına hiçbir şey yazılmaz.
+  - **Çözünürlük ve model:** bağlı etiket yazıcısına bir kez sorulur (`~HI`; yanıt gelmezse üç kez) ve yazıcının kaydında
+    saklanır. Yalnız 203 dpi basılır; 300 dpi ve başka çözünürlük söyleyen yazıcıya bir şey gönderilmez, nedeni kartta yazar.
+    Yanıt vermeyen yazıcı 203 dpi sayılır. Başka programın tuttuğu yazıcıya sorulmaz, bırakılınca sorulur; tutulduğu soru
+    ya da baskı ona ulaşmayınca da anlaşılır, kartta yazar ve 30 saniyede bir yeniden bakılır. Soru sürerken
+    gelen baskı yanıtı bekler; etiketin ölçüsü değişirse iş başlamaz ya da durur, önizlemeye bakıp yeniden basılır.
+  - **Fişler için seçilmiş Zebra'ya hiçbir bayt gitmez,** başka USB kapısına takılsa da, etiket yazıcısı seçimi
+    kaldırılsa ya da değişse de. O olup olmadığı anlaşılmayan yazıcı kendiliğinden bağlanmaz, kartta sorulur. Fiş yazıcısı
+    değiştirilince Zebra çıkarılıp takılmadan bağlanır.
+  - **Dar kafalı modeller:** ZD410, ZD411, ZD611 ve LP/TLP 2824 en çok 56 mm, QLn220, iMZ220, ZQ310 ve ZQ610 en çok 48 mm
+    basar. Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
 
 - **İlk kullanım:** Yönetim › Etiket (ya da satışta İşlemler › Etiket bas) › Etiket yazıcısı kartı: etiketin boyunu seçin
   (40 x 30, 50 x 30, 58 x 40, 60 x 40 mm), **Etiketi hizala**'ya basın (yazıcı iki etiketin arasını öğrenir), sonra **Deneme etiketi
@@ -487,7 +510,7 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
 - **Ekranın metinleri** ayrı sözlükte (`shared/dil/etiket.ts`) ve ekranla birlikte iner: kafenin açılışı büyümez.
 - **Köprü** (`server/lib/etiket-kopru.ts`): sunucunun açtığı küçük bir PowerShell süreci, klasörü veri klasöründeki
   `etiket-kopru`; özellik açılınca başlar, kapanınca durur, kafede hiç çalışmaz. Windows dışında ekran bunu söyler.
-- **Deneme yazıcısı:** `ASILPOS_ETIKET_SANAL=1` ile sunucu gerçek yazıcı aramaz, giden baytları veri klasöründeki
+- **Deneme yazıcısı:** `ASILPOS_ETIKET_SANAL=1` (TSPL) ya da `zpl203` (203 dpi Zebra) ile sunucu gerçek yazıcı aramaz, giden baytları veri klasöründeki
   `etiket-sanal.bin`'e ekler (geliştirme, demo ve e2e). Denetim: `tests/etiket-kasa.test.ts`, `tests/etiket-kopru.test.ts`,
   `tests/etiket-cizim.test.ts`, `tests/etiket-ekrani.test.ts` ve `e2e/perakende.mjs` `etiketAkisi`.
 

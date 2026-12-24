@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DURUM_SORUSU, tsplDurumu } from '@shared/etiket-dil';
+import { DURUM_SORUSU, tsplDurumu, ZPL_KIMLIK_SORUSU, zplDurumu, zplKimligi } from '@shared/etiket-dil';
 import { kimlikCoz } from '@shared/etiket-yazici';
-import { EtiketKopru, EtiketKopruError, kapiDurumu, komutSatiri, SANAL_YAZICI, SanalYazici, satirCoz, usbKimligi, type UsbYazici } from '../server/lib/etiket-kopru';
+import { baskaProgramda, EtiketKopru, EtiketKopruError, kapiDurumu, komutSatiri, SANAL_YAZICI, SanalYazici, sanalYaziciDili, satirCoz, usbKimligi, type UsbYazici } from '../server/lib/etiket-kopru';
 import { ETIKET_KOPRU_PS1 } from '../server/lib/etiket-kopru-betik';
 import type { BridgeProcess } from '../server/okc/token-kablo';
 
@@ -107,6 +107,21 @@ describe('köprü satırları', () => {
     expect(/^[\x0a\x20-\x7e]*$/.test(ETIKET_KOPRU_PS1)).toBe(true);
     for (const t of ['ready', 'cihaz', 'bekliyor', 'res', 'fatal']) expect(ETIKET_KOPRU_PS1).toMatch(new RegExp(`\\\\?"t\\\\?":\\\\?"${t}`));
     for (const k of ['yaz', 'durum', 'iptal', 'kapat']) expect(ETIKET_KOPRU_PS1).toContain(`"${k}"`);
+  });
+});
+
+describe('başka programın tuttuğu yazıcı', () => {
+  it('Windows hatası numarasından: erişim yok (5) ve paylaşım çakışması (32)', () => {
+    for (const neden of ['5: Erişim engellendi', '32: The process cannot access the file']) expect(baskaProgramda(neden), neden).toBe(true);
+    for (const neden of [null, '', '2: Dosya yok', '55: x', '31: aygıt yanıt vermiyor', 'hata 5: x', '5']) expect(baskaProgramda(neden), String(neden)).toBe(false);
+  });
+
+  it('betik: hata numarasını yazar; kapıdaki Windows yazıcıları değişince yeniden, meşgulken 30 saniyede bir dener, yazım sürerken denemez', () => {
+    expect(ETIKET_KOPRU_PS1).toContain('w.NativeErrorCode + ": " + e.Message');
+    expect(ETIKET_KOPRU_PS1).toContain('const int MesgulMs = 30000;');
+    expect(ETIKET_KOPRU_PS1).toContain('c.HataKodu == 5 || c.HataKodu == 32');
+    expect(ETIKET_KOPRU_PS1).toContain('sirasi && !suruyor && c.Bos.WaitOne(0)');
+    expect(ETIKET_KOPRU_PS1).toMatch(/c\.Kapidakiler != adlar\.ToString\(\)[^}]*c\.Deneme = 0;/);
   });
 });
 
@@ -266,6 +281,9 @@ describe('köprü yöneticisi', () => {
     const h = k.durum(YOL);
     s().satir({ t: 'res', id: s().son('durum').id, ok: false, kod: 'okunamadi', message: 'x' });
     expect(await h).toEqual(bilinmiyor);
+    const tutulan = k.durum(YOL);
+    s().satir({ t: 'res', id: s().son('durum').id, ok: false, kod: 'okunamadi', message: '32: x' });
+    expect(await tutulan).toEqual({ ...bilinmiyor, tutuluyor: true });
     const sessiz = k.durum(YOL);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await sessiz).toEqual(bilinmiyor);
@@ -381,6 +399,28 @@ describe('köprü yöneticisi', () => {
   it('ölen köprünün girişindeki hata sunucuyu düşürmez', async () => {
     await ac();
     expect(() => s().stdin.emit('error', new Error('EPIPE'))).not.toThrow();
+  });
+});
+
+describe('sanal Zebra', () => {
+  it('ayarı: 1 TSPL, zpl203 ZPL; başkası gerçek yazıcı', () => {
+    expect([sanalYaziciDili('1'), sanalYaziciDili('zpl203'), sanalYaziciDili(undefined), sanalYaziciDili('0'), sanalYaziciDili('zpl')]).toEqual(['tspl', 'zpl', null, null, null]);
+  });
+
+  it('kendi dilinde yanıtlar: kimlik, durum, kapak ve kâğıt', async () => {
+    const v = new SanalYazici({ dil: 'zpl' });
+    v.start();
+    const [z] = v.cihazlar();
+    expect(z).toMatchObject({ vid: '0A5F', uretici: 'Zebra Technologies' });
+    expect(kimlikCoz(z!.id1284)).toMatchObject({ uretici: z!.uretici, model: z!.model });
+    const sor = async (soru: Uint8Array) => (await v.durum(z!.yol, soru)).yanit;
+    expect(zplKimligi(await sor(ZPL_KIMLIK_SORUSU))).toEqual({ model: 'ZD421-203dpi', dpm: 8 });
+    expect(zplDurumu(await sor(DURUM_SORUSU.zpl))).toMatchObject({ kagitYok: false, kapakAcik: false });
+    v.kapak(true);
+    v.kagit(false);
+    expect(zplDurumu(await sor(DURUM_SORUSU.zpl))).toMatchObject({ kagitYok: true, kapakAcik: true });
+    expect(zplKimligi((await new SanalYazici({ dil: 'zpl' }).durum(z!.yol, ZPL_KIMLIK_SORUSU)).yanit)).toBeNull();
+    v.stop();
   });
 });
 

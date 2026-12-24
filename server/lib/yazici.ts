@@ -41,7 +41,12 @@ const FIS_SOZU = /\bpos\b|pos-?\d|receipt|thermal|termal|\b80\s?mm\b/i;
 
 const ETIKETSIZ: ReadonlySet<string> = new Set();
 
-const modelTurleri = (p: WinPrinter) => [etiketModeli(p.driver)?.tur, etiketModeli(p.name)?.tur];
+/** Sürücünün ve adın modeli. Yalnız üreticiyi tanıyan ad, öbürü modeli söylüyorsa sayılmaz ("Zebra" adlı fiş yazıcısı) */
+const modelTurleri = (p: WinPrinter) => {
+  const modeller = [etiketModeli(p.driver), etiketModeli(p.name)].filter((m) => m !== null);
+  const belirli = modeller.filter((m) => !m.genel);
+  return (belirli.length ? belirli : modeller).map((m) => m.tur);
+};
 const adiFiseBenzer = (p: WinPrinter) => RECEIPT.test(`${p.name} ${p.driver ?? ''}`);
 
 /**
@@ -49,12 +54,12 @@ const adiFiseBenzer = (p: WinPrinter) => RECEIPT.test(`${p.name} ${p.driver ?? '
  * basımı bu kasada kapalıysa (her kafe) boş: seçim bugünkü gibi. Açıksa adından ya da sürücüsünden yalnız etiket bastığı
  * anlaşılanlar, tek yazıcı olsalar da; etiket de fiş de basanlar (iki kipli) ancak yanlarında adındaki sözden (POS,
  * receipt, 80 mm) ya da model tablosundan fiş yazıcısı olduğu anlaşılan başka bir yazıcı varsa. Yalnız üreticisi bilinen
- * model fiş yazıcısı sayılmaz: seçim bugünkü gibi. `bagliAdlar` bağlı etiket yazıcısının Windows'taki adlarıdır (server/lib/
- * etiket-ayar.ts), adından anlaşılmasa da ayrılır
+ * model fiş yazıcısı sayılmaz: seçim bugünkü gibi. `bilinenAdlar` bağlı etiket yazıcısının ve USB kimliğinden yalnız etiket
+ * bastığı anlaşılanların Windows'taki adlarıdır (server/lib/etiket-ayar.ts `etiketKuyruklari`), adından anlaşılmasa da ayrılır
  */
-export function etiketYaziciAdlari(printers: WinPrinter[], etiketAcik: boolean, bagliAdlar: readonly string[] = []): ReadonlySet<string> {
+export function etiketYaziciAdlari(printers: WinPrinter[], etiketAcik: boolean, bilinenAdlar: readonly string[] = []): ReadonlySet<string> {
   if (!etiketAcik) return ETIKETSIZ;
-  const adlar = new Set<string>(bagliAdlar.filter((ad) => printers.some((p) => p.name === ad)));
+  const adlar = new Set<string>(bilinenAdlar.filter((ad) => printers.some((p) => p.name === ad)));
   const ikiKipli: string[] = [];
   let fisYazicisiVar = false;
   for (const p of printers) {

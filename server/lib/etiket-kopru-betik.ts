@@ -20,6 +20,9 @@
  *   sonraki etiketi yutardı. Kâğıt takılınca sürer ve yanıtı `res` ile gelir
  * - `{"t":"res","id":"…","ok":true}`; durumda ayrıca `kapi` (sayı ya da null) ve `yanit` (base64); hatada `kod`,
  *   `message` ve `yarim` (yazıcıya bir şey gitmiş olabilir)
+ * - Windows hatasında `hata` ve `message` hata numarasıyla başlar ("32: …"). Kimliği okunamayan yazıcı üç kez denenir;
+ *   kapısındaki Windows yazıcıları değişince baştan. Başka program tutuyorsa (5, 32) sonra da 30 saniyede bir, yazıcıya
+ *   bayt giderken hiç
  * - `{"t":"fatal","message":"…"}`: köprü derlenemedi ya da çalışamadı; süreç biter, sunucu aralıkla yeniden dener
  */
 export const ETIKET_KOPRU_PS1 = String.raw`# AsilPOS - USB etiket yazicisi koprusu (AsilPOS sunucusu yazar; elle degistirmeyin)
@@ -47,6 +50,7 @@ public static class AsilposEtiket {
   const int YavasMs = 15000;
   const int Parca = 8192;
   const int KimlikDenemesi = 3;
+  const int MesgulMs = 30000;
 
   [StructLayout(LayoutKind.Sequential)]
   public struct ArayuzBilgisi { public int Boy; public Guid Sinif; public int Bayrak; public IntPtr Ayrilmis; }
@@ -140,7 +144,10 @@ public static class AsilposEtiket {
     public string Kapi;
     public string Id1284;
     public string Hata;
+    public int HataKodu;
     public int Deneme;
+    public Stopwatch SonDeneme;
+    public string Kapidakiler; // kapisindaki Windows yazicilari: degisince kimlik yeniden denenir
     public readonly AutoResetEvent Bos = new AutoResetEvent(true); // yaziciya bayt gonderen tek is: yazim ya da soru
     public Yazim Suren;
   }
@@ -192,6 +199,12 @@ public static class AsilposEtiket {
 
   static void Olmadi(string kimlik, string kod, string neden, bool yarim) {
     Yaz("{\"t\":\"res\",\"id\":" + J(kimlik) + ",\"ok\":false,\"kod\":" + J(kod) + ",\"message\":" + J(neden) + ",\"yarim\":" + (yarim ? "true" : "false") + "}");
+  }
+
+  // Windows hatasi numarasiyla: 5 ve 32 baska programin tuttugu yazicidir
+  static string Neden(Exception e) {
+    Win32Exception w = e as Win32Exception;
+    return w == null ? e.Message : w.NativeErrorCode + ": " + e.Message;
   }
 
   static SafeFileHandle Ac(string yol) {
@@ -326,14 +339,31 @@ public static class AsilposEtiket {
         suruyor = c.Suren != null;
       }
       c.Kapi = t.Kapi;
-      // Aygit yalniz yeni takilinca acilir; kimligi okunamazsa (yeni takilan henuz hazir degilse) birkac kez denenir
-      if (c.Id1284 == null && c.Deneme < KimlikDenemesi && !suruyor) {
+      List<string[]> kapida = new List<string[]>();
+      foreach (string[] k in kuyruklar) if (c.Kapi != null && KapidaMi(k[1], c.Kapi)) kapida.Add(k);
+      StringBuilder adlar = new StringBuilder();
+      foreach (string[] k in kapida) adlar.Append(k[0]).Append('\n').Append(k[2]).Append('\n');
+      if (c.Kapidakiler != adlar.ToString()) {
+        c.Kapidakiler = adlar.ToString();
+        c.Deneme = 0;
+      }
+      // Aygit yalniz yeni takilinca acilir; kimligi okunamazsa (yeni takilan henuz hazir degilse) birkac kez denenir. Baska
+      // program tutuyorsa sonra da arada bir. Yaziciya bayt giderken hic acilmaz
+      bool mesgul = c.HataKodu == 5 || c.HataKodu == 32;
+      bool sirasi = c.Deneme < KimlikDenemesi || (mesgul && c.SonDeneme.ElapsedMilliseconds >= MesgulMs);
+      if (c.Id1284 == null && sirasi && !suruyor && c.Bos.WaitOne(0)) {
         c.Deneme++;
         try {
           c.Id1284 = Kimlik1284(c.Yol);
           c.Hata = null;
+          c.HataKodu = 0;
         } catch (Exception e) {
-          c.Hata = e.Message;
+          Win32Exception w = e as Win32Exception;
+          c.HataKodu = w == null ? 0 : w.NativeErrorCode;
+          c.Hata = Neden(e);
+        } finally {
+          c.SonDeneme = Stopwatch.StartNew();
+          c.Bos.Set();
         }
       }
       if (yeni.Count > 0) b.Append(',');
@@ -341,8 +371,7 @@ public static class AsilposEtiket {
       b.Append("{\"yol\":").Append(J(c.Yol)).Append(",\"ornek\":").Append(J(c.Ornek)).Append(",\"id1284\":").Append(J(c.Id1284));
       b.Append(",\"hata\":").Append(J(c.Hata)).Append(",\"kapi\":").Append(J(c.Kapi)).Append(",\"kuyruklar\":[");
       bool ilk = true;
-      foreach (string[] k in kuyruklar) {
-        if (c.Kapi == null || !KapidaMi(k[1], c.Kapi)) continue;
+      foreach (string[] k in kapida) {
         if (!ilk) b.Append(',');
         ilk = false;
         b.Append("{\"ad\":").Append(J(k[0])).Append(",\"surucu\":").Append(J(k[2])).Append('}');
@@ -417,7 +446,7 @@ public static class AsilposEtiket {
       }
     } catch (Exception e) {
       kod = "yazilamadi";
-      neden = e.Message;
+      neden = Neden(e);
     }
     lock (listeKilidi) {
       y.Cihaz.Suren = null;
@@ -498,7 +527,7 @@ public static class AsilposEtiket {
       }
       Tamam(kimlik, ",\"kapi\":" + kapi + ",\"yanit\":" + J(Convert.ToBase64String(yanit)));
     } catch (Exception e) {
-      Olmadi(kimlik, "okunamadi", e.Message, false);
+      Olmadi(kimlik, "okunamadi", Neden(e), false);
     }
   }
 

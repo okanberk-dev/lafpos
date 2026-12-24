@@ -25,6 +25,16 @@ export const RULO_HAZIR = {
 export type RuloBoyu = keyof typeof RULO_HAZIR;
 export const VARSAYILAN_RULO: RuloBoyu = '50x30';
 
+/**
+ * Çizimin tek ölçüsü: rulodaki etiket ve yazıcının baskı kafası. `enCok`: kafanın bastığı en büyük genişlik (mm; null: her
+ * hazır boydan geniş). Kafadan geniş etiket kafanın genişliğinde çizilir: yoksa yazıcı sağ kenarı hata vermeden keser
+ */
+export interface BaskiOlcusu {
+  rulo: EtiketRulosu;
+  enCok: number | null;
+}
+export const baskiOlcusu = (a: { rulo: RuloBoyu; enCok: number | null }): BaskiOlcusu => ({ rulo: RULO_HAZIR[a.rulo], enCok: a.enCok });
+
 /** Bir üründen bir işte en çok kopya */
 export const KOPYA_EN_COK = 100;
 /** Bir işte en çok etiket */

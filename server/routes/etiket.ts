@@ -59,7 +59,7 @@ etiketRoutes.post('/is', async (c) => {
         .refine((s) => new Set(s.map((x) => x.productId)).size === s.length, 'Ürün listede iki kez var'),
     }),
   );
-  return c.json(etiketIsiBaslat(c.get('user'), g));
+  return c.json(await etiketIsiBaslat(c.get('user'), g));
 });
 
 /** Yanıtı kaybolan isteğin işi: başladıysa durumu, başlamadıysa 404 */
@@ -67,7 +67,7 @@ etiketRoutes.get('/is/:id', (c) => c.json(etiketIsiBul(c.req.param('id'))));
 
 etiketRoutes.post('/is/:id/devam', async (c) => {
   const g = await body(c, z.object({ sonEtiketCikti: z.boolean() }));
-  return c.json(etiketIsiSurdur(c.req.param('id'), g.sonEtiketCikti));
+  return c.json(await etiketIsiSurdur(c.req.param('id'), g.sonEtiketCikti));
 });
 
 etiketRoutes.post('/is/:id/iptal', async (c) => c.json(await etiketIsiniBitir(c.req.param('id'))));

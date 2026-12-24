@@ -131,6 +131,7 @@
  *
  * - Etiket bas (`etiketAkisi`, akış koşusunda da): İşlemler › Print labels, okutma, eski fiyat sorusu, önizleme, deneme
  *   yazıcısına giden baytlar ve baskı sürerken okutma; 320 px telefon ve bilgisayar, İngilizce. Müdürün deneme etiketi.
+ *   ZPL konuşan deneme yazıcısıyla ayrı kasada (`etiketZebra`): hizalama, okutup basma, yetkisize yazan neden.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
@@ -940,6 +941,7 @@ export async function runPerakende(browser) {
       await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
       await etiketAkisi(browser, server, a, yastik, failures, denetle);
+      await etiketZebra(browser, failures, denetle);
       await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
       await malKabulAkisi(browser, server, a, fake, failures, denetle);
       await sayimAkisi(browser, server, a, fake, failures, denetle);
@@ -1102,6 +1104,7 @@ export async function runPerakende(browser) {
     // Müşteri ekranı (KS17): kasiyer Türkçe, ekran şubenin dilinde; "Kasa 2"; 320 px telefonda ve bilgisayarda
     await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
     await etiketAkisi(browser, server, a, yastik, failures, denetle);
+    await etiketZebra(browser, failures, denetle);
     // Yanlış girilen açık hesap tahsilatının aynı gün iptali (KS33): İngilizce kasada, 320 px telefonda ve bilgisayarda
     await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
     // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
@@ -5798,10 +5801,11 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
   const KUMAS = '6001234500029';
   const [cizim, dil, etiket] = await Promise.all(['etiket-cizim', 'etiket-dil', 'etiket'].map((x) => tsImport(join(ROOT, `shared/${x}.ts`), import.meta.url)));
   const rulo = etiket.RULO_HAZIR['50x30'];
+  const olcu = etiket.baskiOlcusu({ rulo: '50x30', enCok: null });
   const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
   const raster = {
-    havlu: cizim.etiketCiz({ ad: 'Bath Towel', nitelik: 'Sand · 70x140', fiyat: 99_000, eskiFiyat: 129_000, birim: '', barkod: HAVLU, sku: 'TWL-SND-70', para }, rulo),
-    kumas: cizim.etiketCiz({ ad: 'Linen Fabric', nitelik: '', fiyat: 120_000, eskiFiyat: null, birim: '/ m', barkod: KUMAS, sku: null, para }, rulo),
+    havlu: cizim.etiketCiz({ ad: 'Bath Towel', nitelik: 'Sand · 70x140', fiyat: 99_000, eskiFiyat: 129_000, birim: '', barkod: HAVLU, sku: 'TWL-SND-70', para }, olcu),
+    kumas: cizim.etiketCiz({ ad: 'Linen Fabric', nitelik: '', fiyat: 120_000, eskiFiyat: null, birim: '/ m', barkod: KUMAS, sku: null, para }, olcu),
   };
   const dosya = join(server.dataDir, 'etiket-sanal.bin');
   const giden = () => {
@@ -6064,7 +6068,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
     const once = giden().length;
     await page.getByRole('button', { name: 'Print a test label', exact: true }).click({ timeout: 5000 });
     await page.getByText('Sent to the printer', { exact: true }).first().waitFor({ timeout: 8000 });
-    const deneme = Buffer.from(dil.etiketBaytlari('tspl', cizim.denemeEtiketi(rulo, 'Test label'), { rulo, kopya: 1, koyuluk: 'normal' }));
+    const deneme = Buffer.from(dil.etiketBaytlari('tspl', cizim.denemeEtiketi(olcu, 'Test label'), { rulo, kopya: 1, koyuluk: 'normal' }));
     if (!giden().subarray(once).equals(deneme)) failures.push(`${where}: deneme etiketinin baytları beklenen değil`);
     await page.getByRole('button', { name: '40 x 30', exact: true }).click({ timeout: 5000 });
     await page.getByText('40 x 30 mm', { exact: true }).waitFor({ timeout: 5000 });
@@ -6379,5 +6383,125 @@ async function sayimAkisi(browser, server, a, fake, failures, denetle) {
     if (denemeyiAc) await a.call('patron', 'PUT', '/admin/settings', { demoMode: true }).catch((e) => failures.push(`${where}: deneme modu geri açılmadı: ${e?.message ?? e}`));
     fake.ekAcik.length = 0;
     await listeyiAl((acik) => !acik.some((b) => b.belge !== 7), 'kapanan belgeler kasanın listesinden düşmedi').catch((e) => failures.push(`${where}: ${e.message}`));
+  }
+}
+
+/**
+ * Etiket bas, ZPL konuşan deneme yazıcısıyla (ASILPOS_ETIKET_SANAL=zpl203) ve kendi kasasında: yazıcı kendiliğinden bağlanır,
+ * kart adını yazar. Müdür Etiketi hizala'ya basınca deneme etiketi de çıkar; okutulan ürün basılır ve yazıcıya giden görüntü
+ * geri okununca ekrandaki önizlemenin aynısıdır. Yazıcının dili bilinmezse kasiyere kimin deneme etiketi basacağı yazar
+ */
+async function etiketZebra(browser, failures, denetle) {
+  const HAVLU = '6001234500063';
+  const [cizim, dil, etiket] = await Promise.all(['etiket-cizim', 'etiket-dil', 'etiket'].map((x) => tsImport(join(ROOT, `shared/${x}.ts`), import.meta.url)));
+  const olcu = etiket.baskiOlcusu({ rulo: '50x30', enCok: null });
+  const port = await freePort();
+  const fake = fakePanel(port);
+  await fake.listen();
+  const adres = `http://127.0.0.1:${port}`;
+  let server = null;
+  let adim = 'kasa';
+  try {
+    server = await startServer({
+      jobs: true,
+      env: { LAFMALIYET_URL: adres, LAFMALIYET_SYNC_SECRET: 'p'.repeat(40), ASILPOS_ETIKET_SANAL: 'zpl203' },
+      prepare: (dataDir) => writeFileSync(join(dataDir, 'kurulum-kodu.json'), JSON.stringify({ adres, kod: 'Magaza_kurulumu-'.repeat(2) })),
+    });
+    const a = api(server.base);
+    await a.login('patron');
+    await until(async () => {
+      const b = await a.call('patron', 'GET', '/bootstrap');
+      return b.profil?.isTuru === 'perakende' && b.paymentMethods.some((m) => m.name === 'M-Pesa');
+    }, 20_000, 'mağaza profili uygulanmadı');
+    await a.login('mudur');
+    await a.login('kasa');
+    const kat = await a.call('patron', 'POST', '/admin/categories', { name: 'Bedding', color: '#3f6b8a' });
+    await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, name: 'Bath Towel', price: 99_000, barcode: HAVLU });
+    const giden = () => {
+      try {
+        return readFileSync(join(server.dataDir, 'etiket-sanal.bin'));
+      } catch {
+        return Buffer.alloc(0);
+      }
+    };
+    /** Son etiketin görüntüsü, bayttan geri okunmuş */
+    const okunan = (bayt) => {
+      const m = [...bayt.toString('latin1').matchAll(/\^PW(\d+)\^LL(\d+)[^~]*?\^GFA,\d+,\d+,\d+,([0-9A-F]+)\^FS/g)].at(-1);
+      return m ? { en: Number(m[1]), boy: Number(m[2]), bits: Buffer.from(m[3], 'hex') } : null;
+    };
+
+    for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
+      const { context, page, problems } = await openContext(browser, viewport, a.tokens.mudur, {});
+      const where = `perakende · ${viewport} · etiket, Zebra`;
+      try {
+        adim = 'yazıcı kartı';
+        await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
+        await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
+        await settle(page);
+        await page.getByText('Label printer connected: Zebra Technologies ZTC ZD421-203dpi ZPL', { exact: true }).waitFor({ timeout: 8000 });
+
+        adim = 'hizalama';
+        let once = giden().length;
+        await page.getByRole('button', { name: 'Line up the labels', exact: true }).click({ timeout: 5000 });
+        await page.getByText('Sent to the printer', { exact: true }).first().waitFor({ timeout: 8000 });
+        const deneme = cizim.denemeEtiketi(olcu, 'Test label');
+        const beklenen = Buffer.concat([dil.zplHizala(deneme), dil.etiketBaytlari('zpl', deneme, { rulo: olcu.rulo, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
+        if (!giden().subarray(once).equals(beklenen)) failures.push(`${where}: hizalamanın baytları beklenen değil`);
+
+        adim = 'okutup basma';
+        await page.getByRole('heading', { level: 1 }).click();
+        await okut(page, HAVLU);
+        await page.getByRole('button', { name: 'Print 1 label', exact: true }).waitFor({ timeout: 8000 });
+        const gorunen = Buffer.from(
+          await page.locator('[data-etiket-onizleme]').evaluate((el) => {
+            const { data } = el.getContext('2d').getImageData(0, 0, el.width, el.height);
+            const out = new Array((el.width / 8) * el.height).fill(0);
+            for (let i = 0; i < data.length / 4; i++) if (data[i * 4] < 128) out[i >> 3] |= 0x80 >> (i & 7);
+            return out;
+          }),
+        );
+        await denetle(page, [...problems], { viewport, role: 'mudur', ad: '/etiket › Zebra', sinif: 'temiz', slug: 'etiket-zebra' });
+        problems.length = 0;
+        once = giden().length;
+        const oncekiIs = (await a.call('mudur', 'GET', '/etiket')).is?.id;
+        await page.locator('[data-etiket-bas]').click({ timeout: 5000 });
+        // Ekranda önceki görünümün biten işi de durur
+        await until(async () => {
+          const { is } = await a.call('mudur', 'GET', '/etiket');
+          return is && is.id !== oncekiIs && is.asama === 'bitti';
+        }, 15000, 'baskı bitmedi');
+        await page.locator('[data-etiket-is="bitti"]').getByText('1 label sent to the printer', { exact: true }).waitFor({ timeout: 15000 });
+        const cikan = okunan(giden().subarray(once));
+        if (!cikan || cikan.en !== 400 || cikan.boy !== 240 || !cikan.bits.equals(gorunen)) failures.push(`${where}: yazıcıya giden görüntü önizlemenin aynısı değil`);
+        for (const p of problems) failures.push(`${where}: ${p}`);
+      } catch (e) {
+        failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-etiket-zebra-hata-${viewport}.png`) }).catch(() => undefined);
+      } finally {
+        await context.close().catch(() => undefined);
+      }
+    }
+
+    adim = 'dili bilinmeyen yazıcı, kasiyer';
+    const { context, page } = await openContext(browser, 'telefon', a.tokens.kasa, {});
+    try {
+      await page.route('**/api/etiket', async (route) => {
+        const yanit = await route.fetch();
+        const govde = await yanit.json();
+        await route.fulfill({ response: yanit, json: { ...govde, yazici: { ...govde.yazici, dil: null, dilSorulur: true } } });
+      });
+      await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.getByText('The printer isn’t ready: someone with the settings permission must print a test label').first().waitFor({ timeout: 8000 });
+      if (await page.getByRole('button', { name: 'Print a test label', exact: true }).count()) failures.push('perakende · telefon · etiket, Zebra: ayar yetkisi olmayan deneme etiketi basabiliyor');
+      await denetle(page, [], { viewport: 'telefon', role: 'kasa', ad: '/etiket › Zebra, dili bilinmiyor', sinif: 'temiz', slug: 'etiket-zebra-dil' });
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+  } catch (e) {
+    failures.push(`perakende · etiket, Zebra · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+  } finally {
+    await server?.stop();
+    await fake.close();
   }
 }
