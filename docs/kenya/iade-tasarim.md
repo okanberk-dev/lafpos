@@ -243,8 +243,8 @@ satırını taşır.
 **Gün sonu.** Sayım nakit dışı türde cihazın net toplamını bekler, beklenen nakitteki kuralla (`src/lib/cashCount.ts`
 `slipRows`): türün bugünkü tutarı ve bahşişi, eksi önceki günlerin fişlerine bugün o türle yapılan iade (`oncekiGunIadeleri`;
 değişimsiz iade de). Değişimle geçen para iadenin de yeni satışın da içindedir, kendiliğinden düşer; geri verilen fark da
-düşülür. Örnek: dün kartla 295, yeni ürün 395, fark nakit; bugünün öbür kart satışı 4.463 ise kart satırı 4.758 taşır, sayım
-4.463 bekler. Dün kartla 4.463, yeni ürün 4.250, 213 karta döner; öbür kart satışı 1.000 ise sayım 787 bekler. Geçen ödemenin
+düşülür. Örnek: dün kartla 300, yeni ürün 400, fark nakit; bugünün öbür kart satışı 4.500 ise kart satırı 4.800 taşır, sayım
+4.500 bekler. Dün kartla 4.500, yeni ürün 4.300, 200 karta döner; öbür kart satışı 1.000 ise sayım 800 bekler. Geçen ödemenin
 tutarı ve sayısı özetin ödeme satırında `oncekiGunden` ve `oncekiGundenAdet` olarak ayrılır (yalnız nakit dışı türde ve böyle
 bir değişim varsa): satırın işlem sayısı onu saymaz, altında geçen ve geri verilen tutar ayrı yazar. Bugünün fişinin bir
 kısmı değişince ödemesi ikiye bölünür (eski satışta kalan, yeni satışa geçen); cihazda tek işlem olduğundan fazlası

@@ -205,7 +205,7 @@ describe('mağaza', () => {
   for (const [dil, profil] of [['en', KE], ['tr', TR_MAGAZA]] as const) {
     it(`${profil.ulke}, ${dil}: yeni kişi kasiyerdir, kutuda görünen odur; kasiyerin adında bar yok; ayarlarda satış ve fiş yazar`, async () => {
       await profiliKur(profil);
-      const degisimli = { ...ozet, payments: ozet.payments.map((p) => (p.zField === 'card' ? { ...p, count: 2, amount: 475_800, oncekiGunden: 29_500, oncekiGundenAdet: 1 } : p)), oncekiGunIadeleri: iadesi(29_500) };
+      const degisimli = { ...ozet, payments: ozet.payments.map((p) => (p.zField === 'card' ? { ...p, count: 2, amount: 480_000, oncekiGunden: 30_000, oncekiGundenAdet: 1 } : p)), oncekiGunIadeleri: iadesi(30_000) };
       const e = await ekranlar(dil, degisimli);
       expect(e.rol).toEqual({ secili: 'kasiyer', secenekler: ROLLER[dil] });
       expect(e.roller.some((x) => x.startsWith(dil === 'en' ? 'Cashier · ' : 'Kasiyer · '))).toBe(true);
@@ -216,9 +216,9 @@ describe('mağaza', () => {
       // Gün sonunda açık satışları kapatma penceresinin örneği de mağazanın
       expect(e.kapatma!.some((y) => y.includes(dil === 'en' ? '(staff use, owner’s account)' : '(personel kullanımı, patron hesabı)'))).toBe(true);
       for (const x of OTEKI[dil]) expect(e.oteki!.some((y) => y.includes(x)), x).toBe(true);
-      // Sayımda satır: beklenen 4.463, altında tek satır açıklama; ötekinde ve değişimsiz günde yok
+      // Sayımda satır: beklenen 4.500, altında tek satır açıklama; ötekinde ve değişimsiz günde yok
       const metin = e.sayim.join('\n').replaceAll('\u00a0', ' ');
-      expect(metin).toContain(dil === 'en' ? 'System KES 4,463 · transactions: 1\nKES 295 exchanged from an earlier day’s receipt is not counted here' : 'Sistem ₺4.463,00 · 1 işlem\nÖnceki günün fişinden değişimle geçen ₺295,00 burada sayılmaz');
+      expect(metin).toContain(dil === 'en' ? 'System KES 4,500 · transactions: 1\nKES 300 exchanged from an earlier day’s receipt is not counted here' : 'Sistem ₺4.500,00 · 1 işlem\nÖnceki günün fişinden değişimle geçen ₺300,00 burada sayılmaz');
       expect((await ekranlar(dil)).sayim.join('\n')).not.toMatch(/earlier day|Önceki gün/);
       // Karta geri verilen düşülür; geri verilen alınandan fazlaysa beklenen eksidir ve yazılacak kutu yoktur
       const sayim = async (amount: number, iade: number, methodCounts?: Record<string, number>) => {
@@ -227,15 +227,15 @@ describe('mağaza', () => {
         return x.sayim.join('\n').replaceAll('\u00a0', ' ');
       };
       const kutuAdi = dil === 'en' ? /slip amount/ : /slip tutarı/;
-      const duz = await sayim(100_000, 21_300);
-      expect(duz).toContain(dil === 'en' ? 'System KES 787 · transactions: 1\nKES 213 refunded on earlier days’ receipts is deducted' : 'Sistem ₺787,00 · 1 işlem\nÖnceki günlerin fişlerine geri verilen ₺213,00 düşüldü');
+      const duz = await sayim(100_000, 20_000);
+      expect(duz).toContain(dil === 'en' ? 'System KES 800 · transactions: 1\nKES 200 refunded on earlier days’ receipts is deducted' : 'Sistem ₺800,00 · 1 işlem\nÖnceki günlerin fişlerine geri verilen ₺200,00 düşüldü');
       expect(duz).toMatch(kutuAdi);
-      const eksi = await sayim(0, 21_300);
-      expect(eksi).toContain(dil === 'en' ? 'System −KES 213 · transactions: 0' : 'Sistem −₺213,00 · 0 işlem');
+      const eksi = await sayim(0, 20_000);
+      expect(eksi).toContain(dil === 'en' ? 'System −KES 200 · transactions: 0' : 'Sistem −₺200,00 · 0 işlem');
       expect(eksi).toContain(dil === 'en' ? 'More was refunded than taken; enter nothing here' : 'Geri verilen alınandan fazla; buraya tutar yazılmaz');
       expect(eksi).not.toMatch(kutuAdi);
       // Önceden yazılmış tutar düzeltilebilsin diye kutu durur
-      expect(await sayim(0, 21_300, { [ozet.payments.find((p) => p.zField === 'card')!.methodId]: 500 })).toMatch(kutuAdi);
+      expect(await sayim(0, 20_000, { [ozet.payments.find((p) => p.zField === 'card')!.methodId]: 500 })).toMatch(kutuAdi);
     });
   }
 
