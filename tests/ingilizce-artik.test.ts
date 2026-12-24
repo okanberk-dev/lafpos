@@ -307,6 +307,9 @@ const SONRAKI: DilAnahtari[] = [
   'deneme.sil.adisyonlarMagaza',
   'deneme.sil.adisyonlarYalinMagaza',
   'deneme.ayrica.stok',
+  // Mağazanın stoğu korunuyorsa pencere silme yerine nedeni gösterir
+  'deneme.stokKorunuyor',
+  'deneme.stokKorunuyorAlt',
   'musteriler.cariKapali',
 ];
 

@@ -641,6 +641,10 @@ describe('mağaza kasasında değişim', () => {
 
   it('"Denemeyi bitir" değişim kayıtlarını satışlarla siler', async () => {
     expect(say()).toBeGreaterThan(24);
+    // Stoğu açık mağazada bitirme reddedilir (tests/deneme-stok-bekcisi.test.ts); stoksuz mağaza bitirir
+    expect((await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' })).json.code).toBe('stok_korunuyor');
+    expect(say()).toBeGreaterThan(24);
+    await profiliKur({ ...MAGAZA, ozellikler: ['barkod', 'mobilpara', 'iade'] });
     const r = await h.call('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
     expect(r.status).toBe(200);
     expect(say()).toBe(0);

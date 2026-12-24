@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Harness, PINS, startApp } from './harness';
+import { stoguBosalt } from './stogu-bosalt';
 
 /**
  * İç depolar, belge katmanı (stok sözleşmesi seviye 3; server/services/stok-belgesi.ts, server/sync/stok-belgesi.ts,
@@ -528,12 +529,14 @@ describe('mağaza kasası, konuşulan seviye 3', () => {
     expect(hareketler(ids.nevresim, '2402').map((m) => [m.qty, m.locationId])).toEqual([[1, ARKA]]);
   });
 
-  it('"Denemeyi bitir": depo bakiyeleri silinir, depo listesi kalır; deneme_bitti özetinde depo bakiyeleri boş', async () => {
+  it('denemenin stok silmesi: depo bakiyeleri silinir, depo listesi kalır; deneme_bitti özetinde depo bakiyeleri boş', async () => {
     expect(client.db.select().from(client.schema.stockLocationBalances).all().length).toBeGreaterThan(0);
     const x = await h.ok<{ summary: { expectedCash: number } | null }>('patron', 'GET', '/cash/day');
     if (x.summary) await h.ok('patron', 'POST', '/cash/day/close', { countedCash: x.summary.expectedCash });
-    const r = await h.ok<{ already: boolean }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
-    expect(r.already).toBe(false);
+    // Kasa, mağazanın stoğunu silecek bitirmeyi reddeder (tests/deneme-stok-bekcisi.test.ts); silmenin stok adımları doğrudan
+    const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
+    expect([ret.status, ret.json.code]).toEqual([409, 'stok_korunuyor']);
+    await stoguBosalt();
     expect(client.db.select().from(client.schema.stockLocationBalances).all()).toEqual([]);
     expect(client.db.select().from(client.schema.stockMoves).all()).toEqual([]);
     expect(depolar().map((d) => d.id)).toEqual([ARKA, UST, 7, 50, 51]);

@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { StokBelgeDurumuDTO } from '@shared/stok-belgesi';
 import { type Harness, PINS, startApp } from './harness';
+import { stoguBosalt } from './stogu-bosalt';
 
 /**
  * Panelden stok belgesi (KP-16b; server/sync/stok-belgesi.ts, server/services/stok-belgesi.ts; sözleşme
@@ -909,7 +910,7 @@ describe('mağaza kasası', () => {
     expect(listeIstekleri().at(-1)!.q.get('v')).toBe('1');
   });
 
-  it('"Denemeyi bitir" stok tablolarını boşaltır, kasa kimliğini silmez; bildirimi gitmemiş deneme belgesi gerçek deftere yeniden uygulanmaz', async () => {
+  it('denemenin stok silmesi stok tablolarını boşaltır, kasa kimliğini silmez; bildirimi gitmemiş deneme belgesi gerçek deftere yeniden uygulanmaz', async () => {
     const kasaOnce = client.db.select().from(client.schema.syncState).all().find((x) => x.key === 'stok.kasa')!.value;
     panel.bildirim = () => new Response('x', { status: 500 });
     await liste(malKabul(901, [[9002, BARKOD.havlu, null, 4]]));
@@ -917,8 +918,10 @@ describe('mağaza kasası', () => {
     panel.bildirim = null;
     const x = await h.ok<{ summary: { expectedCash: number } | null }>('patron', 'GET', '/cash/day');
     if (x.summary) await h.ok('patron', 'POST', '/cash/day/close', { countedCash: x.summary.expectedCash });
-    const r = await h.ok<{ already: boolean }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
-    expect(r.already).toBe(false);
+    // Kasa, mağazanın stoğunu silecek bitirmeyi reddeder (tests/deneme-stok-bekcisi.test.ts); silmenin stok adımları doğrudan
+    const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
+    expect([ret.status, ret.json.code]).toEqual([409, 'stok_korunuyor']);
+    await stoguBosalt();
     expect(client.db.select().from(client.schema.stockMoves).all()).toEqual([]);
     expect(client.db.select().from(client.schema.stockBalances).all()).toEqual([]);
     expect(client.db.select().from(client.schema.stockLocationBalances).all()).toEqual([]);

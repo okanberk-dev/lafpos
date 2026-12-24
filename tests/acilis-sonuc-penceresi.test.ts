@@ -32,7 +32,9 @@ describe('ilk personelin sonuç penceresi Tamam’a basılana dek durur', () => 
     expect(dialog).toMatch(/const baslik = sonuc\s*\? \{ title: t\('deneme\.basladi'\), subtitle: t\('deneme\.ilkPersonel'\) \}/);
     expect([tr['deneme.basladi'], tr['deneme.ilkPersonel']]).toEqual(['Gerçek kullanım başladı', 'Yönetim konsolundan gelen ilk personel']);
     // Sonuç gösterilirken kapı yeniden sorulmaz; pencereyi açana haber verilir
-    expect(dialog).toContain('const acilis = useAcilis(!status.finalizeOnly && !sonuc);');
+    // Korunan stok penceresi de sonucun yerine geçmez
+    expect(dialog).toContain('const korunuyor = !sonuc && !!status.bitirilemez;');
+    expect(dialog).toContain('const acilis = useAcilis(!status.finalizeOnly && !sonuc && !korunuyor);');
     expect(dialog).toMatch(/onSonuc=\{\(s\) => \{\s*setSonuc\(s\);\s*onBitti\(\);\s*\}\}/);
     // 3. adım sonucu kendinde tutmaz: pencereye verir, yoksa bugünkü gibi kapatır
     const pin = between('\nfunction PinAdimi(', '\n/** Bitince ilk personelin sonucu');
@@ -44,7 +46,7 @@ describe('ilk personelin sonuç penceresi Tamam’a basılana dek durur', () => 
   it('şeridin penceresi: denemeyi kendisi bitirdiyse "zaten başlamış" uyarısıyla kapanmaz', () => {
     const launcher = between('export function DenemeFinishLauncher(', '\n/**\n * "Denemeyi bitir" penceresi');
     expect(launcher).toContain('const [bitti, setBitti] = useState(false);');
-    expect(launcher).toContain("const blocked = !d || bitti ? null : d.liveSince != null ? t('deneme.zatenBasladi') : d.dayOpen ? dayOpenText : null;");
+    expect(launcher).toContain("const blocked = !d || bitti ? null : d.liveSince != null ? t('deneme.zatenBasladi') : d.dayOpen && !d.bitirilemez ? dayOpenText : null;");
     expect(tr['deneme.zatenBasladi']).toBe('Gerçek kullanım zaten başlamış');
     expect(launcher).toContain('return d && !blocked ? <FinishDialog status={d} onClose={onClose} onBitti={() => setBitti(true)} /> : null;');
   });

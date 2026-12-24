@@ -194,7 +194,8 @@ Deneme bitince patron: her ekranın üstündeki deneme şeridinde **Denemeyi bit
 önce gün sonunu ister) ya da Yönetim › Ayarlar ve yedek › Deneme modu › **Denemeyi bitir, gerçek kullanıma başla**;
 ikisi aynı pencereyi açar.
 Yalnız patron görür ve çalıştırır; kendi PIN'iyle onaylar. Açık gün varken (önce gün sonu) ve deneme dışında kapanmış
-gerçek gün varken çalışmaz.
+gerçek gün varken çalışmaz. Stok tutan mağazada da çalışmaz: sayımlar ve stok korunur, pencere bunu söyler ve hiçbir şey
+silinmez (0.105.1; `docs/03-ENTEGRASYON.md` §4.3).
 
 **Yeni kasada önce asıl yönetici ve şube (28 Kasım 2026; `docs/03-ENTEGRASYON.md` §4d).** Pencere önce kasanın durumunu
 sorar. Kasa yeniyse (gerçek gün yok, şube kilitli değil, eski kasa değil) ve panelin kasa açılışı varsa üç adım olur:
