@@ -4,13 +4,14 @@ import { get, post } from './api';
 import { KOPMA_MS, type OkuyucuAyari } from './okuyucu/algilayici';
 
 /**
- * Kasadan okutma penceresinin (src/pages/admin/BelgeOkutma.tsx) istekleri ve adet kutusunun kuralları.
+ * Kasadan okutma penceresinin (src/pages/admin/BelgeOkutma.tsx) istekleri ve adet kutusunun kuralları. Okutmanın kendisi
+ * kimliğiyle src/lib/okutma-kuyrugu.ts'ten gider.
  *
  * `networkMode: 'always'`: istek internete değil kasanın kendi sunucusuna gider (internet yokken okutma orada bekler).
  * React Query'nin varsayılanı, bilgisayarın ağı düşünce isteği tarayıcıda bekletir: okutma ekranda görünmez, kasiyer
  * yeniden okutur, ağ dönünce hepsi birden giderdi. Sunucuya gerçekten ulaşılamazsa istek hemen hata verir.
  *
- * Belge isteğin değişkenidir, çizimin kapanışından okunmaz: yanıt beklerken pencere başka belgeye geçse de okutma ve
+ * Belge isteğin değişkenidir, çizimin kapanışından okunmaz: yanıt beklerken pencere başka belgeye geçse de geri alma ve
  * listenin yenilenmesi ilk belgede kalır
  */
 const AG = { networkMode: 'always' } as const;
@@ -26,17 +27,14 @@ export const okutmaSorgusu = (belge: number | null) => ({
   enabled: belge != null,
 });
 
-export const okutIstegi = (qc: QueryClient, onError: (e: unknown) => void) => ({
-  ...AG,
-  mutationFn: ({ belge, ...g }: { belge: number; kod: string; adet: number }) => post<StokOkutmaDTO>(`/stock/belge/${belge}/okut`, g),
-  onSuccess: (_: StokOkutmaDTO, g: { belge: number }) => void qc.invalidateQueries({ queryKey: anahtar(g.belge) }),
-  onError,
-});
+/** Belgenin okutmaları yeniden okunur (okutma sayıldı) */
+export const okutmalariYenile = (qc: QueryClient, belge: number) => void qc.invalidateQueries({ queryKey: anahtar(belge) });
 
 export const geriAlIstegi = (qc: QueryClient, onError: (e: unknown) => void) => ({
   ...AG,
   mutationFn: ({ belge, ...g }: { belge: number; olay: string }) => post<StokOkutmaDTO>(`/stock/belge/${belge}/geri-al`, g),
-  onSuccess: (_: StokOkutmaDTO, g: { belge: number }) => void qc.invalidateQueries({ queryKey: anahtar(g.belge) }),
+  // Hatada da: yanıtı kaybolan geri alma yazılmış olabilir (sunucu ikincisini reddeder), satır gerçek halini gösterir
+  onSettled: (_: unknown, __: unknown, g: { belge: number }) => okutmalariYenile(qc, g.belge),
   onError,
 });
 

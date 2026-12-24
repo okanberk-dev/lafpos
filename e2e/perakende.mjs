@@ -5711,7 +5711,9 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
  * (odak pencerenin başlığındayken de) Enter'la okutulur, adetli okutma da; olaylar 2 sn içinde toplu gider, panel her olayı
  * kimliğiyle bir kez alır (uuid, kişi, kasanın saati); satırlar "Panelde" olur. "Geri al" eksi adetli olayı asılın kimliğiyle
  * gönderir. Tarayıcı çevrimdışıyken (bilgisayarın ağı düştü, kasanın sunucusu yerinde) okutma beklemeden bir kez gider. Odak
- * adet kutusundayken okutulan barkod adede eklenmez: yazılı adetle okutulur, yavaş okuyucununki okutma olmaz. Pencere taranır
+ * adet kutusundayken okutulan barkod adede eklenmez: yazılı adetle okutulur, yavaş okuyucununki okutma olmaz. Kasaya yazılıp
+ * yanıtı yolda kaybolan okutma "Sayıldığı doğrulanmadı" diye kalır, sayfa yenilense de aynı kimlikle gider ve panele bir kez
+ * ulaşır. Pencere taranır
  */
 async function malKabulAkisi(browser, server, a, fake, failures, denetle) {
   const viewport = 'bilgisayar';
@@ -5817,6 +5819,39 @@ async function malKabulAkisi(browser, server, a, fake, failures, denetle) {
     const o6 = yeni()[5];
     if (o6 && (o6.adet !== 7 || o6.barkod !== 'PIL-WHT-5070')) failures.push(`${where} · ${adim}: ${JSON.stringify(o6)} (7 adet beklenirdi)`);
     if (yeni().length > 6) failures.push(`${where} · ${adim}: ${yeni().length} olay gitti (6 beklenirdi)`);
+
+    adim = 'yanıtı kaybolan okutma';
+    for (const p of problems.splice(0)) failures.push(`${where}: ${p}`);
+    const okutmaYolu = '**/api/stock/belge/7/okut';
+    const istekler = [];
+    await page.route(okutmaYolu, async (route) => {
+      istekler.push(route.request().postDataJSON());
+      // Kasa yazar, yanıt sayfaya ulaşmaz
+      if (istekler.length === 1) await route.fetch();
+      await route.abort('connectionfailed');
+    });
+    await kodAlani.click();
+    await okut(page, '6001234500012');
+    await d.getByText('Sayıldığı doğrulanmadı', { exact: true }).waitFor({ timeout: 8000 });
+    await d.getByText('Kasadan yanıt gelmedi', { exact: true }).waitFor({ timeout: 5000 });
+    problems.length = 0;
+    await denetle(page, [], { viewport, role: 'patron', ad: 'mal kabul okutması › yanıtsız okutma', sinif: 'temiz', slug: 'mal-kabul-yanitsiz' });
+    await until(async () => istekler.length >= 2, 10_000, 'yanıtsız okutma kendiliğinden yeniden gitmedi');
+    // Sayfa yenilenir: okutma kaybolmaz, stok ekranı açılınca aynı kimlikle gider ve sayıldığı söylenir
+    await page.unroute(okutmaYolu);
+    await page.route(okutmaYolu, async (route) => {
+      istekler.push(route.request().postDataJSON());
+      await route.continue();
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByText(/^Okutma sayıldı: /).first().waitFor({ timeout: 15_000 });
+    await until(async () => yeni().length >= 7, 10_000, 'yanıtı kaybolan okutma panele gitmedi');
+    await page.waitForTimeout(3000);
+    if (new Set(istekler.map((i) => i.id)).size !== 1 || !UUID.test(istekler[0]?.id ?? '')) failures.push(`${where} · ${adim}: istekler ayrı kimlikle gitti: ${JSON.stringify(istekler)}`);
+    if (yeni().length !== 7 || yeni()[6].id !== istekler[0].id || yeni()[6].adet !== 1) failures.push(`${where} · ${adim}: panele ${yeni().length} olay gitti (7 beklenirdi): ${JSON.stringify(yeni().slice(6))}`);
+    if (await page.getByText('Sayıldığı doğrulanmadı', { exact: true }).count()) failures.push(`${where} · ${adim}: sayılan okutma ekranda bekliyor`);
+    await page.unroute(okutmaYolu);
+    problems.length = 0;
     for (const h of fake.olayHatalari) failures.push(`${where}: gövde panelin şemasına uymuyor: ${h}`);
     for (const p of problems) failures.push(`${where}: ${p}`);
   } catch (e) {
@@ -5923,6 +5958,29 @@ async function sayimAkisi(browser, server, a, fake, failures, denetle) {
         if (kalan.length) problems.push(`İngilizcede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
         await denetle(page, [...problems], { viewport, role: 'patron', ad: `okutma İngilizce › ${baslik}`, sinif: 'temiz', slug: `okutma-en-${belge}` });
         problems.length = 0;
+        if (belge !== 8) continue;
+        // Yanıtsız kalan, sonra reddedilen okutma: ekranda nedeniyle kalır, kaldırılınca gider; kasaya hiçbir şey yazılmaz
+        const yol = '**/api/stock/belge/8/okut';
+        let kacinci = 0;
+        await page.route(yol, (route) =>
+          kacinci++ === 0
+            ? route.abort('connectionfailed')
+            : route.fulfill({ status: 409, json: { error: 'Belge #8 panelde açık değil', code: 'belge_kapali', anahtar: 'hata.belge_kapali', degerler: { belge: 8 } } }),
+        );
+        await d.getByRole('textbox', { name: 'Barcode or SKU' }).fill(YASTIK);
+        await page.keyboard.press('Enter');
+        await d.getByText('Not confirmed yet', { exact: true }).waitFor({ timeout: 8000 });
+        const belirsiz = await turkce(d);
+        await d.getByText('Not counted', { exact: true }).waitFor({ timeout: 15_000 });
+        await d.getByText(/^Document #8 isn/).waitFor({ timeout: 5000 });
+        const yanitsiz = [...belirsiz, ...(await turkce(d))];
+        problems.length = 0;
+        if (yanitsiz.length) problems.push(`İngilizcede Türkçe kaldı: ${yanitsiz.slice(0, 6).join(' | ')}`);
+        await denetle(page, [...problems], { viewport, role: 'patron', ad: `okutma İngilizce › ${baslik} › sayılmayan`, sinif: 'temiz', slug: `okutma-en-sayilmayan` });
+        problems.length = 0;
+        await d.getByRole('button', { name: 'Remove', exact: true }).click({ timeout: 5000 });
+        await d.getByText('Not counted', { exact: true }).waitFor({ state: 'detached', timeout: 5000 });
+        await page.unroute(yol);
       }
       await context.close();
     }

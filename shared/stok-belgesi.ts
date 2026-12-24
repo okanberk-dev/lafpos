@@ -42,6 +42,8 @@ export const STOK_OLAY_TOPLU = 20;
 export const STOK_OLAY_BEKLE_MS = 2_000;
 export const STOK_OLAY_ADET_EN_COK = 9_999;
 export const STOK_OLAY_KOD_EN_COK = 80;
+/** Yanıtı kaybolup sonradan gönderilen okutmanın anı en çok bu kadar geriye yazılır (`gecikme`; POST …/okut) */
+export const STOK_OLAY_GECIKME_EN_COK_MS = 7 * 86400_000;
 
 /**
  * Görünmeyen karakterler (panelin `GORUNMEZ`'i, Asil yönetim paneli src/lib/perakende/katalog.ts): denetim (Cc, ör. GS1 ayırıcı

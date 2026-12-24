@@ -19,6 +19,8 @@ import { type Harness, PINS, startApp } from './harness';
  * Sayım ve çıkış (KP-55b, KP-55c): türü, sayımın kapsamı ve belgenin yeri (`yer`) listeden okunur, bilinmeyen tür atlanır;
  * okutma aynı yoldan panelin aynı belgesine gider; kör sayımda hiçbir yanıtta beklenen ya da eldeki adet yok. Eski
  * `/stock/mal-kabul` yolları takma ad: KP-55a testleri onlarla, yeni testler `/stock/belge` ile koşar.
+ * Okutmanın kimliği: sayfa üretir, kasa denetler; aynı kimlikle yeniden gelen okutma bir kez sayılır, başka ürün, adet ya da
+ * belgeyle gelen kimlik reddedilir, kimlik göndermeyen eski sayfa çalışır.
  * Panelin şemaları: Asil yönetim paneli deposu src/lib/perakende/stok-kasa.ts `olaylarSemasi` ve
  * src/lib/perakende/stok-belgesi.ts `okutmaSemasi` (uuid, adet, geri alma kuralı)
  */
@@ -683,11 +685,101 @@ describe('mağaza kasası', () => {
       expect([p.acik, p.yazilmadi]).toEqual([false, 1]);
     });
 
-    it('okutmanın kimliğini sunucu üretir; istekteki kimlik okunmaz, kimlik iki kez yazılmaz, geri almada biçimi denetlenir', async () => {
+    // ─── Okutmanın kimliği (docs/03-ENTEGRASYON.md §4l "Okutmanın kimliği") ───
+    type Istek = { kod: string; adet?: number; id?: string; gecikme?: number };
+    const kimlikle = (belge: number, g: Istek, kim = 'patron') => h.call<StokOkutmaDTO>(kim, 'POST', `/stock/belge/${belge}/okut`, g);
+    const kayitlar = (id: string) => kutu().filter((r) => (r.payload as { olay: { id: string } }).olay.id === id);
+
+    it('yanıtı kaybolan okutma aynı kimlikle yeniden gelince bir kez sayılır; aynı ürünün iki okutması iki kez', async () => {
+      const once = (await belgePenceresi(22)).toplam;
       const id = crypto.randomUUID();
+      const ilk = await kimlikle(22, { kod: BARKOD.nevresim, adet: 2, id });
+      expect([ilk.status, ilk.json.id, ilk.json.durum]).toEqual([200, id, 'bekliyor']);
+      // Yenilenen sayfa, ikinci sekme, çift basış: hepsi aynı kimlikle, art arda ve aynı anda
+      const tekrar = await Promise.all([1, 2, 3].map(() => kimlikle(22, { kod: ` ${BARKOD.nevresim} `, adet: 2, id: id.toUpperCase(), gecikme: 4000 })));
+      for (const r of tekrar) expect([r.status, r.json]).toEqual([200, ilk.json]);
+      expect(kayitlar(id)).toHaveLength(1);
+      // Okutma başka kişinin oturumundan yeniden gitse de ilk okutanın adıyla durur
+      expect((await kimlikle(22, { kod: BARKOD.nevresim, adet: 2, id }, 'mudur')).json).toEqual(ilk.json);
+      expect((kayitlar(id)[0]!.payload as { olay: { kisi: string } }).olay.kisi).toBe(patronAdi);
+      const ikinci = crypto.randomUUID();
+      expect((await kimlikle(22, { kod: BARKOD.nevresim, adet: 2, id: ikinci })).json.id).toBe(ikinci);
+      expect((await belgePenceresi(22)).toplam).toBe(once + 4);
+      // Panele aynı kimliklerle, birer kez; gittikten sonra gelen tekrar yeni gönderim doğurmaz
+      await gonder();
+      expect([...panel.belgeler.get(22)!.keys()].filter((k) => k === id || k === ikinci).sort()).toEqual([id, ikinci].sort());
+      const n = panel.govdeler.length;
+      expect((await kimlikle(22, { kod: BARKOD.nevresim, adet: 2, id })).json.durum).toBe('gitti');
+      await gonder();
+      expect([panel.govdeler.length, (await belgePenceresi(22)).toplam]).toEqual([n, once + 4]);
+    });
+
+    it('kimlik başka ürün, adet ya da belgeyle yeniden gelirse 409, yazılmaz; geri almanın kimliği okutma olamaz; bozuk biçim 422', async () => {
+      await liste([{ id: 22, tur: 'cikis', acildi }, { id: 23, tur: 'sayim', kapsam: 'tam', acildi }]);
+      const id = crypto.randomUUID();
+      await kimlikle(22, { kod: BARKOD.nevresim, id });
+      const n = kutu().length;
+      for (const [belge, g] of [
+        [22, { kod: BARKOD.havlu, id }],
+        [22, { kod: BARKOD.nevresim, adet: 2, id }],
+        [23, { kod: BARKOD.nevresim, id }],
+      ] as const) {
+        const r = await kimlikle(belge, g);
+        expect([r.status, kod(r)]).toEqual([409, 'okutma_kimligi']);
+      }
+      const geri = await h.ok<StokOkutmaDTO>('patron', 'POST', '/stock/belge/22/geri-al', { olay: id });
+      expect(kod(await kimlikle(22, { kod: BARKOD.nevresim, id: geri.id }))).toBe('okutma_kimligi');
+      // Geri alınmış okutma yeniden gelirse geri alınmış döner, yeniden sayılmaz
+      expect((await kimlikle(22, { kod: BARKOD.nevresim, id })).json.geriAlindi).toBe(true);
+      for (const bozuk of ['x', `${id}0`, id.replaceAll('-', ''), `%${id.slice(1)}`, '']) expect((await kimlikle(22, { kod: BARKOD.nevresim, id: bozuk })).status).toBe(422);
+      expect(kutu()).toHaveLength(n + 1);
+      // Kasanın kendi kaydı değilse (başka kasa kimliği) okutma sayılmış gösterilmez
+      const satir = kayitlar(id)[0]!;
+      const p = satir.payload as { baglam: Record<string, unknown> };
+      const yaz = (payload: unknown) => client.db.update(client.schema.outbox).set({ payload }).where(eq(client.schema.outbox.id, satir.id)).run();
+      yaz({ ...p, baglam: { ...p.baglam, kasa: 'baska-kasa-1' } });
+      expect(kod(await kimlikle(22, { kod: BARKOD.nevresim, id }))).toBe('okutma_kimligi');
+      yaz(p);
+      await gonder();
+    });
+
+    it('okutma sayıldıktan sonra belge kapanır ya da kasa deneme moduna geçerse tekrar gelen istek sayıldığını öğrenir; yenisi 409', async () => {
+      const id = crypto.randomUUID();
+      const ilk = (await kimlikle(22, { kod: BARKOD.havlu, id })).json;
+      ayarlar.updateSettings({ demoMode: true });
+      expect((await kimlikle(22, { kod: BARKOD.havlu, id })).json).toEqual(ilk);
+      expect(kod(await kimlikle(22, { kod: BARKOD.havlu, id: crypto.randomUUID() }))).toBe('training_mode');
+      ayarlar.updateSettings({ demoMode: false });
+      await liste([{ id: 23, tur: 'sayim', kapsam: 'tam', acildi }]);
+      expect((await kimlikle(22, { kod: BARKOD.havlu, id })).json).toEqual(ilk);
+      // Kapalı belgeye reddedilen okutmanın kimliği harcanmaz: belge yeniden açılırsa aynı kimlikle sayılır
+      const yeni = crypto.randomUUID();
+      expect(kod(await kimlikle(22, { kod: BARKOD.havlu, id: yeni }))).toBe('belge_kapali');
+      await liste([{ id: 22, tur: 'cikis', acildi }]);
+      expect((await kimlikle(22, { kod: BARKOD.havlu, id: yeni })).json.id).toBe(yeni);
+      await gonder();
+    });
+
+    it('geç ulaşan okutmanın anı okutulduğu andır (en çok 7 gün geriye)', async () => {
+      const an = async (gecikme?: number) => {
+        const id = crypto.randomUUID();
+        await kimlikle(22, { kod: BARKOD.havlu, id, gecikme });
+        return Date.now() - Date.parse((kayitlar(id)[0]!.payload as { olay: { zaman: string } }).olay.zaman);
+      };
+      const GUN = 86400_000;
+      for (const [gecikme, beklenen] of [[undefined, 0], [90_000, 90_000], [30 * GUN, 7 * GUN]] as const) {
+        const fark = (await an(gecikme)) - beklenen;
+        expect(fark).toBeGreaterThanOrEqual(0);
+        expect(fark).toBeLessThan(5_000);
+      }
+      expect((await kimlikle(22, { kod: BARKOD.havlu, id: crypto.randomUUID(), gecikme: -1 })).status).toBe(422);
+      await gonder();
+    });
+
+    it('kimlik göndermeyen eski sayfanın okutmasına kimliği kasa üretir; geri almada kimliğin biçimi denetlenir', async () => {
       const iki: string[] = [];
-      for (const kim of ['patron', 'mudur']) iki.push((await h.ok<StokOkutmaDTO>(kim, 'POST', '/stock/belge/22/okut', { kod: BARKOD.nevresim, adet: 1, id })).id);
-      expect(new Set([...iki, id]).size).toBe(3);
+      for (const kim of ['patron', 'mudur']) iki.push((await h.ok<StokOkutmaDTO>(kim, 'POST', '/stock/belge/22/okut', { kod: BARKOD.nevresim, adet: 1 })).id);
+      expect(new Set(iki).size).toBe(2);
       const satirlar = kutu().filter((r) => iki.includes((r.payload as { olay: { id: string } }).olay.id));
       expect(satirlar).toHaveLength(2);
       expect(new Set(satirlar.map((r) => (r.payload as { olay: { kisi: string } }).olay.kisi)).size).toBe(2);

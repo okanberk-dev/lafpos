@@ -8,9 +8,10 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
-import { ADET_AYARI, adetYazimi, geriAlIstegi, okutIstegi, okutmaSorgusu } from '@/lib/belgeOkutma';
+import { ADET_AYARI, adetYazimi, geriAlIstegi, okutmalariYenile, okutmaSorgusu } from '@/lib/belgeOkutma';
 import { type Ceviri, useT } from '@/lib/dil';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
+import { type BekleyenOkutma, okutmaKuyrugu, useBekleyenOkutmalar } from '@/lib/okutma-kuyrugu';
 import { toast } from '@/lib/toast';
 
 const hataSoyle = (e: unknown) => toast.err(errorMessage(e));
@@ -32,7 +33,8 @@ function yaziAlaninda(el: EventTarget | null): boolean {
  * `belgeyeOkut`). Klavye gibi çalışan okuyucu kod alanına yazar ve Enter basar; okutma panelin AYNI belgesine olay olarak
  * gider (telefondan okutulanlarla toplanır). İnternet yokken kasada bekler, gelince bir kez gider. Odak başka yerdeyken
  * okutulan ilk karakter kod alanına yönlenir; adet kutusundayken okutulan kod kutuya düşmez, yazılı adetle okutulur. Liste bu kasanın okuttuklarıdır (telefonunkiler panelde); yanlış okutma "Geri
- * al" ile eksi olayla düzelir. Kör sayım: beklenen adet ve stok yazılmaz. Belge açıldığı andaki başlığıyla gelir (yeri
+ * al" ile eksi olayla düzelir. Kasadan yanıtı gelmeyen okutma üstte "sayıldığı doğrulanmadı" diye kalır ve aynı kimlikle
+ * yeniden gönderilir (src/lib/okutma-kuyrugu.ts): iki kez sayılmaz, sayılınca söylenir; reddedilen okutma nedeniyle durur. Kör sayım: beklenen adet ve stok yazılmaz. Belge açıldığı andaki başlığıyla gelir (yeri
  * panelde seçildi, burada değişmez): panelde kapanıp listeden çıksa da pencere adını korur
  */
 export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDTO | null; onClose: () => void }) {
@@ -73,7 +75,17 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
   }, [acik]);
 
   const q = useQuery(okutmaSorgusu(belge));
-  const okut = useMutation(okutIstegi(qc, hataSoyle));
+  const bekleyenler = useBekleyenOkutmalar().filter((o) => o.belge.belge === belge && o.durum !== 'gidiyor');
+  // Pencere kapalıyken de (stok ekranı açık): geciken okutma hangi belgede sayıldıysa söylenir
+  useEffect(
+    () =>
+      okutmaKuyrugu.sonucDinle((s) => {
+        if ('hata' in s) return void toast.err(errorMessage(s.hata));
+        okutmalariYenile(qc, s.okutma.belge.belge);
+        if (s.gecikti && s.sayildi.durum !== 'yazilmadi') toast.ok(t('stok.okutma.sayildi', { ad: s.sayildi.ad ?? s.okutma.kod, sayi: s.okutma.adet }));
+      }),
+    [qc, t],
+  );
   const geriAl = useMutation(geriAlIstegi(qc, hataSoyle));
 
   const d = q.data;
@@ -82,9 +94,9 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
 
   const gonder = (okunan: string) => {
     const k = okunan.trim();
-    if (!k || belge == null || kapali) return;
+    if (!k || !acikBelge || kapali) return;
     const n = Math.min(STOK_OLAY_ADET_EN_COK, Math.max(1, Number.parseInt(adet, 10) || 1));
-    okut.mutate({ belge, kod: k, adet: n });
+    okutmaKuyrugu.okut(acikBelge, k, n);
     setKod('');
     adetiYaz('1');
     alan.current?.focus();
@@ -145,6 +157,7 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
             {t('stok.okutma.ekle')}
           </Button>
         </form>
+        {bekleyenler.length > 0 && <Bekleyenler okutmalar={bekleyenler} />}
         {q.isPending ? (
           <ListSkeleton rows={4} className="p-0" />
         ) : q.isError ? (
@@ -165,6 +178,49 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
         )}
       </div>
     </QuickLook>
+  );
+}
+
+/** Kasanın yanıtlamadığı ya da reddettiği okutmalar: sayılıp sayılmadığı burada yazar */
+function Bekleyenler({ okutmalar }: { okutmalar: BekleyenOkutma[] }) {
+  const t = useT();
+  const belirsiz = okutmalar.some((o) => o.durum === 'belirsiz');
+  return (
+    <section>
+      {belirsiz && (
+        <Notice tone="warn" role="status" title={t('stok.okutma.belirsizBaslik')}>
+          <p>{t('stok.okutma.belirsizMetin')}</p>
+          <Button size="sm" className="mt-2" onClick={() => okutmaKuyrugu.yenidenGonder()}>
+            {t('stok.okutma.yenidenGonder')}
+          </Button>
+        </Notice>
+      )}
+      <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
+        {okutmalar.map((o) => (
+          <li key={o.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5">
+            <span className="min-w-0 flex-1 basis-40">
+              <span className="block text-sm font-medium text-[var(--admin-text)] [overflow-wrap:anywhere]">{o.kod}</span>
+              <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{fmtDateTime(o.an)}</span>
+              {o.durum === 'sayilmadi' && o.neden && <span className="block text-xs text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">{o.neden}</span>}
+              <span className="mt-1 flex">
+                <Badge tone={o.durum === 'sayilmadi' ? 'danger' : 'warning'}>{t(o.durum === 'sayilmadi' ? 'stok.okutma.sayilmadi' : 'stok.okutma.belirsiz')}</Badge>
+              </span>
+            </span>
+            <span className="shrink-0 text-base font-semibold tabular-nums text-[var(--admin-text)]">{adetYaz(o.adet)}</span>
+            {o.durum === 'sayilmadi' && (
+              <span className="flex shrink-0 gap-1">
+                <Button size="sm" variant="ghost" onClick={() => okutmaKuyrugu.yenidenGonder(o.id)}>
+                  {t('stok.okutma.yenidenGonder')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => okutmaKuyrugu.kaldir(o.id)}>
+                  {t('stok.okutma.kaldir')}
+                </Button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

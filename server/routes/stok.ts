@@ -121,10 +121,15 @@ for (const [yol, kapaliKodu] of [
   /** Belgeye bu kasadan okutulanlar; beklenen adet ve stok yok (kör sayım) */
   stokRoutes.get(`${yol}/:belge`, (c) => c.json(belgeOkutmaDurumu(belgeNo(c))));
 
-  /** Okutma: okunan kod (barkod ya da stok kodu) ve adet; belge açık değilse 409 */
+  /**
+   * Okutma: okunan kod (barkod ya da stok kodu) ve adet; belge açık değilse 409. `id` okutmanın sayfada bir kez üretilen
+   * kimliği: aynı kimlikle yeniden gelen istek ikinci kez yazmaz, yazılmış okutmayı döner; başka ürün, adet ya da belgeyle
+   * gelirse 409 `okutma_kimligi`. `gecikme` okutmadan bu isteğe geçen süre (ms). İkisi isteğe bağlı: sayfası henüz
+   * yenilenmemiş cihaz göndermez, kimliği kasa üretir
+   */
   stokRoutes.post(`${yol}/:belge/okut`, async (c) => {
     const belge = belgeNo(c);
-    const b = await body(c, z.object({ kod: z.string().trim().min(1).max(STOK_OLAY_KOD_EN_COK), adet: z.number().int().min(1).max(STOK_OLAY_ADET_EN_COK).default(1) }));
+    const b = await body(c, z.object({ kod: z.string().trim().min(1).max(STOK_OLAY_KOD_EN_COK), adet: z.number().int().min(1).max(STOK_OLAY_ADET_EN_COK).default(1), id: z.string().uuid().optional(), gecikme: z.number().int().min(0).optional() }));
     return c.json(belgeyeOkut(c.get('user'), belge, b, kapaliKodu));
   });
 
