@@ -8,7 +8,7 @@ export type EtiketAnahtari = DilAnahtari | EtiketEkraniAnahtari;
 
 const SOZLUK = { tr: etiketTr, en: etiketEn };
 
-type Soz = [anahtar: EtiketAnahtari, degerler?: Degerler];
+export type Soz = [anahtar: EtiketAnahtari, degerler?: Degerler];
 
 /** Yazıcının beklediği, iş sürerken; `ayarlar`: kişi yazıcıyı ayarlayabilir (hizalama) */
 export const isBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden === 'kagit' && !ayarlar ? 'etiket.is.bekle.kagit.yetkisiz' : `etiket.is.bekle.${neden}`);
