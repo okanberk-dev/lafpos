@@ -12,7 +12,7 @@ import { env } from '../env';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, etiketAyariYaz, type EtiketYaziciKaydi, kayitliOlcu, kimlikAyni, kimlikOkundu, kimlikTutar, type SeciliYazici, type WindowsAdi, type YaziciKimlikKaydi, yarimMi, yarimYaz } from '../lib/etiket-ayar';
-import { baskaProgramda, EtiketKopru, EtiketKopruError, type EtiketYazicisi, SanalYazici, sanalYaziciDili, type UsbYazici } from '../lib/etiket-kopru';
+import { baskaProgramda, EtiketKopru, EtiketKopruError, type EtiketYazicisi, SanalYazici, sanalYaziciDili, type UsbYazici, type YaziciDurumu } from '../lib/etiket-kopru';
 import { bus } from '../lib/events';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
@@ -40,9 +40,9 @@ let kopru: EtiketYazicisi | null = null;
 let kaybolanlar: YaziciKimlikKaydi[] = [];
 /**
  * Yazıcı beklerken durumun yeniden sorulma aralığı; canlı ilerleme olayının en sık aralığı; yanıt vermeyen yazıcıya kimliğinin
- * yeniden sorulma aralığı (testler kısaltır)
+ * yeniden sorulma aralığı; başka programın tuttuğu yazıcıya yeniden bakılma aralığı (testler kısaltır)
  */
-export const SURELER = { bekleme: 2_000, yayin: 500, kimlik: 5_000 };
+export const SURELER = { bekleme: 2_000, yayin: 500, kimlik: 5_000, tutulan: 30_000 };
 /** Yazıcı tek işe ayrılır: baskı işi ya da deneme etiketi */
 const kilit: { is: boolean; deneme: DenemeDurumuDTO | null } = { is: false, deneme: null };
 
@@ -62,6 +62,7 @@ export function etiketKoprusunuKur(k: EtiketYazicisi | null): void {
   kopru = k;
   kaybolanlar = [];
   sorulan = null;
+  tutulan = null;
   k?.on('hal', () => {
     if (kopru === k) etiketYayinla('yazici');
   });
@@ -246,6 +247,12 @@ function cihazDegisti(k: EtiketYazicisi): void {
     }
   });
   fisDurumuyla(otomatikBagla);
+  if (tutulan) {
+    const { yol, kuyruklar } = tutulan;
+    if (!k.cihazlar().some((x) => x.yol === yol)) tutulan = null;
+    // Kapısındaki Windows yazıcısı kaldırılmış olabilir: aralık beklenmez
+    else if (kuyruklar !== kuyrukIzi(yol)) void tutulanaBak(tutulan);
+  }
   if (sorulan) {
     const c = k.cihazlar().find((x) => x.yol === sorulan!.yol);
     if (!c || (sorulan.okunmadan && !okunmadi(c))) sorulan = null;
@@ -312,11 +319,61 @@ const KIMLIK_DENEMESI = 3;
 /** Windows yazıcının kimliğini okuyamadı ya da aygıtı açamadı */
 const okunmadi = (c: UsbYazici) => !kimlikOkundu(kimlikOf(c)) || c.hata !== null;
 
+/**
+ * Başka programın tuttuğu yazıcı. Köprü bunu yalnız kimliği okunmamış yazıcıda bildirir (`UsbYazici.hata`); kimliği
+ * okunduktan sonra tutulan, soru ya da yazım ona ulaşmayınca anlaşılır. Bırakılana dek arada bir bakılır (bayt gitmez)
+ */
+let tutulan: { yol: string; kuyruklar: string } | null = null;
+/** Süren yazımın yazıcısı: ikinci kez açılamaması kendi yazımımızdandır */
+let yazilan: string | null = null;
+
+/** Yazıcının kapısındaki Windows yazıcıları, karşılaştırmak için; takılı değilse boş */
+const kuyrukIzi = (yol: string): string => JSON.stringify(kopru?.cihazlar().find((c) => c.yol === yol)?.kuyruklar ?? []);
+const tutuluyorMu = (c: UsbYazici) => baskaProgramda(c.hata) || tutulan?.yol === c.yol;
+
+/** Yazıcıya ulaşıldı mı. Tutulan yazıcının kimliği bırakılınca baştan sorulur */
+function erisimYaz(yol: string, tutuluyor: boolean): void {
+  if (tutuluyor === (tutulan?.yol === yol)) return;
+  if (tutuluyor) {
+    if (sorulan?.yol === yol) sorulan = null;
+    tutulaniIzle((tutulan = { yol, kuyruklar: kuyrukIzi(yol) }));
+  } else {
+    tutulan = null;
+    kimligiSor();
+  }
+  etiketYayinla('yazici');
+}
+
+/** Köprünün `durum`u; yazıcıyı başka programın tutup tutmadığı da yanıttan anlaşılır */
+async function yaziciyaSor(yol: string, soru?: Uint8Array): Promise<YaziciDurumu> {
+  const yazimda = yazilan === yol;
+  const d = await kopru!.durum(yol, soru);
+  if (!yazimda && yazilan !== yol) erisimYaz(yol, !!d.tutuluyor);
+  return d;
+}
+
+function tutulaniIzle(bu: NonNullable<typeof tutulan>): void {
+  setTimeout(() => {
+    if (tutulan === bu) void tutulanaBak(bu).then(() => tutulan === bu && tutulaniIzle(bu));
+  }, SURELER.tutulan).unref?.();
+}
+
+/** Yalnız bağlı yazıcıya bakılır: fişler için seçilen ya da bırakılan yazıcı izlenmez. Süren işe ve soruya karışmaz */
+async function tutulanaBak(bu: NonNullable<typeof tutulan>): Promise<void> {
+  if (bagliYazici()?.yol !== bu.yol) {
+    tutulan = null;
+    return etiketYayinla('yazici');
+  }
+  if (kilit.is || kilit.deneme || suranKimlik) return;
+  bu.kuyruklar = kuyrukIzi(bu.yol);
+  await soruSur(yaziciyaSor(bu.yol).catch(() => null));
+}
+
 /** Kimliği sorulacak yazıcı: bağlı, ZPL konuşan ve başka programın tutmadığı (tutulan yazıcıya bayt ulaşmaz) */
 function sorulacakYazici(): UsbYazici | null {
   const y = bagliYazici();
   const c = y?.dil === 'zpl' ? kopru?.cihazlar().find((x) => x.yol === y.yol) : null;
-  return c && !baskaProgramda(c.hata) ? c : null;
+  return c && !tutuluyorMu(c) ? c : null;
 }
 
 /**
@@ -327,9 +384,18 @@ export async function kimlikSorusunuBekle(): Promise<void> {
   while (suranKimlik) await suranKimlik;
 }
 
+/** Soru bitene dek baskı ve deneme bekler (`kimlikSorusunuBekle`). Hata vermeyen soru ister */
+async function soruSur<T>(soru: Promise<T>): Promise<T> {
+  suranKimlik = soru;
+  const yanit = await soru;
+  if (suranKimlik === soru) suranKimlik = null;
+  return yanit;
+}
+
 /**
  * Bağlı ZPL yazıcısına modelini ve çözünürlüğünü sorar (`~HI`), bağlantı başına bir kez. Yanıt gelmezse iki kez daha: yeni
- * açılan yazıcı henüz hazır olmayabilir. Baskı ya da deneme sürerken sorulmaz, bitmesi beklenir
+ * açılan yazıcı henüz hazır olmayabilir. Baskı ya da deneme sürerken sorulmaz, bitmesi beklenir. Yazıcıyı başka program
+ * tutuyorsa soru ona ulaşmamıştır: bırakılınca baştan sorulur (`erisimYaz`)
  */
 function kimligiSor(): void {
   const c = sorulacakYazici();
@@ -343,10 +409,7 @@ function kimligiSor(): void {
       }
       if (!kilit.is && !kilit.deneme) {
         n++;
-        const soru = kopru!.durum(bu.yol, ZPL_KIMLIK_SORUSU).then((d) => zplKimligi(d.yanit), () => null);
-        suranKimlik = soru;
-        const yanit = await soru;
-        if (suranKimlik === soru) suranKimlik = null;
+        const yanit = await soruSur(yaziciyaSor(bu.yol, ZPL_KIMLIK_SORUSU).then((d) => zplKimligi(d.yanit), () => null));
         if (sorulan !== bu) return;
         if (yanit) {
           bu.okunmadan = false;
@@ -410,7 +473,7 @@ export function etiketYaziciDurumu(): EtiketYaziciDurumuDTO {
     dilSorulur: !!a && !a.dil,
     yarim: yarimMi(kayit),
     deneme: kilit.deneme,
-    cihazlar: liste.map((x): EtiketCihaziDTO => ({ yol: x.cihaz.yol, ad: x.ad, sinif: x.sinif, neden: x.neden, engel: x.engel, bagli: x === a, baskaProgram: basilabilir(x) && !x.engel && zebraMi(x.cihaz) && baskaProgramda(x.cihaz.hata) })),
+    cihazlar: liste.map((x): EtiketCihaziDTO => ({ yol: x.cihaz.yol, ad: x.ad, sinif: x.sinif, neden: x.neden, engel: x.engel, bagli: x === a, baskaProgram: basilabilir(x) && !x.engel && zebraMi(x.cihaz) && tutuluyorMu(x.cihaz) })),
     fisPenceresi: fis.yenidenAc,
     fisYazicisiYok: !sanal && fis.printers.length > 0 && !fis.pick.name,
   };
@@ -439,9 +502,11 @@ export function yaziciBos(): void {
 /** Yazıcıya yazar; yarım kalan yazımı kayda geçirir: yazıcı kapatılıp açılana dek ona yeniden basılmaz */
 export async function etiketYaz({ yol, kimlik }: BagliYazici, veri: Uint8Array, bekliyor?: () => void): Promise<void> {
   if (!kopru) throw new EtiketKopruError('kapali', 'Etiket yazıcısı köprüsü çalışmıyor');
+  yazilan = yol;
   try {
-    await kopru.yaz(yol, veri, bekliyor);
+    await kopru.yaz(yol, veri, bekliyor).finally(() => (yazilan = null));
   } catch (e) {
+    if (e instanceof EtiketKopruError && !e.yarim && baskaProgramda(e.message)) erisimYaz(yol, true);
     if (e instanceof EtiketKopruError && e.yarim) {
       yarimEtiketYaz(kimlik, true);
       // Yazım sürerken çıkarıldı: geri gelince silinmiş sayılır
@@ -449,6 +514,7 @@ export async function etiketYaz({ yol, kimlik }: BagliYazici, veri: Uint8Array, 
     }
     throw e;
   }
+  erisimYaz(yol, false);
 }
 
 export const etiketYazimiBirak = (yol: string): Promise<void> => kopru?.iptal(yol) ?? Promise.resolve();
@@ -459,7 +525,7 @@ export const etiketYazimiBirak = (yol: string): Promise<void> => kopru?.iptal(yo
  */
 export async function etiketDurumuSor(yol: string, dil: EtiketDili, soru: boolean): Promise<{ neden: BeklemeNedeni | null; yanitli: boolean }> {
   if (!kopru) return { neden: null, yanitli: false };
-  const d = await kopru.durum(yol, soru ? DURUM_SORUSU[dil] : undefined);
+  const d = await yaziciyaSor(yol, soru ? DURUM_SORUSU[dil] : undefined);
   const y = dil === 'tspl' ? tsplDurumu(d.yanit) : zplDurumu(d.yanit);
   const neden: BeklemeNedeni | null = y?.kapakAcik ? 'kapak' : y?.seritYok ? 'serit' : d.kagitYok || y?.kagitYok || y?.sikisma ? 'kagit' : y?.duraklatildi ? 'durakladi' : null;
   return { neden, yanitli: d.yanit.length > 0 };
@@ -595,6 +661,16 @@ export interface YaziciAyarIstegi {
 
 const KOYULUK_ADI: Record<Koyuluk, string> = { acik: 'açık', normal: 'normal', koyu: 'koyu' };
 
+/**
+ * Fişler için seçilen yazıcının etiket yazıcısı kaydındaki adı, seçim kaldırılsa ya da değişse de saklanır: genel
+ * sürücüyle kurulan yazıcı başka USB kapısında yalnız bu kayıttan tanınır, ona bayt gitmez (`engelOf`)
+ */
+function fisAdiKalir({ secili, taninanlar }: EtiketYaziciKaydi): WindowsAdi[] {
+  const { chosen } = fisYazicisi();
+  const ad = [...taninanlar, ...(secili?.kuyruklar ?? [])].find((x) => x.ad === chosen);
+  return ad ? [{ ad: ad.ad, kapi: ad.kapi }] : [];
+}
+
 export function etiketYaziciAyarla(user: AuthUser, g: YaziciAyarIstegi): void {
   yaziciBos();
   const once = etiketAyari();
@@ -609,10 +685,11 @@ export function etiketYaziciAyarla(user: AuthUser, g: YaziciAyarIstegi): void {
     if (a.engel === 'fis' && !g.onay) throw new HttpError(409, ileti('hata.etiket_yazici_secilemez.onay'), 'etiket_yazici_onay');
     const ayni = once.secili && seciliAday(once.secili, [a]) ? once.secili : undefined;
     degisen.secili = seciliKaydi(a, liste, true, ayni);
+    if (!ayni) degisen.taninanlar = [...once.taninanlar, ...fisAdiKalir(once).filter((x) => !once.taninanlar.some((t) => t.ad === x.ad))];
     sozler.push(`Etiket yazıcısı: ${degisen.secili.ad || 'USB yazıcı'}`);
   } else if (g.cihaz === null) {
-    // Takılı olmayan yazıcıların adları da unutulur
-    Object.assign(degisen, { secili: null, taninanlar: [] });
+    // Takılı olmayan yazıcıların adları da unutulur, fişler için seçileninki kalır
+    Object.assign(degisen, { secili: null, taninanlar: fisAdiKalir(once) });
     sozler.push('Etiket yazıcısı seçimi kaldırıldı');
   }
   if (g.rulo && g.rulo !== once.rulo) {

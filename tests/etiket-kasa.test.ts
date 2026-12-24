@@ -47,6 +47,10 @@ class SahteKopru extends EventEmitter implements EtiketYazicisi {
   kimlikTut: Promise<void> | null = null;
   /** Doluysa takılan yazımın nedeni sorulunca yanıt bunu bekler */
   durumTut: Promise<void> | null = null;
+  /** Yazıcıyı başka program tutuyor: ne soru ne yazım ona ulaşır */
+  baskasinda = false;
+  /** Tutulurken gelen sorular (0: yazıcıya bayt göndermeyen bakış) */
+  ulasmayan: number[] = [];
   /** Doluysa yazım bekler */
   tut = false;
   hata: EtiketKopruError | null = null;
@@ -75,6 +79,7 @@ class SahteKopru extends EventEmitter implements EtiketYazicisi {
   }
   yaz(_yol: string, veri: Uint8Array, bekliyor?: () => void) {
     if (this.hata) return Promise.reject(this.hata);
+    if (this.baskasinda) return Promise.reject(new Hata('yazilamadi', '32: x', false));
     if (!this.tut) {
       this.yazilan.push(veri);
       return Promise.resolve();
@@ -90,7 +95,11 @@ class SahteKopru extends EventEmitter implements EtiketYazicisi {
     s?.red(new Hata('iptal', 'bırakıldı', true));
     return Promise.resolve();
   }
-  async durum(yol: string, soru?: Uint8Array) {
+  async durum(yol: string, soru?: Uint8Array): Promise<YaziciDurumu> {
+    if (this.baskasinda) {
+      this.ulasmayan.push(soru?.length ?? 0);
+      return { kagitYok: null, hata: null, yanit: new Uint8Array(), tutuluyor: true };
+    }
     if (soru && Buffer.from(soru).toString('latin1').startsWith('~HI')) {
       this.kimlikSorulan.push(yol);
       await this.kimlikTut;
@@ -141,6 +150,7 @@ beforeAll(async () => {
   isModulu.SURELER.bekleme = 15;
   isModulu.SURELER.yayin = 0;
   isModulu.SURELER.kimlik = 10;
+  isModulu.SURELER.tutulan = 10;
 });
 afterAll(() => {
   yaziciModulu.etiketKoprusunuKur(null);
@@ -989,6 +999,127 @@ describe('yazıcının seçilmesi', () => {
     y.liste = [{ ...FIS, kuyruklar: [GENEL] }];
     yaziciModulu.etiketKoprusuAyarla();
     expect(await fis()).toBe(GENEL.ad);
+  });
+
+  describe('genel sürücüyle kurulan Zebra fişler için seçiliyken etiket yazıcısı seçimi değişirse yazıcı yine korunur', () => {
+    const GENEL = { ad: 'Generic / Text Only', surucu: 'Generic / Text Only' };
+    const GENEL_WIN = { Name: GENEL.ad, PortName: 'USB006', DriverName: GENEL.surucu };
+    const Z = zebra('ZD421', { kuyruklar: [GENEL] });
+    const TASINAN = { ...Z, yol: 'usb#yeni', kapi: 'USB007', kuyruklar: [{ ...GENEL, ad: `${GENEL.ad} (Kopya 1)` }] };
+    const fisZebrasi = async () => {
+      await yazicilar(GENEL_WIN);
+      expect((await tak(Z)).bagli).not.toBeNull();
+      await sorularBitsin();
+      await fisSec(GENEL.ad);
+    };
+
+    it('yazıcı takılı değilken kaldırılır, sonra başka kapıya takılır', async () => {
+      await fisZebrasi();
+      expect((await tak()).kopuk).not.toBeNull();
+      expect((await sec({ cihaz: null })).json.yazici.kopuk).toBeNull();
+      expect(await tak(TASINAN)).toMatchObject({ bagli: null, cihazlar: [{ engel: 'kapi' }] });
+      await baytGitmedi();
+    });
+
+    it('yazıcı başka kapıdayken öbür etiket yazıcısı seçilip kaldırılır', async () => {
+      await fisZebrasi();
+      await tak(TASINAN, XP420);
+      expect((await sec({ cihaz: XP420.yol })).json.yazici.bagli).toEqual({ ad: 'Xprinter XP-420B' });
+      expect((await sec({ cihaz: null })).json.yazici).toMatchObject({ bagli: null, cihazlar: [{ engel: 'kapi' }, {}] });
+      expect(await tak(TASINAN)).toMatchObject({ bagli: null, cihazlar: [{ engel: 'kapi' }] });
+      await baytGitmedi();
+    });
+
+    it('adı yalnız seçili yazıcının kaydındaysa da: kaldırılınca ve başka yazıcı seçilince', async () => {
+      for (const secilen of [null, XP420.yol]) {
+        await fisSec(null);
+        vt.db.delete(vt.schema.syncState).where(eq(vt.schema.syncState.key, 'etiket.yazici')).run();
+        y.tak([]);
+        await fisZebrasi();
+        await tak();
+        const { etiketAyariYaz } = await import('../server/lib/etiket-ayar');
+        etiketAyariYaz({ taninanlar: [] });
+        await tak(XP420);
+        await sec({ cihaz: secilen });
+        expect((await tak(TASINAN, XP420)).cihazlar[0], String(secilen)).toMatchObject({ engel: 'kapi', bagli: false });
+        await baytGitmedi();
+      }
+    });
+  });
+
+  describe('kimliği okunduktan sonra başka programın tuttuğu Zebra', () => {
+    const Z = zebra('ZT410', { kuyruklar: [{ ad: 'ZDesigner ZT410', surucu: 'ZDesigner ZT410' }] });
+    const tutuluyor = async () => (await ekran()).yazici.cihazlar[0]!.baskaProgram;
+    const UC_YUZ = 'ZT410-300dpi,V92.21.26Z,12,65536KB';
+
+    it('ulaşmayan soru deneme sayılmaz; kart söyler, bırakılınca sorulur', async () => {
+      y.baskasinda = true;
+      await tak(Z);
+      await vi.waitFor(async () => expect(await tutuluyor()).toBe(true));
+      await vi.waitFor(() => expect(y.ulasmayan.length).toBeGreaterThan(4));
+      // İlk soru ulaşmayınca yazıcıya yalnız bakılır
+      expect(y.ulasmayan.filter((n) => n > 0)).toHaveLength(1);
+      y.kimlik = UC_YUZ;
+      y.baskasinda = false;
+      await vi.waitFor(async () => expect((await ekran()).yazici).toMatchObject({ bagli: null, cihazlar: [{ sinif: 'desteklenmiyor', neden: 'cozunurluk', baskaProgram: false }] }));
+      expect(y.kimlikSorulan).toEqual([Z.yol]);
+    });
+
+    it('Windows yazıcısı kaldırılınca aralık beklenmeden sorulur', async () => {
+      isModulu.SURELER.tutulan = 60_000;
+      try {
+        y.baskasinda = true;
+        await tak(Z);
+        await vi.waitFor(async () => expect(await tutuluyor()).toBe(true));
+        y.kimlik = UC_YUZ;
+        y.baskasinda = false;
+        await tak({ ...Z, kuyruklar: [] });
+        await vi.waitFor(async () => expect((await ekran()).yazici.cihazlar[0]).toMatchObject({ neden: 'cozunurluk', baskaProgram: false }));
+      } finally {
+        isModulu.SURELER.tutulan = 10;
+      }
+    });
+
+    it('sorular yanıtsız bittikten sonra tutulursa: yarıda kalan işin nedeni kartta, bırakılınca kimlik yeniden sorulur', async () => {
+      await tak(Z);
+      await sorularBitsin();
+      y.baskasinda = true;
+      await basla([satir('a')]);
+      await bekle('yarida');
+      expect(await tutuluyor()).toBe(true);
+      y.kimlik = 'ZT410-203dpi,V92.21.26Z,8,65536KB';
+      y.baskasinda = false;
+      await vi.waitFor(() => expect(kayit().secili).toMatchObject({ dpm: 8 }));
+      expect(await tutuluyor()).toBe(false);
+    });
+
+    it('fişler için seçilince ona bakılmaz', async () => {
+      await yazicilar({ Name: 'ZDesigner ZT410', PortName: 'USB006', DriverName: 'ZDesigner ZT410' });
+      y.baskasinda = true;
+      await tak(Z);
+      await vi.waitFor(async () => expect(await tutuluyor()).toBe(true));
+      await fisSec('ZDesigner ZT410');
+      expect(await tutuluyor()).toBe(false);
+      await new Promise((r) => setTimeout(r, 30));
+      y.ulasmayan = [];
+      await new Promise((r) => setTimeout(r, 40));
+      expect(y.ulasmayan).toEqual([]);
+    });
+
+    it('kendi yazımı sürerken açılamayan yazıcı başka programda sayılmaz', async () => {
+      await tak(Z);
+      await sorularBitsin();
+      y.tut = true;
+      await basla([satir('a')]);
+      await bekle('bekliyor');
+      y.baskasinda = true;
+      await vi.waitFor(() => expect(y.ulasmayan.length).toBeGreaterThan(1));
+      expect(await tutuluyor()).toBe(false);
+      y.baskasinda = false;
+      y.tut = false;
+      y.suren!.tamam();
+      await bekle('bitti');
+    });
   });
 
   it('başka program bırakınca kimlik baştan sorulur; tutarken sorulmaz ve deneme sayılmaz', async () => {

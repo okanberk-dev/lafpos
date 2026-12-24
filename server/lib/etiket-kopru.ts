@@ -45,6 +45,8 @@ export interface YaziciDurumu {
   hata: boolean | null;
   /** Yazıcının soruya yanıtı (TSPL `ESC !?`, ZPL `~HS`); yanıt vermeyen yazıcıda boş */
   yanit: Uint8Array;
+  /** Yazıcı açılamadı, başka program tutuyor: soru ona ulaşmadı */
+  tutuluyor?: true;
 }
 
 /** `desteklenmiyor`: Windows değil. `hata`: köprü açılamadı ya da kapandı (`neden`) */
@@ -471,7 +473,7 @@ export class EtiketKopru extends EventEmitter implements EtiketYazicisi {
         bitir(bilinmiyor);
       }, DURUM_MS);
       const id = this.gonder('durum', yol, soru, {
-        bitir: (r) => bitir(r.ok ? { ...kapiDurumu(r.kapi), yanit: r.yanit } : bilinmiyor),
+        bitir: (r) => bitir(r.ok ? { ...kapiDurumu(r.kapi), yanit: r.yanit } : baskaProgramda(r.message) ? { ...bilinmiyor, tutuluyor: true } : bilinmiyor),
         kopru: () => bitir(bilinmiyor),
       });
     });

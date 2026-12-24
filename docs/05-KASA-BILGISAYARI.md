@@ -471,10 +471,12 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
     sıfırlar; yazıcının kalıcı ayarına hiçbir şey yazılmaz.
   - **Çözünürlük ve model:** bağlı etiket yazıcısına bir kez sorulur (`~HI`; yanıt gelmezse üç kez) ve yazıcının kaydında
     saklanır. Yalnız 203 dpi basılır; 300 dpi ve başka çözünürlük söyleyen yazıcıya bir şey gönderilmez, nedeni kartta yazar.
-    Yanıt vermeyen yazıcı 203 dpi sayılır. Başka programın tuttuğu yazıcıya sorulmaz, bırakılınca sorulur. Soru sürerken
+    Yanıt vermeyen yazıcı 203 dpi sayılır. Başka programın tuttuğu yazıcıya sorulmaz, bırakılınca sorulur; tutulduğu soru
+    ya da baskı ona ulaşmayınca da anlaşılır, kartta yazar ve 30 saniyede bir yeniden bakılır. Soru sürerken
     gelen baskı yanıtı bekler; etiketin ölçüsü değişirse iş başlamaz ya da durur, önizlemeye bakıp yeniden basılır.
-  - **Fişler için seçilmiş Zebra'ya hiçbir bayt gitmez,** başka USB kapısına takılsa da. O olup olmadığı anlaşılmayan yazıcı
-    kendiliğinden bağlanmaz, kartta sorulur. Fiş yazıcısı değiştirilince Zebra çıkarılıp takılmadan bağlanır.
+  - **Fişler için seçilmiş Zebra'ya hiçbir bayt gitmez,** başka USB kapısına takılsa da, etiket yazıcısı seçimi
+    kaldırılsa ya da değişse de. O olup olmadığı anlaşılmayan yazıcı kendiliğinden bağlanmaz, kartta sorulur. Fiş yazıcısı
+    değiştirilince Zebra çıkarılıp takılmadan bağlanır.
   - **Dar kafalı modeller:** ZD410, ZD411, ZD611 ve LP/TLP 2824 en çok 56 mm, QLn220, iMZ220, ZQ310 ve ZQ610 en çok 48 mm
     basar. Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
 

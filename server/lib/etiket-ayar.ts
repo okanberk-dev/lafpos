@@ -59,7 +59,7 @@ export interface EtiketYaziciKaydi {
   yarimlar: YaziciKimlikKaydi[];
   /**
    * USB kimliğinden yalnız etiket bastığı anlaşılan yazıcıların Windows adları, bağlı olmasalar da: genel sürücüyle kurulan
-   * yazıcı adından tanınmaz. Yazıcı çıkarılınca kalır, seçim kaldırılınca unutulur
+   * yazıcı adından tanınmaz. Yazıcı çıkarılınca kalır, seçim kaldırılınca unutulur (fişler için seçilen yazıcınınki kalır)
    */
   taninanlar: WindowsAdi[];
 }

@@ -281,6 +281,9 @@ describe('köprü yöneticisi', () => {
     const h = k.durum(YOL);
     s().satir({ t: 'res', id: s().son('durum').id, ok: false, kod: 'okunamadi', message: 'x' });
     expect(await h).toEqual(bilinmiyor);
+    const tutulan = k.durum(YOL);
+    s().satir({ t: 'res', id: s().son('durum').id, ok: false, kod: 'okunamadi', message: '32: x' });
+    expect(await tutulan).toEqual({ ...bilinmiyor, tutuluyor: true });
     const sessiz = k.durum(YOL);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await sessiz).toEqual(bilinmiyor);
