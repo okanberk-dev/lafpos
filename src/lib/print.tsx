@@ -177,14 +177,16 @@ async function directPrint(content: ReactNode): Promise<void> {
 
 /**
  * Doğrudan basmayı dener, olmazsa tarayıcıdan basar (fiş kaybolmaz). A4 sayfa ve ayar kapalıyken hep tarayıcıdan.
+ * `onlyDirect`: basılamazsa tarayıcıya düşmez, reddedilir (Windows'un varsayılanı etiket yazıcısı).
  * Saf karar (test: tests/fis-dogrudan.test.ts)
  */
-export async function printVia<T>(opts: { sheet: boolean; enabled: boolean; direct: () => Promise<void>; browser: () => T }): Promise<{ how: 'direct' } | { how: 'browser'; result: T }> {
+export async function printVia<T>(opts: { sheet: boolean; enabled: boolean; onlyDirect?: boolean; direct: () => Promise<void>; browser: () => T }): Promise<{ how: 'direct' } | { how: 'browser'; result: T }> {
   if (!opts.sheet && opts.enabled) {
     try {
       await opts.direct();
       return { how: 'direct' };
     } catch (e) {
+      if (opts.onlyDirect) throw e;
       console.warn('[fiş] doğrudan basılamadı, tarayıcıdan basılıyor', e);
     }
   }
@@ -192,8 +194,8 @@ export async function printVia<T>(opts: { sheet: boolean; enabled: boolean; dire
 }
 
 /** Tek iş: nasıl basıldığı ve (tarayıcıdan basıldıysa) `afterprint`i bekleyen söz */
-async function printOne(content: ReactNode, sheet: boolean): Promise<{ how: 'direct' | 'browser'; finished: Promise<void> }> {
-  const r = await printVia({ sheet, enabled: directEnabled(), direct: () => directPrint(content), browser: () => browserPrint(content, sheet) });
+async function printOne(content: ReactNode, sheet: boolean, onlyDirect = false): Promise<{ how: 'direct' | 'browser'; finished: Promise<void> }> {
+  const r = await printVia({ sheet, enabled: directEnabled(), onlyDirect, direct: () => directPrint(content), browser: () => browserPrint(content, sheet) });
   if (r.how === 'direct') return { how: 'direct', finished: Promise.resolve() };
   await r.result.sent;
   return { how: 'browser', finished: r.result.finished };
@@ -253,12 +255,13 @@ export function printNow(content: ReactNode, opts: { sheet?: boolean } = {}): Pr
  * Birkaç fişi ayrı işler olarak basar: her biri ayrı kesilir (saha, 22 Kas 2026: iki nüsha böyle ayrı kâğıt çıkıyor).
  * Parçalar sıraya art arda girer, araya başka bir çıktı girmez; her biri öncekinin bitişini bekler (`printQueue`). Söz
  * hepsi bitince (tarayıcıda sonuncusunun `afterprint`i) biter: işyeri nüshasının "basıldı" onayı bundan sonra gider.
- * Biri basılamazsa reddedilir
+ * Biri basılamazsa reddedilir. Kendiliğinden basılan kâğıtlar bu yoldan çıkar: Windows'un varsayılanı etiket yazıcısıyken
+ * (`receiptDirectOnly`) ağdaki yazıcıya ulaşılamazsa tarayıcıdan denenmez
  */
 export async function printEach(parts: ReactNode[]): Promise<void> {
   const done = parts.map((part) =>
     enqueue(async () => {
-      const r = await printOne(part, false);
+      const r = await printOne(part, false, !!acilisVerisi()?.integrations.receiptDirectOnly);
       return { value: r.finished, finished: r.finished };
     }),
   );

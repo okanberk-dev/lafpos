@@ -9,7 +9,7 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında; 0.105.0 `okutma-kimligi` dalında, #443).
+Son güncelleme: 24 Aralık 2026 (0.104.1'e kadar her şey ana dalda; 0.105.0 `okutma-kimligi` dalında, #443).
 
 ## 0. Şu anki durum (24 Aralık 2026)
 
@@ -72,6 +72,9 @@ Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında
 - **Açılış sırası baştan sona denendi (24 Aralık 2026):** yerelde, uydurma ürün ve satışlarla üç gün; kasa, panelin Kasa
   raporu, Satışlar ve aylık dosya aynı tutarı gösterdi. Çıkan kasa kusurları 0.104.0'da düzeldi. Denenmeyenler: Uzaktan'ın
   bu sıradaki ekranları ve gerçek donanım (yazıcı, okuyucu, çekmece).
+- **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
+  yalnız `etiket` özelliği açık mağazada; kafede yok. Etiket ekranı ve basımı henüz yok. Gerçek yazıcıyla denenecek: ikisi
+  takılıyken fişler fiş yazıcısından çıkar. Aynı dalda "Bölüm sayımı"nın adı "Kategori sayımı" oldu.
 - **Okutma kimliği ve küçük ekran düzeltmeleri bitti** (0.105.0, göç yok; dal `okutma-kimligi`, #443; docs/03 §4l "Okutmanın
   kimliği"): yanıtı kaybolan okutma stok belgesinde bir kez sayılır, ekranda sayılana dek durur. Panelde iş yok. Türkçe
   mağazada gün sonunun açık satışları "satış" der; Kasa'nın Geçmiş ve Z ekranları ile fark ipucunda "adisyon" sözü duruyor

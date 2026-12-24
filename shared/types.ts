@@ -455,6 +455,11 @@ export interface BootstrapDTO {
     };
     /** Kasa bilgisayarında fiş yazıcısı bulundu (Windows kasa kısayolu bildirdi): ödeme sonrası fişler sessiz basılır */
     receiptPrinter: boolean;
+    /**
+     * Kendiliğinden basılan fiş yalnız doğrudan ağdaki yazıcıya gider, ulaşılamazsa tarayıcıdan basılmaz: Windows'un
+     * varsayılanı etiket yazıcısı (yalnız etiket basan mağazada, o durum sürerken; yoksa alan yok)
+     */
+    receiptDirectOnly?: true;
     laffogatoPanel: boolean;
     lafmaliyetPush: boolean;
     /** Site adresi; boşsa site bağlantısı kurulmadı (LAFFOGATO_URL yok) */

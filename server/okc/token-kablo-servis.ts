@@ -4,6 +4,7 @@ import type { Actor } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { type AllSettings, getSettings, getSyncState, setSyncState, updateSettings } from '../lib/settings';
+import { fisYazicisi } from '../services/fis-yazicisi';
 import { getOpenDay } from '../services/orders';
 import { fromTokenxSale } from './providers/tokenx';
 import { pavoProvider } from './providers/pavo';
@@ -16,7 +17,7 @@ import { driverInstalled, ensureDll, ensureVcRuntime, installDriver } from './to
 import { pavoMealMap } from '@shared/yemek-karti';
 import type { TokenxSale } from './tokenx';
 import { kabloPlan, kabloWantedFor, type KabloSettings as Settings } from './token-kablo-plan';
-import { PRINTERS_KEY, printerSetupStep, type WinPrinter } from '../lib/yazici';
+import { printerSetupStep } from '../lib/yazici';
 
 export { kabloPlan };
 
@@ -206,8 +207,8 @@ class Steps {
    */
   printer() {
     try {
-      const seen = getSyncState<{ printers: WinPrinter[] }>(PRINTERS_KEY);
-      const out = printerSetupStep(seen?.printers ?? [], getSettings().receiptPrinter);
+      const { printers, chosen, etiketAdlari } = fisYazicisi();
+      const out = printerSetupStep(printers, chosen, etiketAdlari);
       this.set('yazici', out.status, out.detail);
     } catch (e) {
       this.set('yazici', 'uyari', `Yazıcı bilgisi okunamadı (${e instanceof Error ? e.message : String(e)})`);

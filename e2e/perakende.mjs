@@ -5884,7 +5884,7 @@ async function malKabulAkisi(browser, server, a, fake, failures, denetle) {
 }
 
 /**
- * Kasada okuyucuyla sayım ve stok çıkışı (KP-55b, KP-55c): panelde iç depoda bölüm sayımı #8 ve Mağaza'da çıkış #9 açılır
+ * Kasada okuyucuyla sayım ve stok çıkışı (KP-55b, KP-55c): panelde iç depoda kategori sayımı #8 ve Mağaza'da çıkış #9 açılır
  * (#10 kasanın bilmediği türde: listede görünmez). Okuyucu gibi yazılan kod o belgeye bir kez gider. Kör sayım: pencere
  * açıkken arkadaki stok listesi görünmez, uç yalnız bu kasanın okuttuklarını verir. Sonra İngilizce kasada (320 px telefon ve
  * bilgisayar) liste ve iki pencere taranır, Türkçe söz yok. Sonunda belgeler panelde kapanır: açık sayım "Ürün bul"un stok
@@ -5932,7 +5932,7 @@ async function sayimAkisi(browser, server, a, fake, failures, denetle) {
       const d = await pencereyiAc(page, dugme, etiket, baslik);
       const liste = page.locator('main').getByText('Cotton Pillow', { exact: true }).first();
       if (belge === 8) {
-        await d.getByText(/^Bölüm sayımı · /).waitFor({ timeout: 5000 });
+        await d.getByText(/^Kategori sayımı · /).waitFor({ timeout: 5000 });
         if (await liste.isVisible()) failures.push(`${where}: sayım penceresinin arkasında stok listesi görünüyor`);
       }
       const n = yeni().length;
@@ -5973,7 +5973,7 @@ async function sayimAkisi(browser, server, a, fake, failures, denetle) {
         adim = baslik;
         const d = await pencereyiAc(page, dugme, etiket, baslik);
         await d.getByText('In the panel', { exact: true }).waitFor({ timeout: 8000 });
-        if (belge === 8) await d.getByText(/^Section count · /).waitFor({ timeout: 5000 });
+        if (belge === 8) await d.getByText(/^Category count · /).waitFor({ timeout: 5000 });
         const kalan = [...(await turkce(page.locator('main'))), ...(await turkce(d))];
         if (kalan.length) problems.push(`İngilizcede Türkçe kaldı: ${kalan.slice(0, 6).join(' | ')}`);
         await denetle(page, [...problems], { viewport, role: 'patron', ad: `okutma İngilizce › ${baslik}`, sinif: 'temiz', slug: `okutma-en-${belge}` });

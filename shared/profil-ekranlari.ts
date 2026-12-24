@@ -148,6 +148,12 @@ export const PROFIL_EKLERI = {
     ozellik: 'iade',
     kapsam: 'önceki günlerin fişinden iade belgesi (İade ekranı ve uçları, iade süresi ayarı, ürünün "iade edilmez (hijyen)" işareti, iade yetkileri), Z\'de ve gün yükünde önceki gün iadeleri bloğu',
   },
+  // Etiket basımı; mağazada da yalnız şubenin `etiket` özelliği açıkken. Ekranı ve uçları henüz yok
+  magazaEtiket: {
+    isTurleri: ['perakende'],
+    ozellik: 'etiket',
+    kapsam: 'etiket yazıcısının fiş yazıcısı seçilmemesi (server/services/fis-yazicisi.ts)',
+  },
 } as const satisfies Record<string, ProfilEki>;
 
 /**
