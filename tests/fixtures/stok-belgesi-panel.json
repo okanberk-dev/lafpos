@@ -12,5 +12,24 @@
       { "id": 14, "surum": 6, "tur": "sayim", "durum": "onaylandi", "onaylandi": "2026-12-12T08:50:00.000Z", "onaylayan": "Ayşe Mwangi", "kapsam": "bolum", "kapsamUrunler": [503, 504], "acilis": true, "bitti": "2026-12-12T08:20:00.000Z", "egitim": false, "sayilmayanlar": "sifirla", "satirlar": [[503, "8680000000013", "DCB-1", 2, 1765527600000, -1]], "sifirla": [[504, null, "HV-GRI-70", 4]] }
     ],
     "acik": [{ "id": 15, "tur": "mal_kabul", "acildi": "2026-12-12T08:55:00.000Z" }]
+  },
+  "uygulananlar": {
+    "v": 4,
+    "sube": "marina",
+    "simdi": "2026-12-12T09:00:00.000Z",
+    "belgeler": [
+      { "id": 12, "surum": 3, "tur": "mal_kabul", "durum": "uygulandi", "onaylandi": "2026-12-12T08:40:00.000Z", "onaylayan": "Ayşe Mwangi", "satirlar": [[501, "8680000000051", null, 3], [502, "8680000000020", null, 2]], "egitim": true, "uygulandi": "2026-12-12T08:41:00.000Z", "uygulanmayan": [[502, "urun_yok"]] },
+      { "id": 14, "surum": 6, "tur": "sayim", "durum": "uygulandi", "onaylandi": "2026-12-12T08:50:00.000Z", "onaylayan": "Ayşe Mwangi", "kapsam": "tam", "acilis": true, "bitti": "2026-12-12T08:20:00.000Z", "egitim": true, "sayilmayanlar": "sifirla", "satirlar": [[503, "8680000000013", "DCB-1", 2, 1765527600000, -1]], "sifirla": [[504, null, "HV-GRI-70", 4]], "uygulandi": "2026-12-12T08:51:00.000Z", "reddedilen": [[501, "8680000000051", null, 9]], "uygulanmayan": [] }
+    ]
+  },
+  "gecis": {
+    "v": 4,
+    "sube": "marina",
+    "kasa": "KASA-nairobi-A1",
+    "anahtar": "gecis-0001",
+    "an": "2026-12-12T10:00:00.000Z",
+    "neden": "deneme_bitti",
+    "belgeler": [[12, "2026-12-12T08:41:00.000Z", []], [14, "2026-12-12T08:51:00.000Z", []]],
+    "duzeltmeler": [[14, 503, 4, -2], [14, 501, 2, 7]]
   }
 }

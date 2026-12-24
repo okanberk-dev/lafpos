@@ -9,7 +9,7 @@ import { isNetworkError } from '../lib/internet';
 import { kasadaAcik } from '../lib/profil-kapisi';
 import { signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
-import { flushOutbox, httpErrorText, lafmaliyetConfigured, realDay } from './lafmaliyet';
+import { flushOutbox, httpErrorText, lafmaliyetConfigured, realDay, yanlisSubeMetni } from './lafmaliyet';
 
 /**
  * Gün sonundan sonra yazarkasa fişinin fotoğrafı (GF1, 1 Aralık 2026; sahibin isteği 30 Kasım 23:00). Gün kapanınca
@@ -85,11 +85,6 @@ const panelMesaji = (json: unknown): string | null => {
   return typeof m === 'string' && m.trim() ? m.trim().slice(0, 300) : null;
 };
 const hata = (kod: FotoKod, mesaj: string, yeniden: boolean): FotoSonucu => ({ ok: false, kod, mesaj, yeniden });
-
-function yanlisSubeMetni(json: unknown): string {
-  const b = (json ?? {}) as { sube?: unknown; expected?: unknown };
-  return `Asil yönetim paneli bu kasayı "${String(b.expected ?? '?')}" şubesinin sayıyor, kasa "${String(b.sube ?? kasaSubesi() ?? '?')}" şubesine ayarlı: Yönetim › Ayarlar ve yedek › Şube kimliği ya da Asil yönetim panelindeki şube anahtarı düzeltilmeli`;
-}
 
 /**
  * Panelin `POST /api/panel/pos/gun-fotografi` yanıtı → kasanın sonucu (sözleşmenin "Hata kodları" tablosu). 200 yalnız

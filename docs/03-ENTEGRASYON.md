@@ -3753,7 +3753,9 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   `stock_moves.original_qty`'dedir (eklenen satırda 0; bugün yazan yok). Öz denetim her sayım satırının raftaki adedi, her
   bakiyenin hareketlerin toplamını verdiğini sınar. Ayrıntı sonradan panelden geldiyse (`kaynak: 'panel'`) ürünler bugünkü
   katalogladır: 0 adetlik hareketi yazan satırın onaylı mı reddedilmiş mi olduğu anlaşılmıyorsa ürün `belirsiz` listesinde
-  döner; sayılanların toplamı beklenen adedi tutuyorsa düzeltilir, tutmuyorsa hareketine dokunulmaz. Panelin arşivindeki
+  döner; sayılanların toplamı beklenen adedi tutuyorsa düzeltilir, tutmuyorsa hareketine dokunulmaz. Baş satırı bugün
+  reddedilmiş görünen ürün de, öbür satırları beklenen adedi veriyorsa listededir: reddedilen satır ürüne sayımdan sonra
+  bağlanmış olabilir. Satırı olup belgede hareketi olmayan sessiz ürüne sıfırlama satırı eklenmez, listelenir. Panelin arşivindeki
   sayılan adet yalnız üç koşul birden tutunca kullanılır (`arsivKarari`); kasanın kendi ayrıntısı yokken, bugünkü ürününün
   belgede hareketi olmayan reddedilen satır başka ürünün satırı sayılabilir, o ürünler listelenir. Onarımda arşivin bir
   satırı bugün hiçbir ürüne bağlanmıyorsa sıfırlama satırı eklenmez, adedi 0 olmayan satırsız ürünler `belirsiz` listesinde
@@ -3786,6 +3788,8 @@ tablosunu okumaz, kafe kasası bu uçlara hiç gitmez.
 | `POST /api/panel/pos/stok/belge/uygulandi?sube=` | kasa, onaylı belgeyi uygulayınca | uygulanan ve uygulanmayan satırlar, yeni bakiyeler | `{ ok, simdi, tekrar }` |
 | `POST /api/panel/pos/stok/ozet?sube=` | kasa, gün kapanınca, belge uygulamasından sonra, deneme bitince | stok özeti (KP-24) | `{ ok, simdi, tekrar }` |
 | `POST /api/panel/pos/stok/belge/olaylar?sube=` | kasa, Yönetim › Stok'ta okutunca (KP-55; uygulaması sonra) | okutma olayları | `{ ok, simdi, yazilan, yinelenen }` |
+| `GET /api/panel/pos/stok/uygulananlar?sube=&kasa=&v=4&belge=&devam=` | kasa, deneme bitmeden önce ve belgeleri geri getirirken | yok | `{ v, sube, simdi, belgeler, devam }` (Denemenin devri) |
+| `POST /api/panel/pos/stok/gecis?sube=` | kasa, deneme bitince, deneme günü silinince, belgeler geri getirilince | gerçek olan belgeler ve düzeltilen sayım satırları | `{ ok, simdi, tekrar, yok, baskaKasa }` (Denemenin devri) |
 
 - Hepsi kasanın şube anahtarıyla imzalıdır (öteki kasa uçlarıyla aynı imza, sorgu imzaya girer); oturumla açılmaz,
   önbelleğe alınmaz. **Şube yalnız imzadaki anahtardan bulunur.** Sorgudaki ve gövdedeki `sube` yalnız denetimdir:
@@ -4031,12 +4035,66 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 
 - Kasa deneme kipindeyken de belgeyi çeker, hesaplar ve uygular; bildirimler ve özet `egitim: true` taşır. Panel bunları
   ayrı gösterir: belge "Eğitimde uygulandı", deneme özeti gerçek stok sayılmaz. Onay penceresi sonucu `egitim: true` olan
-  sayımda "Kasa deneme kipinde: deneme bitince bu sayımın etkisi silinir" der.
+  sayımda "Kasa eğitim kipinde: bu sayım gerçek stoğa uygulanmaz" der; kasa hâlâ denemede ve seviyesi 4'ün altındaysa
+  denemeyi bitirmeden beklemeyi de söyler.
 - Onaylı sayımın `egitim`'i kasanın şimdiki kipinden farklıysa kasa uygulamaz (`egitim_degisti`): deneme bitince silinen
   defterle hesaplanmış fark gerçek deftere yazılmaz.
 - "Denemeyi bitir" 0.105.1'den beri stoğu olan kasada reddedilir (§4.3). Bitirmenin stok adımı kasanın stok tablolarını boşaltır (`stock_docs_applied` ve depo bakiyeleri dahil; depo listesi kalır) ve `neden: deneme_bitti` özetini
   gönderir; panel deneme özetini siler (o özet kuyrukta gerçek özetle değiştirildiyse gerçek özet de siler). Eğitimde uygulanmış belge panelde öyle kalır, kasaya yeniden gitmez. Açılış sayımı
   gerçek kullanıma geçtikten sonra yapılır.
+
+### Denemenin devri (seviye 4)
+
+Deneme bitince yalnız deneme satışları silinir; denemede yapılan sayım, mal kabul, çıkış ve depo transferi kasada ve panelde
+gerçek stok olarak kalır. İki uç bunun içindir ve **yalnız `v` 4 ile** konuşur; öbür uçlar 4'ü kabul etmez. Bağlantı
+yanıtındaki `stok.v` 4 olana kadar kasa bu uçlara gitmez, yukarıdaki "Denemeyi bitir" kuralı geçerlidir. İmza, şube, kasa
+kimliği, hız sınırı (öbür bildirimlerle ortak, dakikada 30), hata kodları ve bilinmeyen alan kuralı öbür uçlarınkidir.
+
+**`uygulananlar` (yalnız okur).** Bu kasanın uyguladığı belgeler, uygulama anına (eşitse kimliğe) göre. `belge=1,2,…` (en çok
+100 kimlik) verilirse yalnız onlar, kimliğe göre: uygulanmışların yanında `onaylandi` ve `geri_cekildi` olanlar da, kasa kimliği
+bu kasanınki ya da boşsa. Olmayan, başka şubenin ve başka kasanın belgesi yanıtta yoktur, hata değildir. Sayfa en çok 200 belge
+ve 1 MB'dır, en az bir belge taşır; devamı varsa `devam` (sonraki isteğin sorgusuna aynen). Belge, listedeki onaylı belgenin
+biçimindedir (seviye 3 alanları dahil); farkları:
+
+| Alan | Değer |
+| --- | --- |
+| `durum` | belgenin bugünkü durumu: `uygulandi`, `onaylandi`, `geri_cekildi` |
+| `egitim` | boolean, her türde: belge deneme stoğunda mı (gerçek olunca `false`) |
+| `uygulandi` | ISO an; yalnız `durum` `uygulandi` iken |
+| `reddedilen` | yalnız sayımda: yetkilinin onaylamadığı satırlar, `[perakendeId, barkod, sku, sayilan]` dizisi |
+| `uygulanmayan` | `[perakendeId, neden]` dizisi (`urun_yok`, `hizmet`): kasanın yazmadığı satırlar; sayılmış ama kasada karşılığı olmayan ürün de `urun_yok` ile |
+
+**`gecis`.** Ortak alanlara (`v`, `sube`, `kasa`, `anahtar`) ek olarak, hepsi zorunlu:
+
+| Alan | Değer | Bozuksa |
+| --- | --- | --- |
+| `an` | ISO an, panel saatiyle: denemenin bittiği, günün silindiği ya da geri getirmenin yapıldığı an. Bölünmüş mesajın her parçasında aynı | 400 `an`; panelin saatinden 10 dakikadan çok ileriyse de |
+| `neden` | `deneme_bitti`, `gun_silindi`, `geri_yukle` | 400 `neden` |
+| `belgeler` | `[belge, uygulama anı, [[perakendeId, uygulanmama nedeni]]]` dizisi: gerçek stok olan belgeler. Üçüncü değer yalnız belgenin `uygulandi` bildirimi panele ulaşmadıysa doludur, yoksa boş dizi | 400 `belgeler`; `gun_silindi`'de dolu dizi de |
+| `duzeltmeler` | `[belge, perakendeId, beklenen, fark]` dizisi: sayım satırının yeni değerleri (artış değil, değerin kendisi). Ayrıntısı bilinmeyen sayım düzeltme taşımaz | 400 `duzeltmeler`; şubenin kataloğunda olmayan ürün ve sayım olmayan belge de |
+
+- **Sınırlar:** en çok 500 belge, 20.000 düzeltme, 1 MB; aşan 413. Fazlası parçalara bölünür: her parça kendi `anahtar`'ıyla,
+  hepsi aynı `an` ile. `uygulandi`'sı ulaşmamış belgeler ve düzeltmeleri ilk parçaya konur: 4. madde onları kasaya hiç
+  döndürmez. Parçalar başka sırada gelse de sonuç aynıdır.
+- **Panel tek işlemde yapar;** 400 alan mesajdan hiçbir şey yazılmaz:
+  1. Mesajın andığı belgelerin hepsi bu `anahtar`'ı zaten saklıyorsa `tekrar: true`; hiçbir şey yazılmaz.
+  2. Bu şubede olmayan ya da uygulanmış sayılamayan belge (iptal edilmiş, yeniden sayılan, onaylanmamış) `yok`'ta, başka
+     kasanınki `baskaKasa`'da kimliğiyle döner; ikisi de gerçek olmaz, düzeltilmez, kasaya bağlanmaz, gerisi işlenir. Belgeyi
+     `belgeler` ya da yalnız `duzeltmeler` ansın, kural aynıdır. Boş kasa kimliği `uygulandi`'daki gibi alınır.
+  3. `belgeler`'deki belge gerçek olur (`egitim: false`) ve devrin anını saklar. Onaylı ya da geri çekilmişse uygulanmış
+     da olur. Gerçek belge bir daha gerçek olmaz ve denemeye dönmez: geç gelen `uygulandi` `tekrar` alır. Düzeltmeler
+     yazılır; satırı olmayan ürün sayılmamış satır olarak açılır. Bir ürünün düzeltmesi yalnız anı **daha yeni** bir mesajın
+     düzelttiği aynı üründe atlanır: mesajlar ters sırada ya da parça parça gelse de hiçbir düzeltme kaybolmaz. Mağaza'nın
+     uygulanmış gerçek açılış sayımlarından en eskisi açılış kalır, sonrakiler düz sayım olur.
+  4. Yalnız `deneme_bitti`'de: bu kasanın (ya da kasa kimliği boş), denemede hesaplanmış, henüz uygulanmamış sayımları yeni
+     sürümle `kasada`'ya döner; kasa farkı yeniden hesaplar, yetkili yeniden onaylar. Bu mesajın ya da önceki bir mesajın
+     uygulanmış diye andığı sayım dönmez: kasa yalnız uyguladığı sayımı listeler ve düzeltir. Onaylıyken dönen sayımı sonraki
+     bir mesaj anarsa panel önceki onayını ve satırlarını geri alır, sonra 3. madde işler. Araya giren geç okutma ve barkod
+     eşleşmesi bunu değiştirmez: okutma belgede kalır, uygulanmış sayıma katılmaz, işlem geçmişi bunu yazar. Sayımı bu arada
+     panelde bir kişi yeniden açtıysa, bitirdiyse, iptal ettiyse ya da onayladıysa yeni durumu geçerlidir (2. madde).
+- **`gun_silindi`** yalnız düzeltir: `belgeler` boştur, hiçbir belge gerçek olmaz.
+- Bakiyeler bu mesajda gitmez; `ozet`, `neden: belge` ile gider.
+- Ortak örnek iki depoda da `tests/fixtures/stok-belgesi-panel.json`: `uygulananlar` ve `gecis`.
 
 ### Sürüm uyumu
 
@@ -4064,6 +4122,8 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   sorusundaki seviyesi 3 ve üstüyken sunar ve kabul eder; konuşulan seviyesi 3'ün altındaki listede `depolar`, transfer
   ve depolu belge verilmez (belgeye kasa kimliği de yazılmaz). İşaret değişmez: depo listesi belge çekimlerinde ve
   Yönetim › Stok açılınca tazelenir.
+- **Seviye 4: denemenin devri.** Yalnız `uygulananlar` ve `gecis` uçlarının seviyesidir (yukarıda); panel ikisini hazır
+  tutar, seviyeyi `stok.v` ile sonra duyurur. O zamana kadar bağlantı sorusu, liste ve öbür gövdeler seviye 3'teki gibidir.
 - Panel kasanın seviyesini son bağlantı sorusundan bilir. Perakende şubede `stok` hiç gelmediyse belge ve Stok ekranı
   "Kasanın sürümü stok belgesini desteklemiyor; kasa güncellenince kendiliğinden alır", `0` geldiyse "Kasada stok kapalı
   (şube profili kasaya henüz ulaşmadı)" der. Belge yine açılır, biter ve onaylanır; kasa destekleyince çeker. Kasada stok
@@ -4223,6 +4283,41 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   `stok.bildirim_reddedildi` (`entity` `stok_ozet`; `an` reddinde saati denetleme notuyla), öbür bildirimler sürer,
   sonraki özet onun yerine geçer. Yönetim › Stok'un "panele gidecek" sayısına özet girmez. Günlüğe neden, ürün ve
   dışarıda sayısı yazılır; bakiyeler yazılmaz.
+- **Denemenin devri (kasa 0.109.0; göç ve profil seviyesi yok):** iki ucun kasa yarısı hazırdır ve **uykudadır**: kasa seviye
+  3 konuştuğu sürece `uygulananlar` ve `gecis` istekleri hiç çıkmaz, öbür istekler aynıdır (`tests/stok-devir-uyku.test.ts`);
+  hiçbir akış da henüz `gecis` yazmaz. Bugünkü "Denemeyi bitir" kuralı §4.3'tedir. Kod `server/services/stok-devir.ts`
+  (mesajın kurulması, arşivden ayrıntı) ve `server/sync/stok-devir.ts` (istekler).
+  - **Kuyruk:** hedef `lafmaliyet-stok-gecis`, tür `gecis`, `dedupeKey` `gecis:<anahtar>`; gövde kayıtta, her denemede aynı.
+    0.105 ve öncesi bu hedefi ne gönderir ne kapatır, mesaj o sürüm çalışırken bekler. Mesaj değişikliği yapan işlemin
+    içinde yazılır ve sınırlarda bölünür (500 belge, 20.000 düzeltme, 1.000.000 bayt); `an` kuyruktaki önceki mesajınkinden hep sonradır.
+    Uygulanmamış belge ve sayım olmayan belgenin düzeltmesi mesaja girmez.
+  - **Sıra kesindir:** önce bekleyen `uygulandi` bildirimleri (kalıcı reddedilen ve düşürülen beklenmez, belgeyi mesaj taşır),
+    sonra en eski mesaj. Bekleyen ya da başarısız mesaj sonrakileri bekletir. Panel 4'ten 3'e inerse mesaj istek atmadan bekler.
+  - **Tekrar:** ağ hatası, zaman aşımı ve öbür 5xx artan beklemeyle; 429 `Retry-After` kadar; 401, 404, 409 ve 503 saatte
+    bir; 400 ve 413 günde bir (mesaj düşmez; denetim kaydı `stok.gecis_reddedildi` ilk rette, Yönetim › Stok'ta kırmızı uyarı).
+    409 `wrong_branch`'ta kırmızı uyarı ve denetim kaydı (`stok.gecis_sube`, ilkinde). Kabul edilen mesajın belgeleri
+    (`yok` ve `baskaKasa` dışında) bildirilmiş sayılır, reddedilmiş `uygulandi` kayıtları kapanır.
+    `yok` ve `baskaKasa` mesajı bekletmez: kimlikler kayıtta (`response`), `stok.gecis_eksik` denetim kaydında ve kırmızı
+    uyarıda durur. "Panelden belgeleri al" bekleyen mesajı hemen dener (429 beklemesi dışında) ve panelin işlemediği belgeleri,
+    düzeltmeleriyle, yeni `anahtar` ve aynı `an` ile `geri_yukle` olarak yeniden sorar. Sorunsuz gönderilen mesaj 90 gün kalır.
+  - **Kasanın saati ileriyken yazılan mesaj:** en uzun beklemeden (bir gün; `Retry-After` da en çok bir gün beklenir) sonraya
+    kalmış kayıt beklemez, hemen denenir. Panel anı reddederse (400 `an`) panelin saati `uygulananlar`'ın `simdi`'sinden bir
+    kez ölçülür, gitmemiş mesajlardan anı ileri olanlar yeni an ve yeni `anahtar` alır (bir devrin parçaları aynı anı paylaşır,
+    sıra ve kabul edilenlerden sonra olma kuralı korunur) ve mesaj aynı turda yeniden gider. Olmazsa olağan ret; uyarı ve
+    denetim kaydı saati denetlemeyi söyler.
+  - **Şube değişince** önceki şubenin gitmemiş `gecis` mesajları ve belge bildirimleri gönderilmez, yeni şubeninkileri
+    bekletmez; kutuda durur, Yönetim › Stok ve denetim kaydı (`stok.gecis_onceki_sube`) söyler. Şube geri alınırsa gider.
+  - **Arşiv:** yalnız ayrıntısı saklanmamış sayımlar (0.106.0'dan önce uygulananlar), kimlikle, istek başına en çok 100; bekleyen
+    bildirimlerden sonra. Gelen ayrıntı `detail`'e `kaynak: "panel"` ile yazılır (§4k): ürünler bugünkü katalogla
+    bağlanır, sayım günkü eşlemenin kanıtı sayılmaz; reddedilen satırın ilk okutma anı, listesi okunamazsa reddedilenlerin
+    tümü "bilinmiyor"dur. Hareket, bakiye ve belgenin kendisi değişmez; kasanın kendi ayrıntısının üstüne yazılmaz. Panelde olmayan,
+    okunamayan ya da başka sürümü onaylı sayım için "yok" cevabı `sync_state` `stok.arsiv`'de saklanır; yalnız "Panelden
+    belgeleri al"da ve panel, şube ya da kasa kimliği değişince yeniden sorulur. Alınamazsa nedeni ve cevapsız sayım sayısı
+    Yönetim › Stok'ta yazar (`arsiv`), alınınca kalkar.
+  - **Deneme bitişinin kuyruk hazırlığı** (`denemeBitisineHazirla`; henüz çağrılmaz): kalıcı reddedilen `uygulandi`'lar yeniden sıraya
+    girer, gönderilmemiş `sonuc` kayıtları, saklanan farklar ve gruplar kalkar, son işlenen işaret unutulur: sonraki bağlantı
+    sorusu listeyi bir kez çeker ve sonuçlar kalan defterle yeniden hesaplanır. O sırada yolda olan liste yarıda bırakılır.
+  - Sınayan: `tests/stok-devir.test.ts` (0.105'in gönderici kurallarının kopyasıyla: `tests/fixtures/stok-gonderici-0-105.ts`).
 
 ## 5. Sıklık ve bütçe
 
@@ -4250,6 +4345,7 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 | lafmaliyet gün sonu fotoğrafı (§4.12) | yalnız kart açılınca (gün sonunun sonuç ekranı ya da "gün sonu alındı" ekranındaki düğme) bir durum sorusu (sunucuda 60 sn saklanır), gün sonu panele ulaşana dek, internet yokken ya da soru düştüyse en sık dakikada bir; gönderim yalnız kasiyerin düğmesiyle (meşgulde en çok iki yeniden deneme); bağlantı yoksa, eğitim gününde ve Uzaktan'da hiç | yok |
 | Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
 | Mağaza stok belgeleri: sonuç, durum, uygulandı | yalnız çekilen belgenin işinden doğar; giden kutusundan (§4.14'ün tekrar kuralları), internet yokken denenmez | yok |
+| Denemenin devri (§4l; konuşulan seviye 4'ün altında **hiç**, bugün uykuda) | arşiv: ayrıntısı saklanmamış eski sayım varsa bağlantı sorusunun ardından bir kez (100 sayımda bir istek, yanıtta `devam` varsa sayfa başına bir), cevap alınınca bir daha yok; başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al". `gecis`: yalnız kuyrukta mesaj varken, turda en çok 10 (anı reddedilen mesajda turda bir kez arşiv ucundan saat); 400 ve 413 günde bir, 401, 404, 409 ve 503 saatte bir | yok |
 | Mağaza stok özeti (KP-24) | gün kapanınca, belge uygulamasından sonra (aynı turda bir) ve "Denemeyi bitir"de birer kez; kuyrukta tek bekleyen; panel son 24 saatte bağlantı yanıtında `stok` göndermediyse bekler | yok |
 | Kasadan okutma olayı (KP-55) | kullanıcı işlemi; 20 olayda ya da 2 sn'de bir toplu, giden kutusundan; panelde ayrı sınır (kasa kimliği başına dakikada 60) | yok |
 

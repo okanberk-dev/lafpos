@@ -93,6 +93,17 @@ export function saatFarki(panelSimdi: number, istekAni: number, yanitAni: number
   return Math.round(panelSimdi - (istekAni + yanitAni) / 2);
 }
 
+/** Panelle stok konuşmasında en uzun bekleme (günde bir); panelin `Retry-After`'ı da bundan uzun beklenmez */
+export const EN_UZUN_BEKLEME_MS = 24 * 3600_000;
+/** Bundan sonraya yazılmış bekleme olağan değildir (saatin küçük düzeltmesi için pay) */
+export const olaganDisiVakit = (now: number): number => now + EN_UZUN_BEKLEME_MS + 5 * 60_000;
+
+/**
+ * Yazılmış bekleme doldu mu. En uzun beklemeden de sonraya kalmış an, kasanın saati ileriyken yazılmıştır: saat düzelince
+ * o ana dek beklenmez
+ */
+export const vaktiGeldi = (an: number, now: number): boolean => an <= now || an > olaganDisiVakit(now);
+
 /**
  * İşleme sırası: önce mal kabul ve çıkış (onay anına göre), sonra sayımlar; her grupta panelin sırası korunur. Bekleyen mal
  * kabul sayım sonucundan önce deftere girer

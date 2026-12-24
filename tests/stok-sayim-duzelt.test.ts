@@ -377,11 +377,13 @@ describe('düz yeniden oynatmayla aynı sonuç (rastgele defterler)', () => {
    * olmayan sıfırlama satırı ya da `belirsiz`). Bölünen ürün bölünmeden önce de kasada satılır; kapsamı ürün listesinden
    * okunan bölüm sayımı bölünmüş katalogla sınanmaz. Sayımların yarısında baş satır rafı tutar (fark 0)
    */
-  const eskiDunya = (z: Zar) => {
-    const w = dunya(z, 10 + z.tam(30), { bolunur: true });
-    const bolundu = w.bolunme !== Infinity;
-    const sonra = z.belki(0.5) ? BOLUNMUS : { ...ONCE, 1: 'ikiz' };
-    const esle = (o: Belge) => (o.an >= w.bolunme ? sonra : ONCE);
+  const eskiDunya = (z: Zar, birlesir = false) => {
+    const w = dunya(z, 10 + z.tam(30), { bolunur: !birlesir });
+    const bolundu = birlesir || w.bolunme !== Infinity;
+    const ayri = z.belki(0.5) ? BOLUNMUS : { ...ONCE, 1: 'ikiz' };
+    // Birleşme: sayım günü iki ürün, bugün tek ürün
+    const sonra = birlesir ? ONCE : ayri;
+    const esle = (o: Belge) => (birlesir ? ayri : o.an >= w.bolunme ? sonra : ONCE);
     const olaylar: Olay[] = [];
     for (const o of w.olaylar) {
       if (o.tur !== 'sayim') {
@@ -405,11 +407,11 @@ describe('düz yeniden oynatmayla aynı sonuç (rastgele defterler)', () => {
     return [toplam, depo].map((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !liste.has(k.split(':').at(-1)!))));
   };
 
-  it('ayrıntısı sonradan panelden gelen sayım: sonucu tutmayan her ürün listede', () => {
+  it.each([['bölünen', false], ['birleşen', true]])('ayrıntısı sonradan panelden gelen sayım, %s katalogla: sonucu tutmayan her ürün listede', (_ad, birlesir) => {
     let tutan = 0;
     let belirsiz = 0;
     hepsi(N, (z) => {
-      const { olaylar, esle, bugun, bolundu } = eskiDunya(z);
+      const { olaylar, esle, bugun, bolundu } = eskiDunya(z, birlesir);
       const d = paneldenDolan(oynat(olaylar, esle), olaylar, bugun);
       const dogru = oynat(olaylar.filter((o) => !deneme(o)), esle);
       const liste = new Set<string>();
@@ -421,9 +423,13 @@ describe('düz yeniden oynatmayla aynı sonuç (rastgele defterler)', () => {
         expect(x.sifirlanan.every((s) => !s.kesin)).toBe(true);
         for (const s of [...x.sifirlanan, ...x.belirsiz]) liste.add(s.productId);
         belirsiz += x.belirsiz.length;
+        const eski = g.hareketler;
+        const sifir = (b: { belge: number; productId: string }) => eski.some((m) => m.ref === String(b.belge) && m.productId === b.productId && m.qty === 0);
         // Reddedilen satır yoksa hiçbir 0 hareketi belirsiz değildir
-        if (!olaylar.some((o) => o.tur === 'sayim' && o.satirlar.some((s) => !s[3]))) expect(x.belirsiz).toEqual([]);
-        if (!bolundu) for (const b of x.belirsiz) expect(g.hareketler.some((m) => m.ref === String(b.belge) && m.productId === b.productId && m.qty === 0)).toBe(true);
+        if (!olaylar.some((o) => o.tur === 'sayim' && o.satirlar.some((s) => !s[3]))) expect(x.belirsiz.filter(sifir)).toEqual([]);
+        // Katalog aynıysa: 0 hareketi ya da yalnız reddedilen satırı olan sessiz ürün
+        const reddedilen = (b: { belge: number; productId: string }) => olaylar.some((o) => o.tur === 'sayim' && o.id === b.belge && o.satirlar.some((r) => !r[3] && bugun[r[0]] === b.productId));
+        if (!bolundu) expect(x.belirsiz.every((b) => sifir(b) || reddedilen(b))).toBe(true);
         g = yaz(g, { silinen }, x);
       }
       expect(kesinler(g, liste)).toEqual(kesinler(dogru, liste));
@@ -578,6 +584,19 @@ describe('eski sayım: ayrıntısı sonradan panelden, bugünkü katalogla', () 
     // Hangi satırların reddedildiği bilinmiyor
     expect(sil(iki(false, true), { satirlar, reddedilen: null })).toMatchObject({ x: { degisen: [], belirsiz: [{ belge: 2, productId: 'cift' }] }, bakiye: { cift: 60 } });
   });
+  it('reddedilen baş satır ürüne sayımdan sonra bağlanmış olabilir: sayılan beklenene eşitse ürün listede', () => {
+    // Sayım günü 1 numaralı satır başka ürünündü: onaylı 2 numara 56 saydı, beklenen 56, hareket 0
+    const olaylar = [kabul(10, 1, [[2, 60]]), satis(20, 4, { urun: 'cift' }), sayim(30, 2, [[2, 56, 28, true]])];
+    const belirsiz = { x: { degisen: [], belirsiz: [{ belge: 2, productId: 'cift' }] }, bakiye: { cift: 60 } };
+    const red: StokSayimAyrintisi['reddedilen'] = [[1, 'cift', 9, null]];
+    expect(sil(olaylar, { reddedilen: red })).toMatchObject(belirsiz);
+    // Adedin bir parçası, onaylı satırdan büyük numaralı reddedilen satırda
+    const uc = { satirlar: [[2, 'cift', 50, 28]], reddedilen: [...red, [6, 'cift', 6, null]] } as Partial<StokSayimAyrintisi>;
+    expect(sil(olaylar, uc)).toMatchObject(belirsiz);
+    expect(sil(olaylar, { ...uc, reddedilen: [...red, [6, 'cift', null, null]] })).toMatchObject(belirsiz);
+    // Hiçbir toplam beklenene eşit değil: hareket sayım değildir
+    expect(sil(olaylar, { ...uc, reddedilen: [...red, [6, 'cift', 7, null]] })).toMatchObject({ x: { degisen: [], belirsiz: [] } });
+  });
   it('ürünün bugün yalnız reddedilen satırı var: baş o satırsa hareketi sayım değildir; baş olabilecek onaylı satır varsa ürün listede', () => {
     expect(sil(iki(false, true), {}, BOLUNMUS)).toMatchObject({ x: { degisen: [], belirsiz: [] }, bakiye: { cift: 60 } });
     const tersi: Partial<StokSayimAyrintisi> = { satirlar: [[1, 'ikiz', 36, 27]], reddedilen: [[2, 'cift', 20, 28]] };
@@ -617,6 +636,13 @@ describe('eski sayım: ayrıntısı sonradan panelden, bugünkü katalogla', () 
     const olaylar = (n: number) => [kabul(10, 1, [[3, 10]]), satis(20, n), sayim(30, 2, [], { sifirla: true, atlanan: ['havlu'] })];
     expect(sil(olaylar(1))).toMatchObject({ x: { sifirlanan: [] }, bakiye: { havlu: 10 } });
     expect(sil(olaylar(10))).toMatchObject({ x: { sifirlanan: [{ belge: 2, productId: 'havlu', qty: -10, kesin: false }] }, bakiye: { havlu: 0 } });
+  });
+  it('sessiz ürüne sayımdan sonra bağlanmış satır onu sayılmış göstermez: sıfırlama satırı eklenmez, ürün listede', () => {
+    // Sayım günü 1 numaralı satır başka ürünündü; bugün havluya bağlı, havlunun belgede hareketi yok
+    const olaylar = [kabul(10, 1, [[3, 10], [4, 5]]), satis(20, 10), sayim(30, 2, [[4, 5, 27, true]], { sifirla: true })];
+    const listede = { x: { sifirlanan: [], belirsiz: [{ belge: 2, productId: 'havlu' }] }, bakiye: { havlu: 10 } };
+    expect(sil(olaylar, { satirlar: [[4, 'yastik', 5, 27], [1, 'havlu', 3, 27]] })).toMatchObject(listede);
+    expect(sil(olaylar, { reddedilen: [[1, 'havlu', 3, null]] })).toMatchObject(listede);
   });
   it('uygulanmayan satırın ürünü sıfırlanmaz', () => {
     const olaylar = [kabul(10, 1, [[5, 10]]), satis(20, 10, { urun: 'kumas' }), sayim(30, 2, [[5, 0, 27, true]], { sifirla: true })];
@@ -777,6 +803,15 @@ describe('arşiv kuralı', () => {
     expect(k([[1, 30, 27, true], [2, 20, 28, false]])).toEqual(['cift']);
     expect(k([[1, 36, 27, true], [2, 20, 28, false]])).toEqual(['cift']);
     expect(k([[1, 30, 27, false], [2, 20, 28, true]])).toEqual([]);
+  });
+  it('reddedilen baş satır ürüne koduyla bağlanıyorsa o gün başka ürünün olabilirdi: ürün şüpheli; kasanın kendi ayrıntısı ne diyorsa o', () => {
+    const s = sayim(30, 2, [[1, 30, 27, false], [2, 20, 28, true]]);
+    const x = oynat([kabul(10, 1, [[1, 60]]), satis(20, 4, { urun: 'cift' }), s], () => ONCE);
+    const l = arsivi(x, s, ONCE).map((r) => (r.perakendeId === 1 ? { ...r, urun: { ...r.urun!, kimlikle: false } } : r));
+    const k = (detail: StokSayimAyrintisi | null) => arsivKarari({ ...x.belgeler[1]!, detail }, x.hareketler, l, [31]).supheli;
+    expect(k(null)).toEqual(['cift']);
+    expect(k(x.belgeler[1]!.detail)).toEqual([]);
+    expect(k({ ...x.belgeler[1]!.detail!, reddedilen: [[1, 'ikiz', 30, 27]] })).toEqual(['cift']);
   });
   it('onarımda eksik sıfırlama satırı: bütün satırlar bir ürüne bağlanıyorsa eklenir, bağlanmıyorsa ürün listelenir', () => {
     const s = sayim(30, 2, [[1, 30, 27, true], [2, 20, 28, true]], { sifirla: true });

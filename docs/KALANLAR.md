@@ -9,7 +9,7 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 25 Aralık 2026 (0.107.0'a kadar her şey ana dalda, #447; 0.108.0 `zebra-her-modeli-tani` dalında, #451).
+Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.110.0 `zebra-her-modeli-tani` dalında, #451).
 
 ## 0. Şu anki durum (24 Aralık 2026)
 
@@ -87,7 +87,7 @@ Son güncelleme: 25 Aralık 2026 (0.107.0'a kadar her şey ana dalda, #447; 0.10
   6. İki yazıcı takılıyken on fiş fiş yazıcısından çıkar, etiket yazıcısından hiç çıkmaz.
   7. Gün kapalıyken panelde değişen fiyat: Ürünleri yenile, sonra indirimli etiket.
   8. Mağazanın profilinde `etiket` özelliği var (panelden açılır).
-- **Zebra etiket yazıcıları modelinden tanınır, yazıldı** (0.108.0, göç yok; dal `zebra-her-modeli-tani`, #451; docs/05 §3
+- **Zebra etiket yazıcıları modelinden tanınır, yazıldı** (0.110.0, göç yok; dal `zebra-her-modeli-tani`, #451; docs/05 §3
   "Zebra"): bağlı yazıcıya modeli ve çözünürlüğü sorulur, dar kafalı modelde etiket kafanın genişliğinde çizilir, her etiket
   başka programdan kalan ayarı sıfırlar. 300 dpi henüz basılmaz (sonraki dilim). **Gerçek Zebra'da hiç denenmedi;** yalnız
   mağazada görülebilecekler:
@@ -115,6 +115,9 @@ Son güncelleme: 25 Aralık 2026 (0.107.0'a kadar her şey ana dalda, #447; 0.10
   `deneme-stok-bekcisi`, #448; docs/03 §4.3): stok tutan mağazada "Denemeyi bitir" ve "Geçişi tamamla", sayım uygulanmışsa
   stok hareketi olan günün silinmesi 409 `stok_korunuyor`. Kafe ve stoksuz mağaza aynı. Kalan: stoğu koruyarak bitiren
   sürüm; o gelince bu ret kalkar.
+- **Deneme bitişini panele sırayla bildiren kuyruk, yazıldı** (0.109.0, göç yok; dal `deneme-devir-kuyrugu`, #450; docs/03 §4l
+  "Denemenin devri"): kasa ile panelin stok seviyesi 4 olana kadar uykudadır, bugünkü istekler değişmez. Panel eşi lafmaliyet
+  #625. Kalan: denemeyi sayımları koruyarak bitiren akış mesajı yazacak, seviye 4 onunla açılacak.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.

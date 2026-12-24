@@ -458,9 +458,9 @@ fişi Türkçe olan mağazada hiçbir şey değişmez. Denetim: `tests/magaza-fi
 **Etiket yazıcısı ve Etiket bas ekranı (0.107.0, 24 Aralık 2026; yalnız etiket basımı açık mağazada).** Yazıcı USB'ye
 takılır, sürücü kurulmaz; kasa onu birkaç saniyede bulur. Tek renk doğrudan termal, 203 dpi, TSPL ya da ZPL konuşan bir
 model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Brother QL uygun değil. Zebra'nın ZPL konuşan
-203 dpi modellerinin hepsi tanınır (ZD, GC, GK, GX, GT, ZT, ZM ve öbürleri; 0.108.0).
+203 dpi modellerinin hepsi tanınır (ZD, GC, GK, GX, GT, ZT, ZM ve öbürleri; 0.110.0).
 
-- **Zebra (0.108.0):**
+- **Zebra (0.110.0):**
   - **Windows yazıcısı kurulmaz, kuruluysa kaldırılır.** Zebra'nın kendi Windows yazıcısı (adı "ZDesigner …") yazıcıyı tutarsa
     AsilPOS ona ulaşamaz; ekran bunu söyler. Ayarlar › Bluetooth ve cihazlar › Yazıcılar ve tarayıcılar'da yazıcıyı kaldırın.
     Sonra sürücüsünü de kaldırın ki Windows yazıcı takılınca yeniden kurmasın: Yazdırma sunucusu özellikleri › Sürücüler ›
