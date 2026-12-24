@@ -19,6 +19,7 @@ import { useAuth } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { type Ceviri, useT } from '@/lib/dil';
 import { tusMetni } from '@/lib/numpad';
+import { satisAnahtari } from '@/lib/magaza-dili';
 import { useEk, useKapi } from '@/lib/profilKapisi';
 import { closeFlowBody, type FarkIpucu, farkIpuclari, handoverFromKeep, keepFromHandover, splitError, suggestedKeep } from '@/lib/cashCount';
 import { cn } from '@/lib/cn';
@@ -271,7 +272,7 @@ export function DayCloseFlow({
         // Bu arada açılan ya da elle kapatılacak adisyon: liste yenilenir, akış başa döner
         hadChecks.current = true;
         void qc.invalidateQueries({ queryKey: OPEN_CHECKS_KEY });
-        toast.warn(t('gunSonu.acikVar'));
+        toast.warn(t(satisAnahtari('gunSonu.acikVar', magaza)));
         go(0);
       } else if (e instanceof ApiError && e.code === 'close_reason_required') {
         setReasonAsked(errorMessage(e));
@@ -392,7 +393,7 @@ export function DayCloseFlow({
         {step === 0 && (
           <>
             <OpenChecks dayId={day.id} />
-            {openCount > 0 && <p className="text-pretty text-sm text-muted">{t('gunSonu.acikOnce')}</p>}
+            {openCount > 0 && <p className="text-pretty text-sm text-muted">{t(satisAnahtari('gunSonu.acikOnce', magaza))}</p>}
           </>
         )}
 

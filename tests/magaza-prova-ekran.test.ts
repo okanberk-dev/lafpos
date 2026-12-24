@@ -216,6 +216,8 @@ describe('mağaza', () => {
       // Gün sonunda açık satışları kapatma penceresinin örneği de mağazanın
       expect(e.kapatma!.some((y) => y.includes(dil === 'en' ? '(staff use, owner’s account)' : '(personel kullanımı, patron hesabı)'))).toBe(true);
       for (const x of OTEKI[dil]) expect(e.oteki!.some((y) => y.includes(x)), x).toBe(true);
+      expect(e.kapatma!.filter((x) => KAFE_SOZU[dil].test(x))).toEqual([]);
+      if (dil === 'tr') expect(e.kapatma).toContain('1 açık satışı kapatmak istediğinize emin misiniz?');
       // Sayımda satır: beklenen 4.500, altında tek satır açıklama; ötekinde ve değişimsiz günde yok
       const metin = e.sayim.join('\n').replaceAll('\u00a0', ' ');
       expect(metin).toContain(dil === 'en' ? 'System KES 4,500 · transactions: 1\nKES 300 exchanged from an earlier day’s receipt is not counted here' : 'Sistem ₺4.500,00 · 1 işlem\nÖnceki günün fişinden değişimle geçen ₺300,00 burada sayılmaz');

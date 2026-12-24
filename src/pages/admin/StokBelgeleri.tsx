@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
 import { useT } from '@/lib/dil';
+import { type BekleyenOkutma, useBekleyenOkutmalar } from '@/lib/okutma-kuyrugu';
 import { toast } from '@/lib/toast';
 import { belgeAdi } from './BelgeOkutma';
 
@@ -21,7 +22,8 @@ const ANAHTAR = ['sync', 'stok-belgeler'] as const;
  * (belgedeki depo kasada tanımlı değilse o da), son uygulananları gösterir. "Panelden belgeleri al" en sık 30 saniyede
  * bir (sunucu da denetler). Ekran açılınca liste arka planda en sık dakikada bir çekilir (ilk okumanın `ekran=1`'i).
  * Panelde açık sayım, mal kabul ve stok çıkışları üstte, türü, sayımın kapsamı ve iç depodaysa yeriyle: "Okut" kasadan
- * okutma penceresini açar (KP-55, `BelgeOkutma`)
+ * okutma penceresini açar (KP-55, `BelgeOkutma`). Sayıldığı doğrulanmamış ya da sayılmamış okutması olan belgeler (kapanmış
+ * olsa da) en üstte uyarıyla durur
  */
 export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) => void }) {
   const t = useT();
@@ -57,66 +59,88 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
         </Button>
       }
     >
-      {q.isPending ? (
-        <ListSkeleton rows={3} className="p-0" />
-      ) : q.isError ? (
-        <ErrorState compact title={t('stok.belgeler.durumAlinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
-      ) : (
-        <div className="space-y-4">
-          <p className="text-sm text-[var(--admin-text-soft)]">{t('stok.belgeler.aciklama')}</p>
-          {!d!.bagli ? (
-            <Notice tone="info">{t('stok.belgeler.bagliDegil')}</Notice>
-          ) : !d!.panelStok ? (
-            <Notice tone="info">{t('stok.belgeler.panelGondermiyor')}</Notice>
-          ) : null}
-          {d!.hata && (
-            <Notice tone="warn" title={t('stok.belgeler.hataBaslik')}>
-              {d!.sonDeneme ? `${fmtDateTime(d!.sonDeneme)} · ` : ''}
-              {d!.hata}
-            </Notice>
-          )}
-          {d!.gidecek > 0 && <p className="text-xs text-[var(--admin-text-mute)]">{t('stok.belgeler.gidecek', { sayi: d!.gidecek })}</p>}
-          {d!.acik.length > 0 && (
-            <section>
-              <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.acik')}</h3>
-              <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
-                {d!.acik.map((b) => (
-                  <AcikSatiri key={b.belge} b={b} onOkut={() => onOkut(b)} />
-                ))}
-              </ul>
-            </section>
-          )}
-          {d!.bekleyenler.length > 0 && (
-            <section>
-              <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.bekleyenler')}</h3>
-              <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
-                {d!.bekleyenler.map((b) => (
-                  <BekleyenSatiri key={b.belge} b={b} />
-                ))}
-              </ul>
-            </section>
-          )}
-          {d!.uygulananlar.length > 0 ? (
-            <section>
-              <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.uygulananlar')}</h3>
-              <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
-                {d!.uygulananlar.map((u) => (
-                  <UygulananSatiri key={u.belge} u={u} />
-                ))}
-              </ul>
-            </section>
-          ) : (
-            d!.bekleyenler.length === 0 &&
-            d!.acik.length === 0 && (
-              <EmptyState bare icon={<FileCheck2 />} title={t('stok.belgeler.bos')}>
-                {t('stok.belgeler.bosMetin')}
-              </EmptyState>
-            )
-          )}
-        </div>
-      )}
+      {/* Kasaya ulaşılamazken de görünür: liste alınamasa bile bekleyen okutma kaybolmaz */}
+      <div className="space-y-4">
+        <SayilmayanOkutmalar onAc={onOkut} />
+        {q.isPending ? (
+          <ListSkeleton rows={3} className="p-0" />
+        ) : q.isError ? (
+          <ErrorState compact title={t('stok.belgeler.durumAlinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm text-[var(--admin-text-soft)]">{t('stok.belgeler.aciklama')}</p>
+            {!d!.bagli ? (
+              <Notice tone="info">{t('stok.belgeler.bagliDegil')}</Notice>
+            ) : !d!.panelStok ? (
+              <Notice tone="info">{t('stok.belgeler.panelGondermiyor')}</Notice>
+            ) : null}
+            {d!.hata && (
+              <Notice tone="warn" title={t('stok.belgeler.hataBaslik')}>
+                {d!.sonDeneme ? `${fmtDateTime(d!.sonDeneme)} · ` : ''}
+                {d!.hata}
+              </Notice>
+            )}
+            {d!.gidecek > 0 && <p className="text-xs text-[var(--admin-text-mute)]">{t('stok.belgeler.gidecek', { sayi: d!.gidecek })}</p>}
+            {d!.acik.length > 0 && (
+              <section>
+                <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.acik')}</h3>
+                <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
+                  {d!.acik.map((b) => (
+                    <AcikSatiri key={b.belge} b={b} onOkut={() => onOkut(b)} />
+                  ))}
+                </ul>
+              </section>
+            )}
+            {d!.bekleyenler.length > 0 && (
+              <section>
+                <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.bekleyenler')}</h3>
+                <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
+                  {d!.bekleyenler.map((b) => (
+                    <BekleyenSatiri key={b.belge} b={b} />
+                  ))}
+                </ul>
+              </section>
+            )}
+            {d!.uygulananlar.length > 0 ? (
+              <section>
+                <h3 className={BOLUM_BASLIGI}>{t('stok.belgeler.uygulananlar')}</h3>
+                <ul className="mt-1 divide-y divide-[var(--admin-divider)]">
+                  {d!.uygulananlar.map((u) => (
+                    <UygulananSatiri key={u.belge} u={u} />
+                  ))}
+                </ul>
+              </section>
+            ) : (
+              d!.bekleyenler.length === 0 &&
+              d!.acik.length === 0 && (
+                <EmptyState bare icon={<FileCheck2 />} title={t('stok.belgeler.bos')}>
+                  {t('stok.belgeler.bosMetin')}
+                </EmptyState>
+              )
+            )}
+          </div>
+        )}
+      </div>
     </Card>
   );
+}
+
+/** Kasanın yanıtlamadığı ya da reddettiği okutmalar, belge başına (src/lib/okutma-kuyrugu.ts) */
+function SayilmayanOkutmalar({ onAc }: { onAc: (b: StokAcikBelgeDTO) => void }) {
+  const t = useT();
+  const belgeler = new Map<number, BekleyenOkutma[]>();
+  for (const o of useBekleyenOkutmalar()) if (o.durum !== 'gidiyor') belgeler.set(o.belge.belge, [...(belgeler.get(o.belge.belge) ?? []), o]);
+  return [...belgeler.values()].map((l) => {
+    const b = l[0]!.belge;
+    return (
+      <Notice key={b.belge} tone="warn" title={belgeAdi(t, b)}>
+        <p>{t('stok.okutma.dogrulanmayan', { sayi: l.length })}</p>
+        <Button size="sm" className="mt-2" onClick={() => onAc(b)} aria-label={t('stok.okutma.gosterBelge', { belge: belgeAdi(t, b) })}>
+          {t('stok.okutma.goster')}
+        </Button>
+      </Notice>
+    );
+  });
 }
 
 function AcikSatiri({ b, onOkut }: { b: StokAcikBelgeDTO; onOkut: () => void }) {

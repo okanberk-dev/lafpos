@@ -315,7 +315,7 @@ describe('açık adisyon adı ve elle kapatma nedeni', () => {
   it('toplu kapatmada kapanmayanın nedeni: Türkçede sunucunun metni, İngilizcede kodundan; mağazada "sale"', async () => {
     const { atlamaNedeni } = await load('src/pages/cash/OpenChecks.tsx');
     const s = (code: string, reason = 'Sunucunun metni') => ({ code, reason });
-    for (const kod of ['changed', 'order_closed', 'paid', 'baska']) for (const magaza of [true, false]) expect(atlamaNedeni(s(kod), 'tr', magaza)).toBe('Sunucunun metni');
+    for (const kod of ['changed', 'order_closed', 'paid', 'baska']) for (const magaza of [true, false]) expect(atlamaNedeni(s(kod), 'tr', magaza)).toBe(kod === 'changed' && magaza ? 'Siz listeye baktıktan sonra değişti; satışı açıp bakın ya da yeniden deneyin' : 'Sunucunun metni');
     expect(atlamaNedeni(s('changed'), 'en', true)).toBe('It changed after you opened the list; open the sale and check, or try again');
     expect(atlamaNedeni(s('changed'), 'en', false)).toBe('It changed after you opened the list; open the bill and check, or try again');
     expect(atlamaNedeni(s('order_closed'), 'en', true)).toBe('It was closed in the meantime');
@@ -334,6 +334,22 @@ describe('açık adisyon adı ve elle kapatma nedeni', () => {
     expect(odenmezSubtitle([k(1000), k(2900), k(0, true)], false, trT)).toBe(`2 adisyon: ${compCloseSubtitle('odenmez', tl(3900))}. 1 boş adisyon silinir`);
     expect(odenmezSubtitle([k(1000)], true, trT)).toBe("1 adisyon ciro dışı kapanır; seçilen kişinin adına ödenmez olarak raporda ve Z'de ayrı görünür");
     for (const blind of [true, false]) expect(turkce(odenmezSubtitle([k(1000), k(0, true)], blind, enT))).toBeNull();
+  });
+
+  it('Türkçe mağazada "satış": adisyon diyen her metnin mağazadaki hâli var, kafede ve İngilizcede metin aynı', async () => {
+    const { satisAnahtari } = await load('src/lib/magaza-dili.ts');
+    const adisyonlu = (Object.keys(tr) as DilAnahtari[]).filter((a) => a.startsWith('acikSatis.') && /adisyon/i.test(tr[a]));
+    expect(adisyonlu.length).toBeGreaterThan(20);
+    for (const a of [...adisyonlu, 'gunSonu.acikOnce', 'gunSonu.acikVar'] as DilAnahtari[]) {
+      const m = satisAnahtari(a, true) as DilAnahtari;
+      expect(m, a).toBe(`${a}Magaza`);
+      expect(tr[m], m).toMatch(/satış/i);
+      expect(tr[m], m).not.toMatch(/adisyon/i);
+      expect(en[m], m).toBe(en[a]);
+      expect(satisAnahtari(a, false)).toBe(a);
+    }
+    // Mağazadaki hâli olmayan anahtar kendisi
+    expect(satisAnahtari('acikSatis.hepsiniKapat', true)).toBe('acikSatis.hepsiniKapat');
   });
 });
 

@@ -3,11 +3,11 @@ import { createElement, type FC, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Dil, etkinDiliKur } from '@shared/dil';
 import type { BootstrapDTO, OrderDTO } from '@shared/types';
 import type { PendingLine } from '../src/lib/cart';
-import { useDil } from '../src/lib/dil';
+import { sayfaDiliniGeriVer, useDil } from '../src/lib/dil';
 import { displayOrder } from '../src/lib/estimate';
 
 /**
@@ -88,13 +88,27 @@ describe('müşterinin gördüğü ekranlar', () => {
     const kaynak = readFileSync(new URL('../src/pages/PickupBoardPage.tsx', import.meta.url), 'utf8');
     expect(kaynak).toMatch(/useLayoutEffect\(\(\) => \{\s*document\.documentElement\.lang = dilEtiketi\(sayfaDili\);\s*\}\);/);
     expect(kaynak).toMatch(/const iletiDili = kapali\(board\.error\) \? board\.error\.data\?\.dil : dil;/);
-    expect(kaynak).toContain('document.documentElement.lang = onceki;');
+    // Kapanınca ekranın o anki dili yazılır: sayfa açıkken gelen kişinin dili (açılıştaki değer değil)
+    expect(kaynak).toContain('useLayoutEffect(() => sayfaDiliniGeriVer, []);');
+    const html = { lang: 'tr' };
+    vi.stubGlobal('document', { documentElement: html });
+    try {
+      for (const [dil, etiket] of [['en', 'en'], ['tr', 'tr']] as const) {
+        useDil.setState({ dil });
+        html.lang = dil === 'en' ? 'tr' : 'en';
+        sayfaDiliniGeriVer();
+        expect(html.lang).toMatch(new RegExp(`^${etiket}`));
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
 describe('kâğıdın ve müşteri ekranlarının kaynağı kişinin dilini içe aktarmaz', () => {
-  // Şubenin dilini alıp metni kuran yardımcılar serbest; ekranın ve kişinin dilini okuyanlar yasak
-  const SERBEST = new Set(['fisDili', 'cevir', 'buyuk', 'gecerliDil', 'VARSAYILAN_DIL', 'dilEtiketi', 'Dil', 'DilAnahtari', 'Degerler']);
+  // Şubenin dilini alıp metni kuran yardımcılar serbest (`sayfaDiliniGeriVer` sayfadan çıkarken çalışır); ekranın ve kişinin
+  // dilini okuyanlar yasak
+  const SERBEST = new Set(['fisDili', 'cevir', 'buyuk', 'gecerliDil', 'VARSAYILAN_DIL', 'dilEtiketi', 'Dil', 'DilAnahtari', 'Degerler', 'sayfaDiliniGeriVer']);
   it.each(['src/lib/print.tsx', 'src/pages/CustomerDisplayPage.tsx', 'src/pages/PickupBoardPage.tsx', 'src/components/display/CustomerDisplayView.tsx', 'shared/kasa-raporu-metni.ts'])('%s', (dosya) => {
     const kaynak = readFileSync(new URL(`../${dosya}`, import.meta.url), 'utf8');
     for (const m of kaynak.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'([^']+)'/g)) {

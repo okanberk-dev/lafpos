@@ -97,7 +97,8 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
    (Türkçesi aynısı), ekran `useMagazaT()` ile okunur. Sunucunun metni ve hata bildirimi (`sunucuMetni`, `errorMessage`)
    şubenin sözünü açılış verisinden bilir. Mağazada okunan metin düğmeyi mağazadaki adıyla anar
    (`tests/ingilizce-etiketler.test.ts`). Türkçesi de değişen metnin ayrı anahtarı vardır (`ayarlar.otoGunSonu.ipucuMagaza`,
-   `rol.magaza.kasiyer`); ekran şubenin kapısına bakıp seçer. Rolün adı kasanın
+   `rol.magaza.kasiyer`); ekran şubenin kapısına bakıp seçer. Pencerenin bütünü değişiyorsa `useSatisT()` ile okunur:
+   `<anahtar>Magaza` varsa onu alır (gün sonunun açık satışları). Rolün adı kasanın
    ekranında `useRolAdi()` ile okunur; Uzaktan'ın hesap sekmeleri rolün genel adını yazar.
 7. Metni kaynakta arayan test dosyayı `tests/turkce-kaynak.ts` ile okur: sözlük çağrılarının yerine Türkçesi konur, test
    Türkçe ekranın yazdığını denetlemeye devam eder.

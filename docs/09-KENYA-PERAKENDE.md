@@ -517,7 +517,7 @@ numarası sıra değildir: bağlayıcı olan **Bağımlı** sütunudur.
 | KP-38 | kasa, panel | Mağazalar arası stok aktarımı (ikinci mağaza açılırsa) |
 | KP-39 | kasa | El terminali: AsilPOS'u açan, cihazın yazıcısını ve kartını kullanan Android uygulaması (cihaz belli olunca) |
 | KP-40 | kasa, panel | Sürüm halkası (DS-12): Kenya kasası güncellemeyi ileri alınınca alır |
-| KP-52 | panel | Etiket basımı: raf etiketi (ad, fiyat, barkod) ve barkodsuz ürüne mağaza içi kod, A4 etiket kâğıdına PDF. **Koşul:** §9 soru 6'nın yanıtı "barkodsuz ürün var" ise ilk açılış kümesine girer. Kasada rulo etiket yazıcısının ilk adımı (0.104.1): takılı etiket yazıcısı fiş yazıcısı seçilmez (docs/05 §3). Kasada Etiket bas ekranı ve USB etiket yazıcısı yazıldı (0.105.0; docs/05 §3), gerçek yazıcıyla denenmedi |
+| KP-52 | panel | Etiket basımı: raf etiketi (ad, fiyat, barkod) ve barkodsuz ürüne mağaza içi kod, A4 etiket kâğıdına PDF. **Koşul:** §9 soru 6'nın yanıtı "barkodsuz ürün var" ise ilk açılış kümesine girer. Kasada rulo etiket yazıcısının ilk adımı (0.104.1): takılı etiket yazıcısı fiş yazıcısı seçilmez (docs/05 §3). Kasada Etiket bas ekranı ve USB etiket yazıcısı yazıldı (0.106.0; docs/05 §3), gerçek yazıcıyla denenmedi |
 | KP-54 | panel | Yurt dışı şubenin muhasebe sağlayıcısı bağlantısı (mağazanın seçtiği yazılım; §9 soru 14): şubenin kendi yetkilisi bağlar ve ayırır (KP-34), "ayır" belirteci sağlayıcıda iptal eder, belirtecin her kullanımı işlem geçmişinde, sır yedeğe girmez; faturalara para birimi (yalnız ekleme) ve o şube için ilgili ekranların açılması; L'Affogato yöneticisinin bu veriye erişimi sahibin kararı (§9 soru 13). **Koşul:** soru 14'ün yanıtı ve müşavirin onayı; P3, P4, KP-20 yayında |
 
 ## 5. Sıra

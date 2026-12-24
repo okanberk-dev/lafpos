@@ -277,9 +277,16 @@ export function SlipCounts({
           const isCari = cari.has(m.methodId);
           // Geri verilen alınandan fazlaysa slipin toplamı eksidir: yazılacak tutar yok (önceden yazılmışsa düzeltilsin diye durur)
           const netIade = (m.expected ?? 0) < 0 && counted == null;
+          // Satırın notları kutunun yanındaki dar sütunda çok satıra iner: varsa satırın altında, kutuyla farkın da altından geçer
+          const notlar = [
+            m.oncekiGunden ? t('sayim.slip.degisimden', { tutar: tl(m.oncekiGunden) }) : null,
+            m.iade ? t('sayim.slip.iadeden', { tutar: tl(m.iade) }) : null,
+            netIade ? t('sayim.slip.netIade') : null,
+          ].filter((x) => x !== null);
           return (
-            <div key={m.methodId} className="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2">
-              <span className="min-w-0 flex-1 text-sm">
+            <div key={m.methodId} className={cn('flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2', notlar.length > 0 && 'flex-wrap gap-y-1')}>
+              {/* Notlu satır sarar: en dar telefonda ad ve sistem tutarı kendi satırına geçer, kutunun altında kalmaz */}
+              <span className={cn('min-w-0', notlar.length > 0 ? 'flex-[1_1_5.5rem]' : 'flex-1', 'text-sm')}>
                 <span className="font-medium">{hazirAd('odeme', m.name)}</span>
                 {/* Telefondan alınan yemek kartının slibi yok: uygulamanın günlük toplamı sorulur */}
                 {m.phoneApp && <span className="block text-xs text-ink-2">{t('sayim.slip.telefonToplam')}</span>}
@@ -290,10 +297,17 @@ export function SlipCounts({
                     {` · ${t('sayim.slip.islem', { sayi: m.count ?? 0 })}`}
                   </span>
                 )}
-                {!!m.oncekiGunden && <span className="block text-xs text-muted">{t('sayim.slip.degisimden', { tutar: tl(m.oncekiGunden) })}</span>}
-                {!!m.iade && <span className="block text-xs text-muted">{t('sayim.slip.iadeden', { tutar: tl(m.iade) })}</span>}
-                {netIade && <span className="block text-xs text-muted">{t('sayim.slip.netIade')}</span>}
               </span>
+              {/* Okuma sırası adın ardından (kutudan önce), yeri en altta */}
+              {notlar.length > 0 && (
+                <span className="order-last basis-full text-pretty text-xs text-muted" data-slip-not="">
+                  {notlar.map((x) => (
+                    <span key={x} className="block">
+                      {x}
+                    </span>
+                  ))}
+                </span>
+              )}
               {!netIade && (
                 <input
                   defaultValue={counted != null ? String(counted / 100).replace('.', ',') : ''}
@@ -311,7 +325,7 @@ export function SlipCounts({
                   className={cn(fieldClass, 'tabular h-11 w-28 shrink-0 px-3 text-right')}
                 />
               )}
-              {!blind && <span className={cn('tabular w-24 shrink-0 text-right text-sm font-semibold', d == null ? 'text-muted' : d === 0 ? 'text-success-ink' : 'text-danger-ink')}>{d == null ? '—' : signedTL(d)}</span>}
+              {!blind && <span className={cn('tabular w-24 shrink-0 text-right text-sm font-semibold', notlar.length > 0 && 'ml-auto', d == null ? 'text-muted' : d === 0 ? 'text-success-ink' : 'text-danger-ink')}>{d == null ? '—' : signedTL(d)}</span>}
             </div>
           );
         })}

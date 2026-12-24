@@ -452,7 +452,7 @@ verisine ve Uzaktan özetine yazılmaz (Uzaktan'ın ayar farkı eksik alanı var
 şube profili uygulanınca): işyeri nüshası ve KDV dökümü kapalı, sağ boşluk 4 mm; sahibin sonraki seçimi ezilmez. Kafede ve
 fişi Türkçe olan mağazada hiçbir şey değişmez. Denetim: `tests/magaza-fisi-ayari.test.ts`, `tests/fis-kenya.test.ts`,
 `tests/fis-bicimi.test.ts`, `e2e/fis.mjs` (iki yolda 4 mm payla bütün örnek fişler, iade kodu görüntüden okunur).
-**Etiket yazıcısı ve Etiket bas ekranı (0.105.0, 24 Aralık 2026; yalnız etiket basımı açık mağazada).** Yazıcı USB'ye
+**Etiket yazıcısı ve Etiket bas ekranı (0.106.0, 24 Aralık 2026; yalnız etiket basımı açık mağazada).** Yazıcı USB'ye
 takılır, sürücü kurulmaz; kasa onu birkaç saniyede bulur. Tek renk doğrudan termal, 203 dpi, TSPL ya da ZPL konuşan bir
 model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Brother QL uygun değil.
 

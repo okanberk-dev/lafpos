@@ -892,7 +892,10 @@ export const OLAY_TURU = 'olaylar' as const;
 
 /** Okutma olayının panele giden biçimi (sözleşme › Bildirimler, "Olay") */
 export interface KasaOlayi {
-  /** Okutmada bir kez üretilen uuid: olayın tekrar anahtarı, her denemede aynı */
+  /**
+   * Okutmada bir kez üretilen uuid: olayın tekrar anahtarı, tarayıcıdan kasaya ve kasadan panele her denemede aynı.
+   * Okutan sayfa üretir; kimlik göndermeyen eski sayfanın okutmasında ve geri almada kasa üretir
+   */
   id: string;
   perakendeId: number | null;
   barkod: string | null;
@@ -947,12 +950,23 @@ export function okutulanUrun(t: Tx, kod: string): { id: string; ad: string; pera
   return bulunan.size === 1 ? [...bulunan.values()][0]! : null;
 }
 
+/** Kimliğin kasadaki kaydı, hangi belgede olursa olsun (panel de kimliği bütün belgelerde bir kez yazar) */
+export function kimlikKaydi(t: Tx, id: string): OlayKaydi | null {
+  // Kimlik biçimi denetlenmeden LIKE'a girmez
+  if (!OLAY_KIMLIGI.test(id)) return null;
+  const r = t
+    .select({ payload: schema.outbox.payload })
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), eq(schema.outbox.kind, OLAY_TURU), like(schema.outbox.dedupeKey, `olay:%:${id}`)))
+    .get();
+  return r && olayKaydiMi(r.payload) ? r.payload : null;
+}
+
 /** Okutmayı giden kutusuna yazar (olay başına bir kayıt; dedupe anahtarı belge ve olay kimliği) */
 export function okutmayiKuyrugaYaz(t: Tx, k: OlayKaydi, now: number): void {
-  const anahtar = olayAnahtari(k.baglam.belge, k.olay.id);
-  // Okutmanın kimliğini sunucu üretir ve kimlik bir kez yazılır: her okutma kendi satırı, kendi kişisiyle durur
-  if (!OLAY_KIMLIGI.test(k.olay.id) || kayitBul(t, anahtar)) throw new Error('Okutmanın kimliği geçersiz ya da kullanılmış');
-  kayitYaz(t, anahtar, k, now);
+  // Kimlik bir kez yazılır: yeniden gelen okutmayı çağıran tanır (`belgeyeOkut`), buraya yalnız yeni kimlik gelir
+  if (!OLAY_KIMLIGI.test(k.olay.id) || kimlikKaydi(t, k.olay.id)) throw new Error('Okutmanın kimliği geçersiz ya da kullanılmış');
+  kayitYaz(t, olayAnahtari(k.baglam.belge, k.olay.id), k, now);
 }
 
 /** Belgenin okutma kayıtları (eskisi önce) */
@@ -981,12 +995,12 @@ const olayDurumu = (r: { sentAt: number | null; response: Record<string, unknown
   r.sentAt != null ? (eksikYazim(r) ? 'denetle' : 'gitti') : r.response ? 'yazilmadi' : 'bekliyor';
 
 /** Kasanın bu belgeye okuttuğu olay (kimliğiyle) ve durumu; geri alınmış mı */
-export function belgeOkutmasi(t: Tx, belge: number, id: string): { kayit: OlayKaydi; durum: StokOkutmaDurumu; geriAlindi: boolean } | null {
+export function belgeOkutmasi(t: Tx, belge: number, id: string): { kayit: OlayKaydi; at: number; durum: StokOkutmaDurumu; geriAlindi: boolean } | null {
   const rows = belgeKayitlari(t, belge);
   const r = rows.find((x) => (x.payload as OlayKaydi).olay.id === id);
   if (!r) return null;
   const geriAlindi = rows.some((x) => (x.payload as OlayKaydi).olay.geriAlinan === id && olayDurumu(x) !== 'yazilmadi');
-  return { kayit: r.payload as OlayKaydi, durum: olayDurumu(r), geriAlindi };
+  return { kayit: r.payload as OlayKaydi, at: r.createdAt, durum: olayDurumu(r), geriAlindi };
 }
 
 /** Pencerede gösterilen son okutmalar */

@@ -211,9 +211,18 @@ onSessionEnd(() => {
  */
 export function dilUygula(dil: Dil) {
   etkinDiliKur(dil);
+  sayfaDiliniYaz(dil);
+}
+
+function sayfaDiliniYaz(dil: Dil) {
   // DOM türü olmadan (açılış verisinin yolu bu modülü sunucunun tsconfig'iyle denetlenen testlerde de içe aktarır)
   const { document } = globalThis as unknown as { document?: { documentElement: { lang: string } } };
   if (document) document.documentElement.lang = dilEtiketi(dil);
+}
+
+/** Sayfanın dilini geçici olarak değiştiren ekran (çağrı ekranı) kapanınca: `<html lang>` yine ekranın o anki dili */
+export function sayfaDiliniGeriVer() {
+  sayfaDiliniYaz(useDil.getState().dil);
 }
 
 export const useDil = create<{ dil: Dil; hesap: Dil; setDil: (d: Dil) => void }>((set) => ({

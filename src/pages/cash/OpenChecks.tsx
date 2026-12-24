@@ -20,10 +20,10 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { markDayCloseResume } from '@/lib/dayCloseDraft';
-import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
+import { type Ceviri, useDilDegeri } from '@/lib/dil';
 import { hazirAd } from '@/lib/kafe-dil';
+import { satisAnahtari, useSatisT } from '@/lib/magaza-dili';
 import { useEk } from '@/lib/profilKapisi';
-import { magazaAnahtari } from '@/lib/sunucu-metni';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { OdenmezModal } from '../order/OdenmezModal';
@@ -65,13 +65,15 @@ export function elleNedeni(m: { code: string; reason: string }, dil: Dil): strin
 const ATLAMA_ILETISI: Record<string, DilAnahtari> = { changed: 'hata.adisyon.buAradaDegisti', order_closed: 'hata.adisyon.buAradaKapandi' };
 
 /**
- * Toplu kapatmada kapanmayan adisyonun nedeni: Türkçede sunucunun metni; öbür dillerde kodun iletisi (mağazada mağazanın
- * sözüyle), hatanın çevirisi, `acikSatis.elle.<kod>` ve en sonda sunucunun metni
+ * Toplu kapatmada kapanmayan adisyonun nedeni: Türkçede sunucunun metni (mağazada kodun iletisi mağazanın sözüyle
+ * değişiyorsa o); öbür dillerde kodun iletisi (mağazada mağazanın sözüyle), hatanın çevirisi, `acikSatis.elle.<kod>` ve en
+ * sonda sunucunun metni
  */
 export function atlamaNedeni(s: { code: string; reason: string }, dil: Dil, magaza: boolean): string {
-  if (dil === VARSAYILAN_DIL) return s.reason;
-  const ileti = Object.hasOwn(ATLAMA_ILETISI, s.code) ? ATLAMA_ILETISI[s.code] : null;
-  if (ileti) return cevir(dil, magazaAnahtari(ileti, magaza));
+  const kafede = Object.hasOwn(ATLAMA_ILETISI, s.code) ? ATLAMA_ILETISI[s.code]! : null;
+  const ileti = kafede && satisAnahtari(kafede, magaza);
+  if (dil === VARSAYILAN_DIL) return ileti && ileti !== kafede ? cevir(dil, ileti) : s.reason;
+  if (ileti) return cevir(dil, ileti);
   return hataCevirisi(s.code, undefined, undefined, dil) ?? elleNedeni(s, dil);
 }
 
@@ -90,7 +92,7 @@ const nameOf = (o: Pick<OpenCheckDTO, 'label' | 'no' | 'type'>, dil: Dil, magaza
  * olabilecek adisyon "Elle kapatılacaklar"da nedeniyle durur. Kör kasada tutar yok (sunucu da göndermez)
  */
 export function OpenChecks({ dayId }: { dayId: string }) {
-  const t = useT();
+  const t = useSatisT();
   const dil = useDilDegeri();
   const magaza = useEk('magazaSatis');
   const can = useCan();
@@ -262,7 +264,7 @@ export function odenmezSubtitle(targets: OpenCheckDTO[], blind: boolean, t: Cevi
  * yalnız rakam görene (kör kasada sunucu göndermez). Dokununca adisyon açılır (yetkisi olana)
  */
 function CheckList({ orders, blind, now, onOpen, className }: { orders: OpenCheckDTO[]; blind: boolean; now: number; onOpen?: (id: string) => void; className?: string }) {
-  const t = useT();
+  const t = useSatisT();
   const dil = useDilDegeri();
   const magaza = useEk('magazaSatis');
   return (
@@ -340,7 +342,7 @@ export function BulkConfirm({
 }) {
   const boot = useBoot();
   const can = useCan();
-  const t = useT();
+  const t = useSatisT();
   const [mode, setMode] = useState<BulkCloseMode>('iptal');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -451,7 +453,7 @@ export function BulkConfirm({
                         {t(`acikSatis.mod.${m}`)}
                         {m === 'iptal' && <span className="ml-1.5 text-xs font-normal text-muted">{t('acikSatis.onerilen')}</span>}
                       </span>
-                      <span className="mt-0.5 block text-pretty text-xs leading-4 text-muted">{t(magaza && m === 'odenmez' ? 'acikSatis.ipucu.odenmezMagaza' : `acikSatis.ipucu.${m}`)}</span>
+                      <span className="mt-0.5 block text-pretty text-xs leading-4 text-muted">{t(`acikSatis.ipucu.${m}`)}</span>
                       {approval && <span className="mt-1 block text-xs font-medium text-ink-2">{t('acikSatis.pinSorulur')}</span>}
                     </span>
                     <span aria-hidden="true" className={cn('absolute right-3 top-3.5 grid size-5 place-items-center rounded-full border', on ? 'k-picked-dot' : 'border-[var(--admin-border-field)] bg-surface')}>

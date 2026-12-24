@@ -1,13 +1,12 @@
 import { MutationObserver, onlineManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ADET_AYARI, adetYazimi, geriAlIstegi, okutIstegi, okutmaSorgusu } from '../src/lib/belgeOkutma';
+import { ADET_AYARI, adetYazimi, geriAlIstegi, okutmaSorgusu } from '../src/lib/belgeOkutma';
 import { OkuyucuAlgilayici } from '../src/lib/okuyucu/algilayici';
 
 /**
  * Okutma penceresinin istekleri (src/lib/belgeOkutma.ts): kasa bilgisayarının ağı düşünce tarayıcı "çevrimdışı" der, ama
- * istek kasanın kendi sunucusuna gider. İstek tarayıcının çevrimiçi durumunu beklemez (bekleseydi okutma ekranda
- * görünmez, kasiyer yeniden okutur, ağ dönünce hepsi birden giderdi) ve belgesini kendi taşır: pencere yanıt gelmeden
- * başka belgeye geçse de okutma ilk belgeye yazılır
+ * istek kasanın kendi sunucusuna gider. İstek tarayıcının çevrimiçi durumunu beklemez ve belgesini kendi taşır: pencere
+ * yanıt gelmeden başka belgeye geçse de geri alma ilk belgeye yazılır. Okutmanın kendisi: tests/okutma-kuyrugu.test.ts
  */
 const gercekFetch = globalThis.fetch;
 let istekler: string[] = [];
@@ -37,16 +36,14 @@ afterEach(() => {
 });
 
 describe('okutma penceresinin istekleri', () => {
-  it('tarayıcı çevrimdışıyken okutma ve geri alma hemen kasanın sunucusuna gider; ağ dönünce yinelenmez', async () => {
+  it('tarayıcı çevrimdışıyken geri alma hemen kasanın sunucusuna gider; ağ dönünce yinelenmez', async () => {
     onlineManager.setOnline(false);
-    const okut = new MutationObserver(qc, okutIstegi(qc, hata));
     const geriAl = new MutationObserver(qc, geriAlIstegi(qc, hata));
-    void okut.mutate({ belge: 8, kod: 'B', adet: 2 });
     void geriAl.mutate({ belge: 8, olay: 'x' });
     await sonraki();
-    const giden = ['POST /api/stock/belge/8/okut {"kod":"B","adet":2}', 'POST /api/stock/belge/8/geri-al {"olay":"x"}'];
+    const giden = ['POST /api/stock/belge/8/geri-al {"olay":"x"}'];
     expect(istekler).toEqual(giden);
-    expect([okut.getCurrentResult().isPaused, okut.getCurrentResult().status]).toEqual([false, 'success']);
+    expect([geriAl.getCurrentResult().isPaused, geriAl.getCurrentResult().status]).toEqual([false, 'success']);
     onlineManager.setOnline(true);
     await sonraki();
     expect(istekler).toEqual(giden);
@@ -62,20 +59,32 @@ describe('okutma penceresinin istekleri', () => {
     birak();
   });
 
-  it('yanıt gelmeden pencere başka belgeye geçerse okutma ve listenin yenilenmesi ilk belgede kalır', async () => {
+  it('yanıt gelmeden pencere başka belgeye geçerse geri alma ve listenin yenilenmesi ilk belgede kalır', async () => {
     let ac = () => {};
     kapi = new Promise((r) => (ac = r));
     qc.setQueryData(okutmaSorgusu(8).queryKey, { belge: 8 } as never);
     qc.setQueryData(okutmaSorgusu(9).queryKey, { belge: 9 } as never);
-    const okut = new MutationObserver(qc, okutIstegi(qc, hata));
-    void okut.mutate({ belge: 8, kod: 'C', adet: 1 });
+    const geriAl = new MutationObserver(qc, geriAlIstegi(qc, hata));
+    void geriAl.mutate({ belge: 8, olay: 'y' });
     // Pencere kapandı, çıkış #9 açıldı: yeni çizim bekleyen isteğin seçeneklerini de değiştirir
-    okut.setOptions(okutIstegi(qc, hata));
+    geriAl.setOptions(geriAlIstegi(qc, hata));
     ac();
     await sonraki();
-    expect(istekler).toEqual(['POST /api/stock/belge/8/okut {"kod":"C","adet":1}']);
+    expect(istekler).toEqual(['POST /api/stock/belge/8/geri-al {"olay":"y"}']);
     expect(qc.getQueryState(okutmaSorgusu(8).queryKey)!.isInvalidated).toBe(true);
     expect(qc.getQueryState(okutmaSorgusu(9).queryKey)!.isInvalidated).toBe(false);
+  });
+});
+
+describe('yanıtı kaybolan geri alma', () => {
+  it('hatada da liste yeniden okunur: geri alma yazılmış olabilir', async () => {
+    globalThis.fetch = (async () => {
+      throw new TypeError('fetch failed');
+    }) as typeof fetch;
+    qc.setQueryData(okutmaSorgusu(8).queryKey, { belge: 8 } as never);
+    const geriAl = new MutationObserver(qc, geriAlIstegi(qc, hata));
+    await geriAl.mutate({ belge: 8, olay: 'z' }).catch(() => undefined);
+    expect(qc.getQueryState(okutmaSorgusu(8).queryKey)!.isInvalidated).toBe(true);
   });
 });
 

@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.105.0 (24 Aralık 2026)
+## 0.106.0 (24 Aralık 2026)
 
 - Mağaza kasasında etiket basılır: satış ekranında İşlemler › Etiket bas ya da Yönetim › Etiket. Ürünü okutun, arayın,
   kategoriden ya da İndirimdekiler'den ekleyin, sayısını yazın, basın. Ekrandaki önizleme yazıcıdan çıkanın aynısıdır.
@@ -15,6 +15,19 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   etiketin boyunu seçip Etiketi hizala'ya basın. Etiket biterse ruloyu takın, baskı kaldığı yerden sürer.
 - Etiket basmak için yeni yetki "Etiket basma": kasiyer ve müdürde açık gelir, Yönetim › Roller'den değişir. Yazıcının ayarı
   ayar yetkisi ister. Bu ekran yalnız etiket basımı açık mağazada görünür; kafelerde bir şey değişmez.
+
+## 0.105.0 (24 Aralık 2026)
+
+- Mağazada sayıma, mal kabule ya da stok çıkışına okutulan ürün, kasadan yanıt gelmese de bir kez sayılır. Yanıtı gelmeyen
+  okutma ekranda "Sayıldığı doğrulanmadı" diye durur ve kendiliğinden yeniden gönderilir; sayfa yenilense de kaybolmaz,
+  aynı cihazda stok ekranı açık başka sekmede de görünür. Ürünü yeniden okutmayın. Aynı üründen iki adet
+  okuttuysanız ikisi de sayılır.
+- Sayılmayan okutma "Sayılmadı" diye nedeniyle görünür; "Yeniden gönder" ya da "Kaldır" ile siz karar verirsiniz. Belge bu
+  arada kapandıysa Yönetim › Stok bunu belgenin numarasıyla söyler; panelin belgeye yazmadığı okutma da "Sayılmadı" diye kalır.
+- Mağazada gün sonu sayımında kart ve M-Pesa satırının değişim ve iade notu telefonda satırın bütün enini kullanır;
+  en dar telefonda o satırın "Sistem" tutarı kutunun altında kalmaz.
+- Türkçe mağazada gün sonunun açık satışlar bölümü ve "Hepsini kapat" penceresi adisyon yerine satış der.
+- Gel-al çağrı ekranından çıkınca ekran okuyucu, ekranı kullanan kişinin dilinde okumayı sürdürür.
 
 ## 0.104.1 (24 Aralık 2026)
 
