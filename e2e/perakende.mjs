@@ -1814,9 +1814,10 @@ async function gunSonuIngilizce(browser, server, a, denetle) {
             const satir = el.parentElement.getBoundingClientRect();
             const kutu = el.parentElement.querySelector('input').getBoundingClientRect();
             const n = el.getBoundingClientRect();
-            return { metin: el.textContent, satirSayisi: Math.round(n.height / parseFloat(getComputedStyle(el).lineHeight)), oran: n.width / satir.width, altta: n.top >= kutu.bottom };
+            return { metin: el.textContent, satirSayisi: Math.round(n.height / parseFloat(getComputedStyle(el).lineHeight)), oran: n.width / satir.width, altta: n.top >= kutu.bottom, adSigar: el.parentElement.firstElementChild.scrollWidth <= el.parentElement.firstElementChild.clientWidth + 1 };
           });
           if (olcu.satirSayisi > 2 || olcu.oran < 0.85 || !olcu.altta || !/exchanged from an earlier day/.test(olcu.metin)) problems.push(`sayımda değişim notu satırın enini kullanmıyor: ${JSON.stringify(olcu)}`);
+          if (!olcu.adSigar) problems.push('sayımda sistem tutarı kutunun altında kalıyor');
         }
         await pencere.getByRole('button', { name: 'Count note by note', exact: true }).click({ timeout: 5000 });
         const bin = pencere.getByRole('button', { name: /^One more \D*1,000$/ });

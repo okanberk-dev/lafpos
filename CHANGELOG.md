@@ -12,7 +12,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   okuttuysanız ikisi de sayılır.
 - Sayılmayan okutma "Sayılmadı" diye nedeniyle görünür; "Yeniden gönder" ya da "Kaldır" ile siz karar verirsiniz. Belge bu
   arada kapandıysa Yönetim › Stok bunu belgenin numarasıyla söyler; panelin belgeye yazmadığı okutma da "Sayılmadı" diye kalır.
-- Mağazada gün sonu sayımında kart ve M-Pesa satırının değişim ve iade notu telefonda satırın bütün enini kullanır.
+- Mağazada gün sonu sayımında kart ve M-Pesa satırının değişim ve iade notu telefonda satırın bütün enini kullanır;
+  en dar telefonda o satırın "Sistem" tutarı kutunun altında kalmaz.
 - Türkçe mağazada gün sonunun açık satışlar bölümü ve "Hepsini kapat" penceresi adisyon yerine satış der.
 - Gel-al çağrı ekranından çıkınca ekran okuyucu, ekranı kullanan kişinin dilinde okumayı sürdürür.
 
