@@ -1,0 +1,173 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { ListPlus, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { IS_ETIKET_EN_COK } from '@shared/etiket';
+import type { EtiketEkraniDTO, EtiketIsiDTO, EtiketYaziciDurumuDTO } from '@shared/etiket-ekrani';
+import { paraAyari } from '@shared/money';
+import { fmtDateTimeYerel } from '@shared/time';
+import { Button, CloseButton } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
+import { Card, Notice } from '@/components/ui/misc';
+import { errorMessage, post } from '@/lib/api';
+import { etiketIsiniGizle, etiketleriTamamla } from '@/lib/etiket-listesi';
+import { toast } from '@/lib/toast';
+import { denemeSozu, dilSozu, isBeklemesi, kopukSozu, type Soz, useEtiketT } from './metin';
+
+/** Ekranın açılış yanıtının sorgusu (GET /etiket) */
+export const ETIKET_DURUM_KEY = ['etiket', 'durum'];
+
+/**
+ * Yazıcıdaki iş: ilerleme, yazıcının beklediği (kâğıt, şerit, kapak, yanıt), yarıda kalan işin sorusu ve kapanan işin sonucu.
+ * "Basıldı" denmez, "yazıcıya gönderildi" denir: kâğıda çıkanı kasa görmez. Süren işten başkasında başladığı saat yazar,
+ * kapanan işin kartı kapatılabilir. `ayarlar`: kişi yazıcıyı ayarlayabilir (hizalama)
+ */
+export function IsKarti({ is, yazici: y, ayarlar }: { is: EtiketIsiDTO; yazici: EtiketYaziciDurumuDTO; ayarlar: boolean }) {
+  const t = useEtiketT();
+  const qc = useQueryClient();
+  const [mesgul, setMesgul] = useState(false);
+  const [soru, setSoru] = useState(false);
+  const { gonderilen: n, toplam } = is;
+  const acik = is.asama === 'suruyor' || is.asama === 'bekliyor';
+
+  const istek = async (yol: string, govde?: object) => {
+    setMesgul(true);
+    try {
+      const yeni = await post<EtiketIsiDTO>(`/etiket/is/${is.id}/${yol}`, govde ?? {});
+      qc.setQueryData<EtiketEkraniDTO>(ETIKET_DURUM_KEY, (d) => d && { ...d, is: yeni });
+    } catch (e) {
+      toast.err(t('etiket.is.olmadi') + `. ${errorMessage(e)}`);
+    } finally {
+      setMesgul(false);
+      setSoru(false);
+      void qc.invalidateQueries({ queryKey: ETIKET_DURUM_KEY });
+    }
+  };
+  const kapali = is.asama === 'bitti' || is.asama === 'iptal';
+  const listeye = (satirlar: EtiketIsiDTO['satirlar'], eklendi: (n: number) => string) => {
+    const eklenen = etiketleriTamamla(satirlar.map((s) => ({ ...s, eski: null })));
+    if (eklenen === null) toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
+    else if (eklenen) toast.ok(eklendi(eklenen));
+    else toast.info(t('etiket.ekle.hepsiVar'));
+  };
+  // Fiyatı değişen ürünün çıkan etiketleri de geçersiz: bütün sayısıyla yeniden listeye girer
+  const degisenler = new Set(is.atlanan.filter((a) => a.neden === 'degisti').map((a) => a.productId));
+  const kalan = is.kalan.reduce((x, s) => x + s.kopya, 0);
+  // Yarıda kalan iş yazıcı hazır olunca sürer. Yarım etiketin sözü ve düğmesi kartın altında (YarimUyarisi)
+  const engel: Soz | null = is.asama !== 'yarida' || y.yarim ? null : !y.bagli ? (kopukSozu(y) ?? ['etiket.once.yazici']) : y.deneme ? [denemeSozu(y.deneme, ayarlar)] : !y.dil ? [dilSozu(ayarlar)] : null;
+  const cikan = (degisti: boolean) => is.atlanan.filter((a) => a.gonderilen && (a.neden === 'degisti') === degisti).map((a) => t('etiket.is.eskiAdet', { ad: a.ad, n: a.gonderilen }));
+
+  const baslik =
+    is.asama === 'yarida' ? t('etiket.is.yarida', { n, toplam }) : is.asama === 'bitti' ? t('etiket.is.bitti', { n }) : is.asama === 'iptal' ? t('etiket.is.iptal', { n, toplam }) : t('etiket.is.gonderilen', { n, toplam });
+  return (
+    <Card title={t('etiket.is.baslik')} actions={kapali ? <CloseButton onClick={() => etiketIsiniGizle(is.id)} /> : undefined}>
+      <div className="space-y-3 p-5" data-etiket-is={is.asama}>
+        <p role="status" className="tabular text-sm font-medium">
+          {baslik}
+        </p>
+        {!acik && <p className="tabular text-[13px] text-muted">{fmtDateTimeYerel(is.at, paraAyari().yerel)}</p>}
+        {acik && (
+          <div role="progressbar" aria-label={t('etiket.is.baslik')} aria-valuemin={0} aria-valuemax={toplam} aria-valuenow={n} className="h-2 overflow-hidden rounded-full bg-[var(--k-well-2)]">
+            <div className="h-full rounded-full bg-[var(--admin-primary)] transition-[width] duration-300" style={{ width: `${toplam ? (n * 100) / toplam : 0}%` }} />
+          </div>
+        )}
+        {is.neden && !is.iptalEdiliyor && <Notice tone="warn" role="alert">{t(isBeklemesi(is.neden, ayarlar))}</Notice>}
+        {is.iptalEdiliyor && <p className="text-sm text-muted">{t('etiket.is.durduruluyor')}</p>}
+        <Atlananlar baslik={t('etiket.is.basilmayan')} adlar={is.atlanan.filter((a) => !a.gonderilen && a.neden !== 'degisti').map((a) => a.ad)} />
+        <Atlananlar baslik={t('etiket.is.degisen')} adlar={is.atlanan.filter((a) => !a.gonderilen && a.neden === 'degisti').map((a) => a.ad)} />
+        <Atlananlar baslik={t('etiket.is.eskiKalan')} adlar={cikan(true)} />
+        <Atlananlar baslik={t('etiket.is.kalkan')} adlar={cikan(false)} />
+        {engel && <Notice tone="warn">{t(...engel)}</Notice>}
+        <div className="flex flex-wrap gap-2">
+          {acik && (
+            <Button size="lg" loading={mesgul} disabled={is.iptalEdiliyor} onClick={() => void istek('iptal')}>
+              {t('etiket.is.durdur')}
+            </Button>
+          )}
+          {is.asama === 'yarida' && (
+            <>
+              <Button variant="primary" size="lg" loading={mesgul} disabled={y.yarim || !!engel} onClick={() => (is.sonEtiket ? setSoru(true) : void istek('devam', { sonEtiketCikti: true }))}>
+                {t('etiket.is.devam')}
+              </Button>
+              <Button size="lg" disabled={mesgul} onClick={() => void istek('iptal')}>
+                {t('etiket.is.birak')}
+              </Button>
+            </>
+          )}
+          {/* Durdurulan işte değişenler kalanların içinde */}
+          {kalan > 0 && (
+            <Button size="lg" wrap icon={<ListPlus className="size-4" />} onClick={() => listeye(is.kalan, (n) => t('etiket.ekle.eklendi', { n }))}>
+              {t('etiket.is.kalanEkle', { n: kalan })}
+            </Button>
+          )}
+          {degisenler.size > 0 && !kalan && (
+            <Button size="lg" icon={<ListPlus className="size-4" />} onClick={() => listeye(is.satirlar.filter((s) => degisenler.has(s.productId)), (n) => t('etiket.ekle.eklendi', { n }))}>
+              {t('etiket.is.degisenEkle')}
+            </Button>
+          )}
+          {kapali && is.satirlar.length > 0 && (
+            <Button size="lg" icon={<RotateCcw className="size-4" />} onClick={() => listeye(is.satirlar, () => t('etiket.is.tekrarEklendi'))}>
+              {t('etiket.is.tekrar')}
+            </Button>
+          )}
+        </div>
+      </div>
+      <Modal
+        open={soru}
+        onClose={() => setSoru(false)}
+        title={t('etiket.is.ciktiMi')}
+        size="sm"
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button size="lg" disabled={mesgul} onClick={() => void istek('devam', { sonEtiketCikti: false })}>
+              {t('etiket.is.cikmadi')}
+            </Button>
+            <Button size="lg" disabled={mesgul} onClick={() => void istek('devam', { sonEtiketCikti: true })}>
+              {t('etiket.is.cikti')}
+            </Button>
+          </div>
+        }
+      >
+        {is.sonEtiket && <p className="p-5 text-sm [overflow-wrap:anywhere]">{t('etiket.is.ciktiMetin', { ad: is.sonEtiket.ad, n: is.sonEtiket.kopya })}</p>}
+      </Modal>
+    </Card>
+  );
+}
+
+/** Yazıcıda yarım etiket var: baskı kişi yazıcıyı kapatıp açana dek durur. İşin kartının altında, listenin üstünde */
+export function YarimUyarisi() {
+  const t = useEtiketT();
+  const qc = useQueryClient();
+  const [mesgul, setMesgul] = useState(false);
+  const acildi = async () => {
+    setMesgul(true);
+    try {
+      qc.setQueryData(ETIKET_DURUM_KEY, await post<EtiketEkraniDTO>('/etiket/yazici/acildi', {}));
+    } catch (e) {
+      toast.err(errorMessage(e));
+      void qc.invalidateQueries({ queryKey: ETIKET_DURUM_KEY });
+    } finally {
+      setMesgul(false);
+    }
+  };
+  return (
+    <Notice tone="danger" role="alert">
+      <p>{t('etiket.yazici.yarim')}</p>
+      <Button className="mt-2" loading={mesgul} onClick={() => void acildi()}>
+        {t('etiket.yazici.acildi')}
+      </Button>
+    </Notice>
+  );
+}
+
+function Atlananlar({ baslik, adlar }: { baslik: string; adlar: string[] }) {
+  if (!adlar.length) return null;
+  return (
+    <Notice tone="warn" title={baslik}>
+      <ul className="max-h-40 overflow-y-auto">
+        {adlar.map((ad, n) => (
+          <li key={n}>{ad}</li>
+        ))}
+      </ul>
+    </Notice>
+  );
+}

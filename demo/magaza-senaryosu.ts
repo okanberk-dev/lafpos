@@ -23,7 +23,7 @@ export const MAGAZA_PROFILI = {
   kesir: 0,
   dil: 'en',
   vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] },
-  ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'],
+  ozellikler: ['barkod', 'mobilpara', 'stok', 'iade', 'etiket'],
 } as const;
 
 export const MAGAZA_SUBESI = { id: 'demo-magaza', ad: 'Sample Store' };
@@ -33,7 +33,7 @@ const MAGAZA_ADI = 'Sample Home Store';
  * Mağaza demosunun ilk gününün sürümü (demo/runtime.ts `DEMO_DAY_VERSION`'ın mağaza karşılığı): ilk gün değişince
  * kayıtlı mağaza demosu yeni ilk günle açılır
  */
-export const MAGAZA_GUN_SURUMU = 1;
+export const MAGAZA_GUN_SURUMU = 2;
 
 function profil(): SubeProfili {
   const r = profilOku(MAGAZA_PROFILI);
@@ -72,8 +72,8 @@ export async function magazayiKur(now = Date.now()): Promise<void> {
 type Fetch = (req: Request) => Response | Promise<Response>;
 type Rol = 'patron' | 'mudur' | 'kasiyer';
 
-/** Uydurma katalog: [kategori, ad, fiyat (kuruş: 189_000 = KES 1,890), KDV oranı, barkod] */
-const KATALOG: [string, string, number, number, string][] = [
+/** Uydurma katalog: [kategori, ad, fiyat (kuruş: 189_000 = KES 1,890), KDV oranı, barkod, indirimden önceki liste fiyatı] */
+const KATALOG: [string, string, number, number, string, number?][] = [
   ['Bedding', 'Cotton Pillow 50x70', 189_000, 16, '2001234500012'],
   ['Bedding', 'Fleece Blanket Double', 345_000, 16, '2001234500029'],
   ['Bedding', 'Bed Sheet Set Queen', 420_000, 16, '2001234500036'],
@@ -83,8 +83,8 @@ const KATALOG: [string, string, number, number, string][] = [
   ['Kitchen', 'Ceramic Mug 350 ml', 38_000, 16, '2001234500074'],
   ['Kitchen', 'Glass Storage Jar 1 L', 65_000, 16, '2001234500081'],
   ['Kitchen', 'Kitchen Knife Set', 275_000, 16, '2001234500098'],
-  ['Home Decor', 'Scented Candle', 72_000, 16, '2001234500104'],
-  ['Home Decor', 'Cushion Cover 45x45', 56_000, 16, '2001234500111'],
+  ['Home Decor', 'Scented Candle', 72_000, 16, '2001234500104', 90_000],
+  ['Home Decor', 'Cushion Cover 45x45', 56_000, 16, '2001234500111', 80_000],
   ['Home Decor', 'Photo Frame A4', 84_000, 16, '2001234500128'],
   ['Home Decor', 'Gift Wrap', 10_000, 0, '2001234500135'],
 ];
@@ -118,9 +118,9 @@ export async function seedMagazaGunu(fetch: Fetch): Promise<void> {
   const kategoriler = new Map<string, string>();
   const renk: Record<string, string> = { Bedding: '#3f6b8a', Bath: '#5e8f45', Kitchen: '#a87c2e', 'Home Decor': '#6b1a2b' };
   const urunler = new Map<string, string>();
-  for (const [kategori, name, price, kdvRate, barcode] of KATALOG) {
+  for (const [kategori, name, price, kdvRate, barcode, listPrice] of KATALOG) {
     if (!kategoriler.has(kategori)) kategoriler.set(kategori, (await call<{ id: string }>('patron', 'POST', '/admin/categories', { name: kategori, color: renk[kategori] })).id);
-    const p = await call<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kategoriler.get(kategori), name, price, kdvRate, barcode });
+    const p = await call<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kategoriler.get(kategori), name, price, kdvRate, barcode, ...(listPrice ? { listPrice } : {}) });
     urunler.set(name, p.id);
   }
 

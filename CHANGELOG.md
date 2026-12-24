@@ -4,6 +4,21 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.107.0 (24 Aralık 2026)
+
+- Mağaza kasasında etiket basılır: satış ekranında İşlemler › Etiket bas ya da Yönetim › Etiket. Ürünü okutun, arayın,
+  kategoriden ya da İndirimdekiler'den ekleyin, sayısını yazın, basın. Ekrandaki önizleme yazıcıdan çıkanın aynısıdır.
+  Etikette her zaman kasanın o anda aldığı fiyat yazar; fiyatı bu arada değişen ürün basılmaz, size söylenir.
+  Yazıcı kâğıt beklerken fiyat değişirse çıkan etiketler de sayısıyla söylenir; tek düğmeyle yeniden listeye girer.
+  Durdurduğunuz baskının basılmayan etiketleri de tek düğmeyle listeye gelir.
+- İndirimdeki ürünün etiketinde eski fiyat üstü çizili, yeni fiyat büyük basılır. Her listede bir kez sorulur, ürün ürün de
+  değiştirilir. Eski fiyat Asil yönetim panelindeki liste fiyatıdır, elle yazılmaz.
+- Etiket yazıcısını USB'ye takmanız yeter, kasa onu kendiliğinden bağlar (XP-420B, TSC TE200, Zebra ZD220 gibi). İlk seferde
+  etiketin boyunu seçip Etiketi hizala'ya basın. Etiket biterse ruloyu takın, baskı kaldığı yerden sürer.
+  Kapak açıksa ya da şerit bittiyse ekran bunu adıyla söyler.
+- Etiket basmak için yeni yetki "Etiket basma": kasiyer ve müdürde açık gelir, Yönetim › Roller'den değişir. Yazıcının ayarı
+  ayar yetkisi ister. Bu ekran yalnız etiket basımı açık mağazada görünür; kafelerde bir şey değişmez.
+
 ## 0.106.0 (24 Aralık 2026)
 
 - Mağaza kasası uyguladığı her sayımın ayrıntısını da saklar; ekranlar ve stok adetleri aynı kalır.

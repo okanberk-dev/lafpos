@@ -232,6 +232,7 @@ export function NumberInput({
   max,
   fallback,
   commitOnChange,
+  clampOnChange,
   decimals = 0,
   className,
   ...rest
@@ -243,6 +244,8 @@ export function NumberInput({
   /** Boş bırakılınca konacak değer (yoksa önceki değer) */
   fallback?: number;
   commitOnChange?: boolean;
+  /** `commitOnChange` ile: yazarken `max`'ı aşan sayı `max` olarak kaydedilir (taslak alandan çıkınca düzelir) */
+  clampOnChange?: boolean;
   /** Ondalık hane (yüzde komisyon gibi); varsayılan tam sayı. Virgül ya da nokta kabul edilir, virgülle gösterilir */
   decimals?: number;
 }) {
@@ -268,7 +271,8 @@ export function NumberInput({
     const next = decimals ? text.replace(/[^0-9.,]/g, '') : text.replace(/[^0-9]/g, '');
     setDraft(next);
     if (!commitOnChange || next === '') return;
-    const n = parse(next);
+    let n = parse(next);
+    if (clampOnChange && max != null && n > max) n = max;
     // Yazarken sınır dışı ara değer (ör. en az 5 iken "1") kaydedilmez; alandan çıkınca sıkıştırılır
     if (Number.isFinite(n) && n === round(n) && (min == null || n >= min) && (max == null || n <= max) && n !== value) onCommit(n);
   };
@@ -488,6 +492,7 @@ export function Segmented<T extends string>({
   size = 'md',
   label,
   wrap,
+  disabled,
 }: {
   value: T;
   onChange: (v: T) => void;
@@ -496,6 +501,7 @@ export function Segmented<T extends string>({
   size?: 'sm' | 'md';
   label?: string;
   wrap?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <div
@@ -508,10 +514,12 @@ export function Segmented<T extends string>({
         <button
           key={o.value}
           type="button"
+          disabled={disabled}
           onClick={() => onChange(o.value)}
           aria-pressed={value === o.value}
           className={cn(
             'k-seg-opt',
+            disabled && 'pointer-events-none opacity-50',
             wrap ? 'rounded-[0.875rem]' : 'rounded-[var(--r-segment)]',
             wrap ? 'min-w-0 flex-1 whitespace-normal py-1.5 text-center leading-snug max-sm:flex-auto' : 'shrink-0',
             'pointer-coarse:min-h-11',

@@ -1,0 +1,82 @@
+import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { type Etiket, etiketBirimi } from '@shared/etiket';
+import type { EtiketListesiDTO, EtiketOnizlemeDTO, EtiketUrunuDTO } from '@shared/etiket-ekrani';
+import { paraAyari } from '@shared/money';
+import { listeFiyatiIndirimli, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
+import { menudenKaldirildi, satistaGorunur } from '@shared/urun-kaynagi';
+import { db, schema } from '../db/client';
+
+/**
+ * Etiket basılacak ürünler ve etiketin içeriği. Etiketteki fiyat her zaman kasanın o anda aldığı fiyattır
+ * (`products.price`); eski fiyat yalnız ürünün liste fiyatından ve satış fiyatından büyükse. İstemcinin gönderdiği tutar
+ * hiçbir zaman basılmaz, yalnız karşılaştırılır (server/services/etiket-is.ts)
+ */
+
+type Urun = typeof schema.products.$inferSelect;
+
+/** Bir sayfadaki ürün; ekran listenin tamamını sayfa sayfa alır */
+export const SAYFA_BOYU = 500;
+
+/** Artık satışta olmayan ürün (menüden kaldırılmış) null: etiketi kasadan basılmaz */
+export function etiketUrunleri(ids: readonly string[]): Map<string, Urun | null> {
+  const out = new Map<string, Urun | null>(ids.map((id) => [id, null]));
+  // SQLite'ın değişken sınırı
+  for (let i = 0; i < ids.length; i += 500)
+    for (const p of db.select().from(schema.products).where(inArray(schema.products.id, ids.slice(i, i + 500))).all()) if (!menudenKaldirildi(p)) out.set(p.id, p);
+  return out;
+}
+
+/** Basılmayan ürünün adı (menüden kaldırılmış olsa da); kaydı yoksa null */
+export const urunAdi = (id: string): string | null => db.select({ ad: schema.products.name }).from(schema.products).where(eq(schema.products.id, id)).get()?.ad ?? null;
+
+export const eskiFiyat = (p: Pick<Urun, 'price' | 'listPrice'>): number | null => (listeFiyatiIndirimli(p) ? p.listPrice : null);
+
+/** Ürünün etiketi; `eskiyle`: indirimdeyse üstü çizili eski fiyatıyla */
+export function etiketKur(p: Urun, eskiyle: boolean): Etiket {
+  const { paraBirimi, yerel, kesir } = paraAyari();
+  return {
+    ad: p.name,
+    nitelik: niteliklerOzeti(niteliklerOku(p.attributes)),
+    fiyat: p.price,
+    eskiFiyat: eskiyle ? eskiFiyat(p) : null,
+    birim: etiketBirimi(p.saleUnit),
+    barkod: p.barcode || null,
+    sku: p.sku || null,
+    para: { paraBirimi, yerel, kesir },
+  };
+}
+
+function urunDTO(p: Urun): EtiketUrunuDTO {
+  const e = etiketKur(p, true);
+  return {
+    productId: p.id,
+    ad: e.ad,
+    nitelik: e.nitelik,
+    barkod: e.barkod,
+    sku: e.sku,
+    fiyat: e.fiyat,
+    eski: e.eskiFiyat === null ? null : { kaynak: 'panel', tutar: e.eskiFiyat },
+    birim: e.birim,
+    gizli: p.hidden,
+    extSource: p.extSource ?? null,
+    extId: p.extId,
+    siteMenuId: p.siteMenuId,
+  };
+}
+
+/** Kategorideki ya da indirimdeki satılan ürünler (kasada gizli ve menüden kaldırılmış olanlar hariç) */
+export function etiketListesi(o: { kaynak: 'kategori' | 'indirimli'; kategori?: string; sayfa: number }): EtiketListesiDTO {
+  const P = schema.products;
+  const hepsi = db
+    .select()
+    .from(P)
+    .where(and(isNull(P.extRemovedAt), eq(P.hidden, false), o.kaynak === 'kategori' ? eq(P.categoryId, o.kategori ?? '') : isNotNull(P.listPrice)))
+    .orderBy(asc(P.sort), asc(P.name))
+    .all()
+    .filter((p) => satistaGorunur(p) && !p.isService && (o.kaynak === 'kategori' || eskiFiyat(p) !== null));
+  return { satirlar: hepsi.slice((o.sayfa - 1) * SAYFA_BOYU, o.sayfa * SAYFA_BOYU).map(urunDTO), toplam: hepsi.length, sayfa: o.sayfa, sayfaBoyu: SAYFA_BOYU };
+}
+
+export function etiketOnizleme(ids: readonly string[]): EtiketOnizlemeDTO {
+  return { etiketler: [...etiketUrunleri(ids)].map(([productId, p]) => ({ productId, urun: p && urunDTO(p), etiket: p && etiketKur(p, true) })) };
+}

@@ -126,6 +126,9 @@ async function startServer() {
   (await import('../server/db/site-kimligi')).fillSiteMenuIds();
   // Kayıtlı demo veritabanı çok şubeli sürümden önceyse Marina'nın kasası olarak sürer (server/index.ts gibi)
   (await import('../server/lib/sube')).eskiKasaSubesiniYaz();
+  // Etiket yazıcısı deneme yazıcısıdır: baskı kendiliğinden "gönderilir", kâğıda bir şey çıkmaz. Kafede kapısı kapalı, başlamaz
+  const { etiketKoprusunuKur, etiketKoprusuAyarla } = await import('../server/services/etiket-yazici');
+  etiketKoprusunuKur(new (await import('../server/lib/etiket-kopru')).SanalYazici());
   // Mağaza: örnek kampanya yok (kafenin happy hour'u); kurulum panelden kurulan mağazanınki gibi, rol ve para
   // yükseltmelerinden önce (profil onlara girer)
   const fresh = seedIfEmpty({ demo: cesit === 'kafe' });
@@ -135,6 +138,7 @@ async function startServer() {
   (await import('../server/sync/option-profile')).upgradeOptionProfiles();
   // Para biçimi şube profilinden (server/index.ts gibi; kafe demosunun profili yoktur, Türk lirası; mağazanınki şilin)
   (await import('../server/lib/para')).paraProfiliniKur();
+  etiketKoprusuAyarla();
   const app = createApp();
   if (fresh) {
     await (cesit === 'magaza' ? seedMagazaGunu : seedDemoDay)((req) => app.fetch(req));

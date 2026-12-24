@@ -111,6 +111,21 @@ export const UZAKTAN_KIMLIK_KLASORU = 'public-uzaktan';
 export const UZAKTAN_KIMLIK_DOSYALARI = KIMLIK_DOSYALARI;
 const KIMLIK_TURLERI: Record<string, string> = { '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
+/** Etiketin harf ana hatları (shared/etiket-yazi.ts) arayüzün paketine de girer; küçültme bildirimi sildiği için lisansı yanında durur */
+export function yaziLisansi(): Plugin {
+  let root = '';
+  return {
+    name: 'asilpos-yazi-lisansi',
+    apply: 'build',
+    configResolved(config) {
+      root = config.root;
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'lisanslar/Inter-OFL.txt', source: readFileSync(join(root, 'shared/etiket-yazi.OFL.txt'), 'utf8') });
+    },
+  };
+}
+
 /** Kimlik dosyalarını çıktı klasörüne yazar (kasanınkilerin üstüne); eksik dosya derlemeyi durdurur */
 export function uzaktanKimliginiKopyala(kaynak: string, hedef: string): void {
   for (const dosya of UZAKTAN_KIMLIK_DOSYALARI) {
@@ -237,7 +252,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: demo ? '/demo/' : '/',
     define: uzaktanSabiti(loadEnv(mode, process.cwd(), 'VITE_'), mode),
-    plugins: [react(), tailwindcss(), asilposDemo({ server: demo, builtins: demo }), sitesizKimligi(), acilisBicemi(), uzaktanKimligi()],
+    plugins: [react(), tailwindcss(), yaziLisansi(), asilposDemo({ server: demo, builtins: demo }), sitesizKimligi(), acilisBicemi(), uzaktanKimligi()],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

@@ -1,4 +1,4 @@
-import { BadgePercent, BarChart3, Bike, Boxes, Bug, ClipboardList, Coffee, CreditCard, Gauge, KeyRound, LayoutGrid, MonitorPlay, MonitorSmartphone, PackagePlus, PlugZap, Settings2, ShieldCheck, Users, Wifi } from 'lucide-react';
+import { BadgePercent, BarChart3, Bike, Boxes, Bug, ClipboardList, Coffee, CreditCard, Gauge, KeyRound, LayoutGrid, MonitorPlay, MonitorSmartphone, PackagePlus, PlugZap, Settings2, ShieldCheck, Tag, Users, Wifi } from 'lucide-react';
 import { t } from '@shared/dil';
 import type { Permission } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
@@ -68,6 +68,23 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     perm: ['stok.yonet'],
     get keywords() {
       return t('stok.anahtarKelimeler');
+    },
+  },
+  // Etiket basımı: yalnız profil mağaza ve etiket özelliği açıkken; ekran satışın İşlemler menüsünden de açılır
+  {
+    key: 'etiket',
+    to: '/etiket',
+    get label() {
+      return t('etiket.ad');
+    },
+    get desc() {
+      return t('etiket.bolumAciklama');
+    },
+    icon: Tag,
+    group: 'menu',
+    perm: ['etiket.bas'],
+    get keywords() {
+      return t('etiket.anahtarKelimeler');
     },
   },
   metinli('masaPlani', { key: 'masa-plani', to: '/yonetim/masa-plani', icon: LayoutGrid, group: 'salon', perm: ['ayar.yonet'], keywords: 'salon bahçe oda' }),

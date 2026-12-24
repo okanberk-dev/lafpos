@@ -147,6 +147,11 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
         ? `In a new sale press ${ad('perakende.islemler', 'degisim.baslik')}. Scan or search the receipt of the item brought back (today’s receipts work too), choose the item, quantity, reason and whether it is sellable or damaged, then press ${ad('degisim.yeniUrun')}. Scan the new item on the sale screen: the strip shows what is returned, what is new and the difference. ${ad('degisim.bitir')} takes or refunds the difference, a manager approves the return and one receipt is printed. If you leave before that, nothing is recorded. If the customer takes nothing now, ${ad('perakende.islemler', 'perakende.iade')} is enough; when they choose later, press ${ad('degisim.yeniSatis')} and take the full price.`
         : `Take the item back first: for a sale made today, open it in ${ad('nav.siparisler.ad', 'siparisler.sekme.kapanan')} and press ${ad('siparisler.iade.dugme')}. A manager approves it. The money goes back the way the customer paid. Then press ${ad('degisim.yeniSatis')}, scan the new item and take its full price.`,
   },
+  etiket: {
+    question: 'How do I print labels?',
+    answer: () =>
+      `In ${ad('perakende.islemler', 'etiket.baslik')} scan or search the item, enter how many labels you want and print. The label shows the price the till charges. ${ad('etiket.ekle.indirimli')} adds the items on discount; you are asked once whether to print the old price struck through. If a price has changed in the panel, press ${ad('etiket.yenile')} first. With a new printer, or when the label size changes, someone with settings permission presses ${ad('etiket.yazici.hizala')} once. If the labels run out, load a new roll and printing goes on.`,
+  },
   'odeme-duzelt': {
     question: 'I took a payment with the wrong method. How do I correct it?',
     answer: () =>

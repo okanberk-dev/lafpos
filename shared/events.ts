@@ -15,7 +15,8 @@ export type LiveTopic =
   | 'customers'
   | 'users'
   | 'alerts'
-  | 'okc';
+  | 'okc'
+  | 'etiket';
 
 /**
  * Diğer sistemlerden (laffogato sitesi ve lafmobil uygulaması; aynı siparişleri köşkün paneli ladmin de görür) gelen

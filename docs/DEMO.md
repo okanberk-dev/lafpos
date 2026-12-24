@@ -35,7 +35,8 @@ yoktur; ayrı adres, ayrı veri.
   (`server/sync/sitesiz-kurulum.ts`) kafenin menüsünü, masalarını ve garson ile bar ekranı hesaplarını kaldırır, ödeme
   türlerini Cash, Card, M-Pesa yapar; açık hesaplar Owner, Manager, Cashier. İlk gün gerçek uçlardan: 13 ürünlük
   katalog, gün açık (açılış nakdi KES 5,000), nakit, kart ve M-Pesa ile kapanmış beş satış. Satış ekranında okuyucuyla
-  satış (barkodlar 20… mağaza içi aralığında), Siparişler › kapananlardan iade ve gün sonu İngilizce denenir. Şeritte
+  satış (barkodlar 20… mağaza içi aralığında), Siparişler › kapananlardan iade, İşlemler › Print labels (deneme
+  yazıcısı; iki ürün indirimde) ve gün sonu İngilizce denenir. Şeritte
   servis modu ve platform siparişi yok (mağazada kapalı). Bütün veri uydurmadır: ürün, fiyat, işlem kodu ve mağaza adı
   gerçek bir işletmenin değildir.
 - Şeridin ve rol seçiminin metinleri sözlükten (`demo.*`): mağaza demosu İngilizce. "Demo açılamadı" ekranı sunucu

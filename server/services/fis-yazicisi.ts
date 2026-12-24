@@ -2,6 +2,7 @@ import { and, eq, gt } from 'drizzle-orm';
 import { db, schema } from '../db/client';
 import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { printerAddress } from '../lib/escpos';
+import { etiketKuyruklari } from '../lib/etiket-ayar';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { etiketYaziciAdlari, pickReceiptPrinter, PRINTERS_KEY, type WinPrinter, YAZICI_YANIT_KEY } from '../lib/yazici';
 
@@ -51,7 +52,7 @@ export function fisYazicisi() {
   const printers = seen?.printers ?? [];
   const { receiptPrinter: chosen, receiptDirect } = getSettings();
   const etiketAcik = kasadaEkAcik('magazaEtiket');
-  const etiketAdlari = etiketYaziciAdlari(printers, etiketAcik);
+  const etiketAdlari = etiketYaziciAdlari(printers, etiketAcik, etiketAcik ? etiketKuyruklari() : []);
   const pick = pickReceiptPrinter(printers, chosen, etiketAdlari);
   const address = printerAddress(printers.find((p) => p.name === pick.name)?.port);
   const varsayilan = etiketAcik && seen ? windowsVarsayilani(seen, chosen, etiketAdlari) : null;

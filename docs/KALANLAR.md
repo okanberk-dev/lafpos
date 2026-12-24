@@ -9,7 +9,7 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 24 Aralık 2026 (0.105.1'e kadar her şey ana dalda, #448; 0.106.0 `stok-belge-sirasi` dalında, #449).
+Son güncelleme: 24 Aralık 2026 (0.106.0'a kadar her şey ana dalda, #449; 0.107.0 `etiket-ekrani` dalında, #447).
 
 ## 0. Şu anki durum (24 Aralık 2026)
 
@@ -72,8 +72,25 @@ Son güncelleme: 24 Aralık 2026 (0.105.1'e kadar her şey ana dalda, #448; 0.10
 - **Açılış sırası baştan sona denendi (24 Aralık 2026):** yerelde, uydurma ürün ve satışlarla üç gün; kasa, panelin Kasa
   raporu, Satışlar ve aylık dosya aynı tutarı gösterdi. Çıkan kasa kusurları 0.104.0'da düzeldi. Denenmeyenler: Uzaktan'ın
   bu sıradaki ekranları ve gerçek donanım (yazıcı, okuyucu, çekmece).
+- **Kasada Etiket bas ekranı ve kendiliğinden bağlanan etiket yazıcısı, yazıldı** (0.107.0, göç yok; dal `etiket-ekrani`,
+  #447; çizim #445, köprü #446 ve fiş yazıcısı koruması #444 (0.104.1) içinde; docs/05 §3 "Etiket yazıcısı"). Yalnız
+  `etiket` özelliği açık mağazada; kafede ekran, uç, yetki ve köprü yok. Etikette kasanın o an aldığı fiyat yazar, eski
+  fiyat panelin liste fiyatıdır. **Gerçek yazıcıya hiç basılmadı;** mağazada, gerçek yazıcıyla sırayla bakılacak:
+  1. Yazıcı üreticinin sürücüsü kurulmadan görünür ve basar; sürücü kuruluyken yeniden.
+  2. Her yazıcının USB kapısı ve Windows'taki adı doğru eşleşir.
+  3. Etiketi hizala çalışır; deneme etiketi ters, kaymış ya da kesik değildir, her baskıda bir etiket ilerler. Koyuluğun üç
+     basamağı da denenir (değerleri kâğıtta görülmedi).
+  4. Kasanın okuyucusu 40 mm (ince çizgi 2 nokta) ve 50 mm (3 nokta) etiketteki barkodu okur. 2 nokta okunmazsa 40 x 30
+     hazır boylardan çıkar (`RULO_HAZIR`).
+  5. Etiket bitince ve kapak açıkken ekran bunu söyler, rulo takılınca baskı sürer; fişi çekip takma, başka USB kapısı,
+     açılışta kapalı yazıcı.
+  6. İki yazıcı takılıyken on fiş fiş yazıcısından çıkar, etiket yazıcısından hiç çıkmaz.
+  7. Gün kapalıyken panelde değişen fiyat: Ürünleri yenile, sonra indirimli etiket.
+  8. Mağazanın profilinde `etiket` özelliği var (panelden açılır).
+- **Etiket, sonraki dilimler:** fiyatı değişenlerin ve hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
+  etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
 - **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
-  yalnız `etiket` özelliği açık mağazada; kafede yok. Etiket ekranı ve basımı henüz yok. Gerçek yazıcıyla denenecek: ikisi
+  yalnız `etiket` özelliği açık mağazada; kafede yok. Gerçek yazıcıyla denenecek: ikisi
   takılıyken fişler fiş yazıcısından çıkar. Aynı dalda "Bölüm sayımı"nın adı "Kategori sayımı" oldu.
 - **Okutma kimliği ve küçük ekran düzeltmeleri bitti** (0.105.0, göç yok; dal `okutma-kimligi`, #443; docs/03 §4l "Okutmanın
   kimliği"): yanıtı kaybolan okutma stok belgesinde bir kez sayılır, ekranda sayılana dek durur. Panelde iş yok. Türkçe

@@ -124,6 +124,8 @@ const ROUTES = {
     '/raporlar',
     state('/raporlar', 'urunler', (page) => page.getByRole('tab', { name: 'Ürünler', exact: true }).click({ timeout: 5000 })),
     state('/raporlar', 'adisyon', (page) => page.getByRole('tab', { name: 'Adisyonlar', exact: true }).click({ timeout: 5000 })),
+    // Kenya kafesinde de kapalı: adresle açılmaz, ana ekrana döner
+    '/etiket',
     '/yonetim/genel',
     '/yonetim/menu',
     state('/yonetim/menu', 'yeni-urun', async (page) => {
