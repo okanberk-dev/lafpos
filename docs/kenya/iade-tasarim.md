@@ -240,8 +240,22 @@ durur (`IadeBelgesiDTO.exchange`) ve aynı kâğıdı basar; iade fişi basılma
 kâğıdın başında ve sonunda "SATIŞ İPTAL EDİLDİ" yazar, iade kodu basılmaz. Deneme gününün fişi iki dilde de "Deneme değişimi"
 satırını taşır.
 
-**Rapor ve panel.** Satışlar yeni satışı, iadeler iadeyi tam sayar (aynı günde eski satış küçülür); net fark kalır. Kasanın gün
-raporu ve Z fişi (banka gün sonuyla basılan da) değişimi olan günde "Değişim: n" yazar. Gün sonunun işlem kodu listesinde ve CSV'sinde önceki günün fişinden
-geçen ödeme "Değişimden" işaretlidir ve karşılaştırılacak ödemelerden sayılmaz: para o günün ekstresindedir. Bugünün fişinden
-geçen ödeme bugün alınmıştır, işaretlenmez. Gün yükü değişmez ve `PROFIL_SEVIYESI` yükselmez: eski sürüm aynı iade,
-satış ve ödeme satırlarını okur, toplamları tutar.
+**Gün sonu.** Sayım nakit dışı türde cihazın net toplamını bekler, beklenen nakitteki kuralla (`src/lib/cashCount.ts`
+`slipRows`): türün bugünkü tutarı ve bahşişi, eksi önceki günlerin fişlerine bugün o türle yapılan iade (`oncekiGunIadeleri`;
+değişimsiz iade de). Değişimle geçen para iadenin de yeni satışın da içindedir, kendiliğinden düşer; geri verilen fark da
+düşülür. Örnek: dün kartla 300, yeni ürün 400, fark nakit; bugünün öbür kart satışı 4.500 ise kart satırı 4.800 taşır, sayım
+4.500 bekler. Dün kartla 4.500, yeni ürün 4.300, 200 karta döner; öbür kart satışı 1.000 ise sayım 800 bekler. Geçen ödemenin
+tutarı ve sayısı özetin ödeme satırında `oncekiGunden` ve `oncekiGundenAdet` olarak ayrılır (yalnız nakit dışı türde ve böyle
+bir değişim varsa): satırın işlem sayısı onu saymaz, altında geçen ve geri verilen tutar ayrı yazar. Bugünün fişinin bir
+kısmı değişince ödemesi ikiye bölünür (eski satışta kalan, yeni satışa geçen); cihazda tek işlem olduğundan fazlası
+`ayniCekimAdet` ile sayıdan düşer, Z satırının sayısı değişmez. Bugün satışı olmayan ama
+iadesi olan türün de satırı vardır; beklenen eksiyse (geri verilen alınandan fazla) ekran tutarı eksiyle gösterir ve kutu
+çizmez, eksi sayım yazılmaz. Satırın tutarı, toplamlar, vergi, Z ve panelin gövdesi değişmez.
+
+**Rapor ve panel.** Satışlar yeni satışı, iadeler iadeyi tam sayar (aynı günde eski satış küçülür); net fark kalır. Kasanın
+gün raporu ve Z fişi (banka gün sonuyla basılan da) değişimi olan günde "Değişim: n" yazar. Gün sonunun işlem kodu
+listesinde ve CSV'sinde önceki günün fişinden geçen ödeme "Değişimden" işaretlidir ve karşılaştırılacak ödemelerden
+sayılmaz: para o günün ekstresindedir. Bugünün fişinden geçen ödeme bugün alınmıştır, işaretlenmez. Değişim kaydı geçen her
+ödemenin asıl fişteki ödemesini de tutar (`exchanges.receipt` `kaynaklar`): yeni satış aynı gün yeniden değişirse önceki
+günün parası bugün çekilenden ayrılır. Gün yükü değişmez ve `PROFIL_SEVIYESI` yükselmez: eski sürüm aynı iade, satış ve
+ödeme satırlarını okur, toplamları tutar.

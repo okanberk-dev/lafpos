@@ -211,6 +211,7 @@ beforeAll(async () => {
     AcilisKarti: gun.AcilisKarti!,
     MenuKaynagiKarti: (await yukle<Record<string, Bilesen>>('../src/pages/kontrol/MenuKaynagiKarti')).MenuKaynagiKarti!,
     UzaktanYonetimKarti: (await yukle<Record<string, Bilesen>>('../src/pages/kontrol/UzaktanYonetimKarti')).UzaktanYonetimKarti!,
+    ...(await yukle<Record<string, Bilesen>>('../src/pages/kontrol/EkipSekmesi')),
     SubelerYanYana: (await yukle<Record<string, Bilesen>>('../src/pages/kontrol/SubelerYanYana')).SubelerYanYana!,
     SurumBolumu: (await yukle<Record<string, Bilesen>>('../src/pages/kontrol/SurumBolumu')).SurumBolumu!,
   };
@@ -376,6 +377,27 @@ describe('İngilizce: Kenya mağazası seçiliyken Uzaktan yönetim şubenin dil
     } finally {
       ingilizce(false);
     }
+  });
+});
+
+describe('Ekip penceresinin rolleri seçili kasanınki', () => {
+  it('mağazada garson ve bar rolü yok, yeni kişi kasiyer başlar; kayıtlı rol durur; kafede hepsi, garsonla', () => {
+    const p = panel('cevrimici');
+    const roller = (html: string) => {
+      const kutu = html.match(/<select[\s\S]*?<\/select>/)![0];
+      return { secili: kutu.match(/<option value="(\w+)" selected=""/)?.[1], hepsi: [...kutu.matchAll(/<option value="(\w+)"/g)].map((m) => m[1]) };
+    };
+    const ekle = (profil?: SubeProfili) => roller(pencere('EkleFormu', { uyeRol: 'sahip', durum: p.durum, gonder: async () => ({}), onClose: hic }, { ...BOOT, ...(profil ? { profil } : {}) }));
+    const duzenle = (rol: string, profil?: SubeProfili) => roller(pencere('DuzenleFormu', { uyeRol: 'sahip', kisi: { ...p.durum!.personel[0]!, rol }, gonder: async () => ({}), onClose: hic }, { ...BOOT, ...(profil ? { profil } : {}) }));
+    const magaza = ['patron', 'mudur', 'kasiyer', 'kurye'];
+    for (const profil of [KE_MAGAZA, TR_MAGAZA]) {
+      expect(ekle(profil)).toEqual({ secili: 'kasiyer', hepsi: magaza });
+      expect(duzenle('kasiyer', profil)).toEqual({ secili: 'kasiyer', hepsi: magaza });
+      expect(duzenle('garson', profil)).toEqual({ secili: 'garson', hepsi: ['patron', 'mudur', 'kasiyer', 'garson', 'kurye'] });
+    }
+    const kafe = ['patron', 'mudur', 'kasiyer', 'garson', 'mutfak', 'kurye'];
+    expect(ekle()).toEqual({ secili: 'garson', hepsi: kafe });
+    expect(duzenle('mutfak')).toEqual({ secili: 'mutfak', hepsi: kafe });
   });
 });
 

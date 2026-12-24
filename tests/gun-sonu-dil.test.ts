@@ -189,6 +189,8 @@ describe('sözlük', () => {
     expect(t('acikSatis.sureAcik', { sure: fmtAgo(0, 3 * 60_000) })).toBe('3 dk açık');
     expect(t('acikSatis.ac', { ad: 'Masa 3 (#4)' })).toBe('Masa 3 (#4) adisyonunu aç');
     expect(t('acikSatis.dahasi', { sayi: 2 })).toBe('ve 2 adisyon daha');
+    // Mağazanın açıklaması yalnız örneğiyle ayrılır
+    expect(t('acikSatis.ipucu.odenmezMagaza')).toBe(t('acikSatis.ipucu.odenmez').replace('personel yemeği', 'personel kullanımı'));
     // Eskiden kesme işaretiyle kaçılan metin
     expect(t('gunSonu.ipucu.yol')).toBe("Kapanan adisyonlarda bu tutardaki ödemenin türüne bakın; yanlışsa yetkiliyle düzeltin: adisyonu Yeniden aç (Ödeme türü yanlış girildi), Alınan ödemeler'den ödemeyi iptal edip doğru türle yeniden alın");
     // Ödenmez penceresinin alt satırı ödeme ekranınınkiyle aynı (shared/comp.ts)

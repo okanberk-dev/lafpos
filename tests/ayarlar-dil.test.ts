@@ -300,9 +300,8 @@ const ESKI: [DilAnahtari, string][] = [
   ['ayarlar.deneme.not', 'Deneme sırasında açılan adisyonlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur. Denemeniz bitince aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kurulum}) kalır.'],
   ['ayarlar.deneme.yazarkasa', 'yazarkasa eğitim simülatöründedir, '],
   ['ayarlar.deneme.kurulumMasa', 'menü, personel, masalar, ayarlar'],
-  ['ayarlar.deneme.kurulum', 'menü, personel, ayarlar'],
+  ['ayarlar.deneme.kurulum', 'ürünler, personel, ayarlar'],
   ['ayarlar.deneme.sayac', 'Şu ana kadar: {adisyon} adisyon, {odeme} ödeme, {gun} gün'],
-  ['ayarlar.deneme.sayacMagaza', 'Şu ana kadar: {adisyon} adisyon, {odeme} ödeme, {gun} gün'],
   ['ayarlar.deneme.gunAcik', 'Açık bir gün var'],
   ['ayarlar.deneme.gunAcikNot', 'Önce Kasa’dan gün sonunu alın, sonra denemeyi bitirin'],
   ['ayarlar.deneme.gecisGunAcikNot', 'Önce Kasa’dan gün sonunu alın, sonra geçişi tamamlayın'],
@@ -321,6 +320,16 @@ const ESKI: [DilAnahtari, string][] = [
   ],
   ['ayarlar.surum.listeKanal', 'Güncelleme kanalındaki'],
   ['ayarlar.surum.listeSabit', 'sabitlenir'],
+  // 0.104.0: masası olmayan mağazada adisyon yerine satış ve fiş (yeni metinler)
+  ['ayarlar.isletme.fisAltiIpucuMagaza', 'fişe “mali değeri yoktur” kendiliğinden yazılır'],
+  ['ayarlar.isletme.musteriAdiIpucuMagaza', 'satışa müşteri bağlıysa adı fişe yazılır'],
+  ['ayarlar.neden.zayiIpucuMagaza', 'ör. kırıldı, hasarlı'],
+  ['ayarlar.neden.odenmezIpucuMagaza', 'ör. personel kullanımı, patron hesabı'],
+  ['ayarlar.yazici.musteriIpucuMagaza', 'fiş numarası büyük, kalemler; “mali değeri yoktur” yazar'],
+  ['ayarlar.otoGunSonu.ipucuMagaza', 'açık satış varsa alınmaz; sayım sonra Kasa föyünden girilir; {gece}'],
+  ['ayarlar.surum.gunAcikOnayNotMagaza', 'Yeni sürüm varsa hemen kurulur: AsilPOS bir dakika kadar kapanır, tabletler bekler, açık satışlar kaybolmaz. Vazgeçerseniz gün sonundan sonra kendiliğinden kurulur'],
+  ['ayarlar.deneme.notMagaza', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur. Denemeniz bitince aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kurulum}) kalır.'],
+  ['ayarlar.deneme.sayacMagaza', 'Şu ana kadar: {adisyon} satış, {odeme} ödeme, {gun} gün'],
 ];
 
 describe('sözlük', () => {

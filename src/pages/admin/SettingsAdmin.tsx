@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Armchair, BellRing, Check, DatabaseBackup, FolderOpen, HandPlatter, HardDrive, Loader2, Lock, type LucideIcon, QrCode, Save } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { paraSimgesi, parseTL, tlCompact } from '@shared/money';
-import { useEk, useKart } from '@/lib/profilKapisi';
+import { useEk, useKapi, useKart } from '@/lib/profilKapisi';
 import { parcala, useDilDegeri, useT } from '@/lib/dil';
 import { type Dil, type DilAnahtari, dilEtiketi } from '@shared/dil';
 import { IADE_SURESI_EN_AZ, IADE_SURESI_EN_COK } from '@shared/iade';
@@ -230,6 +230,9 @@ export default function SettingsAdmin() {
   const barKarti = useKart('bar');
   const odaKarti = useKart('odaUcreti');
   const seceneklerKarti = useKart('seceneklerSor');
+  const boylarKarti = useKart('boylar');
+  // Mağazada adisyon ve hesap yok: bu metinler satış ve fiş der
+  const masali = useKapi('masa');
   const [s, setS] = useState<Settings | null>(null);
   const [modeBusy, setModeBusy] = useState<ServiceMode | null>(null);
   const [saving, setSaving] = useState(false);
@@ -493,7 +496,7 @@ export default function SettingsAdmin() {
                 onChange={(e) => set({ receiptHeader: !e.target.value && s.turetilen?.includes('receiptHeader') && data.data ? data.data.receiptHeader : e.target.value })}
               />
             </Field>
-            <Field label={t('ayarlar.isletme.fisAlti')} hint={panelden.receiptFooter !== undefined ? t('ayarlar.panelden') : t('ayarlar.isletme.fisAltiIpucu')}>
+            <Field label={t('ayarlar.isletme.fisAlti')} hint={panelden.receiptFooter !== undefined ? t('ayarlar.panelden') : t(masali ? 'ayarlar.isletme.fisAltiIpucu' : 'ayarlar.isletme.fisAltiIpucuMagaza')}>
               <Textarea value={panelden.receiptFooter ?? s.receiptFooter} disabled={panelden.receiptFooter !== undefined} onChange={(e) => set({ receiptFooter: e.target.value })} />
             </Field>
             <Toggle
@@ -501,27 +504,29 @@ export default function SettingsAdmin() {
               checked={s.receiptCustomerName}
               onChange={(v) => set({ receiptCustomerName: v })}
               label={t('ayarlar.isletme.musteriAdi')}
-              hint={t('ayarlar.isletme.musteriAdiIpucu')}
+              hint={t(masali ? 'ayarlar.isletme.musteriAdiIpucu' : 'ayarlar.isletme.musteriAdiIpucuMagaza')}
             />
             <Toggle block checked={s.receiptVat !== false} onChange={(v) => set({ receiptVat: v })} label={t('ayarlar.isletme.kdv')} hint={t('ayarlar.isletme.kdvIpucu')} />
             {/* Boy ayarları bir arada, kendi bölümünde: kasadaki boy adı ve lafmaliyet'e giden adın boy eki, her alan kendi
-                etiketiyle */}
-            <Group title={t('ayarlar.boy.baslik')}>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t('ayarlar.boy.m')}>
-                  <Input value={s.sizeLabels.M} onChange={(e) => set({ sizeLabels: { ...s.sizeLabels, M: e.target.value } })} />
-                </Field>
-                <Field label={t('ayarlar.boy.l')}>
-                  <Input value={s.sizeLabels.L} onChange={(e) => set({ sizeLabels: { ...s.sizeLabels, L: e.target.value } })} />
-                </Field>
-                <Field label={t('ayarlar.boy.mEki')}>
-                  <Input value={s.posSizeSuffix.M} onChange={(e) => set({ posSizeSuffix: { ...s.posSizeSuffix, M: e.target.value } })} />
-                </Field>
-                <Field label={t('ayarlar.boy.lEki')}>
-                  <Input value={s.posSizeSuffix.L} onChange={(e) => set({ posSizeSuffix: { ...s.posSizeSuffix, L: e.target.value } })} />
-                </Field>
-              </div>
-            </Group>
+                etiketiyle. Mağazada boy yok */}
+            {boylarKarti && (
+              <Group title={t('ayarlar.boy.baslik')}>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label={t('ayarlar.boy.m')}>
+                    <Input value={s.sizeLabels.M} onChange={(e) => set({ sizeLabels: { ...s.sizeLabels, M: e.target.value } })} />
+                  </Field>
+                  <Field label={t('ayarlar.boy.l')}>
+                    <Input value={s.sizeLabels.L} onChange={(e) => set({ sizeLabels: { ...s.sizeLabels, L: e.target.value } })} />
+                  </Field>
+                  <Field label={t('ayarlar.boy.mEki')}>
+                    <Input value={s.posSizeSuffix.M} onChange={(e) => set({ posSizeSuffix: { ...s.posSizeSuffix, M: e.target.value } })} />
+                  </Field>
+                  <Field label={t('ayarlar.boy.lEki')}>
+                    <Input value={s.posSizeSuffix.L} onChange={(e) => set({ posSizeSuffix: { ...s.posSizeSuffix, L: e.target.value } })} />
+                  </Field>
+                </div>
+              </Group>
+            )}
           </div>
         </Card>
         {/* Üç bölüm: kasa ekranı (başlıksız, kartın adı söyler), gün sonu ve Z, ödeme ve kilit. Anahtarlar sayfanın
@@ -602,7 +607,7 @@ export default function SettingsAdmin() {
                 </label>
               </div>
               <div>
-                <Toggle block checked={s.autoDayEnd} onChange={(v) => set({ autoDayEnd: v })} label={t('ayarlar.otoGunSonu.ad')} hint={t('ayarlar.otoGunSonu.ipucu', { gece: t('ayarlar.geceIpucu') })} />
+                <Toggle block checked={s.autoDayEnd} onChange={(v) => set({ autoDayEnd: v })} label={t('ayarlar.otoGunSonu.ad')} hint={t(masali ? 'ayarlar.otoGunSonu.ipucu' : 'ayarlar.otoGunSonu.ipucuMagaza', { gece: t('ayarlar.geceIpucu') })} />
                 {/* Saat "06:00" diye seçilir (çıplak "6" saat mi, kaçta mı belli değildi); anahtar kapalıyken kilitli, gün sonu
                     o saatte alınıyormuş gibi görünmez. Anahtarın yazısının altında, onunla aynı hizadan */}
                 <label className="mt-2 flex items-center gap-2 text-sm text-muted">
@@ -770,10 +775,10 @@ export default function SettingsAdmin() {
           <Field label={t('ayarlar.neden.ikram')}>
             <LinesTextarea value={s.compReasons} format={lines} parse={fromLines} onChange={(compReasons) => set({ compReasons })} className={LIST_AREA} />
           </Field>
-          <Field label={t('ayarlar.neden.odenmez')} hint={t('ayarlar.neden.odenmezIpucu')}>
+          <Field label={t('ayarlar.neden.odenmez')} hint={t(masali ? 'ayarlar.neden.odenmezIpucu' : 'ayarlar.neden.odenmezIpucuMagaza')}>
             <LinesTextarea value={s.odenmezReasons} format={lines} parse={fromLines} onChange={(odenmezReasons) => set({ odenmezReasons })} className={LIST_AREA} />
           </Field>
-          <Field label={t('ayarlar.neden.zayi')} hint={t('ayarlar.neden.zayiIpucu')}>
+          <Field label={t('ayarlar.neden.zayi')} hint={t(masali ? 'ayarlar.neden.zayiIpucu' : 'ayarlar.neden.zayiIpucuMagaza')}>
             <LinesTextarea value={s.zayiReasons} format={lines} parse={fromLines} onChange={(zayiReasons) => set({ zayiReasons })} className={LIST_AREA} />
           </Field>
           <Field label={t('ayarlar.neden.indirim')} hint={t('ayarlar.neden.indirimIpucu')}>

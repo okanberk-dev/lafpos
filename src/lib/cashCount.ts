@@ -121,11 +121,16 @@ export function savedCount(countedCash: number | null, cashCounts: Record<string
 export interface SlipRow {
   methodId: string;
   name: string;
-  /** Slipte görünmesi beklenen tutar */
+  /** Slipin net toplamında görünmesi beklenen tutar; geri verilen alınandan fazlaysa eksi */
   expected: number | null;
   /** Beklenen tutara dahil bahşiş */
   tips: number | null;
+  /** Bugün cihazdan geçen işlem sayısı: önceki günün fişinden geçen sayılmaz, değişimle bölünen ödeme bir sayılır */
   count: number | null;
+  /** Önceki günün fişinden değişimle geçen, slipte beklenmeyen tutar (yalnız varsa) */
+  oncekiGunden?: number;
+  /** Önceki günlerin fişlerine bugün bu türle geri verilen, beklenenden düşülen tutar (yalnız varsa) */
+  iade?: number;
   /**
    * Telefondaki uygulamadan alınan yemek kartı (tahsilat yolu `harici`): satır slip değil uygulamanın günlük toplamını
    * sorar. Kapatılmış türde bilinmez (açılış verisinde yok): slip
@@ -138,20 +143,34 @@ export interface SlipRow {
  * ödemenin türüyle alınır: kartla verilen bahşiş karttan çekilir, slip tutar + bahşişi gösterir (nakit bahşiş de
  * beklenen nakde böyle girer). Bu yüzden beklenen = ödeme tutarı + bahşiş. Açık hesap (cari) böyle değil: müşterinin
  * hesabına yalnız ödeme tutarı borç yazılır, bahşiş yazılmaz; satırı müşterilere yazılan borçla karşılaştırılır,
- * beklenen = ödeme tutarı. Özet yoksa kör sayım: satırlar açılış verisinin ödeme türlerinden (açık hesap hariç),
- * sistem tarafı boş.
+ * beklenen = ödeme tutarı. Önceki günlerin fişlerine bugün aynı türle yapılan iade (`oncekiGunIadeleri`) beklenenden
+ * düşülür, beklenen nakitteki gibi: slip net toplamı gösterir. Değişimle yeni satışa geçen para iadenin de satışın da
+ * içindedir, böylece beklenmez. Bugün satışı olmayan ama iadesi olan türün de satırı vardır. Özet yoksa kör sayım: satırlar
+ * açılış verisinin ödeme türlerinden (açık hesap hariç), sistem tarafı boş.
  */
 export function slipRows(summary: ZSummary | null, methods: PaymentMethodDTO[]): SlipRow[] {
   const phone = new Set(methods.filter((m) => m.kind === 'yemek' && m.collectVia === 'harici').map((m) => m.id));
   const via = (id: string) => (phone.has(id) ? { phoneApp: true } : {});
   if (!summary) return methods.filter((m) => m.zField !== 'cash' && m.kind !== 'cari').map((m) => ({ methodId: m.id, name: m.name, expected: null, tips: null, count: null, ...via(m.id) }));
   const cari = new Set(methods.filter((m) => m.kind === 'cari').map((m) => m.id));
-  return summary.payments
-    .filter((p) => p.zField !== 'cash')
-    .map((p) => {
-      const tips = cari.has(p.methodId) ? 0 : p.tips;
-      return { methodId: p.methodId, name: p.name, expected: p.amount + tips, tips, count: p.count, ...via(p.methodId) };
-    });
+  const satis = summary.payments.filter((p) => p.zField !== 'cash');
+  const iadeler = (summary.oncekiGunIadeleri?.payments ?? []).filter((r) => r.zField !== 'cash');
+  const satissiz = iadeler.filter((r) => !satis.some((p) => p.methodId === r.methodId)).map((r) => ({ methodId: r.methodId, name: r.name, count: 0, amount: 0, tips: 0 }));
+  return [...satis, ...satissiz].map((p: Pick<ZSummary['payments'][number], 'methodId' | 'name' | 'count' | 'amount' | 'tips' | 'oncekiGunden' | 'oncekiGundenAdet' | 'ayniCekimAdet'>) => {
+    const tips = cari.has(p.methodId) ? 0 : p.tips;
+    const iade = iadeler.find((r) => r.methodId === p.methodId)?.amount ?? 0;
+    const gecen = p.oncekiGunden ?? 0;
+    return {
+      methodId: p.methodId,
+      name: p.name,
+      expected: p.amount + tips - iade,
+      tips,
+      count: p.count - (p.oncekiGundenAdet ?? 0) - (p.ayniCekimAdet ?? 0),
+      ...(gecen ? { oncekiGunden: gecen } : {}),
+      ...(iade > gecen ? { iade: iade - gecen } : {}),
+      ...via(p.methodId),
+    };
+  });
 }
 
 /** Slip farkı: sayılan − beklenen; yazılmadıysa ya da kör sayımda null */

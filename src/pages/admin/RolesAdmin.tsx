@@ -1,4 +1,4 @@
-import { useProfil } from '@/lib/profilKapisi';
+import { useProfil, useRolAdi } from '@/lib/profilKapisi';
 import { ekranYetkiAdi, yetkiGrubuAdi } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Lock, RotateCcw, Save } from 'lucide-react';
@@ -86,7 +86,8 @@ export default function RolesAdmin() {
   const dil = useDilDegeri();
   const ad = (p: Permission) => ekranYetkiAdi(p, dil, site, profil);
   /** Rolün ve grubun adı seçili dilde (sunucunun Türkçe `label`'ı yerine; Türkçesi aynı) */
-  const rolAdi = (r: RoleRow) => t(`rol.${r.role}`);
+  const adi = useRolAdi();
+  const rolAdi = (r: RoleRow) => adi(r.role);
   const qc = useQueryClient();
   const data = useQuery({ queryKey: ['admin', 'roles'], queryFn: () => get<RolesData>('/admin/roles') });
   const [draft, setDraft] = useState<Partial<Record<Role, Permission[]>>>({});
@@ -349,6 +350,7 @@ function GroupRows({
   // Mağaza şubesinde yetki adları kafe sözü geçmeden (KP-12; shared/profil-ekranlari.ts); seçili dilde (KS26)
   const profil = useProfil();
   const t = useT();
+  const rolAdi = useRolAdi();
   const dil = useDilDegeri();
   const ad = (p: Permission) => ekranYetkiAdi(p, dil, site, profil);
   // Her grup kendi gövdesi: grup başlığı yalnız kendi satırlarına (rowgroup); ilk sütun yatay kaydırmada yerinde kalır
@@ -381,7 +383,7 @@ function GroupRows({
                     checked={on}
                     disabled={r.locked}
                     onChange={() => toggle(r, p)}
-                    aria-label={t('roller.hucre', { rol: t(`rol.${r.role}`), yetki: ad(p) })}
+                    aria-label={t('roller.hucre', { rol: rolAdi(r.role), yetki: ad(p) })}
                     className={cn('size-4 accent-[var(--admin-primary)]', r.locked && 'sr-only')}
                   />
                   {r.locked && <LockedMark on={on} className="size-4" />}

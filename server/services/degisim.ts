@@ -236,11 +236,12 @@ export function degisimYaz(t: Tx, actor: Actor, fx: Effects, input: DegisimGirdi
 
   // (b, c) Geçen kısım: tür başına, asıl ödemenin kendi koduyla; kod o ödemeye aittir, yeniden denetlenmez
   const kalanGecen = new Map(gecen);
+  const kaynaklar: Record<string, string> = {};
   for (const k of h.kaynak) {
     const tutar = Math.min(k.tutar, kalanGecen.get(k.odeme.methodId) ?? 0);
     if (tutar <= 0) continue;
     kalanGecen.set(k.odeme.methodId, kalanGecen.get(k.odeme.methodId)! - tutar);
-    addPayment(
+    const r = addPayment(
       t,
       actor,
       fx,
@@ -248,6 +249,7 @@ export function degisimYaz(t: Tx, actor: Actor, fx: Effects, input: DegisimGirdi
       { methodId: k.odeme.methodId, amount: tutar, customerId: k.odeme.customerId, note: `${DEGISIM_NOTU}${no}` },
       { reference: k.odeme.reference || null, kind: islemKoduCinsi(t, k.odeme), degisim: true, ayniBorc: true },
     );
+    kaynaklar[r.payment.id] = k.odeme.id;
   }
 
   // (d) Fark: olağan ödemeler, kendi denetimleriyle
@@ -310,7 +312,7 @@ export function degisimYaz(t: Tx, actor: Actor, fx: Effects, input: DegisimGirdi
     userId: actor.user.id,
     approverId,
     requestId: input.requestId,
-    receipt: { ...fis, istek: istekParasi(input) },
+    receipt: { ...fis, istek: istekParasi(input), kaynaklar },
   };
   t.insert(schema.exchanges).values(row).run();
   const farkMetni = plan.fark > 0 ? `${tl(plan.fark)} alındı` : plan.fark < 0 ? `${tl(-plan.fark)} geri verildi` : 'fark yok';
@@ -332,7 +334,7 @@ export function degisimYaz(t: Tx, actor: Actor, fx: Effects, input: DegisimGirdi
 
 function degisimDTO(t: Tx | DB, r: ExchangeRow): DegisimDTO {
   const satis = t.select().from(schema.orders).where(eq(schema.orders.id, r.saleId)).get();
-  const { istek: _, ...fis } = r.receipt;
+  const { istek: _i, kaynaklar: _k, ...fis } = r.receipt;
   // İptal edilen satışın fişi iptali yazar; iade kodu verilmez, o satıştan iade yapılamaz
   if (satis?.status === 'iptal') return { ...fis, id: r.id, iptal: true };
   return { ...fis, id: r.id, ...(satis ? fisKoduAlani(t, satis) : {}) };

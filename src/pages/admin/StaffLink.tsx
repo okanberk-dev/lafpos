@@ -10,6 +10,7 @@ import { ErrorState, Notice } from '@/components/ui/misc';
 import { errorMessage, get, patch } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { type Ceviri, useT } from '@/lib/dil';
+import { useRolAdi } from '@/lib/profilKapisi';
 import { toast } from '@/lib/toast';
 
 /** GET /admin/ladmin-personel (docs/03-ENTEGRASYON.md §4.8) */
@@ -46,6 +47,7 @@ const accountText = (t: Ceviri, s: Pick<LadminStaff, 'account'>, sube: string) =
 export function StaffLinkSection({ user, configured, names }: { user: { id: string; name: string; role: Role; staffRef: string | null }; configured: boolean; names: Map<string, string> }) {
   const qc = useQueryClient();
   const t = useT();
+  const rolAdi = useRolAdi();
   const list = useQuery({
     queryKey: ['admin', 'ladmin-personel'],
     queryFn: () => get<LadminStaffList>('/admin/ladmin-personel'),
@@ -219,7 +221,7 @@ export function StaffLinkSection({ user, configured, names }: { user: { id: stri
 
       {confirming && pick && list.data && (
         <ConfirmLink
-          asilpos={`${user.name} · ${t(`rol.${user.role}`)}`}
+          asilpos={`${user.name} · ${rolAdi(user.role)}`}
           ladmin={`${pick.name} · ${accountText(t, pick, list.data.sube)}`}
           refText={pick.ref}
           // Ad benzemiyorsa ya da aynı ada uyan birden çok etkin kayıt varsa ayrıca "Eminim" istenir

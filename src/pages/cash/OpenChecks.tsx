@@ -319,7 +319,7 @@ function CheckList({ orders, blind, now, onOpen, className }: { orders: OpenChec
  * var olan iki yol: İptal et (varsayılan) ya da Ödenmez yap (kişi ister, sonraki adımda). Yetkisi olmayan seçenek "yetkili
  * onayı ister" der; basınca PIN sorulur. Toplu kapatmaya girmeyenler listede kalır
  */
-function BulkConfirm({
+export function BulkConfirm({
   targets,
   blind,
   manualCount,
@@ -451,7 +451,7 @@ function BulkConfirm({
                         {t(`acikSatis.mod.${m}`)}
                         {m === 'iptal' && <span className="ml-1.5 text-xs font-normal text-muted">{t('acikSatis.onerilen')}</span>}
                       </span>
-                      <span className="mt-0.5 block text-pretty text-xs leading-4 text-muted">{t(`acikSatis.ipucu.${m}`)}</span>
+                      <span className="mt-0.5 block text-pretty text-xs leading-4 text-muted">{t(magaza && m === 'odenmez' ? 'acikSatis.ipucu.odenmezMagaza' : `acikSatis.ipucu.${m}`)}</span>
                       {approval && <span className="mt-1 block text-xs font-medium text-ink-2">{t('acikSatis.pinSorulur')}</span>}
                     </span>
                     <span aria-hidden="true" className={cn('absolute right-3 top-3.5 grid size-5 place-items-center rounded-full border', on ? 'k-picked-dot' : 'border-[var(--admin-border-field)] bg-surface')}>

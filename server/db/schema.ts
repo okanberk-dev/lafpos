@@ -1304,8 +1304,11 @@ export const exchanges = sqliteTable(
     approverId: text('approver_id'),
     /** İsteğin istemcide üretilen kimliği: yinelenen istek ilk sonucu döner, ikinci değişim yazılmaz */
     requestId: text('request_id').notNull(),
-    /** Basılan fişin donmuş içeriği; `istek` yazan isteğin ödemeleri ve geri ödemeleri (yinelemede karşılaştırılır, ekrana gitmez) */
-    receipt: text('receipt', { mode: 'json' }).$type<DegisimFisi & { istek: string[] }>().notNull(),
+    /**
+     * Basılan fişin donmuş içeriği. Ekrana gitmeyen iki alan: `istek` yazan isteğin ödemeleri ve geri ödemeleri (yinelemede
+     * karşılaştırılır), `kaynaklar` geçen ödemenin kimliğinden asıl fişteki ödemeninkine (0.104.0'dan önceki kayıtta yok)
+     */
+    receipt: text('receipt', { mode: 'json' }).$type<DegisimFisi & { istek: string[]; kaynaklar?: Record<string, string> }>().notNull(),
   },
   (t) => [
     uniqueIndex('exchanges_no_idx').on(t.no),

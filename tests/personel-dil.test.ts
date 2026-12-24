@@ -66,6 +66,8 @@ const ESKI: [DilAnahtari, string][] = [
   ['personel.etkinleriGoster', 'Etkin personeli göster'],
   ['personel.bos.aramaIpucu', 'Adın ya da rolün bir bölümünü yazın'],
   ['personel.bos.kapaliIpucu', 'Kapatılan kişi burada listelenir; geçmiş adisyonlarında adı kalır'],
+  // 0.104.0: mağazada adisyon yerine satış
+  ['personel.bos.kapaliIpucuMagaza', 'Kapatılan kişi burada listelenir; geçmiş satışlarında adı kalır'],
   ['personel.adGerekli', 'Ad gerekli'],
   ['personel.pinGerekli', 'PIN gerekli (4–6 hane)'],
   ['personel.pinHaneRakam', '4–6 hane rakam'],

@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { ekAcik, kapiAcik, kartAcik, type ProfilEkAnahtari, type ProfilKapiAnahtari, type ProfilKarti } from '@shared/profil-ekranlari';
+import type { Role } from '@shared/permissions';
+import { ekAcik, kapiAcik, kartAcik, type ProfilEkAnahtari, type ProfilKapiAnahtari, type ProfilKarti, rolAnahtari } from '@shared/profil-ekranlari';
 import type { SubeProfili } from '@shared/profil';
 import { fetchBoot, useBootQuery } from './boot';
+import { useT } from './dil';
 import { ekranProfili, REMOTE, useSelectedShop } from './remote';
 
 /**
@@ -24,6 +26,13 @@ export function useKapi(kapi: ProfilKapiAnahtari): boolean {
 /** Yönetim › Ayarlar kartı bu kasada açık mı */
 export function useKart(kart: ProfilKarti): boolean {
   return kartAcik(kart, useProfil());
+}
+
+/** Rolün adı ekranın dilinde ve şubenin sözüyle (mağazada "Kasiyer"; shared/profil-ekranlari.ts `rolAnahtari`) */
+export function useRolAdi(): (rol: Role) => string {
+  const t = useT();
+  const profil = useProfil();
+  return (rol) => t(rolAnahtari(rol, profil));
 }
 
 /**

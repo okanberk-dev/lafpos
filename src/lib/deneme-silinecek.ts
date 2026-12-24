@@ -20,11 +20,13 @@ export const stokSilinir = (c: DenemeStatusDTO['counts'], profil: SubeProfili | 
 export function silinecekSatirlari(c: DenemeStatusDTO['counts'], profil: SubeProfili | null | undefined, dil: Dil): { anahtar: DilAnahtari; degerler: Record<string, string> }[] {
   const n = (v: number) => sayi(v, dil);
   const yazarkasa = kapiAcik('yazarkasa', profil);
+  // Mağazada adisyon yok, satış var
+  const masa = kapiAcik('masa', profil);
   const satis = { adisyon: n(c.orders), odeme: n(c.payments) };
   return [
     yazarkasa || c.fiscalReceipts > 0
-      ? { anahtar: 'deneme.sil.adisyonlar' as const, degerler: { ...satis, fis: n(c.fiscalReceipts) } }
-      : { anahtar: 'deneme.sil.adisyonlarYalin' as const, degerler: satis },
+      ? { anahtar: masa ? ('deneme.sil.adisyonlar' as const) : ('deneme.sil.adisyonlarMagaza' as const), degerler: { ...satis, fis: n(c.fiscalReceipts) } }
+      : { anahtar: masa ? ('deneme.sil.adisyonlarYalin' as const) : ('deneme.sil.adisyonlarYalinMagaza' as const), degerler: satis },
     { anahtar: 'deneme.sil.gunler' as const, degerler: { gun: n(c.days), hareket: n(c.cashMovements) } },
     ...(yazarkasa || c.platformOrders > 0
       ? [{ anahtar: 'deneme.sil.rezervasyonlar' as const, degerler: { rezervasyon: n(c.reservations), platform: n(c.platformOrders) } }]

@@ -1,5 +1,5 @@
-import { useProfil } from '@/lib/profilKapisi';
-import { ekranYetkiAdi, rolAcik, yetkiAcik, yetkiGrubuAdi, yetkiSayaci } from '@shared/profil-ekranlari';
+import { useKapi, useProfil, useRolAdi } from '@/lib/profilKapisi';
+import { ekranYetkiAdi, formRolu, rolAcik, yeniKisiRolu, yetkiAcik, yetkiGrubuAdi, yetkiSayaci } from '@shared/profil-ekranlari';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, KeyRound, Lock, Pencil, Plus, Power, Save, SearchX } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -60,11 +60,11 @@ const lastSeen = (t: Ceviri, at: number | null) => (at ? t('personel.sonGiris', 
  * alarmın rengi: rol bir durum değil)
  */
 function RoleBadge({ role }: { role: Role }) {
-  const t = useT();
+  const rolAdi = useRolAdi();
   return (
     <Badge>
       {role === 'patron' && <Lock className="size-3" aria-hidden="true" />}
-      {t(`rol.${role}`)}
+      {rolAdi(role)}
     </Badge>
   );
 }
@@ -92,6 +92,9 @@ export default function UsersAdmin() {
   const qc = useQueryClient();
   const me = useAuth((s) => s.me);
   const t = useT();
+  const rolAdi = useRolAdi();
+  // Mağazada adisyon yok, satış var
+  const masali = useKapi('masa');
   const [params, setParams] = useSearchParams();
   const data = useQuery({ queryKey: ['users', 'admin'], queryFn: () => get<UserRow[]>('/admin/users') });
   // lafmaliyet bağlantısı tanımlı mı: kişi çekmecesinin "lafmaliyet personeli" bölümü (liste yalnız bağlıyken çekilir)
@@ -118,9 +121,9 @@ export default function UsersAdmin() {
   const all = useMemo(() => data.data ?? [], [data.data]);
   const rows = useMemo(() => {
     const k = fold(q.trim());
-    return all.filter((u) => (tab === 'tumu' || (tab === 'etkin' ? u.active : !u.active)) && (!k || fold(`${u.name} ${t(`rol.${u.role}`)}`).includes(k)));
-    // Rol adı seçili dilde aranır (`t` her çizimde yeni: süzgeç dil değişince de yenilenir)
-  }, [all, q, tab, t]);
+    return all.filter((u) => (tab === 'tumu' || (tab === 'etkin' ? u.active : !u.active)) && (!k || fold(`${u.name} ${rolAdi(u.role)}`).includes(k)));
+    // Rol adı seçili dilde aranır (`rolAdi` her çizimde yeni: süzgeç dil değişince de yenilenir)
+  }, [all, q, tab, rolAdi]);
 
   // Kapatma onay sormaz, geri alınabilir: bildirimdeki "Geri al" eski durumu yazar
   const setActive = async (u: UserRow, active: boolean) => {
@@ -252,7 +255,7 @@ export default function UsersAdmin() {
                   ) : undefined
                 }
               >
-                {q.trim() ? t('personel.bos.aramaIpucu') : t('personel.bos.kapaliIpucu')}
+                {q.trim() ? t('personel.bos.aramaIpucu') : t(masali ? 'personel.bos.kapaliIpucu' : 'personel.bos.kapaliIpucuMagaza')}
               </EmptyState>
             }
           />
@@ -301,16 +304,19 @@ function UserDrawer({
   const site = useSiteBagli();
   const t = useT();
   const dil = useDilDegeri();
-  const [d, setD] = useState<Draft>(user ? { name: user.name, role: user.role, color: user.color, active: user.active, permGrant: user.permGrant, permRevoke: user.permRevoke, maxDiscountPct: user.maxDiscountPct, pin: '', dil: user.dil ?? null } : { name: '', role: 'garson', color: COLORS[3], active: true, permGrant: [], permRevoke: [], maxDiscountPct: 10, pin: '', dil: null });
+  const rolAdi = useRolAdi();
+  // Şube profilinin kapısı kapalı ekranın yetkileri (mağazada masa, bar, rezervasyon; KP-12) görünmez, kayıttaki hâlleri
+  // sunucuda korunur; işi kapalı ekranda olan rol (garson, bar ekranı) yeni seçimde yok
+  const profil = useProfil();
+  const [taslak, setD] = useState<Draft>(user ? { name: user.name, role: user.role, color: user.color, active: user.active, permGrant: user.permGrant, permRevoke: user.permRevoke, maxDiscountPct: user.maxDiscountPct, pin: '', dil: user.dil ?? null } : { name: '', role: yeniKisiRolu(profil), color: COLORS[3], active: true, permGrant: [], permRevoke: [], maxDiscountPct: 10, pin: '', dil: null });
+  // Kutuda görünen rol ile kaydedilen hep aynı (`formRolu`)
+  const d: Draft = { ...taslak, role: formRolu(taslak.role, user?.role, profil) };
   const fine = useFinePointer();
   const [saving, setSaving] = useState(false);
   // Eksik ya da hatalı alan Kaydet'e basınca alanın altında söylenir (düğme sessizce soluk kalmaz)
   const [tried, setTried] = useState(false);
   // Sayım taslaktan: rol, indirim ya da yetki değişince başlıktaki sayı da değişir (kayıtlı değer formla çelişmez)
   const effective = effectivePermissions(d.role, { grant: d.permGrant, revoke: d.permRevoke }, matrix);
-  // Şube profilinin kapısı kapalı ekranın yetkileri (mağazada masa, bar, rezervasyon; KP-12) görünmez, kayıttaki hâlleri
-  // sunucuda korunur; işi kapalı ekranda olan rol (garson, bar ekranı) yeni seçimde yok
-  const profil = useProfil();
   // Başlıktaki sayaç: kafede mağazanın iade yetkileri (ROLE_DEFAULTS'ta var, ekranda yok) sayılmaz
   const sayac = yetkiSayaci(effective, profil);
   const gruplar = PERMISSION_GROUPS.map((g) => ({ ...g, label: yetkiGrubuAdi(g.key, g.label, dil, profil), permissions: g.permissions.filter((p) => yetkiAcik(p, profil)) })).filter((g) => g.permissions.length);
@@ -354,7 +360,7 @@ function UserDrawer({
           {user ? user.name : t('personel.yeni')}
         </span>
       }
-      subtitle={user ? t('personel.altBaslik', { rol: t(`rol.${user.role}`), son: kucuk(lastSeen(t, user.lastLoginAt)) }) : t('personel.yeniAltBaslik')}
+      subtitle={user ? t('personel.altBaslik', { rol: rolAdi(user.role), son: kucuk(lastSeen(t, user.lastLoginAt)) }) : t('personel.yeniAltBaslik')}
       footer={
         <>
           {/* Anahtarın adı ayarı söyler, durumu anahtarın kendisi (Ödeme türündeki gibi) */}
@@ -386,7 +392,7 @@ function UserDrawer({
             <Select value={d.role} disabled={isMe} onChange={(e) => setD({ ...d, role: e.target.value as Role, permGrant: [], permRevoke: [] })}>
               {ROLES.filter((r) => rolAcik(r, profil) || r === user?.role).map((r) => (
                 <option key={r} value={r}>
-                  {t(`rol.${r}`)}
+                  {rolAdi(r)}
                 </option>
               ))}
             </Select>

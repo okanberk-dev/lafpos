@@ -11,6 +11,7 @@ import { errorMessage, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { parcala, useDilDegeri } from '@/lib/dil';
 import { useMagazaT } from '@/lib/magaza-dili';
+import { useKapi } from '@/lib/profilKapisi';
 import type { DilAnahtari } from '@shared/dil';
 import { surumEtiketi } from '@/lib/text';
 import { toast } from '@/lib/toast';
@@ -80,6 +81,7 @@ const working = (d: UpdateData | undefined) => !!d && (!!d.request || d.status?.
  */
 export function UpdateCard() {
   const t = useMagazaT();
+  const masali = useKapi('masa');
   const dil = useDilDegeri();
   const qc = useQueryClient();
   const me = useAuth((s) => s.me);
@@ -179,7 +181,7 @@ export function UpdateCard() {
     if (d.dayOpen && me?.role === 'patron' && !sabitIleri) {
       simdi = await confirmDialog({
         title: t('ayarlar.surum.gunAcikOnay'),
-        body: t('ayarlar.surum.gunAcikOnayNot'),
+        body: t(masali ? 'ayarlar.surum.gunAcikOnayNot' : 'ayarlar.surum.gunAcikOnayNotMagaza'),
         confirmLabel: t('ayarlar.surum.simdi'),
         tone: 'primary',
       });

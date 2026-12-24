@@ -275,6 +275,8 @@ export function SlipCounts({
           const counted = value.methodCounts[m.methodId];
           const d = slipDiff(m, counted);
           const isCari = cari.has(m.methodId);
+          // Geri verilen alınandan fazlaysa slipin toplamı eksidir: yazılacak tutar yok (önceden yazılmışsa düzeltilsin diye durur)
+          const netIade = (m.expected ?? 0) < 0 && counted == null;
           return (
             <div key={m.methodId} className="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2">
               <span className="min-w-0 flex-1 text-sm">
@@ -283,27 +285,32 @@ export function SlipCounts({
                 {m.phoneApp && <span className="block text-xs text-ink-2">{t('sayim.slip.telefonToplam')}</span>}
                 {m.expected != null && (
                   <span className="block text-xs text-muted">
-                    {t('sayim.slip.sistem', { tutar: tl(m.expected) })}
+                    {t('sayim.slip.sistem', { tutar: m.expected < 0 ? signedTL(m.expected) : tl(m.expected) })}
                     {m.tips ? ` ${t('sayim.slip.bahsisDahil', { tutar: tl(m.tips) })}` : ''}
                     {` · ${t('sayim.slip.islem', { sayi: m.count ?? 0 })}`}
                   </span>
                 )}
+                {!!m.oncekiGunden && <span className="block text-xs text-muted">{t('sayim.slip.degisimden', { tutar: tl(m.oncekiGunden) })}</span>}
+                {!!m.iade && <span className="block text-xs text-muted">{t('sayim.slip.iadeden', { tutar: tl(m.iade) })}</span>}
+                {netIade && <span className="block text-xs text-muted">{t('sayim.slip.netIade')}</span>}
               </span>
-              <input
-                defaultValue={counted != null ? String(counted / 100).replace('.', ',') : ''}
-                onChange={(e) => {
-                  const v = parseTL(e.target.value);
-                  const next = { ...value.methodCounts };
-                  if (v == null) delete next[m.methodId];
-                  else next[m.methodId] = v;
-                  onChange({ ...value, methodCounts: next });
-                }}
-                inputMode="decimal"
-                autoComplete="off"
-                aria-label={t(isCari ? 'sayim.slip.defterTutari' : m.phoneApp ? 'sayim.slip.uygulamaTutari' : 'sayim.slip.slipTutari', { ad: hazirAd('odeme', m.name) })}
-                placeholder={isCari ? t('sayim.slip.defter') : m.phoneApp ? t('sayim.slip.uygulama') : t('sayim.slip.slip')}
-                className={cn(fieldClass, 'tabular h-11 w-28 shrink-0 px-3 text-right')}
-              />
+              {!netIade && (
+                <input
+                  defaultValue={counted != null ? String(counted / 100).replace('.', ',') : ''}
+                  onChange={(e) => {
+                    const v = parseTL(e.target.value);
+                    const next = { ...value.methodCounts };
+                    if (v == null) delete next[m.methodId];
+                    else next[m.methodId] = v;
+                    onChange({ ...value, methodCounts: next });
+                  }}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  aria-label={t(isCari ? 'sayim.slip.defterTutari' : m.phoneApp ? 'sayim.slip.uygulamaTutari' : 'sayim.slip.slipTutari', { ad: hazirAd('odeme', m.name) })}
+                  placeholder={isCari ? t('sayim.slip.defter') : m.phoneApp ? t('sayim.slip.uygulama') : t('sayim.slip.slip')}
+                  className={cn(fieldClass, 'tabular h-11 w-28 shrink-0 px-3 text-right')}
+                />
+              )}
               {!blind && <span className={cn('tabular w-24 shrink-0 text-right text-sm font-semibold', d == null ? 'text-muted' : d === 0 ? 'text-success-ink' : 'text-danger-ink')}>{d == null ? '—' : signedTL(d)}</span>}
             </div>
           );

@@ -12,20 +12,28 @@ export const DEGISIM_NOTU = 'degisim:';
 /** İade sonrası yeniden yazılan ödemenin notu, ardından iptal edilen asıl ödemenin kimliği (server/services/orders.ts `refundItems`) */
 export const REFUND_REWRITE = 'İade sonrası: ';
 
-/**
- * Ödeme iadeden mi geçti: notu değişim numarasını taşır. Kalem iadesinin yeniden yazdığı kalan, asıl ödemesine kadar izlenir
- * (`odemeler`: satışın iptal edilenler dahil bütün ödemeleri)
- */
-export function degisimdenGecen(odeme: { note: string | null }, odemeler: readonly { id: string; note: string | null }[]): boolean {
-  let not = odeme.note;
-  for (let i = 0; i <= odemeler.length && not; i++) {
-    if (not.startsWith(DEGISIM_NOTU)) return true;
-    if (!not.startsWith(REFUND_REWRITE)) return false;
-    const asil: string = not.slice(REFUND_REWRITE.length);
-    not = odemeler.find((p) => p.id === asil)?.note ?? null;
-  }
-  return false;
+interface NotluOdeme {
+  id: string;
+  note: string | null;
 }
+
+/**
+ * Ödeme değişimde iadeden geçtiyse geçerken yazılan ödemenin kimliği (notu değişim numarasını taşır), geçmediyse null. Kalem
+ * iadesinin yeniden yazdığı kalan, asıl ödemesine kadar izlenir (`odemeler`: satışın iptal edilenler dahil bütün ödemeleri)
+ */
+export function gecenAsli(odeme: NotluOdeme, odemeler: readonly NotluOdeme[]): string | null {
+  let p: NotluOdeme | undefined = odeme;
+  for (let i = 0; i <= odemeler.length && p?.note; i++) {
+    if (p.note.startsWith(DEGISIM_NOTU)) return p.id;
+    if (!p.note.startsWith(REFUND_REWRITE)) return null;
+    const asil: string = p.note.slice(REFUND_REWRITE.length);
+    p = odemeler.find((o) => o.id === asil);
+  }
+  return null;
+}
+
+/** Ödeme iadeden mi geçti */
+export const degisimdenGecen = (odeme: NotluOdeme, odemeler: readonly NotluOdeme[]): boolean => gecenAsli(odeme, odemeler) !== null;
 
 /** Değişim belgesinin numarası: X-000001 */
 export const degisimNo = (no: number): string => `X-${String(no).padStart(6, '0')}`;
