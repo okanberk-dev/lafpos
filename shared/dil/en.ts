@@ -3907,6 +3907,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'ayarlar.deneme.altBaslik': 'Try everything in the shop with peace of mind: sales don’t count as real',
   'ayarlar.deneme.not': 'Bills, payments and ends of day during the trial are training: they don’t go to the Asil admin panel, {yazarkasa}the sign-in screen keeps the sample PINs. When your trial is over, switch to live use with the button below; trial records are deleted, your setup ({kurulum}) stays.',
   'ayarlar.deneme.notMagaza': 'Sales, payments and ends of day during the trial are training: they don’t go to the Asil admin panel, {yazarkasa}the sign-in screen keeps the sample PINs. When your trial is over, switch to live use with the button below; trial records are deleted, your setup ({kurulum}) stays.',
+  'ayarlar.deneme.notKorunan': 'Sales, payments and ends of day during the trial are training: they don’t go to the Asil admin panel, {yazarkasa}the sign-in screen keeps the sample PINs.',
   'ayarlar.deneme.yazarkasa': 'the cash register is in its training simulator, ',
   'ayarlar.deneme.kurulumMasa': 'menu, staff, tables, settings',
   'ayarlar.deneme.kurulum': 'products, staff, settings',

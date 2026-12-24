@@ -7,9 +7,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 ## 0.105.1 (24 Aralık 2026)
 
 - Stok tutan mağazada kasa, denemeyi bitirirken sayımları, mal kabulleri ve eldeki adetleri korur: deneme verisini stoğu
-  bozmadan silen sürüm gelene kadar "Denemeyi bitir" hiçbir şey silmez ve bunu pencerede söyler. Kasaya sayım işlendiyse
-  stoktan düşmüş satışı ya da iadesi olan deneme günü de silinmez; öbür deneme günleri silinebilir. Kafede ve stok
-  tutmayan mağazada değişen bir şey yok.
+  bozmadan silen sürüm gelene kadar "Denemeyi bitir" hiçbir şey silmez; nedenini Ayarlar'daki kart ve
+  pencere söyler. Kasaya sayım işlendiyse stoktan düşmüş satışı ya da iadesi olan deneme günü de silinmez; öbür deneme
+  günleri silinebilir. Kafede ve stok tutmayan mağazada değişen bir şey yok.
 
 ## 0.105.0 (24 Aralık 2026)
 

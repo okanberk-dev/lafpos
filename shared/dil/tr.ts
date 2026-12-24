@@ -4046,6 +4046,8 @@ export const tr = {
   'ayarlar.deneme.altBaslik': 'Mağazada her şeyi gönül rahatlığıyla deneyin: satışlar gerçek sayılmaz',
   'ayarlar.deneme.not': 'Deneme sırasında açılan adisyonlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur. Denemeniz bitince aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kurulum}) kalır.',
   'ayarlar.deneme.notMagaza': 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur. Denemeniz bitince aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kurulum}) kalır.',
+  // Stoğu korunan mağaza: bitirmeye çağırmaz, nedeni altındaki uyarı yazar
+  'ayarlar.deneme.notKorunan': 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur.',
   'ayarlar.deneme.yazarkasa': 'yazarkasa eğitim simülatöründedir, ',
   'ayarlar.deneme.kurulumMasa': 'menü, personel, masalar, ayarlar',
   'ayarlar.deneme.kurulum': 'ürünler, personel, ayarlar',

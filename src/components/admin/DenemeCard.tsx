@@ -78,7 +78,7 @@ export function DenemeCard() {
         >
           <div className="grid gap-3 text-sm">
             <p className="text-ink-2">
-              {parcala(t(kapiAcik('masa', profil) ? 'ayarlar.deneme.not' : 'ayarlar.deneme.notMagaza'), {
+              {parcala(t(d.bitirilemez ? 'ayarlar.deneme.notKorunan' : kapiAcik('masa', profil) ? 'ayarlar.deneme.not' : 'ayarlar.deneme.notMagaza'), {
                 yazarkasa: kapiAcik('yazarkasa', profil) ? t('ayarlar.deneme.yazarkasa') : '',
                 kurulum: kapiAcik('masa', profil) ? t('ayarlar.deneme.kurulumMasa') : t('ayarlar.deneme.kurulum'),
               })}
@@ -86,6 +86,7 @@ export function DenemeCard() {
             <p className="tabular text-[13px] text-muted">
               {parcala(t(kapiAcik('masa', profil) ? 'ayarlar.deneme.sayac' : 'ayarlar.deneme.sayacMagaza'), { adisyon: n(c.orders), odeme: n(c.payments), gun: n(c.days) })}
             </p>
+            {d.bitirilemez && <StokKorunuyor />}
             {gunAcik && (
               <Notice tone="warn" title={t('ayarlar.deneme.gunAcik')}>
                 {t('ayarlar.deneme.gunAcikNot')}
@@ -105,19 +106,34 @@ export function DenemeCard() {
   );
 }
 
+/** Denemeyi bitirmenin neden kapalı olduğu (`bitirilemez`): iki kartta ve pencerede aynı söz */
+function StokKorunuyor() {
+  const t = useT();
+  return (
+    <Notice tone="warn" title={t('deneme.stokKorunuyor')}>
+      {t('hata.stok_korunuyor')}
+    </Notice>
+  );
+}
+
 /**
  * Yarım kalmış geçiş (deneme kapanmış, gerçek gün var, `liveSince` yok): örnek PIN'li hesaplar hâlâ açık olabilir.
- * "Geçişi tamamla" deneme günlerini siler; gerçek günler kalır (pencerede seçenek)
+ * "Geçişi tamamla" deneme günlerini siler; gerçek günler kalır (pencerede seçenek). Mağazanın stoğu korunuyorsa geçiş bu
+ * sürümde tamamlanamaz: kart gün açmadan bitirmeye çağırmaz, silinecekleri anlatmaz, nedeni yazar
  */
 function FinalizeCard({ status, onOpen }: { status: DenemeStatusDTO; onOpen: () => void }) {
   const t = useT();
   const gunAcik = status.dayOpen && !status.bitirilemez;
   return (
-    <Card title={t('ayarlar.deneme.gecisBaslik')} subtitle={t('ayarlar.deneme.gecisAltBaslik')}>
+    <Card title={t('ayarlar.deneme.gecisBaslik')} subtitle={status.bitirilemez ? undefined : t('ayarlar.deneme.gecisAltBaslik')}>
       <div className="grid gap-3 text-sm">
-        <p className="text-ink-2">
-          {t('ayarlar.deneme.gecisNot')}
-        </p>
+        {status.bitirilemez ? (
+          <StokKorunuyor />
+        ) : (
+          <p className="text-ink-2">
+            {t('ayarlar.deneme.gecisNot')}
+          </p>
+        )}
         {status.samplePinUsers.length > 0 && (
           <Notice tone="warn" title={t('ayarlar.deneme.ornekPin')}>
             {status.samplePinUsers.map((u) => u.name).join(', ')}
@@ -221,9 +237,7 @@ function FinishDialog({ status, onClose, onBitti }: { status: DenemeStatusDTO; o
         }
       >
         <div className="px-5 py-4 text-sm sm:px-6">
-          <Notice tone="warn" title={t('deneme.stokKorunuyor')}>
-            {t('hata.stok_korunuyor')}
-          </Notice>
+          <StokKorunuyor />
         </div>
       </Modal>
     );

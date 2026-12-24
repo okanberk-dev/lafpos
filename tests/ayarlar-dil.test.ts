@@ -334,6 +334,8 @@ const ESKI: [DilAnahtari, string][] = [
   ['ayarlar.surum.gunAcikOnayNotMagaza', 'Yeni sürüm varsa hemen kurulur: AsilPOS bir dakika kadar kapanır, tabletler bekler, açık satışlar kaybolmaz. Vazgeçerseniz gün sonundan sonra kendiliğinden kurulur'],
   ['ayarlar.deneme.notMagaza', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur. Denemeniz bitince aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kurulum}) kalır.'],
   ['ayarlar.deneme.sayacMagaza', 'Şu ana kadar: {adisyon} satış, {odeme} ödeme, {gun} gün'],
+  // 0.105.1: stoğu korunan mağazanın kartı (yeni metin)
+  ['ayarlar.deneme.notKorunan', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur.'],
 ];
 
 describe('sözlük', () => {

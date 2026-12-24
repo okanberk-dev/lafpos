@@ -1333,7 +1333,8 @@ başlar.
 uygulanmışken (`stock_docs_applied` boş değil; stok sonradan kapatılsa da) "Denemeyi bitir" ve "Geçişi tamamla" 409
 `stok_korunuyor` döner: yedek alınmaz, hiçbir şey silinmez. Denetim yedekten önce ve silmeyle aynı işlemde yapılır, açık
 gün denetiminden önce gelir (gün sonu istenmez). `GET /api/admin/deneme` o kasada `bitirilemez: "stok_korunuyor"` taşır:
-pencere (gün açıkken de) PIN ve bitirme düğmesi yerine nedeni gösterir. Bu kural stoğu koruyarak bitiren sürüme kadardır.
+pencere (gün açıkken de) PIN ve bitirme düğmesi yerine nedeni gösterir, Ayarlar'daki kart (süren deneme ve yarım geçiş)
+bitirmeye çağırmadan aynı nedeni yazar. Bu kural stoğu koruyarak bitiren sürüme kadardır.
 Kafede ve stok tutmayan mağazada alan yok, bitirme yukarıdaki gibi. Kurulum modunu kapatmak yalnız ayarı yazar; stok
 tabloları, satışlar ve bu kural aynı kalır.
 
