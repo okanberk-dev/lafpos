@@ -118,6 +118,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
 - **Deneme bitişini panele sırayla bildiren kuyruk, yazıldı** (0.109.0, göç yok; dal `deneme-devir-kuyrugu`, #450; docs/03 §4l
   "Denemenin devri"): kasa ile panelin stok seviyesi 4 olana kadar uykudadır, bugünkü istekler değişmez. Panel eşi lafmaliyet
   #625. Kalan: denemeyi sayımları koruyarak bitiren akış mesajı yazacak, seviye 4 onunla açılacak.
+- **Yapılıyor (`urun-ve-indirim-etiketi`): ürün etiketi ve indirim etiketi ayrı ayrı seçilir.** İndirimli üründe iki etiket de önizlenir; yüzde panelin A4 etiketiyle aynı kuraldan.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
