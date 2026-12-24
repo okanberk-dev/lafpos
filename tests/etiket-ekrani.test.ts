@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { en, tr } from '@shared/dil';
 import { etiketEn, etiketTr } from '@shared/dil/etiket';
-import type { AtlananDTO, EtiketCihaziDTO, EtiketEkraniDTO, EtiketIsiDTO, EtiketYaziciDurumuDTO } from '@shared/etiket-ekrani';
+import { RULO_HAZIR } from '@shared/etiket';
+import type { AtlananDTO, EtiketAyariDTO, EtiketCihaziDTO, EtiketEkraniDTO, EtiketIsiDTO, EtiketYaziciDurumuDTO } from '@shared/etiket-ekrani';
 
 /** Etiket bas ekranının kartları ve metinleri: kişinin ne yapacağını söyleyen cümle o kişinin yapabildiği iştir */
 const kok = join(__dirname, '..');
@@ -25,7 +26,7 @@ const ciz = (C: FC<Record<string, unknown>>, p: Record<string, unknown>) =>
 afterEach(() => useDil.setState({ dil: 'tr' }));
 
 const IS: EtiketIsiDTO = { id: 'i', at: Date.UTC(2026, 11, 24, 9, 5), asama: 'bitti', neden: null, gonderilen: 6, toplam: 6, sonEtiket: null, iptalEdiliyor: false, atlanan: [], satirlar: [{ productId: 'a', kopya: 5, eski: false }], kalan: [] };
-const CIHAZ: EtiketCihaziDTO = { yol: 'u', ad: 'Ornek ET-9', sinif: 'bilinmiyor', neden: null, engel: null, bagli: false };
+const CIHAZ: EtiketCihaziDTO = { yol: 'u', ad: 'Ornek ET-9', sinif: 'bilinmiyor', neden: null, engel: null, bagli: false, baskaProgram: false };
 const YAZICI: EtiketYaziciDurumuDTO = { kopru: 'hazir', sanal: false, bagli: null, kopuk: null, dil: null, dilSorulur: false, yarim: false, deneme: null, cihazlar: [CIHAZ], fisPenceresi: false, fisYazicisiYok: false };
 const BAGLI: EtiketYaziciDurumuDTO = { ...YAZICI, bagli: { ad: 'Ornek ET-9' }, dil: 'tspl', cihazlar: [{ ...CIHAZ, bagli: true }] };
 const is = (o: Partial<EtiketIsiDTO> = {}, ayarlar = true, y: Partial<EtiketYaziciDurumuDTO> = {}) => ciz(IsKarti, { is: { ...IS, ...o }, yazici: { ...BAGLI, ...y }, ayarlar });
@@ -106,8 +107,8 @@ describe('baskı işinin kartı', () => {
   });
 });
 
-const yazici = (o: Partial<EtiketYaziciDurumuDTO>, ayarlar = true, isi: EtiketIsiDTO | null = null) => {
-  const ekran: EtiketEkraniDTO = { yazici: { ...YAZICI, ...o }, ayar: { rulo: '50x30', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', surum: 1 }, is: isi, urunlerAlindi: null, gunAcik: true };
+const yazici = (o: Partial<EtiketYaziciDurumuDTO>, ayarlar = true, isi: EtiketIsiDTO | null = null, ayar: Partial<EtiketAyariDTO> = {}) => {
+  const ekran: EtiketEkraniDTO = { yazici: { ...YAZICI, ...o }, ayar: { rulo: '50x30', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', enCok: null, surum: 1, ...ayar }, is: isi, urunlerAlindi: null, gunAcik: true };
   return ciz(YaziciKarti, { ekran, ayarlar, etiket: null });
 };
 
@@ -160,6 +161,17 @@ describe('yazıcı kartı', () => {
     expect(yazici(o, false)).toContain(etiketTr['etiket.yazici.dilBilinmiyor.yetkisiz']);
   });
 
+  it('kafası rulodan dar yazıcıda etiketin dar çizildiği yazar, kasiyere de; rulo kafadan genişse yalnız', () => {
+    const dar = (rulo: EtiketAyariDTO['rulo'], enCok: number | null, ayarlar = true) => yazici(BAGLI, ayarlar, null, { rulo, enCok }).includes('en çok 56 mm genişliğe basar');
+    expect([dar('60x40', 56), dar('58x40', 56), dar('60x40', 56, false), dar('50x30', 56), dar('60x40', null)]).toEqual([true, true, true, false, false]);
+  });
+
+  it('başka programın tuttuğu Zebra: Windows yazıcısının kaldırılacağı yazar', () => {
+    const cihazlar = [{ ...CIHAZ, bagli: true, baskaProgram: true }];
+    for (const a of [true, false]) expect(yazici({ ...BAGLI, cihazlar }, a)).toContain(tr['hata.etiket_baska_program']);
+    expect(yazici(BAGLI)).not.toContain('ZDesigner');
+  });
+
   it('iş sürerken boy ve koyuluk düğmeleri kapalı, nedeni yazar', () => {
     const o = { bagli: { ad: 'Ornek ET-9' }, dil: 'tspl' as const, cihazlar: [{ ...CIHAZ, bagli: true }] };
     const boylar = (html: string) => [...html.matchAll(/<button[^>]*aria-pressed[^>]*>/g)].map((m) => / disabled=""/.test(m[0]));
@@ -172,7 +184,7 @@ describe('yazıcı kartı', () => {
 });
 
 it('üründe en çok basılacak etikete gelince satırda yazar', () => {
-  const satir = (kopya: number) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya, eski: null }], bilgi: new Map(), yanit: null, secili: null, rulo: { en: 50, boy: 30 }, fiyatVerir: false });
+  const satir = (kopya: number) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya, eski: null }], bilgi: new Map(), yanit: null, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null }, fiyatVerir: false });
   expect(satir(100)).toContain('Bir üründen en çok 100 etiket basılır');
   expect(satir(99)).not.toContain('en çok');
 });
@@ -181,7 +193,7 @@ it('önizlemenin uyarıları satırda da yazar', () => {
   const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
   const ad = 'Nakışlı Çift Kişilik Pamuk Saten Nevresim Takımı Özel Koleksiyon '.repeat(4).trim();
   const urun = { productId: 'a', ad, nitelik: '', barkod: null, sku: 'K-1', fiyat: 1000, eski: null, birim: '', gizli: false, extSource: 'x', extId: null, siteMenuId: null };
-  const satir = (a: string) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya: 1, eski: null }], bilgi: new Map([['a', { productId: 'a', urun: { ...urun, ad: a }, etiket: { ad: a, nitelik: '', fiyat: 1000, eskiFiyat: null, birim: '', barkod: null, sku: 'K-1', para } }]]), yanit: null, secili: null, rulo: { en: 50, boy: 30 }, fiyatVerir: false });
+  const satir = (a: string) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya: 1, eski: null }], bilgi: new Map([['a', { productId: 'a', urun: { ...urun, ad: a }, etiket: { ad: a, nitelik: '', fiyat: 1000, eskiFiyat: null, birim: '', barkod: null, sku: 'K-1', para } }]]), yanit: null, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null }, fiyatVerir: false });
   expect(satir(ad)).toContain(etiketTr['etiket.onizleme.kisaldi']);
   expect(satir('Yastık')).not.toContain(etiketTr['etiket.onizleme.kisaldi']);
 });

@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { RefreshCw } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { IS_ETIKET_EN_COK, KOPYA_EN_COK, RULO_HAZIR } from '@shared/etiket';
+import { baskiOlcusu, IS_ETIKET_EN_COK, KOPYA_EN_COK } from '@shared/etiket';
 import type { EtiketEkraniDTO, EtiketIsiDTO, EtiketOnizlemeDTO } from '@shared/etiket-ekrani';
 import { paraAyari } from '@shared/money';
 import { fmtDateTimeYerel } from '@shared/time';
@@ -204,14 +204,15 @@ export default function EtiketPage() {
   const gorunen = satirlar.find((s) => s.productId === secili) ?? satirlar[0];
   const kayit = gorunen && bilgi.get(gorunen.productId);
   const etiket = useMemo(() => (gorunen ? satirinEtiketi(gorunen, kayit, yanit) : null), [gorunen, kayit, yanit]);
+  const basilanAyar = ekran?.ayar;
+  const olcu = useMemo(() => basilanAyar && baskiOlcusu(basilanAyar), [basilanAyar]);
   const yaziciAlani = useRef<HTMLDivElement>(null);
   const soruAlani = useRef<HTMLDivElement>(null);
 
   if (durum.isError && !ekran) return <ErrorState large title={t('etiket.yuklenemedi')} error={durum.error} onRetry={() => void durum.refetch()} retrying={durum.isFetching} />;
-  if (!ekran) return <PageLoading />;
+  if (!ekran || !olcu) return <PageLoading />;
 
   const { yazici, ayar, is } = ekran;
-  const rulo = RULO_HAZIR[ayar.rulo];
   const basilacak = satirlar.filter((s) => basilir(bilgi.get(s.productId)?.urun));
   const n = basilacak.reduce((x, s) => x + s.kopya, 0);
   const indirimde = basilacak.filter((s) => bilgi.get(s.productId)!.urun!.eski);
@@ -325,7 +326,7 @@ export default function EtiketPage() {
                     </div>
                   )}
                   {urunler.isError && <ErrorState compact title={t('etiket.yuklenemedi')} error={urunler.error} onRetry={() => void urunler.refetch()} retrying={urunler.isFetching} />}
-                  <EtiketSatirlari satirlar={satirlar} bilgi={bilgi} yanit={yanit} secili={gorunen?.productId ?? null} rulo={rulo} fiyatVerir={can('menu.yonet')} onSec={sec} onizleme={!genis && etiket ? <EtiketTuvali etiket={etiket} ayar={ayar} /> : undefined} />
+                  <EtiketSatirlari satirlar={satirlar} bilgi={bilgi} yanit={yanit} secili={gorunen?.productId ?? null} olcu={olcu} fiyatVerir={can('menu.yonet')} onSec={sec} onizleme={!genis && etiket ? <EtiketTuvali etiket={etiket} ayar={ayar} /> : undefined} />
                 </>
               )}
               {/* Uzun listede düğme ve nedeni altta yapışık kalır */}

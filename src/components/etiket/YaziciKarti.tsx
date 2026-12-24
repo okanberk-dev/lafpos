@@ -55,7 +55,7 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
     }
   };
   const yaz = (e: EtiketEkraniDTO) => qc.setQueryData(ETIKET_DURUM_KEY, e);
-  const ayarla = (g: Partial<Omit<EtiketAyariDTO, 'surum'>> & { cihaz?: string | null; onay?: boolean }) => calistir(async () => yaz(await patch<EtiketEkraniDTO>('/etiket/yazici', g)));
+  const ayarla = (g: Partial<Omit<EtiketAyariDTO, 'surum' | 'enCok'>> & { cihaz?: string | null; onay?: boolean }) => calistir(async () => yaz(await patch<EtiketEkraniDTO>('/etiket/yazici', g)));
   const sec = async (c: EtiketCihaziDTO) => {
     const iste = (onay?: boolean) => patch<EtiketEkraniDTO>('/etiket/yazici', { cihaz: c.yol, ...(onay ? { onay } : {}) });
     const sor = () => confirmDialog({ title: t('etiket.yazici.fisOnayBaslik'), body: t('etiket.yazici.fisOnayMetin'), confirmLabel: t('etiket.yazici.kullan') });
@@ -114,6 +114,8 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
         {y.deneme?.asama === 'suruyor' && <p role="status" className="text-sm text-muted">{t(denemeSozu(y.deneme, ayarlar))}</p>}
         {y.deneme?.asama === 'bekliyor' && <Notice tone="warn" role="alert">{t(denemeSozu(y.deneme, ayarlar))}</Notice>}
         {bagli && !y.dil && !deneme && <Notice tone="warn">{t(dilSozu(ayarlar))}</Notice>}
+        {y.cihazlar.some((c) => c.baskaProgram) && <Notice tone="warn">{t('hata.etiket_baska_program')}</Notice>}
+        {ayar.enCok !== null && ayar.enCok < RULO_HAZIR[ayar.rulo].en && <p className="text-sm text-muted">{t('etiket.yazici.dar', { n: ayar.enCok })}</p>}
         {y.fisPenceresi && <Notice tone="info">{t('etiket.yazici.fisPenceresi')}</Notice>}
         {y.fisYazicisiYok && !y.fisPenceresi && <p className="text-sm text-muted">{t('etiket.yazici.fisYok')}</p>}
         {deneme && (

@@ -1,18 +1,18 @@
 import { resolve } from 'node:path';
 import { cevir } from '@shared/dil';
 import { denemeEtiketi, rasterAyarla } from '@shared/etiket-cizim';
-import { DURUM_SORUSU, type EtiketDili, etiketBaytlari, tsplDurumu, tsplHizala, zplDurumu, zplHizala, type Koyuluk } from '@shared/etiket-dil';
+import { DURUM_SORUSU, type EtiketDili, etiketBaytlari, tsplDurumu, tsplHizala, ZPL_KIMLIK_SORUSU, zplDurumu, zplHizala, type ZplKimligi, zplKimligi, type Koyuluk } from '@shared/etiket-dil';
 import type { BeklemeNedeni, DenemeDurumuDTO, DenemeSonucuDTO, EtiketAyariDTO, EtiketCihaziDTO, EtiketYaziciDurumuDTO, EtiketYaziciEngeli } from '@shared/etiket-ekrani';
-import { RULO_HAZIR, type RuloBoyu } from '@shared/etiket';
-import { etiketYazicisiSinifi, type EtiketYaziciSinifi, kimlikCoz } from '@shared/etiket-yazici';
+import type { RuloBoyu } from '@shared/etiket';
+import { etiketYazicisiSinifi, type EtiketYaziciSinifi, kimlikCoz, ZEBRA_VID } from '@shared/etiket-yazici';
 import { posEnv } from '@shared/pos-env';
 import { fisDili } from '@shared/profil';
 import { tx } from '../db/client';
 import { env } from '../env';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { etiketAyari, etiketAyariYaz, type EtiketYaziciKaydi, kimlikAyni, kimlikOkundu, kimlikTutar, type SeciliYazici, type YaziciKimlikKaydi, yarimMi, yarimYaz } from '../lib/etiket-ayar';
-import { EtiketKopru, EtiketKopruError, type EtiketYazicisi, SanalYazici, type UsbYazici } from '../lib/etiket-kopru';
+import { etiketAyari, etiketAyariYaz, type EtiketYaziciKaydi, kayitliOlcu, kimlikAyni, kimlikOkundu, kimlikTutar, type SeciliYazici, type YaziciKimlikKaydi, yarimMi, yarimYaz } from '../lib/etiket-ayar';
+import { baskaProgramda, EtiketKopru, EtiketKopruError, type EtiketYazicisi, SanalYazici, sanalYaziciDili, type UsbYazici } from '../lib/etiket-kopru';
 import { bus } from '../lib/events';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
@@ -28,6 +28,7 @@ import { fisYazicisi } from './fis-yazicisi';
  * - Kişinin fiş için seçtiği yazıcı hiçbir zaman alınmaz. Fişlerin kendiliğinden gittiği yazıcı, etiket yazıcısı olduğu
  *   kesin değilse ancak kişinin onayıyla.
  * - Seçilen yazıcı çıkarılınca seçili kalır; başka USB kapısına takılsa da kimliğinden tanınıp yeniden bağlanır.
+ * - Bağlı ZPL yazıcısına modeli ve çözünürlüğü sorulur (`~HI`). 203 dpi değilse basılmaz; başka hiçbir yazıcıya sorulmaz.
  * - Yarım kalan etiket gönderildiği yazıcıya yazılır. Seçim bırakılsa ya da değişse de o yazıcı kapatılıp açılana dek ona basılmaz.
  *
  * Baskı işi server/services/etiket-is.ts'te. Kafede köprü hiç kurulmaz.
@@ -36,8 +37,11 @@ import { fisYazicisi } from './fis-yazicisi';
 let kopru: EtiketYazicisi | null = null;
 /** İçinde yarım etiket varken kaybolan (kapatılan ya da çıkarılan) yazıcılar: geri gelince yarım etiket silinmiş sayılır */
 let kaybolanlar: YaziciKimlikKaydi[] = [];
-/** Yazıcı beklerken durumun yeniden sorulma aralığı; canlı ilerleme olayının en sık aralığı (testler kısaltır) */
-export const SURELER = { bekleme: 2_000, yayin: 500 };
+/**
+ * Yazıcı beklerken durumun yeniden sorulma aralığı; canlı ilerleme olayının en sık aralığı; yanıt vermeyen yazıcıya kimliğinin
+ * yeniden sorulma aralığı (testler kısaltır)
+ */
+export const SURELER = { bekleme: 2_000, yayin: 500, kimlik: 5_000 };
 /** Yazıcı tek işe ayrılır: baskı işi ya da deneme etiketi */
 const kilit: { is: boolean; deneme: DenemeDurumuDTO | null } = { is: false, deneme: null };
 
@@ -56,6 +60,7 @@ export function etiketKoprusunuKur(k: EtiketYazicisi | null): void {
   kopru?.stop();
   kopru = k;
   kaybolanlar = [];
+  sorulan = null;
   k?.on('hal', () => {
     if (kopru === k) etiketYayinla('yazici');
   });
@@ -74,7 +79,8 @@ export function etiketKoprusuAyarla(): void {
     return;
   }
   if (!kopru) {
-    if (posEnv(process.env, 'ETIKET_SANAL') === '1') etiketKoprusunuKur(new SanalYazici({ dosya: resolve(env.dataDir, 'etiket-sanal.bin') }));
+    const sanal = sanalYaziciDili(posEnv(process.env, 'ETIKET_SANAL'));
+    if (sanal) etiketKoprusunuKur(new SanalYazici({ dosya: resolve(env.dataDir, 'etiket-sanal.bin'), dil: sanal }));
     else if (posEnv(process.env, 'NO_JOBS') !== '1') etiketKoprusunuKur(new EtiketKopru({ dir: resolve(env.dataDir, 'etiket-kopru') }));
   }
   kopru?.start();
@@ -93,7 +99,12 @@ interface Aday {
   dil: EtiketDili | null;
   neden: 'dil' | 'cozunurluk' | null;
   engel: EtiketYaziciEngeli | null;
+  /** Kafasının bastığı en büyük genişlik (mm) */
+  enCok: number | null;
 }
+
+/** Başka programın tuttuğu Zebra: kendi Windows yazıcısı kaldırılınca bağlanır. Fişlerin gittiği yazıcı için söylenmez */
+const zebraMi = (c: UsbYazici | null): boolean => !!c && (c.vid === ZEBRA_VID || c.kuyruklar.some((k) => [k.surucu, k.ad].some((ad) => /\b(?:zebra|zdesigner)\b/i.test(ad))));
 
 const kimlikOf = (c: UsbYazici): YaziciKimlikKaydi => ({ vid: c.vid, pid: c.pid, seri: c.seri, uretici: c.uretici, model: c.model });
 
@@ -120,15 +131,20 @@ function adaylar(): Aday[] {
   const liste = kopru?.cihazlar() ?? [];
   if (!liste.length) return [];
   const fis = fisYazicisi();
+  const { secili } = etiketAyari();
+  const sanal = kopru instanceof SanalYazici;
+  // Seçili yazıcının kendi söylediği model ve çözünürlük adlardan önce gelir
+  const soyleyen = secili?.dpm ? seciliAday(secili, liste.map((cihaz) => ({ cihaz })))?.cihaz : null;
   return liste.map((cihaz) => {
     const ad = cihazAdi(cihaz);
-    if (kopru instanceof SanalYazici) return { cihaz, ad, sinif: 'kesin', dil: 'tspl', neden: null, engel: null };
     const s = etiketYazicisiSinifi({
+      yanit: cihaz === soyleyen ? { model: secili!.model, dpm: secili!.dpm } : null,
       kimlik: kimlikCoz(cihaz.id1284),
       surucu: cihaz.kuyruklar[0]?.surucu ?? null,
       kuyruklar: cihaz.kuyruklar.flatMap((k) => [k.surucu, k.ad]).filter(Boolean),
     });
-    return { cihaz, ad, sinif: s.sinif, dil: s.dil ? (s.dil.toLowerCase() as EtiketDili) : null, neden: s.neden ?? null, engel: engelOf(cihaz, s.sinif, fis) };
+    const sinif = sanal && s.sinif === 'bilinmiyor' ? 'kesin' : s.sinif;
+    return { cihaz, ad, sinif, dil: s.dil ? (s.dil.toLowerCase() as EtiketDili) : null, neden: s.neden ?? null, engel: sanal ? null : engelOf(cihaz, sinif, fis), enCok: s.enCok };
   });
 }
 
@@ -139,10 +155,10 @@ const basilabilir = (a: Aday) => a.sinif !== 'fis' && a.sinif !== 'desteklenmiyo
  * üretici ve modeli henüz okunmadıysa ancak yolu, serisi ya da Windows adı da tutuyorsa o sayılır: aynı üreticinin fiş ve
  * etiket yazıcısı aynı donanım numarasını taşıyabilir, etiket ona gitmez
  */
-function seciliAday(secili: SeciliYazici | null, liste: Aday[]): Aday | null {
+function seciliAday<T extends Pick<Aday, 'cihaz'>>(secili: SeciliYazici | null, liste: T[]): T | null {
   if (!secili) return null;
-  const yoldaki = (a: Aday) => a.cihaz.yol === secili.yol;
-  const adiTutan = (a: Aday) => a.cihaz.kuyruklar.some((k) => secili.kuyruklar.some((x) => x.ad === k.ad));
+  const yoldaki = (a: T) => a.cihaz.yol === secili.yol;
+  const adiTutan = (a: T) => a.cihaz.kuyruklar.some((k) => secili.kuyruklar.some((x) => x.ad === k.ad));
   const ayni = liste.filter((a) => kimlikAyni(kimlikOf(a.cihaz), secili.kimlik));
   const olabilir = liste.filter((a) => kimlikTutar(kimlikOf(a.cihaz), secili.kimlik) && (yoldaki(a) || adiTutan(a) || a.cihaz.seri !== null));
   const tutan = ayni.length ? ayni : olabilir;
@@ -169,13 +185,16 @@ function kuyrukAdlari(a: Aday, onceki: SeciliYazici | null | undefined, liste: r
   return [...eski, ...kuyruklar.map((k) => ({ ad: k.ad, kapi }))];
 }
 
-/** `onceki`: aynı yazıcının önceki kaydı */
+/** `onceki`: aynı yazıcının önceki kaydı; söylediği çözünürlük ve model onunla gelir, başka USB kapısında da */
 const seciliKaydi = (a: Aday, liste: readonly Aday[], kisi: boolean, onceki?: SeciliYazici): SeciliYazici => ({
+  ...onceki,
   ...taniniyor(a, onceki),
   yol: a.cihaz.yol,
   kisi,
   dil: onceki?.dil ?? null,
   kuyruklar: kuyrukAdlari(a, onceki, liste),
+  // Kimliği okunamadan dönen yazıcının bilinen genişliği korunur
+  enCok: a.enCok ?? (kimlikOkundu(kimlikOf(a.cihaz)) ? null : (onceki?.enCok ?? null)),
 });
 
 /** Fiş yazıcısının ekrandaki durumu değiştiyse açılış verisi yenilensin (seçilen yazıcının adları fişlere ayrılmaz) */
@@ -217,6 +236,8 @@ function cihazDegisti(k: EtiketYazicisi): void {
     }
   });
   fisDurumuyla(otomatikBagla);
+  if (sorulan && !k.cihazlar().some((c) => c.yol === sorulan!.yol)) sorulan = null;
+  kimligiSor();
   etiketYayinla('yazici');
 }
 
@@ -231,13 +252,63 @@ function otomatikBagla(): void {
       if (JSON.stringify(yeni) !== JSON.stringify(secili)) etiketAyariYaz({ secili: yeni, yarimlar: yarimlar.map((k) => (kimlikAyni(k, secili.kimlik) ? yeni.kimlik : k)) });
       return;
     }
-    // Windows adından bağlanmıştı, kimliği okununca basılamayan model çıktı: takılı görünmeyen yazıcı diye beklenmez
-    const cikan = secili.kisi || kimlikOkundu(secili.kimlik) ? null : seciliAday(secili, liste);
+    // Windows adından bağlanmıştı, kimliği okununca basılamayan model çıktı ya da çözünürlüğünü söyledi: takılı görünmeyen
+    // yazıcı diye beklenmez. Söylediği çözünürlük, yerine başkası bağlanana dek saklanır: yeniden bağlanıp sorulmaz
+    const cikan = secili.kisi || (kimlikOkundu(secili.kimlik) && !secili.dpm) ? null : seciliAday(secili, liste);
     if (cikan?.sinif !== 'fis' && cikan?.sinif !== 'desteklenmiyor') return;
-    etiketAyariYaz({ secili: null });
+    if (!secili.dpm) etiketAyariYaz({ secili: null });
   }
   const kesin = liste.filter((a) => a.sinif === 'kesin' && basilabilir(a));
   if (kesin.length === 1 && !kesin[0]!.engel) etiketAyariYaz({ secili: seciliKaydi(kesin[0]!, liste, false) });
+}
+
+// ─── Yazıcının kendini tanıtması ─────────────────────────────────────────────
+
+/** Kimliği sorulan bağlantı: yazıcı çıkarılıp takılınca ya da kişi yeniden seçince bir daha sorulur */
+let sorulan: { yol: string } | null = null;
+/** Yazıcıda süren kimlik sorusu: durum sorusu onun bitmesini bekler, yoksa yazıcı yanıt vermiyor sanılırdı */
+let suranKimlik: Promise<unknown> | null = null;
+const KIMLIK_DENEMESI = 3;
+
+/**
+ * Bağlı ZPL yazıcısına modelini ve çözünürlüğünü sorar (`~HI`), bağlantı başına bir kez. Yanıt gelmezse iki kez daha: yeni
+ * açılan yazıcı henüz hazır olmayabilir. Baskı ya da deneme sürerken sorulmaz, bitmesi beklenir
+ */
+function kimligiSor(): void {
+  const y = bagliYazici();
+  if (!y || y.dil !== 'zpl' || sorulan?.yol === y.yol) return;
+  const bu = (sorulan = { yol: y.yol });
+  void (async () => {
+    for (let n = 0; n < KIMLIK_DENEMESI; ) {
+      const simdi = sorulan === bu ? bagliYazici() : null;
+      if (simdi?.yol !== bu.yol || simdi.dil !== 'zpl') {
+        if (sorulan === bu) sorulan = null;
+        return;
+      }
+      if (!kilit.is && !kilit.deneme) {
+        n++;
+        const soru = kopru!.durum(bu.yol, ZPL_KIMLIK_SORUSU).then((d) => zplKimligi(d.yanit), () => null);
+        suranKimlik = soru;
+        const yanit = await soru;
+        if (suranKimlik === soru) suranKimlik = null;
+        if (sorulan !== bu) return;
+        if (yanit) return kimligiYaz(bu.yol, yanit);
+      }
+      if (n < KIMLIK_DENEMESI) await new Promise<void>((tamam) => setTimeout(tamam, SURELER.kimlik).unref?.());
+    }
+  })().catch((e) => console.error('[etiket] yazıcının kimliği yazılamadı:', e instanceof Error ? e.message : e));
+}
+
+/** Yazıcının yanıtı saklanır; aynı yanıt hiçbir şeyi değiştirmez */
+function kimligiYaz(yol: string, { model, dpm }: ZplKimligi): void {
+  const { secili } = etiketAyari();
+  if (secili?.yol !== yol || (secili.dpm === dpm && secili.dpmKaynak === 'yazici' && secili.model === model)) return;
+  fisDurumuyla(() => {
+    etiketAyariYaz({ secili: { ...secili, dpm, dpmKaynak: 'yazici', model } });
+    // Kafanın genişliği modelden; çözünürlüğü basılamıyorsa yerine takılı başka yazıcı bağlanabilir
+    otomatikBagla();
+  });
+  etiketYayinla('yazici');
 }
 
 export interface BagliYazici {
@@ -263,23 +334,25 @@ export function etiketYaziciDurumu(): EtiketYaziciDurumuDTO {
   const a = kopru?.hal.asama === 'hazir' ? bagliAday(secili, liste) : null;
   const fis = fisYazicisi();
   const sanal = kopru instanceof SanalYazici;
+  // Takılı ama çözünürlüğü basılamıyor: "takılı değil" denmez, nedeni listede yazar
+  const basilamaz = !a && seciliAday(secili, liste)?.sinif === 'desteklenmiyor';
   return {
     kopru: kopru?.hal.asama ?? 'kapali',
     sanal,
     bagli: a ? { ad: taniniyor(a, secili).ad } : null,
-    kopuk: secili && !a ? secili.ad : null,
+    kopuk: secili && !a && !basilamaz ? secili.ad : null,
     dil: a ? (a.dil ?? secili!.dil) : null,
     dilSorulur: !!a && !a.dil,
     yarim: yarimMi(kayit),
     deneme: kilit.deneme,
-    cihazlar: liste.map((x): EtiketCihaziDTO => ({ yol: x.cihaz.yol, ad: x.ad, sinif: x.sinif, neden: x.neden, engel: x.engel, bagli: x === a })),
+    cihazlar: liste.map((x): EtiketCihaziDTO => ({ yol: x.cihaz.yol, ad: x.ad, sinif: x.sinif, neden: x.neden, engel: x.engel, bagli: x === a, baskaProgram: basilabilir(x) && !x.engel && zebraMi(x.cihaz) && baskaProgramda(x.cihaz.hata) })),
     fisPenceresi: fis.yenidenAc,
     fisYazicisiYok: !sanal && fis.printers.length > 0 && !fis.pick.name,
   };
 }
 
 export function etiketAyariDTO(k: EtiketYaziciKaydi = etiketAyari()): EtiketAyariDTO {
-  return { rulo: k.rulo, sag: k.sag, asagi: k.asagi, ters: k.ters, koyuluk: k.koyuluk, surum: k.surum };
+  return { rulo: k.rulo, sag: k.sag, asagi: k.asagi, ters: k.ters, koyuluk: k.koyuluk, enCok: k.secili?.enCok ?? null, surum: k.surum };
 }
 
 // ─── Hatalar ─────────────────────────────────────────────────────────────────
@@ -320,6 +393,7 @@ export const etiketYazimiBirak = (yol: string): Promise<void> => kopru?.iptal(yo
  * bilinmez, baskı sürer. `soru: false`: yazıcının dilindeki soru atlanır, yalnız USB kapısının durumu okunur
  */
 export async function etiketDurumuSor(yol: string, dil: EtiketDili, soru: boolean): Promise<{ neden: BeklemeNedeni | null; yanitli: boolean }> {
+  if (soru) await suranKimlik;
   if (!kopru) return { neden: null, yanitli: false };
   const d = await kopru.durum(yol, soru ? DURUM_SORUSU[dil] : undefined);
   const y = dil === 'tspl' ? tsplDurumu(d.yanit) : zplDurumu(d.yanit);
@@ -327,9 +401,10 @@ export async function etiketDurumuSor(yol: string, dil: EtiketDili, soru: boolea
   return { neden, yanitli: d.yanit.length > 0 };
 }
 
-const yazmaHatasi = (e: unknown): unknown => {
+const yazmaHatasi = (e: unknown, y: BagliYazici): unknown => {
   if (!(e instanceof EtiketKopruError)) return e;
   if (e.kod === 'mesgul') return denemeSuruyor();
+  if (!e.yarim && baskaProgramda(e.message) && zebraMi(kopru?.cihazlar().find((c) => c.yol === y.yol) ?? null)) return conflict(ileti('hata.etiket_baska_program'), 'etiket_baska_program');
   return e.kod === 'yazilamadi' ? conflict(ileti('hata.etiket_yazilamadi'), 'etiket_yazilamadi') : yaziciYok();
 };
 
@@ -348,10 +423,11 @@ export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili } = {}):
   const y = bagliYazici();
   if (!y) throw yaziciYok();
   if (o.hizala && !y.dil) throw dilBilinmiyor();
-  const dil = o.dil ?? y.dil ?? 'tspl';
-  const rulo = RULO_HAZIR[a.rulo];
-  const raster = rasterAyarla(denemeEtiketi(rulo, cevir(fisDili(kasaProfili()), 'etiket.denemeEtiketi')), a);
-  const parcalar = [...(o.hizala ? [dil === 'tspl' ? tsplHizala(rulo) : zplHizala(rulo)] : []), etiketBaytlari(dil, raster, { rulo, kopya: 1, koyuluk: a.koyuluk })];
+  const dil = o.dil ?? y.dil ?? ilkDil(y);
+  const olcu = kayitliOlcu(a);
+  const { rulo } = olcu;
+  const raster = rasterAyarla(denemeEtiketi(olcu, cevir(fisDili(kasaProfili()), 'etiket.denemeEtiketi')), a);
+  const parcalar = [...(o.hizala ? [dil === 'tspl' ? tsplHizala(rulo) : zplHizala(raster)] : []), etiketBaytlari(dil, raster, { rulo, kopya: 1, koyuluk: a.koyuluk })];
   const veri = new Uint8Array(parcalar.reduce((n, p) => n + p.length, 0));
   parcalar.reduce((n, p) => (veri.set(p, n), n + p.length), 0);
   const sor = y.dilSorulur && !o.hizala;
@@ -390,11 +466,14 @@ export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili } = {}):
       },
       (e) => {
         bitti();
-        red(yazmaHatasi(e));
+        red(yazmaHatasi(e, y));
       },
     );
   });
 }
+
+/** Dili bilinmeyen yazıcıda önce denenen: Zebra'da ZPL */
+const ilkDil = (y: BagliYazici): EtiketDili => (y.kimlik.vid === ZEBRA_VID ? 'zpl' : 'tspl');
 
 /** "Etiket düzgün çıktı mı?": evet dili saklar; hayır öteki dille yeniden dener, ikisi de olmadıysa dil bilinmez kalır */
 export async function denemeSonucu(user: AuthUser, o: { dil: EtiketDili; dogru: boolean }): Promise<DenemeSonucuDTO> {
@@ -405,9 +484,10 @@ export async function denemeSonucu(user: AuthUser, o: { dil: EtiketDili; dogru: 
   if (!y.dilSorulur) return { dil: y.dil, sor: false, bekliyor: false, neden: null };
   if (o.dogru) {
     kaydet(user, { secili: { ...secili, dil: o.dil } }, `Etiket yazıcısının dili: ${o.dil.toUpperCase()}`);
+    kimligiSor();
     return { dil: o.dil, sor: false, bekliyor: false, neden: null };
   }
-  if (o.dil === 'tspl') return denemeBas({ dil: 'zpl' });
+  if (o.dil === ilkDil(y)) return denemeBas({ dil: o.dil === 'tspl' ? 'zpl' : 'tspl' });
   if (secili.dil) kaydet(user, { secili: { ...secili, dil: null } }, 'Etiket yazıcısının dili bilinmiyor');
   return { dil: null, sor: false, bekliyor: false, neden: null };
 }
@@ -459,7 +539,6 @@ export function etiketYaziciAyarla(user: AuthUser, g: YaziciAyarIstegi): void {
   }
   if (g.rulo && g.rulo !== once.rulo) {
     degisen.rulo = g.rulo;
-    degisen.surum = once.surum + 1;
     sozler.push(`etiket boyu ${g.rulo} mm`);
   }
   for (const [alan, soz] of [['sag', 'sağa kaydırma'], ['asagi', 'aşağı kaydırma']] as const) {
@@ -483,6 +562,8 @@ export function etiketYaziciAyarla(user: AuthUser, g: YaziciAyarIstegi): void {
     // Seçim kaldırıldıysa tek kesin etiket yazıcısı yine kendiliğinden bağlanır
     if (g.cihaz === null) otomatikBagla();
   });
+  if (g.cihaz !== undefined) sorulan = null;
+  kimligiSor();
 }
 
 /** Kişi yazıcıyı kapatıp açtı (kapanınca USB'den düşmeyen yazıcı için) */

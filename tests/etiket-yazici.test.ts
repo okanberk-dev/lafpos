@@ -59,9 +59,9 @@ describe('sınıf ve dil', () => {
   });
 
   it('bilinmeyen model etiket dili konuşsa da kesin değil', () => {
-    expect(etiketYazicisiSinifi({ kimlik: kimlikCoz('MFG:Printer;MDL:Label Printer;CMD:TSPL;') })).toEqual({ sinif: 'bilinmiyor', dil: 'TSPL' });
-    expect(etiketYazicisiSinifi({ kimlik: kimlikCoz('MFG:Printer;MDL:Label Printer;CMD:XPP,XL;') })).toEqual({ sinif: 'bilinmiyor', dil: null });
-    expect(etiketYazicisiSinifi({})).toEqual({ sinif: 'bilinmiyor', dil: null });
+    expect(etiketYazicisiSinifi({ kimlik: kimlikCoz('MFG:Printer;MDL:Label Printer;CMD:TSPL;') })).toEqual({ sinif: 'bilinmiyor', dil: 'TSPL', nokta: 203, enCok: null });
+    expect(etiketYazicisiSinifi({ kimlik: kimlikCoz('MFG:Printer;MDL:Label Printer;CMD:XPP,XL;') })).toEqual({ sinif: 'bilinmiyor', dil: null, nokta: null, enCok: null });
+    expect(etiketYazicisiSinifi({})).toEqual({ sinif: 'bilinmiyor', dil: null, nokta: null, enCok: null });
   });
 
   it('kimlikte tanınmayan model sürücüsünden, sonra kuyruğunun adından; kimlik tanınıyorsa ad önemsiz', () => {
@@ -74,6 +74,62 @@ describe('sınıf ve dil', () => {
   it('birden çok dil: modelin dili listedeyse o; ZPL II ve TSPL2 de aynı dil', () => {
     const y = (cmd: string) => etiketYazicisiSinifi({ kimlik: kimlikCoz(`MFG:Zebra;MDL:ZD220;CMD:${cmd};`) }).dil;
     expect([y('TSPL,ZPL'), y('EPL,ZPL II'), y('TSPL2'), y('EPL')]).toEqual(['ZPL', 'ZPL', 'TSPL', 'ZPL']);
+  });
+});
+
+describe('Zebra', () => {
+  const y = (o: Parameters<typeof etiketYazicisiSinifi>[0]) => etiketYazicisiSinifi(o);
+  const ad = (kuyruk: string) => y({ kuyruklar: [kuyruk] });
+
+  it('fiş yazıcıları: kuyruğu, sürücüsü ya da çıplak adıyla', () => {
+    for (const x of ['Zebra KR203', 'ZDesigner KR403', 'KR203', 'Zebra TTP 2030', 'Zebra TTP-7030', 'Zebra TTP 8200', 'Zebra MZ320', 'Zebra RW 420', 'Zebra ZQ110', 'ZDesigner ZQ220']) expect(ad(x).sinif, x).toBe('fis');
+  });
+
+  it('ZPL bilmeyenler: LP ve TLP (Z ya da Plus değilse), kart ve başka dilli yazıcılar', () => {
+    for (const x of ['ZDesigner LP 2844', 'ZDesigner TLP 2844', 'ZDesigner LP 2824', 'Zebra TLP3842', 'Zebra QL320', 'Zebra ZSB-DP14', 'Zebra ZC300', 'Zebra ZXP Series 3', 'Zebra P110i', 'Zebra P330m']) expect(ad(x), x).toMatchObject({ sinif: 'desteklenmiyor', neden: 'dil', dil: null });
+    for (const x of ['ZDesigner LP 2844-Z', 'ZDesigner TLP 2844-Z', 'ZDesigner LP 2824 Plus (ZPL)', 'ZDesigner TLP 2824 Plus', 'Zebra LP2844Z']) expect(ad(x), x).toMatchObject({ sinif: 'kesin', dil: 'ZPL', nokta: 203 });
+  });
+
+  it('bugün basılamayan çözünürlük: 300 ve 600 dpi', () => {
+    for (const x of ['ZDesigner ZD421-300dpi ZPL', 'ZTC ZD421-300dpi ZPL', 'ZDesigner ZT410-600dpi ZPL', 'ZDesigner GX430t', 'Zebra GK430t', 'ZDesigner TLP 3844-Z', 'ZTC ZT230-300dpi ZPL']) expect(ad(x), x).toMatchObject({ sinif: 'desteklenmiyor', neden: 'cozunurluk' });
+  });
+
+  it('cep yazıcıları sorulur', () => {
+    for (const x of ['Zebra QLn320', 'Zebra iMZ320', 'Zebra ZQ320', 'Zebra ZQ520', 'Zebra ZQ630 Plus']) expect(ad(x), x).toMatchObject({ sinif: 'iki_kipli', dil: 'ZPL', nokta: 203 });
+  });
+
+  it('kalan her model etiket yazıcısı, tanınmayan yenisi de; GK420d (EPL) de ZPL konuşur', () => {
+    for (const x of ['ZDesigner ZD411-203dpi ZPL', 'ZDesigner ZD888-203dpi ZPL', 'ZDesigner GC420d (EPL)', 'ZDesigner GK420d (EPL)', 'ZDesigner GX420t', 'ZDesigner GT800 (ZPL)', 'ZDesigner ZT111-203dpi ZPL', 'ZDesigner ZM400 200 dpi (ZPL)', 'ZDesigner S4M-200dpi ZPL', 'ZDesigner 105SLPlus-203dpi ZPL', 'ZDesigner 110XiIII 200 dpi', 'Zebra ZE511', 'Zebra Yeni Model', 'ZTC ZD230-203dpi ZPL', 'GK420d', 'ZT230', 'GT800 (Kopya 1)']) expect(ad(x), x).toMatchObject({ sinif: 'kesin', dil: 'ZPL' });
+  });
+
+  it('başka üreticinin benzer adı Zebra sayılmaz', () => {
+    expect(ad('TSC TTP-247')).toMatchObject({ sinif: 'kesin', dil: 'TSPL' });
+    expect(ad('Brother QL-800')).toMatchObject({ sinif: 'desteklenmiyor', neden: 'dil' });
+    for (const x of ['Ornek ZD421', 'Ornek 300 dpi', 'Kasa KR203 yedek', 'Ornek P110i']) expect(etiketModeli(x), x).toBeNull();
+  });
+
+  it('üretici adı modelin yerine geçmez: modeli söyleyen öteki ad kazanır', () => {
+    const kimlik = kimlikCoz('MFG:Zebra Technologies;MDL:ZTC USB;');
+    expect(y({ kimlik, surucu: 'ZDesigner KR403' }).sinif).toBe('fis');
+    expect(y({ kimlik, surucu: 'ZDesigner ZD421-300dpi ZPL' })).toMatchObject({ sinif: 'desteklenmiyor', neden: 'cozunurluk' });
+    expect(y({ kimlik }).sinif).toBe('kesin');
+  });
+
+  it('çözünürlük addan, söylemiyorsa bilinmiyor; yazıcının yanıtı adından önce gelir', () => {
+    const [bilinen, bilinmeyen] = ['ZDesigner ZD421-203dpi ZPL', 'ZDesigner ZD421'];
+    expect([ad(bilinen).nokta, ad(bilinmeyen).nokta, ad('ZDesigner GK420d').nokta, ad('ZDesigner GT820').nokta, ad('ZDesigner ZT230').nokta]).toEqual([203, null, 203, 203, null]);
+    expect(y({ kuyruklar: [bilinmeyen], yanit: { model: 'ZD421-203dpi', dpm: 8 } })).toMatchObject({ sinif: 'kesin', nokta: 203 });
+    for (const [dpm, nokta] of [[12, 300], [6, 152], [24, 600]] as const) expect(y({ kuyruklar: [bilinen], yanit: { model: 'ZD421', dpm } }), String(dpm)).toMatchObject({ sinif: 'desteklenmiyor', neden: 'cozunurluk', dil: null, nokta });
+    // Windows'ta 300 dpi sürücüsüyle kurulmuş 203 dpi yazıcı
+    expect(y({ kuyruklar: ['ZDesigner ZD421-300dpi ZPL'], yanit: { model: 'ZD421-203dpi', dpm: 8 } })).toMatchObject({ sinif: 'kesin', dil: 'ZPL', nokta: 203 });
+  });
+
+  it('kafası dar modeller: addan ya da yazıcının yanıtından', () => {
+    for (const x of ['ZDesigner ZD410-203dpi ZPL', 'ZDesigner ZD411-203dpi ZPL', 'ZTC ZD611R-203dpi ZPL', 'ZDesigner LP 2824 Plus (ZPL)']) expect(ad(x).enCok, x).toBe(56);
+    for (const x of ['Zebra QLn220', 'Zebra iMZ220', 'Zebra ZQ310', 'Zebra ZQ610']) expect(ad(x).enCok, x).toBe(48);
+    for (const x of ['ZDesigner ZD421-203dpi ZPL', 'Zebra QLn320', 'ZDesigner GK420d', 'XP-420B', 'Kasa']) expect(ad(x).enCok, x).toBeNull();
+    expect(y({ kuyruklar: ['Zebra'], yanit: { model: 'ZD611-203dpi', dpm: 8 } }).enCok).toBe(56);
+    expect(y({ kuyruklar: ['ZDesigner ZD411'], yanit: { model: 'ZD421-203dpi', dpm: 8 } }).enCok).toBeNull();
   });
 });
 

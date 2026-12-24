@@ -27,7 +27,18 @@ export interface EtiketModeli {
   dil?: EtiketDili;
   /** Desteklenmeyenin nedeni: yazıcının dili ya da çözünürlüğü (bugün yalnız 203 dpi) */
   neden?: 'dil' | 'cozunurluk';
+  /** Yalnız üreticiyi tanıyan satır: aynı yazıcının modeli başka bir adında yazıyorsa o geçer */
+  genel?: true;
 }
+
+/** Zebra'nın adından tanınan modelleri; yazımlar "ZDesigner GK420d", "ZTC LP2824 Plus", "GT800 (Kopya 1)" gibi */
+const ZEBRA_MODELI = String.raw`(?:ZD\d{3}|G[CKX]4[1-3]0|GK888|GT8[0-3]0|ZT\d{3}|ZM[46]00|ZE5\d\d|ZP ?[45]\d\d|S4M|105SL|\d{2,3}XI|T?LP ?(?:28[24]4|3844)|KR\d{3}|ZQ[1-6]\d\d|QLN ?\d{3}|IMZ ?\d{3})`;
+const ZEBRA_ADI = String.raw`(?:\b(?:ZEBRA|ZDESIGNER|ZTC)\b|^(?=${ZEBRA_MODELI}))`;
+/** Yalnız Zebra yazıcısının adında tutan desen */
+const zebra = (govde: string) => new RegExp(`${ZEBRA_ADI}.*${govde}`, 'i');
+
+/** Zebra'nın USB üretici numarası: adı tanınmasa da deneme etiketi önce ZPL ile gider */
+export const ZEBRA_VID = '0A5F';
 
 /** Yukarıdan aşağı, ilk tutan satır. Metin `üretici model` ya da Windows sürücüsünün ve kuyruğunun adıdır */
 export const ETIKET_MODELLERI: readonly EtiketModeli[] = [
@@ -42,11 +53,14 @@ export const ETIKET_MODELLERI: readonly EtiketModeli[] = [
   { ornek: 'TSC TTP-244 Pro', desen: /\bT(?:TP|DP)[- ]?2[24]\d/i, tur: 'etiket', dil: 'TSPL' },
   { ornek: 'TSC TE300', desen: /\bTSC\b.*\b(?:TE3\d\d|TC3\d\d|TH3\d\d|TX[36]\d\d|DA3\d\d|ML34\d|MH[36]4\d|MB34\d)/i, tur: 'desteklenmiyor', neden: 'cozunurluk' },
   { ornek: 'TSC TTP-345', desen: /\bT(?:TP|DP)[- ]?34\d/i, tur: 'desteklenmiyor', neden: 'cozunurluk' },
-  // Zebra: çözünürlük adında yazar ("ZDesigner ZD421-300dpi ZPL"); eski LP/TLP'nin Z'siz modelleri yalnız EPL bilir
-  { ornek: 'ZDesigner ZD421-300dpi ZPL', desen: /\b(?:ZEBRA|ZDESIGNER|ZTC)\b.*(?:[36]00 ?DPI|\bG[KX]430)/i, tur: 'desteklenmiyor', neden: 'cozunurluk' },
-  { ornek: 'ZDesigner LP 2844-Z', desen: /\b(?:ZEBRA|ZDESIGNER|ZTC)\b.*\bT?LP ?28[24]4(?:-?Z\b| PLUS\b)/i, tur: 'etiket', dil: 'ZPL' },
-  { ornek: 'Zebra LP2844', desen: /\b(?:ZEBRA|ZDESIGNER|ZTC)\b.*\bT?LP ?28[24]4/i, tur: 'desteklenmiyor', neden: 'dil' },
-  { ornek: 'Zebra Technologies ZTC ZD220-203dpi ZPL', desen: /\b(?:ZEBRA|ZDESIGNER|ZTC)\b.*\b(?:ZD[2-7]\d\d|G[CKX]4[12]0|ZT[1-4]\d\d|ZP[45]\d\d)/i, tur: 'etiket', dil: 'ZPL' },
+  // Zebra: yalnız Zebra sözüyle ya da çıplak bir Zebra modeliyle başlayan ad. Fiş, kart ve ZPL bilmeyen modeller ile bugün
+  // basılamayan çözünürlükler ayrılır, cep yazıcıları sorulur, kalanın hepsi etiket yazıcısıdır (yeni modeller de)
+  { ornek: 'Zebra KR203', desen: zebra(String.raw`\b(?:KR ?\d{3}|TTP[- ]?[278]\d{3}|MZ ?\d{3}|RW ?\d{3}|ZQ[12]\d\d)`), tur: 'fis' },
+  { ornek: 'Zebra LP2844', desen: zebra(String.raw`\b(?:T?LP ?(?!3844)\d{4}(?![- ]?(?:Z|PLUS)\b)|QL ?\d{3}|ZSB|ZC\d{2,3}|ZXP|P[1-6]\d\d[IM])`), tur: 'desteklenmiyor', neden: 'dil' },
+  { ornek: 'ZDesigner ZD421-300dpi ZPL', desen: zebra(String.raw`(?:[36]00 ?DPI|\bG[KX]430|\bT?LP ?3844)`), tur: 'desteklenmiyor', neden: 'cozunurluk' },
+  { ornek: 'Zebra QLn320', desen: zebra(String.raw`\b(?:QLN ?\d{3}|IMZ ?\d{3}|ZQ[356]\d\d)`), tur: 'iki_kipli', dil: 'ZPL' },
+  { ornek: 'Zebra Technologies ZTC ZD220-203dpi ZPL', desen: zebra(String.raw`\b${ZEBRA_MODELI}`), tur: 'etiket', dil: 'ZPL' },
+  { ornek: 'Zebra', desen: zebra(''), tur: 'etiket', dil: 'ZPL', genel: true },
   // HPRT
   { ornek: 'HPRT HT300', desen: /\bHPRT\b.*\b(?:HT[13]00|SL4[12])/i, tur: 'etiket', dil: 'TSPL' },
   { ornek: 'HPRT HT330', desen: /\bHPRT\b.*\bHT[13]30/i, tur: 'desteklenmiyor', neden: 'cozunurluk' },
@@ -75,9 +89,12 @@ export const ETIKET_MODELLERI: readonly EtiketModeli[] = [
   { ornek: 'POS-80C', desen: /\bPOS[- ]?(?:58|76|80)(?!\d)/i, tur: 'fis' },
 ];
 
-/** Adın tablodaki satırı (Windows adlarda boşluk yerine alt çizgi de yazar) */
+/** Windows adlarda boşluk yerine alt çizgi de yazar */
+const duzAd = (ad: string | null | undefined): string => (ad ?? '').replace(/_/g, ' ').trim();
+
+/** Adın tablodaki satırı */
 export function etiketModeli(ad: string | null | undefined): EtiketModeli | null {
-  const metin = (ad ?? '').replace(/_/g, ' ').trim();
+  const metin = duzAd(ad);
   return metin ? (ETIKET_MODELLERI.find((m) => m.desen.test(metin)) ?? null) : null;
 }
 
@@ -137,24 +154,72 @@ function komutDilleri(komutlar: readonly string[]): EtiketDili[] {
  */
 export type EtiketYaziciSinifi = 'kesin' | 'iki_kipli' | 'bilinmiyor' | 'fis' | 'desteklenmiyor';
 
-/**
- * Yazıcının sınıfı ve dili. Model önce 1284 kimliğinden, orada tanınmazsa Windows sürücüsünden, sonra kuyruk adlarından.
- * Dil kimliğin komut listesinden; liste bir dil saymıyorsa modelin bilinen dili, o da yoksa null (deneme etiketiyle sorulur)
- */
-export function etiketYazicisiSinifi(y: { kimlik?: YaziciKimligi | null; surucu?: string | null; kuyruklar?: readonly string[] }): {
+/** Zebra'nın baskı kafası rulodan dar olabilen modelleri: basabildiği en büyük genişlik (mm) */
+const DAR_KAFALAR: readonly [RegExp, number][] = [
+  [/\b(?:ZD41[01]|ZD611|T?LP ?2824)/i, 56],
+  [/\b(?:QLN ?220|IMZ ?220|ZQ310|ZQ610)/i, 48],
+];
+const ZEBRA_MODELI_DESENI = new RegExp(String.raw`\b${ZEBRA_MODELI}`, 'i');
+
+/** Zebra'nın adından çözünürlüğü (dpi); ad söylemiyorsa null. Öteki üreticilerin 300 dpi modellerini tablo ayırır */
+const COZUNURLUKLER: readonly [RegExp, number][] = [
+  [zebra('600 ?DPI'), 600],
+  [zebra(String.raw`(?:300 ?DPI|\bG[KX]430|\bT?LP ?3844)`), 300],
+  [zebra(String.raw`(?:20[03] ?DPI|\b(?:T?LP ?28\d\d|G[CKX]4[12]0|GK888|GT8[0-3]0|QLN ?\d{3}|IMZ ?\d{3}|ZQ[356]\d\d))`), 203],
+];
+
+const ilk = <T>(adlar: readonly string[], bul: (ad: string) => T | null | undefined): T | null => {
+  for (const ad of adlar) {
+    const x = bul(ad);
+    if (x !== null && x !== undefined) return x;
+  }
+  return null;
+};
+
+/** Yazıcının `~HI` yanıtı (shared/etiket-dil.ts `zplKimligi`): çözünürlükte ve kafanın genişliğinde adlardan önce gelir */
+export interface YaziciYaniti {
+  model?: string | null;
+  /** Milimetredeki nokta; 8: 203 dpi */
+  dpm?: number | null;
+}
+
+export interface EtiketYaziciTanimi {
   sinif: EtiketYaziciSinifi;
   dil: EtiketDili | null;
   neden?: 'dil' | 'cozunurluk';
-} {
-  const adlar = [[y.kimlik?.uretici, y.kimlik?.model].filter(Boolean).join(' '), y.surucu, ...(y.kuyruklar ?? [])];
-  let model: EtiketModeli | null = null;
-  for (const ad of adlar) if ((model = etiketModeli(ad))) break;
-  if (model?.tur === 'fis') return { sinif: 'fis', dil: null };
-  if (model?.tur === 'desteklenmiyor') return { sinif: 'desteklenmiyor', dil: null, ...(model.neden ? { neden: model.neden } : {}) };
+  /** Çözünürlüğü (dpi); bilinmiyorsa null. TSPL yazıcısı hep 203'tür: 300 olanları tablo ayırır */
+  nokta: number | null;
+  /** Kafanın bastığı en büyük genişlik (mm); null: her hazır boydan geniş ya da bilinmiyor */
+  enCok: number | null;
+}
+
+/**
+ * Yazıcının sınıfı, dili, çözünürlüğü ve kafasının genişliği. Model önce 1284 kimliğinden, orada tanınmazsa Windows
+ * sürücüsünden, sonra kuyruk adlarından. Dil kimliğin komut listesinden; liste bir dil saymıyorsa modelin bilinen dili, o da
+ * yoksa null (deneme etiketiyle sorulur). Bugün yalnız 203 dpi basılır: başkasını söyleyen yazıcı `desteklenmiyor`dur
+ */
+export function etiketYazicisiSinifi(y: { kimlik?: YaziciKimligi | null; surucu?: string | null; kuyruklar?: readonly string[]; yanit?: YaziciYaniti | null }): EtiketYaziciTanimi {
+  const adlar = [[y.kimlik?.uretici, y.kimlik?.model].filter(Boolean).join(' '), y.surucu ?? '', ...(y.kuyruklar ?? [])].map(duzAd).filter(Boolean);
+  const { model: soylenen, dpm } = y.yanit ?? {};
+  const cozunurlukBelli = typeof dpm === 'number';
+  const enCok = ilk([...(soylenen ? [duzAd(soylenen)] : []), ...adlar], (ad) => (ZEBRA_MODELI_DESENI.test(ad) ? { en: DAR_KAFALAR.find(([desen]) => desen.test(ad))?.[1] ?? null } : null))?.en ?? null;
+  // Çözünürlüğünü yazıcı söylediyse adın söylediği geçmez: o satır atlanır
+  const bul = (ad: string) => ETIKET_MODELLERI.find((m) => m.desen.test(ad) && !(cozunurlukBelli && m.neden === 'cozunurluk'));
+  const belirli = (ad: string) => {
+    const m = bul(ad);
+    return m?.genel ? null : m;
+  };
+  const model = ilk(adlar, belirli) ?? ilk(adlar, bul);
+  if (model?.tur === 'fis') return { sinif: 'fis', dil: null, nokta: null, enCok: null };
+  if (model?.tur === 'desteklenmiyor') return { sinif: 'desteklenmiyor', dil: null, ...(model.neden ? { neden: model.neden } : {}), nokta: null, enCok: null };
   const diller = komutDilleri(y.kimlik?.komutlar ?? []);
   const dil = model?.dil && (!diller.length || diller.includes(model.dil)) ? model.dil : (diller[0] ?? null);
-  return { sinif: !model ? 'bilinmiyor' : model.tur === 'etiket' ? 'kesin' : 'iki_kipli', dil };
+  const nokta = cozunurlukBelli ? (NOKTA_DPI[dpm] ?? 0) : dil === 'TSPL' ? 203 : ilk(adlar, (ad) => COZUNURLUKLER.find(([desen]) => desen.test(ad))?.[1]);
+  if (nokta !== null && nokta !== 203) return { sinif: 'desteklenmiyor', dil: null, neden: 'cozunurluk', nokta, enCok };
+  return { sinif: !model ? 'bilinmiyor' : model.tur === 'etiket' ? 'kesin' : 'iki_kipli', dil, nokta, enCok };
 }
+
+const NOKTA_DPI: Readonly<Record<number, number>> = { 6: 152, 8: 203, 12: 300, 24: 600 };
 
 /** Windows'un donanım kimliğine yazdığı üretici ve model en çok bu uzunlukta */
 const WINDOWS_KIMLIK_BOYU = 20;

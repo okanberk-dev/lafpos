@@ -4,6 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.108.0 (24 Aralık 2026)
+
+- Etiket yazıcınız Zebra ise artık hemen hemen her modeli tanınır (203 dpi olanlar) ve USB'ye takınca bağlanır. Etiket
+  basamayan bir modelse ekran nedenini yazar.
+- Bazı küçük Zebra yazıcılar 56 mm'den geniş basamaz. Böyle bir yazıcıda 58 ve 60 mm'lik etiketin yazısı kesilmez, biraz
+  dar çizilir; ekrandaki önizleme de aynısını gösterir.
+- Yazıcıyı başka bir program kullanıyorsa ekran bunu ve ne yapacağınızı söyler. Yazıcı daha önce başka bir programla
+  kullanıldıysa ilk etiketten önce bir kez kapatıp açın.
+- Fişler Zebra etiket yazıcısına gitmez; fiş yazıcınız aynı kalır. Kafelerde bir şey değişmez.
+
 ## 0.107.0 (24 Aralık 2026)
 
 - Mağaza kasasında etiket basılır: satış ekranında İşlemler › Etiket bas ya da Yönetim › Etiket. Ürünü okutun, arayın,

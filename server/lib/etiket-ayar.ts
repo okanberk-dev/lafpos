@@ -1,5 +1,5 @@
 import { KOYULUKLAR, type EtiketDili, type Koyuluk } from '@shared/etiket-dil';
-import { RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
+import { type BaskiOlcusu, baskiOlcusu, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
 import type { UsbYazici } from './etiket-kopru';
 import { getSyncState, setSyncState } from './settings';
 
@@ -30,6 +30,13 @@ export interface SeciliYazici {
   kisi: boolean;
   /** Deneme etiketinden öğrenilen dil; null: modelinki */
   dil: EtiketDili | null;
+  /** Milimetredeki nokta, bilen söylediyse: yazıcının kendisi ya da deneme etiketine bakan kişi */
+  dpm?: number;
+  dpmKaynak?: 'yazici' | 'kisi';
+  /** Yazıcının kendi söylediği model ("ZD421-203dpi") */
+  model?: string;
+  /** Kafasının bastığı en büyük genişlik (mm); modelden bilinir, null: her hazır boydan geniş */
+  enCok?: number | null;
   /** Yazıcının takıldığı kapılardaki Windows yazıcıları: başka kapıya taşınınca eskisi de Windows'ta kalabilir, ikisi de tutulur */
   kuyruklar: { ad: string; kapi: string | null }[];
 }
@@ -54,8 +61,17 @@ export function etiketAyari(): EtiketYaziciKaydi {
   return { ...k, rulo: k.rulo in RULO_HAZIR ? k.rulo : VARSAYILAN_RULO, koyuluk: KOYULUKLAR.includes(k.koyuluk) ? k.koyuluk : 'normal' };
 }
 
-export function etiketAyariYaz(degisen: Partial<EtiketYaziciKaydi>): EtiketYaziciKaydi {
-  const yeni = { ...etiketAyari(), ...degisen };
+/** Etiketin çizildiği ölçü: hem önizleme hem baskı bunu kullanır */
+export const kayitliOlcu = (k: EtiketYaziciKaydi = etiketAyari()): BaskiOlcusu => baskiOlcusu({ rulo: k.rulo, enCok: k.secili?.enCok ?? null });
+
+/** Kullanılan ölçü: rulonun boyu, kafanın genişliği ve çözünürlük (söylenmediyse 203 dpi) */
+const olcuIzi = (k: EtiketYaziciKaydi) => JSON.stringify([k.rulo, k.secili?.enCok ?? null, k.secili?.dpm ?? 8]);
+
+/** Kullanılan ölçü değişince `surum` artar: eski önizlemeye bakılıp gönderilen iş başlamaz (`rulo_degisti`) */
+export function etiketAyariYaz(degisen: Partial<Omit<EtiketYaziciKaydi, 'surum'>>): EtiketYaziciKaydi {
+  const once = etiketAyari();
+  const yeni = { ...once, ...degisen };
+  if (olcuIzi(yeni) !== olcuIzi(once)) yeni.surum = once.surum + 1;
   setSyncState(ETIKET_YAZICI_KEY, yeni);
   return yeni;
 }

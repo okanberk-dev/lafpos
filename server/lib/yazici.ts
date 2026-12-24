@@ -41,7 +41,12 @@ const FIS_SOZU = /\bpos\b|pos-?\d|receipt|thermal|termal|\b80\s?mm\b/i;
 
 const ETIKETSIZ: ReadonlySet<string> = new Set();
 
-const modelTurleri = (p: WinPrinter) => [etiketModeli(p.driver)?.tur, etiketModeli(p.name)?.tur];
+/** Sürücünün ve adın modeli. Yalnız üreticiyi tanıyan ad, öbürü modeli söylüyorsa sayılmaz ("Zebra" adlı fiş yazıcısı) */
+const modelTurleri = (p: WinPrinter) => {
+  const modeller = [etiketModeli(p.driver), etiketModeli(p.name)].filter((m) => m !== null);
+  const belirli = modeller.filter((m) => !m.genel);
+  return (belirli.length ? belirli : modeller).map((m) => m.tur);
+};
 const adiFiseBenzer = (p: WinPrinter) => RECEIPT.test(`${p.name} ${p.driver ?? ''}`);
 
 /**

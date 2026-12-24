@@ -1,11 +1,11 @@
-import { type Etiket, IS_ETIKET_EN_COK, RULO_HAZIR } from '@shared/etiket';
+import { type BaskiOlcusu, type Etiket, IS_ETIKET_EN_COK } from '@shared/etiket';
 import { etiketCiz, rasterAyarla } from '@shared/etiket-cizim';
 import { type EtiketDili, etiketBaytlari } from '@shared/etiket-dil';
 import type { AtlamaNedeni, AtlananDTO, BeklemeNedeni, DegisenFiyatDTO, EtiketEkraniDTO, EtiketIsAsamasi, EtiketIsiDTO, EskiFiyat } from '@shared/etiket-ekrani';
 import { tx } from '../db/client';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { etiketAyari, type YaziciKimlikKaydi, yarimMi } from '../lib/etiket-ayar';
+import { etiketAyari, kayitliOlcu, type YaziciKimlikKaydi, yarimMi } from '../lib/etiket-ayar';
 import { EtiketKopruError } from '../lib/etiket-kopru';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
@@ -337,8 +337,9 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
         continue;
       }
       const etiket = etiketKur(p!, s.eski !== null);
-      const anahtar = JSON.stringify([etiket, y.dil]);
-      if (baytlar?.anahtar !== anahtar) baytlar = { anahtar, ver: hazirla(etiket, y.dil) };
+      const olcu = kayitliOlcu();
+      const anahtar = JSON.stringify([etiket, y.dil, olcu]);
+      if (baytlar?.anahtar !== anahtar) baytlar = { anahtar, ver: hazirla(etiket, y.dil, olcu) };
       const adet = Math.min(OBEK, s.kopya - i.kopya);
       const onceki = i.son;
       i.son = { satir: i.satir, kopya: i.kopya, adet, once: i.gonderilen };
@@ -381,11 +382,10 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
   }
 }
 
-const hazirla = (etiket: Etiket, dil: EtiketDili) => {
+const hazirla = (etiket: Etiket, dil: EtiketDili, olcu: BaskiOlcusu) => {
   const a = etiketAyari();
-  const rulo = RULO_HAZIR[a.rulo];
-  const raster = rasterAyarla(etiketCiz(etiket, rulo), a);
-  return (kopya: number) => etiketBaytlari(dil, raster, { rulo, kopya, koyuluk: a.koyuluk });
+  const raster = rasterAyarla(etiketCiz(etiket, olcu), a);
+  return (kopya: number) => etiketBaytlari(dil, raster, { rulo: olcu.rulo, kopya, koyuluk: a.koyuluk });
 };
 
 /** 15 saniyede bitmeyen yazım: nedeni USB kapısından okunur, yazım bitene (ya da iptal edilene) dek arada yeniden bakılır */

@@ -112,6 +112,22 @@ describe('etiket yazıcısı fiş yazıcısı seçilmez (etiket basan mağaza)',
     expect(sec([p('Brother QL-800')])).toEqual({ name: null, auto: false });
   });
 
+  it('Zebra: etiket basan ve basamadığımız her model fişten uzak durur, fiş yazıcısı KR kalır', () => {
+    const kasa = p('Kasa', { driver: 'Generic / Text Only' });
+    for (const ad of ['ZDesigner ZD411-203dpi ZPL', 'ZDesigner GK420d (EPL)', 'ZDesigner LP 2844', 'ZDesigner TLP 2844-Z', 'ZDesigner ZT410-300dpi ZPL', 'Zebra ZC300', 'Zebra']) {
+      const zebra = p(ad);
+      expect(sec([zebra]), ad).toEqual({ name: null, auto: false });
+      expect(sec([kasa, zebra]), ad).toEqual({ name: 'Kasa', auto: true });
+      // Kişinin seçtiği yazıcı her zaman geçer
+      expect(sec([kasa, zebra], ad), ad).toEqual({ name: ad, auto: false });
+    }
+    for (const kr of [p('ZDesigner KR403'), p('Zebra', { driver: 'ZDesigner KR403' })]) expect(sec([kr])).toEqual({ name: kr.name, auto: true });
+    // Cep yazıcısı tek başınayken seçilir; adından anlaşılmayan yazıcının yanında karar kişinindir
+    const cep = p('Zebra QLn320');
+    expect(sec([cep])).toEqual({ name: 'Zebra QLn320', auto: true });
+    expect(sec([kasa, cep])).toEqual({ name: null, auto: false });
+  });
+
   it('iki kipli yazıcı ancak yanında adından anlaşılan fiş yazıcısı varsa çıkar', () => {
     expect(sec([FIS, IKI_KIPLI])).toEqual({ name: 'POS-80C', auto: true });
     expect(adlar([IKI_KIPLI])).toEqual([]);
