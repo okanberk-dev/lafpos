@@ -72,7 +72,11 @@ Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında
 - **Açılış sırası baştan sona denendi (24 Aralık 2026):** yerelde, uydurma ürün ve satışlarla üç gün; kasa, panelin Kasa
   raporu, Satışlar ve aylık dosya aynı tutarı gösterdi. Çıkan kasa kusurları 0.104.0'da düzeldi. Denenmeyenler: Uzaktan'ın
   bu sıradaki ekranları ve gerçek donanım (yazıcı, okuyucu, çekmece).
-- **Yapılıyor: `etiket-kopru`.** USB etiket yazıcısını kendiliğinden bulan köprü; ekranı sonraki dilimde.
+- **USB etiket yazıcısı köprüsü hazır, henüz çalıştırılmıyor** (dal `etiket-kopru`, #446; sürüm ve göç yok;
+  `server/lib/etiket-kopru.ts`, betiği `etiket-kopru-betik.ts`): takılı USB yazıcıları bulur, Windows kapısına ve yazıcı
+  adına bağlar, seçilene doğrudan yazar, kâğıt bitince bekler. `SanalYazici` aynı yüzün demo ve e2e için denemesi. Etiket
+  ekranının dilimi açar: klasörü `configure({ dir })` ile veri klasöründen verir, köprüyü yalnız etiket özelliği açık
+  mağazada başlatır. CI'ın "windows" işi derlenmeyi, listelemeyi ve kapanmayı dener; yazma gerçek yazıcıyla mağazada denenecek.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Okutma kimliği:** okutmanın kimliğini tarayıcı versin, sunucu denetlesin; yanıtı kaybolan okutma stok belgesinde iki
      kez sayılmasın (`server/sync/stok-belgesi.ts`, `server/routes/stok.ts`). Adedi etkiler, bağımsız inceleme ister.

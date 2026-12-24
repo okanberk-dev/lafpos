@@ -32,7 +32,8 @@ export function statSync(path: string): never {
 
 export function mkdirSync(): void {}
 export function writeFileSync(): void {}
+export function appendFileSync(): void {}
 export function renameSync(): void {}
 export function rmSync(): void {}
 
-export default { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSync, renameSync, rmSync };
+export default { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSync, appendFileSync, renameSync, rmSync };
