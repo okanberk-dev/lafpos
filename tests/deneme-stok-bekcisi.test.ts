@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cevir } from '@shared/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import type { DenemeStatusDTO, OrderDTO } from '@shared/types';
 import type { AuthUser } from '../server/lib/auth';
 import { type Harness, PINS, startApp } from './harness';
@@ -165,6 +166,8 @@ describe('stoğu açık mağaza', () => {
   it('sayım uygulanınca satışı olan gün silinmez: denetim nedeni, silme aynı reddi verir, hiçbir satır değişmez', async () => {
     belge(2, 'sayim');
     expect(await denetle(satisli)).toMatchObject({ block: RET_TR, blockCode: 'stok_korunuyor' });
+    // Gün silme penceresi nedeni ekranın dilinde yazar (src/pages/cash/DeleteTrialDay.tsx)
+    expect([sunucuMetni('en', RET_TR), sunucuMetni('tr', RET_TR)]).toEqual([cevir('en', 'hata.stok_korunuyor'), RET_TR]);
     await retVeAyni(() => sil(satisli));
     const once = goruntu();
     expect(() => deneme.deleteTrialDay(patron(), { dayId: satisli.id, confirmDate: satisli.date }, 'yedek.db')).toThrow(RET_TR);
