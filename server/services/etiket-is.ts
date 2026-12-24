@@ -11,7 +11,7 @@ import { conflict, HttpError, ileti } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { panelMenuDurumu } from '../sync/panel-menu';
 import { eskiFiyat, etiketKur, etiketUrunleri, urunAdi } from './etiket';
-import { bagliYazici, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor, etiketYayinla, etiketYaz, etiketYaziciDurumu, etiketYazimiBirak, isKilidi, SURELER, yarimEtiket, yarimEtiketYaz, yaziciBos, yaziciYok } from './etiket-yazici';
+import { ayniYazici, bagliYazici, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor, etiketYayinla, etiketYaz, etiketYaziciDurumu, etiketYazimiBirak, isKilidi, kimlikSorusunuBekle, SURELER, yarimEtiket, yarimEtiketYaz, yaziciBos, yaziciYok } from './etiket-yazici';
 
 /**
  * Etiket baskı işi. Aynı anda tek iş; ürün gönderilmeden hemen önce kayıttan yeniden okunur, fiyatı kişinin onayladığından
@@ -63,6 +63,8 @@ interface Ilerleme {
   id: string;
   asama: EtiketIsAsamasi;
   neden: BeklemeNedeni | null;
+  /** İşin kabul edildiği etiket ayarı: ölçü değiştiyse (`surum`) kişinin görmediği bir etiket basılmaz, iş yarıda kalır */
+  surum?: number;
   /** Sıradaki satır ve ondan gönderilen kopya */
   satir: number;
   kopya: number;
@@ -169,7 +171,8 @@ const mesgul = (is: IsKaydi, i: Ilerleme) =>
   new HttpError(409, ileti('hata.etiket_yazici_mesgul', { n: i.gonderilen, toplam: is.toplam }), 'etiket_yazici_mesgul', { is: is.id });
 
 /** Yeni iş: denetler, kaydeder ve başlatır; baskı arkada sürer */
-export function etiketIsiBaslat(user: AuthUser, g: { id: string; ruloSurumu: number; satirlar: readonly IsSatiri[] }): EtiketIsiDTO {
+export async function etiketIsiBaslat(user: AuthUser, g: { id: string; ruloSurumu: number; satirlar: readonly IsSatiri[] }): Promise<EtiketIsiDTO> {
+  await kimlikSorusunuBekle();
   const k = oku();
   if (k?.is.id === g.id) return dto(k.is, k.i);
   const kapali = kapaliIs(g.id);
@@ -198,7 +201,7 @@ export function etiketIsiBaslat(user: AuthUser, g: { id: string; ruloSurumu: num
   if (degisen.length) throw new HttpError(409, ileti('hata.fiyat_degisti'), 'fiyat_degisti', { satirlar: degisen });
   if (!is.satirlar.length) throw conflict(ileti('hata.etiket_bos'), 'etiket_bos');
 
-  const i: Ilerleme = { id: is.id, asama: 'suruyor', neden: null, satir: 0, kopya: 0, gonderilen: 0, son: null, ucusta: false, atlanan: [] };
+  const i: Ilerleme = { id: is.id, asama: 'suruyor', neden: null, surum: g.ruloSurumu, satir: 0, kopya: 0, gonderilen: 0, son: null, ucusta: false, atlanan: [] };
   tx(() => {
     setSyncState(ETIKET_IS_KEY, is);
     setSyncState(ETIKET_ILERLEME_KEY, i);
@@ -209,7 +212,8 @@ export function etiketIsiBaslat(user: AuthUser, g: { id: string; ruloSurumu: num
 }
 
 /** Yarıda kalan işi sürdürür; son etiket çıkmadıysa son öbek yeniden basılır */
-export function etiketIsiSurdur(id: string, sonEtiketCikti: boolean): EtiketIsiDTO {
+export async function etiketIsiSurdur(id: string, sonEtiketCikti: boolean): Promise<EtiketIsiDTO> {
+  await kimlikSorusunuBekle();
   const k = oku();
   if (k?.is.id !== id) throw new HttpError(404, ileti('hata.etiket_is_yok'), 'not_found');
   const { is, i } = k;
@@ -224,7 +228,7 @@ export function etiketIsiSurdur(id: string, sonEtiketCikti: boolean): EtiketIsiD
       if (i.satir === satir && i.kopya === kopya) gonderildi(is, i, adet);
     } else Object.assign(i, { satir, kopya, gonderilen: once, atlanan: i.atlanan.filter((a) => a.satir < satir) });
   }
-  Object.assign(i, { asama: 'suruyor', neden: null, son: null, ucusta: false });
+  Object.assign(i, { asama: 'suruyor', neden: null, surum: etiketAyari().surum, son: null, ucusta: false });
   yaz(i, true);
   baslat(is, i);
   return dto(is, i);
@@ -320,6 +324,9 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
       if (!y?.dil) return yaridaBirak(i, false);
       const d = await etiketDurumuSor(y.yol, y.dil, sorulur);
       if (sorulur && !d.yanitli) sorulur = false;
+      // Yanıt beklenirken yazıcı değişmiş olabilir: baştan bakılır
+      if (!ayniYazici(y)) continue;
+      if (i.surum !== undefined && i.surum !== etiketAyari().surum) return yaridaBirak(i, false);
       if (d.neden) {
         beklemeyeAl(d.neden);
         await bekle(SURELER.bekleme);

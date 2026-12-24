@@ -102,7 +102,16 @@ describe('Zebra', () => {
     for (const x of ['ZDesigner ZD411-203dpi ZPL', 'ZDesigner ZD888-203dpi ZPL', 'ZDesigner GC420d (EPL)', 'ZDesigner GK420d (EPL)', 'ZDesigner GX420t', 'ZDesigner GT800 (ZPL)', 'ZDesigner ZT111-203dpi ZPL', 'ZDesigner ZM400 200 dpi (ZPL)', 'ZDesigner S4M-200dpi ZPL', 'ZDesigner 105SLPlus-203dpi ZPL', 'ZDesigner 110XiIII 200 dpi', 'Zebra ZE511', 'Zebra Yeni Model', 'ZTC ZD230-203dpi ZPL', 'GK420d', 'ZT230', 'GT800 (Kopya 1)']) expect(ad(x), x).toMatchObject({ sinif: 'kesin', dil: 'ZPL' });
   });
 
+  it('Zebra sözü olmadan yalnız modeli yazan adlar aynı sınıfa düşer', () => {
+    for (const x of ['TLP 2642', 'TLP 3742', 'LP 2443', 'LP2844', 'ZSB-DP12', 'ZC300', 'ZXP Series 7', 'P330i', 'P110m']) expect(ad(x), x).toMatchObject({ sinif: 'desteklenmiyor', neden: 'dil' });
+    for (const x of ['TTP 2030', 'TTP-2110', 'TTP 7030', 'TTP 8200', 'RW 420', 'MZ 320', 'MZ220']) expect(ad(x).sinif, x).toBe('fis');
+    expect(ad('TLP 2844-Z')).toMatchObject({ sinif: 'kesin', dil: 'ZPL' });
+  });
+
   it('başka üreticinin benzer adı Zebra sayılmaz', () => {
+    // TSC'nin dört hanelileri, UTAX ve Kyocera'nın lazerleri, Riso'nun baskı makinesi
+    expect(ad('TTP-2410MT')).toMatchObject({ sinif: 'kesin', dil: 'TSPL' });
+    for (const x of ['TTP-2610MT', 'LP 3130', 'LP 4022', 'MZ 770', 'RW 1000', 'P3300DN']) expect(etiketModeli(x), x).toBeNull();
     expect(ad('TSC TTP-247')).toMatchObject({ sinif: 'kesin', dil: 'TSPL' });
     expect(ad('Brother QL-800')).toMatchObject({ sinif: 'desteklenmiyor', neden: 'dil' });
     for (const x of ['Ornek ZD421', 'Ornek 300 dpi', 'Kasa KR203 yedek', 'Ornek P110i']) expect(etiketModeli(x), x).toBeNull();

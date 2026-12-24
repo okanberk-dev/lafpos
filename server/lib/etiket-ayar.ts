@@ -4,8 +4,8 @@ import type { UsbYazici } from './etiket-kopru';
 import { getSyncState, setSyncState } from './settings';
 
 /**
- * Bu kasanın etiket yazıcısı ayarı (`sync_state`): seçilen yazıcının kimliği, Windows'taki adları, dili, rulo ölçüsü,
- * kaydırma, ters baskı ve koyuluk. Ayarlara ve açılış verisine yazılmaz. Fiş yazıcısı koruması buradaki adları köprü kapalıyken de
+ * Bu kasanın etiket yazıcısı ayarı (`sync_state`): seçilen yazıcının kimliği, dili, etiket yazıcılarının Windows'taki
+ * adları, rulo ölçüsü, kaydırma, ters baskı ve koyuluk. Ayarlara ve açılış verisine yazılmaz. Fiş yazıcısı koruması buradaki adları köprü kapalıyken de
  * okur (server/services/fis-yazicisi.ts)
  */
 export const ETIKET_YAZICI_KEY = 'etiket.yazici';
@@ -20,6 +20,12 @@ export const kimlikAyni = (a: YaziciKimlikKaydi, b: YaziciKimlikKaydi) => (['vid
  */
 export const kimlikTutar = (a: YaziciKimlikKaydi, b: YaziciKimlikKaydi) =>
   kimlikOkundu(a) && kimlikOkundu(b) ? kimlikAyni(a, b) : a.vid === b.vid && a.pid === b.pid && a.seri === b.seri;
+
+/** Bir Windows yazıcısı ve son görüldüğü kapı */
+export interface WindowsAdi {
+  ad: string;
+  kapi: string | null;
+}
 
 export interface SeciliYazici {
   kimlik: YaziciKimlikKaydi;
@@ -38,7 +44,7 @@ export interface SeciliYazici {
   /** Kafasının bastığı en büyük genişlik (mm); modelden bilinir, null: her hazır boydan geniş */
   enCok?: number | null;
   /** Yazıcının takıldığı kapılardaki Windows yazıcıları: başka kapıya taşınınca eskisi de Windows'ta kalabilir, ikisi de tutulur */
-  kuyruklar: { ad: string; kapi: string | null }[];
+  kuyruklar: WindowsAdi[];
 }
 
 export interface EtiketYaziciKaydi {
@@ -51,9 +57,14 @@ export interface EtiketYaziciKaydi {
   surum: number;
   /** Yarım etiket gönderilen yazıcılar: kapatılıp açılana dek onlara basılmaz (seçim değişse de) */
   yarimlar: YaziciKimlikKaydi[];
+  /**
+   * USB kimliğinden yalnız etiket bastığı anlaşılan yazıcıların Windows adları, bağlı olmasalar da: genel sürücüyle kurulan
+   * yazıcı adından tanınmaz. Yazıcı çıkarılınca kalır, seçim kaldırılınca unutulur
+   */
+  taninanlar: WindowsAdi[];
 }
 
-const VARSAYILAN: EtiketYaziciKaydi = { secili: null, rulo: VARSAYILAN_RULO, sag: 0, asagi: 0, ters: false, koyuluk: 'normal', surum: 1, yarimlar: [] };
+const VARSAYILAN: EtiketYaziciKaydi = { secili: null, rulo: VARSAYILAN_RULO, sag: 0, asagi: 0, ters: false, koyuluk: 'normal', surum: 1, yarimlar: [], taninanlar: [] };
 
 export function etiketAyari(): EtiketYaziciKaydi {
   const k = { ...VARSAYILAN, ...getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY) };
@@ -64,8 +75,11 @@ export function etiketAyari(): EtiketYaziciKaydi {
 /** Etiketin çizildiği ölçü: hem önizleme hem baskı bunu kullanır */
 export const kayitliOlcu = (k: EtiketYaziciKaydi = etiketAyari()): BaskiOlcusu => baskiOlcusu({ rulo: k.rulo, enCok: k.secili?.enCok ?? null });
 
-/** Kullanılan ölçü: rulonun boyu, kafanın genişliği ve çözünürlük (söylenmediyse 203 dpi) */
-const olcuIzi = (k: EtiketYaziciKaydi) => JSON.stringify([k.rulo, k.secili?.enCok ?? null, k.secili?.dpm ?? 8]);
+/** Kullanılan ölçü: rulonun boyu, etiketin çizildiği genişlik (kafa rulodan genişse rulonunki) ve çözünürlük (söylenmediyse 203 dpi) */
+function olcuIzi(k: EtiketYaziciKaydi): string {
+  const { rulo, enCok } = kayitliOlcu(k);
+  return JSON.stringify([k.rulo, Math.min(rulo.en, enCok ?? rulo.en), k.secili?.dpm ?? 8]);
+}
 
 /** Kullanılan ölçü değişince `surum` artar: eski önizlemeye bakılıp gönderilen iş başlamaz (`rulo_degisti`) */
 export function etiketAyariYaz(degisen: Partial<Omit<EtiketYaziciKaydi, 'surum'>>): EtiketYaziciKaydi {
@@ -85,5 +99,8 @@ export function yarimYaz(kimlik: YaziciKimlikKaydi, var_: boolean): void {
   etiketAyariYaz({ yarimlar: var_ ? [...oteki, kimlik] : oteki });
 }
 
-/** Etiket yazıcısına bağlı Windows yazıcılarının son bilinen adları: fişler onlara gitmez */
-export const etiketKuyruklari = (): readonly string[] => (getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY)?.secili?.kuyruklar ?? []).map((k) => k.ad);
+/** Bağlı etiket yazıcısının ve yalnız etiket basan öbür yazıcıların Windows'taki son bilinen adları: fişler onlara gitmez */
+export function etiketKuyruklari(): readonly string[] {
+  const k = getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY);
+  return [...(k?.secili?.kuyruklar ?? []), ...(k?.taninanlar ?? [])].map((x) => x.ad);
+}

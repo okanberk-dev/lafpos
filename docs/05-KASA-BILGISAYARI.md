@@ -372,7 +372,8 @@ basıldıysa "son kullanılan"ı hatırlayabilir: yazdırma önizlemesini kapata
 `PROFIL_EKLERI.magazaEtiket`).** Kendiliğinden seçim, adından ya da sürücüsünden etiket yazıcısı olduğu anlaşılan
 yazıcıları saymaz (model tablosu `shared/etiket-yazici.ts`; `etiketYaziciAdlari`): fiş ve etiket yazıcısı birlikte
 takılıyken fiş yazıcısı aynı kalır, yalnız etiket yazıcısı takılıysa fiş yazıcısı yoktur. Zebra'nın etiket modelleri ve etiket basamadığımız modelleri de
-öyledir; KR serisi fiş yazıcısıdır. Etiket de fiş de basan
+öyledir; KR serisi fiş yazıcısıdır. Genel sürücüyle kurulmuş ("Generic / Text Only") etiket yazıcısı USB kimliğinden
+tanınır; Windows adı kasada saklanır, fişler yazıcı çıkarılınca da ona gitmez. Etiket de fiş de basan
 modeller ancak yanlarında adındaki sözden (POS, receipt, 80 mm) ya da model tablosundan anlaşılan bir fiş yazıcısı varsa
 çıkarılır; üretici adı yetmez. Karttan elle seçilen yazıcı, etiket yazıcısı da olsa geçerlidir. Tabloda olmayan yazıcıda
 bugünkü kural sürer. Kart etiket yazıcısını satırında söyler. Tarayıcıdan basılan fiş Windows'un varsayılanına gittiği
@@ -470,7 +471,10 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
     sıfırlar; yazıcının kalıcı ayarına hiçbir şey yazılmaz.
   - **Çözünürlük ve model:** bağlı etiket yazıcısına bir kez sorulur (`~HI`; yanıt gelmezse üç kez) ve yazıcının kaydında
     saklanır. Yalnız 203 dpi basılır; 300 dpi ve başka çözünürlük söyleyen yazıcıya bir şey gönderilmez, nedeni kartta yazar.
-    Yanıt vermeyen yazıcı 203 dpi sayılır. Fişler için seçilmiş Zebra'ya hiçbir bayt gitmez.
+    Yanıt vermeyen yazıcı 203 dpi sayılır. Başka programın tuttuğu yazıcıya sorulmaz, bırakılınca sorulur. Soru sürerken
+    gelen baskı yanıtı bekler; etiketin ölçüsü değişirse iş başlamaz ya da durur, önizlemeye bakıp yeniden basılır.
+  - **Fişler için seçilmiş Zebra'ya hiçbir bayt gitmez,** başka USB kapısına takılsa da. O olup olmadığı anlaşılmayan yazıcı
+    kendiliğinden bağlanmaz, kartta sorulur. Fiş yazıcısı değiştirilince Zebra çıkarılıp takılmadan bağlanır.
   - **Dar kafalı modeller:** ZD410, ZD411, ZD611 ve LP/TLP 2824 en çok 56 mm, QLn220, iMZ220, ZQ310 ve ZQ610 en çok 48 mm
     basar. Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
 

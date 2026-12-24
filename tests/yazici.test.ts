@@ -114,7 +114,7 @@ describe('etiket yazıcısı fiş yazıcısı seçilmez (etiket basan mağaza)',
 
   it('Zebra: etiket basan ve basamadığımız her model fişten uzak durur, fiş yazıcısı KR kalır', () => {
     const kasa = p('Kasa', { driver: 'Generic / Text Only' });
-    for (const ad of ['ZDesigner ZD411-203dpi ZPL', 'ZDesigner GK420d (EPL)', 'ZDesigner LP 2844', 'ZDesigner TLP 2844-Z', 'ZDesigner ZT410-300dpi ZPL', 'Zebra ZC300', 'Zebra']) {
+    for (const ad of ['ZDesigner ZD411-203dpi ZPL', 'ZDesigner GK420d (EPL)', 'ZDesigner LP 2844', 'ZDesigner TLP 2844-Z', 'ZDesigner ZT410-300dpi ZPL', 'Zebra ZC300', 'Zebra', 'TLP 2642', 'ZSB-DP12']) {
       const zebra = p(ad);
       expect(sec([zebra]), ad).toEqual({ name: null, auto: false });
       expect(sec([kasa, zebra]), ad).toEqual({ name: 'Kasa', auto: true });

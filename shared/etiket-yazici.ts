@@ -33,7 +33,13 @@ export interface EtiketModeli {
 
 /** Zebra'nın adından tanınan modelleri; yazımlar "ZDesigner GK420d", "ZTC LP2824 Plus", "GT800 (Kopya 1)" gibi */
 const ZEBRA_MODELI = String.raw`(?:ZD\d{3}|G[CKX]4[1-3]0|GK888|GT8[0-3]0|ZT\d{3}|ZM[46]00|ZE5\d\d|ZP ?[45]\d\d|S4M|105SL|\d{2,3}XI|T?LP ?(?:28[24]4|3844)|KR\d{3}|ZQ[1-6]\d\d|QLN ?\d{3}|IMZ ?\d{3})`;
-const ZEBRA_ADI = String.raw`(?:\b(?:ZEBRA|ZDESIGNER|ZTC)\b|^(?=${ZEBRA_MODELI}))`;
+/**
+ * Zebra sözü yazmadan da tanınan, etiket için kullanılmayan modeller. Başka markanın da kullandığı yazımlar dışarıda: dört
+ * haneli TTP'nin yalnız Zebra'daki sayıları (TSC'nin de var), 2 ile başlayan LP (ötekiler lazer yazıcı), MZ ve RW'nin iki
+ * boyu. Çıplak QL Brother satırına düşer
+ */
+const ZEBRA_OTEKI = String.raw`(?:TLP ?[23]\d{3}|LP ?2\d{3}|ZSB\b|ZC\d{2,3}|ZXP\b|P[1-6]\d\d[IM]\b|TTP[- ]?(?:2[01]|[78]\d)\d\d|(?:RW|MZ) ?[234]20\b)`;
+const ZEBRA_ADI = String.raw`(?:\b(?:ZEBRA|ZDESIGNER|ZTC)\b|^(?=${ZEBRA_MODELI}|${ZEBRA_OTEKI}))`;
 /** Yalnız Zebra yazıcısının adında tutan desen */
 const zebra = (govde: string) => new RegExp(`${ZEBRA_ADI}.*${govde}`, 'i');
 
