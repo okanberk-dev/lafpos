@@ -11,6 +11,7 @@ import { getSyncState, setSyncState } from './settings';
 export const ETIKET_YAZICI_KEY = 'etiket.yazici';
 
 export type YaziciKimlikKaydi = Pick<UsbYazici, 'vid' | 'pid' | 'seri' | 'uretici' | 'model'>;
+export const kimlikTutar = (a: YaziciKimlikKaydi, b: YaziciKimlikKaydi) => (['vid', 'pid', 'seri', 'uretici', 'model'] as const).every((k) => a[k] === b[k]);
 
 export interface SeciliYazici {
   kimlik: YaziciKimlikKaydi;
@@ -21,7 +22,7 @@ export interface SeciliYazici {
   kisi: boolean;
   /** Deneme etiketinden öğrenilen dil; null: modelinki */
   dil: EtiketDili | null;
-  /** Yazıcının kapısındaki son bilinen Windows yazıcıları */
+  /** Yazıcının takıldığı kapılardaki Windows yazıcıları: başka kapıya taşınınca eskisi de Windows'ta kalabilir, ikisi de tutulur */
   kuyruklar: string[];
 }
 
@@ -33,11 +34,11 @@ export interface EtiketYaziciKaydi {
   ters: boolean;
   koyuluk: Koyuluk;
   surum: number;
-  /** Yarım etiket gönderildi: yazıcı kapatılıp açılana dek basılmaz */
-  yarim: boolean;
+  /** Yarım etiket gönderilen yazıcılar: kapatılıp açılana dek onlara basılmaz (seçim değişse de) */
+  yarimlar: YaziciKimlikKaydi[];
 }
 
-const VARSAYILAN: EtiketYaziciKaydi = { secili: null, rulo: VARSAYILAN_RULO, sag: 0, asagi: 0, ters: false, koyuluk: 'normal', surum: 1, yarim: false };
+const VARSAYILAN: EtiketYaziciKaydi = { secili: null, rulo: VARSAYILAN_RULO, sag: 0, asagi: 0, ters: false, koyuluk: 'normal', surum: 1, yarimlar: [] };
 
 export function etiketAyari(): EtiketYaziciKaydi {
   const k = { ...VARSAYILAN, ...getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY) };
@@ -49,6 +50,14 @@ export function etiketAyariYaz(degisen: Partial<EtiketYaziciKaydi>): EtiketYazic
   const yeni = { ...etiketAyari(), ...degisen };
   setSyncState(ETIKET_YAZICI_KEY, yeni);
   return yeni;
+}
+
+/** Seçili yazıcının içinde yarım etiket var mı */
+export const yarimMi = ({ secili, yarimlar }: EtiketYaziciKaydi = etiketAyari()): boolean => !!secili && yarimlar.some((k) => kimlikTutar(k, secili.kimlik));
+
+export function yarimYaz(kimlik: YaziciKimlikKaydi, var_: boolean): void {
+  const oteki = etiketAyari().yarimlar.filter((k) => !kimlikTutar(k, kimlik));
+  etiketAyariYaz({ yarimlar: var_ ? [...oteki, kimlik] : oteki });
 }
 
 /** Etiket yazıcısına bağlı Windows yazıcılarının son bilinen adları: fişler onlara gitmez */

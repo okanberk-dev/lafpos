@@ -463,19 +463,23 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
 - **Hangi yazıcı:** etiket yazıcısı olduğu kesin olan tek yazıcı kendiliğinden bağlanır. Emin olunamıyorsa ya da birden çoksa
   kart sorar, sorulmadan hiçbir yazıcıya bir şey gönderilmez. Fişler için seçilmiş yazıcı alınmaz; fişlerin kendiliğinden
   gittiği yazıcı ancak onayla etiket yazıcısı olur. Seçim yazıcının kimliğiyle saklanır (`sync_state` `etiket.yazici`),
-  başka USB kapısında da tanınır.
+  başka USB kapısında da tanınır. Windows yeni kapıya ikinci bir yazıcı ekleyip eskisini bırakabilir: aynı yazıcı seçili
+  kaldıkça iki ad da etiket yazıcısının sayılır, fişler hiçbirine gitmez; seçim bırakılınca ya da değişince unutulur.
 - **Etiketteki fiyat:** ürün yazıcıya gitmeden hemen önce kasadan yeniden okunur. Ekranda görülenden başkaysa o ürün
-  basılmaz ve listelenir. Üstü çizili eski fiyat panelin liste fiyatıdır (indirimdeyse); her listede sorulur, elle yazılmaz.
+  basılmaz ve listelenir. Yazıcıya gitmiş etiket geri alınmaz: kâğıt beklerken fiyatı değişen ürünün çıkan etiketleri
+  sayısıyla listelenir, kullanılmaz ve yeniden basılır (**Bunları listeye ekle**). Üstü çizili eski fiyat panelin liste fiyatıdır (indirimdeyse); her listede sorulur, elle yazılmaz.
   Gün kapalıyken panelde değişen fiyat için ekrandaki **Ürünleri yenile**.
 - **Baskı işi** (`server/services/etiket-is.ts`; `sync_state` `etiket.is`): aynı anda tek iş, kopyalar en çok beşerli gider.
   Etiket biter ya da kapak açılırsa iş bekler, düzelince sürer. Sunucu kapanır ya da yazıcı çıkarılırsa iş yarıda kalır ve
-  kendiliğinden sürmez: ekran son etiketin çıkıp çıkmadığını sorar. Biten ya da durdurulan iş denetim kaydına bir satır
+  kendiliğinden sürmez: ekran son etiketin çıkıp çıkmadığını sorar. Yarım kalan etiket gönderildiği yazıcıya yazılır:
+  o yazıcı kapatılıp açılana (ya da kişi "kapatıp açtım" diyene) dek ona basılmaz, seçim bırakılsa ya da değişse de. Biten ya da durdurulan iş denetim kaydına bir satır
   yazar.
+- **Ekranın metinleri** ayrı sözlükte (`shared/dil/etiket.ts`) ve ekranla birlikte iner: kafenin açılışı büyümez.
 - **Köprü** (`server/lib/etiket-kopru.ts`): sunucunun açtığı küçük bir PowerShell süreci, klasörü veri klasöründeki
   `etiket-kopru`; özellik açılınca başlar, kapanınca durur, kafede hiç çalışmaz. Windows dışında ekran bunu söyler.
 - **Deneme yazıcısı:** `ASILPOS_ETIKET_SANAL=1` ile sunucu gerçek yazıcı aramaz, giden baytları veri klasöründeki
   `etiket-sanal.bin`'e ekler (geliştirme, demo ve e2e). Denetim: `tests/etiket-kasa.test.ts`, `tests/etiket-kopru.test.ts`,
-  `tests/etiket-cizim.test.ts` ve `e2e/perakende.mjs` `etiketAkisi`.
+  `tests/etiket-cizim.test.ts`, `tests/etiket-ekrani.test.ts` ve `e2e/perakende.mjs` `etiketAkisi`.
 
 Mağazanın fiyatsız hediye fişi (0.95.0; `print.tsx` `HediyeFisi`) aynı iki yoldan ve aynı payla basılır; KDV ayarına bakmaz,
 vergi hiç yazmaz.

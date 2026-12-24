@@ -37,6 +37,8 @@ class SahteKopru extends EventEmitter implements EtiketYazicisi {
   yazilan: Uint8Array[] = [];
   durumlar: Partial<YaziciDurumu> = {};
   sorular: number[] = [];
+  /** Doluysa takılan yazımın nedeni sorulunca yanıt bunu bekler */
+  durumTut: Promise<void> | null = null;
   /** Doluysa yazım bekler */
   tut = false;
   hata: EtiketKopruError | null = null;
@@ -80,8 +82,9 @@ class SahteKopru extends EventEmitter implements EtiketYazicisi {
     s?.red(new Hata('iptal', 'bırakıldı', true));
     return Promise.resolve();
   }
-  durum(_yol: string, soru?: Uint8Array) {
+  async durum(_yol: string, soru?: Uint8Array) {
     this.sorular.push(soru?.length ?? 0);
+    if (!soru) await this.durumTut;
     return Promise.resolve({ kagitYok: null, hata: null, yanit: new Uint8Array(), ...this.durumlar });
   }
 }
@@ -257,8 +260,35 @@ describe('mağaza', () => {
     y.tut = false;
     y.suren!.tamam();
     const is = await bekle('bitti');
-    expect(is).toMatchObject({ gonderilen: 6, toplam: 7, atlanan: [{ ad: 'Urun a', neden: 'degisti' }] });
-    expect(denetim()[0]!.data).toMatchObject({ urun: 2, basilmayan: 1 });
+    // Çıkan 5 etiket eski fiyatı taşıyor
+    expect(is).toMatchObject({ gonderilen: 6, toplam: 7, atlanan: [{ ad: 'Urun a', neden: 'degisti', gonderilen: 5 }] });
+    expect(denetim()[0]!.data).toMatchObject({ urun: 2, basilmayan: 1, eskiFiyatli: 1 });
+  });
+
+  it('ürünün son öbeği beklerken fiyatı değişirse çıkan etiketler söylenir; değişmeyen söylenmez', async () => {
+    y.tut = true;
+    await basla([satir('b', 5, 100_000, 150_000), satir('a')]);
+    await bekle('bekliyor');
+    degistir('b', { price: 120_000, listPrice: null });
+    y.tut = false;
+    y.suren!.tamam();
+    expect(await bekle('bitti')).toMatchObject({ gonderilen: 6, toplam: 6, atlanan: [{ productId: 'b', neden: 'degisti', gonderilen: 5 }] });
+    expect(denetim()).toMatchObject([{ message: 'Etiket basımı bitti: yazıcıya 6 / 6 etiket gönderildi, 2 ürün, 1 indirimli; 1 ürün baskı sırasında değişti, etiketi geçersiz', data: { eskiFiyatli: 1, basilmayan: 0 } }]);
+  });
+
+  it('yarıda kalan son öbek için "çıktı" denirse de fiyatı değişen ürün söylenir', async () => {
+    y.tut = true;
+    const { json } = await basla([satir('a', 2)]);
+    await bekle('bekliyor');
+    y.stop();
+    await bekle('yarida');
+    degistir('a', { price: 120_000 });
+    y.tut = false;
+    y.start();
+    await h.ok('kasa', 'POST', '/etiket/yazici/acildi');
+    await h.ok('kasa', 'POST', `/etiket/is/${json.id}/devam`, { sonEtiketCikti: true });
+    expect(await bekle('bitti')).toMatchObject({ gonderilen: 2, atlanan: [{ productId: 'a', neden: 'degisti', gonderilen: 2 }] });
+    expect(y.yazilan).toEqual([]);
   });
 
   it('aynı kimlik aynı işi döner, yeniden açılıştan sonra da; ikinci iş 409', async () => {
@@ -323,6 +353,73 @@ describe('mağaza', () => {
     y.tak([XP420]);
     await vi.waitFor(async () => expect((await ekran()).yazici.yarim).toBe(false));
     await basla([satir('a')]);
+    await bekle('bitti');
+  });
+
+  it('yarım etiket yazıcısına bağlıdır: seçimi bırakmak ya da başka yazıcı seçip dönmek onu silmez', async () => {
+    const sec = (g: object) => h.ok<EtiketEkraniDTO>('patron', 'PATCH', '/etiket/yazici', g);
+    y.tak([XP420, TE200]);
+    y.tut = true;
+    const { json } = await basla([satir('a')]);
+    await bekle('bekliyor');
+    await h.ok('kasa', 'POST', `/etiket/is/${json.id}/iptal`);
+    await bekle('iptal');
+    y.tut = false;
+    // Öteki yazıcıda yarım etiket yok, basar; geri dönülünce engel yerinde
+    expect((await sec({ cihaz: TE200.yol })).yazici).toMatchObject({ bagli: { ad: 'TSC TE200' }, yarim: false });
+    await basla([satir('a')]);
+    await bekle('bitti');
+    expect((await sec({ cihaz: XP420.yol })).yazici.yarim).toBe(true);
+    expect(await basla([satir('a')])).toMatchObject({ status: 409, json: { code: 'etiket_yarim' } });
+    // Tek kesin yazıcı bırakılınca aynı istekte yeniden bağlanır, engel kalkmaz
+    y.tak([XP420]);
+    expect((await sec({ cihaz: null })).yazici).toMatchObject({ bagli: { ad: 'Xprinter XP-420B' }, yarim: true });
+    expect(await basla([satir('a')])).toMatchObject({ status: 409, json: { code: 'etiket_yarim' } });
+    // Başka yazıcı seçiliyken kapatılıp açılsa da silinir
+    y.tak([XP420, TE200]);
+    await sec({ cihaz: TE200.yol });
+    y.tak([TE200]);
+    await Promise.resolve();
+    y.tak([XP420, TE200]);
+    await Promise.resolve();
+    expect((await sec({ cihaz: XP420.yol })).yazici.yarim).toBe(false);
+  });
+
+  it('sunucu yazım sürerken kapandıysa yarım etiket o anki yazıcıya yazılır, sonradan seçilene değil', async () => {
+    const { getSyncState, setSyncState } = await import('../server/lib/settings');
+    y.tak([XP420, TE200]);
+    y.tut = true;
+    const { json } = await basla([satir('a')]);
+    await bekle('bekliyor');
+    const [is, ilerleme] = ['etiket.is', 'etiket.is.ilerleme'].map((k) => getSyncState<object>(k)!);
+    await h.ok('kasa', 'POST', `/etiket/is/${json.id}/iptal`);
+    await bekle('iptal');
+    y.tut = false;
+    await h.ok('kasa', 'POST', '/etiket/yazici/acildi');
+    // Yeniden açılış: kayıt yazım sürerkenki gibi; ilk istek yazıcıyı değiştiriyor
+    setSyncState('etiket.is', is);
+    setSyncState('etiket.is.ilerleme', ilerleme);
+    expect((await h.ok<EtiketEkraniDTO>('patron', 'PATCH', '/etiket/yazici', { cihaz: TE200.yol })).yazici.yarim).toBe(false);
+    expect((await ekran()).yazici.yarim).toBe(false);
+    expect((await h.ok<EtiketEkraniDTO>('patron', 'PATCH', '/etiket/yazici', { cihaz: XP420.yol })).yazici.yarim).toBe(true);
+    await h.ok('kasa', 'POST', `/etiket/is/${json.id}/iptal`);
+  });
+
+  it('yazım takılınca neden sorulurken gelen iptal de yazımı bırakır', async () => {
+    let yanitla = () => {};
+    y.durumTut = new Promise<void>((tamam) => (yanitla = tamam));
+    y.tut = true;
+    const { json } = await basla([satir('a', 6)]);
+    await vi.waitFor(() => expect(y.sorular.at(-1)).toBe(0));
+    expect((await ekran()).is!.asama).toBe('suruyor');
+    await h.ok('kasa', 'POST', `/etiket/is/${json.id}/iptal`);
+    yanitla();
+    y.durumTut = null;
+    expect(await bekle('iptal')).toMatchObject({ gonderilen: 0, iptalEdiliyor: false });
+    expect((await ekran()).yazici.yarim).toBe(true);
+    y.tut = false;
+    await h.ok('kasa', 'POST', '/etiket/yazici/acildi');
+    expect((await basla([satir('a')])).status).toBe(200);
     await bekle('bitti');
   });
 
@@ -504,6 +601,37 @@ describe('yazıcının seçilmesi', () => {
     // Fiş yazıcısı seçildi ama Windows'un varsayılanı hâlâ etiket yazıcısı
     await yazicilar({ Name: 'Etiketlik', PortName: 'USB002', DriverName: 'Genel' }, { Name: 'POS-80C', PortName: 'USB001', DriverName: 'POS-80C' });
     expect((await fis()).effective).toBe('POS-80C');
+  });
+
+  it('başka USB kapısına taşınan yazıcının eski Windows adı da fişlere ayrılmaz; bırakılınca unutulur', async () => {
+    const fis = async () => (await h.ok<{ effective: string | null }>('patron', 'GET', '/admin/yazici')).effective;
+    // Yalnız etiket yazıcısı var, Windows'taki adı ve sürücüsü tanınmıyor
+    await yazicilar({ Name: 'Etiketlik', PortName: 'USB002', DriverName: 'Genel' });
+    await tak(XP420);
+    expect(await fis()).toBeNull();
+    await tak({ ...XP420, yol: 'usb#yeni', kapi: 'USB004', kuyruklar: [{ ad: 'Etiketlik (Kopya 1)', surucu: 'Genel' }] });
+    await yazicilar({ Name: 'Etiketlik', PortName: 'USB002', DriverName: 'Genel' }, { Name: 'Etiketlik (Kopya 1)', PortName: 'USB004', DriverName: 'Genel' });
+    expect(await fis()).toBeNull();
+    await yazicilar({ Name: 'Etiketlik', PortName: 'USB002', DriverName: 'Genel' });
+    expect(await fis()).toBeNull();
+    // Kişinin yeniden seçtiği aynı yazıcıda da
+    await sec({ cihaz: 'usb#yeni' });
+    expect(await fis()).toBeNull();
+    y.tak([]);
+    await sec({ cihaz: null });
+    expect(await fis()).toBe('Etiketlik');
+  });
+
+  it('kişinin seçtiği iki kipli yazıcı taşınınca fişler fiş yazıcısında kalır', async () => {
+    const kasa = { Name: 'Kasa', PortName: 'USB001', DriverName: 'Generic / Text Only' };
+    const fis = async () => (await h.ok<{ effective: string | null }>('patron', 'GET', '/admin/yazici')).effective;
+    await tak(IKI_KIPLI);
+    await sec({ cihaz: IKI_KIPLI.yol });
+    await yazicilar(kasa, { Name: 'XP-365B', PortName: 'USB003', DriverName: 'XP-365B' });
+    expect(await fis()).toBe('Kasa');
+    await tak({ ...IKI_KIPLI, yol: 'usb#yeni', kapi: 'USB004', kuyruklar: [{ ad: 'XP-365B (Kopya 1)', surucu: 'XP-365B' }] });
+    await yazicilar(kasa, { Name: 'XP-365B', PortName: 'USB003', DriverName: 'XP-365B' }, { Name: 'XP-365B (Kopya 1)', PortName: 'USB004', DriverName: 'XP-365B' });
+    expect(await fis()).toBe('Kasa');
   });
 
   it('dili bilinmeyen yazıcı: iş 409; deneme TSPL basar, hayır ZPL dener, evet saklar', async () => {

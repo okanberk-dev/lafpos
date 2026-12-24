@@ -51,6 +51,8 @@ export interface AtlananDTO {
   productId: string;
   ad: string;
   neden: AtlamaNedeni;
+  /** Değişmeden önceki haliyle yazıcıya giden etiket: fiyatı artık geçerli değil, yeniden basılmalı. 0: hiç basılmadı */
+  gonderilen: number;
 }
 
 /** Yazıcının beklediği iş: kâğıt, şerit, kapak, duraklatma düğmesi ya da yanıt */

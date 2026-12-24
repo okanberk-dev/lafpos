@@ -5,7 +5,7 @@ import type { AtlamaNedeni, AtlananDTO, BeklemeNedeni, DegisenFiyatDTO, EtiketEk
 import { tx } from '../db/client';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
-import { etiketAyari, etiketAyariYaz } from '../lib/etiket-ayar';
+import { etiketAyari, type YaziciKimlikKaydi, yarimMi, yarimYaz } from '../lib/etiket-ayar';
 import { EtiketKopruError } from '../lib/etiket-kopru';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
@@ -15,8 +15,9 @@ import { bagliYazici, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor, etiketYayi
 
 /**
  * Etiket baskı işi. Aynı anda tek iş; ürün gönderilmeden hemen önce kayıttan yeniden okunur, fiyatı kişinin onayladığından
- * başkaysa o ürün basılmaz ve listelenir: etikette kasanın almadığı bir fiyat olmaz. Kopyalar en çok beşerlik öbeklerle
- * gider, iptal çabuk geçer.
+ * başkaysa o ürün basılmaz ve listelenir: etikette kasanın almadığı bir fiyat olmaz. Yazıcıya giden baytlar geri alınmaz:
+ * öbek yazıcıda beklerken (kâğıt bitti) ürün değişirse çıkan etiket sayısıyla listelenir, yeniden basılması gerekir.
+ * Kopyalar en çok beşerlik öbeklerle gider, iptal çabuk geçer.
  *
  * İlerleme her öbekten önce ve sonra saklanır. Sunucu kapanır, köprü düşer ya da yazıcı çıkarılırsa iş yarıda kalır ve
  * kendiliğinden sürmez: kişiye son etiketin çıkıp çıkmadığı sorulur. Aynı kimlikle gelen istek aynı işi döner (yeniden
@@ -48,7 +49,7 @@ interface IsKaydi {
   satirlar: { productId: string; ad: string; kopya: number; fiyat: number; eski: number | null }[];
   toplam: number;
   /** Baştan basılmayanlar (fiyatı 0, artık satışta değil) */
-  atlanan: AtlananDTO[];
+  atlanan: Omit<AtlananDTO, 'gonderilen'>[];
 }
 
 interface Obek {
@@ -71,14 +72,23 @@ interface Ilerleme {
   son: Obek | null;
   /** Öbek yazıcıya giderken: sunucu bu sırada kapandıysa yarım kalmış olabilir */
   ucusta: boolean;
-  /** Baskı sırasında basılmayanlar; `gonderilen` o üründen giden kopya */
+  /** Son öbeğin gittiği yazıcı: yarım kalan etiket ona yazılır */
+  yazici?: YaziciKimlikKaydi;
+  /** Baskı sırasında değişen ürünler; `gonderilen` o üründen eski haliyle giden kopya */
   atlanan: (AtlananDTO & { satir: number; gonderilen: number })[];
 }
 
 type KapaliIs = Pick<Ilerleme, 'id' | 'asama' | 'gonderilen'> & { toplam: number; at: number };
 
 /** Bu süreçte süren iş; kayıtta sürüyor görünen ama burada olmayan iş yarıda kalmıştır */
-let kosan: { id: string; iptal: boolean; yazim: string | null; uyan: (() => void) | null } | null = null;
+let kosan: {
+  id: string;
+  iptal: boolean;
+  /** Süren yazımın yolu; `takildi`: köprü bu yazımın bitmediğini bildirdi, iptal onu bırakır */
+  yazim: string | null;
+  takildi: boolean;
+  uyan: (() => void) | null;
+} | null = null;
 let sonYayin = 0;
 
 const ilerlemeOku = () => getSyncState<Ilerleme>(ETIKET_ILERLEME_KEY);
@@ -107,7 +117,7 @@ function yaridaBirak(i: Ilerleme, yarim: boolean): void {
   Object.assign(i, { asama: 'yarida', neden: null });
   tx(() => {
     setSyncState(ETIKET_ILERLEME_KEY, i);
-    if (yarim) etiketAyariYaz({ yarim: true });
+    if (yarim && i.yazici) yarimYaz(i.yazici, true);
   });
   etiketYayinla('is');
 }
@@ -121,7 +131,7 @@ const dto = (is: IsKaydi, i: Ilerleme): EtiketIsiDTO => ({
   toplam: is.toplam,
   sonEtiketSorulur: i.asama === 'yarida' && !!i.son,
   iptalEdiliyor: kosan?.id === is.id && kosan.iptal,
-  atlanan: [...is.atlanan, ...i.atlanan.map(({ productId, ad, neden }) => ({ productId, ad, neden }))],
+  atlanan: [...is.atlanan.map((a) => ({ ...a, gonderilen: 0 })), ...i.atlanan.map(({ productId, ad, neden, gonderilen }) => ({ productId, ad, neden, gonderilen }))],
   satirlar: [...is.satirlar.map((s) => ({ productId: s.productId, kopya: s.kopya, eski: s.eski !== null }))],
 });
 
@@ -193,7 +203,7 @@ export function etiketIsiSurdur(id: string, sonEtiketCikti: boolean): EtiketIsiD
     const { satir, kopya, adet, once } = i.son;
     // Basılırken atlanan satır son öbekten sonraysa yerinde kalır
     if (sonEtiketCikti) {
-      if (i.satir === satir && i.kopya === kopya) ilerlet(is, i, adet);
+      if (i.satir === satir && i.kopya === kopya) gonderildi(is, i, adet);
     } else Object.assign(i, { satir, kopya, gonderilen: once, atlanan: i.atlanan.filter((a) => a.satir < satir) });
   }
   Object.assign(i, { asama: 'suruyor', neden: null, son: null, ucusta: false });
@@ -216,7 +226,7 @@ export async function etiketIsiniBitir(id: string): Promise<EtiketIsiDTO> {
     kosan.iptal = true;
     etiketYayinla('is');
     // Kâğıt beklerken yarım kalan yazım bırakılır; sağlıklı yazımda öbeğin bitmesi beklenir (yarım etiket kalmasın)
-    if (i.asama === 'bekliyor' && kosan.yazim) await etiketYazimiBirak(kosan.yazim);
+    if (kosan.takildi && kosan.yazim) await etiketYazimiBirak(kosan.yazim);
     kosan?.uyan?.();
   }
   return dto(is, i);
@@ -224,16 +234,33 @@ export async function etiketIsiniBitir(id: string): Promise<EtiketIsiDTO> {
 
 /** Yazıcı takılı, dili belli ve içinde yarım etiket yok; değilse 409 */
 function yaziciHazir(): void {
-  if (etiketAyari().yarim) throw yarimEtiket();
+  if (yarimMi()) throw yarimEtiket();
   const y = bagliYazici();
   if (!y) throw yaziciYok();
   if (!y.dil) throw dilBilinmiyor();
 }
 
-function ilerlet(is: IsKaydi, i: Ilerleme, adet: number): void {
+const urunOku = (s: IsKaydi['satirlar'][number]) => etiketUrunleri([s.productId]).get(s.productId);
+
+/** Ürünün kaydı işteki satırdan ayrıldıysa nedeni */
+const degisti = (s: IsKaydi['satirlar'][number], p: ReturnType<typeof urunOku>): AtlamaNedeni | null =>
+  !p ? 'yok' : p.price <= 0 ? 'sifir' : p.price !== s.fiyat || (s.eski !== null && eskiFiyat(p) !== s.eski) ? 'degisti' : null;
+
+/** Sıradaki satır bu haliyle (artık) basılmaz: ondan giden kopyayla listelenir */
+function atla(is: IsKaydi, i: Ilerleme, neden: AtlamaNedeni): void {
+  const { productId, ad } = is.satirlar[i.satir]!;
+  i.atlanan.push({ productId, ad, neden, satir: i.satir, gonderilen: i.kopya });
+  Object.assign(i, { satir: i.satir + 1, kopya: 0 });
+}
+
+/** Öbek yazıcıya geçti. Yazıcıda beklerken ürün değiştiyse etiketler eski halini taşır: satır orada biter ve listelenir */
+function gonderildi(is: IsKaydi, i: Ilerleme, adet: number): void {
+  const s = is.satirlar[i.satir]!;
   i.kopya += adet;
   i.gonderilen += adet;
-  if (i.kopya >= is.satirlar[i.satir]!.kopya) Object.assign(i, { satir: i.satir + 1, kopya: 0 });
+  const neden = degisti(s, urunOku(s));
+  if (neden) atla(is, i, neden);
+  else if (i.kopya >= s.kopya) Object.assign(i, { satir: i.satir + 1, kopya: 0 });
 }
 
 const bekle = (ms: number) =>
@@ -254,7 +281,7 @@ const baslat = (is: IsKaydi, i: Ilerleme) => {
 
 /** İşi yürütür. Hata fırlatmaz: yazılamayan iş yarıda kalır */
 async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
-  const bu = { id: is.id, iptal: false, yazim: null as string | null, uyan: null as (() => void) | null };
+  const bu: NonNullable<typeof kosan> = { id: is.id, iptal: false, yazim: null, takildi: false, uyan: null };
   kosan = bu;
   isKilidi(true);
   /** Yazıcı bu işte dilindeki soruya yanıt vermediyse bir daha sorulmaz (her soru beklemeyle geçer) */
@@ -284,11 +311,10 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
       beklemeyeAl(null);
 
       const s = is.satirlar[i.satir]!;
-      const p = etiketUrunleri([s.productId]).get(s.productId);
-      const neden: AtlamaNedeni | null = !p ? 'yok' : p.price <= 0 ? 'sifir' : p.price !== s.fiyat || (s.eski !== null && eskiFiyat(p) !== s.eski) ? 'degisti' : null;
+      const p = urunOku(s);
+      const neden = degisti(s, p);
       if (neden) {
-        i.atlanan.push({ productId: s.productId, ad: s.ad, neden, satir: i.satir, gonderilen: i.kopya });
-        Object.assign(i, { satir: i.satir + 1, kopya: 0 });
+        atla(is, i, neden);
         yaz(i);
         continue;
       }
@@ -299,13 +325,15 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
       const onceki = i.son;
       i.son = { satir: i.satir, kopya: i.kopya, adet, once: i.gonderilen };
       i.ucusta = true;
+      i.yazici = y.kimlik;
       setSyncState(ETIKET_ILERLEME_KEY, i);
-      bu.yazim = y.yol;
+      Object.assign(bu, { yazim: y.yol, takildi: false });
       let bitti = false;
       try {
-        await etiketYaz(y.yol, baytlar.ver(adet), () => {
+        await etiketYaz(y, baytlar.ver(adet), () => {
+          bu.takildi = true;
           if (bu.iptal) void etiketYazimiBirak(y.yol);
-          else void takildi(y.yol, y.dil!, () => bitti, beklemeyeAl);
+          else void takildi(y.yol, y.dil!, () => bitti || bu.iptal, beklemeyeAl);
         });
       } catch (e) {
         bitti = true;
@@ -319,7 +347,7 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
       bitti = true;
       bu.yazim = null;
       i.ucusta = false;
-      ilerlet(is, i, adet);
+      gonderildi(is, i, adet);
       Object.assign(i, { asama: 'suruyor', neden: null });
       yaz(i);
     }
@@ -341,7 +369,7 @@ const hazirla = (etiket: Etiket, dil: EtiketDili) => {
   return (kopya: number) => etiketBaytlari(dil, raster, { rulo, kopya, koyuluk: a.koyuluk });
 };
 
-/** 15 saniyede bitmeyen yazım: nedeni USB kapısından okunur, yazım bitene dek arada yeniden bakılır */
+/** 15 saniyede bitmeyen yazım: nedeni USB kapısından okunur, yazım bitene (ya da iptal edilene) dek arada yeniden bakılır */
 async function takildi(yol: string, dil: EtiketDili, bitti: () => boolean, beklemeyeAl: (n: BeklemeNedeni) => void): Promise<void> {
   while (!bitti()) {
     const { neden } = await etiketDurumuSor(yol, dil, false);
@@ -360,6 +388,8 @@ function kapat(is: IsKaydi, i: Ilerleme, asama: 'bitti' | 'iptal'): void {
     return atlandi ? atlandi.gonderilen > 0 : n < i.satir || (n === i.satir && i.kopya > 0);
   });
   const indirimli = giden.filter((s) => s.eski !== null).length;
+  const eskiFiyatli = i.atlanan.filter((a) => a.gonderilen > 0).length;
+  const basilmayan = is.atlanan.length + i.atlanan.filter((a) => a.gonderilen < is.satirlar[a.satir]!.kopya).length;
   Object.assign(i, { asama, neden: null, ucusta: false });
   const fx = new Effects();
   tx((t) => {
@@ -371,8 +401,8 @@ function kapat(is: IsKaydi, i: Ilerleme, asama: 'bitti' | 'iptal'): void {
       action: 'etiket.basim',
       entity: 'etiket',
       entityId: is.id,
-      message: `Etiket basımı ${SONUC_ADI[asama]}: yazıcıya ${i.gonderilen} / ${is.toplam} etiket gönderildi, ${giden.length} ürün${indirimli ? `, ${indirimli} indirimli` : ''}`,
-      data: { sonuc: asama, gonderilen: i.gonderilen, toplam: is.toplam, urun: giden.length, indirimli, basilmayan: is.atlanan.length + i.atlanan.length },
+      message: `Etiket basımı ${SONUC_ADI[asama]}: yazıcıya ${i.gonderilen} / ${is.toplam} etiket gönderildi, ${giden.length} ürün${indirimli ? `, ${indirimli} indirimli` : ''}${eskiFiyatli ? `; ${eskiFiyatli} ürün baskı sırasında değişti, etiketi geçersiz` : ''}`,
+      data: { sonuc: asama, gonderilen: i.gonderilen, toplam: is.toplam, urun: giden.length, indirimli, basilmayan, eskiFiyatli },
     });
     fx.emit({ topic: 'etiket', kind: 'is' });
   });
@@ -383,10 +413,12 @@ function kapat(is: IsKaydi, i: Ilerleme, asama: 'bitti' | 'iptal'): void {
 export function etiketEkrani(): EtiketEkraniDTO {
   const panel = panelMenuDurumu();
   const site = getSyncState<{ lastSuccessAt?: number }>('laffogato.menu')?.lastSuccessAt ?? null;
+  // Önce iş: sunucu yazım sürerken kapandıysa ilk okuma yarım etiketi yazıcıya yazar
+  const is = etiketIsi();
   return {
     yazici: etiketYaziciDurumu(),
     ayar: etiketAyariDTO(),
-    is: etiketIsi(),
+    is,
     urunlerAlindi: panel.kip === 'site' ? site : panel.lastSuccessAt,
     gunAcik: panel.gunAcik === true,
   };
