@@ -218,7 +218,9 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Türkiye listesiyle reddeder. 13: iç depolar ve depo transferi (stok sözleşmesi seviye 3; server/services/stok.ts,
  * server/services/stok-belgesi.ts): stok hareketi yer taşır (boş: Mağaza), sayımın beklenen miktarı ve "Sıfırla" yere göre
  * hesaplanır, depo transferi toplamı değiştirmeden iki hareket yazar; bunu bilmeyen derlemeye inen kasa sayımda depodaki
- * malı Mağaza'da sayar, depo bakiyelerini güncellemez, panelin depolu belgeleri kasaya hiç gelmez.
+ * malı Mağaza'da sayar, depo bakiyelerini güncellemez, panelin depolu belgeleri kasaya hiç gelmez. 14: deneme bitirilirken
+ * mağazanın sayımı ve stoğu korunur (server/services/deneme.ts; 409 `stok_korunuyor`): bu kuralı taşımayan derlemeye
+ * inilmez.
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -227,7 +229,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 13;
+export const PROFIL_SEVIYESI = 14;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {

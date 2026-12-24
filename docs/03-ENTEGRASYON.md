@@ -1329,6 +1329,15 @@ değişir, örnek PIN'li öbür hesaplar kapanır, `liveSince` yazılır ve dene
 silmek çözüm değildir: kurulumu (personel, masalar, ödeme türleri) de siler ve boş veritabanı yeniden deneme modunda
 başlar.
 
+**Mağazanın sayımı ve stoğu korunur (0.105.1):** mağaza stoğu açıkken (§4k) ya da kasaya panelden stok belgesi
+uygulanmışken (`stock_docs_applied` boş değil; stok sonradan kapatılsa da) "Denemeyi bitir" ve "Geçişi tamamla" 409
+`stok_korunuyor` döner: yedek alınmaz, hiçbir şey silinmez. Denetim yedekten önce ve silmeyle aynı işlemde yapılır, açık
+gün denetiminden önce gelir (gün sonu istenmez). `GET /api/admin/deneme` o kasada `bitirilemez: "stok_korunuyor"` taşır:
+pencere (gün açıkken de) PIN ve bitirme düğmesi yerine nedeni gösterir, Ayarlar'daki kart (süren deneme ve yarım geçiş)
+bitirmeye çağırmadan aynı nedeni yazar. Bu kural stoğu koruyarak bitiren sürüme kadardır.
+Kafede ve stok tutmayan mağazada alan yok, bitirme yukarıdaki gibi. Kurulum modunu kapatmak yalnız ayarı yazar; stok
+tabloları, satışlar ve bu kural aynı kalır.
+
 Patron PIN'i değişince kurulum modu kapanır (Yönetim › Ayarlar'dan da kapatılır; yalnız `demoMode`, kayıtlar
 silinmez); yazarkasa Yönetim › Yazarkasa POS'ta `kapali` ya da `tokenx` olur. Kurulum modu kapandıktan sonra açılıp kapanan ilk gerçek gün §8'deki **deneme
 gönderimidir** (gün kurulum modu açıkken açıldıysa sabahki eğitim satışları da onda olur; kurulum modunu gün
@@ -1342,6 +1351,9 @@ silme yolu (`purgeDays`: adisyon, kalem, ödeme, fiş, kasa hareketi, vardiya sa
 AsilPOS Uzaktan'da tarih boşaltılır), denetim kaydı `day.delete` (alarm). Silinmez (409 `day_not_deletable`, nedeniyle):
 simülatör dışı mali fişi olan, Asil yönetim paneline gönderilmiş (`exportedAt` ya da gönderilmiş `gun:<tarih>`), online ya
 da paket platformu siparişi olan, başka güne bağlı ödemesi olan ve açık hesap hareketi olan gün. Z numarası boşluk bırakır.
+Panelden sayım uygulanmış kasada satışının ya da iadesinin stok hareketi olan gün de silinmez (0.105.1): sayımın farkı o
+satışlara göre hesaplanmıştır. Denetim `block` ile `blockCode: "stok_korunuyor"` taşır, silme 409 `stok_korunuyor` döner;
+stok hareketi olmayan gün silinebilir.
 **Panel payı ayrı iş:** panele gitmiş günün silinmesi panelde gün silme sözleşmesi gelince açılır; bugün kasada kapalı.
 
 ### 4.4 Geçmiş günler
@@ -2957,7 +2969,7 @@ Göçlerin hepsi yalnız ekleme olduğundan önceki sürüme dönüş, Merkez'in
 profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16'lı kalemi atlar.
 
 - **Profil yetenek seviyesi:** `shared/profil.ts` `PROFIL_SEVIYESI` (güncelleyicide `guncelle.mjs` aynı değer, test eşit
-  tutar; bugün 13: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
+  tutar; bugün 14: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
   yazılan simge, fişin son eki, sayımın küpürleri, nakit önerisi ve tuş takımı profilden, KP-5b; 4 gün sonu gövdesi
   profilden: `currency`, tutarlar şubenin para biriminin ana biriminde ve mobil para, KP-8, §4 "Para birimi"; 5 vergi
   oranı listeleri profilden: ürün ekranı, ürün yazımı, panel menüsünün kabulü ve kasanın Uzaktan ürün komutu doğrulaması,
@@ -2966,7 +2978,7 @@ profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16
   stok defteri: `perakende` ve `stok` özelliğiyle satış stoğu düşürür, KP-16a, §4k; 8 vergi kodu: profilde vergi bölümü
   varsa ürünün ve kalemin kodu saklanır, kalemde satışta donar, KDV dökümü oran ve kod başınadır, KP-6b, §4 `z.vat[].code`; 9 … 12 `shared/profil.ts`'teki açıklamada: işlem kodu, panelden stok belgesi,
   günler arası iade, Uzaktan ürün komutunda vergi; 13 iç depolar ve depo transferi: stok hareketi yer taşır, sayım yalnız
-  kendi yerini sayar, §4l seviye 3). **Para,
+  kendi yerini sayar, §4l seviye 3; 14 deneme bitirilirken mağazanın sayımı ve stoğu korunur, §4.3). **Para,
   vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu değeri bir artırır**; o PR geri alınınca seviye de
   düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini kanala yazar: `surum.json` `profilSeviyesi`
   (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
@@ -3712,7 +3724,9 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   geçmişi. Kasa en az bir depo biliyorsa sekmelerin yanında "Yer" (Tümü, Mağaza, depolar; arşivdeki depo ürünü varsa
   "(arşiv)" ekiyle; cihazda saklanmaz); geçmişin başında yerlere dağılım, satırlarda hareketin yeri. Satış ekranı adet
   göstermez (kasiyerin stok görmesi sahibin kararında, §9 soru 16). Kafe kasasında menüde yok, adresle açılmaz.
-- **Deneme:** "Denemeyi bitir" üç stok tablosunu boşaltır; deneme günlerinin silinmesi o siparişlerin hareketlerini siler
+- **Deneme:** stoğu açık ya da belge uygulanmış kasada "Denemeyi bitir" reddedilir, sayım uygulanmışsa stok hareketi olan
+  gün silinmez (§4.3, 0.105.1; aşağıda ve §4l'de "Denemeyi bitir" için yazılanlar bitirmenin stok adımlarını anlatır).
+  Bitirmenin stok adımı stok tablolarını boşaltır; deneme günlerinin silinmesi o siparişlerin hareketlerini siler
   ve bakiyeyi kalan hareketlerden yeniden hesaplar. Hareketi olan ürün silinmez, gizlenir (yabancı anahtar).
 - **Yer (iç depolar; göç 0038 yalnız ekleme, §4l seviye 3):** hareket bir yer taşır (`stock_moves.location_id`; boş:
   Mağaza, satış alanı). Satış, iptal, iade ve hasarlı iade her zaman Mağaza'dadır. Panelin iç depoları `stock_locations`'ta
@@ -3995,7 +4009,7 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   sayımda "Kasa deneme kipinde: deneme bitince bu sayımın etkisi silinir" der.
 - Onaylı sayımın `egitim`'i kasanın şimdiki kipinden farklıysa kasa uygulamaz (`egitim_degisti`): deneme bitince silinen
   defterle hesaplanmış fark gerçek deftere yazılmaz.
-- "Denemeyi bitir" kasanın stok tablolarını boşaltır (`stock_docs_applied` ve depo bakiyeleri dahil; depo listesi kalır) ve `neden: deneme_bitti` özetini
+- "Denemeyi bitir" 0.105.1'den beri stoğu olan kasada reddedilir (§4.3). Bitirmenin stok adımı kasanın stok tablolarını boşaltır (`stock_docs_applied` ve depo bakiyeleri dahil; depo listesi kalır) ve `neden: deneme_bitti` özetini
   gönderir; panel deneme özetini siler (o özet kuyrukta gerçek özetle değiştirildiyse gerçek özet de siler). Eğitimde uygulanmış belge panelde öyle kalır, kasaya yeniden gitmez. Açılış sayımı
   gerçek kullanıma geçtikten sonra yapılır.
 

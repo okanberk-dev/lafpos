@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OrderDTO } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
+import { stoguBosalt } from './stogu-bosalt';
 
 /**
  * Mağaza kasasının iç depoları, defter katmanı (stok sözleşmesi seviye 3; server/services/stok.ts, docs/03-ENTEGRASYON.md
@@ -267,13 +268,15 @@ describe('mağaza kasasında (Kenya, stok açık): defter', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('7. "Denemeyi bitir": hareketler, bakiyeler, uygulanan belgeler ve depo bakiyeleri boş; depo listesi kalır', async () => {
+  it('7. denemenin stok silmesi: hareketler, bakiyeler, uygulanan belgeler ve depo bakiyeleri boş; depo listesi kalır', async () => {
     client.db.insert(client.schema.stockDocsApplied).values({ panelDocId: 902, kind: 'mal_kabul', isaret: 1, appliedAt: Date.now() }).run();
     expect(client.db.select().from(client.schema.stockLocationBalances).all().length).toBeGreaterThan(0);
     const x = await h.ok<{ summary: { expectedCash: number } | null }>('patron', 'GET', '/cash/day');
     await h.ok('patron', 'POST', '/cash/day/close', { countedCash: x.summary?.expectedCash ?? 0 });
-    const r = await h.ok<{ already: boolean }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
-    expect(r.already).toBe(false);
+    // Kasa, mağazanın stoğunu silecek bitirmeyi reddeder (tests/deneme-stok-bekcisi.test.ts); silmenin stok adımları doğrudan
+    const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
+    expect([ret.status, ret.json.code]).toEqual([409, 'stok_korunuyor']);
+    await stoguBosalt();
     expect(client.db.select().from(client.schema.stockMoves).all()).toEqual([]);
     expect(client.db.select().from(client.schema.stockBalances).all()).toEqual([]);
     expect(client.db.select().from(client.schema.stockDocsApplied).all()).toEqual([]);

@@ -2376,7 +2376,7 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
           kontrol(problems, 'sürüm listesi', await metinler(page.locator('body')));
         }
         const bitir = page.getByRole('button', { name: 'Finish trial, start live use', exact: true }).and(page.locator(':visible'));
-        // Gün açıkken düğme kapalı (önce gün sonu): pencere o zaman açılmaz
+        // Stoğu korunan mağazada düğme gün açıkken de açık; yoksa gün açıkken kapalıdır (önce gün sonu)
         if ((await bitir.count()) && (await bitir.first().isEnabled())) {
           await bitir.first().click({ timeout: 5000 });
           // Pencerenin adı başlığı: 3. adım İngilizce ("Start live use"). Kapı açık yeni kasada önce panelin giriş ve şube
@@ -2387,7 +2387,11 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
           const ad = (await pencere.getAttribute('aria-label')) ?? (await pencere.locator('h2').first().textContent().catch(() => '')) ?? '';
           if (/^(Start live use|Finish the switch)/.test(ad.trim()) || (await pencere.getByRole('heading', { name: /^(Start live use|Finish the switch to live use)/ }).count())) kontrol(problems, 'denemeyi bitir penceresi', await metinler(pencere));
           else console.log(`  not    yönetim İngilizce › ayarlar: "Denemeyi bitir" panelin adımıyla açıldı (bilerek Türkçe): ${ad.trim().slice(0, 60)}`);
-          await pencere.getByRole('button', { name: /^(Cancel|Vazgeç)$/ }).first().click({ timeout: 5000 });
+          // Bu mağazanın stoğu açık: pencere nedeni söyler, bitirme düğmesi ve PIN alanı yoktur
+          const korunuyor = pencere.getByText('This version can’t keep the stock counts when trial data is deleted. Nothing was deleted. Wait for the new version.', { exact: true });
+          if (!(await korunuyor.count())) problems.push('denemeyi bitir penceresi stok sayımlarının korunduğunu söylemiyor');
+          if ((await pencere.getByRole('button', { name: /^(Finish|Start)/ }).count()) || (await pencere.locator('input').count())) problems.push('denemeyi bitir penceresinde bitirme düğmesi ya da PIN alanı var');
+          await pencere.getByRole('button', { name: /^(Close|Cancel|Vazgeç)$/ }).first().click({ timeout: 5000 });
           await pencere.waitFor({ state: 'hidden', timeout: 5000 });
         }
       });

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Harness, PINS, startApp } from './harness';
+import { stoguBosalt } from './stogu-bosalt';
 
 /**
  * Mağaza kasasının stok özeti (KP-24'ün kasa yarısı; server/sync/stok-belgesi.ts `stokOzetiYaz`, sözleşme
@@ -389,7 +390,7 @@ describe('mağaza kasası', () => {
     expect(ozetIstekleri()).toHaveLength(1);
   });
 
-  it('(5) deneme kipinde egitim: true; "Denemeyi bitir" deneme_bitti özetini boş bakiyeyle, egitim false ile bekleyen deneme özetinin yerine yazar', async () => {
+  it('(5) deneme kipinde egitim: true; denemenin stok silmesi deneme_bitti özetini boş bakiyeyle, egitim false ile bekleyen deneme özetinin yerine yazar', async () => {
     panel.istekler = [];
     ayarlar.updateSettings({ demoMode: true });
     sb.stokOzetiYaz('belge');
@@ -401,8 +402,10 @@ describe('mağaza kasası', () => {
     expect((ozetKaydi()[0]!.payload as { govde: { egitim: boolean } }).govde.egitim).toBe(true);
     // Deneme açık gün varken bitmez (gün bu dosyanın ilk testinde kapandı)
     if ((await h.ok<{ day: unknown }>('patron', 'GET', '/cash/day')).day) await gunuKapat();
-    const r = await h.ok<{ already: boolean }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
-    expect(r.already).toBe(false);
+    // Kasa, mağazanın stoğunu silecek bitirmeyi reddeder (tests/deneme-stok-bekcisi.test.ts); silmenin stok adımları doğrudan
+    const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
+    expect([ret.status, ret.json.code]).toEqual([409, 'stok_korunuyor']);
+    await stoguBosalt();
     const k = ozetKaydi();
     expect(k).toHaveLength(1);
     expect((k[0]!.payload as { govde: Record<string, unknown> }).govde).toMatchObject({ neden: 'deneme_bitti', egitim: false, bakiyeler: [], disarida: 0 });
