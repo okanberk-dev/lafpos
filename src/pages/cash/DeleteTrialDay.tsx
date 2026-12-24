@@ -19,6 +19,9 @@ interface DayDeleteCheck {
   cashMovements: number;
 }
 
+/** Rafta sayılacak ürünlerden pencerede adı yazılanların sayısı; hepsi denetim kaydındadır */
+const LISTE_EN_COK = 20;
+
 /** "2026-11-28" → "28.11.2026": onayda yazılan biçim */
 const dotted = (date: string) => date.split('-').reverse().join('.');
 
@@ -54,9 +57,15 @@ export function DeleteTrialDay({ dayId, onDeleted }: { dayId: string; onDeleted:
         tone: 'danger',
       });
       if (typed == null) return;
-      const r = await post<{ zNo: number; backup: string }>(`/cash/days/${dayId}/delete`, { confirmDate: c.date });
+      const r = await post<{ zNo: number; backup: string; stok?: { degisen: number; kontrol: string[] } }>(`/cash/days/${dayId}/delete`, { confirmDate: c.date });
       toast.info(t('denemeGunu.silindi', { no: r.zNo }));
       onDeleted();
+      const kontrol = r.stok?.kontrol ?? [];
+      if (kontrol.length) {
+        const ilkler = kontrol.slice(0, LISTE_EN_COK).join(', ');
+        const liste = kontrol.length > LISTE_EN_COK ? t('denemeGunu.stok.fazlasi', { liste: ilkler, n: kontrol.length - LISTE_EN_COK }) : ilkler;
+        await confirmDialog({ title: t('denemeGunu.stok.baslik', { no: r.zNo }), body: t('denemeGunu.stok.metin', { sayi: r.stok!.degisen, liste }), confirmLabel: t('odemeSonuc.tamam'), cancelLabel: t('ui.kapat'), tone: 'primary' });
+      }
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {

@@ -430,6 +430,7 @@ function HareketSatiri({ h, yer }: { h: StokHareketDTO; yer: string | null }) {
         {yer != null && <span className="block text-xs text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">{t('stok.hareketYeri', { ad: yer })}</span>}
         <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{alt}</span>
         {h.effectiveAt != null && <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{t('stok.etkin', { an: fmtDateTime(h.effectiveAt) })}</span>}
+        {h.ilkAdet != null && <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{t('stok.duzeltildi', { eski: adet(h.ilkAdet), yeni: adet(h.qty) })}</span>}
       </span>
       <span className={cn('shrink-0 text-base font-semibold tabular-nums', h.qty < 0 ? 'text-[var(--admin-text)]' : 'text-[var(--admin-success)]')}>{adet(h.qty)}</span>
     </li>

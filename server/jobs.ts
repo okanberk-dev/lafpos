@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import type { LiveEvent } from '@shared/events';
 import { businessDate, istanbulParts } from '@shared/time';
-import { db, schema, sqlite, tx } from './db/client';
+import { db, schema, sqlite, tx, yedegiDenetle } from './db/client';
 import { fastPollTick, liveTick, POLL_INTERVAL_MS, reconcileNotifications } from './delivery/live';
 import { expirePlatformOrders } from './delivery/service';
 import { onStoreDayOpened } from './delivery/store-open';
@@ -232,13 +232,45 @@ export async function backupNow(): Promise<string> {
  * girmez, silinmez. Dosya yazılamazsa hata fırlatır: çağıran silme işine geçmez
  */
 export async function backupNamed(label: string): Promise<string> {
-  const dir = resolve(env.dataDir, 'backups');
-  mkdirSync(dir, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
-  const file = resolve(dir, `${YEDEK_DOSYA_ONEKI}${label}-${stamp}.db`);
+  const file = adliYedekYolu(label);
   await sqlite.backup(file);
   return file;
 }
+
+function adliYedekYolu(label: string): string {
+  const dir = resolve(env.dataDir, 'backups');
+  mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  return resolve(dir, `${YEDEK_DOSYA_ONEKI}${label}-${stamp}.db`);
+}
+
+let yedekSirasi: Promise<unknown> = Promise.resolve();
+
+/**
+ * Adlı yedek, açılıp denetlenmiş (`yedegiDenetle`): mağazanın sayımlarını düzelterek satış silen işler bununla başlar.
+ * Denetimden geçmeyen dosya silinir ve hata fırlatılır. Yedekler sırayla alınır, var olan dosyanın üstüne yazılmaz: aynı
+ * saniyedeki ikinci istek ilkinin yedeğini bozamaz
+ */
+export function dogrulanmisYedek(label: string): Promise<string> {
+  const is = yedekSirasi.then(async () => {
+    const yol = adliYedekYolu(label);
+    let file = yol;
+    for (let n = 2; existsSync(file); n++) file = yol.replace(/\.db$/, `-${n}.db`);
+    try {
+      await sqlite.backup(file);
+      yedegiDenetle(file);
+    } catch (e) {
+      rmSync(file, { force: true });
+      throw e;
+    }
+    return file;
+  });
+  yedekSirasi = is.catch(() => {});
+  return is;
+}
+
+/** İşi başka istek yapmışsa alınan yedek kullanılmamıştır: işten sonraki hâli taşır, "öncesi" adıyla kalmaz */
+export const yedegiBirak = (file: string) => rmSync(file, { force: true });
 
 /** Günlük bakımın en son yapıldığı iş günü (yedekten sonra, günde bir) */
 let maintainedOn: string | null = null;

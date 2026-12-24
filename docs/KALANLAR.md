@@ -98,15 +98,18 @@ Son güncelleme: 24 Aralık 2026 (0.106.0'a kadar her şey ana dalda, #449; 0.10
   (KP-15'in kalanı).
 - **Kasa her stok belgesinin sırasını ve sayımın ayrıntısını saklar, yazıldı** (0.106.0, göç 0043 yalnız ekleme; dal
   `stok-belge-sirasi`, #449; docs/03 §4k): sayımları satışlar silindikten sonra yeniden hesaplayan saf modül ve bağımsız
-  yeniden oynatmayla özellik testi hazır, henüz hiçbir yoldan çağrılmaz; bakiye ve hareketler aynı kalır.
+  yeniden oynatmayla özellik testi hazır; deneme bitişi ve gün silme kullanır (0.111.0); bakiye ve hareketler aynı kalır.
 - **Deneme bitirme ve gün silme mağazanın sayımını ve stoğunu korur: bitti** (0.105.1, göç yok, profil seviyesi 14; dal
   `deneme-stok-bekcisi`, #448; docs/03 §4.3): stok tutan mağazada "Denemeyi bitir" ve "Geçişi tamamla", sayım uygulanmışsa
-  stok hareketi olan günün silinmesi 409 `stok_korunuyor`. Kafe ve stoksuz mağaza aynı. Kalan: stoğu koruyarak bitiren
-  sürüm; o gelince bu ret kalkar.
+  stok hareketi olan günün silinmesi 409 `stok_korunuyor`. Kafe ve stoksuz mağaza aynı. Eski bitirme yolu o
+  kasada kapalı kalır; gün silmenin reddi seviye 4 ile kalkar.
 - **Deneme bitişini panele sırayla bildiren kuyruk, yazıldı** (0.109.0, göç yok; dal `deneme-devir-kuyrugu`, #450; docs/03 §4l
   "Denemenin devri"): kasa ile panelin stok seviyesi 4 olana kadar uykudadır, bugünkü istekler değişmez. Panel eşi lafmaliyet
-  #625. Kalan: denemeyi sayımları koruyarak bitiren akış mesajı yazacak, seviye 4 onunla açılacak.
-- **Yapılıyor (`sayim-koruyan-bitis`): deneme bitince yalnız deneme satışlarını silen bitiş.** Sayım, mal kabul, stok çıkışı, transfer ve ürünler kalır; önce yedek alınır, önce ve sonra denetlenir. Kasa seviye 4'ü konuşana dek uç `panel_eski` der, düğme açılmaz.
+  #625. Mesajı stoğu koruyarak bitiren akış yazar (0.111.0); seviye 4 bitirme
+  penceresiyle açılacak.
+- **Deneme bitince yalnız deneme satışlarını silen bitiş, yazıldı** (0.111.0, göç yok; dal `sayim-koruyan-bitis`, #453; docs/03
+  §4.3 "Stoğu koruyarak bitirme"): uç, önizleme, CSV, gün silmenin düzeltmesi ve geçmişteki düzeltme satırı hazır; kasa seviye 3
+  konuştukça belgesi olan mağazada uç `panel_eski` der. Kalan: bitirme penceresi ve seviye 4 (sonraki dilim, panel seviye 4'ü duyurunca).
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.

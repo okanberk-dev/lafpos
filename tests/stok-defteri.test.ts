@@ -328,10 +328,10 @@ describe('mağaza kasasında (Kenya, stok açık)', () => {
   });
 
   it('silinen deneme siparişlerinin hareketleri gider, bakiye kalanlardan yeniden hesaplanır', async () => {
-    const { stokSiparisleriniSil } = await import('../server/services/stok');
+    const { sayimlariYenidenKur } = await import('../server/services/stok-yeniden-kur');
     const o = await satis([[ids.havlu, 4]]);
     const once = bakiye(ids.havlu);
-    expect(client.tx((t) => stokSiparisleriniSil(t, [o.id]))).toBe(1);
+    expect(client.tx((t) => sayimlariYenidenKur(t, [o.id]))?.silinenHareket).toBe(1);
     expect(bakiye(ids.havlu)).toBe(once + 4);
     expect(siparisinHareketleri(o.id)).toEqual([]);
   });

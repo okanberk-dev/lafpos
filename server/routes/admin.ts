@@ -35,9 +35,10 @@ import { barkodDenkleri, barkodYaz, NITELIK_ADI_EN_COK, NITELIK_DEGERI_EN_COK, N
 import { externalMealPlanFor, mealPosPlanFor, okcDeviceAuto } from '../okc/yemek-harici';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission, LOCKED_ROLES, type Permission, PERMISSION_GROUPS, PERMISSIONS, type Role, ROLE_DEFAULTS, ROLE_LABELS, rolePermissions, ROLES } from '@shared/permissions';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
-import { backupNamed, backupNow } from '../jobs';
+import { backupNamed, backupNow, dogrulanmisYedek, yedegiBirak } from '../jobs';
 import { type AppEnv, assertNotLocked, type AuthUser, can, clearFailures, clientKey, hashPin, isValidPin, recordFailure, recordPinChoice, requirePermission, sessionsChanged } from '../lib/auth';
 import { checkFinish, denemeStatus, finishDeneme, isSamplePin, isSamplePinHash } from '../services/deneme';
+import { denemeStokOnizlemesi, denemeyiStokluBitir, stokluBitirmeDenetimi } from '../services/deneme-stoklu';
 import { kasaBakim, setKasaBakim } from '../lib/kasa-bakim';
 import { kapanisSaatiDegisti, kasaBilgisayariDestekli, kasaBilgisayariGorunumu, kasaBilgisayariniDegistir } from '../lib/kasa-bilgisayari';
 import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi } from '@shared/kasa-bilgisayari';
@@ -2463,6 +2464,26 @@ adminRoutes.get('/deneme', (c) => {
   return c.json(denemeStatus(user));
 });
 
+/** Denemeyi bitiren patronun kendi PIN'i; deneme sınırı yetkili onayındaki gibi */
+function patronPiniDogrula(c: Context<AppEnv>, user: AuthUser, pin: string): void {
+  const addr = clientKey(c);
+  assertNotLocked('onay', addr, user.id);
+  const me = db.select({ pinHash: schema.users.pinHash }).from(schema.users).where(eq(schema.users.id, user.id)).get();
+  if (!me || !isValidPin(pin) || hashPin(pin) !== me.pinHash) {
+    recordFailure('onay', addr, user);
+    throw new HttpError(403, 'PIN hatalı: kendi PIN’inizi yazın', 'pin_invalid');
+  }
+  clearFailures('onay', addr, user.id);
+}
+
+/**
+ * Yeni kasa (kapı açık): önce ladmin girişi ve şube (ya da internet yokken "Sonraya bırak"). Ağa çıkmaz; kapı
+ * kapalıysa (canlı kasa, eski panel, yoklama yok) bugünkü gibi
+ */
+function ladminKapisi(): void {
+  if (ladminGerekli()) throw new HttpError(409, 'Önce Yönetim konsolundaki asıl yönetici hesabıyla girip şubeyi seçin', 'ladmin_gerekli', { ertelenebilir: ertelenebilir() });
+}
+
 /**
  * Patron kendi PIN'iyle onaylar (deneme sınırı yetkili onayındaki gibi). Sıra: ön koşullar (patron, açık gün yok,
  * yeni PIN geçerli; `purgeReal` yalnız bütün gerçek günler bugünden önceyse) → yedek (alınamazsa hiçbir şey silinmez) → tek işlemde silme ve ayarlar. Gerçek
@@ -2473,22 +2494,11 @@ adminRoutes.post('/deneme/bitir', async (c) => {
   requirePermission(user, 'ayar.yonet');
   if (user.role !== 'patron') throw new HttpError(403, 'Denemeyi yalnız patron bitirir', 'patron_only');
   const input = await body(c, z.object({ pin: z.string().max(12), newPin: z.string().max(12).optional(), purgeReal: z.boolean().optional() }));
-  const addr = clientKey(c);
-  assertNotLocked('onay', addr, user.id);
-  const me = db.select({ pinHash: schema.users.pinHash }).from(schema.users).where(eq(schema.users.id, user.id)).get();
-  if (!me || !isValidPin(input.pin) || hashPin(input.pin) !== me.pinHash) {
-    recordFailure('onay', addr, user);
-    throw new HttpError(403, 'PIN hatalı: kendi PIN’inizi yazın', 'pin_invalid');
-  }
-  clearFailures('onay', addr, user.id);
+  patronPiniDogrula(c, user, input.pin);
   const newPin = input.newPin || undefined;
   const purgeReal = input.purgeReal === true;
   if (checkFinish(user, { newPin, purgeReal }).already) return c.json({ already: true, backup: null, deleted: null, closedUsers: [] });
-  // Yeni kasa (kapı açık): önce ladmin girişi ve şube (ya da internet yokken "Sonraya bırak"). Ağa çıkmaz; kapı
-  // kapalıysa (canlı kasa, eski panel, yoklama yok) bugünkü gibi
-  if (ladminGerekli()) {
-    throw new HttpError(409, 'Önce Yönetim konsolundaki asıl yönetici hesabıyla girip şubeyi seçin', 'ladmin_gerekli', { ertelenebilir: ertelenebilir() });
-  }
+  ladminKapisi();
   let backup: string;
   try {
     backup = await backupNamed('deneme-oncesi');
@@ -2498,6 +2508,73 @@ adminRoutes.post('/deneme/bitir', async (c) => {
   }
   const result = finishDeneme(user, { newPin, purgeReal }, backup);
   if (!result.already) sessionsChanged();
+  return c.json(result);
+});
+
+// Mağazanın denemesini stoğu ve sayımları koruyarak bitirme (services/deneme-stoklu.ts): önizleme, dosyası ve bitirme
+
+/** Önizleme sorusu: yalnız patron. `purgeReal=1` yarım kalmış geçişte bitirmenin aynı adlı seçeneğidir */
+function stokOnizlemesi(c: Context<AppEnv>) {
+  const user = c.get('user');
+  requirePermission(user, 'ayar.yonet');
+  if (user.role !== 'patron') throw new HttpError(403, ileti('hata.deneme.patronBitirir'), 'patron_only');
+  return denemeStokOnizlemesi(user, c.req.query('purgeReal') === '1');
+}
+
+adminRoutes.get('/deneme/bitir-stoklu', (c) => c.json(stokOnizlemesi(c)));
+
+/** Önizlemenin listesi Excel dosyası olarak: başlıklar indirenin ekranının dilinde, biçim şubenin (`/audit.csv` gibi) */
+adminRoutes.get('/deneme/bitir-stoklu.csv', (c) => {
+  const { liste } = stokOnizlemesi(c);
+  const profil = kasaProfili();
+  const para = subeParasi(profil);
+  const bicim = para ? csvBicimi(para.kesir) : TR_CSV;
+  const dil = csvDili(c.req.query('dil'), fisDili(profil));
+  const b = (k: DilAnahtari) => cevir(dil, k);
+  const satirlar: CsvValue[][] = [
+    [b('deneme.stok.csv.urun'), b('deneme.stok.csv.barkod'), b('deneme.stok.csv.kod'), b('deneme.stok.csv.yer'), b('deneme.stok.csv.once'), b('deneme.stok.csv.sonra'), b('deneme.stok.csv.neden'), b('deneme.stok.csv.not')],
+    ...liste.map((x) => [
+      x.name,
+      x.barcode ?? '',
+      x.sku ?? '',
+      x.depo?.name ?? b('stok.yer.magaza'),
+      x.once,
+      x.sonra,
+      b(`deneme.stok.neden.${x.neden}`),
+      x.belirsiz ? b('deneme.stok.belirsiz') : x.rafaBak ? b('deneme.stok.rafaBak') : '',
+    ]),
+  ];
+  c.header('content-type', 'text/csv; charset=utf-8');
+  c.header('content-disposition', `attachment; filename="asilpos-deneme-stok-${istanbulParts(Date.now()).date}.csv"`);
+  return c.body(toCsv(satirlar, bicim));
+});
+
+/**
+ * Sıra: patronun PIN'i → retler (services/deneme-stoklu.ts `stokluBitirmeDenetimi`) → ladmin kapısı → doğrulanmış yedek →
+ * tek işlemde bitirme; retler işlemin içinde yeniden bakılır. Herhangi biri tutmazsa hiçbir şey silinmez
+ */
+adminRoutes.post('/deneme/bitir-stoklu', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'ayar.yonet');
+  if (user.role !== 'patron') throw new HttpError(403, ileti('hata.deneme.patronBitirir'), 'patron_only');
+  const g = await body(
+    c,
+    z.object({ pin: z.string().max(12), newPin: z.string().max(12).optional(), purgeReal: z.boolean().optional(), parmak: z.string().max(64).optional(), gordum: z.boolean().optional() }),
+  );
+  patronPiniDogrula(c, user, g.pin);
+  const input = { newPin: g.newPin || undefined, purgeReal: g.purgeReal === true, parmak: g.parmak, gordum: g.gordum === true };
+  if (stokluBitirmeDenetimi(user, input).already) return c.json({ already: true, backup: null, deleted: null, closedUsers: [] });
+  ladminKapisi();
+  let backup: string;
+  try {
+    backup = await dogrulanmisYedek('deneme-oncesi');
+  } catch (e) {
+    console.error('[deneme] yedek alınamadı', e);
+    throw new HttpError(500, ileti('hata.yedek.alinamadi'), 'backup_failed');
+  }
+  const result = denemeyiStokluBitir(user, input, backup);
+  if (result.already) yedegiBirak(backup);
+  else sessionsChanged();
   return c.json(result);
 });
 

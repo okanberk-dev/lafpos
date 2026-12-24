@@ -21,6 +21,23 @@ export function runMigrations() {
   migrate(db, { migrationsFolder: resolve(ROOT, 'drizzle') });
 }
 
+/**
+ * Yazılan yedek dosyası açılıyor, sağlam ve kasanın şimdiki satırlarını taşıyor mu; değilse atar. Deneme satışlarını silen
+ * işlem yalnız bundan geçen yedekle başlar (server/jobs.ts `dogrulanmisYedek`)
+ */
+export function yedegiDenetle(file: string): void {
+  const y = new Database(file, { fileMustExist: true });
+  try {
+    if (y.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('yedek dosyası bozuk');
+    for (const tablo of ['products', 'customers', 'orders', 'payments', 'stock_moves', 'stock_docs_applied']) {
+      const say = (d: Database.Database) => d.prepare(`select count(*) from ${tablo}`).pluck().get();
+      if (say(y) !== say(sqlite)) throw new Error(`yedekte eksik kayıt var (${tablo})`);
+    }
+  } finally {
+    y.close();
+  }
+}
+
 /** Tek işlemde çalıştırır (better-sqlite3 eşzamanlıdır; iç içe çağrı kayıt noktası açar). */
 export function tx<T>(fn: (t: Tx) => T): T {
   return db.transaction(fn);
