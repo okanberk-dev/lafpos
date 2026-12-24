@@ -106,6 +106,7 @@ Son güncelleme: 24 Aralık 2026 (0.106.0'a kadar her şey ana dalda, #449; 0.10
 - **Deneme bitişini panele sırayla bildiren kuyruk, yazıldı** (0.109.0, göç yok; dal `deneme-devir-kuyrugu`, #450; docs/03 §4l
   "Denemenin devri"): kasa ile panelin stok seviyesi 4 olana kadar uykudadır, bugünkü istekler değişmez. Panel eşi lafmaliyet
   #625. Kalan: denemeyi sayımları koruyarak bitiren akış mesajı yazacak, seviye 4 onunla açılacak.
+- **Yapılıyor (`sayim-koruyan-bitis`): deneme bitince yalnız deneme satışlarını silen bitiş.** Sayım, mal kabul, stok çıkışı, transfer ve ürünler kalır; önce yedek alınır, önce ve sonra denetlenir. Kasa seviye 4'ü konuşana dek uç `panel_eski` der, düğme açılmaz.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
