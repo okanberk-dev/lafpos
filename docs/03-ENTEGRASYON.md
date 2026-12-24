@@ -3733,6 +3733,31 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   (kimlik panelinki), deponun ürün bakiyesi `stock_location_balances`'ta; `stock_balances` ürünün bütün yerlerdeki
   toplamıdır, Mağaza'nınki toplam eksi depolar. Depolu belge, depo transferi (tür `transfer`: kaynakta eksi, hedefte artı,
   toplam değişmez) ve yere göre sayım §4l'de. "Denemeyi bitir" depo bakiyelerini de boşaltır, depo listesini bırakır.
+- **Belgenin sırası ve sayımın ayrıntısı (göç 0043 yalnız ekleme, eski kayıtta boş):** belge uygulanınca aynı işlemde
+  `stock_docs_applied.sira` (belgeden önceki en büyük `stock_moves.id`; uygulanmış belgelerin en büyük sırasının altına
+  düşmez) ve sayımda `detail` yazılır (`StokSayimAyrintisi`, `server/db/schema.ts`): yer, bitiş anı, açılış mı, kapsam ve
+  bölümün ürünleri, sayılmayanların kararı, uygulanan satırlar (`[perakendeId, ürün, sayılan, ilk okutma]`), panelde
+  reddedilen satırlar (kasanın son sonucundan; sonuç kaydı yoksa `null`: bilinmiyor, saklı gruptan
+  bilinenler varsa yalnız onlar ve `reddedilenEksik: true`), uygulanmayan satırlar ve "Sıfırla"nın dokunmadığı ürünler
+  (kimliksiz, kesirli, hizmet ya da bitişte adedi varken belgede olmayan). Ürünler sayım günkü eşlemeyle, anlar kasa
+  saatinde. İkisi de kasada kalır: panele gitmez, ekranda ve CSV'de yoktur, bakiye ve hareketler değişmez. Sonuç kaydı,
+  perakende kimliği yerine koduyla eşlenen satırların ürününü `ozet.kodla`'da saklar (panele gitmez); bunu yazmayan sürümün sonucunda reddedilen satırın ürünü bulunamazsa ayrıntı `reddedilenEksik: true` taşır. Aynı sıradaki
+  belgelerin yerini `applied_at` belirler: kasanın saati ilerlememiş ya da geri alınmışsa sonraki belgeninki (hareketlerinin
+  `at`'i de) aynı sıradakilerin en sonuncusundan 1 ms sonradır.
+- **Sayımların yeniden hesabı** (`server/services/stok-sayim-duzelt.ts`; saf modül, henüz hiçbir yoldan çağrılmaz): defterden
+  satış silinince ya da deftere belge konunca sayımların farkını, satışlar hiç olmasaydı çıkacak değere getirir. Sıra: satış
+  hareketi kendi numarasında, belge `sira`'nın hemen ardında (eşitse `applied_at`, sonra `panel_doc_id`); boş `sira` belgenin
+  en küçük hareket numarasının bir eksiği, hareketi yoksa uygulandığı ana göre. Beklenen, belgenin yerinde ondan önce duran
+  ve etkin anı t ya da öncesi olan hareketlerdir. Sayımlar sırayla tek döngüde: önce satırlar `raftaki adet − beklenen`,
+  sonra beklenen adedi tam 0 iken artık 0 olmayan ürünün eksik sıfırlama satırı. Düzeltilen hareketin ilk adedi
+  `stock_moves.original_qty`'dedir (eklenen satırda 0; bugün yazan yok). Öz denetim her sayım satırının raftaki adedi, her
+  bakiyenin hareketlerin toplamını verdiğini sınar. Ayrıntı sonradan panelden geldiyse (`kaynak: 'panel'`) ürünler bugünkü
+  katalogladır: 0 adetlik hareketi yazan satırın onaylı mı reddedilmiş mi olduğu anlaşılmıyorsa ürün `belirsiz` listesinde
+  döner; sayılanların toplamı beklenen adedi tutuyorsa düzeltilir, tutmuyorsa hareketine dokunulmaz. Panelin arşivindeki
+  sayılan adet yalnız üç koşul birden tutunca kullanılır (`arsivKarari`); kasanın kendi ayrıntısı yokken, bugünkü ürününün
+  belgede hareketi olmayan reddedilen satır başka ürünün satırı sayılabilir, o ürünler listelenir. Onarımda arşivin bir
+  satırı bugün hiçbir ürüne bağlanmıyorsa sıfırlama satırı eklenmez, adedi 0 olmayan satırsız ürünler `belirsiz` listesinde
+  döner. `tests/stok-sayim-duzelt.test.ts` sonucu bağımsız bir yeniden oynatmayla karşılaştırır.
 - **Profil seviyesi 7** (§4f): bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satardı.
 
 ## 4l. Mağaza stok belgeleri (KP-45, 11 Aralık 2026)
@@ -4094,7 +4119,7 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
 - **Tek işlem:** hareketler (`mal_kabul` artı, `cikis` eksi, `sayim` işaretli, açılış sayımında `acilis`, transferde satır
   başına iki `transfer`; `ref` belge kimliği, `effective_at` etkin an, `location_id` belgenin yeri, `user_id` boş), bakiyeler
   (depoda deponun bakiyesi de), `stock_docs_applied` satırı (`panel_doc_id` = `id`, `kind` =
-  `tur`, `isaret` = `surum`, `applied_at`, `egitim`), denetim kaydı (`stok.sayim_uygula`, `stok.malkabul_uygula`,
+  `tur`, `isaret` = `surum`, `applied_at`, `egitim`, `sira`, sayımda `detail`; §4k), denetim kaydı (`stok.sayim_uygula`, `stok.malkabul_uygula`,
   `stok.cikis_uygula`: belge, onaylayan, satır ve net adet; `stok.transfer_uygula`: kaynak, hedef, satır ve taşınan adet;
   bekletmede `stok.belge_bekliyor`) ve giden kutusu kaydı tek
   veritabanı işleminde yazılır, ardından `bus.publish` (`stock`, `stok.hareket`). `reported_at` panelin 200'ünde yazılır.
