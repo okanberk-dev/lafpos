@@ -9,14 +9,13 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 22 Aralık 2026 (Kenya dalgaları 1 … 10, KS37, KS38, numune nedeni, S-08'in 1. ve 2. dilimi, mağazanın sade
-fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce arama, Uzaktan'da üyeye şube sınırı ana dalda, 0.93.0; kişiye bağlı dil
-0.94.0, 0.98.0, 0.99.0 ve 0.100.0; testler GitHub Actions'ta).
+Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında; açık PR yok).
 
-## 0. Şu anki durum (22 Aralık 2026)
+## 0. Şu anki durum (24 Aralık 2026)
 
-- **Main ve kanal:** 0.93.0 (#430, 22 Aralık 2026); güncelleme kanalı birleştirmeden
-  sonra onu vermeli: `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. 0.93.0: Uzaktan'da üye başına şube
+- **Main ve kanal:** 0.104.0 (#441, 24 Aralık 2026); güncelleme kanalı onu veriyor:
+  `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. 0.94.0 … 0.104.0 (#431 … #441) aşağıdaki "bitti" satırlarında.
+  0.93.0 (#430): Uzaktan'da üye başına şube
   (docs/07 §4). 0.92.0 ve 0.91.0 (#429): mağazada renk ve beden ayrı
   satır, İngilizce sözcükle arama. 0.90.0 ve 0.89.0 (#428): mağazada iç depolar, depo
   transferi, kasanın okuyucusuyla sayım ve stok çıkışı (KP-55b/c). 0.88.0 (#427): şube başına Uzaktan anahtarı, mağazada
@@ -54,7 +53,7 @@ fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce a
   mağazanın sözüyle), Site ve Asil paneli, bağlantı bilgileri, müşteri ekranı, yazarkasa, paket platformları, masa planı,
   seçenekler, mal girişi ve bu ekranların gösterdiği sunucu metinleri, dikkat isteyenler listesi. Bilerek Türkçe kalan: Denetim kaydı
   ekranının satırları, listenin yazarkasa, paket platformu ve site uyarıları ile yetki ve ayar adlarını sayan satırları, siparişe yazılmış ödeme ve not metinleri (veri), yazarkasanın kendi menü adları.
-- **Mağazanın açılış düzeltmeleri bitti** (0.101.0, göç yok; dal `magaza-acilis-duzeltmeleri`, birleştirme bekliyor): yarım
+- **Mağazanın açılış düzeltmeleri bitti** (0.101.0, göç yok; #438): yarım
   satışa dönüş, boş satışın el değiştirmesi, aynı gün iadesinin kodu ve fişi, değişim için yeni satış, Ürünleri yenile,
   barkoddan bağlama, gün sonu özetinde mobil para, denemeyi bitirirken stok uyarısı; docs/02 "Gün sonunda açık adisyonlar",
   docs/03 §4l ve docs/kenya/iade-tasarim.md.
@@ -65,12 +64,23 @@ fişi, iç depolar ve okuyucuyla sayım, renk ve beden satırları, İngilizce a
   geçer, iade ve satış tek işlemde yazılır, tek fiş çıkar. Panelde iş yok; kafede yok. Mağaza kredisi başlamadı.
 - **Mağaza kasası panelin az kalan eşiğini kullanır, bitti** (KP-22; 0.103.0, göç 0042 yalnız ekleme; dal `magaza-az-esigi`,
   #440; docs/03 §4e "Mağaza kalemi" `azEsigi`): eşiği gelen ürün Yönetim › Stok'ta onunla, gelmeyen ekranın sınırıyla süzülür.
-  Kafede yok. Panel alanı göndermeye kendi #616'sıyla başlar; o güne kadar liste bugünkü gibi.
+  Kafede yok. Panel eşiği 0.145.0'dan (#616, 24 Aralık) beri gönderiyor.
 - **Mağaza kasası, açılış provasının bulguları, bitti** (0.104.0, göç yok; dal `magaza-prova-duzeltme`, #441): gün
   sonu kart ve M-Pesa'da cihazın net toplamını bekler, önceki günlerin fişlerine yapılan değişim ve iade düşülür
   (docs/kenya/iade-tasarim.md §9 "Gün sonu"); yeni personelin rolü kasada ve Uzaktan'da kasiyer başlar; rol adında, Personel'de
   ve Ayarlar'da kafe sözü yok. Kafede ve panelin gövdesinde fark yok.
-- **Sıradaki:** kalan mağaza dilimleri.
+- **Açılış sırası baştan sona denendi (24 Aralık 2026):** yerelde, uydurma ürün ve satışlarla üç gün; kasa, panelin Kasa
+  raporu, Satışlar ve aylık dosya aynı tutarı gösterdi. Çıkan kasa kusurları 0.104.0'da düzeldi. Denenmeyenler: Uzaktan'ın
+  bu sıradaki ekranları ve gerçek donanım (yazıcı, okuyucu, çekmece).
+- **Sıradaki (başlanmadı, öneri sırasıyla):**
+  1. **Okutma kimliği:** okutmanın kimliğini tarayıcı versin, sunucu denetlesin; yanıtı kaybolan okutma stok belgesinde iki
+     kez sayılmasın (`server/sync/stok-belgesi.ts`, `server/routes/stok.ts`). Adedi etkiler, bağımsız inceleme ister.
+  2. **Küçükler:** gün sonu sayımında kart satırının altındaki değişim notu dar telefonda çok satıra iner; Türkçe mağazada
+     açık satışlar penceresi hâlâ "adisyon" der. Önce koda bakılacak (düzelmiş olabilir): `ClosedOrders.tsx` ayrıntı
+     penceresinde yan boşluk, gel al ekranının `lang` özniteliği.
+  3. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
+     güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
+  4. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.
