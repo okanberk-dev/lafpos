@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cevir } from '@shared/dil';
-import { sunucuMetni } from '@/lib/sunucu-metni';
 import type { DenemeStatusDTO, OrderDTO } from '@shared/types';
 import type { AuthUser } from '../server/lib/auth';
+import { sunucuMetni } from '../src/lib/sunucu-metni';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
