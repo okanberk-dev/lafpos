@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
-import { ADET_AYARI, adetYazimi, geriAlIstegi, okutmalariYenile, okutmaSorgusu } from '@/lib/belgeOkutma';
+import { ADET_AYARI, adetYazimi, geriAlIstegi, okutmaBildirimi, okutmalariYenile, okutmaSorgusu } from '@/lib/belgeOkutma';
 import { type Ceviri, useT } from '@/lib/dil';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { type BekleyenOkutma, okutmaKuyrugu, useBekleyenOkutmalar } from '@/lib/okutma-kuyrugu';
@@ -80,9 +80,9 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
   useEffect(
     () =>
       okutmaKuyrugu.sonucDinle((s) => {
-        if ('hata' in s) return void toast.err(errorMessage(s.hata));
         okutmalariYenile(qc, s.okutma.belge.belge);
-        if (s.gecikti && s.sayildi.durum !== 'yazilmadi') toast.ok(t('stok.okutma.sayildi', { ad: s.sayildi.ad ?? s.okutma.kod, sayi: s.okutma.adet }));
+        const b = okutmaBildirimi(t, s);
+        if (b) toast[b.tur](b.metin);
       }),
     [qc, t],
   );
@@ -209,9 +209,11 @@ function Bekleyenler({ okutmalar }: { okutmalar: BekleyenOkutma[] }) {
             <span className="shrink-0 text-base font-semibold tabular-nums text-[var(--admin-text)]">{adetYaz(o.adet)}</span>
             {o.durum === 'sayilmadi' && (
               <span className="flex shrink-0 gap-1">
-                <Button size="sm" variant="ghost" onClick={() => okutmaKuyrugu.yenidenGonder(o.id)}>
-                  {t('stok.okutma.yenidenGonder')}
-                </Button>
+                {!o.panelYazmadi && (
+                  <Button size="sm" variant="ghost" onClick={() => okutmaKuyrugu.yenidenGonder(o.id)}>
+                    {t('stok.okutma.yenidenGonder')}
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" onClick={() => okutmaKuyrugu.kaldir(o.id)}>
                   {t('stok.okutma.kaldir')}
                 </Button>

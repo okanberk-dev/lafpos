@@ -1696,6 +1696,8 @@ export const tr = {
   'stok.okutma.yenidenGonder': 'Yeniden gönder',
   'stok.okutma.kaldir': 'Kaldır',
   'stok.okutma.sayildi': 'Okutma sayıldı: {ad}, {sayi} adet',
+  'stok.okutma.panelYazmadi': 'Asil yönetim paneli bu okutmayı belgeye yazmadı; belge bu arada kapanmış olabilir. Belgeyi panelde denetleyin',
+  'stok.okutma.denetlenecek': '{ad}: belgeye yazıldığı kesin değil. Belge #{belge} için adedi panelde denetleyin',
   'stok.okutma.dogrulanmayan': 'Sayılmamış ya da sayıldığı doğrulanmamış okutma: {sayi}',
   'stok.okutma.goster': 'Göster',
   'stok.okutma.gosterBelge': 'Göster: {belge}',

@@ -6000,6 +6000,20 @@ async function sayimAkisi(browser, server, a, fake, failures, denetle) {
         await d.getByRole('button', { name: 'Remove', exact: true }).click({ timeout: 5000 });
         await d.getByText('Not counted', { exact: true }).waitFor({ state: 'detached', timeout: 5000 });
         await page.unroute(yol);
+        // Kasanın yazıp panelin belgeye almadığı okutma: "sayılmadı" kalır, yeniden gönderme sunulmaz
+        await page.route(yol, (route) => {
+          const g = route.request().postDataJSON();
+          return route.fulfill({ json: { id: g.id, ad: null, barkod: g.kod, adet: g.adet, at: Date.now(), durum: 'yazilmadi', geriAlinan: null, geriAlindi: false } });
+        });
+        await d.getByRole('textbox', { name: 'Barcode or SKU' }).fill(YASTIK);
+        await page.keyboard.press('Enter');
+        await d.getByText('Not counted', { exact: true }).waitFor({ timeout: 8000 });
+        await d.getByText(/^The Asil admin panel didn’t record this scan/).waitFor({ timeout: 5000 });
+        if (await d.getByRole('button', { name: 'Send again', exact: true }).count()) failures.push('panelin yazmadığı okutmada "Send again" düğmesi var');
+        // Telefonda hata bildirimi (10 sn) düğmenin üstüne gelebilir
+        await d.getByRole('button', { name: 'Remove', exact: true }).click({ timeout: 15_000 });
+        await d.getByText('Not counted', { exact: true }).waitFor({ state: 'detached', timeout: 5000 });
+        await page.unroute(yol);
       }
       await context.close();
     }

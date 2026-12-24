@@ -1,6 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { STOK_OLAY_ADET_EN_COK, type StokBelgeOkutmalariDTO, type StokOkutmaDTO } from '@shared/stok-belgesi';
-import { get, post } from './api';
+import { errorMessage, get, post } from './api';
+import type { Ceviri } from './dil';
+import type { OkutmaSonucu } from './okutma-kuyrugu';
 import { KOPMA_MS, type OkuyucuAyari } from './okuyucu/algilayici';
 
 /**
@@ -29,6 +31,19 @@ export const okutmaSorgusu = (belge: number | null) => ({
 
 /** Belgenin okutmaları yeniden okunur (okutma sayıldı) */
 export const okutmalariYenile = (qc: QueryClient, belge: number) => void qc.invalidateQueries({ queryKey: anahtar(belge) });
+
+/**
+ * Kasanın yanıtladığı okutmanın bildirimi. Hızlı sayılan okutma listede görünür, söylenmez; geç yanıtlanan söylenir, çünkü
+ * ekranda "doğrulanmadı" ya da "sayılmadı" diye durmuştu. O arada geri alınmış okutmaya "sayıldı" denmez
+ */
+export function okutmaBildirimi(t: Ceviri, s: OkutmaSonucu): { tur: 'ok' | 'warn' | 'err'; metin: string } | null {
+  if ('hata' in s) return { tur: 'err', metin: errorMessage(s.hata) };
+  if (!s.gecikti || s.sayildi.geriAlindi) return null;
+  const ad = s.sayildi.ad ?? s.okutma.kod;
+  // Panel gönderimin bazı okutmalarını yazmadı, hangileri olduğunu söylemedi
+  if (s.sayildi.durum === 'denetle') return { tur: 'warn', metin: t('stok.okutma.denetlenecek', { ad, belge: s.okutma.belge.belge }) };
+  return { tur: 'ok', metin: t('stok.okutma.sayildi', { ad, sayi: s.okutma.adet }) };
+}
 
 export const geriAlIstegi = (qc: QueryClient, onError: (e: unknown) => void) => ({
   ...AG,

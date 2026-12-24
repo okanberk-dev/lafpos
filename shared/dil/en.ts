@@ -1646,6 +1646,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.okutma.yenidenGonder': 'Send again',
   'stok.okutma.kaldir': 'Remove',
   'stok.okutma.sayildi': 'Scan counted: {ad}, qty {sayi}',
+  'stok.okutma.panelYazmadi': 'The Asil admin panel didn’t record this scan in the document; the document may have been closed in the meantime. Check the document in the panel',
+  'stok.okutma.denetlenecek': '{ad}: we can’t tell whether it was recorded. Check the quantity on document #{belge} in the panel',
   'stok.okutma.dogrulanmayan': 'Scans not counted or not confirmed yet: {sayi}',
   'stok.okutma.goster': 'Show',
   'stok.okutma.gosterBelge': 'Show: {belge}',

@@ -4155,13 +4155,15 @@ Ortak alanlara ek olarak sonuç, durum ve uygulandı `belge` (belgenin `id`'si),
   ve okutma isteğiyle gönderir (`id`); olay panele aynı `id` ile gider. Sunucu kimliği belgenin açıklığından ve deneme
   modundan önce arar: aynı belge, kasa, kod ve adetle yazılmışsa yeni olay yazmaz, yazılmış okutmayı aynı yanıtla döndürür
   (belge bu arada kapandıysa da). Kimlik başka belgenin, kasanın, kodun ya da adedin olayındaysa ya da bir geri almanınsa
-  409 `okutma_kimligi`; biçimi uuid değilse 400. Kimliksiz istek (güncellemeden önce açılmış sayfa) çalışır, kimliği sunucu
+  409 `okutma_kimligi`; biçimi uuid değilse 422 `validation`. Kimliksiz istek (güncellemeden önce açılmış sayfa) çalışır, kimliği sunucu
   üretir. İki ayrı okutmanın kimliği ayrıdır, ikisi de sayılır. `gecikme` okutmayla bu istek arasındaki süredir (ms, en çok 7
   gün sayılır): sayımın ilk okutma anı geç giden istekte de doğru kalır.
   Ekran okutmayı göndermeden önce cihazda saklar (`src/lib/okutma-kuyrugu.ts`; demoda kendi anahtarında). Yanıt 10 saniyede
   gelmezse ya da bağlantı koparsa okutma "Sayıldığı doğrulanmadı" diye görünür kalır, ekran açıkken aynı kimlikle
   kendiliğinden ve "Yeniden gönder" ile gider; sayfa yenilense de durur. Yalnız kesin ret (400, 409 ve 422, koduyla)
-  "Sayılmadı"dır ve "Kaldır" ile listeden çıkar. Belge listeden düştüyse bekleyen okutması Yönetim › Stok'ta belgenin
+  "Sayılmadı"dır ve "Kaldır" ile listeden çıkar; yeniden gönderildiği an yine "Sayıldığı doğrulanmadı" olur. Tekrar gelen
+  kimliğe kasa 200 ile `yazilmadi` derse (panel okutmayı belgeye almadı) okutma "Sayılmadı" diye nedeniyle kalır, yalnız
+  "Kaldır" vardır; `geriAlindi` ise "sayıldı" denmez, `denetle` ise panelde denetlenmesi söylenir. Belge listeden düştüyse bekleyen okutması Yönetim › Stok'ta belgenin
   numarasıyla durur.
 - **Stok özeti (KP-24, kasa 0.73.0; göç ve profil seviyesi yok):** gün kapanınca (zamanlayıcının `day.closed` olayı;
   kapanan iş gününün tarihi `gun`), belge uygulamasından sonra (uygulama olan turun sonunda bir; yarıda kalan turda da) ve

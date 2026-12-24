@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { t } from '@shared/dil';
 import { STOK_OLAY_GECIKME_EN_COK_MS, type StokAcikBelgeDTO, type StokOkutmaDTO } from '@shared/stok-belgesi';
 import { ApiError, errorMessage, post } from './api';
 import { newUuid } from './requestId';
@@ -13,9 +14,12 @@ import { newUuid } from './requestId';
  *   `sayilmadi` sunucu okutmayı reddetti (nedeniyle). Sayılan okutma listeden çıkar, belgenin okutmalarında görünür.
  * - **Kesin ret** yalnız okutma ucunun kendi yanıtıdır (400, 409 ve 422, koduyla): sunucu önce kimliğe bakar, yazılmış
  *   okutmaya ret vermez. Öbür her sonuç (ağ, zaman aşımı, 401, 403, 429, 5xx) belirsizdir: önceki deneme yazılmış olabilir.
+ *   Reddedilen okutma yeniden gönderildiği an yine belirsizdir: ret yalnız önceki denemeyi anlatır.
+ * - **Panelin yazmadığı:** kasa okutmayı yazdı, ama panel belgeye almadı (200, `yazilmadi`; belge o arada kapandı). Okutma
+ *   `sayilmadi` olur ve kaldırılana dek durur; aynı kimlikle yeniden göndermek sonucu değiştirmez.
  * - **Yeniden gönderim** stok ekranı açıkken artan aralıkla, sırayla; ekran açılınca hemen; "Yeniden gönder" ile elle.
  * - **Sekmeler:** okutma başına bir kayıt saklanır, sekmeler birbirinin kaydını ezmez. İki sekme aynı okutmayı gönderirse
- *   kimlik aynıdır; birinde sayılan ya da kaldırılan okutma öbüründe de kalkar.
+ *   kimlik aynıdır; birinde sayılan ya da kaldırılan okutma öbüründe de kalkar, durumu değişen öbüründe de değişir.
  *
  * İstek kasanın kendi sunucusuna gider: tarayıcının "çevrimdışı" demesi okutmayı bekletmez
  */
@@ -31,6 +35,8 @@ export interface BekleyenOkutma {
   durum: 'gidiyor' | 'belirsiz' | 'sayilmadi';
   /** `sayilmadi`'nın nedeni */
   neden?: string;
+  /** `sayilmadi`: kasa yazdı, panel belgeye almadı. Yeniden gönderilmez, yalnız kaldırılır */
+  panelYazmadi?: true;
 }
 
 /** Sunucunun yanıtladığı okutma. `gecikti`: ekranda "belirsiz" ya da "sayılmadı" diye görünmüştü */
@@ -60,6 +66,17 @@ const sunucuYok = (e: unknown): boolean => !(e instanceof ApiError) || e.status 
 function kayitMi(x: unknown): x is BekleyenOkutma {
   const o = x as Partial<BekleyenOkutma> | null;
   return !!o && typeof o.id === 'string' && typeof o.kod === 'string' && typeof o.adet === 'number' && typeof o.an === 'number' && !!o.belge && typeof o.belge.belge === 'number' && typeof o.belge.tur === 'string';
+}
+
+/** Saklanan kayıt. Yanıtı beklenirken saklananın (sayfası kapandı) yazılıp yazılmadığı belli değildir */
+function kayitOku(metin: string | null): BekleyenOkutma | null {
+  try {
+    const o: unknown = JSON.parse(metin ?? 'null');
+    if (!kayitMi(o)) return null;
+    return o.durum === 'sayilmadi' ? o : { ...o, durum: 'belirsiz' };
+  } catch {
+    return null;
+  }
 }
 
 export class OkutmaKuyrugu {
@@ -106,8 +123,9 @@ export class OkutmaKuyrugu {
   /** "Yeniden gönder": bütün bekleyenler (ya da tek okutma) şimdi, aynı kimliklerle */
   yenidenGonder(id?: string): void {
     this.deneme = 0;
-    if (id) void this.gonder(id);
-    else void this.dene();
+    if (id) {
+      if (!this.bul(id)?.panelYazmadi) void this.gonder(id);
+    } else void this.dene();
   }
 
   /** Yalnız sayılmadığı kesin okutma kaldırılır; belirsiz olan sonucu öğrenilene dek kalır */
@@ -115,12 +133,17 @@ export class OkutmaKuyrugu {
     if (this.bul(id)?.durum === 'sayilmadi' && !this.yolda.has(id)) this.cikar(id);
   }
 
-  /** Öbür sekmede sayılan ya da kaldırılan okutma (`storage` olayı) */
+  /** Öbür sekmede sayılan, kaldırılan ya da durumu değişen okutma (`storage` olayı) */
   depoOlayi(anahtar: string | null, yeni: string | null): void {
-    if (!anahtar?.startsWith(ONEK) || yeni !== null) return;
+    if (!anahtar?.startsWith(ONEK)) return;
     const id = anahtar.slice(ONEK.length);
-    // Yoldaki okutmayı kendi yanıtı çıkarır
-    if (this.bul(id) && !this.yolda.has(id)) this.kur(this.okutmalar.filter((o) => o.id !== id));
+    // Yoldaki okutmanın durumunu kendi yanıtı belirler
+    if (!this.bul(id) || this.yolda.has(id)) return;
+    if (yeni === null) return this.kur(this.okutmalar.filter((o) => o.id !== id));
+    const o = kayitOku(yeni);
+    if (!o || o.id !== id) return;
+    this.kur(this.okutmalar.map((x) => (x.id === id ? o : x)));
+    this.zamanla();
   }
 
   private bul = (id: string) => this.okutmalar.find((o) => o.id === id);
@@ -135,7 +158,8 @@ export class OkutmaKuyrugu {
     if (!o) return;
     const yeni = { ...o, ...ek };
     this.kur(this.okutmalar.map((x) => (x === o ? yeni : x)));
-    if (yeni.durum !== o.durum) this.sakla(yeni);
+    // Durum aynı kalsa da: öbür sekme kaydı bu arada değiştirmiş olabilir
+    this.sakla(yeni);
   }
 
   private sakla(o: BekleyenOkutma) {
@@ -162,15 +186,9 @@ export class OkutmaKuyrugu {
       if (!d) return;
       const anahtarlar = Array.from({ length: d.length }, (_, i) => d.key(i)).filter((k): k is string => !!k?.startsWith(ONEK));
       for (const k of anahtarlar) {
-        let o: unknown = null;
-        try {
-          o = JSON.parse(d.getItem(k) ?? 'null');
-        } catch {
-          /* bozuk kayıt */
-        }
-        if (!kayitMi(o) || Date.now() - o.an > SAKLA_MS) d.removeItem(k);
-        // Sayfa yanıt gelmeden kapandı: yazılıp yazılmadığı belli değil
-        else if (!this.bul(o.id)) eklenen.push(o.durum === 'sayilmadi' ? o : { ...o, durum: 'belirsiz' });
+        const o = kayitOku(d.getItem(k));
+        if (!o || Date.now() - o.an > SAKLA_MS) d.removeItem(k);
+        else if (!this.bul(o.id)) eklenen.push(o);
       }
     } catch {
       return;
@@ -184,6 +202,8 @@ export class OkutmaKuyrugu {
     if (!o || this.yolda.has(id)) return true;
     const gecikti = () => this.bul(id)?.durum !== 'gidiyor';
     this.yolda.add(id);
+    // Önceki ret bu denemeyi anlatmaz: yanıtı gelmezse yazılmış olabilir, "sayılmadı" diye kaldırılıp yeniden okutulmasın
+    if (o.durum === 'sayilmadi') this.degistir(id, { durum: 'belirsiz', neden: undefined });
     const yavas = setTimeout(() => {
       if (!gecikti()) this.degistir(id, { durum: 'belirsiz' });
     }, okutmaZamanlama.yavasMs);
@@ -191,6 +211,13 @@ export class OkutmaKuyrugu {
       const gecikme = Math.min(STOK_OLAY_GECIKME_EN_COK_MS, Math.max(0, Date.now() - o.an));
       const sayildi = await post<StokOkutmaDTO>(`/stock/belge/${o.belge.belge}/okut`, { kod: o.kod, adet: o.adet, id, gecikme }, { sureMs: okutmaZamanlama.sureMs });
       const g = gecikti();
+      // Geri alınmış okutmanın toplamda payı yoktur: yazılmadıysa da söylenecek bir şey kalmaz
+      if (sayildi.durum === 'yazilmadi' && !sayildi.geriAlindi) {
+        const neden = t('stok.okutma.panelYazmadi');
+        this.degistir(id, { durum: 'sayilmadi', neden, panelYazmadi: true });
+        this.bildir({ okutma: o, gecikti: g, hata: new Error(neden) });
+        return true;
+      }
       this.cikar(id);
       this.bildir({ okutma: o, gecikti: g, sayildi });
       return true;
@@ -216,7 +243,10 @@ export class OkutmaKuyrugu {
     this.deniyor = true;
     this.zamanlayiciyiKaldir();
     try {
-      for (const o of this.okutmalar.filter((x) => x.durum === 'belirsiz')) if (!(await this.gonder(o.id))) break;
+      for (const { id } of this.okutmalar.filter((x) => x.durum === 'belirsiz')) {
+        // Sıra gelene dek öbür sekme sonucu öğrenmiş olabilir
+        if (this.bul(id)?.durum === 'belirsiz' && !(await this.gonder(id))) break;
+      }
     } finally {
       this.deniyor = false;
       this.zamanla();
