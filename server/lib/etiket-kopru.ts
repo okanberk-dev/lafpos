@@ -225,6 +225,8 @@ export class EtiketKopru extends EventEmitter implements EtiketYazicisi {
   private istenen = false;
   private kapaniyor = false;
   private sonHata = '';
+  /** Köprü nedenini kendisi bildirdi (`fatal`): ardından gelen kapanış onu ezmez */
+  private olumcul = false;
 
   constructor(private ayar: EtiketKopruAyari = {}) {
     super();
@@ -286,6 +288,7 @@ export class EtiketKopru extends EventEmitter implements EtiketYazicisi {
     this.kapaniyor = false;
     this.hazirOlali = 0;
     this.sonHata = '';
+    this.olumcul = false;
     let buf = '';
     p.stdout?.setEncoding?.('utf8');
     p.stdout?.on('data', (parca: string | Buffer) => {
@@ -348,8 +351,10 @@ export class EtiketKopru extends EventEmitter implements EtiketYazicisi {
       this.start();
       return;
     }
-    const neden = hata ?? this.sonHata;
-    this.halYaz('hata', `Köprü kapandı${kod != null ? ` (kod ${kod})` : ''}${neden ? `: ${neden}` : ''}`);
+    if (!this.olumcul) {
+      const neden = hata ?? this.sonHata;
+      this.halYaz('hata', `Köprü kapandı${kod != null ? ` (kod ${kod})` : ''}${neden ? `: ${neden}` : ''}`);
+    }
     if (this.hazirOlali && Date.now() - this.hazirOlali >= SAGLAM_MS) this.dusus = 0;
     this.yenidenBaslat();
   }
@@ -374,8 +379,8 @@ export class EtiketKopru extends EventEmitter implements EtiketYazicisi {
         this.halYaz('hazir');
         return;
       case 'fatal':
-        // Yeniden denemek düzeltmez (derlenmeyen ya da engellenen betik): `start` yeniden çağrılınca denenir
-        this.istenen = false;
+        // Neden geçici olabilir (açılışta dolu bellek, virüs taraması): süreç bitince her düşüş gibi aralıkla denenir
+        this.olumcul = true;
         this.halYaz('hata', m.message);
         return;
       case 'cihaz':
@@ -497,12 +502,15 @@ export const SANAL_YAZICI: UsbYazici = {
 
 /**
  * Gerçek köprüyle aynı yüz, süreçsiz ve kâğıtsız: tarayıcı demosu ve uçtan uca testler. Gelen baytları `dosya`
- * verildiyse sonuna ekler. `kagit` ve `takili` ile kâğıt bitmesi ve kablonun çıkması denenir
+ * verildiyse sonuna ekler. `kagit`, `kapak`, `sessiz` ve `takili` ile kâğıt bitmesi, açık kapak, durum bildirmeyen
+ * yazıcı ve kablonun çıkması denenir
  */
 export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   hal: KopruHali = { asama: 'kapali', neden: null };
   private takiliMi = true;
   private kagitVar = true;
+  private kapakAcik = false;
+  private sessizMi = false;
   private suren: { tamam: () => void; red: (e: Error) => void } | null = null;
 
   constructor(private ayar: { dosya?: string } = {}) {
@@ -543,7 +551,26 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   /** Kâğıt bitince yazım bekler, takılınca kendiliğinden biter */
   kagit(olsun: boolean) {
     this.kagitVar = olsun;
-    if (olsun) this.suren?.tamam();
+    this.surdur();
+  }
+
+  /** Kapak açıkken de yazım bekler; durumu hata bildirir, kâğıt yok demez */
+  kapak(acik: boolean) {
+    this.kapakAcik = acik;
+    this.surdur();
+  }
+
+  /** Durum bildirmeyen yazıcı: `durum` bilinmiyor döner, yazım bundan etkilenmez */
+  sessiz(olsun: boolean) {
+    this.sessizMi = olsun;
+  }
+
+  private get basabilir(): boolean {
+    return this.kagitVar && !this.kapakAcik;
+  }
+
+  private surdur() {
+    if (this.basabilir) this.suren?.tamam();
   }
 
   yaz(yol: string, veri: Uint8Array, bekliyor?: () => void): Promise<void> {
@@ -554,26 +581,30 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
       this.suren = {
         tamam: () => {
           this.suren = null;
-          if (this.ayar.dosya) appendFileSync(this.ayar.dosya, veri);
-          tamam();
+          try {
+            if (this.ayar.dosya) appendFileSync(this.ayar.dosya, veri);
+            tamam();
+          } catch (e) {
+            red(new EtiketKopruError('yazilamadi', e instanceof Error ? e.message : String(e), true));
+          }
         },
         red: (e) => {
           this.suren = null;
           red(e);
         },
       };
-      if (this.kagitVar) this.suren.tamam();
+      if (this.basabilir) this.suren.tamam();
       else bekliyor?.();
     });
   }
 
-  iptal(_yol: string): Promise<void> {
-    this.suren?.red(new EtiketKopruError('iptal', 'Yazım bırakıldı', true));
+  iptal(yol: string): Promise<void> {
+    if (yol === SANAL_YAZICI.yol) this.suren?.red(new EtiketKopruError('iptal', 'Yazım bırakıldı', true));
     return Promise.resolve();
   }
 
-  durum(_yol: string, _soru?: Uint8Array): Promise<YaziciDurumu> {
-    const bilinen = this.cihazlar().length > 0;
-    return Promise.resolve({ kagitYok: bilinen ? !this.kagitVar : null, hata: bilinen ? !this.kagitVar : null, yanit: new Uint8Array() });
+  durum(yol: string, _soru?: Uint8Array): Promise<YaziciDurumu> {
+    const bilinen = !this.sessizMi && this.cihazlar().some((c) => c.yol === yol);
+    return Promise.resolve({ kagitYok: bilinen ? !this.kagitVar : null, hata: bilinen ? !this.basabilir : null, yanit: new Uint8Array() });
   }
 }

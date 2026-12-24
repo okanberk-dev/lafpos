@@ -311,16 +311,50 @@ describe('köprü yöneticisi', () => {
     expect(n).toBe(2);
   });
 
-  it('derlenemeyen betik (fatal) kendiliğinden yeniden denenmez; start yeniden dener', async () => {
+  it('fatal: nedeni durur, köprü yine aralıkla yeniden denenir ve düzelince açılır', async () => {
+    k.start();
+    for (const [i, sn] of [3, 10, 30, 60, 60].entries()) {
+      s().satir({ t: 'fatal', message: 'derlenemedi' });
+      await akit();
+      s().emit('exit', 2);
+      expect(k.hal).toEqual({ asama: 'hata', neden: 'derlenemedi' });
+      await vi.advanceTimersByTimeAsync(sn * 1000 - 1);
+      expect(surecler, `${sn} sn`).toHaveLength(i + 1);
+      expect(k.hal).toEqual({ asama: 'hata', neden: 'derlenemedi' });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(surecler, `${sn} sn`).toHaveLength(i + 2);
+    }
+    s().satir({ t: 'ready' });
+    await akit();
+    expect(k.hal).toEqual({ asama: 'hazir', neden: null });
+    // Sonraki düşüşün nedeni eski fatal değildir
+    s().emit('exit', 1);
+    expect(k.hal.neden).toBe('Köprü kapandı (kod 1)');
+  });
+
+  it('çalışırken gelen fatal sıradan düşüş gibidir: süren yazım yarım sayılır, köprü 3 saniyede açılır', async () => {
+    await ac();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const y = hata(k.yaz(YOL, new Uint8Array([1])));
+    s().satir({ t: 'fatal', message: 'beklenmeyen' });
+    await akit();
+    s().emit('exit', 2);
+    expect(await y).toEqual({ kod: 'kapali', yarim: true });
+    expect(k.cihazlar()).toEqual([]);
+    expect(k.hal).toEqual({ asama: 'hata', neden: 'beklenmeyen' });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(surecler).toHaveLength(2);
+  });
+
+  it('fatal veren köprü durdurulursa yeniden denenmez', async () => {
     k.start();
     s().satir({ t: 'fatal', message: 'derlenemedi' });
     await akit();
     s().emit('exit', 2);
+    k.stop();
     await vi.advanceTimersByTimeAsync(600_000);
     expect(surecler).toHaveLength(1);
-    expect(k.hal).toEqual({ asama: 'hata', neden: 'derlenemedi' });
-    k.start();
-    expect(surecler).toHaveLength(2);
+    expect(k.hal.asama).toBe('kapali');
   });
 
   it('stop düzgün kapatır; kapanmayan süreç 2 saniye sonra öldürülür; yeniden açılmaz', async () => {
@@ -407,5 +441,50 @@ describe('sanal yazıcı', () => {
     await v.yaz('sanal', new Uint8Array([3]));
     expect([...readFileSync(dosya)]).toEqual([1, 2, 3]);
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('başka yol: iptal süren yazıma dokunmaz, durum bilinmiyor (gerçek köprü gibi)', async () => {
+    const v = new SanalYazici();
+    v.start();
+    v.kagit(false);
+    const p = v.yaz('sanal', VERI);
+    await v.iptal('baska');
+    await expect(v.yaz('sanal', VERI)).rejects.toMatchObject({ kod: 'mesgul' });
+    expect(await v.durum('baska')).toEqual({ kagitYok: null, hata: null, yanit: new Uint8Array() });
+    v.kagit(true);
+    await p;
+  });
+
+  it('kapak açıkken bekler ve durumu kâğıttan ayrılır; durum bildirmeyen yazıcı bilinmiyor', async () => {
+    const v = new SanalYazici();
+    v.start();
+    v.kapak(true);
+    expect(await v.durum('sanal')).toMatchObject({ kagitYok: false, hata: true });
+    const bekliyor = vi.fn();
+    const bitti = vi.fn();
+    const p = v.yaz('sanal', VERI, bekliyor).then(bitti);
+    v.kagit(false);
+    v.kapak(false);
+    await akit();
+    expect(bekliyor).toHaveBeenCalledTimes(1);
+    expect(bitti).not.toHaveBeenCalled();
+    v.sessiz(true);
+    expect(await v.durum('sanal')).toMatchObject({ kagitYok: null, hata: null });
+    v.kagit(true);
+    await p;
+    v.sessiz(false);
+    expect(await v.durum('sanal')).toMatchObject({ kagitYok: false, hata: false });
+  });
+
+  it('dosyaya yazılamazsa yazım yazilamadi koduyla düşer ve yazıcı meşgul kalmaz', async () => {
+    const v = new SanalYazici({ dosya: join(tmpdir(), 'olmayan-klasor', 'yok', 'etiket.bin') });
+    v.start();
+    await expect(v.yaz('sanal', VERI)).rejects.toMatchObject({ kod: 'yazilamadi', yarim: true });
+    v.kagit(false);
+    const p = v.yaz('sanal', VERI);
+    const sonuc = expect(p).rejects.toMatchObject({ kod: 'yazilamadi', yarim: true });
+    expect(() => v.kagit(true)).not.toThrow();
+    await sonuc;
+    await expect(v.yaz('sanal', VERI)).rejects.toMatchObject({ kod: 'yazilamadi' });
   });
 });

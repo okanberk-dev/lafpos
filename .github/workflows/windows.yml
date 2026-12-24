@@ -58,8 +58,8 @@ jobs:
           cache: npm
       - run: npm ci
       # USB etiket yazıcısı köprüsü (server/lib/etiket-kopru-betik.ts): Linux denetiminde çalışmaz. Yazıcı olmadığı için
-      # yazma denenmez; uzun adımlardan önce, bozuksa iş hemen düşsün
-      - name: Etiket yazıcısı köprüsü (derlenir, listeler, kapanır)
+      # yazım ve iptal bir boruda denenir; uzun adımlardan önce, bozuksa iş hemen düşsün
+      - name: Etiket yazıcısı köprüsü (derlenir, listeler, yazar, kapanır)
         timeout-minutes: 5
         run: npx tsx scripts/kasa/windows/etiket-kopru-dene.ts
       # derle.mjs makensis'i PATH'te ya da Program Files\NSIS'te arar; imajda yoksa kurulur

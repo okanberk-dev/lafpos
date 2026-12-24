@@ -9,7 +9,8 @@
  * - `yaz`: gövde `yol<LF>baytlar`. Yalnız listedeki yazıcıya yazar; bir yazıcıda aynı anda tek yazım olur
  * - `durum`: gövde `yol<LF>soru baytları` (soru boş olabilir). USB kapı durumu, sonra yazıcının soruya yanıtı. Yazım
  *   sürerken yazıcıya bayt gitmez (yarım resmin içine düşerdi), yalnız kapı durumu okunur
- * - `iptal`: gövde, süren yazımın kimliği. Yazım bırakılır; kendi yanıtı `kod: "iptal"` ile döner
+ * - `iptal`: gövde, süren yazımın kimliği. Yazım bırakılır; kendi yanıtı `kod: "iptal"` ile, sürücü yazımı gerçekten
+ *   bırakınca döner. Bırakmazsa yanıt gelmez: sunucu köprüyü kapatır, süreç bitince Windows yazımı kendisi bırakır
  * - `kapat`: köprü biter. Giriş kapanırsa da (sunucu öldü) biter
  *
  * Çıkış (JSON satırları):
@@ -19,7 +20,7 @@
  *   sonraki etiketi yutardı. Kâğıt takılınca sürer ve yanıtı `res` ile gelir
  * - `{"t":"res","id":"…","ok":true}`; durumda ayrıca `kapi` (sayı ya da null) ve `yanit` (base64); hatada `kod`,
  *   `message` ve `yarim` (yazıcıya bir şey gitmiş olabilir)
- * - `{"t":"fatal","message":"…"}`: köprü derlenemedi ya da çalışamadı
+ * - `{"t":"fatal","message":"…"}`: köprü derlenemedi ya da çalışamadı; süreç biter, sunucu aralıkla yeniden dener
  */
 export const ETIKET_KOPRU_PS1 = String.raw`# AsilPOS - USB etiket yazicisi koprusu (AsilPOS sunucusu yazar; elle degistirmeyin)
 $ErrorActionPreference = 'Stop'
@@ -114,15 +115,19 @@ public static class AsilposEtiket {
       return (int)n;
     }
 
-    // Birakilan islem: o ana dek aktardigi bayt (iptalle yarisip bitmis olabilir)
-    public int Birak(SafeFileHandle h) {
+    // Surucu islemi henuz birakmadi
+    public bool Askida { get { return askida; } }
+
+    // Birakilan islem: o ana dek aktardigi bayt (iptalle yarisip bitmis olabilir). Surucu ms icinde birakmazsa 0 doner ve
+    // Askida kalir; -1: birakana dek bekler
+    public int Birak(SafeFileHandle h, int ms) {
       CancelIoEx(h, Ov);
-      if (!Bitti.WaitOne(2000)) return 0;
+      if (!Bitti.WaitOne(ms)) return 0;
       try { return Sonuc(h); } catch (Win32Exception) { return 0; }
     }
 
     public void Dispose() {
-      if (askida) return;
+      if (askida && !Bitti.WaitOne(0)) return;
       Marshal.FreeHGlobal(Veri);
       Marshal.FreeHGlobal(Ov);
       Bitti.Dispose();
@@ -136,7 +141,7 @@ public static class AsilposEtiket {
     public string Id1284;
     public string Hata;
     public int Deneme;
-    public readonly object Kilit = new object();
+    public readonly AutoResetEvent Bos = new AutoResetEvent(true); // yaziciya bayt gonderen tek is: yazim ya da soru
     public Yazim Suren;
   }
 
@@ -144,6 +149,8 @@ public static class AsilposEtiket {
     public string Kimlik;
     public Cihaz Cihaz;
     public byte[] Veri;
+    public bool Bildirildi;
+    public readonly Stopwatch Sure = Stopwatch.StartNew();
     public readonly ManualResetEvent Iptal = new ManualResetEvent(false);
   }
 
@@ -200,7 +207,7 @@ public static class AsilposEtiket {
     using (Islem i = new Islem(boy)) {
       i.Basla(DeviceIoControl(h, kod, IntPtr.Zero, 0, i.Veri, (uint)boy, IntPtr.Zero, i.Ov));
       if (!i.Bitti.WaitOne(2000)) {
-        i.Birak(h);
+        i.Birak(h, 2000);
         throw new TimeoutException("Yazici yanit vermedi");
       }
       byte[] b = new byte[i.Sonuc(h)];
@@ -364,16 +371,28 @@ public static class AsilposEtiket {
     }
   }
 
+  // Olay olunca true, iptal gelince false. Uzun surerse bir kez bildirilir ve beklemeye devam edilir
+  static bool Bekle(Yazim y, WaitHandle olay) {
+    WaitHandle[] olaylar = new WaitHandle[] { olay, y.Iptal };
+    int hangi = WaitHandle.WaitAny(olaylar, y.Bildirildi ? -1 : (int)Math.Max(0, YavasMs - y.Sure.ElapsedMilliseconds));
+    if (hangi == WaitHandle.WaitTimeout) {
+      y.Bildirildi = true;
+      Yaz("{\"t\":\"bekliyor\",\"id\":" + J(y.Kimlik) + "}");
+      hangi = WaitHandle.WaitAny(olaylar);
+    }
+    return hangi == 0;
+  }
+
   static void YazimCalis(Yazim y) {
     int giden = 0;
     bool basladi = false;
     string kod = null;
     string neden = null;
     try {
-      lock (y.Cihaz.Kilit) {
+      // Suren soru bitmeden yazilmaz. Iptalde de sorunun bitmesi beklenir: bitmezse yanit gitmez, sunucu kopruyu kapatir
+      if (!Bekle(y, y.Cihaz.Bos)) y.Cihaz.Bos.WaitOne();
+      try {
         using (SafeFileHandle h = Ac(y.Cihaz.Yol)) {
-          Stopwatch sure = Stopwatch.StartNew();
-          bool bildirildi = false;
           while (giden < y.Veri.Length) {
             if (y.Iptal.WaitOne(0)) { kod = "iptal"; break; }
             int boy = Math.Min(Parca, y.Veri.Length - giden);
@@ -381,15 +400,9 @@ public static class AsilposEtiket {
               Marshal.Copy(y.Veri, giden, i.Veri, boy);
               i.Basla(WriteFile(h, i.Veri, (uint)boy, IntPtr.Zero, i.Ov));
               basladi = true;
-              WaitHandle[] olaylar = new WaitHandle[] { i.Bitti, y.Iptal };
-              int olay = WaitHandle.WaitAny(olaylar, bildirildi ? -1 : (int)Math.Max(0, YavasMs - sure.ElapsedMilliseconds));
-              if (olay == WaitHandle.WaitTimeout) {
-                bildirildi = true;
-                Yaz("{\"t\":\"bekliyor\",\"id\":" + J(y.Kimlik) + "}");
-                olay = WaitHandle.WaitAny(olaylar);
-              }
-              if (olay == 1) {
-                giden += i.Birak(h);
+              if (!Bekle(y, i.Bitti)) {
+                // Surucu birakmadan yanit verilmez: eski etiketin baytlari sonrakinin icine dusmesin
+                giden += i.Birak(h, -1);
                 kod = "iptal";
                 break;
               }
@@ -399,6 +412,8 @@ public static class AsilposEtiket {
             }
           }
         }
+      } finally {
+        y.Cihaz.Bos.Set();
       }
     } catch (Exception e) {
       kod = "yazilamadi";
@@ -416,26 +431,31 @@ public static class AsilposEtiket {
   static byte[] Oku(SafeFileHandle h, int ms) {
     using (Islem i = new Islem(512)) {
       i.Basla(ReadFile(h, i.Veri, 512, IntPtr.Zero, i.Ov));
-      byte[] b = new byte[i.Bitti.WaitOne(ms) ? i.Sonuc(h) : i.Birak(h)];
+      byte[] b = new byte[i.Bitti.WaitOne(ms) ? i.Sonuc(h) : i.Birak(h, 2000)];
       Marshal.Copy(i.Veri, b, 0, b.Length);
       return b;
     }
   }
 
-  // Yazicinin soruya yaniti; okumaya yanit vermeyen yazicida bos (bilinmiyor)
-  static byte[] Sor(SafeFileHandle h, byte[] soru) {
+  // Yazicinin soruya yaniti; okumaya yanit vermeyen yazicida bos (bilinmiyor). kalan: surucunun birakmadigi soru
+  static byte[] Sor(SafeFileHandle h, byte[] soru, out Islem kalan) {
     MemoryStream yanit = new MemoryStream();
+    kalan = null;
     try {
       // Onceki sorunun gec kalan yaniti bu sorununki sanilmasin
       for (int i = 0; i < 4 && Oku(h, 50).Length > 0; i++) { }
-      using (Islem i = new Islem(soru.Length)) {
-        Marshal.Copy(soru, 0, i.Veri, soru.Length);
-        i.Basla(WriteFile(h, i.Veri, (uint)soru.Length, IntPtr.Zero, i.Ov));
-        if (!i.Bitti.WaitOne(1000)) {
-          i.Birak(h);
+      Islem s = new Islem(soru.Length);
+      try {
+        Marshal.Copy(soru, 0, s.Veri, soru.Length);
+        s.Basla(WriteFile(h, s.Veri, (uint)soru.Length, IntPtr.Zero, s.Ov));
+        if (!s.Bitti.WaitOne(1000)) {
+          s.Birak(h, 2000);
+          if (s.Askida) kalan = s;
           return new byte[0];
         }
-        i.Sonuc(h);
+        s.Sonuc(h);
+      } finally {
+        if (kalan == null) s.Dispose();
       }
       Stopwatch sure = Stopwatch.StartNew();
       long son = 1500;
@@ -456,6 +476,7 @@ public static class AsilposEtiket {
     try {
       string kapi = "null";
       byte[] yanit = new byte[0];
+      Islem kalan = null;
       using (SafeFileHandle h = Ac(c.Yol)) {
         try {
           byte[] b = Sorgu(h, KapiDurumuKodu, 4);
@@ -463,8 +484,16 @@ public static class AsilposEtiket {
         } catch (Exception) { }
         bool bos;
         lock (listeKilidi) bos = c.Suren == null;
-        if (soru.Length > 0 && bos && Monitor.TryEnter(c.Kilit)) {
-          try { yanit = Sor(h, soru); } finally { Monitor.Exit(c.Kilit); }
+        if (soru.Length > 0 && bos && c.Bos.WaitOne(0)) {
+          try { yanit = Sor(h, soru, out kalan); } finally { if (kalan == null) c.Bos.Set(); }
+        }
+        if (kalan != null) {
+          // Durum bilinmiyor; surucu soruyu birakana dek yaziciya etiket gonderilmez
+          Tamam(kimlik, ",\"kapi\":" + kapi + ",\"yanit\":\"\"");
+          kalan.Bitti.WaitOne();
+          kalan.Dispose();
+          c.Bos.Set();
+          return;
         }
       }
       Tamam(kimlik, ",\"kapi\":" + kapi + ",\"yanit\":" + J(Convert.ToBase64String(yanit)));
