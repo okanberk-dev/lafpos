@@ -18,6 +18,10 @@ export interface PrinterView {
   /** Fişin çıkacağı yazıcı (seçilen ya da kendiliğinden); belli değilse null */
   effective: string | null;
   auto: boolean;
+  /** Kendiliğinden fiş yazıcısı seçilmeyen etiket yazıcıları (yalnız etiket basan mağazada, varsa) */
+  labelPrinters?: string[];
+  /** Windows'un varsayılanı etiket yazıcısı: kasa penceresi yeniden açılana dek tarayıcıdan kendiliğinden fiş basılmaz */
+  reopen?: true;
 }
 
 export const printerQuery = { queryKey: ['admin', 'yazici'], queryFn: () => get<PrinterView>('/admin/yazici') };

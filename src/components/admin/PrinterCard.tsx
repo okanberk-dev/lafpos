@@ -74,6 +74,7 @@ export function PrinterCard() {
   };
   const real = (d?.printers ?? []).filter((p) => !isVirtualPrinter(p));
   const others = (d?.printers ?? []).filter((p) => !real.includes(p));
+  const etiket = new Set(d?.labelPrinters);
   const sagBosluk = boot.settings.receiptRightMargin ?? 0;
 
   return (
@@ -106,7 +107,7 @@ export function PrinterCard() {
                       <span className="min-w-0 flex-1">
                         <span className={cn('block font-medium [overflow-wrap:anywhere]', virtual ? 'text-[var(--admin-text-mute)]' : 'text-[var(--admin-text)]')}>{p.name}</span>
                         <span className="block text-xs text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
-                          {[p.port, p.offline ? t('ayarlar.yazici.cevrimDisi') : null, virtual ? t('ayarlar.yazici.kagitsiz') : null].filter(Boolean).join(' · ')}
+                          {[p.port, p.offline ? t('ayarlar.yazici.cevrimDisi') : null, virtual ? t('ayarlar.yazici.kagitsiz') : null, etiket.has(p.name) ? t('ayarlar.yazici.etiketYazicisi') : null].filter(Boolean).join(' · ')}
                         </span>
                       </span>
                       {on ? (
@@ -128,10 +129,17 @@ export function PrinterCard() {
                 {parcala(t('ayarlar.yazici.sonBildirim'), { zaman: fmtDateTime(d.reportedAt) })}{' '}
                 {d.effective
                   ? t('ayarlar.yazici.varsayilan')
-                  : real.length
+                  : real.some((p) => !etiket.has(p.name))
                     ? t('ayarlar.yazici.birdenCok')
-                    : t('ayarlar.yazici.yok')}
+                    : real.length
+                      ? t('ayarlar.yazici.yalnizEtiket')
+                      : t('ayarlar.yazici.yok')}
               </p>
+              {d.reopen && (
+                <p role="status" className="text-[13px] font-medium leading-5 text-[var(--admin-warning)]">
+                  {t('ayarlar.yazici.yenidenAc')}
+                </p>
+              )}
             </>
           )}
           <div className="flex flex-wrap gap-2 border-t border-[var(--admin-divider)] pt-3 max-sm:[&>*]:grow">

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { NO_PRINTER_HINT, parsePrinters, pickReceiptPrinter, printerSetupStep, type WinPrinter } from '../server/lib/yazici';
+import { etiketYaziciAdlari, NO_PRINTER_HINT, parsePrinters, pickReceiptPrinter, printerSetupStep, type WinPrinter } from '../server/lib/yazici';
 import { type FakePavo, startFakePavo } from './fake-pavo';
 import { type Harness, startApp } from './harness';
 
@@ -71,6 +71,93 @@ describe('Kurulumu yap: Fiş yazıcısı adımı (Yazarkasa POS, Token kablolu v
     expect(kararsiz.status).toBe('uyari');
     expect(kararsiz.detail).toContain('2 yazıcı var');
     expect(kararsiz.detail).toContain('Yazıcıyı seç');
+  });
+});
+
+describe('etiket yazıcısı fiş yazıcısı seçilmez (etiket basan mağaza)', () => {
+  const pdf = p('Microsoft Print to PDF', { port: 'PORTPROMPT:' });
+  const FIS = p('POS-80C');
+  const ETIKET = p('XP-420B', { port: 'USB002', driver: 'Xprinter XP-420B' });
+  const IKI_KIPLI = p('XP-365B', { port: 'USB002', driver: 'Xprinter XP-365B' });
+  const OFIS = p('HP LaserJet');
+  const sec = (list: WinPrinter[], chosen: string | null = null) => pickReceiptPrinter(list, chosen, etiketYaziciAdlari(list, true));
+  const adlar = (list: WinPrinter[]) => [...etiketYaziciAdlari(list, true)];
+
+  it('etiket basımı kapalıyken küme boştur ve seçim bugünkünün aynısıdır', () => {
+    for (const list of [[FIS, ETIKET], [ETIKET], [FIS, IKI_KIPLI], [OFIS, IKI_KIPLI], [pdf, FIS]]) {
+      expect(etiketYaziciAdlari(list, false).size).toBe(0);
+      for (const chosen of [null, 'XP-420B']) {
+        expect(pickReceiptPrinter(list, chosen, etiketYaziciAdlari(list, false))).toEqual(pickReceiptPrinter(list, chosen));
+        expect(printerSetupStep(list, chosen, etiketYaziciAdlari(list, false))).toEqual(printerSetupStep(list, chosen));
+      }
+    }
+    // Bugünkü kural: iki ad da fiş yazıcısına benziyor (seçim beklenir), tek yazıcı ne olursa olsun seçilir
+    expect(pickReceiptPrinter([FIS, ETIKET], null)).toEqual({ name: null, auto: false });
+    expect(pickReceiptPrinter([ETIKET], null)).toEqual({ name: 'XP-420B', auto: true });
+  });
+
+  it('fiş yazıcısı ve etiket yazıcısı: fiş yazıcısı kendiliğinden seçilir', () => {
+    expect(adlar([pdf, FIS, ETIKET])).toEqual(['XP-420B']);
+    expect(sec([pdf, FIS, ETIKET])).toEqual({ name: 'POS-80C', auto: true });
+    // Adı fişe benzemeyen tek yazıcı da kalır
+    expect(sec([OFIS, ETIKET])).toEqual({ name: 'HP LaserJet', auto: true });
+  });
+
+  it('yalnız etiket yazıcısı: fiş yazıcısı yok; adı değiştirilmiş kuyruk sürücüsünden tanınır', () => {
+    expect(sec([pdf, ETIKET])).toEqual({ name: null, auto: false });
+    expect(sec([p('Depo', { driver: 'TSC TE200' })])).toEqual({ name: null, auto: false });
+    expect(sec([p('ZDesigner ZD220-203dpi ZPL', { driver: 'Generic / Text Only' })])).toEqual({ name: null, auto: false });
+    // Etiket basamadığımız etiket yazıcısı da fiş basmaz
+    expect(sec([FIS, p('Brother QL-800')])).toEqual({ name: 'POS-80C', auto: true });
+    expect(sec([p('Brother QL-800')])).toEqual({ name: null, auto: false });
+  });
+
+  it('iki kipli yazıcı ancak yanında adından anlaşılan fiş yazıcısı varsa çıkar', () => {
+    expect(sec([FIS, IKI_KIPLI])).toEqual({ name: 'POS-80C', auto: true });
+    expect(adlar([IKI_KIPLI])).toEqual([]);
+    expect(sec([IKI_KIPLI])).toEqual({ name: 'XP-365B', auto: true });
+    // Ofis yazıcısı fiş basmaz: bugünkü gibi iki kipli seçilir
+    expect(sec([OFIS, IKI_KIPLI])).toEqual(pickReceiptPrinter([OFIS, IKI_KIPLI], null));
+    expect(sec([OFIS, IKI_KIPLI])).toEqual({ name: 'XP-365B', auto: true });
+    // Etiket yazıcısı fiş yazıcısı yerine geçmez
+    expect(sec([ETIKET, IKI_KIPLI])).toEqual({ name: 'XP-365B', auto: true });
+  });
+
+  it('fiş yazıcısını model tablosu tanıyorsa da iki kipli çıkar; ofis yazıcısı seçimi bozmaz', () => {
+    for (const ad of ['GP-L80160 Series', 'RP80 Printer', 'SRP-350III']) {
+      const fis = p(ad);
+      expect(adlar([fis, IKI_KIPLI]), ad).toEqual(['XP-365B']);
+      expect(sec([fis, IKI_KIPLI]), ad).toEqual({ name: ad, auto: true });
+      expect(sec([OFIS, fis, IKI_KIPLI]), ad).toEqual({ name: ad, auto: true });
+      // Etiket basımı kapalıyken bugünkü seçim
+      expect(pickReceiptPrinter([OFIS, fis, IKI_KIPLI], null), ad).toEqual({ name: 'XP-365B', auto: true });
+      // Adından anlaşılan fiş yazıcısı önce gelir
+      expect(sec([FIS, fis, ETIKET]), ad).toEqual({ name: 'POS-80C', auto: true });
+    }
+  });
+
+  it('fiş yazıcısı olduğu kanıtlanmayan model iki kipliyi çıkarmaz: bugünkü seçim sürer', () => {
+    // Üretici adı yetmez: aynı üretici etiket yazıcısı da yapar
+    for (const ad of ['GP-H430F', 'Gprinter GP-H430F', 'BIXOLON SLP-TX400', 'Sewoo LK-B24', 'XP-42020B']) {
+      const list = [p(ad), IKI_KIPLI];
+      expect(adlar(list), ad).toEqual([]);
+      expect(sec(list), ad).toEqual(pickReceiptPrinter(list, null));
+    }
+    // Yalnız etiket basan SRP modeli fiş yazıcısı sayılmaz
+    for (const ad of ['SRP-770III', 'BIXOLON SRP-770III']) expect(sec([p(ad), IKI_KIPLI]), ad).toEqual({ name: 'XP-365B', auto: true });
+  });
+
+  it('kişinin seçtiği yazıcı etiket yazıcısı olsa da o', () => {
+    expect(sec([FIS, ETIKET], 'XP-420B')).toEqual({ name: 'XP-420B', auto: false });
+    expect(sec([ETIKET], 'XP-420B')).toEqual({ name: 'XP-420B', auto: false });
+  });
+
+  it('"Kurulumu yap" adımı aynı cevabı verir: etiket yazıcısı sayılmaz', () => {
+    const adim = (list: WinPrinter[], chosen: string | null = null) => printerSetupStep(list, chosen, etiketYaziciAdlari(list, true));
+    expect(adim([pdf, FIS, ETIKET])).toEqual({ status: 'tamam', detail: 'POS-80C · kendiliğinden seçildi' });
+    expect(adim([pdf, ETIKET])).toEqual({ status: 'uyari', detail: NO_PRINTER_HINT });
+    expect(adim([OFIS, p('Canon Ofis'), ETIKET]).detail).toContain('2 yazıcı var');
+    expect(adim([FIS, ETIKET], 'XP-420B')).toEqual({ status: 'tamam', detail: 'XP-420B · seçildi' });
   });
 });
 

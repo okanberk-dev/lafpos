@@ -1,3 +1,5 @@
+import { etiketModeli } from '@shared/etiket-yazici';
+
 /**
  * Fiş yazıcısı (Windows kurulumu, kablolu/USB ya da ağdaki Windows yazıcısı). Kasa ekranı Chrome'da `--kiosk-printing`
  * ile açılır: fiş, Z ve X önizlemesiz Windows'un varsayılan yazıcısından çıkar. Kasa programı (`app\kasa-yazici.ps1 -Ac`,
@@ -5,11 +7,15 @@
  * Windows'a yazıcı eklenip kaldırılınca bilgisayardaki yazıcıları bu sunucuya bildirir (`POST /api/kasa/yazicilar`, yalnız bu
  * bilgisayardan) ve yanıttaki yazıcıyı o kullanıcının varsayılan yazıcısı yapar. Yazıcı yönetimden seçilir (Yönetim ›
  * Ayarlar ve yedek › Fiş yazıcısı); seçilmediyse tek fiş yazıcısı kendiliğinden seçilir (`pickReceiptPrinter`).
- * Yazarkasa POS › "Kurulumu yap"ın son adımı da buradan (`printerSetupStep`). Ayrıntı: docs/05-KASA-BILGISAYARI.md §3.
+ * Yazarkasa POS › "Kurulumu yap"ın son adımı da buradan (`printerSetupStep`). Etiket basan mağazada etiket yazıcısı bu
+ * seçime girmez (`etiketYaziciAdlari`; kasanın kaydıyla birlikte server/services/fis-yazicisi.ts). Ayrıntı:
+ * docs/05-KASA-BILGISAYARI.md §3.
  */
 
 /** Kasa betiğinin son bildirdiği yazıcılar (`sync_state`) */
 export const PRINTERS_KEY = 'kasa.yazicilar';
+/** Son bildirimden sonra Windows'un varsayılan yazıcısı (null: bilinmiyor) ve o bildirimin anı (`sync_state`; yalnız etiket basan mağazada) */
+export const YAZICI_YANIT_KEY = 'kasa.yaziciYanit';
 
 export interface WinPrinter {
   name: string;
@@ -27,15 +33,52 @@ const RECEIPT = /\bpos\b|pos-?\d|receipt|thermal|termal|\b80\s?mm\b|xp-?\d|tm-?[
 
 export const isVirtualPrinter = (p: Pick<WinPrinter, 'name' | 'driver' | 'port'>) => VIRTUAL.test(`${p.name} ${p.driver ?? ''} ${p.port ?? ''}`);
 
+/** Fiş için seçilebilecek yazıcılar: kâğıda basanlar, etiket yazıcısı sayılanlar hariç */
+const fisAdaylari = (printers: WinPrinter[], etiketAdlari: ReadonlySet<string>) => printers.filter((p) => !isVirtualPrinter(p) && !etiketAdlari.has(p.name));
+
+/** Üreticiye ve modele bakmadan fiş yazıcısı diyen söz: aynı üretici etiket yazıcısı da yapar, model tablodan tanınır */
+const FIS_SOZU = /\bpos\b|pos-?\d|receipt|thermal|termal|\b80\s?mm\b/i;
+
+const ETIKETSIZ: ReadonlySet<string> = new Set();
+
+const modelTurleri = (p: WinPrinter) => [etiketModeli(p.driver)?.tur, etiketModeli(p.name)?.tur];
+const adiFiseBenzer = (p: WinPrinter) => RECEIPT.test(`${p.name} ${p.driver ?? ''}`);
+
 /**
- * Kullanılacak fiş yazıcısı (saf): seçilen bilgisayarda varsa o; değilse gerçek (sanal olmayan) tek yazıcı ya da adından
- * fiş yazıcısı olduğu anlaşılan tek yazıcı. Kararsızsa null (yönetimden seçilir)
+ * Kendiliğinden fiş yazıcısı seçilmeyecek Windows yazıcılarının adları (saf; tanıma shared/etiket-yazici.ts). Etiket
+ * basımı bu kasada kapalıysa (her kafe) boş: seçim bugünkü gibi. Açıksa adından ya da sürücüsünden yalnız etiket bastığı
+ * anlaşılanlar, tek yazıcı olsalar da; etiket de fiş de basanlar (iki kipli) ancak yanlarında adındaki sözden (POS,
+ * receipt, 80 mm) ya da model tablosundan fiş yazıcısı olduğu anlaşılan başka bir yazıcı varsa. Yalnız üreticisi bilinen
+ * model fiş yazıcısı sayılmaz: seçim bugünkü gibi
  */
-export function pickReceiptPrinter(printers: WinPrinter[], chosen: string | null): { name: string | null; auto: boolean } {
+export function etiketYaziciAdlari(printers: WinPrinter[], etiketAcik: boolean): ReadonlySet<string> {
+  if (!etiketAcik) return ETIKETSIZ;
+  const adlar = new Set<string>();
+  const ikiKipli: string[] = [];
+  let fisYazicisiVar = false;
+  for (const p of printers) {
+    if (isVirtualPrinter(p)) continue;
+    const turler = modelTurleri(p);
+    if (turler.includes('etiket') || turler.includes('desteklenmiyor')) adlar.add(p.name);
+    else if (turler.includes('iki_kipli')) ikiKipli.push(p.name);
+    else if (turler.includes('fis') || FIS_SOZU.test(`${p.name} ${p.driver ?? ''}`)) fisYazicisiVar = true;
+  }
+  if (fisYazicisiVar) for (const ad of ikiKipli) adlar.add(ad);
+  return adlar;
+}
+
+/**
+ * Kullanılacak fiş yazıcısı (saf): seçilen bilgisayarda varsa o (etiket yazıcısı olsa da); değilse etiket yazıcıları
+ * (`etiketAdlari`) çıkarılınca gerçek (sanal olmayan) tek yazıcı ya da adından fiş yazıcısı olduğu anlaşılan tek yazıcı.
+ * Çıkarılan etiket yazıcısı varsa ve adı fişe benzeyen kalmadıysa model tablosunun fiş yazıcısı dediği tek yazıcı.
+ * Kararsızsa null (yönetimden seçilir)
+ */
+export function pickReceiptPrinter(printers: WinPrinter[], chosen: string | null, etiketAdlari: ReadonlySet<string> = ETIKETSIZ): { name: string | null; auto: boolean } {
   if (chosen && printers.some((p) => p.name === chosen)) return { name: chosen, auto: false };
-  const real = printers.filter((p) => !isVirtualPrinter(p));
+  const real = fisAdaylari(printers, etiketAdlari);
   if (real.length === 1) return { name: real[0]!.name, auto: true };
-  const receipt = real.filter((p) => RECEIPT.test(`${p.name} ${p.driver ?? ''}`));
+  let receipt = real.filter(adiFiseBenzer);
+  if (!receipt.length && etiketAdlari.size) receipt = real.filter((p) => modelTurleri(p).includes('fis'));
   if (receipt.length === 1) return { name: receipt[0]!.name, auto: true };
   return { name: null, auto: false };
 }
@@ -47,11 +90,11 @@ export const NO_PRINTER_HINT = 'Yazıcı görünmüyor: USB kablosunu ve Windows
  * "Kurulumu yap"ın Fiş yazıcısı adımı (saf; Yönetim › Yazarkasa POS, Token kablolu ve Pavo). Kasa programının son
  * bildirdiği listeden: kullanılacak yazıcı belliyse tamam ("<ad> · kendiliğinden seçildi" ya da "· seçildi", birden çok
  * yazıcı varsa sayısı); belli değilse uyarı (birden çok yazıcı var ve hiçbiri seçilmedi, ya da hiç yazıcı yok). Uyarı
- * hata değildir: yazarkasa kurulumu yine tamamlanır
+ * hata değildir: yazarkasa kurulumu yine tamamlanır. Etiket yazıcıları (`etiketAdlari`) sayılmaz
  */
-export function printerSetupStep(printers: WinPrinter[], chosen: string | null): { status: 'tamam' | 'uyari'; detail: string } {
-  const real = printers.filter((p) => !isVirtualPrinter(p));
-  const pick = pickReceiptPrinter(printers, chosen);
+export function printerSetupStep(printers: WinPrinter[], chosen: string | null, etiketAdlari: ReadonlySet<string> = ETIKETSIZ): { status: 'tamam' | 'uyari'; detail: string } {
+  const real = fisAdaylari(printers, etiketAdlari);
+  const pick = pickReceiptPrinter(printers, chosen, etiketAdlari);
   if (pick.name) {
     const more = real.length > 1 ? ` · bilgisayarda ${real.length} yazıcı var` : '';
     return { status: 'tamam', detail: `${pick.name} · ${pick.auto ? 'kendiliğinden seçildi' : 'seçildi'}${more}` };

@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { escposRaster, printerAddress, sendRaw } from '../server/lib/escpos';
 import { type Harness, startApp } from './harness';
 
-type PrintVia = <T>(opts: { sheet: boolean; enabled: boolean; direct: () => Promise<void>; browser: () => T }) => Promise<{ how: 'direct' } | { how: 'browser'; result: T }>;
+type PrintVia = <T>(opts: { sheet: boolean; enabled: boolean; onlyDirect?: boolean; direct: () => Promise<void>; browser: () => T }) => Promise<{ how: 'direct' } | { how: 'browser'; result: T }>;
 /** Arayüz modülü (tsconfig'te JSX yok: fis.test.ts gibi çalışma anında yüklenir) */
 const PRINT = '../src/lib/print';
 const print = () => import(/* @vite-ignore */ PRINT) as Promise<{ packBits: (rgba: Uint8ClampedArray, w: number, h: number) => Uint8Array; printVia: PrintVia }>;
@@ -108,11 +110,22 @@ describe('doğrudan ya da tarayıcıdan', () => {
     expect(browser).not.toHaveBeenCalled();
     expect(await printVia({ sheet: false, enabled: true, direct: fails, browser })).toEqual({ how: 'browser', result: 'b' });
     expect(browser).toHaveBeenCalledTimes(1);
+    // Kendiliğinden fiş, Windows'un varsayılanı etiket yazıcısıyken: tarayıcıya düşmez, basılamadı sayılır
+    await expect(printVia({ sheet: false, enabled: true, onlyDirect: true, direct: fails, browser })).rejects.toThrow('502');
+    expect(await printVia({ sheet: false, enabled: true, onlyDirect: true, direct: ok, browser })).toEqual({ how: 'direct' });
+    expect(browser).toHaveBeenCalledTimes(1);
     ok.mockClear();
     expect((await printVia({ sheet: true, enabled: true, direct: ok, browser })).how).toBe('browser');
     expect((await printVia({ sheet: false, enabled: false, direct: ok, browser })).how).toBe('browser');
     expect(ok).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it('yalnız kendiliğinden basılan kâğıtlar (printEach) sunucunun receiptDirectOnly alanına bakar; elle basılan (printNow) bakmaz', () => {
+    const kod = readFileSync(join(process.cwd(), 'src/lib/print.tsx'), 'utf8');
+    const govde = (ad: string) => kod.slice(kod.indexOf(`export ${ad}(`)).split('\n}\n')[0]!;
+    expect(govde('async function printEach')).toContain('printOne(part, false, !!acilisVerisi()?.integrations.receiptDirectOnly)');
+    expect(govde('function printNow')).toContain('printOne(content, !!opts.sheet)');
   });
 });
 
