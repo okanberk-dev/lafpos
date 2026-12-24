@@ -125,7 +125,7 @@ export interface SlipRow {
   expected: number | null;
   /** Beklenen tutara dahil bahşiş */
   tips: number | null;
-  /** Bugün alınan ödeme sayısı (önceki günün fişinden geçen sayılmaz) */
+  /** Bugün cihazdan geçen işlem sayısı: önceki günün fişinden geçen sayılmaz, değişimle bölünen ödeme bir sayılır */
   count: number | null;
   /** Önceki günün fişinden değişimle geçen, slipte beklenmeyen tutar (yalnız varsa) */
   oncekiGunden?: number;
@@ -156,7 +156,7 @@ export function slipRows(summary: ZSummary | null, methods: PaymentMethodDTO[]):
   const satis = summary.payments.filter((p) => p.zField !== 'cash');
   const iadeler = (summary.oncekiGunIadeleri?.payments ?? []).filter((r) => r.zField !== 'cash');
   const satissiz = iadeler.filter((r) => !satis.some((p) => p.methodId === r.methodId)).map((r) => ({ methodId: r.methodId, name: r.name, count: 0, amount: 0, tips: 0 }));
-  return [...satis, ...satissiz].map((p: Pick<ZSummary['payments'][number], 'methodId' | 'name' | 'count' | 'amount' | 'tips' | 'oncekiGunden' | 'oncekiGundenAdet'>) => {
+  return [...satis, ...satissiz].map((p: Pick<ZSummary['payments'][number], 'methodId' | 'name' | 'count' | 'amount' | 'tips' | 'oncekiGunden' | 'oncekiGundenAdet' | 'ayniCekimAdet'>) => {
     const tips = cari.has(p.methodId) ? 0 : p.tips;
     const iade = iadeler.find((r) => r.methodId === p.methodId)?.amount ?? 0;
     const gecen = p.oncekiGunden ?? 0;
@@ -165,7 +165,7 @@ export function slipRows(summary: ZSummary | null, methods: PaymentMethodDTO[]):
       name: p.name,
       expected: p.amount + tips - iade,
       tips,
-      count: p.count - (p.oncekiGundenAdet ?? 0),
+      count: p.count - (p.oncekiGundenAdet ?? 0) - (p.ayniCekimAdet ?? 0),
       ...(gecen ? { oncekiGunden: gecen } : {}),
       ...(iade > gecen ? { iade: iade - gecen } : {}),
       ...via(p.methodId),

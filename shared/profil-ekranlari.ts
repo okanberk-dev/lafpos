@@ -403,6 +403,10 @@ export const PROFIL_YETKILERI: Readonly<Partial<Record<Permission, ProfilKapiAna
  */
 export const PROFIL_YETKI_ADLARI: Readonly<Partial<Record<Permission, { kapi: ProfilKapiAnahtari; ad: string }>>> = {
   'siparis.al': { kapi: 'masa', ad: 'Satış açma ve ürün ekleme' },
+  'siparis.iptal': { kapi: 'mutfak', ad: 'Satıştaki kalemi iptal etme' },
+  'siparis.odenmez': { kapi: 'masa', ad: 'Satışı ya da kalemi ödenmez ve zayi kapatma (personel kullanımı, patron hesabı, hasarlı ürün)' },
+  'odeme.al': { kapi: 'masa', ad: 'Ödeme alma ve satış kapatma' },
+  'odeme.iade': { kapi: 'masa', ad: 'Ödeme iptali, kapanmış satışı yeniden açma' },
   'urun.tukendi': { kapi: 'mutfak', ad: 'Ürünü kasadan tükendi işaretleme, satışa açma' },
   'menu.yonet': { kapi: 'secenek', ad: 'Ürün ve fiyat yönetimi' },
   'stok.yonet': { kapi: 'malGirisi', ad: 'Stok, sayım ve zayi' },

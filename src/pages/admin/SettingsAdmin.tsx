@@ -775,7 +775,7 @@ export default function SettingsAdmin() {
           <Field label={t('ayarlar.neden.ikram')}>
             <LinesTextarea value={s.compReasons} format={lines} parse={fromLines} onChange={(compReasons) => set({ compReasons })} className={LIST_AREA} />
           </Field>
-          <Field label={t('ayarlar.neden.odenmez')} hint={t('ayarlar.neden.odenmezIpucu')}>
+          <Field label={t('ayarlar.neden.odenmez')} hint={t(masali ? 'ayarlar.neden.odenmezIpucu' : 'ayarlar.neden.odenmezIpucuMagaza')}>
             <LinesTextarea value={s.odenmezReasons} format={lines} parse={fromLines} onChange={(odenmezReasons) => set({ odenmezReasons })} className={LIST_AREA} />
           </Field>
           <Field label={t('ayarlar.neden.zayi')} hint={t(masali ? 'ayarlar.neden.zayiIpucu' : 'ayarlar.neden.zayiIpucuMagaza')}>

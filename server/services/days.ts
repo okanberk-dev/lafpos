@@ -20,7 +20,7 @@ import { fisDili } from '@shared/profil';
 import { kasaProfili } from '../lib/profil';
 import { expectedOpening, OPENING_REASON_MIN, type OpeningExpectation } from './devir';
 import { dropPending } from '../sync/outbox-flight';
-import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduGirdisi, oncekiGundenGecenler } from './islem-kodu';
+import { ayniIslemKodu, islemKoduAlanlari, islemKoduAsimKaydi, islemKoduCinsiYaz, islemKoduDenetle, type IslemKoduGirdisi, ayniCekimdenOdemeler, oncekiGundenGecenler } from './islem-kodu';
 import { oncekiGunIadeleri } from './iade';
 import { satirAdlari } from './cesit-adi';
 
@@ -643,6 +643,8 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
   // Önceki günün fişinden değişimle geçen ödeme bugün cihazdan geçmedi: tutarda ve sayıda kalır, sayım ekranı ayırır (kafede
   // hiç yok). Beklenen tutar ondan değil önceki gün iadesinden düşer: nakitte burada, öbür türlerde src/lib/cashCount.ts
   const gecenler = oncekiGundenGecenler(t, day.id);
+  // Bugünün fişi değişince bölünen ödeme cihazda tek işlemdir: satırın sayısı kalır, sayım ekranı fazlasını düşer
+  const ayniCekim = ayniCekimdenOdemeler(t, day.id, salesPays);
   for (const p of salesPays) {
     byZField[p.zField] += p.amount;
     const m = methods.find((x) => x.id === p.methodId);
@@ -653,6 +655,8 @@ export function computeSummary(t: Tx | DB, day: DayRow): ZSummary {
     if (p.zField !== 'cash' && gecenler.has(p.id)) {
       row.oncekiGunden = (row.oncekiGunden ?? 0) + p.amount;
       row.oncekiGundenAdet = (row.oncekiGundenAdet ?? 0) + 1;
+    } else if (p.zField !== 'cash' && ayniCekim.has(p.id)) {
+      row.ayniCekimAdet = (row.ayniCekimAdet ?? 0) + 1;
     }
     payMap.set(p.methodId, row);
   }

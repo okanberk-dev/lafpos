@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import type { Dil } from '@shared/dil';
-import { ROLES } from '@shared/permissions';
+import { type Role, ROLES } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
 import { formRolu, rolAcik, rolAnahtari, yeniKisiRolu } from '@shared/profil-ekranlari';
 import type { DenemeStatusDTO, MeDTO, OrderDTO, ZSummary } from '@shared/types';
@@ -107,7 +107,7 @@ async function ekranlar(dil: Dil, sayilan: ZSummary = ozet, methodCounts: Record
   const { useDil } = await import('../src/lib/dil');
   const { useAuth } = await import('../src/lib/auth');
   const { magazaSozunuKur } = await import('../src/lib/sunucu-metni');
-  const { etkinDiliKur } = await import('@shared/dil');
+  const { cevir, etkinDiliKur } = await import('@shared/dil');
   const { paraAyarla } = await import('@shared/money');
   const boot = await h.acilis<Record<string, unknown> & { profil?: SubeProfili }>('patron');
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -126,15 +126,27 @@ async function ekranlar(dil: Dil, sayilan: ZSummary = ozet, methodCounts: Record
   paraAyarla(boot.profil ?? null);
   const ciz = (C: FC<Record<string, unknown>>, adres: string, props: Record<string, unknown> = {}) =>
     renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(MemoryRouter, { initialEntries: [adres] }, createElement(C, props))));
-  const [ayarlar, personel, roller, sayim, deneme] = await Promise.all(['SettingsAdmin', 'UsersAdmin', 'RolesAdmin', '../cash/CashCount', '../../components/admin/DenemeCard'].map((f) => yukle(`../src/pages/admin/${f}`)));
+  const [ayarlar, personel, roller, sayim, deneme, yazici, acikSatislar] = await Promise.all(['SettingsAdmin', 'UsersAdmin', 'RolesAdmin', '../cash/CashCount', '../../components/admin/DenemeCard', '../../components/admin/PrinterCard', '../cash/OpenChecks'].map((f) => yukle(`../src/pages/admin/${f}`)));
   vi.stubGlobal('document', { body: {}, documentElement: { lang: '' }, addEventListener: () => {}, removeEventListener: () => {} });
   try {
     const kisi = ciz(personel!.default!, '/yonetim/personel?kisi=yeni');
     // Çekmecenin ilk seçim kutusu rolündür: seçenekler ve seçili olan (seçilisi yoksa tarayıcı ilkini gösterir)
     const kutu = kisi.match(/<select[\s\S]*?<\/select>/)![0];
-    // Yalnız mağazada: kişisi olmayan liste ve denemeyi bitirme penceresi (süren deneme ve yarım kalmış geçiş)
+    // Yalnız mağazada: çekmecenin tamamı (yetkiler), rol ekranının tamamı, fiş yazıcısı kartı,
+    // kişisi olmayan liste ve denemeyi bitirme penceresi (süren deneme ve yarım kalmış geçiş)
     const oteki: string[] = [];
+    let kapatma: string[] = [];
     if (boot.profil?.isTuru === 'perakende') {
+      // Çekmecenin tamamı; rol ekranında yalnız mağazanın rolleri (kafeden kalan kişilerin rolü adıyla listelenir)
+      const cekmece = okunan(kisi.slice(kisi.indexOf('id="kisi-bilgi"')));
+      expect(cekmece).toContain(cevir(dil, 'yetki.magaza.odeme.al'));
+      const rolVerisi = qc.getQueryData<{ roles: { role: Role }[] }>(['admin', 'roles'])!;
+      qc.setQueryData(['admin', 'roles'], { ...rolVerisi, roles: rolVerisi.roles.filter((r) => rolAcik(r.role, boot.profil)) });
+      qc.setQueryData(['admin', 'yazici'], { reportedAt: null, printers: [], chosen: null, effective: null, auto: false });
+      const acik = { id: 'x', no: 1, type: 'tezgah', label: 'Tezgâh', total: 100, paid: 0, items: 1, itemCount: 1, manual: null, openedAt: 0 };
+      const kapat = { targets: [acik], blind: false, manualCount: 0, dil, magaza: true, onClose: () => {}, onIptal: async () => {}, onOdenmez: () => {} };
+      oteki.push(...cekmece, ...okunan(ciz(roller!.default!, '/yonetim/roller')), ...okunan(ciz(yazici!.PrinterCard!, '/yonetim/ayarlar')));
+      kapatma = okunan(ciz(acikSatislar!.BulkConfirm!, '/kasa', kapat));
       const kisiler = qc.getQueryData(['users', 'admin']);
       qc.setQueryData(['users', 'admin'], []);
       oteki.push(...okunan(ciz(personel!.default!, '/yonetim/personel')));
@@ -153,7 +165,7 @@ async function ekranlar(dil: Dil, sayilan: ZSummary = ozet, methodCounts: Record
       rol: { secili: kutu.match(/<option value="(\w+)" selected=""/)?.[1] ?? null, secenekler: [...kutu.matchAll(/<option value="(\w+)"[^>]*>([^<]+)</g)].map((m) => [m[1]!, m[2]!]) },
       roller: okunan(ciz(roller!.default!, '/yonetim/roller')).filter((x) => / · |varsayılana dön|reset to default/.test(x)),
       sayim: okunan(ciz(sayim!.SlipCounts!, '/kasa', { summary: sayilan, value: { countedCash: 0, banknotes: {}, methodCounts }, onChange: () => {} })),
-      ...(oteki.length ? { oteki } : {}),
+      ...(oteki.length ? { oteki, kapatma } : {}),
     };
   } finally {
     vi.unstubAllGlobals();
@@ -176,18 +188,18 @@ describe('kafe', () => {
 
 describe('mağaza', () => {
   // Kenya mağazası İngilizce, Türkiye mağazası Türkçe
-  const KAFE_SOZU = { en: /\b(bill|menu|table|barista|waiter|kitchen|size)s?\b/i, tr: /adisyon|menü|masa(?!üst)|barista|garson|mutfak|hesap fişi|boy ad|boylar/i } as const;
+  const KAFE_SOZU = { en: /\b(bill|menu|table|barista|waiter|kitchen|size|meal|tab|spilled|sent item|order number)s?\b/i, tr: /adisyon|menü|masa(?!üst)|barista|garson|mutfak|hesap fişi|boy ad|boylar|personel yemeği|dökül|gönderilmiş kalem|sipariş numarası/i } as const;
   const ROLLER = {
     en: [['patron', 'Owner'], ['mudur', 'Manager'], ['kasiyer', 'Cashier'], ['kurye', 'Courier']],
     tr: [['patron', 'Patron'], ['mudur', 'Müdür'], ['kasiyer', 'Kasiyer'], ['kurye', 'Kurye']],
   } as const;
   const BEKLENEN = {
-    en: ['the receipt says “this is not a tax invoice” by itself', 'if a customer is linked to the sale, their name is printed on the receipt', 'not taken while a sale is open; the count is entered later', 'Sales, payments and ends of day during the trial are training', 'So far: 2 sales, 3 payments, 1 days', 'e.g. broken, damaged'],
-    tr: ['fişe “mali değeri yoktur” kendiliğinden yazılır', 'satışa müşteri bağlıysa adı fişe yazılır', 'açık satış varsa alınmaz; sayım sonra Kasa föyünden girilir', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir', 'Şu ana kadar: 2 satış, 3 ödeme, 1 gün', 'ör. kırıldı, hasarlı'],
+    en: ['the receipt says “this is not a tax invoice” by itself', 'if a customer is linked to the sale, their name is printed on the receipt', 'not taken while a sale is open; the count is entered later', 'Sales, payments and ends of day during the trial are training', 'So far: 2 sales, 3 payments, 1 days', 'e.g. broken, damaged', 'e.g. staff use, owner’s account'],
+    tr: ['fişe “mali değeri yoktur” kendiliğinden yazılır', 'satışa müşteri bağlıysa adı fişe yazılır', 'açık satış varsa alınmaz; sayım sonra Kasa föyünden girilir', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir', 'Şu ana kadar: 2 satış, 3 ödeme, 1 gün', 'ör. kırıldı, hasarlı', 'ör. personel kullanımı, patron hesabı'],
   } as const;
   const OTEKI = {
-    en: ['Deactivated people are listed here; their name stays on past sales', 'Products and prices, staff and roles, payment types, printers and all settings.', 'Real days (2) and their records. Products and prices, staff and roles, payment types, printers, customers'],
-    tr: ['Kapatılan kişi burada listelenir; geçmiş satışlarında adı kalır', 'Ürünler ve fiyatlar, personel ve roller, ödeme türleri, yazıcılar ve bütün ayarlar.', 'Ürünler ve fiyatlar, personel ve roller, ödeme türleri, yazıcılar, müşteriler'],
+    en: ['Closing a sale or item as unpaid or waste (staff use, owner’s account, damaged item)', 'Taking payments and closing sales', 'receipt number in large print, items; says “this is not a tax invoice”', 'Deactivated people are listed here; their name stays on past sales', 'Products and prices, staff and roles, payment types, printers and all settings.', 'Real days (2) and their records. Products and prices, staff and roles, payment types, printers, customers'],
+    tr: ['Satışı ya da kalemi ödenmez ve zayi kapatma (personel kullanımı, patron hesabı, hasarlı ürün)', 'Ödeme alma ve satış kapatma', 'Ödeme iptali, kapanmış satışı yeniden açma', 'fiş numarası büyük, kalemler; “mali değeri yoktur” yazar', 'Kapatılan kişi burada listelenir; geçmiş satışlarında adı kalır', 'Ürünler ve fiyatlar, personel ve roller, ödeme türleri, yazıcılar ve bütün ayarlar.', 'Ürünler ve fiyatlar, personel ve roller, ödeme türleri, yazıcılar, müşteriler'],
   } as const;
 
   for (const [dil, profil] of [['en', KE], ['tr', TR_MAGAZA]] as const) {
@@ -197,9 +209,12 @@ describe('mağaza', () => {
       const e = await ekranlar(dil, degisimli);
       expect(e.rol).toEqual({ secili: 'kasiyer', secenekler: ROLLER[dil] });
       expect(e.roller.some((x) => x.startsWith(dil === 'en' ? 'Cashier · ' : 'Kasiyer · '))).toBe(true);
-      expect([...e.ayarlar, ...e.kisi, ...e.oteki!].filter((x) => KAFE_SOZU[dil].test(x))).toEqual([]);
+      // Neden listelerinin satırları kişinin yazdığı veridir (alt alta): ekranın sözü değil
+      expect([...e.ayarlar, ...e.oteki!].filter((x) => !x.includes('\n') && KAFE_SOZU[dil].test(x))).toEqual([]);
       expect(e.roller.join()).not.toContain('Barista');
       for (const x of BEKLENEN[dil]) expect(e.ayarlar.some((y) => y.startsWith(x)), x).toBe(true);
+      // Gün sonunda açık satışları kapatma penceresinin örneği de mağazanın
+      expect(e.kapatma!.some((y) => y.includes(dil === 'en' ? '(staff use, owner’s account)' : '(personel kullanımı, patron hesabı)'))).toBe(true);
       for (const x of OTEKI[dil]) expect(e.oteki!.some((y) => y.includes(x)), x).toBe(true);
       // Sayımda satır: beklenen 4.463, altında tek satır açıklama; ötekinde ve değişimsiz günde yok
       const metin = e.sayim.join('\n').replaceAll('\u00a0', ' ');

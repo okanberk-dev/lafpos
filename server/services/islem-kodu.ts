@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { gecenAsli } from '@shared/degisim';
+import { DEGISIM_NOTU, gecenAsli, REFUND_REWRITE } from '@shared/degisim';
 import { islemKoduBicimi, ISLEM_KODU_BICIM_METNI, islemKoduNormal, islemKoduTumGecmis } from '@shared/islem-kodu';
 import { tl } from '@shared/money';
 import { islemKoduAcik } from '@shared/profil';
@@ -168,6 +168,17 @@ export function islemKoduAsimKaydi(t: Tx, fx: Effects, actor: Actor, karar: Isle
   });
 }
 
+type OdemeRow = typeof schema.payments.$inferSelect;
+
+/**
+ * Değişimle geçen ödemenin asıl fişteki ödemesi (`gecis`: geçerken yazılan ödemenin kimliği; `kaynak`: asıl fişin ödemeleri).
+ * 0.104.0'dan önceki kayıtta kaynak yazılı değildir: aynı tür ve koddaki ödemeler
+ */
+const kaynakOdemeleri = (x: typeof schema.exchanges.$inferSelect, gecis: string, p: OdemeRow, kaynak: readonly OdemeRow[]): OdemeRow[] => {
+  const kaynagi = x.receipt.kaynaklar?.[gecis];
+  return kaynak.filter((k) => (kaynagi ? k.id === kaynagi : k.methodId === p.methodId && (k.reference ?? '') === (p.reference ?? '')));
+};
+
 /**
  * Önceki günün fişinden değişimle bugünün satışına geçen ödemeler (docs/kenya/iade-tasarim.md §9): para o gün alınmıştır,
  * bugünün ekstresinde ve kart cihazının raporunda yoktur. Bugünün fişinden geçen ödeme bugün alınmıştır ve sayılmaz; o fiş de
@@ -183,12 +194,50 @@ export function oncekiGundenGecenler(t: Tx | DB, dayId: string): Set<string> {
     for (const p of satis) {
       const gecis = gecenAsli(p, satis);
       if (!gecis) continue;
-      const kaynagi = x.receipt.kaynaklar?.[gecis];
-      const asil = kaynak.filter((k) => (kaynagi ? k.id === kaynagi : k.methodId === p.methodId && (k.reference ?? '') === (p.reference ?? '')));
+      const asil = kaynakOdemeleri(x, gecis, p, kaynak);
       if (x.returnId || (asil.length > 0 && asil.every((k) => gecen.has(k.id)))) gecen.add(p.id);
     }
   }
   return gecen;
+}
+
+/**
+ * Bugünün fişi değişince ödemesi bölünebilir: kalanı eski satışta yeniden yazılır, iade edilen kısmı yeni satışa geçer. Müşteri
+ * cihazda bir kez ödemiştir. Dönen küme, asıl ödemesi başka bir satırla zaten sayılan ödemeler (asıl ödeme başına ilk satır
+ * dışındakiler): gün sonu sayımının işlem sayısı bunları saymaz (docs/kenya/iade-tasarim.md §9). `odemeler`: günün iptal
+ * edilmemiş ödemeleri. Günde kendi fişinden değişim yoksa boş; asıl ödemesi belirsiz eski kayıt ayrı işlem sayılır
+ */
+export function ayniCekimdenOdemeler(t: Tx | DB, dayId: string, odemeler: readonly OdemeRow[]): Set<string> {
+  const tekrar = new Set<string>();
+  const degisimler = t.select().from(schema.exchanges).where(and(eq(schema.exchanges.dayId, dayId), isNull(schema.exchanges.returnId))).all();
+  if (!degisimler.length) return tekrar;
+  const satisin = new Map(degisimler.map((x) => [x.saleId, x]));
+  const siparis = new Map<string, OdemeRow[]>();
+  const odemeleri = (orderId: string) => {
+    const okunan = siparis.get(orderId) ?? t.select().from(schema.payments).where(eq(schema.payments.orderId, orderId)).all();
+    siparis.set(orderId, okunan);
+    return okunan;
+  };
+  /** Ödemenin cihazdan geçtiği asıl satır: iadenin yeniden yazdığı kalan ve değişimle geçen, zincirin başına kadar izlenir */
+  const cekim = (p: OdemeRow, derinlik = 0): string => {
+    if (!p.orderId || !p.note || derinlik > 100) return p.id;
+    if (p.note.startsWith(REFUND_REWRITE)) {
+      const asilId = p.note.slice(REFUND_REWRITE.length);
+      const asil = odemeleri(p.orderId).find((o) => o.id === asilId);
+      return asil ? cekim(asil, derinlik + 1) : p.id;
+    }
+    const x = p.note.startsWith(DEGISIM_NOTU) ? satisin.get(p.orderId) : undefined;
+    if (!x) return p.id;
+    const asillar = new Set(kaynakOdemeleri(x, p.id, p, odemeleri(x.orderId)).map((k) => cekim(k, derinlik + 1)));
+    return asillar.size === 1 ? [...asillar][0]! : p.id;
+  };
+  const sayilan = new Set<string>();
+  for (const p of odemeler) {
+    const c = cekim(p);
+    if (sayilan.has(c)) tekrar.add(p.id);
+    else sayilan.add(c);
+  }
+  return tekrar;
 }
 
 /**

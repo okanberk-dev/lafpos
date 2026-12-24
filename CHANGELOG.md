@@ -8,11 +8,11 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 - Mağazada önceki günün fişinden yapılan değişim ve iade gün sonunda kart ya da M-Pesa farkı göstermez: "Sistem" tutarı ve
   işlem sayısı bugün cihazdan geçendir, karta ya da M-Pesa'ya geri verilen düşülür; değişimle geçen ve geri verilen tutar
-  satırın altında yazar.
+  satırın altında yazar. Bugünkü fişin bir ürünü değişince kart ödemesi bir işlem sayılır.
 - Mağazada Yönetim › Personel'de yeni kişinin rolü Kasiyer gelir; listede görünen rol neyse o kaydedilir.
   AsilPOS Uzaktan'daki personel formu da mağazada böyledir, mağazada olmayan rolleri göstermez.
 - Mağazada kasiyer rolünün adı "Kasiyer"dir. Yönetim › Ayarlar ve yedek'te adisyon yerine satış ve fiş, menü yerine
-  ürünler yazar, M ve L boy alanları görünmez.
+  ürünler yazar, M ve L boy alanları görünmez; yetkilerin adları ve fiş yazıcısının açıklaması da mağazanın sözüyledir.
 
 ## 0.103.0 (23 Aralık 2026)
 

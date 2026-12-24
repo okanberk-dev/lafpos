@@ -173,7 +173,7 @@ export function PrinterCard() {
               disabled={savingOpt}
               onChange={(v) => void setOpt({ receiptInfoSlip: v }, v ? t('ayarlar.yazici.musteriAcildi') : t('ayarlar.yazici.musteriKapandi'))}
               label={t('ayarlar.yazici.musteri')}
-              hint={t('ayarlar.yazici.musteriIpucu')}
+              hint={t(kapiAcik('masa', profil) ? 'ayarlar.yazici.musteriIpucu' : 'ayarlar.yazici.musteriIpucuMagaza')}
             />
             {/* Yazıcı kâğıdın sağını kesiyorsa: gövde sağdan daralır (print.tsx `sagPay`); sonucu yukarıdaki deneme fişi gösterir */}
             <div className="pt-1">

@@ -324,6 +324,8 @@ const ESKI: [DilAnahtari, string][] = [
   ['ayarlar.isletme.fisAltiIpucuMagaza', 'fişe “mali değeri yoktur” kendiliğinden yazılır'],
   ['ayarlar.isletme.musteriAdiIpucuMagaza', 'satışa müşteri bağlıysa adı fişe yazılır'],
   ['ayarlar.neden.zayiIpucuMagaza', 'ör. kırıldı, hasarlı'],
+  ['ayarlar.neden.odenmezIpucuMagaza', 'ör. personel kullanımı, patron hesabı'],
+  ['ayarlar.yazici.musteriIpucuMagaza', 'fiş numarası büyük, kalemler; “mali değeri yoktur” yazar'],
   ['ayarlar.otoGunSonu.ipucuMagaza', 'açık satış varsa alınmaz; sayım sonra Kasa föyünden girilir; {gece}'],
   ['ayarlar.surum.gunAcikOnayNotMagaza', 'Yeni sürüm varsa hemen kurulur: AsilPOS bir dakika kadar kapanır, tabletler bekler, açık satışlar kaybolmaz. Vazgeçerseniz gün sonundan sonra kendiliğinden kurulur'],
   ['ayarlar.deneme.notMagaza', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur. Denemeniz bitince aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kurulum}) kalır.'],

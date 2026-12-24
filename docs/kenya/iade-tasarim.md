@@ -246,7 +246,9 @@ değişimsiz iade de). Değişimle geçen para iadenin de yeni satışın da iç
 düşülür. Örnek: dün kartla 295, yeni ürün 395, fark nakit; bugünün öbür kart satışı 4.463 ise kart satırı 4.758 taşır, sayım
 4.463 bekler. Dün kartla 4.463, yeni ürün 4.250, 213 karta döner; öbür kart satışı 1.000 ise sayım 787 bekler. Geçen ödemenin
 tutarı ve sayısı özetin ödeme satırında `oncekiGunden` ve `oncekiGundenAdet` olarak ayrılır (yalnız nakit dışı türde ve böyle
-bir değişim varsa): satırın işlem sayısı onu saymaz, altında geçen ve geri verilen tutar ayrı yazar. Bugün satışı olmayan ama
+bir değişim varsa): satırın işlem sayısı onu saymaz, altında geçen ve geri verilen tutar ayrı yazar. Bugünün fişinin bir
+kısmı değişince ödemesi ikiye bölünür (eski satışta kalan, yeni satışa geçen); cihazda tek işlem olduğundan fazlası
+`ayniCekimAdet` ile sayıdan düşer, Z satırının sayısı değişmez. Bugün satışı olmayan ama
 iadesi olan türün de satırı vardır; beklenen eksiyse (geri verilen alınandan fazla) ekran tutarı eksiyle gösterir ve kutu
 çizmez, eksi sayım yazılmaz. Satırın tutarı, toplamlar, vergi, Z ve panelin gövdesi değişmez.
 
