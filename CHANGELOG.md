@@ -7,8 +7,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 ## 0.105.0 (24 Aralık 2026)
 
 - Mağazada sayıma, mal kabule ya da stok çıkışına okutulan ürün, kasadan yanıt gelmese de bir kez sayılır. Yanıtı gelmeyen
-  okutma ekranda "Sayıldığı doğrulanmadı" diye durur ve kendiliğinden yeniden gönderilir; sayfa yenilense de kaybolmaz.
-  Ürünü yeniden okutmayın. Aynı üründen iki adet okuttuysanız ikisi de sayılır.
+  okutma ekranda "Sayıldığı doğrulanmadı" diye durur ve kendiliğinden yeniden gönderilir; sayfa yenilense de kaybolmaz,
+  aynı cihazda stok ekranı açık başka sekmede de görünür. Ürünü yeniden okutmayın. Aynı üründen iki adet
+  okuttuysanız ikisi de sayılır.
 - Sayılmayan okutma "Sayılmadı" diye nedeniyle görünür; "Yeniden gönder" ya da "Kaldır" ile siz karar verirsiniz. Belge bu
   arada kapandıysa Yönetim › Stok bunu belgenin numarasıyla söyler; panelin belgeye yazmadığı okutma da "Sayılmadı" diye kalır.
 - Mağazada gün sonu sayımında kart ve M-Pesa satırının değişim ve iade notu telefonda satırın bütün enini kullanır.

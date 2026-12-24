@@ -1,8 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { cevir, type Dil, etkinDil } from '@shared/dil';
 import { STOK_OLAY_ADET_EN_COK, type StokBelgeOkutmalariDTO, type StokOkutmaDTO } from '@shared/stok-belgesi';
-import { errorMessage, get, post } from './api';
+import { ApiError, errorMessage, get, post } from './api';
 import type { Ceviri } from './dil';
-import type { OkutmaSonucu } from './okutma-kuyrugu';
+import type { BekleyenOkutma, OkutmaSonucu } from './okutma-kuyrugu';
 import { KOPMA_MS, type OkuyucuAyari } from './okuyucu/algilayici';
 
 /**
@@ -32,12 +33,19 @@ export const okutmaSorgusu = (belge: number | null) => ({
 /** Belgenin okutmaları yeniden okunur (okutma sayıldı) */
 export const okutmalariYenile = (qc: QueryClient, belge: number) => void qc.invalidateQueries({ queryKey: anahtar(belge) });
 
+/** "Sayılmadı" diye duran okutmanın nedeni, okuyanın dilinde (okutma başka dilde bir ekranda reddedilmiş olabilir) */
+export function okutmaNedeni(o: BekleyenOkutma, dil: Dil = etkinDil()): string | null {
+  if (o.durum !== 'sayilmadi') return null;
+  if (o.panelYazmadi) return cevir(dil, 'stok.okutma.panelYazmadi');
+  return o.ret ? errorMessage(new ApiError(o.ret.durum, o.ret.ileti, o.ret.kod, o.ret.veri), dil) : null;
+}
+
 /**
  * Kasanın yanıtladığı okutmanın bildirimi. Hızlı sayılan okutma listede görünür, söylenmez; geç yanıtlanan söylenir, çünkü
  * ekranda "doğrulanmadı" ya da "sayılmadı" diye durmuştu. O arada geri alınmış okutmaya "sayıldı" denmez
  */
 export function okutmaBildirimi(t: Ceviri, s: OkutmaSonucu): { tur: 'ok' | 'warn' | 'err'; metin: string } | null {
-  if ('hata' in s) return { tur: 'err', metin: errorMessage(s.hata) };
+  if ('sayilmadi' in s) return { tur: 'err', metin: okutmaNedeni(s.okutma) ?? t('stok.okutma.sayilmadi') };
   if (!s.gecikti || s.sayildi.geriAlindi) return null;
   const ad = s.sayildi.ad ?? s.okutma.kod;
   // Panel gönderimin bazı okutmalarını yazmadı, hangileri olduğunu söylemedi

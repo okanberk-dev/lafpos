@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Dil, etkinDiliKur } from '@shared/dil';
 import type { StokAcikBelgeDTO } from '@shared/stok-belgesi';
 import { trCeviri } from '../src/lib/dil';
-import { okutmaBildirimi } from '../src/lib/belgeOkutma';
+import { okutmaBildirimi, okutmaNedeni } from '../src/lib/belgeOkutma';
 import { OkutmaKuyrugu, okutmaZamanlama, type OkutmaSonucu } from '../src/lib/okutma-kuyrugu';
 
 /**
@@ -68,6 +69,7 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
 });
 afterEach(() => {
+  etkinDiliKur('tr');
   vi.useRealTimers();
   globalThis.fetch = gercekFetch;
 });
@@ -183,8 +185,9 @@ describe('okutma kuyruğu', () => {
     s.k.okut(SAYIM, 'C', 1);
     await gec(60_000);
     expect(istekler).toHaveLength(2);
-    expect(s.k.anlik()).toMatchObject([{ kod: 'B', durum: 'sayilmadi', neden: 'Belge açık değil' }, { kod: 'C', durum: 'sayilmadi' }]);
-    expect(s.sonuclar.every((x) => 'hata' in x)).toBe(true);
+    expect(s.k.anlik()).toMatchObject([{ kod: 'B', durum: 'sayilmadi' }, { kod: 'C', durum: 'sayilmadi' }]);
+    expect(s.k.anlik().map((o) => okutmaNedeni(o))).toEqual(['Belge açık değil', 'Belge açık değil']);
+    expect(s.sonuclar.every((x) => 'sayilmadi' in x)).toBe(true);
     // Yenilenen sayfada da durur
     expect(sayfa().gorunen()).toEqual([['B', 'sayilmadi'], ['C', 'sayilmadi']]);
     const [b, c] = s.k.anlik();
@@ -205,7 +208,7 @@ describe('okutma kuyruğu', () => {
     ilk.k.yenidenGonder(id);
     // Daha istek yoldayken: ekranda da cihazda da belirsiz, nedeni silinmiş, kaldırılamaz
     expect(ilk.k.anlik()).toMatchObject([{ durum: 'belirsiz' }]);
-    expect(ilk.k.anlik()[0]!.neden).toBeUndefined();
+    expect(okutmaNedeni(ilk.k.anlik()[0]!)).toBeNull();
     ilk.k.kaldir(id);
     expect(JSON.parse([...depo.values()][0]!)).toMatchObject({ id, durum: 'belirsiz' });
     await gec(0);
@@ -223,7 +226,7 @@ describe('okutma kuyruğu', () => {
     s.k.yenidenGonder(s.k.anlik()[0]!.id);
     await gec(60_000);
     expect([istekler.length, s.gorunen(), sayilan.size]).toEqual([2, [['B', 'sayilmadi']], 0]);
-    expect(JSON.parse([...depo.values()][0]!)).toMatchObject({ durum: 'sayilmadi', neden: s.k.anlik()[0]!.neden });
+    expect(JSON.parse([...depo.values()][0]!)).toEqual(s.k.anlik()[0]);
   });
 
   it('iki sekme: birinin yeniden gönderdiği ya da reddedilen okutmanın durumu öbüründe de değişir', async () => {
@@ -239,7 +242,7 @@ describe('okutma kuyruğu', () => {
     await gec(0);
     olayGonder(b);
     expect(b.k.anlik()).toMatchObject([{ id, durum: 'belirsiz' }]);
-    expect(b.k.anlik()[0]!.neden).toBeUndefined();
+    expect(okutmaNedeni(b.k.anlik()[0]!)).toBeNull();
     b.k.kaldir(id);
     expect([b.gorunen(), depo.size]).toEqual([[['B', 'belirsiz']], 1]);
     // İlk sekme kapanır: öbürü aynı kimlikle kendisi dener
@@ -249,7 +252,8 @@ describe('okutma kuyruğu', () => {
     await gec(2_000);
     expect([istekler.length, kimlikler(), b.gorunen()]).toEqual([n + 1, [id], [['B', 'sayilmadi']]]);
     olayGonder(a);
-    expect(a.k.anlik()).toMatchObject([{ durum: 'sayilmadi', neden: 'Belge açık değil' }]);
+    expect(a.gorunen()).toEqual([['B', 'sayilmadi']]);
+    expect(okutmaNedeni(a.k.anlik()[0]!)).toBe('Belge açık değil');
   });
 
   it('sıradaki okutma beklerken öbür sekmede reddedildiyse kendiliğinden yeniden gitmez', async () => {
@@ -263,7 +267,7 @@ describe('okutma kuyruğu', () => {
     s.k.yenidenGonder();
     // Baştaki yanıt beklenirken
     const [anahtar, deger] = [...depo].find(([, v]) => JSON.parse(v).kod === 'C')!;
-    s.k.depoOlayi(anahtar, JSON.stringify({ ...JSON.parse(deger), durum: 'sayilmadi', neden: 'x' }));
+    s.k.depoOlayi(anahtar, JSON.stringify({ ...JSON.parse(deger), durum: 'sayilmadi' }));
     hep = null;
     await gec(60_000);
     expect([istekler.map((i) => i.kod), s.gorunen()]).toEqual([['B', 'B'], [['C', 'sayilmadi']]]);
@@ -275,7 +279,7 @@ describe('okutma kuyruğu', () => {
     s.k.okut(SAYIM, 'B', 1);
     await gec(2_100);
     const [anahtar, deger] = [...depo][0]!;
-    const redli = JSON.stringify({ ...JSON.parse(deger), durum: 'sayilmadi', neden: 'x' });
+    const redli = JSON.stringify({ ...JSON.parse(deger), durum: 'sayilmadi' });
     depo.set(anahtar, redli);
     s.k.depoOlayi(anahtar, redli);
     expect(s.gorunen()).toEqual([['B', 'belirsiz']]);
@@ -292,8 +296,8 @@ describe('okutma kuyruğu', () => {
     s.k.okut(SAYIM, 'B', 2);
     await gec(2_000);
     expect(s.k.anlik()).toMatchObject([{ kod: 'B', durum: 'sayilmadi', panelYazmadi: true }]);
-    expect(s.k.anlik()[0]!.neden).toMatch(/paneli bu okutmayı belgeye yazmadı/);
-    expect(okutmaBildirimi(trCeviri, s.sonuclar[0]!)).toEqual({ tur: 'err', metin: s.k.anlik()[0]!.neden });
+    expect(okutmaNedeni(s.k.anlik()[0]!)).toMatch(/paneli bu okutmayı belgeye yazmadı/);
+    expect(okutmaBildirimi(trCeviri, s.sonuclar[0]!)).toEqual({ tur: 'err', metin: okutmaNedeni(s.k.anlik()[0]!) });
     // Yenilenen sayfada da durur; aynı kimlik yeniden gitse de sonuç değişmez
     const yeni = sayfa();
     const id = yeni.k.anlik()[0]!.id;
@@ -377,5 +381,154 @@ describe('okutma kuyruğu', () => {
     depo.set('asilpos.token', 't');
     expect(sayfa().gorunen()).toEqual([]);
     expect([...depo.keys()]).toEqual(['asilpos.token']);
+  });
+});
+
+/**
+ * Aynı cihazda birkaç sekme: birinin depoya yazdığı öbürlerine tarayıcının `storage` olayıyla gider (yazana gitmez, değer
+ * aynıysa hiç gitmez). `ol`: sekme kapandı, artık ne yazar ne duyar
+ */
+describe('stok ekranı açık öbür sekme', () => {
+  type Sekme = { k: OkutmaKuyrugu; sonuclar: OkutmaSonucu[]; ekran: () => void; cizim: () => number; gorunen: () => string[][]; ol: () => void };
+  let sekmeler: Set<Sekme>;
+  beforeEach(() => void (sekmeler = new Set()));
+
+  function sekme(ac = true): Sekme {
+    let cizim = 0;
+    const duyur = (anahtar: string, yeni: string | null) =>
+      queueMicrotask(() => {
+        for (const s of sekmeler) if (s !== ben) s.k.depoOlayi(anahtar, yeni);
+      });
+    const yerel = {
+      ...depoOf(depo),
+      get length() {
+        return depo.size;
+      },
+      setItem: (k: string, v: string) => {
+        if (depo.get(k) === v) return;
+        depo.set(k, v);
+        duyur(k, v);
+      },
+      removeItem: (k: string) => void (depo.delete(k) && duyur(k, null)),
+    };
+    const k = new OkutmaKuyrugu(() => (sekmeler.has(ben) ? yerel : null));
+    const sonuclar: OkutmaSonucu[] = [];
+    k.sonucDinle((s) => sonuclar.push(s));
+    let kapat = () => undefined as void;
+    const ekran = () => void (kapat = k.abone(() => void cizim++));
+    const ben: Sekme = { k, sonuclar, ekran, cizim: () => cizim, gorunen: () => k.anlik().map((o) => [o.kod, o.durum]), ol: () => (kapat(), void sekmeler.delete(ben)) };
+    sekmeler.add(ben);
+    if (ac) ekran();
+    return ben;
+  }
+
+  it('yanıtı gelmeyen okutma açık duran öbür sekmede de "belirsiz" görünür; okutan sekme kapanınca aynı kimlikle oradan gider, bir kez sayılır', async () => {
+    const b = sekme();
+    const a = sekme();
+    hep = 'ag';
+    a.k.okut(SAYIM, 'B', 2);
+    await gec(0);
+    a.k.okut(SAYIM, 'C', 1);
+    await gec(0);
+    expect([a.gorunen(), b.gorunen()]).toEqual([[['B', 'belirsiz'], ['C', 'belirsiz']], [['B', 'belirsiz'], ['C', 'belirsiz']]]);
+    expect(b.k.anlik().map((o) => o.id)).toEqual(a.k.anlik().map((o) => o.id));
+    a.ol();
+    hep = null;
+    await gec(10_000);
+    expect([kimlikler().length, [...sayilan.values()].map((g) => [g.kod, g.adet]), b.gorunen(), depo.size]).toEqual([2, [['B', 2], ['C', 1]], [], 0]);
+    expect(b.sonuclar.map((s) => s.gecikti)).toEqual([true, true]);
+  });
+
+  it('okutan sekme yanıt beklerken kapanırsa okutma öbür sekmede 2 sn sonra görünür ve aynı kimlikle gider', async () => {
+    const b = sekme();
+    const a = sekme();
+    sira = ['yazip-sus'];
+    a.k.okut(SAYIM, 'B', 1);
+    await gec(500);
+    a.ol();
+    expect(b.gorunen()).toEqual([]);
+    await gec(okutmaZamanlama.yavasMs);
+    expect(b.gorunen()).toEqual([['B', 'belirsiz']]);
+    await gec(2_000);
+    expect([istekler.length, kimlikler().length, sayilan.size, b.gorunen(), depo.size]).toEqual([2, 1, 1, [], 0]);
+  });
+
+  it('hemen sayılan okutma öbür sekmede hiç görünmez, oradan ikinci istek çıkmaz', async () => {
+    const b = sekme();
+    const a = sekme();
+    for (const kod of ['B', 'C']) a.k.okut(SAYIM, kod, 1);
+    await gec(60_000);
+    expect([istekler.length, sayilan.size, b.cizim(), b.sonuclar, depo.size]).toEqual([2, 2, 0, [], 0]);
+  });
+
+  it('reddedilen okutma öbür sekmede de nedeniyle görünür, kendiliğinden gitmez; birinde kaldırılınca öbüründen de kalkar', async () => {
+    const b = sekme();
+    const a = sekme();
+    sira = [ret(409, 'belge_kapali')];
+    a.k.okut(SAYIM, 'B', 1);
+    await gec(60_000);
+    expect([istekler.length, b.gorunen(), okutmaNedeni(b.k.anlik()[0]!)]).toEqual([1, [['B', 'sayilmadi']], 'Belge açık değil']);
+    b.k.kaldir(b.k.anlik()[0]!.id);
+    await gec(0);
+    expect([a.gorunen(), b.gorunen(), depo.size]).toEqual([[], [], 0]);
+  });
+
+  it('stok ekranı kapalı sekme öbürünün okutmasını almaz, göndermez; ekran açılınca depodan okur. Süresi geçmiş ve bozuk kayıt alınmaz', async () => {
+    const b = sekme(false);
+    const a = sekme();
+    hep = 'ag';
+    a.k.okut(SAYIM, 'B', 1);
+    await gec(0);
+    a.ol();
+    await gec(60_000);
+    expect([istekler.length, b.gorunen()]).toEqual([1, []]);
+    b.ekran();
+    expect(b.gorunen()).toEqual([['B', 'belirsiz']]);
+    const [anahtar, deger] = [...depo][0]!;
+    const baska = (ek: object) => JSON.stringify({ ...JSON.parse(deger), id: 'y', ...ek });
+    const yeni = anahtar.replace(/okutma\..*/, 'okutma.y');
+    for (const v of ['{', 'null', null, baska({ id: 'z' }), baska({ an: Date.now() - 61 * 86400_000 })]) b.k.depoOlayi(yeni, v);
+    expect(b.gorunen()).toEqual([['B', 'belirsiz']]);
+  });
+});
+
+/** Ortak kasada satır sonraki kişiye de görünür: neden saklanan cümle değil, ekranın o anki dilinde kurulur (docs/10-DIL.md §2) */
+describe('sayılmayan okutmanın nedeni', () => {
+  const KAPALI = 'Belge #8 panelde açık değil; "Panelden belgeleri al" ile listeyi yenileyin';
+  /** Sunucu Türkçeyi hep gönderir, anahtarı yalnız Türkçe görmeyen kişiye ekler */
+  const kapali = (dil: Dil) => Response.json({ error: KAPALI, code: 'belge_kapali', ...(dil === 'tr' ? {} : { anahtar: 'hata.belge_kapali', degerler: { belge: 8 } }) }, { status: 409 });
+
+  it.each([['tr', 'en'], ['en', 'tr']] as const)('%s ekranda reddedilen okutmanın nedeni %s ekranda o dilde okunur', async (once, sonra) => {
+    const beklenen: Record<Dil, RegExp[]> = {
+      tr: [/^Belge #8 panelde açık değil; /, /^Asil yönetim paneli bu okutmayı belgeye yazmadı/],
+      en: [/^Document #8 isn’t open in the panel; /, /^The Asil admin panel didn’t record this scan/],
+    };
+    const denetle = (k: OkutmaKuyrugu, dil: Dil) => k.anlik().forEach((o, i) => expect(okutmaNedeni(o)).toMatch(beklenen[dil][i]!));
+    etkinDiliKur(once);
+    sira = [kapali(once), yazilmis({ durum: 'yazilmadi' })];
+    const s = sayfa();
+    s.k.okut(SAYIM, 'B', 1);
+    s.k.okut(SAYIM, 'C', 1);
+    await gec(0);
+    denetle(s.k, once);
+    s.kapat();
+    // Kişi değişti: aynı sayfanın kuyruğu ve yenilenen sayfa
+    etkinDiliKur(sonra);
+    const yeni = sayfa();
+    expect([s.k.anlik().length, yeni.k.anlik().length]).toEqual([2, 2]);
+    denetle(s.k, sonra);
+    denetle(yeni.k, sonra);
+  });
+
+  it('okutmanın öbür kesin retleri de Türkçe kaydedilse İngilizce ekranda çevrilir', async () => {
+    const retler = [['training_mode', 409, 'hata.okutma_deneme'], ['adetle_sayilmiyor', 409, 'hata.okutma_kesirli'], ['kod_bos', 400, 'hata.okutma_kod_bos'], ['okutma_kimligi', 409, 'hata.okutma_kimligi']] as const;
+    sira = [...retler.map(([code, status, anahtar]) => Response.json({ error: trCeviri(anahtar), code }, { status })), Response.json({ error: 'Bu kasa Asil yönetim paneline bağlı değil ya da stok kapalı', code: 'panel_bagli_degil' }, { status: 409 })];
+    const s = sayfa();
+    for (const kod of ['A', 'B', 'C', 'D', 'E']) s.k.okut(SAYIM, kod, 1);
+    await gec(0);
+    etkinDiliKur('en');
+    const nedenler = s.k.anlik().map((o) => okutmaNedeni(o)!);
+    expect(nedenler).toHaveLength(5);
+    for (const n of nedenler) expect(n).not.toMatch(/[ığşİĞŞ]|okutma/);
   });
 });

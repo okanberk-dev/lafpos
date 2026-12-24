@@ -5962,6 +5962,7 @@ export const tr = {
   'sunucu.stokSunucu.liste': 'Malzeme listesi alınamadı: {e}',
   'sunucu.stokSunucu.bicim': 'Asil yönetim panelinin yanıtı beklenen biçimde değil',
   'sunucu.stokSunucu.bagliDegil': 'Bu kasa Asil yönetim paneline bağlı değil; mal girişi Asil yönetim panelinden yapılır',
+  'sunucu.stokSunucu.panelsiz': 'Bu kasa Asil yönetim paneline bağlı değil ya da stok kapalı',
   'sunucu.stokSunucu.yenile': 'Formu yenileyip yeniden deneyin',
   'sunucu.stokSunucu.miktar': 'Miktar sıfırdan büyük olmalı',
   'sunucu.stokSunucu.enAz': 'En az bir malzeme seçin',

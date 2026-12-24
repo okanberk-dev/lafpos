@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
-import { ADET_AYARI, adetYazimi, geriAlIstegi, okutmaBildirimi, okutmalariYenile, okutmaSorgusu } from '@/lib/belgeOkutma';
+import { ADET_AYARI, adetYazimi, geriAlIstegi, okutmaBildirimi, okutmalariYenile, okutmaNedeni, okutmaSorgusu } from '@/lib/belgeOkutma';
 import { type Ceviri, useT } from '@/lib/dil';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { type BekleyenOkutma, okutmaKuyrugu, useBekleyenOkutmalar } from '@/lib/okutma-kuyrugu';
@@ -201,7 +201,7 @@ function Bekleyenler({ okutmalar }: { okutmalar: BekleyenOkutma[] }) {
             <span className="min-w-0 flex-1 basis-40">
               <span className="block text-sm font-medium text-[var(--admin-text)] [overflow-wrap:anywhere]">{o.kod}</span>
               <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{fmtDateTime(o.an)}</span>
-              {o.durum === 'sayilmadi' && o.neden && <span className="block text-xs text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">{o.neden}</span>}
+              {o.durum === 'sayilmadi' && <span className="block text-xs text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">{okutmaNedeni(o)}</span>}
               <span className="mt-1 flex">
                 <Badge tone={o.durum === 'sayilmadi' ? 'danger' : 'warning'}>{t(o.durum === 'sayilmadi' ? 'stok.okutma.sayilmadi' : 'stok.okutma.belirsiz')}</Badge>
               </span>

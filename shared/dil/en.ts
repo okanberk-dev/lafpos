@@ -5799,6 +5799,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'sunucu.stokSunucu.liste': 'The ingredient list couldn’t be fetched: {e}',
   'sunucu.stokSunucu.bicim': 'The Asil admin panel’s answer isn’t in the expected form',
   'sunucu.stokSunucu.bagliDegil': 'This till isn’t connected to the Asil admin panel; goods are received in the Asil admin panel',
+  'sunucu.stokSunucu.panelsiz': 'This till isn’t connected to the Asil admin panel, or stock is turned off',
   'sunucu.stokSunucu.yenile': 'Refresh the form and try again',
   'sunucu.stokSunucu.miktar': 'The quantity must be above zero',
   'sunucu.stokSunucu.enAz': 'Choose at least one ingredient',
