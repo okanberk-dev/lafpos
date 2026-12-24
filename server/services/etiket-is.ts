@@ -259,7 +259,7 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
   isKilidi(true);
   /** Yazıcı bu işte dilindeki soruya yanıt vermediyse bir daha sorulmaz (her soru beklemeyle geçer) */
   let sorulur = true;
-  let baytlar: { anahtar: string; ver: (kopya: number) => Uint8Array } | null = null;
+  let baytlar = null as { anahtar: string; ver: (kopya: number) => Uint8Array } | null;
   const beklemeyeAl = (neden: BeklemeNedeni | null) => {
     const asama = neden ? 'bekliyor' : 'suruyor';
     if (i.asama === asama && i.neden === neden) return;
@@ -388,6 +388,6 @@ export function etiketEkrani(): EtiketEkraniDTO {
     ayar: etiketAyariDTO(),
     is: etiketIsi(),
     urunlerAlindi: panel.kip === 'site' ? site : panel.lastSuccessAt,
-    gunAcik: panel.gunAcik,
+    gunAcik: panel.gunAcik === true,
   };
 }

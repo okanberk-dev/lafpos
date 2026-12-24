@@ -232,6 +232,15 @@ const ENTRIES: Entry[] = [
         : `Önce ürünü iade alın: bugünün satışında [[Siparişler › Kapanan]]’da satışı açıp [[Kalem iade et]]’e basın; yetkili onaylar. Para müşterinin ödediği yoldan geri verilir. Sonra [[Değişim için yeni satış]]’a basın, yeni ürünü okutun ve tam fiyatını alın.`,
   },
   {
+    // Yalnız etiket basımı açık mağaza
+    id: 'etiket',
+    group: 'satis',
+    show: (c) => ekAcik('magazaEtiket', c.profil) && c.can('etiket.bas'),
+    question: 'Etiket nasıl basılır?',
+    answer: () =>
+      '[[İşlemler › Etiket bas]]’ta ürünü okutun ya da arayın, kaç etiket istediğinizi yazıp basın. Etikette kasanın aldığı fiyat yazar. [[İndirimdekiler]] indirimdeki ürünleri listeye ekler; eski fiyatın üstü çizili basılsın mı diye bir kez sorulur. Panelde fiyat değiştiyse önce [[Ürünleri yenile]]’ye basın. Yeni yazıcıda ve etiketin boyu değişince ayar yetkisi olan biri [[Etiketi hizala]]’ya bir kez basar. Etiket biterse ruloyu takın, baskı sürer.',
+  },
+  {
     id: 'odeme-duzelt',
     group: 'satis',
     show: any('odeme.al'),

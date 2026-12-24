@@ -452,6 +452,31 @@ verisine ve Uzaktan özetine yazılmaz (Uzaktan'ın ayar farkı eksik alanı var
 şube profili uygulanınca): işyeri nüshası ve KDV dökümü kapalı, sağ boşluk 4 mm; sahibin sonraki seçimi ezilmez. Kafede ve
 fişi Türkçe olan mağazada hiçbir şey değişmez. Denetim: `tests/magaza-fisi-ayari.test.ts`, `tests/fis-kenya.test.ts`,
 `tests/fis-bicimi.test.ts`, `e2e/fis.mjs` (iki yolda 4 mm payla bütün örnek fişler, iade kodu görüntüden okunur).
+**Etiket yazıcısı ve Etiket bas ekranı (0.105.0, 24 Aralık 2026; yalnız etiket basımı açık mağazada).** Yazıcı USB'ye
+takılır, sürücü kurulmaz; kasa onu birkaç saniyede bulur. Tek renk doğrudan termal, 203 dpi, TSPL ya da ZPL konuşan bir
+model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Brother QL uygun değil.
+
+- **İlk kullanım:** Yönetim › Etiket (ya da satışta İşlemler › Etiket bas) › Etiket yazıcısı kartı: etiketin boyunu seçin
+  (40 x 30, 50 x 30, 58 x 40, 60 x 40 mm), **Etiketi hizala**'ya basın (yazıcı iki etiketin arasını öğrenir), sonra **Deneme etiketi
+  bas**. Yazı kayıksa **Yazıyı kaydır**, soluksa **Baskı koyuluğu**. Bu ayarlar `ayar.yonet` ister, etiket basmak
+  `etiket.bas` (kasiyer ve müdürde açık gelir).
+- **Hangi yazıcı:** etiket yazıcısı olduğu kesin olan tek yazıcı kendiliğinden bağlanır. Emin olunamıyorsa ya da birden çoksa
+  kart sorar, sorulmadan hiçbir yazıcıya bir şey gönderilmez. Fişler için seçilmiş yazıcı alınmaz; fişlerin kendiliğinden
+  gittiği yazıcı ancak onayla etiket yazıcısı olur. Seçim yazıcının kimliğiyle saklanır (`sync_state` `etiket.yazici`),
+  başka USB kapısında da tanınır.
+- **Etiketteki fiyat:** ürün yazıcıya gitmeden hemen önce kasadan yeniden okunur. Ekranda görülenden başkaysa o ürün
+  basılmaz ve listelenir. Üstü çizili eski fiyat panelin liste fiyatıdır (indirimdeyse); her listede sorulur, elle yazılmaz.
+  Gün kapalıyken panelde değişen fiyat için ekrandaki **Ürünleri yenile**.
+- **Baskı işi** (`server/services/etiket-is.ts`; `sync_state` `etiket.is`): aynı anda tek iş, kopyalar en çok beşerli gider.
+  Etiket biter ya da kapak açılırsa iş bekler, düzelince sürer. Sunucu kapanır ya da yazıcı çıkarılırsa iş yarıda kalır ve
+  kendiliğinden sürmez: ekran son etiketin çıkıp çıkmadığını sorar. Biten ya da durdurulan iş denetim kaydına bir satır
+  yazar.
+- **Köprü** (`server/lib/etiket-kopru.ts`): sunucunun açtığı küçük bir PowerShell süreci, klasörü veri klasöründeki
+  `etiket-kopru`; özellik açılınca başlar, kapanınca durur, kafede hiç çalışmaz. Windows dışında ekran bunu söyler.
+- **Deneme yazıcısı:** `ASILPOS_ETIKET_SANAL=1` ile sunucu gerçek yazıcı aramaz, giden baytları veri klasöründeki
+  `etiket-sanal.bin`'e ekler (geliştirme, demo ve e2e). Denetim: `tests/etiket-kasa.test.ts`, `tests/etiket-kopru.test.ts`,
+  `tests/etiket-cizim.test.ts` ve `e2e/perakende.mjs` `etiketAkisi`.
+
 Mağazanın fiyatsız hediye fişi (0.95.0; `print.tsx` `HediyeFisi`) aynı iki yoldan ve aynı payla basılır; KDV ayarına bakmaz,
 vergi hiç yazmaz.
 

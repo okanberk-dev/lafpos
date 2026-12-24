@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { type Etiket, etiketBirimi, indirimYuzdesi, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
 import { etiketMetni, yazilabilir } from '@shared/etiket-barkod';
-import { ayarTasiyor, type EtiketKutusu, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
+import { ayarTasiyor, barkodSorunu, denemeEtiketi, type EtiketKutusu, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
 import { metinCiz, yaziBoyu, yaziEni } from '@shared/etiket-harf';
 import { YAZI_KALIN, YAZI_NORMAL } from '@shared/etiket-yazi';
 import type { Raster } from '@shared/raster';
@@ -471,3 +471,18 @@ const KILITLI: Record<RuloBoyu, Record<string, string>> = {
     'TRY, indirimli': '3ddbf8e9284e8c922334457f78e16cf078dea0d9a4be02e597738f783e23a0da',
   },
 };
+
+describe('deneme etiketi ve satırdaki barkod uyarısı', () => {
+  it.each(Object.entries(RULO_HAZIR))('%s: deneme etiketinin çerçevesi içeride, barkodu okunur', async (_ad, rulo) => {
+    const r = denemeEtiketi(rulo, 'Test label');
+    for (let x = 0; x < r.width; x++) expect(siyahMi(r, x, 0) || siyahMi(r, x, r.height - 1)).toBe(false);
+    expect(siyahMi(r, r.width >> 1, 9)).toBe(true);
+    expect(await okuyucu(r)).toEqual(['EAN13 2000000000008']);
+  });
+
+  it('satırdaki neden çizimin nedeniyle aynı', () => {
+    for (const rulo of Object.values(RULO_HAZIR))
+      for (const barkod of [null, '6001234500012', '6001234500013', 'PIL-WHT-5070', 'COK-UZUN-BIR-STOK-KODU-2026-A', 'şüphe'])
+        expect(barkodSorunu(barkod, rulo), `${rulo.en} ${barkod}`).toBe(etiketYerlesimi({ ad: 'A', nitelik: '', fiyat: 100, eskiFiyat: null, birim: '', barkod, sku: null, para: KES }, rulo).barkodNedeni ?? null);
+  });
+});

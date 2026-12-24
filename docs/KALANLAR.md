@@ -72,18 +72,23 @@ Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında
 - **Açılış sırası baştan sona denendi (24 Aralık 2026):** yerelde, uydurma ürün ve satışlarla üç gün; kasa, panelin Kasa
   raporu, Satışlar ve aylık dosya aynı tutarı gösterdi. Çıkan kasa kusurları 0.104.0'da düzeldi. Denenmeyenler: Uzaktan'ın
   bu sıradaki ekranları ve gerçek donanım (yazıcı, okuyucu, çekmece).
-- **Yapılıyor: Kasada Etiket bas ekranı ve kendiliğinden bağlanan etiket yazıcısı.** Çizim (445) ve köprü (446) bu dalda birleşir; indirimli etikette eski fiyat üstü çizili basılır, etiket her zaman kasanın alacağı fiyatı gösterir.
-- **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
-  yalnız `etiket` özelliği açık mağazada; kafede yok. Etiket ekranı ve basımı henüz yok. Gerçek yazıcıyla denenecek: ikisi
-  takılıyken fişler fiş yazıcısından çıkar. Aynı dalda "Bölüm sayımı"nın adı "Kategori sayımı" oldu.
-- **Etiket yazıcısı, kalan:** etiketin çizimi ve yazıcı dilleri (`shared/etiket-*.ts`) hazır, henüz hiçbir ekran
-  kullanmıyor; etiket ekranı sonraki dilimde.
-- **USB etiket yazıcısı köprüsü hazır, henüz çalıştırılmıyor** (dal `etiket-kopru`, #446; sürüm ve göç yok;
-  `server/lib/etiket-kopru.ts`, betiği `etiket-kopru-betik.ts`): takılı USB yazıcıları bulur, Windows kapısına ve yazıcı
-  adına bağlar, seçilene doğrudan yazar, kâğıt bitince bekler. `SanalYazici` aynı yüzün demo ve e2e için denemesi. Etiket
-  ekranının dilimi açar: klasörü `configure({ dir })` ile veri klasöründen verir, köprüyü yalnız etiket özelliği açık
-  mağazada başlatır. CI'ın "windows" işi derlenmeyi, listelemeyi, kapanmayı ve
-  (yazıcı yerine bir boruyla) yazımı, beklemeyi ve iptali dener; gerçek yazıcıya yazma mağazada denenecek.
+- **Kasada Etiket bas ekranı ve kendiliğinden bağlanan etiket yazıcısı, yazıldı** (0.105.0, göç yok; dal `etiket-ekrani`,
+  #447; çizim #445, köprü #446 ve fiş yazıcısı koruması #444 (0.104.1) içinde; docs/05 §3 "Etiket yazıcısı"). Yalnız
+  `etiket` özelliği açık mağazada; kafede ekran, uç, yetki ve köprü yok. Etikette kasanın o an aldığı fiyat yazar, eski
+  fiyat panelin liste fiyatıdır. **Gerçek yazıcıya hiç basılmadı;** mağazada, gerçek yazıcıyla sırayla bakılacak:
+  1. Yazıcı üreticinin sürücüsü kurulmadan görünür ve basar; sürücü kuruluyken yeniden.
+  2. Her yazıcının USB kapısı ve Windows'taki adı doğru eşleşir.
+  3. Etiketi hizala çalışır; deneme etiketi ters, kaymış ya da kesik değildir, her baskıda bir etiket ilerler. Koyuluğun üç
+     basamağı da denenir (değerleri kâğıtta görülmedi).
+  4. Kasanın okuyucusu 40 mm (ince çizgi 2 nokta) ve 50 mm (3 nokta) etiketteki barkodu okur. 2 nokta okunmazsa 40 x 30
+     hazır boylardan çıkar (`RULO_HAZIR`).
+  5. Etiket bitince ve kapak açıkken ekran bunu söyler, rulo takılınca baskı sürer; fişi çekip takma, başka USB kapısı,
+     açılışta kapalı yazıcı.
+  6. İki yazıcı takılıyken on fiş fiş yazıcısından çıkar, etiket yazıcısından hiç çıkmaz.
+  7. Gün kapalıyken panelde değişen fiyat: Ürünleri yenile, sonra indirimli etiket.
+  8. Mağazanın profilinde `etiket` özelliği var (panelden açılır).
+- **Etiket, sonraki dilimler:** fiyatı değişenlerin ve hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
+  etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Okutma kimliği:** okutmanın kimliğini tarayıcı versin, sunucu denetlesin; yanıtı kaybolan okutma stok belgesinde iki
      kez sayılmasın (`server/sync/stok-belgesi.ts`, `server/routes/stok.ts`). Adedi etkiler, bağımsız inceleme ister.

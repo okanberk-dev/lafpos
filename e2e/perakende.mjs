@@ -5828,13 +5828,18 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
 
       adim = 'baskı ve hemen ardından okutma';
       const once = giden().length;
+      const oncekiIs = (await a.call('kasa', 'GET', '/etiket')).is?.id;
       await page.route('**/api/etiket/is', async (route) => {
         await new Promise((r) => setTimeout(r, 700));
         await route.continue();
       });
       await dugme.click({ timeout: 5000 });
       await okut(page, KUMAS);
-      await page.getByText('3 labels sent to the printer').waitFor({ timeout: 15000 });
+      await until(async () => {
+        const { is } = await a.call('kasa', 'GET', '/etiket');
+        return is && is.id !== oncekiIs && is.asama === 'bitti';
+      }, 15000, 'baskı bitmedi');
+      await page.locator('[data-etiket-is="bitti"]').getByText('3 labels sent to the printer', { exact: true }).waitFor({ timeout: 15000 });
       await bekle('Linen Fabric', 1);
       if (await adet('Cotton Pillow').count()) failures.push(`${where}: basılan ürün listede kaldı`);
       if (isler.length !== 1) failures.push(`${where}: ${isler.length} iş başladı (1 beklenirdi)`);
