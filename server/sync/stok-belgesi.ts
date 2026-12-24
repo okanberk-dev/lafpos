@@ -8,6 +8,7 @@ import {
   STOK_DEPO_SEVIYESI,
   STOK_OKUTMA_TURLERI,
   STOK_OLAY_BEKLE_MS,
+  STOK_OLAY_GECIKME_EN_COK_MS,
   STOK_OLAY_TOPLU,
   STOK_SAYIM_KAPSAMLARI,
   okutmaKodu,
@@ -47,6 +48,7 @@ import {
   OLAY_TURU,
   type OlayKaydi,
   olayKaydiMi,
+  kimlikKaydi,
   okutmayiKuyrugaYaz,
   okutulanUrun,
   OZET_TURU,
@@ -98,7 +100,7 @@ import { httpErrorText, networkErrorText, retryAfterMs } from './lafmaliyet';
  * - **Kasadan okutma (KP-55):** listenin `acik`'indeki sayım, mal kabul ve stok çıkışları (bilinmeyen tür atlanır; depo
  *   transferi okutulmaz) Yönetim › Stok'ta okutulur. Belgenin yeri panelde seçilir, kasada yalnız gösterilir. Kör sayım:
  *   panel başlıkta beklenen adet vermez, kasa da okutma yanıtlarına stok yazmaz. Her okutma bir olaydır
- *   (okutmada üretilen uuid; tekrar anahtarı) ve giden kutusuna olay başına bir kayıt olarak yazılır; 20 olayda ya da 2 sn'de
+ *   (okutan sayfanın ürettiği uuid; tekrar anahtarı) ve giden kutusuna olay başına bir kayıt olarak yazılır; 20 olayda ya da 2 sn'de
  *   bir belge başına toplu gider (`olaylar`; en çok 100 olay). Gövde her denemede kurulur (`gonderim` imzadan hemen önce),
  *   olayın kimliği ve anı değişmez: yanıtı kaybolan gönderim yeniden gidince panel olayı bir kez yazar (`yinelenen`).
  *   Belgenin en eski bekleyen olayı beklerken sonrakiler de bekler (geri alma asıl olaydan önce gitmez). `belge_kapali`
@@ -802,14 +804,43 @@ function okutmaYaz(k: OlayKaydi, now: number) {
   olayGonderiminiKur();
 }
 
+/** Kasaya gelen okutma: `id` sayfanın ürettiği kimlik (eski sayfada yok), `gecikme` okutmadan bu isteğe geçen süre (ms) */
+export interface OkutmaGirdisi {
+  kod: string;
+  adet: number;
+  id?: string;
+  gecikme?: number;
+}
+
+/**
+ * Aynı kimlikle yeniden gelen okutma (yanıtı kaybolan istek, yenilenen sayfa, ikinci sekme): yazılmış kaydın bugünkü hali
+ * döner, yeni olay doğmaz. Kimlik okutmanın kendisidir: aynı kasada, aynı belgede, aynı kod ve adetle gelmelidir; değilse
+ * 409 `okutma_kimligi`. Kimlik kasada yoksa null
+ */
+function yazilmisOkutma(belge: number, id: string, kod: string, adet: number): StokOkutmaDTO | null {
+  const kasa = stokKasaKimligi();
+  return tx((t) => {
+    const k = kimlikKaydi(t, id);
+    if (!k) return null;
+    const ayni = k.baglam.belge === belge && k.baglam.kasa === kasa && !k.olay.geriAlinan && k.olay.barkod === kod && k.olay.adet === adet;
+    const o = ayni ? belgeOkutmasi(t, belge, id) : null;
+    if (!o) throw new HttpError(409, ileti('hata.okutma_kimligi'), 'okutma_kimligi');
+    return { ...okutmaDto(o.kayit, o.at), durum: o.durum, geriAlindi: o.geriAlindi };
+  });
+}
+
 /**
  * Kasada okutulan kod panelin açık belgesine (POST /api/stock/belge/:belge/okut): olay bir kez kimliklenir, giden kutusuna
  * yazılır. Kasada tek ürüne eşleşen kodda ürünün adı ve perakende kimliği; eşleşmeyen kod yalnız okunduğu gibi gider (panel
- * kendi kataloğuyla eşler)
+ * kendi kataloğuyla eşler). Kimlik belgenin açık olup olmadığından önce sorulur: okutma yazıldıktan sonra kapanan belgede de
+ * yeniden gelen istek okutmanın sayıldığını öğrenir. Olayın anı okutmanın anıdır: geç ulaşan okutma `gecikme` kadar geriye
  */
-export function belgeyeOkut(user: { name: string }, belge: number, girdi: { kod: string; adet: number }, kapaliKodu: KapaliBelgeKodu = 'belge_kapali', now = Date.now()): StokOkutmaDTO {
-  const h = acikBelge(belge, kapaliKodu);
+export function belgeyeOkut(user: { name: string }, belge: number, girdi: OkutmaGirdisi, kapaliKodu: KapaliBelgeKodu = 'belge_kapali', now = Date.now()): StokOkutmaDTO {
   const kod = okutmaKodu(girdi.kod);
+  const id = girdi.id?.toLowerCase();
+  const yazilmis = id ? yazilmisOkutma(belge, id, kod, girdi.adet) : null;
+  if (yazilmis) return yazilmis;
+  const h = acikBelge(belge, kapaliKodu);
   if (!kod) throw new HttpError(400, ileti('hata.okutma_kod_bos'), 'kod_bos');
   const urun = tx((t) => okutulanUrun(t, kod));
   // Panel kesirli birimli ürünün olayını yazmaz (`adetle_sayilmiyor`, yanıtta sessiz): kasa bildiği ürünü baştan reddeder
@@ -817,7 +848,16 @@ export function belgeyeOkut(user: { name: string }, belge: number, girdi: { kod:
   const k: OlayKaydi = {
     yol: OLAY_TURU,
     baglam: { v: konusulan(), sube: h.sube, kasa: stokKasaKimligi(), belge },
-    olay: { id: randomUUID(), perakendeId: urun?.perakendeId ?? null, barkod: kod, adet: girdi.adet, geriAlinan: null, bolum: null, kisi: kisiAdi(user.name), zaman: new Date(now).toISOString() },
+    olay: {
+      id: id ?? randomUUID(),
+      perakendeId: urun?.perakendeId ?? null,
+      barkod: kod,
+      adet: girdi.adet,
+      geriAlinan: null,
+      bolum: null,
+      kisi: kisiAdi(user.name),
+      zaman: new Date(now - Math.min(girdi.gecikme ?? 0, STOK_OLAY_GECIKME_EN_COK_MS)).toISOString(),
+    },
     ozet: { ad: urun?.ad ?? null, tur: h.tur },
   };
   okutmaYaz(k, now);

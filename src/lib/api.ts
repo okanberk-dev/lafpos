@@ -69,6 +69,17 @@ export function setConditionalGets(on: boolean) {
  */
 export interface ApiSecenek {
   dukkan?: string | null;
+  /**
+   * Yanıt en çok bu kadar beklenir (ms), sonra istek "ulaşılamadı" sayılır. Yalnız kimliğiyle yinelenebilen istekte: sunucu
+   * isteği yine de işlemiş olabilir (src/lib/okutma-kuyrugu.ts). Verilmezse sınır yok
+   */
+  sureMs?: number;
+}
+
+function sureSinyali(ms: number): AbortSignal {
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
 }
 
 export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown, secenek?: ApiSecenek): Promise<T> {
@@ -83,7 +94,8 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   if (held) headers['if-none-match'] = held.tag;
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const sinir = secenek?.sureMs ? { signal: sureSinyali(secenek.sureMs) } : {};
+    res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), ...sinir });
   } catch {
     throw new ApiError(0, 'Sunucuya ulaşılamadı. Kafe ağı bağlantısını kontrol edin', 'network', {});
   }
