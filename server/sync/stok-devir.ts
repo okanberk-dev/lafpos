@@ -142,6 +142,7 @@ function gecisYaniti(status: number, json: unknown, headers: Pick<Headers, 'get'
 }
 
 const NEDEN_ADI: Record<GecisKaydi['govde']['neden'], string> = { deneme_bitti: 'deneme bitti', gun_silindi: 'deneme günü silindi', geri_yukle: 'belgeler geri getirildi' };
+/** Denetim kaydında ve kartta belge numaraları */
 const liste = (ids: readonly number[]) => ids.map((id) => `#${id}`).join(', ');
 const ayniSorun = (a: GecisSorunu | undefined, b: GecisSorunu) => !!a && JSON.stringify(a) === JSON.stringify(b);
 
@@ -180,7 +181,7 @@ export async function gecisleriGonder(o: { seviye: number; sureMs: number; bekle
         const sorunlu = sorunVar(s.sorun);
         t.update(O).set({ sentAt: now, attempts: deneme, lastError: null, response: sorunlu ? { ...s.sorun } : null }).where(kayit).run();
         if (!sorunlu || (gecisKaydiMi(k) && ayniSorun(k.ozet.sorun, s.sorun))) return;
-        const parca = [s.sorun.yok.length ? `panelde uygulanmış sayılmayan ${liste(s.sorun.yok)}` : '', s.sorun.baskaKasa.length ? `başka kasanın saydığı ${liste(s.sorun.baskaKasa)}` : ''].filter(Boolean).join('; ');
+        const parca = [s.sorun.yok.length ? `panelde yok, iptal edilmiş ya da onaylı değil: ${liste(s.sorun.yok)}` : '', s.sorun.baskaKasa.length ? `panelde başka bir kasaya ait: ${liste(s.sorun.baskaKasa)}` : ''].filter(Boolean).join('; ');
         fx.audit(t, { action: 'stok.gecis_eksik', severity: 'uyari', entity: 'stok_gecis', entityId: String(row.id), message: `Denemenin devri (${neden}): Asil yönetim paneli bazı stok belgelerini gerçek stok saymadı: ${parca}`, data: { ...veri, ...s.sorun } });
         return;
       }

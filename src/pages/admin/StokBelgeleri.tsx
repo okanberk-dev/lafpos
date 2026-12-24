@@ -7,8 +7,9 @@ import { Badge, Card, EmptyState } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
 import { type BekleyenOkutma, useBekleyenOkutmalar } from '@/lib/okutma-kuyrugu';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 import { belgeAdi } from './BelgeOkutma';
 
@@ -129,13 +130,14 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
 /** Denemenin devri: panelin kabul etmediği mesaj ve gerçek stok saymadığı belgeler kırmızı; sırada bekleyen yalnız yazı */
 function DevirDurumu({ d }: { d: StokDevirDurumuDTO }) {
   const t = useT();
+  const hata = sunucuMetni(useDilDegeri(), d.hata);
   const belgeler = (ids: number[]) => ids.map((id) => `#${id}`).join(', ');
   return (
     <>
       {d.reddedildi && (
         <Notice tone="danger" title={t('stok.devir.retBaslik')}>
           <p>{t('stok.devir.ret')}</p>
-          {d.hata && <p className="mt-1">{d.hata}</p>}
+          {hata && <p className="mt-1">{hata}</p>}
         </Notice>
       )}
       {d.yok.length + d.baskaKasa.length > 0 && (
@@ -148,7 +150,7 @@ function DevirDurumu({ d }: { d: StokDevirDurumuDTO }) {
       {d.bekleyen > 0 && !d.reddedildi && (
         <p className="text-xs text-[var(--admin-text-mute)]">
           {t('stok.devir.bekliyor', { sayi: d.bekleyen })}
-          {d.hata && ` · ${d.hata}`}
+          {hata && ` · ${hata}`}
         </p>
       )}
     </>

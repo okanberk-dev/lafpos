@@ -4281,7 +4281,7 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   `stok.bildirim_reddedildi` (`entity` `stok_ozet`; `an` reddinde saati denetleme notuyla), öbür bildirimler sürer,
   sonraki özet onun yerine geçer. Yönetim › Stok'un "panele gidecek" sayısına özet girmez. Günlüğe neden, ürün ve
   dışarıda sayısı yazılır; bakiyeler yazılmaz.
-- **Denemenin devri (kasa 0.108.0; göç ve profil seviyesi yok):** iki ucun kasa yarısı hazırdır ve **uykudadır**: kasa seviye
+- **Denemenin devri (kasa 0.109.0; göç ve profil seviyesi yok):** iki ucun kasa yarısı hazırdır ve **uykudadır**: kasa seviye
   3 konuştuğu sürece `uygulananlar` ve `gecis` istekleri hiç çıkmaz, öbür istekler aynıdır (`tests/stok-devir-uyku.test.ts`);
   hiçbir akış da henüz `gecis` yazmaz. Bugünkü "Denemeyi bitir" kuralı §4.3'tedir. Kod `server/services/stok-devir.ts`
   (mesajın kurulması, arşivden ayrıntı) ve `server/sync/stok-devir.ts` (istekler).
