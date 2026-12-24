@@ -403,6 +403,25 @@ export function stokSiparisleriniSil(t: Tx, orderIds: SQLWrapper | readonly stri
   return n;
 }
 
+/** Verilen siparişlerin (ya da iade belgelerinin) stok hareketi var mı: `stokSiparisleriniSil`'in sileceği satırlar */
+export function siparisHareketiVar(t: Tx | DB, orderIds: SQLWrapper | readonly string[]): boolean {
+  const M = schema.stockMoves;
+  return !!t.select({ id: M.id }).from(M).where(and(inArray(M.ref, orderIds), inArray(M.type, SIPARIS_TURLERI))).limit(1).get();
+}
+
+/**
+ * Bu kasada deneme bitince korunacak stok var mı: mağaza stoğu açık ya da panelden stok belgesi uygulanmış (stok sonradan
+ * kapatılmış olsa da). Kafede ve stoğu kapalı mağazada ikisi de yoktur
+ */
+export function korunacakStok(t: Tx | DB): boolean {
+  return stokAcik(t) || !!t.select({ id: schema.stockDocsApplied.panelDocId }).from(schema.stockDocsApplied).limit(1).get();
+}
+
+/** Panelden sayım uygulanmış mı: sayımın farkı o ana dek yazılmış satışlara göre hesaplanmıştır, satış silinince kayar */
+export function sayimUygulandi(t: Tx | DB): boolean {
+  return !!t.select({ id: schema.stockDocsApplied.panelDocId }).from(schema.stockDocsApplied).where(eq(schema.stockDocsApplied.kind, 'sayim')).limit(1).get();
+}
+
 /** Ürünlerin bakiyesi = hareketlerinin toplamı; hareketi kalmayanın satırı silinir */
 function bakiyeleriYenidenHesapla(t: Tx, urunler: string[]) {
   const now = Date.now();

@@ -555,6 +555,11 @@ export interface DenemeStatusDTO {
    * personel varsa (yeni kasa; docs/03-ENTEGRASYON.md §4d)
    */
   ilkPersonel?: { rol: 'patron' | 'mudur' | 'kasiyer'; ad: string }[];
+  /**
+   * Bitirme ve geçişi tamamlama reddedilir: mağazanın sayımı ve stoğu korunuyor (server/services/stok.ts `korunacakStok`).
+   * Kafede ve stoğu kapalı mağazada alan yok
+   */
+  bitirilemez?: 'stok_korunuyor';
 }
 
 export interface OrderItemDTO {

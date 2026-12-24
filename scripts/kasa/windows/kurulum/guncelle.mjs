@@ -176,9 +176,9 @@ export const kipEngeliOf = (gereken, manifest) => bilinmeyenKipler(gereken?.kipl
  * Bu derlemenin profil yetenek seviyesi (shared/profil.ts PROFIL_SEVIYESI): para, vergi, vergi bildirimi ya da stok
  * davranışını profile bağlayan her PR ikisini birlikte artırır, geri alınınca ikisi birlikte düşer. Manifeste
  * `profilSeviyesi`, kurulum dosyasına -DPROFIL_SEVIYESI olarak yazılır; profili olan kasaya seviyesi kayıttakinden düşük
- * derleme kurulmaz
+ * derleme kurulmaz. 14: deneme bitirilirken mağazanın sayımı ve stoğu korunur; bu kuralı taşımayan derlemeye inilmez
  */
-export const PROFIL_SEVIYESI = 13;
+export const PROFIL_SEVIYESI = 14;
 
 /** Profil seviyesi (manifestin `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v) {

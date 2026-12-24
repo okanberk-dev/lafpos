@@ -4,9 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.105.2 (24 Aralık 2026)
+## 0.106.0 (24 Aralık 2026)
 
 - Mağaza kasası uyguladığı her sayımın ayrıntısını da saklar; ekranlar ve stok adetleri aynı kalır.
+
+## 0.105.1 (24 Aralık 2026)
+
+- Stok tutan mağazada kasa, denemeyi bitirirken sayımları, mal kabulleri ve eldeki adetleri korur: deneme verisini stoğu
+  bozmadan silen sürüm gelene kadar "Denemeyi bitir" hiçbir şey silmez; nedenini Ayarlar'daki kart ve
+  pencere söyler. Kasaya sayım işlendiyse stoktan düşmüş satışı ya da iadesi olan deneme günü de silinmez; öbür deneme
+  günleri silinebilir. Kafede ve stok tutmayan mağazada değişen bir şey yok.
 
 ## 0.105.0 (24 Aralık 2026)
 

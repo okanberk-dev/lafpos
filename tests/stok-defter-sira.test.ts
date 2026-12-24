@@ -22,7 +22,7 @@ import { type Harness, PINS, startApp } from './harness';
  *   görünür) dışarıdadır; ödeme düzeltmesi ve yeniden açılıp kapanması malı ikinci kez düşürmez. Sırasız kayıtta aynı
  *   satış bugünkü gibi saate göre içeridedir.
  * - Deneme günü silinip sıra yeniden verilince yeni satış içeride sayılır (saat doğruyken de, geri alınmışken de); kalan
- *   eski satış dışarıda kalır. "Denemeyi bitir" sırayı sıfırlar.
+ *   eski satış dışarıda kalır. Bütün günler silinince sıra sıfırlanır.
  * - Sıranın dayanağı: orders rowid'li tablo, depoda VACUUM ve orders'ı yeniden kuran göç yok; siparişi yalnız deneme
  *   silmesi siler ve her silmenin ardından sıra daraltılır.
  *
@@ -304,15 +304,17 @@ describe('mağaza kasasında defterin başı kayıt sırasıyla (saat geri alın
     saat(R + 2 * GUN + 10 * DAKIKA);
   });
 
-  it('"Denemeyi bitir" bütün siparişleri siler, sıra sıfırlanır: saat geri alınsa da yeni satış içeride', async () => {
+  it('bütün deneme günleri silinince sıra sıfırlanır: saat geri alınsa da yeni satış içeride', async () => {
     await gunuKapat('patron');
     const once = (await defterBasi())!;
-    const r = await h.ok<{ already: boolean }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
-    expect(r.already).toBe(false);
+    // Stoğu açık mağazada "Denemeyi bitir" reddedilir (tests/deneme-stok-bekcisi.test.ts); sayım uygulanmadığından günler silinir
+    const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
+    expect([ret.status, ret.json.code]).toEqual([409, 'stok_korunuyor']);
+    for (const g of client.db.select().from(client.schema.businessDays).all()) await gunuSil(g);
     expect(enBuyukSira()).toBe(0);
-    // Örnek PIN'li hesaplar kapandı: patron satar. Gün saat doğruyken açılır, sonra saat defterin başından önceye alınır
+    // Gün saat doğruyken açılır, sonra saat defterin başından önceye alınır
     saat(R + 3 * GUN);
-    await h.login('patron', '482915');
+    await h.login('patron', PINS.patron);
     await h.ok('patron', 'POST', '/cash/day/open', { openingCash: 0 });
     saat(R + GUN);
     const s = await satis([[ids.nevresim, 1]], 'patron');

@@ -12,7 +12,7 @@ import { bekleyenOzet, bekleyenPatronGecer, ilkPersoneliUygula } from './ilk-per
 import type { IlkPersonelOzetiDTO } from '@shared/acilis';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { getOpenDay } from './orders';
-import { stokAcik, stokDefterSirasiniDaralt, stokSiparisleriniSil, stokTablolariniSil } from './stok';
+import { korunacakStok, sayimUygulandi, siparisHareketiVar, stokAcik, stokDefterSirasiniDaralt, stokSiparisleriniSil, stokTablolariniSil } from './stok';
 import { degisimTablosunuSil, gunlerinDegisimleriniSil } from './degisim';
 import { baskaGundeIadeEdilenler, gunlerinIadeleri, iadeleriSil, iadeTablolariniSil } from './iade';
 import { denemedeUygulananlariSakla } from './stok-belgesi';
@@ -29,7 +29,15 @@ import { stokOzetiYazGuvenli } from '../sync/stok-belgesi';
  * kapatılır. `liveSince` yazılır; bir daha hiçbir şey silinmez (işlem tekrarlanırsa yalnız "zaten başladı" döner).
  * Silinen günlerin tarihleri aynı işlemde AsilPOS Uzaktan'da boşaltılmak üzere yazılır (server/sync/cloud-reports.ts
  * `markRemovedDays`): bulutta eski deneme raporları kalmaz.
+ *
+ * **Mağazanın sayımı ve stoğu korunur:** korunacak stoğu olan kasada (`korunacakStok`: mağaza stoğu açık ya da panelden stok
+ * belgesi uygulanmış) deneme bitirilmez, yarım geçiş tamamlanmaz; sayım uygulanmışsa stok hareketi olan gün silinmez. Yanıt
+ * 409 `stok_korunuyor`; yedekten önce ve silmeyle aynı işlemde yeniden denetlenir, hiçbir satır değişmez. Kafede ve stoğu
+ * kapalı mağazada hiçbir şey değişmez
  */
+
+/** Silinecek kayıtlar mağazanın sayımını ya da stoğunu bozacak: hiçbir şey silinmedi */
+const stokKorunuyor = () => conflict(ileti('hata.stok_korunuyor'), 'stok_korunuyor');
 
 // Örnek PIN'lerin denetimi ortak modülde (ilk personel de kullanır); eski içe aktarmalar buradan sürer
 export { isSamplePin, isSamplePinHash } from '../lib/ornek-pin';
@@ -183,6 +191,8 @@ export function denemeStatus(user: AuthUser): DenemeStatusDTO {
     mustChangeOwnPin: !!me && isSamplePinHash(me.pinHash) && !(ilk && bekleyenPatronGecer(db, user.id)),
     okcProvider: s.okcProvider,
     ...(ilk ? { ilkPersonel: ilk } : {}),
+    // Yalnız korunacak stoğu olan mağazada: pencere silme düğmesi yerine nedeni gösterir (kafenin yanıtı aynı)
+    ...(korunacakStok(db) ? { bitirilemez: 'stok_korunuyor' as const } : {}),
   };
 }
 
@@ -197,12 +207,14 @@ export interface FinishInput {
 }
 
 /**
- * Ön koşullar: yalnız patron, açık gün yok. Silmeden önce ve işlemin içinde yeniden denetlenir. Gerçek gün varsa
+ * Ön koşullar: yalnız patron, korunacak mağaza stoğu yok, açık gün yok. Silmeden önce ve işlemin içinde yeniden denetlenir. Gerçek gün varsa
  * (`finalize`) hiçbir kayıt silinmez: geçiş yarım kalmış demektir (eski sürümde patron PIN'i değişince deneme sessizce
  * kapanıyor, sonraki gün gerçek kaydediliyordu); yalnız başlangıç yazılır ve örnek PIN'li hesaplar kapanır
  */
 function assertCanFinish(t: Tx | DB, user: AuthUser): { finalize: boolean } {
   if (user.role !== 'patron') throw new HttpError(403, ileti('hata.deneme.patronBitirir'), 'patron_only');
+  // Açık günden önce: boşuna gün sonu aldırılmaz
+  if (korunacakStok(t)) throw stokKorunuyor();
   if (getOpenDay(t)) throw conflict(ileti('hata.deneme.acikGun'), 'day_open');
   return { finalize: realDayCount(t) > 0 };
 }
@@ -489,6 +501,8 @@ export interface DayDeleteCheck {
   zNo: number;
   /** Silinemiyorsa nedeni */
   block: string | null;
+  /** Neden mağazanın sayımıysa kodu (silme isteğinin yanıtı da bu kodla); başka nedende ve kafede alan yok */
+  blockCode?: 'stok_korunuyor';
   orders: number;
   payments: number;
   cashMovements: number;
@@ -533,17 +547,37 @@ function dayDeleteBlock(t: Tx | DB, day: typeof schema.businessDays.$inferSelect
   return null;
 }
 
+/**
+ * Gün silinince uygulanmış sayımın farkı yanlış kalır mı: panelden sayım uygulanmış ve bu günün satışlarının ya da iadelerinin
+ * (`purgeDays`'in sildikleri) stok hareketi var. Kafede ve sayımsız mağazada hiçbir zaman
+ */
+function gunSayimiBozar(t: Tx | DB, dayId: string): boolean {
+  if (!sayimUygulandi(t)) return false;
+  const O = schema.orders;
+  return siparisHareketiVar(t, t.select({ id: O.id }).from(O).where(eq(O.dayId, dayId))) || siparisHareketiVar(t, gunlerinIadeleri(t, [dayId]));
+}
+
+/** Silinemeyen günün hatası (409); silinebiliyorsa null */
+export function gunSilmeReddi(check: DayDeleteCheck): HttpError | null {
+  if (check.blockCode) return stokKorunuyor();
+  return check.block ? conflict(ileti('hata.metin', { neden: check.block }), 'day_not_deletable') : null;
+}
+
 const countWhere = (t: Tx | DB, table: typeof schema.orders | typeof schema.payments | typeof schema.cashMovements, dayId: string) =>
   t.select({ n: sql<number>`count(*)` }).from(table).where(eq(table.dayId, dayId)).get()?.n ?? 0;
 
 export function dayDeleteCheck(t: Tx | DB, dayId: string): DayDeleteCheck {
   const day = t.select().from(schema.businessDays).where(eq(schema.businessDays.id, dayId)).get();
   if (!day) throw new HttpError(404, 'Gün bulunamadı', 'not_found');
+  const block = dayDeleteBlock(t, day);
+  // Kalıcı nedenlerden sonra: gün onlarla zaten silinmez
+  const stok = block == null && gunSayimiBozar(t, day.id);
   return {
     dayId: day.id,
     date: day.date,
     zNo: day.zNo,
-    block: dayDeleteBlock(t, day),
+    block: stok ? stokKorunuyor().message : block,
+    ...(stok ? { blockCode: 'stok_korunuyor' as const } : {}),
     orders: countWhere(t, schema.orders, day.id),
     payments: countWhere(t, schema.payments, day.id),
     cashMovements: countWhere(t, schema.cashMovements, day.id),
@@ -573,7 +607,8 @@ export function deleteTrialDay(user: AuthUser, input: { dayId: string; confirmDa
   const result = tx((t): DayDeleteResult => {
     const check = dayDeleteCheck(t, input.dayId);
     if (input.confirmDate !== check.date) throw new HttpError(422, ileti('hata.deneme.tarihAyniDegil'), 'confirm_mismatch');
-    if (check.block) throw conflict(ileti('hata.metin', { neden: check.block }), 'day_not_deletable');
+    const ret = gunSilmeReddi(check);
+    if (ret) throw ret;
     const day = t.select({ id: schema.businessDays.id, date: schema.businessDays.date, trainingDay: schema.businessDays.trainingDay }).from(schema.businessDays).where(eq(schema.businessDays.id, input.dayId)).get()!;
     const { counts } = purgeDays(t, [day], 0);
     fx.audit(t, {

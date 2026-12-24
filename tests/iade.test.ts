@@ -775,6 +775,11 @@ describe('mağaza kasasında günler arası iade', () => {
 
   it('"Denemeyi bitir" iade belgelerini ve sayacı siler; hijyen işareti ve iade süresi kurulumdur, kalır', async () => {
     expect(say(client.schema.returns)).toBeGreaterThan(0);
+    // Stoğu açık mağazada bitirme reddedilir, iadeler durur (tests/deneme-stok-bekcisi.test.ts); stoksuz mağaza bitirir
+    const iadeSayisi = say(client.schema.returns);
+    const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
+    expect([ret.status, ret.json.code, say(client.schema.returns)]).toEqual([409, 'stok_korunuyor', iadeSayisi]);
+    await profiliKur({ ...MAGAZA, ozellikler: ['barkod', 'mobilpara', 'iade'] });
     const r = await h.call<{ already: boolean }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
     expect(r.status).toBe(200);
     expect(r.json.already).toBe(false);
