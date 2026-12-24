@@ -72,6 +72,28 @@ describe('bugünkü derleme: konuşulan seviye 3', () => {
     expect(k.giden('ozet').at(-1)).toMatchObject({ v: 3, egitim: false, neden: 'deneme_bitti' });
   });
 
+  it.each([
+    ['gerçek gün kalır', false, -2],
+    ['gerçek gün önce elle silinmiş', true, 0],
+  ])('belgesi olmayan stoklu mağazada deneme kipi elle kapatılmışsa panele gerçek bakiyeler gider: %s', async (_ad, silinir, kalan) => {
+    await k.gunAc();
+    await k.satis([[3, 5]]);
+    await k.gunKapat();
+    k.ertesiGun();
+    await k.h.ok('patron', 'PUT', '/admin/settings', { demoMode: false, okcProvider: 'kapali' });
+    await k.gunAc();
+    await k.satis([[3, 2]]);
+    const gun = await k.gunKapat();
+    if (silinir) await k.h.ok('patron', 'POST', `/cash/days/${gun.id}/delete`, { confirmDate: gun.date });
+    const o = (await onizle()).json;
+    expect((await bitir({ parmak: o.parmak })).status).toBe(200);
+    expect(k.bakiye(3)).toBe(kalan);
+    await k.soru();
+    await k.gonder();
+    // Deneme satışlarını da sayan önceki gerçek özetin yerine geçer
+    expect(k.giden('ozet').at(-1)).toMatchObject({ v: 3, egitim: false, neden: 'belge', bakiyeler: expect.arrayContaining([[3, kalan]]) });
+  });
+
   it('korunacak stoğu olmayan kasa: yeni yol stok_yok, durumda yeni alan yok, eski yol bitirir', async () => {
     await k.profiliKur(STOKSUZ);
     await ret(() => bitir(), 'stok_yok');

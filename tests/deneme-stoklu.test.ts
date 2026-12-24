@@ -632,7 +632,7 @@ describe('karar verilemeyen ve panele yazılamayan ürünler', () => {
 });
 
 describe('deneme gününü silme', () => {
-  const sil = (g: { id: string; date: string }) => k.h.call<{ code: string; stok?: { degisen: number; kontrol: string[] } }>('patron', 'POST', `/cash/days/${g.id}/delete`, { confirmDate: g.date });
+  const sil = (g: { id: string; date: string }) => k.h.call<{ code: string; stok?: { degisen: number; kontrol: string[]; panelDisi: string[] } }>('patron', 'POST', `/cash/days/${g.id}/delete`, { confirmDate: g.date });
   async function ikiGun() {
     await k.gunAc();
     await k.fis(1, 'mal_kabul', [[3, 100]]);
@@ -651,7 +651,7 @@ describe('deneme gününü silme', () => {
     const { bir } = await ikiGun();
     expect([k.satirlari(11, 3), k.bakiye(3)]).toEqual([[8], 99]);
     const r = await sil(bir);
-    expect([r.status, r.json.stok]).toEqual([200, { degisen: 0, kontrol: [] }]);
+    expect([r.status, r.json.stok]).toEqual([200, { degisen: 0, kontrol: [], panelDisi: [] }]);
     expect([k.satirlari(11, 3), k.bakiye(3)]).toEqual([[3], 99]);
     expect(kutudakiGecisler()).toMatchObject([{ neden: 'gun_silindi', belgeler: [], duzeltmeler: [[11, 3, 97, 3]] }]);
     expect(k.db.select().from(k.schema.stockDocsApplied).all().every((b) => b.egitim)).toBe(true);
@@ -680,6 +680,23 @@ describe('deneme gününü silme', () => {
     await ikiGun();
     k.db.insert(k.schema.auditLog).values({ at: k.ilerle(), action: 'day.delete', severity: 'alarm', message: 'Örnek', data: {} } as typeof k.schema.auditLog.$inferInsert).run();
     expect((await onizle()).json).toMatchObject({ listeGorulmeli: true, liste: [{ productId: k.u[3], belirsiz: true }] });
+  });
+
+  it('panele yazılamayan düzeltme sessiz kalmaz: ürünün adı yanıtta ve denetim kaydında, rafa bakılacak ürün olmasa da', async () => {
+    await k.gunAc();
+    await k.fis(1, 'mal_kabul', [[3, 5], [4, 1]]);
+    await k.satis([[3, 5]]);
+    await k.say(11, [[4, 1]], { sifirla: true });
+    const gun = await k.gunKapat();
+    k.db.update(k.schema.products).set({ extSource: null, extId: null }).where(eq(k.schema.products.id, k.u[3]!)).run();
+    const r = await sil(gun);
+    const stok = { degisen: 0, kontrol: [], panelDisi: ['Ürün 3'] };
+    expect([r.status, r.json.stok]).toEqual([200, stok]);
+    expect([k.bakiye(3), k.satirlari(11, 3)]).toEqual([0, [-5]]);
+    expect(k.db.select().from(k.schema.auditLog).all().find((x) => x.action === 'day.delete')!.data).toMatchObject({ stok });
+    expect(kutudakiGecisler()).toEqual([]);
+    // Bitirme bu satırı yeniden düzeltmez: haber yalnız gün silinirken verilir
+    expect((await bitir()).onizleme.panelDisi).toEqual([]);
   });
 
   it('panel devri bilmeden ya da ayrıntı eksikken gün silinmez; denetim de aynı nedeni söyler', async () => {
@@ -723,5 +740,40 @@ describe('yarım kalmış geçiş', () => {
     expect(kutudakiGecisler()).toMatchObject([{ neden: 'deneme_bitti', duzeltmeler: [[11, 3, 100, 0]] }]);
     await gonder();
     expect(k.giden('ozet').at(-1)).toMatchObject({ egitim: false, neden: 'belge', bakiyeler: expect.arrayContaining([[3, 98]]) });
+  });
+
+  it.each([
+    ['kalan deneme gününün stok hareketi yok', true],
+    ['silinecek deneme günü kalmadı', false],
+  ])('sayımları düzeltmeyen bir sürüm gün silmişse, %s: önceki sayımın ürünü yine listelenir, görülmeden bitmez', async (_ad, hareketsizGun) => {
+    await k.gunAc();
+    await k.fis(1, 'mal_kabul', [[3, 100]]);
+    await k.satis([[3, 5]]);
+    await k.say(11, [[3, 100]]);
+    const bir = await k.gunKapat();
+    k.ilerle();
+    await k.h.ok('patron', 'POST', `/cash/days/${bir.id}/delete`, { confirmDate: bir.date });
+    // Eski sürümün bıraktığı hâl: satış silinmiş, sayımın farkı eski, kayıtta düzeltme yazmıyor
+    const { auditLog, stockBalances, stockMoves } = k.schema;
+    k.db.update(stockMoves).set({ qty: 5, originalQty: null }).where(eq(stockMoves.ref, '11')).run();
+    k.db.update(stockBalances).set({ qty: 105 }).where(eq(stockBalances.productId, k.u[3]!)).run();
+    k.db.update(auditLog).set({ data: {} }).where(eq(auditLog.action, 'day.delete')).run();
+    if (hareketsizGun) {
+      k.ertesiGun();
+      await k.gunAc();
+      await k.satis([[10, 1]]);
+      await k.gunKapat();
+    }
+    k.ertesiGun();
+    await k.h.ok('patron', 'PUT', '/admin/settings', { demoMode: false, okcProvider: 'kapali' });
+    await k.gunAc();
+    await k.satis([[3, 2]]);
+    await k.gunKapat();
+    const o = (await onizle()).json;
+    expect(o).toMatchObject({ listeGorulmeli: true, silinen: { gun: hareketsizGun ? 1 : 0 }, liste: [{ productId: k.u[3], once: 103, sonra: 103, neden: 'degismedi', belirsiz: true, rafaBak: true }] });
+    await ret(() => bitirGovde({ parmak: o.parmak }), 409, 'liste_gorulmedi');
+    const r = await bitirGovde({ parmak: o.parmak, gordum: true });
+    expect([r.status, r.json.finalized, r.json.stok.kontrol, r.json.stok.degisen]).toEqual([200, true, ['Ürün 3'], 0]);
+    expect([k.bakiye(3), k.satirlari(11, 3)]).toEqual([103, [5]]);
   });
 });

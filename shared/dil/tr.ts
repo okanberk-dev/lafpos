@@ -9222,6 +9222,7 @@ export const tr = {
   'denemeGunu.silindi': 'Z {no} silindi; yedek alındı',
   'denemeGunu.stok.baslik': 'Z {no} silindi, sayımlar korundu',
   'denemeGunu.stok.metin': '{sayi} ürünün stoğu yeniden hesaplandı. Şu ürünleri rafta bir kez sayın: {liste}',
+  'denemeGunu.stok.panelDisi': 'Şu ürünlerin sayım farkı kasada düzeldi ama Asil yönetim paneline yazılamadı, panelin sayım raporunda eski fark kalır: {liste}',
   'denemeGunu.stok.fazlasi': '{liste} ve {n} ürün daha',
   // Denemeyi stoğu koruyarak bitirmenin önizleme listesi (Excel dosyası)
   'deneme.stok.csv.urun': 'Ürün',

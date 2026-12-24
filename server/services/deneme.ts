@@ -618,8 +618,11 @@ export interface DayDeleteResult {
   zNo: number;
   backup: string;
   counts: PurgeCounts;
-  /** Yalnız sayım düzeltildiyse: adedi değişen ürün sayısı ve rafta bir kez bakılması gereken ürünlerin adları */
-  stok?: { degisen: number; kontrol: string[] };
+  /**
+   * Yalnız sayım düzeltildiyse: adedi değişen ürün sayısı, rafta bir kez bakılması gereken ürünlerin ve düzeltmesi panele
+   * yazılamayan ürünlerin (stok kasada doğru, panelin sayım raporunda eski fark kalır) adları
+   */
+  stok?: { degisen: number; kontrol: string[]; panelDisi: string[] };
 }
 
 /**
@@ -636,7 +639,7 @@ function gunSilmeyiYaz(t: Tx, stok: YenidenKurma, now: number): DayDeleteResult[
   stokOzetiYaz('belge', { t, now });
   const kontrol = stok.degisimler.filter((d) => d.rafaBak).map((d) => d.productId);
   if (!duzeldi && !kontrol.length) return undefined;
-  return { degisen: new Set(stok.degisimler.filter((d) => d.once !== d.sonra).map((d) => d.productId)).size, kontrol: urunAdlari(t, kontrol) };
+  return { degisen: new Set(stok.degisimler.filter((d) => d.once !== d.sonra).map((d) => d.productId)).size, kontrol: urunAdlari(t, kontrol), panelDisi: urunAdlari(t, stok.panelDisi) };
 }
 
 /**

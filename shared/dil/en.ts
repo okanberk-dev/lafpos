@@ -9037,6 +9037,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'denemeGunu.silindi': 'Z {no} deleted; a backup was taken',
   'denemeGunu.stok.baslik': 'Z {no} deleted, stock counts kept',
   'denemeGunu.stok.metin': 'Products with recalculated stock: {sayi}. Count these products on the shelf once: {liste}',
+  'denemeGunu.stok.panelDisi': 'The count difference of these products is corrected on the till but couldn’t be sent to the Asil admin panel, so its count report keeps the old difference: {liste}',
   'denemeGunu.stok.fazlasi': '{liste} and {n} more',
   'deneme.stok.csv.urun': 'Product',
   'deneme.stok.csv.barkod': 'Barcode',

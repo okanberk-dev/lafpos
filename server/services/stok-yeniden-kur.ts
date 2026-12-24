@@ -179,13 +179,14 @@ function ayrintisizBelirsizler(once: Defter, sonra: Defter): { yer: DefterYeri; 
 
 /**
  * Verilen satışların stok hareketlerini siler ve sayımları yeniden kurar; hepsi çağıranın işleminde. Silinecek hareket yoksa
- * (her kafe) hiçbir şey yazmaz ve null döner; `hepsi`'de bakiyeler yine hareketlerden kurulur
+ * (her kafe) hiçbir şey yazmaz ve null döner; `hepsi`'de ve `bosDa` ile bakiyeler yine hareketlerden kurulur, karar verilemeyen
+ * ürünler yine bulunur (denemenin bitişi: silinecek hareket kalmamış olsa da önceki silmenin bozduğu sayım listelenir)
  */
-export function sayimlariYenidenKur(t: Tx, satislar: SilinenSatislar, now = Date.now()): YenidenKurma | null {
+export function sayimlariYenidenKur(t: Tx, satislar: SilinenSatislar, now = Date.now(), bosDa = false): YenidenKurma | null {
   const once = defteriOku(t);
   const kimlikler = satislar === 'hepsi' ? null : new Set(satislar);
   const silinen = once.hareketler.filter((m) => SATIS.has(m.type) && (!kimlikler || (m.ref !== null && kimlikler.has(m.ref))));
-  if (!silinen.length && kimlikler) return null;
+  if (!silinen.length && kimlikler && !bosDa) return null;
   const ids = new Set(silinen.map((m) => m.id));
   const onceki = saklananBakiyeler(t);
   const asan = sayimAsanlar(t, once, silinen);

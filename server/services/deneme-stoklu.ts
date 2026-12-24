@@ -5,7 +5,7 @@ import { type DB, db, schema, type Tx, tx } from '../db/client';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { conflict, HttpError, ileti } from '../lib/http';
-import { ayarOnbelleginiBirak, getSettings } from '../lib/settings';
+import { ayarOnbelleginiBirak, getSettings, trainingMode } from '../lib/settings';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { denemeBitisineHazirla, stokDevirBaglami, stokDevirEngeli, stokOzetiYaz } from '../sync/stok-belgesi';
 import { degisimTablosunuSil } from './degisim';
@@ -154,11 +154,12 @@ function kalanlar(t: Tx): DenemeStokSayilariDTO['kalan'] {
 
 const degisenler = (kur: YenidenKurma) => new Set(kur.degisimler.filter((d) => d.once !== d.sonra).map((d) => d.productId)).size;
 const listeGorulmeli = (kur: YenidenKurma) => kur.degisimler.some((d) => d.belirsiz);
-const BOS_KURMA: YenidenKurma = { silinenHareket: 0, duzeltilen: 0, eklenen: 0, degisimler: [], duzeltmeler: [], panelDisi: [] };
 
 /** Bitirmenin kendisi, çağıranın işleminde: önizleme de bunu çalıştırır ve geri alır */
 function bitir(t: Tx, user: AuthUser, input: StokluBitirmeGirdisi, backup: string, fx: Effects): { sonuc: StokluBitirmeSonucu; kur: YenidenKurma } {
   const { finalize } = kosul(t, user);
+  // Deneme kipi bitirmeden önce kapandıysa panelde bu kasanın gerçek özeti olabilir (ayarlar aşağıda değişir)
+  const gercekOzetli = finalize || !trainingMode();
   const now = Date.now();
   const D = schema.stockDocsApplied;
   const belgeler = t.select({ id: D.panelDocId, egitim: D.egitim }).from(D).all();
@@ -171,7 +172,8 @@ function bitir(t: Tx, user: AuthUser, input: StokluBitirmeGirdisi, backup: strin
   let remoteDays: number;
   if (finalize) {
     const r = finalizeLive(t, user, input, backup, fx, true);
-    kur = r.stok ?? BOS_KURMA;
+    // Silinen günlerin stok hareketi yoksa da karar verilemeyen ürünler aranır
+    kur = r.stok ?? sayimlariYenidenKur(t, [], now, true)!;
     const p = r.sonuc.purged;
     silinen = { satis: p.orders, odeme: p.payments, iade: p.returns ?? 0, gun: p.days, kasaHareketi: p.cashMovements };
     sonuc = r.sonuc;
@@ -193,7 +195,10 @@ function bitir(t: Tx, user: AuthUser, input: StokluBitirmeGirdisi, backup: strin
   if (devir) {
     gecisiKuyrugaYaz(t, devir, { neden: 'deneme_bitti', belgeler: belgeler.filter((b) => b.egitim).map((b) => b.id), duzeltmeler: kur.duzeltmeler }, now);
     if (!stokOzetiYaz('belge', { t, now })) throw devirReddi('panel_eski');
-  } else stokOzetiYaz('deneme_bitti', { t, now });
+  } else {
+    // `deneme_bitti` panelde yalnız deneme özetini siler; gerçek özet, kalan günlerin bakiyeleriyle yenilenir
+    stokOzetiYaz(gercekOzetli ? 'belge' : 'deneme_bitti', { t, now });
+  }
 
   const kalan = kalanlar(t);
   const kontrol = urunAdlari(t, kur.degisimler.filter((d) => d.rafaBak).map((d) => d.productId));

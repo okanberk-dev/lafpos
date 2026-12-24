@@ -1350,7 +1350,8 @@ geçişi de tamamlar. Kasa stok belgesinde seviye 3 konuştukça (§4l) belgesi 
 - **Sayımların farkı** deneme satışları hiç olmamış gibi yeniden yazılır (§4k "Sayımların yeniden hesabı").
 - **Önce önizleme:** `GET` aynı yolda (`?purgeReal=1`: ilk gerçek günler de) bitirmenin kendisini geri alınan bir işlemde çalıştırır:
   kalan ve silinen sayılar, adedi değişecek ürünler (`neden`, `belirsiz`, `rafaBak`) ve `parmak` döner; `.csv` aynı liste. Hiçbir
-  şey yazılmaz. Sayımdan önce satılıp sayımdan sonra iptal ya da iade edilen ürün rafa bakılsın diye işaretlenir.
+  şey yazılmaz. Sayımdan önce satılıp sayımdan sonra iptal ya da iade edilen ürün rafa bakılsın diye işaretlenir. Sayımları
+  düzeltmeyen bir sürüm gün silmişse önceki sayımların ürünleri, silinecek stok hareketi kalmamış olsa da, listelenir.
 - **Bitirme** gövdesi `{ pin, newPin?, purgeReal?, parmak, gordum? }`; kişi, PIN ve ladmin kuralları `POST /admin/deneme/bitir` ile aynıdır.
   Sonra yedek (`deneme-oncesi`) alınır, açılıp denetlenir (`dogrulanmisYedek`; alınamazsa ya da bozuksa 500
   `backup_failed`), sonra her şey tek işlemde. Yazdıktan sonra defter yeniden okunur: her sayım satırı rafta sayılan
@@ -1360,7 +1361,9 @@ geçişi de tamamlar. Kasa stok belgesinde seviye 3 konuştukça (§4l) belgesi 
 - **Retler** yedekten önce ve silmenin işleminde yeniden bakılır, hiçbir şey değişmez (409): `stok_yok` (kafe, stoksuz mağaza),
   `stok_kapali`, `panel_eski`, `sayim_ayrintisi` (ayrıntısı alınamamış sayım; "Panelden belgeleri al"), `day_open`, `purge_not_allowed`,
   `sayilar_degisti` (önizlemeden sonra defter, belge, ürün ya da gün değişmiş) ve `liste_gorulmedi` (karar verilemeyen ürün
-  varken `gordum` gelmemiş). Belgesi olmayan stoklu mağazada panel seviyesi aranmaz, özet `deneme_bitti` olarak gider.
+  varken `gordum` gelmemiş). Belgesi olmayan stoklu mağazada panel seviyesi aranmaz, özet `deneme_bitti` olarak gider. Deneme
+  kipi bitirmeden önce kapanmışsa (yarım kalmış geçiş dahil) panelde gerçek özet olabilir: orada özet, kalan günlerin
+  bakiyeleriyle ve `belge` nedeniyle gider.
 - **Panele** aynı işlemde yazılır: devir mesajı (`gecis`, neden `deneme_bitti`; belgeler ve düzeltilen farklar, §4l "Denemenin
   devri") ve `egitim: false` ile yeni stok özeti (neden `belge`). Panelin kataloğunda olmayan ürünün farkı mesaja
   girmez, `panelDisi` listesinde döner.
@@ -1382,7 +1385,7 @@ Panelden sayım uygulanmış kasada satışının ya da iadesinin stok hareketi 
 satışlara göre hesaplanmıştır. Denetim `block` ile `blockCode: "stok_korunuyor"` taşır, silme 409 `stok_korunuyor` döner;
 stok hareketi olmayan gün silinebilir. Kasa ve panel stok seviyesi 4 konuşunca (0.111.0) ret kalkar: gün silinir, sayımların farkı
 aynı işlemde düzeltilir, panele yalnız düzeltmeler (`gecis`, neden `gun_silindi`, belgesiz) ve kasanın o anki kipiyle yeni özet yazılır;
-yanıttaki `stok` rafa bakılacak ürünleri söyler. Engel varsa kodu yukarıdaki retlerdendir. Korunacak stoğu olan kasada yedek açılıp denetlenir.
+yanıttaki `stok` (denetim kaydında da) rafa bakılacak ürünleri ve düzeltmesi panele yazılamayanları (`panelDisi`) söyler. Engel varsa kodu yukarıdaki retlerdendir. Korunacak stoğu olan kasada yedek açılıp denetlenir.
 **Panel payı ayrı iş:** panele gitmiş günün silinmesi panelde gün silme sözleşmesi gelince açılır; bugün kasada kapalı.
 
 ### 4.4 Geçmiş günler
@@ -4297,7 +4300,8 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   düştüyse bekleyen okutması Yönetim › Stok'ta belgenin numarasıyla durur.
 - **Stok özeti (KP-24, kasa 0.73.0; göç ve profil seviyesi yok):** gün kapanınca (zamanlayıcının `day.closed` olayı;
   kapanan iş gününün tarihi `gun`), belge uygulamasından sonra (uygulama olan turun sonunda bir; yarıda kalan turda da) ve
-  "Denemeyi bitir"de (iki yolda da, stok tablolarıyla aynı işlemde; `deneme_bitti`) giden kutusuna yazılır
+  "Denemeyi bitir"de (iki yolda da, stok tablolarıyla aynı işlemde; `deneme_bitti`, stoğu koruyan bitirmenin `belge` yazdığı
+  durumlar §4.3'te) giden kutusuna yazılır
   (`server/sync/stok-belgesi.ts` `stokOzetiYaz`, `server/services/stok-belgesi.ts` `ozetiKuyrugaYaz`). Yalnız mağaza
   kasasında, stok açık, panel bağlı ve şube seçiliyken; kafede kayıt da istek de yok. Kuyrukta tek özet: yeni özet önceki
   özet kaydını (bekleyen, gönderilmiş ya da reddedilmiş) siler, yolda olan gönderimin sonucu silinen kayda yazılmaz.
