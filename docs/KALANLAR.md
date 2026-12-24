@@ -99,7 +99,16 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   5. Cetvelle: 50 mm ruloda deneme etiketinin çerçevesi 48 mm (203 dpi).
   6. Kullanılmış yazıcıda kapatıp açtıktan sonra eski kayma ya da resim kalıyor mu.
   7. On fişin hiçbiri Zebra'dan çıkmaz; okuyucu çıkan etiketleri okur.
-- **Etiket, sonraki dilimler:** fiyatı değişenlerin ve hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
+- **Ürün etiketi ve indirim etiketi, yazıldı** (0.112.0, göç yok; dal `urun-ve-indirim-etiketi`, #454; docs/05 §3 "Ürün
+  etiketi ve indirim etiketi"): hangisinin basılacağı ekranda adıyla seçilir, satır satır da değişir; yüzde panelin A4
+  etiketiyle aynı kuraldan. **Kâğıtta denenmedi;** yalnız mağazada görülebilecekler:
+  1. Okuyucu indirim etiketinin 5 mm'lik barkodunu ve 40 x 30 etiketi rafta, eğik ve parlak ışıkta okur. Okumazsa bu
+     barkod ürün etiketindeki gibi 6,5 mm olur (`shared/etiket-cizim.ts`).
+  2. İnce yazı (renk, ebat, eski fiyat, yüzde) kâğıtta okunur, üstü çizili fiyat seçilir.
+  3. Panelde indirim ver, Ürünleri yenile: etiketteki fiyat kasada okutunca çıkan fiyat, yüzde panelin A4 etiketindeki.
+  4. Kâğıt beklerken fiyatı değişen ürün: ekranın "eski fiyatla gönderildi" sayısı, çıkan etiketlerin sayısı. Yazıcıya
+     gönderilmiş etiket geri alınamaz, ekran yalnız sayar.
+- **Etiket, sonraki dilimler:** yazıcıya gönderilmiş ama çıkmamış etiketlerin izlenmesi, fiyatı değişenlerin ve hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
   etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
 - **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
   yalnız `etiket` özelliği açık mağazada; kafede yok. Gerçek yazıcıyla denenecek: ikisi
@@ -118,7 +127,6 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
 - **Deneme bitişini panele sırayla bildiren kuyruk, yazıldı** (0.109.0, göç yok; dal `deneme-devir-kuyrugu`, #450; docs/03 §4l
   "Denemenin devri"): kasa ile panelin stok seviyesi 4 olana kadar uykudadır, bugünkü istekler değişmez. Panel eşi lafmaliyet
   #625. Kalan: denemeyi sayımları koruyarak bitiren akış mesajı yazacak, seviye 4 onunla açılacak.
-- **Yapılıyor (`urun-ve-indirim-etiketi`): ürün etiketi ve indirim etiketi ayrı ayrı seçilir.** İndirimli üründe iki etiket de önizlenir; yüzde panelin A4 etiketiyle aynı kuraldan.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.

@@ -1,6 +1,7 @@
 import { cevir, type Degerler, type DilAnahtari, doldur } from '@shared/dil';
 import { type EtiketEkraniAnahtari, etiketEn, etiketTr } from '@shared/dil/etiket';
 import type { BeklemeNedeni, DenemeDurumuDTO, EtiketYaziciDurumuDTO } from '@shared/etiket-ekrani';
+import { useCallback } from 'react';
 import { useDilDegeri } from '@/lib/dil';
 
 /** Ekranın kendi sözlüğü ile ana sözlük birlikte */
@@ -34,8 +35,11 @@ export const kopukSozu = (y: EtiketYaziciDurumuDTO): Soz | null =>
 /** Etiket bas ekranının çevirisi (`useT` gibi): ekranın kendi metinleri ayrı sözlükte (shared/dil/etiket.ts) */
 export function useEtiketT() {
   const dil = useDilDegeri();
-  return (anahtar: EtiketAnahtari, degerler?: Degerler): string => {
-    const metin = (SOZLUK[dil] as Partial<Record<EtiketAnahtari, string>>)[anahtar];
-    return metin === undefined ? cevir(dil, anahtar as DilAnahtari, degerler) : doldur(metin, degerler);
-  };
+  return useCallback(
+    (anahtar: EtiketAnahtari, degerler?: Degerler): string => {
+      const metin = (SOZLUK[dil] as Partial<Record<EtiketAnahtari, string>>)[anahtar];
+      return metin === undefined ? cevir(dil, anahtar as DilAnahtari, degerler) : doldur(metin, degerler);
+    },
+    [dil],
+  );
 }

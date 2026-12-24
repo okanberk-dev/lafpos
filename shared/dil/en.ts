@@ -2293,6 +2293,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'etiket.anahtarKelimeler': 'label barcode shelf price discount printer roll',
   'etiket.menuIpucu': 'Shelf and product labels with the till’s prices',
   'etiket.ekle.indirimli': 'Discounted',
+  'etiket.tur.urun': 'Product label',
+  'etiket.tur.indirim': 'Discount label',
   'etiket.yenile': 'Refresh products',
   'etiket.yazici.hizala': 'Line up the labels',
   'etiket.denemeEtiketi': 'Test label',

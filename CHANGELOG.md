@@ -4,6 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.112.0 (25 Aralık 2026)
+
+- Etiket basarken iki etiketten birini seçersiniz: ürün etiketi (kasanın aldığı fiyat) ya da indirim etiketi (üstü çizili
+  eski fiyat, indirim yüzdesi ve büyük yazıyla indirimli fiyat). Seçmeden önce ikisini de ekranda görürsünüz; listede birden
+  çok indirimli ürün varsa her birininkini ayrıca değiştirebilirsiniz. İndirim etiketi yalnız indirimdeki ürüne basılır.
+- Etiketteki indirim yüzdesi, Asil yönetim panelinden bastığınız A4 etiketlerdekiyle aynıdır.
+- Uzun ürün adları etikette iki satıra yazılır. Etikete sığmayan bir bilgi varsa önizleme hangisi olduğunu söyler.
+- Bas düğmesi uzun listede de hep ekranın altında durur. Toplu eklenen ürünler kasadaki kategori sırasıyla basılır.
+- Baskı sürerken fiyatı değişen ürünün kaç etiketinin eski fiyatla gönderildiği yazar; o etiketleri kullanmayın.
+
 ## 0.110.0 (25 Aralık 2026)
 
 - Etiket yazıcınız Zebra ise artık hemen hemen her modeli tanınır (203 dpi olanlar) ve USB'ye takınca bağlanır. Etiket

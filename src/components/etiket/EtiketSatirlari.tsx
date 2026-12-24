@@ -1,18 +1,18 @@
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { type BaskiOlcusu, type Etiket, KOPYA_EN_COK } from '@shared/etiket';
+import { type BaskiOlcusu, type Etiket, type EtiketTuru, KOPYA_EN_COK } from '@shared/etiket';
 import type { CizilmemeNedeni } from '@shared/etiket-barkod';
 import { barkodSorunu } from '@shared/etiket-cizim';
 import type { EtiketOnizlemeDTO, EtiketUrunuDTO } from '@shared/etiket-ekrani';
 import { tl } from '@shared/money';
 import { panelUrunAdresi } from '@shared/urun-kaynagi';
 import { Button, IconButton } from '@/components/ui/Button';
-import { NumberInput, Toggle } from '@/components/ui/Field';
+import { NumberInput, Segmented } from '@/components/ui/Field';
 import { Badge } from '@/components/ui/misc';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { basilir, etiketCikar, etiketEskisi, etiketKopyasi, type EtiketSatiri, eskiBasilir } from '@/lib/etiket-listesi';
+import { basilir, etiketCikar, etiketEskisi, etiketKopyasi, type EtiketSatiri, eskiBasilir, turuSecilir } from '@/lib/etiket-listesi';
 import { joinMeta } from '@/lib/text';
 import { onizlemeNotlari } from './EtiketResmi';
 import { type EtiketAnahtari, useEtiketT } from './metin';
@@ -24,22 +24,29 @@ const BARKOD_NOTU: Record<CizilmemeNedeni, EtiketAnahtari> = { yok: 'etiket.bark
 
 export type UrunBilgisi = EtiketOnizlemeDTO['etiketler'][number];
 
-/** Satırın basılacak etiketi: eski fiyat yalnız basılacaksa durur */
-export const satirinEtiketi = (s: EtiketSatiri, bilgi: UrunBilgisi | undefined, yanit: boolean | null): Etiket | null =>
-  bilgi?.etiket ? { ...bilgi.etiket, eskiFiyat: eskiBasilir(s, bilgi.urun, yanit) ? bilgi.etiket.eskiFiyat : null } : null;
+/** Satırın önizlenen etiketi: ürün etiketi ya da indirim etiketi. İndirimdeki ürüne hangisinin basılacağı seçilmediyse ikisi */
+export function satirinEtiketleri(s: EtiketSatiri, bilgi: UrunBilgisi | undefined, yanit: boolean | null): Etiket[] {
+  if (!bilgi?.etiket) return [];
+  const [indirim, urun] = [bilgi.etiket, { ...bilgi.etiket, eskiFiyat: null }];
+  if (!bilgi.urun?.eski) return [urun];
+  return s.eski === null && yanit === null ? [indirim, urun] : [eskiBasilir(s, bilgi.urun, yanit) ? indirim : urun];
+}
+
+const TURLER: readonly EtiketTuru[] = ['indirim', 'urun'];
 
 /**
- * Basılacak etiketlerin satırları: ürün, fiyat, etiket sayısı, eski fiyat anahtarı ve etikette eksik kalacak olanın nedeni.
- * `onizleme`: dar ekranda seçili satırın içinde açılan resim
+ * Basılacak etiketlerin satırları: ürün, fiyat, etiket sayısı, satırın kendi etiketi (`turuSecilir`) ve etikette eksik kalacak
+ * olanın nedeni. `onizleme`: dar ekranda seçili satırın içinde açılan resim
  */
-export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, olcu, fiyatVerir, onSec, onizleme }: { satirlar: EtiketSatiri[]; bilgi: Map<string, UrunBilgisi>; yanit: boolean | null; secili: string | null; olcu: BaskiOlcusu; fiyatVerir: boolean; onSec: (productId: string) => void; onizleme?: ReactNode }) {
+export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, olcu, onSec, onizleme }: { satirlar: EtiketSatiri[]; bilgi: Map<string, UrunBilgisi>; yanit: boolean | null; secili: string | null; olcu: BaskiOlcusu; onSec: (productId: string) => void; onizleme?: ReactNode }) {
   const t = useEtiketT();
   const [sinir, setSinir] = useState(PARCA);
+  const cok = satirlar.filter((s) => basilir(bilgi.get(s.productId)?.urun) && bilgi.get(s.productId)!.urun!.eski).length > 1;
   return (
     <>
       <ul className="divide-y divide-[var(--admin-divider)]" data-etiket-listesi>
         {satirlar.slice(0, sinir).map((s) => (
-          <Satir key={s.productId} s={s} bilgi={bilgi.get(s.productId)} yanit={yanit} secik={s.productId === secili} olcu={olcu} fiyatVerir={fiyatVerir} onSec={onSec} onizleme={s.productId === secili ? onizleme : undefined} />
+          <Satir key={s.productId} s={s} bilgi={bilgi.get(s.productId)} yanit={yanit} turSecilir={turuSecilir(s, bilgi.get(s.productId)?.urun, yanit, cok)} secik={s.productId === secili} olcu={olcu} onSec={onSec} onizleme={s.productId === secili ? onizleme : undefined} />
         ))}
       </ul>
       {satirlar.length > sinir && (
@@ -51,18 +58,15 @@ export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, olcu, fiyatVer
   );
 }
 
-const Satir = memo(function Satir({ s, bilgi, yanit, secik, olcu, fiyatVerir, onSec, onizleme }: { s: EtiketSatiri; bilgi: UrunBilgisi | undefined; yanit: boolean | null; secik: boolean; olcu: BaskiOlcusu; fiyatVerir: boolean; onSec: (productId: string) => void; onizleme?: ReactNode }) {
+const Satir = memo(function Satir({ s, bilgi, yanit, turSecilir, secik, olcu, onSec, onizleme }: { s: EtiketSatiri; bilgi: UrunBilgisi | undefined; yanit: boolean | null; turSecilir: boolean; secik: boolean; olcu: BaskiOlcusu; onSec: (productId: string) => void; onizleme?: ReactNode }) {
   const t = useEtiketT();
   const { productId: id, kopya } = s;
   const u = bilgi?.urun;
   const ad = u?.ad ?? '…';
   const eskiyle = eskiBasilir(s, u, yanit);
   const sorun = u ? barkodSorunu(u.barkod, olcu) : null;
-  const eksikler = useMemo(() => {
-    const etiket = basilir(bilgi?.urun) ? satirinEtiketi(s, bilgi, yanit) : null;
-    return etiket ? onizlemeNotlari(etiket, olcu) : [];
-  }, [s, bilgi, yanit, olcu]);
-  const notlar = [bilgi && !u && t('etiket.liste.satistaDegil'), u && u.fiyat <= 0 && t('etiket.liste.fiyatSifir'), sorun && t(BARKOD_NOTU[sorun]), ...eksikler.map((k) => t(k)), kopya >= KOPYA_EN_COK && t('etiket.liste.enCok', { n: KOPYA_EN_COK })].filter((x): x is string => !!x);
+  const eksikler = useMemo(() => (basilir(bilgi?.urun) ? onizlemeNotlari(satirinEtiketleri(s, bilgi, yanit), olcu, t) : []), [s, bilgi, yanit, olcu, t]);
+  const notlar = [bilgi && !u && t('etiket.liste.satistaDegil'), u && u.fiyat <= 0 && t('etiket.liste.fiyatSifir'), sorun && t(BARKOD_NOTU[sorun]), ...eksikler, kopya >= KOPYA_EN_COK && t('etiket.liste.enCok', { n: KOPYA_EN_COK })].filter((x): x is string => !!x);
   return (
     <li className={cn('px-5 py-3', secik && 'bg-hover')} data-urun={id}>
       <div data-satir-ust className="scroll-my-4">
@@ -100,8 +104,11 @@ const Satir = memo(function Satir({ s, bilgi, yanit, secik, olcu, fiyatVerir, on
         </div>
         {onizleme && <div className="mt-3">{onizleme}</div>}
       </div>
-      {basilir(u) && u.eski && yanit !== null && <Toggle checked={eskiyle} onChange={(v) => etiketEskisi(id, v)} label={t('etiket.liste.eskiFiyat', { tutar: tl(u.eski.tutar) })} className="mt-1 min-h-11" />}
-      {basilir(u) && !u.eski && fiyatVerir && <IndirimliFiyat u={u} acikla={secik} />}
+      {turSecilir && (
+        <div className="mt-2">
+          <Segmented<EtiketTuru> value={eskiyle ? 'indirim' : 'urun'} onChange={(v) => etiketEskisi(id, v === 'indirim')} options={TURLER.map((value) => ({ value, label: t(`etiket.tur.${value}`) }))} label={t('etiket.liste.tur', { ad })} />
+        </div>
+      )}
       {notlar.map((n) => (
         <p key={n} className="mt-1 text-xs text-warning-ink">
           {n}
@@ -111,16 +118,19 @@ const Satir = memo(function Satir({ s, bilgi, yanit, secik, olcu, fiyatVerir, on
   );
 });
 
-/** Etikete elle fiyat yazılmaz: fiyat ürünün kendi yerinde değişir (panel ya da kasada açılan üründe Yönetim › Ürünler) */
-function IndirimliFiyat({ u, acikla }: { u: EtiketUrunuDTO; acikla: boolean }) {
+/**
+ * İndirimde olmayan ürünün önizlemesinin altındaki satır: indirim etiketi neden yok ve (`fiyatVerir`) indirimin verildiği yer.
+ * Etikete elle fiyat yazılmaz: fiyat ürünün kendi yerinde değişir (panel ya da kasada açılan üründe Yönetim › Ürünler)
+ */
+export function IndirimNotu({ u, fiyatVerir }: { u: EtiketUrunuDTO; fiyatVerir: boolean }) {
   const t = useEtiketT();
   const boot = useBoot();
   const adres = panelUrunAdresi(u, boot.integrations.panel);
-  if (!adres && u.extSource) return null;
-  const sinif = 'inline-flex min-h-11 items-center text-[13px] font-medium underline underline-offset-2';
+  const sinif = 'inline-flex min-h-11 items-center font-medium underline underline-offset-2';
   return (
-    <p className="flex flex-wrap items-center gap-x-3">
-      {adres ? (
+    <p className="flex flex-wrap items-center gap-x-3 text-[13px]">
+      <span className="text-muted">{t('etiket.onizleme.yalnizIndirimde')}</span>
+      {!fiyatVerir || (!adres && u.extSource) ? null : adres ? (
         <a href={adres} target="_blank" rel="noreferrer" className={sinif}>
           {t('etiket.liste.indirimliFiyat')}
         </a>
@@ -129,7 +139,6 @@ function IndirimliFiyat({ u, acikla }: { u: EtiketUrunuDTO; acikla: boolean }) {
           {t('etiket.liste.indirimliFiyat')}
         </Link>
       )}
-      {acikla && adres && <span className="text-xs text-muted">{t('etiket.liste.indirimliFiyatIpucu')}</span>}
     </p>
   );
 }

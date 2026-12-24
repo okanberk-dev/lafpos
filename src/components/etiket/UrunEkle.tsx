@@ -17,8 +17,8 @@ import { useEtiketT } from './metin';
 
 type Sonuc = { q: string; products: ProductDTO[]; similarFrom?: number; hata?: boolean };
 
-/** Listeye ürün ekleme: arama kutusu (ad ya da barkod), indirimdekiler ve kategori. Okuyucu bütün ekranda çalışır */
-export function UrunEkle({ onEkle, onKod }: { onEkle: (productId: string) => void; onKod: (kod: string) => void }) {
+/** Listeye ürün ekleme: arama kutusu (ad ya da barkod), indirimdekiler ve kategori (`onToplu`: toplu eklendi). Okuyucu bütün ekranda çalışır */
+export function UrunEkle({ onEkle, onKod, onToplu }: { onEkle: (productId: string) => void; onKod: (kod: string) => void; onToplu: () => void }) {
   const t = useEtiketT();
   const [ara, setAra] = useState('');
   const [sonuc, setSonuc] = useState<Sonuc | null>(null);
@@ -81,6 +81,7 @@ export function UrunEkle({ onEkle, onKod }: { onEkle: (productId: string) => voi
       if (n === null) toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
       else if (n) toast.ok(t('etiket.ekle.eklendi', { n }));
       else toast.info(hepsi.length ? t('etiket.ekle.hepsiVar') : bosMetin);
+      if (n) onToplu();
       setKategoriler(false);
     } catch (e) {
       toast.err(`${t('etiket.ekle.eklenemedi')}. ${errorMessage(e)}`);

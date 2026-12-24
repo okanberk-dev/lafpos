@@ -16,7 +16,8 @@ import { ayniYazici, bagliYazici, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor
 /**
  * Etiket baskı işi. Aynı anda tek iş; ürün gönderilmeden hemen önce kayıttan yeniden okunur, fiyatı kişinin onayladığından
  * başkaysa o ürün basılmaz ve listelenir: etikette kasanın almadığı bir fiyat olmaz. Yazıcıya giden baytlar geri alınmaz:
- * öbek yazıcıda beklerken (kâğıt bitti) ürün değişirse çıkan etiket sayısıyla listelenir, yeniden basılması gerekir.
+ * öbek yazıcıda beklerken (kâğıt bitti) ya da iş bitmeden ürün değişirse çıkan etiket sayısıyla listelenir, yeniden
+ * basılması gerekir.
  * Kopyalar en çok beşerlik öbeklerle gider, iptal çabuk geçer.
  *
  * İlerleme her öbekten önce ve sonra saklanır. Sunucu kapanır, köprü düşer ya da yazıcı çıkarılırsa iş yarıda kalır ve
@@ -409,10 +410,16 @@ const SONUC_ADI = { bitti: 'bitti', iptal: 'durduruldu' } as const;
 
 /** İşi kapatır: son işler listesi ve tek denetim satırı aynı işlemde */
 function kapat(is: IsKaydi, i: Ilerleme, asama: 'bitti' | 'iptal'): void {
-  // Yarım kalan satırın ürünü beklerken değiştiyse çıkan etiketleri geçersizdir: iş orada bitse de söylenir
-  const s = is.satirlar[i.satir];
-  const neden = s && i.kopya > 0 ? degisti(s, urunOku(s)) : null;
-  if (neden) atla(is, i, neden);
+  // Ürünü bu arada değişen satırın çıkan etiketleri geçersizdir (tamamı gitmiş olsa da, iş ortasında durdurulsa da): söylenir
+  const cikan = is.satirlar.flatMap((s, n) => {
+    const kopya = n < i.satir ? s.kopya : n === i.satir ? i.kopya : 0;
+    return kopya > 0 && !i.atlanan.some((a) => a.satir === n) ? [{ s, n, kopya }] : [];
+  });
+  const simdi = etiketUrunleri(cikan.map((c) => c.s.productId));
+  for (const { s, n, kopya } of cikan) {
+    const neden = degisti(s, simdi.get(s.productId));
+    if (neden) i.atlanan.push({ productId: s.productId, ad: s.ad, neden, satir: n, gonderilen: kopya });
+  }
   const giden = is.satirlar.filter((_, n) => {
     const atlandi = i.atlanan.find((a) => a.satir === n);
     return atlandi ? atlandi.gonderilen > 0 : n < i.satir || (n === i.satir && i.kopya > 0);

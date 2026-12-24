@@ -232,6 +232,21 @@ describe('mağaza', () => {
     expect((await h.ok<EtiketListesiDTO>('kasa', 'GET', `/etiket/urunler?kaynak=kategori&kategori=${kategori}&sayfa=2`)).satirlar).toEqual([]);
   });
 
+  it('toplu ekleme kasanın sırasıyla: önce kategorinin sırası, sonra ürünün', async () => {
+    const K = vt.schema.categories;
+    vt.db.insert(K).values([{ id: 'k-son', name: 'Aa', sort: 9_000 }, { id: 'k-on', name: 'Zz', sort: -5 }]).run();
+    urun('s1', { categoryId: 'k-son', sort: 0, listPrice: 150_000 });
+    urun('o2', { categoryId: 'k-on', sort: 2, listPrice: 150_000 });
+    urun('o1', { categoryId: 'k-on', sort: 1, listPrice: 150_000 });
+    try {
+      expect((await h.ok<EtiketListesiDTO>('kasa', 'GET', '/etiket/urunler?kaynak=indirimli')).satirlar.map((s) => s.productId)).toEqual(['o1', 'o2', 'b', 's1']);
+      expect((await h.ok<EtiketListesiDTO>('kasa', 'GET', '/etiket/urunler?kaynak=kategori&kategori=k-on')).satirlar.map((s) => s.productId)).toEqual(['o1', 'o2']);
+    } finally {
+      for (const id of ['s1', 'o1', 'o2']) vt.db.delete(U()).where(eq(U().id, id)).run();
+      for (const id of ['k-son', 'k-on']) vt.db.delete(K).where(eq(K.id, id)).run();
+    }
+  });
+
   it('önizleme: etiket sunucudan, gizli ürün işaretli, kaldırılmış ürün null', async () => {
     const r = await h.ok<EtiketOnizlemeDTO>('kasa', 'POST', '/etiket/onizleme', { productIds: ['b', 'gizli', 'kalkan', 'olmayan'] });
     expect(r.etiketler.map((e) => [e.productId, e.urun?.gizli ?? null, !!e.etiket])).toEqual([['b', false, true], ['gizli', true, true], ['kalkan', null, false], ['olmayan', null, false]]);
@@ -299,6 +314,20 @@ describe('mağaza', () => {
     y.suren!.tamam();
     expect(await bekle('bitti')).toMatchObject({ gonderilen: 6, toplam: 6, atlanan: [{ productId: 'b', neden: 'degisti', gonderilen: 5 }] });
     expect(denetim()).toMatchObject([{ message: 'Etiket basımı bitti: yazıcıya 6 / 6 etiket gönderildi, 2 ürün, 1 indirimli; 1 ürün baskı sırasında değişti, etiketi geçersiz', data: { eskiFiyatli: 1, basilmayan: 0 } }]);
+  });
+
+  it('etiketleri bittikten sonra, iş sürerken fiyatı değişen ürün de sayısıyla söylenir', async () => {
+    y.tut = true;
+    await basla([satir('b', 3, 100_000, 150_000), satir('a')]);
+    await vi.waitFor(() => expect(y.suren).toBeTruthy());
+    const ilk = y.suren!;
+    ilk.tamam();
+    await vi.waitFor(() => expect(y.suren && y.suren !== ilk).toBe(true));
+    degistir('b', { price: 120_000 });
+    y.tut = false;
+    y.suren!.tamam();
+    expect(await bekle('bitti')).toMatchObject({ gonderilen: 4, toplam: 4, atlanan: [{ productId: 'b', ad: 'Urun b', neden: 'degisti', gonderilen: 3 }] });
+    expect(denetim()[0]!.data).toMatchObject({ eskiFiyatli: 1, basilmayan: 0, urun: 2 });
   });
 
   it('yarıda kalan son öbek için "çıktı" denirse de fiyatı değişen ürün söylenir', async () => {

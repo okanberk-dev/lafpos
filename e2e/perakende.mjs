@@ -129,8 +129,9 @@
  *   kurulumunun hatası, şube adı ve Merkez uyarısı, buluttan çekimin hatası, kişi ve ürün adları. Bu ekranlar Türkçe
  *   taramada gezilmez.
  *
- * - Etiket bas (`etiketAkisi`, akış koşusunda da): İşlemler › Print labels, okutma, eski fiyat sorusu, önizleme, deneme
- *   yazıcısına giden baytlar ve baskı sürerken okutma; 320 px telefon ve bilgisayar, İngilizce. Müdürün deneme etiketi.
+ * - Etiket bas (`etiketAkisi`, akış koşusunda da): İşlemler › Print labels, okutma, ürün etiketi ya da indirim etiketi,
+ *   önizleme, deneme yazıcısına giden baytlar ve baskı sürerken okutma; 320 px telefon ve bilgisayar, İngilizce. 38 indirimli
+ *   ürünle uzun liste. Müdürün deneme etiketi.
  *   ZPL konuşan deneme yazıcısıyla ayrı kasada (`etiketZebra`): hizalama, okutup basma, yetkisize yazan neden.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
@@ -216,12 +217,14 @@ const islemler = state('@satis', 'islemler', async (page) => {
   await page.getByRole('dialog', { name: 'İşlemler' }).waitFor({ timeout: 5000 });
 });
 
-/** Etiket bas: indirimdekiler listede, eski fiyat sorusu, önizleme ve yazıcının ayarı açık */
+/** Etiket bas: indirimdekiler listede, indirim etiketi seçili, önizleme ve yazıcının ayarı açık */
 const etiketDolu = state('/etiket', 'indirimdekiler', async (page) => {
   await page.getByRole('button', { name: 'İndirimdekiler', exact: true }).click({ timeout: 5000 });
   await page.getByText(/^\d+ ürün indirimde\./).waitFor({ timeout: 5000 });
-  await page.getByRole('button', { name: 'Evet', exact: true }).click({ timeout: 5000 });
-  await page.getByRole('switch', { name: /^Eski fiyat/ }).first().waitFor({ timeout: 5000 });
+  if ((await page.locator('[data-etiket-onizleme]').count()) !== 2) throw new Error('etiket seçilmeden iki etiket önizlenmiyor');
+  await page.getByRole('button', { name: 'İndirim etiketi', exact: true }).click({ timeout: 5000 });
+  await page.locator('[data-etiket-onizleme="indirim"]').waitFor({ timeout: 5000 });
+  await page.locator('[data-etiket-onizleme="urun"]').waitFor({ state: 'hidden', timeout: 5000 });
   const ayar = page.getByText('Yazıcı ayarı', { exact: true });
   if (await ayar.count()) await ayar.click({ timeout: 5000 });
 });
@@ -5759,10 +5762,12 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
 
 /**
  * Etiket bas (deneme yazıcısıyla; ASILPOS_ETIKET_SANAL): seçimsiz (İngilizce) kasada satışın İşlemler menüsünden açılır.
- * Odak adet kutusundayken okutulan ürün listeye girer, kutudaki sayı değişmez; pencere açıkken okutma ürün eklemez. Eski
- * fiyat sorusu yanıtlanmadan basılmaz. "Print"ten hemen sonra okutulan ürün ikinci iş başlatmaz, sonraki listenin ilk ürünü
+ * Odak adet kutusundayken okutulan ürün listeye girer, kutudaki sayı değişmez; pencere açıkken okutma ürün eklemez. İndirimdeki
+ * ürüne hangi etiketin basılacağı seçilmeden basılmaz, o sırada iki etiketi de adıyla önizlenir; iki yanıt da kendi baytlarını
+ * gönderir. "Print"ten hemen sonra okutulan ürün ikinci iş başlatmaz, sonraki listenin ilk ürünü
  * olur. Deneme yazıcısına giden baytlar ortak çizimin (shared/etiket-cizim.ts, etiket-dil.ts) aynısı, ekrandaki önizleme de
- * noktası noktasına o görüntüdür. Uzun liste, telefonda ve bilgisayarda: dokunulan satırın önizlemesi ve okutulan ürünün
+ * noktası noktasına o görüntüdür. 38 indirimli ürünlük liste, 320 px ve öbür telefonda, bilgisayarda: bildirim soruyu örtmez,
+ * yanıttan sonra "Print" kaydırmadan ekrandadır, tek satır ürün etiketine çevrilince yalnız o eski fiyatsız basılır; dokunulan satırın önizlemesi ve okutulan ürünün
  * satırı ekrana gelir, "Print"in altındaki neden giderileceği yere götürür; telefonda "Print" kaydırmadan basılır, basınca ve
  * kâğıt bitince işin kartı ekranda kalır. Yanıtı kaybolan baskı, araya başka iş girse de ikinci kez basılmaz
  */
@@ -5785,6 +5790,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
   const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
   const raster = {
     havlu: cizim.etiketCiz({ ad: 'Bath Towel', nitelik: 'Sand · 70x140', fiyat: 99_000, eskiFiyat: 129_000, birim: '', barkod: HAVLU, sku: 'TWL-SND-70', para }, olcu),
+    havluUrun: cizim.etiketCiz({ ad: 'Bath Towel', nitelik: 'Sand · 70x140', fiyat: 99_000, eskiFiyat: null, birim: '', barkod: HAVLU, sku: 'TWL-SND-70', para }, olcu),
     kumas: cizim.etiketCiz({ ad: 'Linen Fabric', nitelik: '', fiyat: 120_000, eskiFiyat: null, birim: '/ m', barkod: KUMAS, sku: null, para }, olcu),
   };
   const dosya = join(server.dataDir, 'etiket-sanal.bin');
@@ -5846,14 +5852,25 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       await pencere.waitFor({ state: 'hidden', timeout: 5000 });
       await bekle('Bath Towel', 2);
 
-      adim = 'eski fiyat sorusu';
+      adim = 'etiket sorusu';
       const dugme = page.locator('[data-etiket-bas]');
-      await page.getByText('1 product is discounted. Print the old price struck through?').waitFor({ timeout: 5000 });
-      if (await dugme.isEnabled()) failures.push(`${where}: eski fiyat sorusu yanıtlanmadan basılabiliyor`);
+      const soru = page.getByRole('group', { name: '1 product is discounted. Which label should print?' });
+      const sec = (ad) => soru.getByRole('button', { name: ad, exact: true }).click({ timeout: 5000 });
+      await soru.waitFor({ timeout: 5000 });
+      if (await dugme.isEnabled()) failures.push(`${where}: etiket seçilmeden basılabiliyor`);
+      await page.locator('[data-etiket-engel]').getByText('First choose the label', { exact: true }).waitFor({ timeout: 5000 });
+      for (const ad of ['Discount label', 'Product label']) await page.getByRole('img', { name: `Bath Towel: ${ad}`, exact: true }).waitFor({ timeout: 5000 });
       await tara('soru');
-      await page.getByRole('button', { name: 'Yes', exact: true }).click({ timeout: 5000 });
-      await page.getByRole('switch', { name: /^Old price/ }).waitFor({ timeout: 5000 });
+      await sec('Discount label');
+      await page.getByRole('img', { name: 'Bath Towel: Product label', exact: true }).waitFor({ state: 'hidden', timeout: 5000 });
       await page.getByRole('button', { name: 'Print 3 labels, 2 discounted', exact: true }).waitFor({ timeout: 5000 });
+      if (await page.getByRole('group', { name: /: which label$/ }).count()) failures.push(`${where}: tek indirimli üründe satırda ikinci bir seçim var`);
+
+      adim = 'indirimde olmayan ürün';
+      await page.getByRole('button', { name: 'Linen Fabric: show in the preview', exact: true }).click({ timeout: 5000 });
+      await page.getByRole('img', { name: 'Linen Fabric: Product label', exact: true }).waitFor({ timeout: 5000 });
+      await page.getByText('A discount label prints only for a discounted product', { exact: true }).waitFor({ timeout: 5000 });
+      if (await page.getByRole('link', { name: 'Set a sale price' }).count()) failures.push(`${where}: fiyat yetkisi olmayana "Set a sale price" bağlantısı görünüyor`);
 
       adim = 'önizleme';
       await page.getByRole('button', { name: 'Bath Towel: show in the preview', exact: true }).click({ timeout: 5000 });
@@ -5889,10 +5906,22 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       if (!bayt.equals(beklenen)) failures.push(`${where}: yazıcıya giden baytlar ortak çizimin aynısı değil (${bayt.length} bayt, beklenen ${beklenen.length})`);
       await tara('basıldı');
 
-      adim = 'tekrar bas ve satışa dönüş';
+      adim = 'tekrar bas';
       await page.getByRole('button', { name: 'Print again', exact: true }).click({ timeout: 5000 });
       await bekle('Bath Towel', 2);
-      if (await dugme.isEnabled()) failures.push(`${where}: yeni listede eski fiyat sorusu yeniden sorulmadı`);
+      if (await dugme.isEnabled()) failures.push(`${where}: yeni listede hangi etiket olduğu yeniden sorulmadı`);
+      adim = 'ürün etiketiyle baskı';
+      await sec('Product label');
+      await page.getByRole('img', { name: 'Bath Towel: Product label', exact: true }).waitFor({ timeout: 5000 });
+      const ikinci = giden().length;
+      await page.getByRole('button', { name: 'Print 3 labels', exact: true }).click({ timeout: 5000 });
+      await until(async () => {
+        const { is } = await a.call('kasa', 'GET', '/etiket');
+        return isler.length === 2 && is?.id === isler[1].id && is.asama === 'bitti';
+      }, 15000, 'ikinci baskı bitmedi');
+      const duz = Buffer.concat([dil.etiketBaytlari('tspl', raster.havluUrun, { rulo, kopya: 2, koyuluk: 'normal' }), dil.etiketBaytlari('tspl', raster.kumas, { rulo, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
+      if (!giden().subarray(ikinci).equals(duz)) failures.push(`${where}: "Product label" seçiliyken giden baytlar eski fiyatsız etiketinki değil`);
+      adim = 'satışa dönüş';
       await page.getByRole('link', { name: 'Back to sale' }).click({ timeout: 5000 });
       await page.waitForURL((u) => u.pathname === `/adisyon/${satis.id}`, { timeout: 8000 });
       for (const p of problems) failures.push(`${where}: ${p}`);
@@ -5906,11 +5935,11 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
   }
   const ekUrunler = [havlu.id];
   try {
-    for (let n = 1; n <= 24; n++) ekUrunler.push((await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, name: `Hand Towel ${n}`, price: 45_000, listPrice: 60_000 })).id);
+    for (let n = 1; n <= 36; n++) ekUrunler.push((await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, name: `Hand Towel ${n}`, price: 45_000, listPrice: 60_000 })).id);
   } catch (e) {
     failures.push(`perakende · etiket, uzun liste · ürünler: ${String(e?.message ?? e).split('\n')[0]}`);
   }
-  for (const viewport of ['telefon', 'bilgisayar']) {
+  for (const viewport of ['kucuk-telefon', 'telefon', 'bilgisayar']) {
     const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
     const where = `perakende · ${viewport} · etiket, uzun liste`;
     /** Öğenin tamamı ekranda, üst ve alt ucunu bir şey örtmüyor */
@@ -5932,24 +5961,49 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
       await settle(page);
       await page.getByRole('button', { name: 'Discounted', exact: true }).click({ timeout: 5000 });
-      await page.getByText(/^\d+ products are discounted\./).waitFor({ timeout: 8000 });
+      await page.getByText('38 products are discounted. Which label should print?', { exact: true }).waitFor({ timeout: 8000 });
+      if (viewport !== 'bilgisayar') {
+        adim = 'bildirim ve soru';
+        // Bildirim soruyu örtmez: ikisi aynı anda ekranda
+        await until(async () => (await page.locator('[role="status"] [data-tone="ok"]').count()) && (await gorunur('[data-etiket-soru]')), 3000, 'ürünler eklenince bildirim sorunun üstünde duruyor');
+      }
       adim = 'nedene gitme';
       if (!((await dibe()) > 300)) failures.push(`${where}: liste ekrandan uzun değil, deneme bir şey göstermiyor`);
       await page.locator('[data-etiket-engel]').click({ timeout: 5000 });
-      await until(() => page.evaluate(() => {
-        const k = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Yes')?.getBoundingClientRect();
-        return !!k && k.top >= 0 && k.bottom <= window.innerHeight;
-      }), 5000, 'neden soruya götürmedi');
-      await page.getByRole('button', { name: 'Yes', exact: true }).click({ timeout: 5000 });
+      await until(() => gorunur('[data-etiket-soru]'), 5000, 'neden soruya götürmedi');
+      if (await page.getByRole('group', { name: /: which label$/ }).count()) failures.push(`${where}: soru yanıtlanmadan satırlarda seçim var`);
+      await page.locator('[data-etiket-soru]').getByRole('button', { name: 'Discount label', exact: true }).click({ timeout: 5000 });
       adim = 'basma düğmesi';
       await until(() => page.locator('[data-etiket-bas]').isEnabled(), 5000, 'düğme açılmadı');
       if (!(await gorunur('[data-etiket-bas]'))) failures.push(`${where}: basma düğmesi soruya yanıt verince ekranda değil`);
+      adim = 'satırın etiketi';
+      const secimler = page.getByRole('group', { name: /: which label$/ });
+      if ((await secimler.count()) !== 38) failures.push(`${where}: ${await secimler.count()} satırda seçim var (38 beklenirdi)`);
+      const yedinci = secimler.nth(6);
+      if (await yedinci.evaluate((el) => el.scrollWidth > el.clientWidth || new Set([...el.children].map((b) => b.getBoundingClientRect().top)).size > 1)) failures.push(`${where}: satırın seçimi tek satıra sığmıyor`);
+      await yedinci.getByRole('button', { name: 'Product label', exact: true }).click({ timeout: 5000 });
+      await page.getByRole('button', { name: 'Print 38 labels, 37 discounted', exact: true }).waitFor({ timeout: 5000 });
+      if (viewport === 'kucuk-telefon') {
+        await denetle(page, [...problems], { viewport, role: 'kasa', ad: '/etiket › satırın etiketi', sinif: 'temiz', slug: 'etiket-akis-satir' });
+        adim = 'karışık baskı';
+        const { satirlar } = await a.call('kasa', 'GET', '/etiket/urunler?kaynak=indirimli&sayfa=1');
+        const { etiketler } = await a.call('kasa', 'POST', '/etiket/onizleme', { productIds: satirlar.map((s) => s.productId) });
+        const beklenen = Buffer.concat(satirlar.map((s, n) => {
+          const e = etiketler.find((x) => x.productId === s.productId).etiket;
+          return Buffer.from(dil.etiketBaytlari('tspl', cizim.etiketCiz(n === 6 ? { ...e, eskiFiyat: null } : e, olcu), { rulo, kopya: 1, koyuluk: 'normal' }));
+        }));
+        const once = giden().length;
+        await page.locator('[data-etiket-bas]').click({ timeout: 5000 });
+        await page.locator('[data-etiket-is="bitti"]').getByText('38 labels sent to the printer', { exact: true }).waitFor({ timeout: 30000 });
+        if (!giden().subarray(once).equals(beklenen)) failures.push(`${where}: ürün etiketine çevrilen satırdan başkası da eski fiyatsız basıldı ya da sıra değişti`);
+        continue;
+      }
       adim = 'dokunulan satırın önizlemesi';
       for (const sira of [3, 19, 8]) {
         const satir = page.locator('[data-etiket-listesi] > li').nth(sira);
         const ad = (await satir.locator('button[aria-pressed]').first().getAttribute('aria-label')).replace(/: show in the preview$/, '');
         await satir.locator('button[aria-pressed]').first().click({ timeout: 5000 });
-        await page.getByRole('img', { name: `Label for ${ad}`, exact: true }).waitFor({ timeout: 5000 });
+        await page.getByRole('img', { name: `${ad}: ${sira === 6 ? 'Product' : 'Discount'} label`, exact: true }).waitFor({ timeout: 5000 });
         await until(() => gorunur('[data-etiket-onizleme]'), 5000, `${sira + 1}. satıra dokununca önizleme ekranda değil`);
       }
       await page.screenshot({ path: join(ROOT, `e2e/out/perakende-${viewport}-etiket-uzun-liste.png`) });
@@ -6054,6 +6108,10 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
     await page.getByText('40 x 30 mm', { exact: true }).waitFor({ timeout: 5000 });
     await page.getByRole('button', { name: '50 x 30', exact: true }).click({ timeout: 5000 });
     await page.getByText('50 x 30 mm', { exact: true }).waitFor({ timeout: 5000 });
+    // Fiyatı değiştirebilen, indirim etiketinin olmadığı yerden indirimin verildiği yere gider
+    await okut(page, KUMAS);
+    await page.getByRole('heading', { name: 'Preview: Product label', exact: true }).waitFor({ timeout: 8000 });
+    await page.getByRole('link', { name: 'Set a sale price' }).waitFor({ timeout: 5000 });
     for (const p of problems) failures.push(`${where}: ${p}`);
   } catch (e) {
     failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);

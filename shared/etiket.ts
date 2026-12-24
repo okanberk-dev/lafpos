@@ -63,12 +63,21 @@ export function etiketBirimi(satisBirimi: string | null | undefined): string {
   return satisBirimi === 'metre' ? '/ m' : satisBirimi === 'kg' ? '/ kg' : '';
 }
 
+/** Etiketin türü; seçilip saklanmaz, eski fiyattan çıkar: satış fiyatından büyük eski fiyat varsa indirim etiketidir */
+export type EtiketTuru = 'urun' | 'indirim';
+export const etiketTuru = (e: Pick<Etiket, 'fiyat' | 'eskiFiyat'>): EtiketTuru => (e.eskiFiyat !== null && e.eskiFiyat > e.fiyat ? 'indirim' : 'urun');
+
 /**
- * İndirim yüzdesi, aşağı yuvarlanır: etiket indirimi olduğundan büyük göstermez. Eski fiyat büyük değilse ya da indirim
- * %1'i bulmuyorsa null (rozet basılmaz)
+ * Etikette yazan indirim yüzdesi. Panelin A4 etiketiyle aynı kural (lafmaliyet `src/lib/perakende/etiket.ts`
+ * `etiketYuzdesi`): biri değişirse öbürü de değişir. Aşağı yuvarlanır (etiket indirimi olduğundan büyük göstermez); %1'in altı
+ * yazmaz (null). Tek ayrık durum: fiyat, bir üst yüzdenin şubenin adımına (`adim`, kuruş) yuvarlanmışıysa o yüzde yazar
+ * (12.990 KES'e %15 = 11.041,50 → 11.042). En çok çeyrek puan: ucuz üründe yuvarlama yüzdeyi değiştirir. `eski` > `yeni`
  */
-export function indirimYuzdesi(eski: Kurus | null, yeni: Kurus): number | null {
-  if (eski === null || eski <= yeni || yeni < 0) return null;
-  const yuzde = Math.floor(((eski - yeni) * 100) / eski);
+export function etiketYuzdesi(eski: Kurus, yeni: Kurus, adim = 1): number | null {
+  const pay = (eski - yeni) * 100;
+  const tam = (pay - (pay % eski)) / eski;
+  // Fiyatın, bir üst yüzdenin yuvarlanmamış fiyatından fazlası (yüz katı; hep sıfırdan büyük): yuvarlama en çok yarım adım ekler
+  const fazla = (tam + 1) * eski - pay;
+  const yuzde = yeni % adim === 0 && fazla <= 50 * adim && fazla * 4 <= eski ? tam + 1 : tam;
   return yuzde >= 1 ? yuzde : null;
 }
