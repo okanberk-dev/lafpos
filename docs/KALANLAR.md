@@ -9,8 +9,7 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 24 Aralık 2026 (0.106.0'a kadar her şey ana dalda, #449; 0.107.0 `etiket-ekrani` dalında, #447; 0.108.0
-`zebra-her-modeli-tani` dalında, #451).
+Son güncelleme: 25 Aralık 2026 (0.107.0'a kadar her şey ana dalda, #447; 0.108.0 `zebra-her-modeli-tani` dalında, #451).
 
 ## 0. Şu anki durum (24 Aralık 2026)
 

@@ -225,7 +225,9 @@ export async function settle(page) {
  * kayan sayfa kabı (dikey kaydırma kabı). Tablo ve şerit gibi bilerek kayan kaplar sayılmaz; kırpılan içerik sayılır.
  */
 export async function overflowReport(page) {
-  return page.evaluate(() => {
+  // Süren renk geçişi varsa ve `yineDe` değilse null
+  const olc = (yineDe) => page.evaluate((yineDe) => {
+    if (!yineDe && document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running')) return null;
     const vw = document.documentElement.clientWidth;
     const inScroller = (el) => {
       for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
@@ -477,7 +479,17 @@ export async function overflowReport(page) {
       page: document.documentElement.scrollWidth - vw,
       items: [...bad.slice(0, 8).map(({ text, right, left }) => ({ text, right, left })), ...faint.slice(0, 8), ...clipped.slice(0, 8), ...cut.slice(0, 8)],
     };
-  });
+  }, yineDe);
+  /*
+   * Renk geçişi sürerken ölçülen ton iki halin arasıdır (düğme açılırken 150 ms): geçiş bitince ölçülür. Denetim ve ölçüm
+   * tarayıcıda aynı anda; bekleme burada, çünkü sayfanın saati testte durdurulmuş olabilir. Bir saniyede bitmeyen geçişte
+   * olduğu gibi ölçülür
+   */
+  for (let i = 0; ; i++) {
+    const rapor = await olc(i >= 20);
+    if (rapor) return rapor;
+    await page.waitForTimeout(50);
+  }
 }
 
 /**
