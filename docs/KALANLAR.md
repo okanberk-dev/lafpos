@@ -9,7 +9,7 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında; açık PR yok).
+Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında; 0.105.0 `okutma-kimligi` dalında, #443).
 
 ## 0. Şu anki durum (24 Aralık 2026)
 
@@ -72,16 +72,14 @@ Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında
 - **Açılış sırası baştan sona denendi (24 Aralık 2026):** yerelde, uydurma ürün ve satışlarla üç gün; kasa, panelin Kasa
   raporu, Satışlar ve aylık dosya aynı tutarı gösterdi. Çıkan kasa kusurları 0.104.0'da düzeldi. Denenmeyenler: Uzaktan'ın
   bu sıradaki ekranları ve gerçek donanım (yazıcı, okuyucu, çekmece).
-- **Yapılıyor: `okutma-kimligi`.** Yanıtı kaybolan okutma stok belgesinde iki kez sayılmaz; küçük ekran düzeltmeleri.
+- **Okutma kimliği ve küçük ekran düzeltmeleri bitti** (0.105.0, göç yok; dal `okutma-kimligi`, #443; docs/03 §4l "Okutmanın
+  kimliği"): yanıtı kaybolan okutma stok belgesinde bir kez sayılır, ekranda sayılana dek durur. Panelde iş yok. Türkçe
+  mağazada gün sonunun açık satışları "satış" der; Kasa'nın Geçmiş ve Z ekranları ile fark ipucunda "adisyon" sözü duruyor
+  (KP-15'in kalanı).
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
-  1. **Okutma kimliği:** okutmanın kimliğini tarayıcı versin, sunucu denetlesin; yanıtı kaybolan okutma stok belgesinde iki
-     kez sayılmasın (`server/sync/stok-belgesi.ts`, `server/routes/stok.ts`). Adedi etkiler, bağımsız inceleme ister.
-  2. **Küçükler:** gün sonu sayımında kart satırının altındaki değişim notu dar telefonda çok satıra iner; Türkçe mağazada
-     açık satışlar penceresi hâlâ "adisyon" der. Önce koda bakılacak (düzelmiş olabilir): `ClosedOrders.tsx` ayrıntı
-     penceresinde yan boşluk, gel al ekranının `lang` özniteliği.
-  3. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
+  1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
-  4. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
+  2. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
   panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.
