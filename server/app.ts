@@ -243,12 +243,13 @@ export function createApp() {
     const keep = known?.printers?.find((p) => p.name === chosen);
     // Seçili yazıcı bu bildirimde yoksa (ağ yazıcısı açılışta henüz bağlanmadı) listede kalır: seçim "Seçilmedi"ye düşmez
     const printers = !reported.length && known?.printers?.length ? known.printers : keep && !reported.some((p) => p.name === keep.name) ? [...reported, keep] : reported;
-    const once = fisYazicisi().yenidenAc;
+    const once = fisYazicisi();
     setSyncState(PRINTERS_KEY, { at: reported.length ? Date.now() : (known?.at ?? Date.now()), printers });
     const { name } = fisYazicisi().pick;
-    yaziciYanitiniSakla(name, reported);
+    yaziciYanitiniSakla(name, reported, once.varsayilan);
     // Kasa ekranı açılış verisini bu bildirimden önce aldı: kendiliğinden fişin durumu değiştiyse yeniden alsın
-    if (fisYazicisi().yenidenAc !== once) bus.publish({ topic: 'settings', kind: 'ayar.yazici' });
+    const sonra = fisYazicisi();
+    if (sonra.yenidenAc !== once.yenidenAc || sonra.yalnizDogrudan !== once.yalnizDogrudan) bus.publish({ topic: 'settings', kind: 'ayar.yazici' });
     return c.json({ name });
   });
 

@@ -157,7 +157,7 @@ export function bootstrap(t: Tx | DB, user: AuthUser, secenek: { urunlerIcinde?:
     ...(profil ? { profil } : {}),
     integrations: {
       okc: { provider: getSettings().okcProvider, mode: getSettings().okcMode, auto: okcAutoOn(), mealMethods: mealOnDevice(t), ...autoEodOf(getOpenDay(t)?.id) },
-      receiptPrinter: receiptPrinterKnown(),
+      ...fisYazicisiAlanlari(),
       laffogatoPanel: siteSigned(),
       lafmaliyetPush: !!env.lafmaliyetUrl && env.lafmaliyetToken.length >= 32,
       // Site Türkiye kafesinin (KP-12): mağaza ve yurt dışı kasada adres yazılı olsa da bağlı sayılmaz (`siteLinked`)
@@ -204,11 +204,12 @@ function menuAlanlari(): { anaSube?: boolean; menuYenile?: true; panel?: { adres
 /**
  * Kasa bilgisayarında fiş yazıcısı var mı: kasa kısayolu (Windows) yazıcıları bildirdi ve kullanılacak biri belli.
  * Ödeme sonrası işyeri nüshası ve bilgi fişi yalnız o zaman kendiliğinden basılır (yazıcı yoksa sessizce atlanır).
- * Windows'un varsayılanı hâlâ etiket yazıcısıysa (services/fis-yazicisi.ts `yenidenAc`) fiş rulo etikete gitmesin diye yok sayılır
+ * Windows'un varsayılanı etiket yazıcısıysa (services/fis-yazicisi.ts `yenidenAc`) fiş rulo etikete gitmesin diye yok
+ * sayılır; fiş doğrudan ağdaki yazıcıya gidiyorsa sürer, `receiptDirectOnly` tarayıcıya düşmesini önler (yalnız o durumda var)
  */
-function receiptPrinterKnown(): boolean {
-  const { pick, yenidenAc } = fisYazicisi();
-  return !!pick.name && !yenidenAc;
+function fisYazicisiAlanlari(): Pick<BootstrapDTO['integrations'], 'receiptPrinter' | 'receiptDirectOnly'> {
+  const { otomatikFis, yalnizDogrudan } = fisYazicisi();
+  return { receiptPrinter: otomatikFis, ...(yalnizDogrudan ? { receiptDirectOnly: true as const } : {}) };
 }
 
 /**

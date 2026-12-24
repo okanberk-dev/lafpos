@@ -37,8 +37,8 @@ describe('model tablosu', () => {
   });
 
   it('etiket yazıcılarının Windows adları; alt çizgi boşluk yerine geçer', () => {
-    for (const ad of ['XP-420B', 'XP-460B (Copy 1)', 'Xprinter_XP-470B', 'XP-D463B', 'XP-DT426B', 'TSC TE210', 'TSC TDP-225', 'TSC TTP-247', 'ZDesigner GK420d', 'ZDesigner ZD420-203dpi ZPL', 'ZDesigner LP 2824 Plus (ZPL)', 'RONGTA RP421', 'HPRT HT300']) expect(etiketModeli(ad)?.tur, ad).toBe('etiket');
-    for (const ad of ['ZDesigner ZD420-300dpi ZPL', 'ZDesigner GX430t', 'TSC TE310', 'Brother QL-1110NWB', 'ZDesigner TLP 2844', 'DYMO LabelWriter 450 Turbo']) expect(etiketModeli(ad)?.tur, ad).toBe('desteklenmiyor');
+    for (const ad of ['XP-420B', 'XP-460B (Copy 1)', 'Xprinter_XP-470B', 'XP-D463B', 'XP-DT426B', 'XP-D4601B', 'Xprinter XP-T4601B', 'XP-H500B', 'XP-DT108B LABEL', 'XP-TT437B', 'TSC TE210', 'TSC TDP-225', 'TSC TTP-247', 'ZDesigner GK420d', 'ZDesigner ZD420-203dpi ZPL', 'ZDesigner LP 2824 Plus (ZPL)', 'RONGTA RP421', 'HPRT HT300']) expect(etiketModeli(ad)?.tur, ad).toBe('etiket');
+    for (const ad of ['XP-H500E', 'XP-TT434B', 'ZDesigner ZD420-300dpi ZPL', 'ZDesigner GX430t', 'TSC TE310', 'Brother QL-1110NWB', 'ZDesigner TLP 2844', 'DYMO LabelWriter 450 Turbo']) expect(etiketModeli(ad)?.tur, ad).toBe('desteklenmiyor');
     for (const ad of ['XP-365B', 'XP-235B', 'XP-P323B', 'EPSON TM-L90']) expect(etiketModeli(ad)?.tur, ad).toBe('iki_kipli');
   });
 });

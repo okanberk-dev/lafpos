@@ -123,6 +123,19 @@ describe('etiket yazıcısı fiş yazıcısı seçilmez (etiket basan mağaza)',
     expect(sec([ETIKET, IKI_KIPLI])).toEqual({ name: 'XP-365B', auto: true });
   });
 
+  it('fiş yazıcısını model tablosu tanıyorsa da iki kipli çıkar; ofis yazıcısı seçimi bozmaz', () => {
+    for (const ad of ['GP-L80160 Series', 'RP80 Printer', 'SRP-350III']) {
+      const fis = p(ad);
+      expect(adlar([fis, IKI_KIPLI]), ad).toEqual(['XP-365B']);
+      expect(sec([fis, IKI_KIPLI]), ad).toEqual({ name: ad, auto: true });
+      expect(sec([OFIS, fis, IKI_KIPLI]), ad).toEqual({ name: ad, auto: true });
+      // Etiket basımı kapalıyken bugünkü seçim
+      expect(pickReceiptPrinter([OFIS, fis, IKI_KIPLI], null), ad).toEqual({ name: 'XP-365B', auto: true });
+      // Adından anlaşılan fiş yazıcısı önce gelir
+      expect(sec([FIS, fis, ETIKET]), ad).toEqual({ name: 'POS-80C', auto: true });
+    }
+  });
+
   it('kişinin seçtiği yazıcı etiket yazıcısı olsa da o', () => {
     expect(sec([FIS, ETIKET], 'XP-420B')).toEqual({ name: 'XP-420B', auto: false });
     expect(sec([ETIKET], 'XP-420B')).toEqual({ name: 'XP-420B', auto: false });

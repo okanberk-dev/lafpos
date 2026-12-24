@@ -31,8 +31,10 @@ export interface EtiketModeli {
 
 /** Yukarıdan aşağı, ilk tutan satır. Metin `üretici model` ya da Windows sürücüsünün ve kuyruğunun adıdır */
 export const ETIKET_MODELLERI: readonly EtiketModeli[] = [
-  // Xprinter: 4 inçlikler yalnız etiket; 2 ve 3 inçlik "B" modelleri fiş kipine de geçer; kalanlar fiş yazıcısı
-  { ornek: 'Xprinter XP-420B', desen: /\bXP[- ]?(?:(?:D|DT|H|T)?4\d\d|TT42\d)[A-Z]{0,2}\b/i, tur: 'etiket', dil: 'TSPL' },
+  // Xprinter: 4 inçlikler yalnız etiket (üç ve dört haneli 4 serisi, H500, DT108B, TT); 2 ve 3 inçlik "B" modelleri fiş
+  // kipine de geçer; kalanlar fiş yazıcısı. G4, P4, H6 ve beş haneli modeller doğrulanmadı, tabloda yok
+  { ornek: 'Xprinter XP-H500E', desen: /\bXP[- ]?(?:H500E[CR]?|TT434B)\b/i, tur: 'desteklenmiyor', neden: 'cozunurluk' },
+  { ornek: 'Xprinter XP-420B', desen: /\bXP[- ]?(?:(?:D|DT|H|T)?4\d{2,3}|H500|DT108B|TT(?:42\d|437))[A-Z]{0,2}\b/i, tur: 'etiket', dil: 'TSPL' },
   { ornek: 'Xprinter XP-365B', desen: /\bXP[- ]?(?:D|DT|P|T)?[23]\d\dB[A-Z]?\b/i, tur: 'iki_kipli', dil: 'TSPL' },
   { ornek: 'Xprinter XP-80C', desen: /\bXP[- ]?(?:(?:58|76|80|90)(?!\d)|T(?:58|80|260|890)|[ACFKNQSV]\d{2,3})/i, tur: 'fis' },
   // TSC

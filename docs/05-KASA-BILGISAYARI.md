@@ -370,12 +370,15 @@ basıldıysa "son kullanılan"ı hatırlayabilir: yazdırma önizlemesini kapata
 **Etiket yazıcısı fiş yazıcısı seçilmez (24 Aralık 2026; yalnız etiket basımı açık mağazada, `PROFIL_EKLERI.magazaEtiket`).**
 Kendiliğinden seçim, adından ya da sürücüsünden etiket yazıcısı olduğu anlaşılan yazıcıları saymaz (model tablosu
 `shared/etiket-yazici.ts`; `etiketYaziciAdlari`): fiş ve etiket yazıcısı birlikte takılıyken fiş yazıcısı aynı kalır, yalnız
-etiket yazıcısı takılıysa fiş yazıcısı yoktur. Etiket de fiş de basan modeller ancak yanlarında adından anlaşılan bir fiş
-yazıcısı varsa çıkarılır. Karttan elle seçilen yazıcı, etiket yazıcısı da olsa geçerlidir. Tabloda olmayan yazıcıda bugünkü
+etiket yazıcısı takılıysa fiş yazıcısı yoktur. Etiket de fiş de basan modeller ancak yanlarında adından ya da model
+tablosundan anlaşılan bir fiş yazıcısı varsa çıkarılır. Karttan elle seçilen yazıcı, etiket yazıcısı da olsa geçerlidir. Tabloda olmayan yazıcıda bugünkü
 kural sürer. Kart etiket yazıcısını satırında söyler. Tarayıcıdan basılan fiş Windows'un varsayılanına gittiği için sunucu
-betiğe son söylediği yazıcıyı saklar (`sync_state` `kasa.yaziciYanit`): o ad artık etiket yazıcısı sayılıyorsa ödeme sonrası
-fişler kendiliğinden basılmaz ve kart "Fişler için kasa penceresini kapatıp açın" der; pencere açılınca varsayılan düzelir.
-Doğrudan ağdaki yazıcıya giden fiş bundan etkilenmez. Kafede ve etiket basımı kapalı mağazada küme boştur, hiçbir şey
+her bildirimin ardından varsayılanı saklar (`sync_state` `kasa.yaziciYanit`): betiğe söylenen yazıcı; ad söylenmediyse ya da
+söylenen o bildirimde yoksa betik bir şey değiştirmez, varsayılan bildirilendir. Son bildirim etiket basımı açılmadan önce
+geldiyse aynı kuralla o günkü yanıt bulunur; yazıcı seçimi o günden sonra değiştiyse varsayılan bilinmiyor sayılır.
+Varsayılan etiket yazıcısıysa ya da bilinmiyorsa ödeme sonrası fişler kendiliğinden basılmaz ve kart "Fişler için kasa
+penceresini kapatıp açın" der; pencere açılınca varsayılan düzelir. Fiş doğrudan ağdaki yazıcıya gidiyorsa kendiliğinden
+basılmaya devam eder, kart yine uyarır; yazıcıya ulaşılamazsa o fiş tarayıcıdan basılmaz (`receiptDirectOnly`). Kafede ve etiket basımı kapalı mağazada küme boştur, hiçbir şey
 saklanmaz (`server/services/fis-yazicisi.ts`; `tests/yazici.test.ts`, `tests/etiket-yazici.test.ts`,
 `tests/etiket-yazici-kasa.test.ts`).
 

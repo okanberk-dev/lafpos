@@ -1,35 +1,66 @@
+import { and, eq, gt } from 'drizzle-orm';
+import { db, schema } from '../db/client';
 import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { printerAddress } from '../lib/escpos';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { etiketYaziciAdlari, pickReceiptPrinter, PRINTERS_KEY, type WinPrinter, YAZICI_YANIT_KEY } from '../lib/yazici';
+
+interface Bildirim {
+  at: number;
+  printers: WinPrinter[];
+}
+
+/** Fiş yazıcısı seçiminin denetim kaydı (server/routes/admin.ts `PUT /yazici`) */
+const SECIM_KAYDI = 'ayar.yazici';
+
+/**
+ * Son bildirimden sonra Windows'un varsayılan yazıcısı; `undefined`: bilinmiyor. Kayıt yalnız kendi bildirimi için
+ * geçerlidir. Son bildirim etiket basımı kapalıyken (ya da eski sürüme) geldiyse kayıt yoktur: betiğe o gün etiket
+ * yazıcıları ayrılmadan seçilen ad söylendi, ad çıkmadıysa varsayılan bildirildiği gibi kaldı. Seçim bildirimden sonra
+ * değiştiyse o gün ne söylendiği bilinmez
+ */
+function windowsVarsayilani(son: Bildirim, chosen: string | null): string | null | undefined {
+  const kayit = getSyncState<{ name: string; at: number }>(YAZICI_YANIT_KEY);
+  if (kayit?.at === son.at) return kayit.name;
+  const A = schema.auditLog;
+  if (db.select({ id: A.id }).from(A).where(and(gt(A.at, son.at), eq(A.action, SECIM_KAYDI))).limit(1).get()) return undefined;
+  return pickReceiptPrinter(son.printers, chosen).name ?? son.printers.find((p) => p.isDefault)?.name ?? null;
+}
 
 /**
  * Bu kasanın fiş yazıcısı: kasa betiğinin bildirdiği liste, yönetimden yapılan seçim ve etiket yazıcısı koruması tek yerde
  * (seçim kuralları lib/yazici.ts, saf). Yazıcıya bakan her uç buradan okur, hepsi aynı cevabı verir.
  *
  * Tarayıcıdan basılan fiş Windows'un varsayılan yazıcısına gider; onu kasa betiği, sunucunun yanıtıyla yalnız kasa penceresi
- * açılırken ya da yazıcı listesi değişince ayarlar. Betiğe son söylenen yazıcı artık etiket yazıcısı sayılıyorsa varsayılan
- * hâlâ odur: `yenidenAc` doğru olur, kasa penceresi yeniden açılana dek kendiliğinden fiş basılmaz. Fiş doğrudan ağdaki
- * yazıcıya gidiyorsa Windows'un varsayılanı önemsizdir. Etiket basımı kapalı kasada (her kafe) küme boştur, yanıt saklanmaz
+ * açılırken ya da yazıcı listesi değişince ayarlar. Varsayılan bir etiket yazıcısıysa (ya da bilinmiyorsa) `yenidenAc`
+ * doğrudur: kasa penceresi yeniden açılana dek kendiliğinden fiş basılmaz (`otomatikFis`). Fiş doğrudan ağdaki yazıcıya
+ * gidiyorsa sürer, ama yazıcıya ulaşılamazsa tarayıcıya düşmez (`yalnizDogrudan`). Etiket basımı kapalı kasada (her kafe)
+ * küme boştur, yanıt saklanmaz
  */
 export function fisYazicisi() {
-  const seen = getSyncState<{ at: number; printers: WinPrinter[] }>(PRINTERS_KEY);
+  const seen = getSyncState<Bildirim>(PRINTERS_KEY);
   const printers = seen?.printers ?? [];
   const { receiptPrinter: chosen, receiptDirect } = getSettings();
   const etiketAcik = kasadaEkAcik('magazaEtiket');
   const etiketAdlari = etiketYaziciAdlari(printers, etiketAcik);
   const pick = pickReceiptPrinter(printers, chosen, etiketAdlari);
   const address = printerAddress(printers.find((p) => p.name === pick.name)?.port);
-  const yanit = etiketAdlari.size ? (getSyncState<{ name: string }>(YAZICI_YANIT_KEY)?.name ?? null) : null;
-  const yenidenAc = !!pick.name && !!yanit && yanit !== pick.name && etiketAdlari.has(yanit) && !(receiptDirect && address);
-  return { reportedAt: seen?.at ?? null, printers, chosen, pick, address, etiketAcik, etiketAdlari, yenidenAc };
+  const varsayilan = etiketAcik && seen ? windowsVarsayilani(seen, chosen) : null;
+  const yanlisVarsayilan = varsayilan === undefined ? !!pick.name && !etiketAdlari.has(pick.name) : varsayilan !== pick.name && etiketAdlari.has(varsayilan ?? '');
+  const yenidenAc = etiketAdlari.size > 0 && !!pick.name && yanlisVarsayilan;
+  const yalnizDogrudan = yenidenAc && receiptDirect && !!address;
+  const otomatikFis = !!pick.name && (!yenidenAc || yalnizDogrudan);
+  return { reportedAt: seen?.at ?? null, printers, chosen, pick, address, etiketAcik, etiketAdlari, varsayilan, yenidenAc, yalnizDogrudan, otomatikFis };
 }
 
 /**
- * Betiğe söylenen yazıcıyı saklar (yalnız etiket basımı açıkken). Betik ancak listesinde gördüğü yazıcıyı varsayılan yapar:
- * bu bildirimde olmayan (henüz bağlanmamış ağ yazıcısı, boş liste) ya da seçilemeyen yazıcı son söyleneni değiştirmez
+ * Bildirimin ardından Windows'un varsayılanını saklar (yalnız etiket basımı açıkken; liste kaydedildikten sonra çağrılır).
+ * Betik ancak listesinde gördüğü yazıcıyı varsayılan yapar: yazıcı söylenmediyse ya da söylenen bu bildirimde yoksa
+ * (henüz bağlanmamış ağ yazıcısı) varsayılan bildirilendir, o da yazmıyorsa öncekidir. Boş bildirim hiçbir şey söylemez
  */
-export function yaziciYanitiniSakla(name: string | null, reported: readonly WinPrinter[]) {
-  if (!name || !kasadaEkAcik('magazaEtiket') || !reported.some((p) => p.name === name)) return;
-  if (getSyncState<{ name: string }>(YAZICI_YANIT_KEY)?.name !== name) setSyncState(YAZICI_YANIT_KEY, { name });
+export function yaziciYanitiniSakla(name: string | null, reported: readonly WinPrinter[], onceki: string | null | undefined) {
+  const at = getSyncState<Bildirim>(PRINTERS_KEY)?.at;
+  if (at === undefined || !reported.length || !kasadaEkAcik('magazaEtiket')) return;
+  const yeni = name && reported.some((p) => p.name === name) ? name : (reported.find((p) => p.isDefault)?.name ?? onceki);
+  if (yeni) setSyncState(YAZICI_YANIT_KEY, { name: yeni, at });
 }

@@ -20,7 +20,7 @@ export interface PrinterView {
   auto: boolean;
   /** Kendiliğinden fiş yazıcısı seçilmeyen etiket yazıcıları (yalnız etiket basan mağazada, varsa) */
   labelPrinters?: string[];
-  /** Windows'un varsayılanı hâlâ etiket yazıcısı: kasa penceresi yeniden açılana dek kendiliğinden fiş basılmaz */
+  /** Windows'un varsayılanı etiket yazıcısı: kasa penceresi yeniden açılana dek tarayıcıdan kendiliğinden fiş basılmaz */
   reopen?: true;
 }
 
