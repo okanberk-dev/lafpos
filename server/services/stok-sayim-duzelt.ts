@@ -275,10 +275,10 @@ export function arsivKarari(belge: DefterBelgesi, hareketler: readonly DefterHar
   out.eksik = arsiv.some((s) => s.urun === null);
   const yersiz = arsiv.filter((s) => s.durum === 'uygulandi' && (s.urun === null || !yazilan.has(s.urun.productId))).map((s) => s.perakendeId);
   // Reddedilen satırın sayım günkü ürünü: kasanın kendi ayrıntısında yazar. Yoksa bugünkü ürünü, ona perakende kimliğiyle
-  // bağlanıyor ve ürünün sayımdan önce de hareketi varsa odur; değilse bilinmiyor
+  // bağlanıyor ve ürünün bu belgede hareketi varsa odur; değilse bilinmiyor. Ürünün sayımdan önceki hareketi bir şey
+  // göstermez: kasada satılan ürün panel ürününe sonradan bağlanmış olabilir
   const gunku = belge.detail && belge.detail.kaynak !== 'panel' ? new Map((belge.detail.reddedilen ?? []).map((r) => [r[0], r[1]])) : null;
-  const eskiler = new Set(gunku ? [] : hareketler.filter((m) => !benim(m) && m.at <= belge.appliedAt).map((m) => m.productId));
-  const kopuk = arsiv.filter((s) => s.durum === 'reddedildi' && (gunku ? gunku.get(s.perakendeId) != null : !s.urun?.kimlikle || !eskiler.has(s.urun.productId)));
+  const kopuk = arsiv.filter((s) => s.durum === 'reddedildi' && (gunku ? gunku.get(s.perakendeId) != null : !s.urun?.kimlikle || !yazilan.has(s.urun.productId)));
   /** Bugün başka yere bağlanan reddedilen satır, başı `bas` olan ürünündü ya da olabilirdi (baş olmayan satırın farkı 0'dır) */
   const baskaydi = (productId: string, bas: number, qty: number) =>
     kopuk.some((s) => s.urun?.productId !== productId && (gunku ? gunku.get(s.perakendeId) === productId : s.perakendeId < bas ? qty === 0 : s.fark === 0));

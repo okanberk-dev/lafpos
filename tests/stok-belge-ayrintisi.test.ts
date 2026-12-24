@@ -223,6 +223,21 @@ describe('sayımın ayrıntısı', () => {
     expect(x.sifirlanan.filter((s) => s.productId === u[1])).toMatchObject([{ belge: 42, kesin: false }]);
   });
 
+  it('sonuç kaydı silinmiş, grubu duran sayım: grubun reddedilen satırları yazılır, listenin eksik olduğu işaretlenir', async () => {
+    // 1 ve 2 aynı ürün; 2 ve 4 reddedildi. 4 numara satılıp bitmiş: bitişte beklenen 0
+    await liste({ id: 44, surum: 1, tur: 'cikis', durum: 'onaylandi', onaylandi: iso(saat + 1_000), onaylayan: 'Onaylayan', neden: 'numune', satirlar: [[4, null, null, bakiye(u[4]!)]] });
+    expect(bakiye(u[4]!)).toBe(0);
+    const O = client.schema.outbox;
+    const sil = (id: number) => void client.db.delete(O).where(eq(O.dedupeKey, `sonuc:${id}:1`)).run();
+    const s = await say(45, [[1, 6], [2, 3], [4, 1]], { sifirla: true, red: [2, 4], sonuctanSonra: sil });
+    expect(s.detay.reddedilen!.map((r) => r.slice(0, 3))).toEqual([[2, u[1], 3]]);
+    expect(s.detay.reddedilenEksik).toBe(true);
+    // Reddedildiği yazılmamış 4 numaraya eklenecek satır "rafa bakılmalı" diye döner
+    const d = { hareketler: hareketler().map((m) => (m.ref === '44' ? { ...m, type: 'satis' as const, ref: 'satis-44' } : m)), belgeler: [belge(45)] };
+    const x = duzelt.sayimlariDuzelt(d, { silinen: d.hareketler.filter((m) => m.ref === 'satis-44').map((m) => m.id) });
+    expect(x.sifirlanan.filter((r) => r.productId === u[4])).toMatchObject([{ belge: 45, kesin: false }]);
+  });
+
   it('depoda bölüm sayımı, sayılmayanlar değişmesin: yer, bölümün ürünleri; dokunulmayan listesi boş', async () => {
     const s = await say(13, [[3, 6]], { depo: DEPO, bolum: [3, 6, 88] });
     expect(s.detay).toMatchObject({ yer: DEPO, kapsam: 'bolum', kapsamUrunler: [[3, u[3]], [6, u[6]], [88, null]], sayilmayanlar: 'degistirme', reddedilen: [], uygulanmayan: [], disarida: [] });

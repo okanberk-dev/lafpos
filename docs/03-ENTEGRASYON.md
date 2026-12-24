@@ -3723,10 +3723,10 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   `stock_docs_applied.sira` (belgeden önceki en büyük `stock_moves.id`; uygulanmış belgelerin en büyük sırasının altına
   düşmez) ve sayımda `detail` yazılır (`StokSayimAyrintisi`, `server/db/schema.ts`): yer, bitiş anı, açılış mı, kapsam ve
   bölümün ürünleri, sayılmayanların kararı, uygulanan satırlar (`[perakendeId, ürün, sayılan, ilk okutma]`), panelde
-  reddedilen satırlar (kasanın son sonucundan; sonuç kaydı yoksa `null`: bilinmiyor), uygulanmayan satırlar ve "Sıfırla"nın
-  dokunmadığı ürünler (kimliksiz, kesirli, hizmet ya da bitişte adedi varken belgede olmayan). Ürünler sayım günkü
-  eşlemeyle, anlar kasa saatinde. İkisi de kasada kalır: panele gitmez, ekranda ve CSV'de yoktur, bakiye ve hareketler
-  değişmez. Sonuç kaydı, perakende kimliği yerine koduyla eşlenen satırların ürününü `ozet.kodla`'da saklar (panele gitmez);
+  reddedilen satırlar (kasanın son sonucundan; sonuç kaydı yoksa `null`: bilinmiyor, saklı gruptan
+  bilinenler varsa yalnız onlar ve `reddedilenEksik: true`), uygulanmayan satırlar ve "Sıfırla"nın dokunmadığı ürünler
+  (kimliksiz, kesirli, hizmet ya da bitişte adedi varken belgede olmayan). Ürünler sayım günkü eşlemeyle, anlar kasa
+  saatinde. İkisi de kasada kalır: panele gitmez, ekranda ve CSV'de yoktur, bakiye ve hareketler değişmez. Sonuç kaydı, perakende kimliği yerine koduyla eşlenen satırların ürününü `ozet.kodla`'da saklar (panele gitmez);
   bunu yazmayan sürümün sonucunda reddedilen satırın ürünü bulunamazsa ayrıntı `reddedilenEksik: true` taşır. Aynı sıradaki
   belgelerin yerini `applied_at` belirler: kasanın saati ilerlememiş ya da geri alınmışsa sonraki belgeninki (hareketlerinin
   `at`'i de) aynı sıradakilerin en sonuncusundan 1 ms sonradır.
@@ -3740,8 +3740,10 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   bakiyenin hareketlerin toplamını verdiğini sınar. Ayrıntı sonradan panelden geldiyse (`kaynak: 'panel'`) ürünler bugünkü
   katalogladır: 0 adetlik hareketi yazan satırın onaylı mı reddedilmiş mi olduğu anlaşılmıyorsa ürün `belirsiz` listesinde
   döner; sayılanların toplamı beklenen adedi tutuyorsa düzeltilir, tutmuyorsa hareketine dokunulmaz. Panelin arşivindeki
-  sayılan adet yalnız üç koşul birden tutunca kullanılır (`arsivKarari`). Onarımda arşivin bir satırı bugün hiçbir ürüne
-  bağlanmıyorsa sıfırlama satırı eklenmez, adedi 0 olmayan satırsız ürünler `belirsiz` listesinde döner. `tests/stok-sayim-duzelt.test.ts` sonucu bağımsız bir yeniden oynatmayla karşılaştırır.
+  sayılan adet yalnız üç koşul birden tutunca kullanılır (`arsivKarari`); kasanın kendi ayrıntısı yokken, bugünkü ürününün
+  belgede hareketi olmayan reddedilen satır başka ürünün satırı sayılabilir, o ürünler listelenir. Onarımda arşivin bir
+  satırı bugün hiçbir ürüne bağlanmıyorsa sıfırlama satırı eklenmez, adedi 0 olmayan satırsız ürünler `belirsiz` listesinde
+  döner. `tests/stok-sayim-duzelt.test.ts` sonucu bağımsız bir yeniden oynatmayla karşılaştırır.
 - **Profil seviyesi 7** (§4f): bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satardı.
 
 ## 4l. Mağaza stok belgeleri (KP-45, 11 Aralık 2026)

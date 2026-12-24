@@ -544,9 +544,9 @@ export function uygulamaKarari(
 /**
  * Uygulanan sayımın saklanan ayrıntısı (`StokSayimAyrintisi`; yazmaz, belgenin hareketleri yazılmadan önce çağrılır).
  * Panelde reddedilen satırları kasanın son sonucu söyler (onaylı belge taşımaz): sonuçta olup onaylı belgede olmayan satır,
- * kasada karşılığı bulunmamış olan dahil. Sonuç kaydı yoksa (başka kurulum) bilinmiyordur, null. Sonucun `satirlar`'ındaki
- * her satırın kasada ürünü vardı: ürünü bulunamayan (koduyla eşlenmiş, `ozet.kodla`'yı yazmayan sürümün sonucu)
- * `reddedilenEksik` ile işaretlenir
+ * kasada karşılığı bulunmamış olan dahil. Sonuç kaydı yoksa (başka kurulum, saklama süresi geçmiş) bilinmiyordur, null;
+ * saklı gruptan bilinenler varsa onlar yazılır ve `reddedilenEksik` ile işaretlenir. Sonucun `satirlar`'ındaki her satırın
+ * kasada ürünü vardı: ürünü bulunamayan (koduyla eşlenmiş, `ozet.kodla`'yı yazmayan sürümün sonucu) da öyle işaretlenir
  */
 function sayimAyrintisi(
   t: Tx,
@@ -571,7 +571,10 @@ function sayimAyrintisi(
       ...urunlu,
       ...g.kasadaYok.filter(kalan).map((id): [number, string | null, null, null] => [id, urunu(id), null, null]),
     ];
-  } else if (o.grupReddi.length) reddedilen = o.grupReddi;
+  } else if (o.grupReddi.length) {
+    reddedilen = o.grupReddi;
+    eksik = true;
+  }
   const ayrinti: StokSayimAyrintisi = {
     kaynak: 'kasa',
     yer: b.depo,

@@ -46,6 +46,8 @@ const BOLUNMUS: Esleme = { ...ONCE, 2: 'ikiz' };
 /** Kesirli birimli ve perakende kimliği olmayan ürün sayıma girmez, sıfırlanmaz */
 const DISARIDA = ['kumas', 'kasada-acilan'];
 const URUNLER = ['cift', 'ikiz', 'havlu', 'yastik', ...DISARIDA];
+/** O günkü katalogda sıfırlamanın dokunmadığı ürünler: panel ürününe henüz bağlanmamış kasa ürünü de kimliksizdir */
+const dokunulmayan = (esle: Esleme) => URUNLER.filter((u) => DISARIDA.includes(u) || !Object.values(esle).includes(u));
 
 const grupla = (o: Sayim, esle: Esleme) => {
   const g = new Map<string, Satir[]>();
@@ -66,7 +68,7 @@ function ayrintisi(o: Sayim, esle: Esleme, kaynak: 'kasa' | 'panel'): StokSayimA
     satirlar: o.satirlar.filter((s) => s[3] && !DISARIDA.includes(esle[s[0]]!)).map((s) => [s[0], esle[s[0]]!, s[1], s[2]]),
     reddedilen: o.satirlar.filter((s) => !s[3]).map((s) => [s[0], esle[s[0]]!, s[1], s[2]]),
     uygulanmayan: o.satirlar.filter((s) => s[3] && DISARIDA.includes(esle[s[0]]!)).map((s) => [s[0], esle[s[0]]!]),
-    disarida: [...DISARIDA, ...o.atlanan],
+    disarida: [...dokunulmayan(esle), ...o.atlanan],
   };
 }
 
@@ -117,7 +119,7 @@ function oynat(olaylar: readonly Olay[], esleOf: (o: Belge) => Esleme, ilkNo = 0
       }
       if (!o.sifirla) continue;
       for (const urun of URUNLER) {
-        if (DISARIDA.includes(urun) || gruplar.has(urun) || o.atlanan.includes(urun) || (o.bolum && !o.bolum.some((k) => esle[k] === urun))) continue;
+        if (dokunulmayan(esle).includes(urun) || gruplar.has(urun) || o.atlanan.includes(urun) || (o.bolum && !o.bolum.some((k) => esle[k] === urun))) continue;
         const n = olan(urun, o.bitti);
         if (n) yaz({ productId: urun, qty: -n, type, ref, at: an, effectiveAt: o.bitti, locationId: o.yer });
       }
@@ -372,18 +374,16 @@ describe('düz yeniden oynatmayla aynı sonuç (rastgele defterler)', () => {
 
   /**
    * Eski sayımın ayrıntısı panelin arşivinden, bugünkü katalogla: sonucu tutmayan her ürün listelenmiş olmalı (kesin
-   * olmayan sıfırlama satırı ya da `belirsiz`). Bölünen ürün bölünmeden önce hareket görmez; kapsamı ürün listesinden
+   * olmayan sıfırlama satırı ya da `belirsiz`). Bölünen ürün bölünmeden önce de kasada satılır; kapsamı ürün listesinden
    * okunan bölüm sayımı bölünmüş katalogla sınanmaz. Sayımların yarısında baş satır rafı tutar (fark 0)
    */
   const eskiDunya = (z: Zar) => {
     const w = dunya(z, 10 + z.tam(30), { bolunur: true });
     const bolundu = w.bolunme !== Infinity;
-    const once = new Set(w.olaylar.flatMap((o) => (o.tur === 'satis' && o.urun === 'ikiz' && (!bolundu || o.an < w.bolunme) ? [o.siparis] : [])));
     const sonra = z.belki(0.5) ? BOLUNMUS : { ...ONCE, 1: 'ikiz' };
     const esle = (o: Belge) => (o.an >= w.bolunme ? sonra : ONCE);
     const olaylar: Olay[] = [];
     for (const o of w.olaylar) {
-      if ('siparis' in o && once.has(o.siparis)) continue;
       if (o.tur !== 'sayim') {
         olaylar.push(o);
         continue;
@@ -759,7 +759,11 @@ describe('arşiv kuralı', () => {
       for (const urun of [{ productId: 'ikiz', kimlikle: true }, null]) expect(eski(ayir(urun), x).supheli).toContain('cift');
       // Farkı 0 olmayan satır başka satırın grubunda olamazdı (farkı baş taşır)
       if (a) expect(eski(ayir(null).map((r) => (r.perakendeId === red ? { ...r, fark: 5 } : r)), x).supheli).not.toContain('cift');
-      // Sayımdan önce de kendi hareketi olan ürüne kimliğiyle bağlanan satır o ürünündür
+      // Bugünkü ürününün sayımdan önce de hareketi olması satırın o gün onun olduğunu göstermez: kasada satılan ürün panel
+      // ürününe sonradan bağlanmış olabilir. Belgede hareketi olan ürüne kimliğiyle bağlanan satır onundur
+      const satilan = { ...x, hareketler: [...x.hareketler, { ...x.hareketler[0]!, id: 99, productId: 'ikiz', qty: -1, type: 'satis' as const, ref: 's5', at: 5, effectiveAt: null }] };
+      const k = eski(ayir({ productId: 'ikiz', kimlikle: true }), satilan);
+      expect([k.supheli.includes('cift'), k.sayilan.has('cift')]).toEqual([true, false]);
       expect(eski(ayir({ productId: 'havlu', kimlikle: true }), x).supheli).not.toContain('cift');
     }
   });
