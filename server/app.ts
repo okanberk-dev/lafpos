@@ -6,7 +6,7 @@ import { compress } from 'hono/compress';
 import { z } from 'zod';
 import { env } from './env';
 import { type AppEnv, authMiddleware, type AuthUser, can, clientKey } from './lib/auth';
-import { escposRaster, printerAddress, RASTER_MAX_HEIGHT, RASTER_WIDTH, sendRaw } from './lib/escpos';
+import { escposRaster, RASTER_MAX_HEIGHT, RASTER_WIDTH, sendRaw } from './lib/escpos';
 import { kasaBakim } from './lib/kasa-bakim';
 import { asciiJson, kasaBekcisiBildirimi, kasaBekcisiIstegi, kasaBilgisayariDestekli } from './lib/kasa-bilgisayari';
 import { activityMiddleware, busyNow } from './lib/mesgul';
@@ -34,6 +34,8 @@ import { degisimRoutes } from './routes/degisim';
 import { iadeRoutes } from './routes/iade';
 import { URUNLER_ONBELLEK, urunRoutes } from './routes/urunler';
 import { syncRoutes } from './routes/sync';
+import { bus } from './lib/events';
+import { fisYazicisi, yaziciYanitiniSakla } from './services/fis-yazicisi';
 import { productImage, thumbFor } from './services/media';
 import { getOpenDay } from './services/orders';
 import { merkezTarget } from './sync/merkez';
@@ -42,7 +44,7 @@ import { db } from './db/client';
 import { ekranHatasi, sunucuHatasi } from './lib/hata-kaydi';
 import { installedVersion, isLoopback } from './lib/surum';
 import { getSettings, getSyncState, setSyncState } from './lib/settings';
-import { parsePrinters, pickReceiptPrinter, PRINTERS_KEY, type WinPrinter } from './lib/yazici';
+import { parsePrinters, PRINTERS_KEY, type WinPrinter } from './lib/yazici';
 
 /**
  * Arayüz dosyalarının önbellek kuralı (27 Kasım 2026: otomatik güncellemeden sonra sahip kasayı ilk açtığında eski sürümü,
@@ -241,8 +243,13 @@ export function createApp() {
     const keep = known?.printers?.find((p) => p.name === chosen);
     // Seçili yazıcı bu bildirimde yoksa (ağ yazıcısı açılışta henüz bağlanmadı) listede kalır: seçim "Seçilmedi"ye düşmez
     const printers = !reported.length && known?.printers?.length ? known.printers : keep && !reported.some((p) => p.name === keep.name) ? [...reported, keep] : reported;
+    const once = fisYazicisi().yenidenAc;
     setSyncState(PRINTERS_KEY, { at: reported.length ? Date.now() : (known?.at ?? Date.now()), printers });
-    return c.json({ name: pickReceiptPrinter(printers, getSettings().receiptPrinter).name });
+    const { name } = fisYazicisi().pick;
+    yaziciYanitiniSakla(name, reported);
+    // Kasa ekranı açılış verisini bu bildirimden önce aldı: kendiliğinden fişin durumu değiştiyse yeniden alsın
+    if (fisYazicisi().yenidenAc !== once) bus.publish({ topic: 'settings', kind: 'ayar.yazici' });
+    return c.json({ name });
   });
 
   // Fişi yazdırma penceresi açmadan basar (lib/escpos.ts): arayüzün çizdiği 1 bitlik görüntü seçili fiş yazıcısının ağ
@@ -255,9 +262,8 @@ export function createApp() {
     if (Number(c.req.header('content-length') ?? 0) > maxBytes * 1.4 + 1024) throw new HttpError(422, 'Fiş görüntüsü çok büyük', 'too_large');
     // Yazıcının ağ adresi gövdeden önce: adresi olmayan (USB) yazıcıda her fiş en çok ~200 KB'lik gövde okunup
     // çözüldükten sonra 409 alıyordu; arayüz zaten tarayıcıdan basar (inceleme, 23 Kas 2026)
-    const seen = getSyncState<{ at: number; printers: WinPrinter[] }>(PRINTERS_KEY);
-    const name = pickReceiptPrinter(seen?.printers ?? [], getSettings().receiptPrinter).name;
-    const addr = printerAddress(seen?.printers.find((p) => p.name === name)?.port);
+    const { pick, address: addr } = fisYazicisi();
+    const name = pick.name;
     if (!name || !addr) throw new HttpError(409, 'Fiş yazıcısının ağ adresi yok', 'no_printer_address');
     const input = await body(
       c,

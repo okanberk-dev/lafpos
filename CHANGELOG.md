@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.104.1 (24 Aralık 2026)
+
+- Mağaza kasasına etiket yazıcısı takılınca fişler fiş yazıcısından çıkmaya devam eder: etiket yazıcısı kendiliğinden fiş
+  yazıcısı seçilmez, Yönetim › Ayarlar ve yedek › Fiş yazıcısı onu "etiket yazıcısı" diye gösterir.
+
 ## 0.104.0 (24 Aralık 2026)
 
 - Mağazada önceki günün fişinden yapılan değişim ve iade gün sonunda kart ya da M-Pesa farkı göstermez: "Sistem" tutarı ve

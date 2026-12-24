@@ -4,7 +4,6 @@ import { type DB, schema, type Tx } from '../db/client';
 import { type AuthUser, can } from '../lib/auth';
 import { env } from '../env';
 import { getPublicSettings, getSettings, getSyncState, okcAutoOn, trainingDayNow, trainingMode } from '../lib/settings';
-import { pickReceiptPrinter, PRINTERS_KEY, type WinPrinter } from '../lib/yazici';
 import { siteKaraokeOn } from '../sync/laffogato-karaoke';
 import { localStampsOn, siteBranch, siteLinked, siteSigned } from '../sync/laffogato-link';
 import { panelMenuKipi } from '../sync/panel-menu';
@@ -20,6 +19,7 @@ import { autoEodForecast } from '../okc/service';
 import { tahsilatYolu } from '@shared/yemek-karti';
 import { ekAcik, kapiAcik, odemeCinsiAcik } from '@shared/profil-ekranlari';
 import { dayToDTO } from './days';
+import { fisYazicisi } from './fis-yazicisi';
 import { getOpenDay } from './orders';
 import { acilisUrunleri, urunGorunumu } from './urun-katalogu';
 
@@ -203,11 +203,12 @@ function menuAlanlari(): { anaSube?: boolean; menuYenile?: true; panel?: { adres
 
 /**
  * Kasa bilgisayarında fiş yazıcısı var mı: kasa kısayolu (Windows) yazıcıları bildirdi ve kullanılacak biri belli.
- * Ödeme sonrası işyeri nüshası ve bilgi fişi yalnız o zaman kendiliğinden basılır (yazıcı yoksa sessizce atlanır)
+ * Ödeme sonrası işyeri nüshası ve bilgi fişi yalnız o zaman kendiliğinden basılır (yazıcı yoksa sessizce atlanır).
+ * Windows'un varsayılanı hâlâ etiket yazıcısıysa (services/fis-yazicisi.ts `yenidenAc`) fiş rulo etikete gitmesin diye yok sayılır
  */
 function receiptPrinterKnown(): boolean {
-  const seen = getSyncState<{ printers: WinPrinter[] }>(PRINTERS_KEY);
-  return !!seen && !!pickReceiptPrinter(seen.printers ?? [], getSettings().receiptPrinter).name;
+  const { pick, yenidenAc } = fisYazicisi();
+  return !!pick.name && !yenidenAc;
 }
 
 /**

@@ -367,6 +367,18 @@ kez). Yazıcı adımı hata verirse kasa programının günlüğüne yazılıp g
 yeniden yazar (`kurulum-yenile.mjs`). Chrome bir yazıcıya elle
 basıldıysa "son kullanılan"ı hatırlayabilir: yazdırma önizlemesini kapatan Chrome ayarını açmayın.
 
+**Etiket yazıcısı fiş yazıcısı seçilmez (24 Aralık 2026; yalnız etiket basımı açık mağazada, `PROFIL_EKLERI.magazaEtiket`).**
+Kendiliğinden seçim, adından ya da sürücüsünden etiket yazıcısı olduğu anlaşılan yazıcıları saymaz (model tablosu
+`shared/etiket-yazici.ts`; `etiketYaziciAdlari`): fiş ve etiket yazıcısı birlikte takılıyken fiş yazıcısı aynı kalır, yalnız
+etiket yazıcısı takılıysa fiş yazıcısı yoktur. Etiket de fiş de basan modeller ancak yanlarında adından anlaşılan bir fiş
+yazıcısı varsa çıkarılır. Karttan elle seçilen yazıcı, etiket yazıcısı da olsa geçerlidir. Tabloda olmayan yazıcıda bugünkü
+kural sürer. Kart etiket yazıcısını satırında söyler. Tarayıcıdan basılan fiş Windows'un varsayılanına gittiği için sunucu
+betiğe son söylediği yazıcıyı saklar (`sync_state` `kasa.yaziciYanit`): o ad artık etiket yazıcısı sayılıyorsa ödeme sonrası
+fişler kendiliğinden basılmaz ve kart "Fişler için kasa penceresini kapatıp açın" der; pencere açılınca varsayılan düzelir.
+Doğrudan ağdaki yazıcıya giden fiş bundan etkilenmez. Kafede ve etiket basımı kapalı mağazada küme boştur, hiçbir şey
+saklanmaz (`server/services/fis-yazicisi.ts`; `tests/yazici.test.ts`, `tests/etiket-yazici.test.ts`,
+`tests/etiket-yazici-kasa.test.ts`).
+
 **Kasa açıkken takılan yazıcı (28 Kasım 2026; bekçi sürümü 9).** Yazıcıları yalnız oturumdaki kullanıcının süreci
 görür (sunucu SYSTEM olarak çalışır, kullanıcının varsayılan yazıcısını da ayarlayamaz). Liste eskiden yalnız AsilPOS Kasa
 kısayolu açılırken bildiriliyordu: kasa açıkken takılan yazıcı bayat listede görünmüyor, Yazarkasa POS › "Kurulumu yap"
