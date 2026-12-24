@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.109.0 (24 Aralık 2026)
+
+- Mağaza kasası, deneme bitince sayımların ve stok belgelerinin gerçek stok olduğunu Asil yönetim paneline sırayla
+  bildirmeye hazır. Bunu kullanan "Denemeyi bitir" henüz gelmedi; bugün ekranlar, stok ve panele giden istekler aynı kalır.
+
 ## 0.107.0 (24 Aralık 2026)
 
 - Mağaza kasasında etiket basılır: satış ekranında İşlemler › Etiket bas ya da Yönetim › Etiket. Ürünü okutun, arayın,

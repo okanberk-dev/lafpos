@@ -1401,6 +1401,12 @@ export function httpErrorText(status: number, json: unknown): string {
   return `HTTP ${status}${detail}`;
 }
 
+/** Şube retinin (`wrong_branch`) metni: panelin beklediği ve kasanın gönderdiği şube */
+export function yanlisSubeMetni(json: unknown): string {
+  const b = (json ?? {}) as { sube?: unknown; expected?: unknown };
+  return `Asil yönetim paneli bu kasayı "${String(b.expected ?? '?')}" şubesinin sayıyor, kasa "${String(b.sube ?? kasaSubesi() ?? '?')}" şubesine ayarlı: Yönetim › Ayarlar ve yedek › Şube kimliği ya da Asil yönetim panelindeki şube anahtarı düzeltilmeli`;
+}
+
 /** Yanıt hiç gelmediyse (internet yok, ad çözülemedi, zaman aşımı) Türkçe neden; değilse hatanın kendi metni */
 export function networkErrorText(e: unknown): string {
   if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return 'Asil yönetim paneli zamanında yanıt vermedi';

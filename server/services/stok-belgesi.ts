@@ -581,7 +581,7 @@ function sayimAyrintisi(
     bitti: o.bitti,
     acilis: b.acilis,
     kapsam: b.kapsam,
-    kapsamUrunler: b.kapsam === 'bolum' ? b.kapsamUrunler.flatMap((id): [number, string | null][] => h.perakende.get(id)?.map((u): [number, string] => [id, u]) ?? [[id, null]]) : [],
+    kapsamUrunler: kapsamUrunleri(h, b),
     sayilmayanlar: b.sayilmayanlar,
     satirlar: o.satirlar,
     reddedilen,
@@ -601,12 +601,26 @@ function sayimAyrintisi(
       .map((r) => [r.id, Number(r.qty) || 0]),
   );
   const belgede = new Set<string | null>([...o.hareketli, ...o.satirlar.map((r) => r[1]), ...(reddedilen ?? []).map((r) => r[1]), ...o.uygulanmayan.map((r) => r[1])]);
+  ayrinti.disarida = sifirlamaDisi(h, b, belgede, beklenenler);
+  return ayrinti;
+}
+
+/** Bölüm sayımının kapsamı kasa ürünleriyle (`StokSayimAyrintisi.kapsamUrunler`); tam sayımda boş */
+export const kapsamUrunleri = (h: UrunHaritasi, b: { kapsam: 'tam' | 'bolum'; kapsamUrunler: readonly number[] }): StokSayimAyrintisi['kapsamUrunler'] =>
+  b.kapsam === 'bolum' ? b.kapsamUrunler.flatMap((id): [number, string | null][] => h.perakende.get(id)?.map((u): [number, string] => [id, u]) ?? [[id, null]]) : [];
+
+/**
+ * `sifirla` kararının dokunmadığı kasa ürünleri (`StokSayimAyrintisi.disarida`): kapsamda olup belgede yer almayan (`belgede`)
+ * ve perakende kimliği olmayan, kesirli birimli, hizmet ya da bitişte adedi (`beklenenler`) sıfır olmayan
+ */
+export function sifirlamaDisi(h: UrunHaritasi, b: { kapsam: 'tam' | 'bolum'; kapsamUrunler: readonly number[] }, belgede: ReadonlySet<string | null>, beklenenler: ReadonlyMap<string, number>): string[] {
   const bolum = b.kapsam === 'bolum' ? new Set(b.kapsamUrunler) : null;
+  const out: string[] = [];
   for (const u of h.urunler.values()) {
     if (belgede.has(u.id) || (bolum && (u.perakendeId === null || !bolum.has(u.perakendeId)))) continue;
-    if (u.perakendeId === null || u.kesirli || u.isService || beklenenler.get(u.id)) ayrinti.disarida.push(u.id);
+    if (u.perakendeId === null || u.kesirli || u.isService || beklenenler.get(u.id)) out.push(u.id);
   }
-  return ayrinti;
+  return out;
 }
 
 // ─── Giden kutusu ───────────────────────────────────────────────────────────
@@ -889,12 +903,18 @@ export function bildirilmeyenBelgeler(t: Tx): { id: number; surum: number }[] {
     .all();
 }
 
-/** Panele gitmeyi bekleyen bildirim sayısı (düşürülen ve kalıcı reddedilen sayılmaz; okutmalar mal kabulün penceresinde) */
-export function gidecekBildirim(t: Tx): number {
+/**
+ * Gövdesi bu şubenin olan kayıtlar. Şube değişince eski şubenin kayıtları kutuda durur ama gitmez (anahtar artık yeni
+ * şubenindir, panel reddeder); şube geri alınırsa gider. Gövdesinde şube olmayan (okunamayan) kayıt ayrılmaz
+ */
+export const subeninKaydi = (sube: string | null) => (sube === null ? undefined : sql`coalesce(json_extract(${schema.outbox.payload}, '$.govde.sube'), ${sube}) = ${sube}`);
+
+/** Panele gitmeyi bekleyen bildirim sayısı (düşürülen, kalıcı reddedilen ve eski şubeninki sayılmaz; okutmalar mal kabulün penceresinde) */
+export function gidecekBildirim(t: Tx, sube: string | null): number {
   return t
     .select({ response: schema.outbox.response })
     .from(schema.outbox)
-    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), ne(schema.outbox.kind, OLAY_TURU), ne(schema.outbox.kind, OZET_TURU), isNull(schema.outbox.sentAt)))
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), ne(schema.outbox.kind, OLAY_TURU), ne(schema.outbox.kind, OZET_TURU), isNull(schema.outbox.sentAt), subeninKaydi(sube)))
     .all()
     .filter((r) => !r.response || (r.response.dusuruldu === undefined && r.response.reddedildi !== true)).length;
 }
