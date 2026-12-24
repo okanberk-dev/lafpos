@@ -320,6 +320,10 @@ const ESKI: [DilAnahtari, string][] = [
   ],
   ['ayarlar.surum.listeKanal', 'Güncelleme kanalındaki'],
   ['ayarlar.surum.listeSabit', 'sabitlenir'],
+  // 0.104.1: etiket yazıcısı takılı mağazada kartın notları (yeni metinler)
+  ['ayarlar.yazici.etiketYazicisi', 'etiket yazıcısı'],
+  ['ayarlar.yazici.yenidenAc', 'Fişler için kasa penceresini kapatıp açın'],
+  ['ayarlar.yazici.yalnizEtiket', 'Fiş yazıcısı yok: etiket yazıcısına fiş gitmez.'],
   // 0.104.0: masası olmayan mağazada adisyon yerine satış ve fiş (yeni metinler)
   ['ayarlar.isletme.fisAltiIpucuMagaza', 'fişe “mali değeri yoktur” kendiliğinden yazılır'],
   ['ayarlar.isletme.musteriAdiIpucuMagaza', 'satışa müşteri bağlıysa adı fişe yazılır'],
