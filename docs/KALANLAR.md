@@ -79,6 +79,7 @@ Son güncelleme: 24 Aralık 2026 (0.104.1'e kadar her şey ana dalda; 0.105.0 `o
   kimliği"): yanıtı kaybolan okutma stok belgesinde bir kez sayılır, ekranda sayılana dek durur. Panelde iş yok. Türkçe
   mağazada gün sonunun açık satışları "satış" der; Kasa'nın Geçmiş ve Z ekranları ile fark ipucunda "adisyon" sözü duruyor
   (KP-15'in kalanı).
+- **Yapılıyor (`deneme-stok-bekcisi`): deneme bitirme ve gün silme mağazanın sayım ve stokunu silmez.** Stoğu açık mağazada kasa bu iki işlemi, stoğu koruyan bitiş gelene kadar reddeder; kafe ve stoksuz mağaza aynı.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
