@@ -42,7 +42,7 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
     mutationFn: () => post<StokBelgeDurumuDTO>('/stock/belgeler/al'),
     onSuccess: (d) => {
       qc.setQueryData(ANAHTAR, d);
-      toast.ok(d.hata ? t('stok.belgeler.alinamadi') : t('stok.belgeler.alindi'));
+      toast.ok(d.hata || d.arsiv ? t('stok.belgeler.alinamadi') : t('stok.belgeler.alindi'));
     },
     onError: (e) => toast.err(errorMessage(e)),
   });
@@ -82,6 +82,7 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
               </Notice>
             )}
             {d!.devir && <DevirDurumu d={d!.devir} />}
+            {d!.arsiv && <ArsivSorunu a={d!.arsiv} />}
             {d!.gidecek > 0 && <p className="text-xs text-[var(--admin-text-mute)]">{t('stok.belgeler.gidecek', { sayi: d!.gidecek })}</p>}
             {d!.acik.length > 0 && (
               <section>
@@ -127,7 +128,24 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
   );
 }
 
-/** Denemenin devri: panelin kabul etmediği mesaj ve gerçek stok saymadığı belgeler kırmızı; sırada bekleyen yalnız yazı */
+/** Eski sayımların ayrıntısı panelden alınamadı: nedeni ve kaç sayımın eksik olduğu */
+function ArsivSorunu({ a }: { a: NonNullable<StokBelgeDurumuDTO['arsiv']> }) {
+  const t = useT();
+  return (
+    <Notice tone="warn" title={t('stok.arsiv.baslik')}>
+      <p>{sunucuMetni(useDilDegeri(), a.hata)}</p>
+      <p className="mt-1">
+        {a.sayi > 0 && `${t('stok.arsiv.eksik', { sayi: a.sayi })}. `}
+        {t('stok.arsiv.yeniden')}
+      </p>
+    </Notice>
+  );
+}
+
+/**
+ * Denemenin devri: panelin kabul etmediği mesaj, başka şubenin sayılan kasa ve gerçek stok sayılmayan belgeler kırmızı;
+ * önceki şubenin gitmeyecek mesajları uyarı; sırada bekleyen yalnız yazı
+ */
 function DevirDurumu({ d }: { d: StokDevirDurumuDTO }) {
   const t = useT();
   const hata = sunucuMetni(useDilDegeri(), d.hata);
@@ -140,6 +158,17 @@ function DevirDurumu({ d }: { d: StokDevirDurumuDTO }) {
           {hata && <p className="mt-1">{hata}</p>}
         </Notice>
       )}
+      {d.yanlisSube && (
+        <Notice tone="danger" title={t('stok.devir.subeBaslik')}>
+          <p>{t('stok.devir.sube')}</p>
+          {hata && <p className="mt-1">{hata}</p>}
+        </Notice>
+      )}
+      {d.oncekiSube && (
+        <Notice tone="warn" title={t('stok.devir.oncekiSubeBaslik')}>
+          {t('stok.devir.oncekiSube', { sayi: d.oncekiSube.sayi, sube: d.oncekiSube.subeler.join(', ') })}
+        </Notice>
+      )}
       {d.yok.length + d.baskaKasa.length > 0 && (
         <Notice tone="danger" title={t('stok.devir.eksikBaslik')}>
           {d.yok.length > 0 && <p className="[overflow-wrap:anywhere]">{t('stok.devir.yok', { belgeler: belgeler(d.yok) })}</p>}
@@ -147,7 +176,7 @@ function DevirDurumu({ d }: { d: StokDevirDurumuDTO }) {
           <p className="mt-1">{t('stok.devir.eksik')}</p>
         </Notice>
       )}
-      {d.bekleyen > 0 && !d.reddedildi && (
+      {d.bekleyen > 0 && !d.reddedildi && !d.yanlisSube && (
         <p className="text-xs text-[var(--admin-text-mute)]">
           {t('stok.devir.bekliyor', { sayi: d.bekleyen })}
           {hata && ` · ${hata}`}

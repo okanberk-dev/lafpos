@@ -164,6 +164,10 @@ export interface StokDevirDurumuDTO {
   yok: number[];
   /** Panelin başka bir kasanın saydığı belgeler */
   baskaKasa: number[];
+  /** Panel kasayı başka bir şubenin sayıyor: sıradaki mesaj saatte bir yeniden denenir */
+  yanlisSube?: true;
+  /** Kasanın önceki şubesinin gitmemiş mesajları: bu şubeden gitmez, yenilerini bekletmez */
+  oncekiSube?: { sayi: number; subeler: string[] };
 }
 
 /** GET /api/stock/belgeler */
@@ -187,4 +191,6 @@ export interface StokBelgeDurumuDTO {
   acik: StokAcikBelgeDTO[];
   /** Yalnız bekleyen `gecis` mesajı ya da panelin gerçek saymadığı belge varken */
   devir?: StokDevirDurumuDTO;
+  /** Yalnız eski sayımların ayrıntısı panelden alınamadıysa: neden ve ayrıntısı için cevap alınmamış sayım sayısı */
+  arsiv?: { sayi: number; hata: string };
 }

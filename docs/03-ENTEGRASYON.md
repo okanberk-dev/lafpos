@@ -3753,7 +3753,9 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   `stock_moves.original_qty`'dedir (eklenen satırda 0; bugün yazan yok). Öz denetim her sayım satırının raftaki adedi, her
   bakiyenin hareketlerin toplamını verdiğini sınar. Ayrıntı sonradan panelden geldiyse (`kaynak: 'panel'`) ürünler bugünkü
   katalogladır: 0 adetlik hareketi yazan satırın onaylı mı reddedilmiş mi olduğu anlaşılmıyorsa ürün `belirsiz` listesinde
-  döner; sayılanların toplamı beklenen adedi tutuyorsa düzeltilir, tutmuyorsa hareketine dokunulmaz. Panelin arşivindeki
+  döner; sayılanların toplamı beklenen adedi tutuyorsa düzeltilir, tutmuyorsa hareketine dokunulmaz. Baş satırı bugün
+  reddedilmiş görünen ürün de, öbür satırları beklenen adedi veriyorsa listededir: reddedilen satır ürüne sayımdan sonra
+  bağlanmış olabilir. Satırı olup belgede hareketi olmayan sessiz ürüne sıfırlama satırı eklenmez, listelenir. Panelin arşivindeki
   sayılan adet yalnız üç koşul birden tutunca kullanılır (`arsivKarari`); kasanın kendi ayrıntısı yokken, bugünkü ürününün
   belgede hareketi olmayan reddedilen satır başka ürünün satırı sayılabilir, o ürünler listelenir. Onarımda arşivin bir
   satırı bugün hiçbir ürüne bağlanmıyorsa sıfırlama satırı eklenmez, adedi 0 olmayan satırsız ürünler `belirsiz` listesinde
@@ -4293,15 +4295,25 @@ biçimindedir (seviye 3 alanları dahil); farkları:
     sonra en eski mesaj. Bekleyen ya da başarısız mesaj sonrakileri bekletir. Panel 4'ten 3'e inerse mesaj istek atmadan bekler.
   - **Tekrar:** ağ hatası, zaman aşımı ve öbür 5xx artan beklemeyle; 429 `Retry-After` kadar; 401, 404, 409 ve 503 saatte
     bir; 400 ve 413 günde bir (mesaj düşmez; denetim kaydı `stok.gecis_reddedildi` ilk rette, Yönetim › Stok'ta kırmızı uyarı).
+    409 `wrong_branch`'ta kırmızı uyarı ve denetim kaydı (`stok.gecis_sube`, ilkinde). Kabul edilen mesajın belgeleri
+    (`yok` ve `baskaKasa` dışında) bildirilmiş sayılır, reddedilmiş `uygulandi` kayıtları kapanır.
     `yok` ve `baskaKasa` mesajı bekletmez: kimlikler kayıtta (`response`), `stok.gecis_eksik` denetim kaydında ve kırmızı
     uyarıda durur. "Panelden belgeleri al" bekleyen mesajı hemen dener (429 beklemesi dışında) ve panelin işlemediği belgeleri,
     düzeltmeleriyle, yeni `anahtar` ve aynı `an` ile `geri_yukle` olarak yeniden sorar. Sorunsuz gönderilen mesaj 90 gün kalır.
+  - **Kasanın saati ileriyken yazılan mesaj:** en uzun beklemeden (bir gün; `Retry-After` da en çok bir gün beklenir) sonraya
+    kalmış kayıt beklemez, hemen denenir. Panel anı reddederse (400 `an`) panelin saati `uygulananlar`'ın `simdi`'sinden bir
+    kez ölçülür, gitmemiş mesajlardan anı ileri olanlar yeni an ve yeni `anahtar` alır (bir devrin parçaları aynı anı paylaşır,
+    sıra ve kabul edilenlerden sonra olma kuralı korunur) ve mesaj aynı turda yeniden gider. Olmazsa olağan ret; uyarı ve
+    denetim kaydı saati denetlemeyi söyler.
+  - **Şube değişince** önceki şubenin gitmemiş `gecis` mesajları ve belge bildirimleri gönderilmez, yeni şubeninkileri
+    bekletmez; kutuda durur, Yönetim › Stok ve denetim kaydı (`stok.gecis_onceki_sube`) söyler. Şube geri alınırsa gider.
   - **Arşiv:** yalnız ayrıntısı saklanmamış sayımlar (0.106.0'dan önce uygulananlar), kimlikle, istek başına en çok 100; bekleyen
     bildirimlerden sonra. Gelen ayrıntı `detail`'e `kaynak: "panel"` ile yazılır (§4k): ürünler bugünkü katalogla
     bağlanır, sayım günkü eşlemenin kanıtı sayılmaz; reddedilen satırın ilk okutma anı, listesi okunamazsa reddedilenlerin
     tümü "bilinmiyor"dur. Hareket, bakiye ve belgenin kendisi değişmez; kasanın kendi ayrıntısının üstüne yazılmaz. Panelde olmayan,
     okunamayan ya da başka sürümü onaylı sayım için "yok" cevabı `sync_state` `stok.arsiv`'de saklanır; yalnız "Panelden
-    belgeleri al"da ve panel, şube ya da kasa kimliği değişince yeniden sorulur.
+    belgeleri al"da ve panel, şube ya da kasa kimliği değişince yeniden sorulur. Alınamazsa nedeni ve cevapsız sayım sayısı
+    Yönetim › Stok'ta yazar (`arsiv`), alınınca kalkar.
   - **Deneme bitişinin kuyruk hazırlığı** (`denemeBitisineHazirla`; henüz çağrılmaz): kalıcı reddedilen `uygulandi`'lar yeniden sıraya
     girer, gönderilmemiş `sonuc` kayıtları, saklanan farklar ve gruplar kalkar, son işlenen işaret unutulur: sonraki bağlantı
     sorusu listeyi bir kez çeker ve sonuçlar kalan defterle yeniden hesaplanır. O sırada yolda olan liste yarıda bırakılır.
@@ -4333,7 +4345,7 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 | lafmaliyet gün sonu fotoğrafı (§4.12) | yalnız kart açılınca (gün sonunun sonuç ekranı ya da "gün sonu alındı" ekranındaki düğme) bir durum sorusu (sunucuda 60 sn saklanır), gün sonu panele ulaşana dek, internet yokken ya da soru düştüyse en sık dakikada bir; gönderim yalnız kasiyerin düğmesiyle (meşgulde en çok iki yeniden deneme); bağlantı yoksa, eğitim gününde ve Uzaktan'da hiç | yok |
 | Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
 | Mağaza stok belgeleri: sonuç, durum, uygulandı | yalnız çekilen belgenin işinden doğar; giden kutusundan (§4.14'ün tekrar kuralları), internet yokken denenmez | yok |
-| Denemenin devri (§4l; konuşulan seviye 4'ün altında **hiç**, bugün uykuda) | arşiv: ayrıntısı saklanmamış eski sayım varsa bağlantı sorusunun ardından bir kez (100 sayımda bir istek, yanıtta `devam` varsa sayfa başına bir), cevap alınınca bir daha yok; başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al". `gecis`: yalnız kuyrukta mesaj varken, turda en çok 10; 400 ve 413 günde bir, 401, 404, 409 ve 503 saatte bir | yok |
+| Denemenin devri (§4l; konuşulan seviye 4'ün altında **hiç**, bugün uykuda) | arşiv: ayrıntısı saklanmamış eski sayım varsa bağlantı sorusunun ardından bir kez (100 sayımda bir istek, yanıtta `devam` varsa sayfa başına bir), cevap alınınca bir daha yok; başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al". `gecis`: yalnız kuyrukta mesaj varken, turda en çok 10 (anı reddedilen mesajda turda bir kez arşiv ucundan saat); 400 ve 413 günde bir, 401, 404, 409 ve 503 saatte bir | yok |
 | Mağaza stok özeti (KP-24) | gün kapanınca, belge uygulamasından sonra (aynı turda bir) ve "Denemeyi bitir"de birer kez; kuyrukta tek bekleyen; panel son 24 saatte bağlantı yanıtında `stok` göndermediyse bekler | yok |
 | Kasadan okutma olayı (KP-55) | kullanıcı işlemi; 20 olayda ya da 2 sn'de bir toplu, giden kutusundan; panelde ayrı sınır (kasa kimliği başına dakikada 60) | yok |
 

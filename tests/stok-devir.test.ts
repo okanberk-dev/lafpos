@@ -59,6 +59,8 @@ const panel = {
   belgeler: [] as unknown[],
   arsiv: [] as Record<string, unknown>[],
   arsivSayfasi: 200,
+  /** İmza anahtarının şubesi */
+  sube: 'marina',
   istekler: [] as Istek[],
   /** İsteğin yanıtının yerine (boşsa olağan yanıt) */
   hata: null as null | ((i: Istek) => Yanit | Promise<Yanit>),
@@ -72,17 +74,20 @@ async function sahtePanel(input: string | URL | Request, init?: RequestInit): Pr
   if (h === 'ag') throw new TypeError('fetch failed');
   if (h) return h;
   const simdi = new Date().toISOString();
+  if (i.yol.startsWith('stok/') && i.q.get('sube') !== panel.sube) return Response.json({ error: 'wrong_branch', sube: i.q.get('sube'), expected: panel.sube }, { status: 409 });
   if (i.yol === 'baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: String(panel.isaret), v: panel.v } });
-  if (i.yol === 'stok/belgeler') return Response.json({ v: Number(i.q.get('v')), sube: 'marina', simdi, isaret: String(panel.isaret), depolar: [{ id: DEPO, ad: 'Arka depo', kod: null, aktif: true }], belgeler: panel.belgeler, acik: [] });
+  if (i.yol === 'stok/belgeler') return Response.json({ v: Number(i.q.get('v')), sube: panel.sube, simdi, isaret: String(panel.isaret), depolar: [{ id: DEPO, ad: 'Arka depo', kod: null, aktif: true }], belgeler: panel.belgeler, acik: [] });
   if (i.yol === 'stok/uygulananlar') {
     const ids = i.q.get('belge')?.split(',').map(Number);
     const hepsi = panel.arsiv.filter((b) => !ids || ids.includes(b.id as number));
     const bas = Number(i.q.get('devam') ?? 0);
     const son = bas + panel.arsivSayfasi;
-    return Response.json({ v: 4, sube: 'marina', simdi, belgeler: hepsi.slice(bas, son), ...(son < hepsi.length ? { devam: String(son) } : {}) });
+    return Response.json({ v: 4, sube: panel.sube, simdi, belgeler: hepsi.slice(bas, son), ...(son < hepsi.length ? { devam: String(son) } : {}) });
   }
   if (i.yol === 'stok/gecis') {
     if (!gecisSemasi.safeParse(i.body).success || JSON.stringify(i.body).length > 1024 * 1024) return Response.json({ error: 'invalid', field: 'govde' }, { status: 400 });
+    // Panelin saatinden 10 dakikadan çok ileri an
+    if (Date.parse(String(i.body!.an)) > Date.now() + 10 * DK) return Response.json({ error: 'invalid', field: 'an' }, { status: 400 });
     return Response.json({ ok: true, simdi, tekrar: false, yok: [], baskaKasa: [] });
   }
   if (i.yol.startsWith('stok/')) return Response.json({ ok: true, simdi, tekrar: false });
@@ -102,6 +107,7 @@ let dv: typeof import('../server/services/stok-devir');
 let bd: typeof import('../server/sync/baglanti-dagitim');
 let ayar: typeof import('../server/lib/settings');
 let net: typeof import('../server/lib/internet');
+let sd: typeof import('../server/sync/sube-degisti');
 let kasa = '';
 /** Perakende kimliği → kasa ürünü. 1 ve 2 aynı ürün (2 stok koduyla); 8 kimliksiz (barkodla), 10 hizmet */
 const u: Record<number, string> = {};
@@ -112,7 +118,7 @@ const kutu = (hedef = GECIS) => c.db.select().from(c.schema.outbox).where(eq(c.s
 const denetim = (action: string) => c.db.select().from(c.schema.auditLog).all().filter((r) => r.action === action);
 const durum = () => ayar.getSyncState<Record<string, unknown>>('stok.belgeler') ?? {};
 const uygulanan = (id: number) => c.db.select().from(c.schema.stockDocsApplied).all().find((b) => b.panelDocId === id)!;
-const baglam = (fark = 0) => ({ sube: 'marina', kasa, fark });
+const baglam = (fark = 0) => ({ sube: ayar.getSettings().branchId!, kasa, fark });
 const kuyrugaYaz = (g: Parameters<typeof dv.gecisiKuyrugaYaz>[2], o: { fark?: number; now?: number } = {}) => c.tx((t) => dv.gecisiKuyrugaYaz(t, baglam(o.fark), g, o.now ?? Date.now()));
 const gonder = () => sb.stokBelgeKuyrugunuGonder();
 const soru = async () => {
@@ -149,6 +155,7 @@ beforeAll(async () => {
   bd = await import('../server/sync/baglanti-dagitim');
   ayar = await import('../server/lib/settings');
   net = await import('../server/lib/internet');
+  sd = await import('../server/sync/sube-degisti');
   const { env } = await import('../server/env');
   Object.assign(env, { lafmaliyetUrl: PANEL, lafmaliyetToken: 'l'.repeat(40) });
   globalThis.fetch = sahtePanel as typeof fetch;
@@ -174,7 +181,8 @@ afterAll(() => {
   h?.cleanup();
 });
 beforeEach(async () => {
-  Object.assign(panel, { v: 4, belgeler: [], arsiv: [], arsivSayfasi: 200, hata: null });
+  Object.assign(panel, { v: 4, belgeler: [], arsiv: [], arsivSayfasi: 200, sube: 'marina', hata: null });
+  ayar.updateSettings({ branchId: 'marina' });
   for (const tablo of [c.schema.outbox, c.schema.stockLocationBalances, c.schema.stockMoves, c.schema.stockBalances, c.schema.stockDocsApplied]) c.db.delete(tablo).run();
   c.db.delete(c.schema.syncState).where(eq(c.schema.syncState.key, 'stok.arsiv')).run();
   c.db.delete(c.schema.auditLog).run();
@@ -384,7 +392,149 @@ describe('gönderim sırası', () => {
   });
 });
 
+describe('kasanın saati ileriyken', () => {
+  const YIL = 365 * 86400_000;
+  const uc = () => [1, 2, 3].forEach((id) => belgeEkle(id, { kind: 'sayim' }));
+
+  it('yazılan mesaj saat düzelince hemen denenir; panel anı reddedince aynı devrin parçaları tek yeni anla, sonrakiler ondan sonra gider', async () => {
+    uc();
+    kuyrugaYaz({ neden: 'gun_silindi', belgeler: [], duzeltmeler: [[1, 3, 5, 0]] });
+    await gonder();
+    const onceki = Date.parse(gecisler()[0]!.an);
+    c.tx(() => {
+      for (let id = 100; id < 700; id++) belgeEkle(id);
+    });
+    const ileri = Date.now() + YIL;
+    expect(kuyrugaYaz({ neden: 'deneme_bitti', belgeler: Array.from({ length: 600 }, (_, i) => 100 + i), duzeltmeler: [] }, { now: ileri })).toBe(2);
+    // Saat düzeldikten sonra yazılan mesajın anı da öncekinden sonradır
+    kuyrugaYaz({ neden: 'gun_silindi', belgeler: [], duzeltmeler: [[2, 3, 6, 1]] });
+    const eskiler = kutu().filter((r) => r.sentAt == null).map((r) => (r.payload as { govde: Gecis }).govde);
+    expect(Date.parse(eskiler[2]!.an)).toBe(ileri + 1);
+    panel.istekler = [];
+    expect(await gonder()).toEqual({ sent: 3, failed: 0 });
+    // Reddedilen deneme, panelin saati, üç mesaj
+    expect(stokYollari()).toEqual(['stok/gecis', 'stok/uygulananlar', 'stok/gecis', 'stok/gecis', 'stok/gecis']);
+    const [, a, b, son] = gecisler();
+    expect(a!.an).toBe(b!.an);
+    expect(Date.parse(a!.an)).toBeGreaterThan(onceki);
+    expect(Math.abs(Date.parse(a!.an) - Date.now())).toBeLessThan(DK);
+    expect(Date.parse(son!.an)).toBeGreaterThan(Date.parse(a!.an));
+    expect(new Set([...eskiler, a!, b!, son!].map((g) => g.anahtar)).size).toBe(6);
+    // Anı ve anahtarı dışında mesaj aynıdır
+    expect([a, b, son].map((g) => ({ ...g, an: '', anahtar: '' }))).toEqual(eskiler.map((g) => ({ ...g, an: '', anahtar: '' })));
+    expect((await kart()).devir).toBeUndefined();
+    expect(denetim('stok.gecis_reddedildi')).toHaveLength(0);
+  });
+
+  it('panelin saati öğrenilemezse mesaj günde bir denenir; kart ve denetim kaydı saati söyler, düğme çözer', async () => {
+    uc();
+    kuyrugaYaz({ neden: 'deneme_bitti', belgeler: [1], duzeltmeler: [] }, { now: Date.now() + YIL });
+    panel.hata = (i) => (i.yol === 'stok/uygulananlar' ? ret(500) : null);
+    await gonder();
+    await gonder();
+    expect(gecisler()).toHaveLength(1);
+    const { devir } = await kart();
+    expect(devir).toMatchObject({ bekleyen: 1, reddedildi: true });
+    expect(devir!.hata).toContain('saati denetleyin');
+    expect(denetim('stok.gecis_reddedildi').map((r) => r.message)).toEqual([expect.stringContaining('saati denetleyin')]);
+    panel.hata = null;
+    expect((await elle()).devir).toBeUndefined();
+  });
+
+  it('en uzun beklemeden de sonraya kalmış kayıt, `uygulandi` bildirimi ve liste beklemez; olağan bekleme sürer', async () => {
+    uc();
+    kuyrugaYaz({ neden: 'deneme_bitti', belgeler: [1], duzeltmeler: [] });
+    bildirimEkle(1);
+    const bekleyecek = (hedef: string, ms: number) => c.db.update(c.schema.outbox).set({ attempts: 3, nextAttemptAt: Date.now() + ms }).where(eq(c.schema.outbox.target, hedef as typeof GECIS)).run();
+    bekleyecek(BELGE, YIL);
+    bekleyecek(GECIS, 23 * 60 * DK);
+    await gonder();
+    expect(stokYollari()).toEqual(['stok/belge/uygulandi']);
+    bekleyecek(GECIS, YIL);
+    await gonder();
+    expect(gecisler()).toHaveLength(1);
+    // Düğmenin ve panelin çok istek yanıtının süresi de
+    const ileri = Date.now() + YIL;
+    ayar.setSyncState('stok.belgeler', { ...durum(), sonElle: ileri, hataTuru: 'hiz', sonraki: ileri });
+    expect((await kart()).elleKalan).toBe(0);
+    expect((await h.ok<StokBelgeDurumuDTO>('patron', 'POST', '/stock/belgeler/al')).hata).toBeNull();
+  });
+});
+
+describe('kasanın şubesi değişince', () => {
+  const subeyiYap = (sube: string) => {
+    const onceki = ayar.getSettings().branchId;
+    ayar.updateSettings({ branchId: sube });
+    sd.subeDegisti(onceki);
+  };
+
+  it('eski şubenin mesajı ve bildirimi ne gider ne yenisini bekletir; kartta ve denetimde durur, şube geri alınınca gider', async () => {
+    belgeEkle(1, { bildirildi: false });
+    belgeEkle(2);
+    bildirimEkle(1);
+    kuyrugaYaz({ neden: 'deneme_bitti', belgeler: [1], duzeltmeler: [] });
+    subeyiYap('tuzla');
+    panel.sube = 'tuzla';
+    kuyrugaYaz({ neden: 'geri_yukle', belgeler: [2], duzeltmeler: [] });
+    expect(await gonder()).toEqual({ sent: 1, failed: 0 });
+    await elle();
+    expect(gecisler().map((g) => [g.sube, g.neden])).toEqual([['tuzla', 'geri_yukle']]);
+    expect(giden('belge/uygulandi')).toHaveLength(0);
+    const d = await kart();
+    expect(d.devir).toEqual({ bekleyen: 0, hata: null, reddedildi: false, yok: [], baskaKasa: [], oncekiSube: { sayi: 1, subeler: ['marina'] } });
+    expect(d.gidecek).toBe(0);
+    expect(denetim('stok.gecis_onceki_sube').map((r) => r.data)).toEqual([{ sayi: 2, subeler: ['marina'] }]);
+    subeyiYap('marina');
+    panel.sube = 'marina';
+    await gonder();
+    expect(gecisler().at(-1)).toMatchObject({ sube: 'marina', neden: 'deneme_bitti' });
+    expect(giden('belge/uygulandi')).toHaveLength(1);
+    expect((await kart()).devir).toBeUndefined();
+    expect(denetim('stok.gecis_onceki_sube')).toHaveLength(1);
+  });
+
+  it('panel kasayı başka şubenin sayarsa kart kırmızı, denetim kaydı bir kez, saatte bir denenir', async () => {
+    belgeEkle(1);
+    kuyrugaYaz({ neden: 'deneme_bitti', belgeler: [1], duzeltmeler: [] });
+    panel.sube = 'tuzla';
+    await gonder();
+    await gonder();
+    expect(gecisler()).toHaveLength(1);
+    expect((await kart()).devir).toMatchObject({ bekleyen: 1, reddedildi: false, yanlisSube: true, hata: expect.stringMatching(/"tuzla".*"marina"/) });
+    vaktiGelsin();
+    panel.hata = (i) => (i.yol === 'stok/gecis' ? ret(500) : null);
+    c.db.update(c.schema.outbox).set({ nextAttemptAt: 1 }).run();
+    await gonder();
+    expect((await kart()).devir).toMatchObject({ yanlisSube: true });
+    panel.hata = null;
+    c.db.update(c.schema.outbox).set({ nextAttemptAt: 1 }).run();
+    await gonder();
+    expect(denetim('stok.gecis_sube')).toHaveLength(1);
+    panel.sube = 'marina';
+    expect((await elle()).devir).toBeUndefined();
+  });
+});
+
 describe('panelin işlemediği belgeler', () => {
+  it('reddedilen bildirimi mesajla taşınan belge bildirilmiş sayılır; panelin işlemediği belgeninki açık kalır', async () => {
+    for (const id of [1, 2]) {
+      belgeEkle(id, { bildirildi: false });
+      bildirimEkle(id, { response: { reddedildi: true }, uygulanmayan: [[77, 'urun_yok']] });
+    }
+    panel.hata = (i) => (i.yol === 'stok/gecis' ? ret(200, { ok: true, simdi: iso(Date.now()), tekrar: false, yok: [2], baskaKasa: [] }) : null);
+    kuyrugaYaz({ neden: 'deneme_bitti', belgeler: [1, 2], duzeltmeler: [] });
+    await gonder();
+    const bildirildi = async () => Object.fromEntries((await kart()).uygulananlar.map((x) => [x.belge, x.bildirildi]));
+    expect(await bildirildi()).toEqual({ 1: true, 2: false });
+    expect(kutu(BELGE).map((r) => [r.dedupeKey, r.sentAt != null])).toEqual([['uygulandi:1', true], ['uygulandi:2', false]]);
+    // Sonraki mesaj onu yeniden "ulaşmamış" saymaz
+    panel.hata = null;
+    kuyrugaYaz({ neden: 'geri_yukle', belgeler: [1, 2], duzeltmeler: [] });
+    await gonder();
+    expect(gecisler().at(-1)!.belgeler.map((b) => [b[0], b[2].length])).toEqual([[2, 1], [1, 0]]);
+    expect(await bildirildi()).toEqual({ 1: true, 2: true });
+  });
+
   it('kartta numarasıyla ve denetim kaydında; sonraki mesaj beklemez; düğme yalnız onları yeniden sorar', async () => {
     for (const id of [1, 2, 3]) belgeEkle(id, { kind: 'sayim' });
     kuyrugaYaz({ neden: 'deneme_bitti', belgeler: [1, 2, 3], duzeltmeler: [[1, 5, 4, 1], [2, 5, 4, 1], [3, 5, 4, 1]] });
@@ -589,6 +739,24 @@ describe('eski sayımların ayrıntısı arşivden', () => {
     await soru();
     expect(giden('uygulananlar')).toHaveLength(2);
     await elle();
+    expect(uygulanan(11).detail).not.toBeNull();
+  });
+
+  it('alınamayan ayrıntının nedeni ve cevapsız sayım sayısı durumda yazar; beklerken de durur, alınınca kalkar', async () => {
+    await liste(kabul(1, [[3, 20]]));
+    const a = await say(11, [[3, 19]]);
+    ayrintisizYap(11);
+    panel.arsiv = [a];
+    panel.hata = (i) => (i.yol === 'stok/uygulananlar' ? ret(500) : null);
+    expect(await elle()).toMatchObject({ hata: null, arsiv: { sayi: 1, hata: expect.stringContaining('HTTP 500') } });
+    panel.hata = (i) => (i.yol === 'stok/uygulananlar' ? ret(429, {}, { 'retry-after': '120' }) : null);
+    await elle();
+    panel.hata = null;
+    // Panelin istediği süre dolmadan istek yok, neden yine yazar
+    expect(await elle()).toMatchObject({ arsiv: { sayi: 1, hata: ds.HIZ_METNI } });
+    // Süre saat ileriyken yazıldıysa beklenmez
+    ayar.setSyncState('stok.arsiv', { ...ayar.getSyncState<object>('stok.arsiv'), sonraki: Date.now() + 365 * 86400_000 });
+    expect((await elle()).arsiv).toBeUndefined();
     expect(uygulanan(11).detail).not.toBeNull();
   });
 

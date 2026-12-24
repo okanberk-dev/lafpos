@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 import { subeEtiketi } from '@shared/baglanti';
 import {
   STOK_BELGE_EKRAN_MS,
@@ -33,7 +33,7 @@ import { MIN_SECRET_LENGTH, signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
 import { installedVersion } from '../lib/surum';
 import { type DepoKaydi, depolariYaz, stokAcik } from '../services/stok';
-import { islemeSirasi, saatFarki } from '../services/stok-belge-hesap';
+import { islemeSirasi, olaganDisiVakit, saatFarki, vaktiGeldi } from '../services/stok-belge-hesap';
 import {
   belgeOku,
   belgeOkutmalari,
@@ -63,6 +63,7 @@ import {
   STOK_BELGE_HEDEF,
   type StokBelgesi,
   type StokOzetNedeni,
+  subeninKaydi,
   urunHaritasi,
   uygulamaKarari,
   uygulandiBildirildi,
@@ -70,8 +71,8 @@ import {
 } from '../services/stok-belgesi';
 import { devirDurumu, gecisleriYenidenDene } from '../services/stok-devir';
 import { kasaKimligi } from './acilis-kasa';
-import { httpErrorText, networkErrorText, retryAfterMs } from './lafmaliyet';
-import { arsivdenTamamla, gecisleriGonder, HIZ_METNI } from './stok-devir';
+import { httpErrorText, networkErrorText, yanlisSubeMetni } from './lafmaliyet';
+import { arsivdenTamamla, arsivHatasi, arsivSorunu, gecisleriGonder, HIZ_METNI, hizBeklemesi } from './stok-devir';
 
 /**
  * Panelden stok belgesi: çekim, sıra ve bildirimlerin gönderimi (KP-16b; sözleşme docs/03-ENTEGRASYON.md §4l, bütçe §5 ve
@@ -273,7 +274,7 @@ function cekmeli(d: Durum, neden: TurNedeni, now: number): string | null {
   if (!d.alan || !d.panelIsaret) return 'panel stok işareti göndermedi';
   const gerek = (d.panelIsaret !== d.islenen && d.panelIsaret !== d.islenenBaglanti) || d.islenenBuild !== buildNow() || d.islenenV !== konusulan(d);
   const zamanli = d.hataTuru === 'saatlik' || d.hataTuru === 'hiz';
-  const vakit = (d.sonraki ?? 0) <= now;
+  const vakit = vaktiGeldi(d.sonraki ?? 0, now);
   switch (neden) {
     case 'elle':
       // Kullanıcının açık isteği saatlik beklemeyi aşar (anahtar düzeltildi mi diye), panelin Retry-After'ını aşmaz
@@ -330,7 +331,10 @@ async function devirTuru(elle: boolean, now = Date.now()): Promise<void> {
   if (!h) return;
   await stokBelgeKuyrugunuGonder();
   // Arşivin hatası belge turunun sonucunu bozmaz: eksik ayrıntı sonraki soruda yeniden istenir
-  await arsivdenTamamla({ sube: h.sube, kasa: stokKasaKimligi(), sureMs: stokBelgeZamanlama.listeSuresiMs }, elle, now).catch((e) => console.error('[stok belgesi] arşiv işlenemedi:', e instanceof Error ? e.message : e));
+  await arsivdenTamamla({ sube: h.sube, kasa: stokKasaKimligi(), sureMs: stokBelgeZamanlama.listeSuresiMs }, elle, now).catch((e) => {
+    console.error('[stok belgesi] arşiv işlenemedi:', e instanceof Error ? e.message : e);
+    arsivHatasi('Belge arşivi işlenemedi');
+  });
 }
 
 /** `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulandı ya da gün açıldı: listeyi bir kez yeniden çeker */
@@ -431,7 +435,7 @@ function listeOku(json: unknown, v: number, sube: string, istekAni: number, yani
 /** Çekimin hatası: metin ve bekleme türü */
 function cekimHatasi(status: number, json: unknown, headers: Pick<Headers, 'get'> | undefined): { metin: string; tur: HataTuru; bekle?: number } {
   const kod = (json as { error?: unknown } | null)?.error;
-  if (status === 429) return { metin: 'Asil yönetim paneli çok istek geldiğini söyledi; biraz sonra yeniden denenecek', tur: 'hiz', bekle: retryAfterMs(headers) || 60_000 };
+  if (status === 429) return { metin: 'Asil yönetim paneli çok istek geldiğini söyledi; biraz sonra yeniden denenecek', tur: 'hiz', bekle: hizBeklemesi(headers) };
   if (status === 409 && kod === 'perakende_degil') return { metin: 'Asil yönetim panelinde bu şube mağaza değil ya da stok kapalı', tur: 'saatlik' };
   if (status === 409 && kod === 'wrong_branch') {
     const exp = String((json as { expected?: unknown }).expected ?? '?');
@@ -731,26 +735,29 @@ export function stokOzetiGunSonu(): void {
 export function stokBelgeEkranAcildi(now = Date.now()): void {
   if (!hazir()) return;
   const d = oku();
-  if (now - (d.sonEkran ?? 0) < STOK_BELGE_EKRAN_MS || !d.alan) return;
+  if (Math.abs(now - (d.sonEkran ?? 0)) < STOK_BELGE_EKRAN_MS || !d.alan) return;
   yaz({ sonEkran: now });
   void stokBelgeTuru({ neden: 'ekran', now });
 }
+
+/** "Panelden belgeleri al"a kalan süre; kasanın saati geri alındıysa eski basış ileride kalır, beklenmez */
+const elleKalan = (d: Durum, now: number) => Math.max(0, STOK_BELGE_ELLE_MS - Math.abs(now - (d.sonElle ?? 0)));
 
 /** "Panelden belgeleri al": en sık 30 sn; çekimi bekler, durumu döner */
 export async function stokBelgeleriElleAl(now = Date.now()): Promise<StokBelgeDurumuDTO> {
   if (!hazir()) throw new HttpError(409, 'Bu kasa Asil yönetim paneline bağlı değil ya da stok kapalı', 'panel_bagli_degil');
   const d = oku();
   if (!d.alan) throw new HttpError(409, 'Asil yönetim paneli bu şubeye henüz stok belgesi göndermiyor; bağlantı sorusunu bekleyin', 'stok_alan_yok');
-  const kalan = (d.sonElle ?? 0) + STOK_BELGE_ELLE_MS - now;
+  const kalan = elleKalan(d, now);
   // Süre ayrıca sayı olarak gider: İngilizce arayüz iletiyi kendi dilinde, süresiyle yazar (src/lib/api.ts hataCevirisi)
   if (kalan > 0) throw new HttpError(429, `Az önce alındı; ${Math.ceil(kalan / 1000)} saniye sonra yeniden deneyin`, 'rate_limited', { beklemeSn: Math.ceil(kalan / 1000) });
   // Panelin Retry-After'ı sürerken düğme de istek atmaz (saatlik beklemeyi ise aşar: sözleşme §4l "Uygulamada")
-  const bekle = d.hataTuru === 'hiz' ? (d.sonraki ?? 0) - now : 0;
+  const bekle = d.hataTuru === 'hiz' && !vaktiGeldi(d.sonraki ?? 0, now) ? (d.sonraki ?? 0) - now : 0;
   if (bekle > 0) throw new HttpError(429, `Asil yönetim paneli çok istek geldiğini söyledi; ${Math.ceil(bekle / 1000)} saniye sonra yeniden deneyin`, 'rate_limited', { beklemeSn: Math.ceil(bekle / 1000) });
   yaz({ sonElle: now });
   await stokBelgeTuru({ neden: 'elle', now });
   if (devirAcik()) {
-    tx((t) => gecisleriYenidenDene(t, HIZ_METNI, now));
+    tx((t) => gecisleriYenidenDene(t, kasaSubesi(), HIZ_METNI, now));
     await devirTuru(true, now);
   } else await stokBelgeKuyrugunuGonder();
   return stokBelgeDurumu(now);
@@ -775,19 +782,22 @@ export function stokBelgeDurumu(now = Date.now()): StokBelgeDurumuDTO {
         .get()?.payload as BildirimKaydi | undefined;
       return { belge: r.panelDocId, tur: r.kind, surum: r.isaret, at: r.appliedAt, egitim: r.egitim, uygulanmayan: kayit?.ozet.uygulanmayan ?? 0, bildirildi: r.reportedAt != null };
     });
-  const devir = tx((t) => devirDurumu(t));
+  const sube = kasaSubesi();
+  const devir = tx((t) => devirDurumu(t, sube));
+  const arsiv = arsivSorunu();
   return {
     bagli: !!hazir(),
     panelStok: !!d.alan,
     sonDeneme: d.sonDeneme ?? null,
     sonBasari: d.sonBasari ?? null,
     hata: d.hata ?? null,
-    elleKalan: Math.max(0, (d.sonElle ?? 0) + STOK_BELGE_ELLE_MS - now),
+    elleKalan: elleKalan(d, now),
     uygulananlar,
     bekleyenler: d.bekleyenler ?? [],
-    gidecek: tx((t) => gidecekBildirim(t)),
+    gidecek: tx((t) => gidecekBildirim(t, sube)),
     acik: acikBelgeler(d),
     ...(devir ? { devir } : {}),
+    ...(arsiv ? { arsiv } : {}),
   };
 }
 
@@ -958,7 +968,8 @@ export function stokBildirimYaniti(status: number, json: unknown, headers: Pick<
   }
   if (status === 400) return { ok: false, metin: `Asil yönetim paneli bildirimi kabul etmedi${typeof b.field === 'string' ? ` (alan: ${b.field.slice(0, 40)})` : ''}`, bekle: PARK_MS, kalici: true };
   if (status === 413) return { ok: false, metin: 'Bildirim Asil yönetim paneli için çok büyük', bekle: PARK_MS, kalici: true };
-  if (status === 429) return { ok: false, metin: HIZ_METNI, bekle: retryAfterMs(headers) || 60_000 };
+  if (status === 429) return { ok: false, metin: HIZ_METNI, bekle: hizBeklemesi(headers) };
+  if (status === 409 && kod === 'wrong_branch') return { ok: false, metin: yanlisSubeMetni(json), bekle: SAATLIK_MS };
   if (status === 401 || status === 404 || status === 409 || status === 503) return { ok: false, metin: httpErrorText(status, json), bekle: SAATLIK_MS };
   return { ok: false, metin: httpErrorText(status, json), bekle: stokBelgeZamanlama.bildirimBekleme(deneme) };
 }
@@ -986,10 +997,13 @@ export function stokBelgeKuyrugunuGonder(): Promise<{ sent: number; failed: numb
 async function gonder(): Promise<{ sent: number; failed: number }> {
   let sent = 0;
   let failed = 0;
+  // Kasanın saati ileriyken yazılan vakit (en uzun beklemeden de sonrası; park edilenin yanıtı doludur) beklenmez
+  const O = schema.outbox;
+  const vakti = or(lte(O.nextAttemptAt, Date.now()), and(isNull(O.response), gt(O.nextAttemptAt, olaganDisiVakit(Date.now()))));
   const due = db
     .select()
-    .from(schema.outbox)
-    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), ne(schema.outbox.kind, OLAY_TURU), isNull(schema.outbox.sentAt), lte(schema.outbox.nextAttemptAt, Date.now())))
+    .from(O)
+    .where(and(eq(O.target, STOK_BELGE_HEDEF), ne(O.kind, OLAY_TURU), isNull(O.sentAt), vakti, subeninKaydi(kasaSubesi())))
     .orderBy(asc(schema.outbox.id))
     .limit(20)
     .all();
@@ -1187,7 +1201,7 @@ async function olaylariGonder(): Promise<{ sent: number; failed: number }> {
     else gruplar.set(anahtar, [r]);
   }
   for (const g of gruplar.values()) {
-    if (g[0]!.nextAttemptAt > now) continue;
+    if (!vaktiGeldi(g[0]!.nextAttemptAt, now)) continue;
     for (let i = 0; i < g.length; i += OLAY_GONDERIM_EN_COK) {
       const parca = g.slice(i, i + OLAY_GONDERIM_EN_COK);
       const b = (parca[0]!.payload as OlayKaydi).baglam;

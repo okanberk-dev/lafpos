@@ -204,9 +204,10 @@ function sayilanUrunler(a: StokSayimAyrintisi): Map<string, SayilanUrun> {
  * gerçekten 0 çıkmıştır (`sayim`), reddedildiyse hareket sayım değildir (`degil`). Sayım günü ürünün satırı olup bugün başka
  * ürüne ya da hiçbir ürüne bağlanan bir satır başı değiştirebilecekse `belirsiz`. Böyle bir onaylı satır iz bırakır: belge
  * uyguladığı her ürüne, fark 0 olsa da, hareket yazmıştır, bugünkü ürününün ise belgede hareketi yoktur. Reddedilen satırın
- * izi yoktur, bu yüzden numarası küçük olan her reddedilen satır olasıdır
+ * izi yoktur, bu yüzden numarası küçük olan her reddedilen satır olasıdır. Baştaki reddedilen satır da ürüne sayımdan sonra
+ * bağlanmış olabilir: öbür satırların adedi beklenene (`beklenen`) eşitse 0 hareketi farkı 0 çıkmış bir sayım da olabilir
  */
-function basSatirlar(a: StokSayimAyrintisi, hareketli: ReadonlySet<string>): (productId: string) => 'sayim' | 'degil' | 'belirsiz' {
+function basSatirlar(a: StokSayimAyrintisi, hareketli: ReadonlySet<string>): (productId: string, beklenen: number) => 'sayim' | 'degil' | 'belirsiz' {
   const enKucuk = (l: readonly (readonly [number, string | null, ...unknown[]])[]) => {
     const m = new Map<string | null, number>();
     for (const [kimlik, urun] of l) m.set(urun, Math.min(m.get(urun) ?? Infinity, kimlik));
@@ -219,20 +220,45 @@ function basSatirlar(a: StokSayimAyrintisi, hareketli: ReadonlySet<string>): (pr
   const yersiz = a.satirlar.filter((r) => r[1] === null || !hareketli.has(r[1])).map((r) => r[0]);
   const yersizIlk = yersiz.reduce((x, k) => Math.min(x, k), Infinity);
   const yersizSon = yersiz.reduce((x, k) => Math.max(x, k), -Infinity);
-  return (id) => {
+  /** Onaylı satırlar ile onlardan büyük numaralı reddedilenlerin bir kısmı (o gün hangisi ürünündü bilinmiyor) `beklenen`i veriyor mu */
+  const toplamiTutar = (id: string, beklenen: number) => {
+    const benim = a.satirlar.filter((r) => r[1] === id);
+    const kesin = benim.length ? benim : a.satirlar.filter((r) => yersiz.includes(r[0]));
+    const bas = kesin.reduce((x, r) => Math.min(x, r[0]), Infinity);
+    let olasi = new Set([kesin.reduce((n, r) => n + r[2], 0)]);
+    for (const [kimlik, urun, sayilan] of a.reddedilen ?? []) {
+      if (urun !== id || kimlik < bas) continue;
+      if (sayilan === null) return true;
+      olasi = new Set([...olasi, ...[...olasi].map((n) => n + sayilan).filter((n) => n <= beklenen)]);
+    }
+    return olasi.has(beklenen);
+  };
+  return (id, beklenen) => {
     const o = onayli.get(id) ?? Infinity;
     const r = red.get(id) ?? Infinity;
     const baskaRed = redSirali.find((x) => x[0] !== id)?.[1] ?? Infinity;
-    if (r < o) return yersizIlk < r || (o === Infinity && !yersiz.length) ? 'belirsiz' : 'degil';
+    if (r < o) return yersizIlk < r || (o === Infinity && !yersiz.length) || toplamiTutar(id, beklenen) ? 'belirsiz' : 'degil';
     // Bugün onaylı satırı yoksa hareketi yersiz satırlardan biri yazdırmıştır: reddedilenlerin hepsi onlardan büyükse baş onaylıdır
     return baskaRed < (o === Infinity ? yersizSon : o) ? 'belirsiz' : 'sayim';
   };
 }
 
-/** Sıfırlama satırı eklenebilecek ürün mü: kapsamda, sayılmamış, dışarıda bırakılmamış. Karar "sıfırla" değilse null */
-function sifirlanabilir(a: StokSayimAyrintisi | null): ((productId: string) => boolean) | null {
+/**
+ * Bugünkü katalogla bağlanmış satırı olup (`kaynak: 'panel'`) belgede hareketi olmayan ürünler: onaylı satır o gün bu ürünün
+ * olsaydı hareketi olurdu, reddedileninki bilinmiyor. Ürün o gün sayılmamış ve sessiz olabilir
+ */
+function satiriSupheli(a: StokSayimAyrintisi | null, hareketli: ReadonlySet<string>, onarim: boolean): ReadonlySet<string> {
+  const l = a?.kaynak === 'panel' ? [...a.satirlar, ...(onarim ? [] : (a.reddedilen ?? []))] : [];
+  return new Set(l.flatMap((r) => (r[1] !== null && !hareketli.has(r[1]) ? [r[1]] : [])));
+}
+
+/**
+ * Sıfırlama satırı eklenebilecek ürün mü: kapsamda, sayılmamış (ya da satırı şüpheli), dışarıda bırakılmamış. Karar
+ * "sıfırla" değilse null
+ */
+function sifirlanabilir(a: StokSayimAyrintisi | null, supheli: ReadonlySet<string> = new Set()): ((productId: string) => boolean) | null {
   if (a?.sayilmayanlar !== 'sifirla') return null;
-  const dokunulmaz = new Set<string | null>([...a.satirlar.map((r) => r[1]), ...(a.reddedilen ?? []).map((r) => r[1]), ...a.uygulanmayan.map((r) => r[1]), ...a.disarida]);
+  const dokunulmaz = new Set<string | null>([...[...a.satirlar, ...(a.reddedilen ?? [])].map((r) => r[1]).filter((id) => id === null || !supheli.has(id)), ...a.uygulanmayan.map((r) => r[1]), ...a.disarida]);
   const kapsam = a.kapsam === 'bolum' ? new Set(a.kapsamUrunler.map((r) => r[1])) : null;
   return (id) => !dokunulmaz.has(id) && (!kapsam || kapsam.has(id));
 }
@@ -294,8 +320,10 @@ export function arsivKarari(belge: DefterBelgesi, hareketler: readonly DefterHar
   for (const [productId, qty] of yazilan) {
     const l = satirlar.get(productId) ?? [];
     const bas = l.length ? l.reduce((x, s) => (s.perakendeId < x.perakendeId ? s : x)) : null;
-    // Baş satırı reddedilmiş ürünün 0 hareketi sayım değildir
-    if (bas?.durum === 'reddedildi' && qty === 0 && !yersiz.some((k) => k < bas.perakendeId)) continue;
+    // Baş satırı reddedilmiş ürünün 0 hareketi sayım değildir. Satır o gün de bu ürününse: kasanın ayrıntısı öyle diyorsa,
+    // ayrıntı yoksa ürüne perakende kimliğiyle bağlanıyorsa (koduyla bağlanan sonradan bağlanmış olabilir)
+    const basKesin = !!bas && (gunku ? gunku.get(bas.perakendeId) === productId : bas.urun!.kimlikle);
+    if (bas?.durum === 'reddedildi' && basKesin && qty === 0 && !yersiz.some((k) => k < bas.perakendeId)) continue;
     const fark = l.reduce((n, s) => n + (s.durum === 'uygulandi' ? s.fark : 0), 0);
     if (belgeTam && bas?.durum === 'uygulandi' && l.every((s) => s.urun!.kimlikle) && fark === qty && !baskaydi(productId, bas.perakendeId, qty)) out.sayilan.set(productId, l.reduce((n, s) => n + s.sayilan, 0));
     else out.supheli.push(productId);
@@ -342,7 +370,8 @@ export interface SayimDuzeltmesi {
   sifirlanan: { belge: number; productId: string; qty: number; kesin: boolean }[];
   /**
    * Verinin karar veremediği, rafta bakılması gereken ürünler: 0 adetlik hareketinin sayım olup olmadığı anlaşılmayan ve bu
-   * değişiklikten etkilenen; onarımda, arşivin bir satırı bağlanamadığı için sıfırlama satırı eklenmeyen
+   * değişiklikten etkilenen; satırı ona sayımdan sonra bağlanmış olabilen sessiz ürün; onarımda, arşivin bir satırı
+   * bağlanamadığı için sıfırlama satırı eklenmeyen
    */
   belirsiz: { belge: number; productId: string }[];
   /** Sonuç yazıldıktan sonra `duzeltmeyiDenetle`'ye verilir */
@@ -372,7 +401,7 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
   /** Baş satırı anlaşılmayan 0 hareketleri ve değişiklikten önce beklenen adetleri: beklenen değişirse ürün listelenir */
   const kuskulu = new Map<number, number>();
   /** `ekle` false: sessiz olduğu kesin değil, satır eklenmez, ürün listelenir */
-  const sessiz = new Map<number, { aday: (productId: string) => boolean; ekle: boolean }>();
+  const sessiz = new Map<number, { aday: (productId: string) => boolean; ekle: (productId: string) => boolean }>();
   once.forEach((b, i) => {
     if (b.kind !== 'sayim') return;
     const arsiv = degisiklik.arsiv?.get(b.panelDocId);
@@ -386,7 +415,7 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
       // Daha önce düzeltilmiş hareketin sayım olduğu bellidir, adedi sonradan 0 olmuş olsa da
       if (urunler && m.qty === 0 && m.originalQty === null && arsivden === undefined) {
         const u = urunler.get(m.productId);
-        const karar = bugunku ? bugunku(m.productId) : u?.sayim === false ? 'degil' : 'sayim';
+        const karar = bugunku ? bugunku(m.productId, beklenen) : u?.sayim === false ? 'degil' : 'sayim';
         if (karar === 'degil') continue;
         if (karar === 'belirsiz') {
           kuskulu.set(m.id, beklenen);
@@ -396,12 +425,13 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
       }
       raf.set(m.id, arsivden ?? m.qty + beklenen);
     }
-    const aday = sifirlanabilir(b.detail);
+    const supheli = satiriSupheli(b.detail, hareketli, !!arsiv?.onarim);
+    const aday = sifirlanabilir(b.detail, supheli);
     if (!aday) return;
     const { yer, bitti } = b.detail!;
     // Onarımda beklenen bozulmuştur: ölçü adedin 0 olması değil, arşivde satırının olmamasıdır
-    const konusan = arsiv?.onarim ? arsiv.satirli : new Set([...onceAkis.urunler.keys()].filter((id) => onceAkis.beklenen(id, i, yer, bitti) !== 0));
-    sessiz.set(b.panelDocId, { aday: (id) => aday(id) && !hareketli.has(id) && !konusan.has(id), ekle: !arsiv?.eksik });
+    const konusan = arsiv?.onarim ? new Set([...arsiv.satirli].filter((id) => !supheli.has(id))) : new Set([...onceAkis.urunler.keys()].filter((id) => onceAkis.beklenen(id, i, yer, bitti) !== 0));
+    sessiz.set(b.panelDocId, { aday: (id) => aday(id) && !hareketli.has(id) && !konusan.has(id), ekle: (id) => !arsiv?.eksik && !supheli.has(id) });
   });
 
   // 2. Değişiklik
@@ -451,7 +481,7 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
     }
     // Geri konan sayımda sayılmayan her ürün adaydır: sıfırlanacak adet yeniden hesaplanır
     const hepsi = geriKonan ? sifirlanabilir(b.detail) : null;
-    const s = hepsi ? { aday: hepsi, ekle: true } : sessiz.get(b.panelDocId);
+    const s = hepsi ? { aday: hepsi, ekle: () => true } : sessiz.get(b.panelDocId);
     if (!s) return;
     const { yer, bitti, acilis, kaynak, reddedilen, reddedilenEksik } = b.detail!;
     const kesin = kaynak === 'kasa' && reddedilen !== null && !reddedilenEksik && !degisiklik.arsiv?.get(b.panelDocId)?.onarim;
@@ -459,7 +489,7 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
       if (!s.aday(productId)) continue;
       const n = akis.beklenen(productId, i, yer, bitti);
       if (n === 0) continue;
-      if (!s.ekle) {
+      if (!s.ekle(productId)) {
         out.belirsiz.push({ belge: b.panelDocId, productId });
         continue;
       }

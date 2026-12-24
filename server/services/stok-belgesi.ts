@@ -903,12 +903,18 @@ export function bildirilmeyenBelgeler(t: Tx): { id: number; surum: number }[] {
     .all();
 }
 
-/** Panele gitmeyi bekleyen bildirim sayısı (düşürülen ve kalıcı reddedilen sayılmaz; okutmalar mal kabulün penceresinde) */
-export function gidecekBildirim(t: Tx): number {
+/**
+ * Gövdesi bu şubenin olan kayıtlar. Şube değişince eski şubenin kayıtları kutuda durur ama gitmez (anahtar artık yeni
+ * şubenindir, panel reddeder); şube geri alınırsa gider. Gövdesinde şube olmayan (okunamayan) kayıt ayrılmaz
+ */
+export const subeninKaydi = (sube: string | null) => (sube === null ? undefined : sql`coalesce(json_extract(${schema.outbox.payload}, '$.govde.sube'), ${sube}) = ${sube}`);
+
+/** Panele gitmeyi bekleyen bildirim sayısı (düşürülen, kalıcı reddedilen ve eski şubeninki sayılmaz; okutmalar mal kabulün penceresinde) */
+export function gidecekBildirim(t: Tx, sube: string | null): number {
   return t
     .select({ response: schema.outbox.response })
     .from(schema.outbox)
-    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), ne(schema.outbox.kind, OLAY_TURU), ne(schema.outbox.kind, OZET_TURU), isNull(schema.outbox.sentAt)))
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), ne(schema.outbox.kind, OLAY_TURU), ne(schema.outbox.kind, OZET_TURU), isNull(schema.outbox.sentAt), subeninKaydi(sube)))
     .all()
     .filter((r) => !r.response || (r.response.dusuruldu === undefined && r.response.reddedildi !== true)).length;
 }

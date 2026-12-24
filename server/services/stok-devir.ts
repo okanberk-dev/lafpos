@@ -4,7 +4,7 @@ import { schema, type Tx } from '../db/client';
 import type { StokSayimAyrintisi } from '../db/schema';
 import { beklenenAdetler, type Defter } from './stok-sayim-duzelt';
 import { kasaAnina } from './stok-belge-hesap';
-import { belgeOku, type BildirimKaydi, esle, kapsamUrunleri, sifirlamaDisi, STOK_BELGE_HEDEF, tekrarAnahtari, type UrunHaritasi, urunHaritasi } from './stok-belgesi';
+import { belgeOku, type BildirimKaydi, esle, kapsamUrunleri, sifirlamaDisi, STOK_BELGE_HEDEF, subeninKaydi, tekrarAnahtari, uygulandiBildirildi, type UrunHaritasi, urunHaritasi } from './stok-belgesi';
 
 /**
  * Denemenin devri (sözleşme docs/03-ENTEGRASYON.md §4l "Denemenin devri"): deneme bitince yalnız deneme satışları silinir,
@@ -16,6 +16,8 @@ import { belgeOku, type BildirimKaydi, esle, kapsamUrunleri, sifirlamaDisi, STOK
  * - **Bölme:** en çok 500 belge, 20.000 düzeltme ve 1 MB; fazlası ayrı mesaj, hepsinde aynı `an`, her birinde ayrı `anahtar`.
  *   `uygulandi` bildirimi panele ulaşmamış belgeler, ardından düzeltmeleri, öbürlerinden önce yazılır: ilk parçaya girer.
  * - **An:** panel saatiyle; kuyruktaki önceki mesajın anından hep sonra (panel bir ürünün düzeltmesinde anı yeni olanı tutar).
+ *   Kasanın saati ileriyken yazılan an panelde reddedilir; gitmemiş mesajlara yenisi verilir (`gecisAnlariniDuzelt`).
+ * - **Şube:** mesaj yazıldığı şubenindir. Kasanın şubesi değişince eski şubeninki ne gider ne yenisini bekletir, kutuda durur.
  */
 
 /** Giden kutusunun hedefi (göç yok: `target` metin sütunu) */
@@ -143,13 +145,69 @@ export function gecisiKuyrugaYaz(t: Tx, g: { sube: string; kasa: string; fark: n
   return parcalar.length;
 }
 
-/** Sıradaki mesaj: gönderilmemişlerin en eskisi (vakti gelmemiş ya da reddedilmiş olsa da sonrakiler onu bekler) */
-export const siradakiGecis = (t: Tx) => t.select().from(O).where(and(eq(O.target, STOK_DEVIR_HEDEF), isNull(O.sentAt))).orderBy(asc(O.id)).limit(1).get() ?? null;
+/** Panelin saatinden bu kadar ileri an kabul edilir (sözleşme) */
+const AN_ILERI_PAYI_MS = 10 * 60_000;
 
-const uygulandiBekliyor = and(eq(O.target, STOK_BELGE_HEDEF), eq(O.kind, 'uygulandi'), isNull(O.sentAt), isNull(O.response));
+/**
+ * Panel sıradaki mesajın anını ileri buldu: kasanın saati ileriyken yazılmıştır. Gitmemiş mesajlardan anı böyle ileri
+ * olanların hepsi, sıraları bozulmadan, yeni an ve yeni anahtar alır: bir devrin parçaları aynı anı paylaşmayı sürdürür,
+ * ilki panelin şimdiki saatini alır, hepsi panelin kabul ettiklerinden sonradır. `panelSimdi`: yeni ölçülmüş panel saati.
+ * Reddedilen an panelin saatinden ileri değilse hiçbir şey değişmez (false)
+ */
+export function gecisAnlariniDuzelt(t: Tx, reddedilen: string, panelSimdi: number, now: number): boolean {
+  const an = Date.parse(reddedilen);
+  if (!(an > panelSimdi)) return false;
+  const esik = Math.min(an, panelSimdi + AN_ILERI_PAYI_MS);
+  let son = panelSimdi - 1;
+  const ileri: { id: number; kayit: GecisKaydi; an: number }[] = [];
+  for (const r of kayitlar(t)) {
+    if (!gecisKaydiMi(r.payload)) continue;
+    const kendi = Date.parse(r.payload.govde.an);
+    if (r.sentAt == null && kendi >= esik) ileri.push({ id: r.id, kayit: r.payload, an: kendi });
+    else if (kendi > son) son = kendi;
+  }
+  const yeni = new Map<number, string>();
+  for (const { id, kayit, an: eski } of ileri) {
+    if (!yeni.has(eski)) yeni.set(eski, new Date(++son).toISOString());
+    const anahtar = tekrarAnahtari();
+    const payload: GecisKaydi = { ...kayit, govde: { ...kayit.govde, anahtar, an: yeni.get(eski)! } };
+    t.update(O).set({ payload, dedupeKey: `${GECIS_TURU}:${anahtar}`, nextAttemptAt: now }).where(eq(O.id, id)).run();
+  }
+  return true;
+}
+
+/** Şubenin sıradaki mesajı: gönderilmemişlerin en eskisi (vakti gelmemiş ya da reddedilmiş olsa da sonrakiler onu bekler) */
+export const siradakiGecis = (t: Tx, sube: string | null) =>
+  t.select().from(O).where(and(eq(O.target, STOK_DEVIR_HEDEF), isNull(O.sentAt), subeninKaydi(sube))).orderBy(asc(O.id)).limit(1).get() ?? null;
+
+const uygulandiBekliyor = (sube: string | null) => and(eq(O.target, STOK_BELGE_HEDEF), eq(O.kind, 'uygulandi'), isNull(O.sentAt), isNull(O.response), subeninKaydi(sube));
 
 /** Gönderilmeyi bekleyen `uygulandi` var mı (reddedilen ve düşürülen sayılmaz: onları `gecis` taşır) */
-export const uygulandiKuyrukta = (t: Tx) => !!t.select({ id: O.id }).from(O).where(uygulandiBekliyor).limit(1).get();
+export const uygulandiKuyrukta = (t: Tx, sube: string | null) => !!t.select({ id: O.id }).from(O).where(uygulandiBekliyor(sube)).limit(1).get();
+
+/**
+ * Mesaj kabul edildi: taşıdığı belgeler panelde uygulanmıştır, bildirilmiş sayılır ve reddedilmiş ya da düşürülmüş
+ * `uygulandi` kayıtları kapanır. Panelin işlemediği belgeler (`sorun`) olduğu gibi kalır
+ */
+export function gecisBildirildi(t: Tx, govde: GecisGovdesi, sorun: GecisSorunu, now: number): void {
+  const kalan = new Set([...sorun.yok, ...sorun.baskaKasa]);
+  for (const [id] of govde.belgeler) {
+    if (kalan.has(id)) continue;
+    uygulandiBildirildi(t, id, now);
+    t.update(O).set({ sentAt: now, lastError: null, response: null }).where(and(eq(O.target, STOK_BELGE_HEDEF), eq(O.dedupeKey, `uygulandi:${id}`), isNull(O.sentAt))).run();
+  }
+}
+
+/** Kasanın şubesi değişti: panele gitmemiş mesaj ve `uygulandi` bildirimlerinden yeni şubenin olmayanlar, eski şubeleriyle */
+export function oncekiSubeninKayitlari(t: Tx, sube: string): { sayi: number; subeler: string[] } {
+  const l = t
+    .select({ sube: sql<string | null>`json_extract(${O.payload}, '$.govde.sube')` })
+    .from(O)
+    .where(and(or(eq(O.target, STOK_DEVIR_HEDEF), and(eq(O.target, STOK_BELGE_HEDEF), eq(O.kind, 'uygulandi'), isNull(O.response))), isNull(O.sentAt)))
+    .all()
+    .flatMap((r) => (r.sube !== null && r.sube !== sube ? [r.sube] : []));
+  return { sayi: l.length, subeler: [...new Set(l)].sort() };
+}
 
 const sayilar = (x: unknown): number[] => (Array.isArray(x) ? x.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0) : []);
 export const sorunOku = (x: { yok?: unknown; baskaKasa?: unknown } | null | undefined): GecisSorunu => ({ yok: sayilar(x?.yok), baskaKasa: sayilar(x?.baskaKasa) });
@@ -160,10 +218,10 @@ export const sorunVar = (s: GecisSorunu) => s.yok.length + s.baskaKasa.length > 
  * dediği kayıt (`hizMetni`) kendi süresini bekler. Panelin işlemediği belgeler, düzeltmeleriyle ve aynı `an` ile, `geri_yukle`
  * olarak yeniden sorulur: belge bu arada panelde onaylandıysa ya da öbür kasadan bırakıldıysa gerçek stok olur
  */
-export function gecisleriYenidenDene(t: Tx, hizMetni: string, now: number): void {
+export function gecisleriYenidenDene(t: Tx, sube: string | null, hizMetni: string, now: number): void {
   for (const r of kayitlar(t)) {
     const sorun = r.sentAt == null ? null : sorunOku(r.response);
-    if (!sorun || !sorunVar(sorun) || !gecisKaydiMi(r.payload)) continue;
+    if (!sorun || !sorunVar(sorun) || !gecisKaydiMi(r.payload) || !buSubenin(r.payload, sube)) continue;
     const kalan = new Set([...sorun.yok, ...sorun.baskaKasa]);
     const { govde, ozet } = r.payload;
     const anahtar = tekrarAnahtari();
@@ -174,16 +232,20 @@ export function gecisleriYenidenDene(t: Tx, hizMetni: string, now: number): void
     };
     t.update(O).set({ payload: kayit, dedupeKey: `${GECIS_TURU}:${anahtar}`, sentAt: null, response: null, lastError: null, attempts: 0, nextAttemptAt: now }).where(eq(O.id, r.id)).run();
   }
-  if (!siradakiGecis(t)) return;
+  if (!siradakiGecis(t, sube)) return;
   t.update(O)
     .set({ nextAttemptAt: now })
-    .where(and(or(and(eq(O.target, STOK_DEVIR_HEDEF), isNull(O.sentAt)), uygulandiBekliyor), sql`${O.nextAttemptAt} > ${now}`, sql`${O.lastError} is not ${hizMetni}`))
+    .where(and(or(and(eq(O.target, STOK_DEVIR_HEDEF), isNull(O.sentAt), subeninKaydi(sube)), uygulandiBekliyor(sube)), sql`${O.nextAttemptAt} > ${now}`, sql`${O.lastError} is not ${hizMetni}`))
     .run();
 }
 
-/** Yönetim › Stok'un kartı: bekleyen mesaj ya da işlenmeyen belge yoksa null */
-export function devirDurumu(t: Tx): StokDevirDurumuDTO | null {
-  const l = kayitlar(t);
+const buSubenin = (k: GecisKaydi, sube: string | null) => sube === null || k.govde.sube === sube;
+
+/** Yönetim › Stok'un kartı: bekleyen mesaj ya da işlenmeyen belge yoksa null. Eski şubenin gitmemiş mesajları ayrıca (`oncekiSube`) */
+export function devirDurumu(t: Tx, sube: string | null): StokDevirDurumuDTO | null {
+  const hepsi = kayitlar(t);
+  const eski = hepsi.flatMap((r) => (r.sentAt == null && gecisKaydiMi(r.payload) && !buSubenin(r.payload, sube) ? [r.payload.govde.sube] : []));
+  const l = hepsi.filter((r) => !gecisKaydiMi(r.payload) || buSubenin(r.payload, sube));
   const bekleyen = l.filter((r) => r.sentAt == null);
   const yok = new Set<number>();
   const baskaKasa = new Set<number>();
@@ -192,11 +254,19 @@ export function devirDurumu(t: Tx): StokDevirDurumuDTO | null {
     s?.yok.forEach((x) => yok.add(x));
     s?.baskaKasa.forEach((x) => baskaKasa.add(x));
   }
-  if (!bekleyen.length && !yok.size && !baskaKasa.size) return null;
+  if (!bekleyen.length && !yok.size && !baskaKasa.size && !eski.length) return null;
   // Sıradaki mesajın önünde bekleyen `uygulandi` varsa onun hatası: mesaj onu bekliyor
-  const onundeki = bekleyen.length ? t.select({ hata: O.lastError }).from(O).where(uygulandiBekliyor).orderBy(asc(O.id)).limit(1).get()?.hata : null;
+  const onundeki = bekleyen.length ? t.select({ hata: O.lastError }).from(O).where(uygulandiBekliyor(sube)).orderBy(asc(O.id)).limit(1).get()?.hata : null;
   const sirali = (s: Set<number>) => [...s].sort((a, b) => a - b);
-  return { bekleyen: bekleyen.length, hata: onundeki ?? bekleyen[0]?.lastError ?? null, reddedildi: bekleyen[0]?.response?.reddedildi === true, yok: sirali(yok), baskaKasa: sirali(baskaKasa) };
+  return {
+    bekleyen: bekleyen.length,
+    hata: onundeki ?? bekleyen[0]?.lastError ?? null,
+    reddedildi: bekleyen[0]?.response?.reddedildi === true,
+    yok: sirali(yok),
+    baskaKasa: sirali(baskaKasa),
+    ...(bekleyen[0]?.response?.yanlisSube === true ? { yanlisSube: true as const } : {}),
+    ...(eski.length ? { oncekiSube: { sayi: eski.length, subeler: [...new Set(eski)].sort() } } : {}),
+  };
 }
 
 // ─── Eski sayımların ayrıntısı (panelin arşivi) ─────────────────────────────
