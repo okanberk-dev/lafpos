@@ -1,0 +1,302 @@
+import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { STOK_DEVIR_SEVIYESI, type StokDevirDurumuDTO, type StokUygulanmamaNedeni } from '@shared/stok-belgesi';
+import { schema, type Tx } from '../db/client';
+import type { StokSayimAyrintisi } from '../db/schema';
+import { beklenenAdetler, type Defter } from './stok-sayim-duzelt';
+import { kasaAnina } from './stok-belge-hesap';
+import { belgeOku, type BildirimKaydi, esle, kapsamUrunleri, sifirlamaDisi, STOK_BELGE_HEDEF, tekrarAnahtari, type UrunHaritasi, urunHaritasi } from './stok-belgesi';
+
+/**
+ * Denemenin devri (sözleşme docs/03-ENTEGRASYON.md §4l "Denemenin devri"): deneme bitince yalnız deneme satışları silinir,
+ * denemede yapılan sayımlar ve öbür stok belgeleri gerçek stok olarak kalır. Burada istek atmayan kısım: panele giden `gecis`
+ * mesajının giden kutusuna yazılması ve eski sayımların ayrıntısının panelin arşivinden kurulması. İstekler ve gönderim
+ * server/sync/stok-devir.ts'te. Bugün hiçbir akış `gecis` yazmaz; deneme bitişi onu satışların silindiği işlemde yazacak.
+ *
+ * - **Kendi hedefi** (`lafmaliyet-stok-gecis`): önceki sürüm bu hedefi okumaz ve kapatmaz, mesaj o sürüm çalışırken bekler.
+ * - **Bölme:** en çok 500 belge, 20.000 düzeltme ve 1 MB; fazlası ayrı mesaj, hepsinde aynı `an`, her birinde ayrı `anahtar`.
+ *   `uygulandi` bildirimi panele ulaşmamış belgeler, ardından düzeltmeleri, öbürlerinden önce yazılır: ilk parçaya girer.
+ * - **An:** panel saatiyle; kuyruktaki önceki mesajın anından hep sonra (panel bir ürünün düzeltmesinde anı yeni olanı tutar).
+ */
+
+/** Giden kutusunun hedefi (göç yok: `target` metin sütunu) */
+export const STOK_DEVIR_HEDEF = 'lafmaliyet-stok-gecis' as const;
+const GECIS_TURU = 'gecis' as const;
+
+/** Bir mesajın sınırları (sözleşme). Boy zarfla birlikte panelin 1 MB'ının altında kalır */
+export const GECIS_SINIRI = { belge: 500, duzeltme: 20_000, bayt: 1_000_000 };
+/** Gönderilmiş ve sorunsuz mesajlar bu kadar kalır */
+const SAKLA_MS = 90 * 86400_000;
+
+export type GecisNedeni = 'deneme_bitti' | 'gun_silindi' | 'geri_yukle';
+/** `[belge, uygulama anı (ISO, panel saati), [[perakendeId, neden]]]` */
+export type GecisBelgesi = [number, string, [number, StokUygulanmamaNedeni][]];
+/** `[belge, perakendeId, beklenen, fark]`: satırın yeni değerleri */
+export type GecisDuzeltmesi = [number, number, number, number];
+
+export interface GecisGovdesi extends Record<string, unknown> {
+  v: typeof STOK_DEVIR_SEVIYESI;
+  sube: string;
+  kasa: string;
+  anahtar: string;
+  an: string;
+  neden: GecisNedeni;
+  belgeler: GecisBelgesi[];
+  duzeltmeler: GecisDuzeltmesi[];
+}
+
+/** Panelin işlemediği belgeler (200 yanıtının `yok` ve `baskaKasa`'sı) */
+export interface GecisSorunu {
+  yok: number[];
+  baskaKasa: number[];
+}
+
+export interface GecisKaydi {
+  yol: typeof GECIS_TURU;
+  govde: GecisGovdesi;
+  ozet: {
+    parca: number;
+    parcaSayisi: number;
+    /** Yeniden denenen mesajın önceki yanıtındaki sorun: yanıt gelene dek ekranda kalır */
+    sorun?: GecisSorunu;
+  };
+}
+
+export function gecisKaydiMi(p: unknown): p is GecisKaydi {
+  const k = p as Partial<GecisKaydi> | null;
+  return !!k && k.yol === GECIS_TURU && !!k.govde && typeof k.govde.anahtar === 'string' && Array.isArray(k.govde.belgeler) && Array.isArray(k.govde.duzeltmeler);
+}
+
+const O = schema.outbox;
+const D = schema.stockDocsApplied;
+
+/** Kutudaki `gecis` kayıtları, yazıldıkları sırayla */
+const kayitlar = (t: Tx) => t.select().from(O).where(eq(O.target, STOK_DEVIR_HEDEF)).orderBy(asc(O.id)).all();
+
+/** Belgelerin ve düzeltmelerin mesajlara bölünmesi, verilen sırayla */
+export function gecisiBol(belgeler: readonly GecisBelgesi[], duzeltmeler: readonly GecisDuzeltmesi[], ilkBelge = belgeler.length, ilkDuzeltme = 0): Pick<GecisGovdesi, 'belgeler' | 'duzeltmeler'>[] {
+  const yeni = (): Pick<GecisGovdesi, 'belgeler' | 'duzeltmeler'> => ({ belgeler: [], duzeltmeler: [] });
+  const parcalar = [yeni()];
+  // Zarf: ortak alanlar (şube adı dahil) için geniş pay
+  const ZARF = 1024;
+  let boy = ZARF;
+  const ekle = <K extends 'belgeler' | 'duzeltmeler'>(ad: K, x: GecisGovdesi[K][number], sinir: number) => {
+    const n = JSON.stringify(x).length + 1;
+    let p = parcalar.at(-1)!;
+    if (p[ad].length >= sinir || (boy + n > GECIS_SINIRI.bayt && boy > ZARF)) {
+      parcalar.push((p = yeni()));
+      boy = ZARF;
+    }
+    (p[ad] as unknown[]).push(x);
+    boy += n;
+  };
+  for (const x of belgeler.slice(0, ilkBelge)) ekle('belgeler', x, GECIS_SINIRI.belge);
+  for (const x of duzeltmeler.slice(0, ilkDuzeltme)) ekle('duzeltmeler', x, GECIS_SINIRI.duzeltme);
+  for (const x of belgeler.slice(ilkBelge)) ekle('belgeler', x, GECIS_SINIRI.belge);
+  for (const x of duzeltmeler.slice(ilkDuzeltme)) ekle('duzeltmeler', x, GECIS_SINIRI.duzeltme);
+  return parcalar;
+}
+
+export interface GecisGirdisi {
+  neden: GecisNedeni;
+  /** Gerçek stok olan belgelerin kimlikleri (`gun_silindi`'de gitmez: gün silmek hiçbir belgeyi gerçek yapmaz) */
+  belgeler: readonly number[];
+  /** Düzeltilen sayım satırları; sayım olmayan ya da bu kasada uygulanmamış belgeninki yazılmaz (panel mesajı bütünüyle reddeder) */
+  duzeltmeler: readonly GecisDuzeltmesi[];
+}
+
+/**
+ * Devri giden kutusuna yazar, değişikliği yapan işlemin içinde. `fark`: panel − kasa saat farkı. Dönen: yazılan mesaj sayısı.
+ * `deneme_bitti` boşken de bir mesaj yazar: panel onunla bu kasanın uygulanmamış deneme sayımlarını geri verir
+ */
+export function gecisiKuyrugaYaz(t: Tx, g: { sube: string; kasa: string; fark: number }, girdi: GecisGirdisi, now: number): number {
+  const uygulanan = new Map(
+    t
+      .select({ id: D.panelDocId, kind: D.kind, appliedAt: D.appliedAt, reportedAt: D.reportedAt })
+      .from(D)
+      .all()
+      .map((r) => [r.id, r]),
+  );
+  const kutu = t.select({ key: O.dedupeKey, payload: O.payload }).from(O).where(and(eq(O.target, STOK_BELGE_HEDEF), eq(O.kind, 'uygulandi'))).all();
+  const bildirim = new Map(kutu.map((r) => [r.key, r.payload as BildirimKaydi | null]));
+  const ulasmamis = (id: number) => uygulanan.get(id)?.reportedAt == null;
+  const kiyas = (a: number, b: number) => Number(ulasmamis(b)) - Number(ulasmamis(a));
+
+  const ids = girdi.neden === 'gun_silindi' ? [] : [...new Set(girdi.belgeler)].filter((id) => uygulanan.has(id));
+  ids.sort((a, b) => kiyas(a, b) || uygulanan.get(a)!.appliedAt - uygulanan.get(b)!.appliedAt || a - b);
+  const belgeler = ids.map((id): GecisBelgesi => {
+    const uygulanmayan = ulasmamis(id) ? bildirim.get(`uygulandi:${id}`)?.govde?.uygulanmayan : null;
+    return [id, new Date(uygulanan.get(id)!.appliedAt + g.fark).toISOString(), Array.isArray(uygulanmayan) ? (uygulanmayan as [number, StokUygulanmamaNedeni][]) : []];
+  });
+  const duzeltmeler = girdi.duzeltmeler.filter((d) => uygulanan.get(d[0])?.kind === 'sayim').sort((a, b) => kiyas(a[0], b[0]) || a[0] - b[0] || a[1] - b[1]);
+  if (!belgeler.length && !duzeltmeler.length && girdi.neden !== 'deneme_bitti') return 0;
+
+  const onceki = kayitlar(t).reduce((n, r) => Math.max(n, gecisKaydiMi(r.payload) ? Date.parse(r.payload.govde.an) || 0 : 0), 0);
+  const an = new Date(Math.max(now + g.fark, onceki + 1)).toISOString();
+  const parcalar = gecisiBol(belgeler, duzeltmeler, ids.filter(ulasmamis).length, duzeltmeler.filter((d) => ulasmamis(d[0])).length);
+  parcalar.forEach((p, i) => {
+    const anahtar = tekrarAnahtari();
+    const kayit: GecisKaydi = { yol: GECIS_TURU, govde: { v: STOK_DEVIR_SEVIYESI, sube: g.sube, kasa: g.kasa, anahtar, an, neden: girdi.neden, ...p }, ozet: { parca: i + 1, parcaSayisi: parcalar.length } };
+    t.insert(O).values({ target: STOK_DEVIR_HEDEF, kind: GECIS_TURU, dedupeKey: `${GECIS_TURU}:${anahtar}`, payload: kayit, createdAt: now, nextAttemptAt: now }).run();
+  });
+  // Saklama süresini geçen gönderilmiş mesajlar; panelin işlemediği belge taşıyan kalır
+  t.delete(O).where(and(eq(O.target, STOK_DEVIR_HEDEF), isNotNull(O.sentAt), isNull(O.response), lt(O.createdAt, now - SAKLA_MS))).run();
+  return parcalar.length;
+}
+
+/** Sıradaki mesaj: gönderilmemişlerin en eskisi (vakti gelmemiş ya da reddedilmiş olsa da sonrakiler onu bekler) */
+export const siradakiGecis = (t: Tx) => t.select().from(O).where(and(eq(O.target, STOK_DEVIR_HEDEF), isNull(O.sentAt))).orderBy(asc(O.id)).limit(1).get() ?? null;
+
+const uygulandiBekliyor = and(eq(O.target, STOK_BELGE_HEDEF), eq(O.kind, 'uygulandi'), isNull(O.sentAt), isNull(O.response));
+
+/** Gönderilmeyi bekleyen `uygulandi` var mı (reddedilen ve düşürülen sayılmaz: onları `gecis` taşır) */
+export const uygulandiKuyrukta = (t: Tx) => !!t.select({ id: O.id }).from(O).where(uygulandiBekliyor).limit(1).get();
+
+const sayilar = (x: unknown): number[] => (Array.isArray(x) ? x.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0) : []);
+export const sorunOku = (x: { yok?: unknown; baskaKasa?: unknown } | null | undefined): GecisSorunu => ({ yok: sayilar(x?.yok), baskaKasa: sayilar(x?.baskaKasa) });
+export const sorunVar = (s: GecisSorunu) => s.yok.length + s.baskaKasa.length > 0;
+
+/**
+ * "Panelden belgeleri al": sıradaki mesaj beklemeden yeniden denenir (önündeki `uygulandi` bildirimleri de); panelin çok istek
+ * dediği kayıt (`hizMetni`) kendi süresini bekler. Panelin işlemediği belgeler, düzeltmeleriyle ve aynı `an` ile, `geri_yukle`
+ * olarak yeniden sorulur: belge bu arada panelde onaylandıysa ya da öbür kasadan bırakıldıysa gerçek stok olur
+ */
+export function gecisleriYenidenDene(t: Tx, hizMetni: string, now: number): void {
+  for (const r of kayitlar(t)) {
+    const sorun = r.sentAt == null ? null : sorunOku(r.response);
+    if (!sorun || !sorunVar(sorun) || !gecisKaydiMi(r.payload)) continue;
+    const kalan = new Set([...sorun.yok, ...sorun.baskaKasa]);
+    const { govde, ozet } = r.payload;
+    const anahtar = tekrarAnahtari();
+    const kayit: GecisKaydi = {
+      yol: GECIS_TURU,
+      govde: { ...govde, anahtar, neden: govde.neden === 'deneme_bitti' ? 'geri_yukle' : govde.neden, belgeler: govde.belgeler.filter((b) => kalan.has(b[0])), duzeltmeler: govde.duzeltmeler.filter((d) => kalan.has(d[0])) },
+      ozet: { ...ozet, sorun },
+    };
+    t.update(O).set({ payload: kayit, dedupeKey: `${GECIS_TURU}:${anahtar}`, sentAt: null, response: null, lastError: null, attempts: 0, nextAttemptAt: now }).where(eq(O.id, r.id)).run();
+  }
+  if (!siradakiGecis(t)) return;
+  t.update(O)
+    .set({ nextAttemptAt: now })
+    .where(and(or(and(eq(O.target, STOK_DEVIR_HEDEF), isNull(O.sentAt)), uygulandiBekliyor), sql`${O.nextAttemptAt} > ${now}`, sql`${O.lastError} is not ${hizMetni}`))
+    .run();
+}
+
+/** Yönetim › Stok'un kartı: bekleyen mesaj ya da işlenmeyen belge yoksa null */
+export function devirDurumu(t: Tx): StokDevirDurumuDTO | null {
+  const l = kayitlar(t);
+  const bekleyen = l.filter((r) => r.sentAt == null);
+  const yok = new Set<number>();
+  const baskaKasa = new Set<number>();
+  for (const r of l) {
+    const s = r.sentAt == null ? (gecisKaydiMi(r.payload) ? r.payload.ozet.sorun : null) : sorunOku(r.response);
+    s?.yok.forEach((x) => yok.add(x));
+    s?.baskaKasa.forEach((x) => baskaKasa.add(x));
+  }
+  if (!bekleyen.length && !yok.size && !baskaKasa.size) return null;
+  // Sıradaki mesajın önünde bekleyen `uygulandi` varsa onun hatası: mesaj onu bekliyor
+  const onundeki = bekleyen.length ? t.select({ hata: O.lastError }).from(O).where(uygulandiBekliyor).orderBy(asc(O.id)).limit(1).get()?.hata : null;
+  const sirali = (s: Set<number>) => [...s].sort((a, b) => a - b);
+  return { bekleyen: bekleyen.length, hata: onundeki ?? bekleyen[0]?.lastError ?? null, reddedildi: bekleyen[0]?.response?.reddedildi === true, yok: sirali(yok), baskaKasa: sirali(baskaKasa) };
+}
+
+// ─── Eski sayımların ayrıntısı (panelin arşivi) ─────────────────────────────
+
+/** Ayrıntısı saklanmamış, uygulanmış sayımlar (eski sürümün uyguladıkları) */
+export const ayrintisizSayimlar = (t: Tx): number[] =>
+  t
+    .select({ id: D.panelDocId })
+    .from(D)
+    .where(and(eq(D.kind, 'sayim'), isNull(D.detail)))
+    .orderBy(asc(D.panelDocId))
+    .all()
+    .map((r) => r.id);
+
+/** Defter, belgelerin ayrıntısı okunmadan */
+function defteriOku(t: Tx): Defter {
+  const belgeler = t.select({ panelDocId: D.panelDocId, kind: D.kind, appliedAt: D.appliedAt, sira: D.sira }).from(D).all();
+  return { hareketler: t.select().from(schema.stockMoves).all(), belgeler: belgeler.map((b) => ({ ...b, detail: null })) };
+}
+
+/**
+ * Bir günün satışlarının en son silindiği an (`day.delete` ya da geçişi tamamlama). Silme sayımı düzeltmeyen bir sürümle
+ * yapılmış olabilir: ondan önceki sayımların beklenen adedi defterden okunmaz
+ */
+function sonGunSilme(t: Tx): number {
+  const A = schema.auditLog;
+  return t
+    .select({ at: A.at, action: A.action, data: A.data })
+    .from(A)
+    .where(inArray(A.action, ['day.delete', 'deneme.bitir']))
+    .all()
+    .reduce((n, r) => (r.action === 'day.delete' || r.data?.finalize === true ? Math.max(n, r.at) : n), 0);
+}
+
+/**
+ * Arşivdeki sayımın ayrıntısı (`kaynak: 'panel'`): ürünler bugünkü katalogla bağlanır, sayım günkü eşlemenin kanıtı değildir.
+ * Anlar kasa saatine, belgenin uygulandığı anın farkıyla çevrilir (panelde yazan uygulama anı − kasadaki); o an yoksa yanıtın
+ * farkıyla. Okunamayan belge, sayım olmayan ve kasanın uyguladığından sonra yeniden onaylanmış sürüm null
+ */
+function arsivAyrintisi(
+  ham: unknown,
+  b: { panelDocId: number; isaret: number; appliedAt: number },
+  o: { fark: number; h: UrunHaritasi; defter: () => Defter; gunSilindi: number },
+): StokSayimAyrintisi | null {
+  const x = (ham && typeof ham === 'object' && !Array.isArray(ham) ? ham : {}) as Record<string, unknown>;
+  const r = belgeOku({ ...x, durum: 'onaylandi' }, STOK_DEVIR_SEVIYESI);
+  if (!r.ok || r.belge.tur !== 'sayim' || r.belge.durum !== 'onaylandi') return null;
+  const s = r.belge;
+  if (x.durum === 'onaylandi' && s.surum !== b.isaret) return null;
+  const panelAni = x.durum === 'uygulandi' && typeof x.uygulandi === 'string' ? Date.parse(x.uygulandi) : NaN;
+  const fark = Number.isFinite(panelAni) ? panelAni - b.appliedAt : o.fark;
+  const an = (ms: number) => kasaAnina(ms, fark, b.appliedAt);
+
+  const kodlar = new Map([...s.satirlar, ...s.sifirla].map((k) => [k.perakendeId, k]));
+  const urunu = (perakendeId: number, barkod: string | null = null, sku: string | null = null) => esle(o.h, kodlar.get(perakendeId) ?? { perakendeId, barkod, sku })?.id ?? null;
+  const kimlik = (k: unknown): k is number => typeof k === 'number' && Number.isInteger(k) && k > 0;
+  const kod = (k: unknown): string | null => (typeof k === 'string' ? k : null);
+  const uygulanmayan = (Array.isArray(x.uygulanmayan) ? x.uygulanmayan : []).flatMap((k): [number, string | null][] => (Array.isArray(k) && kimlik(k[0]) ? [[k[0], urunu(k[0])]] : []));
+  const uygulanmadi = new Set(uygulanmayan.map((k) => k[0]));
+  const redTam = Array.isArray(x.reddedilen) && x.reddedilen.every((k) => Array.isArray(k) && kimlik(k[0]) && Number.isInteger(k[3]));
+  const reddedilen: StokSayimAyrintisi['reddedilen'] = redTam ? (x.reddedilen as unknown[][]).map((k) => [k[0] as number, urunu(k[0] as number, kod(k[1]), kod(k[2])), k[3] as number, null]) : null;
+  const satirlar = s.satirlar.filter((k) => !uygulanmadi.has(k.perakendeId)).map((k): StokSayimAyrintisi['satirlar'][number] => [k.perakendeId, urunu(k.perakendeId), k.sayilan, an(k.ilk)]);
+  const bitti = an(s.bitti);
+
+  let disarida: string[] = [];
+  if (s.sayilmayanlar === 'sifirla') {
+    const d = o.defter();
+    const ref = String(b.panelDocId);
+    const hareketli = d.hareketler.filter((m) => m.ref === ref && (m.type === 'sayim' || m.type === 'acilis')).map((m) => m.productId);
+    const belgede = new Set([...hareketli, ...satirlar.map((k) => k[1]), ...(reddedilen ?? []).map((k) => k[1]), ...uygulanmayan.map((k) => k[1])]);
+    disarida = sifirlamaDisi(o.h, s, belgede, o.gunSilindi > b.appliedAt ? new Map() : beklenenAdetler(d, b.panelDocId, s.depo, bitti));
+  }
+  return { kaynak: 'panel', yer: s.depo, bitti, acilis: s.acilis, kapsam: s.kapsam, kapsamUrunler: kapsamUrunleri(o.h, s), sayilmayanlar: s.sayilmayanlar, satirlar, reddedilen, uygulanmayan, disarida };
+}
+
+/**
+ * Arşiv sayfasındaki belgelerden, ayrıntısı boş sayımların ayrıntısını yazar; hareket, bakiye ve belgenin kendisi değişmez,
+ * kasanın yazdığı ayrıntının üstüne yazılmaz. Dönen: ayrıntısı yazılan belgeler
+ */
+export function arsivAyrintilariniYaz(t: Tx, belgeler: readonly unknown[], fark: number): number[] {
+  const bos = new Map(
+    t
+      .select({ panelDocId: D.panelDocId, isaret: D.isaret, appliedAt: D.appliedAt })
+      .from(D)
+      .where(and(eq(D.kind, 'sayim'), isNull(D.detail)))
+      .all()
+      .map((r) => [r.panelDocId, r]),
+  );
+  let h: UrunHaritasi | null = null;
+  let defter: Defter | null = null;
+  let gunSilindi: number | null = null;
+  const yazilan: number[] = [];
+  for (const ham of belgeler) {
+    const b = bos.get((ham as { id?: unknown } | null)?.id as number);
+    if (!b) continue;
+    const detail = arsivAyrintisi(ham, b, { fark, h: (h ??= urunHaritasi(t)), defter: () => (defter ??= defteriOku(t)), gunSilindi: (gunSilindi ??= sonGunSilme(t)) });
+    if (!detail) continue;
+    t.update(D).set({ detail }).where(eq(D.panelDocId, b.panelDocId)).run();
+    bos.delete(b.panelDocId);
+    yazilan.push(b.panelDocId);
+  }
+  return yazilan;
+}

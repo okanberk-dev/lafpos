@@ -1654,6 +1654,14 @@ export const tr = {
   'stok.belgeler.neden.seviye': 'Bu AsilPOS sürümü belgeyi tanımıyor; güncellenince işlenir',
   'stok.belgeler.neden.bicim': 'Belge okunamadı',
   'hata.stok_alan_yok': 'Asil yönetim paneli bu şubeye henüz stok belgesi göndermiyor; bağlantı sorusunu bekleyin',
+  // Denemenin devri (docs/03-ENTEGRASYON.md §4l)
+  'stok.devir.retBaslik': 'Panel deneme belgelerinin devrini kabul etmedi',
+  'stok.devir.ret': 'Stok kasada doğru; panel belgeleri henüz gerçek stok saymıyor. Kasa günde bir yeniden dener, hemen denemek için Panelden belgeleri al’a basın',
+  'stok.devir.eksikBaslik': 'Panel bazı stok belgelerini gerçek stok saymadı',
+  'stok.devir.yok': 'Panelde yok, iptal edilmiş ya da onaylı değil: {belgeler}',
+  'stok.devir.baskaKasa': 'Panelde başka bir kasaya ait: {belgeler}',
+  'stok.devir.eksik': 'Belgeleri panelde denetleyin, sonra Panelden belgeleri al’a basın',
+  'stok.devir.bekliyor': 'Deneme belgelerinin devri panele gidecek, {sayi} mesaj sırada',
   // Panelin açık sayım, mal kabul ve stok çıkışına kasadan okutma (KP-55; src/pages/admin/BelgeOkutma.tsx)
   'stok.belgeler.acik': 'Açık belgeler',
   'stok.belgeler.acildi': 'Panelde açıldı {an}',

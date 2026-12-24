@@ -152,6 +152,15 @@ export function beklenenAdet(d: Defter, belge: number, productId: string, yer: n
   ).beklenen(productId, i, yer, t);
 }
 
+/** Bütün ürünlerin beklenen adedi, bir belgenin yerinde ve anında (`beklenenAdet` gibi); belge defterde yoksa boş */
+export function beklenenAdetler(d: Defter, belge: number, yer: number | null, t: number): Map<string, number> {
+  const sirali = belgeleriSirala(d);
+  const i = sirali.findIndex((b) => b.panelDocId === belge);
+  if (i < 0) return new Map();
+  const akis = new Akis(d.hareketler, sirali);
+  return new Map([...akis.urunler.keys()].map((id) => [id, akis.beklenen(id, i, yer, t)]));
+}
+
 // ─── Sayımın ayrıntısından okunanlar ────────────────────────────────────────
 
 /** Sayımın ürün başına sayılan adedi ve ilk okutması; `sayim` false: baş satırı reddedilmiş, 0 adetlik hareketi sayım değil */

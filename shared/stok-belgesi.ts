@@ -13,6 +13,11 @@
 export const STOK_BELGE_SEVIYESI = 3;
 /** İç depoların ve depo transferinin geldiği seviye: altında `depolar` okunmaz, depolu belge `seviye` ile bekler */
 export const STOK_DEPO_SEVIYESI = 3;
+/**
+ * Denemenin devri (sözleşme §4l "Denemenin devri"): panelin `uygulananlar` ve `gecis` uçları yalnız bu seviyeyle konuşulur.
+ * Kasa ile panelin ikisi de bu seviyeyi bilmedikçe kasa bu uçlara gitmez
+ */
+export const STOK_DEVIR_SEVIYESI = 4;
 
 export const STOK_BELGE_TURLERI = ['sayim', 'mal_kabul', 'cikis', 'transfer'] as const;
 export type StokBelgeTuru = (typeof STOK_BELGE_TURLERI)[number];
@@ -147,6 +152,20 @@ export interface StokBekleyenBelgeDTO {
   at: number;
 }
 
+/** Denemenin devri: panele giden `gecis` mesajlarının durumu */
+export interface StokDevirDurumuDTO {
+  /** Panele gitmeyi bekleyen mesaj sayısı */
+  bekleyen: number;
+  /** Sıradaki mesajın son hatası (hiç denenmediyse ya da hata yoksa null) */
+  hata: string | null;
+  /** Panel sıradaki mesajı kabul etmedi: günde bir ve "Panelden belgeleri al"da yeniden denenir */
+  reddedildi: boolean;
+  /** Panelin gerçek stok saymadığı belgeler: panelde yok, iptal edilmiş ya da yeniden sayılıyor */
+  yok: number[];
+  /** Panelin başka bir kasanın saydığı belgeler */
+  baskaKasa: number[];
+}
+
 /** GET /api/stock/belgeler */
 export interface StokBelgeDurumuDTO {
   /** Panel bağlantısı tanımlı ve şube seçili */
@@ -166,4 +185,6 @@ export interface StokBelgeDurumuDTO {
   gidecek: number;
   /** Panelde açık sayım, mal kabul ve stok çıkışları (kasadan okutulabilir) */
   acik: StokAcikBelgeDTO[];
+  /** Yalnız bekleyen `gecis` mesajı ya da panelin gerçek saymadığı belge varken */
+  devir?: StokDevirDurumuDTO;
 }

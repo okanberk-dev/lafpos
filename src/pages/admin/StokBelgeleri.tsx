@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileCheck2, RefreshCw, ScanBarcode } from 'lucide-react';
 import { useRef } from 'react';
-import type { StokAcikBelgeDTO, StokBekleyenBelgeDTO, StokBelgeDurumuDTO, StokUygulananBelgeDTO } from '@shared/stok-belgesi';
+import type { StokAcikBelgeDTO, StokBekleyenBelgeDTO, StokBelgeDurumuDTO, StokDevirDurumuDTO, StokUygulananBelgeDTO } from '@shared/stok-belgesi';
 import { fmtDateTime } from '@shared/time';
 import { Badge, Card, EmptyState } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
@@ -23,7 +23,7 @@ const ANAHTAR = ['sync', 'stok-belgeler'] as const;
  * bir (sunucu da denetler). Ekran açılınca liste arka planda en sık dakikada bir çekilir (ilk okumanın `ekran=1`'i).
  * Panelde açık sayım, mal kabul ve stok çıkışları üstte, türü, sayımın kapsamı ve iç depodaysa yeriyle: "Okut" kasadan
  * okutma penceresini açar (KP-55, `BelgeOkutma`). Sayıldığı doğrulanmamış ya da sayılmamış okutması olan belgeler (kapanmış
- * olsa da) en üstte uyarıyla durur
+ * olsa da) en üstte uyarıyla durur. Denemenin devri paneli beklerken ya da panel onu kabul etmeyince kart bunu söyler
  */
 export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) => void }) {
   const t = useT();
@@ -80,6 +80,7 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
                 {d!.hata}
               </Notice>
             )}
+            {d!.devir && <DevirDurumu d={d!.devir} />}
             {d!.gidecek > 0 && <p className="text-xs text-[var(--admin-text-mute)]">{t('stok.belgeler.gidecek', { sayi: d!.gidecek })}</p>}
             {d!.acik.length > 0 && (
               <section>
@@ -122,6 +123,35 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
         )}
       </div>
     </Card>
+  );
+}
+
+/** Denemenin devri: panelin kabul etmediği mesaj ve gerçek stok saymadığı belgeler kırmızı; sırada bekleyen yalnız yazı */
+function DevirDurumu({ d }: { d: StokDevirDurumuDTO }) {
+  const t = useT();
+  const belgeler = (ids: number[]) => ids.map((id) => `#${id}`).join(', ');
+  return (
+    <>
+      {d.reddedildi && (
+        <Notice tone="danger" title={t('stok.devir.retBaslik')}>
+          <p>{t('stok.devir.ret')}</p>
+          {d.hata && <p className="mt-1">{d.hata}</p>}
+        </Notice>
+      )}
+      {d.yok.length + d.baskaKasa.length > 0 && (
+        <Notice tone="danger" title={t('stok.devir.eksikBaslik')}>
+          {d.yok.length > 0 && <p className="[overflow-wrap:anywhere]">{t('stok.devir.yok', { belgeler: belgeler(d.yok) })}</p>}
+          {d.baskaKasa.length > 0 && <p className="[overflow-wrap:anywhere]">{t('stok.devir.baskaKasa', { belgeler: belgeler(d.baskaKasa) })}</p>}
+          <p className="mt-1">{t('stok.devir.eksik')}</p>
+        </Notice>
+      )}
+      {d.bekleyen > 0 && !d.reddedildi && (
+        <p className="text-xs text-[var(--admin-text-mute)]">
+          {t('stok.devir.bekliyor', { sayi: d.bekleyen })}
+          {d.hata && ` · ${d.hata}`}
+        </p>
+      )}
+    </>
   );
 }
 

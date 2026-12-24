@@ -1605,6 +1605,14 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.belgeler.neden.seviye': 'This AsilPOS version doesn’t recognise the document; it’s posted after updating',
   'stok.belgeler.neden.bicim': 'The document couldn’t be read',
   'hata.stok_alan_yok': 'The Asil admin panel isn’t sending stock documents to this branch yet; wait for the next connection check',
+  // Takeover of the trial documents (docs/03-ENTEGRASYON.md §4l)
+  'stok.devir.retBaslik': 'The panel didn’t accept the takeover of the trial documents',
+  'stok.devir.ret': 'Stock on this till is correct; the panel doesn’t count the documents as live stock yet. The till retries once a day; to retry now, press Get panel documents',
+  'stok.devir.eksikBaslik': 'The panel didn’t count some stock documents as live',
+  'stok.devir.yok': 'Not in the panel, cancelled or not approved: {belgeler}',
+  'stok.devir.baskaKasa': 'Belongs to another till in the panel: {belgeler}',
+  'stok.devir.eksik': 'Check the documents in the panel, then press Get panel documents',
+  'stok.devir.bekliyor': 'The takeover of the trial documents is waiting to go to the panel, messages in line: {sayi}',
   // Scanning into the panel’s open counts, goods receipts and write-offs on the till (KP-55)
   'stok.belgeler.acik': 'Open documents',
   'stok.belgeler.acildi': 'Opened in the panel {an}',
