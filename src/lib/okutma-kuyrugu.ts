@@ -255,7 +255,9 @@ export const okutmaKuyrugu = new OkutmaKuyrugu(() => {
     return null;
   }
 });
-if (typeof window !== 'undefined') window.addEventListener('storage', (e) => okutmaKuyrugu.depoOlayi(e.key, e.newValue));
+// Öbür sekme kuyruğu değiştirince. DOM türü olmadan: sunucunun tsconfig'iyle denetlenen test bu modülü içe aktarır
+const pencere = globalThis as unknown as { addEventListener?: (tur: 'storage', fn: (e: { key: string | null; newValue: string | null }) => void) => void };
+pencere.addEventListener?.('storage', (e) => okutmaKuyrugu.depoOlayi(e.key, e.newValue));
 
 /** Sunucunun yanıtını bekleyen ve sayılmayan okutmalar (eskisi önce); çağıran ekran açıkken aralıklı yeniden gönderim sürer */
 export const useBekleyenOkutmalar = () => useSyncExternalStore(okutmaKuyrugu.abone, okutmaKuyrugu.anlik, okutmaKuyrugu.anlik);
