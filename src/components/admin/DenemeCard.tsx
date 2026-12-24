@@ -57,7 +57,8 @@ export function DenemeCard() {
   if (!d && expected && status.isPending) return <div aria-hidden="true" className="skeleton h-[26rem] rounded-[var(--r-card)] sm:h-[22rem]" />;
   if (!d || (d.liveSince != null && !bitti)) return null;
   const c = d.counts;
-  const blocked = d.dayOpen;
+  // Mağazanın stoğu korunuyorsa pencere gün açıkken de açılır: gün sonu aldırmadan nedeni söyler
+  const gunAcik = d.dayOpen && !d.bitirilemez;
   const close = () => {
     setOpen(false);
     setBitti(false);
@@ -85,14 +86,14 @@ export function DenemeCard() {
             <p className="tabular text-[13px] text-muted">
               {parcala(t(kapiAcik('masa', profil) ? 'ayarlar.deneme.sayac' : 'ayarlar.deneme.sayacMagaza'), { adisyon: n(c.orders), odeme: n(c.payments), gun: n(c.days) })}
             </p>
-            {d.dayOpen && (
+            {gunAcik && (
               <Notice tone="warn" title={t('ayarlar.deneme.gunAcik')}>
                 {t('ayarlar.deneme.gunAcikNot')}
               </Notice>
             )}
             <div>
               {/* Telefonda etiket kartın eninden uzun: alt satıra iner, düğme karttan taşmaz */}
-              <Button variant="primary" wrap className="max-w-full" icon={<Rocket className="size-4" />} disabled={blocked} onClick={() => setOpen(true)}>
+              <Button variant="primary" wrap className="max-w-full" icon={<Rocket className="size-4" />} disabled={gunAcik} onClick={() => setOpen(true)}>
                 {t('ayarlar.deneme.bitir')}
               </Button>
             </div>
@@ -110,6 +111,7 @@ export function DenemeCard() {
  */
 function FinalizeCard({ status, onOpen }: { status: DenemeStatusDTO; onOpen: () => void }) {
   const t = useT();
+  const gunAcik = status.dayOpen && !status.bitirilemez;
   return (
     <Card title={t('ayarlar.deneme.gecisBaslik')} subtitle={t('ayarlar.deneme.gecisAltBaslik')}>
       <div className="grid gap-3 text-sm">
@@ -121,13 +123,13 @@ function FinalizeCard({ status, onOpen }: { status: DenemeStatusDTO; onOpen: () 
             {status.samplePinUsers.map((u) => u.name).join(', ')}
           </Notice>
         )}
-        {status.dayOpen && (
+        {gunAcik && (
           <Notice tone="warn" title={t('ayarlar.deneme.gunAcik')}>
             {t('ayarlar.deneme.gecisGunAcikNot')}
           </Notice>
         )}
         <div>
-          <Button variant="primary" icon={<Rocket className="size-4" />} disabled={status.dayOpen} onClick={onOpen}>
+          <Button variant="primary" icon={<Rocket className="size-4" />} disabled={gunAcik} onClick={onOpen}>
             {t('ayarlar.deneme.gecisTamamla')}
           </Button>
         </div>
@@ -138,7 +140,7 @@ function FinalizeCard({ status, onOpen }: { status: DenemeStatusDTO; onOpen: () 
 
 /**
  * Üstteki "Deneme modu" şeridinin "Denemeyi bitir" düğmesi (yalnız patron; AppShell tembel yükler): durumu sorar,
- * bitirilebiliyorsa kartla aynı pencereyi açar. Açık gün ya da deneme dışı kapanmış gün varsa ne yapılacağını söyler
+ * bitirilebiliyorsa (ya da mağazanın stoğu korunuyorsa, nedeniyle) kartla aynı pencereyi açar. Açık gün ya da deneme dışı kapanmış gün varsa ne yapılacağını söyler
  */
 export function DenemeFinishLauncher({ onClose }: { onClose: () => void }) {
   const t = useT();
@@ -150,7 +152,7 @@ export function DenemeFinishLauncher({ onClose }: { onClose: () => void }) {
   // Şerit iki durumda da bu pencereyi açar: deneme sürüyorsa "denemeyi bitirin", deneme kapanmış ama geçiş yarımsa
   // "geçişi tamamlayın" (kartlardaki uyarıyla aynı söz; e2e/flows.mjs deneme şeridinin metnini bekler)
   const dayOpenText = d?.deneme ? t('ayarlar.deneme.gunAcikNot') : t('ayarlar.deneme.gecisGunAcikNot');
-  const blocked = !d || bitti ? null : d.liveSince != null ? t('deneme.zatenBasladi') : d.dayOpen ? dayOpenText : null;
+  const blocked = !d || bitti ? null : d.liveSince != null ? t('deneme.zatenBasladi') : d.dayOpen && !d.bitirilemez ? dayOpenText : null;
   useEffect(() => {
     if (status.isError) {
       toast.err(errorMessage(status.error));
@@ -166,7 +168,8 @@ export function DenemeFinishLauncher({ onClose }: { onClose: () => void }) {
 /**
  * "Denemeyi bitir" penceresi. Yeni kasada (kapı açık; docs/03-ENTEGRASYON.md §4d) önce asıl yöneticinin ladmin girişi
  * (1) ve şube (2), sonra bugünkü PIN ve açılış adımı (3; başlıkta şubenin adı). Kapı kapalıysa (canlı kasa, eski panel,
- * yarım geçiş) pencere bugünkü gibi yalnız 3. adımdır. Tek pencere: adım değişince başlık ve alt şerit değişir.
+ * yarım geçiş) pencere bugünkü gibi yalnız 3. adımdır. Tek pencere: adım değişince başlık ve alt şerit değişir. Mağazanın
+ * sayımı ve stoğu korunuyorsa (`bitirilemez`) hiçbir adım yoktur: pencere nedeni gösterir, yalnız kapanır.
  *
  * İlk personel işlendiyse pencere bitince sonucu gösterir. Sonuç pencerenin kendisinde durur ve çağırana haber verilir
  * (`onBitti`): gerçek kullanım başlayınca durum yenilenir, kart ve şerit kalkar; pencereyi açan onu Tamam'a dek tutar
@@ -177,7 +180,8 @@ function FinishDialog({ status, onClose, onBitti }: { status: DenemeStatusDTO; o
   // ladmin'den gelen ilk personel: bitince sonuç pencerede (işlenen ve atlanan kişiler)
   const [sonuc, setSonuc] = useState<IlkPersonelOzetiDTO | null>(null);
   // Yarım geçişte (gerçek gün var) kapı hep kapalı: sorulmaz, pencere bugünkü gibi. Sonuç gösterilirken de sorulmaz
-  const acilis = useAcilis(!status.finalizeOnly && !sonuc);
+  const korunuyor = !sonuc && !!status.bitirilemez;
+  const acilis = useAcilis(!status.finalizeOnly && !sonuc && !korunuyor);
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const [kimlik, setKimlik] = useState<Kimlik>({ eposta: '', parola: '' });
   const [girise, setGirise] = useState<{ ikiAdim: boolean } | null>(null);
@@ -201,6 +205,29 @@ function FinishDialog({ status, onClose, onBitti }: { status: DenemeStatusDTO; o
       : adim === 'yukleniyor'
         ? { title: t('deneme.baslik.basla'), subtitle: t('deneme.durumSoruluyor') }
         : { title: pinBasligi, subtitle: pinBaslik?.subtitle ?? t('deneme.geriAlinmaz') };
+  if (korunuyor) {
+    return (
+      <Modal
+        open
+        onClose={onClose}
+        title={status.finalizeOnly ? t('deneme.baslik.gecis') : t('deneme.baslik.basla')}
+        subtitle={t('deneme.stokKorunuyorAlt')}
+        footer={
+          <div className="flex justify-end">
+            <Button variant="secondary" onClick={onClose}>
+              {t('ui.kapat')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="px-5 py-4 text-sm sm:px-6">
+          <Notice tone="warn" title={t('deneme.stokKorunuyor')}>
+            {t('hata.stok_korunuyor')}
+          </Notice>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal open persistent onClose={() => !busy && onClose()} title={baslik.title} subtitle={baslik.subtitle} footer={<div ref={setFooterEl} />}>
       {sonuc ? (

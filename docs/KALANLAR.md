@@ -9,7 +9,7 @@ Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerde
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 24 Aralık 2026 (0.104.1'e kadar her şey ana dalda; 0.105.0 `okutma-kimligi` dalında, #443).
+Son güncelleme: 24 Aralık 2026 (0.105.0'a kadar her şey ana dalda, #443; 0.105.1 `deneme-stok-bekcisi` dalında, #448).
 
 ## 0. Şu anki durum (24 Aralık 2026)
 
@@ -79,7 +79,10 @@ Son güncelleme: 24 Aralık 2026 (0.104.1'e kadar her şey ana dalda; 0.105.0 `o
   kimliği"): yanıtı kaybolan okutma stok belgesinde bir kez sayılır, ekranda sayılana dek durur. Panelde iş yok. Türkçe
   mağazada gün sonunun açık satışları "satış" der; Kasa'nın Geçmiş ve Z ekranları ile fark ipucunda "adisyon" sözü duruyor
   (KP-15'in kalanı).
-- **Yapılıyor (`deneme-stok-bekcisi`): deneme bitirme ve gün silme mağazanın sayım ve stokunu silmez.** Stoğu açık mağazada kasa bu iki işlemi, stoğu koruyan bitiş gelene kadar reddeder; kafe ve stoksuz mağaza aynı.
+- **Deneme bitirme ve gün silme mağazanın sayımını ve stoğunu korur: bitti** (0.105.1, göç yok, profil seviyesi 14; dal
+  `deneme-stok-bekcisi`, #448; docs/03 §4.3): stok tutan mağazada "Denemeyi bitir" ve "Geçişi tamamla", sayım uygulanmışsa
+  stok hareketi olan günün silinmesi 409 `stok_korunuyor`. Kafe ve stoksuz mağaza aynı. Kalan: stoğu koruyarak bitiren
+  sürüm; o gelince bu ret kalkar.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.

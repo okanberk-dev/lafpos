@@ -720,7 +720,7 @@ export function iadeTablolariniSil(t: Tx) {
  * Silinen günlerin iadeleri (deneme günlerinin silinmesi): o günlerde yazılan ve o günlerin siparişlerinden yapılan
  * belgeler. Kimlikleri döner (stok hareketleri çağıranda silinir). Sayaç geri gitmez
  */
-export function gunlerinIadeleri(t: Tx, dayIds: readonly string[]): string[] {
+export function gunlerinIadeleri(t: Tx | DB, dayIds: readonly string[]): string[] {
   if (!dayIds.length) return [];
   return t
     .select({ id: schema.returns.id })

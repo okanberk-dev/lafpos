@@ -54,7 +54,7 @@ import { onlineOrdersDayOpened } from '../sync/laffogato-orders';
 import { getOpenDay, requireOpenDay } from '../services/orders';
 import { islemKodlari, islemKoduGirdisi, islemKoduGovdesi } from '../services/islem-kodu';
 import { closeOpenCheck, openChecksById, openChecksFor } from '../services/acik-adisyon';
-import { assertCanDeleteDay, dayDeleteCheck, deleteTrialDay } from '../services/deneme';
+import { assertCanDeleteDay, dayDeleteCheck, deleteTrialDay, gunSilmeReddi } from '../services/deneme';
 import { backupNamed } from '../jobs';
 import { requestUpdateAfterDayClose } from '../lib/surum';
 import { underBekci } from '../sync/yedek';
@@ -415,7 +415,8 @@ cashRoutes.post('/days/:id/delete', async (c) => {
   // Yedekten önce denetim: silinemeyecek gün için yedek alınmaz
   const check = dayDeleteCheck(db, dayId);
   if (input.confirmDate !== check.date) throw new HttpError(422, ileti('hata.deneme.tarihAyniDegil'), 'confirm_mismatch');
-  if (check.block) throw new HttpError(409, ileti('hata.metin', { neden: check.block }), 'day_not_deletable');
+  const ret = gunSilmeReddi(check);
+  if (ret) throw ret;
   let backup: string;
   try {
     backup = await backupNamed('gun-silme-oncesi');

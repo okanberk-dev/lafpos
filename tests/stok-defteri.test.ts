@@ -4,6 +4,7 @@ import { ekAcik, ekranAcik, PROFIL_EK_ANAHTARLARI, PROFIL_EKRANLARI, profilEkKap
 import { type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import type { OrderDTO, StokHareketleriDTO, StokListesiDTO } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
+import { stoguBosalt } from './stogu-bosalt';
 
 /**
  * Mağaza kasasının stok defteri (KP-16a; server/services/stok.ts, server/routes/stok.ts): satışta düşme, iptalde, ödeme
@@ -339,7 +340,7 @@ describe('mağaza kasasında (Kenya, stok açık)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('"Denemeyi bitir" stok tablolarını temizler', async () => {
+  it('denemenin stok silmesi stok tablolarını temizler', async () => {
     expect(hareketler().length).toBeGreaterThan(0);
     client.db.insert(client.schema.stockDocsApplied).values({ panelDocId: 7, kind: 'sayim', isaret: 1, appliedAt: Date.now() }).run();
     const x = await h.ok<{ summary: { expectedCash: number } | null }>('patron', 'GET', '/cash/day');
@@ -350,8 +351,10 @@ describe('mağaza kasasında (Kenya, stok açık)', () => {
     const urunler = new Set([...kayitlar.map((x) => x.productId), ...db.select().from(schema.stockBalances).all().filter((x) => x.qty !== 0).map((x) => x.productId)]);
     expect(urunler.size).toBeGreaterThan(0);
     expect((await h.ok<{ counts: Record<string, number> }>('patron', 'GET', '/admin/deneme')).counts).toMatchObject({ stockProducts: urunler.size, stockMovements: kayitlar.length });
-    const r = await h.ok<{ already: boolean }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
-    expect(r.already).toBe(false);
+    // Kasa, mağazanın stoğunu silecek bitirmeyi reddeder (tests/deneme-stok-bekcisi.test.ts); silmenin stok adımları doğrudan
+    const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
+    expect([ret.status, ret.json.code]).toEqual([409, 'stok_korunuyor']);
+    await stoguBosalt();
     expect(hareketler()).toEqual([]);
     expect(bakiyeler()).toEqual({});
     expect(client.db.select().from(client.schema.stockDocsApplied).all()).toEqual([]);

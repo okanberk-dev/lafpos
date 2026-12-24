@@ -136,6 +136,7 @@ async function ekranlar(dil: Dil, sayilan: ZSummary = ozet, methodCounts: Record
     // kişisi olmayan liste ve denemeyi bitirme penceresi (süren deneme ve yarım kalmış geçiş)
     const oteki: string[] = [];
     let kapatma: string[] = [];
+    let korunan: string[][] = [];
     if (boot.profil?.isTuru === 'perakende') {
       // Çekmecenin tamamı; rol ekranında yalnız mağazanın rolleri (kafeden kalan kişilerin rolü adıyla listelenir)
       const cekmece = okunan(kisi.slice(kisi.indexOf('id="kisi-bilgi"')));
@@ -154,8 +155,13 @@ async function ekranlar(dil: Dil, sayilan: ZSummary = ozet, methodCounts: Record
       const durum = qc.getQueryData<DenemeStatusDTO>(['admin', 'deneme'])!;
       qc.setQueryData(['admin', 'acilis'], { gerekli: false });
       for (const ek of [{ finalizeOnly: false }, { finalizeOnly: true, deneme: false, realDays: 2 }]) {
-        qc.setQueryData(['admin', 'deneme'], { ...durum, dayOpen: false, liveSince: null, samplePinUsers: durum.samplePinUsers.slice(0, 1), ...ek });
+        qc.setQueryData(['admin', 'deneme'], { ...durum, dayOpen: false, liveSince: null, samplePinUsers: durum.samplePinUsers.slice(0, 1), bitirilemez: undefined, ...ek });
         oteki.push(...okunan(ciz(deneme!.DenemeCard!, '/yonetim/ayarlar')), ...okunan(ciz(deneme!.DenemeFinishLauncher!, '/yonetim/ayarlar', { onClose: () => {} })));
+      }
+      // Stoğu açık mağazanın durumu olduğu gibi (`bitirilemez`), gün açıkken de: silme yok, yalnız neden
+      for (const ek of [{ dayOpen: true }, { finalizeOnly: true, deneme: false, realDays: 2 }]) {
+        qc.setQueryData(['admin', 'deneme'], { ...durum, liveSince: null, ...ek });
+        korunan.push(okunan(ciz(deneme!.DenemeFinishLauncher!, '/yonetim/ayarlar', { onClose: () => {} })));
       }
       qc.setQueryData(['admin', 'deneme'], durum);
     }
@@ -165,7 +171,7 @@ async function ekranlar(dil: Dil, sayilan: ZSummary = ozet, methodCounts: Record
       rol: { secili: kutu.match(/<option value="(\w+)" selected=""/)?.[1] ?? null, secenekler: [...kutu.matchAll(/<option value="(\w+)"[^>]*>([^<]+)</g)].map((m) => [m[1]!, m[2]!]) },
       roller: okunan(ciz(roller!.default!, '/yonetim/roller')).filter((x) => / · |varsayılana dön|reset to default/.test(x)),
       sayim: okunan(ciz(sayim!.SlipCounts!, '/kasa', { summary: sayilan, value: { countedCash: 0, banknotes: {}, methodCounts }, onChange: () => {} })),
-      ...(oteki.length ? { oteki, kapatma } : {}),
+      ...(oteki.length ? { oteki, kapatma, korunan } : {}),
     };
   } finally {
     vi.unstubAllGlobals();
@@ -215,6 +221,12 @@ describe('mağaza', () => {
       for (const x of BEKLENEN[dil]) expect(e.ayarlar.some((y) => y.startsWith(x)), x).toBe(true);
       // Gün sonunda açık satışları kapatma penceresinin örneği de mağazanın
       expect(e.kapatma!.some((y) => y.includes(dil === 'en' ? '(staff use, owner’s account)' : '(personel kullanımı, patron hesabı)'))).toBe(true);
+      // Korunan stok: başlık, "hiçbir şey silinmez", neden ve Kapat; bitirme düğmesi, PIN alanı ve silinecekler listesi yok
+      const [baslik, gecis, alt, nedenBasligi, neden] =
+        dil === 'en'
+          ? ['Start live use', 'Finish the switch to live use', 'Nothing is deleted', 'The stock counts are protected', 'This version can’t keep the stock counts when trial data is deleted. Nothing was deleted. Wait for the new version.']
+          : ['Gerçek kullanıma başla', 'Gerçek kullanıma geçişi tamamla', 'Hiçbir şey silinmez', 'Stok sayımları korunuyor', 'Bu sürüm deneme verisini silerken stok sayımlarını koruyamıyor. Hiçbir şey silinmedi. Yeni sürümü bekleyin.'];
+      expect(e.korunan!.map((x) => x.filter((y, i) => x.indexOf(y) === i).sort())).toEqual([baslik, gecis].map((b) => [b, alt, nedenBasligi, neden, dil === 'en' ? 'Close' : 'Kapat'].sort()));
       for (const x of OTEKI[dil]) expect(e.oteki!.some((y) => y.includes(x)), x).toBe(true);
       expect(e.kapatma!.filter((x) => KAFE_SOZU[dil].test(x))).toEqual([]);
       if (dil === 'tr') expect(e.kapatma).toContain('1 açık satışı kapatmak istediğinize emin misiniz?');
