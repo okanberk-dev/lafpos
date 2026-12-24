@@ -72,6 +72,9 @@ Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında
 - **Açılış sırası baştan sona denendi (24 Aralık 2026):** yerelde, uydurma ürün ve satışlarla üç gün; kasa, panelin Kasa
   raporu, Satışlar ve aylık dosya aynı tutarı gösterdi. Çıkan kasa kusurları 0.104.0'da düzeldi. Denenmeyenler: Uzaktan'ın
   bu sıradaki ekranları ve gerçek donanım (yazıcı, okuyucu, çekmece).
+- **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
+  yalnız `etiket` özelliği açık mağazada; kafede yok. Etiket ekranı ve basımı henüz yok. Gerçek yazıcıyla denenecek: ikisi
+  takılıyken fişler fiş yazıcısından çıkar. Aynı dalda "Bölüm sayımı"nın adı "Kategori sayımı" oldu.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Okutma kimliği:** okutmanın kimliğini tarayıcı versin, sunucu denetlesin; yanıtı kaybolan okutma stok belgesinde iki
      kez sayılmasın (`server/sync/stok-belgesi.ts`, `server/routes/stok.ts`). Adedi etkiler, bağımsız inceleme ister.

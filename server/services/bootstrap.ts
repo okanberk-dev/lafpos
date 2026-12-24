@@ -4,7 +4,6 @@ import { type DB, schema, type Tx } from '../db/client';
 import { type AuthUser, can } from '../lib/auth';
 import { env } from '../env';
 import { getPublicSettings, getSettings, getSyncState, okcAutoOn, trainingDayNow, trainingMode } from '../lib/settings';
-import { pickReceiptPrinter, PRINTERS_KEY, type WinPrinter } from '../lib/yazici';
 import { siteKaraokeOn } from '../sync/laffogato-karaoke';
 import { localStampsOn, siteBranch, siteLinked, siteSigned } from '../sync/laffogato-link';
 import { panelMenuKipi } from '../sync/panel-menu';
@@ -20,6 +19,7 @@ import { autoEodForecast } from '../okc/service';
 import { tahsilatYolu } from '@shared/yemek-karti';
 import { ekAcik, kapiAcik, odemeCinsiAcik } from '@shared/profil-ekranlari';
 import { dayToDTO } from './days';
+import { fisYazicisi } from './fis-yazicisi';
 import { getOpenDay } from './orders';
 import { acilisUrunleri, urunGorunumu } from './urun-katalogu';
 
@@ -157,7 +157,7 @@ export function bootstrap(t: Tx | DB, user: AuthUser, secenek: { urunlerIcinde?:
     ...(profil ? { profil } : {}),
     integrations: {
       okc: { provider: getSettings().okcProvider, mode: getSettings().okcMode, auto: okcAutoOn(), mealMethods: mealOnDevice(t), ...autoEodOf(getOpenDay(t)?.id) },
-      receiptPrinter: receiptPrinterKnown(),
+      ...fisYazicisiAlanlari(),
       laffogatoPanel: siteSigned(),
       lafmaliyetPush: !!env.lafmaliyetUrl && env.lafmaliyetToken.length >= 32,
       // Site Türkiye kafesinin (KP-12): mağaza ve yurt dışı kasada adres yazılı olsa da bağlı sayılmaz (`siteLinked`)
@@ -203,11 +203,13 @@ function menuAlanlari(): { anaSube?: boolean; menuYenile?: true; panel?: { adres
 
 /**
  * Kasa bilgisayarında fiş yazıcısı var mı: kasa kısayolu (Windows) yazıcıları bildirdi ve kullanılacak biri belli.
- * Ödeme sonrası işyeri nüshası ve bilgi fişi yalnız o zaman kendiliğinden basılır (yazıcı yoksa sessizce atlanır)
+ * Ödeme sonrası işyeri nüshası ve bilgi fişi yalnız o zaman kendiliğinden basılır (yazıcı yoksa sessizce atlanır).
+ * Windows'un varsayılanı etiket yazıcısıysa (services/fis-yazicisi.ts `yenidenAc`) fiş rulo etikete gitmesin diye yok
+ * sayılır; fiş doğrudan ağdaki yazıcıya gidiyorsa sürer, `receiptDirectOnly` tarayıcıya düşmesini önler (yalnız o durumda var)
  */
-function receiptPrinterKnown(): boolean {
-  const seen = getSyncState<{ printers: WinPrinter[] }>(PRINTERS_KEY);
-  return !!seen && !!pickReceiptPrinter(seen.printers ?? [], getSettings().receiptPrinter).name;
+function fisYazicisiAlanlari(): Pick<BootstrapDTO['integrations'], 'receiptPrinter' | 'receiptDirectOnly'> {
+  const { otomatikFis, yalnizDogrudan } = fisYazicisi();
+  return { receiptPrinter: otomatikFis, ...(yalnizDogrudan ? { receiptDirectOnly: true as const } : {}) };
 }
 
 /**

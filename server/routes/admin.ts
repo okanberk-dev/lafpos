@@ -6,6 +6,7 @@ import { bulutYedegiDurdu, cloudBackupState, listCloudBackups, restartForRestore
 import { cloudEnabled } from '../sync/cloud';
 import { getOpenDay } from '../services/orders';
 import { stokHareketiVar } from '../services/stok';
+import { fisYazicisi } from '../services/fis-yazicisi';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { MUSTERI_GORSEL_MAX, MUSTERI_GORSEL_METIN } from '@shared/musteri-gorselleri';
@@ -46,7 +47,7 @@ import { DONUS_NEDENI_EN_COK, surumAdi } from '@shared/surum-donusu';
 import { busyNow } from '../lib/mesgul';
 import { connectionView, settingsFile, writeEnvEdits } from '../lib/ayar-dosyasi';
 import { panelKisiDili } from '../lib/panel-kisi-dili';
-import { pickReceiptPrinter, PRINTERS_KEY, TEST_PRINT_KEY, type WinPrinter } from '../lib/yazici';
+import { TEST_PRINT_KEY } from '../lib/yazici';
 import { checkConnValue, CONN_GROUPS, connField } from '@shared/baglanti';
 import { Effects } from '../lib/effects';
 import { bad, body, clockTime, conflict, HttpError, ileti, kurus, notFound, patchFields, patchOf, query, tamBirim } from '../lib/http';
@@ -69,7 +70,7 @@ import { assertLinkable, ladminStaff, linkedUsers, STAFF_REF, STAFF_REFRESH_MIN_
 import { reopenWithSite, type SiteWrite } from '../sync/laffogato-orders';
 import { dropSiteSoldOut, enqueueSiteAvailability, enqueueSiteTables, flushSiteOutbox, retireTableCode } from '../sync/site-outbox';
 import { generateTableCode, tableQrUrl } from '@shared/table-qr';
-import { getLocalSettings, getSettings, getSyncState, KIMLIK_AYARLARI, panelKimligi, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, slogansizKayit, turetilenAyarlar, updateSettings } from '../lib/settings';
+import { getLocalSettings, getSettings, KIMLIK_AYARLARI, panelKimligi, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, slogansizKayit, turetilenAyarlar, updateSettings } from '../lib/settings';
 import { CUSTOMER_DISPLAY_THEMES } from '@shared/types';
 import { SERVICE_MODE_LABEL, SERVICE_MODES, serviceModeOf } from '@shared/service-mode';
 import { ayarIletisiTam, settingLabel } from '@shared/settings-labels';
@@ -2299,10 +2300,17 @@ adminRoutes.post('/bulut-yedek/geri-yukle', async (c) => {
 // ─── Fiş yazıcısı (lib/yazici.ts): kasa betiğinin bildirdiği Windows yazıcıları, seçilen ve kullanılan ────────────
 
 function printerView() {
-  const seen = getSyncState<{ at: number; printers: WinPrinter[] }>(PRINTERS_KEY);
-  const chosen = getSettings().receiptPrinter;
-  const pick = pickReceiptPrinter(seen?.printers ?? [], chosen);
-  return { reportedAt: seen?.at ?? null, printers: seen?.printers ?? [], chosen, effective: pick.name, auto: pick.auto };
+  const { reportedAt, printers, chosen, pick, etiketAdlari, yenidenAc } = fisYazicisi();
+  return {
+    reportedAt,
+    printers,
+    chosen,
+    effective: pick.name,
+    auto: pick.auto,
+    // Yalnız etiket yazıcısı takılı mağazada; öbür kasalarda alanlar yok
+    ...(etiketAdlari.size ? { labelPrinters: [...etiketAdlari] } : {}),
+    ...(yenidenAc ? { reopen: true as const } : {}),
+  };
 }
 
 adminRoutes.get('/yazici', (c) => {
