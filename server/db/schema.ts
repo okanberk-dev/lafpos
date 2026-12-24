@@ -995,6 +995,11 @@ export const stockMoves = sqliteTable(
      * Var olan tabloya eklenen sütun olduğundan bilerek yabancı anahtarsız ve varsayılansızdır (yalnız ekleme göçü)
      */
     locationId: integer('location_id'),
+    /**
+     * İlk düzeltmeden önceki adet: sayım farkı deneme satışları silinince yeniden hesaplanırsa yazılır (sonradan eklenen
+     * sıfırlama satırında 0). Boş: hiç düzeltilmedi. Bugün yazan yok (server/services/stok-sayim-duzelt.ts)
+     */
+    originalQty: integer('original_qty'),
   },
   (t) => [index('stock_moves_product_at_idx').on(t.productId, t.at), index('stock_moves_ref_idx').on(t.ref)],
 );
@@ -1044,6 +1049,47 @@ export const stockLocationBalances = sqliteTable(
   (t) => [primaryKey({ columns: [t.productId, t.locationId] }), index('stock_location_balances_location_idx').on(t.locationId)],
 );
 
+/**
+ * Uygulanan sayımın ayrıntısı (`stock_docs_applied.detail`): uygulandığı andaki yer, bitiş, kapsam, karar ve satırlar,
+ * o anki ürün eşlemesiyle. Anlar kasa saatinde (ms). Sayım, altındaki satışlar silinince bununla yeniden hesaplanır
+ * (server/services/stok-sayim-duzelt.ts); eski sayımda boştur
+ */
+export interface StokSayimAyrintisi {
+  /**
+   * `kasa`: ayrıntıyı belgeyi uygulayan kasa yazdı. `panel`: sonradan panelin arşivinden geldi, ürünler o günün değil bugünün
+   * kataloğuyla (hareketler başka eşlemeyle yazılmış olabilir). `geri`: belge arşivden geri kondu, hareketleri de bu
+   * ayrıntıdan yazıldı
+   */
+  kaynak: 'kasa' | 'panel' | 'geri';
+  /** Sayılan yer: iç depo ya da null (Mağaza) */
+  yer: number | null;
+  /** Sayımın bitiş anı: sıfırlanan ürünün hareketi bu anladır */
+  bitti: number;
+  /** Açılış sayımı: hareketlerinin türü `acilis` (hiç satırı yoksa hareketten anlaşılmaz) */
+  acilis: boolean;
+  kapsam: 'tam' | 'bolum';
+  /** Yalnız `bolum`'de: `[perakende kimliği, kasa ürünü]` (kasada karşılığı yoksa null) */
+  kapsamUrunler: [number, string | null][];
+  /** Sayılmayanlar için verilen karar */
+  sayilmayanlar: 'degistirme' | 'sifirla';
+  /** Uygulanan sayılmış satırlar: `[perakende kimliği, kasa ürünü, sayılan, ilk okutma]` (ürün yalnız panelden gelen ayrıntıda null olabilir) */
+  satirlar: [number, string | null, number, number][];
+  /** Sayılıp panelde onaylanmayan satırlar, aynı biçimde (bilinmeyen değer null); null: hangileri olduğu bilinmiyor */
+  reddedilen: [number, string | null, number | null, number | null][] | null;
+  /**
+   * `reddedilen` eksik: bir satırın kasada ürünü vardı ama hangisi olduğu yazılmamış (eski sürümün hesapladığı sonuç; ürünü
+   * null) ya da sonuç kaydı yok, yalnız aynı ürünün onaylanan satırıyla gruplanan reddedilenler biliniyor
+   */
+  reddedilenEksik?: true;
+  /** Onaylanıp uygulanmayan satırlar: `[perakende kimliği, kasa ürünü]` (karşılığı yok, kesirli birim, hizmet) */
+  uygulanmayan: [number, string | null][];
+  /**
+   * `sifirla` kararının dokunmadığı kasa ürünleri: kapsamda olup sayılmayan ve perakende kimliği olmayan, kesirli birimli,
+   * hizmet ya da bitişte adedi sıfır olmadığı hâlde belgede yer almayan. `degistirme`'de boş (sayılmayana hiç dokunulmaz)
+   */
+  disarida: string[];
+}
+
 /** Kasada uygulanan panel stok belgeleri (KP-16b): aynı belgenin ikinci kez uygulanmasını engeller. KP-16a yalnız tabloyu açar */
 export const stockDocsApplied = sqliteTable('stock_docs_applied', {
   panelDocId: integer('panel_doc_id').primaryKey(),
@@ -1052,6 +1098,13 @@ export const stockDocsApplied = sqliteTable('stock_docs_applied', {
   appliedAt: integer('applied_at').notNull(),
   egitim: bool('egitim').notNull().default(false),
   reportedAt: integer('reported_at'),
+  /**
+   * Belgenin defterdeki sırası: uygulanmadan önceki en büyük hareket numarası (`stock_moves.id`). Hareket kendi
+   * numarasında, belge bu numaranın hemen ardında durur; eşitse önce uygulanan önce. Eski belgede boş
+   */
+  sira: integer('sira'),
+  /** Sayımın ayrıntısı; öbür belgelerde ve eski sayımda boş */
+  detail: text('detail', { mode: 'json' }).$type<StokSayimAyrintisi>(),
 });
 
 export const syncState = sqliteTable('sync_state', {

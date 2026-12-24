@@ -729,9 +729,11 @@ export async function stokBelgeleriElleAl(now = Date.now()): Promise<StokBelgeDu
 /** Yönetim › Stok'un "Panelden gelen belgeler" kartı */
 export function stokBelgeDurumu(now = Date.now()): StokBelgeDurumuDTO {
   const d = oku();
+  // Sayımın ayrıntısı (`detail`) okunmaz: tam sayımda büyüktür, ekranda yeri yok
+  const D = schema.stockDocsApplied;
   const uygulananlar = db
-    .select()
-    .from(schema.stockDocsApplied)
+    .select({ panelDocId: D.panelDocId, kind: D.kind, isaret: D.isaret, appliedAt: D.appliedAt, egitim: D.egitim, reportedAt: D.reportedAt })
+    .from(D)
     .orderBy(desc(schema.stockDocsApplied.appliedAt))
     .limit(20)
     .all()

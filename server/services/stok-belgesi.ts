@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, asc, eq, inArray, isNotNull, isNull, like, lt, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
 import {
   STOK_BELGE_SEVIYESI,
   STOK_BELGE_TURLERI,
@@ -16,6 +16,7 @@ import {
 import { barkodDenkleri, barkodYaz, urunKoduYaz } from '@shared/urun-alanlari';
 import { urunPerakendeKimligi } from '@shared/urun-kaynagi';
 import { schema, type Tx } from '../db/client';
+import type { StokSayimAyrintisi } from '../db/schema';
 import type { Effects } from '../lib/effects';
 import { belgeHareketiYaz, stokluMu } from './stok';
 import { okunanDegerler } from './urun-katalogu';
@@ -321,6 +322,8 @@ export interface SayimSonucu {
   disarida: number;
   /** Birden çok satırı aynı kasa ürününe düşen gruplar (kasada kalır, panele gitmez) */
   gruplar: SayimGrubuKaydi[];
+  /** Perakende kimliğiyle değil barkod ya da stok koduyla eşlenen satırlar (kasada kalır, panele gitmez): `[kimlik, kasa ürünü]` */
+  kodla: [number, string][];
 }
 
 /**
@@ -340,7 +343,7 @@ export interface SayimGrubuKaydi {
  * adaylar yalnız o depoda bakiye kaydı olan ürünler
  */
 export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>, fark: number, simdi: number, h = urunHaritasi(t)): SayimSonucu {
-  const out: SayimSonucu = { satirlar: [], sayilmayanlar: [], kasadaYok: [], disarida: 0, gruplar: [] };
+  const out: SayimSonucu = { satirlar: [], sayilmayanlar: [], kasadaYok: [], disarida: 0, gruplar: [], kodla: [] };
   const sayilan = new Set<string>();
   const eslenen: { s: SayimKasadaSatiri; u: KasaUrunu }[] = [];
   for (const s of b.satirlar) {
@@ -349,7 +352,10 @@ export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>,
     else {
       sayilan.add(u.id);
       if (u.kesirli) out.disarida++;
-      else eslenen.push({ s, u });
+      else {
+        eslenen.push({ s, u });
+        if (u.perakendeId !== s.perakendeId) out.kodla.push([s.perakendeId, u.id]);
+      }
     }
   }
   const kapsamUrunler = new Set(b.kapsamUrunler);
@@ -409,6 +415,8 @@ export type UygulamaKarari =
       uygulanan: { perakendeId: number; productId: string; qty: number }[];
       uygulanmayan: [number, StokUygulanmamaNedeni][];
       etkinAn: number;
+      /** Yalnız sayımda: belgeyle saklanan ayrıntı (`stock_docs_applied.detail`; panele gitmez) */
+      ayrinti?: StokSayimAyrintisi;
     }
   | { tur: 'bekle'; neden: StokBeklemeNedeni; sayi: number | null };
 
@@ -454,7 +462,9 @@ export function uygulamaKarari(
     return { tur: 'uygula', hareketler, uygulanan, uygulanmayan, etkinAn: an };
   }
   if (b.egitim !== o.egitim) return { tur: 'bekle', neden: 'egitim_degisti', sayi: null };
+  const uygulanmayanUrunler: StokSayimAyrintisi['uygulanmayan'] = [];
   const uygun = (u: KasaUrunu | null, perakendeId: number): u is KasaUrunu => {
+    if (!u || u.kesirli || u.isService) uygulanmayanUrunler.push([perakendeId, u?.id ?? null]);
     if (!u || u.kesirli) uygulanmayan.push([perakendeId, 'urun_yok']);
     else if (u.isService) uygulanmayan.push([perakendeId, 'hizmet']);
     else return true;
@@ -475,6 +485,8 @@ export function uygulamaKarari(
   const hareketler: KararHareketi[] = [];
   const uygulanan: { perakendeId: number; productId: string; qty: number }[] = [];
   const satirUygulanan = new Map<SayimOnayliSatiri, { perakendeId: number; productId: string; qty: number }>();
+  /** Grubun panelde reddedilen satırları (saklı gruptan) */
+  const grupReddi: NonNullable<StokSayimAyrintisi['reddedilen']> = [];
   let tutmayan = 0;
   for (const [uid, grup] of urunGruplari(sayilan)) {
     // Onaylanan satırlar sonuçtaki grubun bir kısmıysa grup saklı satırlarıyla tamamlanır (onaylananlar kendi değeriyle)
@@ -493,7 +505,11 @@ export function uygulamaKarari(
     let qty = 0;
     for (const r of g.satirlar) {
       const s = r.satir.s;
-      if (!s) continue; // panelde reddedildi: farkı yazılmaz
+      if (!s) {
+        // Panelde reddedildi: farkı yazılmaz
+        grupReddi.push([r.satir.perakendeId, uid, r.satir.sayilan, r.satir.ilk]);
+        continue;
+      }
       if (r.fark !== s.fark) {
         tutmayan++;
         tutar = false;
@@ -520,7 +536,77 @@ export function uygulamaKarari(
     }
   }
   if (tutmayan) return { tur: 'bekle', neden: 'yeniden_hesap', sayi: tutmayan };
-  return { tur: 'uygula', hareketler, uygulanan, uygulanmayan, etkinAn: bitti };
+  const satirlar = sayilan.map(({ s, u }): StokSayimAyrintisi['satirlar'][number] => [s.perakendeId, u.id, s.sayilan, kasaAnina(s.ilk, o.fark, o.simdi)]);
+  const ayrinti = sayimAyrintisi(t, b, h, { bitti, satirlar, grupReddi, uygulanmayan: uygulanmayanUrunler, hareketli: new Set(hareketler.map((m) => m.productId)) });
+  return { tur: 'uygula', hareketler, uygulanan, uygulanmayan, etkinAn: bitti, ayrinti };
+}
+
+/**
+ * Uygulanan sayımın saklanan ayrıntısı (`StokSayimAyrintisi`; yazmaz, belgenin hareketleri yazılmadan önce çağrılır).
+ * Panelde reddedilen satırları kasanın son sonucu söyler (onaylı belge taşımaz): sonuçta olup onaylı belgede olmayan satır,
+ * kasada karşılığı bulunmamış olan dahil. Sonuç kaydı yoksa (başka kurulum, saklama süresi geçmiş) bilinmiyordur, null;
+ * saklı gruptan bilinenler varsa onlar yazılır ve `reddedilenEksik` ile işaretlenir. Sonucun `satirlar`'ındaki her satırın
+ * kasada ürünü vardı: ürünü bulunamayan (koduyla eşlenmiş, `ozet.kodla`'yı yazmayan sürümün sonucu) da öyle işaretlenir
+ */
+function sayimAyrintisi(
+  t: Tx,
+  b: Extract<StokBelgesi, { tur: 'sayim'; durum: 'onaylandi' }>,
+  h: UrunHaritasi,
+  o: Pick<StokSayimAyrintisi, 'bitti' | 'satirlar' | 'uygulanmayan'> & { grupReddi: NonNullable<StokSayimAyrintisi['reddedilen']>; hareketli: ReadonlySet<string> },
+): StokSayimAyrintisi {
+  const onayli = new Set([...b.satirlar, ...b.sifirla].map((s) => s.perakendeId));
+  const sonuc = sonSonuc(t, b);
+  let reddedilen: StokSayimAyrintisi['reddedilen'] = null;
+  let eksik = false;
+  if (sonuc) {
+    const grupta = new Set(o.grupReddi.map((r) => r[0]));
+    const kodla = new Map(sonuc.ozet.kodla ?? []);
+    const urunu = (perakendeId: number) => esle(h, { perakendeId, barkod: null, sku: null })?.id ?? kodla.get(perakendeId) ?? null;
+    const kalan = (perakendeId: number) => !onayli.has(perakendeId) && !grupta.has(perakendeId);
+    const g = sonuc.govde as unknown as Pick<SayimSonucu, 'satirlar' | 'kasadaYok'>;
+    const urunlu = g.satirlar.filter((r) => kalan(r[0])).map(([id, bek, fark]): [number, string | null, number, null] => [id, urunu(id), bek + fark, null]);
+    eksik = urunlu.some((r) => r[1] === null);
+    reddedilen = [
+      ...o.grupReddi,
+      ...urunlu,
+      ...g.kasadaYok.filter(kalan).map((id): [number, string | null, null, null] => [id, urunu(id), null, null]),
+    ];
+  } else if (o.grupReddi.length) {
+    reddedilen = o.grupReddi;
+    eksik = true;
+  }
+  const ayrinti: StokSayimAyrintisi = {
+    kaynak: 'kasa',
+    yer: b.depo,
+    bitti: o.bitti,
+    acilis: b.acilis,
+    kapsam: b.kapsam,
+    kapsamUrunler: b.kapsam === 'bolum' ? b.kapsamUrunler.flatMap((id): [number, string | null][] => h.perakende.get(id)?.map((u): [number, string] => [id, u]) ?? [[id, null]]) : [],
+    sayilmayanlar: b.sayilmayanlar,
+    satirlar: o.satirlar,
+    reddedilen,
+    ...(eksik ? { reddedilenEksik: true as const } : {}),
+    uygulanmayan: o.uygulanmayan,
+    disarida: [],
+  };
+  if (b.sayilmayanlar !== 'sifirla') return ayrinti;
+  const M = schema.stockMoves;
+  const beklenenler = new Map(
+    t
+      .select({ id: M.productId, qty: sql<number>`sum(${M.qty})` })
+      .from(M)
+      .where(and(b.depo === null ? isNull(M.locationId) : eq(M.locationId, b.depo), sql`coalesce(${M.effectiveAt}, ${M.at}) <= ${o.bitti}`))
+      .groupBy(M.productId)
+      .all()
+      .map((r) => [r.id, Number(r.qty) || 0]),
+  );
+  const belgede = new Set<string | null>([...o.hareketli, ...o.satirlar.map((r) => r[1]), ...(reddedilen ?? []).map((r) => r[1]), ...o.uygulanmayan.map((r) => r[1])]);
+  const bolum = b.kapsam === 'bolum' ? new Set(b.kapsamUrunler) : null;
+  for (const u of h.urunler.values()) {
+    if (belgede.has(u.id) || (bolum && (u.perakendeId === null || !bolum.has(u.perakendeId)))) continue;
+    if (u.perakendeId === null || u.kesirli || u.isService || beklenenler.get(u.id)) ayrinti.disarida.push(u.id);
+  }
+  return ayrinti;
 }
 
 // ─── Giden kutusu ───────────────────────────────────────────────────────────
@@ -539,7 +625,14 @@ export interface BildirimBaglami {
 export interface BildirimKaydi {
   yol: StokBildirimTuru;
   govde: Record<string, unknown> & { belge: number; surum: number; anahtar: string };
-  ozet: { tur: StokBelgeTuru | null; neden?: StokBeklemeNedeni; sayi?: number | null; uygulanmayan?: number };
+  ozet: {
+    tur: StokBelgeTuru | null;
+    neden?: StokBeklemeNedeni;
+    sayi?: number | null;
+    uygulanmayan?: number;
+    /** Sayım sonucunda perakende kimliğiyle değil koduyla eşlenen satırlar (`SayimSonucu.kodla`; yoksa alan yok) */
+    kodla?: [number, string][];
+  };
 }
 
 /** Tekrar anahtarı (8–80, `[A-Za-z0-9_-]`): kayıt açılırken bir kez */
@@ -575,10 +668,22 @@ const uygulandiAnahtari = (id: number) => `uygulandi:${id}`;
 /** Bu sürümün sonucu hesaplanıp kuyruğa yazıldı mı */
 export const sonucYazildi = (t: Tx, b: { id: number; surum: number }) => !!kayitBul(t, sonucAnahtari(b));
 
+/** Belgenin kasada hesaplanan son sonucunun kaydı (onaylanan sürüm o sonuçtan sonradır); yoksa null */
+function sonSonuc(t: Tx, b: { id: number }): BildirimKaydi | null {
+  const r = t
+    .select({ payload: schema.outbox.payload })
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), eq(schema.outbox.kind, 'sonuc'), like(schema.outbox.dedupeKey, `sonuc:${b.id}:%`)))
+    .orderBy(desc(schema.outbox.id))
+    .limit(1)
+    .get();
+  return (r?.payload as BildirimKaydi | undefined) ?? null;
+}
+
 /** Sayım sonucunu giden kutusuna yazar (aynı sürüm için bir kez) */
 export function sonucuKuyrugaYaz(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>, s: SayimSonucu, g: BildirimBaglami, now: number): boolean {
   if (sonucYazildi(t, b)) return false;
-  kayitYaz(t, sonucAnahtari(b), { yol: 'sonuc', govde: { ...govdeOf(g, b), satirlar: s.satirlar, sayilmayanlar: s.sayilmayanlar, kasadaYok: s.kasadaYok, disarida: s.disarida }, ozet: { tur: 'sayim' } }, now);
+  kayitYaz(t, sonucAnahtari(b), { yol: 'sonuc', govde: { ...govdeOf(g, b), satirlar: s.satirlar, sayilmayanlar: s.sayilmayanlar, kasadaYok: s.kasadaYok, disarida: s.disarida }, ozet: { tur: 'sayim', ...(s.kodla.length ? { kodla: s.kodla } : {}) } }, now);
   return true;
 }
 
@@ -667,8 +772,31 @@ function uygulandiDepoBakiyeleri(t: Tx, depolar: readonly number[], uygulanan: r
 }
 
 /**
+ * Belgenin defterdeki sırası (`stock_docs_applied.sira`): belge yazılmadan önceki en büyük hareket numarası. En üstteki
+ * hareketler silinmişse (deneme günü) sıra, uygulanmış belgelerin en büyük sırasının altına düşmez: sonra uygulanan belge
+ * hareketi olmayan önceki belgenin önüne geçmez
+ */
+function belgeSirasi(t: Tx): number {
+  const M = schema.stockMoves;
+  const D = schema.stockDocsApplied;
+  const hareket = t.select({ n: sql<number>`coalesce(max(${M.id}), 0)` }).from(M).get()?.n ?? 0;
+  const belge = t.select({ n: sql<number>`coalesce(max(${D.sira}), 0)` }).from(D).get()?.n ?? 0;
+  return Math.max(Number(hareket), Number(belge));
+}
+
+/**
+ * Belgenin uygulandığı an. Hareketi olmayan belge sırayı ilerletmez: ardından uygulananın sırası aynıdır ve yerini bu an
+ * belirler. Kasanın saati ilerlememiş ya da geri alınmışsa an, aynı sıradaki belgelerin en sonuncusunu 1 ms geçer
+ */
+function uygulamaAni(t: Tx, sira: number, now: number): number {
+  const D = schema.stockDocsApplied;
+  const son = t.select({ n: sql<number | null>`max(${D.appliedAt})` }).from(D).where(eq(D.sira, sira)).get()?.n;
+  return son == null ? now : Math.max(now, Number(son) + 1);
+}
+
+/**
  * Onaylı belgeyi TEK işlemde uygular: hareketler (`ref` belge, `effective_at` etkin an, yeri), bakiyeler (depoda deponun
- * bakiyesi de), `stock_docs_applied`, denetim kaydı ve `uygulandi` bildirimi (konuşulan seviye 3 ve üstünde, belge bir
+ * bakiyesi de), `stock_docs_applied` (belgenin sırası ve sayımın ayrıntısıyla), denetim kaydı ve `uygulandi` bildirimi (konuşulan seviye 3 ve üstünde, belge bir
  * depoya dokunduysa `depoBakiyeleri` ile); aynı belgenin bekleyen durum bildirimi kalkar. Belge uygulanmışsa hiçbir şey
  * yazmaz (false). Olay çağıranın `fx.flush()`'ıyla, işlemden sonra
  */
@@ -676,9 +804,11 @@ export function belgeyiUygula(t: Tx, fx: Effects, b: Exclude<StokBelgesi, { duru
   if (uygulanmis(t, b.id)) return false;
   const tur = b.tur === 'sayim' ? (b.acilis ? 'acilis' : 'sayim') : b.tur;
   const ref = String(b.id);
-  for (const m of k.hareketler) belgeHareketiYaz(t, { productId: m.productId, qty: m.qty, type: tur, ref, effectiveAt: m.an, locationId: m.locationId }, now);
+  const sira = belgeSirasi(t);
+  const uygulandi = uygulamaAni(t, sira, now);
+  for (const m of k.hareketler) belgeHareketiYaz(t, { productId: m.productId, qty: m.qty, type: tur, ref, effectiveAt: m.an, locationId: m.locationId }, uygulandi);
   const egitim = g.egitim;
-  t.insert(schema.stockDocsApplied).values({ panelDocId: b.id, kind: b.tur, isaret: b.surum, appliedAt: now, egitim }).run();
+  t.insert(schema.stockDocsApplied).values({ panelDocId: b.id, kind: b.tur, isaret: b.surum, appliedAt: uygulandi, egitim, sira, detail: k.ayrinti ?? null }).run();
   const urunler = [...new Set(k.uygulanan.map((m) => m.productId))];
   const bakiye = new Map(
     urunler.length
