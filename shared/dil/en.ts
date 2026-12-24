@@ -1611,7 +1611,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.belgeler.okut': 'Scan',
   'stok.belgeler.okutBelge': 'Scan: {belge}',
   'stok.kapsam.tam': 'Full count',
-  'stok.kapsam.bolum': 'Section count',
+  'stok.kapsam.bolum': 'Category count',
   'stok.okutma.etiket.sayim': 'Stock count scanning',
   'stok.okutma.etiket.mal_kabul': 'Goods receipt scanning',
   'stok.okutma.etiket.cikis': 'Write-off scanning',

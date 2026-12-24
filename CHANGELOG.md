@@ -8,6 +8,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 - Mağaza kasasına etiket yazıcısı takılınca fişler fiş yazıcısından çıkmaya devam eder: etiket yazıcısı kendiliğinden fiş
   yazıcısı seçilmez, Yönetim › Ayarlar ve yedek › Fiş yazıcısı onu "etiket yazıcısı" diye gösterir.
+- Mağazada Yönetim › Stok'taki bölüm sayımının adı Kategori sayımı oldu.
 
 ## 0.104.0 (24 Aralık 2026)
 

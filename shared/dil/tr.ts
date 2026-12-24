@@ -1660,7 +1660,7 @@ export const tr = {
   'stok.belgeler.okut': 'Okut',
   'stok.belgeler.okutBelge': 'Okut: {belge}',
   'stok.kapsam.tam': 'Tam sayım',
-  'stok.kapsam.bolum': 'Bölüm sayımı',
+  'stok.kapsam.bolum': 'Kategori sayımı',
   'stok.okutma.etiket.sayim': 'Sayım okutması',
   'stok.okutma.etiket.mal_kabul': 'Mal kabul okutması',
   'stok.okutma.etiket.cikis': 'Stok çıkışı okutması',
