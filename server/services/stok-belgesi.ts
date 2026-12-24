@@ -544,7 +544,9 @@ export function uygulamaKarari(
 /**
  * Uygulanan sayımın saklanan ayrıntısı (`StokSayimAyrintisi`; yazmaz, belgenin hareketleri yazılmadan önce çağrılır).
  * Panelde reddedilen satırları kasanın son sonucu söyler (onaylı belge taşımaz): sonuçta olup onaylı belgede olmayan satır,
- * kasada karşılığı bulunmamış olan dahil. Sonuç kaydı yoksa (başka kurulum) bilinmiyordur, null
+ * kasada karşılığı bulunmamış olan dahil. Sonuç kaydı yoksa (başka kurulum) bilinmiyordur, null. Sonucun `satirlar`'ındaki
+ * her satırın kasada ürünü vardı: ürünü bulunamayan (koduyla eşlenmiş, `ozet.kodla`'yı yazmayan sürümün sonucu)
+ * `reddedilenEksik` ile işaretlenir
  */
 function sayimAyrintisi(
   t: Tx,
@@ -555,15 +557,18 @@ function sayimAyrintisi(
   const onayli = new Set([...b.satirlar, ...b.sifirla].map((s) => s.perakendeId));
   const sonuc = sonSonuc(t, b);
   let reddedilen: StokSayimAyrintisi['reddedilen'] = null;
+  let eksik = false;
   if (sonuc) {
     const grupta = new Set(o.grupReddi.map((r) => r[0]));
     const kodla = new Map(sonuc.ozet.kodla ?? []);
     const urunu = (perakendeId: number) => esle(h, { perakendeId, barkod: null, sku: null })?.id ?? kodla.get(perakendeId) ?? null;
     const kalan = (perakendeId: number) => !onayli.has(perakendeId) && !grupta.has(perakendeId);
     const g = sonuc.govde as unknown as Pick<SayimSonucu, 'satirlar' | 'kasadaYok'>;
+    const urunlu = g.satirlar.filter((r) => kalan(r[0])).map(([id, bek, fark]): [number, string | null, number, null] => [id, urunu(id), bek + fark, null]);
+    eksik = urunlu.some((r) => r[1] === null);
     reddedilen = [
       ...o.grupReddi,
-      ...g.satirlar.filter((r) => kalan(r[0])).map(([id, bek, fark]): [number, string | null, number, null] => [id, urunu(id), bek + fark, null]),
+      ...urunlu,
       ...g.kasadaYok.filter(kalan).map((id): [number, string | null, null, null] => [id, urunu(id), null, null]),
     ];
   } else if (o.grupReddi.length) reddedilen = o.grupReddi;
@@ -577,6 +582,7 @@ function sayimAyrintisi(
     sayilmayanlar: b.sayilmayanlar,
     satirlar: o.satirlar,
     reddedilen,
+    ...(eksik ? { reddedilenEksik: true as const } : {}),
     uygulanmayan: o.uygulanmayan,
     disarida: [],
   };
@@ -776,6 +782,16 @@ function belgeSirasi(t: Tx): number {
 }
 
 /**
+ * Belgenin uygulandığı an. Hareketi olmayan belge sırayı ilerletmez: ardından uygulananın sırası aynıdır ve yerini bu an
+ * belirler. Kasanın saati ilerlememiş ya da geri alınmışsa an, aynı sıradaki belgelerin en sonuncusunu 1 ms geçer
+ */
+function uygulamaAni(t: Tx, sira: number, now: number): number {
+  const D = schema.stockDocsApplied;
+  const son = t.select({ n: sql<number | null>`max(${D.appliedAt})` }).from(D).where(eq(D.sira, sira)).get()?.n;
+  return son == null ? now : Math.max(now, Number(son) + 1);
+}
+
+/**
  * Onaylı belgeyi TEK işlemde uygular: hareketler (`ref` belge, `effective_at` etkin an, yeri), bakiyeler (depoda deponun
  * bakiyesi de), `stock_docs_applied` (belgenin sırası ve sayımın ayrıntısıyla), denetim kaydı ve `uygulandi` bildirimi (konuşulan seviye 3 ve üstünde, belge bir
  * depoya dokunduysa `depoBakiyeleri` ile); aynı belgenin bekleyen durum bildirimi kalkar. Belge uygulanmışsa hiçbir şey
@@ -786,9 +802,10 @@ export function belgeyiUygula(t: Tx, fx: Effects, b: Exclude<StokBelgesi, { duru
   const tur = b.tur === 'sayim' ? (b.acilis ? 'acilis' : 'sayim') : b.tur;
   const ref = String(b.id);
   const sira = belgeSirasi(t);
-  for (const m of k.hareketler) belgeHareketiYaz(t, { productId: m.productId, qty: m.qty, type: tur, ref, effectiveAt: m.an, locationId: m.locationId }, now);
+  const uygulandi = uygulamaAni(t, sira, now);
+  for (const m of k.hareketler) belgeHareketiYaz(t, { productId: m.productId, qty: m.qty, type: tur, ref, effectiveAt: m.an, locationId: m.locationId }, uygulandi);
   const egitim = g.egitim;
-  t.insert(schema.stockDocsApplied).values({ panelDocId: b.id, kind: b.tur, isaret: b.surum, appliedAt: now, egitim, sira, detail: k.ayrinti ?? null }).run();
+  t.insert(schema.stockDocsApplied).values({ panelDocId: b.id, kind: b.tur, isaret: b.surum, appliedAt: uygulandi, egitim, sira, detail: k.ayrinti ?? null }).run();
   const urunler = [...new Set(k.uygulanan.map((m) => m.productId))];
   const bakiye = new Map(
     urunler.length

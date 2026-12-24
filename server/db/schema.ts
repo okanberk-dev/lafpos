@@ -1055,8 +1055,12 @@ export const stockLocationBalances = sqliteTable(
  * (server/services/stok-sayim-duzelt.ts); eski sayımda boştur
  */
 export interface StokSayimAyrintisi {
-  /** Ayrıntıyı uygulayan kasa mı yazdı, sonradan panelin arşivinden mi geldi (ürünler o günün değil bugünün kataloğuyla) */
-  kaynak: 'kasa' | 'panel';
+  /**
+   * `kasa`: ayrıntıyı belgeyi uygulayan kasa yazdı. `panel`: sonradan panelin arşivinden geldi, ürünler o günün değil bugünün
+   * kataloğuyla (hareketler başka eşlemeyle yazılmış olabilir). `geri`: belge arşivden geri kondu, hareketleri de bu
+   * ayrıntıdan yazıldı
+   */
+  kaynak: 'kasa' | 'panel' | 'geri';
   /** Sayılan yer: iç depo ya da null (Mağaza) */
   yer: number | null;
   /** Sayımın bitiş anı: sıfırlanan ürünün hareketi bu anladır */
@@ -1072,6 +1076,8 @@ export interface StokSayimAyrintisi {
   satirlar: [number, string | null, number, number][];
   /** Sayılıp panelde onaylanmayan satırlar, aynı biçimde (bilinmeyen değer null); null: hangileri olduğu bilinmiyor */
   reddedilen: [number, string | null, number | null, number | null][] | null;
+  /** Reddedilen bir satırın kasada ürünü vardı ama hangisi olduğu yazılmamış (eski sürümün hesapladığı sonuç): `reddedilen`'de ürünü null */
+  reddedilenEksik?: true;
   /** Onaylanıp uygulanmayan satırlar: `[perakende kimliği, kasa ürünü]` (karşılığı yok, kesirli birim, hizmet) */
   uygulanmayan: [number, string | null][];
   /**

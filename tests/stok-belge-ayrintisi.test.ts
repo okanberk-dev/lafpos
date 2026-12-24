@@ -70,6 +70,8 @@ interface SayimAyari {
   acilis?: boolean;
   /** Panelde onaylanmayan satırlar */
   red?: number[];
+  /** Kasa sonucu hesapladıktan sonra, onaydan önce */
+  sonuctanSonra?: (id: number) => void;
 }
 /** Sayımların saati: her sayım öncekinden bir dakika sonra yapılmış (hepsi mal kabullerden sonra, şimdiden önce) */
 let saat = Date.now() - 40 * DK;
@@ -82,6 +84,7 @@ async function say(id: number, satirlar: [number, number][], o: SayimAyari = {})
   await liste({ ...ortak, surum: 1, durum: 'kasada', satirlar: satirlar.map(([k, n], i) => [k, ...kod(k), n, okutma(i), okutma(i)]) });
   const sonuc = panel.govdeler.filter((g) => g.yol === 'sonuc').at(-1)!.body as { belge: number; satirlar: [number, number, number, number][]; sayilmayanlar: [number, number][] };
   expect(sonuc.belge).toBe(id);
+  o.sonuctanSonra?.(id);
   const fark = new Map(sonuc.satirlar.map((s) => [s[0], s[2]]));
   await liste({
     ...ortak, surum: 2, durum: 'onaylandi', onaylandi: iso(Date.now()), onaylayan: 'Onaylayan', egitim, sayilmayanlar: o.sifirla ? 'sifirla' : 'degistirme',
@@ -192,6 +195,34 @@ describe('sayımın ayrıntısı', () => {
     expect(bakiye(u[1]!)).toBe(9);
   });
 
+  it('eski sürümün hesapladığı sonuçta koduyla eşlenen satırın ürünü yazmaz: ayrıntı bunu işaretler, eklenen sıfırlama satırı kesin sayılmaz', async () => {
+    // 1 numara satılıp bitmiş: bitişte beklenen 0
+    await liste({ id: 40, surum: 1, tur: 'cikis', durum: 'onaylandi', onaylandi: iso(saat + 1_000), onaylayan: 'Onaylayan', neden: 'numune', satirlar: [[1, null, null, bakiye(u[1]!)]] });
+    expect(bakiye(u[1]!)).toBe(0);
+    const O = client.schema.outbox;
+    const eskiSonuc = (id: number) => {
+      const r = client.db.select().from(O).all().find((x) => x.dedupeKey === `sonuc:${id}:1`)!;
+      const p = structuredClone(r.payload) as { ozet: { kodla?: unknown } };
+      expect(p.ozet.kodla).toEqual([[2, u[1]]]);
+      delete p.ozet.kodla;
+      client.db.update(O).set({ payload: p }).where(eq(O.id, r.id)).run();
+    };
+    const yeni = await say(41, [[2, 9], [4, 5]], { sifirla: true, red: [2] });
+    expect(yeni.detay.reddedilen!.map((r) => r.slice(0, 3))).toEqual([[2, u[1], 9]]);
+    expect(yeni.detay.reddedilenEksik).toBeUndefined();
+    const eski = await say(42, [[2, 9], [4, 5]], { sifirla: true, red: [2], sonuctanSonra: eskiSonuc });
+    expect(eski.detay.reddedilen!.map((r) => r.slice(0, 3))).toEqual([[2, null, 9]]);
+    expect(eski.detay.reddedilenEksik).toBe(true);
+    expect(eski.detay.disarida).not.toContain(u[1]);
+    // Kasada karşılığı hiç olmamış satır eksik değildir
+    const yok = await say(43, [[77, 9], [4, 5]], { sifirla: true, red: [77] });
+    expect([yok.detay.reddedilen!.map((r) => r.slice(0, 3)), yok.detay.reddedilenEksik]).toEqual([[[77, null, null]], undefined]);
+    // Stoğu bitiren hareket silinseydi 42'nin ekleyeceği satır "rafa bakılmalı" diye döner
+    const d = { hareketler: hareketler().map((m) => (m.ref === '40' ? { ...m, type: 'satis' as const, ref: 'satis-40' } : m)), belgeler: [belge(41), belge(42)] };
+    const x = duzelt.sayimlariDuzelt(d, { silinen: d.hareketler.filter((m) => m.ref === 'satis-40').map((m) => m.id) });
+    expect(x.sifirlanan.filter((s) => s.productId === u[1])).toMatchObject([{ belge: 42, kesin: false }]);
+  });
+
   it('depoda bölüm sayımı, sayılmayanlar değişmesin: yer, bölümün ürünleri; dokunulmayan listesi boş', async () => {
     const s = await say(13, [[3, 6]], { depo: DEPO, bolum: [3, 6, 88] });
     expect(s.detay).toMatchObject({ yer: DEPO, kapsam: 'bolum', kapsamUrunler: [[3, u[3]], [6, u[6]], [88, null]], sayilmayanlar: 'degistirme', reddedilen: [], uygulanmayan: [], disarida: [] });
@@ -253,6 +284,27 @@ describe('kasanın yazdığı kayıt yeniden hesaba yeter', () => {
     expect([b.depo.get(`${DEPO}:${u[3]}`), b.depo.get(`${DEPO}:${u[6]}`)]).toEqual([6, 2]);
     // Hesap hiçbir şey yazmadı
     expect(defter()).toEqual(once);
+  });
+
+  it('aynı sıradaki belgeler saat ilerlemese ya da geri alınsa da uygulandıkları sırada durur', async () => {
+    const okuma = (id: number) => {
+      const r = hizmet.belgeOku({ id, surum: 2, tur: 'sayim', durum: 'onaylandi', onaylandi: iso(saat), kapsam: 'bolum', kapsamUrunler: [3], bitti: iso(saat), egitim, sayilmayanlar: 'degistirme', satirlar: [] });
+      if (!r.ok || r.belge.durum !== 'onaylandi') throw new Error('okunamadı');
+      return r.belge;
+    };
+    const { Effects } = await import('../server/lib/effects');
+    const an = Date.now();
+    // Numaralar uygulama sırasının tersine
+    for (const [id, now] of [[59, an], [58, an], [57, an - 60 * DK]] as const)
+      client.tx((t) => {
+        const b = okuma(id);
+        const k = hizmet.uygulamaKarari(t, b, { fark: 0, simdi: now, egitim });
+        if (k.tur !== 'uygula') throw new Error('uygulanmadı');
+        expect(hizmet.belgeyiUygula(t, new Effects(), b, k, { v: 3, sube: 'marina', kasa: 'k', egitim, fark: 0 }, now)).toBe(true);
+      });
+    expect(new Set([59, 58, 57].map((id) => belge(id).sira)).size).toBe(1);
+    expect([59, 58, 57].map((id) => belge(id).appliedAt - an)).toEqual([0, 1, 2]);
+    expect(duzelt.belgeleriSirala(defter()).slice(-3).map((b) => b.panelDocId)).toEqual([59, 58, 57]);
   });
 
   it('en üstteki hareketler silinmişken uygulanan belge, önceki belgenin önüne geçmez', async () => {
