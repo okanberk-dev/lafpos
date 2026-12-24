@@ -937,6 +937,9 @@ const ROUTES = {
     // İade (KP-17a, önceki günlerin fişinden) yalnız mağazada ve iade özelliği açıkken: kafe kasasında adresle açılmaz,
     // ana ekrana döner (LANDS). Mağazada arama, döküm ve iade e2e/perakende.mjs'te
     '/iade',
+    // Etiket bas yalnız etiket basımı açık mağazada: kafe kasasında adresle açılmaz, ana ekrana döner (LANDS). Mağazada
+    // okutma, eski fiyat sorusu ve deneme yazıcısına baskı e2e/perakende.mjs'te
+    '/etiket',
     // Sık sorulan sorular (sohbet balonları) ve açık bir yanıt: yanıt balonu, L'Af karosu, ekran adı etiketleri
     '/yardim',
     state('/yardim', 'yanit', async (page) => {
@@ -1026,8 +1029,8 @@ const openingCorrect = state('/kasa', 'acilis-duzelt', async (page) => {
 for (const role of ['patron', 'kasa']) ROUTES[role].splice(ROUTES[role].indexOf(dayCloseBulk) + 1, 0, openingCorrect);
 
 /** Kendiliğinden başka adrese geçen ekranlar: "/satis" boş tezgâh satışını açıp adisyona geçer */
-// Kafe kasasında kapalı ekran (Stok, KP-16a; İade, KP-17a) adresle açılmaz: kişi ana ekranına döner (taramanın patronu Masalar'a)
-const LANDS = { '/satis': '/adisyon/', '/yonetim/stok': '/masalar', '/iade': '/masalar' };
+// Kafe kasasında kapalı ekran (Stok, KP-16a; İade, KP-17a; Etiket bas) adresle açılmaz: kişi ana ekranına döner (taramanın patronu Masalar'a)
+const LANDS = { '/satis': '/adisyon/', '/yonetim/stok': '/masalar', '/iade': '/masalar', '/etiket': '/masalar' };
 
 const slug = (route) => route.replace(/^\/|^@/, '').replace(/[/?=&]+/g, '-') || 'kok';
 

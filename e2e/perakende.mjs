@@ -129,17 +129,21 @@
  *   kurulumunun hatası, şube adı ve Merkez uyarısı, buluttan çekimin hatası, kişi ve ürün adları. Bu ekranlar Türkçe
  *   taramada gezilmez.
  *
+ * - Etiket bas (`etiketAkisi`, akış koşusunda da): İşlemler › Print labels, okutma, eski fiyat sorusu, önizleme, deneme
+ *   yazıcısına giden baytlar ve baskı sürerken okutma; 320 px telefon ve bilgisayar, İngilizce. Müdürün deneme etiketi.
+ *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
 import Database from 'better-sqlite3';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tsImport } from 'tsx/esm/api';
 import { z } from 'zod';
 import { fisGorselindenCoz } from './barkod-coz.mjs';
 import { freePort, openContext as baglamAc, overflowReport, PINS, ROOT, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
 
-const PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'] };
+const PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod', 'mobilpara', 'stok', 'iade', 'etiket'] };
 /**
  * Bu betiğin ekranları cihazda Türkçe seçilmiş gibi açılır: şubenin dili İngilizce, seçimsiz cihaz şubenin dilinde açılır
  * (KS04), denetimler Türkçe metinlerle yazıldı. İngilizce kasa `{ dil: 'en' }`, seçimsiz cihaz `{}` ile açar (`ekranDili`)
@@ -208,6 +212,20 @@ const odemeMpesa = state('@satis', 'odeme-mpesa', async (page) => {
 const islemler = state('@satis', 'islemler', async (page) => {
   await page.getByRole('button', { name: 'İşlemler', exact: true }).first().click({ timeout: 5000 });
   await page.getByRole('dialog', { name: 'İşlemler' }).waitFor({ timeout: 5000 });
+});
+
+/** Etiket bas: indirimdekiler listede, eski fiyat sorusu, önizleme ve yazıcının ayarı açık */
+const etiketDolu = state('/etiket', 'indirimdekiler', async (page) => {
+  await page.getByRole('button', { name: 'İndirimdekiler', exact: true }).click({ timeout: 5000 });
+  await page.getByText(/^\d+ ürün indirimde\./).waitFor({ timeout: 5000 });
+  await page.getByRole('button', { name: 'Evet', exact: true }).click({ timeout: 5000 });
+  await page.getByRole('switch', { name: /^Eski fiyat/ }).first().waitFor({ timeout: 5000 });
+  const ayar = page.getByText('Yazıcı ayarı', { exact: true });
+  if (await ayar.count()) await ayar.click({ timeout: 5000 });
+});
+const etiketKategori = state('/etiket', 'kategoriler', async (page) => {
+  await page.getByRole('button', { name: 'Kategoriden', exact: true }).click({ timeout: 5000 });
+  await page.getByRole('dialog', { name: 'Kategori seçin' }).waitFor({ timeout: 5000 });
 });
 
 /** İşlemler › Müşteri seç (KS15): müşteri penceresi; damga kartı ve "adisyon" sözü yok */
@@ -541,10 +559,13 @@ const musteriSiparisi = state('/yonetim/musteri-ekrani', 'siparis-onizleme', asy
  */
 const ROUTES = {
   giris: [sinif('/giris', 'temiz')],
-  kasa: [sinif('/satis', 'satis'), sinif('@satis', 'satis'), sinif(islemler, 'satis'), sinif(musteriSec, 'satis'), sinif(grupSecenekleri, 'satis'), sinif(musteriEkraniPenceresi, 'satis'), sinif(odeme, 'satis'), sinif(odemeMpesa, 'satis'), sinif('/siparisler', 'satis'), sinif('/kasa', 'temiz'), sinif('/iade', 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
+  kasa: [sinif('/satis', 'satis'), sinif('@satis', 'satis'), sinif(islemler, 'satis'), sinif(musteriSec, 'satis'), sinif(grupSecenekleri, 'satis'), sinif(musteriEkraniPenceresi, 'satis'), sinif(odeme, 'satis'), sinif(odemeMpesa, 'satis'), sinif('/siparisler', 'satis'), sinif('/kasa', 'temiz'), sinif('/iade', 'temiz'), sinif('/etiket', 'temiz'), sinif(etiketDolu, 'temiz'), sinif('/musteriler', 'temiz'), sinif('/yardim', 'temiz')],
   patron: [
     sinif('/kasa', 'temiz'),
     sinif('/iade', 'temiz'),
+    sinif('/etiket', 'temiz'),
+    sinif(etiketDolu, 'temiz'),
+    sinif(etiketKategori, 'temiz'),
     sinif('/yonetim/menu', 'temiz'),
     sinif(kategori, 'temiz'),
     sinif(urunArama, 'temiz'),
@@ -803,7 +824,7 @@ export async function runPerakende(browser) {
   }
   const server = await startServer({
     jobs: true,
-    env: { LAFMALIYET_URL: adres, LAFMALIYET_SYNC_SECRET: 'p'.repeat(40) },
+    env: { LAFMALIYET_URL: adres, LAFMALIYET_SYNC_SECRET: 'p'.repeat(40), ASILPOS_ETIKET_SANAL: '1' },
     prepare: (dataDir) => writeFileSync(join(dataDir, 'kurulum-kodu.json'), JSON.stringify({ adres, kod: 'Magaza_kurulumu-'.repeat(2) })),
   });
   try {
@@ -917,6 +938,7 @@ export async function runPerakende(browser) {
       await musteriAkisi(browser, server, a, yastik, failures, denetle);
       await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
+      await etiketAkisi(browser, server, a, yastik, failures, denetle);
       await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
       await malKabulAkisi(browser, server, a, fake, failures, denetle);
       await sayimAkisi(browser, server, a, fake, failures, denetle);
@@ -1078,6 +1100,7 @@ export async function runPerakende(browser) {
     await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
     // Müşteri ekranı (KS17): kasiyer Türkçe, ekran şubenin dilinde; "Kasa 2"; 320 px telefonda ve bilgisayarda
     await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
+    await etiketAkisi(browser, server, a, yastik, failures, denetle);
     // Yanlış girilen açık hesap tahsilatının aynı gün iptali (KS33): İngilizce kasada, 320 px telefonda ve bilgisayarda
     await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
     // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
@@ -5703,6 +5726,159 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
         if (son?.status === 'acik') await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
       }
     }
+  }
+}
+
+/**
+ * Etiket bas (deneme yazıcısıyla; ASILPOS_ETIKET_SANAL): seçimsiz (İngilizce) kasada satışın İşlemler menüsünden açılır.
+ * Odak adet kutusundayken okutulan ürün listeye girer, kutudaki sayı değişmez; pencere açıkken okutma ürün eklemez. Eski
+ * fiyat sorusu yanıtlanmadan basılmaz. "Print"ten hemen sonra okutulan ürün ikinci iş başlatmaz, sonraki listenin ilk ürünü
+ * olur. Deneme yazıcısına giden baytlar ortak çizimin (shared/etiket-cizim.ts, etiket-dil.ts) aynısı, ekrandaki önizleme de
+ * noktası noktasına o görüntüdür
+ */
+async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
+  const YASTIK = '6001234500012';
+  const KUMAS = '6001234500029';
+  const [cizim, dil, etiket] = await Promise.all(['etiket-cizim', 'etiket-dil', 'etiket'].map((x) => tsImport(join(ROOT, `shared/${x}.ts`), import.meta.url)));
+  const rulo = etiket.RULO_HAZIR['50x30'];
+  const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
+  const raster = {
+    yastik: cizim.etiketCiz({ ad: 'Cotton Pillow', nitelik: 'White · 50x70', fiyat: 189_000, eskiFiyat: 229_000, birim: '', barkod: YASTIK, sku: 'PIL-WHT-5070', para }, rulo),
+    kumas: cizim.etiketCiz({ ad: 'Linen Fabric', nitelik: '', fiyat: 120_000, eskiFiyat: null, birim: '/ m', barkod: KUMAS, sku: null, para }, rulo),
+  };
+  const dosya = join(server.dataDir, 'etiket-sanal.bin');
+  const giden = () => {
+    try {
+      return readFileSync(dosya);
+    } catch {
+      return Buffer.alloc(0);
+    }
+  };
+  for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
+    const where = `perakende · ${viewport} · etiket`;
+    let adim = 'satış';
+    let satis = null;
+    const isler = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/etiket/is') isler.push(r.postDataJSON());
+    });
+    const adet = (ad) => page.getByRole('textbox', { name: `${ad}: number of labels` });
+    const bekle = (ad, n) => until(async () => (await adet(ad).inputValue()) === String(n), 8000, `${ad} için ${n} etiket yok`);
+    const tara = async (ad) => {
+      await settle(page);
+      const metin = await page.evaluate(() => [document.querySelector('main')?.innerText ?? document.body.innerText, ...[...document.querySelectorAll('main [aria-label], main [placeholder]')].flatMap((e) => [e.getAttribute('aria-label') ?? '', e.getAttribute('placeholder') ?? ''])].join('\n'));
+      const turkce = metin.split('\n').filter((x) => TR_INGILIZCE.test(x));
+      if (turkce.length) failures.push(`${where} · ${ad}: İngilizce ekranda Türkçe: ${turkce.slice(0, 4).join(' | ')}`);
+      await denetle(page, [...problems], { viewport, role: 'kasa', ad: `/etiket › ${ad}`, sinif: 'temiz', slug: `etiket-akis-${ad}` });
+      problems.length = 0;
+    };
+    try {
+      satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+      await a.call('kasa', 'POST', `/orders/${satis.id}/items`, { items: [{ productId: yastik.id, qty: 1 }] });
+      await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.getByRole('button', { name: 'Actions', exact: true }).first().click({ timeout: 5000 });
+      await page.getByRole('dialog', { name: 'Actions' }).getByRole('button', { name: /^Print labels/ }).click({ timeout: 5000 });
+      await page.waitForURL((u) => u.pathname === '/etiket', { timeout: 8000 });
+      await page.getByRole('link', { name: 'Back to sale' }).waitFor({ timeout: 8000 });
+      await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
+      await page.getByRole('heading', { level: 1 }).click();
+
+      adim = 'okutma';
+      await okut(page, YASTIK);
+      await bekle('Cotton Pillow', 1);
+      await adet('Cotton Pillow').click();
+      await okut(page, KUMAS);
+      await bekle('Linen Fabric', 1);
+      await bekle('Cotton Pillow', 1);
+      await okut(page, YASTIK);
+      await bekle('Cotton Pillow', 2);
+
+      adim = 'pencere açıkken okutma';
+      await page.getByRole('button', { name: 'From a category', exact: true }).click({ timeout: 5000 });
+      const pencere = page.getByRole('dialog', { name: 'Choose a category' });
+      await pencere.waitFor({ timeout: 5000 });
+      await okut(page, YASTIK);
+      await page.getByText('The scanned product was not added: close the open window first').first().waitFor({ timeout: 5000 });
+      await page.keyboard.press('Escape');
+      await pencere.waitFor({ state: 'hidden', timeout: 5000 });
+      await bekle('Cotton Pillow', 2);
+
+      adim = 'eski fiyat sorusu';
+      const dugme = page.locator('[data-etiket-bas]');
+      await page.getByText('1 product is discounted. Print the old price struck through?').waitFor({ timeout: 5000 });
+      if (await dugme.isEnabled()) failures.push(`${where}: eski fiyat sorusu yanıtlanmadan basılabiliyor`);
+      await tara('soru');
+      await page.getByRole('button', { name: 'Yes', exact: true }).click({ timeout: 5000 });
+      await page.getByRole('switch', { name: /^Old price/ }).waitFor({ timeout: 5000 });
+      await page.getByRole('button', { name: 'Print 3 labels, 2 discounted', exact: true }).waitFor({ timeout: 5000 });
+
+      adim = 'önizleme';
+      await page.getByRole('button', { name: 'Cotton Pillow: show in the preview', exact: true }).click({ timeout: 5000 });
+      const gorunen = () =>
+        page.locator('[data-etiket-onizleme]').evaluate((el) => {
+          const { data } = el.getContext('2d').getImageData(0, 0, el.width, el.height);
+          const out = new Array((el.width / 8) * el.height).fill(0);
+          for (let i = 0; i < data.length / 4; i++) if (data[i * 4] < 128) out[i >> 3] |= 0x80 >> (i & 7);
+          return out;
+        });
+      await until(async () => Buffer.from(await gorunen()).equals(Buffer.from(raster.yastik.bits)), 5000, 'önizleme yazıcıya giden görüntü değil');
+      await tara('liste');
+
+      adim = 'baskı ve hemen ardından okutma';
+      const once = giden().length;
+      await page.route('**/api/etiket/is', async (route) => {
+        await new Promise((r) => setTimeout(r, 700));
+        await route.continue();
+      });
+      await dugme.click({ timeout: 5000 });
+      await okut(page, KUMAS);
+      await page.getByText('3 labels sent to the printer').waitFor({ timeout: 15000 });
+      await bekle('Linen Fabric', 1);
+      if (await adet('Cotton Pillow').count()) failures.push(`${where}: basılan ürün listede kaldı`);
+      if (isler.length !== 1) failures.push(`${where}: ${isler.length} iş başladı (1 beklenirdi)`);
+      const beklenen = Buffer.concat([dil.etiketBaytlari('tspl', raster.kumas, { rulo, kopya: 1, koyuluk: 'normal' }), dil.etiketBaytlari('tspl', raster.yastik, { rulo, kopya: 2, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
+      const bayt = giden().subarray(once);
+      if (!bayt.equals(beklenen)) failures.push(`${where}: yazıcıya giden baytlar ortak çizimin aynısı değil (${bayt.length} bayt, beklenen ${beklenen.length})`);
+      await tara('basıldı');
+
+      adim = 'tekrar bas ve satışa dönüş';
+      await page.getByRole('button', { name: 'Print again', exact: true }).click({ timeout: 5000 });
+      await bekle('Cotton Pillow', 2);
+      if (await dugme.isEnabled()) failures.push(`${where}: yeni listede eski fiyat sorusu yeniden sorulmadı`);
+      await page.getByRole('link', { name: 'Back to sale' }).click({ timeout: 5000 });
+      await page.waitForURL((u) => u.pathname === `/adisyon/${satis.id}`, { timeout: 8000 });
+      for (const p of problems) failures.push(`${where}: ${p}`);
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-etiket-hata-${viewport}.png`) }).catch(() => undefined);
+    } finally {
+      await context.close().catch(() => undefined);
+      if (satis) await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
+    }
+  }
+  // Müdür: deneme etiketi yazıcıya gider, ölçü değişince önizlemenin ölçüsü de değişir
+  const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.mudur, {});
+  const where = 'perakende · bilgisayar · etiket yazıcısı';
+  try {
+    await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    const once = giden().length;
+    await page.getByRole('button', { name: 'Print a test label', exact: true }).click({ timeout: 5000 });
+    await page.getByText('Sent to the printer', { exact: true }).first().waitFor({ timeout: 8000 });
+    const deneme = Buffer.from(dil.etiketBaytlari('tspl', cizim.denemeEtiketi(rulo, 'Test label'), { rulo, kopya: 1, koyuluk: 'normal' }));
+    if (!giden().subarray(once).equals(deneme)) failures.push(`${where}: deneme etiketinin baytları beklenen değil`);
+    await page.getByRole('button', { name: '40 x 30', exact: true }).click({ timeout: 5000 });
+    await page.getByText('40 x 30 mm', { exact: true }).waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: '50 x 30', exact: true }).click({ timeout: 5000 });
+    await page.getByText('50 x 30 mm', { exact: true }).waitFor({ timeout: 5000 });
+    for (const p of problems) failures.push(`${where}: ${p}`);
+  } catch (e) {
+    failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-etiket-yazici-hata.png') }).catch(() => undefined);
+  } finally {
+    await context.close().catch(() => undefined);
   }
 }
 

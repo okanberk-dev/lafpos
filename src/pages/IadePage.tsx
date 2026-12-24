@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Printer, Receipt, RotateCcw, Search, ShieldAlert } from 'lucide-react';
-import { type FormEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Printer, Receipt, RotateCcw, Search, ShieldAlert } from 'lucide-react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { type DegisimDTO, degisimNo, type DegisimOnizleme } from '@shared/degisim';
 import { IADE_NEDENLERI, type IadeNedeni, iadeNo, varsayilanStokaDoner } from '@shared/iade';
@@ -10,6 +10,7 @@ import { islemKoduNormal } from '@shared/islem-kodu';
 import { fmtTime } from '@shared/time';
 import type { IadeAramaSatiri, IadeBelgesiDTO, IadeBugunSatiri, IadeSiparisDTO, OrderDTO } from '@shared/types';
 import { DegisimDugmesi } from '@/components/DegisimDugmesi';
+import { SatisaDon } from '@/components/SatisaDon';
 import { Button, buttonClass, IconButton } from '@/components/ui/Button';
 import { Chip, Field, Input, Segmented, Stepper, Toggle } from '@/components/ui/Field';
 import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice, PageHeader } from '@/components/ui/misc';
@@ -76,31 +77,6 @@ export default function IadePage() {
         {boot.day && !siparisId && !belge && !degisim && <BugununIadeleri />}
       </div>
     </Stage>
-  );
-}
-
-/**
- * Geldiği satışa dönüş: geçmişi geri sarar. İade'ye satıştan geçildiği için önceki kayıt o satıştır; satışın ikinci bir kaydı
- * oluşsaydı Geri ilk basışta bir şey yapmaz, satış ödendikten sonra da kapanan satışı açardı (orada okuyucu dinlemez). Önceki
- * kayıt yoksa İade'nin yerine satışın adresi geçer. İki yolda da tarayıcının Geri'si bitmiş iadeyi açmaz
- */
-function SatisaDon({ donus, ana }: { donus: string; ana?: boolean }) {
-  const t = useT();
-  const navigate = useNavigate();
-  const donuyor = useRef(false);
-  const geriSar = (e: MouseEvent) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !oncekiEkranVar(window.history.state)) return;
-    e.preventDefault();
-    // Çift dokunuş satıştan bir ekran daha geri gitmesin
-    if (donuyor.current) return;
-    donuyor.current = true;
-    navigate(-1);
-  };
-  return (
-    <Link to={donus} replace onClick={geriSar} className={buttonClass(ana ? 'primary' : 'secondary')}>
-      <ArrowLeft aria-hidden="true" className="size-4" />
-      {t('iade.satisaDon')}
-    </Link>
   );
 }
 

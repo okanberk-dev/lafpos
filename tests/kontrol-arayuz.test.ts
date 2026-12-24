@@ -842,10 +842,10 @@ describe('Roller sekmesi: kasanın bildirmediği mağaza yetkisi görünmez', ()
   /** Kafe kasasının özeti (profil varsayılan): rol setleri ek yetkisiz, patron satırı kasanın görünür setinin tamamı */
   const kafe = ROLES.map((rol) => ({ rol, izinler: suz(rol === 'patron' ? ALL_PERMISSIONS : ROLE_DEFAULTS[rol]), ozel: false, kisi: 1 }));
 
-  it('kafe kasası: iade.yap ve iade.onay satırı yok, toplam ve varsayılan onlarsız (Varsayılana dön görünmez)', () => {
-    expect(EK).toEqual(['iade.yap', 'iade.onay']);
+  it('kafe kasası: iade ve etiket yetkilerinin satırı yok, toplam ve varsayılan onlarsız (Varsayılana dön görünmez)', () => {
+    expect(EK).toEqual(['iade.yap', 'iade.onay', 'etiket.bas']);
     const g = rolYetkiGorunumu(kafe);
-    expect(g.toplam).toBe(ALL_PERMISSIONS.length - 2);
+    expect(g.toplam).toBe(ALL_PERMISSIONS.length - EK.length);
     const satirlar = g.gruplar.flatMap((x) => x.permissions);
     for (const p of EK) expect(satirlar).not.toContain(p);
     expect(satirlar).toHaveLength(g.toplam);

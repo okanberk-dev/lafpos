@@ -22,6 +22,7 @@ import { type Harness, PINS, startApp } from './harness';
 
 const KE_VERGI = { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] };
 const MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: KE_VERGI, ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'] } as const;
+const ETIKETLI = { ...MAGAZA, ozellikler: [...MAGAZA.ozellikler, 'etiket'] };
 const IADESIZ = { ...MAGAZA, ozellikler: ['barkod', 'mobilpara', 'stok'] } as const;
 const KAFE_KE = { v: 1, ulke: 'KE', isTuru: 'kafe', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: KE_VERGI, ozellikler: ['iade'] } as const;
 const profil = (p: unknown) => p as SubeProfili;
@@ -120,19 +121,21 @@ describe('kapı', () => {
     expect(ROLE_DEFAULTS.garson).not.toContain('iade.yap');
     // Kafede kişinin etkin yetkilerinden ve rol setlerinden süzülür: yanıtlar ve Uzaktan'a giden setler değişmez
     for (const p of [null, VARSAYILAN_PROFIL, profil(KAFE_KE), profil(IADESIZ)]) {
-      expect(ekYetkileriniSuz(ROLE_DEFAULTS.mudur, p)).toEqual(ROLE_DEFAULTS.mudur.filter((x) => !x.startsWith('iade.')));
+      expect(ekYetkileriniSuz(ROLE_DEFAULTS.mudur, p)).toEqual(ROLE_DEFAULTS.mudur.filter((x) => !x.startsWith('iade.') && x !== 'etiket.bas'));
     }
-    expect(ekYetkileriniSuz(ROLE_DEFAULTS.mudur, profil(MAGAZA))).toEqual([...ROLE_DEFAULTS.mudur]);
+    // Etiket basımı kendi özelliğiyle açılır (tests/etiket-kasa.test.ts)
+    expect(ekYetkileriniSuz(ROLE_DEFAULTS.mudur, profil(MAGAZA))).toEqual(ROLE_DEFAULTS.mudur.filter((x) => x !== 'etiket.bas'));
+    expect(ekYetkileriniSuz(ROLE_DEFAULTS.mudur, profil(ETIKETLI))).toEqual([...ROLE_DEFAULTS.mudur]);
   });
 
-  it('Personel çekmecesinin sayacı kafede iade yetkilerini saymaz (ana daldaki "x / y yetki açık")', () => {
+  it('Personel çekmecesinin sayacı kafede iade ve etiket yetkilerini saymaz (ana daldaki "x / y yetki açık")', () => {
     const kasiyer = effectivePermissions('kasiyer', { grant: [], revoke: [] }, {});
     const mudur = effectivePermissions('mudur', { grant: [], revoke: [] }, {});
     for (const p of [null, VARSAYILAN_PROFIL, profil(KAFE_KE), profil(IADESIZ)]) {
-      expect(yetkiSayaci(kasiyer, p)).toEqual({ acik: kasiyer.size - 1, toplam: ALL_PERMISSIONS.length - 2 });
-      expect(yetkiSayaci(mudur, p)).toEqual({ acik: mudur.size - 2, toplam: ALL_PERMISSIONS.length - 2 });
+      expect(yetkiSayaci(kasiyer, p)).toEqual({ acik: kasiyer.size - 2, toplam: ALL_PERMISSIONS.length - 3 });
+      expect(yetkiSayaci(mudur, p)).toEqual({ acik: mudur.size - 3, toplam: ALL_PERMISSIONS.length - 3 });
     }
-    expect(yetkiSayaci(mudur, profil(MAGAZA))).toEqual({ acik: mudur.size, toplam: ALL_PERMISSIONS.length });
+    expect(yetkiSayaci(mudur, profil(ETIKETLI))).toEqual({ acik: mudur.size, toplam: ALL_PERMISSIONS.length });
     // Çekmece sayacı bu yardımcıdan; ham ALL_PERMISSIONS.length ile değil
     const ekran = src('src/pages/admin/UsersAdmin.tsx');
     expect(ekran).toContain('yetkiSayaci(effective, profil)');

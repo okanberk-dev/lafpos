@@ -2442,7 +2442,7 @@ export const tr = {
   'etiket.is.bitti': '{n} etiket yazıcıya gönderildi',
   'etiket.is.iptal': 'Baskı durduruldu. Yazıcıya gönderilen: {n} / {toplam}',
   'etiket.is.yarida': 'Son iş {n} / {toplam} etikette kaldı',
-  'etiket.is.bekle.kagit': 'Etiket bitti ya da takıldı. Ruloyu takın, baskı kendiliğinden sürer. Rulo takılıysa Etiketi hizala’ya basın',
+  'etiket.is.bekle.kagit': 'Etiket bitti ya da takıldı. Ruloyu takın, baskı kendiliğinden sürer. Rulo takılıysa baskıyı durdurup Etiketi hizala’ya basın',
   'etiket.is.bekle.serit': 'Yazıcının şeridi bitti. Yeni şerit takın, baskı kendiliğinden sürer',
   'etiket.is.bekle.kapak': 'Yazıcının kapağı açık. Kapatın, baskı kendiliğinden sürer',
   'etiket.is.bekle.durakladi': 'Yazıcı duraklatılmış. Yazıcının üstündeki düğmeye basın, baskı kendiliğinden sürer',

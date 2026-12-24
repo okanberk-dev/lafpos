@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRightLeft, Ban, CircleDollarSign, CirclePause, Gift, Minus, MonitorSmartphone, MonitorUp, MoreHorizontal, Percent, Plus, Printer, RefreshCw, RotateCcw, ScanBarcode, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Ban, CircleDollarSign, CirclePause, Gift, Minus, MonitorSmartphone, MonitorUp, MoreHorizontal, Percent, Plus, Printer, RefreshCw, RotateCcw, ScanBarcode, Tag, Trash2, Undo2, UserRound, Wallet } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { cevir } from '@shared/dil';
@@ -32,6 +32,7 @@ import { hazirAd } from '@/lib/kafe-dil';
 import { degisimden, degisimSecimDurumu, iadeDurumu, useSetNavOrigin } from '@/lib/nav';
 import { type Okutma } from '@/lib/okuyucu/algilayici';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
+import { uyar } from '@/lib/okuyucu/uyari-sesi';
 import { hediyeFisiBas } from '@/lib/hediye-fisi';
 import { BillReceipt, printNow, satisGunuIsareti } from '@/lib/print';
 import { useEk } from '@/lib/profilKapisi';
@@ -139,32 +140,6 @@ const devirAcik = () => {
   return devir;
 };
 
-/** Kısa uyarı sesi ve titreşim (okunmayan barkod, birden çok eşleşme): ses kapalı ya da desteklenmiyorsa sessiz */
-let sesBaglami: AudioContext | null = null;
-function uyar() {
-  try {
-    navigator.vibrate?.([70, 40, 70]);
-  } catch {
-    /* titreşim yok */
-  }
-  try {
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    sesBaglami ??= new Ctor();
-    const ctx = sesBaglami;
-    const osc = ctx.createOscillator();
-    const kazanc = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.value = 220;
-    kazanc.gain.value = 0.04;
-    osc.connect(kazanc).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.16);
-  } catch {
-    /* ses yok */
-  }
-}
-
 /** Yanıtı alınamayan istek bir kez daha gider. Yalnız istek kimliği taşıyan (sunucunun yinelemeyi tanıdığı) istekler için */
 async function yinele<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -182,6 +157,7 @@ function Satis({ id }: { id: string }) {
   const boot = useBoot();
   const can = useCan();
   const iadeVar = useEk('magazaIade') && can('iade.yap');
+  const etiketVar = useEk('magazaEtiket') && can('etiket.bas');
   const navigate = useNavigate();
   const konum = useLocation();
   const qc = useQueryClient();
@@ -1119,6 +1095,7 @@ function Satis({ id }: { id: string }) {
       run: () => navigate('/iade', { state: degisimSecimDurumu(order.id) }),
       show: iadeVar && odemeAlir && editable && order.type === 'tezgah' && order.source === 'pos' && order.paid === 0 && !order.payments.some((p) => !p.refundedAt),
     },
+    { key: 'etiket', icon: <Tag />, label: t('etiket.baslik'), hint: t('etiket.menuIpucu'), run: () => navigate('/etiket', { state: iadeDurumu(order.id) }), show: !REMOTE && etiketVar },
     // Müşteri ekranı (KS17): cihazın ayarı, satışın durumuna bakmaz. Ekranı yalnız ödeme alan yazabildiğinden (sunucu) ona görünür
     {
       key: 'ekran',

@@ -35,6 +35,7 @@ const KitchenPage = yuklenebilir(() => import('./pages/KitchenPage'));
 const CashPage = yuklenebilir(() => import('./pages/cash/CashPage'));
 const DevicePage = lazy(() => import('./pages/DevicePage'));
 const IadePage = lazy(() => import('./pages/IadePage'));
+const EtiketPage = lazy(() => import('./pages/EtiketPage'));
 const CustomersPage = lazy(() => import('./pages/CustomersPage'));
 const ReservationsPage = lazy(() => import('./pages/ReservationsPage'));
 const ReportsPage = lazy(() => import('./pages/reports/ReportsPage'));
@@ -196,6 +197,7 @@ function Authed() {
           <Route path="/kasa" element={<Guard perm={['kasa.gun', 'kasa.hareket', 'odeme.al', 'rapor.gor']}><CashPage /></Guard>} />
           <Route path="/cihaz" element={<Guard perm={['odeme.al', 'ayar.yonet']}><DevicePage /></Guard>} />
           <Route path="/iade" element={<Guard perm="iade.yap"><IadePage /></Guard>} />
+          <Route path="/etiket" element={<Guard perm="etiket.bas"><EtiketPage /></Guard>} />
           <Route path="/musteriler" element={<Guard perm="cari.yonet"><CustomersPage /></Guard>} />
           <Route path="/rezervasyon" element={<Guard perm="rezervasyon.yonet"><ReservationsPage /></Guard>} />
           <Route path="/raporlar/*" element={<Guard perm="rapor.gor"><ReportsPage /></Guard>} />

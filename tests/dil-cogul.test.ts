@@ -37,6 +37,16 @@ describe('sayıya bakan kelime', () => {
     expect(cevir('en', 'merkez.kurulumSayisi', { sayi: 1, cevrimici: 1 })).toBe('1 installation · 1 online');
   });
 
+  it('etiket basımı: tek etikette ve tek üründe tekil', () => {
+    expect([1, 3].map((n) => cevir('en', 'etiket.bas', { n }))).toEqual(['Print 1 label', 'Print 3 labels']);
+    expect(cevir('en', 'etiket.basIndirimli', { n: 1, m: 1 })).toBe('Print 1 label, 1 discounted');
+    expect(cevir('en', 'etiket.soru', { n: 1 })).toBe('1 product is discounted. Print the old price struck through?');
+    expect([1, 2].map((n) => cevir('en', 'etiket.eskisiz', { n }))).toEqual(['1 product has no old price and gets a normal label', '2 products have no old price and get a normal label']);
+    expect(cevir('en', 'etiket.is.gonderilen', { n: 1, toplam: 1 })).toBe('1 of 1 label sent to the printer');
+    expect(cevir('en', 'etiket.is.bitti', { n: 1 })).toBe('1 label sent to the printer');
+    expect(cevir('en', 'etiket.ekle.eklendi', { n: 1 })).toBe('1 product added to the list');
+  });
+
   it('seçim yalnız kendi metninde sayısı da yazan yer tutucuyla kurulur, iki kolu da dolu', () => {
     for (const [k, m] of Object.entries(en)) for (const [tam, ad, bir, cok] of m!.matchAll(/\{(\w+)\?([^{}]*?):([^{}]*?)\}/g)) {
       expect(m!.includes(`{${ad}}`), `${k}: ${tam}`).toBe(true);

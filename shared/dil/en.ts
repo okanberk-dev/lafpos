@@ -2358,7 +2358,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'etiket.is.bitti': '{n} {n?label:labels} sent to the printer',
   'etiket.is.iptal': 'Printing was stopped. {n} of {toplam} sent to the printer',
   'etiket.is.yarida': 'The last job stopped at {n} of {toplam}',
-  'etiket.is.bekle.kagit': 'Labels ran out or jammed. Load the roll and printing goes on by itself. If a roll is loaded, press Line up the labels',
+  'etiket.is.bekle.kagit': 'Labels ran out or jammed. Load the roll and printing goes on by itself. If a roll is loaded, stop printing and press Line up the labels',
   'etiket.is.bekle.serit': 'The printer’s ribbon ran out. Load a new ribbon and printing goes on by itself',
   'etiket.is.bekle.kapak': 'The printer’s cover is open. Close it and printing goes on by itself',
   'etiket.is.bekle.durakladi': 'The printer is paused. Press the button on the printer and printing goes on by itself',
