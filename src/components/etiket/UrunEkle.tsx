@@ -9,17 +9,17 @@ import { Modal } from '@/components/ui/Modal';
 import { Card } from '@/components/ui/misc';
 import { errorMessage, get } from '@/lib/api';
 import { useBoot, useProducts } from '@/lib/boot';
-import { useT } from '@/lib/dil';
 import { etiketleriEkle } from '@/lib/etiket-listesi';
 import { toast } from '@/lib/toast';
 import { AramaSonucSatiri } from '@/pages/order/perakende/AramaSonucu';
 import { aramaBolumleri, enterUrunu } from '@/pages/order/perakende/satir';
+import { useEtiketT } from './metin';
 
 type Sonuc = { q: string; products: ProductDTO[]; similarFrom?: number; hata?: boolean };
 
 /** Listeye ürün ekleme: arama kutusu (ad ya da barkod), indirimdekiler ve kategori. Okuyucu bütün ekranda çalışır */
 export function UrunEkle({ onEkle, onKod }: { onEkle: (productId: string) => void; onKod: (kod: string) => void }) {
-  const t = useT();
+  const t = useEtiketT();
   const [ara, setAra] = useState('');
   const [sonuc, setSonuc] = useState<Sonuc | null>(null);
   const [secili, setSecili] = useState(0);
@@ -92,7 +92,7 @@ export function UrunEkle({ onEkle, onKod }: { onEkle: (productId: string) => voi
   return (
     <Card title={t('etiket.ekle.baslik')} subtitle={t('etiket.ekle.ipucu')}>
       <div className="space-y-3 p-5">
-        <SearchInput value={ara} onChange={setAra} label={t('etiket.ekle.alan')} placeholder={t('etiket.ekle.alan')} onKeyDown={tus} />
+        <SearchInput value={ara} onChange={setAra} label={t('etiket.ekle.alan')} placeholder={t('etiket.ekle.alanKisa')} onKeyDown={tus} />
         {q && (
           <div className="max-h-[24rem] overflow-y-auto rounded-xl border border-[var(--card-line)] p-1" aria-live="polite">
             {!taze ? (

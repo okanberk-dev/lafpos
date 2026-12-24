@@ -12,20 +12,20 @@ import { NumberInput, Toggle } from '@/components/ui/Field';
 import { Badge } from '@/components/ui/misc';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { type DilAnahtari, useT } from '@/lib/dil';
 import { basilir, etiketCikar, etiketEskisi, etiketKopyasi, type EtiketSatiri, etiketSec, eskiBasilir } from '@/lib/etiket-listesi';
 import { joinMeta } from '@/lib/text';
+import { type EtiketAnahtari, useEtiketT } from './metin';
 
 /** Uzun listede bir kerede çizilen satır */
 const PARCA = 100;
 
-const BARKOD_NOTU: Record<CizilmemeNedeni, DilAnahtari> = { yok: 'etiket.barkodYok', saglama: 'etiket.barkodBozuk', karakter: 'etiket.barkodKarakter', uzun: 'etiket.barkodUzun' };
+const BARKOD_NOTU: Record<CizilmemeNedeni, EtiketAnahtari> = { yok: 'etiket.barkodYok', saglama: 'etiket.barkodBozuk', karakter: 'etiket.barkodKarakter', uzun: 'etiket.barkodUzun' };
 
 export type UrunBilgisi = EtiketOnizlemeDTO['etiketler'][number];
 
 /** Basılacak etiketlerin satırları: ürün, fiyat, etiket sayısı, eski fiyat anahtarı ve etikette eksik kalacak olanın nedeni */
 export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, rulo, fiyatVerir }: { satirlar: EtiketSatiri[]; bilgi: Map<string, UrunBilgisi>; yanit: boolean | null; secili: string | null; rulo: EtiketRulosu; fiyatVerir: boolean }) {
-  const t = useT();
+  const t = useEtiketT();
   const [sinir, setSinir] = useState(PARCA);
   return (
     <>
@@ -44,13 +44,13 @@ export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, rulo, fiyatVer
 }
 
 const Satir = memo(function Satir({ s, bilgi, yanit, secik, rulo, fiyatVerir }: { s: EtiketSatiri; bilgi: UrunBilgisi | undefined; yanit: boolean | null; secik: boolean; rulo: EtiketRulosu; fiyatVerir: boolean }) {
-  const t = useT();
+  const t = useEtiketT();
   const { productId: id, kopya } = s;
   const u = bilgi?.urun;
   const ad = u?.ad ?? '…';
   const eskiyle = eskiBasilir(s, u, yanit);
   const sorun = u ? barkodSorunu(u.barkod, rulo) : null;
-  const notlar = [bilgi && !u && t('etiket.liste.satistaDegil'), u && u.fiyat <= 0 && t('etiket.liste.fiyatSifir'), sorun && t(BARKOD_NOTU[sorun])].filter((x): x is string => !!x);
+  const notlar = [bilgi && !u && t('etiket.liste.satistaDegil'), u && u.fiyat <= 0 && t('etiket.liste.fiyatSifir'), sorun && t(BARKOD_NOTU[sorun]), kopya >= KOPYA_EN_COK && t('etiket.liste.enCok', { n: KOPYA_EN_COK })].filter((x): x is string => !!x);
   return (
     <li className={cn('px-5 py-3', secik && 'bg-hover')} data-urun={id}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -76,7 +76,7 @@ const Satir = memo(function Satir({ s, bilgi, yanit, secik, rulo, fiyatVerir }: 
           <IconButton variant="secondary" size="lg" label={t('etiket.liste.azalt', { ad })} disabled={kopya <= 1} onClick={() => etiketKopyasi(id, kopya - 1)}>
             <Minus className="size-4" />
           </IconButton>
-          <NumberInput value={kopya} min={1} max={KOPYA_EN_COK} commitOnChange onCommit={(n) => etiketKopyasi(id, n)} aria-label={t('etiket.liste.adet', { ad })} className="h-12 w-16 text-center" />
+          <NumberInput value={kopya} min={1} max={KOPYA_EN_COK} commitOnChange clampOnChange onCommit={(n) => etiketKopyasi(id, n)} aria-label={t('etiket.liste.adet', { ad })} className="h-12 w-16 text-center" />
           <IconButton variant="secondary" size="lg" label={t('etiket.liste.artir', { ad })} disabled={kopya >= KOPYA_EN_COK} onClick={() => etiketKopyasi(id, kopya + 1)}>
             <Plus className="size-4" />
           </IconButton>
@@ -98,7 +98,7 @@ const Satir = memo(function Satir({ s, bilgi, yanit, secik, rulo, fiyatVerir }: 
 
 /** Etikete elle fiyat yazılmaz: fiyat ürünün kendi yerinde değişir (panel ya da kasada açılan üründe Yönetim › Ürünler) */
 function IndirimliFiyat({ u, acikla }: { u: EtiketUrunuDTO; acikla: boolean }) {
-  const t = useT();
+  const t = useEtiketT();
   const boot = useBoot();
   const adres = panelUrunAdresi(u, boot.integrations.panel);
   if (!adres && u.extSource) return null;

@@ -5754,14 +5754,16 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
  * Odak adet kutusundayken okutulan ürün listeye girer, kutudaki sayı değişmez; pencere açıkken okutma ürün eklemez. Eski
  * fiyat sorusu yanıtlanmadan basılmaz. "Print"ten hemen sonra okutulan ürün ikinci iş başlatmaz, sonraki listenin ilk ürünü
  * olur. Deneme yazıcısına giden baytlar ortak çizimin (shared/etiket-cizim.ts, etiket-dil.ts) aynısı, ekrandaki önizleme de
- * noktası noktasına o görüntüdür
+ * noktası noktasına o görüntüdür. Telefonda uzun liste: "Print" kaydırmadan basılır, basınca ve kâğıt bitince işin kartı
+ * ekranda kalır
  */
 async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
   const HAVLU = '6001234500063';
   // İndirimli ve barkodunun sağlaması tutan ürün: etikette barkod çizilir (öbür örnek kodlarda yalnız numarası basılır)
   let havlu;
+  let kat;
   try {
-    const kat = (await a.call('patron', 'GET', '/admin/menu')).categories.find((c) => c.name === 'Bedding');
+    kat = (await a.call('patron', 'GET', '/admin/menu')).categories.find((c) => c.name === 'Bedding');
     havlu = await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, name: 'Bath Towel', price: 99_000, listPrice: 129_000, barcode: HAVLU, sku: 'TWL-SND-70', attributes: [{ name: 'Colour', value: 'Sand' }, { name: 'Size', value: '70x140' }] });
   } catch (e) {
     failures.push(`perakende · etiket · ürün: ${String(e?.message ?? e).split('\n')[0]}`);
@@ -5892,7 +5894,66 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       if (satis) await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
     }
   }
-  await a.call('patron', 'PATCH', `/admin/products/${havlu.id}`, { hidden: true }).catch(() => undefined);
+  const ekUrunler = [havlu.id];
+  {
+    const { context, page, problems } = await openContext(browser, 'telefon', a.tokens.kasa, {});
+    const where = 'perakende · telefon · etiket, uzun liste';
+    /** Öğenin tamamı ekranda ve üstünü bir şey örtmüyor */
+    const gorunur = (secici) =>
+      page.evaluate((s) => {
+        const el = document.querySelector(s);
+        if (!el) return false;
+        const k = el.getBoundingClientRect();
+        const ustte = document.elementFromPoint(k.left + k.width / 2, k.top + Math.min(k.height / 2, 24));
+        return k.top >= 0 && k.bottom <= window.innerHeight && !!ustte && el.contains(ustte);
+      }, secici);
+    const dibe = () => page.evaluate(() => { const el = document.querySelector('.lp-leaf'); el.scrollTop = el.scrollHeight; return el.scrollTop; });
+    let adim = 'ürünler';
+    try {
+      for (let n = 1; n <= 12; n++) ekUrunler.push((await a.call('patron', 'POST', '/admin/products', { categoryId: havlu.categoryId, kdvRate: 16, name: `Hand Towel ${n}`, price: 45_000, listPrice: 60_000 })).id);
+      await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.getByRole('button', { name: 'Discounted', exact: true }).click({ timeout: 5000 });
+      await page.getByText(/^\d+ products are discounted\./).waitFor({ timeout: 8000 });
+      await page.getByRole('button', { name: 'Yes', exact: true }).click({ timeout: 5000 });
+      adim = 'basma düğmesi';
+      await until(() => page.locator('[data-etiket-bas]').isEnabled(), 5000, 'düğme açılmadı');
+      if (!(await gorunur('[data-etiket-bas]'))) failures.push(`${where}: basma düğmesi soruya yanıt verince ekranda değil`);
+      await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-etiket-uzun-liste.png') });
+      adim = 'baskı';
+      await dibe();
+      await page.locator('[data-etiket-bas]').click({ timeout: 5000 });
+      await page.locator('[data-etiket-is="bitti"]').waitFor({ timeout: 20000 });
+      await until(() => gorunur('[data-etiket-is]'), 5000, 'basınca işin kartı ekranda değil');
+
+      adim = 'kâğıt bitince';
+      await page.getByRole('button', { name: 'Print again', exact: true }).click({ timeout: 5000 });
+      await page.getByText(/^\d+ products are discounted\./).waitFor({ timeout: 8000 });
+      let asama = 'suruyor';
+      await page.route('**/api/etiket', async (route) => {
+        const yanit = await route.fetch();
+        const govde = await yanit.json();
+        await route.fulfill({ response: yanit, json: { ...govde, is: { ...govde.is, asama, neden: asama === 'bekliyor' ? 'kagit' : null } } });
+      });
+      const haber = (koyuluk) => a.call('mudur', 'PATCH', '/etiket/yazici', { koyuluk });
+      await haber('koyu');
+      await page.locator('[data-etiket-is="suruyor"]').waitFor({ state: 'attached', timeout: 8000 });
+      if (!((await dibe()) > 300)) failures.push(`${where}: liste ekrandan uzun değil, deneme bir şey göstermiyor`);
+      asama = 'bekliyor';
+      await haber('normal');
+      await page.locator('[data-etiket-is="bekliyor"]').waitFor({ state: 'attached', timeout: 8000 });
+      await until(() => gorunur('[data-etiket-is]'), 5000, 'kâğıt bitince işin kartı ekranda değil');
+      await page.getByText(/ask someone with the settings permission/).waitFor({ timeout: 5000 });
+      await denetle(page, [...problems], { viewport: 'telefon', role: 'kasa', ad: '/etiket › kâğıt bitti', sinif: 'temiz', slug: 'etiket-akis-kagit' });
+      await page.unroute('**/api/etiket');
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-etiket-hata-uzun-liste.png') }).catch(() => undefined);
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+  }
+  for (const id of ekUrunler) await a.call('patron', 'PATCH', `/admin/products/${id}`, { hidden: true }).catch(() => undefined);
   // Müdür: deneme etiketi yazıcıya gider, ölçü değişince önizlemenin ölçüsü de değişir
   const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.mudur, {});
   const where = 'perakende · bilgisayar · etiket yazıcısı';

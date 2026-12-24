@@ -7,11 +7,15 @@ import {
   etiketEkle,
   etiketEskisi,
   etiketGonderildi,
+  etiketIstegi,
+  etiketIstegiBirak,
+  etiketIstegiKabul,
   etiketKopyasi,
   etiketleriEkle,
   etiketListesiniTemizle,
   etiketYaniti,
   useEtiketListesi,
+  yanitsizEtiketIstegi,
 } from '../src/lib/etiket-listesi';
 
 /** Etiket bas ekranının listesi: ekleme, eski fiyat sorusunun yanıtı ve baskıdan sonra kalanlar */
@@ -34,8 +38,11 @@ describe('etiket listesi', () => {
     etiketEkle('a');
     etiketKopyasi('a', 0);
     expect(satirlar()).toEqual([['a', 1]]);
+    etiketKopyasi('a', KOPYA_EN_COK - 1);
+    expect(etiketEkle('a')).toBe('eklendi');
+    // Sınırdaki ürün okutulunca eklenmediği söylenir
+    expect(etiketEkle('a')).toBe('urunDolu');
     etiketKopyasi('a', KOPYA_EN_COK + 50);
-    etiketEkle('a');
     expect(satirlar()).toEqual([['a', KOPYA_EN_COK]]);
   });
 
@@ -84,6 +91,37 @@ describe('etiket listesi', () => {
       { productId: 'a', kopya: 1, eski: null },
     ]);
     expect(al().yanit).toBeNull();
+  });
+
+  it('yanıtı kaybolan istek listeyle kalır: iş görününce satırları düşer, aynı liste aynı kimlikle gider', () => {
+    etiketEkle('a');
+    const giden = [{ productId: 'a', kopya: 1 }];
+    const id = etiketIstegi('govde', giden);
+    expect(etiketIstegi('govde', giden)).toBe(id);
+    expect(yanitsizEtiketIstegi()).toBe(true);
+    // Ekrandan çıkılıp dönüldü, bu arada yeni ürün okutuldu
+    etiketEkle('b');
+    expect(etiketIstegiKabul('baska-is')).toBe(false);
+    expect(etiketIstegiKabul(id)).toBe(true);
+    expect(satirlar()).toEqual([['b', 1]]);
+    expect(etiketIstegiKabul(id)).toBe(false);
+    expect(etiketIstegi('govde', giden)).not.toBe(id);
+  });
+
+  it('istek reddedilince, liste değişince ve temizlenince kimlik yeniden kullanılmaz', () => {
+    const giden = [{ productId: 'a', kopya: 1 }];
+    etiketEkle('a');
+    const ilk = etiketIstegi('govde', giden);
+    etiketIstegiBirak();
+    const ikinci = etiketIstegi('govde', giden);
+    expect(ikinci).not.toBe(ilk);
+    expect(etiketIstegi('baska', giden)).not.toBe(ikinci);
+    // Temizlenen listenin işi sonradan görünse de yeni okutulan ürün düşmez
+    const son = etiketIstegi('govde', giden);
+    etiketListesiniTemizle();
+    etiketEkle('a');
+    expect(etiketIstegiKabul(son)).toBe(false);
+    expect(satirlar()).toEqual([['a', 1]]);
   });
 
   it('fiyatsız ve satışta olmayan ürün basılmaz', () => {

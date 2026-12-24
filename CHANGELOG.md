@@ -9,6 +9,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Mağaza kasasında etiket basılır: satış ekranında İşlemler › Etiket bas ya da Yönetim › Etiket. Ürünü okutun, arayın,
   kategoriden ya da İndirimdekiler'den ekleyin, sayısını yazın, basın. Ekrandaki önizleme yazıcıdan çıkanın aynısıdır.
   Etikette her zaman kasanın o anda aldığı fiyat yazar; fiyatı bu arada değişen ürün basılmaz, size söylenir.
+  Yazıcı kâğıt beklerken fiyat değişirse çıkan etiketler de sayısıyla söylenir; tek düğmeyle yeniden listeye girer.
 - İndirimdeki ürünün etiketinde eski fiyat üstü çizili, yeni fiyat büyük basılır. Her listede bir kez sorulur, ürün ürün de
   değiştirilir. Eski fiyat Asil yönetim panelindeki liste fiyatıdır, elle yazılmaz.
 - Etiket yazıcısını USB'ye takmanız yeter, kasa onu kendiliğinden bağlar (XP-420B, TSC TE200, Zebra ZD220 gibi). İlk seferde

@@ -106,6 +106,9 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
    Türkçede sözcük değişmez, gerekmez.
 9. Metin başka bir ekrana yol gösteriyorsa ekranın sözlükteki adı yazılır ("Admin › Fiscal POS";
    `tests/dil-ekran-adlari.test.ts`).
+10. Yalnız Etiket bas ekranında okunan metin `shared/dil/etiket.ts`'e yazılır, ekran onu `useEtiketT()` ile okur: sözlük
+    ekranla birlikte iner, açılış betiğine girmez (`tests/etiket-ekrani.test.ts`). Ekranın dışında da anılan adlar
+    (menü, satış, asistan, sunucu) ana sözlüktedir.
 
 ## 6. Hangi ekran İngilizce
 

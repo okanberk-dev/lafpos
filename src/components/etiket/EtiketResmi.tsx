@@ -3,14 +3,14 @@ import { type Etiket, RULO_HAZIR } from '@shared/etiket';
 import { ayarTasiyor, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
 import type { EtiketAyariDTO } from '@shared/etiket-ekrani';
 import { Card, Notice } from '@/components/ui/misc';
-import { useT } from '@/lib/dil';
+import { useEtiketT } from './metin';
 
 /**
  * Etiketin önizlemesi: yazıcıya giden görüntünün aynısı (shared/etiket-cizim.ts), kaydırma ve ters baskı da uygulanmış.
  * Kısalan ve sığmayan parçalar altında yazar
  */
 export function EtiketOnizlemesi({ etiket, ayar }: { etiket: Etiket | null; ayar: EtiketAyariDTO }) {
-  const t = useT();
+  const t = useEtiketT();
   const tuval = useRef<HTMLCanvasElement>(null);
   const cizim = useMemo(() => (etiket ? { yer: etiketYerlesimi(etiket, RULO_HAZIR[ayar.rulo]), raster: rasterAyarla(etiketCiz(etiket, RULO_HAZIR[ayar.rulo]), ayar) } : null), [etiket, ayar]);
 

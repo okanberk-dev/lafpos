@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { IS_ETIKET_EN_COK, KOPYA_EN_COK } from '@shared/etiket';
 import type { EtiketUrunuDTO } from '@shared/etiket-ekrani';
+import { newRequestId } from './requestId';
 
 /**
  * Basılacak etiketlerin listesi (mağaza; /etiket). Yalnız bu sekmede, bellekte: kasiyer satışa dönüp gelince liste durur,
@@ -25,16 +26,31 @@ const BOS: Liste = { satirlar: [], yanit: null, secili: null };
 export const useEtiketListesi = create<Liste>(() => BOS);
 const { getState: al, setState: koy } = useEtiketListesi;
 
-const kopyaSiniri = (n: number) => Math.max(1, Math.min(KOPYA_EN_COK, n));
-const satirlariKoy = (satirlar: EtiketSatiri[]) => koy(satirlar.length ? { satirlar } : BOS);
+/** Ekranda kapatılan son iş kartı (iş kimliği); yeni iş yeniden görünür */
+export const useKapatilanIs = create<{ id: string | null }>(() => ({ id: null }));
+export const etiketIsiniGizle = (id: string) => useKapatilanIs.setState({ id });
 
-/** Okutulan ya da aranan ürün başa gelir; listedeyse etiketi bir artar */
-export function etiketEkle(productId: string): boolean {
+type GidenSatir = Pick<EtiketSatiri, 'productId' | 'kopya'>;
+/**
+ * Yanıtı gelmemiş baskı isteği: listeyle birlikte durur, ekrandan çıkıp dönünce de. İş sunucuda başladıysa satırları
+ * listeden düşer (`etiketIstegiKabul`), aynı liste yeniden gönderilirse aynı kimlikle gider ve ikinci kez basılmaz
+ */
+let bekleyen: { id: string; govde: string; satirlar: readonly GidenSatir[] } | null = null;
+const bosalt = () => {
+  bekleyen = null;
+  koy(BOS);
+};
+
+const kopyaSiniri = (n: number) => Math.max(1, Math.min(KOPYA_EN_COK, n));
+const satirlariKoy = (satirlar: EtiketSatiri[]) => (satirlar.length ? koy({ satirlar }) : bosalt());
+
+/** Okutulan ya da aranan ürün başa gelir; listedeyse etiketi bir artar. Liste ya da ürünün etiketi sınırdaysa eklenmez */
+export function etiketEkle(productId: string): 'eklendi' | 'listeDolu' | 'urunDolu' {
   const { satirlar } = al();
   const var_ = satirlar.find((s) => s.productId === productId);
-  if (!var_ && satirlar.length >= IS_ETIKET_EN_COK) return false;
+  if (!var_ && satirlar.length >= IS_ETIKET_EN_COK) return 'listeDolu';
   koy({ satirlar: var_ ? satirlar.map((s) => (s === var_ ? { ...s, kopya: kopyaSiniri(s.kopya + 1) } : s)) : [{ productId, kopya: 1, eski: null }, ...satirlar], secili: productId });
-  return true;
+  return var_ && var_.kopya >= KOPYA_EN_COK ? 'urunDolu' : 'eklendi';
 }
 
 /** Toplu ekleme (kategori, indirimdekiler, son iş): listede olan ürüne dokunmaz. Eklenen ürün sayısı; sığmazsa null */
@@ -51,7 +67,7 @@ export const etiketKopyasi = (productId: string, kopya: number) => koy({ satirla
 export const etiketEskisi = (productId: string, eski: boolean) => koy({ satirlar: al().satirlar.map((s) => (s.productId === productId ? { ...s, eski } : s)) });
 export const etiketCikar = (productId: string) => satirlariKoy(al().satirlar.filter((s) => s.productId !== productId));
 export const etiketSec = (secili: string) => koy({ secili });
-export const etiketListesiniTemizle = () => koy(BOS);
+export const etiketListesiniTemizle = bosalt;
 
 /** Yanıt bütün listeye: elle çevrilmiş anahtarlar da ona döner */
 export const etiketYaniti = (yanit: boolean) => koy({ yanit, satirlar: al().satirlar.map((s) => ({ ...s, eski: null })) });
@@ -60,13 +76,31 @@ export const etiketYaniti = (yanit: boolean) => koy({ yanit, satirlar: al().sati
  * Yazıcıya giden satırlar listeden düşer. İstek sürerken okutulan ürün kalır: o sonraki listenin ilk ürünüdür ve eski fiyat
  * ona yeniden sorulur
  */
-export function etiketGonderildi(giden: readonly { productId: string; kopya: number }[]): void {
+export function etiketGonderildi(giden: readonly GidenSatir[]): void {
   const adet = new Map(giden.map((g) => [g.productId, g.kopya]));
   const kalan = al().satirlar.flatMap((s) => {
     const kopya = s.kopya - (adet.get(s.productId) ?? 0);
     return kopya > 0 ? [{ productId: s.productId, kopya, eski: null }] : [];
   });
   koy({ ...BOS, satirlar: kalan });
+}
+
+/** Gönderilecek isteğin kimliği; `govde` önceki yanıtsız isteğinkiyle aynıysa onunki */
+export function etiketIstegi(govde: string, satirlar: readonly GidenSatir[]): string {
+  if (bekleyen?.govde !== govde) bekleyen = { id: newRequestId(), govde, satirlar };
+  return bekleyen.id;
+}
+/** Sunucu işi reddetti: kimlik bir daha kullanılmaz */
+export const etiketIstegiBirak = (): void => {
+  bekleyen = null;
+};
+export const yanitsizEtiketIstegi = (): boolean => bekleyen !== null;
+/** Sunucudaki iş yanıtı beklenen istekse satırları listeden düşer */
+export function etiketIstegiKabul(isId: string): boolean {
+  if (bekleyen?.id !== isId) return false;
+  etiketGonderildi(bekleyen.satirlar);
+  bekleyen = null;
+  return true;
 }
 
 /** Satırın etiketinde üstü çizili eski fiyat olacak mı */
