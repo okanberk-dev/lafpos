@@ -79,7 +79,9 @@ Son güncelleme: 24 Aralık 2026 (0.104.1'e kadar her şey ana dalda; 0.105.0 `o
   kimliği"): yanıtı kaybolan okutma stok belgesinde bir kez sayılır, ekranda sayılana dek durur. Panelde iş yok. Türkçe
   mağazada gün sonunun açık satışları "satış" der; Kasa'nın Geçmiş ve Z ekranları ile fark ipucunda "adisyon" sözü duruyor
   (KP-15'in kalanı).
-- **Yapılıyor (`stok-belge-sirasi`): kasa her stok belgesinin sırasını ve sayımın ayrıntısını saklar.** Deneme bitince sayımın yeniden hesaplanabilmesi için; bakiye ve hareketler aynı kalır.
+- **Kasa her stok belgesinin sırasını ve sayımın ayrıntısını saklar, yazıldı** (0.105.2, göç 0043 yalnız ekleme; dal
+  `stok-belge-sirasi`, #449; docs/03 §4k): sayımları satışlar silindikten sonra yeniden hesaplayan saf modül ve bağımsız
+  yeniden oynatmayla özellik testi hazır, henüz hiçbir yoldan çağrılmaz; bakiye ve hareketler aynı kalır.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.

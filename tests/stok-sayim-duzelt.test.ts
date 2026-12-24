@@ -1,0 +1,561 @@
+import { describe, expect, it } from 'vitest';
+import type { StokSayimAyrintisi } from '../server/db/schema';
+import {
+  anaGoreSira,
+  arsivKarari,
+  type ArsivKarari,
+  type ArsivSatiri,
+  bakiyeleriTopla,
+  beklenenAdet,
+  belgeleriSirala,
+  type Defter,
+  type DefterBelgesi,
+  type DefterDegisikligi,
+  type DefterHareketi,
+  duzeltmeyiDenetle,
+  type EklenenBelge,
+  sayimlariDuzelt,
+  type SayimDuzeltmesi,
+} from '../server/services/stok-sayim-duzelt';
+
+/**
+ * Sayımların yeniden hesabı (server/services/stok-sayim-duzelt.ts). Ölçü, modülden bağımsız yazılmış düz bir yeniden
+ * oynatmadır (`oynat`): olaylar kasaya geldikleri sırayla işlenir, her belge o ana dek yazılmış hareketlere bakar. Deneme
+ * satışlı defterden satışları silip düzeltmek, aynı olayları o satışlar hiç olmadan oynatmakla aynı defteri vermelidir.
+ */
+
+// ─── Dünya ve düz yeniden oynatma ───────────────────────────────────────────
+
+/** Sayım satırı: `[perakende kimliği, sayılan, ilk okutma, onaylandı mı]` */
+type Satir = [number, number, number, boolean];
+type Olay = { an: number } & (
+  | { tur: 'satis'; siparis: string; gun: number; deneme: boolean; urun: string; adet: number }
+  /** Satışın geri alınması; hasarlı iadede mal rafa dönmez */
+  | { tur: 'iptal' | 'iade' | 'hasarli'; siparis: string; gun: number; deneme: boolean; urun: string; adet: number }
+  | { tur: 'mal_kabul' | 'cikis'; id: number; yer: number | null; etkin: number; satirlar: [number, number][] }
+  | { tur: 'transfer'; id: number; yer: number | null; hedef: number | null; etkin: number; satirlar: [number, number][] }
+  | { tur: 'sayim'; id: number; yer: number | null; bitti: number; acilis: boolean; bolum: number[] | null; sifirla: boolean; satirlar: Satir[]; atlanan: string[] }
+);
+type Belge = Extract<Olay, { id: number }>;
+type Sayim = Extract<Olay, { tur: 'sayim' }>;
+type Esleme = Record<number, string>;
+
+/** Ürünler: 1 ve 2 numaralı panel ürünleri önce aynı kasa ürününe düşer, katalog bölününce ayrılır */
+const ONCE: Esleme = { 1: 'cift', 2: 'cift', 3: 'havlu', 4: 'yastik', 5: 'kumas' };
+const BOLUNMUS: Esleme = { ...ONCE, 2: 'ikiz' };
+/** Kesirli birimli ve perakende kimliği olmayan ürün sayıma girmez, sıfırlanmaz */
+const DISARIDA = ['kumas', 'kasada-acilan'];
+const URUNLER = ['cift', 'ikiz', 'havlu', 'yastik', ...DISARIDA];
+
+const grupla = (o: Sayim, esle: Esleme) => {
+  const g = new Map<string, Satir[]>();
+  for (const s of o.satirlar) g.set(esle[s[0]]!, [...(g.get(esle[s[0]]!) ?? []), s]);
+  return g;
+};
+
+/** Sayımın kasada saklanan ayrıntısı */
+function ayrintisi(o: Sayim, esle: Esleme, kaynak: 'kasa' | 'panel'): StokSayimAyrintisi {
+  return {
+    kaynak,
+    yer: o.yer,
+    bitti: o.bitti,
+    acilis: o.acilis,
+    kapsam: o.bolum ? 'bolum' : 'tam',
+    kapsamUrunler: (o.bolum ?? []).map((k) => [k, esle[k]!]),
+    sayilmayanlar: o.sifirla ? 'sifirla' : 'degistirme',
+    satirlar: o.satirlar.filter((s) => s[3] && !DISARIDA.includes(esle[s[0]]!)).map((s) => [s[0], esle[s[0]]!, s[1], s[2]]),
+    reddedilen: o.satirlar.filter((s) => !s[3]).map((s) => [s[0], esle[s[0]]!, s[1], s[2]]),
+    uygulanmayan: o.satirlar.filter((s) => s[3] && DISARIDA.includes(esle[s[0]]!)).map((s) => [s[0], esle[s[0]]!]),
+    disarida: [...DISARIDA, ...o.atlanan],
+  };
+}
+
+interface Oynatilan extends Defter {
+  hareketler: DefterHareketi[];
+  belgeler: DefterBelgesi[];
+}
+
+/** Olayları boş (ya da verilen) deftere sırayla işler; her belge yalnız o ana dek yazılanlara bakar */
+function oynat(olaylar: readonly Olay[], esleOf: (o: Belge) => Esleme, ilkNo = 0): Oynatilan {
+  const hareketler: DefterHareketi[] = [];
+  const belgeler: DefterBelgesi[] = [];
+  let no = ilkNo;
+  const yaz = (m: Partial<DefterHareketi> & Pick<DefterHareketi, 'productId' | 'qty' | 'type' | 'ref' | 'at'>) => hareketler.push({ id: ++no, effectiveAt: null, locationId: null, originalQty: null, ...m });
+  for (const o of olaylar) {
+    if (o.tur === 'satis') yaz({ productId: o.urun, qty: -o.adet, type: 'satis', ref: o.siparis, at: o.an });
+    else if (o.tur === 'iptal') yaz({ productId: o.urun, qty: o.adet, type: 'iptal', ref: o.siparis, at: o.an });
+    else if (o.tur === 'iade' || o.tur === 'hasarli') {
+      yaz({ productId: o.urun, qty: o.adet, type: 'iade', ref: `iade-${o.siparis}`, at: o.an });
+      if (o.tur === 'hasarli') yaz({ productId: o.urun, qty: -o.adet, type: 'iade_hasarli', ref: `iade-${o.siparis}`, at: o.an });
+    } else {
+      const esle = esleOf(o);
+      const sira = Math.max(0, ...hareketler.map((m) => m.id), ...belgeler.map((b) => b.sira!));
+      const ref = String(o.id);
+      belgeler.push({ panelDocId: o.id, kind: o.tur, appliedAt: o.an, sira, detail: o.tur === 'sayim' ? ayrintisi(o, esle, 'kasa') : null });
+      if (o.tur !== 'sayim') {
+        for (const [k, adet] of o.satirlar) {
+          yaz({ productId: esle[k]!, qty: o.tur === 'mal_kabul' ? adet : -adet, type: o.tur, ref, at: o.an, effectiveAt: o.etkin, locationId: o.yer });
+          if (o.tur === 'transfer') yaz({ productId: esle[k]!, qty: adet, type: 'transfer', ref, at: o.an, effectiveAt: o.etkin, locationId: o.hedef });
+        }
+        continue;
+      }
+      const once = [...hareketler];
+      const olan = (urun: string, t: number) => once.filter((m) => m.productId === urun && m.locationId === o.yer && (m.effectiveAt ?? m.at) <= t).reduce((n, m) => n + m.qty, 0);
+      const type = o.acilis ? 'acilis' : 'sayim';
+      const gruplar = grupla(o, esle);
+      for (const [urun, satirlar] of gruplar) {
+        if (DISARIDA.includes(urun) || !satirlar.some((s) => s[3])) continue;
+        const t = Math.min(...satirlar.map((s) => s[2]));
+        const bas = [...satirlar].sort((a, b) => a[0] - b[0])[0]!;
+        const qty = bas[3] ? satirlar.reduce((n, s) => n + s[1], 0) - olan(urun, t) : 0;
+        yaz({ productId: urun, qty, type, ref, at: o.an, effectiveAt: t, locationId: o.yer });
+      }
+      if (!o.sifirla) continue;
+      for (const urun of URUNLER) {
+        if (DISARIDA.includes(urun) || gruplar.has(urun) || o.atlanan.includes(urun) || (o.bolum && !o.bolum.some((k) => esle[k] === urun))) continue;
+        const n = olan(urun, o.bitti);
+        if (n) yaz({ productId: urun, qty: -n, type, ref, at: o.an, effectiveAt: o.bitti, locationId: o.yer });
+      }
+    }
+  }
+  return { hareketler, belgeler };
+}
+
+/** Düzeltmeyi deftere yazar (kasanın yapacağı gibi), yeni defteri öz denetimden geçirir */
+function yaz(d: Defter, degisiklik: DefterDegisikligi, x: SayimDuzeltmesi): Oynatilan {
+  const silinen = new Set(degisiklik.silinen ?? []);
+  let no = Math.max(0, ...d.hareketler.map((m) => m.id));
+  const degisen = new Map(x.degisen.map((m) => [m.id, m]));
+  const sira = new Map(x.siralar.map((s) => [s.panelDocId, s.sira]));
+  const y = {
+    hareketler: [...d.hareketler.filter((m) => !silinen.has(m.id)).map((m) => ({ ...m, ...degisen.get(m.id) })), ...x.eklenen.map((m) => ({ ...m, id: ++no }))],
+    belgeler: [...d.belgeler.map((b) => ({ ...b, sira: b.sira ?? sira.get(b.panelDocId)! })), ...x.belgeler],
+  };
+  duzeltmeyiDenetle(y, x.denetim, bakiyeleriTopla(y.hareketler));
+  return y;
+}
+const duzelt = (d: Defter, degisiklik: DefterDegisikligi) => yaz(d, degisiklik, sayimlariDuzelt(d, degisiklik));
+
+/** Karşılaştırılan hâl: bakiyeler ve belge satırları (0 adetlik satır yok sayılır; satışlar numarasız) */
+function hal(d: Defter) {
+  const b = bakiyeleriTopla(d.hareketler);
+  const dolu = (m: Map<string, number>) => Object.fromEntries([...m].filter((x) => x[1] !== 0).sort((x, y) => (x[0] < y[0] ? -1 : 1)));
+  return {
+    toplam: dolu(b.toplam),
+    depo: dolu(b.depo),
+    satirlar: d.hareketler
+      .filter((m) => m.qty !== 0)
+      .map((m) => [m.ref, m.type, m.productId, m.locationId, m.effectiveAt ?? m.at, m.at, m.qty].join('|'))
+      .sort(),
+  };
+}
+
+// ─── Rastgele dünyalar ──────────────────────────────────────────────────────
+
+function rastgele(tohum: number) {
+  let s = tohum >>> 0;
+  const r = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const tam = (n: number) => Math.floor(r() * n);
+  return { tam, belki: (p: number) => r() < p, sec: <T>(l: readonly T[]) => l[tam(l.length)]! };
+}
+type Zar = ReturnType<typeof rastgele>;
+
+interface Dunya {
+  olaylar: Olay[];
+  /** Bu sıradan sonraki belgeler bölünmüş katalogla eşlenir */
+  bolunme: number;
+}
+
+/** `uzunluk` olay; `an` tekil artar, etkin anlar geçmiş olayların anlarından seçilir (eşit anlar ve geç gelen belge) */
+function dunya(z: Zar, uzunluk: number, o: { basAn?: number; basId?: number; bolunur?: boolean; denemeOrani?: number } = {}): Dunya {
+  const olaylar: Olay[] = [];
+  let an = o.basAn ?? 100;
+  const bas = an;
+  const bolunme = o.bolunur && z.belki(0.5) ? z.tam(uzunluk) : uzunluk;
+  let id = o.basId ?? 1;
+  // Onay sırası uygulama sırası değildir: numaralar karışık
+  const idler = Array.from({ length: uzunluk }, (_, i) => id + i).sort(() => z.tam(3) - 1);
+  const satislar: Extract<Olay, { tur: 'satis' }>[] = [];
+  const acik = new Set<string>();
+  const gecmis = (enCok: number) => (z.belki(0.15) ? bas - 5 : enCok - z.tam(Math.min(enCok - bas + 1, z.belki(0.5) ? 4 : 1000)));
+  const yer = () => z.sec([null, null, null, 7, 8]);
+  for (let i = 0; i < uzunluk; i++) {
+    an += 1 + z.tam(2);
+    const zar = z.tam(100);
+    if (zar < 40) {
+      const s = { tur: 'satis' as const, an, siparis: `s${o.basId ?? 0}-${i}`, gun: 1 + Math.floor((i * 4) / uzunluk), deneme: z.belki(o.denemeOrani ?? 0.8), urun: z.sec(URUNLER), adet: 1 + z.tam(4) };
+      // Rafı boşaltan satış: sayımda sıfırlanacak bir şey kalmaz, satırı da olmaz
+      const raf = z.belki(0.4) ? oynat(olaylar, () => ONCE).hareketler.reduce((n, m) => n + (m.productId === s.urun && m.locationId === null ? m.qty : 0), 0) : 0;
+      if (raf > 0) s.adet = raf;
+      satislar.push(s);
+      acik.add(s.siparis);
+      olaylar.push(s);
+    } else if (zar < 52) {
+      const s = satislar.length ? z.sec(satislar) : null;
+      if (!s || !acik.delete(s.siparis)) continue;
+      olaylar.push({ ...s, tur: z.sec(['iptal', 'iade', 'hasarli'] as const), an });
+    } else if (zar < 78) {
+      const satirlar = [1, 2, 3, 4, 5].filter(() => z.belki(0.45)).map((k): [number, number] => [k, 1 + z.tam(9)]);
+      const ortak = { id: idler[id++ - (o.basId ?? 1)]!, an, etkin: gecmis(an), satirlar };
+      const tur = z.sec(['mal_kabul', 'mal_kabul', 'cikis', 'transfer'] as const);
+      if (tur !== 'transfer') olaylar.push({ ...ortak, tur, yer: yer() });
+      else {
+        const [a, b] = z.sec([[null, 7], [7, null], [7, 8], [8, null]] as const);
+        olaylar.push({ ...ortak, tur, yer: a, hedef: b });
+      }
+    } else {
+      const bitti = gecmis(an);
+      const satirlar = [1, 2, 3, 4, 5].filter(() => z.belki(0.45)).map((k): Satir => [k, z.tam(8), Math.max(bas - 6, bitti - z.tam(6)), z.belki(0.8)]);
+      const bolum = z.belki(0.3) ? [1, 2, 3, 4, 5].filter((k) => satirlar.some((s) => s[0] === k) || z.belki(0.5)) : null;
+      olaylar.push({
+        tur: 'sayim',
+        id: idler[id++ - (o.basId ?? 1)]!,
+        an,
+        yer: yer(),
+        bitti,
+        acilis: z.belki(0.2),
+        bolum,
+        sifirla: z.belki(0.7),
+        satirlar,
+        atlanan: z.belki(0.1) ? [z.sec(['havlu', 'yastik'])] : [],
+      });
+    }
+  }
+  return { olaylar, bolunme: bolunme >= uzunluk ? Infinity : (olaylar[bolunme]?.an ?? Infinity) };
+}
+
+const deneme = (o: Olay) => 'deneme' in o && o.deneme;
+/** Olayların hareketleri: silinecek satışların numaraları (iade belgesinin hareketleri siparişiyle birlikte) */
+const satisNolari = (d: Defter, olaylar: readonly Olay[]) => {
+  const ref = new Set(olaylar.flatMap((o) => ('siparis' in o ? [o.siparis, `iade-${o.siparis}`] : [])));
+  return d.hareketler.filter((m) => m.ref !== null && ref.has(m.ref)).map((m) => m.id);
+};
+const N = 2_000;
+/** Tohum başına dener; tutmazsa tohumu söyler */
+function hepsi(n: number, dene: (z: Zar, tohum: number) => void) {
+  for (let t = 1; t <= n; t++) {
+    try {
+      dene(rastgele(t), t);
+    } catch (e) {
+      (e as Error).message = `tohum ${t}: ${(e as Error).message}`;
+      throw e;
+    }
+  }
+}
+
+describe('düz yeniden oynatmayla aynı sonuç (rastgele defterler)', () => {
+  it('deneme satışları tek çağrıda ya da gün gün silinsin, sonuç o satışlar hiç olmamış gibi; sırası boş eski belgelerde de', () => {
+    let duzeltilen = 0;
+    let eklenen = 0;
+    hepsi(N, (z) => {
+      const w = dunya(z, 10 + z.tam(30), { bolunur: true });
+      const esle = (o: Belge) => (o.an >= w.bolunme ? BOLUNMUS : ONCE);
+      const d = oynat(w.olaylar, esle);
+      const beklenenHal = hal(oynat(w.olaylar.filter((o) => !deneme(o)), esle));
+      const silinen = satisNolari(d, w.olaylar.filter(deneme));
+      const x = sayimlariDuzelt(d, { silinen });
+      duzeltilen += x.degisen.length;
+      eklenen += x.sifirlanan.length;
+      expect(x.sifirlanan.every((s) => s.kesin)).toBe(true);
+      expect(hal(yaz(d, { silinen }, x))).toEqual(beklenenHal);
+      const eski = { ...d, belgeler: d.belgeler.map((b) => ({ ...b, sira: null })) };
+      for (const bas of [d, eski]) {
+        let g: Defter = bas;
+        for (const gun of [1, 2, 3, 4].sort(() => z.tam(3) - 1)) g = duzelt(g, { silinen: satisNolari(g, w.olaylar.filter((o) => deneme(o) && 'gun' in o && o.gun === gun)) });
+        expect(hal(g)).toEqual(beklenenHal);
+      }
+    });
+    // Sınama boş dönmüyor
+    expect(duzeltilen).toBeGreaterThan(N);
+    expect(eklenen).toBeGreaterThan(N / 20);
+  });
+
+  it('boşalmış deftere deneme belgeleri bir ya da iki seferde geri konur; ardından gün silinir', () => {
+    hepsi(N, (z) => {
+      const once = dunya(z, 8 + z.tam(16));
+      const sonra = dunya(z, 4 + z.tam(14), { basAn: 1_000, basId: 500, denemeOrani: 0.5 });
+      const belgeler = once.olaylar.filter((o): o is Belge => 'id' in o);
+      // Katalog deneme bitince bölündü: geri konan belge bugünkü katalogla eşlenir
+      const bugun = z.belki(0.5) ? BOLUNMUS : ONCE;
+      const simdi = oynat(sonra.olaylar, () => bugun, 300);
+      const geri = (l: Belge[]): EklenenBelge[] =>
+        l.map((o) => ({
+          belge: { panelDocId: o.id, kind: o.tur, appliedAt: o.an, sira: 0, detail: o.tur === 'sayim' ? ayrintisi(o, bugun, 'panel') : null },
+          hareketler:
+            o.tur === 'sayim'
+              ? undefined
+              : o.satirlar.flatMap(([k, adet]) => {
+                  const m = { productId: bugun[k]!, effectiveAt: o.etkin };
+                  if (o.tur === 'transfer') return [{ ...m, qty: -adet, locationId: o.yer }, { ...m, qty: adet, locationId: o.hedef }];
+                  return [{ ...m, qty: o.tur === 'cikis' ? -adet : adet, locationId: o.yer }];
+                }),
+        }));
+      const beklenenHal = hal(oynat([...belgeler, ...sonra.olaylar], () => bugun));
+      const tek = duzelt(simdi, { eklenen: geri(belgeler) });
+      expect(hal(tek)).toEqual(beklenenHal);
+      const ilk = belgeler.filter(() => z.belki(0.5));
+      const iki = duzelt(duzelt(simdi, { eklenen: geri(ilk) }), { eklenen: geri(belgeler.filter((b) => !ilk.includes(b))) });
+      expect(hal(iki)).toEqual(beklenenHal);
+      const silinen = sonra.olaylar.filter(deneme);
+      const satissiz = hal(oynat([...belgeler, ...sonra.olaylar.filter((o) => !deneme(o))], () => bugun));
+      for (const g of [tek, iki]) expect(hal(duzelt(g, { silinen: satisNolari(g, silinen) }))).toEqual(satissiz);
+    });
+  });
+
+  it('yedekten dönen kasada eksik belgeler uygulandıkları ana göre araya girer; satışlar aynı çağrıda silinebilir', () => {
+    hepsi(N, (z) => {
+      const w = dunya(z, 10 + z.tam(25));
+      const eksik = w.olaylar.filter((o): o is Belge => 'id' in o && z.belki(0.3));
+      const d = oynat(w.olaylar.filter((o) => !(eksik as Olay[]).includes(o)), () => ONCE);
+      const tam = oynat(w.olaylar, () => ONCE);
+      const eklenen = eksik.map(
+        (o): EklenenBelge => ({
+          belge: { panelDocId: o.id, kind: o.tur, appliedAt: o.an, sira: null, detail: o.tur === 'sayim' ? ayrintisi(o, ONCE, 'panel') : null },
+          hareketler: o.tur === 'sayim' ? [] : tam.hareketler.filter((m) => m.ref === String(o.id)).map((m) => ({ productId: m.productId, qty: m.qty, effectiveAt: m.effectiveAt!, locationId: m.locationId })),
+        }),
+      );
+      expect(hal(duzelt(d, { eklenen }))).toEqual(hal(tam));
+      const ilk = eklenen.filter(() => z.belki(0.5));
+      expect(hal(duzelt(duzelt(d, { eklenen: ilk }), { eklenen: eklenen.filter((e) => !ilk.includes(e)) }))).toEqual(hal(tam));
+      expect(hal(duzelt(d, { eklenen, silinen: satisNolari(d, w.olaylar.filter(deneme)) }))).toEqual(hal(oynat(w.olaylar.filter((o) => !deneme(o)), () => ONCE)));
+    });
+  });
+
+  it('sayımı düzeltmeden silinmiş gün panelin arşiviyle onarılır', () => {
+    hepsi(N, (z) => {
+      const w = dunya(z, 10 + z.tam(25));
+      const d = oynat(w.olaylar, () => ONCE);
+      const silinen = new Set(satisNolari(d, w.olaylar.filter(deneme)));
+      const bozuk = { ...d, hareketler: d.hareketler.filter((m) => !silinen.has(m.id)) };
+      const arsiv = new Map<number, ArsivKarari>();
+      for (const o of w.olaylar) {
+        if (o.tur !== 'sayim') continue;
+        const k = arsivKarari(d.belgeler.find((b) => b.panelDocId === o.id)!, bozuk.hareketler, arsivi(d, o, ONCE), [10_000]);
+        expect(k.supheli).toEqual([]);
+        arsiv.set(o.id, k);
+      }
+      const x = sayimlariDuzelt(bozuk, { arsiv });
+      expect(x.sifirlanan.every((s) => !s.kesin)).toBe(true);
+      expect(hal(yaz(bozuk, {}, x))).toEqual(hal(oynat(w.olaylar.filter((o) => !deneme(o)), () => ONCE)));
+    });
+  });
+});
+
+/** Sayımın panelde duran satırları: ürünün farkı perakende kimliği en küçük satırda, sıfırlananlar 0 sayılmış */
+function arsivi(d: Defter, o: Sayim, esle: Esleme): ArsivSatiri[] {
+  const qty = new Map(d.hareketler.filter((m) => m.ref === String(o.id)).map((m) => [m.productId, m.qty]));
+  const out: ArsivSatiri[] = [];
+  for (const [urun, satirlar] of grupla(o, esle)) {
+    const bas = Math.min(...satirlar.map((s) => s[0]));
+    for (const [perakendeId, sayilan, , onay] of satirlar)
+      out.push({ perakendeId, urun: { productId: urun, kimlikle: true }, sayilan, fark: perakendeId === bas ? (qty.get(urun) ?? 0) : 0, durum: !onay ? 'reddedildi' : DISARIDA.includes(urun) ? 'uygulanmadi' : 'uygulandi' });
+    qty.delete(urun);
+  }
+  for (const [urun, n] of qty) out.push({ perakendeId: Number(Object.keys(esle).find((k) => esle[Number(k)] === urun)), urun: { productId: urun, kimlikle: true }, sayilan: 0, fark: n, durum: 'uygulandi' });
+  return out;
+}
+
+// ─── Tasarımın örnekleri ────────────────────────────────────────────────────
+
+const satis = (an: number, adet: number, o: { urun?: string; siparis?: string } = {}): Olay => ({ tur: 'satis', an, siparis: o.siparis ?? `s${an}`, gun: 1, deneme: true, urun: o.urun ?? 'havlu', adet });
+const kabul = (an: number, id: number, satirlar: [number, number][], etkin = an): Olay => ({ tur: 'mal_kabul', an, id, yer: null, etkin, satirlar });
+const sayim = (an: number, id: number, satirlar: Satir[], o: Partial<Sayim> = {}): Sayim => ({ tur: 'sayim', an, id, yer: null, bitti: an - 1, acilis: false, bolum: null, sifirla: false, satirlar, atlanan: [], ...o });
+/** Deneme satışları silinince: bugünkü bakiye, yeni bakiye ve ürünün sayım satırları */
+function dene(olaylar: Olay[], urun = 'havlu', esle: (o: Belge) => Esleme = () => ONCE) {
+  const d = oynat(olaylar, esle);
+  const silinen = satisNolari(d, olaylar.filter(deneme));
+  const y = duzelt(d, { silinen });
+  expect(hal(y)).toEqual(hal(oynat(olaylar.filter((o) => !deneme(o)), esle)));
+  const bugun = bakiyeleriTopla(d.hareketler.filter((m) => !silinen.includes(m.id)));
+  const b = bakiyeleriTopla(y.hareketler);
+  return {
+    once: d.hareketler.filter((m) => m.type === 'sayim' && m.productId === urun).map((m) => m.qty),
+    satir: y.hareketler.filter((m) => m.type === 'sayim' && m.productId === urun).map((m) => m.qty),
+    ilkAdet: y.hareketler.filter((m) => m.type === 'sayim' && m.productId === urun).map((m) => m.originalQty),
+    bugun: bugun.toplam.get(urun) ?? 0,
+    yeni: b.toplam.get(urun) ?? 0,
+    depo: b.depo.get(`7:${urun}`) ?? 0,
+  };
+}
+
+describe('tasarımın örnekleri', () => {
+  it('sayımdan önceki satış', () => {
+    expect(dene([kabul(10, 1, [[3, 100]]), satis(20, 5), sayim(30, 2, [[3, 100, 28, true]])])).toEqual({ once: [5], satir: [0], ilkAdet: [5], bugun: 105, yeni: 100, depo: 0 });
+  });
+  it('sayım sırasındaki satış: ilk okutmadan önceki farka girer, sonraki girmez', () => {
+    expect(dene([kabul(10, 1, [[3, 100]]), satis(20, 2), satis(26, 1), sayim(30, 2, [[3, 100, 25, true]], { bitti: 28 })])).toMatchObject({ once: [2], satir: [0], bugun: 102, yeni: 100 });
+  });
+  it('sıfırlanan ürünün satırı var', () => {
+    expect(dene([kabul(10, 1, [[3, 10]]), satis(20, 4), sayim(30, 2, [], { sifirla: true })])).toMatchObject({ once: [-6], satir: [-10], ilkAdet: [-6], bugun: 4, yeni: 0 });
+  });
+  it('sıfırlanan ürünün satırı yok: eksik satır eklenir', () => {
+    expect(dene([kabul(10, 1, [[3, 5]]), satis(20, 5), sayim(30, 2, [], { sifirla: true })])).toMatchObject({ once: [], satir: [-5], ilkAdet: [0], bugun: 5, yeni: 0 });
+  });
+  it('aynısı, sonra ikinci sayım: ikinci sayım eklenen satırın üstüne hesaplanır', () => {
+    expect(dene([kabul(10, 1, [[3, 5]]), satis(20, 5), sayim(30, 2, [], { sifirla: true }), sayim(40, 3, [[3, 3, 38, true]])])).toMatchObject({ once: [3], satir: [3, -5], bugun: 8, yeni: 3 });
+  });
+  it('dışarıda bırakılan ya da kapsamda olmayan ürüne dokunulmaz', () => {
+    const disarida = { satir: [], bugun: 10, yeni: 10 };
+    for (const satislar of [[satis(20, 1)], [satis(20, 10)], []]) {
+      expect(dene([kabul(10, 1, [[3, 10]]), ...satislar, sayim(30, 2, [], { sifirla: true, atlanan: ['havlu'] })])).toMatchObject(disarida);
+      expect(dene([kabul(10, 1, [[3, 10]]), ...satislar, sayim(30, 2, [], { sifirla: true, bolum: [4] })])).toMatchObject(disarida);
+    }
+  });
+  it('sayımdan önceki transfer: Mağaza sayılır, depo kalır', () => {
+    const transfer: Olay = { tur: 'transfer', an: 25, id: 2, yer: null, hedef: 7, etkin: 25, satirlar: [[3, 20]] };
+    expect(dene([kabul(10, 1, [[3, 50]]), satis(20, 5), transfer, sayim(30, 3, [[3, 30, 28, true]])])).toMatchObject({ once: [5], satir: [0], bugun: 55, yeni: 50, depo: 20 });
+  });
+  it('sayımdan sonra uygulanan, tarihi sayımdan önceki mal kabul', () => {
+    expect(dene([kabul(10, 1, [[3, 100]]), satis(20, 5), sayim(30, 2, [[3, 100, 28, true]]), kabul(40, 3, [[3, 20]], 15)])).toMatchObject({ satir: [0], bugun: 125, yeni: 120 });
+  });
+  it('iki panel satırı tek ürün; satırlar sonradan iki ürüne ayrılsa da', () => {
+    const olaylar = [kabul(10, 1, [[1, 60]]), satis(20, 4, { urun: 'cift' }), sayim(30, 2, [[1, 30, 27, true], [2, 20, 28, true]])];
+    const beklenenSonuc = { once: [-6], satir: [-10], bugun: 54, yeni: 50 };
+    expect(dene(olaylar, 'cift')).toMatchObject(beklenenSonuc);
+    expect(dene([...olaylar, kabul(40, 3, [[2, 7]])], 'cift', (o) => (o.an > 35 ? BOLUNMUS : ONCE))).toMatchObject(beklenenSonuc);
+  });
+  it('sayımdan önce satılıp sayımdan sonra geri alınan ürün: bakiye sayıldığı gibi kalır', () => {
+    const s = satis(20, 2, { siparis: 'x' });
+    expect(dene([kabul(10, 1, [[3, 10]]), s, sayim(30, 2, [[3, 8, 28, true]]), { ...s, tur: 'iptal', an: 40 } as Olay])).toMatchObject({ once: [0], satir: [-2], bugun: 10, yeni: 8 });
+  });
+  it('reddedilen baş satırın 0 hareketi düzeltilmez; baş olmayan reddedilen satır adedin parçasıdır', () => {
+    expect(dene([kabul(10, 1, [[1, 60]]), satis(20, 4, { urun: 'cift' }), sayim(30, 2, [[1, 30, 27, false], [2, 20, 28, true]])], 'cift')).toMatchObject({ once: [0], satir: [0], ilkAdet: [null], yeni: 60 });
+    expect(dene([kabul(10, 1, [[1, 60]]), satis(20, 4, { urun: 'cift' }), sayim(30, 2, [[1, 30, 27, true], [2, 20, 28, false]])], 'cift')).toMatchObject({ once: [-6], satir: [-10], yeni: 50 });
+  });
+});
+
+// ─── Sıra, öz denetim, arşiv kuralı ─────────────────────────────────────────
+
+describe('sıra ve beklenen', () => {
+  it('eşit sırada önce uygulanan; boş sıra ilk hareketin bir eksiği, hareketsiz belgede uygulandığı an', () => {
+    const d = oynat([kabul(10, 1, [[3, 5]]), satis(20, 1), sayim(30, 9, []), sayim(31, 4, []), satis(40, 1), sayim(50, 5, [[3, 2, 45, true]])], () => ONCE);
+    const sirali = belgeleriSirala(d).map((b) => [b.panelDocId, b.sira]);
+    expect(sirali).toEqual([[1, 0], [9, 2], [4, 2], [5, 3]]);
+    expect(belgeleriSirala({ ...d, belgeler: d.belgeler.map((b) => ({ ...b, sira: null })) }).map((b) => [b.panelDocId, b.sira])).toEqual(sirali);
+    expect(anaGoreSira(d.hareketler, belgeleriSirala(d), 30)).toBe(2);
+    // Etkin anı t'ye eşit hareket içindedir; belgeden sonraki satış değildir
+    expect(beklenenAdet(d, 9, 'havlu', null, 20)).toBe(4);
+    expect(beklenenAdet(d, 9, 'havlu', null, 19)).toBe(5);
+    expect(beklenenAdet(d, 9, 'havlu', null, 99)).toBe(4);
+    expect(beklenenAdet(d, 5, 'havlu', 7, 99)).toBe(0);
+    expect(() => beklenenAdet(d, 77, 'havlu', null, 1)).toThrow();
+  });
+
+  it('kasanın saati geri alınsa da sıra numaradadır: sayımdan sonraki satış beklenene girmez', () => {
+    const olaylar = [kabul(10, 1, [[3, 10]]), satis(20, 2), sayim(30, 2, [[3, 8, 28, true]]), satis(15, 3)];
+    expect(dene(olaylar)).toMatchObject({ once: [0], satir: [-2], yeni: 8 });
+    const d = oynat(olaylar, () => ONCE);
+    expect(bakiyeleriTopla(duzelt(d, { silinen: satisNolari(d, [olaylar[1]!]) }).hareketler).toplam.get('havlu')).toBe(5);
+  });
+
+  it('boş sıra düzeltmeyle birlikte sabitlenir: eklenen satır belgenin yerini değiştirmez', () => {
+    const olaylar = [kabul(10, 1, [[3, 5]]), satis(20, 5), sayim(30, 2, [], { sifirla: true }), satis(40, 3), kabul(50, 3, [[3, 9]])];
+    const ham = oynat(olaylar, () => ONCE);
+    const d = { ...ham, belgeler: ham.belgeler.map((b) => ({ ...b, sira: null })) };
+    const x = sayimlariDuzelt(d, { silinen: satisNolari(d, [olaylar[1]!]) });
+    expect(x.siralar).toEqual([{ panelDocId: 1, sira: 0 }, { panelDocId: 2, sira: 2 }, { panelDocId: 3, sira: 3 }]);
+  });
+
+  it('ayrıntısı olmayan sayımın satırları düzeltilir, sıfırlama satırı eklenmez', () => {
+    const olaylar = [kabul(10, 1, [[3, 5], [4, 10]]), satis(20, 5), satis(21, 2, { urun: 'yastik' }), sayim(30, 2, [[4, 6, 25, true]], { sifirla: true })];
+    const ham = oynat(olaylar, () => ONCE);
+    const y = duzelt({ ...ham, belgeler: ham.belgeler.map((b) => ({ ...b, detail: null })) }, { silinen: satisNolari(ham, olaylar) });
+    expect(Object.fromEntries(bakiyeleriTopla(y.hareketler).toplam)).toEqual({ havlu: 5, yastik: 6 });
+  });
+
+  it('belge hareketi silinemez; belge iki kez konamaz; sayım ayrıntısız geri konamaz', () => {
+    const d = oynat([kabul(10, 1, [[3, 5]])], () => ONCE);
+    expect(() => sayimlariDuzelt(d, { silinen: [1] })).toThrow();
+    expect(() => sayimlariDuzelt(d, { eklenen: [{ belge: d.belgeler[0]! }] })).toThrow();
+    expect(() => sayimlariDuzelt(d, { eklenen: [{ belge: { panelDocId: 2, kind: 'sayim', appliedAt: 5, sira: 0, detail: null } }] })).toThrow();
+  });
+});
+
+describe('öz denetim', () => {
+  const olaylar = [kabul(10, 1, [[3, 10], [4, 5]]), satis(20, 4), satis(21, 5, { urun: 'yastik' }), sayim(30, 2, [[3, 7, 28, true]], { sifirla: true })];
+  const d = oynat(olaylar, () => ONCE);
+  const degisiklik = { silinen: satisNolari(d, olaylar) };
+  const x = sayimlariDuzelt(d, degisiklik);
+  const y = yaz(d, degisiklik, x);
+  const b = () => bakiyeleriTopla(y.hareketler);
+
+  it('doğru defter geçer; bozulan satır, eksik satır ve bozulan bakiye yakalanır', () => {
+    expect(() => duzeltmeyiDenetle(y, x.denetim, b())).not.toThrow();
+    for (const [i, m] of y.hareketler.entries()) {
+      const bozuk = y.hareketler.map((r, j) => (i === j ? { ...r, qty: r.qty + 1 } : r));
+      expect(() => duzeltmeyiDenetle({ ...y, hareketler: bozuk }, x.denetim, bakiyeleriTopla(bozuk)), `${m.type} ${m.productId}`).toThrow(/Sayım satırı/);
+    }
+    const eksik = y.hareketler.filter((m) => m.originalQty !== 0);
+    expect(eksik).toHaveLength(y.hareketler.length - 1);
+    expect(() => duzeltmeyiDenetle({ ...y, hareketler: eksik }, x.denetim, bakiyeleriTopla(eksik))).toThrow(/eksik/);
+    const toplam = b();
+    toplam.toplam.set('havlu', 8);
+    expect(() => duzeltmeyiDenetle(y, x.denetim, toplam)).toThrow(/Bakiye/);
+    const depo = b();
+    depo.depo.set('7:havlu', 1);
+    expect(() => duzeltmeyiDenetle(y, x.denetim, depo)).toThrow(/Bakiye/);
+  });
+});
+
+describe('arşiv kuralı', () => {
+  const o = sayim(30, 2, [[1, 30, 27, true], [2, 20, 28, true], [3, 8, 28, true]]);
+  const d = oynat([kabul(10, 1, [[1, 60], [3, 10]]), satis(20, 4, { urun: 'cift' }), satis(21, 1), o], () => ONCE);
+  const belge = d.belgeler[1]!;
+  const satirlar = arsivi(d, o, ONCE);
+  const karar = (l: ArsivSatiri[], an = [31]) => arsivKarari(belge, d.hareketler, l, an);
+
+  it('üç koşul tutunca sayılan adet arşivden', () => {
+    const k = karar(satirlar);
+    expect(k).toMatchObject({ onarim: true, supheli: [] });
+    expect(Object.fromEntries(k.sayilan)).toEqual({ cift: 50, havlu: 8 });
+  });
+  it('sayımdan sonra gün silinmediyse defter; hiçbir ürün şüpheli değil', () => {
+    for (const an of [[], [29], [30]]) expect(karar(satirlar, an)).toMatchObject({ onarim: false, supheli: [], sayilan: new Map() });
+  });
+  it('satırlardan biri belgede hareketi olmayan ürüne bağlanıyorsa (katalog bölündü ya da ürün yok) bütün belge defterden', () => {
+    for (const urun of [{ productId: 'ikiz', kimlikle: true }, null]) {
+      const k = karar(satirlar.map((s) => (s.perakendeId === 2 ? { ...s, urun } : s)));
+      expect(k).toMatchObject({ onarim: true, sayilan: new Map(), satirli: null });
+      expect(k.supheli.sort()).toEqual(['cift', 'havlu']);
+    }
+  });
+  it('perakende kimliğiyle bağlanmayan ya da farkı tutmayan ürün defterden, öbürü arşivden', () => {
+    const kodla = karar(satirlar.map((s) => (s.perakendeId === 2 ? { ...s, urun: { ...s.urun!, kimlikle: false } } : s)));
+    expect([Object.fromEntries(kodla.sayilan), kodla.supheli]).toEqual([{ havlu: 8 }, ['cift']]);
+    const fark = karar(satirlar.map((s) => (s.perakendeId === 3 ? { ...s, fark: s.fark + 1 } : s)));
+    expect([Object.fromEntries(fark.sayilan), fark.supheli]).toEqual([{ cift: 50 }, ['havlu']]);
+  });
+});
+
+it('geniş katalog: 10.000 ürünlük sayımlar saniyeler içinde düzeltilir', () => {
+  const n = 10_000;
+  const esle: Esleme = Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, `u${i + 1}`]));
+  const urun = (i: number) => `u${i + 1}`;
+  const hareketler: DefterHareketi[] = [];
+  const ekle = (m: Omit<DefterHareketi, 'id' | 'originalQty' | 'locationId'>) => hareketler.push({ ...m, id: hareketler.length + 1, originalQty: null, locationId: null });
+  for (let i = 0; i < n; i++) ekle({ productId: urun(i), qty: 10, type: 'mal_kabul', ref: '1', at: 1, effectiveAt: 1 });
+  for (let i = 0; i < n; i++) ekle({ productId: urun(i), qty: -(1 + (i % 10)), type: 'satis', ref: `s${i % 100}`, at: 2, effectiveAt: null });
+  const o = sayim(3, 2, Array.from({ length: n / 2 }, (_, i): Satir => [i + 1, 9, 2, true]), { bitti: 3, sifirla: true });
+  const sira = hareketler.length;
+  for (let i = 0; i < n; i++) {
+    const kalan = 9 - (i % 10);
+    if (i < n / 2) ekle({ productId: urun(i), qty: 9 - kalan, type: 'sayim', ref: '2', at: 3, effectiveAt: 2 });
+    else if (kalan) ekle({ productId: urun(i), qty: -kalan, type: 'sayim', ref: '2', at: 3, effectiveAt: 3 });
+  }
+  const d: Defter = {
+    hareketler,
+    belgeler: [
+      { panelDocId: 1, kind: 'mal_kabul', appliedAt: 1, sira: 0, detail: null },
+      { panelDocId: 2, kind: 'sayim', appliedAt: 3, sira, detail: { ...ayrintisi(o, esle, 'kasa'), disarida: [] } },
+    ],
+  };
+  const y = duzelt(d, { silinen: hareketler.filter((m) => m.type === 'satis').map((m) => m.id) });
+  const b = bakiyeleriTopla(y.hareketler).toplam;
+  expect([b.get('u1'), b.get(`u${n / 2}`), b.get(`u${n / 2 + 1}`), b.get(`u${n}`)]).toEqual([9, 9, 0, 0]);
+});
