@@ -5737,13 +5737,22 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
  * noktası noktasına o görüntüdür
  */
 async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
-  const YASTIK = '6001234500012';
+  const HAVLU = '6001234500063';
+  // İndirimli ve barkodunun sağlaması tutan ürün: etikette barkod çizilir (öbür örnek kodlarda yalnız numarası basılır)
+  let havlu;
+  try {
+    const kat = (await a.call('patron', 'GET', '/admin/menu')).categories.find((c) => c.name === 'Bedding');
+    havlu = await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, name: 'Bath Towel', price: 99_000, listPrice: 129_000, barcode: HAVLU, sku: 'TWL-SND-70', attributes: [{ name: 'Colour', value: 'Sand' }, { name: 'Size', value: '70x140' }] });
+  } catch (e) {
+    failures.push(`perakende · etiket · ürün: ${String(e?.message ?? e).split('\n')[0]}`);
+    return;
+  }
   const KUMAS = '6001234500029';
   const [cizim, dil, etiket] = await Promise.all(['etiket-cizim', 'etiket-dil', 'etiket'].map((x) => tsImport(join(ROOT, `shared/${x}.ts`), import.meta.url)));
   const rulo = etiket.RULO_HAZIR['50x30'];
   const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
   const raster = {
-    yastik: cizim.etiketCiz({ ad: 'Cotton Pillow', nitelik: 'White · 50x70', fiyat: 189_000, eskiFiyat: 229_000, birim: '', barkod: YASTIK, sku: 'PIL-WHT-5070', para }, rulo),
+    havlu: cizim.etiketCiz({ ad: 'Bath Towel', nitelik: 'Sand · 70x140', fiyat: 99_000, eskiFiyat: 129_000, birim: '', barkod: HAVLU, sku: 'TWL-SND-70', para }, rulo),
     kumas: cizim.etiketCiz({ ad: 'Linen Fabric', nitelik: '', fiyat: 120_000, eskiFiyat: null, birim: '/ m', barkod: KUMAS, sku: null, para }, rulo),
   };
   const dosya = join(server.dataDir, 'etiket-sanal.bin');
@@ -5786,24 +5795,24 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       await page.getByRole('heading', { level: 1 }).click();
 
       adim = 'okutma';
-      await okut(page, YASTIK);
-      await bekle('Cotton Pillow', 1);
-      await adet('Cotton Pillow').click();
+      await okut(page, HAVLU);
+      await bekle('Bath Towel', 1);
+      await adet('Bath Towel').click();
       await okut(page, KUMAS);
       await bekle('Linen Fabric', 1);
-      await bekle('Cotton Pillow', 1);
-      await okut(page, YASTIK);
-      await bekle('Cotton Pillow', 2);
+      await bekle('Bath Towel', 1);
+      await okut(page, HAVLU);
+      await bekle('Bath Towel', 2);
 
       adim = 'pencere açıkken okutma';
       await page.getByRole('button', { name: 'From a category', exact: true }).click({ timeout: 5000 });
       const pencere = page.getByRole('dialog', { name: 'Choose a category' });
       await pencere.waitFor({ timeout: 5000 });
-      await okut(page, YASTIK);
+      await okut(page, HAVLU);
       await page.getByText('The scanned product was not added: close the open window first').first().waitFor({ timeout: 5000 });
       await page.keyboard.press('Escape');
       await pencere.waitFor({ state: 'hidden', timeout: 5000 });
-      await bekle('Cotton Pillow', 2);
+      await bekle('Bath Towel', 2);
 
       adim = 'eski fiyat sorusu';
       const dugme = page.locator('[data-etiket-bas]');
@@ -5815,7 +5824,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       await page.getByRole('button', { name: 'Print 3 labels, 2 discounted', exact: true }).waitFor({ timeout: 5000 });
 
       adim = 'önizleme';
-      await page.getByRole('button', { name: 'Cotton Pillow: show in the preview', exact: true }).click({ timeout: 5000 });
+      await page.getByRole('button', { name: 'Bath Towel: show in the preview', exact: true }).click({ timeout: 5000 });
       const gorunen = () =>
         page.locator('[data-etiket-onizleme]').evaluate((el) => {
           const { data } = el.getContext('2d').getImageData(0, 0, el.width, el.height);
@@ -5823,7 +5832,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
           for (let i = 0; i < data.length / 4; i++) if (data[i * 4] < 128) out[i >> 3] |= 0x80 >> (i & 7);
           return out;
         });
-      await until(async () => Buffer.from(await gorunen()).equals(Buffer.from(raster.yastik.bits)), 5000, 'önizleme yazıcıya giden görüntü değil');
+      await until(async () => Buffer.from(await gorunen()).equals(Buffer.from(raster.havlu.bits)), 5000, 'önizleme yazıcıya giden görüntü değil');
       await tara('liste');
 
       adim = 'baskı ve hemen ardından okutma';
@@ -5841,16 +5850,16 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       }, 15000, 'baskı bitmedi');
       await page.locator('[data-etiket-is="bitti"]').getByText('3 labels sent to the printer', { exact: true }).waitFor({ timeout: 15000 });
       await bekle('Linen Fabric', 1);
-      if (await adet('Cotton Pillow').count()) failures.push(`${where}: basılan ürün listede kaldı`);
+      if (await adet('Bath Towel').count()) failures.push(`${where}: basılan ürün listede kaldı`);
       if (isler.length !== 1) failures.push(`${where}: ${isler.length} iş başladı (1 beklenirdi)`);
-      const beklenen = Buffer.concat([dil.etiketBaytlari('tspl', raster.kumas, { rulo, kopya: 1, koyuluk: 'normal' }), dil.etiketBaytlari('tspl', raster.yastik, { rulo, kopya: 2, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
+      const beklenen = Buffer.concat([dil.etiketBaytlari('tspl', raster.kumas, { rulo, kopya: 1, koyuluk: 'normal' }), dil.etiketBaytlari('tspl', raster.havlu, { rulo, kopya: 2, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
       const bayt = giden().subarray(once);
       if (!bayt.equals(beklenen)) failures.push(`${where}: yazıcıya giden baytlar ortak çizimin aynısı değil (${bayt.length} bayt, beklenen ${beklenen.length})`);
       await tara('basıldı');
 
       adim = 'tekrar bas ve satışa dönüş';
       await page.getByRole('button', { name: 'Print again', exact: true }).click({ timeout: 5000 });
-      await bekle('Cotton Pillow', 2);
+      await bekle('Bath Towel', 2);
       if (await dugme.isEnabled()) failures.push(`${where}: yeni listede eski fiyat sorusu yeniden sorulmadı`);
       await page.getByRole('link', { name: 'Back to sale' }).click({ timeout: 5000 });
       await page.waitForURL((u) => u.pathname === `/adisyon/${satis.id}`, { timeout: 8000 });
@@ -5863,6 +5872,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       if (satis) await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
     }
   }
+  await a.call('patron', 'PATCH', `/admin/products/${havlu.id}`, { hidden: true }).catch(() => undefined);
   // Müdür: deneme etiketi yazıcıya gider, ölçü değişince önizlemenin ölçüsü de değişir
   const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.mudur, {});
   const where = 'perakende · bilgisayar · etiket yazıcısı';

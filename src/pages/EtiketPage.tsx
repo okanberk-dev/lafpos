@@ -75,6 +75,9 @@ export default function EtiketPage() {
     }
   };
   const ekle = (id: string) => {
+    // Odak adet kutusundaysa önce yazılan sayı kaydedilir; kutu açık kalsaydı okutulan ürünün artan sayısını eskisiyle ezerdi
+    const odak = document.activeElement;
+    if (odak instanceof HTMLInputElement && odak.closest('[data-etiket-listesi]')) odak.blur();
     if (!etiketEkle(id)) toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
   };
   useOkuyucu(true, ({ kod }) => {
