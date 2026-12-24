@@ -6443,7 +6443,13 @@ async function etiketZebra(browser, failures, denetle) {
         await denetle(page, [...problems], { viewport, role: 'mudur', ad: '/etiket › Zebra', sinif: 'temiz', slug: 'etiket-zebra' });
         problems.length = 0;
         once = giden().length;
+        const oncekiIs = (await a.call('mudur', 'GET', '/etiket')).is?.id;
         await page.locator('[data-etiket-bas]').click({ timeout: 5000 });
+        // Ekranda önceki görünümün biten işi de durur
+        await until(async () => {
+          const { is } = await a.call('mudur', 'GET', '/etiket');
+          return is && is.id !== oncekiIs && is.asama === 'bitti';
+        }, 15000, 'baskı bitmedi');
         await page.locator('[data-etiket-is="bitti"]').getByText('1 label sent to the printer', { exact: true }).waitFor({ timeout: 15000 });
         const cikan = okunan(giden().subarray(once));
         if (!cikan || cikan.en !== 400 || cikan.boy !== 240 || !cikan.bits.equals(gorunen)) failures.push(`${where}: yazıcıya giden görüntü önizlemenin aynısı değil`);

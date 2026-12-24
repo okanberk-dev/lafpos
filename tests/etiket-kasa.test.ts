@@ -912,7 +912,7 @@ describe('yazıcının seçilmesi', () => {
     await vi.waitFor(() => expect(y.kimlikSorulan).toHaveLength(6));
   });
 
-  it('300 dpi, 6 ve 24 nokta diyen yazıcıya basılmaz, nedeni yazar; yeniden 203 derse basılır; sürüm artar', async () => {
+  it('300 dpi, 6 ve 24 nokta diyen yazıcıya basılmaz, nedeni yazar; sürüm artar', async () => {
     for (const dpm of [12, 6, 24]) {
       y.tak([]);
       vt.db.delete(vt.schema.syncState).where(eq(vt.schema.syncState.key, 'etiket.yazici')).run();
