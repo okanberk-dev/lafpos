@@ -4254,7 +4254,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.yetkiYok': 'You don’t have permission for this',
   'hata.metin': '{neden}',
   'hata.stok_korunuyor': 'This version can’t keep the stock counts when trial data is deleted. Nothing was deleted. Wait for the new version.',
-  'hata.stok_yok': 'This till has no store stock to keep: end the trial with "End the trial"',
+  'hata.stok_yok': 'This till has no store stock to keep: finish the trial with "Finish trial"',
   'hata.stok_kapali': 'Store stock is off but the till holds stock documents. Nothing was deleted. Turn store stock on first.',
   'hata.panel_eski': 'The Asil admin panel can’t take over the trial documents yet. Nothing was deleted. Try again once the panel is updated.',
   'hata.sayim_ayrintisi': 'The count details haven’t been fetched. Nothing was deleted. When online, press Get panel documents.',

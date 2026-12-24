@@ -311,6 +311,21 @@ const SONRAKI: DilAnahtari[] = [
   'deneme.stokKorunuyor',
   'deneme.stokKorunuyorAlt',
   'musteriler.cariKapali',
+  // Stoğu koruyarak bitirmenin önizleme dosyası (0.111.0)
+  'deneme.stok.csv.urun',
+  'deneme.stok.csv.barkod',
+  'deneme.stok.csv.kod',
+  'deneme.stok.csv.yer',
+  'deneme.stok.csv.once',
+  'deneme.stok.csv.sonra',
+  'deneme.stok.csv.neden',
+  'deneme.stok.csv.not',
+  'deneme.stok.neden.satis',
+  'deneme.stok.neden.sayim',
+  'deneme.stok.neden.sifirlandi',
+  'deneme.stok.neden.degismedi',
+  'deneme.stok.belirsiz',
+  'deneme.stok.rafaBak',
 ];
 
 describe('sözlük', () => {
