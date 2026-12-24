@@ -76,6 +76,8 @@ Son güncelleme: 24 Aralık 2026 (0.104.0'a kadar her şey ana dalda ve yayında
 - **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
   yalnız `etiket` özelliği açık mağazada; kafede yok. Etiket ekranı ve basımı henüz yok. Gerçek yazıcıyla denenecek: ikisi
   takılıyken fişler fiş yazıcısından çıkar. Aynı dalda "Bölüm sayımı"nın adı "Kategori sayımı" oldu.
+- **Etiket yazıcısı, kalan:** etiketin çizimi ve yazıcı dilleri (`shared/etiket-*.ts`) hazır, henüz hiçbir ekran
+  kullanmıyor; etiket ekranı sonraki dilimde.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Okutma kimliği:** okutmanın kimliğini tarayıcı versin, sunucu denetlesin; yanıtı kaybolan okutma stok belgesinde iki
      kez sayılmasın (`server/sync/stok-belgesi.ts`, `server/routes/stok.ts`). Adedi etkiler, bağımsız inceleme ister.

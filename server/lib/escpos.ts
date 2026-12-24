@@ -1,4 +1,5 @@
 import { connect } from 'node:net';
+import type { Raster } from '@shared/raster';
 
 /**
  * Fişi Windows'un yazdırma penceresi açılmadan doğrudan termal yazıcıya basmak (ESC/POS, ağ yazıcısı). Arayüz fişi
@@ -13,14 +14,6 @@ export const RASTER_WIDTH = 576;
 export const RASTER_MAX_HEIGHT = 16000;
 /** Tek GS v 0 komutundaki satır: ucuz yazıcıların alma belleği için bantlara bölünür */
 const BAND = 256;
-
-export interface Raster {
-  /** Nokta; 8'in katı */
-  width: number;
-  height: number;
-  /** Satır satır, her bayt 8 nokta (en soldaki en yüksek bit), 1 = siyah */
-  bits: Uint8Array;
-}
 
 /** ESC @ (sıfırla), bant bant GS v 0, sonra kesme yerine kadar ilerletip kes (GS V 65 0) */
 export function escposRaster(img: Raster): Uint8Array {
