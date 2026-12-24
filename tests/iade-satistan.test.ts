@@ -68,7 +68,7 @@ describe('İade ekranı', () => {
   it('iade bitince dönüş sonuç kartında; dönüş geçmişi bir kez geri sarar, önceki kayıt yoksa İade\'nin yerine geçer', () => {
     const sayfa = src('src/pages/IadePage.tsx');
     expect(sayfa).toMatch(/<Sonuc\s+belge=\{belge\}\s+donus=\{donus\}/);
-    const don = sayfa.slice(sayfa.indexOf('function SatisaDon('), sayfa.indexOf('// ─── Fişi bul'));
+    const don = src('src/components/SatisaDon.tsx');
     expect(don).toMatch(/!oncekiEkranVar\(window\.history\.state\)\) return;\s+e\.preventDefault\(\);/);
     expect(don).toMatch(/if \(donuyor\.current\) return;\s+donuyor\.current = true;\s+navigate\(-1\);/);
     expect(don).toMatch(/<Link to=\{donus\} replace onClick=\{geriSar\} /);

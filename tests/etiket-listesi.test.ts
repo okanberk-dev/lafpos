@@ -1,0 +1,148 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { IS_ETIKET_EN_COK, KOPYA_EN_COK } from '@shared/etiket';
+import {
+  basilir,
+  eskiBasilir,
+  etiketCikar,
+  etiketEkle,
+  etiketEskisi,
+  etiketGonderildi,
+  etiketIstegi,
+  etiketIstegiBirak,
+  etiketIstegiKabul,
+  etiketKopyasi,
+  etiketleriEkle,
+  etiketleriTamamla,
+  etiketListesiniTemizle,
+  etiketYaniti,
+  useEtiketListesi,
+  yanitsizEtiketIstegi,
+} from '../src/lib/etiket-listesi';
+
+/** Etiket bas ekranının listesi: ekleme, eski fiyat sorusunun yanıtı ve baskıdan sonra kalanlar */
+const al = () => useEtiketListesi.getState();
+const satirlar = () => al().satirlar.map((s) => [s.productId, s.kopya]);
+const indirimli = { eski: { tutar: 229_000 } } as unknown as Parameters<typeof eskiBasilir>[1];
+
+describe('etiket listesi', () => {
+  beforeEach(etiketListesiniTemizle);
+
+  it('okutulan ürün başa gelir; listedeyse etiketi bir artar ve o da başa gelir (uzun listede görünsün)', () => {
+    etiketEkle('a');
+    etiketEkle('b');
+    etiketEkle('a');
+    expect(satirlar()).toEqual([['a', 2], ['b', 1]]);
+    expect(al().secili).toBe('a');
+  });
+
+  it('etiket sayısı 1 ile üst sınır arasında kalır', () => {
+    etiketEkle('a');
+    etiketKopyasi('a', 0);
+    expect(satirlar()).toEqual([['a', 1]]);
+    etiketKopyasi('a', KOPYA_EN_COK - 1);
+    expect(etiketEkle('a')).toBe('eklendi');
+    // Sınırdaki ürün okutulunca eklenmediği söylenir
+    expect(etiketEkle('a')).toBe('urunDolu');
+    etiketKopyasi('a', KOPYA_EN_COK + 50);
+    expect(satirlar()).toEqual([['a', KOPYA_EN_COK]]);
+  });
+
+  it('toplu ekleme listedeki ürüne dokunmaz; sığmayan küme hiç eklenmez', () => {
+    etiketEkle('a');
+    etiketKopyasi('a', 4);
+    const satir = (productId: string) => ({ productId, kopya: 1, eski: null });
+    expect(etiketleriEkle([satir('a'), satir('b')])).toBe(1);
+    expect(satirlar()).toEqual([['b', 1], ['a', 4]]);
+    expect(etiketleriEkle(Array.from({ length: IS_ETIKET_EN_COK }, (_, i) => satir(`x${i}`)))).toBeNull();
+    expect(al().satirlar).toHaveLength(2);
+  });
+
+  it('işten geri gelen ürün listedeyse sayısı işinkine tamamlanır, fazlası azalmaz', () => {
+    for (const id of ['a', 'b', 'c']) etiketEkle(id);
+    etiketKopyasi('b', 7);
+    etiketEskisi('a', true);
+    const satir = (productId: string, kopya: number) => ({ productId, kopya, eski: null });
+    expect(etiketleriTamamla([satir('a', 10), satir('b', 5), satir('d', 2)])).toBe(2);
+    expect(satirlar()).toEqual([['a', 10], ['d', 2], ['c', 1], ['b', 7]]);
+    expect(al().satirlar[0]!.eski).toBe(true);
+    expect(al().secili).toBe('a');
+    expect(etiketleriTamamla([satir('a', 10)])).toBe(0);
+    expect(etiketleriTamamla(Array.from({ length: IS_ETIKET_EN_COK }, (_, i) => satir(`x${i}`, 1)))).toBeNull();
+    expect(satirlar()).toHaveLength(4);
+  });
+
+  it('eski fiyat: yanıt bütün listeye, anahtar yalnız kendi satırına; indirimde olmayan üründe hiç basılmaz', () => {
+    etiketEkle('a');
+    etiketEkle('b');
+    const satir = (id: string) => al().satirlar.find((s) => s.productId === id)!;
+    expect(eskiBasilir(satir('a'), indirimli, al().yanit)).toBe(false);
+    etiketYaniti(true);
+    etiketEskisi('b', false);
+    expect(eskiBasilir(satir('a'), indirimli, al().yanit)).toBe(true);
+    expect(eskiBasilir(satir('b'), indirimli, al().yanit)).toBe(false);
+    expect(eskiBasilir(satir('a'), { eski: null }, al().yanit)).toBe(false);
+    etiketYaniti(true);
+    expect(eskiBasilir(satir('b'), indirimli, al().yanit)).toBe(true);
+  });
+
+  it('liste boşalınca yanıt unutulur', () => {
+    etiketEkle('a');
+    etiketYaniti(true);
+    etiketCikar('a');
+    expect(al()).toEqual({ satirlar: [], yanit: null, secili: null });
+  });
+
+  it('yazıcıya giden satırlar düşer; istek sürerken okutulan kalır ve ona soru yeniden sorulur', () => {
+    etiketEkle('a');
+    etiketEkle('b');
+    etiketYaniti(true);
+    etiketEskisi('a', true);
+    const giden = al().satirlar.map(({ productId, kopya }) => ({ productId, kopya }));
+    etiketEkle('a');
+    etiketEkle('c');
+    etiketGonderildi(giden);
+    expect(al().satirlar).toEqual([
+      { productId: 'c', kopya: 1, eski: null },
+      { productId: 'a', kopya: 1, eski: null },
+    ]);
+    expect(al().yanit).toBeNull();
+  });
+
+  it('yanıtı kaybolan istek listeyle kalır: iş görününce satırları düşer, aynı liste aynı kimlikle gider', () => {
+    etiketEkle('a');
+    const giden = [{ productId: 'a', kopya: 1 }];
+    const id = etiketIstegi('govde', giden);
+    expect(etiketIstegi('govde', giden)).toBe(id);
+    expect(yanitsizEtiketIstegi()).toBe(id);
+    // Ekrandan çıkılıp dönüldü, bu arada yeni ürün okutuldu
+    etiketEkle('b');
+    expect(etiketIstegiKabul('baska-is')).toBe(false);
+    expect(etiketIstegiKabul(id)).toBe(true);
+    expect(satirlar()).toEqual([['b', 1]]);
+    expect(yanitsizEtiketIstegi()).toBeNull();
+    expect(etiketIstegiKabul(id)).toBe(false);
+    expect(etiketIstegi('govde', giden)).not.toBe(id);
+  });
+
+  it('istek reddedilince, liste değişince ve temizlenince kimlik yeniden kullanılmaz', () => {
+    const giden = [{ productId: 'a', kopya: 1 }];
+    etiketEkle('a');
+    const ilk = etiketIstegi('govde', giden);
+    etiketIstegiBirak();
+    const ikinci = etiketIstegi('govde', giden);
+    expect(ikinci).not.toBe(ilk);
+    expect(etiketIstegi('baska', giden)).not.toBe(ikinci);
+    // Temizlenen listenin işi sonradan görünse de yeni okutulan ürün düşmez
+    const son = etiketIstegi('govde', giden);
+    etiketListesiniTemizle();
+    etiketEkle('a');
+    expect(etiketIstegiKabul(son)).toBe(false);
+    expect(satirlar()).toEqual([['a', 1]]);
+  });
+
+  it('fiyatsız ve satışta olmayan ürün basılmaz', () => {
+    expect(basilir(null)).toBe(false);
+    expect(basilir({ fiyat: 0 } as Parameters<typeof basilir>[0])).toBe(false);
+    expect(basilir({ fiyat: 100 } as Parameters<typeof basilir>[0])).toBe(true);
+  });
+});

@@ -147,12 +147,14 @@ export function useSetNavOrigin(to: string | null) {
 
 /**
  * Menüde olmayan ekranın menüdeki yeri: Eğitim cihazı Kasa'dan açılır, adisyon geldiği ekranın (`origin`; bilinmiyorsa
- * hiçbir öğe etkin değil), İade satış ekranından açıldıysa Satış'ın, değilse Kasa'nın. Menüdeki ekranlar için null: onları
+ * hiçbir öğe etkin değil), İade satış ekranından açıldıysa Satış'ın, değilse Kasa'nın; Etiket
+ * satıştan açıldıysa Satış'ın, değilse Yönetim'in. Menüdeki ekranlar için null: onları
  * adres zaten eşler
  */
 export function navAlias(pathname: string, origin: string | null): string | null {
   if (pathname === '/cihaz') return '/kasa';
   if (pathname === '/iade') return origin ?? '/kasa';
+  if (pathname === '/etiket') return origin ?? '/yonetim';
   if (pathname.startsWith('/adisyon/')) return origin;
   return null;
 }
@@ -229,7 +231,7 @@ export const EXTRA_TITLES: Record<string, string> = { '/cihaz': 'Eğitim cihazı
  * Menüde olmayan, adı sözlükten gelen ekranlar (İade, KP-17a: mağazada Kasa'dan ya da satış ekranından açılır; eğitim
  * cihazı ve Yardım, KS04: Türkçesi EXTRA_TITLES'takinin aynısı)
  */
-export const EXTRA_TITLE_KEYS: Record<string, DilAnahtari> = { '/iade': 'iade.baslik', '/cihaz': 'kabuk.baslik.cihaz', '/yardim': 'cekmece.yardim' };
+export const EXTRA_TITLE_KEYS: Record<string, DilAnahtari> = { '/iade': 'iade.baslik', '/etiket': 'etiket.baslik', '/cihaz': 'kabuk.baslik.cihaz', '/yardim': 'cekmece.yardim' };
 
 /** O adın sözlük anahtarı; değişim için açılan İade ekranı (`degisimSatisi`) sayfasındaki gibi "Değişim" */
 export const ekBaslikAnahtari = (pathname: string, state: unknown): DilAnahtari | undefined => (pathname === '/iade' && degisimSatisi(state) ? 'degisim.baslik' : EXTRA_TITLE_KEYS[pathname]);

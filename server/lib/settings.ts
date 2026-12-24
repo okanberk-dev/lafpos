@@ -437,6 +437,8 @@ const ADDED_PERMISSIONS: { permission: Permission; like: Permission[]; ek?: Prof
   // Kasiyer iadeyi başlatır (ödeme alan ve gün açan), yetkili onaylar (ödeme iptal eden ve kasa rakamını gören)
   { permission: 'iade.yap', like: ['odeme.al', 'kasa.gun'], ek: 'magazaIade' },
   { permission: 'iade.onay', like: ['odeme.iade', 'kasa.rakam'], ek: 'magazaIade' },
+  // Raf etiketini kasiyer basar (ödeme alan ve gün açan)
+  { permission: 'etiket.bas', like: ['odeme.al', 'kasa.gun'], ek: 'magazaEtiket' },
 ];
 
 const SETTINGS_UPGRADES_KEY = 'ayar-guncellemeleri';

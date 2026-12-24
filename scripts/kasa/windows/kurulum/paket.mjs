@@ -59,6 +59,9 @@ export function buildInfo(root = ROOT) {
   return { build, commit: commit ?? '' };
 }
 
+/** Pakete yazı tipiyle giren lisans metni: harf ana hatları sunucunun paketinde (shared/etiket-yazi.ts), OFL her kopyada ister */
+export const YAZI_LISANSI = ['shared/etiket-yazi.OFL.txt', 'lisanslar/Inter-OFL.txt'];
+
 /** better-sqlite3'ün node_modules'taki sürümü (package-lock'tan gelen) */
 export const sqliteVersion = (root = ROOT) => JSON.parse(readFileSync(join(root, 'node_modules/better-sqlite3/package.json'), 'utf8')).version;
 
@@ -82,6 +85,8 @@ export async function stageApp({ appDir, webDir, build: buildNo, commit, root = 
     legalComments: 'none',
     logLevel: 'warning',
   });
+  mkdirSync(join(appDir, 'lisanslar'), { recursive: true });
+  cpSync(join(root, YAZI_LISANSI[0]), join(appDir, YAZI_LISANSI[1]));
   // Sunucu ROOT'u paketin bir üstü sayar (server/env.ts): göçler, menü ve arayüz app/ altında
   cpSync(join(root, 'drizzle'), join(appDir, 'drizzle'), { recursive: true });
   mkdirSync(join(appDir, 'server/db'), { recursive: true });

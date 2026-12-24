@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type DilAnahtari, en } from '@shared/dil';
+import { etiketEn } from '@shared/dil/etiket';
 import { ayarFarkiEtiketi } from '../src/lib/uzaktan-metni';
 
 /**
@@ -14,7 +15,7 @@ describe('metinlerin andığı ekran adları', () => {
   it('"Admin › …" ile anılan her bölüm Yönetim menüsündeki adıyla yazılı', () => {
     expect(bolumler.length).toBeGreaterThan(12);
     const adlar = [...bolumler, ...UZAKTAN_SEKMELERI];
-    const yanlis = Object.entries(en).flatMap(([k, m]) => [...m!.matchAll(/Admin › (?!\{)(.{0,60})/g)].filter((x) => !adlar.some((ad) => x[1]!.startsWith(ad) && !/^\w/.test(x[1]!.slice(ad.length)))).map((x) => `${k}: ${x[1]}`));
+    const yanlis = Object.entries({ ...en, ...etiketEn }).flatMap(([k, m]) => [...m!.matchAll(/Admin › (?!\{)(.{0,60})/g)].filter((x) => !adlar.some((ad) => x[1]!.startsWith(ad) && !/^\w/.test(x[1]!.slice(ad.length)))).map((x) => `${k}: ${x[1]}`));
     expect(yanlis).toEqual([]);
   });
 

@@ -148,11 +148,11 @@ export const PROFIL_EKLERI = {
     ozellik: 'iade',
     kapsam: 'önceki günlerin fişinden iade belgesi (İade ekranı ve uçları, iade süresi ayarı, ürünün "iade edilmez (hijyen)" işareti, iade yetkileri), Z\'de ve gün yükünde önceki gün iadeleri bloğu',
   },
-  // Etiket basımı; mağazada da yalnız şubenin `etiket` özelliği açıkken. Ekranı ve uçları henüz yok
+  // Etiket basımı; mağazada da yalnız şubenin `etiket` özelliği açıkken
   magazaEtiket: {
     isTurleri: ['perakende'],
     ozellik: 'etiket',
-    kapsam: 'etiket yazıcısının fiş yazıcısı seçilmemesi (server/services/fis-yazicisi.ts)',
+    kapsam: 'Etiket bas ekranı, uçları ve yetkisi; USB etiket yazıcısının köprüsü; etiket yazıcısının fiş yazıcısı seçilmemesi (server/services/fis-yazicisi.ts)',
   },
 } as const satisfies Record<string, ProfilEki>;
 
@@ -240,6 +240,7 @@ export const PROFIL_EKRANLARI: Readonly<Record<string, EkranSinifi>> = {
   '/yonetim/mal-girisi': { kapi: 'malGirisi' },
   '/yonetim/stok': { ek: 'magazaStok' },
   '/iade': { ek: 'magazaIade' },
+  '/etiket': { ek: 'magazaEtiket' },
   '/yonetim/masa-plani': { kapi: 'masa' },
   '/yonetim/musteri-ekrani': { ortak: true },
   '/yonetim/odeme': { ortak: true },
@@ -460,12 +461,13 @@ export function yetkiGrubuAdi(key: string, ad: string, dil: Dil, p: SubeProfili 
 }
 
 /**
- * Yalnız mağazaya özel ek açıkken görünen yetkiler (KP-17a iade): kafede rol ve personel ekranında yok, düzenleme onları
+ * Yalnız mağazaya özel ek açıkken görünen yetkiler (KP-17a iade, etiket basımı): kafede rol ve personel ekranında yok, düzenleme onları
  * silmez ve eklemez (`PROFIL_YETKILERI` gibi). Uçları ek kapısıyla kapalıdır; yetki tek başına kafede hiçbir şey açmaz
  */
 export const PROFIL_EK_YETKILERI: Readonly<Partial<Record<Permission, ProfilEkAnahtari>>> = {
   'iade.yap': 'magazaIade',
   'iade.onay': 'magazaIade',
+  'etiket.bas': 'magazaEtiket',
 };
 
 /**

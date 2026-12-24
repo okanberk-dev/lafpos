@@ -135,12 +135,16 @@ describe('her ekranın tabloda sınıfı var (yeni kafe ekranı tabloya girmeden
   it('kapalı ekranlar: mağazada masa, bar, rezervasyon, çağrı; yurt dışında yazarkasa ve eğitim cihazı; ikisinde paket platformları; stok yalnız stoklu mağazada', () => {
     const kapali = (b: Birlesim) => Object.keys(PROFIL_EKRANLARI).filter((k) => !ekranAcik(k, profil(b)));
     // Stok (KP-16a) ve İade (KP-17a) ters kapı: yalnız mağazada ve `stok` ya da `iade` özelliğiyle açık; buradaki birleşimlerde özellik yok
-    expect(kapali('perakendeTR')).toEqual(['/masalar', '/mutfak', '/rezervasyon', '/cagri', '/yonetim/secenekler', '/yonetim/mal-girisi', '/yonetim/stok', '/iade', '/yonetim/masa-plani', '/yonetim/platformlar']);
-    expect(kapali('kafeKE')).toEqual(['/cihaz', '/yonetim/stok', '/iade', '/yonetim/yazarkasa', '/yonetim/platformlar']);
-    expect(kapali('perakendeKE')).toEqual(['/masalar', '/mutfak', '/cihaz', '/rezervasyon', '/cagri', '/yonetim/secenekler', '/yonetim/mal-girisi', '/yonetim/stok', '/iade', '/yonetim/masa-plani', '/yonetim/yazarkasa', '/yonetim/platformlar']);
+    expect(kapali('perakendeTR')).toEqual(['/masalar', '/mutfak', '/rezervasyon', '/cagri', '/yonetim/secenekler', '/yonetim/mal-girisi', '/yonetim/stok', '/iade', '/etiket', '/yonetim/masa-plani', '/yonetim/platformlar']);
+    expect(kapali('kafeKE')).toEqual(['/cihaz', '/yonetim/stok', '/iade', '/etiket', '/yonetim/yazarkasa', '/yonetim/platformlar']);
+    expect(kapali('perakendeKE')).toEqual(['/masalar', '/mutfak', '/cihaz', '/rezervasyon', '/cagri', '/yonetim/secenekler', '/yonetim/mal-girisi', '/yonetim/stok', '/iade', '/etiket', '/yonetim/masa-plani', '/yonetim/yazarkasa', '/yonetim/platformlar']);
     expect(ekranAcik('/yonetim/stok', { ...profil('perakendeKE'), ozellikler: ['barkod', 'stok'] })).toBe(true);
     expect(ekranAcik('/yonetim/stok', { ...profil('kafeKE'), ozellikler: ['stok'] })).toBe(false);
     expect(ekranAcik('/yonetim/stok', null)).toBe(false);
+    // Etiket basımı aynı kural: yalnız mağazada ve `etiket` özelliğiyle
+    expect(ekranAcik('/etiket', { ...profil('perakendeKE'), ozellikler: ['barkod', 'etiket'] })).toBe(true);
+    expect(ekranAcik('/etiket', { ...profil('kafeKE'), ozellikler: ['etiket'] })).toBe(false);
+    expect(ekranAcik('/etiket', null)).toBe(false);
     expect(ekranAcik('/yonetim/masa-plani/x', profil('perakendeTR'))).toBe(false);
     expect(ekranAcik('/adisyon/01ABC', profil('perakendeKE'))).toBe(true);
   });

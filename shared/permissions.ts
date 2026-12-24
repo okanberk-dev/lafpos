@@ -43,6 +43,7 @@ export const PERMISSIONS = {
   'rapor.maliyet': 'Maliyet, kâr ve personel tutarları',
   'menu.yonet': 'Menü, fiyat ve seçenek yönetimi',
   'stok.yonet': 'Stok, reçete, sayım ve zayi',
+  'etiket.bas': 'Etiket basma (mağaza)',
   'ayar.yonet': 'Masa planı, yazıcı ve genel ayarlar',
   'personel.yonet': 'Personel ve yetkiler',
   'senkron.yonet': 'Site ve Asil yönetim paneli bağlantısı',
@@ -81,6 +82,8 @@ export const ROLE_DEFAULTS: Record<Role, Permission[]> = {
     'odeme.al',
     // Mağazada önceki günün fişinden iadeyi başlatır; onay yetkilinin PIN'iyle (KP-17a). Kafede görünmez, ucu kapalı
     'iade.yap',
+    // Mağazada ürünün raf etiketini basar; yazıcı ayarı `ayar.yonet`. Kafede görünmez, ucu kapalı
+    'etiket.bas',
     'kasa.gun',
     'kasa.hareket',
     'cari.yonet',
@@ -103,7 +106,7 @@ export const PERMISSION_GROUPS: { key: string; label: string; permissions: Permi
   { key: 'odeme', label: 'Ödeme ve kasa', permissions: ['odeme.al', 'odeme.iade', 'iade.yap', 'iade.onay', 'kasa.gun', 'kasa.rakam', 'kasa.hareket', 'cari.yonet'] },
   { key: 'bar', label: 'Bar ve mutfak', permissions: ['mutfak.ekran', 'urun.tukendi'] },
   { key: 'rapor', label: 'Raporlar', permissions: ['rapor.gor', 'rapor.maliyet', 'patron.panel'] },
-  { key: 'yonetim', label: 'Yönetim', permissions: ['menu.yonet', 'stok.yonet', 'ayar.yonet', 'personel.yonet', 'senkron.yonet'] },
+  { key: 'yonetim', label: 'Yönetim', permissions: ['menu.yonet', 'stok.yonet', 'etiket.bas', 'ayar.yonet', 'personel.yonet', 'senkron.yonet'] },
 ];
 
 /** Patron rolü her yetkiye sahiptir ve değiştirilemez: kimse kendini paneldan dışarıda bırakamasın */

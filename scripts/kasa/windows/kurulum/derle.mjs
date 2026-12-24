@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { envSample, heapLimitMb } from './ayarlar.mjs';
 import { MENU_KIP_SEVIYESI, MENU_KIPLERI, PROFIL_SEVIYESI } from './guncelle.mjs';
-import { buildInfo, ROOT, SQLITE_BINARY, sqliteVersion, stageApp } from './paket.mjs';
+import { buildInfo, ROOT, SQLITE_BINARY, sqliteVersion, stageApp, YAZI_LISANSI } from './paket.mjs';
 import { onarimBetigi } from './web-kurucu.mjs';
 import { NODE_ABI, NODE_SHA256, NODE_VERSION, nodeZipName, nodeZipUrl, sqliteSha256, sqliteTarName, sqliteTarUrl } from './surumler.mjs';
 
@@ -166,6 +166,7 @@ async function smokeTest() {
   const home = join(tmp, 'veri');
   try {
     cpSync(APP, join(tmp, 'app'), { recursive: true });
+    if (!existsSync(join(tmp, 'app', YAZI_LISANSI[1]))) throw new Error(`Pakette yazı tipinin lisansı yok: ${YAZI_LISANSI[1]}`);
     if (!WIN) cpSync(join(ROOT, 'node_modules/better-sqlite3/build/Release/better_sqlite3.node'), join(tmp, 'app/node_modules/better-sqlite3/build/Release/better_sqlite3.node'));
     const port = await freePort();
     const base = `http://127.0.0.1:${port}`;

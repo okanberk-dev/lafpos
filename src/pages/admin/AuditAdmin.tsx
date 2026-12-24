@@ -89,6 +89,8 @@ const ACTION_LABEL: Record<string, string> = {
   'delivery.done': 'Teslim',
   'delivery.undo': 'Teslimi geri alma',
   'deneme.bitir': 'Gerçek kullanıma başlama',
+  'etiket.basim': 'Etiket basımı',
+  'etiket.yazici': 'Etiket yazıcısı',
   'floor.layout': 'Masa planı',
   'item.comp': 'İkram',
   'item.discount': 'Kalem indirimi',

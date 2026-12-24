@@ -9,12 +9,14 @@ import { FAQ_EN, KAFE_ADLARI } from '../src/lib/faq-en';
 /** Yardım (sık sorulan sorular ve terimler) kişinin dilinde (K4): aynı kişiye iki dilde aynı sorular görünür */
 const TURKCE = /[çğıöşüÇĞİÖŞÜ]/;
 const MAGAZA = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 2, dil: 'en', ozellikler: ['barkod'] } as unknown as SubeProfili;
+/** Etiket basımı açık mağaza: "Etiket nasıl basılır?" yalnız onda */
+const ETIKETLI = { ...MAGAZA, ozellikler: ['barkod', 'etiket'] } as unknown as SubeProfili;
 const ctx = (perms: Iterable<Permission>, opts: Partial<FaqContext> = {}): FaqContext => {
   const set = new Set(perms);
   return { can: (p) => set.has(p), tips: false, bar: true, ...opts };
 };
 const SETLER = [...Object.values(ROLE_DEFAULTS), ...ALL_PERMISSIONS.map((p) => [p]), ...ALL_PERMISSIONS.map((p) => ALL_PERMISSIONS.filter((x) => x !== p))];
-const BAGLAMLAR = SETLER.flatMap((p) => [ctx(p), ctx(p, { tips: true }), ctx(p, { bar: false }), ctx(p, { bar: false, profil: MAGAZA })]);
+const BAGLAMLAR = SETLER.flatMap((p) => [ctx(p), ctx(p, { tips: true }), ctx(p, { bar: false }), ctx(p, { bar: false, profil: MAGAZA }), ctx(p, { bar: false, profil: ETIKETLI })]);
 
 describe('sık sorulan soruların İngilizcesi', () => {
   it('her sorunun İngilizcesi var; aynı kişiye aynı sorular aynı sırayla', () => {
@@ -25,6 +27,14 @@ describe('sık sorulan soruların İngilizcesi', () => {
       for (const i of ing) hepsi.add(i.id);
     }
     expect([...hepsi].sort()).toEqual(Object.keys(FAQ_EN).sort());
+  });
+
+  it('etiket sorusu yalnız etiket basımı açık mağazada ve etiket yetkisiyle', () => {
+    const var_ = (c: FaqContext) => faqFor(c).some((i) => i.id === 'etiket');
+    expect(var_(ctx(['etiket.bas'], { bar: false, profil: ETIKETLI }))).toBe(true);
+    expect(var_(ctx(ALL_PERMISSIONS.filter((x) => x !== 'etiket.bas'), { bar: false, profil: ETIKETLI }))).toBe(false);
+    expect(var_(ctx(ALL_PERMISSIONS, { bar: false, profil: MAGAZA }))).toBe(false);
+    expect(var_(ctx(ALL_PERMISSIONS))).toBe(false);
   });
 
   it('dil verilmezse ve Türkçede yanıt aynı', () => {
