@@ -1794,11 +1794,30 @@ async function gunSonuIngilizce(browser, server, a, denetle) {
         const j = await res.json();
         await route.fulfill({ response: res, json: { ...j, settings: { ...j.settings, banknoteCount: true } } });
       });
+      // Kart satırında önceki günün fişinden değişimle geçen tutar (0.104.0): notu satırın altında, bütün enini kullanır
+      await page.route('**/api/cash/day', async (route) => {
+        const res = await route.fetch();
+        const j = await res.json();
+        const slip = j.summary?.payments.find((p) => p.zField !== 'cash');
+        if (slip) Object.assign(slip, { oncekiGunden: 30_000, oncekiGundenAdet: 0 });
+        await route.fulfill({ response: res, json: j });
+      });
       await page.reload({ waitUntil: 'domcontentloaded' });
       await settle(page);
       await adim('say', async () => {
         await ac();
         await pencere.getByRole('heading', { name: 'Count the till', exact: true }).waitFor({ timeout: 8000 });
+        if (role === 'patron') {
+          const not = pencere.locator('[data-slip-not]').first();
+          await not.waitFor({ timeout: 5000 });
+          const olcu = await not.evaluate((el) => {
+            const satir = el.parentElement.getBoundingClientRect();
+            const kutu = el.parentElement.querySelector('input').getBoundingClientRect();
+            const n = el.getBoundingClientRect();
+            return { metin: el.textContent, satirSayisi: Math.round(n.height / parseFloat(getComputedStyle(el).lineHeight)), oran: n.width / satir.width, altta: n.top >= kutu.bottom };
+          });
+          if (olcu.satirSayisi > 2 || olcu.oran < 0.85 || !olcu.altta || !/exchanged from an earlier day/.test(olcu.metin)) problems.push(`sayımda değişim notu satırın enini kullanmıyor: ${JSON.stringify(olcu)}`);
+        }
         await pencere.getByRole('button', { name: 'Count note by note', exact: true }).click({ timeout: 5000 });
         const bin = pencere.getByRole('button', { name: /^One more \D*1,000$/ });
         for (let i = 0; i < 5; i++) await bin.click({ timeout: 5000 });

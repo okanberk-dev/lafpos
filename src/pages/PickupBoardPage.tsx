@@ -13,6 +13,7 @@ import { AsilPosImza } from '@/components/AsilPosImza';
 import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { ApiError, get, hataCevirisi } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { sayfaDiliniGeriVer } from '@/lib/dil';
 import { useTick } from '@/lib/hooks';
 import { sitesizSayfa } from '@/lib/kimlik';
 import { useBusinessName } from '@/lib/publicInfo';
@@ -56,15 +57,11 @@ export default function PickupBoardPage() {
   const dil = gecerliDil(board.data?.dil) ? board.data.dil : VARSAYILAN_DIL;
   const t = (anahtar: DilAnahtari) => cevir(dil, anahtar);
   // Sayfanın dili metinlerinin dilidir (kapalı ekranda iletinin): ekranı açan kişinin dili <html lang>'de kalmaz. Her çizimde
-  // yazılır, çünkü kişinin dili sayfa açıkken de uygulanabilir; sayfadan çıkınca önceki değer döner
+  // yazılır, çünkü kişinin dili sayfa açıkken de uygulanabilir; sayfadan çıkınca ekranın o anki dili yazılır (açılıştaki
+  // değer değil: kişinin dili bu arada gelmiş olabilir)
   const iletiDili = kapali(board.error) ? board.error.data?.dil : dil;
   const sayfaDili = gecerliDil(iletiDili) ? iletiDili : VARSAYILAN_DIL;
-  useLayoutEffect(() => {
-    const onceki = document.documentElement.lang;
-    return () => {
-      document.documentElement.lang = onceki;
-    };
-  }, []);
+  useLayoutEffect(() => sayfaDiliniGeriVer, []);
   useLayoutEffect(() => {
     document.documentElement.lang = dilEtiketi(sayfaDili);
   });
