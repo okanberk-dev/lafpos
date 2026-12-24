@@ -1,0 +1,403 @@
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { type Etiket, etiketBirimi, indirimYuzdesi, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
+import { etiketMetni, yazilabilir } from '@shared/etiket-barkod';
+import { type EtiketKutusu, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
+import { metinCiz, yaziBoyu, yaziEni } from '@shared/etiket-harf';
+import { YAZI_KALIN, YAZI_NORMAL } from '@shared/etiket-yazi';
+import type { Raster } from '@shared/raster';
+
+/**
+ * Rulo etiketin çizimi (shared/etiket-cizim.ts, shared/etiket-harf.ts): her ölçüde kilitli görüntü, üst üste binmeyen
+ * parçalar, görüntüden okunan barkod, Türkçe harfler, büyük tutarlar, üstü çizili eski fiyat, kaydırma ve baş aşağı basma.
+ * Çözücüler test yardımcısıdır ve kodlayıcının tablosunu okumaz (Code 128: e2e/barkod-coz.mjs; EAN: aşağıda)
+ */
+
+const KES = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
+const TRY = { paraBirimi: 'TRY', yerel: 'tr-TR', kesir: 2 };
+const etiket = (x: Partial<Etiket> = {}): Etiket => ({
+  ad: 'Örnek Çarşaf Takımı',
+  nitelik: 'Kırık Beyaz · 200x220',
+  fiyat: 875_000,
+  eskiFiyat: null,
+  birim: '',
+  barkod: '4006381333931',
+  sku: null,
+  para: KES,
+  ...x,
+});
+const BOYLAR = Object.keys(RULO_HAZIR) as RuloBoyu[];
+
+const siyahMi = (r: Raster, x: number, y: number) => (r.bits[y * (r.width / 8) + (x >> 3)]! & (0x80 >> (x & 7))) !== 0;
+const satirNoktalari = (r: Raster, y: number) => Array.from({ length: r.width }, (_, x) => (siyahMi(r, x, y) ? 1 : 0));
+const say = (r: Raster, k: Pick<EtiketKutusu, 'x' | 'y' | 'en' | 'boy'>) => {
+  let n = 0;
+  for (let y = k.y; y < k.y + k.boy; y++) for (let x = k.x; x < k.x + k.en; x++) if (siyahMi(r, x, y)) n++;
+  return n;
+};
+const ozet = (r: Raster) => createHash('sha256').update(`${r.width}x${r.height}:`).update(r.bits).digest('hex');
+const metinler = (e: Etiket, boy: RuloBoyu, tur: EtiketKutusu['tur']) =>
+  etiketYerlesimi(e, RULO_HAZIR[boy])
+    .kutular.filter((k) => k.tur === tur)
+    .map((k) => k.yazilar.map((y) => y.metin).join(' '));
+
+/** EAN hanelerinin genişlikleri (GS1; L ve R aynı, G ters sırada) */
+const HANE = ['3211', '2221', '2122', '1411', '1132', '1231', '1114', '1312', '1213', '3112'];
+const ILK = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+
+/** Bir nokta satırındaki EAN-13 ya da EAN-8: koşular tam modül olmalı, kılavuzlar yerinde; `sessiz` iki yandaki boşluk (modül) */
+function eanCoz(satir: number[]): { kod: string; modul: number; sessiz: [number, number] } | null {
+  const kosular: number[] = [];
+  satir.forEach((v, i) => (i && satir[i - 1] === v ? kosular[kosular.length - 1]!++ : kosular.push(1)));
+  if (satir[0] !== 0 || satir.at(-1) !== 0 || (kosular.length !== 61 && kosular.length !== 45)) return null;
+  const modul = kosular[1]!;
+  const w = kosular.map((k) => k / modul);
+  const ic = w.slice(1, -1);
+  if (!ic.every(Number.isInteger)) return null;
+  const yari = kosular.length === 61 ? 6 : 4;
+  const govde = ic.join('');
+  if (!govde.startsWith('111') || !govde.endsWith('111') || govde.slice(3 + yari * 4, 8 + yari * 4) !== '11111') return null;
+  const hane = (s: string): [number, 'L' | 'G'] | null => {
+    const l = HANE.indexOf(s);
+    if (l >= 0) return [l, 'L'];
+    const g = HANE.indexOf([...s].reverse().join(''));
+    return g >= 0 ? [g, 'G'] : null;
+  };
+  const oku = (bas: number) => Array.from({ length: yari }, (_, i) => hane(govde.slice(bas + i * 4, bas + i * 4 + 4)));
+  const [sol, sag] = [oku(3), oku(8 + yari * 4)];
+  if ([...sol, ...sag].some((h) => h === null) || sag.some((h) => h![1] !== 'L')) return null;
+  const dizilis = sol.map((h) => h![1]).join('');
+  const ilk = yari === 6 ? ILK.indexOf(dizilis) : dizilis === 'LLLL' ? '' : -1;
+  return ilk === -1 ? null : { kod: `${ilk}${[...sol, ...sag].map((h) => h![0]).join('')}`, modul, sessiz: [w[0]!, w.at(-1)!] };
+}
+
+let satirCoz: (siyah: ArrayLike<number>) => string | null;
+beforeAll(async () => {
+  ({ satirCoz } = (await import(/* @vite-ignore */ join(__dirname, '..', 'e2e/barkod-coz.mjs'))) as { satirCoz: typeof satirCoz });
+});
+
+/** Barkod kutusunun bütün satırları (etiketin tam genişliğinde) */
+function barkodSatirlari(e: Etiket, boy: RuloBoyu): number[][] {
+  const y = etiketYerlesimi(e, RULO_HAZIR[boy]);
+  const k = y.kutular.find((x) => x.tur === 'barkod')!;
+  const r = etiketCiz(e, RULO_HAZIR[boy]);
+  return Array.from({ length: k.boy }, (_, i) => satirNoktalari(r, k.y + i));
+}
+
+describe('kilitli görüntü', () => {
+  const ORNEKLER: Record<string, Etiket> = {
+    'KES, düz': etiket(),
+    'KES, indirimli': etiket({ ad: 'Işıltılı Gümüş Çay Bardağı', eskiFiyat: 1_250_000 }),
+    'TRY, düz, metre': etiket({ ad: 'İğne Oyalı Şal Kumaşı', para: TRY, fiyat: 124_950, birim: '/ m', barkod: 'ORN-0123' }),
+    'TRY, indirimli': etiket({ ad: 'İğne Oyalı Şal', para: TRY, fiyat: 124_950, eskiFiyat: 189_990 }),
+  };
+
+  it.each(BOYLAR)('%s', (boy) => {
+    expect(Object.fromEntries(Object.entries(ORNEKLER).map(([ad, e]) => [ad, ozet(etiketCiz(e, RULO_HAZIR[boy]))]))).toEqual(KILITLI[boy]);
+  });
+
+  it('ölçü tam 8 nokta/mm, satır baytı tam', () => {
+    expect(BOYLAR.map((b) => etiketCiz(etiket(), RULO_HAZIR[b])).map((r) => [r.width, r.height, r.bits.length])).toEqual([
+      [320, 240, 9600],
+      [400, 240, 12000],
+      [464, 320, 18560],
+      [480, 320, 19200],
+    ]);
+    expect(VARSAYILAN_RULO).toBe('50x30');
+  });
+});
+
+describe('yerleşim', () => {
+  const ADLAR = ['Kupa', 'Örnek Çarşaf Takımı', 'Çok Uzun Ürün Adı Ğ '.repeat(12), 'Ğ'.repeat(90), ''];
+  const NITELIKLER = ['', 'Beyaz · 200x220', `${'Kırık Beyaz Çizgili Desenli '.repeat(4)}· 200x220x30 cm`];
+  const FIYATLAR = [
+    [KES, 95_000, null],
+    [KES, 123_456_700, null],
+    [KES, 123_456_700, 234_567_800],
+    [KES, 100, 987_654_300],
+    [TRY, 124_950, 189_990],
+    [TRY, 123_456_789, 234_567_890],
+  ] as const;
+  const KODLAR = ['4006381333931', '96385074', 'ORN-0123', 'gjpq,(y)', 'X'.repeat(60), '4006381333932', null];
+
+  it.each(BOYLAR)('%s: parçalar etiketin içinde, birbirine değmez, araları en az 0,7 mm; mürekkep kendi kutusunda', (boy) => {
+    const rulo = RULO_HAZIR[boy];
+    let sayac = 0;
+    for (const ad of ADLAR)
+      for (const nitelik of NITELIKLER)
+        for (const [para, fiyat, eskiFiyat] of FIYATLAR)
+          for (const birim of ['', '/ kg'])
+            for (const barkod of KODLAR) {
+              const e = etiket({ ad, nitelik, para, fiyat, eskiFiyat, birim, barkod });
+              const y = etiketYerlesimi(e, rulo);
+              const kim = JSON.stringify({ boy, ad: ad.slice(0, 12), nitelik: nitelik.slice(0, 8), fiyat, eskiFiyat, birim, barkod });
+              const hata: string[] = [];
+              for (const k of y.kutular) if (k.x < 0 || k.y < 8 || k.x + k.en > y.en || k.y + k.boy > y.boy - 8) hata.push(`${k.tur} etiketin dışında`);
+              y.kutular.forEach((a, i) => {
+                for (const b of y.kutular.slice(i + 1)) {
+                  const dikey = Math.max(a.y, b.y) - Math.min(a.y + a.boy, b.y + b.boy);
+                  const yatay = Math.max(a.x, b.x) - Math.min(a.x + a.en, b.x + b.en);
+                  const enAz = a.tur === 'ad' && b.tur === 'ad' ? 2 : [a.tur, b.tur].sort().join() === 'barkod,kod' ? 5 : 6;
+                  if (dikey < enAz && yatay < 6) hata.push(`${a.tur} ile ${b.tur}: ${dikey}`);
+                }
+              });
+              for (const tur of ['fiyat', ...(eskiFiyat ? ['eski'] : [])]) if (!y.kutular.some((k) => k.tur === tur)) hata.push(`${tur} yok`);
+              if ((y.barkod === null) !== (y.barkodNedeni !== null)) hata.push('barkodun nedeni yazmıyor');
+              expect(hata, kim).toEqual([]);
+              sayac++;
+            }
+    expect(sayac).toBe(ADLAR.length * NITELIKLER.length * FIYATLAR.length * 2 * KODLAR.length);
+
+    // Mürekkep: her siyah nokta bir kutunun içinde (harfin yuvarlanması yatayda bir nokta), her kutuda mürekkep var
+    for (const ad of ADLAR.slice(1, 4))
+      for (const [para, fiyat, eskiFiyat] of FIYATLAR) {
+        const e = etiket({ ad, para, fiyat, eskiFiyat, birim: '/ kg', nitelik: 'Çağla · ğüşıöç', barkod: 'gjpq,(y)' });
+        const y = etiketYerlesimi(e, rulo);
+        const r = etiketCiz(e, rulo);
+        for (const k of y.kutular) expect(say(r, k), k.tur).toBeGreaterThan(20);
+        let disarida = 0;
+        for (let j = 0; j < r.height; j++)
+          for (let i = 0; i < r.width; i++) if (siyahMi(r, i, j) && !y.kutular.some((k) => i >= k.x - 1 && i <= k.x + k.en && j >= k.y && j < k.y + k.boy)) disarida++;
+        expect(disarida).toBe(0);
+      }
+  });
+
+  it('50x30 indirimli etikette fiyatın virgül kuyruğu çizgilerin üstünde kalır: arada en az 6 boş satır', () => {
+    for (const fiyat of [875_000, 123_456_700]) {
+      const e = etiket({ fiyat, eskiFiyat: 234_567_800 });
+      const r = etiketCiz(e, RULO_HAZIR['50x30']);
+      const bar = etiketYerlesimi(e, RULO_HAZIR['50x30']).kutular.find((k) => k.tur === 'barkod')!;
+      for (let y = bar.y - 6; y < bar.y; y++) expect(satirNoktalari(r, y).includes(1)).toBe(false);
+    }
+  });
+
+  it('uzun ad: 30 mm etikette renk ya da eski fiyat varsa tek satır, yoksa ve 40 mm etikette iki satır; sığmayan ortasından kısalır ve söylenir', () => {
+    const ad = 'Pamuklu Nevresim Takımı Çift Kişilik Çizgili';
+    expect(metinler(etiket({ ad }), '40x30', 'ad')).toHaveLength(1);
+    expect(metinler(etiket({ ad, nitelik: '', eskiFiyat: 900_000 }), '40x30', 'ad')).toHaveLength(1);
+    expect(metinler(etiket({ ad, nitelik: '' }), '40x30', 'ad').join(' ')).toBe(ad);
+    expect(metinler(etiket({ ad: `${ad} Lacivert` }), '60x40', 'ad').join(' ')).toBe(`${ad} Lacivert`);
+    const [kisa] = metinler(etiket({ ad: `${ad} Tek` }), '40x30', 'ad');
+    expect(kisa).toMatch(/^Pamuklu.*….*Tek$/);
+    expect(etiketYerlesimi(etiket({ ad: `${ad} Tek` }), RULO_HAZIR['40x30']).kisaldi).toBe(true);
+    expect(etiketYerlesimi(etiket(), RULO_HAZIR['40x30']).kisaldi).toBe(false);
+    expect(metinler(etiket({ ad: '  Kupa\n mavi ' }), '50x30', 'ad')).toEqual(['Kupa mavi']);
+  });
+
+  it('büyük tutar kısalmaz: para birimi küçük, sayı büyük, üçü aynı tabanda; birim fiyatın yanında', () => {
+    for (const boy of BOYLAR) {
+      expect(metinler(etiket({ fiyat: 987_654_300, birim: etiketBirimi('metre') }), boy, 'fiyat')).toEqual(['KES 9,876,543 / m']);
+      expect(metinler(etiket({ fiyat: 1_234_567_890, para: TRY }), boy, 'fiyat')).toEqual(['₺ 12.345.678,90']);
+      const [simge, sayi, birim] = etiketYerlesimi(etiket({ fiyat: 987_654_300, birim: '/ kg' }), RULO_HAZIR[boy]).kutular.find((k) => k.tur === 'fiyat')!.yazilar;
+      expect(new Set([simge!.y, sayi!.y, birim!.y]).size).toBe(1);
+      expect(Math.abs(simge!.boy / sayi!.boy - 0.45)).toBeLessThan(0.02);
+      expect(sayi!.boy).toBeGreaterThanOrEqual(38);
+    }
+    expect([etiketBirimi('adet'), etiketBirimi('kg'), etiketBirimi(null)]).toEqual(['', '/ kg', '']);
+  });
+
+  it('barkodsuz üründe kod yazıyla, o da yoksa yalnız ad ve fiyat; çizilemeyen barkod yazıyla ve nedeniyle', () => {
+    const turler = (e: Etiket) => etiketYerlesimi(e, RULO_HAZIR['50x30']).kutular.map((k) => k.tur).sort();
+    expect(metinler(etiket({ barkod: null, sku: 'ORN-42' }), '50x30', 'kod')).toEqual(['ORN-42']);
+    expect(turler(etiket({ barkod: null, nitelik: '' }))).toEqual(['ad', 'fiyat']);
+    expect(metinler(etiket({ barkod: '4006381333932', sku: 'ORN-42' }), '50x30', 'kod')).toEqual(['4006381333932']);
+    const neden = (barkod: string | null, boy: RuloBoyu = '50x30') => etiketYerlesimi(etiket({ barkod }), RULO_HAZIR[boy]).barkodNedeni;
+    expect([neden(null), neden('4006381333932'), neden('ŞAL-1'), neden('X'.repeat(30)), neden('4006381333931')]).toEqual(['yok', 'saglama', 'karakter', 'uzun', null]);
+    expect([neden('ORNEK-ABCDEFGH', '40x30'), neden('ORNEK-ABCDEFGH', '60x40')]).toEqual(['uzun', null]);
+  });
+});
+
+describe('barkod görüntüden okunur', () => {
+  const MODUL: Record<RuloBoyu, number> = { '40x30': 2, '50x30': 3, '58x40': 3, '60x40': 3 };
+
+  it.each(BOYLAR)('%s: EAN-13, UPC-A ve EAN-8 bütün satırlarda; modül tam nokta, sessiz alan yeter', (boy) => {
+    // On ilk hanenin on ayrı dizilişi
+    const ean13 = ['4006381333931', '2000000000015', '0012345678905', '1234567890128', '3012345678902', '5901234123457', '6001234567899', '7612345678900', '8690000000012', '9780201379624'];
+    for (const kod of ean13) {
+      const satirlar = barkodSatirlari(etiket({ barkod: kod, eskiFiyat: 950_000 }), boy);
+      expect(satirlar.length).toBeGreaterThanOrEqual(52);
+      for (const s of satirlar) {
+        const c = eanCoz(s);
+        expect([c?.kod, c?.modul]).toEqual([kod, MODUL[boy]]);
+        expect([c!.sessiz[0] >= 11, c!.sessiz[1] >= 7]).toEqual([true, true]);
+      }
+    }
+    // UPC-A başına sıfır eklenmiş EAN-13 olarak okunur (kasada denktir)
+    expect(eanCoz(barkodSatirlari(etiket({ barkod: '036000291452' }), boy)[9]!)?.kod).toBe('0036000291452');
+    expect(eanCoz(barkodSatirlari(etiket({ barkod: '96385074' }), boy)[9]!)).toMatchObject({ kod: '96385074', modul: 3 });
+  });
+
+  it.each(BOYLAR)('%s: Code 128 (harfli, rakamlı, karışık)', (boy) => {
+    for (const kod of ['ORN-0123', '12345', '1234567890', 'A1b2C3', 'ab~!#1', 'AB-123456']) {
+      const okunan = barkodSatirlari(etiket({ barkod: kod }), boy).map((s) => satirCoz(s));
+      expect([...new Set(okunan)]).toEqual([kod]);
+    }
+  });
+
+  it('baş aşağı etikette barkod sağdan sola aynı koddur', () => {
+    const e = etiket();
+    const r = rasterAyarla(etiketCiz(e, RULO_HAZIR['50x30']), { sag: 0, asagi: 0, ters: true });
+    const bar = etiketYerlesimi(e, RULO_HAZIR['50x30']).kutular.find((k) => k.tur === 'barkod')!;
+    expect(eanCoz(satirNoktalari(r, r.height - 1 - bar.y - 4).reverse())?.kod).toBe('4006381333931');
+  });
+});
+
+describe('indirim', () => {
+  it('yüzde aşağı yuvarlanır, %1 altı ve ters fark rozetsiz', () => {
+    expect([indirimYuzdesi(100_000, 70_100), indirimYuzdesi(100_000, 70_000), indirimYuzdesi(300, 200), indirimYuzdesi(100_000, 0)]).toEqual([29, 30, 33, 100]);
+    expect([indirimYuzdesi(100_000, 99_001), indirimYuzdesi(100_000, 99_000)]).toEqual([null, 1]);
+    expect([indirimYuzdesi(null, 100), indirimYuzdesi(100, 100), indirimYuzdesi(90, 100)]).toEqual([null, null, null]);
+  });
+
+  it.each(BOYLAR)('%s: eski fiyatın üstünde boydan boya çizgi, yanında siyah zeminde beyaz yüzde', (boy) => {
+    const e = etiket({ eskiFiyat: 1_250_000 });
+    const y = etiketYerlesimi(e, RULO_HAZIR[boy]);
+    const r = etiketCiz(e, RULO_HAZIR[boy]);
+    expect(metinler(e, boy, 'eski')).toEqual(['KES 12,500']);
+    expect(metinler(e, boy, 'rozet')).toEqual(['-30%']);
+    const eski = y.kutular.find((k) => k.tur === 'eski')!;
+    const cizgi = Array.from({ length: eski.boy }, (_, i) => eski.y + i).filter((j) => satirNoktalari(r, j).slice(eski.x, eski.x + eski.en).every((v) => v === 1));
+    expect(cizgi).toHaveLength(boy.endsWith('30') ? 2 : 3);
+    // Çizgi rakam boyunun ortasındadır
+    const taban = eski.y + eski.yazilar[0]!.y;
+    expect(Math.abs(taban - cizgi[1]! - eski.yazilar[0]!.boy * 0.365)).toBeLessThan(2);
+    const rozet = y.kutular.find((k) => k.tur === 'rozet')!;
+    const dolu = say(r, rozet) / (rozet.en * rozet.boy);
+    expect(dolu).toBeGreaterThan(0.6);
+    expect(dolu).toBeLessThan(0.95);
+    for (let i = rozet.x; i < rozet.x + rozet.en; i++) expect(siyahMi(r, i, rozet.y)).toBe(true);
+  });
+
+  it('eski fiyat satış fiyatından büyük değilse etiket düz etiketin aynısı; %1 altında çizili fiyat var, rozet yok', () => {
+    for (const eskiFiyat of [875_000, 800_000]) expect(ozet(etiketCiz(etiket({ eskiFiyat }), RULO_HAZIR['50x30']))).toBe(ozet(etiketCiz(etiket(), RULO_HAZIR['50x30'])));
+    const e = etiket({ eskiFiyat: 875_100 });
+    expect([metinler(e, '50x30', 'eski'), metinler(e, '50x30', 'rozet')]).toEqual([['KES 8,751'], []]);
+  });
+
+  it('yer daralınca önce rozet, sonra renk ve ebat düşer; fiyat ve barkod kalır', () => {
+    const e = etiket({ eskiFiyat: 1_250_000 });
+    const dar = etiketYerlesimi({ ...e, barkod: '96385074' }, { en: 27, boy: 30, bosluk: 2 });
+    expect([dar.dusen, dar.barkodNedeni]).toEqual([['rozet'], null]);
+    const basik = etiketYerlesimi(e, { en: 50, boy: 24, bosluk: 2 });
+    expect(basik.dusen).toEqual(['nitelik']);
+    expect(basik.kutular.map((k) => k.tur).sort()).toEqual(['ad', 'barkod', 'eski', 'fiyat', 'kod', 'rozet']);
+    for (const b of BOYLAR) expect(etiketYerlesimi(e, RULO_HAZIR[b]).dusen).toEqual([]);
+  });
+});
+
+describe('yazı', () => {
+  const ciz = (metin: string, kalin = false, boy = 40): Raster => {
+    const r: Raster = { width: 64, height: 64, bits: new Uint8Array(8 * 64) };
+    metinCiz(r, metin, 8, 48, boy, kalin);
+    return r;
+  };
+
+  it('yazılabilen her karakterin iki ağırlıkta da harfi var; her harf olduğu gibi yazılır', () => {
+    const [normal, kalin] = [YAZI_NORMAL, YAZI_KALIN].map((l) => l.map((x) => String.fromCodePoint(Number.parseInt(x, 16))));
+    expect(normal).toEqual(kalin);
+    expect(normal).toHaveLength(331);
+    const harfler = new Set(normal);
+    const harfsiz = Array.from({ length: 0xffff }, (_, k) => String.fromCharCode(k)).filter((c) => ![...etiketMetni(c)].every((x) => harfler.has(x)));
+    expect(harfsiz).toEqual([]);
+    expect(normal!.filter((c) => !yazilabilir(c) || etiketMetni(c) !== c)).toEqual([]);
+  });
+
+  it('Türkçe harfler noktası, kuyruğu ve şapkasıyla çizilir: noktasız ve "?" olandan farklı', () => {
+    const sayisi = (r: Raster) => say(r, { x: 0, y: 0, en: 64, boy: 64 });
+    for (const kalin of [false, true])
+      for (const [harf, sade] of [['ğ', 'g'], ['ü', 'u'], ['ş', 's'], ['ö', 'o'], ['ç', 'c'], ['Ğ', 'G'], ['Ü', 'U'], ['Ş', 'S'], ['Ö', 'O'], ['Ç', 'C'], ['İ', 'I'], ['i', 'ı']]) {
+        expect([harf, sayisi(ciz(harf!, kalin)) - sayisi(ciz(sade!, kalin)) > 15]).toEqual([harf, true]);
+        expect(ozet(ciz(harf!, kalin))).not.toBe(ozet(ciz('?', kalin)));
+      }
+  });
+
+  it('nokta nokta: "i" iki noktalık gövde ve ayrı nokta, "O"nun içi boş', () => {
+    const satirlar = (metin: string, boy: number, en: number, ust: number) => {
+      const r: Raster = { width: 24, height: 24, bits: new Uint8Array(3 * 24) };
+      metinCiz(r, metin, 0, ust, boy, true);
+      return Array.from({ length: ust }, (_, j) => satirNoktalari(r, j).slice(0, en).map((v) => (v ? '#' : '.')).join(''));
+    };
+    expect(satirlar('i', 16, 4, 13)).toEqual(['....', '.##.', '.##.', '....', ...new Array<string>(9).fill('.##.')]);
+    expect(satirlar('O', 20, 16, 15)).toEqual([
+      '......####......',
+      '....########....',
+      '...##########...',
+      '..###.....###...',
+      '..##.......###..',
+      '.###.......###..',
+      '.###........##..',
+      '.###........##..',
+      '.###........##..',
+      '.###........##..',
+      '.###.......###..',
+      '..###......###..',
+      '..####...####...',
+      '...#########....',
+      '.....######.....',
+    ]);
+  });
+
+  it('ölçü: genişlik harflerin toplamı, boy mürekkebi kapsar', () => {
+    expect([yaziEni('', true, 20), yaziEni('0', false, 2048), yaziEni('00', false, 2048), yaziEni('ğ', true, 2048)]).toEqual([0, 1292, 2584, 1281]);
+    expect(yaziBoyu('0', false, 100)).toEqual({ ust: 74, alt: 1 });
+    expect(yaziBoyu('İ', true, 100).ust).toBeGreaterThan(90);
+    expect(yaziBoyu('ş', true, 100).alt).toBeGreaterThan(15);
+    // Fiyatın ayrılan kuyruğu (0,21 em) virgülünkinden kısa değil
+    expect(yaziBoyu('1,234.567 /', true, 100).alt).toBeLessThanOrEqual(21);
+  });
+});
+
+describe('yazıcının ayarı', () => {
+  const nokta = (x: number, y: number): Raster => {
+    const r: Raster = { width: 32, height: 24, bits: new Uint8Array(4 * 24) };
+    r.bits[y * 4 + (x >> 3)] = 0x80 >> (x & 7);
+    return r;
+  };
+  const yerler = (r: Raster) => Array.from({ length: 24 }, (_, y) => y).flatMap((y) => satirNoktalari(r, y).flatMap((v, x) => (v ? [`${x},${y}`] : [])));
+
+  it('kaydırma 0,5 mm = 4 nokta, taşan kesilir; ayar yoksa görüntü aynı nesne', () => {
+    const r = nokta(3, 5);
+    expect(rasterAyarla(r, { sag: 0, asagi: 0, ters: false })).toBe(r);
+    expect(yerler(rasterAyarla(r, { sag: 0.5, asagi: 2, ters: false }))).toEqual(['7,21']);
+    expect(yerler(rasterAyarla(r, { sag: -0.5, asagi: 0, ters: false }))).toEqual([]);
+    expect(yerler(r)).toEqual(['3,5']);
+  });
+
+  it('baş aşağı: 180 derece; kaydırma çevirmeden sonra, kâğıda göre', () => {
+    const r = nokta(3, 5);
+    expect(yerler(rasterAyarla(r, { sag: 0, asagi: 0, ters: true }))).toEqual(['28,18']);
+    expect(yerler(rasterAyarla(r, { sag: -0.5, asagi: 0.5, ters: true }))).toEqual(['24,22']);
+    const e = etiketCiz(etiket(), RULO_HAZIR['50x30']);
+    const iki = rasterAyarla(rasterAyarla(e, { sag: 0, asagi: 0, ters: true }), { sag: 0, asagi: 0, ters: true });
+    expect(ozet(iki)).toBe(ozet(e));
+  });
+});
+
+/** Etiketin görüntüsü bilerek değişince güncellenir: önce yeni görüntüye bakılır */
+const KILITLI: Record<RuloBoyu, Record<string, string>> = {
+  '40x30': {
+    'KES, düz': 'e8de36f1099b0872543a8928c2cf4ed07e9be530e1bdd59ad7b6eb8b5d63be2d',
+    'KES, indirimli': 'cdfe373b88a3b631a57617d4cab4a0f9f4c6efaf0451af915134a6698eed6428',
+    'TRY, düz, metre': 'a9ac11f40b92cca9acb340137adc5ea7c200928027efeceed87ef7e61b11fb32',
+    'TRY, indirimli': '1c180a7379d8f41acf5748974d15160ce4d0da3867f11265607b5a0884bbb70f',
+  },
+  '50x30': {
+    'KES, düz': 'ceb7a29981337d5258f266df0200707b8e93ae6555a7e7ca70466c56d5bd4239',
+    'KES, indirimli': 'fad135fc42ad8f4d122a12a9c94bb98e69142aa27a7206a8f340a650050605d2',
+    'TRY, düz, metre': '8bb57b62b8a58f0d40a6b12ff60afbfaf57b2bea0273eaa925bc5265b1c95670',
+    'TRY, indirimli': '8b4f57f6eb863c5ed50012756be813f1f877a6213140c95b20ab70a18706d905',
+  },
+  '58x40': {
+    'KES, düz': 'bfe3c1e295f4bad955eabec88d098eca7096d133d7dce31aed0a79a80bedb797',
+    'KES, indirimli': 'af35c680898e4aff08619ea43cb5a1e012899da04f3b87ed9ee3943a4eada49c',
+    'TRY, düz, metre': '4a310fdeff2220c2ffbe292a525e4d72874ad14d5c8f89c5d63f56e2b8cccf77',
+    'TRY, indirimli': '0609efe63ecb757f75b2d904de1139569f8dbcbca09ae930320632bed11eb39b',
+  },
+  '60x40': {
+    'KES, düz': 'bfe02b7551d406c54b7eaeacc65b2ce1477faf1c5c798f9ae094312d05a031ea',
+    'KES, indirimli': 'ef1287847db196842f089f461c5382e750cdb826ba1588a01a8433521ed59263',
+    'TRY, düz, metre': 'a82b0b6063f0db3de468d60d9fd4590e0c9e3a109e8dcf3b56972dc0bf37146f',
+    'TRY, indirimli': '3ddbf8e9284e8c922334457f78e16cf078dea0d9a4be02e597738f783e23a0da',
+  },
+};
