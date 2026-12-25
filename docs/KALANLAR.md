@@ -122,6 +122,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
 - **Deneme bitince yalnız deneme satışlarını silen bitiş, yazıldı** (0.111.0, göç yok; dal `sayim-koruyan-bitis`, #453; docs/03
   §4.3 "Stoğu koruyarak bitirme"): uç, önizleme, CSV, gün silmenin düzeltmesi ve geçmişteki düzeltme satırı hazır; kasa seviye 3
   konuştukça belgesi olan mağazada uç `panel_eski` der. Kalan: bitirme penceresi ve seviye 4 (sonraki dilim, panel seviye 4'ü duyurunca).
+- **Yapılıyor (`deneme-bitir-penceresi`): "Denemeyi bitir" penceresi mağazada neyin kaldığını ve neyin silindiğini sayılarla gösterir.** Kasa panelle seviye 4 konuşur; panelin 0.158.0'ı yayında olmadan birleşmez.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
