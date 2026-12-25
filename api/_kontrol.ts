@@ -23,13 +23,19 @@ import {
   DAVET_ROLLERI,
   type DavetRolu,
   type DavetYaniti,
+  DENEME_ESKIDI,
+  DENEME_SAYI_OMRU_MS,
+  type DenemeBitir,
+  denemeOnizlemesiTemiz,
   durumGecerli,
   durumParmakIzi,
   fiyatIziOku,
   GECMIS_EN_COK,
   type GecmisDurumu,
+  GUN_SONU_OMRU_MS,
   imzaMetni,
   KOMUT_ID_RE,
+  HER_KASADAKI_TURLER,
   KOMUT_TURLERI,
   komutDogrula,
   type KomutKaydi,
@@ -66,6 +72,7 @@ import {
   SINYAL_IZLENIYOR_MS,
   type SonucDurumu,
   SONUC_MESAJ_EN_COK,
+  subeAdiTutar,
   type UyeRolu,
   uyeYapabilir,
   type UzaktanUye,
@@ -280,6 +287,12 @@ function satir(k: KomutKaydi, durum: GecmisDurumu = 'bekliyor', mesaj: string | 
 const komutMu = (k: KomutKaydi | null): k is KomutKaydi =>
   !!k && typeof k.id === 'string' && typeof k.at === 'number' && typeof k.ozet === 'string' && (KOMUT_TURLERI as readonly string[]).includes(k.tur);
 
+/** Komut kasaya gitmiş mi: son teslim anı komutun anından önce değil */
+function teslimEdildi(k: Pick<KomutKaydi, 'at'>, rawTeslim: unknown): boolean {
+  const teslim = Number(rawTeslim);
+  return teslim > 0 && k.at <= teslim;
+}
+
 /** Kuyruktaki komutlar, eskiden yeniye */
 async function kuyruk(redis: Redis, id: string): Promise<KomutKaydi[]> {
   const raw = await redis('HVALS', komutKey(id));
@@ -334,6 +347,7 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
   const menu = menuTemiz(d.menu);
   const ayarlar = ayarOzetiTemiz(d.ayarlar);
   const ikiz = ikizOzetiTemiz(d.ikiz);
+  const deneme = d.turler.includes('deneme.bitir') ? denemeOnizlemesiTemiz(d.deneme) : undefined;
   const vergi = kontrolVergisiOku(d.vergi);
   return {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
@@ -354,6 +368,8 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
     ...(ayarlar ? { ayarlar } : {}),
     // MARINA-İKİZ (yalnız ekleme): eski kasa ve ikizi olmayan şube göndermez; bozuksa alan düşer (kart görünmez)
     ...(ikiz ? { ikiz } : {}),
+    // Denemeyi bitirmenin son önizlemesi (yalnız ekleme): yalnız türü bildiren mağaza kasasında; bozuksa alan düşer
+    ...(deneme ? { deneme } : {}),
     // KS23 (yalnız ekleme): vergi görüntüsü; Türkiye kasası ve eski kasa göndermez, bozuksa alan düşer (Uzaktan ürün
     // komutunu Türkiye listesiyle ve kodsuz kurar)
     ...(vergi ? { vergi } : {}),
@@ -727,7 +743,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // Gün sonu yalnız kasa bağlıyken (son nabız Merkez'in "çevrimiçi" süresinde): çevrimdışı kasanın kuyruğunda bekleyen
   // istek saatler sonra o arada açılan günü kapatırdı. Kasa da eski ya da günü değişmiş isteği reddeder (inceleme, 23 Kas
   // 2026)
-  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis' || d.tur === 'surum.sabit' || d.tur === 'menu.panel' || d.tur === 'menu.ikiz') {
+  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis' || d.tur === 'surum.sabit' || d.tur === 'menu.panel' || d.tur === 'menu.ikiz' || d.tur === 'deneme.bitir') {
     const [rawKurulum, rawNabiz] = ((await deps.redis('MGET', ...merkezKeys(id))) as unknown[] | null) ?? [];
     const son = kasaBilgisi(rawKurulum, rawNabiz)?.sonGorulme ?? null;
     if (d.tur === 'gun.sonu' && (son == null || now - son > ONLINE_MS)) return fail(409, 'Kasa şu an çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
@@ -779,6 +795,20 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       }
       if (ikizIstek.islem === 'oto' && durum.ikiz?.plan?.iz !== ikizIstek.iz) {
         return fail(409, 'Kasadaki ikiz listesi değişti; yeni listeye bakıp yeniden onay verin', 'plan_changed');
+      }
+    }
+    // Mağazanın denemesini bitirme: yalnız kasa bağlıyken; bitirme ayrıca gün kapalıyken, kasanın son özetindeki taze
+    // sayılarla ve şubenin adı yazılarak. Kasa hepsini yeniden denetler ve sayıları yeniden hesaplar
+    if (d.tur === 'deneme.bitir') {
+      if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: deneme yalnız kasa bağlıyken uzaktan bitirilir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+      const v = d.veri as DenemeBitir;
+      if (v.islem === 'bitir') {
+        if (durum.gun) return fail(409, 'Kasada gün açık: önce Kasa sekmesindeki gün sonu kartından gün sonunu alın, sonra sayıları yeniden getirin', 'day_open', 'deneme');
+        const o = durum.deneme;
+        if (!o?.sayilar || now - o.at > DENEME_SAYI_OMRU_MS + SAAT_PAYI_MS) return fail(409, 'Sayılar eski ya da hiç getirilmedi. Hiçbir şey silinmedi. Sayıları yeniden getirip bakın.', 'sayilar_eski');
+        if (o.sayilar.iz !== v.iz) return fail(409, 'Kasadaki sayılar önizlemeden sonra değişti. Hiçbir şey silinmedi. Önizlemeyi yenileyip yeniden bakın.', 'sayilar_degisti');
+        if (o.sayilar.gorulmeli && !v.gordum) return fail(409, "Rafta sayılması gereken ürünler var. Hiçbir şey silinmedi. Önce listeye bakıp Listeyi gördüm'ü işaretleyin.", 'liste_gorulmedi');
+        if (!subeAdiTutar(v.onay, o.sube)) return fail(409, 'Yazdığınız ad şubenin adıyla aynı değil. Hiçbir şey silinmedi.', 'sube_adi_tutmadi');
       }
     }
     // Önceki sürüme dönüş (GERİ1): yalnız kasa bağlıyken ve kasanın son nabzına göre denetimler geçiyorsa (kasa yeniden
@@ -854,10 +884,7 @@ async function komutIptal(req: Request, deps: KontrolDeps, ben: KontrolOturumu, 
   if (!komutMu(kayit)) return yok();
   if (ben.rol !== 'sahip' && kayit.kim !== ben.eposta) return fail(403, 'Başkasının gönderdiği işlemi yalnız sahip iptal edebilir', 'not_allowed', 'iptal');
   // Kasaya gitmiş komut iptal edilmez: kasa uygular ve sonucu bildirir (panel "iptal" deyip kasa uygulamış olmasın)
-  const gitti = async () => {
-    const teslim = Number(await deps.redis('GET', teslimKey(id)));
-    return teslim > 0 && kayit.at <= teslim;
-  };
+  const gitti = async () => teslimEdildi(kayit, await deps.redis('GET', teslimKey(id)));
   const gonderildi = () => fail(409, 'Bu işlem kasaya gönderildi; artık iptal edilemez, sonucu birazdan görünür', 'delivered');
   if (await gitti()) return gonderildi();
   if (Number(await deps.redis('HDEL', komutKey(id), komutId)) < 1) return yok();
@@ -927,13 +954,15 @@ async function panelVerisi(deps: KontrolDeps, oturum: KontrolOturumu): Promise<K
   if (!KURULUM_RE.test(id)) return { ben, durum: null, bekleyen: [], gecmis: [], kasa: null };
   // Özet, kuyruk işareti ve Merkez'in kaydı tek MGET'te; kuyruk yalnız işaret varsa okunur (işaret kuyrukla birlikte
   // tutulur: isaretTemizle)
-  const [rawDurum, rawVar, rawKurulum, rawNabiz, rawIzleniyor] = ((await deps.redis('MGET', durumKey(id), varKey(id), ...merkezKeys(id), izleniyorKey(id))) as unknown[] | null) ?? [];
+  const [rawDurum, rawVar, rawKurulum, rawNabiz, rawIzleniyor, rawTeslim] = ((await deps.redis('MGET', durumKey(id), varKey(id), ...merkezKeys(id), izleniyorKey(id), teslimKey(id))) as unknown[] | null) ?? [];
   // K1: bu kasanın Uzaktan yönetimi açık; kasanın hızlı sorusu 10 dakika sık sorulur. Aynı okumada, yalnız yoksa yazılır
   // (açık ekranda 10 dakikada bir SET)
   if (rawIzleniyor == null) await deps.redis('SET', izleniyorKey(id), '1', 'EX', SINYAL_IZLEME_S);
   const satirlar = gecmisOku(await deps.redis('LRANGE', gecmisKey(id), 0, GECMIS_EN_COK - 1));
   const gecmis = oturum.kapsam ? satirlar.map(kapsamliSatir) : satirlar;
-  const bekleyen = rawVar != null ? (await kuyruk(deps.redis, id)).map((k) => satir(k)) : [];
+  // Denemeyi bitirme isteğini kasa aldıysa (komutIptal'in kuralı) ekran "geri alın" ve "hiçbir şey silinmez" demez
+  const alindi = (k: KomutKaydi) => k.tur === 'deneme.bitir' && teslimEdildi(k, rawTeslim);
+  const bekleyen = rawVar != null ? (await kuyruk(deps.redis, id)).map((k) => ({ ...satir(k), ...(alindi(k) ? { teslim: true as const } : {}) })) : [];
   // Sürüm kartı (GERİ1): kanalın listesi (statik dosya, Redis'e dokunmaz) ve Merkez'in zaten okunan kaydı
   const kurulumKaydi = parse<Record<string, unknown>>(rawKurulum);
   const surum = deps.surumListesi && kurulumKaydi ? uzaktanSurumBilgisi(await deps.surumListesi().catch(() => null), { ...kurulumKaydi, ...(parse<Record<string, unknown>>(rawNabiz) ?? {}) }) : undefined;
@@ -1367,6 +1396,20 @@ function sonuclariOku(v: unknown, now: number): KomutSonucu[] {
 }
 
 /**
+ * Denemeyi bitirme isteği (sayı isteği de) kasaya `GUN_SONU_OMRU_MS` içinde gitmediyse artık verilmez, nedeniyle geçmişe
+ * düşer: sahibe "bu istek artık uygulanmaz" denmiştir, kasanın saati geride olsa da öyle kalır. Kasaya gitmiş istek (`teslim`)
+ * kuyrukta kalır: sonucunu yalnız kasa bilir. Öteki işlemlerin süresini kasa denetler
+ */
+async function eskiyenDeneme(redis: Redis, id: string, komutlar: KomutKaydi[], rawTeslim: unknown, now: number): Promise<KomutKaydi[]> {
+  const eski = komutlar.filter((k) => k.tur === 'deneme.bitir' && now - k.at > GUN_SONU_OMRU_MS && !teslimEdildi(k, rawTeslim));
+  for (const k of eski) {
+    // Silinemeyen o anda geri alınmıştır: satırını iptal yazar
+    if (Number(await redis('HDEL', komutKey(id), k.id)) > 0) await gecmiseYaz(redis, id, [satir(k, 'reddedildi', (k.veri as Partial<DenemeBitir> | null)?.islem === 'onizle' ? DENEME_ESKIDI.onizle : DENEME_ESKIDI.bitir, now)]);
+  }
+  return eski.length ? komutlar.filter((k) => !eski.includes(k)) : komutlar;
+}
+
+/**
  * Nabızdaki `kontrol` (kasa → bulut; yoksa null, yanıtta alan olmaz): sonuçlar geçmişe geçer ve komut kuyruktan silinir
  * (bilinmeyen kimlik yok sayılır), kasanın özeti değiştiyse saklanır (parmak izini bulut kendisi hesaplar), yanıt kasanın
  * uygulayacağı komutları ve özet isteğini taşır. `onceden`: nabzın MGET'inde okunan `nabizAnahtarlari` değerleri
@@ -1409,7 +1452,7 @@ export async function nabizKontrol(redis: Redis, id: string, istek: unknown, onc
     // silmeden sonra teslimi görüp komutu geri koyar (komutIptal). Okunan komutlar bu andan eski ya da payın içinde
     const teslim = Math.max(now, Date.now()) + TESLIM_PAYI_MS;
     if (!(Number(rawTeslim) >= teslim)) await redis('SET', teslimKey(id), String(teslim));
-    komutlar = (await kuyruk(redis, id)).slice(0, KUYRUK_EN_COK);
+    komutlar = (await eskiyenDeneme(redis, id, await kuyruk(redis, id), rawTeslim, now)).slice(0, KUYRUK_EN_COK);
     if (!komutlar.length) await isaretTemizle(redis, id);
     else {
       // Saat farkıyla teslim anından yeni görünen komut: teslim onun anına ilerler
@@ -1436,7 +1479,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
 const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay', 'etiket.bas'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.115.1';
+export const DEMO_SURUM = '0.118.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;
@@ -1465,7 +1508,7 @@ export function demoPanel(now: number, surum: string | null = null): KontrolPane
       v: KONTROL_SURUM,
       at: now - 3 * dk,
       acik: true,
-      turler: [...KOMUT_TURLERI],
+      turler: [...HER_KASADAKI_TURLER],
       anahtar: DEMO_ANAHTAR,
       personel,
       roller,

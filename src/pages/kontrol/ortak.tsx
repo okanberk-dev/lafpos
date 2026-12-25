@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge, EmptyState, FLOAT_CARD, Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { type Ceviri, useHesapT, useT } from '@/lib/dil';
-import { type BekleyenIs, gecmisAdiyla, GECMIS_TON, type Hedef } from './yardimci';
+import { type BekleyenIs, type GecmeyenIslem, gecmisAdiyla, GECMIS_TON, type Hedef } from './yardimci';
 
 /** Sekmelerin ortak verisi (KontrolPage hazırlar) */
 export interface SekmeProps {
@@ -28,9 +28,9 @@ export interface SekmeProps {
   gonder: (istek: KomutIstegi, secenek?: { sessiz?: boolean }) => Promise<KontrolGecmisi>;
   /**
    * Bekleyen işlemleri sırayla kuyruktan çeker (Geçmiş'teki İptal'in ucu; denetim ve geçmiş aynı). Dönen: iptal
-   * edilemeyenler (kasa almış, teslim payında ya da artık kuyrukta değil); öteki hata fırlatır
+   * edilemeyenler, nedeniyle (kasa almış ya da teslim payında; artık kuyrukta değil); öteki hata fırlatır
    */
-  geriAl: (komutlar: KontrolGecmisi[]) => Promise<KontrolGecmisi[]>;
+  geriAl: (komutlar: KontrolGecmisi[]) => Promise<GecmeyenIslem[]>;
   /** Seçili şubenin adı (kasa kartındaki etiket); onay pencereleri hangi şubeye gittiğini söyler */
   dukkan?: string;
 }

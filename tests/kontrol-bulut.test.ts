@@ -10,6 +10,7 @@ import {
   IKIZ_DUZELTME_YALNIZ_SAHIP,
   ISTASYON_KASA_ESKI,
   KASA_URUNU_YALNIZ_SAHIP,
+  HER_KASADAKI_TURLER,
   KOMUT_ID_RE,
   KOMUT_TURLERI,
   komutDogrula,
@@ -292,7 +293,7 @@ describe('uzaktan yönetim: oturum ve rol kapısı', () => {
       const p = view.body;
       expect(p).toMatchObject({ demo: true, ben: { rol: 'sahip' }, durum: { v: 1, acik: true, servisModu: 'masa' } });
       expect(p.durum!.personel.map((x) => x.rol)).toEqual(['patron', 'mudur', 'kasiyer', 'kasiyer', 'garson']);
-      expect(p.durum!.turler).toEqual([...KOMUT_TURLERI]);
+      expect(p.durum!.turler).toEqual([...HER_KASADAKI_TURLER]);
       // Kafe kasasının bildirdiği gibi: mağazaya özel ekin yetkileri (iade) süzülür
       for (const r of p.durum!.roller) expect(r.izinler).toEqual(ekYetkileriniSuz(ROLE_DEFAULTS[r.rol], null));
       // Gerçek bir RSA-2048 açık anahtarı (tarayıcı içe aktarabilsin)
