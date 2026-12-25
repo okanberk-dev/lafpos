@@ -142,7 +142,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   seviyesi 14; dal `deneme-bitir-penceresi`, #455; docs/03 §4.3 "Pencere", "Temiz başlangıç"): kasa stok belgelerinde seviye 4'ü
   bilir; panel seviye 3 konuştuğu sürece istekler 0.111.0'daki gibidir ve pencere nedenini yazar. Panelin 0.158.0'ı yayında olmadan
   birleşmez. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir".
-- **Eksik stok belgelerini geri getirme, yazıldı** (0.116.0, göç yok; dal `stok-belgesi-geri-getir`, #456; docs/03 §4k): panelde
+- **Eksik stok belgelerini geri getirme, yazıldı** (0.119.0, göç yok; dal `stok-belgesi-geri-getir`, #456; docs/03 §4k): panelde
   duran ama kasada olmayan sayım, mal kabul, çıkış ve transfer eski anlarıyla geri gelir; önce önizleme ve yedek, aynı belge iki
   kez yazılmaz. Panel seviye 3 konuştukça pencere "henüz açılmadı" der. Kalan: sahte panelle uçtan uca tarayıcı akışı.
 - **Başı görülmeyen okutma kod sayılmaz, yazıldı** (0.115.1, göç yok; dal `okutma-ve-kucukler`, #458; docs/03 §4j "Başı
@@ -150,6 +150,9 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   telefonda geçmiş günün başlığı ve sayımın kart satırı düğme ve kutuyla çakışmaz, silinen gün bir daha sorulmaz. Mağazanın
   gerçek okuyucusuyla açılışta bir okutma denenecek.
   Kalan: ekran açıldıktan sonra takılan sayfanın ya da okuturken değişen odağın ikiye böldüğü okutma bugünkü gibi işlenir.
+- **Denemeyi uzaktan bitirme (0.118.0, #460):** mağazanın sahibi denemeyi AsilPOS Uzaktan'dan bitirir; yalnız deneme satışları
+  silinir, sayımlar ve stok kalır. Uzaktan yedek geri yükleme, kafenin denemesi ve tek deneme gününü silme kapsamda değil.
+  Mağazada düzeltilecek Uzaktan sözleri: gün sonu kartındaki "kafe", sayfanın alt başlığındaki "servis modu", patron panelinde deneme kasasının "Canlı" rozeti, dil seçilmemişken iki dilli ekranlar.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.

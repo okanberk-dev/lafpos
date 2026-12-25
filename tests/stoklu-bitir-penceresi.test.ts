@@ -105,7 +105,7 @@ const S = {
   },
   en: {
     kalir: 'Stock and counts STAY',
-    kalan: '3 counts, 4 goods receipts, 1 stock exits, 2 transfers · 15,300 pieces in 1,200 products',
+    kalan: '3 counts, 4 goods receipts, 1 stock exit, 2 transfers · 15,300 pieces in 1,200 products',
     oteki: 'Products, prices, customers (7), staff and settings also stay',
     silinir: 'Only trial sales are DELETED',
     silinen: '21 sales, 22 payments, 2 returns, 5 business days and Z reports, 6 cash movements',

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
-import type { KontrolPaneli } from '@shared/kontrol';
+import { DENEME_OZETI, type KontrolPaneli } from '@shared/kontrol';
 import { demoPanel } from '../api/_kontrol';
 import ozet from '../api/demo-ozet.json';
 import type * as yardimci from '../src/pages/kontrol/yardimci';
@@ -189,7 +189,7 @@ describe('Menü ve Kasa sekmelerinde Geçmiş’in adı', () => {
     expect(y.gunSonuNedeni(kuyrukta, simdi, y.gecmisAdiyla(enT, trT))).toContain('shows in Geçmiş once');
     expect(y.gunSonuNedeni(kuyrukta, simdi)).toBe('Gün sonu isteği sırada: kasa alınca sonucu Geçmiş’te görünür; vazgeçmek için Geri al');
     expect(y.paylasilanNotu()).toBe('Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez (Geçmiş’ten edilir); dokunursanız bu satır için yeni istek gider');
-    expect(GECMISLI.length).toBe(14);
+    expect(GECMISLI.length).toBe(16);
     for (const k of GECMISLI) {
       expect(y.gecmisAdiyla(enT, enT)(k), k).toContain('History');
       expect(y.gecmisAdiyla(enT, enT)(k), k).not.toMatch(/\{gecmis\}|Geçmiş/);
@@ -224,6 +224,135 @@ describe('Menü ve Kasa sekmelerinde Geçmiş’in adı', () => {
       }
     }
     expect(bulunan).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('denemeyi bitirme isteği beklerken', () => {
+  const SAYILAR = { iz: 'a'.repeat(32), kalan: { sayim: 2, malKabul: 1, cikis: 0, transfer: 0, urun: 3, adet: 150, musteri: 0 }, silinen: { satis: 3, odeme: 3, iade: 0, gun: 1, kasaHareketi: 0 }, ek: { musteri: 0, denetim: 0, fis: 0, platform: 0, rezervasyon: 0 }, degisen: 0, liste: [], toplam: 0, urun: 0, gorulmeli: false, panelDisi: 0, kapanan: [] };
+  const satir = (ek: object) => ({ ...ornek.gecmis![0]!, id: 'k-deneme', tur: 'deneme.bitir', ozet: DENEME_OZETI.bitir, kim: 'sahip@ornek.example', at: AN - 5 * 60_000, durum: 'bekliyor', mesaj: null, bitti: null, ...ek });
+  const bekleyen = (sonGorulme: number, gecmis: object[] = []) =>
+    ({ ...panel, kasa: { ...panel.kasa!, sonGorulme, gunAcik: false }, bekleyen: [satir({})], gecmis, durum: { ...panel.durum!, gun: null, turler: [...panel.durum!.turler, 'deneme.bitir'], deneme: { at: AN - 6 * 60_000, sube: 'Example Shop', sayilar: SAYILAR } } }) as unknown as KontrolPaneli;
+  const dk = { dk: 30 };
+
+  it.each([['tr', AN - 60_000], ['en', AN - 60_000], ['tr', AN - 15 * 60_000], ['en', AN - 15 * 60_000]] as const)('%s, son görülme %d: kart, üst kart, uyarı ve Geçmiş 30 dakikayı ve geri almayı söyler', (dil, sonGorulme) => {
+    oturum(dil);
+    sozlukMod.etkinDiliKur(dil);
+    dilMod.useDil.setState({ dil });
+    try {
+      const cevrimici = AN - sonGorulme < 10 * 60_000;
+      const y2 = (k: DilAnahtari, d?: Record<string, string | number>) => cevir(dil, k, d);
+      const kasa = metinler(sayfa('kasa', bekleyen(sonGorulme)));
+      expect(kasa).toContain(y2('kontrol.kart.notDeneme', dk));
+      expect(kasa).not.toContain(y2('kontrol.kart.notCevrimici'));
+      expect(kasa).not.toContain(y2('kontrol.kart.notCevrimdisi'));
+      expect(kasa).not.toContain(y2('kontrol.uyari.cevrimdisiMetin'));
+      expect(kasa.includes(y2('kontrol.uyari.cevrimdisiDeneme', dk))).toBe(!cevrimici);
+      expect(kasa).toContain(y2('denemeUzak.bekliyor'));
+      const gecmis = metinler(sayfa('gecmis', bekleyen(sonGorulme)));
+      expect(gecmis).toContain(y2('hesap.gecmis.bekleyenNotDeneme', dk));
+      expect(gecmis).not.toContain(y2('hesap.gecmis.bekleyenNot'));
+      expect(gecmis).toContain(y2('sunucu.deneme.ozetBitir'));
+      // Sayı isteği beklerken de 30 dakika yazar, "bitirme isteği" denmez
+      const sayi = (ek: object = {}) => ({ ...bekleyen(sonGorulme), bekleyen: [satir({ ozet: DENEME_OZETI.onizle, ...ek })] }) as unknown as KontrolPaneli;
+      const sayiGecmis = metinler(sayfa('gecmis', sayi()));
+      expect(sayiGecmis).toContain(y2('hesap.gecmis.bekleyenNotSayi', dk));
+      expect(sayiGecmis).not.toContain(y2('hesap.gecmis.bekleyenNot'));
+      const sayiKasa = metinler(sayfa('kasa', sayi()));
+      expect(sayiKasa).toContain(y2('kontrol.kart.notSayi', dk));
+      expect(sayiKasa.includes(y2('kontrol.uyari.cevrimdisiSayi', dk))).toBe(!cevrimici);
+      const sayiAlindi = metinler(sayfa('kasa', sayi({ teslim: true })));
+      expect(sayiAlindi).toContain(y2('kontrol.kart.notSayiAlindi'));
+      expect(sayiAlindi.includes(y2('kontrol.uyari.cevrimdisiSayiAlindi'))).toBe(!cevrimici);
+      for (const html of [sayiKasa, sayiAlindi]) for (const k of ['kontrol.kart.notDeneme', 'kontrol.kart.notDenemeAlindi', 'kontrol.kart.notCevrimdisi', 'kontrol.uyari.cevrimdisiMetin', 'kontrol.uyari.cevrimdisiDeneme', 'kontrol.uyari.cevrimdisiDenemeAlindi'] as const) expect(html).not.toContain(y2(k, dk));
+    } finally {
+      sozlukMod.etkinDiliKur('tr');
+      dilMod.useDil.setState({ dil: 'tr' });
+    }
+  });
+
+  it.each(['tr', 'en'] as const)('%s: Geri al yalnız kartı olan sahibe söylenir; öbür üyeler süreyi okur', (dil) => {
+    oturum(dil);
+    sozlukMod.etkinDiliKur(dil);
+    dilMod.useDil.setState({ dil });
+    try {
+      const y2 = (k: DilAnahtari, d?: Record<string, string | number>) => cevir(dil, k, d);
+      for (const rol of ['sahip', 'yonetici', 'izleyici'] as const) {
+        const p = bekleyen(AN - 60_000);
+        const html = metinler(sayfa('kasa', { ...p, ben: { ...p.ben, rol } }));
+        expect(html, rol).toContain(y2('kontrol.kart.notDeneme', dk));
+        expect(html.includes(y2('kontrol.kart.notDenemeGeriAl')), rol).toBe(rol === 'sahip');
+      }
+    } finally {
+      sozlukMod.etkinDiliKur('tr');
+      dilMod.useDil.setState({ dil: 'tr' });
+    }
+  });
+
+  it.each([['tr', AN - 60_000], ['en', AN - 60_000], ['tr', AN - 15 * 60_000], ['en', AN - 15 * 60_000]] as const)('%s, son görülme %d: kasanın aldığı istek için ulaşma süresi ve geri alma yazılmaz', (dil, sonGorulme) => {
+    oturum(dil);
+    sozlukMod.etkinDiliKur(dil);
+    dilMod.useDil.setState({ dil });
+    try {
+      const y2 = (k: DilAnahtari, d?: Record<string, string | number>) => cevir(dil, k, d);
+      const p = { ...bekleyen(sonGorulme), bekleyen: [satir({ teslim: true })] } as unknown as KontrolPaneli;
+      const kasa = metinler(sayfa('kasa', p));
+      expect(kasa).toContain(y2('kontrol.kart.notDenemeAlindi'));
+      for (const k of ['kontrol.kart.notDeneme', 'kontrol.uyari.cevrimdisiDeneme'] as const) expect(kasa).not.toContain(y2(k, dk));
+      expect(kasa).not.toContain(y2('kontrol.kart.notDenemeGeriAl'));
+      expect(kasa.includes(y2('kontrol.uyari.cevrimdisiDenemeAlindi'))).toBe(AN - sonGorulme >= 10 * 60_000);
+      const gecmis = metinler(sayfa('gecmis', p));
+      expect(gecmis).toContain(y2('kontrol.neden.kasaAldi'));
+    } finally {
+      sozlukMod.etkinDiliKur('tr');
+      dilMod.useDil.setState({ dil: 'tr' });
+    }
+  });
+
+  it.each(['tr', 'en'] as const)('%s: sonuç sayfa kapalıyken geldiyse de kartın yerinde durur', (dil) => {
+    oturum(dil);
+    sozlukMod.etkinDiliKur(dil);
+    dilMod.useDil.setState({ dil });
+    try {
+      const saat = 3_600_000;
+      const mesaj = 'Deneme bitti, gerçek kullanım başladı: 3 satış ve 1 gün silindi, 2 sayım kaldı. Yedek kasada ve bulutta';
+      const bitis = (once: number, ek: object = {}) => satir({ durum: 'uygulandi', mesaj, at: AN - once - 60_000, bitti: AN - once, ...ek });
+      const ciz2 = (gecmis: object[], turler = panel.durum!.turler) => {
+        const p = bekleyen(AN - 60_000, gecmis);
+        return metinler(sayfa('kasa', { ...p, bekleyen: [], durum: { ...p.durum!, turler, deneme: undefined } }));
+      };
+      const bitti = cevir(dil, 'denemeUzak.bitti');
+      const ret = satir({ id: 'k2', durum: 'reddedildi', mesaj: tr['hata.deneme.zatenBasladi'], bitti: AN });
+      for (const g of [[bitis(saat)], [bitis(48 * saat)], [ret, bitis(saat)]]) expect(ciz2(g)).toContain(bitti);
+      // Eski sonuç, sayı isteğinin sonucu ve denemesi yeniden süren kasa: "bitti" yazmaz
+      expect(ciz2([bitis(8 * 24 * saat)])).not.toContain(bitti);
+      expect(ciz2([bitis(saat, { ozet: DENEME_OZETI.onizle })])).not.toContain(bitti);
+      expect(ciz2([bitis(saat)], [...panel.durum!.turler, 'deneme.bitir'])).not.toContain(bitti);
+    } finally {
+      sozlukMod.etkinDiliKur('tr');
+      dilMod.useDil.setState({ dil: 'tr' });
+    }
+  });
+
+  it('Geçmiş’in satırları İngilizce: ad, ret, iptal', () => {
+    oturum('en');
+    const gecmis = [
+      satir({ id: 'k1', durum: 'reddedildi', mesaj: tr['sunucu.deneme.yarida'], bitti: AN }),
+      satir({ id: 'k2', durum: 'iptal', mesaj: 'İptal eden: sahip@ornek.example', bitti: AN }),
+      satir({ id: 'k3', durum: 'reddedildi', mesaj: tr['hata.day_open.deneme'], bitti: AN, ozet: DENEME_OZETI.onizle }),
+    ];
+    const html = sayfa('gecmis', bekleyen(AN - 60_000, gecmis));
+    expect(turkce(html, 'Uzaktan')).toEqual([]);
+    for (const k of ['sunucu.deneme.yarida', 'hata.day_open.deneme', 'sunucu.deneme.ozetGetir'] as const) expect(metinler(html)).toContain(cevir('en', k));
+  });
+
+  it('şeritteki düğme yalnız denemeyi oradan bitirebilen sahibe çizilir', async () => {
+    const { denemeyiUzaktanBitirir } = await yukle<typeof import('../src/lib/kontrol')>('../src/lib/kontrol');
+    const p = bekleyen(AN);
+    expect(denemeyiUzaktanBitirir(p)).toBe(true);
+    for (const rol of ['yonetici', 'izleyici'] as const) expect(denemeyiUzaktanBitirir({ ...p, ben: { ...p.ben, rol } }), rol).toBe(false);
+    expect(denemeyiUzaktanBitirir({ ...p, demo: true })).toBe(false);
+    expect(denemeyiUzaktanBitirir(panel)).toBe(false);
+    expect(denemeyiUzaktanBitirir({ ...p, durum: null } as unknown as KontrolPaneli)).toBe(false);
   });
 });
 

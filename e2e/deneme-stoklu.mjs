@@ -27,6 +27,8 @@ const URUNLER = [
 ];
 const [YASTIK, HAVLU, KAGIT] = URUNLER;
 
+/** İngilizcede sayının yanındaki ad */
+const say = (n, ad) => `${n} ${ad}${n === 1 ? '' : 's'}`;
 const S = {
   tr: {
     ayar: 'Denemeyi bitir, gerçek kullanıma başla', pencere: 'Gerçek kullanıma başla', bitir: 'Yalnız satışları sil, gerçek kullanıma başla', kalir: 'Stok ve sayımlar KALIR', silinir: 'Yalnız deneme satışları SİLİNİR',
@@ -39,8 +41,8 @@ const S = {
   },
   en: {
     ayar: 'Finish trial, start live use', pencere: 'Start live use', bitir: 'Delete only the sales, start live use', kalir: 'Stock and counts STAY', silinir: 'Only trial sales are DELETED',
-    kalan: (x) => `${x.sayim} counts, ${x.malKabul} goods receipts, ${x.cikis} stock exits, ${x.transfer} transfers · ${x.adet} pieces in ${x.urun} products`,
-    silinen: (x) => `${x.satis} sales, ${x.odeme} payments, ${x.iade} returns, ${x.gun} business days and Z reports, ${x.kasaHareketi} cash movements`,
+    kalan: (x) => `${say(x.sayim, 'count')}, ${say(x.malKabul, 'goods receipt')}, ${say(x.cikis, 'stock exit')}, ${say(x.transfer, 'transfer')} · ${say(x.adet, 'piece')} in ${say(x.urun, 'product')}`,
+    silinen: (x) => `${say(x.satis, 'sale')}, ${say(x.odeme, 'payment')}, ${say(x.iade, 'return')}, ${x.gun} business ${x.gun === 1 ? 'day and Z report' : 'days and Z reports'}, ${say(x.kasaHareketi, 'cash movement')}`,
     gordum: 'I have seen the list', csv: 'Download CSV', belirsiz: 'The till can’t decide, count it on the shelf', liste: 'Products with a changing quantity',
     pin: /^Your current PIN, to confirm/, yeni: /^Your new PIN/, tekrar: /^New PIN \(again\)/, yenilendi: /The numbers on the till changed/, sonuc: 'Live use started, stock and counts were kept', tamam: 'Done',
     engel: 'The trial can’t be finished right now', engelMetni: /Get panel documents/, temiz: 'Also delete stock (clean start)', temizKutu: 'Stock and counts are DELETED', temizBitir: 'Delete the stock too, start live use', yaz: /^Type DELETE STOCK to confirm/, soz: 'DELETE STOCK', yanlis: /type DELETE STOCK\. Nothing was deleted/, basladi: 'Live use has started',

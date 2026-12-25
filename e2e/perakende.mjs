@@ -614,8 +614,6 @@ const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (pa
   for (const i of [0, 2]) await liste.getByRole('checkbox').nth(i).check();
   await onizle.click();
   await until(async () => giden.length === 1, 5000, 'önizleme istenmedi');
-  const kalan = problems.filter((x) => !/^istek 409: POST \/api\/stock\/geri-getir\/onizle$/.test(x) && !/^konsol: Failed to load resource.*409/.test(x));
-  problems.splice(0, problems.length, ...kalan);
   await liste.getByRole('checkbox').nth(1).check();
   await onizle.click();
   const d = page.getByRole('dialog', { name: 'Geri gelince değişecekler' });
@@ -629,6 +627,9 @@ const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (pa
   if (!(await getir.isEnabled())) throw new Error('liste karşılaştırıldı, geri getirme kapalı kaldı');
   const beklenen = [[21, 23], [21, 22, 23]];
   if (JSON.stringify(giden) !== JSON.stringify(beklenen)) throw new Error(`önizlemeye giden: ${JSON.stringify(giden)}`);
+  // İlk önizlemenin reddi beklenendir
+  const kalan = problems.filter((x) => !/^istek 409: POST \/api\/stock\/geri-getir\/onizle$/.test(x) && !/^konsol: Failed to load resource.*409/.test(x));
+  problems.splice(0, problems.length, ...kalan);
 });
 
 /** Ödeme türü çekmecesinde işlem kodu ayarı (KP-18): M-Pesa kurulumda "Zorunlu" */

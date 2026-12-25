@@ -10,7 +10,7 @@ import {
   HIZLI_SURE_MS,
   imzaMetni,
   KOMUT_OMRU_MS,
-  KOMUT_TURLERI,
+  HER_KASADAKI_TURLER,
   komutDogrula,
   type KomutKaydi,
   type KomutSonucu,
@@ -141,11 +141,28 @@ async function settings() {
 let eklenen: KomutKaydi;
 
 describe('Uzaktan yönetim: kasa', () => {
+  it('kafe: denemeyi uzaktan bitirme yok; imzalı komut da, uzaktan kimlikle kafenin bitirmesi de reddedilir', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const kullanicilar = db.select().from(schema.users).all();
+    for (const veri of [{ islem: 'onizle' }, { islem: 'bitir', iz: 'a'.repeat(32), onay: 'Örnek' }]) expect((await uygula(komut('deneme.bitir', veri)))[0]).toMatchObject({ durum: 'reddedildi' });
+    const { createApp } = await import('../server/app');
+    const { internalActors, remoteActor } = await import('../server/lib/auth');
+    const req = new Request('http://kasa.local/api/admin/deneme/bitir', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin: '1897', newPin: YENI_PIN }) });
+    internalActors.set(req, remoteActor(KIM));
+    const res = await createApp().request(req);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(db.select().from(schema.users).all()).toEqual(kullanicilar);
+    expect((await settings()).liveSince ?? null).toBeNull();
+    expect((await kontrol()).kontrolDurumu()).not.toHaveProperty('deneme');
+  });
+
   it('özet: personel PIN’siz, roller ve servis modu; anahtar bir kez üretilir; özet yalnız değişince ya da istenince gider', async () => {
     const k = await kontrol();
     const d = k.kontrolDurumu();
     expect(durumGecerli(d)).toBe(true);
-    expect(d).toMatchObject({ v: 1, acik: true, servisModu: 'masa', turler: [...KOMUT_TURLERI] });
+    expect(d).toMatchObject({ v: 1, acik: true, servisModu: 'masa', turler: [...HER_KASADAKI_TURLER] });
+    // Denemeyi uzaktan bitirme yalnız denemesi süren, stoğu olan mağazada (tests/uzaktan-deneme-bitirme.test.ts)
+    expect(d).not.toHaveProperty('deneme');
     // K1: kasa hızlı komut sorusunu bildiğini söyler (Uzaktan "genelde 1 dk" yazar); eski bulut alanı düşürür
     expect(d.hizliKomut).toBe(true);
     expect(d.personel.map((p) => p.ad)).toEqual(expect.arrayContaining(['Patron', 'Müdür', 'Kasa', 'Garson']));

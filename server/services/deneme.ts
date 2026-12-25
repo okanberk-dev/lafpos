@@ -5,10 +5,11 @@ import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { type AuthUser, hashPin } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { conflict, HttpError, ileti } from '../lib/http';
+import { kasaProfili } from '../lib/profil';
 import { getSettings, trainingMode, updateSettings } from '../lib/settings';
 import { isSamplePin, isSamplePinHash } from '../lib/ornek-pin';
 import { dogrulama } from '../sync/acilis-kasa';
-import { bekleyenOzet, bekleyenPatronGecer, ilkPersoneliUygula } from './ilk-personel';
+import { bekleyenOzet, bekleyenPatronGecer, bekleyenPersonel, ilkPersoneliUygula } from './ilk-personel';
 import type { IlkPersonelOzetiDTO } from '@shared/acilis';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { getOpenDay } from './orders';
@@ -286,6 +287,23 @@ export function yeniPiniDenetle(user: AuthUser, input: FinishInput) {
     const other = db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.pinHash, hashPin(input.newPin))).get();
     if (other && other.id !== user.id) throw new HttpError(422, ileti('hata.deneme.pinAlinmis'), 'pin_taken');
   }
+}
+
+/**
+ * Denemeyi uzaktan bitirmenin ek koşulları (server/services/deneme-uzaktan.ts). İşlemin içinde de bakılır.
+ *
+ * - Yalnız denemesi süren mağaza; yarım kalmış geçiş ve gerçek görünen gün kasada, patronun kendi kararıyla biter.
+ * - Kimse dışarıda kalmaz: örnek PIN'li hesaplar kapanır (`gercegeGec`), PIN'i örnek olmayan en az bir açık patron
+ *   hesabı kalmalı. Uzaktan kimliğin personel satırı yoktur, yeni PIN burada verilemez.
+ * - Panelden gelen ilk patronun PIN'i örnek PIN'li patron hesabına kasada işlenir; uzaktan bitirme onu düşürürdü.
+ */
+export function uzaktanKosulu(t: Tx | DB, purgeReal: boolean): void {
+  if (kasaProfili().isTuru !== 'perakende') throw conflict(ileti('hata.stok_yok'), 'stok_yok');
+  if (purgeReal || !trainingMode() || realDayCount(t) > 0) throw conflict(ileti('hata.yarim_gecis'), 'yarim_gecis');
+  const ornekli = samplePinUsers(t).filter((u) => u.role === 'patron');
+  if (ornekli.length && bekleyenPersonel()?.kisi.some((k) => k.rol === 'patron')) throw conflict(ileti('hata.ilk_personel_bekliyor'), 'ilk_personel_bekliyor');
+  const patronlar = t.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.active, true), eq(schema.users.role, 'patron'))).all();
+  if (patronlar.length <= ornekli.length) throw conflict(ileti('hata.patron_ornek_pin'), 'patron_ornek_pin');
 }
 
 export const purgeNotAllowed = () =>
