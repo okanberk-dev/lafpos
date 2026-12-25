@@ -1,4 +1,4 @@
-import type { Tus } from './algilayici';
+import type { OncekiTuslar, Tus } from './algilayici';
 
 /**
  * Sayfa açılırken basılan tuşların kaydı. Okuyucuyu ekranın kendi dinleyicisi (./useOkuyucu.ts) dinler; ekran çizilene dek
@@ -11,13 +11,6 @@ import type { Tus } from './algilayici';
  *
  * Ayrı ve küçük dosya: ana paket okuyucunun algılayıcısını taşımaz
  */
-
-/** Yarıda yakalanan dizinin başı: görülen ama içeriği bilinmeyen tuşlar. `bas` null: sayfa açılmadan basılanlar, sayısı bilinmez */
-export interface OncekiTuslar {
-  sayi: number;
-  bas: number | null;
-  son: number;
-}
 
 export interface ErkenTus extends Tus {
   islenme: number;

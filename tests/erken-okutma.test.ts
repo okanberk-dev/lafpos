@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tr } from '@shared/dil';
-import { KOPMA_MS, OkuyucuAlgilayici } from '../src/lib/okuyucu/algilayici';
+import { KOPMA_MS, OkuyucuAlgilayici, type OncekiTuslar } from '../src/lib/okuyucu/algilayici';
 
 /**
  * Sayfa açılırken okutulan barkod (src/lib/okuyucu/erken.ts): kod ya bütün gelir ya da bütünüyle, uyarıyla reddedilir;
@@ -45,8 +46,19 @@ const belge = { activeElement: null as unknown, body: new Dugum(), documentEleme
 let pencereAcik = false;
 let simdi = 0;
 let dinleyiciler: [string, (e: unknown) => void][] = [];
-let erken: typeof import('../src/lib/okuyucu/erken');
-let useOkuyucu: typeof import('../src/lib/okuyucu/useOkuyucu').useOkuyucu;
+// Tarayıcı kodu: testlerin tip denetimi sunucununkiyle koşar, dosyalar türsüz yüklenir
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const yukle = (ad: string): Promise<any> => import(/* @vite-ignore */ join(__dirname, '../src/lib/okuyucu', ad));
+interface Erken {
+  DIZI_MS: number;
+  SAKLAMA_MS: number;
+  erkenKur: (izle: boolean) => void;
+  erkenAl: () => { tuslar: unknown[]; baska: unknown[]; onceki: OncekiTuslar | null };
+}
+let erken: Erken;
+let useOkuyucu: (etkin: boolean, on: (o: { kod: string }) => void, ayar?: object, oncelik?: boolean, kutu?: { current: unknown }) => void;
+/** Sahte `window` */
+let pencere: Record<string, unknown>;
 
 beforeEach(async () => {
   vi.resetModules();
@@ -58,14 +70,14 @@ beforeEach(async () => {
   belge.activeElement = belge.body;
   const ekle = (ad: string, fn: (e: unknown) => void) => void dinleyiciler.push([ad, fn]);
   const cikar = (_: string, fn: (e: unknown) => void) => void (dinleyiciler = dinleyiciler.filter((d) => d[1] !== fn));
-  const pencere = { addEventListener: ekle, removeEventListener: cikar, dispatchEvent: () => true };
+  pencere = { addEventListener: ekle, removeEventListener: cikar, dispatchEvent: () => true };
   for (const [ad, deger] of Object.entries({ window: pencere, ...pencere, document: belge, location: { pathname: '/adisyon/1' }, Node: Dugum, Element: Dugum, HTMLElement: Dugum, HTMLInputElement: Kutu, HTMLTextAreaElement: class {}, HTMLSelectElement: class {} })) vi.stubGlobal(ad, deger);
   vi.stubGlobal('KeyboardEvent', class { key: string; constructor(_: string, o: { key: string }) { this.key = o.key; } });
   // Kutuya yazma (React'in duyduğu `input` olayı): yazılan metin `data`da
   vi.stubGlobal('InputEvent', class { key: string; constructor(_: string, o: { data: string }) { this.key = `yaz:${o.data}`; } });
   vi.spyOn(performance, 'now').mockImplementation(() => simdi);
-  erken = await import('../src/lib/okuyucu/erken');
-  ({ useOkuyucu } = await import('../src/lib/okuyucu/useOkuyucu'));
+  erken = await yukle('erken.ts');
+  ({ useOkuyucu } = await yukle('useOkuyucu.ts'));
   return () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -81,7 +93,7 @@ function bas(key: string, zaman: number, { gec = 0, hedef = belge.activeElement 
 }
 function kur(okunan: string[], { oncelik = false, kutu }: { oncelik?: boolean; kutu?: Kutu } = {}) {
   k.efektler.length = 0;
-  useOkuyucu(true, (o) => okunan.push(o.kod), undefined, oncelik, kutu ? { current: kutu as unknown as HTMLInputElement } : undefined);
+  useOkuyucu(true, (o) => okunan.push(o.kod), undefined, oncelik, kutu ? { current: kutu } : undefined);
   const sok = k.efektler.map((e) => e());
   return () => sok.forEach((s) => s?.());
 }
@@ -220,7 +232,7 @@ describe('sayfa açılırken okutma', () => {
 
   it("index.html'in tuttuğu olaylar devralınır; Uzaktan'da kayıt bırakılır ve hiçbir şey dinlenmez", async () => {
     const ham = Object.assign([...KOD, 'Enter'].map((key, i) => [{ type: 'keydown', key, timeStamp: 900 + i * 5, target: belge.body }, 1000]), { bas: 100, al: () => {} });
-    Object.assign(window, { __erkenTuslar: ham });
+    Object.assign(pencere, { __erkenTuslar: ham });
     simdi = 1000;
     erken.erkenKur(true);
     const okunan: string[] = [];
@@ -228,9 +240,9 @@ describe('sayfa açılırken okutma', () => {
     await bekle();
     expect(okunan).toEqual([KOD]);
     dinleyiciler = [];
-    Object.assign(window, { __erkenTuslar: ham });
+    Object.assign(pencere, { __erkenTuslar: ham });
     erken.erkenKur(false);
-    expect([dinleyiciler, erken.erkenAl().tuslar, '__erkenTuslar' in window]).toEqual([[], [], false]);
+    expect([dinleyiciler, erken.erkenAl().tuslar, '__erkenTuslar' in pencere]).toEqual([[], [], false]);
   });
 
   it('eşik algılayıcınınkiyle aynı; kaydı index.html başlatır, ana paket devralır', () => {

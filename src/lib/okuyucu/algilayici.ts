@@ -25,8 +25,6 @@
  * tests/okuyucu.test.ts doğrudan çalıştırır.
  */
 
-import type { OncekiTuslar } from './erken';
-
 /** Okutma sayılmak için ardışık karakterler arası ortalamanın üst sınırı (ms) */
 export const ARALIK_UST_MS = 35;
 /** Ardışık iki karakter arası bundan uzunsa dizi kopar; son karakterden bu kadar sonra sessizlik denetlenir (ms) */
@@ -87,6 +85,13 @@ export interface Tus {
 }
 
 export type Sonek = 'enter' | 'tab' | 'yok';
+
+/** Yarıda yakalanan dizinin başı: görülen ama içeriği bilinmeyen tuşlar. `bas` null: sayfa açılmadan basılanlar, sayısı bilinmez */
+export interface OncekiTuslar {
+  sayi: number;
+  bas: number | null;
+  son: number;
+}
 
 export interface Okutma {
   kod: string;
