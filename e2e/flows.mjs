@@ -5,7 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { openContext, overflowReport, PINS, ROOT, settle, smallTargets } from './lib.mjs';
+import { okut, openContext, overflowReport, PINS, ROOT, settle, smallTargets } from './lib.mjs';
 
 mkdirSync(`${ROOT}/e2e/out`, { recursive: true });
 
@@ -498,16 +498,14 @@ export async function runFlows(ctx) {
           await go(ctx, page, `/adisyon/${o.id}`);
           const ara = page.getByPlaceholder('Ürün ara');
           await ara.click();
-          await page.keyboard.type(kod, { delay: 5 });
-          await page.keyboard.press('Enter');
+          await okut(page, kod);
           await page.waitForTimeout(400);
           assert((await ara.inputValue()) === kod, `arama kutusu okuyucunun yazdığını almadı: "${await ara.inputValue()}"`);
           assert((await page.evaluate(() => document.documentElement.dataset.okuyucu ?? null)) === null, 'kafe kasasında okuyucu dinleyicisi kuruldu');
           // Odak hiçbir kutuda değilken
           await ara.fill('');
           await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
-          await page.keyboard.type(kod, { delay: 5 });
-          await page.keyboard.press('Enter');
+          await okut(page, kod);
           await page.waitForTimeout(400);
           assert((await page.getByRole('button', { name: /^Bara gönder|^Kaydet \(/ }).count()) === 0, 'okutma sepete satır ekledi');
         });
