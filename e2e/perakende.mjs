@@ -613,7 +613,7 @@ const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (pa
   });
   for (const i of [0, 2]) await liste.getByRole('checkbox').nth(i).check();
   await onizle.click();
-  await until(() => giden.length === 1, 5000, 'önizleme istenmedi');
+  await until(async () => giden.length === 1, 5000, 'önizleme istenmedi');
   const kalan = problems.filter((x) => !/^istek 409: POST \/api\/stock\/geri-getir\/onizle$/.test(x) && !/^konsol: Failed to load resource.*409/.test(x));
   problems.splice(0, problems.length, ...kalan);
   await liste.getByRole('checkbox').nth(1).check();
