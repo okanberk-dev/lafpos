@@ -40,8 +40,8 @@ const store = new Map<string, string>();
 let bosBulut: [string, string][] = [];
 let kurulum = '';
 const jeton: Record<UyeRolu, string> = { sahip: '', yonetici: '', izleyici: '' };
-/** Bulut yedeği: açıkken kabul eder ve o an kasada kaç satış olduğunu yazar */
-let bulutYedegi: { satis: number[] } | null = null;
+/** Bulut yedeği: açıkken kabul eder ve o an kasada kaç satış olduğunu yazar. `yuklerken`: yükleme sürerken kasada olan */
+let bulutYedegi: { satis: number[]; yuklerken?: () => Promise<unknown> } | null = null;
 /** Nabzın yolda bekletilmesi: bulut yanıtını kasa almadan önce kasada olan */
 let nabizdan: (() => Promise<unknown>) | null = null;
 /** Panelin açılış ucu: açıkken girişi ister (kasadaki pencerenin kapısı kapanır) */
@@ -70,6 +70,7 @@ beforeAll(async () => {
     if (url.origin === 'https://redis.test') return Response.json({ result: upstashCommand(store, JSON.parse(String(init!.body)) as string[], []) });
     if (url.origin === 'https://depo.test') {
       bulutYedegi!.satis.push(k.db.select().from(k.schema.orders).all().length);
+      await bulutYedegi!.yuklerken?.();
       return new Response('{}');
     }
     if (acilisUcu && url.pathname === '/api/asilpos/acilis/giris') return Response.json({ ok: false, error: 'gecersiz' }, { status: 401 });
@@ -342,6 +343,72 @@ describe('buluttan kasaya bütün yol', () => {
     }
   });
 
+  it('bitirme sürerken kasadan başka nabızlar da giderse istek yarıda kalmış sayılmaz: tek sonuç, uygulandı', async ({ skip }) => {
+    skip(!gercekSqlite(), 'demoda diske yedek yazılmaz');
+    const { env } = await import('../server/env');
+    Object.assign(env, { cloudUrl: ORIGIN });
+    try {
+      const d = await sayilar();
+      const r = await gonder(bitirVerisi(d));
+      const { id } = r.body.komut;
+      const arada: unknown[] = [];
+      bulutYedegi = {
+        satis: [],
+        yuklerken: async () => {
+          for (let i = 0; i < 2; i++) {
+            expect(await merkez.merkezBeat(k.ilerle(1000), true)).toBe(true);
+            const p = await panel();
+            arada.push([p.bekleyen.map((b) => b.id), p.gecmis.some((g) => g.id === id), kontrol.komutDurumu(id)]);
+          }
+        },
+      };
+      await nabiz();
+      // Yedek yüklenirken istek hâlâ sürüyor: kuyrukta, sonucu yok
+      expect(arada).toEqual([[[id], false, null], [[id], false, null]]);
+      expect((await panel()).gecmis.filter((g) => g.id === id)).toEqual([expect.objectContaining({ durum: 'uygulandi', mesaj: expect.stringMatching(/^Deneme bitti/) })]);
+      expect(kontrol.komutDurumu(id)).toBe('uygulandi');
+      expect(k.db.select().from(k.schema.orders).all()).toEqual([]);
+      expect(denetim('deneme.bitir')).toHaveLength(1);
+      expect(denetim('uzaktan.red')).toEqual([]);
+    } finally {
+      bulutYedegi = null;
+      Object.assign(env, { cloudUrl: '' });
+    }
+  });
+
+  it('kasanın 30 dakikada almadığı istek, kasanın saati geri de olsa artık verilmez; Geçmiş süresini söyler', async () => {
+    const d = await sayilar();
+    for (const [veri, neden] of [[bitirVerisi(d), 'sunucu.deneme.eskidi'], [{ islem: 'onizle' }, 'sunucu.deneme.sayiEskidi']] as const) {
+      await nabiz();
+      const r = await gonder(veri);
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      k.ilerle(GUN_SONU_OMRU_MS + 60_000);
+      await silinmez(async () => {
+        // Kasanın saati 4 dakika geride: kendi hesabıyla istek daha taze
+        expect(await merkez.merkezBeat(k.simdi() - 4 * 60_000)).toBe(true);
+      });
+      const p = await panel();
+      expect(p.bekleyen).toEqual([]);
+      expect(p.gecmis[0]).toMatchObject({ id: r.body.komut.id, durum: 'reddedildi', mesaj: cevir('tr', neden) });
+    }
+    expect(k.db.select().from(k.schema.orders).all()).toHaveLength(3);
+  });
+
+  it('kasanın aldığı istek süresi dolsa da kuyrukta kalır: sonucunu kasa söyler', async () => {
+    const d = await sayilar();
+    const { id } = (await gonder(bitirVerisi(d))).body.komut;
+    nabizdan = async () => {
+      throw new Error('kesinti');
+    };
+    expect(await merkez.merkezBeat(k.ilerle(3000))).toBe(false);
+    k.ilerle(GUN_SONU_OMRU_MS + 60_000);
+    expect((await panel()).bekleyen).toEqual([expect.objectContaining({ id, teslim: true })]);
+    await silinmez(nabiz);
+    // Kasanın kendi reddi: kaydında da durur
+    expect((await panel()).gecmis[0]).toMatchObject({ id, durum: 'reddedildi', mesaj: cevir('tr', 'sunucu.deneme.eskidi') });
+    expect(denetim('uzaktan.red')).toHaveLength(1);
+  });
+
   it('yedek alınamazsa hiçbir şey silinmez', async ({ skip }) => {
     skip(!gercekSqlite(), 'demoda diske yedek yazılmaz');
     const d = await sayilar();
@@ -424,10 +491,11 @@ describe('kasa kendi denetler', () => {
   });
 
   it('silmeden önce kapanan kasa komutu uygulamaz; hiçbir şeyin silinmediğini söyler, kasaya göndermez', async () => {
-    const mesaj = cevir('tr', 'sunucu.deneme.yarida');
-    expect(mesaj).toMatch(/hiçbir şey silmedi/);
     const d = await onizle();
-    for (const veri of [bitirVerisi(d), { islem: 'onizle' }]) {
+    // Yalnız sayıları isteyene "denemeyi bitirmeden" denmez
+    for (const [veri, anahtar] of [[bitirVerisi(d), 'sunucu.deneme.yarida'], [{ islem: 'onizle' }, 'sunucu.deneme.sayiYarida']] as const) {
+      const mesaj = cevir('tr', anahtar);
+      expect(mesaj).toMatch(/hiçbir şey sil/);
       const c = komut(veri);
       k.ayar.setSyncState('kontrol.islenen', [{ id: c.id, durum: 'reddedildi', mesaj: YARIDA, at: Date.now(), komutAt: c.at }]);
       await silinmez(async () => {
@@ -477,6 +545,8 @@ describe('kasa kendi denetler', () => {
     await silinmez(async () => {
       const eski = await uygula(komut(bitirVerisi(d), { at: Date.now() - GUN_SONU_OMRU_MS - 1000 }));
       expect(eski).toMatchObject({ durum: 'reddedildi', mesaj: cevir('tr', 'sunucu.deneme.eskidi') });
+      const eskiSayi = await uygula(komut({ islem: 'onizle' }, { at: Date.now() - GUN_SONU_OMRU_MS - 1000 }));
+      expect(eskiSayi).toMatchObject({ durum: 'reddedildi', mesaj: cevir('tr', 'sunucu.deneme.sayiEskidi') });
       expect((await uygula(komut(bitirVerisi(d), { kurulum: 'baska-kasa' })))!.mesaj).toMatch(/^İmza tutmadı/);
       expect((await uygula(komut(bitirVerisi(d), { secret: 'y'.repeat(40) })))!.mesaj).toMatch(/^İmza tutmadı/);
       const c = komut({ islem: 'onizle' });

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History, KeyRound, ShieldCheck, Store, UserRound, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { GUN_SONU_OMRU_MS, type KomutIstegi, type KomutTuru, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli, kontrolVergisiOku } from '@shared/kontrol';
+import { type KomutIstegi, type KomutTuru, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli, kontrolVergisiOku } from '@shared/kontrol';
 import type { Role } from '@shared/permissions';
 import { GunSatiri } from '@/components/GunSatiri';
 import { buttonClass } from '@/components/ui/Button';
@@ -31,9 +31,9 @@ import { MenuSekmesi } from './MenuSekmesi';
 import { NOT, type SekmeProps } from './ortak';
 import { RollerSekmesi } from './RollerSekmesi';
 import {
-  bekleyenBitirme,
   bekleyenHaritasi,
-  denemeyiBitirdi,
+  cevrimdisiMetni,
+  denemeKartNotu,
   gecerliDurum,
   type GecmeyenIslem,
   gecmeyenNedeni,
@@ -100,7 +100,6 @@ export default function KontrolPage() {
   const sekme = sekmeSec(params.get('sekme'), rol, uye);
   const rail = useRail<HTMLDivElement>(`${sekme}:${liste.length}`);
   const durum = gecerliDurum(p?.durum);
-  const bitirme = p && bekleyenBitirme(p);
   // Kartın başlığı panelin kasası: birden çok şubede hangi kasaya işlem gideceği burada yazar (seçicinin adıyla)
   const panelSubesi = shops.data?.find((s) => s.id === (p?.kurulum ?? storedShop()));
   const coklu = (shops.data?.length ?? 0) > 1;
@@ -146,8 +145,6 @@ export default function KontrolPage() {
   const zamanlar = useRef<ReturnType<typeof setTimeout>[]>([]);
   const [yeniRet, setYeniRet] = useState<string[]>([]);
   const [duyuru, setDuyuru] = useState('');
-  // Uygulanan bitirme: kartı kalkar, sonucu Kasa sekmesinde sayfadan çıkılana dek durur (kasa değişirse o kasanınki değildir)
-  const [denemeSonucu, setDenemeSonucu] = useState<{ kurulum: string | undefined; g: KontrolGecmisi } | null>(null);
   const bekleyenIdler = (p?.bekleyen ?? []).map((b) => b.id).join(',');
   const gecmis = p?.gecmis;
   useEffect(() => {
@@ -174,7 +171,6 @@ export default function KontrolPage() {
       // Hesap sekmelerinin ve Sürüm kartının işlemi hesabın dilinde duyurulur (ekranı gibi; sonucDuyurusu)
       const sonuc = sonucDuyurusu(g, t);
       if (!sonuc) continue;
-      if (denemeyiBitirdi(g)) setDenemeSonucu({ kurulum: p?.kurulum, g });
       if (sonuc.ton === 'err') retler.push(id);
       metinler.push(sonuc.duyuru);
       (sonuc.ton === 'err' ? toast.err : toast.ok)(sonuc.bildirim, sonuc.sure ? { duration: sonuc.sure } : undefined);
@@ -368,12 +364,12 @@ export default function KontrolPage() {
               </Notice>
             ) : !kasaCevrimici(p.kasa?.sonGorulme, now) ? (
               <Notice tone="warn" title={t('kontrol.uyari.cevrimdisi')}>
-                {!bitirme ? t('kontrol.uyari.cevrimdisiMetin') : bitirme.teslim ? t('kontrol.uyari.cevrimdisiDenemeAlindi') : t('kontrol.uyari.cevrimdisiDeneme', { dk: GUN_SONU_OMRU_MS / 60_000 })}
+                {cevrimdisiMetni(p, t)}
               </Notice>
             ) : null}
             <div role="tabpanel" id="kontrol-paneli" aria-labelledby={`kontrol-sekme-${sekme}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[var(--grid-gap)]">
               {sekme === 'menu' && <MenuSekmesi {...ortak} dolgu={dolgu} dolguBitti={() => setDolgu(null)} />}
-              {sekme === 'kasa' && <KasaSekmesi {...ortak} denemeSonucu={denemeSonucu && denemeSonucu.kurulum === p.kurulum ? denemeSonucu.g : null} />}
+              {sekme === 'kasa' && <KasaSekmesi {...ortak} />}
               {/* Hesabın sekmeleri seçili şubeden bağımsız, hesabın dilinde (S-08) */}
               <HesapDilinde>
                 {sekme === 'ekip' && <EkipSekmesi {...ortakHesap} />}
@@ -416,9 +412,6 @@ function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; d
   const kasa = panel.kasa;
   const durum = gecerliDurum(panel.durum);
   const online = kasaCevrimici(kasa?.sonGorulme, now);
-  // Geri al yalnız sahibin gördüğü karttadır: öbür üyelere söylenmez
-  const bitirme = bekleyenBitirme(panel);
-  const denemeNotu = bitirme && (bitirme.teslim ? t('kontrol.kart.notDenemeAlindi') : [t('kontrol.kart.notDeneme', { dk: GUN_SONU_OMRU_MS / 60_000 }), panel.ben.rol === 'sahip' && t('kontrol.kart.notDenemeGeriAl')].filter(Boolean).join('. '));
   return (
     <section aria-label={t('kontrol.sekme.kasa')} className={cn(FLOAT_CARD, 'p-5')}>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
@@ -445,7 +438,7 @@ function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; d
       </div>
       <p className={cn('mt-3 border-t border-[var(--admin-divider)] pt-3', NOT)}>
         {coklu && t('kontrol.kart.yalnizBuKasa', { dukkan })}
-        {denemeNotu || (online || !kasa ? t('kontrol.kart.notCevrimici') : t('kontrol.kart.notCevrimdisi'))}
+        {denemeKartNotu(panel, t) ?? (online || !kasa ? t('kontrol.kart.notCevrimici') : t('kontrol.kart.notCevrimdisi'))}
       </p>
     </section>
   );

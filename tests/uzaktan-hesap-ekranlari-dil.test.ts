@@ -189,7 +189,7 @@ describe('Menü ve Kasa sekmelerinde Geçmiş’in adı', () => {
     expect(y.gunSonuNedeni(kuyrukta, simdi, y.gecmisAdiyla(enT, trT))).toContain('shows in Geçmiş once');
     expect(y.gunSonuNedeni(kuyrukta, simdi)).toBe('Gün sonu isteği sırada: kasa alınca sonucu Geçmiş’te görünür; vazgeçmek için Geri al');
     expect(y.paylasilanNotu()).toBe('Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez (Geçmiş’ten edilir); dokunursanız bu satır için yeni istek gider');
-    expect(GECMISLI.length).toBe(15);
+    expect(GECMISLI.length).toBe(16);
     for (const k of GECMISLI) {
       expect(y.gecmisAdiyla(enT, enT)(k), k).toContain('History');
       expect(y.gecmisAdiyla(enT, enT)(k), k).not.toMatch(/\{gecmis\}|Geçmiş/);
@@ -252,9 +252,18 @@ describe('denemeyi bitirme isteği beklerken', () => {
       expect(gecmis).toContain(y2('hesap.gecmis.bekleyenNotDeneme', dk));
       expect(gecmis).not.toContain(y2('hesap.gecmis.bekleyenNot'));
       expect(gecmis).toContain(y2('sunucu.deneme.ozetBitir'));
-      // Sayı isteği beklerken metinler öteki işlemlerinki gibi
-      const sayi = { ...bekleyen(sonGorulme), bekleyen: [satir({ ozet: DENEME_OZETI.onizle })] } as unknown as KontrolPaneli;
-      expect(metinler(sayfa('gecmis', sayi))).toContain(y2('hesap.gecmis.bekleyenNot'));
+      // Sayı isteği beklerken de 30 dakika yazar, "bitirme isteği" denmez
+      const sayi = (ek: object = {}) => ({ ...bekleyen(sonGorulme), bekleyen: [satir({ ozet: DENEME_OZETI.onizle, ...ek })] }) as unknown as KontrolPaneli;
+      const sayiGecmis = metinler(sayfa('gecmis', sayi()));
+      expect(sayiGecmis).toContain(y2('hesap.gecmis.bekleyenNotSayi', dk));
+      expect(sayiGecmis).not.toContain(y2('hesap.gecmis.bekleyenNot'));
+      const sayiKasa = metinler(sayfa('kasa', sayi()));
+      expect(sayiKasa).toContain(y2('kontrol.kart.notSayi', dk));
+      expect(sayiKasa.includes(y2('kontrol.uyari.cevrimdisiSayi', dk))).toBe(!cevrimici);
+      const sayiAlindi = metinler(sayfa('kasa', sayi({ teslim: true })));
+      expect(sayiAlindi).toContain(y2('kontrol.kart.notSayiAlindi'));
+      expect(sayiAlindi.includes(y2('kontrol.uyari.cevrimdisiSayiAlindi'))).toBe(!cevrimici);
+      for (const html of [sayiKasa, sayiAlindi]) for (const k of ['kontrol.kart.notDeneme', 'kontrol.kart.notDenemeAlindi', 'kontrol.kart.notCevrimdisi', 'kontrol.uyari.cevrimdisiMetin', 'kontrol.uyari.cevrimdisiDeneme', 'kontrol.uyari.cevrimdisiDenemeAlindi'] as const) expect(html).not.toContain(y2(k, dk));
     } finally {
       sozlukMod.etkinDiliKur('tr');
       dilMod.useDil.setState({ dil: 'tr' });
@@ -293,6 +302,31 @@ describe('denemeyi bitirme isteği beklerken', () => {
       expect(kasa.includes(y2('kontrol.uyari.cevrimdisiDenemeAlindi'))).toBe(AN - sonGorulme >= 10 * 60_000);
       const gecmis = metinler(sayfa('gecmis', p));
       expect(gecmis).toContain(y2('kontrol.neden.kasaAldi'));
+    } finally {
+      sozlukMod.etkinDiliKur('tr');
+      dilMod.useDil.setState({ dil: 'tr' });
+    }
+  });
+
+  it.each(['tr', 'en'] as const)('%s: sonuç sayfa kapalıyken geldiyse de kartın yerinde durur', (dil) => {
+    oturum(dil);
+    sozlukMod.etkinDiliKur(dil);
+    dilMod.useDil.setState({ dil });
+    try {
+      const saat = 3_600_000;
+      const mesaj = 'Deneme bitti, gerçek kullanım başladı: 3 satış ve 1 gün silindi, 2 sayım kaldı. Yedek kasada ve bulutta';
+      const bitis = (once: number, ek: object = {}) => satir({ durum: 'uygulandi', mesaj, at: AN - once - 60_000, bitti: AN - once, ...ek });
+      const ciz2 = (gecmis: object[], turler = panel.durum!.turler) => {
+        const p = bekleyen(AN - 60_000, gecmis);
+        return metinler(sayfa('kasa', { ...p, bekleyen: [], durum: { ...p.durum!, turler, deneme: undefined } }));
+      };
+      const bitti = cevir(dil, 'denemeUzak.bitti');
+      const ret = satir({ id: 'k2', durum: 'reddedildi', mesaj: tr['hata.deneme.zatenBasladi'], bitti: AN });
+      for (const g of [[bitis(saat)], [bitis(48 * saat)], [ret, bitis(saat)]]) expect(ciz2(g)).toContain(bitti);
+      // Eski sonuç, sayı isteğinin sonucu ve denemesi yeniden süren kasa: "bitti" yazmaz
+      expect(ciz2([bitis(8 * 24 * saat)])).not.toContain(bitti);
+      expect(ciz2([bitis(saat, { ozet: DENEME_OZETI.onizle })])).not.toContain(bitti);
+      expect(ciz2([bitis(saat)], [...panel.durum!.turler, 'deneme.bitir'])).not.toContain(bitti);
     } finally {
       sozlukMod.etkinDiliKur('tr');
       dilMod.useDil.setState({ dil: 'tr' });

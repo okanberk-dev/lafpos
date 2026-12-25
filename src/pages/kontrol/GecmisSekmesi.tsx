@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { fiyatIziOku, GECMIS_TUR_ETIKET, GUN_SONU_OMRU_MS, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
+import { fiyatIziOku, GECMIS_TUR_ETIKET, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
 import { paraAyari } from '@shared/money';
 import { fiyatMetni } from '@shared/panel-fiyat';
 import { fmtTime } from '@shared/time';
@@ -14,7 +14,7 @@ import { komutIptal, kontrolAnahtari } from '@/lib/kontrol';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { GecmisRozeti, NEDEN, NOT, SATIR } from './ortak';
-import { bekleyenBitirme, gecmisMetni, iptalNedeni, kimEtiketi } from './yardimci';
+import { bekleyenSureNotu, gecmisMetni, iptalNedeni, kimEtiketi } from './yardimci';
 
 /**
  * Geçmiş: kuyrukta bekleyenler (eskiden yeniye, iptal edilebilir) ve bitenler (yeniden eskiye). Reddedilen işlemde
@@ -64,7 +64,7 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
                 );
               })}
             </ul>
-            <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>{bekleyenBitirme(panel) ? t('hesap.gecmis.bekleyenNotDeneme', { dk: GUN_SONU_OMRU_MS / 60_000 }) : t('hesap.gecmis.bekleyenNot')}</p>
+            <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>{bekleyenSureNotu(panel, t)}</p>
           </>
         )}
       </Card>

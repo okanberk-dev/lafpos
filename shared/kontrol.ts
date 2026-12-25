@@ -334,6 +334,11 @@ export const DENEME_OZETI = {
   onizle: 'Denemeyi bitir: sayıları getir',
   bitir: 'Denemeyi bitir: yalnız deneme satışları silinir, stok ve sayımlar kalır',
 } as const satisfies Record<DenemeBitir['islem'], string>;
+/** `GUN_SONU_OMRU_MS` içinde kasaya ulaşmayan istek: bulut artık vermez, kasa da uygulamaz; sayı isteği "bitirme isteği" diye anılmaz */
+export const DENEME_ESKIDI = {
+  onizle: 'Sayı isteği eskidi: 30 dakika içinde kasaya ulaşmadı. Sayıları yeniden getirin',
+  bitir: 'Denemeyi bitirme isteği eskidi: 30 dakika içinde kasaya ulaşmadı',
+} as const satisfies Record<DenemeBitir['islem'], string>;
 
 /** Yazılan şube adı doğru mu: büyük küçük harf, noktalı İ ve boşluk sayısı fark etmez; boş ad hiçbir şeyle eşleşmez */
 export function subeAdiTutar(yazilan: unknown, sube: unknown): boolean {

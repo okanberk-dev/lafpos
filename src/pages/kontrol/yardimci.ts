@@ -792,8 +792,47 @@ export function denemeNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur' 
 /** Kuyrukta bekleyen bitirme isteği (sayı isteği değil): kart süresini ve geri almayı söyler, 24 saat sözü verilmez */
 export const bekleyenBitirme = (p: { bekleyen?: KontrolGecmisi[] }): KontrolGecmisi | undefined => p.bekleyen?.find((b) => b.tur === 'deneme.bitir' && b.ozet === DENEME_OZETI.bitir);
 
-/** Uygulanmış bitirme: kart kalkar, Kasa sekmesi sayfadan çıkılana dek sonucu yazar */
+/** Kuyrukta bekleyen sayı isteği: ömrü bitirmeninki kadardır, ama "bitirme isteği" diye anılmaz ve hiçbir şey silmez */
+export const bekleyenSayiIstegi = (p: { bekleyen?: KontrolGecmisi[] }): KontrolGecmisi | undefined => p.bekleyen?.find((b) => b.tur === 'deneme.bitir' && b.ozet !== DENEME_OZETI.bitir);
+
+const OMUR = { dk: GUN_SONU_OMRU_MS / 60_000 };
+/** Kasa çevrimdışı uyarısının metni: bekleyen deneme isteğinin süresi 24 saat değildir, kasanın aldığı istek için süre yazılmaz */
+export function cevrimdisiMetni(p: { bekleyen?: KontrolGecmisi[] }, t: Ceviri = TR): string {
+  const bitirme = bekleyenBitirme(p);
+  if (bitirme) return bitirme.teslim ? t('kontrol.uyari.cevrimdisiDenemeAlindi') : t('kontrol.uyari.cevrimdisiDeneme', OMUR);
+  const sayi = bekleyenSayiIstegi(p);
+  if (sayi) return sayi.teslim ? t('kontrol.uyari.cevrimdisiSayiAlindi') : t('kontrol.uyari.cevrimdisiSayi', OMUR);
+  return t('kontrol.uyari.cevrimdisiMetin');
+}
+
+/** Kasa kartının dibindeki not, deneme isteği beklerken; yoksa null (kart her zamanki notu yazar). Geri al'ı yalnız kartı gören sahip okur */
+export function denemeKartNotu(p: Pick<KontrolPaneli, 'ben'> & { bekleyen?: KontrolGecmisi[] }, t: Ceviri = TR): string | null {
+  const bitirme = bekleyenBitirme(p);
+  const istek = bitirme ?? bekleyenSayiIstegi(p);
+  if (!istek) return null;
+  if (istek.teslim) return t(bitirme ? 'kontrol.kart.notDenemeAlindi' : 'kontrol.kart.notSayiAlindi');
+  return [t(bitirme ? 'kontrol.kart.notDeneme' : 'kontrol.kart.notSayi', OMUR), p.ben.rol === 'sahip' && t('kontrol.kart.notDenemeGeriAl')].filter(Boolean).join('. ');
+}
+
+/** Geçmiş'te bekleyenlerin altındaki süre */
+export const bekleyenSureNotu = (p: { bekleyen?: KontrolGecmisi[] }, t: Ceviri = TR): string =>
+  bekleyenBitirme(p) ? t('hesap.gecmis.bekleyenNotDeneme', OMUR) : bekleyenSayiIstegi(p) ? t('hesap.gecmis.bekleyenNotSayi', OMUR) : t('hesap.gecmis.bekleyenNot');
+
+/** Uygulanmış bitirme (sayı isteğinin sonucu değil) */
 export const denemeyiBitirdi = (g: Pick<KontrolGecmisi, 'tur' | 'durum' | 'ozet'>): boolean => g.tur === 'deneme.bitir' && g.durum === 'uygulandi' && g.ozet === DENEME_OZETI.bitir;
+
+/** Bitirmenin sonucu Kasa sekmesinde bu kadar kalır (Geçmiş'te hep): kasa sonucu saatler sonra bildirebilir, sahip sayfayı o arada kapatmış olabilir */
+const DENEME_BITTI_MS = 7 * 86_400_000;
+/**
+ * Kart kalkınca yerinde duran sonuç: Geçmiş'teki son uygulanmış bitirme. Kasa işlemi yeniden bildiriyorsa (deneme yeniden
+ * sürüyor) sonuç eskidir, kart durur
+ */
+export function bitenDeneme(p: Pick<KontrolPaneli, 'durum' | 'gecmis'>, simdi: number): KontrolGecmisi | null {
+  const d = gecerliDurum(p.durum);
+  if (!d || d.turler.includes('deneme.bitir')) return null;
+  const son = p.gecmis.find(denemeyiBitirdi);
+  return son && simdi - Math.max(son.at, son.bitti ?? 0) <= DENEME_BITTI_MS ? son : null;
+}
 
 /** Geçmiş satırının metni: `deneme.bitir`in adı, sonucu, reddi ve iptali ekranın dilinde; öteki işlemlerinki sunucunun yazdığı gibi */
 export const gecmisMetni = (tur: GecmisTuru, metin: string, dil: Dil): string => (tur === 'deneme.bitir' ? sunucuMetni(dil, metin) : metin);

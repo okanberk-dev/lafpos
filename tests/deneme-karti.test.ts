@@ -132,7 +132,7 @@ describe.each(['tr', 'en'] as const)('%s', (dil) => {
       const ciz = (once: number, gorulme: number) => kart(dil, { at: SIMDI, sayilar: SAYILAR }, [], { bekleyen: [istek(once, DENEME_OZETI.bitir, true)], sonGorulme: SIMDI - gorulme * DK });
       const [bagli, kopuk, gecti, bagliGecti] = [ciz(2, 0), ciz(12, 11), ciz(31, 30), ciz(31, 0)];
       expect(bagli).toContain(y('denemeUzak.bekliyorAldi'));
-      for (const html of [kopuk, gecti, bagliGecti]) expect(html).toContain(y('denemeUzak.bekliyorAldiKopuk'));
+      for (const html of [kopuk, gecti, bagliGecti]) expect(html).toContain(y('denemeUzak.bekliyorAldiKopuk', { gecmis: 'Geçmiş' }));
       for (const [html, once] of [[bagli, 2], [kopuk, 12], [gecti, 31], [bagliGecti, 31]] as const) {
         for (const k of ['denemeUzak.bekliyorMetin', 'denemeUzak.bekliyorKopuk', 'denemeUzak.bekliyorGecti'] as const) expect(html).not.toContain(y(k, son(once)));
         expect(html).not.toContain(y('kontrol.geriAl'));
@@ -173,7 +173,9 @@ const CUMLELER = [
   'Sayılar geldi: 1 satış ve 1 gün silinecek, 2 sayım kalacak; henüz hiçbir şey silinmedi',
   'Deneme bitti, gerçek kullanım başladı: 1 satış ve 1 gün silindi, 2 sayım kaldı. Yedek kasada, bulut kopyasının gittiği doğrulanamadı. Rafta bir kez kontrol edilecek ürün: 3',
   'Kasa denemeyi bitirmeden yeniden başladı: bu istek hiçbir şey silmedi. Sayıları yeniden getirin',
+  'Kasa sayıları çıkarmadan yeniden başladı: hiçbir şey silinmedi. Sayıları yeniden getirin',
   'Denemeyi bitirme isteği eskidi: 30 dakika içinde kasaya ulaşmadı',
+  'Sayı isteği eskidi: 30 dakika içinde kasaya ulaşmadı. Sayıları yeniden getirin',
   'Bu işlem daha önce işlendi ya da çok eski',
   'İşlemin zamanı ileride: kasanın saati yanlış olabilir',
   'Kasada uzaktan yönetim kapalı',

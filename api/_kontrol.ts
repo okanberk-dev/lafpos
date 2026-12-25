@@ -23,6 +23,7 @@ import {
   DAVET_ROLLERI,
   type DavetRolu,
   type DavetYaniti,
+  DENEME_ESKIDI,
   DENEME_SAYI_OMRU_MS,
   type DenemeBitir,
   denemeOnizlemesiTemiz,
@@ -31,6 +32,7 @@ import {
   fiyatIziOku,
   GECMIS_EN_COK,
   type GecmisDurumu,
+  GUN_SONU_OMRU_MS,
   imzaMetni,
   KOMUT_ID_RE,
   HER_KASADAKI_TURLER,
@@ -1394,6 +1396,20 @@ function sonuclariOku(v: unknown, now: number): KomutSonucu[] {
 }
 
 /**
+ * Denemeyi bitirme isteği (sayı isteği de) kasaya `GUN_SONU_OMRU_MS` içinde gitmediyse artık verilmez, nedeniyle geçmişe
+ * düşer: sahibe "bu istek artık uygulanmaz" denmiştir, kasanın saati geride olsa da öyle kalır. Kasaya gitmiş istek (`teslim`)
+ * kuyrukta kalır: sonucunu yalnız kasa bilir. Öteki işlemlerin süresini kasa denetler
+ */
+async function eskiyenDeneme(redis: Redis, id: string, komutlar: KomutKaydi[], rawTeslim: unknown, now: number): Promise<KomutKaydi[]> {
+  const eski = komutlar.filter((k) => k.tur === 'deneme.bitir' && now - k.at > GUN_SONU_OMRU_MS && !teslimEdildi(k, rawTeslim));
+  for (const k of eski) {
+    // Silinemeyen o anda geri alınmıştır: satırını iptal yazar
+    if (Number(await redis('HDEL', komutKey(id), k.id)) > 0) await gecmiseYaz(redis, id, [satir(k, 'reddedildi', (k.veri as Partial<DenemeBitir> | null)?.islem === 'onizle' ? DENEME_ESKIDI.onizle : DENEME_ESKIDI.bitir, now)]);
+  }
+  return eski.length ? komutlar.filter((k) => !eski.includes(k)) : komutlar;
+}
+
+/**
  * Nabızdaki `kontrol` (kasa → bulut; yoksa null, yanıtta alan olmaz): sonuçlar geçmişe geçer ve komut kuyruktan silinir
  * (bilinmeyen kimlik yok sayılır), kasanın özeti değiştiyse saklanır (parmak izini bulut kendisi hesaplar), yanıt kasanın
  * uygulayacağı komutları ve özet isteğini taşır. `onceden`: nabzın MGET'inde okunan `nabizAnahtarlari` değerleri
@@ -1436,7 +1452,7 @@ export async function nabizKontrol(redis: Redis, id: string, istek: unknown, onc
     // silmeden sonra teslimi görüp komutu geri koyar (komutIptal). Okunan komutlar bu andan eski ya da payın içinde
     const teslim = Math.max(now, Date.now()) + TESLIM_PAYI_MS;
     if (!(Number(rawTeslim) >= teslim)) await redis('SET', teslimKey(id), String(teslim));
-    komutlar = (await kuyruk(redis, id)).slice(0, KUYRUK_EN_COK);
+    komutlar = (await eskiyenDeneme(redis, id, await kuyruk(redis, id), rawTeslim, now)).slice(0, KUYRUK_EN_COK);
     if (!komutlar.length) await isaretTemizle(redis, id);
     else {
       // Saat farkıyla teslim anından yeni görünen komut: teslim onun anına ilerler

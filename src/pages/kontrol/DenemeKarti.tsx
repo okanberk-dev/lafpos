@@ -146,7 +146,7 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder, ger
 }
 
 /**
- * Gönderilmiş bitirme isteği: kasa onu yalnız `GUN_SONU_OMRU_MS` içinde uygular, bağlantısı arada kopup gelse de. Kasa
+ * Gönderilmiş bitirme isteği: `GUN_SONU_OMRU_MS` içinde kasaya gitmezse bulut artık vermez, kasanın saati ne olursa olsun. Kasa
  * aldıysa süre bir şey söylemez: sonucu gelmediyse de silmiş olabilir
  */
 function BekleyenBitirme({ k, cevrimici, simdi }: { k: KontrolGecmisi; cevrimici: boolean; simdi: number }) {
@@ -162,7 +162,7 @@ function BekleyenBitirme({ k, cevrimici, simdi }: { k: KontrolGecmisi; cevrimici
   );
 }
 
-/** Deneme bitti: kart kalkınca yerinde kasanın sonucu durur, sayfadan çıkılana dek (KontrolPage) */
+/** Deneme bitti: kart kalkınca yerinde kasanın sonucu durur (yardimci.ts `bitenDeneme`) */
 export function DenemeBitti({ sonuc }: { sonuc: KontrolGecmisi }) {
   const t = useYonetimT();
   const dil = useDilDegeri();

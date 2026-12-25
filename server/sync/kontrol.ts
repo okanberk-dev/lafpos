@@ -8,6 +8,7 @@ import {
   anahtarImzaMetni,
   type AyarServis,
   durumParmakIzi,
+  DENEME_ESKIDI,
   GUN_SONU_OMRU_MS,
   imzaMetni,
   KOMUT_ID_RE,
@@ -245,12 +246,13 @@ const islenenler = () => getSyncState<Islenen[]>(ISLENEN) ?? [];
 const bekleyenler = () => getSyncState<KomutSonucu[]>(SONUCLAR) ?? [];
 
 /**
- * İşlenmiş komutun sonucu (son 500 içinde); kasa henüz görmediyse null. "Gün sonu al ve güncelle"de Merkez'in güncelleme
- * isteği bu gün sonunun sonucuna bağlıdır (sync/merkez.ts takeRemoteUpdate). Yarıda kalan işlem reddedilmiş sayılır.
+ * İşlenmiş komutun sonucu (son 500 içinde); kasa henüz görmediyse ya da komut hâlâ sürüyorsa null. "Gün sonu al ve
+ * güncelle"de Merkez'in güncelleme isteği bu gün sonunun sonucuna bağlıdır (sync/merkez.ts takeRemoteUpdate): sürerken
+ * bekler. Yarıda kalan işlem reddedilmiş sayılır.
  * İmzası ya da verisi tutmayan komut işlenmiş listeye yazılmaz, yalnız bildirilecek sonuca (komutIsle): onun reddi de
  * görülür. Yoksa bağlı istek 30 dakika bekleyip "uygulanmadı" diye kapanıyordu (inceleme, 23 Kas 2026)
  */
-export const komutDurumu = (id: string): SonucDurumu | null => (islenenler().find((x) => x.id === id) ?? bekleyenler().find((x) => x.id === id))?.durum ?? null;
+export const komutDurumu = (id: string): SonucDurumu | null => (surenler.has(id) ? null : ((islenenler().find((x) => x.id === id) ?? bekleyenler().find((x) => x.id === id))?.durum ?? null));
 
 /**
  * Nabız isteğine eklenen kısım: özetin parmak izi her zaman; özetin kendisi yalnız bulut istediyse ya da son iletilenden
@@ -709,10 +711,31 @@ type Islem = 'yeni' | 'imza' | null;
 /** Uygulanırken kapanan kasanın komutu */
 const YARIDA = 'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin';
 /** Aynı durumda `deneme.bitir`: silme ve denetim satırı tek işlemde yazıldığından satır yoksa hiçbir şey silinmemiştir */
-const DENEME_YARIDA = 'Kasa denemeyi bitirmeden yeniden başladı: bu istek hiçbir şey silmedi. Sayıları yeniden getirin';
+const DENEME_YARIDA = {
+  onizle: 'Kasa sayıları çıkarmadan yeniden başladı: hiçbir şey silinmedi. Sayıları yeniden getirin',
+  bitir: 'Kasa denemeyi bitirmeden yeniden başladı: bu istek hiçbir şey silmedi. Sayıları yeniden getirin',
+} as const satisfies Record<DenemeBitir['islem'], string>;
 
-/** Tek komut; dönüş: yeni sonuç yazıldı mı (`imza`: imzası tutmadı), null: bildirilecek bir şey yok */
+/**
+ * Bu süreçte şu an uygulanan komutlar. `YARIDA` uygulamadan önce yazılır: komut sürerken (bitirmenin bulut yedeği dakikalar
+ * alabilir) kasadan başka bir nabız giderse bulut komutu yeniden verir. O komut yarıda kalmamıştır, sonucunu uygulayan yazar;
+ * "yarıda kaldı" ancak kasa yeniden başlayınca (küme boşken) söylenir
+ */
+const surenler = new Set<string>();
+
+/** Tek komut; dönüş: yeni sonuç yazıldı mı (`imza`: imzası tutmadı), null: bildirilecek bir şey yok (sürmekte olan komut dahil) */
 async function komutIsle(raw: unknown, now: number): Promise<Islem> {
+  const id = isRecord(raw) && typeof raw.id === 'string' ? raw.id : '';
+  if (surenler.has(id)) return null;
+  surenler.add(id);
+  try {
+    return await komutUygula(raw, now);
+  } finally {
+    surenler.delete(id);
+  }
+}
+
+async function komutUygula(raw: unknown, now: number): Promise<Islem> {
   if (!isRecord(raw)) return null;
   const id = raw.id;
   // Kimliksiz komutun sonucu bildirilemez: hiç işlenmez
@@ -755,7 +778,7 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
     // kasaya gönderilmez, neyin olmadığı söylenir
     if (bilinen.mesaj === YARIDA && d.tur === 'deneme.bitir') {
       const bitti = bitirilenSonuc(id);
-      bitir(id, bitti ? 'uygulandi' : 'reddedildi', bitti?.mesaj ?? DENEME_YARIDA, bitti?.at ?? bilinen.at, when, bilinen.ozet ?? yerelOzet(d.tur, d.veri));
+      bitir(id, bitti ? 'uygulandi' : 'reddedildi', bitti?.mesaj ?? DENEME_YARIDA[(d.veri as DenemeBitir).islem], bitti?.at ?? bilinen.at, when, bilinen.ozet ?? yerelOzet(d.tur, d.veri));
       return 'yeni';
     }
     sonucYaz({ id, durum: bilinen.durum, mesaj: bilinen.mesaj, at: bilinen.at, ...(bilinen.ozet ? { ozet: bilinen.ozet } : {}) });
@@ -771,7 +794,7 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   if (when <= taban()) return red('Bu işlem daha önce işlendi ya da çok eski');
   // Denemeyi bitirme de yalnız taze gelirse: saatler sonra ulaşan istek o arada yapılmış satışları silmesin. Genel sürenin
   // önünde: ret her zaman bu isteğin kendi süresini söyler
-  if (d.tur === 'deneme.bitir' && now - when > GUN_SONU_OMRU_MS) return red('Denemeyi bitirme isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
+  if (d.tur === 'deneme.bitir' && now - when > GUN_SONU_OMRU_MS) return red(DENEME_ESKIDI[(d.veri as DenemeBitir).islem]);
   if (now - when > KOMUT_OMRU_MS) return red('Süresi doldu: 24 saat içinde kasaya ulaşmadı');
   // Gün sonu yalnız taze gelirse ve istendiği gün hâlâ açıksa: çevrimdışı kasaya gece verilen istek ertesi sabah ulaşıp
   // o arada açılan (ya da yeniden açılan) günü sayımsız kapatıyordu (inceleme, 23 Kas 2026). Açılış anı kasanın,

@@ -1,6 +1,6 @@
 import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
-import { GUN_SONU_OMRU_MS, type KontrolGecmisi } from '@shared/kontrol';
+import { GUN_SONU_OMRU_MS } from '@shared/kontrol';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -12,7 +12,7 @@ import { useTick } from '@/lib/hooks';
 import { useKapi } from '@/lib/profilKapisi';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps, useYonetimT } from './ortak';
-import { acilisNedeni, denemeNedeni, genelNeden, gunSonuNedeni, iptalNedeni, islemNedeni, kapanisNedenleri, ikizDuzeltmeNedeni, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
+import { acilisNedeni, bitenDeneme, denemeNedeni, genelNeden, gunSonuNedeni, iptalNedeni, islemNedeni, kapanisNedenleri, ikizDuzeltmeNedeni, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
 import { AcilisKarti, KapanisKarti } from './KasaGunAyarlari';
 import { MenuKaynagiKarti } from './MenuKaynagiKarti';
 import { DenemeBitti, DenemeKarti } from './DenemeKarti';
@@ -30,7 +30,7 @@ import { PaketAnahtarKarti } from './PaketAnahtarKarti';
  * mağazada servis modu (masa kapısı; mağaza self serviste, kasa `ayar.servis`'i reddeder), paket servis anahtarları
  * (paket platformları) ve yerel ikizler (site) yok. "Tümü"de ve profilsiz kasada kartlar bugünkü gibi
  */
-export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl, dukkan, denemeSonucu }: SekmeProps & { denemeSonucu?: KontrolGecmisi | null }) {
+export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl, dukkan }: SekmeProps) {
   const [secim, setSecim] = useState<ServiceMode | null>(null);
   const [bekle, setBekle] = useState(false);
   // UG1 (sahibin kararı: varsayılan iptal): açık adisyon kalmışsa gün sonundan önce iptal edilsin mi
@@ -147,6 +147,7 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
   const ikizN = ikizNedeni(panel, now, t);
   // Yalnız denemesi süren, stoğu olan mağazanın sahibinde; öbür kasalarda kart yok
   const denemeN = denemeNedeni(panel, now, t);
+  const denemeSonucu = bitenDeneme(panel, now);
 
   return (
     <>
