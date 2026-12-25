@@ -26,9 +26,10 @@ const dotted = (date: string) => date.split('-').reverse().join('.');
 /**
  * Kasa › Geçmiş günler › gün: "Deneme gününü sil" (GS1, yalnız patron). Önce sunucu silinebilir mi ve ne silineceğini
  * söyler; silinemiyorsa nedeni gösterilir, hiçbir şey sorulmaz. Silinebiliyorsa onay penceresi geri alınamayacağını ve
- * silinecekleri yazar, patron günün tarihini yazarak onaylar. Sunucu önce yedek alır
+ * silinecekleri yazar, patron günün tarihini yazarak onaylar. Sunucu önce yedek alır. `onDeleting`: silme isteği gidiyor
+ * (true) ya da olmadı (false)
  */
-export function DeleteTrialDay({ dayId, onDeleted }: { dayId: string; onDeleted: () => void }) {
+export function DeleteTrialDay({ dayId, onDeleting, onDeleted }: { dayId: string; onDeleting: (basladi: boolean) => void; onDeleted: () => void }) {
   const t = useT();
   const dil = useDilDegeri();
   const kafe = (useProfil()?.isTuru ?? 'kafe') === 'kafe';
@@ -55,7 +56,11 @@ export function DeleteTrialDay({ dayId, onDeleted }: { dayId: string; onDeleted:
         tone: 'danger',
       });
       if (typed == null) return;
-      const r = await post<{ zNo: number; backup: string; stok?: StokSonucu }>(`/cash/days/${dayId}/delete`, { confirmDate: c.date });
+      onDeleting(true);
+      const r = await post<{ zNo: number; backup: string; stok?: StokSonucu }>(`/cash/days/${dayId}/delete`, { confirmDate: c.date }).catch((e: unknown) => {
+        onDeleting(false);
+        throw e;
+      });
       onDeleted();
       // Bildirim pencereden sonra: telefonda ürün adlarının üstüne gelmesin
       await stokSonucunuGoster(t, t('denemeGunu.stok.baslik', { no: r.zNo }), r.stok);

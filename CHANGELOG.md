@@ -11,11 +11,20 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   Önce hangi ürünün adedinin kaç olacağını görürsünüz, sonra yedek alınır ve patron kendi PIN'iyle onaylar.
 - Kasa hiçbir belgeyi kendisi seçmez; hangilerinin geri geleceğini siz işaretlersiniz. Bildiklerini belgenin altında yazar:
   aynı malı yazmış olabilen belgeler, panelde açık ya da kasada bekleyen belgeler, temiz başlangıçta bilerek silinen stok,
-  yedekten sonra yapılıp bu kasada olmayan satışlar. Aynı mal iki belgede birden varsa hangisini seçeceğinizi de yazar.
-  Bilemediğini de söyler: panelde açık duran depo transferlerini kasa göremez, pencere bunu hatırlatır. Uyarısı olan belge,
-  uyarıyı gördüğünüzü işaretlemeden geri gelmez.
+  yedekten sonra yapılıp bu kasada olmayan satışlar. Aynı mal iki belgede birden varsa hangisini seçeceğinizi de yazar;
+  mal sonradan yeniden sayıldıysa belgenin öbür ürünlerinin siz seçmeden gelmeyeceğini söyler.
+  Bilemediğini de söyler: belgelerin kasadan neden gittiği kayıtlı değilse aradaki satışlar eksik olabilir; panelde açık
+  duran depo transferlerini kasa göremez, pencere bunu hatırlatır. Uyarısı olan belge, uyarıyı gördüğünüzü işaretlemeden
+  geri gelmez.
 - Denemeyi bitirirken ve deneme günü silerken, eski bir gün silme yüzünden adedi belirsiz kalan ürün, sayımda hiç bulunmamış
-  olsa da rafta sayılacak ürünler arasında yazar.
+  olsa da rafta sayılacak ürünler arasında yazar (sayımın ayrıntısı kasada ya da panelde duruyorsa).
+
+## 0.115.1 (25 Aralık 2026)
+
+- Mağazada ekran açılırken okuttuğunuz barkodun ilk haneleri kaçtıysa kasa kalan haneleri aramaz: ses çıkarır ve yeniden
+  okutmanızı ister. Satış, etiket ve iade ekranlarında geçerlidir.
+- Dar telefonda geçmiş günün başlığı "WhatsApp için kopyala" düğmesinin altında kalmaz; kasa sayımında kart ve mobil para
+  satırının sistem tutarı kutuyla çakışmaz.
 
 ## 0.115.0 (25 Aralık 2026)
 

@@ -49,7 +49,10 @@ describe('hata kaydı', () => {
     const [s] = satirlar();
     expect(s!.ileti).toContain('insert into "customers"');
     expect(s!.ayrinti).toMatch(/^at /);
-    expect(JSON.stringify(s)).not.toMatch(/Ayşe|0532|ikinci satır/);
+    // Kaydın kendi damgaları dışında her sütun: damganın haneleri arasında "0532" rastlantıyla geçebilir
+    const { at: _at, sonAt: _sonAt, ...yazilan } = s!;
+    expect(yazilan).toHaveProperty('ileti');
+    expect(JSON.stringify(yazilan)).not.toMatch(/Ayşe|0532|ikinci satır/);
   });
 
   it('aynı hata 10 dakika içinde birleşir; farklı yer ayrı satır; ileti kırpılır', () => {

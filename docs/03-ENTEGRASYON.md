@@ -3675,6 +3675,13 @@ için yeni kimlik üretir (yeni satırın kalem gönderimi zaten `clientBatchId`
 gelene dek yineler (0,8, 2, 4 sn, sonra 5 sn'de bir; kasiyer bir kez uyarılır) ve kuyrukta ya da yolda istek varken Ödeme
 ile sıfır tutarlı Kapat kapalıdır.
 
+**Başı görülmeyen okutma** (0.115.1) kod sayılmaz. Ekranın dinleyicisi (`useOkuyucu`) okutmanın ortasında kurulduysa ya da ilk
+haneleri başka dinleyici veya işlem kodu alanı aldıysa kalan haneler aranmaz: uyarı sesi ve "Barkod tam okunmadı. Yeniden
+okutun" bildirimi çıkar; PIN istenen yerde pencerenin kendi uyarısı. index.html'deki `tusKosusu` aralıksız süren tuşların
+yalnız sayısını ve zamanını tutar, ne basıldığını tutmaz. Kodun parçaları birleştirilmez, yeniden oynatılmaz. Okutma çıkmayan
+tuşlar ve başından görülen okutma 0.115.0'daki gibidir (`tests/erken-okutma.test.ts` o sürümle karşılaştırır). Yönetim › Stok'un
+arama kutusunda dinleyici yoktur, okuyucu kutuya yazar.
+
 **PIN istenirken okutulan barkod** PIN denemesi sayılmaz (giriş ve kilit ekranı, yetkili onayı): okuyucunun yazdığı tuş
 takımına düşmez, giriş ya da onay isteği gitmez. Giriş ve kilit ekranı "Önce giriş yapın, sonra ürünü yeniden okutun" yazar;
 onay penceresi PIN'i boşaltır ve satış ekranının bildirimini verir ("Okutulan ürün eklenmedi: önce açık pencereyi

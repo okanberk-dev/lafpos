@@ -40,8 +40,9 @@ const fmtLaf = (v: unknown, yerel = 'tr-TR') => (v == null ? '' : typeof v === '
 /**
  * Z raporu (kapanmış gün) ya da ara rapor (X, açık gün; `title` verilir, tarih sayfa başlığında). `children` rakam
  * şeridinin hemen altına gelir (kasa hareketleri ve vardiya devirleri: düğmelerinin yakınında, dökümden önce).
+ * `siliniyor`: gün siliniyor, ona ait hiçbir şey yeniden sorulmaz.
  */
-export function ZView({ day, summary, lafmaliyet, title, children }: { day: BusinessDayDTO; summary: ZSummary; lafmaliyet: Record<string, unknown> | null; title?: string; children?: ReactNode }) {
+export function ZView({ day, summary, lafmaliyet, title, siliniyor = false, children }: { day: BusinessDayDTO; summary: ZSummary; lafmaliyet: Record<string, unknown> | null; title?: string; siliniyor?: boolean; children?: ReactNode }) {
   const boot = useBoot();
   const can = useCan();
   const t = useT();
@@ -78,7 +79,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
   const wa = useQuery({
     queryKey: ['cash', 'whatsapp', day.id, day.closedAt],
     queryFn: () => get<{ text: string }>(`/cash/days/${day.id}/whatsapp`),
-    enabled: !!day.closedAt,
+    enabled: !!day.closedAt && !siliniyor,
     staleTime: 30_000,
   });
   const copyDay = async () => {
@@ -126,7 +127,8 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
+        {/* Kapanmış günde iki düğme var: dar ekranda başlık onlarla sıkışmaz, kendi satırına geçer */}
+        <div className={cn('min-w-0', day.closedAt ? 'flex-[1_1_12rem]' : 'flex-1')}>
           <h2 className="text-base font-semibold">{title ?? `Z ${day.zNo}`}</h2>
           {showMeta && <p className="text-pretty text-[13px] text-muted">{joinMeta([fmtDateLong(day.date, dil), t('kasa.acilisSaati', { saat: at(day.openedAt) }), day.closedAt && t('kasa.kapanisSaati', { saat: at(day.closedAt) })])}</p>}
         </div>
@@ -264,7 +266,7 @@ export function ZView({ day, summary, lafmaliyet, title, children }: { day: Busi
       {summary.oncekiGunIadeleri && <OncekiGunIadeleriKart r={summary.oncekiGunIadeleri} />}
 
       {/* İşlem kodları (KP-18): yalnız profili varsayılan olmayan kasada ve rakamları görene; Türkiye'de bölüm de istek de yok */}
-      <IslemKodlari dayId={day.id} date={day.date} />
+      <IslemKodlari dayId={day.id} date={day.date} siliniyor={siliniyor} />
 
       {lafmaliyet && (
         <Card
