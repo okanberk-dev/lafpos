@@ -501,12 +501,12 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
   - **Fişler için seçilmiş Zebra'ya hiçbir bayt gitmez,** başka USB kapısına takılsa da, etiket yazıcısı seçimi
     kaldırılsa ya da değişse de. O olup olmadığı anlaşılmayan yazıcı kendiliğinden bağlanmaz, kartta sorulur. Fiş yazıcısı
     değiştirilince Zebra çıkarılıp takılmadan bağlanır.
-  - **Düzgün çıkmayan etiket (0.117.0):** dili bilinmeyen yazıcıda önce öbür dil denenir. Dili bilinende etiketin nasıl
+  - **Düzgün çıkmayan etiket (0.120.0):** dili bilinmeyen yazıcıda önce öbür dil denenir. Dili bilinende etiketin nasıl
     çıktığı seçilir. **Boş:** rulo ters takılı ya da yazıcı şerit ister (tırnak çizgisi iz bırakmıyorsa). **Harfler ve
     işaretler:** yazıcı başka dile ayarlı, Zebra Setup Utilities ile ZPL'e alınır. **Kaymış ya da bölünmüş:** Etiketi hizala,
     sonra Yazıyı kaydır; yine kaymışsa Yazıcı ayarı › **Yazıcının kendi kaydırmasını yok say** (her etikete `^LT0` ekler,
     yazıcının kalıcı ayarına dokunmaz; yazıcının kaydında durur, başka yazıcıya geçmez).
-  - **Kâğıt bitince beklemek (0.117.0; `server/lib/etiket-bellek.ts`):** Zebra gelen etiketleri belleğine alır ve kaç etiketinin
+  - **Kâğıt bitince beklemek (0.120.0; `server/lib/etiket-bellek.ts`):** Zebra gelen etiketleri belleğine alır ve kaç etiketinin
     kaldığını söyler (`~HS`). Takılalı bir kez bile söylemişse: içinde beşten az etiket kalınca sıradaki öbek gider, durdurulunca
     en çok on etiket daha çıkar (önceki işlerin yazıcıda bekleyenleri dahil). Susarsa (kâğıt ya da şerit bitince, kapak
     açılınca, kafa ısınınca öyle yapar) hiçbir şey gönderilmez; nedeni USB kapısından, sonra hata listesinden (`~HQES`)

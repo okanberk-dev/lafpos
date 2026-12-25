@@ -90,6 +90,14 @@ export function useUzaktanErisim(): UzaktanErisim {
   return useMemo(() => ({ merkez, kontrol: !parolasiz }), [merkez, parolasiz]);
 }
 
+/** Bu üye denemeyi Uzaktan'dan bitirebilir mi: panelin sahibi ve kasa `deneme.bitir`i bildiriyor (kartın görünme koşulu) */
+export const denemeyiUzaktanBitirir = (d: Pick<KontrolPaneli, 'ben' | 'demo' | 'durum'>): boolean => !d.demo && d.ben.rol === 'sahip' && !!d.durum?.turler?.includes('deneme.bitir');
+
+/** Kabuğun deneme şeridi (`acik`: şerit görünüyor): yalnız Uzaktan'da, menünün rol sorgusuyla aynı okuma; bilinmezken false */
+export function useDenemeUzaktanBiter(acik: boolean): boolean {
+  return useQuery({ ...kontrolDurumSorgusu, enabled: REMOTE && acik, refetchInterval: false, staleTime: 5 * 60_000, retry: false, select: denemeyiUzaktanBitirir }).data === true;
+}
+
 /**
  * Uzaktan › Menü'nün fiyatları Asil yönetim panelinden (K5; shared/panel-fiyat.ts): "Panelde bekleyen" ve yazımın güncel
  * `surum`'u. Panelin veritabanı boşta uyur: sekme açıkken dakikada bir, gizliyken hiç sorulmaz; pencere açılınca ayrıca

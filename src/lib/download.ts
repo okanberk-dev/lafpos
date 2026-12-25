@@ -39,6 +39,10 @@ export const MERKEZ_NAV: NavItem = {
  * yalnız Uzaktan'da, oturumla. Raya sığan kısa ad "Yönetim" (Uzaktan'da kasanın Yönetim paneli yok), tam adı başlıkta
  */
 export const KONTROL_PATH = '/uzaktan-yonetim';
+/** Uzaktan yönetim › Kasa'daki "Denemeyi bitir" kartının yeri (adresin izi ve öğenin kimliği) */
+export const DENEME_YERI = 'deneme';
+/** Kabuğun deneme şeridindeki düğme Uzaktan'da buraya götürür */
+export const DENEME_BITIR_YOLU = `${KONTROL_PATH}?sekme=kasa#${DENEME_YERI}`;
 export const KONTROL_NAV: NavItem = {
   to: KONTROL_PATH,
   label: 'Yönetim',

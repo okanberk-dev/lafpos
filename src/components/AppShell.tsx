@@ -12,6 +12,7 @@ import { useBuildWatch, useRemoteBuildWatch } from '@/lib/buildWatch';
 import { useOutbox } from '@/lib/outbox';
 import { cn } from '@/lib/cn';
 import { DEMO } from '@/lib/demo';
+import { DENEME_BITIR_YOLU } from '@/lib/download';
 import { useLive } from '@/lib/live';
 import { ekBaslikAnahtari, EXTRA_TITLES, isAdminArea, navAlias, navAriaLabel, type NavItem, navMetni, phoneTabs, useNavOrigin, visibleNav } from '@/lib/nav';
 import { useDilDegeri, useHesapDili, useT } from '@/lib/dil';
@@ -43,7 +44,7 @@ import { DilSecimi } from './DilSecimi';
 import { KILIT_ETKINLIKLERI } from '@/lib/okuyucu/etkinlik';
 import { Segmented } from './ui/Field';
 import { Avatar } from './ui/misc';
-import { useUzaktanErisim } from '@/lib/kontrol';
+import { useDenemeUzaktanBiter, useUzaktanErisim } from '@/lib/kontrol';
 import { REMOTE, remoteNav, useRemoteSignOut } from '@/lib/remote';
 import { TopTabsClaim, TopTabsSlot } from './shellSlots';
 import { Button, IconButton, TOP_BTN } from './ui/Button';
@@ -184,6 +185,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   const bar = useBarEnabled();
   // Uzakta Merkez yalnız panelin sahibine, Uzaktan yönetim parolasız görünümde hiç (kasada etkisiz)
   const erisim = useUzaktanErisim();
+  const denemeUzaktan = useDenemeUzaktanBiter(!DEMO && !!boot.integrations.deneme);
   usePushEsitle();
   // Şube profilinin kapısı kapalı ekran (mağazada masa, bar, rezervasyon; KP-12) menüde yok
   const profil = useProfil();
@@ -624,12 +626,19 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
                 <span aria-hidden="true" className="hidden size-1.5 shrink-0 rounded-full bg-[var(--admin-info)] dark:inline-block" />
                 {t('kabuk.deneme')}
               </span>
-              {/* Çıkış patronun: yedek alınır, deneme kayıtları silinir, PIN'le onaylanır (Ayarlar ve yedek'teki kartla aynı pencere) */}
-              {me.role === 'patron' && (
-                <Button size="sm" variant="secondary" onClick={() => setFinishing(true)}>
-                  {t('kabuk.denemeyiBitir')}
-                </Button>
-              )}
+              {/* Çıkış patronun: yedek alınır, deneme kayıtları silinir, PIN'le onaylanır (Ayarlar ve yedek'teki kartla aynı pencere).
+                  Uzaktan'da o pencere yok: düğme, denemeyi oradan bitirebilen sahibi Uzaktan yönetim › Kasa'daki karta götürür */}
+              {REMOTE
+                ? denemeUzaktan && (
+                    <Button size="sm" variant="secondary" onClick={() => void confirmLeave().then((ok) => ok && navigate(DENEME_BITIR_YOLU))}>
+                      {t('denemeUzak.bitir')}
+                    </Button>
+                  )
+                : me.role === 'patron' && (
+                    <Button size="sm" variant="secondary" onClick={() => setFinishing(true)}>
+                      {t('kabuk.denemeyiBitir')}
+                    </Button>
+                  )}
             </div>
           )}
           {/* Deneme kapanmış ama geçiş yarım (eski sürümde PIN değişince): yalnız patrona, aynı pencereyle tamamlanır */}

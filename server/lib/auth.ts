@@ -352,6 +352,10 @@ export const internalActors = new WeakMap<Request, AuthUser>();
  */
 /** Uzaktan yönetimin kimliği: personel tablosunda yok (ona bağlı sütunlara yazılmaz) */
 export const REMOTE_USER_ID = 'uzaktan';
+const REMOTE_SESSION_ID = 'uzaktan-kontrol';
+
+/** İmzalı bir Uzaktan komutunu uygulayan sahip mi: yalnız süreç içi istekte (`internalActors`), ağdan gelen istek olamaz */
+export const uzaktanSahip = (user: AuthUser): boolean => user.id === REMOTE_USER_ID && user.sessionId === REMOTE_SESSION_ID && user.role === 'patron';
 
 export function remoteActor(kim: string, rol: 'sahip' | 'yonetici' = 'sahip'): AuthUser {
   const who = kim === 'parola' ? 'parolalı giriş' : kim.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) || 'bilinmeyen';
@@ -362,7 +366,7 @@ export function remoteActor(kim: string, rol: 'sahip' | 'yonetici' = 'sahip'): A
     color: '#245c43',
     permissions: new Set(ALL_PERMISSIONS),
     maxDiscountPct: 100,
-    sessionId: 'uzaktan-kontrol',
+    sessionId: REMOTE_SESSION_ID,
   };
 }
 

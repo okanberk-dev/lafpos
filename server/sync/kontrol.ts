@@ -8,11 +8,12 @@ import {
   anahtarImzaMetni,
   type AyarServis,
   durumParmakIzi,
+  DENEME_ESKIDI,
   GUN_SONU_OMRU_MS,
   imzaMetni,
   KOMUT_ID_RE,
   KOMUT_OMRU_MS,
-  KOMUT_TURLERI,
+  HER_KASADAKI_TURLER,
   komutDogrula,
   komutOzeti,
   type KomutSonucu,
@@ -49,6 +50,7 @@ import {
   type SurumSabit,
   type AyarKapanis,
   type GunAcilis,
+  type DenemeBitir,
   type MenuIkiz,
   type MenuPanel,
   type PlatformIkiz,
@@ -75,6 +77,7 @@ import { etkinKodsuzOranBelirsiz, etkinVergiKodlari, etkinVergiOranlari, etkinVe
 import { identity } from './merkez';
 import { panelMenuUzaktanOzeti } from './panel-menu';
 import { ikizUzaktanOzeti } from './menu-ikiz';
+import { bitirilenSonuc, denemeOzeti, uzaktanBitirilir } from '../services/deneme-uzaktan';
 
 /**
  * Uzaktan yönetim, kasa tarafı (docs/UZAKTAN-YONETIM.md; sözleşme shared/kontrol.ts). Merkez nabzı (sync/merkez.ts)
@@ -171,7 +174,8 @@ function yonetimOzeti(now: number): KontrolDurumu {
     v: KONTROL_SURUM,
     at: now,
     acik: s.remoteControl !== false,
-    turler: [...KOMUT_TURLERI],
+    // Denemeyi bitirmeyi yalnız denemesi süren, stoğu olan mağaza bildirir; öbür kasaların listesi bugünkü gibi
+    turler: uzaktanBitirilir() ? [...HER_KASADAKI_TURLER, 'deneme.bitir'] : [...HER_KASADAKI_TURLER],
     anahtar: pub,
     // Bulut anahtarı panele yalnız bu imza tutarsa verir: Redis'e yazabilen biri anahtarı kendininkiyle değiştiremez.
     // İmza uzaktan yönetimin anahtarıyla (bulut kabul ettiyse şube anahtarı, değilse ortak; server/lib/kafe-anahtari.ts
@@ -211,7 +215,10 @@ function yonetimOzeti(now: number): KontrolDurumu {
  * (`KONTROL_DURUM_EN_COK`): ikiz listesi kalan bütçeye sığdırılır, sığmazsa alan düşer; gün ve personel eskide kalmasın
  */
 export function kontrolDurumu(now = Date.now()): KontrolDurumu {
-  const d = yonetimOzeti(now);
+  let d = yonetimOzeti(now);
+  // Denemeyi bitirmenin son önizlemesi: yalnız türü bildiren kasada, sayılar istendikten sonra. Sığmazsa alan düşer
+  const deneme = d.turler.includes('deneme.bitir') ? denemeOzeti() : undefined;
+  if (deneme && Buffer.byteLength(JSON.stringify(d)) + Buffer.byteLength(JSON.stringify(deneme)) + 1024 <= KONTROL_DURUM_EN_COK) d = { ...d, deneme };
   // MARINA-İKİZ (yalnız ekleme): ikizi olmayan şubede alan yok (Uzaktan kartı göstermez)
   const ikiz = ikizAlani(now, KONTROL_DURUM_EN_COK - Buffer.byteLength(JSON.stringify(d)) - 1024);
   return ikiz ? { ...d, ikiz } : d;
@@ -239,12 +246,13 @@ const islenenler = () => getSyncState<Islenen[]>(ISLENEN) ?? [];
 const bekleyenler = () => getSyncState<KomutSonucu[]>(SONUCLAR) ?? [];
 
 /**
- * İşlenmiş komutun sonucu (son 500 içinde); kasa henüz görmediyse null. "Gün sonu al ve güncelle"de Merkez'in güncelleme
- * isteği bu gün sonunun sonucuna bağlıdır (sync/merkez.ts takeRemoteUpdate). Yarıda kalan işlem reddedilmiş sayılır.
+ * İşlenmiş komutun sonucu (son 500 içinde); kasa henüz görmediyse ya da komut hâlâ sürüyorsa null. "Gün sonu al ve
+ * güncelle"de Merkez'in güncelleme isteği bu gün sonunun sonucuna bağlıdır (sync/merkez.ts takeRemoteUpdate): sürerken
+ * bekler. Yarıda kalan işlem reddedilmiş sayılır.
  * İmzası ya da verisi tutmayan komut işlenmiş listeye yazılmaz, yalnız bildirilecek sonuca (komutIsle): onun reddi de
  * görülür. Yoksa bağlı istek 30 dakika bekleyip "uygulanmadı" diye kapanıyordu (inceleme, 23 Kas 2026)
  */
-export const komutDurumu = (id: string): SonucDurumu | null => (islenenler().find((x) => x.id === id) ?? bekleyenler().find((x) => x.id === id))?.durum ?? null;
+export const komutDurumu = (id: string): SonucDurumu | null => (surenler.has(id) ? null : ((islenenler().find((x) => x.id === id) ?? bekleyenler().find((x) => x.id === id))?.durum ?? null));
 
 /**
  * Nabız isteğine eklenen kısım: özetin parmak izi her zaman; özetin kendisi yalnız bulut istediyse ya da son iletilenden
@@ -370,7 +378,7 @@ interface Istek {
 }
 
 /** Komutun karşılığı olan uç: kasadaki yönetim ekranının kullandığı uç ve gövde (docs/UZAKTAN-YONETIM.md tablosu) */
-function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
+function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null, komut: string): Istek {
   const id = (v: { id: string }) => encodeURIComponent(v.id);
   switch (tur) {
     case 'personel.ekle': {
@@ -509,6 +517,11 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       // Yönetim › Site ve Asil paneli › "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al"ın uçları: önkoşullar (geçiş dönemi, panel
       // istiyor, gün kapalı, engel yok, yedek) ve denetim kaydı orada; uzaktan kimlik elle başlatmış sayılır
       return { method: 'POST', yol: (veri as MenuPanel).islem === 'gec' ? '/api/sync/panel-menu/gecis' : '/api/sync/panel-menu/gecis/dene', govde: {} };
+    case 'deneme.bitir': {
+      // Mağazanın denemesini stoğu koruyarak bitirme: kasanın aynı önizlemesi ve aynı bitirmesi, yalnız bu kimliğe açık uçtan
+      const { islem, ...govde } = veri as DenemeBitir;
+      return { method: 'POST', yol: `/api/admin/deneme/uzaktan/${islem}`, govde: islem === 'bitir' ? { ...govde, komut } : govde };
+    }
     case 'platform.ikiz': {
       // Yerel ikizin paket eşlemeleri siteli kopyaya (Yönetim › Paket platformları › Ürün eşleme'nin yetkisiyle): tek işlem,
       // denetim kaydı uçta
@@ -547,7 +560,7 @@ function kasa(): Promise<Kasa> {
  * ("Uygulandı"). `menu.panel`: raporun engel sayısı ve panele gidişi ya da geçişin ürün sayıları
  */
 function basariMesaji(tur: KomutTuru, veri: KomutVerisi, text: string): string | null {
-  if (tur !== 'menu.panel' && tur !== 'menu.ikiz' && tur !== 'platform.ikiz') return null;
+  if (tur !== 'menu.panel' && tur !== 'menu.ikiz' && tur !== 'platform.ikiz' && tur !== 'deneme.bitir') return null;
   let json: unknown = null;
   try {
     json = JSON.parse(text);
@@ -555,8 +568,8 @@ function basariMesaji(tur: KomutTuru, veri: KomutVerisi, text: string): string |
     return null;
   }
   if (!isRecord(json)) return null;
-  // Yerel ikizler: ucun kendi sade Türkçe sonucu (kuru çalıştırmanın sayıları, uygulamanın ya da geri almanın özeti)
-  if (tur === 'menu.ikiz' || tur === 'platform.ikiz') return typeof json.mesaj === 'string' && json.mesaj.trim() ? json.mesaj.trim() : null;
+  // Yerel ikizler ve denemeyi bitirme: ucun kendi sade Türkçe sonucu (önizlemenin sayıları, yapılanın özeti)
+  if (tur === 'menu.ikiz' || tur === 'platform.ikiz' || tur === 'deneme.bitir') return typeof json.mesaj === 'string' && json.mesaj.trim() ? json.mesaj.trim() : null;
   if ((veri as MenuPanel).islem === 'gec') {
     const g = json.gecis as GecisKaydi | undefined;
     if (!isRecord(g)) return null;
@@ -695,8 +708,34 @@ function imzaAlarmi(n: number) {
 
 type Islem = 'yeni' | 'imza' | null;
 
-/** Tek komut; dönüş: yeni sonuç yazıldı mı (`imza`: imzası tutmadı), null: bildirilecek bir şey yok */
+/** Uygulanırken kapanan kasanın komutu */
+const YARIDA = 'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin';
+/** Aynı durumda `deneme.bitir`: silme ve denetim satırı tek işlemde yazıldığından satır yoksa hiçbir şey silinmemiştir */
+const DENEME_YARIDA = {
+  onizle: 'Kasa sayıları çıkarmadan yeniden başladı: hiçbir şey silinmedi. Sayıları yeniden getirin',
+  bitir: 'Kasa denemeyi bitirmeden yeniden başladı: bu istek hiçbir şey silmedi. Sayıları yeniden getirin',
+} as const satisfies Record<DenemeBitir['islem'], string>;
+
+/**
+ * Bu süreçte şu an uygulanan komutlar. `YARIDA` uygulamadan önce yazılır: komut sürerken (bitirmenin bulut yedeği dakikalar
+ * alabilir) kasadan başka bir nabız giderse bulut komutu yeniden verir. O komut yarıda kalmamıştır, sonucunu uygulayan yazar;
+ * "yarıda kaldı" ancak kasa yeniden başlayınca (küme boşken) söylenir
+ */
+const surenler = new Set<string>();
+
+/** Tek komut; dönüş: yeni sonuç yazıldı mı (`imza`: imzası tutmadı), null: bildirilecek bir şey yok (sürmekte olan komut dahil) */
 async function komutIsle(raw: unknown, now: number): Promise<Islem> {
+  const id = isRecord(raw) && typeof raw.id === 'string' ? raw.id : '';
+  if (surenler.has(id)) return null;
+  surenler.add(id);
+  try {
+    return await komutUygula(raw, now);
+  } finally {
+    surenler.delete(id);
+  }
+}
+
+async function komutUygula(raw: unknown, now: number): Promise<Islem> {
   if (!isRecord(raw)) return null;
   const id = raw.id;
   // Kimliksiz komutun sonucu bildirilemez: hiç işlenmez
@@ -735,6 +774,13 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   // Aynı komut ikinci kez uygulanmaz: sonucu bildirilmediyse bekler, bildirildiyse yeniden bildirilir (bulut kapatsın)
   if (bilinen) {
     if (bekliyor) return null;
+    // Denemeyi bitirip sonucunu yazamadan kapanan kasa: silme işlenmiştir, reddedildi denmez. Bitirmeden kapandıysa sahip
+    // kasaya gönderilmez, neyin olmadığı söylenir
+    if (bilinen.mesaj === YARIDA && d.tur === 'deneme.bitir') {
+      const bitti = bitirilenSonuc(id);
+      bitir(id, bitti ? 'uygulandi' : 'reddedildi', bitti?.mesaj ?? DENEME_YARIDA[(d.veri as DenemeBitir).islem], bitti?.at ?? bilinen.at, when, bilinen.ozet ?? yerelOzet(d.tur, d.veri));
+      return 'yeni';
+    }
     sonucYaz({ id, durum: bilinen.durum, mesaj: bilinen.mesaj, at: bilinen.at, ...(bilinen.ozet ? { ozet: bilinen.ozet } : {}) });
     return 'yeni';
   }
@@ -746,6 +792,9 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   };
   // Listeden düşmüş (500'den eski) komut yeniden gelirse: tekrar sayılır
   if (when <= taban()) return red('Bu işlem daha önce işlendi ya da çok eski');
+  // Denemeyi bitirme de yalnız taze gelirse: saatler sonra ulaşan istek o arada yapılmış satışları silmesin. Genel sürenin
+  // önünde: ret her zaman bu isteğin kendi süresini söyler
+  if (d.tur === 'deneme.bitir' && now - when > GUN_SONU_OMRU_MS) return red(DENEME_ESKIDI[(d.veri as DenemeBitir).islem]);
   if (now - when > KOMUT_OMRU_MS) return red('Süresi doldu: 24 saat içinde kasaya ulaşmadı');
   // Gün sonu yalnız taze gelirse ve istendiği gün hâlâ açıksa: çevrimdışı kasaya gece verilen istek ertesi sabah ulaşıp
   // o arada açılan (ya da yeniden açılan) günü sayımsız kapatıyordu (inceleme, 23 Kas 2026). Açılış anı kasanın,
@@ -802,7 +851,7 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
     if (!isValidPin(pin)) return red('PIN 4-6 haneli rakam olmalı');
   }
   // Önce "işlendi" yazılır: kasa uygulama sırasında kapanırsa komut ikinci kez uygulanmaz (en çok bir kez)
-  islenenYaz({ id, durum: 'reddedildi', mesaj: 'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin', at: now, komutAt: when, ozet });
+  islenenYaz({ id, durum: 'reddedildi', mesaj: YARIDA, at: now, komutAt: when, ozet });
   let sonuc: { ok: boolean; mesaj: string };
   try {
     const kimlik = uye === 'sahip' ? 'sahip' : 'yonetici';
@@ -810,12 +859,15 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
     const once = d.tur === 'gun.sonu' && (d.veri as GunSonu).acik === 'iptal' ? await acikAdisyonlariIptal(by, kimlik, (d.veri as GunSonu).not) : null;
     if (once && !once.ok) sonuc = once;
     else {
-      sonuc = await uygula(by, kimlik, istekOf(d.tur, d.veri, pin), (text) => basariMesaji(d.tur, d.veri, text));
+      sonuc = await uygula(by, kimlik, istekOf(d.tur, d.veri, pin, id), (text) => basariMesaji(d.tur, d.veri, text));
       if (once?.mesaj) sonuc = sonuc.ok ? { ok: true, mesaj: `Gün sonu alındı; ${once.mesaj}` } : { ok: false, mesaj: `${sonuc.mesaj}. ${once.mesaj}` };
     }
   } catch {
     sonuc = { ok: false, mesaj: 'Kasada beklenmeyen bir hata oluştu' };
   }
+  // Silme işlendikten sonra çıkan hata da ret değildir
+  const bitti = !sonuc.ok && d.tur === 'deneme.bitir' ? bitirilenSonuc(id) : null;
+  if (bitti) sonuc = { ok: true, mesaj: bitti.mesaj };
   const mesaj = temizle(sonuc.mesaj, pin);
   bitir(id, sonuc.ok ? 'uygulandi' : 'reddedildi', mesaj, Date.now(), when, ozet);
   if (!sonuc.ok) redKaydi(id, by, ozet, mesaj);

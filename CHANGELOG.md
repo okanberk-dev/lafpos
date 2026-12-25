@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.117.0 (25 Aralık 2026)
+## 0.120.0 (25 Aralık 2026)
 
 - Zebra etiket yazıcısında kâğıt bitince baskı bekler, nedeni ekranda yazar, ruloyu takınca kaldığı yerden sürer; etiket
   eksilmez. Son etiketlerde bitse de öyledir: iş kapanır, yazıcıda kalanları ekran izler.
@@ -16,6 +16,21 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   söyler.
 - Deneme etiketi düzgün çıkmadıysa nasıl çıktığını seçersiniz (boş, harfler ve işaretler, kaymış ya da bölünmüş); ekran o
   sorunun çaresini yazar. Hizaladıktan sonra da kaymış çıkan Zebra için "Yazıcının kendi kaydırmasını yok say" ayarı geldi.
+
+## 0.118.0 (25 Aralık 2026)
+
+- Mağazanın denemesini AsilPOS Uzaktan'dan da bitirebilirsiniz: Uzaktan yönetim › Kasa › "Denemeyi bitir". Yalnız deneme
+  satışları silinir; sayımlar, stok, ürünler ve müşteriler kalır. Kart yalnız panelin sahibinde ve denemesi süren mağazada görünür.
+- Önce "Sayıları getir" ile neyin kaldığını, neyin silineceğini, adedi değişecek ürünleri ve kapanacak hesapları görürsünüz.
+  Bitirmek için şubenin adını yazarsınız. Sayılar o arada değişirse ya da yedek alınamazsa hiçbir şey silinmez.
+- Bütün patron hesapları örnek PIN ile duruyorsa deneme uzaktan bitmez; önce Ekip sekmesinden PIN'i değiştirirsiniz.
+- Bitirme isteği 30 dakika geçerlidir. Kasa almadan önce karttaki "Geri al" ile vazgeçebilirsiniz. Kasanın bağlantısı o
+  arada koparsa istek yolda kalır; kasa 30 dakika içinde bağlanırsa deneme biter, kart bunu da yazar. Kasa isteği aldıktan
+  sonra bağlantı koparsa kart denemenin bitmiş olabileceğini söyler ve Geri al görünmez.
+- Kasanın 30 dakika içinde almadığı istek sonradan uygulanmaz ve Geçmiş'te nedeniyle görünür. Sayı isteğinin süresi de budur.
+- Deneme bitince silinen satış ve gün, kalan sayım ve yedeğin yeri bildirimde ve Kasa sekmesinde yazar. Sonuç siz sayfayı
+  kapattıktan sonra gelse de Kasa sekmesinde bir hafta durur.
+- AsilPOS Uzaktan'da üstteki deneme şeridinin "Denemeyi bitir" düğmesi sahibi bu karta götürür; öbür üyelerde düğme görünmez.
 
 ## 0.115.1 (25 Aralık 2026)
 

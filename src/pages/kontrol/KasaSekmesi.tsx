@@ -7,13 +7,15 @@ import { confirmDialog } from '@/components/ui/Confirm';
 import { Badge, Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { DENEME_YERI } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { useKapi } from '@/lib/profilKapisi';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps, useYonetimT } from './ortak';
-import { acilisNedeni, genelNeden, gunSonuNedeni, iptalNedeni, islemNedeni, kapanisNedenleri, ikizDuzeltmeNedeni, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
+import { acilisNedeni, bitenDeneme, denemeNedeni, genelNeden, gunSonuNedeni, iptalNedeni, islemNedeni, kapanisNedenleri, ikizDuzeltmeNedeni, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
 import { AcilisKarti, KapanisKarti } from './KasaGunAyarlari';
 import { MenuKaynagiKarti } from './MenuKaynagiKarti';
+import { DenemeBitti, DenemeKarti } from './DenemeKarti';
 import { IkizKarti } from './IkizKarti';
 import { SurumBolumu } from './SurumBolumu';
 import { PaketAnahtarKarti } from './PaketAnahtarKarti';
@@ -143,6 +145,9 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
   // GEÇ-OTO: menünün panelden alınması; kasa işlemi bildirmiyorsa ya da geçiş döneminde değilse kart hiç görünmez
   const menuN = menuPanelNedeni(panel, now, t);
   const ikizN = ikizNedeni(panel, now, t);
+  // Yalnız denemesi süren, stoğu olan mağazanın sahibinde; öbür kasalarda kart yok
+  const denemeN = denemeNedeni(panel, now, t);
+  const denemeSonucu = bitenDeneme(panel, now);
 
   return (
     <>
@@ -182,6 +187,12 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
       )}
       <p className="px-5 py-4 text-sm text-muted">{t('kontrol.gunSonu.not')}</p>
     </Card>
+    {(denemeSonucu || denemeN) && (
+      // Kabuğun deneme şeridindeki düğme buraya getirir (KontrolPage)
+      <div id={DENEME_YERI} tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none">
+        {denemeSonucu ? <DenemeBitti sonuc={denemeSonucu} /> : denemeN && <DenemeKarti panel={panel} deneme={durum.deneme} nedenler={denemeN} genel={genel} simdi={now} gonder={gonder} geriAl={geriAl} />}
+      </div>
+    )}
     {acilis && <AcilisKarti gun={durum.gun ?? null} neden={acilis.neden} gonder={gonder} />}
     {kapanisN && durum.kapanis && <KapanisKarti kapanis={durum.kapanis} nedenler={kapanisN} gonder={gonder} bekleyenVar={bekleyenKapanis} />}
     {menuN && durum.menu && <MenuKaynagiKarti menu={durum.menu} nedenler={menuN} gonder={gonder} />}

@@ -116,7 +116,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   2. Soruyu gören kişi doğru yanıtı buluyor mu: 203 dpi etiket 300 dpi kafada üçte iki boyda ve sol üstte çıkar, 300 dpi etiket
      203 dpi kafada taşar.
   3. 300 dpi TSPL yazıcıları (TSC TE300 gibi) hâlâ basılmaz; mağaza böyle bir yazıcı alırsa ayrı iştir.
-- **Zebra'da kâğıt bitince bekleme ve silme, yazıldı** (0.117.0, göç yok; dal `zebra-bekleme-ve-hiz`, #459; docs/05 §3 "Kâğıt
+- **Zebra'da kâğıt bitince bekleme ve silme, yazıldı** (0.120.0, göç yok; dal `zebra-bekleme-ve-hiz`, #459; docs/05 §3 "Kâğıt
   bitince beklemek"): yazıcının sayıları izlenir, bellekteki etiketin fiyatı değişince bellek silinir, düzgün çıkmayan etiket
   için çareler. **Gerçek Zebra'da hiç denenmedi;** yalnız mağazada görülebilecekler:
   1. Yüz etiketlik işte yedinci etikette rulo biter: neden yazar, sayı durur, rulo takılınca toplam yüz çıkar.
@@ -156,6 +156,9 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   telefonda geçmiş günün başlığı ve sayımın kart satırı düğme ve kutuyla çakışmaz, silinen gün bir daha sorulmaz. Mağazanın
   gerçek okuyucusuyla açılışta bir okutma denenecek.
   Kalan: ekran açıldıktan sonra takılan sayfanın ya da okuturken değişen odağın ikiye böldüğü okutma bugünkü gibi işlenir.
+- **Denemeyi uzaktan bitirme (0.118.0, #460):** mağazanın sahibi denemeyi AsilPOS Uzaktan'dan bitirir; yalnız deneme satışları
+  silinir, sayımlar ve stok kalır. Uzaktan yedek geri yükleme, kafenin denemesi ve tek deneme gününü silme kapsamda değil.
+  Mağazada düzeltilecek Uzaktan sözleri: gün sonu kartındaki "kafe", sayfanın alt başlığındaki "servis modu", patron panelinde deneme kasasının "Canlı" rozeti, dil seçilmemişken iki dilli ekranlar.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
