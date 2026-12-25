@@ -6,7 +6,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 ## 0.122.0 (26 Aralık 2026)
 
-- Mağazada fiyatı girilmemiş ürün artık bedelsiz satılmaz: okutunca, arayınca ya da seçince kasa fiyatını sorar. Yazdığınız fiyat
+- Mağazada fiyatı girilmemiş ürün fiyatsız satılmaz: okutunca, arayınca ya da seçince kasa fiyatını sorar. Yazdığınız fiyat
   yalnız o satışta geçer; ürünün fiyatını yine Ürünler'den girersiniz.
 - Fiyat değiştirme yetkisi olmayan kasiyerden yetkili PIN'i istenir. Yetkili yoksa Vazgeç'e basın: o ürün eklenmez, öbür
   ürünlerle satış sürer. Denetim kaydı fiyatı kimin yazdığını ve kimin onayladığını gösterir.
