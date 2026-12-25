@@ -470,9 +470,10 @@ verisine ve Uzaktan özetine yazılmaz (Uzaktan'ın ayar farkı eksik alanı var
 fişi Türkçe olan mağazada hiçbir şey değişmez. Denetim: `tests/magaza-fisi-ayari.test.ts`, `tests/fis-kenya.test.ts`,
 `tests/fis-bicimi.test.ts`, `e2e/fis.mjs` (iki yolda 4 mm payla bütün örnek fişler, iade kodu görüntüden okunur).
 **Etiket yazıcısı ve Etiket bas ekranı (0.107.0, 24 Aralık 2026; yalnız etiket basımı açık mağazada).** Yazıcı USB'ye
-takılır, sürücü kurulmaz; kasa onu birkaç saniyede bulur. Tek renk doğrudan termal, 203 dpi, TSPL ya da ZPL konuşan bir
-model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Brother QL uygun değil. Zebra'nın ZPL konuşan
-203 dpi modellerinin hepsi tanınır (ZD, GC, GK, GX, GT, ZT, ZM ve öbürleri; 0.110.0).
+takılır, sürücü kurulmaz; kasa onu birkaç saniyede bulur. Tek renk doğrudan termal, TSPL ya da ZPL konuşan bir model
+alın: XP-420B, TSC TE200 (203 dpi) ya da Zebra ZD220, ZD421 gibi (203 ya da 300 dpi); fiş de basan modeller ve Brother QL uygun
+değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD, GC, GK, GX, GT, ZT, ZM ve öbürleri; 0.110.0, 300 dpi
+0.114.0). 600 dpi yazıcılar ve öbür markaların 300 dpi modelleri basılmaz.
 
 - **Zebra (0.110.0):**
   - **Windows yazıcısı kurulmaz, kuruluysa kaldırılır.** Zebra'nın kendi Windows yazıcısı (adı "ZDesigner …") yazıcıyı tutarsa
@@ -484,15 +485,22 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
     basılabilir. Her etiket başka programdan kalan ayarları (başlangıç noktası, ters ya da ayna baskı, birim) kendisi
     sıfırlar; yazıcının kalıcı ayarına hiçbir şey yazılmaz.
   - **Çözünürlük ve model:** bağlı etiket yazıcısına bir kez sorulur (`~HI`; yanıt gelmezse üç kez) ve yazıcının kaydında
-    saklanır. Yalnız 203 dpi basılır; 300 dpi ve başka çözünürlük söyleyen yazıcıya bir şey gönderilmez, nedeni kartta yazar.
-    Yanıt vermeyen yazıcı 203 dpi sayılır. Başka programın tuttuğu yazıcıya sorulmaz, bırakılınca sorulur; tutulduğu soru
+    saklanır. 203 ve 300 dpi basılır; başka çözünürlük söyleyen yazıcıya bir şey gönderilmez, nedeni kartta yazar. Etiket ve
+    önizleme yazıcının çözünürlüğünde çizilir (203 dpi milimetrede 8 nokta, 300 dpi 11,8); çözünürlük değişince
+    eski önizlemeyle iş başlamaz.
+  - **Çözünürlüğünü söylemeyen yazıcı (0.114.0):** sırayla yazıcının yanıtına, kişinin yanıtına, yazıcının adına bakılır. Yazıcı
+    yanıt vermediyse "Etiketi hizala" ve deneme etiketinden sonra etiketin nasıl çıktığı sorulur. Çerçeve etiketin dört
+    kenarına yakınsa **Düzgün**; küçük kaldıysa etiket 300 dpi, taştıysa 203 dpi yeniden basılır ve yine sorulur. **Düzgün
+    değil** bir şey basmaz: Etiketi hizala, sonra Yazıyı kaydır. Adı da çözünürlük söylemeyen yazıcıya ürün etiketi, biri
+    "Düzgün" diyene kadar gitmez. Yanıt USB kapısı değişince kalır. TSPL yazıcılarına sorulmaz, hep 203 dpi basılır.
+  - Başka programın tuttuğu yazıcıya sorulmaz, bırakılınca sorulur; tutulduğu soru
     ya da baskı ona ulaşmayınca da anlaşılır, kartta yazar ve 30 saniyede bir yeniden bakılır. Soru sürerken
     gelen baskı yanıtı bekler; etiketin ölçüsü değişirse iş başlamaz ya da durur, önizlemeye bakıp yeniden basılır.
   - **Fişler için seçilmiş Zebra'ya hiçbir bayt gitmez,** başka USB kapısına takılsa da, etiket yazıcısı seçimi
     kaldırılsa ya da değişse de. O olup olmadığı anlaşılmayan yazıcı kendiliğinden bağlanmaz, kartta sorulur. Fiş yazıcısı
     değiştirilince Zebra çıkarılıp takılmadan bağlanır.
   - **Dar kafalı modeller:** ZD410, ZD411, ZD611 ve LP/TLP 2824 en çok 56 mm, QLn220, iMZ220, ZQ310 ve ZQ610 en çok 48 mm
-    basar. Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
+    basar (56 mm'likler 300 dpi'da 54 mm). Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
 
 - **İlk kullanım:** Yönetim › Etiket (ya da satışta İşlemler › Etiket bas) › Etiket yazıcısı kartı: etiketin boyunu seçin
   (40 x 30, 50 x 30, 58 x 40, 60 x 40 mm), **Etiketi hizala**'ya basın (yazıcı iki etiketin arasını öğrenir), sonra **Deneme etiketi
@@ -539,9 +547,10 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
 - **Ekranın metinleri** ayrı sözlükte (`shared/dil/etiket.ts`) ve ekranla birlikte iner: kafenin açılışı büyümez.
 - **Köprü** (`server/lib/etiket-kopru.ts`): sunucunun açtığı küçük bir PowerShell süreci, klasörü veri klasöründeki
   `etiket-kopru`; özellik açılınca başlar, kapanınca durur, kafede hiç çalışmaz. Windows dışında ekran bunu söyler.
-- **Deneme yazıcısı:** `ASILPOS_ETIKET_SANAL=1` (TSPL) ya da `zpl203` (203 dpi Zebra) ile sunucu gerçek yazıcı aramaz, giden baytları veri klasöründeki
-  `etiket-sanal.bin`'e ekler (geliştirme, demo ve e2e). Denetim: `tests/etiket-kasa.test.ts`, `tests/etiket-kopru.test.ts`,
-  `tests/etiket-cizim.test.ts`, `tests/etiket-ekrani.test.ts` ve `e2e/perakende.mjs` `etiketAkisi`.
+- **Deneme yazıcısı:** `ASILPOS_ETIKET_SANAL=1` (TSPL) `zpl203` (203 dpi Zebra) ya da `zpl300` (çözünürlüğünü söylemeyen
+  Zebra; 300 dpi sorusu bununla denenir) ile sunucu gerçek yazıcı aramaz, giden baytları veri klasöründeki `etiket-sanal.bin`'e ekler (geliştirme, demo ve e2e). Denetim: `tests/etiket-kasa.test.ts`, `tests/etiket-kopru.test.ts`,
+  `tests/etiket-cizim.test.ts`, `tests/etiket-ekrani.test.ts` ve `e2e/perakende.mjs` `etiketAkisi`,
+  `etiketZebra`, `etiketCozunurluk`.
 
 Mağazanın fiyatsız hediye fişi (0.95.0; `print.tsx` `HediyeFisi`) aynı iki yoldan ve aynı payla basılır; KDV ayarına bakmaz,
 vergi hiç yazmaz.

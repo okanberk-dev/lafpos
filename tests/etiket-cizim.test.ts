@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
-import { type BaskiOlcusu, baskiOlcusu, type Etiket, etiketBirimi, etiketTuru, etiketYuzdesi, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
+import { type BaskiOlcusu, baskiOlcusu, type Etiket, etiketBirimi, etiketTuru, etiketYuzdesi, NOKTA_203, NOKTA_300, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
 import { etiketMetni, yazilabilir } from '@shared/etiket-barkod';
-import { ayarTasiyor, barkodSorunu, denemeEtiketi, type EtiketKutusu, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
+import { ayarTasiyor, barkodSorunu, CIZIM, denemeEtiketi, type EtiketKutusu, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
 import { metinCiz, yaziBoyu, yaziEni } from '@shared/etiket-harf';
 import { YAZI_KALIN, YAZI_NORMAL } from '@shared/etiket-yazi';
 import type { Raster } from '@shared/raster';
@@ -31,8 +31,13 @@ const etiket = (x: Partial<Etiket> = {}): Etiket => ({
   ...x,
 });
 const BOYLAR = Object.keys(RULO_HAZIR) as RuloBoyu[];
+/** Çizim ölçüsünün adı: "50x30" 203 dpi, "50x30 300" 300 dpi */
+type OlcuAdi = RuloBoyu | `${RuloBoyu} 300`;
+const BOYLAR_300 = BOYLAR.map((b) => `${b} 300` as const);
+const HEPSI: OlcuAdi[] = [...BOYLAR, ...BOYLAR_300];
 /** Kafası her boydan geniş yazıcıda çizim ölçüsü */
-const OLCU = Object.fromEntries(BOYLAR.map((rulo) => [rulo, baskiOlcusu({ rulo, enCok: null })])) as Record<RuloBoyu, BaskiOlcusu>;
+const OLCU = Object.fromEntries(BOYLAR.flatMap((rulo) => [[rulo, baskiOlcusu({ rulo, enCok: null, nokta: NOKTA_203 })], [`${rulo} 300`, baskiOlcusu({ rulo, enCok: null, nokta: NOKTA_300 })]])) as Record<OlcuAdi, BaskiOlcusu>;
+const alcakMi = (boy: OlcuAdi) => OLCU[boy].rulo.boy === 30;
 
 const siyahMi = (r: Raster, x: number, y: number) => (r.bits[y * (r.width / 8) + (x >> 3)]! & (0x80 >> (x & 7))) !== 0;
 const satirNoktalari = (r: Raster, y: number) => Array.from({ length: r.width }, (_, x) => (siyahMi(r, x, y) ? 1 : 0));
@@ -42,7 +47,7 @@ const say = (r: Raster, k: Pick<EtiketKutusu, 'x' | 'y' | 'en' | 'boy'>) => {
   return n;
 };
 const ozet = (r: Raster) => createHash('sha256').update(`${r.width}x${r.height}:`).update(r.bits).digest('hex');
-const metinler = (e: Etiket, boy: RuloBoyu, tur: EtiketKutusu['tur']) =>
+const metinler = (e: Etiket, boy: OlcuAdi, tur: EtiketKutusu['tur']) =>
   etiketYerlesimi(e, OLCU[boy])
     .kutular.filter((k) => k.tur === tur)
     .map((k) => k.yazilar.map((y) => y.metin).join(' '));
@@ -94,7 +99,7 @@ async function okuyucu(r: Raster): Promise<string[]> {
 }
 
 /** Barkod kutusunun bütün satırları (etiketin tam genişliğinde) */
-function barkodSatirlari(e: Etiket, boy: RuloBoyu): number[][] {
+function barkodSatirlari(e: Etiket, boy: OlcuAdi): number[][] {
   const y = etiketYerlesimi(e, OLCU[boy]);
   const k = y.kutular.find((x) => x.tur === 'barkod')!;
   const r = etiketCiz(e, OLCU[boy]);
@@ -109,11 +114,11 @@ describe('kilitli görüntü', () => {
     'TRY, indirimli': etiket({ ad: 'İğne Oyalı Şal', para: TRY, fiyat: 124_950, eskiFiyat: 189_990 }),
   };
 
-  it.each(BOYLAR)('%s', (boy) => {
+  it.each(HEPSI)('%s', (boy) => {
     expect(Object.fromEntries(Object.entries(ORNEKLER).map(([ad, e]) => [ad, ozet(etiketCiz(e, OLCU[boy]))]))).toEqual(KILITLI[boy]);
   });
 
-  it('ölçü tam 8 nokta/mm, satır baytı tam', () => {
+  it('203 dpi: ölçü tam 8 nokta/mm, satır baytı tam', () => {
     expect(BOYLAR.map((b) => etiketCiz(etiket(), OLCU[b])).map((r) => [r.width, r.height, r.bits.length])).toEqual([
       [320, 240, 9600],
       [400, 240, 12000],
@@ -121,6 +126,24 @@ describe('kilitli görüntü', () => {
       [480, 320, 19200],
     ]);
     expect(VARSAYILAN_RULO).toBe('50x30');
+  });
+
+  it('300 dpi: ölçü 11,8 nokta/mm, genişlik 8’in katına iner', () => {
+    expect(BOYLAR_300.map((b) => etiketCiz(etiket(), OLCU[b])).map((r) => [r.width, r.height, r.bits.length])).toEqual([
+      [472, 354, 20886],
+      [584, 354, 25842],
+      [680, 472, 40120],
+      [704, 472, 41536],
+    ]);
+  });
+
+  it('çizim ölçüleri iki çözünürlükte (nokta)', () => {
+    const olc = (d: typeof NOKTA_203 | typeof NOKTA_300) => {
+      const { nokta: _, ...x } = CIZIM[d];
+      return x;
+    };
+    expect(olc(NOKTA_203)).toEqual({ yanKenar: 12, ustKenar: 8, altKenar: 8, satirArasi: 6, haneArasi: 5, ince: 2, rozetYani: 5, cizgi: [2, 3], kalinCizgiYazisi: 28, moduller: [3, 2], adEnAz: 19, kodEnAz: 15, fiyatEnCok: 112, fiyatEnAz: 40, fiyatIkiSatirda: { urun: [60], indirim: [56, 52] } });
+    expect(olc(NOKTA_300)).toEqual({ yanKenar: 18, ustKenar: 12, altKenar: 12, satirArasi: 9, haneArasi: 8, ince: 3, rozetYani: 7, cizgi: [3, 4], kalinCizgiYazisi: 41, moduller: [4, 3], adEnAz: 28, kodEnAz: 22, fiyatEnCok: 165, fiyatEnAz: 59, fiyatIkiSatirda: { urun: [89], indirim: [83, 77, 75] } });
   });
 });
 
@@ -137,7 +160,9 @@ describe('yerleşim', () => {
   ] as const;
   const KODLAR = ['4006381333931', '96385074', 'ORN-0123', 'gjpq,(y)', 'X'.repeat(60), '4006381333932', null];
 
-  it.each(BOYLAR)('%s: parçalar etiketin içinde, birbirine değmez, araları en az 0,7 mm; mürekkep kendi kutusunda', (boy) => {
+  it.each(HEPSI)('%s: parçalar etiketin içinde, birbirine değmez, araları en az 0,7 mm; mürekkep kendi kutusunda', (boy) => {
+    /** 1 mm kenar; 0,7 mm satır, 0,6 mm çizgi ve hane, 0,25 mm ad satırı arası */
+    const [kenar, ara, haneArasi, adArasi] = OLCU[boy].nokta === NOKTA_300 ? [12, 9, 8, 3] : [8, 6, 5, 2];
     let sayac = 0;
     for (const ad of ADLAR)
       for (const nitelik of NITELIKLER)
@@ -148,13 +173,13 @@ describe('yerleşim', () => {
               const y = etiketYerlesimi(e, OLCU[boy]);
               const kim = JSON.stringify({ boy, ad: ad.slice(0, 12), nitelik: nitelik.slice(0, 8), fiyat, eskiFiyat, birim, barkod });
               const hata: string[] = [];
-              for (const k of y.kutular) if (k.x < 0 || k.y < 8 || k.x + k.en > y.en || k.y + k.boy > y.boy - 8) hata.push(`${k.tur} etiketin dışında`);
+              for (const k of y.kutular) if (k.x < 0 || k.y < kenar! || k.x + k.en > y.en || k.y + k.boy > y.boy - kenar!) hata.push(`${k.tur} etiketin dışında`);
               y.kutular.forEach((a, i) => {
                 for (const b of y.kutular.slice(i + 1)) {
                   const dikey = Math.max(a.y, b.y) - Math.min(a.y + a.boy, b.y + b.boy);
                   const yatay = Math.max(a.x, b.x) - Math.min(a.x + a.en, b.x + b.en);
-                  const enAz = a.tur === 'ad' && b.tur === 'ad' ? 2 : [a.tur, b.tur].sort().join() === 'barkod,kod' ? 5 : 6;
-                  if (dikey < enAz && yatay < 6) hata.push(`${a.tur} ile ${b.tur}: ${dikey}`);
+                  const enAz = a.tur === 'ad' && b.tur === 'ad' ? adArasi! : [a.tur, b.tur].sort().join() === 'barkod,kod' ? haneArasi! : ara!;
+                  if (dikey < enAz && yatay < ara!) hata.push(`${a.tur} ile ${b.tur}: ${dikey}`);
                 }
               });
               for (const tur of ['fiyat', ...(eskiFiyat ? ['eski'] : [])]) if (!y.kutular.some((k) => k.tur === tur)) hata.push(`${tur} yok`);
@@ -180,12 +205,12 @@ describe('yerleşim', () => {
       }
   });
 
-  it('50x30 indirimli etikette fiyatın virgül kuyruğu çizgilerin üstünde kalır: arada en az 6 boş satır', () => {
+  it.each([['50x30', 6], ['50x30 300', 9]] as const)('%s indirimli etikette fiyatın virgül kuyruğu çizgilerin üstünde kalır: arada en az %i boş satır', (boy, bos) => {
     for (const fiyat of [875_000, 123_456_700]) {
       const e = etiket({ fiyat, eskiFiyat: 234_567_800 });
-      const r = etiketCiz(e, OLCU['50x30']);
-      const bar = etiketYerlesimi(e, OLCU['50x30']).kutular.find((k) => k.tur === 'barkod')!;
-      for (let y = bar.y - 6; y < bar.y; y++) expect(satirNoktalari(r, y).includes(1)).toBe(false);
+      const r = etiketCiz(e, OLCU[boy]);
+      const bar = etiketYerlesimi(e, OLCU[boy]).kutular.find((k) => k.tur === 'barkod')!;
+      for (let y = bar.y - bos; y < bar.y; y++) expect(satirNoktalari(r, y).includes(1)).toBe(false);
     }
   });
 
@@ -204,73 +229,75 @@ describe('yerleşim', () => {
   });
 
   /** Etiketteki ad tam mı, düşen parça var mı; satış fiyatının yazı boyu (em, nokta) */
-  const adVeFiyat = (e: Etiket, boy: RuloBoyu) => {
+  const adVeFiyat = (e: Etiket, boy: OlcuAdi) => {
     const y = etiketYerlesimi(e, OLCU[boy]);
     return { ad: metinler(e, boy, 'ad').join(' '), kisaldi: y.kisaldi, dusen: y.dusen, em: Math.max(...y.kutular.find((k) => k.tur === 'fiyat')!.yazilar.map((x) => x.boy)) };
   };
 
-  it('35 harfli ad 40x30 etikette tam yazar: yedi haneli fiyatta, beş ve altı haneli metre fiyatında; aksanlı, büyük harfli ve kuyruklu renkte, iki etikette de', () => {
+  it.each(['40x30', '40x30 300'] as const)('35 harfli ad %s etikette tam yazar: yedi haneli fiyatta, beş ve altı haneli metre fiyatında; aksanlı, büyük harfli ve kuyruklu renkte, iki etikette de', (boy) => {
     for (const ad of ['Satin Stripe Duvet Cover Set Queen5', 'Örgü Desenli Çift Kişilik Battaniye', 'Quilted Playful Jungle Baby Gym Rug', 'Örgü Pike Takımı Çift Kişilik Çizgi', 'Quilted Jungle 2li İpek Çarşaf Örgü'])
       for (const nitelik of ['Beyaz', 'White', 'Beyaz · 200x220', 'White · 200x220', 'Çağla · 70x140', 'Grey · 200x220'])
         for (const [fiyat, birim] of [[1_104_200, ''], [110_499_200, ''], [1_104_200, '/ m'], [11_004_200, '/ m']] as const)
           for (const eskiFiyat of [null, Math.round(fiyat * 1.2)]) {
             expect(ad).toHaveLength(35);
-            const y = adVeFiyat(etiket({ ad, nitelik, fiyat, birim, eskiFiyat }), '40x30');
+            const y = adVeFiyat(etiket({ ad, nitelik, fiyat, birim, eskiFiyat }), boy);
             expect([y.ad, y.kisaldi, y.dusen], `${ad} ${nitelik} ${fiyat} ${birim} ${eskiFiyat}`).toEqual([ad, false, []]);
           }
   });
 
-  it('ad ancak fiyat 7 mm altına inince sığıyorsa fiyat 6,5 mm yazıya dek küçülür; ona da sığmayan ad kısalır ve fiyat büyük kalır', () => {
+  it.each([['40x30', 52, 56], ['40x30 300', 75, 83]] as const)('%s: ad ancak fiyat 7 mm altına inince sığıyorsa fiyat en az %i nokta yazıya dek küçülür; ona da sığmayan ad kısalır ve fiyat büyük kalır', (boy, enAz, esik) => {
     const x = { fiyat: 1_104_200, eskiFiyat: 1_299_000, nitelik: 'White · 200x220' };
-    const sigan = adVeFiyat(etiket({ ...x, ad: 'Quilted Jungle 2li İpek Çarşaf Örgü' }), '40x30');
-    expect([sigan.kisaldi, sigan.em >= 52 && sigan.em < 56]).toEqual([false, true]);
-    const uzun = adVeFiyat(etiket({ ...x, ad: 'Quilted Jungle 2li İpek Çarşaf Örgü Çift Kişilik Takım Büyük Boy' }), '40x30');
-    expect([uzun.kisaldi, uzun.em >= 56]).toEqual([true, true]);
+    const sigan = adVeFiyat(etiket({ ...x, ad: 'Quilted Jungle 2li İpek Çarşaf Örgü' }), boy);
+    expect([sigan.kisaldi, sigan.em >= enAz && sigan.em < esik], String(sigan.em)).toEqual([false, true]);
+    const uzun = adVeFiyat(etiket({ ...x, ad: 'Quilted Jungle 2li İpek Çarşaf Örgü Çift Kişilik Takım Büyük Boy' }), boy);
+    expect([uzun.kisaldi, uzun.em >= esik]).toEqual([true, true]);
   });
 
-  it('iki satır fiyatı küçültüyorsa ad kısalmaz, yazısı küçülür: 50x30 indirim etiketinde 35 ile 41 harf arası adlar tam, fiyat eşiğin üstünde', () => {
+  it.each([['50x30', 56, 26], ['50x30 300', 83, 39]] as const)('iki satır fiyatı küçültüyorsa ad kısalmaz, yazısı küçülür: %s indirim etiketinde 35 ile 41 harf arası adlar tam, fiyat eşiğin üstünde', (boy, esik, adBoyu) => {
     const ADLAR_UZUN = ['Embroidered Cotton Duvet Cover Set King', 'Quilted Waterproof Mattress Protector Jug', 'Çiğdem Desenli Çift Kişilik Nevresim Ağ', 'HEAVY WAFFLE BATH TOWEL SET QUEEN Ş'];
     for (const ad of ADLAR_UZUN)
       for (const nitelik of ['White · 200x220', 'Grey · 200x220', 'Çağla · 70x140'])
         for (const [fiyat, eskiFiyat] of [[110_499_200, 130_000_000], [1_104_200, 1_299_000]] as const) {
-          const y = adVeFiyat(etiket({ ad, nitelik, fiyat, eskiFiyat }), '50x30');
+          const y = adVeFiyat(etiket({ ad, nitelik, fiyat, eskiFiyat }), boy);
           expect([y.ad, y.kisaldi, y.dusen], `${ad} ${nitelik} ${fiyat}`).toEqual([ad, false, []]);
-          expect(y.em).toBeGreaterThanOrEqual(56);
+          expect(y.em).toBeGreaterThanOrEqual(esik);
         }
     // Yer varken yazı küçülmez: aynı ad ürün etiketinde iki satırda ve en büyük boyunda
     const adYazilari = (eskiFiyat: number | null) =>
-      etiketYerlesimi(etiket({ ad: ADLAR_UZUN[0]!, nitelik: 'White · 200x220', fiyat: 1_104_200, eskiFiyat }), OLCU['50x30'])
+      etiketYerlesimi(etiket({ ad: ADLAR_UZUN[0]!, nitelik: 'White · 200x220', fiyat: 1_104_200, eskiFiyat }), OLCU[boy])
         .kutular.filter((k) => k.tur === 'ad')
         .map((k) => k.yazilar[0]!.boy);
-    expect(adYazilari(null)).toEqual([26, 26]);
-    expect(adYazilari(1_299_000)[0]).toBeLessThan(26);
+    expect(adYazilari(null)).toEqual([adBoyu, adBoyu]);
+    expect(adYazilari(1_299_000)[0]).toBeLessThan(adBoyu);
   });
 
   it('adın ikinci satırı satış fiyatını eşiğin altına indirmez: iki satırda rakam en az 5,4 mm (indirimde 5,1) ya da ene sığan kadar', () => {
-    for (const boy of BOYLAR)
+    for (const boy of HEPSI)
       for (const nitelik of ['', 'Beyaz · 200x220'])
         for (const eskiFiyat of [null, 1_299_000])
           for (const n of [1, 2, 4]) {
             const ad = 'Pamuklu Nevresim Takımı Çift Kişilik '.repeat(n).trim();
             const e = etiket({ ad, nitelik, fiyat: 1_104_200, eskiFiyat });
             const em = (x: Etiket) => Math.max(...etiketYerlesimi(x, OLCU[boy]).kutular.find((k) => k.tur === 'fiyat')!.yazilar.map((y) => y.boy));
-            if (metinler(e, boy, 'ad').length === 2) expect(em(e), `${boy} ${n} ${eskiFiyat}`).toBeGreaterThanOrEqual(Math.min(eskiFiyat ? 56 : 60, em({ ...e, ad: '', nitelik: '', eskiFiyat: null })));
+            if (metinler(e, boy, 'ad').length === 2) expect(em(e), `${boy} ${n} ${eskiFiyat}`).toBeGreaterThanOrEqual(Math.min(OLCU[boy].nokta === NOKTA_300 ? (eskiFiyat ? 83 : 89) : eskiFiyat ? 56 : 60, em({ ...e, ad: '', nitelik: '', eskiFiyat: null })));
           }
   });
 
   it('indirim etiketinin çizgileri 30 mm ruloda 5 mm, satış fiyatı büyük; 40 mm ruloda ürün etiketindeki boyda', () => {
-    const olc = (boy: RuloBoyu, eskiFiyat: number | null) => {
+    const olc = (boy: OlcuAdi, eskiFiyat: number | null) => {
       const y = etiketYerlesimi(etiket({ ad: 'Satin Stripe Duvet Cover Set Queen5', nitelik: 'White · 200x220', fiyat: 1_104_200, eskiFiyat }), OLCU[boy]);
       return [y.kutular.find((k) => k.tur === 'barkod')!.boy, Math.round(Math.max(...y.kutular.find((k) => k.tur === 'fiyat')!.yazilar.map((x) => x.boy)) * 0.73) / 8];
     };
     expect(olc('50x30', null)).toEqual([52, 8.125]);
     expect(olc('50x30', 1_299_000)).toEqual([40, 7.5]);
     expect(olc('40x30', 1_299_000)[0]).toBe(40);
-    for (const boy of ['58x40', '60x40'] as const) expect(olc(boy, 1_299_000)[0]).toBe(olc(boy, null)[0]);
+    for (const boy of ['58x40', '60x40', '58x40 300', '60x40 300'] as const) expect(olc(boy, 1_299_000)[0]).toBe(olc(boy, null)[0]);
+    // 300 dpi: 6,5 ve 5 mm çizgi
+    expect([olc('50x30 300', null)[0], olc('50x30 300', 1_299_000)[0], olc('40x30 300', 1_299_000)[0]]).toEqual([77, 59, 59]);
   });
 
   it('büyük tutar kısalmaz: para birimi küçük, sayı büyük, üçü aynı tabanda; birim fiyatın yanında', () => {
-    for (const boy of BOYLAR) {
+    for (const boy of HEPSI) {
       expect(metinler(etiket({ fiyat: 987_654_300, birim: etiketBirimi('metre') }), boy, 'fiyat')).toEqual(['KES 9,876,543 / m']);
       expect(metinler(etiket({ fiyat: 1_234_567_890, para: TRY }), boy, 'fiyat')).toEqual(['₺ 12.345.678,90']);
       const [simge, sayi, birim] = etiketYerlesimi(etiket({ fiyat: 987_654_300, birim: '/ kg' }), OLCU[boy]).kutular.find((k) => k.tur === 'fiyat')!.yazilar;
@@ -286,12 +313,12 @@ describe('yerleşim', () => {
     expect(metinler(etiket({ barkod: null, sku: 'ORN-42' }), '50x30', 'kod')).toEqual(['ORN-42']);
     expect(turler(etiket({ barkod: null, nitelik: '' }))).toEqual(['ad', 'fiyat']);
     expect(metinler(etiket({ barkod: '4006381333932', sku: 'ORN-42' }), '50x30', 'kod')).toEqual(['4006381333932']);
-    const neden = (barkod: string | null, boy: RuloBoyu = '50x30') => etiketYerlesimi(etiket({ barkod }), OLCU[boy]).barkodNedeni;
+    const neden = (barkod: string | null, boy: OlcuAdi = '50x30') => etiketYerlesimi(etiket({ barkod }), OLCU[boy]).barkodNedeni;
     expect([neden(null), neden('4006381333932'), neden('ŞAL-1'), neden('X'.repeat(30)), neden('4006381333931')]).toEqual(['yok', 'saglama', 'karakter', 'uzun', null]);
     expect([neden('ORNEK-ABCDEFGH', '40x30'), neden('ORNEK-ABCDEFGH', '60x40')]).toEqual(['uzun', null]);
   });
 
-  it.each(BOYLAR)('%s: uzun kod önce küçülür, yine sığmazsa ortasından kısalır ve söylenir; yalnız sonu farklı iki kod karışmaz', (boy) => {
+  it.each(HEPSI)('%s: uzun kod önce küçülür, yine sığmazsa ortasından kısalır ve söylenir; yalnız sonu farklı iki kod karışmaz', (boy) => {
     const yer = (x: Partial<Etiket>) => etiketYerlesimi(etiket(x), OLCU[boy]);
     const kodYazisi = (x: Partial<Etiket>) => yer(x).kutular.find((k) => k.tur === 'kod')!.yazilar[0]!;
     const tamBoy = kodYazisi({ barkod: null, sku: 'ORN-42' }).boy;
@@ -304,7 +331,7 @@ describe('yerleşim', () => {
       const uzun = `${'ORNEK-'.repeat(9)}200X220`;
       expect(kodYazisi(alan(uzun)).metin).toMatch(/^ORNEK-ORNEK.*….*-200X220$/);
       expect(kodYazisi(alan(uzun)).boy).toBeLessThan(tamBoy);
-      expect(kodYazisi(alan(uzun)).boy).toBeGreaterThanOrEqual(1.8 * 8);
+      expect(kodYazisi(alan(uzun)).boy).toBeGreaterThanOrEqual(1.8 * OLCU[boy].nokta);
       expect([yer(alan(uzun)).kodKisaldi, yer(alan(uzun)).kisaldi]).toEqual([true, false]);
     }
     expect([kodYazisi({}).boy, yer({}).kodKisaldi, yer({ barkod: null }).kodKisaldi]).toEqual([tamBoy, false, false]);
@@ -312,9 +339,9 @@ describe('yerleşim', () => {
 });
 
 describe('barkod görüntüden okunur', () => {
-  const MODUL: Record<RuloBoyu, number> = { '40x30': 2, '50x30': 3, '58x40': 3, '60x40': 3 };
+  const MODUL: Record<OlcuAdi, number> = { '40x30': 2, '50x30': 3, '58x40': 3, '60x40': 3, '40x30 300': 4, '50x30 300': 4, '58x40 300': 4, '60x40 300': 4 };
 
-  it.each(BOYLAR)('%s: EAN-13, UPC-A ve EAN-8 bütün satırlarda; modül tam nokta, sessiz alan yeter', (boy) => {
+  it.each(HEPSI)('%s: EAN-13, UPC-A ve EAN-8 bütün satırlarda; modül tam nokta, sessiz alan yeter', (boy) => {
     // On ilk hanenin on ayrı dizilişi
     const ean13 = ['4006381333931', '2000000000015', '0012345678905', '1234567890128', '3012345678902', '5901234123457', '6001234567899', '7612345678900', '8690000000012', '9780201379624'];
     for (const kod of ean13) {
@@ -328,17 +355,17 @@ describe('barkod görüntüden okunur', () => {
     }
     // UPC-A başına sıfır eklenmiş EAN-13 olarak okunur (kasada denktir)
     expect(eanCoz(barkodSatirlari(etiket({ barkod: '036000291452' }), boy)[9]!)?.kod).toBe('0036000291452');
-    expect(eanCoz(barkodSatirlari(etiket({ barkod: '96385074' }), boy)[9]!)).toMatchObject({ kod: '96385074', modul: 3 });
+    expect(eanCoz(barkodSatirlari(etiket({ barkod: '96385074' }), boy)[9]!)).toMatchObject({ kod: '96385074', modul: OLCU[boy].nokta === NOKTA_300 ? 4 : 3 });
   });
 
-  it.each(BOYLAR)('%s: Code 128 (harfli, rakamlı, karışık)', (boy) => {
+  it.each(HEPSI)('%s: Code 128 (harfli, rakamlı, karışık)', (boy) => {
     for (const kod of ['ORN-0123', '12345', '1234567890', 'A1b2C3', 'ab~!#1', 'AB-123456']) {
       const okunan = barkodSatirlari(etiket({ barkod: kod }), boy).map((s) => satirCoz(s));
       expect([...new Set(okunan)]).toEqual([kod]);
     }
   });
 
-  it.each(BOYLAR)('%s: gerçek okuyucu bütün etikette tek barkod bulur ve kodu okur; düz, indirimli, dik ve baş aşağı', async (boy) => {
+  it.each(HEPSI)('%s: gerçek okuyucu bütün etikette tek barkod bulur ve kodu okur; düz, indirimli, dik, baş aşağı ve kaydırılmış', async (boy) => {
     // UPC-A'yı okuyucu başına sıfır eklenmiş EAN-13 olarak da verebilir (kasada denktir)
     const kodlar: [string, RegExp][] = [
       ['4006381333931', /^EAN-?13 4006381333931$/],
@@ -349,9 +376,9 @@ describe('barkod görüntüden okunur', () => {
     ];
     for (const [barkod, beklenen] of kodlar)
       for (const eskiFiyat of [null, 1_250_000])
-        for (const ters of [false, true]) {
-          const okunan = await okuyucu(rasterAyarla(etiketCiz(etiket({ barkod, eskiFiyat }), OLCU[boy]), { sag: 0, asagi: 0, ters }));
-          expect(okunan, `${barkod} ${eskiFiyat} ${ters}`).toEqual([expect.stringMatching(beklenen)]);
+        for (const [ters, sag, asagi] of [[false, 0, 0], [true, 0, 0], [false, 0.5, -0.5], [true, -0.5, 0.5]] as const) {
+          const okunan = await okuyucu(rasterAyarla(etiketCiz(etiket({ barkod, eskiFiyat }), OLCU[boy]), { sag, asagi, ters }, OLCU[boy]));
+          expect(okunan, `${barkod} ${eskiFiyat} ${ters} ${sag}`).toEqual([expect.stringMatching(beklenen)]);
         }
     // Çizilmeyen barkodun etiketinde okuyucunun bulacağı bir şey yok
     for (const barkod of ['4006381333932', null]) expect(await okuyucu(etiketCiz(etiket({ barkod }), OLCU[boy]))).toEqual([]);
@@ -359,7 +386,7 @@ describe('barkod görüntüden okunur', () => {
 
   it('baş aşağı etikette barkod sağdan sola aynı koddur', () => {
     const e = etiket();
-    const r = rasterAyarla(etiketCiz(e, OLCU['50x30']), { sag: 0, asagi: 0, ters: true });
+    const r = rasterAyarla(etiketCiz(e, OLCU['50x30']), { sag: 0, asagi: 0, ters: true }, OLCU['50x30']);
     const bar = etiketYerlesimi(e, OLCU['50x30']).kutular.find((k) => k.tur === 'barkod')!;
     expect(eanCoz(satirNoktalari(r, r.height - 1 - bar.y - 4).reverse())?.kod).toBe('4006381333931');
   });
@@ -403,7 +430,7 @@ describe('indirim', () => {
     expect([null, 800_000, 875_000, 875_001].map((eskiFiyat) => etiketTuru(etiket({ eskiFiyat })))).toEqual(['urun', 'urun', 'urun', 'indirim']);
   });
 
-  it.each(BOYLAR)('%s: eski fiyatın üstünde boydan boya çizgi, yanında siyah zeminde beyaz yüzde', (boy) => {
+  it.each(HEPSI)('%s: eski fiyatın üstünde boydan boya çizgi, yanında siyah zeminde beyaz yüzde', (boy) => {
     const e = etiket({ eskiFiyat: 1_250_000 });
     const y = etiketYerlesimi(e, OLCU[boy]);
     const r = etiketCiz(e, OLCU[boy]);
@@ -411,7 +438,7 @@ describe('indirim', () => {
     expect(metinler(e, boy, 'rozet')).toEqual(['-30%']);
     const eski = y.kutular.find((k) => k.tur === 'eski')!;
     const cizgi = Array.from({ length: eski.boy }, (_, i) => eski.y + i).filter((j) => satirNoktalari(r, j).slice(eski.x, eski.x + eski.en).every((v) => v === 1));
-    expect(cizgi).toHaveLength(boy.endsWith('30') ? 2 : 3);
+    expect(cizgi).toHaveLength((alcakMi(boy) ? 2 : 3) + (OLCU[boy].nokta === NOKTA_300 ? 1 : 0));
     // Çizgi rakam boyunun ortasındadır
     const taban = eski.y + eski.yazilar[0]!.y;
     expect(Math.abs(taban - cizgi[1]! - eski.yazilar[0]!.boy * 0.365)).toBeLessThan(2);
@@ -430,12 +457,12 @@ describe('indirim', () => {
 
   it('yer daralınca önce rozet, sonra renk ve ebat düşer; fiyat ve barkod kalır', () => {
     const e = etiket({ eskiFiyat: 1_250_000 });
-    const dar = etiketYerlesimi({ ...e, barkod: '96385074' }, { rulo: { en: 27, boy: 30, bosluk: 2 }, enCok: null });
+    const dar = etiketYerlesimi({ ...e, barkod: '96385074' }, { rulo: { en: 27, boy: 30, bosluk: 2 }, enCok: null, nokta: NOKTA_203 });
     expect([dar.dusen, dar.barkodNedeni]).toEqual([['rozet'], null]);
-    const basik = etiketYerlesimi(e, { rulo: { en: 50, boy: 24, bosluk: 2 }, enCok: null });
+    const basik = etiketYerlesimi(e, { rulo: { en: 50, boy: 24, bosluk: 2 }, enCok: null, nokta: NOKTA_203 });
     expect(basik.dusen).toEqual(['nitelik']);
     expect(basik.kutular.map((k) => k.tur).sort()).toEqual(['ad', 'barkod', 'eski', 'fiyat', 'kod', 'rozet']);
-    for (const b of BOYLAR) expect(etiketYerlesimi(e, OLCU[b]).dusen).toEqual([]);
+    for (const b of HEPSI) expect(etiketYerlesimi(e, OLCU[b]).dusen).toEqual([]);
   });
 });
 
@@ -502,6 +529,7 @@ describe('yazı', () => {
 });
 
 describe('yazıcının ayarı', () => {
+  const D203 = { nokta: NOKTA_203 };
   const nokta = (x: number, y: number): Raster => {
     const r: Raster = { width: 32, height: 24, bits: new Uint8Array(4 * 24) };
     r.bits[y * 4 + (x >> 3)] = 0x80 >> (x & 7);
@@ -511,22 +539,24 @@ describe('yazıcının ayarı', () => {
 
   it('kaydırma 0,5 mm = 4 nokta, taşan kesilir; ayar yoksa görüntü aynı nesne', () => {
     const r = nokta(3, 5);
-    expect(rasterAyarla(r, { sag: 0, asagi: 0, ters: false })).toBe(r);
-    expect(yerler(rasterAyarla(r, { sag: 0.5, asagi: 2, ters: false }))).toEqual(['7,21']);
-    expect(yerler(rasterAyarla(r, { sag: -0.5, asagi: 0, ters: false }))).toEqual([]);
+    expect(rasterAyarla(r, { sag: 0, asagi: 0, ters: false }, D203)).toBe(r);
+    expect(yerler(rasterAyarla(r, { sag: 0.5, asagi: 2, ters: false }, D203))).toEqual(['7,21']);
+    expect(yerler(rasterAyarla(r, { sag: -0.5, asagi: 0, ters: false }, D203))).toEqual([]);
     expect(yerler(r)).toEqual(['3,5']);
+    // 300 dpi: 0,5 mm 6, 1 mm 12 nokta
+    expect(yerler(rasterAyarla(r, { sag: 0.5, asagi: 1, ters: false }, { nokta: NOKTA_300 }))).toEqual(['9,17']);
   });
 
   it('baş aşağı: 180 derece; kaydırma çevirmeden sonra, kâğıda göre', () => {
     const r = nokta(3, 5);
-    expect(yerler(rasterAyarla(r, { sag: 0, asagi: 0, ters: true }))).toEqual(['28,18']);
-    expect(yerler(rasterAyarla(r, { sag: -0.5, asagi: 0.5, ters: true }))).toEqual(['24,22']);
+    expect(yerler(rasterAyarla(r, { sag: 0, asagi: 0, ters: true }, D203))).toEqual(['28,18']);
+    expect(yerler(rasterAyarla(r, { sag: -0.5, asagi: 0.5, ters: true }, D203))).toEqual(['24,22']);
     const e = etiketCiz(etiket(), OLCU['50x30']);
-    const iki = rasterAyarla(rasterAyarla(e, { sag: 0, asagi: 0, ters: true }), { sag: 0, asagi: 0, ters: true });
+    const iki = rasterAyarla(rasterAyarla(e, { sag: 0, asagi: 0, ters: true }, D203), { sag: 0, asagi: 0, ters: true }, D203);
     expect(ozet(iki)).toBe(ozet(e));
   });
 
-  it.each(BOYLAR)('%s: kaydırma yazıyı ya da çizgiyi etiketin dışına taşırsa söylenir; 1 mm her yöne sığar, 2 mm yukarı ve aşağı kesilir', (boy) => {
+  it.each(HEPSI)('%s: kaydırma yazıyı ya da çizgiyi etiketin dışına taşırsa söylenir; 1 mm her yöne sığar, 2 mm yukarı ve aşağı kesilir', (boy) => {
     const tumu = (r: Raster) => say(r, { x: 0, y: 0, en: r.width, boy: r.height });
     const adimlar = Array.from({ length: 9 }, (_, i) => -2 + i * 0.5);
     for (const e of [etiket({ fiyat: 987_654_300, birim: '/ kg' }), etiket({ eskiFiyat: 1_250_000 })]) {
@@ -534,9 +564,9 @@ describe('yazıcının ayarı', () => {
       for (const ters of [false, true]) {
         for (const [sag, asagi] of [...adimlar.map((a) => [a, 0]), ...adimlar.map((a) => [0, a]), [2, 2], [-2, -2]] as [number, number][]) {
           const a = { sag, asagi, ters };
-          expect([a, ayarTasiyor(r, a)]).toEqual([a, tumu(rasterAyarla(r, a)) < tumu(r)]);
-          if (Math.abs(sag) <= 1 && Math.abs(asagi) <= 1) expect([a, ayarTasiyor(r, a)]).toEqual([a, false]);
-          if (Math.abs(asagi) === 2) expect([a, ayarTasiyor(r, a)]).toEqual([a, true]);
+          expect([a, ayarTasiyor(r, a, OLCU[boy])]).toEqual([a, tumu(rasterAyarla(r, a, OLCU[boy])) < tumu(r)]);
+          if (Math.abs(sag) <= 1 && Math.abs(asagi) <= 1) expect([a, ayarTasiyor(r, a, OLCU[boy])]).toEqual([a, false]);
+          if (Math.abs(asagi) === 2) expect([a, ayarTasiyor(r, a, OLCU[boy])]).toEqual([a, true]);
         }
       }
     }
@@ -544,7 +574,7 @@ describe('yazıcının ayarı', () => {
 });
 
 /** Etiketin görüntüsü bilerek değişince güncellenir: önce yeni görüntüye bakılır */
-const KILITLI: Record<RuloBoyu, Record<string, string>> = {
+const KILITLI: Record<OlcuAdi, Record<string, string>> = {
   '40x30': {
     'KES, düz': 'e8de36f1099b0872543a8928c2cf4ed07e9be530e1bdd59ad7b6eb8b5d63be2d',
     'KES, indirimli': '397556674d982950e21683ed2428197a8707276968692f9f0f75fe791e591c13',
@@ -569,13 +599,37 @@ const KILITLI: Record<RuloBoyu, Record<string, string>> = {
     'TRY, düz, metre': 'a82b0b6063f0db3de468d60d9fd4590e0c9e3a109e8dcf3b56972dc0bf37146f',
     'TRY, indirimli': '3ddbf8e9284e8c922334457f78e16cf078dea0d9a4be02e597738f783e23a0da',
   },
+  '40x30 300': {
+    'KES, düz': '635f5df0bf3f270933ff6c85a7700a5799cacf99382f3b6fce10cc58ea3efac3',
+    'KES, indirimli': '9678f4c0e67a6d9b08bbd36fee3ed5cbb9ec357106165534d3edcf742847d71b',
+    'TRY, düz, metre': 'df4974e5ea4023054c13ee643092caddeae20d30ddefc45f53a3de759f999f5e',
+    'TRY, indirimli': '36a8024962ba1bcab407f383a7ec47e40fd698fc800035fff10a57863a705b05',
+  },
+  '50x30 300': {
+    'KES, düz': '8be815ecd4cf88bf5ce35490e5c299818bd0126060ad8f89e2e492a4335f8924',
+    'KES, indirimli': '53c94d13be56abdfe392b684030e273cea8d12dfe83a85bda41c9bf098cbbc61',
+    'TRY, düz, metre': '8d65be510a4792eb4a814ed305a96eee93199dc6bf5121f6db5aa7b728427d79',
+    'TRY, indirimli': '2773e4e0e7adbd9cdce117f0db7c8dcaeecea59687c09154e072fed1edf63935',
+  },
+  '58x40 300': {
+    'KES, düz': '8fa4b2dd36bc0d8f317ce9f15ca47c667c3e7d0466fa87fc0eeedd95312ee2ad',
+    'KES, indirimli': 'f8b7cbdf4f6310030395e4792cd4fca8e4ddb79367a5ef4ee452b40c042227b2',
+    'TRY, düz, metre': '3b5feabb22e8d16450151405410b29a90c83fc5c2b886e1e2c72e82bb1e76a8e',
+    'TRY, indirimli': 'ae6c3c4d8ba929c63adca2a0dd6b45f8d398fc2c553977bd1a6fe934b6d3b157',
+  },
+  '60x40 300': {
+    'KES, düz': '6704f8e90d8fd34f5a3b4eb374b11b97a20e1026964b790392d0517e91f4dd8b',
+    'KES, indirimli': '76729035b5171707859ca2653091ad0029b8952c06fc3c187f3ac0a8ceef3606',
+    'TRY, düz, metre': 'ca852459e885a395515ca8840be4246f25dad9dbfb92b43150616798362c7a42',
+    'TRY, indirimli': '73ead4db5b805f07c54157f8a611ae9fd8ce998fd488f4432d877df7516957e9',
+  },
 };
 
 describe('deneme etiketi ve satırdaki barkod uyarısı', () => {
   it.each(Object.entries(OLCU))('%s: deneme etiketinin çerçevesi içeride, barkodu okunur', async (_ad, olcu) => {
     const r = denemeEtiketi(olcu, 'Test label');
     for (let x = 0; x < r.width; x++) expect(siyahMi(r, x, 0) || siyahMi(r, x, r.height - 1)).toBe(false);
-    expect(siyahMi(r, r.width >> 1, 9)).toBe(true);
+    expect([7, 8, 10, 11, 12, 15, 16].filter((y) => siyahMi(r, r.width >> 1, y))).toEqual(olcu.nokta === NOKTA_300 ? [12, 15] : [8, 10]);
     expect(await okuyucu(r)).toEqual(['EAN13 2000000000008']);
   });
 
@@ -588,22 +642,29 @@ describe('deneme etiketi ve satırdaki barkod uyarısı', () => {
 
 describe('baskı kafasından geniş rulo', () => {
   it('etiket kafanın genişliğinde çizilir: 60 x 40, 56 mm kafada 448 x 320; dar ruloda bir şey değişmez', () => {
-    const r = etiketCiz(etiket(), { rulo: RULO_HAZIR['60x40'], enCok: 56 });
+    const r = etiketCiz(etiket(), { rulo: RULO_HAZIR['60x40'], enCok: 56, nokta: NOKTA_203 });
     expect([r.width, r.height]).toEqual([448, 320]);
-    expect(etiketCiz(etiket(), { rulo: RULO_HAZIR['58x40'], enCok: 56 }).width).toBe(448);
-    for (const boy of ['40x30', '50x30'] as const) expect(ozet(etiketCiz(etiket(), { rulo: RULO_HAZIR[boy], enCok: 56 }))).toBe(ozet(etiketCiz(etiket(), OLCU[boy])));
-    expect(etiketCiz(etiket(), { rulo: RULO_HAZIR['50x30'], enCok: 48 }).width).toBe(384);
+    expect(etiketCiz(etiket(), { rulo: RULO_HAZIR['58x40'], enCok: 56, nokta: NOKTA_203 }).width).toBe(448);
+    for (const boy of ['40x30', '50x30'] as const) expect(ozet(etiketCiz(etiket(), { rulo: RULO_HAZIR[boy], enCok: 56, nokta: NOKTA_203 }))).toBe(ozet(etiketCiz(etiket(), OLCU[boy])));
+    expect(etiketCiz(etiket(), { rulo: RULO_HAZIR['50x30'], enCok: 48, nokta: NOKTA_203 }).width).toBe(384);
+  });
+
+  it('300 dpi, 54 mm kafa: 60 x 40 ve 58 x 40 632 x 472 çizilir', () => {
+    for (const rulo of ['60x40', '58x40'] as const) {
+      const r = etiketCiz(etiket(), baskiOlcusu({ rulo, enCok: 54, nokta: NOKTA_300 }));
+      expect([r.width, r.height]).toEqual([632, 472]);
+    }
   });
 
   it('dar çizilen etikette her parça içeride, barkod okunur; deneme etiketi rulonun boyunu yazar', async () => {
-    for (const enCok of [48, 56])
+    for (const [enCok, nokta] of [[48, NOKTA_203], [56, NOKTA_203], [48, NOKTA_300], [54, NOKTA_300]] as const)
       for (const rulo of Object.values(RULO_HAZIR)) {
-        const o = { rulo, enCok };
+        const o = { rulo, enCok, nokta };
         const y = etiketYerlesimi(etiket(), o);
         for (const k of y.kutular) expect(k.x >= 0 && k.x + k.en <= y.en, `${rulo.en} ${enCok} ${k.tur}`).toBe(true);
         expect(await okuyucu(etiketCiz(etiket(), o))).toHaveLength(1);
         const d = denemeEtiketi(o, 'Test label');
-        expect(d.width).toBe(Math.min(rulo.en, enCok) * 8);
+        expect(d.width).toBe(Math.floor((Math.min(rulo.en, enCok) * nokta) / 8) * 8);
         expect(await okuyucu(d)).toEqual(['EAN13 2000000000008']);
       }
   });

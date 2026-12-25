@@ -22,7 +22,7 @@ const turAdi = (e: Etiket): EtiketAnahtari => `etiket.tur.${etiketTuru(e)}`;
 function EtiketTuvali({ etiket, ayar }: { etiket: Etiket; ayar: EtiketAyariDTO }) {
   const t = useEtiketT();
   const tuval = useRef<HTMLCanvasElement>(null);
-  const raster = useMemo(() => rasterAyarla(etiketCiz(etiket, baskiOlcusu(ayar)), ayar), [etiket, ayar]);
+  const raster = useMemo(() => rasterAyarla(etiketCiz(etiket, baskiOlcusu(ayar)), ayar, ayar), [etiket, ayar]);
 
   useEffect(() => {
     const el = tuval.current;
@@ -88,4 +88,4 @@ export function EtiketOnizlemesi({ etiketler, ayar, not_ }: { etiketler: readonl
 }
 
 /** Kaydırma önizlemedeki etiketin bir kenarını kesiyor mu */
-export const kaydirmaTasiyor = (etiket: Etiket | null, ayar: EtiketAyariDTO): boolean => !!etiket && ayarTasiyor(etiketCiz(etiket, baskiOlcusu(ayar)), ayar);
+export const kaydirmaTasiyor = (etiket: Etiket | null, ayar: EtiketAyariDTO): boolean => !!etiket && ayarTasiyor(etiketCiz(etiket, baskiOlcusu(ayar)), ayar, ayar);

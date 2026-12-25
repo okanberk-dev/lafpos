@@ -1,9 +1,9 @@
 import { EventEmitter } from 'node:events';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RULO_HAZIR } from '@shared/etiket';
-import { etiketCiz, rasterAyarla } from '@shared/etiket-cizim';
-import { etiketBaytlari } from '@shared/etiket-dil';
+import { baskiOlcusu, NOKTA_203, NOKTA_300, RULO_HAZIR } from '@shared/etiket';
+import { denemeEtiketi, etiketCiz, rasterAyarla } from '@shared/etiket-cizim';
+import { etiketBaytlari, zplHizala } from '@shared/etiket-dil';
 import type { DenemeSonucuDTO, EtiketEkraniDTO, EtiketIsiDTO, EtiketListesiDTO, EtiketOnizlemeDTO } from '@shared/etiket-ekrani';
 import { ROLE_DEFAULTS } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
@@ -260,7 +260,7 @@ describe('mağaza', () => {
     const is = await bekle('bitti');
     expect(is).toMatchObject({ gonderilen: 8, toplam: 8, atlanan: [] });
     const [b] = (await h.ok<EtiketOnizlemeDTO>('kasa', 'POST', '/etiket/onizleme', { productIds: ['b'] })).etiketler;
-    const raster = rasterAyarla(etiketCiz(b!.etiket!, { rulo: RULO_HAZIR['50x30'], enCok: null }), { sag: 0.5, asagi: 0, ters: true });
+    const raster = rasterAyarla(etiketCiz(b!.etiket!, { rulo: RULO_HAZIR['50x30'], enCok: null, nokta: NOKTA_203 }), { sag: 0.5, asagi: 0, ters: true }, { nokta: NOKTA_203 });
     const beklenen = (kopya: number) => Buffer.from(etiketBaytlari('tspl', raster, { rulo: RULO_HAZIR['50x30'], kopya, koyuluk: 'koyu' })).toString('base64');
     expect(y.yazilan.slice(0, 2).map((v) => Buffer.from(v).toString('base64'))).toEqual([beklenen(5), beklenen(2)]);
     expect(y.yazilan).toHaveLength(3);
@@ -876,7 +876,7 @@ describe('yazıcının seçilmesi', () => {
   });
 
   it('kendiliğinden bağlanan yazıcının kimliği okununca basılamayan model çıkarsa bırakılır', async () => {
-    const z = cihaz({ ad: 'Zebra ZTC', uretici: 'Zebra Technologies', model: 'ZTC ZD421-300dpi ZPL', id1284: 'MFG:Zebra Technologies;MDL:ZTC ZD421-300dpi ZPL;CMD:ZPL;', kapi: 'USB006', kuyruklar: [{ ad: 'ZDesigner ZD421', surucu: 'ZDesigner ZD421' }] });
+    const z = cihaz({ ad: 'Zebra ZTC', uretici: 'Zebra Technologies', model: 'ZTC ZT411-600dpi ZPL', id1284: 'MFG:Zebra Technologies;MDL:ZTC ZT411-600dpi ZPL;CMD:ZPL;', kapi: 'USB006', kuyruklar: [{ ad: 'ZDesigner ZD421', surucu: 'ZDesigner ZD421' }] });
     expect((await tak(okunmadan(z))).bagli).toEqual({ ad: 'ZDesigner ZD421' });
     expect(await tak(z)).toMatchObject({ bagli: null, kopuk: null, cihazlar: [{ sinif: 'desteklenmiyor', neden: 'cozunurluk' }] });
     expect(await tak(z, XP420)).toMatchObject({ bagli: { ad: 'Xprinter XP-420B' } });
@@ -1010,7 +1010,7 @@ describe('yazıcının seçilmesi', () => {
   it('genel sürücüyle kurulan etiket yazıcısı USB kimliğinden tanınır, fişler ona gitmez; köprü kapalıyken de', async () => {
     const GENEL = { ad: 'Generic / Text Only', surucu: 'Generic / Text Only' };
     const fis = async () => (await h.ok<{ effective: string | null }>('patron', 'GET', '/admin/yazici')).effective;
-    for (const model of ['ZD421-300dpi ZPL', 'LP2844']) {
+    for (const model of ['ZT411-600dpi ZPL', 'LP2844']) {
       vt.db.delete(vt.schema.syncState).where(eq(vt.schema.syncState.key, 'etiket.yazici')).run();
       yaziciModulu.etiketKoprusunuKur((y = new SahteKopru()));
       y.liste = [];
@@ -1077,9 +1077,9 @@ describe('yazıcının seçilmesi', () => {
   });
 
   describe('kimliği okunduktan sonra başka programın tuttuğu Zebra', () => {
-    const Z = zebra('ZT410', { kuyruklar: [{ ad: 'ZDesigner ZT410', surucu: 'ZDesigner ZT410' }] });
+    const Z = zebra('ZT410-203dpi ZPL', { kuyruklar: [{ ad: 'ZDesigner ZT410', surucu: 'ZDesigner ZT410' }] });
     const tutuluyor = async () => (await ekran()).yazici.cihazlar[0]!.baskaProgram;
-    const UC_YUZ = 'ZT410-300dpi,V92.21.26Z,12,65536KB';
+    const ALTI_YUZ = 'ZT410-600dpi,V92.21.26Z,24,65536KB';
 
     it('ulaşmayan soru deneme sayılmaz; kart söyler, bırakılınca sorulur', async () => {
       y.baskasinda = true;
@@ -1088,7 +1088,7 @@ describe('yazıcının seçilmesi', () => {
       await vi.waitFor(() => expect(y.ulasmayan.length).toBeGreaterThan(4));
       // İlk soru ulaşmayınca yazıcıya yalnız bakılır
       expect(y.ulasmayan.filter((n) => n > 0)).toHaveLength(1);
-      y.kimlik = UC_YUZ;
+      y.kimlik = ALTI_YUZ;
       y.baskasinda = false;
       await vi.waitFor(async () => expect((await ekran()).yazici).toMatchObject({ bagli: null, cihazlar: [{ sinif: 'desteklenmiyor', neden: 'cozunurluk', baskaProgram: false }] }));
       expect(y.kimlikSorulan).toEqual([Z.yol]);
@@ -1100,7 +1100,7 @@ describe('yazıcının seçilmesi', () => {
         y.baskasinda = true;
         await tak(Z);
         await vi.waitFor(async () => expect(await tutuluyor()).toBe(true));
-        y.kimlik = UC_YUZ;
+        y.kimlik = ALTI_YUZ;
         y.baskasinda = false;
         await tak({ ...Z, kuyruklar: [] });
         await vi.waitFor(async () => expect((await ekran()).yazici.cihazlar[0]).toMatchObject({ neden: 'cozunurluk', baskaProgram: false }));
@@ -1155,7 +1155,7 @@ describe('yazıcının seçilmesi', () => {
     const Z = zebra('ZT410', { kuyruklar: [{ ad: 'ZDesigner ZT410', surucu: 'ZDesigner ZT410' }] });
     expect((await tak({ ...okunmadan(Z), hata: '32: x' })).bagli).not.toBeNull();
     await baytGitmedi();
-    y.kimlik = 'ZT410-300dpi,V92.21.26Z,12,65536KB';
+    y.kimlik = 'ZT410-600dpi,V92.21.26Z,24,65536KB';
     await tak({ ...Z, kuyruklar: [] });
     await vi.waitFor(async () => expect((await ekran()).yazici).toMatchObject({ bagli: null, cihazlar: [{ sinif: 'desteklenmiyor', neden: 'cozunurluk' }] }));
     expect(y.kimlikSorulan).toEqual([Z.yol]);
@@ -1172,6 +1172,7 @@ describe('yazıcının seçilmesi', () => {
 
   describe('kimlik sorusu sürerken gelen istek yanıtı bekler', () => {
     const DAR = 'ZD611-203dpi,V93.21.26Z,8,8192KB';
+    const ALTI_YUZ = 'ZT411-600dpi,V93.21.26Z,24,8192KB';
     let birak: () => void;
     const takVeTut = async (rulo: string, kimlikYaniti: string) => {
       await sec({ rulo });
@@ -1189,7 +1190,7 @@ describe('yazıcının seçilmesi', () => {
     };
 
     it('iş: basılamayan çözünürlükte 409, hiçbir şey gitmez', async () => {
-      await takVeTut('50x30', 'ZD421-300dpi,V93.21.26Z,12,8192KB');
+      await takVeTut('50x30', ALTI_YUZ);
       expect(await istek(() => basla([satir('a', 5), satir('b')]))).toMatchObject({ status: 409, json: { code: 'etiket_yazici_yok' } });
       expect(y.yazilan).toEqual([]);
     });
@@ -1208,7 +1209,7 @@ describe('yazıcının seçilmesi', () => {
     });
 
     it('deneme etiketi: basılamayan yazıcıya gitmez, dar kafada dar çizilir', async () => {
-      await takVeTut('60x40', 'ZD611-300dpi,V93.21.26Z,12,8192KB');
+      await takVeTut('60x40', ALTI_YUZ);
       expect(await istek(() => h.call('patron', 'POST', '/etiket/yazici/deneme'))).toMatchObject({ status: 409, json: { code: 'etiket_yazici_yok' } });
       expect(y.yazilan).toEqual([]);
       expect((await ekran()).yazici.deneme).toBeNull();
@@ -1219,10 +1220,18 @@ describe('yazıcının seçilmesi', () => {
       expect(await istek(() => h.call('patron', 'POST', '/etiket/yazici/deneme'))).toMatchObject({ status: 200 });
       expect(sonMetin()).toContain('^PW448^LL320');
     });
+
+    it('300 dpi diyen yazıcı: 203 dpi önizlemeyle iş başlamaz, deneme etiketi 300 dpi ve dar çizilir, çözünürlük sorulmaz', async () => {
+      await takVeTut('60x40', 'ZD611-300dpi,V93.21.26Z,12,8192KB');
+      expect(await istek(() => basla([satir('a')]))).toMatchObject({ status: 409, json: { code: 'rulo_degisti' } });
+      expect((await ekran()).ayar).toMatchObject({ enCok: 54, nokta: NOKTA_300 });
+      expect(await h.ok('patron', 'POST', '/etiket/yazici/deneme')).toEqual({ dil: 'zpl', dpi: null, sor: false, bekliyor: false, neden: null });
+      expect(sonMetin()).toMatch(/^\^XA\^MUD,300,300.*\^PW632\^LL472/);
+    });
   });
 
   it('durum sorulurken yazıcının modeli okunup basılamayan çıkarsa iş ve deneme ona gitmez', async () => {
-    const z = zebra('ZD421-300dpi ZPL', { kuyruklar: [ZD421] });
+    const z = zebra('ZT411-600dpi ZPL', { kuyruklar: [{ ad: 'ZDesigner ZT411-203dpi ZPL', surucu: 'ZDesigner ZT411-203dpi ZPL' }] });
     /** Durum sorusu gelince yazıcının kimliği okunur */
     const okunsun = () => {
       const asil = y.durum.bind(y);
@@ -1248,7 +1257,7 @@ describe('yazıcının seçilmesi', () => {
   });
 
   it('iş başladıktan sonra etiketin ölçüsü değişirse iş durur; sürdüren kişi yeni önizlemeyle basar', async () => {
-    const Z = zebra('ZD611-203dpi ZPL', { kuyruklar: [{ ad: 'ZDesigner', surucu: 'ZDesigner' }] });
+    const Z = zebra('ZD611-203dpi ZPL', { kuyruklar: [{ ad: 'ZDesigner 203 dpi', surucu: 'ZDesigner 203 dpi' }] });
     await tak(okunmadan(Z));
     await sorularBitsin();
     await sec({ rulo: '60x40' });
@@ -1278,10 +1287,10 @@ describe('yazıcının seçilmesi', () => {
     }
   });
 
-  it('yanıt gelmezse üç kez sorulur, sonra susulur; yazıcı 203 dpi sayılır. Baskı sürerken sorulmaz', async () => {
+  it('yanıt gelmezse üç kez sorulur, sonra susulur; çözünürlük adından bilinir. Baskı sürerken sorulmaz', async () => {
     isModulu.SURELER.kimlik = 80;
     y.tut = true;
-    await tak(zebra('ZD421'));
+    await tak(zebra('ZD421-203dpi ZPL'));
     expect(y.kimlikSorulan).toHaveLength(1);
     await basla([satir('a')]);
     await bekle('bekliyor');
@@ -1296,14 +1305,14 @@ describe('yazıcının seçilmesi', () => {
     expect(y.kimlikSorulan).toHaveLength(3);
     expect(kayit().secili).not.toHaveProperty('dpm');
     // Aynı yazıcının Windows adı değişti: yeniden sorulmaz. Kişi yeniden seçince sorulur
-    await tak(zebra('ZD421', { kuyruklar: [{ ad: 'Etiketlik', surucu: 'ZDesigner ZD421' }] }));
+    await tak(zebra('ZD421-203dpi ZPL', { kuyruklar: [{ ad: 'Etiketlik', surucu: 'ZDesigner ZD421' }] }));
     expect(y.kimlikSorulan).toHaveLength(3);
-    await sec({ cihaz: zebra('ZD421').yol });
+    await sec({ cihaz: zebra('ZD421-203dpi ZPL').yol });
     await vi.waitFor(() => expect(y.kimlikSorulan).toHaveLength(6));
   });
 
-  it('300 dpi, 6 ve 24 nokta diyen yazıcıya basılmaz, nedeni yazar; sürüm artar', async () => {
-    for (const dpm of [12, 6, 24]) {
+  it('6 ve 24 nokta diyen yazıcıya basılmaz, nedeni yazar; sürüm artar', async () => {
+    for (const dpm of [6, 24]) {
       y.tak([]);
       vt.db.delete(vt.schema.syncState).where(eq(vt.schema.syncState.key, 'etiket.yazici')).run();
       y.kimlik = `ZD421,V93.21.26Z,${dpm},8192KB`;
@@ -1333,9 +1342,9 @@ describe('yazıcının seçilmesi', () => {
     await basla([satir('b')]);
     await bekle('bitti');
     const [b] = (await h.ok<EtiketOnizlemeDTO>('kasa', 'POST', '/etiket/onizleme', { productIds: ['b'] })).etiketler;
-    const raster = etiketCiz({ ...b!.etiket!, eskiFiyat: null }, { rulo: RULO_HAZIR['60x40'], enCok: 56 });
+    const raster = etiketCiz({ ...b!.etiket!, eskiFiyat: null }, { rulo: RULO_HAZIR['60x40'], enCok: 56, nokta: NOKTA_203 });
     expect(raster.width).toBe(448);
-    expect(sonMetin()).toBe(Buffer.from(etiketBaytlari('zpl', raster, { rulo: RULO_HAZIR['60x40'], kopya: 1, koyuluk: 'normal' })).toString('latin1'));
+    expect(sonMetin()).toBe(Buffer.from(etiketBaytlari('zpl', raster, { rulo: RULO_HAZIR['60x40'], nokta: NOKTA_203, kopya: 1, koyuluk: 'normal' })).toString('latin1'));
     // Hizalama ve deneme etiketi de aynı genişlikte
     await h.ok('patron', 'POST', '/etiket/yazici/hizala');
     expect(sonMetin().match(/\^PW\d+\^LL\d+/g)).toEqual(['^PW448^LL320', '^PW448^LL320']);
@@ -1344,6 +1353,164 @@ describe('yazıcının seçilmesi', () => {
     expect((await ekran()).ayar).toMatchObject({ enCok: 56, surum: surum + 1 });
     await tak(okunmadan(zebra('Label')));
     expect((await ekran()).ayar).toMatchObject({ enCok: 56, surum: surum + 1 });
+  });
+
+  describe('çözünürlük: yazıcının söylediği, sonra kişinin yanıtı, sonra adı', () => {
+    const post = (yol: string, g?: object) => h.ok<DenemeSonucuDTO>('patron', 'POST', `/etiket/yazici/${yol}`, g);
+    const sonuc = (sonuc_: string, dpi: number | null = null, dil = 'zpl') => post('deneme-sonucu', { dil, dpi, sonuc: sonuc_ });
+    const bitti = { dil: 'zpl', dpi: null, sor: false, bekliyor: false, neden: null };
+    const soruldu = (dpi: number) => ({ ...bitti, dpi, sor: true });
+    const denetim = () => vt.db.select().from(vt.schema.auditLog).where(eq(vt.schema.auditLog.action, 'etiket.yazici')).all().map((x) => x.message);
+    const SESSIZ = zebra('ZD421');
+    const sessiz = async (c = SESSIZ) => {
+      const r = await tak(c);
+      await sorularBitsin();
+      return r;
+    };
+
+    it('bilinmeyen yazıcıya iş gitmez, deneme etiketi gider; kişi yanıtlayınca iş basılır ve yanıt saklanır', async () => {
+      expect(await sessiz()).toMatchObject({ bagli: {}, dil: 'zpl', dpi: null });
+      expect(await basla([satir('a')])).toMatchObject({ status: 409, json: { code: 'etiket_cozunurluk_bilinmiyor' } });
+      expect(y.yazilan).toEqual([]);
+      expect(await post('deneme')).toEqual(soruldu(203));
+      expect(sonMetin()).toMatch(/^\^XA\^MUD,200,200.*\^PW400\^LL240/);
+      // Yanıtlanana dek yine gitmez
+      expect(await basla([satir('a')])).toMatchObject({ status: 409, json: { code: 'etiket_cozunurluk_bilinmiyor' } });
+      const { surum } = (await ekran()).ayar;
+      const once = denetim().length;
+      expect(await sonuc('duzgun', 203)).toEqual(bitti);
+      expect(kayit().secili).toMatchObject({ dpm: 8, dpmKaynak: 'kisi', dil: null });
+      expect((await ekran()).yazici).toMatchObject({ dil: 'zpl', dpi: 203 });
+      // Önizleme zaten 203 dpi çizilmişti
+      expect((await ekran()).ayar.surum).toBe(surum);
+      expect(denetim().slice(once)).toEqual(['Etiket yazıcısının çözünürlüğü 203 dpi']);
+      expect((await basla([satir('a')])).status).toBe(200);
+      await bekle('bitti');
+      // Aynı yanıt yeni kayıt yazmaz
+      expect(await sonuc('duzgun', 203)).toEqual(bitti);
+      expect(denetim()).toHaveLength(once + 1);
+    });
+
+    it('çerçeve küçük kaldı: 300 dpi basılıp yeniden sorulur; düzgün denince önizleme ve iş 300 dpi, eski önizleme geçmez', async () => {
+      await sessiz();
+      const { surum } = (await ekran()).ayar;
+      await post('deneme');
+      const kayitOnce = kayit();
+      expect(await sonuc('kucuk', 203)).toEqual(soruldu(300));
+      // Sorulan yanıt saklanmaz
+      expect(kayit()).toEqual(kayitOnce);
+      expect(sonMetin()).toMatch(/^\^XA\^MUD,300,300.*\^PW584\^LL354/);
+      expect(await sonuc('duzgun', 300)).toEqual(bitti);
+      expect(kayit().secili).toMatchObject({ dpm: 12, dpmKaynak: 'kisi' });
+      expect((await ekran()).ayar).toMatchObject({ nokta: NOKTA_300, surum: surum + 1 });
+      expect((await ekran()).yazici.dpi).toBe(300);
+      expect(await h.call('kasa', 'POST', '/etiket/is', { id: no(++sira), ruloSurumu: surum, satirlar: [satir('a')] })).toMatchObject({ status: 409, json: { code: 'rulo_degisti' } });
+      await basla([satir('a')]);
+      await bekle('bitti');
+      const { ayar } = await ekran();
+      const [a] = (await h.ok<EtiketOnizlemeDTO>('kasa', 'POST', '/etiket/onizleme', { productIds: ['a'] })).etiketler;
+      const olcu = baskiOlcusu(ayar);
+      const raster = rasterAyarla(etiketCiz({ ...a!.etiket!, eskiFiyat: null }, olcu), ayar, olcu);
+      expect(raster.width).toBe(584);
+      expect(sonMetin()).toBe(Buffer.from(etiketBaytlari('zpl', raster, { ...olcu, kopya: 1, koyuluk: 'normal' })).toString('latin1'));
+    });
+
+    it('çerçeve taştı: 203 dpi basılıp yeniden sorulur', async () => {
+      await sessiz();
+      expect(await sonuc('kucuk', 203)).toEqual(soruldu(300));
+      expect(await sonuc('tasti', 300)).toEqual(soruldu(203));
+      expect(sonMetin()).toContain('^MUD,200,200');
+      expect(kayit().secili).not.toHaveProperty('dpm');
+    });
+
+    it('düzgün değil: dili bilinen yazıcıda bir şey basılmaz ve saklanmaz', async () => {
+      await sessiz();
+      await post('deneme');
+      const [n, once] = [y.yazilan.length, kayit()];
+      expect(await sonuc('bozuk', 203)).toEqual(bitti);
+      expect(y.yazilan).toHaveLength(n);
+      expect(kayit()).toEqual(once);
+      expect(await basla([satir('a')])).toMatchObject({ status: 409, json: { code: 'etiket_cozunurluk_bilinmiyor' } });
+    });
+
+    it('hizalamadan sonra da sorulur; öğrenilen çözünürlükte basar', async () => {
+      await sessiz();
+      expect(await post('hizala')).toEqual(soruldu(203));
+      await sonuc('duzgun', 300);
+      expect(await post('hizala')).toEqual(soruldu(300));
+      const olcu = baskiOlcusu((await ekran()).ayar);
+      const raster = denemeEtiketi(olcu, 'Test label');
+      expect(sonMetin()).toBe(Buffer.concat([zplHizala(raster, olcu), etiketBaytlari('zpl', raster, { ...olcu, kopya: 1, koyuluk: 'normal' })]).toString('latin1'));
+    });
+
+    it('adı 300 dpi diyen yazıcı sorulmadan basar; kişinin yanıtı addan, yazıcınınki kişiden önce gelir', async () => {
+      const ADLI = zebra('ZD421-300dpi ZPL');
+      expect(await sessiz(ADLI)).toMatchObject({ dpi: 300 });
+      await basla([satir('a')]);
+      await bekle('bitti');
+      expect(sonMetin()).toContain('^PW584^LL354');
+      // Yazıcı kendi söylemedi: deneme etiketinden sonra yine sorulur
+      expect(await post('deneme')).toEqual(soruldu(300));
+      expect(await sonuc('tasti', 300)).toEqual(soruldu(203));
+      await sonuc('duzgun', 203);
+      expect((await ekran()).yazici.dpi).toBe(203);
+      y.kimlik = 'ZD421-300dpi,V93.21.26Z,12,8192KB';
+      await tak();
+      await tak(ADLI);
+      await vi.waitFor(() => expect(kayit().secili).toMatchObject({ dpm: 12, dpmKaynak: 'yazici' }));
+      expect((await ekran()).yazici.dpi).toBe(300);
+      // Yazıcının söylediği sorulmaz, kişinin yanıtı onu değiştirmez
+      expect(await post('deneme')).toEqual(bitti);
+      expect(await sonuc('duzgun', 203)).toEqual(bitti);
+      expect(await sonuc('tasti', 300)).toEqual(bitti);
+      expect(kayit().secili).toMatchObject({ dpm: 12, dpmKaynak: 'yazici' });
+    });
+
+    it('yanıt başka USB kapısında ve kimliği okunmadan dönünce kalır, başka modelde yeniden sorulur', async () => {
+      const Z = zebra('ZD421', { kuyruklar: [ZD421] });
+      await sessiz(Z);
+      await sonuc('duzgun', 300);
+      await tak();
+      expect(await tak({ ...Z, yol: 'usb#yeni', kapi: 'USB009' })).toMatchObject({ dpi: 300 });
+      await tak();
+      expect(await tak(okunmadan(Z))).toMatchObject({ bagli: {}, dpi: 300 });
+      await tak();
+      expect((await sec({ cihaz: null })).status).toBe(200);
+      expect(await tak(zebra('ZT230'))).toMatchObject({ bagli: {}, dpi: null });
+    });
+
+    it('TSPL yazıcısı hep 203 dpi: sorulmaz, işi bekletilmez, yanıtı 300 yapmaz', async () => {
+      expect(await tak(XP420)).toMatchObject({ dil: 'tspl', dpi: 203 });
+      for (const yol of ['deneme', 'hizala']) expect(await post(yol)).toMatchObject({ dil: 'tspl', dpi: null, sor: false });
+      const n = y.yazilan.length;
+      for (const s of ['duzgun', 'kucuk', 'tasti']) expect(await sonuc(s, 300, 'tspl'), s).toMatchObject({ dil: 'tspl', sor: false });
+      expect(y.yazilan).toHaveLength(n);
+      expect((await ekran()).ayar.nokta).toBe(NOKTA_203);
+      expect((await basla([satir('a')])).status).toBe(200);
+      await bekle('bitti');
+      expect(sonMetin()).toMatch(/^SIZE 50 mm,30 mm/);
+    });
+
+    it('dili bilinmeyen yazıcıda dil ile çözünürlük birlikte öğrenilir; dil TSPL çıkarsa çözünürlük silinir', async () => {
+      await tak(YABANCI);
+      await sec({ cihaz: YABANCI.yol });
+      expect(await post('deneme')).toMatchObject({ dil: 'tspl', dpi: null, sor: true });
+      expect(await sonuc('bozuk', null, 'tspl')).toEqual(soruldu(203));
+      expect(await sonuc('kucuk', 203)).toEqual(soruldu(300));
+      expect(sonMetin()).toMatch(/^\^XA\^MUD,300,300/);
+      expect(await sonuc('duzgun', 300)).toEqual(bitti);
+      expect(kayit().secili).toMatchObject({ dil: 'zpl', dpm: 12, dpmKaynak: 'kisi' });
+      await sorularBitsin();
+      await sonuc('duzgun', null, 'tspl');
+      expect(kayit().secili).toMatchObject({ dil: 'tspl' });
+      expect(kayit().secili).not.toHaveProperty('dpm');
+      expect((await ekran()).ayar.nokta).toBe(NOKTA_203);
+    });
+
+    it('tanınmayan yanıt ve çözünürlük 422', async () => {
+      await sessiz();
+      for (const g of [{ dil: 'zpl' }, { dil: 'zpl', sonuc: 'evet' }, { dil: 'zpl', dpi: 600, sonuc: 'duzgun' }, { dil: 'zpl', dogru: true }]) expect((await h.call('patron', 'POST', '/etiket/yazici/deneme-sonucu', g)).status, JSON.stringify(g)).toBe(422);
+    });
   });
 
   it('başka programın tuttuğu Zebra: neden kartta ve baskı hatasında; başka markada söylenmez', async () => {
@@ -1368,13 +1535,13 @@ describe('yazıcının seçilmesi', () => {
     expect(sonMetin()).toMatch(/^\^XA/);
     expect(y.kimlikSorulan).toEqual([]);
     const sonuc = (g: object) => h.ok<DenemeSonucuDTO>('patron', 'POST', '/etiket/yazici/deneme-sonucu', g);
-    expect(await sonuc({ dil: 'zpl', dogru: false })).toMatchObject({ dil: 'tspl', sor: true });
+    expect(await sonuc({ dil: 'zpl', dpi: 203, sonuc: 'bozuk' })).toMatchObject({ dil: 'tspl', dpi: null, sor: true });
     expect(sonMetin()).toMatch(/^SIZE/);
-    expect(await sonuc({ dil: 'tspl', dogru: false })).toMatchObject({ dil: null, sor: false });
+    expect(await sonuc({ dil: 'tspl', sonuc: 'bozuk' })).toMatchObject({ dil: null, sor: false });
     // Dili öğrenilince kimliği sorulur
     y.kimlik = 'ZD230-203dpi,V1,8,8192KB';
-    await sonuc({ dil: 'zpl', dogru: true });
-    await vi.waitFor(() => expect(kayit().secili).toMatchObject({ dil: 'zpl', dpm: 8, model: 'ZD230-203dpi' }));
+    await sonuc({ dil: 'zpl', dpi: 300, sonuc: 'duzgun' });
+    await vi.waitFor(() => expect(kayit().secili).toMatchObject({ dil: 'zpl', dpm: 8, dpmKaynak: 'yazici', model: 'ZD230-203dpi' }));
   });
 
   it('deneme Zebra’sı kendiliğinden bağlanır ve kimliğini söyler; hizalama ZPL ile', async () => {
@@ -1393,23 +1560,23 @@ describe('yazıcının seçilmesi', () => {
     expect(await basla([satir('a')])).toMatchObject({ status: 409, json: { code: 'etiket_dil_bilinmiyor' } });
     expect(await h.call('patron', 'POST', '/etiket/yazici/hizala')).toMatchObject({ status: 409, json: { code: 'etiket_dil_bilinmiyor' } });
     const metin = () => Buffer.from(y.yazilan.at(-1)!).toString('latin1');
-    expect(await h.ok<DenemeSonucuDTO>('patron', 'POST', '/etiket/yazici/deneme')).toEqual({ dil: 'tspl', sor: true, bekliyor: false, neden: null });
+    expect(await h.ok<DenemeSonucuDTO>('patron', 'POST', '/etiket/yazici/deneme')).toEqual({ dil: 'tspl', dpi: null, sor: true, bekliyor: false, neden: null });
     expect(metin()).toMatch(/^SIZE 50 mm,30 mm/);
     const sonuc = (g: object) => h.ok<DenemeSonucuDTO>('patron', 'POST', '/etiket/yazici/deneme-sonucu', g);
-    expect(await sonuc({ dil: 'tspl', dogru: false })).toEqual({ dil: 'zpl', sor: true, bekliyor: false, neden: null });
+    expect(await sonuc({ dil: 'tspl', sonuc: 'bozuk' })).toEqual({ dil: 'zpl', dpi: 203, sor: true, bekliyor: false, neden: null });
     expect(metin()).toMatch(/^\^XA/);
-    expect(await sonuc({ dil: 'zpl', dogru: true })).toEqual({ dil: 'zpl', sor: false, bekliyor: false, neden: null });
+    expect(await sonuc({ dil: 'zpl', dpi: 203, sonuc: 'duzgun' })).toEqual({ dil: 'zpl', dpi: null, sor: false, bekliyor: false, neden: null });
     expect((await ekran()).yazici).toMatchObject({ dil: 'zpl', dilSorulur: true });
     await basla([satir('a')]);
     await bekle('bitti');
     expect(metin()).toMatch(/^\^XA/);
-    expect(await sonuc({ dil: 'zpl', dogru: false })).toEqual({ dil: null, sor: false, bekliyor: false, neden: null });
+    expect(await sonuc({ dil: 'zpl', dpi: 203, sonuc: 'bozuk' })).toEqual({ dil: null, dpi: null, sor: false, bekliyor: false, neden: null });
     expect((await ekran()).yazici.dil).toBeNull();
   });
 
   it('hizalama boşluğu öğretir ve deneme etiketi basar; bekleyen deneme sırasında iş başlamaz', async () => {
     await tak(XP420);
-    expect(await h.ok('patron', 'POST', '/etiket/yazici/hizala')).toEqual({ dil: 'tspl', sor: false, bekliyor: false, neden: null });
+    expect(await h.ok('patron', 'POST', '/etiket/yazici/hizala')).toEqual({ dil: 'tspl', dpi: null, sor: false, bekliyor: false, neden: null });
     expect(Buffer.from(y.yazilan[0]!).toString('latin1')).toMatch(/GAPDETECT\r\nSIZE/);
     y.tut = true;
     expect(await h.ok('patron', 'POST', '/etiket/yazici/deneme')).toMatchObject({ bekliyor: true });
@@ -1434,7 +1601,7 @@ describe('yazıcının seçilmesi', () => {
     expect((await ekran()).yazici.deneme).toBeNull();
     // Kâğıt yok diyen yazıcıya hizalama yine gider (etiketin arasını bilmeyen yazıcı da böyle der); "gönderildi" denmez
     y.durumlar = { kagitYok: true };
-    expect(await h.ok('patron', 'POST', '/etiket/yazici/hizala')).toEqual({ dil: 'tspl', sor: false, bekliyor: false, neden: 'kagit' });
+    expect(await h.ok('patron', 'POST', '/etiket/yazici/hizala')).toEqual({ dil: 'tspl', dpi: null, sor: false, bekliyor: false, neden: 'kagit' });
     expect(y.yazilan).toHaveLength(1);
   });
 
@@ -1457,7 +1624,7 @@ describe('yazıcının seçilmesi', () => {
   it('ayar: sınır dışı kaydırma 422, boş istek 422; yalnız boy sürümü artırır', async () => {
     for (const g of [{ sag: 2.5 }, { sag: 0.3 }, { koyuluk: 'cok' }, { rulo: '10x10' }, {}]) expect((await sec(g)).status, JSON.stringify(g)).toBe(422);
     const { surum } = (await ekran()).ayar;
-    expect((await sec({ sag: -2, asagi: 1.5, ters: true, koyuluk: 'acik' })).json.ayar).toEqual({ rulo: '50x30', sag: -2, asagi: 1.5, ters: true, koyuluk: 'acik', enCok: null, surum });
+    expect((await sec({ sag: -2, asagi: 1.5, ters: true, koyuluk: 'acik' })).json.ayar).toEqual({ rulo: '50x30', sag: -2, asagi: 1.5, ters: true, koyuluk: 'acik', enCok: null, nokta: NOKTA_203, surum });
     expect((await sec({ rulo: '58x40' })).json.ayar).toMatchObject({ rulo: '58x40', surum: surum + 1 });
   });
 

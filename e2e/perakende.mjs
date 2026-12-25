@@ -133,6 +133,7 @@
  *   önizleme, deneme yazıcısına giden baytlar ve baskı sürerken okutma; 320 px telefon ve bilgisayar, İngilizce. 38 indirimli
  *   ürünle uzun liste. Müdürün deneme etiketi.
  *   ZPL konuşan deneme yazıcısıyla ayrı kasada (`etiketZebra`): hizalama, okutup basma, yetkisize yazan neden.
+ *   Çözünürlüğünü söylemeyen yazıcıyla (`etiketCozunurluk`): iş önce beklenir, deneme etiketi sorulur, 300 dpi basılır.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
  */
@@ -945,6 +946,7 @@ export async function runPerakende(browser) {
       await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
       await etiketAkisi(browser, server, a, yastik, failures, denetle);
       await etiketZebra(browser, failures, denetle);
+      await etiketCozunurluk(browser, failures, denetle);
       await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
       await malKabulAkisi(browser, server, a, fake, failures, denetle);
       await sayimAkisi(browser, server, a, fake, failures, denetle);
@@ -1108,6 +1110,7 @@ export async function runPerakende(browser) {
     await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
     await etiketAkisi(browser, server, a, yastik, failures, denetle);
     await etiketZebra(browser, failures, denetle);
+    await etiketCozunurluk(browser, failures, denetle);
     // Yanlış girilen açık hesap tahsilatının aynı gün iptali (KS33): İngilizce kasada, 320 px telefonda ve bilgisayarda
     await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
     // Gün sonunun adımları (Kasayı say, Devredecek nakit, Günü kapat): açık satış ödenir, gün kapanmaz. Sayım adımında
@@ -5806,7 +5809,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
   const KUMAS = '6001234500029';
   const [cizim, dil, etiket] = await Promise.all(['etiket-cizim', 'etiket-dil', 'etiket'].map((x) => tsImport(join(ROOT, `shared/${x}.ts`), import.meta.url)));
   const rulo = etiket.RULO_HAZIR['50x30'];
-  const olcu = etiket.baskiOlcusu({ rulo: '50x30', enCok: null });
+  const olcu = etiket.baskiOlcusu({ rulo: '50x30', enCok: null, nokta: etiket.NOKTA_203 });
   const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
   const raster = {
     havlu: cizim.etiketCiz({ ad: 'Bath Towel', nitelik: 'Sand · 70x140', fiyat: 99_000, eskiFiyat: 129_000, birim: '', barkod: HAVLU, sku: 'TWL-SND-70', para }, olcu),
@@ -5941,7 +5944,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       await bekle('Linen Fabric', 1);
       if (await adet('Bath Towel').count()) failures.push(`${where}: basılan ürün listede kaldı`);
       if (isler.length !== 1) failures.push(`${where}: ${isler.length} iş başladı (1 beklenirdi)`);
-      const beklenen = Buffer.concat([dil.etiketBaytlari('tspl', raster.havlu, { rulo, kopya: 2, koyuluk: 'normal' }), dil.etiketBaytlari('tspl', raster.kumas, { rulo, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
+      const beklenen = Buffer.concat([dil.etiketBaytlari('tspl', raster.havlu, { ...olcu, kopya: 2, koyuluk: 'normal' }), dil.etiketBaytlari('tspl', raster.kumas, { ...olcu, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
       const bayt = giden().subarray(once);
       if (!bayt.equals(beklenen)) failures.push(`${where}: yazıcıya giden baytlar ortak çizimin aynısı değil (${bayt.length} bayt, beklenen ${beklenen.length})`);
       await tara('basıldı');
@@ -5959,7 +5962,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
         const { is } = await a.call('kasa', 'GET', '/etiket');
         return isler.length === 2 && is?.id === isler[1].id && is.asama === 'bitti';
       }, 15000, 'ikinci baskı bitmedi');
-      const duz = Buffer.concat([dil.etiketBaytlari('tspl', raster.havluUrun, { rulo, kopya: 2, koyuluk: 'normal' }), dil.etiketBaytlari('tspl', raster.kumas, { rulo, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
+      const duz = Buffer.concat([dil.etiketBaytlari('tspl', raster.havluUrun, { ...olcu, kopya: 2, koyuluk: 'normal' }), dil.etiketBaytlari('tspl', raster.kumas, { ...olcu, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
       if (!giden().subarray(ikinci).equals(duz)) failures.push(`${where}: "Product label" seçiliyken giden baytlar eski fiyatsız etiketinki değil`);
       adim = 'satışa dönüş';
       await page.getByRole('link', { name: 'Back to sale' }).click({ timeout: 5000 });
@@ -6048,7 +6051,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
         const { etiketler } = await a.call('kasa', 'POST', '/etiket/onizleme', { productIds: satirlar.map((s) => s.productId) });
         const beklenen = Buffer.concat(satirlar.map((s, n) => {
           const e = etiketler.find((x) => x.productId === s.productId).etiket;
-          return Buffer.from(dil.etiketBaytlari('tspl', cizim.etiketCiz(n === 6 ? { ...e, eskiFiyat: null } : e, olcu), { rulo, kopya: 1, koyuluk: 'normal' }));
+          return Buffer.from(dil.etiketBaytlari('tspl', cizim.etiketCiz(n === 6 ? { ...e, eskiFiyat: null } : e, olcu), { ...olcu, kopya: 1, koyuluk: 'normal' }));
         }));
         const once = giden().length;
         await page.locator('[data-etiket-bas]').click({ timeout: 5000 });
@@ -6160,7 +6163,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
     const once = giden().length;
     await page.getByRole('button', { name: 'Print a test label', exact: true }).click({ timeout: 5000 });
     await page.getByText('Sent to the printer', { exact: true }).first().waitFor({ timeout: 8000 });
-    const deneme = Buffer.from(dil.etiketBaytlari('tspl', cizim.denemeEtiketi(olcu, 'Test label'), { rulo, kopya: 1, koyuluk: 'normal' }));
+    const deneme = Buffer.from(dil.etiketBaytlari('tspl', cizim.denemeEtiketi(olcu, 'Test label'), { ...olcu, kopya: 1, koyuluk: 'normal' }));
     if (!giden().subarray(once).equals(deneme)) failures.push(`${where}: deneme etiketinin baytları beklenen değil`);
     await page.getByRole('button', { name: '40 x 30', exact: true }).click({ timeout: 5000 });
     await page.getByText('40 x 30 mm', { exact: true }).waitFor({ timeout: 5000 });
@@ -6482,25 +6485,21 @@ async function sayimAkisi(browser, server, a, fake, failures, denetle) {
   }
 }
 
-/**
- * Etiket bas, ZPL konuşan deneme yazıcısıyla (ASILPOS_ETIKET_SANAL=zpl203) ve kendi kasasında: yazıcı kendiliğinden bağlanır,
- * kart adını yazar. Müdür Etiketi hizala'ya basınca deneme etiketi de çıkar; okutulan ürün basılır ve yazıcıya giden görüntü
- * geri okununca ekrandaki önizlemenin aynısıdır. Yazıcının dili bilinmezse kasiyere kimin deneme etiketi basacağı yazar
- */
-async function etiketZebra(browser, failures, denetle) {
-  const HAVLU = '6001234500063';
-  const [cizim, dil, etiket] = await Promise.all(['etiket-cizim', 'etiket-dil', 'etiket'].map((x) => tsImport(join(ROOT, `shared/${x}.ts`), import.meta.url)));
-  const olcu = etiket.baskiOlcusu({ rulo: '50x30', enCok: null });
+/** Yalnız etiket yazıcısının denendiği mağaza kasası (`sanal`: ASILPOS_ETIKET_SANAL), içinde barkodlu tek ürünle */
+async function etiketKasasi(sanal, barkod) {
   const port = await freePort();
   const fake = fakePanel(port);
   await fake.listen();
   const adres = `http://127.0.0.1:${port}`;
   let server = null;
-  let adim = 'kasa';
+  const kapat = async () => {
+    await server?.stop();
+    await fake.close();
+  };
   try {
     server = await startServer({
       jobs: true,
-      env: { LAFMALIYET_URL: adres, LAFMALIYET_SYNC_SECRET: 'p'.repeat(40), ASILPOS_ETIKET_SANAL: 'zpl203' },
+      env: { LAFMALIYET_URL: adres, LAFMALIYET_SYNC_SECRET: 'p'.repeat(40), ASILPOS_ETIKET_SANAL: sanal },
       prepare: (dataDir) => writeFileSync(join(dataDir, 'kurulum-kodu.json'), JSON.stringify({ adres, kod: 'Magaza_kurulumu-'.repeat(2) })),
     });
     const a = api(server.base);
@@ -6512,7 +6511,8 @@ async function etiketZebra(browser, failures, denetle) {
     await a.login('mudur');
     await a.login('kasa');
     const kat = await a.call('patron', 'POST', '/admin/categories', { name: 'Bedding', color: '#3f6b8a' });
-    await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, name: 'Bath Towel', price: 99_000, barcode: HAVLU });
+    await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, name: 'Bath Towel', price: 99_000, barcode: barkod });
+    /** Yazıcıya giden baytlar */
     const giden = () => {
       try {
         return readFileSync(join(server.dataDir, 'etiket-sanal.bin'));
@@ -6520,11 +6520,55 @@ async function etiketZebra(browser, failures, denetle) {
         return Buffer.alloc(0);
       }
     };
-    /** Son etiketin görüntüsü, bayttan geri okunmuş */
-    const okunan = (bayt) => {
-      const m = [...bayt.toString('latin1').matchAll(/\^PW(\d+)\^LL(\d+)[^~]*?\^GFA,\d+,\d+,\d+,([0-9A-F]+)\^FS/g)].at(-1);
-      return m ? { en: Number(m[1]), boy: Number(m[2]), bits: Buffer.from(m[3], 'hex') } : null;
-    };
+    return { server, a, giden, kapat };
+  } catch (e) {
+    await kapat();
+    throw e;
+  }
+}
+
+/** Son ZPL etiketinin görüntüsü, bayttan geri okunmuş */
+function zplGorseli(bayt) {
+  const m = [...bayt.toString('latin1').matchAll(/\^PW(\d+)\^LL(\d+)[^~]*?\^GFA,\d+,\d+,\d+,([0-9A-F]+)\^FS/g)].at(-1);
+  return m ? { en: Number(m[1]), boy: Number(m[2]), bits: Buffer.from(m[3], 'hex') } : null;
+}
+
+/** Ekrandaki önizleme, yazıcıya gittiği gibi 1 bitlik */
+const onizlemeBitleri = async (page) =>
+  Buffer.from(
+    await page.locator('[data-etiket-onizleme]').evaluate((el) => {
+      const { data } = el.getContext('2d').getImageData(0, 0, el.width, el.height);
+      const out = new Array((el.width / 8) * el.height).fill(0);
+      for (let i = 0; i < data.length / 4; i++) if (data[i * 4] < 128) out[i >> 3] |= 0x80 >> (i & 7);
+      return out;
+    }),
+  );
+
+/** Bas düğmesine basar, yeni işin bitmesini bekler (ekranda önceki görünümün biten işi de durur) */
+async function etiketBasBitsin(page, a) {
+  const oncekiIs = (await a.call('mudur', 'GET', '/etiket')).is?.id;
+  await page.locator('[data-etiket-bas]').click({ timeout: 5000 });
+  await until(async () => {
+    const { is } = await a.call('mudur', 'GET', '/etiket');
+    return is && is.id !== oncekiIs && is.asama === 'bitti';
+  }, 15000, 'baskı bitmedi');
+  await page.locator('[data-etiket-is="bitti"]').getByText('1 label sent to the printer', { exact: true }).waitFor({ timeout: 15000 });
+}
+
+/**
+ * Etiket bas, ZPL konuşan deneme yazıcısıyla (ASILPOS_ETIKET_SANAL=zpl203) ve kendi kasasında: yazıcı kendiliğinden bağlanır,
+ * kart adını yazar. Müdür Etiketi hizala'ya basınca deneme etiketi de çıkar; okutulan ürün basılır ve yazıcıya giden görüntü
+ * geri okununca ekrandaki önizlemenin aynısıdır. Yazıcının dili bilinmezse kasiyere kimin deneme etiketi basacağı yazar
+ */
+async function etiketZebra(browser, failures, denetle) {
+  const HAVLU = '6001234500063';
+  const [cizim, dil, etiket] = await Promise.all(['etiket-cizim', 'etiket-dil', 'etiket'].map((x) => tsImport(join(ROOT, `shared/${x}.ts`), import.meta.url)));
+  const olcu = etiket.baskiOlcusu({ rulo: '50x30', enCok: null, nokta: etiket.NOKTA_203 });
+  let kasa = null;
+  let adim = 'kasa';
+  try {
+    kasa = await etiketKasasi('zpl203', HAVLU);
+    const { server, a, giden } = kasa;
 
     for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
       const { context, page, problems } = await openContext(browser, viewport, a.tokens.mudur, {});
@@ -6541,33 +6585,19 @@ async function etiketZebra(browser, failures, denetle) {
         await page.getByRole('button', { name: 'Line up the labels', exact: true }).click({ timeout: 5000 });
         await page.getByText('Sent to the printer', { exact: true }).first().waitFor({ timeout: 8000 });
         const deneme = cizim.denemeEtiketi(olcu, 'Test label');
-        const beklenen = Buffer.concat([dil.zplHizala(deneme), dil.etiketBaytlari('zpl', deneme, { rulo: olcu.rulo, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
+        const beklenen = Buffer.concat([dil.zplHizala(deneme, olcu), dil.etiketBaytlari('zpl', deneme, { ...olcu, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
         if (!giden().subarray(once).equals(beklenen)) failures.push(`${where}: hizalamanın baytları beklenen değil`);
 
         adim = 'okutup basma';
         await page.getByRole('heading', { level: 1 }).click();
         await okut(page, HAVLU);
         await page.getByRole('button', { name: 'Print 1 label', exact: true }).waitFor({ timeout: 8000 });
-        const gorunen = Buffer.from(
-          await page.locator('[data-etiket-onizleme]').evaluate((el) => {
-            const { data } = el.getContext('2d').getImageData(0, 0, el.width, el.height);
-            const out = new Array((el.width / 8) * el.height).fill(0);
-            for (let i = 0; i < data.length / 4; i++) if (data[i * 4] < 128) out[i >> 3] |= 0x80 >> (i & 7);
-            return out;
-          }),
-        );
+        const gorunen = await onizlemeBitleri(page);
         await denetle(page, [...problems], { viewport, role: 'mudur', ad: '/etiket › Zebra', sinif: 'temiz', slug: 'etiket-zebra' });
         problems.length = 0;
         once = giden().length;
-        const oncekiIs = (await a.call('mudur', 'GET', '/etiket')).is?.id;
-        await page.locator('[data-etiket-bas]').click({ timeout: 5000 });
-        // Ekranda önceki görünümün biten işi de durur
-        await until(async () => {
-          const { is } = await a.call('mudur', 'GET', '/etiket');
-          return is && is.id !== oncekiIs && is.asama === 'bitti';
-        }, 15000, 'baskı bitmedi');
-        await page.locator('[data-etiket-is="bitti"]').getByText('1 label sent to the printer', { exact: true }).waitFor({ timeout: 15000 });
-        const cikan = okunan(giden().subarray(once));
+        await etiketBasBitsin(page, a);
+        const cikan = zplGorseli(giden().subarray(once));
         if (!cikan || cikan.en !== 400 || cikan.boy !== 240 || !cikan.bits.equals(gorunen)) failures.push(`${where}: yazıcıya giden görüntü önizlemenin aynısı değil`);
         for (const p of problems) failures.push(`${where}: ${p}`);
       } catch (e) {
@@ -6584,7 +6614,7 @@ async function etiketZebra(browser, failures, denetle) {
       await page.route('**/api/etiket', async (route) => {
         const yanit = await route.fetch();
         const govde = await yanit.json();
-        await route.fulfill({ response: yanit, json: { ...govde, yazici: { ...govde.yazici, dil: null, dilSorulur: true } } });
+        await route.fulfill({ response: yanit, json: { ...govde, yazici: { ...govde.yazici, dil: null, dpi: null, dilSorulur: true } } });
       });
       await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
       await settle(page);
@@ -6597,7 +6627,101 @@ async function etiketZebra(browser, failures, denetle) {
   } catch (e) {
     failures.push(`perakende · etiket, Zebra · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
   } finally {
-    await server?.stop();
-    await fake.close();
+    await kasa?.kapat();
+  }
+}
+
+/**
+ * Çözünürlüğünü söylemeyen Zebra (ASILPOS_ETIKET_SANAL=zpl300), kendi kasasında: iş gitmez, nedeni yazar (kasiyere kimin
+ * çözeceği). Müdür deneme etiketi basar, "çerçeve küçük kaldı" der, etiket 300 dpi yeniden basılır, "düzgün" der: kart
+ * çözünürlüğü yazar, önizleme 300 dpi çizilir ve yazıcıya giden görüntü onun aynısıdır
+ */
+async function etiketCozunurluk(browser, failures, denetle) {
+  const HAVLU = '6001234500063';
+  const [cizim, dil, etiket] = await Promise.all(['etiket-cizim', 'etiket-dil', 'etiket'].map((x) => tsImport(join(ROOT, `shared/${x}.ts`), import.meta.url)));
+  const olculer = Object.fromEntries([[203, etiket.NOKTA_203], [300, etiket.NOKTA_300]].map(([dpi, nokta]) => [dpi, etiket.baskiOlcusu({ rulo: '50x30', enCok: null, nokta })]));
+  const deneme = (dpi, hizala) => {
+    const olcu = olculer[dpi];
+    const raster = cizim.denemeEtiketi(olcu, 'Test label');
+    return Buffer.concat([...(hizala ? [dil.zplHizala(raster, olcu)] : []), dil.etiketBaytlari('zpl', raster, { ...olcu, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
+  };
+  const BILINMIYOR = 'Print a test label first: the printer’s resolution isn’t known yet';
+  let kasa = null;
+  let adim = 'kasa';
+  let page;
+  const acilan = [];
+  const ac = async (viewport, kim) => {
+    const o = await openContext(browser, viewport, kasa.a.tokens[kim], {});
+    acilan.push(o.context);
+    page = o.page;
+    await page.goto(`${kasa.server.base}/etiket`, { waitUntil: 'domcontentloaded' });
+    await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
+    await settle(page);
+    return o;
+  };
+  const dugme = (ad) => page.getByRole('button', { name: ad, exact: true });
+  const soru = (dpi) => page.getByText(`Resolution: ${dpi} dpi. How did the label come out? The frame should be close to all four edges`, { exact: true });
+  try {
+    kasa = await etiketKasasi('zpl300', HAVLU);
+    const { a, giden } = kasa;
+
+    adim = 'kasiyer, çözünürlük bilinmiyor';
+    await ac('telefon', 'kasa');
+    await page.getByText('The printer isn’t ready: someone with the settings permission must print a test label').first().waitFor({ timeout: 8000 });
+    if (await page.getByText(BILINMIYOR).count()) failures.push('perakende · telefon · etiket, çözünürlük: ayar yetkisi olmayana deneme etiketi basması söyleniyor');
+
+    adim = 'müdür, çözünürlük bilinmiyor';
+    const { problems } = await ac('kucuk-telefon', 'mudur');
+    await page.getByText(BILINMIYOR, { exact: true }).first().waitFor({ timeout: 8000 });
+    await page.getByRole('heading', { level: 1 }).click();
+    await okut(page, HAVLU);
+    await dugme('Print 1 label').waitFor({ timeout: 8000 });
+    if (await page.locator('[data-etiket-bas]').isEnabled()) failures.push('perakende · kucuk-telefon · etiket, çözünürlük: çözünürlüğü bilinmeyen yazıcıya basılabiliyor');
+
+    adim = 'deneme etiketi, 203 dpi';
+    let once = giden().length;
+    await dugme('Print a test label').click({ timeout: 5000 });
+    await soru(203).waitFor({ timeout: 8000 });
+    if (!giden().subarray(once).equals(deneme(203))) failures.push('perakende · kucuk-telefon · etiket, çözünürlük: 203 dpi deneme etiketinin baytları beklenen değil');
+    if (await dugme('The frame is cut off').count()) failures.push('perakende · kucuk-telefon · etiket, çözünürlük: 203 dpi etikette "taştı" soruluyor');
+    await denetle(page, [...problems], { viewport: 'kucuk-telefon', role: 'mudur', ad: '/etiket › çözünürlük sorusu', sinif: 'temiz', slug: 'etiket-cozunurluk' });
+    problems.length = 0;
+
+    adim = 'çerçeve küçük kaldı, 300 dpi';
+    once = giden().length;
+    await dugme('The frame is too small').click({ timeout: 5000 });
+    await soru(300).waitFor({ timeout: 8000 });
+    if (!giden().subarray(once).equals(deneme(300))) failures.push('perakende · kucuk-telefon · etiket, çözünürlük: 300 dpi deneme etiketinin baytları beklenen değil');
+    await dugme('The frame is cut off').waitFor({ timeout: 5000 });
+    await dugme('Fine').click({ timeout: 5000 });
+    await page.getByText('Resolution: 300 dpi', { exact: true }).waitFor({ timeout: 8000 });
+    await soru(300).waitFor({ state: 'detached', timeout: 5000 });
+
+    adim = '300 dpi önizleme ve baskı';
+    await page.waitForFunction(() => document.querySelector('[data-etiket-onizleme]')?.width === 584, null, { timeout: 8000 });
+    const gorunen = await onizlemeBitleri(page);
+    once = giden().length;
+    await etiketBasBitsin(page, a);
+    const cikan = zplGorseli(giden().subarray(once));
+    if (!cikan || cikan.en !== 584 || cikan.boy !== 354 || !cikan.bits.equals(gorunen)) failures.push('perakende · kucuk-telefon · etiket, çözünürlük: yazıcıya giden 300 dpi görüntü önizlemenin aynısı değil');
+    for (const p of problems) failures.push(`perakende · kucuk-telefon · etiket, çözünürlük: ${p}`);
+
+    adim = 'hizalama, düzgün değil';
+    await ac('bilgisayar', 'mudur');
+    once = giden().length;
+    await dugme('Line up the labels').click({ timeout: 5000 });
+    await soru(300).waitFor({ timeout: 8000 });
+    if (!giden().subarray(once).equals(deneme(300, true))) failures.push('perakende · bilgisayar · etiket, çözünürlük: hizalamanın baytları beklenen değil');
+    once = giden().length;
+    await dugme('Not right').click({ timeout: 5000 });
+    await page.getByText('Press Line up the labels, then use Move the print', { exact: true }).waitFor({ timeout: 8000 });
+    if (giden().length !== once) failures.push('perakende · bilgisayar · etiket, çözünürlük: "düzgün değil" yeniden bastı');
+    await page.getByText('Resolution: 300 dpi', { exact: true }).waitFor({ timeout: 5000 });
+  } catch (e) {
+    failures.push(`perakende · etiket, çözünürlük · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page?.screenshot({ path: join(ROOT, 'e2e/out/perakende-etiket-cozunurluk-hata.png') }).catch(() => undefined);
+  } finally {
+    for (const c of acilan) await c.close().catch(() => undefined);
+    await kasa?.kapat();
   }
 }

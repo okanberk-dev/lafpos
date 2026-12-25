@@ -483,8 +483,20 @@ export class EtiketKopru extends EventEmitter implements EtiketYazicisi {
 const KODLAR: readonly string[] = ['cihaz_yok', 'mesgul', 'iptal'] satisfies EtiketKopruHataKodu[];
 const hataKodu = (kod: string): EtiketKopruHataKodu => (KODLAR.includes(kod) ? (kod as EtiketKopruHataKodu) : 'yazilamadi');
 
-/** `ASILPOS_ETIKET_SANAL`: `1` TSPL konuşan deneme yazıcısı, `zpl203` 203 dpi Zebra; başka değer ya da boş: gerçek yazıcı */
-export const sanalYaziciDili = (deger: string | undefined): EtiketDili | null => (deger === '1' ? 'tspl' : deger === 'zpl203' ? 'zpl' : null);
+export interface SanalYaziciAyari {
+  /** Gelen baytların eklendiği dosya */
+  dosya?: string;
+  dil?: EtiketDili;
+  /** ZPL yazıcısının söylediği çözünürlük (nokta/mm); null: ne adı ne `~HI` yanıtı söyler, kişiye sorulur */
+  dpm?: number | null;
+}
+
+/**
+ * `ASILPOS_ETIKET_SANAL`: `1` TSPL konuşan deneme yazıcısı, `zpl203` çözünürlüğünü söyleyen 203 dpi Zebra, `zpl300`
+ * çözünürlüğünü söylemeyen Zebra; başka değer ya da boş: gerçek yazıcı
+ */
+export const sanalYaziciAyari = (deger: string | undefined): SanalYaziciAyari | null =>
+  deger === '1' ? { dil: 'tspl' } : deger === 'zpl203' ? { dil: 'zpl', dpm: 8 } : deger === 'zpl300' ? { dil: 'zpl', dpm: null } : null;
 
 /** Demonun ve uçtan uca testlerin yazıcısı: yalnız etiket basan, TSPL konuşan bir model */
 export const SANAL_YAZICI: UsbYazici = {
@@ -500,14 +512,16 @@ export const SANAL_YAZICI: UsbYazici = {
   kuyruklar: [],
 };
 
+/** ZPL konuşan deneme yazıcısının modeli */
+const zebraModeli = (dpm: number | null) => `ZD421${dpm === null ? '' : dpm === 12 ? '-300dpi' : '-203dpi'}`;
 /** ZPL konuşan deneme yazıcısı: gerçek bir Zebra'nın kimliğiyle, tanıma da denenir */
-export const SANAL_ZEBRA: UsbYazici = {
+const sanalZebra = (dpm: number | null): UsbYazici => ({
   ...SANAL_YAZICI,
   vid: ZEBRA_VID,
   uretici: 'Zebra Technologies',
-  model: 'ZTC ZD421-203dpi ZPL',
-  id1284: 'MFG:Zebra Technologies;MDL:ZTC ZD421-203dpi ZPL;CMD:ZPL;CLS:PRINTER;',
-};
+  model: `ZTC ${zebraModeli(dpm)} ZPL`,
+  id1284: `MFG:Zebra Technologies;MDL:ZTC ${zebraModeli(dpm)} ZPL;CMD:ZPL;CLS:PRINTER;`,
+});
 
 /**
  * Gerçek köprüyle aynı yüz, süreçsiz ve kâğıtsız: tarayıcı demosu ve uçtan uca testler. Gelen baytları `dosya`
@@ -522,9 +536,11 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   private sessizMi = false;
   private suren: { tamam: () => void; red: (e: Error) => void } | null = null;
 
-  /** `dpm`: ZPL yazıcısının söylediği çözünürlük (nokta/mm) */
-  constructor(private ayar: { dosya?: string; dil?: EtiketDili; dpm?: number } = {}) {
+  private readonly dpm: number | null;
+
+  constructor(private ayar: SanalYaziciAyari = {}) {
     super();
+    this.dpm = ayar.dpm === undefined ? 8 : ayar.dpm;
   }
 
   start(): KopruHali {
@@ -547,7 +563,7 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   }
 
   cihazlar(): UsbYazici[] {
-    return this.hal.asama === 'hazir' && this.takiliMi ? [this.ayar.dil === 'zpl' ? SANAL_ZEBRA : SANAL_YAZICI] : [];
+    return this.hal.asama === 'hazir' && this.takiliMi ? [this.ayar.dil === 'zpl' ? sanalZebra(this.dpm) : SANAL_YAZICI] : [];
   }
 
   /** Kabloyu takar ya da çıkarır */
@@ -616,8 +632,10 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   /** Yazıcının dilindeki sorunun yanıtı; durumda kapak ve kâğıt ayrı (shared/etiket-dil.ts `tsplDurumu`, `zplDurumu`, `zplKimligi`) */
   private yanitla(soru: Uint8Array): Uint8Array {
     if (this.ayar.dil !== 'zpl') return Uint8Array.of((this.kapakAcik ? 0x01 : 0) | (this.kagitVar ? 0 : 0x04));
-    const satirlar = Buffer.from(soru).toString('latin1').startsWith('~HI')
-      ? [`ZD421-203dpi,V93.21.26Z,${this.ayar.dpm ?? 8},8192KB`]
+    const kimlik = Buffer.from(soru).toString('latin1').startsWith('~HI');
+    if (kimlik && this.dpm === null) return new Uint8Array();
+    const satirlar = kimlik
+      ? [`${zebraModeli(this.dpm)},V93.21.26Z,${this.dpm},8192KB`]
       : [`030,${this.kagitVar ? 0 : 1},0,0240,000,0,0,0,000,0,0,0`, `000,0,${this.kapakAcik ? 1 : 0},0,0,2,4,0,00000000,1,000`, '1234,0'];
     return new Uint8Array(Buffer.from(satirlar.map((s) => `\x02${s}\x03\r\n`).join(''), 'latin1'));
   }
