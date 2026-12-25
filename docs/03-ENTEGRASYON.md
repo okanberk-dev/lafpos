@@ -3825,19 +3825,21 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   - **Liste:** panelin bütün arşivi (`uygulananlar`, `belge`siz) `stock_docs_applied` ile karşılaştırılır; deneme ya da gerçek
     her eksik belge yazar. Bir ürünü (`urun_yok`) ya da deposu (`depo_yok`) kasada bulunmayan belge bütünüyle bekler, hiçbir kısmı
     geri gelmez. Başka kasanın uyguladığı belge listelenmez.
-  - **Yeniden girilmiş mal** (`tekrarOlabilir`; `server/services/stok-yeniden-yazilan.ts`): belge kasada yokken bir mal kabul aynı
-    ürünü yazmışsa satır uyarıyla ve seçilmemiş gelir; belgenin türüne bakılmaz, sayım ve transfer de. Aynı türden mal kabul ürünü
-    başka olsa da, çıkış ve transfer aynı ürünün aynı türden belgesiyle sayılır. Mal başka yere girilip taşınmış da olabilir:
-    eski mal kabulün ya da sayımın yazdığı yere aynı ürünü getiren transfer de sayılır. Hangisi eksikse o işaretlenir, ikisi de
-    eksikse eskisi; işaretlenen belgenin ürününü yazıp onunla birlikte kasada durmuş belgeler de. Sonradan yapılmış (kasada
-    duran ya da seçili gelen) bir sayım ürünü eski belgenin yazdığı her yerde tutuyorsa öncekiler sonucu değiştirmez,
-    işaretlenmez; malın yalnız yeniden girildiği yerin sayılmış olması yetmez.
+  - **Yeniden girilmiş mal** (`tekrarOlabilir`; `server/services/stok-yeniden-yazilan.ts`): eksik belge yalnız, o yokken malına
+    başka hiçbir belgenin dokunmadığı kesinse seçili gelir. Belge yokken uygulanmış (ya da uygulanmış olabilecek) bir belge onun
+    bir ürününü yazıyorsa satır uyarıyla ve seçilmemiş gelir; patron yine seçebilir. Belgelerin türüne (mal kabul, sayım, çıkış,
+    transfer), yerine ve adedin yönüne bakılmaz; sayım, sıfırladıkları dahil adedini belirlediği her ürünü yazar. İki mal kabul
+    ürünleri başka olsa da çakışır. Hangisi eksikse o işaretlenir, ikisi de eksikse eskisi. İşaretli belgeyle ortak ürünü olan
+    eksik belgeler de işaretlenir. Tek istisna, eskisi kesin yokken yapılmış ve ürünün adedini iki belgenin de yazdığı her yerde
+    belirleyen sayımdır (kasada duran ya da seçili gelen): sonucu eski belgeye bağlı değildir.
+  - **Açık pencere:** önizleme, listede uyarıyla görülen belgeleri de alır (`uyarili`). Seçilen bir belge listede uyarısızken artık
+    uyarılıysa 409 `geri_degisti` döner, pencere listeyi ve varsayılan seçimi yeniler; uyarılar parmak izine de girer.
   - **Belge günlüğü** (`geri-yukle/stok-belgeleri.json`, veri klasöründe; `server/services/stok-belge-gunlugu.ts`): hangi belgelerin
     kasada birlikte durduğu. Veritabanı yedeğe dönünce içindeki kayıt da döner, bu yüzden dışında durur. Belge uygulanınca, geri
     getirmeden sonra ve açılışta yazılır; stok tutmayan kasada yoktur, yazılamazsa stok işlemi durmaz. Günlüğün bilmediği belgede
-    denetim kaydındaki bitirme ve geri yüklemeler ile panelin deneme işareti geçerlidir; ikisi de kasada olmayan
-    belgelerin birlikte durup durmadığı bilinmiyorsa çakışma sayılır, işaretlenenle birlikte durmuş sayılır ve sayım kayıptan
-    sonra yapılmış sayılmaz.
+    denetim kaydındaki bitirme ve geri yüklemeler ile panelin deneme işareti geçerlidir. Eski belgenin o sırada kasada olup
+    olmadığı bilinmiyorsa (arada geri yükleme olabilir, belgenin neden gittiği kayıtlı değil) yokmuş gibi uyarılır, sayım da
+    istisna olmaz.
   - **Eski anlar ve sıra:** `applied_at`, panelde yazan uygulama anının kasada duran en yakın belgenin farkıyla çevrilmişi; panelin
     sırası korunur. `sira`, stoğu boşaltan bitirmeden önceki belgede 0, öbürlerinde uygulandığı ana göre. Kasanın
     saati arada geri alınmışsa aradaki belgelerin anı sonraki belgenin farkıyla çevrilir, öncekinden sonra durduklarını `sira`

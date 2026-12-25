@@ -93,11 +93,10 @@ function veritabaniniDondur(don: () => void) {
 
 // ─── İstekler ───────────────────────────────────────────────────────────────
 const listele = (kim = 'patron') => k.h.call<StokGeriListesiDTO & Hatali>(kim, 'GET', YOL);
+/** Pencerenin önizlemesi: seçilenler ve listede uyarıyla görülenler */
+const onizlemeIste = (belgeler: number[], uyarili: number[] = []) => k.h.call<StokGeriOnizlemeDTO & Hatali>('patron', 'POST', `${YOL}/onizle`, { belgeler, uyarili });
 /** Pencere önce listeyi okur, önizleme o arşivi kullanır */
-const onizle = async (belgeler: number[]) => {
-  await listele();
-  return k.h.call<StokGeriOnizlemeDTO & Hatali>('patron', 'POST', `${YOL}/onizle`, { belgeler });
-};
+const onizle = async (belgeler: number[]) => onizlemeIste(belgeler, ((await listele()).json.belgeler ?? []).filter((b) => b.tekrarOlabilir).map((b) => b.belge));
 const getir = (g: Record<string, unknown>, kim = 'patron') => k.h.call<StokGeriSonucuDTO & Hatali>(kim, 'POST', YOL, { pin: PINS[kim as 'patron'], gordum: true, ...g });
 /** Önizler, geri getirir; önizlemenin söylediği ile olan aynı */
 async function geriGetir(belgeler: number[]) {
@@ -357,13 +356,18 @@ describe('deneme biterken boşalmış stok', () => {
     expect([magazada(3), k.depoda(3)]).toEqual([0, 100]);
   });
 
-  it('yeniden yazılan ürünün belgeleri işaretlenir, başka ürünün sayımla tutulan geçmişi seçili gelir', async () => {
+  it('yeniden yazılan mal kabulle eski mal kabullerin hepsi ve onlarla ortak ürünlü belgeler işaretlenir', async () => {
     await fis(1, 'mal_kabul', [[3, 100]]);
     await fis(5, 'mal_kabul', [[4, 10]]);
     await fis(6, 'cikis', [[4, 1]]);
     await say(11, [[4, 8]], { bolum: [4] });
     await eskiBitirme();
     await fis(31, 'mal_kabul', [[3, 100]]);
+    // Eski beklenti 4'ün belgelerini (#5, #6, #11) seçili getirirdi: #11 onları tutuyor. #11 onlarla birlikte gitti, kayıptan
+    // sonra yapılmış sayım değildir; 4'ün malı 3'ün kaydına girilmiş olabilir
+    expect(await varsayilan()).toEqual([]);
+    // 4 kayıptan sonra sayılınca belgeleri sonucu değiştirmez
+    await say(32, [[4, 8]], { bolum: [4] });
     expect(await varsayilan()).toEqual([5, 6, 11]);
     await geriGetir([5, 6, 11]);
     expect([k.bakiye(3), k.bakiye(4)]).toEqual([100, 8]);
@@ -379,14 +383,119 @@ describe('deneme biterken boşalmış stok', () => {
     expect([k.bakiye(3), k.bakiye(4)]).toEqual([15, 8]);
   });
 
-  it('yeniden yazılan çıkış ve transfer uyarıyla gelir, mal kabul seçili kalır', async () => {
+  /** Kasada mal varken kaybolan belgenin düşürdüğü adet, kayıptan sonra çıkış ya da transferle yazılmış */
+  describe('kaybolan belgenin düşürdüğü adet yeniden düşülmüşse belge seçili gelmez, adet raftaki kalır', () => {
+    const DUSEN: [string, () => Promise<void>, () => Promise<void>, [number, number]][] = [
+      ['sayım, fazlası depoya taşınmış', () => say(11, [[3, 70]]), () => fis(31, 'transfer', [[3, 30]], { hedefDepo: DEPO }), [70, 30]],
+      ['sayım, fazlası çıkışla', () => say(11, [[3, 90]]), () => fis(31, 'cikis', [[3, 10]]), [90, 0]],
+      ['depo transferi, çıkışla', () => fis(11, 'transfer', [[3, 30]], { hedefDepo: DEPO }), () => fis(31, 'cikis', [[3, 30]]), [70, 0]],
+      ['depo transferi, çıkış ve depo sayımıyla', () => fis(11, 'transfer', [[3, 30]], { hedefDepo: DEPO }), async () => {
+        await fis(31, 'cikis', [[3, 30]]);
+        await say(32, [[3, 30]], { depo: DEPO });
+      }, [70, 30]],
+      ['stok çıkışı, transferle', () => fis(11, 'cikis', [[3, 30]]), () => fis(31, 'transfer', [[3, 30]], { hedefDepo: DEPO }), [70, 30]],
+    ];
+    it.each(DUSEN)('%s', async (_ad, kaybolan, duzeltme, raf) => {
+      await fis(1, 'mal_kabul', [[3, 100], [5, 4]]);
+      const don = k.kaydet();
+      await kaybolan();
+      veritabaniniDondur(don);
+      await duzeltme();
+      expect([magazada(3), k.depoda(3)]).toEqual(raf);
+      expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[11, true]]);
+    });
+
+    it.each(DUSEN)('kaybolan kasaya dönmüş, düzeltmesi eksikse düzeltme seçili gelmez: %s', async (_ad, kaybolan, duzeltme, raf) => {
+      await fis(1, 'mal_kabul', [[3, 100], [5, 4]]);
+      const don = k.kaydet();
+      await kaybolan();
+      const ileri = k.kaydet();
+      veritabaniniDondur(don);
+      await duzeltme();
+      expect([magazada(3), k.depoda(3)]).toEqual(raf);
+      veritabaniniDondur(ileri);
+      expect(await varsayilan()).not.toContain(31);
+    });
+
+    it.each([
+      ['sayımda bulunmayan ürün', () => say(11, [[3, 100]], { sifirla: true })],
+      ['0 sayılan ürün', () => say(11, [[4, 0]], { bolum: [4] })],
+    ] as [string, () => Promise<void>][])('%s', async (_ad, kaybolan) => {
+      await fis(1, 'mal_kabul', [[3, 100], [4, 7]]);
+      const don = k.kaydet();
+      await kaybolan();
+      expect(k.bakiye(4)).toBe(0);
+      veritabaniniDondur(don);
+      await fis(31, 'cikis', [[4, 7]]);
+      expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[11, true]]);
+    });
+
+    it('sayım 0 fark yazmış, düşen adet onunla birlikte kaybolan satışmış', async () => {
+      await k.gunAc();
+      await fis(1, 'mal_kabul', [[3, 100], [4, 5]]);
+      const don = k.kaydet();
+      await k.satis([[3, 4], [4, 5]]);
+      await say(11, [[3, 96]], { sifirla: true });
+      expect(k.satirlari(11, 3)).toEqual([0]);
+      veritabaniniDondur(don);
+      await fis(31, 'cikis', [[4, 5]]);
+      expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[11, true]]);
+      await fis(32, 'cikis', [[3, 4]]);
+      expect(await varsayilan()).toEqual([]);
+    });
+
+    it('eksi adedi 0’a çıkaran sayım, mal kabulle yazılmış', async () => {
+      await fis(1, 'cikis', [[3, 3]]);
+      const don = k.kaydet();
+      await say(11, [[3, 0]], { bolum: [3] });
+      veritabaniniDondur(don);
+      await fis(31, 'mal_kabul', [[3, 3]]);
+      expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[11, true]]);
+    });
+
+    it('düzeltme birlikte kaybolan belgelerin hepsinin farkıdır: önceki mal kabul de seçili gelmez', async () => {
+      await fis(1, 'mal_kabul', [[3, 100], [4, 5]]);
+      const don = k.kaydet();
+      await fis(10, 'mal_kabul', [[3, 20]]);
+      await say(11, [[3, 70]]);
+      await fis(12, 'mal_kabul', [[4, 5]]);
+      veritabaniniDondur(don);
+      await fis(31, 'cikis', [[3, 30]]);
+      expect(await varsayilan()).toEqual([12]);
+      await geriGetir([12]);
+      expect([k.bakiye(3), k.bakiye(4)]).toEqual([70, 10]);
+    });
+
+    it('sayımın yazmadığı ürünün çıkışı belgeyi işaretlemez; yazdığının çıkışı işaretler, o yerde sonradan yapılan sayım bütün ürünlerini tutunca kaldırır', async () => {
+      await fis(1, 'mal_kabul', [[3, 100], [4, 5], [5, 2]]);
+      const don = k.kaydet();
+      await say(11, [[3, 70], [4, 5]]);
+      veritabaniniDondur(don);
+      await fis(30, 'cikis', [[5, 1]]);
+      expect(await varsayilan()).toEqual([11]);
+      // Eski beklenti seçiliydi: sayım 4'ün adedini düşürmemişti. Artık yönüne bakılmaz, malına dokunulmuş olması yeter
+      await fis(31, 'cikis', [[4, 1]]);
+      expect(await varsayilan()).toEqual([]);
+      await fis(32, 'cikis', [[3, 30]]);
+      await say(33, [[3, 69]]);
+      expect(await varsayilan()).toEqual([]);
+      await say(34, [[4, 4]]);
+      expect(await varsayilan()).toEqual([11]);
+      await geriGetir([11]);
+      expect([k.bakiye(3), k.bakiye(4), k.bakiye(5)]).toEqual([69, 4, 1]);
+    });
+  });
+
+  it('çıkış ve transfer yeniden yazılmışsa aynı ürünün mal kabulü de uyarıyla gelir', async () => {
     await fis(1, 'mal_kabul', [[3, 100], [4, 10]]);
     await fis(2, 'transfer', [[3, 30]], { hedefDepo: DEPO });
     await fis(3, 'cikis', [[4, 2]]);
     await eskiBitirme();
     await fis(32, 'transfer', [[3, 30]], { hedefDepo: DEPO });
     await fis(33, 'cikis', [[4, 2]]);
-    expect(await varsayilan()).toEqual([1]);
+    // Eski beklenti mal kabulü seçili getirirdi. O yokken malına iki belge dokundu; malın yalnız çıkışla mı düzeltildiğini
+    // kasa bilemez, mal kabulü patron seçer
+    expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[1, true], [2, true], [3, true]]);
     await geriGetir([1]);
     expect([magazada(3), k.depoda(3), k.bakiye(4)]).toEqual([70, 30, 8]);
   });
@@ -402,11 +511,11 @@ describe('deneme biterken boşalmış stok', () => {
     denetim('yedek', { appliedAt: k.simdi() });
   }
 
-  it('yeniden yazılan mal da kasada yoksa eski belge yine uyarıyla gelir; varsayılan seçim malı bir kez yazar', async () => {
+  it('yeniden yazılan mal da kasada yoksa ikisi de uyarıyla gelir: malı hangi belgenin yazacağını patron seçer', async () => {
     await yenidenYazildi();
-    const l = await eksik();
-    expect(l.map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[1, true], [2, true], [31, false]]);
-    await geriGetir(await varsayilan());
+    // Eski beklenti yenisini (#31) seçili getirirdi. İşaretli belgeyle ortak ürünü var: hiçbiri kendiliğinden seçilmez
+    expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[1, true], [2, true], [31, true]]);
+    await geriGetir([31]);
     expect(k.bakiye(3)).toBe(100);
   });
 
@@ -554,6 +663,154 @@ describe('rastgele geçmiş', () => {
     });
   });
 
+  it.each([51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66])('rafta olana mal kabul, çıkış, transfer ya da sayımla düzeltilmiş kasada varsayılan seçim düzeltilen adedi değiştirmez, tohum %i', async (tohum) => {
+    const r = uret(tohum * 7919);
+    const n = (en: number) => Math.floor(r() * en);
+    const URUN = [3, 4, 5];
+    await fis(1, 'mal_kabul', URUN.map((x) => [x, 40 + n(20)]));
+    await fis(2, 'mal_kabul', URUN.map((x) => [x, 40 + n(20)]), { depo: DEPO });
+    const don = k.kaydet();
+    const bosalan = r() < 0.3;
+    for (let id = 3; id <= 4 + n(4); id++) await belgeEkle(r, id);
+    const raf = URUN.map((x) => [Math.max(0, magazada(x)), Math.max(0, k.depoda(x))] as [number, number]);
+    if (bosalan) await eskiBitirme();
+    else veritabaniniDondur(don);
+    if (r() < 0.3) rmSync(gunluk(), { force: true });
+    const adet = (x: number, yer: number) => (yer ? k.depoda(x) : magazada(x));
+    let id = 31;
+    const duzelen = URUN.filter(() => r() < 0.8);
+    const fark = (yer: number) => duzelen.map((x) => [x, raf[x - 3]![yer]! - adet(x, yer)] as [number, number]);
+    if (r() < 0.6) {
+      const giden = fark(0).flatMap(([x, d]): [number, number][] => (d < 0 && raf[x - 3]![1] > k.depoda(x) ? [[x, Math.min(-d, raf[x - 3]![1] - k.depoda(x))]] : []));
+      if (giden.length) await k.fis(id++, 'transfer', giden, { hedefDepo: DEPO });
+    }
+    for (const yer of karistir(r, [0, 1])) {
+      const depo = yer ? { depo: DEPO } : {};
+      const l = fark(yer);
+      if (r() < 0.25) {
+        if (l.length) await k.say(id++, l.map(([x]) => [x, raf[x - 3]![yer]!]), { ...depo, ...(r() < 0.5 ? { bolum: duzelen } : {}) });
+        continue;
+      }
+      const eksigi = l.filter(([, d]) => d > 0);
+      const fazlasi = l.flatMap(([x, d]): [number, number][] => (d < 0 ? [[x, -d]] : []));
+      if (eksigi.length) await k.fis(id++, 'mal_kabul', eksigi, depo);
+      if (fazlasi.length) await k.fis(id++, 'cikis', fazlasi, depo);
+    }
+    const once = duzelen.map((x) => [magazada(x), k.depoda(x)]);
+    expect(once).toEqual(duzelen.map((x) => raf[x - 3]));
+    const l = await varsayilan();
+    if (l.length) await geriGetir(l);
+    expect(duzelen.map((x) => [magazada(x), k.depoda(x)]), `düzelen ${duzelen}, seçilen ${l}`).toEqual(once);
+  });
+
+  /**
+   * Birden çok kayıp. `raf` malın gerçekte durduğu yerdir: her gerçek belge onu da değiştirir. Kayıptan (yedeğe dönüş ya da
+   * boşaltan bitirme) sonra kasadaki adet, ürünlerin bir kısmında rafa göre düzeltilir: transfer, mal kabul, çıkış ve
+   * sayımla, karışık sırayla. Arada varsayılan ya da elle seçimle geri getirilir. Varsayılan seçimden sonra:
+   * düzeltilmiş ürünün adedi değişmez; düzeltilmemiş ürünün eksik belgesi ya uyarılıdır ya da adedi raftakidir
+   */
+  it.each(Array.from({ length: 40 }, (_, i) => 101 + i))('birkaç kez kaybolan ve rafa göre düzeltilen kasada varsayılan seçim sessizce yanlış adet yazmaz, tohum %i', async (tohum) => {
+    const r = uret(tohum * 7919);
+    const n = (en: number) => Math.floor(r() * en);
+    const URUN = [3, 4, 5];
+    const YER = [undefined, DEPO] as const;
+    const raf = new Map(URUN.map((x) => [x, [0, 0] as [number, number]]));
+    const kasada = (x: number) => [magazada(x), k.depoda(x)];
+    const yeri = (yer: number) => (yer ? { depo: DEPO } : {});
+    const bazisi = () => {
+      const l = URUN.filter(() => r() < 0.6);
+      return l.length ? l : [URUN[n(3)]!];
+    };
+    let id = 0;
+    async function gercekBelge() {
+      const yer = n(2);
+      const l = bazisi();
+      const olan = l.filter((x) => raf.get(x)![yer]! > 0);
+      const tur = n(5);
+      if (tur < 2 || (tur < 4 && !olan.length)) {
+        const satirlar = l.map((x): [number, number] => [x, 1 + n(30)]);
+        for (const [x, a] of satirlar) raf.get(x)![yer]! += a;
+        return fis(++id, 'mal_kabul', satirlar, yeri(yer));
+      }
+      if (tur < 4) {
+        const satirlar = olan.map((x): [number, number] => [x, 1 + n(raf.get(x)![yer]!)]);
+        for (const [x, a] of satirlar) raf.get(x)![yer]! -= a;
+        if (tur === 2) return fis(++id, 'cikis', satirlar, yeri(yer));
+        for (const [x, a] of satirlar) raf.get(x)![1 - yer]! += a;
+        return fis(++id, 'transfer', satirlar, { ...yeri(yer), ...(yer ? {} : { hedefDepo: YER[1] }) });
+      }
+      // Sayılan rafta bulunandır; tam sayımda bulunmayan ürün rafta da yoktur
+      const hepsi = r() < 0.5;
+      const satirlar = l.map((x): [number, number] => [x, Math.max(0, raf.get(x)![yer]! - (r() < 0.3 ? n(4) : 0))]);
+      for (const [x, a] of satirlar) raf.get(x)![yer]! = a;
+      if (hepsi) for (const x of URUN) if (!l.includes(x)) raf.get(x)![yer]! = 0;
+      return say(++id, satirlar, { ...yeri(yer), sifirla: hepsi, ...(!hepsi && r() < 0.5 ? { bolum: l } : {}) });
+    }
+    async function duzelt(urunler: number[]) {
+      for (let tur = 0; tur < 2; tur++) {
+        const fark = (yer: number) => urunler.map((x) => [x, raf.get(x)![yer]! - kasada(x)[yer]!] as const);
+        const giden = r() < 0.6 ? fark(0).flatMap(([x, d]): [number, number][] => (d < 0 && raf.get(x)![1]! > k.depoda(x) ? [[x, Math.min(-d, raf.get(x)![1]! - k.depoda(x))]] : [])) : [];
+        if (giden.length) await fis(++id, 'transfer', giden, { hedefDepo: DEPO });
+        const donen = r() < 0.6 ? fark(1).flatMap(([x, d]): [number, number][] => (d < 0 && raf.get(x)![0]! > magazada(x) ? [[x, Math.min(-d, raf.get(x)![0]! - magazada(x))]] : [])) : [];
+        if (donen.length) await fis(++id, 'transfer', donen, { depo: DEPO });
+        for (const yer of karistir(r, [0, 1])) {
+          const l = fark(yer).filter(([, d]) => d !== 0);
+          if (!l.length) continue;
+          if (r() < 0.3) await say(++id, l.map(([x]) => [x, raf.get(x)![yer]!]), { ...yeri(yer), ...(r() < 0.5 ? { bolum: l.map(([x]) => x) } : {}) });
+          else {
+            const eksigi = l.flatMap(([x, d]): [number, number][] => (d > 0 ? [[x, d]] : []));
+            const fazlasi = l.flatMap(([x, d]): [number, number][] => (d < 0 ? [[x, -d]] : []));
+            if (eksigi.length) await fis(++id, 'mal_kabul', eksigi, yeri(yer));
+            if (fazlasi.length) await fis(++id, 'cikis', fazlasi, yeri(yer));
+          }
+        }
+      }
+      for (const x of urunler) expect(kasada(x), `Ürün ${x} düzeltildi`).toEqual(raf.get(x));
+    }
+    async function varsayilaniGetir() {
+      const l = await eksik();
+      const once = new Map(URUN.map((x) => [x, kasada(x)]));
+      const secilen = l.filter((b) => !b.tekrarOlabilir).map((b) => b.belge);
+      const arsivde = (b: number) => k.panel.arsiv.find((a) => a.id === b)!;
+      const yazar = (b: number, x: number) => {
+        const a = arsivde(b);
+        return a.sayilmayanlar === 'sifirla' || (a.satirlar as unknown[][]).some((s) => s[0] === x);
+      };
+      if (secilen.length) await geriGetir(secilen);
+      for (const x of URUN) {
+        const ne = `Ürün ${x}, seçilen ${secilen}, uyarılı ${l.filter((b) => b.tekrarOlabilir).map((b) => b.belge)}`;
+        if (JSON.stringify(once.get(x)) === JSON.stringify(raf.get(x))) expect(kasada(x), ne).toEqual(raf.get(x));
+        else if (!l.some((b) => b.tekrarOlabilir && yazar(b.belge, x))) expect(kasada(x), ne).toEqual(raf.get(x));
+      }
+    }
+
+    const yedekler: (() => void)[] = [k.kaydet()];
+    for (let i = 0; i < 1 + n(3); i++) await gercekBelge();
+    for (let kayip = 0; kayip < 1 + n(3); kayip++) {
+      yedekler.push(k.kaydet());
+      for (let i = 0; i < 1 + n(4); i++) {
+        await gercekBelge();
+        if (r() < 0.3) yedekler.push(k.kaydet());
+      }
+      if (k.ayar.getSettings().liveSince == null && r() < 0.3) await eskiBitirme();
+      else {
+        veritabaniniDondur(yedekler[n(yedekler.length)]!);
+        denetim('yedek', { appliedAt: k.simdi() });
+        (await import('../server/services/stok-belge-gunlugu')).belgeGunlugunuEsitle();
+      }
+      if (r() < 0.2) rmSync(gunluk(), { force: true });
+      await duzelt(r() < 0.4 ? URUN : URUN.filter(() => r() < 0.6));
+      const ne = r();
+      if (ne < 0.3) await varsayilaniGetir();
+      else if (ne < 0.45) {
+        const secilen = (await eksik()).map((b) => b.belge).filter(() => r() < 0.5);
+        if (secilen.length) await geriGetir(secilen);
+        await duzelt(URUN);
+      }
+    }
+    await varsayilaniGetir();
+  });
+
   it.each([11, 12, 13, 14, 15, 16])('yedekten dönen veritabanı, tohum %i', async (tohum) => {
     const r = uret(tohum * 7919);
     for (let id = 1; id <= 3; id++) await belgeEkle(r, id);
@@ -630,8 +887,10 @@ describe('veritabanı yedekten geri yüklenince', () => {
     veritabaniniDondur(don);
     denetim('yedek', { appliedAt: k.simdi() });
     gunlugu();
-    expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[31, true], [32, false]]);
-    await geriGetir(await varsayilan());
+    // Eski beklenti #32'yi seçili getirirdi. İki mal kabul ürünü başka olsa da çakışır, eskisi kasada dururken de: 5'in malı
+    // kasadaki #1'in malı olabilir
+    expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[31, true], [32, true]]);
+    await geriGetir([32]);
     expect([k.bakiye(3), k.bakiye(4), k.bakiye(5)]).toEqual([100, 6, 7]);
   });
 
@@ -676,8 +935,9 @@ describe('veritabanı yedekten geri yüklenince', () => {
     await fis(31, 'mal_kabul', [[3, 100]]);
     yukle();
     gunlugu();
-    expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[1, true], [11, true], [31, false]]);
-    await geriGetir(await varsayilan());
+    // Eski beklenti #31'i seçili getirirdi: işaretli #1 ile ortak ürünü var, o da işaretlenir
+    expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[1, true], [11, true], [31, true]]);
+    await geriGetir([31]);
     expect(k.bakiye(3)).toBe(100);
   });
 
@@ -710,9 +970,64 @@ describe('veritabanı yedekten geri yüklenince', () => {
     veritabaniniDondur(don);
     denetim('yedek', { appliedAt: k.simdi() });
     gunlugu();
-    // Aynı mal başka ürün kaydına yeniden girilmiş
+    // Aynı mal başka ürün kaydına yeniden girilmiş. Eski beklenti #11'i seçili getirirdi: o yokken saydığı ürüne mal girildi
     await fis(31, 'mal_kabul', [[3, 100]]);
-    expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[1, true], [11, false]]);
+    expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[1, true], [11, true]]);
+  });
+
+  describe('eskisi kasaya dönmüş, yenisi eksik', () => {
+    /** #1 uygulanır; veritabanı ondan önceye, sonra #1'li yedeğe döner. `arada`: ondan önceki veritabanında olan */
+    async function ikiYukleme(arada: () => Promise<unknown>) {
+      const bos = k.kaydet();
+      const yukle = (don: () => void) => {
+        veritabaniniDondur(don);
+        denetim('yedek', { appliedAt: k.simdi() });
+      };
+      await fis(1, 'mal_kabul', [[3, 20], [4, 5]]);
+      const b = k.kaydet();
+      yukle(bos);
+      await arada();
+      yukle(b);
+    }
+
+    it.each([
+      ['belge günlüğüyle', oldugu, oldugu],
+      ['belge günlüğü yokken', oldugu, gunlugunuSil],
+      ['belge günlüğü yenisinden sonra başlamış', async () => {
+        gunlugunuSil();
+        (await import('../server/services/stok-belge-gunlugu')).belgeGunlugunuEsitle();
+        expect(JSON.parse(readFileSync(gunluk(), 'utf8'))).toMatchObject({ donemler: [{ belgeler: [2], sonra: [] }] });
+      }, oldugu],
+    ])('aynı mal arada yeniden girilmişse yenisi uyarıyla gelir (%s)', async (_ad, arada, sonra) => {
+      await ikiYukleme(async () => {
+        await fis(2, 'mal_kabul', [[3, 20]]);
+        await arada();
+      });
+      sonra();
+      expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[2, true]]);
+      expect(k.bakiye(3)).toBe(20);
+    });
+
+    it('arada yapılan sayım ürünü tutuyorsa sonucu eskisine bağlı değildir: ikisi de seçili gelir', async () => {
+      await ikiYukleme(async () => {
+        await say(2, [[3, 18], [4, 5]]);
+        await fis(3, 'cikis', [[3, 1]]);
+      });
+      expect(await varsayilan()).toEqual([2, 3]);
+      await geriGetir([2, 3]);
+      expect([k.bakiye(3), k.bakiye(4)]).toEqual([17, 5]);
+    });
+  });
+
+  it('neden gittiği kayıtlı olmayan belge uyarıyla gelir', async () => {
+    await fis(1, 'mal_kabul', [[3, 20]]);
+    const don = k.kaydet();
+    await fis(2, 'cikis', [[3, 5]]);
+    veritabaniniDondur(don);
+    gunlugunuSil();
+    expect(await varsayilan()).toEqual([]);
+    denetim('yedek', { appliedAt: k.simdi() });
+    expect(await varsayilan()).toEqual([]);
   });
 
   it('birlikte uygulanmış ve birlikte geri getirilmiş belgeler, sonraki geri yüklemede de uyarısız gelir', async () => {
@@ -1099,6 +1414,19 @@ describe('retler ve yarıda kalan geri getirme', () => {
     await ret(() => getir({ belgeler: [1, 4], parmak: o.parmak }), 409, 'geri_degisti');
     await ret(() => onizle([]), 422, 'geri_secim_yok');
     await ret(() => onizle([777]), 409, 'geri_degisti');
+  });
+
+  it('liste açıkken seçilen belgenin malı yeniden girilirse önizleme de geri getirme de geçmez, liste uyarıyla yenilenir', async () => {
+    const secilen = await varsayilan();
+    expect(secilen).toEqual([1, 2, 3, 11, 4]);
+    const { parmak } = (await onizlemeIste(secilen)).json;
+    await k.fis(31, 'mal_kabul', [[3, 100]]);
+    await ret(() => onizlemeIste(secilen), 409, 'geri_degisti');
+    await ret(() => getir({ belgeler: secilen, parmak }), 409, 'geri_degisti');
+    expect(await varsayilan()).toEqual([]);
+    // Uyarıyı görüp yine de seçen patronun önizlemesi açılır
+    expect((await onizlemeIste([1], [1, 2, 3, 11, 4])).status).toBe(200);
+    expect(k.bakiye(3)).toBe(100);
   });
 
   it('arşiv alınamazsa kasada hiçbir şey değişmez', async () => {

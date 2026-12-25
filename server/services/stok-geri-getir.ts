@@ -16,7 +16,7 @@ import { belgeOku, bilinmeyenDepolar, DENEMEDE_UYGULANAN, esle, GERI_GETIRME_EYL
 import { arsivAyrintilariniYaz, arsivAyrintisi, bozanSilmeler, type GecisDuzeltmesi, gecisiKuyrugaYaz } from './stok-devir';
 import { anaGoreSira, type ArsivKarari, type ArsivSatiri, arsivKarari, belgeleriSirala, type Defter, defterdekiSayimlar, geriKonacakSayim, sayimlariDuzelt } from './stok-sayim-duzelt';
 import { defteriOku, defteriYenidenKur, type GeriKonanBelge, urunAdlari, type YenidenKurma } from './stok-yeniden-kur';
-import { type BelgeYeri, type GirilenBelge, yenidenYazilanlar } from './stok-yeniden-yazilan';
+import { type GirilenBelge, yenidenYazilanlar } from './stok-yeniden-yazilan';
 
 /**
  * Panelde olup kasada eksik kalan stok belgelerini geri getirme (docs/03-ENTEGRASYON.md §4k; yalnız patron). Kaynak panelin
@@ -26,7 +26,7 @@ import { type BelgeYeri, type GirilenBelge, yenidenYazilanlar } from './stok-yen
  * - **Eski anlar:** belge kasada ilk uygulandığı an ve etkin anlarla, defterde o anki yerine girer. Sonraki bir sayım varsa
  *   raftaki adet yine onun saydığıdır; o sayımın bulmadığı ürün sıfırlanır ve önizlemede adıyla yazar.
  * - **Bütün ya da hiç:** ürünü ya da deposu bu kasada olmayan belge adıyla listelenir ve bekler, bir kısmı geri gelmez.
- * - **İkinci kez girmez:** kasada olan belge listelenmez. Belge kasada yokken malı yeniden girilmiş olabilirse satır
+ * - **İkinci kez girmez:** kasada olan belge listelenmez. Belge kasada yokken malına başka bir belge dokunmuş olabilirse satır
  *   `tekrarOlabilir` olur, ekranda seçili gelmez (server/services/stok-yeniden-yazilan.ts). Hangi belgelerin birlikte
  *   durduğunu veritabanının dışındaki günlük söyler (server/services/stok-belge-gunlugu.ts).
  * - **Onarım:** altındaki gün sayım düzeltilmeden silinmiş sayımlar aynı işlemde panelin arşiviyle düzeltilir (`arsivKarari`:
@@ -179,81 +179,74 @@ function belgeyiKur(b: ArsivBelgesi, o: OnayliBelge, x: Yer & { h: UrunHaritasi;
   return { ...ortak, belge: { ...belge, detail: null }, hareketler };
 }
 
-/** Belgenin adedini yazdığı ürünler ve yerleri; kasada bulunmayan ürünler hariç, sayımda rafta bulunanlar */
-function belgeninMali(b: ArsivBelgesi, o: OnayliBelge, h: UrunHaritasi): Map<string, Set<BelgeYeri>> {
-  const yazilmayan = uygulanmayanlar(b);
-  const yerler: BelgeYeri[] = o.tur === 'transfer' ? [o.depo, o.hedefDepo] : [o.depo];
-  const satirlar = o.tur === 'sayim' ? o.satirlar.filter((s) => s.sayilan > 0) : o.satirlar;
-  return new Map(
-    satirlar.flatMap((s) => {
-      const u = yazilmayan.has(s.perakendeId) ? null : esle(h, s);
-      return u ? [[u.id, new Set(yerler)] as const] : [];
-    }),
-  );
-}
+type EksikBelge = { ham: ArsivBelgesi; o: OnayliBelge | null; at: number; konan: GeriKonanBelge | null };
 
-/** Kasada duran belgelerin malı, hareketlerinden */
-function kasadakiler(d: Defter): Omit<GirilenBelge, 'at'>[] {
+/** Kasada duran ve eksik belgeler, yazdıkları ürünler ve yerlerle, panelin uygulama sırasıyla */
+function girilenBelgeler(d: Defter, panelde: ReadonlyMap<number, ArsivBelgesi>, eksik: readonly EksikBelge[], h: UrunHaritasi): GirilenBelge[] {
+  const hareketler = new Map<string | null, Defter['hareketler'][number][]>(d.belgeler.map((b) => [String(b.panelDocId), []]));
+  for (const m of d.hareketler) hareketler.get(m.ref)?.push(m);
+  const satirlar = eksik.map(({ ham, o }) => {
+    const yazilmayan = uygulanmayanlar(ham);
+    return (o ? [...o.satirlar, ...(o.tur === 'sayim' ? o.sifirla : [])] : []).flatMap((s) => (yazilmayan.has(s.perakendeId) ? [] : (esle(h, s)?.id ?? [])));
+  });
+  const hepsi = new Set([...[...hareketler.values()].flatMap((l) => l.map((m) => m.productId)), ...satirlar.flat()]);
+  /** Sayım, satırı olmasa da adedini belirlediği ürünü yazar; ayrıntısı bilinmiyorsa hepsini */
+  const sayilan = (tutar: ((p: string) => number | null) | null, yazdigi: Iterable<string>) => (tutar ? new Set([...yazdigi, ...[...hepsi].filter((p) => tutar(p) !== null)]) : hepsi);
+
   const adet = defterdekiSayimlar(d);
-  const mal = new Map(d.belgeler.map((b) => [String(b.panelDocId), new Map<string, Set<BelgeYeri>>()]));
-  const sayim = new Set(d.belgeler.flatMap((b) => (b.kind === 'sayim' ? [String(b.panelDocId)] : [])));
-  const varis = new Map(d.hareketler.flatMap((m) => (m.type === 'transfer' && m.qty > 0 && m.ref !== null ? [[m.ref, m.locationId] as const] : [])));
-  for (const m of d.hareketler) {
-    const l = mal.get(m.ref ?? '');
-    if (!l || (sayim.has(m.ref!) && !((adet(Number(m.ref), m.productId, m.locationId)?.adet ?? 0) > 0))) continue;
-    l.set(m.productId, (l.get(m.productId) ?? new Set()).add(m.locationId));
-  }
-  return d.belgeler.map((b) => ({
-    id: b.panelDocId,
-    tur: b.kind,
-    eksik: false,
-    hazir: true,
-    mal: mal.get(String(b.panelDocId))!,
-    ...(varis.has(String(b.panelDocId)) ? { varis: varis.get(String(b.panelDocId))! } : {}),
-    ...(b.kind === 'sayim' ? { tutar: (p: string, yer: BelgeYeri) => adet(b.panelDocId, p, yer)?.an ?? null } : {}),
-  }));
-}
-
-/**
- * Seçili gelmeyecek eksik belgeler. Bir belge uygulanırken öncekinin kasada olmadığı şuralardan anlaşılır:
- * 1. ikisi bir dönemde birlikte durduysa kasadaydı; yenisi önceki yokken uygulandıysa değildi (belge günlüğü);
- * 2. yenisi bu veritabanında uygulanmış, önceki bu veritabanında yok;
- * 3. aralarında stoğu boşaltan bitirme var;
- * 4. kasa hâlâ denemede, panelde önceki deneme belgesi, yenisi gerçek: bu veritabanı denemenin bitişinden eski;
- * 5. ikisi de kasada yok, öncekinden sonra geri yükleme olmuş, günlük o günleri bilmiyor: birlikte durdular mı bilinmiyor (null)
- */
-function yenidenGirilmisler(t: Tx, arsiv: PanelArsivi, eksik: readonly { ham: ArsivBelgesi; o: OnayliBelge | null; at: number; konan: GeriKonanBelge | null }[], h: UrunHaritasi, denemede: boolean): Set<number> {
-  const d = defteriOku(t);
-  const panelde = new Map(arsiv.belgeler.flatMap((b) => (b.durum === 'uygulandi' && Number.isFinite(panelAni(b)) ? [[b.id, b] as const] : [])));
-  const an = new Map(d.belgeler.map((b) => [b.panelDocId, b.appliedAt]));
-  const belgeler: GirilenBelge[] = [
-    ...kasadakiler(d).map((b) => ({ ...b, at: an.get(b.id)! })),
-    ...eksik.flatMap(({ ham, o, at, konan }): GirilenBelge[] => {
-      if (!o) return [];
-      const sayim = konan?.belge.detail ? geriKonacakSayim(konan.belge.detail) : null;
-      return [{ id: o.id, tur: o.tur, at, eksik: true, hazir: konan !== null, mal: belgeninMali(ham, o, h), ...(o.tur === 'transfer' ? { varis: o.hedefDepo } : {}), ...(sayim ? { tutar: (p: string, yer: BelgeYeri) => sayim(p, yer)?.an ?? null } : {}) }];
-    }),
-  ].sort((a, b) => {
+  const kasada = d.belgeler.map((b): GirilenBelge => {
+    const l = hareketler.get(String(b.panelDocId))!;
+    const urunler = new Set(l.map((m) => m.productId));
+    const yerler = [...new Set(l.map((m) => m.locationId))];
+    const ortak = { id: b.panelDocId, malKabul: b.kind === 'mal_kabul', at: b.appliedAt, eksik: false };
+    if (b.kind !== 'sayim') return { ...ortak, urunler, yerler };
+    const yer = b.detail ? b.detail.yer : yerler[0];
+    if (yer === undefined) return { ...ortak, urunler: hepsi, yerler: null };
+    const tutar = (p: string) => adet(b.panelDocId, p, yer)?.an ?? null;
+    return { ...ortak, urunler: sayilan(b.detail && tutar, urunler), yerler: [yer], tutar };
+  });
+  const olmayan = eksik.map(({ ham, o, at, konan }, i): GirilenBelge => {
+    const ortak = { id: ham.id, malKabul: o?.tur === 'mal_kabul', at, eksik: true };
+    if (!o) return { ...ortak, urunler: hepsi, yerler: null };
+    const yerler = o.tur === 'transfer' ? [o.depo, o.hedefDepo] : [o.depo];
+    if (o.tur !== 'sayim') return { ...ortak, urunler: new Set(satirlar[i]), yerler };
+    const sayim = konan?.belge.detail ? geriKonacakSayim(konan.belge.detail) : null;
+    const tutar = sayim && ((p: string) => sayim(p, o.depo)?.an ?? null);
+    return { ...ortak, urunler: sayilan(tutar, []), yerler, ...(tutar ? { tutar } : {}) };
+  });
+  return [...kasada, ...olmayan].sort((a, b) => {
     const [x, y] = [panelde.get(a.id), panelde.get(b.id)];
     return x && y ? arsivSirasi(x, y) : a.at - b.at || a.id - b.id;
   });
+}
 
+/**
+ * Seçili gelmeyecek eksik belgeler. Sonraki belge (y) uygulanırken öncekinin (x) kasada olup olmadığı sırasıyla:
+ * 1. belge günlüğünün bir döneminde ikisi birlikte durduysa kasadaydı; bir dönemde yalnız y varsa değildi. Geri getirilmiş
+ *    y'nin yalnız uygulandığı döneme bakılır: x'le birlikte gitmiş, ondan önce gelmiş olabilir;
+ * 2. y bu veritabanında uygulanmış, x bu veritabanında yoksa değildi;
+ * 3. aralarında stoğu boşaltan bitirme varsa değildi;
+ * 4. kasa hâlâ denemede, panelde x deneme belgesi, y gerçekse değildi: bu veritabanı denemenin bitişinden eski;
+ * 5. x'ten sonra veritabanı yedekten yüklenmişse ya da y'nin neden gittiği kayıtlı değilse bilinmiyor (null): yüklenen
+ *    veritabanı öncekinin kayıtlarını da götürür. Yoksa kasadaydı
+ */
+function yenidenGirilmisler(t: Tx, arsiv: PanelArsivi, eksik: readonly EksikBelge[], h: UrunHaritasi, denemede: boolean): Set<number> {
+  const panelde = new Map(arsiv.belgeler.flatMap((b) => (b.durum === 'uygulandi' && Number.isFinite(panelAni(b)) ? [[b.id, b] as const] : [])));
   const gunluk = belgeGunlugu();
   const donemler = (gunluk?.donemler ?? []).map((x) => ({ hepsi: new Set([...x.belgeler, ...x.sonra]), sonra: new Set(x.sonra) }));
-  const { bosaltan, yuklenen } = kayitliKayiplar(t);
-  if (gunluk) {
-    bosaltan.push(...gunluk.eski.bosaltan);
-    yuklenen.push(...gunluk.eski.yuklenen);
-  }
+  const kayitli = kayitliKayiplar(t);
+  const bosaltan = [...kayitli.bosaltan, ...(gunluk?.eski.bosaltan ?? [])];
+  const yuklenen = [...kayitli.yuklenen, ...(gunluk?.eski.yuklenen ?? [])];
+  const kayiplar = [...bosaltan, ...yuklenen];
   const geriGelen = geriGelenler(t);
-  return yenidenYazilanlar(belgeler, (x, y) => {
+  return yenidenYazilanlar(girilenBelgeler(defteriOku(t), panelde, eksik, h), (x, y) => {
     if (donemler.some((n) => n.hepsi.has(x.id) && n.hepsi.has(y.id))) return false;
-    if (donemler.some((n) => n.sonra.has(y.id))) return true;
     const yenidenGeldi = y.eksik || geriGelen.has(y.id);
+    if (donemler.some((n) => (geriGelen.has(y.id) ? n.sonra : n.hepsi).has(y.id))) return true;
     if (x.eksik && !yenidenGeldi) return true;
     if (bosaltan.some((g) => x.at <= g && g < y.at)) return true;
     if (denemede && y.eksik && panelde.get(x.id)?.egitim === true && panelde.get(y.id)?.egitim === false) return true;
-    return x.eksik && yuklenen.some((g) => g >= x.at) ? null : false;
+    return yuklenen.some((g) => g >= x.at) || !kayiplar.some((g) => g >= y.at) ? null : false;
   });
 }
 
@@ -381,7 +374,7 @@ interface GeriSonucu {
  * Geri getirmenin kendisi, çağıranın işleminde: önizleme de bunu çalıştırır ve geri alır. Sıra: seçilen belgeler ve onarım →
  * defter ve öz denetim → `stok.denemede` ve bekleyen sonuçlar → panele devir ve özet → denetim kaydı
  */
-function geriGetir(t: Tx, user: AuthUser, belgeler: readonly number[], arsiv: PanelArsivi, backup: string, fx: Effects, now: number): GeriSonucu {
+function geriGetir(t: Tx, user: AuthUser, belgeler: readonly number[], arsiv: PanelArsivi, backup: string, fx: Effects, now: number, uyarili?: readonly number[]): GeriSonucu {
   patronMu(user);
   const devir = stokDevirBaglami();
   if (!devir) throw kapali();
@@ -390,13 +383,15 @@ function geriGetir(t: Tx, user: AuthUser, belgeler: readonly number[], arsiv: Pa
   arsivAyrintilariniYaz(t, arsiv.belgeler, arsiv.fark);
   const konanlar = adaylar(t, arsiv, now).filter((a) => secim.has(a.dto.belge));
   if (konanlar.length !== secim.size || konanlar.some((a) => !a.konan)) throw degisti();
+  // Liste açıkken malına başka belge dokunduysa seçim eski listeyledir
+  if (uyarili && konanlar.some((a) => a.dto.tekrarOlabilir && !uyarili.includes(a.dto.belge))) throw degisti();
   const defter = defteriOku(t);
   const { kararlar } = onarimKararlari(t, arsiv, defter);
   if (!secim.size && !kararlar.size) throw new HttpError(422, ileti('hata.geri_secim_yok'), 'geri_secim_yok');
   const kur = defteriYenidenKur(t, { belgeler: konanlar.map((a) => a.konan!), arsiv: kararlar }, now);
 
   const parmak = createHash('sha256')
-    .update(JSON.stringify([[...secim].sort((a, b) => a - b), konanlar.map((a) => a.ham), arsiv.belgeler.filter((b) => kararlar.has(b.id)), defter.belgeler.map((b) => b.panelDocId)]))
+    .update(JSON.stringify([[...secim].sort((a, b) => a - b), konanlar.map((a) => [a.ham, a.dto.tekrarOlabilir]), arsiv.belgeler.filter((b) => kararlar.has(b.id)), defter.belgeler.map((b) => b.panelDocId)]))
     // Adedin kendisi değil değişimi: gün açıkken yapılan satış önizlemeyi geçersiz kılmaz
     .update(JSON.stringify([kur.degisimler.map((d) => [d.productId, d.yer, d.sonra - d.once, d.neden, d.belirsiz, d.rafaBak]), kur.sifirlanan]))
     .digest('hex')
@@ -467,12 +462,12 @@ export async function eksikBelgeListesi(user: AuthUser): Promise<StokGeriListesi
   });
 }
 
-const provaEt = (user: AuthUser, belgeler: readonly number[], arsiv: PanelArsivi) => geriAlinan(geriHatasi('POST'), (t) => geriGetir(t, user, belgeler, arsiv, '', new Effects(), Date.now()));
+const provaEt = (user: AuthUser, belgeler: readonly number[], arsiv: PanelArsivi, uyarili?: readonly number[]) => geriAlinan(geriHatasi('POST'), (t) => geriGetir(t, user, belgeler, arsiv, '', new Effects(), Date.now(), uyarili));
 
-/** Seçilen belgeler geri gelirse hangi ürünün adedi kaç olur; hiçbir şey yazmaz */
-export async function geriGetirmeOnizlemesi(user: AuthUser, belgeler: readonly number[]): Promise<StokGeriOnizlemeDTO> {
+/** Seçilen belgeler geri gelirse hangi ürünün adedi kaç olur; hiçbir şey yazmaz. `uyarili`: patronun listede uyarıyla gördükleri */
+export async function geriGetirmeOnizlemesi(user: AuthUser, belgeler: readonly number[], uyarili: readonly number[]): Promise<StokGeriOnizlemeDTO> {
   patronMu(user);
-  const { parmak, kur, sonuc } = provaEt(user, belgeler, await arsivAl(false));
+  const { parmak, kur, sonuc } = provaEt(user, belgeler, await arsivAl(false), uyarili);
   const P = schema.products;
   const urunler = new Map(db.select({ id: P.id, name: P.name, barcode: P.barcode, sku: P.sku }).from(P).all().map((p) => [p.id, p]));
   const L = schema.stockLocations;

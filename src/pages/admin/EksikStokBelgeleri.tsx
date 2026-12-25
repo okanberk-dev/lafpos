@@ -20,8 +20,8 @@ const IKINCIL = 'block text-xs text-[var(--admin-text-soft)] [overflow-wrap:anyw
 /**
  * "Eksik stok belgelerini geri getir" (server/services/stok-geri-getir.ts; yalnız patron): panelde olup kasada olmayan
  * belgeler, geri getirilince değişecek adetler, sonra patronun PIN'iyle geri getirme. Malı yeniden girilmiş olabilen
- * satır seçili gelmez; ürünü ya da deposu kasada olmayan belge seçilemez. Kasa ya da panel henüz bilmiyorsa pencere bunu
- * söyler, panele istek gitmez
+ * satır seçili gelmez; liste açıkken girilirse önizleme reddedilir, liste yenilenir. Ürünü ya da deposu kasada olmayan
+ * belge seçilemez. Kasa ya da panel henüz bilmiyorsa pencere bunu söyler, panele istek gitmez
  */
 export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
   const t = useT();
@@ -47,15 +47,26 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
   /** Yalnız karar verilemeyen sayım kaldıysa onaylanacak bir şey yoktur, liste okunur */
   const degistirir = belgeler.length > 0 || !!onizleme?.onarim || !!onizleme?.degisen;
 
+  /** Liste ya da önizleme bir daha geçmez: güncel listeden yeniden seçilir. Kullanıcının çıkardığı belge çıkmış kalır */
+  const degistiyse = (e: unknown) => {
+    if (!(e instanceof ApiError) || e.code !== 'geri_degisti') return;
+    setOnizleme(null);
+    setSecim((x) => new Map([...x].filter(([, sec]) => !sec)));
+    void q.refetch();
+  };
+
   const onizle = useMutation({
-    mutationFn: () => post<StokGeriOnizlemeDTO>('/stock/geri-getir/onizle', { belgeler }),
+    mutationFn: () => post<StokGeriOnizlemeDTO>('/stock/geri-getir/onizle', { belgeler, uyarili: hazir.filter((b) => b.tekrarOlabilir).map((b) => b.belge) }),
     onSuccess: (o) => {
       setOnizleme(o);
       setGordum(false);
       setPin('');
       setDenendi(false);
     },
-    onError: (e) => toast.err(errorMessage(e)),
+    onError: (e) => {
+      toast.err(errorMessage(e));
+      degistiyse(e);
+    },
   });
   const getir = useMutation({
     mutationFn: () => post<StokGeriSonucuDTO>('/stock/geri-getir', { pin, belgeler, parmak: onizleme!.parmak, gordum }),
@@ -68,11 +79,7 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
       toast.err(errorMessage(e));
       setPin('');
       setDenendi(false);
-      // Eski önizleme bir daha geçmez: güncel listeden yeniden seçilir
-      if (e instanceof ApiError && e.code === 'geri_degisti') {
-        setOnizleme(null);
-        void q.refetch();
-      }
+      degistiyse(e);
     },
   });
   const pinHatasi = /^\d{4,6}$/.test(pin) ? null : t('stok.geri.pinYazin');

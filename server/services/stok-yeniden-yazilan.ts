@@ -1,119 +1,55 @@
-import type { StokBelgeTuru } from '@shared/stok-belgesi';
-
 /**
- * Eksik belgelerden hangileri malı ikinci kez yazabilir (saf; server/services/stok-geri-getir.ts). Belgeler kasadan
- * gittikten sonra mal yeniden girilmişse eski belge de yenisi de gelince adet rafta olanın üstüne çıkar.
+ * Eksik belgelerden hangileri seçili gelmez (saf; server/services/stok-geri-getir.ts). Eksik belge yalnız, o yokken malına
+ * hiçbir belgenin dokunmadığı kesinse seçili gelir: uyarı ucuzdur, sessizce yanlış adet değildir.
  *
- * - **Çakışma:** eski belge kasada yokken uygulanmış bir mal kabul aynı ürünü yazıyor. Eski belgenin türüne bakılmaz: sayım
- *   ve transfer de o malı yazar. Aynı türden mal kabul ürünü başka olsa da sayılır (aynı mal başka ürün kaydına girilmiş
- *   olabilir); aynı ürünün iki çıkışı ve iki transferi de. Eski mal kabulün ya da sayımın yazdığı yere ürünü getiren transfer
- *   de: mal başka yere yeniden girilip oraya taşınmış olabilir. Hangisi eksikse o işaretlenir, ikisi de eksikse eski olan.
- * - **Sayım malı tutar:** ürünü o yerde sonradan sayan, gelen ya da kasada duran bir sayım varsa önceki belgenin adedi
- *   sonucu değiştirmez. Eski belgenin yazdığı bir yer açıkta kalıyorsa yeniden girilen mal oraya transferle gelmiş olabilir:
- *   malın girildiği yerin sayımı yetmez, belge işaretlenir. İşaretlenen sayım bir şey tutmaz.
- * - **Birlikte:** işaretlenen belgenin ürününü yazan, onunla birlikte kasada durmuş öbür belgeler de işaretlenir. Mal kabulü
- *   gelmeyen ürünün çıkışı ya da sayımı gelmeyen ürünün mal kabulü tek başına yanlış adet verir.
- * - **Bilinmiyorsa uyarılır:** önceki belgenin sonrakinden önce gidip gitmediği bilinmiyorsa çakışma sayılır, belgeler
- *   birlikte durmuş sayılır (çakışan ikisi hariç), sayım kayıptan sonra yapılmış sayılmaz.
+ * - **Kural:** belge kasada yokken uygulanmış ya da uygulanmış olabilecek başka bir belge onun bir ürününü yazıyorsa belge
+ *   işaretlenir. Belgelerin türüne, yerine ve adedin yönüne bakılmaz; sayımın ürünleri sıfırladıkları dahil adedini belirlediği
+ *   her üründür. İki mal kabul, ürünleri başka olsa da çakışır: aynı mal başka ürün kaydına girilmiş olabilir. İkisinden hangisi
+ *   eksikse o işaretlenir, ikisi de eksikse eski olan.
+ * - **Tek istisna:** eskisi kesin yokken yapılmış bir sayım, ürünün adedini iki belgenin de yazdığı her yerde belirliyorsa
+ *   sonucu eski belgeye bağlı değildir. İşaretli ya da geri getirilemeyen sayım istisna olmaz.
+ * - **Eşlik edenler:** işaretli belgeyle ortak ürünü olan eksik belge de, aynı istisna yoksa, işaretlenir.
  */
 export type BelgeYeri = number | null;
 
 export interface GirilenBelge {
   id: number;
-  tur: StokBelgeTuru;
+  malKabul: boolean;
   /** Kasada uygulandığı an */
   at: number;
   /** Kasada yok */
   eksik: boolean;
-  /** Kasada ya da geri getirilebilir */
-  hazir: boolean;
-  /** Belgenin adedini yazdığı ürünler ve yerleri; sayımda rafta bulunanlar */
-  mal: ReadonlyMap<string, ReadonlySet<BelgeYeri>>;
-  /** Transferin malı getirdiği yer */
-  varis?: BelgeYeri;
-  /** Sayımın adedini belirlediği ürünün okutulduğu an (sıfırladığında bitişi); belirlemiyorsa null */
-  tutar?: (productId: string, yer: BelgeYeri) => number | null;
-}
-
-interface Cift {
-  x: GirilenBelge;
-  y: GirilenBelge;
-  hedef: GirilenBelge;
-  /** Mal kabulle ya da malı getiren transferle çakışma: birlikte duran belgelere de geçer */
-  mal: boolean;
-  /** İkisinin de yazdığı ürünler; `yer` varsa yalnız orada */
-  ortak: string[];
-  yer?: BelgeYeri;
+  /** Adedini yazdığı ürünler; bilinmiyorsa hepsi */
+  urunler: ReadonlySet<string>;
+  /** Yazdığı yerler; bilinmiyorsa null */
+  yerler: readonly BelgeYeri[] | null;
+  /** Kasada duran ya da geri getirilebilen sayımda, ürünün okutulduğu an (sıfırladığında bitişi); adedini belirlemiyorsa null */
+  tutar?: (productId: string) => number | null;
 }
 
 /** `belgeler` uygulanma sırasıyla; `yoktu(x, y)`: y uygulanırken x kasada değildi, bilinmiyorsa null. Dönen: seçili gelmeyecek eksik belgeler */
 export function yenidenYazilanlar(belgeler: readonly GirilenBelge[], yoktu: (x: GirilenBelge, y: GirilenBelge) => boolean | null): Set<number> {
-  const sira = new Map(belgeler.map((b, i) => [b.id, i]));
-  const once = (a: GirilenBelge, b: GirilenBelge) => sira.get(a.id)! < sira.get(b.id)!;
-  const sayimlar = belgeler.filter((b) => b.tutar && b.hazir);
-  /** Belge → öbür belgelere de geçer mi */
-  const isaretli = new Map<number, boolean>();
-  const tutulur = (x: GirilenBelge, p: string, yer: BelgeYeri, kayiptanSonra: boolean) =>
-    sayimlar.some((c) => once(x, c) && !isaretli.has(c.id) && (c.tutar!(p, yer) ?? -Infinity) > x.at && (!kayiptanSonra || yoktu(x, c) === true));
-  /** Belgenin, gelince bir yerin adedini değiştireceği ürünler; bir sayım işaretlenince yeniden bakılır */
-  const etkiler = new Map<number, Set<string>>();
-  const etkileri = (x: GirilenBelge) => {
-    let l = etkiler.get(x.id);
-    if (!l) etkiler.set(x.id, (l = new Set([...x.mal].flatMap(([p, yerler]) => ([...yerler].some((yer) => !tutulur(x, p, yer, false)) ? [p] : [])))));
-    return l;
+  const isaretli = new Set<number>();
+  const sayimlar = belgeler.flatMap((c, sira) => (c.tutar ? [{ ...c, sira, tutar: c.tutar }] : []));
+  /** Belge kesin yokken yapılmış sonraki sayımlar, belgenin sırasıyla */
+  const yokken = belgeler.map((x, i) => sayimlar.filter((c) => c.sira > i && yoktu(x, c) === true));
+  /** İkisinin de yazdığı (`hepsi`: `x`in yazdığı) ürünlerden birinin adedi `x`e bağlı mı; `y` sonraki, `i` `x`in sırası */
+  const bagli = (x: GirilenBelge, i: number, y: GirilenBelge, hepsi: boolean) => {
+    const yerler = x.yerler && y.yerler && [...x.yerler, ...y.yerler];
+    const tutan = yokken[i]!.filter((c) => !isaretli.has(c.id) && yerler?.every((yer) => c.yerler!.includes(yer)));
+    for (const p of x.urunler) if ((hepsi || y.urunler.has(p)) && !tutan.some((c) => (c.tutar(p) ?? -Infinity) > x.at)) return true;
+    return false;
   };
-  const isaretle = (b: GirilenBelge, mal: boolean) => {
-    if (b.tutar && !isaretli.has(b.id)) etkiler.clear();
-    isaretli.set(b.id, mal);
-  };
-  /** `y`nin yazdığı mal, `x`in yerlerinde ya da girildiği yerde kayıptan sonraki bir sayımla tutulmuyor */
-  const girilmis = (x: GirilenBelge, y: GirilenBelge, p: string) => [...y.mal.get(p)!, ...[...x.mal.values()].flatMap((yerler) => [...yerler])].some((yer) => !tutulur(x, p, yer, true));
 
-  const ciftler: Cift[] = [];
-  belgeler.forEach((y, j) => {
-    for (const x of belgeler.slice(0, j)) {
-      const hedef = x.eksik ? x : y;
-      if (!hedef.eksik || !hedef.hazir) continue;
-      const { varis } = y;
-      if (varis !== undefined && (x.tur === 'mal_kabul' || x.tur === 'sayim')) {
-        const ortak = [...x.mal].flatMap(([p, yerler]) => (yerler.has(varis) && y.mal.has(p) ? [p] : []));
-        if (ortak.length && yoktu(x, y) !== false) ciftler.push({ x, y, hedef, mal: true, ortak, yer: varis });
-        continue;
+  for (let onceki = -1; onceki < isaretli.size; ) {
+    onceki = isaretli.size;
+    belgeler.forEach((x, i) => {
+      for (const y of belgeler.slice(i + 1)) {
+        const hedef = x.eksik ? x : y;
+        if (hedef.eksik && !isaretli.has(hedef.id) && yoktu(x, y) !== false && bagli(x, i, y, x.malKabul && y.malKabul)) isaretli.add(hedef.id);
+        if (x.eksik && y.eksik && isaretli.has(x.id) !== isaretli.has(y.id) && bagli(x, i, y, false)) isaretli.add(x.id).add(y.id);
       }
-      const mal = y.tur === 'mal_kabul' && (x.eksik || x.tur !== 'cikis');
-      if (!mal && (x.tur !== y.tur || (x.tur !== 'cikis' && x.tur !== 'transfer'))) continue;
-      const ortak = [...x.mal.keys()].filter((p) => y.mal.has(p));
-      if ((ortak.length || (x.eksik && x.tur === 'mal_kabul')) && yoktu(x, y) !== false) ciftler.push({ x, y, hedef, mal, ortak });
-    }
-  });
-  const cakisir = ({ x, y, mal, ortak, yer }: Cift) =>
-    ortak.some((p) => (yer === undefined ? etkileri(x).has(p) : !tutulur(x, p, yer, false))) ||
-    (mal && y.tur === 'mal_kabul' && x.eksik && x.tur === 'mal_kabul' && etkileri(x).size > 0 && [...y.mal.keys()].some((p) => girilmis(x, y, p)));
-  const cakisabilir = new Set(ciftler.map(({ x, y }) => `${x.id}:${y.id}`));
-  const birlikte = (x: GirilenBelge, y: GirilenBelge) => {
-    const yok = yoktu(x, y);
-    return yok === null ? !cakisabilir.has(`${x.id}:${y.id}`) : !yok;
-  };
-  /** `x`, işaretli `f` gelmeyince yanlış adet verir */
-  const bagli = (f: GirilenBelge, x: GirilenBelge) =>
-    [...etkileri(x)].some((p) => etkileri(f).has(p) || (once(x, f) && !!f.tutar && [...x.mal.get(p)!].some((yer) => f.tutar!(p, yer) !== null))) && (once(f, x) ? birlikte(f, x) : birlikte(x, f));
-
-  for (let degisti = true; degisti; ) {
-    degisti = false;
-    for (const c of ciftler) {
-      const eski = isaretli.get(c.hedef.id);
-      if (eski === true || eski === c.mal || !cakisir(c)) continue;
-      isaretle(c.hedef, c.mal);
-      degisti = true;
-    }
-    for (const f of belgeler) {
-      if (isaretli.get(f.id) !== true) continue;
-      for (const x of belgeler) {
-        if (!x.eksik || !x.hazir || isaretli.get(x.id) === true || !bagli(f, x)) continue;
-        isaretle(x, true);
-        degisti = true;
-      }
-    }
+    });
   }
-  return new Set(isaretli.keys());
+  return isaretli;
 }

@@ -256,9 +256,19 @@ export function defteriYenidenKur(t: Tx, islem: DefterIslemi, now: number): Yeni
   const yeri = new Map(belgeler.map((b) => [b.panelDocId, b.detail?.yer ?? null]));
   const anahtarlar = (l: Iterable<{ yer: DefterYeri; productId: string }>) => new Set([...l].map((x) => yerAnahtari(x.yer, x.productId)));
   const sirasi = new Map(belgeleriSirala(sonra).map((b, i) => [b.panelDocId, i]));
-  const gelen = s.eklenen.filter((h) => h.qty !== 0 && kayit.has(Number(h.ref)));
-  const gelenVar = (belge: number, productId: string, yer: DefterYeri, sonradan: boolean) =>
-    gelen.some((h) => h.productId === productId && h.locationId === yer && Math.sign(sirasi.get(Number(h.ref))! - sirasi.get(belge)!) === (sonradan ? 1 : -1));
+  /** Geri konan belgelerin ürüne bir yerde yazdığı ilk ve son sıra */
+  const gelen = new Map<string, [ilk: number, son: number]>();
+  for (const h of s.eklenen) {
+    if (h.qty === 0 || !kayit.has(Number(h.ref))) continue;
+    const k = yerAnahtari(h.locationId, h.productId);
+    const n = sirasi.get(Number(h.ref))!;
+    const x = gelen.get(k);
+    gelen.set(k, x ? [Math.min(x[0], n), Math.max(x[1], n)] : [n, n]);
+  }
+  const gelenVar = (belge: number, productId: string, yer: DefterYeri, sonradan: boolean) => {
+    const x = gelen.get(yerAnahtari(yer, productId));
+    return !!x && (sonradan ? x[1] > sirasi.get(belge)! : x[0] < sirasi.get(belge)!);
+  };
   /** Adedi sayım belirledi: ondan sonraki yerine geri konan bir belge yoksa */
   const sayimdan = (l: { belge: number; yer: DefterYeri; productId: string }[]) => anahtarlar(l.filter((x) => !gelenVar(x.belge, x.productId, x.yer, true)));
   const duzeltilen = sayimdan(

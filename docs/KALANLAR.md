@@ -134,7 +134,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   seviyesi 14; dal `deneme-bitir-penceresi`, #455; docs/03 §4.3 "Pencere", "Temiz başlangıç"): kasa stok belgelerinde seviye 4'ü
   bilir; panel seviye 3 konuştuğu sürece istekler 0.111.0'daki gibidir ve pencere nedenini yazar. Panelin 0.158.0'ı yayında olmadan
   birleşmez. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir".
-- **Eksik stok belgelerini geri getirme, yazıldı** (0.114.0, göç yok; dal `stok-belgesi-geri-getir`, #456; docs/03 §4k): panelde
+- **Eksik stok belgelerini geri getirme, yazıldı** (0.116.0, göç yok; dal `stok-belgesi-geri-getir`, #456; docs/03 §4k): panelde
   duran ama kasada olmayan sayım, mal kabul, çıkış ve transfer eski anlarıyla geri gelir; önce önizleme ve yedek, aynı belge iki
   kez yazılmaz. Panel seviye 3 konuştukça pencere "henüz açılmadı" der. Kalan: sahte panelle uçtan uca tarayıcı akışı.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**

@@ -540,7 +540,8 @@ const stokYer = state('/yonetim/stok', 'yer', async (page) => {
 
 /**
  * "Eksik stok belgelerini geri getir": sahte panel seviye 3 konuşur, pencere işlemin henüz açılmadığını söyler. Açık hâlin
- * ekranları sahte yanıtla: seçili gelen, uyarıyla seçilmemiş ve bekleyen belge, sonra önizleme (geri getirmenin kendisi
+ * ekranları sahte yanıtla: seçili gelen, uyarıyla seçilmemiş ve bekleyen belge; liste açıkken seçili belgenin malı yeniden
+ * girilmişse önizleme reddedilir, yenilenen listede o belge seçili değildir; sonra önizleme (geri getirmenin kendisi
  * tests/stok-geri-getir.test.ts'te)
  */
 const EKSIK_BELGE = { tur: 'mal_kabul', egitim: true, durum: 'hazir', satir: 1, eksikUrunler: [], eksikUrun: 0, tekrarOlabilir: false };
@@ -594,8 +595,21 @@ const stokGeriListe = state('/yonetim/stok', 'geri-getir', async (page) => {
   const d = await geriGetirPenceresi(page);
   await d.getByText('1 ürün bu kasada bulunamadı: 6009999999994', { exact: true }).waitFor({ timeout: 5000 });
 });
-const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (page) => {
-  await (await geriGetirPenceresi(page)).getByRole('button', { name: 'Önizle', exact: true }).click();
+const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (page, problems) => {
+  const liste = await geriGetirPenceresi(page);
+  const onizle = liste.getByRole('button', { name: 'Önizle', exact: true });
+  const yeni = { ...GERI_LISTESI, belgeler: GERI_LISTESI.belgeler.map((b) => (b.belge === 21 ? { ...b, tekrarOlabilir: true } : b)) };
+  const giden = [];
+  await page.route('**/api/stock/geri-getir', (route) => route.fulfill({ json: yeni }));
+  await page.route('**/api/stock/geri-getir/onizle', (route) => {
+    giden.push(route.request().postDataJSON());
+    return giden.length === 1 ? route.fulfill({ status: 409, json: { error: 'Belgeler ya da sayılar değişti', code: 'geri_degisti' } }) : route.fulfill({ json: GERI_ONIZLEMESI });
+  });
+  await onizle.click();
+  await until(async () => !(await liste.getByRole('checkbox').first().isChecked()), 5000, 'malı yeniden girilen belge seçili kaldı');
+  const kalan = problems.filter((x) => !/^istek 409: POST \/api\/stock\/geri-getir\/onizle$/.test(x) && !/^konsol: Failed to load resource.*409/.test(x));
+  problems.splice(0, problems.length, ...kalan);
+  await onizle.click();
   const d = page.getByRole('dialog', { name: 'Geri gelince değişecekler' });
   await d.getByText('Sonraki sayım bu ürünleri sıfırlıyor', { exact: true }).waitFor({ timeout: 5000 });
   await d.getByText('Sayımda bulunmayan ürünler sıfırlanıyor', { exact: true }).waitFor({ timeout: 5000 });
@@ -605,6 +619,8 @@ const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (pa
   if (await getir.isEnabled()) throw new Error('liste görülmeden geri getirme açık');
   await d.getByRole('checkbox', { name: 'Listeyi gördüm' }).check();
   if (!(await getir.isEnabled())) throw new Error('liste görüldü, geri getirme kapalı kaldı');
+  const beklenen = [{ belgeler: [21, 23], uyarili: [22] }, { belgeler: [23], uyarili: [21, 22] }];
+  if (JSON.stringify(giden) !== JSON.stringify(beklenen)) throw new Error(`önizlemeye giden: ${JSON.stringify(giden)}`);
 });
 
 /** Ödeme türü çekmecesinde işlem kodu ayarı (KP-18): M-Pesa kurulumda "Zorunlu" */
@@ -979,7 +995,7 @@ export async function runPerakende(browser) {
             await settle(page);
             if (extra) {
               try {
-                await extra.act(page);
+                await extra.act(page, problems);
                 await settle(page);
               } catch (e) {
                 problems.push(`durum kurulamadı (${extra.name}): ${String(e?.message ?? e).split('\n')[0]}`);

@@ -112,8 +112,14 @@ stokRoutes.get('/geri-getir', async (c) => c.json(await eksikBelgeListesi(c.get(
 
 const geriGetirBelgeleri = z.array(z.number().int().positive().max(Number.MAX_SAFE_INTEGER)).max(20_000);
 
-/** Seçilen belgeler geri gelirse adedi değişen ürünler; aynı işlev geri alınan işlemde çalışır, hiçbir şey yazılmaz */
-stokRoutes.post('/geri-getir/onizle', async (c) => c.json(await geriGetirmeOnizlemesi(c.get('user'), (await body(c, z.object({ belgeler: geriGetirBelgeleri }))).belgeler)));
+/**
+ * Seçilen belgeler geri gelirse adedi değişen ürünler; aynı işlev geri alınan işlemde çalışır, hiçbir şey yazılmaz. Seçilen
+ * belge listede uyarısızken artık uyarılıysa (`uyarili` dışında) 409 `geri_degisti`: pencere listeyi yeniler
+ */
+stokRoutes.post('/geri-getir/onizle', async (c) => {
+  const g = await body(c, z.object({ belgeler: geriGetirBelgeleri, uyarili: geriGetirBelgeleri }));
+  return c.json(await geriGetirmeOnizlemesi(c.get('user'), g.belgeler, g.uyarili));
+});
 
 /** Önizlemenin parmak iziyle geri getirme: PIN, yeniden okunan arşiv ve bütün retler, doğrulanmış yedek, tek işlem */
 stokRoutes.post('/geri-getir', async (c) => {
