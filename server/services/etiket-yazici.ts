@@ -12,7 +12,7 @@ import { env } from '../env';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, etiketAyariYaz, type EtiketYaziciKaydi, kayitliDpi, kayitliOlcu, kimlikAyni, kimlikOkundu, kimlikTutar, type SeciliYazici, type WindowsAdi, type YaziciKimlikKaydi, yarimMi, yarimYaz } from '../lib/etiket-ayar';
-import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekKoptu, bellekSifirla, bellekYaniti, bellekYanitli, bellekYolu } from '../lib/etiket-bellek';
+import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekKoptu, bellekSifirla, bellekYaniti, bellekYanitli, bellekYolu, sayacSifirla } from '../lib/etiket-bellek';
 import { baskaProgramda, EtiketKopru, EtiketKopruError, type EtiketYazicisi, SanalYazici, sanalYaziciAyari, type UsbYazici, type YaziciDurumu } from '../lib/etiket-kopru';
 import { bus } from '../lib/events';
 import { conflict, HttpError, ileti } from '../lib/http';
@@ -351,10 +351,11 @@ function otomatikBagla(): void {
  * vermediğinde Windows da onu okuyamıyordu; okuyunca baştan sorulur
  */
 let sorulan: { yol: string; okunmadan: boolean } | null = null;
-/** Yazıcıda süren kimlik sorusu ya da izleme (`kimlikSorusunuBekle`) */
+/** Yazıcıda süren kimlik sorusu ya da izleme (`siraAl`) */
 let suranKimlik: Promise<unknown> | null = null;
 /** Onun bitmesini bekleyen baskı ve deneme isteği */
 let bekleyenIstek = 0;
+export const istekBekliyor = (): boolean => bekleyenIstek > 0;
 const KIMLIK_DENEMESI = 3;
 
 /** Windows yazıcının kimliğini okuyamadı ya da aygıtı açamadı */
@@ -407,7 +408,7 @@ async function tutulanaBak(bu: NonNullable<typeof tutulan>): Promise<void> {
   }
   if (kilit.is || kilit.deneme || suranKimlik) return;
   bu.kuyruklar = kuyrukIzi(bu.yol);
-  await soruSur(() => yaziciyaSor(bu.yol).catch(() => null));
+  await soruSur(async () => (yaziciDolu() ? null : yaziciyaSor(bu.yol).catch(() => null)));
 }
 
 /** Kimliği sorulacak yazıcı: bağlı, ZPL konuşan ve başka programın tutmadığı (tutulan yazıcıya bayt ulaşmaz) */
@@ -419,23 +420,27 @@ function sorulacakYazici(): UsbYazici | null {
 
 /**
  * Baskı ve deneme, süren kimlik sorusunun yanıtından sonra başlar: yanıt yazıcının basamadığını ya da etiketin daha dar
- * çizileceğini söyleyebilir. Baskı sürerken yeni soru gitmez
+ * çizileceğini söyleyebilir. Baskı sürerken yeni soru gitmez. `istek`in ilk beklemesine kadarki bölümü (denetimler ve yazıcının
+ * kilidi) sırada bekleyen sorulardan önce, araya hiçbir şey girmeden çalışır
  */
-export async function kimlikSorusunuBekle(): Promise<void> {
+export async function siraAl<T>(istek: () => T | Promise<T>): Promise<T> {
   bekleyenIstek++;
   try {
     while (suranKimlik) await suranKimlik;
+    return istek();
   } finally {
     bekleyenIstek--;
   }
 }
 
 /**
- * Soru bitene dek baskı, deneme ve başka soru bekler (`kimlikSorusunuBekle`). Sıra beklendiyse yazıcı bu
- * arada işe başlamış olabilir: soru buna kendisi bakar (`yaziciDolu`)
+ * Soru bitene dek baskı, deneme ve başka soru bekler (`siraAl`); bekleyen istek varsa önce o başlar. Sıra beklendiyse yazıcı
+ * bu arada işe başlamış olabilir: soru buna kendisi bakar (`yaziciDolu`). Yanıtını da kendi içinde yazar: bekleyen istek onu
+ * görerek başlar
  */
 export async function soruSur<T>(sor: () => Promise<T>): Promise<T> {
-  while (suranKimlik) await suranKimlik;
+  // Süren soru bitti ama istek daha başlamadıysa onun sırası gelsin (tek tur sürer)
+  while (suranKimlik || bekleyenIstek) await suranKimlik;
   const soru = sor();
   // Sorunun hatası bekleyenleri düşürmez
   const bitti = soru.then(() => undefined, () => undefined);
@@ -464,14 +469,19 @@ function kimligiSor(): void {
         return;
       }
       if (!yaziciDolu()) {
-        const yanit = await soruSur(async () => (yaziciDolu() || sorulacakYazici()?.yol !== bu.yol ? undefined : yaziciyaSor(bu.yol, ZPL_KIMLIK_SORUSU).then((d) => zplKimligi(d.yanit), () => null)));
+        const yanit = await soruSur(async () => {
+          if (yaziciDolu() || sorulacakYazici()?.yol !== bu.yol) return undefined;
+          const kimlik = await yaziciyaSor(bu.yol, ZPL_KIMLIK_SORUSU).then((d) => zplKimligi(d.yanit), () => null);
+          // Bekleyen istek yanıtın yazılmış halini görür
+          if (kimlik && sorulan === bu) {
+            bu.okunmadan = false;
+            kimligiYaz(bu.yol, kimlik);
+          }
+          return kimlik;
+        });
         if (yanit !== undefined) n++;
         if (sorulan !== bu) return;
-        if (yanit) {
-          bu.okunmadan = false;
-          kimligiYaz(bu.yol, yanit);
-          return durumuTani(bu.yol);
-        }
+        if (yanit) return durumuTani(bu.yol);
         if (n === KIMLIK_DENEMESI) await durumuTani(bu.yol);
       }
       if (n < KIMLIK_DENEMESI) await new Promise<void>((tamam) => setTimeout(tamam, SURELER.kimlik).unref?.());
@@ -618,13 +628,16 @@ export interface SorulanDurum {
  */
 export async function etiketDurumuSor(yol: string, dil: EtiketDili, soru: boolean): Promise<SorulanDurum> {
   if (!kopru) return { neden: null, yanitli: false, sayili: false, alinmadi: false, tutuluyor: false };
+  const soruldu = Date.now();
   const d = await yaziciyaSor(yol, soru ? DURUM_SORUSU[dil] : undefined);
   const z = dil === 'zpl' ? zplDurumu(d.yanit) : null;
   const y = dil === 'tspl' ? tsplDurumu(d.yanit) : z;
-  if (z) bellekYaniti(yol, z, SURELER.cikti);
+  if (z) bellekYaniti(yol, z, SURELER.cikti, soruldu);
   const neden: BeklemeNedeni | null = y?.kapakAcik ? 'kapak' : y?.seritYok ? 'serit' : d.kagitYok || y?.kagitYok || y?.sikisma ? 'kagit' : z?.kafaSicak ? 'sicak' : y?.duraklatildi ? 'durakladi' : null;
   const sustu = soru && dil === 'zpl' && !z && !neden && !d.tutuluyor && bellekYanitli(yol);
-  return { neden: sustu ? await zebraNedeni(yol) : neden, yanitli: d.yanit.length > 0, sayili: !!z, alinmadi: !!z?.alinmadi, tutuluyor: !!d.tutuluyor };
+  const bulunan = sustu ? await zebraNedeni(yol) : neden;
+  if (bulunan) sayacSifirla();
+  return { neden: bulunan, yanitli: d.yanit.length > 0, sayili: !!z, alinmadi: !!z?.alinmadi, tutuluyor: !!d.tutuluyor };
 }
 
 /** Susan ya da sayacı duran Zebra'nın hata listesi (`~HQES`). Baskı isteği bekliyorsa sorulmaz: soru onu geciktirir */
@@ -659,8 +672,16 @@ const HAZIR_DEGIL = { kapak: 'hata.etiket_yazici_hazir_degil.kapak', serit: 'hat
  * çözünürlük); ZPL yazıcısı kendi söylemediyse hizalamadan sonra da sorulur. Takılan yazımın nedeni yazım bitene dek yeniden okunur. Yazıcı
  * yanıtını verirken değişebilir (modeli okunur, çıkarılır): etiket ondan sonra çizilir
  */
-export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili; dpi?: EtiketDpi } = {}): Promise<DenemeSonucuDTO> {
-  await kimlikSorusunuBekle();
+export const denemeBas = (o: DenemeIstegi = {}): Promise<DenemeSonucuDTO> => siraAl(() => denemeyiBas(o));
+
+interface DenemeIstegi {
+  hizala?: boolean;
+  dil?: EtiketDili;
+  dpi?: EtiketDpi;
+}
+
+/** Yazıcı ilk `await`ten önce ayrılır (`siraAl`) */
+async function denemeyiBas(o: DenemeIstegi): Promise<DenemeSonucuDTO> {
   yaziciBos();
   if (yarimMi()) throw yarimEtiket();
   const y = bagliYazici();
@@ -750,8 +771,9 @@ const ilkDil = (y: BagliYazici): EtiketDili => (y.kimlik.vid === ZEBRA_VID ? 'zp
  * de olmadıysa bilinmez kalır; biliniyorsa (modelden ya da önceki yanıttan) bir şey basılmaz ve silinmez, çaresi hizalamadır.
  * Yanlış öğretilen dil, yazıcı bırakılıp yeniden seçilince baştan sorulur
  */
-export async function denemeSonucu(user: AuthUser, o: { dil: EtiketDili; dpi?: EtiketDpi | null; sonuc: DenemeYaniti }): Promise<DenemeSonucuDTO> {
-  await kimlikSorusunuBekle();
+export const denemeSonucu = (user: AuthUser, o: { dil: EtiketDili; dpi?: EtiketDpi | null; sonuc: DenemeYaniti }): Promise<DenemeSonucuDTO> => siraAl(() => sonucuUygula(user, o));
+
+function sonucuUygula(user: AuthUser, o: Parameters<typeof denemeSonucu>[1]): DenemeSonucuDTO | Promise<DenemeSonucuDTO> {
   yaziciBos();
   const y = bagliYazici();
   const { secili } = etiketAyari();

@@ -513,7 +513,8 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     öbür yazıcılar gibidir.
   - **Yazıcıdaki etiketin fiyatı değişirse** önce bellek silinir (`~JA`), boş olduğunu yazıcı söyleyene dek yeni etiket gitmez.
     Değişen ürün listelenir, kendiliğinden basılmaz. Süren işin öbür etiketleri yeniden gider: birkaçı iki kez çıkabilir, ekran
-    en çok kaç olduğunu yazar. Kapanan işin silinenleri listelenir, **Kalan etiketleri listeye ekle** ile basılır.
+    en çok kaç olduğunu yazar. Yarıda kalan işte son etiketler için "çıkmadı" denince de bellek önce silinir, rulo takılı
+    olmasa da; sonra yeniden basılır. Kapanan işin silinenleri listelenir, **Kalan etiketleri listeye ekle** ile basılır.
   - **İş, son etiket gidince kapanır;** yazıcıda kalanları arkada izlenir (`sync_state` `etiket.bellek`, sunucu yeniden açılınca
     da). Yeni iş ya da deneme etiketi izlemeyi bitirir, beklemez. Yazıcı kapanırsa ya da sayacı nedensiz 5 saniye durursa
     etiketlerin çıktığı bilinmez: ekran adıyla yazar, çıktı saymaz.

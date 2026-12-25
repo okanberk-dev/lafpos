@@ -6,13 +6,13 @@ import { tx } from '../db/client';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, kayitliOlcu, type YaziciKimlikKaydi, yarimMi } from '../lib/etiket-ayar';
-import { adlariyla, type BellekObegi, bellegeEkle, bellekBirak, bellekEtiketi, bellekKopuk, bellekSilindi, bellektekiler, bellekYanitlandi, bellekYanitli, isinBellegi, kaybolunca } from '../lib/etiket-bellek';
+import { adlariyla, type BellekObegi, bellegeEkle, bellekBirak, bellekEtiketi, bellekKopuk, bellekSilindi, bellekSilinecek, bellektekiler, bellekYanitlandi, bellekYanitli, isinBellegi, kaybolunca, sayacDurdu } from '../lib/etiket-bellek';
 import { EtiketKopruError } from '../lib/etiket-kopru';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { panelMenuDurumu } from '../sync/panel-menu';
 import { eskiFiyat, etiketKur, etiketUrunleri, urunAdi } from './etiket';
-import { ayniYazici, type BagliYazici, bagliYazici, bellegiBosalt, cozunurlukBilinmiyor, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor, etiketYayinla, etiketYaz, etiketYaziciDurumu, etiketYazimiBirak, isKilidi, kimlikSorusunuBekle, soruSur, SURELER, yarimEtiket, yarimEtiketYaz, yaziciBos, yaziciBosalinca, yaziciDolu, yaziciYok, zebraNedeni } from './etiket-yazici';
+import { ayniYazici, type BagliYazici, bagliYazici, bellegiBosalt, cozunurlukBilinmiyor, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor, etiketYayinla, etiketYaz, etiketYaziciDurumu, etiketYazimiBirak, isKilidi, istekBekliyor, siraAl, soruSur, SURELER, yarimEtiket, yarimEtiketYaz, yaziciBos, yaziciBosalinca, yaziciDolu, yaziciYok, zebraNedeni } from './etiket-yazici';
 
 /**
  * Etiket baskı işi. Aynı anda tek iş; ürün gönderilmeden hemen önce kayıttan yeniden okunur, fiyatı kişinin onayladığından
@@ -227,8 +227,15 @@ const mesgul = (is: IsKaydi, i: Ilerleme) =>
   new HttpError(409, ileti('hata.etiket_yazici_mesgul', { n: i.gonderilen, toplam: is.toplam }), 'etiket_yazici_mesgul', { is: is.id });
 
 /** Yeni iş: denetler, kaydeder ve başlatır; baskı arkada sürer */
-export async function etiketIsiBaslat(user: AuthUser, g: { id: string; ruloSurumu: number; satirlar: readonly IsSatiri[] }): Promise<EtiketIsiDTO> {
-  await kimlikSorusunuBekle();
+export const etiketIsiBaslat = (user: AuthUser, g: IsIstegi): Promise<EtiketIsiDTO> => siraAl(() => isBaslat(user, g));
+
+interface IsIstegi {
+  id: string;
+  ruloSurumu: number;
+  satirlar: readonly IsSatiri[];
+}
+
+function isBaslat(user: AuthUser, g: IsIstegi): EtiketIsiDTO {
   const k = oku();
   if (k?.is.id === g.id) return dto(k.is, k.i);
   const kapali = kapaliIs(g.id);
@@ -268,8 +275,9 @@ export async function etiketIsiBaslat(user: AuthUser, g: { id: string; ruloSurum
 }
 
 /** Yarıda kalan işi sürdürür; son etiket çıkmadıysa son öbek yeniden basılır */
-export async function etiketIsiSurdur(id: string, sonEtiketCikti: boolean): Promise<EtiketIsiDTO> {
-  await kimlikSorusunuBekle();
+export const etiketIsiSurdur = (id: string, sonEtiketCikti: boolean): Promise<EtiketIsiDTO> => siraAl(() => isSurdur(id, sonEtiketCikti));
+
+function isSurdur(id: string, sonEtiketCikti: boolean): EtiketIsiDTO {
   const k = oku();
   if (k?.is.id !== id) throw new HttpError(404, ileti('hata.etiket_is_yok'), 'not_found');
   const { is, i } = k;
@@ -364,9 +372,28 @@ function bellektekiDegisenler(): BellekObegi[] {
   return obekler.filter((o) => degisti(o, urunler.get(o.productId)));
 }
 
+/** Bellek her şeyden önce silinir: içindeki bir etiketin fiyatı değişti ya da kişi "çıkmadı" dedi */
+const silinmeli = (): boolean => bellekSilinecek() || bellektekiDegisenler().length > 0;
+
+/**
+ * Yazıcının belleğini siler. Silinenler (önceki işinkiler de) işin kaydına geçer: süren işte yeniden gider, kapananda
+ * listelenir
+ */
+async function bellegiSil(y: BagliYazici, kayit: () => { is: IsKaydi; i: Ilerleme } | null): Promise<void> {
+  const silinen = await bellegiBosalt(y);
+  const k = silinen.length ? kayit() : null;
+  if (!k) return;
+  silinenleriYaz(k.is, k.i, silinen);
+  yaz(k.i, true);
+}
+
+/** İşin daha gitmemiş sayılan öbeği: kişi "çıkmadı" dedi, iş ona zaten döndü */
+const donuldu = (i: Ilerleme, o: Obek) => o.satir > i.satir || (o.satir === i.satir && o.kopya >= i.kopya);
+
 /**
  * Yazıcının belleğinden silinen öbekler: süren ya da yarıda kalan iş ilkine geri döner, değişmeyenler yeniden gider. Kapanan
- * işte ve önceki işlerin etiketlerinde yalnız listelenir. Silinmeden hangilerinin çıktığı bilinmez
+ * işte ve önceki işlerin etiketlerinde yalnız listelenir. Silinmeden hangilerinin çıktığı bilinmez. İşin zaten döndüğü öbekler
+ * (`donuldu`) basılacaklarda sayılıdır, silinenlere eklenmez
  */
 function silinenleriYaz(is: IsKaydi, i: Ilerleme, obekler: readonly BellekObegi[]): void {
   const bizim = obekler.filter((o) => o.is === is.id);
@@ -375,7 +402,7 @@ function silinenleriYaz(is: IsKaydi, i: Ilerleme, obekler: readonly BellekObegi[
   for (const o of bizim) satirda.set(o.satir, (satirda.get(o.satir) ?? 0) + o.adet);
   if (acik(i)) {
     if (bizim.length) {
-      geriAl(i, bizim[0]!);
+      if (!donuldu(i, bizim[0]!)) geriAl(i, bizim[0]!);
       Object.assign(i, { son: null, bellekte: i.bellekte && [] });
     }
   } else {
@@ -383,13 +410,14 @@ function silinenleriYaz(is: IsKaydi, i: Ilerleme, obekler: readonly BellekObegi[
     for (const [satir, adet] of satirda) {
       const s = is.satirlar[satir]!;
       const neden = degisti(s, urunler.get(s.productId));
-      const giden = i.atlanan.find((a) => a.satir === satir)?.gonderilen ?? (satir < i.satir ? s.kopya : i.kopya);
-      if (neden) i.atlanan = [...i.atlanan.filter((a) => a.satir !== satir), { productId: s.productId, ad: s.ad, neden, satir, gonderilen: Math.max(0, giden - adet), belirsiz: adet + (i.belirsiz?.[satir] ?? 0) }];
-      else for (const o of bizim) if (o.satir === satir) listele.add(o);
+      const giden = i.atlanan.find((a) => a.satir === satir)?.gonderilen ?? (satir < i.satir ? s.kopya : satir === i.satir ? i.kopya : 0);
+      const gidenden = bizim.reduce((n, o) => (o.satir === satir && !donuldu(i, o) ? n + o.adet : n), 0);
+      if (neden) i.atlanan = [...i.atlanan.filter((a) => a.satir !== satir), { productId: s.productId, ad: s.ad, neden, satir, gonderilen: Math.max(0, giden - gidenden), belirsiz: adet + (i.belirsiz?.[satir] ?? 0) }];
+      else for (const o of bizim) if (o.satir === satir && !donuldu(i, o)) listele.add(o);
     }
   }
   // Kapanan işin değişmeyen etiketleri yeniden gitmez: silinenlerde sayılır, yinelenende değil
-  if (acik(i)) for (const [satir, adet] of satirda) (i.belirsiz ??= {})[satir] = (i.belirsiz[satir] ?? 0) + adet;
+  for (const o of bizim) if (acik(i) || (donuldu(i, o) && !i.atlanan.some((a) => a.satir === o.satir))) (i.belirsiz ??= {})[o.satir] = (i.belirsiz[o.satir] ?? 0) + o.adet;
   const urunler = etiketUrunleri([...listele].map((o) => o.productId));
   const silinen = new Map((i.silinen ?? []).map((s) => [s.productId, s]));
   for (const o of listele) {
@@ -413,13 +441,13 @@ const bekle = (ms: number) =>
   });
 
 /**
- * Yazıcı beklerken (kâğıt, kapak) geçen süre: bellekteki bir etiketin fiyatı değişirse ya da silinmesi onaylanmadıysa hemen
- * biter. Kâğıt takılınca eski fiyat çıkmasın
+ * Yazıcı beklerken (kâğıt, kapak) geçen süre: bellek silinecekse (`silinmeli`) ya da silinmesi onaylanmadıysa hemen biter.
+ * Kâğıt takılınca eski fiyat çıkmasın
  */
 async function fiyatiIzleyerekBekle(y: BagliYazici, ms: number, dur: () => boolean): Promise<void> {
   const son = Date.now() + ms;
   do await bekle(Math.min(SURELER.hiz, ms));
-  while (Date.now() < son && !dur() && !(izli(y) && (bellekSilindi() || bellektekiDegisenler().length)));
+  while (Date.now() < son && !dur() && !(izli(y) && (bellekSilindi() || silinmeli())));
 }
 
 const baslat = (is: IsKaydi, i: Ilerleme) => {
@@ -434,10 +462,9 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
   isKilidi(true);
   /** Yazıcı bu işte dilindeki soruya yanıt vermediyse bir daha sorulmaz (her soru beklemeyle geçer) */
   let sorulur = true;
-  /** Sayısını söyleyen yazıcıda (`izli`): sayı bu işte okundu mu, üst üste yanıtsız kalan soru, değişmeyen sayı ve değiştiği an */
+  /** Sayısını söyleyen yazıcıda (`izli`): sayı bu işte okundu mu, üst üste yanıtsız kalan soru */
   let taze = false;
   let yanitsiz = 0;
-  let sayac = { iz: '', at: 0 };
   let ilkObek = true;
   let baytlar = null as { anahtar: string; ver: (kopya: number) => Uint8Array } | null;
   const beklemeyeAl = (neden: BeklemeNedeni | null) => {
@@ -455,7 +482,7 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
     const surer = () => {
       if (i.satir < is.satirlar.length) return true;
       const y = bagliYazici();
-      return !!y && izli(y) && bellektekiDegisenler().length > 0;
+      return !!y && izli(y) && silinmeli();
     };
     while (surer()) {
       // Çizim etiket başına 11 ms (300 dpi'da daha uzun) sürer: her öbekten önce sıradaki istekler yanıtlanır (satış uzun listeyi beklemez)
@@ -463,21 +490,21 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
       if (bu.iptal) return durdur();
       const y = bagliYazici();
       if (!y?.dil || !y.dpi || bu.kayip.length) return yaridaBirak(i, false, bu.kayip);
-      if (izli(y) && bellektekiDegisenler().length) {
-        // Eski fiyat yazıcıdan çıkmasın: her şeyden önce belleği silinir
-        silinenleriYaz(is, i, await bellegiBosalt(y));
+      if (izli(y) && silinmeli()) {
+        // Eski fiyat ve yeniden basılacak etiket yazıcıdan çıkmasın: durumu sorulmadan, kâğıt beklenmeden silinir
+        await bellegiSil(y, () => ({ is, i }));
         taze = false;
-        yaz(i, true);
         continue;
       }
       if (!taze || !izli(y) || bellekSilindi() || bellekEtiketi() >= YAZICIDA_EN_COK) {
+        const soruldu = Date.now();
         const d = await etiketDurumuSor(y.yol, y.dil, sorulur || izli(y));
+        const soruSuresi = Date.now() - soruldu;
         if (sorulur && !d.yanitli) sorulur = false;
         // Yanıt beklenirken yazıcı değişmiş olabilir: baştan bakılır
         if (!ayniYazici(y) || bu.kayip.length) continue;
         if (i.surum !== undefined && i.surum !== etiketAyari().surum) return yaridaBirak(i, false);
         if (d.neden) {
-          Object.assign(sayac, { iz: '' });
           [taze, yanitsiz] = [false, 0];
           beklemeyeAl(d.neden);
           await fiyatiIzleyerekBekle(y, SURELER.bekleme, () => bu.iptal);
@@ -495,23 +522,22 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
           }
           yanitsiz = 0;
           const dolu = bellekEtiketi();
-          const iz = `${dolu} ${bellektekiler().length}`;
-          if (iz !== sayac.iz) sayac = { iz, at: Date.now() };
-          const durdu = Date.now() - sayac.at;
+          const durdu = sayacDurdu();
           // İşin ilk öbeği, yazıcının duran sayacını beklemez
           if (d.sayili && (bellekSilindi() || (dolu >= YAZICIDA_EN_COK && !(ilkObek && durdu >= SURELER.ilk)))) {
             const neden = d.alinmadi ? 'alinmadi' : durdu >= SURELER.izleme ? ((await zebraNedeni(y.yol)) ?? (durdu >= SURELER.duran ? 'yanit' : null)) : null;
             if (bu.iptal || !ayniYazici(y)) continue;
             beklemeyeAl(neden);
             // Silindiği halde boşalmayan yazıcı komutu almamıştır
-            if (bellekSilindi()) await bellegiBosalt(y);
-            await bekle(SURELER.hiz);
+            if (bellekSilindi()) await bellegiSil(y, () => ({ is, i }));
+            // Son soru, ilk öbeğin süresi dolduğunda yanıtlanmış olsun
+            await bekle(ilkObek && !bellekSilindi() ? Math.min(SURELER.hiz, Math.max(0, SURELER.ilk - durdu - soruSuresi)) : SURELER.hiz);
             continue;
           }
         }
       }
       if (i.surum !== undefined && i.surum !== etiketAyari().surum) return yaridaBirak(i, false);
-      if (izli(y) && bellektekiDegisenler().length) continue;
+      if (izli(y) && silinmeli()) continue;
       beklemeyeAl(null);
 
       const s = is.satirlar[i.satir]!;
@@ -586,7 +612,7 @@ const hazirla = (etiket: Etiket, dil: EtiketDili, olcu: BaskiOlcusu) => {
  */
 async function takildi({ yol, dil }: BagliYazici, bitti: () => boolean, beklemeyeAl: (n: BeklemeNedeni) => void, giden: IsKaydi['satirlar'][number]): Promise<void> {
   while (!bitti()) {
-    if (dil === 'zpl' && bellekYanitli(yol) && (bellektekiDegisenler().length || degisti(giden, urunOku(giden)))) return etiketYazimiBirak(yol);
+    if (dil === 'zpl' && bellekYanitli(yol) && (silinmeli() || degisti(giden, urunOku(giden)))) return etiketYazimiBirak(yol);
     const { neden } = await etiketDurumuSor(yol, dil!, false);
     if (bitti()) return;
     beklemeyeAl(neden ?? 'yanit');
@@ -600,7 +626,7 @@ async function takildi({ yol, dil }: BagliYazici, bitti: () => boolean, beklemey
 let izleyen: { neden: BeklemeNedeni | null } | null = null;
 
 /** Yazıcıda çıkmamış etiket var ve ona başka bir şey gitmiyor */
-const izlenir = (y: BagliYazici | null): y is BagliYazici => !kosan && !yaziciDolu() && !yarimMi() && !!y && izli(y) && (bellektekiler().length > 0 || bellekSilindi());
+const izlenir = (y: BagliYazici | null): y is BagliYazici => !kosan && !yaziciDolu() && !yarimMi() && !!y && izli(y) && (bellektekiler().length > 0 || bellekSilindi() || bellekSilinecek());
 
 /** Yazıcı boşalınca ve bağlanınca çağrılır; izlenecek etiket yoksa ya da izleniyorsa bir şey yapmaz */
 function yaziciyiIzle(): void {
@@ -616,31 +642,27 @@ function yaziciyiIzle(): void {
 
 /**
  * Yazıcıda kalan etiketler çıkana dek arada sorulur. Fiyatı değişen etiket çıkmadan bellek silinir ve silinenler son işin
- * kartında yazar. Yeni iş ya da deneme etiketi başlayınca biter (her tur `kimlikSorusunuBekle` ile sıraya girer); nedensiz
- * duran sayaçta da: o etiketlerin çıktığı bilinmez
+ * kartında yazar. Yeni iş ya da deneme etiketi başlayınca biter (her tur `soruSur` ile sıraya girer), içindekileri yeni
+ * iş izler; nedensiz duran sayaçta da: o etiketlerin çıktığı bilinmez
  */
 async function izle(bu: NonNullable<typeof izleyen>): Promise<void> {
-  let sayac = { iz: '', at: Date.now() };
   let yanitsiz = 0;
   for (;;) {
     const y = bagliYazici();
     const son = await soruSur(async (): Promise<{ neden: BeklemeNedeni | null } | null> => {
       if (!izlenir(y)) return null;
       try {
-        if (bellektekiDegisenler().length) await izlenenleriSil(y);
+        if (silinmeli()) await bellegiSil(y, oku);
         const d = await etiketDurumuSor(y.yol, 'zpl', true);
         if (!ayniYazici(y)) return null;
-        if (d.sayili && bellekSilindi()) await bellegiBosalt(y);
+        if (d.sayili && bellekSilindi()) await bellegiSil(y, oku);
         yanitsiz = d.sayili ? 0 : yanitsiz + 1;
-        const iz = `${bellekEtiketi()} ${bellektekiler().length} ${bellekSilindi()}`;
-        if (iz !== sayac.iz || d.neden) sayac = { iz, at: Date.now() };
         const neden = d.neden ?? (yanitsiz > 1 ? 'yanit' : d.alinmadi && bellekEtiketi() ? 'alinmadi' : null);
-        if (neden || !d.sayili || Date.now() - sayac.at < SURELER.izleme) return { neden };
+        if (neden || !d.sayili || sayacDurdu() < SURELER.izleme) return { neden };
         const hata = await zebraNedeni(y.yol);
-        if (hata) {
-          sayac.at = Date.now();
-          return { neden: hata };
-        }
+        if (hata) return { neden: hata };
+        // Yazıcıya sorulmadı ya da yeni iş başlıyor: etiketler ona izlenerek geçer
+        if (istekBekliyor()) return { neden: bu.neden };
         // Silindiği halde boşalmayan yazıcıda eski fiyat duruyor olabilir: izleme bırakılmaz
         if (bellekSilindi()) return { neden: 'yanit' };
         bellekBirak();
@@ -657,14 +679,6 @@ async function izle(bu: NonNullable<typeof izleyen>): Promise<void> {
     }
     await fiyatiIzleyerekBekle(y, son.neden ? SURELER.bekleme : SURELER.hiz, () => !izlenir(bagliYazici()));
   }
-}
-
-async function izlenenleriSil(y: BagliYazici): Promise<void> {
-  const silinen = await bellegiBosalt(y);
-  const k = oku();
-  if (!k) return;
-  silinenleriYaz(k.is, k.i, silinen);
-  yaz(k.i, true);
 }
 
 /** Yazıcı kapandı ya da sayacı durdu: son işin kartında yazar. Yarıda kalan iş kendi etiketlerini zaten sorar */

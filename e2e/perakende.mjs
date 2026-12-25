@@ -6718,7 +6718,7 @@ async function etiketBekleme(browser, failures, denetle) {
     await page.locator('[data-etiket-is="bitti"]').getByText('Load the roll and the labels already in the printer come out by themselves', { exact: false }).waitFor({ timeout: 10000 });
     await a.call('patron', 'PATCH', `/admin/products/${havlu.id}`, { price: 120_000 });
     await page.getByText('Bath Towel: at most 3 labels came out with the old price. Throw away any that did', { exact: true }).waitFor({ timeout: 10000 });
-    await page.getByText('Removed from the printer when a price changed, print them again', { exact: true }).waitFor({ timeout: 5000 });
+    await page.getByText('Removed from the printer, print them again', { exact: true }).waitFor({ timeout: 5000 });
     await page.getByText('Pillow: 1 label', { exact: true }).waitFor({ timeout: 5000 });
     await denetle(page, [...o.problems], { viewport: 'kucuk-telefon', role: 'mudur', ad: '/etiket › yazıcıdan silinenler', sinif: 'temiz', slug: 'etiket-zebra-silinen' });
     rmSync(kagit);
