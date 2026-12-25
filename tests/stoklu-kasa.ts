@@ -68,6 +68,8 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
     v: 4,
     isaret: 0,
     belgeler: [] as unknown[],
+    /** Panelde açık belgelerin başlıkları (kasadan okutulabilenler) */
+    acik: [] as unknown[],
     arsiv: [] as Record<string, unknown>[],
     /** Panelin kataloğu: dışındaki ürünü taşıyan mesaj 400 alır */
     katalog: new Set([1, 2, 3, 4, 5, 6, 8, 10]),
@@ -83,7 +85,7 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
     panel.istekler.push(i);
     const an = new Date().toISOString();
     if (i.yol === 'baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: String(panel.isaret), v: panel.v } });
-    if (i.yol === 'stok/belgeler') return Response.json({ v: Number(i.q.get('v')), sube: 'marina', simdi: an, isaret: String(panel.isaret), depolar: [{ id: DEPO, ad: 'Arka depo', kod: null, aktif: true }], belgeler: panel.belgeler, acik: [] });
+    if (i.yol === 'stok/belgeler') return Response.json({ v: Number(i.q.get('v')), sube: 'marina', simdi: an, isaret: String(panel.isaret), depolar: [{ id: DEPO, ad: 'Arka depo', kod: null, aktif: true }], belgeler: panel.belgeler, acik: panel.acik });
     if (i.yol === 'stok/uygulananlar') {
       const ids = i.q.get('belge')?.split(',').map(Number);
       return Response.json({ v: 4, sube: 'marina', simdi: an, belgeler: panel.arsiv.filter((b) => !ids || ids.includes(b.id as number)) });
@@ -225,7 +227,7 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
       });
       db.run(sql`pragma foreign_keys = on`);
       ayar.ayarOnbelleginiBirak();
-      Object.assign(panel, { v: 4, belgeler: [], arsiv: [], istekler: [], hatalar: [], kapali: false });
+      Object.assign(panel, { v: 4, belgeler: [], acik: [], arsiv: [], istekler: [], hatalar: [], kapali: false });
       ilerle(Math.max(0, an - simdi) + DK);
       oturumTazele();
     };

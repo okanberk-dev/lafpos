@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.118.0 (25 Aralık 2026)
+
+- Mağazanın denemesini AsilPOS Uzaktan'dan da bitirebilirsiniz: Uzaktan yönetim › Kasa › "Denemeyi bitir". Yalnız deneme
+  satışları silinir; sayımlar, stok, ürünler ve müşteriler kalır. Kart yalnız panelin sahibinde ve denemesi süren mağazada görünür.
+- Önce "Sayıları getir" ile neyin kaldığını, neyin silineceğini, adedi değişecek ürünleri ve kapanacak hesapları görürsünüz.
+  Bitirmek için şubenin adını yazarsınız. Sayılar o arada değişirse ya da yedek alınamazsa hiçbir şey silinmez.
+- Bütün patron hesapları örnek PIN ile duruyorsa deneme uzaktan bitmez; önce Ekip sekmesinden PIN'i değiştirirsiniz.
+
 ## 0.115.0 (25 Aralık 2026)
 
 - 300 dpi Zebra etiket yazıcıları da etiket basar; yazılar ve barkod daha keskin çıkar. Ekrandaki önizleme yazıcının

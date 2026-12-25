@@ -12,7 +12,7 @@ import {
   imzaMetni,
   KOMUT_ID_RE,
   KOMUT_OMRU_MS,
-  KOMUT_TURLERI,
+  HER_KASADAKI_TURLER,
   komutDogrula,
   komutOzeti,
   type KomutSonucu,
@@ -49,6 +49,7 @@ import {
   type SurumSabit,
   type AyarKapanis,
   type GunAcilis,
+  type DenemeBitir,
   type MenuIkiz,
   type MenuPanel,
   type PlatformIkiz,
@@ -75,6 +76,7 @@ import { etkinKodsuzOranBelirsiz, etkinVergiKodlari, etkinVergiOranlari, etkinVe
 import { identity } from './merkez';
 import { panelMenuUzaktanOzeti } from './panel-menu';
 import { ikizUzaktanOzeti } from './menu-ikiz';
+import { denemeOzeti, uzaktanBitirilir } from '../services/deneme-uzaktan';
 
 /**
  * Uzaktan yönetim, kasa tarafı (docs/UZAKTAN-YONETIM.md; sözleşme shared/kontrol.ts). Merkez nabzı (sync/merkez.ts)
@@ -171,7 +173,8 @@ function yonetimOzeti(now: number): KontrolDurumu {
     v: KONTROL_SURUM,
     at: now,
     acik: s.remoteControl !== false,
-    turler: [...KOMUT_TURLERI],
+    // Denemeyi bitirmeyi yalnız denemesi süren, stoğu olan mağaza bildirir; öbür kasaların listesi bugünkü gibi
+    turler: uzaktanBitirilir() ? [...HER_KASADAKI_TURLER, 'deneme.bitir'] : [...HER_KASADAKI_TURLER],
     anahtar: pub,
     // Bulut anahtarı panele yalnız bu imza tutarsa verir: Redis'e yazabilen biri anahtarı kendininkiyle değiştiremez.
     // İmza uzaktan yönetimin anahtarıyla (bulut kabul ettiyse şube anahtarı, değilse ortak; server/lib/kafe-anahtari.ts
@@ -211,7 +214,10 @@ function yonetimOzeti(now: number): KontrolDurumu {
  * (`KONTROL_DURUM_EN_COK`): ikiz listesi kalan bütçeye sığdırılır, sığmazsa alan düşer; gün ve personel eskide kalmasın
  */
 export function kontrolDurumu(now = Date.now()): KontrolDurumu {
-  const d = yonetimOzeti(now);
+  let d = yonetimOzeti(now);
+  // Denemeyi bitirmenin son önizlemesi: yalnız türü bildiren kasada, sayılar istendikten sonra. Sığmazsa alan düşer
+  const deneme = d.turler.includes('deneme.bitir') ? denemeOzeti() : undefined;
+  if (deneme && Buffer.byteLength(JSON.stringify(d)) + Buffer.byteLength(JSON.stringify(deneme)) + 1024 <= KONTROL_DURUM_EN_COK) d = { ...d, deneme };
   // MARINA-İKİZ (yalnız ekleme): ikizi olmayan şubede alan yok (Uzaktan kartı göstermez)
   const ikiz = ikizAlani(now, KONTROL_DURUM_EN_COK - Buffer.byteLength(JSON.stringify(d)) - 1024);
   return ikiz ? { ...d, ikiz } : d;
@@ -509,6 +515,11 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
       // Yönetim › Site ve Asil paneli › "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al"ın uçları: önkoşullar (geçiş dönemi, panel
       // istiyor, gün kapalı, engel yok, yedek) ve denetim kaydı orada; uzaktan kimlik elle başlatmış sayılır
       return { method: 'POST', yol: (veri as MenuPanel).islem === 'gec' ? '/api/sync/panel-menu/gecis' : '/api/sync/panel-menu/gecis/dene', govde: {} };
+    case 'deneme.bitir': {
+      // Mağazanın denemesini stoğu koruyarak bitirme: kasanın aynı önizlemesi ve aynı bitirmesi, yalnız bu kimliğe açık uçtan
+      const { islem, ...govde } = veri as DenemeBitir;
+      return { method: 'POST', yol: `/api/admin/deneme/uzaktan/${islem}`, govde };
+    }
     case 'platform.ikiz': {
       // Yerel ikizin paket eşlemeleri siteli kopyaya (Yönetim › Paket platformları › Ürün eşleme'nin yetkisiyle): tek işlem,
       // denetim kaydı uçta
@@ -547,7 +558,7 @@ function kasa(): Promise<Kasa> {
  * ("Uygulandı"). `menu.panel`: raporun engel sayısı ve panele gidişi ya da geçişin ürün sayıları
  */
 function basariMesaji(tur: KomutTuru, veri: KomutVerisi, text: string): string | null {
-  if (tur !== 'menu.panel' && tur !== 'menu.ikiz' && tur !== 'platform.ikiz') return null;
+  if (tur !== 'menu.panel' && tur !== 'menu.ikiz' && tur !== 'platform.ikiz' && tur !== 'deneme.bitir') return null;
   let json: unknown = null;
   try {
     json = JSON.parse(text);
@@ -555,8 +566,8 @@ function basariMesaji(tur: KomutTuru, veri: KomutVerisi, text: string): string |
     return null;
   }
   if (!isRecord(json)) return null;
-  // Yerel ikizler: ucun kendi sade Türkçe sonucu (kuru çalıştırmanın sayıları, uygulamanın ya da geri almanın özeti)
-  if (tur === 'menu.ikiz' || tur === 'platform.ikiz') return typeof json.mesaj === 'string' && json.mesaj.trim() ? json.mesaj.trim() : null;
+  // Yerel ikizler ve denemeyi bitirme: ucun kendi sade Türkçe sonucu (önizlemenin sayıları, yapılanın özeti)
+  if (tur === 'menu.ikiz' || tur === 'platform.ikiz' || tur === 'deneme.bitir') return typeof json.mesaj === 'string' && json.mesaj.trim() ? json.mesaj.trim() : null;
   if ((veri as MenuPanel).islem === 'gec') {
     const g = json.gecis as GecisKaydi | undefined;
     if (!isRecord(g)) return null;
@@ -764,6 +775,8 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   if (d.tur === 'menu.panel' && now - when > GUN_SONU_OMRU_MS) return red('Menü isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
   // Yerel ikizler de yalnız taze gelirse: saatler sonra ulaşan uygulama beklenmedik bir anda menüyü değiştirmesin
   if (d.tur === 'menu.ikiz' && now - when > GUN_SONU_OMRU_MS) return red('İkiz isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
+  // Denemeyi bitirme de yalnız taze gelirse: saatler sonra ulaşan istek o arada yapılmış satışları silmesin
+  if (d.tur === 'deneme.bitir' && now - when > GUN_SONU_OMRU_MS) return red('Denemeyi bitirme isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
   if (when - now > SAAT_PAYI_MS) return red('İşlemin zamanı ileride: kasanın saati yanlış olabilir');
   if (getSettings().remoteControl === false) return red('Kasada uzaktan yönetim kapalı');
   // Rol kapısı kasada da: bulutun gördüğü özet eski olabilir (kuyrukta bekleyen rol değişikliği, yeni patron). Hedefin

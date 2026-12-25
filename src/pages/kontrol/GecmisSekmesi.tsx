@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { komutIptal, kontrolAnahtari } from '@/lib/kontrol';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { GecmisRozeti, NEDEN, NOT, SATIR } from './ortak';
@@ -98,14 +99,16 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
 
 function GecmisSatiri({ k, ben, neden, children }: { k: KontrolGecmisi; ben: string | null; neden?: string | null; children?: ReactNode }) {
   const t = useT();
-  const an = tarihSaat(k.at, useDilDegeri());
+  const dil = useDilDegeri();
+  const an = tarihSaat(k.at, dil);
   const zaman = k.bitti ? `${an} → ${fmtTime(k.bitti)}` : an;
   return (
     <li className={cn(SATIR, 'flex flex-wrap items-start gap-x-4 gap-y-2')}>
       <div className="min-w-0 flex-[1_1_14rem]">
         <p className="text-pretty text-sm font-medium text-ink [overflow-wrap:anywhere]">{k.ozet || (GECMIS_TUR_ETIKET[k.tur] ?? k.tur)}</p>
         <p className="mt-0.5 text-[13px] text-muted [overflow-wrap:anywhere]">{joinMeta([kimEtiketi(k.kim, ben, t), zaman])}</p>
-        {k.durum === 'reddedildi' && k.mesaj && <p className="mt-1 text-pretty text-[13px] leading-5 text-[var(--admin-danger-ink)]">{k.mesaj}</p>}
+        {k.durum === 'reddedildi' && k.mesaj && <p className="mt-1 text-pretty text-[13px] leading-5 text-[var(--admin-danger-ink)]">{k.tur === 'deneme.bitir' ? sunucuMetni(dil, k.mesaj) : k.mesaj}</p>}
+        {k.tur === 'deneme.bitir' && k.durum === 'uygulandi' && k.mesaj && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted">{sunucuMetni(dil, k.mesaj)}</p>}
         {(k.durum === 'iptal' || k.tur === 'fiyat.panel' || k.tur === 'kasa.panel') && k.mesaj && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted">{k.mesaj}</p>}
         {neden && <p className={cn('mt-0.5', NEDEN)}>{neden}</p>}
       </div>

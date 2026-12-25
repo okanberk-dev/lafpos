@@ -39,7 +39,8 @@ import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { backupNamed, backupNow, dogrulanmisYedek, yedegiBirak } from '../jobs';
 import { type AppEnv, assertNotLocked, type AuthUser, can, clearFailures, clientKey, hashPin, isValidPin, recordFailure, recordPinChoice, requirePermission, sessionsChanged } from '../lib/auth';
 import { checkFinish, denemeStatus, finishDeneme, isSamplePin, isSamplePinHash } from '../services/deneme';
-import { denemeStokOnizlemesi, denemeyiStokluBitir, stokluBitirmeDenetimi } from '../services/deneme-stoklu';
+import { denemeStokOnizlemesi, denemeyiStokluBitir, stokluBitirmeDenetimi, type StokluBitirmeGirdisi, type StokluBitirmeSonucu } from '../services/deneme-stoklu';
+import { type BulutKopyasi, uzaktanBitir, uzaktanOnizle } from '../services/deneme-uzaktan';
 import { temizBaslat, temizDenetimi, temizOnizleme } from '../services/deneme-temiz';
 import { kasaBakim, setKasaBakim } from '../lib/kasa-bakim';
 import { kapanisSaatiDegisti, kasaBilgisayariDestekli, kasaBilgisayariGorunumu, kasaBilgisayariniDegistir } from '../lib/kasa-bilgisayari';
@@ -2566,7 +2567,12 @@ adminRoutes.post('/deneme/bitir-stoklu', async (c) => {
   );
   patronPiniDogrula(c, user, g.pin);
   const input = { newPin: g.newPin || undefined, purgeReal: g.purgeReal === true, parmak: g.parmak, gordum: g.gordum === true };
-  if (stokluBitirmeDenetimi(user, input).already) return c.json({ already: true, backup: null, deleted: null, closedUsers: [] });
+  return c.json(await stokluBitir(user, input));
+});
+
+/** Kasadaki ve Uzaktan'daki bitirmenin ortak sırası. `yedekten`: doğrulanmış yedek alındı, henüz hiçbir şey silinmedi */
+async function stokluBitir(user: AuthUser, input: StokluBitirmeGirdisi, yedekten?: (dosya: string) => Promise<void>): Promise<StokluBitirmeSonucu> {
+  if (stokluBitirmeDenetimi(user, input).already) return { already: true, backup: null, deleted: null, closedUsers: [] };
   ladminKapisi();
   let backup: string;
   try {
@@ -2575,10 +2581,41 @@ adminRoutes.post('/deneme/bitir-stoklu', async (c) => {
     console.error('[deneme] yedek alınamadı', e);
     throw new HttpError(500, ileti('hata.yedek.alinamadi'), 'backup_failed');
   }
+  await yedekten?.(backup);
   const result = denemeyiStokluBitir(user, input, backup);
   if (result.already) yedegiBirak(backup);
   else sessionsChanged();
-  return c.json(result);
+  return result;
+}
+
+// AsilPOS Uzaktan'ın `deneme.bitir` komutu (services/deneme-uzaktan.ts): yalnız süreç içi isteğin sahip kimliği girer, ağdan
+// gelen istek ve kasadaki hesaplar 403 alır. Stoğu silen yol, gün silme ve kafenin bitirmesi bu kimliği reddeder
+
+adminRoutes.post('/deneme/uzaktan/onizle', (c) => c.json(uzaktanOnizle(c.get('user'), ladminKapisi)));
+
+/** Buluta yükleme bitirmeyi en çok bu kadar bekletir; sürerse arkada biter, sonuç "doğrulanamadı" der */
+const BULUT_BEKLE_MS = 2 * 60_000;
+
+adminRoutes.post('/deneme/uzaktan/bitir', async (c) => {
+  const user = c.get('user');
+  const g = await body(c, z.object({ iz: z.string().max(64), gordum: z.boolean().optional(), onay: z.string().max(200) }));
+  return c.json(
+    await uzaktanBitir(user, { iz: g.iz, gordum: g.gordum === true, onay: g.onay }, async (input) => {
+      let bulut: BulutKopyasi = 'yok';
+      const sonuc = await stokluBitir(user, input, async (dosya) => {
+        if (!cloudEnabled()) return;
+        let sayac: ReturnType<typeof setTimeout> | undefined;
+        const sure = new Promise<'gitmedi'>((ok) => (sayac = setTimeout(() => ok('gitmedi'), BULUT_BEKLE_MS)));
+        const yukle = uploadBackup(dosya).then(
+          () => 'gitti' as const,
+          () => 'gitmedi' as const,
+        );
+        bulut = await Promise.race([yukle, sure]);
+        clearTimeout(sayac);
+      });
+      return { sonuc, bulut };
+    }),
+  );
 });
 
 // Temiz başlangıç: denemeyi mağazanın stoğunu ve sayımlarını da silerek bitirme (services/deneme-temiz.ts). Kendi ucu, kendi

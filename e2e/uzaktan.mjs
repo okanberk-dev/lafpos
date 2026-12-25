@@ -399,7 +399,88 @@ export const REMOTE_STATES = [
       };
     },
   },
+  {
+    // Mağazanın denemesini uzaktan bitirme: sahibin kartı, kasanın gönderdiği sayılarla. Özet ve komut uçları taklit; düğme
+    // ancak liste görülüp şubenin adı yazılınca açılır, komut görülen sayıların iziyle gider
+    route: '/uzaktan-yonetim?sekme=kasa',
+    name: 'deneme-bitir',
+    run: async (page) => {
+      const komutlar = [];
+      const durum = denemePaneli();
+      await page.route('**/api/kontrol/durum', durum);
+      await page.route('**/api/kontrol/komut', (r) => {
+        komutlar.push(JSON.parse(r.request().postData()));
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, komut: { id: 'e2e-deneme-1', tur: 'deneme.bitir', ozet: 'Denemeyi bitir', kim: 'Örnek', at: Date.now(), durum: 'bekliyor', mesaj: null, bitti: null } }) });
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('heading', { name: 'Denemeyi bitir', exact: true }).waitFor({ timeout: 15_000 });
+      await denemeKarti(page, komutlar, { bitir: 'Denemeyi bitir', gordum: 'Listeyi gördüm', onay: /^Onay için şubenin adını yazın/, kalir: /KALIR$/, silinir: /SİLİNİR$/ });
+      return async () => {
+        await page.unroute('**/api/kontrol/durum', durum);
+        await page.unroute('**/api/kontrol/komut');
+      };
+    },
+  },
 ];
+
+const DENEME_SUBESI = 'Örnek Mağaza';
+/** Denemesi süren, stoğu olan mağazanın özeti: kasanın son önizlemesi (shared/kontrol.ts DenemeOnizlemesi) */
+function denemePaneli(ek = {}) {
+  return async (r) => {
+    const res = await r.fetch();
+    const panel = await res.json();
+    if (!panel.durum) return r.fulfill({ response: res, json: panel });
+    const liste = [
+      { ad: 'Uzun adlı örnek ürün, karar verilemeyen satır, büyük boy', depo: null, once: 12, sonra: 14, rafaBak: true, belirsiz: true },
+      { ad: 'Örnek ürün', depo: 'Arka depo', once: 95, sonra: 100, rafaBak: true, belirsiz: false },
+      ...Array.from({ length: 8 }, (_, i) => ({ ad: `Ürün ${i + 1}`, depo: null, once: i, sonra: i + 2, rafaBak: false, belirsiz: false })),
+    ];
+    const sayilar = {
+      iz: 'a'.repeat(32),
+      kalan: { sayim: 2, malKabul: 1, cikis: 0, transfer: 1, urun: 640, adet: 5210, musteri: 3 },
+      silinen: { satis: 14, odeme: 15, iade: 1, gun: 3, kasaHareketi: 2 },
+      ek: { musteri: 1, denetim: 22, fis: 0, platform: 0, rezervasyon: 0 },
+      degisen: 72,
+      liste,
+      toplam: 72,
+      gorulmeli: true,
+      panelDisi: 1,
+      kapanan: ['Örnek Kasiyer', 'Örnek Müdür'],
+    };
+    const { gun: _g, ...durum } = panel.durum;
+    await r.fulfill({
+      response: res,
+      json: {
+        ...panel,
+        demo: false,
+        ben: { ...panel.ben, rol: 'sahip' },
+        bekleyen: [],
+        kasa: { ...panel.kasa, sonGorulme: Date.now(), gunAcik: false },
+        durum: { ...durum, gun: null, ...ek, turler: [...durum.turler, 'deneme.bitir'], deneme: { at: Date.now() - 60_000, sube: DENEME_SUBESI, sayilar } },
+      },
+    });
+  };
+}
+
+/** Kartın akışı iki dilde aynı: düğme kapalı başlar, liste ve ad tamamlanınca açılır, komut görülen sayıların iziyle gider */
+async function denemeKarti(page, komutlar, ad) {
+  const dugme = page.getByRole('button', { name: ad.bitir, exact: true });
+  await page.getByText(ad.kalir).waitFor({ timeout: 5000 });
+  await page.getByText(ad.silinir).waitFor({ timeout: 5000 });
+  const kutu = page.getByRole('textbox', { name: ad.onay });
+  if (!(await dugme.isDisabled())) throw new Error('deneme: ad yazılmadan bitirme düğmesi açık');
+  await kutu.fill(DENEME_SUBESI);
+  if (!(await dugme.isDisabled())) throw new Error('deneme: liste görülmeden bitirme düğmesi açık');
+  await page.getByRole('switch', { name: ad.gordum }).click();
+  await kutu.fill('Başka Şube');
+  if (!(await dugme.isDisabled())) throw new Error('deneme: yanlış adla bitirme düğmesi açık');
+  await kutu.fill(DENEME_SUBESI);
+  await dugme.click({ timeout: 5000 });
+  for (let i = 0; i < 50 && !komutlar.length; i++) await page.waitForTimeout(100);
+  const beklenen = { tur: 'deneme.bitir', veri: { islem: 'bitir', iz: 'a'.repeat(32), gordum: true, onay: DENEME_SUBESI } };
+  const { tur, veri } = komutlar[0] ?? {};
+  if (komutlar.length !== 1 || JSON.stringify({ tur, veri }) !== JSON.stringify(beklenen)) throw new Error(`deneme: giden komut ${JSON.stringify(komutlar)}`);
+}
 
 /**
  * İki adımlı girişin açılışının yanıtı (shared/kontrol.ts IkiAdimBaslatYaniti): RFC 6238'in örnek anahtarı, gerçek hesap
@@ -682,6 +763,20 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       await kalintiDenetle('Kasa sekmesi');
       for (const ad of ['Servis modu', 'Paket servis anahtarları', 'Service mode', 'Delivery switches']) if ((await page.getByRole('heading', { name: ad, exact: true }).count()) > 0) problems.push(`mağazada "${ad}" kartı var`);
       if ((await ana()).includes('₺')) problems.push('Kasa sekmesinde Türk lirası simgesi var');
+    });
+    // Denemesi süren mağaza: "End trial" kartı İngilizce; yazılan ad ve görülen listeyle komut gider
+    pages += await adim('deneme-bitir', async () => {
+      const deneme = denemePaneli({ vergi: KE_MAGAZA.vergi });
+      await context.route('**/api/kontrol/durum', deneme);
+      giden.length = 0;
+      for (const v of [DENEME_SUBESI, 'Uzun adlı örnek ürün, karar verilemeyen satır, büyük boy', 'Örnek ürün', 'Örnek Kasiyer', 'Örnek Müdür', 'Arka depo']) veri.add(v);
+      await ac('/uzaktan-yonetim?sekme=kasa');
+      await page.getByRole('heading', { name: 'End trial', exact: true }).waitFor({ timeout: 15_000 });
+      await settle(page);
+      await kalintiDenetle('deneme kartı');
+      await check(page, viewport, problems);
+      await denemeKarti(page, giden, { bitir: 'End trial', gordum: 'I have seen the list', onay: /^To confirm, type the branch name/, kalir: /STAY$/, silinir: /DELETED$/ });
+      await context.unroute('**/api/kontrol/durum', deneme);
     });
     // Ürün formu: etiket ve ilk değer şilinle; büyük boy eklenince satış adı ülkenin büyük harfiyle ("PILLOW", "PİLLOW" değil)
     pillow = true;

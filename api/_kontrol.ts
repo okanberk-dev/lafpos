@@ -23,6 +23,9 @@ import {
   DAVET_ROLLERI,
   type DavetRolu,
   type DavetYaniti,
+  DENEME_SAYI_OMRU_MS,
+  type DenemeBitir,
+  denemeOnizlemesiTemiz,
   durumGecerli,
   durumParmakIzi,
   fiyatIziOku,
@@ -30,6 +33,7 @@ import {
   type GecmisDurumu,
   imzaMetni,
   KOMUT_ID_RE,
+  HER_KASADAKI_TURLER,
   KOMUT_TURLERI,
   komutDogrula,
   type KomutKaydi,
@@ -66,6 +70,7 @@ import {
   SINYAL_IZLENIYOR_MS,
   type SonucDurumu,
   SONUC_MESAJ_EN_COK,
+  subeAdiTutar,
   type UyeRolu,
   uyeYapabilir,
   type UzaktanUye,
@@ -334,6 +339,7 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
   const menu = menuTemiz(d.menu);
   const ayarlar = ayarOzetiTemiz(d.ayarlar);
   const ikiz = ikizOzetiTemiz(d.ikiz);
+  const deneme = d.turler.includes('deneme.bitir') ? denemeOnizlemesiTemiz(d.deneme) : undefined;
   const vergi = kontrolVergisiOku(d.vergi);
   return {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
@@ -354,6 +360,8 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
     ...(ayarlar ? { ayarlar } : {}),
     // MARINA-İKİZ (yalnız ekleme): eski kasa ve ikizi olmayan şube göndermez; bozuksa alan düşer (kart görünmez)
     ...(ikiz ? { ikiz } : {}),
+    // Denemeyi bitirmenin son önizlemesi (yalnız ekleme): yalnız türü bildiren mağaza kasasında; bozuksa alan düşer
+    ...(deneme ? { deneme } : {}),
     // KS23 (yalnız ekleme): vergi görüntüsü; Türkiye kasası ve eski kasa göndermez, bozuksa alan düşer (Uzaktan ürün
     // komutunu Türkiye listesiyle ve kodsuz kurar)
     ...(vergi ? { vergi } : {}),
@@ -727,7 +735,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // Gün sonu yalnız kasa bağlıyken (son nabız Merkez'in "çevrimiçi" süresinde): çevrimdışı kasanın kuyruğunda bekleyen
   // istek saatler sonra o arada açılan günü kapatırdı. Kasa da eski ya da günü değişmiş isteği reddeder (inceleme, 23 Kas
   // 2026)
-  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis' || d.tur === 'surum.sabit' || d.tur === 'menu.panel' || d.tur === 'menu.ikiz') {
+  if (d.tur === 'gun.sonu' || d.tur === 'surum.donus' || d.tur === 'gun.acilis' || d.tur === 'surum.sabit' || d.tur === 'menu.panel' || d.tur === 'menu.ikiz' || d.tur === 'deneme.bitir') {
     const [rawKurulum, rawNabiz] = ((await deps.redis('MGET', ...merkezKeys(id))) as unknown[] | null) ?? [];
     const son = kasaBilgisi(rawKurulum, rawNabiz)?.sonGorulme ?? null;
     if (d.tur === 'gun.sonu' && (son == null || now - son > ONLINE_MS)) return fail(409, 'Kasa şu an çevrimdışı: gün sonu yalnız kasa bağlıyken uzaktan alınır. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
@@ -779,6 +787,20 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       }
       if (ikizIstek.islem === 'oto' && durum.ikiz?.plan?.iz !== ikizIstek.iz) {
         return fail(409, 'Kasadaki ikiz listesi değişti; yeni listeye bakıp yeniden onay verin', 'plan_changed');
+      }
+    }
+    // Mağazanın denemesini bitirme: yalnız kasa bağlıyken; bitirme ayrıca gün kapalıyken, kasanın son özetindeki taze
+    // sayılarla ve şubenin adı yazılarak. Kasa hepsini yeniden denetler ve sayıları yeniden hesaplar
+    if (d.tur === 'deneme.bitir') {
+      if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: deneme yalnız kasa bağlıyken uzaktan bitirilir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
+      const v = d.veri as DenemeBitir;
+      if (v.islem === 'bitir') {
+        if (durum.gun) return fail(409, 'Kasada gün açık: önce gün sonunu alın, sonra sayıları yeniden getirin', 'day_open', 'deneme');
+        const o = durum.deneme;
+        if (!o?.sayilar || now - o.at > DENEME_SAYI_OMRU_MS + SAAT_PAYI_MS) return fail(409, 'Sayılar eski ya da hiç getirilmedi. Hiçbir şey silinmedi. Sayıları yeniden getirip bakın.', 'sayilar_eski');
+        if (o.sayilar.iz !== v.iz) return fail(409, 'Kasadaki sayılar önizlemeden sonra değişti. Hiçbir şey silinmedi. Önizlemeyi yenileyip yeniden bakın.', 'sayilar_degisti');
+        if (o.sayilar.gorulmeli && !v.gordum) return fail(409, "Rafta sayılması gereken ürünler var. Hiçbir şey silinmedi. Önce listeye bakıp Listeyi gördüm'ü işaretleyin.", 'liste_gorulmedi');
+        if (!subeAdiTutar(v.onay, o.sube)) return fail(409, 'Yazdığınız ad şubenin adıyla aynı değil. Hiçbir şey silinmedi.', 'sube_adi_tutmadi');
       }
     }
     // Önceki sürüme dönüş (GERİ1): yalnız kasa bağlıyken ve kasanın son nabzına göre denetimler geçiyorsa (kasa yeniden
@@ -1436,7 +1458,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
 const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay', 'etiket.bas'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.115.0';
+export const DEMO_SURUM = '0.118.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;
@@ -1465,7 +1487,7 @@ export function demoPanel(now: number, surum: string | null = null): KontrolPane
       v: KONTROL_SURUM,
       at: now - 3 * dk,
       acik: true,
-      turler: [...KOMUT_TURLERI],
+      turler: [...HER_KASADAKI_TURLER],
       anahtar: DEMO_ANAHTAR,
       personel,
       roller,

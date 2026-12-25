@@ -142,6 +142,7 @@ ekranındakiyle birebir aynıdır (ayrı iş kuralı yazılmaz):
 | `gun.acilis` | `POST /api/cash/day/opening` `{ dayId, from, openingCash, reason }` (KASA-24S, `docs/03-ENTEGRASYON.md` §4.6): veri `{ gun, eski, yeni, neden }` (kuruş, alan sırası sabit). Sahip ve yönetici (izleyici değil); yalnız kasa bağlıyken ve kasanın son özetinde gün açıkken (bulut 409 `kasa_cevrimdisi` / `day_closed`), gün sonu gibi 30 dakikalık ömür. Kasa açık günü (`day_changed`, `day_closed`) ve eski tutarı (`opening_changed`) yeniden denetler, beklenenden ₺1,00 ve üstü farkta nedeni ister; uzaktan kimlik onay istemez. Denetim kaydı `day.opening_correct` "Uzaktan (e-posta) açılış nakdini düzeltti (Z 12): ₺1.500,00 → ₺150,00: neden · Uzaktan", `via: 'uzaktan'`. Özette yalnız ekleme `gun: { id, z, acilis, acan } \| null` |
 | `surum.donus` | `POST /api/admin/guncelleme/donus` `{ build, neden }` (GERİ1, `docs/03-ENTEGRASYON.md` §4g): önceki sürüme bilinçli dönüş. Yalnız sahip, yalnız kasa bağlıyken (bulut kasanın son nabzına göre denetimleri de yapar), gün sonu gibi 30 dakikalık ömür. Kasa denetimleri yeniden yapar (gün kapalı, veritabanı uyumu, menünün kaynağı, sabitleme), adlı yedek alır (alınamazsa ret), sürümü sabitler, denetim kaydına yazar; güncelleyiciye istek komutun ek nabzı sabitlemeyi Merkez'e taşıyınca yazılır. Uzaktan'da Kasa sekmesinin Sürüm kartı |
 | `surum.sabit` | `POST /api/admin/guncelleme/sabit` `{ sabit: true, build, neden }` (MERKEZ-SURUM, `docs/03-ENTEGRASYON.md` §4g): "Bu sürümde kalsın". Kurulu ya da daha yeni bir sürüm sabitlenir; daha yenisine kasa gün kapalıyken geçer ("Şimdi güncelle" de gün açıkken kurmaz) ve orada kalır. Eski sürüm seçilmez (ona yalnız `surum.donus` iner), kasanın menü kipini bilmeyen yeni sürüm de (MO-51a). Yalnız sahip, yalnız kasa bağlıyken (bulut `kalEngel`'e göre önceden reddeder: `sabit_engeli`), 30 dakikalık ömür; neden isteğe bağlı. Kasa `surumdeKal` ile yeniden denetler, denetim kaydına yazar. Bu işten önceki kasa türü bildirmez: düğme çıkmaz, bulut 409 `kasa_eski`. Uzaktan'da Kasa sekmesinin Sürüm kartı ve Merkez'in dükkân penceresi (aynı bileşen) |
+| `deneme.bitir` | `POST /api/admin/deneme/uzaktan/onizle` ya da `POST /api/admin/deneme/uzaktan/bitir` `{ iz, gordum?, onay }` (aşağıda "Denemeyi bitirme"; `docs/03-ENTEGRASYON.md` §4.3 "Uzaktan bitirme"): mağazanın denemesini stoğu ve sayımları koruyarak bitirir. Yalnız sahip, yalnız kasa bağlıyken, 30 dakikalık ömür. Türü yalnız denemesi süren, stoğu olan mağaza bildirir; öbür kasalara gönderilmez (409 `kasa_eski`) |
 | `platform.ikiz` | `POST /api/platforms/products/ikiz` `{ yerelId, ikizId }` (0.42.0): yerel kopyaya bağlı bütün paket platformu ürün eşlemeleri (bütün platformlar) siteli ya da panelli kopyaya, tek işlemde; tek `platform.product_map` denetim kaydı ("… ürününe bağlı 2 paket platformu eşlemesini (Yemeksepeti, Trendyol Go) … siteli kopyasına taşıdı"). Yerel kopya kasada açılmış, ikiz siteden ya da panelden gelen ve menüde duran ürün olmalı (409 `not_local` / `not_synced`). Taşınacak eşleme yoksa uygulandı der, hiçbir şey yazmaz. Yalnız sahip. Bu işten önceki kasa türü bildirmez: düğme çıkmaz, bulut 409 `kasa_eski` |
 | `menu.panel` | `POST /api/sync/panel-menu/gecis/dene` (`islem: 'dene'`) ya da `POST /api/sync/panel-menu/gecis` (`islem: 'gec'`) (GEÇ-OTO, `docs/03-ENTEGRASYON.md` §4f): kasadaki "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al". Rapor sahip ve yönetici, geçiş yalnız sahip (0.54.0: kasada patron PIN'i ister, Uzaktan'da PIN yok; `MENU_GECIS_YALNIZ_SAHIP`, bulut 403); yalnız kasa bağlıyken ve kasanın son özetinde kip `karma` iken (bulut `kasa_cevrimdisi`, `karma_degil`), 30 dakikalık ömür. Kasa önkoşulları yeniden denetler (geçiş dönemi, panel istiyor, gün kapalı, engel yok, adlı yedek); uzaktan kimlik elle başlatmış sayılır (elle dönüşün kilidi kalkar). Sonuç Geçmiş'te sade Türkçe (rapor: engel sayısı ve panele gidişi; geçiş: eşlenen ürün sayısı ya da gün açık, engel, yedek yok). Özette yalnız ekleme `menu: { kip, istenen, kilit }` (bulut biçimiyle saklar, bozuksa düşer); bu işten önceki kasa türü bildirmez: Uzaktan'ın Kasa sekmesindeki "Menünün kaynağı" kartı çıkmaz, bulut 409 `kasa_eski` |
 
@@ -181,6 +182,22 @@ yazarkasa, karaoke odası). AsilPOS Uzaktan › Tümü'nün altında "Şubelerin
 beş dakikada bir yenilenir). Özeti olmayan ya da bu sürümden eski kasa "eksik" diye yazar. Başka para birimiyle çalışan
 şube (KP-11; Kenya mağazası) karşılaştırılmaz, nedeniyle yazar: hızlı nakit düğmeleri ve fiş metinleri kafelerinkiyle aynı
 olamayacağından "Ortak olmalı" yanlış uyarı olurdu. Örnek görünümde boş liste.
+
+### Denemeyi bitirme (0.118.0)
+
+`deneme.bitir`, yalnız sahip. İki adım, `menu.ikiz` gibi:
+
+- `{ islem: 'onizle' }`: kasa bitirmeyi geri alınan bir işlemde dener ve sonucu özetine koyar (`KontrolDurumu.deneme`, yalnız
+  ekleme): anı, şubenin adı, sayıların izi, kalanlar, silinenler, adedi değişecek ürünler (en çok 50 satır ve toplamı; karar
+  verilemeyenler başta), panele yazılamayacak düzeltme sayısı, kapanacak hesapların adları. Şimdi bitirilemiyorsa sayıların
+  yerinde neden (`engel`) durur. Kayıtlar değişmez.
+- `{ islem: 'bitir', iz, gordum?, onay }`: `iz` sahibin gördüğü sayılarındır; `onay` sahibin yazdığı şube adı (büyük küçük harf
+  ve fazla boşluk fark etmez); `gordum` rafta sayılması gereken ürün varken zorunludur.
+
+Bulut kuyruğa almadan önce bakar: sahip (403), kasanın türü bildirmesi (`kasa_eski`), bağlantı (`kasa_cevrimdisi`), kapalı gün
+(`day_open`), 30 dakikadan yeni sayılar (`sayilar_eski`), iz (`sayilar_degisti`), liste (`liste_gorulmedi`), şube adı
+(`sube_adi_tutmadi`). Kasa hepsine kendisi yeniden bakar ve sayıları yeniden hesaplar. Kart AsilPOS Uzaktan › Kasa'da gün sonu
+kartının altındadır, yalnız sahipte ve yalnız türü bildiren kasada; sonuç Geçmiş'te. Stoğu da silen yol Uzaktan'da yoktur.
 
 ### Yerel ikizler (MARINA-İKİZ, 0.16.0)
 

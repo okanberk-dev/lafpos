@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { and, eq, inArray, isNotNull, like, ne, or, sql } from 'drizzle-orm';
 import type { DenemeGunleriDTO, DenemeStokOnizlemeDTO, DenemeStokSatiriDTO, DenemeStokSayilariDTO } from '@shared/types';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
-import type { AuthUser } from '../lib/auth';
+import { type AuthUser, REMOTE_USER_ID, uzaktanSahip } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { ayarOnbelleginiBirak, getSettings, trainingMode } from '../lib/settings';
 import { markRemovedDays } from '../sync/cloud-reports';
 import { denemeBitisineHazirla, stokDevirBaglami, stokDevirEngeli, stokOzetiYaz } from '../sync/stok-belgesi';
 import { degisimTablosunuSil } from './degisim';
-import { acilisNotu, type DenemeCounts, devirReddi, finalizeDays, finalizeLive, type FinishInput, type FinishResult, gercegeGec, gunDurumu, purgeNotAllowed, realDayCount, silmeHatasi, yeniPiniDenetle } from './deneme';
+import { acilisNotu, type DenemeCounts, devirReddi, finalizeDays, finalizeLive, type FinishInput, type FinishResult, gercegeGec, gunDurumu, purgeNotAllowed, realDayCount, silmeHatasi, uzaktanKosulu, yeniPiniDenetle } from './deneme';
 import { iadeTablolariniSil } from './iade';
 import { getOpenDay } from './orders';
 import { korunacakStok, stokAcik, stokDefterSirasiniDaralt } from './stok';
@@ -35,6 +35,8 @@ export interface StokluBitirmeGirdisi extends FinishInput {
   parmak?: string;
   /** "Listeyi gördüm": karar verilemeyen ürün varken şart */
   gordum?: boolean;
+  /** Yalnız AsilPOS Uzaktan'ın iç uçları verir (server/services/deneme-uzaktan.ts): işlemi yapan kasadaki patron değildir */
+  uzaktan?: true;
 }
 
 export interface StokluBitirmeSonucu extends FinishResult {
@@ -47,14 +49,15 @@ const YOL = '/api/admin/deneme/bitir-stoklu';
 
 const sayilarDegisti = () => conflict(ileti('hata.sayilar_degisti'), 'sayilar_degisti');
 
-/** Bitirilebilir mi: patron, korunacak stok, belgelerin engeli, açık gün. Yarım kalmış geçişse `finalize` */
-function kosul(t: Tx | DB, user: AuthUser): { finalize: boolean } {
-  if (user.role !== 'patron' || user.id === 'uzaktan') throw new HttpError(403, ileti('hata.deneme.patronBitirir'), 'patron_only');
+/** Bitirilebilir mi: patron (kasadaki; Uzaktan'ın sahibi yalnız kendi ucundan), korunacak stok, belgelerin engeli, açık gün. Yarım kalmış geçişse `finalize` */
+function kosul(t: Tx | DB, user: AuthUser, input: Pick<StokluBitirmeGirdisi, 'uzaktan' | 'purgeReal'>): { finalize: boolean } {
+  if (input.uzaktan ? !uzaktanSahip(user) : user.role !== 'patron' || user.id === REMOTE_USER_ID) throw new HttpError(403, ileti('hata.deneme.patronBitirir'), 'patron_only');
   if (!korunacakStok(t)) throw conflict(ileti('hata.stok_yok'), 'stok_yok');
   // Açık günden önce: boşuna gün sonu aldırılmaz. Belgesi olmayan mağazada panelin bilmesi gereken bir devir yoktur
   const engel = say(t, schema.stockDocsApplied) ? stokDevirEngeli() : null;
   if (engel) throw devirReddi(engel);
   if (getOpenDay(t)) throw conflict(ileti('hata.deneme.acikGun'), 'day_open');
+  if (input.uzaktan) uzaktanKosulu(t, input.purgeReal === true);
   return { finalize: realDayCount(t) > 0 };
 }
 
@@ -171,7 +174,7 @@ const musteriIzleri = (t: Tx) => {
 
 /** Bitirmenin kendisi, çağıranın işleminde: önizleme de bunu çalıştırır ve geri alır */
 function bitir(t: Tx, user: AuthUser, input: StokluBitirmeGirdisi, backup: string, fx: Effects): { sonuc: StokluBitirmeSonucu; kur: YenidenKurma; ek: DenemeStokOnizlemeDTO['ek']; gunler: DenemeGunleriDTO } {
-  const { finalize } = kosul(t, user);
+  const { finalize } = kosul(t, user, input);
   const gunler = gunDurumu(t);
   const musteriler = musteriIzleri(t);
   // Deneme kipi bitirmeden önce kapandıysa panelde bu kasanın gerçek özeti olabilir (ayarlar aşağıda değişir)
@@ -250,7 +253,8 @@ function izliBitir(...[t, user, input, backup, fx]: Parameters<typeof bitir>): {
   const onceki = parmakIzi(t, input.purgeReal === true);
   const r = bitir(t, user, input, backup, fx);
   const { kalan, silinen, degisen } = r.sonuc.stok!;
-  return { parmak: izle([onceki, kalan, silinen, degisen, r.ek, r.gunler]), ...r };
+  // Uzaktan'ın gördüğü sayılara kapanacak hesaplar da girer: arada PIN değişirse sahip yeni listeyi görür
+  return { parmak: izle([onceki, kalan, silinen, degisen, r.ek, r.gunler, ...(input.uzaktan ? [r.sonuc.closedUsers] : [])]), ...r };
 }
 
 /** Geri alınan işlemin sonucu: yalnız bu dosya fırlatır ve yakalar */
@@ -272,10 +276,10 @@ function geriAlinan<T>(fn: (t: Tx) => T): T {
   return sonuc!.deger;
 }
 
-function provaEt(user: AuthUser, purgeReal: boolean): ReturnType<typeof izliBitir> {
+function provaEt(user: AuthUser, { purgeReal = false, uzaktan }: Pick<StokluBitirmeGirdisi, 'uzaktan' | 'purgeReal'>): ReturnType<typeof izliBitir> {
   return geriAlinan((t) => {
     // Patronun PIN'i önizlemede sorulmaz: PIN'in denetimi bitirmenindir (`yeniPiniDenetle`)
-    return izliBitir(t, user, { purgeReal, newPin: ONIZLEME_PIN }, '', new Effects());
+    return izliBitir(t, user, { purgeReal, ...(uzaktan ? { uzaktan } : { newPin: ONIZLEME_PIN }) }, '', new Effects());
   });
 }
 /** Önizlemede patronun yeni PIN'inin yerine: hiçbir hesaba yazılmaz (işlem geri alınır), biçimi de PIN değildir */
@@ -283,10 +287,15 @@ const ONIZLEME_PIN = 'onizleme';
 
 /** Bitirilirse ne kalır, ne silinir, hangi ürünün adedi kaç olur; hiçbir şey yazmaz */
 export function denemeStokOnizlemesi(user: AuthUser, purgeReal: boolean): DenemeStokOnizlemeDTO {
+  return onizleme(user, { purgeReal }).dto;
+}
+
+/** Önizleme ve kapanacak hesapların adları (Uzaktan'ın kartı ikisini de yazar) */
+export function onizleme(user: AuthUser, secenek: Pick<StokluBitirmeGirdisi, 'uzaktan' | 'purgeReal'>): { dto: DenemeStokOnizlemeDTO; kapanan: string[] } {
   if (getSettings().liveSince != null) throw conflict(ileti('hata.deneme.zatenBasladi'), 'already_live');
-  kosul(db, user);
-  if (purgeReal && !finalizeDays(db).earlyReal) throw purgeNotAllowed();
-  const { parmak, sonuc, kur, ek, gunler } = provaEt(user, purgeReal);
+  kosul(db, user, secenek);
+  if (secenek.purgeReal && !finalizeDays(db).earlyReal) throw purgeNotAllowed();
+  const { parmak, sonuc, kur, ek, gunler } = provaEt(user, secenek);
   const P = schema.products;
   const urunler = new Map(db.select({ id: P.id, name: P.name, barcode: P.barcode, sku: P.sku }).from(P).all().map((p) => [p.id, p]));
   const depolar = new Map(db.select({ id: schema.stockLocations.id, name: schema.stockLocations.name }).from(schema.stockLocations).all().map((d) => [d.id, d.name]));
@@ -309,16 +318,16 @@ export function denemeStokOnizlemesi(user: AuthUser, purgeReal: boolean): Deneme
     })
     .sort((a, b) => onem(a) - onem(b) || a.name.localeCompare(b.name) || (a.depo?.id ?? 0) - (b.depo?.id ?? 0));
   const { kalan, silinen, degisen, panelDisi } = sonuc.stok!;
-  return { parmak, kalan, silinen, degisen, liste, listeGorulmeli: listeGorulmeli(kur), panelDisi, ek, gunler };
+  return { dto: { parmak, kalan, silinen, degisen, liste, listeGorulmeli: listeGorulmeli(kur), panelDisi, ek, gunler }, kapanan: sonuc.closedUsers };
 }
 
 /** Yedekten önce bütün retler; `already` dönerse gerçek kullanım zaten başlamıştır ve hiçbir şey yapılmaz */
 export function stokluBitirmeDenetimi(user: AuthUser, input: StokluBitirmeGirdisi): { already: boolean } {
   if (getSettings().liveSince != null) return { already: true };
-  kosul(db, user);
+  kosul(db, user, input);
   yeniPiniDenetle(user, input);
   if (input.purgeReal && !finalizeDays(db).earlyReal) throw purgeNotAllowed();
-  const { parmak, kur } = provaEt(user, input.purgeReal === true);
+  const { parmak, kur } = provaEt(user, input);
   if (parmak !== input.parmak) throw sayilarDegisti();
   if (listeGorulmeli(kur) && !input.gordum) throw conflict(ileti('hata.liste_gorulmedi'), 'liste_gorulmedi');
   return { already: false };
@@ -335,7 +344,7 @@ export function denemeyiStokluBitir(user: AuthUser, input: StokluBitirmeGirdisi,
   try {
     sonuc = tx((t): StokluBitirmeSonucu => {
       if (getSettings().liveSince != null) return { already: true, backup: null, deleted: null, closedUsers: [] };
-      kosul(t, user);
+      kosul(t, user, input);
       const r = izliBitir(t, user, input, backup, fx);
       if (r.parmak !== input.parmak) throw sayilarDegisti();
       if (listeGorulmeli(r.kur) && !input.gordum) throw conflict(ileti('hata.liste_gorulmedi'), 'liste_gorulmedi');

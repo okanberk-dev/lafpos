@@ -29,8 +29,14 @@ export const KONTROL_SURUM = 1;
 export const KONTROL_DURUM_EN_COK = 64 * 1024;
 
 /** Kasanın kabul ettiği komutlar (beyaz liste). Kasa bu listenin dışındaki hiçbir şeyi uygulamaz */
-export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit', 'menu.panel', 'menu.ikiz', 'platform.ikiz'] as const;
+export const KOMUT_TURLERI = ['personel.ekle', 'personel.duzenle', 'personel.pin', 'rol.yetki', 'urun.satis', 'secenek.satis', 'ayar.servis', 'urun.gorunum', 'secenek.grubu', 'urun.ekle', 'secenek.duzenle', 'gun.sonu', 'urun.gorsel', 'urun.duzenle', 'urun.kaldir', 'surum.donus', 'ayar.kapanis', 'gun.acilis', 'surum.sabit', 'menu.panel', 'menu.ikiz', 'platform.ikiz', 'deneme.bitir'] as const;
 export type KomutTuru = (typeof KOMUT_TURLERI)[number];
+
+/**
+ * Her kasanın bildirdiği türler. `deneme.bitir`'i yalnız denemesi süren, korunacak stoğu olan mağaza kasası ekler
+ * (server/services/deneme-uzaktan.ts): kafenin, gerçek kullanımdaki ve stoksuz mağazanın özeti bugünkü gibi
+ */
+export const HER_KASADAKI_TURLER: readonly KomutTuru[] = KOMUT_TURLERI.filter((t) => t !== 'deneme.bitir');
 
 export const KOMUT_ETIKET: Record<KomutTuru, string> = {
   'personel.ekle': 'Personel ekleme',
@@ -55,6 +61,7 @@ export const KOMUT_ETIKET: Record<KomutTuru, string> = {
   'menu.panel': 'Menünün panelden alınması',
   'menu.ikiz': 'Yerel ikizler',
   'platform.ikiz': 'Paket eşlemesini siteli kopyaya taşıma',
+  'deneme.bitir': 'Denemeyi bitirme',
 };
 
 /**
@@ -299,6 +306,108 @@ export const IKIZ_DUZELTME_YALNIZ_SAHIP = 'Paket eşlemesini yalnız sahip taş�
 export const ISTASYON_KASA_ESKI = 'Kasa güncel değil: ürünün sipariş fişi yerini uzaktan değiştirmek için önce Merkez’den güncelleme gönderin';
 /** Kendiliğinden uygulama onayını yalnız sahip verir (bulut, kasa ve arayüz aynı metni yazar) */
 export const IKIZ_OTO_YALNIZ_SAHIP = 'Yerel ikizlerin kendiliğinden uygulanmasını yalnız sahip onaylar';
+/**
+ * Mağazanın denemesini stoğu ve sayımları koruyarak bitirme (docs/03-ENTEGRASYON.md §4.3 "Uzaktan bitirme"). `onizle`:
+ * kasa bitirmeyi geri alınan bir işlemde dener, sayıları özetine koyar (`KontrolDurumu.deneme`), hiçbir şey yazmaz.
+ * `bitir`: sahibin gördüğü sayıların izi, "listeyi gördüm" ve yazdığı şube adıyla; kasa yeniden hesaplar, sayı
+ * değiştiyse hiçbir şey silmez. Yalnız sahip, yalnız kasa bağlıyken, `GUN_SONU_OMRU_MS` ömürle. Stoku da silen yol yoktur
+ */
+export interface DenemeBitir {
+  islem: 'onizle' | 'bitir';
+  /** Bitirmede zorunlu: görülen sayıların izi (`DenemeSayilari.iz`) */
+  iz?: string;
+  /** Kasanın karar veremediği ürün varken "Listeyi gördüm" */
+  gordum?: true;
+  /** Bitirmede zorunlu: sahibin yazdığı şube adı (`DenemeOnizlemesi.sube`; bulut ve kasa karşılaştırır) */
+  onay?: string;
+}
+const DENEME_IZI_RE = /^[0-9a-f]{32}$/;
+/** Özetteki listenin en çok satırı; toplamı `DenemeSayilari.toplam` */
+export const DENEME_LISTE_EN_COK = 50;
+export const SUBE_ADI_EN_COK = 80;
+/** Yalnız sahip (bulut, kasa ve arayüz aynı kural) */
+export const DENEME_YALNIZ_SAHIP = 'Denemeyi uzaktan yalnız sahip bitirir';
+/** Sayılar bundan eskiyse yeniden istenir (gün sonunun ömrüyle aynı süre) */
+export const DENEME_SAYI_OMRU_MS = 30 * 60_000;
+
+/** Yazılan şube adı doğru mu: büyük küçük harf, noktalı İ ve boşluk sayısı fark etmez; boş ad hiçbir şeyle eşleşmez */
+export function subeAdiTutar(yazilan: unknown, sube: unknown): boolean {
+  const sade = (v: unknown) => (typeof v === 'string' ? v.normalize('NFKC').replace(/\s+/g, ' ').trim().replace(/i\u0307|[iıİ]/g, 'I').toUpperCase() : '');
+  return !!sade(sube) && sade(yazilan) === sade(sube);
+}
+
+/** Adedi değişecek ya da rafta bakılacak ürün */
+export interface DenemeSatiri {
+  ad: string;
+  /** İç depo; satış alanında null */
+  depo: string | null;
+  once: number;
+  sonra: number;
+  rafaBak: boolean;
+  /** Kasa karar veremedi: rafta sayılmalı */
+  belirsiz: boolean;
+}
+
+/** Bitirilirse ne kalır, ne silinir (shared/types.ts `DenemeStokOnizlemeDTO`'nun Uzaktan'a giden kısmı) */
+export interface DenemeSayilari {
+  iz: string;
+  kalan: { sayim: number; malKabul: number; cikis: number; transfer: number; urun: number; adet: number; musteri: number };
+  silinen: { satis: number; odeme: number; iade: number; gun: number; kasaHareketi: number };
+  ek: { musteri: number; denetim: number; fis: number; platform: number; rezervasyon: number };
+  /** Adedi değişecek ürün sayısı */
+  degisen: number;
+  /** En çok `DENEME_LISTE_EN_COK` satır: önce karar verilemeyenler, sonra rafta bakılacaklar */
+  liste: DenemeSatiri[];
+  toplam: number;
+  /** Bitirme "Listeyi gördüm" ister */
+  gorulmeli: boolean;
+  /** Düzeltmesi panele yazılamayan ürün sayısı */
+  panelDisi: number;
+  /** Örnek PIN'iyle kaldığı için kapanacak hesapların adları */
+  kapanan: string[];
+}
+
+/** Kasanın son önizlemesi: ya sayılar ya da şimdi neden bitirilemediği */
+export interface DenemeOnizlemesi {
+  at: number;
+  /** Onayda yazılacak şube adı */
+  sube: string;
+  sayilar?: DenemeSayilari;
+  /** `anahtar`: iletinin sözlük karşılığı (varsa); arayüz öteki dilde onu yazar */
+  engel?: { kod: string; metin: string; anahtar?: string };
+}
+
+/** Özetteki önizleme: yalnız sözleşmenin alanları, sınırlı metinler; biçimi tutmazsa yok sayılır */
+export function denemeOnizlemesiTemiz(v: unknown): DenemeOnizlemesi | undefined {
+  if (!isRecord(v) || !tamSayi(v.at)) return undefined;
+  const sube = tekSatir(v.sube, SUBE_ADI_EN_COK);
+  if (!sube) return undefined;
+  const bas = { at: v.at, sube };
+  if (isRecord(v.engel)) {
+    const { kod, anahtar } = v.engel;
+    const metin = tekSatir(v.engel.metin, SONUC_MESAJ_EN_COK);
+    if (typeof kod !== 'string' || !/^[a-z0-9_]{1,40}$/.test(kod) || !metin) return undefined;
+    return { ...bas, engel: { kod, metin, ...(typeof anahtar === 'string' && /^hata\.[A-Za-z0-9_.]{1,60}$/.test(anahtar) ? { anahtar } : {}) } };
+  }
+  const x = v.sayilar;
+  if (!isRecord(x) || typeof x.iz !== 'string' || !DENEME_IZI_RE.test(x.iz) || !Array.isArray(x.liste) || !Array.isArray(x.kapanan)) return undefined;
+  const kalan = sayilariAl(x.kalan, ['sayim', 'malKabul', 'cikis', 'transfer', 'urun', 'adet', 'musteri']);
+  const silinen = sayilariAl(x.silinen, ['satis', 'odeme', 'iade', 'gun', 'kasaHareketi']);
+  const ek = sayilariAl(x.ek, ['musteri', 'denetim', 'fis', 'platform', 'rezervasyon']);
+  if (!kalan || !silinen || !ek || !tamSayi(x.degisen) || !tamSayi(x.toplam) || !tamSayi(x.panelDisi) || typeof x.gorulmeli !== 'boolean') return undefined;
+  const liste: DenemeSatiri[] = [];
+  for (const r of x.liste.slice(0, DENEME_LISTE_EN_COK)) {
+    const ad = isRecord(r) ? tekSatir(r.ad, 80) : '';
+    if (!isRecord(r) || !ad || !tamSayi(r.once) || !tamSayi(r.sonra)) return undefined;
+    liste.push({ ad, depo: tekSatir(r.depo, 60) || null, once: r.once, sonra: r.sonra, rafaBak: r.rafaBak === true, belirsiz: r.belirsiz === true });
+  }
+  return { ...bas, sayilar: { iz: x.iz, kalan, silinen, ek, degisen: x.degisen, liste, toplam: x.toplam, gorulmeli: x.gorulmeli, panelDisi: x.panelDisi, kapanan: x.kapanan.map((k) => tekSatir(k, 40)).filter(Boolean).slice(0, 50) } };
+}
+const tamSayi = (v: unknown): v is number => Number.isSafeInteger(v);
+function sayilariAl<K extends string>(v: unknown, alanlar: readonly K[]): Record<K, number> | null {
+  if (!isRecord(v) || !alanlar.every((k) => tamSayi(v[k]))) return null;
+  return Object.fromEntries(alanlar.map((k) => [k, v[k]])) as Record<K, number>;
+}
 /** Onaydaki ürün kimliği: kasanın ürün kimliği biçimi (harf, rakam, `-`, `_`, `:`, `.`) */
 const URUN_KIMLIGI_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
 /** Yeni seçenek grubu (tek seçim) ve bağlanacağı ürünler: "Latte çeşidi: Klasik, Spanish +₺50…". Fiyat kuruş */
@@ -332,6 +441,7 @@ export interface KomutVerileri {
   'menu.panel': MenuPanel;
   'menu.ikiz': MenuIkiz;
   'platform.ikiz': PlatformIkiz;
+  'deneme.bitir': DenemeBitir;
 }
 export type KomutVerisi = KomutVerileri[KomutTuru];
 
@@ -514,6 +624,11 @@ export interface KontrolDurumu {
    * çalıştırmanın listesi, geri alınabilir son uygulama (shared/menu-ikiz.ts `IkizOzeti`)
    */
   ikiz?: IkizOzeti;
+  /**
+   * Denemeyi uzaktan bitirmenin son önizlemesi (`deneme.bitir`; yalnız ekleme): yalnız türü bildiren kasada ve sayılar bir
+   * kez istendikten sonra. Bitince ve sayılar değişince düşer
+   */
+  deneme?: DenemeOnizlemesi;
   /**
    * UG1 (yalnız ekleme; eski kasa göndermez): kasa uzaktan gün sonunda açık adisyonları iptal edebilir (`GunSonu.acik`).
    * Yoksa Uzaktan seçeneği göstermez, bulut `acik`lı gün sonunu reddeder
@@ -1091,6 +1206,16 @@ export function komutDogrula(tur: unknown, veri: unknown, vergi: KomutVergisi = 
       // Alan sırası sabit (yerelId, ikizId): imza metni iki tarafta aynı çıkar
       return { ok: true, tur: t, veri: { yerelId: veri.yerelId, ikizId: veri.ikizId } };
     }
+    case 'deneme.bitir': {
+      if (veri.islem === 'onizle') return { ok: true, tur: t, veri: { islem: 'onizle' } };
+      if (veri.islem !== 'bitir') return { ok: false, hata: 'Denemeyi bitirme işlemi anlaşılamadı' };
+      if (typeof veri.iz !== 'string' || !DENEME_IZI_RE.test(veri.iz)) return { ok: false, hata: 'Önce sayıları getirin' };
+      if (veri.gordum !== undefined && typeof veri.gordum !== 'boolean') return { ok: false, hata: 'Listenin onayı anlaşılamadı' };
+      const onay = tekSatir(veri.onay, SUBE_ADI_EN_COK);
+      if (!onay) return { ok: false, hata: 'Onay için şubenin adını yazın' };
+      // Alan sırası sabit: imza metni iki tarafta aynı çıkar
+      return { ok: true, tur: t, veri: { islem: 'bitir', iz: veri.iz, ...(veri.gordum === true ? { gordum: true } : {}), onay } };
+    }
   }
 }
 
@@ -1137,6 +1262,7 @@ export function sahipNedeni(tur: KomutTuru): string {
   if (tur === 'menu.ikiz') return IKIZ_OTO_YALNIZ_SAHIP;
   if (tur === 'platform.ikiz') return IKIZ_DUZELTME_YALNIZ_SAHIP;
   if (tur === 'menu.panel') return MENU_GECIS_YALNIZ_SAHIP;
+  if (tur === 'deneme.bitir') return DENEME_YALNIZ_SAHIP;
   return 'Patron hesabına yalnız sahip dokunabilir';
 }
 
@@ -1148,7 +1274,7 @@ export function sahipNedeni(tur: KomutTuru): string {
 export function uyeYapabilir(rol: UyeRolu, tur: KomutTuru, hedefRoller: (Role | undefined)[] = [], veri?: unknown): boolean {
   if (rol === 'sahip') return true;
   if (rol === 'izleyici') return false;
-  if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir' || tur === 'surum.donus' || tur === 'surum.sabit' || tur === 'platform.ikiz') return false;
+  if (tur === 'rol.yetki' || tur === 'gun.sonu' || tur === 'urun.duzenle' || tur === 'urun.kaldir' || tur === 'surum.donus' || tur === 'surum.sabit' || tur === 'platform.ikiz' || tur === 'deneme.bitir') return false;
   if (tur === 'ayar.kapanis' && isRecord(veri) && veri.otomatik !== undefined) return false;
   // Yerel ikizlerin kendiliğinden uygulanması sahibin onayıdır; onayı geri çekmek (oto-iptal) yöneticiye de açık
   if (tur === 'menu.ikiz' && isRecord(veri) && veri.islem === 'oto') return false;
@@ -1316,6 +1442,8 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
     }
     case 'platform.ikiz':
       return `Paket eşlemesini siteli kopyaya taşı: ${adlar.urun?.[(veri as PlatformIkiz).yerelId] ?? 'ürün'}`;
+    case 'deneme.bitir':
+      return (veri as DenemeBitir).islem === 'bitir' ? 'Denemeyi bitir: yalnız deneme satışları silinir, stok ve sayımlar kalır' : 'Denemeyi bitir: sayıları getir';
     default:
       return KOMUT_ETIKET[tur];
   }

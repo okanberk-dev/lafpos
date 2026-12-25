@@ -2,6 +2,7 @@ import {
   durumGecerli,
   type GecmisDurumu,
   type GecmisTuru,
+  DENEME_SAYI_OMRU_MS,
   GUN_SONU_OMRU_MS,
   KOMUT_OMRU_MS,
   KONTROL_SURUM,
@@ -145,7 +146,7 @@ export function islemNedeni(p: Panel, tur: KomutTuru, hedefRoller: (Role | undef
   // Anahtar yok ya da bulut doğrulayamadı (kasanın imzası tutmadı): PIN şifrelenmez
   if ((tur === 'personel.ekle' || tur === 'personel.pin') && !d.anahtar) return t('kontrol.neden.pinAnahtari');
   // Gün sonunun nedeni bulut ve kasanınkiyle aynı (yöneticiye "patron hesabı" deniyordu; inceleme, 23 Kas 2026)
-  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? t('kontrol.neden.rolYetki') : tur === 'gun.sonu' ? t('kontrol.neden.gunSonuSahip') : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? t('kontrol.neden.kasaUrunuSahip') : tur === 'platform.ikiz' ? t('ikiz.neden.platformSahip') : tur === 'surum.donus' ? t('kontrol.neden.donusSahip') : tur === 'surum.sabit' ? t('kontrol.neden.sabitSahip') : t('kontrol.neden.patronHesabi');
+  if (!uyeYapabilir(p.ben.rol, tur, hedefRoller)) return tur === 'rol.yetki' ? t('kontrol.neden.rolYetki') : tur === 'gun.sonu' ? t('kontrol.neden.gunSonuSahip') : tur === 'urun.duzenle' || tur === 'urun.kaldir' ? t('kontrol.neden.kasaUrunuSahip') : tur === 'platform.ikiz' ? t('ikiz.neden.platformSahip') : tur === 'surum.donus' ? t('kontrol.neden.donusSahip') : tur === 'surum.sabit' ? t('kontrol.neden.sabitSahip') : tur === 'deneme.bitir' ? t('kontrol.neden.denemeSahip') : t('kontrol.neden.patronHesabi');
   return null;
 }
 
@@ -759,6 +760,24 @@ export function gunSonuNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'
 }
 
 /**
+ * Mağazanın denemesini bitirme (`deneme.bitir`): kart görünür mü ve iki düğmenin nedeni. Yalnız sahipte ve kasa türü
+ * bildiriyorsa (denemesi süren, stoğu olan mağaza); öbür kasalarda ve öteki rollerde kart hiç yok (null). Gün kapalıyken,
+ * kasa bağlıyken ve bekleyen istek yokken; bitirme ayrıca 30 dakikadan yeni sayılarla (bulut ve kasa yeniden denetler)
+ */
+export function denemeNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number, t: Ceviri = TR): { getir: string | null; bitir: string | null } | null {
+  const d = gecerliDurum(p.durum);
+  if (!d || p.ben.rol !== 'sahip' || !d.turler.includes('deneme.bitir')) return null;
+  const getir =
+    islemNedeni(p, 'deneme.bitir', [], t) ??
+    (p.bekleyen?.some((b) => b.tur === 'deneme.bitir') ? t('denemeUzak.sirada') : null) ??
+    (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : t('denemeUzak.cevrimdisi')) ??
+    (d.gun || p.kasa?.gunAcik ? t('denemeUzak.gunAcik') : null);
+  const sayilar = d.deneme?.sayilar;
+  const bitir = getir ?? (!sayilar ? t('denemeUzak.onceSayilar') : simdi - d.deneme!.at > DENEME_SAYI_OMRU_MS ? t('denemeUzak.eski') : null);
+  return { getir, bitir };
+}
+
+/**
  * Kapanış saati ve otomatik gün sonu (KASA-24S): kartın görünüp görünmediği ve iki kısmın nedeni. Kasa `ayar.kapanis`'i
  * bildirmiyorsa (eski kasa) ya da özette ayar yoksa kart hiç görünmez (null). Kapanış saatini sahip ve yönetici, otomatik
  * gün sonunu yalnız sahip değiştirir (bulut ve kasa aynı kuralla: `uyeYapabilir`)
@@ -952,6 +971,7 @@ export function siraMetni(tur: KomutTuru, cevrimici: boolean, hizli = false, t: 
   if (tur === 'gun.acilis') return { ton: 'warn', metin: t('kontrol.sira.acilis', { dk }) };
   if (tur === 'menu.panel') return { ton: 'warn', metin: t('kontrol.sira.menu', { dk }) };
   if (tur === 'menu.ikiz') return { ton: 'warn', metin: t('kontrol.sira.ikiz', { dk }) };
+  if (tur === 'deneme.bitir') return { ton: 'warn', metin: t('kontrol.sira.deneme', { dk }) };
   return { ton: 'warn', metin: t('kontrol.sira.cevrimdisi', { saat: KOMUT_OMRU_MS / 3_600_000 }) };
 }
 

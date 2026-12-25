@@ -1382,6 +1382,22 @@ tamamlar. Belgesi olan mağazada kasa ile panelin stok seviyesi 4 olmalıdır (�
   getirir, işaret düşer. Silinecek günlerin aralığı da önizlemedendir. Önizleme `ek` ya da `gunler` taşımıyorsa (sayfadan eski sunucu)
   pencere sayı ve düğme çizmez, nedeni yazar. Her ret kendi cümlesiyle ve "Yeniden dene" ile görünür.
 
+**Uzaktan bitirme (0.118.0):** mağazanın sahibi denemeyi AsilPOS Uzaktan'dan da bitirir (`deneme.bitir`, docs/UZAKTAN-YONETIM.md
+"Denemeyi bitirme"; `server/services/deneme-uzaktan.ts`). İkinci bir silme yolu değildir: yukarıdaki önizleme, retler, doğrulanmış
+yedek ve tek işlem aynen çalışır; bir adım tutmazsa hiçbir şey silinmez.
+
+- **Uçlar:** `POST /api/admin/deneme/uzaktan/onizle` ve `.../bitir` yalnız süreç içi isteğin sahip kimliğine açıktır (kasadaki
+  hesaplar ve ağ 403 / 401 alır). `bitir-stoklu`, `temiz-baslangic`, `deneme/bitir`, gün silme ve `purgeReal` o kimliği reddeder.
+- **Kimse dışarıda kalmaz:** uzaktan yeni PIN verilmez. Bitince PIN'i örnek olmayan en az bir açık patron hesabı kalmayacaksa
+  409 `patron_ornek_pin` (önce Ekip'ten PIN değiştirilir); panelden gelen ilk patron PIN'i örnek PIN'li patron hesabını bekliyorsa
+  409 `ilk_personel_bekliyor`. Önizleme kapanacak öbür hesapları adıyla yazar; o liste sayıların izine de girer.
+- **Yarım kalmış geçiş ve gerçek görünen gün** uzaktan bitirilmez (409 `yarim_gecis`).
+- **Yedek:** kasadaki doğrulanmış yedek (`deneme-oncesi`) şarttır. Bulut yedeği kuruluysa aynı dosya silmeden önce buluta da
+  yüklenir (en çok 2 dakika beklenir); gitmesi şart değildir, sonuç gidip gitmediğini söyler.
+- **Kayıt:** denetim satırları "Uzaktan (e-posta)" adını, sayıları ve yedeğin adını taşır. Sonuç iletisi silinen satış ve günü,
+  kalan sayımı ve yedeğin yerini yazar.
+- **Yapılmayan:** uzaktan yedek geri yükleme, kafenin denemesini uzaktan bitirme, tek deneme gününü uzaktan silme.
+
 **Temiz başlangıç (0.112.0):** `POST /api/admin/deneme/temiz-baslangic` (`server/services/deneme-temiz.ts`), mağazanın stoğunu
 silen tek yol. Pencerenin en altında kapalı bir satırdır, kendiliğinden seçilmez; gerçek gün ya da gerçek kullanımda
 uygulanmış belge varken sunulmaz (409 `stok_gercek`); pencere açıkken öyle olursa satır kalkar, pencere stoğu koruyan yola döner ve

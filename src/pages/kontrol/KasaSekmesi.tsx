@@ -11,9 +11,10 @@ import { useTick } from '@/lib/hooks';
 import { useKapi } from '@/lib/profilKapisi';
 import { toast } from '@/lib/toast';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps, useYonetimT } from './ortak';
-import { acilisNedeni, genelNeden, gunSonuNedeni, iptalNedeni, islemNedeni, kapanisNedenleri, ikizDuzeltmeNedeni, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
+import { acilisNedeni, denemeNedeni, genelNeden, gunSonuNedeni, iptalNedeni, islemNedeni, kapanisNedenleri, ikizDuzeltmeNedeni, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
 import { AcilisKarti, KapanisKarti } from './KasaGunAyarlari';
 import { MenuKaynagiKarti } from './MenuKaynagiKarti';
+import { DenemeKarti } from './DenemeKarti';
 import { IkizKarti } from './IkizKarti';
 import { SurumBolumu } from './SurumBolumu';
 import { PaketAnahtarKarti } from './PaketAnahtarKarti';
@@ -143,6 +144,8 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
   // GEÇ-OTO: menünün panelden alınması; kasa işlemi bildirmiyorsa ya da geçiş döneminde değilse kart hiç görünmez
   const menuN = menuPanelNedeni(panel, now, t);
   const ikizN = ikizNedeni(panel, now, t);
+  // Yalnız denemesi süren, stoğu olan mağazanın sahibinde; öbür kasalarda kart yok
+  const denemeN = denemeNedeni(panel, now, t);
 
   return (
     <>
@@ -182,6 +185,7 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
       )}
       <p className="px-5 py-4 text-sm text-muted">{t('kontrol.gunSonu.not')}</p>
     </Card>
+    {denemeN && <DenemeKarti panel={panel} deneme={durum.deneme} nedenler={denemeN} genel={genel} gonder={gonder} />}
     {acilis && <AcilisKarti gun={durum.gun ?? null} neden={acilis.neden} gonder={gonder} />}
     {kapanisN && durum.kapanis && <KapanisKarti kapanis={durum.kapanis} nedenler={kapanisN} gonder={gonder} bekleyenVar={bekleyenKapanis} />}
     {menuN && durum.menu && <MenuKaynagiKarti menu={durum.menu} nedenler={menuN} gonder={gonder} />}
