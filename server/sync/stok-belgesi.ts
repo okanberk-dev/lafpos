@@ -145,6 +145,12 @@ const SAYFA_EN_COK = 50;
 
 type HataTuru = 'ag' | 'saatlik' | 'hiz';
 
+/** Sonradan stoğa yazabilecek belge; okunamayanın türü null */
+interface YazacakBelge {
+  belge: number;
+  tur: StokBelgeTuru | null;
+}
+
 interface Durum {
   /** Panelin son geçerli bağlantı yanıtı `stok` taşıdı mı */
   alan?: boolean;
@@ -177,7 +183,7 @@ interface Durum {
   urunYok?: boolean;
   bekleyenler?: StokBekleyenBelgeDTO[];
   /** Bekleyenlerden panelde onaylı olanlar ve okunamayanlar: uygulanınca stoğa yazarlar */
-  onayliBekleyen?: number[];
+  onayliBekleyen?: YazacakBelge[];
   /** Son alınan listedeki, kasadan okutulabilen açık belgeler (KP-55) */
   acik?: StokAcikBelgeDTO[];
   /** Son alınan listedeki açık sayımların kimlikleri (KS35: kör sayım; "Ürün bul" o sürece stok adedi vermez) */
@@ -361,9 +367,9 @@ export async function stokBelgeListesiAl(): Promise<TurSonucu> {
 }
 
 /** Sonradan stoğa yazabilecek belgeler, son alınan listeye göre: kasanın beklettiği onaylılar, panelde açık mal kabul ve çıkışlar */
-export function stokYazacakBelgeler(): number[] {
+export function stokYazacakBelgeler(): YazacakBelge[] {
   const d = oku();
-  return [...(d.onayliBekleyen ?? []), ...(d.acik ?? []).filter((b) => b.tur !== 'sayim').map((b) => b.belge)];
+  return [...(d.onayliBekleyen ?? []), ...(d.acik ?? []).filter((b) => b.tur !== 'sayim')];
 }
 
 /** Arşiv isteklerinin bağlamı; devir konuşulamıyorken null (istek yok) */
@@ -599,7 +605,7 @@ class Islem {
   /** `depo_yok` ile bekleyen sayım: başka sayımı bekletmez, yeniden deneme tetiklerine girer (menü, gün) */
   sayimDepoYok = 0;
   bekleyenler: StokBekleyenBelgeDTO[] = [];
-  onayliBekleyen: number[] = [];
+  onayliBekleyen: YazacakBelge[] = [];
   private readonly denemede: Set<number>;
   private readonly farklar: Record<string, number>;
   private gruplar: Record<string, SayimGrubuKaydi[]>;
@@ -628,7 +634,7 @@ class Islem {
     fx.flush();
     if (yazdi) this.yeniBildirim = true;
     this.bekleyenler.push({ belge: b.id, tur: b.tur, surum: b.surum, neden, sayi, at: now });
-    if (b.durum !== 'kasada') this.onayliBekleyen.push(b.id);
+    if (b.durum !== 'kasada') this.onayliBekleyen.push({ belge: b.id, tur: b.tur });
     console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=bekliyor neden=${neden}${sayi !== null ? ` sayi=${sayi}` : ''}`);
   }
 

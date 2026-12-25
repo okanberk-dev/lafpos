@@ -98,6 +98,8 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
     if (!pinHatasi && !gorulmeli) getir.mutate();
   };
   const mesgul = getir.isPending;
+  /** Kasanın göremediği tek açık belge: depo transferi */
+  const transferNotu = d?.depoVar && (onizleme ? belgeler : hazir).length > 0 && <Notice tone="info">{t('stok.geri.acikTransfer')}</Notice>;
 
   return (
     <Modal
@@ -154,6 +156,7 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
           <Notice tone="info">{t('stok.geri.kapali')}</Notice>
         ) : onizleme ? (
           <div className="space-y-4">
+            {transferNotu}
             <Onizleme o={onizleme} />
             {onizleme.liste.some((x) => x.belirsiz) && (
               <Notice tone="warn" title={t('stok.geri.belirsizBaslik')}>
@@ -203,6 +206,7 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
             {d!.onarim > 0 && <Notice tone="info">{t('stok.geri.onarim', { sayi: d!.onarim })}</Notice>}
             {d!.kararsiz > 0 && <Notice tone="warn">{t('stok.geri.kararsiz', { sayi: d!.kararsiz })}</Notice>}
             {d!.onarilamayan > 0 && <Notice tone="warn">{t('stok.geri.onarilamayan', { sayi: d!.onarilamayan })}</Notice>}
+            {transferNotu}
             {hazir.length > 0 && (
               <section>
                 <h3 className={BOLUM_BASLIGI}>{t('stok.geri.geriGelebilir')}</h3>
@@ -280,11 +284,15 @@ function Uyarilar({ uyarilar }: { uyarilar: readonly StokGeriUyarisi[] }) {
   const t = useT();
   return (
     <>
-      {uyarilar.map((u) => (
-        <span key={u.tur} className={`${IKINCIL} mt-0.5`}>
-          {t(`stok.geri.uyarisi.${u.tur}`, { belgeler: u.belgeler.slice(0, UYARI_BELGESI).map((id) => `#${id}`).join(', ') + (u.belgeler.length > UYARI_BELGESI ? '…' : '') })}
-        </span>
-      ))}
+      {uyarilar.map((u) => {
+        const belgeler = u.belgeler.slice(0, UYARI_BELGESI).map((id) => `#${id}`).join(', ') + (u.belgeler.length > UYARI_BELGESI ? '…' : '');
+        return (
+          <span key={`${u.tur}:${u.oneri ?? ''}`} className={`${IKINCIL} mt-0.5`}>
+            {t(`stok.geri.uyarisi.${u.tur}`, { belgeler })}
+            {u.oneri && `. ${t(`stok.geri.oneri.${u.oneri}`, { belgeler })}`}
+          </span>
+        );
+      })}
     </>
   );
 }

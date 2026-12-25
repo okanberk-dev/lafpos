@@ -546,9 +546,11 @@ const stokYer = state('/yonetim/stok', 'yer', async (page) => {
  * tests/stok-geri-getir.test.ts'te)
  */
 const GERI_UYARILARI = [
-  { tur: 'yazildi', belgeler: [31, 32] },
-  { tur: 'yazilmis_olabilir', belgeler: [30] },
+  { tur: 'yazildi', oneri: 'secme', belgeler: [31, 32] },
+  { tur: 'yazilmis_olabilir', oneri: 'biri', belgeler: [30] },
+  { tur: 'yazilmis_olabilir', oneri: 'sonraki_sayim', belgeler: [33] },
   { tur: 'bekleyen', belgeler: [40] },
+  { tur: 'bekleyen_sayim', belgeler: [41] },
   { tur: 'silindi', belgeler: [] },
   { tur: 'satis', belgeler: [] },
 ];
@@ -558,6 +560,7 @@ const GERI_LISTESI = {
   onarim: 1,
   kararsiz: 1,
   onarilamayan: 1,
+  depoVar: true,
   belgeler: [
     { ...EKSIK_BELGE, belge: 21, at: Date.parse('2026-12-10T09:00:00Z') },
     { ...EKSIK_BELGE, belge: 22, at: Date.parse('2026-12-10T10:00:00Z'), uyarilar: GERI_UYARILARI },
@@ -603,7 +606,9 @@ async function geriGetirPenceresi(page) {
 const stokGeriListe = state('/yonetim/stok', 'geri-getir', async (page) => {
   const d = await geriGetirPenceresi(page);
   await d.getByText('1 ürün bu kasada bulunamadı: 6009999999994', { exact: true }).waitFor({ timeout: 5000 });
-  await d.getByText(/^Aynı malı #31, #32 de yazmış olabilir/).waitFor({ timeout: 5000 });
+  await d.getByText(/^Aynı malı #31, #32 de yazmış olabilir: .*\. Mal yeniden girildiyse bu belgeyi seçmeyin/).waitFor({ timeout: 5000 });
+  await d.getByText(/ya bu belgeyi seçin ya da #30; ikisini birden seçmeyin$/).waitFor({ timeout: 5000 });
+  await d.getByText(/^Panel açık depo transferlerini bu kasaya bildirmez/).waitFor({ timeout: 5000 });
 });
 const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (page, problems) => {
   const liste = await geriGetirPenceresi(page);
@@ -627,6 +632,7 @@ const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (pa
   await d.getByText('Sayımda bulunmayan ürünler sıfırlanıyor', { exact: true }).waitFor({ timeout: 5000 });
   await d.getByText(`Cotton Pillow 50x70 (${DEPO.ad}): -3 → 0, sayım #11`, { exact: true }).waitFor({ timeout: 5000 });
   await d.getByText('Uyarısı olan belge seçtiniz', { exact: true }).waitFor({ timeout: 5000 });
+  await d.getByText(/^Panel açık depo transferlerini bu kasaya bildirmez/).waitFor({ timeout: 5000 });
   // Uyarı varken görülmeden geri getirilmez
   const getir = d.getByRole('button', { name: 'Geri getir', exact: true });
   if (await getir.isEnabled()) throw new Error('liste görülmeden geri getirme açık');

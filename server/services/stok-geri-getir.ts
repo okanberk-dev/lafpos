@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { STOK_DEVIR_SEVIYESI, type StokBelgeTuru, type StokEksikBelgeDTO, type StokGeriDurumu, type StokGeriListesiDTO, type StokGeriOnizlemeDTO, type StokGeriSatiriDTO, type StokGeriSonucuDTO, type StokGeriUyarisi, type StokGeriUyariTuru } from '@shared/stok-belgesi';
+import { STOK_DEVIR_SEVIYESI, type StokBelgeTuru, type StokEksikBelgeDTO, type StokGeriDurumu, type StokGeriListesiDTO, type StokGeriOnerisi, type StokGeriOnizlemeDTO, type StokGeriSatiriDTO, type StokGeriSonucuDTO, type StokGeriUyarisi, type StokGeriUyariTuru } from '@shared/stok-belgesi';
 import { db, schema, type Tx, tx } from '../db/client';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
@@ -185,6 +185,10 @@ type EksikBelge = { ham: ArsivBelgesi; o: OnayliBelge | null; at: number; konan:
 interface YazanBelge {
   id: number;
   malKabul: boolean;
+  /** Yazdığı yerler (iç depo; Mağaza null) */
+  yerler: ReadonlySet<number | null>;
+  /** Adedini belirlediği yer; sayım değilse ya da ayrıntısı bilinmiyorsa undefined */
+  sayilanYer: number | null | undefined;
   /** Kasada uygulandığı an */
   at: number;
   /** Kasada yok */
@@ -195,21 +199,32 @@ interface YazanBelge {
 
 /** Kasada duran ve eksik belgeler, panelin uygulama sırasıyla */
 function yazanBelgeler(d: Defter, panelde: ReadonlyMap<number, ArsivBelgesi>, eksik: readonly EksikBelge[], h: UrunHaritasi): YazanBelge[] {
-  const hareketli = new Map<string | null, Set<string>>(d.belgeler.map((b) => [String(b.panelDocId), new Set<string>()]));
-  for (const m of d.hareketler) hareketli.get(m.ref)?.add(m.productId);
+  const hareketli = new Map(d.belgeler.map((b) => [String(b.panelDocId) as string | null, { urunler: new Set<string>(), yerler: new Set<number | null>() }]));
+  for (const m of d.hareketler) {
+    const b = hareketli.get(m.ref);
+    b?.urunler.add(m.productId);
+    b?.yerler.add(m.locationId);
+  }
   const satirli = eksik.map(({ ham, o }) => {
     const yazilmayan = uygulanmayanlar(ham);
     return new Set((o ? [...o.satirlar, ...(o.tur === 'sayim' ? o.sifirla : [])] : []).flatMap((s) => (yazilmayan.has(s.perakendeId) ? [] : (esle(h, s)?.id ?? []))));
   });
-  const hepsi = new Set([...hareketli.values(), ...satirli].flatMap((s) => [...s]));
+  const hepsi = new Set([...[...hareketli.values()].map((b) => b.urunler), ...satirli].flatMap((s) => [...s]));
   const yazdigi = (sayim: boolean, detail: GeriKonanBelge['belge']['detail'] | undefined, satirlar: ReadonlySet<string>) => {
     if (!sayim) return satirlar;
     const yazar = detail && sayiminUrunleri(detail);
     return yazar ? new Set([...hepsi].filter((p) => satirlar.has(p) || yazar(p))) : hepsi;
   };
   return [
-    ...d.belgeler.map((b): YazanBelge => ({ id: b.panelDocId, malKabul: b.kind === 'mal_kabul', at: b.appliedAt, eksik: false, urunler: yazdigi(b.kind === 'sayim', b.detail, hareketli.get(String(b.panelDocId))!) })),
-    ...eksik.map(({ ham, o, at, konan }, i): YazanBelge => ({ id: ham.id, malKabul: o?.tur === 'mal_kabul', at, eksik: true, urunler: yazdigi(!o || o.tur === 'sayim', konan?.belge.detail, satirli[i]!) })),
+    ...d.belgeler.map((b): YazanBelge => {
+      const { urunler, yerler } = hareketli.get(String(b.panelDocId))!;
+      return { id: b.panelDocId, malKabul: b.kind === 'mal_kabul', yerler, sayilanYer: b.detail?.yer, at: b.appliedAt, eksik: false, urunler: yazdigi(b.kind === 'sayim', b.detail, urunler) };
+    }),
+    ...eksik.map(({ ham, o, at, konan }, i): YazanBelge => {
+      const detail = konan?.belge.detail;
+      const yerler = new Set(o ? [o.depo, ...(o.tur === 'transfer' ? [o.hedefDepo] : [])] : []);
+      return { id: ham.id, malKabul: o?.tur === 'mal_kabul', yerler, sayilanYer: detail?.yer, at, eksik: true, urunler: yazdigi(!o || o.tur === 'sayim', detail, satirli[i]!) };
+    }),
   ].sort((a, b) => {
     const [x, y] = [panelde.get(a.id), panelde.get(b.id)];
     return x && y ? arsivSirasi(x, y) : a.at - b.at || a.id - b.id;
@@ -223,6 +238,15 @@ function ayniMal(a: YazanBelge, b: YazanBelge): boolean {
   const cok = az === a ? b : a;
   for (const p of az.urunler) if (cok.urunler.has(p)) return true;
   return false;
+}
+
+/** `x` eksik: aynı malı yazan `y` karşısında patrona söylenen. Sonraki sayım, saydığı yerdeki adedi kendisi belirler */
+function onerisi(x: YazanBelge, y: YazanBelge, xSonra: boolean): StokGeriOnerisi {
+  const [once, sonra] = xSonra ? [y, x] : [x, y];
+  const sayar = sonra.sayilanYer !== undefined && once.yerler.has(sonra.sayilanYer);
+  if (sayar && xSonra) return 'sayim';
+  if (!y.eksik) return 'secme';
+  return sayar ? 'sonraki_sayim' : 'biri';
 }
 
 /**
@@ -264,33 +288,42 @@ function uyarilariBul(t: Tx, arsiv: PanelArsivi, eksik: readonly EksikBelge[], h
     return bosaltan.some((g) => x.at <= g && g < y.at);
   };
 
-  const yazan = new Map(eksik.map((e) => [e.ham.id, { kesin: [] as number[], belirsiz: [] as number[] }]));
+  const yazan = new Map(eksik.map((e) => [e.ham.id, [] as StokGeriUyarisi[]]));
+  const yaz = (tur: StokGeriUyariTuru, oneri: StokGeriOnerisi, kime: number, belge: number) => {
+    const l = yazan.get(kime)!;
+    const u = l.find((z) => z.tur === tur && z.oneri === oneri);
+    if (u) u.belgeler.push(belge);
+    else l.push({ tur, oneri, belgeler: [belge] });
+  };
   belgeler.forEach((x, i) => {
     for (let n = i + 1; n < belgeler.length; n++) {
       const y = belgeler[n]!;
       if ((!x.eksik && !y.eksik) || !ayniMal(x, y)) continue;
       const sonuc = yoktu(x, y);
       if (sonuc === false) continue;
-      const ad = sonuc ? 'kesin' : 'belirsiz';
-      yazan.get(x.id)?.[ad].push(y.id);
-      yazan.get(y.id)?.[ad].push(x.id);
+      const tur = sonuc ? 'yazildi' : 'yazilmis_olabilir';
+      if (x.eksik) yaz(tur, onerisi(x, y, false), x.id, y.id);
+      if (y.eksik) yaz(tur, onerisi(y, x, true), y.id, x.id);
     }
   });
 
-  const bekleyen = stokYazacakBelgeler();
+  const bekleyenler = stokYazacakBelgeler();
+  const bekleyen = bekleyenler.flatMap((b) => (b.tur === 'sayim' ? [] : [b.belge]));
+  const bekleyenSayim = bekleyenler.flatMap((b) => (b.tur === 'sayim' ? [b.belge] : []));
   /** Veritabanı denemede ama panelde gerçek belge var: bitişten önceki bir yedektir */
   const sonGercek = denemede ? Math.max(...[...panelde.values()].map((b) => (b.egitim === false ? panelAni(b) : -Infinity))) : -Infinity;
   return new Map(
     eksik.map(({ ham, at }) => {
-      const { kesin, belirsiz } = yazan.get(ham.id)!;
+      const l = yazan.get(ham.id)!;
       const once = (anlar: readonly number[]) => anlar.some((g) => g >= at);
-      const uyari = (tur: StokGeriUyariTuru, varsa: boolean, l: number[] = []): StokGeriUyarisi[] => (varsa ? [{ tur, belgeler: l }] : []);
+      const uyari = (tur: StokGeriUyariTuru, varsa: boolean, belgeler: number[] = []): StokGeriUyarisi[] => (varsa ? [{ tur, belgeler }] : []);
       return [
         ham.id,
         [
-          ...uyari('yazildi', kesin.length > 0, kesin),
-          ...uyari('yazilmis_olabilir', belirsiz.length > 0, belirsiz),
+          ...l.filter((u) => u.tur === 'yazildi'),
+          ...l.filter((u) => u.tur !== 'yazildi'),
           ...uyari('bekleyen', bekleyen.length > 0, bekleyen),
+          ...uyari('bekleyen_sayim', bekleyenSayim.length > 0, bekleyenSayim),
           ...uyari('silindi', once(silinen)),
           ...uyari('silinmis_olabilir', ham.egitim === true && panelAni(ham) < sonGercek && !once(bosaltan)),
           ...uyari('satis', once(yuklenen)),
@@ -420,7 +453,7 @@ interface GeriSonucu {
   kur: YenidenKurma;
   sonuc: StokGeriSonucuDTO;
   uyarilar: StokGeriOnizlemeDTO['uyarilar'];
-  /** Karar verilemeyen ürün ya da uyarılı belge var */
+  /** Karar verilemeyen ürün ya da listede uyarısı olan belge var */
   gorulmeli: boolean;
 }
 
@@ -435,7 +468,8 @@ function geriGetir(t: Tx, user: AuthUser, belgeler: readonly number[], arsiv: Pa
   const secim = new Set(belgeler);
   // Eski sayımların ayrıntısı elde: sıfırladığı ürünler de yeniden hesaplanır
   arsivAyrintilariniYaz(t, arsiv.belgeler, arsiv.fark);
-  const konanlar = adaylar(t, arsiv, now).filter((a) => secim.has(a.dto.belge));
+  const hepsi = adaylar(t, arsiv, now);
+  const konanlar = hepsi.filter((a) => secim.has(a.dto.belge));
   if (konanlar.length !== secim.size || konanlar.some((a) => !a.konan)) throw degisti();
   const defter = defteriOku(t);
   const { kararlar } = onarimKararlari(t, arsiv, defter);
@@ -456,7 +490,12 @@ function geriGetir(t: Tx, user: AuthUser, belgeler: readonly number[], arsiv: Pa
   gecisiKuyrugaYaz(t, devir, { neden: 'geri_yukle', belgeler: konanlar.filter((a) => !a.konan!.egitim).map((a) => a.dto.belge), duzeltmeler: geriDuzeltmeleri(t, konanlar, kur) }, now);
   if (!stokOzetiYaz('belge', { t, now })) throw kapali();
 
-  const uyarilar = konanlar.flatMap(({ dto: { belge, tur, uyarilar } }) => (uyarilar.length ? [{ belge, tur, uyarilar }] : []));
+  // Eksik kalacak belge seçilenle birlikte yazmaz: önizlemede adı geçmez
+  const kalacak = new Set(hepsi.flatMap((a) => (secim.has(a.dto.belge) ? [] : [a.dto.belge])));
+  const uyarilar = konanlar.flatMap(({ dto: { belge, tur, uyarilar } }) => {
+    const l = uyarilar.map((u) => ({ ...u, belgeler: u.belgeler.filter((id) => !kalacak.has(id)) })).filter((u, i) => u.belgeler.length || !uyarilar[i]!.belgeler.length);
+    return l.length ? [{ belge, tur, uyarilar: l }] : [];
+  });
   const kararsiz = new Set(kararsizlar(kararlar, kur.belirsizSayimlar));
   const onarilan = [...kararlar.keys()].filter((id) => !kararsiz.has(id));
   // Yedeğin adı yeter: klasörü Yönetim › Ayarlar'da yazar
@@ -487,7 +526,7 @@ function geriGetir(t: Tx, user: AuthUser, belgeler: readonly number[], arsiv: Pa
       duzeltilen: kur.duzeltilen,
     },
   });
-  return { parmak, kur, sonuc, uyarilar, gorulmeli: uyarilar.length > 0 || kur.degisimler.some((d) => d.belirsiz) };
+  return { parmak, kur, sonuc, uyarilar, gorulmeli: konanlar.some((a) => a.dto.uyarilar.length) || kur.degisimler.some((d) => d.belirsiz) };
 }
 
 /**
@@ -508,7 +547,7 @@ async function arsivAl(taze: boolean): Promise<PanelArsivi> {
 /** Eksik belgeler ve onarılacak sayımlar. Kasa ya da panel devri henüz bilmiyorsa `acik` false, istek yok */
 export async function eksikBelgeListesi(user: AuthUser): Promise<StokGeriListesiDTO> {
   patronMu(user);
-  if (!stokArsivBaglami()) return { acik: false, belgeler: [], onarim: 0, kararsiz: 0, onarilamayan: 0 };
+  if (!stokArsivBaglami()) return { acik: false, belgeler: [], onarim: 0, kararsiz: 0, onarilamayan: 0, depoVar: false };
   const arsiv = await arsivAl(true);
   return geriAlinan(geriHatasi('GET'), (t) => {
     arsivAyrintilariniYaz(t, arsiv.belgeler, arsiv.fark);
@@ -516,7 +555,7 @@ export async function eksikBelgeListesi(user: AuthUser): Promise<StokGeriListesi
     const defter = defteriOku(t);
     const { kararlar, kalan } = onarimKararlari(t, arsiv, defter);
     const kararsiz = kararlar.size ? kararsizlar(kararlar, new Set(sayimlariDuzelt(defter, { arsiv: kararlar }).belirsiz.map((x) => x.belge))).length : 0;
-    return { acik: true, belgeler, onarim: kararlar.size - kararsiz, kararsiz, onarilamayan: kalan };
+    return { acik: true, belgeler, onarim: kararlar.size - kararsiz, kararsiz, onarilamayan: kalan, depoVar: !!t.select({ id: schema.stockLocations.id }).from(schema.stockLocations).limit(1).get() };
   });
 }
 

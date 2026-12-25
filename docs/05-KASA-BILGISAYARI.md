@@ -259,7 +259,9 @@ işlem hiçbir satışı ve belgeyi silmez, önce kendi yedeğini alır: `backup
 geri yüklendiyse kasa belgelerini panelle karşılaştırır; gerçek stoğu eksikse Yönetim › Stok kırmızı uyarıyla söyler, aynı
 düğmeyle geri getirilir. Listede hiçbir belge seçili gelmez, patron tek tek işaretler ("Uyarısı olmayanları seç" uyarılı
 belgeye dokunmaz). Belgenin altındaki uyarılar okunmadan seçilmez: malı bu arada başka belgeyle yeniden girilmiş olabilir,
-panelde açık bir belgeye yazılıyor olabilir ya da stoğu temiz başlangıçta bilerek silinmiştir. Yedekten sonraki satışlar
+panelde açık bir belgeye yazılıyor olabilir ya da stoğu temiz başlangıçta bilerek silinmiştir. Aynı mal iki belgede birden
+varsa uyarı hangisinin seçileceğini söyler. Panelde açık duran depo transferini kasa göremez: aynı mal onda da yazılıyorsa
+önce o transfer bitirilir ya da iptal edilir. Yedekten sonraki satışlar
 bu kasada yoktur: geri gelen adet raftakinden fazla çıkabilir, o günden beri satılan ürünler rafta sayılır.
 
 ### Git ile (yalnız geliştirici; Windows ya da macOS)

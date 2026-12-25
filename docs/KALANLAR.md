@@ -144,7 +144,8 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   birleşmez. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir".
 - **Eksik stok belgelerini geri getirme, yazıldı** (0.116.0, göç yok; dal `stok-belgesi-geri-getir`, #456; docs/03 §4k): panelde
   duran ama kasada olmayan sayım, mal kabul, çıkış ve transfer eski anlarıyla geri gelir; önce önizleme ve yedek, aynı belge iki
-  kez yazılmaz. Panel seviye 3 konuştukça pencere "henüz açılmadı" der. Kalan: sahte panelle uçtan uca tarayıcı akışı.
+  kez yazılmaz. Panel seviye 3 konuştukça pencere "henüz açılmadı" der. Kalan: sahte panelle uçtan uca
+  tarayıcı akışı; panel açık depo transferlerini de bildirince (sözleşme `acik`) pencere numaralarını yazar.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.

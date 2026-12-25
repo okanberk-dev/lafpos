@@ -14,6 +14,7 @@ import { type Harness, PINS, startApp } from './harness';
 export const PANEL = 'https://ladmin.example.test';
 export const DK = 60_000;
 export const DEPO = 4;
+const DEPOLAR = [{ id: DEPO, ad: 'Arka depo', kod: null, aktif: true }];
 export const YENI_PIN = '482915';
 const KE_VERGI = { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }] };
 export const STOKLU = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: KE_VERGI, ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'] } as const;
@@ -71,6 +72,7 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
     arsiv: [] as Record<string, unknown>[],
     /** Panelde açık (onaylanmamış) belgelerin başlıkları */
     acik: [] as { id: number; tur: string; acildi: string }[],
+    depolar: DEPOLAR,
     /** Panelin kataloğu: dışındaki ürünü taşıyan mesaj 400 alır */
     katalog: new Set([1, 2, 3, 4, 5, 6, 8, 10]),
     istekler: [] as Istek[],
@@ -85,7 +87,7 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
     panel.istekler.push(i);
     const an = new Date().toISOString();
     if (i.yol === 'baglanti') return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: String(panel.isaret), v: panel.v } });
-    if (i.yol === 'stok/belgeler') return Response.json({ v: Number(i.q.get('v')), sube: 'marina', simdi: an, isaret: String(panel.isaret), depolar: [{ id: DEPO, ad: 'Arka depo', kod: null, aktif: true }], belgeler: panel.belgeler, acik: panel.acik });
+    if (i.yol === 'stok/belgeler') return Response.json({ v: Number(i.q.get('v')), sube: 'marina', simdi: an, isaret: String(panel.isaret), depolar: panel.depolar, belgeler: panel.belgeler, acik: panel.acik });
     if (i.yol === 'stok/uygulananlar') {
       const ids = i.q.get('belge')?.split(',').map(Number);
       return Response.json({ v: 4, sube: 'marina', simdi: an, belgeler: panel.arsiv.filter((b) => !ids || ids.includes(b.id as number)) });
@@ -227,7 +229,7 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
       });
       db.run(sql`pragma foreign_keys = on`);
       ayar.ayarOnbelleginiBirak();
-      Object.assign(panel, { v: 4, belgeler: [], arsiv: [], acik: [], istekler: [], hatalar: [], kapali: false });
+      Object.assign(panel, { v: 4, belgeler: [], arsiv: [], acik: [], depolar: DEPOLAR, istekler: [], hatalar: [], kapali: false });
       ilerle(Math.max(0, an - simdi) + DK);
       oturumTazele();
     };

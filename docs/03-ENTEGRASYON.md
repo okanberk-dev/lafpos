@@ -3831,10 +3831,15 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
     - `yazildi`: aynı malı yazan başka bir belge var ve ikisinden biri uygulanırken öbürü kasada yoktu; o belgenin numarası
       yazar. Tür (mal kabul, sayım, çıkış, transfer), yer ve adedin yönü fark etmez; sayım, sıfırladıkları dahil adedini
       belirlediği her ürünü yazar. İki mal kabulde ürünler başka olsa da söylenir: aynı mal başka ürün kaydına girilmiş
-      olabilir. Biri uygulanırken öbürünün kasada olup olmadığı bilinmiyorsa `yazilmis_olabilir`.
+      olabilir. Biri uygulanırken öbürünün kasada olup olmadığı bilinmiyorsa `yazilmis_olabilir`. İkisi de ne yapılacağını
+      söyler (`oneri`): öbür belge kasadaysa ve mal yeniden girildiyse bu belge seçilmez (`secme`); o da eksikse yalnız bir
+      taraf seçilir (`biri`). Eksik belge, öbürünün yazdığı yerin sonraki sayımıysa bırakılması istenmez, geri gelince
+      adet sayıma göre düzelir (`sayim`); sonraki sayım öbür eksik belgeyse onu da seçmek yeter (`sonraki_sayim`).
     - `bekleyen`: panelde açık (taslak) mal kabul ve stok çıkışları ile kasada bekleyen onaylı belgeler (`urun_yok`, `depo_yok`
-      gibi), numarasıyla. İçlerinde ne yazdığı kasada bilinmez, bu yüzden bütün eksik belgelerde yazar. Açık sayım yazmaz:
-      sonucu yeniden hesaplanır. Panel açık depo transferini kasaya bildirmez, o söylenemez.
+      gibi), numarasıyla. İçlerinde ne yazdığı kasada bilinmez, bu yüzden bütün eksik belgelerde yazar. Bekleyen onaylı
+      sayım ayrı söylenir (`bekleyen_sayim`): malı iki kez yazmaz, işlenince sayılan adedi getirir. Açık sayım yazmaz: sonucu
+      yeniden hesaplanır. Panel açık depo transferini kasaya bildirmez: şubenin deposu varsa (`depoVar`) pencere bunu listede
+      ve önizlemede sabit bir cümleyle söyler.
     - `silindi`: belge, stoğu bilerek silen temiz başlangıçtan önce uygulanmış. Kasa denemenin bitişinden önceki bir yedeğe
       dönmüş ve bitiş hiçbir yerde kayıtlı değilse `silinmis_olabilir`.
     - `satis`: belgeden sonra veritabanı yedekten yüklenmiş; yedekten sonraki satışlar bu kasada yok, adet raftakinden fazla
@@ -3842,8 +3847,8 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
     - `bilinmiyor`: belgeyi kasadan götüren olay (bitirme, geri yükleme) kayıtlı değil.
   - **Güncel liste:** pencere açılınca ve geri getirirken arşivden önce belge listesi de alınır; süren tur varsa önce onun
     bitmesi beklenir. Liste alınamazsa hiçbir şey yapılmaz (502 `arsiv_okunamadi`).
-  - **Görmeden geçmez:** önizleme seçilen belgelerin uyarılarını o anki hâliyle yeniden gösterir. Uyarılı belge ya da karar
-    verilemeyen ürün varsa `gordum` olmadan 409 `geri_liste_gorulmedi`. Uyarılar parmak izine girer: önizlemeden sonra değişen
+  - **Görmeden geçmez:** önizleme seçilen belgelerin uyarılarını o anki hâliyle yeniden gösterir; aynı malı yazmış belgelerden
+    yalnız kasada olanları ve birlikte seçilenleri söyler. Listede uyarısı olan belge ya da karar verilemeyen ürün varsa `gordum` olmadan 409 `geri_liste_gorulmedi`. Uyarılar parmak izine girer: önizlemeden sonra değişen
     uyarı, belge ya da adet 409 `geri_degisti` döner, pencere listeyi yeniler ve seçimi boşaltır.
   - **Belge günlüğü** (`geri-yukle/stok-belgeleri.json`, veri klasöründe; `server/services/stok-belge-gunlugu.ts`): her belge
     uygulanırken kasada hangi belgelerin durduğu ve belgeleri götüren olayların anları (`kayiplar`: stoğu boşaltan bitirme,
