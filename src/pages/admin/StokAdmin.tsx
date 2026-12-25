@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { NumberInput, SearchInput, Select } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, getToken } from '@/lib/api';
+import { pencereArkasinda } from '@/lib/okuyucu/pencere';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { useLocalPref } from '@/lib/hooks';
@@ -144,10 +145,12 @@ export default function StokAdmin() {
     }
     setAranan(kod);
   };
-  // Okutulan kod kutuya hane hane düşmez, bütün gelir; sayfa açılırken okutulan da (src/lib/okuyucu/useOkuyucu.ts)
+  // Okutulan kod kutuya hane hane düşmez, bütün gelir; sayfa açılırken okutulan da (src/lib/okuyucu/useOkuyucu.ts). Çekmece ya
+  // da başka pencere açıkken okutulan arkadaki aramayı değiştirmez, söylenir
   useOkuyucu(
-    !secili && !okutma,
+    !okutma,
     ({ kod }) => {
+      if (pencereArkasinda(alan.current, t('okuyucu.pencereAcik'))) return;
       setAra(kod);
       gonder(kod);
     },

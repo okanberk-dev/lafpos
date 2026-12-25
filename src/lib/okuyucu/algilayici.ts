@@ -1,3 +1,5 @@
+import { gs1Tutar } from '@shared/etiket-barkod';
+
 /**
  * Klavye gibi çalışan barkod okuyucunun algılayıcısı (KP-15a; mağaza kasasının satış ekranı, PIN istenen yerlerde
  * `PIN_AYARI`yla). USB ve Bluetooth okuyucu ile el terminali (Zebra DataWedge "Keystroke output") kodu tuş olayı olarak
@@ -18,6 +20,8 @@
  * - Dizi EN_COK_UZUNLUK'u aşamaz: aşan tuş diziyi bırakır ve kendisi geçer.
  * - Başı görülmemiş dizi (`oncesi`: ilk haneleri dinleyici kurulmadan gelmiş; ./erken.ts) görülmeyen tuşlarla birlikte
  *   değerlendirilir. Okutmaysa `eksik` işaretlenir: kesik kod hiçbir zaman kod gibi çıkmaz.
+ * - Beklenerek birleşen (`sabirMs`) son eksiz dizi, sağlaması tutan tek bir barkod değilse yine `eksik`tir: art arda iki
+ *   okutma olabilir.
  *
  * Zaman: `zaman` tuşun damgası (KeyboardEvent.timeStamp; aralık ve kopma buna bakar), `islenme` dinleyicinin tuşu işlediği
  * an (performance.now(); sessizlik buna bakar). İkisi aynı saatten. Saf: DOM'a ve React'e bağlı değil; tutulan her tuşla
@@ -91,6 +95,8 @@ export interface OncekiTuslar {
   sayi: number;
   bas: number | null;
   son: number;
+  /** Bu başın reddi söylendi: kalanı gelince yeniden uyarılmaz */
+  soylendi?: true;
 }
 
 export interface Okutma {
@@ -100,6 +106,8 @@ export interface Okutma {
   eksik?: true;
   /** Eksik kodun başı bu kadar önce bırakılmış bir dizide kaldı (ms) */
   kopma?: number;
+  /** Reddi, başı görülünce söylendi */
+  soylendi?: true;
 }
 
 export interface Karar<T> {
@@ -194,7 +202,7 @@ export class OkuyucuAlgilayici<T = undefined> {
     this.unutulacak = this.dizi.length > 0;
   }
 
-  /** Bundan sonraki dizinin görülmeyen başı; arası KOPMA_MS'yi geçerse sayılmaz */
+  /** Bundan sonraki dizinin görülmeyen başı; arası KOPMA_MS'yi geçerse bırakılmış dizi gibidir (`kopukMs`), tek tuşsa sayılmaz */
   oncesi(o: OncekiTuslar) {
     if (!this.dizi.length) this.onceki = o;
   }
@@ -208,13 +216,13 @@ export class OkuyucuAlgilayici<T = undefined> {
     return Math.max(this.ayar.enAzUzunluk, this.ayar.sessizEnAz);
   }
 
-  /** Dizi okutma hızında ve en az `enAz` karakter mi */
+  /** Dizi okutma hızında ve en az `enAz` karakter mi. Hiçbir hanesi görülmediyse (yalnız son eki kaldı) son eksiz kod boyu aranır */
   private uygun(enAz: number): boolean {
     const gorulen = this.dizi.length;
-    const son = this.dizi[gorulen - 1];
-    if (!son) return false;
-    if (this.kesin) return true;
     const o = this.onceki;
+    const son = this.dizi[gorulen - 1];
+    if (!son) return !!o && o.bas !== null && o.sayi >= this.sessizEsik && (o.son - o.bas) / (o.sayi - 1) <= this.ayar.aralikUstMs;
+    if (this.kesin) return true;
     // Sayfa açılmadan basılanların sayısı bilinmez: görülenlerin hızı yeter
     if (o && o.bas === null) return gorulen >= 2 && (son.t - this.dizi[0].t) / (gorulen - 1) <= this.ayar.aralikUstMs;
     const n = gorulen + (o?.sayi ?? 0);
@@ -225,14 +233,17 @@ export class OkuyucuAlgilayici<T = undefined> {
   private okut(sonek: Sonek): Okutma {
     const kod = this.dizi.map((k) => k.c).join('');
     const { kopma } = this;
-    const eksik = this.onceki !== null || kopma !== null;
+    const soylendi = this.onceki?.soylendi;
+    // Son eksiz iki parça beklenerek birleşti: tek barkod olduğu sağlamasından belli değilse art arda iki okutma olabilir
+    const belirsiz = sonek === 'yok' && this.kesin && !(/^\d{12,14}$/.test(kod) && gs1Tutar(kod));
+    const eksik = this.onceki !== null || kopma !== null || belirsiz;
     this.dizi = [];
     this.onceki = null;
     this.kopma = null;
     this.kesin = false;
     this.sonBirakilan = null;
     this.unutulacak = false;
-    return { kod, sonek, ...(eksik ? { eksik } : {}), ...(kopma !== null ? { kopma } : {}) };
+    return { kod, sonek, ...(eksik ? { eksik } : {}), ...(kopma !== null ? { kopma } : {}), ...(soylendi ? { soylendi } : {}) };
   }
 
   private bitir(): T[] {
@@ -251,7 +262,7 @@ export class OkuyucuAlgilayici<T = undefined> {
 
   /** Kopan ya da sessizleşen diziyi değerlendirir: son eksiz okutma ya da bırakılacaklar */
   private kapat(): Karar<T> {
-    if (this.uygun(this.sessizEsik)) {
+    if (this.dizi.length && this.uygun(this.sessizEsik)) {
       this.sonSessiz = this.dizi[this.dizi.length - 1].t;
       return { yut: false, okutma: this.okut('yok') };
     }
@@ -280,6 +291,11 @@ export class OkuyucuAlgilayici<T = undefined> {
       if (once.okutma && sonek && !g.repeat) return { ...once, yut: true };
     }
 
+    if (!this.dizi.length && this.onceki && g.zaman - this.onceki.son > this.ayar.kopmaMs) {
+      if (this.onceki.sayi > 1) this.sonBirakilan = Math.max(this.sonBirakilan ?? -Infinity, this.onceki.son);
+      this.onceki = null;
+    }
+
     if (sonek && !g.repeat) {
       if (this.uygun(this.ayar.enAzUzunluk)) return temiz(once, { yut: true, okutma: this.okut(sonek) });
       if (this.bolunmus(g.zaman)) {
@@ -291,7 +307,6 @@ export class OkuyucuAlgilayici<T = undefined> {
     if (g.repeat || !karakterMi(g) || this.dizi.length >= this.ayar.enCokUzunluk) return temiz(once, { yut: false, birak: this.bitir() });
 
     if (!this.dizi.length) {
-      if (this.onceki && g.zaman - this.onceki.son > this.ayar.kopmaMs) this.onceki = null;
       const bosluk = this.sonBirakilan === null ? Infinity : g.zaman - this.sonBirakilan;
       this.kopma = this.kopukMs > 0 && bosluk <= this.kopukMs ? bosluk : null;
     }

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ARALIK_UST_MS, EN_AZ_UZUNLUK, GEC_SONEK_MS, KOPMA_MS, type Karar, OkuyucuAlgilayici, type OkuyucuAyari, PIN_AYARI, SESSIZ_EN_AZ } from '../src/lib/okuyucu/algilayici';
 
@@ -163,6 +163,14 @@ describe('okuyucu katmanının yeri', () => {
     const kullananlar = ['src/pages/order/OrderPage.tsx', 'src/pages/order/ProductPanel.tsx', 'src/pages/order/CartPanel.tsx', 'src/pages/order/PaymentModal.tsx', 'src/App.tsx', 'src/components/AppShell.tsx'];
     for (const yol of kullananlar) expect(kaynak(yol), yol).not.toMatch(/useOkuyucu\(/);
     expect(kaynak('src/pages/order/perakende/PerakendeSatis.tsx')).toMatch(/useOkuyucu\(/);
+  });
+  it('okuyucu dinleyen her ekran, üstünde pencere açıkken okutulanı arkada işlemez', () => {
+    const ekranlar = readdirSync(new URL('../src/pages', import.meta.url), { recursive: true, encoding: 'utf8' })
+      .filter((y) => y.endsWith('.tsx'))
+      .map((y) => `src/pages/${y.replaceAll('\\', '/')}`)
+      .filter((y) => /useOkuyucu\(/.test(kaynak(y)));
+    expect(ekranlar.length).toBeGreaterThanOrEqual(5);
+    for (const yol of ekranlar) expect(kaynak(yol), yol).toMatch(/pencereArkasinda\(alan\.current, |querySelector\('\[role="dialog"\]'\)\) \{/);
   });
   it('kafe kasasının ve Uzaktan\'ın sipariş ekranı paketi satış ekranını ve okuyucuyu taşımaz (ayrı parça)', () => {
     const order = kaynak('src/pages/order/OrderPage.tsx');

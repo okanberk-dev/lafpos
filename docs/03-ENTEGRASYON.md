@@ -3680,9 +3680,19 @@ dinleyicisi çizimden sonra kurulur; ondan önce basılan tuşları index.html v
 dinleyici kurulurken devralır (en çok 10 saniyelik, cihazdan çıkmaz, saklanmaz). Kodun başı görülmediyse, ya da ekranın ilk
 iki saniyesinde takılan sayfa kodu böldüyse (bırakılan başın en çok 600 ms ardından gelen okutma; araya dokunuş girdiyse
 sayılmaz), uyarı sesi ve "Barkod tam okunmadı. Yeniden okutun" bildirimi çıkar; kutuya düşen baş geri alınır. İlk iki
-saniyede son eksiz kod 300 ms bekler (öbür zaman 50): takılan sayfada kodun ilk yarısı bütün sanılmaz. Yazı kutusuna, açık
-pencereye, giriş ekranına ya da kurulu dinleyiciye giden tuşun yalnız geldiği bilinir, ne olduğu tutulmaz; PIN dinleyicisi bu
-kaydı kullanmaz. Yönetim › Stok ve okutma penceresi de aynı dinleyiciyle okur (kod kutuya hane hane düşmez).
+saniyede son eksiz kod 300 ms bekler (öbür zaman 50): takılan sayfada kodun ilk yarısı bütün sanılmaz; beklenerek birleşen
+son eksiz dizi, sağlaması tutan tek bir barkod değilse (art arda iki okutma olabilir) reddedilir. Devralma ve 10 saniyelik
+süre tuşa değil koda bakar: ortasında ekrana dokunulup başka ekrana geçilen kod bütünüyle reddedilir, ortasında süresi dolan
+kod hiç gelmez. Dinleyiciden önce okutulan kod, sonra okutulandan önce işlenir. Yazı kutusuna, açık pencereye, giriş
+ekranına ya da kurulu dinleyiciye giden tuşun yalnız geldiği bilinir, ne olduğu tutulmaz; PIN dinleyicisi bu kaydı
+kullanmaz. Yönetim › Stok ve okutma penceresi de aynı dinleyiciyle okur (kod kutuya hane hane düşmez).
+
+**Okutmanın ortasında kapanan ekran ya da pencere** (0.115.1): dinleyici, yerine aynı anda yenisi kurulmadıysa kodun sonuna dek
+bekler; kalan haneler ne arkadaki ekranda aranır ne açılan pencereye düşer, "Barkod tam okunmadı" uyarısı çıkar. Yetkili onayı
+okutmanın ortasında kapanınca da böyledir (haneler satış ekranına geçmez, PIN olabilir). **Açık pencerenin arkasındaki ekran
+okutmayla değişmez:** Yönetim › Stok ve İade "Okutulan barkod aranmadı: önce açık pencereyi kapatın", stok belgesinin okutma
+penceresi (üstünde başka pencere varken), satış ve etiket ekranı "eklenmedi" bildirimini verir
+(`src/lib/okuyucu/pencere.ts`).
 
 **PIN istenirken okutulan barkod** PIN denemesi sayılmaz (giriş ve kilit ekranı, yetkili onayı): okuyucunun yazdığı tuş
 takımına düşmez, giriş ya da onay isteği gitmez. Giriş ve kilit ekranı "Önce giriş yapın, sonra ürünü yeniden okutun" yazar;

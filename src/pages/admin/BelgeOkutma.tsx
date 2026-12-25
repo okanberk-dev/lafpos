@@ -10,6 +10,7 @@ import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { ADET_AYARI, adetYazimi, geriAlIstegi, okutmaBildirimi, okutmalariYenile, okutmaNedeni, okutmaSorgusu } from '@/lib/belgeOkutma';
 import { type Ceviri, useT } from '@/lib/dil';
+import { pencereArkasinda } from '@/lib/okuyucu/pencere';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { type BekleyenOkutma, okutmaKuyrugu, useBekleyenOkutmalar } from '@/lib/okutma-kuyrugu';
 import { toast } from '@/lib/toast';
@@ -103,7 +104,7 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
   };
   // Pencere açılırken okutulan da bütün gelir. Önce adet yazılıp sonra okutulur: odak adet kutusundayken barkodun rakamları
   // adede eklenmesin (12 yerine 1260), orada ölçü uzunluktur
-  useOkuyucu(acik && !kapali, (o) => gonder(o.kod), adetOdakta ? ADET_AYARI : undefined, false, alan);
+  useOkuyucu(acik && !kapali, (o) => pencereArkasinda(alan.current, t('perakende.pencereAcik')) || gonder(o.kod), adetOdakta ? ADET_AYARI : undefined, false, alan);
 
   const ozet = d ? [acikBelge?.kapsam && t(`stok.kapsam.${acikBelge.kapsam}`), t('stok.okutma.toplam', { sayi: d.toplam }), d.bekleyen > 0 && t('stok.okutma.bekleyen', { sayi: d.bekleyen }), d.yazilmadi > 0 && t('stok.okutma.yazilmadiSayi', { sayi: d.yazilmadi })].filter(Boolean).join(' · ') : undefined;
 

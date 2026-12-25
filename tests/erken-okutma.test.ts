@@ -48,7 +48,7 @@ class Kutu extends Dugum {
   }
 }
 const birakilan: [string, string][] = [];
-const belge = { activeElement: null as unknown, body: new Dugum(), documentElement: { dataset: {} as Record<string, string> }, querySelector: () => (pencereAcik ? {} : null) };
+const belge = { activeElement: null as unknown, body: new Dugum(), documentElement: { dataset: {} as Record<string, string> }, querySelector: () => (pencereAcik ? {} : null), querySelectorAll: () => (pencereAcik ? [{ contains: () => false }] : []) };
 let pencereAcik = false;
 let simdi = 0;
 let dinleyiciler: [string, (e: unknown) => void][] = [];
@@ -103,6 +103,11 @@ function kur(okunan: string[], { oncelik = false, kutu }: { oncelik?: boolean; k
   const sok = k.efektler.map((e) => e());
   return () => sok.forEach((s) => s?.());
 }
+/** Ekrana dokunuş */
+const dokun = (zaman: number) => {
+  simdi = zaman;
+  for (const [ad, fn] of [...dinleyiciler]) if (ad === 'pointerdown') fn({});
+};
 const bekle = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 const EKSIK = tr['okuyucu.eksik'];
 
@@ -206,6 +211,145 @@ describe('sayfa açılırken okutma', () => {
     await bekle();
     expect([okunan, k.uyarilar]).toEqual([[], [EKSIK]]);
     sok();
+  });
+
+  it('okutma sürerken dokunulup başka ekrana geçilirse kod hangi haneden kesilirse kesilsin bütünüyle reddedilir: bir uyarı', async () => {
+    erken.erkenKur(true);
+    const tuslar = [...KOD, 'Enter'];
+    let t0 = 1000;
+    for (let dokunus = 1; dokunus < tuslar.length; dokunus++) {
+      for (let kurulum = dokunus; kurulum <= tuslar.length; kurulum++) {
+        const okunan: string[] = [];
+        k.uyarilar.length = 0;
+        t0 += 1000;
+        let sok = () => {};
+        vi.stubGlobal('location', { pathname: '/yardim' });
+        tuslar.forEach((c, i) => {
+          if (i === dokunus) dokun(t0 + i * 15 - 5);
+          if (i === kurulum) {
+            vi.stubGlobal('location', { pathname: '/etiket' });
+            sok = kur(okunan);
+          }
+          expect(bas(c, t0 + i * 15), `${dokunus} / ${kurulum} / ${i}`).toBe(i >= kurulum);
+        });
+        vi.stubGlobal('location', { pathname: '/etiket' });
+        if (kurulum === tuslar.length) sok = kur(okunan);
+        await bekle(1);
+        expect([okunan, k.uyarilar], `dokunuş ${dokunus}, dinleyici ${kurulum} haneden sonra`).toEqual([[], [EKSIK]]);
+        sok();
+        await bekle(1);
+      }
+    }
+    expect(birakilan).toEqual([]);
+  });
+
+  it('saklama süresi kodun ortasında dolarsa kod bölünmez: bütün gelir ya da hiç gelmez', async () => {
+    erken.erkenKur(true);
+    for (let i = 0; i <= KOD.length + 1; i++) {
+      const okunan: string[] = [];
+      const t0 = 1000 + i * 20_000;
+      [...KOD, 'Enter'].forEach((c, n) => bas(c, t0 + n * 5));
+      simdi = t0 + i * 5 + erken.SAKLAMA_MS - 1;
+      const sok = kur(okunan);
+      await bekle(1);
+      expect(okunan, `${i} haneden sonra`).toEqual(i ? [] : [KOD]);
+      sok();
+      await bekle(1);
+    }
+    expect(k.uyarilar).toEqual([]);
+  });
+
+  it('dinleyiciden önce okutulan kod, yarısı sonra gelen ikinciden önce verilir', async () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1000 + i * 5));
+    const ikinci = [...'6001234500111', 'Enter'];
+    ikinci.slice(0, 5).forEach((c, i) => bas(c, 1200 + i * 5));
+    const sok = kur(okunan);
+    ikinci.slice(5).forEach((c, i) => bas(c, 1225 + i * 5));
+    await bekle();
+    expect([okunan, k.uyarilar]).toEqual([[KOD, '6001234500111'], []]);
+    sok();
+  });
+
+  it('dinleyici okutmanın ortasında kapanırsa kalanı arkadaki kutuya ya da pencereye düşmez, bir kez uyarılır', async () => {
+    erken.erkenKur(true);
+    const onceki = dinleyiciler.length;
+    for (const araver of [false, true]) {
+      for (let kac = 1; kac <= KOD.length; kac++) {
+        const okunan: string[] = [];
+        k.uyarilar.length = 0;
+        const kutu = new Kutu();
+        const t0 = 10_000 * kac + (araver ? 5000 : 0);
+        const sok = kur(okunan, { kutu });
+        const pencereDugmesi = new Dugum();
+        for (const [i, c] of [...KOD, 'Enter'].entries()) {
+          if (i === kac) {
+            sok();
+            pencereAcik = true;
+            belge.activeElement = pencereDugmesi;
+            if (araver) await bekle(2);
+          }
+          expect(bas(c, t0 + i * 5), `${kac} / ${i}`).toBe(true);
+        }
+        await bekle(2);
+        expect([okunan, k.uyarilar, kutu.value, birakilan], `${kac} haneden sonra`).toEqual([[], [EKSIK], '', []]);
+        expect(belge.activeElement).toBe(pencereDugmesi);
+        expect(dinleyiciler.length).toBe(onceki);
+        pencereAcik = false;
+        belge.activeElement = belge.body;
+      }
+    }
+  });
+
+  it('dinleyici kapanırken elle yazılan hane kaybolmaz ama açık pencerenin arkasındaki kutu odaklanmaz', async () => {
+    erken.erkenKur(true);
+    const kutu = new Kutu();
+    const sok = kur([], { kutu });
+    bas('h', 5000);
+    pencereAcik = true;
+    sok();
+    simdi = 5100;
+    await bekle(KOPMA_MS * 2 + 20);
+    expect([birakilan, belge.activeElement === belge.body, k.uyarilar]).toEqual([[['BODY', 'h']], true, []]);
+    // Dinleyici kuruluyken de: pencere açıksa gövdeye yazılan arkadaki kutuya gitmez
+    const sok2 = kur([], { kutu });
+    bas('a', 9000);
+    bas('b', 9120);
+    expect([birakilan.at(-1), belge.activeElement === belge.body]).toEqual([['BODY', 'a'], true]);
+    sok2();
+    simdi = 9300;
+    await bekle(KOPMA_MS * 2 + 20);
+    expect(birakilan.at(-1)).toEqual(['BODY', 'b']);
+  });
+
+  it('onay penceresi okutmanın ortasında kapanırsa satış ekranı kalan haneleri kod sanmaz: bir uyarı', async () => {
+    erken.erkenKur(true);
+    for (const kod of [KOD, 'PIL01']) {
+      for (const araver of [false, true]) {
+        for (let kac = 1; kac <= kod.length; kac++) {
+          const satis: string[] = [];
+          k.uyarilar.length = 0;
+          const t0 = simdi + 5000;
+          const satisSok = kur(satis);
+          const onaySok = kur([], { oncelik: true });
+          for (const [i, c] of [...kod, 'Enter'].entries()) {
+            if (i === kac) {
+              onaySok();
+              await bekle(araver || kod.length < 8 ? 2 : 0);
+            }
+            expect(bas(c, t0 + i * 15), `${kod} ${kac} / ${i}`).toBe(true);
+          }
+          await bekle(2);
+          expect([satis, k.uyarilar, birakilan], `${kod}: ${kac} haneden sonra`).toEqual([[], [EKSIK], []]);
+          // Sonraki okutma satışın
+          [...kod, 'Enter'].forEach((c, i) => bas(c, t0 + 1000 + i * 15));
+          expect(satis).toEqual([kod]);
+          satisSok();
+          await bekle(1);
+        }
+      }
+    }
   });
 
   it('meşgul sayfa kodu ikiye bölmez: tuşu sırayla bekleyen okuyucunun boşluğu sayfanındır, kişinin yazımı değişmez', () => {
@@ -336,5 +480,40 @@ describe('başı görülmeyen dizi (algılayıcı)', () => {
     expect(oynat('29', 5, { sayi: 1, bas: null, son: 1000 }).okutma[0]).toMatchObject({ eksik: true });
     expect(oynat('0029', 5, { sayi: 3, bas: 900, son: 940 }).okutma).toEqual([{ kod: '0029', sonek: 'enter' }]);
     expect(oynat('12', 120, { sayi: 3, bas: 700, son: 960 })).toEqual({ okutma: [], birak: '12' });
+    // Haneleri görülmemiş kodun yalnız son eki kaldı: Enter odaktaki düğmeye basmaz. PIN boyunda dizide geçer
+    expect(oynat('', 5, { sayi: 13, bas: 935, son: 995 }).okutma).toEqual([{ kod: '', sonek: 'enter', eksik: true }]);
+    expect(oynat('', 5, { sayi: 6, bas: 970, son: 995 }).okutma).toEqual([]);
+  });
+
+  /** Açılıştaki gibi (son eksiz kod 300 ms bekler) son eksiz diziler: aralarında `ara` ms */
+  const sonEksiz = (parcalar: string[], ara: number) => {
+    const alg = new OkuyucuAlgilayici<string>();
+    alg.sabirMs = 300;
+    let t = 1000;
+    const okutma: ({ kod: string; eksik?: true } | undefined)[] = [];
+    for (const p of parcalar) {
+      for (const key of p) okutma.push(alg.tus({ key, zaman: (t += 5) }, key).okutma);
+      t += ara - 5;
+    }
+    okutma.push(alg.sessizlik(t + 1000).okutma);
+    return okutma.flatMap((o) => (o ? [o.eksik ? 'eksik' : o.kod] : []));
+  };
+  it('açılışta son eksiz okuyucuyla art arda iki okutma tek kod olmaz: reddedilir; takılan tek barkod bütün gelir', () => {
+    for (const ara of [60, 100, 200, 290]) {
+      expect(sonEksiz([KOD, KOD], ara), `${ara} ms`).toEqual(['eksik']);
+      // Sağlaması tutan barkod nerede takılırsa takılsın bütündür
+      for (let i = 8; i < 13; i++) expect(sonEksiz(['4006381333931'.slice(0, i), '4006381333931'.slice(i)], ara), `${i} / ${ara} ms`).toEqual(['4006381333931']);
+    }
+    expect(sonEksiz([KOD, KOD], 400)).toEqual([KOD, KOD]);
+  });
+
+  it('dinleyiciden önceki yarısından sonra takılan kod da aranmaz (açılışta); elle yazılan tek hane bölmez', () => {
+    const dene = (sayi: number) => {
+      const alg = new OkuyucuAlgilayici<string>();
+      alg.kopukMs = 600;
+      alg.oncesi({ sayi, bas: 900, son: 940 });
+      return ['0', '0', '2', '9', 'Enter'].map((key, i) => alg.tus({ key, zaman: 1140 + i * 5 }, key).okutma).at(-1)?.eksik;
+    };
+    expect([dene(9), dene(1)]).toEqual([true, undefined]);
   });
 });

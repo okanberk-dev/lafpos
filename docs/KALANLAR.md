@@ -144,7 +144,8 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   birleşmez. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir". Kalan: panelde olup kasada eksik
   belgeyi geri getirme (#456).
 - **Sayfa açılırken okutulan barkod eksik okunmaz, yazıldı** (0.115.1, göç yok; dal `okutma-ve-kucukler`, #458; docs/03 §4j "Sayfa
-  açılırken okutulan barkod"): kod bütün gelir ya da sesle ve sözle reddedilir. Yanında dar telefonda geçmiş günün başlığı ve
+  açılırken okutulan barkod"): kod bütün gelir ya da sesle ve sözle reddedilir, okuturken pencere açılıp kapansa da; açık
+  pencerenin arkasındaki ekran okutmayla değişmez. Yanında dar telefonda geçmiş günün başlığı ve
   sayımın kart satırı düğme ve kutuyla çakışmaz, silinen gün bir daha sorulmaz. Mağazanın gerçek okuyucusuyla açılışta bir okutma
   denenecek.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**

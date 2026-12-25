@@ -22,6 +22,8 @@ export interface ErkenTus extends Tus {
 
 /** Ardışık iki tuş bundan uzak değilse aynı dizidendir (./algilayici.ts KOPMA_MS; tests/erken-okutma.test.ts eşit olduğunu denetler) */
 export const DIZI_MS = 50;
+/** Açılırken takılan sayfada bir kodun parçaları bundan uzak değildir: birlikte devralınır ya da birlikte reddedilir */
+export const PARCA_MS = 600;
 /** Sayfanın ilk bu kadar süresinde başlayan dizinin başı önceki sayfada kalmış olabilir */
 export const ACILIS_MS = 250;
 /** Bundan eski tuşlar devredilmez: kişi okuttuğunu unutmuştur */
@@ -70,6 +72,19 @@ export function tusZamani(e: KeyboardEvent, islenme = performance.now()): number
   return e.timeStamp - kayma;
 }
 
+const karakterMi = (t: { key: string }) => [...t.key].length === 1;
+
+/** Kaydın sonunda aralıksız süren tuşlar; son tuş karakter değilse dizi bitmiştir */
+function suren(kayit: ErkenTus[]): OncekiTuslar | null {
+  const son = kayit[kayit.length - 1];
+  if (!son || !karakterMi(son)) return null;
+  let i = kayit.length - 1;
+  while (i > 0 && kayit[i].zaman - kayit[i - 1].zaman <= DIZI_MS) i--;
+  const { zaman, once } = kayit[i];
+  const ekli = once && once.bas !== null && zaman - once.son <= DIZI_MS ? once : null;
+  return { sayi: kayit.length - i + (ekli?.sayi ?? 0), bas: ekli?.bas ?? zaman, son: son.zaman };
+}
+
 const DEGISTIRICI = /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock)$/;
 
 /** Tuşun bir sahibi var mı: içeriği tutulmaz */
@@ -83,10 +98,10 @@ function isle(e: KeyboardEvent, islenme: number) {
   const zaman = tusZamani(e, islenme);
   if (e.type !== 'keydown' || yenidenGonderilen.has(e) || DEGISTIRICI.test(e.key)) return;
   const yol = location.pathname;
-  const karakter = [...e.key].length === 1;
   if (sahipli(e, yol)) {
-    const surer = onceki && zaman - onceki.son <= DIZI_MS;
-    onceki = karakter ? { sayi: surer ? onceki!.sayi + 1 : 1, bas: surer ? onceki!.bas : zaman, son: zaman } : null;
+    const o = onceki ?? suren(tuslar);
+    const surer = o && zaman - o.son <= DIZI_MS;
+    onceki = karakterMi(e) ? { sayi: surer ? o.sayi + 1 : 1, bas: surer ? o.bas : zaman, son: zaman } : null;
     tuslar = [];
     return;
   }
@@ -96,7 +111,7 @@ function isle(e: KeyboardEvent, islenme: number) {
     onceki = { sayi: 1, bas: zaman, son: zaman };
     return;
   }
-  const once = !tuslar.length && zaman - bas <= ACILIS_MS ? { sayi: 1, bas: null, son: zaman } : onceki && zaman - onceki.son <= DIZI_MS ? onceki : undefined;
+  const once = !tuslar.length && zaman - bas <= ACILIS_MS ? { sayi: 1, bas: null, son: zaman } : onceki && zaman - onceki.son <= PARCA_MS ? onceki : undefined;
   onceki = null;
   tuslar.push({ key: e.key, zaman, islenme, keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing, yol, ...(once ? { once } : {}) });
 }
@@ -104,17 +119,33 @@ function isle(e: KeyboardEvent, islenme: number) {
 export interface Erkenler {
   /** Bu ekran açılırken basılanlar */
   tuslar: ErkenTus[];
-  /** Başka ekranda basılıp ardından ekrana dokunulmuş olanlar: bu ekrana yazılmaz */
+  /** Başka ekranda basılıp ardından ya da ortasında ekrana dokunulmuş diziler: bu ekrana yazılmaz */
   baska: ErkenTus[];
-  /** Kayıtta tuş yokken süren dizi (öbür dinleyicinin ya da bir kutunun yarısı) */
+  /** Kalanı dinleyiciye gelecek dizinin başı: öbür dinleyicinin ya da bir kutunun yarısı, bu ekrana yazılmayan dizi */
   onceki: OncekiTuslar | null;
 }
 
-/** Kurulan dinleyici kaydı devralır; kayıt boşalır */
+/** Kaydın dizileri: Enter, Tab ya da başka denetim tuşuyla veya uzun arayla biter */
+function diziler(kayit: ErkenTus[]): ErkenTus[][] {
+  const out: ErkenTus[][] = [];
+  let son: ErkenTus | null = null;
+  for (const t of kayit) {
+    if (!son || !karakterMi(son) || t.zaman - son.zaman > PARCA_MS) out.push([]);
+    out[out.length - 1].push(t);
+    son = t;
+  }
+  return out;
+}
+
+/** Kurulan dinleyici kaydı devralır; kayıt boşalır. Karar tuşun değil dizinin: bir kod ikiye bölünmez */
 export function erkenAl(simdi = performance.now()): Erkenler {
-  const yeni = tuslar.filter((t) => simdi - t.islenme <= SAKLAMA_MS);
-  const baskaMi = (t: ErkenTus) => t.yol !== location.pathname && t.islenme < sonDokunus;
-  const sonuc = { tuslar: yeni.filter((t) => !baskaMi(t)), baska: yeni.filter(baskaMi), onceki };
+  const sonuc: Erkenler = { tuslar: [], baska: [], onceki };
+  for (const dizi of diziler(tuslar)) {
+    const eski = dizi.some((t) => simdi - t.islenme > SAKLAMA_MS);
+    const baska = dizi.some((t) => t.yol !== location.pathname && t.islenme < sonDokunus);
+    if (!eski) (baska ? sonuc.baska : sonuc.tuslar).push(...dizi);
+    if (eski || baska) sonuc.onceki = suren(dizi);
+  }
   tuslar = [];
   onceki = null;
   return sonuc;
