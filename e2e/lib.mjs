@@ -204,6 +204,38 @@ export async function openContext(browser, viewport, token, { dil } = {}) {
   return { context, page, problems };
 }
 
+const okuyucular = new WeakMap();
+/** Tuşun Chrome'a gönderilen hâli: rakam, harf ve Enter kendi tuş koduyla, öteki im yalnız adıyla */
+const okuyucuTusu = (c) =>
+  c === 'Enter'
+    ? { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }
+    : /^\d$/.test(c)
+      ? { key: c, code: `Digit${c}`, windowsVirtualKeyCode: 48 + Number(c), text: c }
+      : /^[a-z]$/i.test(c)
+        ? { key: c, code: `Key${c.toUpperCase()}`, windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0), text: c }
+        : { key: c, text: c };
+
+/**
+ * Okuyucu benzetimi (klavye gibi çalışan okuyucu): kod ve ardından Enter, `aralik` ms aralıkla. Okuyucu ekranın çizilmesini
+ * beklemez: tuşlar art arda gönderilir ve aralığı tuşun kendi damgası söyler. `keyboard.type` her tuşta sayfanın yanıtını
+ * bekler; satır çizilirken araya 50 ms girince kasa haklı olarak "insan yazıyor" der ve deneme yanlış yere düşerdi
+ */
+export async function okut(page, kod, { aralik = 5, enter = true } = {}) {
+  if (!okuyucular.has(page)) okuyucular.set(page, await page.context().newCDPSession(page));
+  const cdp = okuyucular.get(page);
+  const bas = Date.now();
+  const tuslar = [...kod, ...(enter ? ['Enter'] : [])];
+  const isler = tuslar.flatMap((c, i) => {
+    const { text, ...tus } = okuyucuTusu(c);
+    const timestamp = (bas + i * aralik) / 1000;
+    return [cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...tus, text, timestamp }), cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...tus, timestamp })];
+  });
+  await Promise.all(isler);
+  // Damgalar ileriye yazıldı: sonraki tıklama ve tuş okutmadan önce olmuş görünmesin
+  const kalan = bas + tuslar.length * aralik - Date.now();
+  if (kalan > 0) await new Promise((r) => setTimeout(r, kalan));
+}
+
 /**
  * Yükleme göstergeleri kaybolana dek bekler (SSE bağlantısı açık kaldığı için ağ sessizliği beklenmez): açılış ekranı
  * (index.html `#acilis`, uygulama hazır olunca kalkar; React'teki eşinin durum satırı ekranın dilinde) ve kabuktaki çark

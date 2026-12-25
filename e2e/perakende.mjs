@@ -147,7 +147,7 @@ import { join } from 'node:path';
 import { tsImport } from 'tsx/esm/api';
 import { z } from 'zod';
 import { fisGorselindenCoz } from './barkod-coz.mjs';
-import { freePort, openContext as baglamAc, overflowReport, PINS, ROOT, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
+import { freePort, okut, openContext as baglamAc, overflowReport, PINS, ROOT, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
 
 const PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }, { kod: 'A', oran: 0, muaf: true }] }, ozellikler: ['barkod', 'mobilpara', 'stok', 'iade', 'etiket'] };
 /**
@@ -175,11 +175,6 @@ const CAGRI_SOZU = /çağrı ekran\p{L}*/giu;
 /** Satış ekranlarının ek görünümleri (KP-15a): 320 px telefon, küçük ve dokunmatik kasa bilgisayarı; yalnız kasiyer */
 const SATIS_GORUNUMLERI = ['kucuk-telefon', 'kucuk-pc', 'dokunmatik-pc'];
 
-/** Okuyucu benzetimi: 5 ms aralıklı tuşlar ve Enter (klavye gibi çalışan okuyucu) */
-async function okut(page, kod) {
-  await page.keyboard.type(kod, { delay: 5 });
-  await page.keyboard.press('Enter');
-}
 /**
  * İngilizce seçiliyken Mağaza bilgileri bölümünde ve liste satırında kalmaması gereken Türkçe: Türkçe harf ya da bölümün
  * Türkçe sözcükleri (shared/dil/tr.ts `magazaUrun.*`, `satisBirimi.*`)
@@ -510,9 +505,9 @@ async function stokOzetiDenetimi(fake, failures, neden, { gun, enCok } = {}) {
  * görünümde beklenir
  */
 const stokMalKabul = state('/yonetim/stok', 'mal-kabul', async (page) => {
-  const okut = page.getByRole('button', { name: 'Okut: Mal kabul #7', exact: true });
-  await okut.waitFor({ timeout: 90_000 });
-  await okut.click();
+  const okutDugmesi = page.getByRole('button', { name: 'Okut: Mal kabul #7', exact: true });
+  await okutDugmesi.waitFor({ timeout: 90_000 });
+  await okutDugmesi.click();
   const d = page.getByRole('dialog', { name: 'Mal kabul okutması' });
   await d.waitFor({ timeout: 5000 });
   // Tarama kasası deneme modunda: pencere okutmanın kapalı olduğunu söyler (okutma `malKabulAkisi`'nde, deneme kapalıyken)
@@ -3286,7 +3281,7 @@ async function kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, 
       await page.keyboard.type('24', { delay: 120 });
       await until(async () => (await hane()) === '2 hane girildi', 3000, `elle yazılan haneler görünmedi (${await hane()})`);
       if (await page.getByText(UYARI, { exact: true }).count()) failures.push(`${where}: uyarı PIN yazılırken kalkmadı`);
-      await page.keyboard.type(BARKOD, { delay: 5 });
+      await okut(page, BARKOD, { enter: false });
       await page.getByText(UYARI, { exact: true }).waitFor({ timeout: 5000 });
       await page.waitForTimeout(400);
       if (girisler.length || (await hane()) !== '0 hane girildi') failures.push(`${where}: Enter'sız okutma PIN sayıldı (${girisler.length} istek, ${await hane()})`);
@@ -3396,8 +3391,7 @@ async function onaySatisUstunde(browser, server, a, yastik, failures) {
     await page.waitForTimeout(400);
 
     adim = '40 ms aralıklı okuyucu';
-    await page.keyboard.type(BARKOD, { delay: 40 });
-    await page.keyboard.press('Enter');
+    await okut(page, BARKOD, { aralik: 40 });
     await page.getByText('Okutulan ürün eklenmedi: önce açık pencereyi kapatın').first().waitFor({ timeout: 5000 });
     await page.waitForTimeout(400);
     if (istekler.length !== 1 || istekler[0] !== null) failures.push(`${where}: 40 ms aralıklı okutma yetkili PIN'i olarak gitti (${istekler.slice(1).join(', ')})`);
@@ -3405,8 +3399,7 @@ async function onaySatisUstunde(browser, server, a, yastik, failures) {
     if (!(await onay.isVisible())) failures.push(`${where}: okutmadan sonra onay penceresi kapandı`);
 
     adim = '5 ms aralıklı PIN ve Enter';
-    await page.keyboard.type(PINS.mudur, { delay: 5 });
-    await page.keyboard.press('Enter');
+    await okut(page, PINS.mudur);
     await onay.waitFor({ state: 'detached', timeout: 8000 });
     await until(async () => (await page.locator(`[data-satir]`).filter({ hasText: 'Cotton Pillow' }).first().getAttribute('data-adet')) === '2', 8000, 'onaylanan azaltma satıra yansımadı');
     if (istekler.length !== 2 || istekler[1] !== PINS.mudur) failures.push(`${where}: hızlı yazılan PIN onaya gitmedi (istekler: ${istekler.map((x) => x ?? 'pinsiz').join(', ')})`);
@@ -3852,8 +3845,8 @@ async function iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, den
         await kutu.waitFor({ timeout: 8000 });
         await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'İade ekranında okuyucu kurulmadı');
         await page.getByRole('heading', { level: 1 }).first().click();
-        await okut(page, kod);
         const dokum = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/iade/siparis/${satis.id}`, { timeout: 8000 });
+        await okut(page, kod);
         await dokumAcik(page);
         if ((await dokum).status() !== 200) failures.push('perakende · iade kodu: dökümün isteği başarısız');
         if (aramalar.length !== 1 || aramalar[0] !== kod) failures.push(`perakende · iade kodu: okutmada aramalar ${JSON.stringify(aramalar)}`);
