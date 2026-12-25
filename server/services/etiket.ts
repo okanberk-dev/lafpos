@@ -64,15 +64,20 @@ function urunDTO(p: Urun): EtiketUrunuDTO {
   };
 }
 
-/** Kategorideki ya da indirimdeki satılan ürünler (kasada gizli ve menüden kaldırılmış olanlar hariç) */
+/**
+ * Kategorideki ya da indirimdeki satılan ürünler (kasada gizli ve menüden kaldırılmış olanlar hariç). Kasadaki sırayla: önce
+ * kategori, sonra ürün; etiketler de bu sırayla çıkar, rafa reyon reyon takılır
+ */
 export function etiketListesi(o: { kaynak: 'kategori' | 'indirimli'; kategori?: string; sayfa: number }): EtiketListesiDTO {
-  const P = schema.products;
+  const [P, K] = [schema.products, schema.categories];
   const hepsi = db
-    .select()
+    .select({ p: P })
     .from(P)
+    .innerJoin(K, eq(P.categoryId, K.id))
     .where(and(isNull(P.extRemovedAt), eq(P.hidden, false), o.kaynak === 'kategori' ? eq(P.categoryId, o.kategori ?? '') : isNotNull(P.listPrice)))
-    .orderBy(asc(P.sort), asc(P.name))
+    .orderBy(asc(K.sort), asc(K.name), asc(P.sort), asc(P.name))
     .all()
+    .map(({ p }) => p)
     .filter((p) => satistaGorunur(p) && !p.isService && (o.kaynak === 'kategori' || eskiFiyat(p) !== null));
   return { satirlar: hepsi.slice((o.sayfa - 1) * SAYFA_BOYU, o.sayfa * SAYFA_BOYU).map(urunDTO), toplam: hepsi.length, sayfa: o.sayfa, sayfaBoyu: SAYFA_BOYU };
 }

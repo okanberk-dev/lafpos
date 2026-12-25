@@ -42,12 +42,13 @@ describe('sayıya bakan kelime', () => {
     const metin = (k: EtiketEkraniAnahtari, d: Record<string, number>) => doldur(etiketEn[k], d);
     expect([1, 3].map((n) => metin('etiket.bas', { n }))).toEqual(['Print 1 label', 'Print 3 labels']);
     expect(metin('etiket.basIndirimli', { n: 1, m: 1 })).toBe('Print 1 label, 1 discounted');
-    expect(metin('etiket.soru', { n: 1 })).toBe('1 product is discounted. Print the old price struck through?');
-    expect([1, 2].map((n) => metin('etiket.eskisiz', { n }))).toEqual(['1 product has no old price and gets a normal label', '2 products have no old price and get a normal label']);
+    expect(metin('etiket.soru', { n: 1 })).toBe('1 product is discounted. Which label should print?');
+    expect([1, 2].map((n) => metin('etiket.eskisiz', { n }))).toEqual(['1 product isn’t discounted and gets a product label', '2 products aren’t discounted and get a product label']);
     expect(metin('etiket.is.gonderilen', { n: 1, toplam: 1 })).toBe('1 of 1 label sent to the printer');
     expect(metin('etiket.is.bitti', { n: 1 })).toBe('1 label sent to the printer');
     expect(metin('etiket.is.kalanEkle', { n: 1 })).toBe('Add the remaining 1 label to the list');
     expect([1, 5].map((n) => doldur(etiketEn['etiket.is.ciktiMetin'], { ad: 'Towel', n }))).toEqual(['Towel: 1 label. If it came out, the rest is printed. If not, it is printed again', 'Towel: 5 labels. If they came out, the rest is printed. If not, they are printed again']);
+    expect([1, 5].map((n) => doldur(etiketEn['etiket.is.eskiFiyatla'], { ad: 'Towel', n }))).toEqual(['Towel: 1 label was sent with the old price. Throw it away', 'Towel: 5 labels were sent with the old price. Throw them away']);
     expect(metin('etiket.ekle.eklendi', { n: 1 })).toBe('1 product added to the list');
   });
 

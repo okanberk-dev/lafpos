@@ -510,8 +510,22 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
   ekran ruloyu taktırır.
 - **Etiketteki fiyat:** ürün yazıcıya gitmeden hemen önce kasadan yeniden okunur. Ekranda görülenden başkaysa o ürün
   basılmaz ve listelenir. Yazıcıya gitmiş etiket geri alınmaz: kâğıt beklerken fiyatı değişen ürünün çıkan etiketleri
-  sayısıyla listelenir (iş durdurulsa da), kullanılmaz ve yeniden basılır (**Bunları listeye ekle**). Üstü çizili eski fiyat panelin liste fiyatıdır (indirimdeyse); her listede sorulur, elle yazılmaz.
+  sayısıyla listelenir (iş durdurulsa da; etiketlerinin hepsi gitmiş ürün de, iş bitmeden fiyatı değiştiyse), kullanılmaz ve
+  yeniden basılır (**Bunları listeye ekle**).
   Gün kapalıyken panelde değişen fiyat için ekrandaki **Ürünleri yenile**.
+- **Ürün etiketi ve indirim etiketi (0.113.0):** ürün etiketinde kasanın aldığı fiyat yazar. İndirim etiketi yalnız
+  indirimdeki ürüne basılır: üstü çizili eski fiyat, yüzde ve büyük indirimli fiyat. Listede indirimli ürün varsa hangisinin
+  basılacağı bir kez sorulur, önceden yanıtlanmaz, sorulmadan basılmaz; o sırada ürünün iki etiketi de adıyla önizlenir.
+  Listede indirimli ürün kalmayınca yanıt unutulur. En az iki indirimli ürün varsa her satır ayrıca değiştirilir. Eski fiyat
+  ürünün liste fiyatıdır, etikete elle yazılmaz: panelden gelen üründe panelde, kasada açılan üründe Yönetim › Ürünler'de
+  değişir. Yüzde panelin A4 etiketiyle aynı kuraldan (`etiketYuzdesi`, `shared/etiket.ts`; panelde
+  `src/lib/perakende/etiket.ts`): biri değişirse öbürü de değişir. İndirimde olmayan ürünün önizlemesi bunu söyler, fiyat
+  yetkisi olan **İndirimli fiyat ver** ile ürüne gider.
+- **Etiketin dizgisi:** uzun ad ikinci satıra iner. Satış fiyatı bunun için eşiğin altına inmez: önce adın yazısı
+  küçülür (en az 2,3 mm), indirim etiketinde sonra fiyatın eşiği 7 mm'den 6,5 mm'ye iner, yine olmazsa ad ortasından
+  kısalır. Sığmayan renk, ebat ya da yüzde etiketten düşer ve önizleme adıyla söyler. 30 mm yüksek ruloda indirim
+  etiketinin barkodu 5 mm, ürün etiketininki 6,5 mm. Toplu eklenen ürünler kasanın kategori sırasıyla, sonra
+  kategorideki ürün sırasıyla dizilir ve basılır.
 - **Baskı işi** (`server/services/etiket-is.ts`; `sync_state` `etiket.is`): aynı anda tek iş, kopyalar en çok beşerli gider.
   Etiket biter ya da kapak açılırsa iş bekler, düzelince sürer. Sunucu kapanır ya da yazıcı çıkarılırsa iş yarıda kalır ve
   kendiliğinden sürmez: ekran yazıcıya en son giden etiketin çıkıp çıkmadığını ürünün adı ve sayısıyla sorar. Köprü yazımın
@@ -521,6 +535,7 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
   o yazıcı kapatılıp açılana (ya da kişi "kapatıp açtım" diyene) dek ona basılmaz, seçim bırakılsa ya da değişse de. Biten ya da durdurulan iş denetim kaydına bir satır
   yazar.
 - **Önizleme** geniş ekranda listenin yanında yapışık durur, dar ekranda dokunulan satırın içinde açılır; okutulan ürün başa gelir.
+  **Bas** düğmesi ve basılamıyorsa nedeni her genişlikte ekranın altında durur.
 - **Ekranın metinleri** ayrı sözlükte (`shared/dil/etiket.ts`) ve ekranla birlikte iner: kafenin açılışı büyümez.
 - **Köprü** (`server/lib/etiket-kopru.ts`): sunucunun açtığı küçük bir PowerShell süreci, klasörü veri klasöründeki
   `etiket-kopru`; özellik açılınca başlar, kapanınca durur, kafede hiç çalışmaz. Windows dışında ekran bunu söyler.

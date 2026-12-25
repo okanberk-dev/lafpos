@@ -8,8 +8,8 @@ import { paraAyari } from '@shared/money';
 import { fmtDateTimeYerel } from '@shared/time';
 import type { ProductDTO } from '@shared/types';
 import { menudenKaldirildi } from '@shared/urun-kaynagi';
-import { EtiketOnizlemesi, EtiketTuvali } from '@/components/etiket/EtiketResmi';
-import { EtiketSatirlari, satirinEtiketi, type UrunBilgisi } from '@/components/etiket/EtiketSatirlari';
+import { EtiketOnizlemesi, EtiketResimleri } from '@/components/etiket/EtiketResmi';
+import { EtiketSatirlari, IndirimNotu, satirinEtiketleri, type UrunBilgisi } from '@/components/etiket/EtiketSatirlari';
 import { ETIKET_DURUM_KEY, IsKarti, YarimUyarisi } from '@/components/etiket/IsKarti';
 import { denemeSozu, dilSozu, useEtiketT } from '@/components/etiket/metin';
 import { UrunEkle } from '@/components/etiket/UrunEkle';
@@ -31,6 +31,7 @@ import {
   etiketListesiniTemizle,
   etiketSec,
   etiketYaniti,
+  indirimliKalmadiysaUnut,
   useEtiketListesi,
   useKapatilanIs,
   yanitsizEtiketIstegi,
@@ -42,13 +43,46 @@ import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { uyar } from '@/lib/okuyucu/uyari-sesi';
 import { toast } from '@/lib/toast';
 
-const gorunureGetir = (el: Element | null | undefined, block: ScrollLogicalPosition) => el?.scrollIntoView({ block, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+/** Basma şeridinin boyu html'de --action-bar-h (yaprağın scroll-pb'si): kaydırılan yer şeridin üstünde durur */
+const seridiYaz = (serit: Element) => document.documentElement.style.setProperty('--action-bar-h', `${Math.ceil(serit.getBoundingClientRect().height)}px`);
+
+/** Şeritteki neden satırı soruyla birlikte açılır, gözlemci onu bir kare sonra görür: kaydırma hesabından önce şerit yeniden ölçülür */
+function seridiOlc(el: Element | null | undefined): Element | null {
+  const yaprak = el?.closest('.lp-leaf') ?? null;
+  const serit = yaprak?.querySelector('[data-action-bar]');
+  if (serit) seridiYaz(serit);
+  return yaprak;
+}
+
+const gorunureGetir = (el: Element | null | undefined, block: ScrollLogicalPosition) => {
+  seridiOlc(el);
+  el?.scrollIntoView({ block, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+};
+
+/** Yaprağın şeridin üstünde kalan boyu; 16: kaydırılanın üst payı (scroll-mt-4) */
+const acikBoy = (yaprak: Element) => yaprak.getBoundingClientRect().height - (parseFloat(getComputedStyle(yaprak).scrollPaddingBottom) || 0) - 16;
+
+/** Satır görünür yere gelince soru yaprağın üstünde kalır mı: ikisi birlikte sığmıyor (dar ekranda satırın içinde önizleme var) ya da soru zaten yukarıda */
+function soruyuGizler(satir: Element, soru: Element): boolean {
+  const yaprak = seridiOlc(soru);
+  if (!yaprak) return false;
+  const ust = soru.getBoundingClientRect().top;
+  // 16: satırın alt payı (scroll-my-4)
+  return ust < yaprak.getBoundingClientRect().top || satir.getBoundingClientRect().bottom - ust + 16 > acikBoy(yaprak);
+}
+
+/** Etiket sorusunu görünür yere getirir. Şeridin üstüne sığmıyorsa (en dar telefon, satıştan gelince) sonu görünür: yanıt düğmeleri örtülmez */
+function soruyaGit(soru: Element | null, block: ScrollLogicalPosition): void {
+  const yaprak = seridiOlc(soru);
+  gorunureGetir(soru, soru && yaprak && soru.getBoundingClientRect().height > acikBoy(yaprak) ? 'end' : block);
+}
 
 /**
  * Etiket bas (mağaza, `etiket` özelliği): ürün okutulur, aranır ya da toplu eklenir; rulo etiketi kasadaki USB yazıcıdan
  * çıkar. Etiketteki fiyat her zaman kasanın o anda aldığı fiyattır: ekran gördüğü fiyatı gönderir, sunucu kendi kaydıyla
  * karşılaştırır ve kendi kaydından basar. Basımı başlayan satırlar listeden düşer, iş kendi kartında sürer; o sırada okutulan
- * ürün sonraki listeyi başlatır. İki girişi var: satış ekranının İşlemler menüsü ve Yönetim › Etiket
+ * ürün sonraki listeyi başlatır. İki etiket var: ürün etiketi ve (yalnız indirimdeki ürüne) indirim etiketi; listede indirimli
+ * ürün varsa hangisinin basılacağı bir kez sorulur, önceden yanıtlanmaz. İki girişi var: satış ekranının İşlemler menüsü ve Yönetim › Etiket
  */
 export default function EtiketPage() {
   const t = useEtiketT();
@@ -74,6 +108,7 @@ export default function EtiketPage() {
     placeholderData: keepPreviousData,
   });
   const bilgi = useMemo(() => new Map<string, UrunBilgisi>(urunler.data?.etiketler.map((e) => [e.productId, e])), [urunler.data]);
+  useEffect(() => indirimliKalmadiysaUnut(bilgi), [satirlar, bilgi, yanit]);
 
   // Okutma: pencere açıkken ürün eklenmez (kasiyer pencereye bakıyor), kısa bir sözle söylenir
   const okut = async (kod: string) => {
@@ -95,26 +130,39 @@ export default function EtiketPage() {
     const odak = document.activeElement;
     if (odak instanceof HTMLInputElement && odak.closest('[data-etiket-listesi]')) odak.blur();
     const sonuc = etiketEkle(id);
-    if (sonuc !== 'listeDolu') setAranan(id);
+    if (sonuc !== 'listeDolu') setAranan({ id, eklendi: true });
     if (sonuc === 'eklendi') return;
     uyar();
     toast.warn(sonuc === 'urunDolu' ? t('etiket.liste.enCok', { n: KOPYA_EN_COK }) : t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
   };
   // Okutulan ya da dokunulan satır ve önizlemesi görünür yere gelir: uzun listede ekranın dışında kalırdı. Yeni ürünün
-  // önizlemesi yanıtı gelince açılır, o zaman yeniden bakılır
+  // önizlemesi yanıtı gelince açılır, o zaman yeniden bakılır. Etiket sorusu yanıt beklerken eklenen ürünün satırı soruyu
+  // ekrandan çıkaracaksa soru gelir, satır hemen altında başlar: okutup basmaya kaydırma eklenmez
   const genis = useMediaQuery('(min-width: 64rem)');
-  const [aranan, setAranan] = useState<string | null>(null);
+  const telefon = useMediaQuery('(max-width: 47.99rem)');
+  const [aranan, setAranan] = useState<{ id: string; eklendi: boolean } | null>(null);
   const sec = useCallback((id: string) => {
     etiketSec(id);
-    setAranan(id);
+    setAranan({ id, eklendi: false });
   }, []);
   const yanSutun = useRef<HTMLDivElement>(null);
+  const soruAlani = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!aranan) return;
-    gorunureGetir(document.querySelector(`[data-etiket-listesi] [data-urun="${CSS.escape(aranan)}"] [data-satir-ust]`), 'nearest');
+    const satir = document.querySelector(`[data-etiket-listesi] [data-urun="${CSS.escape(aranan.id)}"] [data-satir-ust]`);
+    const soru = aranan.eklendi && yanit === null ? soruAlani.current : null;
+    if (satir && soru && soruyuGizler(satir, soru)) soruyaGit(soru, 'start');
+    else gorunureGetir(satir, 'nearest');
     yanSutun.current?.scrollTo({ top: 0 });
-    if (bilgi.has(aranan)) setAranan(null);
-  }, [aranan, bilgi]);
+    if (bilgi.has(aranan.id)) setAranan(null);
+  }, [aranan, bilgi, yanit]);
+  // Toplu ekleme etiket sorusunu görünür yere getirir (telefonda yaprağın başına, listeyle birlikte). Ürünlerin bilgisi gelince bakılır (soru ondan sonra çizilir)
+  const [topluEklendi, setTopluEklendi] = useState(false);
+  useEffect(() => {
+    if (!topluEklendi || !satirlar.every((s) => bilgi.has(s.productId))) return;
+    setTopluEklendi(false);
+    if (yanit === null) soruyaGit(soruAlani.current, telefon ? 'start' : 'nearest');
+  }, [topluEklendi, satirlar, bilgi, telefon, yanit]);
   // Geniş ekranda önizleme ve yazıcı listenin yanında yapışık durur, sığmazsa kendi içinde kayar: boyu yaprağınki
   useEffect(() => {
     const el = yanSutun.current;
@@ -189,25 +237,23 @@ export default function EtiketPage() {
     if (!(document.activeElement instanceof HTMLInputElement)) el.focus({ preventScroll: true });
   }, [gosterilecek, isId, isAsamasi]);
 
-  // Telefonda bildirim yapışkan basma şeridinin üstünde durur: boyu html'de --action-bar-h (lib/toast.tsx). Sökülünce silinir
+  // Şeridin boyu değiştikçe yazılır, sökülünce silinir
   const measureActionBar = useCallback((el: HTMLDivElement | null) => {
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const root = document.documentElement;
-    const ro = new ResizeObserver(() => root.style.setProperty('--action-bar-h', `${Math.ceil(el.getBoundingClientRect().height)}px`));
+    const ro = new ResizeObserver(() => seridiYaz(el));
     ro.observe(el);
     return () => {
       ro.disconnect();
-      root.style.removeProperty('--action-bar-h');
+      document.documentElement.style.removeProperty('--action-bar-h');
     };
   }, []);
 
   const gorunen = satirlar.find((s) => s.productId === secili) ?? satirlar[0];
   const kayit = gorunen && bilgi.get(gorunen.productId);
-  const etiket = useMemo(() => (gorunen ? satirinEtiketi(gorunen, kayit, yanit) : null), [gorunen, kayit, yanit]);
+  const etiketler = useMemo(() => (gorunen ? satirinEtiketleri(gorunen, kayit, yanit) : []), [gorunen, kayit, yanit]);
   const basilanAyar = ekran?.ayar;
   const olcu = useMemo(() => basilanAyar && baskiOlcusu(basilanAyar), [basilanAyar]);
   const yaziciAlani = useRef<HTMLDivElement>(null);
-  const soruAlani = useRef<HTMLDivElement>(null);
 
   if (durum.isError && !ekran) return <ErrorState large title={t('etiket.yuklenemedi')} error={durum.error} onRetry={() => void durum.refetch()} retrying={durum.isFetching} />;
   if (!ekran || !olcu) return <PageLoading />;
@@ -234,7 +280,8 @@ export default function EtiketPage() {
   ];
   const engel = engeller.find(([var_]) => var_);
   const gotur = (alan: RefObject<HTMLDivElement | null>) => {
-    gorunureGetir(alan.current, 'start');
+    if (alan === soruAlani) soruyaGit(alan.current, 'start');
+    else gorunureGetir(alan.current, 'start');
     alan.current?.focus({ preventScroll: true });
   };
 
@@ -266,9 +313,40 @@ export default function EtiketPage() {
     }
   };
 
+  const gorunenUrun = kayit?.urun;
+  const indirimNotu = basilir(gorunenUrun) && !gorunenUrun.eski ? <IndirimNotu u={gorunenUrun} fiyatVerir={can('menu.yonet')} /> : undefined;
+
+  // Dar ekranda önizleme seçili satırın içinde
+  const onizleme = !genis && etiketler.length > 0 && (
+    <>
+      <EtiketResimleri etiketler={etiketler} ayar={ayar} />
+      {indirimNotu}
+    </>
+  );
+
+  // Basma düğmesi ve nedeni her genişlikte ekranın altında yapışık durur, zeminde yüzen kart (Roller ve yetkiler'in kaydetme
+  // şeridi gibi): geniş ekranda listenin sütununda, dar ekranda sayfanın sonunda
+  const serit = satirlar.length > 0 && (
+    <div ref={measureActionBar} data-action-bar="" className="pointer-events-none sticky bottom-0 z-10 pb-3">
+      <div className="pointer-events-auto rounded-[var(--r-card)] border border-[var(--card-line)] bg-[var(--admin-surface)] px-4 py-3 shadow-[var(--shadow-lift)] sm:px-5">
+        <Button variant="primary" size="lg" block wrap data-etiket-bas loading={gonderiliyor} disabled={!n || !!engel || eksik} onClick={() => void bas()}>
+          {n ? t(m ? 'etiket.basIndirimli' : 'etiket.bas', { n, m }) : t('etiket.basBos')}
+        </Button>
+        {engel &&
+          (engel[2] ? (
+            <button type="button" data-etiket-engel onClick={() => gotur(engel[2]!)} className="-mb-2 mt-1 flex min-h-11 w-full items-center text-left text-[13px] text-muted underline underline-offset-2">
+              {engel[1]}
+            </button>
+          ) : (
+            <p className="mt-2 text-[13px] text-muted">{engel[1]}</p>
+          ))}
+      </div>
+    </div>
+  );
+
   return (
-    <Stage float leafLabel={t('etiket.baslik')} leafClassName="scroll-pb-28">
-      <div className="lp-leaf-pad mx-auto w-full max-w-6xl space-y-4">
+    <Stage float leafLabel={t('etiket.baslik')} leafClassName="scroll-pb-[calc(var(--action-bar-h,0px)+1rem)]">
+      <div data-toast-ust="" className="lp-leaf-pad mx-auto w-full max-w-6xl space-y-4">
         <PageHeader
           title={t('etiket.baslik')}
           subtitle={t(yazici.sanal ? 'etiket.demoNotu' : 'etiket.altBaslik')}
@@ -278,12 +356,12 @@ export default function EtiketPage() {
           <div className="min-w-0 space-y-4">
             {((is && is.id !== kapatilan) || yazici.yarim) && (
               <div ref={isAlani} tabIndex={-1} className="scroll-mt-4 space-y-4 outline-none">
-                {is && is.id !== kapatilan && <IsKarti is={is} yazici={yazici} ayarlar={ayarlar} />}
+                {is && is.id !== kapatilan && <IsKarti is={is} yazici={yazici} ayarlar={ayarlar} onListeye={() => setTopluEklendi(true)} />}
                 {yazici.yarim && <YarimUyarisi />}
               </div>
             )}
             {!ekran.gunAcik && !!boot.integrations.menuYenile && <Notice tone="warn">{t('etiket.gunKapali')}</Notice>}
-            <UrunEkle onEkle={ekle} onKod={(kod) => void okut(kod)} />
+            <UrunEkle onEkle={ekle} onKod={(kod) => void okut(kod)} onToplu={() => setTopluEklendi(true)} />
             {!!boot.integrations.menuYenile && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
                 <Button size="lg" icon={<RefreshCw className="size-4" />} loading={yenileniyor} onClick={() => void yenile()}>
@@ -313,11 +391,11 @@ export default function EtiketPage() {
                 <>
                   {indirimde.length > 0 && (
                     <div ref={soruAlani} tabIndex={-1} className="scroll-mt-4 outline-none">
-                      <Notice tone="info" className="mx-5 mt-4" title={t('etiket.soru', { n: indirimde.length })}>
-                        <div className="mt-2 flex flex-wrap gap-2">
+                      <Notice tone="info" className="mx-3 mt-4 sm:mx-5" title={t('etiket.soru', { n: indirimde.length })}>
+                        <div role="group" data-etiket-soru aria-label={t('etiket.soru', { n: indirimde.length })} className="mt-2 grid grid-cols-2 gap-2 sm:flex">
                           {[true, false].map((v) => (
-                            <Button key={String(v)} size="lg" aria-pressed={yanit === v} variant={yanit === v ? 'ink' : 'secondary'} ring={false} onClick={() => etiketYaniti(v)}>
-                              {t(v ? 'etiket.evet' : 'etiket.hayir')}
+                            <Button key={String(v)} size="lg" wrap className="max-sm:px-2" aria-pressed={yanit === v} variant={yanit === v ? 'ink' : 'secondary'} ring={false} onClick={() => etiketYaniti(v)}>
+                              {t(v ? 'etiket.tur.indirim' : 'etiket.tur.urun')}
                             </Button>
                           ))}
                         </div>
@@ -326,33 +404,20 @@ export default function EtiketPage() {
                     </div>
                   )}
                   {urunler.isError && <ErrorState compact title={t('etiket.yuklenemedi')} error={urunler.error} onRetry={() => void urunler.refetch()} retrying={urunler.isFetching} />}
-                  <EtiketSatirlari satirlar={satirlar} bilgi={bilgi} yanit={yanit} secili={gorunen?.productId ?? null} olcu={olcu} fiyatVerir={can('menu.yonet')} onSec={sec} onizleme={!genis && etiket ? <EtiketTuvali etiket={etiket} ayar={ayar} /> : undefined} />
+                  <EtiketSatirlari satirlar={satirlar} bilgi={bilgi} yanit={yanit} secili={gorunen?.productId ?? null} olcu={olcu} onSec={sec} onizleme={onizleme} />
                 </>
               )}
-              {/* Uzun listede düğme ve nedeni altta yapışık kalır */}
-              <div ref={measureActionBar} data-action-bar="" className="sticky bottom-0 z-10 space-y-2 rounded-b-[var(--r-card)] border-t border-[var(--admin-divider)] bg-[var(--admin-surface)] px-5 py-3">
-                <Button variant="primary" size="lg" block wrap data-etiket-bas loading={gonderiliyor} disabled={!n || !!engel || eksik} onClick={() => void bas()}>
-                  {n ? t(m ? 'etiket.basIndirimli' : 'etiket.bas', { n, m }) : t('etiket.basBos')}
-                </Button>
-                {engel &&
-                  satirlar.length > 0 &&
-                  (engel[2] ? (
-                    <button type="button" data-etiket-engel onClick={() => gotur(engel[2]!)} className="flex min-h-11 w-full items-center text-left text-[13px] text-muted underline underline-offset-2">
-                      {engel[1]}
-                    </button>
-                  ) : (
-                    <p className="text-[13px] text-muted">{engel[1]}</p>
-                  ))}
-              </div>
             </Card>
+            {genis && serit}
           </div>
           <div ref={yanSutun} className="min-w-0 space-y-4 lg:sticky lg:top-0 lg:-m-1 lg:overflow-y-auto lg:p-1">
-            {genis && <EtiketOnizlemesi etiket={etiket} ayar={ayar} />}
+            {genis && <EtiketOnizlemesi etiketler={etiketler} ayar={ayar} not_={indirimNotu} />}
             <div ref={yaziciAlani} tabIndex={-1} className="scroll-mt-4 outline-none">
-              <YaziciKarti ekran={ekran} ayarlar={ayarlar} etiket={etiket} />
+              <YaziciKarti ekran={ekran} ayarlar={ayarlar} etiket={etiketler[0] ?? null} />
             </div>
           </div>
         </div>
+        {!genis && serit}
       </div>
     </Stage>
   );

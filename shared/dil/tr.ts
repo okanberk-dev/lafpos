@@ -2380,6 +2380,8 @@ export const tr = {
   'etiket.anahtarKelimeler': 'etiket barkod raf fiyat indirim yazıcı rulo',
   'etiket.menuIpucu': 'Raf ve ürün etiketi, fiyatı kasadaki gibi',
   'etiket.ekle.indirimli': 'İndirimdekiler',
+  'etiket.tur.urun': 'Ürün etiketi',
+  'etiket.tur.indirim': 'İndirim etiketi',
   'etiket.yenile': 'Ürünleri yenile',
   'etiket.yazici.hizala': 'Etiketi hizala',
   'etiket.denemeEtiketi': 'Deneme etiketi',

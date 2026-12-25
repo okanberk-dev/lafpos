@@ -777,7 +777,8 @@ ve aynı kurallardan çizilir. Yeni ekran önce bu parçalara bakar, kendi denet
   tonda da (başarı, bilgi, uyarı, hata) durum rengi yalnız ikon karosunda: açık karo (yeşil, pembe kırmızı, sarı), üstünde mürekkep
   işaret (tik, çarpı, ünlem, i); bilgi renksiz. Kart yerine oturunca karo belirir, işaret çizilerek gelir (yalnız CSS,
   `.toast-tile`; hareket azaltmada hemen yerinde). Eylem ("Geri al") küçük yumuşak düğme; koyu temada yüzen yüzey. Telefonda alt sekme çubuğunun üstünde, ev çubuğu payıyla; alt eylem şeridi olan
-  ekranda (`data-action-bar`: adisyonun Gönder / Ödeme şeridi) şeridin de üstünde. Tablet ve bilgisayarda üst ortada.
+  ekranda (`data-action-bar`: adisyonun Gönder / Ödeme şeridi) şeridin de üstünde. Tablet ve bilgisayarda üst ortada;
+  `data-toast-ust` işaretli ekranda (Etiket bas) telefonda da, alttaki soru ve liste örtülmesin.
   "Geri al" gibi tek eylem taşıyabilir, eylem bir kez çalışır; hata ve uyarı hemen okunur ve daha uzun kalır.
 - **Kapanış hatırlatması** (`src/components/ClosingReminder.tsx`, 25 Kasım 2026, sahibin isteği): geçici bildirim değil,
   duran kart ve **kabuğun akışında**: ekran sütununun dibinde, ana alanın altında; ekranın üstüne binmez, kart varken ana

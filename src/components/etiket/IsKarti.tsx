@@ -19,9 +19,10 @@ export const ETIKET_DURUM_KEY = ['etiket', 'durum'];
 /**
  * Yazıcıdaki iş: ilerleme, yazıcının beklediği (kâğıt, şerit, kapak, yanıt), yarıda kalan işin sorusu ve kapanan işin sonucu.
  * "Basıldı" denmez, "yazıcıya gönderildi" denir: kâğıda çıkanı kasa görmez. Süren işten başkasında başladığı saat yazar,
- * kapanan işin kartı kapatılabilir. `ayarlar`: kişi yazıcıyı ayarlayabilir (hizalama)
+ * kapanan işin kartı kapatılabilir. `ayarlar`: kişi yazıcıyı ayarlayabilir (hizalama). `onListeye`: ürünler listeye geri
+ * geldi
  */
-export function IsKarti({ is, yazici: y, ayarlar }: { is: EtiketIsiDTO; yazici: EtiketYaziciDurumuDTO; ayarlar: boolean }) {
+export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDTO; yazici: EtiketYaziciDurumuDTO; ayarlar: boolean; onListeye?: () => void }) {
   const t = useEtiketT();
   const qc = useQueryClient();
   const [mesgul, setMesgul] = useState(false);
@@ -48,13 +49,14 @@ export function IsKarti({ is, yazici: y, ayarlar }: { is: EtiketIsiDTO; yazici: 
     if (eklenen === null) toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
     else if (eklenen) toast.ok(eklendi(eklenen));
     else toast.info(t('etiket.ekle.hepsiVar'));
+    if (eklenen) onListeye?.();
   };
-  // Fiyatı değişen ürünün çıkan etiketleri de geçersiz: bütün sayısıyla yeniden listeye girer
+  // Fiyatı değişen ürünün çıkan etiketleri de geçersiz (atılır): bütün sayısıyla yeniden listeye girer
   const degisenler = new Set(is.atlanan.filter((a) => a.neden === 'degisti').map((a) => a.productId));
   const kalan = is.kalan.reduce((x, s) => x + s.kopya, 0);
   // Yarıda kalan iş yazıcı hazır olunca sürer. Yarım etiketin sözü ve düğmesi kartın altında (YarimUyarisi)
   const engel: Soz | null = is.asama !== 'yarida' || y.yarim ? null : !y.bagli ? (kopukSozu(y) ?? ['etiket.once.yazici']) : y.deneme ? [denemeSozu(y.deneme, ayarlar)] : !y.dil ? [dilSozu(ayarlar)] : null;
-  const cikan = (degisti: boolean) => is.atlanan.filter((a) => a.gonderilen && (a.neden === 'degisti') === degisti).map((a) => t('etiket.is.eskiAdet', { ad: a.ad, n: a.gonderilen }));
+  const cikan = (degisti: boolean) => is.atlanan.filter((a) => a.gonderilen && (a.neden === 'degisti') === degisti).map((a) => t(degisti ? 'etiket.is.eskiFiyatla' : 'etiket.is.eskiAdet', { ad: a.ad, n: a.gonderilen }));
 
   const baslik =
     is.asama === 'yarida' ? t('etiket.is.yarida', { n, toplam }) : is.asama === 'bitti' ? t('etiket.is.bitti', { n }) : is.asama === 'iptal' ? t('etiket.is.iptal', { n, toplam }) : t('etiket.is.gonderilen', { n, toplam });
