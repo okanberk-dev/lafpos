@@ -276,7 +276,7 @@ describe('mağaza kasasında (Kenya, stok açık): defter', () => {
     await h.ok('patron', 'POST', '/cash/day/close', { countedCash: x.summary?.expectedCash ?? 0 });
     // Kasa, mağazanın stoğunu silecek bitirmeyi reddeder (tests/deneme-stok-bekcisi.test.ts); silmenin stok adımları doğrudan
     const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
-    expect([ret.status, ret.json.code]).toEqual([409, 'stok_korunuyor']);
+    expect([ret.status, ret.json.code]).toEqual([409, 'sayfa_eski']);
     await stoguBosalt();
     expect(client.db.select().from(client.schema.stockMoves).all()).toEqual([]);
     expect(client.db.select().from(client.schema.stockBalances).all()).toEqual([]);

@@ -335,7 +335,9 @@ const ESKI: [DilAnahtari, string][] = [
   ['ayarlar.deneme.notMagaza', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur. Denemeniz bitince aşağıdaki düğmeyle gerçek kullanıma geçin; deneme kayıtları silinir, kurulumunuz ({kurulum}) kalır.'],
   ['ayarlar.deneme.sayacMagaza', 'Şu ana kadar: {adisyon} satış, {odeme} ödeme, {gun} gün'],
   // 0.105.1: stoğu korunan mağazanın kartı (yeni metin)
-  ['ayarlar.deneme.notKorunan', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur.'],
+  ['ayarlar.deneme.notKorunan', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur.'],  // Denemeyi stoğu koruyarak bitiren sürümün kartları
+  ['ayarlar.deneme.notStoklu', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir: Asil yönetim paneline gitmez, {yazarkasa}giriş ekranında örnek PIN’ler durur. Denemeniz bitince aşağıdaki düğmeyle gerçek kullanıma geçin; yalnız deneme satışları silinir, stok, sayımlar, müşteriler ve kurulumunuz ({kurulum}) kalır.'],
+  ['ayarlar.deneme.gecisStoklu', 'Stok ve sayımlar kalır.'],
 ];
 
 describe('sözlük', () => {

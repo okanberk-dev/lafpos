@@ -556,7 +556,8 @@ export interface DenemeStatusDTO {
    */
   ilkPersonel?: { rol: 'patron' | 'mudur' | 'kasiyer'; ad: string }[];
   /**
-   * Bitirme ve geçişi tamamlama reddedilir: mağazanın sayımı ve stoğu korunuyor (server/services/stok.ts `korunacakStok`).
+   * Mağazanın sayımı ve stoğu korunuyor (server/services/stok.ts `korunacakStok`): eski yol (`POST /api/admin/deneme/bitir`)
+   * reddeder. Yeni pencere `stokKorunur`'a bakar; bu alanı stoğu koruyan yolu bilmeyen eski sayfa okur ve düğme göstermez.
    * Kafede ve stoğu kapalı mağazada alan yok
    */
   bitirilemez?: 'stok_korunuyor';
@@ -565,7 +566,14 @@ export interface DenemeStatusDTO {
    * aynı kasalarda; eski sunucuda alan yok
    */
   stokKorunur?: true;
+  /** Stoğu koruyarak bitirmenin şimdiki engeli (yalnız uygulanmış stok belgesi varken); gün açıkken de bilinir */
+  stokEngel?: 'stok_kapali' | 'panel_eski' | 'sayim_ayrintisi';
+  /** Temiz başlangıç (stoğu da silen, yazılı onaylı yol) sunulabilir: gerçek gün ve gerçek kipte uygulanmış belge yok */
+  stokSilinebilir?: true;
 }
+
+/** Kasanın deneme ve gerçek günleri */
+export type DenemeGunleriDTO = Pick<DenemeStatusDTO, 'finalizeOnly' | 'realDays' | 'trialDays' | 'earlyRealDays' | 'provenRealDays'>;
 
 /** Deneme satışları silinince adedi değişecek ya da rafta bakılacak ürün */
 export interface DenemeStokSatiriDTO {
@@ -604,6 +612,31 @@ export interface DenemeStokOnizlemeDTO extends DenemeStokSayilariDTO {
   listeGorulmeli: boolean;
   /** Düzeltmesi panele yazılamayan ürünlerin adları (stok kasada doğru, panelin sayım raporunda eski fark kalır) */
   panelDisi: string[];
+  /**
+   * Pencerenin yalnız sıfırdan büyükken yazdığı sayılar: borcu, damgası ya da ziyareti değişecek müşteri; silinecek denetim
+   * satırı, yazarkasa fişi ve paket platformu siparişi; kalacak rezervasyon
+   */
+  ek: { musteri: number; denetim: number; fis: number; platform: number; rezervasyon: number };
+  /** Yarım kalmış geçişin gün aralıkları, durum yanıtındaki adlarıyla: pencere günleri de sayılarla aynı anda okunmuş hâlden yazar */
+  gunler: DenemeGunleriDTO;
+}
+
+/**
+ * Temiz başlangıcın önizlemesi (GET /api/admin/deneme/temiz-baslangic; yalnız patron): stok dahil silinecek her şeyin sayısı,
+ * mağaza stoğu açık da kapalı da olsa tablodaki gerçek sayı
+ */
+export interface DenemeTemizOnizlemeDTO {
+  parmak: string;
+  /** Silinecek stok belgeleri, eldeki adetler ve müşteriler */
+  stok: DenemeStokSayilariDTO['kalan'];
+  silinen: DenemeStokSayilariDTO['silinen'];
+  /** Stok hareketi satırı */
+  hareket: number;
+  rezervasyon: number;
+  /** Yazarkasa fişi, paket platformu siparişi ve denetim kaydı satırı */
+  fis: number;
+  platform: number;
+  denetim: number;
 }
 
 export interface OrderItemDTO {

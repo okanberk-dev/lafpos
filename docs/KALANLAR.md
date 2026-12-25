@@ -113,19 +113,21 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   yeniden oynatmayla özellik testi hazır; deneme bitişi ve gün silme kullanır (0.111.0); bakiye ve hareketler aynı kalır.
 - **Deneme bitirme ve gün silme mağazanın sayımını ve stoğunu korur: bitti** (0.105.1, göç yok, profil seviyesi 14; dal
   `deneme-stok-bekcisi`, #448; docs/03 §4.3): stok tutan mağazada "Denemeyi bitir" ve "Geçişi tamamla", sayım uygulanmışsa
-  stok hareketi olan günün silinmesi 409 `stok_korunuyor`. Kafe ve stoksuz mağaza aynı. Eski bitirme yolu o
-  kasada kapalı kalır; gün silmenin reddi seviye 4 ile kalkar.
+  stok hareketi olan günün silinmesi 409. Kafe ve stoksuz mağaza aynı. Eski bitirme yolu o
+  kasada kapalı kalır (0.112.0'dan beri `sayfa_eski`); gün silmenin reddi seviye 4 ile kalktı (0.112.0).
 - **Deneme bitişini panele sırayla bildiren kuyruk, yazıldı** (0.109.0, göç yok; dal `deneme-devir-kuyrugu`, #450; docs/03 §4l
   "Denemenin devri"): kasa ile panelin stok seviyesi 4 olana kadar uykudadır, bugünkü istekler değişmez. Panel eşi lafmaliyet
-  #625. Mesajı stoğu koruyarak bitiren akış yazar (0.111.0); seviye 4 bitirme
-  penceresiyle açılacak.
+  #625. Mesajı stoğu koruyarak bitiren akış yazar (0.111.0); seviye 4 bitirme penceresiyle açıldı (0.112.0).
 - **Deneme bitince yalnız deneme satışlarını silen bitiş, yazıldı** (0.111.0, göç yok; dal `sayim-koruyan-bitis`, #453; docs/03
-  §4.3 "Stoğu koruyarak bitirme"): uç, önizleme, CSV, gün silmenin düzeltmesi ve geçmişteki düzeltme satırı hazır; kasa seviye 3
-  konuştukça belgesi olan mağazada uç `panel_eski` der. Kalan: bitirme penceresi ve seviye 4 (sonraki dilim, panel seviye 4'ü duyurunca).
-- **Eksik stok belgelerini geri getirme, yazıldı** (0.112.0, göç yok; dal `stok-belgesi-geri-getir`, #456; docs/03 §4k): panelde
+  §4.3 "Stoğu koruyarak bitirme"): uç, önizleme, CSV, gün silmenin düzeltmesi ve geçmişteki düzeltme satırı hazır; penceresi
+  0.112.0'da.
+- **"Denemeyi bitir" penceresi mağazada neyin kaldığını ve neyin silindiğini sayılarla gösterir, yazıldı** (0.112.0, göç yok, profil
+  seviyesi 14; dal `deneme-bitir-penceresi`, #455; docs/03 §4.3 "Pencere", "Temiz başlangıç"): kasa stok belgelerinde seviye 4'ü
+  bilir; panel seviye 3 konuştuğu sürece istekler 0.111.0'daki gibidir ve pencere nedenini yazar. Panelin 0.158.0'ı yayında olmadan
+  birleşmez. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir".
+- **Eksik stok belgelerini geri getirme, yazıldı** (0.113.0, göç yok; dal `stok-belgesi-geri-getir`, #456; docs/03 §4k): panelde
   duran ama kasada olmayan sayım, mal kabul, çıkış ve transfer eski anlarıyla geri gelir; önce önizleme ve yedek, aynı belge iki
-  kez yazılmaz. Kasa seviye 3 konuştukça pencere "henüz açılmadı" der. Kalan: seviye 4'ü açan sürümde sahte panelle uçtan uca
-  tarayıcı akışı.
+  kez yazılmaz. Panel seviye 3 konuştukça pencere "henüz açılmadı" der. Kalan: sahte panelle uçtan uca tarayıcı akışı.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.

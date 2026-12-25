@@ -239,3 +239,14 @@ export async function stokluKasa(bas = Date.parse('2026-12-10T06:00:00Z')) {
   return { h, c, db, schema, tx, sb, bd, ayar, panel, u, giden, soru, gonder, liste, fis, say, uygulanan, satis, iptal, gunAc, gunKapat, bakiye, depoda, satirlari, goruntu, yedekler, kaydet, ilerle, ertesiGun, simdi: () => simdi, profiliKur, cleanup, nakit, cari };
 }
 export type StokluKasa = Awaited<ReturnType<typeof stokluKasa>>;
+
+/** Pencerenin stok ve satış dışındaki sayılarına birer kayıt: var olan bir satışın denetim satırı, yazarkasa fişi ve paket siparişi; rezervasyon */
+export function ekKayitEkle(k: StokluKasa, tur: 'denetim' | 'fis' | 'platform' | 'rezervasyon'): void {
+  const { auditLog, fiscalReceipts, orders, platformOrders, reservations } = k.schema;
+  const orderId = k.db.select({ id: orders.id }).from(orders).orderBy(orders.id).all()[0]!.id;
+  const [id, at] = [`EK-${tur}`, k.simdi()];
+  if (tur === 'denetim') k.db.insert(auditLog).values({ at, action: 'order.ornek', orderId, message: 'Örnek satır' }).run();
+  else if (tur === 'fis') k.db.insert(fiscalReceipts).values({ id, orderId, provider: 'simulator', mode: 'liste', status: 'tamamlandi', amount: 1000, items: [], basket: {}, createdAt: at, updatedAt: at }).run();
+  else if (tur === 'platform') k.db.insert(platformOrders).values({ id, platform: 'getir' as never, externalId: id, payload: {} as never, receivedAt: at, orderId }).run();
+  else k.db.insert(reservations).values({ id, date: '2026-12-24', time: '12:00', name: 'Örnek Kişi', createdAt: at }).run();
+}

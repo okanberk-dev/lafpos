@@ -194,8 +194,22 @@ Deneme bitince patron: her ekranın üstündeki deneme şeridinde **Denemeyi bit
 önce gün sonunu ister) ya da Yönetim › Ayarlar ve yedek › Deneme modu › **Denemeyi bitir, gerçek kullanıma başla**;
 ikisi aynı pencereyi açar.
 Yalnız patron görür ve çalıştırır; kendi PIN'iyle onaylar. Açık gün varken (önce gün sonu) ve deneme dışında kapanmış
-gerçek gün varken çalışmaz. Stok tutan mağazada da çalışmaz: sayımlar ve stok korunur, pencere bunu söyler ve hiçbir şey
-silinmez (0.105.1; `docs/03-ENTEGRASYON.md` §4.3).
+gerçek gün varken çalışmaz.
+
+**Stok tutan mağazada yalnız deneme satışları silinir** (0.112.0; `docs/03-ENTEGRASYON.md` §4.3). Sayımlar, mal kabuller, stok
+çıkışları, depo transferleri, ürünler ve müşteriler kalır. Sırası:
+
+1. Gün sonunu alın, sonra Yönetim › Stok › **Panelden belgeleri al**: bekleyen belge ve kırmızı uyarı kalmasın. Pencere "Deneme şimdi
+   bitirilemez" derse altındaki cümle neye basılacağını ve neyin bekleneceğini yazar.
+2. **Denemeyi bitir**'i açın. Yeşil kutuda kalan sayım, belge, ürün ve adet, kırmızı kutuda silinecek satışlar yazar. Yeşil
+   sayılardan biri beklediğinizden azsa pencereyi kapatın: hiçbir şey silinmemiştir.
+3. Eldeki adedi değişecek ürünlerin listesine bakın, **CSV indir** ile saklayın. "Kasa karar veremedi, rafta sayın" yazanlar önce gelir;
+   varsa **Listeyi gördüm** işaretlenmeden bitmez.
+4. PIN'inizi yazıp **Yalnız satışları sil, gerçek kullanıma başla**'ya basın. Rafta bakılacak ürün varsa kasa adlarını son bir kez söyler.
+
+Pencerenin en altındaki kapalı **Stoku da sil (temiz başlangıç)** satırı stoğu da siler; yalnız sayımlar da denemeyse
+kullanılır. Silinecek sayıları gösterir, "STOKU SİL" yazılmadan ve PIN girilmeden çalışmaz, gerçek gün varken görünmez.
+Aşağıdaki silme listesi kafenin ve temiz başlangıcındır.
 
 **Yeni kasada önce asıl yönetici ve şube (28 Kasım 2026; `docs/03-ENTEGRASYON.md` §4d).** Pencere önce kasanın durumunu
 sorar. Kasa yeniyse (gerçek gün yok, şube kilitli değil, eski kasa değil) ve panelin kasa açılışı varsa üç adım olur:

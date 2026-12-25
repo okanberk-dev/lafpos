@@ -40,6 +40,7 @@ import { backupNamed, backupNow, dogrulanmisYedek, yedegiBirak } from '../jobs';
 import { type AppEnv, assertNotLocked, type AuthUser, can, clearFailures, clientKey, hashPin, isValidPin, recordFailure, recordPinChoice, requirePermission, sessionsChanged } from '../lib/auth';
 import { checkFinish, denemeStatus, finishDeneme, isSamplePin, isSamplePinHash } from '../services/deneme';
 import { denemeStokOnizlemesi, denemeyiStokluBitir, stokluBitirmeDenetimi } from '../services/deneme-stoklu';
+import { temizBaslat, temizDenetimi, temizOnizleme } from '../services/deneme-temiz';
 import { kasaBakim, setKasaBakim } from '../lib/kasa-bakim';
 import { kapanisSaatiDegisti, kasaBilgisayariDestekli, kasaBilgisayariGorunumu, kasaBilgisayariniDegistir } from '../lib/kasa-bilgisayari';
 import { KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi } from '@shared/kasa-bilgisayari';
@@ -2575,6 +2576,38 @@ adminRoutes.post('/deneme/bitir-stoklu', async (c) => {
     throw new HttpError(500, ileti('hata.yedek.alinamadi'), 'backup_failed');
   }
   const result = denemeyiStokluBitir(user, input, backup);
+  if (result.already) yedegiBirak(backup);
+  else sessionsChanged();
+  return c.json(result);
+});
+
+// Temiz başlangıç: denemeyi mağazanın stoğunu ve sayımlarını da silerek bitirme (services/deneme-temiz.ts). Kendi ucu, kendi
+// parmak izi ve yazılı onayı vardır; yukarıdaki uçların hiçbiri stoğu silmez
+
+adminRoutes.get('/deneme/temiz-baslangic', (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'ayar.yonet');
+  return c.json(temizOnizleme(user));
+});
+
+/** Sıra `bitir-stoklu` gibi: PIN → yazılı onay ve retler → ladmin kapısı → doğrulanmış yedek → tek işlemde silme */
+adminRoutes.post('/deneme/temiz-baslangic', async (c) => {
+  const user = c.get('user');
+  requirePermission(user, 'ayar.yonet');
+  if (user.role !== 'patron') throw new HttpError(403, ileti('hata.deneme.patronBitirir'), 'patron_only');
+  const g = await body(c, z.object({ pin: z.string().max(12), newPin: z.string().max(12).optional(), stokSil: z.boolean().optional(), soz: z.string().max(60).optional(), parmak: z.string().max(64).optional() }));
+  patronPiniDogrula(c, user, g.pin);
+  const input = { newPin: g.newPin || undefined, stokSil: g.stokSil, soz: g.soz, parmak: g.parmak };
+  if (temizDenetimi(user, input).already) return c.json({ already: true, backup: null, deleted: null, closedUsers: [] });
+  ladminKapisi();
+  let backup: string;
+  try {
+    backup = await dogrulanmisYedek('deneme-oncesi');
+  } catch (e) {
+    console.error('[deneme] yedek alınamadı', e);
+    throw new HttpError(500, ileti('hata.yedek.alinamadi'), 'backup_failed');
+  }
+  const result = temizBaslat(user, input, backup);
   if (result.already) yedegiBirak(backup);
   else sessionsChanged();
   return c.json(result);
