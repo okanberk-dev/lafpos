@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { eskiSayfaKarari, yeniAnaBetik } from '@shared/ana-betik';
 import { get, getToken } from './api';
+import { t } from './dil';
 import { useLive } from './live';
 import { toast } from './toast';
 
@@ -157,7 +158,7 @@ export function useBuildWatch(enabled: boolean) {
     try {
       if (!sessionStorage.getItem(MARK)) return;
       sessionStorage.removeItem(MARK);
-      toast.ok('Yeni sürüm kuruldu. Kaldığınız yerden devam edebilirsiniz');
+      toast.ok(t('guncelleme.kurulduDevam'));
     } catch {
       /* depolama yoksa bildirim de yok */
     }

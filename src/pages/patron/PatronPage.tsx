@@ -19,6 +19,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { anomaliMetni, uyariMetni } from '@/lib/anomali-metni';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { placeLabel } from '@/lib/reportLabels';
 import { gunEtiketi, sayi } from '@/lib/rapor-bicim';
 import { useMediaQuery, useTick } from '@/lib/hooks';
 import { onLive } from '@/lib/live';
@@ -543,7 +544,7 @@ export default function PatronPage() {
                       <button type="button" onClick={() => navigate(`/adisyon/${o.id}`)} className={ROW_BUTTON}>
                         <span className="min-w-0">
                           <span className="block truncate text-[15px] font-medium leading-5 text-ink">
-                            {o.place} <span className="font-normal text-muted">#{o.no}</span>
+                            {placeLabel(t, o.place)} <span className="font-normal text-muted">#{o.no}</span>
                           </span>
                           <span className="mt-0.5 block truncate text-xs leading-4 text-muted">
                             {o.waiter ?? t('patron.adisyon.garsonYok')} · {fmtAgo(o.openedAt, now, dil)}

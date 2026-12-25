@@ -232,7 +232,7 @@ export function UpdateCard() {
             </Notice>
           )}
           <DefRow label={t('ayarlar.surum.kurulu')}>
-            {surumEtiketi(d.installed.version, d.installed.commit)}
+            {surumEtiketi(d.installed.version, d.installed.commit, dil)}
             {buildDate(d.installed.build) && <span className="font-normal text-[var(--admin-text-mute)]"> · {buildDate(d.installed.build)}</span>}
           </DefRow>
           {st ? (

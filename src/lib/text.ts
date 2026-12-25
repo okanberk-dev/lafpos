@@ -1,4 +1,4 @@
-import type { Dil } from '@shared/dil';
+import { cevir, type Dil } from '@shared/dil';
 
 /**
  * "·" ayraçlı meta satırı ("3 ürün · 12 dk · Garson"): boş, null ya da false parça düşer, "—" dolgusu yazılmaz.
@@ -38,10 +38,10 @@ export function telHref(p: string): string {
 
 /**
  * Kasanın kendi sürüm etiketi: "AsilPOS 0.4.0 (2ae0a9e)"; commit yoksa (git ile çalışan sunucu) "AsilPOS 0.4.0"; sürüm
- * bilinmiyorsa "Sürüm bilinmiyor". Yalnız görünüm içindir: güncelleme derleme numarasına bakar, sürüm adına değil
+ * bilinmiyorsa "Sürüm bilinmiyor" (ekranın dilinde). Yalnız görünüm içindir: güncelleme derleme numarasına bakar, sürüm adına değil
  */
-export function surumEtiketi(surum: string | null | undefined, commit?: string | null): string {
-  if (!surum) return 'Sürüm bilinmiyor';
+export function surumEtiketi(surum: string | null | undefined, commit?: string | null, dil: Dil = 'tr'): string {
+  if (!surum) return cevir(dil, 'kontrol.kart.surumYok');
   return commit ? `AsilPOS ${surum} (${commit})` : `AsilPOS ${surum}`;
 }
 

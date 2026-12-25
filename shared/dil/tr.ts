@@ -9694,6 +9694,14 @@ export const tr = {
   'cagriEkrani.geliyor': 'Masanıza geliyor',
   'cagriEkrani.getirilecek': 'Masanıza getirilecek',
   'cagriEkrani.uygulama': 'Uygulama',
+
+  // Mağaza İngilizcesi (K1): ekranda dilsiz çizilen metinler
+  'guncelleme.kurulduDevam': 'Yeni sürüm kuruldu. Kaldığınız yerden devam edebilirsiniz',
+  'ui.kopyalanamadi': 'Panoya kopyalanamadı',
+  'hataKaydi.soz.sozReddi': 'sahipsiz söz reddi',
+  'hataKaydi.soz.yakalanmamis': 'yakalanmamış hata',
+  'hataKaydi.soz.sozReddiEkran': 'Sahipsiz söz reddi',
+  'hataKaydi.soz.bilinmeyen': 'Bilinmeyen hata',
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;

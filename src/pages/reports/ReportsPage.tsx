@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { paraOndalikAyraci, tl, tlKesin, tlShort } from '@shared/money';
 import type { OffDeviceTotals } from '@shared/order-calc';
 import type { PlatformId } from '@shared/platforms';
@@ -45,7 +44,7 @@ import { joinMeta } from '@/lib/text';
 import { staleCostsText } from '@/lib/lafmaliyet';
 import { byBusinessHour, hourTitle, PERIOD_LABELS, type PeriodKey, periodLabel, periodRange } from '@/lib/period';
 import { toast } from '@/lib/toast';
-import { lossParts, previousLabel, previousShort } from '@/lib/reportLabels';
+import { lossParts, placeLabel, previousLabel, previousShort, typeLabel } from '@/lib/reportLabels';
 import { REMOTE, REMOTE_REPORTS, storedShop, uzaktanRaporu } from '@/lib/remote';
 import { useProfil } from '@/lib/profilKapisi';
 import { kapiAcik, PROFIL_RAPORLARI } from '@shared/profil-ekranlari';
@@ -453,13 +452,6 @@ interface Summary {
   perGuest: number | null;
 }
 
-/** Satış türünün adı (masa, paket…) ekran dilinde; bilinmeyen tür olduğu gibi */
-const typeLabel = (t: Ceviri, type: string) => (Object.hasOwn(ORDER_TYPE_LABEL, type) ? t(`acikSatis.tur.${type as keyof typeof ORDER_TYPE_LABEL}`) : type);
-/** Sunucunun yazdığı yer: masa adı olduğu gibi, satış türünün Türkçe adı ("Tezgâh") ekran dilinde */
-const placeLabel = (t: Ceviri, place: string) => {
-  const type = (Object.keys(ORDER_TYPE_LABEL) as (keyof typeof ORDER_TYPE_LABEL)[]).find((k) => ORDER_TYPE_LABEL[k] === place);
-  return type ? t(`acikSatis.tur.${type}`) : place;
-};
 /** Sunucunun iade iptaline yazdığı neden ("İade: " + nedeni; server/services/orders.ts `REFUND_VOID`, veri) ekran dilinde */
 const REFUND_VOID = 'İade: ';
 const reasonLabel = (t: Ceviri, reason: string | null) => (reason?.startsWith(REFUND_VOID) ? t('rapor.iadeNedeni', { neden: nedenAdi(reason.slice(REFUND_VOID.length)) }) : reason && nedenAdi(reason));

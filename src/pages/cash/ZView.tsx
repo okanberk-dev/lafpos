@@ -88,7 +88,7 @@ export function ZView({ day, summary, lafmaliyet, title, siliniyor = false, chil
       toast.err(wa.error ? errorMessage(wa.error) : t('kasa.z.metinAlinamadi'));
       return;
     }
-    if (!(await copyText(text))) return;
+    if (!(await copyText(text, t('ui.kopyalanamadi')))) return;
     setWaCopied(true);
     setTimeout(() => setWaCopied(false), 2000);
   };

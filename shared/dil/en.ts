@@ -9508,4 +9508,12 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'cagriEkrani.geliyor': 'On its way to your table',
   'cagriEkrani.getirilecek': 'We’ll bring it to your table',
   'cagriEkrani.uygulama': 'App',
+
+  // Mağaza İngilizcesi (K1): ekranda dilsiz çizilen metinler
+  'guncelleme.kurulduDevam': 'The new version is installed. You can carry on where you left off',
+  'ui.kopyalanamadi': 'Couldn’t copy to the clipboard',
+  'hataKaydi.soz.sozReddi': 'unhandled promise rejection',
+  'hataKaydi.soz.yakalanmamis': 'uncaught error',
+  'hataKaydi.soz.sozReddiEkran': 'Unhandled promise rejection',
+  'hataKaydi.soz.bilinmeyen': 'Unknown error',
 };

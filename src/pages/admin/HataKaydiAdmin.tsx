@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Bug, Copy } from 'lucide-react';
+import { tr } from '@shared/dil';
 import { fmtDateTime } from '@shared/time';
 import { Badge, Card, CARD, EmptyState, PageHeader } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { get } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
-import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { type Ceviri, type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
 
@@ -22,6 +23,16 @@ interface HataSatiri {
 }
 
 const KAYNAK: Record<HataSatiri['kaynak'], string> = { sunucu: 'Sunucu', surec: 'Program', ekran: 'Ekran' };
+
+/**
+ * Kasanın kendi yazdığı sabit sözler (server/index.ts, src/lib/hata-kaydi.ts) ekranın dilinde; hatanın kendi iletisi ve yolu
+ * (veri) olduğu gibi. Kopyalanan destek metni değişmez
+ */
+const SABIT_SOZLER = ['hataKaydi.soz.sozReddi', 'hataKaydi.soz.yakalanmamis', 'hataKaydi.soz.sozReddiEkran', 'hataKaydi.soz.bilinmeyen'] as const satisfies readonly DilAnahtari[];
+const sabitSoz = (t: Ceviri, metin: string): string => {
+  const anahtar = SABIT_SOZLER.find((k) => tr[k] === metin);
+  return anahtar ? t(anahtar) : metin;
+};
 
 /**
  * Destek için düz metin: her satır an, kaynak, yer, ileti ve yığın (kayıtta gövde, PIN ve anahtar yok). Desteğe giden
@@ -44,7 +55,7 @@ export default function HataKaydiAdmin() {
   const q = useQuery({ queryKey: ['admin', 'hata-kaydi'], queryFn: () => get<{ satirlar: HataSatiri[]; son24: number }>('/admin/hata-kaydi'), refetchInterval: 60_000 });
   const satirlar = q.data?.satirlar ?? [];
   const kopyala = async () => {
-    if (await copyText(metinOf(satirlar))) toast.ok(t('hataKaydi.kopyalandi'));
+    if (await copyText(metinOf(satirlar), t('ui.kopyalanamadi'))) toast.ok(t('hataKaydi.kopyalandi'));
   };
   return (
     <div className="space-y-4">
@@ -78,9 +89,9 @@ export default function HataKaydiAdmin() {
                   <span className="tabular-nums">{tarihSaat(s.sonAt, dil)}</span>
                   <Badge tone={s.kaynak === 'ekran' ? 'info' : 'warning'}>{t(`hataKaydi.kaynak.${s.kaynak}`)}</Badge>
                   {s.sayi > 1 && <Badge>{parcala(t('hataKaydi.kez'), { sayi: s.sayi })}</Badge>}
-                  {s.yer && <span className="min-w-0 [overflow-wrap:anywhere]">{s.yer}</span>}
+                  {s.yer && <span className="min-w-0 [overflow-wrap:anywhere]">{sabitSoz(t, s.yer)}</span>}
                 </div>
-                <p className="mt-1 text-sm font-medium text-[var(--admin-text)] [overflow-wrap:anywhere]">{s.ileti}</p>
+                <p className="mt-1 text-sm font-medium text-[var(--admin-text)] [overflow-wrap:anywhere]">{sabitSoz(t, s.ileti)}</p>
                 {s.ayrinti && (
                   <details className="mt-1">
                     <summary className="flex min-h-11 cursor-pointer items-center text-xs text-[var(--admin-text-soft)]">{t('hataKaydi.ayrinti')}</summary>
