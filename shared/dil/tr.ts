@@ -1677,7 +1677,7 @@ export const tr = {
   // Eksik belgeleri geri getirme (docs/03-ENTEGRASYON.md §4k)
   'stok.geri.dugme': 'Eksik stok belgelerini geri getir',
   'stok.geri.uyariBaslik': 'Bazı stok belgeleri bu kasada yok',
-  'stok.geri.uyari': 'Asil yönetim panelinde gerçek stok olan şu belgeler bu kasada bulunmuyor: {belgeler}',
+  'stok.geri.uyari': 'Asil yönetim panelinde bu kasanın uyguladığı görünen şu sayım ve stok belgeleri kasada bulunmuyor: {belgeler}',
   'stok.geri.uyariPatron': 'Patron bunları Eksik stok belgelerini geri getir düğmesiyle geri getirir',
   'stok.geri.kapali': 'Bu işlem henüz açılmadı. AsilPOS ve Asil yönetim paneli güncellenince burada açılır; belgeleriniz panelde duruyor',
   'stok.geri.aciklama': 'Asil yönetim panelinde bu kasanın uyguladığı görünen, kasada olmayan belgeler. Hiçbir satış, belge ya da stok hareketi silinmez',

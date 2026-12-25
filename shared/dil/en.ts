@@ -1627,7 +1627,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   // Eksik belgeleri geri getirme (docs/03-ENTEGRASYON.md §4k)
   'stok.geri.dugme': 'Bring back missing stock documents',
   'stok.geri.uyariBaslik': 'Some stock documents are missing on this till',
-  'stok.geri.uyari': 'These documents are live stock on the Asil admin panel but are not on this till: {belgeler}',
+  'stok.geri.uyari': 'The Asil admin panel shows that this till applied these counts and stock documents, but they are not on the till: {belgeler}',
   'stok.geri.uyariPatron': 'The owner can restore them with Bring back missing stock documents',
   'stok.geri.kapali': 'This isn’t available yet. It opens here once AsilPOS and the Asil admin panel are updated; your documents are safe on the panel',
   'stok.geri.aciklama': 'Documents the Asil admin panel shows as applied on this till that are missing here. No sale, document or stock movement is deleted',

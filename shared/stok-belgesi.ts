@@ -194,7 +194,7 @@ export interface StokBelgeDurumuDTO {
   devir?: StokDevirDurumuDTO;
   /** Yalnız eski sayımların ayrıntısı panelden alınamadıysa: neden ve ayrıntısı için cevap alınmamış sayım sayısı */
   arsiv?: { sayi: number; hata: string };
-  /** Yalnız panelde gerçek stok olup bu kasada bulunmayan belge varken: belge numaraları */
+  /** Yalnız panelde bu kasanın uyguladığı görünüp kasada bulunmayan belge varken: belge numaraları (server/sync/stok-eksik.ts) */
   eksik?: number[];
 }
 

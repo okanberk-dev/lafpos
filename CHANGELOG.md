@@ -13,6 +13,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   aynı ürünleri yazan öbür belgeler, temiz başlangıçta bilerek silinen stok, yedekten sonra yapılıp bu kasada olmayan
   satışlar. Nelerin yeniden girildiğini kasa bilemez: önizleme, adedi değişen her ürünü "Şimdi kasada" ve "Sonra" diye yan
   yana gösterir, raftakiyle karşılaştırdığınızı işaretlemeden hiçbir belge geri gelmez.
+- Kasa bir yedeğe dönünce kaybolan sayım ve stok belgeleri Yönetim › Stok'ta kırmızı uyarıyla yazar; deneme sürerken de.
 - Denemeyi bitirirken ve deneme günü silerken, eski bir gün silme yüzünden adedi belirsiz kalan ürün, sayımda hiç bulunmamış
   olsa da rafta sayılacak ürünler arasında yazar (sayımın ayrıntısı kasada ya da panelde duruyorsa).
 

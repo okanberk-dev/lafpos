@@ -31,7 +31,7 @@
  * 12. Kişinin ekran dili: e2e/dil.mjs (ortak tablette İngilizce ve Türkçe gören kişiler sırayla girer, fiş şubenin dilinde kalır;
  *    giriş ekranının düğmesi, hesaba yazma sorusu, cihazın dili, Personel, panelden gelen dil; Türkçe kafe ve Kenya mağazası).
  * 13. Mağazada denemeyi bitirme: e2e/deneme-stoklu.mjs (sahte panel; sayımı ve satışı olan deneme kasası Türkçe ve İngilizce:
- *    deneme gününü silme, bitirme penceresi ve temiz başlangıç).
+ *    deneme gününü silme, bitirme penceresi, temiz başlangıç ve yedeğe dönünce kaybolan stok belgelerini geri getirme).
  *
  * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|acilis|bitirme|kes|perakende|dil (virgülle birden çok; CI bölümleri
  *             paralel işlere böyle dağıtır: .github/workflows/ci.yml › e2e)  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
@@ -1182,7 +1182,7 @@ try {
       for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Mağazada denemeyi bitirme: ${results.length - failed}/${results.length} geçti`);
-      if (failed || results.length < 10) exitCode = 1;
+      if (failed || results.length < 16) exitCode = 1;
     }
     if (kosar('kes')) {
       const { failures, pages } = await runKenya(browser);

@@ -3889,9 +3889,11 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
     ve hareketleri, sayımlar, bakiyeler, öz denetim, `stok.denemede`'den düşme, `gecis` (`geri_yukle`; gerçek kullanımda) ve
     özet, denetim kaydı `stok.geri_getir`. Hiçbir hareket, belge ya da bakiye silinmez; bir adım tutmazsa hepsi geri alınır.
   - **Kendiliğinden karşılaştırma** (`server/sync/stok-eksik.ts`, `sync_state` `stok.eksik`): veritabanı yedekten geri yüklenince,
-    kasanın derlemesi ya da panel, şube, kasa kimliği değişince ve "Panelden belgeleri al"da. Kırmızı uyarı yalnız panelde
-    gerçek stok (`egitim: false`) olup kasada bulunmayan belge içindir (`eksik`); eksik deneme belgesi uyarı vermez. Panele
-    ulaşılamazsa son bilinen sonuç kalır.
+    kasanın derlemesi ya da panel, şube, kasa kimliği değişince ve "Panelden belgeleri al"da. Kırmızı uyarı
+    (`eksik`) panelde bu kasanın uyguladığı görünüp kasada bulunmayan belgeler içindir: gerçek stok (`egitim: false`) olanların
+    hepsi ve kaybolan deneme belgeleri (deneme sürerken yedeğe dönülünce). Uygulandıktan sonra stoğu boşaltan bir bitirme
+    olduysa (bu veritabanının kendi kaydında) eksik deneme belgesi uyarı vermez. Temiz başlangıç eski uyarıyı stokla aynı işlemde siler ve sonraki bağlantı
+    sorusunda yeniden karşılaştırır. Panele ulaşılamazsa son bilinen sonuç kalır.
 - **Profil seviyesi 7** (§4f): bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satardı.
 
 ## 4l. Mağaza stok belgeleri (KP-45, 11 Aralık 2026)

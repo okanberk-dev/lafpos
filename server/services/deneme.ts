@@ -18,6 +18,7 @@ import { degisimTablosunuSil, gunlerinDegisimleriniSil } from './degisim';
 import { baskaGundeIadeEdilenler, gunlerinIadeleri, iadeleriSil, iadeTablolariniSil } from './iade';
 import { denemedeUygulananlariSakla } from './stok-belgesi';
 import { type StokDevirEngeli, stokDevirBaglami, stokDevirEngeli, stokOzetiYaz, stokOzetiYazGuvenli } from '../sync/stok-belgesi';
+import { eksikUyarisiniBosalt } from '../sync/stok-eksik';
 import { sunucuHatasi } from '../lib/hata-kaydi';
 import { gecisiKuyrugaYaz } from './stok-devir';
 import { sayimlariYenidenKur, urunAdlari, type YenidenKurma } from './stok-yeniden-kur';
@@ -402,6 +403,7 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string,
     // Kafede tablolar boştur. Bildirimi panele gitmemiş deneme belgeleri yeniden uygulanmasın diye saklanır (KP-16b)
     denemedeUygulananlariSakla(t);
     stokTablolariniSil(t);
+    eksikUyarisiniBosalt();
     // Siparişlerin sırası (rowid) yeniden 1'den verilir: defterin başındaki sıra da iner (KP-16a; kafede defter yok). Defter
     // yalnız sıraya baktığından şarttır: inmezse yeni satışlar defterin dışında sayılırdı
     stokDefterSirasiniDaralt(t);

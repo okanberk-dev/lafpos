@@ -612,6 +612,92 @@ it('panelin saati ileriyken belgeler kasa saatindeki eski anlarıyla gelir', asy
 });
 
 describe('veritabanı yedekten geri yüklenince', () => {
+  /** Sunucu açılırken geri yüklemenin sonucu okunur, ilk bağlantı sorusunda belgeler panelle karşılaştırılır */
+  async function yuklemeSonucunuOku() {
+    mkdirSync(join(process.env.ASILPOS_DATA_DIR!, 'geri-yukle'), { recursive: true });
+    writeFileSync(sonYukleme(), JSON.stringify({ at: k.simdi(), pathname: 'ornek.db', copy: 'onceki.db' }));
+    k.ilerle();
+    (await import('../server/sync/yedek')).recordRestoreResult();
+    await k.soru();
+  }
+  const arsivOkundu = () => k.panel.istekler.some((i) => i.yol === 'stok/uygulananlar');
+  /** Deneme sürerken yedeğe dönülür: yedekten sonraki mal kabul ve sayım kasada yoktur */
+  async function denemedeDon() {
+    await fis(1, 'mal_kabul', [[3, 100]]);
+    const don = k.kaydet();
+    await fis(2, 'mal_kabul', [[4, 10]]);
+    await say(11, [[3, 98], [4, 10]]);
+    veritabaniniDondur(don);
+    await yuklemeSonucunuOku();
+  }
+  async function temizBaslangic() {
+    const T = '/admin/deneme/temiz-baslangic';
+    const { parmak } = await k.h.ok<{ parmak: string }>('patron', 'GET', T);
+    await k.h.ok('patron', 'POST', T, { pin: PINS.patron, newPin: YENI_PIN, stokSil: true, soz: TEMIZ_SOZLERI.tr, parmak });
+    k.panel.belgeler = [];
+    k.ilerle();
+  }
+
+  it('deneme sürerken kaybolan sayım ve mal kabul de kırmızı uyarıda; geri gelince uyarı kalkar', async () => {
+    await denemedeDon();
+    expect((await kart()).eksik).toEqual([2, 11]);
+    expect((await eksik()).map((b) => [b.belge, b.egitim])).toEqual([[2, true], [11, true]]);
+    await geriGetir([2, 11]);
+    expect((await kart()).eksik).toBeUndefined();
+    expect([k.bakiye(3), k.bakiye(4)]).toEqual([98, 10]);
+  });
+
+  it('uyarı dururken deneme stok korunarak bitirilirse uyarı sonraki karşılaştırmada da kalır', async () => {
+    await denemedeDon();
+    const B = '/admin/deneme/bitir-stoklu';
+    const { parmak } = await k.h.ok<{ parmak: string }>('patron', 'GET', B);
+    await k.h.ok('patron', 'POST', B, { pin: PINS.patron, newPin: YENI_PIN, parmak, gordum: true });
+    k.ilerle();
+    k.ayar.setSyncState('stok.eksik', { ...k.ayar.getSyncState<Record<string, unknown>>('stok.eksik'), build: -1 });
+    k.panel.istekler = [];
+    await k.soru();
+    expect(arsivOkundu()).toBe(true);
+    expect((await kart()).eksik).toEqual([2, 11]);
+  });
+
+  it('temiz başlangıçtan önceki yedeğe dönülünce deneme yine sürer: yedekten sonraki deneme belgesi uyarıda, pencere silinmeyi de söyler', async () => {
+    await fis(1, 'mal_kabul', [[3, 100]]);
+    const don = k.kaydet();
+    await fis(2, 'mal_kabul', [[4, 10]]);
+    await temizBaslangic();
+    await k.soru();
+    veritabaniniDondur(don);
+    await yuklemeSonucunuOku();
+    expect((await kart()).eksik).toEqual([2]);
+    expect((await eksik()).map((b) => [b.belge, b.silindi, b.satisEksik])).toEqual([[2, true, true]]);
+  });
+
+  it('temiz başlangıç uyarıyı hemen siler, silinen deneme belgeleri sonraki karşılaştırmada da uyarı vermez', async () => {
+    await denemedeDon();
+    expect((await kart()).eksik).toEqual([2, 11]);
+    await temizBaslangic();
+    expect((await kart()).eksik).toBeUndefined();
+    k.panel.istekler = [];
+    await k.soru();
+    expect(arsivOkundu()).toBe(true);
+    expect((await kart()).eksik).toBeUndefined();
+    expect((await eksik()).map((b) => [b.belge, b.silindi])).toEqual([[1, true], [2, true], [11, true]]);
+  });
+
+  it('temiz başlangıçtan sonra eksik gerçek belge yeniden uyarıya girer', async () => {
+    await fis(1, 'mal_kabul', [[3, 100]]);
+    const don = k.kaydet();
+    await eskiBitirme();
+    await fis(31, 'mal_kabul', [[4, 7]]);
+    veritabaniniDondur(don);
+    await yuklemeSonucunuOku();
+    expect((await kart()).eksik).toEqual([31]);
+    await temizBaslangic();
+    expect((await kart()).eksik).toBeUndefined();
+    await k.soru();
+    expect((await kart()).eksik).toEqual([31]);
+  });
+
   it('gerçek belgeler kırmızı uyarıda; geri gelince uyarı kalkar', async () => {
     await gecmis();
     await eskiBitirme();
@@ -624,13 +710,7 @@ describe('veritabanı yedekten geri yüklenince', () => {
     veritabaniniDondur(don);
     expect((await kart()).eksik).toBeUndefined();
 
-    // Sunucu açılırken geri yüklemenin sonucu okunur
-    const klasor = join(process.env.ASILPOS_DATA_DIR!, 'geri-yukle');
-    mkdirSync(klasor, { recursive: true });
-    writeFileSync(join(klasor, 'son.json'), JSON.stringify({ at: k.simdi(), pathname: 'ornek.db', copy: 'onceki.db' }));
-    k.ilerle();
-    (await import('../server/sync/yedek')).recordRestoreResult();
-    await k.soru();
+    await yuklemeSonucunuOku();
     expect((await kart()).eksik).toEqual([5, 22]);
     expect((await eksik()).map((b) => [b.belge, b.egitim, b.durum])).toEqual([[5, false, 'hazir'], [22, false, 'hazir']]);
     await geriGetir([5, 22]);
@@ -1258,7 +1338,7 @@ describe('kendiliğinden karşılaştırma', () => {
     return k.h.ok<StokBelgeDurumuDTO>('patron', 'POST', '/stock/belgeler/al');
   };
 
-  it('yeni derlemede bir kez, düğmede her seferinde; eksik deneme belgesi uyarı vermez', async () => {
+  it('yeni derlemede bir kez, düğmede her seferinde; denemeyi bitirmenin boşalttığı deneme belgesi uyarı vermez', async () => {
     await gecmis();
     await eskiBitirme();
     await k.soru();

@@ -73,7 +73,8 @@ export async function freePort() {
  * `jobs`: arka plan işleri açık (internet kesintisi denemesi); `env`: ek ayarlar (ör. sahte lafmaliyet adresi);
  * `prepare(dataDir)`: sunucu açılmadan veri klasörüne yazılacaklar (ör. kurucunun bıraktığı kurulum kodu).
  * Dönen `restart(ek)`: sunucuyu aynı veri klasörü ve aynı kapıyla, verilen ek ayarlarla yeniden başlatır (Windows
- * kurulumunda ayarlar dosyası değişince bekçinin yaptığı; e2e/acilis.mjs)
+ * kurulumunda ayarlar dosyası değişince bekçinin yaptığı; e2e/acilis.mjs). `arada(dataDir)`: sunucu kapalıyken koşar (ör.
+ * bekçinin yedeği yerine koyması)
  */
 export async function startServer({ jobs = false, env: extra = {}, prepare } = {}) {
   if (!existsSync(join(ROOT, 'dist/web/index.html'))) throw new Error('Önce arayüzü derleyin: npm run build');
@@ -118,8 +119,9 @@ export async function startServer({ jobs = false, env: extra = {}, prepare } = {
     /** Veri klasörü (veritabanı `lafpos.db`): akışın saatten bağımsız kurulumu için (ör. kapanan günü düne almak) */
     dataDir,
     log: () => log,
-    restart: async (more = {}) => {
+    restart: async (more = {}, arada = null) => {
       await close();
+      await arada?.(dataDir);
       await open(more);
     },
     stop: async () => {

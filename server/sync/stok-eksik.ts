@@ -1,6 +1,7 @@
 import { schema, type Tx, tx } from '../db/client';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { installedVersion } from '../lib/surum';
+import { kayitliKayiplar } from '../services/stok-belge-gunlugu';
 import { vaktiGeldi } from '../services/stok-belge-hesap';
 import { arsivHizBeklemesi, arsiviOku, baglantisi, type DevirBaglami, HIZ_METNI } from './stok-devir';
 
@@ -11,8 +12,8 @@ import { arsivHizBeklemesi, arsiviOku, baglantisi, type DevirBaglami, HIZ_METNI 
  * - **Yalnız konuşulan seviye 4'te** (çağıran bakar). Kendiliğinden üç durumda bir kez: veritabanı yedekten geri yüklendikten,
  *   kasanın derlemesi (ya da panel, şube, kasa kimliği) değiştikten sonra ve "Panelden belgeleri al"da. Başarısızsa sonraki
  *   bağlantı sorusunda, beklemesi dolunca yeniden.
- * - **Uyarı yalnız panelde gerçek stok olan eksik belge içindir** (`eksik`). Eksik deneme belgesi uyarı vermez: temiz
- *   başlangıçtan sonra beklenen budur.
+ * - **Uyarı** (`eksik`) panelde gerçek stok olan her eksik belge ve kaybolan deneme belgesi içindir. Uygulandıktan sonra stoğu
+ *   boşaltan bir bitirme olduysa eksik deneme belgesi uyarı vermez: temiz başlangıçtan sonra beklenen budur.
  */
 
 const EKSIK_KEY = 'stok.eksik';
@@ -25,7 +26,7 @@ interface EksikDurumu {
   build?: number | null;
   /** Veritabanı geri yüklendi: karşılaştırma bekliyor */
   gerek?: boolean;
-  /** Panelde gerçek stok olan, kasada olmayan belgeler */
+  /** Uyarı verilen eksik belgeler (`kaybolanlar`) */
   eksik?: number[];
   sonraki?: number;
   /** `sonraki` panelin `Retry-After`'ından: elle istek de bekler */
@@ -58,11 +59,20 @@ export function eksikler(t: Tx, belgeler: readonly ArsivBelgesi[]): ArsivBelgesi
   return [...out.values()];
 }
 
-const gercekEksikler = (t: Tx, belgeler: readonly ArsivBelgesi[]) =>
-  eksikler(t, belgeler)
-    .filter((b) => b.egitim === false)
+/**
+ * Eksik belgelerden uyarı verilenler: gerçek stok ya da stoğu boşaltan bir bitirmenin götürmediği deneme belgesi. Yalnız bu
+ * veritabanının kendi kaydındaki bitirme sayılır: ondan önceki bir yedeğe dönüldüyse stok boşaltılmamıştır
+ */
+function kaybolanlar(t: Tx, belgeler: readonly ArsivBelgesi[], fark: number): number[] {
+  const l = eksikler(t, belgeler);
+  if (!l.length) return [];
+  const bosaltma = Math.max(0, ...kayitliKayiplar(t).bosaltan);
+  const bosaltildi = (b: ArsivBelgesi) => typeof b.uygulandi === 'string' && Date.parse(b.uygulandi) - fark <= bosaltma;
+  return l
+    .filter((b) => b.egitim === false || !bosaltildi(b))
     .map((b) => b.id)
     .sort((x, y) => x - y);
+}
 
 /**
  * Bu kasanın panelde uygulanmış görünen bütün belgeleri; her başarılı okuma karşılaştırmayı da yeniler. `taze` false iken
@@ -90,7 +100,7 @@ export async function paneldenArsiv(b: DevirBaglami, o: { taze: boolean; now?: n
   }
   son = { baglanti, okundu: now, fark: fark ?? 0, belgeler };
   tx((t) => {
-    const yeni: EksikDurumu = { baglanti, build: buildNow(), eksik: gercekEksikler(t, belgeler) };
+    const yeni: EksikDurumu = { baglanti, build: buildNow(), eksik: kaybolanlar(t, belgeler, fark ?? 0) };
     if (JSON.stringify(oku()) !== JSON.stringify(yeni)) setSyncState(EKSIK_KEY, yeni);
   });
   return { ok: true, arsiv: son };
@@ -111,6 +121,15 @@ export const karsilastirmaGerek = () => setSyncState(EKSIK_KEY, { ...oku(), gere
 export function eksiktenDus(ids: ReadonlySet<number>): void {
   const d = oku();
   if (d.eksik?.length) setSyncState(EKSIK_KEY, { ...d, eksik: d.eksik.filter((id) => !ids.has(id)) } satisfies EksikDurumu);
+}
+
+/**
+ * Deneme biterken stok boşaltıldı: silinen belgeler artık eksik sayılmaz, çağıranın işleminde. Uyarıda gerçek stok olan bir
+ * belge de olabileceğinden sonraki bağlantı sorusunda yeniden karşılaştırılır
+ */
+export function eksikUyarisiniBosalt(): void {
+  const d = oku();
+  if (d.eksik?.length) setSyncState(EKSIK_KEY, { ...d, eksik: [], gerek: true } satisfies EksikDurumu);
 }
 
 /** Yönetim › Stok'un kırmızı uyarısı: eksik yoksa null */
