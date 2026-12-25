@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.116.0 (25 Aralık 2026)
+## 0.117.0 (25 Aralık 2026)
 
 - Zebra etiket yazıcısında kâğıt bitince baskı bekler, nedeni ekranda yazar, ruloyu takınca kaldığı yerden sürer; etiket
   eksilmez. Son etiketlerde bitse de öyledir: iş kapanır, yazıcıda kalanları ekran izler.

@@ -116,7 +116,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   2. Soruyu gören kişi doğru yanıtı buluyor mu: 203 dpi etiket 300 dpi kafada üçte iki boyda ve sol üstte çıkar, 300 dpi etiket
      203 dpi kafada taşar.
   3. 300 dpi TSPL yazıcıları (TSC TE300 gibi) hâlâ basılmaz; mağaza böyle bir yazıcı alırsa ayrı iştir.
-- **Zebra'da kâğıt bitince bekleme ve silme, yazıldı** (0.116.0, göç yok; dal `zebra-bekleme-ve-hiz`, #459; docs/05 §3 "Kâğıt
+- **Zebra'da kâğıt bitince bekleme ve silme, yazıldı** (0.117.0, göç yok; dal `zebra-bekleme-ve-hiz`, #459; docs/05 §3 "Kâğıt
   bitince beklemek"): yazıcının sayıları izlenir, bellekteki etiketin fiyatı değişince bellek silinir, düzgün çıkmayan etiket
   için çareler. **Gerçek Zebra'da hiç denenmedi;** yalnız mağazada görülebilecekler:
   1. Yüz etiketlik işte yedinci etikette rulo biter: neden yazar, sayı durur, rulo takılınca toplam yüz çıkar.

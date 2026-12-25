@@ -6708,6 +6708,8 @@ async function etiketBekleme(browser, failures, denetle) {
     await until(async () => kopyalar(0) === 102, 5000, 'ikinci işin etiketi çıkmadı');
 
     adim = 'rulo yokken fiyat değişti';
+    // Az önceki etiketin çıktığı bir saniyede kesinleşir; daha önce susan yazıcıda o da belirsiz sayılırdı
+    await page.waitForTimeout(2500);
     // Kâğıt baştan yoksa hiçbir şey gönderilmez: ilk etiket çıkar, öbürleri yazıcıda bekler
     writeFileSync(kagit, '1');
     const son = await basla([havlu.id, 3, 99_000], [yastik.id, 1, 50_000]);
