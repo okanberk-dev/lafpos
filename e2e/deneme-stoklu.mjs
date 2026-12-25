@@ -18,11 +18,11 @@ import { apiClient, freePort, openContext, overflowReport, PINS, ROOT, settle, s
 
 const YENI_PIN = '482915';
 const PROFIL = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }] }, ozellikler: ['barkod', 'mobilpara', 'stok', 'iade'] };
-/** Panelin kimliği, barkodu, adı. Sonuncunun panelde karşılığı yok (kasada açılmış, barkodla eşlenir) */
+/** Panelin kimliği, barkodu, adı */
 const URUNLER = [
-  { k: 101, barkod: '6001234500012', ad: 'Cotton Pillow', panelde: true },
-  { k: 102, barkod: '6001234500029', ad: 'Bath Towel', panelde: true },
-  { k: 103, barkod: '6001234500036', ad: 'Gift Wrap', panelde: false },
+  { k: 101, barkod: '6001234500012', ad: 'Cotton Pillow' },
+  { k: 102, barkod: '6001234500029', ad: 'Bath Towel' },
+  { k: 103, barkod: '6001234500036', ad: 'Gift Wrap' },
 ];
 const [YASTIK, HAVLU, KAGIT] = URUNLER;
 
@@ -75,13 +75,16 @@ function sahtePanel(port, v) {
       if (url.pathname === '/api/asilpos/kurulum') return send(200, { ok: true, sube: { id: 'westlands', ad: 'Westlands' }, baglanti: {}, profil: PROFIL });
       if (yol === 'baglanti') return send(200, { ok: true, profil: PROFIL, stok: { isaret: String(p.isaret), v } });
       if (yol === 'stok/belgeler') return send(200, { v: Number(url.searchParams.get('v')), sube: url.searchParams.get('sube'), simdi, isaret: String(p.isaret), ...(v >= 3 ? { depolar: [] } : {}), belgeler: p.belgeler, acik: [] });
+      // Arşivinde eski sayım yok: kasa ayrıntısını alamaz, o sayımın ürününe karar veremez
+      if (yol === 'stok/uygulananlar') return send(200, { v: 4, sube: url.searchParams.get('sube'), simdi, belgeler: [] });
       if (!yol.startsWith('stok/') || req.method !== 'POST') return send(404, { error: 'not_found' });
       const govde = JSON.parse(metin);
       p.gelen.push({ yol, govde });
       const sayim = yol === 'stok/belge/sonuc' && p.belgeler.find((b) => b.id === govde.belge && b.durum === 'kasada');
       if (sayim) {
         const fark = new Map(govde.satirlar.map((s) => [s[0], s[2]]));
-        Object.assign(sayim, { surum: 2, durum: 'onaylandi', onaylandi: simdi, onaylayan: 'Onaylayan', egitim: govde.egitim, sayilmayanlar: 'degistirme', satirlar: sayim.satirlar.map(([k, b, kod, n, t]) => [k, b, kod, n, t, fark.get(k) ?? 0]) });
+        Object.assign(sayim, { surum: 2, durum: 'onaylandi', onaylandi: simdi, onaylayan: 'Onaylayan', egitim: govde.egitim, sayilmayanlar: sayim.kapsam === 'tam' ? 'sifirla' : 'degistirme', satirlar: sayim.satirlar.map(([k, b, kod, n, t]) => [k, b, kod, n, t, fark.get(k) ?? 0]) });
+        if (sayim.kapsam === 'tam') sayim.sifirla = govde.sayilmayanlar.map(([k, n]) => [k, URUNLER.find((u) => u.k === k)?.barkod ?? null, null, n]);
         p.isaret++;
       }
       return send(200, { ok: true, simdi, tekrar: false, ...(yol === 'stok/gecis' ? { yok: [], baskaKasa: [] } : {}) });
@@ -90,8 +93,12 @@ function sahtePanel(port, v) {
   return Object.assign(p, { ac: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)), kapat: () => new Promise((ok) => server.close(() => ok())) });
 }
 
-/** Denemesi süren mağaza kasası; `gun` mal kabulü (ilkinde), satışları, tam sayımı, sayımdan sonraki satışı ve iptali yapar */
-async function kasaKur(v) {
+/**
+ * Denemesi süren mağaza kasası. `gun`: mal kabulü, satışlar (kâğıdın hepsi satılır), kâğıdın sayılmadığı tam sayım, sayımdan
+ * sonra bir iptal ve bir satış, gün sonu. `eskiSayim`: gün kapanmadan havlu bir daha sayılır, sayımın ayrıntısı eski sürümdeki
+ * gibi saklanmamıştır (kasa havluya karar veremez)
+ */
+export async function kasaKur(v) {
   const port = await freePort();
   const panel = sahtePanel(port, v);
   await panel.ac();
@@ -135,16 +142,18 @@ async function kasaKur(v) {
     const kat = await a.call('patron', 'POST', '/admin/categories', { name: 'Bedding', color: '#3f6b8a' });
     const id = {};
     for (const u of URUNLER) id[u.k] = (await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, name: u.ad, price: 100_000, barcode: u.barkod })).id;
-    db((d) => {
-      for (const u of URUNLER) if (u.panelde) d.prepare("UPDATE products SET ext_source = 'panel', ext_id = ? WHERE id = ?").run(`r${u.k}`, id[u.k]);
-    });
+    /** Ürünün panel ürünüyle bağı; `false`: bağ sayımdan sonra kopmuş (düzeltmesi panele yazılamaz) */
+    const bagla = (u, var_) => db((d) => d.prepare('UPDATE products SET ext_source = ?, ext_id = ? WHERE id = ?').run(var_ ? 'panel' : null, var_ ? `r${u.k}` : null, id[u.k]));
+    for (const u of URUNLER) bagla(u, true);
     /** Panelin yeni listesi hemen çekilir ("Panelden belgeleri al"; 30 saniyelik aralık bu denemenin konusu değil) */
     const belgeleriAl = async () => {
       db((d) => d.prepare("UPDATE sync_state SET value = json_remove(value, '$.sonElle', '$.sonraki') WHERE key = 'stok.belgeler'").run());
       await a.call('patron', 'POST', '/stock/belgeler/al');
     };
     const uygulandi = (belge) => db((d) => d.prepare('SELECT count(*) AS n FROM stock_docs_applied WHERE panel_doc_id = ?').get(belge).n === 1);
-    await until(async () => db((d) => !!d.prepare("SELECT 1 FROM sync_state WHERE key = 'stok.belgeler' AND json_extract(value, '$.alan') IS NOT NULL").get()), 30_000, 'panelin stok seviyesi öğrenilmedi');
+    // Bağlantı sorusu zamanlayıcısını beklemeden ("Panelden şimdi al"): panelin stok seviyesi öğrenilir
+    await a.call('patron', 'POST', '/admin/baglanti/panelden-al');
+    if (!db((d) => d.prepare("SELECT json_extract(value, '$.alan') AS alan FROM sync_state WHERE key = 'stok.belgeler'").get())?.alan) throw new Error('panelin stok seviyesi öğrenilmedi');
     const belgeIsle = async (belge) => {
       panel.belgeler.push(belge);
       panel.isaret++;
@@ -157,25 +166,34 @@ async function kasaKur(v) {
       return o;
     };
     const bakiye = (u) => db((d) => d.prepare('SELECT qty FROM stock_balances WHERE product_id = ?').get(id[u.k])?.qty ?? 0);
-    const gun = async (sayimNo, malKabul) => {
-      await a.call('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
-      if (malKabul) await belgeIsle({ id: malKabul, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: new Date().toISOString(), onaylayan: 'Onaylayan', satirlar: [[YASTIK, 20], [HAVLU, 10], [KAGIT, 5]].map(([u, n]) => [u.k, u.barkod, null, n]) });
-      await satis([[YASTIK, 2], [KAGIT, 1]]);
-      const iptal = await satis([[HAVLU, 1]]);
+    const say = async (no, urunler, ek) => {
       await bekle(50);
       const an = Date.now();
-      const sayilan = Object.fromEntries(URUNLER.map((u) => [u.k, bakiye(u)]));
+      const sayilan = Object.fromEntries(urunler.map((u) => [u.k, bakiye(u)]));
       await bekle(50);
-      await belgeIsle({ id: sayimNo, surum: 1, tur: 'sayim', durum: 'kasada', kapsam: 'tam', acilis: false, bitti: new Date(an + 1).toISOString(), satirlar: URUNLER.map((u) => [u.k, u.barkod, null, sayilan[u.k], an, an]) });
+      await belgeIsle({ id: no, surum: 1, tur: 'sayim', durum: 'kasada', ...ek, acilis: false, bitti: new Date(an + 1).toISOString(), satirlar: urunler.map((u) => [u.k, u.barkod, null, sayilan[u.k], an, an]) });
+      return sayilan;
+    };
+    const gun = async (sayimNo, malKabul, eskiSayim) => {
+      await a.call('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+      await belgeIsle({ id: malKabul, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: new Date().toISOString(), onaylayan: 'Onaylayan', satirlar: [[YASTIK, 20], [HAVLU, 10], [KAGIT, 5]].map(([u, n]) => [u.k, u.barkod, null, n]) });
+      await satis([[YASTIK, 2], [HAVLU, 1], [KAGIT, 5]]);
+      const iptal = await satis([[HAVLU, 1]]);
+      const sayilan = await say(sayimNo, [YASTIK, HAVLU], { kapsam: 'tam' });
       await a.call('mudur', 'POST', `/orders/${iptal.id}/cancel-closed`, { reason: 'Örnek' });
       await satis([[YASTIK, 1]]);
+      if (eskiSayim) {
+        await say(eskiSayim, [HAVLU], { kapsam: 'bolum', kapsamUrunler: [HAVLU.k] });
+        db((d) => d.prepare('UPDATE stock_docs_applied SET detail = NULL WHERE panel_doc_id = ?').run(eskiSayim));
+        await belgeleriAl();
+      }
       const { summary } = await a.call('mudur', 'GET', '/cash/day');
       await a.call('mudur', 'POST', '/cash/day/close', { countedCash: summary.expectedCash });
       return sayilan;
     };
     const musteri = await a.call('kasa', 'POST', '/customers', { name: 'Sample Customer', phone: '0700000001' });
     const damgala = () => db((d) => d.prepare('UPDATE customers SET stamps = 3 WHERE id = ?').run(musteri.id));
-    return { server, panel, a, db, sayi, bakiye, gun, damgala, giris, belgeleriAl, kapat };
+    return { server, panel, a, db, sayi, bakiye, gun, bagla, damgala, giris, belgeleriAl, kapat };
   } catch (e) {
     await kapat();
     throw e;
@@ -247,6 +265,7 @@ export async function runDenemeStoklu(browser) {
         'Deneme günü silinir: sayımlar durur, sonuç penceresi rafta sayılacak ve panele yazılamayan ürünü söyler',
         async (k, ac) => {
           const ilk = await k.gun(11, 1);
+          k.bagla(KAGIT, false);
           const { page, problems, context } = await ac();
           await page.goto(`${k.server.base}/kasa`, { waitUntil: 'domcontentloaded' });
           await settle(page);
@@ -265,7 +284,7 @@ export async function runDenemeStoklu(browser) {
           await denetle(page, sonuc, { dil, viewport, ad: 'gun-silindi' });
           await sonuc.getByRole('button', { name: s.tamam, exact: true }).click();
           await sonuc.waitFor({ state: 'hidden' });
-          esit([k.sayi('business_days'), k.sayi('orders'), k.sayi('stock_docs_applied'), k.bakiye(YASTIK)], [0, 0, 2, ilk[YASTIK.k]], 'gün silindikten sonra gün, satış, belge ve yastık');
+          esit([k.sayi('business_days'), k.sayi('orders'), k.sayi('stock_docs_applied'), k.bakiye(YASTIK), k.bakiye(KAGIT)], [0, 0, 2, ilk[YASTIK.k], 0], 'gün silindikten sonra gün, satış, belge, yastık ve kâğıt');
           sorunsuz(problems);
           await context.close();
         },
@@ -273,10 +292,11 @@ export async function runDenemeStoklu(browser) {
       [
         'Bitirme penceresi: sayılar kasadakiyle aynı, liste karar verilemeyenle başlar, CSV iner, "gördüm" olmadan bitmez',
         async (k, ac) => {
-          sayilan = await k.gun(12, 2);
+          k.bagla(KAGIT, true);
+          sayilan = await k.gun(12, 2, 13);
           k.damgala();
           const o = await k.a.call('patron', 'GET', '/admin/deneme/bitir-stoklu');
-          esit([o.kalan.sayim, o.kalan.malKabul, o.kalan.urun, o.kalan.musteri, o.silinen.satis, o.silinen.gun, o.listeGorulmeli], [2, 2, 3, 1, 3, 1, true], 'önizleme');
+          esit([o.kalan.sayim, o.kalan.malKabul, o.kalan.urun, o.kalan.musteri, o.silinen.satis, o.silinen.gun, o.listeGorulmeli], [3, 2, 2, 1, 3, 1, true], 'önizleme');
           const { page, problems } = await ac();
           const pencere = await pencereyiAc(page, k.server.base);
           await pencere.getByText(s.kalir, { exact: true }).waitFor({ timeout: 10_000 });
@@ -310,7 +330,7 @@ export async function runDenemeStoklu(browser) {
           // Bu arada kasaya bir belge daha iner
           k.panel.belgeler.push({ id: 3, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: new Date().toISOString(), onaylayan: 'Onaylayan', satirlar: [[YASTIK.k, YASTIK.barkod, null, 4]] });
           k.panel.isaret++;
-          await until(async () => (await k.belgeleriAl(), k.sayi('stock_docs_applied') === 5), 30_000, 'araya giren belge uygulanmadı');
+          await until(async () => (await k.belgeleriAl(), k.sayi('stock_docs_applied') === 6), 30_000, 'araya giren belge uygulanmadı');
           await pinYaz(pencere);
           const dugme = pencere.getByRole('button', { name: s.bitir, exact: true });
           if ((await gordum.getAttribute('aria-checked')) === 'true') {
@@ -328,13 +348,13 @@ export async function runDenemeStoklu(browser) {
           await sonuc.waitFor({ timeout: 30_000 });
           await denetle(page, sonuc, { dil, viewport, ad: 'bitti' });
           await sonuc.getByRole('button', { name: s.tamam, exact: true }).click();
-          esit(['orders', 'payments', 'business_days', 'cash_movements', 'stock_docs_applied', 'customers'].map(k.sayi), [0, 0, 0, 0, 5, 1], 'bitince satış, ödeme, gün, kasa hareketi, belge, müşteri');
-          esit([k.bakiye(YASTIK), k.bakiye(KAGIT)], [sayilan[YASTIK.k] + 4, sayilan[KAGIT.k]], 'yastık ve kâğıt (sayılan, sonraki mal kabulle)');
+          esit(['orders', 'payments', 'business_days', 'cash_movements', 'stock_docs_applied', 'customers'].map(k.sayi), [0, 0, 0, 0, 6, 1], 'bitince satış, ödeme, gün, kasa hareketi, belge, müşteri');
+          esit([k.bakiye(YASTIK), k.bakiye(KAGIT)], [sayilan[YASTIK.k] + 4, 0], 'yastık (sayılan ve sonraki mal kabul) ve kâğıt (sayımda bulunmadı)');
           esit(k.db((d) => d.prepare('SELECT name, stamps FROM customers').get()), { name: 'Sample Customer', stamps: 0 }, 'müşteri');
           const gecis = () => k.panel.gelen.filter((x) => x.yol === 'stok/gecis').map((x) => x.govde).filter((g) => g.neden === 'deneme_bitti');
-          await until(async () => gecis().length > 0, 60_000, 'panel devir mesajını almadı');
+          await until(async () => (await k.belgeleriAl(), gecis().length > 0), 60_000, 'panel devir mesajını almadı');
           await bekle(1000);
-          esit(gecis().map((g) => [g.v, g.belgeler.map((b) => b[0]).sort((x, y) => x - y)]), [[4, [1, 2, 3, 11, 12]]], 'panelin aldığı devir');
+          esit(gecis().map((g) => [g.v, g.belgeler.map((b) => b[0]).sort((x, y) => x - y)]), [[4, [1, 2, 3, 11, 12, 13]]], 'panelin aldığı devir');
           sorunsuz(problems);
         },
       ],
@@ -379,7 +399,7 @@ export async function runDenemeStoklu(browser) {
           await pencere.waitFor({ state: 'hidden', timeout: 10_000 });
           esit(['orders', 'business_days', 'customers', 'stock_moves', 'stock_balances', 'stock_docs_applied'].map(k.sayi), [0, 0, 0, 0, 0, 0], 'temiz başlangıçtan sonra');
           if (!k.db((d) => d.prepare('SELECT count(*) AS n FROM products WHERE barcode = ?').get(YASTIK.barkod).n)) throw new Error('ürün silinmiş');
-          await until(async () => k.panel.gelen.some((x) => x.yol === 'stok/ozet' && x.govde.neden === 'deneme_bitti'), 60_000, 'panel denemenin bittiğini duymadı');
+          await until(async () => (await k.belgeleriAl(), k.panel.gelen.some((x) => x.yol === 'stok/ozet' && x.govde.neden === 'deneme_bitti')), 60_000, 'panel denemenin bittiğini duymadı');
           esit(k.panel.gelen.filter((x) => x.yol === 'stok/gecis').length, 0, 'devir mesajı');
           sorunsuz(problems);
         },

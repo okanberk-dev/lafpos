@@ -2403,17 +2403,14 @@ async function yonetimIngilizce(browser, server, a, yastik, failures, denetle) {
         // vardır, düğme gün açıkken de açıktır ve pencere nedenini yazar (bitirmenin kendisi: e2e/deneme-stoklu.mjs)
         if ((await bitir.count()) && (await bitir.first().isEnabled())) {
           await bitir.first().click({ timeout: 5000 });
-          // Pencerenin adı başlığı: 3. adım İngilizce ("Start live use"). Kapı açık yeni kasada önce panelin giriş ve şube
-          // adımları gelir; onlar bilerek Türkçe (AcilisAdimlari, KS34 dışı): o zaman yalnız pencere kapatılır
-          const pencere = page.getByRole('dialog', { name: /^(Start live use|Finish the switch to live use|Asıl yönetici girişi|Hangi şube açılacak|Açılabilecek şube yok|.+ açılacak)/ });
-          await pencere.waitFor({ timeout: 8000 });
-          await settle(page);
-          const ad = (await pencere.getAttribute('aria-label')) ?? (await pencere.locator('h2').first().textContent().catch(() => '')) ?? '';
-          if (/^(Start live use|Finish the switch)/.test(ad.trim()) || (await pencere.getByRole('heading', { name: /^(Start live use|Finish the switch to live use)/ }).count())) kontrol(problems, 'denemeyi bitir penceresi', await metinler(pencere));
-          else console.log(`  not    yönetim İngilizce › ayarlar: "Denemeyi bitir" panelin adımıyla açıldı (bilerek Türkçe): ${ad.trim().slice(0, 60)}`);
+          // Kapısı açık yeni kasada önce panelin giriş ve şube adımları gelir (başlık adımla değişir); neden o adımlarda da yazar
+          const pencere = page.getByRole('dialog');
           await pencere.getByText('The trial can’t be finished right now', { exact: true }).waitFor({ timeout: 8000 });
+          await settle(page);
+          kontrol(problems, 'denemeyi bitir penceresi', await metinler(pencere));
+          const giris = await pencere.getByText(/^Step [12] of 3/).count();
           if (!(await pencere.getByText(/^The Asil admin panel can’t take over the trial documents yet\. Nothing was deleted\./).count())) problems.push('denemeyi bitir penceresi bitirememenin nedenini söylemiyor');
-          if ((await pencere.getByRole('button', { name: /^(Finish|Start|Delete)/ }).count()) || (await pencere.locator('input').count())) problems.push('denemeyi bitir penceresinde bitirme düğmesi ya da PIN alanı var');
+          if ((await pencere.getByRole('button', { name: /^(Finish|Start|Delete)/ }).count()) || (!giris && (await pencere.locator('input').count()))) problems.push('denemeyi bitir penceresinde bitirme düğmesi ya da PIN alanı var');
           // Önizlemenin bilerek alınan reddi
           for (let i = problems.length - 1; i >= 0; i--) if (/^istek 409: GET \/api\/admin\/deneme\/bitir-stoklu$/.test(problems[i]) || /^konsol: Failed to load resource.*409/.test(problems[i])) problems.splice(i, 1);
           await pencere.getByRole('button', { name: /^(Close|Cancel|Vazgeç)$/ }).first().click({ timeout: 5000 });

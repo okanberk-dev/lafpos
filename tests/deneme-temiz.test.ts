@@ -129,7 +129,9 @@ describe('kazayla ulaşılamaz: hiçbir satır değişmez, yedek alınmaz', () =
     await k.profiliKur(STOKLU);
   });
 
-  it('stoğu koruyan uç silme sözüyle çağrılsa da stoğu silmez', async () => {
+  it('bitirme korur ya da reddeder, hiçbir zaman silmez: eski yollar reddeder, koruyan uç silme sözüyle çağrılsa da stoğu silmez', async () => {
+    await ret(() => iste({}, '/admin/deneme/bitir'), 409, 'sayfa_eski');
+    await ret(() => iste({ purgeReal: true }, '/admin/deneme/bitir'), 409, 'sayfa_eski');
     const o = await k.h.ok<DenemeStokOnizlemeDTO>('patron', 'GET', KORUYAN);
     const r = await iste({ parmak: o.parmak, gordum: true }, KORUYAN);
     expect([r.status, r.json.already]).toEqual([200, false]);
@@ -165,7 +167,7 @@ describe('sonuç', () => {
     expect(k.yedekler().some((x) => x.includes('deneme-oncesi')) || !('function' in k.c.sqlite)).toBe(true);
     const kayit = k.db.select().from(k.schema.auditLog).all().find((x) => x.action === 'deneme.bitir')!;
     expect(kayit.message).toContain('denemeyi temiz başlangıçla bitirdi, gerçek kullanım başladı: 2 deneme satışı, 2 ödeme, 0 iade, 1 gün silindi; stok da silindi: 1 sayım, 1 mal kabul, 0 stok çıkışı, 0 depo transferi, 2 üründe 22 adet; yedek ');
-    expect(uyariCevirisi('en', kayit.message)).toMatch(/clean start.*stock deleted too: stock counts 1, goods receipts 1.*22 pieces in 2 products/);
+    expect(uyariCevirisi('en', kayit.message)).toMatch(/clean start.*stock deleted too: stock counts 1, goods receipts 1.*products 2, pieces 22/);
     // Panele devir mesajı gitmez, deneme özeti silinir
     await k.soru();
     await k.gonder();

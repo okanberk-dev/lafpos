@@ -264,6 +264,12 @@ function FinishDialog({ status, onClose, onBitti }: { status: DenemeStatusDTO; o
   }
   return (
     <Modal open persistent onClose={() => !busy && onClose()} title={baslik.title} subtitle={baslik.subtitle} footer={<div ref={setFooterEl} />}>
+      {/* Şimdi bitirilemiyorsa giriş ve şube adımından önce söylenir: boşuna giriş yapılmaz */}
+      {status.stokEngel && (adim === 'giris' || adim === 'sube') && !sonuc && (
+        <div className="px-5 pt-4 text-sm sm:px-6">
+          <StokUyarisi status={status} kapali={false} />
+        </div>
+      )}
       {sonuc ? (
         <IlkPersonelSonucu sonuc={sonuc} footerEl={footerEl} onClose={onClose} />
       ) : adim === 'yukleniyor' ? (

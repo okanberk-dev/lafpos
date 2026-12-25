@@ -72,7 +72,7 @@ const TEMIZ: DenemeTemizOnizlemeDTO = { parmak: 't1', stok: SADE.kalan, silinen:
 const metin = (html: string) =>
   [...html.matchAll(/(?:aria-label|placeholder|title)="([^"]+)"|>([^<]+)</g)].map((m) => (m[1] ?? m[2])!.replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
 
-async function ciz(dil: Dil, C: FC<Record<string, unknown>>, props: Record<string, unknown>, d: Partial<DenemeStatusDTO> = {}, onizleme?: DenemeStokOnizlemeDTO) {
+async function ciz(dil: Dil, C: FC<Record<string, unknown>>, props: Record<string, unknown>, d: Partial<DenemeStatusDTO> = {}, onizleme?: DenemeStokOnizlemeDTO, acilis: Record<string, unknown> = { gerekli: false }) {
   const { useDil } = await import('../src/lib/dil');
   const { etkinDiliKur } = await import('@shared/dil');
   const { magazaSozunuKur } = await import('../src/lib/sunucu-metni');
@@ -81,7 +81,7 @@ async function ciz(dil: Dil, C: FC<Record<string, unknown>>, props: Record<strin
   magazaSozunuKur(true);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(['bootstrap'], boot);
-  qc.setQueryData(['admin', 'acilis'], { gerekli: false });
+  qc.setQueryData(['admin', 'acilis'], acilis);
   qc.setQueryData(['admin', 'deneme'], { ...durum, ...d });
   if (onizleme) qc.setQueryData(['admin', 'deneme', 'bitir-stoklu', false], onizleme);
   const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(MemoryRouter, { initialEntries: ['/yonetim/ayarlar'] }, createElement(C, props))));
@@ -176,6 +176,17 @@ describe.each(['tr', 'en'] as const)('%s', (dil) => {
     const k = await ciz(dil, kart.DenemeCard!, {}, d);
     expect(k.yazilar).toEqual(expect.arrayContaining([y('deneme.stoklu.simdiOlmaz'), y(`hata.${kod}`)]));
     expect(k.yazilar).not.toContain(y('ayarlar.deneme.gunAcik'));
+  });
+
+  it('önce giriş ya da şube istenen yeni kasada neden o adımın üstünde yazar; engel yokken yazmaz', async () => {
+    const acilis = { gerekli: true, adim: 'giris', eposta: null, adres: 'https://ornek.com', adresGizli: false };
+    const ac = (d: Partial<DenemeStatusDTO>) => ciz(dil, kart.DenemeFinishLauncher!, { onClose: () => {} }, d, undefined, acilis);
+    const engelli = (await ac({ stokEngel: 'panel_eski' })).yazilar;
+    expect(engelli).toEqual(expect.arrayContaining([y('kasaAcilis.giris.baslik'), y('deneme.stoklu.simdiOlmaz'), y('hata.panel_eski')]));
+    expect(engelli.indexOf(y('deneme.stoklu.simdiOlmaz'))).toBeLessThan(engelli.indexOf(y('kasaAcilis.eposta')));
+    const acik = (await ac({})).yazilar;
+    expect(acik).toContain(y('kasaAcilis.giris.baslik'));
+    expect(acik).not.toContain(y('deneme.stoklu.simdiOlmaz'));
   });
 
   it('gerçek gün varken temiz başlangıç satırı yok; geçişin günleri ve kutular var', async () => {

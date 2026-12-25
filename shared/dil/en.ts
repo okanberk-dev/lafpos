@@ -6140,7 +6140,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'uyari.foy': '{kisi} entered the till sheet of Z {z}: counted {tutar}, difference {fark}',
   'uyari.denemeBitti': '{kisi} finished the trial and live use started; deleted: trial sales {satis}, days {gun}, payments {odeme}; backup {yedek}',
   'uyari.denemeStokluBitti': '{kisi} finished the trial, the stock was kept and live use started; deleted: trial sales {satis}, payments {odeme}, returns {iade}, days {gun}; kept: stock counts {sayim}, goods receipts {kabul}, stock exits {cikis}, stock transfers {transfer}; products with a new quantity {urun}; backup {yedek}',
-  'uyari.denemeTemizBitti': '{kisi} finished the trial with a clean start and live use started; deleted: trial sales {satis}, payments {odeme}, returns {iade}, days {gun}; stock deleted too: stock counts {sayim}, goods receipts {kabul}, stock exits {cikis}, stock transfers {transfer}, {adet} pieces in {urun} products; backup {yedek}',
+  'uyari.denemeTemizBitti': '{kisi} finished the trial with a clean start and live use started; deleted: trial sales {satis}, payments {odeme}, returns {iade}, days {gun}; stock deleted too: stock counts {sayim}, goods receipts {kabul}, stock exits {cikis}, stock transfers {transfer}, products {urun}, pieces {adet}; backup {yedek}',
   'uyari.ornekHesaplar': '{yedek}. Accounts still on their sample PIN were closed: {liste}',
   'uyari.subeDogrulandi': '{once}; branch {sube} was confirmed from the management console',
   'uyari.subeDogrulandiKisi': '{once}; branch {sube} was confirmed from the management console ({kisi})',
