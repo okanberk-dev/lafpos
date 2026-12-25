@@ -489,6 +489,16 @@ export interface SanalYaziciAyari {
   dil?: EtiketDili;
   /** ZPL yazıcısının söylediği çözünürlük (nokta/mm); null: ne adı ne `~HI` yanıtı söyler, kişiye sorulur */
   dpm?: number | null;
+  /** ZPL yazıcısı bir etiketi bu kadar ms'de basar; yoksa beklemeden */
+  hiz?: number;
+}
+
+/** Deneme Zebra'sının belleğindeki parça: etiket (basılmamış kopyasıyla) ya da ayar */
+interface SanalParca {
+  /** Dosyaya daha yazılmamış baytlar */
+  veri: Uint8Array;
+  kopya: number;
+  etiket?: Uint8Array;
 }
 
 /**
@@ -526,7 +536,9 @@ const sanalZebra = (dpm: number | null): UsbYazici => ({
 /**
  * Gerçek köprüyle aynı yüz, süreçsiz ve kâğıtsız: tarayıcı demosu ve uçtan uca testler. Gelen baytları `dosya`
  * verildiyse sonuna ekler. `kagit`, `kapak`, `sessiz` ve `takili` ile kâğıt bitmesi, açık kapak, durum bildirmeyen
- * yazıcı ve kablonun çıkması denenir
+ * yazıcı ve kablonun çıkması denenir. ZPL konuşan yazıcı Zebra gibidir: gelen etiketleri belleğine alır, kâğıt oldukça
+ * basar, kaç etiketinin kaldığını söyler, `~JA` ile boşaltılır ve yalnız kâğıt yokken `~HS`'e susar. `dosya`ya kâğıda çıkan
+ * yazılır; yanındaki `.kagit` dosyası varsa takılı ruloda kalan etiket sayısıdır (uçtan uca test kâğıdı onunla bitirir)
  */
 export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   hal: KopruHali = { asama: 'kapali', neden: null };
@@ -534,6 +546,8 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   private kagitVar = true;
   private kapakAcik = false;
   private sessizMi = false;
+  private bellek: SanalParca[] = [];
+  private saat: ReturnType<typeof setTimeout> | null = null;
   private suren: { tamam: () => void; red: (e: Error) => void } | null = null;
 
   private readonly dpm: number | null;
@@ -555,6 +569,8 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
     this.halYaz('kapali');
     if (this.takiliMi) this.emit('cihaz', []);
     this.suren?.red(new EtiketKopruError('kapali', 'Etiket yazıcısı köprüsü kapandı', true));
+    if (this.saat) clearTimeout(this.saat);
+    this.saat = null;
   }
 
   private halYaz(asama: KopruAsamasi) {
@@ -597,6 +613,68 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
 
   private surdur() {
     if (this.basabilir) this.suren?.tamam();
+    this.bas();
+  }
+
+  /** Yazıcı kapatılıp açılır: belleği silinir */
+  async kapatAc() {
+    this.bellek = [];
+    this.takili(false);
+    await new Promise((r) => setTimeout(r, 5));
+    this.takili(true);
+  }
+
+  /** Ruloda etiket kaldıysa birini harcar */
+  private kagitHarca(harca: boolean): boolean {
+    const yol = this.ayar.dosya && `${this.ayar.dosya}.kagit`;
+    if (!yol || !existsSync(yol)) return true;
+    const n = Number(readFileSync(yol, 'utf8'));
+    if (n > 0 && harca) writeFileSync(yol, String(n - 1));
+    return n > 0;
+  }
+
+  private get kagitliMi(): boolean {
+    return this.kagitVar && this.kagitHarca(false);
+  }
+
+  /** Bellektekileri kâğıt oldukça basar; kalan varsa `hiz` sonra (kâğıt yoksa ara ara) yeniden bakar */
+  private bas() {
+    if (this.saat || this.hal.asama !== 'hazir') return;
+    const hiz = this.ayar.hiz ?? 0;
+    while (this.bellek.length && this.basabilir && this.kagitHarca(this.bellek[0]!.kopya > 0)) {
+      const p = this.bellek[0]!;
+      const etiket = p.kopya > 0;
+      if (p.veri.length && this.ayar.dosya) appendFileSync(this.ayar.dosya, p.veri);
+      if (etiket) this.emit('etiket', (p.etiket ??= p.veri));
+      p.veri = new Uint8Array(0);
+      p.kopya--;
+      if (p.kopya <= 0) this.bellek.shift();
+      if (etiket && hiz) break;
+    }
+    if (!this.bellek.length || !(hiz || this.ayar.dosya)) return;
+    this.saat = setTimeout(() => {
+      this.saat = null;
+      this.bas();
+    }, hiz || 100);
+    this.saat.unref?.();
+  }
+
+  /** ZPL baytları belleğe: her `^XA`…`^XZ` ayrı iş, kopyası `^PQ`'da (yoksa ayar); `~JA` belleği siler */
+  private bellegeAl(veri: Uint8Array) {
+    const metin = Buffer.from(veri).toString('latin1');
+    if (metin.startsWith('~JA')) {
+      // Basılmakta olan etiket biter, kalanı silinir
+      this.bellek = [];
+      return;
+    }
+    let once = 0;
+    for (const m of metin.matchAll(/\^XZ/g)) {
+      const son = m.index + 3;
+      this.bellek.push({ veri: veri.slice(once, son), kopya: Number(/\^PQ(\d+)/.exec(metin.slice(once, son))?.[1] ?? 0) });
+      once = son;
+    }
+    if (once < veri.length) this.bellek.push({ veri: veri.slice(once), kopya: 0 });
+    this.bas();
   }
 
   yaz(yol: string, veri: Uint8Array, bekliyor?: () => void): Promise<void> {
@@ -608,7 +686,8 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
         tamam: () => {
           this.suren = null;
           try {
-            if (this.ayar.dosya) appendFileSync(this.ayar.dosya, veri);
+            if (this.ayar.dil === 'zpl') this.bellegeAl(veri);
+            else if (this.ayar.dosya) appendFileSync(this.ayar.dosya, veri);
             tamam();
           } catch (e) {
             red(new EtiketKopruError('yazilamadi', e instanceof Error ? e.message : String(e), true));
@@ -619,7 +698,7 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
           red(e);
         },
       };
-      if (this.basabilir) this.suren.tamam();
+      if (this.basabilir || this.ayar.dil === 'zpl') this.suren.tamam();
       else bekliyor?.();
     });
   }
@@ -632,17 +711,26 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   /** Yazıcının dilindeki sorunun yanıtı; durumda kapak ve kâğıt ayrı (shared/etiket-dil.ts `tsplDurumu`, `zplDurumu`, `zplKimligi`) */
   private yanitla(soru: Uint8Array): Uint8Array {
     if (this.ayar.dil !== 'zpl') return Uint8Array.of((this.kapakAcik ? 0x01 : 0) | (this.kagitVar ? 0 : 0x04));
-    const kimlik = Buffer.from(soru).toString('latin1').startsWith('~HI');
-    if (kimlik && this.dpm === null) return new Uint8Array();
+    const metin = Buffer.from(soru).toString('latin1');
+    const kimlik = metin.startsWith('~HI');
+    const kagit = this.kagitliMi;
+    if (metin.startsWith('~HQES')) {
+      const hata = (kagit ? 0 : 1) | (this.kapakAcik ? 4 : 0);
+      return new Uint8Array(Buffer.from(`\x02\r\n  PRINTER STATUS\r\n   ERRORS:         ${hata ? 1 : 0} 00000000 0000000${hata}\r\n   WARNINGS:       0 00000000 00000000\r\n\x03`, 'latin1'));
+    }
+    if (kimlik ? this.dpm === null : !kagit) return new Uint8Array();
+    // Basılmaya başlayan iş sıradan düşer, kalan etiketi ayrı sayılır
+    const isler = this.bellek.filter((p) => p.kopya > 0);
+    const uc = (n: number) => String(n).padStart(3, '0');
     const satirlar = kimlik
       ? [`${zebraModeli(this.dpm)},V93.21.26Z,${this.dpm},8192KB`]
-      : [`030,${this.kagitVar ? 0 : 1},0,0240,000,0,0,0,000,0,0,0`, `000,0,${this.kapakAcik ? 1 : 0},0,0,2,4,0,00000000,1,000`, '1234,0'];
+      : [`030,0,0,0240,${uc(Math.max(0, isler.length - 1))},0,0,0,000,0,0,0`, `000,0,${this.kapakAcik ? 1 : 0},0,0,2,4,0,${String(isler[0]?.kopya ?? 0).padStart(8, '0')},1,000`, '1234,0'];
     return new Uint8Array(Buffer.from(satirlar.map((s) => `\x02${s}\x03\r\n`).join(''), 'latin1'));
   }
 
   durum(yol: string, soru?: Uint8Array): Promise<YaziciDurumu> {
     const bilinen = !this.sessizMi && this.cihazlar().some((c) => c.yol === yol);
     const yanit = bilinen && soru?.length ? this.yanitla(soru) : new Uint8Array();
-    return Promise.resolve({ kagitYok: bilinen ? !this.kagitVar : null, hata: bilinen ? !this.basabilir : null, yanit });
+    return Promise.resolve({ kagitYok: bilinen ? !this.kagitliMi : null, hata: bilinen ? !this.basabilir || !this.kagitliMi : null, yanit });
   }
 }

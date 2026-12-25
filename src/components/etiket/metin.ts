@@ -12,7 +12,9 @@ const SOZLUK = { tr: etiketTr, en: etiketEn };
 export type Soz = [anahtar: EtiketAnahtari, degerler?: Degerler];
 
 /** Yazıcının beklediği, iş sürerken; `ayarlar`: kişi yazıcıyı ayarlayabilir (hizalama) */
-export const isBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden === 'kagit' && !ayarlar ? 'etiket.is.bekle.kagit.yetkisiz' : `etiket.is.bekle.${neden}`);
+export const isBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => ((neden === 'kagit' || neden === 'hizala') && !ayarlar ? `etiket.is.bekle.${neden}.yetkisiz` : `etiket.is.bekle.${neden}`);
+/** Kapanan işin yazıcıda kalan etiketleri beklerken: durdurulacak iş yoktur */
+export const kalanBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden === 'kagit' ? 'etiket.is.bekle.kagit.kapali' : isBeklemesi(neden, ayarlar));
 /** Yazıcının beklediği, deneme etiketi basılırken: kâğıdın çaresi işinkinden ayrı */
 export const denemeBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden !== 'kagit' ? isBeklemesi(neden, ayarlar) : ayarlar ? 'etiket.yazici.bekle.kagit' : 'etiket.yazici.bekle.kagit.yetkisiz');
 export const denemeSozu = (d: DenemeDurumuDTO, ayarlar: boolean): EtiketAnahtari => (d.asama === 'bekliyor' ? denemeBeklemesi(d.neden ?? 'yanit', ayarlar) : 'etiket.yazici.basiyor');

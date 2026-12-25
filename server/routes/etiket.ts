@@ -92,6 +92,7 @@ etiketRoutes.patch('/yazici', async (c) => {
       asagi: kaydirma.optional(),
       ters: z.boolean().optional(),
       koyuluk: z.enum(KOYULUKLAR).optional(),
+      ustSifir: z.boolean().optional(),
     }),
   );
   etiketYaziciAyarla(c.get('user'), patchFields(g));

@@ -937,8 +937,11 @@ describe('yazıcının seçilmesi', () => {
   /** Yanıt vermeyen yazıcının bütün kimlik soruları geçsin, sayaçlar sıfırlansın */
   const sorularBitsin = async () => {
     await vi.waitFor(() => expect(y.kimlikSorulan).toHaveLength(3));
+    // Kimliğinden sonra durumu bir kez sorulur
+    await vi.waitFor(() => expect(y.sorular.at(-1)).toBe(5));
     await new Promise((r) => setTimeout(r, 30));
     y.kimlikSorulan = [];
+    y.sorular = [];
   };
   const baytGitmedi = async () => {
     await new Promise((r) => setTimeout(r, 40));

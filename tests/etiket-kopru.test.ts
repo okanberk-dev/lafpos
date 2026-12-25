@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DURUM_SORUSU, tsplDurumu, ZPL_KIMLIK_SORUSU, zplDurumu, zplKimligi } from '@shared/etiket-dil';
+import { DURUM_SORUSU, tsplDurumu, ZPL_HATA_SORUSU, ZPL_KIMLIK_SORUSU, zplDurumu, zplHatalari, zplKimligi } from '@shared/etiket-dil';
 import { kimlikCoz } from '@shared/etiket-yazici';
 import { baskaProgramda, EtiketKopru, EtiketKopruError, kapiDurumu, komutSatiri, SANAL_YAZICI, SanalYazici, sanalYaziciAyari, satirCoz, usbKimligi, type UsbYazici } from '../server/lib/etiket-kopru';
 import { ETIKET_KOPRU_PS1 } from '../server/lib/etiket-kopru-betik';
@@ -430,10 +430,91 @@ describe('sanal Zebra', () => {
     expect(zplKimligi(await sor(ZPL_KIMLIK_SORUSU))).toEqual({ model: 'ZD421-203dpi', dpm: 8 });
     expect(zplDurumu(await sor(DURUM_SORUSU.zpl))).toMatchObject({ kagitYok: false, kapakAcik: false });
     v.kapak(true);
+    expect(zplDurumu(await sor(DURUM_SORUSU.zpl))).toMatchObject({ kagitYok: false, kapakAcik: true });
+    // Kâğıt yokken ~HS'e susar; nedeni ~HQES ve USB kapısı söyler
     v.kagit(false);
-    expect(zplDurumu(await sor(DURUM_SORUSU.zpl))).toMatchObject({ kagitYok: true, kapakAcik: true });
+    expect((await sor(DURUM_SORUSU.zpl)).length).toBe(0);
+    expect(zplHatalari(await sor(ZPL_HATA_SORUSU))).toMatchObject({ kagitYok: true, kapakAcik: true });
+    expect(await v.durum(z!.yol)).toMatchObject({ kagitYok: true });
+    v.kapak(false);
+    v.kagit(true);
+    expect(zplDurumu(await sor(DURUM_SORUSU.zpl))).toMatchObject({ kagitYok: false, kapakAcik: false, bekleyenIs: 0, kalanEtiket: 0 });
     expect(zplKimligi((await new SanalYazici({ dil: 'zpl' }).durum(z!.yol, ZPL_KIMLIK_SORUSU)).yanit)).toBeNull();
     v.stop();
+  });
+});
+
+describe('sanal Zebra’nın belleği', () => {
+  const etiket = (ad: string, n: number) => Buffer.from(`^XA^FD${ad}^FS^PQ${n}^XZ`);
+  const JA = Buffer.from('~JA\r\n');
+  const kur = (ayar: ConstructorParameters<typeof SanalYazici>[0] = {}) => {
+    const v = new SanalYazici({ dil: 'zpl', ...ayar });
+    const cikan: string[] = [];
+    v.on('etiket', (b: Uint8Array) => cikan.push(/\^FD(\w+)/.exec(Buffer.from(b).toString('latin1'))?.[1] ?? ''));
+    v.start();
+    const sayi = async () => {
+      const d = zplDurumu((await v.durum('sanal', DURUM_SORUSU.zpl)).yanit);
+      return d && [d.bekleyenIs, d.kalanEtiket];
+    };
+    return { v, cikan, sayi };
+  };
+
+  it('kâğıt yokken yazımı alır, kâğıt gelince basar; ~JA belleği siler', async () => {
+    const { v, cikan } = kur();
+    await v.yaz('sanal', etiket('a', 2));
+    expect(cikan).toEqual(['a', 'a']);
+    v.kagit(false);
+    await v.yaz('sanal', etiket('b', 3));
+    await v.yaz('sanal', JA);
+    await v.yaz('sanal', etiket('c', 1));
+    expect(cikan).toEqual(['a', 'a']);
+    v.kagit(true);
+    expect(cikan).toEqual(['a', 'a', 'c']);
+    v.kagit(false);
+    await v.yaz('sanal', etiket('d', 1));
+    await v.kapatAc();
+    v.kagit(true);
+    expect(cikan).toEqual(['a', 'a', 'c']);
+    v.stop();
+  });
+
+  it('sırayla ve hızıyla basar, kalanını söyler', async () => {
+    vi.useFakeTimers();
+    try {
+      const { v, cikan, sayi } = kur({ hiz: 100 });
+      await v.yaz('sanal', etiket('a', 3));
+      await v.yaz('sanal', etiket('b', 2));
+      expect([cikan, await sayi()]).toEqual([['a'], [1, 2]]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect([cikan, await sayi()]).toEqual([['a', 'a', 'a'], [0, 2]]);
+      v.kagit(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect([cikan.length, await sayi()]).toEqual([3, null]);
+      v.kagit(true);
+      await vi.advanceTimersByTimeAsync(200);
+      expect([cikan, await sayi()]).toEqual([['a', 'a', 'a', 'b', 'b'], [0, 0]]);
+      v.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('dosyaya kâğıda çıkan yazılır; .kagit ruloda kalan etikettir', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sanal-zebra-'));
+    const dosya = join(dir, 'etiket.bin');
+    const { v, cikan } = kur({ dosya });
+    writeFileSync(`${dosya}.kagit`, '2');
+    await v.yaz('sanal', etiket('a', 3));
+    await v.yaz('sanal', etiket('b', 1));
+    expect(cikan).toEqual(['a', 'a']);
+    expect(readFileSync(dosya, 'utf8')).toBe(etiket('a', 3).toString());
+    expect(readFileSync(`${dosya}.kagit`, 'utf8')).toBe('0');
+    expect(await v.durum('sanal')).toMatchObject({ kagitYok: true });
+    rmSync(`${dosya}.kagit`);
+    await vi.waitFor(() => expect(cikan).toEqual(['a', 'a', 'a', 'b']));
+    expect(readFileSync(dosya, 'utf8')).toBe(etiket('a', 3).toString() + etiket('b', 1).toString());
+    v.stop();
+    rmSync(dir, { recursive: true, force: true });
   });
 });
 

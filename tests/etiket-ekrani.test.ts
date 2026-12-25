@@ -26,7 +26,7 @@ const ciz = (C: FC<Record<string, unknown>>, p: Record<string, unknown>) =>
     .replaceAll('&amp;', '&');
 afterEach(() => useDil.setState({ dil: 'tr' }));
 
-const IS: EtiketIsiDTO = { id: 'i', at: Date.UTC(2026, 11, 24, 9, 5), asama: 'bitti', neden: null, gonderilen: 6, toplam: 6, sonEtiket: null, iptalEdiliyor: false, atlanan: [], satirlar: [{ productId: 'a', kopya: 5, eski: false }], kalan: [] };
+const IS: EtiketIsiDTO = { id: 'i', at: Date.UTC(2026, 11, 24, 9, 5), asama: 'bitti', neden: null, gonderilen: 6, toplam: 6, sonEtiket: null, iptalEdiliyor: false, atlanan: [], satirlar: [{ productId: 'a', kopya: 5, eski: false }], kalan: [], yazicida: 0, yinelenen: 0, silinen: [], bilinmeyen: [] };
 const CIHAZ: EtiketCihaziDTO = { yol: 'u', ad: 'Ornek ET-9', sinif: 'bilinmiyor', neden: null, engel: null, bagli: false, baskaProgram: false };
 const YAZICI: EtiketYaziciDurumuDTO = { kopru: 'hazir', sanal: false, bagli: null, kopuk: null, dil: null, dpi: null, dilSorulur: false, yarim: false, deneme: null, cihazlar: [CIHAZ], fisPenceresi: false, fisYazicisiYok: false };
 const BAGLI: EtiketYaziciDurumuDTO = { ...YAZICI, bagli: { ad: 'Ornek ET-9' }, dil: 'tspl', dpi: 203, cihazlar: [{ ...CIHAZ, bagli: true }] };
@@ -37,7 +37,7 @@ const dugmeKapali = (html: string, ad: string) => {
   expect(d, ad).toBeTruthy();
   return / disabled=""/.test(d![0]);
 };
-const atlanan = (o: Partial<AtlananDTO>): AtlananDTO => ({ productId: 'a', ad: 'Yastık', neden: 'degisti', gonderilen: 0, ...o });
+const atlanan = (o: Partial<AtlananDTO>): AtlananDTO => ({ productId: 'a', ad: 'Yastık', neden: 'degisti', gonderilen: 0, belirsiz: 0, ...o });
 
 describe('baskı işinin kartı', () => {
   it('kapanan işte tarih ve Kapat var, süren işte yok', () => {
@@ -110,12 +110,59 @@ describe('baskı işinin kartı', () => {
   });
 });
 
+describe('Zebra’nın bekledikleri', () => {
+  const ZEBRA = { dil: 'zpl', dpi: 203 } as const;
+  it('etiketi alma, soğuma ve hizalama söylenir; hizalama yetkisi olmayana düğme söylenmez', () => {
+    const bekleyen = (neden: EtiketIsiDTO['neden'], ayarlar = true) => is({ asama: 'bekliyor', neden }, ayarlar, ZEBRA);
+    expect(bekleyen('alinmadi')).toContain('Çıkan etiketi alın, baskı sürer');
+    expect(bekleyen('sicak')).toContain('Yazıcı ısındı. Soğuyunca kendiliğinden sürer');
+    expect(bekleyen('hizala')).toContain('Yazıcı etiketlerin arasını bulamıyor. Etiketi hizala’ya basın');
+    expect(bekleyen('hizala', false)).not.toContain(tr['etiket.yazici.hizala']);
+  });
+
+  it('kapanan işin yazıcıda kalanları: beklediği ve durdurulan işte çıkacakları yazar', () => {
+    const html = is({ asama: 'bitti', neden: 'kagit', yazicida: 3 }, true, ZEBRA);
+    expect(html).toContain(etiketTr['etiket.is.bekle.kagit.kapali']);
+    expect(html).toContain(etiketTr['etiket.is.yazicida']);
+    expect(is({ asama: 'iptal', yazicida: 3 })).toContain(etiketTr['etiket.is.yazicida']);
+    // Sorunsuz biten işte ve işler yürürken yazmaz
+    for (const o of [{ asama: 'bitti', yazicida: 3 }, { asama: 'iptal' }, { asama: 'suruyor', yazicida: 3 }] as const) expect(is(o)).not.toContain(etiketTr['etiket.is.yazicida']);
+  });
+
+  it('fiyat değişince silinenler, iki kez çıkabilenler ve çıktığı bilinmeyenler ayrı ayrı, sayısıyla', () => {
+    const html = is({
+      atlanan: [atlanan({ gonderilen: 5, belirsiz: 3 }), atlanan({ ad: 'Bardak', neden: 'yok', belirsiz: 2 })],
+      yinelenen: 4,
+      silinen: [{ productId: 'b', ad: 'Havlu', kopya: 2, eski: false, degisti: false }, { productId: 'c', ad: 'Minder', kopya: 1, eski: false, degisti: true }],
+      bilinmeyen: [{ ad: 'Perde', kopya: 6 }],
+      kalan: [{ productId: 'b', kopya: 2, eski: false }],
+    });
+    expect(html).toContain('Yastık: eski fiyatla en çok 8 etiket çıktı, çıkanları atın');
+    expect(html).toContain('Bardak: en çok 2 etiket');
+    expect(html).toContain(etiketTr['etiket.is.silinen']);
+    expect(html).toContain('Havlu: 2 etiket<');
+    expect(html).toContain('Minder: 1 etiket. Eski fiyatla çıkan olduysa atın');
+    expect(html).toContain('en çok 4 etiket iki kez çıkmış olabilir');
+    expect(html).toContain(etiketTr['etiket.is.bilinmeyen']);
+    expect(html).toContain('Perde: 6 etiket');
+    expect(html).toContain('Kalan 2 etiketi listeye ekle');
+    for (const k of ['silinen', 'bilinmeyen', 'degisen'] as const) expect(is()).not.toContain(etiketTr[`etiket.is.${k}`]);
+  });
+});
+
 const yazici = (o: Partial<EtiketYaziciDurumuDTO>, ayarlar = true, isi: EtiketIsiDTO | null = null, ayar: Partial<EtiketAyariDTO> = {}) => {
   const ekran: EtiketEkraniDTO = { yazici: { ...YAZICI, ...o }, ayar: { rulo: '50x30', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', enCok: null, nokta: NOKTA_203, surum: 1, ...ayar }, is: isi, urunlerAlindi: null, gunAcik: true };
   return ciz(YaziciKarti, { ekran, ayarlar, etiket: null });
 };
 
 describe('yazıcı kartı', () => {
+  it('kendi kaydırmasını yok sayma anahtarı yalnız ZPL konuşan yazıcıda', () => {
+    const ad = etiketTr['etiket.yazici.ustSifir'];
+    expect(yazici({ ...BAGLI, dil: 'zpl' })).toContain(ad);
+    expect(yazici(BAGLI)).not.toContain(ad);
+    expect(yazici({ ...BAGLI, dil: 'zpl' }, false)).not.toContain(ad);
+  });
+
   it('seçilebilecek yazıcı takılıyken kablo değil seçim söylenir; yetkisi olmayana yalnız kimin bağlayacağı', () => {
     expect(yazici({})).toContain(etiketTr['etiket.yazici.secin']);
     expect(yazici({})).not.toContain(etiketTr['etiket.yazici.yok']);

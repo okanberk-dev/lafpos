@@ -46,6 +46,8 @@ export interface SeciliYazici {
   dpi?: EtiketDpi | null;
   /** Kafasının 203 dpi'da bastığı en büyük genişlik (mm); modelden bilinir, null: her hazır boydan geniş */
   enCok?: number | null;
+  /** Yazıcının kayıtlı dikey kaydırması her etikette sıfır sayılır (ZPL `^LT0`): kaymış çıkan etiketin son çaresi */
+  ustSifir?: boolean;
   /** Yazıcının takıldığı kapılardaki Windows yazıcıları: başka kapıya taşınınca eskisi de Windows'ta kalabilir, ikisi de tutulur */
   kuyruklar: WindowsAdi[];
 }
