@@ -1637,7 +1637,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.geri.bekleyenMetin': 'These documents are never brought back in part; you can select them here once the reason is resolved',
   'stok.geri.kasada': 'On the till {an}',
   'stok.geri.satir': '{sayi} rows',
-  'stok.geri.ayniTur': 'A document of the same kind was entered later. If you entered the same goods again, don’t select this one or they will be counted twice',
+  'stok.geri.tekrarOlabilir': 'These goods may have been entered again with another document. If so, don’t select this one or the quantities will be wrong',
   'stok.geri.durum.urun_yok': '{sayi} products not found on this till: {urunler}',
   'stok.geri.durum.depo_yok': 'The stockroom on the document isn’t on this till',
   'stok.geri.durum.okunamadi': 'This AsilPOS version can’t read the document',

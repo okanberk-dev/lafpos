@@ -1,7 +1,7 @@
 import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
 import { createApp } from './app';
-import { runMigrations, sqlite } from './db/client';
+import { db, runMigrations, sqlite } from './db/client';
 import { fillSiteMenuIds } from './db/site-kimligi';
 import { seedIfEmpty } from './db/seed';
 import { upgradeRoleSets, upgradeStoredSettings } from './lib/settings';
@@ -19,6 +19,8 @@ import { acilistaDonus } from './sync/surum-donusu';
 import { posEnv } from '@shared/pos-env';
 import { hataKaydet } from './lib/hata-kaydi';
 import { etiketKoprusuAyarla, etiketKoprusunuDurdur } from './services/etiket-yazici';
+import { korunacakStok } from './services/stok';
+import { belgeGunlugunuEsitle } from './services/stok-belge-gunlugu';
 import { acilistaMagazaBarkodlari } from './services/urun-katalogu';
 
 runMigrations();
@@ -48,6 +50,8 @@ const barkodlar = acilistaMagazaBarkodlari();
 if (barkodlar) console.log(`Mağaza barkodları okutmanın biçimine çevrildi: ${barkodlar} ürün`);
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)
 recordRestoreResult();
+// Stok tutan kasada hangi belgelerin birlikte durduğu veri klasörüne: veritabanı bir yedeğe dönünce de bilinir
+if (korunacakStok(db)) belgeGunlugunuEsitle();
 // Önceki sürüme dönüşün sonucu kayda (yapılmadıysa) ve elle yeni sürüm kurulduysa kalmış sabitleme kalkar (GERİ1)
 acilistaDonus();
 // Kasa bilgisayarı modu: yeni kurulumun işareti (program klasörü yokken kurulan bilgisayar) modu açar; üstüne kurulum ve

@@ -217,8 +217,8 @@ export interface StokEksikBelgeDTO {
   /** Kasada bulunmayan ürünlerin barkodu, yoksa stok kodu ya da panel numarası (ilk 20) ve toplamı */
   eksikUrunler: string[];
   eksikUrun: number;
-  /** Bu belge kasadan gittikten sonra aynı türden belge girilmiş: mal ikinci kez yazılabilir, seçili gelmez */
-  ayniTur: boolean;
+  /** Bu belgenin malı, belge kasada yokken yeniden girilmiş ya da eskisi kasada duruyor olabilir: ikinci kez yazılmasın diye seçili gelmez */
+  tekrarOlabilir: boolean;
 }
 
 /** GET /api/stock/geri-getir (yalnız patron). `acik` false: kasa ya da panel henüz bilmiyor, panele istek gitmedi */

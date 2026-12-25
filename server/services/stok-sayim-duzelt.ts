@@ -371,21 +371,15 @@ export interface SayimDuzeltmesi {
   /**
    * Verinin karar veremediği, rafta bakılması gereken ürünler: 0 adetlik hareketinin sayım olup olmadığı anlaşılmayan ve bu
    * değişiklikten etkilenen; satırı ona sayımdan sonra bağlanmış olabilen sessiz ürün; onarımda, arşivin bir satırı
-   * bağlanamadığı için sıfırlama satırı eklenmeyen
+   * bağlanamadığı ya da ayrıntı bugünkü katalogdan geldiği için sıfırlama satırı eklenmeyen (sonradan sayılmadıysa)
    */
   belirsiz: { belge: number; productId: string }[];
   /** Sonuç yazıldıktan sonra `duzeltmeyiDenetle`'ye verilir */
   denetim: SayimDenetimi[];
 }
 
-/**
- * Değişikliği (silinen satışlar, geri konan belgeler) uygular ve bütün sayımları yeniden hesaplar. Hiçbir şey yazmaz: sonucu
- * çağıran tek işlemde yazar, bakiyeleri hareketlerden kurar ve `duzeltmeyiDenetle` ile sınar
- */
-export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): SayimDuzeltmesi {
-  const silinen = new Set(degisiklik.silinen ?? []);
-  for (const m of d.hareketler) if (silinen.has(m.id) && BELGE_TURLERI.has(m.type)) throw new Error(`Belge hareketi silinemez: ${m.id}`);
-  const once = belgeleriSirala(d);
+/** Sayımların defterde bugün belirlediği adetler: satırların raftaki adedi ve sessiz ürünler (değişiklikten önce) */
+function sayimlariOku(d: Defter, once: readonly SiraliBelge[], arsivler?: ReadonlyMap<number, ArsivKarari>) {
   const onceAkis = new Akis(d.hareketler, once);
   const satirlar = new Map<string, DefterHareketi[]>();
   for (const m of d.hareketler) {
@@ -395,7 +389,6 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
     else satirlar.set(m.ref, [m]);
   }
 
-  // 1. Değişiklikten önce: raftaki adetler ve sessiz ürünler
   /** Var olan satırın raftaki adedi; sayım olmayan (baş satırı reddedilmiş) satır burada yoktur */
   const raf = new Map<number, number>();
   /** Baş satırı anlaşılmayan 0 hareketleri ve değişiklikten önce beklenen adetleri: beklenen değişirse ürün listelenir */
@@ -404,7 +397,7 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
   const sessiz = new Map<number, { aday: (productId: string) => boolean; ekle: (productId: string) => boolean }>();
   once.forEach((b, i) => {
     if (b.kind !== 'sayim') return;
-    const arsiv = degisiklik.arsiv?.get(b.panelDocId);
+    const arsiv = arsivler?.get(b.panelDocId);
     const urunler = b.detail ? sayilanUrunler(b.detail) : null;
     const benim = satirlar.get(String(b.panelDocId)) ?? [];
     const hareketli = new Set(benim.map((m) => m.productId));
@@ -431,8 +424,60 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
     const { yer, bitti } = b.detail!;
     // Onarımda beklenen bozulmuştur: ölçü adedin 0 olması değil, arşivde satırının olmamasıdır
     const konusan = arsiv?.onarim ? new Set([...arsiv.satirli].filter((id) => !supheli.has(id))) : new Set([...onceAkis.urunler.keys()].filter((id) => onceAkis.beklenen(id, i, yer, bitti) !== 0));
-    sessiz.set(b.panelDocId, { aday: (id) => aday(id) && !hareketli.has(id) && !konusan.has(id), ekle: (id) => !arsiv?.eksik && !supheli.has(id) });
+    // Onarımda, bugünkü katalogla bağlanan ayrıntı ürünün sayım günü kapsamda olduğunun kanıtı değildir: dışarıda bırakılmış
+    // olabilir. Adedi kalır, ürün listelenir
+    const kanitsiz = !!arsiv?.onarim && b.detail!.kaynak === 'panel';
+    sessiz.set(b.panelDocId, { aday: (id) => aday(id) && !hareketli.has(id) && !konusan.has(id), ekle: (id) => !kanitsiz && !arsiv?.eksik && !supheli.has(id) });
   });
+  /** Sayımın, ürünün adedini belirleyen satırı (belge ürüne tek hareket yazar) */
+  const belirleyen = new Map<string, DefterHareketi>();
+  for (const b of once) if (b.kind === 'sayim') for (const m of satirlar.get(String(b.panelDocId)) ?? []) if (raf.has(m.id)) belirleyen.set(`${b.panelDocId}:${m.productId}`, m);
+  return { satirlar, raf, kuskulu, sessiz, belirleyen };
+}
+
+/** Sayımın bir üründe belirlediği adet: önüne belge eklenince ya da önünden satış silinince değişmez */
+export interface TutulanAdet {
+  adet: number;
+  /** İlk okutma; sıfırlanan üründe sayımın bitişi */
+  an: number;
+}
+
+/** Defterdeki sayımların adedini belirlediği ürünler, yeriyle; belirlemiyorsa (sayılmamış, reddedilmiş, dışarıda) null */
+export function defterdekiSayimlar(d: Defter): (belge: number, productId: string, yer: number | null) => TutulanAdet | null {
+  const sirali = belgeleriSirala(d);
+  const { raf, sessiz, belirleyen } = sayimlariOku(d, sirali);
+  const belgeler = new Map(sirali.map((b) => [b.panelDocId, b]));
+  return (belge, productId, yer) => {
+    const m = belirleyen.get(`${belge}:${productId}`);
+    if (m?.locationId === yer) return { adet: raf.get(m.id)!, an: m.effectiveAt ?? m.at };
+    const s = sessiz.get(belge);
+    const a = belgeler.get(belge)?.detail;
+    return s && a && a.yer === yer && s.aday(productId) && s.ekle(productId) ? { adet: 0, an: a.bitti } : null;
+  };
+}
+
+/** `defterdekiSayimlar`ın, deftere geri konacak sayım için olanı */
+export function geriKonacakSayim(a: StokSayimAyrintisi): (productId: string, yer: number | null) => TutulanAdet | null {
+  const urunler = sayilanUrunler(a);
+  const aday = sifirlanabilir(a);
+  return (productId, yer) => {
+    if (yer !== a.yer) return null;
+    const u = urunler.get(productId);
+    if (u) return u.sayim ? { adet: u.sayilan, an: u.ilk } : null;
+    return aday?.(productId) ? { adet: 0, an: a.bitti } : null;
+  };
+}
+
+/**
+ * Değişikliği (silinen satışlar, geri konan belgeler) uygular ve bütün sayımları yeniden hesaplar. Hiçbir şey yazmaz: sonucu
+ * çağıran tek işlemde yazar, bakiyeleri hareketlerden kurar ve `duzeltmeyiDenetle` ile sınar
+ */
+export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): SayimDuzeltmesi {
+  const silinen = new Set(degisiklik.silinen ?? []);
+  for (const m of d.hareketler) if (silinen.has(m.id) && BELGE_TURLERI.has(m.type)) throw new Error(`Belge hareketi silinemez: ${m.id}`);
+  const once = belgeleriSirala(d);
+  // 1. Değişiklikten önce: raftaki adetler ve sessiz ürünler
+  const { satirlar, raf, kuskulu, sessiz, belirleyen } = sayimlariOku(d, once, degisiklik.arsiv);
 
   // 2. Değişiklik
   const yeniBelgeler: SiraliBelge[] = [];
@@ -456,6 +501,12 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
   };
   const konan = new Map((degisiklik.eklenen ?? []).map((e) => [e.belge.panelDocId, e]));
   for (const b of out.belgeler) if (b.kind !== 'sayim') for (const m of konan.get(b.panelDocId)!.hareketler ?? []) yeni(b, { ...m, type: b.kind, originalQty: null });
+
+  const sonraSayildi = (i: number, productId: string, yer: number | null, bitti: number) =>
+    sirali.slice(i + 1).some((b) => {
+      const m = belirleyen.get(`${b.panelDocId}:${productId}`);
+      return !!m && m.locationId === yer && (m.effectiveAt ?? m.at) >= bitti;
+    });
 
   // 3. Sayımlar sırayla: önce satırlar, sonra eksik sıfırlama satırları
   sirali.forEach((b, i) => {
@@ -490,7 +541,8 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
       const n = akis.beklenen(productId, i, yer, bitti);
       if (n === 0) continue;
       if (!s.ekle(productId)) {
-        out.belirsiz.push({ belge: b.panelDocId, productId });
+        // Ürün o yerde sonradan sayılmışsa adedi belli: önceki sayımın sıfırlayıp sıfırlamadığı fark etmez
+        if (!sonraSayildi(i, productId, yer, bitti)) out.belirsiz.push({ belge: b.panelDocId, productId });
         continue;
       }
       yeni(b, { productId, qty: -n, type: acilis ? 'acilis' : 'sayim', effectiveAt: bitti, locationId: yer, originalQty: geriKonan ? null : 0 });

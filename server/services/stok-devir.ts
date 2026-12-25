@@ -4,7 +4,7 @@ import { businessDate } from '@shared/time';
 import { schema, type Tx } from '../db/client';
 import type { StokSayimAyrintisi } from '../db/schema';
 import { ulidAni } from '../lib/ids';
-import { beklenenAdetler, type Defter } from './stok-sayim-duzelt';
+import { beklenenAdetler, belgeleriSirala, type Defter } from './stok-sayim-duzelt';
 import { kasaAnina } from './stok-belge-hesap';
 import { belgeOku, type BildirimKaydi, esle, GERI_GETIRME_EYLEMI, kapsamUrunleri, sifirlamaDisi, STOK_BELGE_HEDEF, subeninKaydi, tekrarAnahtari, uygulandiBildirildi, type UrunHaritasi, urunHaritasi } from './stok-belgesi';
 
@@ -311,10 +311,22 @@ function silmeOku(r: { at: number; action: string; data: Record<string, unknown>
 }
 
 /**
+ * Belgeden önce yazılmış bir hareket silinmiş mi. Hareket numarası yeniden kullanılmaz: belgenin sırasına kadar hiçbir numara
+ * eksik değilse altından bir şey silinmemiştir. Eksikse hangi silmeden kaldığı bilinmez
+ */
+function numarasiEksikler(d: Defter): (belge: number) => boolean {
+  const siralar = new Map(belgeleriSirala(d).map((b) => [b.panelDocId, b.sira]));
+  return (belge) => {
+    const sira = siralar.get(belge);
+    return sira === undefined || d.hareketler.reduce((n, m) => n + Number(m.id <= sira), 0) < sira;
+  };
+}
+
+/**
  * Bir sayımın altındaki günün, sayım düzeltilmeden silindiği anlar (`day.delete` ya da geçişi tamamlama): böyle bir sayımın
- * beklenen adedi defterden okunmaz. Sayımları düzelten silmenin kaydında `stokDuzeltildi` yazar. Satışı olmayan günün ve
- * sayımdan sonra açılan günün silinmesi sayımı bozmaz; sonradan onarılan sayımın onarımdan önceki silmeleri de sayılmaz
- * (`onarilan`)
+ * beklenen adedi defterden okunmaz. Sayımları düzelten silmenin kaydında `stokDuzeltildi` yazar. Satışı olmayan günün,
+ * sayımdan sonra açılan günün ve satışlarının hepsi sayımdan sonra olan günün silinmesi sayımı bozmaz; sonradan onarılan
+ * sayımın onarımdan önceki silmeleri de sayılmaz (`onarilan`)
  */
 export function bozanSilmeler(t: Tx): (b: { panelDocId: number; appliedAt: number }) => number[] {
   const A = schema.auditLog;
@@ -324,10 +336,12 @@ export function bozanSilmeler(t: Tx): (b: { panelDocId: number; appliedAt: numbe
     .where(inArray(A.action, ['day.delete', 'deneme.bitir', GERI_GETIRME_EYLEMI]))
     .all();
   const silmeler = kayitlar.flatMap((r) => silmeOku(r) ?? []);
+  const altiEksik = silmeler.length ? numarasiEksikler(defteriOku(t)) : () => false;
   const onarim = new Map<number, number>();
   for (const r of kayitlar) if (r.action === GERI_GETIRME_EYLEMI) for (const id of sayilar(r.data?.onarilan)) onarim.set(id, Math.max(onarim.get(id) ?? 0, r.at));
   return (b) => {
-    const gun = silmeler.length ? businessDate(b.appliedAt) : '';
+    if (!altiEksik(b.panelDocId)) return [];
+    const gun = businessDate(b.appliedAt);
     const sonra = (x: Silme) => (x.tarih !== null && x.tarih > gun) || (x.acildi !== null && x.acildi > b.appliedAt);
     return silmeler.flatMap((x) => (x.at > b.appliedAt && x.at > (onarim.get(b.panelDocId) ?? 0) && !sonra(x) ? [x.at] : []));
   };

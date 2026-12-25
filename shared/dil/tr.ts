@@ -1687,7 +1687,7 @@ export const tr = {
   'stok.geri.bekleyenMetin': 'Bu belgeler bir kısmıyla geri gelmez; nedeni giderilince burada seçilebilir olur',
   'stok.geri.kasada': 'Kasada {an}',
   'stok.geri.satir': '{sayi} satır',
-  'stok.geri.ayniTur': 'Sonradan aynı türden belge girilmiş. Aynı malı yeniden yazdıysanız bu belgeyi seçmeyin, mal iki kez sayılır',
+  'stok.geri.tekrarOlabilir': 'Bu mal başka bir belgeyle yeniden girilmiş olabilir. Öyleyse bu belgeyi seçmeyin, yoksa adet yanlış çıkar',
   'stok.geri.durum.urun_yok': '{sayi} ürün bu kasada bulunamadı: {urunler}',
   'stok.geri.durum.depo_yok': 'Belgedeki depo bu kasada yok',
   'stok.geri.durum.okunamadi': 'Bu AsilPOS sürümü belgeyi okuyamıyor',

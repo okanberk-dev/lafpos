@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { DenemeStatusDTO, DenemeStokOnizlemeDTO, StokHareketleriDTO } from '@shared/types';
 import { DK, DEPO, type Gecis, gecisSemasi, STOKLU, STOKSUZ, type StokluKasa, stokluKasa, YENI_PIN } from './stoklu-kasa';
 import { PINS } from './harness';
@@ -678,6 +678,10 @@ describe('deneme gününü silme', () => {
 
   it('sayımları düzeltmeyen bir sürüm gün silmişse önceki sayımın ürünleri rafta sayılacaklarda', async () => {
     await ikiGun();
+    // Sayımın altından bir satış hareketi eksilmiş
+    const { stockMoves } = k.schema;
+    k.db.delete(stockMoves).where(eq(stockMoves.id, k.db.select().from(stockMoves).all().find((m) => m.type === 'satis')!.id)).run();
+    k.tx((t) => void t.run(sql`update stock_balances set qty = (select sum(qty) from stock_moves m where m.product_id = stock_balances.product_id)`));
     k.db.insert(k.schema.auditLog).values({ at: k.ilerle(), action: 'day.delete', severity: 'alarm', message: 'Örnek', data: {} } as typeof k.schema.auditLog.$inferInsert).run();
     expect((await onizle()).json).toMatchObject({ listeGorulmeli: true, liste: [{ productId: k.u[3], belirsiz: true }] });
   });

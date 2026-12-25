@@ -19,7 +19,7 @@ const IKINCIL = 'block text-xs text-[var(--admin-text-soft)] [overflow-wrap:anyw
 
 /**
  * "Eksik stok belgelerini geri getir" (server/services/stok-geri-getir.ts; yalnız patron): panelde olup kasada olmayan
- * belgeler, geri getirilince değişecek adetler, sonra patronun PIN'iyle geri getirme. Sonradan aynı türden belge girilmişse
+ * belgeler, geri getirilince değişecek adetler, sonra patronun PIN'iyle geri getirme. Malı yeniden girilmiş olabilen
  * satır seçili gelmez; ürünü ya da deposu kasada olmayan belge seçilemez. Kasa ya da panel henüz bilmiyorsa pencere bunu
  * söyler, panele istek gitmez
  */
@@ -38,7 +38,7 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
   const d = q.data;
   const hazir = d?.belgeler.filter((b) => b.durum === 'hazir') ?? [];
   const bekleyen = d?.belgeler.filter((b) => b.durum !== 'hazir') ?? [];
-  const secili = (b: StokEksikBelgeDTO) => secim.get(b.belge) ?? !b.ayniTur;
+  const secili = (b: StokEksikBelgeDTO) => secim.get(b.belge) ?? !b.tekrarOlabilir;
   const secilen = hazir.filter(secili);
   const belgeler = secilen.map((b) => b.belge);
   const ilk = Math.min(...secilen.map((b) => b.at));
@@ -229,7 +229,7 @@ function BelgeMetni({ b }: { b: StokEksikBelgeDTO }) {
           {t(`stok.geri.durum.${b.durum}`, { sayi: b.eksikUrun, urunler: b.eksikUrunler.join(', ') + (b.eksikUrun > b.eksikUrunler.length ? '…' : '') })}
         </span>
       )}
-      {b.durum === 'hazir' && b.ayniTur && <span className={IKINCIL}>{t('stok.geri.ayniTur')}</span>}
+      {b.durum === 'hazir' && b.tekrarOlabilir && <span className={IKINCIL}>{t('stok.geri.tekrarOlabilir')}</span>}
     </span>
   );
 }

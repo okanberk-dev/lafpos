@@ -33,6 +33,7 @@ import { MIN_SECRET_LENGTH, signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
 import { installedVersion } from '../lib/surum';
 import { type DepoKaydi, depolariYaz, stokAcik } from '../services/stok';
+import { belgeGunlugunuEsitle } from '../services/stok-belge-gunlugu';
 import { islemeSirasi, olaganDisiVakit, saatFarki, vaktiGeldi } from '../services/stok-belge-hesap';
 import {
   belgeOku,
@@ -705,7 +706,10 @@ class Islem {
    */
   bitir(tamam: boolean) {
     if (tamam) yaz({ bekleyenler: this.bekleyenler.slice(0, 50), urunYok: this.urunYok + this.sayimDepoYok > 0 });
-    if (this.uygulanan) stokOzetiYazGuvenli('belge');
+    if (this.uygulanan) {
+      stokOzetiYazGuvenli('belge');
+      belgeGunlugunuEsitle();
+    }
     if (this.uygulanan || this.sonuc || this.bekleyenler.length || tamam) bus.publish({ topic: 'sync', kind: 'stok.belge' });
   }
 }

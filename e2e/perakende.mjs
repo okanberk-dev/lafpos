@@ -540,7 +540,7 @@ const stokYer = state('/yonetim/stok', 'yer', async (page) => {
  * ekranları sahte yanıtla: seçili gelen, uyarıyla seçilmemiş ve bekleyen belge, sonra önizleme (geri getirmenin kendisi
  * tests/stok-geri-getir.test.ts'te)
  */
-const EKSIK_BELGE = { tur: 'mal_kabul', egitim: true, durum: 'hazir', satir: 1, eksikUrunler: [], eksikUrun: 0, ayniTur: false };
+const EKSIK_BELGE = { tur: 'mal_kabul', egitim: true, durum: 'hazir', satir: 1, eksikUrunler: [], eksikUrun: 0, tekrarOlabilir: false };
 const GERI_LISTESI = {
   acik: true,
   onarim: 1,
@@ -548,7 +548,7 @@ const GERI_LISTESI = {
   onarilamayan: 1,
   belgeler: [
     { ...EKSIK_BELGE, belge: 21, at: Date.parse('2026-12-10T09:00:00Z') },
-    { ...EKSIK_BELGE, belge: 22, at: Date.parse('2026-12-10T10:00:00Z'), ayniTur: true },
+    { ...EKSIK_BELGE, belge: 22, at: Date.parse('2026-12-10T10:00:00Z'), tekrarOlabilir: true },
     { ...EKSIK_BELGE, belge: 23, tur: 'sayim', at: Date.parse('2026-12-10T11:00:00Z'), satir: 12 },
     { ...EKSIK_BELGE, belge: 24, tur: 'sayim', at: Date.parse('2026-12-10T12:00:00Z'), durum: 'urun_yok', eksikUrun: 1, eksikUrunler: ['6009999999994'] },
   ],

@@ -243,7 +243,7 @@ varsa veritabanına dokunulmaz: stok tutan mağazada eksik sayım ve mal kabul Y
 getir** ile gelir (yalnız patron, kendi PIN'iyle; AsilPOS ve panel stok sözleşmesinin 4. seviyesini konuşunca açılır). O
 işlem hiçbir satışı ve belgeyi silmez, önce kendi yedeğini alır: `backups\lafpos-stok-geri-oncesi-<an>.db`. Bir yedek yine de
 geri yüklendiyse kasa belgelerini panelle karşılaştırır; gerçek stoğu eksikse Yönetim › Stok kırmızı uyarıyla söyler, aynı
-düğmeyle geri getirilir.
+düğmeyle geri getirilir. Malı bu arada başka belgeyle yeniden girilmiş olabilen belge listede uyarıyla ve seçilmemiş gelir.
 
 ### Git ile (yalnız geliştirici; Windows ya da macOS)
 

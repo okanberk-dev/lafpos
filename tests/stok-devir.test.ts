@@ -763,6 +763,9 @@ describe('eski sayımların ayrıntısı arşivden', () => {
   });
 
   it('altından gün silinmiş sayımda dışarıda kalanlar defterden okunmaz; kimlik istemeden bütün arşiv sayfalanır', async () => {
+    // Sayımdan önceki bir satışın hareketi silinmiş: numarası eksik
+    const satis = c.db.insert(c.schema.stockMoves).values({ productId: u[3]!, qty: -1, type: 'satis', ref: 'ornek', at: Date.now() }).returning().get();
+    c.db.delete(c.schema.stockMoves).where(eq(c.schema.stockMoves.id, satis.id)).run();
     await liste(kabul(1, [[3, 20], [5, 7]]));
     // 5 sayım günü kasada bağlı değildi: sonuçta yok, adedi duruyor
     c.db.update(c.schema.products).set({ extId: null, extSource: null }).where(eq(c.schema.products.id, u[5]!)).run();

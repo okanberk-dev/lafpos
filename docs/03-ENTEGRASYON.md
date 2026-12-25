@@ -3791,17 +3791,25 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   bağlanmış olabilir. Satırı olup belgede hareketi olmayan sessiz ürüne sıfırlama satırı eklenmez, listelenir. Panelin arşivindeki
   sayılan adet yalnız üç koşul birden tutunca kullanılır (`arsivKarari`); kasanın kendi ayrıntısı yokken, bugünkü ürününün
   belgede hareketi olmayan reddedilen satır başka ürünün satırı sayılabilir, o ürünler listelenir. Onarımda arşivin bir
-  satırı bugün hiçbir ürüne bağlanmıyorsa sıfırlama satırı eklenmez, adedi 0 olmayan satırsız ürünler `belirsiz` listesinde
-  döner. `tests/stok-sayim-duzelt.test.ts` sonucu bağımsız bir yeniden oynatmayla karşılaştırır.
+  satırı bugün hiçbir ürüne bağlanmıyorsa ya da ayrıntı panelden dolmuşsa sıfırlama satırı eklenmez, adedi 0 olmayan
+  satırsız ürünler `belirsiz` listesinde döner. `tests/stok-sayim-duzelt.test.ts` sonucu bağımsız bir yeniden oynatmayla karşılaştırır.
 - **Eksik belgeleri geri getirme (0.112.0; göç ve profil seviyesi yok):** panelde bu kasanın uyguladığı görünen, kasada olmayan belgeler Yönetim ›
   Stok'tan geri konur (`server/services/stok-geri-getir.ts`; uçlar `GET /api/stock/geri-getir`, `POST …/onizle`, `POST …`).
   Yalnız patron, kendi PIN'iyle, mağaza stoğu açıkken; gün açıkken de. Konuşulan seviye 4'ün altında liste `acik: false` döner,
   pencere işlemin henüz açılmadığını söyler, panele istek gitmez (`tests/stok-geri-getir-uyku.test.ts`).
   - **Liste:** panelin bütün arşivi (`uygulananlar`, `belge`siz) `stock_docs_applied` ile karşılaştırılır; deneme ya da gerçek
     her eksik belge yazar. Bir ürünü (`urun_yok`) ya da deposu (`depo_yok`) kasada bulunmayan belge bütünüyle bekler, hiçbir kısmı
-    geri gelmez. Belge kasadan gittikten sonra (stoğu boşaltan eski bitirme ya da veritabanının geri yüklenmesi) aynı türden
-    başka belge uygulanmışsa satır uyarıyla ve seçilmemiş gelir (`ayniTur`). O belge kasada duruyor, daha önce geri
-    getirilmiş ya da kendisi de eksik olabilir: panelin arşivindeki anı sayılır. Başka kasanın uyguladığı belge listelenmez.
+    geri gelmez. Başka kasanın uyguladığı belge listelenmez.
+  - **Yeniden girilmiş mal** (`tekrarOlabilir`; `server/services/stok-yeniden-yazilan.ts`): belge kasada yokken bir mal kabul aynı
+    ürünü yazmışsa satır uyarıyla ve seçilmemiş gelir; belgenin türüne bakılmaz, sayım ve transfer de. Aynı türden mal kabul ürünü
+    başka olsa da, çıkış ve transfer aynı ürünün aynı türden belgesiyle sayılır. Hangisi eksikse o işaretlenir, ikisi de eksikse
+    eskisi; işaretlenen belgenin ürününü yazıp onunla birlikte kasada durmuş belgeler de. Sonradan yapılmış (kasada duran ya da
+    seçili gelen) bir sayım ürünü o yerde tutuyorsa öncekiler sonucu değiştirmez, işaretlenmez.
+  - **Belge günlüğü** (`geri-yukle/stok-belgeleri.json`, veri klasöründe; `server/services/stok-belge-gunlugu.ts`): hangi belgelerin
+    kasada birlikte durduğu. Veritabanı yedeğe dönünce içindeki kayıt da döner, bu yüzden dışında durur. Belge uygulanınca, geri
+    getirmeden sonra ve açılışta yazılır; stok tutmayan kasada yoktur, yazılamazsa stok işlemi durmaz. Günlüğün bilmediği belgede
+    denetim kaydındaki bitirme ve geri yüklemeler ile panelin deneme işareti geçerlidir; ikisi de geri yüklemeyle gitmiş belgede
+    uyarı verilir.
   - **Eski anlar ve sıra:** `applied_at`, panelde yazan uygulama anının kasada duran en yakın belgenin farkıyla çevrilmişi; panelin
     sırası korunur. `sira`, stoğu boşaltan bitirmeden önceki belgede 0, öbürlerinde uygulandığı ana göre. Kasanın
     saati arada geri alınmışsa aradaki belgelerin anı sonraki belgenin farkıyla çevrilir, öncekinden sonra durduklarını `sira`
@@ -3811,8 +3819,9 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   - **Onarım:** altındaki bir gün sayım düzeltilmeden silinmiş sayımlar aynı işlemde arşivle onarılır (`arsivKarari`, üç koşul
     birden; tutmazsa defter kalır ve ürün listelenir), belge seçilmese de. Onarılan sayım denetim kaydına yazılır ve bir daha onarılmaz.
     Satışı ve iadesi olmayan günün ve sayımdan sonra açılan günün silinmesi sayımı bozmuş sayılmaz (`bozanSilmeler`; sayıları
-    yazmayan kayıt sayılır). Karar verilemeyen ürünü kalan sayım onarılmış sayılmaz: `kararsiz`'da listelenir, panelin kaydı
-    düzelince onarılır; düzeltilen ürünleri (`onarilanUrunler`) yeniden sorulmaz.
+    yazmayan kayıt sayılır); sayımın sırasına kadar hiçbir hareket numarası eksik değilse de. Onarılan sayımın ayrıntısı bugünkü
+    katalogdan geldiyse satırsız ürün sıfırlanmaz, ürün o yerde sonradan sayılmadıysa `belirsiz` listelenir. Karar
+    verilemeyen ürünü kalan sayım onarılmış sayılmaz: `kararsiz`'da listelenir, panelin kaydı düzelince onarılır; düzeltilen ürünleri (`onarilanUrunler`) yeniden sorulmaz.
   - **Onay bekleyen sayım:** sonucu panele gitmiş "sıfırla" kararlı sayım onaylanmadan belge geri gelirse ve sonucun
     bilmediği, kapsamdaki bir ürünün beklenen adedi varsa sayım uygulanmaz, `yeniden_hesap` ile panele döner.
   - **Önizleme** aynı işlevin geri alınan hâlidir ve parmak izi verir. Geri getirme arşivi yeniden okur, parmak izini yedekten
