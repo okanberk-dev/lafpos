@@ -9594,4 +9594,12 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'sunucu.guncelleme.neden.gunAcik': 'The day is open: going back to the earlier version is done after the end of day',
   'sunucu.guncelleme.neden.gunSorulamadi': 'The till’s server couldn’t be asked about the day',
   'sunucu.guncelleme.neden.bankaGunSonu': 'The bank end of day is running on the device; try again in a few minutes',
+
+  // Mağaza İngilizcesi (K1): kurulumda atlanan ilk personelin nedeni
+  'sunucu.ilkPersonel.adYok': 'No name',
+  'sunucu.ilkPersonel.pinCozulemedi': 'The PIN couldn’t be read',
+  'sunucu.ilkPersonel.pinHane': 'The PIN isn’t 4 to 6 digits',
+  'sunucu.ilkPersonel.pinOrnek': 'The PIN is a sample PIN from the trial',
+  'sunucu.ilkPersonel.pinTekrar': 'The PIN repeats one digit',
+  'sunucu.ilkPersonel.pinAyni': 'The PIN is the same as someone else’s',
 };

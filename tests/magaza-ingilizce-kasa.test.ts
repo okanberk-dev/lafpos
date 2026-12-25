@@ -183,7 +183,26 @@ describe('sunucunun metinleri', () => {
       ['src/components/admin/CloudBackupCard.tsx', '{s.lastError}'],
       ['src/components/admin/UpdateCard.tsx', '{st.kurulumUyari}'],
       ['src/components/admin/SurumSecimi.tsx', '{s.not && '],
-      ['src/components/admin/SurumSecimi.tsx', '            {s.ozet'],
+      ['src/components/admin/SurumSecimi.tsx', ' {s.ozet.length > 0'],
     ] as const) expect(readFileSync(join(kok, dosya), 'utf8').includes(ham), `${dosya} ${ham}`).toBe(false);
+  });
+});
+
+/** `fmtDateTime` (Türkçe biçim) yalnız burada kullanılır: ortak biçim, Türkçe destek metni, Türkçe kasa kâğıtları; açılış ekranı Uzaktan'ın diliminde */
+const TURKCE_TARIH = ['src/lib/rapor-bicim.ts', 'src/lib/print.tsx', 'src/pages/admin/HataKaydiAdmin.tsx', 'src/pages/cash/ZView.tsx', 'src/pages/RemoteLoginPage.tsx'];
+
+describe('tarih ve büyük harf', () => {
+  it('ekranlar tarihi seçili dilin biçimiyle yazar (tarihSaat); Türkçe biçim yalnız izinli dosyalarda', () => {
+    const dosya = (d: string) => d.replace(/\\/g, '/').replace(/^.*?(src\/)/, '$1');
+    const bulunan = dosyalar('src', /\.tsx?$/).filter((d) => /\bfmtDateTime\b/.test(readFileSync(d, 'utf8'))).map(dosya);
+    expect(bulunan.sort()).toEqual([...TURKCE_TARIH].sort());
+  });
+
+  it('adın baş harfleri İngilizcede noktalı İ olmaz', async () => {
+    const { Avatar } = (await yukle('src/components/ui/misc.tsx')) as unknown as { Avatar: FC<{ name: string; color: string }> };
+    const ciz = () => renderToStaticMarkup(createElement(Avatar, { name: 'Diana', color: '#123456' }));
+    expect(ciz()).toContain('>Dİ<');
+    useDil.setState({ dil: 'en' });
+    expect(ciz()).toContain('>DI<');
   });
 });

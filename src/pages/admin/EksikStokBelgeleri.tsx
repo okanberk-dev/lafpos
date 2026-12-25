@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, FileCheck2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { StokEksikBelgeDTO, StokGeriListesiDTO, StokGeriOnizlemeDTO, StokGeriSonucuDTO } from '@shared/stok-belgesi';
-import { fmtDateTime } from '@shared/time';
 import { adListesi } from '@/components/admin/StokSonucu';
 import { Badge, EmptyState } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +10,8 @@ import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { Modal } from '@/components/ui/Modal';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
-import { useT } from '@/lib/dil';
+import { useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
 
 const BOLUM_BASLIGI = 'text-sm font-semibold text-[var(--admin-text)]';
@@ -219,13 +219,14 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
 
 function BelgeBasligi({ b }: { b: StokEksikBelgeDTO }) {
   const t = useT();
+  const dil = useDilDegeri();
   return (
     <span className="min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-[var(--admin-text)]">
         <BelgeAdi b={b} />
         {b.egitim && <Badge>{t('stok.belgeler.deneme')}</Badge>}
       </span>
-      <span className={`${IKINCIL} tabular-nums`}>{[t('stok.geri.uygulandi', { an: fmtDateTime(b.at) }), b.yerler.map((y) => y ?? t('stok.yer.magaza')).join(' → ')].filter(Boolean).join(' · ')}</span>
+      <span className={`${IKINCIL} tabular-nums`}>{[t('stok.geri.uygulandi', { an: tarihSaat(b.at, dil) }), b.yerler.map((y) => y ?? t('stok.yer.magaza')).join(' → ')].filter(Boolean).join(' · ')}</span>
     </span>
   );
 }
@@ -242,6 +243,7 @@ function BelgeAdi({ b }: { b: Pick<StokEksikBelgeDTO, 'belge' | 'tur'> }) {
 /** Belgenin ürünleri ve kasanın onun hakkında bildikleri; hangi belgenin geri geleceğini söylemez */
 function Bilinenler({ b }: { b: StokEksikBelgeDTO }) {
   const t = useT();
+  const dil = useDilDegeri();
   const yok = b.satirlar.flatMap((x) => (x.yok ? [x.name] : []));
   return (
     <>
@@ -259,7 +261,7 @@ function Bilinenler({ b }: { b: StokEksikBelgeDTO }) {
       <Acilir baslik={t('stok.geri.ayni', { sayi: b.ayni.length })}>
         {b.ayni.map((x) => (
           <li key={x.belge}>
-            <BelgeAdi b={x} /> · {fmtDateTime(x.at)} · {t(x.eksik ? 'stok.geri.kasadaYok' : 'stok.geri.kasada')}
+            <BelgeAdi b={x} /> · {tarihSaat(x.at, dil)} · {t(x.eksik ? 'stok.geri.kasadaYok' : 'stok.geri.kasada')}
           </li>
         ))}
       </Acilir>

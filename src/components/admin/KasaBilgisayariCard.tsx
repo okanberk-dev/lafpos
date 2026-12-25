@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MonitorCog, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import type { KasaBilgisayariOgesi, KasaBilgisayariOgeView, KasaBilgisayariView, OgeGorunumu } from '@shared/kasa-bilgisayari';
-import { fmtDateTime } from '@shared/time';
 import { Badge, Card, DefRow, type Tone } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -10,6 +9,7 @@ import { Toggle } from '@/components/ui/Field';
 import { ErrorState, Notice } from '@/components/ui/misc';
 import { errorMessage, get, put } from '@/lib/api';
 import { type DilAnahtari, useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 
@@ -124,9 +124,9 @@ export function KasaBilgisayariCard() {
       <div className="space-y-3 text-sm">
         <p className="text-[13px] leading-5 text-[var(--admin-text-mute)]">
           {d.yeniKurulum
-            ? t('kasaBilgisayari.yeniKurulum', { zaman: fmtDateTime(d.yeniKurulum) })
+            ? t('kasaBilgisayari.yeniKurulum', { zaman: tarihSaat(d.yeniKurulum, dil) })
             : d.degisti
-              ? t('kasaBilgisayari.sonDegisiklik', { zaman: fmtDateTime(d.degisti) })
+              ? t('kasaBilgisayari.sonDegisiklik', { zaman: tarihSaat(d.degisti, dil) })
               : t('kasaBilgisayari.varOlan')}
         </p>
         <Toggle block checked={d.acik} disabled={saving} onChange={(v) => void setMain(v)} label={t('kasaBilgisayari.baslik')} hint={t('kasaBilgisayari.anahtarIpucu')} />
@@ -153,7 +153,7 @@ export function KasaBilgisayariCard() {
         )}
         {d.sonAcilis && (
           <DefRow label={t('kasaBilgisayari.sonAcilis')}>
-            {t('kasaBilgisayari.saniye', { sure: sn(d.sonAcilis.ms, dil) })} <span className="font-normal text-[var(--admin-text-mute)]">· {fmtDateTime(d.sonAcilis.at)}</span>
+            {t('kasaBilgisayari.saniye', { sure: sn(d.sonAcilis.ms, dil) })} <span className="font-normal text-[var(--admin-text-mute)]">· {tarihSaat(d.sonAcilis.at, dil)}</span>
           </DefRow>
         )}
         <div className="rounded-[var(--r-tile)] bg-[var(--admin-surface-2)] px-3 py-2.5 text-[13px] leading-5 text-[var(--admin-text-soft)]">

@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { STOK_ESIK_EN_AZ, STOK_ESIK_EN_COK, STOK_ESIK_VARSAYILAN, type StokDurumu, stokEsigi } from '@shared/stok-listesi';
 import type { StokAcikBelgeDTO } from '@shared/stok-belgesi';
 import type { StokBakiyeDTO, StokDepoDTO, StokHareketDTO, StokHareketleriDTO, StokListesiDTO } from '@shared/types';
-import { fmtDateTime } from '@shared/time';
 import { Badge, Card, EmptyState, PageHeader, QuickLook, StatusTabs } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { NumberInput, SearchInput, Select } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, getToken } from '@/lib/api';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { useLocalPref } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/cn';
@@ -316,6 +316,7 @@ function YerSecimi({ depolar, value, onChange }: { depolar: StokDepoDTO[]; value
 
 function StokSatiri({ s, onOpen }: { s: StokBakiyeDTO; onOpen: () => void }) {
   const t = useT();
+  const dil = useDilDegeri();
   const kodlar = [s.barcode && [t('stok.barkod'), s.barcode], s.sku && [t('stok.stokKodu'), s.sku]].filter((k): k is [string, string] => !!k);
   return (
     <button
@@ -346,7 +347,7 @@ function StokSatiri({ s, onOpen }: { s: StokBakiyeDTO; onOpen: () => void }) {
         ) : (
           <span className="block text-xs text-[var(--admin-text-mute)]">{t('stok.hareketYok')}</span>
         )}
-        {s.tracked && s.updatedAt && <span className="block text-[11px] text-[var(--admin-text-mute)] tabular-nums">{fmtDateTime(s.updatedAt)}</span>}
+        {s.tracked && s.updatedAt && <span className="block text-[11px] text-[var(--admin-text-mute)] tabular-nums">{tarihSaat(s.updatedAt, dil)}</span>}
       </span>
       <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-[var(--admin-text-mute)]" />
     </button>
@@ -421,15 +422,16 @@ function HareketCekmecesi({ urun, yerli, onClose }: { urun: StokBakiyeDTO | null
 
 function HareketSatiri({ h, yer }: { h: StokHareketDTO; yer: string | null }) {
   const t = useT();
+  const dil = useDilDegeri();
   const kaynak = h.orderNo != null ? t('stok.siparis', { no: h.orderNo }) : h.ref ? t('stok.belge', { ref: h.ref }) : null;
-  const alt = [fmtDateTime(h.at), kaynak, h.userName].filter(Boolean).join(' · ');
+  const alt = [tarihSaat(h.at, dil), kaynak, h.userName].filter(Boolean).join(' · ');
   return (
     <li className="flex items-start gap-3 py-2.5">
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium text-[var(--admin-text)]">{t(`stok.tur.${h.type}`)}</span>
         {yer != null && <span className="block text-xs text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">{t('stok.hareketYeri', { ad: yer })}</span>}
         <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{alt}</span>
-        {h.effectiveAt != null && <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{t('stok.etkin', { an: fmtDateTime(h.effectiveAt) })}</span>}
+        {h.effectiveAt != null && <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{t('stok.etkin', { an: tarihSaat(h.effectiveAt, dil) })}</span>}
         {h.ilkAdet != null && <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{t('stok.duzeltildi', { eski: adet(h.ilkAdet), yeni: adet(h.qty) })}</span>}
       </span>
       <span className={cn('shrink-0 text-base font-semibold tabular-nums', h.qty < 0 ? 'text-[var(--admin-text)]' : 'text-[var(--admin-success)]')}>{adet(h.qty)}</span>

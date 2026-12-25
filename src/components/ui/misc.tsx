@@ -1,5 +1,6 @@
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Info, Loader2, RotateCcw, WifiOff } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
+import { dilEtiketi } from '@shared/dil';
 import { useAcilisTut } from '@/lib/acilis';
 import { ApiError, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -96,7 +97,7 @@ export function Avatar({ name, color, className, children }: { name: string; col
         boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${color} 28%, transparent)`,
       }}
     >
-      {name.slice(0, 2).toLocaleUpperCase('tr-TR')}
+      {name.slice(0, 2).toLocaleUpperCase(dilEtiketi(useDilDegeri()))}
       {children}
     </span>
   );

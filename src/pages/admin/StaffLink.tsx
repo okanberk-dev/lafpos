@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight, Link2, RefreshCw, Unlink } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { dilEtiketi, etkinDil } from '@shared/dil';
 import { nameMatch, type NameMatch, nameSimilarity } from '@shared/name-match';
 import type { Role } from '@shared/permissions';
 import { Badge } from '@/components/admin/ui';
@@ -33,7 +34,7 @@ interface LadminStaffList {
 /** Ad benzerliğinin ipucu, seçili dilde (KS26) */
 const matchText = (t: Ceviri, m: NameMatch) => t(`personel.asil.eslesme.${m}`);
 const SECTION_TITLE = 'text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--admin-text)]';
-const branchName = (sube: string) => sube.charAt(0).toLocaleUpperCase('tr-TR') + sube.slice(1);
+const branchName = (sube: string) => sube.charAt(0).toLocaleUpperCase(dilEtiketi(etkinDil())) + sube.slice(1);
 /** "hesap: ayse@… · Marina" */
 const accountText = (t: Ceviri, s: Pick<LadminStaff, 'account'>, sube: string) => t('personel.asil.hesapSube', { hesap: s.account ? t('personel.asil.hesap', { hesap: s.account }) : t('personel.asil.hesapYok'), sube: branchName(sube) });
 

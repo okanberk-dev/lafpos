@@ -2,14 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ScanBarcode } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { STOK_OLAY_ADET_EN_COK, STOK_OLAY_KOD_EN_COK, type StokAcikBelgeDTO, type StokOkutmaDTO } from '@shared/stok-belgesi';
-import { fmtDateTime } from '@shared/time';
 import { Badge, EmptyState, QuickLook } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { ADET_AYARI, adetYazimi, geriAlIstegi, okutmaBildirimi, okutmalariYenile, okutmaNedeni, okutmaSorgusu } from '@/lib/belgeOkutma';
-import { type Ceviri, useT } from '@/lib/dil';
+import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { type BekleyenOkutma, okutmaKuyrugu, useBekleyenOkutmalar } from '@/lib/okutma-kuyrugu';
 import { toast } from '@/lib/toast';
@@ -184,6 +184,7 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
 /** Kasanın yanıtlamadığı ya da reddettiği okutmalar: sayılıp sayılmadığı burada yazar */
 function Bekleyenler({ okutmalar }: { okutmalar: BekleyenOkutma[] }) {
   const t = useT();
+  const dil = useDilDegeri();
   const belirsiz = okutmalar.some((o) => o.durum === 'belirsiz');
   return (
     <section>
@@ -200,7 +201,7 @@ function Bekleyenler({ okutmalar }: { okutmalar: BekleyenOkutma[] }) {
           <li key={o.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5">
             <span className="min-w-0 flex-1 basis-40">
               <span className="block text-sm font-medium text-[var(--admin-text)] [overflow-wrap:anywhere]">{o.kod}</span>
-              <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{fmtDateTime(o.an)}</span>
+              <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">{tarihSaat(o.an, dil)}</span>
               {o.durum === 'sayilmadi' && <span className="block text-xs text-[var(--admin-text-soft)] [overflow-wrap:anywhere]">{okutmaNedeni(o)}</span>}
               <span className="mt-1 flex">
                 <Badge tone={o.durum === 'sayilmadi' ? 'danger' : 'warning'}>{t(o.durum === 'sayilmadi' ? 'stok.okutma.sayilmadi' : 'stok.okutma.belirsiz')}</Badge>
@@ -228,8 +229,9 @@ function Bekleyenler({ okutmalar }: { okutmalar: BekleyenOkutma[] }) {
 
 function OkutmaSatiri({ o, kapali, geriAliniyor, onGeriAl }: { o: StokOkutmaDTO; kapali: boolean; geriAliniyor: boolean; onGeriAl: () => void }) {
   const t = useT();
+  const dil = useDilDegeri();
   const ad = o.geriAlinan ? t('stok.okutma.geriAlma', { ad: o.ad ?? o.barkod ?? '' }) : (o.ad ?? t('stok.okutma.bilinmeyen'));
-  const alt = [o.barkod, fmtDateTime(o.at)].filter(Boolean).join(' · ');
+  const alt = [o.barkod, tarihSaat(o.at, dil)].filter(Boolean).join(' · ');
   const geriAlinabilir = !kapali && !o.geriAlinan && !o.geriAlindi && o.durum !== 'yazilmadi';
   return (
     <li className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5">

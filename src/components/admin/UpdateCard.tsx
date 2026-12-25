@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History, Pin, PinOff, RefreshCw, RotateCw } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { fmtDateLong, fmtDateTime } from '@shared/time';
+import { fmtDateLong } from '@shared/time';
 import { Badge, Card, DefRow, type Tone } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -10,9 +10,10 @@ import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { parcala, useDilDegeri } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { useMagazaT } from '@/lib/magaza-dili';
 import { useKapi } from '@/lib/profilKapisi';
-import type { DilAnahtari } from '@shared/dil';
+import type { Dil, DilAnahtari } from '@shared/dil';
 import { surumEtiketi } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { licenseQuery } from '@/components/LicenseStrip';
@@ -66,8 +67,8 @@ const STATE: Record<UpdateState, { label: DilAnahtari; tone: Tone }> = {
 };
 
 /** Derleme numarası HEAD commit'inin zamanıdır: sahibe tarih olarak okunur */
-const buildDate = (build: number | null | undefined) => (build ? fmtDateTime(build * 1000) : null);
-const at = (iso: string | null | undefined) => (iso && !Number.isNaN(Date.parse(iso)) ? fmtDateTime(Date.parse(iso)) : null);
+const buildDate = (build: number | null | undefined, dil: Dil) => (build ? tarihSaat(build * 1000, dil) : null);
+const at = (iso: string | null | undefined, dil: Dil) => (iso && !Number.isNaN(Date.parse(iso)) ? tarihSaat(Date.parse(iso), dil) : null);
 
 /** Güncelleyici bir şey yapıyor (istek bekliyor, indiriyor, kuruyor): kart sık yenilenir */
 const working = (d: UpdateData | undefined) => !!d && (!!d.request || d.status?.durum === 'indiriliyor' || d.status?.durum === 'kuruluyor');
@@ -233,23 +234,23 @@ export function UpdateCard() {
           )}
           <DefRow label={t('ayarlar.surum.kurulu')}>
             {surumEtiketi(d.installed.version, d.installed.commit, dil)}
-            {buildDate(d.installed.build) && <span className="font-normal text-[var(--admin-text-mute)]"> · {buildDate(d.installed.build)}</span>}
+            {buildDate(d.installed.build, dil) && <span className="font-normal text-[var(--admin-text-mute)]"> · {buildDate(d.installed.build, dil)}</span>}
           </DefRow>
           {st ? (
             <>
               <DefRow label={t('ayarlar.surum.durumEtiketi')}>{d.request ? t('ayarlar.surum.istek') : sunucuMetni(dil, st.mesaj) || (state && t(state.label))}</DefRow>
               {st.yeni && (
                 <DefRow label={t('ayarlar.surum.yeni')}>
-                  {st.yeni.surum} <span className="font-normal text-[var(--admin-text-mute)]">· {buildDate(st.yeni.build)}</span>
+                  {st.yeni.surum} <span className="font-normal text-[var(--admin-text-mute)]">· {buildDate(st.yeni.build, dil)}</span>
                 </DefRow>
               )}
-              <DefRow label={t('ayarlar.surum.sonDenetim')}>{at(st.sonBasariliKontrol) ?? t('ayarlar.henuzYok')}</DefRow>
+              <DefRow label={t('ayarlar.surum.sonDenetim')}>{at(st.sonBasariliKontrol, dil) ?? t('ayarlar.henuzYok')}</DefRow>
               {d.sabit && <DefRow label={sabitIleri ? t('ayarlar.surum.secilen') : t('ayarlar.surum.sabit')}>{sabitAciklamasi(d.sabit, d.installed.build === d.sabit.build, d.installed.build)}</DefRow>}
-              {st.sonKurulum && <DefRow label={t('ayarlar.surum.sonGuncelleme')}>{at(st.sonKurulum)}</DefRow>}
+              {st.sonKurulum && <DefRow label={t('ayarlar.surum.sonGuncelleme')}>{at(st.sonKurulum, dil)}</DefRow>}
               {st.kurulumUyari && <Notice tone="warn">{sunucuMetni(dil, st.kurulumUyari)}</Notice>}
               {st.sonHata && (
                 <p className="mt-2 text-[13px] leading-5 text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
-                  {at(st.sonHata.at) ? `${at(st.sonHata.at)} · ` : ''}
+                  {at(st.sonHata.at, dil) ? `${at(st.sonHata.at, dil)} · ` : ''}
                   {sunucuMetni(dil, st.sonHata.mesaj)}
                 </p>
               )}
@@ -266,7 +267,7 @@ export function UpdateCard() {
               {lic.kod && <DefRow label={t('ayarlar.lisans.kod')}>{lic.kod}</DefRow>}
               <DefRow label={t('ayarlar.lisans.merkez')}>
                 {lic.ad ? `${lic.ad} · ` : ''}
-                {lic.sonGorusme ? t('ayarlar.lisans.sonBaglanti', { zaman: fmtDateTime(lic.sonGorusme) }) : t('ayarlar.lisans.baglanmadi')}
+                {lic.sonGorusme ? t('ayarlar.lisans.sonBaglanti', { zaman: tarihSaat(lic.sonGorusme, dil) }) : t('ayarlar.lisans.baglanmadi')}
               </DefRow>
             </>
           )}

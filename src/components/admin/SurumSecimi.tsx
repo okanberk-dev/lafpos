@@ -1,12 +1,12 @@
 import { Check, History, Pin, X } from 'lucide-react';
 import type { DonusDenetimi, Sabitleme, SurumKaydi } from '@shared/surum-donusu';
-import { fmtDateTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog, promptDialog } from '@/components/ui/Confirm';
 import { Terim } from '@/components/ui/Terim';
 import { cn } from '@/lib/cn';
 import { cevir, type Degerler, type Dil, type DilAnahtari, etkinDil } from '@shared/dil';
 import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 
 /**
@@ -15,7 +15,7 @@ import { sunucuMetni } from '@/lib/sunucu-metni';
  */
 export type SurumSecenegi = SurumKaydi & { denetimler: DonusDenetimi[]; engel: string | null; kurulu: boolean; kalEngel?: string | null };
 
-const tarih = (iso: string) => (Number.isNaN(Date.parse(iso)) ? '' : fmtDateTime(Date.parse(iso)));
+const tarih = (iso: string, dil: Dil) => (Number.isNaN(Date.parse(iso)) ? '' : tarihSaat(Date.parse(iso), dil));
 
 /** Denetimlerin satırları: geçti (onay) ya da geçmedi (çarpı ve nedeni); sunucunun adı ve iletisi ekranın dilinde (KS37) */
 export function DenetimListesi({ denetimler }: { denetimler: DonusDenetimi[] }) {
@@ -48,7 +48,7 @@ export function donusOnayi(s: SurumSecenegi, kasa: string, dil: Dil = etkinDil()
     title: t('surumSecimi.donusBaslik', { surum: s.surum }),
     body: (
       <div className="grid gap-3">
-        <p className="text-pretty">{t('surumSecimi.donusNot', { kasa, surum: s.surum, tarih: tarih(s.tarih) })}</p>
+        <p className="text-pretty">{t('surumSecimi.donusNot', { kasa, surum: s.surum, tarih: tarih(s.tarih, dil) })}</p>
         <DenetimListesi denetimler={s.denetimler} />
       </div>
     ),
@@ -70,7 +70,7 @@ export function kalmaOnayi(s: SurumSecenegi, kasa: string, dil: Dil = etkinDil()
   const t = (k: DilAnahtari, d?: Degerler) => cevir(dil, k, d);
   return confirmDialog({
     title: t('surumSecimi.kalBaslik', { surum: s.surum }),
-    body: s.kurulu ? t('surumSecimi.kalKuruluNot', { kasa, surum: s.surum }) : t('surumSecimi.kalYeniNot', { kasa, surum: s.surum, tarih: tarih(s.tarih) }),
+    body: s.kurulu ? t('surumSecimi.kalKuruluNot', { kasa, surum: s.surum }) : t('surumSecimi.kalYeniNot', { kasa, surum: s.surum, tarih: tarih(s.tarih, dil) }),
     confirmLabel: t('surumSecimi.kal'),
     tone: 'primary',
     ...(dil !== etkinDil() ? { dil } : {}),
@@ -128,7 +128,7 @@ export function SurumSecimi({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="min-w-0 flex-[1_1_12rem]">
                 <span className="font-semibold text-ink">{s.surum}</span>
-                <span className="text-[13px] text-muted"> · {tarih(s.tarih)}</span>
+                <span className="text-[13px] text-muted"> · {tarih(s.tarih, dil)}</span>
                 {i === 0 && <span className="text-[13px] text-muted">{tt('surumSecimi.sonSurum')}</span>}
                 {s.kurulu && <span className="text-[13px] font-medium text-[var(--admin-success)]">{tt('surumSecimi.kurulu')}</span>}
                 {secili && <span className="text-[13px] font-medium text-[var(--admin-warning)]">{tt('surumSecimi.secili')}</span>}
@@ -174,5 +174,5 @@ export function sabitAciklamasi(s: Sabitleme, donuldu?: boolean, kuruluBuild?: n
   const surum = s.surum || s.build;
   const ne = s.donus ? (donuldu === false ? t('surumSecimi.sabit.donuluyor', { surum }) : t('surumSecimi.sabit.donuldu', { surum })) : ileri ? t('surumSecimi.sabit.secilen', { surum }) : t('surumSecimi.sabit.sabit', { surum });
   const sonu = ileri ? t('surumSecimi.sabit.ileriSonu') : t('surumSecimi.sabit.sonu');
-  return `${ne} (${[s.kim, fmtDateTime(s.at)].filter(Boolean).join(', ')})${s.neden ? t('surumSecimi.sabit.neden', { neden: s.neden }) : ''}. ${sonu}`;
+  return `${ne} (${[s.kim, tarihSaat(s.at, dil)].filter(Boolean).join(', ')})${s.neden ? t('surumSecimi.sabit.neden', { neden: s.neden }) : ''}. ${sonu}`;
 }

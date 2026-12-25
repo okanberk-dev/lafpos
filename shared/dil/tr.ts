@@ -9780,6 +9780,14 @@ export const tr = {
   'sunucu.guncelleme.neden.gunAcik': 'Gün açık: önceki sürüme dönüş gün sonundan sonra yapılır',
   'sunucu.guncelleme.neden.gunSorulamadi': 'Kasanın sunucusuna gün sorulamadı',
   'sunucu.guncelleme.neden.bankaGunSonu': 'Cihazda banka gün sonu sürüyor; birkaç dakika sonra yeniden deneyin',
+
+  // Mağaza İngilizcesi (K1): kurulumda atlanan ilk personelin nedeni
+  'sunucu.ilkPersonel.adYok': 'Adı yok',
+  'sunucu.ilkPersonel.pinCozulemedi': 'PIN çözülemedi',
+  'sunucu.ilkPersonel.pinHane': 'PIN 4-6 rakam değil',
+  'sunucu.ilkPersonel.pinOrnek': 'PIN deneme döneminin örnek PIN’i',
+  'sunucu.ilkPersonel.pinTekrar': 'PIN tek rakamın tekrarı',
+  'sunucu.ilkPersonel.pinAyni': 'PIN başka bir kişininkiyle aynı',
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;
