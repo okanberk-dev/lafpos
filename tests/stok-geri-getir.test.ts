@@ -525,7 +525,7 @@ it('sonucu panele giden sayım onaylanmadan belge geri gelirse sayım uygulanmaz
   const t = k.ilerle();
   const ortak = { id: 21, tur: 'sayim', kapsam: 'tam', acilis: false, bitti: iso(t) };
   const kasada = (surum: number) => ({ ...ortak, surum, durum: 'kasada', satirlar: [kod(3, 7, t, t)] });
-  const onayli = (surum: number, sifirla: number[][]) => ({ ...ortak, surum, durum: 'onaylandi', onaylandi: iso(k.simdi()), onaylayan: 'Onaylayan', egitim: false, sayilmayanlar: 'sifirla', satirlar: [kod(3, 7, t, 7)], sifirla });
+  const onayli = (surum: number, sifirla: (number | null)[][]) => ({ ...ortak, surum, durum: 'onaylandi', onaylandi: iso(k.simdi()), onaylayan: 'Onaylayan', egitim: false, sayilmayanlar: 'sifirla', satirlar: [kod(3, 7, t, 7)], sifirla });
   await k.liste(kasada(1));
   expect(k.giden('belge/sonuc').at(-1)).toMatchObject({ belge: 21, sayilmayanlar: [] });
   k.ilerle();
