@@ -3134,7 +3134,7 @@ async function acilisOkutmasi(browser, server, a, yastik, failures) {
           await page.goto(server.base + yol, { waitUntil: 'commit' });
           await page.waitForTimeout(bekle);
           await okut(page, KOD);
-          const uyari = page.getByText('Sayfa açılırken okutulan barkod alınmadı. Yeniden okutun', { exact: true }).first();
+          const uyari = page.getByText('Barkod tam okunmadı. Yeniden okutun', { exact: true }).first();
           const satirda = async () => ad === 'satis' && (await page.locator('main').getByText(yastik.name, { exact: false }).count()) > 0;
           let sonuc = null;
           await until(async () => (sonuc = (await uyari.count()) ? 'uyari' : aranan.length || (await satirda()) ? 'butun' : null), 10_000, 'okutma ne arandı ne reddedildi');
@@ -3142,7 +3142,7 @@ async function acilisOkutmasi(browser, server, a, yastik, failures) {
           await page.waitForTimeout(200);
           const kesik = aranan.filter((x) => x !== KOD);
           if (kesik.length) failures.push(`${where}: kesik kod arandı (${kesik.join(', ')})`);
-          const kutu = await page.locator('input[type="search"], input[type="text"]').evaluateAll((el) => el.map((x) => x.value).filter(Boolean));
+          const kutu = await page.locator(ad === 'iade' ? 'main input:not([type="date"])' : 'input[type="search"]').evaluateAll((el) => el.map((x) => x.value).filter(Boolean));
           if (kutu.some((x) => x !== KOD)) failures.push(`${where}: kutuda kodun parçası kaldı (${kutu.join(', ')})`);
           if (sonuc === 'butun') butun++;
         } catch (e) {

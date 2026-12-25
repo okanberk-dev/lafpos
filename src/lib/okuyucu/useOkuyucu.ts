@@ -47,6 +47,7 @@ interface Tutulan {
   key: string;
   code: string;
   shift: boolean;
+  zaman: number;
   /** Dinleyici kurulmadan basılmıştı: sayfa onu o zaman gördü, bırakılınca yeniden yazılmaz */
   gecti?: true;
 }
@@ -66,6 +67,11 @@ let kurulu = 0;
 let oncelikli = 0;
 
 const ayniAyar = (a: OkuyucuAyari, b: OkuyucuAyari) => (Object.keys(OKUYUCU_AYARI) as (keyof OkuyucuAyari)[]).every((k) => a[k] === b[k]);
+
+/** Bırakılan tuşun bu kadar ardından başlayan okutmanın başı kopmuştur; ekran açılırken (ilk ACILIS_SURESI_MS) sayfa daha uzun takılır */
+const KOPUK_MS = 100;
+const KOPUK_ACILIS_MS = 1000;
+const ACILIS_SURESI_MS = 2000;
 
 /** Zamanlayıcı bundan geç çalıştıysa sayfa meşguldü: sıradaki tuş yolda olabilir (ms) */
 const GECIKME_MS = 20;
@@ -103,9 +109,9 @@ function kutuyaYaz(el: HTMLInputElement | HTMLTextAreaElement, metin: string) {
 
 /**
  * Bırakılan tuşları geldikleri yere sırasıyla yazar: aynı kutuya art arda gelenler tek metin. Her gönderim ayrı ve
- * `flushSync` içinde: sonraki tuşun dinleyicisi öncekinin çizdiği değeri görür
+ * `flushSync` içinde: sonraki tuşun dinleyicisi öncekinin çizdiği değeri görür. Yazılanları yerleriyle döner
  */
-function birak(hepsi: Tutulan[], kutu?: HTMLInputElement | null) {
+function birak(hepsi: Tutulan[], kutu?: HTMLInputElement | null): Tutulan[] {
   const tuslar = hepsi.filter((t) => !t.gecti).map((t) => (kutu && !yaziKutusu(t.hedef) && yaziKutusu(kutu) ? { ...t, hedef: kutu } : t));
   if (kutu && tuslar.some((t) => t.hedef === kutu)) kutu.focus();
   let i = 0;
@@ -123,6 +129,17 @@ function birak(hepsi: Tutulan[], kutu?: HTMLInputElement | null) {
     yenidenGonderilen.add(olay);
     flushSync(() => yer.dispatchEvent(olay));
   }
+  return tuslar;
+}
+
+/** Reddedilen okutmanın kutuya düşmüş başını siler: kişinin yazdığı ve sonradan değişen metne dokunmaz */
+function geriAl(tuslar: Tutulan[]) {
+  const el = tuslar[tuslar.length - 1]?.hedef ?? null;
+  if (!yaziKutusu(el) || tuslar.some((t) => t.hedef !== el)) return;
+  const metin = tuslar.map((t) => t.key).join('');
+  if (!el.value.endsWith(metin)) return;
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set?.call(el, el.value.slice(0, -metin.length));
+  el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
 }
 
 /** Başı görülmeyen okutma: aranmaz, yeniden okutulması istenir */
@@ -142,7 +159,7 @@ function erkenleriOynat(alg: OkuyucuAlgilayici<Tutulan> | null, ver: (o: Okutma)
   const oynat = (a: OkuyucuAlgilayici<Tutulan>, tuslar: typeof e.tuslar) =>
     tuslar.flatMap((t) => {
       if (t.once) a.oncesi(t.once);
-      return a.tus({ ...t, islenme: simdi }, { hedef: null, key: t.key, code: '', shift: !!t.shift, gecti: true }).okutma ?? [];
+      return a.tus({ ...t, islenme: simdi }, { hedef: null, key: t.key, code: '', shift: !!t.shift, zaman: t.zaman, gecti: true }).okutma ?? [];
     });
   // Başka ekranda okutulup ardından buraya geçilmiş: bu ekrana yazılmaz, söylenir
   const baska = new OkuyucuAlgilayici<Tutulan>(alg.ayar);
@@ -164,6 +181,8 @@ export function useOkuyucu(
   kutu?: RefObject<HTMLInputElement | null>,
 ) {
   const son = useRef(onOkutma);
+  /** Dinleyicinin ilk kuruluşu */
+  const acilis = useRef<number | null>(null);
   useLayoutEffect(() => {
     son.current = onOkutma;
   });
@@ -180,12 +199,26 @@ export function useOkuyucu(
       if (ayniAyar(devredilen.alg.ayar, alg.ayar)) alg = devredilen.alg;
       devredilen = null;
     }
+    /** Az önce kutuya bırakılan karakterler: okutmanın kopan başıysa geri alınır */
+    let yazilan: Tutulan[] = [];
+    acilis.current ??= performance.now();
+    const kopukAyarla = () => {
+      if (!oncelik) alg.kopukMs = performance.now() - acilis.current! <= ACILIS_SURESI_MS ? KOPUK_ACILIS_MS : KOPUK_MS;
+    };
+    kopukAyarla();
     let zamanlayici: ReturnType<typeof setTimeout> | null = null;
 
     const uygula = (karar: ReturnType<typeof alg.tus>, hedef: Element | null) => {
-      if (karar.birak) birak(karar.birak, kutu?.current);
-      if (karar.okutma?.eksik) eksikOkutma();
-      else if (karar.okutma) son.current(karar.okutma, { hedef });
+      if (karar.birak) {
+        for (const t of birak(karar.birak, kutu?.current)) {
+          if (yazilan.length && t.zaman - yazilan[yazilan.length - 1].zaman > KOPUK_MS) yazilan = [];
+          yazilan.push(t);
+        }
+      }
+      if (karar.okutma?.eksik) {
+        if ((karar.okutma.kopma ?? Infinity) <= KOPUK_MS) geriAl(yazilan);
+        eksikOkutma();
+      } else if (karar.okutma) son.current(karar.okutma, { hedef });
     };
     const sessizlik = () => {
       zamanlayici = null;
@@ -219,9 +252,11 @@ export function useOkuyucu(
         if (kalan.length) birak(kalan, kutu?.current);
         return kur();
       }
+      const zaman = oncelik ? e.timeStamp : tusZamani(e);
+      kopukAyarla();
       const karar = alg.tus(
-        { key: e.key, zaman: oncelik ? e.timeStamp : tusZamani(e), islenme: performance.now(), keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing },
-        { hedef: e.target, key: e.key, code: e.code, shift: e.shiftKey },
+        { key: e.key, zaman, islenme: performance.now(), keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing },
+        { hedef: e.target, key: e.key, code: e.code, shift: e.shiftKey, zaman },
       );
       if (karar.yut) {
         e.preventDefault();

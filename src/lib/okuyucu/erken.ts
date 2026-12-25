@@ -57,8 +57,7 @@ export const dinleyiciSay = (n: 1 | -1) => void (dinleyen += n);
 export function tusZamani(e: KeyboardEvent, islenme = performance.now()): number {
   if (!gordukleri.has(e)) {
     gordukleri.add(e);
-    const ara = sonOlay ? e.timeStamp - sonOlay.islenme : -1;
-    gecikme = ara >= 0 && ara <= DIZI_MS ? gecikme + sonOlay!.islenme - sonOlay!.zaman : 0;
+    if (sonOlay && e.timeStamp >= sonOlay.islenme) gecikme += sonOlay.islenme - sonOlay.zaman;
     if (e.type === 'keydown') {
       if (gecikme >= MESGUL_MS) kayma += gecikme;
       gecikme = 0;

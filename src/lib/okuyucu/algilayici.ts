@@ -96,8 +96,10 @@ export interface OncekiTuslar {
 export interface Okutma {
   kod: string;
   sonek: Sonek;
-  /** Kodun başı görülmedi (sayfa açılırken okutuldu): `kod` eksiktir, aranmaz */
+  /** Kodun başı görülmedi ya da koptu (sayfa açılırken okutuldu): `kod` eksiktir, aranmaz */
   eksik?: true;
+  /** Eksik kodun başı bu kadar önce bırakılmış bir dizide kaldı (ms) */
+  kopma?: number;
 }
 
 export interface Karar<T> {
@@ -140,6 +142,15 @@ export class OkuyucuAlgilayici<T = undefined> {
   private sonSessiz: number | null = null;
   /** Süren dizinin görülmeyen başı */
   private onceki: OncekiTuslar | null = null;
+  /** Bırakılan son dizinin son karakterinin damgası */
+  private sonBirakilan: number | null = null;
+  /** Süren dizi bırakılan bir dizinin hemen ardından başladı: arası (ms) */
+  private kopma: number | null = null;
+  /**
+   * Bırakılan dizinin bu kadar ardından başlayan okutma, başı kopmuş koddur (meşgul sayfa): `eksik` çıkar. 0: denetlenmez.
+   * Kişi elle yazıp bu kadar çabuk okutamaz
+   */
+  kopukMs = 0;
 
   constructor(ayar: Partial<OkuyucuAyari> = {}) {
     this.ayar = { ...OKUYUCU_AYARI, ...ayar };
@@ -176,16 +187,21 @@ export class OkuyucuAlgilayici<T = undefined> {
 
   private okut(sonek: Sonek): Okutma {
     const kod = this.dizi.map((k) => k.c).join('');
-    const eksik = this.onceki !== null;
+    const { kopma } = this;
+    const eksik = this.onceki !== null || kopma !== null;
     this.dizi = [];
     this.onceki = null;
-    return { kod, sonek, ...(eksik ? { eksik } : {}) };
+    this.kopma = null;
+    this.sonBirakilan = null;
+    return { kod, sonek, ...(eksik ? { eksik } : {}), ...(kopma !== null ? { kopma } : {}) };
   }
 
   private bitir(): T[] {
     const out = this.dizi.map((k) => k.veri);
+    this.sonBirakilan = this.dizi[this.dizi.length - 1]?.t ?? null;
     this.dizi = [];
     this.onceki = null;
+    this.kopma = null;
     return out;
   }
 
@@ -224,7 +240,11 @@ export class OkuyucuAlgilayici<T = undefined> {
     }
     if (g.repeat || !karakterMi(g) || this.dizi.length >= this.ayar.enCokUzunluk) return temiz(once, { yut: false, birak: this.bitir() });
 
-    if (!this.dizi.length && this.onceki && g.zaman - this.onceki.son > this.ayar.kopmaMs) this.onceki = null;
+    if (!this.dizi.length) {
+      if (this.onceki && g.zaman - this.onceki.son > this.ayar.kopmaMs) this.onceki = null;
+      const ara = this.sonBirakilan === null ? Infinity : g.zaman - this.sonBirakilan;
+      this.kopma = ara <= this.kopukMs ? ara : null;
+    }
     this.dizi.push({ c: g.key, t: g.zaman, islenme: g.islenme ?? g.zaman, veri });
     return temiz(once, { yut: true });
   }

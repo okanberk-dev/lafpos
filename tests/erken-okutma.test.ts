@@ -24,7 +24,6 @@ class Dugum {
   tagName = 'BODY';
   isContentEditable = false;
   isConnected = true;
-  value = '';
   type = 'text';
   closest() {
     return null;
@@ -40,6 +39,13 @@ class Dugum {
 }
 class Kutu extends Dugum {
   override tagName = 'INPUT';
+  #deger = '';
+  get value() {
+    return this.#deger;
+  }
+  set value(v: string) {
+    this.#deger = v;
+  }
 }
 const birakilan: [string, string][] = [];
 const belge = { activeElement: null as unknown, body: new Dugum(), documentElement: { dataset: {} as Record<string, string> }, querySelector: () => (pencereAcik ? {} : null) };
@@ -222,11 +228,39 @@ describe('sayfa açılırken okutma', () => {
     const okunan: string[] = [];
     const kutu = new Kutu();
     const sok = kur(okunan, { kutu });
-    bas('h', 1000);
-    bas('a', 1120);
-    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1400 + i * 5));
+    bas('h', 5000);
+    bas('a', 5120);
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 5400 + i * 5));
     expect([okunan, birakilan.map((b) => b.join())]).toEqual([[KOD], ['INPUT,yaz:h', 'INPUT,yaz:a']]);
     expect(belge.activeElement).toBe(kutu);
+    sok();
+  });
+
+  it('sayfa takılıp kod ikiye bölünürse kalanı aranmaz, kutuya düşen başı geri alınır', async () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    const kutu = new Kutu();
+    const sok = kur(okunan, { kutu });
+    belge.activeElement = kutu;
+    // Ekran çoktan açık: ilk hane 80 ms önde kaldı ve kutuya bırakıldı
+    kutu.value = 'havlu';
+    bas('6', 5000);
+    [...KOD.slice(1), 'Enter'].forEach((c, i) => bas(c, 5080 + i * 5));
+    expect([okunan, k.uyarilar, kutu.value]).toEqual([[], [EKSIK], 'havlu']);
+    // Araya kişinin süresi girmişse okutma okutmadır
+    bas('6', 8000);
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 8150 + i * 5));
+    expect(okunan).toEqual([KOD]);
+    sok();
+  });
+
+  it('ekran açılırken takılma daha uzun: ilk iki saniyede bir saniyeye dek kopan baş da aranmaz', () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    const sok = kur(okunan);
+    bas('6', 100);
+    [...KOD.slice(1), 'Enter'].forEach((c, i) => bas(c, 600 + i * 5));
+    expect([okunan, k.uyarilar]).toEqual([[], [EKSIK]]);
     sok();
   });
 
