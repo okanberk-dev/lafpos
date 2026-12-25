@@ -22,7 +22,9 @@ type Olay =
   | { t: number; tur: 'tus'; key: string; repeat?: boolean }
   | { t: number; tur: 'odak'; kutu: string }
   | { t: number; tur: 'mesgul'; sure: number; onceTus: boolean }
-  | { t: number; tur: 'dinle' | 'birak' | 'yenile'; yer: Yer };
+  | { t: number; tur: 'dinle'; yer: Yer }
+  | { t: number; tur: 'birak'; yer: Yer }
+  | { t: number; tur: 'yenile'; yer: Yer };
 
 class Dugum {
   isContentEditable = false;
