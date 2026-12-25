@@ -44,12 +44,17 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
       void qc.invalidateQueries({ queryKey: ETIKET_DURUM_KEY });
     }
   };
+  /** Silinen ve çıktığı bilinmeyen etiketler görüldü, sonraki işin kartına taşınmaz. Ulaşmazsa orada yeniden yazar */
+  const goruldu = (productIds?: string[]) => {
+    if (is.silinen.length || is.bilinmeyen.length || is.atlanan.length) void post(`/etiket/is/${is.id}/goruldu`, { productIds }).catch(() => undefined);
+  };
   const kapali = is.asama === 'bitti' || is.asama === 'iptal';
   const listeye = (satirlar: EtiketIsiDTO['satirlar'], eklendi: (n: number) => string) => {
     const eklenen = etiketleriTamamla(satirlar.map((s) => ({ ...s, eski: null })));
     if (eklenen === null) toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
     else if (eklenen) toast.ok(eklendi(eklenen));
     else toast.info(t('etiket.ekle.hepsiVar'));
+    if (eklenen !== null) goruldu(satirlar.map((s) => s.productId));
     if (eklenen) onListeye?.();
   };
   // Fiyatı değişen ürünün çıkan etiketleri de geçersiz (atılır): bütün sayısıyla yeniden listeye girer
@@ -69,7 +74,7 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
   const baslik =
     is.asama === 'yarida' ? t('etiket.is.yarida', { n, toplam }) : is.asama === 'bitti' ? t('etiket.is.bitti', { n }) : is.asama === 'iptal' ? t('etiket.is.iptal', { n, toplam }) : t('etiket.is.gonderilen', { n, toplam });
   return (
-    <Card title={t('etiket.is.baslik')} actions={kapali ? <CloseButton onClick={() => etiketIsiniGizle(is.id)} /> : undefined}>
+    <Card title={t('etiket.is.baslik')} actions={kapali ? <CloseButton onClick={() => (etiketIsiniGizle(is), goruldu())} /> : undefined}>
       <div className="space-y-3 p-5" data-etiket-is={is.asama}>
         <p role="status" className="tabular text-sm font-medium">
           {baslik}

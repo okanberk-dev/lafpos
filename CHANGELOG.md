@@ -9,7 +9,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Zebra etiket yazıcısında kâğıt bitince baskı bekler, nedeni ekranda yazar, ruloyu takınca kaldığı yerden sürer; etiket
   eksilmez. Son etiketlerde bitse de öyledir: iş kapanır, yazıcıda kalanları ekran izler.
 - Yazıcıda bekleyen bir etiketin fiyatı değişirse yazıcıdaki etiketler hemen silinir, eski fiyatlısı çıkmaz. Fiyatı değişen
-  ürün listelenir, öbürleri yeniden basılır. Kaç etiketin çıktığı bilinmiyorsa ekran tahmin etmez, "en çok" diye söyler.
+  ürün listelenir, öbürleri yeniden basılır; yazıcıdan silinip basılmayan etiketler, siz görene dek sonraki baskının
+  kartında da yazar. Kaç etiketin çıktığı bilinmiyorsa ekran tahmin etmez, "en çok" diye söyler.
 - Baskıyı durdurunca Zebra'dan en çok on etiket daha çıkar. Biten işin ardından yeni iş beklemeden başlar.
 - Yazıcı ısınınca, çıkan etiketin alınmasını bekleyince ya da etiketlerin arasını bulamayınca ekran bunu ve ne yapacağınızı
   söyler.

@@ -7,7 +7,7 @@ import { type AppEnv, requirePermission } from '../lib/auth';
 import { body, patchFields, query } from '../lib/http';
 import { profilEkKapisi } from '../lib/profil-kapisi';
 import { etiketListesi, etiketOnizleme } from '../services/etiket';
-import { etiketEkrani, etiketIsiBaslat, etiketIsiBul, etiketIsiniBitir, etiketIsiSurdur } from '../services/etiket-is';
+import { etiketEkrani, etiketIsiBaslat, etiketIsiBul, etiketIsiGoruldu, etiketIsiniBitir, etiketIsiSurdur } from '../services/etiket-is';
 import { denemeBas, denemeSonucu, etiketYaziciAyarla, yarimiTemizle } from '../services/etiket-yazici';
 
 /**
@@ -71,6 +71,12 @@ etiketRoutes.post('/is/:id/devam', async (c) => {
 });
 
 etiketRoutes.post('/is/:id/iptal', async (c) => c.json(await etiketIsiniBitir(c.req.param('id'))));
+
+/** Kapatılan kart ya da listeye geri alınan ürünler (`productIds`): silinen ve çıktığı bilinmeyen etiketleri sonraki işe taşınmaz */
+etiketRoutes.post('/is/:id/goruldu', async (c) => {
+  const g = await body(c, z.object({ productIds: z.array(kimlik).max(IS_ETIKET_EN_COK * 5).optional() }));
+  return c.json(etiketIsiGoruldu(c.req.param('id'), g.productIds));
+});
 
 /** Yazıcıyı kapatıp açtım: yarım etiketten sonra baskı yeniden açılır (kapanınca USB'den düşmeyen yazıcı için) */
 etiketRoutes.post('/yazici/acildi', (c) => {

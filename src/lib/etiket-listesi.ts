@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { IS_ETIKET_EN_COK, KOPYA_EN_COK } from '@shared/etiket';
-import type { EtiketUrunuDTO } from '@shared/etiket-ekrani';
+import type { EtiketIsiDTO, EtiketUrunuDTO } from '@shared/etiket-ekrani';
 import { newRequestId } from './requestId';
 
 /**
@@ -26,9 +26,13 @@ const BOS: Liste = { satirlar: [], yanit: null, secili: null };
 export const useEtiketListesi = create<Liste>(() => BOS);
 const { getState: al, setState: koy } = useEtiketListesi;
 
-/** Ekranda kapatılan son iş kartı (iş kimliği); yeni iş yeniden görünür */
-export const useKapatilanIs = create<{ id: string | null }>(() => ({ id: null }));
-export const etiketIsiniGizle = (id: string) => useKapatilanIs.setState({ id });
+type IsinKayiplari = Pick<EtiketIsiDTO, 'id' | 'atlanan' | 'silinen' | 'bilinmeyen'>;
+/** İşin geçersiz kalan, yazıcıdan silinen ve çıktığı bilinmeyen etiketleri */
+const kayiplar = (is: IsinKayiplari) => [...is.atlanan.map((a) => a.gonderilen + a.belirsiz), ...is.silinen.map((s) => s.kopya), ...is.bilinmeyen.map((b) => b.kopya)].reduce((x, n) => x + n, 0);
+/** Ekranda kapatılan son iş kartı. Yeni iş yeniden görünür; kapatıldıktan sonra yazıcıdaki etiketlerinden biri daha silinen ya da çıktığı bilinmeyen iş de */
+export const useKapatilanIs = create<{ id: string | null; kayip: number }>(() => ({ id: null, kayip: 0 }));
+export const etiketIsiniGizle = (is: IsinKayiplari) => useKapatilanIs.setState({ id: is.id, kayip: kayiplar(is) });
+export const etiketIsiGizli = (is: IsinKayiplari, kapatilan: { id: string | null; kayip: number }) => is.id === kapatilan.id && kayiplar(is) <= kapatilan.kayip;
 
 type GidenSatir = Pick<EtiketSatiri, 'productId' | 'kopya'>;
 /**

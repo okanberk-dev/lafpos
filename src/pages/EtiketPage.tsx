@@ -25,6 +25,7 @@ import {
   basilir,
   eskiBasilir,
   etiketEkle,
+  etiketIsiGizli,
   etiketIstegi,
   etiketIstegiBirak,
   etiketIstegiKabul,
@@ -92,7 +93,7 @@ export default function EtiketPage() {
   const donus = iadeDonusu(useLocation().state);
   useSetNavOrigin(donus ? '/satis' : null);
   const { satirlar, yanit, secili } = useEtiketListesi();
-  const kapatilan = useKapatilanIs((s) => s.id);
+  const kapatilan = useKapatilanIs();
   const [gonderiliyor, setGonderiliyor] = useState(false);
   const [yenileniyor, setYenileniyor] = useState(false);
 
@@ -355,9 +356,9 @@ export default function EtiketPage() {
         />
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="min-w-0 space-y-4">
-            {((is && is.id !== kapatilan) || yazici.yarim) && (
+            {((is && !etiketIsiGizli(is, kapatilan)) || yazici.yarim) && (
               <div ref={isAlani} tabIndex={-1} className="scroll-mt-4 space-y-4 outline-none">
-                {is && is.id !== kapatilan && <IsKarti is={is} yazici={yazici} ayarlar={ayarlar} onListeye={() => setTopluEklendi(true)} />}
+                {is && !etiketIsiGizli(is, kapatilan) && <IsKarti is={is} yazici={yazici} ayarlar={ayarlar} onListeye={() => setTopluEklendi(true)} />}
                 {yazici.yarim && <YarimUyarisi />}
               </div>
             )}

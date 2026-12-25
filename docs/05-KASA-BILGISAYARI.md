@@ -520,10 +520,19 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     Değişen ürün listelenir, kendiliğinden basılmaz. Süren işin öbür etiketleri yeniden gider: birkaçı iki kez çıkabilir, ekran
     en çok kaç olduğunu yazar. Yarıda kalan işte son etiketler için "çıkmadı" denince de bellek önce silinir, rulo takılı
     olmasa da; sonra yeniden basılır. Kapanan işin silinenleri listelenir, **Kalan etiketleri listeye ekle** ile basılır.
+    Silinenler ve çıktığı bilinmeyenler, kişi kartı kapatana ya da ürünü listeye alana dek sonraki işlerin kartında da yazar;
+    kapatılan kart, yazıcıdaki etiketlerinden biri sonradan silinirse yeniden görünür.
   - **İş, son etiket gidince kapanır;** yazıcıda kalanları arkada izlenir (`sync_state` `etiket.bellek`, sunucu yeniden açılınca
     da). Yeni iş ya da deneme etiketi izlemeyi bitirir, beklemez. Yazıcı kapanırsa ya da sayacı nedensiz 5 saniye durursa
     etiketlerin çıktığı bilinmez: ekran adıyla yazar, çıktı saymaz. Yazıcının sustuğu ya da neden söylediği süre bu beş
     saniyeye girmez; o sırada son etiket de çıkmış sayılmaz (yarım kalan etiket sonra baştan basılır).
+  - **Etiketi varken çıkarılıp takılan yazıcı** bekleyenleri tutuyor olabilir: arada deneme etiketi basılsa da izlenirler.
+    Yalnız sonradan gönderileni sayan yazıcıda öncekilerin çıktığı bilinmez. Takıldıktan sonra hiçbir soruya yanıt vermez ve
+    nedeni de okunamazsa 30 saniye beklenir; sonra bekleyenlerin çıktığı bilinmez denir, baskı hiç söylemeyen Zebra'daki gibi
+    sürer.
+  - **Sonraki iş bir saniyeden önce başlar,** sayacı duran yazıcıda da. Hata sorusunu yanıtlamayan yazıcı bağlanırken
+    öğrenilir. Tek istisna, yazıcı bağlanırken (ilk saniyelerde ya da kâğıtsızken) başlayan iş: soru ondan sonraya kalır, o
+    bağlantıda bir kez en çok iki saniye bekletebilir.
   - **Dar kafalı modeller:** ZD410, ZD411, ZD611 ve LP/TLP 2824 en çok 56 mm, QLn220, iMZ220, ZQ310 ve ZQ610 en çok 48 mm
     basar (56 mm'likler 300 dpi'da 54 mm). Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
 

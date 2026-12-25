@@ -9,7 +9,8 @@ import { getSyncState, setSyncState } from './settings';
  * listesi saklanır (`sync_state`): sunucu yeniden açılınca da içindeki etiketin fiyatı izlenir.
  *
  * Yazıcı çıkarılırsa ya da kapanırsa (`koptu`) içindekiler silinmiş olabilir: geri gelip hâlâ dolu olduğunu söylerse izleme
- * sürer, boşsa etiketlerin çıkıp çıkmadığı bilinmez ve söylenir (`kaybolunca`). Çıktı sayılmaz
+ * sürer, boşsa etiketlerin çıkıp çıkmadığı bilinmez ve söylenir (`kaybolunca`). Çıktı sayılmaz. Takılınca hiç yanıt vermezse
+ * süresi dolunca bırakılır (`sessiziBirak`)
  */
 export const ETIKET_BELLEK_KEY = 'etiket.bellek';
 
@@ -31,6 +32,10 @@ export interface BellekObegi {
    * bir neden söylerken ya da susarken bu süre işlemez
    */
   yok?: number;
+  /** Gönderildiğinden beri yazıcının kaç kez çıkarıldığı (ya da sunucunun yeniden açıldığı); yazıcı yanıt verince silinir */
+  kopus?: number;
+  /** Kişi baktı, çıkmış: çıktığı bilinmez denmez, yazıcıda durabileceği için izlenir */
+  bakildi?: boolean;
 }
 
 interface Bellek {
@@ -59,6 +64,10 @@ let etiket = 0;
 let sayac = { iz: '', at: 0 };
 /** Yazıcının en son bir neden söylediği ya da sustuğu an (`nedensizDurdu`) */
 let engel = 0;
+/** Yazıcı takılalı (ya da sunucu açılalı) yanıt verdi */
+let sesli = false;
+/** Hiç yanıt vermeden, nedensiz sustuğu sürenin başı; 0: susmuyor ya da nedeni belli (`sessiziBirak`) */
+let sessiz = 0;
 let kayitli = '';
 let kaybolan: (obekler: BellekObegi[]) => void = () => undefined;
 
@@ -71,6 +80,7 @@ export const kaybolunca = (fn: typeof kaybolan): void => {
 export function bellekSifirla(): void {
   bellek = undefined;
   etiket = 0;
+  sesli = false;
   sayacSifirla();
   kayitli = '';
 }
@@ -83,10 +93,16 @@ export function sayacSifirla(): void {
 /** Yazıcı neden söyledi ya da soru ona ulaşmadı: sayıları aynı kalsa da o süre `nedensizDurdu`ya girmez */
 export function bellekEngeli(): void {
   engel = Date.now();
+  sessiz = 0;
 }
-/** Yazıcı susuyor: sayacın duruşu ve son etiketin kâğıda çıkma süresi, yeniden yanıt verince baştan ölçülür */
-export function bellekSustu(): void {
+/**
+ * Yazıcı susuyor: sayacın duruşu ve son etiketin kâğıda çıkma süresi, yeniden yanıt verince baştan ölçülür. `nedensiz`: hata
+ * listesinde ve USB kapısında da bir neden yok
+ */
+export function bellekSustu(nedensiz: boolean): void {
+  const basi = sessiz || Date.now();
   sayacSifirla();
+  if (nedensiz) sessiz = basi;
   for (const o of oku()?.obekler ?? []) delete o.yok;
 }
 /** Yazıcının sayıları ne kadardır aynı (ms) */
@@ -98,7 +114,8 @@ function oku(): Bellek | null {
   if (bellek === undefined) {
     const k = getSyncState<Pick<Bellek, 'yol' | 'silindi' | 'silinecek' | 'obekler'>>(ETIKET_BELLEK_KEY);
     // Sunucu kapalıyken yazıcı da kapanmış olabilir: boş çıkarsa etiketleri çıktı sayılmaz
-    bellek = k?.obekler.length || k?.silindi ? { ...BOS, ...k, yanitli: true, koptu: true } : null;
+    bellek = k?.obekler.length || k?.silindi || k?.silinecek ? { ...BOS, ...k, yanitli: true, koptu: true } : null;
+    bellek?.obekler.forEach(kopar);
     etiket = bellek ? topla(bellek.obekler) : 0;
     kayitli = k ? JSON.stringify(k) : '';
   }
@@ -110,16 +127,18 @@ function kaydet(m: Bellek, bosalt = false): void {
   if (!m.yanitli && !m.koptu && !bosalt) return;
   const k = { yol: m.yol, silindi: m.silindi, silinecek: m.silinecek, obekler: m.obekler };
   const metin = JSON.stringify(k);
-  if (metin === kayitli || (!kayitli && !m.obekler.length && !m.silindi)) return;
+  if (metin === kayitli || (!kayitli && !m.obekler.length && !m.silindi && !m.silinecek)) return;
   kayitli = metin;
   setSyncState(ETIKET_BELLEK_KEY, k);
 }
 
 const topla = (o: readonly BellekObegi[]) => o.reduce((n, x) => n + x.adet, 0);
 const gercek = (o: BellekObegi) => o.is !== '';
+const sorulur = (o: BellekObegi) => gercek(o) && !o.bakildi;
+const kopar = (o: BellekObegi) => (o.kopus = (o.kopus ?? 0) + 1);
 
 function kaybet(m: Bellek): void {
-  const giden = m.obekler.filter(gercek);
+  const giden = m.obekler.filter(sorulur);
   Object.assign(m, { koptu: false, silindi: false, silinecek: false, obekler: [] });
   etiket = 0;
   kaydet(m, true);
@@ -132,6 +151,7 @@ function al(yol: string): Bellek {
   if (m?.yol === yol) return m;
   if (m && (m.yanitli || m.koptu)) kaybet(m);
   etiket = 0;
+  sesli = false;
   sayacSifirla();
   return (bellek = { yol, ...BOS, obekler: [] });
 }
@@ -139,20 +159,25 @@ function al(yol: string): Bellek {
 /**
  * Yazıcının sayıları (`~HS`): basılanlar listeden düşer. `cikti`: sayılardan düşen etiketin kâğıda da çıkması için geçen süre.
  * `soruldu`: sorunun gittiği an, duran sayacın süresine soru da girer. `engelli`: yazıcı bir neden söylüyor (kâğıt, kapak).
- * Yarım bıraktığı etiketi neden kalkınca baştan basar: sayıları boş olsa da son etiketi çıkmış sayılmaz
+ * Yarım bıraktığı etiketi neden kalkınca baştan basar: sayıları boş olsa da son etiketi çıkmış sayılmaz.
+ *
+ * Çıkarılıp takılan yazıcı bir öbeği sayıyorsa o gönderildiğinden beri belleği silinmemiştir: aynı bağlantıda ondan önce
+ * gidenler çıkmıştır. Daha önceki bağlantıda gidenler (`kopus`) silinmiş ya da çıkmış olabilir, bilinmez
  */
 export function bellekYaniti(yol: string, { bekleyenIs, kalanEtiket }: Pick<ZplDurumu, 'bekleyenIs' | 'kalanEtiket'>, { cikti, soruldu, engelli }: { cikti: number; soruldu: number; engelli: boolean }, now = Date.now()): void {
   const m = al(yol);
+  [sesli, sessiz] = [true, 0];
   const iz = `${bekleyenIs} ${kalanEtiket}`;
   if (iz !== sayac.iz) sayac = { iz, at: soruldu };
   const bos = !bekleyenIs && !kalanEtiket;
-  // Geri gelen yazıcı boş: içindekiler silinmiş ya da son etiket yarım kalmış olabilir, hangisi olduğu neden kalkınca belli olur
-  const belirsiz = m.koptu && bos && engelli && m.obekler.length > 0;
-  if (m.koptu && bos && !belirsiz) kaybet(m);
-  // İlk yanıttan önce gidenlerin sayılarda olmayanı çoktan çıktı
-  const sure = m.yanitli ? cikti : 0;
   const n = m.obekler.length;
   const icerde = Math.min(n, bekleyenIs + (kalanEtiket ? 1 : 0));
+  const kayip = m.koptu ? m.obekler.slice(0, n - icerde).filter((o) => (o.kopus ?? 0) > (m.obekler[n - icerde]?.kopus ?? 0)) : [];
+  // Geri gelen yazıcı saymıyor: silinmiş ya da son etiket yarım kalmış olabilir, hangisi olduğu neden kalkınca belli olur
+  const belirsiz = engelli && kayip.length > 0;
+  if (bos && !engelli && (m.koptu || !n)) m.silinecek = false;
+  // İlk yanıttan önce gidenlerin sayılarda olmayanı çoktan çıktı
+  const sure = m.yanitli ? cikti : 0;
   // Silindikten sonra deneme etiketi gitmiş olabilir: yazıcı ondan çoğunu saymıyorsa eskiler silinmiştir
   const yalnizYeni = bekleyenIs + (kalanEtiket ? 1 : 0) <= n && kalanEtiket <= (m.obekler[n - icerde]?.adet ?? 0);
   Object.assign(m, { yanitli: true, koptu: belirsiz, silindi: m.silindi && !yalnizYeni });
@@ -164,15 +189,33 @@ export function bellekYaniti(yol: string, { bekleyenIs, kalanEtiket }: Pick<ZplD
   });
   // Listede olmayan iş (başka programın, önceki bağlantının) tam öbek sayılır
   etiket = kalanEtiket + topla(bekleyenIs ? m.obekler.slice(-bekleyenIs) : []) + Math.max(0, bekleyenIs - n) * 5 + (yarim >= 0 && yarim < n ? 1 : 0);
+  if (!belirsiz) {
+    m.obekler = m.obekler.filter((o) => !kayip.includes(o));
+    for (const o of m.obekler) delete o.kopus;
+  }
   m.obekler = m.obekler.filter((o) => o.yok === undefined || now - o.yok < sure);
-  if (!m.obekler.length) m.silinecek = false;
+  if (bos && !engelli && !m.obekler.length) m.silinecek = false;
   kaydet(m);
+  const giden = belirsiz ? [] : kayip.filter(sorulur);
+  if (giden.length) kaybolan(giden);
 }
 
-/** Öbek yazıcıya geçti */
+/**
+ * Etiketi varken çıkarılıp takılan (ya da sunucu yeniden açılan) yazıcı `sure` boyunca hiç yanıt vermedi, nedeni de yok:
+ * daha beklenmez, takılalı yanıt vermemiş yazıcı sayılır. İçindekilerin sonucu bilinmez kalır
+ */
+export function sessiziBirak(yol: string, sure: number): void {
+  const m = oku();
+  if (m?.yol !== yol || !m.koptu || sesli || !sessiz || Date.now() - sessiz < sure) return;
+  m.yanitli = false;
+  kaybet(m);
+}
+
+/** Öbek yazıcıya geçti. Çıkarılıp takılan yazıcıda bekleyenler deneme etiketinden sonra da izlenir */
 export function bellegeEkle(yol: string, o: BellekObegi): void {
   const m = al(yol);
-  if (m.koptu && !m.yanitli) kaybet(m);
+  // İçi boşken çıkarılıp takılan yazıcı daha yanıt vermedi: hiç yanıt vermemiş sayılır, listesi saklanmaz
+  if (m.koptu && !m.yanitli && !m.silindi && !m.obekler.length) m.koptu = false;
   m.obekler = [...m.obekler, o].slice(-EN_COK_OBEK);
   etiket += o.adet;
   sayac.at = Date.now();
@@ -182,9 +225,11 @@ export function bellegeEkle(yol: string, o: BellekObegi): void {
 /** Yazıcının belleği silindi: silinen öbekler döner. Boş olduğunu yazıcı söyleyene dek yeni etiket gitmez (`bellekSilindi`) */
 export function bellekBosaldi(yol: string): BellekObegi[] {
   const m = al(yol);
-  const giden = m.obekler.filter(gercek);
+  // Yanıt vermeyen yazıcının listesinde çoktan çıkanlar da durur, boşaldığını da söylemez
+  const sayar = m.yanitli || m.koptu;
+  const giden = sayar ? m.obekler.filter(gercek) : [];
   if (!m.silindi) sayac.at = Date.now();
-  Object.assign(m, { silindi: true, silinecek: false, obekler: [] });
+  Object.assign(m, { silindi: sayar, silinecek: false, obekler: [] });
   etiket = 0;
   kaydet(m);
   return giden;
@@ -200,8 +245,10 @@ export function bellekBirak(): void {
 export function bellekKoptu(yol: string): void {
   const m = oku();
   if (m?.yol !== yol) return;
+  sesli = false;
   sayacSifirla();
   if (m.yanitli || m.koptu) {
+    m.obekler.forEach(kopar);
     Object.assign(m, { yanitli: false, koptu: true });
     kaydet(m);
   } else bellek = null;
@@ -209,15 +256,21 @@ export function bellekKoptu(yol: string): void {
 
 /**
  * Kişi yarıda kalan işin son etiketlerini yanıtladı. `cikti`: bakılmış, izlenmez (yazıcı hâlâ dolu olabilirse izlenir).
- * Değilse yeniden basılacaklar: yazıcıda duranlar her şeyden önce silinir (`bellekSilinecek`), iki kez çıkmaz
+ * Değilse yeniden basılacaklar: yazıcıda duranlar her şeyden önce silinir (`bellekSilinecek`), iki kez çıkmaz. Liste bu arada
+ * bırakıldıysa da (`bellekBirak`, `sessiziBirak`) silinir: yazıcı onları tutuyor olabilir
  */
-export function bellekYanitlandi(is: string, cikti: boolean): void {
-  const m = oku();
-  if (!m || (cikti && !m.koptu) || !m.obekler.some((o) => o.is === is)) return;
-  if (cikti) {
+export function bellekYanitlandi(yol: string, is: string, cikti: boolean): void {
+  const m = oku() ?? (cikti ? null : (bellek = { yol, ...BOS, obekler: [] }));
+  if (!m) return;
+  const bizim = m.obekler.filter((o) => o.is === is);
+  if (!cikti) {
+    if (m.yol !== yol && !bizim.length) return;
+    m.silinecek = true;
+  } else if (m.koptu) for (const o of bizim) o.bakildi = true;
+  else if (bizim.length) {
     m.obekler = m.obekler.filter((o) => o.is !== is);
     etiket = topla(m.obekler);
-  } else m.silinecek = true;
+  }
   kaydet(m);
 }
 
@@ -237,6 +290,8 @@ export const bellekSilinecek = (): boolean => !!oku()?.silinecek;
 export const bellekEtiketi = (): number => (oku(), etiket);
 /** Çıktığı bilinmeyen öbekler, en eskisi başta */
 export const bellektekiler = (): BellekObegi[] => (oku()?.obekler ?? []).filter(gercek);
+/** Kapanan ya da çıkarılan yazıcıda kalanlar: geri gelip dolu olduğunu söyleyene dek çıktıkları bilinmez */
+export const bellekteKopanlar = (): BellekObegi[] => (bellekKopuk() ? bellektekiler().filter(sorulur) : []);
 /** İşin çıktığı bilinmeyen öbekleri; null: yazıcı sayı söylemiyor, bilinmez */
 export const isinBellegi = (is: string): BellekObegi[] | null => {
   const m = oku();

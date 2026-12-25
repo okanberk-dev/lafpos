@@ -159,7 +159,7 @@ afterAll(() => {
 
 describe('kafede kapalı', () => {
   const UCLAR: [string, string][] = [
-    ['GET', '/etiket'], ['GET', '/etiket/urunler?kaynak=indirimli'], ['POST', '/etiket/onizleme'], ['POST', '/etiket/is'], ['GET', `/etiket/is/${no(1)}`], ['POST', `/etiket/is/${no(1)}/devam`], ['POST', `/etiket/is/${no(1)}/iptal`],
+    ['GET', '/etiket'], ['GET', '/etiket/urunler?kaynak=indirimli'], ['POST', '/etiket/onizleme'], ['POST', '/etiket/is'], ['GET', `/etiket/is/${no(1)}`], ['POST', `/etiket/is/${no(1)}/devam`], ['POST', `/etiket/is/${no(1)}/iptal`], ['POST', `/etiket/is/${no(1)}/goruldu`],
     ['PATCH', '/etiket/yazici'], ['POST', '/etiket/yazici/hizala'], ['POST', '/etiket/yazici/deneme'], ['POST', '/etiket/yazici/deneme-sonucu'], ['POST', '/etiket/yazici/acildi'],
   ];
   it('her uç 403 profil_kapali; köprü başlamaz, yetki kimsede yok, hiçbir şey yazılmaz', async () => {

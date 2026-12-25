@@ -12,7 +12,7 @@ import { env } from '../env';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, etiketAyariYaz, type EtiketYaziciKaydi, kayitliDpi, kayitliOlcu, kimlikAyni, kimlikOkundu, kimlikTutar, type SeciliYazici, type WindowsAdi, type YaziciKimlikKaydi, yarimMi, yarimYaz } from '../lib/etiket-ayar';
-import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekEngeli, bellekKoptu, bellekSifirla, bellekSustu, bellekYaniti, bellekYanitli, bellekYolu, sayacSifirla } from '../lib/etiket-bellek';
+import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekEngeli, bellekKoptu, bellekSifirla, bellekSustu, bellekYaniti, bellekYanitli, bellekYolu, sayacSifirla, sessiziBirak } from '../lib/etiket-bellek';
 import { baskaProgramda, EtiketKopru, EtiketKopruError, type EtiketYazicisi, SanalYazici, sanalYaziciAyari, type UsbYazici, type YaziciDurumu } from '../lib/etiket-kopru';
 import { bus } from '../lib/events';
 import { conflict, HttpError, ileti } from '../lib/http';
@@ -46,7 +46,8 @@ let kaybolanlar: YaziciKimlikKaydi[] = [];
  * yeniden sorulma aralığı; başka programın tuttuğu yazıcıya yeniden bakılma aralığı. Sayısını söyleyen Zebra'da
  * (server/lib/etiket-bellek.ts): etiketi çoksa yeniden sorma aralığı, sayılardan düşen etiketin kâğıda çıkma süresi, işin ilk
  * öbeğinin duran sayacı en çok bekleyeceği süre, sayaç nedensiz durunca yazıcıya hatası sorulana ve iş kapanmışsa izlemenin
- * bitmesine kadar geçen süre, iş sürüyorsa "yanıt vermiyor" denene kadar geçen süre (testler kısaltır)
+ * bitmesine kadar geçen süre, iş sürüyorsa "yanıt vermiyor" denene ve etiketi varken çıkarılıp takılan yazıcı hiç yanıt
+ * vermezse beklemekten vazgeçilene kadar geçen süre (testler kısaltır)
  */
 export const SURELER = { bekleme: 2_000, yayin: 500, kimlik: 5_000, tutulan: 30_000, hiz: 300, cikti: 1_000, ilk: 700, izleme: 5_000, duran: 30_000 };
 /** Yazıcı tek işe ayrılır: baskı işi ya da deneme etiketi */
@@ -463,7 +464,8 @@ export async function soruSur<T>(sor: () => Promise<T>): Promise<T> {
  * Bağlı ZPL yazıcısına modelini ve çözünürlüğünü sorar (`~HI`), bağlantı başına bir kez. Yanıt gelmezse iki kez daha: yeni
  * açılan yazıcı henüz hazır olmayabilir. Baskı ya da deneme sürerken sorulmaz, bitmesi beklenir. Yazıcıyı başka program
  * tutuyorsa soru ona ulaşmamıştır: bırakılınca baştan sorulur (`erisimYaz`). Ardından durumu bir kez sorulur: yanıt veren
- * yazıcı sonra susarsa etiket gitmez, nedeni aranır
+ * yazıcı sonra susarsa etiket gitmez, nedeni aranır. Sayısını söyleyen yazıcıya hata sorusu da burada gider: onu yanıtlamayan
+ * şimdiden bilinir, sonra gelen iş yanıtsız soruyu beklemez
  */
 function kimligiSor(): void {
   const c = sorulacakYazici();
@@ -496,10 +498,12 @@ function kimligiSor(): void {
   })().catch((e) => console.error('[etiket] yazıcının kimliği yazılamadı:', e instanceof Error ? e.message : e));
 }
 
-/** Bağlanan yazıcı durumunu söylüyor mu (yanıtı `etiketDurumuSor` yazar) */
+/** Bağlanan yazıcı durumunu ve hatasını söylüyor mu (yanıtları `etiketDurumuSor` ve `zebraNedeni` yazar) */
 async function durumuTani(yol: string): Promise<void> {
   await soruSur(async () => {
-    if (!yaziciDolu() && !yarimMi() && sorulacakYazici()?.yol === yol) await etiketDurumuSor(yol, 'zpl', true).catch(() => null);
+    if (yaziciDolu() || yarimMi() || sorulacakYazici()?.yol !== yol) return;
+    const d = await etiketDurumuSor(yol, 'zpl', true).catch(() => null);
+    if (d?.sayili) await zebraNedeni(yol, true).catch(() => null);
   });
   bosalinca();
 }
@@ -647,8 +651,10 @@ export async function etiketDurumuSor(yol: string, dil: EtiketDili, soru: boolea
   const sustu = soru && dil === 'zpl' && !z && !d.tutuluyor;
   const aranan = sustu && !neden && (bellekYanitli(yol) || d.hata) ? await zebraNedeni(yol) : null;
   const bulunan = neden ?? aranan;
-  if (sustu) bellekSustu();
-  else if (bulunan) sayacSifirla();
+  if (sustu) {
+    bellekSustu(!bulunan && !d.hata);
+    sessiziBirak(yol, SURELER.duran);
+  } else if (bulunan) sayacSifirla();
   else if (soru && dil === 'zpl' && (!z || z.alinmadi)) bellekEngeli();
   return { neden: bulunan, yanitli: d.yanit.length > 0 || !!aranan, hata: !!d.hata, sayili: !!z, alinmadi: !!z?.alinmadi, tutuluyor: !!d.tutuluyor };
 }
