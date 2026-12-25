@@ -13,7 +13,8 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { useCart } from '@/lib/cart';
 import { cn } from '@/lib/cn';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useMagazaT } from '@/lib/magaza-dili';
 import { type AsistanOrtami, aracCagrisi, aracCalistir, aracKuyrugu, gecersizKilmaReddi, gorusmeKusagi, kapanisNedeni, kartMetinleri, oturumuAl, type SonucKarti, sepetteBekleyen, soketiKapat } from '@/lib/kasa-asistan';
 import { REMOTE } from '@/lib/remote';
 import { newRequestId } from '@/lib/requestId';
@@ -74,7 +75,7 @@ export function useAsistanAcik(): boolean {
 
 /** Rayın dibinde (tablet ve bilgisayar) ya da telefonun üst şeridinde asistan düğmesi; asistan kapalıyken hiçbir şey */
 export function AsistanDugmesi({ yer, className }: { yer: 'ray' | 'telefon'; className?: string }) {
-  const t = useT();
+  const t = useMagazaT();
   const acik = useAsistanAcik();
   const ac = useKasaAsistani((s) => s.ac);
   const durum = useKasaAsistani((s) => s.durum);
@@ -122,7 +123,7 @@ export function KasaAsistaniKoku() {
   const can = useCan();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const t = useT();
+  const t = useMagazaT();
   const dil = useDilDegeri();
   const guncel = useRef({ boot, can, navigate, t, dil });
   guncel.current = { boot, can, navigate, t, dil };
@@ -304,7 +305,7 @@ export function KasaAsistaniKoku() {
 }
 
 function AsistanPenceresi({ yolla, baslat, bitir }: { yolla: (m: string) => boolean; baslat: () => void; bitir: () => void }) {
-  const t = useT();
+  const t = useMagazaT();
   const navigate = useNavigate();
   const { acik, durum, satirlar, hata, calisiyor, kapat } = useKasaAsistani();
   const [metin, setMetin] = useState('');
@@ -418,7 +419,7 @@ function AsistanPenceresi({ yolla, baslat, bitir }: { yolla: (m: string) => bool
 }
 
 function SonucKartiGorunumu({ kart, ac }: { kart: SonucKarti; ac: (yol: string) => void }) {
-  const t = useT();
+  const t = useMagazaT();
   const { baslik, satirlar } = kartMetinleri(kart, t);
   return (
     <div className="rounded-[var(--r-tile)] border border-line bg-surface px-3 py-2.5">

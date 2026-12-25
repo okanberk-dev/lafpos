@@ -76,4 +76,5 @@ export const SATIRLAR: readonly (readonly [string, string])[] = [
   ['Amina Kaya Brian Otieno açık hesabından alınan KSh 1,890 M-Pesa tahsilatını iptal etti (Yanlış tutar)', 'Amina Kaya voided a KSh 1,890 M-Pesa collection from Brian Otieno’s account (Yanlış tutar)'],
   ['Amina Kaya #12 adisyonda KSh 1,890 M-Pesa ödemesini iptal etti (wrong till)', 'Amina Kaya voided a KSh 1,890 M-Pesa payment on #12 (wrong till)'],
   ['Amina Kaya #12 kalem iadesinde KSh 1,890 M-Pesa ödemesini kalanı yeniden yazmak için iptal etti (wrong till)', 'Amina Kaya voided a KSh 1,890 M-Pesa payment on #12 during an item return, to record the rest again (wrong till)'],
+  ['Amina Kaya #12 siparişte KSh 1,890 iade etti (Yanlış giriş): Kredi kartı KSh 1,500, Nakit KSh 390', 'Amina Kaya refunded KSh 1,890 on #12 (Entered by mistake): Credit card KSh 1,500, Cash KSh 390'],
 ];

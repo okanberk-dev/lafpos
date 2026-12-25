@@ -37,7 +37,8 @@ import { ApiError, errorMessage, get, getToken } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { type Ceviri, parcala, useDilDegeri, useT } from '@/lib/dil';
+import { type Ceviri, parcala, useDilDegeri } from '@/lib/dil';
+import { useMagazaT } from '@/lib/magaza-dili';
 import { ayAdi, kisaGun, sayi, tarihSaat, yuzde } from '@/lib/rapor-bicim';
 import { useDelayed, useLocalPref } from '@/lib/hooks';
 import { hazirAd, nedenAdi } from '@/lib/kafe-dil';
@@ -96,7 +97,7 @@ const PERIOD_KEYS = Object.keys(PERIOD_LABELS) as PeriodKey[];
 
 /** Bileşenin çevirisi ve dili (sayı ve tarih biçimi) */
 function useDilim() {
-  return { t: useT(), dil: useDilDegeri() };
+  return { t: useMagazaT(), dil: useDilDegeri() };
 }
 
 export default function ReportsPage() {
@@ -337,7 +338,7 @@ function ReportTable<T>({
    */
   stackBelow?: 'md' | 'lg' | 'xl';
 }) {
-  const t = useT();
+  const t = useMagazaT();
   const stack = stackBelow ?? (columns.some((c) => c.hideBelow === 'lg') ? 'lg' : 'md');
   const shown = (c: Column<T>, bp: 'md' | 'lg' | 'xl') => !c.hideBelow || (c.hideBelow === 'lg' ? bp !== 'md' : bp === 'xl');
   const lastAt = (bp: 'md' | 'lg' | 'xl') => columns.reduce((a, c, i) => (shown(c, bp) ? i : a), -1);
@@ -1145,7 +1146,7 @@ const heat = (pct: number) => `color-mix(in oklab, var(--chart-hi) ${pct}%, var(
  * dokunmatikte 44 px, harita yana kayar)
  */
 function WeekHeatmap({ week }: { week: HourlyData['week'] }) {
-  const t = useT();
+  const t = useMagazaT();
   // Seçilen hücre yeriyle (gün sırası, saat) tutulur, yazısı her çizimde o anki veriden: dönem değişince ya da veri
   // yenilenince altta önceki dönemin rakamı kalmaz
   const [picked, setPicked] = useState<{ wi: number; hour: number } | null>(null);
@@ -1665,7 +1666,7 @@ const ITEM_EMPTY = { iptal: 'rapor.ne.iptalKalem', ikram: 'rapor.ne.ikram', indi
 
 /** Kalemin adı ve türü: ikramın türü (ödenmez, zayi) nötr, geç iptal kırmızı rozetle, adın altında */
 function ItemName({ r, kind, size }: { r: ItemRow; kind: ItemKind; size: string | null }) {
-  const t = useT();
+  const t = useMagazaT();
   const comp = r.compKind && r.compKind !== 'ikram' ? t(`rapor.comp.${r.compKind}`) : null;
   const late = kind === 'iptal' && (r.afterSend || r.afterBill) ? (r.afterBill ? t('rapor.hesaptanSonra') : t('rapor.hazirlandiktanSonra')) : null;
   return (

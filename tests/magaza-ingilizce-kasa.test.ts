@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cevir, type Dil, type DilAnahtari, en, tr } from '@shared/dil';
+import { cevir, type Dil, type DilAnahtari, en, magazaAnahtari, tr } from '@shared/dil';
 import { surumEtiketi } from '../src/lib/text';
 import { placeLabel, typeLabel } from '../src/lib/reportLabels';
 import { sunucuMetni } from '../src/lib/sunucu-metni';
@@ -224,5 +224,46 @@ describe('raporun sabit değerleri (shared/rapor-dili.ts)', () => {
   it('sözler sunucunun yazdığının aynısı', () => {
     const kaynak = ['server/services/reports.ts', 'server/services/days.ts', 'shared/comp.ts', 'server/services/orders.ts', 'server/sync/cloud-reports.ts'].map((d) => readFileSync(join(kok, d), 'utf8')).join('\n');
     for (const k of ['rapor.sabit.bilinmiyor', 'rapor.sabit.atanmamis', 'rapor.sabit.personel', 'rapor.sabit.musteri', 'rapor.sabit.secilmemis', 'rapor.sabit.adisyonIndirimi', 'rapor.sabit.diger', 'hazirAd.yazilan.bosAdisyon', 'hazirAd.yazilan.adisyonIptali'] as const) expect(kaynak, k).toContain(`'${tr[k]}'`);
+  });
+});
+
+// ─── Mağazanın sözü ─────────────────────────────────────────────────────────
+
+describe('mağazada İngilizce ürün ve satıştan söz eder', () => {
+  const magazada = (k: DilAnahtari, d?: Record<string, string | number>) => cevir('en', magazaAnahtari(k, true), d);
+  it('Ürünler, Yönetim, Patron, rapor, personel bağı ve asistan', () => {
+    const beklenen: [DilAnahtari, string][] = [
+      ['asistan.ornek', 'E.g. 1 blanket by card'],
+      ['asistan.oneri.satis', '1 blanket by card'],
+      ['urunler.durum.kaldirildi', 'Removed from sale'],
+      ['urunler.menuyuYenile', 'Refresh products'],
+      ['urunler.bos.baslik', 'No products yet'],
+      ['urunler.not.baslik', 'How the product list works'],
+      ['urunler.menudenKaldirildi', 'Removed from this branch’s products'],
+      ['yonetim.grup.menu', 'Products'],
+      ['yonetim.grup.salon', 'Till'],
+      ['yonetim.bolum.odeme.aciklama', 'Cash, card, mobile money, on account'],
+      ['yonetim.bolum.ayarlar.aciklama', 'Business, lock, end of day, backups'],
+      ['yonetim.aciklama', 'Products, staff, devices and connections'],
+      ['rapor.hesaptanSonra', 'After the receipt'],
+      ['patron.karo.acik', 'Open sales'],
+      ['patron.adisyon.hesapIstendi', 'Receipt requested'],
+      ['patron.adisyon.garsonYok', 'No cashier'],
+    ];
+    for (const [k, metin] of beklenen) expect([k, magazada(k)]).toEqual([k, metin]);
+    expect(cevir('en', 'hesap.ekip.etkinNot')).toContain('past sales');
+    expect(cevir('en', 'cekmece.sssIpucu')).toContain('answers use the names on screen');
+  });
+
+  it('kafede sözler değişmez, Türkçe iki şubede de aynı', () => {
+    expect(cevir('en', magazaAnahtari('urunler.menuyuYenile', false))).toBe('Refresh menu');
+    for (const k of Object.keys(tr) as DilAnahtari[]) {
+      if (!k.startsWith('magaza.') || !Object.hasOwn(tr, k.slice(7))) continue;
+      expect([k, tr[k]]).toEqual([k, tr[k.slice(7) as DilAnahtari]]);
+    }
+  });
+
+  it('tek kişide tekil: "1 person", "2 people"', () => {
+    expect([1, 2].map((sayi) => magazada('roller.kisi', { sayi }))).toEqual(['1 person', '2 people']);
   });
 });

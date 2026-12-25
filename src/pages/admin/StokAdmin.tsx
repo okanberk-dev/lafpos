@@ -164,7 +164,7 @@ export default function StokAdmin() {
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download = (res.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? 'asilpos-stok.csv';
+      a.download = (res.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? `asilpos-${t('stok.csv.dosya')}.csv`;
       // Belgeye bağlı bağlantı (Safari ve iOS bağsız bağlantının tıklamasını yok sayar); adres indirme başladıktan sonra bırakılır
       document.body.append(a);
       a.click();

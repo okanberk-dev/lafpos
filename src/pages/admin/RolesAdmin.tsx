@@ -11,7 +11,8 @@ import { ErrorState } from '@/components/ui/misc';
 import { errorMessage, get, put } from '@/lib/api';
 import { useSiteBagli } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useMagazaT } from '@/lib/magaza-dili';
 import { type Dil, VARSAYILAN_DIL } from '@shared/dil';
 import type { SubeProfili } from '@shared/profil';
 import { useMediaQuery } from '@/lib/hooks';
@@ -82,7 +83,7 @@ export default function RolesAdmin() {
   const site = useSiteBagli();
   // Mağaza şubesinde yetki adları kafe sözü geçmeden (KP-12; shared/profil-ekranlari.ts); seçili dilde (KS26)
   const profil = useProfil();
-  const t = useT();
+  const t = useMagazaT();
   const dil = useDilDegeri();
   const ad = (p: Permission) => ekranYetkiAdi(p, dil, site, profil);
   /** Rolün ve grubun adı seçili dilde (sunucunun Türkçe `label`'ı yerine; Türkçesi aynı) */
@@ -349,7 +350,7 @@ function GroupRows({
   const site = useSiteBagli();
   // Mağaza şubesinde yetki adları kafe sözü geçmeden (KP-12; shared/profil-ekranlari.ts); seçili dilde (KS26)
   const profil = useProfil();
-  const t = useT();
+  const t = useMagazaT();
   const rolAdi = useRolAdi();
   const dil = useDilDegeri();
   const ad = (p: Permission) => ekranYetkiAdi(p, dil, site, profil);

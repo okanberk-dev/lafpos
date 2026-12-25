@@ -10,7 +10,8 @@ import { Modal } from '@/components/ui/Modal';
 import { ErrorState, Notice } from '@/components/ui/misc';
 import { errorMessage, get, patch } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { type Ceviri, useT } from '@/lib/dil';
+import { type Ceviri } from '@/lib/dil';
+import { useMagazaT } from '@/lib/magaza-dili';
 import { useRolAdi } from '@/lib/profilKapisi';
 import { toast } from '@/lib/toast';
 
@@ -47,7 +48,7 @@ const accountText = (t: Ceviri, s: Pick<LadminStaff, 'account'>, sube: string) =
  */
 export function StaffLinkSection({ user, configured, names }: { user: { id: string; name: string; role: Role; staffRef: string | null }; configured: boolean; names: Map<string, string> }) {
   const qc = useQueryClient();
-  const t = useT();
+  const t = useMagazaT();
   const rolAdi = useRolAdi();
   const list = useQuery({
     queryKey: ['admin', 'ladmin-personel'],
@@ -260,7 +261,7 @@ function ConfirmLink({
   onConfirm: () => void;
 }) {
   const [sure, setSure] = useState(false);
-  const t = useT();
+  const t = useMagazaT();
   return (
     <Modal
       open

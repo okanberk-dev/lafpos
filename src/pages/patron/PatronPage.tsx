@@ -18,7 +18,8 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { anomaliMetni, uyariMetni } from '@/lib/anomali-metni';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useMagazaT } from '@/lib/magaza-dili';
 import { hazirAd } from '@/lib/kafe-dil';
 import { placeLabel } from '@/lib/reportLabels';
 import { gunEtiketi, sayi } from '@/lib/rapor-bicim';
@@ -143,7 +144,7 @@ function Pairs({ parts }: { parts: (string | false | null | undefined)[] }) {
  * taşmaz (rakam başına ~0,64 em, nokta ~0,3 em)
  */
 function HeroAmount({ k }: { k: number }) {
-  const t = useT();
+  const t = useMagazaT();
   // Simge, tam kısım ve kuruş biçimleyiciden (₺ / 12.450 / ,50; KES / 5,260 / kuyruksuz)
   const { simge, tam, kesir: frac } = tlParcalari(k);
   // Eksi işaret yazılmaz (bugünkü gibi: ciro eksiye düşmez)
@@ -169,7 +170,7 @@ type ChartView = 'birikimli' | 'saatlik' | 'tablo';
 
 export default function PatronPage() {
   const [dokum, setDokum] = useState(false);
-  const t = useT();
+  const t = useMagazaT();
   const dil = useDilDegeri();
   const can = useCan();
   const qc = useQueryClient();
@@ -688,7 +689,7 @@ export default function PatronPage() {
  * kasada eksik). Kasa rakamları yalnız kör kasa kapalıysa gelir
  */
 function DayCloseGroup({ c }: { c: NonNullable<PatronData['lastClose']> }) {
-  const t = useT();
+  const t = useMagazaT();
   const dil = useDilDegeri();
   const diff = c.cash?.diff;
   return (
@@ -725,7 +726,7 @@ function DayCloseGroup({ c }: { c: NonNullable<PatronData['lastClose']> }) {
  * (shared/order-calc.ts `offDeviceTotals`). Dokununca neyi saydığı açılır; ikisi de sıfırsa "yok"
  */
 function OffDeviceRow({ off }: { off: OffDeviceTotals }) {
-  const t = useT();
+  const t = useMagazaT();
   const total = off.card + off.cash;
   return (
     <Row
@@ -743,7 +744,7 @@ function OffDeviceRow({ off }: { off: OffDeviceTotals }) {
  * dahil değil. Dokununca Z ekranının notu açılır
  */
 function IadeRow({ r }: { r: IadeToplami }) {
-  const t = useT();
+  const t = useMagazaT();
   return (
     <Row label={t('iade.z.baslik')} sub={t('iade.z.belge', { sayi: r.count })} detail={t('iade.z.not')}>
       <Amount k={r.total} />

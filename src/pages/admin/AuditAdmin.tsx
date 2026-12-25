@@ -41,9 +41,10 @@ import { ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, getToken } from '@/lib/api';
 import { PERIOD_LABELS, type PeriodKey, periodLabel, periodRange } from '@/lib/period';
 import { uyariMetni } from '@/lib/anomali-metni';
+import { etkinMagaza } from '@/lib/sunucu-metni';
 import { kisaGun } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
-import { cevir, doldur } from '@shared/dil';
+import { cevir, doldur, magazaAnahtari } from '@shared/dil';
 import { type Dil, type DilAnahtari, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { fold } from '@/lib/shell';
 
@@ -265,7 +266,7 @@ function actionLabel(a: Pick<AuditRow, 'action' | 'data'>, dil: Dil): string | n
         : Object.hasOwn(PREFIX_LABEL, onek)
           ? `denetim.onek.${onek}`
           : null;
-  return k ? cevir(dil, k as DilAnahtari) : null;
+  return k ? cevir(dil, magazaAnahtari(k as DilAnahtari, etkinMagaza())) : null;
 }
 
 /**
@@ -368,7 +369,7 @@ export default function AuditAdmin() {
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download = (res.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? 'asilpos-denetim.csv';
+      a.download = (res.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? `asilpos-${t('denetim.csv.dosya')}.csv`;
       // Belgeye bağlı bağlantı (Safari ve iOS bağsız bağlantının tıklamasını yok sayar); adres indirme başladıktan sonra bırakılır
       document.body.append(a);
       a.click();

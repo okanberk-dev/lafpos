@@ -9,7 +9,7 @@ import { CARD, IconBox, PageHeader } from '@/components/admin/ui';
 import { PageLoading } from '@/components/ui/misc';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
-import { useT } from '@/lib/dil';
+import { useMagazaT } from '@/lib/magaza-dili';
 import { useMediaQuery } from '@/lib/hooks';
 
 const OverviewAdmin = lazy(() => import('./OverviewAdmin'));
@@ -74,7 +74,7 @@ function AdminIndex() {
   const wide = useMediaQuery('(min-width: 768px)');
   const boot = useBoot();
   const sections = visibleSections(can, !!boot.integrations.laffogatoUrl, !!boot.integrations.lafmaliyetPush, useProfil());
-  const t = useT();
+  const t = useMagazaT();
   if (!sections.length) return <Navigate to="/" replace />;
   if (wide) return <Navigate to={sections[0].to} replace />;
   return (
@@ -115,7 +115,7 @@ function AdminIndex() {
 }
 
 export default function AdminPage() {
-  const t = useT();
+  const t = useMagazaT();
   return (
     <AdminShell title={t('nav.yonetim.ad')}>
       <Suspense fallback={<PageLoading />}>

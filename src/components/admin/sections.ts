@@ -1,8 +1,12 @@
 import { BadgePercent, BarChart3, Bike, Boxes, Bug, ClipboardList, Coffee, CreditCard, Gauge, KeyRound, LayoutGrid, MonitorPlay, MonitorSmartphone, PackagePlus, PlugZap, Settings2, ShieldCheck, Tag, Users, Wifi } from 'lucide-react';
-import { t } from '@shared/dil';
+import { type DilAnahtari, magazaAnahtari, t as sozluk } from '@shared/dil';
 import type { Permission } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
 import { ekranAcik } from '@shared/profil-ekranlari';
+import { etkinMagaza } from '@/lib/sunucu-metni';
+
+/** Bölüm adları şubenin sözüyle: mağazada İngilizcesi ürün ve kasadan söz eder, menü ve masa planından değil */
+const t = (anahtar: DilAnahtari): string => sozluk(magazaAnahtari(anahtar, etkinMagaza()));
 
 /** Kenar çubuğu grupları (Innex §3 fikir 1: büyük harfli gruplar). Adlar sözlükten, okundukları anda (KS25) */
 export const ADMIN_GROUPS = [

@@ -1968,7 +1968,7 @@ adminRoutes.get('/audit.csv', async (c) => {
     satirlar.push([
       bicim.tarih(a.at),
       onem[a.severity] ?? a.severity,
-      denetimEylemAdi(a, dil),
+      denetimEylemAdi(a, dil, magaza),
       a.userName ?? '',
       a.approverName ?? '',
       uyariMetni(dil, (a.action === 'settings.update' ? ayarIletisiTam(a.message) : null) ?? a.message, a.userName, magaza),
