@@ -56,9 +56,10 @@ export function DeleteTrialDay({ dayId, onDeleted }: { dayId: string; onDeleted:
       });
       if (typed == null) return;
       const r = await post<{ zNo: number; backup: string; stok?: StokSonucu }>(`/cash/days/${dayId}/delete`, { confirmDate: c.date });
-      toast.info(t('denemeGunu.silindi', { no: r.zNo }));
       onDeleted();
+      // Bildirim pencereden sonra: telefonda ürün adlarının üstüne gelmesin
       await stokSonucunuGoster(t, t('denemeGunu.stok.baslik', { no: r.zNo }), r.stok);
+      toast.info(t('denemeGunu.silindi', { no: r.zNo }));
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {

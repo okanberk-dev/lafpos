@@ -1339,7 +1339,7 @@ silinmez. Denetim yedekten önce ve silmeyle aynı işlemde yapılır, açık g�
 |---|---|
 | `stokKorunur: true` | Stoğu koruyan bitirme var. Yoksa (sayfadan eski sunucu) pencere yeşil kutu ve düğme çizmez, nedeni yazar |
 | `bitirilemez: "stok_korunuyor"` | Daha eski sayfalar için; bu sürümün penceresi `stokKorunur`'a bakar |
-| `stokEngel` | Bitirmeyi şimdi engelleyen: `stok_kapali`, `panel_eski`, `sayim_ayrintisi`. Kart ve pencere gün sonu istemeden bunu söyler |
+| `stokEngel` | Bitirmeyi şimdi engelleyen: `stok_kapali`, `panel_eski`, `sayim_ayrintisi`. Kart ve pencere gün sonu istemeden bunu söyler; yeni kasanın giriş ve şube adımında da yazar |
 | `stokSilinebilir: true` | Temiz başlangıç sunulabilir (aşağıda) |
 
 Kurulum modunu kapatmak yalnız ayarı yazar; stok tabloları, satışlar ve bu kural aynı kalır.

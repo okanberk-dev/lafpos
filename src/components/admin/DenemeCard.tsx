@@ -379,14 +379,18 @@ function PinAdimi({
         ...govde,
       });
       const done = r.finalized ? (r.purged?.days ? t('deneme.bitti.gecisSilindi', { sayi: n(r.purged.days) }) : t('deneme.bitti.gecis')) : t('deneme.basladi');
-      if (r.already) toast.info(t('deneme.bitti.zaten'));
-      else toast.ok(r.closedUsers.length ? t('deneme.bitti.kapatildi', { sonuc: done, kisiler: r.closedUsers.join(', ') }) : done);
+      const bildir = () => {
+        if (r.already) toast.info(t('deneme.bitti.zaten'));
+        else toast.ok(r.closedUsers.length ? t('deneme.bitti.kapatildi', { sonuc: done, kisiler: r.closedUsers.join(', ') }) : done);
+      };
+      if (!r.stok) bildir();
       // İlk personel işlendiyse pencere kim geçti, kim atlandı söyler; yoksa bugünkü gibi kapanır
       if (r.ilkPersonel) onSonuc(r.ilkPersonel);
       else onClose();
       // Bitmiş denemenin önizlemesi yeniden sorulmaz (pencere kapanırken sunucu reddederdi)
       void qc.invalidateQueries({ predicate: (q) => !(q.queryKey[0] === 'admin' && q.queryKey[1] === 'deneme' && q.queryKey.length > 2) });
-      if (r.stok) void stokSonucunuGoster(t, t('deneme.stoklu.sonuc'), r.stok);
+      // Bildirim pencereden sonra: telefonda ürün adlarının üstüne gelmesin
+      if (r.stok) void stokSonucunuGoster(t, t('deneme.stoklu.sonuc'), r.stok).then(bildir);
     } catch (e) {
       // Sayılar arada değişti: pencere yenilerini kendisi getirir
       toast.err(stoklu && e instanceof ApiError && e.code === 'sayilar_degisti' ? t('deneme.stoklu.yenilendi') : errorMessage(e));

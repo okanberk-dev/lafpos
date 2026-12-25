@@ -266,6 +266,7 @@ export async function runDenemeStoklu(browser) {
         async (k, ac) => {
           const ilk = await k.gun(11, 1);
           k.bagla(KAGIT, false);
+          const silinen = k.db((d) => d.prepare('SELECT id FROM business_days').get().id);
           const { page, problems, context } = await ac();
           await page.goto(`${k.server.base}/kasa`, { waitUntil: 'domcontentloaded' });
           await settle(page);
@@ -285,7 +286,11 @@ export async function runDenemeStoklu(browser) {
           await sonuc.getByRole('button', { name: s.tamam, exact: true }).click();
           await sonuc.waitFor({ state: 'hidden' });
           esit([k.sayi('business_days'), k.sayi('orders'), k.sayi('stock_docs_applied'), k.bakiye(YASTIK), k.bakiye(KAGIT)], [0, 0, 2, ilk[YASTIK.k], 0], 'gün silindikten sonra gün, satış, belge, yastık ve kâğıt');
-          sorunsuz(problems);
+          // Açık duran sayfa, kasanın olayıyla silinen günü bir kez daha sorabilir (404); başka hata kabul edilmez
+          const gunun = (x) => /^istek 404: GET /.test(x) && x.includes(`/api/cash/days/${silinen}`);
+          const sayisi = problems.filter(gunun).length;
+          let konsol = 0;
+          sorunsuz(problems.filter((x) => !gunun(x) && !(/^konsol: .*status of 404/.test(x) && konsol++ < sayisi)));
           await context.close();
         },
       ],
