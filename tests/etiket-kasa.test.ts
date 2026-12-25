@@ -1590,6 +1590,64 @@ describe('yazıcının seçilmesi', () => {
       await eski('duzgun', 203);
     });
 
+    describe('kimliği aynı, seri numarası olmayan iki yazıcı', () => {
+      const ikizi = (c: UsbYazici): UsbYazici => ({ ...c, yol: `${c.yol}#ikiz`, kapi: 'USB008', kuyruklar: [] });
+      const ogret = async (c: UsbYazici) => {
+        await tak(c, ikizi(c));
+        await sec({ cihaz: c.yol });
+        await post('deneme');
+        await sonuc('kucuk', 203);
+        await sonuc('duzgun', 300);
+        await sorularBitsin();
+        expect((await ekran()).yazici).toMatchObject({ bagli: {}, dpi: 300 });
+      };
+
+      it('ikincisi seçilince çözünürlüğü baştan sorulur, iş gitmez; aynı yazıcı yeniden seçilince yanıt kalır', async () => {
+        await ogret(SESSIZ);
+        expect((await sec({ cihaz: SESSIZ.yol })).json.yazici).toMatchObject({ bagli: {}, dpi: 300 });
+        await sorularBitsin();
+        expect((await sec({ cihaz: ikizi(SESSIZ).yol })).json.yazici).toMatchObject({ bagli: {}, dil: 'zpl', dpi: null });
+        expect(kayit().secili).toMatchObject({ yol: ikizi(SESSIZ).yol });
+        expect(kayit().secili).not.toHaveProperty('dpm');
+        await sorularBitsin();
+        const n = y.yazilan.length;
+        expect(await basla([satir('a')])).toMatchObject({ status: 409, json: { code: 'etiket_cozunurluk_bilinmiyor' } });
+        expect(y.yazilan).toHaveLength(n);
+      });
+
+      it('ikincisi seçilince öğrenilen dil de baştan sorulur', async () => {
+        await tak(YABANCI, ikizi(YABANCI));
+        await sec({ cihaz: YABANCI.yol });
+        await post('deneme');
+        await sonuc('duzgun', null, 'tspl');
+        expect((await sec({ cihaz: YABANCI.yol })).json.yazici).toMatchObject({ dil: 'tspl' });
+        expect((await sec({ cihaz: ikizi(YABANCI).yol })).json.yazici).toMatchObject({ bagli: {}, dil: null });
+        expect(await basla([satir('a')])).toMatchObject({ status: 409, json: { code: 'etiket_dil_bilinmiyor' } });
+      });
+
+      it('seçili olan fişlere geçince etiketler kendiliğinden ikincisine gitmez; kişi seçince çözünürlüğü sorulur', async () => {
+        await yazicilar({ Name: 'Raf', PortName: 'USB006', DriverName: 'Generic / Text Only' });
+        await ogret(SESSIZ);
+        await h.ok('patron', 'PUT', '/admin/yazici', { name: 'Raf' });
+        expect(await tak(SESSIZ, ikizi(SESSIZ))).toMatchObject({ bagli: null, kopuk: null, cihazlar: [{ engel: 'fis_secili' }, { bagli: false }] });
+        expect(kayit().secili).toMatchObject({ yol: SESSIZ.yol });
+        expect((await sec({ cihaz: ikizi(SESSIZ).yol })).json.yazici).toMatchObject({ bagli: {}, dpi: null });
+      });
+
+      it('seçili olanın kimliği henüz okunmadıysa ikincisi onun yerine geçmez; okununca seçili olan yanıtıyla döner', async () => {
+        await ogret(SESSIZ);
+        const once = kayit();
+        expect(await tak(okunmadan(SESSIZ), ikizi(SESSIZ))).toMatchObject({ bagli: null });
+        expect(await tak(SESSIZ, ikizi(SESSIZ))).toMatchObject({ dpi: 300, cihazlar: [{ bagli: true }, { bagli: false }] });
+        expect(kayit()).toEqual(once);
+        // Okunmadan yeniden seçilen yazıcı da yanıtını korur, ikincisi almaz
+        await tak(okunmadan(SESSIZ), ikizi(SESSIZ));
+        expect((await sec({ cihaz: SESSIZ.yol })).json.yazici.cihazlar).toMatchObject([{}, { bagli: false }]);
+        expect(kayit().secili).toMatchObject({ yol: SESSIZ.yol, dpm: 12, dpmKaynak: 'kisi' });
+        expect((await sec({ cihaz: ikizi(SESSIZ).yol })).json.yazici).toMatchObject({ bagli: {}, dpi: null });
+      });
+    });
+
     it('tanınmayan yanıt ve çözünürlük 422', async () => {
       await sessiz();
       for (const g of [{ dil: 'zpl' }, { dil: 'zpl', sonuc: 'evet' }, { dil: 'zpl', dpi: 600, sonuc: 'duzgun' }, { dil: 'zpl', dogru: true }]) expect((await h.call('patron', 'POST', '/etiket/yazici/deneme-sonucu', g)).status, JSON.stringify(g)).toBe(422);

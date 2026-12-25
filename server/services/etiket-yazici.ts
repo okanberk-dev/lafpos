@@ -28,7 +28,8 @@ import { fisYazicisi } from './fis-yazicisi';
  * - Kişinin fiş için seçtiği yazıcı hiçbir zaman alınmaz, başka USB kapısında da. O olabilecek yazıcı ancak kişi seçerse
  *   bağlanır, önce ona hiçbir bayt gitmez. Fişlerin kendiliğinden gittiği yazıcı, etiket yazıcısı olduğu
  *   kesin değilse ancak kişinin onayıyla.
- * - Seçilen yazıcı çıkarılınca seçili kalır; başka USB kapısına takılsa da kimliğinden tanınıp yeniden bağlanır.
+ * - Seçilen yazıcı çıkarılınca seçili kalır; başka USB kapısına takılsa da kimliğinden tanınıp yeniden bağlanır. O kendi
+ *   yolunda takılıyken kimliği aynı ikinci yazıcı başka yazıcıdır: kişi seçerse dili ve çözünürlüğü baştan öğrenilir.
  * - Bağlı ZPL yazıcısına modeli ve çözünürlüğü sorulur (`~HI`); başka hiçbir yazıcıya sorulmaz. 203 ve 300 dpi basılır.
  *   Yazıcı söylemezse deneme etiketine bakan kişi söyler, o da yoksa adı. Hiçbiri bilmiyorsa iş başlamaz.
  * - Yarım kalan etiket gönderildiği yazıcıya yazılır. Seçim bırakılsa ya da değişse de o yazıcı kapatılıp açılana dek ona basılmaz.
@@ -171,21 +172,25 @@ const basilabilir = (a: Aday) => a.sinif !== 'fis' && a.sinif !== 'desteklenmiyo
 /**
  * Seçili yazıcının takılı olanı: kimliği aynı olan; birden çoksa son bağlandığı yoldaki, sonra Windows adı tutan. Birinin
  * üretici ve modeli henüz okunmadıysa ancak yolu, serisi ya da Windows adı da tutuyorsa o sayılır: aynı üreticinin fiş ve
- * etiket yazıcısı aynı donanım numarasını taşıyabilir, etiket ona gitmez
+ * etiket yazıcısı aynı donanım numarasını taşıyabilir, etiket ona gitmez. Kendi yolunda hâlâ o olabilecek bir yazıcı
+ * takılıysa kimliği aynı olan öteki, taşınmış hali değildir: öğrenilen dil ve çözünürlük ona geçmez.
+ * `uygun`: aranan yazıcılar (`liste` takılıların hepsidir)
  */
-function seciliAday<T extends Takili>(secili: SeciliYazici | null, liste: T[]): T | null {
+function seciliAday<T extends Takili>(secili: SeciliYazici | null, liste: T[], uygun: (a: T) => boolean = () => true): T | null {
   if (!secili) return null;
   const yoldaki = (a: T) => a.cihaz.yol === secili.yol;
   const adiTutan = (a: T) => a.cihaz.kuyruklar.some((k) => secili.kuyruklar.some((x) => x.ad === k.ad));
-  const ayni = liste.filter((a) => kimlikAyni(kimlikOf(a.cihaz), secili.kimlik));
-  const olabilir = liste.filter((a) => kimlikTutar(kimlikOf(a.cihaz), secili.kimlik) && (yoldaki(a) || adiTutan(a) || a.cihaz.seri !== null));
+  const tutar = (a: T) => kimlikTutar(kimlikOf(a.cihaz), secili.kimlik);
+  const aranan = liste.filter(uygun);
+  const ayni = aranan.filter((a) => kimlikAyni(kimlikOf(a.cihaz), secili.kimlik));
+  const olabilir = aranan.filter((a) => tutar(a) && (yoldaki(a) || adiTutan(a) || a.cihaz.seri !== null));
   const tutan = ayni.length ? ayni : olabilir;
-  return tutan.find(yoldaki) ?? tutan.find(adiTutan) ?? tutan[0] ?? null;
+  return tutan.find(yoldaki) ?? (liste.some((a) => yoldaki(a) && tutar(a)) ? null : (tutan.find(adiTutan) ?? tutan[0] ?? null));
 }
 
 /** Seçili yazıcı takılı ve ona basılabiliyor. Fiş yazıcısı olabilecek olan (`kapi`) ancak kişi seçtiyse */
 function bagliAday(secili: SeciliYazici | null, liste: Aday[]): Aday | null {
-  return seciliAday(secili, liste.filter((a) => basilabilir(a) && (a.engel !== 'kapi' || secili?.kisi)));
+  return seciliAday(secili, liste, (a) => basilabilir(a) && (a.engel !== 'kapi' || !!secili?.kisi));
 }
 
 /** Kimliği şu an okunmamış yazıcının bilinen kimliği ve adı korunur */
@@ -747,7 +752,7 @@ export function etiketYaziciAyarla(user: AuthUser, g: YaziciAyarIstegi): void {
     if (a.engel === 'fis_secili' || a.sinif === 'fis') throw conflict(ileti('hata.etiket_yazici_secilemez.fis'), 'etiket_yazici_secilemez');
     if (a.sinif === 'desteklenmiyor') throw conflict(ileti('hata.etiket_yazici_secilemez.model'), 'etiket_yazici_secilemez');
     if (a.engel === 'fis' && !g.onay) throw new HttpError(409, ileti('hata.etiket_yazici_secilemez.onay'), 'etiket_yazici_onay');
-    const ayni = once.secili && seciliAday(once.secili, [a]) ? once.secili : undefined;
+    const ayni = once.secili && seciliAday(once.secili, liste, (x) => x === a) ? once.secili : undefined;
     degisen.secili = seciliKaydi(a, liste, true, ayni);
     if (!ayni) degisen.taninanlar = [...once.taninanlar, ...fisAdiKalir(once).filter((x) => !once.taninanlar.some((t) => t.ad === x.ad))];
     sozler.push(`Etiket yazıcısı: ${degisen.secili.ad || 'USB yazıcı'}`);
