@@ -231,6 +231,7 @@ export class OkuyucuAlgilayici<T = undefined> {
     this.kopma = null;
     this.kesin = false;
     this.sonBirakilan = null;
+    this.unutulacak = false;
     return { kod, sonek, ...(eksik ? { eksik } : {}), ...(kopma !== null ? { kopma } : {}) };
   }
 
