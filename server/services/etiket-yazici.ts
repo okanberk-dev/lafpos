@@ -12,7 +12,7 @@ import { env } from '../env';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, etiketAyariYaz, type EtiketYaziciKaydi, kayitliDpi, kayitliOlcu, kimlikAyni, kimlikOkundu, kimlikTutar, type SeciliYazici, type WindowsAdi, type YaziciKimlikKaydi, yarimMi, yarimYaz } from '../lib/etiket-ayar';
-import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekKoptu, bellekSifirla, bellekYaniti, bellekYanitli, bellekYolu, sayacSifirla } from '../lib/etiket-bellek';
+import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekEngeli, bellekKoptu, bellekSifirla, bellekYaniti, bellekYanitli, bellekYolu, sayacSifirla } from '../lib/etiket-bellek';
 import { baskaProgramda, EtiketKopru, EtiketKopruError, type EtiketYazicisi, SanalYazici, sanalYaziciAyari, type UsbYazici, type YaziciDurumu } from '../lib/etiket-kopru';
 import { bus } from '../lib/events';
 import { conflict, HttpError, ileti } from '../lib/http';
@@ -64,6 +64,11 @@ let bosalinca: () => void = () => undefined;
 export const yaziciBosalinca = (fn: () => void): void => {
   bosalinca = fn;
 };
+/** Yazıcıda çıkmayı bekleyen etiketler silinmeli mi (fiyatı değişti); server/services/etiket-is.ts verir */
+let bellekSilinmeli: () => boolean = () => false;
+export const silinmesiGerekince = (fn: () => boolean): void => {
+  bellekSilinmeli = fn;
+};
 export const yaziciDolu = (): boolean => kilit.is || !!kilit.deneme;
 
 export const etiketYayinla = (kind: 'yazici' | 'is') => {
@@ -80,6 +85,7 @@ export function etiketKoprusunuKur(k: EtiketYazicisi | null): void {
   sorulan = null;
   tutulan = null;
   denenen = null;
+  hatasiSusan = null;
   bellekSifirla();
   k?.on('hal', () => {
     if (kopru === k) etiketYayinla('yazici');
@@ -285,6 +291,7 @@ function cihazDegisti(k: EtiketYazicisi): void {
       }
     }
   });
+  if (!k.cihazlar().some((x) => x.yol === hatasiSusan)) hatasiSusan = null;
   fisDurumuyla(otomatikBagla);
   if (tutulan) {
     const { yol, kuyruklar } = tutulan;
@@ -637,13 +644,26 @@ export async function etiketDurumuSor(yol: string, dil: EtiketDili, soru: boolea
   const sustu = soru && dil === 'zpl' && !z && !neden && !d.tutuluyor && bellekYanitli(yol);
   const bulunan = sustu ? await zebraNedeni(yol) : neden;
   if (bulunan) sayacSifirla();
+  else if (soru && dil === 'zpl' && (!z || z.alinmadi)) bellekEngeli();
   return { neden: bulunan, yanitli: d.yanit.length > 0, sayili: !!z, alinmadi: !!z?.alinmadi, tutuluyor: !!d.tutuluyor };
 }
 
-/** Susan ya da sayacı duran Zebra'nın hata listesi (`~HQES`). Baskı isteği bekliyorsa sorulmaz: soru onu geciktirir */
-export async function zebraNedeni(yol: string): Promise<BeklemeNedeni | null> {
-  const h = bekleyenIstek ? null : zplHatalari((await yaziciyaSor(yol, ZPL_HATA_SORUSU)).yanit);
-  return !h ? null : h.kapakAcik ? 'kapak' : h.seritYok ? 'serit' : h.kagitYok ? 'kagit' : h.kafaSicak ? 'sicak' : h.duraklatildi ? 'durakladi' : h.hizalaGerek ? 'hizala' : null;
+/** Sayısını söylerken hata sorusunu yanıtlamayan yazıcının yolu; çıkarılınca unutulur */
+let hatasiSusan: string | null = null;
+
+/**
+ * Susan ya da sayacı duran Zebra'nın hata listesi (`~HQES`). Baskı isteği bekliyorsa sorulmaz: soru onu geciktirir.
+ * `izlerken`: takılalı bir kez yanıtlamadıysa bir daha sorulmaz (yanıtsız soru 1,5 saniye sürer, o arada gelen iş onu bekler)
+ */
+export async function zebraNedeni(yol: string, izlerken = false): Promise<BeklemeNedeni | null> {
+  if (bekleyenIstek || (izlerken && hatasiSusan === yol)) return null;
+  const d = await yaziciyaSor(yol, ZPL_HATA_SORUSU);
+  const h = zplHatalari(d.yanit);
+  if (h) hatasiSusan = null;
+  else if (izlerken && !d.tutuluyor && kopru?.cihazlar().some((c) => c.yol === yol)) hatasiSusan = yol;
+  const neden = !h ? null : h.kapakAcik ? 'kapak' : h.seritYok ? 'serit' : h.kagitYok ? 'kagit' : h.kafaSicak ? 'sicak' : h.duraklatildi ? 'durakladi' : h.hizalaGerek ? 'hizala' : null;
+  if (neden) bellekEngeli();
+  return neden;
 }
 
 /**
@@ -723,6 +743,8 @@ async function denemeyiBas(o: DenemeIstegi): Promise<DenemeSonucuDTO> {
       denenen = cikan;
       tamam({ ...ortak, bekliyor: true, neden: son });
       while (suruyor) {
+        // Yazıcıda bekleyen etiketin fiyatı değişti: silme komutu süren yazımın arkasından gitmez, yazıcı kapatılıp açılınca silinir
+        if (dil === 'zpl' && bellekYanitli(y.yol) && bellekSilinmeli()) return etiketYazimiBirak(y.yol);
         await new Promise((r) => setTimeout(r, SURELER.bekleme));
         const d = suruyor ? await etiketDurumuSor(y.yol, dil, false).catch(() => null) : null;
         if (!d || !suruyor || (d.neden ?? 'yanit') === son) continue;

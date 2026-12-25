@@ -54,6 +54,8 @@ let etiket = 0;
  * beklemez. Boş `iz`: saat sıradaki yanıtla başlar
  */
 let sayac = { iz: '', at: 0 };
+/** Yazıcının en son bir neden söylediği ya da sustuğu an (`bosalmaz`) */
+let engel = 0;
 let kayitli = '';
 let kaybolan: (obekler: BellekObegi[]) => void = () => undefined;
 
@@ -73,6 +75,11 @@ export function bellekSifirla(): void {
 /** Yazıcı nedenini söyledi ya da değişti: sayacın duruşu baştan ölçülür */
 export function sayacSifirla(): void {
   sayac = { iz: '', at: Date.now() };
+  bellekEngeli();
+}
+/** Yazıcı neden söyledi ya da sustu: sayıları aynı kalsa da o süre `bosalmaz`a girmez */
+export function bellekEngeli(): void {
+  engel = Date.now();
 }
 /** Yazıcının sayıları ne kadardır aynı (ms) */
 export const sayacDurdu = (): number => Date.now() - sayac.at;
@@ -207,6 +214,11 @@ export const bellekYanitli = (yol: string): boolean => {
 };
 export const bellekYolu = (): string | null => oku()?.yol ?? null;
 export const bellekSilindi = (): boolean => !!oku()?.silindi;
+/**
+ * Belleği silinen yazıcı `sure` boyunca her soruyu yanıtladı, bir neden söylemedi ve sayısı hiç değişmedi: komut ona ulaştı,
+ * sayısı boşalmayı göstermiyor. Daha beklenmez
+ */
+export const bosalmaz = (sure: number): boolean => bellekSilindi() && sayacDurdu() >= sure && Date.now() - engel >= sure;
 export const bellekSilinecek = (): boolean => !!oku()?.silinecek;
 export const bellekEtiketi = (): number => (oku(), etiket);
 /** Çıktığı bilinmeyen öbekler, en eskisi başta */
