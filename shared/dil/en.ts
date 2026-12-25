@@ -4027,7 +4027,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'ayarlar.deneme.yazarkasa': 'the cash register is in its training simulator, ',
   'ayarlar.deneme.kurulumMasa': 'menu, staff, tables, settings',
   'ayarlar.deneme.kurulum': 'products, staff, settings',
-  'ayarlar.deneme.sayac': 'So far: {adisyon} {adisyon?bill:bills}, {odeme} {odeme?payment:payments}, {gun} {gun?day:days}',
+  'ayarlar.deneme.sayac': 'So far: {adisyon} bills, {odeme} payments, {gun} days',
   'ayarlar.deneme.sayacMagaza': 'So far: {adisyon} {adisyon?sale:sales}, {odeme} {odeme?payment:payments}, {gun} {gun?day:days}',
   'ayarlar.deneme.gunAcik': 'A day is open',
   'ayarlar.deneme.gunAcikNot': 'Take the end of day at the Till first, then finish the trial',

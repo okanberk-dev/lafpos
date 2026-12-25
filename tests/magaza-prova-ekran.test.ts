@@ -204,7 +204,7 @@ describe('mağaza', () => {
     tr: [['patron', 'Patron'], ['mudur', 'Müdür'], ['kasiyer', 'Kasiyer'], ['kurye', 'Kurye']],
   } as const;
   const BEKLENEN = {
-    en: ['the receipt says “this is not a tax invoice” by itself', 'if a customer is linked to the sale, their name is printed on the receipt', 'not taken while a sale is open; the count is entered later', 'Sales, payments and ends of day during the trial are training', 'So far: 2 sales, 3 payments, 1 days', 'e.g. broken, damaged', 'e.g. staff use, owner’s account'],
+    en: ['the receipt says “this is not a tax invoice” by itself', 'if a customer is linked to the sale, their name is printed on the receipt', 'not taken while a sale is open; the count is entered later', 'Sales, payments and ends of day during the trial are training', 'So far: 2 sales, 3 payments, 1 day', 'e.g. broken, damaged', 'e.g. staff use, owner’s account'],
     tr: ['fişe “mali değeri yoktur” kendiliğinden yazılır', 'satışa müşteri bağlıysa adı fişe yazılır', 'açık satış varsa alınmaz; sayım sonra Kasa föyünden girilir', 'Deneme sırasında açılan satışlar, ödemeler ve gün sonları eğitimdir', 'Şu ana kadar: 2 satış, 3 ödeme, 1 gün', 'ör. kırıldı, hasarlı', 'ör. personel kullanımı, patron hesabı'],
   } as const;
   const OTEKI = {

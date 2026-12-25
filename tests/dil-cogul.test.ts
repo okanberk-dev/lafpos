@@ -22,7 +22,8 @@ describe('sayıya bakan kelime', () => {
   // Uzaktan'ın, patron panelinin, raporların, denetim kaydının ve deneme kartının sayı taşıyan metinleri: her sayısı 1 olunca ada ya da fiile bakan çoğul kalmaz
   const SAYILAR = ['n', 'sayi', 'gun', 'soru', 'terim', 'ok', 'hata', 'adisyon', 'odeme'];
   const COGUL = /(?<![\d.,])1 (?!of\b)(?:\w+ )?(?:settings|products|rows|receipts|days|installations|shops|chats|reports|questions|terms|requests|options|bills|sales|payments|transactions|records|orders|items|hours|weeks|guests|handovers|pcs)\b|\bOn 1 (?:selected )?rows\b|\bLast 1 \w+s\b/;
-  const adaylar = (Object.keys(en) as DilAnahtari[]).filter((k) => /^(?:tumu|ayarFarki|merkez|ikiz|asistanKarti|yardim|kontrol|hesap|patron|rapor|denetim|ayarlar\.deneme|magaza\.(?:patron|rapor|denetim))\./.test(k) && k !== 'yardim.soruSayisi' && SAYILAR.some((s) => en[k]!.includes(`{${s}}`)));
+  // Kafenin deneme sayacı sabit çizimle (tests/fixtures) aynı kalır; mağazanınki `sayacMagaza`
+  const adaylar = (Object.keys(en) as DilAnahtari[]).filter((k) => /^(?:tumu|ayarFarki|merkez|ikiz|asistanKarti|yardim|kontrol|hesap|patron|rapor|denetim|ayarlar\.deneme|magaza\.(?:patron|rapor|denetim))\./.test(k) && k !== 'yardim.soruSayisi' && k !== 'ayarlar.deneme.sayac' && SAYILAR.some((s) => en[k]!.includes(`{${s}}`)));
 
   it('Uzaktan, Yardım, patron paneli, raporlar, denetim kaydı ve deneme kartı: sayı 1 iken çoğul kalmaz', () => {
     expect(adaylar.length).toBeGreaterThan(50);
