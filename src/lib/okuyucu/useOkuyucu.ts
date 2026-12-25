@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { cevir, etkinDil } from '@shared/dil';
 import { toast } from '../toast';
 import { type Okutma, OKUYUCU_AYARI, OkuyucuAlgilayici, type OkuyucuAyari } from './algilayici';
-import { dinleyiciSay, erkenAl, tusZamani, yenidenGonderilen } from './erken';
+import { dinleyiciSay, erkenAl, sonDokunusAni, tusZamani, yenidenGonderilen } from './erken';
 import { ETKINLIK_OLAYI } from './etkinlik';
 import { uyar } from './uyari-sesi';
 
@@ -68,10 +68,13 @@ let oncelikli = 0;
 
 const ayniAyar = (a: OkuyucuAyari, b: OkuyucuAyari) => (Object.keys(OKUYUCU_AYARI) as (keyof OkuyucuAyari)[]).every((k) => a[k] === b[k]);
 
-/** Bırakılan tuşun bu kadar ardından başlayan okutmanın başı kopmuştur; ekran açılırken (ilk ACILIS_SURESI_MS) sayfa daha uzun takılır */
-const KOPUK_MS = 100;
-const KOPUK_ACILIS_MS = 1000;
+/** Ekran açılırken (ilk ACILIS_SURESI_MS) bırakılan tuşun bu kadar ardından başlayan okutmanın başı kopmuştur: sayfa takıldı */
+const KOPUK_MS = 600;
 const ACILIS_SURESI_MS = 2000;
+/** Kopan baş bu kadar yakınsa kutuya düşmüş haneleri geri alınır */
+const GERI_AL_MS = 100;
+/** Ekran açılırken son eksiz kod bu kadar bekler: takılan sayfada kodun ilk yarısı bütün sanılmasın */
+const SABIR_ACILIS_MS = 300;
 
 /** Zamanlayıcı bundan geç çalıştıysa sayfa meşguldü: sıradaki tuş yolda olabilir (ms) */
 const GECIKME_MS = 20;
@@ -181,14 +184,17 @@ export function useOkuyucu(
   kutu?: RefObject<HTMLInputElement | null>,
 ) {
   const son = useRef(onOkutma);
-  /** Dinleyicinin ilk kuruluşu */
+  /** Dinleyicinin kuruluşu (ekranın ya da pencerenin açılışı); ayarı değişince baştan sayılmaz */
   const acilis = useRef<number | null>(null);
   useLayoutEffect(() => {
     son.current = onOkutma;
   });
 
   useLayoutEffect(() => {
-    if (!etkin) return;
+    if (!etkin) {
+      acilis.current = null;
+      return;
+    }
     // Bir önceki dinleyici az önce kapandıysa (satıştan yeni satışa geçiş: eski ekran söküldü, yenisi kuruldu) yarım kalan
     // okutma onunla sürer. Ayarı farklıysa (satış ekranı → giriş ekranı) devralınmaz: yarım dizi başka ekrana yazılmıştı,
     // yeni ekrana (PIN kutusuna) düşmeden atılır
@@ -202,8 +208,14 @@ export function useOkuyucu(
     /** Az önce kutuya bırakılan karakterler: okutmanın kopan başıysa geri alınır */
     let yazilan: Tutulan[] = [];
     acilis.current ??= performance.now();
+    let sonTus = performance.now();
     const kopukAyarla = () => {
-      if (!oncelik) alg.kopukMs = performance.now() - acilis.current! <= ACILIS_SURESI_MS ? KOPUK_ACILIS_MS : KOPUK_MS;
+      if (oncelik) return;
+      const acilirken = performance.now() - acilis.current! <= ACILIS_SURESI_MS;
+      alg.kopukMs = acilirken ? KOPUK_MS : 0;
+      if (sonDokunusAni() > sonTus) alg.unut();
+      sonTus = performance.now();
+      alg.sabirMs = acilirken ? SABIR_ACILIS_MS : 0;
     };
     kopukAyarla();
     let zamanlayici: ReturnType<typeof setTimeout> | null = null;
@@ -211,12 +223,12 @@ export function useOkuyucu(
     const uygula = (karar: ReturnType<typeof alg.tus>, hedef: Element | null) => {
       if (karar.birak) {
         for (const t of birak(karar.birak, kutu?.current)) {
-          if (yazilan.length && t.zaman - yazilan[yazilan.length - 1].zaman > KOPUK_MS) yazilan = [];
+          if (yazilan.length && t.zaman - yazilan[yazilan.length - 1].zaman > GERI_AL_MS) yazilan = [];
           yazilan.push(t);
         }
       }
       if (karar.okutma?.eksik) {
-        if ((karar.okutma.kopma ?? Infinity) <= KOPUK_MS) geriAl(yazilan);
+        if ((karar.okutma.kopma ?? Infinity) <= GERI_AL_MS) geriAl(yazilan);
         eksikOkutma();
       } else if (karar.okutma) son.current(karar.okutma, { hedef });
     };

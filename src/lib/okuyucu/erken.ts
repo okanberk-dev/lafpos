@@ -46,6 +46,9 @@ let gecikme = 0;
 let sonDokunus = -1;
 let dinleyen = 0;
 
+/** Ekrana en son dokunulan an (performance.now) */
+export const sonDokunusAni = () => sonDokunus;
+
 /** Ekranın dinleyicisi kuruldu (+1) ya da kapandı (-1): kuruluyken tuş onundur */
 export const dinleyiciSay = (n: 1 | -1) => void (dinleyen += n);
 

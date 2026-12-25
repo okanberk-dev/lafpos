@@ -242,15 +242,30 @@ describe('sayfa açılırken okutma', () => {
     const kutu = new Kutu();
     const sok = kur(okunan, { kutu });
     belge.activeElement = kutu;
-    // Ekran çoktan açık: ilk hane 80 ms önde kaldı ve kutuya bırakıldı
+    // Ekran açılırken: ilk hane 80 ms önde kaldı ve kutuya bırakıldı
     kutu.value = 'havlu';
-    bas('6', 5000);
-    [...KOD.slice(1), 'Enter'].forEach((c, i) => bas(c, 5080 + i * 5));
+    bas('6', 1000);
+    [...KOD.slice(1), 'Enter'].forEach((c, i) => bas(c, 1080 + i * 5));
     expect([okunan, k.uyarilar, kutu.value]).toEqual([[], [EKSIK], 'havlu']);
-    // Araya kişinin süresi girmişse okutma okutmadır
-    bas('6', 8000);
-    [...KOD, 'Enter'].forEach((c, i) => bas(c, 8150 + i * 5));
+    // Açılış geçince adet yazıp hemen okutmak okutmadır
+    bas('7', 8000);
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 8060 + i * 5));
     expect(okunan).toEqual([KOD]);
+    sok();
+  });
+
+  it('açılışta da elle yazının ya da dokunuşun ardından gelen okutma okutmadır', () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    const sok = kur(okunan);
+    [...'havlu'].forEach((c, i) => bas(c, 100 + i * 90));
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 600 + i * 5));
+    expect(okunan).toEqual([KOD]);
+    bas('7', 1000);
+    simdi = 1100;
+    for (const [ad, fn] of [...dinleyiciler]) if (ad === 'pointerdown') fn({});
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1200 + i * 5));
+    expect([okunan, k.uyarilar]).toEqual([[KOD, KOD], []]);
     sok();
   });
 
@@ -261,6 +276,16 @@ describe('sayfa açılırken okutma', () => {
     bas('6', 100);
     [...KOD.slice(1), 'Enter'].forEach((c, i) => bas(c, 600 + i * 5));
     expect([okunan, k.uyarilar]).toEqual([[], [EKSIK]]);
+    sok();
+  });
+
+  it('ekran açılırken takılma kodun ortasındaysa ilk yarısı son eksiz kod sanılmaz, kod bütün gelir', () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    const sok = kur(okunan);
+    [...KOD.slice(0, 10)].forEach((c, i) => bas(c, 100 + i * 5));
+    [...KOD.slice(10), 'Enter'].forEach((c, i) => bas(c, 345 + i * 5));
+    expect(okunan).toEqual([KOD]);
     sok();
   });
 
