@@ -41,9 +41,6 @@ const k = vi.hoisted(() => {
       useEffect(is: () => void, bagli?: unknown[]) {
         efektler.push({ is, bagli });
       },
-      useLayoutEffect(is: () => void, bagli?: unknown[]) {
-        efektler.push({ is, bagli });
-      },
     },
     sorgu: {} as Record<string, unknown>,
     istekler: [] as string[],

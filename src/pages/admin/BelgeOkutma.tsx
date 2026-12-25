@@ -10,7 +10,6 @@ import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { ADET_AYARI, adetYazimi, geriAlIstegi, okutmaBildirimi, okutmalariYenile, okutmaNedeni, okutmaSorgusu } from '@/lib/belgeOkutma';
 import { type Ceviri, useT } from '@/lib/dil';
-import { pencereArkasinda } from '@/lib/okuyucu/pencere';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { type BekleyenOkutma, okutmaKuyrugu, useBekleyenOkutmalar } from '@/lib/okutma-kuyrugu';
 import { toast } from '@/lib/toast';
@@ -31,9 +30,9 @@ function yaziAlaninda(el: EventTarget | null): boolean {
 
 /**
  * Yönetim › Stok › açık sayım, mal kabul ya da stok çıkışına kasadan okutma (KP-55; server/sync/stok-belgesi.ts
- * `belgeyeOkut`). Barkod okuyucu pencerenin her yerinde dinlenir, kod hane hane kutuya düşmez; okutma panelin AYNI belgesine olay olarak
+ * `belgeyeOkut`). Klavye gibi çalışan okuyucu kod alanına yazar ve Enter basar; okutma panelin AYNI belgesine olay olarak
  * gider (telefondan okutulanlarla toplanır). İnternet yokken kasada bekler, gelince bir kez gider. Odak başka yerdeyken
- * elle yazılan karakter kod alanına yönlenir; adet kutusundayken okutulan kod yazılı adetle okutulur. Liste bu kasanın okuttuklarıdır (telefonunkiler panelde); yanlış okutma "Geri
+ * okutulan ilk karakter kod alanına yönlenir; adet kutusundayken okutulan kod kutuya düşmez, yazılı adetle okutulur. Liste bu kasanın okuttuklarıdır (telefonunkiler panelde); yanlış okutma "Geri
  * al" ile eksi olayla düzelir. Kasadan yanıtı gelmeyen okutma üstte "sayıldığı doğrulanmadı" diye kalır ve aynı kimlikle
  * yeniden gönderilir (src/lib/okutma-kuyrugu.ts): iki kez sayılmaz, sayılınca söylenir; reddedilen okutma nedeniyle durur. Kör sayım: beklenen adet ve stok yazılmaz. Belge açıldığı andaki başlığıyla gelir (yeri
  * panelde seçildi, burada değişmez): panelde kapanıp listeden çıksa da pencere adını korur
@@ -64,7 +63,7 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
     adetiYaz('1');
   }, [acik, belge]);
 
-  // Odak yazı alanında değilken basılan ve okuyucu katmanının tutmadığı tuş (boşluk) kod alanına gider
+  // Okuyucu: odak yazı alanında değilken basılan karakter kod alanına gider
   useEffect(() => {
     if (!acik) return;
     const onKey = (e: KeyboardEvent) => {
@@ -102,9 +101,8 @@ export function BelgeOkutma({ acikBelge, onClose }: { acikBelge: StokAcikBelgeDT
     adetiYaz('1');
     alan.current?.focus();
   };
-  // Pencere açılırken okutulan da bütün gelir. Önce adet yazılıp sonra okutulur: odak adet kutusundayken barkodun rakamları
-  // adede eklenmesin (12 yerine 1260), orada ölçü uzunluktur
-  useOkuyucu(acik && !kapali, (o) => pencereArkasinda(alan.current, t('perakende.pencereAcik')) || gonder(o.kod), adetOdakta ? ADET_AYARI : undefined, false, alan);
+  // Önce adet yazılıp sonra okutulur: odak adet kutusundayken barkodun rakamları adede eklenmesin (12 yerine 1260)
+  useOkuyucu(acik && adetOdakta && !kapali, (o) => gonder(o.kod), ADET_AYARI);
 
   const ozet = d ? [acikBelge?.kapsam && t(`stok.kapsam.${acikBelge.kapsam}`), t('stok.okutma.toplam', { sayi: d.toplam }), d.bekleyen > 0 && t('stok.okutma.bekleyen', { sayi: d.bekleyen }), d.yazilmadi > 0 && t('stok.okutma.yazilmadiSayi', { sayi: d.yazilmadi })].filter(Boolean).join(' · ') : undefined;
 

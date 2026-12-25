@@ -30,8 +30,7 @@
  *   İki kasa aynı bekleyen satışta "Satışa devam et"e birlikte basınca 409 alan kasa salt okunur kalır ("başka kasada");
  *   izleyen kasa da öyle; yanıtı yolda kaybolan geri çağırma yinelenir; öbür kasanın boş satışı bu kasanın yeni satışı
  *   olmaz; başlık (kısmen ödenmiş satış ve bekleyen satış birlikte dahil) telefondan masaüstüne kırpılmaz, rozet binmez.
- * - Açılırken okutma (`acilisOkutmasi`): ekran çizilirken okutulan kod ya bütün aranır ya uyarıyla reddedilir.
- * - Pencere açıkken okutma (`pencereliOkutma`): stok ve iade ekranında arkadaki arama değişmez, uyarı çıkar.
+ * - Açılırken okutma (`acilisOkutmasi`): ilk haneleri ekran açılmadan basılan kodun kalanı aranmaz, uyarı çıkar.
  * - Kilitliyken okutma (`kilitliOkutma`): giriş ekranında okutulan barkod (Enter'lı ve Enter'sız) giriş isteği atmaz, uyarı
  *   çıkar; elle hızlı yazılan PIN girer; kilitlenen ekranda da aynı. Satış ekranı dinlemezken (kapanmış satış) açılan yetkili
  *   onayında okutulan barkod PIN olarak gitmez.
@@ -942,8 +941,7 @@ export async function runPerakende(browser) {
       await aramaDarEkranda(browser, server, a, failures);
       await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
       await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
-      await acilisOkutmasi(browser, server, a, yastik, failures);
-      await pencereliOkutma(browser, server, a, failures);
+      await acilisOkutmasi(browser, server, a, failures);
       await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriAkisi(browser, server, a, yastik, failures, denetle);
       await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
@@ -1104,10 +1102,8 @@ export async function runPerakende(browser) {
     await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
     // Giriş ekranında ve yetkili onayında okutulan barkod PIN denemesi sayılmaz
     await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
-    // Sayfa açılırken okutulan barkod eksik aranmaz
-    await acilisOkutmasi(browser, server, a, yastik, failures);
-    // Pencere açıkken okutulan barkod arkadaki ekrana gitmez
-    await pencereliOkutma(browser, server, a, failures);
+    // İlk haneleri ekran açılmadan basılan barkodun kalanı aranmaz
+    await acilisOkutmasi(browser, server, a, failures);
     // Ödeme penceresi şubenin dilinde (KS08)
     await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
     // Satışa müşteri (KS15): İngilizce kasada, 320 px telefonda ve bilgisayarda
@@ -3115,125 +3111,45 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
 }
 
 /**
- * Sayfa açılırken okutma (src/lib/okuyucu/erken.ts): yavaş kasada (işlemci 4 kat kısık) ekran açılırken, dinleyici kurulmadan
- * önce, kurulurken ve sonra okutulan kod ya bütün aranır ya da "yeniden okutun" uyarısıyla reddedilir. Kesik kod hiçbir
- * anda aranmaz ve kutuda kalmaz. Okutma alan her ekran: satış, etiket, iade, stok
+ * Başı görülmeyen okutma (src/lib/okuyucu/useOkuyucu.ts): ilk haneler ekran çizilmeden basılır, kalanı İade'nin dinleyicisi
+ * kurulunca gelir. Kalan aranmaz, uyarı çıkar; sonraki okutma olağan aranır. Tuşların damgası elle verilir: açılış ne kadar
+ * sürerse sürsün okuyucunun 5 ms'lik aralığıdır
  */
-async function acilisOkutmasi(browser, server, a, yastik, failures) {
+async function acilisOkutmasi(browser, server, a, failures) {
   const KOD = '6001234500012';
-  const satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
-  const YOLLAR = { satis: `/adisyon/${satis.id}`, etiket: '/etiket', iade: '/iade', stok: '/yonetim/stok' };
-  let butun = 0;
-  for (const viewport of ['telefon', 'bilgisayar']) {
-    for (const [ad, yol] of Object.entries(YOLLAR)) {
-      for (const bekle of [0, 150, 300, 450, 600, 800, 1100]) {
-        const where = `perakende · ${viewport} · ${ad} açılırken okutma (${bekle} ms)`;
-        const { context, page } = await openContext(browser, viewport, a.tokens.patron);
-        const aranan = [];
-        page.on('request', (r) => {
-          const u = new URL(r.url());
-          const kod = u.pathname === '/api/iade/ara' ? r.postDataJSON()?.q : /\/(stock|barkod|ara)$/.test(u.pathname) ? (u.searchParams.get('kod') ?? u.searchParams.get('q')) : null;
-          if (kod) aranan.push(kod);
-        });
-        try {
-          const cdp = await context.newCDPSession(page);
-          await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-          await page.goto(server.base + yol, { waitUntil: 'commit' });
-          await page.waitForTimeout(bekle);
-          await okut(page, KOD);
-          const uyari = page.getByText('Barkod tam okunmadı. Yeniden okutun', { exact: true }).first();
-          const satirda = async () => ad === 'satis' && (await page.locator('main').getByText(yastik.name, { exact: false }).count()) > 0;
-          let sonuc = null;
-          await until(async () => (sonuc = (await uyari.count()) ? 'uyari' : aranan.length || (await satirda()) ? 'butun' : null), 10_000, 'okutma ne arandı ne reddedildi');
-          await settle(page);
-          await page.waitForTimeout(200);
-          const kesik = aranan.filter((x) => x !== KOD);
-          if (kesik.length) failures.push(`${where}: kesik kod arandı (${kesik.join(', ')})`);
-          const kutu = await page.locator(ad === 'iade' ? 'main input:not([type="date"])' : 'input[type="search"]').evaluateAll((el) => el.map((x) => x.value).filter(Boolean));
-          if (kutu.some((x) => x !== KOD)) failures.push(`${where}: kutuda kodun parçası kaldı (${kutu.join(', ')})`);
-          if (sonuc === 'butun') butun++;
-        } catch (e) {
-          failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
-          await page.screenshot({ path: join(ROOT, `e2e/out/perakende-acilis-okutma-${ad}-${viewport}-hata.png`) }).catch(() => undefined);
-        } finally {
-          await context.close();
-        }
-      }
-    }
-  }
-  if (!butun) failures.push('perakende · açılırken okutma: hiçbir okutma bütün gelmedi');
-}
-
-/**
- * Pencere açıkken okutma: stokta ve iadede komut paleti, stokta ürünün çekmecesi açıkken okutulan kod arkadaki ekranda
- * aranmaz, ikinci pencere açmaz, odağı pencereden almaz; "önce açık pencereyi kapatın" uyarısı çıkar. Pencere kapanınca okutma
- * olağan. Stokta odak hiçbir kutuda değilken 40 ms aralıklı okuyucunun kodu da ürünü açar
- */
-async function pencereliOkutma(browser, server, a, failures) {
-  const UYARI = 'Okutulan barkod aranmadı: önce açık pencereyi kapatın';
-  for (const [ad, yol] of [['stok', '/yonetim/stok'], ['iade', '/iade']]) {
-    const where = `perakende · bilgisayar · ${ad}: pencere açıkken okutma`;
-    const { context, page } = await openContext(browser, 'bilgisayar', a.tokens.patron);
-    const aranan = [];
-    page.on('request', (r) => {
-      const u = new URL(r.url());
-      const kod = u.pathname === '/api/iade/ara' ? r.postDataJSON()?.q : u.pathname === '/api/stock' ? u.searchParams.get('q') : null;
-      if (kod) aranan.push(kod);
+  const where = 'perakende · bilgisayar · iade açılırken okutma';
+  const { context, page } = await openContext(browser, 'bilgisayar', a.tokens.patron);
+  const aranan = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/iade/ara') aranan.push(r.postDataJSON()?.q);
+  });
+  try {
+    let ac = () => {};
+    const kapi = new Promise((r) => (ac = r));
+    await page.route('**/api/bootstrap*', async (r) => {
+      await kapi;
+      await r.continue().catch(() => undefined);
     });
-    const uyari = page.getByText(UYARI, { exact: true });
-    const pencereler = page.locator('[role="dialog"]');
-    /** Okutulan kod uyarıyla geri çevrildi; istek, ikinci pencere ve dışarı kaçan odak yok */
-    const reddedildi = async (ne, istekler) => {
-      await until(async () => (await uyari.count()) === 1, 5000, `${ne}: uyarı çıkmadı`);
-      await page.waitForTimeout(400);
-      if (aranan.length !== istekler) failures.push(`${where}: ${ne} açıkken okutulan arkada arandı (${aranan.slice(istekler).join(', ')})`);
-      if ((await pencereler.count()) !== 1) failures.push(`${where}: ${ne} açıkken okutma pencere sayısını değiştirdi (${await pencereler.count()})`);
-      if (!(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')))) failures.push(`${where}: ${ne} açıkken okutma odağı pencereden aldı`);
-    };
-    let adim = 'palet';
-    try {
-      await page.goto(server.base + yol, { waitUntil: 'domcontentloaded' });
-      await settle(page);
-      await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
-      await page.keyboard.press('Control+k');
-      const palet = page.getByRole('dialog', { name: 'Komut paleti' });
-      await palet.waitFor({ timeout: 5000 });
-      await okut(page, '6001234500012');
-      await reddedildi('palet', 0);
-      if (await palet.locator('input').first().inputValue()) failures.push(`${where}: okutulan kod palete yazıldı`);
-      await page.keyboard.press('Escape');
-      await palet.waitFor({ state: 'detached', timeout: 5000 });
-
-      adim = 'pencere kapanınca';
-      await okut(page, '6001234500012');
-      await until(async () => aranan.length === 1, 5000, 'pencere kapanınca okutma aranmadı');
-      if (aranan[0] !== '6001234500012') failures.push(`${where}: kod bütün aranmadı (${aranan[0]})`);
-      if (ad === 'stok') {
-        adim = 'çekmece';
-        await page.getByRole('dialog', { name: 'Hareket geçmişi' }).waitFor({ timeout: 5000 });
-        // Önceki uyarı kalkınca yenisi sayılır
-        await until(async () => (await uyari.count()) === 0, 15_000, 'önceki uyarı kalkmadı');
-        await okut(page, '6001234500111');
-        await reddedildi('çekmece', 1);
-        const kutu = await page.locator('input[type="search"]').first().inputValue();
-        if (kutu !== '6001234500012') failures.push(`${where}: çekmecenin arkasındaki arama değişti (${kutu})`);
-
-        adim = 'yavaş okuyucu';
-        await page.keyboard.press('Escape');
-        await page.getByRole('dialog', { name: 'Hareket geçmişi' }).waitFor({ state: 'detached', timeout: 5000 });
-        await page.locator('input[type="search"]').first().fill('');
-        await settle(page);
-        await page.evaluate(() => document.activeElement?.blur());
-        await page.keyboard.type('6001234500012', { delay: 40 });
-        await page.keyboard.press('Enter');
-        await page.getByRole('dialog', { name: 'Hareket geçmişi' }).waitFor({ timeout: 5000 });
-      }
-    } catch (e) {
-      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
-      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-pencereli-okutma-${ad}-hata.png`) }).catch(() => undefined);
-    } finally {
-      await context.close();
-    }
+    await page.goto(`${server.base}/iade`, { waitUntil: 'commit' });
+    await until(() => page.evaluate(() => !!window.__tusKosusu), 8000, 'tuş kaydı kurulmadı');
+    const cdp = await context.newCDPSession(page);
+    const t0 = Date.now() / 1000;
+    const tuslar = [...KOD, 'Enter'].map((key, i) => ({ type: 'keyDown', key, text: key === 'Enter' ? '\r' : key, timestamp: t0 + i * 0.005 }));
+    for (const t of tuslar.slice(0, 5)) await cdp.send('Input.dispatchKeyEvent', t);
+    ac();
+    await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 15_000, 'okuyucu dinleyicisi kurulmadı');
+    for (const t of tuslar.slice(5)) await cdp.send('Input.dispatchKeyEvent', t);
+    await page.getByText('Barkod tam okunmadı. Yeniden okutun', { exact: true }).waitFor({ timeout: 5000 });
+    await page.waitForTimeout(400);
+    if (aranan.length) failures.push(`${where}: kesik kod arandı (${aranan.join(', ')})`);
+    await okut(page, KOD);
+    await until(async () => aranan.length > 0, 5000, 'sonraki okutma aranmadı');
+    if (aranan.join() !== KOD) failures.push(`${where}: sonraki okutma bütün aranmadı (${aranan.join(', ')})`);
+  } catch (e) {
+    failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-acilis-okutma-hata.png') }).catch(() => undefined);
+  } finally {
+    await context.close();
   }
 }
 

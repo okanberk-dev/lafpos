@@ -24,7 +24,6 @@ import { DegisimKagidi } from '@/lib/degisim-kagidi';
 import { degisimTaslaginiYaz } from '@/lib/degisim-taslagi';
 import { useKisaTarih, useT } from '@/lib/dil';
 import { degisimSatisi, iadeDonusu, iadeKodu, kapananDurumu, oncekiEkranVar, useSetNavOrigin } from '@/lib/nav';
-import { pencereArkasinda } from '@/lib/okuyucu/pencere';
 import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { fisKabiDili, IadeFisi, printNow } from '@/lib/print';
 import { newRequestId } from '@/lib/requestId';
@@ -150,7 +149,7 @@ function FisAra({ onSec, ilkKod, kodKullanildi, bugunDe }: { onSec: (orderId: st
   };
   useOkuyucu(true, (okutma) => {
     const kod = okutma.kod.trim();
-    if (kod && !pencereArkasinda(alan.current, t('okuyucu.pencereAcik'))) okutulanla(kod);
+    if (kod) okutulanla(kod);
   });
   const araRef = useRef(okutulanla);
   araRef.current = okutulanla;

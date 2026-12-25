@@ -3675,31 +3675,12 @@ için yeni kimlik üretir (yeni satırın kalem gönderimi zaten `clientBatchId`
 gelene dek yineler (0,8, 2, 4 sn, sonra 5 sn'de bir; kasiyer bir kez uyarılır) ve kuyrukta ya da yolda istek varken Ödeme
 ile sıfır tutarlı Kapat kapalıdır.
 
-**Sayfa açılırken okutulan barkod** (0.115.1) ya bütün gelir ya da bütünüyle reddedilir; eksik kod aranmaz. Ekranın
-dinleyicisi çizimden sonra kurulur; ondan önce basılan tuşları index.html ve ana paket (`src/lib/okuyucu/erken.ts`) tutar,
-dinleyici kurulurken devralır (en çok 10 saniyelik, cihazdan çıkmaz, saklanmaz). Kodun başı görülmediyse, ya da ekranın ilk
-iki saniyesinde takılan sayfa kodu böldüyse (bırakılan başın en çok 600 ms ardından gelen okutma; araya dokunuş girdiyse
-sayılmaz), uyarı sesi ve "Barkod tam okunmadı. Yeniden okutun" bildirimi çıkar; kutuya düşen baş geri alınır. İlk iki
-saniyede son eksiz kod 300 ms bekler (öbür zaman 50): takılan sayfada kodun ilk yarısı bütün sanılmaz; beklenerek birleşen
-son eksiz dizi, sağlaması tutan tek bir barkod değilse (art arda iki okutma olabilir) reddedilir. Hangi anda olursa
-olsun, aralarında 50 ms'den uzun boşluk bulunan ve ancak sayfanın meşgul kaldığı süre düşülünce birleşen tuşlar iki ayrı giriş
-olabilir (yazılan adet ve okutma, art arda iki okutma): parçalardan biri tek başına okutma boyundaysa (en az 4 hane) dizi son eki
-ne olursa olsun aynı uyarıyla reddedilir, yazılan adet de yeniden yazılır; parçaların hepsi kısaysa ve birlikte tek bir barkod
-değilse elle yazılmıştır, yerine yazılır. Devralma ve 10 saniyelik süre tuşa değil koda bakar: ortasında ekrana dokunulup başka ekrana geçilen kod bütünüyle reddedilir, ortasında süresi dolan
-kod hiç gelmez. Dinleyiciden önce okutulan kod, sonra okutulandan önce işlenir. Yazı kutusuna, açık pencereye, giriş
-ekranına ya da kurulu dinleyiciye giden tuşun yalnız geldiği bilinir, ne olduğu tutulmaz; PIN dinleyicisi
-bu kaydı devralmaz. Yönetim › Stok ve okutma penceresi de aynı dinleyiciyle okur (kod kutuya hane hane düşmez).
-
-**Okutmanın ortasında kapanan ekran ya da pencere** (0.115.1): dinleyici, yerine aynı anda yenisi kurulmadıysa kodun sonuna dek
-bekler; kalan haneler ne arkadaki ekranda aranır ne açılan pencereye düşer, "Barkod tam okunmadı" uyarısı çıkar. Yetkili onayı
-okutmanın ortasında kapanınca da böyledir (haneler satış ekranına geçmez, PIN olabilir), sayfa o sırada takılsa da: dinleyicinin
-tutmadığı bir tuşun en çok 50 ms ardından gelen dizinin başı eksik sayılır (`tustanOnce`; önceki tuşların yalnız sayısı ve
-zamanı bilinir). İşlem kodu alanı okutmanın ortasında ortadan kalkarsa ya da odağı okutmanın ortasında alırsa kod yine bütünüyle
-reddedilir. Yönetim › Stok ve okutma penceresinde odak kutuda değilken gelen ve hızından okutma sayılmayan kod (tuşları 36-50 ms
-aralıklı okuyucu) Enter'ıyla birlikte kod kutusuna gider, orada aranır. **Açık pencerenin arkasındaki ekran
-okutmayla değişmez:** Yönetim › Stok ve İade "Okutulan barkod aranmadı: önce açık pencereyi kapatın", stok belgesinin okutma
-penceresi (üstünde başka pencere varken), satış ve etiket ekranı "eklenmedi" bildirimini verir
-(`src/lib/okuyucu/pencere.ts`).
+**Başı görülmeyen okutma** (0.115.1) kod sayılmaz. Ekranın dinleyicisi (`useOkuyucu`) okutmanın ortasında kurulduysa ya da ilk
+haneleri başka dinleyici veya işlem kodu alanı aldıysa kalan haneler aranmaz: uyarı sesi ve "Barkod tam okunmadı. Yeniden
+okutun" bildirimi çıkar; PIN istenen yerde pencerenin kendi uyarısı. index.html'deki `tusKosusu` aralıksız süren tuşların
+yalnız sayısını ve zamanını tutar, ne basıldığını tutmaz. Kodun parçaları birleştirilmez, yeniden oynatılmaz. Okutma çıkmayan
+tuşlar ve başından görülen okutma 0.115.0'daki gibidir (`tests/erken-okutma.test.ts` o sürümle karşılaştırır). Yönetim › Stok'un
+arama kutusunda dinleyici yoktur, okuyucu kutuya yazar.
 
 **PIN istenirken okutulan barkod** PIN denemesi sayılmaz (giriş ve kilit ekranı, yetkili onayı): okuyucunun yazdığı tuş
 takımına düşmez, giriş ya da onay isteği gitmez. Giriş ve kilit ekranı "Önce giriş yapın, sonra ürünü yeniden okutun" yazar;

@@ -6,10 +6,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 ## 0.115.1 (25 Aralık 2026)
 
-- Mağazada sayfa açılırken okuttuğunuz barkod eksik okunmaz: ya olduğu gibi gelir ya da kasa ses çıkarıp yeniden okutmanızı
-  ister. Satış, etiket, iade, stok, sayım ve mal kabul ekranlarında geçerlidir. Okuturken bir pencere açılıp kapansa da böyledir.
-- Stok ya da iade ekranında bir pencere açıkken okuttuğunuz barkod arkadaki aramayı değiştirmez; kasa önce pencereyi
-  kapatmanızı söyler.
+- Mağazada ekran açılırken okuttuğunuz barkodun ilk haneleri kaçtıysa kasa kalan haneleri aramaz: ses çıkarır ve yeniden
+  okutmanızı ister. Satış, etiket ve iade ekranlarında geçerlidir.
 - Dar telefonda geçmiş günün başlığı "WhatsApp için kopyala" düğmesinin altında kalmaz; kasa sayımında kart ve mobil para
   satırının sistem tutarı kutuyla çakışmaz.
 

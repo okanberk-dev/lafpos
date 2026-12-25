@@ -2892,7 +2892,6 @@ export const tr = {
   'perakende.secBaslik': 'Ürünü seçin',
   'perakende.secAlt': '{kod} birden çok üründe. Yinelenen barkodu Yönetim › Ürünler’de düzeltin',
   'okuyucu.eksik': 'Barkod tam okunmadı. Yeniden okutun',
-  'okuyucu.pencereAcik': 'Okutulan barkod aranmadı: önce açık pencereyi kapatın',
   'perakende.pencereAcik': 'Okutulan ürün eklenmedi: önce açık pencereyi kapatın',
   'perakende.gizli': '{ad} kasada gizli, satılmaz: Yönetim › Ürünler’de gizlemeyi kaldırın',
   'perakende.eklenmedi': 'Okutulan ürün eklenmedi: satış açık değil. Yeniden okutun',
