@@ -21,9 +21,11 @@
  *    hesabı böler ve telefondan alınan yemek kartını yazar; hepsi İngilizce, kayıttaki adlar (ödeme türü, masa) değişmez.
  * 7. Yönetim: Kenya mağazasında patronun menüsündeki her bölüm İngilizce (Genel bakış'taki Kurulum kartı mağazanın sözüyle),
  *    telefonda ve bilgisayarda; Türkçe kafede İngilizce seçmiş müdür yazarkasa, paket platformları, masa planı, seçenekler ve
- *    mal girişini İngilizce görür. Denetim kaydının satırları veridir, Türkçe kalır.
+ *    mal girişini İngilizce görür. Mağazanın denetim kaydı da İngilizce; kafeninkinde kafeye özgü cümleler Türkçe kalır.
+ *    Mağazada iptal, indirim, iade ve harcamadan sonra Patron, Raporlar, Kasa, Siparişler, Müşteriler, İade, Etiket, Yardım ve
+ *    Denetim kaydı 320 px telefonda ve bilgisayarda: Türkçe ve kafe sözü yok.
  * 8. Yardım (sorular ve terimler) İngilizce, telefonda ve bilgisayarda; Raporlar'dan inen CSV'nin sütun başlıkları ekranın
- *    dilinde, satırları Türkçe ekranınkiyle aynı.
+ *    dilinde, ürünlerin satırları Türkçe ekranınkiyle aynı.
  *
  * İngilizce ekranda Türkçe harf aranır (veri ayıklanır: kişi, ürün, müşteri ve ödeme türü adları); her durakta yatay taşma ve
  * dokunmatikte 44 px. AsilPOS Uzaktan'ın hesap dili e2e/uzaktan.mjs `hesapDiliFlow`'da. Görüntüler e2e/out/dil-*.png.
@@ -131,7 +133,7 @@ function cihaz(page, problems, base, viewport, ad) {
       return page.evaluate(() => window.__fisler);
     },
     /** Görünen metin ve erişilebilir adlarda Türkçe harf; `veri` (kişi, ürün, müşteri adları) ayıklanır */
-    async turkceKalan(kok, veri) {
+    async turkceKalan(kok, veri, kural = TR_HARF) {
       const metinler = await kok.evaluate((el) => {
         const out = [];
         const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -140,7 +142,7 @@ function cihaz(page, problems, base, viewport, ad) {
         return out.map((x) => x.trim()).filter(Boolean);
       });
       const sirali = [...veri].sort((x, y) => y.length - x.length);
-      return [...new Set(metinler.map((s) => sirali.reduce((t, v) => t.split(v).join(' '), s)).filter((s) => TR_HARF.test(s)))];
+      return [...new Set(metinler.map((s) => sirali.reduce((t, v) => t.split(v).join(' '), s)).filter((s) => kural.test(s)))];
     },
     async denetle(isim) {
       // Kilitlenince yolda kalan istekler 401 alır; açık oturumda gelen 401 kişiyi zaten giriş ekranına atar, durak düşer
@@ -165,8 +167,11 @@ const OZGUN_TERIMLER = [...readFileSync(new URL('../tests/dil-terimleri.ts', imp
 /** Boş alanın örneği müşterinin göreceği metindir: müşteri ekranı gibi şubenin dilinde */
 const MUSTERI_EKRANI_METNI = ['Hoş geldiniz', 'Teşekkürler, afiyet olsun'];
 
+/** Mağazanın İngilizce ekranında geçmeyen kafe sözleri (kişi menüsünün ve tarayıcı menüsünün adı doğrudur) */
+const KAFE_SOZU = /\b(?:waiter|barista|latte|syrup|meal cards?|bills?|floor plan)\b|(?<!(?:browser|person) )(?<!^\s*)\bmenu\b/i;
+
 /** Yönetim bölümleri İngilizce ekranda: yatay taşma, 44 px ve Türkçe kalan metin; bütün bölümler gezilir, eksikler birlikte söylenir */
-async function yonetimGez(browser, base, token, viewport, ad, bolumler, veri, ek) {
+async function yonetimGez(browser, base, token, viewport, ad, bolumler, veri, ek, magaza = false) {
   const { context, page, problems } = await openContext(browser, viewport, token);
   const c = cihaz(page, problems, base, viewport, ad);
   const eksik = [];
@@ -180,7 +185,9 @@ async function yonetimGez(browser, base, token, viewport, ad, bolumler, veri, ek
       bekle(new URL(page.url()).pathname === yol, `${yol} açılmadı: ${page.url()}`);
       // Kapalı açıklama bölümleri de okunur
       await page.evaluate(() => document.querySelectorAll('main details:not([open])').forEach((d) => (d.open = true)));
-      const kalan = yol === '/yonetim/denetim' ? [] : await c.turkceKalan(page.locator('main').first(), veri);
+      // Kafenin denetim kaydında yalnız kafeye özgü cümleler sunucunun yazdığı gibi kalır; mağazanınki bütünüyle çevrilir
+      const kalan = yol === '/yonetim/denetim' && !magaza ? [] : await c.turkceKalan(page.locator('main').first(), veri);
+      if (magaza) kalan.push(...(await c.turkceKalan(page.locator('main').first(), veri, KAFE_SOZU)));
       if (kalan.length) eksik.push(`${yol}: ${kalan.slice(0, 5).join(' | ')}`);
       await c.denetle(`yonetim-${yol.split('/').pop()}`).catch((e) => eksik.push(String(e.message)));
       await ek?.(yol, page);
@@ -735,7 +742,29 @@ async function magaza(browser, step) {
         };
         // İki boy da gezilir, eksikler birlikte söylenir
         const eksik = [];
-        for (const v of ['bilgisayar', 'telefon']) await yonetimGez(browser, server.base, api.tokens.patron, v, `magaza-${v}`, bolumler, veri, kart).catch((e) => eksik.push(`${v}: ${e.message}`));
+        for (const v of ['bilgisayar', 'telefon']) await yonetimGez(browser, server.base, api.tokens.patron, v, `magaza-${v}`, bolumler, veri, kart, true).catch((e) => eksik.push(`${v}: ${e.message}`));
+        bekle(!eksik.length, eksik.join(' ;; '));
+      });
+
+      // Uyarı ve denetim kaydı doğuran işlerle: ödenmez, indirim, kalem iptali, iade, kasadan harcama, satış iptali
+      await step('mağaza: patronun, kasanın ve raporların ekranları 320 px telefonda ve bilgisayarda İngilizce', async () => {
+        const sat = async (qty) => {
+          const o = await api.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+          return api.call('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: yastik.id, qty }] });
+        };
+        const o = await sat(3);
+        await api.call('mudur', 'POST', `/orders/${o.id}/discount`, { type: 'percent', value: 10, reason: 'Personel' });
+        await api.call('mudur', 'POST', `/orders/${o.id}/items/${o.items[0].id}/void`, { reason: 'Yanlış giriş', qty: 1 });
+        const kalan = await api.call('kasa', 'GET', `/orders/${o.id}`);
+        await api.call('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: boot.paymentMethods.find((m) => m.name === 'Cash').id, amount: kalan.total });
+        const kapanan = await api.call('mudur', 'GET', `/orders/${o.id}`);
+        await api.call('mudur', 'POST', `/orders/${o.id}/refund-items`, { items: [{ itemId: kapanan.items.find((i) => i.status !== 'iptal').id, qty: 1 }], reason: 'Müşteri iade etti' });
+        await api.call('mudur', 'POST', `/orders/${(await sat(1)).id}/cancel`, { reason: 'Müşteri vazgeçti' });
+        await api.call('mudur', 'POST', '/cash/movements', { kind: 'harcama', amount: 20_000, description: 'Tape' });
+        const veri = [...boot.users.map((u) => u.name), boot.settings.businessName, boot.branch?.name, ...OZGUN_TERIMLER].filter(Boolean);
+        const eksik = [];
+        for (const v of ['kucuk-telefon', 'bilgisayar'])
+          await yonetimGez(browser, server.base, api.tokens.patron, v, `magaza-kasa-${v}`, ['/patron', '/raporlar', '/kasa', '/siparisler', '/musteriler', '/iade', '/etiket', '/yardim', '/yonetim/denetim', '/yonetim/odeme', '/yonetim/menu'], veri, undefined, true).catch((e) => eksik.push(`${v}: ${e.message}`));
         bekle(!eksik.length, eksik.join(' ;; '));
       });
     } finally {
