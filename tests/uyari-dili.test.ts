@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { type DilAnahtari, en, tr } from '@shared/dil';
+import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
 import { uyariMetni } from '../src/lib/anomali-metni';
 import { birlesikAnahtarlar, uyariAnahtari, uyariCevirisi } from '../src/lib/sunucu-metni';
 import { komutOzeti } from '@shared/kontrol';
@@ -15,7 +15,7 @@ import { SATIR_KISISI, SATIRLAR } from './uyari-satirlari';
  * dosya adıyla ayrılır; `KALAN` yalnız kısalır. Birleşik parçalı cümle (değişen alanlar, neden, ek) kaynaktan örnek değerle
  * tutmaz: cümlesi tanınır, parçaları aşağıdaki gerçek satırlarla denenir
  */
-const KAFEYE_OZGU = /^server\/(okc|delivery)\/|^server\/routes\/okc|^server\/sync\/(laffogato|platform-sinama)/;
+const KAFEYE_OZGU = /^server\/(okc|delivery)\/|^server\/routes\/okc|^server\/sync\/platform-sinama/;
 const KALAN = [
   // İletisi değişkenden gelen ya da değiştirilmeden aktarılanlar
   'server/db/schema.ts',
@@ -32,7 +32,6 @@ const KALAN = [
   'kalan kalemlerin indirimi',
   // Kafenin satırları: seçenek, happy hour, masa ve QR, servis modu, bar, oda, damga, masa çağrısı
   'menu.option_price',
-  'menu.option_sold_out',
   'happy hour ekledi',
   'QR kodu',
   'masa planını düzenledi',
@@ -41,6 +40,8 @@ const KALAN = [
   'server/services/rooms',
   'server/services/customers',
   'server/sync/table-calls',
+  // Sitenin siparişleri (mağazada site kapalı); aynı dosyanın ürün satırları (tükendi, satışa açıldı) mağazada da yazılır
+  "action: 'online.",
   'ödeme alınmadan bara gönderdi',
   'order.numarator',
   'masasına taşındı',
@@ -138,7 +139,7 @@ describe('denetim satırları', () => {
       ['Kasa Asil yönetim panelinden kuruldu: şube Westlands (westlands); bağlantılar: ORNEK_URL, ORNEK_SECRET', 'The till was set up from the Asil admin panel: branch Westlands (westlands); connections: ORNEK_URL, ORNEK_SECRET'],
       ['Şube profili Asil yönetim panelinden uygulandı (gün kapalıyken): KE, perakende, KES, dil en', 'The branch profile from the Asil admin panel was applied (while the day was closed): KE, retail, KES, language en'],
       ['Owner Z 3 kasa sayımını değiştirdi: KSh 1,000 → KSh 900, fark -KSh 100', 'Owner changed the till count of Z 3: KSh 1,000 → KSh 900, difference -KSh 100'],
-      ['Owner gün sonu aldı (Z 3): ciro KSh 1,890, kasa farkı sayılmadı', 'Owner closed the day (Z 3): sales KSh 1,890, till difference not counted'],
+      ['Owner gün sonu aldı (Z 3): ciro KSh 1,890, kasa farkı sayılmadı', 'Owner closed the day (Z 3): sales KSh 1,890, till not counted'],
       ['Owner günü açtı (Z 3, açılış KSh 900, beklenen KSh 1,000, KSh 100 eksik: float used for change)', 'Owner opened the day (Z 3, opening cash KSh 900, expected KSh 1,000, KSh 100 short: float used for change)'],
       ['Cashier #12 adisyonda 2× Cotton Pillow iptal etti (KSh 3,780, Wrong item), hesap yazdırıldıktan sonra', 'Cashier voided 2× Cotton Pillow on #12 (KSh 3,780, Wrong item), after it was printed'],
       ['Cashier #12 adisyonda 1× Cotton Pillow ödenmez yazdı: Amina adına (personel) (KSh 1,890, Staff use)', 'Cashier marked 1× Cotton Pillow on #12 as no charge, for Amina (staff) (KSh 1,890, Staff use)'],
@@ -178,6 +179,62 @@ describe('denetim satırları', () => {
     expect(birlesikAnahtarlar().filter((k) => k.startsWith('uyari.') && !denenen.has(k))).toEqual([]);
   });
 
+  it('kişinin yazdığı ad ve not hiçbir cümlede çevrilmez, kesilmez', () => {
+    const AD = /^(?:kisi|kim|ad|urun|hedef|grup|musteri|sahip|alan|sube|not)$/;
+    const YAZILAN = ["Su Bardağı 6'lı", '2 adet fazla', '1 adet eksik', 'Diğer', 'Kutu fazla', 'Kutu tükendi', 'fiş 02.11.2026', 'set 2 Kas Pzt %4,5'];
+    // Cümlenin kendisi bölünen listeli satırlar ve sayılı "ürün" aşağıda gerçek satırla denenir; hazır adlar kişinin yazdığı değil
+    const birlesik = new Set<DilAnahtari>(birlesikAnahtarlar());
+    const cumleler = (Object.keys(tr) as DilAnahtari[]).filter((k) => k.startsWith('uyari.') && !k.startsWith('uyari.parca.') && !birlesik.has(k) && uyariAnahtari(tr[k])?.anahtar === k);
+    expect(cumleler.length).toBeGreaterThan(110);
+    let denenen = 0;
+    const yanlis: string[] = [];
+    for (const k of cumleler) {
+      const parcalar = [...tr[k].matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
+      const doldur = (d: Record<string, string>) => cevir('tr', k, { ...Object.fromEntries(parcalar.map((x) => [x, '7'])), ...d });
+      // Sistemin nedeni (tanınmazsa satır olduğu gibi kalır) kişinin yazdığı değil
+      const nedenYazilir = k !== 'uyari.saatIleri' && uyariMetni('en', doldur({ neden: 'çizik kutu' })) !== doldur({ neden: 'çizik kutu' });
+      const yazilan = parcalar.filter((p) => (p === 'neden' ? nedenYazilir : AD.test(p) && !(p === 'urun' && /^uyari\.(?:deneme|stokGeri)/.test(k))));
+      for (const p of yazilan) for (const y of YAZILAN) {
+        if (p === 'neden' && y === 'Diğer') continue;
+        denenen++;
+        const satir = doldur({ [p]: y });
+        const cikan = uyariMetni('en', satir, p === 'kisi' ? y : null, true);
+        if (!cikan.includes(y) || cikan === satir) yanlis.push(`${k} {${p}} ${satir} → ${cikan}`);
+      }
+    }
+    expect(yanlis).toEqual([]);
+    expect(denenen).toBeGreaterThan(1000);
+  });
+
+  it('gerçek satırlarda ürün, grup, kişi ve not yerine böyle bir ad: cümle çevrilir, ad olduğu gibi', () => {
+    for (const y of ["Su Bardağı 6'lı", '2 adet fazla', '1 adet eksik', 'Diğer', 'Kutu fazla', 'fiş 02.11.2026']) {
+      const koy = (s: string) => s.replace(/Bath Towel|Cotton Pillow|Brian Otieno|Gift|Candle|Towels|wrong till|gift, wrong set/g, () => y);
+      for (const [satir, ceviri] of SATIRLAR) if (y !== 'Diğer' || !satir.includes('wrong till')) expect(uyariMetni('en', koy(satir), SATIR_KISISI, true)).toBe(koy(ceviri));
+    }
+  });
+
+  it('fiyat, porsiyon, iade notu ve fazla/eksik', () => {
+    for (const [satir, ceviri] of [
+      ["Amina Kaya Su Bardağı 6'lı fiyatını değiştirdi: KSh 1,000 → KSh 1,200; kategori Diğer → 2 adet fazla", "Amina Kaya changed the price of Su Bardağı 6'lı: KSh 1,000 → KSh 1,200; category Diğer → 2 adet fazla"],
+      ["Amina Kaya: Su Bardağı 6'lı porsiyonu dolduruldu (12), satışa açıldı", "Amina Kaya: portions of Su Bardağı 6'lı refilled (12), on sale again"],
+      ['Amina Kaya 02.11.2026 tarihli #12 fişinden IAD-4 iadesi yaptı: KSh 1,000 (Diğer: fiş 02.11.2026, 1 adet eksik); M-Pesa KSh 1,000', 'Amina Kaya made return IAD-4 from receipt #12 of 2 Nov 2026: KSh 1,000 (Other: fiş 02.11.2026, 1 adet eksik); M-Pesa KSh 1,000'],
+      ['Amina Kaya günü açtı (Z 3, açılış KSh 900, beklenen KSh 1,000, KSh 100 eksik: 2 adet fazla)', 'Amina Kaya opened the day (Z 3, opening cash KSh 900, expected KSh 1,000, KSh 100 short: 2 adet fazla)'],
+    ] as const) expect(uyariMetni('en', satir, SATIR_KISISI, true)).toBe(ceviri);
+  });
+
+  it('kasa farkı yokken ve sayılmadığında cümle; şube kurulumunun kalanları', () => {
+    for (const [satir, ceviri] of [
+      ['Amina Kaya gün sonu aldı (Z 3): ciro KSh 1,890, kasa farkı yok', 'Amina Kaya closed the day (Z 3): sales KSh 1,890, no till difference'],
+      ['Amina Kaya gün sonu aldı (Z 3): ciro KSh 1,890, kasa farkı KSh 40', 'Amina Kaya closed the day (Z 3): sales KSh 1,890, till difference KSh 40'],
+      ['Otomatik gün sonu alındı (Z 3): ciro KSh 1,890, kasa farkı sayılmadı', 'The day closed automatically (Z 3): sales KSh 1,890, till not counted'],
+      ['Otomatik gün sonu alındı (Z 3): ciro KSh 1,890, kasa farkı yok', 'The day closed automatically (Z 3): sales KSh 1,890, no till difference'],
+      ['Amina Kaya Z 3 kasa föyünü girdi: sayılan KSh 1,000, fark yok', 'Amina Kaya entered the till sheet of Z 3: counted KSh 1,000, no difference'],
+      ['Amina Kaya vardiya sayımı yaptı (Z 3): sayılan KSh 1,000, bu vardiyada fark yok (gün toplamı -KSh 40)', 'Amina Kaya counted the till for the shift (Z 3): counted KSh 1,000, no difference this shift (day total -KSh 40)'],
+      ['Şube kurulumu (Westlands): ilk kurulumun örnek menüsü ve masa planı kaldırılmadı: kasada adisyon var', 'Branch setup (Westlands): the sample products and café screens of the first setup weren’t removed: the till has sales'],
+    ] as const) expect(uyariMetni('en', satir, SATIR_KISISI, true)).toBe(ceviri);
+    expect(uyariMetni('en', 'Şube kurulumu (Westlands): ilk kurulumun örnek menüsü ve masa planı kaldırılmadı: kasada adisyon var', null, false)).toContain('sample menu and floor plan');
+  });
+
   it('bir parçası tanınmayan satırın tamamı yazıldığı gibi kalır', () => {
     for (const s of [
       'Amina Kaya ayarları değiştirdi: Fiş altı, Eski ayar',
@@ -187,6 +244,7 @@ describe('denetim satırları', () => {
       'Menü Asil yönetim panelinden eşitlendi: 4 değişiklik (2 yeni, 1 başka iş)',
       'Etiket basımı bitti: yazıcıya 12 / 12 etiket gönderildi, 4 ürün; bilinmeyen ek',
       'Amina Kaya 12 numaralı adisyonu iptal etti',
+      '2 Kas Pzt gün sonu Asil yönetim paneline gitmedi: kota tükendi',
     ])
       expect(uyariMetni('en', s, SATIR_KISISI, true)).toBe(s);
   });

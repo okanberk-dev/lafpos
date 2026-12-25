@@ -107,6 +107,9 @@ interface ItemRep {
   rows: { id?: string; at: number; orderNo: number; place: string; name: string; qty: number; value: number; compKind: string | null; person: { kind: string; name: string } | null; reason: string | null; by: string | null; approvedBy: string | null }[];
 }
 
+/** Tek boy ürünün boyu programın kodudur (`TEK`): Türkçe dosyada kod, başka dilde ekrandaki gibi boş; boy adı olduğu gibi */
+const boyYazisi = (dil: Dil, boy: string) => (dil !== 'tr' && boy === 'TEK' ? '' : boy);
+
 /**
  * Bir CSV türünün satırları; `withCost` platformların komisyon sütunları (yalnız maliyet yetkisi, kasada). Tarih hücreleri
  * `b`'nin biçiminde (varsayılan Türkçe; başka para birimli şubede `csvBicimi`). `dil` başlıkların ve sabit değerlerin;
@@ -116,7 +119,7 @@ export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBic
   const basliklar = (...k: DilAnahtari[]) => k.map((x) => cevir(dil, magazaAnahtari(x, magaza)));
   if (type === 'urunler') {
     const r = rep as ProductRep;
-    return [basliklar('csv.urunler.urun', 'csv.urunler.boy', 'csv.urunler.kategori', 'csv.adet', 'csv.ciro', 'csv.urunler.pay', 'csv.urunler.ikramAdet', 'csv.urunler.iptalAdet'), ...r.products.map((p) => [p.name, p.size, p.category, p.qty, money(p.revenue), p.share, p.complimentary, p.voided])];
+    return [basliklar('csv.urunler.urun', 'csv.urunler.boy', 'csv.urunler.kategori', 'csv.adet', 'csv.ciro', 'csv.urunler.pay', 'csv.urunler.ikramAdet', 'csv.urunler.iptalAdet'), ...r.products.map((p) => [p.name, boyYazisi(dil, p.size), p.category, p.qty, money(p.revenue), p.share, p.complimentary, p.voided])];
   }
   if (type === 'adisyonlar') {
     const r = rep as ChecksRep;

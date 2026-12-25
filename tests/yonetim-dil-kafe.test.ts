@@ -239,7 +239,8 @@ describe('mağazanın sözü', () => {
     expect(magazada.length).toBeGreaterThan(30);
     for (const k of magazada) {
       const asil = k.slice('magaza.'.length) as DilAnahtari;
-      expect(tr[k], k).toBe(tr[asil]);
+      // Alanın örnek metni ayrı: örnekteki ürün Türkçe mağazada da mağaza ürünü (docs/10-DIL.md §5)
+      if (k !== 'magaza.urunler.form.panelAdiOrnek') expect(tr[k], k).toBe(tr[asil]);
       expect(yt(en[k]!), k).toEqual(yt(tr[k]));
       expect(en[k], k).not.toMatch(TURKCE_HARF);
       expect(en[k], k).not.toMatch(/\b(menu|bill|table|syrup)s?\b/i);

@@ -75,7 +75,10 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
 - Denetim kaydı Türkçe yazılır, kayıt hiç değişmez; okunurken çevrilir: Denetim kaydı ekranı, indirilen dosyası, Genel
   bakış'ın ve patron panelinin dikkat isteyenler listesi satırı `uyari.*` anahtarından kurar (`uyariMetni`,
   `shared/anomali-metni.ts`). Birden çok parçalı cümlenin (değişen alanlar, yetkiler, ödeme yolları) her parçası kendi
-  anahtar önekinden okunur; biri tanınmazsa satır yazıldığı gibi kalır, yarısı çevrilmez. Kişinin yazdığı neden ve ad çevrilmez.
+  anahtar önekinden okunur; biri tanınmazsa satır yazıldığı gibi kalır, yarısı çevrilmez. Kişinin yazdığı ad ve not hiçbir kalıpla
+  aranmaz: "Su Bardağı 6'lı" ya da "Diğer" adlı ürün olduğu gibi durur. Programın sözünü taşıyabilen parça
+  `shared/sunucu-metni.ts`'teki `BILINEN` listesine kendi anahtarlarıyla yazılır; listede olmayan parça çevrilmez. Tarih ve
+  ondalık biçimi de yalnız tarih ve oran parçasında değişir.
 - Yeni denetim satırı, önemi ne olursa olsun, İngilizcesiyle gelir (`tests/uyari-dili.test.ts`; birleşik cümlenin gerçek bir
   örneği `tests/uyari-satirlari.ts`'e eklenir). Yalnız kafeye ve Türkiye'ye özgü yazarkasa, paket platformu ve site
   satırları Türkçe kalabilir, nedeniyle listelenir.
@@ -99,7 +102,7 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
    "management console", "Yönetim paneli" "admin panel"dir. Sayı "Products: {n}" gibi ya da 8. kuraldaki gibi yazılır, bir için de doğru kalır
    (üçünü `tests/ingilizce-etiketler.test.ts` denetler).
 6. Mağazada menü, hesap ve garson yerine ürün, satış ve kasiyer denir: anahtarın mağazadaki hâli `magaza.<anahtar>` adıyla eklenir
-   (Türkçesi aynısı), ekran `useMagazaT()` ile okunur (bileşen dışında `magazaAnahtari(anahtar, etkinMagaza())`). Sunucunun metni ve hata bildirimi (`sunucuMetni`, `errorMessage`)
+   (Türkçesi aynısı; yalnız alanın örnek metninde Türkçesi de mağaza ürünüdür), ekran `useMagazaT()` ile okunur (bileşen dışında `magazaAnahtari(anahtar, etkinMagaza())`). Sunucunun metni ve hata bildirimi (`sunucuMetni`, `errorMessage`)
    şubenin sözünü açılış verisinden bilir. Mağazada okunan metin düğmeyi mağazadaki adıyla anar
    (`tests/ingilizce-etiketler.test.ts`). Türkçesi de değişen metnin ayrı anahtarı vardır (`ayarlar.otoGunSonu.ipucuMagaza`,
    `rol.magaza.kasiyer`); ekran şubenin kapısına bakıp seçer. Pencerenin bütünü değişiyorsa `useSatisT()` ile okunur:

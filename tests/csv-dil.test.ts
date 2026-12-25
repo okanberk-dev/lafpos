@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type DilAnahtari, en, tr } from '@shared/dil';
 import { CSV_TYPES, csvBicimi, csvDili, csvRows, type CsvType, TR_CSV, toCsv } from '@shared/report-csv';
 import { type Harness, startApp } from './harness';
@@ -28,7 +28,7 @@ const KALEM = [
   { id: 's1-adisyon', at: 1_765_000_000_000, orderNo: 9, place: 'Gel-al', name: 'Adisyon indirimi', qty: 1, value: 500, compKind: 'zayi', person: { kind: 'user', name: 'Personel' }, reason: 'Vitrin ürünü, çizik', by: 'Ada', approvedBy: null },
 ];
 const ORNEK: Record<CsvType, unknown> = {
-  urunler: { products: [{ name: '=Latte; büyük', size: 'Orta', category: 'Kahve', qty: 3, revenue: 123456, share: 12.5, complimentary: 1, voided: 0 }] },
+  urunler: { products: [{ name: '=Latte; büyük', size: 'Orta', category: 'Kahve', qty: 3, revenue: 123456, share: 12.5, complimentary: 1, voided: 0 }, { name: 'Banyo Havlusu', size: 'TEK', category: 'Havlu', qty: 2, revenue: 100000, share: 8, complimentary: 0, voided: 0 }] },
   adisyonlar: {
     rows: [
       { no: 1, status: 'kapali', type: 'masa', place: 'Masa 3', openedAt: 1_765_000_000_000, closedAt: null, waiter: 'Ada', qty: 2, total: 24050, methods: ['Nakit', 'Kart'] },
@@ -44,7 +44,11 @@ const ORNEK: Record<CsvType, unknown> = {
 const T = '06.12.2025 08:46';
 /** Türkçe satırlar (önceki dosyanın aynısı) ve İngilizceleri; yalnız sabit değerler farklı */
 const SATIRLAR: Record<CsvType, { tr: string[]; en: string[] }> = {
-  urunler: { tr: [`"'=Latte; büyük";Orta;Kahve;3;1.234,56;12,5;1;0`], en: [`"'=Latte; büyük";Orta;Kahve;3;1.234,56;12,5;1;0`] },
+  // Tek boyun kodu (`TEK`) İngilizce dosyada ekrandaki gibi boş
+  urunler: {
+    tr: [`"'=Latte; büyük";Orta;Kahve;3;1.234,56;12,5;1;0`, 'Banyo Havlusu;TEK;Havlu;2;1.000,00;8;0;0'],
+    en: [`"'=Latte; büyük";Orta;Kahve;3;1.234,56;12,5;1;0`, 'Banyo Havlusu;;Havlu;2;1.000,00;8;0;0'],
+  },
   adisyonlar: {
     tr: [`1;kapali;masa;Masa 3;${T};;Ada;2;240,50;Nakit, Kart`, `2;iptal;tezgah;;${T};${T};;1;0,00;`],
     en: [`1;closed;Table;Masa 3;${T};;Ada;2;240,50;Cash, Kart`, `2;cancelled;Counter;;${T};${T};;1;0,00;`],
@@ -143,6 +147,19 @@ describe('kasanın uçları', () => {
       expect(ad(ingilizce)[1], yol).not.toBe(ad(yok)[1]);
       expect(ad(ingilizce)[2]).toBe(ad(yok)[2]);
       expect(ingilizce.headers.get('content-type')).toBe(yok.headers.get('content-type'));
+    }
+  });
+
+  it('denetim kaydı 200 satırdan uzunken de iner; tarayıcı demosunda olmayan `setImmediate` kullanılmaz', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const at = Date.now() - 1000;
+    db.insert(schema.auditLog).values(Array.from({ length: 450 }, (_, i) => ({ at, action: 'product.sold_out', message: `Ada: Havlu ${i} tükendi` }))).run();
+    vi.stubGlobal('setImmediate', undefined);
+    try {
+      const r = await al(`/admin/audit.csv?from=${at - 86_400_000}&to=${at + 86_400_000}&dil=en`);
+      expect(r.json).toContain('Ada marked Havlu 449 sold out');
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

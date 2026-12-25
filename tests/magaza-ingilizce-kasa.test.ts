@@ -255,10 +255,16 @@ describe('mağazada İngilizce ürün ve satıştan söz eder', () => {
     expect(cevir('en', 'cekmece.sssIpucu')).toContain('answers use the names on screen');
   });
 
+  it('panel adının örneği mağazada mağaza ürünüdür (iki dilde de); kafede aynı', () => {
+    const k = 'urunler.form.panelAdiOrnek';
+    expect([magazada(k), cevir('tr', magazaAnahtari(k, true)), cevir('en', k), cevir('tr', k)]).toEqual(['E.g. BATH TOWEL', 'Ör. BANYO HAVLUSU', 'E.g. LATTE', 'Ör. LATTE']);
+  });
+
   it('kafede sözler değişmez, Türkçe iki şubede de aynı', () => {
     expect(cevir('en', magazaAnahtari('urunler.menuyuYenile', false))).toBe('Refresh menu');
     for (const k of Object.keys(tr) as DilAnahtari[]) {
-      if (!k.startsWith('magaza.') || !Object.hasOwn(tr, k.slice(7))) continue;
+      // Örnek metni ayrı: örnekteki ürün Türkçe mağazada da mağaza ürünü
+      if (!k.startsWith('magaza.') || !Object.hasOwn(tr, k.slice(7)) || k === 'magaza.urunler.form.panelAdiOrnek') continue;
       expect([k, tr[k]]).toEqual([k, tr[k.slice(7) as DilAnahtari]]);
     }
   });

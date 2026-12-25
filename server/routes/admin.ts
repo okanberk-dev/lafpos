@@ -1963,8 +1963,8 @@ adminRoutes.get('/audit.csv', async (c) => {
     [b('denetim.csv.tarih'), b('denetim.csv.onem'), b('denetim.csv.islem'), b('denetim.csv.kisi'), b('denetim.csv.onaylayan'), b('denetim.csv.ileti')],
   ];
   for (const [i, a] of rows.entries()) {
-    // Binlerce cümle çevrilirken kasa satışa yanıt vermeyi sürdürür
-    if (dil !== 'tr' && i % 200 === 199) await new Promise((r) => setImmediate(r));
+    // Binlerce cümle çevrilirken kasa satışa yanıt vermeyi sürdürür (tarayıcı demosunda `setImmediate` yok)
+    if (dil !== 'tr' && i % 200 === 199) await new Promise((r) => setTimeout(r, 0));
     satirlar.push([
       bicim.tarih(a.at),
       onem[a.severity] ?? a.severity,

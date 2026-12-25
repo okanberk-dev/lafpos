@@ -317,7 +317,8 @@ export function useT(): Ceviri {
  */
 export function parcala(metin: string, degerler: Record<string, ReactNode>): ReactNode[] {
   const out: ReactNode[] = [];
-  metin.split(/\{(\w+)\}/).forEach((p, i) => {
+  const secili = metin.replace(/\{(\w+)\?([^{}:]*):([^{}]*)\}/g, (m, ad: string, bir: string, cok: string) => (Object.hasOwn(degerler, ad) ? (Number(degerler[ad]) === 1 ? bir : cok) : m));
+  secili.split(/\{(\w+)\}/).forEach((p, i) => {
     if (i % 2 === 0) {
       if (p) out.push(p);
     } else if (!Object.hasOwn(degerler, p)) out.push(`{${p}}`);

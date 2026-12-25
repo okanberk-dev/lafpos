@@ -396,7 +396,6 @@ export const KALAN: Record<string, readonly string[]> = {
   'server/sync/sitesiz-kurulum.ts': [
     'tohum kaydı yok',
     '; işletme adı ${input.isletme}',
-    'kaldırılamadı (${e instanceof Error ? e.message.slice(0, 120) : String(e)})',
     'mağaza',
     '${pr} üründeki porsiyon sayacı satışta sayılmaz',
     'Şube profili kurulumdan farklı',
