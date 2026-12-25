@@ -13,10 +13,13 @@ export type Soz = [anahtar: EtiketAnahtari, degerler?: Degerler];
 
 /** Yazıcının beklediği, iş sürerken; `ayarlar`: kişi yazıcıyı ayarlayabilir (hizalama) */
 export const isBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => ((neden === 'kagit' || neden === 'hizala') && !ayarlar ? `etiket.is.bekle.${neden}.yetkisiz` : `etiket.is.bekle.${neden}`);
+/** İş sürmüyorken: hizalama düğmesi açıktır, önce durdurulacak iş yoktur */
+const issizBekleme = (neden: Exclude<BeklemeNedeni, 'kagit'>, ayarlar: boolean): EtiketAnahtari =>
+  neden !== 'hizala' ? isBeklemesi(neden, ayarlar) : ayarlar ? 'etiket.is.bekle.hizala.kapali' : 'etiket.is.bekle.hizala.kapali.yetkisiz';
 /** Kapanan işin yazıcıda kalan etiketleri beklerken: durdurulacak iş yoktur */
-export const kalanBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden === 'kagit' ? 'etiket.is.bekle.kagit.kapali' : isBeklemesi(neden, ayarlar));
+export const kalanBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden === 'kagit' ? 'etiket.is.bekle.kagit.kapali' : issizBekleme(neden, ayarlar));
 /** Yazıcının beklediği, deneme etiketi basılırken: kâğıdın çaresi işinkinden ayrı */
-export const denemeBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden !== 'kagit' ? isBeklemesi(neden, ayarlar) : ayarlar ? 'etiket.yazici.bekle.kagit' : 'etiket.yazici.bekle.kagit.yetkisiz');
+export const denemeBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden !== 'kagit' ? issizBekleme(neden, ayarlar) : ayarlar ? 'etiket.yazici.bekle.kagit' : 'etiket.yazici.bekle.kagit.yetkisiz');
 export const denemeSozu = (d: DenemeDurumuDTO, ayarlar: boolean): EtiketAnahtari => (d.asama === 'bekliyor' ? denemeBeklemesi(d.neden ?? 'yanit', ayarlar) : 'etiket.yazici.basiyor');
 /** Bağlı yazıcıya neden daha basılamıyor: dili ya da çözünürlüğü bilinmiyor, ikisini de deneme etiketi öğretir. null: hazır */
 export const hazirlikSozu = (y: Pick<EtiketYaziciDurumuDTO, 'dil' | 'dpi'>, ayarlar: boolean): EtiketAnahtari | null =>

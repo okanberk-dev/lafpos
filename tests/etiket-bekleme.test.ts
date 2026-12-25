@@ -526,6 +526,18 @@ describe('fiyat değişince', () => {
       await olsun({ asama: 'bitti', silinen: [] });
     });
 
+    it('süren işin kartı yalnız silinenleri yeniden basmaya sunar, kendi basacaklarını değil; durdurulunca onlar da eklenir', async () => {
+      const { kagitTak } = await silindi();
+      const { id } = await basla(['c', 2]);
+      await olsun({ id, asama: 'bekliyor', neden: 'kagit' });
+      const adet = (is: EtiketIsiDTO) => is.kalan.map((x) => [x.productId, x.kopya]).sort();
+      expect(adet(await isi())).toEqual([['a', 2], ['b', 1]]);
+      await h.ok('kasa', 'POST', `/etiket/is/${id}/iptal`);
+      expect(adet(await olsun({ id, asama: 'iptal' }))).toEqual([['a', 2], ['b', 1], ['c', 2]]);
+      kagitTak();
+      await olsun({ id, yazicida: 0 });
+    });
+
     it('listeye geri alınan ürün taşınmaz, öbürü taşınır; sonradan silinen yine taşınır', async () => {
       const { id, kagitTak } = await silindi();
       await goruldu(id, ['a']);
@@ -1162,6 +1174,30 @@ describe('yazıcı kapanınca ya da çıkarılınca', () => {
     await devam(id, true);
     await olsun({ asama: 'bitti', yazicida: 0 });
     expect(sayi(cikan, 'a@100000')).toBe(7);
+    await vi.waitFor(() => expect(sayi(cikan, 'b@100000')).toBeGreaterThanOrEqual(10));
+  });
+
+  it('"çıkmadı" denen iş kaç etiketi kaldığını söylemeyen başka Zebra ile sürer: aynı etiketler ikinci kez sorulmaz', async () => {
+    let susan = false;
+    const { v, cikan, sorular, kagitTak } = kur({ rulo: 7, cevap: (soru, d) => (susan && soru === '~HS' ? { ...d, yanit: new Uint8Array() } : d) });
+    await hazir(sorular);
+    const { id } = await basla(['a', 6], ['b', 10]);
+    await olsun({ asama: 'bekliyor', neden: 'kagit' });
+    await v.kapatAc();
+    v.takili(false);
+    await olsun({ asama: 'yarida' });
+    susan = true;
+    kapiDegistir(v, 'sanal-2', { seri: 'BASKA1' });
+    v.takili(true);
+    kagitTak();
+    await h.ok('patron', 'PATCH', '/etiket/yazici', { cihaz: 'sanal-2' });
+    await devam(id, false);
+    const asamalar: string[] = [];
+    await vi.waitFor(async () => {
+      asamalar.push((await isi()).asama);
+      expect(asamalar.at(-1)).toMatch(/bitti|yarida/);
+    }, { timeout: 4000, interval: 5 });
+    expect(asamalar).not.toContain('yarida');
     await vi.waitFor(() => expect(sayi(cikan, 'b@100000')).toBeGreaterThanOrEqual(10));
   });
 

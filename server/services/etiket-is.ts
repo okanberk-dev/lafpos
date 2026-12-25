@@ -153,14 +153,14 @@ function yaridaBirak(i: Ilerleme, yarim: boolean, kayip: readonly BellekObegi[] 
 }
 
 /**
- * Durdurulan işte basılmayı bekleyenler ve kapanan işin yazıcıdan silinenleri. Fiyatı değişen ürünün çıkan etiketi
- * geçersizdir: bütün sayısı kalır
+ * Durdurulan işte basılmayı bekleyenler ve kapanan işlerin yazıcıdan silinenleri. Fiyatı değişen ürünün çıkan etiketi
+ * geçersizdir: bütün sayısı kalır. Süren işin basacakları kalan sayılmaz, onları iş kendisi basar
  */
 function kalanlar(is: IsKaydi, i: Ilerleme): EtiketIsiDTO['kalan'] {
   if (i.asama !== 'iptal' && !i.silinen?.length) return [];
   const kalan = is.satirlar.flatMap((s, n) => {
     const atlandi = i.atlanan.find((a) => a.satir === n);
-    const kopya = atlandi ? (atlandi.neden === 'degisti' ? s.kopya : 0) : n < i.satir ? 0 : n === i.satir ? s.kopya - i.kopya : s.kopya;
+    const kopya = atlandi ? (atlandi.neden === 'degisti' ? s.kopya : 0) : acik(i) || n < i.satir ? 0 : n === i.satir ? s.kopya - i.kopya : s.kopya;
     return kopya > 0 ? [{ productId: s.productId, kopya, eski: s.eski !== null }] : [];
   });
   for (const { productId, kopya, eski } of i.silinen ?? []) {
@@ -772,7 +772,8 @@ kaybolunca((obekler) => {
   const i = kosan?.i ?? ilerlemeOku();
   if (!i) return;
   const bizim = obekler.filter((o) => o.is === i.id);
-  if (kosan) kosan.kayip = [...kosan.kayip, ...bizim];
+  // "Çıkmadı" denip işin geri döndüğü öbekler yeniden basılıyor, bir daha sorulmaz
+  if (kosan) kosan.kayip = [...kosan.kayip, ...bizim.filter((o) => !donuldu(i, o))];
   // Sunucu iş sürerken kapandı, yazıcı daha ekran açılmadan boş döndü
   else if (bizim.length && (i.asama === 'suruyor' || i.asama === 'bekliyor')) yaridaBirak(i, i.ucusta, bizim);
   const giden = obekler.filter((o) => o.is !== i.id || !acik(i));

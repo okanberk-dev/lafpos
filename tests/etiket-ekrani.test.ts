@@ -116,7 +116,9 @@ describe('Zebra’nın bekledikleri', () => {
     const bekleyen = (neden: EtiketIsiDTO['neden'], ayarlar = true) => is({ asama: 'bekliyor', neden }, ayarlar, ZEBRA);
     expect(bekleyen('alinmadi')).toContain('Çıkan etiketi alın, baskı sürer');
     expect(bekleyen('sicak')).toContain('Yazıcı ısındı. Soğuyunca kendiliğinden sürer');
-    expect(bekleyen('hizala')).toContain('Yazıcı etiketlerin arasını bulamıyor. Etiketi hizala’ya basın');
+    // İş sürerken hizalama düğmesi kapalıdır: önce durdurulur. Kapanan işte doğrudan hizalanır
+    expect(bekleyen('hizala')).toContain('Yazıcı etiketlerin arasını bulamıyor. Baskıyı durdurun, sonra Etiketi hizala’ya basın');
+    expect(is({ asama: 'bitti', neden: 'hizala', yazicida: 3 }, true, ZEBRA)).toContain('Yazıcı etiketlerin arasını bulamıyor. Etiketi hizala’ya basın');
     expect(bekleyen('hizala', false)).not.toContain(tr['etiket.yazici.hizala']);
   });
 
