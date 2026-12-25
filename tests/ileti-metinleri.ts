@@ -5,12 +5,13 @@ import ts from 'typescript';
 /** Sunucunun iletilerini kaynaktan okuyan ortak yardımcı (hata kodları ve Genel bakış'ın uyarıları) */
 const root = join(__dirname, '..');
 
-export function tsDosyalari(dizin: string): string[] {
+export function dosyalar(dizin: string, uzanti: RegExp): string[] {
   return readdirSync(join(root, dizin)).flatMap((ad) => {
     const yol = join(dizin, ad);
-    return statSync(join(root, yol)).isDirectory() ? tsDosyalari(yol) : /\.ts$/.test(ad) ? [yol] : [];
+    return statSync(join(root, yol)).isDirectory() ? dosyalar(yol, uzanti) : uzanti.test(ad) ? [yol] : [];
   });
 }
+export const tsDosyalari = (dizin: string): string[] => dosyalar(dizin, /\.ts$/);
 
 export const kaynakOku = (dosya: string) => ts.createSourceFile(dosya, readFileSync(join(root, dosya), 'utf8'), ts.ScriptTarget.Latest, true);
 

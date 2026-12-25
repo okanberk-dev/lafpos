@@ -274,7 +274,7 @@ function DegisenUrunler({ o, purgeReal }: { o: DenemeStokOnizlemeDTO; purgeReal:
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download = (res.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? 'asilpos-deneme-stok.csv';
+      a.download = (res.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? `asilpos-${t('deneme.stok.csv.dosya')}.csv`;
       // Belgeye bağlı bağlantı: Safari bağsız bağlantının tıklamasını yok sayar
       document.body.append(a);
       a.click();

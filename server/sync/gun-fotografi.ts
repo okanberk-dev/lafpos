@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { FOTO_MAX_BAYT, FOTO_METIN, type FotoDurumu, type FotoKod, type FotoSonucu } from '@shared/gun-fotografi';
 import { db, schema } from '../db/client';
 import { env } from '../env';
-import { HttpError } from '../lib/http';
+import { HttpError, ileti } from '../lib/http';
 import { isNetworkError } from '../lib/internet';
 import { kasadaAcik } from '../lib/profil-kapisi';
 import { signedFetch } from '../lib/signature';
@@ -175,7 +175,7 @@ export function durumYaniti(status: number, json: unknown, date: string, gonderi
 function kapaliGun(dayId: string) {
   const day = db.select().from(schema.businessDays).where(eq(schema.businessDays.id, dayId)).get();
   if (!day) throw new HttpError(404, 'Gün bulunamadı', 'not_found');
-  if (!day.closedAt) throw new HttpError(409, 'Fotoğraf gün sonu alındıktan sonra eklenir', 'day_open');
+  if (!day.closedAt) throw new HttpError(409, ileti('hata.foto.gunAcik'), 'day_open');
   return day;
 }
 
@@ -233,7 +233,7 @@ export async function fotoDurumu(dayId: string, now = Date.now()): Promise<FotoD
 export async function fotoGonder(dayId: string, input: { gorsel: string }, user: { name: string | null }): Promise<FotoSonucu> {
   const day = kapaliGun(dayId);
   const sube = baglantiVar(day);
-  if (!sube) throw new HttpError(409, 'Bu gün Asil yönetim paneline gitmiyor; fotoğrafı telefondan Asil yönetim panelinden ekleyin', 'not_configured');
+  if (!sube) throw new HttpError(409, ileti('hata.foto.panelYok'), 'not_configured');
   const gorsel = input.gorsel.replace(/\s+/g, '');
   if (!gorsel || gorsel.length > BASE64_MAX || !/^[A-Za-z0-9+/]+={0,2}$/.test(gorsel)) throw new HttpError(422, FOTO_METIN.buyuk, 'foto_gecersiz');
   const bytes = new Uint8Array(Buffer.from(gorsel, 'base64'));

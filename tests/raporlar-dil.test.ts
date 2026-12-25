@@ -154,7 +154,7 @@ describe('kaynak', () => {
   it('ekran dili Uzaktan dahil ortak çeviriden; sayı biçimi sabit tr-TR değil', () => {
     for (const f of ['src/pages/reports/ReportsPage.tsx', 'src/pages/admin/OverviewAdmin.tsx', 'src/pages/patron/PatronPage.tsx', 'src/pages/patron/KiyasDokum.tsx', 'src/pages/patron/KeelPanel.tsx']) {
       const kod = read(f);
-      expect(kod, f).toMatch(/useT\(\)/);
+      expect(kod, f).toMatch(/use(?:Magaza)?T\(\)/);
       expect(kod.match(/toLocaleString\('tr-TR'\)/g) ?? [], f).toEqual([]);
     }
   });

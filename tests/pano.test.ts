@@ -81,7 +81,7 @@ describe('panoya kopyalama', () => {
     const copyText = await load();
     vi.stubGlobal('navigator', {});
     vi.stubGlobal('document', fakeDocument(false).doc);
-    await expect(copyText('x')).resolves.toBe(false);
+    await expect(copyText('x', 'Panoya kopyalanamadı')).resolves.toBe(false);
     expect(lastToast()).toMatchObject({ tone: 'err', text: 'Panoya kopyalanamadı' });
     vi.stubGlobal('document', fakeDocument('hata').doc);
     await expect(copyText('x', 'Panoya kopyalanamadı; değerleri tablodan okuyun')).resolves.toBe(false);

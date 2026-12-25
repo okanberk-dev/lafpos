@@ -1,4 +1,17 @@
 import { cevir, type Dil } from '@shared/dil';
+import { ORDER_TYPE_LABEL } from '@shared/labels';
+import type { Ceviri } from './dil';
+
+type SatisTuru = keyof typeof ORDER_TYPE_LABEL;
+
+/** Satış türünün adı (masa, paket…) ekranın dilinde; bilinmeyen tür olduğu gibi */
+export const typeLabel = (t: Ceviri, type: string): string => (Object.hasOwn(ORDER_TYPE_LABEL, type) ? t(`acikSatis.tur.${type as SatisTuru}`) : type);
+
+/** Sunucunun yazdığı yer (Raporlar, Patron): masa adı olduğu gibi, satış türünün Türkçe adı ("Tezgâh") ekranın dilinde */
+export const placeLabel = (t: Ceviri, place: string): string => {
+  const type = (Object.keys(ORDER_TYPE_LABEL) as SatisTuru[]).find((k) => ORDER_TYPE_LABEL[k] === place);
+  return type ? t(`acikSatis.tur.${type}`) : place;
+};
 
 /** Dönem bir takvim ayının tamamı mı: ayın 1'inden aynı ayın son gününe ("2026-02-01" – "2026-02-28") */
 function wholeMonth(range: { from: string; to: string }): boolean {

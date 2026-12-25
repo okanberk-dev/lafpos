@@ -313,6 +313,27 @@ describe('ekran', () => {
     return renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(AuditAdmin)));
   }
 
+  it("İngilizcede kaydın cümlesi sözlükten: ayar listesi kısalır, tamamı ipucunda; Türkçede kaydın kendisi", async () => {
+    const satirlar = [
+      kayit(1, { action: 'settings.update', userName: 'Amina Kaya', message: 'Amina Kaya ayarları değiştirdi: Fiş altı, Hızlı nakit, Adres, Telefon, İşletme adı' }),
+      kayit(2, { action: 'item.void', userName: 'Amina Kaya', message: 'Amina Kaya #12 adisyonda 2× Mavi Havlu iptal etti (KSh 3,780, Yanlış giriş)' }),
+      kayit(3, { message: 'Tanınmayan eski bir cümle' }),
+    ];
+    etkinDiliKur('en');
+    const { useDil } = (await import(/* @vite-ignore */ join(kok, 'src/lib/dil.ts'))) as { useDil: { setState: (s: { dil: string }) => void } };
+    useDil.setState({ dil: 'en' });
+    const ing = await ciz([satirlar]);
+    useDil.setState({ dil: 'tr' });
+    etkinDiliKur('tr');
+    const tur = await ciz([satirlar]);
+    expect(ing).toContain('title="Amina Kaya changed the settings: Receipt footer, Quick cash, Address, Phone, Business name"');
+    expect(ing).toContain('>Amina Kaya changed the settings: Receipt footer, Quick cash, Address and 2 more settings<');
+    expect(ing).toContain('Amina Kaya voided 2× Mavi Havlu on #12 (KSh 3,780, Entered by mistake)');
+    expect(ing).toContain('Tanınmayan eski bir cümle');
+    expect(tur).toContain('Fiş altı, Hızlı nakit, Adres ve 2 ayar daha<');
+    expect(tur).toContain('Yanlış giriş)');
+  });
+
   it('dönem seçimi (son kayıtlar ilk ve seçili, Raporlar\'ın dönemleri), CSV indir; 300\'den fazlası gelince "Daha eski kayıtlar"', async () => {
     etkinDiliKur('tr');
     const tam = await ciz([Array.from({ length: 301 }, (_, i) => kayit(i))]);
@@ -377,7 +398,7 @@ describe('ekranın "Son kayıtlar" CSV dönemi (saf)', () => {
 });
 
 describe('Kenya profili (başka para birimli şube): CSV şubenin biçiminde ve dilinde', () => {
-  it('virgül ayraç, "2026-11-02 09:00", İngilizce başlık ve adlar; ileti olduğu gibi', async () => {
+  it('virgül ayraç, "2026-11-02 09:00", İngilizce başlık ve adlar; tanınmayan ileti olduğu gibi', async () => {
     const { profilHaber } = await import('../server/sync/panel-profil');
     const KE = { v: 1, ulke: 'KE', isTuru: 'perakende', sektor: 'ev_yasam', paraBirimi: 'KES', yerel: 'en-KE', kesir: 0, dil: 'en', vergi: { varsayilan: 'B', kodlar: [{ kod: 'B', oran: 16 }, { kod: 'C', oran: 0 }] }, ozellikler: ['barkod'] };
     expect(profilHaber(KE)).toBe('uygulandi');
@@ -386,6 +407,14 @@ describe('Kenya profili (başka para birimli şube): CSV şubenin biçiminde ve 
     const satir = r.json.replace(/^\uFEFF/, '').trim().split('\r\n');
     expect(satir[0]).toBe('Date,Severity,Action,Person,Approved by,Message');
     expect(satir[1]).toBe('2026-11-02 09:00,Alarm,Sale cancelled,Patron,Müdür,Patron 12 numaralı adisyonu iptal etti');
+    // Bütün hücreler indirenin dilinde: tanınan cümle, ayar adları ve onay; Türkçe seçilirse kaydın kendisi, biçim şubenin
+    const adres = `/admin/audit.csv?from=${GUN('2026-11-02')}&to=${GUN('2026-11-03') - 1}`;
+    const ingilizce = (await h.call<string>('patron', 'GET', `${adres}&dil=en`)).json;
+    expect(ingilizce).toContain('2026-11-02 09:06,Info,Settings change,Patron,,"Patron changed the settings: Business name, Receipt footer"');
+    const turkce = (await h.call<string>('patron', 'GET', `${adres}&dil=tr`)).json;
+    expect(turkce).toContain('2026-11-02 09:00,Alarm,Adisyon iptali,Patron,Müdür,Patron 12 numaralı adisyonu iptal etti');
+    expect(turkce).toContain('"Patron ayarları değiştirdi: İşletme adı, Fiş altı"');
+    expect(turkce.split('\r\n')).toHaveLength(ingilizce.split('\r\n').length);
     // Aralık hatası şubenin dilinde sözlük anahtarıyla gelir
     const uzun = await h.call<{ code: string; anahtar?: string }>('patron', 'GET', `/admin/audit.csv?from=0&to=${100 * 86_400_000}`);
     expect([uzun.status, uzun.json.code, uzun.json.anahtar]).toEqual([422, 'audit_range_too_long', 'hata.audit_range_too_long']);

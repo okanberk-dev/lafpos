@@ -23,6 +23,15 @@ beforeAll(async () => {
 afterAll(() => h?.cleanup());
 
 describe('patronLive: bir hesapta aynı dönem bir kez okunur', () => {
+  it('profili varsayılan kasada uyarı satırının alanları bugünkü gibi (kişinin adı ayrıca gitmez)', async () => {
+    const latte = h.boot.products.find((p) => p.name === 'Latte')!;
+    const o = await h.ok<{ id: string }>('mudur', 'POST', '/orders', { type: 'tezgah' });
+    await h.ok('mudur', 'POST', `/orders/${o.id}/items`, { items: [{ productId: latte.id, size: 'M', qty: 1, priceOverride: 100 }] });
+    const { alerts } = await h.ok<{ alerts: { action: string }[] }>('patron', 'GET', '/reports/patron');
+    expect(Object.keys(alerts.find((a) => a.action === 'item.price_override')!)).toEqual(['id', 'at', 'severity', 'action', 'message', 'amount', 'orderId']);
+    await h.ok('mudur', 'POST', `/orders/${o.id}/cancel`, { reason: 'Deneme' });
+  });
+
   it('bugünün dönemi veritabanından bir kez okunur; yalnız adisyon isteyen okuma da onu kullanır', async () => {
     const { patronLive, raporOkumalari } = await import('../server/services/reports');
     const { today } = { today: (patronLive(false) as { date: string }).date };

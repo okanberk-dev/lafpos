@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
-import { fmtDateTime } from '@shared/time';
 import { Badge, Card } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Segmented, Toggle } from '@/components/ui/Field';
@@ -12,7 +11,8 @@ import { ErrorState, Skeleton } from '@/components/ui/misc';
 import { errorMessage, put } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { parcala, useT } from '@/lib/dil';
+import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { isVirtualPrinter, PRINTER_CARD_ID, printerQuery, type PrinterView, useTestReceipt } from '@/lib/deneme-fisi';
 import { toast } from '@/lib/toast';
 
@@ -27,6 +27,7 @@ const SAG_BOSLUKLAR = [0, 2, 4, 6];
  */
 export function PrinterCard() {
   const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const boot = useBoot();
   // Mağaza ve yurt dışı şubede masa kartı, bar ve yazarkasa yok (KP-12): ipuçları onları anmaz
@@ -126,7 +127,7 @@ export function PrinterCard() {
                 })}
               </ul>
               <p className="text-xs text-[var(--admin-text-mute)]">
-                {parcala(t('ayarlar.yazici.sonBildirim'), { zaman: fmtDateTime(d.reportedAt) })}{' '}
+                {parcala(t('ayarlar.yazici.sonBildirim'), { zaman: tarihSaat(d.reportedAt, dil) })}{' '}
                 {d.effective
                   ? t('ayarlar.yazici.varsayilan')
                   : real.some((p) => !etiket.has(p.name))

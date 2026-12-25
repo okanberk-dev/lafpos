@@ -41,7 +41,7 @@ import { BAG_RED_KODU, CLOUD_KEYS, DUKKAN_KANIT_BASLIGI, subeEtiketi, subeKeyNam
 import { eskiEnvAdi } from '../shared/pos-env.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsSinama } from '../shared/yemeksepeti-mw.js';
-import { type Dil, gecerliDil } from '../shared/dil/index.js';
+import { cevir, type Dil, gecerliDil } from '../shared/dil/index.js';
 import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
 import { subeParasi, subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
 import type { ParaProfili } from '../shared/money.js';
@@ -2526,11 +2526,11 @@ function serveExtra(kind: string, url: URL, r: Range, days: DayRep[], extras: Re
   const type = url.searchParams.get('type') ?? '';
   if (!(CSV_TYPES as readonly string[]).includes(type)) return fail(400, 'CSV türü anlaşılamadı', 'bad_query');
   const t = type as CsvType;
-  // Sütun başlıkları indirenin ekranının dilinde (`dil`; yoksa Türkçe)
+  // Başlıklar, sabit değerler ve dosya adı indirenin ekranının dilinde (`dil`; yoksa Türkçe); mağazanın sözünü ekran söyler (`magaza`)
   const dil = csvDili(url.searchParams.get('dil'));
   const rep = t === 'urunler' ? sumProducts(r, days, cat) : t === 'adisyonlar' ? checks(null) : t === 'saatlik' ? sumHourly(r, days) : t === 'platformlar' ? platforms() : items(t);
-  return new Response(toCsv(csvRows(t, rep, false, csv, dil), csv), {
-    headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="asilpos-${t}-${r.from}_${r.to}.csv"`, 'cache-control': 'no-store' },
+  return new Response(toCsv(csvRows(t, rep, false, csv, dil, url.searchParams.get('magaza') === '1'), csv), {
+    headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="asilpos-${cevir(dil, `rapor.csv.dosya.${t}`)}-${r.from}_${r.to}.csv"`, 'cache-control': 'no-store' },
   });
 }
 

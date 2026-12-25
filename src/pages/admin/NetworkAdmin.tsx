@@ -8,10 +8,12 @@ import { QrCode } from '@/components/QrCode';
 import { Toggle } from '@/components/ui/Field';
 import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { Terim } from '@/components/ui/Terim';
+import { uyariMetni } from '@/lib/anomali-metni';
 import { errorMessage, get, post, put } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { useKapi } from '@/lib/profilKapisi';
 import { REMOTE } from '@/lib/remote';
@@ -57,6 +59,7 @@ interface AuditRow {
   userId: string | null;
   action: string;
   message: string;
+  userName?: string | null;
 }
 
 /** Uzaktan yapılan ya da reddedilen işlem: kimlik `uzaktan`, kontrol kaydı ya da "Uzaktan (e-posta)" adıyla yazılmış */
@@ -117,7 +120,7 @@ function RemoteControlCard() {
       {last && (
         <div className="mt-4 border-t border-[var(--admin-divider)] pt-3">
           <p className={LABEL}>{parcala(t('ag.uzaktanYonetim.son'), { an: <span className="tabular-nums">{tarihSaat(last.at, dil)}</span> })}</p>
-          <p className="mt-1 line-clamp-2 text-sm text-[var(--admin-text)] [overflow-wrap:anywhere]">{last.message}</p>
+          <p className="mt-1 line-clamp-2 text-sm text-[var(--admin-text)] [overflow-wrap:anywhere]">{uyariMetni(dil, last.message, last.userName)}</p>
         </div>
       )}
     </Card>
@@ -320,7 +323,7 @@ export default function NetworkAdmin() {
                 <span className="break-all">{n.cloud.url}</span>
               </DefRow>
               <DefRow label={t('ag.uzaktan.sonGonderim')}>{n.cloud.lastSuccessAt ? tarihSaat(n.cloud.lastSuccessAt, dil) : t('ag.henuzYok')}</DefRow>
-              {n.cloud.lastError && <DefRow label={t('ag.uzaktan.sonHata')}>{n.cloud.lastError}</DefRow>}
+              {n.cloud.lastError && <DefRow label={t('ag.uzaktan.sonHata')}>{sunucuMetni(dil, n.cloud.lastError)}</DefRow>}
               {can('senkron.yonet') && (
                 <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
                   <Button variant="secondary" loading={resend.isPending} onClick={() => resend.mutate()}>

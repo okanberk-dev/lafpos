@@ -179,7 +179,7 @@ export default function OverviewAdmin() {
   const waiting = platforms.data?.orders.filter((o) => o.status === 'bekliyor').length ?? 0;
   if (waiting) attention.push({ key: 'platform', tone: 'danger', title: waiting === 1 ? t('genel.dikkat.platformBir') : t('genel.dikkat.platform', { sayi: waiting }), detail: t('genel.dikkat.platformDetay') });
   for (const a of d?.anomalies ?? []) attention.push({ key: `an-${a.title}`, tone: a.level === 'alarm' ? 'danger' : 'warning', title: anomaliMetni(dil, a.title, magaza), detail: anomaliMetni(dil, a.detail, magaza), to: audit });
-  for (const a of (d?.alerts ?? []).slice(0, 6)) attention.push({ key: `al-${a.id}`, tone: a.severity === 'alarm' ? 'danger' : 'warning', title: uyariMetni(dil, a.message), detail: fmtTime(a.at), to: audit });
+  for (const a of (d?.alerts ?? []).slice(0, 6)) attention.push({ key: `al-${a.id}`, tone: a.severity === 'alarm' ? 'danger' : 'warning', title: uyariMetni(dil, a.message, a.kisi), detail: fmtTime(a.at), to: audit });
   // Yalnız denenip gidemeyen gün alarmdır; kuyruğa yeni giren (Geçmiş günleri gönder) sırasını bekler
   const integration = to('/yonetim/entegrasyon');
   if (s?.lafmaliyet.failing) attention.push({ key: 'lm', tone: 'danger', title: t('genel.dikkat.panel', { gun: s.lafmaliyet.failing }), detail: sunucuMetni(dil, s.lafmaliyet.lastError) ?? s.lafmaliyet.pendingDays.join(', '), to: integration });

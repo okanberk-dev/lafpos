@@ -63,9 +63,10 @@ describe('sözlük', () => {
 
 /**
  * Kaynakta parçadan kurulan metinler (`Getir Yemek’e ulaşılamadı`, `barkodu geçersiz`, `bağlantı pavo → …`) ve Asil yönetim panelinin
- * kurulum yanıtının nedenleri: tests/yonetim-dil-kafe.test.ts üretileniyle karşılaştırır
+ * kurulum yanıtının nedenleri: tests/yonetim-dil-kafe.test.ts üretileniyle karşılaştırır (gün sonu gövdesinin tam birim
+ * hatası tests/sunucu-turkce.test.ts'te)
  */
-const URETILEN = /^sunucu\.(panelPlatform\.ag\.|panelMagaza\.neden\.(barkod|stokKodu|grupKodu)(Uzun)?$|yaziciAdimi\.(kendiliginden|secildi)$|kabloUygula\.baglanti\.|kurulumKodu\.neden\.)/;
+const URETILEN = /^sunucu\.(panelPlatform\.ag\.|panelMagaza\.neden\.(barkod|stokKodu|grupKodu)(Uzun)?$|yaziciAdimi\.(kendiliginden|secildi)$|kabloUygula\.baglanti\.|kurulumKodu\.neden\.|gunParasi\.)/;
 
 describe('sunucunun bilinen metinleri', () => {
   it("`sunucu.` anahtarlarının Türkçe parçaları sunucunun ve betiklerin kaynağında harfi harfine var", () => {
@@ -74,7 +75,7 @@ describe('sunucunun bilinen metinleri', () => {
         const yol = `${dizin}/${ad}`;
         return statSync(join(root, yol)).isDirectory() ? (yol === 'shared/dil' ? [] : altindakiler(yol)) : /\.(ts|mjs|ps1)$/.test(ad) ? [yol] : [];
       });
-    const ham = [...altindakiler('server'), ...altindakiler('shared'), ...altindakiler('api'), 'scripts/kasa/windows/kurulum/guncelle.mjs', 'scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1']
+    const ham = [...altindakiler('server'), ...altindakiler('shared'), ...altindakiler('api'), 'scripts/kasa/windows/kurulum/guncelle.mjs', 'scripts/kasa/windows/kurulum/kurulum-yenile.mjs', 'scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1']
       .map(read)
       // Betiğin Türkçe harfleri `Tr` ile ({g} → ğ)
       .map((x) => x.replace(/\{([cgiosu])\}/g, (_, h: string) => 'çğıöşü'['cgiosu'.indexOf(h)]!))

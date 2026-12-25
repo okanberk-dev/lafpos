@@ -78,6 +78,8 @@ import { generateTableCode, tableQrUrl } from '@shared/table-qr';
 import { getLocalSettings, getSettings, KIMLIK_AYARLARI, panelKimligi, PRIVATE_DEFAULTS, PUBLIC_DEFAULTS, setSyncState, slogansizKayit, turetilenAyarlar, updateSettings } from '../lib/settings';
 import { CUSTOMER_DISPLAY_THEMES } from '@shared/types';
 import { SERVICE_MODE_LABEL, SERVICE_MODES, serviceModeOf } from '@shared/service-mode';
+import { uyariMetni } from '@shared/anomali-metni';
+import { kapiAcik } from '@shared/profil-ekranlari';
 import { ayarIletisiTam, settingLabel } from '@shared/settings-labels';
 import { menuOptionGroups, menuProducts } from '../services/bootstrap';
 import { lastZNo } from '../services/days';
@@ -1933,13 +1935,13 @@ adminRoutes.get('/audit', (c) => {
 /**
  * Denetim kaydının CSV'si (Yönetim › Denetim kaydı › CSV indir): seçili dönemin (`from`, `to`; ms) ve önemin bütün kayıtları,
  * eskiden yeniye. Yetki ve maskeleme listeyle aynı (`denetimSatirlari`). Sütunlar: tarih, önem, işlem, kişi, onaylayan,
- * ileti; başlıklar indirenin ekranının dilinde (`dil`, yoksa şubenin), önem ve işlemin adı şubenin dilinde (ekrandaki adlar,
- * `denetim.` sözlüğü), ileti sunucunun yazdığı gibi.
+ * ileti; hepsi indirenin ekranının dilinde (`dil`, yoksa şubenin): ekrandaki adlar (`denetim.` sözlüğü) ve ekrandaki cümle
+ * (`uyariMetni`). Kayıt Türkçe durur, tanınmayan cümle yazıldığı gibi iner.
  * Biçim şubenin: ana para birimli şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20"
  * (shared/report-csv.ts; formül koruması ikisinde de). Dönem en çok DENETIM_CSV_GUN gün, satır en çok DENETIM_CSV_SATIR:
  * aşılınca dosya kesilmez, 422 ile söylenir
  */
-adminRoutes.get('/audit.csv', (c) => {
+adminRoutes.get('/audit.csv', async (c) => {
   const user = c.get('user');
   denetimYetkisi(user);
   const q = query(c, z.object({ from: z.coerce.number().int().min(0), to: z.coerce.number().int().min(0), severity: ONEM.default('tum') }));
@@ -1953,24 +1955,27 @@ adminRoutes.get('/audit.csv', (c) => {
   const profil = kasaProfili();
   const para = subeParasi(profil);
   const bicim = para ? csvBicimi(para.kesir) : TR_CSV;
-  const dil = fisDili(profil);
+  const dil = csvDili(c.req.query('dil'), fisDili(profil));
   const b = (k: DilAnahtari) => cevir(dil, k);
-  const basligi = csvDili(c.req.query('dil'), dil);
-  const baslik = (k: DilAnahtari) => cevir(basligi, k);
+  const magaza = !kapiAcik('masa', profil);
   const onem = { info: b('denetim.bilgi'), uyari: b('denetim.uyari'), alarm: b('denetim.alarm') } as const;
   const satirlar: CsvValue[][] = [
-    [baslik('denetim.csv.tarih'), baslik('denetim.csv.onem'), baslik('denetim.csv.islem'), baslik('denetim.csv.kisi'), baslik('denetim.csv.onaylayan'), baslik('denetim.csv.ileti')],
-    ...rows.map((a) => [
+    [b('denetim.csv.tarih'), b('denetim.csv.onem'), b('denetim.csv.islem'), b('denetim.csv.kisi'), b('denetim.csv.onaylayan'), b('denetim.csv.ileti')],
+  ];
+  for (const [i, a] of rows.entries()) {
+    // Binlerce cümle çevrilirken kasa satışa yanıt vermeyi sürdürür (tarayıcı demosunda `setImmediate` yok)
+    if (dil !== 'tr' && i % 200 === 199) await new Promise((r) => setTimeout(r, 0));
+    satirlar.push([
       bicim.tarih(a.at),
       onem[a.severity] ?? a.severity,
-      denetimEylemAdi(a, dil),
+      denetimEylemAdi(a, dil, magaza),
       a.userName ?? '',
       a.approverName ?? '',
-      (a.action === 'settings.update' ? ayarIletisiTam(a.message) : null) ?? a.message,
-    ]),
-  ];
+      uyariMetni(dil, (a.action === 'settings.update' ? ayarIletisiTam(a.message) : null) ?? a.message, a.userName, magaza),
+    ]);
+  }
   c.header('content-type', 'text/csv; charset=utf-8');
-  c.header('content-disposition', `attachment; filename="asilpos-denetim-${istanbulParts(r.from).date}_${istanbulParts(r.to).date}.csv"`);
+  c.header('content-disposition', `attachment; filename="asilpos-${b('denetim.csv.dosya')}-${istanbulParts(r.from).date}_${istanbulParts(r.to).date}.csv"`);
   return c.body(toCsv(satirlar, bicim));
 });
 
@@ -2550,7 +2555,7 @@ adminRoutes.get('/deneme/bitir-stoklu.csv', (c) => {
     ]),
   ];
   c.header('content-type', 'text/csv; charset=utf-8');
-  c.header('content-disposition', `attachment; filename="asilpos-deneme-stok-${istanbulParts(Date.now()).date}.csv"`);
+  c.header('content-disposition', `attachment; filename="asilpos-${b('deneme.stok.csv.dosya')}-${istanbulParts(Date.now()).date}.csv"`);
   return c.body(toCsv(satirlar, bicim));
 });
 

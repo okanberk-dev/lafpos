@@ -75,6 +75,8 @@ const ESKI: [DilAnahtari, string][] = [
   ['odemeTurleri.kasaDugmesi', 'Kasa düğmesi'],
   ['odemeTurleri.form.ad', 'Ad'],
   ['odemeTurleri.form.adOrnek', 'Ör. Multinet'],
+  // Yalnız Türkçe dışındaki ekranda, hazır türün adında görünür
+  ['odemeTurleri.form.adGorunen', 'İngilizce ekranlarda “{ad}” diye görünür'],
   ['odemeTurleri.form.tur', 'Tür'],
   ['odemeTurleri.form.sira', 'Sıra'],
   ['odemeTurleri.form.siraIpucu', 'küçük olan önce'],

@@ -30,6 +30,7 @@ import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { menuyuYenile } from '@/lib/menuYenile';
 import { type Ceviri, useT } from '@/lib/dil';
+import { useMagazaT } from '@/lib/magaza-dili';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 
 interface AdminMenu {
@@ -174,7 +175,7 @@ export default function MenuAdmin() {
   const secenekAcik = useKapi('secenek');
   // Mağaza ürün alanları (KP-13): yalnız mağaza kasasında listede stok kodu ve nitelikler, aramada barkod ve stok kodu
   const magaza = useEk('magazaUrun');
-  const t = useT();
+  const t = useMagazaT();
   const [tab, setTab] = useState<Tab>('tumu');
   const [catId, setCatId] = useState('');
   const [source, setSource] = useState<Source>('');
@@ -639,7 +640,7 @@ export default function MenuAdmin() {
 
 function CategoryBar({ cat, onChange }: { cat: Category; onChange: (b: Record<string, unknown>) => Promise<boolean> }) {
   const boot = useBoot();
-  const t = useT();
+  const t = useMagazaT();
   // Mağaza şubesinde bar ve mutfak ekranı yok (KP-12): kategorinin istasyonu sorulmaz
   const istasyonAcik = useKapi('mutfak');
   // Renk seçici sürüklerken her harekette olay verir: renk taslakta kalır, el durunca (400 ms) bir kez yazılır. Sunucunun
@@ -750,7 +751,7 @@ function ProductDrawer({
   const magazaIade = useEk('magazaIade');
   // Panelin mağaza ürünü (KP-22a): altı alan panelden gelir, çekmecede salt okunur ve istekte gönderilmez (sunucu da kilitler)
   const magazaPanelden = magaza && fromPanel && !!product && panelMagazaUrunu(product);
-  const t = useT();
+  const t = useMagazaT();
   const okc = useQuery({ queryKey: ['okc', 'status'], queryFn: () => get<{ kisim?: KisimRaporu }>('/okc/status'), enabled: !REMOTE && can('ayar.yonet') && yazarkasaAcik, staleTime: 60_000 });
   const [saving, setSaving] = useState(false);
   // Eksik alan sessizce soluk düğme yerine Kaydet'e basınca alanın altında söylenir
@@ -1078,7 +1079,7 @@ function ProductDrawer({
  * geri alınır. İşaret ürün kaydından ayrı tutulur (ürün yükü ve kafe değişmez); anahtar hemen yazar, denetim kaydına girer
  */
 function HijyenAlani({ productId }: { productId: string }) {
-  const t = useT();
+  const t = useMagazaT();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['iade', 'hijyen'], queryFn: () => get<{ productIds: string[] }>('/iade/hijyen') });
   const [busy, setBusy] = useState(false);

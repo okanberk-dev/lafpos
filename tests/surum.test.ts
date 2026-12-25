@@ -124,7 +124,7 @@ describe('sürüm kasada görünür', () => {
 
   it('Yönetim › Sürüm ve güncelleme kartı kurulu sürümü bu etiketle yazar', () => {
     const kart = readFileSync(new URL('src/components/admin/UpdateCard.tsx', root), 'utf8');
-    expect(kart).toContain('surumEtiketi(d.installed.version, d.installed.commit)');
+    expect(kart).toContain('surumEtiketi(d.installed.version, d.installed.commit, dil)');
   });
 
   it('Merkez nabzı sürümü eskisi gibi gönderir; yeni alan ve yeni Upstash komutu yok (commit nabza girmez)', () => {

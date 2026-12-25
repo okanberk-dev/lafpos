@@ -217,7 +217,7 @@ describe('mağaza: çeşitler her listede ayrı satır', () => {
       for (const ad of adlar) expect(dosya, tur).toContain(ad);
     }
     const dosya = await csv('urunler');
-    for (const ad of ADLAR) expect(dosya).toContain(`\n${ad};`);
+    for (const ad of ADLAR) expect(dosya).toContain(`\n${ad},`); // Kenya: virgül ayraç
   });
 
   it('patron paneli ve kapanan siparişler çeşidi yazar; kapanan siparişte renkle ve stok koduyla aranır', async () => {

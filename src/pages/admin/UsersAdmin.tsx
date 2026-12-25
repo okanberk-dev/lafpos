@@ -5,7 +5,6 @@ import { Check, KeyRound, Lock, Pencil, Plus, Power, Save, SearchX } from 'lucid
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ALL_PERMISSIONS, effectivePermissions, type Permission, PERMISSION_GROUPS, type Role, ROLE_DEFAULTS, type RoleMatrix, ROLES } from '@shared/permissions';
-import { fmtDateTime } from '@shared/time';
 import { ActionMenu, Badge, CARD, type Column, DataTable, EmptyState, PageHeader, QuickLook, SearchField, StatusTabs, TableSkeleton } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Label, NumberInput, Select, Toggle } from '@/components/ui/Field';
@@ -16,6 +15,7 @@ import { useAuth } from '@/lib/auth';
 import { DIL_ADI, type Dil, DILLER, gecerliDil, kucuk } from '@shared/dil';
 import { cn } from '@/lib/cn';
 import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { useFinePointer } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
 import { toast } from '@/lib/toast';
@@ -43,17 +43,17 @@ type Draft = Omit<UserRow, 'id' | 'lastLoginAt' | 'staffRef' | 'dil' | 'panelDil
 const COLORS = ['#1e4031', '#6b1a2b', '#a87c2e', '#3f6b8a', '#5e8f45', '#a23e6b', '#9a3b2f', '#7a6a5f'];
 
 /** Son giriş: "az önce", "12 dk önce", "3 sa önce", sonra tarih (Innex: "Şu an aktif / 3 saat önce"); seçili dilde (KS26) */
-function since(t: Ceviri, at: number | null): string {
+function since(t: Ceviri, dil: Dil, at: number | null): string {
   if (!at) return t('personel.hicGirmedi');
   const min = Math.round((Date.now() - at) / 60_000);
   if (min < 2) return t('personel.azOnce');
   if (min < 60) return t('personel.dkOnce', { sayi: min });
   if (min < 24 * 60) return t('personel.saOnce', { sayi: Math.round(min / 60) });
-  return fmtDateTime(at);
+  return tarihSaat(at, dil);
 }
 
 /** Ad altındaki satır: "Son giriş 12 dk önce" ya da "Hiç girmedi" (küçük harf dilin kuralıyla) */
-const lastSeen = (t: Ceviri, at: number | null) => (at ? t('personel.sonGiris', { ne: kucuk(since(t, at)) }) : since(t, at));
+const lastSeen = (t: Ceviri, dil: Dil, at: number | null) => (at ? t('personel.sonGiris', { ne: kucuk(since(t, dil, at)) }) : since(t, dil, at));
 
 /**
  * Rol rozeti sakin ve renksiz; her şeyi gören patron Roller'deki kilitle ayrılır (mor online siparişin, kırmızı
@@ -92,6 +92,7 @@ export default function UsersAdmin() {
   const qc = useQueryClient();
   const me = useAuth((s) => s.me);
   const t = useT();
+  const dil = useDilDegeri();
   const rolAdi = useRolAdi();
   // Mağazada adisyon yok, satış var
   const masali = useKapi('masa');
@@ -145,7 +146,7 @@ export default function UsersAdmin() {
   const who = (u: UserRow) => (
     <span className="min-w-0">
       <span className={cn('block truncate font-medium', u.active ? 'text-[var(--admin-text)]' : 'text-[var(--admin-text-soft)]')}>{u.name}</span>
-      <span className="block text-xs text-[var(--admin-text-mute)]">{u.id === me?.id ? t('personel.siz') : lastSeen(t, u.lastLoginAt)}</span>
+      <span className="block text-xs text-[var(--admin-text-mute)]">{u.id === me?.id ? t('personel.siz') : lastSeen(t, dil, u.lastLoginAt)}</span>
     </span>
   );
   const columns: Column<UserRow>[] = [
@@ -360,7 +361,7 @@ function UserDrawer({
           {user ? user.name : t('personel.yeni')}
         </span>
       }
-      subtitle={user ? t('personel.altBaslik', { rol: rolAdi(user.role), son: kucuk(lastSeen(t, user.lastLoginAt)) }) : t('personel.yeniAltBaslik')}
+      subtitle={user ? t('personel.altBaslik', { rol: rolAdi(user.role), son: kucuk(lastSeen(t, dil, user.lastLoginAt)) }) : t('personel.yeniAltBaslik')}
       footer={
         <>
           {/* Anahtarın adı ayarı söyler, durumu anahtarın kendisi (Ödeme türündeki gibi) */}

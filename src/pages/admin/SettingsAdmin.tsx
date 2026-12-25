@@ -4,11 +4,12 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { paraSimgesi, parseTL, tlCompact } from '@shared/money';
 import { useEk, useKapi, useKart } from '@/lib/profilKapisi';
 import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { type Dil, type DilAnahtari, dilEtiketi } from '@shared/dil';
 import { IADE_SURESI_EN_AZ, IADE_SURESI_EN_COK } from '@shared/iade';
 import type { IadeAyarDTO } from '@shared/types';
 import { SERVICE_MODES, type ServiceMode, serviceModeOf } from '@shared/service-mode';
-import { fmtDateTime, hmToMinutes, isGunuSaatleri } from '@shared/time';
+import { hmToMinutes, isGunuSaatleri } from '@shared/time';
 import { nextZNo } from '@shared/z-no';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -840,7 +841,7 @@ export default function SettingsAdmin() {
                     {i === 0 && <Badge tone="success">{t('ayarlar.yedek.son')}</Badge>}
                   </span>
                   <span className="tabular shrink-0 text-[13px] max-sm:w-full max-sm:pl-10">
-                    {fmtDateTime(f.at)} <span className="text-muted">· {(f.size / 1048576).toLocaleString(dilEtiketi(dil), { maximumFractionDigits: 1 })} MB</span>
+                    {tarihSaat(f.at, dil)} <span className="text-muted">· {(f.size / 1048576).toLocaleString(dilEtiketi(dil), { maximumFractionDigits: 1 })} MB</span>
                   </span>
                 </li>
               ))}

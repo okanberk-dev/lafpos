@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cevir, type DilAnahtari, doldur, en } from '@shared/dil';
 import { type EtiketEkraniAnahtari, etiketEn } from '@shared/dil/etiket';
+import { parcala } from '../src/lib/dil';
 
 /**
  * İngilizcede sayının yanındaki ad ve fiil: `{n?product:products}` değer tam 1 ise ilkini, değilse ikincisini yazar
@@ -18,12 +19,13 @@ describe('sayıya bakan kelime', () => {
     expect(doldur('{ad}: {n}', { ad: '{n?a:b}', n: 1 })).toBe('{n?a:b}: 1');
   });
 
-  // Uzaktan'ın sayı taşıyan metinleri: her sayısı 1 olunca ada ya da fiile bakan çoğul kalmaz
-  const SAYILAR = ['n', 'sayi', 'gun', 'soru', 'terim', 'ok', 'hata'];
-  const COGUL = /(?<![\d.,])1 (?!of\b)(?:\w+ )?(?:settings|products|rows|receipts|days|installations|shops|chats|reports|questions|terms|requests|options)\b|\bOn 1 (?:selected )?rows\b|\bLast 1 \w+s\b/;
-  const adaylar = (Object.keys(en) as DilAnahtari[]).filter((k) => /^(tumu|ayarFarki|merkez|ikiz|asistanKarti|yardim|kontrol|hesap)\./.test(k) && k !== 'yardim.soruSayisi' && SAYILAR.some((s) => en[k]!.includes(`{${s}}`)));
+  // Uzaktan'ın, patron panelinin, raporların, denetim kaydının ve deneme kartının sayı taşıyan metinleri: her sayısı 1 olunca ada ya da fiile bakan çoğul kalmaz
+  const SAYILAR = ['n', 'sayi', 'gun', 'soru', 'terim', 'ok', 'hata', 'adisyon', 'odeme'];
+  const COGUL = /(?<![\d.,])1 (?!of\b)(?:\w+ )?(?:settings|products|rows|receipts|days|installations|shops|chats|reports|questions|terms|requests|options|bills|sales|payments|transactions|records|orders|items|hours|weeks|guests|handovers|pcs)\b|\bOn 1 (?:selected )?rows\b|\bLast 1 \w+s\b/;
+  // Kafenin deneme sayacı sabit çizimle (tests/fixtures) aynı kalır; mağazanınki `sayacMagaza`
+  const adaylar = (Object.keys(en) as DilAnahtari[]).filter((k) => /^(?:tumu|ayarFarki|merkez|ikiz|asistanKarti|yardim|kontrol|hesap|patron|rapor|denetim|ayarlar\.deneme|magaza\.(?:patron|rapor|denetim))\./.test(k) && k !== 'yardim.soruSayisi' && k !== 'ayarlar.deneme.sayac' && SAYILAR.some((s) => en[k]!.includes(`{${s}}`)));
 
-  it('Uzaktan ve Yardım: sayı 1 iken çoğul kalmaz', () => {
+  it('Uzaktan, Yardım, patron paneli, raporlar, denetim kaydı ve deneme kartı: sayı 1 iken çoğul kalmaz', () => {
     expect(adaylar.length).toBeGreaterThan(50);
     const yanlis = adaylar.map((k) => cevir('en', k, Object.fromEntries(SAYILAR.map((s) => [s, 1])))).filter((m) => COGUL.test(m));
     expect(yanlis).toEqual([]);
@@ -36,6 +38,18 @@ describe('sayıya bakan kelime', () => {
     expect(cevir('en', 'yardim.bulundu', { soru: 1, terim: 2 })).toBe('1 question and 2 terms found');
     expect(cevir('en', 'asistanKarti.raporOkundu', { n: 1 })).toBe('1 report read');
     expect(cevir('en', 'merkez.kurulumSayisi', { sayi: 1, cevrimici: 1 })).toBe('1 installation · 1 online');
+  });
+
+  it('patron paneli, rapor, denetim kaydı ve deneme sayacı', () => {
+    expect([1, 2].map((sayi) => cevir('en', 'patron.odeme.islem', { sayi }))).toEqual(['1 transaction', '2 transactions']);
+    expect(cevir('en', 'patron.donem.ozet', { tutar: 'KSh 100', adisyon: 1, gun: 1 })).toBe('KSh 100 · 1 receipt · 1 day');
+    expect([1, 2].map((sayi) => cevir('en', 'rapor.aktifSaat', { sayi }))).toEqual(['1 active hour', '2 active hours']);
+    expect([1, 2].map((sayi) => cevir('en', 'rapor.platform.bekliyor', { sayi }))).toEqual(['1 order is awaiting approval right now; it is not in any figure', '2 orders are awaiting approval right now; they are not in any figure']);
+    expect([1, 1250].map((sayi) => cevir('en', 'denetim.kayitSayisi', { sayi }))).toEqual(['1 record', '1250 records']);
+    // Sayaç ekrana parça parça çizilir (`parcala`): seçim orada da sayıya bakar
+    expect(parcala(cevir('en', 'ayarlar.deneme.sayacMagaza'), { adisyon: '1', odeme: '2', gun: '1' }).join('')).toBe('So far: 1 sale, 2 payments, 1 day');
+    expect(parcala('{n?row:rows}', {}).join('')).toBe('{n?row:rows}');
+    expect(parcala(cevir('tr', 'ayarlar.deneme.sayacMagaza'), { adisyon: '1', odeme: '2', gun: '1' }).join('')).toBe(cevir('tr', 'ayarlar.deneme.sayacMagaza', { adisyon: '1', odeme: '2', gun: '1' }));
   });
 
   it('etiket basımı: tek etikette ve tek üründe tekil', () => {

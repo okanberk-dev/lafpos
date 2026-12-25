@@ -610,22 +610,21 @@ cashRoutes.get('/days/:id/islem-kodlari', (c) => {
 });
 
 /**
- * İşlem listesinin CSV'si (shared/report-csv.ts): başlıklar indirenin ekranının dilinde (`dil`, yoksa şubenin); liste yalnız profili varsayılan olmayan kasada
+ * İşlem listesinin CSV'si (shared/report-csv.ts): başlıklar, sabit değerler ve dosya adı indirenin ekranının dilinde (`dil`, yoksa şubenin); liste yalnız profili varsayılan olmayan kasada
  * açık olduğundan sayı ve tarih şubenin biçiminde (virgül ayraç, noktalı ondalık, "2026-12-11 19:20")
  */
 cashRoutes.get('/days/:id/islem-kodlari.csv', (c) => {
   const day = islemKoduGunu(c);
   const { dil, kesir } = kasaProfili();
   const bicim = csvBicimi(kesir);
-  const b = (k: Parameters<typeof cevir>[1]) => cevir(dil, k);
-  const basligi = csvDili(c.req.query('dil'), dil);
-  const baslik = (k: Parameters<typeof cevir>[1]) => cevir(basligi, k);
+  const kisinin = csvDili(c.req.query('dil'), dil);
+  const b = (k: Parameters<typeof cevir>[1]) => cevir(kisinin, k);
   const rows: CsvValue[][] = [
-    [baslik('islemKodu.kod'), baslik('islemKodu.tur'), baslik('islemKodu.cins'), baslik('islemKodu.tutar'), baslik('islemKodu.saat'), baslik('islemKodu.kasiyer'), baslik('islemKodu.adisyon'), baslik('islemKodu.durum')],
+    [b('islemKodu.kod'), b('islemKodu.tur'), b('islemKodu.cins'), b('islemKodu.tutar'), b('islemKodu.saat'), b('islemKodu.kasiyer'), b('islemKodu.adisyon'), b('islemKodu.durum')],
     ...islemKodlari(db, day.id).map((r) => [r.reference ?? '', r.methodName, b(islemKoduCinsAnahtari(r.kind)), money(r.amount + r.tip), bicim.tarih(r.at), r.cashier ?? '', r.orderNo ?? b('islemKodu.tahsilat'), [r.exchange && b('islemKodu.degisimden'), r.refunded && b('islemKodu.iptal')].filter(Boolean).join(' · ')]),
   ];
   c.header('content-type', 'text/csv; charset=utf-8');
-  c.header('content-disposition', `attachment; filename="asilpos-islem-kodlari-${day.date}.csv"`);
+  c.header('content-disposition', `attachment; filename="asilpos-${b('islemKodu.csv.dosya')}-${day.date}.csv"`);
   return c.body(toCsv(rows, bicim));
 });
 

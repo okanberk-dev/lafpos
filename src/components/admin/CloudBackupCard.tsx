@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CloudUpload } from 'lucide-react';
 import { useState } from 'react';
-import { fmtDateTime } from '@shared/time';
 import { Badge, Card, DefRow } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { Field, Select } from '@/components/ui/Field';
@@ -11,6 +10,8 @@ import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { type Dil, dilEtiketi } from '@shared/dil';
 import { toast } from '@/lib/toast';
 
@@ -52,7 +53,7 @@ function RestoreDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title={t('ayarlar.bulut.geriYukle')}
-      subtitle={picked ? fmtDateTime(picked.at) : t('ayarlar.bulut.sec')}
+      subtitle={picked ? tarihSaat(picked.at, dil) : t('ayarlar.bulut.sec')}
       footer={
         picked ? (
           <>
@@ -95,7 +96,7 @@ function RestoreDialog({ onClose }: { onClose: () => void }) {
                 {d.yedekler.map((b) => (
                   <li key={b.pathname}>
                     <button type="button" onClick={() => setPicked(b)} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-hover">
-                      <span className="font-medium">{fmtDateTime(b.at)}</span>
+                      <span className="font-medium">{tarihSaat(b.at, dil)}</span>
                       <span className="tabular text-[13px] text-muted">{mb(b.size, dil)}</span>
                     </button>
                   </li>
@@ -144,7 +145,7 @@ export function CloudBackupCard() {
     return (
       <Card title={t('ayarlar.bulut.baslik')} subtitle={t('ayarlar.bulut.altBaslik')} actions={<Badge tone="warning" dot>{t('ayarlar.bulut.durdu')}</Badge>}>
         <div className="text-sm" data-bulut-durdu>
-          <DefRow label={t('ayarlar.yedek.son')}>{s?.lastAt ? fmtDateTime(s.lastAt) : t('ayarlar.henuzYok')}</DefRow>
+          <DefRow label={t('ayarlar.yedek.son')}>{s?.lastAt ? tarihSaat(s.lastAt, dil) : t('ayarlar.henuzYok')}</DefRow>
           <Notice tone="warn" className="mt-3" title={t('ayarlar.bulut.durduBaslik')}>
             {t('ayarlar.bulut.durduNot')}
           </Notice>
@@ -162,8 +163,8 @@ export function CloudBackupCard() {
         <Skeleton className="h-24" />
       ) : (
         <div className="text-sm">
-          <DefRow label={t('ayarlar.yedek.son')}>{s?.lastAt ? `${fmtDateTime(s.lastAt)}${s.lastSize ? ` · ${mb(s.lastSize, dil)}` : ''}` : t('ayarlar.henuzYok')}</DefRow>
-          {s?.lastError && <DefRow label={t('ayarlar.bulut.sonHata')}>{s.lastError}</DefRow>}
+          <DefRow label={t('ayarlar.yedek.son')}>{s?.lastAt ? `${tarihSaat(s.lastAt, dil)}${s.lastSize ? ` · ${mb(s.lastSize, dil)}` : ''}` : t('ayarlar.henuzYok')}</DefRow>
+          {s?.lastError && <DefRow label={t('ayarlar.bulut.sonHata')}>{sunucuMetni(dil, s.lastError)}</DefRow>}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button icon={<CloudUpload className="size-4" />} loading={now.isPending} onClick={() => now.mutate()}>
               {t('ayarlar.bulut.simdi')}

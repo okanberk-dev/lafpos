@@ -371,6 +371,8 @@ describe('Kenya şilini fişleri (src/lib/print.tsx)', () => {
  */
 const IZINLI: Record<string, number> = {
   'server/okc/providers/pavo.ts': 1,
+  // Kayıtlı cümledeki tutarı tanıyan kalıplar (denetim satırı gösterilirken): ekrana yazılmaz
+  'shared/sunucu-metni.ts': 3,
   // Asistanın isteminde araç yanıtının okunur tutarına örnek (kurulum betiğinden buraya taşındı): ekrana yazılmaz
   'shared/asistan-istemci.ts': 1,
   'shared/ayar-farki.ts': 1,

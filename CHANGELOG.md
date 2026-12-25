@@ -4,6 +4,20 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.121.0 (26 Aralık 2026)
+
+- İngilizce seçiliyken mağazanın kasasında Türkçe söz kalmaz: ekranlar, bildirimler, sorular, hata iletileri, kopyalanan
+  metinler ve tarihler İngilizcedir. Ürün adı, kişi adı ve yazdığınız neden ya da not yazıldığı gibi durur.
+- Yönetim › Denetim kaydı İngilizce okunur ve aranır; eski kayıtlar da. Kaydın kendisi değişmez, tanınmayan eski bir satır
+  yazıldığı gibi görünür.
+- İndirilen dosyalar (Raporlar, Denetim kaydı, Stok, İşlem kodları) bütünüyle baktığınız ekranın dilindedir: satışın durumu, hazır
+  nedenler ve dosyanın adı da. Mağazada sütunlar İngilizce Excel'de doğru açılır. Asil yönetim paneline yapıştırılan satış
+  listesi aynı kalır.
+- İngilizce mağaza ekranlarında menü, hesap ve garson yerine ürün, satış ve kasiyer yazar ("Refresh products", "Open sales").
+- Yönetim › Ödeme türleri'nde kurulumla gelen türler İngilizce ekranda İngilizce adıyla listelenir ("Cash"); kayıttaki adı
+  değişmez.
+- Türkçe ekranlar, fişler ve gün sonu olduğu gibidir.
+
 ## 0.120.0 (25 Aralık 2026)
 
 - Zebra etiket yazıcısında kâğıt bitince baskı bekler, nedeni ekranda yazar, ruloyu takınca kaldığı yerden sürer; etiket

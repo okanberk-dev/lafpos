@@ -5,6 +5,7 @@ import { type HistoryDay, historyProductsBlock, historyProductsShown, historyRep
 import { type PatronStats, statsDates } from '@shared/today-stats';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { netOfKdv, percentOf, tl } from '@shared/money';
+import { varsayilanProfilMi } from '@shared/profil';
 import { calcOrder, offDeviceTotals, type OrderTotals } from '@shared/order-calc';
 import { vergiDokumuTopla } from '@shared/vergi';
 import { PLATFORM_LABEL, PLATFORMS, type PlatformId } from '@shared/platforms';
@@ -14,6 +15,7 @@ import type { CompKind } from '@shared/types';
 import { db, schema } from '../db/client';
 import { auditForViewer } from '../delivery/commission';
 import { PRE_ACCEPTED_TTL_MS, platformSettings } from '../delivery/service';
+import { kasaProfili } from '../lib/profil';
 import { trainingMode } from '../lib/settings';
 import { addonCostOf, addonSiteIds, costMap, costsAt } from '../sync/lafmaliyet';
 import { satirAdlari } from './cesit-adi';
@@ -1079,6 +1081,12 @@ function patronLiveHesabi(withCost: boolean, cashNumbers: boolean) {
   const lastDay = db.select({ closedAt: schema.businessDays.closedAt, zNo: schema.businessDays.zNo, date: schema.businessDays.date }).from(schema.businessDays).where(isNotNull(schema.businessDays.closedAt)).orderBy(desc(schema.businessDays.closedAt)).limit(1).get();
 
   const since = businessDayStartMs(today);
+  // Cümlenin başındaki kişi (İngilizce ekran iki sözcüklü adı ürün adından ayırsın); profili varsayılan kasanın yanıtı bugünkü gibi
+  const adli = !varsayilanProfilMi(kasaProfili());
+  const kisi = (a: { userId: string | null; message: string }) => {
+    const ad = adli && a.userId ? users.get(a.userId) : undefined;
+    return ad && a.message.startsWith(ad) ? { kisi: ad } : {};
+  };
   const alerts = db
     .select()
     .from(schema.auditLog)
@@ -1087,7 +1095,7 @@ function patronLiveHesabi(withCost: boolean, cashNumbers: boolean) {
     .limit(40)
     .all()
     // Eski platform ayarı uyarısının iletisinde komisyon oranı yazıyordu: maliyeti görmeyene (ve bulut özetine) silinir
-    .map((a) => auditForViewer({ id: a.id, at: a.at, severity: a.severity, action: a.action, message: a.message, amount: a.amount, orderId: a.orderId }, withCost));
+    .map((a) => auditForViewer({ id: a.id, at: a.at, severity: a.severity, action: a.action, message: a.message, amount: a.amount, orderId: a.orderId, ...kisi(a) }, withCost));
 
   return {
     now,

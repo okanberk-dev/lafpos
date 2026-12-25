@@ -1,17 +1,25 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { type DilAnahtari, en, tr } from '@shared/dil';
-import { uyariMetni } from '../src/lib/anomali-metni';
-import { uyariCevirisi } from '../src/lib/sunucu-metni';
+import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
+import { ekranYetkiAdi } from '@shared/profil-ekranlari';
+import { type SubeProfili, profilOku } from '@shared/profil';
+import { ALL_PERMISSIONS, PERMISSIONS } from '@shared/permissions';
+import { pushRejectNotice } from '../server/sync/lafmaliyet';
+import { olayUyarisi, uyariMetni } from '../src/lib/anomali-metni';
+import { birlesikAnahtarlar, uyariAnahtari, uyariCevirisi } from '../src/lib/sunucu-metni';
+import { komutOzeti } from '@shared/kontrol';
+import { SETTING_LABEL } from '@shared/settings-labels';
 import { kaynakOku, metinler, sabitleriOku, tsDosyalari } from './ileti-metinleri';
+import { SATIR_KISISI, SATIRLAR } from './uyari-satirlari';
 
 /**
- * Genel bakış'ın "Dikkat isteyenler" listesi ekranın dilinde (docs/10-DIL.md §4): denetim kaydına "uyarı" ya da "alarm" düşen
- * satır Türkçe yazılır ve öyle durur, İngilizce ekran listede kendi cümlesini kurar. Satırlar kaynaktan toplanır: mağazanın
- * görebileceği yeni bir uyarı İngilizcesiyle gelir. Kafeye ve Türkiye'ye özgü olanlar (yazarkasa, paket platformları, site)
- * dosya adıyla ayrılır; `KALAN` yalnız kısalır
+ * Denetim kaydı ve Genel bakış'ın "Dikkat isteyenler" listesi ekranın dilinde (docs/10-DIL.md §4): satır Türkçe yazılır ve
+ * öyle durur, İngilizce ekran kendi cümlesini kurar. Bütün satırlar (bilgi, uyarı, alarm) kaynaktan toplanır: mağazanın
+ * görebileceği yeni bir satır İngilizcesiyle gelir. Kafeye ve Türkiye'ye özgü olanlar (yazarkasa, paket platformları, site)
+ * dosya adıyla ayrılır; `KALAN` yalnız kısalır. Birleşik parçalı cümle (değişen alanlar, neden, ek) kaynaktan örnek değerle
+ * tutmaz: cümlesi tanınır, parçaları aşağıdaki gerçek satırlarla denenir
  */
-const KAFEYE_OZGU = /^server\/(okc|delivery)\/|^server\/routes\/okc|^server\/sync\/(laffogato|platform-sinama)/;
+const KAFEYE_OZGU = /^server\/(okc|delivery)\/|^server\/routes\/okc|^server\/sync\/platform-sinama/;
 const KALAN = [
   // İletisi değişkenden gelen ya da değiştirilmeden aktarılanlar
   'server/db/schema.ts',
@@ -21,14 +29,42 @@ const KALAN = [
   'role.permissions',
   'method.collect_via',
   "'ayar'",
-  // Yarım kalmış geçişin tamamlanması: eski kasalarda bir kez
-  'finalize',
   // Yazarkasa ve oda sayacı
   'okc.cari_no_customer',
   'okc.credit_limit',
   'okc.room_running',
   'kalan kalemlerin indirimi',
+  // Kafenin satırları: seçenek, happy hour, masa ve QR, servis modu, bar, oda, damga, masa çağrısı
+  'menu.option_price',
+  'happy hour ekledi',
+  'QR kodu',
+  'masa planını düzenledi',
+  'settings.servis_modu',
+  'ayar.platform-anahtar',
+  'server/services/rooms',
+  'server/services/customers',
+  'server/sync/table-calls',
+  // Sitenin siparişleri (mağazada site kapalı); aynı dosyanın ürün satırları (tükendi, satışa açıldı) mağazada da yazılır
+  "action: 'online.",
+  'ödeme alınmadan bara gönderdi',
+  'order.numarator',
+  'masasına taşındı',
+  'ile birleştirildi',
+  'adisyona taşındı',
+  "başka POS'tan çekildi",
+  '“Hazır”ı geri aldı',
+  'teslimi geri aldı',
+  'gel-al teslimden döndü',
+  // Sitenin menüsü, yerel ikizler ve Türkiye'deki kafelerin eski kayıtları
+  'server/sync/menu-ikiz',
+  'server/sync/menu-sync',
+  'server/sync/modpos',
+  'server/sync/option-profile',
+  'server/sync/site-outbox',
+  'server/lib/sube',
 ];
+/** Cümlesi hazır adlardan ya da tutardan kurulan satırlar: kaynaktan okunan örnek tutmaz, gerçek satırları aşağıda denenir */
+const ORNEKLI = ['geri aldı${whose}', 'message: metin, data: { kip, once', 'tahsil edildi`', 'tahsilatını iptal etti', 'ödemesini kalanı yeniden yazmak'];
 const TURKCE_HARF = /[çğıöşüÇĞİÖŞÜ]/;
 
 interface Uyari {
@@ -38,7 +74,7 @@ interface Uyari {
   iletiler: string[] | null;
 }
 
-/** Önemi "uyarı" ya da "alarm" olabilen denetim satırları: `severity` ve `message` alanı olan nesneler */
+/** Denetim satırları: `action` ve `message` alanı olan nesneler */
 function uyarilar(): Uyari[] {
   const out: Uyari[] = [];
   sabitleriOku(['server', 'shared'].flatMap(tsDosyalari).map(kaynakOku));
@@ -47,9 +83,8 @@ function uyarilar(): Uyari[] {
     const gez = (n: ts.Node): void => {
       if (ts.isObjectLiteralExpression(n)) {
         const alan = (ad: string) => n.properties.find((p) => p.name?.getText() === ad);
-        const onem = alan('severity');
         const ileti = alan('message');
-        if (onem && ileti && !/^severity: 'info'/.test(onem.getText())) {
+        if (ileti && alan('action')) {
           const m = ts.isPropertyAssignment(ileti) ? metinler(ileti.initializer, false, true) : [null];
           out.push({ yer: `${kaynak.fileName}:${kaynak.getLineAndCharacterOfPosition(n.getStart()).line + 1}`, metin: n.getText(), iletiler: m.every((x) => x != null) ? (m as string[]) : null });
         }
@@ -61,17 +96,18 @@ function uyarilar(): Uyari[] {
   return out;
 }
 
-describe("Genel bakış'ın uyarıları", () => {
+describe('denetim satırları', () => {
   const hepsi = uyarilar();
   const kalan = (u: Uyari) => KALAN.find((k) => (k.includes('/') ? u.yer.startsWith(k) : u.metin.includes(k)));
 
-  it('mağazanın görebileceği her uyarının İngilizcesi var, Türkçede aynı', () => {
-    expect(hepsi.length).toBeGreaterThan(60);
+  it('mağazanın görebileceği her satırın İngilizcesi var, Türkçede aynı', () => {
+    expect(hepsi.length).toBeGreaterThan(150);
     const eksik: string[] = [];
     for (const u of hepsi) {
-      if (kalan(u) || !u.iletiler) continue;
+      if (kalan(u) || !u.iletiler || ORNEKLI.some((x) => u.metin.includes(x))) continue;
       for (const m of u.iletiler) {
         const c = uyariCevirisi('en', m);
+        if (c == null && uyariAnahtari(m)?.birlesik) continue;
         if (c == null || TURKCE_HARF.test(c)) eksik.push(`${u.yer}: ${m}${c == null ? '' : ` → ${c}`}`);
         expect(uyariMetni('tr', m)).toBe(m);
       }
@@ -86,8 +122,12 @@ describe("Genel bakış'ın uyarıları", () => {
   it('iletisi kaynaktan okunamayanlar bilinen sayıda: yenisi buraya örneğiyle eklenir', () => {
     expect(hepsi.filter((u) => !u.iletiler && !kalan(u)).map((u) => u.yer.replace(/:\d+$/, ''))).toEqual([
       'server/lib/auth.ts',
+      'server/lib/kasa-bilgisayari.ts',
       'server/routes/admin.ts',
+      'server/routes/admin.ts',
+      'server/services/etiket-yazici.ts',
       'server/sync/bildirim.ts',
+      'server/sync/panel-menu.ts',
       'server/sync/panel-menu.ts',
       'server/sync/panel-menu.ts',
       'server/sync/sitesiz-kurulum.ts',
@@ -103,7 +143,7 @@ describe("Genel bakış'ın uyarıları", () => {
       ['Kasa Asil yönetim panelinden kuruldu: şube Westlands (westlands); bağlantılar: ORNEK_URL, ORNEK_SECRET', 'The till was set up from the Asil admin panel: branch Westlands (westlands); connections: ORNEK_URL, ORNEK_SECRET'],
       ['Şube profili Asil yönetim panelinden uygulandı (gün kapalıyken): KE, perakende, KES, dil en', 'The branch profile from the Asil admin panel was applied (while the day was closed): KE, retail, KES, language en'],
       ['Owner Z 3 kasa sayımını değiştirdi: KSh 1,000 → KSh 900, fark -KSh 100', 'Owner changed the till count of Z 3: KSh 1,000 → KSh 900, difference -KSh 100'],
-      ['Owner gün sonu aldı (Z 3): ciro KSh 1,890, kasa farkı sayılmadı', 'Owner closed the day (Z 3): sales KSh 1,890, till difference not counted'],
+      ['Owner gün sonu aldı (Z 3): ciro KSh 1,890, kasa farkı sayılmadı', 'Owner closed the day (Z 3): sales KSh 1,890, till not counted'],
       ['Owner günü açtı (Z 3, açılış KSh 900, beklenen KSh 1,000, KSh 100 eksik: float used for change)', 'Owner opened the day (Z 3, opening cash KSh 900, expected KSh 1,000, KSh 100 short: float used for change)'],
       ['Cashier #12 adisyonda 2× Cotton Pillow iptal etti (KSh 3,780, Wrong item), hesap yazdırıldıktan sonra', 'Cashier voided 2× Cotton Pillow on #12 (KSh 3,780, Wrong item), after it was printed'],
       ['Cashier #12 adisyonda 1× Cotton Pillow ödenmez yazdı: Amina adına (personel) (KSh 1,890, Staff use)', 'Cashier marked 1× Cotton Pillow on #12 as no charge, for Amina (staff) (KSh 1,890, Staff use)'],
@@ -129,6 +169,152 @@ describe("Genel bakış'ın uyarıları", () => {
     for (const [satir, ceviri] of ornek) {
       expect(uyariMetni('en', satir)).toBe(ceviri);
       expect(uyariMetni('tr', satir)).toBe(satir);
+    }
+  });
+
+  it('birleşik parçalı her cümle gerçek satırla: mağazanın sözüyle, iki sözcüklü ad karışmaz', () => {
+    const denenen = new Set<string>();
+    for (const [satir, ceviri] of SATIRLAR) {
+      expect(uyariMetni('en', satir, SATIR_KISISI, true)).toBe(ceviri);
+      expect(uyariMetni('tr', satir, SATIR_KISISI, true)).toBe(satir);
+      denenen.add(uyariAnahtari(satir)?.anahtar ?? '');
+    }
+    // Nedenin içinde denenenler (uzaktan gün sonu) tek başına satır değil
+    expect(birlesikAnahtarlar().filter((k) => k.startsWith('uyari.') && !denenen.has(k))).toEqual([]);
+  });
+
+  it('kişinin yazdığı ad ve not hiçbir cümlede çevrilmez, kesilmez', () => {
+    const AD = /^(?:kisi|kim|ad|urun|hedef|grup|musteri|sahip|alan|sube|not)$/;
+    const YAZILAN = ["Su Bardağı 6'lı", '2 adet fazla', '1 adet eksik', 'Diğer', 'Kutu fazla', 'Kutu tükendi', 'fiş 02.11.2026', 'set 2 Kas Pzt %4,5'];
+    // Cümlenin kendisi bölünen listeli satırlar ve sayılı "ürün" aşağıda gerçek satırla denenir; hazır adlar kişinin yazdığı değil
+    const birlesik = new Set<DilAnahtari>(birlesikAnahtarlar());
+    const cumleler = (Object.keys(tr) as DilAnahtari[]).filter((k) => k.startsWith('uyari.') && !k.startsWith('uyari.parca.') && !birlesik.has(k) && uyariAnahtari(tr[k])?.anahtar === k);
+    expect(cumleler.length).toBeGreaterThan(110);
+    let denenen = 0;
+    const yanlis: string[] = [];
+    for (const k of cumleler) {
+      const parcalar = [...tr[k].matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
+      const doldur = (d: Record<string, string>) => cevir('tr', k, { ...Object.fromEntries(parcalar.map((x) => [x, '7'])), ...d });
+      // Sistemin nedeni (tanınmazsa satır olduğu gibi kalır) kişinin yazdığı değil
+      const nedenYazilir = k !== 'uyari.saatIleri' && uyariMetni('en', doldur({ neden: 'çizik kutu' })) !== doldur({ neden: 'çizik kutu' });
+      const yazilan = parcalar.filter((p) => (p === 'neden' ? nedenYazilir : AD.test(p) && !(p === 'urun' && /^uyari\.(?:deneme|stokGeri)/.test(k))));
+      for (const p of yazilan) for (const y of YAZILAN) {
+        if (p === 'neden' && y === 'Diğer') continue;
+        denenen++;
+        const satir = doldur({ [p]: y });
+        const cikan = uyariMetni('en', satir, p === 'kisi' ? y : null, true);
+        if (!cikan.includes(y) || cikan === satir) yanlis.push(`${k} {${p}} ${satir} → ${cikan}`);
+      }
+    }
+    expect(yanlis).toEqual([]);
+    expect(denenen).toBeGreaterThan(1000);
+  });
+
+  it('gerçek satırlarda ürün, grup, kişi ve not yerine böyle bir ad: cümle çevrilir, ad olduğu gibi', () => {
+    for (const y of ["Su Bardağı 6'lı", '2 adet fazla', '1 adet eksik', 'Diğer', 'Kutu fazla', 'fiş 02.11.2026']) {
+      const koy = (s: string) => s.replace(/Bath Towel|Cotton Pillow|Brian Otieno|Gift|Candle|Towels|wrong till|gift, wrong set/g, () => y);
+      for (const [satir, ceviri] of SATIRLAR) if (y !== 'Diğer' || !satir.includes('wrong till')) expect(uyariMetni('en', koy(satir), SATIR_KISISI, true)).toBe(koy(ceviri));
+    }
+  });
+
+  it('fiyat, porsiyon, iade notu ve fazla/eksik', () => {
+    for (const [satir, ceviri] of [
+      ["Amina Kaya Su Bardağı 6'lı fiyatını değiştirdi: KSh 1,000 → KSh 1,200; kategori Diğer → 2 adet fazla", "Amina Kaya changed the price of Su Bardağı 6'lı: KSh 1,000 → KSh 1,200; category Diğer → 2 adet fazla"],
+      ["Amina Kaya: Su Bardağı 6'lı porsiyonu dolduruldu (12), satışa açıldı", "Amina Kaya: portions of Su Bardağı 6'lı refilled (12), on sale again"],
+      ['Amina Kaya 02.11.2026 tarihli #12 fişinden IAD-4 iadesi yaptı: KSh 1,000 (Diğer: fiş 02.11.2026, 1 adet eksik); M-Pesa KSh 1,000', 'Amina Kaya made return IAD-4 from receipt #12 of 2 Nov 2026: KSh 1,000 (Other: fiş 02.11.2026, 1 adet eksik); M-Pesa KSh 1,000'],
+      ['Amina Kaya günü açtı (Z 3, açılış KSh 900, beklenen KSh 1,000, KSh 100 eksik: 2 adet fazla)', 'Amina Kaya opened the day (Z 3, opening cash KSh 900, expected KSh 1,000, KSh 100 short: 2 adet fazla)'],
+    ] as const) expect(uyariMetni('en', satir, SATIR_KISISI, true)).toBe(ceviri);
+  });
+
+  it('kasa farkı yokken ve sayılmadığında cümle; şube kurulumunun kalanları', () => {
+    for (const [satir, ceviri] of [
+      ['Amina Kaya gün sonu aldı (Z 3): ciro KSh 1,890, kasa farkı yok', 'Amina Kaya closed the day (Z 3): sales KSh 1,890, no till difference'],
+      ['Amina Kaya gün sonu aldı (Z 3): ciro KSh 1,890, kasa farkı KSh 40', 'Amina Kaya closed the day (Z 3): sales KSh 1,890, till difference KSh 40'],
+      ['Otomatik gün sonu alındı (Z 3): ciro KSh 1,890, kasa farkı sayılmadı', 'The day closed automatically (Z 3): sales KSh 1,890, till not counted'],
+      ['Otomatik gün sonu alındı (Z 3): ciro KSh 1,890, kasa farkı yok', 'The day closed automatically (Z 3): sales KSh 1,890, no till difference'],
+      ['Amina Kaya Z 3 kasa föyünü girdi: sayılan KSh 1,000, fark yok', 'Amina Kaya entered the till sheet of Z 3: counted KSh 1,000, no difference'],
+      ['Amina Kaya vardiya sayımı yaptı (Z 3): sayılan KSh 1,000, bu vardiyada fark yok (gün toplamı -KSh 40)', 'Amina Kaya counted the till for the shift (Z 3): counted KSh 1,000, no difference this shift (day total -KSh 40)'],
+      ['Şube kurulumu (Westlands): ilk kurulumun örnek menüsü ve masa planı kaldırılmadı: kasada adisyon var', 'Branch setup (Westlands): the sample products and café screens of the first setup weren’t removed: the till has sales'],
+    ] as const) expect(uyariMetni('en', satir, SATIR_KISISI, true)).toBe(ceviri);
+    expect(uyariMetni('en', 'Şube kurulumu (Westlands): ilk kurulumun örnek menüsü ve masa planı kaldırılmadı: kasada adisyon var', null, false)).toContain('sample menu and floor plan');
+  });
+
+  it('bir parçası tanınmayan satırın tamamı yazıldığı gibi kalır', () => {
+    for (const s of [
+      'Amina Kaya ayarları değiştirdi: Fiş altı, Eski ayar',
+      'Amina Kaya Brian Otieno hesabını güncelledi (PIN değişti, bilinmeyen değişiklik)',
+      'Uzaktan (patron@ornek.com) isteği reddedildi: Gün sonu (Z) al. Neden: Bilinmeyen bir engel çıktı',
+      'Uzaktan (patron@ornek.com) isteği reddedildi: Bilinmeyen iş. Neden: Kasada uzaktan yönetim kapalı',
+      'Menü Asil yönetim panelinden eşitlendi: 4 değişiklik (2 yeni, 1 başka iş)',
+      'Etiket basımı bitti: yazıcıya 12 / 12 etiket gönderildi, 4 ürün; bilinmeyen ek',
+      'Amina Kaya 12 numaralı adisyonu iptal etti',
+      '2 Kas Pzt gün sonu Asil yönetim paneline gitmedi: kota tükendi',
+    ])
+      expect(uyariMetni('en', s, SATIR_KISISI, true)).toBe(s);
+  });
+
+  it('yetki değişikliği Roller ekranındaki adla: mağazada kafe ve site sözü geçmez, kafede kendi adı', () => {
+    const magaza = { isTuru: 'perakende', ulke: 'KE' } as unknown as SubeProfili;
+    for (const p of ALL_PERMISSIONS) {
+      const satir = `Müdür rolünün yetkileri değişti (eklenen: ${PERMISSIONS[p]})`;
+      expect(uyariMetni('en', satir, null, true), p).toBe(`Permissions of the role Manager changed (added: ${ekranYetkiAdi(p, 'en', false, magaza)})`);
+      expect(uyariMetni('en', satir, null, false), p).toBe(`Permissions of the role Manager changed (added: ${ekranYetkiAdi(p, 'en', true, null)})`);
+    }
+  });
+
+  it('telefona gidemeyen öncelikli bildirim: başlığı ve metni de İngilizce', () => {
+    const govde = { date: '2026-11-02', z: { zNo: 3 } };
+    const kurulum = 'Şube profili kasanın kurulumundan farklı (kurulum: kafe, TR; şimdi: mağaza, KE). Masalar, ödeme türleri ve ürünler değişmedi: masa planı ve bar ekranı mağazada kullanılmıyor, ödeme türleri Yönetim › Ödeme türleri’nde düzenlenir';
+    const gitmedi = (neden: string) => ({ title: 'Gün sonu Asil yönetim paneline gitmedi (Z 3)', body: `2 Kas Pzt: gün kapandı ama gövde kurulamadı (${neden}). Kasa › Geçmiş günler › Z › Gönder ile yeniden deneyin, sürerse destekle görüşün` });
+    const TEKRAR = 'Till › Past days › Z › Send';
+    for (const [n, ceviri] of [
+      [pushRejectNotice(409, { error: 'wrong_branch', sube: 'westlands', expected: 'merkez' }, govde), `The Asil admin panel refused the end of day (Z 3). Mon, 2 Nov: the till is on branch “westlands”, the panel expects “merkez”. Correct the branch ID or the key in the panel (it’s tried once a day), or send it again with ${TEKRAR}`],
+      [pushRejectNotice(409, { zNo: 5 }, govde), `The Asil admin panel refused the end of day (Z 3). Mon, 2 Nov: the panel already has Z 5 for this day (HTTP 409). Once the day’s record is deleted in the panel, send it again with ${TEKRAR}`],
+      [pushRejectNotice(409, {}, govde), `The Asil admin panel refused the end of day (Z 3). Mon, 2 Nov: the panel already has another Z for this day (HTTP 409). Once the day’s record is deleted in the panel, send it again with ${TEKRAR}`],
+      [pushRejectNotice(422, { error: 'bad', field: 'z.vat' }, {}), `The Asil admin panel refused the end of day. the day’s data wasn’t accepted (HTTP 422, bad: z.vat). Update AsilPOS and the panel, then send it again with ${TEKRAR}`],
+      [gitmedi('fetch failed'), `The end of day didn’t reach the Asil admin panel (Z 3). Mon, 2 Nov: the day was closed but its data couldn’t be put together (fetch failed). Try again with ${TEKRAR}, and contact support if it continues`],
+      [gitmedi('net tutarı (1234.56 KES) tam şilin değil; tutarlar yuvarlanm…'), `The end of day didn’t reach the Asil admin panel (Z 3). Mon, 2 Nov: the day was closed but its data couldn’t be put together (the full reason is in the audit log). Try again with ${TEKRAR}, and contact support if it continues`],
+      [{ title: 'Şube profili kurulumdan farklı', body: kurulum }, 'The branch profile differs from the setup. The branch profile differs from how the till was set up (setup: cafe, TR; now: shop, KE). Tables, payment types and products didn’t change: the floor plan and bar screen aren’t used in a shop, payment types are edited in Admin › Payment methods'],
+      [{ title: 'Şube profili kurulumdan farklı', body: `${kurulum}. Kafeden kalanlar mağazada uygulanmaz, kayıtları yerinde: 2 etkin happy hour fiyata binmez`.slice(0, 240) }, 'The branch profile differs from the setup. The branch profile differs from how the till was set up (setup: cafe, TR; now: shop, KE). Tables, payment types and products didn’t change: the floor plan and bar screen aren’t used in a shop, payment types are edited in Admin › Payment methods. What is left from the cafe isn’t used in the shop…'],
+    ] as const)
+      expect(uyariMetni('en', `Telefon bildirimi gönderilemedi (kuyruk doldu): ${n.title}. ${n.body}`, null, true)).toBe(`The phone notification couldn’t be sent (too many were waiting): ${ceviri}`);
+    // Tanınmayan bildirim yarım çevrilmez
+    const eski = 'Telefon bildirimi gönderilemedi (kuyruk doldu): Kasa fazla: KSh 500. Eski sürümün cümlesi';
+    expect(uyariMetni('en', eski, null, true)).toBe(eski);
+  });
+
+  it('anlaşılmayan şube profilinin her nedeni İngilizce', () => {
+    const iyi = { v: 1, ulke: 'KE', isTuru: 'perakende', paraBirimi: 'KES', dil: 'en' };
+    for (const ham of ['x', { ...iyi, v: 0 }, { ...iyi, ulke: 'XX' }, { ...iyi, isTuru: 'x' }, { ...iyi, paraBirimi: 'XXX' }, { ...iyi, dil: 'xx' }, { ...iyi, vergi: {} }]) {
+      const r = profilOku(ham);
+      const neden = r.durum === 'gecersiz' ? r.neden : '';
+      expect(uyariMetni('en', `Asil yönetim panelinden gelen şube profili anlaşılmadı (${neden}); eldeki profil korundu`), neden).toMatch(/^The branch profile from the Asil admin panel wasn’t understood \([a-zA-Z’ ]+\); the current profile was kept$/);
+    }
+  });
+
+  it('canlı uyarı: iki sözcüklü ad olayın kullanıcısından, ürüne ve müşteriye karışmaz', () => {
+    const personel = [{ id: 'u1', name: 'Amina' }, { id: 'u2', name: 'Amina Kaya' }];
+    const olay = (message: string, byUserId?: string) => olayUyarisi('en', { message, byUserId }, personel, true);
+    expect(olay('Amina Kaya Bath Towel fiyatını KSh 600 yerine KSh 500 girdi (#12)', 'u2')).toBe('Amina Kaya entered KSh 500 instead of KSh 600 as the price of Bath Towel (#12)');
+    expect(olay('Amina Kaya Bath Towel fiyatını KSh 600 yerine KSh 500 girdi (#12)', 'u1')).toBe('Amina entered KSh 500 instead of KSh 600 as the price of Kaya Bath Towel (#12)');
+    expect(olay('Amina Kaya Brian Otieno açık hesabından alınan KSh 1,890 M-Pesa tahsilatını iptal etti (wrong till)', 'u2')).toBe('Amina Kaya voided a KSh 1,890 M-Pesa collection from Brian Otieno’s account (wrong till)');
+    expect(olay('Amina Kaya M-Pesa işlem kodunu değiştirdi: Zorunlu → Sorulmaz', 'u2')).toMatch(/^Amina Kaya changed the transaction code setting of M-Pesa: /);
+    expect(olayUyarisi('tr', { message: 'Otomatik gün sonu alındı (Z 3)' }, personel)).toBe('Otomatik gün sonu alındı (Z 3)');
+  });
+
+  it('ayar adları ve uzaktan işlemin özeti kaynaktaki listeyle aynı', () => {
+    const alanlar = Object.fromEntries((Object.keys(tr) as DilAnahtari[]).filter((k) => k.startsWith('ayarFarki.alan.')).map((k) => [k.slice('ayarFarki.alan.'.length), tr[k]]));
+    for (const [k, ad] of Object.entries(SETTING_LABEL)) expect(alanlar[k], k).toBe(ad);
+    const red = (ozet: string) => uyariMetni('en', `Uzaktan (parolalı giriş) isteği reddedildi: ${ozet}. Neden: Kasada uzaktan yönetim kapalı`, null, true);
+    for (const o of [
+      komutOzeti('gun.sonu', { not: '' }),
+      komutOzeti('gun.sonu', { not: '', acik: 'iptal' }),
+      komutOzeti('personel.duzenle', { id: 'p1', ad: 'Brian', rol: 'kasiyer', aktif: false }, { personel: { p1: 'Brian Otieno' } }),
+      komutOzeti('ayar.kapanis', { kapanis: '01:00', otomatik: { acik: true, saat: 2 } }),
+      komutOzeti('urun.kaldir', { id: 'u1' }, { urun: { u1: 'Bath Towel' } }),
+    ]) {
+      expect(red(o), o).toContain('Remote request rejected');
+      expect(red(o), o).not.toMatch(TURKCE_HARF);
     }
   });
 

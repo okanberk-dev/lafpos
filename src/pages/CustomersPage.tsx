@@ -462,8 +462,9 @@ export default function CustomersPage() {
     // Innex: zeminde iki beyaz kart (liste ve kayıt), Masalar ekranıyla aynı iskelet. Telefon ve tablette biri
     // görünür: liste ya da seçilen müşteri (geri düğmesiyle listeye dönülür); iki kaydırma alanı iç içe sıkışmaz
     // Kitin sahnesi: sahnede iki yaprak (liste ve kayıt)
+    // Çok kısa ekranda (küçük telefon, deneme şeridi) başlık ile arama sığmazsa yaprak kayar, liste en az 160 px kalır
     <div className="lp-stage lg:flex-row lg:gap-4">
-      <aside className={cn('lp-leaf flex min-h-0 flex-col overflow-hidden lg:w-[400px] lg:flex-none', selected ? 'max-lg:hidden' : 'flex-1')}>
+      <aside className={cn('lp-leaf flex min-h-0 flex-col overflow-hidden max-lg:overflow-y-auto lg:w-[400px] lg:flex-none', selected ? 'max-lg:hidden' : 'flex-1')}>
         <div className="space-y-3 p-4 pb-3">
           <PageHeader
             title={tt('musteriler.baslik')}
@@ -478,7 +479,7 @@ export default function CustomersPage() {
           <BorcBasligi sekme={sekme} onSekme={setSekme} ozet={ozet} />
           <SearchInput value={q} onChange={setQ} label={tt('musteri.ara')} placeholder={tt('musteriler.araIpucu')} />
         </div>
-        <ul className="scroll-thin min-h-0 flex-1 divide-y divide-[var(--admin-divider)] overflow-y-auto">
+        <ul className="scroll-thin min-h-0 flex-1 divide-y divide-[var(--admin-divider)] max-lg:min-h-40 overflow-y-auto">
           {aktif.isPending && (
             <li>
               <ListSkeleton rows={8} className="p-4" />

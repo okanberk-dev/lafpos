@@ -6,6 +6,7 @@ import { PLATFORM_LABEL } from '@shared/platforms';
 import { islemKoduAcik, mobilParaAcik } from '@shared/profil';
 import { type IslemKoduAyari, islemKoduSorulur } from '@shared/islem-kodu';
 import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { type Dil, VARSAYILAN_DIL } from '@shared/dil';
 import { useEk, useKapi } from '@/lib/profilKapisi';
@@ -144,7 +145,7 @@ export default function PaymentsAdmin() {
       const body = { ...(rest.kind === 'yemek' ? { ...rest, collectVia } : rest), ...kodlu };
       if (id) await patch(`/admin/payment-methods/${id}`, body);
       else await post('/admin/payment-methods', body);
-      toast.ok(tt('odemeTurleri.kaydedildi', { ad: edit.name }));
+      toast.ok(tt('odemeTurleri.kaydedildi', { ad: hazirAd('odeme', edit.name) }));
       setEdit(null);
       refresh();
     } catch (e) {
@@ -157,7 +158,7 @@ export default function PaymentsAdmin() {
   const setActive = async (m: Method, active: boolean) => {
     try {
       await patch(`/admin/payment-methods/${m.id}`, { active });
-      toast.ok(tt(active ? 'odemeTurleri.etkinlestirildi' : 'odemeTurleri.kapatildi', { ad: m.name }), { action: { label: tt('odemeTurleri.geriAl'), run: () => void setActive(m, !active) } });
+      toast.ok(tt(active ? 'odemeTurleri.etkinlestirildi' : 'odemeTurleri.kapatildi', { ad: hazirAd('odeme', m.name) }), { action: { label: tt('odemeTurleri.geriAl'), run: () => void setActive(m, !active) } });
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -169,7 +170,7 @@ export default function PaymentsAdmin() {
     if (m.collectVia === to) return;
     try {
       await patch(`/admin/payment-methods/${m.id}`, { collectVia: to });
-      toast.ok(tt(to === 'harici' ? 'odemeTurleri.telefondanAliniyor' : 'odemeTurleri.postanAliniyor', { ad: m.name }), { action: { label: tt('odemeTurleri.geriAl'), run: () => void setCollect({ ...m, collectVia: to }, m.collectVia) } });
+      toast.ok(tt(to === 'harici' ? 'odemeTurleri.telefondanAliniyor' : 'odemeTurleri.postanAliniyor', { ad: hazirAd('odeme', m.name) }), { action: { label: tt('odemeTurleri.geriAl'), run: () => void setCollect({ ...m, collectVia: to }, m.collectVia) } });
       refresh();
     } catch (e) {
       toast.err(errorMessage(e));
@@ -180,9 +181,9 @@ export default function PaymentsAdmin() {
   // hizasından başlar)
   const named = (m: Method) => (
     <span className="min-w-0">
-      <span className={cn('block font-medium md:whitespace-nowrap', m.active ? 'text-[var(--admin-text)]' : 'text-[var(--admin-text-soft)]')}>{m.name}</span>
+      <span className={cn('block font-medium md:whitespace-nowrap', m.active ? 'text-[var(--admin-text)]' : 'text-[var(--admin-text-soft)]')}>{hazirAd('odeme', m.name)}</span>
       {/* Tür adla aynıysa yinelenmez ("Nakit / Nakit") */}
-      {kindName(tt, m.kind) !== m.name && <span className="block text-xs text-[var(--admin-text-mute)] md:whitespace-nowrap">{kindName(tt, m.kind)}</span>}
+      {kindName(tt, m.kind) !== hazirAd('odeme', m.name) && <span className="block text-xs text-[var(--admin-text-mute)] md:whitespace-nowrap">{kindName(tt, m.kind)}</span>}
     </span>
   );
   const columns: Column<Method>[] = [
@@ -208,7 +209,7 @@ export default function PaymentsAdmin() {
           // Segment sütunda daralmaz (kendi kaydırıcısında "Telefondan" gizlenirdi): sütun ona göre genişler. Altında seçili
           // yolun bu kurulumda ne yaptığı; eşleme ya da uygulama eksikse uyarı rengi
           <span className="flex flex-col items-start gap-1" title={sunucuMetni(dil, TAHSILAT_YOLU_LABEL[m.collectVia])}>
-            <Segmented label={tt('odemeTurleri.yolEtiketi', { ad: m.name })} value={m.collectVia} onChange={(v) => void setCollect(m, v)} options={viaSecenekleri(dil)} className="max-w-none shrink-0 overflow-visible" />
+            <Segmented label={tt('odemeTurleri.yolEtiketi', { ad: hazirAd('odeme', m.name) })} value={m.collectVia} onChange={(v) => void setCollect(m, v)} options={viaSecenekleri(dil)} className="max-w-none shrink-0 overflow-visible" />
             <ViaNote m={m} className="max-w-[18rem]" />
           </span>
         ) : (
@@ -269,7 +270,7 @@ export default function PaymentsAdmin() {
           )}
           actions={(m) => (
             <ActionMenu
-              label={tt('odemeTurleri.eylemler', { ad: m.name })}
+              label={tt('odemeTurleri.eylemler', { ad: hazirAd('odeme', m.name) })}
               items={[
                 { key: 'duzenle', label: tt('odemeTurleri.duzenle'), icon: <Pencil />, onSelect: () => openEdit({ ...m }) },
                 // Telefonda satır tek düğme (içinde segment olmaz): yol eylem menüsünden değişir
@@ -295,7 +296,7 @@ export default function PaymentsAdmin() {
         open={!!edit}
         onClose={() => setEdit(null)}
         label={tt('odemeTurleri.tekil')}
-        title={edit?.id ? edit.name.trim() || tt('odemeTurleri.tekil') : tt('odemeTurleri.yeni')}
+        title={edit?.id ? hazirAd('odeme', edit.name.trim()) || tt('odemeTurleri.tekil') : tt('odemeTurleri.yeni')}
         subtitle={tt('odemeTurleri.altBaslik')}
         footer={
           <>
@@ -316,7 +317,7 @@ export default function PaymentsAdmin() {
                 {tt('odemeTurleri.kasaDugmesi')}
               </h3>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={tt('odemeTurleri.form.ad')} className="sm:col-span-2" required error={tried ? nameError : null}>
+                <Field label={tt('odemeTurleri.form.ad')} className="sm:col-span-2" required error={tried ? nameError : null} hint={hazirAd('odeme', edit.name.trim()) !== edit.name.trim() ? tt('odemeTurleri.form.adGorunen', { ad: hazirAd('odeme', edit.name.trim()) }) : undefined}>
                   <Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus={!edit.id && fine} placeholder={tt('odemeTurleri.form.adOrnek')} />
                 </Field>
                 <Field label={tt('odemeTurleri.form.tur')}>
@@ -351,7 +352,7 @@ export default function PaymentsAdmin() {
                         görünür. Etiketin adına karışmaz (aria-hidden) */}
                     <span aria-hidden="true" className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-surface pl-1.5 pr-3 text-sm font-semibold text-ink pointer-coarse:h-11 [[data-area=admin]_&]:pointer-fine:h-9">
                       <KindTile kind={edit.kind} color={edit.color} small />
-                      <span className="min-w-0 truncate">{edit.name.trim() || kindName(tt, edit.kind)}</span>
+                      <span className="min-w-0 truncate">{hazirAd('odeme', edit.name.trim()) || kindName(tt, edit.kind)}</span>
                     </span>
                   </span>
                 </Field>

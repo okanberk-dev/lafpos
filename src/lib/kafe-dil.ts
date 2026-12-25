@@ -2,10 +2,11 @@ import type { Dil, DilAnahtari } from '@shared/dil';
 import { cevir, etkinDil, sozlukteVar, t, tr, VARSAYILAN_DIL } from '@shared/dil';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
+import { type HazirTur, hazirAdi, nedenYazisi } from '@shared/rapor-dili';
 import type { CallId } from '@shared/service-mode';
 import type { CompKind } from '@shared/types';
 import { kuryeParasi, paketOdemesi } from './paket-odemesi';
-import { paketNotu, sunucuMetni } from './sunucu-metni';
+import { etkinMagaza, paketNotu, sunucuMetni } from './sunucu-metni';
 
 /**
  * Kafe ekranlarının ortak adları kişinin dilinde (docs/10-DIL.md). Ortak kütüphanedeki Türkçe sabitler (shared/comp.ts,
@@ -136,58 +137,15 @@ export const cagriNedeni = (neden: string): string => t(neden === 'waiter' ? 'ca
 
 // ─── Hazır adlar ────────────────────────────────────────────────────────────
 
-/** `odeme`: ödeme türü · `neden`: iptal, indirim, ikram, ödenmez, zayi nedenleri · `boy`: boy adı */
-export type HazirTur = 'odeme' | 'neden' | 'boy';
-
-let hazirlar: Map<string, DilAnahtari> | null = null;
-
 /**
  * Kurulumun yazdığı ad (ödeme türü, neden, boy) hâlâ kurulumdaki gibiyse kişinin dilinde gösterilir: "Nakit" → "Cash".
- * İşletmenin değiştirdiği ya da eklediği ad veridir, olduğu gibi kalır. Yalnız gösterim: sunucuya, fişe ve rapora hep
- * kayıttaki ad gider
+ * İşletmenin değiştirdiği ya da eklediği ad veridir, olduğu gibi kalır. Yalnız gösterim: sunucuya, fişe ve kayda hep
+ * kayıttaki ad gider (indirilen rapor da kişinin dilinde: shared/rapor-dili.ts)
  */
-export function hazirAd(tur: HazirTur, ad: string): string {
-  if (turkce()) return ad;
-  hazirlar ??= new Map((Object.keys(tr) as DilAnahtari[]).filter((k) => k.startsWith('hazirAd.')).map((k) => [`${k.split('.')[1]}:${tr[k]}`, k]));
-  const k = hazirlar.get(`${tur}:${ad}`);
-  return k ? t(k) : ad;
-}
+export const hazirAd = (tur: HazirTur, ad: string): string => hazirAdi(etkinDil(), tur, ad, etkinMagaza());
 
-const PLATFORMLAR = new Set<string>(Object.values(PLATFORM_LABEL));
-
-/** Nedeni kişi değil sunucu yazdıysa (kalem iadesi, platformun ve sitenin iptali); sıra önemli: dar kalıp önce */
-const YAZILAN: DilAnahtari[] = [
-  'hazirAd.yazilan.sitede',
-  'hazirAd.yazilan.kasadaOdendi',
-  'hazirAd.yazilan.adisyonIptali',
-  'hazirAd.yazilan.fisIptal',
-  'hazirAd.yazilan.iade',
-  'hazirAd.yazilan.platformIptalNeden',
-  'hazirAd.yazilan.platformIptal',
-  'hazirAd.yazilan.kampanya',
-];
-let yazilanlar: { anahtar: DilAnahtari; re: RegExp; adlar: string[] }[] | null = null;
-
-/**
- * Kayıttaki neden ekranda: hazır neden (`hazirAd`), sunucunun yazdığı neden ("İade: …", "Getir Yemek iptal etti: …") ve
- * içindeki neden kişinin dilinde; kişinin yazdığı neden olduğu gibi. Yalnız gösterim, `hazirAd` gibi
- */
-export function nedenAdi(neden: string): string {
-  if (turkce()) return neden;
-  const hazir = hazirAd('neden', neden);
-  if (hazir !== neden) return hazir;
-  yazilanlar ??= YAZILAN.map((anahtar) => ({ anahtar, ...kalip(tr[anahtar]) }));
-  for (const { anahtar, re, adlar } of yazilanlar) {
-    const m = re.exec(neden);
-    if (!m) continue;
-    const degerler: Record<string, string> = {};
-    adlar.forEach((ad, i) => (degerler[ad] = m[i + 1]));
-    if (degerler.platform !== undefined && !PLATFORMLAR.has(degerler.platform)) continue;
-    if (degerler.neden !== undefined) degerler.neden = nedenAdi(degerler.neden);
-    return t(anahtar, degerler);
-  }
-  return neden;
-}
+/** Kayıttaki neden ekranda: hazır neden, sunucunun yazdığı neden ve içindeki neden kişinin dilinde; kişinin yazdığı olduğu gibi */
+export const nedenAdi = (neden: string): string => nedenYazisi(etkinDil(), neden, etkinMagaza());
 
 /** Neden alanında kişinin yazdığı metin ve düzeltmeye başlamadan önceki neden */
 export interface NedenYazimi {

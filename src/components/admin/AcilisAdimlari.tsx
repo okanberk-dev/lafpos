@@ -12,6 +12,7 @@ import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { type Ceviri, type Dil, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { gunAy } from '@/lib/rapor-bicim';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 
 /**
@@ -105,7 +106,7 @@ export function GirisAdimi({
       onDurum(r);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'ladmin_ulasilamadi') {
-        setAg(e.message);
+        setAg(errorMessage(e));
         setErtelenebilir(e.data.ertelenebilir === true);
       } else {
         setAg(null);
@@ -212,10 +213,10 @@ export function GirisAdimi({
 }
 
 /** Şube satırının durum yazısı */
-function satirYazisi(s: AcilisSubeDTO, t: Ceviri): string {
+function satirYazisi(s: AcilisSubeDTO, t: Ceviri, dil: Dil): string {
   if (s.buKasa) return t('kasaAcilis.sube.buKasa');
-  // Neden Yönetim konsolunun yazdığı (Türkçe): olduğu gibi
-  if (!s.secilebilir) return s.neden ?? t('kasaAcilis.sube.secilemez');
+  // Nedeni Yönetim konsolu yazar (Türkçe): bilinen neden ekranın dilinde
+  if (!s.secilebilir) return sunucuMetni(dil, s.neden) ?? t('kasaAcilis.sube.secilemez');
   return t('kasaAcilis.sube.kurulmamis');
 }
 
@@ -259,9 +260,9 @@ export function SubeAdimi({
       setAg(null);
       onDurum(r);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'ladmin_ulasilamadi') setAg({ mesaj: e.message, ertelenebilir: e.data.ertelenebilir === true });
+      if (e instanceof ApiError && e.code === 'ladmin_ulasilamadi') setAg({ mesaj: errorMessage(e), ertelenebilir: e.data.ertelenebilir === true });
       else if (e instanceof ApiError && e.code === 'ladmin_oturum_doldu') {
-        toast.warn(e.message);
+        toast.warn(errorMessage(e));
         onGiris(false);
       } else {
         setHata(errorMessage(e));
@@ -350,7 +351,7 @@ export function SubeAdimi({
                   <span className="min-w-0 flex-1">
                     <span className={cn('block font-semibold', s.secilebilir ? 'text-ink' : 'text-muted')}>{s.ad}</span>
                     <span className="mt-0.5 block text-xs leading-4 text-muted">
-                      {satirYazisi(s, t)}
+                      {satirYazisi(s, t, dil)}
                       {s.durum === 'kurulu' && s.sonGun ? ` · ${t('kasaAcilis.sube.sonGun', { gun: gunYazisi(s.sonGun, dil) })}` : ''}
                     </span>
                   </span>

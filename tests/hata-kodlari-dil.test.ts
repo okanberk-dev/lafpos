@@ -12,8 +12,8 @@ import { kaynakOku, metinler, sabitleriOku, tsDosyalari } from './ileti-metinler
  * (`kod`; bir kısmı çevrilmişse `kod.durum`): çevrilen listeden çıkar, yeni kod İngilizcesiyle gelir; liste yalnız kısalır
  */
 const KALAN = `
-  bad_id bad_remote_id bad_restaurant branch_key_required day_open.409 donus_engeli forbidden.403 inbox_full
-  invalid.400 license_inactive method no_chain_code no_plan not_configured.409 not_configured.503 nothing order_not_found
+  bad_id bad_remote_id bad_restaurant branch_key_required donus_engeli forbidden.403 inbox_full
+  invalid.400 license_inactive method no_chain_code no_plan not_configured.503 nothing order_not_found
   other_branch panel_key_invalid.503 pin_changed rate_limited.429 remote_id_not_yours replay
   untrusted_callback
 `

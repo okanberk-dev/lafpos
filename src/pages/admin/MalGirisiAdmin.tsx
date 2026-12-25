@@ -12,7 +12,8 @@ import { useBoot } from '@/lib/boot';
 import { onLive } from '@/lib/live';
 import { foldTr } from '@shared/search';
 import { toast } from '@/lib/toast';
-import { t, useDilDegeri, useT } from '@/lib/dil';
+import { t, useDilDegeri } from '@/lib/dil';
+import { useMagazaT } from '@/lib/magaza-dili';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 
@@ -38,7 +39,7 @@ const miktarMetni = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDi
  * Bölüm yalnız panele bağlı kasada görünür (sections.ts `panel`)
  */
 export default function MalGirisiAdmin() {
-  const t = useT();
+  const t = useMagazaT();
   const boot = useBoot();
   // Bölüm panele bağlı olmayan kasada menülerde yok; adresle açılırsa yalnız not (panele istek gitmez)
   if (!boot.integrations.lafmaliyetPush)
@@ -54,7 +55,7 @@ export default function MalGirisiAdmin() {
 }
 
 function MalGirisiFormu() {
-  const t = useT();
+  const t = useMagazaT();
   const dil = useDilDegeri();
   const qc = useQueryClient();
   const boot = useBoot();

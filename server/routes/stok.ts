@@ -69,7 +69,7 @@ stokRoutes.get('/depolar', (c) => c.json({ depolar: stokDepolari(db) }));
 /**
  * Stok listesinin CSV'si (Yönetim › Stok › CSV indir): ekrandaki süzgeçle (`q`, `durum`, `esik`, `depo`) bütün ürünler, adla
  * sıralı; yer seçiliyse "Kalan" o yerin adedi (sütunlar ve dosya adı aynı).
- * Sütunlar ürün, barkod, stok kodu, kalan, son hareket; maliyet, fiyat ve değer yok. Başlık indirenin ekranının dilinde (`dil`, yoksa şubenin); biçim şubenin:
+ * Sütunlar ürün, barkod, stok kodu, kalan, son hareket; maliyet, fiyat ve değer yok. Başlık ve dosya adı indirenin ekranının dilinde (`dil`, yoksa şubenin); biçim şubenin:
  * ana para birimli şubede Excel'in Türkçe ayarı, başka para birimli şubede virgül ayraç ve "2026-12-11 19:20"
  * (shared/report-csv.ts; formül koruması ikisinde de). Hiç hareketi olmayan ürünün kalanı 0, son hareketi boş. Satır en
  * çok STOK_CSV_SATIR: aşılınca dosya kesilmez, 422 ile söylenir. Kapı listeyle aynı (mağaza kapısı ve `stok.yonet`)
@@ -81,15 +81,13 @@ stokRoutes.get('/export.csv', (c) => {
   const profil = kasaProfili();
   const para = subeParasi(profil);
   const bicim = para ? csvBicimi(para.kesir) : TR_CSV;
-  const dil = fisDili(profil);
+  const dil = csvDili(c.req.query('dil'), fisDili(profil));
   const b = (k: DilAnahtari) => cevir(dil, k);
-  const basligi = csvDili(c.req.query('dil'), dil);
-  const baslik = (k: DilAnahtari) => cevir(basligi, k);
   const tablo: CsvValue[][] = [
-    [baslik('stok.csv.urun'), baslik('stok.csv.barkod'), baslik('stok.csv.stokKodu'), baslik('stok.csv.kalan'), baslik('stok.csv.sonHareket')],
+    [b('stok.csv.urun'), b('stok.csv.barkod'), b('stok.csv.stokKodu'), b('stok.csv.kalan'), b('stok.csv.sonHareket')],
     ...satirlar.map((s) => [s.name, s.barcode ?? '', s.sku ?? '', s.qty, s.tracked && s.updatedAt != null ? bicim.tarih(s.updatedAt) : '']),
   ];
-  // Dosya adı şubenin dilinde ve ASCII: "asilpos-stok-az-kalan-3-2026-12-21.csv", "asilpos-stock-low-stock-3-2026-12-21.csv"
+  // Dosya adı indirenin dilinde ve ASCII: "asilpos-stok-az-kalan-3-2026-12-21.csv", "asilpos-stock-low-stock-3-2026-12-21.csv"
   // Panelden eşik geldiyse liste tek bir sayının listesi değildir: adda sayı yok
   const durum = q.durum ? `-${b(`stok.csv.dosyaDurum.${q.durum}`)}${q.durum === 'az' && !panelEsigiVar(db) ? `-${q.esik ?? STOK_ESIK_VARSAYILAN}` : ''}` : '';
   c.header('content-type', 'text/csv; charset=utf-8');

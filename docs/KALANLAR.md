@@ -162,9 +162,18 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
 - **Denemeyi uzaktan bitirme (0.118.0, #460):** mağazanın sahibi denemeyi AsilPOS Uzaktan'dan bitirir; yalnız deneme satışları
   silinir, sayımlar ve stok kalır. Uzaktan yedek geri yükleme, kafenin denemesi ve tek deneme gününü silme kapsamda değil.
   Mağazada düzeltilecek Uzaktan sözleri: gün sonu kartındaki "kafe", sayfanın alt başlığındaki "servis modu", patron panelinde deneme kasasının "Canlı" rozeti, dil seçilmemişken iki dilli ekranlar.
+- **Mağaza kasası İngilizcede eksiksiz, yazıldı** (0.121.0, göç yok; dal `magaza-ingilizce-kasa`, #461): İngilizce gören kişi kasa
+  ekranlarında, bildirimlerde, Denetim kaydında, raporlarda, panoya kopyalanan metinde ve indirilen dosyalarda Türkçe söz görmez;
+  mağazada menü, hesap ve garson yerine ürün, satış ve kasiyer yazar. Kayıt, fiş, panele giden gövde ve kafelerin Türkçe ekranı
+  değişmedi. İndirilen dosyanın sabit değerleri de kişinin dilinde (kural değişikliği, `docs/10-DIL.md` §6). İngilizcesi olmayan
+  yeni sunucu cümlesi testten geçmez. Gerçek mağaza kasasında bakılacak: eski kayıtlarla Denetim kaydı ve bir CSV'nin Excel'de açılışı.
+  Kalan iki dilim, sırayla:
+  - **AsilPOS Uzaktan (`uzaktan-ingilizce`):** telefon bildirimleri ve geçmişi, seçim yapmamış mağaza yöneticisinin hesap ekranlarının
+    dili, giriş sayfasının tarihi, kasiyerin rol adı, mağazada geçmeyen sözler ("servis modu", "masalar ve bar"), denemedeki
+    kasanın "Canlı" rozeti, isteğin özeti ve ret nedeni (kasanın sözlüğünde `komut.*` ve `sunucu.uzaktanRed.*` hazır).
+  - **Açılış ve kurulum (`acilis-kurulum-ingilizce`):** Windows kurulumunun, güncellemenin ve ilk açılışın iletileri.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
-  1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
-     güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
+  1. **Dilin kalan dalgaları:** yukarıdaki iki dilim (AsilPOS Uzaktan; açılış ve kurulum). `docs/10-DIL.md`.
   2. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar

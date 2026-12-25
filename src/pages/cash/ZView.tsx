@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { roundHalfUp, tl, tlKesin } from '@shared/money';
 import { cevir, type DilAnahtari } from '@shared/dil';
+import { kisiYazisi } from '@shared/rapor-dili';
 import { recipientShown } from '@shared/teslim';
 import { fmtDateLong, fmtDateTime, fmtDateTimeYerel, fmtTime, istanbulParts } from '@shared/time';
 import type { BusinessDayDTO, ZSummary } from '@shared/types';
@@ -88,7 +89,7 @@ export function ZView({ day, summary, lafmaliyet, title, siliniyor = false, chil
       toast.err(wa.error ? errorMessage(wa.error) : t('kasa.z.metinAlinamadi'));
       return;
     }
-    if (!(await copyText(text))) return;
+    if (!(await copyText(text, t('ui.kopyalanamadi')))) return;
     setWaCopied(true);
     setTimeout(() => setWaCopied(false), 2000);
   };
@@ -217,7 +218,7 @@ export function ZView({ day, summary, lafmaliyet, title, siliniyor = false, chil
             {/* Ödenmez dökümü kişiyle (kimin adına); eski Z'lerde yok. Personel adı maliyet yetkisi olmayana "Personel" */}
             {(summary.odenmezPeople ?? []).map((p) => (
               <li key={`${p.kind ?? 'yok'}:${p.id ?? p.name}`} className="flex justify-between gap-3 py-1.5 pl-8 pr-4 text-[13px] text-muted">
-                <span className="min-w-0 truncate">{t('kasa.z.adina', { ad: p.name, adet: p.qty })}</span>
+                <span className="min-w-0 truncate">{t('kasa.z.adina', { ad: kisiYazisi(dil, p.name), adet: p.qty })}</span>
                 <span className="tabular whitespace-nowrap">{tl(p.amount)}</span>
               </li>
             ))}

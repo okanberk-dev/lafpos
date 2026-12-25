@@ -458,7 +458,7 @@ describe('Kenya kasası', () => {
     expect(yuk).not.toContain('reference');
     const csv = await h.call<string>('mudur', 'GET', `/cash/days/${gun.day.id}/islem-kodlari.csv`);
     expect(csv.status).toBe(200);
-    expect(csv.headers.get('content-disposition')).toMatch(/asilpos-islem-kodlari-\d{4}-\d{2}-\d{2}\.csv/);
+    expect(csv.headers.get('content-disposition')).toMatch(/asilpos-transaction-codes-\d{4}-\d{2}-\d{2}\.csv/);
     const satirlar = csv.json.replace(/^﻿/, '').trim().split('\r\n');
     // Başlık şubenin dilinde (Kenya: İngilizce); sayı ve tarih şubenin biçiminde: virgül ayraç, noktalı ondalık, binlik
     // ayraçsız, KES'te kesir yok, tarih "2026-12-11 19:20" (İngilizce Excel sayıyı sayı olarak okur)
@@ -467,11 +467,14 @@ describe('Kenya kasası', () => {
     expect(mpesa).toBeDefined();
     expect(mpesa).toMatch(/^REQ0000001,M-Pesa,Mobile money,\d+,\d{4}-\d{2}-\d{2} \d{2}:\d{2},/);
     expect(satirlar).toHaveLength(liste.rows.length + 1);
-    // Türkçe ekrana Türkçe başlık; satırlar aynı
+    // Türkçe ekrana Türkçe başlık
     const turkce = await h.call<string>('mudur', 'GET', `/cash/days/${gun.day.id}/islem-kodlari.csv?dil=tr`);
     const satirlarTr = turkce.json.replace(/^\uFEFF/, '').trim().split('\r\n');
     expect(satirlarTr[0]).toBe('Kod,Tür,Cins,Tutar,Saat,Kasiyer,Satış,Durum');
-    expect(satirlarTr.slice(1)).toEqual(satirlar.slice(1));
+    // Cins ve "Tahsilat" da indirenin dilinde; kod, tür adı, tutar, tarih ve sıra aynı
+    const ingilizce = (s: string) => s.replace(',Kart,', ',Card,').replace(',Mobil para,', ',Mobile money,').replace(',Tahsilat,', ',Account payment,');
+    expect(satirlarTr.slice(1).map(ingilizce)).toEqual(satirlar.slice(1));
+    expect(satirlarTr.join()).toContain(',Mobil para,');
   });
 
   // Değişkenle: sunucu tsconfig'i (jsx yok) .tsx'i çözmeye kalkmaz
