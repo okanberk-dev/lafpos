@@ -503,7 +503,7 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
   - **Çözünürlüğünü söylemeyen yazıcı (0.115.0):** sırayla yazıcının yanıtına, kişinin yanıtına, yazıcının adına bakılır. Yazıcı
     yanıt vermediyse "Etiketi hizala" ve deneme etiketinden sonra etiketin nasıl çıktığı sorulur. Çerçeve etiketin dört
     kenarına yakınsa **Düzgün**; küçük kaldıysa etiket 300 dpi, taştıysa 203 dpi yeniden basılır ve yine sorulur. **Düzgün
-    değil** bir şey basmaz, öğrenilen dili ve çözünürlüğü silmez: Etiketi hizala, sonra Yazıyı kaydır. Dil yanlış
+    değil** bir şey basmaz, öğrenilen dili ve çözünürlüğü silmez, etiketin nasıl çıktığını sorar (aşağıda). Dil yanlış
     öğretildiyse (hiç etiket çıkmıyorsa) **Bu yazıcıyı bırak**'a basılıp yazıcı yeniden seçilir. Yanıt yalnız son deneme
     etiketini basan yazıcıya yazılır; başka yazıcı seçilince soru kalkar. Adı da çözünürlük söylemeyen yazıcıya ürün etiketi, biri
     "Düzgün" diyene kadar gitmez. Yanıt USB kapısı değişince kalır. TSPL yazıcılarına sorulmaz, hep 203 dpi basılır.
@@ -513,6 +513,42 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
   - **Fişler için seçilmiş Zebra'ya hiçbir bayt gitmez,** başka USB kapısına takılsa da, etiket yazıcısı seçimi
     kaldırılsa ya da değişse de. O olup olmadığı anlaşılmayan yazıcı kendiliğinden bağlanmaz, kartta sorulur. Fiş yazıcısı
     değiştirilince Zebra çıkarılıp takılmadan bağlanır.
+  - **Düzgün çıkmayan etiket (0.120.0):** dili bilinmeyen yazıcıda önce öbür dil denenir. Dili bilinende etiketin nasıl
+    çıktığı seçilir. **Boş:** rulo ters takılı ya da yazıcı şerit ister (tırnak çizgisi iz bırakmıyorsa). **Harfler ve
+    işaretler:** yazıcı başka dile ayarlı, Zebra Setup Utilities ile ZPL'e alınır. **Kaymış ya da bölünmüş:** Etiketi hizala,
+    sonra Yazıyı kaydır; yine kaymışsa Yazıcı ayarı › **Yazıcının kendi kaydırmasını yok say** (her etikete `^LT0` ekler,
+    yazıcının kalıcı ayarına dokunmaz; yazıcının kaydında durur, başka yazıcıya geçmez).
+  - **Kâğıt bitince beklemek (0.120.0; `server/lib/etiket-bellek.ts`):** Zebra gelen etiketleri belleğine alır ve kaç etiketinin
+    kaldığını söyler (`~HS`). Takılalı bir kez bile söylemişse: içinde beşten az etiket kalınca sıradaki öbek gider, durdurulunca
+    en çok on etiket daha çıkar (önceki işlerin yazıcıda bekleyenleri dahil). Susarsa (kâğıt ya da şerit bitince, kapak
+    açılınca, kafa ısınınca öyle yapar) hiçbir şey gönderilmez; nedeni USB kapısından, sonra hata listesinden (`~HQES`)
+    okunur, düzelince baskı sürer. Hiç söylemeyen Zebra öbür yazıcılar gibidir; iş kâğıtsızken başladıysa ya da
+    sürdürüldüyse rulo takılınca yazıcıya bir kez daha sorulur. USB kapısı hata bildiriyorsa (kapak açık) hata listesi hemen
+    okunur: neden yazıyorsa iş bekler, yazmıyorsa hata kalkınca yeniden sorulur.
+  - **Yazıcıdaki etiketin fiyatı değişirse** önce bellek silinir (`~JA`), boş olduğunu yazıcı söyleyene dek yeni etiket gitmez.
+    Yazıcı yanıt verdiği, bir neden söylemediği halde sayısı 5 saniye hiç değişmezse boş sayılır, baskı sürer. Silme komutu
+    gitmezse iş yarıda kalır, durdurulduysa kapanır. Deneme etiketinin yazımı takılıyken fiyat değişirse yazım bırakılır:
+    yazıcı kapatılıp açılır. Bellek silindikten sonra basılan deneme etiketi, yazıcı ondan çoğunu saymıyorsa silinmez.
+    Değişen ürün listelenir, kendiliğinden basılmaz. Süren işin öbür etiketleri yeniden gider: birkaçı iki kez çıkabilir, ekran
+    en çok kaç olduğunu yazar. Yarıda kalan işte son etiketler için "çıkmadı" denince de bellek önce silinir, rulo takılı
+    olmasa da; sonra yeniden basılır. "Çıktı" denen etiketleri yazıcı hâlâ sayıyorsa izlenirler, yeniden sorulmazlar.
+    Kapanan işin silinenleri listelenir, **Kalan etiketleri listeye ekle** ile basılır. Silinenler ve çıktığı bilinmeyenler,
+    kişi kartı kapatana ya da ürünü listeye alana dek sonraki işlerin kartında da yazar; kapatılan kart, yazıcıdaki
+    etiketlerinden biri sonradan silinirse yeniden görünür.
+  - **İş, son etiket gidince kapanır;** yazıcıda kalanları arkada izlenir (`sync_state` `etiket.bellek`, sunucu yeniden açılınca
+    da). Yeni iş ya da deneme etiketi izlemeyi bitirir, beklemez. Yazıcı kapanırsa ya da sayacı nedensiz 5 saniye durursa
+    etiketlerin çıktığı bilinmez: ekran adıyla yazar, çıktı saymaz. Yazıcının sustuğu ya da neden söylediği süre bu beş
+    saniyeye girmez; o sırada son etiket de çıkmış sayılmaz (yarım kalan etiket sonra baştan basılır).
+  - **Etiketi varken çıkarılıp takılan yazıcı** bekleyenleri tutuyor olabilir: arada deneme etiketi basılsa da izlenirler.
+    Seri numarası olmayan yazıcı başka USB kapısına takılınca da kimliğinden tanınır, izleme sürer. Köprü programı düşüp geri
+    gelince de yazıcı çıkarılmış gibi yeniden sorulur: o sırada kapatılıp açıldıysa bekleyenlerin çıktığı bilinmez denir.
+    Yalnız sonradan gönderileni sayan yazıcıda öncekilerin çıktığı bilinmez. Takıldıktan sonra hiçbir soruya yanıt vermez ve
+    nedeni de okunamazsa 30 saniye beklenir; sonra bekleyenlerin çıktığı bilinmez denir, baskı hiç söylemeyen Zebra'daki gibi
+    sürer.
+  - **Sonraki iş bir saniyeden önce başlar,** sayacı duran yazıcıda da: ilk etiketi gider. Yavaş basan yazıcının sayacı da o
+    kadar durabildiği için ilk öbeğin kalanı, sayaç nedensiz 5 saniye durunca ya da yazıcıda beşten az etiket kalınca gider.
+    Hata sorusunu yanıtlamayan yazıcı bağlanırken öğrenilir. Tek istisna, yazıcı bağlanırken (ilk saniyelerde ya da
+    kâğıtsızken) başlayan iş: soru ondan sonraya kalır, o bağlantıda bir kez en çok iki saniye bekletebilir.
   - **Dar kafalı modeller:** ZD410, ZD411, ZD611 ve LP/TLP 2824 en çok 56 mm, QLn220, iMZ220, ZQ310 ve ZQ610 en çok 48 mm
     basar (56 mm'likler 300 dpi'da 54 mm). Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
 
@@ -531,7 +567,7 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
   gönderilmez, nedeni yazar. Etiket bitmişse gönderilir (arasını bilmeyen yazıcı da "etiket yok" der, çaresi hizalamadır) ve
   ekran ruloyu taktırır.
 - **Etiketteki fiyat:** ürün yazıcıya gitmeden hemen önce kasadan yeniden okunur. Ekranda görülenden başkaysa o ürün
-  basılmaz ve listelenir. Yazıcıya gitmiş etiket geri alınmaz: kâğıt beklerken fiyatı değişen ürünün çıkan etiketleri
+  basılmaz ve listelenir. Yazıcıya gitmiş etiket (kaç etiketinin kaldığını söyleyen Zebra dışında, yukarıda) geri alınmaz: kâğıt beklerken fiyatı değişen ürünün çıkan etiketleri
   sayısıyla listelenir (iş durdurulsa da; etiketlerinin hepsi gitmiş ürün de, iş bitmeden fiyatı değiştiyse), kullanılmaz ve
   yeniden basılır (**Bunları listeye ekle**).
   Gün kapalıyken panelde değişen fiyat için ekrandaki **Ürünleri yenile**.
@@ -562,9 +598,12 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
 - **Köprü** (`server/lib/etiket-kopru.ts`): sunucunun açtığı küçük bir PowerShell süreci, klasörü veri klasöründeki
   `etiket-kopru`; özellik açılınca başlar, kapanınca durur, kafede hiç çalışmaz. Windows dışında ekran bunu söyler.
 - **Deneme yazıcısı:** `ASILPOS_ETIKET_SANAL=1` (TSPL) `zpl203` (203 dpi Zebra) ya da `zpl300` (çözünürlüğünü söylemeyen
-  Zebra; 300 dpi sorusu bununla denenir) ile sunucu gerçek yazıcı aramaz, giden baytları veri klasöründeki `etiket-sanal.bin`'e ekler (geliştirme, demo ve e2e). Denetim: `tests/etiket-kasa.test.ts`, `tests/etiket-kopru.test.ts`,
+  Zebra; 300 dpi sorusu bununla denenir) ile sunucu gerçek yazıcı aramaz, giden baytları (Zebra'da kâğıda çıkanı)
+  veri klasöründeki `etiket-sanal.bin`'e ekler (geliştirme, demo ve e2e). Yanına konan `etiket-sanal.bin.kagit` Zebra'nın
+  rulosunda kalan etiket sayısıdır: 0'da kâğıt biter, dosya silinince rulo takılmış olur. Denetim: `tests/etiket-kasa.test.ts`,
+  `tests/etiket-bekleme.test.ts`, `tests/etiket-kopru.test.ts`,
   `tests/etiket-cizim.test.ts`, `tests/etiket-ekrani.test.ts` ve `e2e/perakende.mjs` `etiketAkisi`,
-  `etiketZebra`, `etiketCozunurluk`.
+  `etiketZebra`, `etiketBekleme`, `etiketCozunurluk`.
 
 Mağazanın fiyatsız hediye fişi (0.95.0; `print.tsx` `HediyeFisi`) aynı iki yoldan ve aynı payla basılır; KDV ayarına bakmaz,
 vergi hiç yazmaz.

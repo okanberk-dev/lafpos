@@ -3299,6 +3299,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.etiket_yazici_hazir_degil.kapak': 'The printer’s cover is open. Close it and try again',
   'hata.etiket_yazici_hazir_degil.serit': 'The printer’s ribbon ran out. Load a new ribbon and try again',
   'hata.etiket_yazici_hazir_degil.durakladi': 'The printer is paused. Press the button on the printer and try again',
+  'hata.etiket_yazici_hazir_degil.sicak': 'The printer is too hot. Try again when it cools',
+  'hata.etiket_yazici_hazir_degil.alinmadi': 'Take the label from the printer and try again',
   'hata.etiket_yazilamadi': 'The printer isn’t responding. Switch it off and on',
   'hata.etiket_baska_program': 'Another program is using this printer. Remove the ZDesigner printer in Windows settings; it then connects by itself',
   'hata.etiket_cok': 'At most {n} labels print at a time',

@@ -159,7 +159,7 @@ afterAll(() => {
 
 describe('kafede kapalı', () => {
   const UCLAR: [string, string][] = [
-    ['GET', '/etiket'], ['GET', '/etiket/urunler?kaynak=indirimli'], ['POST', '/etiket/onizleme'], ['POST', '/etiket/is'], ['GET', `/etiket/is/${no(1)}`], ['POST', `/etiket/is/${no(1)}/devam`], ['POST', `/etiket/is/${no(1)}/iptal`],
+    ['GET', '/etiket'], ['GET', '/etiket/urunler?kaynak=indirimli'], ['POST', '/etiket/onizleme'], ['POST', '/etiket/is'], ['GET', `/etiket/is/${no(1)}`], ['POST', `/etiket/is/${no(1)}/devam`], ['POST', `/etiket/is/${no(1)}/iptal`], ['POST', `/etiket/is/${no(1)}/goruldu`],
     ['PATCH', '/etiket/yazici'], ['POST', '/etiket/yazici/hizala'], ['POST', '/etiket/yazici/deneme'], ['POST', '/etiket/yazici/deneme-sonucu'], ['POST', '/etiket/yazici/acildi'],
   ];
   it('her uç 403 profil_kapali; köprü başlamaz, yetki kimsede yok, hiçbir şey yazılmaz', async () => {
@@ -937,8 +937,11 @@ describe('yazıcının seçilmesi', () => {
   /** Yanıt vermeyen yazıcının bütün kimlik soruları geçsin, sayaçlar sıfırlansın */
   const sorularBitsin = async () => {
     await vi.waitFor(() => expect(y.kimlikSorulan).toHaveLength(3));
+    // Kimliğinden sonra durumu bir kez sorulur
+    await vi.waitFor(() => expect(y.sorular.at(-1)).toBe(5));
     await new Promise((r) => setTimeout(r, 30));
     y.kimlikSorulan = [];
+    y.sorular = [];
   };
   const baytGitmedi = async () => {
     await new Promise((r) => setTimeout(r, 40));

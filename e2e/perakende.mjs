@@ -134,6 +134,7 @@
  *   önizleme, deneme yazıcısına giden baytlar ve baskı sürerken okutma; 320 px telefon ve bilgisayar, İngilizce. 38 indirimli
  *   ürünle uzun liste. Müdürün deneme etiketi.
  *   ZPL konuşan deneme yazıcısıyla ayrı kasada (`etiketZebra`): hizalama, okutup basma, yetkisize yazan neden.
+ *   Kâğıdı biten Zebra'yla (`etiketBekleme`): neden yazar, rulo takılınca sürer, fiyatı değişen silinir.
  *   Çözünürlüğünü söylemeyen yazıcıyla (`etiketCozunurluk`): iş önce beklenir, deneme etiketi sorulur, 300 dpi basılır.
  *
  * Türkiye taraması (e2e/run.mjs 1) bundan etkilenmez. Görüntüler e2e/out/perakende-*.png.
@@ -141,7 +142,7 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tsImport } from 'tsx/esm/api';
 import { z } from 'zod';
@@ -1042,6 +1043,7 @@ export async function runPerakende(browser) {
       await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
       await etiketAkisi(browser, server, a, yastik, failures, denetle);
       await etiketZebra(browser, failures, denetle);
+      await etiketBekleme(browser, failures, denetle);
       await etiketCozunurluk(browser, failures, denetle);
       await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
       await malKabulAkisi(browser, server, a, fake, failures, denetle);
@@ -1208,6 +1210,7 @@ export async function runPerakende(browser) {
     await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
     await etiketAkisi(browser, server, a, yastik, failures, denetle);
     await etiketZebra(browser, failures, denetle);
+    await etiketBekleme(browser, failures, denetle);
     await etiketCozunurluk(browser, failures, denetle);
     // Yanlış girilen açık hesap tahsilatının aynı gün iptali (KS33): İngilizce kasada, 320 px telefonda ve bilgisayarda
     await tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle);
@@ -6739,6 +6742,21 @@ async function etiketZebra(browser, failures, denetle) {
         const beklenen = Buffer.concat([dil.zplHizala(deneme, olcu), dil.etiketBaytlari('zpl', deneme, { ...olcu, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
         if (!giden().subarray(once).equals(beklenen)) failures.push(`${where}: hizalamanın baytları beklenen değil`);
 
+        // Çözünürlüğünü kendisi söyleyen yazıcıda da çıkan etiket sorulur, düzgün değilse çaresi yazar
+        adim = 'düzgün değil, çareler';
+        once = giden().length;
+        await page.getByText('Did the label come out right?', { exact: true }).waitFor({ timeout: 5000 });
+        for (const [ad, care] of [['Letters and symbols', 'The printer is set to another language. Set it to ZPL with Zebra Setup Utilities'], ['Blank', 'Scratch the label with a fingernail. If it leaves no mark, the roll is upside down or the printer needs a ribbon']]) {
+          await page.getByRole('button', { name: 'Not right', exact: true }).click({ timeout: 5000 });
+          await page.getByRole('button', { name: ad, exact: true }).click({ timeout: 5000 });
+          await page.getByText(care, { exact: true }).waitFor({ timeout: 5000 });
+          if (giden().length !== once) failures.push(`${where}: "${ad}" yanıtı yazıcıya bir şey gönderdi`);
+          if (ad === 'Blank') break;
+          await page.getByRole('button', { name: 'Print a test label', exact: true }).click({ timeout: 5000 });
+          await page.getByText('Did the label come out right?', { exact: true }).waitFor({ timeout: 8000 });
+          once = giden().length;
+        }
+
         adim = 'okutup basma';
         await page.getByRole('heading', { level: 1 }).click();
         await okut(page, HAVLU);
@@ -6778,6 +6796,90 @@ async function etiketZebra(browser, failures, denetle) {
   } catch (e) {
     failures.push(`perakende · etiket, Zebra · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
   } finally {
+    await kasa?.kapat();
+  }
+}
+
+/**
+ * Zebra'da kâğıt bitmesi, kendi kasasında: yüz etiketin yedincisinde rulo biter, kart nedenini yazar, sayı durur; rulo
+ * takılınca iş kendiliğinden biter ve etiket eksilmez. Biten işin ardından ikinci iş beklemez. Rulo yokken fiyat değişince
+ * bellek silinir: eski fiyatlı etiket çıkmaz, silinenler kartta yazar
+ */
+async function etiketBekleme(browser, failures, denetle) {
+  let kasa = null;
+  let page;
+  let context;
+  let adim = 'kasa';
+  const yer = 'perakende · kucuk-telefon · etiket, Zebra kâğıdı';
+  try {
+    kasa = await etiketKasasi('zpl203', '6001234500063');
+    const { server, a, giden } = kasa;
+    const kagit = join(server.dataDir, 'etiket-sanal.bin.kagit');
+    const havlu = (await a.call('patron', 'GET', '/admin/menu')).products.find((p) => p.name === 'Bath Towel');
+    const yastik = await a.call('patron', 'POST', '/admin/products', { categoryId: havlu.categoryId, kdvRate: 16, name: 'Pillow', price: 50_000 });
+    let sira = 0;
+    const isi = async () => (await a.call('mudur', 'GET', '/etiket')).is;
+    const basla = async (...satirlar) => {
+      const { ayar } = await a.call('mudur', 'GET', '/etiket');
+      const id = `00000000-0000-4000-8000-${String(++sira).padStart(12, '0')}`;
+      return a.call('mudur', 'POST', '/etiket/is', { id, ruloSurumu: ayar.surum, satirlar: satirlar.map(([productId, kopya, fiyat]) => ({ productId, kopya, fiyat })) });
+    };
+    const bitti = (id) => until(async () => { const is = await isi(); return is.id === id && is.asama === 'bitti'; }, 15000, 'iş bitmedi');
+    /** Kâğıda çıkan işlerin kopyaları */
+    const kopyalar = (once) => [...giden().subarray(once).toString('latin1').matchAll(/\^PQ(\d+)/g)].reduce((n, m) => n + Number(m[1]), 0);
+
+    const o = await openContext(browser, 'kucuk-telefon', a.tokens.mudur, {});
+    ({ context, page } = o);
+    await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+    await page.getByText('Resolution: 203 dpi', { exact: true }).waitFor({ timeout: 8000 });
+
+    adim = 'yedinci etikette rulo bitti';
+    writeFileSync(kagit, '7');
+    const yuz = await basla([havlu.id, 100, 99_000]);
+    await page.locator('[data-etiket-is="bekliyor"]').getByText('Labels ran out or jammed', { exact: false }).waitFor({ timeout: 10000 });
+    const duran = (await isi()).gonderilen;
+    if (duran > 16) failures.push(`${yer}: rulo bitince ${duran} etiket gönderilmiş`);
+    await denetle(page, [...o.problems], { viewport: 'kucuk-telefon', role: 'mudur', ad: '/etiket › rulo bitti', sinif: 'temiz', slug: 'etiket-zebra-kagit' });
+    o.problems.length = 0;
+    await page.waitForTimeout(2500);
+    if ((await isi()).gonderilen !== duran) failures.push(`${yer}: rulo yokken etiket gönderildi`);
+    rmSync(kagit);
+    await bitti(yuz.id);
+    await page.locator('[data-etiket-is="bitti"]').getByText('100 labels sent to the printer', { exact: true }).waitFor({ timeout: 8000 });
+    await until(async () => kopyalar(0) === 100, 8000, 'yüz etiket çıkmadı');
+
+    adim = 'art arda iki iş';
+    const ilk = await basla([havlu.id, 1, 99_000]);
+    await bitti(ilk.id);
+    const basi = Date.now();
+    const ikinci = await basla([yastik.id, 1, 50_000]);
+    await bitti(ikinci.id);
+    if (Date.now() - basi > 3000) failures.push(`${yer}: ikinci iş ${Date.now() - basi} ms sürdü`);
+    await until(async () => kopyalar(0) === 102, 5000, 'ikinci işin etiketi çıkmadı');
+
+    adim = 'rulo yokken fiyat değişti';
+    // Az önceki etiketin çıktığı bir saniyede kesinleşir; daha önce susan yazıcıda o da belirsiz sayılırdı
+    await page.waitForTimeout(2500);
+    // Kâğıt baştan yoksa hiçbir şey gönderilmez: ilk etiket çıkar, öbürleri yazıcıda bekler
+    writeFileSync(kagit, '1');
+    const son = await basla([havlu.id, 3, 99_000], [yastik.id, 1, 50_000]);
+    await bitti(son.id);
+    const once = giden().length;
+    await page.locator('[data-etiket-is="bitti"]').getByText('Load the roll and the labels already in the printer come out by themselves', { exact: false }).waitFor({ timeout: 10000 });
+    await a.call('patron', 'PATCH', `/admin/products/${havlu.id}`, { price: 120_000 });
+    await page.getByText('Bath Towel: at most 3 labels came out with the old price. Throw away any that did', { exact: true }).waitFor({ timeout: 10000 });
+    await page.getByText('Removed from the printer, print them again', { exact: true }).waitFor({ timeout: 5000 });
+    await page.getByText('Pillow: 1 label', { exact: true }).waitFor({ timeout: 5000 });
+    await denetle(page, [...o.problems], { viewport: 'kucuk-telefon', role: 'mudur', ad: '/etiket › yazıcıdan silinenler', sinif: 'temiz', slug: 'etiket-zebra-silinen' });
+    rmSync(kagit);
+    await until(async () => (await isi()).yazicida === 0 && (await isi()).neden === null, 10000, 'izleme bitmedi');
+    if (giden().length !== once) failures.push(`${yer}: fiyatı değişen etiket rulo takılınca çıktı`);
+  } catch (e) {
+    failures.push(`${yer} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page?.screenshot({ path: join(ROOT, 'e2e/out/perakende-etiket-bekleme-hata.png') }).catch(() => undefined);
+  } finally {
+    await context?.close().catch(() => undefined);
     await kasa?.kapat();
   }
 }
@@ -6883,6 +6985,8 @@ async function etiketCozunurluk(browser, failures, denetle) {
     if (!giden().subarray(once).equals(deneme(300, true))) failures.push('perakende · bilgisayar · etiket, çözünürlük: hizalamanın baytları beklenen değil');
     once = giden().length;
     await dugme('Not right').click({ timeout: 5000 });
+    for (const ad of ['Blank', 'Letters and symbols', 'Shifted or split']) await dugme(ad).waitFor({ timeout: 5000 });
+    await dugme('Shifted or split').click({ timeout: 5000 });
     await page.getByText('Press Line up the labels, then use Move the print', { exact: true }).waitFor({ timeout: 8000 });
     if (giden().length !== once) failures.push('perakende · bilgisayar · etiket, çözünürlük: "düzgün değil" yeniden bastı');
     await page.getByText('Resolution: 300 dpi', { exact: true }).waitFor({ timeout: 5000 });

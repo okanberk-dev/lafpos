@@ -49,6 +49,10 @@ describe('sayıya bakan kelime', () => {
     expect(metin('etiket.is.kalanEkle', { n: 1 })).toBe('Add the remaining 1 label to the list');
     expect([1, 5].map((n) => doldur(etiketEn['etiket.is.ciktiMetin'], { ad: 'Towel', n }))).toEqual(['Towel: 1 label. If it came out, the rest is printed. If not, it is printed again', 'Towel: 5 labels. If they came out, the rest is printed. If not, they are printed again']);
     expect([1, 5].map((n) => doldur(etiketEn['etiket.is.eskiFiyatla'], { ad: 'Towel', n }))).toEqual(['Towel: 1 label was sent with the old price. Throw it away', 'Towel: 5 labels were sent with the old price. Throw them away']);
+    expect([1, 5].map((n) => doldur(etiketEn['etiket.is.eskiFiyatlaEnCok'], { ad: 'Towel', n }))).toEqual(['Towel: at most 1 label came out with the old price. Throw away any that did', 'Towel: at most 5 labels came out with the old price. Throw away any that did']);
+    expect([1, 5].map((n) => doldur(etiketEn['etiket.is.enCokAdet'], { ad: 'Towel', n }))).toEqual(['Towel: at most 1 label', 'Towel: at most 5 labels']);
+    expect([1, 5].map((n) => doldur(etiketEn['etiket.is.silinenEski'], { ad: 'Towel', n }))).toEqual(['Towel: 1 label. Throw away any that came out with the old price', 'Towel: 5 labels. Throw away any that came out with the old price']);
+    expect([1, 5].map((n) => metin('etiket.is.yinelenen', { n }).match(/at most .* twice/)![0])).toEqual(['at most 1 label may have come out twice', 'at most 5 labels may have come out twice']);
     expect(metin('etiket.ekle.eklendi', { n: 1 })).toBe('1 product added to the list');
   });
 

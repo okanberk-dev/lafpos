@@ -106,8 +106,8 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
      barkod ürün etiketindeki gibi 6,5 mm olur (`shared/etiket-cizim.ts`).
   2. İnce yazı (renk, ebat, eski fiyat, yüzde) kâğıtta okunur, üstü çizili fiyat seçilir.
   3. Panelde indirim ver, Ürünleri yenile: etiketteki fiyat kasada okutunca çıkan fiyat, yüzde panelin A4 etiketindeki.
-  4. Kâğıt beklerken fiyatı değişen ürün: ekranın "eski fiyatla gönderildi" sayısı, çıkan etiketlerin sayısı. Yazıcıya
-     gönderilmiş etiket geri alınamaz, ekran yalnız sayar.
+  4. Kâğıt beklerken fiyatı değişen ürün: ekranın "eski fiyatla gönderildi" sayısı, çıkan etiketlerin sayısı. Zebra dışındaki
+     yazıcıda gönderilmiş etiket geri alınamaz, ekran yalnız sayar.
 - **300 dpi Zebra yazıcılar, yazıldı** (0.115.0, göç yok; dal `etiket-300-dpi`, #457; docs/05 §3 "Çözünürlüğünü söylemeyen
   yazıcı"): etiket ve önizleme yazıcının çözünürlüğünde çizilir; yazıcı söylemezse deneme etiketinden sonra sorulur.
   **300 dpi kâğıtta hiç denenmedi;** yalnız gerçek yazıcıda görülebilecekler:
@@ -116,7 +116,15 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   2. Soruyu gören kişi doğru yanıtı buluyor mu: 203 dpi etiket 300 dpi kafada üçte iki boyda ve sol üstte çıkar, 300 dpi etiket
      203 dpi kafada taşar.
   3. 300 dpi TSPL yazıcıları (TSC TE300 gibi) hâlâ basılmaz; mağaza böyle bir yazıcı alırsa ayrı iştir.
-- **Etiket, sonraki dilimler:** yazıcıya gönderilmiş ama çıkmamış etiketlerin izlenmesi, fiyatı değişenlerin ve hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
+- **Zebra'da kâğıt bitince bekleme ve silme, yazıldı** (0.120.0, göç yok; dal `zebra-bekleme-ve-hiz`, #459; docs/05 §3 "Kâğıt
+  bitince beklemek"): yazıcının sayıları izlenir, bellekteki etiketin fiyatı değişince bellek silinir, düzgün çıkmayan etiket
+  için çareler. **Gerçek Zebra'da hiç denenmedi;** yalnız mağazada görülebilecekler:
+  1. Yüz etiketlik işte yedinci etikette rulo biter: neden yazar, sayı durur, rulo takılınca toplam yüz çıkar.
+  2. Rulo yokken fiyat değişir: takılınca eski fiyatlı etiket çıkmaz. Basılmakta olan etiket çıkabilir, ekran sayar.
+  3. Kapak açıkken, şerit bitince ve etiketi ayıran modelde yazıcının sayıları ve hata listesi (`~HS`, `~HQES`) beklenen gibi.
+  4. Etiketler arasında durma var mı: varsa `YAZICIDA_EN_COK` (`server/services/etiket-is.ts`) büyütülür, durdurunca çıkan artar.
+  5. Hizalamadan sonra kaymış çıkan yazıcıda "Yazıcının kendi kaydırmasını yok say" düzeltiyor mu.
+- **Etiket, sonraki dilimler:** fiyatı değişenlerin ve hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
   etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
 - **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
   yalnız `etiket` özelliği açık mağazada; kafede yok. Gerçek yazıcıyla denenecek: ikisi

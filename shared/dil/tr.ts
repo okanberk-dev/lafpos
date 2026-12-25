@@ -3422,6 +3422,8 @@ export const tr = {
   'hata.etiket_yazici_hazir_degil.kapak': 'Yazıcının kapağı açık. Kapatıp yeniden deneyin',
   'hata.etiket_yazici_hazir_degil.serit': 'Yazıcının şeridi bitti. Yeni şerit takıp yeniden deneyin',
   'hata.etiket_yazici_hazir_degil.durakladi': 'Yazıcı duraklatılmış. Üstündeki düğmeye basıp yeniden deneyin',
+  'hata.etiket_yazici_hazir_degil.sicak': 'Yazıcı ısındı. Soğuyunca yeniden deneyin',
+  'hata.etiket_yazici_hazir_degil.alinmadi': 'Çıkan etiketi alıp yeniden deneyin',
   'hata.etiket_yazilamadi': 'Yazıcı yanıt vermiyor. Kapatıp açın',
   'hata.etiket_baska_program': 'Bu yazıcıyı başka bir program kullanıyor. Windows ayarlarında ZDesigner yazıcısını kaldırın, sonra kendiliğinden bağlanır',
   'hata.etiket_cok': 'Bir seferde en çok {n} etiket basılır',

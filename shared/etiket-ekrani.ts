@@ -53,10 +53,15 @@ export interface AtlananDTO {
   neden: AtlamaNedeni;
   /** Değişmeden önceki haliyle yazıcıya giden etiket: fiyatı artık geçerli değil, atılıp yeniden basılmalı. 0: hiç basılmadı */
   gonderilen: number;
+  /** Fiyat değişince yazıcının belleğinden silinen eski etiketler: silinmeden birkaçı çıkmış olabilir, kaçı bilinmez */
+  belirsiz: number;
 }
 
-/** Yazıcının beklediği iş: kâğıt, şerit, kapak, duraklatma düğmesi ya da yanıt */
-export type BeklemeNedeni = 'kagit' | 'serit' | 'kapak' | 'durakladi' | 'yanit';
+/**
+ * Yazıcının beklediği iş: kâğıt, şerit, kapak, duraklatma düğmesi, ısınan kafanın soğuması, çıkan etiketin alınması (etiketi
+ * ayıran yazıcı), etiketin hizalanması ya da yanıt
+ */
+export type BeklemeNedeni = 'kagit' | 'serit' | 'kapak' | 'durakladi' | 'sicak' | 'alinmadi' | 'hizala' | 'yanit';
 export type EtiketIsAsamasi = 'suruyor' | 'bekliyor' | 'yarida' | 'bitti' | 'iptal';
 
 export interface EtiketIsiDTO {
@@ -67,15 +72,35 @@ export interface EtiketIsiDTO {
   /** Yazıcıya gönderilen etiket ve işin bütün etiketi */
   gonderilen: number;
   toplam: number;
-  /** Yarıda kalan işte sürmeden önce sorulur: yazıcıya en son giden bu etiketler çıktı mı. Sorulacak bir şey yoksa null */
-  sonEtiket: { ad: string; kopya: number } | null;
+  /**
+   * Yarıda kalan işte sürmeden önce sorulur: yazıcıya en son giden bu etiketler çıktı mı. Sorulacak bir şey yoksa null.
+   * `once`: ondan önce gidip çıktığı bilinmeyenler (yazıcının belleğindeydi); soru hepsi içindir
+   */
+  sonEtiket: (AdliEtiket & { once?: AdliEtiket[] }) | null;
   /** İptal istendi, yazıcıdaki öbeğin bitmesi bekleniyor */
   iptalEdiliyor: boolean;
   atlanan: AtlananDTO[];
   /** "Tekrar bas" için işin satırları */
   satirlar: IsinSatiri[];
-  /** Durdurulan işte basılmayı bekleyen etiketler; fiyatı değiştiği için geçersiz çıkanlar bütün sayısıyla */
+  /** Durdurulan işte basılmayı bekleyen etiketler; fiyatı değiştiği için geçersiz çıkanlar ve yazıcıdan silinenler bütün sayısıyla */
   kalan: IsinSatiri[];
+  /** Yazıcının belleğinde en çok bu kadar çıkmamış etiket var (yazıcının son söylediği; söylemiyorsa 0). Kapanan işte de çıkmayı sürdürürler */
+  yazicida: number;
+  /** Fiyat değişince yazıcının belleğinden silinip yeniden gönderilen etiketler: birkaçı iki kez çıkabilir */
+  yinelenen: number;
+  /** Kapanan işin, fiyat değişince yazıcının belleğinden silinen etiketleri: yeniden basılmalı (silinmeden birkaçı çıkmış olabilir) */
+  silinen: SilinenEtiketDTO[];
+  /** Çıktığını yazıcının bildirmediği etiketler (yazıcı kapandı, çıkarıldı ya da sayacı durdu): kişi bakar */
+  bilinmeyen: AdliEtiket[];
+}
+export interface AdliEtiket {
+  ad: string;
+  kopya: number;
+}
+export interface SilinenEtiketDTO extends IsinSatiri {
+  ad: string;
+  /** Kendi fiyatı değişti (önceki bir işin etiketi): çıkan olduysa eski fiyatı taşır */
+  degisti: boolean;
 }
 export interface IsinSatiri {
   productId: string;
@@ -142,6 +167,8 @@ export interface EtiketAyariDTO {
   enCok: number | null;
   /** Yazıcının milimetredeki noktası: önizleme yazıcının çözünürlüğünde çizilir */
   nokta: NoktaMm;
+  /** Zebra'nın kendi dikey kaydırması yok sayılır. Kapalıyken alan hiç yoktur */
+  ustSifir?: boolean;
   /** Kullanılan ölçünün sürümü: iş, kişinin gördüğü ölçüyle başlar */
   surum: number;
 }

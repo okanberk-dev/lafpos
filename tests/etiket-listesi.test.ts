@@ -8,6 +8,8 @@ import {
   etiketEkle,
   etiketEskisi,
   etiketGonderildi,
+  etiketIsiGizli,
+  etiketIsiniGizle,
   etiketIstegi,
   etiketIstegiBirak,
   etiketIstegiKabul,
@@ -19,6 +21,7 @@ import {
   indirimliKalmadiysaUnut,
   turuSecilir,
   useEtiketListesi,
+  useKapatilanIs,
   yanitsizEtiketIstegi,
 } from '../src/lib/etiket-listesi';
 
@@ -26,6 +29,21 @@ import {
 const al = () => useEtiketListesi.getState();
 const satirlar = () => al().satirlar.map((s) => [s.productId, s.kopya]);
 const indirimli = { eski: { tutar: 229_000 } } as unknown as Parameters<typeof eskiBasilir>[1];
+
+describe('kapatılan iş kartı', () => {
+  const is = { id: 'x', atlanan: [], silinen: [], bilinmeyen: [{ ad: 'Urun a', kopya: 2 }] };
+  const gizli = (o: Partial<Parameters<typeof etiketIsiGizli>[0]> = {}) => etiketIsiGizli({ ...is, ...o }, useKapatilanIs.getState());
+
+  it('kapalı kalır; yeni iş ve kapatıldıktan sonra yazıcıdan etiketi silinen iş yeniden görünür', () => {
+    expect(gizli()).toBe(false);
+    etiketIsiniGizle(is);
+    expect(gizli()).toBe(true);
+    expect(gizli({ bilinmeyen: [] })).toBe(true);
+    expect(gizli({ id: 'y' })).toBe(false);
+    expect(gizli({ silinen: [{ productId: 'b', ad: 'Urun b', kopya: 1, eski: false, degisti: false }] })).toBe(false);
+    expect(gizli({ atlanan: [{ productId: 'c', ad: 'Urun c', neden: 'degisti', gonderilen: 0, belirsiz: 1 }] })).toBe(false);
+  });
+});
 
 describe('etiket listesi', () => {
   beforeEach(etiketListesiniTemizle);

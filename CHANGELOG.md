@@ -4,6 +4,19 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.120.0 (25 Aralık 2026)
+
+- Zebra etiket yazıcısında kâğıt bitince baskı bekler, nedeni ekranda yazar, ruloyu takınca kaldığı yerden sürer; etiket
+  eksilmez. Son etiketlerde bitse de öyledir: iş kapanır, yazıcıda kalanları ekran izler.
+- Yazıcıda bekleyen bir etiketin fiyatı değişirse yazıcıdaki etiketler hemen silinir, eski fiyatlısı çıkmaz. Fiyatı değişen
+  ürün listelenir, öbürleri yeniden basılır; yazıcıdan silinip basılmayan etiketler, siz görene dek sonraki baskının
+  kartında da yazar. Kaç etiketin çıktığı bilinmiyorsa ekran tahmin etmez, "en çok" diye söyler.
+- Baskıyı durdurunca Zebra'dan en çok on etiket daha çıkar. Biten işin ardından yeni iş beklemeden başlar.
+- Yazıcı ısınınca, çıkan etiketin alınmasını bekleyince ya da etiketlerin arasını bulamayınca ekran bunu ve ne yapacağınızı
+  söyler.
+- Deneme etiketi düzgün çıkmadıysa nasıl çıktığını seçersiniz (boş, harfler ve işaretler, kaymış ya da bölünmüş); ekran o
+  sorunun çaresini yazar. Hizaladıktan sonra da kaymış çıkan Zebra için "Yazıcının kendi kaydırmasını yok say" ayarı geldi.
+
 ## 0.119.0 (25 Aralık 2026)
 
 - Yönetim › Stok'a "Eksik stok belgelerini geri getir" geldi. Asil yönetim panelinde bu kasanın uyguladığı görünen

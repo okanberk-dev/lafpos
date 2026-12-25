@@ -25,6 +25,8 @@ export interface BaskiIstegi {
   nokta: NoktaMm;
   kopya: number;
   koyuluk: Koyuluk;
+  /** ZPL: yazıcının kayıtlı dikey kaydırması bu etikette sıfır sayılır ("Yazıcının kendi kaydırmasını yok say") */
+  ustSifir?: boolean;
 }
 
 /** Komut metni; bütün karakterleri ASCII */
@@ -64,9 +66,10 @@ export function tsplEtiket(r: Raster, b: BaskiIstegi): Uint8Array {
  * Her ZPL etiketinin başı: birim nokta ve çevrim yok (^MUD; iki sayı da yazıcının çözünürlüğü), bellekteki resim bir sonraki etikete kalmaz (^MCY), kâğıt bitince
  * yarım kalan etiket yeniden basılır (^JZY), tam çözünürlük (^JMA), başlangıç ve sola kaydırma sıfır (^LH, ^LS), düz, aynasız
  * ve renkleri çevrilmemiş (^PON, ^PMN, ^LRN), alan yönü düz ve sola dayalı (^FWN,0). Hepsi yalnız o ana dek geçerlidir, yazıcıya
- * kaydedilmez. Etiketi ayırma ve ısıtma kipi, hız ve yukarı kaydırma (^MM, ^MT, ^PR, ^LT) yazıcınınkidir, dokunulmaz
+ * kaydedilmez. Etiketi ayırma ve ısıtma kipi ile hız (^MM, ^MT, ^PR) yazıcınınkidir, dokunulmaz; yukarı kaydırma (^LT) da
+ * öyledir, yalnız kişi "yok say" dediyse sıfırlanır (`ustSifir`)
  */
-const zplSifirla = (nokta: NoktaMm) => `^MUD,${nokta === NOKTA_300 ? '300,300' : '200,200'}^MCY^JZY^JMA^LH0,0^LS0^PON^PMN^LRN^FWN,0`;
+const zplSifirla = ({ nokta, ustSifir }: Pick<BaskiIstegi, 'nokta' | 'ustSifir'>) => `^MUD,${nokta === NOKTA_300 ? '300,300' : '200,200'}^MCY^JZY^JMA^LH0,0^LS0${ustSifir ? '^LT0' : ''}^PON^PMN^LRN^FWN,0`;
 
 /** Ölçü görüntüden gelir: dar kafalı yazıcıda etiket rulodan dardır */
 const zplOlcu = (r: Raster) => `^PW${r.width}^LL${r.height}^MNY`;
@@ -75,7 +78,7 @@ const zplOlcu = (r: Raster) => `^PW${r.width}^LL${r.height}^MNY`;
 export function zplEtiket(r: Raster, b: BaskiIstegi): Uint8Array {
   const satir = denetle(r, b.kopya);
   const hex = Array.from(r.bits, (x) => x.toString(16).toUpperCase().padStart(2, '0')).join('');
-  return ascii(`^XA${zplSifirla(b.nokta)}${zplOlcu(r)}^MD${ZPL_KOYULUK[b.koyuluk]}^FO0,0,0^GFA,${r.bits.length},${r.bits.length},${satir},${hex}^FS^PQ${b.kopya}^XZ`);
+  return ascii(`^XA${zplSifirla(b)}${zplOlcu(r)}^MD${ZPL_KOYULUK[b.koyuluk]}^FO0,0,0^GFA,${r.bits.length},${r.bits.length},${satir},${hex}^FS^PQ${b.kopya}^XZ`);
 }
 
 export const etiketBaytlari = (dil: EtiketDili, r: Raster, b: BaskiIstegi): Uint8Array => (dil === 'tspl' ? tsplEtiket(r, b) : zplEtiket(r, b));
@@ -85,7 +88,10 @@ export const etiketBaytlari = (dil: EtiketDili, r: Raster, b: BaskiIstegi): Uint
 /** Ölçü, aralık, boşluğu öğren */
 export const tsplHizala = (rulo: EtiketRulosu): Uint8Array => ascii(`${tsplOlcu(rulo)}GAPDETECT\r\n`);
 /** `r`: ardından basılacak etiketin görüntüsü, `nokta` çözünürlüğü */
-export const zplHizala = (r: Raster, { nokta }: Pick<BaskiIstegi, 'nokta'>): Uint8Array => ascii(`^XA${zplSifirla(nokta)}${zplOlcu(r)}^XZ~JC`);
+export const zplHizala = (r: Raster, b: Pick<BaskiIstegi, 'nokta' | 'ustSifir'>): Uint8Array => ascii(`^XA${zplSifirla(b)}${zplOlcu(r)}^XZ~JC`);
+
+/** Yazıcının belleğindeki bütün etiketleri siler (`~JA`); basılmakta olan etiket biter. Kalıcı ayara dokunmaz */
+export const ZPL_BOSALT = ascii('~JA\r\n');
 
 // ─── Durum ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -113,17 +119,28 @@ export function tsplDurumu(yanit: Uint8Array): EtiketYaziciDurumu | null {
   return { kapakAcik: acik(0x01), sikisma: acik(0x02), kagitYok: acik(0x04), seritYok: acik(0x08), duraklatildi: acik(0x10), basiyor: acik(0x20), baskaHata: acik(0xc0) };
 }
 
+export interface ZplDurumu extends EtiketYaziciDurumu {
+  /** Yazıcının aldığı, basmaya daha başlamadığı iş (öbek) */
+  bekleyenIs: number;
+  /** Basılmakta olan işten kalan etiket */
+  kalanEtiket: number;
+  /** Etiketi ayıran yazıcıda çıkan etiket alınmadı */
+  alinmadi: boolean;
+  kafaSicak: boolean;
+}
+
 /**
  * ZPL'in `~HS` yanıtı: STX ile başlayıp ETX ile biten üç satır, virgülle ayrılmış alanlar. İlk satır: 2. alan kâğıt yok,
  * 3. duraklatıldı, 5. alınmış ama basılmamış iş, 10. bellek hatası, 11. soğuk, 12. sıcak kafa. İkinci satır: 3. alan kapak açık,
- * 4. şerit yok, 9. işten kalan etiket. İlk iki satır tam gelmediyse ya da bu alanlardan biri sayı değilse null: durum bilinmiyor
- * sayılır. Öteki alanlara bakılmaz (ikinci satırın 6. alanı, baskı kipi, harf olabilir)
+ * 4. şerit yok, 8. etiket alınmadı, 9. işten kalan etiket. İlk iki satır tam gelmediyse ya da bu alanlardan biri sayı değilse null:
+ * durum bilinmiyor sayılır. Öteki alanlara bakılmaz (ikinci satırın 6. alanı, baskı kipi, harf olabilir). Kâğıt ya da şerit
+ * bitince, kapak açılınca ve kafa ısınınca birçok yazıcı hiç yanıt vermez: nedeni `zplHatalari` söyler
  */
-export function zplDurumu(yanit: Uint8Array): EtiketYaziciDurumu | null {
+export function zplDurumu(yanit: Uint8Array): ZplDurumu | null {
   const metin = Array.from(yanit, (x) => String.fromCharCode(x)).join('');
   const [a, b] = [...metin.matchAll(/\x02([^\x02\x03]*)\x03/g)].map((m) => m[1]!.split(',').map((x) => x.trim()));
   if (!a || !b || a.length < 12 || b.length < 11) return null;
-  if (![...[1, 2, 4, 9, 10, 11].map((i) => a[i]!), ...[2, 3, 8].map((i) => b[i]!)].every((x) => /^\d+$/.test(x))) return null;
+  if (![...[1, 2, 4, 9, 10, 11].map((i) => a[i]!), ...[2, 3, 7, 8].map((i) => b[i]!)].every((x) => /^\d+$/.test(x))) return null;
   const [n, m] = [a.map(Number), b.map(Number)];
   return {
     kagitYok: n[1] === 1,
@@ -133,7 +150,37 @@ export function zplDurumu(yanit: Uint8Array): EtiketYaziciDurumu | null {
     sikisma: false,
     basiyor: n[4]! > 0 || m[8]! > 0,
     baskaHata: n[9] === 1 || n[10] === 1 || n[11] === 1,
+    bekleyenIs: n[4]!,
+    kalanEtiket: m[8]!,
+    alinmadi: m[7] === 1,
+    kafaSicak: n[11] === 1,
   };
+}
+
+/** ZPL yazıcısının hata ve uyarıları (`~HQES`): `~HS`'e yanıt vermeyen yazıcının nedeni */
+export const ZPL_HATA_SORUSU = ascii('~HQES\r\n');
+
+export interface ZplHatalari extends Pick<EtiketYaziciDurumu, 'kagitYok' | 'seritYok' | 'kapakAcik' | 'duraklatildi'> {
+  kafaSicak: boolean;
+  /** Yazıcı etiketlerin arasını bulamıyor: hizalama ister */
+  hizalaGerek: boolean;
+}
+
+/**
+ * `~HQES` yanıtı: "ERRORS:" ve "WARNINGS:" satırlarında var/yok, sonra sekizer onaltılık haneli iki sayı; ikincisinin bitleri
+ * okunur. Hata: 1 kâğıt, 2 şerit, 4 kapak, 10 sıcak kafa, 20 sıcak motor, 10000 duraklatıldı. Uyarı: 1 hizalama gerek.
+ * İki satır da tam gelmediyse null
+ */
+export function zplHatalari(yanit: Uint8Array): ZplHatalari | null {
+  const metin = Array.from(yanit, (x) => String.fromCharCode(x)).join('');
+  const bitler = (ad: string) => {
+    const m = new RegExp(`${ad}:\\s*([01])\\s+[0-9A-Fa-f]{8}\\s+([0-9A-Fa-f]{8})(?![0-9A-Fa-f])`).exec(metin);
+    return m ? (m[1] === '1' ? parseInt(m[2]!, 16) : 0) : null;
+  };
+  const [hata, uyari] = [bitler('ERRORS'), bitler('WARNINGS')];
+  if (hata === null || uyari === null) return null;
+  const var_ = (bit: number) => (hata & bit) !== 0;
+  return { kagitYok: var_(0x1), seritYok: var_(0x2), kapakAcik: var_(0x4), kafaSicak: var_(0x30), duraklatildi: var_(0x10000), hizalaGerek: (uyari & 0x1) !== 0 };
 }
 
 // ─── Yazıcının kendini tanıtması ─────────────────────────────────────────────────────────────────

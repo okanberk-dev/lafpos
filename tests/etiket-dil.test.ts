@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { baskiOlcusu, NOKTA_203, NOKTA_300, RULO_HAZIR } from '@shared/etiket';
 import { etiketCiz } from '@shared/etiket-cizim';
-import { DURUM_SORUSU, etiketBaytlari, tsplDurumu, tsplEtiket, tsplHizala, ZPL_KIMLIK_SORUSU, zplDurumu, zplEtiket, zplHizala, zplKimligi } from '@shared/etiket-dil';
+import { DURUM_SORUSU, etiketBaytlari, tsplDurumu, tsplEtiket, tsplHizala, ZPL_BOSALT, ZPL_HATA_SORUSU, ZPL_KIMLIK_SORUSU, zplDurumu, zplEtiket, zplHatalari, zplHizala, zplKimligi } from '@shared/etiket-dil';
 import type { Raster } from '@shared/raster';
 
 /** Etiket yazıcısının iki dili (shared/etiket-dil.ts): bayt bayt komutlar ve durum yanıtları */
@@ -90,15 +90,17 @@ describe('durum', () => {
     expect([tsplDurumu(new Uint8Array(0)), tsplDurumu(Uint8Array.of(0, 0))]).toEqual([null, null]);
   });
 
+  const ZHAZIR = { ...HAZIR, bekleyenIs: 0, kalanEtiket: 0, alinmadi: false, kafaSicak: false };
   it('ZPL: ~HS satırları; eksik ya da bozuk yanıt bilinmiyor', () => {
     const yanit = (a: string, b: string) => latin(`\x02${a}\x03\r\n\x02${b}\x03\r\n\x021234,0\x03\r\n`);
     const [A, B] = ['030,0,0,1245,000,0,0,0,000,0,0,0', '000,0,0,0,0,2,4,0,00000000,1,000'];
-    expect(zplDurumu(yanit(A, B))).toEqual(HAZIR);
-    expect(zplDurumu(yanit('030,1,1,1245,000,0,0,0,000,0,0,0', B))).toEqual({ ...HAZIR, kagitYok: true, duraklatildi: true });
-    expect(zplDurumu(yanit(A, '000,0,1,1,0,2,4,0,00000000,1,000'))).toEqual({ ...HAZIR, kapakAcik: true, seritYok: true });
-    expect(zplDurumu(yanit('030,0,0,1245,002,0,0,0,000,0,0,0', B))).toEqual({ ...HAZIR, basiyor: true });
-    expect(zplDurumu(yanit(A, '000,0,0,0,0,2,4,0,00000007,1,000'))).toEqual({ ...HAZIR, basiyor: true });
-    expect(zplDurumu(yanit('030,0,0,1245,000,0,0,0,000,0,0,1', B))).toEqual({ ...HAZIR, baskaHata: true });
+    expect(zplDurumu(yanit(A, B))).toEqual(ZHAZIR);
+    expect(zplDurumu(yanit('030,1,1,1245,000,0,0,0,000,0,0,0', B))).toEqual({ ...ZHAZIR, kagitYok: true, duraklatildi: true });
+    expect(zplDurumu(yanit(A, '000,0,1,1,0,2,4,0,00000000,1,000'))).toEqual({ ...ZHAZIR, kapakAcik: true, seritYok: true });
+    expect(zplDurumu(yanit('030,0,0,1245,002,0,0,0,000,0,0,0', B))).toEqual({ ...ZHAZIR, basiyor: true, bekleyenIs: 2 });
+    expect(zplDurumu(yanit(A, '000,0,0,0,0,2,4,1,00000003,1,000'))).toEqual({ ...ZHAZIR, basiyor: true, alinmadi: true, kalanEtiket: 3 });
+    expect(zplDurumu(yanit(A, '000,0,0,0,0,2,4,0,00000007,1,000'))).toEqual({ ...ZHAZIR, basiyor: true, kalanEtiket: 7 });
+    expect(zplDurumu(yanit('030,0,0,1245,000,0,0,0,000,0,0,1', B))).toEqual({ ...ZHAZIR, baskaHata: true, kafaSicak: true });
     for (const bozuk of ['', '\x00', `\x02${A}\x03\r\n`, `\x02${A}\x03\r\n\x02000,0,0`, `\x02a,b\x03\x02${B}\x03`]) expect(zplDurumu(latin(bozuk))).toBeNull();
   });
 
@@ -106,11 +108,38 @@ describe('durum', () => {
     const [A, B] = ['030,0,0,1245,000,0,0,0,000,0,0,0', '000,0,0,0,0,2,4,0,00000000,1,000'];
     const oku = (a: string, b: string) => zplDurumu(latin(`\x02${a}\x03\r\n\x02${b}\x03\r\n\x021234,0\x03\r\n`));
     const degis = (satir: string, sira: number, deger: string) => satir.split(',').map((x, i) => (i === sira ? deger : x)).join(',');
-    expect(oku(A, '000,0,1,0,0,K,4,0,00000000,1,000')).toEqual({ ...HAZIR, kapakAcik: true });
-    expect(oku('030,1,0,1245,000,0,0,0,000,0,0,0', degis(B, 5, 'K'))).toEqual({ ...HAZIR, kagitYok: true });
+    expect(oku(A, '000,0,1,0,0,K,4,0,00000000,1,000')).toEqual({ ...ZHAZIR, kapakAcik: true });
+    expect(oku('030,1,0,1245,000,0,0,0,000,0,0,0', degis(B, 5, 'K'))).toEqual({ ...ZHAZIR, kagitYok: true });
     for (const deger of ['K', '']) {
       for (const sira of [1, 2, 4, 9, 10, 11]) expect([sira, oku(degis(A, sira, deger), B)]).toEqual([sira, null]);
-      for (const sira of [2, 3, 8]) expect([sira, oku(A, degis(B, sira, deger))]).toEqual([sira, null]);
+      for (const sira of [2, 3, 7, 8]) expect([sira, oku(A, degis(B, sira, deger))]).toEqual([sira, null]);
+    }
+  });
+
+  it('ZPL: ~HQES hata ve uyarıları; eksik yanıt bilinmiyor', () => {
+    const yanit = (hata: string, uyari: string) => latin(`\x02\r\n  PRINTER STATUS\r\n   ERRORS:         ${hata}\r\n   WARNINGS:       ${uyari}\r\n\x03`);
+    const YOK = '0 00000000 00000000';
+    const TEMIZ = { kagitYok: false, seritYok: false, kapakAcik: false, duraklatildi: false, kafaSicak: false, hizalaGerek: false };
+    expect(metin(ZPL_HATA_SORUSU)).toBe('~HQES\r\n');
+    expect(zplHatalari(yanit(YOK, YOK))).toEqual(TEMIZ);
+    expect(zplHatalari(yanit('1 00000000 00000005', YOK))).toEqual({ ...TEMIZ, kagitYok: true, kapakAcik: true });
+    expect(zplHatalari(yanit('1 00000000 00010002', YOK))).toEqual({ ...TEMIZ, seritYok: true, duraklatildi: true });
+    for (const sicak of ['00000010', '00000020']) expect(zplHatalari(yanit(`1 00000000 ${sicak}`, YOK))).toEqual({ ...TEMIZ, kafaSicak: true });
+    expect(zplHatalari(yanit(YOK, '1 00000000 00000001'))).toEqual({ ...TEMIZ, hizalaGerek: true });
+    // İkinci sayının bitleri okunur; kafa temizliği uyarısı baskıyı durdurmaz
+    expect(zplHatalari(yanit('1 00000001 00000000', '1 00000000 00000002'))).toEqual(TEMIZ);
+    for (const bozuk of ['', 'ERRORS: 1 00000000 00000001', 'ERRORS: 1 00000000 0000 WARNINGS: 0 00000000 00000000']) expect(zplHatalari(latin(bozuk))).toBeNull();
+  });
+});
+
+describe('ZPL belleği ve dikey kaydırma', () => {
+  it('silme komutu yalnız ~JA; ^LT0 yalnız istenince', () => {
+    expect(metin(ZPL_BOSALT)).toBe('~JA\r\n');
+    const b = { rulo: RULO, nokta: NOKTA_203, kopya: 1, koyuluk: 'normal' } as const;
+    for (const v of [zplEtiket(R, b), zplHizala(R, b), zplEtiket(R, { ...b, ustSifir: false })]) expect(metin(v)).not.toContain('^LT');
+    for (const v of [zplEtiket(R, { ...b, ustSifir: true }), zplHizala(R, { ...b, ustSifir: true })]) {
+      expect(metin(v)).toContain('^LS0^LT0^PON');
+      expect(metin(v).match(/\^LT/g)).toHaveLength(1);
     }
   });
 });

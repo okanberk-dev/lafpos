@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { cevir } from '@shared/dil';
 import { denemeEtiketi, rasterAyarla } from '@shared/etiket-cizim';
-import { DURUM_SORUSU, type EtiketDili, etiketBaytlari, tsplDurumu, tsplHizala, ZPL_KIMLIK_SORUSU, zplDurumu, zplHizala, type ZplKimligi, zplKimligi, type Koyuluk } from '@shared/etiket-dil';
+import { DURUM_SORUSU, type EtiketDili, etiketBaytlari, tsplDurumu, tsplHizala, ZPL_BOSALT, ZPL_HATA_SORUSU, ZPL_KIMLIK_SORUSU, zplDurumu, zplHatalari, zplHizala, type ZplKimligi, zplKimligi, type Koyuluk } from '@shared/etiket-dil';
 import type { BeklemeNedeni, DenemeDurumuDTO, DenemeSonucuDTO, DenemeYaniti, EtiketAyariDTO, EtiketCihaziDTO, EtiketYaziciDurumuDTO, EtiketYaziciEngeli } from '@shared/etiket-ekrani';
 import type { EtiketDpi, RuloBoyu } from '@shared/etiket';
 import { DPI_DPM, etiketYazicisiSinifi, type EtiketYaziciSinifi, kimlikCoz, ZEBRA_VID } from '@shared/etiket-yazici';
@@ -12,6 +12,7 @@ import { env } from '../env';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, etiketAyariYaz, type EtiketYaziciKaydi, kayitliDpi, kayitliOlcu, kimlikAyni, kimlikOkundu, kimlikTutar, type SeciliYazici, type WindowsAdi, type YaziciKimlikKaydi, yarimMi, yarimYaz } from '../lib/etiket-ayar';
+import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekEngeli, bellekKimligi, bellekKoprusuDustu, bellekKoptu, bellekSifirla, bellekSustu, bellekTasi, bellekYaniti, bellekYanitli, bellekYolu, sayacSifirla, sessiziBirak } from '../lib/etiket-bellek';
 import { baskaProgramda, EtiketKopru, EtiketKopruError, type EtiketYazicisi, SanalYazici, sanalYaziciAyari, type UsbYazici, type YaziciDurumu } from '../lib/etiket-kopru';
 import { bus } from '../lib/events';
 import { conflict, HttpError, ileti } from '../lib/http';
@@ -42,9 +43,13 @@ let kopru: EtiketYazicisi | null = null;
 let kaybolanlar: YaziciKimlikKaydi[] = [];
 /**
  * Yazıcı beklerken durumun yeniden sorulma aralığı; canlı ilerleme olayının en sık aralığı; yanıt vermeyen yazıcıya kimliğinin
- * yeniden sorulma aralığı; başka programın tuttuğu yazıcıya yeniden bakılma aralığı (testler kısaltır)
+ * yeniden sorulma aralığı; başka programın tuttuğu yazıcıya yeniden bakılma aralığı. Sayısını söyleyen Zebra'da
+ * (server/lib/etiket-bellek.ts): etiketi çoksa yeniden sorma aralığı, sayılardan düşen etiketin kâğıda çıkma süresi, işin ilk
+ * etiketinin duran sayacı en çok bekleyeceği süre, sayaç nedensiz durunca yazıcıya hatası sorulana ve iş kapanmışsa izlemenin
+ * bitmesine kadar geçen süre, iş sürüyorsa "yanıt vermiyor" denene ve etiketi varken çıkarılıp takılan yazıcı hiç yanıt
+ * vermezse beklemekten vazgeçilene kadar geçen süre (testler kısaltır)
  */
-export const SURELER = { bekleme: 2_000, yayin: 500, kimlik: 5_000, tutulan: 30_000 };
+export const SURELER = { bekleme: 2_000, yayin: 500, kimlik: 5_000, tutulan: 30_000, hiz: 300, cikti: 1_000, ilk: 700, izleme: 5_000, duran: 30_000 };
 /** Yazıcı tek işe ayrılır: baskı işi ya da deneme etiketi */
 const kilit: { is: boolean; deneme: DenemeDurumuDTO | null } = { is: false, deneme: null };
 
@@ -54,6 +59,18 @@ let denenen: (Pick<BagliYazici, 'yol' | 'kimlik'> & Pick<DenemeSonucuDTO, 'dil' 
 export const isKilidi = (acik: boolean) => {
   kilit.is = acik;
 };
+
+/** Yazıcı boşaldı (deneme etiketi bitti) ya da bağlandı: içinde kalan etiketler izlenir (server/services/etiket-is.ts) */
+let bosalinca: () => void = () => undefined;
+export const yaziciBosalinca = (fn: () => void): void => {
+  bosalinca = fn;
+};
+/** Yazıcıda çıkmayı bekleyen etiketler silinmeli mi (fiyatı değişti); server/services/etiket-is.ts verir */
+let bellekSilinmeli: () => boolean = () => false;
+export const silinmesiGerekince = (fn: () => boolean): void => {
+  bellekSilinmeli = fn;
+};
+export const yaziciDolu = (): boolean => kilit.is || !!kilit.deneme;
 
 export const etiketYayinla = (kind: 'yazici' | 'is') => {
   bus.publish({ topic: 'etiket', kind });
@@ -69,8 +86,12 @@ export function etiketKoprusunuKur(k: EtiketYazicisi | null): void {
   sorulan = null;
   tutulan = null;
   denenen = null;
+  hatasiSusan = null;
+  bellekSifirla();
   k?.on('hal', () => {
-    if (kopru === k) etiketYayinla('yazici');
+    if (kopru !== k) return;
+    if (k.hal.asama !== 'hazir') bellekKoprusuDustu();
+    etiketYayinla('yazici');
   });
   k?.on('cihaz', () => {
     if (kopru === k) cihazDegisti(k);
@@ -254,9 +275,13 @@ export function yarimEtiketYaz(kimlik: YaziciKimlikKaydi, var_: boolean): void {
 
 /** Takılı yazıcılar değişti: tek kesin etiket yazıcısı bağlanır, seçili olanın yolu ve Windows adları tazelenir */
 function cihazDegisti(k: EtiketYazicisi): void {
-  // Köprü çökünce de liste boşalır ama yazıcı kapanmamıştır: hali aynı turun sonunda belli olur
+  // Köprü çökünce de liste boşalır ama yazıcı çıkarılmamıştır (`bellekKoprusuDustu`): hali aynı turun sonunda belli olur
   queueMicrotask(() => {
     if (kopru !== k || k.hal.asama !== 'hazir') return;
+    // İçindeki etiketler silinmiş olabilir, geri gelince yeniden sorulur
+    const yol = bellekYolu();
+    if (yol && !k.cihazlar().some((x) => x.yol === yol)) bellekKoptu(yol);
+    bosalinca();
     for (const kimlik of etiketAyari().yarimlar) {
       // Kimliği okunmadan kaybolanın izi, okunmuş haliyle dönen yazıcınındır
       const kayboldu = kaybolanlar.some((k) => kimlikAyni(k, kimlik) || (!kimlikOkundu(k) && kimlikTutar(k, kimlik)));
@@ -269,6 +294,7 @@ function cihazDegisti(k: EtiketYazicisi): void {
       }
     }
   });
+  if (!k.cihazlar().some((x) => x.yol === hatasiSusan)) hatasiSusan = null;
   fisDurumuyla(otomatikBagla);
   if (tutulan) {
     const { yol, kuyruklar } = tutulan;
@@ -307,6 +333,21 @@ function taninanlariYaz(liste: readonly Aday[]): void {
 }
 
 function otomatikBagla(): void {
+  yaziciyiBagla();
+  bellegiTasi();
+}
+
+/**
+ * Bağlı yazıcı, bekleyen etiketlerin gittiği yazıcının başka USB kapısındaki hali mi: kimliği tutuyor ve önceki kapısında
+ * aynısı durmuyor (`seciliAday` gibi). Öyleyse etiketleri izlenmeye orada devam eder
+ */
+function bellegiTasi(): void {
+  const [yol, kimlik, y] = [bellekYolu(), bellekKimligi(), bagliYazici()];
+  if (!kimlik || !y || y.yol === yol || !kimlikTutar(y.kimlik, kimlik)) return;
+  if (!kopru?.cihazlar().some((c) => c.yol === yol && kimlikTutar(kimlikOf(c), kimlik))) bellekTasi(y.yol);
+}
+
+function yaziciyiBagla(): void {
   taninanlariYaz(adaylar());
   const liste = adaylar();
   const { secili, yarimlar } = etiketAyari();
@@ -335,8 +376,11 @@ function otomatikBagla(): void {
  * vermediğinde Windows da onu okuyamıyordu; okuyunca baştan sorulur
  */
 let sorulan: { yol: string; okunmadan: boolean } | null = null;
-/** Yazıcıda süren kimlik sorusu (`kimlikSorusunuBekle`) */
+/** Yazıcıda süren kimlik sorusu ya da izleme (`siraAl`) */
 let suranKimlik: Promise<unknown> | null = null;
+/** Onun bitmesini bekleyen baskı ve deneme isteği */
+let bekleyenIstek = 0;
+export const istekBekliyor = (): boolean => bekleyenIstek > 0;
 const KIMLIK_DENEMESI = 3;
 
 /** Windows yazıcının kimliğini okuyamadı ya da aygıtı açamadı */
@@ -389,7 +433,7 @@ async function tutulanaBak(bu: NonNullable<typeof tutulan>): Promise<void> {
   }
   if (kilit.is || kilit.deneme || suranKimlik) return;
   bu.kuyruklar = kuyrukIzi(bu.yol);
-  await soruSur(yaziciyaSor(bu.yol).catch(() => null));
+  await soruSur(async () => (yaziciDolu() ? null : yaziciyaSor(bu.yol).catch(() => null)));
 }
 
 /** Kimliği sorulacak yazıcı: bağlı, ZPL konuşan ve başka programın tutmadığı (tutulan yazıcıya bayt ulaşmaz) */
@@ -401,24 +445,44 @@ function sorulacakYazici(): UsbYazici | null {
 
 /**
  * Baskı ve deneme, süren kimlik sorusunun yanıtından sonra başlar: yanıt yazıcının basamadığını ya da etiketin daha dar
- * çizileceğini söyleyebilir. Baskı sürerken yeni soru gitmez
+ * çizileceğini söyleyebilir. Baskı sürerken yeni soru gitmez. `istek`in ilk beklemesine kadarki bölümü (denetimler ve yazıcının
+ * kilidi) sırada bekleyen sorulardan önce, araya hiçbir şey girmeden çalışır
  */
-export async function kimlikSorusunuBekle(): Promise<void> {
-  while (suranKimlik) await suranKimlik;
+export async function siraAl<T>(istek: () => T | Promise<T>): Promise<T> {
+  bekleyenIstek++;
+  try {
+    while (suranKimlik) await suranKimlik;
+    return istek();
+  } finally {
+    bekleyenIstek--;
+  }
 }
 
-/** Soru bitene dek baskı ve deneme bekler (`kimlikSorusunuBekle`). Hata vermeyen soru ister */
-async function soruSur<T>(soru: Promise<T>): Promise<T> {
-  suranKimlik = soru;
-  const yanit = await soru;
-  if (suranKimlik === soru) suranKimlik = null;
-  return yanit;
+/**
+ * Soru bitene dek baskı, deneme ve başka soru bekler (`siraAl`); bekleyen istek varsa önce o başlar. Sıra beklendiyse yazıcı
+ * bu arada işe başlamış olabilir: soru buna kendisi bakar (`yaziciDolu`). Yanıtını da kendi içinde yazar: bekleyen istek onu
+ * görerek başlar
+ */
+export async function soruSur<T>(sor: () => Promise<T>): Promise<T> {
+  // Süren soru bitti ama istek daha başlamadıysa onun sırası gelsin (tek tur sürer)
+  while (suranKimlik || bekleyenIstek) await suranKimlik;
+  const soru = sor();
+  // Sorunun hatası bekleyenleri düşürmez
+  const bitti = soru.then(() => undefined, () => undefined);
+  suranKimlik = bitti;
+  try {
+    return await soru;
+  } finally {
+    if (suranKimlik === bitti) suranKimlik = null;
+  }
 }
 
 /**
  * Bağlı ZPL yazıcısına modelini ve çözünürlüğünü sorar (`~HI`), bağlantı başına bir kez. Yanıt gelmezse iki kez daha: yeni
  * açılan yazıcı henüz hazır olmayabilir. Baskı ya da deneme sürerken sorulmaz, bitmesi beklenir. Yazıcıyı başka program
- * tutuyorsa soru ona ulaşmamıştır: bırakılınca baştan sorulur (`erisimYaz`)
+ * tutuyorsa soru ona ulaşmamıştır: bırakılınca baştan sorulur (`erisimYaz`). Ardından durumu bir kez sorulur: yanıt veren
+ * yazıcı sonra susarsa etiket gitmez, nedeni aranır. Sayısını söyleyen yazıcıya hata sorusu da burada gider: onu yanıtlamayan
+ * şimdiden bilinir, sonra gelen iş yanıtsız soruyu beklemez
  */
 function kimligiSor(): void {
   const c = sorulacakYazici();
@@ -430,18 +494,35 @@ function kimligiSor(): void {
         if (sorulan === bu) sorulan = null;
         return;
       }
-      if (!kilit.is && !kilit.deneme) {
-        n++;
-        const yanit = await soruSur(yaziciyaSor(bu.yol, ZPL_KIMLIK_SORUSU).then((d) => zplKimligi(d.yanit), () => null));
+      if (!yaziciDolu()) {
+        const yanit = await soruSur(async () => {
+          if (yaziciDolu() || sorulacakYazici()?.yol !== bu.yol) return undefined;
+          const kimlik = await yaziciyaSor(bu.yol, ZPL_KIMLIK_SORUSU).then((d) => zplKimligi(d.yanit), () => null);
+          // Bekleyen istek yanıtın yazılmış halini görür
+          if (kimlik && sorulan === bu) {
+            bu.okunmadan = false;
+            kimligiYaz(bu.yol, kimlik);
+          }
+          return kimlik;
+        });
+        if (yanit !== undefined) n++;
         if (sorulan !== bu) return;
-        if (yanit) {
-          bu.okunmadan = false;
-          return kimligiYaz(bu.yol, yanit);
-        }
+        if (yanit) return durumuTani(bu.yol);
+        if (n === KIMLIK_DENEMESI) await durumuTani(bu.yol);
       }
       if (n < KIMLIK_DENEMESI) await new Promise<void>((tamam) => setTimeout(tamam, SURELER.kimlik).unref?.());
     }
   })().catch((e) => console.error('[etiket] yazıcının kimliği yazılamadı:', e instanceof Error ? e.message : e));
+}
+
+/** Bağlanan yazıcı durumunu ve hatasını söylüyor mu (yanıtları `etiketDurumuSor` ve `zebraNedeni` yazar) */
+async function durumuTani(yol: string): Promise<void> {
+  await soruSur(async () => {
+    if (yaziciDolu() || yarimMi() || sorulacakYazici()?.yol !== yol) return;
+    const d = await etiketDurumuSor(yol, 'zpl', true).catch(() => null);
+    if (d?.sayili) await zebraNedeni(yol, true).catch(() => null);
+  });
+  bosalinca();
 }
 
 /** Yazıcının yanıtı saklanır; aynı yanıt hiçbir şeyi değiştirmez */
@@ -513,7 +594,7 @@ export function etiketYaziciDurumu(): EtiketYaziciDurumuDTO {
 
 export function etiketAyariDTO(k: EtiketYaziciKaydi = etiketAyari()): EtiketAyariDTO {
   const { enCok, nokta } = kayitliOlcu(k);
-  return { rulo: k.rulo, sag: k.sag, asagi: k.asagi, ters: k.ters, koyuluk: k.koyuluk, enCok, nokta, surum: k.surum };
+  return { rulo: k.rulo, sag: k.sag, asagi: k.asagi, ters: k.ters, koyuluk: k.koyuluk, enCok, nokta, ...(k.secili?.ustSifir ? { ustSifir: true } : {}), surum: k.surum };
 }
 
 // ─── Hatalar ─────────────────────────────────────────────────────────────────
@@ -545,6 +626,8 @@ export async function etiketYaz({ yol, kimlik }: BagliYazici, veri: Uint8Array, 
     if (e instanceof EtiketKopruError && !e.yarim && baskaProgramda(e.message)) erisimYaz(yol, true);
     if (e instanceof EtiketKopruError && e.yarim) {
       yarimEtiketYaz(kimlik, true);
+      // Yazıcı kapatılıp açılacak: belleğindekiler silinir
+      bellekKoptu(yol);
       // Yazım sürerken çıkarıldı: geri gelince silinmiş sayılır
       if (kopru?.hal.asama === 'hazir' && !takiliMi(kimlik)) kaybolanlar.push(kimlik);
     }
@@ -555,16 +638,69 @@ export async function etiketYaz({ yol, kimlik }: BagliYazici, veri: Uint8Array, 
 
 export const etiketYazimiBirak = (yol: string): Promise<void> => kopru?.iptal(yol) ?? Promise.resolve();
 
+export interface SorulanDurum {
+  neden: BeklemeNedeni | null;
+  yanitli: boolean;
+  /** USB kapısı hata bildiriyor; neden bilinmiyorsa (`neden` null) yazıcının susması bundan olabilir */
+  hata: boolean;
+  /** Yazıcı kaç etiketinin kaldığını söyledi (ZPL) */
+  sayili: boolean;
+  /** Çıkan etiketin alınması bekleniyor (etiketi ayıran Zebra) */
+  alinmadi: boolean;
+  /** Yazıcıyı başka program tutuyor: soru ona ulaşmadı */
+  tutuluyor: boolean;
+}
+
 /**
  * Yazıcının baskıya engel durumu (`neden`, yoksa null) ve sorulara yanıt verip vermediği. Yanıt vermeyen yazıcıda durum
- * bilinmez, baskı sürer. `soru: false`: yazıcının dilindeki soru atlanır, yalnız USB kapısının durumu okunur
+ * bilinmez, baskı sürer. `soru: false`: yazıcının dilindeki soru atlanır, yalnız USB kapısının durumu okunur. Takılalı yanıt
+ * vermiş ya da kapısı hata bildiren Zebra susarsa nedeni önce USB kapısından, sonra yazıcının hata listesinden okunur (nedenini
+ * söyleyen, yanıt vermiş sayılır)
  */
-export async function etiketDurumuSor(yol: string, dil: EtiketDili, soru: boolean): Promise<{ neden: BeklemeNedeni | null; yanitli: boolean }> {
-  if (!kopru) return { neden: null, yanitli: false };
+export async function etiketDurumuSor(yol: string, dil: EtiketDili, soru: boolean): Promise<SorulanDurum> {
+  if (!kopru) return { neden: null, yanitli: false, hata: false, sayili: false, alinmadi: false, tutuluyor: false };
+  const soruldu = Date.now();
   const d = await yaziciyaSor(yol, soru ? DURUM_SORUSU[dil] : undefined);
-  const y = dil === 'tspl' ? tsplDurumu(d.yanit) : zplDurumu(d.yanit);
-  const neden: BeklemeNedeni | null = y?.kapakAcik ? 'kapak' : y?.seritYok ? 'serit' : d.kagitYok || y?.kagitYok || y?.sikisma ? 'kagit' : y?.duraklatildi ? 'durakladi' : null;
-  return { neden, yanitli: d.yanit.length > 0 };
+  const z = dil === 'zpl' ? zplDurumu(d.yanit) : null;
+  const y = dil === 'tspl' ? tsplDurumu(d.yanit) : z;
+  const neden: BeklemeNedeni | null = y?.kapakAcik ? 'kapak' : y?.seritYok ? 'serit' : d.kagitYok || y?.kagitYok || y?.sikisma ? 'kagit' : z?.kafaSicak ? 'sicak' : y?.duraklatildi ? 'durakladi' : null;
+  if (z) bellekYaniti(yol, z, { cikti: SURELER.cikti, soruldu, engelli: !!neden });
+  const sustu = soru && dil === 'zpl' && !z && !d.tutuluyor;
+  const aranan = sustu && !neden && (bellekYanitli(yol) || d.hata) ? await zebraNedeni(yol) : null;
+  const bulunan = neden ?? aranan;
+  if (sustu) {
+    bellekSustu(!bulunan && !d.hata);
+    sessiziBirak(yol, SURELER.duran);
+  } else if (bulunan) sayacSifirla();
+  else if (soru && dil === 'zpl' && (!z || z.alinmadi)) bellekEngeli();
+  return { neden: bulunan, yanitli: d.yanit.length > 0 || !!aranan, hata: !!d.hata, sayili: !!z, alinmadi: !!z?.alinmadi, tutuluyor: !!d.tutuluyor };
+}
+
+/** Sayısını söylerken hata sorusunu yanıtlamayan yazıcının yolu; çıkarılınca unutulur */
+let hatasiSusan: string | null = null;
+
+/**
+ * Susan ya da sayacı duran Zebra'nın hata listesi (`~HQES`). Baskı isteği bekliyorsa sorulmaz: soru onu geciktirir.
+ * `izlerken`: takılalı bir kez yanıtlamadıysa bir daha sorulmaz (yanıtsız soru 1,5 saniye sürer, o arada gelen iş onu bekler)
+ */
+export async function zebraNedeni(yol: string, izlerken = false): Promise<BeklemeNedeni | null> {
+  if (bekleyenIstek || (izlerken && hatasiSusan === yol)) return null;
+  const d = await yaziciyaSor(yol, ZPL_HATA_SORUSU);
+  const h = zplHatalari(d.yanit);
+  if (h) hatasiSusan = null;
+  else if (izlerken && !d.tutuluyor && kopru?.cihazlar().some((c) => c.yol === yol)) hatasiSusan = yol;
+  const neden = !h ? null : h.kapakAcik ? 'kapak' : h.seritYok ? 'serit' : h.kagitYok ? 'kagit' : h.kafaSicak ? 'sicak' : h.duraklatildi ? 'durakladi' : h.hizalaGerek ? 'hizala' : null;
+  if (neden) bellekEngeli();
+  return neden;
+}
+
+/**
+ * Zebra'nın belleğindeki etiketleri siler; silinen öbekler döner. Yazıcı 15 saniyede almazsa yazım bırakılır: yarım etiket
+ * gibi, kapatılıp açılınca silinir
+ */
+export async function bellegiBosalt(y: BagliYazici): Promise<BellekObegi[]> {
+  await etiketYaz(y, ZPL_BOSALT, () => void etiketYazimiBirak(y.yol));
+  return bellekBosaldi(y);
 }
 
 const yazmaHatasi = (e: unknown, y: BagliYazici): unknown => {
@@ -575,17 +711,25 @@ const yazmaHatasi = (e: unknown, y: BagliYazici): unknown => {
 };
 
 /** Deneme etiketi yazıcının bu durumlarında hiç gönderilmez: kişi düzeltip yeniden basar */
-const HAZIR_DEGIL = { kapak: 'hata.etiket_yazici_hazir_degil.kapak', serit: 'hata.etiket_yazici_hazir_degil.serit', durakladi: 'hata.etiket_yazici_hazir_degil.durakladi' } as const;
+const HAZIR_DEGIL = { kapak: 'hata.etiket_yazici_hazir_degil.kapak', serit: 'hata.etiket_yazici_hazir_degil.serit', durakladi: 'hata.etiket_yazici_hazir_degil.durakladi', sicak: 'hata.etiket_yazici_hazir_degil.sicak', alinmadi: 'hata.etiket_yazici_hazir_degil.alinmadi' } as const;
 
 /**
  * Deneme etiketi; `hizala` ise önce yazıcı iki etiketin arasını öğrenir. Yazıcının durumu önce sorulur (dili bilinmiyorsa
  * yalnız USB kapısından). "Kâğıt yok" diyen yazıcıya yine gönderilir: rulo takılı ama arası öğrenilmemişse de öyle der ve
- * çaresi hizalamadır; neden sonuçla birlikte döner. Çözünürlüğü bilinmeyen yazıcıya 203 dpi basılır (`dpi`: kişinin denettiği
+ * çaresi hizalamadır (arasını bulamadığını söyleyene de); neden sonuçla birlikte döner. Çözünürlüğü bilinmeyen yazıcıya 203 dpi basılır (`dpi`: kişinin denettiği
  * çözünürlük); ZPL yazıcısı kendi söylemediyse hizalamadan sonra da sorulur. Takılan yazımın nedeni yazım bitene dek yeniden okunur. Yazıcı
  * yanıtını verirken değişebilir (modeli okunur, çıkarılır): etiket ondan sonra çizilir
  */
-export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili; dpi?: EtiketDpi } = {}): Promise<DenemeSonucuDTO> {
-  await kimlikSorusunuBekle();
+export const denemeBas = (o: DenemeIstegi = {}): Promise<DenemeSonucuDTO> => siraAl(() => denemeyiBas(o));
+
+interface DenemeIstegi {
+  hizala?: boolean;
+  dil?: EtiketDili;
+  dpi?: EtiketDpi;
+}
+
+/** Yazıcı ilk `await`ten önce ayrılır (`siraAl`) */
+async function denemeyiBas(o: DenemeIstegi): Promise<DenemeSonucuDTO> {
   yaziciBos();
   if (yarimMi()) throw yarimEtiket();
   const y = bagliYazici();
@@ -595,6 +739,7 @@ export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili; dpi?: E
   const denemeYaz = (d: DenemeDurumuDTO | null) => {
     kilit.deneme = d;
     etiketYayinla('yazici');
+    if (!d) bosalinca();
   };
   denemeYaz({ asama: 'suruyor', neden: null });
   let neden: BeklemeNedeni | null;
@@ -602,7 +747,7 @@ export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili; dpi?: E
   let ortak: Pick<DenemeSonucuDTO, 'dil' | 'dpi' | 'sor'>;
   try {
     ({ neden } = await etiketDurumuSor(y.yol, dil, !!y.dil).catch(() => ({ neden: null })));
-    if (neden && neden !== 'kagit' && neden !== 'yanit') throw new HttpError(409, ileti(HAZIR_DEGIL[neden]), 'etiket_yazici_hazir_degil', { neden });
+    if (neden && neden !== 'kagit' && neden !== 'hizala' && neden !== 'yanit') throw new HttpError(409, ileti(HAZIR_DEGIL[neden]), 'etiket_yazici_hazir_degil', { neden });
     const simdi = ayniYazici(y) ? bagliYazici() : null;
     if (!simdi) throw yaziciYok();
     const dpi = dil === 'tspl' ? 203 : (o.dpi ?? simdi.dpi ?? 203);
@@ -626,6 +771,8 @@ export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili; dpi?: E
       denenen = cikan;
       tamam({ ...ortak, bekliyor: true, neden: son });
       while (suruyor) {
+        // Yazıcıda bekleyen etiketin fiyatı değişti: silme komutu süren yazımın arkasından gitmez, yazıcı kapatılıp açılınca silinir
+        if (dil === 'zpl' && bellekYanitli(y.yol) && bellekSilinmeli()) return etiketYazimiBirak(y.yol);
         await new Promise((r) => setTimeout(r, SURELER.bekleme));
         const d = suruyor ? await etiketDurumuSor(y.yol, dil, false).catch(() => null) : null;
         if (!d || !suruyor || (d.neden ?? 'yanit') === son) continue;
@@ -635,6 +782,7 @@ export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili; dpi?: E
     };
     etiketYaz(y, veri, () => void takildi(neden)).then(
       () => {
+        if (dil === 'zpl') bellegeEkle(y, DENEME_OBEGI);
         bitti();
         denenen = cikan;
         tamam({ ...ortak, bekliyor: false, neden });
@@ -647,13 +795,17 @@ export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili; dpi?: E
   });
 }
 
+/** Deneme etiketi yazıcının belleğinde yalnız sayılır */
+const DENEME_OBEGI: BellekObegi = { is: '', satir: 0, kopya: 0, once: 0, adet: 1, productId: '', ad: '', fiyat: 0, eski: null };
+
 /** Deneme etiketinin baytları; `hizala` ise önce iki etiketin arasını öğreten komut */
 function denemeVerisi(dil: EtiketDili, hizala: boolean, dpi: EtiketDpi): Uint8Array {
   const a = etiketAyari();
   const olcu = kayitliOlcu(a, dpi);
   const { rulo } = olcu;
+  const zpl = { ...olcu, ustSifir: !!a.secili?.ustSifir };
   const raster = rasterAyarla(denemeEtiketi(olcu, cevir(fisDili(kasaProfili()), 'etiket.denemeEtiketi')), a, olcu);
-  const parcalar = [...(hizala ? [dil === 'tspl' ? tsplHizala(rulo) : zplHizala(raster, olcu)] : []), etiketBaytlari(dil, raster, { ...olcu, kopya: 1, koyuluk: a.koyuluk })];
+  const parcalar = [...(hizala ? [dil === 'tspl' ? tsplHizala(rulo) : zplHizala(raster, zpl)] : []), etiketBaytlari(dil, raster, { ...zpl, kopya: 1, koyuluk: a.koyuluk })];
   const veri = new Uint8Array(parcalar.reduce((n, p) => n + p.length, 0));
   parcalar.reduce((n, p) => (veri.set(p, n), n + p.length), 0);
   return veri;
@@ -669,8 +821,9 @@ const ilkDil = (y: BagliYazici): EtiketDili => (y.kimlik.vid === ZEBRA_VID ? 'zp
  * de olmadıysa bilinmez kalır; biliniyorsa (modelden ya da önceki yanıttan) bir şey basılmaz ve silinmez, çaresi hizalamadır.
  * Yanlış öğretilen dil, yazıcı bırakılıp yeniden seçilince baştan sorulur
  */
-export async function denemeSonucu(user: AuthUser, o: { dil: EtiketDili; dpi?: EtiketDpi | null; sonuc: DenemeYaniti }): Promise<DenemeSonucuDTO> {
-  await kimlikSorusunuBekle();
+export const denemeSonucu = (user: AuthUser, o: { dil: EtiketDili; dpi?: EtiketDpi | null; sonuc: DenemeYaniti }): Promise<DenemeSonucuDTO> => siraAl(() => sonucuUygula(user, o));
+
+function sonucuUygula(user: AuthUser, o: Parameters<typeof denemeSonucu>[1]): DenemeSonucuDTO | Promise<DenemeSonucuDTO> {
   yaziciBos();
   const y = bagliYazici();
   const { secili } = etiketAyari();
@@ -726,6 +879,8 @@ export interface YaziciAyarIstegi {
   asagi?: number;
   ters?: boolean;
   koyuluk?: Koyuluk;
+  /** Zebra'nın kendi dikey kaydırması yok sayılır */
+  ustSifir?: boolean;
 }
 
 const KOYULUK_ADI: Record<Koyuluk, string> = { acik: 'açık', normal: 'normal', koyu: 'koyu' };
@@ -779,12 +934,21 @@ export function etiketYaziciAyarla(user: AuthUser, g: YaziciAyarIstegi): void {
     degisen.koyuluk = g.koyuluk;
     sozler.push(`baskı koyuluğu ${KOYULUK_ADI[g.koyuluk]}`);
   }
+  if (g.ustSifir !== undefined) {
+    const secili = degisen.secili ?? once.secili;
+    if (bagliYazici()?.dil !== 'zpl' || !secili) throw yaziciYok();
+    if (g.ustSifir !== !!secili.ustSifir) {
+      degisen.secili = { ...secili, ustSifir: g.ustSifir };
+      sozler.push(g.ustSifir ? 'yazıcının kendi kaydırması yok sayılıyor' : 'yazıcının kendi kaydırması geçerli');
+    }
+  }
   if (!sozler.length) return;
   const soz = sozler.join(', ');
   fisDurumuyla(() => {
     kaydet(user, degisen, soz[0]!.toLocaleUpperCase('tr-TR') + soz.slice(1));
     // Seçim kaldırıldıysa tek kesin etiket yazıcısı yine kendiliğinden bağlanır
     if (g.cihaz === null) otomatikBagla();
+    else if (g.cihaz) bellegiTasi();
   });
   if (g.cihaz !== undefined) sorulan = null;
   kimligiSor();
@@ -796,5 +960,9 @@ export function yarimiTemizle(): void {
   const k = etiketAyari();
   if (!yarimMi(k)) return;
   yarimEtiketYaz(k.secili!.kimlik, false);
+  const y = bagliYazici();
+  // Kapatılıp açılan yazıcının belleği boştur; öyle olduğunu kendisi söyleyene dek iş beklemez
+  if (y) bellekKoptu(y.yol);
+  bosalinca();
   etiketYayinla('yazici');
 }
