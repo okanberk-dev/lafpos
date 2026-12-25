@@ -25,14 +25,12 @@ const KALAN = [
   'role.permissions',
   'method.collect_via',
   "'ayar'",
-  // Yarım kalmış geçişin tamamlanması: eski kasalarda bir kez
-  'finalize',
   // Yazarkasa ve oda sayacı
   'okc.cari_no_customer',
   'okc.credit_limit',
   'okc.room_running',
   'kalan kalemlerin indirimi',
-  // Kafenin satırları: seçenek, happy hour, masa ve QR, servis modu, bar, oda, damga, paket, masa çağrısı, mal girişi
+  // Kafenin satırları: seçenek, happy hour, masa ve QR, servis modu, bar, oda, damga, masa çağrısı
   'menu.option_price',
   'menu.option_sold_out',
   'happy hour ekledi',
@@ -40,11 +38,9 @@ const KALAN = [
   'masa planını düzenledi',
   'settings.servis_modu',
   'ayar.platform-anahtar',
-  'Paket servis anahtarları',
   'server/services/rooms',
   'server/services/customers',
   'server/sync/table-calls',
-  'server/sync/stok-girisi',
   'ödeme alınmadan bara gönderdi',
   'order.numarator',
   'masasına taşındı',
@@ -54,7 +50,6 @@ const KALAN = [
   '“Hazır”ı geri aldı',
   'teslimi geri aldı',
   'gel-al teslimden döndü',
-  'paket teslim edildi',
   // Sitenin menüsü, yerel ikizler ve Türkiye'deki kafelerin eski kayıtları
   'server/sync/menu-ikiz',
   'server/sync/menu-sync',

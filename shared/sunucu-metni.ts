@@ -249,6 +249,8 @@ const PARCA_EN_COK = 5000;
 
 function parcaCevirisi(anahtar: string, ad: string, dil: Dil, v: string, derinlik: number, kume: Kume, magaza: boolean): string | null {
   if (SAYI.test(v)) return v;
+  // Depo transferinin yeri: satış alanının adı programındır, depolarınki kişinin yazdığı
+  if (/^uyari\.transferIslendi.*:(?:kaynak|hedef)$/.test(`${anahtar}:${ad}`)) return v === tr['stok.yer.magaza'] ? cevir(dil, 'stok.yer.magaza') : v;
   const imza = [anahtar, ad, dil, derinlik, kume, magaza, v].join('\n');
   let c = parcalar.get(imza);
   if (c === undefined) {

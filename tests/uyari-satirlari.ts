@@ -76,5 +76,10 @@ export const SATIRLAR: readonly (readonly [string, string])[] = [
   ['Amina Kaya Brian Otieno açık hesabından alınan KSh 1,890 M-Pesa tahsilatını iptal etti (Yanlış tutar)', 'Amina Kaya voided a KSh 1,890 M-Pesa collection from Brian Otieno’s account (Yanlış tutar)'],
   ['Amina Kaya #12 adisyonda KSh 1,890 M-Pesa ödemesini iptal etti (wrong till)', 'Amina Kaya voided a KSh 1,890 M-Pesa payment on #12 (wrong till)'],
   ['Amina Kaya #12 kalem iadesinde KSh 1,890 M-Pesa ödemesini kalanı yeniden yazmak için iptal etti (wrong till)', 'Amina Kaya voided a KSh 1,890 M-Pesa payment on #12 during an item return, to record the rest again (wrong till)'],
+  ['Wanjiru onayladı, depo transferi #4 (sürüm 1) stoğa işlendi (deneme kipi): Back store → Mağaza, 1 satır, 5 adet', 'Wanjiru approved, Stock transfer #4 (version 1) was posted to stock (trial mode): Back store → Shop floor, lines 1, units 5'],
+  ['Wanjiru onayladı, depo transferi #5 (sürüm 1) stoğa işlendi: Mağaza → Back store, 2 satır, 7 adet', 'Wanjiru approved, Stock transfer #5 (version 1) was posted to stock: Shop floor → Back store, lines 2, units 7'],
+  ["Amina Kaya gerçek kullanıma geçişi tamamladı: 2 gün silindi (01.12.2026–02.12.2026): 5 adisyon, 6 ödeme, 1 kasa hareketi, 1 iade belgesi; 3 gerçek gün kaldı, yedek kasa-1.db. Örnek PIN'iyle kalan hesaplar kapatıldı: Brian Otieno", 'Amina Kaya completed the switch to live use; deleted: days 2 (1 Dec 2026–2 Dec 2026), sales 5, payments 6, till movements 1, returns 1; real days left 3; backup kasa-1.db. Accounts still on their sample PIN were closed: Brian Otieno'],
+  ['Paket servis anahtarları Asil yönetim panelinden istendi (Panelden şimdi al)', 'Delivery platform keys were requested from the Asil admin panel (Get from the panel now)'],
+  ['Amina Kaya mal girişi yaptı (2026-12-21): 3 malzeme, Asil yönetim paneline', 'Amina Kaya entered a goods receipt (2026-12-21): 3 items, to the Asil admin panel'],
   ['Amina Kaya #12 siparişte KSh 1,890 iade etti (Yanlış giriş): Kredi kartı KSh 1,500, Nakit KSh 390', 'Amina Kaya refunded KSh 1,890 on #12 (Entered by mistake): Credit card KSh 1,500, Cash KSh 390'],
 ];

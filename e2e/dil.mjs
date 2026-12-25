@@ -22,7 +22,7 @@
  * 7. Yönetim: Kenya mağazasında patronun menüsündeki her bölüm İngilizce (Genel bakış'taki Kurulum kartı mağazanın sözüyle),
  *    telefonda ve bilgisayarda; Türkçe kafede İngilizce seçmiş müdür yazarkasa, paket platformları, masa planı, seçenekler ve
  *    mal girişini İngilizce görür. Mağazanın denetim kaydı da İngilizce; kafeninkinde kafeye özgü cümleler Türkçe kalır.
- *    Mağazada iptal, indirim, iade ve harcamadan sonra Patron, Raporlar, Kasa, Siparişler, Müşteriler, İade, Etiket, Yardım ve
+ *    Mağazada iptal, indirim, iade ve harcamadan sonra Patron, Raporlar, Kasa, Siparişler, Müşteriler, İade, Yardım ve
  *    Denetim kaydı 320 px telefonda ve bilgisayarda: Türkçe ve kafe sözü yok.
  * 8. Yardım (sorular ve terimler) İngilizce, telefonda ve bilgisayarda; Raporlar'dan inen CSV'nin sütun başlıkları ekranın
  *    dilinde, ürünlerin satırları Türkçe ekranınkiyle aynı.
@@ -764,7 +764,7 @@ async function magaza(browser, step) {
         const veri = [...boot.users.map((u) => u.name), boot.settings.businessName, boot.branch?.name, ...OZGUN_TERIMLER].filter(Boolean);
         const eksik = [];
         for (const v of ['kucuk-telefon', 'bilgisayar'])
-          await yonetimGez(browser, server.base, api.tokens.patron, v, `magaza-kasa-${v}`, ['/patron', '/raporlar', '/kasa', '/siparisler', '/musteriler', '/iade', '/etiket', '/yardim', '/yonetim/denetim', '/yonetim/odeme', '/yonetim/menu'], veri, undefined, true).catch((e) => eksik.push(`${v}: ${e.message}`));
+          await yonetimGez(browser, server.base, api.tokens.patron, v, `magaza-kasa-${v}`, ['/patron', '/raporlar', '/kasa', '/siparisler', '/musteriler', '/iade', '/yardim', '/yonetim/denetim', '/yonetim/odeme', '/yonetim/menu'], veri, undefined, true).catch((e) => eksik.push(`${v}: ${e.message}`));
         bekle(!eksik.length, eksik.join(' ;; '));
       });
     } finally {

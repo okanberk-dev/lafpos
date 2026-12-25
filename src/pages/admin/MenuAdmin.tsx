@@ -29,7 +29,7 @@ import { fold } from '@/lib/shell';
 import { REMOTE } from '@/lib/remote';
 import { toast } from '@/lib/toast';
 import { menuyuYenile } from '@/lib/menuYenile';
-import { type Ceviri } from '@/lib/dil';
+import { type Ceviri, useT } from '@/lib/dil';
 import { useMagazaT } from '@/lib/magaza-dili';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 
@@ -129,7 +129,7 @@ function ProductMark({ name, color, ulke }: { name: string; color: string; ulke?
 export function ProductSource({ p, magaza = false }: { p: ProductDTO; magaza?: boolean }) {
   // Mağaza kasasında (KP-13) stok kodu ve nitelik özeti de ("NV-BEJ-200 · Beige · 200x220"): çeşitler listede ayrılır. Satır
   // seçili dilde, ekranın geri kalanı gibi (KS25; kafe kasasında da)
-  const t = useMagazaT();
+  const t = useT();
   const text = [
     t(`magazaUrun.kaynak.${sourceOf(p)}`),
     magaza && p.sku,
@@ -1145,7 +1145,7 @@ export function MagazaBilgileri({
   listError: string | null;
   attrError: string | null;
 }) {
-  const t = useMagazaT();
+  const t = useT();
   const setAttr = (i: number, key: 'name' | 'value', v: string) => onChange({ ...m, attributes: m.attributes.map((n, j) => (j === i ? { ...n, [key]: v } : n)) });
   const full = m.attributes.length >= NITELIK_EN_COK;
   return (
@@ -1214,7 +1214,7 @@ export function MagazaBilgileri({
  * okunur. Boş alan da yazılır (barkodu boş ürün okutulunca bulunmaz, nedeni burada görünsün)
  */
 export function PanelMagazaBilgileri({ urun }: { urun: Pick<ProductDTO, 'barcode' | 'sku' | 'groupCode' | 'attributes' | 'saleUnit' | 'listPrice'> }) {
-  const t = useMagazaT();
+  const t = useT();
   const satirlar: [string, string | null | undefined][] = [
     [t('magazaUrun.barkod'), urun.barcode],
     [t('magazaUrun.stokKodu'), urun.sku],

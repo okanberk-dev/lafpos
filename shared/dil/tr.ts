@@ -10225,6 +10225,14 @@ export const tr = {
   // Mağazanın sözü: rolün kişi sayısı, panelsiz mal girişi
   'magaza.roller.kisi': '{sayi} kişi',
   'magaza.malGirisi.panelsizNot': 'Mal girişi Asil yönetim panelinden yapılır; kasa panele bağlanınca bu ekran Yönetim › Menü altında açılır',
+
+  // Denetim kaydı: yarım kalan geçiş, panelden istenen anahtarlar, mal girişi, paket teslimi
+  'uyari.gecisSilindi': '{kisi} gerçek kullanıma geçişi tamamladı: {gun} gün silindi ({bas}–{son}): {satis} adisyon, {odeme} ödeme, {hareket} kasa hareketi{iade}; {kalan} gerçek gün kaldı, yedek {yedek}',
+  'uyari.gecisSilindiGercek': '{kisi} gerçek kullanıma geçişi tamamladı: {gun} gün silindi ({bas}–{son}; {gercek} tanesi gerçek görünen ama deneme olan gün): {satis} adisyon, {odeme} ödeme, {hareket} kasa hareketi{iade}; {kalan} gerçek gün kaldı, yedek {yedek}',
+  'uyari.gecisSilinmedi': '{kisi} gerçek kullanıma geçişi tamamladı: silinecek deneme günü yoktu, hiçbir kayıt silinmedi; {kalan} gerçek gün kaldı, yedek {yedek}',
+  'uyari.paketAnahtarlari': 'Paket servis anahtarları Asil yönetim panelinden istendi (Panelden şimdi al)',
+  'uyari.malGirisi': '{kisi} mal girişi yaptı ({tarih}): {n} malzeme, Asil yönetim paneline',
+  'uyari.paketTeslim': '#{no} paket teslim edildi',
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;

@@ -10039,4 +10039,12 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   // Mağazanın sözü: rolün kişi sayısı, panelsiz mal girişi
   'magaza.roller.kisi': '{sayi} {sayi?person:people}',
   'magaza.malGirisi.panelsizNot': 'Goods are received in the Asil admin panel; once the till is connected to the panel, this screen opens under Admin › Products',
+
+  // Denetim kaydı: yarım kalan geçiş, panelden istenen anahtarlar, mal girişi, paket teslimi
+  'uyari.gecisSilindi': '{kisi} completed the switch to live use; deleted: days {gun} ({bas}–{son}), sales {satis}, payments {odeme}, till movements {hareket}{iade}; real days left {kalan}; backup {yedek}',
+  'uyari.gecisSilindiGercek': '{kisi} completed the switch to live use; deleted: days {gun} ({bas}–{son}; trial days that looked real {gercek}), sales {satis}, payments {odeme}, till movements {hareket}{iade}; real days left {kalan}; backup {yedek}',
+  'uyari.gecisSilinmedi': '{kisi} completed the switch to live use: there was no trial day to delete and no record was deleted; real days left {kalan}; backup {yedek}',
+  'uyari.paketAnahtarlari': 'Delivery platform keys were requested from the Asil admin panel (Get from the panel now)',
+  'uyari.malGirisi': '{kisi} entered a goods receipt ({tarih}): {n} {n?item:items}, to the Asil admin panel',
+  'uyari.paketTeslim': '#{no} delivered',
 };
