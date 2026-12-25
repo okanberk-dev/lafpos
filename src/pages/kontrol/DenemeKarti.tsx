@@ -11,14 +11,15 @@ import { useDilDegeri } from '@/lib/dil';
 import { sayi, tarihSaat } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT, type SekmeProps, useYonetimT } from './ortak';
-import { bekleyenBitirme, gecmisMetni, kasaCevrimici } from './yardimci';
+import { bekleyenBitirme, denemeGeriAlinamadi, gecmisMetni, kasaCevrimici } from './yardimci';
 
 /**
  * Mağazanın denemesini uzaktan bitirme (`deneme.bitir`; yardimci.ts `denemeNedeni`: yalnız sahipte ve kasa bildiriyorsa).
  * "Sayıları getir" hiçbir şeyi silmez: kasa bitirmeyi dener, geri alır, sayıları özetine koyar. Bitirme görülen sayıların
  * izi ve yazılan şube adıyla gider; kasa yeniden hesaplar, sayı değiştiyse hiçbir şey silmez. Stoğu da silen yol burada
  * yoktur. İşaret ve yazılan ad önizlemenin izine bağlıdır: yeni sayılar gelince ikisi de düşer. Bitirme isteği beklerken
- * formun yerinde isteğin durumu durur: süresi, kasanın bağlantısı koptuysa yine de uygulanabileceği ve Geri al
+ * formun yerinde isteğin durumu durur: süresi, kasanın bağlantısı koptuysa yine de uygulanabileceği ve Geri al. Kasa
+ * isteği aldıysa (`teslim`) Geri al yoktur, deneme bitmiş olabilir
  */
 export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder, geriAl }: { panel: KontrolPaneli; deneme?: DenemeOnizlemesi; nedenler: { getir: string | null; bitir: string | null }; genel: string | null; simdi: number; gonder: SekmeProps['gonder']; geriAl: SekmeProps['geriAl'] }) {
   const t = useYonetimT();
@@ -57,8 +58,8 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder, ger
     if (bekle || !bekleyen) return;
     setBekle('geriAl');
     try {
-      const gecmeyen = await geriAl([bekleyen]);
-      if (gecmeyen.length) toast.warn(t('denemeUzak.geriAlinamadi'));
+      const [gecmeyen] = await geriAl([bekleyen]);
+      if (gecmeyen) toast.warn(t(denemeGeriAlinamadi(gecmeyen.gecmeme)));
       else toast.info(t('denemeUzak.geriAlindi'));
     } catch (e) {
       toast.err(errorMessage(e));
@@ -66,7 +67,7 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder, ger
       setBekle(null);
     }
   };
-  const geriAlDugmesi = (
+  const geriAlDugmesi = !bekleyen?.teslim && (
     <Button variant="secondary" icon={<RotateCcw className="size-4" />} disabled={!!bekle} loading={bekle === 'geriAl'} onClick={() => void vazgec()}>
       {t('kontrol.geriAl')}
     </Button>
@@ -144,15 +145,19 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder, ger
   );
 }
 
-/** Gönderilmiş bitirme isteği: kasa onu yalnız `GUN_SONU_OMRU_MS` içinde uygular, bağlantısı arada kopup gelse de */
+/**
+ * Gönderilmiş bitirme isteği: kasa onu yalnız `GUN_SONU_OMRU_MS` içinde uygular, bağlantısı arada kopup gelse de. Kasa
+ * aldıysa süre bir şey söylemez: sonucu gelmediyse de silmiş olabilir
+ */
 function BekleyenBitirme({ k, cevrimici, simdi }: { k: KontrolGecmisi; cevrimici: boolean; simdi: number }) {
   const t = useYonetimT();
   const son = k.at + GUN_SONU_OMRU_MS;
   const d = { dk: GUN_SONU_OMRU_MS / 60_000, son: fmtTime(son) };
   const gecti = simdi > son;
+  const metin = k.teslim ? (cevrimici && !gecti ? 'denemeUzak.bekliyorAldi' : 'denemeUzak.bekliyorAldiKopuk') : gecti ? 'denemeUzak.bekliyorGecti' : cevrimici ? 'denemeUzak.bekliyorMetin' : 'denemeUzak.bekliyorKopuk';
   return (
     <Notice tone={cevrimici && !gecti ? 'info' : 'warn'} icon={<Clock3 />} title={t('denemeUzak.bekliyor')} role="status">
-      <p className="tabular">{gecti ? t('denemeUzak.bekliyorGecti', d) : cevrimici ? t('denemeUzak.bekliyorMetin', d) : t('denemeUzak.bekliyorKopuk', d)}</p>
+      <p className="tabular">{t(metin, d)}</p>
     </Notice>
   );
 }

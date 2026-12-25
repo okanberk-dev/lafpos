@@ -708,6 +708,8 @@ type Islem = 'yeni' | 'imza' | null;
 
 /** Uygulanırken kapanan kasanın komutu */
 const YARIDA = 'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin';
+/** Aynı durumda `deneme.bitir`: silme ve denetim satırı tek işlemde yazıldığından satır yoksa hiçbir şey silinmemiştir */
+const DENEME_YARIDA = 'Kasa denemeyi bitirmeden yeniden başladı: bu istek hiçbir şey silmedi. Sayıları yeniden getirin';
 
 /** Tek komut; dönüş: yeni sonuç yazıldı mı (`imza`: imzası tutmadı), null: bildirilecek bir şey yok */
 async function komutIsle(raw: unknown, now: number): Promise<Islem> {
@@ -749,10 +751,11 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   // Aynı komut ikinci kez uygulanmaz: sonucu bildirilmediyse bekler, bildirildiyse yeniden bildirilir (bulut kapatsın)
   if (bilinen) {
     if (bekliyor) return null;
-    // Denemeyi bitirip sonucunu yazamadan kapanan kasa: silme işlenmiştir, reddedildi denmez
-    const bitti = bilinen.mesaj === YARIDA && d.tur === 'deneme.bitir' ? bitirilenSonuc(id) : null;
-    if (bitti) {
-      bitir(id, 'uygulandi', bitti.mesaj, bitti.at, when, bilinen.ozet ?? yerelOzet(d.tur, d.veri));
+    // Denemeyi bitirip sonucunu yazamadan kapanan kasa: silme işlenmiştir, reddedildi denmez. Bitirmeden kapandıysa sahip
+    // kasaya gönderilmez, neyin olmadığı söylenir
+    if (bilinen.mesaj === YARIDA && d.tur === 'deneme.bitir') {
+      const bitti = bitirilenSonuc(id);
+      bitir(id, bitti ? 'uygulandi' : 'reddedildi', bitti?.mesaj ?? DENEME_YARIDA, bitti?.at ?? bilinen.at, when, bilinen.ozet ?? yerelOzet(d.tur, d.veri));
       return 'yeni';
     }
     sonucYaz({ id, durum: bilinen.durum, mesaj: bilinen.mesaj, at: bilinen.at, ...(bilinen.ozet ? { ozet: bilinen.ozet } : {}) });

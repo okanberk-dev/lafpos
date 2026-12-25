@@ -6,7 +6,8 @@ import { DENEME_OZETI, DENEME_SAYI_OMRU_MS, type DenemeOnizlemesi, type DenemeSa
 import { useDil } from '../src/lib/dil';
 import { fmtTime } from '@shared/time';
 import { tarihSaat } from '../src/lib/rapor-bicim';
-import { denemeyiBitirdi, gecmisMetni, sonucDuyurusu } from '../src/pages/kontrol/yardimci';
+import { ApiError } from '../src/lib/api';
+import { denemeGeriAlinamadi, denemeyiBitirdi, gecmeyenNedeni, gecmisMetni, sonucDuyurusu } from '../src/pages/kontrol/yardimci';
 
 /**
  * AsilPOS Uzaktan › Kasa'daki "Denemeyi bitir" kartı iki dilde: kapalı düğmenin nedeni, kasanın eski ve yeni reddi, ürün
@@ -102,7 +103,7 @@ describe.each(['tr', 'en'] as const)('%s', (dil) => {
 
   describe('bitirme isteği beklerken', () => {
     const DK = 60_000;
-    const istek = (once: number, ozet: string = DENEME_OZETI.bitir) => ({ id: 'k1', tur: 'deneme.bitir', ozet, kim: '', at: SIMDI - once * DK, durum: 'bekliyor', mesaj: null, bitti: null }) as KontrolGecmisi;
+    const istek = (once: number, ozet: string = DENEME_OZETI.bitir, teslim?: true) => ({ id: 'k1', tur: 'deneme.bitir', ozet, kim: '', at: SIMDI - once * DK, durum: 'bekliyor', mesaj: null, bitti: null, ...(teslim ? { teslim } : {}) }) as KontrolGecmisi;
     const son = (once: number) => ({ dk: 30, son: fmtTime(SIMDI + (30 - once) * DK) });
     const dugme = (html: string, ad: string) => html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${ad}</button>`))?.[0] ?? html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${ad}(?:(?!</button>).)*</button>`))?.[0];
 
@@ -124,11 +125,33 @@ describe.each(['tr', 'en'] as const)('%s', (dil) => {
       const gecti = kart(dil, { at: SIMDI, sayilar: SAYILAR }, [], { bekleyen: [istek(31)], sonGorulme: SIMDI - 31 * DK });
       expect(gecti).toContain(y('denemeUzak.bekliyorGecti', son(31)));
       expect(gecti).not.toContain(y('denemeUzak.bekliyorKopuk', son(31)));
+      for (const html of [kopuk, gecti]) expect(dugme(html, y('kontrol.geriAl'))).not.toMatch(/ disabled=""/);
+    });
+
+    it('kasa isteği aldıysa "silinmez" ve "uygulamaz" demez, Geri al sunmaz; bağlantısı koptuysa denemenin bitmiş olabileceğini söyler', () => {
+      const ciz = (once: number, gorulme: number) => kart(dil, { at: SIMDI, sayilar: SAYILAR }, [], { bekleyen: [istek(once, DENEME_OZETI.bitir, true)], sonGorulme: SIMDI - gorulme * DK });
+      const [bagli, kopuk, gecti, bagliGecti] = [ciz(2, 0), ciz(12, 11), ciz(31, 30), ciz(31, 0)];
+      expect(bagli).toContain(y('denemeUzak.bekliyorAldi'));
+      for (const html of [kopuk, gecti, bagliGecti]) expect(html).toContain(y('denemeUzak.bekliyorAldiKopuk'));
+      for (const [html, once] of [[bagli, 2], [kopuk, 12], [gecti, 31], [bagliGecti, 31]] as const) {
+        for (const k of ['denemeUzak.bekliyorMetin', 'denemeUzak.bekliyorKopuk', 'denemeUzak.bekliyorGecti'] as const) expect(html).not.toContain(y(k, son(once)));
+        expect(html).not.toContain(y('kontrol.geriAl'));
+        expect(dugme(html, y('denemeUzak.bitir'))).toMatch(/ disabled=""/);
+      }
     });
 
     it('bekleyen sayı isteği bitirme gibi görünmez, geri alınabilir', () => {
       const html = kart(dil, { at: SIMDI, sayilar: SAYILAR }, [], { bekleyen: [istek(1, DENEME_OZETI.onizle)] });
       expect(html).not.toContain(y('denemeUzak.bekliyor'));
+    });
+
+    it('geri alınamayan istek: kasanın aldığı ile kuyrukta olmayan ayrı söylenir', () => {
+      expect(gecmeyenNedeni(new ApiError(409, 'x', 'delivered', {}))).toBe('alindi');
+      expect(gecmeyenNedeni(new ApiError(404, 'x', 'not_found', {}))).toBe('yok');
+      expect(gecmeyenNedeni(new ApiError(403, 'x', 'not_allowed', {}))).toBeNull();
+      expect(gecmeyenNedeni(new Error('x'))).toBeNull();
+      expect(denemeGeriAlinamadi('alindi')).toBe('denemeUzak.geriAlinamadi');
+      expect(denemeGeriAlinamadi('yok')).toBe('hata.not_found.islem');
     });
   });
 
@@ -149,7 +172,7 @@ const CUMLELER = [
   DENEME_OZETI.bitir,
   'Sayılar geldi: 1 satış ve 1 gün silinecek, 2 sayım kalacak; henüz hiçbir şey silinmedi',
   'Deneme bitti, gerçek kullanım başladı: 1 satış ve 1 gün silindi, 2 sayım kaldı. Yedek kasada, bulut kopyasının gittiği doğrulanamadı. Rafta bir kez kontrol edilecek ürün: 3',
-  'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin',
+  'Kasa denemeyi bitirmeden yeniden başladı: bu istek hiçbir şey silmedi. Sayıları yeniden getirin',
   'Denemeyi bitirme isteği eskidi: 30 dakika içinde kasaya ulaşmadı',
   'Bu işlem daha önce işlendi ya da çok eski',
   'İşlemin zamanı ileride: kasanın saati yanlış olabilir',

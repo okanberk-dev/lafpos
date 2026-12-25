@@ -261,10 +261,48 @@ describe('denemeyi bitirme isteği beklerken', () => {
     }
   });
 
+  it.each(['tr', 'en'] as const)('%s: Geri al yalnız kartı olan sahibe söylenir; öbür üyeler süreyi okur', (dil) => {
+    oturum(dil);
+    sozlukMod.etkinDiliKur(dil);
+    dilMod.useDil.setState({ dil });
+    try {
+      const y2 = (k: DilAnahtari, d?: Record<string, string | number>) => cevir(dil, k, d);
+      for (const rol of ['sahip', 'yonetici', 'izleyici'] as const) {
+        const p = bekleyen(AN - 60_000);
+        const html = metinler(sayfa('kasa', { ...p, ben: { ...p.ben, rol } }));
+        expect(html, rol).toContain(y2('kontrol.kart.notDeneme', dk));
+        expect(html.includes(y2('kontrol.kart.notDenemeGeriAl')), rol).toBe(rol === 'sahip');
+      }
+    } finally {
+      sozlukMod.etkinDiliKur('tr');
+      dilMod.useDil.setState({ dil: 'tr' });
+    }
+  });
+
+  it.each([['tr', AN - 60_000], ['en', AN - 60_000], ['tr', AN - 15 * 60_000], ['en', AN - 15 * 60_000]] as const)('%s, son görülme %d: kasanın aldığı istek için ulaşma süresi ve geri alma yazılmaz', (dil, sonGorulme) => {
+    oturum(dil);
+    sozlukMod.etkinDiliKur(dil);
+    dilMod.useDil.setState({ dil });
+    try {
+      const y2 = (k: DilAnahtari, d?: Record<string, string | number>) => cevir(dil, k, d);
+      const p = { ...bekleyen(sonGorulme), bekleyen: [satir({ teslim: true })] } as unknown as KontrolPaneli;
+      const kasa = metinler(sayfa('kasa', p));
+      expect(kasa).toContain(y2('kontrol.kart.notDenemeAlindi'));
+      for (const k of ['kontrol.kart.notDeneme', 'kontrol.uyari.cevrimdisiDeneme'] as const) expect(kasa).not.toContain(y2(k, dk));
+      expect(kasa).not.toContain(y2('kontrol.kart.notDenemeGeriAl'));
+      expect(kasa.includes(y2('kontrol.uyari.cevrimdisiDenemeAlindi'))).toBe(AN - sonGorulme >= 10 * 60_000);
+      const gecmis = metinler(sayfa('gecmis', p));
+      expect(gecmis).toContain(y2('kontrol.neden.kasaAldi'));
+    } finally {
+      sozlukMod.etkinDiliKur('tr');
+      dilMod.useDil.setState({ dil: 'tr' });
+    }
+  });
+
   it('Geçmiş’in satırları İngilizce: ad, ret, iptal', () => {
     oturum('en');
     const gecmis = [
-      satir({ id: 'k1', durum: 'reddedildi', mesaj: 'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin', bitti: AN }),
+      satir({ id: 'k1', durum: 'reddedildi', mesaj: tr['sunucu.deneme.yarida'], bitti: AN }),
       satir({ id: 'k2', durum: 'iptal', mesaj: 'İptal eden: sahip@ornek.example', bitti: AN }),
       satir({ id: 'k3', durum: 'reddedildi', mesaj: tr['hata.day_open.deneme'], bitti: AN, ozet: DENEME_OZETI.onizle }),
     ];

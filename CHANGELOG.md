@@ -12,7 +12,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   Bitirmek için şubenin adını yazarsınız. Sayılar o arada değişirse ya da yedek alınamazsa hiçbir şey silinmez.
 - Bütün patron hesapları örnek PIN ile duruyorsa deneme uzaktan bitmez; önce Ekip sekmesinden PIN'i değiştirirsiniz.
 - Bitirme isteği 30 dakika geçerlidir. Kasa almadan önce karttaki "Geri al" ile vazgeçebilirsiniz. Kasanın bağlantısı o
-  arada koparsa istek yolda kalır; kasa 30 dakika içinde bağlanırsa deneme biter, kart bunu da yazar.
+  arada koparsa istek yolda kalır; kasa 30 dakika içinde bağlanırsa deneme biter, kart bunu da yazar. Kasa isteği aldıktan
+  sonra bağlantı koparsa kart denemenin bitmiş olabileceğini söyler ve Geri al görünmez.
 - Deneme bitince silinen satış ve gün, kalan sayım ve yedeğin yeri bildirimde ve Kasa sekmesinde yazar.
 - AsilPOS Uzaktan'da üstteki deneme şeridinin "Denemeyi bitir" düğmesi sahibi bu karta götürür; öbür üyelerde düğme görünmez.
 

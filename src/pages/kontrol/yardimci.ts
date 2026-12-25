@@ -34,6 +34,7 @@ import { cevir, type Degerler, type Dil, type DilAnahtari } from '@shared/dil';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import type { BootstrapDTO } from '@shared/types';
 import { satistaGorunur, siteMenuIdOf } from '@shared/urun-kaynagi';
+import { ApiError } from '../../lib/api';
 import { tarihSaat } from '../../lib/rapor-bicim';
 import { REMOTE_STALE_MS } from '../../lib/remote';
 import { sunucuMetni } from '../../lib/sunucu-metni';
@@ -154,14 +155,22 @@ export function islemNedeni(p: Panel, tur: KomutTuru, hedefRoller: (Role | undef
 
 /**
  * Bekleyen işlemi iptal edebilir mi (kasanın durumundan bağımsız). Başkasının gönderdiğini yalnız sahip iptal eder
- * (bulutun kuralı); kasaya gitmiş işlemi bulut reddeder, ileti oradan gelir
+ * (bulutun kuralı); kasaya gitmiş işlemi bulut reddeder, ileti oradan gelir (denemeyi bitirme satırında önceden bilinir: `teslim`)
  */
-export function iptalNedeni(p: Pick<KontrolPaneli, 'ben' | 'demo'>, k?: Pick<KontrolGecmisi, 'kim'>, t: Ceviri = TR): string | null {
+export function iptalNedeni(p: Pick<KontrolPaneli, 'ben' | 'demo'>, k?: Pick<KontrolGecmisi, 'kim' | 'teslim'>, t: Ceviri = TR): string | null {
   if (p.demo) return t('kontrol.neden.ornek');
   if (p.ben.rol === 'izleyici') return t('kontrol.neden.izleyici');
   if (k && p.ben.rol !== 'sahip' && k.kim !== (p.ben.eposta ?? 'parola')) return t('kontrol.neden.baskasininIptal');
+  if (k?.teslim) return t('kontrol.neden.kasaAldi');
   return null;
 }
+
+/** İptal edilemeyen işlem ve nedeni: kasa almış (409 `delivered`) ya da artık kuyrukta değil (404: uygulanmış, iptal edilmiş) */
+export type GecmeyenIslem = KontrolGecmisi & { gecmeme: 'alindi' | 'yok' };
+/** İptal ucunun hatası bu ikisinden biriyse nedeni; değilse null (hata çağırana gider) */
+export const gecmeyenNedeni = (e: unknown): GecmeyenIslem['gecmeme'] | null => (!(e instanceof ApiError) ? null : e.code === 'delivered' ? 'alindi' : e.code === 'not_found' ? 'yok' : null);
+/** Denemeyi bitirme isteği geri alınamayınca söylenen: kuyrukta olmayan istek için "kasa almıştı" denmez (öbür cihazda iptal edilmiş olabilir) */
+export const denemeGeriAlinamadi = (neden: GecmeyenIslem['gecmeme']): DilAnahtari => (neden === 'yok' ? 'hata.not_found.islem' : 'denemeUzak.geriAlinamadi');
 
 // ─── Bekleyen işlemin satırı ─────────────────────────────────────────────────
 
@@ -766,12 +775,13 @@ export function gunSonuNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'
  * bildiriyorsa (denemesi süren, stoğu olan mağaza); öbür kasalarda ve öteki rollerde kart hiç yok (null). Gün kapalıyken,
  * kasa bağlıyken ve bekleyen istek yokken; bitirme ayrıca 30 dakikadan yeni sayılarla (bulut ve kasa yeniden denetler)
  */
-export function denemeNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>[] }, simdi: number, t: Ceviri = TR): { getir: string | null; bitir: string | null } | null {
+export function denemeNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur' | 'teslim'>[] }, simdi: number, t: Ceviri = TR): { getir: string | null; bitir: string | null } | null {
   const d = gecerliDurum(p.durum);
   if (!d || p.ben.rol !== 'sahip' || !d.turler.includes('deneme.bitir')) return null;
+  const istek = p.bekleyen?.find((b) => b.tur === 'deneme.bitir');
   const getir =
     islemNedeni(p, 'deneme.bitir', [], t) ??
-    (p.bekleyen?.some((b) => b.tur === 'deneme.bitir') ? t('denemeUzak.sirada') : null) ??
+    (istek ? t(istek.teslim ? 'denemeUzak.alindi' : 'denemeUzak.sirada') : null) ??
     (kasaCevrimici(p.kasa?.sonGorulme, simdi) ? null : t('denemeUzak.cevrimdisi')) ??
     (d.gun || p.kasa?.gunAcik ? t('denemeUzak.gunAcik') : null);
   const sayilar = d.deneme?.sayilar;

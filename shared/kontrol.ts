@@ -514,6 +514,11 @@ export interface KontrolGecmisi {
   mesaj: string | null;
   bitti: number | null;
   /**
+   * Bekleyen `deneme.bitir`i kasa almış (iptali 409 `delivered` alır): sonucu gelmediyse de uygulanmış olabilir. Yalnız
+   * ekleme, yalnız o türde ve yalnız `true` iken; öteki işlemlerin satırı değişmez
+   */
+  teslim?: true;
+  /**
    * Fiyat yazımının ayrıntısı (K1, yalnız `fiyat.panel` satırında, yalnız ekleme; eski satırda yok): hangi şubenin hangi
    * ürünü, önceki ve sonraki fiyat (kuruş; tek boyda L 0), Hemen mi. Geçmiş'in "Önceki fiyata dön"ü bununla
    */

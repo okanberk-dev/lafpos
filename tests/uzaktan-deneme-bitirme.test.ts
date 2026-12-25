@@ -5,7 +5,7 @@ import { DENEME_LISTE_EN_COK, DENEME_SAYI_OMRU_MS, type DenemeBitir, type Deneme
 import { cevir } from '@shared/dil';
 import { VERCEL_ALANI } from '@shared/eski-adlar';
 import { sunucuMetni } from '../src/lib/sunucu-metni';
-import { denemeNedeni } from '../src/pages/kontrol/yardimci';
+import { denemeNedeni, iptalNedeni } from '../src/pages/kontrol/yardimci';
 import { upstashCommand } from './fake-upstash';
 import { PINS } from './harness';
 import { type Gecis, STOKSUZ, type StokluKasa, stokluKasa, YENI_PIN } from './stoklu-kasa';
@@ -296,6 +296,24 @@ describe('buluttan kasaya bütün yol', () => {
     expect(p.durum!.turler).toEqual([...ESKI_TURLER, 'deneme.bitir']);
   });
 
+  it('kasanın aldığı ama sonucunu bildiremediği istek panelde alınmış görünür, geri alınamaz', async () => {
+    const d = await sayilar();
+    const r = await gonder(bitirVerisi(d));
+    const bekleyen = async () => (await panel()).bekleyen.find((b) => b.id === r.body.komut.id)!;
+    expect(await bekleyen()).not.toHaveProperty('teslim');
+    // Bulut komutu verir, kasa yanıtı işlemeden kesilir
+    nabizdan = async () => {
+      throw new Error('kesinti');
+    };
+    expect(await merkez.merkezBeat(k.ilerle(3000))).toBe(false);
+    const b = await bekleyen();
+    expect(b).toMatchObject({ teslim: true });
+    const p = await panel();
+    expect(denemeNedeni(p, k.simdi())!.getir).toMatch(/^Kasa isteği aldı/);
+    expect(iptalNedeni(p, b)).toBe(cevir('tr', 'kontrol.neden.kasaAldi'));
+    expect((await cagir('sahip', 'POST', 'kontrol/iptal', { id: b.id })).body).toMatchObject({ code: 'delivered' });
+  });
+
   it('bulut yedeği kuruluysa yedek silmeden önce buluta da gider; gidemezse bitirme durmaz, sonuç söyler', async ({ skip }) => {
     skip(!gercekSqlite(), 'demoda diske yedek yazılmaz');
     const { env } = await import('../server/env');
@@ -399,16 +417,26 @@ describe('kasa kendi denetler', () => {
     expect(await uygula(c)).toMatchObject({ durum: 'uygulandi', mesaj: expect.stringMatching(/^Deneme bitti, gerçek kullanım başladı: 3 satış ve 1 gün silindi, 2 sayım kaldı\. Yedek kasada, bulut yedeği kurulu değil/) });
     expect(k.goruntu().audit_log).toEqual(denetimOnce);
     expect(denetim('deneme.bitir')).toHaveLength(1);
-    // Denemeyi bitirmeyen yarım komut uygulandı sayılmaz
+    // Denemeyi bitirmeyen yarım komut uygulandı sayılmaz; neyin olmadığını söyler
     const oteki = komut(bitirVerisi(d));
     k.ayar.setSyncState('kontrol.islenen', [{ id: oteki.id, durum: 'reddedildi', mesaj: YARIDA, at: Date.now(), komutAt: oteki.at }]);
-    expect(await uygula(oteki)).toMatchObject({ durum: 'reddedildi', mesaj: YARIDA });
+    expect(await uygula(oteki)).toMatchObject({ durum: 'reddedildi', mesaj: cevir('tr', 'sunucu.deneme.yarida') });
   });
 
-  it('silmeden önce kapanan kasa komutu uygulamaz ve yarıda kaldığını söyler', async () => {
-    const c = komut(bitirVerisi(await onizle()));
-    k.ayar.setSyncState('kontrol.islenen', [{ id: c.id, durum: 'reddedildi', mesaj: YARIDA, at: Date.now(), komutAt: c.at }]);
-    await silinmez(async () => expect(await uygula(c)).toMatchObject({ durum: 'reddedildi', mesaj: YARIDA }));
+  it('silmeden önce kapanan kasa komutu uygulamaz; hiçbir şeyin silinmediğini söyler, kasaya göndermez', async () => {
+    const mesaj = cevir('tr', 'sunucu.deneme.yarida');
+    expect(mesaj).toMatch(/hiçbir şey silmedi/);
+    const d = await onizle();
+    for (const veri of [bitirVerisi(d), { islem: 'onizle' }]) {
+      const c = komut(veri);
+      k.ayar.setSyncState('kontrol.islenen', [{ id: c.id, durum: 'reddedildi', mesaj: YARIDA, at: Date.now(), komutAt: c.at }]);
+      await silinmez(async () => {
+        expect(await uygula(c)).toMatchObject({ durum: 'reddedildi', mesaj });
+        // Sonucu bildirildikten sonra yeniden gelirse aynı yanıt
+        k.ayar.setSyncState('kontrol.sonuclar', []);
+        expect(await uygula(c)).toMatchObject({ durum: 'reddedildi', mesaj });
+      });
+    }
   });
 
   it('bütün patronlar örnek PIN ile: reddedilir ve hesap çalışmayı sürdürür', async () => {

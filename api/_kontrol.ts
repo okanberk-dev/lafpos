@@ -285,6 +285,12 @@ function satir(k: KomutKaydi, durum: GecmisDurumu = 'bekliyor', mesaj: string | 
 const komutMu = (k: KomutKaydi | null): k is KomutKaydi =>
   !!k && typeof k.id === 'string' && typeof k.at === 'number' && typeof k.ozet === 'string' && (KOMUT_TURLERI as readonly string[]).includes(k.tur);
 
+/** Komut kasaya gitmiş mi: son teslim anı komutun anından önce değil */
+function teslimEdildi(k: Pick<KomutKaydi, 'at'>, rawTeslim: unknown): boolean {
+  const teslim = Number(rawTeslim);
+  return teslim > 0 && k.at <= teslim;
+}
+
 /** Kuyruktaki komutlar, eskiden yeniye */
 async function kuyruk(redis: Redis, id: string): Promise<KomutKaydi[]> {
   const raw = await redis('HVALS', komutKey(id));
@@ -876,10 +882,7 @@ async function komutIptal(req: Request, deps: KontrolDeps, ben: KontrolOturumu, 
   if (!komutMu(kayit)) return yok();
   if (ben.rol !== 'sahip' && kayit.kim !== ben.eposta) return fail(403, 'Başkasının gönderdiği işlemi yalnız sahip iptal edebilir', 'not_allowed', 'iptal');
   // Kasaya gitmiş komut iptal edilmez: kasa uygular ve sonucu bildirir (panel "iptal" deyip kasa uygulamış olmasın)
-  const gitti = async () => {
-    const teslim = Number(await deps.redis('GET', teslimKey(id)));
-    return teslim > 0 && kayit.at <= teslim;
-  };
+  const gitti = async () => teslimEdildi(kayit, await deps.redis('GET', teslimKey(id)));
   const gonderildi = () => fail(409, 'Bu işlem kasaya gönderildi; artık iptal edilemez, sonucu birazdan görünür', 'delivered');
   if (await gitti()) return gonderildi();
   if (Number(await deps.redis('HDEL', komutKey(id), komutId)) < 1) return yok();
@@ -949,13 +952,15 @@ async function panelVerisi(deps: KontrolDeps, oturum: KontrolOturumu): Promise<K
   if (!KURULUM_RE.test(id)) return { ben, durum: null, bekleyen: [], gecmis: [], kasa: null };
   // Özet, kuyruk işareti ve Merkez'in kaydı tek MGET'te; kuyruk yalnız işaret varsa okunur (işaret kuyrukla birlikte
   // tutulur: isaretTemizle)
-  const [rawDurum, rawVar, rawKurulum, rawNabiz, rawIzleniyor] = ((await deps.redis('MGET', durumKey(id), varKey(id), ...merkezKeys(id), izleniyorKey(id))) as unknown[] | null) ?? [];
+  const [rawDurum, rawVar, rawKurulum, rawNabiz, rawIzleniyor, rawTeslim] = ((await deps.redis('MGET', durumKey(id), varKey(id), ...merkezKeys(id), izleniyorKey(id), teslimKey(id))) as unknown[] | null) ?? [];
   // K1: bu kasanın Uzaktan yönetimi açık; kasanın hızlı sorusu 10 dakika sık sorulur. Aynı okumada, yalnız yoksa yazılır
   // (açık ekranda 10 dakikada bir SET)
   if (rawIzleniyor == null) await deps.redis('SET', izleniyorKey(id), '1', 'EX', SINYAL_IZLEME_S);
   const satirlar = gecmisOku(await deps.redis('LRANGE', gecmisKey(id), 0, GECMIS_EN_COK - 1));
   const gecmis = oturum.kapsam ? satirlar.map(kapsamliSatir) : satirlar;
-  const bekleyen = rawVar != null ? (await kuyruk(deps.redis, id)).map((k) => satir(k)) : [];
+  // Denemeyi bitirme isteğini kasa aldıysa (komutIptal'in kuralı) ekran "geri alın" ve "hiçbir şey silinmez" demez
+  const alindi = (k: KomutKaydi) => k.tur === 'deneme.bitir' && teslimEdildi(k, rawTeslim);
+  const bekleyen = rawVar != null ? (await kuyruk(deps.redis, id)).map((k) => ({ ...satir(k), ...(alindi(k) ? { teslim: true as const } : {}) })) : [];
   // Sürüm kartı (GERİ1): kanalın listesi (statik dosya, Redis'e dokunmaz) ve Merkez'in zaten okunan kaydı
   const kurulumKaydi = parse<Record<string, unknown>>(rawKurulum);
   const surum = deps.surumListesi && kurulumKaydi ? uzaktanSurumBilgisi(await deps.surumListesi().catch(() => null), { ...kurulumKaydi, ...(parse<Record<string, unknown>>(rawNabiz) ?? {}) }) : undefined;

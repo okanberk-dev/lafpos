@@ -35,6 +35,8 @@ import {
   bekleyenHaritasi,
   denemeyiBitirdi,
   gecerliDurum,
+  type GecmeyenIslem,
+  gecmeyenNedeni,
   genelNeden,
   gorulmeMetni,
   hedefBulucu,
@@ -98,6 +100,7 @@ export default function KontrolPage() {
   const sekme = sekmeSec(params.get('sekme'), rol, uye);
   const rail = useRail<HTMLDivElement>(`${sekme}:${liste.length}`);
   const durum = gecerliDurum(p?.durum);
+  const bitirme = p && bekleyenBitirme(p);
   // Kartın başlığı panelin kasası: birden çok şubede hangi kasaya işlem gideceği burada yazar (seçicinin adıyla)
   const panelSubesi = shops.data?.find((s) => s.id === (p?.kurulum ?? storedShop()));
   const coklu = (shops.data?.length ?? 0) > 1;
@@ -234,15 +237,16 @@ export default function KontrolPage() {
   // Kasaya gitmiş (409 delivered) ya da artık kuyrukta olmayan (404) işlem geri döner, çağıran ters isteği gönderir
   const geriAl = useCallback(
     async (komutlar: KontrolGecmisi[]) => {
-      const gecmeyen: KontrolGecmisi[] = [];
+      const gecmeyen: GecmeyenIslem[] = [];
       try {
         for (const k of komutlar) {
           try {
             const r = await komutIptal(k.id, hedef);
             qc.setQueryData<KontrolPaneli>(kontrolAnahtari.durum, (d) => d && { ...d, bekleyen: d.bekleyen.filter((b) => b.id !== k.id), gecmis: r.komut ? [r.komut, ...d.gecmis.filter((g) => g.id !== r.komut.id)] : d.gecmis });
           } catch (e) {
-            if (e instanceof ApiError && (e.code === 'delivered' || e.code === 'not_found')) gecmeyen.push(k);
-            else throw e;
+            const gecmeme = gecmeyenNedeni(e);
+            if (!gecmeme) throw e;
+            gecmeyen.push({ ...k, gecmeme });
           }
         }
       } finally {
@@ -364,7 +368,7 @@ export default function KontrolPage() {
               </Notice>
             ) : !kasaCevrimici(p.kasa?.sonGorulme, now) ? (
               <Notice tone="warn" title={t('kontrol.uyari.cevrimdisi')}>
-                {bekleyenBitirme(p) ? t('kontrol.uyari.cevrimdisiDeneme', { dk: GUN_SONU_OMRU_MS / 60_000 }) : t('kontrol.uyari.cevrimdisiMetin')}
+                {!bitirme ? t('kontrol.uyari.cevrimdisiMetin') : bitirme.teslim ? t('kontrol.uyari.cevrimdisiDenemeAlindi') : t('kontrol.uyari.cevrimdisiDeneme', { dk: GUN_SONU_OMRU_MS / 60_000 })}
               </Notice>
             ) : null}
             <div role="tabpanel" id="kontrol-paneli" aria-labelledby={`kontrol-sekme-${sekme}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[var(--grid-gap)]">
@@ -412,6 +416,9 @@ function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; d
   const kasa = panel.kasa;
   const durum = gecerliDurum(panel.durum);
   const online = kasaCevrimici(kasa?.sonGorulme, now);
+  // Geri al yalnız sahibin gördüğü karttadır: öbür üyelere söylenmez
+  const bitirme = bekleyenBitirme(panel);
+  const denemeNotu = bitirme && (bitirme.teslim ? t('kontrol.kart.notDenemeAlindi') : [t('kontrol.kart.notDeneme', { dk: GUN_SONU_OMRU_MS / 60_000 }), panel.ben.rol === 'sahip' && t('kontrol.kart.notDenemeGeriAl')].filter(Boolean).join('. '));
   return (
     <section aria-label={t('kontrol.sekme.kasa')} className={cn(FLOAT_CARD, 'p-5')}>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
@@ -438,7 +445,7 @@ function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; d
       </div>
       <p className={cn('mt-3 border-t border-[var(--admin-divider)] pt-3', NOT)}>
         {coklu && t('kontrol.kart.yalnizBuKasa', { dukkan })}
-        {bekleyenBitirme(panel) ? t('kontrol.kart.notDeneme', { dk: GUN_SONU_OMRU_MS / 60_000 }) : online || !kasa ? t('kontrol.kart.notCevrimici') : t('kontrol.kart.notCevrimdisi')}
+        {denemeNotu || (online || !kasa ? t('kontrol.kart.notCevrimici') : t('kontrol.kart.notCevrimdisi'))}
       </p>
     </section>
   );

@@ -204,11 +204,15 @@ kartının altındadır, yalnız sahipte ve yalnız türü bildiren kasada; sonu
   oradan bitiremeyen üyede düğme çizilmez, şeridin yazısı kalır. Kasada şerit değişmez.
 - **Beklerken:** istek yalnız 30 dakika geçerlidir. Formun yerinde isteğin son anı ve **Geri al** durur; kasanın bağlantısı
   koptuysa isteğin yolda olduğu ve bu sürede bağlanan kasada uygulanacağı yazar. Sayfanın üstü, çevrimdışı uyarısı ve Geçmiş
-  de bu istek için 24 saat değil 30 dakika der.
+  de bu istek için 24 saat değil 30 dakika der. Geri al'ı yalnız kartı gören sahibe söyler.
+- **Kasa aldıysa** bekleyen satır `teslim: true` taşır (yalnız ekleme, yalnız `deneme.bitir`; iptalin 409 `delivered` kuralıyla
+  aynı). Geri al ve Geçmiş'teki İptal kapanır; süre ve "hiçbir şey silinmez" yazılmaz. Kasa sonucunu bildirmeden bağlantısı
+  koptuysa ya da 30 dakika dolduysa kart denemenin bitmiş olabileceğini söyler; sonuç kasa bağlanınca gelir.
 - **Bitince:** bildirim kasanın sonucunu söyler; Kasa sekmesinde kartın yerinde "Deneme bitti" ve sonuç, sayfadan çıkılana dek durur.
 - **Dil:** bu işlemin Geçmiş'teki adı, sonucu, reddi ve iptali okuyanın dilindedir (`sunucu.deneme.*`; kayıt Türkçe kalır).
 - **Yarıda kalırsa:** kasa silmeyi işledikten sonra sonucunu yazamadan kapanırsa, yeniden açılınca komutu denetim satırından
-  tanır ve uygulandı diye, sonucuyla bildirir. Silmeden önce kapandıysa hiçbir şey silinmemiştir ve sonuç "yarıda kaldı" olur.
+  tanır ve uygulandı diye, sonucuyla bildirir. Silmeden önce kapandıysa reddeder,
+  isteğin hiçbir şey silmediğini ve sayıların yeniden getirileceğini söyler.
 
 ### Yerel ikizler (MARINA-İKİZ, 0.16.0)
 

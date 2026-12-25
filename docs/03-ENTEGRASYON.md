@@ -1400,7 +1400,8 @@ yedek ve tek işlem aynen çalışır; bir adım tutmazsa hiçbir şey silinmez.
   yüklenir (en çok 2 dakika beklenir); gitmesi şart değildir, sonuç gidip gitmediğini söyler.
 - **Kayıt:** denetim satırları "Uzaktan (e-posta)" adını, sayıları ve yedeğin adını taşır. Sonuç iletisi silinen satış ve günü,
   kalan sayımı ve yedeğin yerini yazar. `deneme.bitir` satırı komutun kimliğini de taşır (`entity: 'kontrol'`, `entityId`) ve
-  silmeyle aynı işlemde yazılır: sonucunu yazamadan kapanan kasa komutu bundan tanır, uygulandı diye bildirir.
+  silmeyle aynı işlemde yazılır: sonucunu yazamadan kapanan kasa komutu bundan tanır, uygulandı diye bildirir; satır
+  yoksa hiçbir şey silinmemiştir, ret bunu söyler.
 - **Yapılmayan:** uzaktan yedek geri yükleme, kafenin denemesini uzaktan bitirme, tek deneme gününü uzaktan silme.
 
 **Temiz başlangıç (0.112.0):** `POST /api/admin/deneme/temiz-baslangic` (`server/services/deneme-temiz.ts`), mağazanın stoğunu
