@@ -204,7 +204,7 @@ describe('denetim satırları', () => {
       komutOzeti('gun.sonu', { not: '' }),
       komutOzeti('gun.sonu', { not: '', acik: 'iptal' }),
       komutOzeti('personel.duzenle', { id: 'p1', ad: 'Brian', rol: 'kasiyer', aktif: false }, { personel: { p1: 'Brian Otieno' } }),
-      komutOzeti('ayar.kapanis', { kapanis: '01:00', otomatik: { acik: true, saat: '02:00' } }),
+      komutOzeti('ayar.kapanis', { kapanis: '01:00', otomatik: { acik: true, saat: 2 } }),
       komutOzeti('urun.kaldir', { id: 'u1' }, { urun: { u1: 'Bath Towel' } }),
     ]) {
       expect(red(o), o).toContain('Remote request rejected');

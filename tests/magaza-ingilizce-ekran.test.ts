@@ -100,7 +100,7 @@ afterAll(() => {
 });
 
 const okunan = (html: string): string[] =>
-  [...html.replace(/<(style|script)[\s\S]*?<\/\1>/g, '').matchAll(/(?:aria-label|placeholder|title|alt)="([^"]+)"|>([^<]+)</g)].map((m) => (m[1] ?? m[2])!.replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&').replaceAll('\u00a0', ' '));
+  [...html.matchAll(/(?:aria-label|placeholder|title|alt)="([^"]+)"|>([^<]+)</g)].map((m) => (m[1] ?? m[2])!.replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&').replaceAll('\u00a0', ' '));
 
 const sorunlar: string[] = [];
 /** Ekranı çizer; istediği her veriyi kendi isteğiyle (süreç içi sunucudan) alıp yeniden çizer, yeni istek kalmayana dek */

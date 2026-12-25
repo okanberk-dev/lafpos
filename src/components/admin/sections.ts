@@ -3,7 +3,7 @@ import { type DilAnahtari, magazaAnahtari, t as sozluk } from '@shared/dil';
 import type { Permission } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
 import { ekranAcik } from '@shared/profil-ekranlari';
-import { etkinMagaza } from '@/lib/sunucu-metni';
+import { etkinMagaza } from '@shared/sunucu-metni';
 
 /** Bölüm adları şubenin sözüyle: mağazada İngilizcesi ürün ve kasadan söz eder, menü ve masa planından değil */
 const t = (anahtar: DilAnahtari): string => sozluk(magazaAnahtari(anahtar, etkinMagaza()));
