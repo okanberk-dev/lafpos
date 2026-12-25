@@ -229,15 +229,16 @@ export interface StokEksikBelgeDTO {
  *   `bekleyen_sayim`: kasada bekleyen onaylı sayım; malı iki kez yazmaz, uygulanınca sayılan adedi getirir
  * - `silindi`: stoğu bilerek silen temiz başlangıçtan önceki belge; `silinmis_olabilir`: deneme sonra bitmiş, kaydı kasada yok
  * - `satis`: veritabanı belgeden sonra bir yedekten yüklendi, yedekten sonraki satışlar kasada yok
- * - `bilinmiyor`: belgenin kasadan ne zaman ve neden gittiği kayıtlı değil
+ * - `bilinmiyor`: belgeden sonra kasadan (kendisi ya da başka) belge gitmiş, götüren olay kayıtlı değil; aradaki satışlar da kasada olmayabilir
  */
 export type StokGeriUyariTuru = 'yazildi' | 'yazilmis_olabilir' | 'bekleyen' | 'bekleyen_sayim' | 'silindi' | 'silinmis_olabilir' | 'satis' | 'bilinmiyor';
 /**
  * Aynı malı yazmış olabilen `belgeler` karşısında patrona söylenen:
  * - `secme`: onlar kasada; mal yeniden girildiyse bu belge seçilmez. `biri`: onlar da eksik; yalnız bir taraf seçilir
- * - `sayim`: bu belge onların yazdığı yerin sonraki sayımı, geri gelince adedi düzeltir. `sonraki_sayim`: o sayım onlar, eksik
+ * - `sayim`: bu belge onların yazdığı yerin sonraki sayımı, geri gelince adedi düzeltir. `sonraki_sayim`: o sayım onlar, eksik.
+ *   `kasadaki_sayim`: o sayım onlar, kasada; saydığı adet bu belge gelse de kalır, belgenin geri kalanı seçilmeden gelmez
  */
-export type StokGeriOnerisi = 'secme' | 'biri' | 'sayim' | 'sonraki_sayim';
+export type StokGeriOnerisi = 'secme' | 'biri' | 'sayim' | 'sonraki_sayim' | 'kasadaki_sayim';
 export interface StokGeriUyarisi {
   tur: StokGeriUyariTuru;
   /** Yalnız `yazildi` ve `yazilmis_olabilir`de; belgelerin önerisi ayrıysa uyarı öneri başına birdir */

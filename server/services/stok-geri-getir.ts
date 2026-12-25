@@ -240,13 +240,12 @@ function ayniMal(a: YazanBelge, b: YazanBelge): boolean {
   return false;
 }
 
-/** `x` eksik: aynı malı yazan `y` karşısında patrona söylenen. Sonraki sayım, saydığı yerdeki adedi kendisi belirler */
+/** `x` eksik: aynı malı yazan `y` karşısında patrona söylenen. Sonraki sayım, saydığı yerdeki adedi kendisi belirler: ikisi birden durunca mal iki kez sayılmaz */
 function onerisi(x: YazanBelge, y: YazanBelge, xSonra: boolean): StokGeriOnerisi {
   const [once, sonra] = xSonra ? [y, x] : [x, y];
   const sayar = sonra.sayilanYer !== undefined && once.yerler.has(sonra.sayilanYer);
-  if (sayar && xSonra) return 'sayim';
-  if (!y.eksik) return 'secme';
-  return sayar ? 'sonraki_sayim' : 'biri';
+  if (sayar) return xSonra ? 'sayim' : y.eksik ? 'sonraki_sayim' : 'kasadaki_sayim';
+  return y.eksik ? 'biri' : 'secme';
 }
 
 /**
@@ -268,6 +267,12 @@ function uyarilariBul(t: Tx, arsiv: PanelArsivi, eksik: readonly EksikBelge[], h
   const uygulandigi = new Map(belgeler.map((y) => [y.id, donemler.flatMap((d, i) => (d.sonra.has(y.id) ? [i] : []))]));
   const { bosaltan, silinen, yuklenen } = bilinenKayiplar(t, gunluk);
   const kayiplar = [...bosaltan, ...yuklenen];
+  /** Kasadan belge gittiği hâlde arasında kayıtlı kayıp olmayan dönemler: veritabanı dosyası kayıt bırakmadan değişmiştir */
+  const kayitsizlar = donemler.flatMap((d, i) => {
+    const onceki = donemler[i - 1];
+    const giden = new Set([...(onceki?.hepsi ?? [])].filter((id) => !d.belgeler.includes(id)));
+    return onceki && giden.size && !kayiplar.some((g) => g > onceki.at && g <= d.at) ? [{ at: d.at, giden }] : [];
+  });
   const geriGelen = geriGelenler(t);
   /** Belgenin kasa saatiyle onaylandığı an; bilinmiyorsa en eski */
   const onayi = (id: number) => {
@@ -327,7 +332,7 @@ function uyarilariBul(t: Tx, arsiv: PanelArsivi, eksik: readonly EksikBelge[], h
           ...uyari('silindi', once(silinen)),
           ...uyari('silinmis_olabilir', ham.egitim === true && panelAni(ham) < sonGercek && !once(bosaltan)),
           ...uyari('satis', once(yuklenen)),
-          ...uyari('bilinmiyor', !once(kayiplar)),
+          ...uyari('bilinmiyor', !once(kayiplar) || kayitsizlar.some((x) => x.at >= at || x.giden.has(ham.id))),
         ],
       ];
     }),

@@ -260,7 +260,9 @@ geri yüklendiyse kasa belgelerini panelle karşılaştırır; gerçek stoğu ek
 düğmeyle geri getirilir. Listede hiçbir belge seçili gelmez, patron tek tek işaretler ("Uyarısı olmayanları seç" uyarılı
 belgeye dokunmaz). Belgenin altındaki uyarılar okunmadan seçilmez: malı bu arada başka belgeyle yeniden girilmiş olabilir,
 panelde açık bir belgeye yazılıyor olabilir ya da stoğu temiz başlangıçta bilerek silinmiştir. Aynı mal iki belgede birden
-varsa uyarı hangisinin seçileceğini söyler. Panelde açık duran depo transferini kasa göremez: aynı mal onda da yazılıyorsa
+varsa uyarı hangisinin seçileceğini söyler; aynı yerin daha sonraki sayımı kasadaysa saydığı adet kalır, belgenin öbür
+ürünleri seçilmeden gelmez. Veritabanı dosyası elle eskisiyle değiştirilmiş ve belgeler bu yüzden gitmişse uyarı nedenin
+kayıtlı olmadığını ve aradaki satışların eksik olabileceğini söyler. Panelde açık duran depo transferini kasa göremez: aynı mal onda da yazılıyorsa
 önce o transfer bitirilir ya da iptal edilir. Yedekten sonraki satışlar
 bu kasada yoktur: geri gelen adet raftakinden fazla çıkabilir, o günden beri satılan ürünler rafta sayılır.
 

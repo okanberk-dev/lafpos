@@ -12,9 +12,10 @@ import { GERI_GETIRME_EYLEMI } from './stok-belgesi';
  * (server/services/stok-geri-getir.ts).
  *
  * Bir **dönem** belgelerin eksilmesiyle (stoğu boşaltan bitirme, yedeğe dönüş) ya da uygulanmadan gelmesiyle (geri getirme,
- * daha yeni bir yedek) başlar. Veritabanıyla her belge uygulamasından sonra, bağlantı sorusunda, geri getirmeden önce ve
- * sonra ve açılışta karşılaştırılır; belge uygulanmayan kasada dosya yoktur. Yazılamazsa stok işlemi durmaz: sonraki karşılaştırma aradaki
- * değişikliği yine görür
+ * daha yeni bir yedek), bir de hiçbir belgeyi götürmemiş kayıtlı bir kayıpla başlar: belge eksilen iki dönemin arasında kayıtlı
+ * kayıp yoksa onu götüren olay kayıtlı değildir. Veritabanıyla her belge uygulamasından sonra, bağlantı sorusunda, geri
+ * getirmeden önce ve sonra ve açılışta karşılaştırılır; belge uygulanmayan kasada dosya yoktur. Yazılamazsa stok işlemi durmaz:
+ * sonraki karşılaştırma aradaki değişikliği yine görür
  */
 export interface BelgeDonemi {
   at: number;
@@ -109,9 +110,9 @@ export function belgeGunlugunuEsitle(uygulanan: readonly number[] = [], now = Da
       const duran = new Set(kasada);
       const yeni = kasada.filter((id) => !bilinen.has(id));
       const sonra = yeni.filter((id) => uygulanan.includes(id));
-      if (yeni.length > sonra.length || [...bilinen].some((id) => !duran.has(id))) donemler = [...g.donemler, { at: now, belgeler: kasada.filter((id) => !sonra.includes(id)), sonra }];
+      const yeniKayip = JSON.stringify(kayiplar) !== JSON.stringify(g.kayiplar);
+      if (yeniKayip || yeni.length > sonra.length || [...bilinen].some((id) => !duran.has(id))) donemler = [...g.donemler, { at: now, belgeler: kasada.filter((id) => !sonra.includes(id)), sonra }];
       else if (sonra.length) donemler = [...g.donemler.slice(0, -1), { ...son, sonra: [...son.sonra, ...sonra] }];
-      else if (JSON.stringify(kayiplar) !== JSON.stringify(g.kayiplar)) donemler = g.donemler;
       else return;
     }
     const kayit: BelgeGunlugu = { kayiplar, donemler: donemler.slice(-DONEM_EN_COK) };

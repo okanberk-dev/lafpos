@@ -548,12 +548,14 @@ const stokYer = state('/yonetim/stok', 'yer', async (page) => {
  */
 const GERI_UYARILARI = [
   { tur: 'yazildi', oneri: 'secme', belgeler: [31, 32] },
+  { tur: 'yazildi', oneri: 'kasadaki_sayim', belgeler: [34] },
   { tur: 'yazilmis_olabilir', oneri: 'biri', belgeler: [30] },
   { tur: 'yazilmis_olabilir', oneri: 'sonraki_sayim', belgeler: [33] },
   { tur: 'bekleyen', belgeler: [40] },
   { tur: 'bekleyen_sayim', belgeler: [41] },
   { tur: 'silindi', belgeler: [] },
   { tur: 'satis', belgeler: [] },
+  { tur: 'bilinmiyor', belgeler: [] },
 ];
 const EKSIK_BELGE = { tur: 'mal_kabul', egitim: true, durum: 'hazir', satir: 1, eksikUrunler: [], eksikUrun: 0, uyarilar: [] };
 const GERI_LISTESI = {
@@ -609,6 +611,7 @@ const stokGeriListe = state('/yonetim/stok', 'geri-getir', async (page) => {
   await d.getByText('1 ürün bu kasada bulunamadı: 6009999999994', { exact: true }).waitFor({ timeout: 5000 });
   await d.getByText(/^Aynı malı #31, #32 de yazmış olabilir: .*\. Mal yeniden girildiyse bu belgeyi seçmeyin/).waitFor({ timeout: 5000 });
   await d.getByText(/ya bu belgeyi seçin ya da #30; ikisini birden seçmeyin$/).waitFor({ timeout: 5000 });
+  await d.getByText(/Daha sonraki sayım #34 kasada: .* siz seçmeden gelmez$/).waitFor({ timeout: 5000 });
   await d.getByText(/^Panel açık depo transferlerini bu kasaya bildirmez/).waitFor({ timeout: 5000 });
 });
 const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (page, problems) => {
