@@ -43,15 +43,38 @@ import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { uyar } from '@/lib/okuyucu/uyari-sesi';
 import { toast } from '@/lib/toast';
 
-const gorunureGetir = (el: Element | null | undefined, block: ScrollLogicalPosition) => el?.scrollIntoView({ block, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+/** Basma şeridinin boyu html'de --action-bar-h (yaprağın scroll-pb'si): kaydırılan yer şeridin üstünde durur */
+const seridiYaz = (serit: Element) => document.documentElement.style.setProperty('--action-bar-h', `${Math.ceil(serit.getBoundingClientRect().height)}px`);
+
+/** Şeritteki neden satırı soruyla birlikte açılır, gözlemci onu bir kare sonra görür: kaydırma hesabından önce şerit yeniden ölçülür */
+function seridiOlc(el: Element | null | undefined): Element | null {
+  const yaprak = el?.closest('.lp-leaf') ?? null;
+  const serit = yaprak?.querySelector('[data-action-bar]');
+  if (serit) seridiYaz(serit);
+  return yaprak;
+}
+
+const gorunureGetir = (el: Element | null | undefined, block: ScrollLogicalPosition) => {
+  seridiOlc(el);
+  el?.scrollIntoView({ block, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+};
+
+/** Yaprağın şeridin üstünde kalan boyu; 16: kaydırılanın üst payı (scroll-mt-4) */
+const acikBoy = (yaprak: Element) => yaprak.getBoundingClientRect().height - (parseFloat(getComputedStyle(yaprak).scrollPaddingBottom) || 0) - 16;
 
 /** Satır görünür yere gelince soru yaprağın üstünde kalır mı: ikisi birlikte sığmıyor (dar ekranda satırın içinde önizleme var) ya da soru zaten yukarıda */
 function soruyuGizler(satir: Element, soru: Element): boolean {
-  const yaprak = soru.closest('.lp-leaf');
+  const yaprak = seridiOlc(soru);
   if (!yaprak) return false;
-  const [ust, y] = [soru.getBoundingClientRect().top, yaprak.getBoundingClientRect()];
-  // Yaprağın altını basma şeridi örter (scroll-pb); 32: ikisinin kaydırma payları (scroll-mt-4, scroll-my-4)
-  return ust < y.top || satir.getBoundingClientRect().bottom - ust + 32 > y.height - (parseFloat(getComputedStyle(yaprak).scrollPaddingBottom) || 0);
+  const ust = soru.getBoundingClientRect().top;
+  // 16: satırın alt payı (scroll-my-4)
+  return ust < yaprak.getBoundingClientRect().top || satir.getBoundingClientRect().bottom - ust + 16 > acikBoy(yaprak);
+}
+
+/** Etiket sorusunu görünür yere getirir. Şeridin üstüne sığmıyorsa (en dar telefon, satıştan gelince) sonu görünür: yanıt düğmeleri örtülmez */
+function soruyaGit(soru: Element | null, block: ScrollLogicalPosition): void {
+  const yaprak = seridiOlc(soru);
+  gorunureGetir(soru, soru && yaprak && soru.getBoundingClientRect().height > acikBoy(yaprak) ? 'end' : block);
 }
 
 /**
@@ -128,7 +151,7 @@ export default function EtiketPage() {
     if (!aranan) return;
     const satir = document.querySelector(`[data-etiket-listesi] [data-urun="${CSS.escape(aranan.id)}"] [data-satir-ust]`);
     const soru = aranan.eklendi && yanit === null ? soruAlani.current : null;
-    if (satir && soru && soruyuGizler(satir, soru)) gorunureGetir(soru, 'start');
+    if (satir && soru && soruyuGizler(satir, soru)) soruyaGit(soru, 'start');
     else gorunureGetir(satir, 'nearest');
     yanSutun.current?.scrollTo({ top: 0 });
     if (bilgi.has(aranan.id)) setAranan(null);
@@ -138,7 +161,7 @@ export default function EtiketPage() {
   useEffect(() => {
     if (!topluEklendi || !satirlar.every((s) => bilgi.has(s.productId))) return;
     setTopluEklendi(false);
-    if (yanit === null) gorunureGetir(soruAlani.current, telefon ? 'start' : 'nearest');
+    if (yanit === null) soruyaGit(soruAlani.current, telefon ? 'start' : 'nearest');
   }, [topluEklendi, satirlar, bilgi, telefon, yanit]);
   // Geniş ekranda önizleme ve yazıcı listenin yanında yapışık durur, sığmazsa kendi içinde kayar: boyu yaprağınki
   useEffect(() => {
@@ -214,15 +237,14 @@ export default function EtiketPage() {
     if (!(document.activeElement instanceof HTMLInputElement)) el.focus({ preventScroll: true });
   }, [gosterilecek, isId, isAsamasi]);
 
-  // Yapışkan basma şeridinin boyu html'de --action-bar-h: kaydırılan satır şeridin üstünde durur. Sökülünce silinir
+  // Şeridin boyu değiştikçe yazılır, sökülünce silinir
   const measureActionBar = useCallback((el: HTMLDivElement | null) => {
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const root = document.documentElement;
-    const ro = new ResizeObserver(() => root.style.setProperty('--action-bar-h', `${Math.ceil(el.getBoundingClientRect().height)}px`));
+    const ro = new ResizeObserver(() => seridiYaz(el));
     ro.observe(el);
     return () => {
       ro.disconnect();
-      root.style.removeProperty('--action-bar-h');
+      document.documentElement.style.removeProperty('--action-bar-h');
     };
   }, []);
 
@@ -258,7 +280,8 @@ export default function EtiketPage() {
   ];
   const engel = engeller.find(([var_]) => var_);
   const gotur = (alan: RefObject<HTMLDivElement | null>) => {
-    gorunureGetir(alan.current, 'start');
+    if (alan === soruAlani) soruyaGit(alan.current, 'start');
+    else gorunureGetir(alan.current, 'start');
     alan.current?.focus({ preventScroll: true });
   };
 

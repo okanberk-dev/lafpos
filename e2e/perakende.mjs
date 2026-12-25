@@ -5822,9 +5822,27 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       return Buffer.alloc(0);
     }
   };
+  /** Öğenin tamamı ekranda, üst ve alt ucunu bir şey örtmüyor (basma şeridi, bildirim, yaprağın kenarı) */
+  const tamGorunur = (page, secici) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el) return false;
+      const k = el.getBoundingClientRect();
+      const acik = (y) => {
+        const ustte = document.elementFromPoint(k.left + k.width / 2, y);
+        return !!ustte && el.contains(ustte);
+      };
+      return k.top >= 0 && k.bottom <= window.innerHeight && acik(k.top + 2) && acik(k.bottom - 2);
+    }, secici);
   for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
     const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
     const where = `perakende · ${viewport} · etiket`;
+    /** Satıştan gelince başlıkta "Back to sale" de var, deneme şeridiyle en dar telefonda soruya az yer kalır: yanıt düğmeleri yine örtülmez */
+    const soruEkranda = async (ne) => {
+      await page.getByRole('img', { name: 'Bath Towel: Product label', exact: true }).waitFor({ timeout: 8000 });
+      await page.waitForTimeout(400);
+      if (!(await tamGorunur(page, '[data-etiket-soru]'))) failures.push(`${where}: satıştan gelip ${ne} yanıt düğmeleri örtülü`);
+    };
     let adim = 'satış';
     let satis = null;
     const isler = [];
@@ -5856,12 +5874,14 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
       adim = 'okutma';
       await okut(page, HAVLU);
       await bekle('Bath Towel', 1);
+      await soruEkranda('indirimli ürün okutulunca');
       await adet('Bath Towel').click();
       await okut(page, KUMAS);
       await bekle('Linen Fabric', 1);
       await bekle('Bath Towel', 1);
       await okut(page, HAVLU);
       await bekle('Bath Towel', 2);
+      await soruEkranda('aynı ürün yeniden okutulunca');
 
       adim = 'pencere açıkken okutma';
       await page.getByRole('button', { name: 'From a category', exact: true }).click({ timeout: 5000 });
@@ -5963,19 +5983,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
   for (const viewport of ['kucuk-telefon', 'telefon', 'bilgisayar']) {
     const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
     const where = `perakende · ${viewport} · etiket, uzun liste`;
-    /** Öğenin tamamı ekranda, üst ve alt ucunu bir şey örtmüyor */
-    const gorunur = (secici) =>
-      page.evaluate((s) => {
-        const el = document.querySelector(s);
-        if (!el) return false;
-        const k = el.getBoundingClientRect();
-        const acik = (y) => {
-          const ustte = document.elementFromPoint(k.left + k.width / 2, y);
-          return !!ustte && el.contains(ustte);
-        };
-        const pay = Math.min(k.height / 2, 24);
-        return k.top >= 0 && k.bottom <= window.innerHeight && acik(k.top + pay) && acik(k.bottom - pay);
-      }, secici);
+    const gorunur = (secici) => tamGorunur(page, secici);
     const dibe = () => page.evaluate(() => { const el = document.querySelector('.lp-leaf'); el.scrollTop = el.scrollHeight; return el.scrollTop; });
     let adim = 'ürünler';
     try {
