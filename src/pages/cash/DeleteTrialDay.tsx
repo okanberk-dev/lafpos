@@ -19,6 +19,9 @@ interface DayDeleteCheck {
   cashMovements: number;
 }
 
+/** Rafta sayılacak ve panele yazılamayan ürünlerden pencerede adı yazılanların sayısı; hepsi denetim kaydındadır */
+const LISTE_EN_COK = 20;
+
 /** "2026-11-28" → "28.11.2026": onayda yazılan biçim */
 const dotted = (date: string) => date.split('-').reverse().join('.');
 
@@ -54,9 +57,23 @@ export function DeleteTrialDay({ dayId, onDeleted }: { dayId: string; onDeleted:
         tone: 'danger',
       });
       if (typed == null) return;
-      const r = await post<{ zNo: number; backup: string }>(`/cash/days/${dayId}/delete`, { confirmDate: c.date });
+      const r = await post<{ zNo: number; backup: string; stok?: { degisen: number; kontrol: string[]; panelDisi: string[] } }>(`/cash/days/${dayId}/delete`, { confirmDate: c.date });
       toast.info(t('denemeGunu.silindi', { no: r.zNo }));
       onDeleted();
+      const { degisen = 0, kontrol = [], panelDisi = [] } = r.stok ?? {};
+      if (kontrol.length || panelDisi.length) {
+        const liste = (adlar: string[]) => {
+          const ilkler = adlar.slice(0, LISTE_EN_COK).join(', ');
+          return adlar.length > LISTE_EN_COK ? t('denemeGunu.stok.fazlasi', { liste: ilkler, n: adlar.length - LISTE_EN_COK }) : ilkler;
+        };
+        const body = (
+          <div className="space-y-2">
+            {kontrol.length > 0 && <p>{t('denemeGunu.stok.metin', { sayi: degisen, liste: liste(kontrol) })}</p>}
+            {panelDisi.length > 0 && <p>{t('denemeGunu.stok.panelDisi', { liste: liste(panelDisi) })}</p>}
+          </div>
+        );
+        await confirmDialog({ title: t('denemeGunu.stok.baslik', { no: r.zNo }), body, confirmLabel: t('odemeSonuc.tamam'), cancelLabel: t('ui.kapat'), tone: 'primary' });
+      }
     } catch (e) {
       toast.err(errorMessage(e));
     } finally {

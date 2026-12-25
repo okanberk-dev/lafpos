@@ -72,7 +72,7 @@ import {
 import { devirDurumu, gecisleriYenidenDene } from '../services/stok-devir';
 import { kasaKimligi } from './acilis-kasa';
 import { httpErrorText, networkErrorText, yanlisSubeMetni } from './lafmaliyet';
-import { arsivdenTamamla, arsivHatasi, arsivSorunu, gecisleriGonder, HIZ_METNI, hizBeklemesi } from './stok-devir';
+import { arsivdenTamamla, arsivHatasi, arsivSorunu, eksikAyrintilar, gecisleriGonder, HIZ_METNI, hizBeklemesi } from './stok-devir';
 
 /**
  * Panelden stok belgesi: çekim, sıra ve bildirimlerin gönderimi (KP-16b; sözleşme docs/03-ENTEGRASYON.md §4l, bütçe §5 ve
@@ -255,6 +255,30 @@ function hazir(): { sube: string } | null {
   if (!configured() || !stokAcik(db)) return null;
   const sube = kasaSubesi();
   return sube ? { sube } : null;
+}
+
+/** Deneme satışlarını stok belgeleri dururken silmenin engeli; hiçbiri yoksa null. İstek atmaz, yazmaz */
+export type StokDevirEngeli = 'stok_kapali' | 'panel_eski' | 'sayim_ayrintisi';
+
+/**
+ * Uygulanmış stok belgesi varken deneme satışları silinebilir mi (sözleşme §4l "Denemenin devri"): stok açık, panel devri
+ * alacağını (seviye 4) duyurmuş, her sayımın ayrıntısı alınmış ya da panel "yok" demiş olmalı. Panelin duyurusu saklanır:
+ * internet yokken de bakılabilir, mesaj sonra gider. Belge yoksa çağrılmaz
+ */
+export function stokDevirEngeli(): StokDevirEngeli | null {
+  if (!stokAcik(db)) return 'stok_kapali';
+  if (!hazir() || !devirAcik()) return 'panel_eski';
+  return eksikAyrintilar().cevapsiz.length ? 'sayim_ayrintisi' : null;
+}
+
+/** Bu derleme denemenin devrini biliyor mu (konuştuğu en yüksek seviye) */
+export const devirBilinir = (): boolean => (STOK_BELGE_SEVIYESI as number) >= STOK_DEVIR_SEVIYESI;
+
+/** `gecis` mesajının bağlamı: şube, kasa kimliği ve panelin saatiyle fark. Devir kapalıyken null */
+export function stokDevirBaglami(): { sube: string; kasa: string; fark: number } | null {
+  const h = hazir();
+  const d = oku();
+  return h && devirAcik(d) ? { sube: h.sube, kasa: stokKasaKimligi(), fark: d.saatFarki ?? 0 } : null;
 }
 
 export type TurNedeni = 'soru' | 'zamanlayici' | 'menu' | 'gun' | 'ekran' | 'elle';
@@ -1075,8 +1099,7 @@ async function gonder(): Promise<{ sent: number; failed: number }> {
  * Denemeyi sayımları koruyarak bitirmenin giden kutusu adımı, satışların silindiği işlemin içinde. Panelin reddettiği
  * `uygulandi` bildirimleri yeniden sıraya girer (düşürülenler düşmüş kalır). Gönderilmemiş sayım sonuçları deneme defteriyle
  * hesaplanmıştır: kalkar, saklanan saat farkları ve gruplar boşalır, son işlenen işaret unutulur; sonraki bağlantı sorusu
- * listeyi yeniden çeker ve sonuçlar kalan defterle yeniden hesaplanır. Durum bildirimleri ve okutmalar kalır.
- * Bugün hiçbir akış çağırmaz
+ * listeyi yeniden çeker ve sonuçlar kalan defterle yeniden hesaplanır. Durum bildirimleri ve okutmalar kalır
  */
 export function denemeBitisineHazirla(t: Tx, now = Date.now()): void {
   const O = schema.outbox;

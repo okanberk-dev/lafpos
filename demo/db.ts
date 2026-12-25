@@ -84,6 +84,9 @@ export const sqlite = {
   },
 };
 
+/** Tarayıcıda diske yedek yazılmaz (`backup`), denetlenecek dosya yoktur */
+export function yedegiDenetle(_file: string): void {}
+
 export function runMigrations() {
   const internal = db as unknown as { dialect: { migrate: (m: MigrationMeta[], session: unknown, config: object) => void }; session: unknown };
   internal.dialect.migrate(bundledMigrations(), internal.session, {});

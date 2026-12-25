@@ -1334,9 +1334,39 @@ uygulanmışken (`stock_docs_applied` boş değil; stok sonradan kapatılsa da) 
 `stok_korunuyor` döner: yedek alınmaz, hiçbir şey silinmez. Denetim yedekten önce ve silmeyle aynı işlemde yapılır, açık
 gün denetiminden önce gelir (gün sonu istenmez). `GET /api/admin/deneme` o kasada `bitirilemez: "stok_korunuyor"` taşır:
 pencere (gün açıkken de) PIN ve bitirme düğmesi yerine nedeni gösterir, Ayarlar'daki kart (süren deneme ve yarım geçiş)
-bitirmeye çağırmadan aynı nedeni yazar. Bu kural stoğu koruyarak bitiren sürüme kadardır.
+bitirmeye çağırmadan aynı nedeni yazar. Bu iki yol o kasada hep kapalıdır; bitiren yol aşağıdakidir.
 Kafede ve stok tutmayan mağazada alan yok, bitirme yukarıdaki gibi. Kurulum modunu kapatmak yalnız ayarı yazar; stok
 tabloları, satışlar ve bu kural aynı kalır.
+
+**Stoğu koruyarak bitirme (0.111.0):** `POST /api/admin/deneme/bitir-stoklu` (`server/services/deneme-stoklu.ts`), yalnız
+yukarıdaki kuralın geçerli olduğu mağaza kasasında; `GET /api/admin/deneme` orada `stokKorunur: true` taşır. Yarım kalmış
+geçişi de tamamlar. Kasa stok belgesinde seviye 3 konuştukça (§4l) belgesi olan mağazada `panel_eski` der; ekranda düğmesi yoktur.
+
+- **Silinir:** adisyon, kalem, ödeme, mali fiş, platform siparişi, iade, değişim, kasa hareketi, vardiya sayımı, iş günü (Z
+  yeniden 1'den), onların stok hareketleri, müşteri borcu ve denetim satırları, panele gitmeyecek eğitim günü kayıtları.
+- **Kalır:** sayım, mal kabul, stok çıkışı, depo transferi, depolar, uygulanan belgeler (`egitim` false olur), ürünler,
+  müşteriler, adresler, rezervasyonlar, personel ve ayarlar. Müşterinin damgası, ziyareti ve harcaması sıfırlanır, bakiyesi
+  kalan satırların toplamıdır. Yarım kalmış geçişte "Geçişi tamamla"nın silme listesi geçerlidir.
+- **Sayımların farkı** deneme satışları hiç olmamış gibi yeniden yazılır (§4k "Sayımların yeniden hesabı").
+- **Önce önizleme:** `GET` aynı yolda (`?purgeReal=1`: ilk gerçek günler de) bitirmenin kendisini geri alınan bir işlemde çalıştırır:
+  kalan ve silinen sayılar, adedi değişecek ürünler (`neden`, `belirsiz`, `rafaBak`) ve `parmak` döner; `.csv` aynı liste. Hiçbir
+  şey yazılmaz. Sayımdan önce satılıp sayımdan sonra iptal ya da iade edilen ürün rafa bakılsın diye işaretlenir. Sayımları
+  düzeltmeyen bir sürüm gün silmişse önceki sayımların ürünleri, silinecek stok hareketi kalmamış olsa da, listelenir.
+- **Bitirme** gövdesi `{ pin, newPin?, purgeReal?, parmak, gordum? }`; kişi, PIN ve ladmin kuralları `POST /admin/deneme/bitir` ile aynıdır.
+  Sonra yedek (`deneme-oncesi`) alınır, açılıp denetlenir (`dogrulanmisYedek`; alınamazsa ya da bozuksa 500
+  `backup_failed`), sonra her şey tek işlemde. Yazdıktan sonra defter yeniden okunur: her sayım satırı rafta sayılan
+  adedi, her bakiye hareketlerinin toplamını vermeli. Tutmazsa ya da bir adım başarısız olursa hepsi geri alınır (500
+  `silme_geri_alindi`). İkinci basış `already: true` döner, yedeği kalmaz. Yanıtın ve denetim kaydının `stok` alanı kalan ve
+  silinen sayıları, adedi değişen ürün sayısını, rafa bakılacakları ve panelde kaydı olmayan ürünleri taşır.
+- **Retler** yedekten önce ve silmenin işleminde yeniden bakılır, hiçbir şey değişmez (409): `stok_yok` (kafe, stoksuz mağaza),
+  `stok_kapali`, `panel_eski`, `sayim_ayrintisi` (ayrıntısı alınamamış sayım; "Panelden belgeleri al"), `day_open`, `purge_not_allowed`,
+  `sayilar_degisti` (önizlemeden sonra defter, belge, ürün ya da gün değişmiş) ve `liste_gorulmedi` (karar verilemeyen ürün
+  varken `gordum` gelmemiş). Belgesi olmayan stoklu mağazada panel seviyesi aranmaz, özet `deneme_bitti` olarak gider. Deneme
+  kipi bitirmeden önce kapanmışsa (yarım kalmış geçiş dahil) panelde gerçek özet olabilir: orada özet, kalan günlerin
+  bakiyeleriyle ve `belge` nedeniyle gider.
+- **Panele** aynı işlemde yazılır: devir mesajı (`gecis`, neden `deneme_bitti`; belgeler ve düzeltilen farklar, §4l "Denemenin
+  devri") ve `egitim: false` ile yeni stok özeti (neden `belge`). Panelin kataloğunda olmayan ürünün farkı mesaja
+  girmez, `panelDisi` listesinde döner.
 
 Patron PIN'i değişince kurulum modu kapanır (Yönetim › Ayarlar'dan da kapatılır; yalnız `demoMode`, kayıtlar
 silinmez); yazarkasa Yönetim › Yazarkasa POS'ta `kapali` ya da `tokenx` olur. Kurulum modu kapandıktan sonra açılıp kapanan ilk gerçek gün §8'deki **deneme
@@ -1353,7 +1383,9 @@ simülatör dışı mali fişi olan, Asil yönetim paneline gönderilmiş (`expo
 da paket platformu siparişi olan, başka güne bağlı ödemesi olan ve açık hesap hareketi olan gün. Z numarası boşluk bırakır.
 Panelden sayım uygulanmış kasada satışının ya da iadesinin stok hareketi olan gün de silinmez (0.105.1): sayımın farkı o
 satışlara göre hesaplanmıştır. Denetim `block` ile `blockCode: "stok_korunuyor"` taşır, silme 409 `stok_korunuyor` döner;
-stok hareketi olmayan gün silinebilir.
+stok hareketi olmayan gün silinebilir. Kasa ve panel stok seviyesi 4 konuşunca (0.111.0) ret kalkar: gün silinir, sayımların farkı
+aynı işlemde düzeltilir, panele yalnız düzeltmeler (`gecis`, neden `gun_silindi`, belgesiz) ve kasanın o anki kipiyle yeni özet yazılır;
+yanıttaki `stok` (denetim kaydında da) rafa bakılacak ürünleri ve düzeltmesi panele yazılamayanları (`panelDisi`) söyler. Engel varsa kodu yukarıdaki retlerdendir. Korunacak stoğu olan kasada yedek açılıp denetlenir.
 **Panel payı ayrı iş:** panele gitmiş günün silinmesi panelde gün silme sözleşmesi gelince açılır; bugün kasada kapalı.
 
 ### 4.4 Geçmiş günler
@@ -3726,8 +3758,8 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   göstermez (kasiyerin stok görmesi sahibin kararında, §9 soru 16). Kafe kasasında menüde yok, adresle açılmaz.
 - **Deneme:** stoğu açık ya da belge uygulanmış kasada "Denemeyi bitir" reddedilir, sayım uygulanmışsa stok hareketi olan
   gün silinmez (§4.3, 0.105.1; aşağıda ve §4l'de "Denemeyi bitir" için yazılanlar bitirmenin stok adımlarını anlatır).
-  Bitirmenin stok adımı stok tablolarını boşaltır; deneme günlerinin silinmesi o siparişlerin hareketlerini siler
-  ve bakiyeyi kalan hareketlerden yeniden hesaplar. Hareketi olan ürün silinmez, gizlenir (yabancı anahtar).
+  Bitirmenin stok adımı stok tablolarını boşaltır; stoğu koruyarak bitirme (§4.3) ve deneme günlerinin silinmesi o
+  siparişlerin hareketlerini siler, sayımların farkını düzeltir ve bakiyeyi kalan hareketlerden yeniden hesaplar. Hareketi olan ürün silinmez, gizlenir (yabancı anahtar).
 - **Yer (iç depolar; göç 0038 yalnız ekleme, §4l seviye 3):** hareket bir yer taşır (`stock_moves.location_id`; boş:
   Mağaza, satış alanı). Satış, iptal, iade ve hasarlı iade her zaman Mağaza'dadır. Panelin iç depoları `stock_locations`'ta
   (kimlik panelinki), deponun ürün bakiyesi `stock_location_balances`'ta; `stock_balances` ürünün bütün yerlerdeki
@@ -3744,13 +3776,14 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   perakende kimliği yerine koduyla eşlenen satırların ürününü `ozet.kodla`'da saklar (panele gitmez); bunu yazmayan sürümün sonucunda reddedilen satırın ürünü bulunamazsa ayrıntı `reddedilenEksik: true` taşır. Aynı sıradaki
   belgelerin yerini `applied_at` belirler: kasanın saati ilerlememiş ya da geri alınmışsa sonraki belgeninki (hareketlerinin
   `at`'i de) aynı sıradakilerin en sonuncusundan 1 ms sonradır.
-- **Sayımların yeniden hesabı** (`server/services/stok-sayim-duzelt.ts`; saf modül, henüz hiçbir yoldan çağrılmaz): defterden
+- **Sayımların yeniden hesabı** (`server/services/stok-sayim-duzelt.ts`, saf modül; defterden satış silen tek yol `server/services/stok-yeniden-kur.ts`
+  `sayimlariYenidenKur` onu çağırır, `sira`ları yazar, iki bakiye tablosunu yeniden kurar ve defteri yeniden okuyup denetler): defterden
   satış silinince ya da deftere belge konunca sayımların farkını, satışlar hiç olmasaydı çıkacak değere getirir. Sıra: satış
   hareketi kendi numarasında, belge `sira`'nın hemen ardında (eşitse `applied_at`, sonra `panel_doc_id`); boş `sira` belgenin
   en küçük hareket numarasının bir eksiği, hareketi yoksa uygulandığı ana göre. Beklenen, belgenin yerinde ondan önce duran
   ve etkin anı t ya da öncesi olan hareketlerdir. Sayımlar sırayla tek döngüde: önce satırlar `raftaki adet − beklenen`,
   sonra beklenen adedi tam 0 iken artık 0 olmayan ürünün eksik sıfırlama satırı. Düzeltilen hareketin ilk adedi
-  `stock_moves.original_qty`'dedir (eklenen satırda 0; bugün yazan yok). Öz denetim her sayım satırının raftaki adedi, her
+  `stock_moves.original_qty`'dedir (eklenen satırda 0; yalnız ilk düzeltmede yazılır). Ürünün hareket geçmişi düzeltilen satırda ilk ve şimdiki adedi gösterir (`ilkAdet`). Öz denetim her sayım satırının raftaki adedi, her
   bakiyenin hareketlerin toplamını verdiğini sınar. Ayrıntı sonradan panelden geldiyse (`kaynak: 'panel'`) ürünler bugünkü
   katalogladır: 0 adetlik hareketi yazan satırın onaylı mı reddedilmiş mi olduğu anlaşılmıyorsa ürün `belirsiz` listesinde
   döner; sayılanların toplamı beklenen adedi tutuyorsa düzeltilir, tutmuyorsa hareketine dokunulmaz. Baş satırı bugün
@@ -4267,7 +4300,8 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   düştüyse bekleyen okutması Yönetim › Stok'ta belgenin numarasıyla durur.
 - **Stok özeti (KP-24, kasa 0.73.0; göç ve profil seviyesi yok):** gün kapanınca (zamanlayıcının `day.closed` olayı;
   kapanan iş gününün tarihi `gun`), belge uygulamasından sonra (uygulama olan turun sonunda bir; yarıda kalan turda da) ve
-  "Denemeyi bitir"de (iki yolda da, stok tablolarıyla aynı işlemde; `deneme_bitti`) giden kutusuna yazılır
+  "Denemeyi bitir"de (iki yolda da, stok tablolarıyla aynı işlemde; `deneme_bitti`, stoğu koruyan bitirmenin `belge` yazdığı
+  durumlar §4.3'te) giden kutusuna yazılır
   (`server/sync/stok-belgesi.ts` `stokOzetiYaz`, `server/services/stok-belgesi.ts` `ozetiKuyrugaYaz`). Yalnız mağaza
   kasasında, stok açık, panel bağlı ve şube seçiliyken; kafede kayıt da istek de yok. Kuyrukta tek özet: yeni özet önceki
   özet kaydını (bekleyen, gönderilmiş ya da reddedilmiş) siler, yolda olan gönderimin sonucu silinen kayda yazılmaz.
@@ -4285,7 +4319,7 @@ biçimindedir (seviye 3 alanları dahil); farkları:
   dışarıda sayısı yazılır; bakiyeler yazılmaz.
 - **Denemenin devri (kasa 0.109.0; göç ve profil seviyesi yok):** iki ucun kasa yarısı hazırdır ve **uykudadır**: kasa seviye
   3 konuştuğu sürece `uygulananlar` ve `gecis` istekleri hiç çıkmaz, öbür istekler aynıdır (`tests/stok-devir-uyku.test.ts`);
-  hiçbir akış da henüz `gecis` yazmaz. Bugünkü "Denemeyi bitir" kuralı §4.3'tedir. Kod `server/services/stok-devir.ts`
+  `gecis`i stoğu koruyarak bitirme ve gün silme yazar, ikisi de seviye 4'ü bekler (§4.3). Kod `server/services/stok-devir.ts`
   (mesajın kurulması, arşivden ayrıntı) ve `server/sync/stok-devir.ts` (istekler).
   - **Kuyruk:** hedef `lafmaliyet-stok-gecis`, tür `gecis`, `dedupeKey` `gecis:<anahtar>`; gövde kayıtta, her denemede aynı.
     0.105 ve öncesi bu hedefi ne gönderir ne kapatır, mesaj o sürüm çalışırken bekler. Mesaj değişikliği yapan işlemin
@@ -4314,7 +4348,7 @@ biçimindedir (seviye 3 alanları dahil); farkları:
     okunamayan ya da başka sürümü onaylı sayım için "yok" cevabı `sync_state` `stok.arsiv`'de saklanır; yalnız "Panelden
     belgeleri al"da ve panel, şube ya da kasa kimliği değişince yeniden sorulur. Alınamazsa nedeni ve cevapsız sayım sayısı
     Yönetim › Stok'ta yazar (`arsiv`), alınınca kalkar.
-  - **Deneme bitişinin kuyruk hazırlığı** (`denemeBitisineHazirla`; henüz çağrılmaz): kalıcı reddedilen `uygulandi`'lar yeniden sıraya
+  - **Deneme bitişinin kuyruk hazırlığı** (`denemeBitisineHazirla`; stoğu koruyarak bitirme çağırır): kalıcı reddedilen `uygulandi`'lar yeniden sıraya
     girer, gönderilmemiş `sonuc` kayıtları, saklanan farklar ve gruplar kalkar, son işlenen işaret unutulur: sonraki bağlantı
     sorusu listeyi bir kez çeker ve sonuçlar kalan defterle yeniden hesaplanır. O sırada yolda olan liste yarıda bırakılır.
   - Sınayan: `tests/stok-devir.test.ts` (0.105'in gönderici kurallarının kopyasıyla: `tests/fixtures/stok-gonderici-0-105.ts`).

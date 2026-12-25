@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileCheck2, RefreshCw, ScanBarcode } from 'lucide-react';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { StokAcikBelgeDTO, StokBekleyenBelgeDTO, StokBelgeDurumuDTO, StokDevirDurumuDTO, StokUygulananBelgeDTO } from '@shared/stok-belgesi';
 import { fmtDateTime } from '@shared/time';
 import { Badge, Card, EmptyState } from '@/components/admin/ui';
@@ -47,6 +47,7 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
     onError: (e) => toast.err(errorMessage(e)),
   });
   const d = q.data;
+  const bekle = useKalanSure(d?.elleKalan ?? 0, q.dataUpdatedAt);
   const hazir = !!d?.bagli && d.panelStok;
   const durum = !d ? undefined : d.sonBasari ? t('stok.belgeler.sonAlim', { an: fmtDateTime(d.sonBasari) }) : t('stok.belgeler.hicAlinmadi');
 
@@ -55,7 +56,7 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
       title={t('stok.belgeler.baslik')}
       subtitle={durum}
       actions={
-        <Button icon={<RefreshCw aria-hidden="true" />} loading={al.isPending} disabled={!hazir || (d?.elleKalan ?? 0) > 0} onClick={() => al.mutate()}>
+        <Button icon={<RefreshCw aria-hidden="true" />} loading={al.isPending} disabled={!hazir || bekle} onClick={() => al.mutate()}>
           {t('stok.belgeler.al')}
         </Button>
       }
@@ -126,6 +127,17 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
       </div>
     </Card>
   );
+}
+
+/** Yanıttaki bekleme süresi (ms) dolana kadar true; süre yanıtın geldiği andan sayılır, dolunca düğme kendiliğinden açılır */
+function useKalanSure(kalan: number, an: number): boolean {
+  const [dolan, setDolan] = useState(0);
+  useEffect(() => {
+    if (kalan <= 0) return;
+    const id = setTimeout(() => setDolan(an), Math.max(0, an + kalan - Date.now()));
+    return () => clearTimeout(id);
+  }, [kalan, an]);
+  return kalan > 0 && dolan !== an;
 }
 
 /** Eski sayımların ayrıntısı panelden alınamadı: nedeni ve kaç sayımın eksik olduğu */

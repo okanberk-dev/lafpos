@@ -560,6 +560,50 @@ export interface DenemeStatusDTO {
    * Kafede ve stoğu kapalı mağazada alan yok
    */
   bitirilemez?: 'stok_korunuyor';
+  /**
+   * Kasa denemeyi stoğu ve sayımları koruyarak bitirebilen sürümde (`POST /api/admin/deneme/bitir-stoklu`). `bitirilemez` ile
+   * aynı kasalarda; eski sunucuda alan yok
+   */
+  stokKorunur?: true;
+}
+
+/** Deneme satışları silinince adedi değişecek ya da rafta bakılacak ürün */
+export interface DenemeStokSatiriDTO {
+  productId: string;
+  name: string;
+  barcode: string | null;
+  sku: string | null;
+  /** İç depo; Mağaza'da (satış alanı) null */
+  depo: { id: number; name: string } | null;
+  once: number;
+  sonra: number;
+  neden: 'satis' | 'sayim' | 'sifirlandi' | 'degismedi';
+  /** Verinin karar veremediği ürün: adedi rafta sayılmalı */
+  belirsiz: boolean;
+  /** "Bu rafı bir kez kontrol edin" */
+  rafaBak: boolean;
+}
+
+/** Denemenin stoğu koruyarak bitirilmesinde kalan ve silinen kayıtların sayısı */
+export interface DenemeStokSayilariDTO {
+  kalan: { sayim: number; malKabul: number; cikis: number; transfer: number; urun: number; adet: number; musteri: number };
+  silinen: { satis: number; odeme: number; iade: number; gun: number; kasaHareketi: number };
+}
+
+/**
+ * Önizleme (GET /api/admin/deneme/bitir-stoklu; yalnız patron): bitirmenin kendisi geri alınan bir işlemde çalıştırılır,
+ * hiçbir şey yazılmaz. `parmak` bitirme isteğiyle geri gelir: kasanın verisi arada değiştiyse bitirme reddedilir
+ */
+export interface DenemeStokOnizlemeDTO extends DenemeStokSayilariDTO {
+  parmak: string;
+  /** Adedi değişecek ürün sayısı */
+  degisen: number;
+  /** Önce karar verilemeyenler, sonra rafta bakılacaklar, sonra öbürleri */
+  liste: DenemeStokSatiriDTO[];
+  /** Listede karar verilemeyen ürün var: bitirme "Listeyi gördüm" (`gordum`) ister */
+  listeGorulmeli: boolean;
+  /** Düzeltmesi panele yazılamayan ürünlerin adları (stok kasada doğru, panelin sayım raporunda eski fark kalır) */
+  panelDisi: string[];
 }
 
 export interface OrderItemDTO {
@@ -1319,6 +1363,8 @@ export interface StokHareketDTO {
   /** Siparişe bağlı değilse kaynak (panel belge numarası) */
   ref: string | null;
   userName: string | null;
+  /** İlk düzeltmeden önceki adet: deneme satışları silinince düzeltilen sayım satırında (eklenen satırda 0); yoksa anahtar yok */
+  ilkAdet?: number;
   /** Hareketin yeri iç depoysa; Mağaza'daki (satış alanı) harekette anahtar yok */
   depo?: { id: number; name: string };
 }

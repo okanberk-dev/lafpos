@@ -164,7 +164,8 @@ describe('mağaza kasasında (Kenya, stok açık): defter', () => {
     const k = await h.ok<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: ids.nevresim, qty: 5 }] });
     await h.ok('kasa', 'POST', `/orders/${o.id}/payments`, { methodId: tur('nakit').id, amount: k.total });
     expect(toplam(ids.nevresim)).toBe(27);
-    expect(client.tx((t) => stok.stokSiparisleriniSil(t, [o.id]))).toBe(1);
+    const { sayimlariYenidenKur } = await import('../server/services/stok-yeniden-kur');
+    expect(client.tx((t) => sayimlariYenidenKur(t, [o.id]))?.silinenHareket).toBe(1);
     const kalan = client.db
       .select()
       .from(client.schema.stockMoves)

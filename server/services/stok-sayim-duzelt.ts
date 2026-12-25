@@ -4,7 +4,7 @@ import type { StokHareketTuru, StokSayimAyrintisi } from '../db/schema';
  * Sayımların yeniden hesabı (saf; veritabanına ve saate bağlı değil). Sayımın hareketi rafta sayılan ile o anda beklenen
  * adedin farkıdır; altındaki satışlar silinir ya da altına belge eklenirse beklenen değişir ve fark yeniden yazılmalıdır.
  * Sonuç, defterin o satışlar hiç olmadan baştan yürütülmesiyle aynıdır (tests/stok-sayim-duzelt.test.ts bunu bağımsız bir
- * yeniden oynatmayla sınar). Bugün hiçbir silme yolu çağırmaz.
+ * yeniden oynatmayla sınar). Yazan ve denetleyen: server/services/stok-yeniden-kur.ts.
  *
  * - **Sıra:** satış hareketi kendi numarasında (`id`), belge `stock_docs_applied.sira`'nın hemen ardında durur; eşit sırada
  *   önce uygulanan (`applied_at`), sonra numarası küçük belge. Hesap, denetim ve sonraki her silme yalnız bu sırayı kullanır.
