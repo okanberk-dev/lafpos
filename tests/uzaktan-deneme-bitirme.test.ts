@@ -38,7 +38,7 @@ let bulutYedegi: { satis: number[] } | null = null;
 /** Nabzın yolda bekletilmesi: bulut yanıtını kasa almadan önce kasada olan */
 let nabizdan: (() => Promise<unknown>) | null = null;
 
-const bulut = async (method: 'GET' | 'POST', yol: string, init: { headers?: HeadersInit; body?: string }) => {
+const bulut = async (method: 'GET' | 'POST', yol: string, init: { headers?: RequestInit['headers']; body?: string }) => {
   const api = await import('../api/uzaktan');
   const req = new Request(`${ORIGIN}/api/uzaktan?yol=${yol}`, { method, headers: { 'x-forwarded-for': '10.0.0.1', ...Object.fromEntries(new Headers(init.headers)) }, body: init.body });
   return method === 'GET' ? api.GET(req) : api.POST(req);
@@ -220,7 +220,7 @@ describe('buluttan kasaya bütün yol', () => {
     // Denetim satırı uzaktan kişiyi taşır; patron yeni PIN'iyle girer, örnek PIN'li hesaplar kapalı
     expect(denetim('uzaktan.red')).toEqual([]);
     const satir = k.db.select().from(k.schema.auditLog).all().filter((a) => a.action.startsWith('deneme.'));
-    expect(satir.some((a) => `${a.userName ?? ''}${a.message}`.includes(SAHIP))).toBe(true);
+    expect(satir.some((a) => a.message.includes(SAHIP))).toBe(true);
     expect((await k.h.call('', 'POST', '/auth/login', { pin: YENI_PIN })).status).toBe(200);
     expect((await k.h.call('', 'POST', '/auth/login', { pin: PINS.kasa })).status).not.toBe(200);
   });
