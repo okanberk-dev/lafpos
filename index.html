@@ -397,6 +397,17 @@
       }
     </style>
     <script>
+      // Uygulama inene dek basılan tuşlar (barkod okuyucu): src/lib/okuyucu/erken.ts devralır, o zamana dek kimse duymuyordu
+      (function () {
+        var k = (window.__erkenTuslar = []);
+        k.bas = performance.now();
+        k.al = function (e) {
+          k.push([e, performance.now()]);
+        };
+        ['keydown', 'keypress', 'keyup'].forEach(function (ad) {
+          addEventListener(ad, k.al, true);
+        });
+      })();
       // Açılış ekranının rengi: uygulamanın ilk karedeki temasıyla aynı karar (theme.ts initTheme, bootDark.ts
       // bootThemeFor; tests/acilis-ekrani.test.ts iki kararı karşılaştırır)
       (function () {

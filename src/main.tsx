@@ -12,6 +12,7 @@ import { ApprovalHost } from './lib/approval';
 import { acilisAsama } from './lib/acilis';
 import { DEMO, startDemo } from './lib/demo';
 import { hataKaydiniKur } from './lib/hata-kaydi';
+import { erkenKur } from './lib/okuyucu/erken';
 import { PrintHost } from './lib/print';
 import { listenInstallPrompt } from './lib/pwa';
 import { chooseShop, listeBayat, REMOTE, remoteShopsQuery, SHOP_PARAM, storedShop, subeKapandi } from './lib/remote';
@@ -48,6 +49,8 @@ window.addEventListener('vite:preloadError', (e) => {
 // Tablet ve telefonda ana ekrana ekleme: tarayıcının "yükle" olayı sayfa açılır açılmaz gelir (kullanıcı menüsü sunar)
 listenInstallPrompt();
 hataKaydiniKur();
+// Sayfa açılırken okutulan barkod: index.html'in tuttuğu tuşlar devralınır (Uzaktan'da okuyucu yok, bırakılır)
+erkenKur(!REMOTE);
 // AsilPOS Uzaktan: derleme dosyaları her açılışta siteye sorulmasın (public/sw.js); bildirim izni sorulmaz
 if (REMOTE) servisCalisaniniKaydet();
 

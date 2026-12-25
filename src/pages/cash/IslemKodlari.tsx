@@ -30,7 +30,7 @@ export function useIslemKodlariAcik(): boolean {
   return islemKoduAcik(boot.profil) && can('kasa.rakam') && (can('kasa.gun') || can('rapor.gor'));
 }
 
-export function IslemKodlari({ dayId, date, className }: { dayId: string; date: string; className?: string }) {
+export function IslemKodlari({ dayId, date, siliniyor = false, className }: { dayId: string; date: string; siliniyor?: boolean; className?: string }) {
   const acik = useIslemKodlariAcik();
   const kodSoranTur = useBoot().paymentMethods.some((m) => !!m.reference);
   const t = useT();
@@ -39,7 +39,7 @@ export function IslemKodlari({ dayId, date, className }: { dayId: string; date: 
   const q = useQuery({
     queryKey: ['cash', 'islem-kodlari', dayId],
     queryFn: () => get<{ rows: IslemKoduSatiri[] }>(`/cash/days/${dayId}/islem-kodlari`),
-    enabled: acik,
+    enabled: acik && !siliniyor,
     staleTime: 15_000,
   });
   if (!acik) return null;

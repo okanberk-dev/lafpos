@@ -16,12 +16,16 @@
  *   IME olayları (keyCode 229, "Unidentified", "Process", "Dead") diziyi okutma saymadan bitirir; tutulanlar bırakılır, tuş
  *   olduğu gibi geçer.
  * - Dizi EN_COK_UZUNLUK'u aşamaz: aşan tuş diziyi bırakır ve kendisi geçer.
+ * - Başı görülmemiş dizi (`oncesi`: ilk haneleri dinleyici kurulmadan gelmiş; ./erken.ts) görülmeyen tuşlarla birlikte
+ *   değerlendirilir. Okutmaysa `eksik` işaretlenir: kesik kod hiçbir zaman kod gibi çıkmaz.
  *
  * Zaman: `zaman` tuşun damgası (KeyboardEvent.timeStamp; aralık ve kopma buna bakar), `islenme` dinleyicinin tuşu işlediği
  * an (performance.now(); sessizlik buna bakar). İkisi aynı saatten. Saf: DOM'a ve React'e bağlı değil; tutulan her tuşla
  * çağıranın verdiği veri (`T`: hedef kutu, tuşun adı) saklanır ve bırakılırken aynen döner.
  * tests/okuyucu.test.ts doğrudan çalıştırır.
  */
+
+import type { OncekiTuslar } from './erken';
 
 /** Okutma sayılmak için ardışık karakterler arası ortalamanın üst sınırı (ms) */
 export const ARALIK_UST_MS = 35;
@@ -87,6 +91,8 @@ export type Sonek = 'enter' | 'tab' | 'yok';
 export interface Okutma {
   kod: string;
   sonek: Sonek;
+  /** Kodun başı görülmedi (sayfa açılırken okutuldu): `kod` eksiktir, aranmaz */
+  eksik?: true;
 }
 
 export interface Karar<T> {
@@ -127,6 +133,8 @@ export class OkuyucuAlgilayici<T = undefined> {
   private dizi: Tutulan<T>[] = [];
   /** Son eksiz okutmanın son karakterinin damgası: geç gelen son ek için */
   private sonSessiz: number | null = null;
+  /** Süren dizinin görülmeyen başı */
+  private onceki: OncekiTuslar | null = null;
 
   constructor(ayar: Partial<OkuyucuAyari> = {}) {
     this.ayar = { ...OKUYUCU_AYARI, ...ayar };
@@ -143,22 +151,36 @@ export class OkuyucuAlgilayici<T = undefined> {
     return son ? son.islenme + this.ayar.kopmaMs : null;
   }
 
+  /** Bundan sonraki dizinin görülmeyen başı; arası KOPMA_MS'yi geçerse sayılmaz */
+  oncesi(o: OncekiTuslar) {
+    if (!this.dizi.length) this.onceki = o;
+  }
+
   /** Dizi okutma hızında ve en az `enAz` karakter mi */
   private uygun(enAz: number): boolean {
-    const n = this.dizi.length;
+    const gorulen = this.dizi.length;
+    const son = this.dizi[gorulen - 1];
+    if (!son) return false;
+    const o = this.onceki;
+    // Sayfa açılmadan basılanların sayısı bilinmez: görülenlerin hızı yeter
+    if (o && o.bas === null) return gorulen >= 2 && (son.t - this.dizi[0].t) / (gorulen - 1) <= this.ayar.aralikUstMs;
+    const n = gorulen + (o?.sayi ?? 0);
     if (n < enAz || n < 2) return false;
-    return (this.dizi[n - 1].t - this.dizi[0].t) / (n - 1) <= this.ayar.aralikUstMs;
+    return (son.t - (o?.bas ?? this.dizi[0].t)) / (n - 1) <= this.ayar.aralikUstMs;
   }
 
   private okut(sonek: Sonek): Okutma {
     const kod = this.dizi.map((k) => k.c).join('');
+    const eksik = this.onceki !== null;
     this.dizi = [];
-    return { kod, sonek };
+    this.onceki = null;
+    return { kod, sonek, ...(eksik ? { eksik } : {}) };
   }
 
   private bitir(): T[] {
     const out = this.dizi.map((k) => k.veri);
     this.dizi = [];
+    this.onceki = null;
     return out;
   }
 
@@ -197,6 +219,7 @@ export class OkuyucuAlgilayici<T = undefined> {
     }
     if (g.repeat || !karakterMi(g) || this.dizi.length >= this.ayar.enCokUzunluk) return temiz(once, { yut: false, birak: this.bitir() });
 
+    if (!this.dizi.length && this.onceki && g.zaman - this.onceki.son > this.ayar.kopmaMs) this.onceki = null;
     this.dizi.push({ c: g.key, t: g.zaman, islenme: g.islenme ?? g.zaman, veri });
     return temiz(once, { yut: true });
   }

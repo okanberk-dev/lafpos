@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { NumberInput, SearchInput, Select } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, getToken } from '@/lib/api';
+import { useOkuyucu } from '@/lib/okuyucu/useOkuyucu';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { useLocalPref } from '@/lib/hooks';
 import { toast } from '@/lib/toast';
@@ -60,12 +61,12 @@ function yaziAlaninda(el: EventTarget | null): boolean {
  * adla, barkodla ya da stok koduyla arama, ürünün hareket geçmişi. Durum sekmeleri (Tümü, Biten, Eksi, Az kalan) listeyi
  * sunucuda süzer, aramayla birlikte de; az kalanın sınırı (1 … 999, varsayılan 3) cihazda saklanır, eşiği panelden gelen
  * ürüne bakmaz. "CSV indir" ekrandaki
- * süzgeçle bütün listeyi indirir (maliyet ve fiyat yok). Klavye gibi çalışan barkod okuyucu arama alanına yazar ve Enter
- * basar: tam eşleşen ürün varsa geçmişi hemen açılır (süzgeçte olmasa da). Odak başka yerdeyken okutulan ilk karakter
- * arama alanına yönlenir. Bölüm yalnız mağaza profilinde (perakende ve `stok` özelliği) görünür; kafe kasasında menüde yok,
+ * süzgeçle bütün listeyi indirir (maliyet ve fiyat yok). Barkod okuyucu ekranın her yerinde dinlenir, kod arama alanına
+ * bütün yazılır: tam eşleşen ürün varsa geçmişi hemen açılır (süzgeçte olmasa da). Odak başka yerdeyken elle yazılan da
+ * arama alanına gider. Bölüm yalnız mağaza profilinde (perakende ve `stok` özelliği) görünür; kafe kasasında menüde yok,
  * uç 403 döner. Satış ekranı adet göstermez. Altta panelden gelen stok belgeleri (KP-16b, `StokBelgeleri`) ve panelde açık
- * sayım, mal kabul ya da stok çıkışına kasadan okutma penceresi (KP-55, `BelgeOkutma`; açıkken okuyucu o pencerenin kod
- * alanına yazar, sayımda arkadaki liste adetleriyle birlikte gizlenir). İç
+ * sayım, mal kabul ya da stok çıkışına kasadan okutma penceresi (KP-55, `BelgeOkutma`; açıkken okutulan o pencerenindir,
+ * sayımda arkadaki liste adetleriyle birlikte gizlenir). İç
  * depolar (stok sözleşmesi seviye 3): kasa panelin depolarını biliyorsa sekmelerin yanında "Yer" seçimi (Tümü, Mağaza,
  * depolar) listeyi ve CSV'yi o yerin adediyle süzer; geçmiş ürünün yerlere dağılımını ve hareketin yerini yazar. Depo
  * yokken ekran depolardan önceki gibi
@@ -93,7 +94,8 @@ export default function StokAdmin() {
     return () => clearTimeout(id);
   }, [ara]);
 
-  // Okuyucu: odak yazı alanında değilken basılan karakter arama alanına gider (çekmece ya da okutma penceresi açıkken değil)
+  // Odak yazı alanında değilken basılan ve okuyucu katmanının tutmadığı tuş (boşluk) arama alanına gider (çekmece ya da okutma
+  // penceresi açıkken değil)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (secili || okutma || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || yaziAlaninda(e.target)) return;
@@ -130,8 +132,8 @@ export default function StokAdmin() {
     else if (ilk.toplam === 0) toast.warn(t('stok.okutulanYok', { kod }));
   }, [ilk, aranan, t]);
 
-  const gonder = () => {
-    const kod = ara.trim();
+  const gonder = (metin = ara) => {
+    const kod = metin.trim();
     if (!kod) return;
     okutulan.current = kod;
     if (kod === aranan && ilk) {
@@ -142,6 +144,17 @@ export default function StokAdmin() {
     }
     setAranan(kod);
   };
+  // Okutulan kod kutuya hane hane düşmez, bütün gelir; sayfa açılırken okutulan da (src/lib/okuyucu/useOkuyucu.ts)
+  useOkuyucu(
+    !secili && !okutma,
+    ({ kod }) => {
+      setAra(kod);
+      gonder(kod);
+    },
+    undefined,
+    false,
+    alan,
+  );
 
   const satirlar = liste.data?.pages.flatMap((p) => p.satirlar) ?? [];
   const toplam = ilk?.toplam ?? 0;

@@ -135,7 +135,10 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   bilir; panel seviye 3 konuştuğu sürece istekler 0.111.0'daki gibidir ve pencere nedenini yazar. Panelin 0.158.0'ı yayında olmadan
   birleşmez. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir". Kalan: panelde olup kasada eksik
   belgeyi geri getirme (#456).
-- **Yapılıyor (`okutma-ve-kucukler`): sayfa açılırken okutulan barkod eksik okunmaz** ve beş küçük kusur (geçmiş gün başlığı, 320 px slip satırı, gün silinince boş istek).
+- **Sayfa açılırken okutulan barkod eksik okunmaz, yazıldı** (0.113.1, göç yok; dal `okutma-ve-kucukler`, #458; docs/03 §4j "Sayfa
+  açılırken okutulan barkod"): kod bütün gelir ya da sesle ve sözle reddedilir. Yanında dar telefonda geçmiş günün başlığı ve
+  sayımın kart satırı düğme ve kutuyla çakışmaz, silinen gün bir daha sorulmaz. Mağazanın gerçek okuyucusuyla açılışta bir okutma
+  denenecek.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.

@@ -1,0 +1,256 @@
+import { readFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { tr } from '@shared/dil';
+import { KOPMA_MS, OkuyucuAlgilayici } from '../src/lib/okuyucu/algilayici';
+
+/**
+ * Sayfa açılırken okutulan barkod (src/lib/okuyucu/erken.ts): kod ya bütün gelir ya da bütünüyle, uyarıyla reddedilir;
+ * kesik kod hiçbir anda kod gibi çıkmaz. Tuşlar sahte pencereye verilir, dinleyici (useOkuyucu) kodun her hanesinden sonra
+ * kurulup denenir. Gerçek tarayıcıda e2e/perakende.mjs `acilisOkutmasi`
+ */
+const k = vi.hoisted(() => ({ efektler: [] as (() => void | (() => void))[], uyarilar: [] as string[], ses: 0 }));
+vi.mock('react', async (asil) => ({
+  ...(await asil<object>()),
+  useRef: (ilk: unknown) => ({ current: ilk }),
+  useLayoutEffect: (is: () => void) => void k.efektler.push(is),
+}));
+vi.mock('../src/lib/toast', () => ({ toast: { warn: (m: string) => k.uyarilar.push(m) } }));
+vi.mock('../src/lib/okuyucu/uyari-sesi', () => ({ uyar: () => k.ses++ }));
+
+const KOD = '6001234500029';
+
+class Dugum {
+  tagName = 'BODY';
+  isContentEditable = false;
+  isConnected = true;
+  value = '';
+  type = 'text';
+  closest() {
+    return null;
+  }
+  focus() {
+    belge.activeElement = this;
+  }
+  dispatchEvent(e: { key: string }) {
+    (e as { target?: unknown }).target = this;
+    birakilan.push([this.tagName, e.key]);
+    return true;
+  }
+}
+class Kutu extends Dugum {
+  override tagName = 'INPUT';
+}
+const birakilan: [string, string][] = [];
+const belge = { activeElement: null as unknown, body: new Dugum(), documentElement: { dataset: {} as Record<string, string> }, querySelector: () => (pencereAcik ? {} : null) };
+let pencereAcik = false;
+let simdi = 0;
+let dinleyiciler: [string, (e: unknown) => void][] = [];
+let erken: typeof import('../src/lib/okuyucu/erken');
+let useOkuyucu: typeof import('../src/lib/okuyucu/useOkuyucu').useOkuyucu;
+
+beforeEach(async () => {
+  vi.resetModules();
+  Object.assign(k, { efektler: [], uyarilar: [], ses: 0 });
+  birakilan.length = 0;
+  dinleyiciler = [];
+  pencereAcik = false;
+  simdi = 0;
+  belge.activeElement = belge.body;
+  const ekle = (ad: string, fn: (e: unknown) => void) => void dinleyiciler.push([ad, fn]);
+  const cikar = (_: string, fn: (e: unknown) => void) => void (dinleyiciler = dinleyiciler.filter((d) => d[1] !== fn));
+  const pencere = { addEventListener: ekle, removeEventListener: cikar, dispatchEvent: () => true };
+  for (const [ad, deger] of Object.entries({ window: pencere, ...pencere, document: belge, location: { pathname: '/adisyon/1' }, Node: Dugum, Element: Dugum, HTMLElement: Dugum, HTMLInputElement: Kutu, HTMLTextAreaElement: class {}, HTMLSelectElement: class {} })) vi.stubGlobal(ad, deger);
+  vi.stubGlobal('KeyboardEvent', class { key: string; constructor(_: string, o: { key: string }) { this.key = o.key; } });
+  // Kutuya yazma (React'in duyduğu `input` olayı): yazılan metin `data`da
+  vi.stubGlobal('InputEvent', class { key: string; constructor(_: string, o: { data: string }) { this.key = `yaz:${o.data}`; } });
+  vi.spyOn(performance, 'now').mockImplementation(() => simdi);
+  erken = await import('../src/lib/okuyucu/erken');
+  ({ useOkuyucu } = await import('../src/lib/okuyucu/useOkuyucu'));
+  return () => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  };
+});
+
+/** Tuş `zaman`da basılır, `gec` ms sonra işlenir */
+function bas(key: string, zaman: number, { gec = 0, hedef = belge.activeElement as unknown, type = 'keydown' } = {}) {
+  simdi = zaman + gec;
+  const e = { type, key, code: '', timeStamp: zaman, target: hedef, keyCode: 0, durdu: false, preventDefault() {}, stopImmediatePropagation() { this.durdu = true; } };
+  for (const [ad, fn] of [...dinleyiciler]) if (ad === type && !e.durdu) fn(e);
+  return e.durdu;
+}
+function kur(okunan: string[], { oncelik = false, kutu }: { oncelik?: boolean; kutu?: Kutu } = {}) {
+  k.efektler.length = 0;
+  useOkuyucu(true, (o) => okunan.push(o.kod), undefined, oncelik, kutu ? { current: kutu as unknown as HTMLInputElement } : undefined);
+  const sok = k.efektler.map((e) => e());
+  return () => sok.forEach((s) => s?.());
+}
+const bekle = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+const EKSIK = tr['okuyucu.eksik'];
+
+describe('sayfa açılırken okutma', () => {
+  it('dinleyici kodun hangi hanesinden sonra kurulursa kurulsun kod bütün gelir', async () => {
+    erken.erkenKur(true);
+    for (let kac = 0; kac <= KOD.length + 1; kac++) {
+      const okunan: string[] = [];
+      const t0 = 1000 + kac * 1000;
+      let sok = () => {};
+      [...KOD, 'Enter'].forEach((c, i) => {
+        if (i === kac) sok = kur(okunan);
+        bas(c, t0 + i * 5);
+      });
+      if (kac === KOD.length + 1) sok = kur(okunan);
+      await bekle();
+      expect(okunan, `${kac} haneden sonra`).toEqual([KOD]);
+      sok();
+      await bekle();
+    }
+    expect([k.uyarilar, birakilan]).toEqual([[], []]);
+  });
+
+  it('başı sayfa açılmadan basılmış kod aranmaz: bir kez uyarı ve ses', async () => {
+    // Kayıt kodun ortasında başladı: ilk haneler önceki sayfada kaldı
+    simdi = 500;
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    [...KOD.slice(3), 'Enter'].forEach((c, i) => bas(c, 503 + i * 5));
+    const sok = kur(okunan);
+    await bekle();
+    expect([okunan, k.uyarilar, k.ses]).toEqual([[], [EKSIK], 1]);
+    // Sonraki okutma olağan
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 3000 + i * 5));
+    expect(okunan).toEqual([KOD]);
+    sok();
+  });
+
+  it('başı bir yazı kutusuna ya da açık pencereye düşmüş kod kesik aranmaz', async () => {
+    erken.erkenKur(true);
+    for (const nerede of ['kutu', 'pencere'] as const) {
+      const okunan: string[] = [];
+      k.uyarilar.length = 0;
+      const t0 = nerede === 'kutu' ? 1000 : 5000;
+      pencereAcik = nerede === 'pencere';
+      [...KOD.slice(0, 2)].forEach((c, i) => bas(c, t0 + i * 5, { hedef: nerede === 'kutu' ? new Kutu() : belge.body }));
+      pencereAcik = false;
+      const sok = kur(okunan);
+      [...KOD.slice(2), 'Enter'].forEach((c, i) => bas(c, t0 + 10 + i * 5));
+      await bekle();
+      expect([okunan, k.uyarilar], nerede).toEqual([[], [EKSIK]]);
+      sok();
+      await bekle();
+    }
+  });
+
+  it('kutuya, pencereye ve giriş ekranına yazılanın yalnız sayısı bilinir, ne olduğu tutulmaz', () => {
+    erken.erkenKur(true);
+    [...'2468'].forEach((c, i) => bas(c, 1000 + i * 20, { hedef: new Kutu() }));
+    expect(erken.erkenAl()).toEqual({ tuslar: [], baska: [], onceki: { sayi: 4, bas: 1000, son: 1060 } });
+    vi.stubGlobal('location', { pathname: '/giris' });
+    [...'2468'].forEach((c, i) => bas(c, 2000 + i * 20));
+    expect(erken.erkenAl().tuslar).toEqual([]);
+  });
+
+  it('öncelikli (PIN) dinleyici kaydı devralmaz', async () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1000 + i * 5));
+    const sok = kur(okunan, { oncelik: true });
+    await bekle();
+    expect([okunan, k.uyarilar, birakilan]).toEqual([[], [], []]);
+    sok();
+  });
+
+  it('açılışta elle yazılan okutma sayılmaz ve sonradan kutuya düşmez; eski tuşlar unutulur', async () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    [...'havlu', 'Enter'].forEach((c, i) => bas(c, 1000 + i * 120));
+    const sok = kur(okunan);
+    await bekle(KOPMA_MS + 10);
+    expect([okunan, k.uyarilar, birakilan]).toEqual([[], [], []]);
+    sok();
+    await bekle();
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 5000 + i * 5));
+    simdi = 5000 + erken.SAKLAMA_MS + 200;
+    kur(okunan)();
+    await bekle();
+    expect(okunan).toEqual([]);
+  });
+
+  it('başka ekranda okutulup ekrana dokunularak geçilen kod buraya yazılmaz, söylenir', async () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    vi.stubGlobal('location', { pathname: '/yardim' });
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1000 + i * 5));
+    simdi = 1500;
+    for (const [ad, fn] of [...dinleyiciler]) if (ad === 'pointerdown') fn({});
+    vi.stubGlobal('location', { pathname: '/etiket' });
+    const sok = kur(okunan);
+    await bekle();
+    expect([okunan, k.uyarilar]).toEqual([[], [EKSIK]]);
+    sok();
+  });
+
+  it('meşgul sayfa kodu ikiye bölmez: tuşu sırayla bekleyen okuyucunun boşluğu sayfanındır, kişinin yazımı değişmez', () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    const sok = kur(okunan);
+    // Basış 26, bırakış 22 ms bekledi: ikinci hane ilkinden 63 ms sonra basılabildi
+    bas('6', 1000, { gec: 26 });
+    bas('6', 1033, { gec: 22, type: 'keyup' });
+    [...KOD.slice(1), 'Enter'].forEach((c, i) => bas(c, 1063 + i * 5));
+    expect(okunan).toEqual([KOD]);
+    // 120 ms aralıklı yazım, her tuş 40 ms beklese de okutma değildir
+    [...'12345678', 'Enter'].forEach((c, i) => bas(c, 5000 + i * 120, { gec: 40 }));
+    expect(okunan).toEqual([KOD]);
+    sok();
+  });
+
+  it('kod kutusu verilen ekranda gövdeye elle yazılan karakter o kutuya gider, okutulan hiç düşmez', async () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    const kutu = new Kutu();
+    const sok = kur(okunan, { kutu });
+    bas('h', 1000);
+    bas('a', 1120);
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1400 + i * 5));
+    expect([okunan, birakilan.map((b) => b.join())]).toEqual([[KOD], ['INPUT,yaz:h', 'INPUT,yaz:a']]);
+    expect(belge.activeElement).toBe(kutu);
+    sok();
+  });
+
+  it("index.html'in tuttuğu olaylar devralınır; Uzaktan'da kayıt bırakılır ve hiçbir şey dinlenmez", async () => {
+    const ham = Object.assign([...KOD, 'Enter'].map((key, i) => [{ type: 'keydown', key, timeStamp: 900 + i * 5, target: belge.body }, 1000]), { bas: 100, al: () => {} });
+    Object.assign(window, { __erkenTuslar: ham });
+    simdi = 1000;
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    kur(okunan)();
+    await bekle();
+    expect(okunan).toEqual([KOD]);
+    dinleyiciler = [];
+    Object.assign(window, { __erkenTuslar: ham });
+    erken.erkenKur(false);
+    expect([dinleyiciler, erken.erkenAl().tuslar, '__erkenTuslar' in window]).toEqual([[], [], false]);
+  });
+
+  it('eşik algılayıcınınkiyle aynı; kaydı index.html başlatır, ana paket devralır', () => {
+    expect(erken.DIZI_MS).toBe(KOPMA_MS);
+    expect(readFileSync('index.html', 'utf8')).toMatch(/__erkenTuslar[\s\S]*<body/);
+    expect(readFileSync('src/main.tsx', 'utf8')).toContain('erkenKur(!REMOTE)');
+  });
+});
+
+describe('başı görülmeyen dizi (algılayıcı)', () => {
+  const oynat = (metin: string, dt: number, once: { sayi: number; bas: number | null; son: number }) => {
+    const alg = new OkuyucuAlgilayici<string>();
+    alg.oncesi(once);
+    const kararlar = [...metin, 'Enter'].map((key, i) => alg.tus({ key, zaman: 1000 + i * dt }, key));
+    return { okutma: kararlar.flatMap((x) => x.okutma ?? []), birak: kararlar.flatMap((x) => x.birak ?? []).join('') };
+  };
+  it('okutma hızındaysa tek hane kalsa da eksiktir; arası açık ya da elle yazılmışsa olduğu gibi bırakılır', () => {
+    expect(oynat('9', 5, { sayi: 12, bas: 935, son: 995 })).toEqual({ okutma: [{ kod: '9', sonek: 'enter', eksik: true }], birak: '' });
+    expect(oynat('29', 5, { sayi: 1, bas: null, son: 1000 }).okutma[0]).toMatchObject({ eksik: true });
+    expect(oynat('0029', 5, { sayi: 3, bas: 900, son: 940 }).okutma).toEqual([{ kod: '0029', sonek: 'enter' }]);
+    expect(oynat('12', 120, { sayi: 3, bas: 700, son: 960 })).toEqual({ okutma: [], birak: '12' });
+  });
+});

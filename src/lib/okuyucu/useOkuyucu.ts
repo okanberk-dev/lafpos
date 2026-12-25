@@ -1,7 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { type RefObject, useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
+import { cevir, etkinDil } from '@shared/dil';
+import { toast } from '../toast';
 import { type Okutma, OKUYUCU_AYARI, OkuyucuAlgilayici, type OkuyucuAyari } from './algilayici';
+import { dinleyiciSay, erkenAl, tusZamani, yenidenGonderilen } from './erken';
 import { ETKINLIK_OLAYI } from './etkinlik';
+import { uyar } from './uyari-sesi';
 
 /**
  * Okuyucu katmanının tarayıcı yanı (KP-15a; saf kurallar ./algilayici.ts). Belge düzeyinde, yakalama evresinde (pencerenin
@@ -29,6 +33,13 @@ import { ETKINLIK_OLAYI } from './etkinlik';
  * okutmayı da PIN'i de onayın `PIN_AYARI` ayırır, satış ekranınınki değil (./algilayici.ts). Tek istisna, onay açılırken
  * öbürünün yarıda tuttuğu okutma: başladığı kuralla biter (yoksa kod ikiye bölünür, PIN'e düşen yarısı 8 haneden kısaysa
  * Enter'la onaya PIN diye giderdi). Yuttuğu öncelikliye gitmez, bıraktığını öncelikli yeniden işlemez.
+ *
+ * Sayfa açılırken okutma: dinleyici kurulurken o ana dek kimsenin duymadığı tuşları devralır (./erken.ts), yarısı önce
+ * yarısı sonra gelen kod bütün çıkar. Başı bilinmeyen kod `onOkutma`ya gitmez, sesle ve sözle yeniden okutma istenir.
+ * Öncelikli (PIN) dinleyici devralmaz. Kurulum çizimle aynı işte (`useLayoutEffect`): kendiliğinden odaklanan kutuya
+ * dinleyiciden önce hane düşmez.
+ *
+ * `kutu`: ekranın kod kutusu. Odak yazı alanında değilken basılan ve okutma çıkmayan karakter oraya odaklanıp yazılır
  */
 
 interface Tutulan {
@@ -36,6 +47,8 @@ interface Tutulan {
   key: string;
   code: string;
   shift: boolean;
+  /** Dinleyici kurulmadan basılmıştı: sayfa onu o zaman gördü, bırakılınca yeniden yazılmaz */
+  gecti?: true;
 }
 
 export interface OkutmaBaglami {
@@ -54,8 +67,8 @@ let oncelikli = 0;
 
 const ayniAyar = (a: OkuyucuAyari, b: OkuyucuAyari) => (Object.keys(OKUYUCU_AYARI) as (keyof OkuyucuAyari)[]).every((k) => a[k] === b[k]);
 
-/** Yeniden gönderilen (bırakılan) tuş olayları: dinleyici bunları ikinci kez işlemez */
-const yenidenGonderilen = new WeakSet<Event>();
+/** Zamanlayıcı bundan geç çalıştıysa sayfa meşguldü: sıradaki tuş yolda olabilir (ms) */
+const GECIKME_MS = 20;
 
 /** Kodu kendisi isteyen alan ya da dokunulmayan öğe: işlem kodu, açılır liste, düzenlenebilir metin */
 function dokunulmaz(el: EventTarget | null): boolean {
@@ -92,7 +105,9 @@ function kutuyaYaz(el: HTMLInputElement | HTMLTextAreaElement, metin: string) {
  * Bırakılan tuşları geldikleri yere sırasıyla yazar: aynı kutuya art arda gelenler tek metin. Her gönderim ayrı ve
  * `flushSync` içinde: sonraki tuşun dinleyicisi öncekinin çizdiği değeri görür
  */
-function birak(tuslar: Tutulan[]) {
+function birak(hepsi: Tutulan[], kutu?: HTMLInputElement | null) {
+  const tuslar = hepsi.filter((t) => !t.gecti).map((t) => (kutu && !yaziKutusu(t.hedef) && yaziKutusu(kutu) ? { ...t, hedef: kutu } : t));
+  if (kutu && tuslar.some((t) => t.hedef === kutu)) kutu.focus();
   let i = 0;
   while (i < tuslar.length) {
     const { hedef } = tuslar[i];
@@ -110,18 +125,56 @@ function birak(tuslar: Tutulan[]) {
   }
 }
 
-export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: OkutmaBaglami) => void, ayar?: Readonly<Partial<OkuyucuAyari>>, oncelik = false) {
+/** Başı görülmeyen okutma: aranmaz, yeniden okutulması istenir */
+function eksikOkutma() {
+  uyar();
+  toast.warn(cevir(etkinDil(), 'okuyucu.eksik'));
+}
+
+/**
+ * Dinleyici kurulmadan basılan tuşlar. Bitmiş okutmalar bu ekranın okutmasıdır (kurulum bitince verilir); süren dizi
+ * `alg`'da kalır. `alg` null: süren okutma önceki dinleyiciden devralındı, kayıt yalnız boşaltılır
+ */
+function erkenleriOynat(alg: OkuyucuAlgilayici<Tutulan> | null, ver: (o: Okutma) => void) {
+  const e = erkenAl();
+  if (!alg) return;
+  const simdi = performance.now();
+  const oynat = (a: OkuyucuAlgilayici<Tutulan>, tuslar: typeof e.tuslar) =>
+    tuslar.flatMap((t) => {
+      if (t.once) a.oncesi(t.once);
+      return a.tus({ ...t, islenme: simdi }, { hedef: null, key: t.key, code: '', shift: !!t.shift, gecti: true }).okutma ?? [];
+    });
+  // Başka ekranda okutulup ardından buraya geçilmiş: bu ekrana yazılmaz, söylenir
+  const baska = new OkuyucuAlgilayici<Tutulan>(alg.ayar);
+  const reddedilen = oynat(baska, e.baska).length + (baska.sessizlik(Infinity).okutma ? 1 : 0);
+  const okutmalar = oynat(alg, e.tuslar);
+  if (e.onceki) alg.oncesi(e.onceki);
+  if (!reddedilen && !okutmalar.length) return;
+  setTimeout(() => {
+    if (reddedilen || okutmalar.some((o) => o.eksik)) eksikOkutma();
+    for (const o of okutmalar) if (!o.eksik) ver(o);
+  }, 0);
+}
+
+export function useOkuyucu(
+  etkin: boolean,
+  onOkutma: (okutma: Okutma, baglam: OkutmaBaglami) => void,
+  ayar?: Readonly<Partial<OkuyucuAyari>>,
+  oncelik = false,
+  kutu?: RefObject<HTMLInputElement | null>,
+) {
   const son = useRef(onOkutma);
-  useEffect(() => {
+  useLayoutEffect(() => {
     son.current = onOkutma;
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!etkin) return;
     // Bir önceki dinleyici az önce kapandıysa (satıştan yeni satışa geçiş: eski ekran söküldü, yenisi kuruldu) yarım kalan
     // okutma onunla sürer. Ayarı farklıysa (satış ekranı → giriş ekranı) devralınmaz: yarım dizi başka ekrana yazılmıştı,
     // yeni ekrana (PIN kutusuna) düşmeden atılır
     let alg = new OkuyucuAlgilayici<Tutulan>(ayar);
+    const yeni = alg;
     if (devredilen) {
       clearTimeout(devredilen.zaman);
       if (ayniAyar(devredilen.alg.ayar, alg.ayar)) alg = devredilen.alg;
@@ -130,8 +183,14 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
     let zamanlayici: ReturnType<typeof setTimeout> | null = null;
 
     const uygula = (karar: ReturnType<typeof alg.tus>, hedef: Element | null) => {
-      if (karar.birak) birak(karar.birak);
-      if (karar.okutma) son.current(karar.okutma, { hedef });
+      if (karar.birak) birak(karar.birak, kutu?.current);
+      if (karar.okutma?.eksik) eksikOkutma();
+      else if (karar.okutma) son.current(karar.okutma, { hedef });
+    };
+    const sessizlik = () => {
+      zamanlayici = null;
+      uygula(alg.sessizlik(performance.now()), document.activeElement);
+      kur();
     };
     const kur = () => {
       if (zamanlayici) clearTimeout(zamanlayici);
@@ -140,8 +199,12 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
       if (an == null) return;
       zamanlayici = setTimeout(() => {
         zamanlayici = null;
-        uygula(alg.sessizlik(performance.now()), document.activeElement);
-        kur();
+        // Meşgul sayfa sessizliği ölçemez: tutulanlar bir süre daha bekler, yoksa kodun ilk hanesi kutuya düşer, kalanı aranırdı
+        if (!oncelik && performance.now() - an > GECIKME_MS) {
+          zamanlayici = setTimeout(sessizlik, alg.ayar.kopmaMs);
+          return;
+        }
+        sessizlik();
       }, Math.max(0, an - performance.now()) + 1);
     };
 
@@ -153,11 +216,11 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
       if (dokunulmaz(e.target)) {
         // Önce tutulanlar yerine yazılır, sonra tuş alanına olduğu gibi gider
         const kalan = alg.sifirla();
-        if (kalan.length) birak(kalan);
+        if (kalan.length) birak(kalan, kutu?.current);
         return kur();
       }
       const karar = alg.tus(
-        { key: e.key, zaman: e.timeStamp, islenme: performance.now(), keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing },
+        { key: e.key, zaman: oncelik ? e.timeStamp : tusZamani(e), islenme: performance.now(), keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing },
         { hedef: e.target, key: e.key, code: e.code, shift: e.shiftKey },
       );
       if (karar.yut) {
@@ -170,11 +233,14 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
 
     window.addEventListener('keydown', onKey, true);
     kurulu++;
+    dinleyiciSay(1);
     if (oncelik) oncelikli++;
     document.documentElement.dataset.okuyucu = 'acik';
+    if (!oncelik) erkenleriOynat(yeni === alg ? alg : null, (o) => son.current(o, { hedef: document.activeElement }));
     kur();
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      dinleyiciSay(-1);
       if (oncelik) oncelikli--;
       if (zamanlayici) clearTimeout(zamanlayici);
       if (--kurulu === 0) delete document.documentElement.dataset.okuyucu;
@@ -183,9 +249,9 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
       const zaman = setTimeout(() => {
         if (devredilen?.alg === alg) devredilen = null;
         const kalan = alg.sifirla();
-        if (kalan.length) birak(kalan);
+        if (kalan.length) birak(kalan, kutu?.current);
       }, 0);
       devredilen = { alg, zaman };
     };
-  }, [etkin, ayar, oncelik]);
+  }, [etkin, ayar, oncelik, kutu]);
 }
