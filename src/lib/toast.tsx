@@ -154,9 +154,9 @@ export function Toaster() {
     // (adisyon: hızlı işlemler ve bir ya da iki satırlık eylem şeridi, telefonda sepet çubuğu; ölçülür), bilmeyen için
     // 6rem (Roller ve yetkiler'in kaydetme şeridi). Hesap yazdır, Gönder ve Öde örtülmez. Kapanış hatırlatması varken
     // (dokun üstünde, akışta) onun boyu da eklenir (`--closing-card-h`, components/ClosingReminder.tsx). Tablet ve bilgisayarda
-    // üst orta: başlık solda, eylemler sağda, orta boş (sağ üst arama kutusunu, sayfa düğmelerini ve tam ekran
+    // üst orta (`data-toast-ust` işaretli ekranda telefonda da, Etiket bas: alttaki soru ve liste örtülmez): başlık solda, eylemler sağda, orta boş (sağ üst arama kutusunu, sayfa düğmelerini ve tam ekran
     // pencerenin Kapat'ını örtmesin). İki canlı bölge: başarı ve bilgi sırayı bekler, hata ve uyarı hemen okunur
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+var(--closing-card-h,0px)+env(safe-area-inset-bottom))] max-md:[html:has([data-action-bar])_&]:bottom-[calc(4.5rem+var(--closing-card-h,0px)+var(--action-bar-h,6rem)+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-auto md:top-3">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+var(--closing-card-h,0px)+env(safe-area-inset-bottom))] max-md:[html:has([data-action-bar])_&]:bottom-[calc(4.5rem+var(--closing-card-h,0px)+var(--action-bar-h,6rem)+env(safe-area-inset-bottom))] max-md:[html:has([data-toast-ust])_&]:!bottom-auto max-md:[html:has([data-toast-ust])_&]:top-[max(0.75rem,env(safe-area-inset-top))] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-auto md:top-3">
       <div role="alert" aria-live="assertive" className="flex w-full flex-col items-center gap-2">
         {urgent.map((t) => (
           <ToastItem key={t.id} t={t} />

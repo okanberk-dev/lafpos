@@ -41,6 +41,12 @@ describe('sık sorulan soruların İngilizcesi', () => {
     for (const c of BAGLAMLAR) expect(faqFor({ ...c, dil: 'tr' })).toEqual(faqFor(c));
   });
 
+  it('etiket yanıtı eski fiyatın iki yerini de söyler: panelden gelen ürün panelde, kasada açılan ürün Yönetim › Ürünler’de', () => {
+    const yanit = (dil: 'tr' | 'en') => faqFor(ctx(['etiket.bas'], { bar: false, profil: ETIKETLI, dil })).find((i) => i.id === 'etiket')!.answer;
+    expect(yanit('tr')).toMatch(/panelden gelen üründe Asil yönetim panelinde, kasada açılan üründe \[\[Yönetim › Ürünler\]\]/);
+    expect(yanit('en')).toMatch(/items from the panel it is changed in the Asil panel, for items created on the till in \[\[Admin › Products\]\]/);
+  });
+
   it('İngilizcede Türkçe harf, tutar ve kapanmamış etiket yok; soru ? ile, yanıt nokta ile biter', () => {
     for (const c of BAGLAMLAR) {
       for (const i of faqFor({ ...c, dil: 'en' })) {

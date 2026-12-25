@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { IS_ETIKET_EN_COK, KOPYA_EN_COK } from '@shared/etiket';
+import type { EtiketUrunuDTO } from '@shared/etiket-ekrani';
 import {
   basilir,
   eskiBasilir,
@@ -15,6 +16,8 @@ import {
   etiketleriTamamla,
   etiketListesiniTemizle,
   etiketYaniti,
+  indirimliKalmadiysaUnut,
+  turuSecilir,
   useEtiketListesi,
   yanitsizEtiketIstegi,
 } from '../src/lib/etiket-listesi';
@@ -33,6 +36,14 @@ describe('etiket listesi', () => {
     etiketEkle('a');
     expect(satirlar()).toEqual([['a', 2], ['b', 1]]);
     expect(al().secili).toBe('a');
+  });
+
+  it('satırda etiket seçimi: yanıttan önce ve indirimde olmayan üründe yok; iki indirimli ürün varken ya da satır yanıttan ayrıldıysa var', () => {
+    const s = (eski: boolean | null) => ({ productId: 'a', kopya: 1, eski });
+    const urun = { ...indirimli, fiyat: 189_000 } as EtiketUrunuDTO;
+    const olagan = { ...urun, eski: null };
+    for (const cok of [true, false]) expect([turuSecilir(s(null), urun, null, cok), turuSecilir(s(null), olagan, true, cok), turuSecilir(s(null), undefined, true, cok)]).toEqual([false, false, false]);
+    for (const yanit of [true, false]) expect([turuSecilir(s(null), urun, yanit, true), turuSecilir(s(null), urun, yanit, false), turuSecilir(s(!yanit), urun, yanit, false), turuSecilir(s(yanit), urun, yanit, false)]).toEqual([true, false, true, false]);
   });
 
   it('etiket sayısı 1 ile üst sınır arasında kalır', () => {
@@ -90,6 +101,34 @@ describe('etiket listesi', () => {
     etiketYaniti(true);
     etiketCikar('a');
     expect(al()).toEqual({ satirlar: [], yanit: null, secili: null });
+  });
+
+  it('son indirimli ürün listeden çıkınca ya da indirimi bitince yanıt unutulur: sonra okutulan indirimli ürüne yeniden sorulur', () => {
+    const bilgi = (indirimdekiler: string[], ...olagan: string[]) =>
+      new Map<string, { urun: EtiketUrunuDTO | null }>([...indirimdekiler, ...olagan].map((id) => [id, { urun: { fiyat: 189_000, eski: indirimdekiler.includes(id) ? { tutar: 229_000 } : null } as EtiketUrunuDTO }]));
+    etiketEkle('duz');
+    etiketEkle('a');
+    etiketYaniti(true);
+    etiketEskisi('duz', true);
+    indirimliKalmadiysaUnut(bilgi(['a'], 'duz'));
+    expect(al().yanit).toBe(true);
+    // Bilgisi gelmemiş satır indirimli olabilir: beklenir
+    etiketCikar('a');
+    etiketEkle('b');
+    indirimliKalmadiysaUnut(bilgi([], 'duz'));
+    expect(al().yanit).toBe(true);
+    etiketCikar('b');
+    indirimliKalmadiysaUnut(bilgi(['a'], 'duz'));
+    expect(al()).toMatchObject({ yanit: null, satirlar: [{ productId: 'duz', kopya: 1, eski: null }] });
+    // Üründe indirim bitti; fiyatı olmayan ve satıştan kalkan ürün basılmadığından soruyu tutmaz
+    etiketEkle('a');
+    etiketYaniti(false);
+    indirimliKalmadiysaUnut(bilgi([], 'duz').set('a', { urun: null }));
+    expect(al().yanit).toBeNull();
+    // Unutacak bir şey yoksa liste değişmez (ekran yeniden çizilmez)
+    const once = al();
+    indirimliKalmadiysaUnut(bilgi([], 'duz', 'a'));
+    expect(al()).toBe(once);
   });
 
   it('yazıcıya giden satırlar düşer; istek sürerken okutulan kalır ve ona soru yeniden sorulur', () => {

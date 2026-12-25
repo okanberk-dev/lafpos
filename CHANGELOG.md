@@ -4,13 +4,23 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.113.0 (25 Aralık 2026)
+## 0.114.0 (25 Aralık 2026)
 
 - Yönetim › Stok'a "Eksik stok belgelerini geri getir" geldi. Asil yönetim panelinde bu kasanın uyguladığı görünen
   ama kasada bulunmayan sayım, mal kabul, stok çıkışı ve depo transferlerini geri getirir; hiçbir satışı ya da belgeyi silmez.
   Önce hangi ürünün adedinin kaç olacağını görürsünüz, sonra yedek alınır ve patron kendi PIN'iyle onaylar.
 - Aynı malı bu arada başka bir belgeyle yeniden girmiş olabileceğiniz belge listede uyarıyla ve seçilmemiş gelir; mal iki kez
   sayılmaz.
+
+## 0.113.0 (25 Aralık 2026)
+
+- Etiket basarken iki etiketten birini seçersiniz: ürün etiketi (kasanın aldığı fiyat) ya da indirim etiketi (üstü çizili
+  eski fiyat, indirim yüzdesi ve büyük yazıyla indirimli fiyat). Seçmeden önce ikisini de ekranda görürsünüz; listede birden
+  çok indirimli ürün varsa her birininkini ayrıca değiştirebilirsiniz. İndirim etiketi yalnız indirimdeki ürüne basılır.
+- Etiketteki indirim yüzdesi, Asil yönetim panelinden bastığınız A4 etiketlerdekiyle aynıdır.
+- Uzun ürün adları etikette iki satıra yazılır. Etikete sığmayan bir bilgi varsa önizleme hangisi olduğunu söyler.
+- Bas düğmesi uzun listede de hep ekranın altında durur. Toplu eklenen ürünler kasadaki kategori sırasıyla basılır.
+- Baskı sürerken fiyatı değişen ürünün kaç etiketinin eski fiyatla gönderildiği yazar; o etiketleri kullanmayın.
 
 ## 0.112.0 (25 Aralık 2026)
 

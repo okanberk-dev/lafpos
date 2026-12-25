@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
-import { type BaskiOlcusu, baskiOlcusu, type Etiket, etiketBirimi, indirimYuzdesi, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
+import { type BaskiOlcusu, baskiOlcusu, type Etiket, etiketBirimi, etiketTuru, etiketYuzdesi, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
 import { etiketMetni, yazilabilir } from '@shared/etiket-barkod';
 import { ayarTasiyor, barkodSorunu, denemeEtiketi, type EtiketKutusu, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
 import { metinCiz, yaziBoyu, yaziEni } from '@shared/etiket-harf';
@@ -189,17 +189,84 @@ describe('yerleşim', () => {
     }
   });
 
-  it('uzun ad: 30 mm etikette renk ya da eski fiyat varsa tek satır, yoksa ve 40 mm etikette iki satır; sığmayan ortasından kısalır ve söylenir', () => {
+  it('tek satıra sığmayan ad ikinci satıra iner, renk ve eski fiyat varken de; iki satıra da sığmayan ortasından kısalır ve söylenir', () => {
     const ad = 'Pamuklu Nevresim Takımı Çift Kişilik Çizgili';
-    expect(metinler(etiket({ ad }), '40x30', 'ad')).toHaveLength(1);
-    expect(metinler(etiket({ ad, nitelik: '', eskiFiyat: 900_000 }), '40x30', 'ad')).toHaveLength(1);
-    expect(metinler(etiket({ ad, nitelik: '' }), '40x30', 'ad').join(' ')).toBe(ad);
+    for (const x of [{}, { nitelik: '' }, { nitelik: '', eskiFiyat: 900_000 }]) {
+      const satirlar = metinler(etiket({ ad, ...x }), '40x30', 'ad');
+      expect([satirlar.length, satirlar.join(' ')]).toEqual([2, ad]);
+    }
     expect(metinler(etiket({ ad: `${ad} Lacivert` }), '60x40', 'ad').join(' ')).toBe(`${ad} Lacivert`);
-    const [kisa] = metinler(etiket({ ad: `${ad} Tek` }), '40x30', 'ad');
-    expect(kisa).toMatch(/^Pamuklu.*….*Tek$/);
-    expect(etiketYerlesimi(etiket({ ad: `${ad} Tek` }), OLCU['40x30']).kisaldi).toBe(true);
+    const uzun = `${`${ad} `.repeat(3)}Tek`;
+    expect(metinler(etiket({ ad: uzun }), '40x30', 'ad').join(' ')).toMatch(/^Pamuklu.*….*Tek$/);
+    expect(etiketYerlesimi(etiket({ ad: uzun }), OLCU['40x30']).kisaldi).toBe(true);
     expect(etiketYerlesimi(etiket(), OLCU['40x30']).kisaldi).toBe(false);
     expect(metinler(etiket({ ad: '  Kupa\n mavi ' }), '50x30', 'ad')).toEqual(['Kupa mavi']);
+  });
+
+  /** Etiketteki ad tam mı, düşen parça var mı; satış fiyatının yazı boyu (em, nokta) */
+  const adVeFiyat = (e: Etiket, boy: RuloBoyu) => {
+    const y = etiketYerlesimi(e, OLCU[boy]);
+    return { ad: metinler(e, boy, 'ad').join(' '), kisaldi: y.kisaldi, dusen: y.dusen, em: Math.max(...y.kutular.find((k) => k.tur === 'fiyat')!.yazilar.map((x) => x.boy)) };
+  };
+
+  it('35 harfli ad 40x30 etikette tam yazar: yedi haneli fiyatta, beş ve altı haneli metre fiyatında; aksanlı, büyük harfli ve kuyruklu renkte, iki etikette de', () => {
+    for (const ad of ['Satin Stripe Duvet Cover Set Queen5', 'Örgü Desenli Çift Kişilik Battaniye', 'Quilted Playful Jungle Baby Gym Rug', 'Örgü Pike Takımı Çift Kişilik Çizgi', 'Quilted Jungle 2li İpek Çarşaf Örgü'])
+      for (const nitelik of ['Beyaz', 'White', 'Beyaz · 200x220', 'White · 200x220', 'Çağla · 70x140', 'Grey · 200x220'])
+        for (const [fiyat, birim] of [[1_104_200, ''], [110_499_200, ''], [1_104_200, '/ m'], [11_004_200, '/ m']] as const)
+          for (const eskiFiyat of [null, Math.round(fiyat * 1.2)]) {
+            expect(ad).toHaveLength(35);
+            const y = adVeFiyat(etiket({ ad, nitelik, fiyat, birim, eskiFiyat }), '40x30');
+            expect([y.ad, y.kisaldi, y.dusen], `${ad} ${nitelik} ${fiyat} ${birim} ${eskiFiyat}`).toEqual([ad, false, []]);
+          }
+  });
+
+  it('ad ancak fiyat 7 mm altına inince sığıyorsa fiyat 6,5 mm yazıya dek küçülür; ona da sığmayan ad kısalır ve fiyat büyük kalır', () => {
+    const x = { fiyat: 1_104_200, eskiFiyat: 1_299_000, nitelik: 'White · 200x220' };
+    const sigan = adVeFiyat(etiket({ ...x, ad: 'Quilted Jungle 2li İpek Çarşaf Örgü' }), '40x30');
+    expect([sigan.kisaldi, sigan.em >= 52 && sigan.em < 56]).toEqual([false, true]);
+    const uzun = adVeFiyat(etiket({ ...x, ad: 'Quilted Jungle 2li İpek Çarşaf Örgü Çift Kişilik Takım Büyük Boy' }), '40x30');
+    expect([uzun.kisaldi, uzun.em >= 56]).toEqual([true, true]);
+  });
+
+  it('iki satır fiyatı küçültüyorsa ad kısalmaz, yazısı küçülür: 50x30 indirim etiketinde 35 ile 41 harf arası adlar tam, fiyat eşiğin üstünde', () => {
+    const ADLAR_UZUN = ['Embroidered Cotton Duvet Cover Set King', 'Quilted Waterproof Mattress Protector Jug', 'Çiğdem Desenli Çift Kişilik Nevresim Ağ', 'HEAVY WAFFLE BATH TOWEL SET QUEEN Ş'];
+    for (const ad of ADLAR_UZUN)
+      for (const nitelik of ['White · 200x220', 'Grey · 200x220', 'Çağla · 70x140'])
+        for (const [fiyat, eskiFiyat] of [[110_499_200, 130_000_000], [1_104_200, 1_299_000]] as const) {
+          const y = adVeFiyat(etiket({ ad, nitelik, fiyat, eskiFiyat }), '50x30');
+          expect([y.ad, y.kisaldi, y.dusen], `${ad} ${nitelik} ${fiyat}`).toEqual([ad, false, []]);
+          expect(y.em).toBeGreaterThanOrEqual(56);
+        }
+    // Yer varken yazı küçülmez: aynı ad ürün etiketinde iki satırda ve en büyük boyunda
+    const adYazilari = (eskiFiyat: number | null) =>
+      etiketYerlesimi(etiket({ ad: ADLAR_UZUN[0]!, nitelik: 'White · 200x220', fiyat: 1_104_200, eskiFiyat }), OLCU['50x30'])
+        .kutular.filter((k) => k.tur === 'ad')
+        .map((k) => k.yazilar[0]!.boy);
+    expect(adYazilari(null)).toEqual([26, 26]);
+    expect(adYazilari(1_299_000)[0]).toBeLessThan(26);
+  });
+
+  it('adın ikinci satırı satış fiyatını eşiğin altına indirmez: iki satırda rakam en az 5,4 mm (indirimde 5,1) ya da ene sığan kadar', () => {
+    for (const boy of BOYLAR)
+      for (const nitelik of ['', 'Beyaz · 200x220'])
+        for (const eskiFiyat of [null, 1_299_000])
+          for (const n of [1, 2, 4]) {
+            const ad = 'Pamuklu Nevresim Takımı Çift Kişilik '.repeat(n).trim();
+            const e = etiket({ ad, nitelik, fiyat: 1_104_200, eskiFiyat });
+            const em = (x: Etiket) => Math.max(...etiketYerlesimi(x, OLCU[boy]).kutular.find((k) => k.tur === 'fiyat')!.yazilar.map((y) => y.boy));
+            if (metinler(e, boy, 'ad').length === 2) expect(em(e), `${boy} ${n} ${eskiFiyat}`).toBeGreaterThanOrEqual(Math.min(eskiFiyat ? 56 : 60, em({ ...e, ad: '', nitelik: '', eskiFiyat: null })));
+          }
+  });
+
+  it('indirim etiketinin çizgileri 30 mm ruloda 5 mm, satış fiyatı büyük; 40 mm ruloda ürün etiketindeki boyda', () => {
+    const olc = (boy: RuloBoyu, eskiFiyat: number | null) => {
+      const y = etiketYerlesimi(etiket({ ad: 'Satin Stripe Duvet Cover Set Queen5', nitelik: 'White · 200x220', fiyat: 1_104_200, eskiFiyat }), OLCU[boy]);
+      return [y.kutular.find((k) => k.tur === 'barkod')!.boy, Math.round(Math.max(...y.kutular.find((k) => k.tur === 'fiyat')!.yazilar.map((x) => x.boy)) * 0.73) / 8];
+    };
+    expect(olc('50x30', null)).toEqual([52, 8.125]);
+    expect(olc('50x30', 1_299_000)).toEqual([40, 7.5]);
+    expect(olc('40x30', 1_299_000)[0]).toBe(40);
+    for (const boy of ['58x40', '60x40'] as const) expect(olc(boy, 1_299_000)[0]).toBe(olc(boy, null)[0]);
   });
 
   it('büyük tutar kısalmaz: para birimi küçük, sayı büyük, üçü aynı tabanda; birim fiyatın yanında', () => {
@@ -252,7 +319,7 @@ describe('barkod görüntüden okunur', () => {
     const ean13 = ['4006381333931', '2000000000015', '0012345678905', '1234567890128', '3012345678902', '5901234123457', '6001234567899', '7612345678900', '8690000000012', '9780201379624'];
     for (const kod of ean13) {
       const satirlar = barkodSatirlari(etiket({ barkod: kod, eskiFiyat: 950_000 }), boy);
-      expect(satirlar.length).toBeGreaterThanOrEqual(52);
+      expect(satirlar.length).toBeGreaterThanOrEqual(40);
       for (const s of satirlar) {
         const c = eanCoz(s);
         expect([c?.kod, c?.modul]).toEqual([kod, MODUL[boy]]);
@@ -299,10 +366,41 @@ describe('barkod görüntüden okunur', () => {
 });
 
 describe('indirim', () => {
-  it('yüzde aşağı yuvarlanır, %1 altı ve ters fark rozetsiz', () => {
-    expect([indirimYuzdesi(100_000, 70_100), indirimYuzdesi(100_000, 70_000), indirimYuzdesi(300, 200), indirimYuzdesi(100_000, 0)]).toEqual([29, 30, 33, 100]);
-    expect([indirimYuzdesi(100_000, 99_001), indirimYuzdesi(100_000, 99_000)]).toEqual([null, 1]);
-    expect([indirimYuzdesi(null, 100), indirimYuzdesi(100, 100), indirimYuzdesi(90, 100)]).toEqual([null, null, null]);
+  it('yüzde panelin A4 etiketindekiyle aynı: panelin kendi örnekleri (lafmaliyet tests/magaza-etiket.test.ts)', () => {
+    expect(etiketYuzdesi(1_500_00, 1_250_00), '16,67 → 16').toBe(16);
+    expect(etiketYuzdesi(1_000_00, 700_00)).toBe(30);
+    expect(etiketYuzdesi(1_000_00, 700_01), '29,999 → 29').toBe(29);
+    expect(etiketYuzdesi(3_00, 2_00)).toBe(33);
+    expect(etiketYuzdesi(100_00, 1)).toBe(99);
+    expect(etiketYuzdesi(1_000_00, 990_00)).toBe(1);
+    expect(etiketYuzdesi(1_000_00, 990_01)).toBeNull();
+    // Tam sayıya denk gelen yüzde kesirden dolayı bir eksik yazmaz
+    for (let y = 1; y < 100; y++) expect(etiketYuzdesi(1_999_00, 1_999_00 - 1_999 * y)).toBe(y);
+    expect(etiketYuzdesi(2_147_483_647, 1)).toBe(99);
+    // Fiyat, yüzdenin şubenin adımına yuvarlanmışı: etiket indirimin kendi yüzdesini yazar
+    expect(etiketYuzdesi(12_990_00, 11_042_00, 100), '11.041,50 → 11.042 KES').toBe(15);
+    expect(etiketYuzdesi(990_00, 842_00, 100), '841,50 → 842 KES').toBe(15);
+    expect(etiketYuzdesi(129_90, 110_42), '110,415 → 110,42 TRY').toBe(15);
+    expect(etiketYuzdesi(12_990_00, 11_042_01, 100), 'yuvarlanmış fiyat değil').toBe(14);
+    expect(etiketYuzdesi(12_990_00, 11_043_00, 100), 'bir şilin fazlası').toBe(14);
+    // Ucuz üründe yuvarlama yüzdeyi değiştirir: gerçek yüzde yazar
+    expect(etiketYuzdesi(30_00, 26_00, 100), '%15 → 25,5 → 26 KES').toBe(13);
+    expect(etiketYuzdesi(10_00, 9_00, 100)).toBe(10);
+    expect(etiketYuzdesi(3_00, 2_00, 100)).toBe(33);
+    // Panelin toplu indirimi fiyatı şubenin adımına yarım yukarı yuvarlar: etiket verilen yüzdeyi yazar
+    for (const adim of [100, 1])
+      for (let y = 1; y < 100; y++) for (const liste of [200_00, 1_333_00, 4_990_00, 12_990_00, 1_234_567_00]) expect(etiketYuzdesi(liste, Math.floor((liste * (100 - y) + 50 * adim) / (100 * adim)) * adim, adim), `${liste} %${y} adım ${adim}`).toBe(y);
+  });
+
+  it('etiketteki yüzde şubenin para adımıyla: kuruşsuz KES ve kuruşlu TRY; %1 altı rozetsiz', () => {
+    expect(metinler(etiket({ fiyat: 1_104_200, eskiFiyat: 1_299_000 }), '50x30', 'rozet')).toEqual(['-15%']);
+    expect(metinler(etiket({ fiyat: 11_042, eskiFiyat: 12_990, para: TRY }), '50x30', 'rozet')).toEqual(['-15%']);
+    expect(metinler(etiket({ fiyat: 1_104_200, eskiFiyat: 1_299_000, para: TRY }), '50x30', 'rozet')).toEqual(['-14%']);
+    expect(metinler(etiket({ fiyat: 99_500, eskiFiyat: 100_000 }), '50x30', 'rozet')).toEqual([]);
+  });
+
+  it('etiketin türü eski fiyattan: yalnız satış fiyatından büyükse indirim etiketi', () => {
+    expect([null, 800_000, 875_000, 875_001].map((eskiFiyat) => etiketTuru(etiket({ eskiFiyat })))).toEqual(['urun', 'urun', 'urun', 'indirim']);
   });
 
   it.each(BOYLAR)('%s: eski fiyatın üstünde boydan boya çizgi, yanında siyah zeminde beyaz yüzde', (boy) => {
@@ -449,15 +547,15 @@ describe('yazıcının ayarı', () => {
 const KILITLI: Record<RuloBoyu, Record<string, string>> = {
   '40x30': {
     'KES, düz': 'e8de36f1099b0872543a8928c2cf4ed07e9be530e1bdd59ad7b6eb8b5d63be2d',
-    'KES, indirimli': 'cdfe373b88a3b631a57617d4cab4a0f9f4c6efaf0451af915134a6698eed6428',
+    'KES, indirimli': '397556674d982950e21683ed2428197a8707276968692f9f0f75fe791e591c13',
     'TRY, düz, metre': 'a9ac11f40b92cca9acb340137adc5ea7c200928027efeceed87ef7e61b11fb32',
-    'TRY, indirimli': '1c180a7379d8f41acf5748974d15160ce4d0da3867f11265607b5a0884bbb70f',
+    'TRY, indirimli': 'e3e2754a8282d0fa17e55bdef6b3231ccb49d39a2305ab094a81e1416d390426',
   },
   '50x30': {
     'KES, düz': 'ceb7a29981337d5258f266df0200707b8e93ae6555a7e7ca70466c56d5bd4239',
-    'KES, indirimli': 'fad135fc42ad8f4d122a12a9c94bb98e69142aa27a7206a8f340a650050605d2',
+    'KES, indirimli': '2c7ebf5b7e39a383c93b313ff3b9d7eef6e3b45f087aaefa28914d723a4d0201',
     'TRY, düz, metre': '8bb57b62b8a58f0d40a6b12ff60afbfaf57b2bea0273eaa925bc5265b1c95670',
-    'TRY, indirimli': '8b4f57f6eb863c5ed50012756be813f1f877a6213140c95b20ab70a18706d905',
+    'TRY, indirimli': '89e7ccab90b133a16a90c4b9da71f0a8608373bd1d5267bc81384fa87827d85e',
   },
   '58x40': {
     'KES, düz': 'bfe3c1e295f4bad955eabec88d098eca7096d133d7dce31aed0a79a80bedb797',

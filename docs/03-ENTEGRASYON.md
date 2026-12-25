@@ -3815,7 +3815,7 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   belgede hareketi olmayan reddedilen satır başka ürünün satırı sayılabilir, o ürünler listelenir. Onarımda arşivin bir
   satırı bugün hiçbir ürüne bağlanmıyorsa ya da ayrıntı panelden dolmuşsa sıfırlama satırı eklenmez, adedi 0 olmayan
   satırsız ürünler `belirsiz` listesinde döner. `tests/stok-sayim-duzelt.test.ts` sonucu bağımsız bir yeniden oynatmayla karşılaştırır.
-- **Eksik belgeleri geri getirme (0.113.0; göç ve profil seviyesi yok):** panelde bu kasanın uyguladığı görünen, kasada olmayan belgeler Yönetim ›
+- **Eksik belgeleri geri getirme (0.114.0; göç ve profil seviyesi yok):** panelde bu kasanın uyguladığı görünen, kasada olmayan belgeler Yönetim ›
   Stok'tan geri konur (`server/services/stok-geri-getir.ts`; uçlar `GET /api/stock/geri-getir`, `POST …/onizle`, `POST …`).
   Yalnız patron, kendi PIN'iyle, mağaza stoğu açıkken; gün açıkken de. Konuşulan seviye 4'ün altında liste `acik: false` döner,
   pencere işlemin henüz açılmadığını söyler, panele istek gitmez (`tests/stok-geri-getir-uyku.test.ts`).
