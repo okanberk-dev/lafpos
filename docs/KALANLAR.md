@@ -172,6 +172,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
     dili, giriş sayfasının tarihi, kasiyerin rol adı, mağazada geçmeyen sözler ("servis modu", "masalar ve bar"), denemedeki
     kasanın "Canlı" rozeti, isteğin özeti ve ret nedeni (kasanın sözlüğünde `komut.*` ve `sunucu.uzaktanRed.*` hazır).
   - **Açılış ve kurulum (`acilis-kurulum-ingilizce`):** Windows kurulumunun, güncellemenin ve ilk açılışın iletileri.
+- **Yapılıyor:** mağazada fiyatı girilmemiş ürün okutulunca kasa fiyatını sorar (dal `fiyatsiz-urun`).
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** yukarıdaki iki dilim (AsilPOS Uzaktan; açılış ve kurulum). `docs/10-DIL.md`.
   2. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
