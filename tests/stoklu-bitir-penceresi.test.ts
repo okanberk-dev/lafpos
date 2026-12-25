@@ -219,7 +219,9 @@ describe.each(['tr', 'en'] as const)('%s', (dil) => {
   });
 
   it('temiz başlangıç artık sunulmuyorsa pencere stoğu koruyan yola döner; yeniden sunulsa da kendiliğinden açılmaz', async () => {
-    const { useStokluBitirme } = (await yukle('../src/components/admin/StokluBitir')) as unknown as typeof import('../src/components/admin/StokluBitir');
+    const { useStokluBitirme } = (await yukle('../src/components/admin/StokluBitir')) as unknown as {
+      useStokluBitirme: (stoklu: boolean, purgeReal: boolean, temizSunulur: boolean) => { temiz: boolean; setTemiz: (v: boolean) => void; istek: () => { yol: string } };
+    };
     const gorulen: [boolean, string][] = [];
     const Dene: FC = () => {
       const adim = useRef(0);
