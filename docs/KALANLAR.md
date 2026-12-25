@@ -162,6 +162,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
 - **Denemeyi uzaktan bitirme (0.118.0, #460):** mağazanın sahibi denemeyi AsilPOS Uzaktan'dan bitirir; yalnız deneme satışları
   silinir, sayımlar ve stok kalır. Uzaktan yedek geri yükleme, kafenin denemesi ve tek deneme gününü silme kapsamda değil.
   Mağazada düzeltilecek Uzaktan sözleri: gün sonu kartındaki "kafe", sayfanın alt başlığındaki "servis modu", patron panelinde deneme kasasının "Canlı" rozeti, dil seçilmemişken iki dilli ekranlar.
+- **Yapılıyor: mağaza kasası İngilizcede eksiksiz (`magaza-ingilizce-kasa`).** Kasa ekranlarında, işlem geçmişinde, raporlarda ve indirilen listelerde İngilizce seçiliyken kalan Türkçe sözler kapanır; ardından AsilPOS Uzaktan ve açılış ile kurulum ekranları.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
