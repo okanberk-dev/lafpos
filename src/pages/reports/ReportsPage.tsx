@@ -21,7 +21,8 @@ import type { PlatformId } from '@shared/platforms';
 import type { CompKind, CompPersonKind, OdenmezPersonDTO } from '@shared/types';
 import { BUSINESS_HOURS, businessHourIndex, currentBusinessDate, fmtTime, istanbulParts } from '@shared/time';
 import type { HistoryProductsBlock } from '@shared/gecmis';
-import type { Dil, DilAnahtari } from '@shared/dil';
+import { cevir, type Dil, type DilAnahtari, etkinDil, sozlukteVar, tr } from '@shared/dil';
+import { kalemYazisi, kisiYazisi } from '@shared/rapor-dili';
 import { BarList, ColumnChart } from '@/components/charts';
 import { PAY_KINDS, payKind } from '../patron/TodayStats';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
@@ -39,7 +40,8 @@ import { cn } from '@/lib/cn';
 import { type Ceviri, parcala, useDilDegeri, useT } from '@/lib/dil';
 import { ayAdi, kisaGun, sayi, tarihSaat, yuzde } from '@/lib/rapor-bicim';
 import { useDelayed, useLocalPref } from '@/lib/hooks';
-import { nedenAdi } from '@/lib/kafe-dil';
+import { hazirAd, nedenAdi } from '@/lib/kafe-dil';
+import { etkinMagaza } from '@/lib/sunucu-metni';
 import { joinMeta } from '@/lib/text';
 import { staleCostsText } from '@/lib/lafmaliyet';
 import { byBusinessHour, hourTitle, PERIOD_LABELS, type PeriodKey, periodLabel, periodRange } from '@/lib/period';
@@ -133,8 +135,8 @@ export default function ReportsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const busyRef = useRef(false);
 
-  // Sütun başlıkları ekranın dilinde (`dil`); panele giden satış listesi (Aktarım) hep Türkçe
-  const exportCsv = async (key: string, path = `/api/reports/export.csv?type=${key}&from=${range.from}&to=${range.to}&dil=${dil}`) => {
+  // Başlıklar ve sabit değerler ekranın dilinde (`dil`), mağazada mağazanın sözüyle; panele giden satış listesi (Aktarım) hep Türkçe
+  const exportCsv = async (key: string, path = `/api/reports/export.csv?type=${key}&from=${range.from}&to=${range.to}&dil=${dil}${etkinMagaza() ? '&magaza=1' : ''}`) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(key);
@@ -152,7 +154,7 @@ export default function ReportsPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = (res.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? `asilpos-${key}.csv`;
+      a.download = (res.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? `asilpos-${sozlukteVar(`rapor.csv.dosya.${key}`) ? t(`rapor.csv.dosya.${key}` as DilAnahtari) : key}.csv`;
       // Belgeye bağlı bağlantı (Safari ve iOS bağsız bağlantının tıklamasını yok sayabilir); adres indirme başladıktan
       // sonra geri alınır, hemen alınırsa iOS'ta dosya inmez
       document.body.append(a);
@@ -455,6 +457,10 @@ interface Summary {
 /** Sunucunun iade iptaline yazdığı neden ("İade: " + nedeni; server/services/orders.ts `REFUND_VOID`, veri) ekran dilinde */
 const REFUND_VOID = 'İade: ';
 const reasonLabel = (t: Ceviri, reason: string | null) => (reason?.startsWith(REFUND_VOID) ? t('rapor.iadeNedeni', { neden: nedenAdi(reason.slice(REFUND_VOID.length)) }) : reason && nedenAdi(reason));
+/** Sunucunun kişi yerine yazdığı söz ("Bilinmiyor", "Atanmamış", "Personel") ekranın dilinde; kişinin adı olduğu gibi */
+const kisiAdi = (ad: string) => kisiYazisi(etkinDil(), ad);
+/** Kategorisiz satışların satırı ("Diğer"): aynı adla kategori açılmadıysa sunucunun sözüdür */
+const kategoriAdi = (d: ProductsData, ad: string) => (ad === tr['rapor.sabit.diger'] && !d.products.some((p) => p.category === ad) ? cevir(etkinDil(), 'rapor.sabit.diger') : ad);
 
 interface HistorySpan {
   kaynak: string;
@@ -634,7 +640,7 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
               <Card flush title={t('patron.odeme.baslik')}>
                 <div className="p-4 sm:px-5">
                   {s.payments.length ? (
-                    <BarList items={s.payments.map((p) => ({ key: p.name, label: p.name, value: p.amount, sub: joinMeta([yuzde(p.share, dil), p.count > 0 && t('patron.odeme.islem', { sayi: p.count })]), color: PAY_COLOR[payKind(p)] }))} format={tl} />
+                    <BarList items={s.payments.map((p) => ({ key: p.name, label: hazirAd('odeme', p.name), value: p.amount, sub: joinMeta([yuzde(p.share, dil), p.count > 0 && t('patron.odeme.islem', { sayi: p.count })]), color: PAY_COLOR[payKind(p)] }))} format={tl} />
                   ) : (
                     <EmptyState compact icon={<CreditCard />} title={emptyTitle(t, range, today, 'rapor.ne.odeme')}>
                       {t('rapor.odemeBosIpucu')}
@@ -876,7 +882,7 @@ function ProductsReport({
               <Card flush title={t('rapor.kategoriPaylari')} subtitle={d.categories.length ? t('rapor.toplamTutar', { tutar: tl(d.total) }) : undefined}>
                 <div className="p-4 sm:px-5">
                   {d.categories.length ? (
-                    <BarList items={d.categories.map((c) => ({ key: c.name, label: c.name, value: c.revenue, sub: `${yuzde(c.share, dil)} · ${t('rapor.adet', { sayi: c.qty })}` }))} format={tl} />
+                    <BarList items={d.categories.map((c) => ({ key: c.name, label: kategoriAdi(d, c.name), value: c.revenue, sub: `${yuzde(c.share, dil)} · ${t('rapor.adet', { sayi: c.qty })}` }))} format={tl} />
                   ) : (
                     noSales
                   )}
@@ -1415,7 +1421,7 @@ function ChecksReport({ range, today, onExport, exporting }: { range: Range; tod
     { key: 'saat', header: range.from === range.to ? t('rapor.saat') : t('rapor.zaman'), className: 'whitespace-nowrap', cell: (o) => <span className="text-muted">{span(o)}</span> },
     ...(withWaiter ? [waiterCol] : []),
     { key: 'adet', header: t('rapor.adetBaslik'), align: 'right', hideBelow: 'lg', cell: (o) => sayi(o.qty, dil) },
-    { key: 'odeme', header: t('rapor.odeme'), cell: (o) => <span className="text-muted">{o.methods.join(', ') || '—'}</span> },
+    { key: 'odeme', header: t('rapor.odeme'), cell: (o) => <span className="text-muted">{o.methods.map((m) => hazirAd('odeme', m)).join(', ') || '—'}</span> },
     { key: 'tutar', header: t('rapor.tutar'), align: 'right', className: 'whitespace-nowrap', cell: (o) => <span className="font-semibold">{tl(o.total)}</span> },
   ];
   return (
@@ -1451,7 +1457,7 @@ function ChecksReport({ range, today, onExport, exporting }: { range: Range; tod
                     {o.status === 'iptal' && <Badge tone="danger">{t('rapor.iptal')}</Badge>}
                   </span>
                 )}
-                phoneMeta={(o) => joinMeta([span(o), t('rapor.adet', { sayi: sayi(o.qty, dil) }), o.methods.join(', '), withWaiter && o.waiter])}
+                phoneMeta={(o) => joinMeta([span(o), t('rapor.adet', { sayi: sayi(o.qty, dil) }), o.methods.map((m) => hazirAd('odeme', m)).join(', '), withWaiter && o.waiter])}
                 phoneAside={(o) => tl(o.total)}
               />
             )}
@@ -1665,14 +1671,14 @@ function ItemName({ r, kind, size }: { r: ItemRow; kind: ItemKind; size: string 
   return (
     <>
       <span className="font-medium">
-        {r.qty}× {r.name}
+        {r.qty}× {kalemYazisi(etkinDil(), r, etkinMagaza())}
       </span>
       <SizeTag>{size}</SizeTag>
       {(comp || late) && (
         <span className="mt-1 flex flex-wrap items-center gap-1">
           {comp && <Badge tone="neutral">{comp}</Badge>}
           {/* Ödenmezin kişisi: "Garson adına" */}
-          {r.person && <span className="text-xs text-ink-2">{t('rapor.adina', { ad: r.person.name })}</span>}
+          {r.person && <span className="text-xs text-ink-2">{t('rapor.adina', { ad: kisiAdi(r.person.name) })}</span>}
           {late && <Badge tone="danger">{late}</Badge>}
         </span>
       )}
@@ -1685,7 +1691,7 @@ function OdenmezPeopleCard({ rows }: { rows: OdenmezPersonDTO[] }) {
   const { t, dil } = useDilim();
   const sum = rows.reduce((a, r) => ({ qty: a.qty + r.qty, amount: a.amount + r.amount }), { qty: 0, amount: 0 });
   const columns: Column<OdenmezPersonDTO>[] = [
-    { key: 'kisi', header: t('rapor.kisi'), cell: (r) => <span className="font-medium">{r.name}</span> },
+    { key: 'kisi', header: t('rapor.kisi'), cell: (r) => <span className="font-medium">{kisiAdi(r.name)}</span> },
     { key: 'tur', header: t('rapor.tur'), cell: (r) => <span className="text-ink-2">{personKindLabel(t, r.kind)}</span> },
     { key: 'adet', header: t('rapor.adetBaslik'), align: 'right', cell: (r) => sayi(r.qty, dil) },
     { key: 'tutar', header: t('rapor.tutar'), align: 'right', className: 'whitespace-nowrap', cell: (r) => <span className="font-semibold">{tl(r.amount)}</span> },
@@ -1698,7 +1704,7 @@ function OdenmezPeopleCard({ rows }: { rows: OdenmezPersonDTO[] }) {
         rowKey={(r) => `${r.kind ?? 'yok'}:${r.id ?? r.name}`}
         columns={columns}
         foot={rows.length > 1 ? { cells: { kisi: t('rapor.toplam'), adet: sayi(sum.qty, dil), tutar: tl(sum.amount) }, phoneMeta: t('rapor.adet', { sayi: sayi(sum.qty, dil) }), phoneAside: tl(sum.amount) } : undefined}
-        phoneTitle={(r) => r.name}
+        phoneTitle={(r) => kisiAdi(r.name)}
         phoneMeta={(r) => joinMeta([personKindLabel(t, r.kind), t('rapor.adet', { sayi: sayi(r.qty, dil) })])}
         phoneAside={(r) => tl(r.amount)}
       />
@@ -1805,12 +1811,12 @@ function RefundsReport({ range, today }: { range: Range; today: string }) {
               columns={[
                 { key: 'zaman', header: range.from === range.to ? t('rapor.saat') : t('rapor.zaman'), className: 'whitespace-nowrap', cell: (r) => <span className="text-muted">{at(r.at)}</span> },
                 { key: 'adisyon', header: t('rapor.adisyon'), className: 'whitespace-nowrap', cell: (r) => (r.orderNo != null ? `#${r.orderNo}` : <Dash />) },
-                { key: 'odeme', header: t('rapor.odemeTuru'), cell: (r) => r.method },
+                { key: 'odeme', header: t('rapor.odemeTuru'), cell: (r) => hazirAd('odeme', r.method) },
                 { key: 'neden', header: t('rapor.neden'), cell: (r) => <span className="text-ink-2">{reasonLabel(t, r.reason) ?? '—'}</span> },
                 { key: 'yapan', header: t('rapor.yapan'), hideBelow: 'lg', cell: (r) => r.by ?? <Dash /> },
                 { key: 'tutar', header: t('rapor.tutar'), align: 'right', className: 'whitespace-nowrap', cell: (r) => <span className="font-semibold">{tl(r.amount)}</span> },
               ]}
-              phoneTitle={(r) => `${r.method}${r.orderNo != null ? ` · #${r.orderNo}` : ''}`}
+              phoneTitle={(r) => `${hazirAd('odeme', r.method)}${r.orderNo != null ? ` · #${r.orderNo}` : ''}`}
               phoneMeta={(r) => joinMeta([at(r.at), reasonLabel(t, r.reason), r.by])}
               phoneAside={(r) => tl(r.amount)}
             />
@@ -1864,7 +1870,7 @@ function StaffReport({ range, today }: { range: Range; today: string }) {
       r.odenmezValue > 0 && t('rapor.personel.adinaOdenmez', { tutar: tl(r.odenmezValue) }),
     ]);
   const columns: Column<StaffRow>[] = [
-    { key: 'ad', header: t('rapor.sekme.personel'), cell: (r) => <span className="font-medium">{r.name}</span> },
+    { key: 'ad', header: t('rapor.sekme.personel'), cell: (r) => <span className="font-medium">{kisiAdi(r.name)}</span> },
     { key: 'adisyon', header: t('rapor.adisyon'), align: 'right', cell: (r) => sayi(r.orders, dil) },
     { key: 'ciro', header: t('rapor.ciro'), align: 'right', className: 'whitespace-nowrap', cell: (r) => <span className="font-semibold">{tl(r.revenue)}</span> },
     { key: 'ortalama', header: t('rapor.hazir.ortalama'), align: 'right', hideBelow: 'lg', className: 'whitespace-nowrap', cell: avg },
@@ -1919,7 +1925,7 @@ function StaffReport({ range, today }: { range: Range; today: string }) {
                       }
                     : undefined
                 }
-                phoneTitle={(r) => r.name}
+                phoneTitle={(r) => kisiAdi(r.name)}
                 phoneMeta={cardMeta}
                 phoneAside={(r) => tl(r.revenue)}
               />

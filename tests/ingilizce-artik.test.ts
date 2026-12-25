@@ -285,6 +285,7 @@ const ONEKLER = ['musteriler.', 'lisans.', 'surumSecimi.', 'kasaBilgisayari.', '
  * tahsilattan sonra fiş ve hesap hareketlerini yazdırma; yazarkasası olmayan şubede silinecek deneme kayıtları
  */
 const SONRAKI: DilAnahtari[] = [
+  'deneme.stok.csv.dosya',
   'musteriler.sekme',
   'musteriler.sekme.tumu',
   'musteriler.sekme.borclu',

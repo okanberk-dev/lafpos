@@ -2,9 +2,13 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { COMP_LABEL } from '@shared/comp';
 import { fmtDateTime, isCalendarDate } from '@shared/time';
+import { cevir } from '@shared/dil';
+import { kapiAcik } from '@shared/profil-ekranlari';
+import { subeParasi } from '@shared/uzaktan-sube';
 import { type AppEnv, can, requirePermission, seesCashNumbers, seesStaffOf } from '../lib/auth';
-import { CSV_TYPES, csvDili, csvRows, TR_CSV, toCsv } from '@shared/report-csv';
+import { CSV_TYPES, csvBicimi, csvDili, csvRows, TR_CSV, toCsv } from '@shared/report-csv';
 import { HttpError, ileti, query } from '../lib/http';
+import { kasaProfili } from '../lib/profil';
 import {
   checksReport,
   dayCount,
@@ -112,7 +116,7 @@ reportRoutes.get('/checks', (c) => {
 /** Yazarkasadan geçmeyen tutar kasa rakamıdır: kör kasada (patron paneli verilmiş olsa da) gitmez */
 reportRoutes.get('/patron', (c) => c.json(patronLive(can(c.get('user'), 'rapor.maliyet'), seesCashNumbers(c.get('user')))));
 
-/** Excel'in Türkçe ayarıyla açılan CSV (server/lib/csv.ts: noktalı virgül, virgüllü ondalık, formül korumalı); sütun başlıkları indirenin ekranının dilinde (`dil`, yoksa Türkçe) */
+/** Raporun CSV'si (server/lib/csv.ts: formül korumalı); başlıklar, sabit değerler ve dosya adı indirenin ekranının dilinde (`dil`, yoksa Türkçe) */
 reportRoutes.get('/export.csv', (c) => {
   const r = range(c);
   const type = query(c, z.object({ type: z.enum(CSV_TYPES) })).type;
@@ -130,8 +134,13 @@ reportRoutes.get('/export.csv', (c) => {
           : type === 'platformlar'
             ? platformReport(r, withCost, Date.now(), skip)
             : itemListReport(r, type, staffFor(c), skip);
-  const rows = csvRows(type, rep, withCost, TR_CSV, csvDili(c.req.query('dil')));
+  // Biçim şubenin (stok ve denetim listeleri gibi): başka para birimli şubede virgül ayraç, noktalı ondalık, şubenin kesri
+  const profil = kasaProfili();
+  const para = subeParasi(profil);
+  const bicim = para ? csvBicimi(para.kesir) : TR_CSV;
+  const dil = csvDili(c.req.query('dil'));
+  const rows = csvRows(type, rep, withCost, bicim, dil, !kapiAcik('masa', profil));
   c.header('content-type', 'text/csv; charset=utf-8');
-  c.header('content-disposition', `attachment; filename="asilpos-${type}-${r.from}_${r.to}.csv"`);
-  return c.body(toCsv(rows));
+  c.header('content-disposition', `attachment; filename="asilpos-${cevir(dil, `rapor.csv.dosya.${type}`)}-${r.from}_${r.to}.csv"`);
+  return c.body(toCsv(rows, bicim));
 });

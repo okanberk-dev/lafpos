@@ -19,6 +19,7 @@ import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { anomaliMetni, uyariMetni } from '@/lib/anomali-metni';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { placeLabel } from '@/lib/reportLabels';
 import { gunEtiketi, sayi } from '@/lib/rapor-bicim';
 import { useMediaQuery, useTick } from '@/lib/hooks';
@@ -697,7 +698,7 @@ function DayCloseGroup({ c }: { c: NonNullable<PatronData['lastClose']> }) {
       </Row>
       {c.payments.length ? (
         c.payments.map((p) => (
-          <Row key={p.name} label={p.name} sub={t('patron.odeme.islem', { sayi: p.count })}>
+          <Row key={p.name} label={hazirAd('odeme', p.name)} sub={t('patron.odeme.islem', { sayi: p.count })}>
             <Amount k={p.amount} />
           </Row>
         ))

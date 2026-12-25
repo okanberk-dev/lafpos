@@ -6,6 +6,7 @@ import { fmtTime } from '@shared/time';
 import type { Compare, Period, StatsMode, todayStats } from '@shared/today-stats';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { hazirAd } from '@/lib/kafe-dil';
 import { emptyCompareText } from '@/lib/compareText';
 import { ayAdi, gunAy, gunEtiketi, haftaGunu, sayiYereli, yuzde } from '@/lib/rapor-bicim';
 import { Button } from '@/components/ui/Button';
@@ -623,7 +624,7 @@ export function PaymentMix({ payments, yemekKarti = true }: { payments: { name: 
               </span>
             }
             sub={g.count > 0 ? t('patron.odeme.islem', { sayi: g.count }) : undefined}
-            detail={g.rows.length > 1 || (g.rows.length === 1 && g.rows[0]!.name !== g.label && g.rows[0]!.name !== g.ad) ? <Facts items={g.rows.map((r) => [r.name, t('patron.odeme.tutarIslem', { tutar: tl(r.amount), sayi: r.count })])} /> : undefined}
+            detail={g.rows.length > 1 || (g.rows.length === 1 && g.rows[0]!.name !== g.label && g.rows[0]!.name !== g.ad) ? <Facts items={g.rows.map((r) => [hazirAd('odeme', r.name), t('patron.odeme.tutarIslem', { tutar: tl(r.amount), sayi: r.count })])} /> : undefined}
           >
             {g.count > 0 ? (
               <>

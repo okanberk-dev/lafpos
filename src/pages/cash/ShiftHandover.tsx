@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight, BadgeCheck } from 'lucide-react';
 import { useState } from 'react';
-import { cevir, tr } from '@shared/dil';
+import { cevir, etkinDil, tr } from '@shared/dil';
+import { kisiYazisi } from '@shared/rapor-dili';
 import { tl } from '@shared/money';
 import { fmtTime } from '@shared/time';
 import type { ShiftCountDTO, ZSummary } from '@shared/types';
@@ -93,7 +94,7 @@ export function ShiftHandoverModal({ open, onClose, summary, prevDiff = 0 }: { o
         note: note.trim() || null,
       });
       await qc.invalidateQueries({ queryKey: ['cash'] });
-      const kim = r.toUserName ? t(r.confirmed ? 'kasa.devir.devraldi' : 'kasa.devir.devraldiOnaysiz', { ad: r.toUserName }) : t('kasa.devir.araSayimKaydedildi');
+      const kim = r.toUserName ? t(r.confirmed ? 'kasa.devir.devraldi' : 'kasa.devir.devraldiOnaysiz', { ad: kisiYazisi(etkinDil(), r.toUserName) }) : t('kasa.devir.araSayimKaydedildi');
       toast.ok(r.shiftDiff == null ? t('kasa.devir.sonuc.korFark', { kim }) : r.shiftDiff === 0 ? t('kasa.devir.sonuc.tuttu', { kim }) : t('kasa.devir.sonuc.fark', { kim, fark: signedTL(r.shiftDiff) }));
       close();
     } catch (e) {
@@ -184,7 +185,7 @@ export function ShiftCountsCard({ counts }: { counts: ShiftCountDTO[] }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                <span className="truncate">{s.toUserName ? t('kasa.devirler.kimden', { kimden: s.userName, kime: s.toUserName }) : t('kasa.devirler.araSayim', { ad: s.userName })}</span>
+                <span className="truncate">{s.toUserName ? t('kasa.devirler.kimden', { kimden: kisiYazisi(etkinDil(), s.userName), kime: kisiYazisi(etkinDil(), s.toUserName) }) : t('kasa.devirler.araSayim', { ad: kisiYazisi(etkinDil(), s.userName) })}</span>
                 {s.confirmed && (
                   <Badge tone="success" className="shrink-0">
                     <BadgeCheck className="size-3" aria-hidden="true" />

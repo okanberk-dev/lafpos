@@ -1,4 +1,4 @@
-import { cevir, type Degerler, type Dil, type DilAnahtari, tr } from '@shared/dil';
+import { cevir, type Degerler, type Dil, type DilAnahtari, magazaAnahtari, tr } from '@shared/dil';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { dogrulanacakOdeme, paketOdemesi } from './paket-odemesi';
 
@@ -14,12 +14,7 @@ import { dogrulanacakOdeme, paketOdemesi } from './paket-odemesi';
  * eşleşmeyen metin (sistemin kendi iletisi, veri) de
  */
 
-/**
- * Mağazanın sözü (docs/10-DIL.md §5): masasız şubede menü ve adisyon yerine ürün ve satış denir. Anahtarın mağazadaki hâli
- * `magaza.<anahtar>` adıyla sözlüktedir; Türkçesi anahtarınkinin aynısıdır (Türkçe mağazada hiçbir şey değişmez), yoksa
- * anahtarın kendisi geçerlidir
- */
-export const magazaAnahtari = (anahtar: DilAnahtari, magaza: boolean): DilAnahtari => (magaza && Object.hasOwn(tr, `magaza.${anahtar}`) ? (`magaza.${anahtar}` as DilAnahtari) : anahtar);
+export { magazaAnahtari } from '@shared/dil';
 
 let magazaSozu = false;
 

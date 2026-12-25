@@ -9,6 +9,7 @@ import { cevir, type Dil, type DilAnahtari, en, tr } from '@shared/dil';
 import { surumEtiketi } from '../src/lib/text';
 import { placeLabel, typeLabel } from '../src/lib/reportLabels';
 import { sunucuMetni } from '../src/lib/sunucu-metni';
+import { durumYazisi, hazirAdi, kalemYazisi, kisiYazisi, nedenYazisi, turYazisi, yerYazisi } from '@shared/rapor-dili';
 import { dosyalar } from './ileti-metinleri';
 
 /**
@@ -204,5 +205,25 @@ describe('tarih ve büyük harf', () => {
     expect(ciz()).toContain('>Dİ<');
     useDil.setState({ dil: 'en' });
     expect(ciz()).toContain('>DI<');
+  });
+});
+
+describe('raporun sabit değerleri (shared/rapor-dili.ts)', () => {
+  it('sunucunun yazdığı söz İngilizcede, kişinin yazdığı olduğu gibi', () => {
+    expect(['Bilinmiyor', 'Atanmamış', 'Personel', 'Müşteri', 'Kişi seçilmemiş', 'Işıl'].map((ad) => kisiYazisi('en', ad))).toEqual(['Unknown', 'Unassigned', 'Staff', 'Customer', 'No person chosen', 'Işıl']);
+    expect(kalemYazisi('en', { id: 'x-adisyon', name: 'Adisyon indirimi' }, true)).toBe('Sale discount');
+    expect(kalemYazisi('en', { id: 'x', name: 'Adisyon indirimi' }, true)).toBe('Adisyon indirimi');
+    expect(['İade: Ürün bitti', 'Boş adisyon (gün sonu)', 'Adisyon iptali', 'Hesap yanlış kapandı', 'İade: Kutusu ezik', 'Ezik kutu'].map((x) => nedenYazisi('en', x, true))).toEqual(['Return: Out of stock', 'Empty sale (end of day)', 'Sale cancelled', 'Sale closed by mistake', 'Return: Kutusu ezik', 'Ezik kutu']);
+    expect([yerYazisi('en', 'Tezgâh'), yerYazisi('en', 'Vitrin'), turYazisi('en', 'gelal'), durumYazisi('en', 'iptal'), durumYazisi('en', 'x'), hazirAdi('en', 'odeme', 'Nakit'), hazirAdi('en', 'odeme', 'Mobil')]).toEqual(['Counter', 'Vitrin', 'Pickup', 'cancelled', 'x', 'Cash', 'Mobil']);
+  });
+
+  it('Türkçede hepsi geldiği gibi', () => {
+    for (const x of ['Bilinmiyor', 'Tezgâh', 'kapali', 'gelal', 'Adisyon iptali', 'Nakit']) for (const f of [kisiYazisi, yerYazisi, durumYazisi, turYazisi, nedenYazisi]) expect(f('tr', x)).toBe(x);
+    expect(kalemYazisi('tr', { id: 'x-adisyon', name: 'Adisyon indirimi' }, true)).toBe('Adisyon indirimi');
+  });
+
+  it('sözler sunucunun yazdığının aynısı', () => {
+    const kaynak = ['server/services/reports.ts', 'server/services/days.ts', 'shared/comp.ts', 'server/services/orders.ts', 'server/sync/cloud-reports.ts'].map((d) => readFileSync(join(kok, d), 'utf8')).join('\n');
+    for (const k of ['rapor.sabit.bilinmiyor', 'rapor.sabit.atanmamis', 'rapor.sabit.personel', 'rapor.sabit.musteri', 'rapor.sabit.secilmemis', 'rapor.sabit.adisyonIndirimi', 'rapor.sabit.diger', 'hazirAd.yazilan.bosAdisyon', 'hazirAd.yazilan.adisyonIptali'] as const) expect(kaynak, k).toContain(`'${tr[k]}'`);
   });
 });

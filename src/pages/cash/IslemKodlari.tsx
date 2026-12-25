@@ -57,7 +57,7 @@ export function IslemKodlari({ dayId, date, siliniyor = false, className }: { da
       const blob = await res.blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `asilpos-islem-kodlari-${date}.csv`;
+      a.download = `asilpos-${t('islemKodu.csv.dosya')}-${date}.csv`;
       a.click();
       URL.revokeObjectURL(a.href);
     } catch (e) {

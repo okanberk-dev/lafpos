@@ -1970,7 +1970,7 @@ adminRoutes.get('/audit.csv', (c) => {
     ]),
   ];
   c.header('content-type', 'text/csv; charset=utf-8');
-  c.header('content-disposition', `attachment; filename="asilpos-denetim-${istanbulParts(r.from).date}_${istanbulParts(r.to).date}.csv"`);
+  c.header('content-disposition', `attachment; filename="asilpos-${baslik('denetim.csv.dosya')}-${istanbulParts(r.from).date}_${istanbulParts(r.to).date}.csv"`);
   return c.body(toCsv(satirlar, bicim));
 });
 
@@ -2550,7 +2550,7 @@ adminRoutes.get('/deneme/bitir-stoklu.csv', (c) => {
     ]),
   ];
   c.header('content-type', 'text/csv; charset=utf-8');
-  c.header('content-disposition', `attachment; filename="asilpos-deneme-stok-${istanbulParts(Date.now()).date}.csv"`);
+  c.header('content-disposition', `attachment; filename="asilpos-${b('deneme.stok.csv.dosya')}-${istanbulParts(Date.now()).date}.csv"`);
   return c.body(toCsv(satirlar, bicim));
 });
 

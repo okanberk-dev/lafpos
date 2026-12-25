@@ -44,6 +44,13 @@ export function cevir(dil: Dil, anahtar: DilAnahtari, degerler?: Degerler): stri
 /** Anahtar sözlükte var mı (hata kodu, menü yolu gibi çalışma anında kurulan anahtarlar için) */
 export const sozlukteVar = (anahtar: string): anahtar is DilAnahtari => Object.hasOwn(tr, anahtar);
 
+/**
+ * Mağazanın sözü (docs/10-DIL.md §5): masasız şubede menü ve adisyon yerine ürün ve satış denir. Anahtarın mağazadaki hâli
+ * `magaza.<anahtar>` adıyla sözlüktedir; Türkçesi anahtarınkinin aynısıdır (Türkçe mağazada hiçbir şey değişmez), yoksa
+ * anahtarın kendisi geçerlidir
+ */
+export const magazaAnahtari = (anahtar: DilAnahtari, magaza: boolean): DilAnahtari => (magaza && Object.hasOwn(tr, `magaza.${anahtar}`) ? (`magaza.${anahtar}` as DilAnahtari) : anahtar);
+
 /** Bu dilde kendi çevirisi var mı (Türkçeye düşmeden) */
 export const cevirisiVar = (dil: Dil, anahtar: string): anahtar is DilAnahtari => sozlukteVar(anahtar) && SOZLUK[dil][anahtar] !== undefined;
 

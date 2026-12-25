@@ -11,10 +11,13 @@
  * noktalı ondalık, binlik ayraçsız, tarih "2026-12-11 19:20"; İngilizce ayarlı Excel sayıyı sayı olarak okur. Türkiye'nin
  * CSV'si varsayılan biçimde kalır.
  *
- * Sütun başlıkları indirenin baktığı ekranın dilinde (istekteki `dil`; `csvDili`): yalnız başlık çevrilir, değerler, ayraç,
- * sayı biçimi, kodlama ve sütun sırası aynı. Muhasebeye ve başka sisteme giden dosya (satislar.csv) Türkçe kalır.
+ * Sütun başlıkları ve sabit değerler indirenin baktığı ekranın dilinde (istekteki `dil`; `csvDili`): durum, tür, yer, ikramın
+ * türü, hazır neden, "Bilinmiyor" (shared/rapor-dili.ts, ekranla aynı söz). Kişinin yazdığı metin, sayılar, tutarlar, ayraç,
+ * kodlama, satır ve sütun sırası iki dilde de aynı; Türkçe dosya bayt bayt eskisi. Muhasebeye ve başka sisteme giden dosya
+ * (satislar.csv) her dilde Türkçe kalır.
  */
-import { cevir, type Dil, type DilAnahtari, gecerliDil } from './dil/index.js';
+import { cevir, type Dil, type DilAnahtari, gecerliDil, magazaAnahtari } from './dil/index.js';
+import { durumYazisi, hazirAdi, kalemYazisi, kisiYazisi, nedenYazisi, turYazisi, yerYazisi } from './rapor-dili.js';
 
 /** İstekteki `dil` (ekranın dili): geçerliyse o, yoksa ya da tanınmıyorsa ucun önceki dili (`yoksa`) */
 export const csvDili = (dil: string | null | undefined, yoksa: Dil = 'tr'): Dil => (gecerliDil(dil) ? dil : yoksa);
@@ -72,7 +75,7 @@ export function toCsv(rows: CsvValue[][], b: CsvBicim = TR_CSV): string {
 export const CSV_TYPES = ['urunler', 'adisyonlar', 'iptal', 'ikram', 'indirim', 'saatlik', 'platformlar'] as const;
 export type CsvType = (typeof CSV_TYPES)[number];
 
-const COMP: Record<string, string> = { ikram: 'İkram', odenmez: 'Ödenmez', zayi: 'Zayi' };
+const COMP: Record<string, DilAnahtari> = { ikram: 'csv.deger.ikram', odenmez: 'csv.deger.odenmez', zayi: 'csv.deger.zayi' };
 
 interface ProductRep {
   products: { name: string; size: string; category: string; qty: number; revenue: number; share: number; complimentary: number; voided: number }[];
@@ -101,27 +104,31 @@ interface PlatformRep {
   }[];
 }
 interface ItemRep {
-  rows: { at: number; orderNo: number; place: string; name: string; qty: number; value: number; compKind: string | null; person: { kind: string; name: string } | null; reason: string | null; by: string | null; approvedBy: string | null }[];
+  rows: { id?: string; at: number; orderNo: number; place: string; name: string; qty: number; value: number; compKind: string | null; person: { kind: string; name: string } | null; reason: string | null; by: string | null; approvedBy: string | null }[];
 }
 
 /**
  * Bir CSV türünün satırları; `withCost` platformların komisyon sütunları (yalnız maliyet yetkisi, kasada). Tarih hücreleri
- * `b`'nin biçiminde (varsayılan Türkçe; AsilPOS Uzaktan başka para birimli şubede `csvBicimi`). `dil` yalnız başlıkların
+ * `b`'nin biçiminde (varsayılan Türkçe; başka para birimli şubede `csvBicimi`). `dil` başlıkların ve sabit değerlerin;
+ * `magaza` masasız şubenin sözü (garson yerine kasiyer)
  */
-export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBicim = TR_CSV, dil: Dil = 'tr'): CsvValue[][] {
-  const basliklar = (...k: DilAnahtari[]) => k.map((x) => cevir(dil, x));
+export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBicim = TR_CSV, dil: Dil = 'tr', magaza = false): CsvValue[][] {
+  const basliklar = (...k: DilAnahtari[]) => k.map((x) => cevir(dil, magazaAnahtari(x, magaza)));
   if (type === 'urunler') {
     const r = rep as ProductRep;
     return [basliklar('csv.urunler.urun', 'csv.urunler.boy', 'csv.urunler.kategori', 'csv.adet', 'csv.ciro', 'csv.urunler.pay', 'csv.urunler.ikramAdet', 'csv.urunler.iptalAdet'), ...r.products.map((p) => [p.name, p.size, p.category, p.qty, money(p.revenue), p.share, p.complimentary, p.voided])];
   }
   if (type === 'adisyonlar') {
     const r = rep as ChecksRep;
-    return [basliklar('csv.adisyonlar.no', 'csv.adisyonlar.durum', 'csv.tur', 'csv.yer', 'csv.adisyonlar.acilis', 'csv.adisyonlar.kapanis', 'csv.adisyonlar.garson', 'csv.adet', 'csv.tutar', 'csv.adisyonlar.odeme'), ...r.rows.map((o) => [o.no, o.status, o.type, o.place ?? '', b.tarih(o.openedAt), o.closedAt ? b.tarih(o.closedAt) : '', o.waiter ?? '', o.qty, money(o.total), o.methods.join(', ')])];
+    return [basliklar('csv.adisyonlar.no', 'csv.adisyonlar.durum', 'csv.tur', 'csv.yer', 'csv.adisyonlar.acilis', 'csv.adisyonlar.kapanis', 'csv.adisyonlar.garson', 'csv.adet', 'csv.tutar', 'csv.adisyonlar.odeme'), ...r.rows.map((o) => [o.no, durumYazisi(dil, o.status), turYazisi(dil, o.type), o.place ?? '', b.tarih(o.openedAt), o.closedAt ? b.tarih(o.closedAt) : '', o.waiter ?? '', o.qty, money(o.total), o.methods.map((m) => hazirAdi(dil, 'odeme', m)).join(', ')])];
   }
   if (type === 'saatlik') {
     // İş günü sırasıyla: 05:00'ten başlar, gece yarısından sonraki saatler, gün uzadıysa ertesi günün saatleri en sonda
     const r = rep as HourlyRep;
-    return [basliklar('csv.saatlik.saat', 'csv.saatlik.adisyon', 'csv.ciro'), ...r.hours.map((h) => [`${String(h.hour).padStart(2, '0')}:00${h.nextDay ? ' (ertesi gün)' : ''}`, h.orders, money(h.revenue)])];
+    return [basliklar('csv.saatlik.saat', 'csv.saatlik.adisyon', 'csv.ciro'), ...r.hours.map((h) => {
+      const saat = `${String(h.hour).padStart(2, '0')}:00`;
+      return [h.nextDay ? cevir(dil, 'csv.deger.ertesiGun', { saat }) : saat, h.orders, money(h.revenue)];
+    })];
   }
   if (type === 'platformlar') {
     // Komisyon sütunları yalnız maliyet yetkisine (ekrandaki gibi); kaçan tutar müşterinin ödeyeceği, ciroya girmez
@@ -162,12 +169,12 @@ export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBic
     ...r.rows.map((x) => [
       b.tarih(x.at),
       x.orderNo,
-      x.place,
-      x.name,
+      yerYazisi(dil, x.place),
+      kalemYazisi(dil, x, magaza),
       x.qty,
       money(x.value),
-      ...(kind ? [COMP[x.compKind ?? 'ikram'], x.person ? `${x.person.name} (${x.person.kind === 'user' ? 'personel' : 'müşteri'})` : ''] : []),
-      x.reason ?? '',
+      ...(kind ? [COMP[x.compKind ?? 'ikram'] ? cevir(dil, COMP[x.compKind ?? 'ikram']!) : undefined, x.person ? cevir(dil, x.person.kind === 'user' ? 'csv.deger.kisiPersonel' : 'csv.deger.kisiMusteri', { ad: kisiYazisi(dil, x.person.name) }) : ''] : []),
+      x.reason ? nedenYazisi(dil, x.reason, magaza) : '',
       x.by ?? '',
       x.approvedBy ?? '',
     ]),

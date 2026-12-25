@@ -322,7 +322,9 @@ describe('uzaktan raporlar', () => {
     // İndirenin ekranı İngilizceyse yalnız başlıklar İngilizce; Türkçe ekran aynı dosyayı alır
     const ing = await csv('adisyonlar&dil=en', r);
     expect(ing.split('\r\n')[0]).toBe('\uFEFFNo;Status;Type;Place;Opened;Closed;Waiter;Qty;Amount;Payment');
-    expect(ing.split('\r\n').slice(1)).toEqual(tr.adisyonlar.split('\r\n').slice(1));
+    // Sabit değerler de İngilizce (durum, tür, hazır ödeme adı); sayı, tutar, tarih ve sıra Türkçesiyle aynı
+    const cevrilen = (s: string) => s.replace(/;kapali;tezgah;/g, ';closed;Counter;').replace(/;kapali;masa;/g, ';closed;Table;').replace(/;Nakit$/gm, ';Cash').replace(/;Kredi kartı$/gm, ';Credit card');
+    expect(ing.split('\r\n').slice(1)).toEqual(cevrilen(tr.adisyonlar.replace(/\r\n/g, '\n')).split('\n').slice(1));
     expect(await csv('adisyonlar&dil=tr', r)).toBe(tr.adisyonlar);
     // Şubenin sürüm kaydı başka para birimini söylüyor (kasanın itmesi `p`'yi yalnız Türk lirası değilse yazar)
     surumlar.set('default', JSON.stringify({ at: NOW, p: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 2 } }));

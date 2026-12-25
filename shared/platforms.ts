@@ -4,7 +4,7 @@
  * `online` ödeme türüyle (kanal = platform, Z'de online) yazılır, kasada tahsil edilmez. Belgeler:
  * docs/PAKET-PLATFORMLARI.md.
  */
-import type { PaymentChannel } from './labels';
+import type { PaymentChannel } from './labels.js';
 
 export const PLATFORMS = ['yemeksepeti', 'getir', 'trendyol', 'migros'] as const;
 export type PlatformId = (typeof PLATFORMS)[number] & PaymentChannel;
