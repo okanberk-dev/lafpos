@@ -155,13 +155,15 @@ async function ekranlar(dil: Dil, sayilan: ZSummary = ozet, methodCounts: Record
       qc.setQueryData(['users', 'admin'], kisiler);
       const durum = qc.getQueryData<DenemeStatusDTO>(['admin', 'deneme'])!;
       qc.setQueryData(['admin', 'acilis'], { gerekli: false });
+      // Stoğu olmayan mağazanın penceresi (stok sayısı ve korunan stok alanları yok)
+      const { stockProducts: _p, stockMovements: _h, ...stoksuzSayilar } = durum.counts;
       for (const ek of [{ finalizeOnly: false }, { finalizeOnly: true, deneme: false, realDays: 2 }]) {
-        qc.setQueryData(['admin', 'deneme'], { ...durum, dayOpen: false, liveSince: null, samplePinUsers: durum.samplePinUsers.slice(0, 1), bitirilemez: undefined, ...ek });
+        qc.setQueryData(['admin', 'deneme'], { ...durum, dayOpen: false, liveSince: null, samplePinUsers: durum.samplePinUsers.slice(0, 1), counts: stoksuzSayilar, bitirilemez: undefined, stokKorunur: undefined, stokSilinebilir: undefined, ...ek });
         oteki.push(...okunan(ciz(deneme!.DenemeCard!, '/yonetim/ayarlar')), ...okunan(ciz(deneme!.DenemeFinishLauncher!, '/yonetim/ayarlar', { onClose: () => {} })));
       }
-      // Stoğu açık mağazanın durumu olduğu gibi (`bitirilemez`), gün açıkken de: silme yok, yalnız neden
+      // Kasanın sunucusu stoğu koruyan yolu bilmiyorsa (`stokKorunur` yok), gün açıkken de: silme yok, yalnız neden
       for (const ek of [{ dayOpen: true }, { finalizeOnly: true, deneme: false, realDays: 2 }]) {
-        qc.setQueryData(['admin', 'deneme'], { ...durum, liveSince: null, ...ek });
+        qc.setQueryData(['admin', 'deneme'], { ...durum, liveSince: null, stokKorunur: undefined, stokSilinebilir: undefined, ...ek });
         korunan.push(okunan(ciz(deneme!.DenemeFinishLauncher!, '/yonetim/ayarlar', { onClose: () => {} })));
         korunanKart.push(okunan(ciz(deneme!.DenemeCard!, '/yonetim/ayarlar')));
       }

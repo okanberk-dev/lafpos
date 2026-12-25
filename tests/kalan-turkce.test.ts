@@ -86,12 +86,9 @@ describe('"Denemeyi bitir": silinecek kayıtlar', () => {
     ]);
   });
 
-  it('mağazada stoğun da silineceği söylenir (sayılarla); stok kapalı ve kaydı yoksa söylenmez, kafede liste aynı kalır', () => {
-    expect(metin(magaza, 'en', { stockProducts: 640, stockMovements: 1310 })).toContain('Stock: on-hand quantities of 640 products and 1,310 stock movements (including the opening count, goods receipts and transfers)');
-    expect(metin(magaza, 'tr', { stockProducts: 0, stockMovements: 0 })).toContain('Stok: 0 ürünün eldeki adedi ve 0 stok hareketi (açılış sayımı, mal kabul, transfer dahil)');
+  it('silinecekler listesi stoktan hiçbir zaman söz etmez: stoğu silen yol ayrıdır (temiz başlangıç)', () => {
     const stoksuz = { ...magaza, ozellikler: ['barkod'] } as SubeProfili;
-    expect(metin(stoksuz, 'en', { stockProducts: 0, stockMovements: 0 })).toHaveLength(4);
-    expect(metin(stoksuz, 'en', { stockProducts: 1, stockMovements: 0 })).toHaveLength(5);
+    for (const p of [magaza, stoksuz]) expect(metin(p, 'en', { stockProducts: 640, stockMovements: 1310 })).toEqual(metin(p, 'en'));
     expect(metin(null, 'tr', { stockProducts: 0, stockMovements: 0 })).toEqual(kafe);
     expect(cevir('en', 'deneme.ayrica.stok')).toBe('Stock starts from zero. Do the opening count after this step, with the day open on the till');
   });

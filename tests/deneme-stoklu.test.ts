@@ -6,12 +6,11 @@ import { PINS } from './harness';
 
 /**
  * Mağazanın denemesini stoğu ve sayımları koruyarak bitirme (server/services/deneme-stoklu.ts, server/services/stok-yeniden-kur.ts;
- * docs/03-ENTEGRASYON.md §4.3). Kasa burada seviye 4'ü bilen bir derleme gibi koşar; bugünkü derleme (seviye 3)
+ * docs/03-ENTEGRASYON.md §4.3), panel seviye 4 konuşurken; panelin seviye 3'te kaldığı hâl
  * tests/deneme-stoklu-uyku.test.ts'te. Sınananlar: örnek hesaplar; aynı geçmişin deneme satışlı ve satışsız hâli aynı stoğu
  * verir; silinen ve kalan tabloların dökümü; retlerin ve yarıda kalan her adımın veritabanını değiştirmemesi; önizleme; gün
  * silme; yarım kalmış geçiş; panele giden mesaj
  */
-vi.mock('@shared/stok-belgesi', async (asil) => ({ ...(await asil<typeof import('@shared/stok-belgesi')>()), STOK_BELGE_SEVIYESI: 4 }));
 
 const YOL = '/admin/deneme/bitir-stoklu';
 interface Sonuc {
@@ -466,13 +465,13 @@ describe('retler: hiçbir satır değişmez, yedek alınmaz', () => {
 
   it('eski yollar stoklu mağazayı hiçbir hâlde bitirmez: eski istek, deneme kipi kapalı, stok kapalı', async () => {
     const eski = () => k.h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: YENI_PIN, parmak: 'x', gordum: true });
-    await ret(eski, 409, 'stok_korunuyor');
+    await ret(eski, 409, 'sayfa_eski');
     await k.h.ok('patron', 'PUT', '/admin/settings', { demoMode: false });
-    await ret(eski, 409, 'stok_korunuyor');
+    await ret(eski, 409, 'sayfa_eski');
     await k.profiliKur(STOKSUZ);
-    await ret(eski, 409, 'stok_korunuyor');
+    await ret(eski, 409, 'sayfa_eski');
     await k.profiliKur(STOKLU);
-    expect(await k.h.ok<DenemeStatusDTO>('patron', 'GET', '/admin/deneme')).toMatchObject({ bitirilemez: 'stok_korunuyor', stokKorunur: true });
+    expect(await k.h.ok<DenemeStatusDTO>('patron', 'GET', '/admin/deneme')).toMatchObject({ bitirilemez: 'stok_korunuyor', stokKorunur: true, stokSilinebilir: true });
     // Deneme kipi elle kapatılmış olsa da yeni yol stoğu koruyarak bitirir
     const { sonuc } = await bitir();
     expect(sonuc.stok.kalan).toMatchObject({ sayim: 1, malKabul: 1 });
