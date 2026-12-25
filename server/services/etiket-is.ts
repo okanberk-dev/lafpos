@@ -593,9 +593,11 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
           const durdu = sayacDurdu();
           // İşin ilk öbeği, yazıcının duran sayacını beklemez
           if (d.sayili && (bellekSilindi() || (dolu >= YAZICIDA_EN_COK && !(ilkObek && durdu >= SURELER.ilk)))) {
-            const hata = d.alinmadi ? 'alinmadi' : durdu >= SURELER.izleme ? await zebraNedeni(y.yol) : null;
+            const uzun = durdu >= SURELER.izleme;
+            const hata = d.alinmadi ? 'alinmadi' : uzun ? await zebraNedeni(y.yol) : null;
             if (bu.iptal || !ayniYazici(y)) continue;
-            if (!hata && bosalmaz(SURELER.izleme)) {
+            // Süre tam bu arada dolduysa nedeni daha sorulmadı: sıradaki tura kalır
+            if (!hata && uzun && bosalmaz(SURELER.izleme)) {
               bellekBirak();
               continue;
             }

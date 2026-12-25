@@ -591,6 +591,27 @@ describe('fiyat değişince', () => {
     await olsun({ asama: 'bitti', atlanan: [{ productId: 'a', ad: 'Urun a', neden: 'degisti', gonderilen: 0, belirsiz: expect.any(Number) as number }] });
   });
 
+  it('silinmesi beklenen yazıcıya nedeni sorulmadan yeni etiket gitmez, süresi iki bakış arasında dolsa da', async () => {
+    let dolu = false;
+    const { gelen, sorular, kagitTak } = kur({ rulo: 3, cevap: (soru, d) => (dolu ? { kagitYok: null, hata: null, yanit: new Uint8Array(Buffer.from(soru === '~HS' ? DURAN : HATA)) } : d) });
+    await hazir(sorular);
+    await basla(['a', 20], ['b', 1]);
+    await olsun({ asama: 'bekliyor', neden: 'kagit' });
+    dolu = true;
+    // Süre ilk bakışta dolmamış, hemen ardından dolmuş görünür
+    let bakis = 0;
+    const asil = isModulu.SURELER.izleme;
+    Object.defineProperty(isModulu.SURELER, 'izleme', { configurable: true, enumerable: true, get: () => (bellek.bellekSilindi() && bakis++ % 2 ? 0 : 100_000) });
+    fiyat('a', 60_000);
+    kagitTak();
+    await vi.waitFor(() => expect(bakis).toBeGreaterThan(8));
+    Object.defineProperty(isModulu.SURELER, 'izleme', { configurable: true, enumerable: true, writable: true, value: asil });
+    expect(gelen).not.toContain('b@100000 x1');
+    await olsun({ asama: 'bekliyor', neden: 'hizala' });
+    dolu = false;
+    await olsun({ asama: 'bitti' });
+  });
+
   it('sayıları hiç değişmeyen yazıcıda bellek silindikten sonra gelen iş süresi dolunca başlar', async () => {
     const { v, gelen, sorular } = kur({ cevap: (soru, d) => (soru === '~HS' ? yanitYaz(d, SABIT) : soru === '~HQES' ? yanitYaz(d, '') : d) });
     await hazir(sorular);
