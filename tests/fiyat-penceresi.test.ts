@@ -181,6 +181,9 @@ describe('fiyat penceresi', () => {
     expect(yazi(satir(0, 4))).toBe('Glass Vase Fiyat girilmemiş Stok: 4');
     dilde('en');
     expect(yazi(satir(0))).toBe('Glass Vase No price yet');
+    // Fiyatı yazılacak ürünün adı kısalmaz, fiyatlı ürünün adı bugünkü gibi tek satır
+    expect(satir(0)).not.toContain('truncate');
+    expect(satir(5000)).toContain('<span class="block truncate text-sm font-medium">Glass Vase</span>');
     expect(satir(5000)).toContain('<span class="tabular shrink-0 text-sm font-semibold">');
     expect(satir(5000, 4)).toContain('<span class="tabular block text-sm font-semibold">');
   });
