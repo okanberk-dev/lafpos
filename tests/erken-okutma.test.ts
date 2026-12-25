@@ -525,7 +525,7 @@ describe('sayfa açılırken okutma', () => {
     }
   });
 
-  it('meşgul sayfa kodu ikiye bölmez: tuşu sırayla bekleyen okuyucunun boşluğu sayfanındır, kişinin yazımı değişmez', () => {
+  it('tuşu sırayla bekleyen okuyucunun kodu meşgul sayfada kesik aranmaz, yeniden istenir; kişinin yazımı değişmez', () => {
     erken.erkenKur(true);
     const okunan: string[] = [];
     const sok = kur(okunan);
@@ -533,10 +533,73 @@ describe('sayfa açılırken okutma', () => {
     bas('6', 1000, { gec: 26 });
     bas('6', 1033, { gec: 22, type: 'keyup' });
     [...KOD.slice(1), 'Enter'].forEach((c, i) => bas(c, 1063 + i * 5));
-    expect(okunan).toEqual([KOD]);
+    expect([okunan, k.uyarilar, birakilan]).toEqual([[], [EKSIK], []]);
     // 120 ms aralıklı yazım, her tuş 40 ms beklese de okutma değildir
     [...'12345678', 'Enter'].forEach((c, i) => bas(c, 5000 + i * 120, { gec: 40 }));
-    expect(okunan).toEqual([KOD]);
+    expect([okunan, k.uyarilar]).toEqual([[], [EKSIK]]);
+    sok();
+  });
+
+  it('meşgul sayfanın birleştirdiği iki ayrı giriş tek kod olmaz: bir uyarı; her hanesi bekleyen barkod bütün gelir', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      erken.erkenKur(true);
+      const okunan: string[] = [];
+      const sok = kur(okunan);
+      const EAN = '4006381333931';
+      const UPC = '036000291452';
+      /** Parçalar 5 ms aralıklı; her parçanın son tuşu `gec` ms bekler, sıradaki parça ondan `ara` ms sonra basılır */
+      const dene = (parcalar: string[][], gec: number, ara: number) => {
+        okunan.length = k.uyarilar.length = birakilan.length = 0;
+        let t = simdi + 5000;
+        for (const p of parcalar) {
+          p.forEach((c, i) => bas(c, (t += 5), { gec: i === p.length - 1 ? gec : 0 }));
+          t += gec + ara - 5;
+        }
+        for (let i = 0; i < 40; i++) {
+          simdi += 10;
+          vi.advanceTimersByTime(10);
+        }
+        return [[...okunan], [...k.uyarilar]];
+      };
+      const RED = [[], [EKSIK]];
+      for (const ara of [1, 10, 45]) {
+        // Yazılan adet ve okutma: son ekli, son eksiz
+        for (const adet of ['2', '0', '12', '17']) {
+          for (const kod of [KOD, UPC, 'PIL01']) expect(dene([[...adet], [...kod, 'Enter']], 300, ara), `${adet} + ${kod} / ${ara} ms`).toEqual(RED);
+          expect(dene([[...adet], [...KOD]], 300, ara), `${adet} + son eksiz / ${ara} ms`).toEqual(RED);
+        }
+        // Son eksiz iki okutma; son eksiz okutma ve ardından yazılan adet
+        expect(dene([[...EAN], [...KOD]], 400, ara), `iki okutma / ${ara} ms`).toEqual(RED);
+        expect(dene([[...UPC], ['9']], 400, ara), `okutma + adet / ${ara} ms`).toEqual(RED);
+        // Ortasında takılan tek kod da iki girişten ayrılmaz: kesik değil, reddedilir
+        for (let i = 1; i < EAN.length; i++) expect(dene([[...EAN.slice(0, i)], [...EAN.slice(i), 'Enter']], 300, ara), `${i} / ${ara} ms`).toEqual(RED);
+        // Her hanesi bekleyen barkod iki giriş olamaz
+        expect(dene([...[...EAN].map((c) => [c]), ['Enter']], 60, ara), `hane hane / ${ara} ms`).toEqual(ara > 35 ? [[], []] : [[EAN], []]);
+        expect(dene([[...'PIL'], [...'01-AB', 'Enter']], 300, ara), `iç kod / ${ara} ms`).toEqual(RED);
+        // Birleşmeyen (düşülünce de aralı) iki giriş eskisi gibi ayrıdır
+        expect(dene([['2'], [...KOD, 'Enter']], 300, 60)).toEqual([[KOD], []]);
+        expect(birakilan).toEqual([['BODY', '2']]);
+      }
+      // Her tuşu bekleten sayfada elle yazılan ne okutmadır ne reddedilir: yerine yazılır, Enter geçer
+      okunan.length = k.uyarilar.length = birakilan.length = 0;
+      const t0 = simdi + 5000;
+      expect([...'havlu', 'Enter'].map((c, i) => bas(c, t0 + i * 120, { gec: 100 })).at(-1)).toBe(false);
+      expect([okunan, k.uyarilar, birakilan.map((b) => b[1]).join('')]).toEqual([[], [], 'havlu']);
+      sok();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('dinleyiciden önce basılıp meşgul sayfanın birleştirdiği iki giriş de tek kod olmaz', async () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    bas('2', 1000, { gec: 300 });
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1310 + i * 5));
+    const sok = kur(okunan);
+    await bekle();
+    expect([okunan, k.uyarilar]).toEqual([[], [EKSIK]]);
     sok();
   });
 

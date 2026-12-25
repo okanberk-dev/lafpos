@@ -330,7 +330,7 @@ export function useOkuyucu(
         alg.oncesi({ sayi: once.sayi, bas: once.bas + fark, son: once.son + fark, ...(sonRed >= once.bas && sonRed <= once.son ? { soylendi: true as const } : {}) });
       }
       const karar = alg.tus(
-        { key: e.key, zaman, islenme: performance.now(), keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing },
+        { key: e.key, zaman, ham: e.timeStamp, islenme: performance.now(), keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing },
         { hedef: e.target, key: e.key, code: e.code, shift: e.shiftKey, zaman },
       );
       if (karar.yut) {

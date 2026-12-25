@@ -65,7 +65,8 @@ export const dinleyiciSay = (n: 1 | -1) => void (dinleyen += n);
 /**
  * Tuşun damgası, sayfanın meşgul kaldığı süre düşülmüş. Bir önceki tuş olayı işlenmeden sonraki basılamadıysa (tuşları
  * sırayla gönderen yazılım okuyucusu) aradaki boşluk okuyucunun değil sayfanındır: kod ikiye bölünmez. Meşgulken basılmış
- * tuşun damgası zaten doğrudur, düşülmez
+ * tuşun damgası zaten doğrudur, düşülmez. Takılmanın hemen ardından başlayan ayrı bir giriş de böyle yaklaşır: düzeltilmemiş
+ * damga algılayıcıya ayrıca verilir (`ham`), iki giriş olabilecek dizi reddedilir
  */
 export function tusZamani(e: KeyboardEvent, islenme = performance.now()): number {
   if (!gordukleri.has(e)) {
@@ -125,7 +126,7 @@ function isle(e: KeyboardEvent, islenme: number) {
   }
   const once = !tuslar.length && zaman - bas <= ACILIS_MS ? { sayi: 1, bas: null, son: zaman } : onceki && zaman - onceki.son <= PARCA_MS ? onceki : undefined;
   onceki = null;
-  tuslar.push({ key: e.key, zaman, islenme, keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing, yol, ...(once ? { once } : {}) });
+  tuslar.push({ key: e.key, zaman, ham: e.timeStamp, islenme, keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing, yol, ...(once ? { once } : {}) });
 }
 
 export interface Erkenler {

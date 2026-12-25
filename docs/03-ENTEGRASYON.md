@@ -3681,8 +3681,11 @@ dinleyici kurulurken devralır (en çok 10 saniyelik, cihazdan çıkmaz, saklanm
 iki saniyesinde takılan sayfa kodu böldüyse (bırakılan başın en çok 600 ms ardından gelen okutma; araya dokunuş girdiyse
 sayılmaz), uyarı sesi ve "Barkod tam okunmadı. Yeniden okutun" bildirimi çıkar; kutuya düşen baş geri alınır. İlk iki
 saniyede son eksiz kod 300 ms bekler (öbür zaman 50): takılan sayfada kodun ilk yarısı bütün sanılmaz; beklenerek birleşen
-son eksiz dizi, sağlaması tutan tek bir barkod değilse (art arda iki okutma olabilir) reddedilir. Devralma ve 10 saniyelik
-süre tuşa değil koda bakar: ortasında ekrana dokunulup başka ekrana geçilen kod bütünüyle reddedilir, ortasında süresi dolan
+son eksiz dizi, sağlaması tutan tek bir barkod değilse (art arda iki okutma olabilir) reddedilir. Hangi anda olursa
+olsun, aralarında 50 ms'den uzun boşluk bulunan ve ancak sayfanın meşgul kaldığı süre düşülünce birleşen tuşlar iki ayrı giriş
+olabilir (yazılan adet ve okutma, art arda iki okutma): parçalardan biri tek başına okutma boyundaysa (en az 4 hane) dizi son eki
+ne olursa olsun aynı uyarıyla reddedilir, yazılan adet de yeniden yazılır; parçaların hepsi kısaysa ve birlikte tek bir barkod
+değilse elle yazılmıştır, yerine yazılır. Devralma ve 10 saniyelik süre tuşa değil koda bakar: ortasında ekrana dokunulup başka ekrana geçilen kod bütünüyle reddedilir, ortasında süresi dolan
 kod hiç gelmez. Dinleyiciden önce okutulan kod, sonra okutulandan önce işlenir. Yazı kutusuna, açık pencereye, giriş
 ekranına ya da kurulu dinleyiciye giden tuşun yalnız geldiği bilinir, ne olduğu tutulmaz; PIN dinleyicisi
 bu kaydı devralmaz. Yönetim › Stok ve okutma penceresi de aynı dinleyiciyle okur (kod kutuya hane hane düşmez).

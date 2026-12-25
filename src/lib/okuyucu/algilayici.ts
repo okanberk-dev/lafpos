@@ -22,10 +22,13 @@ import { gs1Tutar } from '@shared/etiket-barkod';
  *   değerlendirilir. Okutmaysa `eksik` işaretlenir: kesik kod hiçbir zaman kod gibi çıkmaz.
  * - Beklenerek birleşen (`sabirMs`) son eksiz dizi, sağlaması tutan tek bir barkod değilse yine `eksik`tir: art arda iki
  *   okutma olabilir.
+ * - Damgaları KOPMA_MS'den uzak ama sayfanın meşgul süresi düşülünce birleşen dizi (`ham`), parçalarından biri tek başına
+ *   okutma boyundaysa hangi son ekle biterse bitsin `eksik`tir: iki ayrı giriş (yazılan adet ve okutma, iki okutma) olabilir,
+ *   sağlama hanesi ayırmaya yetmez. Parçaların hepsi kısaysa tek barkod bütün çıkar, gerisi elle yazılmıştır, bırakılır.
  *
- * Zaman: `zaman` tuşun damgası (KeyboardEvent.timeStamp; aralık ve kopma buna bakar), `islenme` dinleyicinin tuşu işlediği
- * an (performance.now(); sessizlik buna bakar). İkisi aynı saatten. Saf: DOM'a ve React'e bağlı değil; tutulan her tuşla
- * çağıranın verdiği veri (`T`: hedef kutu, tuşun adı) saklanır ve bırakılırken aynen döner.
+ * Zaman: `zaman` tuşun damgası (KeyboardEvent.timeStamp, meşgul süresi düşülmüş olabilir; aralık ve kopma buna bakar),
+ * `islenme` dinleyicinin tuşu işlediği an (performance.now(); sessizlik buna bakar). İkisi aynı saatten. Saf: DOM'a ve
+ * React'e bağlı değil; tutulan her tuşla çağıranın verdiği veri (`T`: hedef kutu, tuşun adı) saklanır ve bırakılırken aynen döner.
  * tests/okuyucu.test.ts doğrudan çalıştırır.
  */
 
@@ -77,6 +80,8 @@ export interface Tus {
   key: string;
   /** Tuşun damgası (ms) */
   zaman: number;
+  /** Düzeltilmemiş damga (`zaman`dan sayfanın meşgul süresi düşüldüyse; ./erken.ts `tusZamani`). Verilmezse `zaman` */
+  ham?: number;
   /** Tuşun işlendiği an (ms; verilmezse `zaman`) */
   islenme?: number;
   keyCode?: number;
@@ -142,9 +147,15 @@ const KOSU_UST_MS = 80;
 interface Tutulan<T> {
   c: string;
   t: number;
+  ham: number;
   islenme: number;
   veri: T;
+  /** Öncekiyle arası koptu sayılırdı, beklenerek ya da meşgul süresi düşülerek birleşti: yeni parça */
+  parca?: true;
 }
+
+/** Sağlaması tutan tek barkod. EAN-8 değil: yazılan rakamla kısa bir kod da sekiz hanedir */
+const tekBarkod = (kod: string) => /^\d{12,14}$/.test(kod) && gs1Tutar(kod);
 
 export class OkuyucuAlgilayici<T = undefined> {
   readonly ayar: OkuyucuAyari;
@@ -172,6 +183,8 @@ export class OkuyucuAlgilayici<T = undefined> {
   sabirMs = 0;
   /** Dizi beklenerek birleşti: okutma olduğu belli, hızına yeniden bakılmaz */
   private kesin = false;
+  /** Dizi ancak sayfanın meşgul süresi düşülünce birleşti (`ham`) */
+  private duraksadi = false;
   /** Dizi sürerken odak kodu kendisi isteyen alana geçti: kodun kimin olduğu belli değil */
   private bolundu = false;
 
@@ -243,21 +256,43 @@ export class OkuyucuAlgilayici<T = undefined> {
     if (o && o.bas === null) return gorulen >= 2 && (son.t - this.dizi[0].t) / (gorulen - 1) <= this.ayar.aralikUstMs;
     const n = gorulen + (o?.sayi ?? 0);
     if (n < enAz || n < 2) return false;
+    if (this.duraksadi && !o && this.elleYazilmis(n)) return false;
     return (son.t - (o?.bas ?? this.dizi[0].t)) / (n - 1) <= this.ayar.aralikUstMs;
   }
+
+  /** Dizinin birleşen parçaları */
+  private get parcalar(): string[] {
+    const out: string[] = [];
+    for (const k of this.dizi) {
+      if (!out.length || k.parca) out.push('');
+      out[out.length - 1] += k.c;
+    }
+    return out;
+  }
+
+  /** Birleşen parçaların hiçbiri okutma boyunda değil: meşgul sayfada yazan kişi. Açılışta uzunsa bölünmüş okutma sayılır */
+  private elleYazilmis(n: number): boolean {
+    if (this.kopukMs && n >= this.sessizEsik) return false;
+    const { parcalar } = this;
+    return !parcalar.some(this.okutmaBoyunda) && !tekBarkod(parcalar.join(''));
+  }
+
+  private okutmaBoyunda = (parca: string) => parca.length >= this.ayar.enAzUzunluk;
 
   private okut(sonek: Sonek): Okutma {
     const kod = this.dizi.map((k) => k.c).join('');
     const { kopma } = this;
     const soylendi = this.onceki?.soylendi;
-    // Son eksiz iki parça beklenerek birleşti: tek barkod olduğu sağlamasından belli değilse art arda iki okutma olabilir
-    const belirsiz = sonek === 'yok' && this.kesin && !(/^\d{12,14}$/.test(kod) && gs1Tutar(kod));
+    // Parçalar beklenerek ya da meşgul süresi düşülerek birleşti: tek barkod olduğu belli değilse iki ayrı giriş olabilir
+    const birlesti = this.duraksadi || (sonek === 'yok' && this.kesin);
+    const belirsiz = birlesti && (!tekBarkod(kod) || this.parcalar.some(this.duraksadi ? this.okutmaBoyunda : tekBarkod));
     const eksik = this.onceki !== null || kopma !== null || belirsiz || this.bolundu;
     this.dizi = [];
     this.bolundu = false;
     this.onceki = null;
     this.kopma = null;
     this.kesin = false;
+    this.duraksadi = false;
     this.sonBirakilan = null;
     this.unutulacak = false;
     return { kod, sonek, ...(eksik ? { eksik } : {}), ...(kopma !== null ? { kopma } : {}), ...(soylendi ? { soylendi } : {}) };
@@ -275,6 +310,7 @@ export class OkuyucuAlgilayici<T = undefined> {
     this.onceki = null;
     this.kopma = null;
     this.kesin = false;
+    this.duraksadi = false;
     return out;
   }
 
@@ -306,6 +342,7 @@ export class OkuyucuAlgilayici<T = undefined> {
     const son = this.dizi[this.dizi.length - 1];
     let once: Karar<T> | null = null;
     const ara = son ? g.zaman - son.t : 0;
+    const ham = g.ham ?? g.zaman;
     if (ara > this.ayar.kopmaMs && ara <= this.bekleme()) this.kesin = true;
     else if (ara > this.ayar.kopmaMs) {
       once = this.kapat();
@@ -331,7 +368,9 @@ export class OkuyucuAlgilayici<T = undefined> {
       const bosluk = this.sonBirakilan === null ? Infinity : g.zaman - this.sonBirakilan;
       this.kopma = this.kopukMs > 0 && bosluk <= this.kopukMs ? bosluk : null;
     }
-    this.dizi.push({ c: g.key, t: g.zaman, islenme: g.islenme ?? g.zaman, veri });
+    const parca = !!this.dizi.length && ham - son.ham > this.ayar.kopmaMs;
+    if (parca && ara <= this.ayar.kopmaMs) this.duraksadi = true;
+    this.dizi.push({ c: g.key, t: g.zaman, ham, islenme: g.islenme ?? g.zaman, veri, ...(parca ? { parca } : {}) });
     return temiz(once, { yut: true });
   }
 
