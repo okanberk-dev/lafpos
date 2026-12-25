@@ -507,10 +507,11 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
   değişir. Yüzde panelin A4 etiketiyle aynı kuraldan (`etiketYuzdesi`, `shared/etiket.ts`; panelde
   `src/lib/perakende/etiket.ts`): biri değişirse öbürü de değişir. İndirimde olmayan ürünün önizlemesi bunu söyler, fiyat
   yetkisi olan **İndirimli fiyat ver** ile ürüne gider.
-- **Etiketin dizgisi:** uzun ad ikinci satıra iner. Satış fiyatı bunun için eşiğin altına inmez: önce adın yazısı küçülür
-  (en az 2,3 mm), yine olmazsa ad ortasından kısalır. Sığmayan renk, ebat ya da yüzde etiketten düşer ve önizleme adıyla
-  söyler. 30 mm yüksek ruloda indirim etiketinin barkodu 5 mm, ürün etiketininki 6,5 mm. Toplu eklenen ürünler kasanın
-  kategori sırasıyla, sonra kategorideki ürün sırasıyla dizilir ve basılır.
+- **Etiketin dizgisi:** uzun ad ikinci satıra iner. Satış fiyatı bunun için eşiğin altına inmez: önce adın yazısı
+  küçülür (en az 2,3 mm), indirim etiketinde sonra fiyatın eşiği 7 mm'den 6,5 mm'ye iner, yine olmazsa ad ortasından
+  kısalır. Sığmayan renk, ebat ya da yüzde etiketten düşer ve önizleme adıyla söyler. 30 mm yüksek ruloda indirim
+  etiketinin barkodu 5 mm, ürün etiketininki 6,5 mm. Toplu eklenen ürünler kasanın kategori sırasıyla, sonra
+  kategorideki ürün sırasıyla dizilir ve basılır.
 - **Baskı işi** (`server/services/etiket-is.ts`; `sync_state` `etiket.is`): aynı anda tek iş, kopyalar en çok beşerli gider.
   Etiket biter ya da kapak açılırsa iş bekler, düzelince sürer. Sunucu kapanır ya da yazıcı çıkarılırsa iş yarıda kalır ve
   kendiliğinden sürmez: ekran yazıcıya en son giden etiketin çıkıp çıkmadığını ürünün adı ve sayısıyla sorar. Köprü yazımın

@@ -210,14 +210,22 @@ describe('yerleşim', () => {
   };
 
   it('35 harfli ad 40x30 etikette tam yazar: yedi haneli fiyatta, beş ve altı haneli metre fiyatında; aksanlı, büyük harfli ve kuyruklu renkte, iki etikette de', () => {
-    for (const ad of ['Satin Stripe Duvet Cover Set Queen5', 'Örgü Desenli Çift Kişilik Battaniye', 'Quilted Playful Jungle Baby Gym Rug'])
-      for (const nitelik of ['Beyaz · 200x220', 'Çağla · 70x140', 'Grey · 200x220'])
+    for (const ad of ['Satin Stripe Duvet Cover Set Queen5', 'Örgü Desenli Çift Kişilik Battaniye', 'Quilted Playful Jungle Baby Gym Rug', 'Örgü Pike Takımı Çift Kişilik Çizgi', 'Quilted Jungle 2li İpek Çarşaf Örgü'])
+      for (const nitelik of ['Beyaz', 'White', 'Beyaz · 200x220', 'White · 200x220', 'Çağla · 70x140', 'Grey · 200x220'])
         for (const [fiyat, birim] of [[1_104_200, ''], [110_499_200, ''], [1_104_200, '/ m'], [11_004_200, '/ m']] as const)
           for (const eskiFiyat of [null, Math.round(fiyat * 1.2)]) {
             expect(ad).toHaveLength(35);
             const y = adVeFiyat(etiket({ ad, nitelik, fiyat, birim, eskiFiyat }), '40x30');
             expect([y.ad, y.kisaldi, y.dusen], `${ad} ${nitelik} ${fiyat} ${birim} ${eskiFiyat}`).toEqual([ad, false, []]);
           }
+  });
+
+  it('ad ancak fiyat 7 mm altına inince sığıyorsa fiyat 6,5 mm yazıya dek küçülür; ona da sığmayan ad kısalır ve fiyat büyük kalır', () => {
+    const x = { fiyat: 1_104_200, eskiFiyat: 1_299_000, nitelik: 'White · 200x220' };
+    const sigan = adVeFiyat(etiket({ ...x, ad: 'Quilted Jungle 2li İpek Çarşaf Örgü' }), '40x30');
+    expect([sigan.kisaldi, sigan.em >= 52 && sigan.em < 56]).toEqual([false, true]);
+    const uzun = adVeFiyat(etiket({ ...x, ad: 'Quilted Jungle 2li İpek Çarşaf Örgü Çift Kişilik Takım Büyük Boy' }), '40x30');
+    expect([uzun.kisaldi, uzun.em >= 56]).toEqual([true, true]);
   });
 
   it('iki satır fiyatı küçültüyorsa ad kısalmaz, yazısı küçülür: 50x30 indirim etiketinde 35 ile 41 harf arası adlar tam, fiyat eşiğin üstünde', () => {
