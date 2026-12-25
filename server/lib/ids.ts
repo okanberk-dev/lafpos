@@ -35,3 +35,9 @@ export function ulid(now = Date.now()): string {
   }
   return timePart + random.map((n) => ALPHABET[n]).join('');
 }
+
+/** ULID'nin taşıdığı an (kaydın yazıldığı an); ULID değilse null */
+export function ulidAni(id: unknown): number | null {
+  if (typeof id !== 'string' || !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id)) return null;
+  return [...id.slice(0, 10)].reduce((n, c) => n * 32 + ALPHABET.indexOf(c), 0);
+}

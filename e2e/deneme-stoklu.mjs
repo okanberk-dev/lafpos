@@ -10,11 +10,15 @@
  *    `gecis` alır.
  * 3. İkinci kasada panel devri bilmiyorken pencere nedenini yazar, bitirme düğmesi yok; temiz başlangıç yazılı söz olmadan
  *    çalışmaz, sonunda stok da boştur ve `gecis` gitmez.
+ * 4. Üçüncü kasa yedeğe döner (docs/03-ENTEGRASYON.md §4k; Windows bekçisinin yerine koyma adımıyla): yedekten sonraki mal kabul
+ *    ve sayım kırmızı uyarıda yazar, "Eksik stok belgelerini geri getir" penceresinde seçilir, önizlenir, yanlış PIN'le gelmez,
+ *    doğru PIN'le gelir. Önce deneme sürerken, sonra gerçek kullanımda (orada yalnız seçilen gelir, panel `gecis` alır).
  */
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import { applyPendingRestore } from '../scripts/kasa/windows/kurulum/geri-yukle.mjs';
 import { apiClient, freePort, openContext, overflowReport, PINS, ROOT, settle, smallTargets, startServer, SWEEP_VIEWPORTS } from './lib.mjs';
 
 const YENI_PIN = '482915';
@@ -38,6 +42,9 @@ const S = {
     pin: /^Onay için şu anki PIN’iniz/, yeni: /^Yeni PIN’iniz/, tekrar: /^Yeni PIN \(tekrar\)/, yenilendi: /Kasadaki sayılar değişti/, sonuc: 'Gerçek kullanım başladı, stok ve sayımlar kaldı', tamam: 'Tamam',
     engel: 'Deneme şimdi bitirilemez', engelMetni: /Panelden belgeleri al/, temiz: 'Stoku da sil (temiz başlangıç)', temizKutu: 'Stok ve sayımlar SİLİNİR', temizBitir: 'Stoku da sil, gerçek kullanıma başla', yaz: /^Onaylamak için STOKU SİL yazın/, soz: 'STOKU SİL', yanlis: /STOKU SİL yazın\. Hiçbir şey silinmedi/, basladi: 'Gerçek kullanım başladı',
     gecmis: 'Geçmiş günler', gunSil: 'Deneme gününü sil', gunOnay: 'Günü kalıcı olarak sil', gunSonuc: /silindi, sayımlar korundu$/, rafta: 'Şu ürünleri rafta bir kez sayın: Bath Towel', paneldeYok: 'panelin sayım raporunda eski fark kalır: Gift Wrap',
+    geri: 'Eksik stok belgelerini geri getir', uyari: 'Bazı stok belgeleri bu kasada yok', uyariMetni: (l) => `Asil yönetim panelinde bu kasanın uyguladığı görünen şu sayım ve stok belgeleri kasada bulunmuyor: ${l}`,
+    satisYok: 'Kasa bu belgeden sonra bir yedeğe döndü; yedekten sonra yapılan satışlar bu kasada yok', onizle: 'Önizle', degisecek: 'Geri gelince değişecekler', raf: 'Bunu raftakiyle karşılaştırdım',
+    patronPini: /^Patronun PIN'i/, getir: 'Geri getir', pinHatali: /PIN hatalı/, geldi: (n) => `${n} belge geri geldi`, kapat: 'Kapat',
   },
   en: {
     ayar: 'Finish trial, start live use', pencere: 'Start live use', bitir: 'Delete only the sales, start live use', kalir: 'Stock and counts STAY', silinir: 'Only trial sales are DELETED',
@@ -47,6 +54,9 @@ const S = {
     pin: /^Your current PIN, to confirm/, yeni: /^Your new PIN/, tekrar: /^New PIN \(again\)/, yenilendi: /The numbers on the till changed/, sonuc: 'Live use started, stock and counts were kept', tamam: 'Done',
     engel: 'The trial can’t be finished right now', engelMetni: /Get panel documents/, temiz: 'Also delete stock (clean start)', temizKutu: 'Stock and counts are DELETED', temizBitir: 'Delete the stock too, start live use', yaz: /^Type DELETE STOCK to confirm/, soz: 'DELETE STOCK', yanlis: /type DELETE STOCK\. Nothing was deleted/, basladi: 'Live use has started',
     gecmis: 'Past days', gunSil: 'Delete trial day', gunOnay: 'Delete the day permanently', gunSonuc: /deleted, stock counts kept$/, rafta: 'Count these products on the shelf once: Bath Towel', paneldeYok: 'keeps the old difference: Gift Wrap',
+    geri: 'Bring back missing stock documents', uyari: 'Some stock documents are missing on this till', uyariMetni: (l) => `The Asil admin panel shows that this till applied these counts and stock documents, but they are not on the till: ${l}`,
+    satisYok: 'The till went back to a backup after this document; sales made after that backup are not on this till', onizle: 'Preview', degisecek: 'What will change', raf: 'I compared this with the shelf',
+    patronPini: /^Owner’s PIN/, getir: 'Bring back', pinHatali: /Wrong PIN/, geldi: (n) => `${n} ${n === 1 ? 'document is' : 'documents are'} back`, kapat: 'Close',
   },
 };
 
@@ -64,9 +74,12 @@ const esit = (gercek, beklenen, ne) => {
   if (JSON.stringify(gercek) !== JSON.stringify(beklenen)) throw new Error(`${ne}: ${JSON.stringify(gercek)} (beklenen ${JSON.stringify(beklenen)})`);
 };
 
-/** Sahte panel: bağlantı sorusu, belge listesi, bildirimler; kasanın sayım sonucunu alınca sayımı onaylar (`v`: duyurulan seviye) */
+/**
+ * Sahte panel: bağlantı sorusu, belge listesi, bildirimler; kasanın sayım sonucunu alınca sayımı onaylar (`v`: duyurulan seviye).
+ * `arsivler` açıksa kasanın uyguladığı belge listeden çıkar, arşive (`uygulananlar`) girer; devir gelince orada gerçek stok olur
+ */
 function sahtePanel(port, v) {
-  const p = { gelen: [], belgeler: [], isaret: 1 };
+  const p = { gelen: [], belgeler: [], arsiv: [], arsivler: false, isaret: 1 };
   const server = createServer((req, res) => {
     let metin = '';
     req.on('data', (c) => (metin += c));
@@ -78,8 +91,11 @@ function sahtePanel(port, v) {
       if (url.pathname === '/api/asilpos/kurulum') return send(200, { ok: true, sube: { id: 'westlands', ad: 'Westlands' }, baglanti: {}, profil: PROFIL });
       if (yol === 'baglanti') return send(200, { ok: true, profil: PROFIL, stok: { isaret: String(p.isaret), v } });
       if (yol === 'stok/belgeler') return send(200, { v: Number(url.searchParams.get('v')), sube: url.searchParams.get('sube'), simdi, isaret: String(p.isaret), ...(v >= 3 ? { depolar: [] } : {}), belgeler: p.belgeler, acik: [] });
-      // Arşivinde eski sayım yok: kasa ayrıntısını alamaz, o sayımın ürününe karar veremez
-      if (yol === 'stok/uygulananlar') return send(200, { v: 4, sube: url.searchParams.get('sube'), simdi, belgeler: [] });
+      // Arşivinde eski sayım yoksa kasa ayrıntısını alamaz, o sayımın ürününe karar veremez
+      if (yol === 'stok/uygulananlar') {
+        const istenen = url.searchParams.get('belge')?.split(',').map(Number);
+        return send(200, { v: 4, sube: url.searchParams.get('sube'), simdi, belgeler: p.arsiv.filter((b) => !istenen || istenen.includes(b.id)) });
+      }
       if (!yol.startsWith('stok/') || req.method !== 'POST') return send(404, { error: 'not_found' });
       const govde = JSON.parse(metin);
       p.gelen.push({ yol, govde });
@@ -90,6 +106,13 @@ function sahtePanel(port, v) {
         if (sayim.kapsam === 'tam') sayim.sifirla = govde.sayilmayanlar.map(([k, n]) => [k, URUNLER.find((u) => u.k === k)?.barkod ?? null, null, n]);
         p.isaret++;
       }
+      const uygulanan = p.arsivler && yol === 'stok/belge/uygulandi' && p.belgeler.find((b) => b.id === govde.belge);
+      if (uygulanan) {
+        p.arsiv.push({ ...uygulanan, durum: 'uygulandi', egitim: govde.egitim, uygulandi: govde.an, uygulanmayan: govde.uygulanmayan, ...(uygulanan.tur === 'sayim' ? { reddedilen: [] } : {}) });
+        p.belgeler = p.belgeler.filter((b) => b !== uygulanan);
+        p.isaret++;
+      }
+      if (yol === 'stok/gecis') for (const b of p.arsiv) if (govde.belgeler.some((x) => x[0] === b.id)) b.egitim = false;
       return send(200, { ok: true, simdi, tekrar: false, ...(yol === 'stok/gecis' ? { yok: [], baskaKasa: [] } : {}) });
     });
   });
@@ -196,11 +219,33 @@ export async function kasaKur(v) {
     };
     const musteri = await a.call('kasa', 'POST', '/customers', { name: 'Sample Customer', phone: '0700000001' });
     const damgala = () => db((d) => d.prepare('UPDATE customers SET stamps = 3 WHERE id = ?').run(musteri.id));
-    return { server, panel, a, db, sayi, bakiye, gun, bagla, damgala, giris, belgeleriAl, kapat };
+    return { server, panel, a, db, sayi, bakiye, gun, bagla, damgala, giris, belgeleriAl, belgeIsle, satis, kapat };
   } catch (e) {
     await kapat();
     throw e;
   }
+}
+
+/**
+ * Kasanın bugünkü veritabanının yedeği; dönen işlev kasayı kapatır, yedeği bekçinin adımıyla yerine koyar, kasayı açar. Kasa
+ * belgelerini panelin arşiviyle açılıştan 45 sn sonraki bağlantı sorusunda karşılaştırır; `elle`: beklemeden, düğmeyle
+ */
+function yedekAl(k) {
+  const yedek = join(k.server.dataDir, 'ornek-yedek.db');
+  rmSync(yedek, { force: true });
+  k.db((d) => d.prepare('VACUUM INTO ?').run(yedek));
+  return async (elle) => {
+    await k.server.restart({}, (dataDir) => {
+      const klasor = join(dataDir, 'geri-yukle');
+      mkdirSync(klasor, { recursive: true });
+      writeFileSync(join(klasor, 'istek.json'), JSON.stringify({ pathname: 'ornek.db', byName: 'Owner', at: Date.now() }));
+      copyFileSync(yedek, join(klasor, 'hazir.db'));
+      const sonuc = applyPendingRestore(dataDir);
+      if (!sonuc?.startsWith('buluttan geri yüklendi')) throw new Error(`yedek yerine konmadı: ${sonuc}`);
+    });
+    if (elle) await k.belgeleriAl();
+    await until(async () => (await k.a.call('patron', 'GET', '/stock/belgeler')).eksik, 90_000, 'kasa eksik belgeleri bulmadı');
+  };
 }
 
 /** Görünen pencerenin denetimi: taşma, dokunmatikte 44 px, İngilizcede Türkçe harf yok; ekran görüntüsü */
@@ -441,6 +486,111 @@ export async function runDenemeStoklu(browser) {
           await until(async () => (await k.belgeleriAl(), k.panel.gelen.some((x) => x.yol === 'stok/ozet' && x.govde.neden === 'deneme_bitti')), 60_000, 'panel denemenin bittiğini duymadı');
           esit(k.panel.gelen.filter((x) => x.yol === 'stok/gecis').length, 0, 'devir mesajı');
           sorunsuz(problems);
+        },
+      ],
+    ]);
+
+    /** Onaylı mal kabul */
+    const malKabul = (id, u, adet) => ({ id, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: new Date().toISOString(), onaylayan: 'Onaylayan', satirlar: [[u.k, u.barkod, null, adet]] });
+    /** Belge kasada uygulanır, panel arşivine girer */
+    const isle = async (k, belge) => {
+      await k.belgeIsle(belge);
+      await until(async () => (await k.belgeleriAl(), k.panel.arsiv.some((b) => b.id === belge.id)), 30_000, `belge ${belge.id} panelin arşivine girmedi`);
+    };
+    /** Yalnız yazılan ürünlerin sayımı */
+    const sayimIsle = async (k, id, sayilan) => {
+      await bekle(50);
+      const an = Date.now();
+      await isle(k, { id, surum: 1, tur: 'sayim', durum: 'kasada', kapsam: 'bolum', kapsamUrunler: sayilan.map(([u]) => u.k), acilis: false, bitti: new Date(an + 1).toISOString(), satirlar: sayilan.map(([u, n]) => [u.k, u.barkod, null, n, an, an]) });
+    };
+    const belgeleri = (k) => k.db((d) => d.prepare('SELECT panel_doc_id AS id, egitim FROM stock_docs_applied ORDER BY panel_doc_id').all()).map((b) => [b.id, b.egitim]);
+    const devirler = (k) => k.panel.gelen.filter((x) => x.yol === 'stok/gecis').map((x) => [x.govde.neden, x.govde.belgeler.map((b) => b[0]).sort((x, y) => x - y)]);
+    /** Yönetim › Stok: uyarı `eksik` belgeleri sayar; pencerede hiçbiri seçili değildir, `sec` seçilir, önizleme `satirlar`dır */
+    const geriGetir = async (k, page, problems, { eksik, sec, satirlar, pin, yanlisPin, ad }) => {
+      await page.goto(`${k.server.base}/yonetim/stok`, { waitUntil: 'domcontentloaded' });
+      await page.getByText(s.uyari, { exact: true }).waitFor({ timeout: 60_000 });
+      await page.getByText(s.uyariMetni(eksik.map((id) => `#${id}`).join(', ')), { exact: true }).waitFor({ timeout: 5000 });
+      await settle(page);
+      await denetle(page, page.locator('main'), { dil, viewport, ad: `${ad}-uyari` });
+      await page.getByRole('button', { name: s.geri, exact: true }).click();
+      const liste = page.getByRole('dialog', { name: s.geri });
+      const kutular = liste.getByRole('checkbox');
+      await kutular.first().waitFor({ timeout: 10_000 });
+      esit([await kutular.evaluateAll((l) => l.map((x) => x.checked)), await liste.getByText(s.satisYok, { exact: true }).count()], [eksik.map(() => false), eksik.length], 'penceredeki belgeler ve yedeğe dönüş notu');
+      for (const id of sec) await liste.getByRole('checkbox', { name: new RegExp(`#${id}\\b`) }).check();
+      await denetle(page, liste, { dil, viewport, ad: `${ad}-liste` });
+      await liste.getByRole('button', { name: s.onizle, exact: true }).click();
+      const pencere = page.getByRole('dialog', { name: s.degisecek });
+      await pencere.locator('tbody tr').first().waitFor({ timeout: 10_000 });
+      const gorunen = await pencere.locator('tbody tr').evaluateAll((l) => l.map((x) => [x.cells[0].querySelector('span').textContent, x.cells[1].textContent, x.cells[2].textContent]));
+      esit(gorunen.sort(), satirlar.map(([u, once, sonra]) => [u.ad, String(once), String(sonra)]).sort(), 'önizlemenin satırları');
+      const dugme = pencere.getByRole('button', { name: s.getir, exact: true });
+      if (await dugme.isEnabled()) throw new Error('raftakiyle karşılaştırılmadan düğme açık');
+      await pencere.getByRole('checkbox', { name: s.raf }).check();
+      await denetle(page, pencere, { dil, viewport, ad: `${ad}-onizleme` });
+      const [belgeler, adetler] = [belgeleri(k), URUNLER.map(k.bakiye)];
+      sorunsuz(problems);
+      await pencere.getByLabel(s.patronPini).fill(yanlisPin);
+      await dugme.click();
+      await page.getByText(s.pinHatali).first().waitFor({ timeout: 10_000 });
+      esit([belgeleri(k), URUNLER.map(k.bakiye), await pencere.getByLabel(s.patronPini).inputValue()], [belgeler, adetler, ''], 'yanlış PIN\'den sonra belgeler, adetler ve PIN alanı');
+      // Bilerek alınan 403
+      problems.splice(0, problems.length, ...problems.filter((x) => !/403/.test(x)));
+      await pencere.getByLabel(s.patronPini).fill(pin);
+      await dugme.click();
+      const sonuc = page.getByRole('dialog', { name: s.geri });
+      await sonuc.getByText(s.geldi(sec.length), { exact: true }).waitFor({ timeout: 30_000 });
+      await denetle(page, sonuc, { dil, viewport, ad: `${ad}-bitti` });
+      await sonuc.getByRole('button', { name: s.kapat, exact: true }).last().click();
+      await sonuc.waitFor({ state: 'hidden' });
+      if (!readdirSync(join(k.server.dataDir, 'backups')).some((x) => x.includes('-stok-geri-oncesi-'))) throw new Error('geri getirmeden önce yedek alınmamış');
+      const kalan = eksik.filter((id) => !sec.includes(id));
+      if (kalan.length) await page.getByText(s.uyariMetni(kalan.map((id) => `#${id}`).join(', ')), { exact: true }).waitFor({ timeout: 10_000 });
+      else await page.getByText(s.uyari, { exact: true }).waitFor({ state: 'detached', timeout: 10_000 });
+      sorunsuz(problems);
+    };
+
+    await kosu('geri', 4, [
+      [
+        'Deneme sürerken yedeğe dönülür: kaybolan mal kabul ve sayım kırmızı uyarıda; yanlış PIN\'le gelmez, doğru PIN\'le gelir, satış durur, uyarı kalkar',
+        async (k, ac) => {
+          k.panel.arsivler = true;
+          await k.a.call('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+          await isle(k, malKabul(1, YASTIK, 14));
+          await k.satis([[YASTIK, 2]]);
+          const don = yedekAl(k);
+          await isle(k, malKabul(2, HAVLU, 9));
+          await sayimIsle(k, 11, [[YASTIK, 11], [HAVLU, 9]]);
+          await don(dil === 'en');
+          esit([belgeleri(k), URUNLER.map(k.bakiye)], [[[1, 1]], [12, 0, 0]], 'yedeğe dönünce belgeler ve adetler');
+          const { page, problems, context } = await ac();
+          await geriGetir(k, page, problems, { eksik: [2, 11], sec: [2, 11], satirlar: [[YASTIK, 12, 11], [HAVLU, 0, 9]], pin: PINS.patron, yanlisPin: YENI_PIN, ad: 'geri-deneme' });
+          esit([belgeleri(k), URUNLER.map(k.bakiye), k.sayi('orders'), k.sayi('payments')], [[[1, 1], [2, 1], [11, 1]], [11, 9, 0], 1, 1], 'geri gelince belgeler, adetler, satış ve ödeme');
+          esit(devirler(k), [], 'denemede devir mesajı');
+          await context.close();
+        },
+      ],
+      [
+        'Gerçek kullanımda yedeğe dönülür: yalnız seçilen belge gerçek stok olarak gelir, panel devrini alır, öbürü uyarıda kalır',
+        async (k, ac) => {
+          const { summary } = await k.a.call('mudur', 'GET', '/cash/day');
+          await k.a.call('mudur', 'POST', '/cash/day/close', { countedCash: summary.expectedCash });
+          const { parmak } = await k.a.call('patron', 'GET', '/admin/deneme/bitir-stoklu');
+          await k.a.call('patron', 'POST', '/admin/deneme/bitir-stoklu', { pin: PINS.patron, newPin: YENI_PIN, parmak, gordum: true });
+          await k.giris('patron', YENI_PIN);
+          await until(async () => (await k.belgeleriAl(), devirler(k).length > 0), 60_000, 'panel denemenin devrini almadı');
+          const bitince = URUNLER.map(k.bakiye);
+          const don = yedekAl(k);
+          await isle(k, malKabul(3, KAGIT, 6));
+          await sayimIsle(k, 12, [[HAVLU, 7]]);
+          await don(true);
+          esit([belgeleri(k), URUNLER.map(k.bakiye)], [[[1, 0], [2, 0], [11, 0]], bitince], 'yedeğe dönünce belgeler ve adetler');
+          const { page, problems, context } = await ac();
+          await geriGetir(k, page, problems, { eksik: [3, 12], sec: [3], satirlar: [[KAGIT, 0, 6]], pin: YENI_PIN, yanlisPin: PINS.patron, ad: 'geri-gercek' });
+          esit([belgeleri(k), URUNLER.map(k.bakiye)], [[[1, 0], [2, 0], [3, 0], [11, 0]], [bitince[0], bitince[1], 6]], 'geri gelince belgeler ve adetler');
+          await until(async () => (await k.belgeleriAl(), devirler(k).length > 1), 60_000, 'panel geri gelen belgenin devrini almadı');
+          esit(devirler(k), [['deneme_bitti', [1, 2, 11]], ['geri_yukle', [3]]], 'panelin aldığı devirler');
+          await context.close();
         },
       ],
     ]);

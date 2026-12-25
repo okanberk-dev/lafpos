@@ -19,6 +19,7 @@ import { acilistaDonus } from './sync/surum-donusu';
 import { posEnv } from '@shared/pos-env';
 import { hataKaydet } from './lib/hata-kaydi';
 import { etiketKoprusuAyarla, etiketKoprusunuDurdur } from './services/etiket-yazici';
+import { belgeGunlugunuEsitle } from './services/stok-belge-gunlugu';
 import { acilistaMagazaBarkodlari } from './services/urun-katalogu';
 
 runMigrations();
@@ -48,6 +49,8 @@ const barkodlar = acilistaMagazaBarkodlari();
 if (barkodlar) console.log(`Mağaza barkodları okutmanın biçimine çevrildi: ${barkodlar} ürün`);
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)
 recordRestoreResult();
+// Kasada hangi stok belgelerinin durduğu veri klasörüne: veritabanı bir yedeğe dönünce de bilinir (belge uygulanmamış kasada dosya yok)
+belgeGunlugunuEsitle();
 // Önceki sürüme dönüşün sonucu kayda (yapılmadıysa) ve elle yeni sürüm kurulduysa kalmış sabitleme kalkar (GERİ1)
 acilistaDonus();
 // Kasa bilgisayarı modu: yeni kurulumun işareti (program klasörü yokken kurulan bilgisayar) modu açar; üstüne kurulum ve

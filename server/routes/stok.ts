@@ -8,12 +8,15 @@ import { STOK_CSV_SATIR, STOK_DURUMLARI, STOK_ESIK_EN_AZ, STOK_ESIK_EN_COK, STOK
 import { istanbulParts } from '@shared/time';
 import { subeParasi } from '@shared/uzaktan-sube';
 import { db } from '../db/client';
+import { dogrulanmisYedek } from '../jobs';
 import { type AppEnv, requirePermission } from '../lib/auth';
 import { body, HttpError, ileti, notFound, query } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
 import { profilEkKapisi } from '../lib/profil-kapisi';
 import { panelEsigiVar, stokDepolari, stokDokumu, stokHareketleri, stokListesi } from '../services/stok';
-import { belgeOkutmaDurumu, belgeyeOkut, okutmayiGeriAl, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeleriElleAl } from '../sync/stok-belgesi';
+import { eksikBelgeleriGeriGetir, eksikBelgeListesi, geriGetirmeDenetimi, geriGetirmeOnizlemesi } from '../services/stok-geri-getir';
+import { belgeOkutmaDurumu, belgeyeOkut, okutmayiGeriAl, stokBelgeDurumu, stokBelgeEkranAcildi, stokBelgeKuyrugunuGonder, stokBelgeleriElleAl } from '../sync/stok-belgesi';
+import { patronPiniDogrula } from './admin';
 
 /**
  * Mağaza kasasının stok defteri, salt okunur (KP-16a; Yönetim › Stok, server/services/stok.ts). Hepsi önce mağaza
@@ -23,7 +26,8 @@ import { belgeOkutmaDurumu, belgeyeOkut, okutmayiGeriAl, stokBelgeDurumu, stokBe
  * planda çekilir, "Panelden belgeleri al" en sık 30 sn'de bir. Panelde açık sayım, mal kabul ve stok çıkışına kasadan
  * okutma (KP-55): okutmalar olay olarak giden kutusundan panelin aynı belgesine gider; kasada ayrı sayım yetkisi yok, hepsi
  * `stok.yonet`. İç depolar (stok sözleşmesi seviye 3, docs/03-ENTEGRASYON.md §4l): liste ve CSV'de isteğe bağlı yer (`depo`), kasanın bildiği depolar (`/depolar`), geçmişte hareketin yeri ve ürünün
- * yerlere dağılımı; depolar panelde açılır, kasada düzenlenmez
+ * yerlere dağılımı; depolar panelde açılır, kasada düzenlenmez. "Eksik stok belgelerini geri getir" yalnız patronun, kendi
+ * PIN'iyle: panelde olup kasada olmayan belgeler (server/services/stok-geri-getir.ts)
  */
 export const stokRoutes = new Hono<AppEnv>();
 
@@ -102,6 +106,35 @@ stokRoutes.get('/belgeler', (c) => {
 
 /** "Panelden belgeleri al": listeyi hemen çeker ve işler (en sık 30 sn; 429) */
 stokRoutes.post('/belgeler/al', async (c) => c.json(await stokBelgeleriElleAl()));
+
+/** Panelde olup kasada olmayan belgeler. Kasa ya da panel henüz bilmiyorsa `acik` false, panele istek gitmez */
+stokRoutes.get('/geri-getir', async (c) => c.json(await eksikBelgeListesi(c.get('user'))));
+
+const geriGetirBelgeleri = z.array(z.number().int().positive().max(Number.MAX_SAFE_INTEGER)).max(20_000);
+
+/** Seçilen belgeler geri gelirse ürünlerin adedi; aynı işlev geri alınan işlemde çalışır, hiçbir şey yazılmaz */
+stokRoutes.post('/geri-getir/onizle', async (c) => {
+  const g = await body(c, z.object({ belgeler: geriGetirBelgeleri }));
+  return c.json(await geriGetirmeOnizlemesi(c.get('user'), g.belgeler));
+});
+
+/** Önizlemenin parmak iziyle geri getirme: PIN, yeniden okunan arşiv ve bütün retler, doğrulanmış yedek, tek işlem */
+stokRoutes.post('/geri-getir', async (c) => {
+  const user = c.get('user');
+  const g = await body(c, z.object({ pin: z.string().max(12), belgeler: geriGetirBelgeleri, parmak: z.string().max(64), gordum: z.boolean().optional() }));
+  if (user.role === 'patron') patronPiniDogrula(c, user, g.pin);
+  const arsiv = await geriGetirmeDenetimi(user, g);
+  let backup: string;
+  try {
+    backup = await dogrulanmisYedek('stok-geri-oncesi');
+  } catch (e) {
+    console.error('[stok belgesi] yedek alınamadı', e);
+    throw new HttpError(500, ileti('hata.geri_yedek'), 'geri_yedek');
+  }
+  const sonuc = eksikBelgeleriGeriGetir(user, g, arsiv, backup);
+  void stokBelgeKuyrugunuGonder();
+  return c.json(sonuc);
+});
 
 /** Panelin belgesinin kimliği (panelin `id`'si) */
 function belgeNo(c: Context<AppEnv>): number {

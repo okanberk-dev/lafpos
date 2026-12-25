@@ -194,4 +194,84 @@ export interface StokBelgeDurumuDTO {
   devir?: StokDevirDurumuDTO;
   /** Yalnız eski sayımların ayrıntısı panelden alınamadıysa: neden ve ayrıntısı için cevap alınmamış sayım sayısı */
   arsiv?: { sayi: number; hata: string };
+  /** Yalnız panelde bu kasanın uyguladığı görünüp kasada bulunmayan belge varken: belge numaraları (server/sync/stok-eksik.ts) */
+  eksik?: number[];
+}
+
+// ─── Eksik belgeleri geri getirme (server/services/stok-geri-getir.ts) ──────
+
+/**
+ * Panelde olup kasada olmayan belgenin durumu: `hazir` geri getirilebilir; `urun_yok` ve `depo_yok` belgenin bir ürünü ya da
+ * deposu bu kasada bulunana kadar bütünüyle bekler; `okunamadi` bu sürüm belgeyi tanımıyor
+ */
+export type StokGeriDurumu = 'hazir' | 'urun_yok' | 'depo_yok' | 'okunamadi';
+
+/** Belgenin bilinenleri; hiçbiri seçimi etkilemez (kasa nelerin yeniden girildiğini bilemez) */
+export interface StokEksikBelgeDTO {
+  belge: number;
+  tur: StokBelgeTuru | null;
+  /** Kasada uygulandığı an (kasa saati) */
+  at: number;
+  /** Panelde deneme stoğunda */
+  egitim: boolean;
+  durum: StokGeriDurumu;
+  /** Yazdığı yerin adı, transferde çıktığı ve girdiği; Mağaza (satış alanı) null, okunamayan belgede boş */
+  yerler: (string | null)[];
+  /** Ürünler ve belgede yazan adet; sayımın sıfırladığı ürün 0. `yok`: ürün kasada bulunamadı, `name` barkodu ya da kodu */
+  satirlar: { name: string; adet: number; yok?: true }[];
+  /** Aynı ürünlerden birini yazan öbür belgeler, uygulandığı anla; `eksik`: o da kasada yok */
+  ayni: { belge: number; tur: StokBelgeTuru | null; at: number; eksik: boolean }[];
+  /** Belgeden sonra temiz başlangıçta stok bilerek silindi */
+  silindi: boolean;
+  /** Belgeden sonra veritabanı yedekten yüklendi: yedekten sonraki satışlar kasada yok */
+  satisEksik: boolean;
+}
+
+/** GET /api/stock/geri-getir (yalnız patron). `acik` false: kasa ya da panel henüz bilmiyor, panele istek gitmedi */
+export interface StokGeriListesiDTO {
+  acik: boolean;
+  belgeler: StokEksikBelgeDTO[];
+  /** Altındaki gün sayım düzeltilmeden silinmiş sayımlar: panelin arşiviyle düzeltilecekler, karar verilemeyen ürünü olanlar ve arşivde bulunmayanlar */
+  onarim: number;
+  kararsiz: number;
+  onarilamayan: number;
+}
+
+export interface StokGeriSatiriDTO {
+  productId: string;
+  name: string;
+  barcode: string | null;
+  sku: string | null;
+  /** İç depo; Mağaza'da (satış alanı) null */
+  depo: { id: number; name: string } | null;
+  once: number;
+  sonra: number;
+  /** Bir sayım ürünü 0'a indiriyor; adedi değişmese de listelenir */
+  sifirlandi: boolean;
+  /** Veri karar vermeye yetmedi: sayımın farkı düzeltilmedi */
+  belirsiz: boolean;
+}
+
+/** POST /api/stock/geri-getir/onizle: geri getirmenin kendisi geri alınan bir işlemde çalıştırılır, hiçbir şey yazılmaz */
+export interface StokGeriOnizlemeDTO {
+  parmak: string;
+  /** Adedi değişecek ürün sayısı */
+  degisen: number;
+  /** Adedi değişen, karar verilemeyen ya da bir sayımın sıfırladığı her ürün, yeriyle; hepsi */
+  liste: StokGeriSatiriDTO[];
+  /** Bütünüyle düzeltilen sayımlar */
+  onarim: number;
+  /** Düzeltmesi panele yazılamayan ürünlerin adları */
+  panelDisi: string[];
+}
+
+/** POST /api/stock/geri-getir */
+export interface StokGeriSonucuDTO {
+  backup: string;
+  belgeler: number[];
+  /** Bütünüyle düzeltilen ve karar verilemeyen ürünü kalan sayımlar */
+  onarim: number;
+  kararsiz: number;
+  degisen: number;
+  panelDisi: string[];
 }

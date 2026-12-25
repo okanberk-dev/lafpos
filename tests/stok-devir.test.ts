@@ -92,6 +92,8 @@ async function sahtePanel(input: string | URL | Request, init?: RequestInit): Pr
   return new Response(null, { status: 404 });
 }
 const giden = (yol: string) => panel.istekler.filter((i) => i.yol === `stok/${yol}`);
+/** Sayım ayrıntısı istekleri; bütün arşivi okuyan karşılaştırma ayrıdır (tests/stok-geri-getir.test.ts) */
+const ayrintiIstekleri = () => giden('uygulananlar').filter((i) => i.q.has('belge'));
 const gecisler = () => giden('gecis').map((i) => i.body as unknown as Gecis);
 const stokYollari = () => panel.istekler.map((i) => i.yol).filter((y) => y.startsWith('stok/'));
 const ret = (status: number, body: unknown = {}, headers: Record<string, string> = {}) => Response.json(body, { status, headers });
@@ -653,7 +655,7 @@ describe('eski sayımların ayrıntısı arşivden', () => {
     panel.istekler = [];
     await soru();
     // Kimlikle, sayfa sayfa, seviye 4'te
-    expect(giden('uygulananlar').map((i) => [i.q.get('belge'), i.q.get('v'), i.q.get('kasa'), i.q.get('sube'), i.q.get('devam')])).toEqual([['11,12,13', '4', kasa, 'marina', null], ['11,12,13', '4', kasa, 'marina', '2']]);
+    expect(ayrintiIstekleri().map((i) => [i.q.get('belge'), i.q.get('v'), i.q.get('kasa'), i.q.get('sube'), i.q.get('devam')])).toEqual([['11,12,13', '4', kasa, 'marina', null], ['11,12,13', '4', kasa, 'marina', '2']]);
     expect(stokTablolari()).toBe(once);
     for (const [id, k] of kendisi) {
       const p = uygulanan(id).detail!;
@@ -673,7 +675,7 @@ describe('eski sayımların ayrıntısı arşivden', () => {
     panel.istekler = [];
     await soru();
     await elle();
-    expect(giden('uygulananlar')).toHaveLength(0);
+    expect(ayrintiIstekleri()).toHaveLength(0);
     expect(ds.eksikAyrintilar()).toEqual({ cevapsiz: [], yok: [] });
   });
 
@@ -702,16 +704,16 @@ describe('eski sayımların ayrıntısı arşivden', () => {
     expect(ds.eksikAyrintilar()).toEqual({ cevapsiz: [], yok: [11, 12] });
     expect(uygulanan(11).detail).toBeNull();
     await soru();
-    expect(giden('uygulananlar')).toHaveLength(1);
+    expect(ayrintiIstekleri()).toHaveLength(1);
     panel.arsiv = [a];
     await elle();
-    expect(giden('uygulananlar')).toHaveLength(2);
+    expect(ayrintiIstekleri()).toHaveLength(2);
     expect(uygulanan(11).detail!.kaynak).toBe('panel');
     expect(ds.eksikAyrintilar()).toEqual({ cevapsiz: [], yok: [12] });
     // Başka bağlantının cevabı bu bağlantının cevabı değildir
     ayar.setSyncState('stok.arsiv', { baglanti: 'baska', yok: [12] });
     await soru();
-    expect(giden('uygulananlar')).toHaveLength(3);
+    expect(ayrintiIstekleri()).toHaveLength(3);
   });
 
   it('bekleyen bildirimler arşivden önce gider; hata cevap sayılmaz, bekleme dolmadan yeniden sorulmaz', async () => {
@@ -728,14 +730,14 @@ describe('eski sayımların ayrıntısı arşivden', () => {
     panel.hata = null;
     await soru();
     await elle();
-    expect(giden('uygulananlar')).toHaveLength(1);
+    expect(ayrintiIstekleri()).toHaveLength(1);
     // Düğme, çok istek yanıtı dışındaki beklemeyi aşar
     panel.hata = (i) => (i.yol === 'stok/uygulananlar' ? ret(500) : null);
     ayar.setSyncState('stok.arsiv', { ...ayar.getSyncState<object>('stok.arsiv'), sonraki: 0, hiz: false });
     await soru();
     panel.hata = null;
     await soru();
-    expect(giden('uygulananlar')).toHaveLength(2);
+    expect(ayrintiIstekleri()).toHaveLength(2);
     await elle();
     expect(uygulanan(11).detail).not.toBeNull();
   });
@@ -759,6 +761,9 @@ describe('eski sayımların ayrıntısı arşivden', () => {
   });
 
   it('altından gün silinmiş sayımda dışarıda kalanlar defterden okunmaz; kimlik istemeden bütün arşiv sayfalanır', async () => {
+    // Sayımdan önceki bir satışın hareketi silinmiş: numarası eksik
+    const satis = c.db.insert(c.schema.stockMoves).values({ productId: u[3]!, qty: -1, type: 'satis', ref: 'ornek', at: Date.now() }).returning().get();
+    c.db.delete(c.schema.stockMoves).where(eq(c.schema.stockMoves.id, satis.id)).run();
     await liste(kabul(1, [[3, 20], [5, 7]]));
     // 5 sayım günü kasada bağlı değildi: sonuçta yok, adedi duruyor
     c.db.update(c.schema.products).set({ extId: null, extSource: null }).where(eq(c.schema.products.id, u[5]!)).run();

@@ -4,6 +4,19 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.119.0 (25 Aralık 2026)
+
+- Yönetim › Stok'a "Eksik stok belgelerini geri getir" geldi. Asil yönetim panelinde bu kasanın uyguladığı görünen
+  ama kasada bulunmayan sayım, mal kabul, stok çıkışı ve depo transferlerini geri getirir; hiçbir satışı ya da belgeyi silmez.
+  Önce hangi ürünün adedinin kaç olacağını görürsünüz, sonra yedek alınır ve patron kendi PIN'iyle onaylar.
+- Hangi belgelerin geri geleceğini siz işaretlersiniz. Kasa her belgenin yerini, tarihini, ürünlerini ve bildiklerini yazar:
+  aynı ürünleri yazan öbür belgeler, temiz başlangıçta bilerek silinen stok, yedekten sonra yapılıp bu kasada olmayan
+  satışlar. Nelerin yeniden girildiğini kasa bilemez: önizleme, adedi değişen her ürünü "Şimdi kasada" ve "Sonra" diye yan
+  yana gösterir, raftakiyle karşılaştırdığınızı işaretlemeden hiçbir belge geri gelmez.
+- Kasa bir yedeğe dönünce kaybolan sayım ve stok belgeleri Yönetim › Stok'ta kırmızı uyarıyla yazar; deneme sürerken de.
+- Denemeyi bitirirken ve deneme günü silerken, eski bir gün silme yüzünden adedi belirsiz kalan ürün, sayımda hiç bulunmamış
+  olsa da rafta sayılacak ürünler arasında yazar (sayımın ayrıntısı kasada ya da panelde duruyorsa).
+
 ## 0.118.0 (25 Aralık 2026)
 
 - Mağazanın denemesini AsilPOS Uzaktan'dan da bitirebilirsiniz: Uzaktan yönetim › Kasa › "Denemeyi bitir". Yalnız deneme

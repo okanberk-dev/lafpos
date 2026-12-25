@@ -813,22 +813,25 @@ describe('arşiv kuralı', () => {
     expect(k(x.belgeler[1]!.detail)).toEqual([]);
     expect(k({ ...x.belgeler[1]!.detail!, reddedilen: [[1, 'ikiz', 30, 27]] })).toEqual(['cift']);
   });
-  it('onarımda eksik sıfırlama satırı: bütün satırlar bir ürüne bağlanıyorsa eklenir, bağlanmıyorsa ürün listelenir', () => {
+  it('onarımda eksik sıfırlama satırı: kasanın kendi ayrıntısında bütün satırlar bir ürüne bağlanıyorsa eklenir; bağlanmıyorsa ve ayrıntı panelden dolmuşsa ürün listelenir', () => {
     const s = sayim(30, 2, [[1, 30, 27, true], [2, 20, 28, true]], { sifirla: true });
     const olaylar = [kabul(10, 1, [[1, 60], [3, 5]]), satis(20, 5), s];
     const ham = oynat(olaylar, () => ONCE);
-    const bozuk = paneldenDolan({ ...ham, hareketler: ham.hareketler.filter((m) => m.type !== 'satis') }, olaylar, ONCE);
+    const kasadan = { ...ham, hareketler: ham.hareketler.filter((m) => m.type !== 'satis') };
     const l = arsivi(ham, s, ONCE);
-    const onar = (satir: ArsivSatiri[]) => {
+    const onar = (satir: ArsivSatiri[], bozuk: Defter = kasadan) => {
       const k = arsivKarari(bozuk.belgeler[1]!, bozuk.hareketler, satir, [31]);
       const x = sayimlariDuzelt(bozuk, { arsiv: new Map([[2, k]]) });
       return { k, x, havlu: bakiyeleriTopla(yaz(bozuk, {}, x).hareketler).toplam.get('havlu') };
     };
     const ikinci = (urun: ArsivSatiri['urun']) => l.map((r) => (r.perakendeId === 2 ? { ...r, urun } : r));
     const eklenir = { sifirlanan: [{ belge: 2, productId: 'havlu', qty: -5, kesin: false }], belirsiz: [] };
+    const listelenir = { sifirlanan: [], belirsiz: [{ belge: 2, productId: 'havlu' }] };
     expect(onar(l)).toMatchObject({ k: { supheli: [] }, x: eklenir, havlu: 0 });
+    // Bugünkü katalogdan dolan ayrıntı, ürünün o gün dışarıda bırakılmadığını göstermez
+    expect(onar(l, paneldenDolan(kasadan, olaylar, ONCE))).toMatchObject({ k: { supheli: [] }, x: listelenir, havlu: 5 });
     expect(onar(ikinci({ productId: 'ikiz', kimlikle: true }))).toMatchObject({ k: { supheli: ['cift'] }, x: eklenir, havlu: 0 });
-    expect(onar(ikinci(null))).toMatchObject({ k: { supheli: ['cift'] }, x: { sifirlanan: [], belirsiz: [{ belge: 2, productId: 'havlu' }] }, havlu: 5 });
+    expect(onar(ikinci(null))).toMatchObject({ k: { supheli: ['cift'] }, x: listelenir, havlu: 5 });
   });
   it('perakende kimliğiyle bağlanmayan ya da farkı tutmayan ürün defterden, öbürü arşivden', () => {
     const kodla = karar(satirlar.map((s) => (s.perakendeId === 2 ? { ...s, urun: { ...s.urun!, kimlikle: false } } : s)));
