@@ -5,8 +5,17 @@ import type { Kurus, ParaProfili } from './money';
  * çizimi (shared/etiket-cizim.ts) hem yazıcıya giden görüntü hem ekrandaki önizlemedir. Saf: DOM'a ve Node'a bağlı değil
  */
 
-/** Yazıcının çözünürlüğü (203 dpi): tam 8 nokta/mm. 203/25,4 yazılmaz; 3 nokta tam 0,375 mm'dir */
-export const NOKTA_MM = 8;
+/** Basılabilen çözünürlükler (dpi) */
+export type EtiketDpi = 203 | 300;
+/** Milimetredeki nokta. 203 dpi: tam 8 (203/25,4 yazılmaz; 3 nokta tam 0,375 mm'dir) */
+export const NOKTA_203 = 8 as const;
+/**
+ * 300 dpi: 11,8. Zebra'nın belgelerinde 12 de yazar; 11,8 ile çizilen etiket en çok 1 mm dar kalır, 12 ile çizilen
+ * yazıcı 11,8 ise sağından kesilirdi
+ */
+export const NOKTA_300 = 11.8 as const;
+export type NoktaMm = typeof NOKTA_203 | typeof NOKTA_300;
+export const noktaMm = (dpi: EtiketDpi): NoktaMm => (dpi === 300 ? NOKTA_300 : NOKTA_203);
 
 /** Rulodaki etiketin ölçüsü (mm): genişlik, yükseklik ve iki etiket arasındaki boşluk */
 export interface EtiketRulosu {
@@ -26,14 +35,16 @@ export type RuloBoyu = keyof typeof RULO_HAZIR;
 export const VARSAYILAN_RULO: RuloBoyu = '50x30';
 
 /**
- * Çizimin tek ölçüsü: rulodaki etiket ve yazıcının baskı kafası. `enCok`: kafanın bastığı en büyük genişlik (mm; null: her
- * hazır boydan geniş). Kafadan geniş etiket kafanın genişliğinde çizilir: yoksa yazıcı sağ kenarı hata vermeden keser
+ * Çizimin tek ölçüsü: rulodaki etiket, yazıcının baskı kafası ve çözünürlüğü. `enCok`: kafanın bastığı en büyük genişlik
+ * (mm; null: her hazır boydan geniş). Kafadan geniş etiket kafanın genişliğinde çizilir: yoksa yazıcı sağ kenarı hata
+ * vermeden keser. `nokta` zorunludur: unutulan bir çağrı etiketi sessizce yanlış boyda basardı
  */
 export interface BaskiOlcusu {
   rulo: EtiketRulosu;
   enCok: number | null;
+  nokta: NoktaMm;
 }
-export const baskiOlcusu = (a: { rulo: RuloBoyu; enCok: number | null }): BaskiOlcusu => ({ rulo: RULO_HAZIR[a.rulo], enCok: a.enCok });
+export const baskiOlcusu = (a: { rulo: RuloBoyu; enCok: number | null; nokta: NoktaMm }): BaskiOlcusu => ({ rulo: RULO_HAZIR[a.rulo], enCok: a.enCok, nokta: a.nokta });
 
 /** Bir üründen bir işte en çok kopya */
 export const KOPYA_EN_COK = 100;

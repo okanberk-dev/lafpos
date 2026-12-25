@@ -3675,7 +3675,7 @@ için yeni kimlik üretir (yeni satırın kalem gönderimi zaten `clientBatchId`
 gelene dek yineler (0,8, 2, 4 sn, sonra 5 sn'de bir; kasiyer bir kez uyarılır) ve kuyrukta ya da yolda istek varken Ödeme
 ile sıfır tutarlı Kapat kapalıdır.
 
-**Sayfa açılırken okutulan barkod** (0.113.1) ya bütün gelir ya da bütünüyle reddedilir; eksik kod aranmaz. Ekranın
+**Sayfa açılırken okutulan barkod** (0.115.1) ya bütün gelir ya da bütünüyle reddedilir; eksik kod aranmaz. Ekranın
 dinleyicisi çizimden sonra kurulur; ondan önce basılan tuşları index.html ve ana paket (`src/lib/okuyucu/erken.ts`) tutar,
 dinleyici kurulurken devralır (en çok 10 saniyelik, cihazdan çıkmaz, saklanmaz). Kodun başı görülmediyse, ya da ekranın ilk
 iki saniyesinde takılan sayfa kodu böldüyse (bırakılan başın en çok 600 ms ardından gelen okutma; araya dokunuş girdiyse

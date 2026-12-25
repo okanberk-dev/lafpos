@@ -16,7 +16,9 @@ export const isBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnaht
 /** Yazıcının beklediği, deneme etiketi basılırken: kâğıdın çaresi işinkinden ayrı */
 export const denemeBeklemesi = (neden: BeklemeNedeni, ayarlar: boolean): EtiketAnahtari => (neden !== 'kagit' ? isBeklemesi(neden, ayarlar) : ayarlar ? 'etiket.yazici.bekle.kagit' : 'etiket.yazici.bekle.kagit.yetkisiz');
 export const denemeSozu = (d: DenemeDurumuDTO, ayarlar: boolean): EtiketAnahtari => (d.asama === 'bekliyor' ? denemeBeklemesi(d.neden ?? 'yanit', ayarlar) : 'etiket.yazici.basiyor');
-export const dilSozu = (ayarlar: boolean): EtiketAnahtari => (ayarlar ? 'etiket.yazici.dilBilinmiyor' : 'etiket.yazici.dilBilinmiyor.yetkisiz');
+/** Bağlı yazıcıya neden daha basılamıyor: dili ya da çözünürlüğü bilinmiyor, ikisini de deneme etiketi öğretir. null: hazır */
+export const hazirlikSozu = (y: Pick<EtiketYaziciDurumuDTO, 'dil' | 'dpi'>, ayarlar: boolean): EtiketAnahtari | null =>
+  y.dil && y.dpi ? null : !ayarlar ? 'etiket.yazici.dilBilinmiyor.yetkisiz' : y.dil ? 'hata.etiket_cozunurluk_bilinmiyor' : 'etiket.yazici.dilBilinmiyor';
 
 /** Yazıcı programının ya da seçili yazıcının engeli; null: yazıcı bağlı ya da seçilmedi */
 export const kopukSozu = (y: EtiketYaziciDurumuDTO): Soz | null =>

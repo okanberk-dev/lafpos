@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DURUM_SORUSU, tsplDurumu, ZPL_KIMLIK_SORUSU, zplDurumu, zplKimligi } from '@shared/etiket-dil';
 import { kimlikCoz } from '@shared/etiket-yazici';
-import { baskaProgramda, EtiketKopru, EtiketKopruError, kapiDurumu, komutSatiri, SANAL_YAZICI, SanalYazici, sanalYaziciDili, satirCoz, usbKimligi, type UsbYazici } from '../server/lib/etiket-kopru';
+import { baskaProgramda, EtiketKopru, EtiketKopruError, kapiDurumu, komutSatiri, SANAL_YAZICI, SanalYazici, sanalYaziciAyari, satirCoz, usbKimligi, type UsbYazici } from '../server/lib/etiket-kopru';
 import { ETIKET_KOPRU_PS1 } from '../server/lib/etiket-kopru-betik';
 import type { BridgeProcess } from '../server/okc/token-kablo';
 
@@ -403,8 +403,21 @@ describe('köprü yöneticisi', () => {
 });
 
 describe('sanal Zebra', () => {
-  it('ayarı: 1 TSPL, zpl203 ZPL; başkası gerçek yazıcı', () => {
-    expect([sanalYaziciDili('1'), sanalYaziciDili('zpl203'), sanalYaziciDili(undefined), sanalYaziciDili('0'), sanalYaziciDili('zpl')]).toEqual(['tspl', 'zpl', null, null, null]);
+  it('ayarı: 1 TSPL, zpl203 ZPL, zpl300 çözünürlüğünü söylemeyen ZPL; başkası gerçek yazıcı', () => {
+    expect([sanalYaziciAyari('1'), sanalYaziciAyari('zpl203'), sanalYaziciAyari('zpl300'), sanalYaziciAyari(undefined), sanalYaziciAyari('0'), sanalYaziciAyari('zpl')]).toEqual([{ dil: 'tspl' }, { dil: 'zpl', dpm: 8 }, { dil: 'zpl', dpm: null }, null, null, null]);
+  });
+
+  it('300 dpi yazıcı kendini söyler; zpl300 ne adında ne yanıtında çözünürlük verir', async () => {
+    const tani = async (ayar: ConstructorParameters<typeof SanalYazici>[0]) => {
+      const v = new SanalYazici(ayar);
+      v.start();
+      const [z] = v.cihazlar();
+      const r = [z!.model, zplKimligi((await v.durum(z!.yol, ZPL_KIMLIK_SORUSU)).yanit), zplDurumu((await v.durum(z!.yol, DURUM_SORUSU.zpl)).yanit)?.kagitYok];
+      v.stop();
+      return r;
+    };
+    expect(await tani({ dil: 'zpl', dpm: 12 })).toEqual(['ZTC ZD421-300dpi ZPL', { model: 'ZD421-300dpi', dpm: 12 }, false]);
+    expect(await tani(sanalYaziciAyari('zpl300')!)).toEqual(['ZTC ZD421 ZPL', null, false]);
   });
 
   it('kendi dilinde yanıtlar: kimlik, durum, kapak ve kâğıt', async () => {

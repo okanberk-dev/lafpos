@@ -11,7 +11,7 @@ import { menudenKaldirildi } from '@shared/urun-kaynagi';
 import { EtiketOnizlemesi, EtiketResimleri } from '@/components/etiket/EtiketResmi';
 import { EtiketSatirlari, IndirimNotu, satirinEtiketleri, type UrunBilgisi } from '@/components/etiket/EtiketSatirlari';
 import { ETIKET_DURUM_KEY, IsKarti, YarimUyarisi } from '@/components/etiket/IsKarti';
-import { denemeSozu, dilSozu, useEtiketT } from '@/components/etiket/metin';
+import { denemeSozu, hazirlikSozu, useEtiketT } from '@/components/etiket/metin';
 import { UrunEkle } from '@/components/etiket/UrunEkle';
 import { YaziciKarti } from '@/components/etiket/YaziciKarti';
 import { SatisaDon } from '@/components/SatisaDon';
@@ -267,6 +267,7 @@ export default function EtiketPage() {
   const isAcik = is?.asama === 'suruyor' || is?.asama === 'bekliyor';
   const eksik = satirlar.some((s) => !bilgi.has(s.productId));
   const ayarlar = can('ayar.yonet');
+  const hazirlik = hazirlikSozu(yazici, ayarlar);
   // Neden, giderileceği yere götürür: uzun listede o yer ekranın dışındadır
   const engeller: [boolean, string, RefObject<HTMLDivElement | null>?][] = [
     [isAcik, t('etiket.once.is'), isAlani],
@@ -274,7 +275,7 @@ export default function EtiketPage() {
     [is?.asama === 'yarida', t('etiket.once.yarida'), isAlani],
     [!yazici.bagli, t('etiket.once.yazici'), yaziciAlani],
     [!!yazici.deneme, yazici.deneme ? t(denemeSozu(yazici.deneme, ayarlar)) : '', yaziciAlani],
-    [!yazici.dil, t(dilSozu(ayarlar)), yaziciAlani],
+    [!!hazirlik, hazirlik ? t(hazirlik) : '', yaziciAlani],
     [soruBekliyor, t('etiket.once.soru'), soruAlani],
     [n > IS_ETIKET_EN_COK, t('etiket.once.cok', { n: IS_ETIKET_EN_COK })],
   ];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RULO_HAZIR } from '@shared/etiket';
+import { baskiOlcusu, NOKTA_203, NOKTA_300, RULO_HAZIR } from '@shared/etiket';
 import { etiketCiz } from '@shared/etiket-cizim';
 import { DURUM_SORUSU, etiketBaytlari, tsplDurumu, tsplEtiket, tsplHizala, ZPL_KIMLIK_SORUSU, zplDurumu, zplEtiket, zplHizala, zplKimligi } from '@shared/etiket-dil';
 import type { Raster } from '@shared/raster';
@@ -11,20 +11,21 @@ const latin = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
 /** 16 × 2 nokta: ilk nokta ve ikinci satırın son baytı siyah */
 const R: Raster = { width: 16, height: 2, bits: Uint8Array.of(0x80, 0x00, 0x0d, 0xff) };
 const RULO = RULO_HAZIR['50x30'];
+const nokta = NOKTA_203;
 
 describe('etiket', () => {
   it('TSPL: ölçü, aralık, yön, koyuluk, ters çevrilmiş görüntü (0 siyah), kopya', () => {
-    const b = tsplEtiket(R, { rulo: RULO, kopya: 3, koyuluk: 'normal' });
+    const b = tsplEtiket(R, { rulo: RULO, nokta, kopya: 3, koyuluk: 'normal' });
     expect(metin(b)).toBe('SIZE 50 mm,30 mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\nDENSITY 8\r\nCLS\r\nBITMAP 0,0,2,2,0,\x7f\xff\xf2\x00\r\nPRINT 1,3\r\n');
     expect([...R.bits]).toEqual([0x80, 0x00, 0x0d, 0xff]);
   });
 
   it('ZPL: başka programdan kalan ayar sıfırlanır; ölçü görüntüden, aralıklı kâğıt, koyuluk, onaltılık görüntü (1 siyah), kopya', () => {
-    expect(metin(zplEtiket(R, { rulo: RULO, kopya: 3, koyuluk: 'normal' }))).toBe('^XA^MUD,200,200^MCY^JZY^JMA^LH0,0^LS0^PON^PMN^LRN^FWN,0^PW16^LL2^MNY^MD0^FO0,0,0^GFA,4,4,2,80000DFF^FS^PQ3^XZ');
+    expect(metin(zplEtiket(R, { rulo: RULO, nokta, kopya: 3, koyuluk: 'normal' }))).toBe('^XA^MUD,200,200^MCY^JZY^JMA^LH0,0^LS0^PON^PMN^LRN^FWN,0^PW16^LL2^MNY^MD0^FO0,0,0^GFA,4,4,2,80000DFF^FS^PQ3^XZ');
   });
 
   it('koyuluk iki dilde de açıktan koyuya artar; dil seçimi aynı baytları verir', () => {
-    const ist = (koyuluk: 'acik' | 'normal' | 'koyu') => ({ rulo: RULO_HAZIR['40x30'], kopya: 1, koyuluk });
+    const ist = (koyuluk: 'acik' | 'normal' | 'koyu') => ({ rulo: RULO_HAZIR['40x30'], nokta, kopya: 1, koyuluk });
     expect((['acik', 'normal', 'koyu'] as const).map((k) => metin(tsplEtiket(R, ist(k))).match(/DENSITY (\d+)/)![1])).toEqual(['5', '8', '12']);
     expect((['acik', 'normal', 'koyu'] as const).map((k) => metin(zplEtiket(R, ist(k))).match(/\^MD(-?\d+)/)![1])).toEqual(['-6', '0', '6']);
     expect(etiketBaytlari('tspl', R, ist('koyu'))).toEqual(tsplEtiket(R, ist('koyu')));
@@ -33,27 +34,35 @@ describe('etiket', () => {
 
   it('boyu tutmayan görüntü ve geçersiz kopya yazıcıya gitmez', () => {
     for (const f of [tsplEtiket, zplEtiket]) {
-      expect(() => f({ ...R, height: 3 }, { rulo: RULO, kopya: 1, koyuluk: 'normal' })).toThrow('boyu tutmuyor');
-      expect(() => f({ ...R, width: 12 }, { rulo: RULO, kopya: 1, koyuluk: 'normal' })).toThrow('boyu tutmuyor');
-      for (const kopya of [0, 1.5, Number.NaN]) expect(() => f(R, { rulo: RULO, kopya, koyuluk: 'normal' })).toThrow('en az 1');
+      expect(() => f({ ...R, height: 3 }, { rulo: RULO, nokta, kopya: 1, koyuluk: 'normal' })).toThrow('boyu tutmuyor');
+      expect(() => f({ ...R, width: 12 }, { rulo: RULO, nokta, kopya: 1, koyuluk: 'normal' })).toThrow('boyu tutmuyor');
+      for (const kopya of [0, 1.5, Number.NaN]) expect(() => f(R, { rulo: RULO, nokta, kopya, koyuluk: 'normal' })).toThrow('en az 1');
     }
   });
 
   it('hizalama: ölçü ve aralık, sonra boşluğu öğrenme komutu', () => {
     expect(metin(tsplHizala(RULO_HAZIR['58x40']))).toBe('SIZE 58 mm,40 mm\r\nGAP 2 mm,0 mm\r\nGAPDETECT\r\n');
-    expect(metin(zplHizala(R))).toBe('^XA^MUD,200,200^MCY^JZY^JMA^LH0,0^LS0^PON^PMN^LRN^FWN,0^PW16^LL2^MNY^XZ~JC');
+    expect(metin(zplHizala(R, { nokta }))).toBe('^XA^MUD,200,200^MCY^JZY^JMA^LH0,0^LS0^PON^PMN^LRN^FWN,0^PW16^LL2^MNY^XZ~JC');
+  });
+
+  it('300 dpi: yalnız ölçü birimi komutu değişir, etikette de hizalamada da', () => {
+    const ist = { rulo: RULO, kopya: 1, koyuluk: 'normal' } as const;
+    const beklenen = (b: Uint8Array) => metin(b).replace('^MUD,200,200', '^MUD,300,300');
+    expect(metin(zplEtiket(R, { ...ist, nokta: NOKTA_300 }))).toBe(beklenen(zplEtiket(R, { ...ist, nokta })));
+    expect(metin(zplHizala(R, { nokta: NOKTA_300 }))).toBe(beklenen(zplHizala(R, { nokta })));
   });
 
   it('ZPL: gerçek etiketin görüntüsü bayttan geri okununca aynısı; kalıcı kayda ve yazıcının kendi ayarına dokunan komut yok', () => {
-    for (const enCok of [null, 56]) {
-      const r = etiketCiz({ ad: 'Örnek Havlu', nitelik: 'Beyaz', fiyat: 95_000, eskiFiyat: 125_000, birim: '', barkod: '4006381333931', sku: null, para: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 } }, { rulo: RULO_HAZIR['60x40'], enCok });
-      const b = metin(zplEtiket(r, { rulo: RULO_HAZIR['60x40'], kopya: 2, koyuluk: 'koyu' }));
+    for (const [enCok, nokta, olcu] of [[null, NOKTA_203, [480, 320]], [56, NOKTA_203, [448, 320]], [null, NOKTA_300, [704, 472]], [54, NOKTA_300, [632, 472]]] as const) {
+      const o = baskiOlcusu({ rulo: '60x40', enCok, nokta });
+      const r = etiketCiz({ ad: 'Örnek Havlu', nitelik: 'Beyaz', fiyat: 95_000, eskiFiyat: 125_000, birim: '', barkod: '4006381333931', sku: null, para: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 } }, o);
+      const b = metin(zplEtiket(r, { ...o, kopya: 2, koyuluk: 'koyu' }));
       const [, en, boy] = b.match(/\^PW(\d+)\^LL(\d+)/)!;
-      expect([Number(en), Number(boy)]).toEqual([enCok ? 448 : 480, 320]);
+      expect([Number(en), Number(boy)]).toEqual(olcu);
       const [, n, toplam, satir, hex] = b.match(/\^GFA,(\d+),(\d+),(\d+),([0-9A-F]+)\^FS/)!;
       expect([Number(n), Number(toplam), Number(satir)]).toEqual([r.bits.length, r.bits.length, r.width / 8]);
       expect(Buffer.from(hex!, 'hex').equals(Buffer.from(r.bits))).toBe(true);
-      for (const komut of [b, metin(zplHizala(r))]) {
+      for (const komut of [b, metin(zplHizala(r, o))]) {
         expect(komut).not.toMatch(/\^(?:JU|MF|ML|CC|CD|CT|SZ1|JMB|MCN|MM|MT|PR|LT)|~(?!JC)|setvar/i);
         expect(komut.indexOf('^MUD')).toBeLessThan(komut.indexOf('^PW'));
       }

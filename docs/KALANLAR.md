@@ -89,7 +89,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   8. Mağazanın profilinde `etiket` özelliği var (panelden açılır).
 - **Zebra etiket yazıcıları modelinden tanınır, yazıldı** (0.110.0, göç yok; dal `zebra-her-modeli-tani`, #451; docs/05 §3
   "Zebra"): bağlı yazıcıya modeli ve çözünürlüğü sorulur, dar kafalı modelde etiket kafanın genişliğinde çizilir, her etiket
-  başka programdan kalan ayarı sıfırlar. 300 dpi henüz basılmaz (sonraki dilim). **Gerçek Zebra'da hiç denenmedi;** yalnız
+  başka programdan kalan ayarı sıfırlar. **Gerçek Zebra'da hiç denenmedi;** yalnız
   mağazada görülebilecekler:
   1. Yazıcının altındaki etiket: modeli, dpi'si, şeritli mi doğrudan termal mi.
   2. ZDesigner yazıcısı Windows'ta kuruluyken ama boştayken basıyor mu; kaldırılıp yazıcı yeniden takılınca Windows sürücüyü geri
@@ -108,6 +108,14 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   3. Panelde indirim ver, Ürünleri yenile: etiketteki fiyat kasada okutunca çıkan fiyat, yüzde panelin A4 etiketindeki.
   4. Kâğıt beklerken fiyatı değişen ürün: ekranın "eski fiyatla gönderildi" sayısı, çıkan etiketlerin sayısı. Yazıcıya
      gönderilmiş etiket geri alınamaz, ekran yalnız sayar.
+- **300 dpi Zebra yazıcılar, yazıldı** (0.115.0, göç yok; dal `etiket-300-dpi`, #457; docs/05 §3 "Çözünürlüğünü söylemeyen
+  yazıcı"): etiket ve önizleme yazıcının çözünürlüğünde çizilir; yazıcı söylemezse deneme etiketinden sonra sorulur.
+  **300 dpi kâğıtta hiç denenmedi;** yalnız gerçek yazıcıda görülebilecekler:
+  1. Cetvelle: 50 mm ruloda deneme etiketinin çerçevesi 47,4 mm geniş. 46,7 mm çıkarsa kafa milimetrede 12 noktadır:
+     `shared/etiket.ts` `NOKTA_300` düzeltilir.
+  2. Soruyu gören kişi doğru yanıtı buluyor mu: 203 dpi etiket 300 dpi kafada üçte iki boyda ve sol üstte çıkar, 300 dpi etiket
+     203 dpi kafada taşar.
+  3. 300 dpi TSPL yazıcıları (TSC TE300 gibi) hâlâ basılmaz; mağaza böyle bir yazıcı alırsa ayrı iştir.
 - **Etiket, sonraki dilimler:** yazıcıya gönderilmiş ama çıkmamış etiketlerin izlenmesi, fiyatı değişenlerin ve hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
   etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
 - **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
@@ -135,7 +143,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   bilir; panel seviye 3 konuştuğu sürece istekler 0.111.0'daki gibidir ve pencere nedenini yazar. Panelin 0.158.0'ı yayında olmadan
   birleşmez. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir". Kalan: panelde olup kasada eksik
   belgeyi geri getirme (#456).
-- **Sayfa açılırken okutulan barkod eksik okunmaz, yazıldı** (0.113.1, göç yok; dal `okutma-ve-kucukler`, #458; docs/03 §4j "Sayfa
+- **Sayfa açılırken okutulan barkod eksik okunmaz, yazıldı** (0.115.1, göç yok; dal `okutma-ve-kucukler`, #458; docs/03 §4j "Sayfa
   açılırken okutulan barkod"): kod bütün gelir ya da sesle ve sözle reddedilir. Yanında dar telefonda geçmiş günün başlığı ve
   sayımın kart satırı düğme ve kutuyla çakışmaz, silinen gün bir daha sorulmaz. Mağazanın gerçek okuyucusuyla açılışta bir okutma
   denenecek.

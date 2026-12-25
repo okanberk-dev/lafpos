@@ -4,12 +4,21 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.113.1 (25 Aralık 2026)
+## 0.115.1 (25 Aralık 2026)
 
 - Mağazada sayfa açılırken okuttuğunuz barkod eksik okunmaz: ya olduğu gibi gelir ya da kasa ses çıkarıp yeniden okutmanızı
   ister. Satış, etiket, iade, stok, sayım ve mal kabul ekranlarında geçerlidir.
 - Dar telefonda geçmiş günün başlığı "WhatsApp için kopyala" düğmesinin altında kalmaz; kasa sayımında kart ve mobil para
   satırının sistem tutarı kutuyla çakışmaz.
+
+## 0.115.0 (25 Aralık 2026)
+
+- 300 dpi Zebra etiket yazıcıları da etiket basar; yazılar ve barkod daha keskin çıkar. Ekrandaki önizleme yazıcının
+  çözünürlüğünde çizilir, çıkacak etiketin aynısıdır. 600 dpi yazıcılar ve Zebra dışındaki 300 dpi yazıcılar desteklenmez.
+- Yazıcı çözünürlüğünü kendisi söylemezse deneme etiketinden sonra etiketin nasıl çıktığı sorulur: "Düzgün", "Çerçeve küçük
+  kaldı", "Çerçeve taştı" ya da "Düzgün değil". Gerekirse etiket öbür çözünürlükte yeniden basılır. Çözünürlüğü
+  bilinmeyen yazıcıya ürün etiketi, siz yanıtlayana kadar basılmaz.
+- Yazıcı kartında bağlı Zebra'nın çözünürlüğü yazar.
 
 ## 0.113.0 (25 Aralık 2026)
 
