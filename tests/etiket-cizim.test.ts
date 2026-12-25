@@ -203,15 +203,39 @@ describe('yerleşim', () => {
     expect(metinler(etiket({ ad: '  Kupa\n mavi ' }), '50x30', 'ad')).toEqual(['Kupa mavi']);
   });
 
-  it('35 harfli ad 40x30 etikette tam yazar: yedi haneli fiyatta, beş ve altı haneli metre fiyatında; iki etikette de', () => {
-    const ad = 'Satin Stripe Duvet Cover Set Queen5';
-    expect(ad).toHaveLength(35);
-    for (const [fiyat, birim] of [[1_104_200, ''], [110_499_200, ''], [1_104_200, '/ m'], [11_004_200, '/ m']] as const)
-      for (const eskiFiyat of [null, Math.round(fiyat * 1.2)]) {
-        const e = etiket({ ad, fiyat, birim, eskiFiyat });
-        const y = etiketYerlesimi(e, OLCU['40x30']);
-        expect([metinler(e, '40x30', 'ad').join(' '), y.kisaldi, y.dusen], `${fiyat} ${birim} ${eskiFiyat}`).toEqual([ad, false, []]);
-      }
+  /** Etiketteki ad tam mı, düşen parça var mı; satış fiyatının yazı boyu (em, nokta) */
+  const adVeFiyat = (e: Etiket, boy: RuloBoyu) => {
+    const y = etiketYerlesimi(e, OLCU[boy]);
+    return { ad: metinler(e, boy, 'ad').join(' '), kisaldi: y.kisaldi, dusen: y.dusen, em: Math.max(...y.kutular.find((k) => k.tur === 'fiyat')!.yazilar.map((x) => x.boy)) };
+  };
+
+  it('35 harfli ad 40x30 etikette tam yazar: yedi haneli fiyatta, beş ve altı haneli metre fiyatında; aksanlı, büyük harfli ve kuyruklu renkte, iki etikette de', () => {
+    for (const ad of ['Satin Stripe Duvet Cover Set Queen5', 'Örgü Desenli Çift Kişilik Battaniye', 'Quilted Playful Jungle Baby Gym Rug'])
+      for (const nitelik of ['Beyaz · 200x220', 'Çağla · 70x140', 'Grey · 200x220'])
+        for (const [fiyat, birim] of [[1_104_200, ''], [110_499_200, ''], [1_104_200, '/ m'], [11_004_200, '/ m']] as const)
+          for (const eskiFiyat of [null, Math.round(fiyat * 1.2)]) {
+            expect(ad).toHaveLength(35);
+            const y = adVeFiyat(etiket({ ad, nitelik, fiyat, birim, eskiFiyat }), '40x30');
+            expect([y.ad, y.kisaldi, y.dusen], `${ad} ${nitelik} ${fiyat} ${birim} ${eskiFiyat}`).toEqual([ad, false, []]);
+          }
+  });
+
+  it('iki satır fiyatı küçültüyorsa ad kısalmaz, yazısı küçülür: 50x30 indirim etiketinde 35 ile 41 harf arası adlar tam, fiyat eşiğin üstünde', () => {
+    const ADLAR_UZUN = ['Embroidered Cotton Duvet Cover Set King', 'Quilted Waterproof Mattress Protector Jug', 'Çiğdem Desenli Çift Kişilik Nevresim Ağ', 'HEAVY WAFFLE BATH TOWEL SET QUEEN Ş'];
+    for (const ad of ADLAR_UZUN)
+      for (const nitelik of ['White · 200x220', 'Grey · 200x220', 'Çağla · 70x140'])
+        for (const [fiyat, eskiFiyat] of [[110_499_200, 130_000_000], [1_104_200, 1_299_000]] as const) {
+          const y = adVeFiyat(etiket({ ad, nitelik, fiyat, eskiFiyat }), '50x30');
+          expect([y.ad, y.kisaldi, y.dusen], `${ad} ${nitelik} ${fiyat}`).toEqual([ad, false, []]);
+          expect(y.em).toBeGreaterThanOrEqual(56);
+        }
+    // Yer varken yazı küçülmez: aynı ad ürün etiketinde iki satırda ve en büyük boyunda
+    const adYazilari = (eskiFiyat: number | null) =>
+      etiketYerlesimi(etiket({ ad: ADLAR_UZUN[0]!, nitelik: 'White · 200x220', fiyat: 1_104_200, eskiFiyat }), OLCU['50x30'])
+        .kutular.filter((k) => k.tur === 'ad')
+        .map((k) => k.yazilar[0]!.boy);
+    expect(adYazilari(null)).toEqual([26, 26]);
+    expect(adYazilari(1_299_000)[0]).toBeLessThan(26);
   });
 
   it('adın ikinci satırı satış fiyatını eşiğin altına indirmez: iki satırda rakam en az 5,4 mm (indirimde 5,1) ya da ene sığan kadar', () => {

@@ -8,9 +8,9 @@ import type { Raster } from './raster';
  * Rulo etiketin yerleşimi ve 1 bitlik çizimi. Tek yerleşim, ölçüden hesaplanır; yazıcıya giden görüntü ekrandaki önizlemenin
  * aynısıdır. Yukarıdan aşağıya: ad, renk ve ebat, üstü çizili eski fiyat ile indirim rozeti, satış fiyatı ve birimi, barkod,
  * haneleri. Bütün ölçüler tam nokta (8 nokta/mm). İndirim etiketinde alçak ruloda çizgiler kısalır, yer satış fiyatına kalır.
- * Tek satıra sığmayan ad, fiyatı küçültmüyorsa ikinci satıra iner. Yer daralırsa önce rozet, sonra renk ve ebat düşer; fiyat ve barkod sessizce
- * düşmez: barkod çizilemezse nedeni `barkodNedeni`'ndedir ve kod yazıyla basılır; o da sığmazsa `kodKisaldi`. Saf: DOM'a ve
- * Node'a bağlı değil
+ * Tek satıra sığmayan ad ikinci satıra iner; fiyat eşiğin altına inecekse önce adın yazısı küçülür. Yer daralırsa önce rozet,
+ * sonra renk ve ebat düşer; fiyat ve barkod sessizce düşmez: barkod çizilemezse nedeni `barkodNedeni`'ndedir ve kod yazıyla
+ * basılır; o da sığmazsa `kodKisaldi`. Saf: DOM'a ve Node'a bağlı değil
  */
 
 const nokta = (mm: number) => Math.round(mm * NOKTA_MM);
@@ -93,15 +93,20 @@ function yaziKutusu(tur: KutuTuru, metin: string, boy: number, kalin: boolean): 
   return { tur, x: YAN_KENAR, y: 0, en: yaziEni(metin, kalin, boy), boy: ust + b.alt, yazilar: [{ metin, x: 0, y: ust, boy, kalin }] };
 }
 
-/** Ad: tek satırda sığana dek küçülür; sığmazsa izin verilen satıra bölünür, yine sığmazsa ortasından kısalır */
-function adKutulari(ad: string, en: number, enBuyuk: number, satir: number): { kutular: EtiketKutusu[]; kisaldi: boolean } {
+/**
+ * Ad: tek satırda sığana dek küçülür; sığmazsa izin verilen satıra bölünür, yine sığmazsa ortasından kısalır. İki satırda
+ * `yer`e (fiyata kalan yer) sığan en büyük yazı seçilir
+ */
+function adKutulari(ad: string, en: number, enBuyuk: number, satir: number, yer: (kutular: EtiketKutusu[]) => boolean): { kutular: EtiketKutusu[]; kisaldi: boolean } {
   if (!ad) return { kutular: [], kisaldi: false };
   for (let n = 1; n <= satir; n++)
     for (let boy = enBuyuk; boy >= AD_EN_AZ; boy--) {
       // Bölmeden önce kaba ölçü: toplam genişliği satırlara sığmayan ad bölünerek de sığmaz (uzun adda bölmek pahalı)
       if (yaziEni(ad, true, boy) > n * en + n * boy) continue;
       const s = satirlaraBol(ad, en, Infinity, (m) => yaziEni(m, true, boy));
-      if (s.length <= n) return { kutular: s.map((m) => yaziKutusu('ad', m, boy, true)), kisaldi: false };
+      if (s.length > n) continue;
+      const kutular = s.map((m) => yaziKutusu('ad', m, boy, true));
+      if (n === 1 || yer(kutular)) return { kutular, kisaldi: false };
     }
   return { kutular: satirlaraBol(ad, en, satir, (m) => yaziEni(m, true, AD_EN_AZ)).map((m) => yaziKutusu('ad', m, AD_EN_AZ, true)), kisaldi: true };
 }
@@ -239,14 +244,18 @@ export function etiketYerlesimi(e: Etiket, o: BaskiOlcusu): EtiketYerlesimi {
   let fiyatEnle = FIYAT_EN_COK;
   while (fiyatEnle > 1 && fiyatKutusu(e.fiyat, e.birim, para, fiyatEnle).en > ic) fiyatEnle--;
   const dene = (nitelikVar: boolean, satir: number) => {
-    const ad = adKutulari(duz(e.ad), ic, olcu.ad, satir);
     const kisa = nitelikVar ? nitelikKisalt(nitelik, ic, (m) => yaziEni(m, false, olcu.nitelik)) : '';
     const nit = kisa ? yaziKutusu('nitelik', kisa, olcu.nitelik, false) : null;
-    const adBoyu = ad.kutular.length ? yuksek(ad.kutular, AD_ARASI) - AD_ARASI + SATIR_ARASI : 0;
-    const fiyatUstu = UST_KENAR + adBoyu + (nit ? nit.boy + SATIR_ARASI : 0) + (eskiBoyu ? eskiBoyu + SATIR_ARASI : 0);
-    let boy = fiyatEnle;
-    while (boy > 1 && fiyatKutusu(e.fiyat, e.birim, para, boy).boy > fiyatAlti - fiyatUstu) boy--;
-    return { ad, nit, fiyatUstu, boy, kisaldi: ad.kisaldi || kisa !== (nitelikVar ? nitelik : ''), yeter: boy >= Math.min(ad.kutular.length > 1 ? FIYAT_IKI_SATIRDA[tur] : FIYAT_EN_AZ, fiyatEnle) };
+    /** Ad bu kutularla basılınca fiyatın üstü ve sığan en büyük yazısı */
+    const fiyatYeri = (ad: EtiketKutusu[]) => {
+      const adBoyu = ad.length ? yuksek(ad, AD_ARASI) - AD_ARASI + SATIR_ARASI : 0;
+      const fiyatUstu = UST_KENAR + adBoyu + (nit ? nit.boy + SATIR_ARASI : 0) + (eskiBoyu ? eskiBoyu + SATIR_ARASI : 0);
+      let boy = fiyatEnle;
+      while (boy > 1 && fiyatKutusu(e.fiyat, e.birim, para, boy).boy > fiyatAlti - fiyatUstu) boy--;
+      return { fiyatUstu, boy, yeter: boy >= Math.min(ad.length > 1 ? FIYAT_IKI_SATIRDA[tur] : FIYAT_EN_AZ, fiyatEnle) };
+    };
+    const ad = adKutulari(duz(e.ad), ic, olcu.ad, satir, (k) => fiyatYeri(k).yeter);
+    return { ad, nit, ...fiyatYeri(ad.kutular), kisaldi: ad.kisaldi || kisa !== (nitelikVar ? nitelik : '') };
   };
   const denemeler: [boolean, number][] = [...(nitelik ? ([[true, 2], [true, 1]] as [boolean, number][]) : []), [false, 2], [false, 1]];
   let s = dene(...denemeler[0]!);
