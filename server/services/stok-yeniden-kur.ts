@@ -32,7 +32,8 @@ export interface UrunDegisimi {
   sonra: number;
   /**
    * `satis`: satışları silindi, adet geri geldi; `sayim`: bir sayımın farkı düzeltildi; `sifirlandi`: sayılmadığı için
-   * sıfırlanması gereken ürün; `degismedi`: adet aynı, yalnız rafa bakılacak
+   * sıfırlanması gereken ürün (ikisinde de o sayımdan sonraki yerine belge geri geldiyse `satis`, önizlemede `belge`);
+   * `degismedi`: adet aynı, yalnız rafa bakılacak
    */
   neden: 'satis' | 'sayim' | 'sifirlandi' | 'degismedi';
   /** Kasanın verisi karar vermeye yetmedi: adet kendiliğinden düzeltilmedi, rafta sayılmalı */
@@ -227,9 +228,10 @@ export function defteriYenidenKur(t: Tx, islem: DefterIslemi, now: number): Yeni
   const asan = sayimAsanlar(t, once, silinen);
   // Sayımı düzeltmeyen bir sürüm gün silmişse ondan önceki sayımların beklenen adedi artık bilinmez; arşivle onarılan hariç
   const bozan = once.belgeler.some((b) => b.kind === 'sayim') ? bozanSilmeler(t) : () => [];
+  const bozulan = new Set(once.belgeler.filter((b) => b.kind === 'sayim' && bozan(b).length).map((b) => b.panelDocId));
   const eklenen = islem.belgeler ?? [];
 
-  const s = sayimlariDuzelt(once, { silinen: ids, eklenen, arsiv: islem.arsiv });
+  const s = sayimlariDuzelt(once, { silinen: ids, eklenen, arsiv: islem.arsiv, bozuk: bozulan });
 
   const liste = [...ids];
   let n = 0;
@@ -253,20 +255,27 @@ export function defteriYenidenKur(t: Tx, islem: DefterIslemi, now: number): Yeni
   const belgeler = [...once.belgeler, ...s.belgeler];
   const yeri = new Map(belgeler.map((b) => [b.panelDocId, b.detail?.yer ?? null]));
   const anahtarlar = (l: Iterable<{ yer: DefterYeri; productId: string }>) => new Set([...l].map((x) => yerAnahtari(x.yer, x.productId)));
-  const duzeltilen = anahtarlar(s.degisen.map((d) => ({ yer: hareket.get(d.id)!.locationId, productId: hareket.get(d.id)!.productId })));
-  const sifirlanan = anahtarlar(s.eklenen.map((h) => ({ yer: h.locationId, productId: h.productId })));
-  const bozulan = new Set(once.belgeler.filter((b) => b.kind === 'sayim' && bozan(b).length).map((b) => String(b.panelDocId)));
+  const sirasi = new Map(belgeleriSirala(sonra).map((b, i) => [b.panelDocId, i]));
+  const gelen = s.eklenen.filter((h) => h.qty !== 0 && kayit.has(Number(h.ref)));
+  const gelenVar = (belge: number, productId: string, yer: DefterYeri, sonradan: boolean) =>
+    gelen.some((h) => h.productId === productId && h.locationId === yer && Math.sign(sirasi.get(Number(h.ref))! - sirasi.get(belge)!) === (sonradan ? 1 : -1));
+  /** Adedi sayım belirledi: ondan sonraki yerine geri konan bir belge yoksa */
+  const sayimdan = (l: { belge: number; yer: DefterYeri; productId: string }[]) => anahtarlar(l.filter((x) => !gelenVar(x.belge, x.productId, x.yer, true)));
+  const duzeltilen = sayimdan(
+    s.degisen.map((d) => {
+      const m = hareket.get(d.id)!;
+      return { belge: Number(m.ref), yer: m.locationId, productId: m.productId };
+    }),
+  );
+  const sifirlanan = sayimdan(s.sifirlanan.map((x) => ({ belge: x.belge, yer: yeri.get(x.belge) ?? null, productId: x.productId })));
   const onarimda = new Map([...(islem.arsiv ?? [])].map(([id, k]) => [String(id), new Set(k.supheli)]));
   const belirsiz = anahtarlar([
     ...s.belirsiz.map((x) => ({ yer: yeri.get(x.belge) ?? null, productId: x.productId })),
     ...ayrintisizBelirsizler(once, sonra),
-    ...once.hareketler.filter((m) => m.ref !== null && !SATIS.has(m.type) && (onarimda.get(m.ref)?.has(m.productId) ?? bozulan.has(m.ref))).map((m) => ({ yer: m.locationId, productId: m.productId })),
+    ...once.hareketler.filter((m) => m.ref !== null && !SATIS.has(m.type) && (onarimda.get(m.ref)?.has(m.productId) ?? bozulan.has(Number(m.ref)))).map((m) => ({ yer: m.locationId, productId: m.productId })),
   ]);
   const panelSifirladi = new Map((islem.belgeler ?? []).map((b) => [b.belge.panelDocId, b.sifirlanan]));
   const rafaBak = anahtarlar([...[...asan].map((productId) => ({ yer: null, productId })), ...s.sifirlanan.filter((x) => !x.kesin && !panelSifirladi.get(x.belge)?.has(x.productId)).map((x) => ({ yer: yeri.get(x.belge) ?? null, productId: x.productId }))]);
-  const sirasi = new Map(belgeleriSirala(sonra).map((b, i) => [b.panelDocId, i]));
-  const gelen = s.eklenen.filter((h) => h.qty !== 0 && kayit.has(Number(h.ref)));
-  const geriGeldi = (belge: number, productId: string, yer: DefterYeri) => gelen.some((h) => h.productId === productId && h.locationId === yer && sirasi.get(Number(h.ref))! < sirasi.get(belge)!);
   const eski = yerlere(onceki);
   const yeni = yerlere(yazilan);
   const degisimler: UrunDegisimi[] = [];
@@ -291,7 +300,7 @@ export function defteriYenidenKur(t: Tx, islem: DefterIslemi, now: number): Yeni
     degisimler,
     sifirlanan: s.sifirlanan
       .filter((x) => !kayit.has(x.belge))
-      .map((x) => ({ belge: x.belge, productId: x.productId, yer: yeri.get(x.belge) ?? null, adet: -x.qty, geri: geriGeldi(x.belge, x.productId, yeri.get(x.belge) ?? null) })),
+      .map((x) => ({ belge: x.belge, productId: x.productId, yer: yeri.get(x.belge) ?? null, adet: -x.qty, geri: gelenVar(x.belge, x.productId, yeri.get(x.belge) ?? null, false) })),
     belirsizSayimlar: new Set(s.belirsiz.map((x) => x.belge)),
     ...panelDuzeltmeleri(t, { ...once, belgeler }, [...s.degisen.map((d) => ({ ...hareket.get(d.id)!, qty: d.qty })), ...s.eklenen], s.denetim),
   };

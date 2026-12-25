@@ -3814,7 +3814,10 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   sayılan adet yalnız üç koşul birden tutunca kullanılır (`arsivKarari`); kasanın kendi ayrıntısı yokken, bugünkü ürününün
   belgede hareketi olmayan reddedilen satır başka ürünün satırı sayılabilir, o ürünler listelenir. Onarımda arşivin bir
   satırı bugün hiçbir ürüne bağlanmıyorsa ya da ayrıntı panelden dolmuşsa sıfırlama satırı eklenmez, adedi 0 olmayan
-  satırsız ürünler `belirsiz` listesinde döner. `tests/stok-sayim-duzelt.test.ts` sonucu bağımsız bir yeniden oynatmayla karşılaştırır.
+  satırsız ürünler `belirsiz` listesinde döner. Altındaki gün sayım düzeltilmeden silinmiş ve arşiv kararı olmayan "sıfırla" kararlı
+  sayımda (denemeyi bitirme, gün silme) hiçbir adet değişmez; sayımın satırlarıyla birlikte, kapsamdaki satırsız ve beklenen
+  adedi 0'dan farklı ürünler de listelenir (o yerde sonradan sayılmadıysa): sayım onları bulmamış, adet silmeden sonra ortaya
+  çıkmıştır. `tests/stok-sayim-duzelt.test.ts` sonucu bağımsız bir yeniden oynatmayla karşılaştırır.
 - **Eksik belgeleri geri getirme (0.114.0; göç ve profil seviyesi yok):** panelde bu kasanın uyguladığı görünen, kasada olmayan belgeler Yönetim ›
   Stok'tan geri konur (`server/services/stok-geri-getir.ts`; uçlar `GET /api/stock/geri-getir`, `POST …/onizle`, `POST …`).
   Yalnız patron, kendi PIN'iyle, mağaza stoğu açıkken; gün açıkken de. Konuşulan seviye 4'ün altında liste `acik: false` döner,
@@ -3824,20 +3827,25 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
     geri gelmez. Başka kasanın uyguladığı belge listelenmez.
   - **Yeniden girilmiş mal** (`tekrarOlabilir`; `server/services/stok-yeniden-yazilan.ts`): belge kasada yokken bir mal kabul aynı
     ürünü yazmışsa satır uyarıyla ve seçilmemiş gelir; belgenin türüne bakılmaz, sayım ve transfer de. Aynı türden mal kabul ürünü
-    başka olsa da, çıkış ve transfer aynı ürünün aynı türden belgesiyle sayılır. Hangisi eksikse o işaretlenir, ikisi de eksikse
-    eskisi; işaretlenen belgenin ürününü yazıp onunla birlikte kasada durmuş belgeler de. Sonradan yapılmış (kasada duran ya da
-    seçili gelen) bir sayım ürünü o yerde tutuyorsa öncekiler sonucu değiştirmez, işaretlenmez.
+    başka olsa da, çıkış ve transfer aynı ürünün aynı türden belgesiyle sayılır. Mal başka yere girilip taşınmış da olabilir:
+    eski mal kabulün ya da sayımın yazdığı yere aynı ürünü getiren transfer de sayılır. Hangisi eksikse o işaretlenir, ikisi de
+    eksikse eskisi; işaretlenen belgenin ürününü yazıp onunla birlikte kasada durmuş belgeler de. Sonradan yapılmış (kasada
+    duran ya da seçili gelen) bir sayım ürünü eski belgenin yazdığı her yerde tutuyorsa öncekiler sonucu değiştirmez,
+    işaretlenmez; malın yalnız yeniden girildiği yerin sayılmış olması yetmez.
   - **Belge günlüğü** (`geri-yukle/stok-belgeleri.json`, veri klasöründe; `server/services/stok-belge-gunlugu.ts`): hangi belgelerin
     kasada birlikte durduğu. Veritabanı yedeğe dönünce içindeki kayıt da döner, bu yüzden dışında durur. Belge uygulanınca, geri
     getirmeden sonra ve açılışta yazılır; stok tutmayan kasada yoktur, yazılamazsa stok işlemi durmaz. Günlüğün bilmediği belgede
-    denetim kaydındaki bitirme ve geri yüklemeler ile panelin deneme işareti geçerlidir; ikisi de geri yüklemeyle gitmiş belgede
-    uyarı verilir.
+    denetim kaydındaki bitirme ve geri yüklemeler ile panelin deneme işareti geçerlidir; ikisi de kasada olmayan
+    belgelerin birlikte durup durmadığı bilinmiyorsa çakışma sayılır, işaretlenenle birlikte durmuş sayılır ve sayım kayıptan
+    sonra yapılmış sayılmaz.
   - **Eski anlar ve sıra:** `applied_at`, panelde yazan uygulama anının kasada duran en yakın belgenin farkıyla çevrilmişi; panelin
     sırası korunur. `sira`, stoğu boşaltan bitirmeden önceki belgede 0, öbürlerinde uygulandığı ana göre. Kasanın
     saati arada geri alınmışsa aradaki belgelerin anı sonraki belgenin farkıyla çevrilir, öncekinden sonra durduklarını `sira`
     söyler: hiçbir belge, panelde kendisinden sonra uygulanıp kasada duran belgeyi geçmez. Geri konan sayımda
     raftaki adet sayılan adettir ve sayılmayan her ürün sıfırlama adayıdır (`detail.kaynak: "geri"`); kasadaki sonraki sayımlar
     aynı döngüde yeniden hesaplanır. Sonraki sayımın sıfırladığı ürünler önizlemede adıyla yazar (`sifirlanan`).
+    Değişen adedin nedeni (`neden`): sayımın sıfırladığı ürün `sifirlandi`, farkı yeniden hesaplanan `sayim`; o sayımdan sonraki
+    yerine mal getiren ya da hiç sayılmayan ürün `belge`.
   - **Onarım:** altındaki bir gün sayım düzeltilmeden silinmiş sayımlar aynı işlemde arşivle onarılır (`arsivKarari`, üç koşul
     birden; tutmazsa defter kalır ve ürün listelenir), belge seçilmese de. Onarılan sayım denetim kaydına yazılır ve bir daha onarılmaz.
     Satışı ve iadesi olmayan günün ve sayımdan sonra açılan günün silinmesi sayımı bozmuş sayılmaz (`bozanSilmeler`; sayıları

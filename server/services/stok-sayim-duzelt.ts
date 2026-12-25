@@ -346,6 +346,8 @@ export interface DefterDegisikligi {
   eklenen?: readonly EklenenBelge[];
   /** Panelin arşivine göre karar (belge numarasına göre; yalnız onarımda) */
   arsiv?: ReadonlyMap<number, ArsivKarari>;
+  /** Altındaki bir gün, sayımı düzeltmeyen bir sürümle silinmiş sayımlar; arşiv kararı olan onarılır, olmayanın adedi kalır */
+  bozuk?: ReadonlySet<number>;
 }
 
 export type YeniHareket = Omit<DefterHareketi, 'id'>;
@@ -371,7 +373,8 @@ export interface SayimDuzeltmesi {
   /**
    * Verinin karar veremediği, rafta bakılması gereken ürünler: 0 adetlik hareketinin sayım olup olmadığı anlaşılmayan ve bu
    * değişiklikten etkilenen; satırı ona sayımdan sonra bağlanmış olabilen sessiz ürün; onarımda, arşivin bir satırı
-   * bağlanamadığı ya da ayrıntı bugünkü katalogdan geldiği için sıfırlama satırı eklenmeyen (sonradan sayılmadıysa)
+   * bağlanamadığı ya da ayrıntı bugünkü katalogdan geldiği için sıfırlama satırı eklenmeyen (sonradan sayılmadıysa); altı
+   * bozulmuş ve onarılmayan "sıfırla" kararlı sayımda, satırı olmadan adedi 0'dan farklı görünen (sonradan sayılmadıysa)
    */
   belirsiz: { belge: number; productId: string }[];
   /** Sonuç yazıldıktan sonra `duzeltmeyiDenetle`'ye verilir */
@@ -379,7 +382,7 @@ export interface SayimDuzeltmesi {
 }
 
 /** Sayımların defterde bugün belirlediği adetler: satırların raftaki adedi ve sessiz ürünler (değişiklikten önce) */
-function sayimlariOku(d: Defter, once: readonly SiraliBelge[], arsivler?: ReadonlyMap<number, ArsivKarari>) {
+function sayimlariOku(d: Defter, once: readonly SiraliBelge[], arsivler?: ReadonlyMap<number, ArsivKarari>, bozuklar?: ReadonlySet<number>) {
   const onceAkis = new Akis(d.hareketler, once);
   const satirlar = new Map<string, DefterHareketi[]>();
   for (const m of d.hareketler) {
@@ -427,7 +430,9 @@ function sayimlariOku(d: Defter, once: readonly SiraliBelge[], arsivler?: Readon
     // Onarımda, bugünkü katalogla bağlanan ayrıntı ürünün sayım günü kapsamda olduğunun kanıtı değildir: dışarıda bırakılmış
     // olabilir. Adedi kalır, ürün listelenir
     const kanitsiz = !!arsiv?.onarim && b.detail!.kaynak === 'panel';
-    sessiz.set(b.panelDocId, { aday: (id) => aday(id) && !hareketli.has(id) && !konusan.has(id), ekle: (id) => !kanitsiz && !arsiv?.eksik && !supheli.has(id) });
+    // Altı bozulmuş, arşivle onarılmayan sayımda ürünün adedi sayımda 0 iken bugün başka görünüyor olabilir: listelenir
+    const kayip = !arsiv && !!bozuklar?.has(b.panelDocId);
+    sessiz.set(b.panelDocId, { aday: (id) => aday(id) && !hareketli.has(id) && (kayip || !konusan.has(id)), ekle: (id) => !kanitsiz && !arsiv?.eksik && !supheli.has(id) && !konusan.has(id) });
   });
   /** Sayımın, ürünün adedini belirleyen satırı (belge ürüne tek hareket yazar) */
   const belirleyen = new Map<string, DefterHareketi>();
@@ -477,7 +482,7 @@ export function sayimlariDuzelt(d: Defter, degisiklik: DefterDegisikligi): Sayim
   for (const m of d.hareketler) if (silinen.has(m.id) && BELGE_TURLERI.has(m.type)) throw new Error(`Belge hareketi silinemez: ${m.id}`);
   const once = belgeleriSirala(d);
   // 1. Değişiklikten önce: raftaki adetler ve sessiz ürünler
-  const { satirlar, raf, kuskulu, sessiz, belirleyen } = sayimlariOku(d, once, degisiklik.arsiv);
+  const { satirlar, raf, kuskulu, sessiz, belirleyen } = sayimlariOku(d, once, degisiklik.arsiv, degisiklik.bozuk);
 
   // 2. Değişiklik
   const yeniBelgeler: SiraliBelge[] = [];

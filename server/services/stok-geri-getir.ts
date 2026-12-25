@@ -197,6 +197,7 @@ function kasadakiler(d: Defter): Omit<GirilenBelge, 'at'>[] {
   const adet = defterdekiSayimlar(d);
   const mal = new Map(d.belgeler.map((b) => [String(b.panelDocId), new Map<string, Set<BelgeYeri>>()]));
   const sayim = new Set(d.belgeler.flatMap((b) => (b.kind === 'sayim' ? [String(b.panelDocId)] : [])));
+  const varis = new Map(d.hareketler.flatMap((m) => (m.type === 'transfer' && m.qty > 0 && m.ref !== null ? [[m.ref, m.locationId] as const] : [])));
   for (const m of d.hareketler) {
     const l = mal.get(m.ref ?? '');
     if (!l || (sayim.has(m.ref!) && !((adet(Number(m.ref), m.productId, m.locationId)?.adet ?? 0) > 0))) continue;
@@ -208,6 +209,7 @@ function kasadakiler(d: Defter): Omit<GirilenBelge, 'at'>[] {
     eksik: false,
     hazir: true,
     mal: mal.get(String(b.panelDocId))!,
+    ...(varis.has(String(b.panelDocId)) ? { varis: varis.get(String(b.panelDocId))! } : {}),
     ...(b.kind === 'sayim' ? { tutar: (p: string, yer: BelgeYeri) => adet(b.panelDocId, p, yer)?.an ?? null } : {}),
   }));
 }
@@ -216,9 +218,9 @@ function kasadakiler(d: Defter): Omit<GirilenBelge, 'at'>[] {
  * Seçili gelmeyecek eksik belgeler. Bir belge uygulanırken öncekinin kasada olmadığı şuralardan anlaşılır:
  * 1. ikisi bir dönemde birlikte durduysa kasadaydı; yenisi önceki yokken uygulandıysa değildi (belge günlüğü);
  * 2. yenisi bu veritabanında uygulanmış, önceki bu veritabanında yok;
- * 3. aralarında stoğu boşaltan bitirme ya da (önceki eksikse) geri yükleme var;
+ * 3. aralarında stoğu boşaltan bitirme var;
  * 4. kasa hâlâ denemede, panelde önceki deneme belgesi, yenisi gerçek: bu veritabanı denemenin bitişinden eski;
- * 5. ikisi de geri yüklemeyle gitmiş, günlük o günleri bilmiyor: arada başka bir geri yükleme olmuş olabilir, uyarılır
+ * 5. ikisi de kasada yok, öncekinden sonra geri yükleme olmuş, günlük o günleri bilmiyor: birlikte durdular mı bilinmiyor (null)
  */
 function yenidenGirilmisler(t: Tx, arsiv: PanelArsivi, eksik: readonly { ham: ArsivBelgesi; o: OnayliBelge | null; at: number; konan: GeriKonanBelge | null }[], h: UrunHaritasi, denemede: boolean): Set<number> {
   const d = defteriOku(t);
@@ -229,7 +231,7 @@ function yenidenGirilmisler(t: Tx, arsiv: PanelArsivi, eksik: readonly { ham: Ar
     ...eksik.flatMap(({ ham, o, at, konan }): GirilenBelge[] => {
       if (!o) return [];
       const sayim = konan?.belge.detail ? geriKonacakSayim(konan.belge.detail) : null;
-      return [{ id: o.id, tur: o.tur, at, eksik: true, hazir: konan !== null, mal: belgeninMali(ham, o, h), ...(sayim ? { tutar: (p: string, yer: BelgeYeri) => sayim(p, yer)?.an ?? null } : {}) }];
+      return [{ id: o.id, tur: o.tur, at, eksik: true, hazir: konan !== null, mal: belgeninMali(ham, o, h), ...(o.tur === 'transfer' ? { varis: o.hedefDepo } : {}), ...(sayim ? { tutar: (p: string, yer: BelgeYeri) => sayim(p, yer)?.an ?? null } : {}) }];
     }),
   ].sort((a, b) => {
     const [x, y] = [panelde.get(a.id), panelde.get(b.id)];
@@ -244,15 +246,14 @@ function yenidenGirilmisler(t: Tx, arsiv: PanelArsivi, eksik: readonly { ham: Ar
     yuklenen.push(...gunluk.eski.yuklenen);
   }
   const geriGelen = geriGelenler(t);
-  const arada = (l: readonly number[], x: GirilenBelge, y: GirilenBelge) => l.some((g) => x.at <= g && g < y.at);
   return yenidenYazilanlar(belgeler, (x, y) => {
     if (donemler.some((n) => n.hepsi.has(x.id) && n.hepsi.has(y.id))) return false;
     if (donemler.some((n) => n.sonra.has(y.id))) return true;
     const yenidenGeldi = y.eksik || geriGelen.has(y.id);
     if (x.eksik && !yenidenGeldi) return true;
-    if (arada(bosaltan, x, y) || (x.eksik && arada(yuklenen, x, y))) return true;
+    if (bosaltan.some((g) => x.at <= g && g < y.at)) return true;
     if (denemede && y.eksik && panelde.get(x.id)?.egitim === true && panelde.get(y.id)?.egitim === false) return true;
-    return x.eksik && yuklenen.some((g) => g >= y.at);
+    return x.eksik && yuklenen.some((g) => g >= x.at) ? null : false;
   });
 }
 

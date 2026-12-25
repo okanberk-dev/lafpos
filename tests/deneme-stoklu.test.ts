@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { DenemeStatusDTO, DenemeStokOnizlemeDTO, StokHareketleriDTO } from '@shared/types';
 import { DK, DEPO, ekKayitEkle, type Gecis, gecisSemasi, STOKLU, STOKSUZ, type StokluKasa, stokluKasa, YENI_PIN } from './stoklu-kasa';
 import { PINS } from './harness';
@@ -702,6 +702,54 @@ describe('deneme gününü silme', () => {
     k.tx((t) => void t.run(sql`update stock_balances set qty = (select sum(qty) from stock_moves m where m.product_id = stock_balances.product_id)`));
     k.db.insert(k.schema.auditLog).values({ at: k.ilerle(), action: 'day.delete', severity: 'alarm', message: 'Örnek', data: {} } as typeof k.schema.auditLog.$inferInsert).run();
     expect((await onizle()).json).toMatchObject({ listeGorulmeli: true, liste: [{ productId: k.u[3], belirsiz: true }] });
+  });
+
+  describe('sayılmayanları sıfırlayan sayımın altındaki gün, sayım düzeltilmeden silinmiş', () => {
+    /** 5'in hepsi satılmış, ikinci sayım bulmamış: adedi 0 olduğundan satırı yok. Satışlar silinince defterde 7 görünür */
+    async function silinmis(o: { bolum?: number[] } = {}) {
+      await k.gunAc();
+      await k.fis(1, 'mal_kabul', [[3, 20], [4, 3], [5, 7]]);
+      await k.say(11, [[3, 20], [4, 3], [5, 7]]);
+      await k.gunKapat();
+      k.ertesiGun();
+      await k.gunAc();
+      await k.satis([[5, 7], ...(o.bolum ? [[4, 3] as [number, number]] : [])]);
+      await k.say(12, [[3, 20]], { sifirla: true, ...o });
+      const iki = await k.gunKapat();
+      k.db.delete(k.schema.stockMoves).where(and(eq(k.schema.stockMoves.type, 'satis'), inArray(k.schema.stockMoves.productId, [k.u[4]!, k.u[5]!]))).run();
+      k.tx((t) => void t.run(sql`update stock_balances set qty = (select sum(qty) from stock_moves m where m.product_id = stock_balances.product_id)`));
+      k.db.insert(k.schema.auditLog).values({ at: k.ilerle(), action: 'day.delete', severity: 'alarm', message: 'Örnek', data: { dayId: iki.id, date: iki.date, counts: { orders: 1 } } } as typeof k.schema.auditLog.$inferInsert).run();
+      expect(k.bakiye(5)).toBe(7);
+    }
+    const listede = async () => (await onizle()).json.liste.filter((x) => x.belirsiz).map((x) => [x.name, x.once, x.sonra]).sort();
+
+    it('sayımda satırı olmayan ürün de rafta sayılacaklarda; adedi değişmez', async () => {
+      await silinmis();
+      expect(await listede()).toEqual([['Ürün 3', 20, 20], ['Ürün 4', 0, 0], ['Ürün 5', 7, 7]]);
+      const { sonuc } = await bitir();
+      expect(sonuc.stok).toMatchObject({ degisen: 0, kontrol: expect.arrayContaining(['Ürün 5']) });
+      expect([k.bakiye(5), k.satirlari(12, 5)]).toEqual([7, []]);
+    });
+
+    it('bölüm sayımının kapsamında olmayan ve sonradan sayılan ürün listelenmez', async () => {
+      await silinmis({ bolum: [3, 5] });
+      expect(await listede()).toEqual([['Ürün 3', 20, 20], ['Ürün 5', 7, 7]]);
+      k.ertesiGun();
+      await k.say(13, [[5, 0]], { bolum: [5] });
+      expect(await listede()).toEqual([['Ürün 3', 20, 20]]);
+    });
+
+    it('başka bir gün silinirken de söylenir', async () => {
+      await k.gunAc();
+      await k.satis([[6, 1]]);
+      const once = await k.gunKapat();
+      k.ertesiGun();
+      await silinmis();
+      const r = await sil(once);
+      expect(r.status).toBe(200);
+      expect(r.json.stok!.kontrol).toContain('Ürün 5');
+      expect(k.bakiye(5)).toBe(7);
+    });
   });
 
   it('panele yazılamayan düzeltme sessiz kalmaz: ürünün adı yanıtta ve denetim kaydında, rafa bakılacak ürün olmasa da', async () => {

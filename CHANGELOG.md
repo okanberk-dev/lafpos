@@ -11,6 +11,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   Önce hangi ürünün adedinin kaç olacağını görürsünüz, sonra yedek alınır ve patron kendi PIN'iyle onaylar.
 - Aynı malı bu arada başka bir belgeyle yeniden girmiş olabileceğiniz belge listede uyarıyla ve seçilmemiş gelir; mal iki kez
   sayılmaz.
+- Denemeyi bitirirken ve deneme günü silerken, eski bir gün silme yüzünden adedi belirsiz kalan ürün, sayımda hiç bulunmamış
+  olsa da rafta sayılacak ürünler arasında yazar.
 
 ## 0.113.0 (25 Aralık 2026)
 
