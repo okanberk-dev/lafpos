@@ -337,7 +337,7 @@ export const etiketEn: Record<EtiketEkraniAnahtari, string> = {
   'etiket.is.yarida': 'The last job stopped at {n} of {toplam}',
   'etiket.is.bekle.kagit': 'Labels ran out or jammed. Load the roll and printing goes on by itself. If a roll is loaded, stop printing, switch the printer off and on, then press Line up the labels',
   'etiket.is.bekle.kagit.yetkisiz': 'Labels ran out or jammed. Load the roll and printing goes on by itself. If a roll is loaded, ask someone with the settings permission to stop printing and line up the labels',
-  'etiket.is.bekle.kagit.kapali': 'The labels ran out or jammed. Load the roll and the labels already in the printer come out by themselves',
+  'etiket.is.bekle.kagit.kapali': 'Labels ran out or jammed. Load the roll and the labels already in the printer come out by themselves',
   'etiket.is.bekle.serit': 'The printer’s ribbon ran out. Load a new ribbon and printing goes on by itself',
   'etiket.is.bekle.kapak': 'The printer’s cover is open. Close it and printing goes on by itself',
   'etiket.is.bekle.durakladi': 'The printer is paused. Press the button on the printer and printing goes on by itself',

@@ -33,8 +33,11 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
   const { yazici: y, ayar } = ekran;
   const [mesgul, setMesgul] = useState(false);
   const [deneme, setDeneme] = useState<DenemeSonucuDTO | null>(null);
-  /** Dili bilinen yazıcıda etiket düzgün çıkmadı: nasıl çıktığı sorulur (`sor`), çaresi kartta kalır */
-  const [care, setCare] = useState<'sor' | Care | null>(null);
+  /**
+   * Dili bilinen yazıcıda etiket düzgün çıkmadı: nasıl çıktığı sorulur (`sor`), çaresi kartta kalır. `ciktiMi`: her şeyini
+   * kendisi söyleyen Zebra'nın deneme etiketi; yanıtı saklanmaz, yalnız çareyi açar
+   */
+  const [care, setCare] = useState<'ciktiMi' | 'sor' | Care | null>(null);
   const isVar = ekran.is?.asama === 'suruyor' || ekran.is?.asama === 'bekliyor';
   const basiyor = isVar || !!y.deneme;
   const kapali = mesgul || basiyor;
@@ -85,7 +88,7 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
   const denemeSonucu = (r: DenemeSonucuDTO | undefined) => {
     if (!r) return;
     setDeneme(r.sor ? r : null);
-    setCare(null);
+    setCare(!r.sor && r.dil === 'zpl' && !r.bekliyor && !r.neden ? 'ciktiMi' : null);
     // Yazıcı aldı ama kâğıdı yok dedi: etiket çıkmamış olabilir
     if (r.bekliyor) return;
     if (r.neden) toast.warn(t(denemeBeklemesi(r.neden, ayarlar)));
@@ -94,7 +97,8 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
   const yanitla = async (sonuc: DenemeYaniti, secilen: Care | null = null) => {
     // Dili bilinmiyorsa önce öteki dil denenir; biliniyorsa etiketin nasıl çıktığı sorulur
     if (sonuc === 'bozuk' && y.dil && !secilen) return setCare('sor');
-    const r = await calistir(() => post<DenemeSonucuDTO>('/etiket/yazici/deneme-sonucu', { dil: deneme!.dil, dpi: deneme!.dpi, sonuc }));
+    if (!deneme) return setCare(secilen);
+    const r = await calistir(() => post<DenemeSonucuDTO>('/etiket/yazici/deneme-sonucu', { dil: deneme.dil, dpi: deneme.dpi, sonuc }));
     if (!r) return;
     setDeneme(r.sor ? r : null);
     setCare(r.dil ? secilen : null);
@@ -105,10 +109,11 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
 
   // Çözünürlüğünü yazıcı söylemediyse çerçevenin boyu da sorulur: küçük kalan 300 dpi, taşan 203 dpi denenir
   const yanitlar: [DenemeYaniti, string][] = !deneme
-    ? []
+    ? [['duzgun', t('etiket.yazici.yanit.duzgun')], ['bozuk', t('etiket.yazici.yanit.bozuk')]]
     : deneme.dpi
       ? [['duzgun', t('etiket.yazici.yanit.duzgun')], deneme.dpi === 203 ? ['kucuk', t('etiket.yazici.yanit.kucuk')] : ['tasti', t('etiket.yazici.yanit.tasti')], ['bozuk', t('etiket.yazici.yanit.bozuk')]]
       : [['duzgun', t('etiket.evet')], ['bozuk', t('etiket.hayir')]];
+  const caresi = CARELER.find((c) => c === care);
   const hazirlik = hazirlikSozu(y, ayarlar);
   const engel = kopukSozu(y);
   const durum = engel
@@ -139,18 +144,18 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
         {y.deneme?.asama === 'bekliyor' && <Notice tone="warn" role="alert">{t(denemeSozu(y.deneme, ayarlar))}</Notice>}
         {bagli && y.dil === 'zpl' && y.dpi && !deneme?.dpi && <p className="text-sm text-muted">{t('etiket.yazici.dpi', { n: y.dpi })}</p>}
         {bagli && hazirlik && !deneme && !y.deneme && !care && <Notice tone="warn">{t(hazirlik)}</Notice>}
-        {bagli && care && !deneme && !y.deneme && (
+        {bagli && caresi && !deneme && !y.deneme && (
           <Notice tone="warn">
             {/* Dili kişi öğretti: yanlışsa yeniden seçilince baştan sorulur */}
-            <p>{t(care === 'harfler' && y.dilSorulur ? 'etiket.yazici.care.harfler.sec' : `etiket.yazici.care.${care as Care}.metin`)}</p>
-            {care === 'kaymis' && y.dil === 'zpl' && <p className="mt-1">{t('etiket.yazici.care.kaymis.ust')}</p>}
+            <p>{t(caresi === 'harfler' && y.dilSorulur ? 'etiket.yazici.care.harfler.sec' : `etiket.yazici.care.${caresi}.metin`)}</p>
+            {caresi === 'kaymis' && y.dil === 'zpl' && <p className="mt-1">{t('etiket.yazici.care.kaymis.ust')}</p>}
           </Notice>
         )}
         {y.cihazlar.some((c) => c.baskaProgram) && <Notice tone="warn">{t('hata.etiket_baska_program')}</Notice>}
         {ayar.enCok !== null && ayar.enCok < RULO_HAZIR[ayar.rulo].en && <p className="text-sm text-muted">{t('etiket.yazici.dar', { n: ayar.enCok })}</p>}
         {y.fisPenceresi && <Notice tone="info">{t('etiket.yazici.fisPenceresi')}</Notice>}
         {y.fisYazicisiYok && !y.fisPenceresi && <p className="text-sm text-muted">{t('etiket.yazici.fisYok')}</p>}
-        {deneme && care === 'sor' && (
+        {bagli && care === 'sor' && !y.deneme && (
           <Notice tone="info" title={t('etiket.yazici.care.sor')}>
             {y.dilSorulur && <p>{t('etiket.yazici.hicCikmadi')}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
@@ -162,9 +167,9 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
             </div>
           </Notice>
         )}
-        {deneme && care !== 'sor' && (
-          <Notice tone="info" title={deneme.dpi ? undefined : t('etiket.yazici.ciktiMi')}>
-            {deneme.dpi && <p>{t('etiket.yazici.nasilCikti', { n: deneme.dpi })}</p>}
+        {(deneme ? care !== 'sor' : bagli && care === 'ciktiMi' && !y.deneme) && (
+          <Notice tone="info" title={deneme?.dpi ? undefined : t('etiket.yazici.ciktiMi')}>
+            {deneme?.dpi && <p>{t('etiket.yazici.nasilCikti', { n: deneme.dpi })}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               {yanitlar.map(([sonuc, ad]) => (
                 <Button key={sonuc} size="lg" wrap disabled={kapali} onClick={() => void yanitla(sonuc)}>

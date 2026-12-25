@@ -6591,6 +6591,21 @@ async function etiketZebra(browser, failures, denetle) {
         const beklenen = Buffer.concat([dil.zplHizala(deneme, olcu), dil.etiketBaytlari('zpl', deneme, { ...olcu, kopya: 1, koyuluk: 'normal' })].map((x) => Buffer.from(x)));
         if (!giden().subarray(once).equals(beklenen)) failures.push(`${where}: hizalamanın baytları beklenen değil`);
 
+        // Çözünürlüğünü kendisi söyleyen yazıcıda da çıkan etiket sorulur, düzgün değilse çaresi yazar
+        adim = 'düzgün değil, çareler';
+        once = giden().length;
+        await page.getByText('Did the label come out right?', { exact: true }).waitFor({ timeout: 5000 });
+        for (const [ad, care] of [['Letters and symbols', 'The printer is set to another language. Set it to ZPL with Zebra Setup Utilities'], ['Blank', 'Scratch the label with a fingernail. If it leaves no mark, the roll is upside down or the printer needs a ribbon']]) {
+          await page.getByRole('button', { name: 'Not right', exact: true }).click({ timeout: 5000 });
+          await page.getByRole('button', { name: ad, exact: true }).click({ timeout: 5000 });
+          await page.getByText(care, { exact: true }).waitFor({ timeout: 5000 });
+          if (giden().length !== once) failures.push(`${where}: "${ad}" yanıtı yazıcıya bir şey gönderdi`);
+          if (ad === 'Blank') break;
+          await page.getByRole('button', { name: 'Print a test label', exact: true }).click({ timeout: 5000 });
+          await page.getByText('Did the label come out right?', { exact: true }).waitFor({ timeout: 8000 });
+          once = giden().length;
+        }
+
         adim = 'okutup basma';
         await page.getByRole('heading', { level: 1 }).click();
         await okut(page, HAVLU);
@@ -6671,7 +6686,7 @@ async function etiketBekleme(browser, failures, denetle) {
     adim = 'yedinci etikette rulo bitti';
     writeFileSync(kagit, '7');
     const yuz = await basla([havlu.id, 100, 99_000]);
-    await page.locator('[data-etiket-is="bekliyor"]').getByText('The labels ran out or jammed', { exact: false }).waitFor({ timeout: 10000 });
+    await page.locator('[data-etiket-is="bekliyor"]').getByText('Labels ran out or jammed', { exact: false }).waitFor({ timeout: 10000 });
     const duran = (await isi()).gonderilen;
     if (duran > 16) failures.push(`${yer}: rulo bitince ${duran} etiket gönderilmiş`);
     await denetle(page, [...o.problems], { viewport: 'kucuk-telefon', role: 'mudur', ad: '/etiket › rulo bitti', sinif: 'temiz', slug: 'etiket-zebra-kagit' });
