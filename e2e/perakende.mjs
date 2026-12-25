@@ -3167,7 +3167,7 @@ async function acilisOkutmasi(browser, server, a, yastik, failures) {
 /**
  * Pencere açıkken okutma: stokta ve iadede komut paleti, stokta ürünün çekmecesi açıkken okutulan kod arkadaki ekranda
  * aranmaz, ikinci pencere açmaz, odağı pencereden almaz; "önce açık pencereyi kapatın" uyarısı çıkar. Pencere kapanınca okutma
- * olağan
+ * olağan. Stokta odak hiçbir kutuda değilken 40 ms aralıklı okuyucunun kodu da ürünü açar
  */
 async function pencereliOkutma(browser, server, a, failures) {
   const UYARI = 'Okutulan barkod aranmadı: önce açık pencereyi kapatın';
@@ -3217,6 +3217,16 @@ async function pencereliOkutma(browser, server, a, failures) {
         await reddedildi('çekmece', 1);
         const kutu = await page.locator('input[type="search"]').first().inputValue();
         if (kutu !== '6001234500012') failures.push(`${where}: çekmecenin arkasındaki arama değişti (${kutu})`);
+
+        adim = 'yavaş okuyucu';
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog', { name: 'Hareket geçmişi' }).waitFor({ state: 'detached', timeout: 5000 });
+        await page.locator('input[type="search"]').first().fill('');
+        await settle(page);
+        await page.evaluate(() => document.activeElement?.blur());
+        await page.keyboard.type('6001234500012', { delay: 40 });
+        await page.keyboard.press('Enter');
+        await page.getByRole('dialog', { name: 'Hareket geçmişi' }).waitFor({ timeout: 5000 });
       }
     } catch (e) {
       failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);

@@ -112,12 +112,12 @@ describe('okuyucu algılayıcısı', () => {
     expect(r.birakilan).toEqual([]);
   });
 
-  it('sifirla tutulanları bırakır', () => {
+  it('kısa dizi beklenmeden kapatılınca tutulanlar bırakılır', () => {
     const alg = new OkuyucuAlgilayici<string>();
     alg.tus({ key: '1', zaman: 0 }, 'a');
     alg.tus({ key: '2', zaman: 5 }, 'b');
     expect(alg.tutuyor).toBe(true);
-    expect(alg.sifirla()).toEqual(['a', 'b']);
+    expect(alg.sessizlik(Infinity).birak).toEqual(['a', 'b']);
     expect(alg.tutuyor).toBe(false);
   });
 });

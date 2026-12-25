@@ -20,6 +20,8 @@ export interface ErkenTus extends Tus {
   yol: string;
 }
 
+type Kosu = { sayi: number; bas: number; son: number };
+
 /** Ardışık iki tuş bundan uzak değilse aynı dizidendir (./algilayici.ts KOPMA_MS; tests/erken-okutma.test.ts eşit olduğunu denetler) */
 export const DIZI_MS = 50;
 /** Açılırken takılan sayfada bir kodun parçaları bundan uzak değildir: birlikte devralınır ya da birlikte reddedilir */
@@ -47,6 +49,12 @@ let kayma = 0;
 let gecikme = 0;
 let sonDokunus = -1;
 let dinleyen = 0;
+/** Aralıksız süren tuşlar, kime giderse gitsin: yalnız sayısı ve zamanı. Ctrl'lü tuş, boşluk ve denetim tuşu bitirir */
+let kosu: Kosu | null = null;
+const kosular = new WeakMap<Event, Kosu>();
+
+/** Bu tuşun hemen öncesinde aralıksız basılanlar: dinleyici tutmuyorsa dizinin başı başka yere gitmiştir */
+export const tustanOnce = (e: KeyboardEvent): Kosu | null => kosular.get(e) ?? null;
 
 /** Ekrana en son dokunulan an (performance.now) */
 export const sonDokunusAni = () => sonDokunus;
@@ -97,6 +105,10 @@ function sahipli(e: KeyboardEvent, yol: string): boolean {
 function isle(e: KeyboardEvent, islenme: number) {
   const zaman = tusZamani(e, islenme);
   if (e.type !== 'keydown' || yenidenGonderilen.has(e) || DEGISTIRICI.test(e.key)) return;
+  const surenKosu = kosu && zaman - kosu.son <= DIZI_MS ? kosu : null;
+  if (surenKosu) kosular.set(e, surenKosu);
+  const duz = karakterMi(e) && !!e.key.trim() && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && !e.isComposing && e.keyCode !== 229;
+  kosu = duz ? { sayi: (surenKosu?.sayi ?? 0) + 1, bas: surenKosu?.bas ?? zaman, son: zaman } : null;
   const yol = location.pathname;
   if (sahipli(e, yol)) {
     const o = onceki ?? suren(tuslar);

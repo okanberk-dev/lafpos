@@ -4,7 +4,7 @@ import { cevir, etkinDil } from '@shared/dil';
 import { isTopLayer } from '../focus';
 import { toast } from '../toast';
 import { type Okutma, OKUYUCU_AYARI, OkuyucuAlgilayici, type OkuyucuAyari } from './algilayici';
-import { dinleyiciSay, erkenAl, PARCA_MS, sonDokunusAni, tusZamani, yenidenGonderilen } from './erken';
+import { dinleyiciSay, erkenAl, PARCA_MS, sonDokunusAni, tustanOnce, tusZamani, yenidenGonderilen } from './erken';
 import { ETKINLIK_OLAYI } from './etkinlik';
 import { uyar } from './uyari-sesi';
 
@@ -22,7 +22,8 @@ import { uyar } from './uyari-sesi';
  *   satışın ortasında kilitlemez; AppShell `useAutoLock`).
  * - Kodu kendisi isteyen alan (`data-okuyucu-alani`; ödeme penceresinin işlem kodu, KP-18) odaktayken hiçbir şeye
  *   dokunulmaz: okuyucu o alana yazar, Enter alanın işini yapar, ürün eklenmez. Açılır liste (select) ve düzenlenebilir
- *   metin de dokunulmaz.
+ *   metin de dokunulmaz. Alan okutmanın ortasında ortadan kalkarsa ya da odağı okutmanın ortasında alırsa kod reddedilir:
+ *   yarısı bir yerde, yarısı ötekinde işlem görmez.
  *
  * Dinleyici yalnız `etkin` iken kuruludur (mağaza kasasının satış ekranında satış açıkken; giriş ekranında ve yetkili onayı
  * açıkken, ./PinKorumasi.tsx); kafe kasasında hiç kurulmaz. Kuruluyken `<html data-okuyucu="acik">` (e2e ve tanı için).
@@ -43,8 +44,12 @@ import { uyar } from './uyari-sesi';
  * Okutmanın ortasında kapanan dinleyici (ekran gitti, pencere kapandı) ve yerine aynı çizimde yenisi kurulmadıysa kodun
  * kalanını da yutar, bitince bırakır: kod ne arkadaki ekranda kesik aranır ne açılan pencereye düşer, yeniden okutma istenir.
  *
- * `kutu`: ekranın kod kutusu. Odak yazı alanında değilken basılan ve okutma çıkmayan karakter oraya odaklanıp yazılır; kutu
- * açık bir pencerenin arkasındaysa karakter geldiği yerde kalır
+ * Dinleyicinin tutmadığı bir tuşun hemen ardından gelen dizinin başı da eksiktir: baş başka dinleyiciye, işlem kodu alanına ya
+ * da takılan sayfada erken bırakılıp ekrana gitmiştir (./erken.ts `tustanOnce`).
+ *
+ * `kutu`: ekranın kod kutusu. Odak yazı alanında değilken basılan ve okutma çıkmayan karakter oraya odaklanıp yazılır; ardından
+ * gelen Enter da kutuya gider (yavaş okuyucunun kodu orada aranır). Kutu açık bir pencerenin arkasındaysa karakter geldiği
+ * yerde kalır
  */
 
 interface Tutulan {
@@ -152,8 +157,14 @@ function geriAl(tuslar: Tutulan[]) {
   el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
 }
 
+/** İşlenen son tuşun damgası (`tusZamani`) */
+let sonDamga = -1;
+/** Son eki gelmeden reddedilen okutmanın son tuşu: kalanı gelirse ayrıca söylenmez */
+let sonRed = -1;
+
 /** Başı görülmeyen okutma: aranmaz, yeniden okutulması istenir */
-function eksikOkutma() {
+function eksikOkutma(sonek?: Okutma['sonek']) {
+  if (sonek === 'yok') sonRed = sonDamga;
   uyar();
   toast.warn(cevir(etkinDil(), 'okuyucu.eksik'));
 }
@@ -254,19 +265,24 @@ export function useOkuyucu(
       for (const o of e?.okutmalar ?? []) son.current(o, { hedef: document.activeElement });
     };
 
-    const uygula = (karar: ReturnType<typeof alg.tus>, hedef: Element | null) => {
+    /** Bırakılan son karakterin yazıldığı yeri döner */
+    const uygula = (karar: ReturnType<typeof alg.tus>, hedef: Element | null): EventTarget | null => {
+      let yer: EventTarget | null = null;
       if (karar.okutma) erkenleriVer();
       if (karar.birak) {
         for (const t of birak(karar.birak, kapaniyor ? null : kutu?.current)) {
           if (yazilan.length && t.zaman - yazilan[yazilan.length - 1].zaman > KOPUK_MS) yazilan = [];
           yazilan.push(t);
+          yer = t.hedef;
         }
       }
-      if (karar.okutma && (karar.okutma.eksik || kapaniyor)) {
+      // PIN istenen yerde okutma zaten aranmaz: eksiğini de pencere söyler, yazılmış haneleri siler
+      if (karar.okutma && (kapaniyor || (karar.okutma.eksik && !oncelik))) {
         if (karar.okutma.kopma !== undefined) geriAl(yazilan);
         yazilan = [];
-        if (!karar.okutma.soylendi) eksikOkutma();
+        if (!karar.okutma.soylendi) eksikOkutma(karar.okutma.sonek);
       } else if (karar.okutma) son.current(karar.okutma, { hedef });
+      return yer;
     };
     const sessizlik = () => {
       zamanlayici = null;
@@ -281,8 +297,9 @@ export function useOkuyucu(
       if (an == null) return;
       zamanlayici = setTimeout(() => {
         zamanlayici = null;
-        // Meşgul sayfa sessizliği ölçemez: tutulanlar bir süre daha bekler, yoksa kodun ilk hanesi kutuya düşer, kalanı aranırdı
-        if (!oncelik && performance.now() - an > GECIKME_MS) {
+        // Meşgul sayfa sessizliği ölçemez: tutulanlar bir süre daha bekler, yoksa kodun ilk hanesi kutuya düşer, kalanı
+        // bölünürdü. PIN bekletilmez; penceresi kapandıysa tutulan artık PIN değildir
+        if ((!oncelik || kapaniyor) && performance.now() - an > GECIKME_MS) {
           zamanlayici = setTimeout(sessizlik, alg.ayar.kopmaMs);
           return;
         }
@@ -295,14 +312,23 @@ export function useOkuyucu(
       // Öncelikli dinleyici kuruluyken tuş onundur; yalnız yarıda tutulan okutma burada başladığı kuralla biter
       if (!oncelik && oncelikli > 0 && !alg.tutuyor) return;
       window.dispatchEvent(new Event(ETKINLIK_OLAYI));
+      const damga = tusZamani(e);
+      const zaman = oncelik ? e.timeStamp : damga;
       if (dokunulmaz(e.target)) {
-        // Önce tutulanlar yerine yazılır, sonra tuş alanına olduğu gibi gider
-        const kalan = alg.sifirla();
-        if (kalan.length) birak(kalan, kapaniyor ? null : kutu?.current);
-        return kur();
+        if (!alg.surer(zaman)) {
+          // Önce tutulanlar yerine yazılır (son eksiz okutmaysa verilir), sonra tuş alanına olduğu gibi gider
+          uygula(alg.sessizlik(Infinity), document.activeElement);
+          sonDamga = damga;
+          return kur();
+        }
+        alg.bol();
       }
-      const zaman = oncelik ? e.timeStamp : tusZamani(e);
       kopukAyarla();
+      const once = tustanOnce(e);
+      if (once) {
+        const fark = zaman - damga;
+        alg.oncesi({ sayi: once.sayi, bas: once.bas + fark, son: once.son + fark, ...(sonRed >= once.bas && sonRed <= once.son ? { soylendi: true as const } : {}) });
+      }
       const karar = alg.tus(
         { key: e.key, zaman, islenme: performance.now(), keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing },
         { hedef: e.target, key: e.key, code: e.code, shift: e.shiftKey, zaman },
@@ -311,7 +337,16 @@ export function useOkuyucu(
         e.preventDefault();
         e.stopImmediatePropagation();
       }
-      uygula(karar, e.target instanceof Element ? e.target : null);
+      const yer = uygula(karar, e.target instanceof Element ? e.target : null);
+      sonDamga = damga;
+      // Karakterler kod kutusuna yönlendi, Enter ise basıldığı yere gidiyordu: kutu onu da görür. Kutu işlemediyse tarayıcının
+      // kendi işi sürer (odak artık kutuda: formu gönderir)
+      if (yer && yer === kutu?.current && yer !== e.target && !karar.yut && e.key === 'Enter' && !e.repeat && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.stopImmediatePropagation();
+        const enter = new KeyboardEvent('keydown', { key: e.key, code: e.code, bubbles: true, cancelable: true });
+        yenidenGonderilen.add(enter);
+        if (!flushSync(() => yer.dispatchEvent(enter))) e.preventDefault();
+      }
       kur();
     };
 

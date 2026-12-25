@@ -172,6 +172,8 @@ export class OkuyucuAlgilayici<T = undefined> {
   sabirMs = 0;
   /** Dizi beklenerek birleşti: okutma olduğu belli, hızına yeniden bakılmaz */
   private kesin = false;
+  /** Dizi sürerken odak kodu kendisi isteyen alana geçti: kodun kimin olduğu belli değil */
+  private bolundu = false;
 
   constructor(ayar: Partial<OkuyucuAyari> = {}) {
     this.ayar = { ...OKUYUCU_AYARI, ...ayar };
@@ -202,9 +204,23 @@ export class OkuyucuAlgilayici<T = undefined> {
     this.unutulacak = this.dizi.length > 0;
   }
 
-  /** Bundan sonraki dizinin görülmeyen başı; arası KOPMA_MS'yi geçerse bırakılmış dizi gibidir (`kopukMs`), tek tuşsa sayılmaz */
+  /**
+   * Bundan sonraki dizinin görülmeyen başı; arası KOPMA_MS'yi geçerse bırakılmış dizi gibidir (`kopukMs`), tek tuşsa sayılmaz.
+   * Daha yenisi biliniyorsa o kalır
+   */
   oncesi(o: OncekiTuslar) {
-    if (!this.dizi.length) this.onceki = o;
+    if (!this.dizi.length && (!this.onceki || o.son > this.onceki.son)) this.onceki = o;
+  }
+
+  /** `zaman`da basılan tuş tutulan dizinin devamı mı */
+  surer(zaman: number): boolean {
+    const son = this.dizi[this.dizi.length - 1];
+    return !!son && zaman - son.t <= this.bekleme();
+  }
+
+  /** Tutulan dizi başka yerde sürüyor: okutma çıkarsa `eksik`tir */
+  bol() {
+    this.bolundu = this.dizi.length > 0;
   }
 
   /** Dizi bu kadar sessizlikte kopar */
@@ -236,8 +252,9 @@ export class OkuyucuAlgilayici<T = undefined> {
     const soylendi = this.onceki?.soylendi;
     // Son eksiz iki parça beklenerek birleşti: tek barkod olduğu sağlamasından belli değilse art arda iki okutma olabilir
     const belirsiz = sonek === 'yok' && this.kesin && !(/^\d{12,14}$/.test(kod) && gs1Tutar(kod));
-    const eksik = this.onceki !== null || kopma !== null || belirsiz;
+    const eksik = this.onceki !== null || kopma !== null || belirsiz || this.bolundu;
     this.dizi = [];
+    this.bolundu = false;
     this.onceki = null;
     this.kopma = null;
     this.kesin = false;
@@ -254,6 +271,7 @@ export class OkuyucuAlgilayici<T = undefined> {
       this.kosu = this.kopma !== null && this.kosu ? { bas: this.kosu.bas, sayi: this.kosu.sayi + this.dizi.length } : { bas: this.dizi[0].t, sayi: this.dizi.length };
     }
     this.dizi = [];
+    this.bolundu = false;
     this.onceki = null;
     this.kopma = null;
     this.kesin = false;
@@ -279,7 +297,10 @@ export class OkuyucuAlgilayici<T = undefined> {
     if (imeOlayi(g)) return temiz(this.kapat(), { yut: false });
 
     // Son eksiz okutmanın hemen ardından gelen tek Enter ya da Tab: okuyucunun geç kalmış son eki
-    if (sonek && !g.repeat && !this.dizi.length && gec !== null && g.zaman - gec <= this.ayar.gecSonekMs) return { yut: true };
+    if (sonek && !g.repeat && !this.dizi.length && gec !== null && g.zaman - gec <= this.ayar.gecSonekMs) {
+      this.onceki = null;
+      return { yut: true };
+    }
 
     // Önceki dizi koptu (sessizlik denetimi henüz çalışmadı): önce o değerlendirilir
     const son = this.dizi[this.dizi.length - 1];
@@ -322,12 +343,6 @@ export class OkuyucuAlgilayici<T = undefined> {
     const son = this.dizi[this.dizi.length - 1];
     if (!son || simdi - son.islenme < this.bekleme()) return { yut: false };
     return temiz(null, this.kapat());
-  }
-
-  /** Dinleyici kapanırken: tutulanlar bırakılır */
-  sifirla(): T[] {
-    this.sonSessiz = null;
-    return this.bitir();
   }
 }
 

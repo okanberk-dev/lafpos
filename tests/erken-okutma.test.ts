@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tr } from '@shared/dil';
-import { KOPMA_MS, OkuyucuAlgilayici, type OncekiTuslar } from '../src/lib/okuyucu/algilayici';
+import { KOPMA_MS, OkuyucuAlgilayici, type OncekiTuslar, PIN_AYARI } from '../src/lib/okuyucu/algilayici';
 
 /**
  * Sayfa açılırken okutulan barkod (src/lib/okuyucu/erken.ts): kod ya bütün gelir ya da bütünüyle, uyarıyla reddedilir;
@@ -45,6 +45,12 @@ class Kutu extends Dugum {
   }
   set value(v: string) {
     this.#deger = v;
+  }
+}
+/** Kodu kendisi isteyen alan (ödeme penceresinin işlem kodu) */
+class KodAlani extends Kutu {
+  override closest(): null {
+    return this as unknown as null;
   }
 }
 const birakilan: [string, string][] = [];
@@ -99,7 +105,7 @@ function bas(key: string, zaman: number, { gec = 0, hedef = belge.activeElement 
 }
 function kur(okunan: string[], { oncelik = false, kutu }: { oncelik?: boolean; kutu?: Kutu } = {}) {
   k.efektler.length = 0;
-  useOkuyucu(true, (o) => okunan.push(o.kod), undefined, oncelik, kutu ? { current: kutu } : undefined);
+  useOkuyucu(true, (o) => okunan.push(o.kod), oncelik ? PIN_AYARI : undefined, oncelik, kutu ? { current: kutu } : undefined);
   const sok = k.efektler.map((e) => e());
   return () => sok.forEach((s) => s?.());
 }
@@ -348,6 +354,173 @@ describe('sayfa açılırken okutma', () => {
           satisSok();
           await bekle(1);
         }
+      }
+    }
+  });
+
+  it('onay penceresi kapanırken sayfa takılsa da kalan haneler kod sanılmaz: zamanlayıcı tuştan önce çalışır', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      erken.erkenKur(true);
+      // 60 ms: gecikmiş zamanlayıcı bir kez çalıştı; 130 ms: ek bekleme de doldu, tutulanlar bırakıldı
+      for (const takilma of [60, 130]) {
+        for (let kac = 1; kac <= KOD.length; kac++) {
+          const satis: string[] = [];
+          k.uyarilar.length = 0;
+          birakilan.length = 0;
+          const t0 = simdi + 5000;
+          const satisSok = kur(satis);
+          const onaySok = kur([], { oncelik: true });
+          [...KOD, 'Enter'].forEach((c, i) => {
+            if (i === kac) {
+              simdi = t0 + (i - 1) * 12 + 1;
+              onaySok();
+              simdi += 150;
+              vi.advanceTimersByTime(takilma);
+            }
+            const zaman = t0 + i * 12;
+            bas(c, zaman, { gec: Math.max(0, simdi - zaman) });
+          });
+          vi.advanceTimersByTime(400);
+          expect([satis, k.uyarilar], `${takilma} ms, ${kac} haneden sonra`).toEqual([[], [EKSIK]]);
+          if (takilma === 60) expect(birakilan).toEqual([]);
+          // Sonraki okutma satışın
+          const t1 = simdi + 1000;
+          [...KOD, 'Enter'].forEach((c, i) => bas(c, t1 + i * 12));
+          expect(satis).toEqual([KOD]);
+          satisSok();
+          vi.advanceTimersByTime(400);
+        }
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tek dinleyicinin erken bıraktığı ya da sığmadığı için bıraktığı başın kalanı da aranmaz', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      erken.erkenKur(true);
+      const okunan: string[] = [];
+      const sok = kur(okunan);
+      // Sayfa ek beklemeden de uzun takıldı: ilk beş hane bırakıldı
+      [...KOD.slice(0, 5)].forEach((c, i) => bas(c, 5000 + i * 12));
+      simdi = 5300;
+      vi.advanceTimersByTime(130);
+      [...KOD.slice(5), 'Enter'].forEach((c, i) => bas(c, 5060 + i * 12, { gec: 240 }));
+      expect([okunan, k.uyarilar]).toEqual([[], [EKSIK]]);
+      [...'A'.repeat(140), 'Enter'].forEach((c, i) => bas(c, 9000 + i * 5));
+      expect([okunan, k.uyarilar]).toEqual([[], [EKSIK, EKSIK]]);
+      // Ctrl'lü ön ekle gelen kod eksik değildir
+      for (const [ad, fn] of [...dinleyiciler]) if (ad === 'keydown') fn({ type: ad, key: 'b', ctrlKey: true, timeStamp: 12_000, target: belge.body, preventDefault() {}, stopImmediatePropagation() {} });
+      [...KOD, 'Enter'].forEach((c, i) => bas(c, 12_005 + i * 5));
+      expect(okunan).toEqual([KOD]);
+      sok();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PIN istenirken takılan sayfa kodu bölerse kalan haneler PIN olarak gitmez', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      erken.erkenKur(true);
+      const okunan: string[] = [];
+      const sok = kur(okunan, { oncelik: true });
+      [...KOD.slice(0, 7)].forEach((c, i) => bas(c, 5000 + i * 12));
+      simdi = 5300;
+      vi.advanceTimersByTime(60);
+      const once = birakilan.length;
+      [...KOD.slice(7), 'Enter'].forEach((c, i) => expect(bas(c, 5084 + i * 12, { gec: 216 })).toBe(true));
+      vi.advanceTimersByTime(400);
+      expect([okunan.length, birakilan.length - once, k.uyarilar]).toEqual([1, 0, []]);
+      // Hızlı yazılan PIN okutma değildir: Enter onaya gider
+      [...'2468'].forEach((c, i) => bas(c, 9000 + i * 5));
+      expect(bas('Enter', 9020)).toBe(false);
+      expect(okunan.length).toBe(1);
+      sok();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('kod alanında başlayan okutma alan ortadan kalkınca kesik aranmaz: hangi haneden sonra olursa olsun bir uyarı', async () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    const sok = kur(okunan);
+    for (let kac = 1; kac <= KOD.length; kac++) {
+      const t0 = 5000 * kac;
+      k.uyarilar.length = 0;
+      const alan = new KodAlani();
+      belge.activeElement = alan;
+      for (const [i, c] of [...KOD, 'Enter'].entries()) {
+        if (i === kac) belge.activeElement = belge.body;
+        // Alanın tuşuna dokunulmaz, kalanı yutulur
+        expect(bas(c, t0 + i * 12), `${kac} / ${i}`).toBe(i >= kac);
+      }
+      expect([okunan, k.uyarilar, birakilan], `${kac} haneden sonra`).toEqual([[], [EKSIK], []]);
+      // Alan kodu bütün aldıysa ya da elle yazıldıysa sonraki okutma olağan
+      belge.activeElement = alan;
+      [...'SLK4', 'Enter'].forEach((c, i) => expect(bas(c, t0 + 1000 + i * 120)).toBe(false));
+      belge.activeElement = belge.body;
+      [...KOD, 'Enter'].forEach((c, i) => bas(c, t0 + 2000 + i * 12));
+      expect(okunan.splice(0)).toEqual([KOD]);
+    }
+    sok();
+  });
+
+  it('okutma sürerken odak kod alanına geçerse kod bölünmez: sayfaya ve alana düşmez, bir uyarı', async () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    const sok = kur(okunan);
+    for (let kac = 1; kac <= KOD.length; kac++) {
+      const t0 = 5000 * kac;
+      k.uyarilar.length = 0;
+      const alan = new KodAlani();
+      belge.activeElement = belge.body;
+      for (const [i, c] of [...KOD, 'Enter'].entries()) {
+        if (i === kac) belge.activeElement = alan;
+        expect(bas(c, t0 + i * 12), `${kac} / ${i}`).toBe(true);
+      }
+      expect([okunan, k.uyarilar, birakilan, alan.value], `${kac} haneden sonra`).toEqual([[], [EKSIK], [], '']);
+    }
+    // Elle yazılan: önceki hane yerine, sonrakiler ve Enter alana gider
+    const alan = new KodAlani();
+    belge.activeElement = belge.body;
+    bas('5', 90_000);
+    belge.activeElement = alan;
+    expect([...'SL', 'Enter'].map((c, i) => bas(c, 90_120 + i * 120))).toEqual([false, false, false]);
+    expect(birakilan).toEqual([['BODY', '5']]);
+    // Duraksız basılmış iki tuş okutma değildir: tutulan alana yazılır, Enter alanın işini yapar
+    birakilan.length = 0;
+    belge.activeElement = belge.body;
+    bas('7', 95_000);
+    belge.activeElement = alan;
+    expect([bas('S', 95_040), bas('Enter', 95_160)]).toEqual([true, false]);
+    expect(birakilan).toEqual([['BODY', '7'], ['INPUT', 'yaz:S']]);
+    sok();
+  });
+
+  it('kod kutusu verilen ekranda 36-50 ms aralıklı okuyucunun kodu ve Enter\'ı kutuya gider, odak başka yerdeyken de', async () => {
+    erken.erkenKur(true);
+    for (const dt of [36, 40, 44, 50]) {
+      for (const hedef of [belge.body, new Dugum()]) {
+        birakilan.length = 0;
+        const okunan: string[] = [];
+        const kutu = new Kutu();
+        const t0 = simdi + 5000;
+        const sok = kur(okunan, { kutu });
+        belge.activeElement = hedef;
+        [...KOD].forEach((c, i) => bas(c, t0 + i * dt));
+        expect(bas('Enter', t0 + KOD.length * dt), `${dt} ms`).toBe(true);
+        expect([okunan, k.uyarilar, birakilan]).toEqual([[], [], [['INPUT', `yaz:${KOD}`], ['INPUT', 'Enter']]]);
+        // Odak kutudayken Enter zaten kutunundur: ikinci kez gönderilmez
+        birakilan.length = 0;
+        [...KOD].forEach((c, i) => bas(c, t0 + 3000 + i * dt));
+        expect(bas('Enter', t0 + 3000 + KOD.length * dt)).toBe(false);
+        expect(birakilan).toEqual([['INPUT', `yaz:${KOD}`]]);
+        sok();
+        await bekle(1);
       }
     }
   });
