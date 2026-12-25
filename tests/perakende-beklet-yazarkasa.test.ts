@@ -64,4 +64,15 @@ describe('Türkiye mağazasında bekleyen satış ve yazarkasa', () => {
     expect([son.status, son.payments.length, son.payments[0]?.amount]).toEqual(['kapali', 1, 43_000]);
     expect(client.db.select().from(client.schema.parkedSales).where(eq(client.schema.parkedSales.orderId, o.id)).get()).toBeUndefined();
   });
+
+  it('fiyatsız satırı olan satış da cihaza gönderilmez: 409 fiyatsiz_satir, sepet yazılmaz', async () => {
+    const o = await h.ok<OrderDTO>('kasa', 'POST', '/orders', { type: 'tezgah' });
+    const satir = (await h.ok<OrderDTO>('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: urun, qty: 1 }] })).items[0]!;
+    await h.ok('kasa', 'POST', `/orders/${o.id}/items`, { items: [{ productId: urun, qty: 1, note: 'ayrı' }] });
+    client.db.update(client.schema.orderItems).set({ unitPrice: 0, basePrice: 0 }).where(eq(client.schema.orderItems.id, satir.id)).run();
+    const once = dokum();
+    const r = await h.call<Hata>('kasa', 'POST', `/okc/orders/${o.id}/send`, { items: null });
+    expect([r.status, r.json.code]).toEqual([409, 'fiyatsiz_satir']);
+    expect(dokum()).toBe(once);
+  });
 });

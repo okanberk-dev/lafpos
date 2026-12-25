@@ -3045,7 +3045,7 @@ Göçlerin hepsi yalnız ekleme olduğundan önceki sürüme dönüş, Merkez'in
 profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16'lı kalemi atlar.
 
 - **Profil yetenek seviyesi:** `shared/profil.ts` `PROFIL_SEVIYESI` (güncelleyicide `guncelle.mjs` aynı değer, test eşit
-  tutar; bugün 14: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
+  tutar; bugün 15: 1 profil okunur ve saklanır, KP-4; 2 para biçimi ve tam şilin yuvarlaması profilden, KP-5a; 3 elle
   yazılan simge, fişin son eki, sayımın küpürleri, nakit önerisi ve tuş takımı profilden, KP-5b; 4 gün sonu gövdesi
   profilden: `currency`, tutarlar şubenin para biriminin ana biriminde ve mobil para, KP-8, §4 "Para birimi"; 5 vergi
   oranı listeleri profilden: ürün ekranı, ürün yazımı, panel menüsünün kabulü ve kasanın Uzaktan ürün komutu doğrulaması,
@@ -3054,7 +3054,7 @@ profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16
   stok defteri: `perakende` ve `stok` özelliğiyle satış stoğu düşürür, KP-16a, §4k; 8 vergi kodu: profilde vergi bölümü
   varsa ürünün ve kalemin kodu saklanır, kalemde satışta donar, KDV dökümü oran ve kod başınadır, KP-6b, §4 `z.vat[].code`; 9 … 12 `shared/profil.ts`'teki açıklamada: işlem kodu, panelden stok belgesi,
   günler arası iade, Uzaktan ürün komutunda vergi; 13 iç depolar ve depo transferi: stok hareketi yer taşır, sayım yalnız
-  kendi yerini sayar, §4l seviye 3; 14 deneme bitirilirken mağazanın sayımı ve stoğu korunur, §4.3 (stok belgesi seviyesinin 4 olması profil seviyesini değiştirmez: o seviye panelle bağlantıda pazarlık edilir, §4l)). **Para,
+  kendi yerini sayar, §4l seviye 3; 14 deneme bitirilirken mağazanın sayımı ve stoğu korunur, §4.3; 15 fiyatı girilmemiş ürün mağazada fiyatsız satılmaz (docs/09-KENYA-PERAKENDE.md) (stok belgesi seviyesinin 4 olması profil seviyesini değiştirmez: o seviye panelle bağlantıda pazarlık edilir, §4l)). **Para,
   vergi, vergi bildirimi ve stok davranışını profile bağlayan her PR bu değeri bir artırır**; o PR geri alınınca seviye de
   düşer (`AGENTS.md` › Sürüm ve sürüm notları). Derleme seviyesini kanala yazar: `surum.json` `profilSeviyesi`
   (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.

@@ -20,7 +20,7 @@ import { calcFor, calcInputFor, orderItems, orderPayments } from './dto';
 import { fisKoduAlani } from './fis-kodu';
 import { degisimDokumu, durumOku, durumYaz, type IadeGirdisi, iadeSatirAdi, iadeSatirlari, iadeYaz } from './iade';
 import { islemKoduCinsi } from './islem-kodu';
-import { addPayment, assertPosOrder, loadOrder, recalc, refundItems, requireOpenDay } from './orders';
+import { addPayment, assertNoUnpricedLine, assertPosOrder, loadOrder, recalc, refundItems, requireOpenDay } from './orders';
 
 /**
  * Tek akışta değişim (mağaza; docs/kenya/iade-tasarim.md §9): bir iade ile bir yeni satış tek veritabanı işleminde yazılır.
@@ -175,6 +175,7 @@ export function degisimYaz(t: Tx, actor: Actor, fx: Effects, input: DegisimGirdi
     throw conflict(ileti('hata.exchange_sale'), 'exchange_sale');
   }
   bekleyenSatisaYazilmaz(t, acik.id);
+  assertNoUnpricedLine(t, acik);
   const satis = recalc(t, acik.id);
   if (satis.total <= 0) throw conflict(ileti('hata.exchange_empty'), 'exchange_empty');
 

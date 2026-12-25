@@ -2852,6 +2852,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'okuyucu.eksik': 'The barcode was not read in full. Scan it again',
   'perakende.pencereAcik': 'Scanned item not added: close the open window first',
   'perakende.gizli': '{ad} is hidden at the register and can’t be sold. Unhide it in Admin › Products',
+  'hata.fiyat_yok': '{urun} has no price yet. Enter a price to sell it',
+  'hata.fiyatsiz_satir': 'The {urun} line has no price. Remove the line, scan the item again and enter its price',
   'perakende.eklenmedi': 'Scanned item not added: the sale isn’t open. Scan it again',
   'perakende.eklenmediAd': 'Not added: {ad}. Scan it again',
   'perakende.acikDegil': 'The sale isn’t open',

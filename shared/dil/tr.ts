@@ -2954,6 +2954,9 @@ export const tr = {
   'okuyucu.eksik': 'Barkod tam okunmadı. Yeniden okutun',
   'perakende.pencereAcik': 'Okutulan ürün eklenmedi: önce açık pencereyi kapatın',
   'perakende.gizli': '{ad} kasada gizli, satılmaz: Yönetim › Ürünler’de gizlemeyi kaldırın',
+  // Fiyatı girilmemiş ürün mağazada fiyatsız satılmaz (server/services/orders.ts); Türkçesi sunucunun iletisi, ürünün adı `urun`da
+  'hata.fiyat_yok': '{urun} için fiyat girilmemiş: satmak için fiyatını yazın',
+  'hata.fiyatsiz_satir': '{urun} satırının fiyatı yok: satırı silin, ürünü yeniden okutup fiyatını yazın',
   'perakende.eklenmedi': 'Okutulan ürün eklenmedi: satış açık değil. Yeniden okutun',
   'perakende.eklenmediAd': 'Eklenmedi: {ad}. Yeniden okutun',
   'perakende.acikDegil': 'Satış açık değil',
