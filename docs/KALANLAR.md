@@ -108,7 +108,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   3. Panelde indirim ver, Ürünleri yenile: etiketteki fiyat kasada okutunca çıkan fiyat, yüzde panelin A4 etiketindeki.
   4. Kâğıt beklerken fiyatı değişen ürün: ekranın "eski fiyatla gönderildi" sayısı, çıkan etiketlerin sayısı. Yazıcıya
      gönderilmiş etiket geri alınamaz, ekran yalnız sayar.
-- **300 dpi Zebra yazıcılar, yazıldı** (0.114.0, göç yok; dal `etiket-300-dpi`, #457; docs/05 §3 "Çözünürlüğünü söylemeyen
+- **300 dpi Zebra yazıcılar, yazıldı** (0.115.0, göç yok; dal `etiket-300-dpi`, #457; docs/05 §3 "Çözünürlüğünü söylemeyen
   yazıcı"): etiket ve önizleme yazıcının çözünürlüğünde çizilir; yazıcı söylemezse deneme etiketinden sonra sorulur.
   **300 dpi kâğıtta hiç denenmedi;** yalnız gerçek yazıcıda görülebilecekler:
   1. Cetvelle: 50 mm ruloda deneme etiketinin çerçevesi 47,4 mm geniş. 46,7 mm çıkarsa kafa milimetrede 12 noktadır:

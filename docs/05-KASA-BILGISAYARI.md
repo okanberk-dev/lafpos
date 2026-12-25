@@ -473,7 +473,7 @@ fişi Türkçe olan mağazada hiçbir şey değişmez. Denetim: `tests/magaza-fi
 takılır, sürücü kurulmaz; kasa onu birkaç saniyede bulur. Tek renk doğrudan termal, TSPL ya da ZPL konuşan bir model
 alın: XP-420B, TSC TE200 (203 dpi) ya da Zebra ZD220, ZD421 gibi (203 ya da 300 dpi); fiş de basan modeller ve Brother QL uygun
 değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD, GC, GK, GX, GT, ZT, ZM ve öbürleri; 0.110.0, 300 dpi
-0.114.0). 600 dpi yazıcılar ve öbür markaların 300 dpi modelleri basılmaz.
+0.115.0). 600 dpi yazıcılar ve öbür markaların 300 dpi modelleri basılmaz.
 
 - **Zebra (0.110.0):**
   - **Windows yazıcısı kurulmaz, kuruluysa kaldırılır.** Zebra'nın kendi Windows yazıcısı (adı "ZDesigner …") yazıcıyı tutarsa
@@ -488,7 +488,7 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     saklanır. 203 ve 300 dpi basılır; başka çözünürlük söyleyen yazıcıya bir şey gönderilmez, nedeni kartta yazar. Etiket ve
     önizleme yazıcının çözünürlüğünde çizilir (203 dpi milimetrede 8 nokta, 300 dpi 11,8); çözünürlük değişince
     eski önizlemeyle iş başlamaz.
-  - **Çözünürlüğünü söylemeyen yazıcı (0.114.0):** sırayla yazıcının yanıtına, kişinin yanıtına, yazıcının adına bakılır. Yazıcı
+  - **Çözünürlüğünü söylemeyen yazıcı (0.115.0):** sırayla yazıcının yanıtına, kişinin yanıtına, yazıcının adına bakılır. Yazıcı
     yanıt vermediyse "Etiketi hizala" ve deneme etiketinden sonra etiketin nasıl çıktığı sorulur. Çerçeve etiketin dört
     kenarına yakınsa **Düzgün**; küçük kaldıysa etiket 300 dpi, taştıysa 203 dpi yeniden basılır ve yine sorulur. **Düzgün
     değil** bir şey basmaz: Etiketi hizala, sonra Yazıyı kaydır. Adı da çözünürlük söylemeyen yazıcıya ürün etiketi, biri

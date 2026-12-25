@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.114.0 (25 Aralık 2026)
+## 0.115.0 (25 Aralık 2026)
 
 - 300 dpi Zebra etiket yazıcıları da etiket basar; yazılar ve barkod daha keskin çıkar. Ekrandaki önizleme yazıcının
   çözünürlüğünde çizilir, çıkacak etiketin aynısıdır. 600 dpi yazıcılar ve Zebra dışındaki 300 dpi yazıcılar desteklenmez.

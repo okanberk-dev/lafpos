@@ -1466,6 +1466,18 @@ describe('yazıcının seçilmesi', () => {
       expect(kayit().secili).toMatchObject({ dpm: 12, dpmKaynak: 'yazici' });
     });
 
+    it('önceki sürümün kaydında çözünürlük yazmaz: yazıcı görülünce adından tamamlanır, iş beklemeden basılır', async () => {
+      const ADLI = zebra('ZD421-203dpi ZPL');
+      await sessiz(ADLI);
+      const { dpi: _, ...eski } = kayit().secili!;
+      vt.db.update(vt.schema.syncState).set({ value: { ...kayit(), secili: eski } as never }).where(eq(vt.schema.syncState.key, 'etiket.yazici')).run();
+      const { surum } = kayit();
+      expect(await tak(ADLI)).toMatchObject({ bagli: {}, dpi: 203 });
+      expect(kayit().surum).toBe(surum);
+      expect((await basla([satir('a')])).status).toBe(200);
+      await bekle('bitti');
+    });
+
     it('yanıt başka USB kapısında ve kimliği okunmadan dönünce kalır, başka modelde yeniden sorulur', async () => {
       const Z = zebra('ZD421', { kuyruklar: [ZD421] });
       await sessiz(Z);

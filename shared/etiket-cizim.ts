@@ -6,8 +6,8 @@ import type { Raster } from './raster';
 
 /**
  * Rulo etiketin yerleşimi ve 1 bitlik çizimi. Tek yerleşim, ölçüden hesaplanır; yazıcıya giden görüntü ekrandaki önizlemenin
- * aynısıdır; bütün uzunluklar mm'dir, noktaya yazıcının çözünürlüğüyle çevrilir (`CIZIM`). Yukarıdan aşağıya: ad, renk ve ebat, üstü çizili eski fiyat ile indirim rozeti, satış fiyatı ve birimi, barkod,
- * haneleri. Bütün ölçüler tam nokta. İndirim etiketinde alçak ruloda çizgiler kısalır, yer satış fiyatına kalır.
+ * aynısıdır; bütün uzunluklar mm'dir, noktaya yazıcının çözünürlüğüyle çevrilir (`CIZIM`). Yukarıdan aşağıya: ad, renk ve
+ * ebat, üstü çizili eski fiyat ile indirim rozeti, satış fiyatı ve birimi, barkod, haneleri. Bütün ölçüler tam nokta. İndirim etiketinde alçak ruloda çizgiler kısalır, yer satış fiyatına kalır.
  * Tek satıra sığmayan ad ikinci satıra iner; fiyat eşiğin altına inecekse önce adın yazısı küçülür, indirim etiketinde
  * ona da sığmayan ad için fiyat 6,5 mm (300 dpi'da en çok 6,35 mm) yazıya dek iner. Yer daralırsa önce rozet, sonra renk ve ebat düşer; fiyat ve barkod
  * sessizce düşmez: barkod çizilemezse nedeni `barkodNedeni`'ndedir ve kod yazıyla basılır; o da sığmazsa `kodKisaldi`. Saf:
