@@ -431,17 +431,19 @@ export async function kimlikSorusunuBekle(): Promise<void> {
 }
 
 /**
- * Soru bitene dek baskı, deneme ve başka soru bekler (`kimlikSorusunuBekle`). Hata vermeyen soru ister. Sıra beklendiyse
- * yazıcı bu arada işe başlamış olabilir: soru buna kendisi bakar (`yaziciDolu`)
+ * Soru bitene dek baskı, deneme ve başka soru bekler (`kimlikSorusunuBekle`). Sıra beklendiyse yazıcı bu
+ * arada işe başlamış olabilir: soru buna kendisi bakar (`yaziciDolu`)
  */
 export async function soruSur<T>(sor: () => Promise<T>): Promise<T> {
   while (suranKimlik) await suranKimlik;
   const soru = sor();
-  suranKimlik = soru;
+  // Sorunun hatası bekleyenleri düşürmez
+  const bitti = soru.then(() => undefined, () => undefined);
+  suranKimlik = bitti;
   try {
     return await soru;
   } finally {
-    if (suranKimlik === soru) suranKimlik = null;
+    if (suranKimlik === bitti) suranKimlik = null;
   }
 }
 

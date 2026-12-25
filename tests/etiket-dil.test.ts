@@ -135,7 +135,7 @@ describe('durum', () => {
 describe('ZPL belleği ve dikey kaydırma', () => {
   it('silme komutu yalnız ~JA; ^LT0 yalnız istenince', () => {
     expect(metin(ZPL_BOSALT)).toBe('~JA\r\n');
-    const b = { rulo: { en: 2, boy: 1 }, nokta: NOKTA_203, kopya: 1, koyuluk: 'normal' } as const;
+    const b = { rulo: RULO, nokta: NOKTA_203, kopya: 1, koyuluk: 'normal' } as const;
     for (const v of [zplEtiket(R, b), zplHizala(R, b), zplEtiket(R, { ...b, ustSifir: false })]) expect(metin(v)).not.toContain('^LT');
     for (const v of [zplEtiket(R, { ...b, ustSifir: true }), zplHizala(R, { ...b, ustSifir: true })]) {
       expect(metin(v)).toContain('^LS0^LT0^PON');
