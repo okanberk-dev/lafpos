@@ -253,8 +253,9 @@ function izliBitir(...[t, user, input, backup, fx]: Parameters<typeof bitir>): {
   const onceki = parmakIzi(t, input.purgeReal === true);
   const r = bitir(t, user, input, backup, fx);
   const { kalan, silinen, degisen } = r.sonuc.stok!;
-  // Uzaktan'ın gördüğü sayılara kapanacak hesaplar da girer: arada PIN değişirse sahip yeni listeyi görür
-  return { parmak: izle([onceki, kalan, silinen, degisen, r.ek, r.gunler, ...(input.uzaktan ? [r.sonuc.closedUsers] : [])]), ...r };
+  // Uzaktan'ın kartında yazan her şey ize girer: kapanacak hesaplar (arada PIN değişebilir), ürün satırları ve panele
+  // yazılamayanlar. Önizleme yeniden başlatmadan sonra da durur: güncellenen kasa başka hesaplarsa sahip yenisini görür
+  return { parmak: izle([onceki, kalan, silinen, degisen, r.ek, r.gunler, ...(input.uzaktan ? [r.sonuc.closedUsers, r.kur.degisimler, r.kur.panelDisi] : [])]), ...r };
 }
 
 /** Geri alınan işlemin sonucu: yalnız bu dosya fırlatır ve yakalar */

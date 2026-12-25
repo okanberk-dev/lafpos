@@ -414,7 +414,7 @@ export const REMOTE_STATES = [
       });
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.getByRole('heading', { name: 'Denemeyi bitir', exact: true }).waitFor({ timeout: 15_000 });
-      await denemeKarti(page, komutlar, { bitir: 'Denemeyi bitir', gordum: 'Listeyi gördüm', onay: /^Onay için şubenin adını yazın/, kalir: /KALIR$/, silinir: /SİLİNİR$/ });
+      await denemeKarti(page, komutlar, { bitir: 'Denemeyi bitir', gordum: 'Listeyi gördüm', onay: /^Onay için şubenin adını yazın/, kalir: /KALIR$/, silinir: /SİLİNİR$/, onceListe: /^Önce listeye bakıp/, onceAd: 'Bitirmek için şubenin adını yazın', tutmuyor: 'şubenin adıyla aynı değil' });
       return async () => {
         await page.unroute('**/api/kontrol/durum', durum);
         await page.unroute('**/api/kontrol/komut');
@@ -443,6 +443,7 @@ function denemePaneli(ek = {}) {
       degisen: 72,
       liste,
       toplam: 72,
+      urun: 72,
       gorulmeli: true,
       panelDisi: 1,
       kapanan: ['Örnek Kasiyer', 'Örnek Müdür'],
@@ -471,8 +472,13 @@ async function denemeKarti(page, komutlar, ad) {
   if (!(await dugme.isDisabled())) throw new Error('deneme: ad yazılmadan bitirme düğmesi açık');
   await kutu.fill(DENEME_SUBESI);
   if (!(await dugme.isDisabled())) throw new Error('deneme: liste görülmeden bitirme düğmesi açık');
+  // Kapalı düğmenin nedeni yazıyla: önce liste, sonra ad; yanlış ad alanın altında
+  await page.getByText(ad.onceListe).waitFor({ timeout: 5000 });
   await page.getByRole('switch', { name: ad.gordum }).click();
+  await kutu.fill('');
+  await page.getByText(ad.onceAd).waitFor({ timeout: 5000 });
   await kutu.fill('Başka Şube');
+  await page.getByRole('alert').filter({ hasText: ad.tutmuyor }).waitFor({ timeout: 5000 });
   if (!(await dugme.isDisabled())) throw new Error('deneme: yanlış adla bitirme düğmesi açık');
   await kutu.fill(DENEME_SUBESI);
   await dugme.click({ timeout: 5000 });
@@ -775,7 +781,7 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
       await settle(page);
       await kalintiDenetle('deneme kartı');
       await check(page, viewport, problems);
-      await denemeKarti(page, giden, { bitir: 'End trial', gordum: 'I have seen the list', onay: /^To confirm, type the branch name/, kalir: /STAY$/, silinir: /DELETED$/ });
+      await denemeKarti(page, giden, { bitir: 'End trial', gordum: 'I have seen the list', onay: /^To confirm, type the branch name/, kalir: /STAY$/, silinir: /DELETED$/, onceListe: /^First check the list/, onceAd: 'Type the branch name to end the trial', tutmuyor: 'isn’t the branch name' });
       await context.unroute('**/api/kontrol/durum', deneme);
     });
     // Ürün formu: etiket ve ilk değer şilinle; büyük boy eklenince satış adı ülkenin büyük harfiyle ("PILLOW", "PİLLOW" değil)

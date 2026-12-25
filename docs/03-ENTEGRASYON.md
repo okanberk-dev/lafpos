@@ -1390,7 +1390,9 @@ yedek ve tek işlem aynen çalışır; bir adım tutmazsa hiçbir şey silinmez.
   hesaplar ve ağ 403 / 401 alır). `bitir-stoklu`, `temiz-baslangic`, `deneme/bitir`, gün silme ve `purgeReal` o kimliği reddeder.
 - **Kimse dışarıda kalmaz:** uzaktan yeni PIN verilmez. Bitince PIN'i örnek olmayan en az bir açık patron hesabı kalmayacaksa
   409 `patron_ornek_pin` (önce Ekip'ten PIN değiştirilir); panelden gelen ilk patron PIN'i örnek PIN'li patron hesabını bekliyorsa
-  409 `ilk_personel_bekliyor`. Önizleme kapanacak öbür hesapları adıyla yazar; o liste sayıların izine de girer.
+  409 `ilk_personel_bekliyor`. Önizleme kapanacak öbür hesapları adıyla yazar.
+- **İz:** uzaktan yolda kapanacak hesaplar, ürün satırları ve panele yazılamayan düzeltmeler de sayıların izine girer: kasa arada
+  güncellenip başka hesaplarsa 409 `sayilar_degisti`. Deneme zaten bittiyse ikinci bitirme isteği 409 `already_live` alır.
 - **Yarım kalmış geçiş ve gerçek görünen gün** uzaktan bitirilmez (409 `yarim_gecis`).
 - **Yedek:** kasadaki doğrulanmış yedek (`deneme-oncesi`) şarttır. Bulut yedeği kuruluysa aynı dosya silmeden önce buluta da
   yüklenir (en çok 2 dakika beklenir); gitmesi şart değildir, sonuç gidip gitmediğini söyler.

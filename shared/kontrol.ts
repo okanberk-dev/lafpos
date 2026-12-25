@@ -332,9 +332,11 @@ export const DENEME_SAYI_OMRU_MS = 30 * 60_000;
 
 /** Yazılan şube adı doğru mu: büyük küçük harf, noktalı İ ve boşluk sayısı fark etmez; boş ad hiçbir şeyle eşleşmez */
 export function subeAdiTutar(yazilan: unknown, sube: unknown): boolean {
-  const sade = (v: unknown) => (typeof v === 'string' ? v.normalize('NFKC').replace(/\s+/g, ' ').trim().replace(/i\u0307|[iıİ]/g, 'I').toUpperCase() : '');
-  return !!sade(sube) && sade(yazilan) === sade(sube);
+  return !!sadeAd(sube) && sadeAd(yazilan) === sadeAd(sube);
 }
+/** Yazılan, şube adının başı mı (boş da): yazarken hata gösterilmez, ad ayrılınca gösterilir */
+export const subeAdiBaslar = (yazilan: string, sube: string): boolean => sadeAd(sube).startsWith(sadeAd(yazilan));
+const sadeAd = (v: unknown) => (typeof v === 'string' ? v.normalize('NFKC').replace(/\s+/g, ' ').trim().replace(/i\u0307|[iıİ]/g, 'I').toUpperCase() : '');
 
 /** Adedi değişecek ya da rafta bakılacak ürün */
 export interface DenemeSatiri {
@@ -358,7 +360,9 @@ export interface DenemeSayilari {
   degisen: number;
   /** En çok `DENEME_LISTE_EN_COK` satır: önce karar verilemeyenler, sonra rafta bakılacaklar */
   liste: DenemeSatiri[];
+  /** Listenin bütün satırları (yer başına bir) ve onlardaki ürün sayısı */
   toplam: number;
+  urun: number;
   /** Bitirme "Listeyi gördüm" ister */
   gorulmeli: boolean;
   /** Düzeltmesi panele yazılamayan ürün sayısı */
@@ -394,14 +398,14 @@ export function denemeOnizlemesiTemiz(v: unknown): DenemeOnizlemesi | undefined 
   const kalan = sayilariAl(x.kalan, ['sayim', 'malKabul', 'cikis', 'transfer', 'urun', 'adet', 'musteri']);
   const silinen = sayilariAl(x.silinen, ['satis', 'odeme', 'iade', 'gun', 'kasaHareketi']);
   const ek = sayilariAl(x.ek, ['musteri', 'denetim', 'fis', 'platform', 'rezervasyon']);
-  if (!kalan || !silinen || !ek || !tamSayi(x.degisen) || !tamSayi(x.toplam) || !tamSayi(x.panelDisi) || typeof x.gorulmeli !== 'boolean') return undefined;
+  if (!kalan || !silinen || !ek || !tamSayi(x.degisen) || !tamSayi(x.toplam) || !tamSayi(x.urun) || !tamSayi(x.panelDisi) || typeof x.gorulmeli !== 'boolean') return undefined;
   const liste: DenemeSatiri[] = [];
   for (const r of x.liste.slice(0, DENEME_LISTE_EN_COK)) {
     const ad = isRecord(r) ? tekSatir(r.ad, 80) : '';
     if (!isRecord(r) || !ad || !tamSayi(r.once) || !tamSayi(r.sonra)) return undefined;
     liste.push({ ad, depo: tekSatir(r.depo, 60) || null, once: r.once, sonra: r.sonra, rafaBak: r.rafaBak === true, belirsiz: r.belirsiz === true });
   }
-  return { ...bas, sayilar: { iz: x.iz, kalan, silinen, ek, degisen: x.degisen, liste, toplam: x.toplam, gorulmeli: x.gorulmeli, panelDisi: x.panelDisi, kapanan: x.kapanan.map((k) => tekSatir(k, 40)).filter(Boolean).slice(0, 50) } };
+  return { ...bas, sayilar: { iz: x.iz, kalan, silinen, ek, degisen: x.degisen, liste, toplam: x.toplam, urun: x.urun, gorulmeli: x.gorulmeli, panelDisi: x.panelDisi, kapanan: x.kapanan.map((k) => tekSatir(k, 40)).filter(Boolean).slice(0, 50) } };
 }
 const tamSayi = (v: unknown): v is number => Number.isSafeInteger(v);
 function sayilariAl<K extends string>(v: unknown, alanlar: readonly K[]): Record<K, number> | null {

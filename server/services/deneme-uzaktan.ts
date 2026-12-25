@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { DENEME_LISTE_EN_COK, DENEME_SAYI_OMRU_MS, type DenemeOnizlemesi, denemeOnizlemesiTemiz, SAAT_PAYI_MS, SUBE_ADI_EN_COK, subeAdiTutar } from '@shared/kontrol';
+import { DENEME_LISTE_EN_COK, DENEME_SAYI_OMRU_MS, type DenemeOnizlemesi, denemeOnizlemesiTemiz, SAAT_PAYI_MS, SUBE_ADI_EN_COK, sonucMetniniKisalt, subeAdiTutar } from '@shared/kontrol';
 import { db, schema } from '../db/client';
 import { type AuthUser, uzaktanSahip } from '../lib/auth';
 import { conflict, HttpError, ileti } from '../lib/http';
@@ -57,6 +57,7 @@ export function uzaktanOnizle(user: AuthUser, kapi: () => void, now = Date.now()
         degisen,
         liste: liste.slice(0, DENEME_LISTE_EN_COK).map((x) => ({ ad: x.name.slice(0, 80), depo: x.depo?.name ?? null, once: x.once, sonra: x.sonra, rafaBak: x.rafaBak, belirsiz: x.belirsiz })),
         toplam: liste.length,
+        urun: new Set(liste.map((x) => x.productId)).size,
         gorulmeli: listeGorulmeli,
         panelDisi: panelDisi.length,
         kapanan,
@@ -64,7 +65,7 @@ export function uzaktanOnizle(user: AuthUser, kapi: () => void, now = Date.now()
     });
     return { mesaj: `Sayılar geldi: ${silinen.satis} satış ve ${silinen.gun} gün silinecek, ${kalan.sayim} sayım kalacak; henüz hiçbir şey silinmedi` };
   } catch (e) {
-    if (e instanceof HttpError) sakla({ ...bas, engel: { kod: e.code ?? 'hata', metin: e.message, ...(e.soz ? { anahtar: e.soz.anahtar } : {}) } });
+    if (e instanceof HttpError) sakla({ ...bas, engel: { kod: e.code ?? 'hata', metin: sonucMetniniKisalt(e.message), ...(e.soz ? { anahtar: e.soz.anahtar } : {}) } });
     else unut();
     throw e;
   }
@@ -90,6 +91,11 @@ export async function uzaktanBitir(
   now = Date.now(),
 ): Promise<{ mesaj: string }> {
   sahipDenetle(user);
+  // İkinci bitirme isteği (sahibin öbür cihazı, kasadaki pencere): önizleme düşmüştür, "sayılar eski" demek yanlış olurdu
+  if (getSettings().liveSince != null) {
+    unut();
+    throw conflict(ileti('hata.deneme.zatenBasladi'), 'already_live');
+  }
   if (!subeAdiTutar(g.onay, subeAdi())) throw conflict(ileti('hata.sube_adi_tutmadi'), 'sube_adi_tutmadi');
   const onceki = denemeOzeti();
   if (!onceki?.sayilar || now - onceki.at > DENEME_SAYI_OMRU_MS + SAAT_PAYI_MS) throw conflict(ileti('hata.sayilar_eski'), 'sayilar_eski');

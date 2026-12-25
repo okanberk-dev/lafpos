@@ -185,7 +185,7 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
       )}
       <p className="px-5 py-4 text-sm text-muted">{t('kontrol.gunSonu.not')}</p>
     </Card>
-    {denemeN && <DenemeKarti panel={panel} deneme={durum.deneme} nedenler={denemeN} genel={genel} gonder={gonder} />}
+    {denemeN && <DenemeKarti panel={panel} deneme={durum.deneme} nedenler={denemeN} genel={genel} simdi={now} gonder={gonder} />}
     {acilis && <AcilisKarti gun={durum.gun ?? null} neden={acilis.neden} gonder={gonder} />}
     {kapanisN && durum.kapanis && <KapanisKarti kapanis={durum.kapanis} nedenler={kapanisN} gonder={gonder} bekleyenVar={bekleyenKapanis} />}
     {menuN && durum.menu && <MenuKaynagiKarti menu={durum.menu} nedenler={menuN} gonder={gonder} />}

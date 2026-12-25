@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DENEME_LISTE_EN_COK, DENEME_SAYI_OMRU_MS, type DenemeBitir, type DenemeOnizlemesi, GUN_SONU_OMRU_MS, imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KontrolGecmisi, type KontrolPaneli, subeAdiTutar, type UyeRolu } from '@shared/kontrol';
+import { DENEME_LISTE_EN_COK, DENEME_SAYI_OMRU_MS, type DenemeBitir, type DenemeOnizlemesi, GUN_SONU_OMRU_MS, imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KontrolGecmisi, type KontrolPaneli, subeAdiBaslar, subeAdiTutar, type UyeRolu } from '@shared/kontrol';
 import { cevir } from '@shared/dil';
 import { VERCEL_ALANI } from '@shared/eski-adlar';
 import { sunucuMetni } from '../src/lib/sunucu-metni';
@@ -16,6 +16,13 @@ import { type Gecis, STOKSUZ, type StokluKasa, stokluKasa, YENI_PIN } from './st
  * Silmenin kendisi tests/deneme-stoklu.test.ts'te; burada uzaktan yolun kendisi: aynı önizleme ve aynı bitirme, sayımların ve
  * belgelerin kalması, retlerde hiçbir şeyin silinmemesi, kimliğin yalnız bu yola girebilmesi, öbür kasaların özeti
  */
+/** Kasa arada güncellendi: yeni derleme ürün satırlarını başka hesaplar, toplam sayılar aynı kalır */
+const derleme = vi.hoisted(() => ({ kur: null as null | ((r: any) => any) }));
+vi.mock('../server/services/stok-yeniden-kur', async (asil) => {
+  const m = await asil<typeof import('../server/services/stok-yeniden-kur')>();
+  return { ...m, sayimlariYenidenKur: (...a: Parameters<typeof m.sayimlariYenidenKur>) => (derleme.kur ?? ((r: unknown) => r))(m.sayimlariYenidenKur(...a)) };
+});
+
 const ORIGIN = `https://${VERCEL_ALANI}`;
 const SECRET = 'd'.repeat(40);
 const SAHIP = 'sahip@ornek.com';
@@ -399,6 +406,42 @@ describe('kasa kendi denetler', () => {
     expect(k.goruntu()).toEqual(once);
   });
 
+  it('iki bitirme aynı nabızda gelirse ikincisi denemenin zaten bittiğini söyler', async () => {
+    const d = await onizle();
+    const [bir, iki] = [komut(bitirVerisi(d)), komut(bitirVerisi(d))];
+    await kontrol.kontrolYaniti({ durumIste: false, komutlar: [bir, iki] });
+    const sonuc = (id: string) => k.ayar.getSyncState<KomutSonucu[]>('kontrol.sonuclar')!.find((s) => s.id === id);
+    expect(sonuc(bir.id)).toMatchObject({ durum: 'uygulandi' });
+    expect(sonuc(iki.id)).toMatchObject({ durum: 'reddedildi', mesaj: cevir('tr', 'hata.deneme.zatenBasladi') });
+    // Sonradan gelen sayı isteği de aynı yanıtı alır
+    expect(await uygula(komut({ islem: 'onizle' }))).toMatchObject({ durum: 'reddedildi', mesaj: cevir('tr', 'hata.deneme.zatenBasladi') });
+  });
+
+  it('ürün satırları ya da panele yazılamayanlar değişirse toplamlar aynı kalsa da bitirme reddedilir', async () => {
+    const ilkSatir = (ek: (x: any) => object) => (r: any) => ({ ...r, degisimler: r.degisimler.map((x: any, i: number) => (i ? x : { ...x, ...ek(x) })) });
+    try {
+      for (const kur of [ilkSatir((x) => ({ sonra: x.sonra + 1000 })), ilkSatir((x) => ({ rafaBak: !x.rafaBak })), (r: any) => ({ ...r, panelDisi: [...r.panelDisi, r.degisimler[0].productId] })]) {
+        const d = await onizle();
+        expect(d.sayilar!.liste.length).toBeGreaterThan(0);
+        derleme.kur = kur;
+        await silinmez(async () => expect(await uygula(komut(bitirVerisi(d)))).toMatchObject({ durum: 'reddedildi', mesaj: cevir('tr', 'hata.sayilar_degisti') }));
+        derleme.kur = null;
+      }
+    } finally {
+      derleme.kur = null;
+    }
+  });
+
+  it('listenin satırı yer başına, ürün sayısı ürün başınadır', async () => {
+    // Aynı ürün hem mağazada hem depoda: iki satır, bir ürün
+    derleme.kur = (r) => ({ ...r, degisimler: [{ ...r.degisimler[0], yer: null }, { ...r.degisimler[0], yer: 4 }] });
+    try {
+      expect((await onizle()).sayilar).toMatchObject({ toplam: 2, urun: 1 });
+    } finally {
+      derleme.kur = null;
+    }
+  });
+
   it('yazılan ad, eski sayılar, görülmeyen liste ve kasadaki kapalı anahtar', async () => {
     const d = await onizle();
     await silinmez(async () => {
@@ -407,10 +450,11 @@ describe('kasa kendi denetler', () => {
       expect((await uygula(komut(bitirVerisi(d))))!.mesaj).toBe(cevir('tr', 'hata.sayilar_eski'));
     });
     k.ayar.updateSettings({ remoteControl: false });
-    await silinmez(async () => expect((await uygula(komut({ islem: 'onizle' })))!.mesaj).toBe('Kasada uzaktan yönetim kapalı'));
+    await silinmez(async () => expect((await uygula(komut({ islem: 'onizle' })))!.mesaj).toBe(cevir('tr', 'sunucu.deneme.uzaktanKapali')));
     k.ayar.updateSettings({ remoteControl: true });
     // Büyük küçük harf ve boşluk fark etmez
     const d2 = await onizle();
+    expect((await uygula(komut({ islem: 'onizle' }, { at: Date.now() + 60 * 60_000 })))!.mesaj).toBe(cevir('tr', 'sunucu.deneme.saatIleride'));
     expect(await uygula(komut(bitirVerisi(d2, { onay: `  ${d2.sube.toLowerCase()} ` })))).toMatchObject({ durum: 'uygulandi' });
   });
 });
@@ -516,6 +560,9 @@ describe('sözleşme ve metinler', () => {
     expect(subeAdiTutar('istiklal', 'İSTİKLAL')).toBe(true);
     expect(subeAdiTutar('Örnek', 'Örnek Şube')).toBe(false);
     expect(subeAdiTutar('', '')).toBe(false);
+    // Yazılırken: adın başı hata sayılmaz, başka ad sayılır
+    for (const x of ['', ' ör', 'ÖRNEK ', 'örnek şube']) expect(subeAdiBaslar(x, 'Örnek Şube'), x).toBe(true);
+    for (const x of ['Başka', 'Örnek Şube 2']) expect(subeAdiBaslar(x, 'Örnek Şube'), x).toBe(false);
   });
 
   it('kasanın Türkçe sonucu İngilizce ekranda İngilizce', () => {

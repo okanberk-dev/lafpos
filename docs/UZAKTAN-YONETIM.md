@@ -188,9 +188,10 @@ olamayacağından "Ortak olmalı" yanlış uyarı olurdu. Örnek görünümde bo
 `deneme.bitir`, yalnız sahip. İki adım, `menu.ikiz` gibi:
 
 - `{ islem: 'onizle' }`: kasa bitirmeyi geri alınan bir işlemde dener ve sonucu özetine koyar (`KontrolDurumu.deneme`, yalnız
-  ekleme): anı, şubenin adı, sayıların izi, kalanlar, silinenler, adedi değişecek ürünler (en çok 50 satır ve toplamı; karar
-  verilemeyenler başta), panele yazılamayacak düzeltme sayısı, kapanacak hesapların adları. Şimdi bitirilemiyorsa sayıların
-  yerinde neden (`engel`) durur. Kayıtlar değişmez.
+  ekleme): anı, şubenin adı, sayıların izi, kalanlar, silinenler, adedi değişecek ürünler (en çok 50 satır, bütün satırların ve
+  onlardaki ürünlerin sayısı; karar verilemeyenler başta), panele yazılamayacak düzeltme sayısı, kapanacak hesapların
+  adları. Şimdi bitirilemiyorsa sayıların yerinde neden (`engel`) durur; kart onu anıyla yazar, 30 dakikadan eskiyse yazmaz.
+  Kayıtlar değişmez.
 - `{ islem: 'bitir', iz, gordum?, onay }`: `iz` sahibin gördüğü sayılarındır; `onay` sahibin yazdığı şube adı (büyük küçük harf
   ve fazla boşluk fark etmez); `gordum` rafta sayılması gereken ürün varken zorunludur.
 

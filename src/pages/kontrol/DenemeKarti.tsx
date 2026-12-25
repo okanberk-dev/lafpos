@@ -1,6 +1,6 @@
 import { PackageCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { type DenemeBitir, type DenemeOnizlemesi, type DenemeSayilari, type KontrolPaneli, SUBE_ADI_EN_COK, subeAdiTutar } from '@shared/kontrol';
+import { DENEME_SAYI_OMRU_MS, type DenemeBitir, type DenemeOnizlemesi, type DenemeSayilari, type KontrolPaneli, SUBE_ADI_EN_COK, subeAdiBaslar, subeAdiTutar } from '@shared/kontrol';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Toggle } from '@/components/ui/Field';
 import { Card, Notice } from '@/components/ui/misc';
@@ -18,7 +18,7 @@ import { NEDEN, NOT, type SekmeProps, useYonetimT } from './ortak';
  * izi ve yazılan şube adıyla gider; kasa yeniden hesaplar, sayı değiştiyse hiçbir şey silmez. Stoğu da silen yol burada
  * yoktur. İşaret ve yazılan ad önizlemenin izine bağlıdır: yeni sayılar gelince ikisi de düşer
  */
-export function DenemeKarti({ panel, deneme, nedenler, genel, gonder }: { panel: KontrolPaneli; deneme?: DenemeOnizlemesi; nedenler: { getir: string | null; bitir: string | null }; genel: string | null; gonder: SekmeProps['gonder'] }) {
+export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder }: { panel: KontrolPaneli; deneme?: DenemeOnizlemesi; nedenler: { getir: string | null; bitir: string | null }; genel: string | null; simdi: number; gonder: SekmeProps['gonder'] }) {
   const t = useYonetimT();
   const dil = useDilDegeri();
   const [bekle, setBekle] = useState<DenemeBitir['islem'] | null>(null);
@@ -26,11 +26,15 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, gonder }: { panel:
   const s = deneme?.sayilar;
   const { gordum, ad } = s && giris.iz === s.iz ? giris : { gordum: false, ad: '' };
   const yaz = (v: Partial<{ gordum: boolean; ad: string }>) => s && setGiris({ iz: s.iz, gordum, ad, ...v });
-  const engel = deneme?.engel;
+  // Engel kasanın o anki yanıtıdır: ömrü geçince şimdiki durum gibi yazılmaz, yalnız son isteğin reddi kalır
+  const engel = deneme && simdi - deneme.at <= DENEME_SAYI_OMRU_MS ? deneme.engel : undefined;
   const son = panel.gecmis.find((k) => k.tur === 'deneme.bitir');
-  const ret = !engel && son?.durum === 'reddedildi' ? son.mesaj : null;
+  const ret = son?.durum === 'reddedildi' && son.mesaj !== engel?.metin ? son : null;
   const hazir = !!s && !nedenler.bitir;
-  const tamam = hazir && (!s.gorulmeli || gordum) && subeAdiTutar(ad, deneme?.sube);
+  const eksik = !hazir ? null : s.gorulmeli && !gordum ? t('denemeUzak.onceListe') : subeAdiTutar(ad, deneme?.sube) ? null : t('denemeUzak.onceAd');
+  const tamam = hazir && !eksik;
+  // Düğme kapalıysa nedeni yanında (dokunmatikte ipucu görünmez)
+  const bitirNedeni = eksik ?? (nedenler.bitir !== nedenler.getir ? nedenler.bitir : null);
 
   const iste = async (veri: DenemeBitir) => {
     if (bekle) return;
@@ -57,14 +61,16 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, gonder }: { panel:
     >
       <div className="grid gap-3 p-5">
         {nedenler.getir && !genel && <p className={NEDEN}>{nedenler.getir}</p>}
-        {engel && (
-          <Notice tone="warn" title={t('deneme.stoklu.simdiOlmaz')}>
-            {hataCevirisi(engel.kod, 409, engel.anahtar ? { anahtar: engel.anahtar } : undefined, dil, engel.metin) ?? engel.metin}
+        {ret?.mesaj && (
+          <Notice tone="warn" title={t('denemeUzak.sonRet')}>
+            <p>{sunucuMetni(dil, ret.mesaj)}</p>
+            <p className="tabular mt-1 text-[13px]">{tarihSaat(ret.bitti ?? ret.at, dil)}</p>
           </Notice>
         )}
-        {ret && (
-          <Notice tone="warn" title={t('denemeUzak.sonRet')}>
-            {sunucuMetni(dil, ret)}
+        {deneme && engel && (
+          <Notice tone="warn" title={t('deneme.stoklu.simdiOlmaz')}>
+            <p>{hataCevirisi(engel.kod, 409, engel.anahtar ? { anahtar: engel.anahtar } : undefined, dil, engel.metin) ?? engel.metin}</p>
+            <p className="tabular mt-1 text-[13px]">{t('denemeUzak.engelAni', { an: tarihSaat(deneme.at, dil) })}</p>
           </Notice>
         )}
         {deneme && s && (
@@ -79,14 +85,14 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, gonder }: { panel:
                 if (tamam) void iste({ islem: 'bitir', iz: s.iz, ...(gordum ? { gordum: true } : {}), onay: ad.trim() });
               }}
             >
-              <Field label={t('denemeUzak.onay', { sube: deneme.sube })} hint={t('denemeUzak.geriYok')}>
+              <Field label={t('denemeUzak.onay', { sube: deneme.sube })} hint={t('denemeUzak.geriYok')} error={subeAdiBaslar(ad, deneme.sube) ? null : t('denemeUzak.adTutmuyor')}>
                 <Input value={ad} disabled={!hazir} onChange={(e) => yaz({ ad: e.target.value })} maxLength={SUBE_ADI_EN_COK} autoCorrect="off" spellCheck={false} />
               </Field>
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" variant="danger" icon={<Trash2 className="size-4" />} disabled={!tamam || !!bekle} loading={bekle === 'bitir'}>
                   {t('denemeUzak.bitir')}
                 </Button>
-                {nedenler.bitir && nedenler.bitir !== nedenler.getir && <p className={cn('min-w-0 flex-1 basis-40', NEDEN)}>{nedenler.bitir}</p>}
+                {bitirNedeni && <p className={cn('min-w-0 flex-1 basis-40', NEDEN)}>{bitirNedeni}</p>}
               </div>
             </form>
           </>
@@ -125,7 +131,7 @@ function Sayilar({ s }: { s: DenemeSayilari }) {
       )}
       {s.liste.length > 0 && (
         <section>
-          <p className="tabular text-sm">{s.degisen > 0 ? t('deneme.stoklu.degisecek', { n: n(s.degisen) }) : t('deneme.stoklu.bakilacak', { n: n(s.toplam) })}</p>
+          <p className="tabular text-sm">{s.degisen > 0 ? t('deneme.stoklu.degisecek', { n: n(s.degisen) }) : t('deneme.stoklu.bakilacak', { n: n(s.urun) })}</p>
           <ul aria-label={t('deneme.stoklu.liste')} tabIndex={0} className="mt-2 max-h-72 divide-y divide-line overflow-y-auto border-y border-line">
             {s.liste.map((x, i) => (
               <li key={i} className="flex items-start justify-between gap-3 py-2 text-sm">
