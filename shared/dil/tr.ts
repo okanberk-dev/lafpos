@@ -10150,6 +10150,24 @@ export const tr = {
   'sunucu.uzaktanRed.acipBakin': 'Kapatılamadı; adisyonu açıp bakın',
   'sunucu.uzaktanRed.kasadaBakin': 'kapatılamadı; adisyonu kasada açıp bakın',
   'uyari.parca.satisAdi.satir': '{ad} #{no}',
+
+  // Sunucunun ekrana çıkan kalan cümleleri: gün sonu fotoğrafı, bulut raporu, Merkez kaydı, alan denetimi
+  'hata.foto.gunAcik': 'Fotoğraf gün sonu alındıktan sonra eklenir',
+  'hata.foto.panelYok': 'Bu gün Asil yönetim paneline gitmiyor; fotoğrafı telefondan Asil yönetim panelinden ekleyin',
+  'sunucu.bulutRapor.buyukGun': 'Gün çok büyük, bulut saklamadı: {gunler}',
+  'sunucu.gunParasi.tamDegil': '{alan} tutarı ({tutar}) tam şilin değil; tutarlar yuvarlanmadan gönderilmez, gün sonu gövdesi kurulmadı',
+  'sunucu.gunParasi.birOndalik': '{alan} tutarı ({tutar}) en çok bir ondalıklı değil; tutarlar yuvarlanmadan gönderilmez, gün sonu gövdesi kurulmadı',
+  'sunucu.merkezKaydi.yeniKimlik': 'Kimlik başkasınca alınmıştı; yeni kimlik üretildi',
+  'sunucu.merkezKaydi.eskiKimlik': 'Eski kimlik Merkez’de bulunamadı; anahtardan türeyen kimlikle kaydolunacak',
+  'sunucu.alan.enCokHarf': 'En çok {n} harf olmalı',
+  'sunucu.alan.nitelikTekrar': 'Aynı nitelik adı iki kez yazılamaz',
+  'sunucu.alan.tarih': 'YYYY-AA-GG biçiminde, takvimde olan bir tarih olmalı',
+  'sunucu.alan.saat': 'SS:DD biçiminde, 00:00 ile 23:59 arası bir saat olmalı',
+  'sunucu.alan.tarihSaat': 'Saat dilimli tarih ve saat olmalı (ör. 2026-10-27T19:30:00+03:00)',
+  'sunucu.alan.subeKimligi': 'Şube kimliği harfle başlamalı; küçük harf, rakam ve tire',
+  'sunucu.alan.adres': 'Adres http:// ya da https:// ile başlamalı',
+  'sunucu.alan.asilPersonel': 'Asil paneli personel kimliği s:<sayı> biçiminde olmalı',
+  'sunucu.alan.urunTekrar': 'Ürün listede iki kez var',
 } as const satisfies Record<string, string>;
 
 export type DilAnahtari = keyof typeof tr;

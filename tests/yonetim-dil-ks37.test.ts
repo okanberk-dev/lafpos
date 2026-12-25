@@ -63,9 +63,10 @@ describe('sözlük', () => {
 
 /**
  * Kaynakta parçadan kurulan metinler (`Getir Yemek’e ulaşılamadı`, `barkodu geçersiz`, `bağlantı pavo → …`) ve Asil yönetim panelinin
- * kurulum yanıtının nedenleri: tests/yonetim-dil-kafe.test.ts üretileniyle karşılaştırır
+ * kurulum yanıtının nedenleri: tests/yonetim-dil-kafe.test.ts üretileniyle karşılaştırır (gün sonu gövdesinin tam birim
+ * hatası tests/sunucu-turkce.test.ts'te)
  */
-const URETILEN = /^sunucu\.(panelPlatform\.ag\.|panelMagaza\.neden\.(barkod|stokKodu|grupKodu)(Uzun)?$|yaziciAdimi\.(kendiliginden|secildi)$|kabloUygula\.baglanti\.|kurulumKodu\.neden\.)/;
+const URETILEN = /^sunucu\.(panelPlatform\.ag\.|panelMagaza\.neden\.(barkod|stokKodu|grupKodu)(Uzun)?$|yaziciAdimi\.(kendiliginden|secildi)$|kabloUygula\.baglanti\.|kurulumKodu\.neden\.|gunParasi\.)/;
 
 describe('sunucunun bilinen metinleri', () => {
   it("`sunucu.` anahtarlarının Türkçe parçaları sunucunun ve betiklerin kaynağında harfi harfine var", () => {

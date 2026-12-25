@@ -9964,4 +9964,22 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'sunucu.uzaktanRed.acipBakin': 'It couldn’t be closed; open the sale and check',
   'sunucu.uzaktanRed.kasadaBakin': 'it couldn’t be closed; open the sale on the till and check',
   'uyari.parca.satisAdi.satir': '{ad} #{no}',
+
+  // Sunucunun ekrana çıkan kalan cümleleri: gün sonu fotoğrafı, bulut raporu, Merkez kaydı, alan denetimi
+  'hata.foto.gunAcik': 'The photo is added after the day is closed',
+  'hata.foto.panelYok': 'This day isn’t sent to the Asil admin panel; add the photo from your phone in the Asil admin panel',
+  'sunucu.bulutRapor.buyukGun': 'The day is too big, so the cloud didn’t keep it: {gunler}',
+  'sunucu.gunParasi.tamDegil': 'The amount {alan} ({tutar}) isn’t a whole shilling; amounts aren’t sent rounded, so the end of day wasn’t prepared',
+  'sunucu.gunParasi.birOndalik': 'The amount {alan} ({tutar}) has more than one decimal; amounts aren’t sent rounded, so the end of day wasn’t prepared',
+  'sunucu.merkezKaydi.yeniKimlik': 'The till’s ID was already taken; a new ID was made',
+  'sunucu.merkezKaydi.eskiKimlik': 'The old ID wasn’t found in Merkez; the till will register with an ID made from its key',
+  'sunucu.alan.enCokHarf': 'use at most {n} characters',
+  'sunucu.alan.nitelikTekrar': 'the same attribute name can’t be used twice',
+  'sunucu.alan.tarih': 'use a real date written as YYYY-MM-DD',
+  'sunucu.alan.saat': 'use a time written as HH:MM, from 00:00 to 23:59',
+  'sunucu.alan.tarihSaat': 'use a date and time with a time zone (e.g. 2026-10-27T19:30:00+03:00)',
+  'sunucu.alan.subeKimligi': 'the branch ID starts with a letter; use lower-case letters, digits and hyphens',
+  'sunucu.alan.adres': 'the address starts with http:// or https://',
+  'sunucu.alan.asilPersonel': 'the Asil panel staff ID is written as s:<number>',
+  'sunucu.alan.urunTekrar': 'the product is in the list twice',
 };
