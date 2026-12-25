@@ -9,7 +9,7 @@ import { Field } from '@/components/ui/Field';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { Modal } from '@/components/ui/Modal';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { errorMessage, get, post } from '@/lib/api';
+import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useT } from '@/lib/dil';
 import { toast } from '@/lib/toast';
 
@@ -66,6 +66,11 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
       toast.err(errorMessage(e));
       setPin('');
       setDenendi(false);
+      // Eski önizleme bir daha geçmez: güncel listeden yeniden seçilir
+      if (e instanceof ApiError && e.code === 'geri_degisti') {
+        setOnizleme(null);
+        void q.refetch();
+      }
     },
   });
   const pinHatasi = /^\d{4,6}$/.test(pin) ? null : t('stok.geri.pinYazin');
@@ -85,105 +90,109 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
       title={onizleme && !sonuc ? t('stok.geri.onizlemeBaslik') : t('stok.geri.dugme')}
       subtitle={d?.acik && !sonuc ? (onizleme ? t('stok.geri.secilen', { sayi: belgeler.length }) : t('stok.geri.aciklama')) : undefined}
       footer={
-        sonuc || !d?.acik || (!d.belgeler.length && !d.onarim) ? (
-          <Button onClick={onClose}>{t('ui.kapat')}</Button>
-        ) : onizleme ? (
-          <>
-            <Button disabled={mesgul} onClick={() => setOnizleme(null)}>
-              {t('stok.geri.geriDon')}
-            </Button>
-            <Button variant="primary" loading={mesgul} disabled={gorulmeli} onClick={onayla}>
-              {belgeler.length ? t('stok.geri.onayla') : t('stok.geri.onar')}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button onClick={onClose}>{t('ui.vazgec')}</Button>
-            <Button variant="primary" loading={onizle.isPending} disabled={!olur} onClick={() => onizle.mutate()}>
-              {t('stok.geri.onizle')}
-            </Button>
-          </>
-        )
+        <div className="flex flex-wrap justify-end gap-2 max-sm:[&>*]:flex-1">
+          {sonuc || !d?.acik || (!d.belgeler.length && !d.onarim) ? (
+            <Button onClick={onClose}>{t('ui.kapat')}</Button>
+          ) : onizleme ? (
+            <>
+              <Button disabled={mesgul} onClick={() => setOnizleme(null)}>
+                {t('stok.geri.geriDon')}
+              </Button>
+              <Button wrap variant="primary" loading={mesgul} disabled={gorulmeli} onClick={onayla}>
+                {belgeler.length ? t('stok.geri.onayla') : t('stok.geri.onar')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={onClose}>{t('ui.vazgec')}</Button>
+              <Button variant="primary" loading={onizle.isPending} disabled={!olur} onClick={() => onizle.mutate()}>
+                {t('stok.geri.onizle')}
+              </Button>
+            </>
+          )}
+        </div>
       }
     >
-      {sonuc ? (
-        <Notice tone="success" role="status" title={sonuc.belgeler.length ? t('stok.geri.bitti', { sayi: sonuc.belgeler.length }) : t('stok.geri.onarildi')}>
-          <p className="[overflow-wrap:anywhere]">{t('stok.geri.sonuc', { urun: sonuc.degisen, onarim: sonuc.onarim, yedek: sonuc.backup })}</p>
-          {sonuc.kontrol.length > 0 && <p className="mt-1 [overflow-wrap:anywhere]">{t('stok.geri.kontrol', { liste: sonuc.kontrol.join(', ') })}</p>}
-          {sonuc.panelDisi.length > 0 && <p className="mt-1 [overflow-wrap:anywhere]">{t('stok.geri.panelDisi', { liste: sonuc.panelDisi.join(', ') })}</p>}
-        </Notice>
-      ) : q.isPending ? (
-        <ListSkeleton rows={4} className="p-0" />
-      ) : q.isError ? (
-        <ErrorState compact title={t('stok.geri.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
-      ) : !d!.acik ? (
-        <Notice tone="info">{t('stok.geri.kapali')}</Notice>
-      ) : onizleme ? (
-        <div className="space-y-4">
-          <Onizleme o={onizleme} />
-          {onizleme.listeGorulmeli && (
-            <Notice tone="warn" title={t('stok.geri.belirsizBaslik')}>
-              <p>{t('stok.geri.belirsizMetin')}</p>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[var(--admin-text)]">
-                <input type="checkbox" checked={gordum} onChange={(e) => setGordum(e.target.checked)} className="size-5 shrink-0 accent-[var(--admin-primary)]" />
-                {t('stok.geri.gordum')}
-              </label>
-            </Notice>
-          )}
-          <Field label={t('stok.geri.pin')} hint={t('stok.geri.yedek')} error={denendi && pinHatasi ? pinHatasi : null}>
-            <PasswordInput
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              onKeyDown={(e) => e.key === 'Enter' && !mesgul && onayla()}
-              inputMode="numeric"
-              autoComplete="off"
-              wide
-              showLabel={t('deneme.pin.goster')}
-              hideLabel={t('deneme.pin.gizle')}
-            />
-          </Field>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {!d!.belgeler.length && !d!.onarim && (
-            <EmptyState bare icon={<FileCheck2 />} title={t('stok.geri.bos')}>
-              {t('stok.geri.bosMetin')}
-            </EmptyState>
-          )}
-          {d!.onarim > 0 && <Notice tone="info">{t('stok.geri.onarim', { sayi: d!.onarim })}</Notice>}
-          {d!.onarilamayan > 0 && <Notice tone="warn">{t('stok.geri.onarilamayan', { sayi: d!.onarilamayan })}</Notice>}
-          {hazir.length > 0 && (
-            <section>
-              <h3 className={BOLUM_BASLIGI}>{t('stok.geri.geriGelebilir')}</h3>
-              <ul className={LISTE}>
-                {hazir.map((b) => (
-                  <li key={b.belge}>
-                    <label className="flex min-h-14 cursor-pointer items-start gap-3 py-2.5">
-                      <input type="checkbox" checked={secili(b)} onChange={(e) => setSecim(new Map(secim).set(b.belge, e.target.checked))} className="mt-0.5 size-5 shrink-0 accent-[var(--admin-primary)]" />
+      <div className="px-5 py-4 sm:px-6">
+        {sonuc ? (
+          <Notice tone="success" role="status" title={sonuc.belgeler.length ? t('stok.geri.bitti', { sayi: sonuc.belgeler.length }) : t('stok.geri.onarildi')}>
+            <p className="[overflow-wrap:anywhere]">{t('stok.geri.sonuc', { urun: sonuc.degisen, onarim: sonuc.onarim, yedek: sonuc.backup })}</p>
+            {sonuc.kontrol.length > 0 && <p className="mt-1 [overflow-wrap:anywhere]">{t('stok.geri.kontrol', { liste: sonuc.kontrol.join(', ') })}</p>}
+            {sonuc.panelDisi.length > 0 && <p className="mt-1 [overflow-wrap:anywhere]">{t('stok.geri.panelDisi', { liste: sonuc.panelDisi.join(', ') })}</p>}
+          </Notice>
+        ) : q.isPending ? (
+          <ListSkeleton rows={4} className="p-0" />
+        ) : q.isError ? (
+          <ErrorState compact title={t('stok.geri.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+        ) : !d!.acik ? (
+          <Notice tone="info">{t('stok.geri.kapali')}</Notice>
+        ) : onizleme ? (
+          <div className="space-y-4">
+            <Onizleme o={onizleme} />
+            {onizleme.listeGorulmeli && (
+              <Notice tone="warn" title={t('stok.geri.belirsizBaslik')}>
+                <p>{t('stok.geri.belirsizMetin')}</p>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[var(--admin-text)]">
+                  <input type="checkbox" checked={gordum} onChange={(e) => setGordum(e.target.checked)} className="size-5 shrink-0 accent-[var(--admin-primary)]" />
+                  {t('stok.geri.gordum')}
+                </label>
+              </Notice>
+            )}
+            <Field label={t('stok.geri.pin')} hint={t('stok.geri.yedek')} error={denendi && pinHatasi ? pinHatasi : null}>
+              <PasswordInput
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onKeyDown={(e) => e.key === 'Enter' && !mesgul && onayla()}
+                inputMode="numeric"
+                autoComplete="off"
+                wide
+                showLabel={t('deneme.pin.goster')}
+                hideLabel={t('deneme.pin.gizle')}
+              />
+            </Field>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {!d!.belgeler.length && !d!.onarim && (
+              <EmptyState bare icon={<FileCheck2 />} title={t('stok.geri.bos')}>
+                {t('stok.geri.bosMetin')}
+              </EmptyState>
+            )}
+            {d!.onarim > 0 && <Notice tone="info">{t('stok.geri.onarim', { sayi: d!.onarim })}</Notice>}
+            {d!.onarilamayan > 0 && <Notice tone="warn">{t('stok.geri.onarilamayan', { sayi: d!.onarilamayan })}</Notice>}
+            {hazir.length > 0 && (
+              <section>
+                <h3 className={BOLUM_BASLIGI}>{t('stok.geri.geriGelebilir')}</h3>
+                <ul className={LISTE}>
+                  {hazir.map((b) => (
+                    <li key={b.belge}>
+                      <label className="flex min-h-14 cursor-pointer items-start gap-3 py-2.5">
+                        <input type="checkbox" checked={secili(b)} onChange={(e) => setSecim(new Map(secim).set(b.belge, e.target.checked))} className="mt-0.5 size-5 shrink-0 accent-[var(--admin-primary)]" />
+                        <BelgeMetni b={b} />
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {hazir.some((b) => !secili(b) && sonrakiSayim(b)) && <Notice tone="warn">{t('stok.geri.sayimEksik')}</Notice>}
+            {bekleyen.length > 0 && (
+              <section>
+                <h3 className={BOLUM_BASLIGI}>{t('stok.geri.bekleyen')}</h3>
+                <p className="text-xs text-[var(--admin-text-soft)]">{t('stok.geri.bekleyenMetin')}</p>
+                <ul className={LISTE}>
+                  {bekleyen.map((b) => (
+                    <li key={b.belge} className="py-2.5">
                       <BelgeMetni b={b} />
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {hazir.some((b) => !secili(b) && sonrakiSayim(b)) && <Notice tone="warn">{t('stok.geri.sayimEksik')}</Notice>}
-          {bekleyen.length > 0 && (
-            <section>
-              <h3 className={BOLUM_BASLIGI}>{t('stok.geri.bekleyen')}</h3>
-              <p className="text-xs text-[var(--admin-text-soft)]">{t('stok.geri.bekleyenMetin')}</p>
-              <ul className={LISTE}>
-                {bekleyen.map((b) => (
-                  <li key={b.belge} className="py-2.5">
-                    <BelgeMetni b={b} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {bekleyen.some(sonrakiSayim) && <Notice tone="warn">{t('stok.geri.sayimBekler')}</Notice>}
-        </div>
-      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {bekleyen.some(sonrakiSayim) && <Notice tone="warn">{t('stok.geri.sayimBekler')}</Notice>}
+          </div>
+        )}
+      </div>
     </Modal>
   );
 }

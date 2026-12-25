@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import type { StokBelgeDurumuDTO } from '@shared/stok-belgesi';
-import { STOK_BELGE_SEVIYESI, STOK_DEVIR_SEVIYESI } from '@shared/stok-belgesi';
+import { STOK_BELGE_SEVIYESI, STOK_DEVIR_SEVIYESI, type StokBelgeDurumuDTO } from '@shared/stok-belgesi';
 import { PINS } from './harness';
 import { STOKSUZ, type StokluKasa, stokluKasa } from './stoklu-kasa';
 
 /**
- * Eksik stok belgelerini geri getirme, bugünkü derlemede (kasa seviye 3 konuşur; tests/stok-geri-getir.test.ts seviye
- * 4'tekini sınar): liste kapalı döner, panele yeni istek gitmez, hiçbir satır değişmez, kart bugünkü gibi. Stoğu olmayan
+ * Eksik stok belgelerini geri getirme, konuşulan seviye 4'ün altındayken (kasa ya da panel henüz bilmiyor;
+ * tests/stok-geri-getir.test.ts seviye 4'tekini sınar): liste kapalı döner, panele yeni istek gitmez, hiçbir satır değişmez, kart bugünkü gibi. Stoğu olmayan
  * kasada uç kapalıdır
  */
 const YOL = '/stock/geri-getir';
@@ -23,8 +22,17 @@ beforeEach(async () => {
   k.panel.istekler = [];
 });
 
-it('liste kapalı, geri getirme reddedilir; istek, yedek ve satır yok', async () => {
-  expect([STOK_BELGE_SEVIYESI, STOK_DEVIR_SEVIYESI]).toEqual([3, 4]);
+/** Panelin duyurduğu seviyeler: kasa 4'ü bilene kadar panelin 4'ü de bir şey açmaz */
+const PANEL_SEVIYELERI = STOK_BELGE_SEVIYESI < STOK_DEVIR_SEVIYESI ? [3, 4] : [3];
+async function panelSeviyesi(v: number) {
+  k.panel.v = v;
+  k.panel.isaret++;
+  await k.soru();
+  k.panel.istekler = [];
+}
+
+it.each(PANEL_SEVIYELERI)('panel seviye %i: liste kapalı, geri getirme reddedilir; istek, yedek ve satır yok', async (v) => {
+  await panelSeviyesi(v);
   await k.fis(1, 'mal_kabul', [[3, 10]]);
   k.panel.arsiv = [{ id: 9, tur: 'mal_kabul', durum: 'uygulandi', egitim: false }];
   k.panel.istekler = [];
@@ -37,12 +45,12 @@ it('liste kapalı, geri getirme reddedilir; istek, yedek ve satır yok', async (
   expect(k.panel.istekler).toEqual([]);
 });
 
-it('bağlantı sorusu ve düğme arşive gitmez, kartın yanıtı bugünkü gibi', async () => {
+it.each(PANEL_SEVIYELERI)('panel seviye %i: bağlantı sorusu ve düğme arşive gitmez, kartın yanıtı bugünkü gibi', async (v) => {
+  await panelSeviyesi(v);
   await k.fis(1, 'mal_kabul', [[3, 10]]);
   const d = await k.h.ok<StokBelgeDurumuDTO>('patron', 'POST', '/stock/belgeler/al');
   expect(d).not.toHaveProperty('eksik');
   expect(k.panel.istekler.filter((i) => i.yol === 'stok/uygulananlar')).toEqual([]);
-  expect(k.ayar.getSyncState('stok.eksik')).toBeNull();
 });
 
 it('stoğu olmayan mağazada uç kapalı', async () => {

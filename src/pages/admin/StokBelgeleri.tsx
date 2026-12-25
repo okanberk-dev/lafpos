@@ -94,7 +94,7 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
               </Notice>
             )}
             {patron && hazir && (
-              <Button icon={<History aria-hidden="true" />} onClick={() => setGeriGetir(true)}>
+              <Button wrap icon={<History aria-hidden="true" />} onClick={() => setGeriGetir(true)}>
                 {t('stok.geri.dugme')}
               </Button>
             )}

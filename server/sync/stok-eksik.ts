@@ -22,7 +22,7 @@ const ARSIV_SAKLA_MS = 10 * 60_000;
 interface EksikDurumu {
   /** Son başarılı karşılaştırmanın bağlantısı ve derlemesi */
   baglanti?: string;
-  build?: string | null;
+  build?: number | null;
   /** Veritabanı geri yüklendi: karşılaştırma bekliyor */
   gerek?: boolean;
   /** Panelde gerçek stok olan, kasada olmayan belgeler */

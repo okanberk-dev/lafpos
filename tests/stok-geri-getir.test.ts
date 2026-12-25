@@ -115,7 +115,7 @@ const hareketler = () => k.db.select().from(k.schema.stockMoves).all();
 /** Defterin kimliksiz hâli: belgeler ve hareketler, uygulanma sırasıyla */
 const defter = () => ({
   belgeler: k.db.select().from(k.schema.stockDocsApplied).all().map((b) => [b.panelDocId, b.kind, b.isaret, b.appliedAt, b.sira]).sort((a, b) => Number(a[0]) - Number(b[0])),
-  hareketler: hareketler().map((m) => [m.ref, m.productId, m.type, m.qty, m.locationId, m.effectiveAt, m.appliedAt]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+  hareketler: hareketler().map((m) => [m.ref, m.productId, m.type, m.qty, m.locationId, m.effectiveAt, m.at]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
   bakiyeler: [1, 3, 4, 5, 6, 8].map((x) => [k.bakiye(x), k.depoda(x)]),
 });
 
@@ -288,6 +288,84 @@ describe('deneme biterken boşalmış stok', () => {
     await geriGetir([1]);
     expect([k.satirlari(1, 3), k.satirlari(1, 10)]).toEqual([[10], []]);
   });
+});
+
+describe('rastgele geçmiş', () => {
+  /** Tekrarlanabilir sayı üreteci */
+  const uret = (tohum: number) => () => {
+    tohum = (tohum * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return tohum / 2_147_483_648;
+  };
+  async function belgeEkle(r: () => number, id: number) {
+    const n = (en: number) => Math.floor(r() * en);
+    const urunler = [3, 4, 5].filter(() => r() < 0.7);
+    const satirlar = (urunler.length ? urunler : [3]).map((x): [number, number] => [x, 1 + n(20)]);
+    const tur = n(5);
+    if (tur === 0) await fis(id, 'cikis', satirlar);
+    else if (tur === 1) await fis(id, 'transfer', satirlar, { hedefDepo: DEPO });
+    else if (tur === 2) await fis(id, 'mal_kabul', satirlar);
+    else await say(id, satirlar, { sifirla: r() < 0.5, ...(r() < 0.3 ? { depo: DEPO } : {}) });
+  }
+  const karistir = (r: () => number, l: number[]) => l.map((x) => [r(), x] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  /** Eksik belgeler iki seferde, rastgele bölünerek gelir; bakiyeler ve raftaki adetler eksilmeden öncekidir */
+  async function geriGelir(r: () => number, tam: ReturnType<typeof defter>) {
+    const ids = karistir(r, (await eksik()).map((b) => b.belge));
+    const bol = 1 + Math.floor(r() * (ids.length - 1));
+    await geriGetir(ids.slice(0, bol));
+    k.ilerle();
+    if (ids.length > bol) await geriGetir(ids.slice(bol));
+    const son = defter();
+    expect(son.bakiyeler).toEqual(tam.bakiyeler);
+    expect(son.belgeler.map((b) => b.slice(0, 4))).toEqual(tam.belgeler.map((b) => b.slice(0, 4)));
+    // Bir sayımın sıfırladığı adet sonradan ortaya çıkan 0 farklı satır olarak da durabilir: 0 hareketler dışında aynı
+    const dolu = (d: ReturnType<typeof defter>) => d.hareketler.filter((m) => m[3] !== 0);
+    expect(dolu(son)).toEqual(dolu(tam));
+    expect(await eksik()).toEqual([]);
+  }
+
+  it.each([1, 2, 3, 4, 5, 6])('boşalmış stok, tohum %i', async (tohum) => {
+    const r = uret(tohum * 7919);
+    for (let id = 1; id <= 8; id++) await belgeEkle(r, id);
+    const tam = defter();
+    await eskiBitirme();
+    await geriGelir(r, tam);
+  });
+
+  it.each([11, 12, 13, 14, 15, 16])('yedekten dönen veritabanı, tohum %i', async (tohum) => {
+    const r = uret(tohum * 7919);
+    for (let id = 1; id <= 3; id++) await belgeEkle(r, id);
+    const don = k.kaydet();
+    for (let id = 4; id <= 9; id++) await belgeEkle(r, id);
+    const tam = defter();
+    veritabaniniDondur(don);
+    await geriGelir(r, tam);
+  });
+});
+
+it('panelin saati ileriyken belgeler kasa saatindeki eski anlarıyla gelir', async () => {
+  await gecmis();
+  const once = defter();
+  await eskiBitirme();
+  const KAYMA = 7 * 60_000;
+  const ileri = (x: unknown) => iso(Date.parse(x as string) + KAYMA);
+  k.panel.arsiv = k.panel.arsiv.map((b) => ({
+    ...b,
+    uygulandi: ileri(b.uygulandi),
+    onaylandi: ileri(b.onaylandi),
+    ...(b.tur === 'sayim' ? { bitti: ileri(b.bitti), satirlar: (b.satirlar as unknown[][]).map((s) => [...s.slice(0, 4), Number(s[4]) + KAYMA, s[5]]) } : {}),
+  }));
+  const asil = globalThis.fetch;
+  globalThis.fetch = (async (i: string, x?: RequestInit) => {
+    const y = await asil(i, x);
+    return String(i).includes('uygulananlar') ? Response.json({ ...((await y.json()) as object), simdi: iso(k.simdi() + KAYMA) }) : y;
+  }) as typeof fetch;
+  try {
+    await geriGetir([1, 2, 3, 11, 4]);
+  } finally {
+    globalThis.fetch = asil;
+  }
+  const sonra = defter();
+  expect([sonra.belgeler.map((b) => b.slice(0, 4)), sonra.hareketler, sonra.bakiyeler]).toEqual([once.belgeler.map((b) => b.slice(0, 4)), once.hareketler, once.bakiyeler]);
 });
 
 describe('veritabanı yedekten geri yüklenince', () => {
@@ -467,7 +545,7 @@ describe('kendiliğinden karşılaştırma', () => {
     expect((await elle()).eksik).toBeUndefined();
     expect(arsivIstekleri()).toHaveLength(1);
     // Derleme değişti
-    k.ayar.setSyncState('stok.eksik', { ...k.ayar.getSyncState<Record<string, unknown>>('stok.eksik'), build: 'onceki' });
+    k.ayar.setSyncState('stok.eksik', { ...k.ayar.getSyncState<Record<string, unknown>>('stok.eksik'), build: -1 });
     await k.soru();
     await k.soru();
     expect(arsivIstekleri()).toHaveLength(2);
