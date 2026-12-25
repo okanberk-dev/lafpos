@@ -145,6 +145,11 @@ const yazimiTut = (v: InstanceType<typeof kopruModulu.SanalYazici>, tutulur: (me
   return say;
 };
 const DURAN = '\x02030,0,0,0240,001,0,0,0,000,0,0,0\x03\r\n\x02000,0,0,0,0,2,4,0,00000005,1,000\x03\r\n\x021234,0\x03\r\n';
+/** `~HS` yanıtı: bekleyen iş, basılanın kalan etiketi; `kagitsiz` ve `alinmadi` yazıcının kendi söylediği neden */
+const durumYaniti = (bekleyen: number, kalan: number, o: { kagitsiz?: boolean; alinmadi?: boolean } = {}) =>
+  `\x02030,${o.kagitsiz ? 1 : 0},0,0240,00${bekleyen},0,0,0,000,0,0,0\x03\r\n\x02000,0,0,0,0,2,4,${o.alinmadi ? 1 : 0},0000000${kalan},1,000\x03\r\n\x021234,0\x03\r\n`;
+/** Hata listesinde bir şey yok */
+const HATASIZ = 'ERRORS: 0 00000000 00000000\r\nWARNINGS: 0 00000000 00000000\r\n';
 const yanitYaz = (d: YaziciDurumu, metin: string): YaziciDurumu => ({ ...d, yanit: new Uint8Array(Buffer.from(metin)) });
 const sayi = (l: string[], ad: string) => l.filter((x) => x === ad).length;
 const sakin = async (l: string[], ms = 60) => {
@@ -290,6 +295,108 @@ describe('kâğıt bitince', () => {
       await sakin(cikan);
       expect(cikan).toHaveLength(7);
     });
+  });
+
+  describe('kapağı açık bağlanan yazıcı ~HS yanıtı vermiyor', () => {
+    const acikKapak = (hataSorusu: boolean) => {
+      let acik = true;
+      const y = kur({ cevap: (soru, d) => (acik && (soru === '~HS' || (soru === '~HQES' && !hataSorusu)) ? yanitYaz(d, '') : d) });
+      y.v.kapak(true);
+      return { ...y, kapat: () => ((acik = false), y.v.kapak(false)) };
+    };
+
+    it('hata listesi "kapak açık" diyorsa iş onu bekler; kapanınca yazıcının sayısı izlenir', async () => {
+      const { cikan, gelen, sorular, kagitTak, kapat } = acikKapak(true);
+      kagitTak(7);
+      await hazir(sorular);
+      expect((await h.call('patron', 'POST', '/etiket/yazici/deneme')).status).toBe(409);
+      await basla(['a', 100]);
+      await olsun({ asama: 'bekliyor', neden: 'kapak' });
+      await bir(80);
+      expect(await isi()).toMatchObject({ asama: 'bekliyor', neden: 'kapak' });
+      expect(gelen).toEqual([]);
+      kapat();
+      await vi.waitFor(() => expect(cikan).toHaveLength(7));
+      const { gonderilen } = await olsun({ asama: 'bekliyor', neden: 'kagit' });
+      expect(gonderilen).toBeLessThanOrEqual(16);
+      fiyat('a', 120_000);
+      await vi.waitFor(() => expect(gelen).toContain('~JA'));
+      kagitTak();
+      await olsun({ asama: 'bitti', yazicida: 0 });
+      expect(cikan).toHaveLength(7);
+    });
+
+    it('hiçbir soruya yanıt vermiyorsa baskı sürer; USB kapısındaki hata kalkınca bir kez daha sorulur', async () => {
+      const { v, gelen, sorular, kapat } = acikKapak(false);
+      await hazir(sorular);
+      const yaz = v.yaz.bind(v);
+      v.yaz = async (...p) => (await bir(10), yaz(...p));
+      sorular.length = 0;
+      const { id } = await basla(['a', 100], ['b', 100]);
+      await vi.waitFor(() => expect(gelen.length).toBeGreaterThan(3));
+      expect(sayi(sorular, '~HS')).toBe(1);
+      kapat();
+      await vi.waitFor(() => expect(sayi(sorular, '~HS')).toBeGreaterThan(1));
+      fiyat('a', 120_000);
+      await vi.waitFor(() => expect(gelen).toContain('~JA'));
+      await olsun({ id, asama: 'bitti', yazicida: 0 });
+    });
+  });
+
+  // Yazıcının yarım bıraktığı etiket kâğıt takılınca baştan basılır: sayıları boş olsa da o etiket daha içeride
+  it.each([['takılı kaldı', false], ['bu sırada kablosu çıkıp takıldı', true]])('son etiket yarımken nedenini ~HS yanıtında söyleyen yazıcı (%s): neden yazar, fiyatı değişen etiket çıkmaz', async (_ad, kablo) => {
+    let kagitsiz = false;
+    const y: ReturnType<typeof kur> = kur({ rulo: 1, cevap: (soru, d) => ({ ...d, kagitYok: null, hata: null, yanit: kagitsiz && soru === '~HS' ? new Uint8Array(Buffer.from(durumYaniti(0, 0, { kagitsiz: true }))) : d.yanit }) });
+    y.v.on('etiket', () => (kagitsiz = true));
+    await hazir(y.sorular);
+    await basla(['a', 2]);
+    await olsun({ asama: 'bitti', neden: 'kagit' });
+    if (kablo) {
+      y.v.takili(false);
+      await bir(30);
+      y.v.takili(true);
+    }
+    await bir(100);
+    expect(await isi()).toMatchObject({ neden: 'kagit', yazicida: 1 });
+    fiyat('a', 120_000);
+    await vi.waitFor(() => expect(y.gelen).toContain('~JA'));
+    y.v.removeAllListeners('etiket');
+    kagitsiz = false;
+    let sonra = 0;
+    y.v.on('etiket', () => sonra++);
+    y.kagitTak();
+    expect(await olsun({ neden: null, yazicida: 0 })).toMatchObject({ atlanan: [{ productId: 'a', neden: 'degisti' }] });
+    await bir(60);
+    expect(sonra).toBe(0);
+  });
+
+  it('nedenini ~HS yanıtında söyleyen yazıcı: kâğıt takılınca son etiket de çıkmış sayılır', async () => {
+    let kagitsiz = false;
+    const { v, sorular } = kur({ cevap: (soru, d) => (kagitsiz && soru === '~HS' ? yanitYaz(d, durumYaniti(0, 0, { kagitsiz: true })) : d) });
+    v.on('etiket', () => (kagitsiz = true));
+    await hazir(sorular);
+    await basla(['a', 1]);
+    await olsun({ asama: 'bitti', neden: 'kagit', yazicida: 1 });
+    kagitsiz = false;
+    await olsun({ neden: null, yazicida: 0, bilinmeyen: [], atlanan: [] });
+  });
+
+  it('sayıları boşaldıktan sonra susan yazıcının son etiketi, yeniden yanıt verince hemen çıkmış sayılmaz', async () => {
+    isModulu.SURELER.cikti = 100;
+    let hal: 'dolu' | 'bos' | 'sus' = 'dolu';
+    const { gelen, sorular } = kur({ cevap: (soru, d) => (!soru.startsWith('~H') || soru === '~HI' ? d : { kagitYok: null, hata: null, yanit: new Uint8Array(Buffer.from(hal === 'sus' ? '' : soru === '~HQES' ? HATASIZ : durumYaniti(0, hal === 'bos' ? 0 : 1))) }) });
+    await hazir(sorular);
+    await basla(['a', 1]);
+    await olsun({ asama: 'bitti' });
+    hal = 'bos';
+    await bir(40);
+    hal = 'sus';
+    await olsun({ neden: 'yanit' });
+    await bir(120);
+    hal = 'bos';
+    await olsun({ neden: null });
+    fiyat('a', 120_000);
+    await vi.waitFor(() => expect(gelen).toContain('~JA'), { timeout: 300 });
   });
 
   it('dilindeki soruya hiç yanıt vermeyen yazıcı: kâğıt beklenirken sorulmaz, takılınca bir kez daha sorulur', async () => {
@@ -461,6 +568,31 @@ describe('fiyat değişince', () => {
     await vi.waitFor(() => expect(gelen.at(-1)).toBe('b@100000 x1'));
   });
 
+  it.each([
+    ['yalnız onu', durumYaniti(0, 1), 0],
+    ['ondan çoğunu, eskiler silinmemiş', durumYaniti(1, 3), 1],
+  ])('bellek silindikten sonra gönderilen deneme etiketi: yazıcı %s sayıyorsa', async (_ad, hs, silme) => {
+    let tut = false;
+    const { cikan, gelen, sorular, kagitTak } = kur({ rulo: 1, cevap: (soru, d) => (tut && soru === '~HS' ? { ...yanitYaz(d, hs), kagitYok: null, hata: null } : d) });
+    await hazir(sorular);
+    await basla(['a', 3]);
+    await olsun({ asama: 'bitti', neden: 'kagit' });
+    fiyat('a', 120_000);
+    await vi.waitFor(() => expect(gelen).toContain('~JA'));
+    expect(await h.ok<DenemeSonucuDTO>('patron', 'POST', '/etiket/yazici/deneme')).toMatchObject({ bekliyor: false, neden: 'kagit' });
+    const son = gelen.length;
+    expect(gelen[son - 1]).toBe('? x1');
+    // Kâğıt takıldı, yazıcı basmaya daha başlamadı
+    tut = true;
+    await bir(60);
+    expect(gelen.slice(son).length > 0).toBe(silme > 0);
+    tut = false;
+    kagitTak();
+    await olsun({ neden: null, yazicida: 0 });
+    await bir(30);
+    expect(cikan).toEqual(silme ? ['a@100000'] : ['a@100000', '?']);
+  });
+
   it('deneme etiketinin yazımı takılıyken: yazım bırakılır, yazıcı kapatılıp açılınca eski fiyat çıkmaz', async () => {
     const { v, cikan, sorular, kagitTak } = kur({ rulo: 1 });
     await hazir(sorular);
@@ -487,10 +619,11 @@ describe('durdurma ve bekletmeme', () => {
     ['40 ürün, birer', Array.from({ length: 40 }, (_, n): [string, number] => [`u${n}`, 1])],
   ];
   it.each(ISLER)('%s: durdurunca en çok on etiket daha çıkar, sayı doğru kalır', async (_ad, satirlar) => {
-    const { cikan, sorular } = kur({ hiz: 8 });
+    // Yazıcı, etiketlerin çiziminden yavaştır: hız gözetilmezse sıra yazıcıda birikir
+    const { cikan, sorular } = kur({ hiz: 60 });
     await hazir(sorular);
     const { id } = await basla(...satirlar);
-    await vi.waitFor(() => expect(cikan.length).toBeGreaterThan(6));
+    await vi.waitFor(() => expect(cikan.length).toBeGreaterThan(4), { timeout: 4000 });
     const once = cikan.length;
     await h.ok('kasa', 'POST', `/etiket/is/${id}/iptal`);
     const is = await olsun({ asama: 'iptal' });
@@ -625,6 +758,39 @@ describe('durdurma ve bekletmeme', () => {
     await vi.waitFor(() => expect(gelen).toEqual(['a@100000 x1', 'b@100000 x1']), { timeout: 1200 });
     expect(Date.now() - ikinci).toBeLessThan(1100);
     expect(ikinci - basi).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['nedenini söylemeden sustu', '', HATASIZ],
+    ['etiketin alınmasını bekledi', durumYaniti(0, 3, { alinmadi: true }), HATASIZ],
+    ['etiketlerin arasını bulamadı', durumYaniti(0, 3), HATA],
+  ])('kapanan işte yazıcı %s, sonra aynı sayıyı söyledi: izleme hemen bitmez, fiyatı değişen etiket çıkmaz', async (_ad, hs, hqes) => {
+    let engel = false;
+    const y: ReturnType<typeof kur> = kur({
+      rulo: 2,
+      cevap: (soru, d) => {
+        const durum = { ...d, kagitYok: null, hata: null };
+        if (y.cikan.length !== 2 || soru === '~HI') return durum;
+        return yanitYaz(durum, soru === '~HS' ? (engel ? hs : durumYaniti(0, 3)) : soru === '~HQES' && (!engel || hs) ? (engel ? hqes : HATASIZ) : '');
+      },
+    });
+    await hazir(y.sorular);
+    await basla(['a', 5]);
+    await vi.waitFor(() => expect(y.cikan).toHaveLength(2));
+    await olsun({ asama: 'bitti', yazicida: 3 });
+    engel = true;
+    await vi.waitFor(async () => expect((await isi()).neden).not.toBeNull());
+    await bir(200);
+    engel = false;
+    await olsun({ neden: null });
+    await bir(40);
+    expect(await isi()).toMatchObject({ yazicida: 3, bilinmeyen: [] });
+    fiyat('a', 120_000);
+    await vi.waitFor(() => expect(y.gelen).toContain('~JA'));
+    y.kagitTak();
+    await olsun({ yazicida: 0, bilinmeyen: [] });
+    await sakin(y.cikan);
+    expect(y.cikan).toHaveLength(2);
   });
 
   it('hata sorusuna yanıt vermeyen, sayacı duran yazıcıya izleme onu bağlantı başına bir kez sorar', async () => {

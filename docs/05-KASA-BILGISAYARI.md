@@ -510,17 +510,20 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     kaldığını söyler (`~HS`). Takılalı bir kez bile söylemişse: içinde beşten az etiket kalınca sıradaki öbek gider, durdurulunca
     en çok on etiket daha çıkar. Susarsa (kâğıt ya da şerit bitince, kapak açılınca, kafa ısınınca öyle yapar) hiçbir şey
     gönderilmez; nedeni USB kapısından, sonra hata listesinden (`~HQES`) okunur, düzelince baskı sürer. Hiç söylemeyen Zebra
-    öbür yazıcılar gibidir; iş kâğıtsızken başladıysa ya da sürdürüldüyse rulo takılınca yazıcıya bir kez daha sorulur.
+    öbür yazıcılar gibidir; iş kâğıtsızken başladıysa ya da sürdürüldüyse rulo takılınca yazıcıya bir kez daha sorulur. USB
+    kapısı hata bildiriyorsa (kapak açık) hata listesi hemen okunur: neden yazıyorsa iş bekler, yazmıyorsa hata kalkınca
+    yeniden sorulur.
   - **Yazıcıdaki etiketin fiyatı değişirse** önce bellek silinir (`~JA`), boş olduğunu yazıcı söyleyene dek yeni etiket gitmez.
     Yazıcı yanıt verdiği, bir neden söylemediği halde sayısı 5 saniye hiç değişmezse boş sayılır, baskı sürer. Silme komutu
     gitmezse iş yarıda kalır, durdurulduysa kapanır. Deneme etiketinin yazımı takılıyken fiyat değişirse yazım bırakılır:
-    yazıcı kapatılıp açılır.
+    yazıcı kapatılıp açılır. Bellek silindikten sonra basılan deneme etiketi, yazıcı ondan çoğunu saymıyorsa silinmez.
     Değişen ürün listelenir, kendiliğinden basılmaz. Süren işin öbür etiketleri yeniden gider: birkaçı iki kez çıkabilir, ekran
     en çok kaç olduğunu yazar. Yarıda kalan işte son etiketler için "çıkmadı" denince de bellek önce silinir, rulo takılı
     olmasa da; sonra yeniden basılır. Kapanan işin silinenleri listelenir, **Kalan etiketleri listeye ekle** ile basılır.
   - **İş, son etiket gidince kapanır;** yazıcıda kalanları arkada izlenir (`sync_state` `etiket.bellek`, sunucu yeniden açılınca
     da). Yeni iş ya da deneme etiketi izlemeyi bitirir, beklemez. Yazıcı kapanırsa ya da sayacı nedensiz 5 saniye durursa
-    etiketlerin çıktığı bilinmez: ekran adıyla yazar, çıktı saymaz.
+    etiketlerin çıktığı bilinmez: ekran adıyla yazar, çıktı saymaz. Yazıcının sustuğu ya da neden söylediği süre bu beş
+    saniyeye girmez; o sırada son etiket de çıkmış sayılmaz (yarım kalan etiket sonra baştan basılır).
   - **Dar kafalı modeller:** ZD410, ZD411, ZD611 ve LP/TLP 2824 en çok 56 mm, QLn220, iMZ220, ZQ310 ve ZQ610 en çok 48 mm
     basar (56 mm'likler 300 dpi'da 54 mm). Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
 

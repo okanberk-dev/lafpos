@@ -6,7 +6,7 @@ import { tx } from '../db/client';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, kayitliOlcu, type YaziciKimlikKaydi, yarimMi } from '../lib/etiket-ayar';
-import { adlariyla, type BellekObegi, bellegeEkle, bellekBirak, bellekEtiketi, bellekKopuk, bellekSilindi, bellekSilinecek, bellektekiler, bellekYanitlandi, bellekYanitli, bosalmaz, isinBellegi, kaybolunca, sayacDurdu } from '../lib/etiket-bellek';
+import { adlariyla, type BellekObegi, bellegeEkle, bellekBirak, bellekEtiketi, bellekKopuk, bellekSilindi, bellekSilinecek, bellektekiler, bellekYanitlandi, bellekYanitli, bosalmaz, isinBellegi, kaybolunca, nedensizDurdu, sayacDurdu } from '../lib/etiket-bellek';
 import { EtiketKopruError } from '../lib/etiket-kopru';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
@@ -463,8 +463,8 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
   isKilidi(true);
   /** Yazıcı bu işte dilindeki soruya yanıt vermediyse bir daha sorulmaz (her soru beklemeyle geçer) */
   let sorulur = true;
-  /** Zebra kâğıtsızken susar: nedeni kalkınca bir kez daha sorulur */
-  let nedenliSustu = false;
+  /** Zebra kâğıtsızken ya da kapağı açıkken susar: neden ya da USB kapısındaki hata kalkınca bir kez daha sorulur */
+  let nedenliSustu: 'neden' | 'hata' | null = null;
   /** Sayısını söyleyen yazıcıda (`izli`): sayı bu işte okundu mu, üst üste yanıtsız kalan soru */
   let taze = false;
   let yanitsiz = 0;
@@ -517,7 +517,7 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
         const soruSuresi = Date.now() - soruldu;
         if (sorulur && !d.yanitli && !d.tutuluyor) {
           sorulur = false;
-          nedenliSustu = y.dil === 'zpl' && !!d.neden;
+          nedenliSustu = y.dil !== 'zpl' ? null : d.neden ? 'neden' : d.hata ? 'hata' : null;
         }
         // Yanıt beklenirken yazıcı değişmiş olabilir: baştan bakılır
         if (!ayniYazici(y) || bu.kayip.length) continue;
@@ -529,8 +529,8 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
           continue;
         }
         if (bu.iptal) return durdur();
-        if (nedenliSustu) {
-          [sorulur, nedenliSustu] = [true, false];
+        if (nedenliSustu && !(nedenliSustu === 'hata' && d.hata)) {
+          [sorulur, nedenliSustu] = [true, null];
           continue;
         }
         if (izli(y)) {
@@ -553,7 +553,7 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
               bellekBirak();
               continue;
             }
-            beklemeyeAl(hata ?? (durdu >= SURELER.duran ? 'yanit' : null));
+            beklemeyeAl(hata ?? (nedensizDurdu(SURELER.duran) ? 'yanit' : null));
             // Silindiği halde boşalmayan yazıcı komutu almamış olabilir
             if (bellekSilindi() && !(await sil(y))) return;
             // Son soru, ilk öbeğin süresi dolduğunda yanıtlanmış olsun
@@ -669,7 +669,8 @@ function yaziciyiIzle(): void {
 /**
  * Yazıcıda kalan etiketler çıkana dek arada sorulur. Fiyatı değişen etiket çıkmadan bellek silinir ve silinenler son işin
  * kartında yazar. Yeni iş ya da deneme etiketi başlayınca biter (her tur `soruSur` ile sıraya girer), içindekileri yeni
- * iş izler; nedensiz duran sayaçta da: o etiketlerin çıktığı bilinmez
+ * iş izler; nedensiz duran sayaçta da: o etiketlerin çıktığı bilinmez. Yazıcının sustuğu ya da neden söylediği süre duruştan
+ * sayılmaz: yarım kalan etiketi bitirene dek sayısı aynı kalır
  */
 async function izle(bu: NonNullable<typeof izleyen>): Promise<void> {
   let yanitsiz = 0;
@@ -689,8 +690,8 @@ async function izle(bu: NonNullable<typeof izleyen>): Promise<void> {
         if (hata) return { neden: hata };
         // Yazıcıya sorulmadı ya da yeni iş başlıyor: etiketler ona izlenerek geçer
         if (istekBekliyor()) return { neden: bu.neden };
-        // Silindiği halde boşalmayan yazıcıda eski fiyat duruyor olabilir: süresi dolmadan bırakılmaz
-        if (bellekSilindi() && !bosalmaz(SURELER.izleme)) return { neden: null };
+        // Yazıcı yeni düzeldi, içindekiler (silindiyse de eski fiyat) duruyor olabilir: süresi dolmadan bırakılmaz
+        if (!nedensizDurdu(SURELER.izleme)) return { neden: null };
         bellekBirak();
         return null;
       } catch (e) {

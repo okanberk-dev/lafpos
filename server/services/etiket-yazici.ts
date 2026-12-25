@@ -12,7 +12,7 @@ import { env } from '../env';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, etiketAyariYaz, type EtiketYaziciKaydi, kayitliDpi, kayitliOlcu, kimlikAyni, kimlikOkundu, kimlikTutar, type SeciliYazici, type WindowsAdi, type YaziciKimlikKaydi, yarimMi, yarimYaz } from '../lib/etiket-ayar';
-import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekEngeli, bellekKoptu, bellekSifirla, bellekYaniti, bellekYanitli, bellekYolu, sayacSifirla } from '../lib/etiket-bellek';
+import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekEngeli, bellekKoptu, bellekSifirla, bellekSustu, bellekYaniti, bellekYanitli, bellekYolu, sayacSifirla } from '../lib/etiket-bellek';
 import { baskaProgramda, EtiketKopru, EtiketKopruError, type EtiketYazicisi, SanalYazici, sanalYaziciAyari, type UsbYazici, type YaziciDurumu } from '../lib/etiket-kopru';
 import { bus } from '../lib/events';
 import { conflict, HttpError, ileti } from '../lib/http';
@@ -620,6 +620,8 @@ export const etiketYazimiBirak = (yol: string): Promise<void> => kopru?.iptal(yo
 export interface SorulanDurum {
   neden: BeklemeNedeni | null;
   yanitli: boolean;
+  /** USB kapısı hata bildiriyor; neden bilinmiyorsa (`neden` null) yazıcının susması bundan olabilir */
+  hata: boolean;
   /** Yazıcı kaç etiketinin kaldığını söyledi (ZPL) */
   sayili: boolean;
   /** Çıkan etiketin alınması bekleniyor (etiketi ayıran Zebra) */
@@ -631,21 +633,24 @@ export interface SorulanDurum {
 /**
  * Yazıcının baskıya engel durumu (`neden`, yoksa null) ve sorulara yanıt verip vermediği. Yanıt vermeyen yazıcıda durum
  * bilinmez, baskı sürer. `soru: false`: yazıcının dilindeki soru atlanır, yalnız USB kapısının durumu okunur. Takılalı yanıt
- * vermiş Zebra susarsa nedeni önce USB kapısından, sonra yazıcının hata listesinden okunur
+ * vermiş ya da kapısı hata bildiren Zebra susarsa nedeni önce USB kapısından, sonra yazıcının hata listesinden okunur (nedenini
+ * söyleyen, yanıt vermiş sayılır)
  */
 export async function etiketDurumuSor(yol: string, dil: EtiketDili, soru: boolean): Promise<SorulanDurum> {
-  if (!kopru) return { neden: null, yanitli: false, sayili: false, alinmadi: false, tutuluyor: false };
+  if (!kopru) return { neden: null, yanitli: false, hata: false, sayili: false, alinmadi: false, tutuluyor: false };
   const soruldu = Date.now();
   const d = await yaziciyaSor(yol, soru ? DURUM_SORUSU[dil] : undefined);
   const z = dil === 'zpl' ? zplDurumu(d.yanit) : null;
   const y = dil === 'tspl' ? tsplDurumu(d.yanit) : z;
-  if (z) bellekYaniti(yol, z, SURELER.cikti, soruldu);
   const neden: BeklemeNedeni | null = y?.kapakAcik ? 'kapak' : y?.seritYok ? 'serit' : d.kagitYok || y?.kagitYok || y?.sikisma ? 'kagit' : z?.kafaSicak ? 'sicak' : y?.duraklatildi ? 'durakladi' : null;
-  const sustu = soru && dil === 'zpl' && !z && !neden && !d.tutuluyor && bellekYanitli(yol);
-  const bulunan = sustu ? await zebraNedeni(yol) : neden;
-  if (bulunan) sayacSifirla();
+  if (z) bellekYaniti(yol, z, { cikti: SURELER.cikti, soruldu, engelli: !!neden });
+  const sustu = soru && dil === 'zpl' && !z && !d.tutuluyor;
+  const aranan = sustu && !neden && (bellekYanitli(yol) || d.hata) ? await zebraNedeni(yol) : null;
+  const bulunan = neden ?? aranan;
+  if (sustu) bellekSustu();
+  else if (bulunan) sayacSifirla();
   else if (soru && dil === 'zpl' && (!z || z.alinmadi)) bellekEngeli();
-  return { neden: bulunan, yanitli: d.yanit.length > 0, sayili: !!z, alinmadi: !!z?.alinmadi, tutuluyor: !!d.tutuluyor };
+  return { neden: bulunan, yanitli: d.yanit.length > 0 || !!aranan, hata: !!d.hata, sayili: !!z, alinmadi: !!z?.alinmadi, tutuluyor: !!d.tutuluyor };
 }
 
 /** Sayısını söylerken hata sorusunu yanıtlamayan yazıcının yolu; çıkarılınca unutulur */

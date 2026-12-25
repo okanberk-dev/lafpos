@@ -484,15 +484,44 @@ describe('sanal Zebra’nın belleği', () => {
       const { v, cikan, sayi } = kur({ hiz: 100 });
       await v.yaz('sanal', etiket('a', 3));
       await v.yaz('sanal', etiket('b', 2));
-      expect([cikan, await sayi()]).toEqual([['a'], [1, 2]]);
+      expect([cikan, await sayi()]).toEqual([['a'], [1, 3]]);
       await vi.advanceTimersByTimeAsync(200);
-      expect([cikan, await sayi()]).toEqual([['a', 'a', 'a'], [0, 2]]);
+      expect([cikan, await sayi()]).toEqual([['a', 'a', 'a'], [1, 1]]);
       v.kagit(false);
       await vi.advanceTimersByTimeAsync(1000);
       expect([cikan.length, await sayi()]).toEqual([3, null]);
       v.kagit(true);
       await vi.advanceTimersByTimeAsync(200);
-      expect([cikan, await sayi()]).toEqual([['a', 'a', 'a', 'b', 'b'], [0, 0]]);
+      expect([cikan, await sayi()]).toEqual([['a', 'a', 'a', 'b', 'b'], [0, 1]]);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await sayi()).toEqual([0, 0]);
+      v.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('birer kopyalık etiketleri de hızıyla basar: arka arkaya gelenler bellekte bekler', async () => {
+    vi.useFakeTimers();
+    try {
+      const { v, cikan, sayi } = kur({ hiz: 100 });
+      for (const ad of ['a', 'b', 'c']) {
+        await v.yaz('sanal', etiket(ad, 1));
+        await vi.advanceTimersByTimeAsync(10);
+      }
+      expect([cikan, await sayi()]).toEqual([['a'], [2, 1]]);
+      await vi.advanceTimersByTimeAsync(80);
+      expect([cikan, await sayi()]).toEqual([['a', 'b'], [1, 1]]);
+      // Basılmakta olan etiket silinmez, yeniden başlayınca da ikinci kez çıkmaz
+      await v.yaz('sanal', JA);
+      await v.yaz('sanal', etiket('d', 2));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(cikan).toEqual(['a', 'b', 'd']);
+      v.stop();
+      v.start();
+      await v.yaz('sanal', etiket('e', 1));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(cikan).toEqual(['a', 'b', 'd', 'd', 'e']);
       v.stop();
     } finally {
       vi.useRealTimers();

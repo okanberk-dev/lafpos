@@ -489,7 +489,7 @@ export interface SanalYaziciAyari {
   dil?: EtiketDili;
   /** ZPL yazıcısının söylediği çözünürlük (nokta/mm); null: ne adı ne `~HI` yanıtı söyler, kişiye sorulur */
   dpm?: number | null;
-  /** ZPL yazıcısı bir etiketi bu kadar ms'de basar; yoksa beklemeden */
+  /** ZPL yazıcısı her etiketi bu kadar ms'de basar, basılan da kalanlarda sayılır; yoksa beklemeden */
   hiz?: number;
 }
 
@@ -548,6 +548,8 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
   private sessizMi = false;
   private bellek: SanalParca[] = [];
   private saat: ReturnType<typeof setTimeout> | null = null;
+  /** `hiz` ile basılmakta olan etiketin parçası */
+  private basilan: SanalParca | null = null;
   private suren: { tamam: () => void; red: (e: Error) => void } | null = null;
 
   private readonly dpm: number | null;
@@ -571,6 +573,7 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
     this.suren?.red(new EtiketKopruError('kapali', 'Etiket yazıcısı köprüsü kapandı', true));
     if (this.saat) clearTimeout(this.saat);
     this.saat = null;
+    this.basildi();
   }
 
   private halYaz(asama: KopruAsamasi) {
@@ -637,26 +640,42 @@ export class SanalYazici extends EventEmitter implements EtiketYazicisi {
     return this.kagitVar && this.kagitHarca(false);
   }
 
-  /** Bellektekileri kâğıt oldukça basar; kalan varsa `hiz` sonra (kâğıt yoksa ara ara) yeniden bakar */
+  /** Basılmakta olan etiket bitti: kalanlardan düşer */
+  private basildi() {
+    const p = this.basilan;
+    this.basilan = null;
+    if (p && --p.kopya <= 0 && this.bellek[0] === p) this.bellek.shift();
+  }
+
+  private sonraBas(ms: number) {
+    this.saat = setTimeout(() => {
+      this.saat = null;
+      this.basildi();
+      this.bas();
+    }, ms);
+    this.saat.unref?.();
+  }
+
+  /** Bellektekileri kâğıt oldukça basar; `hiz` varsa her etiketten sonra, kâğıt yoksa ara ara yeniden bakar */
   private bas() {
     if (this.saat || this.hal.asama !== 'hazir') return;
     const hiz = this.ayar.hiz ?? 0;
     while (this.bellek.length && this.basabilir && this.kagitHarca(this.bellek[0]!.kopya > 0)) {
       const p = this.bellek[0]!;
       const etiket = p.kopya > 0;
+      const surer = etiket && hiz > 0;
+      if (surer) {
+        this.basilan = p;
+        this.sonraBas(hiz);
+      }
       if (p.veri.length && this.ayar.dosya) appendFileSync(this.ayar.dosya, p.veri);
       if (etiket) this.emit('etiket', (p.etiket ??= p.veri));
       p.veri = new Uint8Array(0);
+      if (surer) return;
       p.kopya--;
       if (p.kopya <= 0) this.bellek.shift();
-      if (etiket && hiz) break;
     }
-    if (!this.bellek.length || !(hiz || this.ayar.dosya)) return;
-    this.saat = setTimeout(() => {
-      this.saat = null;
-      this.bas();
-    }, hiz || 100);
-    this.saat.unref?.();
+    if (this.bellek.length && (hiz || this.ayar.dosya)) this.sonraBas(hiz || 100);
   }
 
   /** ZPL baytları belleğe: her `^XA`…`^XZ` ayrı iş, kopyası `^PQ`'da (yoksa ayar); `~JA` belleği siler */
