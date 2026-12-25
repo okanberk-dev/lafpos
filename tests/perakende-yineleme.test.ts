@@ -268,7 +268,7 @@ describe('satış ekranı (src/pages/order/perakende)', () => {
     expect(cevir(fisDili(null), 'perakende.azaltNedeni')).toBe('Adet azaltıldı');
     expect(cevir(fisDili(MAGAZA_PROFILI), 'perakende.azaltNedeni')).toBe('Quantity reduced');
     // Yeni satır: gönderim kimliği de işlevin dışında
-    expect(ekran).toMatch(/const gonderim = newBatchId\(\);\s*const res = await act\(\(pin\) => kimlikli\(\(\) => post<OrderDTO>\(`\/orders\/\$\{o\.id\}\/items`, \{ items: \[\{ productId: urunId, qty: ekle \}\], clientBatchId: gonderim,/);
+    expect(ekran).toMatch(/const gonderim = newBatchId\(\);\s*const yaz = \([^)]*\) => \{\s*hata = undefined;\s*const items = \[\{ productId: urunId, qty: ekle, \.\.\.\(fiyat \? \{ priceOverride: fiyat \} : \{\}\) \}\];\s*return act\(\(pin\) => kimlikli\(\(\) => post<OrderDTO>\(`\/orders\/\$\{o\.id\}\/items`, \{ items, clientBatchId: gonderim,/);
     // Kimliksiz adet ya da iptal isteği kalmadı
     expect(ekran.match(/\/(adet|void)`, \{[^}]*\}/g)?.map((x) => /\bistek\b/.test(x))).toEqual([true, true, true]);
     expect(ekran).not.toMatch(/clientBatchId: newBatchId\(\)/);
@@ -286,7 +286,8 @@ describe('satış ekranı (src/pages/order/perakende)', () => {
     // Düşen okutma başına tek kart ve tek ses: neden ürünün adıyla aynı kartta, ayrı uyarı yok
     const eklerken = isle.slice(isle.indexOf('const o = guncel();'));
     expect(eklerken).not.toMatch(/uyar\(\)|toast\.(warn|err)\(/);
-    expect(eklerken).toMatch(/\(e\) => \{\s*hata = errorMessage\(e\);\s*\}\);\s*if \(!res\) \{\s*eklenmediAd\(ad, hata\);/);
+    expect(eklerken).toMatch(/\(e\) => void \(hata = e\), onayEki\);/);
+    expect(eklerken).toMatch(/if \(!res\) \{\s*eklenmediAd\(ad, hata \? errorMessage\(hata\) : undefined\);/);
     expect(src('src/pages/order/useOrder.ts')).toContain('if (bildir) bildir(e);\n        else toast.err(errorMessage(e));');
     expect([cevir('tr', 'perakende.acikDegil'), cevir('en', 'perakende.acikDegil')]).toEqual(['Satış açık değil', 'The sale isn’t open']);
     expect(cevir('en', 'perakende.eklenmediAd', { ad: 'Towel' })).toBe('Not added: Towel. Scan it again');

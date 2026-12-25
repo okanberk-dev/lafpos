@@ -69,6 +69,13 @@ export const OKUYUCU_AYARI: Readonly<OkuyucuAyari> = {
  */
 export const PIN_AYARI: Readonly<Partial<OkuyucuAyari>> = { enAzUzunluk: 8, sessizEnAz: 8, aralikUstMs: KOPMA_MS };
 
+/**
+ * Fiyat yazılan pencerenin ayarı (mağaza satışında fiyatı girilmemiş ürün, perakende/FiyatPenceresi.tsx). Fiyat elle yazılır,
+ * Enter'ı ekler: yavaş okuyucunun (tuşları 35-50 ms aralıklı) kodu fiyat, Enter'ı onay sanılmasın. Aralarında KOPMA_MS'lik
+ * duraklama olmadan gelen 4 karakter ve Enter okutmadır; elle yazılan fiyatın tuşları daha seyrektir, bırakılır
+ */
+export const FIYAT_AYARI: Readonly<Partial<OkuyucuAyari>> = { aralikUstMs: KOPMA_MS };
+
 /** Tuş olayının algılayıcının gördüğü kadarı (KeyboardEvent'ten) */
 export interface Tus {
   key: string;

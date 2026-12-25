@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { tl } from '@shared/money';
 import type { ProductDTO } from '@shared/types';
 import { niteliklerOzeti } from '@shared/urun-alanlari';
 import { Modal } from '@/components/ui/Modal';
@@ -8,6 +7,7 @@ import { get } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/dil';
 import { joinMeta } from '@/lib/text';
+import { UrunFiyati } from './AramaSonucu';
 
 /** Penceresi açılan grup: kodu ve satırdaki ürün (listede işaretlenir, adı alt başlıkta) */
 export interface GrupSecimi {
@@ -70,7 +70,7 @@ export function GrupPenceresi({ grup, onClose, onSec }: { grup: GrupSecimi | nul
                   </span>
                   {satirdaki && <Badge>{t('perakende.grupSatirdaki')}</Badge>}
                   {!p.active && <Badge tone="red">{t('perakende.tukendi')}</Badge>}
-                  <span className="tabular ml-auto shrink-0 text-sm font-semibold">{tl(p.price)}</span>
+                  <UrunFiyati p={p} yer="ml-auto shrink-0" />
                 </button>
               </li>
             );

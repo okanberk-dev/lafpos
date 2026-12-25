@@ -2953,6 +2953,17 @@ export const tr = {
   'perakende.secAlt': '{kod} birden çok üründe. Yinelenen barkodu Yönetim › Ürünler’de düzeltin',
   'okuyucu.eksik': 'Barkod tam okunmadı. Yeniden okutun',
   'perakende.pencereAcik': 'Okutulan ürün eklenmedi: önce açık pencereyi kapatın',
+  // Fiyatı girilmemiş ürün: fiyat sorusu ve sırada bekleyen okutmalar (src/pages/order/perakende/FiyatPenceresi.tsx)
+  'perakende.fiyatYok': 'Fiyat girilmemiş',
+  'perakende.fiyatBaslik': 'Fiyatını yazın',
+  'perakende.fiyatMetin': 'Bu ürünün fiyatı girilmemiş. Yazdığınız fiyat yalnız bu satışta geçerli.',
+  'perakende.fiyatOnay': 'Ardından yetkili PIN’i istenir; yetkili yoksa Vazgeç’e basıp öbür ürünlerle sürdürün.',
+  'perakende.fiyatBirim': 'Birim fiyat, vergi dahil',
+  'perakende.fiyatBirimli': 'Birim fiyat ({birim}), vergi dahil',
+  'perakende.fiyatEkle': 'Satışa ekle',
+  'perakende.fiyatsizEklenmedi': 'Fiyatı yazılmadı, eklenmedi: {ad}',
+  'perakende.siradaTek': '1 okutma sırada, pencere kapanınca işlenir',
+  'perakende.sirada': '{sayi} okutma sırada, pencere kapanınca işlenir',
   'perakende.gizli': '{ad} kasada gizli, satılmaz: Yönetim › Ürünler’de gizlemeyi kaldırın',
   // Fiyatı girilmemiş ürün mağazada fiyatsız satılmaz (server/services/orders.ts); Türkçesi sunucunun iletisi, ürünün adı `urun`da
   'hata.fiyat_yok': '{urun} için fiyat girilmemiş: satmak için fiyatını yazın',

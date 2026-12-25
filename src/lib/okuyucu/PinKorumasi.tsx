@@ -1,10 +1,12 @@
 import { type ComponentType, lazy, Suspense } from 'react';
 
+type Okutma = import('./algilayici').Okutma;
+
 /**
  * PIN istenirken okutulan barkod PIN denemesi sayılmasın: okuyucu klavye gibi yazar, 13 haneli kodun ilk altı hanesi giriş
  * ekranında PIN olarak gidiyor, birkaç okutmada giriş kilitleniyor ve "PIN taranıyor" alarmı düşüyordu (mağazada kilitli
  * ekranda okutma olağandır). Korumanın altında okuyucunun yazdığı tuş takımına hiç düşmez, `onOkutma` çağrılır; çağıran PIN'i
- * boşaltıp kişiyi uyarır. Düzenlenebilir satış ekranının üstünde açılan onayda da okutmayı bu korumanın kuralı ayırır
+ * boşaltıp kişiyi uyarır ya da okutulanı satışın sırasına koyar (../approvalStore.ts `okutma`). Düzenlenebilir satış ekranının üstünde açılan onayda da okutmayı bu korumanın kuralı ayırır
  * (./algilayici.ts `PIN_AYARI`): dinleyicisi öncelikli, satış ekranınınki o sürede tuşa dokunmaz (./useOkuyucu.ts).
  *
  * Gönderim ayrıca ertelenmez, klavyenin tuşları tutulur: hane son tuştan en çok KOPMA_MS (50 ms) sonra tuş takımına
@@ -15,7 +17,7 @@ import { type ComponentType, lazy, Suspense } from 'react';
  * Yalnız mağaza kasasında `etkin`; kafede hiçbir şey çizilmez, dinleyici kurulmaz ve okuyucunun kodu inmez (ayrı parça). Parça
  * inmezse ekran korumasız, bugünkü gibi çalışır: giriş ekranı bunun için düşmez
  */
-const Yok: ComponentType<{ onOkutma: () => void }> = () => null;
+const Yok: ComponentType<{ onOkutma: (o: Okutma) => void }> = () => null;
 const PinDinleyici = lazy(() =>
   import('./PinDinleyici').then(
     (m) => ({ default: m?.default ?? Yok }),
@@ -23,7 +25,7 @@ const PinDinleyici = lazy(() =>
   ),
 );
 
-export function PinKorumasi({ etkin, onOkutma }: { etkin: boolean; onOkutma: () => void }) {
+export function PinKorumasi({ etkin, onOkutma }: { etkin: boolean; onOkutma: (o: Okutma) => void }) {
   if (!etkin) return null;
   return (
     <Suspense fallback={null}>

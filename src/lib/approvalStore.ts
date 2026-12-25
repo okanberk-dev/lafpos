@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { type DilAnahtari, etkinDil, sozlukteVar, t, VARSAYILAN_DIL } from '@shared/dil';
 import type { Permission } from '@shared/permissions';
 import { ApiError, errorMessage } from './api';
+import type { Okutma } from './okuyucu/algilayici';
 import { onSessionEnd } from './sessionEnd';
 
 /**
@@ -23,22 +24,29 @@ export interface ApprovalPending {
   error: string | null;
   /** Bu pencerede kaçıncı soru: PIN alanı her yeni soruda boşalır (aynı hata iki kez gelse de) */
   attempt: number;
+  /** Neyin onaylandığı (ör. ürün ve yazılan fiyat); çağıran verirse uyarının altında yazar */
+  ayrinti?: string;
+  /** Pencere açıkken okutulan ürünü çağıran alır (satışın sırasına girer); verilmezse okutma uyarıyla düşer */
+  okutma?: (o: Okutma) => void;
 }
+
+/** İşlemi başlatanın pencereye kattıkları */
+export type OnayEki = Pick<ApprovalPending, 'ayrinti' | 'okutma'>;
 
 export const useApproval = create<{ pending: ApprovalPending | null; close: () => void }>((set) => ({
   pending: null,
   close: () => set({ pending: null }),
 }));
 
-function askPin(message: string, permission: Permission | null, konu: DilAnahtari | null, error: string | null): Promise<string | null> {
+function askPin(message: string, permission: Permission | null, konu: DilAnahtari | null, error: string | null, ek?: OnayEki): Promise<string | null> {
   return new Promise((resolve) => {
     const prev = useApproval.getState().pending;
-    useApproval.setState({ pending: { message, permission, konu, resolve, error, attempt: (prev?.attempt ?? 0) + 1 } });
+    useApproval.setState({ pending: { message, permission, konu, resolve, error, attempt: (prev?.attempt ?? 0) + 1, ...ek } });
   });
 }
 
 /** `fn` yetki isterse PIN sorup yeniden dener. Kullanıcı vazgeçerse (ya da oturum kapanırsa) null döner. */
-export async function withApproval<T>(fn: (approverPin?: string) => Promise<T>): Promise<T | null> {
+export async function withApproval<T>(fn: (approverPin?: string) => Promise<T>, ek?: OnayEki): Promise<T | null> {
   try {
     return await fn();
   } catch (e) {
@@ -50,7 +58,7 @@ export async function withApproval<T>(fn: (approverPin?: string) => Promise<T>):
     const message = !permission && !konu && etkinDil() !== VARSAYILAN_DIL ? t('onay.patronGerekir') : errorMessage(e);
     let error: string | null = null;
     for (;;) {
-      const pin = await askPin(message, permission, konu, error);
+      const pin = await askPin(message, permission, konu, error, ek);
       if (!pin) return null;
       try {
         const result = await fn(pin);
