@@ -269,12 +269,24 @@ export async function runDenemeStoklu(browser) {
         async (k, ac) => {
           const ilk = await k.gun(11, 1);
           k.bagla(KAGIT, false);
-          const silinen = k.db((d) => d.prepare('SELECT id FROM business_days').get().id);
           const { page, problems, context } = await ac();
           await page.goto(`${k.server.base}/kasa`, { waitUntil: 'domcontentloaded' });
           await settle(page);
           await page.getByRole('tab', { name: s.gecmis, exact: true }).first().click({ timeout: 10_000 });
           await page.getByRole('button', { name: /^Z \d/ }).first().click({ timeout: 10_000 });
+          // Günün başlığı ve tarihi kendi düğmelerinin altında kalmaz (dar telefon)
+          const ust = page.getByRole('heading', { level: 2, name: /^Z \d/ }).first();
+          await ust.waitFor({ timeout: 10_000 });
+          const altinda = await ust.evaluate((h) => {
+            const r = document.createRange();
+            r.selectNodeContents(h.parentElement);
+            const yazi = [...r.getClientRects()];
+            return [...h.parentElement.parentElement.querySelectorAll('button')].filter((b) => {
+              const k = b.getBoundingClientRect();
+              return yazi.some((q) => q.right > k.left && q.left < k.right && q.bottom > k.top && q.top < k.bottom);
+            }).length;
+          });
+          if (altinda) throw new Error('geçmiş günün başlığı düğmenin altında kalıyor');
           await page.getByRole('button', { name: s.gunSil, exact: true }).click({ timeout: 10_000 });
           const onay = page.getByRole('dialog');
           const kutu = onay.getByRole('textbox');
@@ -289,11 +301,8 @@ export async function runDenemeStoklu(browser) {
           await sonuc.getByRole('button', { name: s.tamam, exact: true }).click();
           await sonuc.waitFor({ state: 'hidden' });
           esit([k.sayi('business_days'), k.sayi('orders'), k.sayi('stock_docs_applied'), k.bakiye(YASTIK), k.bakiye(KAGIT)], [0, 0, 2, ilk[YASTIK.k], 0], 'gün silindikten sonra gün, satış, belge, yastık ve kâğıt');
-          // Açık duran sayfa, kasanın olayıyla silinen günü bir kez daha sorabilir (404); başka hata kabul edilmez
-          const gunun = (x) => /^istek 404: GET /.test(x) && x.includes(`/api/cash/days/${silinen}`);
-          const sayisi = problems.filter(gunun).length;
-          let konsol = 0;
-          sorunsuz(problems.filter((x) => !gunun(x) && !(/^konsol: .*status of 404/.test(x) && konsol++ < sayisi)));
+          // Açık duran sayfa silinen günü bir daha sormaz (404 yok)
+          sorunsuz(problems);
           await context.close();
         },
       ],

@@ -123,7 +123,9 @@ export default function CashPage() {
   const current = useQuery({ queryKey: ['cash', 'day'], queryFn: () => get<DayResponse>('/cash/day'), refetchInterval: 60_000 });
   const days = useQuery({ queryKey: ['cash', 'days'], queryFn: () => get<DayListItem[]>('/cash/days?limit=60'), enabled: tab === 'gecmis' && can('rapor.gor') });
   const [selected, setSelected] = useState<string | null>(null);
-  const detail = useQuery({ queryKey: ['cash', 'detail', selected], queryFn: () => get<DayDetail>(`/cash/days/${selected}`), enabled: !!selected });
+  // Silinen günün kimliği: kasanın olayı silmenin yanıtından önce gelir, açık ekran o günü bir daha sormaz (404)
+  const [silinen, setSilinen] = useState<string | null>(null);
+  const detail = useQuery({ queryKey: ['cash', 'detail', selected], queryFn: () => get<DayDetail>(`/cash/days/${selected}`), enabled: !!selected && selected !== silinen });
   // Kapanış saati bildiriminin "Gün sonu al"ı (/kasa?gunsonu=1): gün açıksa ve yetki varsa gün sonu penceresi açılır;
   // her durumda parametre adresten silinir (geri ya da yenile pencereyi yeniden açmasın)
   const [params, setParams] = useSearchParams();
@@ -793,6 +795,7 @@ export default function CashPage() {
             {detail.data.day.closedAt && isPatron && (
               <DeleteTrialDay
                 dayId={detail.data.day.id}
+                onDeleting={(basladi) => setSilinen(basladi ? detail.data!.day.id : null)}
                 onDeleted={() => {
                   setSelected(null);
                   void qc.invalidateQueries({ queryKey: ['cash'] });
@@ -800,7 +803,7 @@ export default function CashPage() {
               />
             )}
           </div>
-          <ZView day={detail.data.day} summary={detail.data.summary} lafmaliyet={detail.data.lafmaliyet}>
+          <ZView day={detail.data.day} summary={detail.data.summary} lafmaliyet={detail.data.lafmaliyet} siliniyor={detail.data.day.id === silinen}>
             <CashActivity movements={detail.data.movements} counts={detail.data.shiftCounts ?? []} past />
             {/* Eski sunucu göndermez: kart yalnız alan varken */}
             {detail.data.worked && (

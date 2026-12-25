@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { type Okutma, OKUYUCU_AYARI, OkuyucuAlgilayici, type OkuyucuAyari } from './algilayici';
+import { cevir, etkinDil } from '@shared/dil';
+import { toast } from '../toast';
+import { type Okutma, OKUYUCU_AYARI, OkuyucuAlgilayici, type OkuyucuAyari, type TusKosusu } from './algilayici';
 import { ETKINLIK_OLAYI } from './etkinlik';
+import { uyar } from './uyari-sesi';
 
 /**
  * Okuyucu katmanının tarayıcı yanı (KP-15a; saf kurallar ./algilayici.ts). Belge düzeyinde, yakalama evresinde (pencerenin
@@ -29,6 +32,10 @@ import { ETKINLIK_OLAYI } from './etkinlik';
  * okutmayı da PIN'i de onayın `PIN_AYARI` ayırır, satış ekranınınki değil (./algilayici.ts). Tek istisna, onay açılırken
  * öbürünün yarıda tuttuğu okutma: başladığı kuralla biter (yoksa kod ikiye bölünür, PIN'e düşen yarısı 8 haneden kısaysa
  * Enter'la onaya PIN diye giderdi). Yuttuğu öncelikliye gitmez, bıraktığını öncelikli yeniden işlemez.
+ *
+ * Başı görülmeyen okutma: dinleyici okutmanın ortasında kurulduysa (ya da ilk haneleri başka dinleyici veya alan aldıysa) kalan
+ * haneler kod değildir. `onOkutma` çağrılmaz, uyarı sesi çıkar ve yeniden okutulması istenir; PIN istenen yerde pencere zaten
+ * kendi uyarısını verir. Önceki tuşların yalnız sayısını ve zamanını index.html'deki `tusKosusu` bilir. Elle yazılan değişmez
  */
 
 interface Tutulan {
@@ -56,6 +63,9 @@ const ayniAyar = (a: OkuyucuAyari, b: OkuyucuAyari) => (Object.keys(OKUYUCU_AYAR
 
 /** Yeniden gönderilen (bırakılan) tuş olayları: dinleyici bunları ikinci kez işlemez */
 const yenidenGonderilen = new WeakSet<Event>();
+
+/** Bu tuşun hemen öncesinde aralıksız basılanlar (index.html `tusKosusu`; sayfanın ilk dinleyicisi, tuşu önce o görür) */
+const tustanOnce = (e: KeyboardEvent): TusKosusu | null => (e.isTrusted ? (window as { __tusKosusu?: { once: TusKosusu | null } }).__tusKosusu?.once ?? null : null);
 
 /** Kodu kendisi isteyen alan ya da dokunulmayan öğe: işlem kodu, açılır liste, düzenlenebilir metin */
 function dokunulmaz(el: EventTarget | null): boolean {
@@ -125,13 +135,17 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
     if (devredilen) {
       clearTimeout(devredilen.zaman);
       if (ayniAyar(devredilen.alg.ayar, alg.ayar)) alg = devredilen.alg;
+      alg.devral();
       devredilen = null;
     }
     let zamanlayici: ReturnType<typeof setTimeout> | null = null;
 
     const uygula = (karar: ReturnType<typeof alg.tus>, hedef: Element | null) => {
       if (karar.birak) birak(karar.birak);
-      if (karar.okutma) son.current(karar.okutma, { hedef });
+      if (karar.okutma?.eksik && !oncelik) {
+        uyar();
+        toast.warn(cevir(etkinDil(), 'okuyucu.eksik'));
+      } else if (karar.okutma) son.current(karar.okutma, { hedef });
     };
     const kur = () => {
       if (zamanlayici) clearTimeout(zamanlayici);
@@ -159,6 +173,7 @@ export function useOkuyucu(etkin: boolean, onOkutma: (okutma: Okutma, baglam: Ok
       const karar = alg.tus(
         { key: e.key, zaman: e.timeStamp, islenme: performance.now(), keyCode: e.keyCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat, composing: e.isComposing },
         { hedef: e.target, key: e.key, code: e.code, shift: e.shiftKey },
+        tustanOnce(e),
       );
       if (karar.yut) {
         e.preventDefault();

@@ -30,6 +30,7 @@
  *   İki kasa aynı bekleyen satışta "Satışa devam et"e birlikte basınca 409 alan kasa salt okunur kalır ("başka kasada");
  *   izleyen kasa da öyle; yanıtı yolda kaybolan geri çağırma yinelenir; öbür kasanın boş satışı bu kasanın yeni satışı
  *   olmaz; başlık (kısmen ödenmiş satış ve bekleyen satış birlikte dahil) telefondan masaüstüne kırpılmaz, rozet binmez.
+ * - Açılırken okutma (`acilisOkutmasi`): ilk haneleri ekran açılmadan basılan kodun kalanı aranmaz, uyarı çıkar.
  * - Kilitliyken okutma (`kilitliOkutma`): giriş ekranında okutulan barkod (Enter'lı ve Enter'sız) giriş isteği atmaz, uyarı
  *   çıkar; elle hızlı yazılan PIN girer; kilitlenen ekranda da aynı. Satış ekranı dinlemezken (kapanmış satış) açılan yetkili
  *   onayında okutulan barkod PIN olarak gitmez.
@@ -940,6 +941,7 @@ export async function runPerakende(browser) {
       await aramaDarEkranda(browser, server, a, failures);
       await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
       await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
+      await acilisOkutmasi(browser, server, a, failures);
       await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriAkisi(browser, server, a, yastik, failures, denetle);
       await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
@@ -1100,6 +1102,8 @@ export async function runPerakende(browser) {
     await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
     // Giriş ekranında ve yetkili onayında okutulan barkod PIN denemesi sayılmaz
     await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
+    // İlk haneleri ekran açılmadan basılan barkodun kalanı aranmaz
+    await acilisOkutmasi(browser, server, a, failures);
     // Ödeme penceresi şubenin dilinde (KS08)
     await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
     // Satışa müşteri (KS15): İngilizce kasada, 320 px telefonda ve bilgisayarda
@@ -1851,6 +1855,16 @@ async function gunSonuIngilizce(browser, server, a, denetle) {
           });
           if (olcu.satirSayisi > 2 || olcu.oran < 0.85 || !olcu.altta || !/exchanged from an earlier day/.test(olcu.metin)) problems.push(`sayımda değişim notu satırın enini kullanmıyor: ${JSON.stringify(olcu)}`);
           if (!olcu.adSigar) problems.push('sayımda sistem tutarı kutunun altında kalıyor');
+          // Notsuz satırlar da: ad ve sistem tutarı kutunun altına girmez (en dar telefonda satır sarar)
+          const altinda = await not.evaluate((el) =>
+            [...el.parentElement.parentElement.children].filter((satir) => {
+              const kutu = satir.querySelector('input')?.getBoundingClientRect();
+              if (!kutu) return false;
+              const r = document.createRange();
+              r.selectNodeContents(satir.firstElementChild);
+              return [...r.getClientRects()].some((q) => q.right > kutu.left + 0.5 && q.left < kutu.right && q.bottom > kutu.top && q.top < kutu.bottom);
+            }).length);
+          if (altinda) problems.push(`sayımda ${altinda} satırın adı ya da sistem tutarı kutunun altında`);
         }
         await pencere.getByRole('button', { name: 'Count note by note', exact: true }).click({ timeout: 5000 });
         const bin = pencere.getByRole('button', { name: /^One more \D*1,000$/ });
@@ -3091,6 +3105,49 @@ async function satisAkisi(browser, server, a, { hediye, yastik }, failures, dene
   } catch (e) {
     failures.push(`perakende · satış akışı · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
     await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-satis-akisi-hata.png') }).catch(() => undefined);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * Başı görülmeyen okutma (src/lib/okuyucu/useOkuyucu.ts): ilk haneler ekran çizilmeden basılır, kalanı İade'nin dinleyicisi
+ * kurulunca gelir. Kalan aranmaz, uyarı çıkar; sonraki okutma olağan aranır. Tuşların damgası elle verilir: açılış ne kadar
+ * sürerse sürsün okuyucunun 5 ms'lik aralığıdır
+ */
+async function acilisOkutmasi(browser, server, a, failures) {
+  const KOD = '6001234500012';
+  const where = 'perakende · bilgisayar · iade açılırken okutma';
+  const { context, page } = await openContext(browser, 'bilgisayar', a.tokens.patron);
+  const aranan = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/iade/ara') aranan.push(r.postDataJSON()?.q);
+  });
+  try {
+    let ac = () => {};
+    const kapi = new Promise((r) => (ac = r));
+    await page.route('**/api/bootstrap*', async (r) => {
+      await kapi;
+      await r.continue().catch(() => undefined);
+    });
+    await page.goto(`${server.base}/iade`, { waitUntil: 'commit' });
+    await until(() => page.evaluate(() => !!window.__tusKosusu), 8000, 'tuş kaydı kurulmadı');
+    const cdp = await context.newCDPSession(page);
+    const t0 = Date.now() / 1000;
+    const tuslar = [...KOD, 'Enter'].map((key, i) => ({ type: 'keyDown', key, text: key === 'Enter' ? '\r' : key, timestamp: t0 + i * 0.005 }));
+    for (const t of tuslar.slice(0, 5)) await cdp.send('Input.dispatchKeyEvent', t);
+    ac();
+    await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 15_000, 'okuyucu dinleyicisi kurulmadı');
+    for (const t of tuslar.slice(5)) await cdp.send('Input.dispatchKeyEvent', t);
+    await page.getByText('Barkod tam okunmadı. Yeniden okutun', { exact: true }).waitFor({ timeout: 5000 });
+    await page.waitForTimeout(400);
+    if (aranan.length) failures.push(`${where}: kesik kod arandı (${aranan.join(', ')})`);
+    await okut(page, KOD);
+    await until(async () => aranan.length > 0, 5000, 'sonraki okutma aranmadı');
+    if (aranan.join() !== KOD) failures.push(`${where}: sonraki okutma bütün aranmadı (${aranan.join(', ')})`);
+  } catch (e) {
+    failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
+    await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-acilis-okutma-hata.png') }).catch(() => undefined);
   } finally {
     await context.close();
   }

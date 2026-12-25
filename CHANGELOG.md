@@ -16,6 +16,13 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Deneme bitince silinen satış ve gün, kalan sayım ve yedeğin yeri bildirimde ve Kasa sekmesinde yazar.
 - AsilPOS Uzaktan'da üstteki deneme şeridinin "Denemeyi bitir" düğmesi sahibi bu karta götürür; öbür üyelerde düğme görünmez.
 
+## 0.115.1 (25 Aralık 2026)
+
+- Mağazada ekran açılırken okuttuğunuz barkodun ilk haneleri kaçtıysa kasa kalan haneleri aramaz: ses çıkarır ve yeniden
+  okutmanızı ister. Satış, etiket ve iade ekranlarında geçerlidir.
+- Dar telefonda geçmiş günün başlığı "WhatsApp için kopyala" düğmesinin altında kalmaz; kasa sayımında kart ve mobil para
+  satırının sistem tutarı kutuyla çakışmaz.
+
 ## 0.115.0 (25 Aralık 2026)
 
 - 300 dpi Zebra etiket yazıcıları da etiket basar; yazılar ve barkod daha keskin çıkar. Ekrandaki önizleme yazıcının
