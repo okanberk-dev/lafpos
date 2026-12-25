@@ -3854,8 +3854,8 @@ async function iadeKoduAkisi(browser, server, a, { yastik, cash }, failures, den
         await kutu.waitFor({ timeout: 8000 });
         await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'İade ekranında okuyucu kurulmadı');
         await page.getByRole('heading', { level: 1 }).first().click();
-        await okut(page, kod);
         const dokum = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/iade/siparis/${satis.id}`, { timeout: 8000 });
+        await okut(page, kod);
         await dokumAcik(page);
         if ((await dokum).status() !== 200) failures.push('perakende · iade kodu: dökümün isteği başarısız');
         if (aramalar.length !== 1 || aramalar[0] !== kod) failures.push(`perakende · iade kodu: okutmada aramalar ${JSON.stringify(aramalar)}`);
