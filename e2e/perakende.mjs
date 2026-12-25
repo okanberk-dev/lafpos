@@ -544,6 +544,7 @@ const EKSIK_BELGE = { tur: 'mal_kabul', egitim: true, durum: 'hazir', satir: 1, 
 const GERI_LISTESI = {
   acik: true,
   onarim: 1,
+  kararsiz: 1,
   onarilamayan: 1,
   belgeler: [
     { ...EKSIK_BELGE, belge: 21, at: Date.parse('2026-12-10T09:00:00Z') },
@@ -559,7 +560,10 @@ const GERI_ONIZLEMESI = {
     { productId: 'a', name: 'Cotton Pillow 50x70', barcode: '6001234500012', sku: null, depo: null, once: 13, sonra: 13, neden: 'degismedi', belirsiz: true, rafaBak: true },
     { productId: 'a', name: 'Cotton Pillow 50x70', barcode: '6001234500012', sku: null, depo: { id: DEPO.id, name: DEPO.ad }, once: 7, sonra: 19, neden: 'belge', belirsiz: false, rafaBak: false },
   ],
-  sifirlanan: [{ name: 'Cotton Pillow 50x70', depo: null, adet: 4, belge: 23 }],
+  sifirlanan: [
+    { name: 'Cotton Pillow 50x70', depo: null, adet: 4, belge: 23, geri: true },
+    { name: 'Cotton Pillow 50x70', depo: DEPO.ad, adet: -3, belge: 11, geri: false },
+  ],
   listeGorulmeli: true,
   onarim: 1,
   panelDisi: [],
@@ -591,6 +595,8 @@ const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (pa
   await (await geriGetirPenceresi(page)).getByRole('button', { name: 'Önizle', exact: true }).click();
   const d = page.getByRole('dialog', { name: 'Geri gelince değişecekler' });
   await d.getByText('Sonraki sayım bu ürünleri sıfırlıyor', { exact: true }).waitFor({ timeout: 5000 });
+  await d.getByText('Sayımda bulunmayan ürünler sıfırlanıyor', { exact: true }).waitFor({ timeout: 5000 });
+  await d.getByText(`Cotton Pillow 50x70 (${DEPO.ad}): -3 → 0, sayım #11`, { exact: true }).waitFor({ timeout: 5000 });
   // Karar verilemeyen ürün varken liste görülmeden geri getirilmez
   const getir = d.getByRole('button', { name: 'Geri getir', exact: true });
   if (await getir.isEnabled()) throw new Error('liste görülmeden geri getirme açık');

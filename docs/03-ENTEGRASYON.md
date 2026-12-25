@@ -3800,13 +3800,21 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   - **Liste:** panelin bütün arşivi (`uygulananlar`, `belge`siz) `stock_docs_applied` ile karşılaştırılır; deneme ya da gerçek
     her eksik belge yazar. Bir ürünü (`urun_yok`) ya da deposu (`depo_yok`) kasada bulunmayan belge bütünüyle bekler, hiçbir kısmı
     geri gelmez. Belge kasadan gittikten sonra (stoğu boşaltan eski bitirme ya da veritabanının geri yüklenmesi) aynı türden
-    başka belge uygulanmışsa satır uyarıyla ve seçilmemiş gelir (`ayniTur`).
+    başka belge uygulanmışsa satır uyarıyla ve seçilmemiş gelir (`ayniTur`). O belge kasada duruyor, daha önce geri
+    getirilmiş ya da kendisi de eksik olabilir: panelin arşivindeki anı sayılır. Başka kasanın uyguladığı belge listelenmez.
   - **Eski anlar ve sıra:** `applied_at`, panelde yazan uygulama anının kasada duran en yakın belgenin farkıyla çevrilmişi; panelin
-    sırası korunur. `sira`, stoğu boşaltan bitirmeden önceki belgede 0, öbürlerinde uygulandığı ana göre. Geri konan sayımda
+    sırası korunur. `sira`, stoğu boşaltan bitirmeden önceki belgede 0, öbürlerinde uygulandığı ana göre. Kasanın
+    saati arada geri alınmışsa aradaki belgelerin anı sonraki belgenin farkıyla çevrilir, öncekinden sonra durduklarını `sira`
+    söyler: hiçbir belge, panelde kendisinden sonra uygulanıp kasada duran belgeyi geçmez. Geri konan sayımda
     raftaki adet sayılan adettir ve sayılmayan her ürün sıfırlama adayıdır (`detail.kaynak: "geri"`); kasadaki sonraki sayımlar
     aynı döngüde yeniden hesaplanır. Sonraki sayımın sıfırladığı ürünler önizlemede adıyla yazar (`sifirlanan`).
   - **Onarım:** altındaki bir gün sayım düzeltilmeden silinmiş sayımlar aynı işlemde arşivle onarılır (`arsivKarari`, üç koşul
     birden; tutmazsa defter kalır ve ürün listelenir), belge seçilmese de. Onarılan sayım denetim kaydına yazılır ve bir daha onarılmaz.
+    Satışı ve iadesi olmayan günün ve sayımdan sonra açılan günün silinmesi sayımı bozmuş sayılmaz (`bozanSilmeler`; sayıları
+    yazmayan kayıt sayılır). Karar verilemeyen ürünü kalan sayım onarılmış sayılmaz: `kararsiz`'da listelenir, panelin kaydı
+    düzelince onarılır; düzeltilen ürünleri (`onarilanUrunler`) yeniden sorulmaz.
+  - **Onay bekleyen sayım:** sonucu panele gitmiş "sıfırla" kararlı sayım onaylanmadan belge geri gelirse ve sonucun
+    bilmediği, kapsamdaki bir ürünün beklenen adedi varsa sayım uygulanmaz, `yeniden_hesap` ile panele döner.
   - **Önizleme** aynı işlevin geri alınan hâlidir ve parmak izi verir. Geri getirme arşivi yeniden okur, parmak izini yedekten
     önce ve işlemde yeniden denetler; `stok-geri-oncesi` yedeği açılıp denetlenmeden hiçbir şey yazılmaz. Tek işlemde: belgeler
     ve hareketleri, sayımlar, bakiyeler, öz denetim, `stok.denemede`'den düşme, `gecis` (`geri_yukle`; gerçek kullanımda) ve

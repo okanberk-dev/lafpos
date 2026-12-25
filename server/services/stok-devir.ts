@@ -1,10 +1,12 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { STOK_DEVIR_SEVIYESI, type StokDevirDurumuDTO, type StokUygulanmamaNedeni } from '@shared/stok-belgesi';
+import { businessDate } from '@shared/time';
 import { schema, type Tx } from '../db/client';
 import type { StokSayimAyrintisi } from '../db/schema';
+import { ulidAni } from '../lib/ids';
 import { beklenenAdetler, type Defter } from './stok-sayim-duzelt';
 import { kasaAnina } from './stok-belge-hesap';
-import { belgeOku, type BildirimKaydi, esle, kapsamUrunleri, sifirlamaDisi, STOK_BELGE_HEDEF, subeninKaydi, tekrarAnahtari, uygulandiBildirildi, type UrunHaritasi, urunHaritasi } from './stok-belgesi';
+import { belgeOku, type BildirimKaydi, esle, GERI_GETIRME_EYLEMI, kapsamUrunleri, sifirlamaDisi, STOK_BELGE_HEDEF, subeninKaydi, tekrarAnahtari, uygulandiBildirildi, type UrunHaritasi, urunHaritasi } from './stok-belgesi';
 
 /**
  * Denemenin devri (sözleşme docs/03-ENTEGRASYON.md §4l "Denemenin devri"): deneme bitince yalnız deneme satışları silinir,
@@ -288,13 +290,31 @@ function defteriOku(t: Tx): Defter {
   return { hareketler: t.select().from(schema.stockMoves).all(), belgeler: belgeler.map((b) => ({ ...b, detail: null })) };
 }
 
-/** Eksik belgeleri geri getirmenin denetim eylemi (server/services/stok-geri-getir.ts); `data.belgeler` ve `data.onarilan` */
-export const GERI_GETIRME_EYLEMI = 'stok.geri_getir';
+interface Silme {
+  at: number;
+  /** Silinen en eski günün tarihi ve açıldığı an; bilinmiyorsa null */
+  tarih: string | null;
+  acildi: number | null;
+}
+
+/**
+ * Denetim kaydından, stoğu düzeltmeden silinen günler: `day.delete` ya da geçişi tamamlama. Satışı ve iadesi olmayan gün
+ * hiçbir hareket götürmez, null. Sayıları yazmayan kayıt günü bilinmeyen silmedir
+ */
+function silmeOku(r: { at: number; action: string; data: Record<string, unknown> | null }): Silme | null {
+  const gecis = r.action === 'deneme.bitir';
+  if ((!gecis && r.action !== 'day.delete') || (gecis && r.data?.finalize !== true) || r.data?.stokDuzeltildi === true) return null;
+  const sayi = (gecis ? r.data?.purged : r.data?.counts) as Record<string, unknown> | null | undefined;
+  if (sayi?.orders === 0 && !sayi.returns) return null;
+  const tarih = gecis ? sayi?.from : r.data?.date;
+  return { at: r.at, tarih: typeof tarih === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(tarih) ? tarih : null, acildi: gecis ? null : ulidAni(r.data?.dayId) };
+}
 
 /**
  * Bir sayımın altındaki günün, sayım düzeltilmeden silindiği anlar (`day.delete` ya da geçişi tamamlama): böyle bir sayımın
- * beklenen adedi defterden okunmaz. Sayımları düzelten silmenin kaydında `stokDuzeltildi` yazar; sonradan onarılan sayımın
- * onarımdan önceki silmeleri sayılmaz (`onarilan`)
+ * beklenen adedi defterden okunmaz. Sayımları düzelten silmenin kaydında `stokDuzeltildi` yazar. Satışı olmayan günün ve
+ * sayımdan sonra açılan günün silinmesi sayımı bozmaz; sonradan onarılan sayımın onarımdan önceki silmeleri de sayılmaz
+ * (`onarilan`)
  */
 export function bozanSilmeler(t: Tx): (b: { panelDocId: number; appliedAt: number }) => number[] {
   const A = schema.auditLog;
@@ -303,10 +323,14 @@ export function bozanSilmeler(t: Tx): (b: { panelDocId: number; appliedAt: numbe
     .from(A)
     .where(inArray(A.action, ['day.delete', 'deneme.bitir', GERI_GETIRME_EYLEMI]))
     .all();
-  const silmeler = kayitlar.flatMap((r) => ((r.action === 'day.delete' || (r.action === 'deneme.bitir' && r.data?.finalize === true)) && r.data?.stokDuzeltildi !== true ? [r.at] : []));
+  const silmeler = kayitlar.flatMap((r) => silmeOku(r) ?? []);
   const onarim = new Map<number, number>();
   for (const r of kayitlar) if (r.action === GERI_GETIRME_EYLEMI) for (const id of sayilar(r.data?.onarilan)) onarim.set(id, Math.max(onarim.get(id) ?? 0, r.at));
-  return (b) => silmeler.filter((x) => x > b.appliedAt && x > (onarim.get(b.panelDocId) ?? 0));
+  return (b) => {
+    const gun = silmeler.length ? businessDate(b.appliedAt) : '';
+    const sonra = (x: Silme) => (x.tarih !== null && x.tarih > gun) || (x.acildi !== null && x.acildi > b.appliedAt);
+    return silmeler.flatMap((x) => (x.at > b.appliedAt && x.at > (onarim.get(b.panelDocId) ?? 0) && !sonra(x) ? [x.at] : []));
+  };
 }
 
 /**

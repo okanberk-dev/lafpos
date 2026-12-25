@@ -43,7 +43,9 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
   const belgeler = secilen.map((b) => b.belge);
   const ilk = Math.min(...secilen.map((b) => b.at));
   const sonrakiSayim = (b: StokEksikBelgeDTO) => b.tur === 'sayim' && b.at > ilk;
-  const olur = belgeler.length > 0 || !!d?.onarim;
+  const olur = belgeler.length > 0 || !!d?.onarim || !!d?.kararsiz;
+  /** Yalnız karar verilemeyen sayım kaldıysa onaylanacak bir şey yoktur, liste okunur */
+  const degistirir = belgeler.length > 0 || !!onizleme?.onarim || !!onizleme?.degisen;
 
   const onizle = useMutation({
     mutationFn: () => post<StokGeriOnizlemeDTO>('/stock/geri-getir/onizle', { belgeler }),
@@ -91,16 +93,18 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
       subtitle={d?.acik && !sonuc ? (onizleme ? t('stok.geri.secilen', { sayi: belgeler.length }) : t('stok.geri.aciklama')) : undefined}
       footer={
         <div className="flex flex-wrap justify-end gap-2 max-sm:[&>*]:flex-1">
-          {sonuc || !d?.acik || (!d.belgeler.length && !d.onarim) ? (
+          {sonuc || !d?.acik || (!d.belgeler.length && !d.onarim && !d.kararsiz) ? (
             <Button onClick={onClose}>{t('ui.kapat')}</Button>
           ) : onizleme ? (
             <>
               <Button disabled={mesgul} onClick={() => setOnizleme(null)}>
                 {t('stok.geri.geriDon')}
               </Button>
-              <Button wrap variant="primary" loading={mesgul} disabled={gorulmeli} onClick={onayla}>
-                {belgeler.length ? t('stok.geri.onayla') : t('stok.geri.onar')}
-              </Button>
+              {degistirir && (
+                <Button wrap variant="primary" loading={mesgul} disabled={gorulmeli} onClick={onayla}>
+                  {belgeler.length ? t('stok.geri.onayla') : t('stok.geri.onar')}
+                </Button>
+              )}
             </>
           ) : (
             <>
@@ -115,8 +119,13 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
     >
       <div className="px-5 py-4 sm:px-6">
         {sonuc ? (
-          <Notice tone="success" role="status" title={sonuc.belgeler.length ? t('stok.geri.bitti', { sayi: sonuc.belgeler.length }) : t('stok.geri.onarildi')}>
+          <Notice
+            tone={sonuc.kararsiz ? 'warn' : 'success'}
+            role="status"
+            title={sonuc.belgeler.length ? t('stok.geri.bitti', { sayi: sonuc.belgeler.length }) : t(sonuc.kararsiz ? 'stok.geri.onarilmadi' : 'stok.geri.onarildi')}
+          >
             <p className="[overflow-wrap:anywhere]">{t('stok.geri.sonuc', { urun: sonuc.degisen, onarim: sonuc.onarim, yedek: sonuc.backup })}</p>
+            {sonuc.kararsiz > 0 && <p className="mt-1">{t('stok.geri.kalanSayim', { sayi: sonuc.kararsiz })}</p>}
             {sonuc.kontrol.length > 0 && <p className="mt-1 [overflow-wrap:anywhere]">{t('stok.geri.kontrol', { liste: sonuc.kontrol.join(', ') })}</p>}
             {sonuc.panelDisi.length > 0 && <p className="mt-1 [overflow-wrap:anywhere]">{t('stok.geri.panelDisi', { liste: sonuc.panelDisi.join(', ') })}</p>}
           </Notice>
@@ -132,33 +141,38 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
             {onizleme.listeGorulmeli && (
               <Notice tone="warn" title={t('stok.geri.belirsizBaslik')}>
                 <p>{t('stok.geri.belirsizMetin')}</p>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[var(--admin-text)]">
-                  <input type="checkbox" checked={gordum} onChange={(e) => setGordum(e.target.checked)} className="size-5 shrink-0 accent-[var(--admin-primary)]" />
-                  {t('stok.geri.gordum')}
-                </label>
+                {degistirir && (
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[var(--admin-text)]">
+                    <input type="checkbox" checked={gordum} onChange={(e) => setGordum(e.target.checked)} className="size-5 shrink-0 accent-[var(--admin-primary)]" />
+                    {t('stok.geri.gordum')}
+                  </label>
+                )}
               </Notice>
             )}
-            <Field label={t('stok.geri.pin')} hint={t('stok.geri.yedek')} error={denendi && pinHatasi ? pinHatasi : null}>
-              <PasswordInput
-                value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                onKeyDown={(e) => e.key === 'Enter' && !mesgul && onayla()}
-                inputMode="numeric"
-                autoComplete="off"
-                wide
-                showLabel={t('deneme.pin.goster')}
-                hideLabel={t('deneme.pin.gizle')}
-              />
-            </Field>
+            {degistirir && (
+              <Field label={t('stok.geri.pin')} hint={t('stok.geri.yedek')} error={denendi && pinHatasi ? pinHatasi : null}>
+                <PasswordInput
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  onKeyDown={(e) => e.key === 'Enter' && !mesgul && onayla()}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  wide
+                  showLabel={t('deneme.pin.goster')}
+                  hideLabel={t('deneme.pin.gizle')}
+                />
+              </Field>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
-            {!d!.belgeler.length && !d!.onarim && (
+            {!d!.belgeler.length && !d!.onarim && !d!.kararsiz && (
               <EmptyState bare icon={<FileCheck2 />} title={t('stok.geri.bos')}>
                 {t('stok.geri.bosMetin')}
               </EmptyState>
             )}
             {d!.onarim > 0 && <Notice tone="info">{t('stok.geri.onarim', { sayi: d!.onarim })}</Notice>}
+            {d!.kararsiz > 0 && <Notice tone="warn">{t('stok.geri.kararsiz', { sayi: d!.kararsiz })}</Notice>}
             {d!.onarilamayan > 0 && <Notice tone="warn">{t('stok.geri.onarilamayan', { sayi: d!.onarilamayan })}</Notice>}
             {hazir.length > 0 && (
               <section>
@@ -226,16 +240,8 @@ function Onizleme({ o }: { o: StokGeriOnizlemeDTO }) {
   return (
     <>
       <p className="text-sm font-medium text-[var(--admin-text)]">{o.degisen ? t('stok.geri.degisen', { sayi: o.degisen }) : t('stok.geri.degismez')}</p>
-      {o.sifirlanan.length > 0 && (
-        <Notice tone="warn" title={t('stok.geri.sifirBaslik')}>
-          <p>{t('stok.geri.sifirMetin')}</p>
-          <ul className="mt-1 max-h-48 list-disc overflow-y-auto pl-5 tabular-nums [overflow-wrap:anywhere]">
-            {o.sifirlanan.map((x, i) => (
-              <li key={i}>{t('stok.geri.sifirSatiri', { urun: x.depo ? `${x.name} (${x.depo})` : x.name, adet: x.adet, belge: x.belge })}</li>
-            ))}
-          </ul>
-        </Notice>
-      )}
+      <Sifirlananlar baslik={t('stok.geri.sifirBaslik')} metin={t('stok.geri.sifirMetin')} liste={o.sifirlanan.filter((x) => x.geri)} />
+      <Sifirlananlar baslik={t('stok.geri.sayimSifirBaslik')} metin={t('stok.geri.sayimSifirMetin')} liste={o.sifirlanan.filter((x) => !x.geri)} />
       {o.panelDisi.length > 0 && <Notice tone="info">{t('stok.geri.panelDisi', { liste: o.panelDisi.join(', ') })}</Notice>}
       {o.liste.length > 0 && (
         <ul className={`${LISTE} max-h-96 overflow-y-auto`} tabIndex={0} aria-label={t('stok.geri.onizlemeBaslik')}>
@@ -252,5 +258,20 @@ function Onizleme({ o }: { o: StokGeriOnizlemeDTO }) {
         </ul>
       )}
     </>
+  );
+}
+
+function Sifirlananlar({ baslik, metin, liste }: { baslik: string; metin: string; liste: StokGeriOnizlemeDTO['sifirlanan'] }) {
+  const t = useT();
+  if (!liste.length) return null;
+  return (
+    <Notice tone="warn" title={baslik}>
+      <p>{metin}</p>
+      <ul className="mt-1 max-h-48 list-disc overflow-y-auto pl-5 tabular-nums [overflow-wrap:anywhere]">
+        {liste.map((x, i) => (
+          <li key={i}>{t('stok.geri.sifirSatiri', { urun: x.depo ? `${x.name} (${x.depo})` : x.name, adet: x.adet, belge: x.belge })}</li>
+        ))}
+      </ul>
+    </Notice>
   );
 }

@@ -225,8 +225,9 @@ export interface StokEksikBelgeDTO {
 export interface StokGeriListesiDTO {
   acik: boolean;
   belgeler: StokEksikBelgeDTO[];
-  /** Altındaki gün sayım düzeltilmeden silinmiş sayımlar: panelin arşiviyle düzeltilecekler ve arşivde bulunmayanlar */
+  /** Altındaki gün sayım düzeltilmeden silinmiş sayımlar: panelin arşiviyle düzeltilecekler, karar verilemeyen ürünü olanlar ve arşivde bulunmayanlar */
   onarim: number;
+  kararsiz: number;
   onarilamayan: number;
 }
 
@@ -252,10 +253,14 @@ export interface StokGeriOnizlemeDTO {
   degisen: number;
   /** Önce karar verilemeyenler, sonra rafta bakılacaklar, sonra öbürleri */
   liste: StokGeriSatiriDTO[];
-  /** Geri gelen malı, kasadaki daha sonraki bir sayım o ürünü bulmadığı için sıfırlıyor */
-  sifirlanan: { name: string; depo: string | null; adet: number; belge: number }[];
+  /**
+   * Kasadaki bir sayım, bulmadığı ürünü sıfırlıyor; `adet` o sayımda kasada görünen, eksi de olabilir. `geri`: ürün geri
+   * gelen bir belgeden; değilse sayımın kendisi onarılıyor
+   */
+  sifirlanan: { name: string; depo: string | null; adet: number; belge: number; geri: boolean }[];
   /** Listede karar verilemeyen ürün var: geri getirme "Listeyi gördüm" (`gordum`) ister */
   listeGorulmeli: boolean;
+  /** Bütünüyle düzeltilen sayımlar */
   onarim: number;
   /** Düzeltmesi panele yazılamayan ürünlerin adları */
   panelDisi: string[];
@@ -265,7 +270,9 @@ export interface StokGeriOnizlemeDTO {
 export interface StokGeriSonucuDTO {
   backup: string;
   belgeler: number[];
+  /** Bütünüyle düzeltilen ve karar verilemeyen ürünü kalan sayımlar */
   onarim: number;
+  kararsiz: number;
   degisen: number;
   /** Rafta bakılacak ürünlerin adları */
   kontrol: string[];

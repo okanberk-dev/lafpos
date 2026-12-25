@@ -6,9 +6,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 
 ## 0.112.0 (25 Aralık 2026)
 
-- Yönetim › Stok'a "Eksik stok belgelerini geri getir" geldi. Asil yönetim panelinde duran ama kasada bulunmayan sayım, mal
-  kabul, stok çıkışı ve depo transferlerini geri getirir; hiçbir satışı ya da belgeyi silmez. Önce hangi ürünün adedinin kaç
-  olacağını görürsünüz, sonra yedek alınır ve patron kendi PIN'iyle onaylar.
+- Yönetim › Stok'a "Eksik stok belgelerini geri getir" geldi. Asil yönetim panelinde bu kasanın uyguladığı görünen
+  ama kasada bulunmayan sayım, mal kabul, stok çıkışı ve depo transferlerini geri getirir; hiçbir satışı ya da belgeyi silmez.
+  Önce hangi ürünün adedinin kaç olacağını görürsünüz, sonra yedek alınır ve patron kendi PIN'iyle onaylar.
 - Bu düğme henüz kapalıdır: AsilPOS ve panel birlikte güncellenince kendiliğinden açılır.
 
 ## 0.111.0 (25 Aralık 2026)

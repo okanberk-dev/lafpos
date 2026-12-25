@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StokBelgeDurumuDTO, StokGeriListesiDTO, StokGeriOnizlemeDTO, StokGeriSonucuDTO } from '@shared/stok-belgesi';
+import { businessDate } from '@shared/time';
+import { ulid } from '../server/lib/ids';
 import { PINS } from './harness';
 import { DEPO, type Gecis, type StokluKasa, stokluKasa } from './stoklu-kasa';
 
@@ -197,7 +199,7 @@ describe('deneme biterken boşalmış stok', () => {
     await say(21, [[3, 40]], { sifirla: true });
     expect([magazada(3), k.bakiye(4)]).toEqual([40, 0]);
     const { onizleme } = await geriGetir([1, 2, 3, 11, 4]);
-    expect(onizleme.sifirlanan).toEqual([{ name: 'Ürün 4', depo: null, adet: 13, belge: 21 }]);
+    expect(onizleme.sifirlanan).toEqual([{ name: 'Ürün 4', depo: null, adet: 13, belge: 21, geri: true }]);
     expect([magazada(3), k.bakiye(4), k.depoda(3)]).toEqual([40, 0, 30]);
     expect([k.satirlari(21, 3), k.satirlari(21, 4)]).toEqual([[-28], [-13]]);
     expect([...kutudakiGecisler()[0]!.duzeltmeler].filter((d) => d[0] === 21).sort((a, b) => a[1] - b[1])).toEqual([[21, 3, 68, -28], [21, 4, 13, -13]]);
@@ -250,6 +252,32 @@ describe('deneme biterken boşalmış stok', () => {
     expect((await eksik()).map((b) => [b.belge, b.ayniTur])).toEqual([[1, true], [2, false], [3, false], [11, false], [4, true]]);
   });
 
+  /** Boşalmış stoğa mal yeniden yazıldı (#31), sonra veritabanı ondan önceki yedeğe döndü: ikisi de kasada yok */
+  async function yenidenYazildi() {
+    await fis(1, 'mal_kabul', [[3, 100]]);
+    await fis(2, 'cikis', [[3, 1]]);
+    await eskiBitirme();
+    const don = k.kaydet();
+    await fis(31, 'mal_kabul', [[3, 100]]);
+    veritabaniniDondur(don);
+    denetim('yedek', { appliedAt: k.simdi() });
+  }
+
+  it('yeniden yazılan mal da kasada yoksa eski belge yine uyarıyla gelir; varsayılan seçim malı bir kez yazar', async () => {
+    await yenidenYazildi();
+    const l = await eksik();
+    expect(l.map((b) => [b.belge, b.ayniTur])).toEqual([[1, true], [2, false], [31, false]]);
+    await geriGetir([31]);
+    expect(k.bakiye(3)).toBe(100);
+  });
+
+  it('yeniden yazılan mal geri getirildikten sonra eski belge uyarısını korur', async () => {
+    await yenidenYazildi();
+    await geriGetir([31]);
+    k.ilerle();
+    expect((await eksik()).map((b) => [b.belge, b.ayniTur])).toEqual([[1, true], [2, false]]);
+  });
+
   it('kasada olmayan ürün ve depo belgenin bütününü bekletir; ürün gelince belge seçilebilir', async () => {
     await gecmis();
     await eskiBitirme();
@@ -290,23 +318,24 @@ describe('deneme biterken boşalmış stok', () => {
   });
 });
 
+/** Tekrarlanabilir sayı üreteci */
+const uret = (tohum: number) => () => {
+  tohum = (tohum * 1_103_515_245 + 12_345) % 2_147_483_648;
+  return tohum / 2_147_483_648;
+};
+async function belgeEkle(r: () => number, id: number) {
+  const n = (en: number) => Math.floor(r() * en);
+  const urunler = [3, 4, 5].filter(() => r() < 0.7);
+  const satirlar = (urunler.length ? urunler : [3]).map((x): [number, number] => [x, 1 + n(20)]);
+  const tur = n(5);
+  if (tur === 0) await fis(id, 'cikis', satirlar);
+  else if (tur === 1) await fis(id, 'transfer', satirlar, { hedefDepo: DEPO });
+  else if (tur === 2) await fis(id, 'mal_kabul', satirlar);
+  else await say(id, satirlar, { sifirla: r() < 0.5, ...(r() < 0.3 ? { depo: DEPO } : {}) });
+}
+const karistir = (r: () => number, l: number[]) => l.map((x) => [r(), x] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+
 describe('rastgele geçmiş', () => {
-  /** Tekrarlanabilir sayı üreteci */
-  const uret = (tohum: number) => () => {
-    tohum = (tohum * 1_103_515_245 + 12_345) % 2_147_483_648;
-    return tohum / 2_147_483_648;
-  };
-  async function belgeEkle(r: () => number, id: number) {
-    const n = (en: number) => Math.floor(r() * en);
-    const urunler = [3, 4, 5].filter(() => r() < 0.7);
-    const satirlar = (urunler.length ? urunler : [3]).map((x): [number, number] => [x, 1 + n(20)]);
-    const tur = n(5);
-    if (tur === 0) await fis(id, 'cikis', satirlar);
-    else if (tur === 1) await fis(id, 'transfer', satirlar, { hedefDepo: DEPO });
-    else if (tur === 2) await fis(id, 'mal_kabul', satirlar);
-    else await say(id, satirlar, { sifirla: r() < 0.5, ...(r() < 0.3 ? { depo: DEPO } : {}) });
-  }
-  const karistir = (r: () => number, l: number[]) => l.map((x) => [r(), x] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   /** Eksik belgeler iki seferde, rastgele bölünerek gelir; bakiyeler ve raftaki adetler eksilmeden öncekidir */
   async function geriGelir(r: () => number, tam: ReturnType<typeof defter>) {
     const ids = karistir(r, (await eksik()).map((b) => b.belge));
@@ -395,6 +424,79 @@ describe('veritabanı yedekten geri yüklenince', () => {
     expect([defter().bakiyeler, defter().belgeler.map((b) => b.slice(0, 4))]).toEqual([once.bakiyeler, once.belgeler.map((b) => b.slice(0, 4))]);
   });
 
+  /** Kasanın saati `ms` ileriymiş gibi: defterde duran belge ve hareketler o kadar ileri tarihli, paneldeki anlar doğru */
+  const saatIleriydi = (ms: number) =>
+    k.tx((t) => {
+      t.run(sql`update stock_docs_applied set applied_at = applied_at + ${ms}`);
+      t.run(sql`update stock_moves set at = at + ${ms}, effective_at = effective_at + ${ms}`);
+    });
+  /** Belgelerin defterdeki sırası */
+  const siradakiler = () => [...k.db.select().from(k.schema.stockDocsApplied).all()].sort((a, b) => a.sira! - b.sira! || a.appliedAt - b.appliedAt || a.panelDocId - b.panelDocId).map((b) => b.panelDocId);
+
+  it.each([[[[3, 4, 5]]], [[[4], [3, 5]]], [[[5], [3], [4]]]])('kasanın saati sonradan düzelmişse de belgeler kendilerinden sonraki canlı sayımın önünde kalır (%j)', async (seferler) => {
+    await fis(2, 'mal_kabul', [[4, 7]]);
+    const don = k.kaydet();
+    await fis(3, 'mal_kabul', [[3, 20]]);
+    await fis(4, 'mal_kabul', [[3, 30]]);
+    await fis(5, 'mal_kabul', [[3, 40]]);
+    veritabaniniDondur(don);
+    saatIleriydi(60 * 60_000);
+    k.ilerle(10 * 60_000);
+    await say(21, [[3, 100]]);
+    for (const s of seferler) {
+      await geriGetir(s);
+      expect(k.bakiye(3)).toBe(100);
+      k.ilerle();
+    }
+    expect([k.bakiye(3), k.bakiye(4)]).toEqual([100, 7]);
+    expect(siradakiler()).toEqual([2, 3, 4, 5, 21]);
+  });
+
+  it.each([21, 22, 23, 24, 25, 26])('saat düzelmişken rastgele geçmiş panelin sırasıyla gelir, sonraki sayımın bulduğu adet değişmez; tohum %i', async (tohum) => {
+    const r = uret(tohum * 7919);
+    for (let id = 1; id <= 3; id++) await belgeEkle(r, id);
+    const don = k.kaydet();
+    for (let id = 4; id <= 8; id++) await belgeEkle(r, id);
+    veritabaniniDondur(don);
+    saatIleriydi(60 * 60_000);
+    await say(31, [[3, 40], [4, 50], [5, 60]]);
+    const once = [3, 4, 5].map(magazada);
+    const ids = karistir(r, (await eksik()).map((b) => b.belge));
+    const bol = 1 + Math.floor(r() * 4);
+    await geriGetir(ids.slice(0, bol));
+    k.ilerle();
+    await geriGetir(ids.slice(bol));
+    expect(siradakiler()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 31]);
+    expect([3, 4, 5].map(magazada)).toEqual(once);
+  });
+
+  it('saat düzelmişken belge kendisinden önceki canlı sayımın da önüne geçmez', async () => {
+    await say(11, [[3, 50]]);
+    const don = k.kaydet();
+    await fis(3, 'mal_kabul', [[3, 20]]);
+    await fis(4, 'mal_kabul', [[3, 30], [4, 2]]);
+    veritabaniniDondur(don);
+    saatIleriydi(60 * 60_000);
+    await say(21, [[4, 2]], { bolum: [4] });
+    await geriGetir([3, 4]);
+    expect([k.bakiye(3), k.bakiye(4)]).toEqual([100, 2]);
+    expect(siradakiler()).toEqual([11, 3, 4, 21]);
+  });
+
+  it('saat düzeldikten sonra kasada belge yoksa geri gelen mal sonraki sayımda beklenen adettedir', async () => {
+    await fis(2, 'mal_kabul', [[4, 7]]);
+    const don = k.kaydet();
+    await fis(3, 'mal_kabul', [[3, 20]]);
+    await fis(4, 'mal_kabul', [[3, 30]]);
+    veritabaniniDondur(don);
+    saatIleriydi(60 * 60_000);
+    await geriGetir([3, 4]);
+    expect(siradakiler()).toEqual([2, 3, 4]);
+    k.ilerle();
+    await say(21, [[3, 50]]);
+    expect([k.bakiye(3), k.satirlari(21, 3)]).toEqual([50, [0]]);
+  });
+
   it('deneme sürüyorsa belge deneme stoğu olarak gelir; sonra silinen deneme günü sayımı bozmaz', async () => {
     await fis(1, 'mal_kabul', [[3, 100]]);
     const don = k.kaydet();
@@ -414,6 +516,31 @@ describe('veritabanı yedekten geri yüklenince', () => {
     expect([k.bakiye(3), k.bakiye(4)]).toEqual([95, 9]);
     expect([k.uygulanan(2), k.uygulanan(11)].every(Boolean)).toBe(true);
   });
+});
+
+it('sonucu panele giden sayım onaylanmadan belge geri gelirse sayım uygulanmaz, yeniden hesaplanır', async () => {
+  await fis(1, 'mal_kabul', [[4, 10]]);
+  await eskiBitirme();
+  const kod = (x: number, ...y: number[]) => [x, null, null, ...y];
+  const t = k.ilerle();
+  const ortak = { id: 21, tur: 'sayim', kapsam: 'tam', acilis: false, bitti: iso(t) };
+  const kasada = (surum: number) => ({ ...ortak, surum, durum: 'kasada', satirlar: [kod(3, 7, t, t)] });
+  const onayli = (surum: number, sifirla: number[][]) => ({ ...ortak, surum, durum: 'onaylandi', onaylandi: iso(k.simdi()), onaylayan: 'Onaylayan', egitim: false, sayilmayanlar: 'sifirla', satirlar: [kod(3, 7, t, 7)], sifirla });
+  await k.liste(kasada(1));
+  expect(k.giden('belge/sonuc').at(-1)).toMatchObject({ belge: 21, sayilmayanlar: [] });
+  k.ilerle();
+  await geriGetir([1]);
+  k.ilerle();
+  await k.liste(onayli(2, []));
+  expect(k.uygulanan(21)).toBeUndefined();
+  expect(k.giden('belge/durum').at(-1)).toMatchObject({ belge: 21, neden: 'yeniden_hesap', sayi: 1 });
+  // Panel sayımı geri verir: yeni sonuç geri gelen malı da yazar, onaylanınca uygulanır
+  k.ilerle();
+  await k.liste(kasada(3));
+  expect(k.giden('belge/sonuc').at(-1)).toMatchObject({ belge: 21, surum: 3, sayilmayanlar: [[4, 10]] });
+  k.ilerle();
+  await k.liste(onayli(4, [kod(4, 10)]));
+  expect([k.uygulanan(21)?.isaret, k.bakiye(3), k.bakiye(4)]).toEqual([4, 7, 0]);
 });
 
 describe('eski bir silmenin bozduğu sayım', () => {
@@ -462,6 +589,104 @@ describe('eski bir silmenin bozduğu sayım', () => {
     await bozuk();
     k.panel.arsiv = k.panel.arsiv.filter((b) => b.id !== 11);
     expect(await k.h.ok<StokGeriListesiDTO>('patron', 'GET', YOL)).toMatchObject({ onarim: 1, onarilamayan: 1 });
+  });
+
+  const durum = async () => {
+    const { onarim, kararsiz, onarilamayan } = await k.h.ok<StokGeriListesiDTO>('patron', 'GET', YOL);
+    return [onarim, kararsiz, onarilamayan];
+  };
+
+  it('karar verilemeyen ürünü kalan sayım düzeltildi sayılmaz; panelin kaydı düzelince onarılır', async () => {
+    await bozuk();
+    const farkYaz = (fark: number) => {
+      const kayit = k.panel.arsiv.find((b) => b.id === 11)!;
+      kayit.satirlar = (kayit.satirlar as unknown[][]).map((s) => (s[0] === 4 ? [...s.slice(0, 5), fark] : s));
+    };
+    farkYaz(1);
+    expect(await durum()).toEqual([1, 1, 0]);
+    const { sonuc } = await geriGetir([]);
+    expect(sonuc).toMatchObject({ onarim: 1, kararsiz: 1, degisen: 1, kontrol: ['Ürün 4'] });
+    expect(k.bakiye(3)).toBe(90);
+    const kayit = k.db.select().from(k.schema.auditLog).all().find((x) => x.action === 'stok.geri_getir')!;
+    expect([kayit.message.includes('; 1 sayım onarıldı,'), kayit.data!.onarilan]).toEqual([true, [12]]);
+
+    // Yalnız kalan ürün listelenir: düzeltilen ürünün paneldeki farkı eski olsa da yeniden sorulmaz
+    expect(await durum()).toEqual([0, 1, 0]);
+    const o = (await onizle([])).json;
+    expect(o).toMatchObject({ onarim: 0, degisen: 0, listeGorulmeli: true, liste: [{ name: 'Ürün 4', belirsiz: true }] });
+    farkYaz(0);
+    expect(await durum()).toEqual([1, 0, 0]);
+    await geriGetir([]);
+    expect([await durum(), k.bakiye(3), k.bakiye(4)]).toEqual([[0, 0, 0], 90, 10]);
+  });
+
+  it('sayımda bulunmayan ürün onarımda sıfırlanırsa önizleme bunu geri gelen mal saymaz', async () => {
+    await k.gunAc();
+    await fis(1, 'mal_kabul', [[3, 10], [5, 3]]);
+    await k.satis([[5, 3]]);
+    await say(11, [[3, 10]], { sifirla: true });
+    await k.gunKapat();
+    k.ilerle();
+    k.tx((t) => void t.run(sql`delete from stock_moves where type = 'satis'`));
+    bakiyeleriKur();
+    denetim('day.delete', {});
+    expect(k.bakiye(5)).toBe(3);
+    const { onizleme } = await geriGetir([]);
+    expect(onizleme.sifirlanan).toEqual([{ name: 'Ürün 5', depo: null, adet: 3, belge: 11, geri: false }]);
+    expect(k.bakiye(5)).toBe(0);
+  });
+});
+
+describe('sayımı bozmayan silme', () => {
+  const GUN = '2026-12-10';
+  const durum = async () => {
+    const { onarim, kararsiz, onarilamayan } = await k.h.ok<StokGeriListesiDTO>('patron', 'GET', YOL);
+    return [onarim, kararsiz, onarilamayan];
+  };
+  const silindi = (data: Record<string, unknown>) => denetim('day.delete', { dayId: '', date: GUN, zNo: 1, counts: { orders: 0 }, ...data });
+  beforeEach(async () => {
+    await fis(1, 'mal_kabul', [[3, 100]]);
+    await say(11, [[3, 100]]);
+  });
+
+  it.each([
+    ['satışı olmayan gün', () => silindi({})],
+    ['sayımdan sonraki günün satışları', () => silindi({ date: '2099-01-01', counts: { orders: 4 } })],
+    ['sayımla aynı tarihte, sayımdan sonra açılan gün', () => silindi({ date: businessDate(k.simdi()), dayId: ulid(k.ilerle()), counts: { orders: 4 } })],
+    ['günü olmayan geçiş', () => denetim('deneme.bitir', { finalize: true, purged: { days: 0, from: null, to: null, orders: 0 } })],
+  ])('%s: sayım onarılmaz, arşivde olmasa da yeniden saydırılmaz', async (_ad, sil) => {
+    sil();
+    expect(await durum()).toEqual([0, 0, 0]);
+    k.panel.arsiv = [];
+    expect(await durum()).toEqual([0, 0, 0]);
+  });
+
+  it.each([
+    ['satışı olan gün', () => silindi({ counts: { orders: 1 } })],
+    ['yalnız iadesi olan gün', () => silindi({ counts: { orders: 0, returns: 1 } })],
+    ['satışı olan geçiş', () => denetim('deneme.bitir', { finalize: true, purged: { days: 2, from: GUN, to: '2099-01-01', orders: 3 } })],
+    ['kaydında sayılar yazmayan silme', () => denetim('day.delete', {})],
+  ])('%s: sayım onarılacaklarda', async (_ad, sil) => {
+    sil();
+    expect(await durum()).toEqual([1, 0, 0]);
+  });
+
+  it('sayım günü panele bağlı olmayan ürünün adedi, zararsız silmeden sonra olduğu gibi kalır', async () => {
+    const P = k.schema.products;
+    const bagla = (extId: string | null) => k.db.update(P).set({ extId, extSource: extId ? 'panel' : null }).where(eq(P.id, k.u[5]!)).run();
+    await k.gunAc();
+    bagla(null);
+    await k.satis([[5, 3]]);
+    await say(12, [[3, 100]], { sifirla: true });
+    bagla('r5');
+    k.db.update(k.schema.stockDocsApplied).set({ detail: null }).run();
+    silindi({});
+    const don = k.kaydet();
+    await fis(2, 'mal_kabul', [[4, 1]]);
+    veritabaniniDondur(don);
+    expect(await durum()).toEqual([0, 0, 0]);
+    await geriGetir([2]);
+    expect([k.bakiye(5), k.bakiye(3), k.satirlari(12, 5)]).toEqual([-3, 100, []]);
   });
 });
 
@@ -579,7 +804,7 @@ describe('kendiliğinden karşılaştırma', () => {
     k.panel.isaret++;
     await k.soru();
     k.panel.istekler = [];
-    expect(await k.h.ok('patron', 'GET', YOL)).toEqual({ acik: false, belgeler: [], onarim: 0, onarilamayan: 0 });
+    expect(await k.h.ok('patron', 'GET', YOL)).toEqual({ acik: false, belgeler: [], onarim: 0, kararsiz: 0, onarilamayan: 0 });
     await ret(() => onizle([1]), 409, 'geri_kapali');
     expect(k.panel.istekler).toEqual([]);
   });
