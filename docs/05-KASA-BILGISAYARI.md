@@ -491,7 +491,9 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
   - **Çözünürlüğünü söylemeyen yazıcı (0.115.0):** sırayla yazıcının yanıtına, kişinin yanıtına, yazıcının adına bakılır. Yazıcı
     yanıt vermediyse "Etiketi hizala" ve deneme etiketinden sonra etiketin nasıl çıktığı sorulur. Çerçeve etiketin dört
     kenarına yakınsa **Düzgün**; küçük kaldıysa etiket 300 dpi, taştıysa 203 dpi yeniden basılır ve yine sorulur. **Düzgün
-    değil** bir şey basmaz: Etiketi hizala, sonra Yazıyı kaydır. Adı da çözünürlük söylemeyen yazıcıya ürün etiketi, biri
+    değil** bir şey basmaz, öğrenilen dili ve çözünürlüğü silmez: Etiketi hizala, sonra Yazıyı kaydır. Dil yanlış
+    öğretildiyse (hiç etiket çıkmıyorsa) **Bu yazıcıyı bırak**'a basılıp yazıcı yeniden seçilir. Yanıt yalnız son deneme
+    etiketini basan yazıcıya yazılır; başka yazıcı seçilince soru kalkar. Adı da çözünürlük söylemeyen yazıcıya ürün etiketi, biri
     "Düzgün" diyene kadar gitmez. Yanıt USB kapısı değişince kalır. TSPL yazıcılarına sorulmaz, hep 203 dpi basılır.
   - Başka programın tuttuğu yazıcıya sorulmaz, bırakılınca sorulur; tutulduğu soru
     ya da baskı ona ulaşmayınca da anlaşılır, kartta yazar ve 30 saniyede bir yeniden bakılır. Soru sürerken

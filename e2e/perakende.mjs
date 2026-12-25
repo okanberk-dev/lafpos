@@ -6687,6 +6687,24 @@ async function etiketCozunurluk(browser, failures, denetle) {
     await denetle(page, [...problems], { viewport: 'kucuk-telefon', role: 'mudur', ad: '/etiket › çözünürlük sorusu', sinif: 'temiz', slug: 'etiket-cozunurluk' });
     problems.length = 0;
 
+    // Soru açıkken aynı adlı başka yazıcı seçilirse yanıt ona sorulmaz
+    adim = 'başka yazıcı, soru kalkar';
+    const baskaYazici = async (route) => {
+      const yanit = await route.fetch();
+      const govde = await yanit.json();
+      await route.fulfill({ response: yanit, json: { ...govde, yazici: { ...govde.yazici, cihazlar: govde.yazici.cihazlar.map((c) => ({ ...c, yol: `${c.yol}-2` })) } } });
+    };
+    await page.route('**/api/etiket', baskaYazici);
+    await a.call('patron', 'PATCH', '/etiket/yazici', { koyuluk: 'koyu' });
+    await soru(203).waitFor({ state: 'detached', timeout: 8000 });
+    await page.unroute('**/api/etiket', baskaYazici);
+    const tazelendi = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/etiket', { timeout: 8000 });
+    await a.call('patron', 'PATCH', '/etiket/yazici', { koyuluk: 'normal' });
+    await tazelendi;
+    await settle(page);
+    await dugme('Print a test label').click({ timeout: 5000 });
+    await soru(203).waitFor({ timeout: 8000 });
+
     adim = 'çerçeve küçük kaldı, 300 dpi';
     once = giden().length;
     await dugme('The frame is too small').click({ timeout: 5000 });

@@ -47,6 +47,9 @@ export const SURELER = { bekleme: 2_000, yayin: 500, kimlik: 5_000, tutulan: 30_
 /** Yazıcı tek işe ayrılır: baskı işi ya da deneme etiketi */
 const kilit: { is: boolean; deneme: DenemeDurumuDTO | null } = { is: false, deneme: null };
 
+/** Son çıkan deneme etiketi: "nasıl çıktı" yanıtı yalnız onun yazıcısına ve ölçüsüne yazılır */
+let denenen: (Pick<BagliYazici, 'yol' | 'kimlik'> & Pick<DenemeSonucuDTO, 'dil' | 'dpi'>) | null = null;
+
 export const isKilidi = (acik: boolean) => {
   kilit.is = acik;
 };
@@ -64,6 +67,7 @@ export function etiketKoprusunuKur(k: EtiketYazicisi | null): void {
   kaybolanlar = [];
   sorulan = null;
   tutulan = null;
+  denenen = null;
   k?.on('hal', () => {
     if (kopru === k) etiketYayinla('yazici');
   });
@@ -514,6 +518,7 @@ export const yarimEtiket = () => conflict(ileti('hata.etiket_yarim'), 'etiket_ya
 export const dilBilinmiyor = () => conflict(ileti('hata.etiket_dil_bilinmiyor'), 'etiket_dil_bilinmiyor');
 /** Kimse söylemeden basılmaz: 300 dpi yazıcıda etiket küçük çıkar. TSPL yazıcısında hiç olmaz (`BagliYazici.dpi`) */
 export const cozunurlukBilinmiyor = () => conflict(ileti('hata.etiket_cozunurluk_bilinmiyor'), 'etiket_cozunurluk_bilinmiyor');
+const denemeEski = () => conflict(ileti('hata.etiket_deneme_eski'), 'etiket_deneme_eski');
 const denemeSuruyor = () => conflict(ileti('hata.etiket_yazici_mesgul.deneme'), 'etiket_yazici_mesgul');
 const isSuruyor = () => conflict(ileti('hata.etiket_yazici_mesgul.is'), 'etiket_yazici_mesgul');
 
@@ -603,6 +608,7 @@ export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili; dpi?: E
     denemeYaz(null);
     throw e;
   }
+  const cikan = { yol: y.yol, kimlik: y.kimlik, dil: ortak.dil, dpi: ortak.dpi };
   return new Promise<DenemeSonucuDTO>((tamam, red) => {
     let suruyor = true;
     const bitti = () => {
@@ -612,6 +618,7 @@ export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili; dpi?: E
     const takildi = async (ilk: BeklemeNedeni | null) => {
       let son: BeklemeNedeni = ilk ?? 'yanit';
       denemeYaz({ asama: 'bekliyor', neden: son });
+      denenen = cikan;
       tamam({ ...ortak, bekliyor: true, neden: son });
       while (suruyor) {
         await new Promise((r) => setTimeout(r, SURELER.bekleme));
@@ -624,6 +631,7 @@ export async function denemeBas(o: { hizala?: boolean; dil?: EtiketDili; dpi?: E
     etiketYaz(y, veri, () => void takildi(neden)).then(
       () => {
         bitti();
+        denenen = cikan;
         tamam({ ...ortak, bekliyor: false, neden });
       },
       (e) => {
@@ -650,10 +658,11 @@ function denemeVerisi(dil: EtiketDili, hizala: boolean, dpi: EtiketDpi): Uint8Ar
 const ilkDil = (y: BagliYazici): EtiketDili => (y.kimlik.vid === ZEBRA_VID ? 'zpl' : 'tspl');
 
 /**
- * Deneme etiketine bakan kişinin yanıtı. Yalnız `duzgun` saklanır: dili modelden bilinmeyen yazıcının dili ve kendi
- * söylemeyen ZPL yazıcısının çözünürlüğü (`dpi`: etiketin çizildiği). `kucuk`: çerçeve küçük kaldı, 300 dpi denenir;
- * `tasti`: çerçeve taştı, 203 dpi denenir. `bozuk`: dil bilinmiyorsa öteki dil denenir, ikisi de olmadıysa dil bilinmez
- * kalır; dil biliniyorsa bir şey basılmaz, çaresi hizalamadır
+ * Son deneme etiketine bakan kişinin yanıtı; bağlı yazıcı ya da etiket artık o değilse 409. Yalnız `duzgun` saklanır: dili
+ * bilinmeyen yazıcının dili ve kendi söylemeyen ZPL yazıcısının çözünürlüğü (`dpi`: etiketin çizildiği). `kucuk`: çerçeve
+ * küçük kaldı, 300 dpi denenir; `tasti`: çerçeve taştı, 203 dpi denenir. `bozuk`: dil bilinmiyorsa öteki dil denenir, ikisi
+ * de olmadıysa bilinmez kalır; biliniyorsa (modelden ya da önceki yanıttan) bir şey basılmaz ve silinmez, çaresi hizalamadır.
+ * Yanlış öğretilen dil, yazıcı bırakılıp yeniden seçilince baştan sorulur
  */
 export async function denemeSonucu(user: AuthUser, o: { dil: EtiketDili; dpi?: EtiketDpi | null; sonuc: DenemeYaniti }): Promise<DenemeSonucuDTO> {
   await kimlikSorusunuBekle();
@@ -661,25 +670,21 @@ export async function denemeSonucu(user: AuthUser, o: { dil: EtiketDili; dpi?: E
   const y = bagliYazici();
   const { secili } = etiketAyari();
   if (!y || !secili) throw yaziciYok();
-  // Dili bilinen yazıcıda ekranın söylediği dil geçmez
-  const dil = y.dilSorulur ? o.dil : y.dil;
+  if (denenen?.yol !== y.yol || !kimlikTutar(denenen.kimlik, y.kimlik) || denenen.dil !== o.dil || denenen.dpi !== (o.dpi ?? null)) throw denemeEski();
+  const dil = y.dil ?? o.dil;
   const bitti = (bilinen: EtiketDili | null): DenemeSonucuDTO => ({ dil: bilinen, dpi: null, sor: false, bekliyor: false, neden: null });
-  if (!dil) return bitti(null);
   const dpiSorulur = dpiSorulsun(dil, secili);
   switch (o.sonuc) {
     case 'duzgun':
-      sonucuKaydet(user, secili, y.dilSorulur ? dil : null, dpiSorulur ? (o.dpi ?? null) : null);
+      sonucuKaydet(user, secili, y.dil ? null : dil, dpiSorulur ? (o.dpi ?? null) : null);
       kimligiSor();
       return bitti(dil);
     case 'kucuk':
     case 'tasti':
       return dpiSorulur ? denemeBas({ dil, dpi: o.sonuc === 'kucuk' ? 300 : 203 }) : bitti(dil);
-    case 'bozuk': {
-      if (!y.dilSorulur) return bitti(dil);
-      if (dil === ilkDil(y)) return denemeBas({ dil: dil === 'tspl' ? 'zpl' : 'tspl' });
-      if (secili.dil) kaydet(user, { secili: { ...cozunurluksuz(secili), dil: null } }, 'Etiket yazıcısının dili bilinmiyor');
-      return bitti(null);
-    }
+    case 'bozuk':
+      if (y.dil) return bitti(dil);
+      return dil === ilkDil(y) ? denemeBas({ dil: dil === 'tspl' ? 'zpl' : 'tspl' }) : bitti(null);
   }
 }
 

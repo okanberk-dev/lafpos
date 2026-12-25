@@ -1417,6 +1417,7 @@ describe('yazıcının seçilmesi', () => {
 
     it('çerçeve taştı: 203 dpi basılıp yeniden sorulur', async () => {
       await sessiz();
+      await post('deneme');
       expect(await sonuc('kucuk', 203)).toEqual(soruldu(300));
       expect(await sonuc('tasti', 300)).toEqual(soruldu(203));
       expect(sonMetin()).toContain('^MUD,200,200');
@@ -1436,6 +1437,7 @@ describe('yazıcının seçilmesi', () => {
     it('hizalamadan sonra da sorulur; öğrenilen çözünürlükte basar', async () => {
       await sessiz();
       expect(await post('hizala')).toEqual(soruldu(203));
+      await sonuc('kucuk', 203);
       await sonuc('duzgun', 300);
       expect(await post('hizala')).toEqual(soruldu(300));
       const olcu = baskiOlcusu((await ekran()).ayar);
@@ -1459,10 +1461,19 @@ describe('yazıcının seçilmesi', () => {
       await tak(ADLI);
       await vi.waitFor(() => expect(kayit().secili).toMatchObject({ dpm: 12, dpmKaynak: 'yazici' }));
       expect((await ekran()).yazici.dpi).toBe(300);
-      // Yazıcının söylediği sorulmaz, kişinin yanıtı onu değiştirmez
+      // Yazıcının söylediği sorulmaz
       expect(await post('deneme')).toEqual(bitti);
-      expect(await sonuc('duzgun', 203)).toEqual(bitti);
-      expect(await sonuc('tasti', 300)).toEqual(bitti);
+    });
+
+    it('soru açıkken yazıcı çözünürlüğünü söylerse kişinin yanıtı onu değiştirmez', async () => {
+      await sessiz();
+      expect(await post('deneme')).toEqual(soruldu(203));
+      y.kimlik = 'ZD421-300dpi,V93.21.26Z,12,8192KB';
+      await sec({ cihaz: SESSIZ.yol });
+      await vi.waitFor(() => expect(kayit().secili).toMatchObject({ dpm: 12, dpmKaynak: 'yazici' }));
+      const n = y.yazilan.length;
+      for (const s of ['duzgun', 'kucuk', 'tasti']) expect(await sonuc(s, 203), s).toEqual(bitti);
+      expect(y.yazilan).toHaveLength(n);
       expect(kayit().secili).toMatchObject({ dpm: 12, dpmKaynak: 'yazici' });
     });
 
@@ -1481,6 +1492,8 @@ describe('yazıcının seçilmesi', () => {
     it('yanıt başka USB kapısında ve kimliği okunmadan dönünce kalır, başka modelde yeniden sorulur', async () => {
       const Z = zebra('ZD421', { kuyruklar: [ZD421] });
       await sessiz(Z);
+      await post('deneme');
+      await sonuc('kucuk', 203);
       await sonuc('duzgun', 300);
       await tak();
       expect(await tak({ ...Z, yol: 'usb#yeni', kapi: 'USB009' })).toMatchObject({ dpi: 300 });
@@ -1495,7 +1508,7 @@ describe('yazıcının seçilmesi', () => {
       expect(await tak(XP420)).toMatchObject({ dil: 'tspl', dpi: 203 });
       for (const yol of ['deneme', 'hizala']) expect(await post(yol)).toMatchObject({ dil: 'tspl', dpi: null, sor: false });
       const n = y.yazilan.length;
-      for (const s of ['duzgun', 'kucuk', 'tasti']) expect(await sonuc(s, 300, 'tspl'), s).toMatchObject({ dil: 'tspl', sor: false });
+      for (const s of ['duzgun', 'kucuk', 'tasti']) expect(await sonuc(s, null, 'tspl'), s).toMatchObject({ dil: 'tspl', sor: false });
       expect(y.yazilan).toHaveLength(n);
       expect((await ekran()).ayar.nokta).toBe(NOKTA_203);
       expect((await basla([satir('a')])).status).toBe(200);
@@ -1512,11 +1525,69 @@ describe('yazıcının seçilmesi', () => {
       expect(sonMetin()).toMatch(/^\^XA\^MUD,300,300/);
       expect(await sonuc('duzgun', 300)).toEqual(bitti);
       expect(kayit().secili).toMatchObject({ dil: 'zpl', dpm: 12, dpmKaynak: 'kisi' });
+      // Adından Zebra sanılıp çözünürlüğü sorulmuş, dili bilinmeyen yazıcı
       await sorularBitsin();
+      vt.db.update(vt.schema.syncState).set({ value: { ...kayit(), secili: { ...kayit().secili, dil: null } } as never }).where(eq(vt.schema.syncState.key, 'etiket.yazici')).run();
+      expect(await post('deneme')).toMatchObject({ dil: 'tspl', dpi: null, sor: true });
       await sonuc('duzgun', null, 'tspl');
       expect(kayit().secili).toMatchObject({ dil: 'tspl' });
       expect(kayit().secili).not.toHaveProperty('dpm');
       expect((await ekran()).ayar.nokta).toBe(NOKTA_203);
+    });
+
+    it.each([['Zebra değil', '1234'], ['Zebra', '0A5F']])('öğrenilen dil ve çözünürlük "düzgün değil" ile silinmez, hizalamada da deneme etiketinde de (%s)', async (_, vid) => {
+      const c = { ...YABANCI, vid };
+      await tak(c);
+      await sec({ cihaz: c.yol });
+      await post('deneme');
+      if (vid !== '0A5F') await sonuc('bozuk', null, 'tspl');
+      await sonuc('kucuk', 203);
+      await sonuc('duzgun', 300);
+      await sorularBitsin();
+      const once = kayit();
+      expect(once.secili).toMatchObject({ dil: 'zpl', dpm: 12, dpmKaynak: 'kisi' });
+      for (const yol of ['hizala', 'deneme']) {
+        expect(await post(yol), yol).toEqual(soruldu(300));
+        const n = y.yazilan.length;
+        expect(await sonuc('bozuk', 300), yol).toEqual(bitti);
+        expect(y.yazilan, yol).toHaveLength(n);
+        expect(kayit(), yol).toEqual(once);
+      }
+      expect((await basla([satir('a')])).status).toBe(200);
+      await bekle('bitti');
+      // Yanlış öğretildiyse: bırakılıp yeniden seçilen yazıcının dili baştan sorulur
+      await sec({ cihaz: null });
+      expect((await sec({ cihaz: c.yol })).json.yazici).toMatchObject({ bagli: {}, dil: null, dpi: null });
+    });
+
+    it('yanıt ancak etiketin çıktığı yazıcıya ve o etikete yazılır', async () => {
+      const [A, B] = [zebra('ZD421'), zebra('ZT230', { kapi: 'USB007' })];
+      const eski = async (s: string, dpi: number, dil = 'zpl') => {
+        const [once, n] = [kayit(), y.yazilan.length];
+        expect(await h.call('patron', 'POST', '/etiket/yazici/deneme-sonucu', { dil, dpi, sonuc: s }), `${s} ${dpi}`).toMatchObject({ status: 409, json: { code: 'etiket_deneme_eski' } });
+        expect(kayit()).toEqual(once);
+        expect(y.yazilan).toHaveLength(n);
+      };
+      await tak(A, B);
+      await sec({ cihaz: A.yol });
+      // Hiç deneme etiketi basılmadı
+      await eski('duzgun', 203);
+      await post('deneme');
+      expect(await sonuc('kucuk', 203)).toEqual(soruldu(300));
+      // Yanıt son çıkan etiketin olmalı
+      await eski('duzgun', 203);
+      await sec({ cihaz: B.yol });
+      for (const s of ['duzgun', 'tasti', 'bozuk']) await eski(s, 300);
+      expect((await ekran()).yazici).toMatchObject({ bagli: { ad: 'Zebra Technologies ZTC ZT230' }, dpi: null });
+      await post('deneme');
+      await eski('duzgun', 300);
+      expect(await sonuc('duzgun', 203)).toEqual(bitti);
+      expect(kayit().secili).toMatchObject({ dpm: 8, dpmKaynak: 'kisi' });
+      // Kimliği aynı ikinci yazıcı da başka yazıcıdır
+      const ikiz = { ...B, yol: 'usb#ikiz', kapi: 'USB008' };
+      await post('deneme');
+      await tak(ikiz);
+      await eski('duzgun', 203);
     });
 
     it('tanınmayan yanıt ve çözünürlük 422', async () => {
@@ -1552,6 +1623,8 @@ describe('yazıcının seçilmesi', () => {
     expect(await sonuc({ dil: 'tspl', sonuc: 'bozuk' })).toMatchObject({ dil: null, sor: false });
     // Dili öğrenilince kimliği sorulur
     y.kimlik = 'ZD230-203dpi,V1,8,8192KB';
+    await h.ok('patron', 'POST', '/etiket/yazici/deneme');
+    await sonuc({ dil: 'zpl', dpi: 203, sonuc: 'kucuk' });
     await sonuc({ dil: 'zpl', dpi: 300, sonuc: 'duzgun' });
     await vi.waitFor(() => expect(kayit().secili).toMatchObject({ dil: 'zpl', dpm: 8, dpmKaynak: 'yazici', model: 'ZD230-203dpi' }));
   });
@@ -1582,8 +1655,9 @@ describe('yazıcının seçilmesi', () => {
     await basla([satir('a')]);
     await bekle('bitti');
     expect(metin()).toMatch(/^\^XA/);
-    expect(await sonuc({ dil: 'zpl', dpi: 203, sonuc: 'bozuk' })).toEqual({ dil: null, dpi: null, sor: false, bekliyor: false, neden: null });
-    expect((await ekran()).yazici.dil).toBeNull();
+    // Öğrenilen dil ancak yazıcı bırakılıp yeniden seçilince baştan sorulur
+    expect(await sonuc({ dil: 'zpl', dpi: 203, sonuc: 'bozuk' })).toEqual({ dil: 'zpl', dpi: null, sor: false, bekliyor: false, neden: null });
+    expect((await ekran()).yazici.dil).toBe('zpl');
   });
 
   it('hizalama boşluğu öğretir ve deneme etiketi basar; bekleyen deneme sırasında iş başlamaz', async () => {

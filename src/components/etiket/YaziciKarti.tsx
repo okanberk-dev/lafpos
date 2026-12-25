@@ -38,15 +38,17 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
 
   // Yeni bağlanan yazıcı bir kez söylenir (ekran açılırken bağlı olan değil)
   const bagli = y.bagli ? y.bagli.ad || t('etiket.yazici.adsiz') : null;
+  const yol = y.cihazlar.find((c) => c.bagli)?.yol ?? null;
   const onceki = useRef(bagli);
   useEffect(() => {
     if (bagli && !onceki.current && !y.sanal) toast.ok(t('etiket.yazici.bagli', { ad: bagli }));
-    if (!bagli) {
-      setDeneme(null);
-      setCare(false);
-    }
     onceki.current = bagli;
   }, [bagli, y.sanal, t]);
+  // Etiketin nasıl çıktığı, onu basan yazıcıya sorulur: başka yazıcı bağlanınca (adı aynı olsa da) soru ve çare kalkar
+  useEffect(() => {
+    setDeneme(null);
+    setCare(false);
+  }, [yol]);
 
   const calistir = async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
     setMesgul(true);
@@ -54,6 +56,7 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
       return await fn();
     } catch (e) {
       toast.err(errorMessage(e));
+      if (e instanceof ApiError && e.code === 'etiket_deneme_eski') setDeneme(null);
       void qc.invalidateQueries({ queryKey: ETIKET_DURUM_KEY });
     } finally {
       setMesgul(false);
@@ -130,7 +133,13 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
         {y.deneme?.asama === 'bekliyor' && <Notice tone="warn" role="alert">{t(denemeSozu(y.deneme, ayarlar))}</Notice>}
         {bagli && y.dil === 'zpl' && y.dpi && !deneme?.dpi && <p className="text-sm text-muted">{t('etiket.yazici.dpi', { n: y.dpi })}</p>}
         {bagli && hazirlik && !deneme && !y.deneme && !care && <Notice tone="warn">{t(hazirlik)}</Notice>}
-        {bagli && care && !deneme && !y.deneme && <Notice tone="warn">{t('etiket.yazici.duzgunDegil')}</Notice>}
+        {bagli && care && !deneme && !y.deneme && (
+          <Notice tone="warn">
+            <p>{t('etiket.yazici.duzgunDegil')}</p>
+            {/* Dili kişi öğretti: yanlışsa hizalama çare değildir, yeniden seçilince baştan sorulur */}
+            {y.dilSorulur && <p className="mt-1">{t('etiket.yazici.hicCikmadi')}</p>}
+          </Notice>
+        )}
         {y.cihazlar.some((c) => c.baskaProgram) && <Notice tone="warn">{t('hata.etiket_baska_program')}</Notice>}
         {ayar.enCok !== null && ayar.enCok < RULO_HAZIR[ayar.rulo].en && <p className="text-sm text-muted">{t('etiket.yazici.dar', { n: ayar.enCok })}</p>}
         {y.fisPenceresi && <Notice tone="info">{t('etiket.yazici.fisPenceresi')}</Notice>}

@@ -3353,6 +3353,7 @@ export const tr = {
   'hata.etiket_yarim': 'Yarım etiket gönderildi. Yeni baskıdan önce yazıcıyı kapatıp açın',
   'hata.etiket_dil_bilinmiyor': 'Önce deneme etiketi basın: yazıcının dili bilinmiyor',
   'hata.etiket_cozunurluk_bilinmiyor': 'Önce deneme etiketi basın: yazıcının çözünürlüğü bilinmiyor',
+  'hata.etiket_deneme_eski': 'Deneme etiketini yeniden basın, sonra yanıtlayın',
   'hata.etiket_yazici_mesgul': 'Yazıcı meşgul: {n} / {toplam} etiket gönderildi',
   'hata.etiket_yazici_mesgul.is': 'Yazıcı etiket basıyor. İş bitince yeniden deneyin',
   'hata.etiket_yazici_mesgul.deneme': 'Yazıcı deneme etiketini basıyor. Bitince yeniden deneyin',
