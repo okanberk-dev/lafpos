@@ -3722,6 +3722,12 @@ ikiye bölünür, PIN'e düşen yarısı 8 haneden kısaysa Enter'la onaya PIN d
 onaya gider (eskiden okutma sayılıp kayboluyordu), tuşları 35-50 ms aralıklı okuyucunun kodu PIN kutusuna düşmez (eskiden
 ilk altı hanesi düşüp Enter'la onay denemesi oluyordu) (`tests/giris-okutma-ekran.test.ts`, e2e `kilitliOkutma`). Gerçek
 okuyucularla eşik denemesi yapılmadı (§7).
+
+**Fiyat sorulurken okutulan barkod** (0.122.0; yalnız mağazanın satış ekranı) kaybolmaz ve kutuya düşmez: fiyat penceresinin
+öncelikli dinleyicisi (`FIYAT_AYARI`: en az 4 karakter, tuşlar arası ortalama en çok 50 ms, sonunda Enter) onu ayırır, kod satışın
+sırasına girer ve pencere kapanınca işlenir. Bu fiyat için açılan yetkili onayında da öyle: PIN boşaltılmaz, "önce açık pencereyi
+kapatın" denmez. Öbür onaylar yukarıdaki gibidir.
+
 Vardiya devrinde devralanın PIN'i ve yönetimdeki PIN alanları yazı kutusudur, Enter'la gönderilmez: okutma kutuda görünür,
 istek gitmez.
 
