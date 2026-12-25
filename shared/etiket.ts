@@ -8,12 +8,12 @@ import type { Kurus, ParaProfili } from './money';
 /** Basılabilen çözünürlükler (dpi) */
 export type EtiketDpi = 203 | 300;
 /** Milimetredeki nokta. 203 dpi: tam 8 (203/25,4 yazılmaz; 3 nokta tam 0,375 mm'dir) */
-export const NOKTA_203 = 8;
+export const NOKTA_203 = 8 as const;
 /**
  * 300 dpi: 11,8. Zebra'nın belgelerinde 12 de yazar; 11,8 ile çizilen etiket en çok 1 mm dar kalır, 12 ile çizilen
  * yazıcı 11,8 ise sağından kesilirdi
  */
-export const NOKTA_300 = 11.8;
+export const NOKTA_300 = 11.8 as const;
 export type NoktaMm = typeof NOKTA_203 | typeof NOKTA_300;
 export const noktaMm = (dpi: EtiketDpi): NoktaMm => (dpi === 300 ? NOKTA_300 : NOKTA_203);
 

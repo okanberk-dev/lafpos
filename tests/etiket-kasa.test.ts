@@ -261,7 +261,7 @@ describe('mağaza', () => {
     expect(is).toMatchObject({ gonderilen: 8, toplam: 8, atlanan: [] });
     const [b] = (await h.ok<EtiketOnizlemeDTO>('kasa', 'POST', '/etiket/onizleme', { productIds: ['b'] })).etiketler;
     const raster = rasterAyarla(etiketCiz(b!.etiket!, { rulo: RULO_HAZIR['50x30'], enCok: null, nokta: NOKTA_203 }), { sag: 0.5, asagi: 0, ters: true }, { nokta: NOKTA_203 });
-    const beklenen = (kopya: number) => Buffer.from(etiketBaytlari('tspl', raster, { rulo: RULO_HAZIR['50x30'], kopya, koyuluk: 'koyu' })).toString('base64');
+    const beklenen = (kopya: number) => Buffer.from(etiketBaytlari('tspl', raster, { rulo: RULO_HAZIR['50x30'], nokta: NOKTA_203, kopya, koyuluk: 'koyu' })).toString('base64');
     expect(y.yazilan.slice(0, 2).map((v) => Buffer.from(v).toString('base64'))).toEqual([beklenen(5), beklenen(2)]);
     expect(y.yazilan).toHaveLength(3);
     expect(denetim()).toMatchObject([{ message: 'Etiket basımı bitti: yazıcıya 8 / 8 etiket gönderildi, 2 ürün, 1 indirimli', data: { sonuc: 'bitti', gonderilen: 8, urun: 2, indirimli: 1 } }]);
