@@ -12,7 +12,7 @@ import { env } from '../env';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, etiketAyariYaz, type EtiketYaziciKaydi, kayitliDpi, kayitliOlcu, kimlikAyni, kimlikOkundu, kimlikTutar, type SeciliYazici, type WindowsAdi, type YaziciKimlikKaydi, yarimMi, yarimYaz } from '../lib/etiket-ayar';
-import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekEngeli, bellekKoptu, bellekSifirla, bellekSustu, bellekYaniti, bellekYanitli, bellekYolu, sayacSifirla, sessiziBirak } from '../lib/etiket-bellek';
+import { type BellekObegi, bellegeEkle, bellekBosaldi, bellekEngeli, bellekKimligi, bellekKoprusuDustu, bellekKoptu, bellekSifirla, bellekSustu, bellekTasi, bellekYaniti, bellekYanitli, bellekYolu, sayacSifirla, sessiziBirak } from '../lib/etiket-bellek';
 import { baskaProgramda, EtiketKopru, EtiketKopruError, type EtiketYazicisi, SanalYazici, sanalYaziciAyari, type UsbYazici, type YaziciDurumu } from '../lib/etiket-kopru';
 import { bus } from '../lib/events';
 import { conflict, HttpError, ileti } from '../lib/http';
@@ -45,7 +45,7 @@ let kaybolanlar: YaziciKimlikKaydi[] = [];
  * Yazıcı beklerken durumun yeniden sorulma aralığı; canlı ilerleme olayının en sık aralığı; yanıt vermeyen yazıcıya kimliğinin
  * yeniden sorulma aralığı; başka programın tuttuğu yazıcıya yeniden bakılma aralığı. Sayısını söyleyen Zebra'da
  * (server/lib/etiket-bellek.ts): etiketi çoksa yeniden sorma aralığı, sayılardan düşen etiketin kâğıda çıkma süresi, işin ilk
- * öbeğinin duran sayacı en çok bekleyeceği süre, sayaç nedensiz durunca yazıcıya hatası sorulana ve iş kapanmışsa izlemenin
+ * etiketinin duran sayacı en çok bekleyeceği süre, sayaç nedensiz durunca yazıcıya hatası sorulana ve iş kapanmışsa izlemenin
  * bitmesine kadar geçen süre, iş sürüyorsa "yanıt vermiyor" denene ve etiketi varken çıkarılıp takılan yazıcı hiç yanıt
  * vermezse beklemekten vazgeçilene kadar geçen süre (testler kısaltır)
  */
@@ -89,7 +89,9 @@ export function etiketKoprusunuKur(k: EtiketYazicisi | null): void {
   hatasiSusan = null;
   bellekSifirla();
   k?.on('hal', () => {
-    if (kopru === k) etiketYayinla('yazici');
+    if (kopru !== k) return;
+    if (k.hal.asama !== 'hazir') bellekKoprusuDustu();
+    etiketYayinla('yazici');
   });
   k?.on('cihaz', () => {
     if (kopru === k) cihazDegisti(k);
@@ -273,7 +275,7 @@ export function yarimEtiketYaz(kimlik: YaziciKimlikKaydi, var_: boolean): void {
 
 /** Takılı yazıcılar değişti: tek kesin etiket yazıcısı bağlanır, seçili olanın yolu ve Windows adları tazelenir */
 function cihazDegisti(k: EtiketYazicisi): void {
-  // Köprü çökünce de liste boşalır ama yazıcı kapanmamıştır: hali aynı turun sonunda belli olur
+  // Köprü çökünce de liste boşalır ama yazıcı çıkarılmamıştır (`bellekKoprusuDustu`): hali aynı turun sonunda belli olur
   queueMicrotask(() => {
     if (kopru !== k || k.hal.asama !== 'hazir') return;
     // İçindeki etiketler silinmiş olabilir, geri gelince yeniden sorulur
@@ -331,6 +333,21 @@ function taninanlariYaz(liste: readonly Aday[]): void {
 }
 
 function otomatikBagla(): void {
+  yaziciyiBagla();
+  bellegiTasi();
+}
+
+/**
+ * Bağlı yazıcı, bekleyen etiketlerin gittiği yazıcının başka USB kapısındaki hali mi: kimliği tutuyor ve önceki kapısında
+ * aynısı durmuyor (`seciliAday` gibi). Öyleyse etiketleri izlenmeye orada devam eder
+ */
+function bellegiTasi(): void {
+  const [yol, kimlik, y] = [bellekYolu(), bellekKimligi(), bagliYazici()];
+  if (!kimlik || !y || y.yol === yol || !kimlikTutar(y.kimlik, kimlik)) return;
+  if (!kopru?.cihazlar().some((c) => c.yol === yol && kimlikTutar(kimlikOf(c), kimlik))) bellekTasi(y.yol);
+}
+
+function yaziciyiBagla(): void {
   taninanlariYaz(adaylar());
   const liste = adaylar();
   const { secili, yarimlar } = etiketAyari();
@@ -683,7 +700,7 @@ export async function zebraNedeni(yol: string, izlerken = false): Promise<Beklem
  */
 export async function bellegiBosalt(y: BagliYazici): Promise<BellekObegi[]> {
   await etiketYaz(y, ZPL_BOSALT, () => void etiketYazimiBirak(y.yol));
-  return bellekBosaldi(y.yol);
+  return bellekBosaldi(y);
 }
 
 const yazmaHatasi = (e: unknown, y: BagliYazici): unknown => {
@@ -765,7 +782,7 @@ async function denemeyiBas(o: DenemeIstegi): Promise<DenemeSonucuDTO> {
     };
     etiketYaz(y, veri, () => void takildi(neden)).then(
       () => {
-        if (dil === 'zpl') bellegeEkle(y.yol, DENEME_OBEGI);
+        if (dil === 'zpl') bellegeEkle(y, DENEME_OBEGI);
         bitti();
         denenen = cikan;
         tamam({ ...ortak, bekliyor: false, neden });
@@ -931,6 +948,7 @@ export function etiketYaziciAyarla(user: AuthUser, g: YaziciAyarIstegi): void {
     kaydet(user, degisen, soz[0]!.toLocaleUpperCase('tr-TR') + soz.slice(1));
     // Seçim kaldırıldıysa tek kesin etiket yazıcısı yine kendiliğinden bağlanır
     if (g.cihaz === null) otomatikBagla();
+    else if (g.cihaz) bellegiTasi();
   });
   if (g.cihaz !== undefined) sorulan = null;
   kimligiSor();

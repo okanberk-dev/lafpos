@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { etiketCiz, rasterAyarla } from '@shared/etiket-cizim';
 import { etiketBaytlari } from '@shared/etiket-dil';
 import type { DenemeSonucuDTO, EtiketEkraniDTO, EtiketIsiDTO } from '@shared/etiket-ekrani';
-import type { SanalYaziciAyari, YaziciDurumu } from '../server/lib/etiket-kopru';
+import type { SanalYaziciAyari, UsbYazici, YaziciDurumu } from '../server/lib/etiket-kopru';
 import { type Harness, PINS, startApp } from './harness';
 
 /**
@@ -106,6 +106,11 @@ const devam = (id: string, sonEtiketCikti: boolean) => vi.waitFor(async () => ex
 const yenidenAc = (v: InstanceType<typeof kopruModulu.SanalYazici>) => {
   yazici.etiketKoprusunuKur(v);
   yazici.etiketKoprusuAyarla();
+};
+/** Yazıcı başka USB kapısında: Windows'taki yolu değişir (seri numarası olmayan yazıcı). `ek`: takılan başka yazıcı */
+const kapiDegistir = (v: InstanceType<typeof kopruModulu.SanalYazici>, yol: string, ek: Partial<UsbYazici> = {}) => {
+  const asil = v.cihazlar.bind(v);
+  v.cihazlar = () => asil().map((c) => ({ ...c, ...ek, yol }));
 };
 /** Yazıcıya aynı anda giden soru ve yazımların sayısı */
 const ustUsteSay = (v: InstanceType<typeof kopruModulu.SanalYazici>) => {
@@ -798,11 +803,12 @@ describe('durdurma ve bekletmeme', () => {
     let duruyor = true;
     const istek: Promise<EtiketIsiDTO>[] = [];
     let gonder = false;
-    const { gelen, sorular } = kur({
+    const y: ReturnType<typeof kur> = kur({
       cevap: async (soru, d) => {
         if (!duruyor) return d;
         if (soru === '~HQES') return yanitYaz(d, 'ERRORS: 0 00000000 00000000\r\nWARNINGS: 1 00000000 00000001\r\n');
-        if (soru !== '~HS') return d;
+        // Yazıcı ilk işten önce boştu
+        if (soru !== '~HS' || !y.gelen.length) return d;
         if (gonder) {
           gonder = false;
           istek.push(basla(['b', 1]));
@@ -811,6 +817,7 @@ describe('durdurma ve bekletmeme', () => {
         return yanitYaz(d, DURAN);
       },
     });
+    const { gelen, sorular } = y;
     await hazir(sorular);
     await basla(['a', 3]);
     await olsun({ asama: 'bitti', neden: 'hizala' });
@@ -928,9 +935,231 @@ describe('durdurma ve bekletmeme', () => {
     expect(Date.now() - ucuncu).toBeLessThan(1000);
     await olsun({ asama: 'bitti' });
   });
+
+  // Etiketi 0,5-0,85 saniyede basan yazıcı, her süre beşte bir: sayacı ilk öbeğin beklediği sürede hep aynı görünebilir
+  describe.each([100, 130, 170])('etiketi %i ms süren yazıcı', (hiz) => {
+    it.each<[string, number[]]>([['20 etiketlik işin', [20]], ['beşer etiketlik altı işin', [5, 5, 5, 5, 5, 5]], ['birer etiketlik sekiz işin', [5, 5, 1, 1, 1, 1, 1, 1, 1, 1]]])('%s hemen ardından gelen iş durdurulunca da en çok on etiket daha çıkar', async (_ad, isler) => {
+      Object.assign(isModulu.SURELER, { bekleme: 400, hiz: 60, cikti: 200, ilk: 140, izleme: 1000, duran: 6000 });
+      const { cikan, gelen, sorular } = kur({ hiz, cevap: async (_s, d) => (await bir(56), d) });
+      await hazir(sorular);
+      await bir(150);
+      const bitir = (id: string, o: Partial<EtiketIsiDTO>) => vi.waitFor(async () => expect(await isi()).toMatchObject({ id, ...o }), { timeout: 15_000, interval: 5 });
+      for (const kopya of isler) await bitir((await basla(['a', kopya])).id, { asama: 'bitti' });
+      const { id } = await basla(['b', 50]);
+      await vi.waitFor(() => expect(gelen.some((x) => x.startsWith('b@'))).toBe(true), { timeout: 5000, interval: 5 });
+      await h.ok('kasa', 'POST', `/etiket/is/${id}/iptal`);
+      await bitir(id, { asama: 'iptal' });
+      const giden = gelen.reduce((n, x) => n + Number(/ x(\d+)$/.exec(x)![1]), 0);
+      expect(giden - cikan.length).toBeLessThanOrEqual(10);
+    });
+  });
+
+  it('sayacı duran yazıcıda ikinci işin ilk etiketi hemen, ilk öbeğin kalanı duruş kesinleşince gider', async () => {
+    const { gelen, sorular } = kur({ cevap: (soru, d) => (soru === '~HS' ? yanitYaz(d, DURAN) : soru === '~HQES' ? yanitYaz(d, HATASIZ) : d) });
+    await hazir(sorular);
+    await basla(['a', 1]);
+    await olsun({ asama: 'bitti' });
+    await basla(['b', 4]);
+    await olsun({ asama: 'bitti', gonderilen: 4 });
+    expect(gelen).toEqual(['a@100000 x1', 'b@100000 x1', 'b@100000 x3']);
+  });
+
+  it('sayacı bir nedenle duran yazıcıya ilk etiketten sonrası gitmez', async () => {
+    const { gelen, sorular } = kur({ cevap: (soru, d) => (soru === '~HS' ? yanitYaz(d, DURAN) : soru === '~HQES' ? yanitYaz(d, HATA) : d) });
+    await hazir(sorular);
+    await basla(['a', 1]);
+    await olsun({ asama: 'bitti' });
+    const { id } = await basla(['b', 4]);
+    await olsun({ id, asama: 'bekliyor', neden: 'hizala' });
+    await bir(300);
+    expect(sayi(gelen, 'b@100000 x1')).toBe(gelen.length - 1);
+    expect(gelen.length).toBeLessThanOrEqual(2);
+    await h.ok('kasa', 'POST', `/etiket/is/${id}/iptal`);
+  });
 });
 
 describe('yazıcı kapanınca ya da çıkarılınca', () => {
+  describe('kâğıt yokken başka USB kapısına takılan yazıcı', () => {
+    const tasi = async (v: InstanceType<typeof kopruModulu.SanalYazici>) => {
+      v.takili(false);
+      await bir(20);
+      kapiDegistir(v, 'sanal-2');
+      v.takili(true);
+    };
+
+    it.each<[string, (v: InstanceType<typeof kopruModulu.SanalYazici>) => Promise<void> | void]>([
+      ['çıkarılıp takılınca', tasi],
+      ['iki tarama arasında taşınınca', (v) => {
+        kapiDegistir(v, 'sanal-2');
+        v.emit('cihaz', v.cihazlar());
+      }],
+      ['sunucu kapalıyken taşınınca', (v) => {
+        yazici.etiketKoprusunuKur(null);
+        kapiDegistir(v, 'sanal-2');
+        yenidenAc(v);
+      }],
+    ])('kapanan işin bekleyenleri unutulmaz (%s): fiyatı değişen silinir, eski fiyat çıkmaz', async (_ad, tasin) => {
+      const { v, cikan, gelen, sorular, kagitTak } = kur({ rulo: 7 });
+      await hazir(sorular);
+      await basla(['a', 10]);
+      await olsun({ asama: 'bitti', neden: 'kagit' });
+      await tasin(v);
+      await bir(60);
+      expect(await isi()).toMatchObject({ neden: 'kagit' });
+      expect((await isi()).yazicida).toBeGreaterThanOrEqual(3);
+      expect(gelen).not.toContain('~JA');
+      fiyat('a', 120_000);
+      await vi.waitFor(() => expect(gelen).toContain('~JA'));
+      kagitTak();
+      await olsun({ neden: null, yazicida: 0, bilinmeyen: [], atlanan: [expect.objectContaining({ productId: 'a', neden: 'degisti' })] as never });
+      await sakin(cikan);
+      expect(cikan).toHaveLength(7);
+    });
+
+    it('yarıda kalan işin sorusu yanıtlanmadan da fiyatı değişen silinir', async () => {
+      const { v, cikan, gelen, sorular, kagitTak } = kur({ rulo: 7 });
+      await hazir(sorular);
+      await basla(['a', 100]);
+      await olsun({ asama: 'bekliyor', neden: 'kagit' });
+      v.takili(false);
+      await olsun({ asama: 'yarida' });
+      kapiDegistir(v, 'sanal-2');
+      v.takili(true);
+      await bir(60);
+      fiyat('a', 120_000);
+      await vi.waitFor(() => expect(gelen).toContain('~JA'));
+      kagitTak();
+      await sakin(cikan);
+      expect(cikan).toHaveLength(7);
+    });
+
+    it('iş iki soru arasındaki taşınmayı görmediyse kâğıt takılınca sürer, etiket eksilmez', async () => {
+      const { v, cikan, gelen, sorular, kagitTak } = kur({ rulo: 7 });
+      await hazir(sorular);
+      await basla(['a', 30]);
+      await olsun({ asama: 'bekliyor', neden: 'kagit' });
+      kapiDegistir(v, 'sanal-2');
+      v.emit('cihaz', v.cihazlar());
+      await bir(60);
+      kagitTak();
+      await olsun({ asama: 'bitti', gonderilen: 30, yazicida: 0, bilinmeyen: [] });
+      expect(cikan).toHaveLength(30);
+      expect(gelen).not.toContain('~JA');
+    });
+
+    it('fiyat değişmediyse bekleyenler çıkar, bilinmeyen kalmaz; belleği silinmişse çıktıkları bilinmez', async () => {
+      const { v, cikan, sorular, kagitTak } = kur({ rulo: 7 });
+      await hazir(sorular);
+      await basla(['a', 10]);
+      await olsun({ asama: 'bitti', neden: 'kagit' });
+      await tasi(v);
+      kagitTak(2);
+      await olsun({ neden: 'kagit', bilinmeyen: [] });
+      await v.kapatAc();
+      kagitTak();
+      await olsun({ neden: null, yazicida: 0, bilinmeyen: [{ ad: 'Urun a', kopya: expect.any(Number) as number }] });
+      expect(cikan).toHaveLength(9);
+    });
+
+    it('seçim bırakılıp yazıcı başka kapıda yeniden bağlansa da izlenir', async () => {
+      const { v, cikan, gelen, sorular, kagitTak } = kur({ rulo: 7 });
+      await hazir(sorular);
+      await basla(['a', 10]);
+      await olsun({ asama: 'bitti', neden: 'kagit' });
+      v.takili(false);
+      await h.ok('patron', 'PATCH', '/etiket/yazici', { cihaz: null });
+      kapiDegistir(v, 'sanal-2');
+      v.takili(true);
+      await bir(60);
+      fiyat('a', 120_000);
+      await vi.waitFor(() => expect(gelen).toContain('~JA'));
+      kagitTak();
+      await sakin(cikan);
+      expect(cikan).toHaveLength(7);
+    });
+
+    it('başka yazıcı seçilirse kayıt ona geçmez: öncekilerin çıktığı bilinmez, yenisinden bir şey silinmez', async () => {
+      const { v, gelen, sorular } = kur({ rulo: 7 });
+      await hazir(sorular);
+      await basla(['a', 10]);
+      await olsun({ asama: 'bitti', neden: 'kagit' });
+      v.takili(false);
+      kapiDegistir(v, 'sanal-2', { seri: 'BASKA1' });
+      v.takili(true);
+      await h.ok('patron', 'PATCH', '/etiket/yazici', { cihaz: 'sanal-2' });
+      v.kagit(true);
+      await olsun({ yazicida: 0, bilinmeyen: [{ ad: 'Urun a', kopya: expect.any(Number) as number }] });
+      fiyat('a', 120_000);
+      await bir(60);
+      expect(gelen).not.toContain('~JA');
+    });
+  });
+
+  describe('yazıcı köprüsü düşüp geri geldi', () => {
+    const kapandi = async () => {
+      const y = kur({ rulo: 7 });
+      await hazir(y.sorular);
+      await basla(['a', 10]);
+      await olsun({ asama: 'bitti', neden: 'kagit' });
+      y.v.stop();
+      return y;
+    };
+
+    it('bu sırada yazıcı kapatılıp açıldıysa bekleyenlerin çıktığı bilinmez denir', async () => {
+      const { v, cikan, kagitTak } = await kapandi();
+      (v as unknown as { bellek: unknown[] }).bellek = [];
+      kagitTak();
+      v.start();
+      const is = await olsun({ yazicida: 0, bilinmeyen: [{ ad: 'Urun a', kopya: expect.any(Number) as number }] });
+      await bir(60);
+      expect(cikan).toHaveLength(7);
+      expect((await isi()).bilinmeyen[0]!.kopya).toBe(is.bilinmeyen[0]!.kopya);
+      expect(is.bilinmeyen[0]!.kopya).toBeGreaterThanOrEqual(3);
+    });
+
+    it('yazıcı hâlâ doluysa izleme sürer: fiyatı değişen silinir', async () => {
+      const { v, cikan, gelen, kagitTak } = await kapandi();
+      v.start();
+      await bir(60);
+      expect(await isi()).toMatchObject({ neden: 'kagit' });
+      fiyat('a', 120_000);
+      await vi.waitFor(() => expect(gelen).toContain('~JA'));
+      kagitTak();
+      await olsun({ neden: null, yazicida: 0, bilinmeyen: [] });
+      await sakin(cikan);
+      expect(cikan).toHaveLength(7);
+    });
+  });
+
+  it('yarıda kalan işte "çıktı" denen etiketleri yazıcı hâlâ sayıyorsa izlenirler: fiyatı değişen silinir, yeniden sorulmazlar', async () => {
+    const { v, cikan, gelen, sorular } = kur();
+    v.on('etiket', () => cikan.length === 7 && v.kapak(true));
+    await hazir(sorular);
+    const { id } = await basla(['a', 10], ['b', 10]);
+    await olsun({ asama: 'bekliyor', neden: 'kapak' });
+    const dus = async () => {
+      v.stop();
+      await olsun({ asama: 'yarida' });
+      v.start();
+      // Yazıcı kaç etiketinin kaldığını yeniden söyledi
+      await vi.waitFor(() => expect(bellek.bellekKopuk()).toBe(false));
+    };
+    await dus();
+    expect((await isi()).sonEtiket).not.toBeNull();
+    await devam(id, true);
+    await olsun({ asama: 'bekliyor', neden: 'kapak' });
+    expect((await isi()).yazicida).toBeGreaterThan(0);
+    await dus();
+    expect((await isi()).sonEtiket).toBeNull();
+    fiyat('a', 120_000);
+    await vi.waitFor(() => expect(gelen).toContain('~JA'));
+    v.kapak(false);
+    await devam(id, true);
+    await olsun({ asama: 'bitti', yazicida: 0 });
+    expect(sayi(cikan, 'a@100000')).toBe(7);
+    await vi.waitFor(() => expect(sayi(cikan, 'b@100000')).toBeGreaterThanOrEqual(10));
+  });
+
   it('iş sürerken kapatılıp açıldı: çıkmayan etiketler sorulur, "çıkmadı" hepsini yeniden basar', async () => {
     const { v, cikan, sorular, kagitTak } = kur({ rulo: 7 });
     await hazir(sorular);

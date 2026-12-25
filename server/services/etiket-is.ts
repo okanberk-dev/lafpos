@@ -143,7 +143,7 @@ function oku(): { is: IsKaydi; i: Ilerleme } | null {
 }
 
 function yaridaBirak(i: Ilerleme, yarim: boolean, kayip: readonly BellekObegi[] = []): void {
-  const bellekte = i.izli ? [...kayip, ...(isinBellegi(i.id) ?? [])].map(({ satir, kopya, adet, once }) => ({ satir, kopya, adet, once })) : undefined;
+  const bellekte = i.izli ? [...kayip, ...(isinBellegi(i.id) ?? []).filter((o) => !o.bakildi)].map(({ satir, kopya, adet, once }) => ({ satir, kopya, adet, once })) : undefined;
   Object.assign(i, { asama: 'yarida', neden: null, bellekte });
   tx(() => {
     setSyncState(ETIKET_ILERLEME_KEY, i);
@@ -334,7 +334,7 @@ function isSurdur(id: string, sonEtiketCikti: boolean): EtiketIsiDTO {
     if (sonEtiketCikti) {
       if (ucusta(i)) gonderildi(is, i, i.son!.adet);
     } else geriAl(i, ilk);
-    if (i.bellekte) bellekYanitlandi(bagliYazici()!.yol, i.id, sonEtiketCikti);
+    if (i.bellekte) bellekYanitlandi(bagliYazici()!, i.id, sonEtiketCikti);
   }
   Object.assign(i, { asama: 'suruyor', neden: null, surum: etiketAyari().surum, son: null, ucusta: false, bellekte: undefined, izli: undefined });
   yaz(i, true);
@@ -514,7 +514,9 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
   /** Sayısını söyleyen yazıcıda (`izli`): sayı bu işte okundu mu, üst üste yanıtsız kalan soru */
   let taze = false;
   let yanitsiz = 0;
-  let ilkObek = true;
+  /** Bu koşuda giden etiket ve sıradaki öbeğin en çok kopyası */
+  let giden = 0;
+  let sinir = OBEK;
   let baytlar = null as { anahtar: string; ver: (kopya: number) => Uint8Array } | null;
   const beklemeyeAl = (neden: BeklemeNedeni | null) => {
     const asama = neden ? 'bekliyor' : 'suruyor';
@@ -557,6 +559,7 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
         taze = false;
         continue;
       }
+      sinir = OBEK;
       if (!taze || !izli(y) || bellekSilindi() || bellekEtiketi() >= YAZICIDA_EN_COK) {
         const soruldu = Date.now();
         const d = await etiketDurumuSor(y.yol, y.dil, sorulur || izli(y));
@@ -591,22 +594,30 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
           yanitsiz = 0;
           const dolu = bellekEtiketi();
           const durdu = sayacDurdu();
-          // İşin ilk öbeği, yazıcının duran sayacını beklemez
-          if (d.sayili && (bellekSilindi() || (dolu >= YAZICIDA_EN_COK && !(ilkObek && durdu >= SURELER.ilk)))) {
-            const uzun = durdu >= SURELER.izleme;
-            const hata = d.alinmadi ? 'alinmadi' : uzun ? await zebraNedeni(y.yol) : null;
-            if (bu.iptal || !ayniYazici(y)) continue;
-            // Süre tam bu arada dolduysa nedeni daha sorulmadı: sıradaki tura kalır
-            if (!hata && uzun && bosalmaz(SURELER.izleme)) {
-              bellekBirak();
-              continue;
+          if (d.sayili && (bellekSilindi() || dolu >= YAZICIDA_EN_COK)) {
+            const kesin = () => nedensizDurdu(SURELER.izleme);
+            // İşin ilk etiketi, yazıcının duran sayacını beklemez. Yavaş basan yazıcının sayacı da bu kadar durur: duruş
+            // kesinleşmeden ilk öbeğin kalanı gitmez, yoksa durdurulunca çıkacak etiket her işte çoğalır
+            if (!giden && !bellekSilindi() && durdu >= SURELER.ilk) sinir = kesin() ? OBEK : 1;
+            else {
+              const uzun = durdu >= SURELER.izleme;
+              const hata = d.alinmadi ? 'alinmadi' : uzun ? await zebraNedeni(y.yol) : null;
+              if (bu.iptal || !ayniYazici(y)) continue;
+              // Süre tam bu arada dolduysa nedeni daha sorulmadı: sıradaki tura kalır
+              if (!hata && uzun && bosalmaz(SURELER.izleme)) {
+                bellekBirak();
+                continue;
+              }
+              if (!hata && uzun && giden < OBEK && !bellekSilindi() && kesin()) sinir = OBEK - giden;
+              else {
+                beklemeyeAl(hata ?? (nedensizDurdu(SURELER.duran) ? 'yanit' : null));
+                // Silindiği halde boşalmayan yazıcı komutu almamış olabilir
+                if (bellekSilindi() && !(await sil(y))) return;
+                // Son soru, ilk etiketin süresi dolduğunda yanıtlanmış olsun
+                await bekle(!giden && !bellekSilindi() ? Math.min(SURELER.hiz, Math.max(0, SURELER.ilk - durdu - soruSuresi)) : SURELER.hiz);
+                continue;
+              }
             }
-            beklemeyeAl(hata ?? (nedensizDurdu(SURELER.duran) ? 'yanit' : null));
-            // Silindiği halde boşalmayan yazıcı komutu almamış olabilir
-            if (bellekSilindi() && !(await sil(y))) return;
-            // Son soru, ilk öbeğin süresi dolduğunda yanıtlanmış olsun
-            await bekle(ilkObek && !bellekSilindi() ? Math.min(SURELER.hiz, Math.max(0, SURELER.ilk - durdu - soruSuresi)) : SURELER.hiz);
-            continue;
           }
         }
       }
@@ -626,7 +637,7 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
       const olcu = kayitliOlcu();
       const anahtar = JSON.stringify([etiket, y.dil, olcu]);
       if (baytlar?.anahtar !== anahtar) baytlar = { anahtar, ver: hazirla(etiket, y.dil, olcu) };
-      const adet = Math.min(OBEK, s.kopya - i.kopya);
+      const adet = Math.min(sinir, s.kopya - i.kopya);
       const onceki = i.son;
       i.son = { satir: i.satir, kopya: i.kopya, adet, once: i.gonderilen };
       i.ucusta = true;
@@ -654,8 +665,8 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
       bitti = true;
       bu.yazim = null;
       i.ucusta = false;
-      ilkObek = false;
-      if (y.dil === 'zpl') bellegeEkle(y.yol, { is: is.id, ...i.son, productId: s.productId, ad: s.ad, fiyat: s.fiyat, eski: s.eski });
+      giden += adet;
+      if (y.dil === 'zpl') bellegeEkle(y, { is: is.id, ...i.son, productId: s.productId, ad: s.ad, fiyat: s.fiyat, eski: s.eski });
       gonderildi(is, i, adet);
       Object.assign(i, { asama: 'suruyor', neden: null });
       yaz(i);

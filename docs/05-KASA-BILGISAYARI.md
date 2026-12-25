@@ -508,31 +508,35 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     yazıcının kalıcı ayarına dokunmaz; yazıcının kaydında durur, başka yazıcıya geçmez).
   - **Kâğıt bitince beklemek (0.117.0; `server/lib/etiket-bellek.ts`):** Zebra gelen etiketleri belleğine alır ve kaç etiketinin
     kaldığını söyler (`~HS`). Takılalı bir kez bile söylemişse: içinde beşten az etiket kalınca sıradaki öbek gider, durdurulunca
-    en çok on etiket daha çıkar. Susarsa (kâğıt ya da şerit bitince, kapak açılınca, kafa ısınınca öyle yapar) hiçbir şey
-    gönderilmez; nedeni USB kapısından, sonra hata listesinden (`~HQES`) okunur, düzelince baskı sürer. Hiç söylemeyen Zebra
-    öbür yazıcılar gibidir; iş kâğıtsızken başladıysa ya da sürdürüldüyse rulo takılınca yazıcıya bir kez daha sorulur. USB
-    kapısı hata bildiriyorsa (kapak açık) hata listesi hemen okunur: neden yazıyorsa iş bekler, yazmıyorsa hata kalkınca
-    yeniden sorulur.
+    en çok on etiket daha çıkar (önceki işlerin yazıcıda bekleyenleri dahil). Susarsa (kâğıt ya da şerit bitince, kapak
+    açılınca, kafa ısınınca öyle yapar) hiçbir şey gönderilmez; nedeni USB kapısından, sonra hata listesinden (`~HQES`)
+    okunur, düzelince baskı sürer. Hiç söylemeyen Zebra öbür yazıcılar gibidir; iş kâğıtsızken başladıysa ya da
+    sürdürüldüyse rulo takılınca yazıcıya bir kez daha sorulur. USB kapısı hata bildiriyorsa (kapak açık) hata listesi hemen
+    okunur: neden yazıyorsa iş bekler, yazmıyorsa hata kalkınca yeniden sorulur.
   - **Yazıcıdaki etiketin fiyatı değişirse** önce bellek silinir (`~JA`), boş olduğunu yazıcı söyleyene dek yeni etiket gitmez.
     Yazıcı yanıt verdiği, bir neden söylemediği halde sayısı 5 saniye hiç değişmezse boş sayılır, baskı sürer. Silme komutu
     gitmezse iş yarıda kalır, durdurulduysa kapanır. Deneme etiketinin yazımı takılıyken fiyat değişirse yazım bırakılır:
     yazıcı kapatılıp açılır. Bellek silindikten sonra basılan deneme etiketi, yazıcı ondan çoğunu saymıyorsa silinmez.
     Değişen ürün listelenir, kendiliğinden basılmaz. Süren işin öbür etiketleri yeniden gider: birkaçı iki kez çıkabilir, ekran
     en çok kaç olduğunu yazar. Yarıda kalan işte son etiketler için "çıkmadı" denince de bellek önce silinir, rulo takılı
-    olmasa da; sonra yeniden basılır. Kapanan işin silinenleri listelenir, **Kalan etiketleri listeye ekle** ile basılır.
-    Silinenler ve çıktığı bilinmeyenler, kişi kartı kapatana ya da ürünü listeye alana dek sonraki işlerin kartında da yazar;
-    kapatılan kart, yazıcıdaki etiketlerinden biri sonradan silinirse yeniden görünür.
+    olmasa da; sonra yeniden basılır. "Çıktı" denen etiketleri yazıcı hâlâ sayıyorsa izlenirler, yeniden sorulmazlar.
+    Kapanan işin silinenleri listelenir, **Kalan etiketleri listeye ekle** ile basılır. Silinenler ve çıktığı bilinmeyenler,
+    kişi kartı kapatana ya da ürünü listeye alana dek sonraki işlerin kartında da yazar; kapatılan kart, yazıcıdaki
+    etiketlerinden biri sonradan silinirse yeniden görünür.
   - **İş, son etiket gidince kapanır;** yazıcıda kalanları arkada izlenir (`sync_state` `etiket.bellek`, sunucu yeniden açılınca
     da). Yeni iş ya da deneme etiketi izlemeyi bitirir, beklemez. Yazıcı kapanırsa ya da sayacı nedensiz 5 saniye durursa
     etiketlerin çıktığı bilinmez: ekran adıyla yazar, çıktı saymaz. Yazıcının sustuğu ya da neden söylediği süre bu beş
     saniyeye girmez; o sırada son etiket de çıkmış sayılmaz (yarım kalan etiket sonra baştan basılır).
   - **Etiketi varken çıkarılıp takılan yazıcı** bekleyenleri tutuyor olabilir: arada deneme etiketi basılsa da izlenirler.
+    Seri numarası olmayan yazıcı başka USB kapısına takılınca da kimliğinden tanınır, izleme sürer. Köprü programı düşüp geri
+    gelince de yazıcı çıkarılmış gibi yeniden sorulur: o sırada kapatılıp açıldıysa bekleyenlerin çıktığı bilinmez denir.
     Yalnız sonradan gönderileni sayan yazıcıda öncekilerin çıktığı bilinmez. Takıldıktan sonra hiçbir soruya yanıt vermez ve
     nedeni de okunamazsa 30 saniye beklenir; sonra bekleyenlerin çıktığı bilinmez denir, baskı hiç söylemeyen Zebra'daki gibi
     sürer.
-  - **Sonraki iş bir saniyeden önce başlar,** sayacı duran yazıcıda da. Hata sorusunu yanıtlamayan yazıcı bağlanırken
-    öğrenilir. Tek istisna, yazıcı bağlanırken (ilk saniyelerde ya da kâğıtsızken) başlayan iş: soru ondan sonraya kalır, o
-    bağlantıda bir kez en çok iki saniye bekletebilir.
+  - **Sonraki iş bir saniyeden önce başlar,** sayacı duran yazıcıda da: ilk etiketi gider. Yavaş basan yazıcının sayacı da o
+    kadar durabildiği için ilk öbeğin kalanı, sayaç nedensiz 5 saniye durunca ya da yazıcıda beşten az etiket kalınca gider.
+    Hata sorusunu yanıtlamayan yazıcı bağlanırken öğrenilir. Tek istisna, yazıcı bağlanırken (ilk saniyelerde ya da
+    kâğıtsızken) başlayan iş: soru ondan sonraya kalır, o bağlantıda bir kez en çok iki saniye bekletebilir.
   - **Dar kafalı modeller:** ZD410, ZD411, ZD611 ve LP/TLP 2824 en çok 56 mm, QLn220, iMZ220, ZQ310 ve ZQ610 en çok 48 mm
     basar (56 mm'likler 300 dpi'da 54 mm). Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
 

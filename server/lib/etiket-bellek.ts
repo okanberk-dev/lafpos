@@ -1,5 +1,6 @@
 import type { ZplDurumu } from '@shared/etiket-dil';
 import type { AdliEtiket } from '@shared/etiket-ekrani';
+import type { YaziciKimlikKaydi } from './etiket-ayar';
 import { getSyncState, setSyncState } from './settings';
 
 /**
@@ -8,9 +9,9 @@ import { getSyncState, setSyncState } from './settings';
  * bile yanıt vermediyse (`yanitli` değil) sayı bilinmez: iş onu beklemez, listesi yalnız bu süreçte durur. Yanıt verenin
  * listesi saklanır (`sync_state`): sunucu yeniden açılınca da içindeki etiketin fiyatı izlenir.
  *
- * Yazıcı çıkarılırsa ya da kapanırsa (`koptu`) içindekiler silinmiş olabilir: geri gelip hâlâ dolu olduğunu söylerse izleme
- * sürer, boşsa etiketlerin çıkıp çıkmadığı bilinmez ve söylenir (`kaybolunca`). Çıktı sayılmaz. Takılınca hiç yanıt vermezse
- * süresi dolunca bırakılır (`sessiziBirak`)
+ * Yazıcı çıkarılırsa, kapanırsa ya da köprüsü düşerse (`koptu`) içindekiler silinmiş olabilir: geri gelip hâlâ dolu olduğunu
+ * söylerse izleme sürer, boşsa etiketlerin çıkıp çıkmadığı bilinmez ve söylenir (`kaybolunca`). Çıktı sayılmaz. Takılınca hiç
+ * yanıt vermezse süresi dolunca bırakılır (`sessiziBirak`). Başka USB kapısına takılan yazıcının kaydı onunla gider (`bellekTasi`)
  */
 export const ETIKET_BELLEK_KEY = 'etiket.bellek';
 
@@ -40,6 +41,8 @@ export interface BellekObegi {
 
 interface Bellek {
   yol: string;
+  /** Etiketlerin gittiği yazıcı: başka USB kapısında yolu değişir, bundan tanınır */
+  kimlik?: YaziciKimlikKaydi;
   yanitli: boolean;
   koptu: boolean;
   /** Bellek silindi (`~JA`), yazıcının boş olduğunu (ya da yalnız ondan sonra gideni) söylemesi bekleniyor */
@@ -112,7 +115,7 @@ export const nedensizDurdu = (sure: number): boolean => Date.now() - Math.max(sa
 
 function oku(): Bellek | null {
   if (bellek === undefined) {
-    const k = getSyncState<Pick<Bellek, 'yol' | 'silindi' | 'silinecek' | 'obekler'>>(ETIKET_BELLEK_KEY);
+    const k = getSyncState<Pick<Bellek, 'yol' | 'kimlik' | 'silindi' | 'silinecek' | 'obekler'>>(ETIKET_BELLEK_KEY);
     // Sunucu kapalıyken yazıcı da kapanmış olabilir: boş çıkarsa etiketleri çıktı sayılmaz
     bellek = k?.obekler.length || k?.silindi || k?.silinecek ? { ...BOS, ...k, yanitli: true, koptu: true } : null;
     bellek?.obekler.forEach(kopar);
@@ -125,7 +128,7 @@ function oku(): Bellek | null {
 /** Yanıt vermeyen yazıcının listesi saklanmaz (`bosalt`: saklanan eskisi silinir) */
 function kaydet(m: Bellek, bosalt = false): void {
   if (!m.yanitli && !m.koptu && !bosalt) return;
-  const k = { yol: m.yol, silindi: m.silindi, silinecek: m.silinecek, obekler: m.obekler };
+  const k = { yol: m.yol, kimlik: m.kimlik, silindi: m.silindi, silinecek: m.silinecek, obekler: m.obekler };
   const metin = JSON.stringify(k);
   if (metin === kayitli || (!kayitli && !m.obekler.length && !m.silindi && !m.silinecek)) return;
   kayitli = metin;
@@ -144,6 +147,9 @@ function kaybet(m: Bellek): void {
   kaydet(m, true);
   if (giden.length) kaybolan(giden);
 }
+
+/** Etiketin gittiği yazıcı (`BagliYazici`) */
+type Yazici = { yol: string; kimlik: YaziciKimlikKaydi };
 
 /** Bu yazıcının belleği; başka yazıcının kaydı ona geçmez, içindekilerin sonucu bilinmez kalır */
 function al(yol: string): Bellek {
@@ -212,19 +218,22 @@ export function sessiziBirak(yol: string, sure: number): void {
 }
 
 /** Öbek yazıcıya geçti. Çıkarılıp takılan yazıcıda bekleyenler deneme etiketinden sonra da izlenir */
-export function bellegeEkle(yol: string, o: BellekObegi): void {
+export function bellegeEkle({ yol, kimlik }: Yazici, o: BellekObegi): void {
   const m = al(yol);
+  m.kimlik = kimlik;
   // İçi boşken çıkarılıp takılan yazıcı daha yanıt vermedi: hiç yanıt vermemiş sayılır, listesi saklanmaz
   if (m.koptu && !m.yanitli && !m.silindi && !m.obekler.length) m.koptu = false;
-  m.obekler = [...m.obekler, o].slice(-EN_COK_OBEK);
+  // Kopyası durur: izlerken yazılan izler (`yok`, `kopus`) sonraki deneme etiketine geçmesin
+  m.obekler = [...m.obekler, { ...o }].slice(-EN_COK_OBEK);
   etiket += o.adet;
   sayac.at = Date.now();
   kaydet(m);
 }
 
 /** Yazıcının belleği silindi: silinen öbekler döner. Boş olduğunu yazıcı söyleyene dek yeni etiket gitmez (`bellekSilindi`) */
-export function bellekBosaldi(yol: string): BellekObegi[] {
+export function bellekBosaldi({ yol, kimlik }: Yazici): BellekObegi[] {
   const m = al(yol);
+  m.kimlik = kimlik;
   // Yanıt vermeyen yazıcının listesinde çoktan çıkanlar da durur, boşaldığını da söylemez
   const sayar = m.yanitli || m.koptu;
   const giden = sayar ? m.obekler.filter(gercek) : [];
@@ -254,19 +263,34 @@ export function bellekKoptu(yol: string): void {
   } else bellek = null;
 }
 
+/** Köprü düştü ya da durdu: yazıcı o sırada kapatılıp açılsa da görülmez, içinde etiket varsa çıkarılmış sayılır */
+export function bellekKoprusuDustu(): void {
+  const m = oku();
+  if (m && bellekYanitli(m.yol) && !bellekKopuk() && (m.silindi || m.obekler.length)) bellekKoptu(m.yol);
+}
+
+/** Aynı yazıcı başka USB kapısında: bekleyenler onda olabilir, çıkarılıp takılmış yazıcı gibi yanıtı beklenir */
+export function bellekTasi(yol: string): void {
+  const m = oku();
+  if (!m || m.yol === yol) return;
+  m.yol = yol;
+  bellekKoptu(yol);
+}
+
 /**
- * Kişi yarıda kalan işin son etiketlerini yanıtladı. `cikti`: bakılmış, izlenmez (yazıcı hâlâ dolu olabilirse izlenir).
- * Değilse yeniden basılacaklar: yazıcıda duranlar her şeyden önce silinir (`bellekSilinecek`), iki kez çıkmaz. Liste bu arada
- * bırakıldıysa da (`bellekBirak`, `sessiziBirak`) silinir: yazıcı onları tutuyor olabilir
+ * Kişi yarıda kalan işin son etiketlerini yanıtladı. `cikti`: bakılmış, yeniden sorulmaz; sayısını söyleyen yazıcıda durabileceği
+ * için yazıcı onları saymayana dek izlenir. Değilse yeniden basılacaklar: yazıcıda duranlar her şeyden önce silinir
+ * (`bellekSilinecek`), iki kez çıkmaz. Liste bu arada bırakıldıysa da (`bellekBirak`, `sessiziBirak`) silinir: yazıcı onları
+ * tutuyor olabilir
  */
-export function bellekYanitlandi(yol: string, is: string, cikti: boolean): void {
-  const m = oku() ?? (cikti ? null : (bellek = { yol, ...BOS, obekler: [] }));
+export function bellekYanitlandi({ yol, kimlik }: Yazici, is: string, cikti: boolean): void {
+  const m = oku() ?? (cikti ? null : (bellek = { yol, kimlik, ...BOS, obekler: [] }));
   if (!m) return;
   const bizim = m.obekler.filter((o) => o.is === is);
   if (!cikti) {
     if (m.yol !== yol && !bizim.length) return;
     m.silinecek = true;
-  } else if (m.koptu) for (const o of bizim) o.bakildi = true;
+  } else if (m.yanitli || m.koptu) for (const o of bizim) o.bakildi = true;
   else if (bizim.length) {
     m.obekler = m.obekler.filter((o) => o.is !== is);
     etiket = topla(m.obekler);
@@ -283,6 +307,7 @@ export const bellekYanitli = (yol: string): boolean => {
   return m?.yol === yol && (m.yanitli || (m.koptu && (m.silindi || m.obekler.length > 0)));
 };
 export const bellekYolu = (): string | null => oku()?.yol ?? null;
+export const bellekKimligi = (): YaziciKimlikKaydi | null => oku()?.kimlik ?? null;
 export const bellekSilindi = (): boolean => !!oku()?.silindi;
 /** Belleği silinen yazıcının sayısı `sure` boyunca nedensiz durdu: komut ona ulaştı, sayısı boşalmayı göstermiyor. Daha beklenmez */
 export const bosalmaz = (sure: number): boolean => bellekSilindi() && nedensizDurdu(sure);
