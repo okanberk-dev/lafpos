@@ -1,10 +1,12 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { STOK_DEVIR_SEVIYESI, type StokDevirDurumuDTO, type StokUygulanmamaNedeni } from '@shared/stok-belgesi';
+import { businessDate } from '@shared/time';
 import { schema, type Tx } from '../db/client';
 import type { StokSayimAyrintisi } from '../db/schema';
-import { beklenenAdetler, type Defter } from './stok-sayim-duzelt';
+import { ulidAni } from '../lib/ids';
+import { beklenenAdetler, belgeleriSirala, type Defter } from './stok-sayim-duzelt';
 import { kasaAnina } from './stok-belge-hesap';
-import { belgeOku, type BildirimKaydi, esle, kapsamUrunleri, sifirlamaDisi, STOK_BELGE_HEDEF, subeninKaydi, tekrarAnahtari, uygulandiBildirildi, type UrunHaritasi, urunHaritasi } from './stok-belgesi';
+import { belgeOku, type BildirimKaydi, esle, GERI_GETIRME_EYLEMI, kapsamUrunleri, sifirlamaDisi, STOK_BELGE_HEDEF, subeninKaydi, tekrarAnahtari, uygulandiBildirildi, type UrunHaritasi, urunHaritasi } from './stok-belgesi';
 
 /**
  * Denemenin devri (sözleşme docs/03-ENTEGRASYON.md §4l "Denemenin devri"): deneme bitince yalnız deneme satışları silinir,
@@ -288,18 +290,61 @@ function defteriOku(t: Tx): Defter {
   return { hareketler: t.select().from(schema.stockMoves).all(), belgeler: belgeler.map((b) => ({ ...b, detail: null })) };
 }
 
+interface Silme {
+  at: number;
+  /** Silinen en eski günün tarihi ve açıldığı an; bilinmiyorsa null */
+  tarih: string | null;
+  acildi: number | null;
+}
+
 /**
- * Bir günün satışlarının, sayımlar düzeltilmeden en son silindiği an (`day.delete` ya da geçişi tamamlama): ondan önceki
- * sayımların beklenen adedi defterden okunmaz. Sayımları düzelten silmenin kaydında `stokDuzeltildi` yazar
+ * Denetim kaydından, stoğu düzeltmeden silinen günler: `day.delete` ya da geçişi tamamlama. Satışı ve iadesi olmayan gün
+ * hiçbir hareket götürmez, null. Sayıları yazmayan kayıt günü bilinmeyen silmedir
  */
-export function sonGunSilme(t: Tx): number {
+function silmeOku(r: { at: number; action: string; data: Record<string, unknown> | null }): Silme | null {
+  const gecis = r.action === 'deneme.bitir';
+  if ((!gecis && r.action !== 'day.delete') || (gecis && r.data?.finalize !== true) || r.data?.stokDuzeltildi === true) return null;
+  const sayi = (gecis ? r.data?.purged : r.data?.counts) as Record<string, unknown> | null | undefined;
+  if (sayi?.orders === 0 && !sayi.returns) return null;
+  const tarih = gecis ? sayi?.from : r.data?.date;
+  return { at: r.at, tarih: typeof tarih === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(tarih) ? tarih : null, acildi: gecis ? null : ulidAni(r.data?.dayId) };
+}
+
+/**
+ * Belgeden önce yazılmış bir hareket silinmiş mi. Hareket numarası yeniden kullanılmaz: belgenin sırasına kadar hiçbir numara
+ * eksik değilse altından bir şey silinmemiştir. Eksikse hangi silmeden kaldığı bilinmez
+ */
+function numarasiEksikler(d: Defter): (belge: number) => boolean {
+  const siralar = new Map(belgeleriSirala(d).map((b) => [b.panelDocId, b.sira]));
+  return (belge) => {
+    const sira = siralar.get(belge);
+    return sira === undefined || d.hareketler.reduce((n, m) => n + Number(m.id <= sira), 0) < sira;
+  };
+}
+
+/**
+ * Bir sayımın altındaki günün, sayım düzeltilmeden silindiği anlar (`day.delete` ya da geçişi tamamlama): böyle bir sayımın
+ * beklenen adedi defterden okunmaz. Sayımları düzelten silmenin kaydında `stokDuzeltildi` yazar. Satışı olmayan günün,
+ * sayımdan sonra açılan günün ve satışlarının hepsi sayımdan sonra olan günün silinmesi sayımı bozmaz; sonradan onarılan
+ * sayımın onarımdan önceki silmeleri de sayılmaz (`onarilan`)
+ */
+export function bozanSilmeler(t: Tx): (b: { panelDocId: number; appliedAt: number }) => number[] {
   const A = schema.auditLog;
-  return t
+  const kayitlar = t
     .select({ at: A.at, action: A.action, data: A.data })
     .from(A)
-    .where(inArray(A.action, ['day.delete', 'deneme.bitir']))
-    .all()
-    .reduce((n, r) => ((r.action === 'day.delete' || r.data?.finalize === true) && r.data?.stokDuzeltildi !== true ? Math.max(n, r.at) : n), 0);
+    .where(inArray(A.action, ['day.delete', 'deneme.bitir', GERI_GETIRME_EYLEMI]))
+    .all();
+  const silmeler = kayitlar.flatMap((r) => silmeOku(r) ?? []);
+  const altiEksik = silmeler.length ? numarasiEksikler(defteriOku(t)) : () => false;
+  const onarim = new Map<number, number>();
+  for (const r of kayitlar) if (r.action === GERI_GETIRME_EYLEMI) for (const id of sayilar(r.data?.onarilan)) onarim.set(id, Math.max(onarim.get(id) ?? 0, r.at));
+  return (b) => {
+    if (!altiEksik(b.panelDocId)) return [];
+    const gun = businessDate(b.appliedAt);
+    const sonra = (x: Silme) => (x.tarih !== null && x.tarih > gun) || (x.acildi !== null && x.acildi > b.appliedAt);
+    return silmeler.flatMap((x) => (x.at > b.appliedAt && x.at > (onarim.get(b.panelDocId) ?? 0) && !sonra(x) ? [x.at] : []));
+  };
 }
 
 /**
@@ -307,10 +352,10 @@ export function sonGunSilme(t: Tx): number {
  * Anlar kasa saatine, belgenin uygulandığı anın farkıyla çevrilir (panelde yazan uygulama anı − kasadaki); o an yoksa yanıtın
  * farkıyla. Okunamayan belge, sayım olmayan ve kasanın uyguladığından sonra yeniden onaylanmış sürüm null
  */
-function arsivAyrintisi(
+export function arsivAyrintisi(
   ham: unknown,
   b: { panelDocId: number; isaret: number; appliedAt: number },
-  o: { fark: number; h: UrunHaritasi; defter: () => Defter; gunSilindi: number },
+  o: { fark: number; h: UrunHaritasi; defter: () => Defter; bozuk: boolean },
 ): StokSayimAyrintisi | null {
   const x = (ham && typeof ham === 'object' && !Array.isArray(ham) ? ham : {}) as Record<string, unknown>;
   const r = belgeOku({ ...x, durum: 'onaylandi' }, STOK_DEVIR_SEVIYESI);
@@ -338,7 +383,7 @@ function arsivAyrintisi(
     const ref = String(b.panelDocId);
     const hareketli = d.hareketler.filter((m) => m.ref === ref && (m.type === 'sayim' || m.type === 'acilis')).map((m) => m.productId);
     const belgede = new Set([...hareketli, ...satirlar.map((k) => k[1]), ...(reddedilen ?? []).map((k) => k[1]), ...uygulanmayan.map((k) => k[1])]);
-    disarida = sifirlamaDisi(o.h, s, belgede, o.gunSilindi > b.appliedAt ? new Map() : beklenenAdetler(d, b.panelDocId, s.depo, bitti));
+    disarida = sifirlamaDisi(o.h, s, belgede, o.bozuk ? new Map() : beklenenAdetler(d, b.panelDocId, s.depo, bitti));
   }
   return { kaynak: 'panel', yer: s.depo, bitti, acilis: s.acilis, kapsam: s.kapsam, kapsamUrunler: kapsamUrunleri(o.h, s), sayilmayanlar: s.sayilmayanlar, satirlar, reddedilen, uygulanmayan, disarida };
 }
@@ -358,12 +403,12 @@ export function arsivAyrintilariniYaz(t: Tx, belgeler: readonly unknown[], fark:
   );
   let h: UrunHaritasi | null = null;
   let defter: Defter | null = null;
-  let gunSilindi: number | null = null;
+  let bozan: ReturnType<typeof bozanSilmeler> | null = null;
   const yazilan: number[] = [];
   for (const ham of belgeler) {
     const b = bos.get((ham as { id?: unknown } | null)?.id as number);
     if (!b) continue;
-    const detail = arsivAyrintisi(ham, b, { fark, h: (h ??= urunHaritasi(t)), defter: () => (defter ??= defteriOku(t)), gunSilindi: (gunSilindi ??= sonGunSilme(t)) });
+    const detail = arsivAyrintisi(ham, b, { fark, h: (h ??= urunHaritasi(t)), defter: () => (defter ??= defteriOku(t)), bozuk: (bozan ??= bozanSilmeler(t))(b).length > 0 });
     if (!detail) continue;
     t.update(D).set({ detail }).where(eq(D.panelDocId, b.panelDocId)).run();
     bos.delete(b.panelDocId);

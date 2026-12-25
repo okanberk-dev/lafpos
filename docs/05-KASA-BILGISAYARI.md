@@ -250,6 +250,18 @@ Sırasıyla:
 
 Bir kez çalışır (`liveSince` ayarı): yeniden basmak hiçbir şey silmez. Sonra kurulum modu yeniden açılmaz.
 
+**`deneme-oncesi` yedeğine ne zaman dönülür:** yalnız deneme bittikten sonra **hiç gerçek satış yapılmadıysa ve hiç stok
+belgesi (sayım, mal kabul, stok çıkışı, depo transferi) uygulanmadıysa**. Geri yüklenen veritabanında sonraki satışlar ve
+belgeler yoktur; Asil yönetim paneli de kasanın uyguladığı belgeyi kendiliğinden yeniden göndermez. Satış ya da belge
+varsa veritabanına dokunulmaz: stok tutan mağazada eksik sayım ve mal kabul Yönetim › Stok › **Eksik stok belgelerini geri
+getir** ile gelir (yalnız patron, kendi PIN'iyle; AsilPOS ve panel stok sözleşmesinin 4. seviyesini konuşunca açılır). O
+işlem hiçbir satışı ve belgeyi silmez, önce kendi yedeğini alır: `backups\lafpos-stok-geri-oncesi-<an>.db`. Bir yedek yine de
+geri yüklendiyse kasa belgelerini panelle karşılaştırır; kaybolan sayım ya da stok belgesi varsa, deneme sürerken de, Yönetim ›
+Stok kırmızı uyarıyla söyler, aynı düğmeyle geri getirilir. Belgeleri patron tek tek işaretler; kasa nelerin yeniden girildiğini bilemez. Onaylamadan önce
+önizlemedeki "Sonra" sütunu raftakiyle karşılaştırılır; adet tutmuyorsa geri dönülüp işaretler değiştirilir. Yedekten sonraki
+satışlar bu kasada yoktur, o günden beri satılan ürünlerin adedi raftakinden fazla çıkabilir.
+Veritabanı dosyasının AsilPOS dışında elle değiştirilmesi bu işlemin kapsamı dışındadır: kasa bunu ayrıca söylemez, önizleme o anki stoktan hesaplanır.
+
 ### Git ile (yalnız geliştirici; Windows ya da macOS)
 
 Kafedeki kasa bilgisayarına bu yol **kurulmaz**; orada kurulum dosyası kullanılır. `kur.ps1` sunucuyu `npm start`

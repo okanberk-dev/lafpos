@@ -49,6 +49,8 @@ export const STOK_BELGE_HEDEF = 'lafmaliyet-stok-belge' as const;
 export type StokBildirimTuru = 'sonuc' | 'durum' | 'uygulandi';
 /** Panel kasanın adını taşımayan onayda denetim kaydına bunu yazar */
 const PANEL_ADI = 'Asil yönetim paneli';
+/** Eksik belgeleri geri getirmenin denetim eylemi (server/services/stok-geri-getir.ts); `data.belgeler` ve `data.onarilan` */
+export const GERI_GETIRME_EYLEMI = 'stok.geri_getir';
 /** Gönderilmiş bildirimler bu kadar gün kalır (Yönetim › Stok'un son belgeleri) */
 const SAKLA_MS = 90 * 86400_000;
 
@@ -358,11 +360,8 @@ export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>,
       }
     }
   }
-  const kapsamUrunler = new Set(b.kapsamUrunler);
-  const depoda = b.depo === null ? null : depodakiUrunler(t, b.depo);
-  const kapsamda = (u: KasaUrunu) => u.stoklu && (depoda === null || depoda.has(u.id)) && !sayilan.has(u.id) && (b.kapsam === 'tam' || (u.perakendeId !== null && kapsamUrunler.has(u.perakendeId)));
-  const aday = [...h.urunler.values()].filter(kapsamda);
-  const kimlikli = aday.filter((u) => u.perakendeId !== null && !u.kesirli);
+  const aday = sayilmayanUrunler(t, b, h, sayilan);
+  const kimlikli = aday.filter(sayilabilir);
   out.disarida += aday.length - kimlikli.length;
   const hareket = hareketleriOku(t, [...eslenen.map((x) => x.u.id), ...kimlikli.map((u) => u.id)], b.depo);
   // Aynı kasa ürününe düşen satırlar tek grupta: ürün başına tek fark (stok-belge-hesap.ts `sayimGrubu`)
@@ -385,6 +384,34 @@ export function sayimSonucu(t: Tx, b: Extract<StokBelgesi, { durum: 'kasada' }>,
     if (n !== 0) out.sayilmayanlar.push([u.perakendeId!, n]);
   }
   return out;
+}
+
+/** Sayımın kapsamında olup sayılmayan (`sayilan` dışındaki) stoklu ürünler; depo sayımında yalnız o depoda bakiyesi olanlar */
+function sayilmayanUrunler(t: Tx, b: { depo: number | null; kapsam: 'tam' | 'bolum'; kapsamUrunler: readonly number[] }, h: UrunHaritasi, sayilan: ReadonlySet<string>): KasaUrunu[] {
+  const kapsamUrunler = new Set(b.kapsamUrunler);
+  const depoda = b.depo === null ? null : depodakiUrunler(t, b.depo);
+  return [...h.urunler.values()].filter((u) => u.stoklu && (depoda === null || depoda.has(u.id)) && !sayilan.has(u.id) && (b.kapsam === 'tam' || (u.perakendeId !== null && kapsamUrunler.has(u.perakendeId))));
+}
+/** Sonucun `sayilmayanlar`'ına girebilen ürün: panelde kimliği var, adetle sayılır */
+const sayilabilir = (u: KasaUrunu) => u.perakendeId !== null && !u.kesirli;
+
+/**
+ * "Sayılmayanları sıfırla" kararının görmediği ürün sayısı: sayımın sonucu hesaplandıktan sonra eksik belgeler geri
+ * getirildiyse, kapsamda olup sonuçta yazmayan ve bitişte beklenen adedi olan ürünler. Karar o malı bilmeden verilmiştir:
+ * sayım yeniden hesaplanır. Yeni sonuç geri getirmeden sonradır, aynı nedenle bir daha dönmez
+ */
+function karardanSonraGelenler(t: Tx, b: Extract<StokBelgesi, { tur: 'sayim'; durum: 'onaylandi' }>, h: UrunHaritasi, belgede: ReadonlySet<string>, bitti: number): number {
+  const A = schema.auditLog;
+  const geri = t.select({ at: sql<number | null>`max(${A.at})` }).from(A).where(eq(A.action, GERI_GETIRME_EYLEMI)).get()?.at;
+  if (geri == null) return 0;
+  const sonuc = sonSonuc(t, b);
+  if (sonuc && sonuc.at >= geri) return 0;
+  const bilinen = new Set([...belgede, ...(sonuc?.kayit.ozet.kodla ?? []).map((k) => k[1])]);
+  const g = sonuc?.kayit.govde as unknown as Pick<SayimSonucu, 'satirlar' | 'sayilmayanlar' | 'kasadaYok'> | undefined;
+  const kimlikler = new Set([...b.satirlar, ...b.sifirla].map((s) => s.perakendeId).concat(g ? [...g.satirlar.map((r) => r[0]), ...g.sayilmayanlar.map((r) => r[0]), ...g.kasadaYok] : []));
+  const yeni = sayilmayanUrunler(t, b, h, bilinen).filter((u) => sayilabilir(u) && !kimlikler.has(u.perakendeId!));
+  const hareket = hareketleriOku(t, yeni.map((u) => u.id), b.depo);
+  return yeni.filter((u) => beklenen(hareket.get(u.id)!, bitti) !== 0).length;
 }
 
 /** Eşlenen satırlar kasa ürününe göre (ilk görünüş sırasıyla) */
@@ -429,7 +456,9 @@ export type UygulamaKarari =
  * da başka sıfırla satırına düşen sıfırla satırı hareket yazmaz (`uygulanan`'da 0). Sonuçta saklanan grup (`gruplar`)
  * onaylı satırlarını kapsıyorsa bölüşüm onun bütün satırlarıyla kurulur ve yalnız onaylanan satırların farkı
  * karşılaştırılıp yazılır: panelde reddedilen satır belgeyi `yeniden_hesap` döngüsüne sokmaz. Sayım belgenin yerinin
- * hareketleriyle hesaplanır ve hareketleri o yere yazılır. `fark`: sayım sonucunda kullanılan saat farkı (yoksa şimdiki)
+ * hareketleriyle hesaplanır ve hareketleri o yere yazılır. "Sıfırla" kararı, sonuçtan sonra geri getirilen malı bilmez: öyle
+ * bir ürün varsa sayım yine yeniden hesaplanır (`karardanSonraGelenler`). `fark`: sayım sonucunda kullanılan saat farkı
+ * (yoksa şimdiki)
  */
 export function uygulamaKarari(
   t: Tx,
@@ -535,6 +564,7 @@ export function uygulamaKarari(
       uygulanan.push({ perakendeId: s.perakendeId, productId: u.id, qty: -n });
     }
   }
+  if (b.sayilmayanlar === 'sifirla') tutmayan += karardanSonraGelenler(t, b, h, islenen, bitti);
   if (tutmayan) return { tur: 'bekle', neden: 'yeniden_hesap', sayi: tutmayan };
   const satirlar = sayilan.map(({ s, u }): StokSayimAyrintisi['satirlar'][number] => [s.perakendeId, u.id, s.sayilan, kasaAnina(s.ilk, o.fark, o.simdi)]);
   const ayrinti = sayimAyrintisi(t, b, h, { bitti, satirlar, grupReddi, uygulanmayan: uygulanmayanUrunler, hareketli: new Set(hareketler.map((m) => m.productId)) });
@@ -555,7 +585,7 @@ function sayimAyrintisi(
   o: Pick<StokSayimAyrintisi, 'bitti' | 'satirlar' | 'uygulanmayan'> & { grupReddi: NonNullable<StokSayimAyrintisi['reddedilen']>; hareketli: ReadonlySet<string> },
 ): StokSayimAyrintisi {
   const onayli = new Set([...b.satirlar, ...b.sifirla].map((s) => s.perakendeId));
-  const sonuc = sonSonuc(t, b);
+  const sonuc = sonSonuc(t, b)?.kayit;
   let reddedilen: StokSayimAyrintisi['reddedilen'] = null;
   let eksik = false;
   if (sonuc) {
@@ -682,16 +712,16 @@ const uygulandiAnahtari = (id: number) => `uygulandi:${id}`;
 /** Bu sürümün sonucu hesaplanıp kuyruğa yazıldı mı */
 export const sonucYazildi = (t: Tx, b: { id: number; surum: number }) => !!kayitBul(t, sonucAnahtari(b));
 
-/** Belgenin kasada hesaplanan son sonucunun kaydı (onaylanan sürüm o sonuçtan sonradır); yoksa null */
-function sonSonuc(t: Tx, b: { id: number }): BildirimKaydi | null {
+/** Belgenin kasada hesaplanan son sonucunun kaydı (onaylanan sürüm o sonuçtan sonradır) ve hesaplandığı an; yoksa null */
+function sonSonuc(t: Tx, b: { id: number }): { kayit: BildirimKaydi; at: number } | null {
   const r = t
-    .select({ payload: schema.outbox.payload })
+    .select({ payload: schema.outbox.payload, at: schema.outbox.createdAt })
     .from(schema.outbox)
     .where(and(eq(schema.outbox.target, STOK_BELGE_HEDEF), eq(schema.outbox.kind, 'sonuc'), like(schema.outbox.dedupeKey, `sonuc:${b.id}:%`)))
     .orderBy(desc(schema.outbox.id))
     .limit(1)
     .get();
-  return (r?.payload as BildirimKaydi | undefined) ?? null;
+  return r?.payload ? { kayit: r.payload as BildirimKaydi, at: r.at } : null;
 }
 
 /** Sayım sonucunu giden kutusuna yazar (aynı sürüm için bir kez) */
