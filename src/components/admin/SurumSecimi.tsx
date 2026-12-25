@@ -104,11 +104,13 @@ export function SurumSecimi({
 }) {
   const tt = useT();
   const dil = useDilDegeri();
+  // Sürümün notu ve özeti CHANGELOG'dan Türkçe gelir, çevrilmez: başka dilde satırda yalnız sürüm ve tarih durur
+  const turkce = dil === 'tr';
   // Terimin balonu Türkçe sözlükten: başka dilde düz metin
   if (!surumler.length)
     return (
       <p className="text-[13px] leading-5 text-muted">
-        {parcala(tt('surumSecimi.yok'), { kanal: dil === 'tr' ? <Terim ad="güncelleme kanalı">{tt('surumSecimi.yokKanal')}</Terim> : tt('surumSecimi.yokKanal') })}
+        {parcala(tt('surumSecimi.yok'), { kanal: turkce ? <Terim ad="güncelleme kanalı">{tt('surumSecimi.yokKanal')}</Terim> : tt('surumSecimi.yokKanal') })}
       </p>
     );
   return (
@@ -143,8 +145,8 @@ export function SurumSecimi({
                 </Button>
               )}
             </div>
-            {s.not && <p className="text-pretty text-[13px] leading-5 text-ink-2">{s.not}</p>}
-            {s.ozet.length > 0 && (
+            {turkce && s.not && <p className="text-pretty text-[13px] leading-5 text-ink-2">{s.not}</p>}
+            {turkce && s.ozet.length > 0 && (
               <ul className="list-disc pl-5 text-[13px] leading-5 text-muted">
                 {s.ozet.slice(0, 3).map((m) => (
                   <li key={m} className="text-pretty">

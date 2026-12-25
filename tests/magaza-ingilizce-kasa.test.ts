@@ -136,3 +136,54 @@ describe('ekranda dilsiz metin', () => {
     for (const k of (Object.keys(tr) as DilAnahtari[]).filter((x) => x.startsWith('hataKaydi.soz.'))) expect(kaynak).toContain(`'${tr[k]}'`);
   });
 });
+
+/** Sunucunun, panelin ve kasa bilgisayarındaki betiklerin mağazada görünen cümleleri (sözlükteki yer tutucular örnekle dolu) */
+const SUNUCU_CUMLELERI: [turkce: string, ingilizce: string][] = [
+  ['Asil yönetim paneline ulaşılamadı: bağlantı kurulamadı (internet) [ECONNREFUSED]', 'The Asil admin panel can’t be reached: couldn’t connect (internet) [ECONNREFUSED]'],
+  ['Asil yönetim paneline ulaşılamadı: bağlantı kurulamadı (internet)', 'The Asil admin panel can’t be reached: couldn’t connect (internet)'],
+  ['Asil yönetim paneli çok istek geldiğini söyledi; biraz sonra yeniden denenecek', 'The Asil admin panel says it has received too many requests; it will be tried again shortly'],
+  ['Asil yönetim panelinde bu şube mağaza değil ya da stok kapalı', 'In the Asil admin panel this branch isn’t a store, or stock is off'],
+  ['Belge okutmaya kapalı', 'The document is closed to scanning'],
+  ['Asil yönetim paneli bu kasanın anahtarını "ornek" şubesinin sayıyor: Yönetim › Ayarlar ve yedek › Şube kimliği doğru mu', 'The Asil admin panel says this till’s key belongs to branch “ornek”: is Admin › Settings and backup › Branch ID right'],
+  ["Adres yönlendiriyor (HTTP 301 → https://ornek.com): Yönetim › Bağlantı bilgileri'nde adresi yönlendirmesiz, https:// ile ve sonunda yol olmadan yazın", 'The address redirects (HTTP 301 → https://ornek.com): under Admin › Connection details enter the address without a redirect, with https:// and without a path at the end'],
+  ["Kurulumu yenileyin (AsilPOS-Kur.cmd'yi yeniden çalıştırın): kurulum dosyaları yenilenemedi (kasa.ps1); bekci.mjs eski kaldı (çalışırken değiştirilemez); kısayollar yenilenemedi (EPERM)", 'Renew the installation (run AsilPOS-Kur.cmd again): installation files couldn’t be renewed (kasa.ps1); bekci.mjs is still the old one (it can’t be replaced while running); shortcuts couldn’t be renewed (EPERM)'],
+  ['Yeni sürüm indirilemedi: Güncelleme kanalına ulaşılamadı (internet yok olabilir) · a.ornek.com: a.ornek.com yanıt vermedi (502) · b.ornek.com: surum.json: derleme numarası anlaşılamadı', 'The new version couldn’t be downloaded: The update channel can’t be reached (there may be no internet) · a.ornek.com: a.ornek.com didn’t respond (502) · b.ornek.com: the update file couldn’t be understood (build number)'],
+  ['Yeni sürüm hazırlanamadı: node.exe Windows x64 ikilisi değil', 'The new version couldn’t be prepared: node.exe isn’t a Windows x64 binary'],
+  ['Önceki sürüme dönülmedi: Önceki sürüm hazırlanamadı: Uygulama yükü eksik', 'Didn’t go back to the earlier version: The earlier version couldn’t be prepared: The package is incomplete'],
+  ['Yeni sürüm indirilemedi: app-1.zip beklenenden büyük; indirme bırakıldı', 'The new version couldn’t be downloaded: app-1.zip is larger than expected; the download was stopped'],
+  ['Yeni sürüm 90 sn içinde açılmadı', 'The new version didn’t start within 90 s'],
+  ['PIN deneme döneminin örnek PIN’i', 'The PIN is a sample PIN from the trial'],
+];
+
+describe('sunucunun metinleri', () => {
+  it('bilinen cümle İngilizcede; Türkçede harfi harfine kaydın kendisi', () => {
+    for (const [turkce, ingilizce] of SUNUCU_CUMLELERI) {
+      expect(sunucuMetni('en', turkce, true), turkce).toBe(ingilizce);
+      expect(sunucuMetni('tr', turkce, true)).toBe(turkce);
+    }
+  });
+
+  it('kısa kalıp başka cümlenin kalanını yutmaz: bilinmeyen cümle olduğu gibi', () => {
+    for (const s of ['Bu ekran şimdilik kapalı', 'Ters baskı kapalı', 'Cihaz ekranı yanıt vermedi (60 sn)', 'Kutunun içi beklenenden büyük']) expect(sunucuMetni('en', s, true), s).toBe(s);
+    expect(sunucuMetni('en', 'Getir Yemek kapalı')).toBe('Getir Yemek is off');
+  });
+
+  it('menünün kaynağı ve menü sözü mağazada ürün diye geçer', () => {
+    const s = 'Yeni sürüm 0.99.0 kurulmadı: menünün Asil yönetim panelinden alınmasını bilmiyor, menü bozulmasın diye bu kasaya kurulmaz. Daha yeni bir sürüm çıkınca kurulur';
+    expect(sunucuMetni('en', s, false)).toContain('taking the menu from the Asil admin panel');
+    expect(sunucuMetni('en', s, true)).toContain('taking the products from the Asil admin panel');
+    expect(sunucuMetni('en', s, true)).not.toMatch(/menu/);
+  });
+
+  it('ekranlar kaydı doğrudan çizmez', () => {
+    for (const [dosya, ham] of [
+      ['src/pages/admin/StokBelgeleri.tsx', '{d!.hata}'],
+      ['src/pages/admin/NetworkAdmin.tsx', '{last.message}'],
+      ['src/pages/admin/NetworkAdmin.tsx', '{n.cloud.lastError}'],
+      ['src/components/admin/CloudBackupCard.tsx', '{s.lastError}'],
+      ['src/components/admin/UpdateCard.tsx', '{st.kurulumUyari}'],
+      ['src/components/admin/SurumSecimi.tsx', '{s.not && '],
+      ['src/components/admin/SurumSecimi.tsx', '            {s.ozet'],
+    ] as const) expect(readFileSync(join(kok, dosya), 'utf8').includes(ham), `${dosya} ${ham}`).toBe(false);
+  });
+});

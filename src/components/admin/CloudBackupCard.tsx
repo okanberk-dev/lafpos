@@ -11,6 +11,7 @@ import { ErrorState, Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { sunucuMetni } from '@/lib/sunucu-metni';
 import { type Dil, dilEtiketi } from '@shared/dil';
 import { toast } from '@/lib/toast';
 
@@ -163,7 +164,7 @@ export function CloudBackupCard() {
       ) : (
         <div className="text-sm">
           <DefRow label={t('ayarlar.yedek.son')}>{s?.lastAt ? `${fmtDateTime(s.lastAt)}${s.lastSize ? ` · ${mb(s.lastSize, dil)}` : ''}` : t('ayarlar.henuzYok')}</DefRow>
-          {s?.lastError && <DefRow label={t('ayarlar.bulut.sonHata')}>{s.lastError}</DefRow>}
+          {s?.lastError && <DefRow label={t('ayarlar.bulut.sonHata')}>{sunucuMetni(dil, s.lastError)}</DefRow>}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button icon={<CloudUpload className="size-4" />} loading={now.isPending} onClick={() => now.mutate()}>
               {t('ayarlar.bulut.simdi')}

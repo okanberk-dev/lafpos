@@ -31,6 +31,7 @@ const ANAHTAR = ['sync', 'stok-belgeler'] as const;
  */
 export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) => void }) {
   const t = useT();
+  const dil = useDilDegeri();
   const qc = useQueryClient();
   const ilk = useRef(true);
   const patron = useAuth((st) => st.me?.role === 'patron');
@@ -84,7 +85,7 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
             {d!.hata && (
               <Notice tone="warn" title={t('stok.belgeler.hataBaslik')}>
                 {d!.sonDeneme ? `${fmtDateTime(d!.sonDeneme)} · ` : ''}
-                {d!.hata}
+                {sunucuMetni(dil, d!.hata)}
               </Notice>
             )}
             {d!.eksik && (

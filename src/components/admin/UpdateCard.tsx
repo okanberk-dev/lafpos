@@ -246,7 +246,7 @@ export function UpdateCard() {
               <DefRow label={t('ayarlar.surum.sonDenetim')}>{at(st.sonBasariliKontrol) ?? t('ayarlar.henuzYok')}</DefRow>
               {d.sabit && <DefRow label={sabitIleri ? t('ayarlar.surum.secilen') : t('ayarlar.surum.sabit')}>{sabitAciklamasi(d.sabit, d.installed.build === d.sabit.build, d.installed.build)}</DefRow>}
               {st.sonKurulum && <DefRow label={t('ayarlar.surum.sonGuncelleme')}>{at(st.sonKurulum)}</DefRow>}
-              {st.kurulumUyari && <Notice tone="warn">{st.kurulumUyari}</Notice>}
+              {st.kurulumUyari && <Notice tone="warn">{sunucuMetni(dil, st.kurulumUyari)}</Notice>}
               {st.sonHata && (
                 <p className="mt-2 text-[13px] leading-5 text-[var(--admin-text-mute)] [overflow-wrap:anywhere]">
                   {at(st.sonHata.at) ? `${at(st.sonHata.at)} · ` : ''}

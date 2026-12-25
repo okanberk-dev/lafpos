@@ -74,7 +74,7 @@ describe('sunucunun bilinen metinleri', () => {
         const yol = `${dizin}/${ad}`;
         return statSync(join(root, yol)).isDirectory() ? (yol === 'shared/dil' ? [] : altindakiler(yol)) : /\.(ts|mjs|ps1)$/.test(ad) ? [yol] : [];
       });
-    const ham = [...altindakiler('server'), ...altindakiler('shared'), ...altindakiler('api'), 'scripts/kasa/windows/kurulum/guncelle.mjs', 'scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1']
+    const ham = [...altindakiler('server'), ...altindakiler('shared'), ...altindakiler('api'), 'scripts/kasa/windows/kurulum/guncelle.mjs', 'scripts/kasa/windows/kurulum/kurulum-yenile.mjs', 'scripts/kasa/windows/kurulum/kasa-bilgisayari.ps1']
       .map(read)
       // Betiğin Türkçe harfleri `Tr` ile ({g} → ğ)
       .map((x) => x.replace(/\{([cgiosu])\}/g, (_, h: string) => 'çğıöşü'['cgiosu'.indexOf(h)]!))

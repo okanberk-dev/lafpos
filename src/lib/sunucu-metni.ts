@@ -1,4 +1,5 @@
 import { cevir, type Degerler, type Dil, type DilAnahtari, tr } from '@shared/dil';
+import { PLATFORM_LABEL } from '@shared/platforms';
 import { dogrulanacakOdeme, paketOdemesi } from './paket-odemesi';
 
 /**
@@ -43,8 +44,19 @@ type Kume = 'sunucu' | 'ileti' | 'uyari';
 const kaliplar: Partial<Record<Kume, Kalip[]>> = {};
 /** `hata.` kalıbının sabit metni en az bu kadar harf: kısası ("{urun} tükendi") cihazın ya da kişinin yazdığına da uyar */
 const HATA_EN_AZ = 10;
-/** Platform notunun tutar ve kod parçaları tek sözcüktür (₺1.234,50): "Getir toplamı {tutar}" ardından gelen metni yutmaz */
-const TEK_SOZCUK = /^sunucu\.paket\.(?:not|dogrula)\.[^:]+:(?:tutar|indirimli|kalemler|fark|kod)$/;
+/**
+ * Parçası dar olan kalıplar (`anahtar:parça`): sabit metni kısa bir kalıp başka bir cümleyi yutmasın diye parça yalnız
+ * beklenen biçimdedir. Platform notunun tutarı ve kodu tek sözcüktür (₺1.234,50: "Getir toplamı {tutar}" ardından gelen
+ * metni yutmaz); "{platform} kapalı" yalnız platformun adıyla, "{host} yanıt vermedi" yalnız ağ adresiyle eşleşir; dosya
+ * listesi `; ` ile eklenen sonraki nedene taşmaz
+ */
+const DAR_PARCALAR: readonly [RegExp, string][] = [
+  [/^sunucu\.paket\.(?:not|dogrula)\.[^:]+:(?:tutar|indirimli|kalemler|fark|kod)$/, '(\\S+?)'],
+  [/^sunucu\.paketServis\.kapali:/, `(${Object.values(PLATFORM_LABEL).join('|')})`],
+  [/^sunucu\.kurulumYenile\.[^:]+:liste$/, '([^;()]*?)'],
+  [/^sunucu\.guncelleme\.neden\.[^:]+:(?:host|dosya)$/, '([\\w-]+(?:\\.[\\w-]+)+(?::\\d+)?)'],
+];
+const parcaKalibi = (anahtar: string, parca: string) => DAR_PARCALAR.find(([re]) => re.test(`${anahtar}:${parca}`))?.[1] ?? '(.*?)';
 /** İç içe neden: kartın metni › platformun nedeni › Getir'in kodu › adı */
 const EN_DERIN = 4;
 const kacir = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -73,7 +85,7 @@ function kumeyiKur(secilir: (k: DilAnahtari) => boolean): Kalip[] {
       .map((p, i) => {
         if (i % 2 === 0) return kacir(p);
         adlar.push(p);
-        return TEK_SOZCUK.test(`${k}:${p}`) ? '(\\S+?)' : '(.*?)';
+        return parcaKalibi(k, p);
       })
       .join('');
     out.push({ anahtar: k, re: new RegExp(`^${govde}$`, 's'), adlar });
@@ -112,10 +124,20 @@ function eslesen(kalipKumesi: Kalip[], dil: Dil, metin: string, derinlik: number
 
 /**
  * Satır satır neden listesi (`Latte: fiyatı geçersiz (0); Mocha: …`) ya da nedene eklenmiş sistem iletisi (`kimlik
- * reddedildi: …`): her satırın bilinen parçası çevrilir, adı ve iletisi olduğu gibi. Bilinen parça yoksa null
+ * reddedildi: …`): her satırın bilinen parçası çevrilir, adı ve iletisi olduğu gibi. Güncelleyici denediği adresleri ` · `
+ * ile ayırır. Bilinen parça yoksa null
  */
 function listeCevirisi(dil: Dil, metin: string, derinlik = 0, kume: Kume = 'sunucu', magaza = etkinMagaza()): string | null {
   let bulundu = false;
+  const adresler = metin.split(' · ');
+  if (adresler.length > 1) {
+    const cevrilen = adresler.map((a) => {
+      const c = sunucuCevirisi(dil, a, derinlik, kume, magaza) ?? listeCevirisi(dil, a, derinlik, kume, magaza);
+      if (c != null) bulundu = true;
+      return c ?? a;
+    });
+    return bulundu ? cevrilen.join(' · ') : null;
+  }
   const satirlar = metin.split('; ').map((s) => {
     const i = s.indexOf(': ');
     const tam = sunucuCevirisi(dil, s, derinlik, kume, magaza);
