@@ -1,10 +1,10 @@
-import type { EtiketRulosu } from './etiket';
+import { type EtiketRulosu, NOKTA_300, type NoktaMm } from './etiket';
 import type { Raster } from './raster';
 
 /**
  * Etiket yazıcısının iki dili: TSPL (Xprinter, TSC, HPRT, Rongta) ve ZPL (Zebra). Etiket hep hazır görüntü olarak gider,
  * yazıcının yazı tipi ve barkodu kullanılmaz. Ölçü, aralık, koyuluk ve TSPL'de yön her etikette yeniden gönderilir; ZPL'de
- * başka programdan kalıp etiketi bozabilecek ayarlar da her etikette başa döner (`ZPL_SIFIRLA`). Yazıcının kalıcı ayarına
+ * başka programdan kalıp etiketi bozabilecek ayarlar da her etikette başa döner (`zplSifirla`). Yazıcının kalıcı ayarına
  * hiçbir şey yazılmaz; baskı kayık çıkarsa "Yazıyı kaydır" düzeltir.
  * Saf: DOM'a ve Node'a bağlı değil
  */
@@ -21,6 +21,8 @@ const ZPL_KOYULUK: Readonly<Record<Koyuluk, number>> = { acik: -6, normal: 0, ko
 
 export interface BaskiIstegi {
   rulo: EtiketRulosu;
+  /** Görüntünün çizildiği çözünürlük; TSPL'de hep 203 dpi */
+  nokta: NoktaMm;
   kopya: number;
   koyuluk: Koyuluk;
 }
@@ -59,12 +61,12 @@ export function tsplEtiket(r: Raster, b: BaskiIstegi): Uint8Array {
 }
 
 /**
- * Her ZPL etiketinin başı: birim nokta ve çevrim yok (^MUD), bellekteki resim bir sonraki etikete kalmaz (^MCY), kâğıt bitince
+ * Her ZPL etiketinin başı: birim nokta ve çevrim yok (^MUD; iki sayı da yazıcının çözünürlüğü), bellekteki resim bir sonraki etikete kalmaz (^MCY), kâğıt bitince
  * yarım kalan etiket yeniden basılır (^JZY), tam çözünürlük (^JMA), başlangıç ve sola kaydırma sıfır (^LH, ^LS), düz, aynasız
  * ve renkleri çevrilmemiş (^PON, ^PMN, ^LRN), alan yönü düz ve sola dayalı (^FWN,0). Hepsi yalnız o ana dek geçerlidir, yazıcıya
  * kaydedilmez. Etiketi ayırma ve ısıtma kipi, hız ve yukarı kaydırma (^MM, ^MT, ^PR, ^LT) yazıcınınkidir, dokunulmaz
  */
-const ZPL_SIFIRLA = '^MUD,200,200^MCY^JZY^JMA^LH0,0^LS0^PON^PMN^LRN^FWN,0';
+const zplSifirla = (nokta: NoktaMm) => `^MUD,${nokta === NOKTA_300 ? '300,300' : '200,200'}^MCY^JZY^JMA^LH0,0^LS0^PON^PMN^LRN^FWN,0`;
 
 /** Ölçü görüntüden gelir: dar kafalı yazıcıda etiket rulodan dardır */
 const zplOlcu = (r: Raster) => `^PW${r.width}^LL${r.height}^MNY`;
@@ -73,7 +75,7 @@ const zplOlcu = (r: Raster) => `^PW${r.width}^LL${r.height}^MNY`;
 export function zplEtiket(r: Raster, b: BaskiIstegi): Uint8Array {
   const satir = denetle(r, b.kopya);
   const hex = Array.from(r.bits, (x) => x.toString(16).toUpperCase().padStart(2, '0')).join('');
-  return ascii(`^XA${ZPL_SIFIRLA}${zplOlcu(r)}^MD${ZPL_KOYULUK[b.koyuluk]}^FO0,0,0^GFA,${r.bits.length},${r.bits.length},${satir},${hex}^FS^PQ${b.kopya}^XZ`);
+  return ascii(`^XA${zplSifirla(b.nokta)}${zplOlcu(r)}^MD${ZPL_KOYULUK[b.koyuluk]}^FO0,0,0^GFA,${r.bits.length},${r.bits.length},${satir},${hex}^FS^PQ${b.kopya}^XZ`);
 }
 
 export const etiketBaytlari = (dil: EtiketDili, r: Raster, b: BaskiIstegi): Uint8Array => (dil === 'tspl' ? tsplEtiket(r, b) : zplEtiket(r, b));
@@ -82,8 +84,8 @@ export const etiketBaytlari = (dil: EtiketDili, r: Raster, b: BaskiIstegi): Uint
 
 /** Ölçü, aralık, boşluğu öğren */
 export const tsplHizala = (rulo: EtiketRulosu): Uint8Array => ascii(`${tsplOlcu(rulo)}GAPDETECT\r\n`);
-/** `r`: ardından basılacak etiketin görüntüsü */
-export const zplHizala = (r: Raster): Uint8Array => ascii(`^XA${ZPL_SIFIRLA}${zplOlcu(r)}^XZ~JC`);
+/** `r`: ardından basılacak etiketin görüntüsü, `nokta` çözünürlüğü */
+export const zplHizala = (r: Raster, { nokta }: Pick<BaskiIstegi, 'nokta'>): Uint8Array => ascii(`^XA${zplSifirla(nokta)}${zplOlcu(r)}^XZ~JC`);
 
 // ─── Durum ──────────────────────────────────────────────────────────────────────────────────────
 

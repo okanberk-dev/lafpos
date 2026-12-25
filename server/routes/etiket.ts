@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { IS_ETIKET_EN_COK, KOPYA_EN_COK, RULO_HAZIR, type RuloBoyu } from '@shared/etiket';
 import { KOYULUKLAR } from '@shared/etiket-dil';
-import { KAYDIRMA_ADIMI, KAYDIRMA_EN_COK } from '@shared/etiket-ekrani';
+import { DENEME_YANITLARI, KAYDIRMA_ADIMI, KAYDIRMA_EN_COK } from '@shared/etiket-ekrani';
 import { type AppEnv, requirePermission } from '../lib/auth';
 import { body, patchFields, query } from '../lib/http';
 import { profilEkKapisi } from '../lib/profil-kapisi';
@@ -101,6 +101,6 @@ etiketRoutes.patch('/yazici', async (c) => {
 etiketRoutes.post('/yazici/hizala', async (c) => c.json(await denemeBas({ hizala: true })));
 etiketRoutes.post('/yazici/deneme', async (c) => c.json(await denemeBas()));
 etiketRoutes.post('/yazici/deneme-sonucu', async (c) => {
-  const g = await body(c, z.object({ dil: z.enum(['tspl', 'zpl']), dogru: z.boolean() }));
+  const g = await body(c, z.object({ dil: z.enum(['tspl', 'zpl']), dpi: z.union([z.literal(203), z.literal(300)]).nullish(), sonuc: z.enum(DENEME_YANITLARI) }));
   return c.json(await denemeSonucu(c.get('user'), g));
 });

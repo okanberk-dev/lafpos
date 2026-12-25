@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { en, tr } from '@shared/dil';
 import { etiketEn, etiketTr } from '@shared/dil/etiket';
-import { type Etiket, RULO_HAZIR } from '@shared/etiket';
+import { baskiOlcusu, type Etiket, NOKTA_203, NOKTA_300, RULO_HAZIR } from '@shared/etiket';
 import type { AtlananDTO, EtiketAyariDTO, EtiketCihaziDTO, EtiketEkraniDTO, EtiketIsiDTO, EtiketUrunuDTO, EtiketYaziciDurumuDTO } from '@shared/etiket-ekrani';
 
 /** Etiket bas ekranının kartları ve metinleri: kişinin ne yapacağını söyleyen cümle o kişinin yapabildiği iştir */
@@ -28,8 +28,8 @@ afterEach(() => useDil.setState({ dil: 'tr' }));
 
 const IS: EtiketIsiDTO = { id: 'i', at: Date.UTC(2026, 11, 24, 9, 5), asama: 'bitti', neden: null, gonderilen: 6, toplam: 6, sonEtiket: null, iptalEdiliyor: false, atlanan: [], satirlar: [{ productId: 'a', kopya: 5, eski: false }], kalan: [] };
 const CIHAZ: EtiketCihaziDTO = { yol: 'u', ad: 'Ornek ET-9', sinif: 'bilinmiyor', neden: null, engel: null, bagli: false, baskaProgram: false };
-const YAZICI: EtiketYaziciDurumuDTO = { kopru: 'hazir', sanal: false, bagli: null, kopuk: null, dil: null, dilSorulur: false, yarim: false, deneme: null, cihazlar: [CIHAZ], fisPenceresi: false, fisYazicisiYok: false };
-const BAGLI: EtiketYaziciDurumuDTO = { ...YAZICI, bagli: { ad: 'Ornek ET-9' }, dil: 'tspl', cihazlar: [{ ...CIHAZ, bagli: true }] };
+const YAZICI: EtiketYaziciDurumuDTO = { kopru: 'hazir', sanal: false, bagli: null, kopuk: null, dil: null, dpi: null, dilSorulur: false, yarim: false, deneme: null, cihazlar: [CIHAZ], fisPenceresi: false, fisYazicisiYok: false };
+const BAGLI: EtiketYaziciDurumuDTO = { ...YAZICI, bagli: { ad: 'Ornek ET-9' }, dil: 'tspl', dpi: 203, cihazlar: [{ ...CIHAZ, bagli: true }] };
 const is = (o: Partial<EtiketIsiDTO> = {}, ayarlar = true, y: Partial<EtiketYaziciDurumuDTO> = {}) => ciz(IsKarti, { is: { ...IS, ...o }, yazici: { ...BAGLI, ...y }, ayarlar });
 /** Adı `ad` olan düğme kapalı mı */
 const dugmeKapali = (html: string, ad: string) => {
@@ -103,13 +103,15 @@ describe('baskı işinin kartı', () => {
     hal({ bagli: null, dil: null, kopru: 'baslatiliyor', kopuk: 'Ornek ET-9' }, etiketTr['etiket.yazici.araniyor']);
     hal({ bagli: null, dil: null }, etiketTr['etiket.once.yazici']);
     hal({ dil: null }, etiketTr['etiket.yazici.dilBilinmiyor.yetkisiz'], false);
+    hal({ dil: 'zpl', dpi: null }, tr['hata.etiket_cozunurluk_bilinmiyor']);
+    hal({ dil: 'zpl', dpi: null }, etiketTr['etiket.yazici.dilBilinmiyor.yetkisiz'], false);
     hal({ deneme: { asama: 'bekliyor', neden: 'kapak' } }, etiketTr['etiket.is.bekle.kapak']);
     expect(dugmeKapali(is(o, true, { yarim: true }), devam)).toBe(true);
   });
 });
 
 const yazici = (o: Partial<EtiketYaziciDurumuDTO>, ayarlar = true, isi: EtiketIsiDTO | null = null, ayar: Partial<EtiketAyariDTO> = {}) => {
-  const ekran: EtiketEkraniDTO = { yazici: { ...YAZICI, ...o }, ayar: { rulo: '50x30', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', enCok: null, surum: 1, ...ayar }, is: isi, urunlerAlindi: null, gunAcik: true };
+  const ekran: EtiketEkraniDTO = { yazici: { ...YAZICI, ...o }, ayar: { rulo: '50x30', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', enCok: null, nokta: NOKTA_203, surum: 1, ...ayar }, is: isi, urunlerAlindi: null, gunAcik: true };
   return ciz(YaziciKarti, { ekran, ayarlar, etiket: null });
 };
 
@@ -162,6 +164,17 @@ describe('yazıcı kartı', () => {
     expect(yazici(o, false)).toContain(etiketTr['etiket.yazici.dilBilinmiyor.yetkisiz']);
   });
 
+  it('çözünürlüğü bilinmeyen ZPL yazıcısında önce deneme etiketi istenir; bilinince kartta yazar, TSPL yazıcısında yazmaz', () => {
+    const o = { ...BAGLI, dil: 'zpl' as const };
+    expect(yazici({ ...o, dpi: null })).toContain(tr['hata.etiket_cozunurluk_bilinmiyor']);
+    expect(yazici({ ...o, dpi: null }, false)).toContain(etiketTr['etiket.yazici.dilBilinmiyor.yetkisiz']);
+    for (const dpi of [203, 300] as const) {
+      expect(yazici({ ...o, dpi })).toContain(`Çözünürlük: ${dpi} dpi`);
+      expect(yazici({ ...o, dpi })).not.toContain(tr['hata.etiket_cozunurluk_bilinmiyor']);
+    }
+    expect(yazici(BAGLI)).not.toContain('Çözünürlük');
+  });
+
   it('kafası rulodan dar yazıcıda etiketin dar çizildiği yazar, kasiyere de; rulo kafadan genişse yalnız', () => {
     const dar = (rulo: EtiketAyariDTO['rulo'], enCok: number | null, ayarlar = true) => yazici(BAGLI, ayarlar, null, { rulo, enCok }).includes('en çok 56 mm genişliğe basar');
     expect([dar('60x40', 56), dar('58x40', 56), dar('60x40', 56, false), dar('50x30', 56), dar('60x40', null)]).toEqual([true, true, true, false, false]);
@@ -174,7 +187,7 @@ describe('yazıcı kartı', () => {
   });
 
   it('iş sürerken boy ve koyuluk düğmeleri kapalı, nedeni yazar', () => {
-    const o = { bagli: { ad: 'Ornek ET-9' }, dil: 'tspl' as const, cihazlar: [{ ...CIHAZ, bagli: true }] };
+    const o = { bagli: { ad: 'Ornek ET-9' }, dil: 'tspl' as const, dpi: 203 as const, cihazlar: [{ ...CIHAZ, bagli: true }] };
     const boylar = (html: string) => [...html.matchAll(/<button[^>]*aria-pressed[^>]*>/g)].map((m) => / disabled=""/.test(m[0]));
     expect(boylar(yazici(o))).toEqual(Array(7).fill(false));
     const suren = yazici(o, true, { ...IS, asama: 'bekliyor', neden: 'kagit' });
@@ -185,7 +198,7 @@ describe('yazıcı kartı', () => {
 });
 
 it('üründe en çok basılacak etikete gelince satırda yazar', () => {
-  const satir = (kopya: number) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya, eski: null }], bilgi: new Map(), yanit: null, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null }, fiyatVerir: false });
+  const satir = (kopya: number) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya, eski: null }], bilgi: new Map(), yanit: null, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null, nokta: NOKTA_203 }, fiyatVerir: false });
   expect(satir(100)).toContain('Bir üründen en çok 100 etiket basılır');
   expect(satir(99)).not.toContain('en çok');
 });
@@ -194,14 +207,14 @@ it('önizlemenin uyarıları satırda da yazar', () => {
   const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
   const ad = 'Nakışlı Çift Kişilik Pamuk Saten Nevresim Takımı Özel Koleksiyon '.repeat(4).trim();
   const urun = { productId: 'a', ad, nitelik: '', barkod: null, sku: 'K-1', fiyat: 1000, eski: null, birim: '', gizli: false, extSource: 'x', extId: null, siteMenuId: null };
-  const satir = (a: string) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya: 1, eski: null }], bilgi: new Map([['a', { productId: 'a', urun: { ...urun, ad: a }, etiket: { ad: a, nitelik: '', fiyat: 1000, eskiFiyat: null, birim: '', barkod: null, sku: 'K-1', para } }]]), yanit: null, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null }, fiyatVerir: false });
+  const satir = (a: string) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya: 1, eski: null }], bilgi: new Map([['a', { productId: 'a', urun: { ...urun, ad: a }, etiket: { ad: a, nitelik: '', fiyat: 1000, eskiFiyat: null, birim: '', barkod: null, sku: 'K-1', para } }]]), yanit: null, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null, nokta: NOKTA_203 }, fiyatVerir: false });
   expect(satir(ad)).toContain(etiketTr['etiket.onizleme.kisaldi']);
   expect(satir('Yastık')).not.toContain(etiketTr['etiket.onizleme.kisaldi']);
 });
 
 describe('ürün etiketi ve indirim etiketi', () => {
   const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
-  const AYAR: EtiketAyariDTO = { rulo: '50x30', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', enCok: null, surum: 1 };
+  const AYAR: EtiketAyariDTO = { rulo: '50x30', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', enCok: null, nokta: NOKTA_203, surum: 1 };
   const bilgi = (productId: string, eski: number | null, o: Partial<Etiket> = {}) => {
     const urun: EtiketUrunuDTO = { productId, ad: `Örnek ${productId}`, nitelik: '', barkod: null, sku: 'K-1', fiyat: 70_000, eski: eski ? { kaynak: 'panel', tutar: eski } : null, birim: '', gizli: false, extSource: null, extId: null, siteMenuId: null };
     return { productId, urun, etiket: { ad: urun.ad, nitelik: '', fiyat: 70_000, eskiFiyat: eski, birim: '', barkod: null, sku: 'K-1', para, ...o } };
@@ -251,7 +264,7 @@ describe('ürün etiketi ve indirim etiketi', () => {
 
   it('satırda seçim: yanıttan sonra, iki indirimli ürün varken ya da satır yanıttan ayrıldıysa; ürünün adı öbeğin adında', () => {
     const liste = (satirlar: object[], yanit: boolean | null) =>
-      [...ciz(EtiketSatirlari, { satirlar, bilgi: new Map([['a', bilgi('a', 100_000)], ['b', bilgi('b', 90_000)], ['c', bilgi('c', null)]]), yanit, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null } }).matchAll(/role="group" aria-label="([^"]*)"[^>]*>(.*?)<\/div>/g)].map((m) => [m[1], [...m[2]!.matchAll(/aria-pressed="(\w+)"[^>]*>([^<]*)/g)].map((d) => `${d[2]} ${d[1]}`)]);
+      [...ciz(EtiketSatirlari, { satirlar, bilgi: new Map([['a', bilgi('a', 100_000)], ['b', bilgi('b', 90_000)], ['c', bilgi('c', null)]]), yanit, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null, nokta: NOKTA_203 } }).matchAll(/role="group" aria-label="([^"]*)"[^>]*>(.*?)<\/div>/g)].map((m) => [m[1], [...m[2]!.matchAll(/aria-pressed="(\w+)"[^>]*>([^<]*)/g)].map((d) => `${d[2]} ${d[1]}`)]);
     expect(liste([satir('a'), satir('b'), satir('c')], null)).toEqual([]);
     expect(liste([satir('a'), satir('b', false), satir('c')], true)).toEqual([
       ['Örnek a: hangi etiket', ['İndirim etiketi true', 'Ürün etiketi false']],
@@ -292,4 +305,16 @@ describe('ekranın sözlüğü', () => {
     expect(alan(/from '[^']*EtiketPage'/)).toEqual([]);
     expect(oku('src/App.tsx')).toContain("lazy(() => import('./pages/EtiketPage'))");
   });
+});
+
+it('önizleme yazıcının çözünürlüğünde çizilir', () => {
+  const etiket: Etiket = { ad: 'Yastık', nitelik: '', fiyat: 1000, eskiFiyat: null, birim: '', barkod: null, sku: 'K-1', para: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 } };
+  const ayar = { rulo: '50x30', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', enCok: null, surum: 1 } as const;
+  const olcu = (nokta: typeof NOKTA_203 | typeof NOKTA_300) => {
+    const r = ciz(EtiketResimleri, { etiketler: [etiket], ayar: { ...ayar, nokta } }).match(/<canvas[^>]*>/)![0];
+    return ['width', 'height'].map((ad) => Number(r.match(new RegExp(` ${ad}="(\\d+)"`))![1]));
+  };
+  expect(olcu(NOKTA_203)).toEqual([400, 240]);
+  expect(olcu(NOKTA_300)).toEqual([584, 354]);
+  expect(baskiOlcusu({ ...ayar, nokta: NOKTA_300 }).nokta).toBe(NOKTA_300);
 });

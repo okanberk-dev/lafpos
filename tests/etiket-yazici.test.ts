@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ETIKET_MODELLERI, etiketModeli, etiketYazicisiSinifi, kimlikCoz, windowsKimligiTutar } from '@shared/etiket-yazici';
+import { NOKTA_203, NOKTA_300 } from '@shared/etiket';
+import { ETIKET_MODELLERI, etiketModeli, etiketYazicisiSinifi, kafaEni, kimlikCoz, windowsKimligiTutar } from '@shared/etiket-yazici';
 
 /** Etiket yazıcısını tanıma (saf): model tablosu, IEEE 1284 kimliği ve dil seçimi (shared/etiket-yazici.ts) */
 
@@ -38,7 +39,7 @@ describe('model tablosu', () => {
 
   it('etiket yazıcılarının Windows adları; alt çizgi boşluk yerine geçer', () => {
     for (const ad of ['XP-420B', 'XP-460B (Copy 1)', 'Xprinter_XP-470B', 'XP-D463B', 'XP-DT426B', 'XP-D4601B', 'Xprinter XP-T4601B', 'XP-H500B', 'XP-DT108B LABEL', 'XP-TT437B', 'TSC TE210', 'TSC TDP-225', 'TSC TTP-247', 'ZDesigner GK420d', 'ZDesigner ZD420-203dpi ZPL', 'ZDesigner LP 2824 Plus (ZPL)', 'RONGTA RP421', 'HPRT HT300']) expect(etiketModeli(ad)?.tur, ad).toBe('etiket');
-    for (const ad of ['XP-H500E', 'XP-TT434B', 'ZDesigner ZD420-300dpi ZPL', 'ZDesigner GX430t', 'TSC TE310', 'Brother QL-1110NWB', 'ZDesigner TLP 2844', 'SRP-770III', 'BIXOLON SRP-770II', 'BIXOLON SRP-E770III', 'DYMO LabelWriter 450 Turbo']) expect(etiketModeli(ad)?.tur, ad).toBe('desteklenmiyor');
+    for (const ad of ['XP-H500E', 'XP-TT434B', 'ZDesigner ZT410-600dpi ZPL', 'ZDesigner 110Xi4 600 dpi', 'TSC TE310', 'Brother QL-1110NWB', 'ZDesigner TLP 2844', 'SRP-770III', 'BIXOLON SRP-770II', 'BIXOLON SRP-E770III', 'DYMO LabelWriter 450 Turbo']) expect(etiketModeli(ad)?.tur, ad).toBe('desteklenmiyor');
     for (const ad of ['XP-365B', 'XP-235B', 'XP-P323B', 'EPSON TM-L90']) expect(etiketModeli(ad)?.tur, ad).toBe('iki_kipli');
   });
 });
@@ -90,8 +91,14 @@ describe('Zebra', () => {
     for (const x of ['ZDesigner LP 2844-Z', 'ZDesigner TLP 2844-Z', 'ZDesigner LP 2824 Plus (ZPL)', 'ZDesigner TLP 2824 Plus', 'Zebra LP2844Z']) expect(ad(x), x).toMatchObject({ sinif: 'kesin', dil: 'ZPL', nokta: 203 });
   });
 
-  it('bugün basılamayan çözünürlük: 300 ve 600 dpi', () => {
-    for (const x of ['ZDesigner ZD421-300dpi ZPL', 'ZTC ZD421-300dpi ZPL', 'ZDesigner ZT410-600dpi ZPL', 'ZDesigner GX430t', 'Zebra GK430t', 'ZDesigner TLP 3844-Z', 'ZTC ZT230-300dpi ZPL']) expect(ad(x), x).toMatchObject({ sinif: 'desteklenmiyor', neden: 'cozunurluk' });
+  it('300 dpi modeller tanınır, 600 dpi basılamaz', () => {
+    for (const x of ['ZDesigner ZD421-300dpi ZPL', 'ZTC ZD421-300dpi ZPL', 'ZDesigner GX430t', 'Zebra GK430t', 'ZDesigner TLP 3844-Z', 'ZTC ZT230-300dpi ZPL', 'ZDesigner ZM400 300 dpi (ZPL)']) expect(ad(x), x).toMatchObject({ sinif: 'kesin', dil: 'ZPL', nokta: 300 });
+    for (const x of ['ZDesigner ZT410-600dpi ZPL', 'ZTC ZT411-600dpi ZPL', 'ZDesigner 110Xi4 600 dpi']) expect(ad(x), x).toMatchObject({ sinif: 'desteklenmiyor', neden: 'cozunurluk', dil: null });
+  });
+
+  it('TSPL yazıcısının 300 dpi modelleri basılamaz; tanınanı hep 203 dpi', () => {
+    for (const x of ['TSC TE300', 'TSC TTP-345', 'XP-TT434B']) expect(ad(x), x).toMatchObject({ sinif: 'desteklenmiyor', neden: 'cozunurluk' });
+    expect(y({ kuyruklar: ['XP-420B'], yanit: { dpm: 12 } })).toMatchObject({ sinif: 'kesin', dil: 'TSPL', nokta: 203 });
   });
 
   it('cep yazıcıları sorulur', () => {
@@ -120,7 +127,7 @@ describe('Zebra', () => {
   it('üretici adı modelin yerine geçmez: modeli söyleyen öteki ad kazanır', () => {
     const kimlik = kimlikCoz('MFG:Zebra Technologies;MDL:ZTC USB;');
     expect(y({ kimlik, surucu: 'ZDesigner KR403' }).sinif).toBe('fis');
-    expect(y({ kimlik, surucu: 'ZDesigner ZD421-300dpi ZPL' })).toMatchObject({ sinif: 'desteklenmiyor', neden: 'cozunurluk' });
+    expect(y({ kimlik, surucu: 'ZDesigner ZD421-300dpi ZPL' })).toMatchObject({ sinif: 'kesin', nokta: 300 });
     expect(y({ kimlik }).sinif).toBe('kesin');
   });
 
@@ -128,7 +135,8 @@ describe('Zebra', () => {
     const [bilinen, bilinmeyen] = ['ZDesigner ZD421-203dpi ZPL', 'ZDesigner ZD421'];
     expect([ad(bilinen).nokta, ad(bilinmeyen).nokta, ad('ZDesigner GK420d').nokta, ad('ZDesigner GT820').nokta, ad('ZDesigner ZT230').nokta]).toEqual([203, null, 203, 203, null]);
     expect(y({ kuyruklar: [bilinmeyen], yanit: { model: 'ZD421-203dpi', dpm: 8 } })).toMatchObject({ sinif: 'kesin', nokta: 203 });
-    for (const [dpm, nokta] of [[12, 300], [6, 152], [24, 600]] as const) expect(y({ kuyruklar: [bilinen], yanit: { model: 'ZD421', dpm } }), String(dpm)).toMatchObject({ sinif: 'desteklenmiyor', neden: 'cozunurluk', dil: null, nokta });
+    for (const [dpm, nokta] of [[6, 152], [24, 600]] as const) expect(y({ kuyruklar: [bilinen], yanit: { model: 'ZD421', dpm } }), String(dpm)).toMatchObject({ sinif: 'desteklenmiyor', neden: 'cozunurluk', dil: null, nokta });
+    expect(y({ kuyruklar: [bilinen], yanit: { model: 'ZD421-300dpi', dpm: 12 } })).toMatchObject({ sinif: 'kesin', dil: 'ZPL', nokta: 300 });
     // Windows'ta 300 dpi sürücüsüyle kurulmuş 203 dpi yazıcı
     expect(y({ kuyruklar: ['ZDesigner ZD421-300dpi ZPL'], yanit: { model: 'ZD421-203dpi', dpm: 8 } })).toMatchObject({ sinif: 'kesin', dil: 'ZPL', nokta: 203 });
   });
@@ -139,6 +147,8 @@ describe('Zebra', () => {
     for (const x of ['ZDesigner ZD421-203dpi ZPL', 'Zebra QLn320', 'ZDesigner GK420d', 'XP-420B', 'Kasa']) expect(ad(x).enCok, x).toBeNull();
     expect(y({ kuyruklar: ['Zebra'], yanit: { model: 'ZD611-203dpi', dpm: 8 } }).enCok).toBe(56);
     expect(y({ kuyruklar: ['ZDesigner ZD411'], yanit: { model: 'ZD421-203dpi', dpm: 8 } }).enCok).toBeNull();
+    // 56 mm'lik kafa 300 dpi'da 54 mm basar
+    expect([kafaEni(56, NOKTA_203), kafaEni(56, NOKTA_300), kafaEni(48, NOKTA_300), kafaEni(null, NOKTA_300)]).toEqual([56, 54, 48, null]);
   });
 });
 

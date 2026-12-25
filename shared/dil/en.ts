@@ -3229,6 +3229,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.etiket_yazici_yok': 'No label printer connected. Check the USB cable and the power switch',
   'hata.etiket_yarim': 'Half a label was sent. Switch the printer off and on before printing again',
   'hata.etiket_dil_bilinmiyor': 'Print a test label first: the program doesn’t know this printer yet',
+  'hata.etiket_cozunurluk_bilinmiyor': 'Print a test label first: the printer’s resolution isn’t known yet',
+  'hata.etiket_deneme_eski': 'Print the test label again, then answer',
   'hata.etiket_yazici_mesgul': 'The printer is busy: {n} of {toplam} sent',
   'hata.etiket_yazici_mesgul.is': 'The printer is printing labels. Try again when it finishes',
   'hata.etiket_yazici_mesgul.deneme': 'The printer is printing a test label. Try again when it finishes',

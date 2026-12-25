@@ -11,7 +11,7 @@ import { conflict, HttpError, ileti } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { panelMenuDurumu } from '../sync/panel-menu';
 import { eskiFiyat, etiketKur, etiketUrunleri, urunAdi } from './etiket';
-import { ayniYazici, bagliYazici, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor, etiketYayinla, etiketYaz, etiketYaziciDurumu, etiketYazimiBirak, isKilidi, kimlikSorusunuBekle, SURELER, yarimEtiket, yarimEtiketYaz, yaziciBos, yaziciYok } from './etiket-yazici';
+import { ayniYazici, bagliYazici, cozunurlukBilinmiyor, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor, etiketYayinla, etiketYaz, etiketYaziciDurumu, etiketYazimiBirak, isKilidi, kimlikSorusunuBekle, SURELER, yarimEtiket, yarimEtiketYaz, yaziciBos, yaziciYok } from './etiket-yazici';
 
 /**
  * Etiket baskı işi. Aynı anda tek iş; ürün gönderilmeden hemen önce kayıttan yeniden okunur, fiyatı kişinin onayladığından
@@ -255,12 +255,13 @@ export async function etiketIsiniBitir(id: string): Promise<EtiketIsiDTO> {
   return dto(is, i);
 }
 
-/** Yazıcı takılı, dili belli ve içinde yarım etiket yok; değilse 409 */
+/** Yazıcı takılı, dili ve çözünürlüğü belli ve içinde yarım etiket yok; değilse 409 */
 function yaziciHazir(): void {
   if (yarimMi()) throw yarimEtiket();
   const y = bagliYazici();
   if (!y) throw yaziciYok();
   if (!y.dil) throw dilBilinmiyor();
+  if (!y.dpi) throw cozunurlukBilinmiyor();
 }
 
 const urunOku = (s: IsKaydi['satirlar'][number]) => etiketUrunleri([s.productId]).get(s.productId);
@@ -318,11 +319,11 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
   };
   try {
     while (i.satir < is.satirlar.length) {
-      // Çizim etiket başına 11 ms sürer: her öbekten önce sıradaki istekler yanıtlanır (satış uzun listeyi beklemez)
+      // Çizim etiket başına 11 ms (300 dpi'da daha uzun) sürer: her öbekten önce sıradaki istekler yanıtlanır (satış uzun listeyi beklemez)
       await new Promise((r) => setTimeout(r, 0));
       if (bu.iptal) return kapat(is, i, 'iptal');
       const y = bagliYazici();
-      if (!y?.dil) return yaridaBirak(i, false);
+      if (!y?.dil || !y.dpi) return yaridaBirak(i, false);
       const d = await etiketDurumuSor(y.yol, y.dil, sorulur);
       if (sorulur && !d.yanitli) sorulur = false;
       // Yanıt beklenirken yazıcı değişmiş olabilir: baştan bakılır
@@ -392,8 +393,8 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
 
 const hazirla = (etiket: Etiket, dil: EtiketDili, olcu: BaskiOlcusu) => {
   const a = etiketAyari();
-  const raster = rasterAyarla(etiketCiz(etiket, olcu), a);
-  return (kopya: number) => etiketBaytlari(dil, raster, { rulo: olcu.rulo, kopya, koyuluk: a.koyuluk });
+  const raster = rasterAyarla(etiketCiz(etiket, olcu), a, olcu);
+  return (kopya: number) => etiketBaytlari(dil, raster, { ...olcu, kopya, koyuluk: a.koyuluk });
 };
 
 /** 15 saniyede bitmeyen yazım: nedeni USB kapısından okunur, yazım bitene (ya da iptal edilene) dek arada yeniden bakılır */

@@ -11,7 +11,7 @@ import { Card, Notice } from '@/components/ui/misc';
 import { errorMessage, post } from '@/lib/api';
 import { etiketIsiniGizle, etiketleriTamamla } from '@/lib/etiket-listesi';
 import { toast } from '@/lib/toast';
-import { denemeSozu, dilSozu, isBeklemesi, kopukSozu, type Soz, useEtiketT } from './metin';
+import { denemeSozu, hazirlikSozu, isBeklemesi, kopukSozu, type Soz, useEtiketT } from './metin';
 
 /** Ekranın açılış yanıtının sorgusu (GET /etiket) */
 export const ETIKET_DURUM_KEY = ['etiket', 'durum'];
@@ -55,7 +55,8 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
   const degisenler = new Set(is.atlanan.filter((a) => a.neden === 'degisti').map((a) => a.productId));
   const kalan = is.kalan.reduce((x, s) => x + s.kopya, 0);
   // Yarıda kalan iş yazıcı hazır olunca sürer. Yarım etiketin sözü ve düğmesi kartın altında (YarimUyarisi)
-  const engel: Soz | null = is.asama !== 'yarida' || y.yarim ? null : !y.bagli ? (kopukSozu(y) ?? ['etiket.once.yazici']) : y.deneme ? [denemeSozu(y.deneme, ayarlar)] : !y.dil ? [dilSozu(ayarlar)] : null;
+  const hazirlik = hazirlikSozu(y, ayarlar);
+  const engel: Soz | null = is.asama !== 'yarida' || y.yarim ? null : !y.bagli ? (kopukSozu(y) ?? ['etiket.once.yazici']) : y.deneme ? [denemeSozu(y.deneme, ayarlar)] : hazirlik ? [hazirlik] : null;
   const cikan = (degisti: boolean) => is.atlanan.filter((a) => a.gonderilen && (a.neden === 'degisti') === degisti).map((a) => t(degisti ? 'etiket.is.eskiFiyatla' : 'etiket.is.eskiAdet', { ad: a.ad, n: a.gonderilen }));
 
   const baslik =
