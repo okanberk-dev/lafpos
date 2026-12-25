@@ -75,7 +75,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
 - **Kasada Etiket bas ekranı ve kendiliğinden bağlanan etiket yazıcısı, yazıldı** (0.107.0, göç yok; dal `etiket-ekrani`,
   #447; çizim #445, köprü #446 ve fiş yazıcısı koruması #444 (0.104.1) içinde; docs/05 §3 "Etiket yazıcısı"). Yalnız
   `etiket` özelliği açık mağazada; kafede ekran, uç, yetki ve köprü yok. Etikette kasanın o an aldığı fiyat yazar, eski
-  fiyat panelin liste fiyatıdır. **Gerçek yazıcıya hiç basılmadı;** mağazada, gerçek yazıcıyla sırayla bakılacak:
+  fiyat ürünün liste fiyatıdır. **Gerçek yazıcıya hiç basılmadı;** mağazada, gerçek yazıcıyla sırayla bakılacak:
   1. Yazıcı üreticinin sürücüsü kurulmadan görünür ve basar; sürücü kuruluyken yeniden.
   2. Her yazıcının USB kapısı ve Windows'taki adı doğru eşleşir.
   3. Etiketi hizala çalışır; deneme etiketi ters, kaymış ya da kesik değildir, her baskıda bir etiket ilerler. Koyuluğun üç

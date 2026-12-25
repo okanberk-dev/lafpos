@@ -501,14 +501,16 @@ model alın (XP-420B, TSC TE200, Zebra ZD220 gibi); fiş de basan modeller ve Br
   Gün kapalıyken panelde değişen fiyat için ekrandaki **Ürünleri yenile**.
 - **Ürün etiketi ve indirim etiketi (0.112.0):** ürün etiketinde kasanın aldığı fiyat yazar. İndirim etiketi yalnız
   indirimdeki ürüne basılır: üstü çizili eski fiyat, yüzde ve büyük indirimli fiyat. Listede indirimli ürün varsa hangisinin
-  basılacağı bir kez sorulur, önceden yanıtlanmaz, sorulmadan basılmaz; o sırada ürünün iki etiketi de adıyla önizlenir. En
-  az iki indirimli ürün varsa her satır ayrıca değiştirilir. Eski fiyat panelin liste fiyatıdır, elle yazılmaz. Yüzde
-  panelin A4 etiketiyle aynı kuraldan (`etiketYuzdesi`, `shared/etiket.ts`; panelde `src/lib/perakende/etiket.ts`): biri
-  değişirse öbürü de değişir. İndirimde olmayan ürünün önizlemesi bunu söyler, fiyat yetkisi olan **İndirimli fiyat ver**
-  ile ürüne gider.
-- **Etiketin dizgisi:** uzun ad ikinci satıra iner, satış fiyatı bunun için eşiğin altına küçülmez; sığmayan renk, ebat ya
-  da yüzde etiketten düşer ve önizleme adıyla söyler. 30 mm yüksek ruloda indirim etiketinin barkodu 5 mm, ürün
-  etiketininki 6,5 mm. Toplu eklenen ürünler kasanın kategori sırasıyla, sonra kategorideki ürün sırasıyla dizilir ve basılır.
+  basılacağı bir kez sorulur, önceden yanıtlanmaz, sorulmadan basılmaz; o sırada ürünün iki etiketi de adıyla önizlenir.
+  Listede indirimli ürün kalmayınca yanıt unutulur. En az iki indirimli ürün varsa her satır ayrıca değiştirilir. Eski fiyat
+  ürünün liste fiyatıdır, etikete elle yazılmaz: panelden gelen üründe panelde, kasada açılan üründe Yönetim › Ürünler'de
+  değişir. Yüzde panelin A4 etiketiyle aynı kuraldan (`etiketYuzdesi`, `shared/etiket.ts`; panelde
+  `src/lib/perakende/etiket.ts`): biri değişirse öbürü de değişir. İndirimde olmayan ürünün önizlemesi bunu söyler, fiyat
+  yetkisi olan **İndirimli fiyat ver** ile ürüne gider.
+- **Etiketin dizgisi:** uzun ad ikinci satıra iner. Satış fiyatı bunun için eşiğin altına inmez: önce adın yazısı küçülür
+  (en az 2,3 mm), yine olmazsa ad ortasından kısalır. Sığmayan renk, ebat ya da yüzde etiketten düşer ve önizleme adıyla
+  söyler. 30 mm yüksek ruloda indirim etiketinin barkodu 5 mm, ürün etiketininki 6,5 mm. Toplu eklenen ürünler kasanın
+  kategori sırasıyla, sonra kategorideki ürün sırasıyla dizilir ve basılır.
 - **Baskı işi** (`server/services/etiket-is.ts`; `sync_state` `etiket.is`): aynı anda tek iş, kopyalar en çok beşerli gider.
   Etiket biter ya da kapak açılırsa iş bekler, düzelince sürer. Sunucu kapanır ya da yazıcı çıkarılırsa iş yarıda kalır ve
   kendiliğinden sürmez: ekran yazıcıya en son giden etiketin çıkıp çıkmadığını ürünün adı ve sayısıyla sorar. Köprü yazımın
