@@ -284,9 +284,10 @@ export function SlipCounts({
             netIade ? t('sayim.slip.netIade') : null,
           ].filter((x) => x !== null);
           return (
-            <div key={m.methodId} className={cn('flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2', notlar.length > 0 && 'flex-wrap gap-y-1')}>
-              {/* Notlu satır sarar: en dar telefonda ad ve sistem tutarı kendi satırına geçer, kutunun altında kalmaz */}
-              <span className={cn('min-w-0', notlar.length > 0 ? 'flex-[1_1_5.5rem]' : 'flex-1', 'text-sm')}>
+            <div key={m.methodId} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-surface-2 px-3 py-2">
+              {/* Satır sarar: en dar telefonda ad ve sistem tutarı kutunun altında kalmaz. Notsuz satır yalnız ad ya da tutar
+                  gerçekten sığmadığında (en uzun kelime) sarar, öbür ekranlarda tek satırdır */}
+              <span className={cn('min-w-0', notlar.length > 0 ? 'flex-[1_1_5.5rem]' : 'flex-[1_1_min-content]', 'text-sm')}>
                 <span className="font-medium">{hazirAd('odeme', m.name)}</span>
                 {/* Telefondan alınan yemek kartının slibi yok: uygulamanın günlük toplamı sorulur */}
                 {m.phoneApp && <span className="block text-xs text-ink-2">{t('sayim.slip.telefonToplam')}</span>}
@@ -325,7 +326,7 @@ export function SlipCounts({
                   className={cn(fieldClass, 'tabular h-11 w-28 shrink-0 px-3 text-right')}
                 />
               )}
-              {!blind && <span className={cn('tabular w-24 shrink-0 text-right text-sm font-semibold', notlar.length > 0 && 'ml-auto', d == null ? 'text-muted' : d === 0 ? 'text-success-ink' : 'text-danger-ink')}>{d == null ? '—' : signedTL(d)}</span>}
+              {!blind && <span className={cn('tabular ml-auto w-24 shrink-0 text-right text-sm font-semibold', d == null ? 'text-muted' : d === 0 ? 'text-success-ink' : 'text-danger-ink')}>{d == null ? '—' : signedTL(d)}</span>}
             </div>
           );
         })}

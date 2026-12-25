@@ -17,6 +17,13 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Deneme etiketi düzgün çıkmadıysa nasıl çıktığını seçersiniz (boş, harfler ve işaretler, kaymış ya da bölünmüş); ekran o
   sorunun çaresini yazar. Hizaladıktan sonra da kaymış çıkan Zebra için "Yazıcının kendi kaydırmasını yok say" ayarı geldi.
 
+## 0.115.1 (25 Aralık 2026)
+
+- Mağazada ekran açılırken okuttuğunuz barkodun ilk haneleri kaçtıysa kasa kalan haneleri aramaz: ses çıkarır ve yeniden
+  okutmanızı ister. Satış, etiket ve iade ekranlarında geçerlidir.
+- Dar telefonda geçmiş günün başlığı "WhatsApp için kopyala" düğmesinin altında kalmaz; kasa sayımında kart ve mobil para
+  satırının sistem tutarı kutuyla çakışmaz.
+
 ## 0.115.0 (25 Aralık 2026)
 
 - 300 dpi Zebra etiket yazıcıları da etiket basar; yazılar ve barkod daha keskin çıkar. Ekrandaki önizleme yazıcının
