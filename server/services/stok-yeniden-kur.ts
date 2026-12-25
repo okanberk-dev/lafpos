@@ -4,7 +4,7 @@ import type { StokSayimAyrintisi } from '../db/schema';
 import { SIPARIS_TURLERI } from './stok';
 import { urunHaritasi } from './stok-belgesi';
 import { bozanSilmeler, type GecisDuzeltmesi } from './stok-devir';
-import { type ArsivKarari, type Bakiyeler, bakiyeleriTopla, beklenenAdetler, belgeleriSirala, type Defter, type DefterHareketi, duzeltmeyiDenetle, type EklenenBelge, type SayimDenetimi, sayimlariDuzelt, type SiraliBelge } from './stok-sayim-duzelt';
+import { type ArsivKarari, type Bakiyeler, bakiyeleriTopla, beklenenAdetler, belgeleriSirala, type Defter, type DefterHareketi, duzeltmeyiDenetle, type EklenenBelge, sayimlariDuzelt, type SiraliBelge } from './stok-sayim-duzelt';
 
 /**
  * Deneme satışlarını stok defterinden silen tek yol (docs/03-ENTEGRASYON.md §4k): bütün siparişlerin ve iadelerin satış,
@@ -32,8 +32,7 @@ export interface UrunDegisimi {
   sonra: number;
   /**
    * `satis`: satışları silindi, adet geri geldi; `sayim`: bir sayımın farkı düzeltildi; `sifirlandi`: sayılmadığı için
-   * sıfırlanması gereken ürün (ikisinde de o sayımdan sonraki yerine belge geri geldiyse `satis`, önizlemede `belge`);
-   * `degismedi`: adet aynı, yalnız rafa bakılacak
+   * sıfırlanması gereken ürün; `degismedi`: adet aynı, yalnız rafa bakılacak
    */
   neden: 'satis' | 'sayim' | 'sifirlandi' | 'degismedi';
   /** Kasanın verisi karar vermeye yetmedi: adet kendiliğinden düzeltilmedi, rafta sayılmalı */
@@ -46,8 +45,6 @@ export interface UrunDegisimi {
 export interface GeriKonanBelge extends EklenenBelge {
   isaret: number;
   egitim: boolean;
-  /** Sayımın panelde de sıfırladığı ürünler: rafına ayrıca bakılması gerekmez */
-  sifirlanan?: ReadonlySet<string>;
 }
 
 /** Defterdeki değişiklik: silinen satışlar ya da geri konan belgeler ve arşive göre onarılan sayımlar */
@@ -67,11 +64,8 @@ export interface YenidenKurma {
   duzeltmeler: GecisDuzeltmesi[];
   /** Düzeltmesi panele yazılamayan ürünler: panelin kataloğunda karşılığı yok ya da satırı belli değil */
   panelDisi: string[];
-  /**
-   * Defterdeki bir sayımın, sayılmadığı için sıfırladığı ürünler ve o sayımda beklenen adedi (geri konan belgenin kendi
-   * satırları hariç). `geri`: ürünü sayımdan önceki yerine geri konan bir belge getiriyor
-   */
-  sifirlanan: { belge: number; productId: string; yer: DefterYeri; adet: number; geri: boolean }[];
+  /** Geri konan sayımların ve düzelen satırların 0'a indirdiği ürünler; `adet`: o yerde işlemden sonraki adet */
+  sifirlanan: { belge: number; productId: string; yer: DefterYeri; adet: number }[];
   /** Verinin karar veremediği ürünü olan sayımlar */
   belirsizSayimlar: ReadonlySet<number>;
 }
@@ -255,37 +249,15 @@ export function defteriYenidenKur(t: Tx, islem: DefterIslemi, now: number): Yeni
   const belgeler = [...once.belgeler, ...s.belgeler];
   const yeri = new Map(belgeler.map((b) => [b.panelDocId, b.detail?.yer ?? null]));
   const anahtarlar = (l: Iterable<{ yer: DefterYeri; productId: string }>) => new Set([...l].map((x) => yerAnahtari(x.yer, x.productId)));
-  const sirasi = new Map(belgeleriSirala(sonra).map((b, i) => [b.panelDocId, i]));
-  /** Geri konan belgelerin ürüne bir yerde yazdığı ilk ve son sıra */
-  const gelen = new Map<string, [ilk: number, son: number]>();
-  for (const h of s.eklenen) {
-    if (h.qty === 0 || !kayit.has(Number(h.ref))) continue;
-    const k = yerAnahtari(h.locationId, h.productId);
-    const n = sirasi.get(Number(h.ref))!;
-    const x = gelen.get(k);
-    gelen.set(k, x ? [Math.min(x[0], n), Math.max(x[1], n)] : [n, n]);
-  }
-  const gelenVar = (belge: number, productId: string, yer: DefterYeri, sonradan: boolean) => {
-    const x = gelen.get(yerAnahtari(yer, productId));
-    return !!x && (sonradan ? x[1] > sirasi.get(belge)! : x[0] < sirasi.get(belge)!);
-  };
-  /** Adedi sayım belirledi: ondan sonraki yerine geri konan bir belge yoksa */
-  const sayimdan = (l: { belge: number; yer: DefterYeri; productId: string }[]) => anahtarlar(l.filter((x) => !gelenVar(x.belge, x.productId, x.yer, true)));
-  const duzeltilen = sayimdan(
-    s.degisen.map((d) => {
-      const m = hareket.get(d.id)!;
-      return { belge: Number(m.ref), yer: m.locationId, productId: m.productId };
-    }),
-  );
-  const sifirlanan = sayimdan(s.sifirlanan.map((x) => ({ belge: x.belge, yer: yeri.get(x.belge) ?? null, productId: x.productId })));
+  const duzeltilen = anahtarlar(s.degisen.map((d) => ({ yer: hareket.get(d.id)!.locationId, productId: hareket.get(d.id)!.productId })));
+  const sifirlanan = anahtarlar(s.eklenen.map((h) => ({ yer: h.locationId, productId: h.productId })));
   const onarimda = new Map([...(islem.arsiv ?? [])].map(([id, k]) => [String(id), new Set(k.supheli)]));
   const belirsiz = anahtarlar([
     ...s.belirsiz.map((x) => ({ yer: yeri.get(x.belge) ?? null, productId: x.productId })),
     ...ayrintisizBelirsizler(once, sonra),
     ...once.hareketler.filter((m) => m.ref !== null && !SATIS.has(m.type) && (onarimda.get(m.ref)?.has(m.productId) ?? bozulan.has(Number(m.ref)))).map((m) => ({ yer: m.locationId, productId: m.productId })),
   ]);
-  const panelSifirladi = new Map((islem.belgeler ?? []).map((b) => [b.belge.panelDocId, b.sifirlanan]));
-  const rafaBak = anahtarlar([...[...asan].map((productId) => ({ yer: null, productId })), ...s.sifirlanan.filter((x) => !x.kesin && !panelSifirladi.get(x.belge)?.has(x.productId)).map((x) => ({ yer: yeri.get(x.belge) ?? null, productId: x.productId }))]);
+  const rafaBak = anahtarlar([...[...asan].map((productId) => ({ yer: null, productId })), ...s.sifirlanan.filter((x) => !x.kesin).map((x) => ({ yer: yeri.get(x.belge) ?? null, productId: x.productId }))]);
   const eski = yerlere(onceki);
   const yeni = yerlere(yazilan);
   const degisimler: UrunDegisimi[] = [];
@@ -303,16 +275,16 @@ export function defteriYenidenKur(t: Tx, islem: DefterIslemi, now: number): Yeni
       rafaBak: rafaBak.has(k) || belirsiz.has(k),
     });
   }
+  const satirlar = [...s.degisen.map((d) => ({ ...hareket.get(d.id)!, qty: d.qty })), ...s.eklenen];
+  const raf = new Map(s.denetim.map((x) => [`${x.belge}:${x.productId}`, x.adet]));
   return {
     silinenHareket: ids.size,
     duzeltilen: s.degisen.length,
     eklenen: s.eklenen.length,
     degisimler,
-    sifirlanan: s.sifirlanan
-      .filter((x) => !kayit.has(x.belge))
-      .map((x) => ({ belge: x.belge, productId: x.productId, yer: yeri.get(x.belge) ?? null, adet: -x.qty, geri: gelenVar(x.belge, x.productId, yeri.get(x.belge) ?? null, false) })),
+    sifirlanan: satirlar.filter((m) => (m.qty !== 0 || kayit.has(Number(m.ref))) && raf.get(`${m.ref}:${m.productId}`) === 0).map((m) => ({ belge: Number(m.ref), productId: m.productId, yer: m.locationId, adet: yeni.get(yerAnahtari(m.locationId, m.productId)) ?? 0 })),
     belirsizSayimlar: new Set(s.belirsiz.map((x) => x.belge)),
-    ...panelDuzeltmeleri(t, { ...once, belgeler }, [...s.degisen.map((d) => ({ ...hareket.get(d.id)!, qty: d.qty })), ...s.eklenen], s.denetim),
+    ...panelDuzeltmeleri(t, { ...once, belgeler }, satirlar, raf),
   };
 }
 
@@ -325,13 +297,12 @@ export function defteriYenidenKur(t: Tx, islem: DefterIslemi, now: number): Yeni
  * (kasanın şubesi değişmiş olabilir) onlar da yazılmaz. Bugünkü katalogla bağlanan ayrıntıda satırların toplamı raftaki
  * adedi vermiyorsa ürünün satırı belli değildir, o da listelenir
  */
-function panelDuzeltmeleri(t: Tx, d: Defter, satirlar: readonly Pick<DefterHareketi, 'productId' | 'qty' | 'ref'>[], denetim: readonly SayimDenetimi[]): Pick<YenidenKurma, 'duzeltmeler' | 'panelDisi'> {
+function panelDuzeltmeleri(t: Tx, d: Defter, satirlar: readonly Pick<DefterHareketi, 'productId' | 'qty' | 'ref'>[], raf: ReadonlyMap<string, number>): Pick<YenidenKurma, 'duzeltmeler' | 'panelDisi'> {
   const duzeltmeler: GecisDuzeltmesi[] = [];
   const panelDisi = new Set<string>();
   if (!satirlar.length) return { duzeltmeler, panelDisi: [] };
   const h = urunHaritasi(t);
   const belgeler = new Map(d.belgeler.map((b) => [String(b.panelDocId), b]));
-  const raf = new Map(denetim.map((x) => [`${x.belge}:${x.productId}`, x.adet]));
   const satirKimligi = (a: StokSayimAyrintisi, productId: string, adet: number): { kimlik: number; sayilan: number } | null => {
     const benim = a.satirlar.filter((r) => r[1] === productId);
     if (a.kaynak === 'panel') {

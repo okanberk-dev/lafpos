@@ -440,13 +440,6 @@ function sayimlariOku(d: Defter, once: readonly SiraliBelge[], arsivler?: Readon
   return { satirlar, raf, kuskulu, sessiz, belirleyen };
 }
 
-/** Sayımın adedini belirlediği ürünler: saydıkları ve sıfırladıkları */
-export function sayiminUrunleri(a: StokSayimAyrintisi): (productId: string) => boolean {
-  const urunler = sayilanUrunler(a);
-  const aday = sifirlanabilir(a);
-  return (productId) => urunler.get(productId)?.sayim ?? aday?.(productId) ?? false;
-}
-
 /**
  * Değişikliği (silinen satışlar, geri konan belgeler) uygular ve bütün sayımları yeniden hesaplar. Hiçbir şey yazmaz: sonucu
  * çağıran tek işlemde yazar, bakiyeleri hareketlerden kurar ve `duzeltmeyiDenetle` ile sınar

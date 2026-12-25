@@ -112,7 +112,7 @@ stokRoutes.get('/geri-getir', async (c) => c.json(await eksikBelgeListesi(c.get(
 
 const geriGetirBelgeleri = z.array(z.number().int().positive().max(Number.MAX_SAFE_INTEGER)).max(20_000);
 
-/** Seçilen belgeler geri gelirse adedi değişen ürünler ve belgelerin uyarıları; aynı işlev geri alınan işlemde çalışır, hiçbir şey yazılmaz */
+/** Seçilen belgeler geri gelirse ürünlerin adedi; aynı işlev geri alınan işlemde çalışır, hiçbir şey yazılmaz */
 stokRoutes.post('/geri-getir/onizle', async (c) => {
   const g = await body(c, z.object({ belgeler: geriGetirBelgeleri }));
   return c.json(await geriGetirmeOnizlemesi(c.get('user'), g.belgeler));

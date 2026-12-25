@@ -37,7 +37,7 @@ it.each(PANEL_SEVIYELERI)('panel seviye %i: liste kapalı, geri getirme reddedil
   k.panel.arsiv = [{ id: 9, tur: 'mal_kabul', durum: 'uygulandi', egitim: false }];
   k.panel.istekler = [];
   const once = [k.goruntu(), k.yedekler()];
-  expect(await k.h.ok('patron', 'GET', YOL)).toEqual({ acik: false, belgeler: [], onarim: 0, kararsiz: 0, onarilamayan: 0, depoVar: false });
+  expect(await k.h.ok('patron', 'GET', YOL)).toEqual({ acik: false, belgeler: [], onarim: 0, kararsiz: 0, onarilamayan: 0 });
   const onizleme = await k.h.call<{ code: string }>('patron', 'POST', `${YOL}/onizle`, { belgeler: [9] });
   const getir = await k.h.call<{ code: string }>('patron', 'POST', YOL, { pin: PINS.patron, belgeler: [9], parmak: 'x', gordum: true });
   expect([onizleme.status, onizleme.json.code, getir.status, getir.json.code]).toEqual([409, 'geri_kapali', 409, 'geri_kapali']);

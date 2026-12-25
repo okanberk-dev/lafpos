@@ -3833,53 +3833,23 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   - **Liste:** panelin bütün arşivi (`uygulananlar`, `belge`siz) `stock_docs_applied` ile karşılaştırılır; deneme ya da gerçek
     her eksik belge yazar. Bir ürünü (`urun_yok`) ya da deposu (`depo_yok`) kasada bulunmayan belge bütünüyle bekler, hiçbir kısmı
     geri gelmez. Başka kasanın uyguladığı belge listelenmez.
-  - **Seçim patronundur:** hiçbir belge seçili gelmez. "Uyarısı olmayanları seç" ayrı bir basıştır, uyarılı belgeyi seçmez.
-    Kasa belgenin geçmişinden bildiklerini `uyarilar` ile söyler; uyarı seçimi engellemez.
-  - **Uyarılar** (`uyarilariBul`):
-    - `yazildi`: aynı malı yazan başka bir belge var ve ikisinden biri uygulanırken öbürü kasada yoktu; o belgenin numarası
-      yazar. Tür (mal kabul, sayım, çıkış, transfer), yer ve adedin yönü fark etmez; sayım, sıfırladıkları dahil adedini
-      belirlediği her ürünü yazar. İki mal kabulde ürünler başka olsa da söylenir: aynı mal başka ürün kaydına girilmiş
-      olabilir. Biri uygulanırken öbürünün kasada olup olmadığı bilinmiyorsa `yazilmis_olabilir`. İkisi de ne yapılacağını
-      söyler (`oneri`): öbür belge kasadaysa ve mal yeniden girildiyse bu belge seçilmez (`secme`); o da eksikse yalnız bir
-      taraf seçilir (`biri`). İkisinden sonraki, öbürünün yazdığı yerin sayımıysa belgenin bırakılması istenmez, çünkü o
-      yerdeki adedi sayım belirler. Sayım eksik belgenin kendisiyse geri gelince adet sayıma göre düzelir (`sayim`); öbür
-      eksik belgeyse onu da seçmek yeter (`sonraki_sayim`); kasadaysa saydığı adet belge gelince de kalır, belgenin öbür
-      ürünleri ve öbür yeri ise belge seçilmeden gelmez (`kasadaki_sayim`). Başka yerin sayımında `secme` kalır.
-    - `bekleyen`: panelde açık (taslak) mal kabul ve stok çıkışları ile kasada bekleyen onaylı belgeler (`urun_yok`, `depo_yok`
-      gibi), numarasıyla. İçlerinde ne yazdığı kasada bilinmez, bu yüzden bütün eksik belgelerde yazar. Bekleyen onaylı
-      sayım ayrı söylenir (`bekleyen_sayim`): malı iki kez yazmaz, işlenince sayılan adedi getirir. Açık sayım yazmaz: sonucu
-      yeniden hesaplanır. Panel açık depo transferini kasaya bildirmez: şubenin deposu varsa (`depoVar`) pencere bunu listede
-      ve önizlemede sabit bir cümleyle söyler.
-    - `silindi`: belge, stoğu bilerek silen temiz başlangıçtan önce uygulanmış. Kasa denemenin bitişinden önceki bir yedeğe
-      dönmüş ve bitiş hiçbir yerde kayıtlı değilse `silinmis_olabilir`.
-    - `satis`: belgeden sonra veritabanı yedekten yüklenmiş; yedekten sonraki satışlar bu kasada yok, adet raftakinden fazla
-      çıkabilir. Sonuç da bunu söyler (`satisEksik`).
-    - `bilinmiyor`: belgeden sonra kasadan belge gitmiş ve götüren olay (bitirme, geri yükleme) kayıtlı değil. Günlükte bir dönemden
-      öbürüne belge eksilmişse ve arada kayıtlı kayıp yoksa, daha önceki ya da sonraki kayıtlar bunu örtmez: giden belgelerde ve
-      o günden önceki bütün eksik belgelerde yazar. O günden beri yapılan satışlar da kasada olmayabilir.
-  - **Güncel liste:** pencere açılınca ve geri getirirken arşivden önce belge listesi de alınır; süren tur varsa önce onun
-    bitmesi beklenir. Liste alınamazsa hiçbir şey yapılmaz (502 `arsiv_okunamadi`).
-  - **Görmeden geçmez:** önizleme seçilen belgelerin uyarılarını o anki hâliyle yeniden gösterir; aynı malı yazmış belgelerden
-    yalnız kasada olanları ve birlikte seçilenleri söyler. Listede uyarısı olan belge ya da karar verilemeyen ürün varsa `gordum` olmadan 409 `geri_liste_gorulmedi`. Uyarılar parmak izine girer: önizlemeden sonra değişen
-    uyarı, belge ya da adet 409 `geri_degisti` döner, pencere listeyi yeniler ve seçimi boşaltır.
+  - **Pencere öğüt vermez:** kasa nelerin yeniden girildiğini bilemez. Listenin ve önizlemenin üstünde her zaman bunu söyleyen
+    ve "Sonra" sütununu raftakiyle karşılaştırmayı isteyen aynı cümle durur; hiçbir belge seçili gelmez, seçim engellenmez.
+    Belge başına tür, numara, yer (`yerler`), an, ürünler ve adetleri (`satirlar`; sayımın sıfırladığı 0) ve bilinenler yazar:
+    aynı ürünlerden birini yazan öbür belgeler, kasada olan ve olmayan (`ayni`); belgeden sonra temiz başlangıçta stoğun
+    bilerek silindiği (`silindi`); belgeden sonra veritabanının yedekten yüklendiği, yedekten sonraki satışların kasada
+    olmadığı (`satisEksik`).
   - **Belge günlüğü** (`geri-yukle/stok-belgeleri.json`, veri klasöründe; `server/services/stok-belge-gunlugu.ts`): her belge
     uygulanırken kasada hangi belgelerin durduğu ve belgeleri götüren olayların anları (`kayiplar`: stoğu boşaltan bitirme,
-    temiz başlangıç, geri yükleme). Veritabanı yedeğe dönünce içindeki kayıt da döner, bu yüzden dışında durur. Belge
-    uygulanınca, bağlantı sorusunda, liste ve önizlemede, geri getirmeden önce ve sonra, bir de açılışta eşitlenir; hiç belge
-    uygulanmamış kasada dosya yoktur, yazılamazsa stok işlemi durmaz. Belgenin uygulandığı an sayılır: iki belgenin sonradan
-    birlikte durması eskisinin o anda kasada olduğunu göstermez.
-  - **Günlüğün bilmediği belgede** denetim kaydındaki bitirme ve geri yüklemeler geçerlidir; bitirme o kaydı da sildiği için son
-    bulut yüklemesi `geri-yukle/son.json`'dan da okunur. Kasa, dosyası elle değiştirilen veritabanını yalnız kasadan giden belgeden
-    anlar. Şunları göremez: günlük başlamadan önce yapılan ve ardından stoğun bitirmeyle boşaltıldığı değişikliği; hiçbir belgeyi
-    götürmeyen değişikliği (o dosyada da aynı belgeler ya da fazlası varsa). İkisinde de aradaki satışların eksikliği söylenmez.
+    temiz başlangıç, geri yükleme; `silindi` ve `satisEksik` buradan ve denetim kaydından). Veritabanı yedeğe dönünce içindeki
+    kayıt da döner, bu yüzden dışında durur. Belge uygulanınca, bağlantı sorusunda, liste ve önizlemede, geri getirmeden önce
+    ve sonra, bir de açılışta eşitlenir; hiç belge uygulanmamış kasada dosya yoktur, yazılamazsa stok işlemi durmaz.
   - **Eski anlar ve sıra:** `applied_at`, panelde yazan uygulama anının kasada duran en yakın belgenin farkıyla çevrilmişi; panelin
     sırası korunur. `sira`, stoğu boşaltan bitirmeden önceki belgede 0, öbürlerinde uygulandığı ana göre. Kasanın
     saati arada geri alınmışsa aradaki belgelerin anı sonraki belgenin farkıyla çevrilir, öncekinden sonra durduklarını `sira`
     söyler: hiçbir belge, panelde kendisinden sonra uygulanıp kasada duran belgeyi geçmez. Geri konan sayımda
     raftaki adet sayılan adettir ve sayılmayan her ürün sıfırlama adayıdır (`detail.kaynak: "geri"`); kasadaki sonraki sayımlar
-    aynı döngüde yeniden hesaplanır. Sonraki sayımın sıfırladığı ürünler önizlemede adıyla yazar (`sifirlanan`).
-    Değişen adedin nedeni (`neden`): sayımın sıfırladığı ürün `sifirlandi`, farkı yeniden hesaplanan `sayim`; o sayımdan sonraki
-    yerine mal getiren ya da hiç sayılmayan ürün `belge`.
+    aynı döngüde yeniden hesaplanır.
   - **Onarım:** altındaki bir gün sayım düzeltilmeden silinmiş sayımlar aynı işlemde arşivle onarılır (`arsivKarari`, üç koşul
     birden; tutmazsa defter kalır ve ürün listelenir), belge seçilmese de. Onarılan sayım denetim kaydına yazılır ve bir daha onarılmaz.
     Satışı ve iadesi olmayan günün ve sayımdan sonra açılan günün silinmesi sayımı bozmuş sayılmaz (`bozanSilmeler`; sayıları
@@ -3888,7 +3858,11 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
     verilemeyen ürünü kalan sayım onarılmış sayılmaz: `kararsiz`'da listelenir, panelin kaydı düzelince onarılır; düzeltilen ürünleri (`onarilanUrunler`) yeniden sorulmaz.
   - **Onay bekleyen sayım:** sonucu panele gitmiş "sıfırla" kararlı sayım onaylanmadan belge geri gelirse ve sonucun
     bilmediği, kapsamdaki bir ürünün beklenen adedi varsa sayım uygulanmaz, `yeniden_hesap` ile panele döner.
-  - **Önizleme** aynı işlevin geri alınan hâlidir ve parmak izi verir. Geri getirme arşivi yeniden okur, parmak izini yedekten
+  - **Önizleme** aynı işlevin geri alınan hâlidir: adedi değişen, karar verilemeyen (`belirsiz`) ve bir sayımın sıfırladığı
+    (`sifirlandi`; 0'dan 0'a da) her ürün, yeriyle, o anki ve sonraki adediyle (`once`, `sonra`); hiçbiri gizlenmez. Her onay
+    `gordum` ister (409 `geri_liste_gorulmedi`). Parmak izi seçilen belgeleri, kasadaki belgeleri ve bu adetleri kapsar:
+    önizlemeden sonra biri değişirse, listedeki bir ürünün satılması dahil, 409 `geri_degisti` döner; böylece `sonra` her zaman
+    onaydan sonraki adettir. Geri getirme arşivi yeniden okur, parmak izini yedekten
     önce ve işlemde yeniden denetler; `stok-geri-oncesi` yedeği açılıp denetlenmeden hiçbir şey yazılmaz. Tek işlemde: belgeler
     ve hareketleri, sayımlar, bakiyeler, öz denetim, `stok.denemede`'den düşme, `gecis` (`geri_yukle`; gerçek kullanımda) ve
     özet, denetim kaydı `stok.geri_getir`. Hiçbir hareket, belge ya da bakiye silinmez; bir adım tutmazsa hepsi geri alınır.
@@ -4488,7 +4462,7 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 | Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
 | Mağaza stok belgeleri: sonuç, durum, uygulandı | yalnız çekilen belgenin işinden doğar; giden kutusundan (§4.14'ün tekrar kuralları), internet yokken denenmez | yok |
 | Denemenin devri (§4l; konuşulan seviye 4'ün altında **hiç**) | arşiv: ayrıntısı saklanmamış eski sayım varsa bağlantı sorusunun ardından bir kez (100 sayımda bir istek, yanıtta `devam` varsa sayfa başına bir), cevap alınınca bir daha yok; başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al". `gecis`: yalnız kuyrukta mesaj varken, turda en çok 10 (anı reddedilen mesajda turda bir kez arşiv ucundan saat); 400 ve 413 günde bir, 401, 404, 409 ve 503 saatte bir | yok |
-| Belge arşivinin karşılaştırılması (§4k; konuşulan seviye 4'ün altında **hiç**) | veritabanı yedekten geri yüklenince, kasanın derlemesi ya da panel, şube, kasa kimliği değişince birer kez (bağlantı sorusunun ardından; yanıtta `devam` varsa sayfa başına bir istek); başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al", "Eksik stok belgelerini geri getir" penceresi açılınca ve geri getirirken birer kez (ikisinde önce belge listesi de bir kez), önizleme son 10 dakikada okunanı kullanır | yok |
+| Belge arşivinin karşılaştırılması (§4k; konuşulan seviye 4'ün altında **hiç**) | veritabanı yedekten geri yüklenince, kasanın derlemesi ya da panel, şube, kasa kimliği değişince birer kez (bağlantı sorusunun ardından; yanıtta `devam` varsa sayfa başına bir istek); başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al", "Eksik stok belgelerini geri getir" penceresi açılınca ve geri getirirken birer kez, önizleme son 10 dakikada okunanı kullanır | yok |
 | Mağaza stok özeti (KP-24) | gün kapanınca, belge uygulamasından sonra (aynı turda bir) ve "Denemeyi bitir"de birer kez; kuyrukta tek bekleyen; panel son 24 saatte bağlantı yanıtında `stok` göndermediyse bekler | yok |
 | Kasadan okutma olayı (KP-55) | kullanıcı işlemi; 20 olayda ya da 2 sn'de bir toplu, giden kutusundan; panelde ayrı sınır (kasa kimliği başına dakikada 60) | yok |
 

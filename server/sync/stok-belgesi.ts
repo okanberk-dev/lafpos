@@ -90,8 +90,7 @@ import { eksikleriKarsilastir, eksikUyarisi } from './stok-eksik';
  *   varken panel menüsü uygulanınca ve gün açılınca birer kez (`stokBelgeTetik`). Başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı
  *   sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar. Elle: Yönetim › Stok açılınca
  *   (en sık 60 sn; saatlik bekleme ve Retry-After sürerken istek yok) ve "Panelden belgeleri al" (en sık 30 sn; saatlik
- *   beklemeyi aşar, Retry-After'ı aşmaz); eksik belgeleri geri getirme penceresi açılınca ve geri getirirken birer kez,
- *   aynı koşulla. Gün kapalıyken de (gece sayımı). Kendi zamanlayıcısı yoktur:
+ *   beklemeyi aşar, Retry-After'ı aşmaz). Gün kapalıyken de (gece sayımı). Kendi zamanlayıcısı yoktur:
  *   dakikalık iş yalnız vakti gelmiş yeniden denemeye ve giden kutusuna bakar.
  * - **Sıra:** aynı listede önce onaylı mal kabul, çıkış ve transfer (onay anına göre), sonra sayımlar. Mal kabul, çıkış ya
  *   da transfer `urun_yok` ya da `depo_yok` ile beklerken sayımın sonucu hesaplanmaz, onaylı sayım uygulanmaz
@@ -145,12 +144,6 @@ const SAYFA_EN_COK = 50;
 
 type HataTuru = 'ag' | 'saatlik' | 'hiz';
 
-/** Sonradan stoğa yazabilecek belge; okunamayanın türü null */
-interface YazacakBelge {
-  belge: number;
-  tur: StokBelgeTuru | null;
-}
-
 interface Durum {
   /** Panelin son geçerli bağlantı yanıtı `stok` taşıdı mı */
   alan?: boolean;
@@ -182,8 +175,6 @@ interface Durum {
    */
   urunYok?: boolean;
   bekleyenler?: StokBekleyenBelgeDTO[];
-  /** Bekleyenlerden panelde onaylı olanlar ve okunamayanlar: uygulanınca stoğa yazarlar */
-  onayliBekleyen?: YazacakBelge[];
   /** Son alınan listedeki, kasadan okutulabilen açık belgeler (KP-55) */
   acik?: StokAcikBelgeDTO[];
   /** Son alınan listedeki açık sayımların kimlikleri (KS35: kör sayım; "Ürün bul" o sürece stok adedi vermez) */
@@ -358,18 +349,6 @@ export function stokBelgeTuru(opts: { neden: TurNedeni; now?: number }): Promise
       calisan = null;
     });
   return calisan;
-}
-
-/** Listeyi şimdi alır: süren tur listeyi almadan ya da çoktan almış olabilir, önce onun bitmesi beklenir */
-export async function stokBelgeListesiAl(): Promise<TurSonucu> {
-  while (calisan) await calisan;
-  return stokBelgeTuru({ neden: 'elle' });
-}
-
-/** Sonradan stoğa yazabilecek belgeler, son alınan listeye göre: kasanın beklettiği onaylılar, panelde açık mal kabul ve çıkışlar */
-export function stokYazacakBelgeler(): YazacakBelge[] {
-  const d = oku();
-  return [...(d.onayliBekleyen ?? []), ...(d.acik ?? []).filter((b) => b.tur !== 'sayim')];
 }
 
 /** Arşiv isteklerinin bağlamı; devir konuşulamıyorken null (istek yok) */
@@ -605,7 +584,6 @@ class Islem {
   /** `depo_yok` ile bekleyen sayım: başka sayımı bekletmez, yeniden deneme tetiklerine girer (menü, gün) */
   sayimDepoYok = 0;
   bekleyenler: StokBekleyenBelgeDTO[] = [];
-  onayliBekleyen: YazacakBelge[] = [];
   private readonly denemede: Set<number>;
   private readonly farklar: Record<string, number>;
   private gruplar: Record<string, SayimGrubuKaydi[]>;
@@ -627,14 +605,13 @@ class Islem {
     return { v: this.v, sube: this.sube, kasa: this.kasa, egitim: trainingMode(), fark: this.fark };
   }
 
-  private bekle(b: { id: number; surum: number; tur: StokBelgeTuru | null; durum?: StokBelgesi['durum'] }, neden: StokBekleyenBelgeDTO['neden'], sayi: number | null) {
+  private bekle(b: { id: number; surum: number; tur: StokBelgeTuru | null }, neden: StokBekleyenBelgeDTO['neden'], sayi: number | null) {
     const now = Date.now();
     const fx = new Effects();
     const yazdi = tx((t) => durumuKuyrugaYaz(t, fx, b, neden, sayi, this.baglam(), now));
     fx.flush();
     if (yazdi) this.yeniBildirim = true;
     this.bekleyenler.push({ belge: b.id, tur: b.tur, surum: b.surum, neden, sayi, at: now });
-    if (b.durum !== 'kasada') this.onayliBekleyen.push({ belge: b.id, tur: b.tur });
     console.info(`[stok belgesi] belge=${b.id} surum=${b.surum} sonuc=bekliyor neden=${neden}${sayi !== null ? ` sayi=${sayi}` : ''}`);
   }
 
@@ -728,7 +705,7 @@ class Islem {
    * ekranlara haber
    */
   bitir(tamam: boolean) {
-    if (tamam) yaz({ bekleyenler: this.bekleyenler.slice(0, 50), onayliBekleyen: this.onayliBekleyen, urunYok: this.urunYok + this.sayimDepoYok > 0 });
+    if (tamam) yaz({ bekleyenler: this.bekleyenler.slice(0, 50), urunYok: this.urunYok + this.sayimDepoYok > 0 });
     if (this.uygulananlar.length) {
       stokOzetiYazGuvenli('belge');
       belgeGunlugunuEsitle(this.uygulananlar);

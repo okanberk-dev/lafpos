@@ -257,14 +257,10 @@ varsa veritabanına dokunulmaz: stok tutan mağazada eksik sayım ve mal kabul Y
 getir** ile gelir (yalnız patron, kendi PIN'iyle; AsilPOS ve panel stok sözleşmesinin 4. seviyesini konuşunca açılır). O
 işlem hiçbir satışı ve belgeyi silmez, önce kendi yedeğini alır: `backups\lafpos-stok-geri-oncesi-<an>.db`. Bir yedek yine de
 geri yüklendiyse kasa belgelerini panelle karşılaştırır; gerçek stoğu eksikse Yönetim › Stok kırmızı uyarıyla söyler, aynı
-düğmeyle geri getirilir. Listede hiçbir belge seçili gelmez, patron tek tek işaretler ("Uyarısı olmayanları seç" uyarılı
-belgeye dokunmaz). Belgenin altındaki uyarılar okunmadan seçilmez: malı bu arada başka belgeyle yeniden girilmiş olabilir,
-panelde açık bir belgeye yazılıyor olabilir ya da stoğu temiz başlangıçta bilerek silinmiştir. Aynı mal iki belgede birden
-varsa uyarı hangisinin seçileceğini söyler; aynı yerin daha sonraki sayımı kasadaysa saydığı adet kalır, belgenin öbür
-ürünleri seçilmeden gelmez. Veritabanı dosyası elle eskisiyle değiştirilmiş ve belgeler bu yüzden gitmişse uyarı nedenin
-kayıtlı olmadığını ve aradaki satışların eksik olabileceğini söyler. Panelde açık duran depo transferini kasa göremez: aynı mal onda da yazılıyorsa
-önce o transfer bitirilir ya da iptal edilir. Yedekten sonraki satışlar
-bu kasada yoktur: geri gelen adet raftakinden fazla çıkabilir, o günden beri satılan ürünler rafta sayılır.
+düğmeyle geri getirilir. Belgeleri patron tek tek işaretler; kasa nelerin yeniden girildiğini bilemez. Onaylamadan önce
+önizlemedeki "Sonra" sütunu raftakiyle karşılaştırılır; adet tutmuyorsa geri dönülüp işaretler değiştirilir. Yedekten sonraki
+satışlar bu kasada yoktur, o günden beri satılan ürünlerin adedi raftakinden fazla çıkabilir.
+Veritabanı dosyasının AsilPOS dışında elle değiştirilmesi bu işlemin kapsamı dışındadır: kasa bunu ayrıca söylemez, önizleme o anki stoktan hesaplanır.
 
 ### Git ile (yalnız geliştirici; Windows ya da macOS)
 

@@ -206,6 +206,7 @@ export interface StokBelgeDurumuDTO {
  */
 export type StokGeriDurumu = 'hazir' | 'urun_yok' | 'depo_yok' | 'okunamadi';
 
+/** Belgenin bilinenleri; hiçbiri seçimi etkilemez (kasa nelerin yeniden girildiğini bilemez) */
 export interface StokEksikBelgeDTO {
   belge: number;
   tur: StokBelgeTuru | null;
@@ -214,37 +215,16 @@ export interface StokEksikBelgeDTO {
   /** Panelde deneme stoğunda */
   egitim: boolean;
   durum: StokGeriDurumu;
-  satir: number;
-  /** Kasada bulunmayan ürünlerin barkodu, yoksa stok kodu ya da panel numarası (ilk 20) ve toplamı */
-  eksikUrunler: string[];
-  eksikUrun: number;
-  uyarilar: StokGeriUyarisi[];
-}
-
-/**
- * Belgeyi seçmeden önce bilinmesi gereken (yalnız bilgi: kasa hiçbir belgeyi kendisi seçmez ve seçimi engellemez):
- * - `yazildi`: aynı malı yazan `belgeler`'den biri ile bu belgeden biri uygulanırken öbürü kasada yoktu;
- *   `yazilmis_olabilir`: kasada mıydı, bilinmiyor
- * - `bekleyen`: panelde açık mal kabul ya da stok çıkışı, kasada bekleyen onaylı belge (`belgeler`); aynı malı yazabilir.
- *   `bekleyen_sayim`: kasada bekleyen onaylı sayım; malı iki kez yazmaz, uygulanınca sayılan adedi getirir
- * - `silindi`: stoğu bilerek silen temiz başlangıçtan önceki belge; `silinmis_olabilir`: deneme sonra bitmiş, kaydı kasada yok
- * - `satis`: veritabanı belgeden sonra bir yedekten yüklendi, yedekten sonraki satışlar kasada yok
- * - `bilinmiyor`: belgeden sonra kasadan (kendisi ya da başka) belge gitmiş, götüren olay kayıtlı değil; aradaki satışlar da kasada olmayabilir
- */
-export type StokGeriUyariTuru = 'yazildi' | 'yazilmis_olabilir' | 'bekleyen' | 'bekleyen_sayim' | 'silindi' | 'silinmis_olabilir' | 'satis' | 'bilinmiyor';
-/**
- * Aynı malı yazmış olabilen `belgeler` karşısında patrona söylenen:
- * - `secme`: onlar kasada; mal yeniden girildiyse bu belge seçilmez. `biri`: onlar da eksik; yalnız bir taraf seçilir
- * - `sayim`: bu belge onların yazdığı yerin sonraki sayımı, geri gelince adedi düzeltir. `sonraki_sayim`: o sayım onlar, eksik.
- *   `kasadaki_sayim`: o sayım onlar, kasada; saydığı adet bu belge gelse de kalır, belgenin geri kalanı seçilmeden gelmez
- */
-export type StokGeriOnerisi = 'secme' | 'biri' | 'sayim' | 'sonraki_sayim' | 'kasadaki_sayim';
-export interface StokGeriUyarisi {
-  tur: StokGeriUyariTuru;
-  /** Yalnız `yazildi` ve `yazilmis_olabilir`de; belgelerin önerisi ayrıysa uyarı öneri başına birdir */
-  oneri?: StokGeriOnerisi;
-  /** Yalnız `yazildi`, `yazilmis_olabilir`, `bekleyen` ve `bekleyen_sayim`da */
-  belgeler: number[];
+  /** Yazdığı yerin adı, transferde çıktığı ve girdiği; Mağaza (satış alanı) null, okunamayan belgede boş */
+  yerler: (string | null)[];
+  /** Ürünler ve belgede yazan adet; sayımın sıfırladığı ürün 0. `yok`: ürün kasada bulunamadı, `name` barkodu ya da kodu */
+  satirlar: { name: string; adet: number; yok?: true }[];
+  /** Aynı ürünlerden birini yazan öbür belgeler, uygulandığı anla; `eksik`: o da kasada yok */
+  ayni: { belge: number; tur: StokBelgeTuru | null; at: number; eksik: boolean }[];
+  /** Belgeden sonra temiz başlangıçta stok bilerek silindi */
+  silindi: boolean;
+  /** Belgeden sonra veritabanı yedekten yüklendi: yedekten sonraki satışlar kasada yok */
+  satisEksik: boolean;
 }
 
 /** GET /api/stock/geri-getir (yalnız patron). `acik` false: kasa ya da panel henüz bilmiyor, panele istek gitmedi */
@@ -255,8 +235,6 @@ export interface StokGeriListesiDTO {
   onarim: number;
   kararsiz: number;
   onarilamayan: number;
-  /** Şubenin iç deposu var: panel açık depo transferini kasaya bildirmez, pencere bunu söyler */
-  depoVar: boolean;
 }
 
 export interface StokGeriSatiriDTO {
@@ -268,10 +246,10 @@ export interface StokGeriSatiriDTO {
   depo: { id: number; name: string } | null;
   once: number;
   sonra: number;
-  /** `belge`: geri gelen belgenin hareketi; `sayim`: sayımın farkı yeniden hesaplandı; `sifirlandi`: sayımda bulunmadı */
-  neden: 'belge' | 'sayim' | 'sifirlandi' | 'degismedi';
+  /** Bir sayım ürünü 0'a indiriyor; adedi değişmese de listelenir */
+  sifirlandi: boolean;
+  /** Veri karar vermeye yetmedi: sayımın farkı düzeltilmedi */
   belirsiz: boolean;
-  rafaBak: boolean;
 }
 
 /** POST /api/stock/geri-getir/onizle: geri getirmenin kendisi geri alınan bir işlemde çalıştırılır, hiçbir şey yazılmaz */
@@ -279,17 +257,8 @@ export interface StokGeriOnizlemeDTO {
   parmak: string;
   /** Adedi değişecek ürün sayısı */
   degisen: number;
-  /** Önce karar verilemeyenler, sonra rafta bakılacaklar, sonra öbürleri */
+  /** Adedi değişen, karar verilemeyen ya da bir sayımın sıfırladığı her ürün, yeriyle; hepsi */
   liste: StokGeriSatiriDTO[];
-  /**
-   * Kasadaki bir sayım, bulmadığı ürünü sıfırlıyor; `adet` o sayımda kasada görünen, eksi de olabilir. `geri`: ürün geri
-   * gelen bir belgeden; değilse sayımın kendisi onarılıyor
-   */
-  sifirlanan: { name: string; depo: string | null; adet: number; belge: number; geri: boolean }[];
-  /** Seçilenlerin uyarıları; kasada olmayan ve seçilmeyen belge aynı malı yazmaz, burada adı geçmez */
-  uyarilar: Pick<StokEksikBelgeDTO, 'belge' | 'tur' | 'uyarilar'>[];
-  /** Karar verilemeyen ürün ya da listede uyarısı olan belge var: geri getirme "Gördüm" (`gordum`) ister */
-  listeGorulmeli: boolean;
   /** Bütünüyle düzeltilen sayımlar */
   onarim: number;
   /** Düzeltmesi panele yazılamayan ürünlerin adları */
@@ -304,9 +273,5 @@ export interface StokGeriSonucuDTO {
   onarim: number;
   kararsiz: number;
   degisen: number;
-  /** Rafta bakılacak ürünlerin adları */
-  kontrol: string[];
-  /** Geri gelen belgelerden sonra yedekten dönülmüş: yedekten sonraki satışlar bu kasada yok */
-  satisEksik: boolean;
   panelDisi: string[];
 }
