@@ -28,9 +28,31 @@ export function magazaSozunuKur(magaza: boolean) {
 
 interface Kalip {
   anahtar: DilAnahtari;
-  re: RegExp;
+  /** İlk kullanımda kurulur: metinlerin çoğu parçalarından elenir (`parcalarVar`) */
+  readonly re: RegExp;
   adlar: string[];
+  /** Yer tutucuların arasındaki sabit metinler, sırayla (ilki baştaki, sonuncusu sondaki; boş olabilir) */
+  sabitler: string[];
+  /** `yalnizIcte`: yalnız cümlenin içinde aranır */
+  icte: boolean;
 }
+
+/**
+ * Kalıp tutabilir mi: sabit metinler sırayla metinde var mı. Denetim kaydının bir sayfası ve CSV'si yüzlerce kalıbın hepsini
+ * düzenli ifadeyle denemesin diye önce bu bakılır; tutan metnin sonucu değişmez
+ */
+function parcalarVar(k: Kalip, metin: string): boolean {
+  const s = k.sabitler;
+  if (!metin.startsWith(s[0]!) || !metin.endsWith(s[s.length - 1]!)) return false;
+  let yer = 0;
+  for (const p of s) {
+    const i = metin.indexOf(p, yer);
+    if (i < 0) return false;
+    yer = i + p.length;
+  }
+  return true;
+}
+const esles = (k: Kalip, metin: string): RegExpExecArray | null => (parcalarVar(k, metin) ? k.re.exec(metin) : null);
 
 /**
  * Aranan anahtarlar: sunucunun metinleri (`sunucu.`, tutmazsa `hata.`); hata yanıtının iletisinde yalnız `sunucu.` (yanıtın
@@ -145,15 +167,28 @@ function kumeyiKur(secilir: (k: DilAnahtari) => boolean): Kalip[] {
   for (const k of Object.keys(tr) as DilAnahtari[]) {
     if (!secilir(k)) continue;
     const adlar: string[] = [];
+    const sabitler: string[] = [];
     const govde = tr[k]
       .split(/\{(\w+)\}/)
       .map((p, i) => {
-        if (i % 2 === 0) return kacir(p);
+        if (i % 2 === 0) {
+          sabitler.push(p);
+          return kacir(p);
+        }
         adlar.push(p);
         return parcaKalibi(k, p);
       })
       .join('');
-    out.push({ anahtar: k, re: new RegExp(`^${govde}$`, 's'), adlar });
+    let re: RegExp | undefined;
+    out.push({
+      anahtar: k,
+      adlar,
+      sabitler,
+      icte: yalnizIcte(k),
+      get re() {
+        return (re ??= new RegExp(`^${govde}$`, 's'));
+      },
+    });
   }
   const acik = (k: Kalip) => Number(tr[k.anahtar].startsWith('{'));
   return out.sort((a, b) => acik(a) - acik(b) || sabitMetin(b.anahtar).length - sabitMetin(a.anahtar).length || a.adlar.length - b.adlar.length);
@@ -177,11 +212,11 @@ export function paketNotu(dil: Dil, parca: string): string | null {
  * Yalnız cümlenin içinde aranan kısa parçalar ("{neden} ({n})", "kimse", "{label} iptal etti"): sabit metni kısa kalıp denetim
  * satırının tamamına uygulanmaz, tanınmayan satırı yarım çevirirdi
  */
-const yalnizIcte = (k: DilAnahtari, kume: Kume = 'uyari') => kume === 'uyari' && !k.startsWith('uyari.parca.') && sabitHarf(k) < HATA_EN_AZ && (k.startsWith('uyari.') || tr[k].includes('{'));
+const yalnizIcte = (k: DilAnahtari) => !k.startsWith('uyari.parca.') && sabitHarf(k) < HATA_EN_AZ && (k.startsWith('uyari.') || tr[k].includes('{'));
 
 /** Denetim satırının cümlesi (parçalarına bakmadan) hangi anahtarın: kaynak taraması (tests/uyari-dili.test.ts) bununla sorar */
 export function uyariAnahtari(metin: string): { anahtar: DilAnahtari; birlesik: boolean } | null {
-  const k = (kaliplar.uyari ??= kaliplariKur('uyari')).find((x) => !yalnizIcte(x.anahtar) && x.re.test(metin));
+  const k = (kaliplar.uyari ??= kaliplariKur('uyari')).find((x) => !x.icte && !!esles(x, metin));
   return k ? { anahtar: k.anahtar, birlesik: k.adlar.some((ad) => !!birlesik(k.anahtar, ad)) } : null;
 }
 /** Birleşik parçası olan denetim cümleleri: her birinin gerçek satırla denemesi vardır */
@@ -189,8 +224,8 @@ export const birlesikAnahtarlar = (): DilAnahtari[] => (kaliplar.uyari ??= kalip
 
 function eslesen(kalipKumesi: Kalip[], dil: Dil, metin: string, derinlik: number, kume: Kume, magaza: boolean): string | null {
   for (const k of kalipKumesi) {
-    if (derinlik === 0 && yalnizIcte(k.anahtar, kume)) continue;
-    const m = k.re.exec(metin);
+    if (derinlik === 0 && k.icte && kume === 'uyari') continue;
+    const m = esles(k, metin);
     if (!m) continue;
     const degerler: Degerler = {};
     const tam = k.adlar.every((ad, i) => {
@@ -205,8 +240,25 @@ function eslesen(kalipKumesi: Kalip[], dil: Dil, metin: string, derinlik: number
   return null;
 }
 
-/** Yalın parça: bilinen metinse, hazır nedense ya da hazır ödeme türüyse bu dilde; değilse (ad, tutar, not) olduğu gibi. Tanınmayan sistem nedeninde null */
+/** Yalnız sayı ya da tutar ("12", "KSh 1,890", "-₺4,50"): hiçbir metin değildir, kalıplarda aranmaz */
+const SAYI = /^(?:[A-Za-z]{0,3}\s?)?[-₺$€£]*\d[\d.,]*$/;
+/** Denetim kaydında aynı kişi, ürün ve neden yüzlerce satırda geçer: parçanın çevirisi bir kez aranır */
+const parcalar = new Map<string, string | null>();
+const PARCA_EN_COK = 5000;
+
 function parcaCevirisi(anahtar: string, ad: string, dil: Dil, v: string, derinlik: number, kume: Kume, magaza: boolean): string | null {
+  if (SAYI.test(v)) return v;
+  const imza = [anahtar, ad, dil, derinlik, kume, magaza, v].join('\n');
+  let c = parcalar.get(imza);
+  if (c === undefined) {
+    if (parcalar.size >= PARCA_EN_COK) parcalar.clear();
+    parcalar.set(imza, (c = parcayiCevir(anahtar, ad, dil, v, derinlik, kume, magaza)));
+  }
+  return c;
+}
+
+/** Yalın parça: bilinen metinse, hazır nedense ya da hazır ödeme türüyse bu dilde; değilse (ad, tutar, not) olduğu gibi. Tanınmayan sistem nedeninde null */
+function parcayiCevir(anahtar: string, ad: string, dil: Dil, v: string, derinlik: number, kume: Kume, magaza: boolean): string | null {
   const sistem = SISTEM_NEDENI.test(`${anahtar}:${ad}`);
   // Sistemin nedeni hata iletisi de olabilir (`hata.`)
   const c = derinlik < EN_DERIN && (sunucuCevirisi(dil, v, derinlik + 1, kume, magaza) ?? (sistem ? sunucuCevirisi(dil, v, derinlik + 1, 'sunucu', magaza) : null) ?? listeCevirisi(dil, v, derinlik + 1, kume, magaza));
