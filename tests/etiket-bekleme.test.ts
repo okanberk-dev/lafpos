@@ -980,6 +980,9 @@ describe('durdurma ve bekletmeme', () => {
 
 describe('yazıcı kapanınca ya da çıkarılınca', () => {
   describe('kâğıt yokken başka USB kapısına takılan yazıcı', () => {
+    // Yüklü makinede testin kendi duraklaması, yazıcının sayacı durdu sanılmasın
+    beforeEach(() => void Object.assign(isModulu.SURELER, { izleme: 2000, duran: 4000 }));
+
     const tasi = async (v: InstanceType<typeof kopruModulu.SanalYazici>) => {
       v.takili(false);
       await bir(20);
@@ -1096,6 +1099,8 @@ describe('yazıcı kapanınca ya da çıkarılınca', () => {
   });
 
   describe('yazıcı köprüsü düşüp geri geldi', () => {
+    beforeEach(() => void Object.assign(isModulu.SURELER, { izleme: 2000, duran: 4000 }));
+
     const kapandi = async () => {
       const y = kur({ rulo: 7 });
       await hazir(y.sorular);
