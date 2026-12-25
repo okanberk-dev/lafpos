@@ -8,11 +8,12 @@ import { GERI_GETIRME_EYLEMI } from './stok-belgesi';
 /**
  * Her stok belgesi uygulanırken kasada hangilerinin durduğunun günlüğü, veritabanının dışında (veri klasörü,
  * `geri-yukle/stok-belgeleri.json`): veritabanı bir yedeğe dönünce belgelerin ne zaman gittiği içindeki kayıttan okunamaz.
- * Eksik belgeleri geri getirme, malın yeniden yazılıp yazılmadığını buradan anlar (server/services/stok-geri-getir.ts).
+ * Eksik belgeleri geri getirme, malın yeniden yazılıp yazılmadığını ve stoğun bilerek silindiğini buradan anlar
+ * (server/services/stok-geri-getir.ts).
  *
  * Bir **dönem** belgelerin eksilmesiyle (stoğu boşaltan bitirme, yedeğe dönüş) ya da uygulanmadan gelmesiyle (geri getirme,
- * daha yeni bir yedek) başlar. Veritabanıyla her belge uygulamasından sonra, geri getirmeden sonra ve açılışta
- * karşılaştırılır; belge uygulanmayan kasada dosya yoktur. Yazılamazsa stok işlemi durmaz: sonraki karşılaştırma aradaki
+ * daha yeni bir yedek) başlar. Veritabanıyla her belge uygulamasından sonra, bağlantı sorusunda, geri getirmeden önce ve
+ * sonra ve açılışta karşılaştırılır; belge uygulanmayan kasada dosya yoktur. Yazılamazsa stok işlemi durmaz: sonraki karşılaştırma aradaki
  * değişikliği yine görür
  */
 export interface BelgeDonemi {
@@ -25,14 +26,16 @@ export interface BelgeDonemi {
   bastan?: true;
 }
 
-/** Günlük başlamadan önceki kayıplar (`kayitliKayiplar`): stoğu boşaltan bitirmeler ve geri yüklemeler */
-export interface EskiKayiplar {
+/** Belgeleri götüren olayların anları: stoğu boşaltan bitirmeler, onlardan stoğu bilerek silen temiz başlangıçlar, geri yüklemeler */
+export interface Kayiplar {
   bosaltan: number[];
+  silinen: number[];
   yuklenen: number[];
 }
 
 export interface BelgeGunlugu {
-  eski: EskiKayiplar;
+  /** Bugüne dek görülen bütün kayıplar: denetim kaydı yedekle geri dönse de durur */
+  kayiplar: Kayiplar;
   donemler: BelgeDonemi[];
 }
 
@@ -56,13 +59,22 @@ function sonYuklenen(): number[] {
  * Kayıtlı kayıplar: bütün stok tablolarını silen "Denemeyi bitir" ve veritabanının yedekten geri yüklenmesi. O bitirme denetim
  * kaydını da siler: son geri yükleme bu yüzden bekçinin dosyasından da okunur
  */
-export function kayitliKayiplar(t: Tx | DB): EskiKayiplar {
+export function kayitliKayiplar(t: Tx | DB): Kayiplar {
   const A = schema.auditLog;
   const l = t.select({ at: A.at, action: A.action, data: A.data }).from(A).where(inArray(A.action, ['deneme.bitir', 'yedek'])).all();
+  const bosaltan = l.filter((r) => r.action === 'deneme.bitir' && r.data?.finalize !== true && r.data?.stokDuzeltildi !== true);
   return {
-    bosaltan: l.filter((r) => r.action === 'deneme.bitir' && r.data?.finalize !== true && r.data?.stokDuzeltildi !== true).map((r) => r.at),
+    bosaltan: bosaltan.map((r) => r.at),
+    silinen: bosaltan.filter((r) => r.data?.stokSilindi).map((r) => r.at),
     yuklenen: l.filter((r) => r.action === 'yedek' && r.data?.appliedAt != null && !r.data.hata).map((r) => r.at).concat(sonYuklenen()),
   };
+}
+
+/** Denetim kaydındaki ve günlükteki kayıplar */
+export function bilinenKayiplar(t: Tx | DB, g: BelgeGunlugu | null): Kayiplar {
+  const k = kayitliKayiplar(t);
+  const birlikte = (ad: keyof Kayiplar) => [...new Set([...(g?.kayiplar[ad] ?? []), ...k[ad]])];
+  return { bosaltan: birlikte('bosaltan'), silinen: birlikte('silinen'), yuklenen: birlikte('yuklenen') };
 }
 
 /** Günlük; dosya yoksa ya da okunamıyorsa null */
@@ -71,8 +83,8 @@ export function belgeGunlugu(): BelgeGunlugu | null {
     if (!existsSync(dosya())) return null;
     const x = JSON.parse(readFileSync(dosya(), 'utf8')) as Partial<BelgeGunlugu> | null;
     const donemler = Array.isArray(x?.donemler) ? x.donemler.filter((d) => typeof d?.at === 'number' && sayilar(d.belgeler) && sayilar(d.sonra)) : [];
-    if (!donemler.length || !sayilar(x?.eski?.bosaltan) || !sayilar(x?.eski?.yuklenen)) return null;
-    return { eski: x.eski, donemler };
+    if (!donemler.length || !sayilar(x?.kayiplar?.bosaltan) || !sayilar(x.kayiplar.silinen) || !sayilar(x.kayiplar.yuklenen)) return null;
+    return { kayiplar: x.kayiplar, donemler };
   } catch {
     return null;
   }
@@ -85,6 +97,8 @@ export function belgeGunlugunuEsitle(uygulanan: readonly number[] = [], now = Da
     const A = schema.auditLog;
     const kasada = db.select({ id: D.panelDocId }).from(D).orderBy(D.appliedAt, D.panelDocId).all().map((r) => r.id);
     const g = belgeGunlugu();
+    if (!g && !kasada.length) return;
+    const kayiplar = bilinenKayiplar(db, g);
     const son = g?.donemler.at(-1);
     let donemler: BelgeDonemi[];
     if (!g || !son) {
@@ -97,9 +111,10 @@ export function belgeGunlugunuEsitle(uygulanan: readonly number[] = [], now = Da
       const sonra = yeni.filter((id) => uygulanan.includes(id));
       if (yeni.length > sonra.length || [...bilinen].some((id) => !duran.has(id))) donemler = [...g.donemler, { at: now, belgeler: kasada.filter((id) => !sonra.includes(id)), sonra }];
       else if (sonra.length) donemler = [...g.donemler.slice(0, -1), { ...son, sonra: [...son.sonra, ...sonra] }];
+      else if (JSON.stringify(kayiplar) !== JSON.stringify(g.kayiplar)) donemler = g.donemler;
       else return;
     }
-    const kayit: BelgeGunlugu = { eski: g?.eski ?? kayitliKayiplar(db), donemler: donemler.slice(-DONEM_EN_COK) };
+    const kayit: BelgeGunlugu = { kayiplar, donemler: donemler.slice(-DONEM_EN_COK) };
     mkdirSync(dirname(dosya()), { recursive: true });
     writeFileSync(`${dosya()}.part`, JSON.stringify(kayit));
     renameSync(`${dosya()}.part`, dosya());

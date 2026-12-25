@@ -337,7 +337,10 @@ export function stokBelgeTuru(opts: { neden: TurNedeni; now?: number }): Promise
   if (calisan) return calisan;
   calisan = tur(opts)
     .then(async (r) => {
-      if (opts.neden === 'soru' && devirAcik()) await devirTuru(false, opts.now);
+      if (opts.neden === 'soru') {
+        belgeGunlugunuEsitle();
+        if (devirAcik()) await devirTuru(false, opts.now);
+      }
       return r;
     })
     .catch((e) => {
@@ -351,8 +354,17 @@ export function stokBelgeTuru(opts: { neden: TurNedeni; now?: number }): Promise
   return calisan;
 }
 
-/** Son alınan listede kasanın uygulayamayıp beklettiği onaylı belgeler */
-export const stokOnayliBekleyenler = (): number[] => oku().onayliBekleyen ?? [];
+/** Listeyi şimdi alır: süren tur listeyi almadan ya da çoktan almış olabilir, önce onun bitmesi beklenir */
+export async function stokBelgeListesiAl(): Promise<TurSonucu> {
+  while (calisan) await calisan;
+  return stokBelgeTuru({ neden: 'elle' });
+}
+
+/** Sonradan stoğa yazabilecek belgeler, son alınan listeye göre: kasanın beklettiği onaylılar, panelde açık mal kabul ve çıkışlar */
+export function stokYazacakBelgeler(): number[] {
+  const d = oku();
+  return [...(d.onayliBekleyen ?? []), ...(d.acik ?? []).filter((b) => b.tur !== 'sayim').map((b) => b.belge)];
+}
 
 /** Arşiv isteklerinin bağlamı; devir konuşulamıyorken null (istek yok) */
 export function stokArsivBaglami(): DevirBaglami | null {

@@ -257,7 +257,10 @@ varsa veritabanına dokunulmaz: stok tutan mağazada eksik sayım ve mal kabul Y
 getir** ile gelir (yalnız patron, kendi PIN'iyle; AsilPOS ve panel stok sözleşmesinin 4. seviyesini konuşunca açılır). O
 işlem hiçbir satışı ve belgeyi silmez, önce kendi yedeğini alır: `backups\lafpos-stok-geri-oncesi-<an>.db`. Bir yedek yine de
 geri yüklendiyse kasa belgelerini panelle karşılaştırır; gerçek stoğu eksikse Yönetim › Stok kırmızı uyarıyla söyler, aynı
-düğmeyle geri getirilir. Malı bu arada başka belgeyle yeniden girilmiş olabilen belge listede uyarıyla ve seçilmemiş gelir.
+düğmeyle geri getirilir. Listede hiçbir belge seçili gelmez, patron tek tek işaretler ("Uyarısı olmayanları seç" uyarılı
+belgeye dokunmaz). Belgenin altındaki uyarılar okunmadan seçilmez: malı bu arada başka belgeyle yeniden girilmiş olabilir,
+panelde açık bir belgeye yazılıyor olabilir ya da stoğu temiz başlangıçta bilerek silinmiştir. Yedekten sonraki satışlar
+bu kasada yoktur: geri gelen adet raftakinden fazla çıkabilir, o günden beri satılan ürünler rafta sayılır.
 
 ### Git ile (yalnız geliştirici; Windows ya da macOS)
 

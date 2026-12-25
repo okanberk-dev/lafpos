@@ -3825,29 +3825,34 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   - **Liste:** panelin bütün arşivi (`uygulananlar`, `belge`siz) `stock_docs_applied` ile karşılaştırılır; deneme ya da gerçek
     her eksik belge yazar. Bir ürünü (`urun_yok`) ya da deposu (`depo_yok`) kasada bulunmayan belge bütünüyle bekler, hiçbir kısmı
     geri gelmez. Başka kasanın uyguladığı belge listelenmez.
-  - **Yeniden girilmiş mal** (`tekrarOlabilir`; `server/services/stok-yeniden-yazilan.ts`): eksik belge yalnız, o yokken malına
-    başka hiçbir belgenin dokunmadığı kesinse seçili gelir. Belge yokken uygulanmış (ya da uygulanmış olabilecek) bir belge onun
-    bir ürününü yazıyorsa satır uyarıyla ve seçilmemiş gelir; patron yine seçebilir. Belgelerin türüne (mal kabul, sayım, çıkış,
-    transfer), yerine ve adedin yönüne bakılmaz; sayım, sıfırladıkları dahil adedini belirlediği her ürünü yazar. İki mal kabul
-    ürünleri başka olsa da çakışır. Hangisi eksikse o işaretlenir, ikisi de eksikse eskisi. İşaretli belgeyle ortak ürünü olan
-    eksik belgeler de işaretlenir. Tek istisna, eskisi kesin yokken yapılmış ve ürünün adedini iki belgenin de yazdığı her yerde
-    belirleyen sayımdır (kasada duran ya da seçili gelen): sonucu eski belgeye bağlı değildir.
-  - **Kasada bekleyen onaylı belge** (`urun_yok`, `depo_yok` gibi): ne yazacağı kesin değildir ve sonra kendiliğinden uygulanır.
-    Beklerken hiçbir eksik belge seçili gelmez, pencere bekleyen belgeyi numarasıyla söyler (`bekleyenler`). Bu yüzden pencere
-    açılınca ve geri getirirken, arşivden önce belge listesi de alınır; liste alınamazsa hiçbir şey yapılmaz (502
-    `arsiv_okunamadi`).
-  - **Açık pencere:** önizleme, listede uyarıyla görülen belgeleri de alır (`uyarili`). Seçilen bir belge listede uyarısızken artık
-    uyarılıysa 409 `geri_degisti` döner, pencere listeyi ve varsayılan seçimi yeniler; uyarılar parmak izine de girer.
+  - **Seçim patronundur:** hiçbir belge seçili gelmez. "Uyarısı olmayanları seç" ayrı bir basıştır, uyarılı belgeyi seçmez.
+    Kasa belgenin geçmişinden bildiklerini `uyarilar` ile söyler; uyarı seçimi engellemez.
+  - **Uyarılar** (`uyarilariBul`):
+    - `yazildi`: aynı malı yazan başka bir belge var ve ikisinden biri uygulanırken öbürü kasada yoktu; o belgenin numarası
+      yazar. Tür (mal kabul, sayım, çıkış, transfer), yer ve adedin yönü fark etmez; sayım, sıfırladıkları dahil adedini
+      belirlediği her ürünü yazar. İki mal kabulde ürünler başka olsa da söylenir: aynı mal başka ürün kaydına girilmiş
+      olabilir. Biri uygulanırken öbürünün kasada olup olmadığı bilinmiyorsa `yazilmis_olabilir`.
+    - `bekleyen`: panelde açık (taslak) mal kabul ve stok çıkışları ile kasada bekleyen onaylı belgeler (`urun_yok`, `depo_yok`
+      gibi), numarasıyla. İçlerinde ne yazdığı kasada bilinmez, bu yüzden bütün eksik belgelerde yazar. Açık sayım yazmaz:
+      sonucu yeniden hesaplanır. Panel açık depo transferini kasaya bildirmez, o söylenemez.
+    - `silindi`: belge, stoğu bilerek silen temiz başlangıçtan önce uygulanmış. Kasa denemenin bitişinden önceki bir yedeğe
+      dönmüş ve bitiş hiçbir yerde kayıtlı değilse `silinmis_olabilir`.
+    - `satis`: belgeden sonra veritabanı yedekten yüklenmiş; yedekten sonraki satışlar bu kasada yok, adet raftakinden fazla
+      çıkabilir. Sonuç da bunu söyler (`satisEksik`).
+    - `bilinmiyor`: belgeyi kasadan götüren olay (bitirme, geri yükleme) kayıtlı değil.
+  - **Güncel liste:** pencere açılınca ve geri getirirken arşivden önce belge listesi de alınır; süren tur varsa önce onun
+    bitmesi beklenir. Liste alınamazsa hiçbir şey yapılmaz (502 `arsiv_okunamadi`).
+  - **Görmeden geçmez:** önizleme seçilen belgelerin uyarılarını o anki hâliyle yeniden gösterir. Uyarılı belge ya da karar
+    verilemeyen ürün varsa `gordum` olmadan 409 `geri_liste_gorulmedi`. Uyarılar parmak izine girer: önizlemeden sonra değişen
+    uyarı, belge ya da adet 409 `geri_degisti` döner, pencere listeyi yeniler ve seçimi boşaltır.
   - **Belge günlüğü** (`geri-yukle/stok-belgeleri.json`, veri klasöründe; `server/services/stok-belge-gunlugu.ts`): her belge
-    uygulanırken kasada hangi belgelerin durduğu. Veritabanı yedeğe dönünce içindeki kayıt da döner, bu yüzden dışında durur.
-    Belge uygulanınca, geri getirmeden önce ve sonra, bir de açılışta yazılır; stok tutmayan kasada yoktur, yazılamazsa stok
-    işlemi durmaz. Belgenin uygulandığı an sayılır: iki belgenin sonradan birlikte durması (biri elle geri getirilmiş ya da bir
-    yedekle gelmiş olabilir) eskisinin o anda kasada olduğunu göstermez. Yenisi onaylanırken eskisi kasada değilse de kesin
-    sayılmaz.
-  - **Günlüğün bilmediği belgede** kayıtlı bitirme ve geri yüklemeler ile panelin deneme işareti geçerlidir. Stoğu boşaltan
-    bitirme denetim kaydını da sildiği için son bulut yüklemesi `geri-yukle/son.json`'dan da okunur. Eski belgenin o sırada kasada
-    olup olmadığı bilinmiyorsa (arada geri yükleme olabilir, biri geri getirilmiş olabilir, belgenin neden gittiği kayıtlı
-    değildir) yokmuş gibi uyarılır, sayım da istisna olmaz. Kasanın göremediği bir durum var: günlük başlamadan önce veritabanı
+    uygulanırken kasada hangi belgelerin durduğu ve belgeleri götüren olayların anları (`kayiplar`: stoğu boşaltan bitirme,
+    temiz başlangıç, geri yükleme). Veritabanı yedeğe dönünce içindeki kayıt da döner, bu yüzden dışında durur. Belge
+    uygulanınca, bağlantı sorusunda, liste ve önizlemede, geri getirmeden önce ve sonra, bir de açılışta eşitlenir; hiç belge
+    uygulanmamış kasada dosya yoktur, yazılamazsa stok işlemi durmaz. Belgenin uygulandığı an sayılır: iki belgenin sonradan
+    birlikte durması eskisinin o anda kasada olduğunu göstermez.
+  - **Günlüğün bilmediği belgede** denetim kaydındaki bitirme ve geri yüklemeler geçerlidir; bitirme o kaydı da sildiği için son
+    bulut yüklemesi `geri-yukle/son.json`'dan da okunur. Kasanın göremediği bir durum var: günlük başlamadan önce veritabanı
     dosyası elle değiştirilmiş ve stok sonra bitirmeyle boşaltılmışsa bunun kaydı kalmaz.
   - **Eski anlar ve sıra:** `applied_at`, panelde yazan uygulama anının kasada duran en yakın belgenin farkıyla çevrilmişi; panelin
     sırası korunur. `sira`, stoğu boşaltan bitirmeden önceki belgede 0, öbürlerinde uygulandığı ana göre. Kasanın

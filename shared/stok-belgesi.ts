@@ -218,8 +218,23 @@ export interface StokEksikBelgeDTO {
   /** Kasada bulunmayan ürünlerin barkodu, yoksa stok kodu ya da panel numarası (ilk 20) ve toplamı */
   eksikUrunler: string[];
   eksikUrun: number;
-  /** Bu belgenin malı, belge kasada yokken yeniden girilmiş ya da eskisi kasada duruyor olabilir: ikinci kez yazılmasın diye seçili gelmez */
-  tekrarOlabilir: boolean;
+  uyarilar: StokGeriUyarisi[];
+}
+
+/**
+ * Belgeyi seçmeden önce bilinmesi gereken (yalnız bilgi: kasa hiçbir belgeyi kendisi seçmez ve seçimi engellemez):
+ * - `yazildi`: aynı malı yazan `belgeler`'den biri ile bu belgeden biri uygulanırken öbürü kasada yoktu;
+ *   `yazilmis_olabilir`: kasada mıydı, bilinmiyor
+ * - `bekleyen`: panelde açık mal kabul ya da stok çıkışı, kasada bekleyen onaylı belge (`belgeler`); aynı malı yazabilir
+ * - `silindi`: stoğu bilerek silen temiz başlangıçtan önceki belge; `silinmis_olabilir`: deneme sonra bitmiş, kaydı kasada yok
+ * - `satis`: veritabanı belgeden sonra bir yedekten yüklendi, yedekten sonraki satışlar kasada yok
+ * - `bilinmiyor`: belgenin kasadan ne zaman ve neden gittiği kayıtlı değil
+ */
+export type StokGeriUyariTuru = 'yazildi' | 'yazilmis_olabilir' | 'bekleyen' | 'silindi' | 'silinmis_olabilir' | 'satis' | 'bilinmiyor';
+export interface StokGeriUyarisi {
+  tur: StokGeriUyariTuru;
+  /** Yalnız `yazildi`, `yazilmis_olabilir` ve `bekleyen`de */
+  belgeler: number[];
 }
 
 /** GET /api/stock/geri-getir (yalnız patron). `acik` false: kasa ya da panel henüz bilmiyor, panele istek gitmedi */
@@ -230,8 +245,6 @@ export interface StokGeriListesiDTO {
   onarim: number;
   kararsiz: number;
   onarilamayan: number;
-  /** Panelde onaylı, bu kasada bekleyen belgeler: uygulanana kadar hiçbir eksik belge seçili gelmez */
-  bekleyenler?: number[];
 }
 
 export interface StokGeriSatiriDTO {
@@ -261,7 +274,9 @@ export interface StokGeriOnizlemeDTO {
    * gelen bir belgeden; değilse sayımın kendisi onarılıyor
    */
   sifirlanan: { name: string; depo: string | null; adet: number; belge: number; geri: boolean }[];
-  /** Listede karar verilemeyen ürün var: geri getirme "Listeyi gördüm" (`gordum`) ister */
+  /** Seçilenlerden uyarısı olanlar */
+  uyarilar: Pick<StokEksikBelgeDTO, 'belge' | 'tur' | 'uyarilar'>[];
+  /** Karar verilemeyen ürün ya da uyarılı belge var: geri getirme "Gördüm" (`gordum`) ister */
   listeGorulmeli: boolean;
   /** Bütünüyle düzeltilen sayımlar */
   onarim: number;
@@ -279,5 +294,7 @@ export interface StokGeriSonucuDTO {
   degisen: number;
   /** Rafta bakılacak ürünlerin adları */
   kontrol: string[];
+  /** Geri gelen belgelerden sonra yedekten dönülmüş: yedekten sonraki satışlar bu kasada yok */
+  satisEksik: boolean;
   panelDisi: string[];
 }

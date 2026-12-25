@@ -541,11 +541,18 @@ const stokYer = state('/yonetim/stok', 'yer', async (page) => {
 
 /**
  * "Eksik stok belgelerini geri getir": sahte panel seviye 3 konuşur, pencere işlemin henüz açılmadığını söyler. Açık hâlin
- * ekranları sahte yanıtla: seçili gelen, uyarıyla seçilmemiş ve bekleyen belge; liste açıkken seçili belgenin malı yeniden
- * girilmişse önizleme reddedilir, yenilenen listede o belge seçili değildir; sonra önizleme (geri getirmenin kendisi
+ * ekranları sahte yanıtla: hiçbir belge seçili gelmez, uyarılar satırda yazar, "Uyarısı olmayanları seç" uyarılı belgeyi
+ * seçmez; belge bu arada değişmişse önizleme reddedilir ve seçim boşalır; sonra önizleme (geri getirmenin kendisi
  * tests/stok-geri-getir.test.ts'te)
  */
-const EKSIK_BELGE = { tur: 'mal_kabul', egitim: true, durum: 'hazir', satir: 1, eksikUrunler: [], eksikUrun: 0, tekrarOlabilir: false };
+const GERI_UYARILARI = [
+  { tur: 'yazildi', belgeler: [31, 32] },
+  { tur: 'yazilmis_olabilir', belgeler: [30] },
+  { tur: 'bekleyen', belgeler: [40] },
+  { tur: 'silindi', belgeler: [] },
+  { tur: 'satis', belgeler: [] },
+];
+const EKSIK_BELGE = { tur: 'mal_kabul', egitim: true, durum: 'hazir', satir: 1, eksikUrunler: [], eksikUrun: 0, uyarilar: [] };
 const GERI_LISTESI = {
   acik: true,
   onarim: 1,
@@ -553,7 +560,7 @@ const GERI_LISTESI = {
   onarilamayan: 1,
   belgeler: [
     { ...EKSIK_BELGE, belge: 21, at: Date.parse('2026-12-10T09:00:00Z') },
-    { ...EKSIK_BELGE, belge: 22, at: Date.parse('2026-12-10T10:00:00Z'), tekrarOlabilir: true },
+    { ...EKSIK_BELGE, belge: 22, at: Date.parse('2026-12-10T10:00:00Z'), uyarilar: GERI_UYARILARI },
     { ...EKSIK_BELGE, belge: 23, tur: 'sayim', at: Date.parse('2026-12-10T11:00:00Z'), satir: 12 },
     { ...EKSIK_BELGE, belge: 24, tur: 'sayim', at: Date.parse('2026-12-10T12:00:00Z'), durum: 'urun_yok', eksikUrun: 1, eksikUrunler: ['6009999999994'] },
   ],
@@ -569,6 +576,7 @@ const GERI_ONIZLEMESI = {
     { name: 'Cotton Pillow 50x70', depo: null, adet: 4, belge: 23, geri: true },
     { name: 'Cotton Pillow 50x70', depo: DEPO.ad, adet: -3, belge: 11, geri: false },
   ],
+  uyarilar: [{ belge: 22, tur: 'mal_kabul', uyarilar: GERI_UYARILARI }],
   listeGorulmeli: true,
   onarim: 1,
   panelDisi: [],
@@ -589,38 +597,42 @@ async function geriGetirPenceresi(page) {
   await dugme.click();
   await d.getByRole('checkbox').nth(2).waitFor({ timeout: 5000 });
   const secili = await d.getByRole('checkbox').evaluateAll((l) => l.map((x) => x.checked));
-  if (secili.join() !== 'true,false,true') throw new Error(`eksik belgelerin seçimi: ${secili}`);
+  if (secili.join() !== 'false,false,false') throw new Error(`eksik belge kendiliğinden seçili: ${secili}`);
   return d;
 }
 const stokGeriListe = state('/yonetim/stok', 'geri-getir', async (page) => {
   const d = await geriGetirPenceresi(page);
   await d.getByText('1 ürün bu kasada bulunamadı: 6009999999994', { exact: true }).waitFor({ timeout: 5000 });
+  await d.getByText(/^Aynı malı #31, #32 de yazmış olabilir/).waitFor({ timeout: 5000 });
 });
 const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (page, problems) => {
   const liste = await geriGetirPenceresi(page);
   const onizle = liste.getByRole('button', { name: 'Önizle', exact: true });
-  const yeni = { ...GERI_LISTESI, belgeler: GERI_LISTESI.belgeler.map((b) => (b.belge === 21 ? { ...b, tekrarOlabilir: true } : b)) };
   const giden = [];
-  await page.route('**/api/stock/geri-getir', (route) => route.fulfill({ json: yeni }));
   await page.route('**/api/stock/geri-getir/onizle', (route) => {
-    giden.push(route.request().postDataJSON());
+    giden.push(route.request().postDataJSON().belgeler);
     return giden.length === 1 ? route.fulfill({ status: 409, json: { error: 'Belgeler ya da sayılar değişti', code: 'geri_degisti' } }) : route.fulfill({ json: GERI_ONIZLEMESI });
   });
+  const uyarisizlar = liste.getByRole('button', { name: 'Uyarısı olmayanları seç (2)', exact: true });
+  await uyarisizlar.click();
   await onizle.click();
-  await until(async () => !(await liste.getByRole('checkbox').first().isChecked()), 5000, 'malı yeniden girilen belge seçili kaldı');
+  await until(async () => !(await liste.getByRole('checkbox').first().isChecked()), 5000, 'belgeler değişti ama eski seçim kaldı');
   const kalan = problems.filter((x) => !/^istek 409: POST \/api\/stock\/geri-getir\/onizle$/.test(x) && !/^konsol: Failed to load resource.*409/.test(x));
   problems.splice(0, problems.length, ...kalan);
+  await uyarisizlar.click();
+  await liste.getByRole('checkbox').nth(1).check();
   await onizle.click();
   const d = page.getByRole('dialog', { name: 'Geri gelince değişecekler' });
   await d.getByText('Sonraki sayım bu ürünleri sıfırlıyor', { exact: true }).waitFor({ timeout: 5000 });
   await d.getByText('Sayımda bulunmayan ürünler sıfırlanıyor', { exact: true }).waitFor({ timeout: 5000 });
   await d.getByText(`Cotton Pillow 50x70 (${DEPO.ad}): -3 → 0, sayım #11`, { exact: true }).waitFor({ timeout: 5000 });
-  // Karar verilemeyen ürün varken liste görülmeden geri getirilmez
+  await d.getByText('Uyarısı olan belge seçtiniz', { exact: true }).waitFor({ timeout: 5000 });
+  // Uyarı varken görülmeden geri getirilmez
   const getir = d.getByRole('button', { name: 'Geri getir', exact: true });
   if (await getir.isEnabled()) throw new Error('liste görülmeden geri getirme açık');
-  await d.getByRole('checkbox', { name: 'Listeyi gördüm' }).check();
+  await d.getByRole('checkbox', { name: 'Uyarıları ve listeyi gördüm' }).check();
   if (!(await getir.isEnabled())) throw new Error('liste görüldü, geri getirme kapalı kaldı');
-  const beklenen = [{ belgeler: [21, 23], uyarili: [22] }, { belgeler: [23], uyarili: [21, 22] }];
+  const beklenen = [[21, 23], [21, 22, 23]];
   if (JSON.stringify(giden) !== JSON.stringify(beklenen)) throw new Error(`önizlemeye giden: ${JSON.stringify(giden)}`);
 });
 

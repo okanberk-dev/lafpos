@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileCheck2 } from 'lucide-react';
 import { useState } from 'react';
-import type { StokEksikBelgeDTO, StokGeriListesiDTO, StokGeriOnizlemeDTO, StokGeriSatiriDTO, StokGeriSonucuDTO } from '@shared/stok-belgesi';
+import type { StokEksikBelgeDTO, StokGeriListesiDTO, StokGeriOnizlemeDTO, StokGeriSatiriDTO, StokGeriSonucuDTO, StokGeriUyarisi } from '@shared/stok-belgesi';
 import { fmtDateTime } from '@shared/time';
 import { Badge, EmptyState } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
@@ -16,19 +16,21 @@ import { toast } from '@/lib/toast';
 const BOLUM_BASLIGI = 'text-sm font-semibold text-[var(--admin-text)]';
 const LISTE = 'mt-1 divide-y divide-[var(--admin-divider)]';
 const IKINCIL = 'block text-xs text-[var(--admin-text-soft)] [overflow-wrap:anywhere]';
+/** Bir uyarıda numarası yazan en çok belge */
+const UYARI_BELGESI = 12;
 
 /**
  * "Eksik stok belgelerini geri getir" (server/services/stok-geri-getir.ts; yalnız patron): panelde olup kasada olmayan
- * belgeler, geri getirilince değişecek adetler, sonra patronun PIN'iyle geri getirme. Malı yeniden girilmiş olabilen
- * satır seçili gelmez; liste açıkken girilirse önizleme reddedilir, liste yenilenir. Ürünü ya da deposu kasada olmayan
- * belge seçilemez. Kasa ya da panel henüz bilmiyorsa pencere bunu söyler, panele istek gitmez
+ * belgeler, geri getirilince değişecek adetler, sonra patronun PIN'iyle geri getirme. Hiçbir belge seçili gelmez; kasanın
+ * belge hakkında bildikleri satırında ve önizlemede yazar, uyarılı belge "Gördüm" denmeden geri gelmez. "Uyarısı
+ * olmayanları seç" uyarılı belgeyi seçmez. Ürünü ya da deposu kasada olmayan belge seçilemez. Kasa ya da panel henüz
+ * bilmiyorsa pencere bunu söyler, panele istek gitmez
  */
 export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['stok-geri-getir'], queryFn: () => get<StokGeriListesiDTO>('/stock/geri-getir'), gcTime: 0, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
-  /** Kullanıcının değiştirdiği seçimler; gerisi varsayılanda */
-  const [secim, setSecim] = useState<ReadonlyMap<number, boolean>>(new Map());
+  const [secim, setSecim] = useState<ReadonlySet<number>>(new Set());
   const [onizleme, setOnizleme] = useState<StokGeriOnizlemeDTO | null>(null);
   const [gordum, setGordum] = useState(false);
   const [pin, setPin] = useState('');
@@ -38,8 +40,8 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
   const d = q.data;
   const hazir = d?.belgeler.filter((b) => b.durum === 'hazir') ?? [];
   const bekleyen = d?.belgeler.filter((b) => b.durum !== 'hazir') ?? [];
-  const secili = (b: StokEksikBelgeDTO) => secim.get(b.belge) ?? !b.tekrarOlabilir;
-  const secilen = hazir.filter(secili);
+  const secilen = hazir.filter((b) => secim.has(b.belge));
+  const uyarisiz = hazir.filter((b) => !b.uyarilar.length);
   const belgeler = secilen.map((b) => b.belge);
   const ilk = Math.min(...secilen.map((b) => b.at));
   const sonrakiSayim = (b: StokEksikBelgeDTO) => b.tur === 'sayim' && b.at > ilk;
@@ -47,16 +49,23 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
   /** Yalnız karar verilemeyen sayım kaldıysa onaylanacak bir şey yoktur, liste okunur */
   const degistirir = belgeler.length > 0 || !!onizleme?.onarim || !!onizleme?.degisen;
 
-  /** Liste ya da önizleme bir daha geçmez: güncel listeden yeniden seçilir. Kullanıcının çıkardığı belge çıkmış kalır */
+  const sec = (b: StokEksikBelgeDTO, secili: boolean) => {
+    const yeni = new Set(secim);
+    if (secili) yeni.add(b.belge);
+    else yeni.delete(b.belge);
+    setSecim(yeni);
+  };
+
+  /** Liste ya da önizleme bir daha geçmez: güncel listeden yeniden seçilir */
   const degistiyse = (e: unknown) => {
     if (!(e instanceof ApiError) || e.code !== 'geri_degisti') return;
     setOnizleme(null);
-    setSecim((x) => new Map([...x].filter(([, sec]) => !sec)));
+    setSecim(new Set());
     void q.refetch();
   };
 
   const onizle = useMutation({
-    mutationFn: () => post<StokGeriOnizlemeDTO>('/stock/geri-getir/onizle', { belgeler, uyarili: hazir.filter((b) => b.tekrarOlabilir).map((b) => b.belge) }),
+    mutationFn: () => post<StokGeriOnizlemeDTO>('/stock/geri-getir/onizle', { belgeler }),
     onSuccess: (o) => {
       setOnizleme(o);
       setGordum(false);
@@ -133,6 +142,7 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
           >
             <p className="[overflow-wrap:anywhere]">{t('stok.geri.sonuc', { urun: sonuc.degisen, onarim: sonuc.onarim, yedek: sonuc.backup })}</p>
             {sonuc.kararsiz > 0 && <p className="mt-1">{t('stok.geri.kalanSayim', { sayi: sonuc.kararsiz })}</p>}
+            {sonuc.satisEksik && <p className="mt-1">{t('stok.geri.satisEksik')}</p>}
             {sonuc.kontrol.length > 0 && <p className="mt-1 [overflow-wrap:anywhere]">{t('stok.geri.kontrol', { liste: sonuc.kontrol.join(', ') })}</p>}
             {sonuc.panelDisi.length > 0 && <p className="mt-1 [overflow-wrap:anywhere]">{t('stok.geri.panelDisi', { liste: sonuc.panelDisi.join(', ') })}</p>}
           </Notice>
@@ -145,16 +155,28 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
         ) : onizleme ? (
           <div className="space-y-4">
             <Onizleme o={onizleme} />
-            {onizleme.listeGorulmeli && (
+            {onizleme.liste.some((x) => x.belirsiz) && (
               <Notice tone="warn" title={t('stok.geri.belirsizBaslik')}>
-                <p>{t('stok.geri.belirsizMetin')}</p>
-                {degistirir && (
-                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[var(--admin-text)]">
-                    <input type="checkbox" checked={gordum} onChange={(e) => setGordum(e.target.checked)} className="size-5 shrink-0 accent-[var(--admin-primary)]" />
-                    {t('stok.geri.gordum')}
-                  </label>
-                )}
+                {t('stok.geri.belirsizMetin')}
               </Notice>
+            )}
+            {onizleme.uyarilar.length > 0 && (
+              <Notice tone="warn" title={t('stok.geri.uyariliBaslik')}>
+                <ul className="max-h-64 space-y-2 overflow-y-auto" tabIndex={0} aria-label={t('stok.geri.uyariliBaslik')}>
+                  {onizleme.uyarilar.map((b) => (
+                    <li key={b.belge}>
+                      <BelgeAdi b={b} />
+                      <Uyarilar uyarilar={b.uyarilar} />
+                    </li>
+                  ))}
+                </ul>
+              </Notice>
+            )}
+            {onizleme.listeGorulmeli && degistirir && (
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-[var(--admin-text)]">
+                <input type="checkbox" checked={gordum} onChange={(e) => setGordum(e.target.checked)} className="size-5 shrink-0 accent-[var(--admin-primary)]" />
+                {t('stok.geri.gordum')}
+              </label>
             )}
             {degistirir && (
               <Field label={t('stok.geri.pin')} hint={t('stok.geri.yedek')} error={denendi && pinHatasi ? pinHatasi : null}>
@@ -181,15 +203,20 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
             {d!.onarim > 0 && <Notice tone="info">{t('stok.geri.onarim', { sayi: d!.onarim })}</Notice>}
             {d!.kararsiz > 0 && <Notice tone="warn">{t('stok.geri.kararsiz', { sayi: d!.kararsiz })}</Notice>}
             {d!.onarilamayan > 0 && <Notice tone="warn">{t('stok.geri.onarilamayan', { sayi: d!.onarilamayan })}</Notice>}
-            {hazir.length > 0 && !!d!.bekleyenler?.length && <Notice tone="warn">{t('stok.geri.belgeBekliyor', { belgeler: d!.bekleyenler.map((b) => `#${b}`).join(', ') })}</Notice>}
             {hazir.length > 0 && (
               <section>
                 <h3 className={BOLUM_BASLIGI}>{t('stok.geri.geriGelebilir')}</h3>
+                <p className="text-xs text-[var(--admin-text-soft)]">{t('stok.geri.secin')}</p>
+                {uyarisiz.length > 1 && (
+                  <Button wrap className="mt-2" onClick={() => setSecim(new Set([...secim, ...uyarisiz.map((b) => b.belge)]))}>
+                    {t('stok.geri.uyarisizlariSec', { sayi: uyarisiz.length })}
+                  </Button>
+                )}
                 <ul className={LISTE}>
                   {hazir.map((b) => (
                     <li key={b.belge}>
                       <label className="flex min-h-14 cursor-pointer items-start gap-3 py-2.5">
-                        <input type="checkbox" checked={secili(b)} onChange={(e) => setSecim(new Map(secim).set(b.belge, e.target.checked))} className="mt-0.5 size-5 shrink-0 accent-[var(--admin-primary)]" />
+                        <input type="checkbox" checked={secim.has(b.belge)} onChange={(e) => sec(b, e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--admin-primary)]" />
                         <BelgeMetni b={b} />
                       </label>
                     </li>
@@ -197,7 +224,7 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
                 </ul>
               </section>
             )}
-            {hazir.some((b) => !secili(b) && sonrakiSayim(b)) && <Notice tone="warn">{t('stok.geri.sayimEksik')}</Notice>}
+            {hazir.some((b) => !secim.has(b.belge) && sonrakiSayim(b)) && <Notice tone="warn">{t('stok.geri.sayimEksik')}</Notice>}
             {bekleyen.length > 0 && (
               <section>
                 <h3 className={BOLUM_BASLIGI}>{t('stok.geri.bekleyen')}</h3>
@@ -224,9 +251,7 @@ function BelgeMetni({ b }: { b: StokEksikBelgeDTO }) {
   return (
     <span className="min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-[var(--admin-text)]">
-        <span>
-          {b.tur ? t(`stok.tur.${b.tur}`) : t('stok.belgeler.belge')} <span className="font-normal text-[var(--admin-text-mute)] tabular-nums">#{b.belge}</span>
-        </span>
+        <BelgeAdi b={b} />
         {b.egitim && <Badge>{t('stok.belgeler.deneme')}</Badge>}
       </span>
       <span className="block text-xs text-[var(--admin-text-mute)] tabular-nums">
@@ -237,8 +262,30 @@ function BelgeMetni({ b }: { b: StokEksikBelgeDTO }) {
           {t(`stok.geri.durum.${b.durum}`, { sayi: b.eksikUrun, urunler: b.eksikUrunler.join(', ') + (b.eksikUrun > b.eksikUrunler.length ? '…' : '') })}
         </span>
       )}
-      {b.durum === 'hazir' && b.tekrarOlabilir && <span className={IKINCIL}>{t('stok.geri.tekrarOlabilir')}</span>}
+      {b.durum === 'hazir' && <Uyarilar uyarilar={b.uyarilar} />}
     </span>
+  );
+}
+
+function BelgeAdi({ b }: { b: Pick<StokEksikBelgeDTO, 'belge' | 'tur'> }) {
+  const t = useT();
+  return (
+    <span className="text-sm font-medium text-[var(--admin-text)]">
+      {b.tur ? t(`stok.tur.${b.tur}`) : t('stok.belgeler.belge')} <span className="font-normal text-[var(--admin-text-mute)] tabular-nums">#{b.belge}</span>
+    </span>
+  );
+}
+
+function Uyarilar({ uyarilar }: { uyarilar: readonly StokGeriUyarisi[] }) {
+  const t = useT();
+  return (
+    <>
+      {uyarilar.map((u) => (
+        <span key={u.tur} className={`${IKINCIL} mt-0.5`}>
+          {t(`stok.geri.uyarisi.${u.tur}`, { belgeler: u.belgeler.slice(0, UYARI_BELGESI).map((id) => `#${id}`).join(', ') + (u.belgeler.length > UYARI_BELGESI ? '…' : '') })}
+        </span>
+      ))}
+    </>
   );
 }
 

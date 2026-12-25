@@ -9,9 +9,10 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Yönetim › Stok'a "Eksik stok belgelerini geri getir" geldi. Asil yönetim panelinde bu kasanın uyguladığı görünen
   ama kasada bulunmayan sayım, mal kabul, stok çıkışı ve depo transferlerini geri getirir; hiçbir satışı ya da belgeyi silmez.
   Önce hangi ürünün adedinin kaç olacağını görürsünüz, sonra yedek alınır ve patron kendi PIN'iyle onaylar.
-- Belge kasada yokken aynı ürüne başka bir belge (sayım, mal kabul, çıkış ya da transfer) yazıldıysa eksik belge listede
-  uyarıyla ve seçilmemiş gelir: malı yeniden girmediyseniz siz seçersiniz. Emin olunmayan belge kendiliğinden seçilmez.
-  Panelde onaylı bir belge kasada bekliyorsa numarası yazar, o uygulanana kadar hiçbir belge seçili gelmez.
+- Kasa hiçbir belgeyi kendisi seçmez; hangilerinin geri geleceğini siz işaretlersiniz. Bildiklerini belgenin altında yazar:
+  aynı malı yazmış olabilen belgeler, panelde açık ya da kasada bekleyen belgeler, temiz başlangıçta bilerek silinen stok,
+  yedekten sonra yapılıp bu kasada olmayan satışlar. Bilemediğini de söyler. Uyarısı olan belge, uyarıyı gördüğünüzü
+  işaretlemeden geri gelmez.
 - Denemeyi bitirirken ve deneme günü silerken, eski bir gün silme yüzünden adedi belirsiz kalan ürün, sayımda hiç bulunmamış
   olsa da rafta sayılacak ürünler arasında yazar.
 

@@ -440,37 +440,11 @@ function sayimlariOku(d: Defter, once: readonly SiraliBelge[], arsivler?: Readon
   return { satirlar, raf, kuskulu, sessiz, belirleyen };
 }
 
-/** Sayımın bir üründe belirlediği adet: önüne belge eklenince ya da önünden satış silinince değişmez */
-export interface TutulanAdet {
-  adet: number;
-  /** İlk okutma; sıfırlanan üründe sayımın bitişi */
-  an: number;
-}
-
-/** Defterdeki sayımların adedini belirlediği ürünler, yeriyle; belirlemiyorsa (sayılmamış, reddedilmiş, dışarıda) null */
-export function defterdekiSayimlar(d: Defter): (belge: number, productId: string, yer: number | null) => TutulanAdet | null {
-  const sirali = belgeleriSirala(d);
-  const { raf, sessiz, belirleyen } = sayimlariOku(d, sirali);
-  const belgeler = new Map(sirali.map((b) => [b.panelDocId, b]));
-  return (belge, productId, yer) => {
-    const m = belirleyen.get(`${belge}:${productId}`);
-    if (m?.locationId === yer) return { adet: raf.get(m.id)!, an: m.effectiveAt ?? m.at };
-    const s = sessiz.get(belge);
-    const a = belgeler.get(belge)?.detail;
-    return s && a && a.yer === yer && s.aday(productId) && s.ekle(productId) ? { adet: 0, an: a.bitti } : null;
-  };
-}
-
-/** `defterdekiSayimlar`ın, deftere geri konacak sayım için olanı */
-export function geriKonacakSayim(a: StokSayimAyrintisi): (productId: string, yer: number | null) => TutulanAdet | null {
+/** Sayımın adedini belirlediği ürünler: saydıkları ve sıfırladıkları */
+export function sayiminUrunleri(a: StokSayimAyrintisi): (productId: string) => boolean {
   const urunler = sayilanUrunler(a);
   const aday = sifirlanabilir(a);
-  return (productId, yer) => {
-    if (yer !== a.yer) return null;
-    const u = urunler.get(productId);
-    if (u) return u.sayim ? { adet: u.sayilan, an: u.ilk } : null;
-    return aday?.(productId) ? { adet: 0, an: a.bitti } : null;
-  };
+  return (productId) => urunler.get(productId)?.sayim ?? aday?.(productId) ?? false;
 }
 
 /**
