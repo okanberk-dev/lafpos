@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DENEME_LISTE_EN_COK, DENEME_SAYI_OMRU_MS, type DenemeBitir, type DenemeOnizlemesi, GUN_SONU_OMRU_MS, imzaMetni, komutDogrula, type KomutKaydi, type KomutSonucu, type KontrolGecmisi, type KontrolPaneli, subeAdiBaslar, subeAdiTutar, type UyeRolu } from '@shared/kontrol';
 import { cevir } from '@shared/dil';
@@ -44,6 +44,8 @@ const jeton: Record<UyeRolu, string> = { sahip: '', yonetici: '', izleyici: '' }
 let bulutYedegi: { satis: number[] } | null = null;
 /** Nabzın yolda bekletilmesi: bulut yanıtını kasa almadan önce kasada olan */
 let nabizdan: (() => Promise<unknown>) | null = null;
+/** Panelin açılış ucu: açıkken girişi ister (kasadaki pencerenin kapısı kapanır) */
+let acilisUcu = false;
 
 const bulut = async (method: 'GET' | 'POST', yol: string, init: { headers?: RequestInit['headers']; body?: string }) => {
   const api = await import('../api/uzaktan');
@@ -70,6 +72,7 @@ beforeAll(async () => {
       bulutYedegi!.satis.push(k.db.select().from(k.schema.orders).all().length);
       return new Response('{}');
     }
+    if (acilisUcu && url.pathname === '/api/asilpos/acilis/giris') return Response.json({ ok: false, error: 'gecersiz' }, { status: 401 });
     if (bulutYedegi && url.origin === ORIGIN && String(init?.body).includes('"boyut"')) return Response.json({ url: 'https://depo.test/yedek', pathname: 'yedek' });
     if (url.origin === ORIGIN) {
       const yol = url.pathname.replace('/api/', '');
@@ -175,6 +178,7 @@ async function silinmez(is: () => Promise<unknown>) {
   expect(veriler()).toEqual(once);
   return r;
 }
+const YARIDA = 'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin';
 const gercekSqlite = () => 'function' in k.c.sqlite;
 
 describe('buluttan kasaya bütün yol', () => {
@@ -260,6 +264,7 @@ describe('buluttan kasaya bütün yol', () => {
     await k.gunAc();
     await nabiz();
     expect(await kod(bitirVerisi(d2))).toEqual([409, 'day_open']);
+    expect((await gonder(bitirVerisi(d2))).body.error).toBe(cevir('tr', 'hata.day_open.deneme'));
     // Kasa çevrimdışı
     k.ilerle(60 * 60_000);
     expect(await kod({ islem: 'onizle' })).toEqual([409, 'kasa_cevrimdisi']);
@@ -346,10 +351,64 @@ describe('kasa kendi denetler', () => {
     const d = await onizle();
     await k.gunAc();
     await silinmez(async () => {
-      expect(await uygula(komut(bitirVerisi(d)))).toMatchObject({ durum: 'reddedildi' });
-      expect(await uygula(komut({ islem: 'onizle' }))).toMatchObject({ durum: 'reddedildi' });
+      // Kartın söylediği yol: Kasa'ya gitmek değil, aynı sayfadaki gün sonu kartı
+      const mesaj = cevir('tr', 'hata.day_open.deneme');
+      expect(await uygula(komut(bitirVerisi(d)))).toMatchObject({ durum: 'reddedildi', mesaj });
+      expect(await uygula(komut({ islem: 'onizle' }))).toMatchObject({ durum: 'reddedildi', mesaj });
     });
-    expect(kontrol.kontrolDurumu().deneme).toMatchObject({ engel: { kod: 'day_open' } });
+    expect(kontrol.kontrolDurumu().deneme).toMatchObject({ engel: { kod: 'day_open', anahtar: 'hata.day_open.deneme' } });
+  });
+
+  it('kasadaki pencerenin ladmin kapısı kasada kalır, sahibin imzalı komutunu durdurmaz', async () => {
+    const { acilisBelleginiSil, ladminGerekli } = await import('../server/sync/ladmin-acilis');
+    acilisUcu = true;
+    try {
+      await k.h.login('patron', YENI_PIN);
+      // Pencere açılınca kasa panelin açılış ucunu yoklar
+      await k.h.ok('patron', 'GET', '/admin/acilis');
+      expect(ladminGerekli()).toBe(true);
+      const pencere = await k.h.ok<{ parmak: string }>('patron', 'GET', '/admin/deneme/bitir-stoklu');
+      await silinmez(async () => {
+        const r = await k.h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir-stoklu', { pin: YENI_PIN, parmak: pencere.parmak, gordum: true });
+        expect([r.status, r.json.code]).toEqual([409, 'ladmin_gerekli']);
+      });
+      const d = await onizle();
+      expect(await uygula(komut(bitirVerisi(d)))).toMatchObject({ durum: 'uygulandi' });
+      expect(k.db.select().from(k.schema.orders).all()).toEqual([]);
+    } finally {
+      acilisUcu = false;
+      acilisBelleginiSil();
+    }
+  });
+
+  it('silme işlendikten sonra kapanan kasa komutu uygulandı diye bildirir, sonucuyla', async () => {
+    const d = await onizle();
+    const c = komut(bitirVerisi(d));
+    const sessiz = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Sonuç yazılamadan kesilir: silme işlenmiştir, komutun izi "yarıda" kalır
+    k.db.run(sql.raw("CREATE TRIGGER kesinti BEFORE INSERT ON sync_state WHEN NEW.key = 'kontrol.sonuclar' BEGIN SELECT RAISE(ABORT, 'kesinti'); END"));
+    try {
+      expect(await uygula(c)).toBeUndefined();
+    } finally {
+      k.db.run(sql.raw('DROP TRIGGER kesinti'));
+      sessiz.mockRestore();
+    }
+    expect(k.db.select().from(k.schema.orders).all()).toEqual([]);
+    const { audit_log: denetimOnce } = k.goruntu();
+    // Yeniden açılan kasaya bulut aynı komutu yeniden verir
+    expect(await uygula(c)).toMatchObject({ durum: 'uygulandi', mesaj: expect.stringMatching(/^Deneme bitti, gerçek kullanım başladı: 3 satış ve 1 gün silindi, 2 sayım kaldı\. Yedek kasada, bulut yedeği kurulu değil/) });
+    expect(k.goruntu().audit_log).toEqual(denetimOnce);
+    expect(denetim('deneme.bitir')).toHaveLength(1);
+    // Denemeyi bitirmeyen yarım komut uygulandı sayılmaz
+    const oteki = komut(bitirVerisi(d));
+    k.ayar.setSyncState('kontrol.islenen', [{ id: oteki.id, durum: 'reddedildi', mesaj: YARIDA, at: Date.now(), komutAt: oteki.at }]);
+    expect(await uygula(oteki)).toMatchObject({ durum: 'reddedildi', mesaj: YARIDA });
+  });
+
+  it('silmeden önce kapanan kasa komutu uygulamaz ve yarıda kaldığını söyler', async () => {
+    const c = komut(bitirVerisi(await onizle()));
+    k.ayar.setSyncState('kontrol.islenen', [{ id: c.id, durum: 'reddedildi', mesaj: YARIDA, at: Date.now(), komutAt: c.at }]);
+    await silinmez(async () => expect(await uygula(c)).toMatchObject({ durum: 'reddedildi', mesaj: YARIDA }));
   });
 
   it('bütün patronlar örnek PIN ile: reddedilir ve hesap çalışmayı sürdürür', async () => {

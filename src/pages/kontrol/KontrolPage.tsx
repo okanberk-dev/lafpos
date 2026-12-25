@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History, KeyRound, ShieldCheck, Store, UserRound, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
-import { type KomutIstegi, type KomutTuru, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli, kontrolVergisiOku } from '@shared/kontrol';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { GUN_SONU_OMRU_MS, type KomutIstegi, type KomutTuru, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli, kontrolVergisiOku } from '@shared/kontrol';
 import type { Role } from '@shared/permissions';
 import { GunSatiri } from '@/components/GunSatiri';
 import { buttonClass } from '@/components/ui/Button';
@@ -12,7 +12,7 @@ import { ApiError } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
 import { type Dil, HesapDilinde, useDilDegeri, useHesapDili, useHesapT, useT } from '@/lib/dil';
-import { DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
+import { DENEME_YERI, DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, komutIptal, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
 import { REMOTE, remoteShopsQuery, storedShop, tumuQuery } from '@/lib/remote';
@@ -31,7 +31,9 @@ import { MenuSekmesi } from './MenuSekmesi';
 import { NOT, type SekmeProps } from './ortak';
 import { RollerSekmesi } from './RollerSekmesi';
 import {
+  bekleyenBitirme,
   bekleyenHaritasi,
+  denemeyiBitirdi,
   gecerliDurum,
   genelNeden,
   gorulmeMetni,
@@ -88,7 +90,7 @@ export default function KontrolPage() {
   const hesapT = useHesapT();
   const dil = useDilDegeri();
   const hesapDili = useHesapDili();
-  const { duyuruCevirisi, sonucDuyurusu } = useMemo(() => hesapDuyurulari(hesapT), [hesapT]);
+  const { duyuruCevirisi, sonucDuyurusu } = useMemo(() => hesapDuyurulari(hesapT, dil), [hesapT, dil]);
   // Hesabım (iki adımlı giriş) yalnız üye girişinde: parolalı girişin hesabı yok. Panel gelmeden açık sayılır (adresteki
   // ?sekme=hesap yüklenirken Ekip'e düşmesin)
   const uye = !p || p.demo || p.ben.eposta != null;
@@ -141,6 +143,8 @@ export default function KontrolPage() {
   const zamanlar = useRef<ReturnType<typeof setTimeout>[]>([]);
   const [yeniRet, setYeniRet] = useState<string[]>([]);
   const [duyuru, setDuyuru] = useState('');
+  // Uygulanan bitirme: kartı kalkar, sonucu Kasa sekmesinde sayfadan çıkılana dek durur (kasa değişirse o kasanınki değildir)
+  const [denemeSonucu, setDenemeSonucu] = useState<{ kurulum: string | undefined; g: KontrolGecmisi } | null>(null);
   const bekleyenIdler = (p?.bekleyen ?? []).map((b) => b.id).join(',');
   const gecmis = p?.gecmis;
   useEffect(() => {
@@ -167,9 +171,10 @@ export default function KontrolPage() {
       // Hesap sekmelerinin ve Sürüm kartının işlemi hesabın dilinde duyurulur (ekranı gibi; sonucDuyurusu)
       const sonuc = sonucDuyurusu(g, t);
       if (!sonuc) continue;
+      if (denemeyiBitirdi(g)) setDenemeSonucu({ kurulum: p?.kurulum, g });
       if (sonuc.ton === 'err') retler.push(id);
       metinler.push(sonuc.duyuru);
-      (sonuc.ton === 'err' ? toast.err : toast.ok)(sonuc.bildirim);
+      (sonuc.ton === 'err' ? toast.err : toast.ok)(sonuc.bildirim, sonuc.sure ? { duration: sonuc.sure } : undefined);
     }
     if (retler.length) setYeniRet((x) => [...x, ...retler]);
     if (metinler.length) setDuyuru(metinler.join('. '));
@@ -180,6 +185,17 @@ export default function KontrolPage() {
   useEffect(() => {
     if (sekme === 'gecmis' && yeniRet.length) setYeniRet([]);
   }, [sekme, yeniRet.length]);
+
+  // Deneme şeridindeki düğmeyle gelindi (#deneme): Kasa sekmesindeki kart görünür olsun. Şeride yeniden basmak da getirir
+  // (konumun anahtarı değişir); sekme değişince adresteki iz düşer
+  const { hash, key: konum } = useLocation();
+  const yuklendi = !!p;
+  useEffect(() => {
+    if (!yuklendi || sekme !== 'kasa' || hash !== `#${DENEME_YERI}`) return;
+    const kart = document.getElementById(DENEME_YERI);
+    kart?.scrollIntoView({ block: 'start' });
+    kart?.focus({ preventScroll: true });
+  }, [yuklendi, sekme, hash, konum]);
 
   const panelKasa = p?.kasa;
   const hedef = p?.kurulum;
@@ -348,12 +364,12 @@ export default function KontrolPage() {
               </Notice>
             ) : !kasaCevrimici(p.kasa?.sonGorulme, now) ? (
               <Notice tone="warn" title={t('kontrol.uyari.cevrimdisi')}>
-                {t('kontrol.uyari.cevrimdisiMetin')}
+                {bekleyenBitirme(p) ? t('kontrol.uyari.cevrimdisiDeneme', { dk: GUN_SONU_OMRU_MS / 60_000 }) : t('kontrol.uyari.cevrimdisiMetin')}
               </Notice>
             ) : null}
             <div role="tabpanel" id="kontrol-paneli" aria-labelledby={`kontrol-sekme-${sekme}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[var(--grid-gap)]">
               {sekme === 'menu' && <MenuSekmesi {...ortak} dolgu={dolgu} dolguBitti={() => setDolgu(null)} />}
-              {sekme === 'kasa' && <KasaSekmesi {...ortak} />}
+              {sekme === 'kasa' && <KasaSekmesi {...ortak} denemeSonucu={denemeSonucu && denemeSonucu.kurulum === p.kurulum ? denemeSonucu.g : null} />}
               {/* Hesabın sekmeleri seçili şubeden bağımsız, hesabın dilinde (S-08) */}
               <HesapDilinde>
                 {sekme === 'ekip' && <EkipSekmesi {...ortakHesap} />}
@@ -422,7 +438,7 @@ function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; d
       </div>
       <p className={cn('mt-3 border-t border-[var(--admin-divider)] pt-3', NOT)}>
         {coklu && t('kontrol.kart.yalnizBuKasa', { dukkan })}
-        {online || !kasa ? t('kontrol.kart.notCevrimici') : t('kontrol.kart.notCevrimdisi')}
+        {bekleyenBitirme(panel) ? t('kontrol.kart.notDeneme', { dk: GUN_SONU_OMRU_MS / 60_000 }) : online || !kasa ? t('kontrol.kart.notCevrimici') : t('kontrol.kart.notCevrimdisi')}
       </p>
     </section>
   );

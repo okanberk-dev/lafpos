@@ -17,6 +17,7 @@ import { plainHistoryText } from '@shared/gecmis';
 import { tl } from '@shared/money';
 import { cevir, DIL_ADI, type DilAnahtari, DILLER } from '@shared/dil';
 import { denetimEylemAdi } from '@shared/denetim-eylem';
+import { KOMUT_ID_RE } from '@shared/kontrol';
 import { csvBicimi, csvDili, type CsvValue, DENETIM_CSV_GUN, TR_CSV, toCsv } from '@shared/report-csv';
 import { subeParasi } from '@shared/uzaktan-sube';
 import { istanbulParts } from '@shared/time';
@@ -39,7 +40,7 @@ import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { backupNamed, backupNow, dogrulanmisYedek, yedegiBirak } from '../jobs';
 import { type AppEnv, assertNotLocked, type AuthUser, can, clearFailures, clientKey, hashPin, isValidPin, recordFailure, recordPinChoice, requirePermission, sessionsChanged } from '../lib/auth';
 import { checkFinish, denemeStatus, finishDeneme, isSamplePin, isSamplePinHash } from '../services/deneme';
-import { denemeStokOnizlemesi, denemeyiStokluBitir, stokluBitirmeDenetimi, type StokluBitirmeGirdisi, type StokluBitirmeSonucu } from '../services/deneme-stoklu';
+import { denemeStokOnizlemesi, denemeyiStokluBitir, stokluBitirmeDenetimi, type StokluBitirmeGirdisi, type StokluBitirmeSonucu, type UzaktanKayit } from '../services/deneme-stoklu';
 import { type BulutKopyasi, uzaktanBitir, uzaktanOnizle } from '../services/deneme-uzaktan';
 import { temizBaslat, temizDenetimi, temizOnizleme } from '../services/deneme-temiz';
 import { kasaBakim, setKasaBakim } from '../lib/kasa-bakim';
@@ -2570,10 +2571,15 @@ adminRoutes.post('/deneme/bitir-stoklu', async (c) => {
   return c.json(await stokluBitir(user, input));
 });
 
-/** Kasadaki ve Uzaktan'daki bitirmenin ortak sırası. `yedekten`: doğrulanmış yedek alındı, henüz hiçbir şey silinmedi */
-async function stokluBitir(user: AuthUser, input: StokluBitirmeGirdisi, yedekten?: (dosya: string) => Promise<void>): Promise<StokluBitirmeSonucu> {
+/**
+ * Kasadaki ve Uzaktan'daki bitirmenin ortak sırası. `yedekten`: doğrulanmış yedek alındı, henüz hiçbir şey silinmedi;
+ * döndürdüğü iz bitirmenin denetim satırına girer. Ladmin kapısı kasadaki pencerenindir: uzaktan yolu sahibin imzalı
+ * komutu açar (`uzaktan` yalnız süreç içi uçtan gelir, `stokluBitirmeDenetimi` kimliği yeniden denetler), kapının
+ * istediği giriş uzaktan yapılamaz
+ */
+async function stokluBitir(user: AuthUser, input: StokluBitirmeGirdisi, yedekten?: (dosya: string) => Promise<UzaktanKayit | undefined>): Promise<StokluBitirmeSonucu> {
   if (stokluBitirmeDenetimi(user, input).already) return { already: true, backup: null, deleted: null, closedUsers: [] };
-  ladminKapisi();
+  if (!input.uzaktan) ladminKapisi();
   let backup: string;
   try {
     backup = await dogrulanmisYedek('deneme-oncesi');
@@ -2581,8 +2587,8 @@ async function stokluBitir(user: AuthUser, input: StokluBitirmeGirdisi, yedekten
     console.error('[deneme] yedek alınamadı', e);
     throw new HttpError(500, ileti('hata.yedek.alinamadi'), 'backup_failed');
   }
-  await yedekten?.(backup);
-  const result = denemeyiStokluBitir(user, input, backup);
+  const kayit = await yedekten?.(backup);
+  const result = denemeyiStokluBitir(user, kayit ? { ...input, kayit } : input, backup);
   if (result.already) yedegiBirak(backup);
   else sessionsChanged();
   return result;
@@ -2591,19 +2597,20 @@ async function stokluBitir(user: AuthUser, input: StokluBitirmeGirdisi, yedekten
 // AsilPOS Uzaktan'ın `deneme.bitir` komutu (services/deneme-uzaktan.ts): yalnız süreç içi isteğin sahip kimliği girer, ağdan
 // gelen istek ve kasadaki hesaplar 403 alır. Stoğu silen yol, gün silme ve kafenin bitirmesi bu kimliği reddeder
 
-adminRoutes.post('/deneme/uzaktan/onizle', (c) => c.json(uzaktanOnizle(c.get('user'), ladminKapisi)));
+adminRoutes.post('/deneme/uzaktan/onizle', (c) => c.json(uzaktanOnizle(c.get('user'))));
 
 /** Buluta yükleme bitirmeyi en çok bu kadar bekletir; sürerse arkada biter, sonuç "doğrulanamadı" der */
 const BULUT_BEKLE_MS = 2 * 60_000;
 
 adminRoutes.post('/deneme/uzaktan/bitir', async (c) => {
   const user = c.get('user');
-  const g = await body(c, z.object({ iz: z.string().max(64), gordum: z.boolean().optional(), onay: z.string().max(200) }));
+  const g = await body(c, z.object({ iz: z.string().max(64), gordum: z.boolean().optional(), onay: z.string().max(200), komut: z.string().regex(KOMUT_ID_RE).optional() }));
   return c.json(
     await uzaktanBitir(user, { iz: g.iz, gordum: g.gordum === true, onay: g.onay }, async (input) => {
       let bulut: BulutKopyasi = 'yok';
       const sonuc = await stokluBitir(user, input, async (dosya) => {
-        if (!cloudEnabled()) return;
+        const kayit = () => (g.komut ? { komut: g.komut, bulut } : undefined);
+        if (!cloudEnabled()) return kayit();
         let sayac: ReturnType<typeof setTimeout> | undefined;
         const sure = new Promise<'gitmedi'>((ok) => (sayac = setTimeout(() => ok('gitmedi'), BULUT_BEKLE_MS)));
         const yukle = uploadBackup(dosya).then(
@@ -2612,6 +2619,7 @@ adminRoutes.post('/deneme/uzaktan/bitir', async (c) => {
         );
         bulut = await Promise.race([yukle, sure]);
         clearTimeout(sayac);
+        return kayit();
       });
       return { sonuc, bulut };
     }),

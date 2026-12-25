@@ -329,6 +329,11 @@ export const SUBE_ADI_EN_COK = 80;
 export const DENEME_YALNIZ_SAHIP = 'Denemeyi uzaktan yalnız sahip bitirir';
 /** Sayılar bundan eskiyse yeniden istenir (gün sonunun ömrüyle aynı süre) */
 export const DENEME_SAYI_OMRU_MS = 30 * 60_000;
+/** `deneme.bitir`in Geçmiş'teki adı (`komutOzeti`); Uzaktan bitirmeyi sayı isteğinden bununla ayırır */
+export const DENEME_OZETI = {
+  onizle: 'Denemeyi bitir: sayıları getir',
+  bitir: 'Denemeyi bitir: yalnız deneme satışları silinir, stok ve sayımlar kalır',
+} as const satisfies Record<DenemeBitir['islem'], string>;
 
 /** Yazılan şube adı doğru mu: büyük küçük harf, noktalı İ ve boşluk sayısı fark etmez; boş ad hiçbir şeyle eşleşmez */
 export function subeAdiTutar(yazilan: unknown, sube: unknown): boolean {
@@ -1447,7 +1452,7 @@ export function komutOzeti<T extends KomutTuru>(tur: T, veri: KomutVerileri[T], 
     case 'platform.ikiz':
       return `Paket eşlemesini siteli kopyaya taşı: ${adlar.urun?.[(veri as PlatformIkiz).yerelId] ?? 'ürün'}`;
     case 'deneme.bitir':
-      return (veri as DenemeBitir).islem === 'bitir' ? 'Denemeyi bitir: yalnız deneme satışları silinir, stok ve sayımlar kalır' : 'Denemeyi bitir: sayıları getir';
+      return DENEME_OZETI[(veri as DenemeBitir).islem];
     default:
       return KOMUT_ETIKET[tur];
   }

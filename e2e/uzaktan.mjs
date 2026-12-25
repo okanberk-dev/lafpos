@@ -406,15 +406,13 @@ export const REMOTE_STATES = [
     name: 'deneme-bitir',
     run: async (page) => {
       const komutlar = [];
-      const durum = denemePaneli();
+      const kuyruk = { bekleyen: [], bitti: null };
+      const durum = denemePaneli({}, kuyruk);
       await page.route('**/api/kontrol/durum', durum);
-      await page.route('**/api/kontrol/komut', (r) => {
-        komutlar.push(JSON.parse(r.request().postData()));
-        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, komut: { id: 'e2e-deneme-1', tur: 'deneme.bitir', ozet: 'Denemeyi bitir', kim: 'Örnek', at: Date.now(), durum: 'bekliyor', mesaj: null, bitti: null } }) });
-      });
+      await page.route('**/api/kontrol/komut', denemeKomutu(komutlar, kuyruk));
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.getByRole('heading', { name: 'Denemeyi bitir', exact: true }).waitFor({ timeout: 15_000 });
-      await denemeKarti(page, komutlar, { bitir: 'Denemeyi bitir', gordum: 'Listeyi gördüm', onay: /^Onay için şubenin adını yazın/, kalir: /KALIR$/, silinir: /SİLİNİR$/, onceListe: /^Önce listeye bakıp/, onceAd: 'Bitirmek için şubenin adını yazın', tutmuyor: 'şubenin adıyla aynı değil' });
+      await denemeKarti(page, komutlar, kuyruk, { bitir: 'Denemeyi bitir', gordum: 'Listeyi gördüm', onay: /^Onay için şubenin adını yazın/, kalir: /KALIR$/, silinir: /SİLİNİR$/, onceListe: /^Önce listeye bakıp/, onceAd: 'Bitirmek için şubenin adını yazın', tutmuyor: 'şubenin adıyla aynı değil', bekliyor: /^Bitirme isteği gönderildi.*30 dakika/, geriAl: 'Geri al', bitti: /^Deneme bitti.*14 satış ve 3 gün silindi/ });
       return async () => {
         await page.unroute('**/api/kontrol/durum', durum);
         await page.unroute('**/api/kontrol/komut');
@@ -424,8 +422,23 @@ export const REMOTE_STATES = [
 ];
 
 const DENEME_SUBESI = 'Örnek Mağaza';
-/** Denemesi süren, stoğu olan mağazanın özeti: kasanın son önizlemesi (shared/kontrol.ts DenemeOnizlemesi) */
-function denemePaneli(ek = {}) {
+const BITIRME_OZETI = 'Denemeyi bitir: yalnız deneme satışları silinir, stok ve sayımlar kalır';
+const BITIRME_SONUCU = 'Deneme bitti, gerçek kullanım başladı: 14 satış ve 3 gün silindi, 2 sayım kaldı. Yedek kasada ve bulutta';
+/** Komut ucu: bitirme isteğini kuyruğa koyar, panel onu bekleyen olarak gösterir */
+function denemeKomutu(komutlar, kuyruk) {
+  return (r) => {
+    komutlar.push(JSON.parse(r.request().postData()));
+    const komut = { id: 'e2e-deneme-1', tur: 'deneme.bitir', ozet: BITIRME_OZETI, kim: 'Örnek', at: Date.now(), durum: 'bekliyor', mesaj: null, bitti: null };
+    kuyruk.bekleyen.push(komut);
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, komut }) });
+  };
+}
+
+/**
+ * Denemesi süren, stoğu olan mağazanın özeti: kasanın son önizlemesi (shared/kontrol.ts DenemeOnizlemesi). `kuyruk`:
+ * bekleyen bitirme isteği; `bitti` olunca kasa uygulamıştır (tür özetten düşer, sonuç geçmişte)
+ */
+function denemePaneli(ek = {}, kuyruk = { bekleyen: [], bitti: null }) {
   return async (r) => {
     const res = await r.fetch();
     const panel = await res.json();
@@ -455,17 +468,22 @@ function denemePaneli(ek = {}) {
         ...panel,
         demo: false,
         ben: { ...panel.ben, rol: 'sahip' },
-        bekleyen: [],
+        bekleyen: kuyruk.bekleyen,
+        gecmis: kuyruk.bitti ? [kuyruk.bitti, ...panel.gecmis] : panel.gecmis,
         kasa: { ...panel.kasa, sonGorulme: Date.now(), gunAcik: false },
-        durum: { ...durum, gun: null, ...ek, turler: [...durum.turler, 'deneme.bitir'], deneme: { at: Date.now() - 60_000, sube: DENEME_SUBESI, sayilar } },
+        durum: kuyruk.bitti ? { ...durum, gun: null, ...ek } : { ...durum, gun: null, ...ek, turler: [...durum.turler, 'deneme.bitir'], deneme: { at: Date.now() - 60_000, sube: DENEME_SUBESI, sayilar } },
       },
     });
   };
 }
 
-/** Kartın akışı iki dilde aynı: düğme kapalı başlar, liste ve ad tamamlanınca açılır, komut görülen sayıların iziyle gider */
-async function denemeKarti(page, komutlar, ad) {
-  const dugme = page.getByRole('button', { name: ad.bitir, exact: true });
+/**
+ * Kartın akışı iki dilde aynı: düğme kapalı başlar, liste ve ad tamamlanınca açılır, komut görülen sayıların iziyle gider.
+ * Beklerken formun yerinde isteğin süresi ve Geri al, kasa uygulayınca kartın yerinde sonuç durur
+ */
+async function denemeKarti(page, komutlar, kuyruk, ad) {
+  const kart = page.locator('#deneme');
+  const dugme = kart.getByRole('button', { name: ad.bitir, exact: true });
   await page.getByText(ad.kalir).waitFor({ timeout: 5000 });
   await page.getByText(ad.silinir).waitFor({ timeout: 5000 });
   const kutu = page.getByRole('textbox', { name: ad.onay });
@@ -486,6 +504,16 @@ async function denemeKarti(page, komutlar, ad) {
   const beklenen = { tur: 'deneme.bitir', veri: { islem: 'bitir', iz: 'a'.repeat(32), gordum: true, onay: DENEME_SUBESI } };
   const { tur, veri } = komutlar[0] ?? {};
   if (komutlar.length !== 1 || JSON.stringify({ tur, veri }) !== JSON.stringify(beklenen)) throw new Error(`deneme: giden komut ${JSON.stringify(komutlar)}`);
+  const bekleyenNot = kart.getByRole('status').filter({ hasText: ad.bekliyor });
+  await bekleyenNot.waitFor({ timeout: 5000 });
+  if ((await kutu.count()) > 0) throw new Error('deneme: istek beklerken ad kutusu duruyor');
+  if (!(await dugme.isDisabled()) || (await kart.getByRole('button', { name: ad.geriAl, exact: true }).isDisabled())) throw new Error('deneme: istek beklerken bitirme açık ya da Geri al kapalı');
+  await ad.beklerken?.();
+  // Kasa uyguladı: sonraki yoklamada kart kalkar, yerinde sonuç durur
+  kuyruk.bitti = { ...kuyruk.bekleyen[0], durum: 'uygulandi', mesaj: BITIRME_SONUCU, bitti: Date.now() };
+  kuyruk.bekleyen = [];
+  await kart.getByText(ad.bitti).waitFor({ timeout: 25_000 });
+  if ((await dugme.count()) > 0) throw new Error('deneme: bittikten sonra bitirme düğmesi duruyor');
 }
 
 /**
@@ -593,6 +621,8 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
   const where = (r) => `uzaktan · ${viewport} · Kenya mağazası › ${r}`;
   // Boy adımının yerel ürünü: açılış verisinin ilk yerel ürününün kopyası, tek boy, 1.500 şilin
   let pillow = false;
+  // Deneme şeridi yalnız denemeyi bitirme adımında görünür
+  let seritli = false;
   const kenyaBoot = async (r) => {
     if (r.request().headers()['x-laf-dukkan'] !== SUBE_KES) return r.fallback();
     const headers = { ...r.request().headers() };
@@ -602,7 +632,7 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     const ornek = boot.products.find((p) => !p.extSource && !p.hidden && !p.isService);
     veri.add(JSON.stringify(boot));
     const products = pillow && ornek ? [...boot.products, { ...ornek, id: 'e2e-pillow', name: 'Pillow', posName: null, price: 150_000, priceL: null, sort: 9999 }] : boot.products;
-    await r.fulfill({ response: res, json: { ...boot, products, profil: KE_MAGAZA, settings: { ...boot.settings, serviceMode: 'self', barEnabled: false } } });
+    await r.fulfill({ response: res, json: { ...boot, products, profil: KE_MAGAZA, ...(seritli ? { integrations: { ...boot.integrations, deneme: true } } : {}), settings: { ...boot.settings, serviceMode: 'self', barEnabled: false } } });
   };
   await context.route('**/api/bootstrap', kenyaBoot);
   const duz = (t) => (t ?? '').replace(/\u00a0/g, ' ');
@@ -772,16 +802,31 @@ async function kenyaFlow(context, page, problems, base, viewport, failures) {
     });
     // Denemesi süren mağaza: "End trial" kartı İngilizce; yazılan ad ve görülen listeyle komut gider
     pages += await adim('deneme-bitir', async () => {
-      const deneme = denemePaneli({ vergi: KE_MAGAZA.vergi });
+      const kuyruk = { bekleyen: [], bitti: null };
+      const deneme = denemePaneli({ vergi: KE_MAGAZA.vergi }, kuyruk);
+      const denemeGiden = [];
+      const bitirme = denemeKomutu(denemeGiden, kuyruk);
       await context.route('**/api/kontrol/durum', deneme);
+      await context.route('**/api/kontrol/komut', bitirme);
       giden.length = 0;
       for (const v of [DENEME_SUBESI, 'Uzun adlı örnek ürün, karar verilemeyen satır, büyük boy', 'Örnek ürün', 'Örnek Kasiyer', 'Örnek Müdür', 'Arka depo']) veri.add(v);
-      await ac('/uzaktan-yonetim?sekme=kasa');
-      await page.getByRole('heading', { name: 'End trial', exact: true }).waitFor({ timeout: 15_000 });
+      // Deneme şeridindeki düğme başka ekrandan kartın başına getirir
+      seritli = true;
+      await ac('/patron');
+      await page.getByRole('note').getByRole('button', { name: 'End trial', exact: true }).click({ timeout: 15_000 });
+      await page.waitForURL((u) => u.pathname === '/uzaktan-yonetim' && u.searchParams.get('sekme') === 'kasa' && u.hash === '#deneme', { timeout: 5000 });
+      const baslik = page.getByRole('heading', { name: 'End trial', exact: true });
+      await baslik.waitFor({ timeout: 15_000 });
       await settle(page);
+      const yer = await baslik.boundingBox();
+      if (!yer || yer.y < 0 || yer.y > page.viewportSize().height - 100) problems.push(`şeritteki düğme kartı göstermedi: ${JSON.stringify(yer)}`);
       await kalintiDenetle('deneme kartı');
       await check(page, viewport, problems);
-      await denemeKarti(page, giden, { bitir: 'End trial', gordum: 'I have seen the list', onay: /^To confirm, type the branch name/, kalir: /STAY$/, silinir: /DELETED$/, onceListe: /^First check the list/, onceAd: 'Type the branch name to end the trial', tutmuyor: 'isn’t the branch name' });
+      await denemeKarti(page, denemeGiden, kuyruk, { bitir: 'End trial', gordum: 'I have seen the list', onay: /^To confirm, type the branch name/, kalir: /STAY$/, silinir: /DELETED$/, onceListe: /^First check the list/, onceAd: 'Type the branch name to end the trial', tutmuyor: 'isn’t the branch name', bekliyor: /^The request to end the trial was sent.*30 minutes/, geriAl: 'Undo', bitti: /^The trial has ended/, beklerken: () => kalintiDenetle('bekleyen bitirme isteği') });
+      await page.locator('#deneme').getByText(/deleted sales 14, deleted days 3/).waitFor({ timeout: 5000 });
+      await kalintiDenetle('deneme bitti');
+      seritli = false;
+      await context.unroute('**/api/kontrol/komut', bitirme);
       await context.unroute('**/api/kontrol/durum', deneme);
     });
     // Ürün formu: etiket ve ilk değer şilinle; büyük boy eklenince satış adı ülkenin büyük harfiyle ("PILLOW", "PİLLOW" değil)

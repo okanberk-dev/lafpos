@@ -2,9 +2,11 @@ import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cevir, type Dil, etkinDiliKur } from '@shared/dil';
-import { DENEME_SAYI_OMRU_MS, type DenemeOnizlemesi, type DenemeSayilari, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
+import { DENEME_OZETI, DENEME_SAYI_OMRU_MS, type DenemeOnizlemesi, type DenemeSayilari, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
 import { useDil } from '../src/lib/dil';
+import { fmtTime } from '@shared/time';
 import { tarihSaat } from '../src/lib/rapor-bicim';
+import { denemeyiBitirdi, gecmisMetni, sonucDuyurusu } from '../src/pages/kontrol/yardimci';
 
 /**
  * AsilPOS Uzaktan › Kasa'daki "Denemeyi bitir" kartı iki dilde: kapalı düğmenin nedeni, kasanın eski ve yeni reddi, ürün
@@ -12,8 +14,11 @@ import { tarihSaat } from '../src/lib/rapor-bicim';
  */
 const yukle = async (yol: string) => (await import(/* @vite-ignore */ yol)) as Record<string, FC<Record<string, unknown>>>;
 let DenemeKarti: FC<Record<string, unknown>>;
+let DenemeBitti: FC<Record<string, unknown>>;
 beforeAll(async () => {
-  DenemeKarti = (await yukle('../src/pages/kontrol/DenemeKarti')).DenemeKarti!;
+  const m = await yukle('../src/pages/kontrol/DenemeKarti');
+  DenemeKarti = m.DenemeKarti!;
+  DenemeBitti = m.DenemeBitti!;
 }, 60_000);
 
 const SIMDI = Date.parse('2026-12-25T12:00:00Z');
@@ -33,11 +38,11 @@ const SAYILAR: DenemeSayilari = {
 };
 const ENGEL = { kod: 'patron_ornek_pin', metin: cevir('tr', 'hata.patron_ornek_pin'), anahtar: 'hata.patron_ornek_pin' };
 
-function kart(dil: Dil, deneme: Omit<DenemeOnizlemesi, 'sube'>, gecmis: Partial<KontrolGecmisi>[] = []) {
+function kart(dil: Dil, deneme: Omit<DenemeOnizlemesi, 'sube'>, gecmis: Partial<KontrolGecmisi>[] = [], ek: { bekleyen?: KontrolGecmisi[]; sonGorulme?: number } = {}) {
   useDil.setState({ dil });
   etkinDiliKur(dil);
-  const panel = { gecmis: gecmis.map((x, i) => ({ id: `k${i}`, tur: 'deneme.bitir', ozet: '', kim: '', at: SIMDI, durum: 'reddedildi', mesaj: null, bitti: null, ...x })) } as unknown as KontrolPaneli;
-  const html = renderToStaticMarkup(createElement(DenemeKarti, { panel, deneme: { sube: 'Örnek Mağaza', ...deneme }, nedenler: { getir: null, bitir: null }, genel: null, simdi: SIMDI, gonder: async () => {} }));
+  const panel = { bekleyen: ek.bekleyen, kasa: { sonGorulme: ek.sonGorulme ?? SIMDI }, gecmis: gecmis.map((x, i) => ({ id: `k${i}`, tur: 'deneme.bitir', ozet: '', kim: '', at: SIMDI, durum: 'reddedildi', mesaj: null, bitti: null, ...x })) } as unknown as KontrolPaneli;
+  const html = renderToStaticMarkup(createElement(DenemeKarti, { panel, deneme: { sube: 'Örnek Mağaza', ...deneme }, nedenler: { getir: null, bitir: null }, genel: null, simdi: SIMDI, gonder: async () => {}, geriAl: async () => [] }));
   return html.replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&');
 }
 afterEach(() => {
@@ -89,5 +94,107 @@ describe.each(['tr', 'en'] as const)('%s', (dil) => {
   it('silinen satışların yeri bulut yedeği olsa da doğru', () => {
     expect(kart(dil, { at: SIMDI, sayilar: SAYILAR })).toContain(y('denemeUzak.geriYok'));
     expect(y('denemeUzak.geriYok')).not.toMatch(/kasadaki|on the till/);
+  });
+
+  it('panelde açık sayımların etkilenmediğini söyler', () => {
+    expect(kart(dil, { at: SIMDI, sayilar: SAYILAR })).toContain(y('denemeUzak.acikSayim'));
+  });
+
+  describe('bitirme isteği beklerken', () => {
+    const DK = 60_000;
+    const istek = (once: number, ozet: string = DENEME_OZETI.bitir) => ({ id: 'k1', tur: 'deneme.bitir', ozet, kim: '', at: SIMDI - once * DK, durum: 'bekliyor', mesaj: null, bitti: null }) as KontrolGecmisi;
+    const son = (once: number) => ({ dk: 30, son: fmtTime(SIMDI + (30 - once) * DK) });
+    const dugme = (html: string, ad: string) => html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${ad}</button>`))?.[0] ?? html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${ad}(?:(?!</button>).)*</button>`))?.[0];
+
+    it('formun yerinde isteğin süresi ve Geri al durur; gönderilmemiş gibi görünmez', () => {
+      const html = kart(dil, { at: SIMDI, sayilar: SAYILAR }, [{ mesaj: ENGEL.metin }], { bekleyen: [istek(5)] });
+      expect(html).toContain(y('denemeUzak.bekliyor'));
+      expect(html).toContain(y('denemeUzak.bekliyorMetin', son(5)));
+      expect(html).not.toMatch(/24 saat|24 hours/);
+      expect(html).not.toContain('<input');
+      expect(dugme(html, y('denemeUzak.bitir'))).toMatch(/ disabled=""/);
+      expect(dugme(html, y('kontrol.geriAl'))).not.toMatch(/ disabled=""/);
+      // Önceki isteğin reddi bekleyenin yanında durmaz
+      expect(html).not.toContain(y('denemeUzak.sonRet'));
+    });
+
+    it('kasanın bağlantısı koptuysa isteğin hâlâ yolda olduğunu, süre dolduysa uygulanmayacağını söyler', () => {
+      const kopuk = kart(dil, { at: SIMDI, sayilar: SAYILAR }, [], { bekleyen: [istek(12)], sonGorulme: SIMDI - 11 * DK });
+      expect(kopuk).toContain(y('denemeUzak.bekliyorKopuk', son(12)));
+      const gecti = kart(dil, { at: SIMDI, sayilar: SAYILAR }, [], { bekleyen: [istek(31)], sonGorulme: SIMDI - 31 * DK });
+      expect(gecti).toContain(y('denemeUzak.bekliyorGecti', son(31)));
+      expect(gecti).not.toContain(y('denemeUzak.bekliyorKopuk', son(31)));
+    });
+
+    it('bekleyen sayı isteği bitirme gibi görünmez, geri alınabilir', () => {
+      const html = kart(dil, { at: SIMDI, sayilar: SAYILAR }, [], { bekleyen: [istek(1, DENEME_OZETI.onizle)] });
+      expect(html).not.toContain(y('denemeUzak.bekliyor'));
+    });
+  });
+
+  it('bitince kasanın sonucu ekranın dilinde yazar', () => {
+    useDil.setState({ dil });
+    etkinDiliKur(dil);
+    const deger = { satis: 1, gun: 1, sayim: 2 };
+    const mesaj = cevir('tr', 'sunucu.deneme.bitti', { ...deger, yedek: cevir('tr', 'sunucu.deneme.yedekBulutta') });
+    const html = renderToStaticMarkup(createElement(DenemeBitti, { sonuc: { id: 'k1', tur: 'deneme.bitir', ozet: DENEME_OZETI.bitir, kim: '', at: SIMDI, durum: 'uygulandi', mesaj, bitti: SIMDI } }));
+    expect(html).toContain(y('denemeUzak.bitti'));
+    expect(html).toContain(y('sunucu.deneme.bitti', { ...deger, yedek: y('sunucu.deneme.yedekBulutta') }));
+  });
+});
+
+/** Kasanın ve bulutun bu komut için yazabildiği bütün cümleler: ad, sonuç, ret, kesinti, iptal */
+const CUMLELER = [
+  DENEME_OZETI.onizle,
+  DENEME_OZETI.bitir,
+  'Sayılar geldi: 1 satış ve 1 gün silinecek, 2 sayım kalacak; henüz hiçbir şey silinmedi',
+  'Deneme bitti, gerçek kullanım başladı: 1 satış ve 1 gün silindi, 2 sayım kaldı. Yedek kasada, bulut kopyasının gittiği doğrulanamadı. Rafta bir kez kontrol edilecek ürün: 3',
+  'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin',
+  'Denemeyi bitirme isteği eskidi: 30 dakika içinde kasaya ulaşmadı',
+  'Bu işlem daha önce işlendi ya da çok eski',
+  'İşlemin zamanı ileride: kasanın saati yanlış olabilir',
+  'Kasada uzaktan yönetim kapalı',
+  'Yalnız görme yetkisi olan üye değişiklik yapamaz',
+  'Denemeyi uzaktan yalnız sahip bitirir',
+  'Kasada beklenmeyen bir hata oluştu',
+  'İşlem uygulanamadı (500)',
+  'İmza tutmadı: işlem başka bir şubenin kasası için gönderilmiş; bu kasada uygulanmadı',
+  'İmza tutmadı: işlem bu kasa için AsilPOS Uzaktan’dan gelmiyor ya da kasanın anahtarı farklı',
+  'İptal eden: sahip@ornek.com',
+  'Sahip iptal etti',
+  ...(['hata.day_open.deneme', 'hata.stok_yok', 'hata.panel_eski', 'hata.sayim_ayrintisi', 'hata.sayilar_degisti', 'hata.liste_gorulmedi', 'hata.sayilar_eski', 'hata.sube_adi_tutmadi', 'hata.patron_ornek_pin', 'hata.ilk_personel_bekliyor', 'hata.yarim_gecis', 'hata.silme_geri_alindi', 'hata.yedek.alinamadi', 'hata.deneme.zatenBasladi', 'hata.deneme.patronBitirir'] as const).map((k) => cevir('tr', k)),
+];
+
+describe('komutun bütün cümleleri okuyanın dilinde', () => {
+  const enT = (k: Parameters<typeof cevir>[1], d?: Record<string, string | number>) => cevir('en', k, d);
+  const g = (durum: string, mesaj: string | null, ozet: string = DENEME_OZETI.bitir) => ({ tur: 'deneme.bitir', durum, ozet, mesaj }) as Parameters<typeof sonucDuyurusu>[0];
+
+  it('Geçmiş ve bildirim İngilizcede Türkçe söz taşımaz, Türkçede metin olduğu gibi', () => {
+    for (const m of CUMLELER) {
+      expect(gecmisMetni('deneme.bitir', m, 'tr')).toBe(m);
+      const en = gecmisMetni('deneme.bitir', m, 'en');
+      expect(en, m).not.toBe(m);
+      expect(en.replace('AsilPOS Uzaktan', ''), m).not.toMatch(/[çğıöşüÇĞİÖŞÜ]|Yedek|Rafta|Hesap/);
+      for (const durum of ['reddedildi', 'uygulandi']) expect(sonucDuyurusu(g(durum, m), enT, undefined, 'en')!.bildirim.replace('AsilPOS Uzaktan', ''), m).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
+    }
+    // Öteki işlemlerin metni sunucunun yazdığı gibi kalır
+    expect(gecmisMetni('urun.satis', 'Kasada uzaktan yönetim kapalı', 'en')).toBe('Kasada uzaktan yönetim kapalı');
+  });
+
+  it('uygulanan bitirmenin bildirimi isteğin adını değil sonucu söyler ve daha uzun kalır', () => {
+    const mesaj = CUMLELER[3]!;
+    expect(sonucDuyurusu(g('uygulandi', mesaj))).toMatchObject({ ton: 'ok', bildirim: mesaj, duyuru: mesaj });
+    expect(sonucDuyurusu(g('uygulandi', mesaj))!.sure).toBeGreaterThan(4000);
+    expect(denemeyiBitirdi(g('uygulandi', mesaj))).toBe(true);
+    expect(denemeyiBitirdi(g('uygulandi', CUMLELER[2]!, DENEME_OZETI.onizle))).toBe(false);
+    expect(denemeyiBitirdi(g('reddedildi', mesaj))).toBe(false);
+  });
+
+  it('sayı 1 iken tekil', () => {
+    const bir = Object.fromEntries(['sayim', 'malKabul', 'cikis', 'transfer', 'urun', 'adet', 'adisyon', 'odeme', 'iade', 'gun', 'hareket', 'n'].map((x) => [x, '1']));
+    expect(cevir('en', 'deneme.stoklu.kalan', bir)).toBe('1 count, 1 goods receipt, 1 stock exit, 1 transfer · 1 piece in 1 product');
+    expect(cevir('en', 'deneme.stoklu.silinen', bir)).toBe('1 sale, 1 payment, 1 return, 1 business day and Z report, 1 cash movement');
+    expect(cevir('en', 'deneme.stoklu.degisecek', bir)).toContain('1 product will');
+    expect(cevir('en', 'deneme.stoklu.bakilacak', bir)).toBe('Check 1 product on the shelf once.');
   });
 });

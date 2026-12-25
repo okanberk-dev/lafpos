@@ -1,12 +1,13 @@
 import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
-import { GUN_SONU_OMRU_MS } from '@shared/kontrol';
+import { GUN_SONU_OMRU_MS, type KontrolGecmisi } from '@shared/kontrol';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
 import { Badge, Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { DENEME_YERI } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { useKapi } from '@/lib/profilKapisi';
 import { toast } from '@/lib/toast';
@@ -14,7 +15,7 @@ import { BekliyorRozeti, KasaGuncelDegil, NEDEN, NOT, type SekmeProps, useYoneti
 import { acilisNedeni, denemeNedeni, genelNeden, gunSonuNedeni, iptalNedeni, islemNedeni, kapanisNedenleri, ikizDuzeltmeNedeni, ikizNedeni, menuPanelNedeni, niyetKilidi, sonNiyet, sonNiyetKomutu } from './yardimci';
 import { AcilisKarti, KapanisKarti } from './KasaGunAyarlari';
 import { MenuKaynagiKarti } from './MenuKaynagiKarti';
-import { DenemeKarti } from './DenemeKarti';
+import { DenemeBitti, DenemeKarti } from './DenemeKarti';
 import { IkizKarti } from './IkizKarti';
 import { SurumBolumu } from './SurumBolumu';
 import { PaketAnahtarKarti } from './PaketAnahtarKarti';
@@ -29,7 +30,7 @@ import { PaketAnahtarKarti } from './PaketAnahtarKarti';
  * mağazada servis modu (masa kapısı; mağaza self serviste, kasa `ayar.servis`'i reddeder), paket servis anahtarları
  * (paket platformları) ve yerel ikizler (site) yok. "Tümü"de ve profilsiz kasada kartlar bugünkü gibi
  */
-export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl, dukkan }: SekmeProps) {
+export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geriAl, dukkan, denemeSonucu }: SekmeProps & { denemeSonucu?: KontrolGecmisi | null }) {
   const [secim, setSecim] = useState<ServiceMode | null>(null);
   const [bekle, setBekle] = useState(false);
   // UG1 (sahibin kararı: varsayılan iptal): açık adisyon kalmışsa gün sonundan önce iptal edilsin mi
@@ -185,7 +186,12 @@ export function KasaSekmesi({ panel, durum, genel, neden, bekleyen, gonder, geri
       )}
       <p className="px-5 py-4 text-sm text-muted">{t('kontrol.gunSonu.not')}</p>
     </Card>
-    {denemeN && <DenemeKarti panel={panel} deneme={durum.deneme} nedenler={denemeN} genel={genel} simdi={now} gonder={gonder} />}
+    {(denemeSonucu || denemeN) && (
+      // Kabuğun deneme şeridindeki düğme buraya getirir (KontrolPage)
+      <div id={DENEME_YERI} tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none">
+        {denemeSonucu ? <DenemeBitti sonuc={denemeSonucu} /> : denemeN && <DenemeKarti panel={panel} deneme={durum.deneme} nedenler={denemeN} genel={genel} simdi={now} gonder={gonder} geriAl={geriAl} />}
+      </div>
+    )}
     {acilis && <AcilisKarti gun={durum.gun ?? null} neden={acilis.neden} gonder={gonder} />}
     {kapanisN && durum.kapanis && <KapanisKarti kapanis={durum.kapanis} nedenler={kapanisN} gonder={gonder} bekleyenVar={bekleyenKapanis} />}
     {menuN && durum.menu && <MenuKaynagiKarti menu={durum.menu} nedenler={menuN} gonder={gonder} />}

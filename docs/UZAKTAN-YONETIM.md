@@ -200,6 +200,16 @@ Bulut kuyruğa almadan önce bakar: sahip (403), kasanın türü bildirmesi (`ka
 (`sube_adi_tutmadi`). Kasa hepsine kendisi yeniden bakar ve sayıları yeniden hesaplar. Kart AsilPOS Uzaktan › Kasa'da gün sonu
 kartının altındadır, yalnız sahipte ve yalnız türü bildiren kasada; sonuç Geçmiş'te. Stoğu da silen yol Uzaktan'da yoktur.
 
+- **Deneme şeridi:** şeritteki "Denemeyi bitir" Uzaktan'da bu kartı açar (`/uzaktan-yonetim?sekme=kasa#deneme`). Denemeyi
+  oradan bitiremeyen üyede düğme çizilmez, şeridin yazısı kalır. Kasada şerit değişmez.
+- **Beklerken:** istek yalnız 30 dakika geçerlidir. Formun yerinde isteğin son anı ve **Geri al** durur; kasanın bağlantısı
+  koptuysa isteğin yolda olduğu ve bu sürede bağlanan kasada uygulanacağı yazar. Sayfanın üstü, çevrimdışı uyarısı ve Geçmiş
+  de bu istek için 24 saat değil 30 dakika der.
+- **Bitince:** bildirim kasanın sonucunu söyler; Kasa sekmesinde kartın yerinde "Deneme bitti" ve sonuç, sayfadan çıkılana dek durur.
+- **Dil:** bu işlemin Geçmiş'teki adı, sonucu, reddi ve iptali okuyanın dilindedir (`sunucu.deneme.*`; kayıt Türkçe kalır).
+- **Yarıda kalırsa:** kasa silmeyi işledikten sonra sonucunu yazamadan kapanırsa, yeniden açılınca komutu denetim satırından
+  tanır ve uygulandı diye, sonucuyla bildirir. Silmeden önce kapandıysa hiçbir şey silinmemiştir ve sonuç "yarıda kaldı" olur.
+
 ### Yerel ikizler (MARINA-İKİZ, 0.16.0)
 
 `menu.ikiz` (`{ islem: 'dene' | 'uygula' | 'geri'; iz?: string }`, sahip ve yönetici, yalnız kasa bağlıyken, 30 dakikalık ömür):

@@ -76,7 +76,7 @@ import { etkinKodsuzOranBelirsiz, etkinVergiKodlari, etkinVergiOranlari, etkinVe
 import { identity } from './merkez';
 import { panelMenuUzaktanOzeti } from './panel-menu';
 import { ikizUzaktanOzeti } from './menu-ikiz';
-import { denemeOzeti, uzaktanBitirilir } from '../services/deneme-uzaktan';
+import { bitirilenSonuc, denemeOzeti, uzaktanBitirilir } from '../services/deneme-uzaktan';
 
 /**
  * Uzaktan yönetim, kasa tarafı (docs/UZAKTAN-YONETIM.md; sözleşme shared/kontrol.ts). Merkez nabzı (sync/merkez.ts)
@@ -376,7 +376,7 @@ interface Istek {
 }
 
 /** Komutun karşılığı olan uç: kasadaki yönetim ekranının kullandığı uç ve gövde (docs/UZAKTAN-YONETIM.md tablosu) */
-function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
+function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null, komut: string): Istek {
   const id = (v: { id: string }) => encodeURIComponent(v.id);
   switch (tur) {
     case 'personel.ekle': {
@@ -518,7 +518,7 @@ function istekOf(tur: KomutTuru, veri: KomutVerisi, pin: string | null): Istek {
     case 'deneme.bitir': {
       // Mağazanın denemesini stoğu koruyarak bitirme: kasanın aynı önizlemesi ve aynı bitirmesi, yalnız bu kimliğe açık uçtan
       const { islem, ...govde } = veri as DenemeBitir;
-      return { method: 'POST', yol: `/api/admin/deneme/uzaktan/${islem}`, govde };
+      return { method: 'POST', yol: `/api/admin/deneme/uzaktan/${islem}`, govde: islem === 'bitir' ? { ...govde, komut } : govde };
     }
     case 'platform.ikiz': {
       // Yerel ikizin paket eşlemeleri siteli kopyaya (Yönetim › Paket platformları › Ürün eşleme'nin yetkisiyle): tek işlem,
@@ -706,6 +706,9 @@ function imzaAlarmi(n: number) {
 
 type Islem = 'yeni' | 'imza' | null;
 
+/** Uygulanırken kapanan kasanın komutu */
+const YARIDA = 'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin';
+
 /** Tek komut; dönüş: yeni sonuç yazıldı mı (`imza`: imzası tutmadı), null: bildirilecek bir şey yok */
 async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   if (!isRecord(raw)) return null;
@@ -746,6 +749,12 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   // Aynı komut ikinci kez uygulanmaz: sonucu bildirilmediyse bekler, bildirildiyse yeniden bildirilir (bulut kapatsın)
   if (bilinen) {
     if (bekliyor) return null;
+    // Denemeyi bitirip sonucunu yazamadan kapanan kasa: silme işlenmiştir, reddedildi denmez
+    const bitti = bilinen.mesaj === YARIDA && d.tur === 'deneme.bitir' ? bitirilenSonuc(id) : null;
+    if (bitti) {
+      bitir(id, 'uygulandi', bitti.mesaj, bitti.at, when, bilinen.ozet ?? yerelOzet(d.tur, d.veri));
+      return 'yeni';
+    }
     sonucYaz({ id, durum: bilinen.durum, mesaj: bilinen.mesaj, at: bilinen.at, ...(bilinen.ozet ? { ozet: bilinen.ozet } : {}) });
     return 'yeni';
   }
@@ -757,6 +766,9 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   };
   // Listeden düşmüş (500'den eski) komut yeniden gelirse: tekrar sayılır
   if (when <= taban()) return red('Bu işlem daha önce işlendi ya da çok eski');
+  // Denemeyi bitirme de yalnız taze gelirse: saatler sonra ulaşan istek o arada yapılmış satışları silmesin. Genel sürenin
+  // önünde: ret her zaman bu isteğin kendi süresini söyler
+  if (d.tur === 'deneme.bitir' && now - when > GUN_SONU_OMRU_MS) return red('Denemeyi bitirme isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
   if (now - when > KOMUT_OMRU_MS) return red('Süresi doldu: 24 saat içinde kasaya ulaşmadı');
   // Gün sonu yalnız taze gelirse ve istendiği gün hâlâ açıksa: çevrimdışı kasaya gece verilen istek ertesi sabah ulaşıp
   // o arada açılan (ya da yeniden açılan) günü sayımsız kapatıyordu (inceleme, 23 Kas 2026). Açılış anı kasanın,
@@ -775,8 +787,6 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
   if (d.tur === 'menu.panel' && now - when > GUN_SONU_OMRU_MS) return red('Menü isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
   // Yerel ikizler de yalnız taze gelirse: saatler sonra ulaşan uygulama beklenmedik bir anda menüyü değiştirmesin
   if (d.tur === 'menu.ikiz' && now - when > GUN_SONU_OMRU_MS) return red('İkiz isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
-  // Denemeyi bitirme de yalnız taze gelirse: saatler sonra ulaşan istek o arada yapılmış satışları silmesin
-  if (d.tur === 'deneme.bitir' && now - when > GUN_SONU_OMRU_MS) return red('Denemeyi bitirme isteği eskidi: 30 dakika içinde kasaya ulaşmadı');
   if (when - now > SAAT_PAYI_MS) return red('İşlemin zamanı ileride: kasanın saati yanlış olabilir');
   if (getSettings().remoteControl === false) return red('Kasada uzaktan yönetim kapalı');
   // Rol kapısı kasada da: bulutun gördüğü özet eski olabilir (kuyrukta bekleyen rol değişikliği, yeni patron). Hedefin
@@ -815,7 +825,7 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
     if (!isValidPin(pin)) return red('PIN 4-6 haneli rakam olmalı');
   }
   // Önce "işlendi" yazılır: kasa uygulama sırasında kapanırsa komut ikinci kez uygulanmaz (en çok bir kez)
-  islenenYaz({ id, durum: 'reddedildi', mesaj: 'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin', at: now, komutAt: when, ozet });
+  islenenYaz({ id, durum: 'reddedildi', mesaj: YARIDA, at: now, komutAt: when, ozet });
   let sonuc: { ok: boolean; mesaj: string };
   try {
     const kimlik = uye === 'sahip' ? 'sahip' : 'yonetici';
@@ -823,12 +833,15 @@ async function komutIsle(raw: unknown, now: number): Promise<Islem> {
     const once = d.tur === 'gun.sonu' && (d.veri as GunSonu).acik === 'iptal' ? await acikAdisyonlariIptal(by, kimlik, (d.veri as GunSonu).not) : null;
     if (once && !once.ok) sonuc = once;
     else {
-      sonuc = await uygula(by, kimlik, istekOf(d.tur, d.veri, pin), (text) => basariMesaji(d.tur, d.veri, text));
+      sonuc = await uygula(by, kimlik, istekOf(d.tur, d.veri, pin, id), (text) => basariMesaji(d.tur, d.veri, text));
       if (once?.mesaj) sonuc = sonuc.ok ? { ok: true, mesaj: `Gün sonu alındı; ${once.mesaj}` } : { ok: false, mesaj: `${sonuc.mesaj}. ${once.mesaj}` };
     }
   } catch {
     sonuc = { ok: false, mesaj: 'Kasada beklenmeyen bir hata oluştu' };
   }
+  // Silme işlendikten sonra çıkan hata da ret değildir
+  const bitti = !sonuc.ok && d.tur === 'deneme.bitir' ? bitirilenSonuc(id) : null;
+  if (bitti) sonuc = { ok: true, mesaj: bitti.mesaj };
   const mesaj = temizle(sonuc.mesaj, pin);
   bitir(id, sonuc.ok ? 'uygulandi' : 'reddedildi', mesaj, Date.now(), when, ozet);
   if (!sonuc.ok) redKaydi(id, by, ozet, mesaj);

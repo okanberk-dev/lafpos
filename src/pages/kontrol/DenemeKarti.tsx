@@ -1,6 +1,7 @@
-import { PackageCheck, Trash2 } from 'lucide-react';
+import { CircleCheck, Clock3, PackageCheck, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { DENEME_SAYI_OMRU_MS, type DenemeBitir, type DenemeOnizlemesi, type DenemeSayilari, type KontrolPaneli, SUBE_ADI_EN_COK, subeAdiBaslar, subeAdiTutar } from '@shared/kontrol';
+import { DENEME_SAYI_OMRU_MS, type DenemeBitir, type DenemeOnizlemesi, type DenemeSayilari, GUN_SONU_OMRU_MS, type KontrolGecmisi, type KontrolPaneli, SUBE_ADI_EN_COK, subeAdiBaslar, subeAdiTutar } from '@shared/kontrol';
+import { fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Toggle } from '@/components/ui/Field';
 import { Card, Notice } from '@/components/ui/misc';
@@ -8,20 +9,21 @@ import { errorMessage, hataCevirisi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDilDegeri } from '@/lib/dil';
 import { sayi, tarihSaat } from '@/lib/rapor-bicim';
-import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT, type SekmeProps, useYonetimT } from './ortak';
+import { bekleyenBitirme, gecmisMetni, kasaCevrimici } from './yardimci';
 
 /**
  * Mağazanın denemesini uzaktan bitirme (`deneme.bitir`; yardimci.ts `denemeNedeni`: yalnız sahipte ve kasa bildiriyorsa).
  * "Sayıları getir" hiçbir şeyi silmez: kasa bitirmeyi dener, geri alır, sayıları özetine koyar. Bitirme görülen sayıların
  * izi ve yazılan şube adıyla gider; kasa yeniden hesaplar, sayı değiştiyse hiçbir şey silmez. Stoğu da silen yol burada
- * yoktur. İşaret ve yazılan ad önizlemenin izine bağlıdır: yeni sayılar gelince ikisi de düşer
+ * yoktur. İşaret ve yazılan ad önizlemenin izine bağlıdır: yeni sayılar gelince ikisi de düşer. Bitirme isteği beklerken
+ * formun yerinde isteğin durumu durur: süresi, kasanın bağlantısı koptuysa yine de uygulanabileceği ve Geri al
  */
-export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder }: { panel: KontrolPaneli; deneme?: DenemeOnizlemesi; nedenler: { getir: string | null; bitir: string | null }; genel: string | null; simdi: number; gonder: SekmeProps['gonder'] }) {
+export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder, geriAl }: { panel: KontrolPaneli; deneme?: DenemeOnizlemesi; nedenler: { getir: string | null; bitir: string | null }; genel: string | null; simdi: number; gonder: SekmeProps['gonder']; geriAl: SekmeProps['geriAl'] }) {
   const t = useYonetimT();
   const dil = useDilDegeri();
-  const [bekle, setBekle] = useState<DenemeBitir['islem'] | null>(null);
+  const [bekle, setBekle] = useState<DenemeBitir['islem'] | 'geriAl' | null>(null);
   const [giris, setGiris] = useState({ iz: '', gordum: false, ad: '' });
   const s = deneme?.sayilar;
   const { gordum, ad } = s && giris.iz === s.iz ? giris : { gordum: false, ad: '' };
@@ -29,7 +31,9 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder }: {
   // Engel kasanın o anki yanıtıdır: ömrü geçince şimdiki durum gibi yazılmaz, yalnız son isteğin reddi kalır
   const engel = deneme && simdi - deneme.at <= DENEME_SAYI_OMRU_MS ? deneme.engel : undefined;
   const son = panel.gecmis.find((k) => k.tur === 'deneme.bitir');
-  const ret = son?.durum === 'reddedildi' && son.mesaj !== engel?.metin ? son : null;
+  const bekleyen = panel.bekleyen?.find((k) => k.tur === 'deneme.bitir');
+  const ret = !bekleyen && son?.durum === 'reddedildi' && son.mesaj !== engel?.metin ? son : null;
+  const bitirme = bekleyenBitirme(panel);
   const hazir = !!s && !nedenler.bitir;
   const eksik = !hazir ? null : s.gorulmeli && !gordum ? t('denemeUzak.onceListe') : subeAdiTutar(ad, deneme?.sube) ? null : t('denemeUzak.onceAd');
   const tamam = hazir && !eksik;
@@ -49,6 +53,25 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder }: {
     }
   };
 
+  const vazgec = async () => {
+    if (bekle || !bekleyen) return;
+    setBekle('geriAl');
+    try {
+      const gecmeyen = await geriAl([bekleyen]);
+      if (gecmeyen.length) toast.warn(t('denemeUzak.geriAlinamadi'));
+      else toast.info(t('denemeUzak.geriAlindi'));
+    } catch (e) {
+      toast.err(errorMessage(e));
+    } finally {
+      setBekle(null);
+    }
+  };
+  const geriAlDugmesi = (
+    <Button variant="secondary" icon={<RotateCcw className="size-4" />} disabled={!!bekle} loading={bekle === 'geriAl'} onClick={() => void vazgec()}>
+      {t('kontrol.geriAl')}
+    </Button>
+  );
+
   return (
     <Card
       title={t('denemeUzak.baslik')}
@@ -60,10 +83,15 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder }: {
       }
     >
       <div className="grid gap-3 p-5">
-        {nedenler.getir && !genel && <p className={NEDEN}>{nedenler.getir}</p>}
+        {nedenler.getir && !genel && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className={cn('min-w-0 flex-[1_1_14rem]', NEDEN)}>{nedenler.getir}</p>
+            {bekleyen && !bitirme && geriAlDugmesi}
+          </div>
+        )}
         {ret?.mesaj && (
           <Notice tone="warn" title={t('denemeUzak.sonRet')}>
-            <p>{sunucuMetni(dil, ret.mesaj)}</p>
+            <p>{gecmisMetni(ret.tur, ret.mesaj, dil)}</p>
             <p className="tabular mt-1 text-[13px]">{tarihSaat(ret.bitti ?? ret.at, dil)}</p>
           </Notice>
         )}
@@ -77,29 +105,67 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder }: {
           <>
             <p className={cn('tabular', NOT)}>{t('denemeUzak.an', { an: tarihSaat(deneme.at, dil) })}</p>
             <Sayilar s={s} />
-            {s.gorulmeli && <Toggle block checked={gordum} disabled={!hazir} onChange={(v) => yaz({ gordum: v })} label={t('deneme.stoklu.gordum')} hint={t('deneme.stoklu.gordumIpucu')} />}
-            <form
-              className="grid gap-3 border-t border-[var(--admin-divider)] pt-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (tamam) void iste({ islem: 'bitir', iz: s.iz, ...(gordum ? { gordum: true } : {}), onay: ad.trim() });
-              }}
-            >
-              <Field label={t('denemeUzak.onay', { sube: deneme.sube })} hint={t('denemeUzak.geriYok')} error={subeAdiBaslar(ad, deneme.sube) ? null : t('denemeUzak.adTutmuyor')}>
-                <Input value={ad} disabled={!hazir} onChange={(e) => yaz({ ad: e.target.value })} maxLength={SUBE_ADI_EN_COK} autoCorrect="off" spellCheck={false} />
-              </Field>
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" variant="danger" icon={<Trash2 className="size-4" />} disabled={!tamam || !!bekle} loading={bekle === 'bitir'}>
-                  {t('denemeUzak.bitir')}
-                </Button>
-                {bitirNedeni && <p className={cn('min-w-0 flex-1 basis-40', NEDEN)}>{bitirNedeni}</p>}
-              </div>
-            </form>
+            {s.gorulmeli && !bitirme && <Toggle block checked={gordum} disabled={!hazir} onChange={(v) => yaz({ gordum: v })} label={t('deneme.stoklu.gordum')} hint={t('deneme.stoklu.gordumIpucu')} />}
+            {!bitirme && (
+              <form
+                className="grid gap-3 border-t border-[var(--admin-divider)] pt-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (tamam) void iste({ islem: 'bitir', iz: s.iz, ...(gordum ? { gordum: true } : {}), onay: ad.trim() });
+                }}
+              >
+                <Field label={t('denemeUzak.onay', { sube: deneme.sube })} hint={t('denemeUzak.geriYok')} error={subeAdiBaslar(ad, deneme.sube) ? null : t('denemeUzak.adTutmuyor')}>
+                  <Input value={ad} disabled={!hazir} onChange={(e) => yaz({ ad: e.target.value })} maxLength={SUBE_ADI_EN_COK} autoCorrect="off" spellCheck={false} />
+                </Field>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="submit" variant="danger" icon={<Trash2 className="size-4" />} disabled={!tamam || !!bekle} loading={bekle === 'bitir'}>
+                    {t('denemeUzak.bitir')}
+                  </Button>
+                  {bitirNedeni && <p className={cn('min-w-0 flex-1 basis-40', NEDEN)}>{bitirNedeni}</p>}
+                </div>
+              </form>
+            )}
           </>
+        )}
+        {bitirme && (
+          <div className="grid gap-3 border-t border-[var(--admin-divider)] pt-4">
+            <BekleyenBitirme k={bitirme} cevrimici={kasaCevrimici(panel.kasa?.sonGorulme, simdi)} simdi={simdi} />
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="danger" icon={<Trash2 className="size-4" />} disabled>
+                {t('denemeUzak.bitir')}
+              </Button>
+              {geriAlDugmesi}
+            </div>
+          </div>
         )}
       </div>
       <p className={cn('border-t border-[var(--admin-divider)] px-5 py-3', NOT)}>{t('denemeUzak.not')}</p>
     </Card>
+  );
+}
+
+/** Gönderilmiş bitirme isteği: kasa onu yalnız `GUN_SONU_OMRU_MS` içinde uygular, bağlantısı arada kopup gelse de */
+function BekleyenBitirme({ k, cevrimici, simdi }: { k: KontrolGecmisi; cevrimici: boolean; simdi: number }) {
+  const t = useYonetimT();
+  const son = k.at + GUN_SONU_OMRU_MS;
+  const d = { dk: GUN_SONU_OMRU_MS / 60_000, son: fmtTime(son) };
+  const gecti = simdi > son;
+  return (
+    <Notice tone={cevrimici && !gecti ? 'info' : 'warn'} icon={<Clock3 />} title={t('denemeUzak.bekliyor')} role="status">
+      <p className="tabular">{gecti ? t('denemeUzak.bekliyorGecti', d) : cevrimici ? t('denemeUzak.bekliyorMetin', d) : t('denemeUzak.bekliyorKopuk', d)}</p>
+    </Notice>
+  );
+}
+
+/** Deneme bitti: kart kalkınca yerinde kasanın sonucu durur, sayfadan çıkılana dek (KontrolPage) */
+export function DenemeBitti({ sonuc }: { sonuc: KontrolGecmisi }) {
+  const t = useYonetimT();
+  const dil = useDilDegeri();
+  return (
+    <Notice tone="success" icon={<CircleCheck />} title={t('denemeUzak.bitti')}>
+      {sonuc.mesaj && <p>{gecmisMetni(sonuc.tur, sonuc.mesaj, dil)}</p>}
+      <p className="tabular mt-1 text-[13px]">{tarihSaat(sonuc.bitti ?? sonuc.at, dil)}</p>
+    </Notice>
   );
 }
 
@@ -117,6 +183,7 @@ function Sayilar({ s }: { s: DenemeSayilari }) {
         <p className="tabular">{t('deneme.stoklu.kalan', { sayim: n(kalan.sayim), malKabul: n(kalan.malKabul), cikis: n(kalan.cikis), transfer: n(kalan.transfer), urun: n(kalan.urun), adet: n(kalan.adet) })}</p>
         <p className="tabular mt-1">{t('deneme.stoklu.oteki', { musteri: n(kalan.musteri) })}</p>
         {ek.rezervasyon > 0 && <p className="tabular mt-1">{t('deneme.stoklu.rezervasyon', { sayi: n(ek.rezervasyon) })}</p>}
+        <p className="mt-1">{t('denemeUzak.acikSayim')}</p>
       </Notice>
       {silinecek ? (
         <Notice tone="danger" icon={<Trash2 />} title={t('deneme.stoklu.silinir')}>

@@ -1388,6 +1388,8 @@ yedek ve tek işlem aynen çalışır; bir adım tutmazsa hiçbir şey silinmez.
 
 - **Uçlar:** `POST /api/admin/deneme/uzaktan/onizle` ve `.../bitir` yalnız süreç içi isteğin sahip kimliğine açıktır (kasadaki
   hesaplar ve ağ 403 / 401 alır). `bitir-stoklu`, `temiz-baslangic`, `deneme/bitir`, gün silme ve `purgeReal` o kimliği reddeder.
+- **Ladmin kapısı** (§4d, 409 `ladmin_gerekli`) kasadaki pencerenindir ve orada aynen durur. Uzaktan yolda
+  bakılmaz: onu sahibin imzalı komutu açar, kapının istediği giriş uzaktan yapılamaz.
 - **Kimse dışarıda kalmaz:** uzaktan yeni PIN verilmez. Bitince PIN'i örnek olmayan en az bir açık patron hesabı kalmayacaksa
   409 `patron_ornek_pin` (önce Ekip'ten PIN değiştirilir); panelden gelen ilk patron PIN'i örnek PIN'li patron hesabını bekliyorsa
   409 `ilk_personel_bekliyor`. Önizleme kapanacak öbür hesapları adıyla yazar.
@@ -1397,7 +1399,8 @@ yedek ve tek işlem aynen çalışır; bir adım tutmazsa hiçbir şey silinmez.
 - **Yedek:** kasadaki doğrulanmış yedek (`deneme-oncesi`) şarttır. Bulut yedeği kuruluysa aynı dosya silmeden önce buluta da
   yüklenir (en çok 2 dakika beklenir); gitmesi şart değildir, sonuç gidip gitmediğini söyler.
 - **Kayıt:** denetim satırları "Uzaktan (e-posta)" adını, sayıları ve yedeğin adını taşır. Sonuç iletisi silinen satış ve günü,
-  kalan sayımı ve yedeğin yerini yazar.
+  kalan sayımı ve yedeğin yerini yazar. `deneme.bitir` satırı komutun kimliğini de taşır (`entity: 'kontrol'`, `entityId`) ve
+  silmeyle aynı işlemde yazılır: sonucunu yazamadan kapanan kasa komutu bundan tanır, uygulandı diye bildirir.
 - **Yapılmayan:** uzaktan yedek geri yükleme, kafenin denemesini uzaktan bitirme, tek deneme gününü uzaktan silme.
 
 **Temiz başlangıç (0.112.0):** `POST /api/admin/deneme/temiz-baslangic` (`server/services/deneme-temiz.ts`), mağazanın stoğunu

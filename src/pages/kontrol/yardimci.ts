@@ -2,6 +2,7 @@ import {
   durumGecerli,
   type GecmisDurumu,
   type GecmisTuru,
+  DENEME_OZETI,
   DENEME_SAYI_OMRU_MS,
   GUN_SONU_OMRU_MS,
   KOMUT_OMRU_MS,
@@ -35,6 +36,7 @@ import type { BootstrapDTO } from '@shared/types';
 import { satistaGorunur, siteMenuIdOf } from '@shared/urun-kaynagi';
 import { tarihSaat } from '../../lib/rapor-bicim';
 import { REMOTE_STALE_MS } from '../../lib/remote';
+import { sunucuMetni } from '../../lib/sunucu-metni';
 
 /**
  * Uzaktan yönetim ekranının saf yardımcıları (tests/kontrol-arayuz.test.ts): sekmeler, PIN denetimi, rol kapısı
@@ -777,6 +779,15 @@ export function denemeNedeni(p: Panel & { bekleyen?: Pick<KontrolGecmisi, 'tur'>
   return { getir, bitir };
 }
 
+/** Kuyrukta bekleyen bitirme isteği (sayı isteği değil): kart süresini ve geri almayı söyler, 24 saat sözü verilmez */
+export const bekleyenBitirme = (p: { bekleyen?: KontrolGecmisi[] }): KontrolGecmisi | undefined => p.bekleyen?.find((b) => b.tur === 'deneme.bitir' && b.ozet === DENEME_OZETI.bitir);
+
+/** Uygulanmış bitirme: kart kalkar, Kasa sekmesi sayfadan çıkılana dek sonucu yazar */
+export const denemeyiBitirdi = (g: Pick<KontrolGecmisi, 'tur' | 'durum' | 'ozet'>): boolean => g.tur === 'deneme.bitir' && g.durum === 'uygulandi' && g.ozet === DENEME_OZETI.bitir;
+
+/** Geçmiş satırının metni: `deneme.bitir`in adı, sonucu, reddi ve iptali ekranın dilinde; öteki işlemlerinki sunucunun yazdığı gibi */
+export const gecmisMetni = (tur: GecmisTuru, metin: string, dil: Dil): string => (tur === 'deneme.bitir' ? sunucuMetni(dil, metin) : metin);
+
 /**
  * Kapanış saati ve otomatik gün sonu (KASA-24S): kartın görünüp görünmediği ve iki kısmın nedeni. Kasa `ayar.kapanis`'i
  * bildirmiyorsa (eski kasa) ya da özette ayar yoksa kart hiç görünmez (null). Kapanış saatini sahip ve yönetici, otomatik
@@ -985,24 +996,33 @@ export const TURKCE_DUYURULAN: ReadonlySet<GecmisTuru> = new Set<GecmisTuru>(['p
 /** İşlemin duyurusunun çevirisi: hesap ekranının komutu hesabın dilinde, öteki ekranın dilinde */
 export const duyuruCevirisi = (tur: GecmisTuru, t: Ceviri, hesapT: Ceviri = TR): Ceviri => (TURKCE_DUYURULAN.has(tur) ? hesapT : t);
 
+/** Denemenin sonucu uzun bir cümledir ve kart kalkmıştır: bildirimi öteki başarılardan uzun kalır */
+const DENEME_SONUCU_MS = 12_000;
+
 /**
  * Kuyruktan düşen işlemin kasadaki sonucu: bildirim ve ekran okuyucunun duyurusu (iptal ve sonucu bilinmeyen sessiz).
- * Komut özeti ve kasanın ret iletisi sunucunun yazdığı metindir, olduğu gibi
+ * Komut özeti ve kasanın ret iletisi sunucunun yazdığı metindir, olduğu gibi; yalnız `deneme.bitir`inki ekranın dilinde
+ * (`dil`) ve uygulanınca isteğin adı yerine kasanın sonucuyla
  */
-export function sonucDuyurusu(g: Pick<KontrolGecmisi, 'tur' | 'durum' | 'ozet' | 'mesaj'>, t: Ceviri = TR, hesapT: Ceviri = TR): { ton: 'ok' | 'err'; bildirim: string; duyuru: string } | null {
+export function sonucDuyurusu(g: Pick<KontrolGecmisi, 'tur' | 'durum' | 'ozet' | 'mesaj'>, t: Ceviri = TR, hesapT: Ceviri = TR, dil: Dil = 'tr'): { ton: 'ok' | 'err'; bildirim: string; duyuru: string; sure?: number } | null {
   const d = duyuruCevirisi(g.tur, t, hesapT);
+  const ozet = gecmisMetni(g.tur, g.ozet, dil);
   if (g.durum === 'reddedildi') {
-    const metin = `${d('kontrol.sonuc.reddedildi', { ozet: g.ozet })}${g.mesaj ? `. ${g.mesaj}` : ''}`;
+    const metin = `${d('kontrol.sonuc.reddedildi', { ozet })}${g.mesaj ? `. ${gecmisMetni(g.tur, g.mesaj, dil)}` : ''}`;
     return { ton: 'err', bildirim: metin, duyuru: metin };
   }
-  if (g.durum === 'uygulandi') return { ton: 'ok', bildirim: d('kontrol.sonuc.kasadaUygulandi', { ozet: g.ozet }), duyuru: d('kontrol.sonuc.uygulandi', { ozet: g.ozet }) };
+  if (g.tur === 'deneme.bitir' && g.durum === 'uygulandi' && g.mesaj) {
+    const sonuc = gecmisMetni(g.tur, g.mesaj, dil);
+    return { ton: 'ok', bildirim: sonuc, duyuru: sonuc, sure: DENEME_SONUCU_MS };
+  }
+  if (g.durum === 'uygulandi') return { ton: 'ok', bildirim: d('kontrol.sonuc.kasadaUygulandi', { ozet }), duyuru: d('kontrol.sonuc.uygulandi', { ozet }) };
   return null;
 }
 
-/** Sayfanın duyuruları (KontrolPage): iki yardımcı, hesap ekranlarının işlemi hesabın dilinde olacak biçimde */
-export const hesapDuyurulari = (hesapT: Ceviri) => ({
+/** Sayfanın duyuruları (KontrolPage): iki yardımcı, hesap ekranlarının işlemi hesabın dilinde olacak biçimde; `dil`: ekranın dili */
+export const hesapDuyurulari = (hesapT: Ceviri, dil: Dil = 'tr') => ({
   duyuruCevirisi: (tur: GecmisTuru, t: Ceviri) => duyuruCevirisi(tur, t, hesapT),
-  sonucDuyurusu: (g: Parameters<typeof sonucDuyurusu>[0], t: Ceviri) => sonucDuyurusu(g, t, hesapT),
+  sonucDuyurusu: (g: Parameters<typeof sonucDuyurusu>[0], t: Ceviri) => sonucDuyurusu(g, t, hesapT, dil),
 });
 
 /** Son görülme: "az önce", "12 dk önce", "3 sa önce", bir günden eskisi tarih ve saat */

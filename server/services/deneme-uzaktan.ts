@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { DENEME_LISTE_EN_COK, DENEME_SAYI_OMRU_MS, type DenemeOnizlemesi, denemeOnizlemesiTemiz, SAAT_PAYI_MS, SUBE_ADI_EN_COK, sonucMetniniKisalt, subeAdiTutar } from '@shared/kontrol';
 import { db, schema } from '../db/client';
 import { type AuthUser, uzaktanSahip } from '../lib/auth';
@@ -7,7 +7,7 @@ import { kasaProfili } from '../lib/profil';
 import { getSettings, getSyncState, setSyncState, trainingMode } from '../lib/settings';
 import { merkezBranch } from '../sync/merkez';
 import { realDayCount } from './deneme';
-import { onizleme, type StokluBitirmeSonucu } from './deneme-stoklu';
+import { onizleme, type StokluBitirmeSonucu, type UzaktanKayit } from './deneme-stoklu';
 import { korunacakStok } from './stok';
 
 /**
@@ -40,12 +40,11 @@ function sahipDenetle(user: AuthUser): void {
 }
 
 /** Sayıları çıkarır ve özete koyar; şimdi bitirilemiyorsa nedeni özete girer ve ret döner. Kasanın kayıtları değişmez */
-export function uzaktanOnizle(user: AuthUser, kapi: () => void, now = Date.now()): { mesaj: string } {
+export function uzaktanOnizle(user: AuthUser, now = Date.now()): { mesaj: string } {
   sahipDenetle(user);
   const bas = { at: now, sube: subeAdi() };
   try {
     const { dto, kapanan } = onizleme(user, { uzaktan: true });
-    kapi();
     const { parmak, kalan, silinen, ek, degisen, liste, listeGorulmeli, panelDisi } = dto;
     sakla({
       ...bas,
@@ -78,10 +77,28 @@ export interface UzaktanBitirmeGirdisi {
 }
 
 /** Yedeğin buluttaki kopyası: gitti, gidemedi ya da bulut yedeği kurulu değil */
-export type BulutKopyasi = 'gitti' | 'gitmedi' | 'yok';
+export type BulutKopyasi = UzaktanKayit['bulut'];
+
+/** Sonucun metni. Türkçe kaydedilir; Uzaktan `sunucu.deneme.` anahtarlarıyla ekranın dilinde yazar */
+function sonucMetni(satis: number, gun: number, sayim: number, raf: number, bulut: BulutKopyasi): string {
+  const yedek = { gitti: 'Yedek kasada ve bulutta', gitmedi: 'Yedek kasada, bulut kopyasının gittiği doğrulanamadı', yok: 'Yedek kasada, bulut yedeği kurulu değil' }[bulut];
+  return `Deneme bitti, gerçek kullanım başladı: ${satis} satış ve ${gun} gün silindi, ${sayim} sayım kaldı. ${yedek}${raf ? `. Rafta bir kez kontrol edilecek ürün: ${raf}` : ''}`;
+}
 
 /**
- * Bitirir. `calistir`: kasadaki "Denemeyi bitir"in sırası (retler → açılış kapısı → doğrulanmış yedek → tek işlem;
+ * Bu komut denemeyi bitirdiyse sonucu, bitirmediyse null. Bitirme ve denetim satırı aynı işlemde yazılır: sonucunu
+ * yazamadan kapanan (ya da silmeden sonra hata alan) kasa komutu yeniden uygulamaz, buradan uygulandı diye bildirir
+ */
+export function bitirilenSonuc(komut: string): { mesaj: string; at: number } | null {
+  const a = schema.auditLog;
+  const satir = db.select({ at: a.at, data: a.data }).from(a).where(and(eq(a.action, 'deneme.bitir'), eq(a.entity, 'kontrol'), eq(a.entityId, komut))).get();
+  if (!satir) return null;
+  const d = satir.data as { stok: Pick<NonNullable<StokluBitirmeSonucu['stok']>, 'kalan' | 'silinen' | 'kontrol'>; bulut: BulutKopyasi };
+  return { mesaj: sonucMetni(d.stok.silinen.satis, d.stok.silinen.gun, d.stok.kalan.sayim, d.stok.kontrol.length, d.bulut), at: satir.at };
+}
+
+/**
+ * Bitirir. `calistir`: kasadaki "Denemeyi bitir"in sırası (retler → doğrulanmış yedek → tek işlem;
  * server/routes/admin.ts `stokluBitir`). Sayılar değiştiyse ya da gün açıldıysa eski önizleme düşer: sahip yenisini ister
  */
 export async function uzaktanBitir(
@@ -109,9 +126,5 @@ export async function uzaktanBitir(
   unut();
   const stok = r.sonuc.stok;
   if (r.sonuc.already || !stok) throw conflict(ileti('hata.deneme.zatenBasladi'), 'already_live');
-  const { satis, gun } = stok.silinen;
-  const raf = stok.kontrol.length;
-  const yedek = { gitti: 'Yedek kasada ve bulutta', gitmedi: 'Yedek kasada, bulut kopyasının gittiği doğrulanamadı', yok: 'Yedek kasada, bulut yedeği kurulu değil' }[r.bulut];
-  // Metin Türkçe kaydedilir; Uzaktan `sunucu.deneme.` anahtarlarıyla ekranın dilinde yazar
-  return { mesaj: `Deneme bitti, gerçek kullanım başladı: ${satis} satış ve ${gun} gün silindi, ${stok.kalan.sayim} sayım kaldı. ${yedek}${raf ? `. Rafta bir kez kontrol edilecek ürün: ${raf}` : ''}` };
+  return { mesaj: sonucMetni(stok.silinen.satis, stok.silinen.gun, stok.kalan.sayim, stok.kontrol.length, r.bulut) };
 }

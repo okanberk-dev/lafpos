@@ -795,7 +795,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
       if (son == null || now - son > ONLINE_MS) return fail(409, 'Kasa şu an çevrimdışı: deneme yalnız kasa bağlıyken uzaktan bitirilir. Kasa yeniden bağlanınca deneyin', 'kasa_cevrimdisi');
       const v = d.veri as DenemeBitir;
       if (v.islem === 'bitir') {
-        if (durum.gun) return fail(409, 'Kasada gün açık: önce gün sonunu alın, sonra sayıları yeniden getirin', 'day_open', 'deneme');
+        if (durum.gun) return fail(409, 'Kasada gün açık: önce Kasa sekmesindeki gün sonu kartından gün sonunu alın, sonra sayıları yeniden getirin', 'day_open', 'deneme');
         const o = durum.deneme;
         if (!o?.sayilar || now - o.at > DENEME_SAYI_OMRU_MS + SAAT_PAYI_MS) return fail(409, 'Sayılar eski ya da hiç getirilmedi. Hiçbir şey silinmedi. Sayıları yeniden getirip bakın.', 'sayilar_eski');
         if (o.sayilar.iz !== v.iz) return fail(409, 'Kasadaki sayılar önizlemeden sonra değişti. Hiçbir şey silinmedi. Önizlemeyi yenileyip yeniden bakın.', 'sayilar_degisti');

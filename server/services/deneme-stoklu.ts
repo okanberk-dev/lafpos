@@ -37,6 +37,14 @@ export interface StokluBitirmeGirdisi extends FinishInput {
   gordum?: boolean;
   /** Yalnız AsilPOS Uzaktan'ın iç uçları verir (server/services/deneme-uzaktan.ts): işlemi yapan kasadaki patron değildir */
   uzaktan?: true;
+  /** Yalnız uzaktan yolda: komutun kimliği ve yedeğin bulut kopyası, bitirmenin denetim satırına (aynı işlemde) yazılır */
+  kayit?: UzaktanKayit;
+}
+
+/** Uzaktan bitirmenin izi: sonucu yazılamadan kapanan kasa komutu bundan tanır (deneme-uzaktan.ts `bitirilenSonuc`) */
+export interface UzaktanKayit {
+  komut: string;
+  bulut: 'gitti' | 'gitmedi' | 'yok';
 }
 
 export interface StokluBitirmeSonucu extends FinishResult {
@@ -56,7 +64,8 @@ function kosul(t: Tx | DB, user: AuthUser, input: Pick<StokluBitirmeGirdisi, 'uz
   // Açık günden önce: boşuna gün sonu aldırılmaz. Belgesi olmayan mağazada panelin bilmesi gereken bir devir yoktur
   const engel = say(t, schema.stockDocsApplied) ? stokDevirEngeli() : null;
   if (engel) throw devirReddi(engel);
-  if (getOpenDay(t)) throw conflict(ileti('hata.deneme.acikGun'), 'day_open');
+  // Uzaktan'ın sahibi gün sonunu aynı sayfadaki karttan alır
+  if (getOpenDay(t)) throw conflict(ileti(input.uzaktan ? 'hata.day_open.deneme' : 'hata.deneme.acikGun'), 'day_open');
   if (input.uzaktan) uzaktanKosulu(t, input.purgeReal === true);
   return { finalize: realDayCount(t) > 0 };
 }
@@ -235,6 +244,7 @@ function bitir(t: Tx, user: AuthUser, input: StokluBitirmeGirdisi, backup: strin
     userId: user.id,
     action: 'deneme.bitir',
     severity: 'uyari',
+    ...(input.kayit ? { entity: 'kontrol', entityId: input.kayit.komut } : {}),
     message: `${user.name} denemeyi stoğu koruyarak bitirdi, gerçek kullanım başladı: ${silinen.satis} deneme satışı, ${silinen.odeme} ödeme, ${silinen.iade} iade, ${silinen.gun} gün silindi; ${kalan.sayim} sayım, ${kalan.malKabul} mal kabul, ${kalan.cikis} stok çıkışı, ${kalan.transfer} depo transferi kaldı, ${sonuc.stok.degisen} ürünün adedi değişti; yedek ${backup}${closedUsers.length ? `. Örnek PIN'iyle kalan hesaplar kapatıldı: ${closedUsers.join(', ')}` : ''}${acilisNotu()}`,
     data: {
       ...(finalize ? { finalize: true, purged: sonuc.purged, realDaysLeft: realDayCount(t) } : { deleted: sonuc.deleted }),
@@ -243,6 +253,7 @@ function bitir(t: Tx, user: AuthUser, input: StokluBitirmeGirdisi, backup: strin
       backup,
       closedUsers,
       remoteDays,
+      ...(input.kayit ? { bulut: input.kayit.bulut } : {}),
     },
   });
   return { sonuc, kur, ek, gunler };
