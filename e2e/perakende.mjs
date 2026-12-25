@@ -5766,7 +5766,8 @@ async function musteriEkraniAkisi(browser, server, a, yastik, failures, denetle)
  * ürüne hangi etiketin basılacağı seçilmeden basılmaz, o sırada iki etiketi de adıyla önizlenir; iki yanıt da kendi baytlarını
  * gönderir. "Print"ten hemen sonra okutulan ürün ikinci iş başlatmaz, sonraki listenin ilk ürünü
  * olur. Deneme yazıcısına giden baytlar ortak çizimin (shared/etiket-cizim.ts, etiket-dil.ts) aynısı, ekrandaki önizleme de
- * noktası noktasına o görüntüdür. 38 indirimli ürünlük liste, 320 px ve öbür telefonda, bilgisayarda: bildirim soruyu örtmez,
+ * noktası noktasına o görüntüdür. 320 px ve öbür telefonda, bilgisayarda: boş listeye indirimli ürün okutulunca soru
+ * kaydırmadan ekrandadır, son indirimli ürün listeden çıkınca yanıt unutulur. 38 indirimli ürünlük listede bildirim soruyu örtmez,
  * yanıttan sonra "Print" kaydırmadan ekrandadır, tek satır ürün etiketine çevrilince yalnız o eski fiyatsız basılır; dokunulan satırın önizlemesi ve okutulan ürünün
  * satırı ekrana gelir, "Print"in altındaki neden giderileceği yere götürür; telefonda "Print" kaydırmadan basılır, basınca ve
  * kâğıt bitince işin kartı ekranda kalır. Yanıtı kaybolan baskı, araya başka iş girse de ikinci kez basılmaz
@@ -5960,6 +5961,36 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
     try {
       await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
       await settle(page);
+      adim = 'boş listede okutma';
+      await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
+      // Tek okutma: soru kaydırmadan ekranda (telefonda satırın iki önizlemesi onu yukarı itmez). Ürünün bilgisi gelip satır açıldıktan sonra bakılır
+      const soruEkranda = async (ne) => {
+        await page.getByRole('img', { name: 'Bath Towel: Product label', exact: true }).waitFor({ timeout: 8000 });
+        await page.waitForTimeout(400);
+        if (!(await gorunur('[data-etiket-soru]'))) failures.push(`${where}: ${ne} etiket sorusu ekranda değil`);
+      };
+      await okut(page, HAVLU);
+      await soruEkranda('indirimli ürün okutulunca');
+      adim = 'indirimli ürün listeden çıkınca';
+      // Son indirimli ürün çıkınca yanıt unutulur: sonra okutulan indirimli ürün yanıtlanmış gelmez
+      await okut(page, KUMAS);
+      await page.getByRole('textbox', { name: 'Linen Fabric: number of labels' }).waitFor({ timeout: 8000 });
+      await page.locator('[data-etiket-soru]').getByRole('button', { name: 'Discount label', exact: true }).click({ timeout: 5000 });
+      await page.getByRole('button', { name: 'Bath Towel: remove from the list', exact: true }).click({ timeout: 5000 });
+      await page.locator('[data-etiket-soru]').waitFor({ state: 'detached', timeout: 5000 });
+      await okut(page, HAVLU);
+      await soruEkranda('listeye yeniden giren indirimli üründe');
+      if ((await page.locator('[data-etiket-soru] [aria-pressed="true"]').count()) || (await page.locator('[data-etiket-bas]').isEnabled())) failures.push(`${where}: indirimli ürün listeye yeniden girince soru yanıtlanmış geliyor`);
+      adim = 'son satırın zemini';
+      await page.getByRole('button', { name: 'Linen Fabric: show in the preview', exact: true }).click({ timeout: 5000 });
+      const kose = await page.locator('[data-etiket-listesi]').evaluate((el) => {
+        const [satir, kart] = [el.lastElementChild, el.closest('section')].map((x) => getComputedStyle(x));
+        return [satir.backgroundColor, satir.borderBottomLeftRadius, satir.borderBottomRightRadius, kart.borderBottomLeftRadius].map((x) => (x.endsWith('px') ? parseFloat(x) : x));
+      });
+      if (kose[0] === 'rgba(0, 0, 0, 0)' || kose[1] !== kose[3] - 1 || kose[2] !== kose[1]) failures.push(`${where}: seçili son satırın zemini kartın köşesine oturmuyor (${kose.join(', ')})`);
+      await page.getByRole('button', { name: 'Clear the list', exact: true }).click({ timeout: 5000 });
+      await page.evaluate(() => document.querySelector('.lp-leaf').scrollTo({ top: 0, behavior: 'instant' }));
+      adim = 'ürünler';
       await page.getByRole('button', { name: 'Discounted', exact: true }).click({ timeout: 5000 });
       await page.getByText('38 products are discounted. Which label should print?', { exact: true }).waitFor({ timeout: 8000 });
       if (viewport !== 'bilgisayar') {

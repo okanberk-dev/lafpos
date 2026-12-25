@@ -16,6 +16,7 @@ import {
   etiketleriTamamla,
   etiketListesiniTemizle,
   etiketYaniti,
+  indirimliKalmadiysaUnut,
   turuSecilir,
   useEtiketListesi,
   yanitsizEtiketIstegi,
@@ -100,6 +101,34 @@ describe('etiket listesi', () => {
     etiketYaniti(true);
     etiketCikar('a');
     expect(al()).toEqual({ satirlar: [], yanit: null, secili: null });
+  });
+
+  it('son indirimli ürün listeden çıkınca ya da indirimi bitince yanıt unutulur: sonra okutulan indirimli ürüne yeniden sorulur', () => {
+    const bilgi = (indirimdekiler: string[], ...olagan: string[]) =>
+      new Map<string, { urun: EtiketUrunuDTO | null }>([...indirimdekiler, ...olagan].map((id) => [id, { urun: { fiyat: 189_000, eski: indirimdekiler.includes(id) ? { tutar: 229_000 } : null } as EtiketUrunuDTO }]));
+    etiketEkle('duz');
+    etiketEkle('a');
+    etiketYaniti(true);
+    etiketEskisi('duz', true);
+    indirimliKalmadiysaUnut(bilgi(['a'], 'duz'));
+    expect(al().yanit).toBe(true);
+    // Bilgisi gelmemiş satır indirimli olabilir: beklenir
+    etiketCikar('a');
+    etiketEkle('b');
+    indirimliKalmadiysaUnut(bilgi([], 'duz'));
+    expect(al().yanit).toBe(true);
+    etiketCikar('b');
+    indirimliKalmadiysaUnut(bilgi(['a'], 'duz'));
+    expect(al()).toMatchObject({ yanit: null, satirlar: [{ productId: 'duz', kopya: 1, eski: null }] });
+    // Üründe indirim bitti; fiyatı olmayan ve satıştan kalkan ürün basılmadığından soruyu tutmaz
+    etiketEkle('a');
+    etiketYaniti(false);
+    indirimliKalmadiysaUnut(bilgi([], 'duz').set('a', { urun: null }));
+    expect(al().yanit).toBeNull();
+    // Unutacak bir şey yoksa liste değişmez (ekran yeniden çizilmez)
+    const once = al();
+    indirimliKalmadiysaUnut(bilgi([], 'duz', 'a'));
+    expect(al()).toBe(once);
   });
 
   it('yazıcıya giden satırlar düşer; istek sürerken okutulan kalır ve ona soru yeniden sorulur', () => {

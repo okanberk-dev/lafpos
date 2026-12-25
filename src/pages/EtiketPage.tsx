@@ -31,6 +31,7 @@ import {
   etiketListesiniTemizle,
   etiketSec,
   etiketYaniti,
+  indirimliKalmadiysaUnut,
   useEtiketListesi,
   useKapatilanIs,
   yanitsizEtiketIstegi,
@@ -43,6 +44,15 @@ import { uyar } from '@/lib/okuyucu/uyari-sesi';
 import { toast } from '@/lib/toast';
 
 const gorunureGetir = (el: Element | null | undefined, block: ScrollLogicalPosition) => el?.scrollIntoView({ block, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+
+/** Satır görünür yere gelince soru yaprağın üstünde kalır mı: ikisi birlikte sığmıyor (dar ekranda satırın içinde önizleme var) ya da soru zaten yukarıda */
+function soruyuGizler(satir: Element, soru: Element): boolean {
+  const yaprak = soru.closest('.lp-leaf');
+  if (!yaprak) return false;
+  const [ust, y] = [soru.getBoundingClientRect().top, yaprak.getBoundingClientRect()];
+  // Yaprağın altını basma şeridi örter (scroll-pb); 32: ikisinin kaydırma payları (scroll-mt-4, scroll-my-4)
+  return ust < y.top || satir.getBoundingClientRect().bottom - ust + 32 > y.height - (parseFloat(getComputedStyle(yaprak).scrollPaddingBottom) || 0);
+}
 
 /**
  * Etiket bas (mağaza, `etiket` özelliği): ürün okutulur, aranır ya da toplu eklenir; rulo etiketi kasadaki USB yazıcıdan
@@ -75,6 +85,7 @@ export default function EtiketPage() {
     placeholderData: keepPreviousData,
   });
   const bilgi = useMemo(() => new Map<string, UrunBilgisi>(urunler.data?.etiketler.map((e) => [e.productId, e])), [urunler.data]);
+  useEffect(() => indirimliKalmadiysaUnut(bilgi), [satirlar, bilgi, yanit]);
 
   // Okutma: pencere açıkken ürün eklenmez (kasiyer pencereye bakıyor), kısa bir sözle söylenir
   const okut = async (kod: string) => {
@@ -96,34 +107,38 @@ export default function EtiketPage() {
     const odak = document.activeElement;
     if (odak instanceof HTMLInputElement && odak.closest('[data-etiket-listesi]')) odak.blur();
     const sonuc = etiketEkle(id);
-    if (sonuc !== 'listeDolu') setAranan(id);
+    if (sonuc !== 'listeDolu') setAranan({ id, eklendi: true });
     if (sonuc === 'eklendi') return;
     uyar();
     toast.warn(sonuc === 'urunDolu' ? t('etiket.liste.enCok', { n: KOPYA_EN_COK }) : t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
   };
   // Okutulan ya da dokunulan satır ve önizlemesi görünür yere gelir: uzun listede ekranın dışında kalırdı. Yeni ürünün
-  // önizlemesi yanıtı gelince açılır, o zaman yeniden bakılır
+  // önizlemesi yanıtı gelince açılır, o zaman yeniden bakılır. Etiket sorusu yanıt beklerken eklenen ürünün satırı soruyu
+  // ekrandan çıkaracaksa soru gelir, satır hemen altında başlar: okutup basmaya kaydırma eklenmez
   const genis = useMediaQuery('(min-width: 64rem)');
   const telefon = useMediaQuery('(max-width: 47.99rem)');
-  const [aranan, setAranan] = useState<string | null>(null);
+  const [aranan, setAranan] = useState<{ id: string; eklendi: boolean } | null>(null);
   const sec = useCallback((id: string) => {
     etiketSec(id);
-    setAranan(id);
+    setAranan({ id, eklendi: false });
   }, []);
   const yanSutun = useRef<HTMLDivElement>(null);
+  const soruAlani = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!aranan) return;
-    gorunureGetir(document.querySelector(`[data-etiket-listesi] [data-urun="${CSS.escape(aranan)}"] [data-satir-ust]`), 'nearest');
+    const satir = document.querySelector(`[data-etiket-listesi] [data-urun="${CSS.escape(aranan.id)}"] [data-satir-ust]`);
+    const soru = aranan.eklendi && yanit === null ? soruAlani.current : null;
+    if (satir && soru && soruyuGizler(satir, soru)) gorunureGetir(soru, 'start');
+    else gorunureGetir(satir, 'nearest');
     yanSutun.current?.scrollTo({ top: 0 });
-    if (bilgi.has(aranan)) setAranan(null);
-  }, [aranan, bilgi]);
-  // Telefonda toplu ekleme etiket sorusunu görünür yere getirir. Ürünlerin bilgisi gelince bakılır (soru ondan sonra çizilir)
-  const soruAlani = useRef<HTMLDivElement>(null);
+    if (bilgi.has(aranan.id)) setAranan(null);
+  }, [aranan, bilgi, yanit]);
+  // Toplu ekleme etiket sorusunu görünür yere getirir (telefonda yaprağın başına, listeyle birlikte). Ürünlerin bilgisi gelince bakılır (soru ondan sonra çizilir)
   const [topluEklendi, setTopluEklendi] = useState(false);
   useEffect(() => {
     if (!topluEklendi || !satirlar.every((s) => bilgi.has(s.productId))) return;
     setTopluEklendi(false);
-    if (telefon && yanit === null) gorunureGetir(soruAlani.current, 'start');
+    if (yanit === null) gorunureGetir(soruAlani.current, telefon ? 'start' : 'nearest');
   }, [topluEklendi, satirlar, bilgi, telefon, yanit]);
   // Geniş ekranda önizleme ve yazıcı listenin yanında yapışık durur, sığmazsa kendi içinde kayar: boyu yaprağınki
   useEffect(() => {

@@ -16,7 +16,7 @@ export interface EtiketSatiri {
 
 interface Liste {
   satirlar: EtiketSatiri[];
-  /** "Hangi etiket basılsın?" yanıtı: true indirim etiketi, false ürün etiketi; liste boşalınca unutulur, sonraki listede yeniden sorulur */
+  /** "Hangi etiket basılsın?" yanıtı: true indirim etiketi, false ürün etiketi. Liste boşalınca ya da indirimli ürün kalmayınca unutulur, sonra yeniden sorulur */
   yanit: boolean | null;
   /** Önizlemede görünen ürün */
   secili: string | null;
@@ -124,6 +124,20 @@ export function etiketIstegiKabul(isId: string): boolean {
 
 /** Satırdan indirim etiketi mi çıkacak: üstü çizili eski fiyatıyla */
 export const eskiBasilir = (s: EtiketSatiri, urun: Pick<EtiketUrunuDTO, 'eski'> | null | undefined, yanit: boolean | null): boolean => !!urun?.eski && (s.eski ?? yanit === true);
+
+/**
+ * Listede basılacak indirimli ürün kalmadıysa yanıt ve satırların seçimi unutulur: soru da ekrandan kalkmıştır, sonra eklenen
+ * indirimli ürün önceden yanıtlanmış gelmez. Bilgisi gelmemiş satır varken beklenir
+ */
+export function indirimliKalmadiysaUnut(bilgi: ReadonlyMap<string, { urun: EtiketUrunuDTO | null }>): void {
+  const { satirlar, yanit } = al();
+  if (yanit === null) return;
+  for (const { productId } of satirlar) {
+    const b = bilgi.get(productId);
+    if (!b || (basilir(b.urun) && b.urun.eski)) return;
+  }
+  koy({ yanit: null, satirlar: satirlar.map((s) => ({ ...s, eski: null })) });
+}
 
 /**
  * Satırda etiketi ürün ürün seçme düğmesi: soru yanıtlanınca, listede birden çok indirimli ürün varken (`cok`) ya da satır

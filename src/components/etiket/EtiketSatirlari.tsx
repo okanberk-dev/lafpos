@@ -44,7 +44,8 @@ export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, olcu, onSec, o
   const cok = satirlar.filter((s) => basilir(bilgi.get(s.productId)?.urun) && bilgi.get(s.productId)!.urun!.eski).length > 1;
   return (
     <>
-      <ul className="divide-y divide-[var(--admin-divider)]" data-etiket-listesi>
+      {/* Son satır kartın dibi: seçili satırın zemini kartın yuvarlak köşesinden taşmaz */}
+      <ul className={cn('divide-y divide-[var(--admin-divider)]', satirlar.length <= sinir && '[&>li:last-child]:rounded-b-[calc(var(--r-card)-1px)]')} data-etiket-listesi>
         {satirlar.slice(0, sinir).map((s) => (
           <Satir key={s.productId} s={s} bilgi={bilgi.get(s.productId)} yanit={yanit} turSecilir={turuSecilir(s, bilgi.get(s.productId)?.urun, yanit, cok)} secik={s.productId === secili} olcu={olcu} onSec={onSec} onizleme={s.productId === secili ? onizleme : undefined} />
         ))}
