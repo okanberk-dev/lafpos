@@ -5,8 +5,9 @@
  *
  * 1. Deneme günü Kasa › Geçmiş günler'den silinir: sonuç penceresi rafta sayılacak ve panele yazılamayan ürünü söyler, sayım durur.
  * 2. İkinci günün ardından pencere açılır: kutuların sayıları kasadakiyle aynı, liste karar verilemeyen ürünle başlar, CSV iner,
- *    "Listeyi gördüm" olmadan ve pencere açıkken sayılar değişince bitmez. Bitince satış yok, sayımlar ve müşteri duruyor, sayılan
- *    ürün sayıldığı adette, panel bir `gecis` alır.
+ *    "Listeyi gördüm" olmadan ve pencere açıkken sayılar değişince bitmez; temiz başlangıç artık
+ *    sunulmuyorsa pencere bu yola döner. Bitince satış yok, sayımlar ve müşteri duruyor, sayılan ürün sayıldığı adette, panel bir
+ *    `gecis` alır.
  * 3. İkinci kasada panel devri bilmiyorken pencere nedenini yazar, bitirme düğmesi yok; temiz başlangıç yazılı söz olmadan
  *    çalışmaz, sonunda stok da boştur ve `gecis` gitmez.
  */
@@ -322,6 +323,28 @@ export async function runDenemeStoklu(browser) {
           await bekle(500);
           esit([k.sayi('orders'), await pencere.isVisible()], [3, true], '"gördüm" işaretlenmeden');
           sorunsuz(problems);
+          await page.context().close();
+        },
+      ],
+      [
+        'Temiz başlangıç açıkken gerçek stok belgesi olursa pencere stoğu koruyan yola döner, PIN yeniden sorulur',
+        async (k, ac) => {
+          const belgeKipi = (egitim) => k.db((d) => d.prepare('UPDATE stock_docs_applied SET egitim = ? WHERE panel_doc_id = 1').run(egitim));
+          const { page, problems } = await ac();
+          const pencere = await pencereyiAc(page, k.server.base);
+          const satir = pencere.getByRole('button', { name: s.temiz, exact: true });
+          await satir.click({ timeout: 10_000 });
+          await pencere.getByText(s.temizKutu, { exact: true }).waitFor({ timeout: 10_000 });
+          await pinYaz(pencere);
+          await pencere.getByLabel(s.yaz).fill(s.soz);
+          belgeKipi(0);
+          await pencere.getByRole('button', { name: s.temizBitir, exact: true }).click();
+          await pencere.getByText(s.kalir, { exact: true }).waitFor({ timeout: 10_000 });
+          await satir.waitFor({ state: 'detached', timeout: 10_000 });
+          esit([k.sayi('orders'), await pencere.getByLabel(s.pin).inputValue(), await pencere.getByLabel(s.yeni).inputValue(), await pencere.getByLabel(s.yaz).count()], [3, '', '', 0], 'satış, PIN alanları ve yazılı söz');
+          belgeKipi(1);
+          // Bilerek alınan 409
+          sorunsuz(problems.filter((x) => !/409/.test(x)));
           await page.context().close();
         },
       ],

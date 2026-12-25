@@ -1355,8 +1355,9 @@ tamamlar. Belgesi olan mağazada kasa ile panelin stok seviyesi 4 olmalıdır (�
   kalan satırların toplamıdır. Yarım kalmış geçişte "Geçişi tamamla"nın silme listesi geçerlidir.
 - **Sayımların farkı** deneme satışları hiç olmamış gibi yeniden yazılır (§4k "Sayımların yeniden hesabı").
 - **Önce önizleme:** `GET` aynı yolda (`?purgeReal=1`: ilk gerçek günler de) bitirmenin kendisini geri alınan bir işlemde çalıştırır:
-  kalan ve silinen sayılar, adedi değişecek ürünler (`neden`, `belirsiz`, `rafaBak`) ve `parmak` döner; `.csv` aynı liste. Hiçbir
-  şey yazılmaz. Sayımdan önce satılıp sayımdan sonra iptal ya da iade edilen ürün rafa bakılsın diye işaretlenir. Sayımları
+  kalan ve silinen sayılar, yalnız sıfırdan büyükken yazılanlar (`ek`), gün aralıkları (`gunler`, durum yanıtındaki adlarıyla), adedi
+  değişecek ürünler (`neden`, `belirsiz`, `rafaBak`) ve `parmak` döner; `.csv` aynı liste. `parmak` önceki hâli ve bu sayıların hepsini
+  kapsar. Hiçbir şey yazılmaz. Sayımdan önce satılıp sayımdan sonra iptal ya da iade edilen ürün rafa bakılsın diye işaretlenir. Sayımları
   düzeltmeyen bir sürüm gün silmişse önceki sayımların ürünleri, silinecek stok hareketi kalmamış olsa da, listelenir.
 - **Bitirme** gövdesi `{ pin, newPin?, purgeReal?, parmak, gordum? }`; kişi, PIN ve ladmin kuralları `POST /admin/deneme/bitir` ile aynıdır.
   Sonra yedek (`deneme-oncesi`) alınır, açılıp denetlenir (`dogrulanmisYedek`; alınamazsa ya da bozuksa 500
@@ -1366,7 +1367,7 @@ tamamlar. Belgesi olan mağazada kasa ile panelin stok seviyesi 4 olmalıdır (�
   silinen sayıları, adedi değişen ürün sayısını, rafa bakılacakları ve panelde kaydı olmayan ürünleri taşır.
 - **Retler** yedekten önce ve silmenin işleminde yeniden bakılır, hiçbir şey değişmez (409): `stok_yok` (kafe, stoksuz mağaza),
   `stok_kapali`, `panel_eski`, `sayim_ayrintisi` (ayrıntısı alınamamış sayım; "Panelden belgeleri al"), `day_open`, `purge_not_allowed`,
-  `sayilar_degisti` (önizlemeden sonra defter, belge, ürün ya da gün değişmiş) ve `liste_gorulmedi` (karar verilemeyen ürün
+  `sayilar_degisti` (önizlemeden sonra defter, belge, ürün, gün ya da pencerede yazan bir sayı değişmiş) ve `liste_gorulmedi` (karar verilemeyen ürün
   varken `gordum` gelmemiş). Belgesi olmayan stoklu mağazada panel seviyesi aranmaz, özet `deneme_bitti` olarak gider. Deneme
   kipi bitirmeden önce kapanmışsa (yarım kalmış geçiş dahil) panelde gerçek özet olabilir: orada özet, kalan günlerin
   bakiyeleriyle ve `belge` nedeniyle gider.
@@ -1378,11 +1379,13 @@ tamamlar. Belgesi olan mağazada kasa ile panelin stok seviyesi 4 olmalıdır (�
   sayılar gelmeden yoktur. Öbür satırlar (müşteri borcu ve damgası, rezervasyon, mali fiş, platform siparişi, denetim kaydı)
   yalnız sıfırdan büyükken yazılır. Adedi değişecek ürünler listelenir (karar verilemeyen önce, en çok 100 satır, karar verilemeyenlerin hepsi;
   tamamı CSV'de); `listeGorulmeli` ise liste açık gelir ve "Listeyi gördüm" istenir. Sayılar değişmişse pencere yenilerini
-  getirir, işaret düşer. Her ret kendi cümlesiyle ve "Yeniden dene" ile görünür.
+  getirir, işaret düşer. Silinecek günlerin aralığı da önizlemedendir. Önizleme `ek` ya da `gunler` taşımıyorsa (sayfadan eski sunucu)
+  pencere sayı ve düğme çizmez, nedeni yazar. Her ret kendi cümlesiyle ve "Yeniden dene" ile görünür.
 
 **Temiz başlangıç (0.112.0):** `POST /api/admin/deneme/temiz-baslangic` (`server/services/deneme-temiz.ts`), mağazanın stoğunu
 silen tek yol. Pencerenin en altında kapalı bir satırdır, kendiliğinden seçilmez; gerçek gün ya da gerçek kullanımda
-uygulanmış belge varken sunulmaz (409 `stok_gercek`). `GET` silinecek sayıları verir, mağaza stoğu kapalıyken de tablodaki
+uygulanmış belge varken sunulmaz (409 `stok_gercek`); pencere açıkken öyle olursa satır kalkar, pencere stoğu koruyan yola döner ve
+PIN'ler yeniden yazılır. `GET` silinecek sayıları verir (yazarkasa fişi, paket siparişi ve denetim kaydı dahil), mağaza stoğu kapalıyken de tablodaki
 gerçek sayılar. Gövde `{ pin, newPin?, stokSil: true, soz, parmak }`: `soz` iki dilin yazılı sözüdür (`shared/deneme-temiz.ts`;
 eksik ya da yanlışsa ya da `stokSil` true değilse 422 `soz_yanlis`), `parmak` bu önizlemenindir, stoğu koruyanınki geçmez. Hepsine
 yedekten önce ve silmenin işleminde bakılır. Kafenin bitirmesindeki her şeyi ve stok tablolarını siler; ürünler, fiyatlar,

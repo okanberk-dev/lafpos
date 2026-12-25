@@ -1,8 +1,8 @@
-import { type UseQueryResult, useQuery } from '@tanstack/react-query';
+import { type UseQueryResult, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Download, PackageCheck, RotateCcw, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { TEMIZ_SOZLERI, temizSozuMu } from '@shared/deneme-temiz';
-import type { DenemeStatusDTO, DenemeStokOnizlemeDTO, DenemeStokSatiriDTO, DenemeTemizOnizlemeDTO } from '@shared/types';
+import type { DenemeGunleriDTO, DenemeStatusDTO, DenemeStokOnizlemeDTO, DenemeStokSatiriDTO, DenemeTemizOnizlemeDTO } from '@shared/types';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Toggle } from '@/components/ui/Field';
 import { ListSkeleton, Notice } from '@/components/ui/misc';
@@ -17,7 +17,7 @@ import { adListesi } from './StokSonucu';
  * "Denemeyi bitir" penceresinin stoğu korunan mağazadaki parçaları (docs/03-ENTEGRASYON.md §4.3; pencerenin kendisi
  * DenemeCard.tsx). Sayılar sunucunun önizlemesindendir ve bitirme isteği onların parmak izini taşır: pencerede yazan ile
  * olan ayrılamaz. Yalnız satışları silen yol ile stoğu da silen temiz başlangıç ayrı uçlara gider; temiz başlangıç kapalı
- * bir satırdır, açılınca yazılı söz ister, kapanınca söz unutulur
+ * bir satırdır, açılınca yazılı söz ister, kapanınca söz unutulur; kasa onu artık sunmuyorsa kendiliğinden kapanır
  */
 export const STOKLU_YOL = '/admin/deneme/bitir-stoklu';
 export const TEMIZ_YOL = '/admin/deneme/temiz-baslangic';
@@ -25,17 +25,24 @@ export const TEMIZ_YOL = '/admin/deneme/temiz-baslangic';
 /** Listede en çok bu kadar satır çizilir (karar verilemeyenlerin hepsi her zaman); tamamı dosyada */
 const LISTE_EN_COK = 100;
 
+/** "Denemeyi bitir"in durum sorgusu; önizlemeler onun altındadır */
+const DURUM = ['admin', 'deneme'];
+
 export interface StokluBitirme {
   temiz: boolean;
   /** Yarım kalmış geçişte gerçek görünen günler de siliniyor (önizleme onlarla) */
   purgeReal: boolean;
   setTemiz: (v: boolean) => void;
+  /** Durum ve önizleme yeniden sorulur */
+  yenile: () => void;
   onizleme: UseQueryResult<DenemeStokOnizlemeDTO>;
   temizlik: UseQueryResult<DenemeTemizOnizlemeDTO>;
   gordum: boolean;
   setGordum: (v: boolean) => void;
   soz: string;
   setSoz: (v: string) => void;
+  /** Önizlemenin gün aralıkları; o gelmediyse durum yanıtındakiler geçerli */
+  gunler?: DenemeGunleriDTO;
   /** Gösterilen sayılar duruyor: PIN ve düğme ancak o zaman */
   hazir: boolean;
   /** Listeye bakılmadı ya da söz yazılmadı */
@@ -44,27 +51,46 @@ export interface StokluBitirme {
   istek: () => { yol: string; govde: Record<string, unknown> };
 }
 
+/** Sayfa yeni, kasanın sunucusu eski: önizleme silineceklerin hepsini saymaz, bitirilmez */
+const eksikOnizleme = (o: Partial<DenemeStokOnizlemeDTO>) => !o.ek || !o.gunler;
+
 /** Önizleme, "Listeyi gördüm" ve temiz başlangıcın sözü. Sayılar değişince işaret ve söz düşer: yenisine yeniden bakılır */
-export function useStokluBitirme(stoklu: boolean, purgeReal: boolean): StokluBitirme {
-  const [temiz, setTemizDurum] = useState(false);
+export function useStokluBitirme(stoklu: boolean, purgeReal: boolean, temizSunulur: boolean): StokluBitirme {
+  const qc = useQueryClient();
+  const [secilen, setSecilen] = useState(false);
+  // Pencere açıkken gerçek gün ya da belge gelmiş olabilir: satır kalkınca yol da stoğu koruyana döner
+  const temiz = secilen && temizSunulur;
   const [gorulen, setGorulen] = useState<string | null>(null);
   const [yazilan, setYazilan] = useState({ parmak: '', soz: '' });
+  const setTemiz = (v: boolean) => {
+    setYazilan({ parmak: '', soz: '' });
+    setSecilen(v);
+  };
+  if (secilen && !temizSunulur) setTemiz(false);
+  // Durum yanıtı bellekte beklemiş olabilir
+  useEffect(() => {
+    if (stoklu) void qc.invalidateQueries({ queryKey: DURUM, exact: true });
+  }, [qc, stoklu]);
   // Pencere her açılışta yeni sorar; eski sayı bellekte beklemez
   const taze = { gcTime: 0, staleTime: 0, retry: false } as const;
-  const onizleme = useQuery({ queryKey: ['admin', 'deneme', 'bitir-stoklu', purgeReal], queryFn: () => get<DenemeStokOnizlemeDTO>(`${STOKLU_YOL}${purgeReal ? '?purgeReal=1' : ''}`), enabled: stoklu && !temiz, ...taze });
+  const onizle = async () => {
+    const o = await get<DenemeStokOnizlemeDTO>(`${STOKLU_YOL}${purgeReal ? '?purgeReal=1' : ''}`);
+    qc.setQueryData<DenemeStatusDTO>(DURUM, (d) => d && { ...d, ...o.gunler });
+    return o;
+  };
+  const onizleme = useQuery({ queryKey: ['admin', 'deneme', 'bitir-stoklu', purgeReal], queryFn: onizle, enabled: stoklu && !temiz, ...taze });
   const temizlik = useQuery({ queryKey: ['admin', 'deneme', 'temiz-baslangic'], queryFn: () => get<DenemeTemizOnizlemeDTO>(TEMIZ_YOL), enabled: stoklu && temiz, ...taze });
   // Yenilenemeyen önizlemenin eski sayıları gösterilmez
-  const o = onizleme.isError ? undefined : onizleme.data;
+  const o = temiz || onizleme.isError || !onizleme.data || eksikOnizleme(onizleme.data) ? undefined : onizleme.data;
   const s = temizlik.isError ? undefined : temizlik.data;
   const gordum = !!o && gorulen === o.parmak;
   const soz = s && yazilan.parmak === s.parmak ? yazilan.soz : '';
   return {
     temiz,
     purgeReal,
-    setTemiz: (v) => {
-      setYazilan({ parmak: '', soz: '' });
-      setTemizDurum(v);
-    },
+    setTemiz,
+    yenile: () => void qc.invalidateQueries({ queryKey: DURUM }),
+    gunler: o?.gunler,
     onizleme,
     temizlik,
     gordum,
@@ -75,6 +101,16 @@ export function useStokluBitirme(stoklu: boolean, purgeReal: boolean): StokluBit
     eksik: temiz ? (temizSozuMu(soz) ? null : 'soz') : o?.listeGorulmeli && !gordum ? 'liste' : null,
     istek: () => (temiz ? { yol: TEMIZ_YOL, govde: { stokSil: true, soz, parmak: s?.parmak } } : { yol: STOKLU_YOL, govde: { parmak: o?.parmak, ...(gordum ? { gordum: true } : {}), ...(purgeReal ? { purgeReal: true } : {}) } }),
   };
+}
+
+/** Sayfa yeni, kasanın sunucusu eski: stoğu koruyan yol yok ya da eksik, bitirme düğmesi de yok. Kartlarda ve pencerede aynı söz */
+export function StokKorunuyor() {
+  const t = useT();
+  return (
+    <Notice tone="warn" title={t('deneme.stokKorunuyor')}>
+      {t('hata.stok_korunuyor')}
+    </Notice>
+  );
 }
 
 /** Pencerenin üstü: kalanlar (yeşil), silinenler (kırmızı); temiz başlangıçta ikisi de kırmızı. Alınamazsa nedeni ve ne yapılacağı */
@@ -102,13 +138,15 @@ export function StokluKutular({ b, status, ayrica }: { b: StokluBitirme; status:
           role="alert"
           title={t('deneme.stoklu.simdiOlmaz')}
           action={
-            <Button size="sm" icon={<RotateCcw className="size-4" />} loading={q.isFetching} onClick={() => void q.refetch()}>
+            <Button size="sm" icon={<RotateCcw className="size-4" />} loading={q.isFetching} onClick={b.yenile}>
               {t('ui.yenidenDene')}
             </Button>
           }
         >
           {errorMessage(q.error, dil)}
         </Notice>
+      ) : o && eksikOnizleme(o) ? (
+        <StokKorunuyor />
       ) : o ? (
         <Kalanlar o={o} b={b} status={status} ayrica={ayrica} />
       ) : s ? (
@@ -120,13 +158,14 @@ export function StokluKutular({ b, status, ayrica }: { b: StokluBitirme; status:
           </Notice>
           <Notice tone="danger" icon={<Trash2 />} title={t('deneme.temiz.satisSilinir')}>
             <p className="tabular">{satisCumlesi(t, n, s.silinen)}</p>
+            <FisVePlatform x={s} />
           </Notice>
           <section>
             <h3 className="font-semibold">{t('deneme.ayrica')}</h3>
             <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink-2">
               <li>{t('deneme.temiz.kalan')}</li>
               <li>{t('deneme.ayrica.stok')}</li>
-              <li>{t('deneme.sil.denetim', { sayi: n(status.counts.audit) })}</li>
+              <li>{t('deneme.sil.denetim', { sayi: n(s.denetim) })}</li>
               {ayrica}
             </ul>
           </section>
@@ -143,6 +182,21 @@ const stokCumlesi = (t: Ceviri, n: Sayi, k: DenemeStokOnizlemeDTO['kalan']) =>
   t('deneme.stoklu.kalan', { sayim: n(k.sayim), malKabul: n(k.malKabul), cikis: n(k.cikis), transfer: n(k.transfer), urun: n(k.urun), adet: n(k.adet) });
 const satisCumlesi = (t: Ceviri, n: Sayi, x: DenemeStokOnizlemeDTO['silinen']) =>
   t('deneme.stoklu.silinen', { adisyon: n(x.satis), odeme: n(x.odeme), iade: n(x.iade), gun: n(x.gun), hareket: n(x.kasaHareketi) });
+
+/** Bir ürünün Mağaza'da ve depolarda ayrı satırı olabilir */
+const urunSayisi = (liste: DenemeStokSatiriDTO[]) => new Set(liste.map((x) => x.productId)).size;
+
+/** Satışlarla giden yazarkasa fişleri ve paket siparişleri, varsa: iki yolun kırmızı kutusunda aynı */
+function FisVePlatform({ x }: { x: { fis: number; platform: number } }) {
+  const t = useT();
+  const dil = useDilDegeri();
+  return (
+    <>
+      {x.fis > 0 && <p className="tabular mt-1">{t('deneme.stoklu.fis', { sayi: sayi(x.fis, dil) })}</p>}
+      {x.platform > 0 && <p className="tabular mt-1">{t('deneme.stoklu.platform', { sayi: sayi(x.platform, dil) })}</p>}
+    </>
+  );
+}
 
 function Kalanlar({ o, b, status, ayrica }: { o: DenemeStokOnizlemeDTO; b: StokluBitirme; status: DenemeStatusDTO; ayrica: ReactNode }) {
   const t = useT();
@@ -162,8 +216,7 @@ function Kalanlar({ o, b, status, ayrica }: { o: DenemeStokOnizlemeDTO; b: Stokl
       {silinecek ? (
         <Notice tone="danger" icon={<Trash2 />} title={t('deneme.stoklu.silinir')}>
           <p className="tabular">{satisCumlesi(t, n, o.silinen)}</p>
-          {o.ek.fis > 0 && <p className="tabular mt-1">{t('deneme.stoklu.fis', { sayi: n(o.ek.fis) })}</p>}
-          {o.ek.platform > 0 && <p className="tabular mt-1">{t('deneme.stoklu.platform', { sayi: n(o.ek.platform) })}</p>}
+          <FisVePlatform x={o.ek} />
         </Notice>
       ) : (
         <p className="text-ink-2">{t('deneme.stoklu.silinecekYok')}</p>
@@ -171,7 +224,7 @@ function Kalanlar({ o, b, status, ayrica }: { o: DenemeStokOnizlemeDTO; b: Stokl
       {o.liste.length > 0 && (
         <section className="rounded-2xl border border-line px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="tabular min-w-0 flex-1 basis-56">{o.degisen > 0 ? t('deneme.stoklu.degisecek', { n: n(o.degisen) }) : t('deneme.stoklu.bakilacak', { n: n(o.liste.length) })}</p>
+            <p className="tabular min-w-0 flex-1 basis-56">{o.degisen > 0 ? t('deneme.stoklu.degisecek', { n: n(o.degisen) }) : t('deneme.stoklu.bakilacak', { n: n(urunSayisi(o.liste)) })}</p>
             {!o.listeGorulmeli && (
               <Button size="sm" variant="secondary" aria-expanded={listeAcik} onClick={() => setAcik((v) => !v)}>
                 {t(listeAcik ? 'deneme.stoklu.listeGizle' : 'deneme.stoklu.listeGor')}
@@ -246,7 +299,7 @@ function DegisenUrunler({ o, purgeReal }: { o: DenemeStokOnizlemeDTO; purgeReal:
         ))}
       </ul>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="tabular text-[13px] text-muted">{gorunen.length < o.liste.length ? t('deneme.stoklu.dahasi', { n: n(o.liste.length - gorunen.length) }) : ''}</p>
+        <p className="tabular text-[13px] text-muted">{gorunen.length < o.liste.length ? t('deneme.stoklu.dahasi', { n: n(urunSayisi(o.liste.slice(gorunen.length))) }) : ''}</p>
         <Button size="sm" variant="secondary" icon={<Download className="size-4" />} loading={indiriliyor} onClick={() => void indir()}>
           {t('stok.csvIndir')}
         </Button>

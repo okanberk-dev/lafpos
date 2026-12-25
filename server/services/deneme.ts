@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, like, ne, or, sql } from 'drizzle-orm';
 import { businessDate } from '@shared/time';
-import type { DayRangeDTO, DenemeStatusDTO, DenemeStokOnizlemeDTO } from '@shared/types';
+import type { DayRangeDTO, DenemeGunleriDTO, DenemeStatusDTO, DenemeStokOnizlemeDTO } from '@shared/types';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { type AuthUser, hashPin } from '../lib/auth';
 import { Effects } from '../lib/effects';
@@ -209,9 +209,21 @@ function stokDurumu(t: Tx | DB, canli: boolean): Pick<DenemeStatusDTO, 'bitirile
   return { bitirilemez: 'stok_korunuyor', stokKorunur: true, ...(engel ? { stokEngel: engel } : {}), ...(!canli && stokSilinebilir(t) ? { stokSilinebilir: true as const } : {}) };
 }
 
+/** Deneme ve gerçek günler: durum yanıtı ile stoğu koruyan önizleme aynı yerden okur */
+export function gunDurumu(t: Tx | DB): DenemeGunleriDTO {
+  const fd = finalizeDays(t);
+  const realDays = realDayCount(t);
+  return {
+    realDays,
+    finalizeOnly: getSettings().liveSince == null && realDays > 0,
+    trialDays: rangeOf(fd.trial),
+    earlyRealDays: fd.earlyReal ? rangeOf(fd.earlyReal) : null,
+    provenRealDays: fd.earlyReal ? fd.keptReal : 0,
+  };
+}
+
 export function denemeStatus(user: AuthUser): DenemeStatusDTO {
   const s = getSettings();
-  const fd = finalizeDays(db);
   const sample = samplePinUsers(db);
   const me = db.select({ pinHash: schema.users.pinHash }).from(schema.users).where(eq(schema.users.id, user.id)).get();
   // ladmin'den gelen ilk personel (yalnız yeni kasada, kasa açılışında): ad ve rol, PIN yok. Yoksa alan hiç yok
@@ -220,11 +232,7 @@ export function denemeStatus(user: AuthUser): DenemeStatusDTO {
     deneme: trainingMode(s),
     liveSince: s.liveSince,
     dayOpen: !!getOpenDay(db),
-    realDays: realDayCount(db),
-    finalizeOnly: s.liveSince == null && realDayCount(db) > 0,
-    trialDays: rangeOf(fd.trial),
-    earlyRealDays: fd.earlyReal ? rangeOf(fd.earlyReal) : null,
-    provenRealDays: fd.earlyReal ? fd.keptReal : 0,
+    ...gunDurumu(db),
     counts: countRows(db),
     samplePinUsers: sample.filter((u) => u.id !== user.id).map((u) => ({ id: u.id, name: u.name, role: u.role })),
     // Bekleyen patron PIN'i işlenecekse yeni PIN zorunlu değil (patron yazarsa o geçer)

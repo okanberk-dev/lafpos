@@ -4,7 +4,7 @@ import { cevir } from '@shared/dil';
 import type { DenemeStatusDTO, DenemeStokOnizlemeDTO, DenemeTemizOnizlemeDTO } from '@shared/types';
 import { uyariCevirisi } from '../src/lib/sunucu-metni';
 import { PINS } from './harness';
-import { STOKLU, STOKSUZ, type StokluKasa, stokluKasa, YENI_PIN } from './stoklu-kasa';
+import { ekKayitEkle, STOKLU, STOKSUZ, type StokluKasa, stokluKasa, YENI_PIN } from './stoklu-kasa';
 
 /**
  * Temiz başlangıç (server/services/deneme-temiz.ts; docs/03-ENTEGRASYON.md §4.3): mağazanın stoğunu silen tek yol. Sınananlar:
@@ -105,6 +105,16 @@ describe('kazayla ulaşılamaz: hiçbir satır değişmez, yedek alınmaz', () =
     await k.satis([[3, 1]]);
     await k.gunKapat();
     await ret(() => iste({ parmak: yeni.parmak }), 409, 'sayilar_degisti');
+  });
+
+  it.each(['denetim', 'fis', 'platform', 'rezervasyon'] as const)('silinecek %s sayısı önizlemede ve izin içinde', async (tur) => {
+    const once = (await onizle()).json;
+    expect(once).toMatchObject({ denetim: k.goruntu().audit_log!.length, fis: 0, platform: 0, rezervasyon: 0 });
+    ekKayitEkle(k, tur);
+    await ret(() => iste({ parmak: once.parmak }), 409, 'sayilar_degisti');
+    const o = (await onizle()).json;
+    expect(o).toEqual({ ...once, parmak: o.parmak, [tur]: once[tur] + 1 });
+    expect((await iste({ parmak: o.parmak })).status).toBe(200);
   });
 
   it('gerçek gün ya da gerçek kullanımda uygulanmış belge varken sunulmaz ve reddedilir', async () => {

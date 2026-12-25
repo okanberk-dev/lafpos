@@ -1,4 +1,4 @@
-import { createElement, type FC, type ReactNode } from 'react';
+import { createElement, type FC, type ReactNode, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -66,8 +66,9 @@ const SADE: DenemeStokOnizlemeDTO = {
   listeGorulmeli: false,
   panelDisi: [],
   ek: { musteri: 0, denetim: 0, fis: 0, platform: 0, rezervasyon: 0 },
+  gunler: { finalizeOnly: false, realDays: 0, trialDays: { days: 5, from: '2026-12-01', to: '2026-12-05' }, earlyRealDays: null, provenRealDays: 0 },
 };
-const TEMIZ: DenemeTemizOnizlemeDTO = { parmak: 't1', stok: SADE.kalan, silinen: SADE.silinen, hareket: 4321, rezervasyon: 0 };
+const TEMIZ: DenemeTemizOnizlemeDTO = { parmak: 't1', stok: SADE.kalan, silinen: SADE.silinen, hareket: 4321, rezervasyon: 0, fis: 0, platform: 0, denetim: 57 };
 
 const metin = (html: string) =>
   [...html.matchAll(/(?:aria-label|placeholder|title)="([^"]+)"|>([^<]+)</g)].map((m) => (m[1] ?? m[2])!.replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
@@ -190,10 +191,49 @@ describe.each(['tr', 'en'] as const)('%s', (dil) => {
   });
 
   it('gerçek gün varken temiz başlangıç satırı yok; geçişin günleri ve kutular var', async () => {
-    const { stokSilinebilir: _, ...gecis } = { ...durum, finalizeOnly: true, deneme: false, realDays: 2 };
-    const { yazilar } = await pencere(dil, { ...gecis, stokSilinebilir: undefined }, { ...SADE, ek: { ...SADE.ek, musteri: 1 } });
+    const gecis = { finalizeOnly: true, deneme: false, realDays: 1, trialDays: { days: 1, from: '2026-12-01', to: '2026-12-01' } };
+    // Durum yanıtı eski kalmış: günler de sayılar gibi önizlemeninkidir
+    const gunler = { ...SADE.gunler, finalizeOnly: true, realDays: 2, trialDays: { days: 3, from: '2026-12-01', to: '2026-12-03' } };
+    const { yazilar } = await pencere(dil, { ...gecis, stokSilinebilir: undefined }, { ...SADE, gunler, ek: { ...SADE.ek, musteri: 1 } });
+    const aralik = dil === 'en' ? '3 days (1 December – 3 December)' : '3 gün (1 Aralık – 3 Aralık)';
+    expect(yazilar).toContain(aralik);
+    expect(yazilar).toContain(y('deneme.denemeGunleri', { aralik }));
     expect(yazilar).toEqual(expect.arrayContaining([y('deneme.stoklu.musteriGecis'), y('deneme.silinecekGunler'), s.kalir, s.silinir, y('deneme.gercekGunler', { sayi: '2' })]));
     for (const x of [s.temiz, s.musteri, y('deneme.ayrica.gercek')]) expect(yazilar).not.toContain(x);
+  });
+
+  it('önizleme bu sayfanın sayılarını taşımıyorsa (eski sunucu) pencere çökmez: nedeni yazar, sayı, PIN ve bitirme düğmesi yok', async () => {
+    const { ek: _, gunler: __, ...eski } = SADE;
+    const { html, yazilar } = await pencere(dil, { stokSilinebilir: undefined }, eski as DenemeStokOnizlemeDTO);
+    expect(yazilar).toEqual(expect.arrayContaining([y('deneme.stokKorunuyor'), y('hata.stok_korunuyor')]));
+    for (const x of [s.kalir, s.silinir, y('deneme.pin.onay'), y('deneme.stoklu.bitir')]) expect(yazilar).not.toContain(x);
+    expect(html).not.toContain('<input');
+  });
+
+  it('ürün sayısı satır değil ürün sayar: Mağaza ve depoda ayrı satırı olan ürün bir kez', async () => {
+    const depo = { id: 4, name: 'Arka depo' };
+    const iki = [satir(1, { rafaBak: true }), satir(1, { rafaBak: true, depo })];
+    expect((await pencere(dil, {}, { ...SADE, liste: iki })).yazilar).toContain(y('deneme.stoklu.bakilacak', { n: '1' }));
+    const liste = [...Array.from({ length: 100 }, (_, i) => satir(i + 1, { belirsiz: true })), satir(201), satir(201, { depo }), satir(202)];
+    expect((await pencere(dil, {}, { ...SADE, degisen: 102, liste, listeGorulmeli: true })).yazilar).toContain(y('deneme.stoklu.dahasi', { n: '2' }));
+  });
+
+  it('temiz başlangıç artık sunulmuyorsa pencere stoğu koruyan yola döner; yeniden sunulsa da kendiliğinden açılmaz', async () => {
+    const { useStokluBitirme } = (await yukle('../src/components/admin/StokluBitir')) as unknown as typeof import('../src/components/admin/StokluBitir');
+    const gorulen: [boolean, string][] = [];
+    const Dene: FC = () => {
+      const adim = useRef(0);
+      const [, yenile] = useState(0);
+      const b = useStokluBitirme(true, false, adim.current !== 2);
+      gorulen.push([b.temiz, b.istek().yol]);
+      adim.current++;
+      if (adim.current === 1) b.setTemiz(true);
+      else if (adim.current < 4) yenile(adim.current);
+      return null;
+    };
+    await ciz(dil, Dene, {}, {}, SADE);
+    const [koruyan, temiz] = ['/admin/deneme/bitir-stoklu', '/admin/deneme/temiz-baslangic'];
+    expect(gorulen).toEqual([[false, koruyan], [true, temiz], [false, koruyan], [false, koruyan]]);
   });
 
   it('kart: yalnız satışların silineceğini söyler; gün açıkken önce gün sonu ister', async () => {
@@ -204,10 +244,12 @@ describe.each(['tr', 'en'] as const)('%s', (dil) => {
   });
 
   it('temiz başlangıç açıkken iki kutu da kırmızı, silinecek stok sayılarıyla; söz istenir', async () => {
-    const b = { temiz: true, purgeReal: false, setTemiz: () => {}, onizleme: { data: SADE }, temizlik: { data: { ...TEMIZ, rezervasyon: 6 } }, gordum: false, setGordum: () => {}, soz: '', setSoz: () => {}, hazir: true, eksik: 'soz', istek: () => ({}) };
+    const b = { temiz: true, purgeReal: false, setTemiz: () => {}, onizleme: { data: SADE }, temizlik: { data: { ...TEMIZ, rezervasyon: 6, fis: 5, platform: 2 } }, gordum: false, setGordum: () => {}, soz: '', setSoz: () => {}, hazir: true, eksik: 'soz', istek: () => ({}) };
     const ust = await ciz(dil, parca.StokluKutular!, { b, status: durum, ayrica: null });
-    expect(ust.yazilar).toEqual(expect.arrayContaining([y('deneme.temiz.stokSilinir'), s.kalan, y('deneme.temiz.oteki', { hareket: dil === 'en' ? '4,321' : '4.321', musteri: '7' }), y('deneme.temiz.rezervasyon', { sayi: '6' }), y('deneme.temiz.satisSilinir'), s.silinen, y('deneme.ayrica.stok')]));
+    expect(ust.yazilar).toEqual(expect.arrayContaining([y('deneme.temiz.stokSilinir'), s.kalan, y('deneme.temiz.oteki', { hareket: dil === 'en' ? '4,321' : '4.321', musteri: '7' }), y('deneme.temiz.rezervasyon', { sayi: '6' }), y('deneme.temiz.satisSilinir'), s.silinen, y('deneme.stoklu.fis', { sayi: '5' }), y('deneme.stoklu.platform', { sayi: '2' }), y('deneme.sil.denetim', { sayi: '57' }), y('deneme.ayrica.stok')]));
     for (const x of [s.kalir, s.oteki, s.silinir]) expect(ust.yazilar).not.toContain(x);
+    const sade = await ciz(dil, parca.StokluKutular!, { b: { ...b, temizlik: { data: TEMIZ } }, status: durum, ayrica: null });
+    for (const x of ['deneme.stoklu.fis', 'deneme.stoklu.platform', 'deneme.temiz.rezervasyon'] as const) expect(sade.yazilar).not.toContain(y(x, { sayi: '0' }));
     expect(ust.html).not.toContain('--admin-success-soft');
     const alt = await ciz(dil, parca.TemizSatiri!, { b, tried: true, disabled: false });
     expect(alt.yazilar).toEqual(expect.arrayContaining([s.temiz, s.sozlu, y('hata.soz_yanlis')]));

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { temizSozuMu } from '@shared/deneme-temiz';
 import type { DenemeTemizOnizlemeDTO } from '@shared/types';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
@@ -6,7 +5,7 @@ import type { AuthUser } from '../lib/auth';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { ayarOnbelleginiBirak, getSettings } from '../lib/settings';
 import { finishDeneme, type FinishInput, type FinishResult, silmeHatasi, stokSilinebilir, yeniPiniDenetle } from './deneme';
-import { kalanlar, parmakIzi, say } from './deneme-stoklu';
+import { izle, kalanlar, parmakIzi, say } from './deneme-stoklu';
 import { getOpenDay } from './orders';
 import { korunacakStok } from './stok';
 
@@ -39,23 +38,21 @@ function kosul(t: Tx | DB, user: AuthUser): void {
   if (getOpenDay(t)) throw conflict(ileti('hata.deneme.acikGun'), 'day_open');
 }
 
-/** Stoğu koruyan önizlemenin izinden ayrı: birinin izi öbür yolu açmaz */
-const temizIzi = (t: Tx) =>
-  createHash('sha256')
-    .update(JSON.stringify(['temiz', parmakIzi(t, false), say(t, schema.reservations), say(t, schema.customerAddresses)]))
-    .digest('hex')
-    .slice(0, 32);
-
-function sayilar(t: Tx): DenemeTemizOnizlemeDTO {
+function sayilar(t: Tx): Omit<DenemeTemizOnizlemeDTO, 'parmak'> {
   const s = schema;
   return {
-    parmak: temizIzi(t),
     stok: kalanlar(t),
     silinen: { satis: say(t, s.orders), odeme: say(t, s.payments), iade: say(t, s.returns), gun: say(t, s.businessDays), kasaHareketi: say(t, s.cashMovements) },
     hareket: say(t, s.stockMoves),
     rezervasyon: say(t, s.reservations),
+    fis: say(t, s.fiscalReceipts),
+    platform: say(t, s.platformOrders),
+    denetim: say(t, s.auditLog),
   };
 }
+
+/** Önceki hâl ile pencerede yazan bütün sayılar. Stoğu koruyan önizlemenin izinden ayrı: birinin izi öbür yolu açmaz */
+const temizIzi = (t: Tx) => izle(['temiz', parmakIzi(t, false), say(t, schema.customerAddresses), sayilar(t)]);
 
 const ayniMi = (t: Tx, g: TemizGirdisi) => {
   if (temizIzi(t) !== g.parmak) throw conflict(ileti('hata.sayilar_degisti'), 'sayilar_degisti');
@@ -66,7 +63,7 @@ export function temizOnizleme(user: AuthUser): DenemeTemizOnizlemeDTO {
   if (getSettings().liveSince != null) throw conflict(ileti('hata.deneme.zatenBasladi'), 'already_live');
   return tx((t) => {
     kosul(t, user);
-    return sayilar(t);
+    return { parmak: temizIzi(t), ...sayilar(t) };
   });
 }
 

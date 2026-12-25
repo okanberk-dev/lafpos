@@ -19,7 +19,7 @@ import { bitirilemez, silinecekSatirlari } from '@/lib/deneme-silinecek';
 import { sayi } from '@/lib/rapor-bicim';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
-import { StokluKutular, TemizSatiri, useStokluBitirme } from './StokluBitir';
+import { StokKorunuyor, StokluKutular, TemizSatiri, useStokluBitirme } from './StokluBitir';
 import { type StokSonucu, stokSonucunuGoster } from './StokSonucu';
 import { Badge, Card } from './ui';
 
@@ -120,16 +120,6 @@ function StokUyarisi({ status, kapali }: { status: DenemeStatusDTO; kapali: bool
       {t(`hata.${status.stokEngel}`)}
     </Notice>
   ) : null;
-}
-
-/** Sayfa yeni, kasanın sunucusu eski: stoğu koruyan yol yok, bitirme düğmesi de yok. İki kartta ve pencerede aynı söz */
-function StokKorunuyor() {
-  const t = useT();
-  return (
-    <Notice tone="warn" title={t('deneme.stokKorunuyor')}>
-      {t('hata.stok_korunuyor')}
-    </Notice>
-  );
 }
 
 /**
@@ -304,7 +294,7 @@ function FinishDialog({ status, onClose, onBitti }: { status: DenemeStatusDTO; o
 
 /** Adım 3 (kapı kapalıyken tek adım): bugünkü PIN ve açılış; bağlanan şube, ilk personel ve sonraya bırakılmış doğrulama */
 function PinAdimi({
-  status,
+  status: durum,
   acik,
   onClose,
   footerEl,
@@ -340,6 +330,19 @@ function PinAdimi({
     onBusy(b);
   };
   const [tried, setTried] = useState(false);
+  // Gerçek görünen günleri silmek bilinçli bir seçim: varsayılan işaretsiz (dün kapanmış ilk gerçek gün ertesi sabah silinmesin)
+  const [purgeReal, setPurgeReal] = useState(false);
+  const stoklu = !!durum.stokKorunur;
+  const s = useStokluBitirme(stoklu, durum.finalizeOnly && !!durum.earlyRealDays && purgeReal, !!durum.stokSilinebilir && !durum.finalizeOnly);
+  // Pencerede yazan günler, sayılarla aynı anda okunmuş olanlardır
+  const status = s.gunler ? { ...durum, ...s.gunler } : durum;
+  // Yol değişince (satır kapanınca ya da kasa artık sunmayınca) PIN'ler yeniden yazılır: bir yolun PIN'i öbürünü onaylamaz
+  const [pinYolu, setPinYolu] = useState(s.temiz);
+  if (pinYolu !== s.temiz) {
+    setPinYolu(s.temiz);
+    for (const sil of [setPin, setNewPin, setNewPin2]) sil('');
+    setTried(false);
+  }
   const ilk = status.ilkPersonel ?? (acik?.adim === 'hazir' ? acik.ilkPersonel : undefined) ?? null;
   // Mağazada iki listede de görünen kişi (yeni PIN'iyle girecek) "örnek PIN'i kapanır" listesinde sayılmaz: hesabı sürer
   const magaza = useEk('magazaSatis');
@@ -348,10 +351,6 @@ function PinAdimi({
   // Bekleyen patron PIN'i geçer; patron isterse kendi yeni PIN'ini yazar (o geçer)
   const [kendiPin, setKendiPin] = useState(false);
   const early = status.finalizeOnly ? status.earlyRealDays : null;
-  // Gerçek görünen günleri silmek bilinçli bir seçim: varsayılan işaretsiz (dün kapanmış ilk gerçek gün ertesi sabah silinmesin)
-  const [purgeReal, setPurgeReal] = useState(false);
-  const stoklu = !!status.stokKorunur;
-  const s = useStokluBitirme(stoklu, !!early && purgeReal);
   const c = status.counts;
   const finalize = status.finalizeOnly;
   const trial = status.trialDays;
@@ -418,15 +417,6 @@ function PinAdimi({
       )}
     </>
   );
-  // Yol değişince PIN'ler yeniden yazılır: bir yol için yazılan PIN öbürünü onaylamaz
-  const temizSecim = {
-    ...s,
-    setTemiz: (v: boolean) => {
-      for (const sil of [setPin, setNewPin, setNewPin2]) sil('');
-      setTried(false);
-      s.setTemiz(v);
-    },
-  };
   // Stoğu korunan mağazada PIN ancak sayılar gelince sorulur
   const pinSorulur = !stoklu || s.hazir;
   return (
@@ -577,7 +567,7 @@ function PinAdimi({
           <FlaskConical aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           {t(stoklu && !s.temiz ? 'deneme.stoklu.yedekteKalir' : 'deneme.yedekteKalir')}
         </p>
-        {status.stokSilinebilir && !finalize && <TemizSatiri b={temizSecim} tried={tried} disabled={busy} />}
+        {status.stokSilinebilir && !finalize && <TemizSatiri b={s} tried={tried} disabled={busy} />}
       </div>
     </>
   );

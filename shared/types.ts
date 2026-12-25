@@ -572,6 +572,9 @@ export interface DenemeStatusDTO {
   stokSilinebilir?: true;
 }
 
+/** Kasanın deneme ve gerçek günleri */
+export type DenemeGunleriDTO = Pick<DenemeStatusDTO, 'finalizeOnly' | 'realDays' | 'trialDays' | 'earlyRealDays' | 'provenRealDays'>;
+
 /** Deneme satışları silinince adedi değişecek ya da rafta bakılacak ürün */
 export interface DenemeStokSatiriDTO {
   productId: string;
@@ -614,6 +617,8 @@ export interface DenemeStokOnizlemeDTO extends DenemeStokSayilariDTO {
    * satırı, yazarkasa fişi ve paket platformu siparişi; kalacak rezervasyon
    */
   ek: { musteri: number; denetim: number; fis: number; platform: number; rezervasyon: number };
+  /** Yarım kalmış geçişin gün aralıkları, durum yanıtındaki adlarıyla: pencere günleri de sayılarla aynı anda okunmuş hâlden yazar */
+  gunler: DenemeGunleriDTO;
 }
 
 /**
@@ -628,6 +633,10 @@ export interface DenemeTemizOnizlemeDTO {
   /** Stok hareketi satırı */
   hareket: number;
   rezervasyon: number;
+  /** Yazarkasa fişi, paket platformu siparişi ve denetim kaydı satırı */
+  fis: number;
+  platform: number;
+  denetim: number;
 }
 
 export interface OrderItemDTO {

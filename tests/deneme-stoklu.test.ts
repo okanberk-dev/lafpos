@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { DenemeStatusDTO, DenemeStokOnizlemeDTO, StokHareketleriDTO } from '@shared/types';
-import { DK, DEPO, type Gecis, gecisSemasi, STOKLU, STOKSUZ, type StokluKasa, stokluKasa, YENI_PIN } from './stoklu-kasa';
+import { DK, DEPO, ekKayitEkle, type Gecis, gecisSemasi, STOKLU, STOKSUZ, type StokluKasa, stokluKasa, YENI_PIN } from './stoklu-kasa';
 import { PINS } from './harness';
 
 /**
@@ -431,6 +431,25 @@ describe('retler: hiçbir satır değişmez, yedek alınmaz', () => {
     expect((await iste({ parmak: (await onizle()).json.parmak })).status).toBe(200);
   });
 
+  it.each(['denetim', 'fis', 'platform', 'rezervasyon'] as const)('pencerede yazan her sayı izin içinde: önizlemeden sonra %s değişirse yeniden bakılır', async (tur) => {
+    const once = (await onizle()).json;
+    ekKayitEkle(k, tur);
+    await ret(() => iste({ parmak: once.parmak }), 409, 'sayilar_degisti');
+    const o = (await onizle()).json;
+    expect(o.ek).toEqual({ ...once.ek, [tur]: once.ek[tur] + 1 });
+    expect((await iste({ parmak: o.parmak })).status).toBe(200);
+  });
+
+  it('yedek alınırken pencerede yazan bir sayı değişirse silmenin işlemi reddeder', async () => {
+    const { parmak } = (await onizle()).json;
+    const patron = k.db.select().from(k.schema.users).all().find((x) => x.role === 'patron')!;
+    const { denemeyiStokluBitir } = await import('../server/services/deneme-stoklu');
+    ekKayitEkle(k, 'denetim');
+    const once = [k.goruntu(), k.ayar.getSettings()];
+    expect(() => denemeyiStokluBitir({ id: patron.id, name: patron.name, role: 'patron' } as Parameters<typeof denemeyiStokluBitir>[0], { newPin: YENI_PIN, parmak }, 'yedek.db')).toThrow(expect.objectContaining({ code: 'sayilar_degisti' }));
+    expect([k.goruntu(), k.ayar.getSettings()]).toEqual(once);
+  });
+
   it('yedek alınırken belge uygulanırsa silmenin işlemi reddeder', async () => {
     const parmak = (await onizle()).json.parmak;
     const patron = k.db.select().from(k.schema.users).all().find((x) => x.role === 'patron')!;
@@ -727,6 +746,10 @@ describe('yarım kalmış geçiş', () => {
     const gun = await k.gunKapat();
     const once = k.goruntu();
     expect(once.business_days!.map((d) => d.training_day)).toEqual([1, 0]);
+    // Pencerenin gün aralıkları önizlemeden: durumun söylediğiyle aynı alanlar
+    const { finalizeOnly, realDays, trialDays, earlyRealDays, provenRealDays } = await k.h.ok<DenemeStatusDTO>('patron', 'GET', '/admin/deneme');
+    expect([finalizeOnly, realDays, trialDays.days]).toEqual([true, 1, 1]);
+    expect((await onizle()).json.gunler).toEqual({ finalizeOnly, realDays, trialDays, earlyRealDays, provenRealDays });
     const { sonuc } = await bitir();
     expect(sonuc).toMatchObject({ finalized: true, deleted: null, purged: { days: 1, orders: 1 }, stok: { kalan: { sayim: 1, malKabul: 1 }, silinen: { satis: 1, gun: 1 } } });
     const sonra = k.goruntu();
