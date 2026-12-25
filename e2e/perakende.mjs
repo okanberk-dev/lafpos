@@ -6696,7 +6696,7 @@ async function etiketBekleme(browser, failures, denetle) {
     rmSync(kagit);
     await bitti(yuz.id);
     await page.locator('[data-etiket-is="bitti"]').getByText('100 labels sent to the printer', { exact: true }).waitFor({ timeout: 8000 });
-    await until(() => kopyalar(0) === 100, 8000, 'yüz etiket çıkmadı');
+    await until(async () => kopyalar(0) === 100, 8000, 'yüz etiket çıkmadı');
 
     adim = 'art arda iki iş';
     const ilk = await basla([havlu.id, 1, 99_000]);
@@ -6705,13 +6705,14 @@ async function etiketBekleme(browser, failures, denetle) {
     const ikinci = await basla([yastik.id, 1, 50_000]);
     await bitti(ikinci.id);
     if (Date.now() - basi > 3000) failures.push(`${yer}: ikinci iş ${Date.now() - basi} ms sürdü`);
-    await until(() => kopyalar(0) === 102, 5000, 'ikinci işin etiketi çıkmadı');
+    await until(async () => kopyalar(0) === 102, 5000, 'ikinci işin etiketi çıkmadı');
 
     adim = 'rulo yokken fiyat değişti';
-    writeFileSync(kagit, '0');
-    const once = giden().length;
+    // Kâğıt baştan yoksa hiçbir şey gönderilmez: ilk etiket çıkar, öbürleri yazıcıda bekler
+    writeFileSync(kagit, '1');
     const son = await basla([havlu.id, 3, 99_000], [yastik.id, 1, 50_000]);
     await bitti(son.id);
+    const once = giden().length;
     await page.locator('[data-etiket-is="bitti"]').getByText('Load the roll and the labels already in the printer come out by themselves', { exact: false }).waitFor({ timeout: 10000 });
     await a.call('patron', 'PATCH', `/admin/products/${havlu.id}`, { price: 120_000 });
     await page.getByText('Bath Towel: at most 3 labels came out with the old price. Throw away any that did', { exact: true }).waitFor({ timeout: 10000 });
