@@ -233,18 +233,18 @@ describe('mağaza kasası, konuşulan seviye 3', () => {
     panel.depolar = DEPOLAR;
   });
 
-  it('kasa stok=3 bildirir, listeyi v=3 ile ister; yanıtın depoları belgelerden önce yazılır', async () => {
+  it('kasa stok=4 bildirir, seviye 3 panelin listesini v=3 ile ister; yanıtın depoları belgelerden önce yazılır', async () => {
     const { STOK_BELGE_SEVIYESI, STOK_DEPO_SEVIYESI, STOK_BELGE_TURLERI, STOK_BEKLEME_NEDENLERI } = await import('@shared/stok-belgesi');
-    expect(STOK_BELGE_SEVIYESI).toBe(3);
+    expect(STOK_BELGE_SEVIYESI).toBe(4);
     expect(STOK_DEPO_SEVIYESI).toBe(3);
     expect([...STOK_BELGE_TURLERI]).toEqual(['sayim', 'mal_kabul', 'cikis', 'transfer']);
     expect(STOK_BEKLEME_NEDENLERI).toContain('depo_yok');
     // Seviye 3'ü bilmeyen derlemeye inen kasa depodaki malı Mağaza'da sayar: profil seviyesi 13
     const { PROFIL_SEVIYESI } = await import('@shared/profil');
     expect(PROFIL_SEVIYESI).toBeGreaterThanOrEqual(13);
-    expect(sb.stokSorgusu()).toBe('3');
+    expect(sb.stokSorgusu()).toBe('4');
     await liste();
-    expect(panel.istekler.find((i) => i.path === '/api/panel/pos/baglanti')!.q.get('stok')).toBe('3');
+    expect(panel.istekler.find((i) => i.path === '/api/panel/pos/baglanti')!.q.get('stok')).toBe('4');
     expect(listeIstekleri().at(-1)!.q.get('v')).toBe('3');
     expect(depolar().map((d) => [d.id, d.name, d.code, d.active])).toEqual([
       [ARKA, 'Arka depo', 'ARKA', true],
@@ -535,7 +535,7 @@ describe('mağaza kasası, konuşulan seviye 3', () => {
     if (x.summary) await h.ok('patron', 'POST', '/cash/day/close', { countedCash: x.summary.expectedCash });
     // Kasa, mağazanın stoğunu silecek bitirmeyi reddeder (tests/deneme-stok-bekcisi.test.ts); silmenin stok adımları doğrudan
     const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
-    expect([ret.status, ret.json.code]).toEqual([409, 'stok_korunuyor']);
+    expect([ret.status, ret.json.code]).toEqual([409, 'sayfa_eski']);
     await stoguBosalt();
     expect(client.db.select().from(client.schema.stockLocationBalances).all()).toEqual([]);
     expect(client.db.select().from(client.schema.stockMoves).all()).toEqual([]);

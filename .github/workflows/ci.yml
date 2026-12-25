@@ -49,7 +49,7 @@ jobs:
           - ad: mağaza
             secenek: --only=perakende
           - ad: Uzaktan, Kenya ve dil
-            secenek: --only=uzaktan,kes,dil
+            secenek: --only=uzaktan,kes,dil,bitirme
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

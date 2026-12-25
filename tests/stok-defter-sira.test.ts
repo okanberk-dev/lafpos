@@ -309,7 +309,7 @@ describe('mağaza kasasında defterin başı kayıt sırasıyla (saat geri alın
     const once = (await defterBasi())!;
     // Stoğu açık mağazada "Denemeyi bitir" reddedilir (tests/deneme-stok-bekcisi.test.ts); sayım uygulanmadığından günler silinir
     const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
-    expect([ret.status, ret.json.code]).toEqual([409, 'stok_korunuyor']);
+    expect([ret.status, ret.json.code]).toEqual([409, 'sayfa_eski']);
     for (const g of client.db.select().from(client.schema.businessDays).all()) await gunuSil(g);
     expect(enBuyukSira()).toBe(0);
     // Gün saat doğruyken açılır, sonra saat defterin başından önceye alınır

@@ -11,10 +11,10 @@ import { type Harness, PINS, startApp } from './harness';
 /**
  * Deneme biterken mağazanın sayımı ve stoğu korunur (server/services/deneme.ts, server/services/stok.ts `korunacakStok`):
  *
- * - Mağaza stoğu açıkken ya da panelden belge uygulanmışken (stok sonradan kapatılsa da) "Denemeyi bitir" ve "Geçişi
- *   tamamla" 409 `stok_korunuyor`: yedek alınmaz, hiçbir tablo değişmez. Denetim silmenin işleminde de yapılır.
- * - Sayım uygulanmışsa stok hareketi olan gün (satışı ya da iadesi) silinmez; stok hareketi olmayan gün silinir.
- * - Kurulum modunu kapatmak stok tablolarına dokunmaz, bitirme yine reddedilir.
+ * - Mağaza stoğu açıkken ya da panelden belge uygulanmışken (stok sonradan kapatılsa da) eski sayfanın isteği ("Denemeyi
+ *   bitir" ve "Geçişi tamamla") 409 `sayfa_eski`: yedek alınmaz, hiçbir tablo değişmez. Denetim silmenin işleminde de yapılır.
+ * - Sayım uygulanmışsa stok hareketi olan gün (satışı ya da iadesi) panel devri bilmeden silinmez; stok hareketi olmayan gün silinir.
+ * - Kurulum modunu kapatmak stok tablolarına dokunmaz, eski istek yine reddedilir.
  * - Kafede ve stoğu kapalı mağazada yanıtta yeni alan yok, deneme bugünkü gibi biter.
  */
 
@@ -24,7 +24,9 @@ const STOKSUZ = { ...STOKLU, ozellikler: ['barkod', 'mobilpara', 'iade'] } as co
 
 const YENI_PIN = '482915';
 const BITIR = '/admin/deneme/bitir';
-const RET_TR = cevir('tr', 'hata.stok_korunuyor');
+const RET_TR = cevir('tr', 'hata.sayfa_eski');
+/** Kasa panele bağlı değil: gün silmenin düzeltmesini alacak panel yok */
+const GUN_TR = cevir('tr', 'hata.panel_eski');
 
 let h: Harness;
 let client: typeof import('../server/db/client');
@@ -91,10 +93,10 @@ const denetle = (g: Gun) => h.ok<Denetim>('patron', 'GET', `/cash/days/${g.id}/d
 const sil = (g: Gun) => h.call<{ code: string; error: string }>('patron', 'POST', `/cash/days/${g.id}/delete`, { confirmDate: g.date });
 const belge = (panelDocId: number, kind: 'sayim' | 'mal_kabul') => client.db.insert(client.schema.stockDocsApplied).values({ panelDocId, kind, isaret: 1, appliedAt: Date.now(), egitim: true }).run();
 /** Reddin ardından hiçbir satır ve hiçbir yedek değişmedi */
-async function retVeAyni(istek: () => Promise<{ status: number; json: { code: string; error: string } }>) {
+async function retVeAyni(istek: () => Promise<{ status: number; json: { code: string; error: string } }>, code: 'sayfa_eski' | 'panel_eski' | 'stok_kapali' = 'sayfa_eski') {
   const once = goruntu();
   const r = await istek();
-  expect([r.status, r.json.code, r.json.error]).toEqual([409, 'stok_korunuyor', RET_TR]);
+  expect([r.status, r.json.code, r.json.error]).toEqual([409, code, cevir('tr', `hata.${code}`)]);
   expect(goruntu()).toEqual(once);
   return r;
 }
@@ -139,7 +141,7 @@ describe('stoğu açık mağaza', () => {
     // Boşuna gün sonu istenmez: neden açık günden önce söylenir
     const r = await retVeAyni(() => bitir());
     // Şube İngilizce: yanıt sözlük anahtarını taşır, ekran kendi dilinde yazar
-    expect(r.json).toMatchObject({ anahtar: 'hata.stok_korunuyor' });
+    expect(r.json).toMatchObject({ anahtar: 'hata.sayfa_eski' });
     satisli = geriAl(await gunKapat(), '2026-12-01');
     await retVeAyni(() => bitir());
     // Eski sayfa yeni PIN'i sormadan da gönderebilir: yine aynı yanıt
@@ -165,12 +167,12 @@ describe('stoğu açık mağaza', () => {
 
   it('sayım uygulanınca satışı olan gün silinmez: denetim nedeni, silme aynı reddi verir, hiçbir satır değişmez', async () => {
     belge(2, 'sayim');
-    expect(await denetle(satisli)).toMatchObject({ block: RET_TR, blockCode: 'stok_korunuyor' });
+    expect(await denetle(satisli)).toMatchObject({ block: GUN_TR, blockCode: 'panel_eski' });
     // Gün silme penceresi nedeni ekranın dilinde yazar (src/pages/cash/DeleteTrialDay.tsx)
-    expect([sunucuMetni('en', RET_TR), sunucuMetni('tr', RET_TR)]).toEqual([cevir('en', 'hata.stok_korunuyor'), RET_TR]);
-    await retVeAyni(() => sil(satisli));
+    expect([sunucuMetni('en', GUN_TR), sunucuMetni('tr', GUN_TR)]).toEqual([cevir('en', 'hata.panel_eski'), GUN_TR]);
+    await retVeAyni(() => sil(satisli), 'panel_eski');
     const once = goruntu();
-    expect(() => deneme.deleteTrialDay(patron(), { dayId: satisli.id, confirmDate: satisli.date }, 'yedek.db')).toThrow(RET_TR);
+    expect(() => deneme.deleteTrialDay(patron(), { dayId: satisli.id, confirmDate: satisli.date }, 'yedek.db')).toThrow(GUN_TR);
     expect(goruntu()).toEqual(once);
     // Yanlış tarih bugünkü gibi önce söylenir
     expect((await sil({ ...satisli, date: '1999-01-01' })).json.code).toBe('confirm_mismatch');
@@ -187,8 +189,8 @@ describe('stoğu açık mağaza', () => {
       .run();
     expect((await denetle(iadeli)).block).toBeNull();
     db.insert(schema.stockMoves).values({ productId: ids.havlu, qty: 1, type: 'iade', ref: 'IADE1', at: Date.now(), userId: null }).run();
-    expect(await denetle(iadeli)).toMatchObject({ block: RET_TR, blockCode: 'stok_korunuyor' });
-    await retVeAyni(() => sil(iadeli));
+    expect(await denetle(iadeli)).toMatchObject({ block: GUN_TR, blockCode: 'panel_eski' });
+    await retVeAyni(() => sil(iadeli), 'panel_eski');
   });
 
   it('stok hareketi olmayan gün (yalnız hizmet satışı) sayımdan sonra da silinir; stok aynı kalır', async () => {
@@ -225,7 +227,7 @@ describe('stoğu açık mağaza', () => {
     await profiliKur(STOKSUZ);
     expect(await durum()).toMatchObject({ bitirilemez: 'stok_korunuyor' });
     await retVeAyni(() => bitir());
-    await retVeAyni(() => sil(iadeli));
+    await retVeAyni(() => sil(iadeli), 'stok_kapali');
   });
 
   it('ön denetimden sonra belge uygulanırsa silmenin işlemi reddeder', () => {

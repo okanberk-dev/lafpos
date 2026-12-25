@@ -271,9 +271,6 @@ export function stokDevirEngeli(): StokDevirEngeli | null {
   return eksikAyrintilar().cevapsiz.length ? 'sayim_ayrintisi' : null;
 }
 
-/** Bu derleme denemenin devrini biliyor mu (konuştuğu en yüksek seviye) */
-export const devirBilinir = (): boolean => (STOK_BELGE_SEVIYESI as number) >= STOK_DEVIR_SEVIYESI;
-
 /** `gecis` mesajının bağlamı: şube, kasa kimliği ve panelin saatiyle fark. Devir kapalıyken null */
 export function stokDevirBaglami(): { sube: string; kasa: string; fark: number } | null {
   const h = hazir();

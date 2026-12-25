@@ -211,7 +211,7 @@ describe('mağaza kasası', () => {
     panel.istekler = [];
   });
 
-  it('sorguda stok=3 (kasanın seviyesi; konuşulan seviye panelinkiyle 1); işaret başına bir çekim; yanıtta stok yoksa çekim yok; gün kapalıyken de', async () => {
+  it('sorguda stok=4 (kasanın seviyesi; konuşulan seviye panelinkiyle 1); işaret başına bir çekim; yanıtta stok yoksa çekim yok; gün kapalıyken de', async () => {
     const { getOpenDay } = await import('../server/services/orders');
     expect(getOpenDay(client.db)).toBeFalsy();
     panel.stok = { isaret: '1', v: 1 };
@@ -219,7 +219,7 @@ describe('mağaza kasası', () => {
     const r = await soru();
     expect(r.cekildi).toBe(true);
     const bq = panel.istekler.find((i) => i.path === '/api/panel/pos/baglanti')!.q;
-    expect(bq.get('stok')).toBe('3');
+    expect(bq.get('stok')).toBe('4');
     const lq = listeIstekleri()[0]!.q;
     expect(lq.get('sube')).toBe('marina');
     expect(lq.get('v')).toBe('1');
@@ -880,11 +880,11 @@ describe('mağaza kasası', () => {
     expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1203, uygulanan: [[7702, -3]], uygulanmayan: [], bakiyeler: [[7702, 0]] });
   });
 
-  it('seviye 2 (S-14): kasa stok=3 bildirir; panel v=2 derse liste ve gövdeler v=2, numune çıkışı öbür çıkışlar gibi uygulanır; bilinmeyen neden seviye ile bekler', async () => {
+  it('seviye 2 (S-14): kasa stok=4 bildirir; panel v=2 derse liste ve gövdeler v=2, numune çıkışı öbür çıkışlar gibi uygulanır; bilinmeyen neden seviye ile bekler', async () => {
     const { STOK_BELGE_SEVIYESI, STOK_CIKIS_NEDENLERI } = await import('@shared/stok-belgesi');
-    expect(STOK_BELGE_SEVIYESI).toBe(3);
+    expect(STOK_BELGE_SEVIYESI).toBe(4);
     expect([...STOK_CIKIS_NEDENLERI]).toEqual(['hasar', 'kayip', 'tedarikciye_iade', 'ic_kullanim', 'numune', 'diger']);
-    expect(sb.stokSorgusu()).toBe('3');
+    expect(sb.stokSorgusu()).toBe('4');
     panel.istekler = [];
     const once = bakiye(ids.nevresim);
     panel.sayfalar = [[malKabul(1301, [[9001, BARKOD.nevresim, null, 2]], { tur: 'cikis', neden: 'numune' }), malKabul(1302, [[9001, BARKOD.nevresim, null, 1]], { tur: 'cikis', neden: 'hediye' })]];
@@ -892,7 +892,7 @@ describe('mağaza kasası', () => {
     panel.stok = { isaret: String(++isaretSayaci), v: 2 };
     await soru();
     await gonder();
-    expect(panel.istekler.find((i) => i.path === '/api/panel/pos/baglanti')!.q.get('stok')).toBe('3');
+    expect(panel.istekler.find((i) => i.path === '/api/panel/pos/baglanti')!.q.get('stok')).toBe('4');
     expect(listeIstekleri().at(-1)!.q.get('v')).toBe('2');
     expect(hareketler(ids.nevresim).filter((m) => m.ref === '1301').map((m) => [m.type, m.qty])).toEqual([['cikis', -2]]);
     expect(hareketler(ids.nevresim).filter((m) => m.ref === '1302')).toEqual([]);
@@ -920,7 +920,7 @@ describe('mağaza kasası', () => {
     if (x.summary) await h.ok('patron', 'POST', '/cash/day/close', { countedCash: x.summary.expectedCash });
     // Kasa, mağazanın stoğunu silecek bitirmeyi reddeder (tests/deneme-stok-bekcisi.test.ts); silmenin stok adımları doğrudan
     const ret = await h.call<{ code: string }>('patron', 'POST', '/admin/deneme/bitir', { pin: PINS.patron, newPin: '482915' });
-    expect([ret.status, ret.json.code]).toEqual([409, 'stok_korunuyor']);
+    expect([ret.status, ret.json.code]).toEqual([409, 'sayfa_eski']);
     await stoguBosalt();
     expect(client.db.select().from(client.schema.stockMoves).all()).toEqual([]);
     expect(client.db.select().from(client.schema.stockBalances).all()).toEqual([]);
@@ -986,6 +986,7 @@ describe('sözleşme uyumu: §4l koddakiyle aynı (panelin kopyası docs/MAGAZA-
     expect(ortak).toContain(`\`v\` (konuşulan sözleşme seviyesi: 1 … ${STOK_BELGE_SEVIYESI})`);
     expect(bolum).toContain('**Seviye 2: çıkış nedeni `numune`**');
     expect(bolum).toContain('**Seviye 3: depolar ve depo transferi.**');
+    expect(bolum).toContain('**Seviye 4: denemenin devri.**');
   });
 });
 

@@ -9,12 +9,14 @@ import { ayarFarkiEtiketi } from '../src/lib/uzaktan-metni';
  */
 const bolumler = (Object.keys(en) as DilAnahtari[]).filter((k) => /^yonetim\.(bolum\.\w+\.ad|grup\.\w+)$/.test(k)).map((k) => en[k]!);
 // Uzaktan yönetimin sekmesi (kasadaki bölüm değil)
+// Mağazanın Stok bölümü menüde ekranının başlığıyla yazar (components/admin/sections.ts)
+const STOK = en['stok.baslik']!;
 const UZAKTAN_SEKMELERI = [en['hesap.sekme.erisim']!];
 
 describe('metinlerin andığı ekran adları', () => {
   it('"Admin › …" ile anılan her bölüm Yönetim menüsündeki adıyla yazılı', () => {
     expect(bolumler.length).toBeGreaterThan(12);
-    const adlar = [...bolumler, ...UZAKTAN_SEKMELERI];
+    const adlar = [...bolumler, STOK, ...UZAKTAN_SEKMELERI];
     const yanlis = Object.entries({ ...en, ...etiketEn }).flatMap(([k, m]) => [...m!.matchAll(/Admin › (?!\{)(.{0,60})/g)].filter((x) => !adlar.some((ad) => x[1]!.startsWith(ad) && !/^\w/.test(x[1]!.slice(ad.length)))).map((x) => `${k}: ${x[1]}`));
     expect(yanlis).toEqual([]);
   });

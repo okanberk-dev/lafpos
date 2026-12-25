@@ -99,7 +99,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   5. Cetvelle: 50 mm ruloda deneme etiketinin çerçevesi 48 mm (203 dpi).
   6. Kullanılmış yazıcıda kapatıp açtıktan sonra eski kayma ya da resim kalıyor mu.
   7. On fişin hiçbiri Zebra'dan çıkmaz; okuyucu çıkan etiketleri okur.
-- **Ürün etiketi ve indirim etiketi, yazıldı** (0.112.0, göç yok; dal `urun-ve-indirim-etiketi`, #454; docs/05 §3 "Ürün
+- **Ürün etiketi ve indirim etiketi, yazıldı** (0.113.0, göç yok; dal `urun-ve-indirim-etiketi`, #454; docs/05 §3 "Ürün
   etiketi ve indirim etiketi"): hangisinin basılacağı ekranda adıyla seçilir, satır satır da değişir; yüzde panelin A4
   etiketiyle aynı kuraldan. **Kâğıtta denenmedi;** yalnız mağazada görülebilecekler:
   1. Okuyucu indirim etiketinin 5 mm'lik barkodunu ve 40 x 30 etiketi rafta, eğik ve parlak ışıkta okur. Okumazsa bu
@@ -122,15 +122,19 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   yeniden oynatmayla özellik testi hazır; deneme bitişi ve gün silme kullanır (0.111.0); bakiye ve hareketler aynı kalır.
 - **Deneme bitirme ve gün silme mağazanın sayımını ve stoğunu korur: bitti** (0.105.1, göç yok, profil seviyesi 14; dal
   `deneme-stok-bekcisi`, #448; docs/03 §4.3): stok tutan mağazada "Denemeyi bitir" ve "Geçişi tamamla", sayım uygulanmışsa
-  stok hareketi olan günün silinmesi 409 `stok_korunuyor`. Kafe ve stoksuz mağaza aynı. Eski bitirme yolu o
-  kasada kapalı kalır; gün silmenin reddi seviye 4 ile kalkar.
+  stok hareketi olan günün silinmesi 409. Kafe ve stoksuz mağaza aynı. Eski bitirme yolu o
+  kasada kapalı kalır (0.112.0'dan beri `sayfa_eski`); gün silmenin reddi seviye 4 ile kalktı (0.112.0).
 - **Deneme bitişini panele sırayla bildiren kuyruk, yazıldı** (0.109.0, göç yok; dal `deneme-devir-kuyrugu`, #450; docs/03 §4l
   "Denemenin devri"): kasa ile panelin stok seviyesi 4 olana kadar uykudadır, bugünkü istekler değişmez. Panel eşi lafmaliyet
-  #625. Mesajı stoğu koruyarak bitiren akış yazar (0.111.0); seviye 4 bitirme
-  penceresiyle açılacak.
+  #625. Mesajı stoğu koruyarak bitiren akış yazar (0.111.0); seviye 4 bitirme penceresiyle açıldı (0.112.0).
 - **Deneme bitince yalnız deneme satışlarını silen bitiş, yazıldı** (0.111.0, göç yok; dal `sayim-koruyan-bitis`, #453; docs/03
-  §4.3 "Stoğu koruyarak bitirme"): uç, önizleme, CSV, gün silmenin düzeltmesi ve geçmişteki düzeltme satırı hazır; kasa seviye 3
-  konuştukça belgesi olan mağazada uç `panel_eski` der. Kalan: bitirme penceresi ve seviye 4 (sonraki dilim, panel seviye 4'ü duyurunca).
+  §4.3 "Stoğu koruyarak bitirme"): uç, önizleme, CSV, gün silmenin düzeltmesi ve geçmişteki düzeltme satırı hazır; penceresi
+  0.112.0'da.
+- **"Denemeyi bitir" penceresi mağazada neyin kaldığını ve neyin silindiğini sayılarla gösterir, yazıldı** (0.112.0, göç yok, profil
+  seviyesi 14; dal `deneme-bitir-penceresi`, #455; docs/03 §4.3 "Pencere", "Temiz başlangıç"): kasa stok belgelerinde seviye 4'ü
+  bilir; panel seviye 3 konuştuğu sürece istekler 0.111.0'daki gibidir ve pencere nedenini yazar. Panelin 0.158.0'ı yayında olmadan
+  birleşmez. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir". Kalan: panelde olup kasada eksik
+  belgeyi geri getirme (#456).
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
