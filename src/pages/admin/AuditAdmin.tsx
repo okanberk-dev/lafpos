@@ -40,6 +40,7 @@ import { Button } from '@/components/ui/Button';
 import { ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { ApiError, errorMessage, get, getToken } from '@/lib/api';
 import { PERIOD_LABELS, type PeriodKey, periodLabel, periodRange } from '@/lib/period';
+import { uyariMetni } from '@/lib/anomali-metni';
 import { kisaGun } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
 import { cevir, doldur } from '@shared/dil';
@@ -297,7 +298,8 @@ const imlec = (a: Pick<AuditRow, 'at' | 'id'>) => `${a.at}-${a.id}`;
 
 /**
  * Denetim kaydı: Innex zaman çizelgesi (§1.5 "Zaman çizelgesi"), önem derecesine göre sayılı sekmeler. Ekran ekranın
- * dilinde (KS37; sözlükte `denetim.`); kaydın iletisi sunucunun yazdığı veri (Türkçe), olduğu gibi. Açılışta son 300 kayıt
+ * dilinde (KS37; sözlükte `denetim.`); kaydın iletisi Türkçe yazılır ve öyle durur, ekran cümleyi sözlükten kurar (`uyari.`),
+ * tanınmayan cümle olduğu gibi. Açılışta son 300 kayıt
  * (bugünkü görünüm); dönem seçilince o günlerin kayıtları (takvim günü, Raporlar'ın dönem seçimiyle). "Daha eski kayıtlar"
  * sonraki 300'ü imleçle ekler; arama ve önem sekmeleri yüklenen kayıtlarda çalışır. CSV seçili dönemin (son kayıtlarda
  * yüklenenlerin) bütün kayıtlarını seçili önemle indirir (GET /admin/audit.csv)
@@ -330,8 +332,9 @@ export default function AuditAdmin() {
   const all = useMemo(() => (data.data?.pages ?? []).flatMap((p) => p.slice(0, SAYFA)), [data.data]);
   const rows = useMemo(() => {
     const k = fold(q.trim());
+    // Arama hem yazıldığı hâliyle kayıtta hem ekrandaki cümlede
     return all.filter(
-      (a) => (severity === 'tum' || a.severity === severity) && (!k || fold(`${a.message} ${settingsText(a)?.full ?? ''} ${actionLabel(a, dil) ?? ''} ${a.action} ${a.userName ?? ''} ${a.approverName ?? ''}`).includes(k)),
+      (a) => (severity === 'tum' || a.severity === severity) && (!k || fold(`${a.message} ${settingsText(a)?.full ?? ''} ${dil === 'tr' ? '' : uyariMetni(dil, settingsText(a)?.full ?? a.message, a.userName)} ${actionLabel(a, dil) ?? ''} ${a.action} ${a.userName ?? ''} ${a.approverName ?? ''}`).includes(k)),
     );
   }, [all, severity, q, dil]);
 
@@ -381,6 +384,7 @@ export default function AuditAdmin() {
   const groups: { day: string; items: TimelineItem[] }[] = [];
   for (const a of rows) {
     const st = settingsText(a);
+    const cumle = (x: string) => uyariMetni(dil, x, a.userName);
     // Kim ve ne, tek sakin satırda: "Kasa · Hesap yazdırma · onaylayan Müdür"; ileti kişinin adıyla başlıyorsa ad yinelenmez
     const meta = [a.userName && !a.message.startsWith(`${a.userName} `) ? a.userName : null, actionLabel(a, dil), a.approverName && t('denetim.onaylayan', { ad: a.approverName })].filter(Boolean).join(' · ');
     const Topic = PREFIX_ICON[a.action.split('.')[0]] ?? Info;
@@ -388,7 +392,7 @@ export default function AuditAdmin() {
       key: String(a.id),
       tone: a.severity === 'alarm' ? 'danger' : a.severity === 'uyari' ? 'warning' : 'neutral',
       icon: a.severity === 'alarm' ? <AlertOctagon /> : a.severity === 'uyari' ? <AlertTriangle /> : <Topic />,
-      title: st ? <span title={st.full !== st.text ? st.full : undefined}>{st.text}</span> : a.message,
+      title: st ? <span title={st.full !== st.text ? cumle(st.full) : undefined}>{cumle(st.text)}</span> : cumle(a.message),
       // Telefonda kim ve ne saatin satırında ("19:48 · Platform kabulü"): başlık iki satıra kırılınca kayıt bir satır daha
       // uzamaz; geniş ekranda saat başlığın sağında, kim ve ne altında
       description: meta ? <span className="text-xs text-[var(--admin-text-mute)] max-sm:hidden">{meta}</span> : undefined,

@@ -2,14 +2,18 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { type DilAnahtari, en, tr } from '@shared/dil';
 import { uyariMetni } from '../src/lib/anomali-metni';
-import { uyariCevirisi } from '../src/lib/sunucu-metni';
+import { birlesikAnahtarlar, uyariAnahtari, uyariCevirisi } from '../src/lib/sunucu-metni';
+import { komutOzeti } from '@shared/kontrol';
+import { SETTING_LABEL } from '@shared/settings-labels';
 import { kaynakOku, metinler, sabitleriOku, tsDosyalari } from './ileti-metinleri';
+import { SATIR_KISISI, SATIRLAR } from './uyari-satirlari';
 
 /**
- * Genel bakış'ın "Dikkat isteyenler" listesi ekranın dilinde (docs/10-DIL.md §4): denetim kaydına "uyarı" ya da "alarm" düşen
- * satır Türkçe yazılır ve öyle durur, İngilizce ekran listede kendi cümlesini kurar. Satırlar kaynaktan toplanır: mağazanın
- * görebileceği yeni bir uyarı İngilizcesiyle gelir. Kafeye ve Türkiye'ye özgü olanlar (yazarkasa, paket platformları, site)
- * dosya adıyla ayrılır; `KALAN` yalnız kısalır
+ * Denetim kaydı ve Genel bakış'ın "Dikkat isteyenler" listesi ekranın dilinde (docs/10-DIL.md §4): satır Türkçe yazılır ve
+ * öyle durur, İngilizce ekran kendi cümlesini kurar. Bütün satırlar (bilgi, uyarı, alarm) kaynaktan toplanır: mağazanın
+ * görebileceği yeni bir satır İngilizcesiyle gelir. Kafeye ve Türkiye'ye özgü olanlar (yazarkasa, paket platformları, site)
+ * dosya adıyla ayrılır; `KALAN` yalnız kısalır. Birleşik parçalı cümle (değişen alanlar, neden, ek) kaynaktan örnek değerle
+ * tutmaz: cümlesi tanınır, parçaları aşağıdaki gerçek satırlarla denenir
  */
 const KAFEYE_OZGU = /^server\/(okc|delivery)\/|^server\/routes\/okc|^server\/sync\/(laffogato|platform-sinama)/;
 const KALAN = [
@@ -28,7 +32,39 @@ const KALAN = [
   'okc.credit_limit',
   'okc.room_running',
   'kalan kalemlerin indirimi',
+  // Kafenin satırları: seçenek, happy hour, masa ve QR, servis modu, bar, oda, damga, paket, masa çağrısı, mal girişi
+  'menu.option_price',
+  'menu.option_sold_out',
+  'happy hour ekledi',
+  'QR kodu',
+  'masa planını düzenledi',
+  'settings.servis_modu',
+  'ayar.platform-anahtar',
+  'Paket servis anahtarları',
+  'server/services/rooms',
+  'server/services/customers',
+  'server/sync/table-calls',
+  'server/sync/stok-girisi',
+  'ödeme alınmadan bara gönderdi',
+  'order.numarator',
+  'masasına taşındı',
+  'ile birleştirildi',
+  'adisyona taşındı',
+  "başka POS'tan çekildi",
+  '“Hazır”ı geri aldı',
+  'teslimi geri aldı',
+  'gel-al teslimden döndü',
+  'paket teslim edildi',
+  // Sitenin menüsü, yerel ikizler ve Türkiye'deki kafelerin eski kayıtları
+  'server/sync/menu-ikiz',
+  'server/sync/menu-sync',
+  'server/sync/modpos',
+  'server/sync/option-profile',
+  'server/sync/site-outbox',
+  'server/lib/sube',
 ];
+/** Cümlesi hazır adlardan ya da tutardan kurulan satırlar: kaynaktan okunan örnek tutmaz, gerçek satırları aşağıda denenir */
+const ORNEKLI = ['geri aldı${whose}', 'message: metin, data: { kip, once', 'tahsil edildi`', 'tahsilatını iptal etti', 'ödemesini kalanı yeniden yazmak'];
 const TURKCE_HARF = /[çğıöşüÇĞİÖŞÜ]/;
 
 interface Uyari {
@@ -38,7 +74,7 @@ interface Uyari {
   iletiler: string[] | null;
 }
 
-/** Önemi "uyarı" ya da "alarm" olabilen denetim satırları: `severity` ve `message` alanı olan nesneler */
+/** Denetim satırları: `action` ve `message` alanı olan nesneler */
 function uyarilar(): Uyari[] {
   const out: Uyari[] = [];
   sabitleriOku(['server', 'shared'].flatMap(tsDosyalari).map(kaynakOku));
@@ -47,9 +83,8 @@ function uyarilar(): Uyari[] {
     const gez = (n: ts.Node): void => {
       if (ts.isObjectLiteralExpression(n)) {
         const alan = (ad: string) => n.properties.find((p) => p.name?.getText() === ad);
-        const onem = alan('severity');
         const ileti = alan('message');
-        if (onem && ileti && !/^severity: 'info'/.test(onem.getText())) {
+        if (ileti && alan('action')) {
           const m = ts.isPropertyAssignment(ileti) ? metinler(ileti.initializer, false, true) : [null];
           out.push({ yer: `${kaynak.fileName}:${kaynak.getLineAndCharacterOfPosition(n.getStart()).line + 1}`, metin: n.getText(), iletiler: m.every((x) => x != null) ? (m as string[]) : null });
         }
@@ -61,17 +96,18 @@ function uyarilar(): Uyari[] {
   return out;
 }
 
-describe("Genel bakış'ın uyarıları", () => {
+describe('denetim satırları', () => {
   const hepsi = uyarilar();
   const kalan = (u: Uyari) => KALAN.find((k) => (k.includes('/') ? u.yer.startsWith(k) : u.metin.includes(k)));
 
-  it('mağazanın görebileceği her uyarının İngilizcesi var, Türkçede aynı', () => {
-    expect(hepsi.length).toBeGreaterThan(60);
+  it('mağazanın görebileceği her satırın İngilizcesi var, Türkçede aynı', () => {
+    expect(hepsi.length).toBeGreaterThan(150);
     const eksik: string[] = [];
     for (const u of hepsi) {
-      if (kalan(u) || !u.iletiler) continue;
+      if (kalan(u) || !u.iletiler || ORNEKLI.some((x) => u.metin.includes(x))) continue;
       for (const m of u.iletiler) {
         const c = uyariCevirisi('en', m);
+        if (c == null && uyariAnahtari(m)?.birlesik) continue;
         if (c == null || TURKCE_HARF.test(c)) eksik.push(`${u.yer}: ${m}${c == null ? '' : ` → ${c}`}`);
         expect(uyariMetni('tr', m)).toBe(m);
       }
@@ -86,8 +122,12 @@ describe("Genel bakış'ın uyarıları", () => {
   it('iletisi kaynaktan okunamayanlar bilinen sayıda: yenisi buraya örneğiyle eklenir', () => {
     expect(hepsi.filter((u) => !u.iletiler && !kalan(u)).map((u) => u.yer.replace(/:\d+$/, ''))).toEqual([
       'server/lib/auth.ts',
+      'server/lib/kasa-bilgisayari.ts',
       'server/routes/admin.ts',
+      'server/routes/admin.ts',
+      'server/services/etiket-yazici.ts',
       'server/sync/bildirim.ts',
+      'server/sync/panel-menu.ts',
       'server/sync/panel-menu.ts',
       'server/sync/panel-menu.ts',
       'server/sync/sitesiz-kurulum.ts',
@@ -129,6 +169,46 @@ describe("Genel bakış'ın uyarıları", () => {
     for (const [satir, ceviri] of ornek) {
       expect(uyariMetni('en', satir)).toBe(ceviri);
       expect(uyariMetni('tr', satir)).toBe(satir);
+    }
+  });
+
+  it('birleşik parçalı her cümle gerçek satırla: mağazanın sözüyle, iki sözcüklü ad karışmaz', () => {
+    const denenen = new Set<string>();
+    for (const [satir, ceviri] of SATIRLAR) {
+      expect(uyariMetni('en', satir, SATIR_KISISI, true)).toBe(ceviri);
+      expect(uyariMetni('tr', satir, SATIR_KISISI, true)).toBe(satir);
+      denenen.add(uyariAnahtari(satir)?.anahtar ?? '');
+    }
+    // Nedenin içinde denenenler (uzaktan gün sonu) tek başına satır değil
+    expect(birlesikAnahtarlar().filter((k) => k.startsWith('uyari.') && !denenen.has(k))).toEqual([]);
+  });
+
+  it('bir parçası tanınmayan satırın tamamı yazıldığı gibi kalır', () => {
+    for (const s of [
+      'Amina Kaya ayarları değiştirdi: Fiş altı, Eski ayar',
+      'Amina Kaya Brian Otieno hesabını güncelledi (PIN değişti, bilinmeyen değişiklik)',
+      'Uzaktan (patron@ornek.com) isteği reddedildi: Gün sonu (Z) al. Neden: Bilinmeyen bir engel çıktı',
+      'Uzaktan (patron@ornek.com) isteği reddedildi: Bilinmeyen iş. Neden: Kasada uzaktan yönetim kapalı',
+      'Menü Asil yönetim panelinden eşitlendi: 4 değişiklik (2 yeni, 1 başka iş)',
+      'Etiket basımı bitti: yazıcıya 12 / 12 etiket gönderildi, 4 ürün; bilinmeyen ek',
+      'Amina Kaya 12 numaralı adisyonu iptal etti',
+    ])
+      expect(uyariMetni('en', s, SATIR_KISISI, true)).toBe(s);
+  });
+
+  it('ayar adları ve uzaktan işlemin özeti kaynaktaki listeyle aynı', () => {
+    const alanlar = Object.fromEntries((Object.keys(tr) as DilAnahtari[]).filter((k) => k.startsWith('ayarFarki.alan.')).map((k) => [k.slice('ayarFarki.alan.'.length), tr[k]]));
+    for (const [k, ad] of Object.entries(SETTING_LABEL)) expect(alanlar[k], k).toBe(ad);
+    const red = (ozet: string) => uyariMetni('en', `Uzaktan (parolalı giriş) isteği reddedildi: ${ozet}. Neden: Kasada uzaktan yönetim kapalı`, null, true);
+    for (const o of [
+      komutOzeti('gun.sonu', { not: '' }),
+      komutOzeti('gun.sonu', { not: '', acik: 'iptal' }),
+      komutOzeti('personel.duzenle', { id: 'p1', ad: 'Brian', rol: 'kasiyer', aktif: false }, { personel: { p1: 'Brian Otieno' } }),
+      komutOzeti('ayar.kapanis', { kapanis: '01:00', otomatik: { acik: true, saat: '02:00' } }),
+      komutOzeti('urun.kaldir', { id: 'u1' }, { urun: { u1: 'Bath Towel' } }),
+    ]) {
+      expect(red(o), o).toContain('Remote request rejected');
+      expect(red(o), o).not.toMatch(TURKCE_HARF);
     }
   });
 

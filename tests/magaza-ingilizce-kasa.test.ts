@@ -49,7 +49,6 @@ const SABITLER: Record<string, string[]> = {
   'src/lib/demo.ts': ['Tarayıcı demosu', 'Demo şeridi'],
   'src/lib/hata-kaydi.ts': ['Sahipsiz söz reddi'],
   'src/lib/kontrol.ts': ['Bu tarayıcı PIN’i şifreleyemiyor: güncel bir tarayıcıyla ve https adresinden açın', 'Kasanın PIN anahtarı okunamadı: kasa bir sonraki bağlantısında yeniler, birkaç dakika sonra yeniden deneyin'],
-  'src/lib/paket-odemesi.ts': [": Getir'den doğrulayın"],
   'src/lib/period.ts': ['Bugün', 'Dün', 'Geçen hafta', 'Geçen ay', 'Tarih seç'],
   'src/lib/pwa-yol.ts': ['AsilPOS bu cihazda adres çubuğu olmadan, kendi penceresinde açılır', 'Safari’de Paylaş düğmesi › Ana Ekrana Ekle', 'Tarayıcı menüsü › Ana ekrana ekle; kısayol adres çubuğuyla açılır'],
   'src/lib/reportLabels.ts': ['önceki ay', 'geçen hafta', 'önceki ay', 'geçen hafta'],
