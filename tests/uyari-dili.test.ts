@@ -1,7 +1,11 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
-import { uyariMetni } from '../src/lib/anomali-metni';
+import { ekranYetkiAdi } from '@shared/profil-ekranlari';
+import { type SubeProfili, profilOku } from '@shared/profil';
+import { ALL_PERMISSIONS, PERMISSIONS } from '@shared/permissions';
+import { pushRejectNotice } from '../server/sync/lafmaliyet';
+import { olayUyarisi, uyariMetni } from '../src/lib/anomali-metni';
 import { birlesikAnahtarlar, uyariAnahtari, uyariCevirisi } from '../src/lib/sunucu-metni';
 import { komutOzeti } from '@shared/kontrol';
 import { SETTING_LABEL } from '@shared/settings-labels';
@@ -247,6 +251,55 @@ describe('denetim satırları', () => {
       '2 Kas Pzt gün sonu Asil yönetim paneline gitmedi: kota tükendi',
     ])
       expect(uyariMetni('en', s, SATIR_KISISI, true)).toBe(s);
+  });
+
+  it('yetki değişikliği Roller ekranındaki adla: mağazada kafe ve site sözü geçmez, kafede kendi adı', () => {
+    const magaza = { isTuru: 'perakende', ulke: 'KE' } as unknown as SubeProfili;
+    for (const p of ALL_PERMISSIONS) {
+      const satir = `Müdür rolünün yetkileri değişti (eklenen: ${PERMISSIONS[p]})`;
+      expect(uyariMetni('en', satir, null, true), p).toBe(`Permissions of the role Manager changed (added: ${ekranYetkiAdi(p, 'en', false, magaza)})`);
+      expect(uyariMetni('en', satir, null, false), p).toBe(`Permissions of the role Manager changed (added: ${ekranYetkiAdi(p, 'en', true, null)})`);
+    }
+  });
+
+  it('telefona gidemeyen öncelikli bildirim: başlığı ve metni de İngilizce', () => {
+    const govde = { date: '2026-11-02', z: { zNo: 3 } };
+    const kurulum = 'Şube profili kasanın kurulumundan farklı (kurulum: kafe, TR; şimdi: mağaza, KE). Masalar, ödeme türleri ve ürünler değişmedi: masa planı ve bar ekranı mağazada kullanılmıyor, ödeme türleri Yönetim › Ödeme türleri’nde düzenlenir';
+    const gitmedi = (neden: string) => ({ title: 'Gün sonu Asil yönetim paneline gitmedi (Z 3)', body: `2 Kas Pzt: gün kapandı ama gövde kurulamadı (${neden}). Kasa › Geçmiş günler › Z › Gönder ile yeniden deneyin, sürerse destekle görüşün` });
+    const TEKRAR = 'Till › Past days › Z › Send';
+    for (const [n, ceviri] of [
+      [pushRejectNotice(409, { error: 'wrong_branch', sube: 'westlands', expected: 'merkez' }, govde), `The Asil admin panel refused the end of day (Z 3). Mon, 2 Nov: the till is on branch “westlands”, the panel expects “merkez”. Correct the branch ID or the key in the panel (it’s tried once a day), or send it again with ${TEKRAR}`],
+      [pushRejectNotice(409, { zNo: 5 }, govde), `The Asil admin panel refused the end of day (Z 3). Mon, 2 Nov: the panel already has Z 5 for this day (HTTP 409). Once the day’s record is deleted in the panel, send it again with ${TEKRAR}`],
+      [pushRejectNotice(409, {}, govde), `The Asil admin panel refused the end of day (Z 3). Mon, 2 Nov: the panel already has another Z for this day (HTTP 409). Once the day’s record is deleted in the panel, send it again with ${TEKRAR}`],
+      [pushRejectNotice(422, { error: 'bad', field: 'z.vat' }, {}), `The Asil admin panel refused the end of day. the day’s data wasn’t accepted (HTTP 422, bad: z.vat). Update AsilPOS and the panel, then send it again with ${TEKRAR}`],
+      [gitmedi('fetch failed'), `The end of day didn’t reach the Asil admin panel (Z 3). Mon, 2 Nov: the day was closed but its data couldn’t be put together (fetch failed). Try again with ${TEKRAR}, and contact support if it continues`],
+      [gitmedi('net tutarı (1234.56 KES) tam şilin değil; tutarlar yuvarlanm…'), `The end of day didn’t reach the Asil admin panel (Z 3). Mon, 2 Nov: the day was closed but its data couldn’t be put together (the full reason is in the audit log). Try again with ${TEKRAR}, and contact support if it continues`],
+      [{ title: 'Şube profili kurulumdan farklı', body: kurulum }, 'The branch profile differs from the setup. The branch profile differs from how the till was set up (setup: cafe, TR; now: shop, KE). Tables, payment types and products didn’t change: the floor plan and bar screen aren’t used in a shop, payment types are edited in Admin › Payment methods'],
+      [{ title: 'Şube profili kurulumdan farklı', body: `${kurulum}. Kafeden kalanlar mağazada uygulanmaz, kayıtları yerinde: 2 etkin happy hour fiyata binmez`.slice(0, 240) }, 'The branch profile differs from the setup. The branch profile differs from how the till was set up (setup: cafe, TR; now: shop, KE). Tables, payment types and products didn’t change: the floor plan and bar screen aren’t used in a shop, payment types are edited in Admin › Payment methods. What is left from the cafe isn’t used in the shop…'],
+    ] as const)
+      expect(uyariMetni('en', `Telefon bildirimi gönderilemedi (kuyruk doldu): ${n.title}. ${n.body}`, null, true)).toBe(`The phone notification couldn’t be sent (too many were waiting): ${ceviri}`);
+    // Tanınmayan bildirim yarım çevrilmez
+    const eski = 'Telefon bildirimi gönderilemedi (kuyruk doldu): Kasa fazla: KSh 500. Eski sürümün cümlesi';
+    expect(uyariMetni('en', eski, null, true)).toBe(eski);
+  });
+
+  it('anlaşılmayan şube profilinin her nedeni İngilizce', () => {
+    const iyi = { v: 1, ulke: 'KE', isTuru: 'perakende', paraBirimi: 'KES', dil: 'en' };
+    for (const ham of ['x', { ...iyi, v: 0 }, { ...iyi, ulke: 'XX' }, { ...iyi, isTuru: 'x' }, { ...iyi, paraBirimi: 'XXX' }, { ...iyi, dil: 'xx' }, { ...iyi, vergi: {} }]) {
+      const r = profilOku(ham);
+      const neden = r.durum === 'gecersiz' ? r.neden : '';
+      expect(uyariMetni('en', `Asil yönetim panelinden gelen şube profili anlaşılmadı (${neden}); eldeki profil korundu`), neden).toMatch(/^The branch profile from the Asil admin panel wasn’t understood \([a-zA-Z’ ]+\); the current profile was kept$/);
+    }
+  });
+
+  it('canlı uyarı: iki sözcüklü ad olayın kullanıcısından, ürüne ve müşteriye karışmaz', () => {
+    const personel = [{ id: 'u1', name: 'Amina' }, { id: 'u2', name: 'Amina Kaya' }];
+    const olay = (message: string, byUserId?: string) => olayUyarisi('en', { message, byUserId }, personel, true);
+    expect(olay('Amina Kaya Bath Towel fiyatını KSh 600 yerine KSh 500 girdi (#12)', 'u2')).toBe('Amina Kaya entered KSh 500 instead of KSh 600 as the price of Bath Towel (#12)');
+    expect(olay('Amina Kaya Bath Towel fiyatını KSh 600 yerine KSh 500 girdi (#12)', 'u1')).toBe('Amina entered KSh 500 instead of KSh 600 as the price of Kaya Bath Towel (#12)');
+    expect(olay('Amina Kaya Brian Otieno açık hesabından alınan KSh 1,890 M-Pesa tahsilatını iptal etti (wrong till)', 'u2')).toBe('Amina Kaya voided a KSh 1,890 M-Pesa collection from Brian Otieno’s account (wrong till)');
+    expect(olay('Amina Kaya M-Pesa işlem kodunu değiştirdi: Zorunlu → Sorulmaz', 'u2')).toMatch(/^Amina Kaya changed the transaction code setting of M-Pesa: /);
+    expect(olayUyarisi('tr', { message: 'Otomatik gün sonu alındı (Z 3)' }, personel)).toBe('Otomatik gün sonu alındı (Z 3)');
   });
 
   it('ayar adları ve uzaktan işlemin özeti kaynaktaki listeyle aynı', () => {

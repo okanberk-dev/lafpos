@@ -78,7 +78,9 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
   anahtar önekinden okunur; biri tanınmazsa satır yazıldığı gibi kalır, yarısı çevrilmez. Kişinin yazdığı ad ve not hiçbir kalıpla
   aranmaz: "Su Bardağı 6'lı" ya da "Diğer" adlı ürün olduğu gibi durur. Programın sözünü taşıyabilen parça
   `shared/sunucu-metni.ts`'teki `BILINEN` listesine kendi anahtarlarıyla yazılır; listede olmayan parça çevrilmez. Tarih ve
-  ondalık biçimi de yalnız tarih ve oran parçasında değişir.
+  ondalık biçimi de yalnız tarih ve oran parçasında değişir. Cümlenin başındaki kişi birden çok sözcükse ürün ya da müşteri
+  adından kaydı yapanın adıyla ayrılır: satırı çizen her ekran adı `uyariMetni`'ye verir (patron özetinde `alerts[].kisi`, yalnız
+  profili varsayılan olmayan kasada; canlı olayda `byUserId`). Yetkinin adı Roller ekranındakiyle aynıdır.
 - Yeni denetim satırı, önemi ne olursa olsun, İngilizcesiyle gelir (`tests/uyari-dili.test.ts`; birleşik cümlenin gerçek bir
   örneği `tests/uyari-satirlari.ts`'e eklenir). Yalnız kafeye ve Türkiye'ye özgü yazarkasa, paket platformu ve site
   satırları Türkçe kalabilir, nedeniyle listelenir.

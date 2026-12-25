@@ -1,4 +1,4 @@
-import { cevir, type Degerler, type Dil, type DilAnahtari, magazaAnahtari, tr } from './dil/index.js';
+import { cevir, type Degerler, type Dil, type DilAnahtari, magazaAnahtari, sozlukteVar, tr } from './dil/index.js';
 import { dogrulanacakOdeme, paketOdemesi } from './paket-odemesi.js';
 import { PLATFORM_LABEL } from './platforms.js';
 import { hazirAdi, nedenYazisi, yerYazisi } from './rapor-dili.js';
@@ -87,6 +87,14 @@ const DAR_PARCALAR: readonly [RegExp, string][] = [
   [/^uyari\.(?:tukendi|satisaAcildi):kisi$/, '((?:[^\\s:;(),#]+ ){0,3}[^\\s:;(),#]+|Uzaktan \\([^)]*\\))'],
   [/^uyari\.parca\.cakisma\.satir:neden$/, '((?:barkod|stok kodu) .*)'],
   [/^uyari\.parca\.okutma\.[^:]+:no$/, '(\\d+)'],
+  // Deponun adında virgül ve sayı olabilir: satır ve adet tek sözcük, ek yalnız kendi cümlesi
+  [/^uyari\.transferIslendi(?:Deneme)?:(?:n|adet)$/, '(\\S+)'],
+  [/^uyari\.transferIslendi(?:Deneme)?:ek$/, '((?:, \\S+ satır uygulanmadı)?)'],
+  // Ürünün adında iki nokta olabilir, kodda (stok kodu boşluk taşır) olmaz: ad son iki noktaya dek uzar
+  [/^uyari\.menuKodCakisma:kod$/, '((?:(?!: ).)+?)'],
+  [/^uyari\.odemeCinsi:(?:eski|yeni)$/, '(\\w+)'],
+  // Bildirimin başındaki gün ("2 Kas Pzt: "), yoksa boş
+  [/^uyari\.parca\.bildirimMetni\.[^:]+:gun$/, '((?:\\d{1,2} [^\\s\\d]+ [^\\s\\d]+: )?)'],
 ];
 /**
  * Sunucunun birleştirdiği parçalar (`anahtar:parça` → parçanın anahtarlarının öneki, liste ise ayracı): değişen alanlar, ek
@@ -122,6 +130,9 @@ const BIRLESIK: readonly [RegExp, string, string?][] = [
   [/^uyari\.etiketYazici\.ogrenildi:liste$/, 'uyari.parca.etiketDil.', ', '],
   [/^uyari\.gecmisGunler:ek$/, 'uyari.parca.gecmisGun.'],
   [/^uyari\.menuYenilendi:ek$/, 'uyari.parca.menuYenile.'],
+  [/^uyari\.bildirim:neden$/, 'uyari.parca.bildirimNeden.'],
+  [/^uyari\.bildirim:metin$/, 'uyari.parca.bildirimMetni.', '. '],
+  [/^uyari\.profilKilitli:liste$/, 'uyari.parca.profilAlani.', ', '],
   [/^uyari\.uzaktanRed:ozet$/, 'komut.'],
   [/^sunucu\.uzaktanRed\.elle:liste$/, 'uyari.parca.acikSatis.', '; '],
   [/^sunucu\.uzaktanRed\.kalan:kalan$/, 'uyari.parca.kalanSatis.'],
@@ -184,9 +195,9 @@ const BILINEN: readonly [RegExp, RegExp, string?][] = [
   [/^uyari\.tamami(?:Adina)?:ne$/, /^uyari\.(?:odenmezOlarak|zayiOlarak)$/],
   [/^uyari\.[^:]+:sifat$/, /^uyari\.(?:personel|musteri)$/],
   [/^uyari\.profil:ozet$/, /^uyari\.profilOzeti$/],
-  [/^uyari\.profilOzeti:tur$/, /^uyari\.(?:perakende|kafe)$/],
-  [/^uyari\.profilFarkli:(?:eski|yeni)$|^uyari\.subeKurulumuProfil:profil$/, PROFIL_ADI],
-  [/^uyari\.profilFarkli:ne$/, /^uyari\.profilFarkli\.(?:magaza|kafe)$/],
+  [/^uyari\.profilOzeti:tur$|^uyari\.parca\.profilAlani\.isTuru:(?:eski|yeni)$/, /^uyari\.(?:perakende|kafe)$/],
+  [/^uyari\.(?:profilFarkli|parca\.bildirimMetni\.profilFark):(?:eski|yeni)$|^uyari\.subeKurulumuProfil:profil$/, PROFIL_ADI],
+  [/^uyari\.(?:profilFarkli|parca\.bildirimMetni\.profilDegismedi):ne$/, /^uyari\.profilFarkli\.(?:magaza|kafe)$/],
   [/^uyari\.profilFarkli:ek$/, /^uyari\.profilFarkli\.kalan$/],
   [/^uyari\.profilFarkli\.kalan:liste$/, /^uyari\.parca\.kafeKalani\./, ', '],
   [/^uyari\.ornekKaldi:neden$/, /^uyari\.ornekKaldi\./],
@@ -218,9 +229,11 @@ const AD_PARCASI = /^(?:sunucu|hata)\.[^:]+:(?:ad|adlar|name\d?|urun|sahip|kisi|
  * Sistemin yazdığı neden (kişinin yazdığı değil): bilinen bir metin değilse ve Türkçe harf taşıyorsa satır yarım çevrilmez,
  * yazıldığı gibi kalır. Harfsiz iletiler ("HTTP 400") olduğu gibi geçer
  */
-const SISTEM_NEDENI = /^uyari\.(?:gunGitmedi|gunKurulamadi|bildirim|stokBildirimi|stokOzeti|devirGitmedi|devirSube|okutmaGitmedi|geriYuklemeYok|profilAnlasilmadi|uzaktanRed|surum\.donusYapilmadi|parca\.acikSatis\.[a-z]+):neden$/;
+const SISTEM_NEDENI = /^uyari\.(?:gunGitmedi|gunKurulamadi|stokBildirimi|stokOzeti|devirGitmedi|devirSube|okutmaGitmedi|geriYuklemeYok|profilAnlasilmadi|uzaktanRed|surum\.donusYapilmadi|parca\.acikSatis\.[a-z]+|parca\.bildirimMetni\.kurulamadi):neden$/;
 /** Sistemin nedeninde aranan denetim sözleri (`sunucu.` metinlerinin yanında) */
 const SISTEM_SOZU = /^uyari\.(?:saatIleri|kurulamadi|satisNeden\.\w+)$/;
+/** Telefon bildiriminde nedenin sonu kesilir (server/sync/lafmaliyet.ts `clip`): tanınmaz, tamamı günün kendi satırındadır */
+const KESIK_NEDEN = /^uyari\.parca\.bildirimMetni\.kurulamadi:neden$/;
 const TURKCE_HARF = /[çğıöşüÇĞİÖŞÜ]/;
 const parcaKalibi = (anahtar: string, parca: string) => DAR_PARCALAR.find(([re]) => re.test(`${anahtar}:${parca}`))?.[1] ?? '(.*?)';
 /** İç içe neden: kartın metni › platformun nedeni › Getir'in kodu › adı */
@@ -303,6 +316,16 @@ export function uyariAnahtari(metin: string): { anahtar: DilAnahtari; birlesik: 
 /** Birleşik parçası olan denetim cümleleri: her birinin gerçek satırla denemesi vardır */
 export const birlesikAnahtarlar = (): DilAnahtari[] => (kaliplar.uyari ??= kaliplariKur('uyari')).filter((k) => k.adlar.some((ad) => !!birlesik(k.anahtar, ad))).map((k) => k.anahtar);
 
+/**
+ * Şubenin sözü: yetkinin mağazadaki adı `yetki.magaza.` ve (mağaza siteye bağlanmaz) `yetki.sitesiz.` altındadır; Roller ekranıyla
+ * aynı ad (shared/profil-ekranlari.ts `yetkiAdi`)
+ */
+function sozAnahtari(k: DilAnahtari, magaza: boolean): DilAnahtari {
+  if (!magaza || !k.startsWith('yetki.')) return magazaAnahtari(k, magaza);
+  const ad = k.slice('yetki.'.length);
+  return [`yetki.magaza.${ad}`, `yetki.sitesiz.${ad}`].find(sozlukteVar) ?? k;
+}
+
 function eslesen(kalipKumesi: Kalip[], dil: Dil, metin: string, derinlik: number, kume: Kume, magaza: boolean): string | null {
   for (const k of kalipKumesi) {
     if (derinlik === 0 && k.icte && kume === 'uyari') continue;
@@ -316,7 +339,7 @@ function eslesen(kalipKumesi: Kalip[], dil: Dil, metin: string, derinlik: number
       if (c != null) degerler[ad] = c;
       return c != null;
     });
-    if (tam) return cevir(dil, magazaAnahtari(k.anahtar, magaza), degerler);
+    if (tam) return cevir(dil, sozAnahtari(k.anahtar, magaza), degerler);
   }
   return null;
 }
@@ -347,6 +370,9 @@ function parcaCevirisi(anahtar: string, ad: string, dil: Dil, v: string, derinli
   if (SAYI.test(v)) return v;
   // Depo transferinin yeri: satış alanının adı programındır, depolarınki kişinin yazdığı
   if (/^uyari\.transferIslendi.*:(?:kaynak|hedef)$/.test(`${anahtar}:${ad}`)) return v === tr['stok.yer.magaza'] ? cevir(dil, 'stok.yer.magaza') : v;
+  // Ödeme türünün cinsi kayıtta koduyla durur ("mobil"): Ödeme türleri ekranındaki adıyla yazılır
+  if (anahtar === 'uyari.odemeCinsi' && (ad === 'eski' || ad === 'yeni')) return sozlukteVar(`odemeTurleri.tur.${v}`) ? cevir(dil, `odemeTurleri.tur.${v}` as DilAnahtari) : v;
+  if (ad === 'kesik') return '…';
   const imza = [anahtar, ad, dil, derinlik, kume, magaza, v].join('\n');
   let c = parcalar.get(imza);
   if (c === undefined) {
@@ -372,6 +398,7 @@ function parcayiCevir(anahtar: string, ad: string, dil: Dil, v: string, derinlik
     return c ?? (TARIH_PARCASI.test(yer) ? tarihYaz(v) : v);
   }
   if (TARIH_PARCASI.test(yer)) return tarihYaz(v);
+  if (KESIK_NEDEN.test(yer) && v.endsWith('…') && TURKCE_HARF.test(v)) return cevir(dil, 'uyari.parca.kesikNeden');
   if (SISTEM_NEDENI.test(yer)) return (genel(kume) ?? sunucuCevirisi(dil, v, derinlik + 1, 'sunucu', magaza)) || (TURKCE_HARF.test(v) ? null : v);
   if (/^(?:sunucu|hata)\./.test(anahtar) || anahtar === 'uyari.saatIleri') return AD_PARCASI.test(yer) ? v : genel(kume) || tarihYaz(v);
   if (anahtar === 'komut.parca.urun.kdv') return v.replace(/%(\d+)(?:,(\d+))?/g, (_, tam: string, kesir?: string) => `${tam}${kesir ? `.${kesir}` : ''}%`);

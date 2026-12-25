@@ -17,7 +17,7 @@ import { get } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { anomaliMetni, uyariMetni } from '@/lib/anomali-metni';
+import { anomaliMetni, olayUyarisi, uyariMetni } from '@/lib/anomali-metni';
 import { useDilDegeri } from '@/lib/dil';
 import { useMagazaT } from '@/lib/magaza-dili';
 import { hazirAd } from '@/lib/kafe-dil';
@@ -83,7 +83,8 @@ export interface PatronData {
   /** Maliyetlerin son çekimi; yalnız maliyet yetkisine gelir (eskiyse uyarı) */
   costsAt?: number | null;
   openChecks: { id: string; no: number; place: string; total: number; paid: number; openedAt: number; waiter: string | null; billPrinted: boolean }[];
-  alerts: { id: number; at: number; severity: 'uyari' | 'alarm'; action: string; message: string; amount: number | null; orderId: string | null }[];
+  /** `kisi`: cümlenin başındaki kişinin adı (İngilizcesi kurulurken ürün adından ayrılır); yalnız profili varsayılan olmayan kasa gönderir */
+  alerts: { id: number; at: number; severity: 'uyari' | 'alarm'; action: string; message: string; amount: number | null; orderId: string | null; kisi?: string }[];
   anomalies: { level: 'uyari' | 'alarm'; title: string; detail: string }[];
   /**
    * Son gün sonu (yalnız AsilPOS Uzaktan özetinde, server/sync/cloud.ts): gün kapalıyken kart. Kasa rakamları yalnız
@@ -194,9 +195,9 @@ export default function PatronPage() {
     () =>
       onLive((e) => {
         if (e.topic === 'orders' || e.topic === 'cash') qc.invalidateQueries({ queryKey: ['patron'] });
-        if (e.topic === 'alerts' && e.message) toast.warn(uyariMetni(dil, e.message));
+        if (e.topic === 'alerts' && e.message) toast.warn(olayUyarisi(dil, { message: e.message, byUserId: e.byUserId }, boot.users));
       }),
-    [qc, dil],
+    [qc, dil, boot.users],
   );
 
   // İlk yükleme: sayfanın biçiminde iskelet (iri ciro, kıyas kartı, grafik ve listeler), spinner değil. Izgara içerikle
@@ -292,7 +293,7 @@ export default function PatronPage() {
   const audit = REMOTE ? undefined : '/yonetim/denetim';
   const attention = [
     ...d.anomalies.map((a, i) => ({ key: `an-${i}`, alarm: a.level === 'alarm', title: anomaliMetni(dil, a.title, !masa), meta: anomaliMetni(dil, a.detail, !masa), to: audit })),
-    ...d.alerts.map((a) => ({ key: `al-${a.id}`, alarm: a.severity === 'alarm', title: uyariMetni(dil, a.message), meta: fmtTime(a.at), to: a.orderId ? `/adisyon/${a.orderId}` : audit })),
+    ...d.alerts.map((a) => ({ key: `al-${a.id}`, alarm: a.severity === 'alarm', title: uyariMetni(dil, a.message, a.kisi), meta: fmtTime(a.at), to: a.orderId ? `/adisyon/${a.orderId}` : audit })),
   ];
   const shownAttention = allAttention ? attention : attention.slice(0, ATTENTION_ROWS);
 

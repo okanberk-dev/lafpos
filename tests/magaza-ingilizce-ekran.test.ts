@@ -31,7 +31,8 @@ vi.mock('react', async (asil) => {
 vi.mock('react-dom', async (asil) => ({ ...(await asil<typeof import('react-dom')>()), createPortal: (x: ReactNode) => x }));
 vi.mock('../src/lib/auth', async (asil) => {
   const m = await asil<typeof import('../src/lib/auth')>();
-  return { ...m, useAuth: Object.assign((sec: (s: ReturnType<typeof m.useAuth.getState>) => unknown) => sec(m.useAuth.getState()), m.useAuth) };
+  // Yetki de girişteki kişiden: yoksa ekranın yetkiye bağlı bölümleri (uyarılar, rakamlar) hiç çizilmez
+  return { ...m, useCan: () => m.can, useAuth: Object.assign((sec: (s: ReturnType<typeof m.useAuth.getState>) => unknown) => sec(m.useAuth.getState()), m.useAuth) };
 });
 
 const KE: SubeProfili = {
@@ -92,7 +93,8 @@ beforeAll(async () => {
   await olur(`/orders/${iki.id}/refund-items`, { items: [{ itemId: iki.items[0]!.id, qty: 1 }], reason: 'Müşteri iade etti' });
   await h.ok('mudur', 'POST', `/orders/${(await satis(1)).id}/cancel`, { reason: 'Müşteri vazgeçti' });
   await olur('/cash/movements', { kind: 'harcama', amount: 20_000, description: 'Tape' });
-  await satis(1);
+  const son = await satis(1);
+  await h.ok('mudur', 'POST', `/orders/${son.id}/items`, { items: [{ productId: urunler[1], qty: 1, priceOverride: 50_000 }] });
 }, 60_000);
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -142,8 +144,8 @@ async function ciz(kim: string, dil: Dil, yol: string, adres: string, ad = 'defa
   return okunan(html);
 }
 
-/** Türkçe ya da "menu" demesi doğru olanlar: kişi menüsünün adı, panelin okuduğu dosyanın sütunları, adres; neden listesinin satırları kişinin yazdığı veridir (alt alta) */
-const DOGRU = /^Amina Kaya menu$|: the Turkish column names the Asil admin panel reads$|^(?:http:\/)?\/|\n|in the person menu shows/;
+/** Türkçe ya da "menu" demesi doğru olanlar: kişi menüsünün adı, panelin okuduğu dosyanın sütunları, adres; neden listesinin satırları kişinin yazdığı veridir (alt alta); deneme kasasının tohum ürünleri siteden (mağaza siteye bağlanmaz) */
+const DOGRU = /^Amina Kaya menu$|^Menu from the website$|: the Turkish column names the Asil admin panel reads$|^(?:http:\/)?\/|\n|in the person menu shows/;
 const TURKCE = /[çğıöşüÇĞİÖŞÜ]|(?<![\p{L}\d])(?:adisyon|satış|kasa|hesap|toplam|ikram|zayi|iptal|indirim|adet|personel|yok|nakit|kart|iade|yemek|onay|ile|bilinmiyor|masa|tezgah|gün)(?![\p{L}\d])/iu;
 const KAFE = /\b(menu|waiter|barista|bills?|latte|meal cards?|floor plan|syrup)\b/i;
 
@@ -168,6 +170,15 @@ describe('İngilizce mağazada ekranlar', () => {
     const yazilar = (await ciz(kim, 'en', yol, adres, ad, props, tercih)).filter((x) => !DOGRU.test(x));
     expect(yazilar.length).toBeGreaterThan(3);
     expect({ turkce: [...new Set(yazilar.filter((x) => TURKCE.test(x)))], kafe: [...new Set(yazilar.filter((x) => KAFE.test(x)))] }).toEqual({ turkce: [], kafe: [] });
+  });
+
+  it('dikkat isteyenlerde kişinin iki sözcüklü adı ürün adına karışmaz (Genel bakış ve Patron)', async () => {
+    const { alerts } = await h.ok<{ alerts: { action: string; message: string; kisi?: string }[] }>('patron', 'GET', '/reports/patron');
+    const satir = alerts.find((a) => a.action === 'item.price_override')!;
+    expect(satir.kisi).toMatch(/^\p{L}+ \p{L}+$/u);
+    expect(satir.message.startsWith(`${satir.kisi} Bath Towel `)).toBe(true);
+    for (const yol of ['../src/pages/admin/OverviewAdmin', '../src/pages/patron/PatronPage'])
+      expect((await ciz('patron', 'en', yol, '/x')).join('\n'), yol).toMatch(new RegExp(`${satir.kisi} entered (?:KSh|KES) 500 instead of (?:KSh|KES) 600 as the price of Bath Towel \\(#`));
   });
 
   it('gün sonundan sonra: Z, Genel bakış, Patron, raporlar ve denetim kaydı', async () => {

@@ -303,7 +303,8 @@ export const KALAN: Record<string, readonly string[]> = {
   'server/sync/acilis-kasa.ts': [
     'Müdür',
   ],
-  // Telefon bildirimi: alanın dili ayrı işin konusu (docs/KALANLAR.md)
+  // Telefon bildirimi: alanın dili ayrı işin konusu (docs/KALANLAR.md). Telefona gidemeyenin denetim satırı ise çevrilir
+  // (`uyari.parca.bildirimMetni.`; gerçek metinlerle tests/uyari-dili.test.ts)
   'server/sync/bildirim.ts': [
     'internet uzun süre yoktu',
     'Büyük iptal: ${tl(amount)}',

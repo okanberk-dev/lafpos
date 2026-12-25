@@ -59,6 +59,7 @@ interface AuditRow {
   userId: string | null;
   action: string;
   message: string;
+  userName?: string | null;
 }
 
 /** Uzaktan yapılan ya da reddedilen işlem: kimlik `uzaktan`, kontrol kaydı ya da "Uzaktan (e-posta)" adıyla yazılmış */
@@ -119,7 +120,7 @@ function RemoteControlCard() {
       {last && (
         <div className="mt-4 border-t border-[var(--admin-divider)] pt-3">
           <p className={LABEL}>{parcala(t('ag.uzaktanYonetim.son'), { an: <span className="tabular-nums">{tarihSaat(last.at, dil)}</span> })}</p>
-          <p className="mt-1 line-clamp-2 text-sm text-[var(--admin-text)] [overflow-wrap:anywhere]">{uyariMetni(dil, last.message)}</p>
+          <p className="mt-1 line-clamp-2 text-sm text-[var(--admin-text)] [overflow-wrap:anywhere]">{uyariMetni(dil, last.message, last.userName)}</p>
         </div>
       )}
     </Card>

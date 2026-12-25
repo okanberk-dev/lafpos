@@ -34,6 +34,10 @@ export function uyariMetni(dil: Dil, metin: string, kisi?: string | null, magaza
   return sonuc;
 }
 
+/** Canlı uyarı olayının cümlesi (`alerts`): kişinin adı olayın kullanıcısından, açılış verisinin personel listesiyle */
+export const olayUyarisi = (dil: Dil, olay: { message: string; byUserId?: string }, personel: readonly { id: string; name: string }[], magaza = etkinMagaza()): string =>
+  uyariMetni(dil, olay.message, personel.find((u) => u.id === olay.byUserId)?.name, magaza);
+
 function cevrilen(dil: Dil, metin: string, kisi: string | null | undefined, magaza: boolean): string {
   const bas = kisi && metin.startsWith(kisi) ? kisi : UZAKTAN_KISI.exec(metin)?.[0];
   if (bas) {
