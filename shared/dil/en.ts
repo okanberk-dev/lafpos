@@ -1643,6 +1643,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'stok.geri.durum.okunamadi': 'This AsilPOS version can’t read the document',
   'stok.geri.onarim': 'The difference of {sayi} counts is left over from an earlier trial deletion; it is corrected from the panel’s record',
   'stok.geri.onarilamayan': 'No record of {sayi} counts was found on the panel, so they stay as they are; count those products again',
+  'stok.geri.belgeBekliyor': '{belgeler} is approved in the Asil admin panel and waiting on this till. The missing goods may have been entered again in it; nothing is selected until it is applied',
   'stok.geri.kararsiz': 'Some products in {sayi} {sayi?count:counts} can’t be decided, so their count difference is not corrected; the preview names them, count those products again',
   'stok.geri.sayimEksik': 'A count is not selected: the quantity of earlier goods won’t be corrected to the counted quantity',
   'stok.geri.sayimBekler': 'A count is waiting: the quantity of earlier goods won’t be corrected to the counted quantity',

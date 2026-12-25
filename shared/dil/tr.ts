@@ -1693,6 +1693,7 @@ export const tr = {
   'stok.geri.durum.okunamadi': 'Bu AsilPOS sürümü belgeyi okuyamıyor',
   'stok.geri.onarim': '{sayi} sayımın farkı eski bir deneme silmesinden kalma; paneldeki kayda göre düzeltilir',
   'stok.geri.onarilamayan': '{sayi} sayımın kaydı panelde bulunamadı, olduğu gibi kalır; o ürünleri rafta yeniden sayın',
+  'stok.geri.belgeBekliyor': 'Asil yönetim panelinde onaylı {belgeler} bu kasada bekliyor. Eksik mal o belgeye yeniden yazılmış olabilir; uygulanana kadar hiçbir belge seçili gelmez',
   'stok.geri.kararsiz': '{sayi} sayımın bazı ürünlerine karar verilemiyor, onların sayım farkı düzeltilmez; önizlemede adları yazar, o ürünleri rafta yeniden sayın',
   'stok.geri.sayimEksik': 'Seçmediğiniz bir sayım var: ondan önceki malın adedi sayılan adetle düzeltilmez',
   'stok.geri.sayimBekler': 'Bekleyen bir sayım var: ondan önceki malın adedi sayılan adetle düzeltilmez',

@@ -181,6 +181,7 @@ export function EksikStokBelgeleri({ onClose }: { onClose: () => void }) {
             {d!.onarim > 0 && <Notice tone="info">{t('stok.geri.onarim', { sayi: d!.onarim })}</Notice>}
             {d!.kararsiz > 0 && <Notice tone="warn">{t('stok.geri.kararsiz', { sayi: d!.kararsiz })}</Notice>}
             {d!.onarilamayan > 0 && <Notice tone="warn">{t('stok.geri.onarilamayan', { sayi: d!.onarilamayan })}</Notice>}
+            {hazir.length > 0 && !!d!.bekleyenler?.length && <Notice tone="warn">{t('stok.geri.belgeBekliyor', { belgeler: d!.bekleyenler.map((b) => `#${b}`).join(', ') })}</Notice>}
             {hazir.length > 0 && (
               <section>
                 <h3 className={BOLUM_BASLIGI}>{t('stok.geri.geriGelebilir')}</h3>

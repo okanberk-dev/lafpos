@@ -50,7 +50,7 @@ const barkodlar = acilistaMagazaBarkodlari();
 if (barkodlar) console.log(`Mağaza barkodları okutmanın biçimine çevrildi: ${barkodlar} ürün`);
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)
 recordRestoreResult();
-// Stok tutan kasada hangi belgelerin birlikte durduğu veri klasörüne: veritabanı bir yedeğe dönünce de bilinir
+// Stok tutan kasada hangi stok belgelerinin durduğu veri klasörüne: veritabanı bir yedeğe dönünce de bilinir
 if (korunacakStok(db)) belgeGunlugunuEsitle();
 // Önceki sürüme dönüşün sonucu kayda (yapılmadıysa) ve elle yeni sürüm kurulduysa kalmış sabitleme kalkar (GERİ1)
 acilistaDonus();

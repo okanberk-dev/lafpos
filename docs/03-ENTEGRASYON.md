@@ -3832,14 +3832,23 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
     ürünleri başka olsa da çakışır. Hangisi eksikse o işaretlenir, ikisi de eksikse eskisi. İşaretli belgeyle ortak ürünü olan
     eksik belgeler de işaretlenir. Tek istisna, eskisi kesin yokken yapılmış ve ürünün adedini iki belgenin de yazdığı her yerde
     belirleyen sayımdır (kasada duran ya da seçili gelen): sonucu eski belgeye bağlı değildir.
+  - **Kasada bekleyen onaylı belge** (`urun_yok`, `depo_yok` gibi): ne yazacağı kesin değildir ve sonra kendiliğinden uygulanır.
+    Beklerken hiçbir eksik belge seçili gelmez, pencere bekleyen belgeyi numarasıyla söyler (`bekleyenler`). Bu yüzden pencere
+    açılınca ve geri getirirken, arşivden önce belge listesi de alınır; liste alınamazsa hiçbir şey yapılmaz (502
+    `arsiv_okunamadi`).
   - **Açık pencere:** önizleme, listede uyarıyla görülen belgeleri de alır (`uyarili`). Seçilen bir belge listede uyarısızken artık
     uyarılıysa 409 `geri_degisti` döner, pencere listeyi ve varsayılan seçimi yeniler; uyarılar parmak izine de girer.
-  - **Belge günlüğü** (`geri-yukle/stok-belgeleri.json`, veri klasöründe; `server/services/stok-belge-gunlugu.ts`): hangi belgelerin
-    kasada birlikte durduğu. Veritabanı yedeğe dönünce içindeki kayıt da döner, bu yüzden dışında durur. Belge uygulanınca, geri
-    getirmeden sonra ve açılışta yazılır; stok tutmayan kasada yoktur, yazılamazsa stok işlemi durmaz. Günlüğün bilmediği belgede
-    denetim kaydındaki bitirme ve geri yüklemeler ile panelin deneme işareti geçerlidir. Eski belgenin o sırada kasada olup
-    olmadığı bilinmiyorsa (arada geri yükleme olabilir, belgenin neden gittiği kayıtlı değil) yokmuş gibi uyarılır, sayım da
-    istisna olmaz.
+  - **Belge günlüğü** (`geri-yukle/stok-belgeleri.json`, veri klasöründe; `server/services/stok-belge-gunlugu.ts`): her belge
+    uygulanırken kasada hangi belgelerin durduğu. Veritabanı yedeğe dönünce içindeki kayıt da döner, bu yüzden dışında durur.
+    Belge uygulanınca, geri getirmeden önce ve sonra, bir de açılışta yazılır; stok tutmayan kasada yoktur, yazılamazsa stok
+    işlemi durmaz. Belgenin uygulandığı an sayılır: iki belgenin sonradan birlikte durması (biri elle geri getirilmiş ya da bir
+    yedekle gelmiş olabilir) eskisinin o anda kasada olduğunu göstermez. Yenisi onaylanırken eskisi kasada değilse de kesin
+    sayılmaz.
+  - **Günlüğün bilmediği belgede** kayıtlı bitirme ve geri yüklemeler ile panelin deneme işareti geçerlidir. Stoğu boşaltan
+    bitirme denetim kaydını da sildiği için son bulut yüklemesi `geri-yukle/son.json`'dan da okunur. Eski belgenin o sırada kasada
+    olup olmadığı bilinmiyorsa (arada geri yükleme olabilir, biri geri getirilmiş olabilir, belgenin neden gittiği kayıtlı
+    değildir) yokmuş gibi uyarılır, sayım da istisna olmaz. Kasanın göremediği bir durum var: günlük başlamadan önce veritabanı
+    dosyası elle değiştirilmiş ve stok sonra bitirmeyle boşaltılmışsa bunun kaydı kalmaz.
   - **Eski anlar ve sıra:** `applied_at`, panelde yazan uygulama anının kasada duran en yakın belgenin farkıyla çevrilmişi; panelin
     sırası korunur. `sira`, stoğu boşaltan bitirmeden önceki belgede 0, öbürlerinde uygulandığı ana göre. Kasanın
     saati arada geri alınmışsa aradaki belgelerin anı sonraki belgenin farkıyla çevrilir, öncekinden sonra durduklarını `sira`
@@ -4456,7 +4465,7 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 | Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
 | Mağaza stok belgeleri: sonuç, durum, uygulandı | yalnız çekilen belgenin işinden doğar; giden kutusundan (§4.14'ün tekrar kuralları), internet yokken denenmez | yok |
 | Denemenin devri (§4l; konuşulan seviye 4'ün altında **hiç**) | arşiv: ayrıntısı saklanmamış eski sayım varsa bağlantı sorusunun ardından bir kez (100 sayımda bir istek, yanıtta `devam` varsa sayfa başına bir), cevap alınınca bir daha yok; başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al". `gecis`: yalnız kuyrukta mesaj varken, turda en çok 10 (anı reddedilen mesajda turda bir kez arşiv ucundan saat); 400 ve 413 günde bir, 401, 404, 409 ve 503 saatte bir | yok |
-| Belge arşivinin karşılaştırılması (§4k; konuşulan seviye 4'ün altında **hiç**) | veritabanı yedekten geri yüklenince, kasanın derlemesi ya da panel, şube, kasa kimliği değişince birer kez (bağlantı sorusunun ardından; yanıtta `devam` varsa sayfa başına bir istek); başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al", "Eksik stok belgelerini geri getir" penceresi açılınca ve geri getirirken birer kez, önizleme son 10 dakikada okunanı kullanır | yok |
+| Belge arşivinin karşılaştırılması (§4k; konuşulan seviye 4'ün altında **hiç**) | veritabanı yedekten geri yüklenince, kasanın derlemesi ya da panel, şube, kasa kimliği değişince birer kez (bağlantı sorusunun ardından; yanıtta `devam` varsa sayfa başına bir istek); başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al", "Eksik stok belgelerini geri getir" penceresi açılınca ve geri getirirken birer kez (ikisinde önce belge listesi de bir kez), önizleme son 10 dakikada okunanı kullanır | yok |
 | Mağaza stok özeti (KP-24) | gün kapanınca, belge uygulamasından sonra (aynı turda bir) ve "Denemeyi bitir"de birer kez; kuyrukta tek bekleyen; panel son 24 saatte bağlantı yanıtında `stok` göndermediyse bekler | yok |
 | Kasadan okutma olayı (KP-55) | kullanıcı işlemi; 20 olayda ya da 2 sn'de bir toplu, giden kutusundan; panelde ayrı sınır (kasa kimliği başına dakikada 60) | yok |
 

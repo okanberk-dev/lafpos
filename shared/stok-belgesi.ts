@@ -230,6 +230,8 @@ export interface StokGeriListesiDTO {
   onarim: number;
   kararsiz: number;
   onarilamayan: number;
+  /** Panelde onaylı, bu kasada bekleyen belgeler: uygulanana kadar hiçbir eksik belge seçili gelmez */
+  bekleyenler?: number[];
 }
 
 export interface StokGeriSatiriDTO {

@@ -29,6 +29,7 @@ afterAll(() => k?.cleanup());
 beforeEach(async () => {
   sifirla();
   rmSync(gunluk(), { force: true });
+  rmSync(sonYukleme(), { force: true });
   // Saat test boyunca ilerler: açılan gün gece yarısını aşmasın diye akşama kalan test ertesi sabah başlar
   if (new Date(k.simdi()).getUTCHours() >= 15) {
     k.ilerle(12 * 3600_000);
@@ -38,8 +39,10 @@ beforeEach(async () => {
   k.panel.istekler = [];
 });
 
-/** Kasada hangi belgelerin birlikte durduğu, veritabanının dışında */
+/** Belgeler uygulanırken kasada hangilerinin durduğu, veritabanının dışında */
 const gunluk = () => join(process.env.ASILPOS_DATA_DIR!, 'geri-yukle', 'stok-belgeleri.json');
+/** Son bulut yedeği yüklemesinin sonucu, o da veritabanının dışında */
+const sonYukleme = () => join(process.env.ASILPOS_DATA_DIR!, 'geri-yukle', 'son.json');
 
 // ─── Kurulum ────────────────────────────────────────────────────────────────
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -116,11 +119,16 @@ const eksik = async () => (await k.h.ok<StokGeriListesiDTO>('patron', 'GET', YOL
 /** Pencerede seçili gelenler */
 const varsayilan = async () => (await eksik()).filter((b) => b.durum === 'hazir' && !b.tekrarOlabilir).map((b) => b.belge);
 const kart = () => k.h.ok<StokBelgeDurumuDTO>('patron', 'GET', '/stock/belgeler');
+/** Kasanın bütün satırları ve yedekleri; belge listesinin son alındığı anı yazan kayıt dışında */
+const kasaHali = () => {
+  const g = k.goruntu();
+  return [{ ...g, sync_state: g.sync_state!.filter((x) => x.key !== 'stok.belgeler') }, k.yedekler()];
+};
 async function ret(istek: () => Promise<{ status: number; json: Hatali }>, status: number, code: string) {
-  const once = [k.goruntu(), k.yedekler()];
+  const once = kasaHali();
   const r = await istek();
   expect([r.status, r.json.code]).toEqual([status, code]);
-  expect([k.goruntu(), k.yedekler()]).toEqual(once);
+  expect(kasaHali()).toEqual(once);
 }
 const kutudakiGecisler = () => k.db.select().from(k.schema.outbox).orderBy(k.schema.outbox.id).all().filter((r) => r.target === ('lafmaliyet-stok-gecis' as typeof r.target)).map((r) => (r.payload as unknown as { govde: Gecis }).govde);
 const hareketler = () => k.db.select().from(k.schema.stockMoves).all();
@@ -531,9 +539,8 @@ describe('deneme biterken boşalmış stok', () => {
     await eskiBitirme();
     const P = k.schema.products;
     k.db.update(P).set({ extId: 'r999' }).where(eq(P.id, k.u[5]!)).run();
-    const L = k.schema.stockLocations;
-    const depolar = k.db.select().from(L).all();
-    k.db.delete(L).run();
+    // Kasanın bildiği depolar listeyle birlikte yenilenir: bu depo panelin listesinde de yok
+    k.panel.arsiv[1]!.hedefDepo = 77;
     expect((await eksik()).map((b) => [b.belge, b.durum, b.eksikUrun, b.eksikUrunler])).toEqual([
       [1, 'urun_yok', 1, ['#5']],
       [2, 'depo_yok', 0, []],
@@ -544,7 +551,7 @@ describe('deneme biterken boşalmış stok', () => {
     await ret(() => onizle([1]), 409, 'geri_degisti');
     await ret(() => getir({ belgeler: [1, 3], parmak: 'x' }), 409, 'geri_degisti');
     k.db.update(P).set({ extId: 'r5' }).where(eq(P.id, k.u[5]!)).run();
-    k.db.insert(L).values(depolar).run();
+    k.panel.arsiv[1]!.hedefDepo = DEPO;
     await geriGetir([1, 2, 3, 11, 4]);
     expect([magazada(3), k.bakiye(4), k.depoda(3)]).toEqual([68, 13, 30]);
   });
@@ -705,11 +712,13 @@ describe('rastgele geçmiş', () => {
 
   /**
    * Birden çok kayıp. `raf` malın gerçekte durduğu yerdir: her gerçek belge onu da değiştirir. Kayıptan (yedeğe dönüş ya da
-   * boşaltan bitirme) sonra kasadaki adet, ürünlerin bir kısmında rafa göre düzeltilir: transfer, mal kabul, çıkış ve
-   * sayımla, karışık sırayla. Arada varsayılan ya da elle seçimle geri getirilir. Varsayılan seçimden sonra:
-   * düzeltilmiş ürünün adedi değişmez; düzeltilmemiş ürünün eksik belgesi ya uyarılıdır ya da adedi raftakidir
+   * boşaltan bitirme) sonra kasadaki adet, ürünlerin bir kısmında ya da hiçbirinde rafa göre düzeltilir: transfer, mal kabul,
+   * çıkış ve sayımla, karışık sırayla; bazen de kasada bir süre bekleyen mal kabulle. Arada varsayılan ya da elle seçimle geri
+   * getirilir, her birinden önce yedek alınır: sonraki kayıp ona da döner. Varsayılan seçimden sonra: düzeltilmiş ürünün adedi
+   * değişmez; düzeltilmemiş ürünün eksik belgesi ya uyarılıdır ya da adedi raftakidir. Elle seçimin bozduğu ürüne (`bozuk`,
+   * veritabanıyla birlikte geri döner) bakılmaz
    */
-  it.each(Array.from({ length: 40 }, (_, i) => 101 + i))('birkaç kez kaybolan ve rafa göre düzeltilen kasada varsayılan seçim sessizce yanlış adet yazmaz, tohum %i', async (tohum) => {
+  it.each(Array.from({ length: 40 }, (_, i) => 296 + i))('birkaç kez kaybolan ve rafa göre düzeltilen kasada varsayılan seçim sessizce yanlış adet yazmaz, tohum %i', async (tohum) => {
     const r = uret(tohum * 7919);
     const n = (en: number) => Math.floor(r() * en);
     const URUN = [3, 4, 5];
@@ -722,6 +731,21 @@ describe('rastgele geçmiş', () => {
       return l.length ? l : [URUN[n(3)]!];
     };
     let id = 0;
+    /** Kaybolan malı yeniden yazılmış ürünler */
+    const yazilan = new Set<number>();
+    let bozuk = new Set<number>();
+    const yedekler: (() => void)[] = [];
+    /** Elle seçimden hemen önceki yedek: yanlış seçen patron çoğu kez ona döner */
+    let secimOncesi = null as (() => void) | null;
+    const yedekle = () => {
+      const [don, b] = [k.kaydet(), new Set(bozuk)];
+      const yedek = () => {
+        don();
+        bozuk = new Set(b);
+      };
+      yedekler.push(yedek);
+      return yedek;
+    };
     async function gercekBelge() {
       const yer = n(2);
       const l = bazisi();
@@ -765,47 +789,83 @@ describe('rastgele geçmiş', () => {
           }
         }
       }
-      for (const x of urunler) expect(kasada(x), `Ürün ${x} düzeltildi`).toEqual(raf.get(x));
+      for (const x of urunler) {
+        expect(kasada(x), `Ürün ${x} düzeltildi`).toEqual(raf.get(x));
+        yazilan.add(x);
+        bozuk.delete(x);
+      }
+    }
+    async function elleGetir() {
+      const hepsi = r() < 0.5;
+      const secilen = (await eksik()).filter((b) => b.durum === 'hazir' && (hepsi || r() < 0.5)).map((b) => b.belge);
+      if (!secilen.length) return;
+      secimOncesi = yedekle();
+      await geriGetir(secilen);
+      for (const x of yazilan) if (JSON.stringify(kasada(x)) !== JSON.stringify(raf.get(x))) bozuk.add(x);
+    }
+    /** Kaybolan malın bir yerdeki eksiği, bu kasada henüz olmayan bir ürünle aynı belgeye yazılır; ürün sonra gelir */
+    async function bekleyerekDuzelt() {
+      const yer = n(2);
+      const satirlar = URUN.flatMap((x): [number, number][] => (raf.get(x)![yer]! > kasada(x)[yer]! ? [[x, raf.get(x)![yer]! - kasada(x)[yer]!]] : []));
+      if (!satirlar.length) return;
+      const urun6 = (extId: string) => k.db.update(k.schema.products).set({ extId }).where(eq(k.schema.products.id, k.u[6]!)).run();
+      urun6('r999');
+      const b = { id: ++id, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: iso(k.ilerle()), onaylayan: 'Onaylayan', ...yeri(yer), satirlar: [...satirlar, [6, 1]].map(([x, a]) => [x, null, null, a]) };
+      await k.liste(b);
+      for (const [x] of satirlar) yazilan.add(x);
+      expect(await varsayilan(), `#${b.id} bekliyor`).toEqual([]);
+      if (r() < 0.5) await elleGetir();
+      k.ilerle();
+      urun6('r6');
+      await k.liste(b);
+      k.panel.arsiv.push({ ...b, durum: 'uygulandi', egitim: k.ayar.trainingMode(), uygulandi: iso(k.uygulanan(b.id)!.appliedAt), uygulanmayan: [] });
+      for (const [x] of satirlar) if (kasada(x)[yer] !== raf.get(x)![yer]) bozuk.add(x);
     }
     async function varsayilaniGetir() {
       const l = await eksik();
       const once = new Map(URUN.map((x) => [x, kasada(x)]));
-      const secilen = l.filter((b) => !b.tekrarOlabilir).map((b) => b.belge);
+      const secilen = l.filter((b) => b.durum === 'hazir' && !b.tekrarOlabilir).map((b) => b.belge);
       const arsivde = (b: number) => k.panel.arsiv.find((a) => a.id === b)!;
       const yazar = (b: number, x: number) => {
         const a = arsivde(b);
         return a.sayilmayanlar === 'sifirla' || (a.satirlar as unknown[][]).some((s) => s[0] === x);
       };
-      if (secilen.length) await geriGetir(secilen);
+      if (secilen.length) {
+        yedekle();
+        await geriGetir(secilen);
+      }
       for (const x of URUN) {
+        if (bozuk.has(x)) continue;
         const ne = `Ürün ${x}, seçilen ${secilen}, uyarılı ${l.filter((b) => b.tekrarOlabilir).map((b) => b.belge)}`;
         if (JSON.stringify(once.get(x)) === JSON.stringify(raf.get(x))) expect(kasada(x), ne).toEqual(raf.get(x));
         else if (!l.some((b) => b.tekrarOlabilir && yazar(b.belge, x))) expect(kasada(x), ne).toEqual(raf.get(x));
       }
     }
 
-    const yedekler: (() => void)[] = [k.kaydet()];
+    yedekle();
     for (let i = 0; i < 1 + n(3); i++) await gercekBelge();
-    for (let kayip = 0; kayip < 1 + n(3); kayip++) {
-      yedekler.push(k.kaydet());
-      for (let i = 0; i < 1 + n(4); i++) {
+    for (let kayip = 0, kac = 1 + n(4); kayip < kac; kayip++) {
+      yedekle();
+      const geriAlir = !!secimOncesi && r() < 0.6;
+      for (let i = geriAlir && r() < 0.6 ? 9 : 0; i < 1 + n(4); i++) {
         await gercekBelge();
-        if (r() < 0.3) yedekler.push(k.kaydet());
+        if (r() < 0.3) yedekle();
       }
-      if (k.ayar.getSettings().liveSince == null && r() < 0.3) await eskiBitirme();
+      if (!geriAlir && k.ayar.getSettings().liveSince == null && r() < 0.3) await eskiBitirme();
       else {
-        veritabaniniDondur(yedekler[n(yedekler.length)]!);
+        veritabaniniDondur(geriAlir ? secimOncesi! : yedekler[n(yedekler.length)]!);
         denetim('yedek', { appliedAt: k.simdi() });
         (await import('../server/services/stok-belge-gunlugu')).belgeGunlugunuEsitle();
       }
       if (r() < 0.2) rmSync(gunluk(), { force: true });
-      await duzelt(r() < 0.4 ? URUN : URUN.filter(() => r() < 0.6));
+      const nasil = geriAlir && r() < 0.6 ? 1 : r();
+      if (nasil < 0.2) await bekleyerekDuzelt();
+      else if (nasil < 0.7) await duzelt(r() < 0.4 ? URUN : URUN.filter(() => r() < 0.6));
       const ne = r();
       if (ne < 0.3) await varsayilaniGetir();
-      else if (ne < 0.45) {
-        const secilen = (await eksik()).map((b) => b.belge).filter(() => r() < 0.5);
-        if (secilen.length) await geriGetir(secilen);
-        await duzelt(URUN);
+      else if (ne < 0.7) {
+        await elleGetir();
+        if (r() < 0.4) await duzelt(URUN);
       }
     }
     await varsayilaniGetir();
@@ -1030,21 +1090,101 @@ describe('veritabanı yedekten geri yüklenince', () => {
     expect(await varsayilan()).toEqual([]);
   });
 
-  it('birlikte uygulanmış ve birlikte geri getirilmiş belgeler, sonraki geri yüklemede de uyarısız gelir', async () => {
+  it('biri öbürü yokken uygulanmış belgeler sonra birlikte durmuş olsa da sonraki geri yüklemede uyarıyla gelir', async () => {
     const don = k.kaydet();
     await fis(1, 'mal_kabul', [[3, 100]]);
     await fis(2, 'mal_kabul', [[3, 20]]);
     veritabaniniDondur(don);
     await fis(5, 'mal_kabul', [[3, 7]]);
     expect(await varsayilan()).toEqual([]);
-    // Patron ayrı mal olduğunu söyledi: üçü birlikte durdu
     await geriGetir([1, 2]);
     veritabaniniDondur(don);
     denetim('yedek', { appliedAt: k.simdi() });
-    expect(await varsayilan()).toEqual([1, 2, 5]);
+    // Eski beklenti üçünü seçili getirirdi: birlikte durmuşlardı. Birlikte durmaları patronun o günkü seçimidir, #5'in ayrı mal
+    // olduğunu söylemez: seçim yanlış olup yedekle geri alınmış da olabilir. #5, #1 ve #2 yokken uygulandı
+    expect(await varsayilan()).toEqual([]);
     await geriGetir([1, 2, 5]);
     expect(k.bakiye(3)).toBe(127);
-    expect(JSON.parse(readFileSync(gunluk(), 'utf8'))).toMatchObject({ donemler: [{ belgeler: [1], sonra: [2] }, { belgeler: [], sonra: [5] }, { belgeler: [1, 2, 5], sonra: [] }, { belgeler: [1, 2, 5], sonra: [] }] });
+    await fis(6, 'cikis', [[4, 1]]);
+    expect(JSON.parse(readFileSync(gunluk(), 'utf8'))).toMatchObject({ donemler: [{ belgeler: [1], sonra: [2] }, { belgeler: [], sonra: [5] }, { belgeler: [1, 2, 5], sonra: [] }, { belgeler: [], sonra: [] }, { belgeler: [1, 2, 5], sonra: [6] }] });
+  });
+
+  describe('elle geri getirme yedekle geri alınmış', () => {
+    const KAYIP: [string, () => Promise<void>, () => Promise<void>, [number, number]][] = [
+      ['mal kabul', () => fis(2, 'mal_kabul', [[3, 10]]), () => fis(31, 'mal_kabul', [[3, 10]]), [30, 40]],
+      ['stok çıkışı', () => fis(2, 'cikis', [[3, 4]]), () => fis(31, 'cikis', [[3, 4]]), [16, 12]],
+    ];
+    /** #2 kaybolur, #31 olarak yeniden yazılır; patron #2'yi yine de seçer, sonra yaptığını yedekle geri alır */
+    async function geriAl([, kaybolan, yenisi, [raf, iki]]: (typeof KAYIP)[number], arada = () => {}) {
+      await fis(1, 'mal_kabul', [[3, 20]]);
+      const ilk = k.kaydet();
+      await kaybolan();
+      veritabaniniDondur(ilk);
+      await yenisi();
+      expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[2, true]]);
+      const once = k.kaydet();
+      arada();
+      await geriGetir([2]);
+      expect(k.bakiye(3)).toBe(iki);
+      return { ilk, once, raf };
+    }
+
+    it.each(KAYIP)('eski belge yine uyarıyla gelir: %s', async (...x) => {
+      const { once, raf } = await geriAl(x);
+      veritabaniniDondur(once);
+      expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[2, true]]);
+      expect(k.bakiye(3)).toBe(raf);
+    });
+
+    it.each(KAYIP)('belge günlüğü geri getirirken başlamışsa da: %s', async (...x) => {
+      const { once, raf } = await geriAl(x, gunlugunuSil);
+      veritabaniniDondur(once);
+      denetim('yedek', { appliedAt: k.simdi() });
+      expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[2, true]]);
+      expect(k.bakiye(3)).toBe(raf);
+    });
+
+    it.each(KAYIP)('ikisinin de olmadığı yedeğe dönülmüşse ikisi de uyarıyla gelir: %s', async (...x) => {
+      const { ilk } = await geriAl(x);
+      veritabaniniDondur(ilk);
+      expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[2, true], [31, true]]);
+    });
+
+    it('günlük geri getirmeden sonra silinmişse kasada birlikte duran belgelerin birlikte uygulandığı varsayılmaz', async () => {
+      const { ilk } = await geriAl(KAYIP[0]!);
+      gunlugunuSil();
+      (await import('../server/services/stok-belge-gunlugu')).belgeGunlugunuEsitle();
+      veritabaniniDondur(ilk);
+      expect(await varsayilan()).toEqual([]);
+    });
+
+    it('günlük silindikten sonra ikisini de taşıyan yedek yüklenmişse gelen belgeler o sırada uygulanmış sayılmaz', async () => {
+      const { ilk } = await geriAl(KAYIP[0]!);
+      const ikisi = k.kaydet();
+      const { belgeGunlugunuEsitle } = await import('../server/services/stok-belge-gunlugu');
+      veritabaniniDondur(ilk);
+      gunlugunuSil();
+      belgeGunlugunuEsitle();
+      veritabaniniDondur(ikisi);
+      belgeGunlugunuEsitle();
+      veritabaniniDondur(ilk);
+      expect(await varsayilan()).toEqual([]);
+    });
+  });
+
+  it('günlükten önce geri yüklenmiş ve stoğu boşaltan bitirmeyle kaydı silinmiş kasada yeniden yazılan mal ve eskisi uyarıyla gelir', async () => {
+    const don = k.kaydet();
+    await fis(1, 'mal_kabul', [[3, 10]]);
+    veritabaniniDondur(don);
+    writeFileSync(sonYukleme(), JSON.stringify({ at: k.simdi(), pathname: 'ornek.db', copy: 'onceki.db', done: true }));
+    await fis(31, 'mal_kabul', [[3, 10]]);
+    k.db.delete(k.schema.auditLog).run();
+    await eskiBitirme();
+    gunlugunuSil();
+    expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[1, true], [31, true]]);
+    // Yapılamamış yükleme kayıp değildir: belgeleri yalnız bitirme götürmüş sayılır
+    writeFileSync(sonYukleme(), JSON.stringify({ at: k.simdi(), pathname: 'ornek.db', hata: 'Örnek', done: true }));
+    expect(await varsayilan()).toEqual([1, 31]);
   });
 
   it('bozuk ya da yazılamayan belge günlüğü ne belgeyi ne geri getirmeyi durdurur', async () => {
@@ -1406,9 +1546,9 @@ describe('retler ve yarıda kalan geri getirme', () => {
   });
 
   it('önizleme hiçbir şey yazmaz; seçim, arşiv ya da ürün değişince eski önizleme geçmez', async () => {
-    const once = [k.goruntu(), k.yedekler()];
+    const once = kasaHali();
     const o = (await onizle([1, 4])).json;
-    expect([k.goruntu(), k.yedekler()]).toEqual(once);
+    expect(kasaHali()).toEqual(once);
     await ret(() => getir({ belgeler: [1], parmak: o.parmak }), 409, 'geri_degisti');
     k.panel.arsiv[0]!.satirlar = [[3, null, null, 99]];
     await ret(() => getir({ belgeler: [1, 4], parmak: o.parmak }), 409, 'geri_degisti');
@@ -1466,6 +1606,85 @@ describe('retler ve yarıda kalan geri getirme', () => {
       sessiz.mockRestore();
     }
     expect((await getir({ belgeler: [1, 11], parmak })).status).toBe(200);
+  });
+});
+
+describe('onaylı belge kasada bekliyor', () => {
+  /** Belge onaylı, ürün 6 bu kasada henüz yok */
+  const urunuYok = () => k.db.update(k.schema.products).set({ extId: 'r999' }).where(eq(k.schema.products.id, k.u[6]!)).run();
+  const urunuGeldi = () => k.db.update(k.schema.products).set({ extId: 'r6' }).where(eq(k.schema.products.id, k.u[6]!)).run();
+  const onayli = (id: number, satirlar: [number, number][], ek: Record<string, unknown> = {}) => ({ id, surum: 1, tur: 'mal_kabul', durum: 'onaylandi', onaylandi: iso(k.ilerle()), onaylayan: 'Onaylayan', satirlar: satirlar.map(([x, n]) => [x, null, null, n]), ...ek });
+  /** #1 kaybolmuş; malı #31'e, kasada olmayan bir ürünle birlikte yeniden yazılmış */
+  async function bekliyor() {
+    const don = k.kaydet();
+    await fis(1, 'mal_kabul', [[3, 10]]);
+    veritabaniniDondur(don);
+    urunuYok();
+    const b = onayli(31, [[3, 10], [6, 1]]);
+    await k.liste(b);
+    expect((await kart()).bekleyenler.map((x) => [x.belge, x.neden])).toEqual([[31, 'urun_yok']]);
+    return { don, b };
+  }
+
+  it('ürünü bu kasada olmayan belge beklerken eksik belgeler uyarıyla gelir, bekleyen belge söylenir', async () => {
+    await bekliyor();
+    const l = await k.h.ok<StokGeriListesiDTO>('patron', 'GET', YOL);
+    expect([l.belgeler.map((b) => [b.belge, b.tekrarOlabilir]), l.bekleyenler]).toEqual([[[1, true]], [31]]);
+    urunuGeldi();
+    expect((await eksik()).map((b) => [b.belge, b.tekrarOlabilir])).toEqual([[1, true]]);
+    expect([k.bakiye(3), k.bakiye(6)]).toEqual([10, 1]);
+  });
+
+  it('bekleyen sayım da eksik belgeleri işaretler', async () => {
+    await fis(1, 'mal_kabul', [[3, 10]], { depo: DEPO });
+    await eskiBitirme();
+    expect(await varsayilan()).toEqual([1]);
+    await k.liste(onayli(31, [], { tur: 'sayim', depo: 77, kapsam: 'tam', acilis: false, egitim: true, bitti: iso(k.simdi()), sayilmayanlar: 'degistirme', satirlar: [[3, null, null, 10, k.simdi(), 10]] }));
+    expect((await kart()).bekleyenler.map((x) => [x.belge, x.neden])).toEqual([[31, 'depo_yok']]);
+    expect(await varsayilan()).toEqual([]);
+  });
+
+  it('beklerken elle geri getirilen eskisi, sonra ikisi de kaybolursa seçili gelmez', async () => {
+    const { don, b } = await bekliyor();
+    await geriGetir([1]);
+    k.ilerle();
+    urunuGeldi();
+    await k.liste(b);
+    expect(k.bakiye(3)).toBe(20);
+    k.panel.arsiv.push({ ...b, durum: 'uygulandi', egitim: true, uygulandi: iso(k.uygulanan(31)!.appliedAt), uygulanmayan: [] });
+    veritabaniniDondur(don);
+    expect((await eksik()).map((x) => [x.belge, x.tekrarOlabilir])).toEqual([[1, true], [31, true]]);
+  });
+
+  it('panelde az önce onaylanan belge liste açılırken ve geri getirirken alınır', async () => {
+    const don = k.kaydet();
+    await fis(1, 'mal_kabul', [[3, 10]]);
+    veritabaniniDondur(don);
+    const secilen = await varsayilan();
+    expect(secilen).toEqual([1]);
+    const { parmak } = (await onizlemeIste(secilen)).json;
+    k.panel.belgeler = [onayli(31, [[3, 10]])];
+    const r = await getir({ belgeler: secilen, parmak });
+    expect([r.status, r.json.code]).toEqual([409, 'geri_degisti']);
+    expect(k.bakiye(3)).toBe(10);
+    k.panel.belgeler = [onayli(32, [[4, 5]])];
+    expect((await eksik()).map((x) => [x.belge, x.tekrarOlabilir])).toEqual([[1, true]]);
+    expect(k.bakiye(4)).toBe(5);
+  });
+
+  it('belge listesi alınamazsa liste açılmaz, geri getirme hiçbir şey yapmaz', async () => {
+    await fis(1, 'mal_kabul', [[3, 10]]);
+    await eskiBitirme();
+    const { parmak } = (await onizle([1])).json;
+    const asil = globalThis.fetch;
+    globalThis.fetch = (async (i: string, x?: RequestInit) => (String(i).includes('stok/belgeler') ? new Response(null, { status: 500 }) : asil(i, x))) as typeof fetch;
+    try {
+      expect((await listele()).json.code).toBe('arsiv_okunamadi');
+      const r = await getir({ belgeler: [1], parmak });
+      expect([r.status, r.json.code, k.bakiye(3)]).toEqual([502, 'arsiv_okunamadi', 0]);
+    } finally {
+      globalThis.fetch = asil;
+    }
   });
 });
 

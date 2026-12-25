@@ -8,7 +8,7 @@ import { sunucuHatasi } from '../lib/hata-kaydi';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { ayarOnbelleginiBirak, getSettings, getSyncState, setSyncState, trainingMode } from '../lib/settings';
 import { type ArsivBelgesi, eksikler, eksiktenDus, type PanelArsivi, paneldenArsiv } from '../sync/stok-eksik';
-import { denemeBitisineHazirla, stokArsivBaglami, stokDevirBaglami, stokOzetiYaz } from '../sync/stok-belgesi';
+import { denemeBitisineHazirla, stokArsivBaglami, stokBelgeTuru, stokDevirBaglami, stokOnayliBekleyenler, stokOzetiYaz } from '../sync/stok-belgesi';
 import { geriAlinan } from './prova';
 import { belgeGunlugu, belgeGunlugunuEsitle, kayitliKayiplar } from './stok-belge-gunlugu';
 import { kasaAnina } from './stok-belge-hesap';
@@ -27,8 +27,8 @@ import { type GirilenBelge, yenidenYazilanlar } from './stok-yeniden-yazilan';
  *   raftaki adet yine onun saydığıdır; o sayımın bulmadığı ürün sıfırlanır ve önizlemede adıyla yazar.
  * - **Bütün ya da hiç:** ürünü ya da deposu bu kasada olmayan belge adıyla listelenir ve bekler, bir kısmı geri gelmez.
  * - **İkinci kez girmez:** kasada olan belge listelenmez. Belge kasada yokken malına başka bir belge dokunmuş olabilirse satır
- *   `tekrarOlabilir` olur, ekranda seçili gelmez (server/services/stok-yeniden-yazilan.ts). Hangi belgelerin birlikte
- *   durduğunu veritabanının dışındaki günlük söyler (server/services/stok-belge-gunlugu.ts).
+ *   `tekrarOlabilir` olur, ekranda seçili gelmez (server/services/stok-yeniden-yazilan.ts). Belge uygulanırken kasada
+ *   hangilerinin durduğunu veritabanının dışındaki günlük söyler (server/services/stok-belge-gunlugu.ts).
  * - **Onarım:** altındaki gün sayım düzeltilmeden silinmiş sayımlar aynı işlemde panelin arşiviyle düzeltilir (`arsivKarari`:
  *   üç koşul birden tutmazsa defterin adedi kalır ve ürün listelenir). Onarılan sayım denetim kaydına yazılır, bir daha onarılmaz; karar
  *   verilemeyen ürünü kalan sayım onarılmış sayılmaz, listede kalır.
@@ -221,32 +221,45 @@ function girilenBelgeler(d: Defter, panelde: ReadonlyMap<number, ArsivBelgesi>, 
 }
 
 /**
- * Seçili gelmeyecek eksik belgeler. Sonraki belge (y) uygulanırken öncekinin (x) kasada olup olmadığı sırasıyla:
- * 1. belge günlüğünün bir döneminde ikisi birlikte durduysa kasadaydı; bir dönemde yalnız y varsa değildi. Geri getirilmiş
- *    y'nin yalnız uygulandığı döneme bakılır: x'le birlikte gitmiş, ondan önce gelmiş olabilir;
- * 2. y bu veritabanında uygulanmış, x bu veritabanında yoksa değildi;
- * 3. aralarında stoğu boşaltan bitirme varsa değildi;
- * 4. kasa hâlâ denemede, panelde x deneme belgesi, y gerçekse değildi: bu veritabanı denemenin bitişinden eski;
- * 5. x'ten sonra veritabanı yedekten yüklenmişse ya da y'nin neden gittiği kayıtlı değilse bilinmiyor (null): yüklenen
- *    veritabanı öncekinin kayıtlarını da götürür. Yoksa kasadaydı
+ * Seçili gelmeyecek eksik belgeler. Kasada onaylı bir belge bekliyorsa hepsi: ne yazacağı kesin değildir, uygulanınca malı
+ * ikinci kez yazabilir. Yoksa sonraki belge (y) uygulanırken öncekinin (x) kasada olup olmadığı sırasıyla:
+ * 1. belge günlüğü y'nin uygulandığını yazdıysa o dönem söyler. Sonradan geri gelen x'in y ile birlikte durması bir şey
+ *    söylemez. x, y onaylandıktan sonra geldiyse bilinmiyor (null);
+ * 2. günlük ikisinden sonra başladıysa ilk dönemi söyler; kasada birlikte duranlardan sonraki öncekinin üstüne uygulanmıştır;
+ * 3. y bu veritabanında uygulanmış, x bu veritabanında yoksa değildi;
+ * 4. aralarında stoğu boşaltan bitirme varsa değildi;
+ * 5. kasa hâlâ denemede, panelde x deneme belgesi, y gerçekse değildi: bu veritabanı denemenin bitişinden eski;
+ * 6. biri geri getirilmişse, x'ten sonra veritabanı yedekten yüklenmişse ya da y'nin neden gittiği kayıtlı değilse
+ *    bilinmiyor: yüklenen veritabanı öncekinin kayıtlarını da götürür. Yoksa kasadaydı
  */
 function yenidenGirilmisler(t: Tx, arsiv: PanelArsivi, eksik: readonly EksikBelge[], h: UrunHaritasi, denemede: boolean): Set<number> {
+  if (stokOnayliBekleyenler().length) return new Set(eksik.map((e) => e.ham.id));
   const panelde = new Map(arsiv.belgeler.flatMap((b) => (b.durum === 'uygulandi' && Number.isFinite(panelAni(b)) ? [[b.id, b] as const] : [])));
   const gunluk = belgeGunlugu();
-  const donemler = (gunluk?.donemler ?? []).map((x) => ({ hepsi: new Set([...x.belgeler, ...x.sonra]), sonra: new Set(x.sonra) }));
+  const donemler = (gunluk?.donemler ?? []).map((d) => ({ ...d, sonra: new Set(d.sonra), hepsi: new Set([...d.belgeler, ...d.sonra]) }));
   const kayitli = kayitliKayiplar(t);
   const bosaltan = [...kayitli.bosaltan, ...(gunluk?.eski.bosaltan ?? [])];
   const yuklenen = [...kayitli.yuklenen, ...(gunluk?.eski.yuklenen ?? [])];
   const kayiplar = [...bosaltan, ...yuklenen];
   const geriGelen = geriGelenler(t);
+  /** Belgenin kasa saatiyle onaylandığı an; bilinmiyorsa en eski */
+  const onayi = (id: number) => {
+    const o = panelde.get(id)?.onaylandi;
+    return typeof o === 'string' ? Date.parse(o) - arsiv.fark || -Infinity : -Infinity;
+  };
   return yenidenYazilanlar(girilenBelgeler(defteriOku(t), panelde, eksik, h), (x, y) => {
-    if (donemler.some((n) => n.hepsi.has(x.id) && n.hepsi.has(y.id))) return false;
-    const yenidenGeldi = y.eksik || geriGelen.has(y.id);
-    if (donemler.some((n) => (geriGelen.has(y.id) ? n.sonra : n.hepsi).has(y.id))) return true;
-    if (x.eksik && !yenidenGeldi) return true;
+    const uygulandigi = donemler.flatMap((d, i) => (d.sonra.has(y.id) ? [i] : []));
+    if (uygulandigi.length) {
+      if (uygulandigi.some((i) => !donemler[i]!.hepsi.has(x.id))) return true;
+      return donemler.slice(0, uygulandigi.at(-1)).some((d, i) => !d.hepsi.has(x.id) && donemler[i + 1]!.at >= onayi(y.id)) ? null : false;
+    }
+    const ilk = donemler.find((d) => d.hepsi.has(y.id));
+    if (ilk?.bastan) return !ilk.hepsi.has(x.id);
+    const geriGeldi = !!ilk || geriGelen.has(y.id);
+    if (x.eksik && !y.eksik && !geriGeldi) return true;
     if (bosaltan.some((g) => x.at <= g && g < y.at)) return true;
     if (denemede && y.eksik && panelde.get(x.id)?.egitim === true && panelde.get(y.id)?.egitim === false) return true;
-    return yuklenen.some((g) => g >= x.at) || !kayiplar.some((g) => g >= y.at) ? null : false;
+    return geriGeldi || geriGelen.has(x.id) || yuklenen.some((g) => g >= x.at) || !kayiplar.some((g) => g >= y.at) ? null : false;
   });
 }
 
@@ -438,12 +451,16 @@ function geriGetir(t: Tx, user: AuthUser, belgeler: readonly number[], arsiv: Pa
 
 const listeGorulmeli = (kur: YenidenKurma) => kur.degisimler.some((d) => d.belirsiz);
 
-/** Panelin arşivi; kapalıysa ve okunamazsa hiçbir şey yapılmaz */
+/**
+ * Panelin arşivi; kapalıysa ve okunamazsa hiçbir şey yapılmaz. `taze` iken önce belge listesi alınır: panelde onaylanmış,
+ * kasanın henüz almadığı belge uygulanır ya da bekleyenlere girer
+ */
 async function arsivAl(taze: boolean): Promise<PanelArsivi> {
   const b = stokArsivBaglami();
   if (!b) throw kapali();
-  const r = await paneldenArsiv(b, { taze });
-  if (!r.ok) throw new HttpError(502, ileti('hata.arsiv_okunamadi'), 'arsiv_okunamadi');
+  const listeAlindi = !taze || (await stokBelgeTuru({ neden: 'elle' })).cekildi;
+  const r = listeAlindi && (await paneldenArsiv(b, { taze }));
+  if (!r || !r.ok) throw new HttpError(502, ileti('hata.arsiv_okunamadi'), 'arsiv_okunamadi');
   return r.arsiv;
 }
 
@@ -458,7 +475,7 @@ export async function eksikBelgeListesi(user: AuthUser): Promise<StokGeriListesi
     const defter = defteriOku(t);
     const { kararlar, kalan } = onarimKararlari(t, arsiv, defter);
     const kararsiz = kararlar.size ? kararsizlar(kararlar, new Set(sayimlariDuzelt(defter, { arsiv: kararlar }).belirsiz.map((x) => x.belge))).length : 0;
-    return { acik: true, belgeler, onarim: kararlar.size - kararsiz, kararsiz, onarilamayan: kalan };
+    return { acik: true, belgeler, onarim: kararlar.size - kararsiz, kararsiz, onarilamayan: kalan, bekleyenler: stokOnayliBekleyenler() };
   });
 }
 
@@ -518,13 +535,15 @@ export async function geriGetirmeDenetimi(user: AuthUser, g: GeriGetirmeGirdisi)
 export function eksikBelgeleriGeriGetir(user: AuthUser, g: GeriGetirmeGirdisi, arsiv: PanelArsivi, backup: string): StokGeriSonucuDTO {
   const fx = new Effects();
   let sonuc: StokGeriSonucuDTO;
+  // Eksildikleri henüz yazılmadıysa (stoğu boşaltan bitirme) belgeler günlükte hiç gitmemiş görünürdü
+  belgeGunlugunuEsitle();
   try {
     sonuc = tx((t) => onayla(geriGetir(t, user, g.belgeler, arsiv, backup, fx, Date.now()), g));
   } catch (e) {
     ayarOnbelleginiBirak();
     throw geriHatasi('POST')(e);
   }
-  if (sonuc.belgeler.length) belgeGunlugunuEsitle(Date.now(), true);
+  if (sonuc.belgeler.length) belgeGunlugunuEsitle();
   for (const topic of ['stock', 'sync'] as const) fx.emit({ topic, kind: 'stok.geri_getir', byUserId: user.id });
   fx.flush();
   return sonuc;
