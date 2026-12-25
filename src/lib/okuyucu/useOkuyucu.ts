@@ -71,8 +71,6 @@ const ayniAyar = (a: OkuyucuAyari, b: OkuyucuAyari) => (Object.keys(OKUYUCU_AYAR
 /** Ekran açılırken (ilk ACILIS_SURESI_MS) bırakılan tuşun bu kadar ardından başlayan okutmanın başı kopmuştur: sayfa takıldı */
 const KOPUK_MS = 600;
 const ACILIS_SURESI_MS = 2000;
-/** Kopan baş bu kadar yakınsa kutuya düşmüş haneleri geri alınır */
-const GERI_AL_MS = 100;
 /** Ekran açılırken son eksiz kod bu kadar bekler: takılan sayfada kodun ilk yarısı bütün sanılmasın */
 const SABIR_ACILIS_MS = 300;
 
@@ -213,7 +211,10 @@ export function useOkuyucu(
       if (oncelik) return;
       const acilirken = performance.now() - acilis.current! <= ACILIS_SURESI_MS;
       alg.kopukMs = acilirken ? KOPUK_MS : 0;
-      if (sonDokunusAni() > sonTus) alg.unut();
+      if (sonDokunusAni() > sonTus) {
+        alg.unut();
+        yazilan = [];
+      }
       sonTus = performance.now();
       alg.sabirMs = acilirken ? SABIR_ACILIS_MS : 0;
     };
@@ -223,12 +224,13 @@ export function useOkuyucu(
     const uygula = (karar: ReturnType<typeof alg.tus>, hedef: Element | null) => {
       if (karar.birak) {
         for (const t of birak(karar.birak, kutu?.current)) {
-          if (yazilan.length && t.zaman - yazilan[yazilan.length - 1].zaman > GERI_AL_MS) yazilan = [];
+          if (yazilan.length && t.zaman - yazilan[yazilan.length - 1].zaman > KOPUK_MS) yazilan = [];
           yazilan.push(t);
         }
       }
       if (karar.okutma?.eksik) {
-        if ((karar.okutma.kopma ?? Infinity) <= GERI_AL_MS) geriAl(yazilan);
+        if (karar.okutma.kopma !== undefined) geriAl(yazilan);
+        yazilan = [];
         eksikOkutma();
       } else if (karar.okutma) son.current(karar.okutma, { hedef });
     };

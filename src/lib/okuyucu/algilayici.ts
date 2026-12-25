@@ -128,8 +128,8 @@ function sonekOf(g: Tus): Sonek | null {
   return null;
 }
 
-/** Takılan sayfa bir kodu en çok bu kadar yerden böler; daha çoğu elle yazıdır */
-const KOPUK_EN_COK = 3;
+/** Açılışta parçaları bu ortalama aralıkla gelip son ekle biten dizi bölünmüş okutmadır (ms); elle yazı daha yavaştır */
+const KOSU_UST_MS = 80;
 
 interface Tutulan<T> {
   c: string;
@@ -151,12 +151,11 @@ export class OkuyucuAlgilayici<T = undefined> {
   private kopma: number | null = null;
   /**
    * Bırakılan dizinin bu kadar ardından başlayan okutma, başı kopmuş koddur (ekran açılırken takılan sayfa): `eksik` çıkar.
-   * 0: denetlenmez. Art arda KOPUK_EN_COK'tan çok dizi elle yazıdır, sayılmaz
+   * 0: denetlenmez
    */
   kopukMs = 0;
-  /** Aralarında kopukMs'den uzun boşluk olmadan bırakılan dizilerin sayısı ve süren dizinin onlara eklenip eklenmediği */
-  private birakilanSayisi = 0;
-  private ardisik = false;
+  /** Aralarında kopukMs'den uzun boşluk olmadan bırakılan dizilerin ilk damgası ve karakter sayısı */
+  private kosu: { bas: number; sayi: number } | null = null;
   private unutulacak = false;
   /**
    * Son eksiz okutma sayılacak kadar uzamış dizi, sayfa takılıyorsa bu kadar bekler (ekran açılırken; 0: KOPMA_MS): kodun ilk
@@ -179,6 +178,14 @@ export class OkuyucuAlgilayici<T = undefined> {
   get sessizlikZamani(): number | null {
     const son = this.dizi[this.dizi.length - 1];
     return son ? son.islenme + this.bekleme() : null;
+  }
+
+  /** Son ek geldi: tek başına okutma sayılmayan parçalar birlikte bir kodun boyunda ve hızında mı */
+  private bolunmus(zaman: number): boolean {
+    if (!this.kopukMs || !this.kosu || this.sonBirakilan === null || (this.dizi[0]?.t ?? zaman) - this.sonBirakilan > this.kopukMs) return false;
+    const n = this.kosu.sayi + this.dizi.length;
+    const son = this.dizi[this.dizi.length - 1]?.t ?? this.sonBirakilan;
+    return n >= this.sessizEsik && (son - this.kosu.bas) / (n - 1) <= KOSU_UST_MS;
   }
 
   /** Araya kişi girdi (ekrana dokundu): bırakılmış dizi sonraki okutmanın başı değildir */
@@ -232,7 +239,7 @@ export class OkuyucuAlgilayici<T = undefined> {
     if (this.dizi.length) {
       this.sonBirakilan = this.unutulacak ? null : this.dizi[this.dizi.length - 1].t;
       this.unutulacak = false;
-      this.birakilanSayisi = this.ardisik ? this.birakilanSayisi + 1 : 1;
+      this.kosu = this.kopma !== null && this.kosu ? { bas: this.kosu.bas, sayi: this.kosu.sayi + this.dizi.length } : { bas: this.dizi[0].t, sayi: this.dizi.length };
     }
     this.dizi = [];
     this.onceki = null;
@@ -274,6 +281,10 @@ export class OkuyucuAlgilayici<T = undefined> {
 
     if (sonek && !g.repeat) {
       if (this.uygun(this.ayar.enAzUzunluk)) return temiz(once, { yut: true, okutma: this.okut(sonek) });
+      if (this.bolunmus(g.zaman)) {
+        const kopma = this.kopma ?? 0;
+        return temiz(once, { yut: true, okutma: { ...this.okut(sonek), eksik: true, kopma } });
+      }
       return temiz(once, { yut: false, birak: this.bitir() });
     }
     if (g.repeat || !karakterMi(g) || this.dizi.length >= this.ayar.enCokUzunluk) return temiz(once, { yut: false, birak: this.bitir() });
@@ -281,8 +292,7 @@ export class OkuyucuAlgilayici<T = undefined> {
     if (!this.dizi.length) {
       if (this.onceki && g.zaman - this.onceki.son > this.ayar.kopmaMs) this.onceki = null;
       const bosluk = this.sonBirakilan === null ? Infinity : g.zaman - this.sonBirakilan;
-      this.ardisik = bosluk <= this.kopukMs;
-      this.kopma = this.ardisik && this.birakilanSayisi <= KOPUK_EN_COK ? bosluk : null;
+      this.kopma = this.kopukMs > 0 && bosluk <= this.kopukMs ? bosluk : null;
     }
     this.dizi.push({ c: g.key, t: g.zaman, islenme: g.islenme ?? g.zaman, veri });
     return temiz(once, { yut: true });

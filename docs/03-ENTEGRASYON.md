@@ -3678,7 +3678,7 @@ ile sıfır tutarlı Kapat kapalıdır.
 **Sayfa açılırken okutulan barkod** (0.113.1) ya bütün gelir ya da bütünüyle reddedilir; eksik kod aranmaz. Ekranın
 dinleyicisi çizimden sonra kurulur; ondan önce basılan tuşları index.html ve ana paket (`src/lib/okuyucu/erken.ts`) tutar,
 dinleyici kurulurken devralır (en çok 10 saniyelik, cihazdan çıkmaz, saklanmaz). Kodun başı görülmediyse, ya da ekranın ilk
-iki saniyesinde takılan sayfa kodu böldüyse (bırakılan başın en çok 600 ms ardından gelen okutma; elle yazı ve dokunuş
+iki saniyesinde takılan sayfa kodu böldüyse (bırakılan başın en çok 600 ms ardından gelen okutma; araya dokunuş girdiyse
 sayılmaz), uyarı sesi ve "Barkod tam okunmadı. Yeniden okutun" bildirimi çıkar; kutuya düşen baş geri alınır. İlk iki
 saniyede son eksiz kod 300 ms bekler (öbür zaman 50): takılan sayfada kodun ilk yarısı bütün sanılmaz. Yazı kutusuna, açık
 pencereye, giriş ekranına ya da kurulu dinleyiciye giden tuşun yalnız geldiği bilinir, ne olduğu tutulmaz; PIN dinleyicisi bu

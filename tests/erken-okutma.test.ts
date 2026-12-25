@@ -254,18 +254,31 @@ describe('sayfa açılırken okutma', () => {
     sok();
   });
 
-  it('açılışta da elle yazının ya da dokunuşun ardından gelen okutma okutmadır', () => {
+  it('açılışta da araya dokunuş girdiyse okutma okutmadır; elle yazılan arama ve Enter geçer', () => {
     erken.erkenKur(true);
     const okunan: string[] = [];
     const sok = kur(okunan);
-    [...'havlu'].forEach((c, i) => bas(c, 100 + i * 90));
-    [...KOD, 'Enter'].forEach((c, i) => bas(c, 600 + i * 5));
-    expect(okunan).toEqual([KOD]);
-    bas('7', 1000);
-    simdi = 1100;
+    [...'nevresim'].forEach((c, i) => bas(c, 100 + i * 100));
+    expect(bas('Enter', 900)).toBe(false);
+    simdi = 950;
     for (const [ad, fn] of [...dinleyiciler]) if (ad === 'pointerdown') fn({});
-    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1200 + i * 5));
-    expect([okunan, k.uyarilar]).toEqual([[KOD, KOD], []]);
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1000 + i * 5));
+    expect([okunan, k.uyarilar, birakilan.map((x) => x[1]).join('')]).toEqual([[KOD], [], 'nevresim']);
+    sok();
+  });
+
+  it('her hanesi ayrı düşen kod da sessizce kaybolmaz: dinleyiciden önce de sonra da uyarı çıkar', async () => {
+    erken.erkenKur(true);
+    const okunan: string[] = [];
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1000 + i * 60));
+    let sok = kur(okunan);
+    await bekle();
+    expect([okunan, k.uyarilar]).toEqual([[], [EKSIK]]);
+    sok();
+    await bekle();
+    sok = kur(okunan);
+    [...KOD, 'Enter'].forEach((c, i) => bas(c, 1900 + i * 60));
+    expect([okunan, k.uyarilar]).toEqual([[], [EKSIK, EKSIK]]);
     sok();
   });
 
