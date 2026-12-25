@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.115.1 (25 Aralık 2026)
+
+- Mağazada ekran açılırken okuttuğunuz barkodun ilk haneleri kaçtıysa kasa kalan haneleri aramaz: ses çıkarır ve yeniden
+  okutmanızı ister. Satış, etiket ve iade ekranlarında geçerlidir.
+- Dar telefonda geçmiş günün başlığı "WhatsApp için kopyala" düğmesinin altında kalmaz; kasa sayımında kart ve mobil para
+  satırının sistem tutarı kutuyla çakışmaz.
+
 ## 0.115.0 (25 Aralık 2026)
 
 - 300 dpi Zebra etiket yazıcıları da etiket basar; yazılar ve barkod daha keskin çıkar. Ekrandaki önizleme yazıcının

@@ -2789,6 +2789,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'perakende.iadeyeGit': 'Go to return',
   'perakende.secBaslik': 'Choose the product',
   'perakende.secAlt': '{kod} is on more than one product. Fix the duplicate barcode in Admin › Products',
+  'okuyucu.eksik': 'The barcode was not read in full. Scan it again',
   'perakende.pencereAcik': 'Scanned item not added: close the open window first',
   'perakende.gizli': '{ad} is hidden at the register and can’t be sold. Unhide it in Admin › Products',
   'perakende.eklenmedi': 'Scanned item not added: the sale isn’t open. Scan it again',

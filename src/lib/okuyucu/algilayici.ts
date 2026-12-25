@@ -16,6 +16,9 @@
  *   IME olayları (keyCode 229, "Unidentified", "Process", "Dead") diziyi okutma saymadan bitirir; tutulanlar bırakılır, tuş
  *   olduğu gibi geçer.
  * - Dizi EN_COK_UZUNLUK'u aşamaz: aşan tuş diziyi bırakır ve kendisi geçer.
+ * - Dizinin başı bu algılayıcıya gelmediyse (`TusKosusu`: dinleyici ortasında kuruldu, ilk tuşlar başka yere gitti) uzunluk ve
+ *   hız gelmeyen tuşlarla birlikte de ölçülür; okutma çıkarsa `eksik` döner, kod olarak kullanılmaz. Okutma çıkmazsa hiçbir şey
+ *   değişmez.
  *
  * Zaman: `zaman` tuşun damgası (KeyboardEvent.timeStamp; aralık ve kopma buna bakar), `islenme` dinleyicinin tuşu işlediği
  * an (performance.now(); sessizlik buna bakar). İkisi aynı saatten. Saf: DOM'a ve React'e bağlı değil; tutulan her tuşla
@@ -82,11 +85,20 @@ export interface Tus {
   composing?: boolean;
 }
 
+/** Aralıksız süren karakter tuşları: yalnız sayısı ve zamanı (index.html `tusKosusu`) */
+export interface TusKosusu {
+  sayi: number;
+  bas: number;
+  son: number;
+}
+
 export type Sonek = 'enter' | 'tab' | 'yok';
 
 export interface Okutma {
   kod: string;
   sonek: Sonek;
+  /** Başı görülmedi: `kod` barkodun yalnız sonudur */
+  eksik?: true;
 }
 
 export interface Karar<T> {
@@ -127,6 +139,14 @@ export class OkuyucuAlgilayici<T = undefined> {
   private dizi: Tutulan<T>[] = [];
   /** Son eksiz okutmanın son karakterinin damgası: geç gelen son ek için */
   private sonSessiz: number | null = null;
+  /** Dizinin hemen öncesinde aralıksız basılanlar */
+  private onceki: TusKosusu | null = null;
+  /** Öncekiler bu dinleyiciye gelmedi: dizinin başı eksik */
+  private eksik = false;
+  /** Başı gelmediği bilinen dizinin ilk tuşunun damgası: dizi arada bırakılsa da kalanının başı eksiktir */
+  private eksikBas: number | null = null;
+  /** Buraya gelen son tuşun damgası */
+  private sonTus: number | null = null;
 
   constructor(ayar: Partial<OkuyucuAyari> = {}) {
     this.ayar = { ...OKUYUCU_AYARI, ...ayar };
@@ -145,40 +165,58 @@ export class OkuyucuAlgilayici<T = undefined> {
 
   /** Dizi okutma hızında ve en az `enAz` karakter mi */
   private uygun(enAz: number): boolean {
+    const olcu = (n: number, bas: number, son: number) => n >= enAz && n >= 2 && (son - bas) / (n - 1) <= this.ayar.aralikUstMs;
     const n = this.dizi.length;
-    if (n < enAz || n < 2) return false;
-    return (this.dizi[n - 1].t - this.dizi[0].t) / (n - 1) <= this.ayar.aralikUstMs;
+    const once = this.eksik ? this.onceki : null;
+    const son = this.dizi[n - 1]?.t ?? once?.son ?? 0;
+    // Başı görülmeyen dizi bütünüyle de ölçülür: kalan birkaç hane tek başına okutma boyunda değildir
+    return olcu(n, this.dizi[0]?.t ?? 0, son) || (!!once && olcu(n + once.sayi, once.bas, son));
   }
 
   private okut(sonek: Sonek): Okutma {
-    const kod = this.dizi.map((k) => k.c).join('');
-    this.dizi = [];
-    return { kod, sonek };
+    const okutma: Okutma = { kod: this.dizi.map((k) => k.c).join(''), sonek, ...(this.eksik ? { eksik: true } : {}) };
+    this.bitir();
+    return okutma;
   }
 
   private bitir(): T[] {
     const out = this.dizi.map((k) => k.veri);
     this.dizi = [];
+    this.onceki = null;
+    this.eksik = false;
     return out;
   }
 
   /** Kopan ya da sessizleşen diziyi değerlendirir: son eksiz okutma ya da bırakılacaklar */
   private kapat(): Karar<T> {
+    if (!this.dizi.length) return { yut: false };
     if (this.uygun(Math.max(this.ayar.enAzUzunluk, this.ayar.sessizEnAz))) {
       this.sonSessiz = this.dizi[this.dizi.length - 1].t;
       return { yut: false, okutma: this.okut('yok') };
     }
-    const birak = this.bitir();
-    return birak.length ? { yut: false, birak } : { yut: false };
+    return { yut: false, birak: this.bitir() };
   }
 
-  /** Bir tuş olayı (keydown); `veri` tutulursa bırakılırken aynen döner */
-  tus(g: Tus, veri: T): Karar<T> {
+  /** Dizi yeni bir tuşla kapandı: reddedilen okutmanın son eki artık beklenmez, sıradaki Enter yeni girişindir */
+  private kopar(): Karar<T> {
+    const karar = this.kapat();
+    if (karar.okutma?.eksik) this.sonSessiz = null;
+    return karar;
+  }
+
+  /** Bir tuş olayı (keydown); `veri` tutulursa bırakılırken aynen döner. `kosu`: hemen öncesinde aralıksız basılanlar */
+  tus(g: Tus, veri: T, kosu: TusKosusu | null = null): Karar<T> {
     if (!imeOlayi(g) && DEGISTIRICI.has(g.key)) return { yut: false };
+    if (!this.dizi.length) {
+      this.onceki = kosu;
+      this.eksik = !!kosu && (kosu.son !== this.sonTus || kosu.bas === this.eksikBas);
+      if (this.eksik) this.eksikBas = kosu!.bas;
+    }
+    this.sonTus = g.zaman;
     const gec = this.sonSessiz;
     this.sonSessiz = null;
     const sonek = sonekOf(g);
-    if (imeOlayi(g)) return temiz(this.kapat(), { yut: false });
+    if (imeOlayi(g)) return temiz(this.kopar(), { yut: false });
 
     // Son eksiz okutmanın hemen ardından gelen tek Enter ya da Tab: okuyucunun geç kalmış son eki
     if (sonek && !g.repeat && !this.dizi.length && gec !== null && g.zaman - gec <= this.ayar.gecSonekMs) return { yut: true };
@@ -187,7 +225,7 @@ export class OkuyucuAlgilayici<T = undefined> {
     const son = this.dizi[this.dizi.length - 1];
     let once: Karar<T> | null = null;
     if (son && g.zaman - son.t > this.ayar.kopmaMs) {
-      once = this.kapat();
+      once = this.kopar();
       if (once.okutma && sonek && !g.repeat) return { ...once, yut: true };
     }
 
@@ -209,6 +247,14 @@ export class OkuyucuAlgilayici<T = undefined> {
     const son = this.dizi[this.dizi.length - 1];
     if (!son || simdi - son.islenme < this.ayar.kopmaMs) return { yut: false };
     return temiz(null, this.kapat());
+  }
+
+  /** Algılayıcı yeni kurulan dinleyiciye geçti: tuttuğu dizi başındansa onunla sürer, değilse başı eksiktir */
+  devral() {
+    this.sonTus = null;
+    if (!this.dizi.length) return;
+    this.eksik = !!this.onceki;
+    this.eksikBas = this.onceki?.bas ?? this.dizi[0].t;
   }
 
   /** Dinleyici kapanırken: tutulanlar bırakılır */

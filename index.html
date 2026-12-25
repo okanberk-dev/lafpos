@@ -397,6 +397,23 @@
       }
     </style>
     <script>
+      // Barkod okuyucu, ekranın dinleyicisi kurulmadan yazmaya başlayabilir: aralıksız süren tuşların yalnız sayısı ve zamanı
+      // tutulur, ne basıldığı değil (src/lib/okuyucu/useOkuyucu.ts okur; 50 ms algilayici.ts KOPMA_MS)
+      (function tusKosusu() {
+        var k = (window.__tusKosusu = { once: null });
+        var kosu = null;
+        addEventListener(
+          'keydown',
+          function (e) {
+            if (!e.isTrusted || !e.key || /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|ScrollLock)$/.test(e.key)) return;
+            var t = e.timeStamp;
+            var once = (k.once = kosu && t - kosu.son <= 50 ? kosu : null);
+            var karakter = /^\S$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && !e.isComposing && e.keyCode !== 229;
+            kosu = karakter ? { sayi: once ? once.sayi + 1 : 1, bas: once ? once.bas : t, son: t } : null;
+          },
+          true,
+        );
+      })();
       // Açılış ekranının rengi: uygulamanın ilk karedeki temasıyla aynı karar (theme.ts initTheme, bootDark.ts
       // bootThemeFor; tests/acilis-ekrani.test.ts iki kararı karşılaştırır)
       (function () {
