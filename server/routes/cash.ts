@@ -55,7 +55,8 @@ import { getOpenDay, requireOpenDay } from '../services/orders';
 import { islemKodlari, islemKoduGirdisi, islemKoduGovdesi } from '../services/islem-kodu';
 import { closeOpenCheck, openChecksById, openChecksFor } from '../services/acik-adisyon';
 import { assertCanDeleteDay, dayDeleteCheck, deleteTrialDay, gunSilmeReddi } from '../services/deneme';
-import { backupNamed } from '../jobs';
+import { korunacakStok } from '../services/stok';
+import { backupNamed, dogrulanmisYedek } from '../jobs';
 import { requestUpdateAfterDayClose } from '../lib/surum';
 import { underBekci } from '../sync/yedek';
 import { write } from './pos';
@@ -419,7 +420,8 @@ cashRoutes.post('/days/:id/delete', async (c) => {
   if (ret) throw ret;
   let backup: string;
   try {
-    backup = await backupNamed('gun-silme-oncesi');
+    // Sayımı ya da stok belgesi olan mağazada yedek açılıp denetlenir
+    backup = await (korunacakStok(db) ? dogrulanmisYedek : backupNamed)('gun-silme-oncesi');
   } catch (e) {
     console.error('[gün silme] yedek alınamadı', e);
     throw new HttpError(500, ileti('hata.yedek.alinamadi'), 'backup_failed');

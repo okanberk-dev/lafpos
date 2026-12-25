@@ -2168,6 +2168,26 @@ async function stokSuzgecIngilizce(browser, server, a, failures, denetle) {
       if (!(await gecmis.getByText('Location: Shop floor', { exact: true }).count())) problems.push('geçmişte Mağaza\'daki hareketin yeri yok');
       await adimDenetimi('yer-gecmis');
       await page.keyboard.press('Escape');
+      // Deneme satışları silinince düzeltilen satır: ilk adet ile şimdiki. "Get panel documents" 30 saniyelik ara dolunca sayfa
+      // yenilenmeden açılır (yanıtlar değiştirilir: ara kısa, geçmişte bir satır düzeltilmiş)
+      adim = 'düzeltilen satır';
+      const degistir = (yol, fn) => page.route(yol, async (r) => {
+        const y = await r.fetch();
+        const govde = await y.json();
+        fn(govde);
+        await r.fulfill({ response: y, json: govde });
+      });
+      await degistir('**/api/stock/*/moves*', (g) => Object.assign(g.hareketler[0], { ilkAdet: 7, qty: 5 }));
+      await degistir('**/api/stock/belgeler*', (g) => Object.assign(g, { elleKalan: 3000 }));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const alDugmesi = page.getByRole('button', { name: 'Get panel documents', exact: true });
+      await alDugmesi.and(page.locator(':disabled')).waitFor({ timeout: 8000 });
+      await alDugmesi.and(page.locator(':enabled')).waitFor({ timeout: 8000 });
+      await page.getByRole('button', { name: /Cotton Pillow/ }).first().click({ timeout: 5000 });
+      await page.getByRole('dialog', { name: 'Movement history' }).getByText(/^Corrected when trial sales were removed: was \+?7, now \+?5$/).waitFor({ timeout: 8000 });
+      await adimDenetimi('duzeltilen');
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await page.keyboard.press('Escape');
       // Sınır cihazda kalır
       adim = 'sınır cihazda';
       await page.reload({ waitUntil: 'domcontentloaded' });

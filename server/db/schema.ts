@@ -998,7 +998,7 @@ export const stockMoves = sqliteTable(
     locationId: integer('location_id'),
     /**
      * İlk düzeltmeden önceki adet: sayım farkı deneme satışları silinince yeniden hesaplanırsa yazılır (sonradan eklenen
-     * sıfırlama satırında 0). Boş: hiç düzeltilmedi. Bugün yazan yok (server/services/stok-sayim-duzelt.ts)
+     * sıfırlama satırında 0). Boş: hiç düzeltilmedi (server/services/stok-yeniden-kur.ts)
      */
     originalQty: integer('original_qty'),
   },

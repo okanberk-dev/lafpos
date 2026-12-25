@@ -10,7 +10,8 @@ import { belgeOku, type BildirimKaydi, esle, kapsamUrunleri, sifirlamaDisi, STOK
  * Denemenin devri (sözleşme docs/03-ENTEGRASYON.md §4l "Denemenin devri"): deneme bitince yalnız deneme satışları silinir,
  * denemede yapılan sayımlar ve öbür stok belgeleri gerçek stok olarak kalır. Burada istek atmayan kısım: panele giden `gecis`
  * mesajının giden kutusuna yazılması ve eski sayımların ayrıntısının panelin arşivinden kurulması. İstekler ve gönderim
- * server/sync/stok-devir.ts'te. Bugün hiçbir akış `gecis` yazmaz; deneme bitişi onu satışların silindiği işlemde yazacak.
+ * server/sync/stok-devir.ts'te. Yazanlar: denemenin sayımları koruyarak bitmesi ve deneme gününün silinmesi, satışların
+ * silindiği işlemde (server/services/deneme-stoklu.ts, server/services/deneme.ts).
  *
  * - **Kendi hedefi** (`lafmaliyet-stok-gecis`): önceki sürüm bu hedefi okumaz ve kapatmaz, mesaj o sürüm çalışırken bekler.
  * - **Bölme:** en çok 500 belge, 20.000 düzeltme ve 1 MB; fazlası ayrı mesaj, hepsinde aynı `an`, her birinde ayrı `anahtar`.
@@ -288,17 +289,17 @@ function defteriOku(t: Tx): Defter {
 }
 
 /**
- * Bir günün satışlarının en son silindiği an (`day.delete` ya da geçişi tamamlama). Silme sayımı düzeltmeyen bir sürümle
- * yapılmış olabilir: ondan önceki sayımların beklenen adedi defterden okunmaz
+ * Bir günün satışlarının, sayımlar düzeltilmeden en son silindiği an (`day.delete` ya da geçişi tamamlama): ondan önceki
+ * sayımların beklenen adedi defterden okunmaz. Sayımları düzelten silmenin kaydında `stokDuzeltildi` yazar
  */
-function sonGunSilme(t: Tx): number {
+export function sonGunSilme(t: Tx): number {
   const A = schema.auditLog;
   return t
     .select({ at: A.at, action: A.action, data: A.data })
     .from(A)
     .where(inArray(A.action, ['day.delete', 'deneme.bitir']))
     .all()
-    .reduce((n, r) => (r.action === 'day.delete' || r.data?.finalize === true ? Math.max(n, r.at) : n), 0);
+    .reduce((n, r) => ((r.action === 'day.delete' || r.data?.finalize === true) && r.data?.stokDuzeltildi !== true ? Math.max(n, r.at) : n), 0);
 }
 
 /**

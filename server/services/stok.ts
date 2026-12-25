@@ -50,7 +50,7 @@ export function stokAcik(t: Tx | DB): boolean {
 /** Eşitlemenin baktığı türler: siparişin satış hareketleri (hasar satırı ayrı, belge türleri ayrı) */
 const SATIS_TURLERI: StokHareketTuru[] = ['satis', 'iptal', 'iade'];
 /** Siparişe bağlı bütün türler (deneme silmesi) */
-const SIPARIS_TURLERI: StokHareketTuru[] = [...SATIS_TURLERI, 'iade_hasarli'];
+export const SIPARIS_TURLERI: readonly StokHareketTuru[] = [...SATIS_TURLERI, 'iade_hasarli'];
 
 export type StokNedeni = 'satis' | 'iptal' | 'iade';
 
@@ -388,25 +388,10 @@ export function stokIadeHareketi(t: Tx, m: { returnId: string; orderId: string; 
   return 2;
 }
 
-/**
- * Silinen siparişlerin stok hareketleri (deneme günlerinin silinmesi; server/services/deneme.ts): satış, iptal, iade ve hasar
- * satırları silinir, etkilenen ürünlerin bakiyesi kalan hareketlerden yeniden hesaplanır (hareketi kalmayan ürünün bakiye
- * satırı kalkar). Kafede tablo boştur, hiçbir şey yazılmaz
- */
-export function stokSiparisleriniSil(t: Tx, orderIds: SQLWrapper | readonly string[]): number {
-  const M = schema.stockMoves;
-  const kosul = and(inArray(M.ref, orderIds), inArray(M.type, SIPARIS_TURLERI));
-  const urunler = t.selectDistinct({ productId: M.productId }).from(M).where(kosul).all().map((r) => r.productId);
-  if (!urunler.length) return 0;
-  const n = t.delete(M).where(kosul).run().changes;
-  bakiyeleriYenidenHesapla(t, urunler);
-  return n;
-}
-
-/** Verilen siparişlerin (ya da iade belgelerinin) stok hareketi var mı: `stokSiparisleriniSil`'in sileceği satırlar */
+/** Verilen siparişlerin (ya da iade belgelerinin) stok hareketi var mı: `sayimlariYenidenKur`'un sileceği satırlar */
 export function siparisHareketiVar(t: Tx | DB, orderIds: SQLWrapper | readonly string[]): boolean {
   const M = schema.stockMoves;
-  return !!t.select({ id: M.id }).from(M).where(and(inArray(M.ref, orderIds), inArray(M.type, SIPARIS_TURLERI))).limit(1).get();
+  return !!t.select({ id: M.id }).from(M).where(and(inArray(M.ref, orderIds), inArray(M.type, [...SIPARIS_TURLERI]))).limit(1).get();
 }
 
 /**
@@ -420,24 +405,6 @@ export function korunacakStok(t: Tx | DB): boolean {
 /** Panelden sayım uygulanmış mı: sayımın farkı o ana dek yazılmış satışlara göre hesaplanmıştır, satış silinince kayar */
 export function sayimUygulandi(t: Tx | DB): boolean {
   return !!t.select({ id: schema.stockDocsApplied.panelDocId }).from(schema.stockDocsApplied).where(eq(schema.stockDocsApplied.kind, 'sayim')).limit(1).get();
-}
-
-/** Ürünlerin bakiyesi = hareketlerinin toplamı; hareketi kalmayanın satırı silinir */
-function bakiyeleriYenidenHesapla(t: Tx, urunler: string[]) {
-  const now = Date.now();
-  const toplamlar = new Map(
-    t
-      .select({ productId: schema.stockMoves.productId, qty: sql<number>`sum(${schema.stockMoves.qty})` })
-      .from(schema.stockMoves)
-      .where(inArray(schema.stockMoves.productId, urunler))
-      .groupBy(schema.stockMoves.productId)
-      .all()
-      .map((r) => [r.productId, Number(r.qty) || 0]),
-  );
-  for (const id of urunler) {
-    if (!toplamlar.has(id)) t.delete(schema.stockBalances).where(eq(schema.stockBalances.productId, id)).run();
-    else t.update(schema.stockBalances).set({ qty: toplamlar.get(id)!, updatedAt: now }).where(eq(schema.stockBalances.productId, id)).run();
-  }
 }
 
 /**
@@ -737,6 +704,7 @@ export function stokHareketleri(
       ref: M.ref,
       at: M.at,
       effectiveAt: M.effectiveAt,
+      originalQty: M.originalQty,
       userName: schema.users.name,
       orderNo: schema.orders.no,
       returnNo: schema.returns.no,
@@ -757,6 +725,7 @@ export function stokHareketleri(
   const hareketler = rows.slice(0, HAREKET_SAYFA).map((r) => {
     const h: StokHareketDTO = { id: r.id, qty: r.qty, type: r.type, at: r.at, effectiveAt: r.effectiveAt, orderNo: r.orderNo ?? null, ref: r.orderNo != null ? null : r.returnNo != null ? iadeNo(r.returnNo) : r.ref, userName: r.userName ?? null };
     // Depo kaydı silinmez; yine de bulunamazsa ad yerine kimlik yazılır (ekranda boş yer adı görünmesin)
+    if (r.originalQty != null) h.ilkAdet = r.originalQty;
     if (r.locationId != null) h.depo = { id: r.locationId, name: r.depoAdi ?? `#${r.locationId}` };
     return h;
   });

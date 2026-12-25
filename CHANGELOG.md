@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.111.0 (25 Aralık 2026)
+
+- Mağaza kasası, deneme bitince yalnız deneme satışlarını silip sayımları, mal kabulleri, stok çıkışlarını, depo
+  transferlerini, ürünleri ve müşterileri bırakmaya hazır. Önce yedek alınır ve denetlenir; bir adım tutmazsa hiçbir şey
+  silinmez. Bitirme penceresi sonraki sürümde gelir; o zamana kadar stok tutan mağazada "Denemeyi bitir" kapalı kalır.
+- Yönetim › Stok'ta "Panelden belgeleri al" 30 saniye sonra kendiliğinden yeniden açılır; sayfayı yenilemek gerekmez.
+
 ## 0.110.0 (25 Aralık 2026)
 
 - Etiket yazıcınız Zebra ise artık hemen hemen her modeli tanınır (203 dpi olanlar) ve USB'ye takınca bağlanır. Etiket
@@ -14,7 +21,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   kullanıldıysa ilk etiketten önce bir kez kapatıp açın.
 - Fişler Zebra etiket yazıcısına gitmez; fiş yazıcınız aynı kalır. Kafelerde bir şey değişmez.
 
-## 0.109.0 (24 Aralık 2026)
+## 0.109.0 (25 Aralık 2026)
 
 - Mağaza kasası, deneme bitince sayımların ve stok belgelerinin gerçek stok olduğunu Asil yönetim paneline sırayla
   bildirmeye hazır. Bunu kullanan "Denemeyi bitir" henüz gelmedi; bugün ekranlar, stok ve panele giden istekler aynı kalır.
