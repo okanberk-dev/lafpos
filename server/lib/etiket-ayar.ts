@@ -1,5 +1,6 @@
 import { KOYULUKLAR, type EtiketDili, type Koyuluk } from '@shared/etiket-dil';
-import { type BaskiOlcusu, baskiOlcusu, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
+import { type BaskiOlcusu, baskiOlcusu, type EtiketDpi, noktaMm, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
+import { dpmDpi, kafaEni } from '@shared/etiket-yazici';
 import type { UsbYazici } from './etiket-kopru';
 import { getSyncState, setSyncState } from './settings';
 
@@ -41,7 +42,9 @@ export interface SeciliYazici {
   dpmKaynak?: 'yazici' | 'kisi';
   /** Yazıcının kendi söylediği model ("ZD421-203dpi") */
   model?: string;
-  /** Kafasının bastığı en büyük genişlik (mm); modelden bilinir, null: her hazır boydan geniş */
+  /** Adlarının söylediği çözünürlük; `dpm` varsa o geçer. null: adları söylemiyor */
+  dpi?: EtiketDpi | null;
+  /** Kafasının 203 dpi'da bastığı en büyük genişlik (mm); modelden bilinir, null: her hazır boydan geniş */
   enCok?: number | null;
   /** Yazıcının takıldığı kapılardaki Windows yazıcıları: başka kapıya taşınınca eskisi de Windows'ta kalabilir, ikisi de tutulur */
   kuyruklar: WindowsAdi[];
@@ -72,13 +75,22 @@ export function etiketAyari(): EtiketYaziciKaydi {
   return { ...k, rulo: k.rulo in RULO_HAZIR ? k.rulo : VARSAYILAN_RULO, koyuluk: KOYULUKLAR.includes(k.koyuluk) ? k.koyuluk : 'normal' };
 }
 
-/** Etiketin çizildiği ölçü: hem önizleme hem baskı bunu kullanır */
-export const kayitliOlcu = (k: EtiketYaziciKaydi = etiketAyari()): BaskiOlcusu => baskiOlcusu({ rulo: k.rulo, enCok: k.secili?.enCok ?? null });
+/** Yazıcının basılabilen çözünürlüğü: kendi söylediği, yoksa kişinin yanıtı, o da yoksa adları. null: bilinmiyor ya da basılamıyor */
+export function kayitliDpi(secili: SeciliYazici | null): EtiketDpi | null {
+  const dpi = secili?.dpm ? dpmDpi(secili.dpm) : (secili?.dpi ?? null);
+  return dpi === 203 || dpi === 300 ? dpi : null;
+}
 
-/** Kullanılan ölçü: rulonun boyu, etiketin çizildiği genişlik (kafa rulodan genişse rulonunki) ve çözünürlük (söylenmediyse 203 dpi) */
+/** Etiketin çizildiği ölçü: hem önizleme hem baskı bunu kullanır. Çözünürlüğü bilinmeyen yazıcıda 203 dpi (deneme etiketi) */
+export function kayitliOlcu(k: EtiketYaziciKaydi = etiketAyari(), dpi: EtiketDpi = kayitliDpi(k.secili) ?? 203): BaskiOlcusu {
+  const nokta = noktaMm(dpi);
+  return baskiOlcusu({ rulo: k.rulo, enCok: kafaEni(k.secili?.enCok ?? null, nokta), nokta });
+}
+
+/** Kullanılan ölçü: rulonun boyu, etiketin çizildiği genişlik (kafa rulodan genişse rulonunki) ve çözünürlük (basılamayanınki de) */
 function olcuIzi(k: EtiketYaziciKaydi): string {
-  const { rulo, enCok } = kayitliOlcu(k);
-  return JSON.stringify([k.rulo, Math.min(rulo.en, enCok ?? rulo.en), k.secili?.dpm ?? 8]);
+  const { rulo, enCok, nokta } = kayitliOlcu(k);
+  return JSON.stringify([k.rulo, Math.min(rulo.en, enCok ?? rulo.en), nokta, kayitliDpi(k.secili) ? null : (k.secili?.dpm ?? null)]);
 }
 
 /** Kullanılan ölçü değişince `surum` artar: eski önizlemeye bakılıp gönderilen iş başlamaz (`rulo_degisti`) */

@@ -3,7 +3,7 @@ import { Minus, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { type Etiket, RULO_HAZIR, type RuloBoyu } from '@shared/etiket';
 import { type Koyuluk, KOYULUKLAR } from '@shared/etiket-dil';
-import { type DenemeSonucuDTO, type EtiketAyariDTO, type EtiketCihaziDTO, type EtiketEkraniDTO, KAYDIRMA_ADIMI, KAYDIRMA_EN_COK } from '@shared/etiket-ekrani';
+import { type DenemeSonucuDTO, type DenemeYaniti, type EtiketAyariDTO, type EtiketCihaziDTO, type EtiketEkraniDTO, KAYDIRMA_ADIMI, KAYDIRMA_EN_COK } from '@shared/etiket-ekrani';
 import { paraAyari } from '@shared/money';
 import { Button, IconButton } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -13,7 +13,7 @@ import { ApiError, errorMessage, patch, post } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { kaydirmaTasiyor } from './EtiketResmi';
 import { ETIKET_DURUM_KEY } from './IsKarti';
-import { denemeBeklemesi, denemeSozu, dilSozu, kopukSozu, useEtiketT } from './metin';
+import { denemeBeklemesi, denemeSozu, hazirlikSozu, kopukSozu, useEtiketT } from './metin';
 
 const RULOLAR = Object.keys(RULO_HAZIR) as RuloBoyu[];
 /** Etiket yazıcısı olarak seçilemeyen */
@@ -29,6 +29,8 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
   const { yazici: y, ayar } = ekran;
   const [mesgul, setMesgul] = useState(false);
   const [deneme, setDeneme] = useState<DenemeSonucuDTO | null>(null);
+  /** Dili bilinen yazıcıda etiket düzgün çıkmadı: çaresi kartta kalır */
+  const [care, setCare] = useState(false);
   const isVar = ekran.is?.asama === 'suruyor' || ekran.is?.asama === 'bekliyor';
   const basiyor = isVar || !!y.deneme;
   const kapali = mesgul || basiyor;
@@ -36,12 +38,17 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
 
   // Yeni bağlanan yazıcı bir kez söylenir (ekran açılırken bağlı olan değil)
   const bagli = y.bagli ? y.bagli.ad || t('etiket.yazici.adsiz') : null;
+  const yol = y.cihazlar.find((c) => c.bagli)?.yol ?? null;
   const onceki = useRef(bagli);
   useEffect(() => {
     if (bagli && !onceki.current && !y.sanal) toast.ok(t('etiket.yazici.bagli', { ad: bagli }));
-    if (!bagli) setDeneme(null);
     onceki.current = bagli;
   }, [bagli, y.sanal, t]);
+  // Etiketin nasıl çıktığı, onu basan yazıcıya sorulur: başka yazıcı bağlanınca (adı aynı olsa da) soru ve çare kalkar
+  useEffect(() => {
+    setDeneme(null);
+    setCare(false);
+  }, [yol]);
 
   const calistir = async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
     setMesgul(true);
@@ -49,13 +56,14 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
       return await fn();
     } catch (e) {
       toast.err(errorMessage(e));
+      if (e instanceof ApiError && e.code === 'etiket_deneme_eski') setDeneme(null);
       void qc.invalidateQueries({ queryKey: ETIKET_DURUM_KEY });
     } finally {
       setMesgul(false);
     }
   };
   const yaz = (e: EtiketEkraniDTO) => qc.setQueryData(ETIKET_DURUM_KEY, e);
-  const ayarla = (g: Partial<Omit<EtiketAyariDTO, 'surum' | 'enCok'>> & { cihaz?: string | null; onay?: boolean }) => calistir(async () => yaz(await patch<EtiketEkraniDTO>('/etiket/yazici', g)));
+  const ayarla = (g: Partial<Omit<EtiketAyariDTO, 'surum' | 'enCok' | 'nokta'>> & { cihaz?: string | null; onay?: boolean }) => calistir(async () => yaz(await patch<EtiketEkraniDTO>('/etiket/yazici', g)));
   const sec = async (c: EtiketCihaziDTO) => {
     const iste = (onay?: boolean) => patch<EtiketEkraniDTO>('/etiket/yazici', { cihaz: c.yol, ...(onay ? { onay } : {}) });
     const sor = () => confirmDialog({ title: t('etiket.yazici.fisOnayBaslik'), body: t('etiket.yazici.fisOnayMetin'), confirmLabel: t('etiket.yazici.kullan') });
@@ -72,20 +80,30 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
   };
   const denemeSonucu = (r: DenemeSonucuDTO | undefined) => {
     if (!r) return;
-    if (r.sor) setDeneme(r);
+    setDeneme(r.sor ? r : null);
+    setCare(false);
     // Yazıcı aldı ama kâğıdı yok dedi: etiket çıkmamış olabilir
     if (r.bekliyor) return;
     if (r.neden) toast.warn(t(denemeBeklemesi(r.neden, ayarlar)));
     else if (!r.sor) toast.ok(t('etiket.yazici.gonderildi'));
   };
-  const yanitla = async (dogru: boolean) => {
-    const r = await calistir(() => post<DenemeSonucuDTO>('/etiket/yazici/deneme-sonucu', { dil: deneme!.dil, dogru }));
+  const yanitla = async (sonuc: DenemeYaniti) => {
+    const r = await calistir(() => post<DenemeSonucuDTO>('/etiket/yazici/deneme-sonucu', { dil: deneme!.dil, dpi: deneme!.dpi, sonuc }));
     if (!r) return;
     setDeneme(r.sor ? r : null);
+    setCare(sonuc === 'bozuk' && !r.sor && !!r.dil);
     if (!r.dil) toast.err(`${t('etiket.yazici.dilYok')}. ${t('etiket.yazici.calismaz')}`);
+    else if (r.neden && !r.bekliyor) toast.warn(t(denemeBeklemesi(r.neden, ayarlar)));
     void qc.invalidateQueries({ queryKey: ETIKET_DURUM_KEY });
   };
 
+  // Çözünürlüğünü yazıcı söylemediyse çerçevenin boyu da sorulur: küçük kalan 300 dpi, taşan 203 dpi denenir
+  const yanitlar: [DenemeYaniti, string][] = !deneme
+    ? []
+    : deneme.dpi
+      ? [['duzgun', t('etiket.yazici.yanit.duzgun')], deneme.dpi === 203 ? ['kucuk', t('etiket.yazici.yanit.kucuk')] : ['tasti', t('etiket.yazici.yanit.tasti')], ['bozuk', t('etiket.yazici.yanit.bozuk')]]
+      : [['duzgun', t('etiket.evet')], ['bozuk', t('etiket.hayir')]];
+  const hazirlik = hazirlikSozu(y, ayarlar);
   const engel = kopukSozu(y);
   const durum = engel
     ? t(...engel)
@@ -113,20 +131,28 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
         {y.yarim && <p className="text-sm text-[var(--admin-danger-ink)]">{t('etiket.yazici.yarim')}</p>}
         {y.deneme?.asama === 'suruyor' && <p role="status" className="text-sm text-muted">{t(denemeSozu(y.deneme, ayarlar))}</p>}
         {y.deneme?.asama === 'bekliyor' && <Notice tone="warn" role="alert">{t(denemeSozu(y.deneme, ayarlar))}</Notice>}
-        {bagli && !y.dil && !deneme && <Notice tone="warn">{t(dilSozu(ayarlar))}</Notice>}
+        {bagli && y.dil === 'zpl' && y.dpi && !deneme?.dpi && <p className="text-sm text-muted">{t('etiket.yazici.dpi', { n: y.dpi })}</p>}
+        {bagli && hazirlik && !deneme && !y.deneme && !care && <Notice tone="warn">{t(hazirlik)}</Notice>}
+        {bagli && care && !deneme && !y.deneme && (
+          <Notice tone="warn">
+            <p>{t('etiket.yazici.duzgunDegil')}</p>
+            {/* Dili kişi öğretti: yanlışsa hizalama çare değildir, yeniden seçilince baştan sorulur */}
+            {y.dilSorulur && <p className="mt-1">{t('etiket.yazici.hicCikmadi')}</p>}
+          </Notice>
+        )}
         {y.cihazlar.some((c) => c.baskaProgram) && <Notice tone="warn">{t('hata.etiket_baska_program')}</Notice>}
         {ayar.enCok !== null && ayar.enCok < RULO_HAZIR[ayar.rulo].en && <p className="text-sm text-muted">{t('etiket.yazici.dar', { n: ayar.enCok })}</p>}
         {y.fisPenceresi && <Notice tone="info">{t('etiket.yazici.fisPenceresi')}</Notice>}
         {y.fisYazicisiYok && !y.fisPenceresi && <p className="text-sm text-muted">{t('etiket.yazici.fisYok')}</p>}
         {deneme && (
-          <Notice tone="info" title={t('etiket.yazici.ciktiMi')}>
+          <Notice tone="info" title={deneme.dpi ? undefined : t('etiket.yazici.ciktiMi')}>
+            {deneme.dpi && <p>{t('etiket.yazici.nasilCikti', { n: deneme.dpi })}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="lg" disabled={kapali} onClick={() => void yanitla(true)}>
-                {t('etiket.evet')}
-              </Button>
-              <Button size="lg" disabled={kapali} onClick={() => void yanitla(false)}>
-                {t('etiket.hayir')}
-              </Button>
+              {yanitlar.map(([sonuc, ad]) => (
+                <Button key={sonuc} size="lg" wrap disabled={kapali} onClick={() => void yanitla(sonuc)}>
+                  {ad}
+                </Button>
+              ))}
             </div>
           </Notice>
         )}

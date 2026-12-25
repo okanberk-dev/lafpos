@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.114.0 (25 Aralık 2026)
+## 0.116.0 (25 Aralık 2026)
 
 - Yönetim › Stok'a "Eksik stok belgelerini geri getir" geldi. Asil yönetim panelinde bu kasanın uyguladığı görünen
   ama kasada bulunmayan sayım, mal kabul, stok çıkışı ve depo transferlerini geri getirir; hiçbir satışı ya da belgeyi silmez.
@@ -13,6 +13,15 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   uyarıyla ve seçilmemiş gelir: malı yeniden girmediyseniz siz seçersiniz. Emin olunmayan belge kendiliğinden seçilmez.
 - Denemeyi bitirirken ve deneme günü silerken, eski bir gün silme yüzünden adedi belirsiz kalan ürün, sayımda hiç bulunmamış
   olsa da rafta sayılacak ürünler arasında yazar.
+
+## 0.115.0 (25 Aralık 2026)
+
+- 300 dpi Zebra etiket yazıcıları da etiket basar; yazılar ve barkod daha keskin çıkar. Ekrandaki önizleme yazıcının
+  çözünürlüğünde çizilir, çıkacak etiketin aynısıdır. 600 dpi yazıcılar ve Zebra dışındaki 300 dpi yazıcılar desteklenmez.
+- Yazıcı çözünürlüğünü kendisi söylemezse deneme etiketinden sonra etiketin nasıl çıktığı sorulur: "Düzgün", "Çerçeve küçük
+  kaldı", "Çerçeve taştı" ya da "Düzgün değil". Gerekirse etiket öbür çözünürlükte yeniden basılır. Çözünürlüğü
+  bilinmeyen yazıcıya ürün etiketi, siz yanıtlayana kadar basılmaz.
+- Yazıcı kartında bağlı Zebra'nın çözünürlüğü yazar.
 
 ## 0.113.0 (25 Aralık 2026)
 

@@ -1,4 +1,4 @@
-import type { Etiket, RuloBoyu } from './etiket';
+import type { Etiket, EtiketDpi, NoktaMm, RuloBoyu } from './etiket';
 import type { EtiketDili, Koyuluk } from './etiket-dil';
 import type { EtiketYaziciSinifi } from './etiket-yazici';
 
@@ -113,6 +113,8 @@ export interface EtiketYaziciDurumuDTO {
   dil: EtiketDili | null;
   /** Yazıcının dili modelinden bilinmiyor: deneme etiketinden sonra sorulur */
   dilSorulur: boolean;
+  /** Basılan çözünürlük: yazıcının söylediği, kişinin yanıtı ya da adındaki. null: bilinmiyor, önce deneme etiketi basılır */
+  dpi: EtiketDpi | null;
   /** Yarım etiket gönderildi: yazıcı kapatılıp açılana dek basılmaz */
   yarim: boolean;
   /** Süren deneme etiketi ya da hizalama */
@@ -138,6 +140,8 @@ export interface EtiketAyariDTO {
   koyuluk: Koyuluk;
   /** Yazıcının bastığı en büyük genişlik (mm); null: her hazır boydan geniş. Rulodan darsa etiket bu genişlikte çizilir */
   enCok: number | null;
+  /** Yazıcının milimetredeki noktası: önizleme yazıcının çözünürlüğünde çizilir */
+  nokta: NoktaMm;
   /** Kullanılan ölçünün sürümü: iş, kişinin gördüğü ölçüyle başlar */
   surum: number;
 }
@@ -166,9 +170,15 @@ export interface DegisenFiyatDTO {
   eski: EskiFiyat | null;
 }
 
-/** Deneme etiketinin ve yanıtının sonucu: `sor` doğruysa "Etiket düzgün çıktı mı?" sorulur */
+/** "Etiket nasıl çıktı?": çerçeve küçük kaldıysa 300 dpi, taştıysa 203 dpi denenir */
+export const DENEME_YANITLARI = ['duzgun', 'kucuk', 'tasti', 'bozuk'] as const;
+export type DenemeYaniti = (typeof DENEME_YANITLARI)[number];
+
+/** Deneme etiketinin ve yanıtının sonucu: `sor` doğruysa etiketin nasıl çıktığı sorulur */
 export interface DenemeSonucuDTO {
   dil: EtiketDili | null;
+  /** Etiketin çizildiği çözünürlük, yazıcı kendininkini söylemediyse: çerçevenin boyu da sorulur. null: yalnız düzgün mü */
+  dpi: EtiketDpi | null;
   sor: boolean;
   /** Yazıcı 15 saniyede almadı; yazım sürüyor */
   bekliyor: boolean;
