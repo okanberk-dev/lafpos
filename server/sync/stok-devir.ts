@@ -67,7 +67,8 @@ interface ArsivDurumu {
 
 const arsivOku = (): ArsivDurumu => getSyncState<ArsivDurumu>(ARSIV_KEY) ?? {};
 
-const baglantisi = (b: DevirBaglami) => `${new URL(env.lafmaliyetUrl).host}|${subeEtiketi(b.sube)}|${b.kasa}`;
+/** Panel, şube ve kasa kimliği: arşivden alınan cevap yalnız bu üçlü için geçerlidir */
+export const baglantisi = (b: DevirBaglami) => `${new URL(env.lafmaliyetUrl).host}|${subeEtiketi(b.sube)}|${b.kasa}`;
 
 /** Ayrıntısı saklanmamış sayımlar: panelin "yok" dediği ve henüz cevabı alınmamış olanlar (deneme bitişi cevapsız sayım bırakmaz) */
 export function eksikAyrintilar(): { cevapsiz: number[]; yok: number[] } {
@@ -86,6 +87,12 @@ export function arsivSorunu(): { sayi: number; hata: string } | null {
 
 /** Arşiv işlenirken beklenmeyen hata: nedeni kartta yazar, sonraki soruda yeniden istenir */
 export const arsivHatasi = (hata: string) => setSyncState(ARSIV_KEY, { ...arsivOku(), hata } satisfies ArsivDurumu);
+
+/** Arşiv isteği panelin `Retry-After`'ında bekliyor: kalan süre, yoksa 0 */
+export function arsivHizBeklemesi(now: number): number {
+  const d = arsivOku();
+  return d.hiz && !vaktiGeldi(d.sonraki ?? 0, now) ? d.sonraki! - now : 0;
+}
 
 type ArsivSonucu = { ok: true } | { ok: false; metin: string; bekle: number; hiz?: boolean };
 

@@ -2466,8 +2466,8 @@ adminRoutes.get('/deneme', (c) => {
   return c.json(denemeStatus(user));
 });
 
-/** Denemeyi bitiren patronun kendi PIN'i; deneme sınırı yetkili onayındaki gibi */
-function patronPiniDogrula(c: Context<AppEnv>, user: AuthUser, pin: string): void {
+/** Patronun kendi PIN'i (denemeyi bitirme, stok belgelerini geri getirme); deneme sınırı yetkili onayındaki gibi */
+export function patronPiniDogrula(c: Context<AppEnv>, user: AuthUser, pin: string): void {
   const addr = clientKey(c);
   assertNotLocked('onay', addr, user.id);
   const me = db.select({ pinHash: schema.users.pinHash }).from(schema.users).where(eq(schema.users.id, user.id)).get();

@@ -14,6 +14,7 @@ import { iadeTablolariniSil } from './iade';
 import { getOpenDay } from './orders';
 import { korunacakStok, stokAcik, stokDefterSirasiniDaralt } from './stok';
 import { gecisiKuyrugaYaz } from './stok-devir';
+import { geriAlinan } from './prova';
 import { sayimlariYenidenKur, urunAdlari, type YenidenKurma } from './stok-yeniden-kur';
 
 /**
@@ -221,27 +222,8 @@ function bitir(t: Tx, user: AuthUser, input: StokluBitirmeGirdisi, backup: strin
   return { sonuc, kur };
 }
 
-/** Geri alınan işlemin sonucu: yalnız bu dosya fırlatır ve yakalar */
-class GeriAl extends Error {}
-
-/** `fn`'i işlemde çalıştırır ve her durumda geri alır; işlemin ayarlardan önbelleğe düşen değerleri de bırakılır */
-function geriAlinan<T>(fn: (t: Tx) => T): T {
-  let sonuc: { deger: T } | null = null;
-  try {
-    tx((t) => {
-      sonuc = { deger: fn(t) };
-      throw new GeriAl();
-    });
-  } catch (e) {
-    if (!(e instanceof GeriAl)) throw silmeHatasi(e, 'GET', YOL);
-  } finally {
-    ayarOnbelleginiBirak();
-  }
-  return sonuc!.deger;
-}
-
 function provaEt(user: AuthUser, purgeReal: boolean): { parmak: string; sonuc: StokluBitirmeSonucu; kur: YenidenKurma } {
-  return geriAlinan((t) => {
+  return geriAlinan((e) => silmeHatasi(e, 'GET', YOL), (t) => {
     // Patronun PIN'i önizlemede sorulmaz: PIN'in denetimi bitirmenindir (`yeniPiniDenetle`)
     const parmak = parmakIzi(t, purgeReal);
     return { parmak, ...bitir(t, user, { purgeReal, newPin: ONIZLEME_PIN }, '', new Effects()) };

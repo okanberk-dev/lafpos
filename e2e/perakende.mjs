@@ -535,6 +535,69 @@ const stokYer = state('/yonetim/stok', 'yer', async (page) => {
   await d.getByText(`Yer: ${DEPO.ad}`, { exact: true }).first().waitFor({ timeout: 5000 });
 });
 
+/**
+ * "Eksik stok belgelerini geri getir": sahte panel seviye 3 konuşur, pencere işlemin henüz açılmadığını söyler. Açık hâlin
+ * ekranları sahte yanıtla: seçili gelen, uyarıyla seçilmemiş ve bekleyen belge, sonra önizleme (geri getirmenin kendisi
+ * tests/stok-geri-getir.test.ts'te)
+ */
+const EKSIK_BELGE = { tur: 'mal_kabul', egitim: true, durum: 'hazir', satir: 1, eksikUrunler: [], eksikUrun: 0, ayniTur: false };
+const GERI_LISTESI = {
+  acik: true,
+  onarim: 1,
+  onarilamayan: 1,
+  belgeler: [
+    { ...EKSIK_BELGE, belge: 21, at: Date.parse('2026-12-10T09:00:00Z') },
+    { ...EKSIK_BELGE, belge: 22, at: Date.parse('2026-12-10T10:00:00Z'), ayniTur: true },
+    { ...EKSIK_BELGE, belge: 23, tur: 'sayim', at: Date.parse('2026-12-10T11:00:00Z'), satir: 12 },
+    { ...EKSIK_BELGE, belge: 24, tur: 'sayim', at: Date.parse('2026-12-10T12:00:00Z'), durum: 'urun_yok', eksikUrun: 1, eksikUrunler: ['6009999999994'] },
+  ],
+};
+const GERI_ONIZLEMESI = {
+  parmak: 'ornek',
+  degisen: 1,
+  liste: [
+    { productId: 'a', name: 'Cotton Pillow 50x70', barcode: '6001234500012', sku: null, depo: null, once: 13, sonra: 13, neden: 'degismedi', belirsiz: true, rafaBak: true },
+    { productId: 'a', name: 'Cotton Pillow 50x70', barcode: '6001234500012', sku: null, depo: { id: DEPO.id, name: DEPO.ad }, once: 7, sonra: 19, neden: 'belge', belirsiz: false, rafaBak: false },
+  ],
+  sifirlanan: [{ name: 'Cotton Pillow 50x70', depo: null, adet: 4, belge: 23 }],
+  listeGorulmeli: true,
+  onarim: 1,
+  panelDisi: [],
+};
+async function geriGetirPenceresi(page) {
+  const ad = 'Eksik stok belgelerini geri getir';
+  // Sayfa önceki görünümden kalmış olabilir: ilk açılış kasanın kendi yanıtıyla
+  await page.unroute('**/api/stock/geri-getir');
+  const dugme = page.getByRole('button', { name: ad, exact: true });
+  await dugme.waitFor({ timeout: 90_000 });
+  await dugme.click();
+  const d = page.getByRole('dialog', { name: ad });
+  await d.getByText(/^Bu işlem henüz açılmadı/).waitFor({ timeout: 8000 });
+  await d.getByRole('button', { name: 'Kapat', exact: true }).last().click();
+  await d.waitFor({ state: 'hidden', timeout: 5000 });
+  await page.route('**/api/stock/geri-getir', (route) => route.fulfill({ json: GERI_LISTESI }));
+  await page.route('**/api/stock/geri-getir/onizle', (route) => route.fulfill({ json: GERI_ONIZLEMESI }));
+  await dugme.click();
+  await d.getByRole('checkbox').nth(2).waitFor({ timeout: 5000 });
+  const secili = await d.getByRole('checkbox').evaluateAll((l) => l.map((x) => x.checked));
+  if (secili.join() !== 'true,false,true') throw new Error(`eksik belgelerin seçimi: ${secili}`);
+  return d;
+}
+const stokGeriListe = state('/yonetim/stok', 'geri-getir', async (page) => {
+  const d = await geriGetirPenceresi(page);
+  await d.getByText('1 ürün bu kasada bulunamadı: 6009999999994', { exact: true }).waitFor({ timeout: 5000 });
+});
+const stokGeriOnizleme = state('/yonetim/stok', 'geri-getir-onizleme', async (page) => {
+  await (await geriGetirPenceresi(page)).getByRole('button', { name: 'Önizle', exact: true }).click();
+  const d = page.getByRole('dialog', { name: 'Geri gelince değişecekler' });
+  await d.getByText('Sonraki sayım bu ürünleri sıfırlıyor', { exact: true }).waitFor({ timeout: 5000 });
+  // Karar verilemeyen ürün varken liste görülmeden geri getirilmez
+  const getir = d.getByRole('button', { name: 'Geri getir', exact: true });
+  if (await getir.isEnabled()) throw new Error('liste görülmeden geri getirme açık');
+  await d.getByRole('checkbox', { name: 'Listeyi gördüm' }).check();
+  if (!(await getir.isEnabled())) throw new Error('liste görüldü, geri getirme kapalı kaldı');
+});
+
 /** Ödeme türü çekmecesinde işlem kodu ayarı (KP-18): M-Pesa kurulumda "Zorunlu" */
 const odemeKodAyari = state('/yonetim/odeme', 'kod-ayari', async (page) => {
   await page.getByRole('button', { name: /M-Pesa/ }).filter({ visible: true }).first().click({ timeout: 5000 });
@@ -582,6 +645,8 @@ const ROUTES = {
     sinif(stokBelgeleri, 'temiz'),
     sinif(stokMalKabul, 'temiz'),
     sinif(stokYer, 'temiz'),
+    sinif(stokGeriListe, 'temiz'),
+    sinif(stokGeriOnizleme, 'temiz'),
     sinif('/yonetim/odeme', 'temiz'),
     sinif(odemeKodAyari, 'temiz'),
     sinif('/yonetim/personel', 'temiz'),

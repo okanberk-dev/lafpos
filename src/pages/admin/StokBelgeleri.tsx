@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileCheck2, RefreshCw, ScanBarcode } from 'lucide-react';
+import { FileCheck2, History, RefreshCw, ScanBarcode } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { StokAcikBelgeDTO, StokBekleyenBelgeDTO, StokBelgeDurumuDTO, StokDevirDurumuDTO, StokUygulananBelgeDTO } from '@shared/stok-belgesi';
 import { fmtDateTime } from '@shared/time';
@@ -7,11 +7,13 @@ import { Badge, Card, EmptyState } from '@/components/admin/ui';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage, get, post } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { useDilDegeri, useT } from '@/lib/dil';
 import { type BekleyenOkutma, useBekleyenOkutmalar } from '@/lib/okutma-kuyrugu';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { toast } from '@/lib/toast';
 import { belgeAdi } from './BelgeOkutma';
+import { EksikStokBelgeleri } from './EksikStokBelgeleri';
 
 const BOLUM_BASLIGI = 'text-sm font-semibold text-[var(--admin-text)]';
 /** Panelin bildirimiyle (`sync` konusu) yenilenir */
@@ -24,12 +26,15 @@ const ANAHTAR = ['sync', 'stok-belgeler'] as const;
  * bir (sunucu da denetler). Ekran açılınca liste arka planda en sık dakikada bir çekilir (ilk okumanın `ekran=1`'i).
  * Panelde açık sayım, mal kabul ve stok çıkışları üstte, türü, sayımın kapsamı ve iç depodaysa yeriyle: "Okut" kasadan
  * okutma penceresini açar (KP-55, `BelgeOkutma`). Sayıldığı doğrulanmamış ya da sayılmamış okutması olan belgeler (kapanmış
- * olsa da) en üstte uyarıyla durur. Denemenin devri paneli beklerken ya da panel onu kabul etmeyince kart bunu söyler
+ * olsa da) en üstte uyarıyla durur. Denemenin devri paneli beklerken ya da panel onu kabul etmeyince kart bunu söyler.
+ * Panelde gerçek stok olup kasada bulunmayan belgeler kırmızı uyarıda; patron "Eksik stok belgelerini geri getir"i görür
  */
 export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) => void }) {
   const t = useT();
   const qc = useQueryClient();
   const ilk = useRef(true);
+  const patron = useAuth((st) => st.me?.role === 'patron');
+  const [geriGetir, setGeriGetir] = useState(false);
   const q = useQuery({
     queryKey: ANAHTAR,
     queryFn: () => {
@@ -82,6 +87,17 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
                 {d!.hata}
               </Notice>
             )}
+            {d!.eksik && (
+              <Notice tone="danger" title={t('stok.geri.uyariBaslik')}>
+                <p className="[overflow-wrap:anywhere]">{t('stok.geri.uyari', { belgeler: d!.eksik.map((id) => `#${id}`).join(', ') })}</p>
+                {!patron && <p className="mt-1">{t('stok.geri.uyariPatron')}</p>}
+              </Notice>
+            )}
+            {patron && hazir && (
+              <Button icon={<History aria-hidden="true" />} onClick={() => setGeriGetir(true)}>
+                {t('stok.geri.dugme')}
+              </Button>
+            )}
             {d!.devir && <DevirDurumu d={d!.devir} />}
             {d!.arsiv && <ArsivSorunu a={d!.arsiv} />}
             {d!.gidecek > 0 && <p className="text-xs text-[var(--admin-text-mute)]">{t('stok.belgeler.gidecek', { sayi: d!.gidecek })}</p>}
@@ -125,6 +141,7 @@ export function StokBelgeleri({ onOkut }: { onOkut: (belge: StokAcikBelgeDTO) =>
           </div>
         )}
       </div>
+      {geriGetir && <EksikStokBelgeleri onClose={() => setGeriGetir(false)} />}
     </Card>
   );
 }

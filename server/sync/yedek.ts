@@ -10,8 +10,10 @@ import { HttpError } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { ESKI_KASA_DENETIMI, ESKI_VARSAYILAN_SUBE, kasaSubesi } from '../lib/sube';
 import { kafeFetch, ortakAnahtarVar, subeAnahtari, uzaktanHatasi, yedekAnahtari, yedekAnahtarIzi, yedekCozmeAnahtarlari } from '../lib/kafe-anahtari';
+import { stokAcik } from '../services/stok';
 import { cloudEnabled } from './cloud';
 import { dukkanKaniti, remoteShop } from './merkez';
+import { karsilastirmaGerek } from './stok-eksik';
 import { REMOTE_SHOP } from '@shared/remote-reports';
 import { posEnv } from '@shared/pos-env';
 import { YEDEK_SIFRE_BILGISI } from '@shared/eski-adlar';
@@ -335,6 +337,8 @@ export function recordRestoreResult(): void {
   tx((t) => {
     fx.audit(t, { userId: r.by ?? null, action: 'yedek', severity: 'uyari', message, data: { pathname: r.pathname ?? null, copy: r.copy ?? null, hata: r.hata ?? null, requestedAt: r.requestedAt ?? null, appliedAt: r.at } });
   });
+  // Yedekten sonra uygulanan stok belgeleri bu veritabanında yoktur: panelle bir kez karşılaştırılır (yalnız mağaza kasasında)
+  if (!r.hata && stokAcik(db)) karsilastirmaGerek();
   writeFileSync(file, JSON.stringify({ ...r, done: true }));
   fx.flush();
 }

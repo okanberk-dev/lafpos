@@ -3793,6 +3793,28 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   belgede hareketi olmayan reddedilen satır başka ürünün satırı sayılabilir, o ürünler listelenir. Onarımda arşivin bir
   satırı bugün hiçbir ürüne bağlanmıyorsa sıfırlama satırı eklenmez, adedi 0 olmayan satırsız ürünler `belirsiz` listesinde
   döner. `tests/stok-sayim-duzelt.test.ts` sonucu bağımsız bir yeniden oynatmayla karşılaştırır.
+- **Eksik belgeleri geri getirme (0.112.0; göç ve profil seviyesi yok):** panelde bu kasanın uyguladığı görünen, kasada olmayan belgeler Yönetim ›
+  Stok'tan geri konur (`server/services/stok-geri-getir.ts`; uçlar `GET /api/stock/geri-getir`, `POST …/onizle`, `POST …`).
+  Yalnız patron, kendi PIN'iyle, mağaza stoğu açıkken; gün açıkken de. Konuşulan seviye 4'ün altında liste `acik: false` döner,
+  pencere işlemin henüz açılmadığını söyler, panele istek gitmez (`tests/stok-geri-getir-uyku.test.ts`).
+  - **Liste:** panelin bütün arşivi (`uygulananlar`, `belge`siz) `stock_docs_applied` ile karşılaştırılır; deneme ya da gerçek
+    her eksik belge yazar. Bir ürünü (`urun_yok`) ya da deposu (`depo_yok`) kasada bulunmayan belge bütünüyle bekler, hiçbir kısmı
+    geri gelmez. Belge kasadan gittikten sonra (stoğu boşaltan eski bitirme ya da veritabanının geri yüklenmesi) aynı türden
+    başka belge uygulanmışsa satır uyarıyla ve seçilmemiş gelir (`ayniTur`).
+  - **Eski anlar ve sıra:** `applied_at`, panelde yazan uygulama anının kasada duran en yakın belgenin farkıyla çevrilmişi; panelin
+    sırası korunur. `sira`, stoğu boşaltan bitirmeden önceki belgede 0, öbürlerinde uygulandığı ana göre. Geri konan sayımda
+    raftaki adet sayılan adettir ve sayılmayan her ürün sıfırlama adayıdır (`detail.kaynak: "geri"`); kasadaki sonraki sayımlar
+    aynı döngüde yeniden hesaplanır. Sonraki sayımın sıfırladığı ürünler önizlemede adıyla yazar (`sifirlanan`).
+  - **Onarım:** altındaki bir gün sayım düzeltilmeden silinmiş sayımlar aynı işlemde arşivle onarılır (`arsivKarari`, üç koşul
+    birden; tutmazsa defter kalır ve ürün listelenir), belge seçilmese de. Onarılan sayım denetim kaydına yazılır ve bir daha onarılmaz.
+  - **Önizleme** aynı işlevin geri alınan hâlidir ve parmak izi verir. Geri getirme arşivi yeniden okur, parmak izini yedekten
+    önce ve işlemde yeniden denetler; `stok-geri-oncesi` yedeği açılıp denetlenmeden hiçbir şey yazılmaz. Tek işlemde: belgeler
+    ve hareketleri, sayımlar, bakiyeler, öz denetim, `stok.denemede`'den düşme, `gecis` (`geri_yukle`; gerçek kullanımda) ve
+    özet, denetim kaydı `stok.geri_getir`. Hiçbir hareket, belge ya da bakiye silinmez; bir adım tutmazsa hepsi geri alınır.
+  - **Kendiliğinden karşılaştırma** (`server/sync/stok-eksik.ts`, `sync_state` `stok.eksik`): veritabanı yedekten geri yüklenince,
+    kasanın derlemesi ya da panel, şube, kasa kimliği değişince ve "Panelden belgeleri al"da. Kırmızı uyarı yalnız panelde
+    gerçek stok (`egitim: false`) olup kasada bulunmayan belge içindir (`eksik`); eksik deneme belgesi uyarı vermez. Panele
+    ulaşılamazsa son bilinen sonuç kalır.
 - **Profil seviyesi 7** (§4f): bunu bilmeyen derlemeye inen mağaza kasası stoğu düşmeden satardı.
 
 ## 4l. Mağaza stok belgeleri (KP-45, 11 Aralık 2026)
@@ -4380,6 +4402,7 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 | Mağaza stok belgeleri (§4l): belge listesi | kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki `stok.isaret` kasanın son işlediğinden farklıysa işaret başına bir kez (yanıtta `devam` varsa sayfa başına bir; işaret son sayfadan sonra işlenmiş sayılır); kasanın derlemesi ya da konuşulan seviye değişince bir kez; `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulanınca ve gün açılınca birer kez; başarısızlıkta aynı işaret için 2 dk, 10 dk, sonra bağlantı sorusu başına bir; 401, gövdesiz 404, 409 ve 503 saatte bir; 429 `Retry-After` kadar; elle Yönetim › Stok açılınca (en sık 60 sn) ve "Panelden belgeleri al" (en sık 30 sn); gün kapalıyken de; kafe kasasında, stok kapalıyken, panel bağlantısı ya da şube yokken hiç | yok (panelin kendi veritabanı) |
 | Mağaza stok belgeleri: sonuç, durum, uygulandı | yalnız çekilen belgenin işinden doğar; giden kutusundan (§4.14'ün tekrar kuralları), internet yokken denenmez | yok |
 | Denemenin devri (§4l; konuşulan seviye 4'ün altında **hiç**, bugün uykuda) | arşiv: ayrıntısı saklanmamış eski sayım varsa bağlantı sorusunun ardından bir kez (100 sayımda bir istek, yanıtta `devam` varsa sayfa başına bir), cevap alınınca bir daha yok; başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al". `gecis`: yalnız kuyrukta mesaj varken, turda en çok 10 (anı reddedilen mesajda turda bir kez arşiv ucundan saat); 400 ve 413 günde bir, 401, 404, 409 ve 503 saatte bir | yok |
+| Belge arşivinin karşılaştırılması (§4k; konuşulan seviye 4'ün altında **hiç**, bugün uykuda) | veritabanı yedekten geri yüklenince, kasanın derlemesi ya da panel, şube, kasa kimliği değişince birer kez (bağlantı sorusunun ardından; yanıtta `devam` varsa sayfa başına bir istek); başarısızlıkta 10 dk ya da saatte bir, 429 `Retry-After`; elle "Panelden belgeleri al", "Eksik stok belgelerini geri getir" penceresi açılınca ve geri getirirken birer kez, önizleme son 10 dakikada okunanı kullanır | yok |
 | Mağaza stok özeti (KP-24) | gün kapanınca, belge uygulamasından sonra (aynı turda bir) ve "Denemeyi bitir"de birer kez; kuyrukta tek bekleyen; panel son 24 saatte bağlantı yanıtında `stok` göndermediyse bekler | yok |
 | Kasadan okutma olayı (KP-55) | kullanıcı işlemi; 20 olayda ya da 2 sn'de bir toplu, giden kutusundan; panelde ayrı sınır (kasa kimliği başına dakikada 60) | yok |
 

@@ -3,13 +3,14 @@ import { schema, type Tx } from '../db/client';
 import type { StokSayimAyrintisi } from '../db/schema';
 import { SIPARIS_TURLERI } from './stok';
 import { urunHaritasi } from './stok-belgesi';
-import { type GecisDuzeltmesi, sonGunSilme } from './stok-devir';
-import { type Bakiyeler, bakiyeleriTopla, beklenenAdetler, belgeleriSirala, type Defter, type DefterHareketi, duzeltmeyiDenetle, type SayimDenetimi, sayimlariDuzelt } from './stok-sayim-duzelt';
+import { bozanSilmeler, type GecisDuzeltmesi } from './stok-devir';
+import { type ArsivKarari, type Bakiyeler, bakiyeleriTopla, beklenenAdetler, belgeleriSirala, type Defter, type DefterHareketi, duzeltmeyiDenetle, type EklenenBelge, type SayimDenetimi, sayimlariDuzelt, type SiraliBelge } from './stok-sayim-duzelt';
 
 /**
  * Deneme satışlarını stok defterinden silen tek yol (docs/03-ENTEGRASYON.md §4k): bütün siparişlerin ve iadelerin satış,
  * iptal, iade ve hasar hareketleri tek çağrıda silinir, sayımların farkı onlar hiç olmamış gibi yeniden yazılır
  * (server/services/stok-sayim-duzelt.ts). Mal kabul, çıkış ve transfer hareketleri, belgeler ve ürünler olduğu gibi kalır.
+ * Panelden geri getirilen belgeler deftere aynı döngüyle eklenir (server/services/stok-geri-getir.ts).
  *
  * Çağıranın işleminin içinde çalışır ve sonunda defteri yeniden okuyup denetler: her sayım satırı rafta sayılan adedi
  * vermeli, her bakiye hareketlerinin toplamı olmalı, korunan hareketler aynen durmalı. Tutmazsa atar; çağıranın işlemi
@@ -40,6 +41,21 @@ export interface UrunDegisimi {
   rafaBak: boolean;
 }
 
+/** Deftere geri konan belge ve uygulanmış belge kaydının öbür alanları */
+export interface GeriKonanBelge extends EklenenBelge {
+  isaret: number;
+  egitim: boolean;
+  /** Sayımın panelde de sıfırladığı ürünler: rafına ayrıca bakılması gerekmez */
+  sifirlanan?: ReadonlySet<string>;
+}
+
+/** Defterdeki değişiklik: silinen satışlar ya da geri konan belgeler ve arşive göre onarılan sayımlar */
+export interface DefterIslemi {
+  satislar?: SilinenSatislar;
+  belgeler?: readonly GeriKonanBelge[];
+  arsiv?: ReadonlyMap<number, ArsivKarari>;
+}
+
 export interface YenidenKurma {
   silinenHareket: number;
   /** Farkı değişen sayım satırı ve eklenen sıfırlama satırı */
@@ -50,6 +66,8 @@ export interface YenidenKurma {
   duzeltmeler: GecisDuzeltmesi[];
   /** Düzeltmesi panele yazılamayan ürünler: panelin kataloğunda karşılığı yok ya da satırı belli değil */
   panelDisi: string[];
+  /** Defterdeki bir sayımın, sayılmadığı için sıfırladığı ürünler ve adedi (geri konan belgenin kendi satırları hariç) */
+  sifirlanan: { belge: number; productId: string; yer: DefterYeri; adet: number }[];
 }
 
 const M = schema.stockMoves;
@@ -59,7 +77,8 @@ const LB = schema.stockLocationBalances;
 const SATIS: ReadonlySet<string> = new Set(SIPARIS_TURLERI);
 const OBEK = 500;
 
-function defteriOku(t: Tx): Defter {
+/** Defter: bütün hareketler ve belgeler, sayımların ayrıntısıyla */
+export function defteriOku(t: Tx): Defter {
   return {
     hareketler: t
       .select({ id: M.id, productId: M.productId, qty: M.qty, type: M.type, ref: M.ref, at: M.at, effectiveAt: M.effectiveAt, locationId: M.locationId, originalQty: M.originalQty })
@@ -77,15 +96,15 @@ function saklananBakiyeler(t: Tx): Bakiyeler {
   };
 }
 
-/** Bakiyeler hareketlerin toplamı olur; hareketi kalmayan ürünün satırı kalkar, değişmeyen satıra dokunulmaz */
-function bakiyeleriYaz(t: Tx, saklanan: Bakiyeler, hedef: Bakiyeler, now: number): void {
-  for (const productId of saklanan.toplam.keys()) if (!hedef.toplam.has(productId)) t.delete(B).where(eq(B.productId, productId)).run();
+/** Bakiyeler hareketlerin toplamı olur; satışı silinip hareketi kalmayan ürünün satırı kalkar, değişmeyen satıra dokunulmaz */
+function bakiyeleriYaz(t: Tx, saklanan: Bakiyeler, hedef: Bakiyeler, now: number, kaldir: boolean): void {
+  if (kaldir) for (const productId of saklanan.toplam.keys()) if (!hedef.toplam.has(productId)) t.delete(B).where(eq(B.productId, productId)).run();
   for (const [productId, qty] of hedef.toplam) {
     if (saklanan.toplam.get(productId) === qty) continue;
     t.insert(B).values({ productId, qty, updatedAt: now }).onConflictDoUpdate({ target: B.productId, set: { qty, updatedAt: now } }).run();
   }
   const ayir = (k: string) => ({ locationId: Number(k.slice(0, k.indexOf(':'))), productId: k.slice(k.indexOf(':') + 1) });
-  for (const [k, qty] of new Map([...[...saklanan.depo.keys()].map((x) => [x, null] as const), ...hedef.depo])) {
+  for (const [k, qty] of new Map([...(kaldir ? [...saklanan.depo.keys()].map((x) => [x, null] as const) : []), ...hedef.depo])) {
     if (qty !== null && saklanan.depo.get(k) === qty) continue;
     const { locationId, productId } = ayir(k);
     // Depoda hareketi kalmayan ürün olmaz (satış hareketinin yeri hep Mağaza'dır); olursa adedi 0'dır
@@ -105,8 +124,8 @@ function yerlere(b: Bakiyeler): Map<string, number> {
   return out;
 }
 
-/** Korunan hareketler ve belgeler aynen duruyor mu; yalnız sayımların farkı ve boş sıralar değişebilir */
-function korunanlariDenetle(once: Defter, sonra: Defter, silinen: ReadonlySet<number>, duzeltilen: ReadonlyMap<number, number>, eklenen: number): void {
+/** Korunan hareketler ve belgeler aynen duruyor mu; yalnız sayımların farkı ve boş sıralar değişebilir, verilen belgeler eklenir */
+function korunanlariDenetle(once: Defter, sonra: Defter, silinen: ReadonlySet<number>, duzeltilen: ReadonlyMap<number, number>, eklenen: number, belgeler: readonly SiraliBelge[]): void {
   const yeni = new Map(sonra.hareketler.map((m) => [m.id, m]));
   for (const m of once.hareketler) {
     const y = yeni.get(m.id);
@@ -118,8 +137,8 @@ function korunanlariDenetle(once: Defter, sonra: Defter, silinen: ReadonlySet<nu
     if (!y || y.qty !== qty || y.productId !== m.productId || y.type !== m.type || y.ref !== m.ref || y.at !== m.at || y.effectiveAt !== m.effectiveAt || y.locationId !== m.locationId) throw new Error(`Korunan stok hareketi değişti: ${m.id}`);
   }
   if (sonra.hareketler.length !== once.hareketler.length - silinen.size + eklenen) throw new Error('Stok hareketlerinin sayısı tutmuyor');
-  const belge = (d: Defter) => JSON.stringify(d.belgeler.map((b) => [b.panelDocId, b.kind, b.appliedAt, b.detail]));
-  if (belge(once) !== belge(sonra)) throw new Error('Uygulanmış stok belgeleri değişti');
+  const belge = (l: Defter['belgeler']) => JSON.stringify([...l].sort((a, b) => a.panelDocId - b.panelDocId).map((b) => [b.panelDocId, b.kind, b.appliedAt, b.detail]));
+  if (belge([...once.belgeler, ...belgeler]) !== belge(sonra.belgeler)) throw new Error('Uygulanmış stok belgeleri değişti');
 }
 
 /**
@@ -183,17 +202,29 @@ function ayrintisizBelirsizler(once: Defter, sonra: Defter): { yer: DefterYeri; 
  * ürünler yine bulunur (denemenin bitişi: silinecek hareket kalmamış olsa da önceki silmenin bozduğu sayım listelenir)
  */
 export function sayimlariYenidenKur(t: Tx, satislar: SilinenSatislar, now = Date.now(), bosDa = false): YenidenKurma | null {
+  const kimlikler = satislar === 'hepsi' || bosDa ? null : new Set(satislar);
+  if (kimlikler && !satisHareketleri(defteriOku(t), kimlikler).length) return null;
+  return defteriYenidenKur(t, { satislar: kimlikler ?? satislar }, now);
+}
+
+const satisHareketleri = (d: Defter, kimlikler: ReadonlySet<string> | null) => d.hareketler.filter((m) => SATIS.has(m.type) && (!kimlikler || (m.ref !== null && kimlikler.has(m.ref))));
+
+/**
+ * Değişikliği yazar ve sayımları yeniden kurar; hepsi çağıranın işleminde. Geri konan belgeler hareketleriyle eklenir;
+ * satış silinmiyorsa hiçbir hareket, belge ve bakiye satırı kalkmaz
+ */
+export function defteriYenidenKur(t: Tx, islem: DefterIslemi, now: number): YenidenKurma {
   const once = defteriOku(t);
-  const kimlikler = satislar === 'hepsi' ? null : new Set(satislar);
-  const silinen = once.hareketler.filter((m) => SATIS.has(m.type) && (!kimlikler || (m.ref !== null && kimlikler.has(m.ref))));
-  if (!silinen.length && kimlikler && !bosDa) return null;
+  const satislar = islem.satislar ?? [];
+  const silinen = satisHareketleri(once, satislar === 'hepsi' ? null : new Set(satislar));
   const ids = new Set(silinen.map((m) => m.id));
   const onceki = saklananBakiyeler(t);
   const asan = sayimAsanlar(t, once, silinen);
-  // Sayımı düzeltmeyen bir sürüm gün silmişse ondan önceki sayımların beklenen adedi artık bilinmez
-  const eskiSilme = once.belgeler.some((b) => b.kind === 'sayim') ? sonGunSilme(t) : 0;
+  // Sayımı düzeltmeyen bir sürüm gün silmişse ondan önceki sayımların beklenen adedi artık bilinmez; arşivle onarılan hariç
+  const bozan = once.belgeler.some((b) => b.kind === 'sayim') ? bozanSilmeler(t) : () => [];
+  const eklenen = islem.belgeler ?? [];
 
-  const s = sayimlariDuzelt(once, { silinen: ids });
+  const s = sayimlariDuzelt(once, { silinen: ids, eklenen, arsiv: islem.arsiv });
 
   const liste = [...ids];
   let n = 0;
@@ -201,27 +232,33 @@ export function sayimlariYenidenKur(t: Tx, satislar: SilinenSatislar, now = Date
   if (n !== ids.size) throw new Error('Satış hareketlerinin hepsi silinemedi');
   for (const d of s.degisen) t.update(M).set({ qty: d.qty, originalQty: d.originalQty }).where(eq(M.id, d.id)).run();
   for (const h of s.eklenen) t.insert(M).values({ ...h, userId: null }).run();
+  const kayit = new Map(eklenen.map((e) => [e.belge.panelDocId, e]));
+  // Panel bu belgeleri uygulanmış biliyor: bildirilmiş sayılırlar
+  for (const b of s.belgeler) t.insert(D).values({ ...b, isaret: kayit.get(b.panelDocId)!.isaret, egitim: kayit.get(b.panelDocId)!.egitim, reportedAt: now }).run();
   for (const b of s.siralar) t.update(D).set({ sira: b.sira }).where(eq(D.panelDocId, b.panelDocId)).run();
 
   const sonra = defteriOku(t);
-  bakiyeleriYaz(t, onceki, bakiyeleriTopla(sonra.hareketler), now);
+  bakiyeleriYaz(t, onceki, bakiyeleriTopla(sonra.hareketler), now, islem.satislar !== undefined);
   const yazilan = saklananBakiyeler(t);
   duzeltmeyiDenetle(sonra, s.denetim, yazilan);
-  korunanlariDenetle(once, sonra, ids, new Map(s.degisen.map((d) => [d.id, d.qty])), s.eklenen.length);
+  korunanlariDenetle(once, sonra, ids, new Map(s.degisen.map((d) => [d.id, d.qty])), s.eklenen.length, s.belgeler);
 
   // Listelenen ürünler, yerleriyle
   const hareket = new Map(once.hareketler.map((m) => [m.id, m]));
-  const yeri = new Map(once.belgeler.map((b) => [b.panelDocId, b.detail?.yer ?? null]));
+  const belgeler = [...once.belgeler, ...s.belgeler];
+  const yeri = new Map(belgeler.map((b) => [b.panelDocId, b.detail?.yer ?? null]));
   const anahtarlar = (l: Iterable<{ yer: DefterYeri; productId: string }>) => new Set([...l].map((x) => yerAnahtari(x.yer, x.productId)));
   const duzeltilen = anahtarlar(s.degisen.map((d) => ({ yer: hareket.get(d.id)!.locationId, productId: hareket.get(d.id)!.productId })));
   const sifirlanan = anahtarlar(s.eklenen.map((h) => ({ yer: h.locationId, productId: h.productId })));
-  const bozulan = new Map(once.belgeler.filter((b) => b.kind === 'sayim' && b.appliedAt < eskiSilme).map((b) => [String(b.panelDocId), b]));
+  const bozulan = new Set(once.belgeler.filter((b) => b.kind === 'sayim' && bozan(b).length).map((b) => String(b.panelDocId)));
+  const onarimda = new Map([...(islem.arsiv ?? [])].map(([id, k]) => [String(id), new Set(k.supheli)]));
   const belirsiz = anahtarlar([
     ...s.belirsiz.map((x) => ({ yer: yeri.get(x.belge) ?? null, productId: x.productId })),
     ...ayrintisizBelirsizler(once, sonra),
-    ...once.hareketler.filter((m) => m.ref !== null && !SATIS.has(m.type) && bozulan.has(m.ref)).map((m) => ({ yer: m.locationId, productId: m.productId })),
+    ...once.hareketler.filter((m) => m.ref !== null && !SATIS.has(m.type) && (onarimda.get(m.ref)?.has(m.productId) ?? bozulan.has(m.ref))).map((m) => ({ yer: m.locationId, productId: m.productId })),
   ]);
-  const rafaBak = anahtarlar([...[...asan].map((productId) => ({ yer: null, productId })), ...s.sifirlanan.filter((x) => !x.kesin).map((x) => ({ yer: yeri.get(x.belge) ?? null, productId: x.productId }))]);
+  const panelSifirladi = new Map((islem.belgeler ?? []).map((b) => [b.belge.panelDocId, b.sifirlanan]));
+  const rafaBak = anahtarlar([...[...asan].map((productId) => ({ yer: null, productId })), ...s.sifirlanan.filter((x) => !x.kesin && !panelSifirladi.get(x.belge)?.has(x.productId)).map((x) => ({ yer: yeri.get(x.belge) ?? null, productId: x.productId }))]);
   const eski = yerlere(onceki);
   const yeni = yerlere(yazilan);
   const degisimler: UrunDegisimi[] = [];
@@ -239,7 +276,14 @@ export function sayimlariYenidenKur(t: Tx, satislar: SilinenSatislar, now = Date
       rafaBak: rafaBak.has(k) || belirsiz.has(k),
     });
   }
-  return { silinenHareket: ids.size, duzeltilen: s.degisen.length, eklenen: s.eklenen.length, degisimler, ...panelDuzeltmeleri(t, once, [...s.degisen.map((d) => ({ ...hareket.get(d.id)!, qty: d.qty })), ...s.eklenen], s.denetim) };
+  return {
+    silinenHareket: ids.size,
+    duzeltilen: s.degisen.length,
+    eklenen: s.eklenen.length,
+    degisimler,
+    sifirlanan: s.sifirlanan.filter((x) => !kayit.has(x.belge)).map((x) => ({ belge: x.belge, productId: x.productId, yer: yeri.get(x.belge) ?? null, adet: -x.qty })),
+    ...panelDuzeltmeleri(t, { ...once, belgeler }, [...s.degisen.map((d) => ({ ...hareket.get(d.id)!, qty: d.qty })), ...s.eklenen], s.denetim),
+  };
 }
 
 /**

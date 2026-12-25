@@ -72,7 +72,8 @@ import {
 import { devirDurumu, gecisleriYenidenDene } from '../services/stok-devir';
 import { kasaKimligi } from './acilis-kasa';
 import { httpErrorText, networkErrorText, yanlisSubeMetni } from './lafmaliyet';
-import { arsivdenTamamla, arsivHatasi, arsivSorunu, eksikAyrintilar, gecisleriGonder, HIZ_METNI, hizBeklemesi } from './stok-devir';
+import { arsivdenTamamla, arsivHatasi, arsivSorunu, type DevirBaglami, eksikAyrintilar, gecisleriGonder, HIZ_METNI, hizBeklemesi } from './stok-devir';
+import { eksikleriKarsilastir, eksikUyarisi } from './stok-eksik';
 
 /**
  * Panelden stok belgesi: çekim, sıra ve bildirimlerin gönderimi (KP-16b; sözleşme docs/03-ENTEGRASYON.md §4l, bütçe §5 ve
@@ -349,16 +350,26 @@ export function stokBelgeTuru(opts: { neden: TurNedeni; now?: number }): Promise
   return calisan;
 }
 
-/** Seviye 4: önce bekleyen bildirimler, sonra ayrıntısı saklanmamış eski sayımların arşivi (eksik yoksa istek yok) */
-async function devirTuru(elle: boolean, now = Date.now()): Promise<void> {
+/** Arşiv isteklerinin bağlamı; devir konuşulamıyorken null (istek yok) */
+export function stokArsivBaglami(): DevirBaglami | null {
   const h = hazir();
-  if (!h) return;
+  return h && devirAcik() ? { sube: h.sube, kasa: stokKasaKimligi(), sureMs: stokBelgeZamanlama.listeSuresiMs } : null;
+}
+
+/**
+ * Seviye 4: önce bekleyen bildirimler, sonra ayrıntısı saklanmamış eski sayımların arşivi (eksik yoksa istek yok), en son
+ * panelde olup kasada olmayan belgelerin karşılaştırılması (yalnız gerekince; server/sync/stok-eksik.ts)
+ */
+async function devirTuru(elle: boolean, now = Date.now()): Promise<void> {
+  const b = stokArsivBaglami();
+  if (!b) return;
   await stokBelgeKuyrugunuGonder();
   // Arşivin hatası belge turunun sonucunu bozmaz: eksik ayrıntı sonraki soruda yeniden istenir
-  await arsivdenTamamla({ sube: h.sube, kasa: stokKasaKimligi(), sureMs: stokBelgeZamanlama.listeSuresiMs }, elle, now).catch((e) => {
+  await arsivdenTamamla(b, elle, now).catch((e) => {
     console.error('[stok belgesi] arşiv işlenemedi:', e instanceof Error ? e.message : e);
     arsivHatasi('Belge arşivi işlenemedi');
   });
+  await eksikleriKarsilastir(b, elle, now).catch((e) => console.error('[stok belgesi] belgeler karşılaştırılamadı:', e instanceof Error ? e.message : e));
 }
 
 /** `urun_yok` ya da `depo_yok` ile bekleyen belge varken panel menüsü uygulandı ya da gün açıldı: listeyi bir kez yeniden çeker */
@@ -809,6 +820,7 @@ export function stokBelgeDurumu(now = Date.now()): StokBelgeDurumuDTO {
   const sube = kasaSubesi();
   const devir = tx((t) => devirDurumu(t, sube));
   const arsiv = arsivSorunu();
+  const eksik = devirAcik(d) ? eksikUyarisi() : null;
   return {
     bagli: !!hazir(),
     panelStok: !!d.alan,
@@ -822,6 +834,7 @@ export function stokBelgeDurumu(now = Date.now()): StokBelgeDurumuDTO {
     acik: acikBelgeler(d),
     ...(devir ? { devir } : {}),
     ...(arsiv ? { arsiv } : {}),
+    ...(eksik ? { eksik } : {}),
   };
 }
 

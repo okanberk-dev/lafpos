@@ -288,18 +288,25 @@ function defteriOku(t: Tx): Defter {
   return { hareketler: t.select().from(schema.stockMoves).all(), belgeler: belgeler.map((b) => ({ ...b, detail: null })) };
 }
 
+/** Eksik belgeleri geri getirmenin denetim eylemi (server/services/stok-geri-getir.ts); `data.belgeler` ve `data.onarilan` */
+export const GERI_GETIRME_EYLEMI = 'stok.geri_getir';
+
 /**
- * Bir günün satışlarının, sayımlar düzeltilmeden en son silindiği an (`day.delete` ya da geçişi tamamlama): ondan önceki
- * sayımların beklenen adedi defterden okunmaz. Sayımları düzelten silmenin kaydında `stokDuzeltildi` yazar
+ * Bir sayımın altındaki günün, sayım düzeltilmeden silindiği anlar (`day.delete` ya da geçişi tamamlama): böyle bir sayımın
+ * beklenen adedi defterden okunmaz. Sayımları düzelten silmenin kaydında `stokDuzeltildi` yazar; sonradan onarılan sayımın
+ * onarımdan önceki silmeleri sayılmaz (`onarilan`)
  */
-export function sonGunSilme(t: Tx): number {
+export function bozanSilmeler(t: Tx): (b: { panelDocId: number; appliedAt: number }) => number[] {
   const A = schema.auditLog;
-  return t
+  const kayitlar = t
     .select({ at: A.at, action: A.action, data: A.data })
     .from(A)
-    .where(inArray(A.action, ['day.delete', 'deneme.bitir']))
-    .all()
-    .reduce((n, r) => ((r.action === 'day.delete' || r.data?.finalize === true) && r.data?.stokDuzeltildi !== true ? Math.max(n, r.at) : n), 0);
+    .where(inArray(A.action, ['day.delete', 'deneme.bitir', GERI_GETIRME_EYLEMI]))
+    .all();
+  const silmeler = kayitlar.flatMap((r) => ((r.action === 'day.delete' || (r.action === 'deneme.bitir' && r.data?.finalize === true)) && r.data?.stokDuzeltildi !== true ? [r.at] : []));
+  const onarim = new Map<number, number>();
+  for (const r of kayitlar) if (r.action === GERI_GETIRME_EYLEMI) for (const id of sayilar(r.data?.onarilan)) onarim.set(id, Math.max(onarim.get(id) ?? 0, r.at));
+  return (b) => silmeler.filter((x) => x > b.appliedAt && x > (onarim.get(b.panelDocId) ?? 0));
 }
 
 /**
@@ -307,10 +314,10 @@ export function sonGunSilme(t: Tx): number {
  * Anlar kasa saatine, belgenin uygulandığı anın farkıyla çevrilir (panelde yazan uygulama anı − kasadaki); o an yoksa yanıtın
  * farkıyla. Okunamayan belge, sayım olmayan ve kasanın uyguladığından sonra yeniden onaylanmış sürüm null
  */
-function arsivAyrintisi(
+export function arsivAyrintisi(
   ham: unknown,
   b: { panelDocId: number; isaret: number; appliedAt: number },
-  o: { fark: number; h: UrunHaritasi; defter: () => Defter; gunSilindi: number },
+  o: { fark: number; h: UrunHaritasi; defter: () => Defter; bozuk: boolean },
 ): StokSayimAyrintisi | null {
   const x = (ham && typeof ham === 'object' && !Array.isArray(ham) ? ham : {}) as Record<string, unknown>;
   const r = belgeOku({ ...x, durum: 'onaylandi' }, STOK_DEVIR_SEVIYESI);
@@ -338,7 +345,7 @@ function arsivAyrintisi(
     const ref = String(b.panelDocId);
     const hareketli = d.hareketler.filter((m) => m.ref === ref && (m.type === 'sayim' || m.type === 'acilis')).map((m) => m.productId);
     const belgede = new Set([...hareketli, ...satirlar.map((k) => k[1]), ...(reddedilen ?? []).map((k) => k[1]), ...uygulanmayan.map((k) => k[1])]);
-    disarida = sifirlamaDisi(o.h, s, belgede, o.gunSilindi > b.appliedAt ? new Map() : beklenenAdetler(d, b.panelDocId, s.depo, bitti));
+    disarida = sifirlamaDisi(o.h, s, belgede, o.bozuk ? new Map() : beklenenAdetler(d, b.panelDocId, s.depo, bitti));
   }
   return { kaynak: 'panel', yer: s.depo, bitti, acilis: s.acilis, kapsam: s.kapsam, kapsamUrunler: kapsamUrunleri(o.h, s), sayilmayanlar: s.sayilmayanlar, satirlar, reddedilen, uygulanmayan, disarida };
 }
@@ -358,12 +365,12 @@ export function arsivAyrintilariniYaz(t: Tx, belgeler: readonly unknown[], fark:
   );
   let h: UrunHaritasi | null = null;
   let defter: Defter | null = null;
-  let gunSilindi: number | null = null;
+  let bozan: ReturnType<typeof bozanSilmeler> | null = null;
   const yazilan: number[] = [];
   for (const ham of belgeler) {
     const b = bos.get((ham as { id?: unknown } | null)?.id as number);
     if (!b) continue;
-    const detail = arsivAyrintisi(ham, b, { fark, h: (h ??= urunHaritasi(t)), defter: () => (defter ??= defteriOku(t)), gunSilindi: (gunSilindi ??= sonGunSilme(t)) });
+    const detail = arsivAyrintisi(ham, b, { fark, h: (h ??= urunHaritasi(t)), defter: () => (defter ??= defteriOku(t)), bozuk: (bozan ??= bozanSilmeler(t))(b).length > 0 });
     if (!detail) continue;
     t.update(D).set({ detail }).where(eq(D.panelDocId, b.panelDocId)).run();
     bos.delete(b.panelDocId);
