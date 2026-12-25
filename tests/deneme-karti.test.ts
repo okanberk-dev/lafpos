@@ -1,16 +1,21 @@
-import { createElement } from 'react';
+import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cevir, type Dil, etkinDiliKur } from '@shared/dil';
 import { DENEME_SAYI_OMRU_MS, type DenemeOnizlemesi, type DenemeSayilari, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
 import { useDil } from '../src/lib/dil';
 import { tarihSaat } from '../src/lib/rapor-bicim';
-import { DenemeKarti } from '../src/pages/kontrol/DenemeKarti';
 
 /**
  * AsilPOS Uzaktan › Kasa'daki "Denemeyi bitir" kartı iki dilde: kapalı düğmenin nedeni, kasanın eski ve yeni reddi, ürün
  * sayısı. Yazma ve basma gerçek tarayıcıda: e2e/uzaktan.mjs `denemeKarti`
  */
+const yukle = async (yol: string) => (await import(/* @vite-ignore */ yol)) as Record<string, FC<Record<string, unknown>>>;
+let DenemeKarti: FC<Record<string, unknown>>;
+beforeAll(async () => {
+  DenemeKarti = (await yukle('../src/pages/kontrol/DenemeKarti')).DenemeKarti!;
+}, 60_000);
+
 const SIMDI = Date.parse('2026-12-25T12:00:00Z');
 const SAYILAR: DenemeSayilari = {
   iz: 'a'.repeat(32),
@@ -32,7 +37,7 @@ function kart(dil: Dil, deneme: Omit<DenemeOnizlemesi, 'sube'>, gecmis: Partial<
   useDil.setState({ dil });
   etkinDiliKur(dil);
   const panel = { gecmis: gecmis.map((x, i) => ({ id: `k${i}`, tur: 'deneme.bitir', ozet: '', kim: '', at: SIMDI, durum: 'reddedildi', mesaj: null, bitti: null, ...x })) } as unknown as KontrolPaneli;
-  const html = renderToStaticMarkup(createElement(DenemeKarti, { panel, deneme: { sube: 'Örnek Mağaza', ...deneme }, nedenler: { getir: null, bitir: null }, genel: null, simdi: SIMDI, gonder: async () => {} } as unknown as Parameters<typeof DenemeKarti>[0]));
+  const html = renderToStaticMarkup(createElement(DenemeKarti, { panel, deneme: { sube: 'Örnek Mağaza', ...deneme }, nedenler: { getir: null, bitir: null }, genel: null, simdi: SIMDI, gonder: async () => {} }));
   return html.replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&');
 }
 afterEach(() => {
