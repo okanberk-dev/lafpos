@@ -443,6 +443,8 @@ function Satis({ id }: { id: string }) {
   const fiyatiylaEkle = async (soru: FiyatSorusu, no: number, yaz: (fiyat: number, onayEki: OnayEki) => Promise<OrderDTO | null>): Promise<OrderDTO | null> => {
     odemeVazgec();
     uyar();
+    // Bir önceki vazgeçişin bildirimi telefonda tuşların üstünde durmasın
+    if (vazgecBildirimi.current != null) toast.dismiss(vazgecBildirimi.current);
     fiyatSuruyor.current = true;
     try {
       const fiyat = await fiyatSor(soru, no);

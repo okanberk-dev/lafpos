@@ -30,7 +30,7 @@ async function platformKalemi(productId: string, priceOverride: number): Promise
   const { Effects } = await import('../server/lib/effects');
   const { toAuthUser } = await import('../server/lib/auth');
   const { addItems, createOrder, getOrderDTO } = await import('../server/services/orders');
-  const actor = { user: toAuthUser(db.select().from(schema.users).where(eq(schema.users.role, 'mudur')).get()!) };
+  const actor = { user: toAuthUser(db.select().from(schema.users).where(eq(schema.users.role, 'mudur')).get()!), approver: null };
   const fx = new Effects();
   const id = tx((t) => {
     const o = createOrder(t, actor, fx, { type: 'paket' });

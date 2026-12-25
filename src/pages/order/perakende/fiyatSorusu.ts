@@ -1,6 +1,6 @@
 import { paraKesri, parseTL } from '@shared/money';
-import { ApiError } from '@/lib/api';
-import { applyNumpadKey } from '@/lib/numpad';
+import { ApiError } from '../../../lib/api';
+import { applyNumpadKey } from '../../../lib/numpad';
 
 /** Satış ekranının fiyat sorusu: saf kurallar (pencere FiyatPenceresi.tsx'te, kural sunucuda: 409 `fiyat_yok`) */
 

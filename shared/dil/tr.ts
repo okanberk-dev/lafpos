@@ -2962,8 +2962,8 @@ export const tr = {
   'perakende.fiyatBirimli': 'Birim fiyat ({birim}), vergi dahil',
   'perakende.fiyatEkle': 'Satışa ekle',
   'perakende.fiyatsizEklenmedi': 'Fiyatı yazılmadı, eklenmedi: {ad}',
-  'perakende.siradaTek': '1 okutma sırada, pencere kapanınca işlenir',
-  'perakende.sirada': '{sayi} okutma sırada, pencere kapanınca işlenir',
+  'perakende.siradaTek': '1 okutma sırada',
+  'perakende.sirada': '{sayi} okutma sırada',
   'perakende.gizli': '{ad} kasada gizli, satılmaz: Yönetim › Ürünler’de gizlemeyi kaldırın',
   // Fiyatı girilmemiş ürün mağazada fiyatsız satılmaz (server/services/orders.ts); Türkçesi sunucunun iletisi, ürünün adı `urun`da
   'hata.fiyat_yok': '{urun} için fiyat girilmemiş: satmak için fiyatını yazın',

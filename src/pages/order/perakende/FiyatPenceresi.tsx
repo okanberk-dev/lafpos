@@ -63,18 +63,20 @@ export function FiyatPenceresi({ soru, sirada, onay, onOkutma, onKapat, onYaz }:
           {onay && <> {t('perakende.fiyatOnay')}</>}
         </p>
         <div>
-          <p aria-hidden="true" className="mb-1 text-xs text-muted">
-            {birim ? t('perakende.fiyatBirimli', { birim }) : t('perakende.fiyatBirim')}
-          </p>
+          {/* Bekleyen okutma tuşların üstünde yazar: dar ekranda kaydırmadan görünür, belirince tuşlar parmağın altından kaymaz */}
+          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
+            <p aria-hidden="true" className="text-muted">
+              {birim ? t('perakende.fiyatBirimli', { birim }) : t('perakende.fiyatBirim')}
+            </p>
+            <p role="status" className="font-semibold text-ink">
+              {sirada > 0 && t(sirada === 1 ? 'perakende.siradaTek' : 'perakende.sirada', { sayi: sirada })}
+            </p>
+          </div>
           <output aria-label={birim ? t('perakende.fiyatBirimli', { birim }) : t('perakende.fiyatBirim')} aria-live="polite" className="tabular font-headline block rounded-2xl border border-line-strong bg-surface-2 px-4 py-2.5 text-right text-3xl font-semibold">
             <TypedAmount text={metin} />
           </output>
         </div>
         <Numpad size="md" decimal keyboard onEnter={ekle} onKey={(k) => setMetin((m) => fiyatTusu(m, k))} />
-        {/* Yeri baştan ayrılır: okutma gelince tuşlar parmağın altından kaymaz */}
-        <p role="status" className="min-h-4 text-center text-xs font-medium text-ink-2">
-          {sirada > 0 && t(sirada === 1 ? 'perakende.siradaTek' : 'perakende.sirada', { sayi: sirada })}
-        </p>
       </div>
     </Modal>
   );

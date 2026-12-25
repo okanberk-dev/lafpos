@@ -62,8 +62,8 @@ describe('fiyat sorusu: saf kurallar', () => {
 
   it('fiyat yalnız sunucunun 409 fiyat_yok yanıtında sorulur', () => {
     expect(fiyatIster(new ApiError(409, 'x', 'fiyat_yok', { urun: 'Vase' }))).toBe(true);
-    expect(fiyatIster(new ApiError(409, 'x', 'fiyatsiz_satir'))).toBe(false);
-    expect(fiyatIster(new ApiError(409, 'x', 'sold_out'))).toBe(false);
+    expect(fiyatIster(new ApiError(409, 'x', 'fiyatsiz_satir', {}))).toBe(false);
+    expect(fiyatIster(new ApiError(409, 'x', 'sold_out', {}))).toBe(false);
     expect(fiyatIster(new Error('fiyat_yok'))).toBe(false);
   });
 
@@ -120,7 +120,7 @@ describe('fiyatın yetkili onayı', () => {
     const sonuc = withApproval(async (pin) => {
       denenen.push(pin);
       if (!pin) throw onayGerek();
-      if (pin === '0000') throw new ApiError(403, 'yanlış', 'approval_invalid');
+      if (pin === '0000') throw new ApiError(403, 'yanlış', 'approval_invalid', {});
       return 'yazıldı';
     }, ek);
     const bekle = () => new Promise((r) => setTimeout(r, 0));
@@ -168,8 +168,7 @@ describe('fiyat penceresi', () => {
   it('İngilizcede Türkçe yok; adet, birim ve bekleyen okutmalar yazar', async () => {
     const en = yazi(await ciz('en', { soru: { ad: 'Cotton Fabric', ozet: null, adet: 3, birim: 'metre' }, sirada: 7 }));
     expect(en).toContain('Enter the price 3 × Cotton Fabric');
-    expect(en).toContain('Unit price (Metre), tax included');
-    expect(en).toContain('7 scans waiting, handled when this closes');
+    expect(en).toContain('Unit price (Metre), tax included 7 scans waiting');
     expect(yazi(await ciz('en', { sirada: 1 }))).toContain('1 scan waiting');
     expect(en).toMatch(/Cancel.*Add to sale/);
     expect(en).not.toMatch(/[çğıöşüÇĞİÖŞÜ]|vazgeç|fiyat|ekle/i);
