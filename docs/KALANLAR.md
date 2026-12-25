@@ -143,6 +143,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   bilir; panel seviye 3 konuştuğu sürece istekler 0.111.0'daki gibidir ve pencere nedenini yazar. Panelin 0.158.0'ı yayında olmadan
   birleşmez. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir". Kalan: panelde olup kasada eksik
   belgeyi geri getirme (#456).
+- **Yapılıyor: denemeyi uzaktan bitirme.** Mağazanın sahibi denemeyi AsilPOS Uzaktan'dan bitirir; yalnız deneme satışları silinir, sayımlar ve stok kalır.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** KW2, sunucunun yazdığı veri metinleri (denetim kaydı, patron uyarıları, bağlantı nedenleri,
      güncelleyicinin hataları); KW3, Windows kurulum ve güncelleme iletileri ile açılış ekranı. `docs/10-DIL.md`.
