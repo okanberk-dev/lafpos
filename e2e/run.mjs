@@ -30,8 +30,10 @@
  *    bırakma, şerit ve sonradan bağlama). Taramadaki açılış penceresi durumları (1) sahte yanıtla çizilir; bu bölüm zinciri dener.
  * 12. Kişinin ekran dili: e2e/dil.mjs (ortak tablette İngilizce ve Türkçe gören kişiler sırayla girer, fiş şubenin dilinde kalır;
  *    giriş ekranının düğmesi, hesaba yazma sorusu, cihazın dili, Personel, panelden gelen dil; Türkçe kafe ve Kenya mağazası).
+ * 13. Mağazada denemeyi bitirme: e2e/deneme-stoklu.mjs (sahte panel; sayımı ve satışı olan deneme kasası Türkçe ve İngilizce:
+ *    deneme gününü silme, bitirme penceresi ve temiz başlangıç).
  *
- * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|acilis|kes|perakende|dil (virgülle birden çok; CI bölümleri
+ * Seçenekler: --only=tarama|akis|demo|internet|uzaktan|personel|fis|sitesiz|acilis|bitirme|kes|perakende|dil (virgülle birden çok; CI bölümleri
  *             paralel işlere böyle dağıtır: .github/workflows/ci.yml › e2e)  --viewports=telefon,tablet  --roles=patron  --routes=/yonetim/menu,/raporlar#urunler
  *             --targets=warn (küçük hedefleri yalnız raporla)  --out=klasör (görüntüler; varsayılan e2e/out)
  * Sorun varsa çıkış kodu 1'dir.
@@ -49,6 +51,7 @@ import { runSitesiz } from './sitesiz.mjs';
 import { runKenya } from './kenya.mjs';
 import { runPerakende } from './perakende.mjs';
 import { runDil } from './dil.mjs';
+import { runDenemeStoklu } from './deneme-stoklu.mjs';
 import { a11yIssues, apiClient, focusIssues, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
 
 const args = Object.fromEntries(
@@ -60,7 +63,7 @@ const args = Object.fromEntries(
 const list = (v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : null);
 
 /** Denetimin bölümleri (`--only=`): tests/ci-e2e.test.ts CI'daki parçaların hepsini, birer kez koştuğunu buradan denetler */
-const BOLUMLER = ['tarama', 'akis', 'demo', 'internet', 'personel', 'fis', 'sitesiz', 'acilis', 'kes', 'perakende', 'dil', 'uzaktan'];
+const BOLUMLER = ['tarama', 'akis', 'demo', 'internet', 'personel', 'fis', 'sitesiz', 'acilis', 'bitirme', 'kes', 'perakende', 'dil', 'uzaktan'];
 const secili = list(args.only);
 // Yanlış yazılan bölüm ya da ekran boyutu hiçbir şey koşmadan "geçti" demesin
 const bilinmeyen = [...(secili ?? []).filter((b) => !BOLUMLER.includes(b)), ...(list(args.viewports) ?? []).filter((v) => !SWEEP_VIEWPORTS[v])];
@@ -1173,6 +1176,13 @@ try {
       const failed = results.filter((r) => !r.ok).length;
       console.log(`Kasa açılışı: ${results.length - failed}/${results.length} geçti`);
       if (failed || results.length < 6) exitCode = 1;
+    }
+    if (kosar('bitirme')) {
+      const results = await runDenemeStoklu(browser);
+      for (const r of results) console.log(`  ${r.ok ? 'tamam' : 'HATA '}  ${r.name}${r.ok ? '' : `: ${r.error}`}`);
+      const failed = results.filter((r) => !r.ok).length;
+      console.log(`Mağazada denemeyi bitirme: ${results.length - failed}/${results.length} geçti`);
+      if (failed || results.length < 10) exitCode = 1;
     }
     if (kosar('kes')) {
       const { failures, pages } = await runKenya(browser);

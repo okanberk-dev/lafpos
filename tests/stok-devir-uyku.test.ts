@@ -4,9 +4,9 @@ import { STOK_BELGE_SEVIYESI, type StokBelgeDurumuDTO } from '@shared/stok-belge
 import { type Harness, PINS, startApp } from './harness';
 
 /**
- * Denemenin devri uykuda (AGENTS.md kural 6, istek bütçesi): bu sürüm stok belgelerinde seviye 3 konuşur. Panel seviye 4'ü
- * bilse de kasa arşivi sormaz ve `gecis` göndermez; kutuda böyle bir mesaj, ayrıntısı eksik bir sayım olsa da istekler
- * bunlar yokken olduğu gibidir. Seviye 4'ün davranışı: tests/stok-devir.test.ts
+ * Denemenin devri uykuda (AGENTS.md kural 6, istek bütçesi): kasa seviye 4'ü bilir, panel seviye 3'tür. Kasa arşivi sormaz ve
+ * `gecis` göndermez; kutuda böyle bir mesaj, ayrıntısı eksik bir sayım olsa da istekler bunlar yokken olduğu gibidir. İki
+ * taraf da seviye 4 iken davranış: tests/stok-devir.test.ts
  */
 const PANEL = 'https://ladmin.example.test';
 const PERAKENDE_KE = {
@@ -15,13 +15,13 @@ const PERAKENDE_KE = {
 } as const;
 
 const istekler: string[] = [];
-let panelV = 4;
+const PANEL_V = 3;
 const gercekFetch = globalThis.fetch;
 async function sahtePanel(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
   istekler.push(`${init?.method ?? 'GET'} ${url.pathname} ${url.searchParams.get('v') ?? ''}`);
   const simdi = new Date().toISOString();
-  if (url.pathname.endsWith('/baglanti')) return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: '1', v: panelV } });
+  if (url.pathname.endsWith('/baglanti')) return Response.json({ ok: true, surum: '', baglanti: {}, stok: { isaret: '1', v: PANEL_V } });
   if (url.pathname.endsWith('/stok/belgeler')) return Response.json({ v: Number(url.searchParams.get('v') ?? 1), sube: 'marina', simdi, isaret: '1', depolar: [], belgeler: [], acik: [] });
   return Response.json({ ok: true, simdi, tekrar: false });
 }
@@ -65,11 +65,10 @@ async function adimlar(): Promise<string[]> {
   return [...istekler];
 }
 
-describe('seviye 3', () => {
-  it('kasanın konuştuğu seviye 3', () => expect(STOK_BELGE_SEVIYESI).toBe(3));
+describe('seviye 3 panel', () => {
+  it('kasanın bildiği seviye 4', () => expect(STOK_BELGE_SEVIYESI).toBe(4));
 
-  it.each([3, 4])('panel seviye %i: bekleyen mesaj ve ayrıntısız sayım hiçbir istek doğurmaz', async (v) => {
-    panelV = v;
+  it('bekleyen mesaj ve ayrıntısız sayım hiçbir istek doğurmaz', async () => {
     c.db.delete(c.schema.outbox).run();
     c.db.delete(c.schema.stockDocsApplied).run();
     const olagan = await adimlar();

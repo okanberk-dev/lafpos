@@ -8,9 +8,10 @@
  * Kasanın bildiği sözleşme seviyesi (bağlantı sorgusundaki `stok`; konuşulan seviye bununla panelinkinin küçüğü). 2: çıkış
  * nedeni `numune` (S-14); panel `numune`'u yalnız seviyesi 2 ve üstü olan kasaya gönderir. 3: iç depolar ve depo transferi
  * (liste yanıtının `depolar`'ı, belgenin `depo` ve `hedefDepo`'su, tür `transfer`, bildirimlerin `depoBakiyeleri`'si,
- * bekleme nedeni `depo_yok`); panel bunları yalnız konuşulan seviye 3 ve üstündeyken verir, kasa da yalnız o seviyede yazar
+ * bekleme nedeni `depo_yok`); panel bunları yalnız konuşulan seviye 3 ve üstündeyken verir, kasa da yalnız o seviyede yazar.
+ * 4: denemenin devri (`uygulananlar` ve `gecis` uçları); belge listesi ve öbür bildirimler seviye 3'teki gibidir
  */
-export const STOK_BELGE_SEVIYESI = 3;
+export const STOK_BELGE_SEVIYESI = 4;
 /** İç depoların ve depo transferinin geldiği seviye: altında `depolar` okunmaz, depolu belge `seviye` ile bekler */
 export const STOK_DEPO_SEVIYESI = 3;
 /**

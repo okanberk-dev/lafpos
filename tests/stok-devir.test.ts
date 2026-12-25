@@ -8,13 +8,11 @@ import { eskiDenemeBitisi, eskiGonder, eskiInternetDonusu, eskiTemizlik } from '
 import { type Harness, PINS, startApp } from './harness';
 
 /**
- * Denemenin devri (sözleşme docs/03-ENTEGRASYON.md §4l; server/services/stok-devir.ts, server/sync/stok-devir.ts). Kasa bugün
- * seviye 3 konuşur ve bu yol uykudadır (tests/stok-devir-uyku.test.ts); burada kasa seviye 4'ü bilen bir derleme gibi koşar.
- * Sahte panel gövdeleri sözleşmenin şemasıyla denetler. Sınananlar: mesajın kurulması ve bölünmesi; kesin sıra, başarısızlık,
+ * Denemenin devri (sözleşme docs/03-ENTEGRASYON.md §4l; server/services/stok-devir.ts, server/sync/stok-devir.ts), panel de
+ * seviye 4 konuşurken. Panel seviye 3 konuşurken bu yol uykudadır: tests/stok-devir-uyku.test.ts. Sahte panel gövdeleri sözleşmenin şemasıyla denetler. Sınananlar: mesajın kurulması ve bölünmesi; kesin sıra, başarısızlık,
  * yanıtı kaybolan mesaj, seviyenin 4'ten 3'e inmesi; 400 ve 413; panelin işlemediği belgeler; deneme bitişinin kuyruk
  * hazırlığı; eski sayımların ayrıntısının arşivden tamamlanması; 0.105'in göndericisi yeni hedefe dokunmaz
  */
-vi.mock('@shared/stok-belgesi', async (asil) => ({ ...(await asil<typeof import('@shared/stok-belgesi')>()), STOK_BELGE_SEVIYESI: 4 }));
 
 const PANEL = 'https://ladmin.example.test';
 const DK = 60_000;

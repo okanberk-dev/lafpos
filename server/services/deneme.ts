@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, like, ne, or, sql } from 'drizzle-orm';
 import { businessDate } from '@shared/time';
-import type { DayRangeDTO, DenemeStatusDTO } from '@shared/types';
+import type { DayRangeDTO, DenemeGunleriDTO, DenemeStatusDTO, DenemeStokOnizlemeDTO } from '@shared/types';
 import { type DB, db, schema, type Tx, tx } from '../db/client';
 import { type AuthUser, hashPin } from '../lib/auth';
 import { Effects } from '../lib/effects';
@@ -16,7 +16,7 @@ import { korunacakStok, sayimUygulandi, siparisHareketiVar, stokAcik, stokDefter
 import { degisimTablosunuSil, gunlerinDegisimleriniSil } from './degisim';
 import { baskaGundeIadeEdilenler, gunlerinIadeleri, iadeleriSil, iadeTablolariniSil } from './iade';
 import { denemedeUygulananlariSakla } from './stok-belgesi';
-import { devirBilinir, type StokDevirEngeli, stokDevirBaglami, stokDevirEngeli, stokOzetiYaz, stokOzetiYazGuvenli } from '../sync/stok-belgesi';
+import { type StokDevirEngeli, stokDevirBaglami, stokDevirEngeli, stokOzetiYaz, stokOzetiYazGuvenli } from '../sync/stok-belgesi';
 import { sunucuHatasi } from '../lib/hata-kaydi';
 import { gecisiKuyrugaYaz } from './stok-devir';
 import { sayimlariYenidenKur, urunAdlari, type YenidenKurma } from './stok-yeniden-kur';
@@ -34,14 +34,14 @@ import { sayimlariYenidenKur, urunAdlari, type YenidenKurma } from './stok-yenid
  * `markRemovedDays`): bulutta eski deneme raporları kalmaz.
  *
  * **Mağazanın sayımı ve stoğu korunur:** korunacak stoğu olan kasada (`korunacakStok`: mağaza stoğu açık ya da panelden stok
- * belgesi uygulanmış) deneme bitirilmez, yarım geçiş tamamlanmaz; sayım uygulanmışsa stok hareketi olan gün silinmez. Yanıt
- * 409 `stok_korunuyor`; yedekten önce ve silmeyle aynı işlemde yeniden denetlenir, hiçbir satır değişmez. Kafede ve stoğu
- * kapalı mağazada hiçbir şey değişmez. Böyle bir kasada denemeyi, sayımları düzelterek ve yalnız satışları silerek bitiren
- * ayrı yol: server/services/deneme-stoklu.ts
+ * belgesi uygulanmış) deneme bu yoldan bitirilmez, yarım geçiş tamamlanmaz: bu isteği yalnız eski sayfa gönderir, yanıt 409
+ * `sayfa_eski`. Yedekten önce ve silmeyle aynı işlemde yeniden denetlenir, hiçbir satır değişmez. Böyle bir kasada deneme,
+ * sayımlar düzeltilip yalnız satışlar silinerek biter (server/services/deneme-stoklu.ts); stoğu da silen temiz başlangıç
+ * ayrı uçtur ve yazılı onay ister (server/services/deneme-temiz.ts). Kafede ve stoğu kapalı mağazada hiçbir şey değişmez
  */
 
-/** Silinecek kayıtlar mağazanın sayımını ya da stoğunu bozacak: hiçbir şey silinmedi */
-const stokKorunuyor = () => conflict(ileti('hata.stok_korunuyor'), 'stok_korunuyor');
+/** Korunacak stoğu olan kasada bu yolu yalnız eski sayfa kullanır: hiçbir şey silinmedi */
+const sayfaEski = () => conflict(ileti('hata.sayfa_eski'), 'sayfa_eski');
 
 /**
  * Stoğu koruyan silme yarıda kaldı ya da yazdıktan sonraki denetim tutmadı; işlem bütünüyle geri alınmıştır. Neden hata
@@ -191,9 +191,39 @@ function rangeOf(days: DayRow[]): DayRangeDTO {
   return { days: days.length, from: dates[0] ?? null, to: dates.at(-1) ?? null };
 }
 
+/**
+ * Denemede uygulanan stok, istenirse silinebilir mi (temiz başlangıç; server/services/deneme-temiz.ts): gerçek gün yok ve
+ * kasadaki bütün stok belgeleri deneme kipinde uygulanmış
+ */
+export function stokSilinebilir(t: Tx | DB): boolean {
+  if (realDayCount(t) > 0) return false;
+  const D = schema.stockDocsApplied;
+  return !t.select({ id: D.panelDocId }).from(D).where(eq(D.egitim, false)).limit(1).get();
+}
+
+/** Korunacak stoğu olan mağazanın durum alanları (kafede ve stoğu kapalı mağazada hiçbiri yok) */
+function stokDurumu(t: Tx | DB, canli: boolean): Pick<DenemeStatusDTO, 'bitirilemez' | 'stokKorunur' | 'stokEngel' | 'stokSilinebilir'> {
+  if (!korunacakStok(t)) return {};
+  const engel = !canli && t.select({ id: schema.stockDocsApplied.panelDocId }).from(schema.stockDocsApplied).limit(1).get() ? stokDevirEngeli() : null;
+  // `bitirilemez`: stoğu koruyan yolu bilmeyen eski sayfa bitirme düğmesi göstermez
+  return { bitirilemez: 'stok_korunuyor', stokKorunur: true, ...(engel ? { stokEngel: engel } : {}), ...(!canli && stokSilinebilir(t) ? { stokSilinebilir: true as const } : {}) };
+}
+
+/** Deneme ve gerçek günler: durum yanıtı ile stoğu koruyan önizleme aynı yerden okur */
+export function gunDurumu(t: Tx | DB): DenemeGunleriDTO {
+  const fd = finalizeDays(t);
+  const realDays = realDayCount(t);
+  return {
+    realDays,
+    finalizeOnly: getSettings().liveSince == null && realDays > 0,
+    trialDays: rangeOf(fd.trial),
+    earlyRealDays: fd.earlyReal ? rangeOf(fd.earlyReal) : null,
+    provenRealDays: fd.earlyReal ? fd.keptReal : 0,
+  };
+}
+
 export function denemeStatus(user: AuthUser): DenemeStatusDTO {
   const s = getSettings();
-  const fd = finalizeDays(db);
   const sample = samplePinUsers(db);
   const me = db.select({ pinHash: schema.users.pinHash }).from(schema.users).where(eq(schema.users.id, user.id)).get();
   // ladmin'den gelen ilk personel (yalnız yeni kasada, kasa açılışında): ad ve rol, PIN yok. Yoksa alan hiç yok
@@ -202,19 +232,14 @@ export function denemeStatus(user: AuthUser): DenemeStatusDTO {
     deneme: trainingMode(s),
     liveSince: s.liveSince,
     dayOpen: !!getOpenDay(db),
-    realDays: realDayCount(db),
-    finalizeOnly: s.liveSince == null && realDayCount(db) > 0,
-    trialDays: rangeOf(fd.trial),
-    earlyRealDays: fd.earlyReal ? rangeOf(fd.earlyReal) : null,
-    provenRealDays: fd.earlyReal ? fd.keptReal : 0,
+    ...gunDurumu(db),
     counts: countRows(db),
     samplePinUsers: sample.filter((u) => u.id !== user.id).map((u) => ({ id: u.id, name: u.name, role: u.role })),
     // Bekleyen patron PIN'i işlenecekse yeni PIN zorunlu değil (patron yazarsa o geçer)
     mustChangeOwnPin: !!me && isSamplePinHash(me.pinHash) && !(ilk && bekleyenPatronGecer(db, user.id)),
     okcProvider: s.okcProvider,
     ...(ilk ? { ilkPersonel: ilk } : {}),
-    // Yalnız korunacak stoğu olan mağazada: pencere silme düğmesi yerine nedeni gösterir (kafenin yanıtı aynı)
-    ...(korunacakStok(db) ? { bitirilemez: 'stok_korunuyor' as const, stokKorunur: true as const } : {}),
+    ...stokDurumu(db, s.liveSince != null),
   };
 }
 
@@ -229,14 +254,15 @@ export interface FinishInput {
 }
 
 /**
- * Ön koşullar: yalnız patron, korunacak mağaza stoğu yok, açık gün yok. Silmeden önce ve işlemin içinde yeniden denetlenir. Gerçek gün varsa
+ * Ön koşullar: yalnız patron, korunacak mağaza stoğu yok (`stokSilinir`: onaylanmış temiz başlangıç, kendi koşullarına çağıran
+ * bakar), açık gün yok. Silmeden önce ve işlemin içinde yeniden denetlenir. Gerçek gün varsa
  * (`finalize`) hiçbir kayıt silinmez: geçiş yarım kalmış demektir (eski sürümde patron PIN'i değişince deneme sessizce
  * kapanıyor, sonraki gün gerçek kaydediliyordu); yalnız başlangıç yazılır ve örnek PIN'li hesaplar kapanır
  */
-function assertCanFinish(t: Tx | DB, user: AuthUser): { finalize: boolean } {
+function assertCanFinish(t: Tx | DB, user: AuthUser, stokSilinir = false): { finalize: boolean } {
   if (user.role !== 'patron') throw new HttpError(403, ileti('hata.deneme.patronBitirir'), 'patron_only');
   // Açık günden önce: boşuna gün sonu aldırılmaz
-  if (korunacakStok(t)) throw stokKorunuyor();
+  if (!stokSilinir && korunacakStok(t)) throw sayfaEski();
   if (getOpenDay(t)) throw conflict(ileti('hata.deneme.acikGun'), 'day_open');
   return { finalize: realDayCount(t) > 0 };
 }
@@ -307,16 +333,25 @@ export function gercegeGec(t: Tx, user: AuthUser, input: FinishInput, fx: Effect
   return { ilk, closedUsers: others.map((u) => u.name), okcProvider };
 }
 
+/** Temiz başlangıcın sildikleri: denetim kaydına yazılır */
+interface TemizSayilari {
+  k: DenemeStokOnizlemeDTO['kalan'];
+  s: DenemeStokOnizlemeDTO['silinen'];
+  hareket: number;
+}
+
 /**
  * Silme ve kapatma (tek işlem). Yedek çağıran tarafından önce alınmış olmalı (`backup`); yedek alınamadıysa buraya
- * gelinmez.
+ * gelinmez. `temiz` yalnız temiz başlangıçtan gelir (server/services/deneme-temiz.ts): işlemin başında yazılı onaya ve
+ * koşullara yeniden bakar, denetim kaydına yazılacak sayıları döner (`k` silinen stok, `s` silinen satışlar). O olmadan korunacak stoğu olan kasa reddedilir
  */
-export function finishDeneme(user: AuthUser, input: FinishInput, backup: string): FinishResult {
+export function finishDeneme(user: AuthUser, input: FinishInput, backup: string, temiz?: (t: Tx) => TemizSayilari): FinishResult {
   const fx = new Effects();
   const result = tx((t): FinishResult => {
     // Yedek alınırken başka bir istek bitirmiş olabilir
     if (getSettings().liveSince != null) return { already: true, backup: null, deleted: null, closedUsers: [] };
-    const { finalize } = assertCanFinish(t, user);
+    const stokSil = temiz?.(t);
+    const { finalize } = assertCanFinish(t, user, !!stokSil);
     if (finalize) {
       const { sonuc: r } = finalizeLive(t, user, input, backup, fx);
       // Mağaza kasasının `deneme_bitti` özeti (KP-24): panel deneme özetini siler (kafede ve stok kapalıyken kayıt yok)
@@ -372,13 +407,16 @@ export function finishDeneme(user: AuthUser, input: FinishInput, backup: string)
       userId: user.id,
       action: 'deneme.bitir',
       severity: 'uyari',
-      message: `${user.name} denemeyi bitirdi, gerçek kullanım başladı: ${deleted.orders} deneme adisyonu, ${deleted.days} gün, ${deleted.payments} ödeme silindi; yedek ${backup}${closedUsers.length ? `. Örnek PIN'iyle kalan hesaplar kapatıldı: ${closedUsers.join(', ')}` : ''}${acilisNotu()}`,
-      data: { deleted, backup, closedUsers, okcProvider, remoteDays: removedDates.length },
+      message: stokSil
+        ? `${user.name} denemeyi temiz başlangıçla bitirdi, gerçek kullanım başladı: ${stokSil.s.satis} deneme satışı, ${stokSil.s.odeme} ödeme, ${stokSil.s.iade} iade, ${stokSil.s.gun} gün silindi; stok da silindi: ${stokSil.k.sayim} sayım, ${stokSil.k.malKabul} mal kabul, ${stokSil.k.cikis} stok çıkışı, ${stokSil.k.transfer} depo transferi, ${stokSil.k.urun} üründe ${stokSil.k.adet} adet; yedek ${backup}${closedUsers.length ? `. Örnek PIN'iyle kalan hesaplar kapatıldı: ${closedUsers.join(', ')}` : ''}${acilisNotu()}`
+        : `${user.name} denemeyi bitirdi, gerçek kullanım başladı: ${deleted.orders} deneme adisyonu, ${deleted.days} gün, ${deleted.payments} ödeme silindi; yedek ${backup}${closedUsers.length ? `. Örnek PIN'iyle kalan hesaplar kapatıldı: ${closedUsers.join(', ')}` : ''}${acilisNotu()}`,
+      data: { deleted, backup, closedUsers, okcProvider, remoteDays: removedDates.length, ...(stokSil ? { stokSilindi: { ...stokSil.k, hareket: stokSil.hareket } } : {}) },
     });
     return { already: false, backup, deleted, closedUsers, ...(ilk ? { ilkPersonel: ilk } : {}) };
   });
   if (!result.already) {
     for (const topic of ['orders', 'tables', 'kitchen', 'cash', 'settings', 'users', 'reservations', 'customers', 'delivery', 'okc', 'sync'] as const) fx.emit({ topic, kind: 'deneme.bitti', byUserId: user.id });
+    if (temiz) fx.emit({ topic: 'stock', kind: 'deneme.bitti', byUserId: user.id });
   }
   fx.flush();
   return result;
@@ -523,7 +561,7 @@ export interface DayDeleteCheck {
   /** Silinemiyorsa nedeni */
   block: string | null;
   /** Neden mağazanın sayımıysa kodu (silme isteğinin yanıtı da bu kodla); başka nedende ve kafede alan yok */
-  blockCode?: 'stok_korunuyor' | StokDevirEngeli;
+  blockCode?: StokDevirEngeli;
   orders: number;
   payments: number;
   cashMovements: number;
@@ -578,11 +616,9 @@ function gunSayimiBozar(t: Tx | DB, dayId: string): boolean {
   return siparisHareketiVar(t, t.select({ id: O.id }).from(O).where(eq(O.dayId, dayId))) || siparisHareketiVar(t, gunlerinIadeleri(t, [dayId]));
 }
 
-const stokReddi = (kod: NonNullable<DayDeleteCheck['blockCode']>) => (kod === 'stok_korunuyor' ? stokKorunuyor() : devirReddi(kod));
-
 /** Silinemeyen günün hatası (409); silinebiliyorsa null */
 export function gunSilmeReddi(check: DayDeleteCheck): HttpError | null {
-  if (check.blockCode) return stokReddi(check.blockCode);
+  if (check.blockCode) return devirReddi(check.blockCode);
   return check.block ? conflict(ileti('hata.metin', { neden: check.block }), 'day_not_deletable') : null;
 }
 
@@ -594,13 +630,13 @@ export function dayDeleteCheck(t: Tx | DB, dayId: string): DayDeleteCheck {
   if (!day) throw new HttpError(404, 'Gün bulunamadı', 'not_found');
   const block = dayDeleteBlock(t, day);
   // Kalıcı nedenlerden sonra: gün onlarla zaten silinmez
-  // Sayımı düzelterek silmek panele de yazılır: panel devri bilmeden (ya da kasa bu sürümde ona konuşmadan) gün silinmez
-  const stok = block == null && gunSayimiBozar(t, day.id) ? (devirBilinir() ? stokDevirEngeli() : ('stok_korunuyor' as const)) : null;
+  // Sayımı düzelterek silmek panele de yazılır: panel devri bilmeden gün silinmez
+  const stok = block == null && gunSayimiBozar(t, day.id) ? stokDevirEngeli() : null;
   return {
     dayId: day.id,
     date: day.date,
     zNo: day.zNo,
-    block: stok ? stokReddi(stok).message : block,
+    block: stok ? devirReddi(stok).message : block,
     ...(stok ? { blockCode: stok } : {}),
     orders: countWhere(t, schema.orders, day.id),
     payments: countWhere(t, schema.payments, day.id),
