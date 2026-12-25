@@ -214,6 +214,7 @@ describe('buluttan kasaya bütün yol', () => {
     expect(p.gecmis[0]).toMatchObject({ id: r.body.komut.id, durum: 'uygulandi' });
     expect(p.gecmis[0]!.mesaj).toMatch(/^Deneme bitti, gerçek kullanım başladı: 3 satış ve 1 gün silindi, 2 sayım kaldı\. Yedek kasada, bulut yedeği kurulu değil/);
     expect(p.gecmis[0]!.mesaj!.length).toBeLessThanOrEqual(300);
+    expect(sunucuMetni('en', p.gecmis[0]!.mesaj!)).toMatch(/^The trial ended and real use started: deleted sales 3, deleted days 1, counts kept 2\. The backup is on the till; cloud backup isn’t set up/);
     expect(p.durum!.turler).toEqual(ESKI_TURLER);
     expect(p.durum).not.toHaveProperty('deneme');
     if (gercekSqlite()) expect(k.yedekler().filter((x) => x.includes('deneme-oncesi'))).toHaveLength(1);

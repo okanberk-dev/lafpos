@@ -1,5 +1,4 @@
 import { eq } from 'drizzle-orm';
-import { cevir } from '@shared/dil';
 import { DENEME_LISTE_EN_COK, DENEME_SAYI_OMRU_MS, type DenemeOnizlemesi, denemeOnizlemesiTemiz, SAAT_PAYI_MS, SUBE_ADI_EN_COK, subeAdiTutar } from '@shared/kontrol';
 import { db, schema } from '../db/client';
 import { type AuthUser, uzaktanSahip } from '../lib/auth';
@@ -63,7 +62,7 @@ export function uzaktanOnizle(user: AuthUser, kapi: () => void, now = Date.now()
         kapanan,
       },
     });
-    return { mesaj: cevir('tr', 'sunucu.deneme.sayilar', { satis: silinen.satis, gun: silinen.gun, sayim: kalan.sayim }) };
+    return { mesaj: `Sayılar geldi: ${silinen.satis} satış ve ${silinen.gun} gün silinecek, ${kalan.sayim} sayım kalacak; henüz hiçbir şey silinmedi` };
   } catch (e) {
     if (e instanceof HttpError) sakla({ ...bas, engel: { kod: e.code ?? 'hata', metin: e.message, ...(e.soz ? { anahtar: e.soz.anahtar } : {}) } });
     else unut();
@@ -106,7 +105,7 @@ export async function uzaktanBitir(
   if (r.sonuc.already || !stok) throw conflict(ileti('hata.deneme.zatenBasladi'), 'already_live');
   const { satis, gun } = stok.silinen;
   const raf = stok.kontrol.length;
-  const yedek = cevir('tr', r.bulut === 'gitti' ? 'sunucu.deneme.yedekBulutta' : r.bulut === 'gitmedi' ? 'sunucu.deneme.yedekGitmedi' : 'sunucu.deneme.yedekKasada');
-  // Metin Türkçe kaydedilir; Uzaktan aynı sözlük anahtarından ekranın dilinde yazar
-  return { mesaj: cevir('tr', raf ? 'sunucu.deneme.bittiRaf' : 'sunucu.deneme.bitti', { satis, gun, sayim: stok.kalan.sayim, yedek, ...(raf ? { raf } : {}) }) };
+  const yedek = { gitti: 'Yedek kasada ve bulutta', gitmedi: 'Yedek kasada, bulut kopyasının gittiği doğrulanamadı', yok: 'Yedek kasada, bulut yedeği kurulu değil' }[r.bulut];
+  // Metin Türkçe kaydedilir; Uzaktan `sunucu.deneme.` anahtarlarıyla ekranın dilinde yazar
+  return { mesaj: `Deneme bitti, gerçek kullanım başladı: ${satis} satış ve ${gun} gün silindi, ${stok.kalan.sayim} sayım kaldı. ${yedek}${raf ? `. Rafta bir kez kontrol edilecek ürün: ${raf}` : ''}` };
 }
