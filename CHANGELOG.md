@@ -4,6 +4,17 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.123.0 (26 Aralık 2026)
+
+- İngilizce seçiliyken AsilPOS Uzaktan'da Türkçe söz kalmaz: gönderdiğiniz isteğin özeti, sonucu ve reddedilme nedeni,
+  Geçmiş, sürüm kartı, deneme kartı, Merkez ve hata iletileri İngilizcedir. Ürün adı, kişi adı ve yazdığınız neden yazıldığı
+  gibi durur.
+- Telefon bildirimleri her kişiye kendi hesabının dilinde gelir. Dil seçmemiş kişiye bugünkü gibi Türkçe gelir.
+- Yalnız bir mağazayı gören kişi dil seçmediyse hesap ekranlarını da mağazasının dilinde görür.
+- İngilizce mağaza ekranlarında servis modu, masa ve bar geçmez; menü yerine ürün, hesap yerine satış yazar.
+- Tümü ekranında denemedeki kasanın yanında "Canlı" yerine "Deneme" yazar.
+- Bunun dışında Türkçe ekranlar olduğu gibidir.
+
 ## 0.122.0 (26 Aralık 2026)
 
 - Mağazada fiyatı girilmemiş ürün fiyatsız satılmaz: okutunca, arayınca ya da seçince kasa fiyatını sorar. Yazdığınız fiyat
