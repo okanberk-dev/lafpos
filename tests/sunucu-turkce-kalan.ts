@@ -3,9 +3,136 @@
  * gibi çıkmaz. Ekrana çıkan yeni metin buraya değil sözlüğe girer (docs/10-DIL.md §4); çevrilen metin listeden çıkar
  */
 export const KALAN: Record<string, readonly string[]> = {
+  // Sesli asistanın araçları: metni asistan okur, ekran çizmez; dili ajanın kendi ayarı (docs/KALANLAR.md)
+  'api/_asistan-araclar.ts': [
+    '[kırpıldı]',
+    'YYYY-AA-GG biçiminde gerçek bir tarih',
+    'Şubenin adı (ör. "Merkez"); tek şube varsa verilmez',
+    'Dönem: bugun, dun, bu_hafta, gecen_hafta, bu_ay, gecen_ay, son_7_gun, son_30_gun (varsayılan bugun)',
+    'Açık dönemin ilk günü (YYYY-AA-GG); verilirse dönem adının yerine geçer',
+    'Açık dönemin son günü (YYYY-AA-GG)',
+    'Şube',
+    'Birden çok şube eşleşti; hangisini kastettiğinizi sorun.',
+    'Bu adla bir şube bulunamadı.',
+    'Kasadan henüz veri gelmedi; kasa bilgisayarı açık mı?',
+    'Birden çok şube var; hangi şubeyi sorduğunu öğren.',
+    'Rapor şu an okunamadı; biraz sonra yeniden deneyin.',
+    'Uzakta yalnız ${r.availableFrom} ve sonrası saklanıyor',
+    'Bugünkü ciro (KDV dahil net satış), fiş sayısı, ortalama sepet ve geçen haftanın aynı saatine göre değişim. Tek şubede şube verilmez.',
+    'Dönemin fiş (adisyon) sayısı, ortalama sepet, misafir sayısı, masada kişi başı harcama ve satılan ürün adedi.',
+    'Dönemin ödeme türlerine göre dağılımı (nakit, kart, yemek kartı...): tutar, adet ve pay.',
+    'Şu an açık (ödenmemiş) adisyonların sayısı ve tutarı, şube şube. Şube verilirse yalnız o şube.',
+    'Bu şubeden güncel özet gelmedi',
+    'Dönemin indirim, ikram, iptal, ödenmez, zayi ve iade toplamları.',
+    'Dönemde en çok satan ürünler: adet, ciro ve ciro payı. Maliyet ve kâr yoktur.',
+    'Kaç ürün (1-20, varsayılan 10)',
+    'Sıralama: ciro (varsayılan) ya da adet',
+    'Dönemin saatlik yoğunluğu: en yoğun ve en sakin saat, gün dilimleri (sabah, öğle, akşam, gece) ve en yoğun beş saat.',
+    'Şubelerin bugünkü cirosu, adisyon sayısı, ortalama sepeti ve açık hesabı yan yana; toplamla birlikte.',
+    'Başka para birimiyle çalışıyor; tutarı toplama girmez',
+    'Dönemin cirosu ve fiş sayısı ile önceki eşdeğer döneme göre değişim (bugün: geçen haftanın aynı günü aynı saate kadar).',
+    'Dönemde online platformlardan (Yemeksepeti, Getir, Trendyol Go, Migros) gelen siparişler: adet, ciro, ortalama sepet, toplam satıştaki pay ve kaçan siparişler.',
+    'Kök adres https:// ile başlamalı',
+    '${a.name} aracının girdisi',
+  ],
+  // Kurulum hatası: işlevin günlüğü
+  'api/_asistan-belirtec.ts': [
+    'AGENT_SESSION_SECRET tanımsız ya da kısa',
+    'Belirteç yükü geçersiz',
+  ],
+  // Sesli asistana giden yanıt; ekranın gördüğü hatalar koduyla çevrilir (`hata.`)
+  'api/_asistan.ts': [
+    'bu işlem için yetkin yok',
+    'işletmeniz',
+    'Örnek görünümde asistan yok',
+    'Asistan yalnız üye girişiyle açılır',
+    'Asistan kapalı: Uzaktan yönetim › Erişim’den panelin sahibi açar',
+    'Bugünkü görüşme sınırınız doldu (${n}). Yarın yeniden deneyebilirsiniz',
+    'İstek okunamadı',
+    'imzalı adres biçimsiz',
+    'Kasa asistanı kurulmadı (AsilPOS Uzaktan’da ElevenLabs anahtarı ya da asistanın ajanı yok)',
+    'Bugünkü asistan görüşmesi sınırı doldu (${n}). Yarın yeniden açılır',
+    'Kullanıcıya hangisini kastettiğini sor, tahmin etme.',
+    'Yanıt çok uzun; daha dar bir dönem ya da daha az satır isteyin.',
+    'Rapor zamanında yanıt vermedi; daha dar bir dönem deneyin.',
+    'Rapor şu an okunamadı; biraz sonra yeniden deneyin.',
+  ],
+  // BILDIRIM
+  'api/_bildirim.ts': [
+    'Bu cihazda bildirimler durdu; sürmesi için AsilPOS Uzaktan’ı bir kez açın',
+    'Bildirimler bu telefonda açık',
+  ],
+  // Koduyla çevrilir: `hata.rate_limited`, `hata.totp_unreadable`, `hata.sifirlama_acik`
+  'api/_iki-adim.ts': [
+    'Çok fazla deneme; 15 dakika sonra yeniden deneyin',
+    'İki adımlı girişin sırrı okunamadı: AsilPOS Uzaktan’ın ortak anahtarı değişmiş olabilir (önceki değer ASILPOS_CLOUD_SECRET_ONCEKI’de tanımlıysa yeniden deneyin). Sahip Uzaktan yönetim › Erişim’den sıfırlar; sahip kendisi için Vercel’de ASILPOS_UYE_IKI_ADIM_SIFIRLA’ya e-postasını yazar',
+    'Vercel’de ASILPOS_UYE_IKI_ADIM_SIFIRLA bu e-postayı gösteriyor: değer silinmeden iki adımlı giriş açılmaz (açılsaydı bir sonraki girişte yeniden silinirdi)',
+  ],
+  // Fiyat uçlarının ret metni kodu ve `kural`ıyla çevrilir; şube adı ve para birimi notu src/lib/uzaktan-metni.ts'te; gerisi demo verisi
+  'api/_kontrol.ts': [
+    'Tümü seçiliyken kasaya işlem gönderilmez: işlemin hangi şubenin kasasına gideceğini seçin',
+    'Şube ${id.slice(0, 4)}',
+    'başka para biriminde, karşılaştırılmaz',
+    ': yalnız M yazıldı, L yazılamadı',
+    'Art arda çok ürünün fiyatını (10 dakikada ${FIYAT_SERI_EN_COK} üründen fazla) yalnız sahip değiştirir; biraz sonra yeniden deneyin ya da sahibe sorun',
+    'Fiyat bu arada değişti; güncel fiyata bakıp yeniden deneyin',
+    'Fiyat yazılamadı; biraz sonra yeniden deneyin',
+    'Asil yönetim panelinden fiyatlar okunamadı',
+    'Asil yönetim panelinin yanıtı okunamadı',
+    'Fiyat Asil yönetim paneline yazılamadı; biraz sonra yeniden deneyin',
+    'Elif Yılmaz',
+    'Can Öztürk',
+    'Ayşe Şahin',
+    'Ev yapımı limonata',
+  ],
+  // Güncelleme adımları src/lib/uzaktan-metni.ts'te çevrilir (tests/uzaktan-metni.test.ts); demo adı ve geçmişin kaynağı
+  'api/_merkez.ts': [
+    'Seçilen sürüm ${surumAdi(s)} kurulacak (son sürüm değil)',
+    'Gün sonunda kurulacak',
+    'Şimdi kuruluyor',
+    'Kasada seçim bekliyor',
+    'Kuruldu${at}${i.surum ? ` · sürüm ${i.surum}` : \'\'}',
+    'Kurulamadı: ${g.mesaj || updateLabel(g.durum)}',
+    'Kasa aldı · indiriliyor',
+    'Kasa aldı · şimdi kurulacak',
+    'Kasa aldı · gün sonunda kurulacak',
+    'Kasa aldı · ${updateStatusLabel(g).toLocaleLowerCase(\'tr-TR\')}',
+    'Gönderildi ${fmtTime(i.gonderildi)}',
+    'Örnek dükkân',
+    'Gün kapalıyken kurulur; olmazsa Merkez’de “Şimdi güncelle”',
+    'Merkez’de güncelleme gönderilmedi',
+    '${gerideGun(g, now)} gündür eski sürümde (${i.surum ?? \'bilinmiyor\'}; son sürüm ${g.sonSurum}). ${ne}',
+    'Kasa eski sürümde',
+    'Yeni sürüm kurulamadı; eski sürüm çalışıyor',
+    'Güncelleme sorun çıkardı; ayrıntı Merkez’de',
+    'Güncelleme sorunu',
+    'Önceki kasa programı',
+  ],
+  // `bad_value`: ekran nedeni alanın kendi kuralından yazar (`paketDegerHatasi`)
+  'api/_paket-anahtar.ts': [
+    '${field.label}: çok uzun',
+    '${field.label}: boş',
+  ],
+  // Kodu ve `kural`ıyla çevrilir (`hata.<kod>.fiyat`)
+  'api/_panel-fiyat.ts': [
+    'Asil yönetim paneliyle bağlantı kurulmamış (${PANEL_ANAHTARI_ENV} tanımlı değil)',
+    '${PANEL_ANAHTARI_ENV} bir kasa anahtarıyla aynı olamaz',
+    'Asil yönetim panelinin adresi geçersiz (${PANEL_ADRES_ENV}: yalnız https)',
+    'Asil yönetim paneli zamanında yanıt vermedi; biraz sonra yeniden deneyin',
+    'Asil yönetim panelinin adresi yönlendiriyor; adresi denetleyin',
+  ],
+  // Kıyas ve gün dilimi adları src/lib/reportLabels.ts'te çevrilir (kasadaki Raporlar ile aynı)
+  'api/uzaktan.ts': [
+    'önceki ayın aynı günleri',
+    'geçen haftanın aynı günleri',
+    '${back / 7} hafta önceki aynı günler',
+    ', aynı saate kadar',
+    'kıyas dönemi uzakta saklanmıyor',
+    'Öğle',
+    'Akşam',
+  ],
   // Bilinmeyen adres: ekran bu adresleri çağırmaz
   'server/app.ts': [
-    'Böyle bir uç yok',
     'Bulunamadı',
   ],
   // Hata kaydının kaynağı (HataKaydiAdmin kendi adıyla çizer)
@@ -104,7 +231,6 @@ export const KALAN: Record<string, readonly string[]> = {
     'Seçenek grubu',
     'Bölüm',
     'İstasyon',
-    'Rol bulunamadı',
     'rolü',
     'kaldırılan: ${removed.map((p) => PERMISSIONS[p]).join(\', \')}',
     'kişiyi',
@@ -127,10 +253,6 @@ export const KALAN: Record<string, readonly string[]> = {
     'Asistan kapalı: Yönetim › Ayarlar › Kasa ve gün’den açılır',
     'Asistan için AsilPOS Uzaktan bağlantısı gerekir (Yönetim › Bağlantı bilgileri)',
     'işletmeniz',
-  ],
-  // Görselin 404 yanıtı: ekran çizmez
-  'server/routes/display.ts': [
-    'Görsel bulunamadı',
   ],
   // `{ne} bulunamadı` adı
   'server/routes/stok.ts': [
@@ -328,19 +450,16 @@ export const KALAN: Record<string, readonly string[]> = {
   'server/sync/gun-parasi.ts': [
     '${alan} tutarı (${kesirli} ${paraBirimi}) ${kesir === 1 ? \'en çok bir ondalıklı\' : `tam ${ad}`} değil; tutarlar yuvarlanmadan gönderilmez, gün sonu gövdesi kurulmadı',
   ],
-  // Uzaktan işlemin sonuç metni: AsilPOS Uzaktan ekranı, ayrı işin konusu (docs/KALANLAR.md)
+  // Uzaktan işlemin parça parça kurulan sonucu: gerçek değerlerle tests/uzaktan-ingilizce.test.ts; "Uzaktan gün sonu" gün sonunun notu
   'server/sync/kontrol.ts': [
     'Uzaktan gün sonu${(veri as GunSonu).not ? `: ${(veri as GunSonu).not}` : \'\'}',
     'Geçildi: menü artık ${PANEL_ADI}nden geliyor (${g.urun} ürün eşlendi${g.yeni ? `, ${g.yeni} yeni ürün açıldı` : \'\'}); önce yedek alındı',
     '; ${PANEL_ADI} raporu henüz almıyor, kasada duruyor',
     '; rapor ${PANEL_ADI}ne gönderilemedi',
     'Rapor çıktı: ${r.engelleyen ? `${r.engelleyen} engel var, menü tamamen panelden alınamaz` : \'engel yok, menü tamamen panelden alınabilir\'}${panele}',
-    'Uygulandı',
     'Uzaktan gün sonu${not ? `: ${not}` : \'\'}',
     '${r.json.closed.length} açık adisyon iptal edildi (${r.json.closed.map(ad).join(\', \')})',
     '${r.json.skipped.length} adisyon kapatılamadı: ${r.json.skipped.map((o) => `${ad(o)} (${tutarsiz(o.reason)})`).join(\'; \')}',
-    'İşlem yarıda kaldı (kasa yeniden başladı); sonucu kasada denetleyin',
-    'Gün sonu alındı; ${once.mesaj}',
   ],
   // Panelin sözleşmesi ve telefon bildirimi; bağlantı hatası `sunucu.panel.` ile gerçek değeriyle tanınır
   'server/sync/lafmaliyet.ts': [

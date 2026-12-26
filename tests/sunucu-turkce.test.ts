@@ -17,14 +17,16 @@ const TURKCE_HARF = /[çğıöşüÇĞİÖŞÜ]/;
 const BASKA_DENETIM = /^(?:console\.\w+|log|warn|ileti|HttpError|bad|conflict|fail)$/;
 
 function kalanlar(): Record<string, string[]> {
-  sabitleriOku(['server', 'shared'].flatMap(tsDosyalari).map(kaynakOku));
+  sabitleriOku(['server', 'shared', 'api'].flatMap(tsDosyalari).map(kaynakOku));
   const out: Record<string, string[]> = {};
-  for (const kaynak of tsDosyalari('server').map(kaynakOku)) {
+  for (const kaynak of ['server', 'api'].flatMap(tsDosyalari).map(kaynakOku)) {
     if (KAFEYE_OZGU.test(kaynak.fileName)) continue;
     const bulunan = new Set<string>();
     const gez = (n: ts.Node): void => {
       if ((ts.isCallExpression(n) || ts.isNewExpression(n)) && BASKA_DENETIM.test(n.expression.getText())) return;
       if (ts.isPropertyAssignment(n) && n.name.getText() === 'message' && n.parent.properties.some((p) => p.name?.getText() === 'action')) return;
+      // Bulutun elle yazılan hata yanıtı (`{ error, code }`): kodun çevirisi tests/hata-kodlari-dil.test.ts'te
+      if (ts.isPropertyAssignment(n) && n.name.getText() === 'error' && n.parent.properties.some((p) => p.name?.getText() === 'code')) return;
       if (ts.isStringLiteralLike(n) || ts.isTemplateExpression(n)) {
         if (!TURKCE_HARF.test(n.getText())) return;
         const eksik = metinler(n, false, true).some((m) => {

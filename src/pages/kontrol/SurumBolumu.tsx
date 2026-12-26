@@ -14,7 +14,7 @@ import { SurumEtiketi } from '@/components/ui/SurumEtiketi';
 import { Terim } from '@/components/ui/Terim';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT } from './ortak';
-import { donusKasaAdi, genelNeden, iptalNedeni, islemNedeni, kalmaDestekli, kasaCevrimici } from './yardimci';
+import { donusKasaAdi, gecmisMetni, genelNeden, iptalNedeni, islemNedeni, kalmaDestekli, kasaCevrimici } from './yardimci';
 
 export interface SurumBolumuProps {
   panel: KontrolPaneli;
@@ -129,18 +129,18 @@ export function SurumBolumu({ panel, neden: nedenTr, genel: genelTr = null, gond
       {donusNedeni && donusNedeni !== genel && <p className={cn('border-b border-[var(--admin-divider)] py-2.5', pay, NEDEN)}>{donusNedeni}</p>}
       {bekleyenIs && (
         <div className={cn('border-b border-[var(--admin-divider)] py-2.5', pay)}>
-          <p className={NEDEN}>{t('hesap.surum.bekliyor', { ozet: bekleyenIs.ozet })}</p>
+          <p className={NEDEN}>{t('hesap.surum.bekliyor', { ozet: gecmisMetni(bekleyenIs.ozet, dil) })}</p>
         </div>
       )}
       {ret && (
         <p className={cn('border-b border-[var(--admin-divider)] py-2.5', pay, NEDEN, 'text-[var(--admin-danger)]')}>
-          {t('hesap.surum.reddedildi', { ozet: ret.ozet })}
-          {ret.mesaj ? `. ${ret.mesaj}` : ''}
+          {t('hesap.surum.reddedildi', { ozet: gecmisMetni(ret.ozet, dil) })}
+          {ret.mesaj ? `. ${gecmisMetni(ret.mesaj, dil)}` : ''}
         </p>
       )}
       <div className={cn('py-4', pay)}>
         {surum.hata ? (
-          <p className={NOT}>{surum.hata}</p>
+          <p className={NOT}>{sunucuMetni(dil, surum.hata)}</p>
         ) : (
           <SurumSecimi
             surumler={surum.surumler}

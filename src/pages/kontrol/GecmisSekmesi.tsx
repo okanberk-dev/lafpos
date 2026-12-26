@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { fiyatIziOku, GECMIS_TUR_ETIKET, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
+import { fiyatIziOku, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
 import { paraAyari } from '@shared/money';
 import { fiyatMetni } from '@shared/panel-fiyat';
 import { fmtTime } from '@shared/time';
@@ -14,7 +14,7 @@ import { komutIptal, kontrolAnahtari } from '@/lib/kontrol';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { GecmisRozeti, NEDEN, NOT, SATIR } from './ortak';
-import { bekleyenSureNotu, gecmisMetni, iptalNedeni, kimEtiketi } from './yardimci';
+import { bekleyenSureNotu, gecmisMetni, gecmisTuruAdi, iptalNedeni, kimEtiketi } from './yardimci';
 
 /**
  * Geçmiş: kuyrukta bekleyenler (eskiden yeniye, iptal edilebilir) ve bitenler (yeniden eskiye). Reddedilen işlemde
@@ -57,7 +57,7 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
                 const kapali = iptalNedeni(panel, k, t);
                 return (
                   <GecmisSatiri key={k.id} k={k} ben={panel.ben.eposta} neden={kapali && kapali !== iptalNedeni(panel, undefined, t) ? kapali : null}>
-                    <Button size="sm" variant="dangerGhost" loading={mesgul === k.id} disabled={!!kapali} title={kapali ?? undefined} onClick={() => void iptal(k)} aria-label={t('hesap.gecmis.iptalKisi', { ozet: gecmisMetni(k.tur, k.ozet, dil) })}>
+                    <Button size="sm" variant="dangerGhost" loading={mesgul === k.id} disabled={!!kapali} title={kapali ?? undefined} onClick={() => void iptal(k)} aria-label={t('hesap.gecmis.iptalKisi', { ozet: gecmisMetni(k.ozet, dil) })}>
                       {t('hesap.gecmis.iptal')}
                     </Button>
                   </GecmisSatiri>
@@ -104,11 +104,11 @@ function GecmisSatiri({ k, ben, neden, children }: { k: KontrolGecmisi; ben: str
   return (
     <li className={cn(SATIR, 'flex flex-wrap items-start gap-x-4 gap-y-2')}>
       <div className="min-w-0 flex-[1_1_14rem]">
-        <p className="text-pretty text-sm font-medium text-ink [overflow-wrap:anywhere]">{gecmisMetni(k.tur, k.ozet, dil) || (GECMIS_TUR_ETIKET[k.tur] ?? k.tur)}</p>
+        <p className="text-pretty text-sm font-medium text-ink [overflow-wrap:anywhere]">{gecmisMetni(k.ozet, dil) || gecmisTuruAdi(k.tur, t)}</p>
         <p className="mt-0.5 text-[13px] text-muted [overflow-wrap:anywhere]">{joinMeta([kimEtiketi(k.kim, ben, t), zaman])}</p>
-        {k.durum === 'reddedildi' && k.mesaj && <p className="mt-1 text-pretty text-[13px] leading-5 text-[var(--admin-danger-ink)]">{gecmisMetni(k.tur, k.mesaj, dil)}</p>}
-        {k.tur === 'deneme.bitir' && k.durum === 'uygulandi' && k.mesaj && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted">{gecmisMetni(k.tur, k.mesaj, dil)}</p>}
-        {(k.durum === 'iptal' || k.tur === 'fiyat.panel' || k.tur === 'kasa.panel') && k.mesaj && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted">{gecmisMetni(k.tur, k.mesaj, dil)}</p>}
+        {k.durum === 'reddedildi' && k.mesaj && <p className="mt-1 text-pretty text-[13px] leading-5 text-[var(--admin-danger-ink)]">{gecmisMetni(k.mesaj, dil)}</p>}
+        {k.tur === 'deneme.bitir' && k.durum === 'uygulandi' && k.mesaj && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted">{gecmisMetni(k.mesaj, dil)}</p>}
+        {(k.durum === 'iptal' || k.tur === 'fiyat.panel' || k.tur === 'kasa.panel') && k.mesaj && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted">{gecmisMetni(k.mesaj, dil)}</p>}
         {neden && <p className={cn('mt-0.5', NEDEN)}>{neden}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-2">

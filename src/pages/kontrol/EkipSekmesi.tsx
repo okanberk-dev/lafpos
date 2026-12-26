@@ -16,7 +16,7 @@ import { pinSifrele, sifrelemeVar } from '@/lib/kontrol';
 import { useProfil } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
 import { BekliyorRozeti, FormAlti, FormHatasi, KasaGuncelDegil, NEDEN, NOT, RolRozeti, SATIR, type SekmeProps } from './ortak';
-import { adHatasi, type BekleyenIs, pinGirdisi, pinHatasi, sonGirisMetni, temizAd } from './yardimci';
+import { adHatasi, type BekleyenIs, gecmisMetni, pinGirdisi, pinHatasi, sonGirisMetni, temizAd } from './yardimci';
 
 type Form = { tur: 'ekle' } | { tur: 'duzenle'; kisi: KontrolPersonel } | { tur: 'pin'; kisi: KontrolPersonel };
 
@@ -52,6 +52,7 @@ function RolSecenekleri({ uyeRol, tur, kayitli }: { uyeRol: UyeRolu; tur: 'perso
  */
 export function EkipSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: SekmeProps) {
   const t = useT();
+  const dil = useDilDegeri();
   const now = useTick(60_000);
   const [form, setForm] = useState<Form | null>(null);
   const kisiler = useMemo(() => [...(durum?.personel ?? [])].sort(sirala), [durum?.personel]);
@@ -80,7 +81,7 @@ export function EkipSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: Se
           <ul>
             {yeniler.map((b) => (
               <li key={b.id} className={cn(SATIR, 'flex flex-wrap items-center gap-x-3 gap-y-1.5')}>
-                <span className="min-w-0 flex-[1_1_12rem] text-pretty text-sm">{b.ozet}</span>
+                <span className="min-w-0 flex-[1_1_12rem] text-pretty text-sm">{gecmisMetni(b.ozet, dil)}</span>
                 <BekliyorRozeti />
               </li>
             ))}

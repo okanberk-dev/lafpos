@@ -5,8 +5,8 @@ import type { Role } from '@shared/permissions';
 import { Button } from '@/components/ui/Button';
 import { Badge, EmptyState, FLOAT_CARD, Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { type Ceviri, useHesapT, useT } from '@/lib/dil';
-import { type BekleyenIs, type GecmeyenIslem, gecmisAdiyla, GECMIS_TON, type Hedef } from './yardimci';
+import { type Ceviri, useDilDegeri, useHesapT, useT } from '@/lib/dil';
+import { type BekleyenIs, type GecmeyenIslem, gecmisAdiyla, GECMIS_TON, gecmisMetni, type Hedef } from './yardimci';
 
 /** Sekmelerin ortak verisi (KontrolPage hazırlar) */
 export interface SekmeProps {
@@ -50,9 +50,10 @@ export function useYonetimT(): Ceviri {
 /** Satırda bekleyen işlem: kasaya ulaşınca uygulanır. Geri alma ve süresi rozetin yanında yazılır (`bekleyenNotu`) */
 export function BekliyorRozeti({ isler }: { isler?: BekleyenIs[] }) {
   const t = useT();
+  const dil = useDilDegeri();
   const n = isler?.length ?? 1;
   return (
-    <Badge tone="info" dot title={isler?.map((i) => i.komut.ozet).join('\n') ?? t('kontrol.bekliyor.ipucu')}>
+    <Badge tone="info" dot title={isler?.map((i) => gecmisMetni(i.komut.ozet, dil)).join('\n') ?? t('kontrol.bekliyor.ipucu')}>
       {n > 1 ? t('kontrol.bekliyor.sayi', { sayi: n }) : t('kontrol.bekliyor')}
     </Badge>
   );

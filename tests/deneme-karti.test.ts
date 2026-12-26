@@ -196,14 +196,14 @@ describe('komutun bütün cümleleri okuyanın dilinde', () => {
 
   it('Geçmiş ve bildirim İngilizcede Türkçe söz taşımaz, Türkçede metin olduğu gibi', () => {
     for (const m of CUMLELER) {
-      expect(gecmisMetni('deneme.bitir', m, 'tr')).toBe(m);
-      const en = gecmisMetni('deneme.bitir', m, 'en');
+      expect(gecmisMetni(m, 'tr')).toBe(m);
+      const en = gecmisMetni(m, 'en');
       expect(en, m).not.toBe(m);
       expect(en.replace('AsilPOS Uzaktan', ''), m).not.toMatch(/[çğıöşüÇĞİÖŞÜ]|Yedek|Rafta|Hesap/);
       for (const durum of ['reddedildi', 'uygulandi']) expect(sonucDuyurusu(g(durum, m), enT, undefined, 'en')!.bildirim.replace('AsilPOS Uzaktan', ''), m).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
     }
-    // Öteki işlemlerin metni sunucunun yazdığı gibi kalır
-    expect(gecmisMetni('urun.satis', 'Kasada uzaktan yönetim kapalı', 'en')).toBe('Kasada uzaktan yönetim kapalı');
+    // Öteki işlemlerin metni de (K2-01)
+    expect(gecmisMetni('Kasada uzaktan yönetim kapalı', 'en')).toBe('Remote management is off on the till');
   });
 
   it('uygulanan bitirmenin bildirimi isteğin adını değil sonucu söyler ve daha uzun kalır', () => {

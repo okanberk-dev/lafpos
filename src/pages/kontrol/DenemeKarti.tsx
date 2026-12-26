@@ -92,7 +92,7 @@ export function DenemeKarti({ panel, deneme, nedenler, genel, simdi, gonder, ger
         )}
         {ret?.mesaj && (
           <Notice tone="warn" title={t('denemeUzak.sonRet')}>
-            <p>{gecmisMetni(ret.tur, ret.mesaj, dil)}</p>
+            <p>{gecmisMetni(ret.mesaj, dil)}</p>
             <p className="tabular mt-1 text-[13px]">{tarihSaat(ret.bitti ?? ret.at, dil)}</p>
           </Notice>
         )}
@@ -168,7 +168,7 @@ export function DenemeBitti({ sonuc }: { sonuc: KontrolGecmisi }) {
   const dil = useDilDegeri();
   return (
     <Notice tone="success" icon={<CircleCheck />} title={t('denemeUzak.bitti')}>
-      {sonuc.mesaj && <p>{gecmisMetni(sonuc.tur, sonuc.mesaj, dil)}</p>}
+      {sonuc.mesaj && <p>{gecmisMetni(sonuc.mesaj, dil)}</p>}
       <p className="tabular mt-1 text-[13px]">{tarihSaat(sonuc.bitti ?? sonuc.at, dil)}</p>
     </Notice>
   );

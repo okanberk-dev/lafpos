@@ -92,7 +92,7 @@ export default function KontrolPage() {
   const hesapT = useHesapT();
   const dil = useDilDegeri();
   const hesapDili = useHesapDili();
-  const { duyuruCevirisi, sonucDuyurusu } = useMemo(() => hesapDuyurulari(hesapT, dil), [hesapT, dil]);
+  const { duyuruCevirisi, sonucDuyurusu } = useMemo(() => hesapDuyurulari(hesapT, dil, hesapDili), [hesapT, dil, hesapDili]);
   // Hesabım (iki adımlı giriş) yalnız üye girişinde: parolalı girişin hesabı yok. Panel gelmeden açık sayılır (adresteki
   // ?sekme=hesap yüklenirken Ekip'e düşmesin)
   const uye = !p || p.demo || p.ben.eposta != null;

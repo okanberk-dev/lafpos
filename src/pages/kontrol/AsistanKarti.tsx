@@ -11,6 +11,7 @@ import { type Ceviri, type Dil, trCeviri, useDilDegeri, useT } from '@/lib/dil';
 import { asistanAyarSorgusu, asistanAyarYaz, asistanGecmisSorgusu } from '@/lib/kontrol';
 import { REMOTE, remoteShopsQuery } from '@/lib/remote';
 import { toast } from '@/lib/toast';
+import { etiketMetni } from '@/lib/uzaktan-metni';
 import { KartNotu, NEDEN, NOT, SATIR } from './ortak';
 
 /**
@@ -202,7 +203,7 @@ function SonGorusmeler() {
                   {g.hata && <Badge tone="danger">{t('asistanKarti.yarida')}</Badge>}
                 </div>
                 <p className="mt-1 line-clamp-4 text-pretty text-sm leading-5 [overflow-wrap:anywhere]">{g.ozet ?? t('asistanKarti.ozetYok')}</p>
-                {g.hata && <p className={cn('mt-1 [overflow-wrap:anywhere]', NEDEN)}>{g.hata}</p>}
+                {g.hata && <p className={cn('mt-1 [overflow-wrap:anywhere]', NEDEN)}>{etiketMetni(g.hata, ['asistanKarti.hataAdi'], dil)}</p>}
               </li>
             ))}
           </ul>

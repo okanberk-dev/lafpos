@@ -11,7 +11,7 @@ import { ikizNotu } from '@/lib/ikiz-notu';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT, SATIR, type SekmeProps, useYonetimT } from './ortak';
-import { elleUygulamaVerisi, ikizDisaridaNedeni, ikizDokumu, ikizIstasyonDuzeltmesi, ikizPlatformDuzeltmesi } from './yardimci';
+import { elleUygulamaVerisi, gecmisMetni, ikizDisaridaNedeni, ikizDokumu, ikizIstasyonDuzeltmesi, ikizPlatformDuzeltmesi } from './yardimci';
 
 const DURUM_TON: Record<IkizSatirDurumu, 'info' | 'warning' | 'danger' | 'neutral'> = { uygulanir: 'info', 'fiyat-farki': 'warning', belirsiz: 'danger', zaten: 'neutral' };
 
@@ -359,7 +359,7 @@ function OtoBolumu({ ikiz, neden, iptalNedeni, gonder }: { ikiz: IkizOzeti; nede
         <div className={cn('px-5 py-2.5', NOT)}>
           <p>
             <Badge tone={oto.sonuc.durum === 'uygulandi' ? 'success' : 'warning'}>{oto.sonuc.durum === 'uygulandi' ? t('ikiz.oto.uygulandi') : t('ikiz.oto.uygulanmadi')}</Badge>{' '}
-            {t('ikiz.oto.sonuc', { an: tarihSaat(oto.sonuc.at, dil), kim: oto.sonuc.kim, mesaj: oto.sonuc.mesaj })}
+            {t('ikiz.oto.sonuc', { an: tarihSaat(oto.sonuc.at, dil), kim: oto.sonuc.kim, mesaj: gecmisMetni(oto.sonuc.mesaj, dil) })}
           </p>
           {oto.sonuc.adlar.length > 0 && (
             <details className="mt-1">
