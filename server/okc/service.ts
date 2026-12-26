@@ -16,7 +16,7 @@ import { bekleyenSatisaYazilmaz } from '../services/bekleyen-satis';
 import { gunDegisimSayisi } from '../services/degisim';
 import { orderItems, orderPayments } from '../services/dto';
 import { enqueueDay, flushOutbox } from '../sync/lafmaliyet';
-import { addExternalPayments, assertNoActiveRoom, fiscalHeldQty, freeQty, getOpenDay, loadOrder, mergeSelection, refundExternalPayments, splitActive } from '../services/orders';
+import { addExternalPayments, assertNoActiveRoom, assertNoUnpricedLine, fiscalHeldQty, freeQty, getOpenDay, loadOrder, mergeSelection, refundExternalPayments, splitActive } from '../services/orders';
 import { basketByRate, basketRates, buildBasket, clampPayments, KisimEksikError, type MethodKind } from './basket';
 import { healSectionMap, kisimDurumu, knownSections, rememberCloudSections, unmappedRates } from './kisim';
 import { kisimYokMesaji } from '@shared/okc-kisim';
@@ -247,6 +247,8 @@ export async function sendOrderToDevice(
   // Mağazada bekleyen satış cihaza gitmez (409 `bekleyen_satis`): cihazda ödenip kapanır, bekletme satırı kalırdı. Kilit
   // sepet yazılmadan önce; cihazdan gelen sonuç (`applyResult`) reddedilmez, çekilmiş para kayıtsız kalmasın
   bekleyenSatisaYazilmaz(db, orderId);
+  // Fiyatsız satır mali fişe 0 tutarla girmez (mağaza; 409 `fiyatsiz_satir`)
+  assertNoUnpricedLine(db, order);
   // Oda sayacı çalışırken hesap kapanmaz: cihazda ödenen adisyona sonradan oda ücreti yazılırdı
   assertNoActiveRoom(db, orderId);
   if (!getOpenDay(db)) throw new HttpError(409, ileti('hata.gun.acilmamis'), 'day_closed');

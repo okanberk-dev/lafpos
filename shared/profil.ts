@@ -220,7 +220,8 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * hesaplanır, depo transferi toplamı değiştirmeden iki hareket yazar; bunu bilmeyen derlemeye inen kasa sayımda depodaki
  * malı Mağaza'da sayar, depo bakiyelerini güncellemez, panelin depolu belgeleri kasaya hiç gelmez. 14: deneme bitirilirken
  * mağazanın sayımı ve stoğu korunur (server/services/deneme.ts; 409 `stok_korunuyor`): bu kuralı taşımayan derlemeye
- * inilmez.
+ * inilmez. 15: fiyatı girilmemiş ürün mağazada fiyatsız satılmaz (server/services/orders.ts; 409 `fiyat_yok`): fiyatı yetkili
+ * ya da onayıyla kasiyer yazar; bu kuralı taşımayan derlemeye inilmez.
  *
  * Profili varsayılan olmayan kasa kendi seviyesini veri klasörüne (guncelleme/profil.json; server/lib/surum.ts
  * writeProfilSeviyesi) ve Merkez nabzına (`profilSeviyesi`) yazar, derleme kanala (surum.json `profilSeviyesi`; alan yoksa
@@ -229,7 +230,7 @@ export function kilitliFark(eski: SubeProfili, yeni: SubeProfili): (typeof KILIT
  * Güncelleyicinin kopyası scripts/kasa/windows/kurulum/guncelle.mjs `PROFIL_SEVIYESI` (tests/profil-seviyesi.test.ts
  * eşitliğini denetler)
  */
-export const PROFIL_SEVIYESI = 14;
+export const PROFIL_SEVIYESI = 15;
 
 /** Profil seviyesi (manifestin ve nabzın `profilSeviyesi`, kaydın `seviye`si): pozitif tam sayı değilse 0 */
 export function profilSeviyesi(v: unknown): number {

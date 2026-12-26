@@ -50,6 +50,7 @@ export function ApprovalHost() {
         <Notice key={pending.attempt} tone={pending.error ? 'danger' : 'warn'} icon={<ShieldCheck />} role={pending.error ? 'alert' : undefined}>
           {pending.error ?? pending.message}. {DEMO ? t('onay.demo') : kimGirsin}
         </Notice>
+        {pending.ayrinti && <p className="text-center text-sm font-semibold [overflow-wrap:anywhere]">{pending.ayrinti}</p>}
         {DEMO ? (
           <div className="grid gap-2">
             {demoApprovers().map((u) => (
@@ -68,7 +69,9 @@ export function ApprovalHost() {
                 satışın üstünde de okutmayı bu korumanın kuralı ayırır, satış ekranının dinleyicisi tuşa dokunmaz (useOkuyucu.ts) */}
             <PinKorumasi
               etkin={okuyucu}
-              onOkutma={() => {
+              onOkutma={(o) => {
+                // Fiyatı girilmemiş ürünün onayında okutmayı satış ekranı alır (sıraya koyar, tam okunmayanı yeniden okutur): yazılan PIN kalır
+                if (pending.okutma) return pending.okutma(o);
                 setPin('');
                 toast.warn(t('perakende.pencereAcik'));
               }}

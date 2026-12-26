@@ -55,6 +55,7 @@ import {
 } from './menu';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
 import { degisimdenGecen, REFUND_REWRITE } from '@shared/degisim';
+import { fiyatsizSatir } from '@shared/fiyatsiz-satir';
 import { otherPosCode } from '@shared/odeme-fisi';
 import { cesitliAd, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
 
@@ -128,6 +129,27 @@ function assertNotPlatform(o: OrderRow) {
  */
 function assertNotHidden(t: Tx, p: Pick<typeof schema.products.$inferSelect, 'hidden' | 'name'>) {
   if (p.hidden && kasadaEkAcik('magazaSatis', t)) throw new HttpError(409, cevir('tr', 'hata.gizli_urun', { urun: p.name }), 'gizli_urun', { urun: p.name });
+}
+
+/**
+ * Fiyatı girilmemiş ürün (fiyat 0) mağaza kasasında fiyatsız satılmaz: yeni kalem 409 `fiyat_yok` alır, satış ekranı fiyatı
+ * sorup elle fiyatla (`priceOverride`; `siparis.fiyat` ya da onay PIN'i, denetim kaydıyla) yeniden gönderir. Elle yazılan 0 da
+ * fiyat değildir: verilecek ürünün fiyatı yazılır, sonra indirilir ya da ikram edilir. Kafede açık ürün olduğu gibi yazılır;
+ * platformun fiyatı platformundur. Fiyatlı üründe profil okunmaz
+ */
+function assertPriced(t: Tx, p: Pick<typeof schema.products.$inferSelect, 'name'>, base: number, unit: number, override: number | null | undefined) {
+  if (base > 0 || unit > 0 || (override != null && Math.trunc(override) !== 0) || !kasadaEkAcik('magazaSatis', t)) return;
+  throw new HttpError(409, cevir('tr', 'hata.fiyat_yok', { urun: p.name }), 'fiyat_yok', { urun: p.name });
+}
+
+/**
+ * Fiyatsız satır (0 tutar; bu kuraldan önce eklenmiş ya da kafeyken açılmış satışta kalmış) dururken mağaza satışının ödemesi
+ * alınmaz ve satış kapanmaz (409 `fiyatsiz_satir`): satır silinir, ürün fiyatıyla yeniden eklenir. Hangi satırın ve satışın
+ * sayılmadığı shared/fiyatsiz-satir.ts'te (daha önce ödenmiş satış eskisi gibi sürer)
+ */
+export function assertNoUnpricedLine(t: Tx | DB, o: Pick<OrderRow, 'id' | 'source' | 'platform'>) {
+  const it = fiyatsizSatir({ source: o.source, platform: o.platform, items: orderItems(t, o.id), payments: orderPayments(t, o.id) });
+  if (it && kasadaEkAcik('magazaSatis', t)) throw new HttpError(409, cevir('tr', 'hata.fiyatsiz_satir', { urun: it.name }), 'fiyatsiz_satir', { urun: it.name });
 }
 
 /** Masadaki açık kasa adisyonu koşulu: sitede ödenmiş online (QR) sipariş masada görünür ama masayı tutmaz */
@@ -443,6 +465,7 @@ export function addItems(
     const opts = resolveOptions(sp, line.options ?? [], { lenient: platformPrice, refuseSoldOut: !platformPrice });
     let unit = base + optionsUnitTotal(opts);
     let happy = false;
+    if (!platformPrice) assertPriced(t, p, base, unit, line.priceOverride);
 
     if (line.priceOverride != null && platformPrice) {
       const override = Math.trunc(line.priceOverride);
@@ -542,8 +565,9 @@ export function addItems(
 /**
  * Mağazanın satış ekranı (KP-15a): aynı ürün yeniden okutulunca ya da satırın adedi artırılınca var olan kalemin adedi
  * artar, yeni satır yazılmaz (fişte ve dökümde ürün tek satır). Kalem bugünkü fiyatıyla eklenebilecek gibiyse: iptal,
- * ikram, indirim, not, seçenek, bar fişi, ödeme ve elle fiyat yok, fiyatı ürünün bugünkü fiyatı ve vergisiyle aynı, adet 99'u geçmiyor. Değilse
- * 409 `line_not_mergeable`: ekran aynı ürünü yeni satır olarak ekler (addItems). Adedi azaltmak iptaldir (voidItem; yetkisi
+ * ikram, indirim, not, seçenek, bar fişi, ödeme ve elle fiyat yok, fiyatı ürünün bugünkü fiyatı ve vergisiyle aynı, adet
+ * 99'u geçmiyor. Fiyatı girilmemiş ürünün satırı bu satışta yazılan fiyatla artar: fiyat ve onay her okutmada yeniden
+ * istenmez. Değilse 409 `line_not_mergeable`: ekran aynı ürünü yeni satır olarak ekler (addItems). Adedi azaltmak iptaldir (voidItem; yetkisi
  * ve denetim kaydıyla). Ürün yetkisi, gün ve satış kuralları addItems'la aynı; yalnız mağaza kasasında (uçta kapı).
  * Artış `sentAt`'i yenilemez: onaysız silme süresi (`yanlisOkutma`) satırın ilk eklenişinden işler
  */
@@ -570,7 +594,8 @@ export function increaseItemQty(t: Tx, actor: Actor, fx: Effects, orderId: strin
   if (!p.active) throw conflict(ileti('hata.sold_out', { urun: p.name }), 'sold_out');
   const base = sizePrice(p, normalizeSize(p, it.size));
   // Fiyat ya da vergi sonradan değiştiyse eski satır eski değerleriyle kalır (kural 2): yeni adet yeni satıra
-  if (it.basePrice !== base || it.unitPrice !== base || it.happyHour || it.kdvRate !== p.kdvRate || (it.taxCode ?? null) !== (etkinVergiKodu(p.kdvRate, p.taxCode) ?? null)) throw ayri();
+  const birim = base > 0 ? base : it.unitPrice;
+  if (it.basePrice !== base || it.unitPrice !== birim || birim <= 0 || it.happyHour || it.kdvRate !== p.kdvRate || (it.taxCode ?? null) !== (etkinVergiKodu(p.kdvRate, p.taxCode) ?? null)) throw ayri();
   t.update(schema.orderItems).set({ qty: it.qty + n }).where(eq(schema.orderItems.id, it.id)).run();
   const updated = recalc(t, orderId);
   orderEvents(fx, updated, actor.user.id, 'order.items_added');
@@ -1677,7 +1702,10 @@ export function addPayment(
   assertOpen(o);
   assertPosOrder(o);
   // Kalem iadesinin kalanı yeniden yazması (`ic`) yeni ödeme değildir: bekletme kilidine bakmaz
-  if (!ic) bekleyenSatisaYazilmaz(t, orderId);
+  if (!ic) {
+    bekleyenSatisaYazilmaz(t, orderId);
+    assertNoUnpricedLine(t, o);
+  }
   assertNoActiveRoom(t, orderId);
   assertNoPendingDevice(t, orderId);
   const day = requireOpenDay(t);
@@ -1852,13 +1880,17 @@ export function addPayment(
   return { order: updated, closed, change, amount, share, payment: { id: paymentId, methodName: method.name, amount, tip, ...(kod.reference ? { reference: kod.reference } : {}) } };
 }
 
-/** Ödenecek tutarı sıfır olan (tamamı ikram/iptal) adisyonu kapatır. */
-export function closeOrder(t: Tx, actor: Actor, fx: Effects, orderId: string): OrderRow {
+/**
+ * Ödenecek tutarı sıfır olan (tamamı ikram/iptal) adisyonu kapatır. `ic` iç kullanım (uçlar vermez): kalem iadesi, kapanmış
+ * satışı geri kalan satırlarıyla yeniden kapatır; satır silinemez, fiyatı sorulmaz
+ */
+export function closeOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, ic?: { iade: true }): OrderRow {
   needDirect(actor, 'siparis.al');
   const o = recalc(t, orderId);
   assertOpen(o);
   // Sitede ödenmiş siparişin aşaması sitenin, kapanışı senkronun
   assertPosOrder(o);
+  if (!ic) assertNoUnpricedLine(t, o);
   assertNoActiveRoom(t, orderId);
   if (o.total - o.paid > 0) throw conflict(ileti('hata.due', { tutar: tl(o.total - o.paid) }), 'due');
   closeOrderRow(t, fx, o, actor.user.id);
@@ -2196,7 +2228,7 @@ function refundItemsIc(
   if (after.status === 'acik') {
     // Hiç kalem kalmadıysa sipariş iptal olur (bütünü iade); geriye ücretsiz kalem (ikram) kaldıysa adisyon kapanır
     const anyLeft = orderItems(t, orderId).some((i) => !i.voided);
-    after = anyLeft ? closeOrder(t, actor, fx, orderId) : cancelOrder(t, actor, fx, orderId, note);
+    after = anyLeft ? closeOrder(t, actor, fx, orderId, { iade: true }) : cancelOrder(t, actor, fx, orderId, note);
   }
   // Yeniden kapanan sipariş asıl kapanış anında ve asıl kapatanla kalır (kapananlar listesi ve günün saatleri kaymaz)
   if (after.status === 'kapali' && o.closedAt != null) {

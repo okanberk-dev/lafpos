@@ -5,32 +5,18 @@ Kenya bölümünün 16 Aralık'taki görev tablosu ve dalga listesi (KS01 … KS
 sürümde: `git show dfd8cd85:docs/KALANLAR.md`. Komut ve yollardaki `<SABİT>` yer tutucusu `shared/eski-adlar.ts`'teki o
 sabitin değeriyle doldurulur (eski ad belgede yazılmaz).
 
-Bu dosya, işi başka bir oturumun (ya da başka bir Claude'un) kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
+Bu dosya, işi başka bir oturumun ya da geliştiricinin kaldığı yerden sürdürmesi içindir. Önce `AGENTS.md`'yi
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.110.0 `zebra-her-modeli-tani` dalında, #451).
+Son güncelleme: 26 Aralık 2026 (0.121.0'a kadar her şey ana dalda, #461; 0.122.0 `fiyatsiz-urun` dalında, #463).
 
-## 0. Şu anki durum (24 Aralık 2026)
+## 0. Şu anki durum (26 Aralık 2026)
 
-- **Main ve kanal:** 0.104.0 (#441, 24 Aralık 2026); güncelleme kanalı onu veriyor:
-  `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. 0.94.0 … 0.104.0 (#431 … #441) aşağıdaki "bitti" satırlarında.
-  0.93.0 (#430): Uzaktan'da üye başına şube
-  (docs/07 §4). 0.92.0 ve 0.91.0 (#429): mağazada renk ve beden ayrı
-  satır, İngilizce sözcükle arama. 0.90.0 ve 0.89.0 (#428): mağazada iç depolar, depo
-  transferi, kasanın okuyucusuyla sayım ve stok çıkışı (KP-55b/c). 0.88.0 (#427): şube başına Uzaktan anahtarı, mağazada
-  İngilizce gün sonu metni. 0.87.0 (#426) şunları getirdi: Müşteriler'de borcu olanlar sekmesi ve toplam açık hesap (#423, 0.85.0), vite 6.4.6 ve semver güvenlik
-  yamaları (#424), açık hesap tahsilatında tahsilat fişi ve hesap hareketleri dökümü (#425, 0.86.0), Kenya mağazasının
-  isteğiyle sade fiş (KDV dökümü ve işyeri nüshası kapalı, sağda 4 mm pay; ikisi de ayar) ve uzun müşteri adında taşmayan
-  Kapanan kartları (0.87.0). Önceki squash (#422, 0.84.0) #418 … #422'yi getirdi: Uzaktan'ın mağaza ekranları seçili şubenin dilinde (S-08 2. dilim, 0.81.0), kasa kalanları
-  belgesi (#419, yalnız belge), denetim kaydında gün seçimi, daha eski kayıtlar ve CSV (en çok 92 gün; 0.82.0), kapanan
-  adisyonlarda günler arası (rapor yetkisiyle en çok 31 gün) ve tutarla arama (0.83.0), mağaza stokunda biten, eksi ve az
-  kalan süzgeci ve maliyetsiz CSV (0.84.0). Ara PR'lar (#418 … #421) notla kapandı, dalları uzakta duruyor. Önceki ana
-  dal girişleri: #370, #379, `56972234` (#380 … #413), #414 … #417 (0.80.0, 20 Aralık); ne değiştiği `CHANGELOG.md`'de.
-  Kafe kasasında davranış aynı (her dilimde kafe yanıtları, müşteri ekranı ve kafe fişleri tabanla karşılaştırıldı);
-  kafeler yeni sürümü gün kapalıyken kendiliğinden kurar. İki şubenin kasası Merkez'de "Otomatik"; Tuzla ve Marina ayrı
-  denetlenir (Uzaktan › Merkez'de her kasanın sürümü). Kasa bilgisayarının duvar kâğıdında ortadaki karo DK2'den (#410,
-  yalnız betik) beri L'Af yerine Asil Pos işareti; L'Af şubelerinde de.
+- **Main ve kanal:** 0.121.0 (#461, 26 Aralık 2026); güncelleme kanalı onu veriyor:
+  `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
+  notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
+  "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
 - **Sahibin işi (0.93.0 canlıda):** bildirimleri açık olan telefonda Uzaktan'ı bir kez açmak (bildirimler ondan
   sonra sürer), kişilerin şubelerini Erişim'den seçmek; sahiplikten çıkacak kişi varsa docs/07 §4'teki sırayla (önce rol
   ve şubeleri yazılır, sonra ortam değişkeni değişir).
@@ -38,7 +24,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   `docs/10-DIL.md`). `AGENTS.md` kural 8'e şu cümlenin eklenmesi sahibin onayını bekliyor (o zamana dek kural
   `docs/10-DIL.md`'de): "Ekranın dili giriş yapan kişinindir; kâğıt, müşteri ekranı ve çağrı ekranı şubenin dilinde kalır.
   Modül gövdesinde `t()` yazılmaz; kurallar `docs/10-DIL.md`."
-- **Hediye fişi (M-K8) bitti** (0.95.0, göç yok; docs/09). Panelde özellik kataloğunun `hediyefisi` satırı "var" olacak.
+- **Hediye fişi (M-K8) bitti** (0.95.0, göç yok; docs/09). Panelin özellik kataloğunda da "var".
 - **Çeşitler kasanın listelerinde ayrı satır, bitti** (0.96.0, göç yok; mağazada Raporlar, gün sonu, CSV, patron paneli,
   kapanan siparişler ve Uzaktan; docs/03 §4 "Kasanın kendi listelerinde çeşit").
 - **Kişiye bağlı dilin 2. dilimi (K2) bitti** (0.98.0, göç yok; kafe satışı, ödeme, bar, rezervasyon ve sipariş kutuları;
@@ -116,8 +102,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   2. Soruyu gören kişi doğru yanıtı buluyor mu: 203 dpi etiket 300 dpi kafada üçte iki boyda ve sol üstte çıkar, 300 dpi etiket
      203 dpi kafada taşar.
   3. 300 dpi TSPL yazıcıları (TSC TE300 gibi) hâlâ basılmaz; mağaza böyle bir yazıcı alırsa ayrı iştir.
-- **Zebra'da kâğıt bitince bekleme ve silme, yazıldı** (0.120.0, göç yok; dal `zebra-bekleme-ve-hiz`, #459; docs/05 §3 "Kâğıt
-  bitince beklemek"): yazıcının sayıları izlenir, bellekteki etiketin fiyatı değişince bellek silinir, düzgün çıkmayan etiket
+- **Zebra'da kâğıt bitince bekleme ve silme ana dalda** (0.120.0, göç yok; #459; docs/05 §3 "Kâğıt bitince beklemek"): yazıcının sayıları izlenir, bellekteki etiketin fiyatı değişince bellek silinir, düzgün çıkmayan etiket
   için çareler. **Gerçek Zebra'da hiç denenmedi;** yalnız mağazada görülebilecekler:
   1. Yüz etiketlik işte yedinci etikette rulo biter: neden yazar, sayı durur, rulo takılınca toplam yüz çıkar.
   2. Rulo yokken fiyat değişir: takılınca eski fiyatlı etiket çıkmaz. Basılmakta olan etiket çıkabilir, ekran sayar.
@@ -146,15 +131,14 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
 - **Deneme bitince yalnız deneme satışlarını silen bitiş, yazıldı** (0.111.0, göç yok; dal `sayim-koruyan-bitis`, #453; docs/03
   §4.3 "Stoğu koruyarak bitirme"): uç, önizleme, CSV, gün silmenin düzeltmesi ve geçmişteki düzeltme satırı hazır; penceresi
   0.112.0'da.
-- **"Denemeyi bitir" penceresi mağazada neyin kaldığını ve neyin silindiğini sayılarla gösterir, yazıldı** (0.112.0, göç yok, profil
-  seviyesi 14; dal `deneme-bitir-penceresi`, #455; docs/03 §4.3 "Pencere", "Temiz başlangıç"): kasa stok belgelerinde seviye 4'ü
-  bilir; panel seviye 3 konuştuğu sürece istekler 0.111.0'daki gibidir ve pencere nedenini yazar. Panelin 0.158.0'ı yayında olmadan
-  birleşmez. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir".
-- **Eksik stok belgelerini geri getirme, yazıldı** (0.119.0, göç yok; dal `stok-belgesi-geri-getir`, #456; docs/03 §4k): panelde
+- **"Denemeyi bitir" penceresi mağazada neyin kaldığını ve neyin silindiğini sayılarla gösterir, ana dalda** (0.112.0, göç yok,
+  profil seviyesi 14; #455; docs/03 §4.3 "Pencere", "Temiz başlangıç"): kasa ve panel (0.158.0'dan beri, #628) stok
+  belgelerinde seviye 4 konuşur. Mağazada denenecek: docs/05 "Stok tutan mağazada yalnız deneme satışları silinir".
+- **Eksik stok belgelerini geri getirme ana dalda** (0.119.0, göç yok; #456; docs/03 §4k): panelde
   duran ama kasada olmayan sayım, mal kabul, çıkış ve transfer eski anlarıyla geri gelir; önce önizleme ve yedek, aynı belge iki
-  kez yazılmaz. Yedeğe dönünce kaybolan belge, deneme sürerken de, kırmızı uyarıda yazar. Panel seviye 3 konuştukça pencere
-  "henüz açılmadı" der. Sahte panelle uçtan uca denendi (`e2e/deneme-stoklu.mjs`); gerçek mağaza kasasında denenmedi.
-- **Başı görülmeyen okutma kod sayılmaz, yazıldı** (0.115.1, göç yok; dal `okutma-ve-kucukler`, #458; docs/03 §4j "Başı
+  kez yazılmaz. Yedeğe dönünce kaybolan belge, deneme sürerken de, kırmızı uyarıda yazar. Panel 0.158.0'dan beri
+  bunun için gereken seviye 4'ü konuşur. Sahte panelle uçtan uca denendi (`e2e/deneme-stoklu.mjs`); gerçek mağaza kasasında denenmedi.
+- **Başı görülmeyen okutma kod sayılmaz, ana dalda** (0.115.1, göç yok; #458; docs/03 §4j "Başı
   görülmeyen okutma"): ekran açılırken ilk haneleri kaçan barkodun kalanı aranmaz, sesle ve sözle yeniden istenir. Yanında dar
   telefonda geçmiş günün başlığı ve sayımın kart satırı düğme ve kutuyla çakışmaz, silinen gün bir daha sorulmaz. Mağazanın
   gerçek okuyucusuyla açılışta bir okutma denenecek.
@@ -172,12 +156,17 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
     dili, giriş sayfasının tarihi, kasiyerin rol adı, mağazada geçmeyen sözler ("servis modu", "masalar ve bar"), denemedeki
     kasanın "Canlı" rozeti, isteğin özeti ve ret nedeni (kasanın sözlüğünde `komut.*` ve `sunucu.uzaktanRed.*` hazır).
   - **Açılış ve kurulum (`acilis-kurulum-ingilizce`):** Windows kurulumunun, güncellemenin ve ilk açılışın iletileri.
+- **Mağazada fiyatı girilmemiş ürün fiyatsız satılmaz, yazıldı** (0.122.0, göç yok, profil seviyesi 15; dal `fiyatsiz-urun`, #463;
+  docs/09 "Fiyatı girilmemiş ürün"): sunucu fiyat ister, satış ekranı sorar, o sırada okutulanlar sırasını bekler. Kafede, online
+  ve paket siparişinde fark yok. Mağazada denenecek:
+  1. Gerçek okuyucuyla, ara vermeden on ürün, üçüncüsü fiyatsız: hiçbir okutma kaybolmaz, fiyat kutusuna kod düşmez, okuyucunun
+     Enter'ı pencereyi ve yetkili onayını onaylamaz.
+  2. Sesin duyulduğu: kasiyer ekrana bakmadan okutmayı sürdürürken pencerenin açıldığını fark ediyor mu.
+  3. Fiş yazıcısında ve hediye fişinde elle yazılan fiyatlı satır.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** yukarıdaki iki dilim (AsilPOS Uzaktan; açılış ve kurulum). `docs/10-DIL.md`.
   2. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
-- **Başlanmadı (dalı yok):** `fiyat-sor` (paraya dokunur, bağımsız inceleme); sıra ve kurallar
-  panelin `KALANLAR.md` §0'ında, her dilim başlamadan önce kodla yeniden doğrulanır.
 - **Birleştirme (sahibin 20 Aralık sözü):** ana dala parça parça alınmaz (Vercel'de derleme kotası); dallar zincirde
   bekler, haftalık sınır biterken (ya da sahip "maine gönder" deyince) depo başına tek birleştirme: kasada zincirin ucu tek squash ve `--match-head-commit`.
   Ana oturum yapar. Birbirinin üstüne açılmış PR'larda önceki squash olunca sıradakinde sürüm satırları çakışır: dalın
@@ -225,7 +214,7 @@ Son güncelleme: 25 Aralık 2026 (0.109.0'a kadar her şey ana dalda, #450; 0.11
   ikiz temizliğinde de dokunulmaz.
 - **Sahipte:** Kasa Asistanının beş ortam değeri ve kurulum betiğinin 0.51.0 ile yeniden çalıştırılması (yukarıda); merkez
   penceresi ve ürün kartı logosunun görsel denetimi (MERKEZ-SURUM, LOGO-KART); işletme logosu taslağının onayı (§4;
-  duvar kâğıdında işaretin köşede mi ortada mı duracağı da ona bağlı); GitHub Actions'ın faturalama kilidi (yukarıda).
+  duvar kâğıdında işaretin köşede mi ortada mı duracağı da ona bağlı).
   Kenya'ya özgü olanlar aşağıda, Kenya bölümünün "Hâlâ sahipte"sinde.
 - **Eşik (sahip; lafmaliyet `KALANLAR.md` §0 ve §2, ölçüleriyle):** beş saatlik sayaç %95'e gelmeden koşan iş durdurulur;
   haftalık sayaçta %92–93'te yeni iş başlatılmaz, zincirin ucunda tam CI koşulur ve toplu birleştirme yapılır; yarım iş
@@ -272,7 +261,7 @@ bilinecekler:
 - Önceki gün iadesi panelin `iadeler` bloğunu ister: panel ev ve yaşam perakende şubesinde `iade` özelliğini varsayılan
   açık gönderir, bloğu bilmeyen panel nakit iade kadar sahte kasa açığı gösterirdi. Bu yüzden bu kasa sürümü (0.58.0)
   panelin `iadeler` PR'ından sonra birleşir; o PR Asil yönetim panelinin ana dalında (#460). Profili varsayılan olmayan
-  kasa kendi profil seviyesinden düşük derlemeye inmez: bugün seviye 12 (KS23), Kenya kasası 0.75.0'dan eskiye dönmez.
+  kasa kendi profil seviyesinden düşük derlemeye inmez: bugün seviye 15, Kenya kasası 0.122.0'dan eskiye dönmez.
 
 **Panelde ana dalda:** şube tipi, profil yanıtları ve Yeni şube sihirbazı (KP-2, KP-3, KP-42 … KP-44; göç 0127), iş
 türüne göre ekranlar (KP-10), para birimi sırasının P0 … P12 adımları (P12 #499 ile Kenya kasasının günü kabul ediliyor),
@@ -282,12 +271,9 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
 
 **Açık işler (21 Aralık 2026):**
 
-1. **S-08 Uzaktan'ın dili:** 1. dilim ana dalda (0.80.0): tek mağaza şubesi seçiliyken Uzaktan o şubenin dilinde açılır;
-   kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün listesi, Genel bakış) İngilizce. 2. dilim
-   (Uzaktan yönetimin Menü ve Kasa sekmeleri, pencereleri, açılış aşamaları, sayfa başlığı, şube şeridi, "Çıkış")
-   da ana dalda (0.81.0; #418, 21 Aralık'ta #422'nin squash'ıyla). 3. dilim başlanmadı: dışa aktarılan
-   listelerin sütun adları. Hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım) ve Sürüm kartı hesabın dilinde,
-   seçilmediyse Türkçe. Bilerek Türkçe kalan: asistan, sunucunun yazdığı metinler, "Tümü" ve yalnız Türkiye kafesinde açılan kartlar (`docs/07-UZAKTAN-ERISIM.md`).
+1. **S-08 Uzaktan'ın dili:** ana dalda (0.80.0, 0.81.0, 0.99.0): tek mağaza şubesi seçiliyken Uzaktan o şubenin dilinde
+   açılır; "Tümü", Merkez, İndir, asistan ve indirilen listelerin sütun adları da kişinin dilinde. Hesap ekranları (Ekip, Roller,
+   Erişim, Geçmiş, Hesabım) ve Sürüm kartı hesabın dilinde, seçilmediyse Türkçe. Kalanı §0'daki `uzaktan-ingilizce` diliminde.
 2. **Kasanın İngilizcesinin kalanı (KP-32, KP-33):** kasanın dil dilimleri (KS04, KS07 … KS14, KS17, KS25 … KS28, KS34,
    KS36, KS37) ana dalda, yönetimin kalanı K3'te (0.100.0). Bilerek Türkçe kalan:
    denetim kaydının iletileri (veri), ödeme ve kanal adları, güncelleyicinin kurulum uyarısı, Hata kaydının panoya kopyalanan
@@ -303,9 +289,8 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
    birlikte ertelendi (madde 6). Türkçe mağaza fişinin düzeni kafeninki gibi kaldı (tezgâh, garson, kişi; yeniden
    yazdırınca yazdırma anının tarihi); değişecekse `tests/fixtures/fis-dili-tr.golden.json` bilerek yenilenir (Türkiye
    mağaza fişinin iade kodu ve düzeni sahipte).
-4. **KP-17b değişim ve mağaza kredisi:** sahibin 16 Aralık yetkisiyle önerilen seçildi: açılışta yok, yalnız iade (S-04;
-   gerekçe: az ürünle açılışta iade yeter, kredi muhasebe ve sahtecilik yükü getirir). `magazakredisi` özelliği `sirada`
-   kalır; istenirse iade belgesi + yeni satış ve iade yolu listesine `magaza_kredisi` (kendi defteri).
+4. **Mağaza kredisi (KP-17b):** değişim 0.102.0'dan beri satış ekranında (docs/kenya/iade-tasarim.md §9); kredi başlamadı (S-04;
+   gerekçe: muhasebe ve sahtecilik yükü getirir). `magazakredisi` özelliği `sirada` kalır; istenirse iade belgesi + yeni satış ve iade yolu listesine `magaza_kredisi` (kendi defteri).
 5. **KP-11 Uzaktan'da kasa başına profil:** dilimleri ana dalda (0.65.0, 0.67.0, 0.68.2, 0.74.1, 0.75.0, 0.75.1).
    Bilerek: mağazanın ekleri (perakende satış, iade, stok) Uzaktan'da açılmaz, adisyon ve ürün ekranları salt okunur;
    raporların "Adisyon" sekmesi mağazada da kalır (satışların tek listesi). Kalan (koşula bağlı): ayar farkı aynı yabancı
@@ -364,9 +349,9 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
   bul"unda adet görünür, Ayarlar'da kapatılabilir (varsayılan açık, yalnız mağaza), kör sayımda kapsam dışı ürünün adedi
   gizli kalır. Gerekçe: perakendede müşteri "var mı?" diye sorar; kör sayımın amacı bozulmamalı. Sonucu: KS35
   (0.78.0).
-- S-04 değişim ve mağaza kredisi: sahibin 16 Aralık yetkisiyle önerilen seçildi: açılışta yok, yalnız iade. Gerekçe: az
-  ürünle açılışta iade yeter; kredi muhasebe ve sahtecilik yükü getirir. Sonucu: `magazakredisi` özelliği `sirada`
-  kalır.
+- S-04 değişim ve mağaza kredisi: sahibin 16 Aralık yetkisiyle önerilen seçildi: açılışta yok, yalnız iade. Gerekçe: kredi
+  muhasebe ve sahtecilik yükü getirir. Sonucu: tek akışta değişim 0.102.0'da geldi; mağaza kredisi yok, `magazakredisi`
+  özelliği `sirada` kalır.
 - S-05 muhasebe yazılımı: sahibin 16 Aralık yetkisiyle önerilen seçildi: aylık Excel varsayımıyla ilerlenir. Gerekçe:
   yazılımın adı dış bilgi. Sonucu: panelde KP-50.
 - S-06 sayım cihazı: sahibin 16 Aralık yetkisiyle önerilen seçildi: cihaz seçimi dış bilgi, kodlanmaz. Gerekçe: cihaz
@@ -376,8 +361,8 @@ birleştirmesiyle numune nedeni (#558) ve tedarikçinin ürün dökümünün old
   Türkiye'ye özgü. Sonucu: panelin Kenya şube ayarlarında bilgi kartı "bağlı değil, isteğe bağlı".
 - S-08 Kenya'yı kim yönetecek, raporlar İngilizce mi: sahibin 16 Aralık yetkisiyle önerilen seçildi: kasa ve Uzaktan'ın
   mağaza ekranları şubenin dilinde (KS dalgaları); panel şimdilik Türkçe; Şube sahibi rolü (KP-34) sonra. Gerekçe: sahip
-  panelden yönetiyor, kasa personeli İngilizce. Sonucu: kasanın dil dilimleri ve Uzaktan'ın 1. dilimi ana dalda
-  (0.80.0), 2. dilimi dalda (0.81.0); Yardım'ın İngilizcesi (K-24) koşullu kalır.
+  panelden yönetiyor, kasa personeli İngilizce. Sonucu: kasanın ve Uzaktan'ın dil dilimleri ana dalda; Yardım
+  da İngilizce okunur (0.99.0).
 - S-09 ülkeye göre bordro (PAYE, NSSF, SHIF): sahibin 16 Aralık yetkisiyle önerilen seçildi: şimdi değil; maaş gider
   olarak girilir. Gerekçe: hukuki ayrıntı ve yıllık değişim; muhasebeci hesaplar. Sonucu: İşçilik / ciro ve ay sonu
   tahmini koşullu kalır.
@@ -421,7 +406,7 @@ biçimi geldi (sahibin 20 Aralık eki, tedarikçinin dökümü; panel 0.111.0'da
 canlıya yüklenmesi sahipte.
 
 **Koşula bağlı:** yabancı para birimli bir kafe açılırsa Ürünler, Fiyatlar ve zayi-ikram maliyeti şubenin parasıyla
-(K-23); Kenya personelinin Yardım'ı (K-24; S-08 ve kasanın İngilizcesinden sonra); gerçek katalog yüklenince liste
+(K-23); gerçek katalog yüklenince liste
 boyutunun yeniden ölçülmesi (KP-21b); ikinci yabancı para birimli şube açılınca ayar farkının o şubeleri kendi
 aralarında karşılaştırması (KP-11).
 
@@ -458,24 +443,22 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
 - **Yemek kartı telefondan (YK1):** iki şubede ilk telefon yemek kartı satışında onay penceresi çıkıyor mu, Vazgeç'te
   adisyon açık kalıyor mu, Evet'te ödeme yazılıyor mu (`docs/04-YAZARKASA.md` §10.1). Akış tarayıcıda uçtan uca
   deneniyor (e2e, 13 Aralık: onay penceresi, Vazgeç ve Evet); sahada ilk satış yine bakılmalı.
-- **Yazarkasa fişinin fotoğrafı (GF1):** panel #251 canlıya çıkınca kasada gerçek bir Pavo fişi ve bir Beko Z raporu
-  fotoğrafıyla bir kez denenmeli (WhatsApp Web'den indirilmiş dosya, sürükle-bırak); o zamana dek kart "panel henüz güncel
-  değil" der.
+- **Yazarkasa fişinin fotoğrafı (GF1):** panelin ucu 1 Aralık'tan beri ana dalda (#251); kasada gerçek bir Pavo fişi ve bir Beko Z
+  raporu fotoğrafıyla bir kez denenmeli (WhatsApp Web'den indirilmiş dosya, sürükle-bırak).
 - **Kalın fişler:** gerçek kâğıtta bir kez bakılmalı: ağ yazıcısında ve USB yazıcıda birer deneme fişi ve dolu bir
   adisyon; banka gün sonu kâğıdı Asil yönetim panelinin kâğıt okuyucusuna bir kez okutulmalı.
 - **Uyarı sesleri yalnız bilgisayarın hoparlöründen:** öğe açılıp müşteri ekranı ve kulaklık takılıyken zilin
   bilgisayarın hoparlöründen geldiği, kartta "Uygulandı"; hoparlörü yoksa nedenin okunur olduğu. Gerçek kasa
   bilgisayarında denenmedi.
-- **Açılış ekranı:** Windows'un açılış penceresi (yeşil degrade, `kasa-yazici.ps1`) ile uygulamanın açılış ekranı arasındaki
+- **Açılış ekranı:** Windows'un açılış penceresi (gece zemini, `kasa-yazici.ps1`) ile uygulamanın açılış ekranı arasındaki
   geçiş gerçek kasada bir kez görülmeli.
 - **Kasa açılışı (K5):** gerçek Windows kasasında ve canlı panelle uçtan uca denenmedi. Zincir sahte panelle e2e'de
   deneniyor (`e2e/acilis.mjs`, 12 Aralık: giriş, iki adımlı kod, şube, bağlantıların yazılması ve yeniden başlama, ilk
   personel, internet yokken sonraya bırakma ve sonradan bağlama); sahada kalan gerçek bekçi ve canlı panelin kendisi.
   Kurulum dosyasının menü kipi reddi (MO-51a) Windows CI'da deneniyor (13 Aralık: "bilinmeyen menü kipi" ve "başka
   kurulum sürüyor" çıkışları); gerçek kasa bilgisayarında denenmedi.
-- **Basılı gün sonu rehberi** (`~/Downloads/Gun-Sonu-Rehberi.html`): adımları kasadaki `DAY_CLOSE_STEPS`
-  (`src/pages/cash/DayCloseGuide.tsx`) izlemeli (depoda üreticisi yok). Dosya 4 Aralık'ta panelin E5 işiyle yenilendi;
-  kasanın son adımlarıyla (açık adisyonlar, giderler, üç adımlı gün sonu, yemek kartı toplamı) aynı mı denetlenmedi.
+- **Basılı gün sonu rehberi:** metni `DAY_CLOSE_STEPS`'te (`src/pages/cash/DayCloseGuide.tsx`); üreticisi depoda yok, 4
+  Aralık'taki kopyası artık bulunmuyor. Kafelerde asılı kâğıt varsa bu adımlarla karşılaştırılır, istenirse yeniden üretilir.
 - **Vercel ve Upstash kullanımı:** ekip Vercel'in Pro planında (5 Aralık 2026'da faturalama kaydından okundu); kafeler
   bağlandıktan bir ay sonra Vercel › Usage ve Upstash › Usage bir kez bakılır. Komutların kalemleri
   `docs/07-UZAKTAN-ERISIM.md` §4 "Upstash bütçesi"nde; Uzaktan yönetimi açık kasa bunun üstüne hızlı komut sorusuyla günde
@@ -667,8 +650,8 @@ açılışında bir kez yeniden denenir; panel onaysız mührü 24 saatte zaten 
 
 ## Çalışma kuralları (kısa)
 
-- Her iş ayrı dal ve PR; dal adı `claude/` ile başlamaz; `main`'e doğrudan push yok. CI yeşilse (Actions kilitliyken
-  adımları yerelde, §0) haftalık toplu birleştirmede squash ile birleşir (kurallar `AGENTS.md` › Git).
+- Her iş ayrı dal ve PR; dal adı `claude/` ile başlamaz; `main`'e doğrudan push yok. CI yeşilse
+  squash ile birleşir (kurallar `AGENTS.md` › Git).
 - Commit öncesi `npm run typecheck && npm test`; arayüze dokunduysan `npm run build && npm run e2e`
   (`ASILPOS_E2E_CHROME=/opt/pw-browsers/chromium` bulut ortamında).
 - CI: "denetim" ~8 dk; uçtan uca tarama 22 Aralık 2026'dan beri beş paralel parça ("e2e (…)"), en uzunu ~12 dk. Yeni e2e bölümü

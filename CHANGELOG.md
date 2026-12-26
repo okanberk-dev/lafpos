@@ -4,6 +4,17 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.122.0 (26 Aralık 2026)
+
+- Mağazada fiyatı girilmemiş ürün fiyatsız satılmaz: okutunca, arayınca ya da seçince kasa fiyatını sorar. Yazdığınız fiyat
+  yalnız o satışta geçer; ürünün fiyatını yine Ürünler'den girersiniz.
+- Fiyat değiştirme yetkisi olmayan kasiyerden yetkili PIN'i istenir. Yetkili yoksa Vazgeç'e basın: o ürün eklenmez, öbür
+  ürünlerle satış sürer. Denetim kaydı fiyatı kimin yazdığını ve kimin onayladığını gösterir.
+- Fiyat sorulurken okutmayı sürdürebilirsiniz: okutulanlar fiyat kutusuna yazılmaz, sırasını bekler ve pencere kapanınca satışa
+  eklenir.
+- Ürün aramasında fiyatı olmayan ürünün yanında 0 yerine "Fiyat girilmemiş" yazar.
+- Kafelerde değişiklik yoktur.
+
 ## 0.121.0 (26 Aralık 2026)
 
 - İngilizce seçiliyken mağazanın kasasında Türkçe söz kalmaz: ekranlar, bildirimler, sorular, hata iletileri, kopyalanan

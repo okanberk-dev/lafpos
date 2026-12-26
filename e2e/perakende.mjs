@@ -105,6 +105,12 @@
  *   grup kodu olan satırın penceresinden "Other colours and sizes"; grubun satışta görünen ürünleri niteliği, stok kodu ve
  *   fiyatıyla, tek istekle; seçilen ürün satışa eklenir, satırdaki ürün seçilirse adedi artar; grupsuz üründe düğme yok.
  *
+ * - Fiyatı girilmemiş ürün (T04; `fiyatsizAkisi`, akış koşusunda da): art arda on okutmanın üçüncüsü fiyatsızken pencere açılır,
+ *   kalan okutmalar sırada bekler ve fiyat kutusuna düşmez (45 ms aralıklı okuyucu dahil), okuyucunun Enter'ı pencereyi ve
+ *   yetkili onayını onaylamaz; fiyat ve müdürün PIN'inden sonra hepsi okutuldukları sırayla satırdadır, aynı ürün yeniden
+ *   sorulmaz. Vazgeçince hiçbir şey eklenmez, sıradaki öbür ürünler eklenir. Kasiyer ve müdür, iki dil, 320 px telefon,
+ *   bilgisayar ve dokunmatik kasa bilgisayarı; satış ödenir, denetim kaydında fiyatı yazan ve onaylayan.
+ *
  * - Satışa müşteri (KS15; `musteriAkisi`, akış koşusunda da): seçimsiz (İngilizce) kasada 320 px telefonda ve bilgisayarda
  *   İşlemler › Choose customer; pencere, yeni müşteri formu, boş alanın iletisi, kayıtlı telefonun reddi ve bağlı müşterinin
  *   kartı İngilizce, Türkçe ve damga kartı yok; müşteri tek PATCH isteğiyle (`customerId`) bağlanır, adı başlıkta ve satışın
@@ -1035,6 +1041,7 @@ export async function runPerakende(browser) {
       await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
       await musteriAkisi(browser, server, a, yastik, failures, denetle);
       await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
+      await fiyatsizAkisi(browser, server, a, failures, denetle);
       await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
       await etiketAkisi(browser, server, a, yastik, failures, denetle);
       await etiketZebra(browser, failures, denetle);
@@ -1201,6 +1208,7 @@ export async function runPerakende(browser) {
     await musteriAkisi(browser, server, a, yastik, failures, denetle);
     // Aynı grubun öbür renk ve ebatları (KS16): İngilizce kasada, 320 px telefonda ve bilgisayarda
     await grupAkisi(browser, server, a, { yastik, nevresim }, failures, denetle);
+    await fiyatsizAkisi(browser, server, a, failures, denetle);
     // Müşteri ekranı (KS17): kasiyer Türkçe, ekran şubenin dilinde; "Kasa 2"; 320 px telefonda ve bilgisayarda
     await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
     await etiketAkisi(browser, server, a, yastik, failures, denetle);
@@ -5671,6 +5679,264 @@ async function tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle
     // Sonraki adımların ödeme penceresi bugünkü türlerle (Cash, Card, M-Pesa) kalsın
     await a.call('patron', 'PATCH', `/admin/payment-methods/${hesap.id}`, { active: false }).catch(() => undefined);
   }
+}
+
+/** Fiyat penceresinin iki dildeki metinleri (shared/dil `perakende.*`, `onay.*`) */
+const FIYAT_METNI = {
+  tr: { baslik: 'Fiyatını yazın', birim: 'Birim fiyat, vergi dahil', ekle: 'Satışa ekle', vazgec: 'Vazgeç', yok: 'Fiyat girilmemiş', pin: 'yetkili PIN’i istenir', sirada: (n) => `${n} okutma sırada`, eklenmedi: 'Fiyatı yazılmadı, eklenmedi: ', onay: 'Yetkili onayı', eksik: 'Barkod tam okunmadı. Yeniden okutun', satir: 'Glass Vase satırının fiyatı yok: satırı silin, ürünü yeniden okutup fiyatını yazın' },
+  en: { baslik: 'Enter the price', birim: 'Unit price, tax included', ekle: 'Add to sale', vazgec: 'Cancel', yok: 'No price yet', pin: 'manager’s PIN comes next', sirada: (n) => (n === 1 ? '1 scan waiting' : `${n} scans waiting`), eklenmedi: 'Not added, no price entered: ', onay: 'Manager approval', eksik: 'The barcode was not read in full. Scan it again', satir: 'The Glass Vase line has no price. Remove the line, scan the item again and enter its price' },
+};
+
+/**
+ * Fiyatı girilmemiş ürün (T04): sunucu fiyatsız satmaz, satış ekranı fiyatını sorar. Okutmalar ara verilmeden gönderilir
+ * (gerçek okuyucu hızı): pencere açılırken ve açıkken gelenler kaybolmaz, sırası bozulmaz, fiyata ve PIN'e düşmez
+ */
+async function fiyatsizAkisi(browser, server, a, failures, denetle) {
+  const YASTIK = '6001234500012';
+  const VAZO = '6001234500906';
+  const TABAK = '6001234500913';
+  const KASE = '6001234500920';
+  const KASE_ADI = 'Hand Painted Ceramic Serving Bowl Extra Large With Lid';
+  let vazo, tabak, kase;
+  try {
+    const kat = (await a.call('patron', 'GET', '/admin/menu')).categories.find((c) => c.name === 'Bedding');
+    const urun = (govde) => a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, ...govde });
+    vazo = await urun({ name: 'Glass Vase', price: 0, barcode: VAZO, sku: 'VAS-CLR-01', attributes: [{ name: 'Colour', value: 'Clear' }] });
+    // Uzun ad: 320 px'te pencere ve arama sonucu taşmaz
+    kase = await urun({ name: KASE_ADI, price: 0, barcode: KASE, sku: 'BWL-CER-XL' });
+    tabak = await urun({ name: 'Dinner Plate', price: 45_000, barcode: TABAK });
+  } catch (e) {
+    failures.push(`perakende · fiyatsız ürün · ürünler: ${String(e?.message ?? e).split('\n')[0]}`);
+    return;
+  }
+  for (const [viewport, dil, kim] of [
+    ['kucuk-telefon', 'en', 'kasa'],
+    ['bilgisayar', 'tr', 'kasa'],
+    ['dokunmatik-pc', 'en', 'mudur'],
+  ]) {
+    const m = FIYAT_METNI[dil];
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens[kim], { dil });
+    const where = `perakende · ${viewport} · ${kim} · fiyatsız ürün`;
+    let adim = 'satış';
+    let satis = null;
+    let odendi = false;
+    // Fiyatı sorulan ürünün reddi (409) ve onay isteyen ilk deneme (403) yolun parçasıdır
+    const beklenen = (x) => /^istek (409|403): POST \/api\/orders\/[^/]+\/items$/.test(x) || /^konsol: Failed to load resource: the server responded with a status of (409|403)/.test(x);
+    const tara = async (slug) => {
+      await denetle(page, problems.filter((x) => !beklenen(x)), { viewport, role: kim, ad: `fiyatsız ürün › ${slug}`, sinif: 'satis', slug: `${dil}-fiyatsiz-${slug}` });
+      problems.length = 0;
+    };
+    const pencere = page.getByRole('dialog', { name: m.baslik, exact: true });
+    const fiyat = pencere.locator('output');
+    const yazilan = async () => (await fiyat.innerText()).replace(/\s+/g, ' ').trim();
+    const onay = page.getByRole('dialog', { name: m.onay, exact: true });
+    const kalemler = async () => (await a.call('kasa', 'GET', `/orders/${satis.id}`)).items.filter((i) => !i.voided).map((i) => `${i.qty}× ${i.name} ${i.unitPrice}`);
+    const bekle = async (beklenenler, label) => {
+      const son = await until(async () => (JSON.stringify(await kalemler()) === JSON.stringify(beklenenler) ? true : null), 10_000, label).catch(() => null);
+      if (!son) throw new Error(`${label}: ${JSON.stringify(await kalemler())} (beklenen ${JSON.stringify(beklenenler)})`);
+    };
+    const ELLE_MS = 90;
+    /** Bütün tuşlar kaydırmadan görünür ve en az 44 px: fiyatların çoğu son sıradaki 0'ı ister */
+    const tuslarGorunur = async (ne) => {
+      const kesik = await pencere.evaluate((d) => {
+        const alan = d.querySelector('.scroll-thin').getBoundingClientRect();
+        return [...d.querySelectorAll('[data-numpad-enter] button')].flatMap((b) => {
+          const r = b.getBoundingClientRect();
+          return r.top < alan.top - 0.5 || r.bottom > Math.min(alan.bottom, innerHeight) + 0.5 || r.height < 44 || r.width < 44 ? [`${b.textContent || '⌫'} (${Math.round(r.bottom - alan.bottom)} px taşıyor, ${Math.round(r.width)}×${Math.round(r.height)})`] : [];
+        });
+      });
+      if (kesik.length) failures.push(`${where} · ${ne}: tuşlar kaydırmadan görünmüyor: ${kesik.join(', ')}`);
+    };
+    try {
+      satis = await a.call(kim, 'POST', '/orders', { type: 'tezgah' });
+      await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
+
+      adim = 'on okutma, üçüncüsü fiyatsız';
+      for (const kod of [YASTIK, TABAK, VAZO, YASTIK, TABAK, YASTIK, VAZO, TABAK, YASTIK, YASTIK]) await okut(page, kod);
+      await pencere.waitFor({ timeout: 8000 });
+      await pencere.getByText('Glass Vase', { exact: true }).waitFor({ timeout: 3000 });
+      await pencere.getByText(m.sirada(7)).waitFor({ timeout: 5000 });
+      await bekle(['1× Cotton Pillow 189000', '1× Dinner Plate 45000'], 'pencere açıkken yalnız önceki iki ürün satışta');
+      if ((await pencere.getByText(m.pin).count()) !== (kim === 'kasa' ? 1 : 0)) failures.push(`${where}: yetkili PIN'inin isteneceği ${kim === 'kasa' ? 'söylenmedi' : 'yetkisi olana söylendi'}`);
+      if (!(await pencere.getByRole('button', { name: m.ekle, exact: true }).isDisabled())) failures.push(`${where}: fiyat yazılmadan "${m.ekle}" açık`);
+
+      adim = 'pencere açıkken okutma';
+      const bos = await yazilan();
+      await okut(page, YASTIK, { aralik: 45 });
+      await pencere.getByText(m.sirada(8)).waitFor({ timeout: 5000 });
+      if ((await yazilan()) !== bos) failures.push(`${where}: okutma fiyat kutusuna düştü (${await yazilan()})`);
+      await page.keyboard.type('1160', { delay: ELLE_MS });
+      await okut(page, TABAK);
+      await pencere.getByText(m.sirada(9)).waitFor({ timeout: 5000 });
+      if (!(await pencere.isVisible())) throw new Error('okuyucunun Enter’ı pencereyi onayladı');
+      if ((await yazilan()) !== 'KES1,160') failures.push(`${where}: yazılan fiyat ${await yazilan()} (KES1,160 beklenirdi)`);
+      await tara('pencere');
+
+      adim = 'fiyatı ekle';
+      await page.keyboard.press('Enter');
+      if (kim === 'kasa') {
+        await onay.waitFor({ timeout: 8000 });
+        await pencere.waitFor({ state: 'detached', timeout: 5000 });
+        await onay.getByText('Glass Vase · KES 1,160', { exact: true }).waitFor({ timeout: 5000 });
+        // Onayın dinleyicisi tembel parçada (PinKorumasi): inip kurulsun
+        await page.waitForTimeout(400);
+        const hane = onay.locator('[role="status"]').first();
+        const once = await hane.getAttribute('aria-label');
+        adim = 'onay açıkken okutma';
+        await okut(page, TABAK);
+        await page.waitForTimeout(400);
+        if (!(await onay.isVisible()) || (await hane.getAttribute('aria-label')) !== once) failures.push(`${where}: onay açıkken okutulan ürün PIN'e düştü (${await hane.getAttribute('aria-label')})`);
+        await tara('onay');
+        adim = 'onay açıkken tam okunmayan barkod';
+        await page.keyboard.type(PINS.mudur.slice(0, 2), { delay: ELLE_MS });
+        await page.waitForTimeout(200);
+        const ikiHane = await hane.getAttribute('aria-label');
+        // Okutmanın başı bu dinleyiciye gelmemiş gibi: sayfanın tuş sayacı (index.html `tusKosusu`) ilk tuştan öncesini bildirir
+        await page.evaluate(() => {
+          const an = performance.now();
+          Object.defineProperty(window.__tusKosusu, 'once', { configurable: true, get: () => ({ sayi: 5, bas: an - 25, son: an }), set: () => undefined });
+        });
+        await okut(page, TABAK);
+        await page.getByText(m.eksik).waitFor({ timeout: 5000 });
+        await page.evaluate(() => {
+          delete window.__tusKosusu.once;
+          window.__tusKosusu.once = null;
+        });
+        if ((await hane.getAttribute('aria-label')) !== ikiHane || ikiHane === once) failures.push(`${where}: tam okunmayan barkod yazılan PIN'i değiştirdi (${ikiHane} → ${await hane.getAttribute('aria-label')})`);
+        adim = 'müdürün PIN’i';
+        await page.keyboard.type(PINS.mudur.slice(2), { delay: ELLE_MS });
+        await page.keyboard.press('Enter');
+        await onay.waitFor({ state: 'detached', timeout: 8000 });
+      }
+      adim = 'sıradakiler';
+      const plaka = kim === 'kasa' ? 5 : 4;
+      await bekle(['6× Cotton Pillow 189000', `${plaka}× Dinner Plate 45000`, '2× Glass Vase 116000'], 'okutulanların hepsi satışta, fiyat bir kez soruldu');
+      if (await pencere.count()) throw new Error('aynı ürün için fiyat yeniden soruldu');
+      const odak = await page.evaluate(() => (document.activeElement === document.body ? null : document.activeElement?.tagName));
+      if (!odak) failures.push(`${where}: pencere kapanınca odak satış ekranına dönmedi`);
+      await tara('satirlar');
+
+      adim = 'vazgeç';
+      for (const kod of [KASE, KASE, YASTIK, KASE]) await okut(page, kod);
+      await pencere.waitFor({ timeout: 8000 });
+      await pencere.getByText(m.sirada(3)).waitFor({ timeout: 5000 });
+      await pencere.getByRole('button', { name: m.vazgec, exact: true }).click({ timeout: 5000 });
+      const ekli = ['7× Cotton Pillow 189000', `${plaka}× Dinner Plate 45000`, '2× Glass Vase 116000'];
+      await bekle(ekli, 'vazgeçilen ürün eklenmedi, sıradaki yastık eklendi');
+      await page.getByText(`${m.eklenmedi}${KASE_ADI} × 3`, { exact: true }).waitFor({ timeout: 5000 });
+      if (await pencere.count()) throw new Error('vazgeçilen ürünün sıradaki okutması yeniden sordu');
+
+      adim = 'yeniden okutup Escape';
+      await okut(page, KASE);
+      await pencere.waitFor({ timeout: 8000 });
+      await page.getByText(m.eklenmedi).waitFor({ state: 'detached', timeout: 3000 });
+      await tuslarGorunur('uzun ad');
+      await tara('uzun-ad');
+      await page.keyboard.press('Escape');
+      await pencere.waitFor({ state: 'detached', timeout: 5000 });
+      await bekle(ekli, 'Escape hiçbir şey eklemez');
+
+      adim = 'aramadan seçme';
+      const arama = page.getByRole('searchbox').first();
+      await arama.click({ timeout: 5000 });
+      await page.keyboard.type('serving', { delay: ELLE_MS });
+      const sonuc = page.getByRole('button', { name: /^Hand Painted Ceramic/ }).first();
+      await sonuc.waitFor({ timeout: 8000 });
+      if (!(await sonuc.innerText()).includes(m.yok)) failures.push(`${where}: arama sonucunda "${m.yok}" yazmıyor: ${(await sonuc.innerText()).replace(/\s+/g, ' ')}`);
+      await tara('arama');
+      await sonuc.click();
+      await pencere.waitFor({ timeout: 8000 });
+      if (kim === 'kasa') {
+        // Fiyat yazıldı ama yetkili yok: onaydan vazgeçilince ürün eklenmez, satış sürer
+        await page.keyboard.type('950', { delay: ELLE_MS });
+        await pencere.getByRole('button', { name: m.ekle, exact: true }).click({ timeout: 5000 });
+        await onay.waitFor({ timeout: 8000 });
+        await onay.getByRole('button', { name: m.vazgec, exact: true }).click({ timeout: 5000 });
+        await onay.waitFor({ state: 'detached', timeout: 5000 });
+      } else {
+        await pencere.getByRole('button', { name: m.vazgec, exact: true }).click({ timeout: 5000 });
+      }
+      await okut(page, TABAK);
+      const kalan = ['7× Cotton Pillow 189000', `${plaka + 1}× Dinner Plate 45000`, '2× Glass Vase 116000'];
+      await bekle(kalan, 'fiyatı yazılmayan ürün eklenmedi, sıradaki eklendi');
+
+      adim = 'eski fiyatsız satır';
+      const odemeAl = page.getByRole('button', { name: dil === 'en' ? 'Take payment' : 'Ödeme al', exact: true }).first();
+      const eskiId = `eski-${viewport}`;
+      const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
+      try {
+        const ornek = sqlite.prepare("SELECT * FROM order_items WHERE order_id = ? AND name = 'Glass Vase'").get(satis.id);
+        const eski = { ...ornek, id: eskiId, qty: 1, unit_price: 0, base_price: 0 };
+        sqlite.prepare(`INSERT INTO order_items (${Object.keys(eski).join(', ')}) VALUES (${Object.keys(eski).map((k) => `@${k}`).join(', ')})`).run(eski);
+      } finally {
+        sqlite.close();
+      }
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await odemeAl.click({ timeout: 8000 });
+      // Para istenmeden söylenir: ödeme penceresi açılmaz
+      await page.getByText(m.satir, { exact: true }).waitFor({ timeout: 5000 });
+      if (await page.getByRole('dialog').count()) failures.push(`${where}: fiyatsız satır dururken ödeme penceresi açıldı`);
+      await tara('eski-satir');
+      await page.getByText(m.satir, { exact: true }).waitFor({ state: 'detached', timeout: 15_000 });
+
+      adim = 'istek yoldayken Ödeme al';
+      const od = page.getByRole('dialog', { name: dil === 'en' ? /^Payment · / : /^Ödeme · / });
+      // Yastığın adedi yolda bekletilir; "Ödeme al" o sırada basılır, fiyatsız satır da o sırada silinir
+      let birak;
+      const kapi = new Promise((r) => (birak = r));
+      const adetYolu = `**/api/orders/${satis.id}/items/*/adet`;
+      let yolda = 0;
+      await page.route(adetYolu, async (route) => {
+        yolda++;
+        await kapi;
+        await route.continue();
+      });
+      try {
+        await page.getByRole('button', { name: `${dil === 'en' ? 'Increase' : 'Artır'}: Cotton Pillow`, exact: true }).click({ timeout: 5000 });
+        await until(async () => yolda === 1, 5000, 'adet isteği gitmedi');
+        await odemeAl.click({ timeout: 5000 });
+        await page.waitForTimeout(300);
+        if ((await od.count()) || (await page.getByText(m.satir, { exact: true }).count())) failures.push(`${where}: istek yoldayken basılan "Ödeme al" beklemedi`);
+        await a.call('mudur', 'POST', `/orders/${satis.id}/items/${eskiId}/void`, { reason: 'Fiyat girilecek' });
+        birak();
+        // İstek bitince pencere kendiliğinden açılır: satırların son hâline bakılır, silinen fiyatsız satır tutmaz
+        await od.waitFor({ timeout: 5000 });
+        if (await page.getByText(m.satir, { exact: true }).count()) failures.push(`${where}: silinmiş fiyatsız satır için uyarı çıktı`);
+      } finally {
+        birak();
+        await page.unroute(adetYolu);
+      }
+
+      adim = 'ödeme';
+      const toplam = 8 * 189_000 + (plaka + 1) * 45_000 + 2 * 116_000;
+      await od.getByRole('button', { name: /M-Pesa/ }).first().click({ timeout: 5000 });
+      const kod = od.getByRole('textbox', { name: /M-Pesa/ });
+      await until(() => kod.evaluate((el) => el === document.activeElement), 3000, 'odak M-Pesa kodu alanına gelmedi');
+      await okut(page, { 'kucuk-telefon': 'SLF1Y2A3T4', bilgisayar: 'SLF1Y2A3T5', 'dokunmatik-pc': 'SLF1Y2A3T6' }[viewport]);
+      const kapanan = await until(async () => {
+        const o = await a.call('patron', 'GET', `/orders/${satis.id}`);
+        return o.status === 'kapali' ? o : null;
+      }, 8000, 'satış ödenmedi');
+      odendi = true;
+      if (kapanan.total !== toplam) failures.push(`${where}: satışın toplamı ${kapanan.total} (${toplam} beklenirdi)`);
+
+      adim = 'denetim kaydı';
+      const kayitlar = (await a.call('patron', 'GET', '/admin/audit?limit=100')).filter((x) => x.action === 'item.price_override' && x.orderId === satis.id);
+      if (kayitlar.length !== 1 || kayitlar[0].amount !== 116_000 || !kayitlar[0].message.includes('Glass Vase') || !!kayitlar[0].approverName !== (kim === 'kasa')) failures.push(`${where}: fiyatın denetim kaydı ${JSON.stringify(kayitlar)}`);
+      for (const p of problems.filter((x) => !beklenen(x))) failures.push(`${where}: ${p}`);
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-${viewport}-fiyatsiz-hata.png`) }).catch(() => undefined);
+    } finally {
+      await context.close();
+      if (satis && !odendi) await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
+    }
+  }
+  // Sonraki akışların aramasına ve listelerine karışmasın
+  for (const u of [vazo, kase, tabak]) await a.call('patron', 'PATCH', `/admin/products/${u.id}`, { hidden: true }).catch(() => undefined);
 }
 
 /** İngilizce "öbür renk ve ebatlar" penceresinde kalmaması gereken Türkçe: Türkçe harf ya da pencerenin Türkçe sözcükleri */
