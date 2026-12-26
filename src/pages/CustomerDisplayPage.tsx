@@ -3,9 +3,10 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
 import type { CustomerDisplaySettings, DisplayConfigDTO, DisplayStateDTO } from '@shared/types';
-import { CustomerDisplayView, DISPLAY_DEFAULTS } from '@/components/display/CustomerDisplayView';
+import { CustomerDisplayView, DISPLAY_DEFAULTS, ilkAyar } from '@/components/display/CustomerDisplayView';
 import { get } from '@/lib/api';
 import { DISPLAY_CONFIG_KEY } from '@/lib/bootDark';
+import { varsayilanDil } from '@/lib/dil';
 import { sitesizSayfa } from '@/lib/kimlik';
 import { useTick } from '@/lib/hooks';
 import { useMusteriGorselleri } from '@/lib/musteriGorselleri';
@@ -79,7 +80,10 @@ export default function CustomerDisplayPage() {
   if (config.data) paraEkranProfiliniKur(config.data);
   // Sitesiz kasada (mağaza) ayar gelene dek de L'Affogato'nun sloganı ve logosu görünmez (M-K3)
   const sitesiz = sitesizSayfa();
-  const settings: CustomerDisplaySettings = { ...DISPLAY_DEFAULTS, ...(sitesiz ? { welcomeSubtitle: '' } : {}), ...config.data, ...(params.get('tema') === 'acik' ? { theme: 'porselen' as const } : {}) };
+  // Şubenin dili ayarla gelir (KS17; yalnız Türkçe değilse): bu cihazda seçili dil ekranı değiştirmez. Yerelde saklanan
+  // ayar da taşır: kasaya ulaşılamayan açılış son bilinen dilde. Hiç ayar yokken cihazda bilinen şube dili (yoksa Türkçe)
+  const dil = !config.data ? varsayilanDil() : gecerliDil(config.data.dil) ? config.data.dil : VARSAYILAN_DIL;
+  const settings: CustomerDisplaySettings = { ...ilkAyar(dil, !sitesiz), ...config.data, ...(params.get('tema') === 'acik' ? { theme: 'porselen' as const } : {}) };
   // Sayfanın kendi teması ekranın temasını izler (kaydırma çubuğu, odak): porselen açık, gece ve yeşil koyu
   const forced = settings.theme === 'porselen' ? 'light' : 'dark';
   const setForce = useTheme((s) => s.setForce);
@@ -125,8 +129,5 @@ export default function CustomerDisplayPage() {
 
   // Boştaki görseller (Yönetim › Müşteri ekranı › Ekran görselleri): kimlikler ayarla gelir, görsel bir kez iner
   const images = useMusteriGorselleri(config.data?.images);
-  // Şubenin dili ayarla gelir (KS17; yalnız Türkçe değilse): bu cihazda seçili dil ekranı değiştirmez. Yerelde saklanan
-  // ayar da taşır: kasaya ulaşılamayan açılış son bilinen dilde
-  const dil = gecerliDil(config.data?.dil) ? config.data.dil : VARSAYILAN_DIL;
-  return <CustomerDisplayView className="h-full" state={state} config={settings} businessName={config.data?.businessName || businessName} now={now} images={images} dil={dil} logo={!sitesiz} />;
+  return <CustomerDisplayView className="h-full" state={state} config={settings} businessName={config.data?.businessName || businessName} now={now} images={images} dil={dil} logo={!sitesiz} ayarBekliyor={!config.data} />;
 }

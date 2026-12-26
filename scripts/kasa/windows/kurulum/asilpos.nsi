@@ -95,6 +95,7 @@ Var ESKI_APP ; app → app.eski
 Var ESKI_NODE ; node → node.eski
 Var YENI_APP ; kurulum.gecici\app → app
 Var YENI_NODE ; kurulum.gecici\node → node
+Var DIL ; iletilerin dili: tr, en (DilSec)
 ; İlk kurulum: program klasörü kurulumdan önce yoktu (kasa bilgisayarı modu yalnız o zaman açık başlar)
 Var ILK
 
@@ -110,7 +111,9 @@ Var ILK
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
+; İki dil, dil penceresi yok (DilSec seçer). Türkçe ilk: dil bilinmezse o
 !insertmacro MUI_LANGUAGE "Turkish"
+!insertmacro MUI_LANGUAGE "English"
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=${LANG_TURKISH} "ProductName" "AsilPOS"
@@ -119,6 +122,59 @@ VIAddVersionKey /LANG=${LANG_TURKISH} "FileDescription" "AsilPOS kurulumu"
 VIAddVersionKey /LANG=${LANG_TURKISH} "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=${LANG_TURKISH} "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=${LANG_TURKISH} "LegalCopyright" "L'Affogato"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductName" "AsilPOS"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "CompanyName" "L'Affogato"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "AsilPOS setup"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "L'Affogato"
+
+; Bölümlerin ve kaldırmanın iletileri. .onInit'inkiler burada değil: NSIS dil tablosunu .onInit'ten sonra yeniden seçer
+; ($LANGUAGE orada değişir), o yüzden .onInit iki metinden birini $DIL'e göre gösterir
+LangString ONARIM_BETIGI ${LANG_TURKISH} "Onarım betiği yazılamadı; kurulum sürüyor"
+LangString ONARIM_BETIGI ${LANG_ENGLISH} "The repair script couldn’t be written; the setup continues"
+LangString ONARIM_GOREVI ${LANG_TURKISH} "Onarım görevi kurulamadı (kod $0); kurulum sürüyor"
+LangString ONARIM_GOREVI ${LANG_ENGLISH} "The repair task couldn’t be created (code $0); the setup continues"
+LangString GUN_ACIK ${LANG_TURKISH} "Kasada gün açık. Kurulum sırasında AsilPOS bir dakika kadar kapanır, tabletler o sırada bağlanamaz.$\r$\n$\r$\nYine de şimdi kurulsun mu? Hayır: gün sonundan sonra kurulumu yeniden çalıştırın."
+LangString GUN_ACIK ${LANG_ENGLISH} "The day is open on the till. AsilPOS closes for about a minute during the setup, and tablets can’t connect in the meantime.$\r$\n$\r$\nInstall now anyway? No: run the setup again after end of day."
+LangString GUN_ACIK_BIRAKILDI ${LANG_TURKISH} "Kurulum bırakıldı: kasada gün açık"
+LangString GUN_ACIK_BIRAKILDI ${LANG_ENGLISH} "The setup was stopped: the day is open on the till"
+LangString HAZIRLANIYOR ${LANG_TURKISH} "Yeni sürüm hazırlanıyor"
+LangString HAZIRLANIYOR ${LANG_ENGLISH} "Preparing the new version"
+LangString DURDURULUYOR ${LANG_TURKISH} "Çalışan AsilPOS sunucusu durduruluyor"
+LangString DURDURULUYOR ${LANG_ENGLISH} "Stopping the running AsilPOS server"
+LangString KOPYA_ALINAMADI ${LANG_TURKISH} "Veritabanının kopyası alınamadı ($8). Güncelleme yeni sürümde veritabanını dönüştürebilir.$\r$\n$\r$\nTamam: kopyasız devam et. İptal: güncellemeyi bırak, eski sürüm çalışmaya devam etsin."
+LangString KOPYA_ALINAMADI ${LANG_ENGLISH} "The database couldn’t be copied ($8). The new version may convert the database.$\r$\n$\r$\nOK: continue without a copy. Cancel: stop the update and keep the old version running."
+LangString GUNCELLEME_BIRAKILDI ${LANG_TURKISH} "Güncelleme bırakıldı; eski sürüm çalışıyor"
+LangString GUNCELLEME_BIRAKILDI ${LANG_ENGLISH} "The update was stopped; the old version is running"
+LangString KOPYA ${LANG_TURKISH} "Veritabanının kopyası: $8"
+LangString KOPYA ${LANG_ENGLISH} "Copy of the database: $8"
+LangString KLASOR_YAZILAMADI ${LANG_TURKISH} "Program klasörü yazılamadı (bir program kullanıyor olabilir). Eski sürüm çalışmaya devam ediyor; bilgisayarı yeniden başlatıp kurulumu yeniden çalıştırın."
+LangString KLASOR_YAZILAMADI ${LANG_ENGLISH} "The program folder couldn’t be written (a program may be using it). The old version keeps running; restart the computer and run the setup again."
+LangString YARIDA_KALDI ${LANG_TURKISH} "Kurulum yarıda kaldı; eski sürüm çalışıyor"
+LangString YARIDA_KALDI ${LANG_ENGLISH} "The setup was interrupted; the old version is running"
+LangString SUNUCU_GOREVI ${LANG_TURKISH} "Sunucu görevi oluşturulamadı (kod $0). Kurulumu yönetici olarak yeniden çalıştırın."
+LangString SUNUCU_GOREVI ${LANG_ENGLISH} "The server task couldn’t be created (code $0). Run the setup again as administrator."
+LangString KISAYOLLAR ${LANG_TURKISH} "Kısayollar yazılıyor"
+LangString KISAYOLLAR ${LANG_ENGLISH} "Writing the shortcuts"
+LangString KISAYOL_YAZILAMADI ${LANG_TURKISH} "Kısayollar yazılamadı (kod $0). Başlat menüsündekiler AsilPOS açılınca yeniden denenir; masaüstü ve Başlangıç için kurulumu yeniden çalıştırın."
+LangString KISAYOL_YAZILAMADI ${LANG_ENGLISH} "The shortcuts couldn’t be written (code $0). The Start menu ones are tried again when AsilPOS starts; run the setup again for the desktop and startup ones."
+LangString KASA_MODU ${LANG_TURKISH} "Kasa bilgisayarı modu açık başlayacak (yeni kurulum)"
+LangString KASA_MODU ${LANG_ENGLISH} "Till computer mode will start switched on (new installation)"
+LangString SURUM_BAKILACAK ${LANG_TURKISH} "Yeni sürüm var mı diye bakılacak"
+LangString SURUM_BAKILACAK ${LANG_ENGLISH} "AsilPOS will check for a new version"
+LangString BASLATILIYOR ${LANG_TURKISH} "AsilPOS sunucusu başlatılıyor"
+LangString BASLATILIYOR ${LANG_ENGLISH} "Starting the AsilPOS server"
+LangString ACILMASI_BEKLENIYOR ${LANG_TURKISH} "Yeni sürümün açılması bekleniyor (derleme ${BUILD})"
+LangString ACILMASI_BEKLENIYOR ${LANG_ENGLISH} "Waiting for the new version to start (build ${BUILD})"
+LangString CALISIYOR ${LANG_TURKISH} "AsilPOS ${VERSION} çalışıyor"
+LangString CALISIYOR ${LANG_ENGLISH} "AsilPOS ${VERSION} is running"
+LangString ACILMADI ${LANG_TURKISH} "Sunucu iki dakikada açılmadı; kasa ekranı açılınca bekler. Açılmazsa Başlat › AsilPOS › Sunucu günlüğü"
+LangString ACILMADI ${LANG_ENGLISH} "The server didn’t start within two minutes; the till screen waits for it. If it doesn’t start, the server log is under Start › AsilPOS"
+LangString MOD_GERI ${LANG_TURKISH} "Kasa bilgisayarı modu geri alınıyor"
+LangString MOD_GERI ${LANG_ENGLISH} "Restoring the settings from before till computer mode"
+LangString KALDIRILDI ${LANG_TURKISH} "AsilPOS kaldırıldı. Veriler ve yedekler silinmedi: $DATA"
+LangString KALDIRILDI ${LANG_ENGLISH} "AsilPOS was removed. Data and backups weren’t deleted: $DATA"
 
 !macro Run CMD
   nsExec::ExecToLog `${CMD}`
@@ -129,10 +185,66 @@ VIAddVersionKey /LANG=${LANG_TURKISH} "LegalCopyright" "L'Affogato"
   FileWriteUTF16LE $9 `${TEXT}$\r$\n`
 !macroend
 
+; Kurulumun dili (26 Aralık 2026), siteden kurulumla aynı kural (web-kurucu.ps1 KasaDili): kurulu kasada (program ya da veri
+; klasörü duruyor) kasanın dili; bekçi onu app\dil.txt'ye, sunucu veri klasöründe guncelleme\profil.json'a yazar. İkisi de
+; yoksa, okunamazsa ya da eskiyse Türkçe, bugünkü gibi. Hiç kurulmamış bilgisayarda Windows'un görüntü dili: Türkçe değilse
+; İngilizce. Soru, bekleme ve çıkış kodu değişmez
+Function DilSec
+  StrCpy $DIL "tr"
+  SetShellVarContext all
+  ClearErrors
+  FileOpen $9 "$PROGRAMFILES64\LafPOS\app\dil.txt" r
+  ${IfNot} ${Errors}
+    FileRead $9 $1
+    FileClose $9
+    StrCpy $1 $1 2
+    ${If} $1 == "en"
+      StrCpy $DIL "en"
+    ${EndIf}
+  ${EndIf}
+  ${If} $DIL == "tr"
+    ClearErrors
+    FileOpen $9 "$APPDATA\LafPOS\guncelleme\profil.json" r
+    ${IfNot} ${Errors}
+      ; Tek satır, boşluksuz (server/lib/surum.ts JSON.stringify): "dil":"en" aranır
+      FileRead $9 $1
+      FileClose $9
+      StrCpy $2 0
+      ${Do}
+        StrCpy $3 $1 10 $2
+        ${If} $3 == '"dil":"en"'
+          StrCpy $DIL "en"
+        ${EndIf}
+        IntOp $2 $2 + 1
+      ${LoopUntil} $3 == ""
+    ${EndIf}
+  ${EndIf}
+  ${IfNot} ${FileExists} "$PROGRAMFILES64\LafPOS\app\*.*"
+  ${AndIfNot} ${FileExists} "$APPDATA\LafPOS\*.*"
+    System::Call 'kernel32::GetUserDefaultUILanguage() i .r1'
+    IntOp $1 $1 & 0x3FF ; ana dil; 31 Türkçe, 0 okunamadı
+    ${If} $1 <> 0
+    ${AndIf} $1 <> 31
+      StrCpy $DIL "en"
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  ${If} $DIL == "en"
+    StrCpy $LANGUAGE ${LANG_ENGLISH}
+  ${Else}
+    StrCpy $LANGUAGE ${LANG_TURKISH}
+  ${EndIf}
+FunctionEnd
+
 Function .onInit
+  Call DilSec
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
-    MessageBox MB_ICONSTOP "AsilPOS 64 bit Windows 10 ya da 11 ister." /SD IDOK
+    ${If} $DIL == "en"
+      MessageBox MB_ICONSTOP "AsilPOS needs 64-bit Windows 10 or 11." /SD IDOK
+    ${Else}
+      MessageBox MB_ICONSTOP "AsilPOS 64 bit Windows 10 ya da 11 ister." /SD IDOK
+    ${EndIf}
     Abort
   ${EndIf}
   SetShellVarContext all
@@ -160,7 +272,11 @@ Function .onInit
   ${AndIf} $0 = 183 ; ERROR_ALREADY_EXISTS: kilit vardı, tutan var mı
     System::Call 'kernel32::WaitForSingleObject(p r1, i 0) i .r2'
     ${If} $2 = 258 ; WAIT_TIMEOUT: başka kurulum sürüyor (0 ya da 128: kilit bizim)
-      MessageBox MB_ICONINFORMATION "Bu bilgisayarda başka bir AsilPOS kurulumu sürüyor; bu kurulum bir şey değiştirmedi. O bitince gerekirse bu dosyayı yeniden çalıştırın." /SD IDOK
+      ${If} $DIL == "en"
+        MessageBox MB_ICONINFORMATION "Another AsilPOS setup is running on this computer; this setup didn’t change anything. When it finishes, run this file again if needed." /SD IDOK
+      ${Else}
+        MessageBox MB_ICONINFORMATION "Bu bilgisayarda başka bir AsilPOS kurulumu sürüyor; bu kurulum bir şey değiştirmedi. O bitince gerekirse bu dosyayı yeniden çalıştırın." /SD IDOK
+      ${EndIf}
       SetErrorLevel ${KOD_KURULUM_SURUYOR}
       Abort
     ${EndIf}
@@ -174,7 +290,11 @@ Function .onInit
     Pop $0
     Pop $1
     ${If} $0 == ${KOD_YENISI_KURULU}
-      MessageBox MB_ICONINFORMATION "Bu bilgisayarda daha yeni bir AsilPOS kurulu; bir şey yapmanız gerekmez." /SD IDOK
+      ${If} $DIL == "en"
+        MessageBox MB_ICONINFORMATION "This computer already has a newer AsilPOS; you don’t need to do anything." /SD IDOK
+      ${Else}
+        MessageBox MB_ICONINFORMATION "Bu bilgisayarda daha yeni bir AsilPOS kurulu; bir şey yapmanız gerekmez." /SD IDOK
+      ${EndIf}
       SetErrorLevel ${KOD_YENISI_KURULU}
       Abort
     ${EndIf}
@@ -189,7 +309,11 @@ Function .onInit
     Pop $0
     Pop $1
     ${If} $0 == ${KOD_MENU_KIPI}
-      MessageBox MB_ICONEXCLAMATION "Bu kasa menüyü Asil yönetim panelinden alıyor; bu kurulum dosyasındaki AsilPOS ${VERSION} bunu bilmiyor. Menü bozulmasın diye kurulmadı, kurulu sürüm çalışmaya devam ediyor.$\r$\n$\r$\nDaha yeni bir kurulum dosyası kullanın (AsilPOS Uzaktan › İndir)." /SD IDOK
+      ${If} $DIL == "en"
+        MessageBox MB_ICONEXCLAMATION "This till gets its product list from the Asil admin panel; AsilPOS ${VERSION} in this setup file can’t do that. It wasn’t installed, so the list stays correct, and the installed version keeps running.$\r$\n$\r$\nUse a newer setup file (AsilPOS Uzaktan › Download)." /SD IDOK
+      ${Else}
+        MessageBox MB_ICONEXCLAMATION "Bu kasa menüyü Asil yönetim panelinden alıyor; bu kurulum dosyasındaki AsilPOS ${VERSION} bunu bilmiyor. Menü bozulmasın diye kurulmadı, kurulu sürüm çalışmaya devam ediyor.$\r$\n$\r$\nDaha yeni bir kurulum dosyası kullanın (AsilPOS Uzaktan › İndir)." /SD IDOK
+      ${EndIf}
       SetErrorLevel ${KOD_MENU_KIPI}
       Abort
     ${EndIf}
@@ -203,7 +327,11 @@ Function .onInit
     Pop $0
     Pop $1
     ${If} $0 == ${KOD_PROFIL}
-      MessageBox MB_ICONEXCLAMATION "Bu kasanın şube profili (ülke, para birimi, vergi) var; bu kurulum dosyasındaki AsilPOS ${VERSION} onu bilmiyor. Tutarlar ve vergi yanlış görünmesin diye kurulmadı, kurulu sürüm çalışmaya devam ediyor.$\r$\n$\r$\nDaha yeni bir kurulum dosyası kullanın (AsilPOS Uzaktan › İndir)." /SD IDOK
+      ${If} $DIL == "en"
+        MessageBox MB_ICONEXCLAMATION "This till has a branch profile (country, currency, tax); AsilPOS ${VERSION} in this setup file doesn’t support it. It wasn’t installed, so amounts and tax stay correct, and the installed version keeps running.$\r$\n$\r$\nUse a newer setup file (AsilPOS Uzaktan › Download)." /SD IDOK
+      ${Else}
+        MessageBox MB_ICONEXCLAMATION "Bu kasanın şube profili (ülke, para birimi, vergi) var; bu kurulum dosyasındaki AsilPOS ${VERSION} onu bilmiyor. Tutarlar ve vergi yanlış görünmesin diye kurulmadı, kurulu sürüm çalışmaya devam ediyor.$\r$\n$\r$\nDaha yeni bir kurulum dosyası kullanın (AsilPOS Uzaktan › İndir)." /SD IDOK
+      ${EndIf}
       SetErrorLevel ${KOD_PROFIL}
       Abort
     ${EndIf}
@@ -280,7 +408,7 @@ Function OnarimKur
   File "/oname=$INSTDIR\kurulum-onarim.ps1" "${STAGE}${SEP}onarim${SEP}kurulum-onarim.ps1"
   SetOverwrite on
   ${If} ${Errors}
-    DetailPrint "Onarım betiği yazılamadı; kurulum sürüyor"
+    DetailPrint "$(ONARIM_BETIGI)"
     Return
   ${EndIf}
   FileOpen $9 "$PLUGINSDIR\onarim.xml" w
@@ -313,7 +441,7 @@ Function OnarimKur
   FileClose $9
   !insertmacro Run '"$SYSDIR\schtasks.exe" /Create /TN "${ONARIM}" /XML "$PLUGINSDIR\onarim.xml" /RU SYSTEM /F'
   ${If} $0 != 0
-    DetailPrint "Onarım görevi kurulamadı (kod $0); kurulum sürüyor"
+    DetailPrint "$(ONARIM_GOREVI)"
   ${EndIf}
 FunctionEnd
 
@@ -380,14 +508,14 @@ Section "AsilPOS sunucusu ve kasa ekranı" SecMain
   Pop $0
   Pop $1
   ${If} $0 == ${KOD_GUN_ACIK}
-    MessageBox MB_YESNO|MB_ICONEXCLAMATION "Kasada gün açık. Kurulum sırasında AsilPOS bir dakika kadar kapanır, tabletler o sırada bağlanamaz.$\r$\n$\r$\nYine de şimdi kurulsun mu? Hayır: gün sonundan sonra kurulumu yeniden çalıştırın." /SD IDNO IDYES gun_devam
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION "$(GUN_ACIK)" /SD IDNO IDYES gun_devam
     SetErrorLevel ${KOD_GUN_ACIK}
-    Abort "Kurulum bırakıldı: kasada gün açık"
+    Abort "$(GUN_ACIK_BIRAKILDI)"
     gun_devam:
   ${EndIf}
 
   ; Yeni sürüm önce yan klasöre açılır (sunucu o sırada çalışmaya devam eder); eskisiyle yer değiştirmesi aşağıda
-  DetailPrint "Yeni sürüm hazırlanıyor"
+  DetailPrint "$(HAZIRLANIYOR)"
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\kurulum.gecici"
   SetOutPath "$INSTDIR\kurulum.gecici"
@@ -396,7 +524,7 @@ Section "AsilPOS sunucusu ve kasa ekranı" SecMain
 
   ; Güncellemede çalışan sunucuyu durdur: dosyalar kilitli kalmasın, veritabanı kopyası tutarlı olsun. Önce görev
   ; kapatılır, yoksa beş dakikalık güvence tetiği kurulum sürerken eski sürümü yeniden başlatabilir
-  DetailPrint "Çalışan AsilPOS sunucusu durduruluyor"
+  DetailPrint "$(DURDURULUYOR)"
   ; Önce onarım görevi (KK1): görev kapalıyken elektrik kesilirse açılışta o açar
   Call OnarimKur
   !insertmacro Run '"$SYSDIR\schtasks.exe" /Change /TN "${TASK}" /DISABLE'
@@ -419,12 +547,12 @@ Section "AsilPOS sunucusu ve kasa ekranı" SecMain
     ${EndIf}
     ${If} ${Errors}
     ${OrIfNot} ${FileExists} "$8"
-      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Veritabanının kopyası alınamadı ($8). Güncelleme yeni sürümde veritabanını dönüştürebilir.$\r$\n$\r$\nTamam: kopyasız devam et. İptal: güncellemeyi bırak, eski sürüm çalışmaya devam etsin." /SD IDCANCEL IDOK backup_skip
+      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(KOPYA_ALINAMADI)" /SD IDCANCEL IDOK backup_skip
       Call GeriAl
-      Abort "Güncelleme bırakıldı; eski sürüm çalışıyor"
+      Abort "$(GUNCELLEME_BIRAKILDI)"
       backup_skip:
     ${Else}
-      DetailPrint "Veritabanının kopyası: $8"
+      DetailPrint "$(KOPYA)"
     ${EndIf}
   ${EndIf}
 
@@ -446,8 +574,8 @@ Section "AsilPOS sunucusu ve kasa ekranı" SecMain
   !insertmacro Tasi "$INSTDIR\kurulum.gecici\node" "$INSTDIR\node" $YENI_NODE
   ${If} $R8 != 0
     Call GeriAl
-    MessageBox MB_ICONSTOP "Program klasörü yazılamadı (bir program kullanıyor olabilir). Eski sürüm çalışmaya devam ediyor; bilgisayarı yeniden başlatıp kurulumu yeniden çalıştırın." /SD IDOK
-    Abort "Kurulum yarıda kaldı; eski sürüm çalışıyor"
+    MessageBox MB_ICONSTOP "$(KLASOR_YAZILAMADI)" /SD IDOK
+    Abort "$(YARIDA_KALDI)"
   ${EndIf}
   ; Yer değiştirme tamam: bundan sonra yarıda kalırsa yeni sürüm yerinde kalır, yalnız sunucu yeniden açılır (kök
   ; dosyaları yeni bekçi açılışta yeniler, kurulum-yenile.mjs)
@@ -510,7 +638,7 @@ Section "AsilPOS sunucusu ve kasa ekranı" SecMain
   FileClose $9
   !insertmacro Run '"$SYSDIR\schtasks.exe" /Create /TN "${TASK}" /XML "$PLUGINSDIR\gorev.xml" /RU SYSTEM /F'
   ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION "Sunucu görevi oluşturulamadı (kod $0). Kurulumu yönetici olarak yeniden çalıştırın." /SD IDOK
+    MessageBox MB_ICONEXCLAMATION "$(SUNUCU_GOREVI)" /SD IDOK
     ; Eski görev kaldıysa yeniden açılır (yeni dosyalarla çalışır)
     !insertmacro Run '"$SYSDIR\schtasks.exe" /Change /TN "${TASK}" /ENABLE'
   ${EndIf}
@@ -571,11 +699,11 @@ SectionEnd
 ; shortcutSpec), aynı betikle (kisayollar.ps1 -Kur); siteden kurulum da bunu çalıştırır. Kasa kısayolları konsolsuz
 ; kasa programını açar (kasa-yazici.ps1 -Ac)
 Section "-Kisayollar ve sunucu" SecSon
-  DetailPrint "Kısayollar yazılıyor"
+  DetailPrint "$(KISAYOLLAR)"
   nsExec::ExecToLog '"$INSTDIR\node\node.exe" "$INSTDIR\app\kurulum-yenile.mjs" kisayollar --gruplar "$GRUPLAR"'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION "Kısayollar yazılamadı (kod $0). Başlat menüsündekiler AsilPOS açılınca yeniden denenir; masaüstü ve Başlangıç için kurulumu yeniden çalıştırın." /SD IDOK
+    MessageBox MB_ICONEXCLAMATION "$(KISAYOL_YAZILAMADI)" /SD IDOK
   ${EndIf}
 
   ; Kasa bilgisayarı modu (Yönetim › Ayarlar ve yedek; docs/05-KASA-BILGISAYARI.md §10): yalnız ilk kurulumda modu açan
@@ -588,7 +716,7 @@ Section "-Kisayollar ve sunucu" SecSon
     ${IfNot} ${Errors}
       FileWrite $9 '{"by":"kurulum"}'
       FileClose $9
-      DetailPrint "Kasa bilgisayarı modu açık başlayacak (yeni kurulum)"
+      DetailPrint "$(KASA_MODU)"
     ${EndIf}
   ${EndIf}
 
@@ -596,7 +724,7 @@ Section "-Kisayollar ve sunucu" SecSon
   ; {at, by, simdi}). Bekçi açılışta alır, kanala hemen sorar (iki dakika beklemez); daha yeni sürüm varsa indirir ve
   ; yalnız gün kapalıyken kurar (simdi hep false: gün açıkken kurdurmaz). ayarlar.env'de otomatik güncelleme kapalıysa
   ; bekçi bu isteği yok sayar (bekci.mjs). at: Unix ms (FILETIME 100 ns, 1601'den)
-  DetailPrint "Yeni sürüm var mı diye bakılacak"
+  DetailPrint "$(SURUM_BAKILACAK)"
   CreateDirectory "$DATA\guncelleme"
   System::Call 'kernel32::GetSystemTimeAsFileTime(*l .r1)'
   System::Int64Op $1 - 116444736000000000
@@ -612,22 +740,22 @@ Section "-Kisayollar ve sunucu" SecSon
     Rename "$DATA\guncelleme\istek.json.tmp" "$DATA\guncelleme\istek.json"
   ${EndIf}
 
-  DetailPrint "AsilPOS sunucusu başlatılıyor"
+  DetailPrint "$(BASLATILIYOR)"
   !insertmacro Run '"$SYSDIR\schtasks.exe" /Run /TN "${TASK}"'
   ; Görev yeniden kuruldu ve açık: onarım görevi gereksiz (KK1)
   Call OnarimSil
   ; Sunucunun bu sürümle (ya da kurulumun isteğiyle hemen gelen daha yenisiyle) açıldığı beklenir (siteden kurulumla
   ; aynı; en çok 2 dakika): kasa ekranı yeni sürümle açılır
-  DetailPrint "Yeni sürümün açılması bekleniyor (derleme ${BUILD})"
+  DetailPrint "$(ACILMASI_BEKLENIYOR)"
   nsExec::ExecToStack '"${PS}" -NoProfile -ExecutionPolicy Bypass -Command "for ($$i = 0; $$i -lt 120; $$i++) { try { if ([long](Invoke-RestMethod -UseBasicParsing -TimeoutSec 2 -Uri http://127.0.0.1:${PORT}/api/health).build -ge ${BUILD}) { exit 0 } } catch { }; Start-Sleep -Seconds 1 }; exit 1"'
   Pop $0
   Pop $1
   ${If} $0 == 0
-    DetailPrint "AsilPOS ${VERSION} çalışıyor"
+    DetailPrint "$(CALISIYOR)"
   ${Else}
     ; Pencere iletiyle açık kalır; kasa ekranı kapatınca açılır ve sunucuyu bekler
     SetAutoClose false
-    DetailPrint "Sunucu iki dakikada açılmadı; kasa ekranı açılınca bekler. Açılmazsa Başlat › AsilPOS › Sunucu günlüğü"
+    DetailPrint "$(ACILMADI)"
   ${EndIf}
 SectionEnd
 
@@ -639,6 +767,19 @@ FunctionEnd
 Function un.onInit
   SetShellVarContext all
   StrCpy $DATA "$APPDATA\LafPOS"
+  ; Kaldırmanın dili: kurulu kasanın dili (app\dil.txt; yoksa ya da okunamazsa Türkçe)
+  StrCpy $LANGUAGE ${LANG_TURKISH}
+  ClearErrors
+  FileOpen $9 "$INSTDIR\app\dil.txt" r
+  ${IfNot} ${Errors}
+    FileRead $9 $1
+    FileClose $9
+    StrCpy $1 $1 2
+    ${If} $1 == "en"
+      StrCpy $LANGUAGE ${LANG_ENGLISH}
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
 FunctionEnd
 
 Section "Uninstall"
@@ -657,7 +798,7 @@ Section "Uninstall"
   ; duvar kâğıdı, ekran koruyucusu, bildirimleri...): uygulama silinmeden önce, bekçiler durduktan sonra. Uygulanmadıysa
   ; betik bir şey yapmaz. Veriler ve kullanıcının dosyaları silinmez
   ${If} ${FileExists} "$INSTDIR\app\kasa-bilgisayari.ps1"
-    DetailPrint "Kasa bilgisayarı modu geri alınıyor"
+    DetailPrint "$(MOD_GERI)"
     nsExec::ExecToLog '"${PS}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\app\kasa-bilgisayari.ps1" -GeriAl -Veri "$DATA"'
     Pop $0
   ${EndIf}
@@ -691,5 +832,5 @@ Section "Uninstall"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "${UNINST_KEY}"
 
-  MessageBox MB_ICONINFORMATION "AsilPOS kaldırıldı. Veriler ve yedekler silinmedi: $DATA" /SD IDOK
+  MessageBox MB_ICONINFORMATION "$(KALDIRILDI)" /SD IDOK
 SectionEnd

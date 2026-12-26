@@ -6,6 +6,7 @@ import { tr } from '@shared/dil';
 import { gerekenProfilSeviyesi, PROFIL_SEVIYESI, profilEngeli, profilEngeliNotu, profilOku, profilSeviyesi, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import { type DonusKasasi, donusDenetimleri, donusEngeli, kalmaEngeli, type SurumKaydi, surumListesiOku, uzaktanSurumBilgisi } from '@shared/surum-donusu';
 import { type Harness, startApp } from './harness';
+import { nsiTurkcesi } from './kurulum-metni';
 
 /**
  * Profil seviyesi (KP-4 ikinci parça; docs/03-ENTEGRASYON.md §4f "Şube profilini bilmeyen sürüme inilmez"): profili
@@ -120,6 +121,13 @@ describe('kanal ve güncelleyici: derleme profil seviyesini söyler', () => {
       expect(readProfil(home)).toBe(0);
       yaz(JSON.stringify({ seviye: 3, at: 'x' }));
       expect(readProfil(home)).toBe(3);
+      // Şubenin dili (docs/10-DIL.md) aynı dosyada: seviye kuralı onu görmez, tanımadığı dilde de durmaz
+      yaz(JSON.stringify({ seviye: 3, dil: 'en', at: 'x' }));
+      expect(readProfil(home)).toBe(3);
+      yaz(JSON.stringify({ seviye: 3, dil: { x: 1 } }));
+      expect(readProfil(home)).toBe(3);
+      yaz(JSON.stringify({ dil: 'en' }));
+      expect(readProfil(home)).toBe(0);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -282,7 +290,7 @@ describe('Merkez: profili uygulayamayan son sürüm dükkâna gönderilmez', () 
 
 describe('kurulum dosyaları da sorar', () => {
   it('asilpos.nsi: derleme profil seviyesini alır, veri klasöründeki kaydı okur, düşük seviyede kurmadan çıkar (menü kipinden sonra)', () => {
-    const nsi = read('scripts/kasa/windows/kurulum/asilpos.nsi');
+    const nsi = nsiTurkcesi(read('scripts/kasa/windows/kurulum/asilpos.nsi'));
     expect(nsi).toContain('!ifndef PROFIL_SEVIYESI');
     expect(nsi).toContain('!define KOD_PROFIL 8');
     expect(nsi).toContain('${If} ${FileExists} "$DATA\\guncelleme\\profil.json"');
@@ -394,10 +402,31 @@ describe('sunucu: profil seviyesi veri klasörüne yazılır, profil varsayılan
     try {
       expect(pp.profilHaber(KE)).toBe('bekliyor');
       await bekle();
-      expect(JSON.parse(readFileSync(dosya(), 'utf8'))).toMatchObject({ seviye: PROFIL_SEVIYESI });
+      const ham = readFileSync(dosya(), 'utf8');
+      expect(JSON.parse(ham)).toMatchObject({ seviye: PROFIL_SEVIYESI });
+      // Bekleyen profilin dili uygulanınca yazılır; değişmeyen kayıt yeniden yazılmaz
+      expect(JSON.parse(ham)).not.toHaveProperty('dil');
+      await bekle();
+      pp.profilSeviyesiDosyasi();
+      expect(readFileSync(dosya(), 'utf8')).toBe(ham);
     } finally {
       client.db.update(client.schema.businessDays).set({ closedAt: Date.now() }).run();
     }
+  });
+
+  it('uygulanan profilin dili Türkçe değilse dosyada `dil` var; Türkçe dilli profilde alan hiç yok', async () => {
+    const pp = await import('../server/sync/panel-profil');
+    pp.profilHaber(KE);
+    await bekle();
+    const ham = readFileSync(dosya(), 'utf8');
+    expect(ham).toMatch(new RegExp(`^\\{"seviye":${PROFIL_SEVIYESI},"dil":"en","at":"[^"]+"\\}\\n$`));
+    // Yalnız dil değişince de yeniden yazılır (seviye aynı); alan kalkar, dosyanın eski biçimi
+    expect(pp.profilHaber({ ...KE, dil: 'tr' })).toBe('uygulandi');
+    await bekle();
+    expect(readFileSync(dosya(), 'utf8')).toMatch(new RegExp(`^\\{"seviye":${PROFIL_SEVIYESI},"at":"[^"]+"\\}\\n$`));
+    expect(pp.profilHaber(KE)).toBe('uygulandi');
+    await bekle();
+    expect(JSON.parse(readFileSync(dosya(), 'utf8'))).toMatchObject({ seviye: PROFIL_SEVIYESI, dil: 'en' });
   });
 
   it('kayıt yazılamazsa (disk) sunucu durmaz', async () => {

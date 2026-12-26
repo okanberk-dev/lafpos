@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { tr } from '@shared/dil';
 import { ALAN_ADI, ESKI_URUN_ADI, KURULUM_KLASORU, SUNUCU_GOREVI } from '@shared/eski-adlar';
+import { nsiTurkcesi, turkcesi } from './kurulum-metni';
 
 /**
  * Masaüstü programı (sahibin isteği, 27 Kasım 2026: "exe olarak kurulu bilgisayarda ve bu tamamen bir program olacak
@@ -643,7 +644,7 @@ describe('kurulumlar aynı programı kurar: tek kısayol listesi', () => {
   });
 
   it('kurulum dosyası aynı anda tek çalışır (siteden kurulumla aynı kilit); kurulu sürüm daha yeniyse kurmaz', () => {
-    const nsi = read(`${K}asilpos.nsi`);
+    const nsi = nsiTurkcesi(read(`${K}asilpos.nsi`));
     const web = read(`${K}web-kurucu.ps1`);
     const init = between(nsi, 'Function .onInit', 'FunctionEnd');
     // Kilidin adı siteden kurulumunkiyle aynı
@@ -684,7 +685,7 @@ describe('kurulumlar aynı programı kurar: tek kısayol listesi', () => {
   });
 
   it('kurulum dosyası yarıda kalırsa eski sürüm ve sunucusu geri gelir: her hata yolu ve .onInstFailed; geri alma bayraklarla', () => {
-    const nsi = read(`${K}asilpos.nsi`);
+    const nsi = nsiTurkcesi(read(`${K}asilpos.nsi`));
     const main = between(nsi, 'Section "AsilPOS sunucusu ve kasa ekranı" SecMain', 'SectionEnd');
     expect(between(nsi, 'Function .onInstFailed', 'FunctionEnd')).toContain('Call GeriAl');
     const geriAl = between(nsi, 'Function GeriAl', 'FunctionEnd');
@@ -738,7 +739,7 @@ describe('kurulumlar aynı programı kurar: tek kısayol listesi', () => {
   });
 
   it('siteden kurulumun CI anahtarları yalnız bu bilgisayardaki kanalı kabul eder; sessizde soru sorulmaz', () => {
-    const web = read(`${K}web-kurucu.ps1`);
+    const web = turkcesi(read(`${K}web-kurucu.ps1`));
     const line = /^if \(\[string\]\$env:ASILPOS_KUR_KANAL -match '([^']+)'\)/m.exec(web)![1]!;
     const re = new RegExp(line);
     expect(re.test('http://127.0.0.1:8765/guncelleme/')).toBe(true);
@@ -954,12 +955,18 @@ describe('Windows CI: önceki sürümden güncelleme ve kasa penceresi (ci-kurul
       'if (kodE3 !== KOD_YENISI_KURULU) fail(',
       "await kurmadi('eski derlemeli kurulum dosyası', onceE3);",
       "checkUninstalled('önceki sürümün kaldırıcısı');",
+      // Kurulumların dili: kilit tutulurken iletileri okunur, hiçbir şey kurulmaz
+      "['boş bilgisayar, İngilizce Windows'",
+      "['dil kaydı yarım'",
       'kur(BU_EXE);',
       // Kurulumun güncelleme isteği bekçiye ulaşır (otomatik güncelleme kapalı: yok sayılır)
       "sunucuGunlugu().includes('kurulumun güncelleme isteği yok sayıldı')",
       "'elle güncellemeden sonra sunucu açılmadı'",
+      // Dil sonradan gelir ve kayıt bozulur: bekçi yeniden başlamadan alır
+      "await dilDegisti('İngilizce kasa', PROFIL_EN, true);",
+      "await dilDegisti('kayıt yarım yazılmış', PROFIL_EN.slice(0, 20), false);",
       "checkUninstalled('bu sürümün kaldırıcısı');",
-      "ASILPOS_KUR_SESSIZ: '1'",
+      "ASILPOS_KUR_SESSIZ: '1', ...ekEnv",
       'compareInstalls(exeDurum, webDurum);',
       // Çalışan kasanın üzerine (kasa penceresi açık), görevin dışında çalışan sunucuyla, klasör başka programda açıkken
       'const f4 = await siteden();',
@@ -973,11 +980,11 @@ describe('Windows CI: önceki sürümden güncelleme ve kasa penceresi (ci-kurul
       'tutan.kill();',
       "await sitedenTamam(f5b, ",
       // Başka kurulum sürerken (kilit tutulurken) ve bilinmeyen menü kipinde kurulum dosyası kurmadan çıkar
-      "`$m = New-Object System.Threading.Mutex($false, '${KURULUM_KILIDI}');",
+      'const birakF5d = await kilitTut();',
       'const kodKilit = kurKod(BU_EXE);',
       'if (kodKilit !== KOD_KURULUM_SURUYOR) fail(',
       "await kurmadi('başka kurulum sürerken kurulum dosyası', onceF5d);",
-      'kilitSureci.kill();',
+      'await birakF5d();',
       "{ kip: 'gelecek-kip', bekleyen: null, seviye: 1 }",
       "{ kip: 'site', bekleyen: 'gelecek-kip', seviye: 1 }",
       "{ kip: 'panel', bekleyen: null, seviye: 999 }",
@@ -996,6 +1003,10 @@ describe('Windows CI: önceki sürümden güncelleme ve kasa penceresi (ci-kurul
     const at = order.map((t) => ci.indexOf(t));
     expect(at.every((i) => i > 0), JSON.stringify(order.filter((_, i) => at[i]! <= 0))).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
+    // Kilit başka bir süreçte, iki kurulumun kilidiyle aynı adla tutulur; süreç kapanınca bırakılır
+    const kilit = between(ci, 'async function kilitTut() {', '\n}');
+    expect(kilit).toContain("`$m = New-Object System.Threading.Mutex($false, '${KURULUM_KILIDI}');");
+    expect(kilit).toContain('kilitSureci.kill();');
     // Güncelleme kanalı baştan yerel (kurulumun isteği sitenin kanalına gitmesin), önceki sürüm kurulmadan önce
     expect(ci.indexOf('writeFileSync(ENV_FILE, ')).toBeLessThan(ci.indexOf('kur(ONCEKI_EXE);'));
     // Önceki sürüm (modu bilen son sürüm) kafedeki gibi var olan program klasörüne kurulur: ilk kurulum sayılmaz, kasa

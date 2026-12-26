@@ -120,7 +120,10 @@ const DAR_PARCALAR: readonly [RegExp, string][] = [
   [/^uyari\.parca\.goc\.[^:]+:kalan$/, '((?: ve \\d+ değişiklik daha)?)'],
   [/^sunucu\.ikiz\.[^:]+:yedek$/, '((?: \\([^()]*\\))?)'],
   [/^sunucu\.panelFiyat\.[^:]+:simdi$/, '((?: \\(sitede şimdi [^()]*\\))?)'],
+  [/^sunucu\.panelFiyat\.siteDegerKod:kod$/, '([A-Za-z][\\w.]*)'],
   [/^sunucu\.panelFiyat\.[^:]+:kod$/, '(\\d+)'],
+  // Kalemin kimliği tek sözcüktür ve rakam taşır: adı "kalem"le başlayan ürün çevrilmez
+  [/^sunucu\.kayit\.kalemNo:id$/, '((?=\\S*\\d)[\\w-]+)'],
   [/^sunucu\.panelFiyat\.[^:]+:anahtar$/, '([A-Z][A-Z0-9_]*)'],
   [/^sunucu\.panelFiyat\.[^:]+:site$/, '([^\\s()]+)'],
   // Ağ hatasının nedeni ayraçla biter: panelin "Siteye ulaşılamadı (HTTP 500); …" cümlesi bu kalıba uymaz
@@ -185,6 +188,7 @@ const BIRLESIK: readonly [RegExp, string, string?][] = [
   [/^sunucu\.uzaktanSonuc\.paneleYazildi\w+:site$/, 'uyari.parca.siteyeDe.'],
   [/^sunucu\.fiyatSatiri\.\w+:sabit$/, 'uyari.parca.fiyatSabit.'],
   [/^sunucu\.panelFiyat\.\w+:simdi$/, 'uyari.parca.sitedeSimdi.'],
+  [/^sunucu\.panelFiyat\.siteDeger:alan$/, 'uyari.parca.siteAlani.'],
   [/^sunucu\.surum\.gocGeriAlinamaz:ayrinti$/, 'uyari.parca.goc.'],
   [/^uyari\.parca\.goc\.[^:]+:neden$/, 'uyari.parca.gocNeden.'],
   [/^uyari\.parca\.goc\.[^:]+:kalan$/, 'uyari.parca.gocKalan.'],
@@ -263,6 +267,7 @@ const BILINEN: readonly [RegExp, RegExp, string?][] = [
   [/^uyari\.(?:gunGitmedi|gunKurulamadi|gunZ):gun$/, /^uyari\.(?:gun|gunZ)$/],
   [/^uyari\.islemKoduTekrar:yer$/, /^islemKodu\.yer\./],
   [/^uyari\.parca\.hesap\.dil:dil$/, /^uyari\.(?:dilTurkce|varsayilan)$/],
+  [/^uyari\.parca\.etiketAyar\.yazici:ad$/, /^uyari\.adsizYazici$/],
   [/^uyari\.parca\.tutar\.kategori:ad(?:Eski|Yeni)$/, /^uyari\.bilinmeyenKategori$/],
   [/^uyari\.parca\.tutar\.yer:yer(?:Eski|Yeni)$|^komut\.parca\.urun\.yer\w*:(?:deger|eski|yeni)$/, /^uyari\.(?:kategoriYeri|bilinmeyenIstasyon|degisti)$/],
 ];

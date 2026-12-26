@@ -130,6 +130,12 @@ foreach ($k in $items) {
       # Internet kisayolu (.url): tarayicida acilan adres ve simge
       if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
       Set-Content -LiteralPath $yol -Value @('[InternetShortcut]', ('URL=' + [string]$k.url), ('IconFile=' + [string]$k.ikonDosyasi), 'IconIndex=0') -Encoding ASCII
+      # Dili degisen kasada (26 Ara 2026) onceki dildeki adi silinir
+      foreach ($onceki in @($k.eski)) {
+        if (-not $onceki) { continue }
+        $eskiYol = Join-Path $kok ([string]$onceki)
+        if ($eskiYol -ne $yol -and (Test-Path -LiteralPath $eskiYol)) { Remove-Item -LiteralPath $eskiYol -Force }
+      }
       continue
     }
     if (-not (Test-Path -LiteralPath ([string]$k.hedef))) { throw ('hedef yok: ' + $k.hedef) }

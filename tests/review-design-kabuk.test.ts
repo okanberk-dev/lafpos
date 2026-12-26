@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { environmentManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ilkKurulumSuruyor } from '../src/lib/ilkKurulum';
 import { remoteAutoEnters, type RemoteSetup, remoteSignOutFor } from '../src/lib/remote';
 import { upstashFetch } from './fake-upstash';
 import { REDIS_ONEKI, VERCEL_ALANI } from '@shared/eski-adlar';
@@ -92,7 +93,21 @@ describe('giriş ve kilit ekranı', () => {
   });
 
   it('"Kasa sunucusuna ulaşılamıyor" hata sürerken yeniden sorar (kaynak)', () => {
-    expect(page).toMatch(/queryKey: \['login-info'\],[\s\S]{0,500}refetchInterval: \(q\) => \(q\.state\.status === 'error' \? 5000 : false\),/);
+    expect(page).toMatch(/queryKey: \['login-info'\],[\s\S]{0,800}refetchInterval: \(q\) => \(q\.state\.status === 'error' \|\| ilkKurulumSuruyor\(q\.state\.data\) \? 5000 : false\),/);
+  });
+
+  it('kurulum kodu beklerken dil gelene dek yeniden sorar; öbür kasada tek yanıt yeter', () => {
+    expect(ilkKurulumSuruyor(undefined)).toBe(false);
+    // Türkçe kafe: yanıtta ne kod ne dil
+    expect(ilkKurulumSuruyor({})).toBe(false);
+    expect(ilkKurulumSuruyor({ kodBekliyor: true })).toBe(true);
+    // Dil geldi (kod dosyası dursa da) ya da kod panele verildi
+    expect(ilkKurulumSuruyor({ kodBekliyor: true, dil: 'en' })).toBe(false);
+    expect(ilkKurulumSuruyor({ dil: 'en' })).toBe(false);
+    // Yazılan PIN sorgudan bağımsız: yanıt gelince ne silinir ne gizlenir
+    const tuslar = page.slice(page.indexOf('const submit = async'));
+    expect(page.match(/setPin\(/g)!.length).toBe(tuslar.match(/setPin\(/g)!.length);
+    expect(tuslar).not.toContain('useEffect(');
   });
 
   it('kilit ekranında yalnız oturum açılır: giriş türü seçimi ve mesai yok (kaynak)', () => {

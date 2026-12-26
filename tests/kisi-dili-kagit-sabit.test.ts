@@ -53,6 +53,8 @@ describe('müşterinin gördüğü ekranlar', () => {
     const ayar = { theme: 'porselen', welcomeTitle: '', welcomeSubtitle: '', thanksTitle: '', messages: [], images: [], qrUrl: '', qrLabel: '', showClock: false, showOptions: true, businessName: 'Deneme' };
     expect(await ikiKisi('CustomerDisplayPage', [[['display-config'], ayar]])).toContain('Hoş geldiniz');
     expect(await ikiKisi('CustomerDisplayPage', [[['display-config'], { ...ayar, dil: 'en' }]])).toContain('Welcome');
+    // Ayar daha gelmeden: cihazda bilinen şube dili (burada yok, Türkçe); kişinin dili yine sorulmaz
+    expect(await ikiKisi('CustomerDisplayPage')).not.toContain('Welcome');
   });
 
   it('müşteri ekranına giden adisyon: gönderilmemiş ve gönderilmiş satırın şeker ve kavrumu şubenin dilinde', () => {
@@ -109,12 +111,14 @@ describe('kâğıdın ve müşteri ekranlarının kaynağı kişinin dilini içe
   // Şubenin dilini alıp metni kuran yardımcılar serbest (`sayfaDiliniGeriVer` sayfadan çıkarken çalışır); ekranın ve kişinin
   // dilini okuyanlar yasak
   const SERBEST = new Set(['fisDili', 'cevir', 'buyuk', 'gecerliDil', 'VARSAYILAN_DIL', 'dilEtiketi', 'Dil', 'DilAnahtari', 'Degerler', 'sayfaDiliniGeriVer']);
+  // Ayarı daha gelmemiş müşteri ekranı cihazda saklanan şube dilini okur (kişinin ya da cihazın seçimini değil)
+  const DOSYADA_SERBEST: Record<string, string[]> = { 'src/pages/CustomerDisplayPage.tsx': ['varsayilanDil'] };
   it.each(['src/lib/print.tsx', 'src/pages/CustomerDisplayPage.tsx', 'src/pages/PickupBoardPage.tsx', 'src/components/display/CustomerDisplayView.tsx', 'shared/kasa-raporu-metni.ts'])('%s', (dosya) => {
     const kaynak = readFileSync(new URL(`../${dosya}`, import.meta.url), 'utf8');
     for (const m of kaynak.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'([^']+)'/g)) {
       if (!/(^|\/)dil(\/|$|\.)/.test(m[2]!)) continue;
       const adlar = m[1]!.split(',').map((s) => s.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]!).filter(Boolean);
-      expect(adlar.filter((a) => !SERBEST.has(a)), m[2]).toEqual([]);
+      expect(adlar.filter((a) => !SERBEST.has(a) && !DOSYADA_SERBEST[dosya]?.includes(a)), m[2]).toEqual([]);
     }
     expect(kaynak).not.toMatch(/import\s+\*\s+as\s+\w+\s+from\s+'[^']*\/dil|\buse(Dil|DilDegeri|T)\(|\betkinDil|\bkisiDili/);
   });

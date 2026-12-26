@@ -585,7 +585,8 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
   etiketinin barkodu 5 mm, ürün etiketininki 6,5 mm. Toplu eklenen ürünler kasanın kategori sırasıyla, sonra
   kategorideki ürün sırasıyla dizilir ve basılır.
 - **Etiketin içeriği (0.124.0):** Etiket bas ekranındaki kart, yalnız ayar yetkisi olana. Her etiketin kendi anahtarları
-  var; varsayılanla her etiket 0.123.0'dakinin bayt bayt aynısıdır.
+  var; varsayılanla, kuruşsuz fiyatlarda her etiket 0.123.0'dakinin bayt bayt aynısıdır (kuruşlu şilin fiyatında yüzde bir puan
+  farklı çıkabilir; panel ve ürün formu öyle fiyat kabul etmez).
 
   | Satır | Ürün etiketi | İndirim etiketi |
   |---|---|---|
@@ -1092,6 +1093,13 @@ geçici kopyada yazılıp asıl adına kopyalanır (`kisayollar.ps1`, `web-kuruc
 dosyası hâlâ GitHub'dan (depo özel). Siteden doğrudan `.exe` vermek için iki yol var, ikisi de sahibin bir anahtar
 eklemesini ister: Vercel'de GitHub'ın salt okunur anahtarıyla sürüm dosyasının kısa ömürlü adresine yönlendiren bir uç ya
 da CI'ın dosyayı herkese açık Blob deposuna yüklemesi. Bugün siteden kurulum aynı programı kurduğu için gerekmez.
+
+**Kurulumun ve kısayolların dili (26 Aralık 2026).** İngilizce şubede Başlat menüsündeki adlar ("AsilPOS settings", "Restart
+server", "Server log", "Till preparation", "Setup notes", "AsilPOS (in browser)"), açılış penceresi, kasa hazırlığının
+soruları, iki kurulumun ve kaldırıcıların iletileri ve kurulum notları (`app\README-EN.txt`) İngilizcedir. Dil şubeyle gelir
+(kurulum kodunun yanıtı); bekçi onu birkaç saniyede alır ve kısayolları yeniden yazar, sunucu yeniden başlamaz. Türkçe
+kasada dosyalar, adlar ve iletiler aynıdır. "AsilPOS Kasa" ve "AsilPOS'u kaldır" iki dilde de bu adla durur. Eski sürüme
+dönülen İngilizce kasada eski sürüm Türkçe adları da yazar; yeni sürüm gelince silinir. Kural: `docs/10-DIL.md` §3.
 
 **Siteden kurulum çalışan kasada (28 Kasım 2026 düzeltmesi).** Sahibin kasasında `AsilPOS-Kur.cmd` "Çalışan AsilPOS
 sunucusu durduruluyor, AsilPOS kuruluyor" dedikten sonra "Kurulum yarıda kaldı: The process cannot access the file

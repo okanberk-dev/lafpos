@@ -6360,6 +6360,9 @@ export const tr = {
   'sunucu.ayarAdi.remoteControl': 'Uzaktan yönetim',
   'sunucu.kayit.secenekGrubu': 'seçenek grubu',
   'sunucu.kayit.urun': 'ürün',
+  // Adı gelmeyen panel kalemi (atlanan kalemler listesi)
+  'sunucu.kayit.adsizKalem': 'adsız kalem',
+  'sunucu.kayit.kalemNo': 'kalem {id}',
   'sunucu.yer.site': "laffogato.net'in panelinde",
   'sunucu.yer.panel': 'Asil yönetim panelinde (Ürünler)',
   'sunucu.yer.ikisi': "laffogato.net'in panelinde ya da Asil yönetim panelinde (Ürünler)",
@@ -10301,6 +10304,19 @@ export const tr = {
   'sunucu.panelFiyat.imza': 'Site isteği reddetti (imza: iki projedeki {anahtar} aynı mı, sunucu saatleri doğru mu?); fiyat değişmedi.',
   'sunucu.panelFiyat.cokBuyuk': 'Site isteği çok büyük buldu; fiyat değişmedi.',
   'sunucu.panelFiyat.tamamlanamadi': 'İşlem tamamlanamadı',
+  // Sitenin kendi iletisi yazıldığı gibi kalır; alanın adı panelin sözü ya da sitenin alan kodudur
+  'sunucu.panelFiyat.siteRed': 'Site kabul etmedi: {ileti}; fiyat değişmedi.',
+  'sunucu.panelFiyat.siteDeger': 'Site değeri kabul etmedi ({alan}); fiyat değişmedi.',
+  'sunucu.panelFiyat.siteDegerKod': 'Site değeri kabul etmedi ({kod}); fiyat değişmedi.',
+  'uyari.parca.siteAlani.mFiyati': "M fiyatı 0'dan büyük, kuruşu tam ve sitenin üst sınırının altında olmalı",
+  'uyari.parca.siteAlani.lFiyati': 'L fiyatı kuruşu tam ve sitenin üst sınırının altında olmalı',
+  'uyari.parca.siteAlani.menuDurumu': 'menü durumu',
+  'uyari.parca.siteAlani.kullanici': 'kullanıcı adı',
+  'uyari.parca.siteAlani.kimlik': 'kalem kimliği',
+  'uyari.parca.siteAlani.bos': 'gönderilecek değişiklik yok',
+  'uyari.parca.siteAlani.govde': 'istek gövdesi',
+  'uyari.parca.siteAlani.beklenen': 'beklenen değer',
+  'uyari.parca.siteAlani.gecersiz': 'geçersiz alan',
   'sunucu.panelFiyat.sabitlendi': "{neden} ({adlar} bugünkü fiyatında sabitlendi; fiyatı değişmedi, Fiyatlar › Sabitleme'den geri alınabilir)",
   'sunucu.panelFiyat.sabitlendiKesik': '{neden} ({adlar} bugünkü fiyatında sabitlendi',
   'uyari.parca.sitedeSimdi.fiyat': ' (sitede şimdi {tutar})',
@@ -10380,6 +10396,8 @@ export const tr = {
   'sunucu.paketEsleme.yok': 'Yerel kopyaya bağlı paket eşlemesi yoktu; hiçbir şey değişmedi',
 
   // Etiket yazıcısının ayar satırı: değişen alanlar virgülle, ilkinin baş harfi büyük (server/services/etiket-yazici.ts)
+  // Adı okunmayan etiket yazıcısı
+  'uyari.adsizYazici': 'USB yazıcı',
   'uyari.parca.etiketAyar.yazici': 'Etiket yazıcısı: {ad}',
   'uyari.parca.etiketAyar.kaldirildi': 'Etiket yazıcısı seçimi kaldırıldı',
   'uyari.parca.etiketAyar.rulo': 'etiket boyu {rulo} mm',

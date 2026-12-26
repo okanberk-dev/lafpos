@@ -99,6 +99,9 @@ export async function stageApp({ appDir, webDir, build: buildNo, commit, root = 
   // hazırlığı (Başlat menüsü) ve kısayol yenileyici (bekçi). Kasa kısayolunun kendisi aşağıda kök dosyalarla gelir;
   // app\'e ayrıca konan kopyasını #144'ten beri okuyan yoktu (inceleme, 23 Kas 2026)
   for (const [from, to] of KASA_LAUNCHER) writeFileSync(join(appDir, to), readFileSync(join(HERE, from), 'utf8').replace(/\r?\n/g, '\r\n'));
+  // Kurulum notlarının İngilizcesi: İngilizce şubenin "Setup notes" kısayolu açar (kurulum-yenile.mjs). Kök dosya değil:
+  // Türkçe kasanın kurulum klasörü değişmez. Eski Not Defteri UTF-8'i BOM'la tanır
+  writeFileSync(join(appDir, 'README-EN.txt'), `\uFEFF${readFileSync(join(HERE, 'README-EN.txt'), 'utf8').replace(/\r?\n/g, '\r\n')}`);
   // Kurulum klasörünün kök dosyaları (kurulumdakinin aynısı, web-kurucu.mjs shellFiles): bekçi açılışta farklı olanları
   // yerine koyar (kurulum-yenile.mjs). Kaldırma betiği yalnız siteden kurulumun: yalnız kurulumda zaten varsa yenilenir
   // (IF_PRESENT_ROOT_FILES; ad değişikliğinden sonra yeni adlı kısayolları da silsin)

@@ -6,6 +6,7 @@ import { ESKI_URUN_ADI } from '@shared/eski-adlar';
 import { ASILPOS_ISARET, ASILPOS_KARO } from '../src/lib/imza';
 import { etkinSaatler, KASA_BILGISAYARI_OGELERI, type KasaBilgisayariOgesi, KULLANICI_OGELERI, MAKINE_OGELERI, ogeVarsayilani } from '@shared/kasa-bilgisayari';
 import { type Harness, startApp } from './harness';
+import { turkcesi } from './kurulum-metni';
 
 /**
  * Kasa bilgisayarı modu (28 Kasım 2026, sahibin isteği: "PC'yi doğrudan AsilPOS sürümüne geçir; ana masaüstü ekranını
@@ -562,7 +563,7 @@ describe('kurulumlar, kaldırıcılar, paket', () => {
   });
 
   it('siteden kurulum da yalnız ilk kurulumda; kaldırıcısı önce geri alır, sessiz kipte sormaz', () => {
-    const w = read(`${K}web-kurucu.ps1`);
+    const w = turkcesi(read(`${K}web-kurucu.ps1`));
     const ilk = w.indexOf('$IlkKurulum = -not (Test-Path -LiteralPath $Kur)');
     expect(ilk).toBeGreaterThan(0);
     expect(ilk).toBeLessThan(w.indexOf('if (-not (Test-Path -LiteralPath $Kur)) { New-Item -ItemType Directory -Path $Kur | Out-Null }'));
@@ -570,7 +571,7 @@ describe('kurulumlar, kaldırıcılar, paket', () => {
     expect(isaret).toBeGreaterThan(w.indexOf('if ($IlkKurulum) {'));
     expect(isaret).toBeLessThan(w.indexOf("Adim 'AsilPOS sunucusu başlatılıyor'"));
     expect(w.match(/yeni-kurulum\.json/g)).toHaveLength(1);
-    const k = read(`${K}web-kaldir.ps1`);
+    const k = turkcesi(read(`${K}web-kaldir.ps1`));
     expect(k).toContain('param([switch]$Sessiz)');
     const geri = k.indexOf('-File $modBetigi -GeriAl -Veri $veri');
     expect(geri).toBeGreaterThan(k.indexOf("/Delete /TN $gorev /F"));

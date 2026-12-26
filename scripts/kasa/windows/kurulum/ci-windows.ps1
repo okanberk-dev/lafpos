@@ -16,6 +16,8 @@
 #   bekci-kapat  kasa bekcilerini kapatir
 #   not-defteri  Not Defteri'ni acip one getirir (one getirme denemesi icin)
 #   ekran        ekranin goruntusunu -Dosya'ya yazar
+#   pencere      -Surec'in gorunen pencereleri ve icindeki yazilar (kurulumun iletisi, kaldiricinin sayfasi); -Duzgun ile
+#                pencerelere kapatma iletisi gider
 #   politika     Edge ve Chrome politikalari (HKLM ve HKCU): InPrivate'i zorlayan ya da cikista veriyi silen ayar var mi
 #   ayristir     -Klasor'deki butun .ps1 dosyalari Windows PowerShell 5.1'in ayristiricisindan: dosya ve hatalari (UTF-8 okunur;
 #                ASCII dosyada 5.1'in okuyusuyla ayni, BOM'lu ve siteden kurulumun UTF-8 govdesinde de calistirildigi gibi)
@@ -24,7 +26,7 @@
 #                ayni olmali
 #   guc-plan     etkin guc planinin kimligi, adi ve prizdeyken ekran, uyku, hazirda bekletme, disk degerleri (sn; yoksa null)
 # Yalniz ASCII (Windows PowerShell 5.1).
-param([Parameter(Mandatory = $true)][string]$Islem, [string]$Kisayol = '', [string]$Dosya = '', [string]$Klasor = '', [string]$Profil = 'chrome', [switch]$Duzgun)
+param([Parameter(Mandatory = $true)][string]$Islem, [string]$Kisayol = '', [string]$Dosya = '', [string]$Klasor = '', [string]$Profil = 'chrome', [int]$Surec = 0, [switch]$Duzgun)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # Kisayol adlarindaki Turkce harfler (Sunucu gunlugu) Node'a bozulmadan gitsin
@@ -226,6 +228,21 @@ switch ($Islem) {
     } catch {
       Json ('ekran alinamadi: ' + $_.Exception.Message)
     }
+  }
+  'pencere' {
+    Add-Type -TypeDefinition ('using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; ' +
+      'public static class AsilPosCiPencere { delegate bool Cb(IntPtr h, IntPtr l); ' +
+      '[DllImport("user32.dll")] static extern bool EnumWindows(Cb c, IntPtr l); ' +
+      '[DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Cb c, IntPtr l); ' +
+      '[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); ' +
+      '[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); ' +
+      '[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, StringBuilder l, uint f, uint t, out IntPtr r); ' +
+      '[DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); ' +
+      'static string Oku(IntPtr h) { StringBuilder b = new StringBuilder(4096); IntPtr r; SendMessageTimeout(h, 13, (IntPtr)4096, b, 2, 2000, out r); return b.ToString(); } ' +
+      'public static string[] Metinler(int surec, bool kapat) { List<string> l = new List<string>(); EnumWindows(delegate(IntPtr h, IntPtr x) { uint p; GetWindowThreadProcessId(h, out p); ' +
+      'if (p != (uint)surec || !IsWindowVisible(h)) return true; l.Add(Oku(h)); EnumChildWindows(h, delegate(IntPtr c, IntPtr y) { l.Add(Oku(c)); return true; }, IntPtr.Zero); ' +
+      'if (kapat) PostMessage(h, 16, IntPtr.Zero, IntPtr.Zero); return true; }, IntPtr.Zero); return l.ToArray(); } }')
+    Json @([AsilPosCiPencere]::Metinler($Surec, [bool]$Duzgun) | Where-Object { $_ })
   }
   'politika' {
     $o = [ordered]@{}

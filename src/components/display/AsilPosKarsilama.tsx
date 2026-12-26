@@ -67,7 +67,7 @@ export function AsilPosKarsilama({
 }: {
   tema: CustomerDisplayTheme;
   karsilama: string;
-  /** Mağazanın adı; boşsa karşılama adın boyunu alır */
+  /** Mağazanın adı; boşsa karşılama adın boyunu alır. İkisi de boşsa (ayar daha gelmedi) yalnız işaret ve ışık */
   ad: string;
   altYazi: string;
   /** Yazılacak saat; ayar kapalıysa null */
@@ -110,9 +110,11 @@ export function AsilPosKarsilama({
               </h1>
             </>
           ) : (
-            <h1 className="d-ad font-headline" data-buyuk={buyukHarfli(karsilama)}>
-              {karsilama}
-            </h1>
+            karsilama && (
+              <h1 className="d-ad font-headline" data-buyuk={buyukHarfli(karsilama)}>
+                {karsilama}
+              </h1>
+            )
           )}
           {altYazi && <p className="d-alt">{altYazi}</p>}
         </div>

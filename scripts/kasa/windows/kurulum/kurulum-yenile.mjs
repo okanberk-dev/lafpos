@@ -15,6 +15,12 @@
 //   Kısayollardan önce Uygulamalar kaydı: kurulum dosyasının eski kaldırıcısı (Kaldir.exe) yeni adları bilmez, kaldırma
 //   siteden kurulumun kaldırıcısına (iki adı da siler) geçer; kayıtta görünen ad AsilPOS olur (kisayollar.ps1).
 //   Kısayollarla birlikte Uygulamalar kaydındaki sürüm, boyut ve tarih de yenilenir (28 Kasım 2026; displayVersion).
+//   Kasanın dili (26 Aralık 2026): sunucu şubenin dilini veri klasöründe guncelleme\profil.json'a yazar (yalnız Türkçe
+//   değilse). İngilizcede kısayolların adları ve açıklamaları İngilizce yazılır, önceki dildeki adlar silinir; dil değişince
+//   aynı derlemede de bir kez yeniden yazılır (bekci.mjs dosyayı izler). Veri klasörünü yalnız yöneticiler okur: oturumdaki
+//   kullanıcının betikleri (kasa-yazici.ps1, kasa-hazirla.ps1) dili app\dil.txt'den okur (`dilDosyasiniYaz`). app\'te durur:
+//   her kaldırıcı app\'i bütün siler, dosyayı bilmeyen eski kaldırıcı da artık bırakmaz; güncelleme app\'i değiştirince bekçi
+//   açılışta yeniden yazar. Kayıt yoksa, boşsa, bozuksa ya da eskiyse Türkçe: liste, dosyalar ve kayıt bayt bayt eskisi.
 // Yapılamayan bir şey kalırsa güncelleme durumuna (durum.json `kurulumUyari`) yazılır; Merkez nabzıyla patron panelinde
 // "Kurulumu yenileyin" görünür. Bağımlılıksız; pakete girer (paket.mjs). Testi tests/kurulum-yenile.test.ts.
 //
@@ -75,7 +81,60 @@ export const KASA_MODE = '-Ac';
 /** Kasa bekçisinin Başlangıç kısayolu (ASCII ad: kasa-yazici.ps1 de arar) */
 export const WATCHER_LINK = 'AsilPOS Kasa Bekcisi.lnk';
 const MARKER = 'kurulum-yenileme.json';
+/** Kasanın dili Türkçe değilse app\'te durur ("en"); veri klasörünü okuyamayan betikler buradan okur */
+export const DIL_DOSYASI = 'dil.txt';
+/**
+ * Menüye İngilizce ad yazıldıysa veri klasöründe durur (guncelleme\): Türkçeye dönen kasada o adlar silinir. Yenileme
+ * kaydından ayrı: eski sürüme dönen kasada o sürüm kaydı kendi biçimiyle yeniden yazar
+ */
+const MENU_DILI = 'menu-dili.txt';
+/** Kurulum notlarının İngilizcesi (paket.mjs app\'e koyar); Türkçesi kök dosya BENIOKU.txt */
+const NOTLAR_EN = 'app\\README-EN.txt';
 const errText = (e) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * Kasanın dili: sunucunun yazdığı profil kaydından (server/lib/surum.ts `writeProfilSeviyesi`; `dil` yalnız Türkçe
+ * değilken yazılır). Dosya yoksa, bozuksa ya da eskiyse Türkçe. Dosya duruyor ama o an okunamıyorsa (başka programda açık)
+ * son yazılan dil kalır (`appDir`\'teki dil.txt): İngilizce adlar bir anlık hatayla silinmez
+ */
+export function kasaDili(home, appDir) {
+  try {
+    return JSON.parse(readFileSync(join(home, 'guncelleme', 'profil.json'), 'utf8')).dil === 'en' ? 'en' : 'tr';
+  } catch (e) {
+    if (!appDir || !e?.code || e.code === 'ENOENT') return 'tr';
+    try {
+      return readFileSync(join(appDir, DIL_DOSYASI), 'latin1').trim() === 'en' ? 'en' : 'tr';
+    } catch {
+      return 'tr';
+    }
+  }
+}
+
+/** Kurulumun veri klasörü (bekci.mjs HOME ile aynı kural) */
+const veriKlasoru = () => process.env.ASILPOS_HOME || process.env[`${MENU.eski.toUpperCase()}_HOME`] || join(process.env.ProgramData || 'C:\\ProgramData', MENU.eski);
+
+/** app\'teki dil dosyasını dile uydurur: İngilizcede yazar, Türkçede siler. Yalnız farklıysa; fırlatabilir */
+export function dilDosyasiniYaz(appDir, dil) {
+  const file = join(appDir, DIL_DOSYASI);
+  if (dil !== 'en') {
+    if (existsSync(file)) rmSync(file, { force: true });
+    return;
+  }
+  const icerik = 'en\r\n';
+  if (!existsSync(file) || readFileSync(file, 'latin1') !== icerik) writeFileSync(file, icerik);
+}
+
+/** Başlat menüsündeki kısayolların İngilizce adı ve açıklaması (Türkçe adıyla eşlenir). Kasa kısayolunun ve bekçisinin adı değişmez */
+const INGILIZCE = {
+  'AsilPOS\\AsilPOS ayarları.lnk': ['AsilPOS\\AsilPOS settings.lnk', 'Website, AsilPOS panel and payment device settings'],
+  'AsilPOS\\Sunucuyu yeniden başlat.lnk': ['AsilPOS\\Restart server.lnk', ''],
+  'AsilPOS\\Sunucu günlüğü.lnk': ['AsilPOS\\Server log.lnk', ''],
+  'AsilPOS\\Kasa hazırlığı.lnk': ['AsilPOS\\Till preparation.lnk', 'Screen, Windows Update, network card, automatic sign-in'],
+  'AsilPOS\\Kurulum notları.lnk': ['AsilPOS\\Setup notes.lnk', ''],
+  'AsilPOS\\AsilPOS (tarayıcıda).url': ['AsilPOS\\AsilPOS (in browser).url', undefined],
+};
+const INGILIZCE_KASA = 'Till screen (full screen)';
+const INGILIZCE_BEKCI = 'Opens the window the till shortcut asks for once the server is ready; keeps the customer display open';
 
 /**
  * Kurulumun kısayolları: iki kurulum ve güncelleme bunu yazar (kisayollar.ps1). `klasor`: .NET özel klasör adı; `grup`:
@@ -86,8 +145,11 @@ const errText = (e) => (e instanceof Error ? e.message : String(e));
  * Kasa kısayolları (27 Kasım 2026, program): konsolsuz PowerShell kasa-yazici.ps1 -Ac'yi açar (sunucuyu bekler, pencereyi
  * açar ya da öne getirir). Eskiden AsilPOS-Kasa.bat'ı açardı: görev çubuğunda 90 sn'ye kadar küçültülmüş bir konsol
  * dururdu. Adlar değişmedi: kurulum dosyasının kurulu kaldırıcısı (Kaldir.exe) sabit adları siler
+ *
+ * `dil`: kasanın dili (`kasaDili`); İngilizcede Başlat menüsünün adları ve açıklamalar İngilizce, Türkçe adlar `eski`ye
+ * girer (silinir). `onceIngilizce`: Türkçeye dönen kasada İngilizce adlar silinir. İkisi de yokken liste bayt bayt eskisi
  */
-export function shortcutSpec(installDir, systemRoot = 'C:\\Windows') {
+export function shortcutSpec(installDir, systemRoot = 'C:\\Windows', { dil = 'tr', onceIngilizce = false } = {}) {
   const j = win32.join;
   const ps = j(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const psFile = (file, extra = '') => `-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${j(installDir, file)}"${extra}`;
@@ -97,7 +159,7 @@ export function shortcutSpec(installDir, systemRoot = 'C:\\Windows') {
   // Masaüstü ve Başlangıç'taki kasa kısayolu eski adla da olabilir: koşulda ikisi, yenisi yazılınca eskisi silinir
   const kasaAdi = `${MENU.yeni} Kasa.lnk`;
   const eskiKasa = `${MENU.eski} Kasa.lnk`;
-  return [
+  const liste = [
     { ...kasaLink, klasor: 'CommonPrograms', ad: 'AsilPOS\\AsilPOS Kasa.lnk' },
     { ...base, klasor: 'CommonPrograms', ad: 'AsilPOS\\AsilPOS ayarları.lnk', hedef: ps, arguman: psFile('yonet.ps1', ' ayarlar'), aciklama: 'Site, Asil yönetim paneli ve yazarkasa ayarları', pencere: 7 },
     { ...base, klasor: 'CommonPrograms', ad: 'AsilPOS\\Sunucuyu yeniden başlat.lnk', hedef: ps, arguman: psFile('yonet.ps1', ' yeniden-baslat'), aciklama: '', pencere: 7 },
@@ -122,6 +184,12 @@ export function shortcutSpec(installDir, systemRoot = 'C:\\Windows') {
       pencere: 7,
     },
   ];
+  if (dil !== 'en') return onceIngilizce ? liste.map((k) => (INGILIZCE[k.ad] ? { ...k, eski: [INGILIZCE[k.ad][0]] } : k)) : liste;
+  return liste.map((k) => {
+    const [ad, aciklama] = INGILIZCE[k.ad] ?? [k.ad, k.ad === WATCHER_LINK ? INGILIZCE_BEKCI : INGILIZCE_KASA];
+    const notlar = k.hedef === j(installDir, 'BENIOKU.txt') ? { hedef: j(installDir, NOTLAR_EN) } : {};
+    return { ...k, ad, ...notlar, ...(aciklama === undefined ? {} : { aciklama }), ...(ad === k.ad ? {} : { eski: [k.ad] }) };
+  });
 }
 
 /**
@@ -258,14 +326,28 @@ export async function refreshInstall(deps) {
     } catch {
       last = null;
     }
-    const due = platform === 'win32' && existsSync(join(deps.appDir, 'kisayollar.ps1')) && !(last && last.build === deps.build && last.ok === true);
+    // Kasanın dili: dil.txt oturumdaki kullanıcının betiklerine; yazılamazsa onlar Türkçe kalır, yenileme sürer
+    const dil = kasaDili(deps.home, deps.appDir);
+    const menuDili = join(dir, MENU_DILI);
+    const onceIngilizce = existsSync(menuDili);
+    try {
+      dilDosyasiniYaz(deps.appDir, dil);
+    } catch (e) {
+      say(`${DIL_DOSYASI} yenilenemedi: ${errText(e)}`);
+    }
+    const guncel = last && last.build === deps.build && last.ok === true && onceIngilizce === (dil === 'en');
+    const due = platform === 'win32' && existsSync(join(deps.appDir, 'kisayollar.ps1')) && !guncel;
     if (due) {
       mkdirSync(dir, { recursive: true });
+      // Yazmadan önce: adlar yarım yazılsa da Türkçeye dönüş onları bilir
+      if (dil === 'en') writeFileSync(menuDili, 'en\r\n');
       const listFile = join(dir, 'kisayollar.json');
-      writeFileSync(listFile, JSON.stringify(shortcutSpec(deps.installDir, systemRoot), null, 2));
+      writeFileSync(listFile, JSON.stringify(shortcutSpec(deps.installDir, systemRoot, { dil, onceIngilizce }), null, 2));
       const surum = displayVersion(installedVersion(deps.appDir), deps.build);
       shortcuts = await (deps.runShortcuts ?? runShortcutScript)({ appDir: deps.appDir, installDir: deps.installDir, listFile, systemRoot, surum, log: say });
       writeFileSync(marker, JSON.stringify({ build: deps.build, ok: !shortcuts, at: new Date().toISOString() }));
+      // Türkçeye dönüş yarım kaldıysa dosya durur: sonraki deneme de İngilizce adları siler
+      if (dil !== 'en' && !shortcuts && onceIngilizce) rmSync(menuDili, { force: true });
       say(shortcuts ? `kısayollar yenilenemedi: ${shortcuts}` : 'kısayollar yenilendi');
     }
   } catch (e) {
@@ -294,14 +376,14 @@ export function parseGroups(text) {
 
 /**
  * Kurulumların kısayol adımı (asilpos.nsi ve web-kurucu.ps1 aynı komutu çalıştırır). Fırlatmaz; hata yoksa null
- * @param {{ appDir: string, installDir: string, groups: string[], systemRoot?: string,
+ * @param {{ appDir: string, installDir: string, groups: string[], systemRoot?: string, dil?: string,
  *   run?: (exe: string, args: string[]) => Promise<{ code: number, out: string }> }} o
  */
 export async function installShortcuts(o) {
   const systemRoot = o.systemRoot ?? process.env.SystemRoot ?? 'C:\\Windows';
   const listFile = join(tmpdir(), `asilpos-kisayollar-${process.pid}.json`);
   try {
-    writeFileSync(listFile, JSON.stringify(shortcutSpec(o.installDir, systemRoot), null, 2));
+    writeFileSync(listFile, JSON.stringify(shortcutSpec(o.installDir, systemRoot, { dil: o.dil }), null, 2));
     const ps = join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     const run =
       o.run ??
@@ -333,12 +415,14 @@ async function cli(argv) {
     console.error(errText(e));
     return 2;
   }
-  const spec = shortcutSpec(installDir, process.env.SystemRoot ?? 'C:\\Windows');
+  // İki kurulum da (ve onların eski sürümü) aynı komutu çalıştırır: dil burada, kurulu kasanın kaydından okunur
+  const dil = kasaDili(veriKlasoru(), appDir);
+  const spec = shortcutSpec(installDir, process.env.SystemRoot ?? 'C:\\Windows', { dil });
   if (argv.includes('--yalniz-liste')) {
     console.log(JSON.stringify(spec.filter((k) => !k.grup || groups.includes(k.grup)), null, 2));
     return 0;
   }
-  const err = await installShortcuts({ appDir, installDir, groups });
+  const err = await installShortcuts({ appDir, installDir, groups, dil });
   console.log(err ? `Kısayollar yazılamadı: ${err}` : 'Kısayollar yazıldı');
   return err ? 1 : 0;
 }

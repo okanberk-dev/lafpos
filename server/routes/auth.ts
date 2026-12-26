@@ -12,6 +12,7 @@ import { bus } from '../lib/events';
 import { body, HttpError } from '../lib/http';
 import { getSettings } from '../lib/settings';
 import { meDTO } from '../services/bootstrap';
+import { kurulumKoduBekliyor } from '../sync/kurulum-kodu';
 import { onAyarMetinleri } from '../sync/sitesiz-kurulum';
 import { PERMISSIONS, type Permission } from '@shared/permissions';
 
@@ -35,7 +36,8 @@ function ornekPinler(users: { name: string; role: string }[]): { name: string; p
  * eklenir: ekran oturumsuzdur, profili açılış verisinden bilemez; kilitliyken okutulan barkodu PIN saymasın diye buradan
  * öğrenir. Kafede alan hiç gitmez, yanıt bayt bayt eskisi (tests/giris-okutma.test.ts). Şubenin dili Türkçe değilse `dil`
  * eklenir (KS04): cihazda seçim yoksa giriş ekranı o dilde açılır (src/lib/dil.ts `subeDiliniKur`). Ülkeye bakılmaz;
- * profilsiz kasada alan yok (tests/ekran-dili.test.ts)
+ * profilsiz kasada alan yok (tests/ekran-dili.test.ts). Yeni kurulan kasada kurulum kodu panele verilene dek `kodBekliyor`
+ * eklenir: şubenin dili kodun yanıtıyla gelir, giriş ekranı o gelene dek yeniden sorar
  */
 authRoutes.get('/users', (c) => {
   const users = db
@@ -52,6 +54,7 @@ authRoutes.get('/users', (c) => {
     demoPins: s.demoMode ? ornekPinler(users) : null,
     ...(ekAcik('magazaSatis', profil) ? { okuyucu: true } : {}),
     ...(profil.dil !== VARSAYILAN_PROFIL.dil ? { dil: profil.dil } : {}),
+    ...(kurulumKoduBekliyor() ? { kodBekliyor: true } : {}),
   });
 });
 

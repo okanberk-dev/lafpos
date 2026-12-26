@@ -48,6 +48,14 @@ $ProgressPreference = 'SilentlyContinue'
 # duran bir surec (calisma klasoru) tasimayi engellerdi
 $KurulumKlasoru = Split-Path -Parent $PSScriptRoot
 
+# Kasanin dili (subenin dili; 26 Ara 2026): bekci bu betigin yanina yazar (dil.txt, yalniz Ingilizce subede;
+# kurulum-yenile.mjs). Veri klasorunu bu kullanici okuyamaz. Dosya yoksa ya da okunamazsa Turkce
+$Dil = 'tr'
+try {
+  $dilDosyasi = Join-Path $PSScriptRoot 'dil.txt'
+  if ([System.IO.File]::Exists($dilDosyasi) -and [System.IO.File]::ReadAllText($dilDosyasi).Trim() -eq 'en') { $Dil = 'en' }
+} catch { $Dil = 'tr' }
+
 # Kasa programinin gunlugu (28 Kas 2026): kasa profillerinin klasorunde logs\kasa-programi.log, 1 MB'a varinca .1'e doner
 # (tek yedek). Her acilisin adim sureleri (ms), bekcinin kararlari (kapanan pencere, cokme, yeniden acma) ve yakalanan hatalarin
 # iletileri. PIN, parola ve anahtar yazilmaz: yalniz adim adi, sure, karar ve hata iletisi. Kisayol (-Ac) ve bekci ayni
@@ -386,6 +394,12 @@ function Start-Splash {
     $rs.SessionStateProxy.SetVariable('altMetin', (Tr 'Kasa ekran{i} haz{i}rlan{i}yor'))
     $rs.SessionStateProxy.SetVariable('bekleMetni', 'Sunucu bekleniyor...')
     $rs.SessionStateProxy.SetVariable('kapatMetni', (Tr 'Kapatmak i{c}in Esc''ye bas{i}n ya da ekrana dokunun'))
+    if ($Dil -eq 'en') {
+      $rs.SessionStateProxy.SetVariable('baslikMetni', 'AsilPOS is starting')
+      $rs.SessionStateProxy.SetVariable('altMetin', 'Preparing the till screen')
+      $rs.SessionStateProxy.SetVariable('bekleMetni', 'Waiting for the server...')
+      $rs.SessionStateProxy.SetVariable('kapatMetni', 'Press Esc or touch the screen to close')
+    }
     $ps = [powershell]::Create()
     $ps.Runspace = $rs
     [void]$ps.AddScript({
@@ -1106,7 +1120,8 @@ if ($Ac) {
   if (-not $acilisBende) { exit 0 }
   if (-not $acik -and -not (Get-DisplayExe)) {
     Write-Log 'Chrome ya da Edge bulunamadi'
-    Show-Message (Tr 'Chrome ya da Edge bulunamad{i}. Kasa ekran{i} i{c}in https://www.google.com/chrome adresinden Chrome''u kurun.')
+    if ($Dil -eq 'en') { Show-Message 'Chrome or Edge wasn''t found. For the till screen install Chrome from https://www.google.com/chrome' }
+    else { Show-Message (Tr 'Chrome ya da Edge bulunamad{i}. Kasa ekran{i} i{c}in https://www.google.com/chrome adresinden Chrome''u kurun.') }
     exit 1
   }
   Add-Adim 'denetim'

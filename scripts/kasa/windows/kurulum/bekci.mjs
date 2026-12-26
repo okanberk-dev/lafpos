@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { HEAP_MAX_MB, HEAP_MIN_MB, heapLimitMb, validHeapSetting } from './ayarlar.mjs';
 import { applyPendingRestore, recoverMissingDb } from './geri-yukle.mjs';
 import { channelUrls, createUpdater, readInstalled, updateMode } from './guncelle.mjs';
-import { refreshInstall } from './kurulum-yenile.mjs';
+import { kasaDili, refreshInstall } from './kurulum-yenile.mjs';
 import { createComputerMode } from './bilgisayar-modu.mjs';
 
 const APP = dirname(fileURLToPath(import.meta.url));
@@ -346,9 +346,22 @@ try {
 // AsilPOS'un ortak kısayollarını deneme bitince silinen klasöre çevirirdi (inceleme, 23 Kas 2026). Güncelleyici orada
 // da çalışır: deneme onun durum dosyasına bakar
 if (updater && process.env.ASILPOS_PAKET_DENEME !== '1') {
-  refreshInstall({ appDir: APP, installDir: INSTALL_DIR, home: HOME, build: readInstalled(APP).build, log, setWarning: (w) => updater.setInstallWarning(w) }).catch((e) =>
-    log(`[kurulum] yenilenemedi: ${e instanceof Error ? e.message : e}`),
-  );
+  const yenile = () =>
+    refreshInstall({ appDir: APP, installDir: INSTALL_DIR, home: HOME, build: readInstalled(APP).build, log, setWarning: (w) => updater.setInstallWarning(w) }).catch((e) =>
+      log(`[kurulum] yenilenemedi: ${e instanceof Error ? e.message : e}`),
+    );
+  // Şubenin dili kurulumdan sonra gelir (kurulum kodunun yanıtı; server/lib/surum.ts profil.json): dil değişince aynı
+  // yenileme bir kez daha çalışır (kısayolların adları, dil.txt). Türkçe kafede dosya hiç yazılmaz, izleme bir şey yapmaz.
+  // İki yenileme üst üste binmez
+  let dil = kasaDili(HOME, APP);
+  let yenileme = yenile();
+  watchFile(join(HOME, 'guncelleme', 'profil.json'), { interval: WATCH_MS }, () => {
+    const yeni = kasaDili(HOME, APP);
+    if (yeni === dil || stopping || paused) return;
+    dil = yeni;
+    log(`[kurulum] kasanın dili: ${dil}`);
+    yenileme = yenileme.then(yenile);
+  });
 }
 // Bekçi kapalıyken yazılmış taze istek (ör. kullanıcı bastı, bilgisayar yeniden başladı) açılışta işlenir
 takeRequest();

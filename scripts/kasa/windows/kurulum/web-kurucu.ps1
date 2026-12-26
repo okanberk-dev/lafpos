@@ -56,8 +56,32 @@ $Veri = Join-Path $env:ProgramData 'LafPOS' # eski-ad
 $Gecici = Join-Path $Kur 'kurulum.gecici'
 $SunucuDurdu = $false
 $GorevVardi = $false
+
+# İletilerin dili (26 Aralık 2026): kurulu kasada (app\ ya da veri klasörü duruyor) kasanın dili. Bekçi onu app\dil.txt'ye
+# yazar, sunucu veri klasöründe guncelleme\profil.json'a (yalnız yöneticiler okur); ikisi de yoksa, okunamazsa ya da eskiyse
+# Türkçe, bugünkü gibi. Hiç kurulmamış bilgisayarda Windows'un görüntü dili: Türkçe değilse İngilizce. Yeni soru ve istek yok
+function KasaDili {
+  try {
+    if ((Test-Path -LiteralPath (Join-Path $Kur 'app')) -or (Test-Path -LiteralPath $Veri)) {
+      $dosya = Join-Path $Kur 'app\dil.txt'
+      if ([IO.File]::Exists($dosya) -and [IO.File]::ReadAllText($dosya).Trim() -eq 'en') { return 'en' }
+      $dosya = Join-Path $Veri 'guncelleme\profil.json'
+      if ([IO.File]::Exists($dosya) -and [string]([IO.File]::ReadAllText($dosya) | ConvertFrom-Json).dil -eq 'en') { return 'en' }
+      return 'tr'
+    }
+    if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -ne 'tr') { return 'en' }
+  } catch { }
+  return 'tr'
+}
+$Dil = KasaDili
+function Metin([string]$Tr, [string]$En) {
+  if ($Dil -eq 'en') { return $En }
+  return $Tr
+}
+if ($Dil -eq 'en') { try { $Host.UI.RawUI.WindowTitle = 'AsilPOS setup' } catch { } }
+
 # Program klasörü değiştirilemeyince (bir program app\ ya da node\ klasörünü tutuyor) söylenen: ne oldu, ne yapılır
-$KullanimdaIletisi = 'Program dosyaları kullanımda olduğu için değiştirilemedi; eski sürüm çalışıyor. En kolayı: Yönetim > Ayarlar ve yedek > Sürüm ve güncelleme > Şimdi güncelle. Ya da bilgisayarı yeniden başlatıp bu dosyayı yeniden çalıştırın.'
+$KullanimdaIletisi = (Metin 'Program dosyaları kullanımda olduğu için değiştirilemedi; eski sürüm çalışıyor. En kolayı: Yönetim > Ayarlar ve yedek > Sürüm ve güncelleme > Şimdi güncelle. Ya da bilgisayarı yeniden başlatıp bu dosyayı yeniden çalıştırın.' 'The program files are in use and couldn''t be replaced; the old version is running. The easiest way: Admin > Settings and backup > Version and updates > Update now. Or restart the computer and run this file again.')
 
 function Adim([string]$Metin) {
   Write-Host ''
@@ -68,14 +92,14 @@ function Adim([string]$Metin) {
 function Bekle {
   if ($Sessiz) { return }
   Write-Host ''
-  try { [void](Read-Host 'Pencereyi kapatmak için Enter tuşuna basın') } catch { }
+  try { [void](Read-Host (Metin 'Pencereyi kapatmak için Enter tuşuna basın' 'Press Enter to close this window')) } catch { }
 }
 
 # Başarıda pencere birkaç saniye sonra kendiliğinden kapanır
 function KendiligindenKapan([int]$Saniye) {
   if ($Sessiz) { return }
   Write-Host ''
-  Write-Host ('Bu pencere ' + $Saniye + ' saniye sonra kendiliğinden kapanır.')
+  Write-Host ((Metin 'Bu pencere ' 'This window closes by itself in ') + $Saniye + (Metin ' saniye sonra kendiliğinden kapanır.' ' seconds.'))
   Start-Sleep -Seconds $Saniye
 }
 
@@ -106,14 +130,14 @@ function Sil([string]$Yol) {
     if (-not (Test-Path -LiteralPath $Yol)) { return }
     try { Remove-Item -LiteralPath $Yol -Recurse -Force } catch { Start-Sleep -Milliseconds 500 }
   }
-  if (Test-Path -LiteralPath $Yol) { throw ($Yol + ' silinemedi (bir program kullanıyor olabilir)') }
+  if (Test-Path -LiteralPath $Yol) { throw ($Yol + (Metin ' silinemedi (bir program kullanıyor olabilir)' ' couldn''t be deleted (a program may be using it)')) }
 }
 
 # Klasörün adını değiştirir (aynı sürücüde taşıma). Sunucu yeni durdu: Windows ya da virüs taraması dosyayı bir an
 # tutabilir, 10 sn'ye kadar yeniden denenir (20 x 500 ms; asilpos.nsi Tasi ve guncelle.mjs de yeniden dener). Hedef
 # varsa taşınmaz: Move-Item klasörü onun içine koyardı
 function Tasi([string]$Nereden, [string]$Nereye) {
-  if (Test-Path -LiteralPath $Nereye) { throw ($Nereye + ' zaten var') }
+  if (Test-Path -LiteralPath $Nereye) { throw ($Nereye + (Metin ' zaten var' ' already exists')) }
   for ($i = 1; $i -le 20; $i++) {
     try {
       Move-Item -LiteralPath $Nereden -Destination $Nereye -ErrorAction Stop
@@ -185,7 +209,7 @@ function SunucuyuGeriAc {
       try { Start-Process -FilePath (Join-Path $Sys 'cmd.exe') -ArgumentList ('/d /c ""' + $baslatici + '""') -WorkingDirectory $Kur -WindowStyle Hidden } catch { }
     }
   }
-  Write-Host 'AsilPOS sunucusu yeniden başlatıldı.' -ForegroundColor Yellow
+  Write-Host (Metin 'AsilPOS sunucusu yeniden başlatıldı.' 'The AsilPOS server was restarted.') -ForegroundColor Yellow
   return $acildi
 }
 
@@ -231,9 +255,9 @@ function OnarimKur {
     [IO.File]::WriteAllText($xmlYol, $xml, [Text.Encoding]::Unicode)
     $kod = Calistir $schtasks @('/Create', '/TN', $OnarimGorevi, '/XML', $xmlYol, '/RU', 'SYSTEM', '/F')
     Remove-Item -LiteralPath $xmlYol -Force -ErrorAction SilentlyContinue
-    if ($kod -ne 0) { Write-Host ('  Onarım görevi kurulamadı (kod ' + $kod + '); kurulum sürüyor.') -ForegroundColor Yellow }
+    if ($kod -ne 0) { Write-Host ((Metin '  Onarım görevi kurulamadı (kod ' '  The repair task couldn''t be created (code ') + $kod + (Metin '); kurulum sürüyor.' '); the setup continues.')) -ForegroundColor Yellow }
   } catch {
-    Write-Host ('  Onarım görevi kurulamadı; kurulum sürüyor. ' + $_.Exception.Message) -ForegroundColor Yellow
+    Write-Host ((Metin '  Onarım görevi kurulamadı; kurulum sürüyor. ' '  The repair task couldn''t be created; the setup continues. ') + $_.Exception.Message) -ForegroundColor Yellow
   }
 }
 
@@ -260,13 +284,13 @@ function Dur([string]$Metin) {
 
 $kimlik = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $kimlik.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-  Write-Host 'AsilPOS yönetici izniyle kurulur. Windows "değişiklik yapmasına izin verilsin mi" diye soracak: Evet deyin.'
-  if (-not $Kaynak -or $Sessiz) { Dur 'Kurulum dosyası bulunamadı. AsilPOS-Kur.cmd dosyasına çift tıklayarak çalıştırın.' }
+  Write-Host (Metin 'AsilPOS yönetici izniyle kurulur. Windows "değişiklik yapmasına izin verilsin mi" diye soracak: Evet deyin.' 'AsilPOS is installed with administrator permission. Windows will ask whether to allow this app to make changes: choose Yes.')
+  if (-not $Kaynak -or $Sessiz) { Dur (Metin 'Kurulum dosyası bulunamadı. AsilPOS-Kur.cmd dosyasına çift tıklayarak çalıştırın.' 'The setup file wasn''t found. Double-click AsilPOS-Kur.cmd to run it.') }
   try { Unblock-File -LiteralPath $Kaynak } catch { }
   try {
     Start-Process -FilePath $Kaynak -Verb RunAs | Out-Null
   } catch {
-    Dur 'İzin verilmedi; kurulum yapılmadı. Dosyayı yeniden çalıştırıp Evet deyin.'
+    Dur (Metin 'İzin verilmedi; kurulum yapılmadı. Dosyayı yeniden çalıştırıp Evet deyin.' 'Permission wasn''t given; nothing was installed. Run the file again and choose Yes.')
   }
   exit 0
 }
@@ -279,21 +303,21 @@ try {
   try { $kilitBende = $Kilit.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $kilitBende = $true }
 } catch { }
 if (-not $kilitBende) {
-  Dur 'Bu bilgisayarda başka bir AsilPOS kurulumu sürüyor; bu pencere bir şey değiştirmedi. O bitince gerekirse bu dosyayı yeniden çalıştırın.'
+  Dur (Metin 'Bu bilgisayarda başka bir AsilPOS kurulumu sürüyor; bu pencere bir şey değiştirmedi. O bitince gerekirse bu dosyayı yeniden çalıştırın.' 'Another AsilPOS setup is running on this computer; this window didn''t change anything. When it finishes, run this file again if needed.')
 }
 
-Write-Host 'AsilPOS kurulumu' -ForegroundColor Green
-Write-Host 'Program indirilip doğrulanacak ve bu bilgisayara kurulacak. İnternet hızına göre birkaç dakika sürer.'
-Write-Host 'Verileriniz ve ayarlarınız (C:\ProgramData\LafPOS) korunur.'
+Write-Host (Metin 'AsilPOS kurulumu' 'AsilPOS setup') -ForegroundColor Green
+Write-Host (Metin 'Program indirilip doğrulanacak ve bu bilgisayara kurulacak. İnternet hızına göre birkaç dakika sürer.' 'The program will be downloaded, checked and installed on this computer. This takes a few minutes, depending on your internet speed.')
+Write-Host (Metin 'Verileriniz ve ayarlarınız (C:\ProgramData\LafPOS) korunur.' 'Your data and settings (C:\ProgramData\LafPOS) are kept.')
 
 if ((-not [Environment]::Is64BitOperatingSystem) -or ([Environment]::OSVersion.Version.Major -lt 10)) {
-  Dur 'AsilPOS 64 bit Windows 10 ya da 11 ister.'
+  Dur (Metin 'AsilPOS 64 bit Windows 10 ya da 11 ister.' 'AsilPOS needs 64-bit Windows 10 or 11.')
 }
 if (-not [Environment]::Is64BitProcess) {
-  Dur 'Kurulum 64 bit PowerShell ister. AsilPOS-Kur.cmd dosyasına Gezgin''den çift tıklayarak çalıştırın.'
+  Dur (Metin 'Kurulum 64 bit PowerShell ister. AsilPOS-Kur.cmd dosyasına Gezgin''den çift tıklayarak çalıştırın.' 'The setup needs 64-bit PowerShell. Double-click AsilPOS-Kur.cmd in File Explorer to run it.')
 }
 $Tar = Join-Path $Sys 'tar.exe'
-if (-not (Test-Path -LiteralPath $Tar)) { Dur 'Windows güncel değil (tar.exe yok). Windows Update ile güncelleyip yeniden deneyin.' }
+if (-not (Test-Path -LiteralPath $Tar)) { Dur (Metin 'Windows güncel değil (tar.exe yok). Windows Update ile güncelleyip yeniden deneyin.' 'Windows isn''t up to date (tar.exe is missing). Update it with Windows Update and try again.') }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.IO.Compression
@@ -319,7 +343,7 @@ function GecerliSurum($m) {
   return $true
 }
 
-Adim 'Son sürüm soruluyor'
+Adim (Metin 'Son sürüm soruluyor' 'Checking for the latest version')
 $Surum = $null
 foreach ($taban in $Kanal) {
   try {
@@ -342,11 +366,11 @@ foreach ($taban in $Kanal) {
   } catch { }
 }
 if ($null -eq $Surum) {
-  Write-Host '  Güncelleme kanalı okunamadı; bu dosyanın sürümü kurulacak.' -ForegroundColor Yellow
+  Write-Host (Metin '  Güncelleme kanalı okunamadı; bu dosyanın sürümü kurulacak.' '  The update channel couldn''t be read; the version in this file will be installed.') -ForegroundColor Yellow
   $Surum = $Gomulu.Clone()
   $Surum.taban = $Kanal[0]
 }
-Write-Host ('  AsilPOS ' + $Surum.version + ' (derleme ' + $Surum.build + ')')
+Write-Host ('  AsilPOS ' + $Surum.version + (Metin ' (derleme ' ' (build ') + $Surum.build + ')')
 
 # Sürüm geri düşmez: kurulu derleme (app\package.json; güncelleyici de oradan okur, guncelle.mjs readInstalled) bundan
 # yeniyse kurulmaz. Eski bir kurulum dosyası ya da kanal okunamayınca gömülü sürüm yeni kasayı eskisiyle değiştirmesin
@@ -360,8 +384,8 @@ function KuruluDerleme {
 $kuruluDerleme = KuruluDerleme
 if ($kuruluDerleme -gt [long]$Surum.build) {
   Write-Host ''
-  Write-Host ('Bu bilgisayarda daha yeni bir AsilPOS kurulu (derleme ' + $kuruluDerleme + '); bu dosyadaki sürüm kurulmadı.') -ForegroundColor Green
-  Write-Host 'Bir şey yapmanız gerekmez. Yeni sürümler kendiliğinden gelir: Yönetim > Ayarlar ve yedek > Sürüm ve güncelleme.'
+  Write-Host ((Metin 'Bu bilgisayarda daha yeni bir AsilPOS kurulu (derleme ' 'This computer already has a newer AsilPOS (build ') + $kuruluDerleme + (Metin '); bu dosyadaki sürüm kurulmadı.' '); the version in this file wasn''t installed.')) -ForegroundColor Green
+  Write-Host (Metin 'Bir şey yapmanız gerekmez. Yeni sürümler kendiliğinden gelir: Yönetim > Ayarlar ve yedek > Sürüm ve güncelleme.' 'You don''t need to do anything. New versions arrive by themselves: Admin > Settings and backup > Version and updates.')
   KendiligindenKapan 10
   exit 0
 }
@@ -383,7 +407,7 @@ function MenuKipiEngeli {
   return $null
 }
 if (MenuKipiEngeli) {
-  Dur ('Bu kasa menüyü Asil yönetim panelinden alıyor; AsilPOS ' + $Surum.version + ' bunu bilmiyor. Menü bozulmasın diye kurulmadı, kurulu sürüm çalışmaya devam ediyor. Daha yeni bir sürüm çıkınca yeniden deneyin.')
+  Dur ((Metin 'Bu kasa menüyü Asil yönetim panelinden alıyor; AsilPOS ' 'This till gets its product list from the Asil admin panel; AsilPOS ') + $Surum.version + (Metin ' bunu bilmiyor. Menü bozulmasın diye kurulmadı, kurulu sürüm çalışmaya devam ediyor. Daha yeni bir sürüm çıkınca yeniden deneyin.' ' can''t do that. It wasn''t installed, so the list stays correct, and the installed version keeps running. Try again when a newer version is out.'))
 }
 
 # Şube profili (KP-4, profil seviyesi): profili varsayılan olmayan kasada (veri klasöründe guncelleme\profil.json; sunucu
@@ -397,7 +421,7 @@ function ProfilEngeli {
   return $false
 }
 if (ProfilEngeli) {
-  Dur ('Bu kasanın şube profili (ülke, para birimi, vergi) var; AsilPOS ' + $Surum.version + ' onu bilmiyor. Tutarlar ve vergi yanlış görünmesin diye kurulmadı, kurulu sürüm çalışmaya devam ediyor. Daha yeni bir sürüm çıkınca yeniden deneyin.')
+  Dur ((Metin 'Bu kasanın şube profili (ülke, para birimi, vergi) var; AsilPOS ' 'This till has a branch profile (country, currency, tax); AsilPOS ') + $Surum.version + (Metin ' onu bilmiyor. Tutarlar ve vergi yanlış görünmesin diye kurulmadı, kurulu sürüm çalışmaya devam ediyor. Daha yeni bir sürüm çıkınca yeniden deneyin.' ' doesn''t support it. It wasn''t installed, so amounts and tax stay correct, and the installed version keeps running. Try again when a newer version is out.'))
 }
 
 # ─── İndir ve doğrula ────────────────────────────────────────────────────────
@@ -408,17 +432,17 @@ function Indir([string]$Url, [string]$Hedef, [string]$Sha, [string]$Ad) {
       Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Hedef -TimeoutSec 900
       $h = (Get-FileHash -LiteralPath $Hedef -Algorithm SHA256).Hash.ToLowerInvariant()
       if ($h -eq $Sha) {
-        Write-Host ('  ' + $Ad + ': doğrulandı') -ForegroundColor Green
+        Write-Host ('  ' + $Ad + (Metin ': doğrulandı' ': verified')) -ForegroundColor Green
         return
       }
-      Write-Host ('  ' + $Ad + ': SHA-256 özeti tutmadı, yeniden indiriliyor') -ForegroundColor Yellow
+      Write-Host ('  ' + $Ad + (Metin ': SHA-256 özeti tutmadı, yeniden indiriliyor' ': the SHA-256 checksum doesn''t match, downloading again')) -ForegroundColor Yellow
     } catch {
-      Write-Host ('  ' + $Ad + ' indirilemedi: ' + $_.Exception.Message) -ForegroundColor Yellow
+      Write-Host ('  ' + $Ad + (Metin ' indirilemedi: ' ' couldn''t be downloaded: ') + $_.Exception.Message) -ForegroundColor Yellow
     }
     if (Test-Path -LiteralPath $Hedef) { Remove-Item -LiteralPath $Hedef -Force }
     Start-Sleep -Seconds (5 * $i)
   }
-  throw ($Ad + ' indirilemedi ya da doğrulanamadı. İnternet bağlantısını kontrol edip dosyayı yeniden çalıştırın.')
+  throw ($Ad + (Metin ' indirilemedi ya da doğrulanamadı. İnternet bağlantısını kontrol edip dosyayı yeniden çalıştırın.' ' couldn''t be downloaded or verified. Check the internet connection and run the file again.'))
 }
 
 # Kasa bilgisayarı modu yalnız daha önce kurulu olmayan bilgisayarda açık başlar: program klasörü henüz yoksa ilk kurulum
@@ -430,7 +454,7 @@ try {
   $indirilen = Join-Path $Gecici 'indirilen'
   New-Item -ItemType Directory -Path $indirilen | Out-Null
 
-  Adim 'İndiriliyor (Node, veritabanı modülü, AsilPOS)'
+  Adim (Metin 'İndiriliyor (Node, veritabanı modülü, AsilPOS)' 'Downloading (Node, database module, AsilPOS)')
   $nodeZip = Join-Path $indirilen ('node-v' + $Surum.nodeVersion + '-win-x64.zip')
   Indir ('https://nodejs.org/dist/v' + $Surum.nodeVersion + '/node-v' + $Surum.nodeVersion + '-win-x64.zip') $nodeZip $Surum.nodeSha ('Node ' + $Surum.nodeVersion)
   $sqliteAd = 'better-sqlite3-v' + $Surum.sqliteVersion + '-node-v' + $Surum.nodeAbi + '-win32-x64.tar.gz'
@@ -438,23 +462,23 @@ try {
   Indir ('https://github.com/WiseLibs/better-sqlite3/releases/download/v' + $Surum.sqliteVersion + '/' + $sqliteAd) $sqliteTgz $Surum.sqliteSha ('better-sqlite3 ' + $Surum.sqliteVersion)
   $appZip = Join-Path $indirilen $Surum.appFile
   Indir ($Surum.taban + $Surum.appFile) $appZip $Surum.appSha ('AsilPOS ' + $Surum.version)
-  if ((Get-Item -LiteralPath $appZip).Length -ne $Surum.appSize) { throw 'AsilPOS yükünün boyu surum.json''dakiyle aynı değil' }
+  if ((Get-Item -LiteralPath $appZip).Length -ne $Surum.appSize) { throw (Metin 'AsilPOS yükünün boyu surum.json''dakiyle aynı değil' 'The size of the AsilPOS package doesn''t match surum.json') }
 
-  Adim 'Dosyalar hazırlanıyor'
+  Adim (Metin 'Dosyalar hazırlanıyor' 'Preparing the files')
   $yeniApp = Join-Path $Gecici 'app'
   [IO.Compression.ZipFile]::ExtractToDirectory($appZip, $yeniApp)
   $paket = Get-Content -LiteralPath (Join-Path $yeniApp 'package.json') -Raw | ConvertFrom-Json
-  if ([string]$paket.build -ne $Surum.build) { throw 'AsilPOS yükünün derleme numarası beklenenle aynı değil' }
+  if ([string]$paket.build -ne $Surum.build) { throw (Metin 'AsilPOS yükünün derleme numarası beklenenle aynı değil' 'The build number of the AsilPOS package isn''t the expected one') }
   $sqliteKlasoru = Join-Path $yeniApp 'node_modules\better-sqlite3'
-  if ((Calistir $Tar @('-xzf', $sqliteTgz, '-C', $sqliteKlasoru)) -ne 0) { throw 'better-sqlite3 açılamadı' }
-  if (-not (Test-Path -LiteralPath (Join-Path $sqliteKlasoru 'build\Release\better_sqlite3.node'))) { throw 'better-sqlite3 ikilisi pakette yok' }
+  if ((Calistir $Tar @('-xzf', $sqliteTgz, '-C', $sqliteKlasoru)) -ne 0) { throw (Metin 'better-sqlite3 açılamadı' 'better-sqlite3 couldn''t be unpacked') }
+  if (-not (Test-Path -LiteralPath (Join-Path $sqliteKlasoru 'build\Release\better_sqlite3.node'))) { throw (Metin 'better-sqlite3 ikilisi pakette yok' 'The better-sqlite3 binary is missing from the package') }
   $yeniNode = Join-Path $Gecici 'node'
   New-Item -ItemType Directory -Path $yeniNode | Out-Null
   $zip = [IO.Compression.ZipFile]::OpenRead($nodeZip)
   try {
     foreach ($ad in @('node.exe', 'LICENSE')) {
       $kayit = $zip.GetEntry('node-v' + $Surum.nodeVersion + '-win-x64/' + $ad)
-      if ($null -eq $kayit) { throw ('Node arşivinde ' + $ad + ' yok') }
+      if ($null -eq $kayit) { throw ((Metin 'Node arşivinde ' 'The Node archive has no ') + $ad + (Metin ' yok' '')) }
       [IO.Compression.ZipFileExtensions]::ExtractToFile($kayit, (Join-Path $yeniNode $ad), $true)
     }
   } finally {
@@ -468,7 +492,7 @@ try {
 } catch {
   $hata = $_.Exception.Message
   try { Sil $Gecici } catch { }
-  Dur ('Kurulum yapılamadı: ' + $hata)
+  Dur ((Metin 'Kurulum yapılamadı: ' 'The setup failed: ') + $hata)
 }
 
 # ─── Açık gün ────────────────────────────────────────────────────────────────
@@ -478,12 +502,12 @@ try {
   $gun = Invoke-RestMethod -UseBasicParsing -Uri ('http://127.0.0.1:' + $Port + '/api/kasa/guncelleme-durumu') -TimeoutSec 5
   if ($gun.dayOpen -eq $true) {
     Write-Host ''
-    Write-Host 'Kasada gün açık. Kurulum sırasında AsilPOS bir dakika kadar kapanır, tabletler o sırada bağlanamaz.' -ForegroundColor Yellow
+    Write-Host (Metin 'Kasada gün açık. Kurulum sırasında AsilPOS bir dakika kadar kapanır, tabletler o sırada bağlanamaz.' 'The day is open on the till. AsilPOS closes for about a minute during the setup, and tablets can''t connect in the meantime.') -ForegroundColor Yellow
     $cevap = 'H'
-    if (-not $Sessiz) { $cevap = Read-Host 'Yine de şimdi kurulsun mu? (E/H)' }
+    if (-not $Sessiz) { $cevap = Read-Host (Metin 'Yine de şimdi kurulsun mu? (E/H)' 'Install now anyway? (Y/N)') }
     if ($cevap -notmatch '^\s*[eEyY]') {
       try { Sil $Gecici } catch { }
-      Write-Host 'Kurulum bırakıldı. Gün sonundan sonra dosyayı yeniden çalıştırın.'
+      Write-Host (Metin 'Kurulum bırakıldı. Gün sonundan sonra dosyayı yeniden çalıştırın.' 'The setup was stopped. Run the file again after end of day.')
       Bekle
       exit 0
     }
@@ -493,7 +517,7 @@ try {
 # ─── Kur ─────────────────────────────────────────────────────────────────────
 
 try {
-  Adim 'Çalışan AsilPOS sunucusu durduruluyor'
+  Adim (Metin 'Çalışan AsilPOS sunucusu durduruluyor' 'Stopping the running AsilPOS server')
   $schtasks = Join-Path $Sys 'schtasks.exe'
   # Görevin var olup olmadığı ayrıca sorulmaz (sorgu yanılabilir, yukarıda): görev her durumda kapatılmaya çalışılır,
   # başarısı görevin var olduğunu söyler (asilpos.nsi de böyle). Önce görev kapatılır, yoksa beş dakikalık güvence
@@ -517,12 +541,12 @@ try {
       Copy-Item -LiteralPath $db -Destination $yedek
       if (Test-Path -LiteralPath ($db + '-wal')) { Copy-Item -LiteralPath ($db + '-wal') -Destination ($yedek + '-wal') }
     } catch {
-      throw ('Veritabanının kopyası alınamadı (' + $yedek + '); eski sürüm çalışmaya devam ediyor')
+      throw ((Metin 'Veritabanının kopyası alınamadı (' 'The database couldn''t be copied (') + $yedek + (Metin '); eski sürüm çalışmaya devam ediyor' '); the old version keeps running'))
     }
-    Write-Host ('  Veritabanının kopyası: ' + $yedek)
+    Write-Host ((Metin '  Veritabanının kopyası: ' '  Copy of the database: ') + $yedek)
   }
 
-  Adim 'AsilPOS kuruluyor'
+  Adim (Metin 'AsilPOS kuruluyor' 'Installing AsilPOS')
   $app = Join-Path $Kur 'app'
   $node = Join-Path $Kur 'node'
   $appEski = Join-Path $Kur 'app.eski'
@@ -549,16 +573,16 @@ try {
     if ($eskiAppTasindi) { try { Tasi $appEski $app } catch { $eskiYerinde = $false } }
     if ($eskiNodeTasindi) { try { Tasi $nodeEski $node } catch { $eskiYerinde = $false } }
     if ($eskiYerinde -and (Test-Path -LiteralPath (Join-Path $app 'bekci.mjs')) -and (Test-Path -LiteralPath (Join-Path $node 'node.exe'))) {
-      throw ($KullanimdaIletisi + ' Ayrıntı: ' + $neden)
+      throw ($KullanimdaIletisi + (Metin ' Ayrıntı: ' ' Details: ') + $neden)
     }
-    throw ('Program klasörü yazılamadı: ' + $neden + '. Bilgisayarı yeniden başlatıp bu dosyayı yeniden çalıştırın; veriler yerinde.')
+    throw ((Metin 'Program klasörü yazılamadı: ' 'The program folder couldn''t be written: ') + $neden + (Metin '. Bilgisayarı yeniden başlatıp bu dosyayı yeniden çalıştırın; veriler yerinde.' '. Restart the computer and run this file again; your data is safe.'))
   }
   # Eski sürümün artıkları: silinemezse kurulum yine tamamdır (sonraki kurulum ve güncelleme siler)
   foreach ($k in @($appEski, $nodeEski)) {
-    try { Sil $k } catch { Write-Host ('  ' + $k + ' silinemedi; zararı yok, sonraki güncelleme siler.') -ForegroundColor Yellow }
+    try { Sil $k } catch { Write-Host ('  ' + $k + (Metin ' silinemedi; zararı yok, sonraki güncelleme siler.' ' couldn''t be deleted; no harm done, the next update deletes it.')) -ForegroundColor Yellow }
   }
   Get-ChildItem -LiteralPath (Join-Path $Gecici 'kabuk') | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $Kur $_.Name) -Force }
-  try { Sil $Gecici } catch { Write-Host ('  ' + $Gecici + ' silinemedi; sonraki kurulum siler.') -ForegroundColor Yellow }
+  try { Sil $Gecici } catch { Write-Host ('  ' + $Gecici + (Metin ' silinemedi; sonraki kurulum siler.' ' couldn''t be deleted; the next setup deletes it.')) -ForegroundColor Yellow }
 
   # Veri klasörü: yalnız SYSTEM (sunucu) ve Yöneticiler. Türkçe Windows'ta grup adı farklı, SID kullanılır
   if (-not (Test-Path -LiteralPath $Veri)) { New-Item -ItemType Directory -Path $Veri | Out-Null }
@@ -570,7 +594,7 @@ try {
   if ($KurulumKodu -and $KurulumAdresi) {
     $kodJson = '{"adres":"' + $KurulumAdresi + '","kod":"' + $KurulumKodu + '"}'
     [IO.File]::WriteAllText((Join-Path $Veri 'kurulum-kodu.json'), $kodJson, (New-Object Text.UTF8Encoding($false)))
-    Write-Host 'Şube kurulum kodu kaydedildi: kasa açılınca şubesine kendiliğinden bağlanır.'
+    Write-Host (Metin 'Şube kurulum kodu kaydedildi: kasa açılınca şubesine kendiliğinden bağlanır.' 'The branch setup code was saved: the till connects to its branch by itself when it starts.')
   }
 
   # Kasa bilgisayarı modu (docs/05-KASA-BILGISAYARI.md §10): yalnız ilk kurulumda modu açan işaret; sunucu açılışta alır,
@@ -582,7 +606,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $modKlasoru 'yeni-kurulum.json'), '{"by":"siteden-kurulum"}', (New-Object Text.UTF8Encoding($false)))
   }
 
-  Adim 'Sunucu görevi, güvenlik duvarı ve kısayollar'
+  Adim (Metin 'Sunucu görevi, güvenlik duvarı ve kısayollar' 'Server task, firewall and shortcuts')
   # Görev asilpos.nsi'dekiyle aynı: açılışta SYSTEM olarak, süre sınırı yok, pilde de çalışır, beş dakikada bir güvence
   $baslat = Join-Path $Kur 'baslat.cmd'
   $xml = @(
@@ -624,7 +648,7 @@ try {
   Remove-Item -LiteralPath $xmlYol -Force
   if ($kod -ne 0) {
     [void](Calistir $schtasks @('/Change', '/TN', $Gorev, '/ENABLE'))
-    throw ('Sunucu görevi oluşturulamadı (kod ' + $kod + ')')
+    throw ((Metin 'Sunucu görevi oluşturulamadı (kod ' 'The server task couldn''t be created (code ') + $kod + ')')
   }
 
   # Güvenlik duvarı: yalnız kafenin ağı ve Tailscale (100.64.0.0/10); internete açık port yok
@@ -669,7 +693,7 @@ try {
   New-Item -ItemType Directory -Path $menu | Out-Null
   $ps = Join-Path $Sys 'WindowsPowerShell\v1.0\powershell.exe'
   $kisayolKodu = Calistir (Join-Path $Kur 'node\node.exe') @((Join-Path $Kur 'app\kurulum-yenile.mjs'), 'kisayollar', '--gruplar', 'masaustu,baslangic')
-  if ($kisayolKodu -ne 0) { Write-Host ('  Kısayollar yazılamadı (kod ' + $kisayolKodu + '); AsilPOS açılınca Başlat menüsündekiler yeniden denenir.') -ForegroundColor Yellow }
+  if ($kisayolKodu -ne 0) { Write-Host ((Metin '  Kısayollar yazılamadı (kod ' '  The shortcuts couldn''t be written (code ') + $kisayolKodu + (Metin '); AsilPOS açılınca Başlat menüsündekiler yeniden denenir.' '); the Start menu ones are tried again when AsilPOS starts.')) -ForegroundColor Yellow }
   $kaldirExe = Join-Path $Kur 'Kaldir.exe'
   $kaldirPs = Join-Path $Kur 'LafPOS-Kaldir.ps1'
   $anahtar = 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\LafPOS'
@@ -710,7 +734,7 @@ try {
   New-ItemProperty -LiteralPath $anahtar -Name 'NoRepair' -Value 1 -PropertyType DWord -Force | Out-Null
   New-ItemProperty -LiteralPath $anahtar -Name 'EstimatedSize' -Value $boyut -PropertyType DWord -Force | Out-Null
 
-  Adim 'AsilPOS sunucusu başlatılıyor'
+  Adim (Metin 'AsilPOS sunucusu başlatılıyor' 'Starting the AsilPOS server')
   [void](Calistir $schtasks @('/Run', '/TN', $Gorev))
   $SunucuDurdu = $false
   # Görev yeniden kuruldu ve açık: onarım görevi gereksiz (KK1)
@@ -726,7 +750,7 @@ try {
     OnarimSil
     try { Sil $Gecici } catch { }
   }
-  Dur ('Kurulum yarıda kaldı: ' + $hata)
+  Dur ((Metin 'Kurulum yarıda kaldı: ' 'The setup was interrupted: ') + $hata)
 }
 
 # Sunucu bu derlemeyle (ya da arada kendiliğinden gelen daha yenisiyle) açılana dek
@@ -741,9 +765,9 @@ for ($i = 0; $i -lt 90; $i++) {
 
 Write-Host ''
 if ($acildi) {
-  Write-Host ('AsilPOS ' + $Surum.version + ' kuruldu ve çalışıyor.') -ForegroundColor Green
-  Write-Host 'Kasa ekranı masaüstündeki "AsilPOS Kasa" kısayoluyla açılır; şimdi açılıyor.'
-  Write-Host 'Ayarlar: Başlat > AsilPOS > AsilPOS ayarları. Tabletler için adres ve karekod: Yönetim > Ağ ve uzaktan erişim.'
+  Write-Host ('AsilPOS ' + $Surum.version + (Metin ' kuruldu ve çalışıyor.' ' is installed and running.')) -ForegroundColor Green
+  Write-Host (Metin 'Kasa ekranı masaüstündeki "AsilPOS Kasa" kısayoluyla açılır; şimdi açılıyor.' 'The till screen opens with the "AsilPOS Kasa" shortcut on the desktop; it is opening now.')
+  Write-Host (Metin 'Ayarlar: Başlat > AsilPOS > AsilPOS ayarları. Tabletler için adres ve karekod: Yönetim > Ağ ve uzaktan erişim.' 'Settings: Start > AsilPOS. Address and QR code for tablets: Admin > Network access.')
   # Kurulum yönetici olarak çalışır; kasa ekranı Gezgin üzerinden normal kullanıcı olarak açılır
   if (-not $Sessiz) {
     try { Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + (Join-Path $menu 'AsilPOS Kasa.lnk') + '"') } catch { }
@@ -751,9 +775,9 @@ if ($acildi) {
   # Başarı: Enter beklenmez, pencere kendiliğinden kapanır
   KendiligindenKapan 10
 } else {
-  Write-Host 'AsilPOS kuruldu ama sunucu 90 saniyede açılmadı.' -ForegroundColor Yellow
-  Write-Host 'Bir dakika sonra masaüstündeki "AsilPOS Kasa"yı açın. Açılmazsa bilgisayarı yeniden başlatın;'
-  Write-Host 'sunucu günlüğü: Başlat > AsilPOS > Sunucu günlüğü.'
+  Write-Host (Metin 'AsilPOS kuruldu ama sunucu 90 saniyede açılmadı.' 'AsilPOS is installed, but the server didn''t start within 90 seconds.') -ForegroundColor Yellow
+  Write-Host (Metin 'Bir dakika sonra masaüstündeki "AsilPOS Kasa"yı açın. Açılmazsa bilgisayarı yeniden başlatın;' 'In a minute, open "AsilPOS Kasa" on the desktop. If it doesn''t open, restart the computer;')
+  Write-Host (Metin 'sunucu günlüğü: Başlat > AsilPOS > Sunucu günlüğü.' 'the server log is under Start > AsilPOS.')
   Bekle
 }
 if (-not $acildi -and $Sessiz) { exit 4 }

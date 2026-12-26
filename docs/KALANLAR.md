@@ -9,7 +9,7 @@ Bu dosya, işi başka bir oturumun ya da geliştiricinin kaldığı yerden sürd
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 26 Aralık 2026 (0.123.0'a kadar her şey ana dalda, #464).
+Son güncelleme: 26 Aralık 2026 (0.124.0'a kadar her şey ana dalda, #465).
 
 ## 0. Şu anki durum (26 Aralık 2026)
 
@@ -150,15 +150,13 @@ Son güncelleme: 26 Aralık 2026 (0.123.0'a kadar her şey ana dalda, #464).
   mağazada menü, hesap ve garson yerine ürün, satış ve kasiyer yazar. Kayıt, fiş, panele giden gövde ve kafelerin Türkçe ekranı
   değişmedi. İndirilen dosyanın sabit değerleri de kişinin dilinde (kural değişikliği, `docs/10-DIL.md` §6). İngilizcesi olmayan
   yeni sunucu cümlesi testten geçmez. Gerçek mağaza kasasında bakılacak: eski kayıtlarla Denetim kaydı ve bir CSV'nin Excel'de açılışı.
-  Kalan dilim: **açılış ve kurulum (`acilis-kurulum-ingilizce`):** Windows kurulumunun, güncellemenin ve ilk açılışın iletileri.
 - **AsilPOS Uzaktan ve telefon bildirimleri İngilizcede eksiksiz, 26 Aralık'ta ana dalda** (0.123.0, göç yok; #464;
   `docs/10-DIL.md` §1 ve §6, docs/07 "Telefon bildirimleri"): isteklerin özeti, sonucu ve ret nedeni, hesap ekranları, Merkez ve
   bildirimler kişinin dilinde; tek mağazayı gören ve dil seçmemiş yöneticiye hesap ekranları da şubesinin dilinde açılır.
   Komut, imza, saklanan satır ve Türkçe ekran değişmedi. Bilerek yazıldığı gibi kalan: kişinin yazdığı lisans notu ve neden,
   asistan görüşmesinin özeti, sahibi yazılı olmayan aboneliğe giden haber. Türkçe ekranda mağaza seçiliyken gün sonu kartındaki
   "kafe" ve alt başlıktaki "servis modu" bugünkü gibi durur. Canlıda bakılacak: dili İngilizce olan üyenin
-  telefonuna gelen gerçek bir bildirim (kapanış saati ya da kasa farkı). Kalan iki yedek söz: adı okunmayan yazıcıya yazılan
-  "USB yazıcı" ve adı gelmeyen kaleme yazılan "adsız kalem" İngilizce cümlenin içinde Türkçe durur.
+  telefonuna gelen gerçek bir bildirim (kapanış saati ya da kasa farkı).
 - **Mağazada fiyatı girilmemiş ürün fiyatsız satılmaz, yazıldı** (0.122.0, göç yok, profil seviyesi 15; dal `fiyatsiz-urun`, #463;
   docs/09 "Fiyatı girilmemiş ürün"): sunucu fiyat ister, satış ekranı sorar, o sırada okutulanlar sırasını bekler. Kafede, online
   ve paket siparişinde fark yok. Mağazada denenecek:
@@ -166,16 +164,31 @@ Son güncelleme: 26 Aralık 2026 (0.123.0'a kadar her şey ana dalda, #464).
      Enter'ı pencereyi ve yetkili onayını onaylamaz.
   2. Sesin duyulduğu: kasiyer ekrana bakmadan okutmayı sürdürürken pencerenin açıldığını fark ediyor mu.
   3. Fiş yazıcısında ve hediye fişinde elle yazılan fiyatlı satır.
-- **Etikette nelerin yazacağı seçilir, yazıldı** (0.124.0, göç yok; dal `etiket-icerigi`, #465; docs/05 §3 "Etiketin içeriği"):
-  iki etiketin ayrı anahtarları, resmi ve örneği; varsayılanla etiketler aynı. Gerçek yazıcıda basılmadı. Mağazada denenecek:
+- **Etikette nelerin yazacağı seçilir, 26 Aralık'ta ana dalda (0.124.0, #465)** (göç yok; docs/05 §3 "Etiketin içeriği"):
+  iki etiketin ayrı anahtarları, resmi ve örneği; varsayılanla, kuruşsuz fiyatlarda etiketler aynı. Gerçek yazıcıda basılmadı. Mağazada denenecek:
   1. Mağazanın rulosunda her anahtar açıkken bir ürün ve bir indirim etiketi: 2,3 mm yazılar (mağaza adı, 30 mm yüksek etikette
      indirim tutarı) okunuyor mu, kenarda kesilen var mı.
   2. Stok kodu yanındayken barkod kasanın okuyucusuyla ilk seferde okunuyor mu.
   3. Barkodu kapalı indirim etiketi, kendi barkodu olan ürünün üstünde: kasiyer ürünün barkodunu okutur, fiyat etiketteki gibi.
   4. Fiyat etiketinin büyüyen rakamları uzun fiyatta (altı hane) kenara dayanmadan çıkıyor mu.
+
+  İncelemeden açık kalan üç küçük nokta:
+  1. Etiket işi sürerken işletme adı değişirse işin kalan etiketleri yeni adla çıkar.
+  2. Yarıda kalan iş, etiketin içeriği değiştirildikten sonra sürdürülürse kalan etiketler yeni içerikle çıkar (rulo ölçüsünde
+     bugün de böyle). Fiyatlar doğru kalır.
+  3. Yüzde artık etikette yazan iki fiyattan hesaplanır: kuruşlu şilin fiyatında eskisinden bir puan farklı çıkabilir. Panel ve
+     ürün formu öyle fiyat kabul etmez.
+- **Açılış ekranı ve Windows kurulumu şubenin dilinde, yazıldı** (0.125.0, göç yok, profil seviyesi değişmedi; dal
+  `acilis-kurulum-ingilizce`, #466; `docs/10-DIL.md` §3 "Kişiden önce çizilenler", docs/05 "Kurulumun ve kısayolların dili").
+  Kafede ve Türkçe kasada adlar, iletiler ve dosyalar aynı. Mağazanın gerçek kasasında bakılacak (Windows denemesi yalnız
+  GitHub'ın sanal makinesinde yapıldı):
+  1. Güncellemeden sonra Başlat menüsünde yalnız İngilizce adlar var, "Setup notes" İngilizce notu açıyor.
+  2. Bilgisayar yeni açılmışken açılış penceresinin yazısı İngilizce.
+  3. "Till preparation"ın dört sorusu, yönetici izninden sonra da İngilizce.
+  4. Müşteri ekranı bilgisayar açılırken Türkçe yazı göstermiyor.
+  Bilerek kalan: kaldırma kısayolunun adı ("AsilPOS'u kaldır") iki dilde de Türkçe.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
-  1. **Dilin kalan dilimi:** açılış ve kurulum (yukarıda). `docs/10-DIL.md`.
-  2. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
+  1. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
 - **Birleştirme (sahibin 20 Aralık sözü):** ana dala parça parça alınmaz (Vercel'de derleme kotası); dallar zincirde
   bekler, haftalık sınır biterken (ya da sahip "maine gönder" deyince) depo başına tek birleştirme: kasada zincirin ucu tek squash ve `--match-head-commit`.
