@@ -98,6 +98,7 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
         <Atlananlar baslik={t('etiket.is.silinen')} adlar={is.silinen.map((s) => (!s.degisti ? adet(s) : s.sayiGizli ? t('etiket.is.eskiFiyatlaSayisiz', { ad: s.ad }) : t('etiket.is.silinenEski', { ad: s.ad, n: s.kopya })))} not={t('etiket.is.silinenNot')} />
         {is.yinelenen > 0 && <Notice tone="info">{t('etiket.is.yinelenen', { n: is.yinelenen })}</Notice>}
         <Atlananlar baslik={t('etiket.is.bilinmeyen')} adlar={is.bilinmeyen.map(adet)} />
+        <Atlananlar baslik={t('etiket.is.gizliKalan')} adlar={is.gizliKalan ?? []} not={t('etiket.is.gizliKalanNot')} />
         {engel && <Notice tone="warn">{t(...engel)}</Notice>}
         <div className="flex flex-wrap gap-2">
           {acik && (

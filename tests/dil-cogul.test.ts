@@ -71,6 +71,8 @@ describe('sayıya bakan kelime', () => {
     expect(metin('etiket.ekle.eklendi', { n: 1 })).toBe('1 product added to the list');
     expect([1, 3].map((n) => metin('etiket.sayi.birer', { n }).split(':')[0])).toEqual(['1 product gets 1 label', '3 products get 1 label']);
     expect([1, 3].map((n) => metin('etiket.sayi.sinirli', { n, m: 100 }))).toEqual(['1 product has more than 100, so 100 labels print', '3 products have more than 100, so 100 labels print']);
+    expect([1, 3].map((n) => metin('etiket.raf.sayilmayan', { n }))).toEqual(['The labels on the shelf have not been counted for 1 selected product. Type the number or untick it', 'The labels on the shelf have not been counted for 3 selected products. Type the number or untick them']);
+    expect([1, 3].map((n) => metin('etiket.once.sayi', { n }))).toEqual(['Count the labels on the shelf for 1 product and type the number', 'Count the labels on the shelf for 3 products and type the number']);
     expect([1, 3].map((n) => metin('etiket.sayi.elle', { n }).slice(0, 15))).toEqual(['1 product keeps', '3 products keep']);
   });
 

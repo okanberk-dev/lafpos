@@ -21,10 +21,12 @@ import {
   etiketleriTamamla,
   etiketListesiniTemizle,
   etiketSayiModu,
+  etiketSayildi,
   etiketSayilariKoy,
   etiketYaniti,
   indirimliKalmadiysaUnut,
   siganlar,
+  sayilmali,
   sayisiStoktan,
   sorulur,
   stokSayilariniUnut,
@@ -42,17 +44,23 @@ const indirimli = { eski: { tutar: 229_000 } } as unknown as Parameters<typeof e
 const sonFiyatli = { fiyat: 189_000, eski: { kaynak: 'son', tutar: 229_000 } } as EtiketUrunuDTO;
 
 describe('kapatılan iş kartı', () => {
-  const is = { id: 'x', atlanan: [], silinen: [], bilinmeyen: [{ ad: 'Urun a', kopya: 2 }] };
-  const gizli = (o: Partial<Parameters<typeof etiketIsiGizli>[0]> = {}) => etiketIsiGizli({ ...is, ...o }, useKapatilanIs.getState());
+  const gizli = (o: Partial<Parameters<typeof etiketIsiGizli>[0]> = {}) => etiketIsiGizli({ id: 'x', kayipIsareti: 'k1', ...o }, useKapatilanIs.getState());
 
-  it('kapalı kalır; yeni iş ve kapatıldıktan sonra yazıcıdan etiketi silinen iş yeniden görünür', () => {
+  it('kapalı kalır; yeni iş ve kapatıldıktan sonra bir kaybı daha olan iş yeniden görünür', () => {
     expect(gizli()).toBe(false);
-    etiketIsiniGizle(is);
+    etiketIsiniGizle({ id: 'x', kayipIsareti: 'k1' });
     expect(gizli()).toBe(true);
-    expect(gizli({ bilinmeyen: [] })).toBe(true);
     expect(gizli({ id: 'y' })).toBe(false);
-    expect(gizli({ silinen: [{ productId: 'b', ad: 'Urun b', kopya: 1, eski: false, degisti: false }] })).toBe(false);
-    expect(gizli({ atlanan: [{ productId: 'c', ad: 'Urun c', neden: 'degisti', gonderilen: 0, belirsiz: 1 }] })).toBe(false);
+    expect(gizli({ kayipIsareti: 'k2' })).toBe(false);
+    etiketIsiniGizle({ id: 'x' });
+    expect(gizli({ kayipIsareti: undefined })).toBe(true);
+    expect(gizli()).toBe(false);
+  });
+
+  it('oturum kapanınca sıradaki kişi kartı yeniden görür', () => {
+    etiketIsiniGizle({ id: 'x', kayipIsareti: 'k1' });
+    endSession();
+    expect(gizli()).toBe(false);
   });
 });
 
@@ -379,5 +387,40 @@ describe('etiket sayısı satış alanından ya da belgeden', () => {
     const once = al();
     stokSayilariniUnut();
     expect(al()).toBe(once);
+  });
+});
+
+describe('sayısı kişiye gizli ürün (raftaki etiketi stoktan sayıyla basılmış)', () => {
+  beforeEach(etiketListesiniTemizle);
+  const gizli = { sayiGizli: true } as EtiketUrunuDTO;
+  const satir = (id: string) => al().satirlar.find((s) => s.productId === id)!;
+
+  it('kişi sayı yazana dek bekler; yazılan 1 de sayıdır, okutmak sayı yerine geçmez, silinen sayı geri ister', () => {
+    etiketEkle('a');
+    expect([sayilmali(satir('a'), gizli), sayilmali(satir('a'), {} as EtiketUrunuDTO), sayilmali(satir('a'), null)]).toEqual([true, false, false]);
+    etiketEkle('a');
+    etiketKopyasi('a', 4);
+    expect(sayilmali(satir('a'), gizli)).toBe(true);
+    etiketSayildi('a', 1);
+    expect([sayilmali(satir('a'), gizli), satir('a')]).toEqual([false, { productId: 'a', kopya: 1, eski: null, elle: true, sayildi: true }]);
+    etiketSayildi('a', 7);
+    etiketEkle('a');
+    expect([sayilmali(satir('a'), gizli), satir('a').kopya]).toEqual([false, 8]);
+    etiketSayildi('a', null);
+    expect([sayilmali(satir('a'), gizli), satir('a')]).toEqual([true, { productId: 'a', kopya: 1, eski: null }]);
+  });
+
+  it('raf listesinde yazılan sayı listedeki satırın yerine geçer, küçük olsa da; sıradaki kişi yeniden yazar', () => {
+    etiketEkle('a');
+    etiketKopyasi('a', 9);
+    expect(etiketleriTamamla([{ productId: 'a', kopya: 5, eski: null, elle: true, sayildi: true }])).toBe(1);
+    expect([satir('a').kopya, sayilmali(satir('a'), gizli)]).toEqual([5, false]);
+    endSession();
+    expect(sayilmali(satir('a'), gizli)).toBe(true);
+  });
+
+  it('raf listesi açılınca sayısı yazılmamış ürün işaretli gelmez', () => {
+    const liste = [{ id: 'a', kopya: 3 }, { id: 'b', kopya: 0 }, { id: 'c', kopya: 2 }];
+    expect(siganlar(liste).map((x) => x.id)).toEqual(['a', 'c']);
   });
 });

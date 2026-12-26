@@ -42,6 +42,12 @@ const dugmeKapali = (html: string, ad: string) => {
 const atlanan = (o: Partial<AtlananDTO>): AtlananDTO => ({ productId: 'a', ad: 'Yastık', neden: 'degisti', gonderilen: 0, belirsiz: 0, ...o });
 
 describe('baskı işinin kartı', () => {
+  it('durdurulan stok işi, stok yetkisi olmayana: kalan ürünlerin adı ve kimin ekleyeceği yazar, sayı yazmaz', () => {
+    const html = is({ asama: 'iptal', sayiGizli: true, toplam: 1, gonderilen: 1, satirlar: [], gizliKalan: ['Yastık', 'Havlu'] }).replace(/<[^>]+>/g, ' ');
+    expect(html).toMatch(/Basılacak etiketi kalan ürünler\s+Yastık\s+Havlu\s+Yeni baskıdan önce stok yetkisi olan biri kalanları listeye eklesin/);
+    expect(html).not.toMatch(/\d+ etiket/);
+  });
+
   it('kapanan işte tarih ve Kapat var, süren işte yok', () => {
     expect(is()).toMatch(/24[./]12[./]2026,? 12:05/);
     expect(is()).toContain('aria-label="Kapat"');
@@ -395,6 +401,29 @@ describe('raftaki etiketler', () => {
     expect(html.match(/type="checkbox"[^>]*checked=""/g)).toHaveLength(2);
     // Üstü çizili fiyatı değişen, satış fiyatı aynı kalan ürün: farkın nerede olduğu görünür
     expect(duz(icerik('degisen', [{ fiyat: 80_000, eski: { kaynak: 'panel', tutar: 120_000 } }]))).toMatch(/eski fiyat ₺1\.000,00 Kasada ₺800,00, eski fiyat ₺1\.200,00/);
+  });
+
+  it('sayısı gizli ürün: sayı alanı boş, öneri yok, işaretsiz; saymasını söyler, yazılan sayı alanda durur', () => {
+    const cizim = (secili: string[], kopya = 0) => icerik('degisen', [{ kopya, sayiGizli: true }, {}], { secili: new Set(secili) });
+    const html = cizim(['u1']);
+    expect(duz(html)).toContain('Rafta birden çok etiket olabilir. Etiketleri sayın, sayısını yazın');
+    expect(html).toMatch(/<input[^>]*aria-label="Yastık: raftaki etiket sayısı"[^>]*value=""|<input[^>]*value=""[^>]*aria-label="Yastık: raftaki etiket sayısı"/);
+    expect(duz(html)).not.toMatch(/\b[01] etiket/);
+    expect(html.match(/aria-label="[^"]*raftaki etiket sayısı"/g)).toHaveLength(1);
+    // "Hepsini seç" işaretli: sayılmayan ürün ona girmez
+    expect(html.match(/type="checkbox"[^>]*checked=""/g)).toHaveLength(2);
+    expect(cizim(['u0', 'u1'], 6)).toMatch(/value="6"/);
+    useDil.setState({ dil: 'en' });
+    expect(duz(cizim([]))).toContain('There may be more than one label on the shelf. Count them and type the number');
+  });
+
+  it('basılacaklar listesinde sayısı gizli ürün: boş alan ve nedeni, artır ve azalt yok; sayı yazılınca neden kalkar', () => {
+    const satir = (o: object) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya: 4, eski: null, ...o }], bilgi: new Map([['a', { productId: 'a', urun: { ...RAF, sayiGizli: true }, etiket: null }]]), yanit: null, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null, nokta: NOKTA_203 }, onSec: () => {} });
+    expect(satir({})).toMatch(/value=""/);
+    expect(satir({})).not.toMatch(/value="4"|artır|azalt/);
+    expect(duz(satir({}))).toContain('Rafta birden çok etiket olabilir');
+    expect(satir({ sayildi: true })).toMatch(/value="4"/);
+    expect(duz(satir({ sayildi: true }))).not.toContain('Rafta birden çok etiket olabilir');
   });
 
   it('indirimi biten üründe altında doğru etiket olmayan ayrıca söylenir, öbür listelerde söylenmez', () => {

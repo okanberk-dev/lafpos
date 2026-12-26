@@ -38,6 +38,7 @@ import {
   etiketSec,
   etiketYaniti,
   indirimliKalmadiysaUnut,
+  sayilmali,
   sayisiStoktan,
   sorulur,
   useEtiketListesi,
@@ -286,10 +287,12 @@ export default function EtiketPage() {
 
   const { yazici, ayar, is } = ekran;
   const basilacak = satirlar.filter((s) => basilir(bilgi.get(s.productId)?.urun));
-  const n = basilacak.reduce((x, s) => x + s.kopya, 0);
+  // Raftaki etiketinin sayısı kişiye gizli, daha sayılmamış ürün: toplama girmez, sayısı yazılana dek basılmaz
+  const sayilacak = basilacak.filter((s) => sayilmali(s, bilgi.get(s.productId)?.urun));
+  const n = basilacak.reduce((x, s) => x + (sayilacak.includes(s) ? 0 : s.kopya), 0);
   const indirimde = basilacak.filter((s) => sorulur(bilgi.get(s.productId)!.urun));
   const eskiyle = (s: EtiketSatiri) => eskiBasilir(s, bilgi.get(s.productId)!.urun, yanit);
-  const m = basilacak.filter(eskiyle).reduce((x, s) => x + s.kopya, 0);
+  const m = basilacak.filter((s) => eskiyle(s) && !sayilacak.includes(s)).reduce((x, s) => x + s.kopya, 0);
   // Soruya girmeyen ve satırından indirim etiketi de seçilmemiş ürünler
   const eskisiz = basilacak.filter((s) => !sorulur(bilgi.get(s.productId)!.urun) && !eskiyle(s)).length;
   const soruBekliyor = indirimde.length > 0 && yanit === null;
@@ -307,8 +310,15 @@ export default function EtiketPage() {
     [!!hazirlik, hazirlik ? t(hazirlik) : '', yaziciAlani],
   ];
   const yaziciEngeli = yaziciEngelleri.find(([var_]) => var_);
+  const sayilacakSatir: RefObject<HTMLDivElement | null> = {
+    get current() {
+      return sayilacak[0] ? document.querySelector<HTMLDivElement>(`[data-etiket-listesi] [data-urun="${CSS.escape(sayilacak[0].productId)}"] [data-satir-ust]`) : null;
+    },
+    set current(_) {},
+  };
   const listeEngelleri: typeof yaziciEngelleri = [
     [soruBekliyor, t('etiket.once.soru'), soruAlani],
+    [sayilacak.length > 0, t('etiket.once.sayi', { n: sayilacak.length }), sayilacakSatir],
     [doldurulacaklar({ mod, satirlar }).length > 0, t('etiket.sayi.aliniyor')],
     [n > IS_ETIKET_EN_COK, t('etiket.once.cok', { n: IS_ETIKET_EN_COK })],
   ];
@@ -320,7 +330,7 @@ export default function EtiketPage() {
   };
 
   /** `dusecek`: iş başlayınca basılacaklar listesinden çıkacak satırlar */
-  const gonder = async (giden: (Pick<EtiketSatiri, 'productId' | 'kopya' | 'stoktan'> & { fiyat: number; eski: EskiFiyat | null })[], dusecek: typeof giden) => {
+  const gonder = async (giden: (Pick<EtiketSatiri, 'productId' | 'kopya' | 'stoktan' | 'sayildi'> & { fiyat: number; eski: EskiFiyat | null })[], dusecek: typeof giden) => {
     const govde = JSON.stringify([ayar.surum, giden]);
     setGonderiliyor(true);
     // Sonucu bilinmeyen istek (ağ, sunucu hatası) bırakılmaz: sonraki basışta sunucuya sorulur
@@ -335,7 +345,7 @@ export default function EtiketPage() {
       qc.setQueryData<EtiketEkraniDTO>(ETIKET_DURUM_KEY, (d) => d && { ...d, is: yeni });
     } catch (e) {
       if (gitti && e instanceof ApiError && e.status >= 400 && e.status < 500) etiketIstegiBirak();
-      if (e instanceof ApiError && (e.code === 'fiyat_degisti' || e.code === 'rulo_degisti')) toast.warn(errorMessage(e));
+      if (e instanceof ApiError && ['fiyat_degisti', 'rulo_degisti', 'etiket_sayilmali'].includes(e.code ?? '')) toast.warn(errorMessage(e));
       else toast.err(`${t('etiket.basilamadi')}. ${errorMessage(e)}`);
       void qc.invalidateQueries({ queryKey: ['etiket', 'raf'] });
       await qc.invalidateQueries({ queryKey: ['etiket', 'liste'] });
@@ -347,12 +357,13 @@ export default function EtiketPage() {
   const bas = () => {
     const giden = satirlar.map((s) => {
       const u = bilgi.get(s.productId)?.urun;
-      return { productId: s.productId, kopya: s.kopya, fiyat: u?.fiyat ?? 0, eski: eskiBasilir(s, u, yanit) ? u!.eski : null, ...(sayisiStoktan(s) ? { stoktan: true as const } : {}) };
+      return { productId: s.productId, kopya: s.kopya, fiyat: u?.fiyat ?? 0, eski: eskiBasilir(s, u, yanit) ? u!.eski : null, ...(sayisiStoktan(s) ? { stoktan: true as const } : {}), sayildi: s.sayildi };
     });
     return gonder(giden, giden);
   };
-  // İndirimi bitenlerin ürün etiketi, raftaki indirim etiketi kadar: basılacaklar listesine dokunmadan
-  const bitenleriBas = (urunler: RafUrunuDTO[]) => gonder(urunler.map(({ productId, kopya, fiyat, stoktan }) => ({ productId, kopya, fiyat, eski: null, stoktan })), []);
+  // İndirimi bitenlerin ürün etiketi, raftaki indirim etiketi kadar: basılacaklar listesine dokunmadan. Sayısı gizli ürünün sayısı
+  // pencerede yazılmıştır
+  const bitenleriBas = (urunler: RafUrunuDTO[]) => gonder(urunler.map(({ productId, kopya, fiyat, stoktan, sayiGizli }) => ({ productId, kopya, fiyat, eski: null, stoktan, ...(sayiGizli ? { sayildi: true as const } : {}) })), []);
 
   const gorunenUrun = kayit?.urun;
   const indirimNotu = basilir(gorunenUrun) && !gorunenUrun.eski ? <IndirimNotu u={gorunenUrun} fiyatVerir={can('menu.yonet')} /> : undefined;

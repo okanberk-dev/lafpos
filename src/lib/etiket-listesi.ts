@@ -21,6 +21,8 @@ export interface EtiketSatiri {
   gelen?: EtiketSayisi;
   /** Sayı stoktan gelmişti (elle değiştirilse de, önceki işten geri gelse de): sunucuya öyle bildirilir */
   stoktan?: true;
+  /** Kişi raftaki etiketleri sayıp sayısını yazdı: sayısı ona gizli ürün (`sayiGizli`) yazmadan basılmaz */
+  sayildi?: true;
 }
 
 /** Her üründen kaç etiket: satış alanındaki adet (`raf`) ya da belgede gelen adet (`gelen`) kadar; seçilmediyse 1 */
@@ -40,13 +42,16 @@ const BOS: Liste = { satirlar: [], yanit: null, secili: null, mod: undefined };
 export const useEtiketListesi = create<Liste>(() => BOS);
 const { getState: al, setState: koy } = useEtiketListesi;
 
-type IsinKayiplari = Pick<EtiketIsiDTO, 'id' | 'atlanan' | 'silinen' | 'bilinmeyen'>;
-/** İşin geçersiz kalan, yazıcıdan silinen ve çıktığı bilinmeyen etiketleri */
-const kayiplar = (is: IsinKayiplari) => [...is.atlanan.map((a) => a.gonderilen + a.belirsiz), ...is.silinen.map((s) => s.kopya), ...is.bilinmeyen.map((b) => b.kopya)].reduce((x, n) => x + n, 0);
-/** Ekranda kapatılan son iş kartı. Yeni iş yeniden görünür; kapatıldıktan sonra yazıcıdaki etiketlerinden biri daha silinen ya da çıktığı bilinmeyen iş de */
-export const useKapatilanIs = create<{ id: string | null; kayip: number }>(() => ({ id: null, kayip: 0 }));
-export const etiketIsiniGizle = (is: IsinKayiplari) => useKapatilanIs.setState({ id: is.id, kayip: kayiplar(is) });
-export const etiketIsiGizli = (is: IsinKayiplari, kapatilan: { id: string | null; kayip: number }) => is.id === kapatilan.id && kayiplar(is) <= kapatilan.kayip;
+type KapananIs = Pick<EtiketIsiDTO, 'id' | 'kayipIsareti'>;
+type Kapatilan = { id: string | null; kayipIsareti?: string };
+/**
+ * Ekranda kapatılan son iş kartı. Yeni iş yeniden görünür; kapatıldıktan sonra yazıcıdaki etiketlerinden biri daha silinen ya da
+ * çıktığı bilinmeyen iş de: sunucu her kayıpta işareti değiştirir. Oturum kapanınca unutulur, sıradaki kişi kartı görür
+ */
+export const useKapatilanIs = create<Kapatilan>(() => ({ id: null }));
+export const etiketIsiniGizle = ({ id, kayipIsareti }: KapananIs) => useKapatilanIs.setState({ id, kayipIsareti });
+export const etiketIsiGizli = (is: KapananIs, kapatilan: Kapatilan) => is.id === kapatilan.id && (!is.kayipIsareti || is.kayipIsareti === kapatilan.kayipIsareti);
+onSessionEnd(() => useKapatilanIs.setState({ id: null }, true));
 
 type GidenSatir = Pick<EtiketSatiri, 'productId' | 'kopya'>;
 /**
@@ -69,6 +74,8 @@ function elleKoy(s: EtiketSatiri, n: number): EtiketSatiri {
   const { dolu: _dolu, ...kalan } = s;
   return { ...kalan, kopya, elle: true, ...(sayisiStoktan(s) ? { stoktan: true as const } : {}) };
 }
+/** Rafta sayılan etiketler: yazılan 1 de sayıdır */
+const sayildiKoy = (s: EtiketSatiri, n: number): EtiketSatiri => ({ ...elleKoy(s, n), elle: true, sayildi: true });
 const satirlariKoy = (satirlar: EtiketSatiri[]) => (satirlar.length ? koy({ satirlar }) : bosalt());
 
 /** Okutulan ya da aranan ürün başa gelir; listedeyse etiketi bir artar, uzun listede de görünsün diye yine başa gelir. Liste ya da ürünün etiketi sınırdaysa eklenmez */
@@ -91,14 +98,15 @@ export function etiketleriEkle(yeni: readonly EtiketSatiri[]): number | null {
 }
 
 /**
- * Yazıcıdaki işten geri gelen ürünler: listede olanın sayısı işinkine çıkar (daha çoksa kalır), hepsi başa gelir. Eklenen ya da
- * sayısı artan ürün sayısı; sığmazsa null
+ * Yazıcıdaki işten geri gelen ürünler: listede olanın sayısı işinkine çıkar (daha çoksa kalır), hepsi başa gelir. Rafta sayılıp
+ * yazılan sayı (`sayildi`) listedekinin yerine geçer, küçük olsa da. Eklenen ya da sayısı değişen ürün sayısı; sığmazsa null
  */
 export function etiketleriTamamla(yeni: readonly EtiketSatiri[]): number | null {
   const { satirlar } = al();
   const olan = new Map(satirlar.map((s) => [s.productId, s]));
   const degisen = yeni.flatMap((y) => {
     const s = olan.get(y.productId);
+    if (s && y.sayildi) return s.sayildi && s.kopya === y.kopya ? [] : [sayildiKoy(s, y.kopya)];
     return !s ? [y] : s.kopya < y.kopya ? [{ ...elleKoy(s, y.kopya), ...(y.stoktan ? { stoktan: true as const } : {}) }] : [];
   });
   const idler = new Set(degisen.map((s) => s.productId));
@@ -108,14 +116,26 @@ export function etiketleriTamamla(yeni: readonly EtiketSatiri[]): number | null 
   return degisen.length;
 }
 
-/** Bir işe sığan ilk ürünler, listenin başından kesintisiz: raf listesi açılınca bunlar seçili gelir */
+/** Bir işe sığan ilk ürünler, listenin başından kesintisiz: raf listesi açılınca bunlar seçili gelir. Sayısı yazılmamış ürün (0) girmez */
 export function siganlar<T extends { kopya: number }>(urunler: readonly T[]): T[] {
   let toplam = 0;
   const tasan = urunler.findIndex((u) => (toplam += u.kopya) > IS_ETIKET_EN_COK);
-  return urunler.slice(0, tasan < 0 ? undefined : tasan);
+  return urunler.slice(0, tasan < 0 ? undefined : tasan).filter((u) => u.kopya > 0);
 }
 
 export const etiketKopyasi = (productId: string, kopya: number) => koy({ satirlar: al().satirlar.map((s) => (s.productId === productId ? elleKoy(s, kopya) : s)) });
+/** Rafta sayılan etiketlerin sayısı; null: alan boşaldı, sayı yeniden beklenir */
+export const etiketSayildi = (productId: string, n: number | null) =>
+  koy({
+    satirlar: al().satirlar.map((s) => {
+      if (s.productId !== productId) return s;
+      if (n) return sayildiKoy(s, n);
+      const { elle: _elle, sayildi: _sayildi, ...kalan } = s;
+      return { ...kalan, kopya: 1 };
+    }),
+  });
+/** Raftaki etiketlerinin sayısı kişiye gizli, kişi daha sayıp yazmadı: basılmaz, sunucu da kabul etmez */
+export const sayilmali = (s: Pick<EtiketSatiri, 'sayildi'>, urun: Pick<EtiketUrunuDTO, 'sayiGizli'> | null | undefined): boolean => !!urun?.sayiGizli && !s.sayildi;
 export const etiketEskisi = (productId: string, eski: boolean) => koy({ satirlar: al().satirlar.map((s) => (s.productId === productId ? { ...s, eski } : s)) });
 export const etiketCikar = (productId: string) => satirlariKoy(al().satirlar.filter((s) => s.productId !== productId));
 export const etiketSec = (secili: string) => koy({ secili });
@@ -156,13 +176,13 @@ export function belgeUrunleriEkle(urunler: readonly { productId: string; gelen: 
 }
 
 /**
- * Stoktan gelen sayılar listeden silinir, ürünler 1 etiketle kalır: oturum kapanınca (ortak kasada sıradaki kişi stoğu
+ * Stoktan gelen sayılar listeden silinir, ürünler 1 etiketle kalır; rafta sayılanı sıradaki kişi yeniden sayar: oturum kapanınca (ortak kasada sıradaki kişi stoğu
  * göremeyebilir) ve kişinin stoğu görmesi ya da şubenin stoğu kapanınca
  */
 export function stokSayilariniUnut(): void {
   const { mod, satirlar } = al();
-  if (!mod && !satirlar.some((s) => sayisiStoktan(s) || s.gelen)) return;
-  koy({ mod: undefined, satirlar: satirlar.map((s) => (sayisiStoktan(s) || s.gelen ? { productId: s.productId, kopya: sayisiStoktan(s) ? 1 : s.kopya, eski: s.eski } : s)) });
+  if (!mod && !satirlar.some((s) => sayisiStoktan(s) || s.gelen || s.sayildi)) return;
+  koy({ mod: undefined, satirlar: satirlar.map((s) => (sayisiStoktan(s) || s.gelen || s.sayildi ? { productId: s.productId, kopya: sayisiStoktan(s) ? 1 : s.kopya, eski: s.eski } : s)) });
 }
 onSessionEnd(stokSayilariniUnut);
 
