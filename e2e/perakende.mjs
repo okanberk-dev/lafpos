@@ -145,7 +145,7 @@
  *   önizleme, deneme yazıcısına giden baytlar ve baskı sürerken okutma; 320 px telefon ve bilgisayar, İngilizce. 38 indirimli
  *   ürünle uzun liste. Müdürün deneme etiketi.
  *   Etikette nelerin yazacağı ayrı kasada (`etiketIcerigi`): örnek, anahtarlar, resimle aynı baskı; iki dilde.
- *   ZPL konuşan deneme yazıcısıyla ayrı kasada (`etiketZebra`): hizalama, okutup basma, yetkisize yazan neden.
+ *   ZPL konuşan deneme yazıcısıyla ayrı kasada (`etiketZebra`): hizalama, okutup basma, etiketin kendi boyu, yetkisize yazan neden.
  *   Kâğıdı biten Zebra'yla (`etiketBekleme`): neden yazar, rulo takılınca sürer, fiyatı değişen silinir.
  *   Çözünürlüğünü söylemeyen yazıcıyla (`etiketCozunurluk`): iş önce beklenir, deneme etiketi sorulur, 300 dpi basılır.
  *
@@ -7259,7 +7259,9 @@ async function etiketIcerigi(browser, failures, denetle) {
 /**
  * Etiket bas, ZPL konuşan deneme yazıcısıyla (ASILPOS_ETIKET_SANAL=zpl203) ve kendi kasasında: yazıcı kendiliğinden bağlanır,
  * kart adını yazar. Müdür Etiketi hizala'ya basınca deneme etiketi de çıkar; okutulan ürün basılır ve yazıcıya giden görüntü
- * geri okununca ekrandaki önizlemenin aynısıdır. Yazıcının dili bilinmezse kasiyere kimin deneme etiketi basacağı yazar
+ * geri okununca ekrandaki önizlemenin aynısıdır. "Another size": 200 x 50 aralığı yazar ve eski boy kalır; 70 x 50 yazılınca
+ * önizleme o boya geçer, etiket o ölçüyle çıkar; yeniden 50 x 30 seçilince önizleme öncekidir. Yazıcının dili bilinmezse
+ * kasiyere kimin deneme etiketi basacağı yazar
  */
 async function etiketZebra(browser, failures, denetle) {
   const HAVLU = '6001234500063';
@@ -7315,12 +7317,55 @@ async function etiketZebra(browser, failures, denetle) {
         await etiketBasBitsin(page, a);
         const cikan = zplGorseli(giden().subarray(once));
         if (!cikan || cikan.en !== 400 || cikan.boy !== 240 || !cikan.bits.equals(gorunen)) failures.push(`${where}: yazıcıya giden görüntü önizlemenin aynısı değil`);
+
+        const urunuOkut = async () => {
+          await page.getByRole('heading', { level: 1 }).click();
+          await okut(page, HAVLU);
+          await page.getByRole('button', { name: 'Print 1 label', exact: true }).waitFor({ timeout: 8000 });
+        };
+        const boylar = page.getByRole('group', { name: 'Size of the labels in the printer', exact: true });
+        const kendi = page.locator('[data-etiket-kendi-boyu]');
+        const boyYaz = async (en, boy) => {
+          await kendi.getByRole('textbox', { name: 'Width (mm)' }).fill(String(en));
+          await kendi.getByRole('textbox', { name: 'Height (mm)' }).fill(String(boy));
+          await kendi.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 5000 });
+        };
+        const kayitliBoy = async () => (await a.call('mudur', 'GET', '/etiket')).ayar.rulo;
+        adim = 'kendi boyu, aralık dışı';
+        await urunuOkut();
+        await boylar.getByRole('button', { name: 'Another size', exact: true }).click({ timeout: 5000 });
+        await boyYaz(200, 50);
+        await kendi.getByRole('alert').getByText('Enter whole numbers: width from 30 to 104 mm, height from 25 to 100 mm', { exact: true }).waitFor({ timeout: 5000 });
+        if ((await kayitliBoy()) !== '50x30' || !(await onizlemeBitleri(page)).equals(gorunen)) failures.push(`${where}: aralık dışındaki boy eski boyu değiştirdi`);
+        await kendi.scrollIntoViewIfNeeded();
+        await denetle(page, [...problems], { viewport, role: 'mudur', ad: '/etiket › kendi boyu, aralık dışı', sinif: 'temiz', slug: 'etiket-kendi-boyu-hata' });
+        problems.length = 0;
+
+        adim = 'kendi boyu, 70 x 50';
+        await boyYaz(70, 50);
+        await until(async () => (await page.locator('[data-etiket-onizleme]').evaluate((el) => `${el.width}x${el.height}`)) === '560x400', 8000, 'önizleme 70 x 50 olmadı');
+        if ((await kayitliBoy()) !== '70x50') failures.push(`${where}: yazılan boy saklanmadı`);
+        await settle(page);
+        await denetle(page, [...problems], { viewport, role: 'mudur', ad: '/etiket › kendi boyu', sinif: 'temiz', slug: 'etiket-kendi-boyu' });
+        problems.length = 0;
+        const buyuk = await onizlemeBitleri(page);
+        once = giden().length;
+        await etiketBasBitsin(page, a);
+        const kendiBoyunda = zplGorseli(giden().subarray(once));
+        if (!kendiBoyunda || kendiBoyunda.en !== 560 || kendiBoyunda.boy !== 400 || !kendiBoyunda.bits.equals(buyuk)) failures.push(`${where}: 70 x 50 etiket önizlemedeki gibi çıkmıyor`);
+
+        adim = 'yeniden 50 x 30';
+        await urunuOkut();
+        await boylar.getByRole('button', { name: '50 x 30', exact: true }).click({ timeout: 5000 });
+        await until(async () => (await onizlemeBitleri(page)).equals(gorunen), 8000, 'yeniden 50 x 30 seçilince önizleme öncekiyle aynı değil');
+        if (await kendi.count()) failures.push(`${where}: hazır boy seçiliyken kendi boyunun alanları açık`);
         for (const p of problems) failures.push(`${where}: ${p}`);
       } catch (e) {
         failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
         await page.screenshot({ path: join(ROOT, `e2e/out/perakende-etiket-zebra-hata-${viewport}.png`) }).catch(() => undefined);
       } finally {
         await context.close().catch(() => undefined);
+        await a.call('mudur', 'PATCH', '/etiket/yazici', { rulo: '50x30' }).catch(() => undefined);
       }
     }
 
