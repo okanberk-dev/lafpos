@@ -48,7 +48,8 @@ paraProfiliniKur();
 // hiçbir şey)
 const barkodlar = acilistaMagazaBarkodlari();
 if (barkodlar) console.log(`Mağaza barkodları okutmanın biçimine çevrildi: ${barkodlar} ürün`);
-// Etiket basımı açık mağazada raftaki etiketlerin temeli (bir kez): eşitleme yeni fiyat getirmeden önce, bugünkü fiyatlarla
+// Etiket basımı açık mağazada raftaki etiketlerin temeli (bir kez): eşitleme yeni fiyat getirmeden önce, bugünkü fiyatlarla.
+// Yazılamazsa kayda düşer, kasa yine açılır
 const temel = etiketTemeli();
 if (temel) console.log(`Raftaki etiketlerin fiyatı bugünkü fiyatla başladı: ${temel} ürün`);
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)

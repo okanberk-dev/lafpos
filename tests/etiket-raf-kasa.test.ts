@@ -175,6 +175,22 @@ describe('mağaza', () => {
     degistir('a', { price: 90_000 });
   });
 
+  it('temel yazılamazsa kasa yine açılır: hata kayda düşer, sonraki açılışta yeniden denenir', () => {
+    vt.db.delete(L()).run();
+    vt.db.delete(vt.schema.syncState).where(eq(vt.schema.syncState.key, 'etiket.temel')).run();
+    const konsol = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const islem = vi.spyOn(vt.db, 'transaction').mockImplementationOnce(() => {
+      throw new Error('disk dolu');
+    });
+    expect(raf.etiketTemeli()).toBe(0);
+    expect(konsol).toHaveBeenCalledWith('[etiket] raf temeli yazılamadı:', 'disk dolu');
+    for (const s of [konsol, islem]) s.mockRestore();
+    expect(vt.db.select().from(vt.schema.errorLog).where(eq(vt.schema.errorLog.yer, 'raftaki etiketlerin temeli')).all()).toMatchObject([{ kaynak: 'sunucu', ileti: 'Error: disk dolu' }]);
+    expect([satirlar(), temeli()]).toEqual([[], undefined]);
+    expect(raf.etiketTemeli()).toBe(4);
+    expect(temeli()?.value).toMatchObject({ urun: 4 });
+  });
+
   it('temelden önce basılmış etiketin satırı ezilmez', () => {
     vt.db.delete(L()).run();
     vt.db.delete(vt.schema.syncState).where(eq(vt.schema.syncState.key, 'etiket.temel')).run();

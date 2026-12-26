@@ -8,6 +8,7 @@ import { Effects } from '../lib/effects';
 import { bus } from '../lib/events';
 import { conflict, ileti } from '../lib/http';
 import { kasadaEkAcik } from '../lib/profil-kapisi';
+import { hataKaydet } from '../lib/hata-kaydi';
 import { getSyncState, setSyncState } from '../lib/settings';
 
 /**
@@ -26,9 +27,21 @@ export const ETIKET_TEMEL_KEY = 'etiket.temel';
  * Temel: satıştaki, fiyatı olan her ürünün rafındaki etiketi bugünkü fiyatıyla başlar (`copies` 0), yoksa bu sürümden önce
  * asılmış etiketlerin fiyatı hiç değişmemiş görünürdü. Bir kez, tek işlemde; sonradan gelen ürünün satırı ilk etiketiyle açılır.
  * Kasa açılırken eşitlemeden önce, etiket basımı sonradan açılınca o anda çağrılır. O sırada ürün yoksa (yeni kurulan mağaza;
- * kafenin örnek menüsü sayılmaz) ilk ürünler gelene dek bekler. Yazılan satır sayısı
+ * kafenin örnek menüsü sayılmaz) ilk ürünler gelene dek bekler. Hata fırlatmaz: kasa temelsiz de açılır ve satar, sonraki
+ * açılışta (ya da ürünler değişince) yeniden denenir. Yazılan satır sayısı
  */
 export function etiketTemeli(now = Date.now()): number {
+  try {
+    return temeliYaz(now);
+  } catch (err) {
+    const e = err instanceof Error ? err : null;
+    console.error('[etiket] raf temeli yazılamadı:', e ? e.message : err);
+    hataKaydet({ kaynak: 'sunucu', ileti: e ? `${e.name}: ${e.message}` : String(err), yer: 'raftaki etiketlerin temeli', yigin: e?.stack });
+    return 0;
+  }
+}
+
+function temeliYaz(now: number): number {
   if (!kasadaEkAcik('magazaEtiket') || getSyncState(ETIKET_TEMEL_KEY)) return 0;
   return tx((t) => {
     const tohum = getSyncState<TohumKaydi>(TOHUM_KEY)?.urunler ?? [];
@@ -47,12 +60,7 @@ export function etiketTemeli(now = Date.now()): number {
 
 // Ürünü sonradan gelen mağaza: ilk ürünlerle birlikte. Kafede ve temeli yazılmış kasada hiçbir şey
 bus.on('event', (e: { topic: string }) => {
-  if (e.topic !== 'menu') return;
-  try {
-    etiketTemeli();
-  } catch (err) {
-    console.warn('[etiket] raf temeli yazılamadı:', err instanceof Error ? err.message : err);
-  }
+  if (e.topic === 'menu') etiketTemeli();
 });
 
 type Satir = typeof L.$inferSelect;
