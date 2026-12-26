@@ -12,10 +12,11 @@ import { NumberInput, Segmented } from '@/components/ui/Field';
 import { Badge } from '@/components/ui/misc';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { basilir, etiketCikar, etiketEskisi, etiketKopyasi, type EtiketSatiri, eskiBasilir, sorulur, turuSecilir } from '@/lib/etiket-listesi';
+import { basilir, etiketCikar, etiketEskisi, etiketKopyasi, type EtiketSatiri, etiketSayildi, eskiBasilir, sayilmali, sorulur, turuSecilir } from '@/lib/etiket-listesi';
 import { joinMeta } from '@/lib/text';
 import { onizlemeNotlari } from './EtiketResmi';
 import { type EtiketAnahtari, useEtiketT } from './metin';
+import { RaftakiSayi } from './RaftakiSayi';
 
 /** Uzun listede bir kerede çizilen satır */
 const PARCA = 100;
@@ -36,7 +37,7 @@ const TURLER: readonly EtiketTuru[] = ['indirim', 'urun'];
 
 /**
  * Basılacak etiketlerin satırları: ürün, fiyat, etiket sayısı, satırın kendi etiketi (`turuSecilir`) ve etikette eksik kalacak
- * olanın nedeni. `onizleme`: dar ekranda seçili satırın içinde açılan resim
+ * olanın nedeni. Raftaki etiketinin sayısı kişiye gizli üründe sayı alanı boş gelir (`RaftakiSayi`). `onizleme`: dar ekranda seçili satırın içinde açılan resim
  */
 export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, olcu, onSec, onizleme }: { satirlar: EtiketSatiri[]; bilgi: Map<string, UrunBilgisi>; yanit: boolean | null; secili: string | null; olcu: BaskiOlcusu; onSec: (productId: string) => void; onizleme?: ReactNode }) {
   const t = useEtiketT();
@@ -69,7 +70,7 @@ const Satir = memo(function Satir({ s, bilgi, yanit, turSecilir, secik, olcu, on
   // Barkodu ayarla kaldırılan indirim etiketinde barkodun eksiği söylenmez
   const sorun = etiketler.map((e) => barkodSorunu(e.barkod, olcu, etiketTuru(e))).find((x) => x !== null);
   const eksikler = useMemo(() => (basilir(bilgi?.urun) ? onizlemeNotlari(etiketler, olcu, t) : []), [bilgi, etiketler, olcu, t]);
-  const notlar = [bilgi && !u && t('etiket.liste.satistaDegil'), u && u.fiyat <= 0 && t('etiket.liste.fiyatSifir'), sorun && t(BARKOD_NOTU[sorun]), ...eksikler, kopya >= KOPYA_EN_COK && t('etiket.liste.enCok', { n: KOPYA_EN_COK })].filter((x): x is string => !!x);
+  const notlar = [sayilmali(s, u) && t('etiket.raf.sayiGizli'), bilgi && !u && t('etiket.liste.satistaDegil'), u && u.fiyat <= 0 && t('etiket.liste.fiyatSifir'), sorun && t(BARKOD_NOTU[sorun]), ...eksikler, s.dolu?.not ? t(`etiket.sayi.not.${s.dolu.not}`, { adet: s.dolu.adet ?? 0, n: KOPYA_EN_COK }) : kopya >= KOPYA_EN_COK && t('etiket.liste.enCok', { n: KOPYA_EN_COK })].filter((x): x is string => !!x);
   return (
     <li className={cn('px-5 py-3', secik && 'bg-hover')} data-urun={id}>
       <div data-satir-ust className="scroll-my-4">
@@ -81,6 +82,7 @@ const Satir = memo(function Satir({ s, bilgi, yanit, turSecilir, secik, olcu, on
                 {joinMeta([u.nitelik || null, u.barkod ?? u.sku])}
               </span>
             )}
+            {s.gelen && <span className="tabular block text-xs text-muted">{t('etiket.sayi.gelenBilgi', { adet: `${s.gelen.adet}${u?.birim ? ` ${u.birim.replace('/', '').trim()}` : ''}` })}</span>}
             {u && (
               <span className="tabular mt-0.5 flex flex-wrap items-center gap-x-2 text-sm">
                 <span className="font-semibold">
@@ -94,13 +96,19 @@ const Satir = memo(function Satir({ s, bilgi, yanit, turSecilir, secik, olcu, on
             )}
           </button>
           <div className="flex items-center gap-1">
-            <IconButton variant="secondary" size="lg" label={t('etiket.liste.azalt', { ad })} disabled={kopya <= 1} onClick={() => etiketKopyasi(id, kopya - 1)}>
-              <Minus className="size-4" />
-            </IconButton>
-            <NumberInput value={kopya} min={1} max={KOPYA_EN_COK} commitOnChange clampOnChange onCommit={(n) => etiketKopyasi(id, n)} aria-label={t('etiket.liste.adet', { ad })} className="h-12 w-16 text-center" />
-            <IconButton variant="secondary" size="lg" label={t('etiket.liste.artir', { ad })} disabled={kopya >= KOPYA_EN_COK} onClick={() => etiketKopyasi(id, kopya + 1)}>
-              <Plus className="size-4" />
-            </IconButton>
+            {u?.sayiGizli ? (
+              <RaftakiSayi ad={ad} sayi={s.sayildi ? kopya : null} onSayi={(n) => etiketSayildi(id, n)} />
+            ) : (
+              <>
+                <IconButton variant="secondary" size="lg" label={t('etiket.liste.azalt', { ad })} disabled={kopya <= 1} onClick={() => etiketKopyasi(id, kopya - 1)}>
+                  <Minus className="size-4" />
+                </IconButton>
+                <NumberInput value={kopya} min={1} max={KOPYA_EN_COK} commitOnChange clampOnChange onCommit={(n) => etiketKopyasi(id, n)} aria-label={t('etiket.liste.adet', { ad })} className="h-12 w-16 text-center" />
+                <IconButton variant="secondary" size="lg" label={t('etiket.liste.artir', { ad })} disabled={kopya >= KOPYA_EN_COK} onClick={() => etiketKopyasi(id, kopya + 1)}>
+                  <Plus className="size-4" />
+                </IconButton>
+              </>
+            )}
             <IconButton size="lg" label={t('etiket.liste.kaldir', { ad })} onClick={() => etiketCikar(id)}>
               <Trash2 className="size-4" />
             </IconButton>

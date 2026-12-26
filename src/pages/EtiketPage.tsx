@@ -14,6 +14,7 @@ import { IcerikKarti } from '@/components/etiket/IcerikKarti';
 import { ETIKET_DURUM_KEY, IsKarti, YarimUyarisi } from '@/components/etiket/IsKarti';
 import { denemeSozu, hazirlikSozu, useEtiketT } from '@/components/etiket/metin';
 import { RafDugmeleri, RafListesi } from '@/components/etiket/RafListesi';
+import { SayiSecimi } from '@/components/etiket/SayiSecimi';
 import { UrunEkle } from '@/components/etiket/UrunEkle';
 import { YaziciKarti } from '@/components/etiket/YaziciKarti';
 import { SatisaDon } from '@/components/SatisaDon';
@@ -25,6 +26,7 @@ import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import {
   basilir,
+  doldurulacaklar,
   eskiBasilir,
   type EtiketSatiri,
   etiketEkle,
@@ -36,6 +38,8 @@ import {
   etiketSec,
   etiketYaniti,
   indirimliKalmadiysaUnut,
+  sayilmali,
+  sayisiStoktan,
   sorulur,
   useEtiketListesi,
   useKapatilanIs,
@@ -88,7 +92,8 @@ function soruyaGit(soru: Element | null, block: ScrollLogicalPosition): void {
  * karşılaştırır ve kendi kaydından basar. Basımı başlayan satırlar listeden düşer, iş kendi kartında sürer; o sırada okutulan
  * ürün sonraki listeyi başlatır. İki etiket var: ürün etiketi ve (yalnız indirimdeki ürüne) indirim etiketi; listede indirimli
  * ürün varsa hangisinin basılacağı bir kez sorulur, önceden yanıtlanmaz (eski fiyatı son etiketinden gelen ürün soruya girmez,
- * satırından seçilir). Raf listeleri (RafListesi) fiyatı değişen, rafta
+ * satırından seçilir). Etiket sayısı ürün başına 1'dir; stoğu görebilen kişi bütün listeye satış alanındaki adet kadarını
+ * seçebilir (SayiSecimi). Raf listeleri (RafListesi) fiyatı değişen, rafta
  * indirim etiketi olan ve indirimi biten ürünleri gösterir. İki girişi var: satış ekranının İşlemler menüsü ve Yönetim › Etiket
  */
 export default function EtiketPage() {
@@ -98,7 +103,7 @@ export default function EtiketPage() {
   const qc = useQueryClient();
   const donus = iadeDonusu(useLocation().state);
   useSetNavOrigin(donus ? '/satis' : null);
-  const { satirlar, yanit, secili } = useEtiketListesi();
+  const { satirlar, yanit, secili, mod } = useEtiketListesi();
   const kapatilan = useKapatilanIs();
   const [gonderiliyor, setGonderiliyor] = useState(false);
   const [yenileniyor, setYenileniyor] = useState(false);
@@ -224,9 +229,10 @@ export default function EtiketPage() {
     const id = yanitsizEtiketIstegi();
     if (!id) return false;
     try {
-      const { gonderilen, toplam } = await get<EtiketIsiDTO>(`/etiket/is/${id}`);
+      const { gonderilen, toplam, sayiGizli } = await get<EtiketIsiDTO>(`/etiket/is/${id}`);
       if (!kabul(id)) return false;
-      toast.info(t('etiket.oncekiGitti', { n: gonderilen, toplam }));
+      // Ortak kasada önceki kişinin isteği olabilir: sayısı bu kişiye gizliyse söylenmez
+      toast.info(sayiGizli ? t('etiket.is.sayisiz.suruyor') : t('etiket.oncekiGitti', { n: gonderilen, toplam }));
       return true;
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) return false;
@@ -281,10 +287,12 @@ export default function EtiketPage() {
 
   const { yazici, ayar, is } = ekran;
   const basilacak = satirlar.filter((s) => basilir(bilgi.get(s.productId)?.urun));
-  const n = basilacak.reduce((x, s) => x + s.kopya, 0);
+  // Raftaki etiketinin sayısı kişiye gizli, daha sayılmamış ürün: toplama girmez, sayısı yazılana dek basılmaz
+  const sayilacak = basilacak.filter((s) => sayilmali(s, bilgi.get(s.productId)?.urun));
+  const n = basilacak.reduce((x, s) => x + (sayilacak.includes(s) ? 0 : s.kopya), 0);
   const indirimde = basilacak.filter((s) => sorulur(bilgi.get(s.productId)!.urun));
   const eskiyle = (s: EtiketSatiri) => eskiBasilir(s, bilgi.get(s.productId)!.urun, yanit);
-  const m = basilacak.filter(eskiyle).reduce((x, s) => x + s.kopya, 0);
+  const m = basilacak.filter((s) => eskiyle(s) && !sayilacak.includes(s)).reduce((x, s) => x + s.kopya, 0);
   // Soruya girmeyen ve satırından indirim etiketi de seçilmemiş ürünler
   const eskisiz = basilacak.filter((s) => !sorulur(bilgi.get(s.productId)!.urun) && !eskiyle(s)).length;
   const soruBekliyor = indirimde.length > 0 && yanit === null;
@@ -302,8 +310,16 @@ export default function EtiketPage() {
     [!!hazirlik, hazirlik ? t(hazirlik) : '', yaziciAlani],
   ];
   const yaziciEngeli = yaziciEngelleri.find(([var_]) => var_);
+  const sayilacakSatir: RefObject<HTMLDivElement | null> = {
+    get current() {
+      return sayilacak[0] ? document.querySelector<HTMLDivElement>(`[data-etiket-listesi] [data-urun="${CSS.escape(sayilacak[0].productId)}"] [data-satir-ust]`) : null;
+    },
+    set current(_) {},
+  };
   const listeEngelleri: typeof yaziciEngelleri = [
     [soruBekliyor, t('etiket.once.soru'), soruAlani],
+    [sayilacak.length > 0, t('etiket.once.sayi', { n: sayilacak.length }), sayilacakSatir],
+    [doldurulacaklar({ mod, satirlar }).length > 0, t('etiket.sayi.aliniyor')],
     [n > IS_ETIKET_EN_COK, t('etiket.once.cok', { n: IS_ETIKET_EN_COK })],
   ];
   const engel = yaziciEngeli ?? listeEngelleri.find(([var_]) => var_);
@@ -314,7 +330,7 @@ export default function EtiketPage() {
   };
 
   /** `dusecek`: iş başlayınca basılacaklar listesinden çıkacak satırlar */
-  const gonder = async (giden: (Pick<EtiketSatiri, 'productId' | 'kopya'> & { fiyat: number; eski: EskiFiyat | null })[], dusecek: typeof giden) => {
+  const gonder = async (giden: (Pick<EtiketSatiri, 'productId' | 'kopya' | 'stoktan' | 'sayildi'> & { fiyat: number; eski: EskiFiyat | null })[], dusecek: typeof giden) => {
     const govde = JSON.stringify([ayar.surum, giden]);
     setGonderiliyor(true);
     // Sonucu bilinmeyen istek (ağ, sunucu hatası) bırakılmaz: sonraki basışta sunucuya sorulur
@@ -329,7 +345,7 @@ export default function EtiketPage() {
       qc.setQueryData<EtiketEkraniDTO>(ETIKET_DURUM_KEY, (d) => d && { ...d, is: yeni });
     } catch (e) {
       if (gitti && e instanceof ApiError && e.status >= 400 && e.status < 500) etiketIstegiBirak();
-      if (e instanceof ApiError && (e.code === 'fiyat_degisti' || e.code === 'rulo_degisti')) toast.warn(errorMessage(e));
+      if (e instanceof ApiError && ['fiyat_degisti', 'rulo_degisti', 'etiket_sayilmali'].includes(e.code ?? '')) toast.warn(errorMessage(e));
       else toast.err(`${t('etiket.basilamadi')}. ${errorMessage(e)}`);
       void qc.invalidateQueries({ queryKey: ['etiket', 'raf'] });
       await qc.invalidateQueries({ queryKey: ['etiket', 'liste'] });
@@ -341,12 +357,13 @@ export default function EtiketPage() {
   const bas = () => {
     const giden = satirlar.map((s) => {
       const u = bilgi.get(s.productId)?.urun;
-      return { productId: s.productId, kopya: s.kopya, fiyat: u?.fiyat ?? 0, eski: eskiBasilir(s, u, yanit) ? u!.eski : null };
+      return { productId: s.productId, kopya: s.kopya, fiyat: u?.fiyat ?? 0, eski: eskiBasilir(s, u, yanit) ? u!.eski : null, ...(sayisiStoktan(s) ? { stoktan: true as const } : {}), sayildi: s.sayildi };
     });
     return gonder(giden, giden);
   };
-  // İndirimi bitenlerin ürün etiketi, raftaki indirim etiketi kadar: basılacaklar listesine dokunmadan
-  const bitenleriBas = (urunler: RafUrunuDTO[]) => gonder(urunler.map(({ productId, kopya, fiyat }) => ({ productId, kopya, fiyat, eski: null })), []);
+  // İndirimi bitenlerin ürün etiketi, raftaki indirim etiketi kadar: basılacaklar listesine dokunmadan. Sayısı gizli ürünün sayısı
+  // pencerede yazılmıştır
+  const bitenleriBas = (urunler: RafUrunuDTO[]) => gonder(urunler.map(({ productId, kopya, fiyat, stoktan, sayiGizli }) => ({ productId, kopya, fiyat, eski: null, stoktan, ...(sayiGizli ? { sayildi: true as const } : {}) })), []);
 
   const gorunenUrun = kayit?.urun;
   const indirimNotu = basilir(gorunenUrun) && !gorunenUrun.eski ? <IndirimNotu u={gorunenUrun} fiyatVerir={can('menu.yonet')} /> : undefined;
@@ -427,6 +444,7 @@ export default function EtiketPage() {
                 </EmptyState>
               ) : (
                 <>
+                  <SayiSecimi acik={!!ekran.stokAdedi} />
                   {indirimde.length > 0 && (
                     <div ref={soruAlani} tabIndex={-1} className="scroll-mt-4 outline-none">
                       <Notice tone="info" className="mx-3 mt-4 sm:mx-5" title={t('etiket.soru', { n: indirimde.length })}>

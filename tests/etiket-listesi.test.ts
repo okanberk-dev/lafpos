@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { IS_ETIKET_EN_COK, KOPYA_EN_COK } from '@shared/etiket';
-import type { EtiketUrunuDTO } from '@shared/etiket-ekrani';
+import type { EtiketSayisi, EtiketUrunuDTO } from '@shared/etiket-ekrani';
+import { endSession } from '../src/lib/sessionEnd';
 import {
   basilir,
+  belgeUrunleriEkle,
+  doldurulacaklar,
   eskiBasilir,
   etiketCikar,
   etiketEkle,
@@ -17,10 +20,16 @@ import {
   etiketleriEkle,
   etiketleriTamamla,
   etiketListesiniTemizle,
+  etiketSayiModu,
+  etiketSayildi,
+  etiketSayilariKoy,
   etiketYaniti,
   indirimliKalmadiysaUnut,
   siganlar,
+  sayilmali,
+  sayisiStoktan,
   sorulur,
+  stokSayilariniUnut,
   turuSecilir,
   useEtiketListesi,
   useKapatilanIs,
@@ -35,17 +44,23 @@ const indirimli = { eski: { tutar: 229_000 } } as unknown as Parameters<typeof e
 const sonFiyatli = { fiyat: 189_000, eski: { kaynak: 'son', tutar: 229_000 } } as EtiketUrunuDTO;
 
 describe('kapatılan iş kartı', () => {
-  const is = { id: 'x', atlanan: [], silinen: [], bilinmeyen: [{ ad: 'Urun a', kopya: 2 }] };
-  const gizli = (o: Partial<Parameters<typeof etiketIsiGizli>[0]> = {}) => etiketIsiGizli({ ...is, ...o }, useKapatilanIs.getState());
+  const gizli = (o: Partial<Parameters<typeof etiketIsiGizli>[0]> = {}) => etiketIsiGizli({ id: 'x', kayipIsareti: 'k1', ...o }, useKapatilanIs.getState());
 
-  it('kapalı kalır; yeni iş ve kapatıldıktan sonra yazıcıdan etiketi silinen iş yeniden görünür', () => {
+  it('kapalı kalır; yeni iş ve kapatıldıktan sonra bir kaybı daha olan iş yeniden görünür', () => {
     expect(gizli()).toBe(false);
-    etiketIsiniGizle(is);
+    etiketIsiniGizle({ id: 'x', kayipIsareti: 'k1' });
     expect(gizli()).toBe(true);
-    expect(gizli({ bilinmeyen: [] })).toBe(true);
     expect(gizli({ id: 'y' })).toBe(false);
-    expect(gizli({ silinen: [{ productId: 'b', ad: 'Urun b', kopya: 1, eski: false, degisti: false }] })).toBe(false);
-    expect(gizli({ atlanan: [{ productId: 'c', ad: 'Urun c', neden: 'degisti', gonderilen: 0, belirsiz: 1 }] })).toBe(false);
+    expect(gizli({ kayipIsareti: 'k2' })).toBe(false);
+    etiketIsiniGizle({ id: 'x' });
+    expect(gizli({ kayipIsareti: undefined })).toBe(true);
+    expect(gizli()).toBe(false);
+  });
+
+  it('oturum kapanınca sıradaki kişi kartı yeniden görür', () => {
+    etiketIsiniGizle({ id: 'x', kayipIsareti: 'k1' });
+    endSession();
+    expect(gizli()).toBe(false);
   });
 });
 
@@ -243,5 +258,169 @@ describe('etiket listesi', () => {
     expect(basilir(null)).toBe(false);
     expect(basilir({ fiyat: 0 } as Parameters<typeof basilir>[0])).toBe(false);
     expect(basilir({ fiyat: 100 } as Parameters<typeof basilir>[0])).toBe(true);
+  });
+});
+
+describe('etiket sayısı satış alanından ya da belgeden', () => {
+  beforeEach(etiketListesiniTemizle);
+  const sayi = (adet: number, kopya = adet, not: EtiketSayisi['not'] = null): EtiketSayisi => ({ adet, kopya, not });
+  const satir = (id: string) => al().satirlar.find((s) => s.productId === id)!;
+  const doldur = (o: Record<string, EtiketSayisi>) => {
+    etiketSayiModu('raf');
+    etiketSayilariKoy(o);
+  };
+
+  it('varsayılan 1: seçilmedikçe doldurulacak satır yok; seçilince bütün satırlar bir kez dolar', () => {
+    etiketEkle('a');
+    etiketEkle('b');
+    expect([al().mod, doldurulacaklar(al())]).toEqual([undefined, []]);
+    etiketSayiModu('raf');
+    expect(doldurulacaklar(al())).toEqual(['b', 'a']);
+    etiketSayilariKoy({ a: sayi(37), b: sayi(0, 1, 'sifir') });
+    expect(satirlar()).toEqual([['b', 1], ['a', 37]]);
+    expect(doldurulacaklar(al())).toEqual([]);
+    // İkinci yanıt (satış oldu) dolan satırı değiştirmez
+    etiketSayilariKoy({ a: sayi(36) });
+    expect(satir('a')).toMatchObject({ kopya: 37, dolu: { adet: 37 } });
+    expect([sayisiStoktan(satir('a')), sayisiStoktan(satir('b'))]).toEqual([true, true]);
+  });
+
+  it('elle değişen sayı ezilmez; o sırada yanıtı gelmemiş olsa da', () => {
+    for (const id of ['a', 'b', 'c']) etiketEkle(id);
+    etiketKopyasi('a', 5);
+    // Kutudan çıkılınca aynı sayı yeniden yazılır: elle değişmiş sayılmaz
+    etiketKopyasi('b', 1);
+    etiketSayiModu('raf');
+    expect(doldurulacaklar(al())).toEqual(['c', 'b']);
+    etiketKopyasi('c', 4);
+    etiketSayilariKoy({ a: sayi(20), b: sayi(20), c: sayi(20) });
+    expect(satirlar()).toEqual([['c', 4], ['b', 20], ['a', 5]]);
+    // Dolduktan sonra değişen de: yanlışlıkla 1'e dönmez, stoktan geldiği unutulmaz
+    etiketKopyasi('b', 18);
+    etiketSayiModu(undefined);
+    expect(satirlar()).toEqual([['c', 4], ['b', 18], ['a', 5]]);
+    expect([sayisiStoktan(satir('b')), sayisiStoktan(satir('a'))]).toEqual([true, false]);
+  });
+
+  it('1 etikete dönünce dolan satır önceki sayısına döner', () => {
+    etiketEkle('a');
+    etiketleriTamamla([{ productId: 'r', kopya: 3, eski: null }]);
+    doldur({ a: sayi(12), r: sayi(9) });
+    expect(satirlar()).toEqual([['r', 9], ['a', 12]]);
+    etiketSayiModu(undefined);
+    expect(satirlar()).toEqual([['r', 3], ['a', 1]]);
+    expect(al().satirlar.some(sayisiStoktan)).toBe(false);
+  });
+
+  it('seçimden sonra eklenen ürün de dolar; yeniden okutulan bir artar', () => {
+    etiketEkle('a');
+    doldur({ a: sayi(12) });
+    etiketEkle('b');
+    expect(doldurulacaklar(al())).toEqual(['b']);
+    etiketSayilariKoy({ b: sayi(2) });
+    etiketEkle('b');
+    expect(satirlar()).toEqual([['b', 3], ['a', 12]]);
+  });
+
+  it('seçim hatırlanmaz: yeni liste 1 ile başlar', () => {
+    etiketEkle('a');
+    doldur({ a: sayi(12) });
+    etiketGonderildi([{ productId: 'a', kopya: 12 }]);
+    expect(al().mod).toBeUndefined();
+    etiketEkle('a');
+    expect(satirlar()).toEqual([['a', 1]]);
+    doldur({ a: sayi(12) });
+    etiketCikar('a');
+    expect(al().mod).toBeUndefined();
+    etiketEkle('a');
+    doldur({ a: sayi(12) });
+    etiketListesiniTemizle();
+    expect(al().mod).toBeUndefined();
+  });
+
+  it('önceki işten geri gelen ürünün sayısı kalır (kalan etiketler); stoktan geldiği taşınır', () => {
+    etiketEkle('a');
+    doldur({ a: sayi(12) });
+    etiketleriTamamla([{ productId: 'k', kopya: 7, eski: null, elle: true, stoktan: true }]);
+    expect(doldurulacaklar(al())).toEqual([]);
+    expect(satir('k')).toMatchObject({ kopya: 7 });
+    expect(sayisiStoktan(satir('k'))).toBe(true);
+  });
+
+  it('belgenin ürünleri 1 etiketle başa gelir; listedeki ürün sayısını korur; gelen adet kadar seçilebilir', () => {
+    etiketEkle('eski');
+    etiketEkle('b');
+    etiketKopyasi('b', 4);
+    expect(belgeUrunleriEkle([{ productId: 'a', gelen: sayi(24) }, { productId: 'b', gelen: sayi(6) }, { productId: 'k', gelen: sayi(48, 1, 'olculu') }])).toBe(3);
+    expect(satirlar()).toEqual([['a', 1], ['b', 4], ['k', 1], ['eski', 1]]);
+    expect([satir('a').gelen, al().secili, al().mod]).toEqual([sayi(24), 'a', undefined]);
+    etiketSayiModu('gelen');
+    expect(satirlar()).toEqual([['a', 24], ['b', 4], ['k', 1], ['eski', 1]]);
+    expect(doldurulacaklar(al())).toEqual([]);
+    // Satış alanındakine geçince dolan satırlar yeniden sorulur
+    etiketSayiModu('raf');
+    expect(satirlar()).toEqual([['a', 1], ['b', 4], ['k', 1], ['eski', 1]]);
+    expect(doldurulacaklar(al())).toEqual(['a', 'k', 'eski']);
+    etiketSayilariKoy({ a: sayi(30), k: sayi(48, 1, 'olculu'), eski: sayi(2) });
+    etiketSayiModu('gelen');
+    expect(satirlar()).toEqual([['a', 24], ['b', 4], ['k', 1], ['eski', 1]]);
+    // İkinci belge: seçim 1'e döner, gelen adet yalnız son belgeninki
+    expect(belgeUrunleriEkle([{ productId: 'z', gelen: sayi(2) }])).toBe(1);
+    expect(satirlar()).toEqual([['z', 1], ['a', 1], ['b', 4], ['k', 1], ['eski', 1]]);
+    expect(al().satirlar.filter((s) => s.gelen).map((s) => s.productId)).toEqual(['z']);
+    expect(belgeUrunleriEkle(Array.from({ length: IS_ETIKET_EN_COK }, (_, i) => ({ productId: `x${i}`, gelen: sayi(1) })))).toBeNull();
+    expect(satirlar()).toHaveLength(5);
+  });
+
+  it('oturum kapanınca (ortak kasada sıradaki kişi) stoktan gelen sayılar listede kalmaz, ürünler kalır', () => {
+    etiketEkle('elle');
+    etiketKopyasi('elle', 3);
+    belgeUrunleriEkle([{ productId: 'a', gelen: sayi(24) }]);
+    doldur({ a: sayi(30) });
+    etiketKopyasi('a', 29);
+    etiketleriTamamla([{ productId: 'is', kopya: 9, eski: null, elle: true, stoktan: true }]);
+    endSession();
+    expect(satirlar()).toEqual([['is', 1], ['a', 1], ['elle', 3]]);
+    expect(al().mod).toBeUndefined();
+    expect(JSON.stringify(al().satirlar)).not.toMatch(/24|29|30|9/);
+    // Değişecek bir şey yoksa ekran yeniden çizilmez
+    const once = al();
+    stokSayilariniUnut();
+    expect(al()).toBe(once);
+  });
+});
+
+describe('sayısı kişiye gizli ürün (raftaki etiketi stoktan sayıyla basılmış)', () => {
+  beforeEach(etiketListesiniTemizle);
+  const gizli = { sayiGizli: true } as EtiketUrunuDTO;
+  const satir = (id: string) => al().satirlar.find((s) => s.productId === id)!;
+
+  it('kişi sayı yazana dek bekler; yazılan 1 de sayıdır, okutmak sayı yerine geçmez, silinen sayı geri ister', () => {
+    etiketEkle('a');
+    expect([sayilmali(satir('a'), gizli), sayilmali(satir('a'), {} as EtiketUrunuDTO), sayilmali(satir('a'), null)]).toEqual([true, false, false]);
+    etiketEkle('a');
+    etiketKopyasi('a', 4);
+    expect(sayilmali(satir('a'), gizli)).toBe(true);
+    etiketSayildi('a', 1);
+    expect([sayilmali(satir('a'), gizli), satir('a')]).toEqual([false, { productId: 'a', kopya: 1, eski: null, elle: true, sayildi: true }]);
+    etiketSayildi('a', 7);
+    etiketEkle('a');
+    expect([sayilmali(satir('a'), gizli), satir('a').kopya]).toEqual([false, 8]);
+    etiketSayildi('a', null);
+    expect([sayilmali(satir('a'), gizli), satir('a')]).toEqual([true, { productId: 'a', kopya: 1, eski: null }]);
+  });
+
+  it('raf listesinde yazılan sayı listedeki satırın yerine geçer, küçük olsa da; sıradaki kişi yeniden yazar', () => {
+    etiketEkle('a');
+    etiketKopyasi('a', 9);
+    expect(etiketleriTamamla([{ productId: 'a', kopya: 5, eski: null, elle: true, sayildi: true }])).toBe(1);
+    expect([satir('a').kopya, sayilmali(satir('a'), gizli)]).toEqual([5, false]);
+    endSession();
+    expect(sayilmali(satir('a'), gizli)).toBe(true);
+  });
+
+  it('raf listesi açılınca sayısı yazılmamış ürün işaretli gelmez', () => {
+    const liste = [{ id: 'a', kopya: 3 }, { id: 'b', kopya: 0 }, { id: 'c', kopya: 2 }];
+    expect(siganlar(liste).map((x) => x.id)).toEqual(['a', 'c']);
   });
 });

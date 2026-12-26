@@ -12,6 +12,7 @@ import { etiketleriTamamla, siganlar } from '@/lib/etiket-listesi';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { useEtiketT } from './metin';
+import { RaftakiSayi } from './RaftakiSayi';
 
 /** Uzun listede bir kerede çizilen satır */
 const PARCA = 100;
@@ -41,7 +42,8 @@ async function listeyiAl(ad: RafListesiAdi): Promise<Pick<RafListesiDTO, 'satirl
 /**
  * Raftaki etiketi eskimiş ürünlerin penceresi. Seçilenler basılacaklar listesine girer (hangi etiketin basılacağı orada
  * sorulur); indirimi bitenlerin ürün etiketi buradan basılır (`onBas`) ya da alttaki etiket duruyorsa basılmadan kapanır.
- * `basEngeli`: yazıcı şimdi neden basamıyor
+ * `basEngeli`: yazıcı şimdi neden basamıyor. Etiketinin sayısı kişiye gizli ürün (`sayiGizli`) işaretsiz gelir, rafta sayılan etiketler
+ * yazılmadan basılmaz ve listeye girmez
  */
 export function RafListesi({ ad, onKapat, onToplu, onBas, basEngeli }: { ad: RafListesiAdi; onKapat: () => void; onToplu: () => void; onBas: (urunler: RafUrunuDTO[]) => Promise<void>; basEngeli: string | null }) {
   const t = useEtiketT();
@@ -50,14 +52,24 @@ export function RafListesi({ ad, onKapat, onToplu, onBas, basEngeli }: { ad: Raf
   // Dokunulmadıysa null: bir işe sığan ilk ürünler
   const [secim, setSecim] = useState<ReadonlySet<string> | null>(null);
   const [mesgul, setMesgul] = useState<'bas' | 'kapat' | null>(null);
-  const satirlar = useMemo(() => liste.data?.satirlar ?? [], [liste.data]);
+  const [sayilan, setSayilan] = useState<ReadonlyMap<string, number>>(new Map());
+  const satirlar = useMemo(() => (liste.data?.satirlar ?? []).map((s) => (s.sayiGizli ? { ...s, kopya: sayilan.get(s.productId) ?? 0 } : s)), [liste.data, sayilan]);
   const secilen = useMemo(() => (secim ? satirlar.filter((s) => secim.has(s.productId)) : siganlar(satirlar)), [secim, satirlar]);
   const secili = useMemo(() => new Set(secilen.map((s) => s.productId)), [secilen]);
   const cok = secilen.reduce((n, s) => n + s.kopya, 0) > IS_ETIKET_EN_COK;
   const alttakiler = secilen.filter((s) => s.alttaki);
+  const sayilmayan = secilen.filter((s) => !s.kopya).length;
+  // Sayı yazılan ürün seçilir de
+  const say = (id: string, n: number | null) => {
+    const yeni = new Map(sayilan);
+    if (n) yeni.set(id, n);
+    else yeni.delete(id);
+    setSayilan(yeni);
+    if (n) setSecim(new Set(secili).add(id));
+  };
 
   const ekle = () => {
-    const n = etiketleriTamamla(secilen.map(({ productId, kopya }) => ({ productId, kopya, eski: null })));
+    const n = etiketleriTamamla(secilen.map(({ productId, kopya, stoktan, sayiGizli }) => ({ productId, kopya, eski: null, stoktan, ...(sayiGizli ? { elle: true as const, sayildi: true as const } : {}) })));
     if (n === null) return toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
     if (n) toast.ok(t('etiket.ekle.eklendi', { n }));
     else toast.info(t('etiket.ekle.hepsiVar'));
@@ -84,7 +96,7 @@ export function RafListesi({ ad, onKapat, onToplu, onBas, basEngeli }: { ad: Raf
     }
   };
 
-  const neden = cok ? t('etiket.once.cok', { n: IS_ETIKET_EN_COK }) : ad === 'biten' ? basEngeli : null;
+  const neden = sayilmayan ? t('etiket.raf.sayilmayan', { n: sayilmayan }) : cok ? t('etiket.once.cok', { n: IS_ETIKET_EN_COK }) : ad === 'biten' ? basEngeli : null;
   return (
     <Modal
       open
@@ -107,7 +119,7 @@ export function RafListesi({ ad, onKapat, onToplu, onBas, basEngeli }: { ad: Raf
                   </Button>
                 </>
               ) : (
-                <Button variant="primary" size="lg" wrap icon={<ListPlus className="size-4" />} disabled={!secilen.length || cok} onClick={ekle}>
+                <Button variant="primary" size="lg" wrap icon={<ListPlus className="size-4" />} disabled={!secilen.length || !!neden} onClick={ekle}>
                   {secilen.length ? t('etiket.raf.ekle', { n: secilen.length }) : t('etiket.raf.ekleBos')}
                 </Button>
               )}
@@ -117,7 +129,7 @@ export function RafListesi({ ad, onKapat, onToplu, onBas, basEngeli }: { ad: Raf
       }
     >
       {liste.data ? (
-        <RafIcerigi ad={ad} satirlar={satirlar} toplam={liste.data.toplam} secili={secili} onSecim={setSecim} />
+        <RafIcerigi ad={ad} satirlar={satirlar} toplam={liste.data.toplam} secili={secili} onSecim={setSecim} onSayi={say} />
       ) : liste.isError ? (
         <ErrorState compact title={t('etiket.raf.yuklenemedi')} error={liste.error} onRetry={() => void liste.refetch()} retrying={liste.isFetching} />
       ) : (
@@ -127,13 +139,13 @@ export function RafListesi({ ad, onKapat, onToplu, onBas, basEngeli }: { ad: Raf
   );
 }
 
-/** Listenin satırları ve "Hepsini seç" (bir işe sığdığı kadar) */
-export function RafIcerigi({ ad, satirlar, toplam, secili, onSecim }: { ad: RafListesiAdi; satirlar: RafUrunuDTO[]; toplam: number; secili: ReadonlySet<string>; onSecim: (s: ReadonlySet<string>) => void }) {
+/** Listenin satırları ve "Hepsini seç" (bir işe sığdığı kadar, sayısı bilinenler) */
+export function RafIcerigi({ ad, satirlar, toplam, secili, onSecim, onSayi }: { ad: RafListesiAdi; satirlar: RafUrunuDTO[]; toplam: number; secili: ReadonlySet<string>; onSecim: (s: ReadonlySet<string>) => void; onSayi: (id: string, n: number | null) => void }) {
   const t = useEtiketT();
   const [sinir, setSinir] = useState(PARCA);
   if (!satirlar.length) return <EmptyState compact title={t(`etiket.raf.${ad}.bos`)} />;
   const sigan = siganlar(satirlar);
-  const hepsi = secili.size >= sigan.length;
+  const hepsi = sigan.length > 0 && sigan.every((s) => secili.has(s.productId));
   const degistir = (id: string) => {
     const yeni = new Set(secili);
     if (!yeni.delete(id)) yeni.add(id);
@@ -143,7 +155,7 @@ export function RafIcerigi({ ad, satirlar, toplam, secili, onSecim }: { ad: RafL
     <div className="px-3 py-2 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-[var(--admin-divider)]">
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
-          <input type="checkbox" checked={hepsi} onChange={() => onSecim(new Set(hepsi ? [] : sigan.map((s) => s.productId)))} className={KUTU} />
+          <input type="checkbox" checked={hepsi} disabled={!sigan.length} onChange={() => onSecim(new Set(hepsi ? [] : sigan.map((s) => s.productId)))} className={KUTU} />
           {t('etiket.raf.hepsi')}
         </label>
         <span className="tabular py-1 text-[13px] text-muted">{t('etiket.raf.secili', { n: secili.size, toplam })}</span>
@@ -164,8 +176,14 @@ export function RafIcerigi({ ad, satirlar, toplam, secili, onSecim }: { ad: RafL
                 </span>
                 {ad === 'biten' && !u.alttaki && <span className="mt-1 block text-xs text-warning-ink">{t('etiket.raf.altiYok')}</span>}
               </span>
-              <Badge className="tabular shrink-0">{t('etiket.raf.kopya', { n: u.kopya })}</Badge>
+              {!u.sayiGizli && <Badge className="tabular shrink-0">{t('etiket.raf.kopya', { n: u.kopya })}</Badge>}
             </label>
+            {u.sayiGizli && (
+              <div className="flex items-center gap-3 pb-3 pl-8">
+                <p className="min-w-0 flex-1 text-[13px] text-warning-ink">{t('etiket.raf.sayiGizli')}</p>
+                <RaftakiSayi ad={u.ad} sayi={u.kopya} onSayi={(n) => onSayi(u.productId, n)} />
+              </div>
+            )}
           </li>
         ))}
       </ul>

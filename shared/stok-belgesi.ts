@@ -140,6 +140,8 @@ export interface StokUygulananBelgeDTO {
   uygulanmayan: number;
   /** Panel uygulandı bildirimini aldı */
   bildirildi: boolean;
+  /** Etiket basımı açık mağazada: belge mağazaya etiketi basılacak ürün getirdi ("Etiketleri bas") */
+  etiket?: true;
 }
 
 /** Kasada bekleyen belge ve nedeni */

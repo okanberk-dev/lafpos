@@ -6,6 +6,7 @@ import { bulutYedegiDurdu, cloudBackupState, listCloudBackups, restartForRestore
 import { cloudEnabled } from '../sync/cloud';
 import { getOpenDay } from '../services/orders';
 import { stokHareketiVar } from '../services/stok';
+import { etiketKaydi } from '../services/etiket-stok';
 import { fisYazicisiDegisti } from '../services/etiket-yazici';
 import { fisYazicisi } from '../services/fis-yazicisi';
 import { type Context, Hono } from 'hono';
@@ -1898,7 +1899,7 @@ function denetimSatirlari(user: AuthUser, conds: (SQL | undefined)[], limit: num
   // Patron paneli yetkilisi maliyeti görmeyebilir: platform ayarının komisyon oranı ona maskelenir
   const sees = seesCommission(user);
   // Eski kayıtlar "ModPOS dönemi" der (MK4-a): satır DB'de aynen kalır, yalnız yanıtta sade gider
-  return rows.map((a) => auditForViewer(slogansizKayit({ ...a, message: plainHistoryText(a.message) }), sees));
+  return rows.map((a) => etiketKaydi(user, auditForViewer(slogansizKayit({ ...a, message: plainHistoryText(a.message) }), sees)));
 }
 
 /** Zaman aralığının ve önemin koşulları (liste ve CSV) */

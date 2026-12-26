@@ -31,6 +31,8 @@ export interface BellekObegi {
   eski: number | null;
   /** Eski fiyat panelin değil, ürünün son etiketinin */
   son?: true;
+  /** Satırın sayısı stoktan geldi (server/services/etiket-stok.ts) */
+  stoktan?: true;
   /** Ürünün raftaki etiketleri bu öbekten önce: silinirse kaydı buna döner (server/services/etiket-raf.ts) */
   raf?: RafAni;
   /**
@@ -333,13 +335,20 @@ export const bellekKopuk = (): boolean => {
   return !!m?.koptu && !m.yanitli;
 };
 
+type Sayi = { kopya: number; stoktan?: boolean; elle?: number };
+/** Aynı ürünün iki sayısı: biri stoktan geldiyse toplam da öyledir, elle yazılan yanı ayrı durur (`elle`) */
+export function sayiTopla(a: Sayi | undefined, b: Sayi): { kopya: number; stoktan?: true; elle?: number } {
+  const elle = (s: Sayi | undefined) => (!s ? 0 : s.stoktan ? (s.elle ?? 0) : s.kopya);
+  const [kopya, yazilan] = [(a?.kopya ?? 0) + b.kopya, elle(a) + elle(b)];
+  return { kopya, ...(a?.stoktan || b.stoktan ? { stoktan: true as const, ...(yazilan ? { elle: yazilan } : {}) } : {}) };
+}
+
 /** Aynı ürünün etiketleri tek satırda */
-export function adlariyla(obekler: readonly Pick<BellekObegi, 'productId' | 'ad' | 'adet'>[]): AdliEtiket[] {
+export function adlariyla(obekler: readonly Pick<BellekObegi, 'productId' | 'ad' | 'adet' | 'stoktan'>[]): AdliEtiket[] {
   const m = new Map<string, AdliEtiket>();
   for (const o of obekler) {
     const s = m.get(o.productId);
-    if (s) s.kopya += o.adet;
-    else m.set(o.productId, { ad: o.ad, kopya: o.adet });
+    m.set(o.productId, { ad: s?.ad ?? o.ad, ...sayiTopla(s, { kopya: o.adet, stoktan: o.stoktan }) });
   }
   return [...m.values()];
 }

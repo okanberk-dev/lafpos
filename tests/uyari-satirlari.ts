@@ -50,6 +50,9 @@ export const SATIRLAR: readonly (readonly [string, string])[] = [
   ['Amina Kaya 02.11.2026 tarihli #12 fişinden IAD-4 iadesi yaptı: KSh 1,000 (Diğer: gift, wrong set); M-Pesa KSh 1,000', 'Amina Kaya made return IAD-4 from receipt #12 of 2 Nov 2026: KSh 1,000 (Other: gift, wrong set); M-Pesa KSh 1,000'],
   ['Amina Kaya iade süresini 14 günden 30 güne değiştirdi', 'Amina Kaya changed the return period from 14 to 30 days'],
   ['Etiket basımı bitti: yazıcıya 12 / 12 etiket gönderildi, 4 ürün', 'Label printing finished: labels sent to the printer 12 / 12, products 4'],
+  // Sayısı stoktan gelen iş, stok yetkisi olmayana (server/services/etiket-stok.ts etiketKaydi)
+  ['Etiket basımı bitti; etiket sayısını yalnız stok yetkisi olan görür', 'Label printing finished; only people with the stock permission see how many labels'],
+  ['Etiket basımı durduruldu; etiket sayısını yalnız stok yetkisi olan görür', 'Label printing stopped; only people with the stock permission see how many labels'],
   ['Etiket basımı durduruldu: yazıcıya 8 / 12 etiket gönderildi, 4 ürün, 2 indirimli; 1 ürün baskı sırasında değişti, etiketi geçersiz', 'Label printing stopped: labels sent to the printer 8 / 12, products 4, on discount 2; products changed while printing, their labels are out of date: 1'],
   ['Etiket yazıcısının dili ZPL, çözünürlüğü 203 dpi', 'Label printer: language ZPL, resolution 203 dpi'],
   ['Etiket yazıcısı: ZD230, etiket boyu 40x30 mm, baskı koyuluğu koyu', 'Label printer: ZD230, label size 40x30 mm, print darkness dark'],

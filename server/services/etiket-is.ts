@@ -6,13 +6,16 @@ import { tx, type Tx } from '../db/client';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, kayitliOlcu, type YaziciKimlikKaydi, yarimMi } from '../lib/etiket-ayar';
-import { adlariyla, type BellekObegi, bellegeEkle, bellekBirak, bellekEtiketi, bellekSilindi, bellekSilinecek, bellektekiler, bellekteKopanlar, bellekYanitlandi, bellekYanitli, bosalmaz, isinBellegi, kaybolunca, nedensizDurdu, sayacDurdu } from '../lib/etiket-bellek';
+import { adlariyla, type BellekObegi, bellegeEkle, bellekBirak, bellekEtiketi, bellekSilindi, bellekSilinecek, bellektekiler, bellekteKopanlar, bellekYanitlandi, bellekYanitli, bosalmaz, isinBellegi, kaybolunca, nedensizDurdu, sayacDurdu, sayiTopla } from '../lib/etiket-bellek';
 import { EtiketKopruError } from '../lib/etiket-kopru';
 import { conflict, HttpError, ileti } from '../lib/http';
+import { ulid } from '../lib/ids';
+import { kasadaEkAcik } from '../lib/profil-kapisi';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { panelMenuDurumu } from '../sync/panel-menu';
-import { eskiFiyat, etiketKur, etiketUrunleri, urunAdi, urunEskisi } from './etiket';
-import { type RafAni, rafAni, rafaDondur, rafaYaz, rafKayitlari } from './etiket-raf';
+import { eskiFiyat, etiketKur, etiketUrunleri, sayisiGizliler, urunAdi, urunEskisi } from './etiket';
+import { type RafAni, rafAni, rafaDondur, rafaYaz, rafKayitlari, stoktanlar } from './etiket-raf';
+import { gorulenIs, mesgulHatasi, stokAdediGorur } from './etiket-stok';
 import { ayniYazici, type BagliYazici, bagliYazici, bellegiBosalt, cozunurlukBilinmiyor, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor, etiketYayinla, etiketYaz, etiketYaziciDurumu, etiketYazimiBirak, isKilidi, istekBekliyor, silinmesiGerekince, siraAl, soruSur, SURELER, yarimEtiket, yarimEtiketYaz, yaziciBos, yaziciBosalinca, yaziciDolu, yaziciYok, zebraNedeni } from './etiket-yazici';
 
 /**
@@ -50,6 +53,10 @@ export interface IsSatiri {
   /** Kişinin gördüğü fiyat: yalnız karşılaştırılır */
   fiyat: number;
   eski?: EskiFiyat | null;
+  /** Sayı stoktan geldi; yalnız stok yetkisi olandan sayılır */
+  stoktan?: boolean;
+  /** Kişi raftaki etiketleri sayıp sayısını yazdı (`sayisiGizliler`) */
+  sayildi?: boolean;
 }
 
 interface IsKaydi {
@@ -57,7 +64,7 @@ interface IsKaydi {
   userId: string;
   at: number;
   /** `son`: eski fiyat panelin değil, ürünün son etiketinin */
-  satirlar: { productId: string; ad: string; kopya: number; fiyat: number; eski: number | null; son?: true }[];
+  satirlar: { productId: string; ad: string; kopya: number; fiyat: number; eski: number | null; son?: true; stoktan?: true }[];
   toplam: number;
   /** Baştan basılmayanlar (fiyatı 0, artık satışta değil) */
   atlanan: Omit<AtlananDTO, 'gonderilen' | 'belirsiz'>[];
@@ -108,7 +115,7 @@ interface Ilerleme {
   tasinan?: { silinen: SilinenEtiketDTO[]; bilinmeyen: BellekObegi[] };
 }
 
-type KapaliIs = Pick<Ilerleme, 'id' | 'asama' | 'gonderilen'> & { toplam: number; at: number };
+type KapaliIs = Pick<Ilerleme, 'id' | 'asama' | 'gonderilen'> & { toplam: number; at: number; stoktan?: true };
 
 /** Bu süreçte süren iş; kayıtta sürüyor görünen ama burada olmayan iş yarıda kalmıştır */
 let kosan: {
@@ -160,6 +167,9 @@ function yaridaBirak(i: Ilerleme, yarim: boolean, kayip: readonly BellekObegi[] 
   etiketYayinla('is');
 }
 
+/** Sayısı stoktan gelen satırın eki; öbüründe anahtar yok, yanıt ve kayıt eskisi gibi */
+const stoktanEki = (s: { stoktan?: boolean } | undefined): { stoktan?: true } => (s?.stoktan ? { stoktan: true } : {});
+
 /**
  * Durdurulan işte basılmayı bekleyenler ve kapanan işlerin yazıcıdan silinenleri. Fiyatı değişen ürünün çıkan etiketi
  * geçersizdir: bütün sayısı kalır. Süren işin basacakları kalan sayılmaz, onları iş kendisi basar
@@ -169,14 +179,14 @@ function kalanlar(is: IsKaydi, i: Ilerleme): EtiketIsiDTO['kalan'] {
   const kalan = is.satirlar.flatMap((s, n) => {
     const atlandi = i.atlanan.find((a) => a.satir === n);
     const kopya = atlandi ? (atlandi.neden === 'degisti' ? s.kopya : 0) : acik(i) || n < i.satir ? 0 : n === i.satir ? s.kopya - i.kopya : s.kopya;
-    return kopya > 0 ? [{ productId: s.productId, kopya, eski: s.eski !== null }] : [];
+    return kopya > 0 ? [{ productId: s.productId, ad: s.ad, eski: s.eski !== null, ...sayiTopla(undefined, { kopya, stoktan: s.stoktan }) }] : [];
   });
-  for (const { productId, kopya, eski } of i.silinen ?? []) {
-    const ayni = kalan.find((k) => k.productId === productId);
-    if (ayni) ayni.kopya += kopya;
-    else kalan.push({ productId, kopya, eski });
+  for (const s of i.silinen ?? []) {
+    const ayni = kalan.find((k) => k.productId === s.productId);
+    if (ayni) Object.assign(ayni, sayiTopla(ayni, s));
+    else kalan.push({ productId: s.productId, ad: s.ad, eski: s.eski, ...sayiTopla(undefined, s) });
   }
-  return kalan;
+  return kalan.map(({ ad, ...k }) => (k.stoktan ? { ...k, ad } : k));
 }
 
 /** Öbek yazıcıya giderken yarıda kaldı: sayısı daha eklenmedi */
@@ -209,7 +219,7 @@ function silinenEkle(onceki: readonly SilinenEtiketDTO[], yeni: readonly Silinen
   const m = new Map(onceki.map((s) => [s.productId, s]));
   for (const y of yeni) {
     const s = m.get(y.productId);
-    m.set(y.productId, { ...y, kopya: (s?.kopya ?? 0) + y.kopya, degisti: y.degisti || !!s?.degisti });
+    m.set(y.productId, { ...y, ...sayiTopla(s, y), degisti: y.degisti || !!s?.degisti });
   }
   return [...m.values()];
 }
@@ -219,7 +229,25 @@ const yazicidakiler = (): number => {
   return y && izli(y) && bellektekiler().length ? bellekEtiketi() : 0;
 };
 
-const dto = (is: IsKaydi, i: Ilerleme): EtiketIsiDTO => ({
+const sayilariStoktan = (is: IsKaydi) => ({ stoktan: is.satirlar.some((s) => s.stoktan) });
+
+/** Kapanan işin son görülen kaybı ve işareti: kayıp artınca işaret değişir (rastgele, kaç etiket olduğunu söylemez) */
+const ETIKET_KAYIP_KEY = 'etiket.kayip';
+function kayipIsareti({ id, asama, atlanan, silinen, bilinmeyen }: EtiketIsiDTO): { kayipIsareti?: string } {
+  if (asama !== 'bitti' && asama !== 'iptal') return {};
+  const sayi = [...atlanan.map((a) => a.gonderilen + a.belirsiz), ...silinen.map((s) => s.kopya), ...bilinmeyen.map((b) => b.kopya)].reduce((x, n) => x + n, 0);
+  const son = getSyncState<{ is: string; sayi: number; isaret: string }>(ETIKET_KAYIP_KEY);
+  const onceki = son?.is === id ? son : { sayi: 0, isaret: '' };
+  const isaret = sayi > onceki.sayi ? ulid() : onceki.isaret;
+  if (onceki.sayi !== sayi) setSyncState(ETIKET_KAYIP_KEY, { is: id, sayi, isaret });
+  return sayi ? { kayipIsareti: isaret } : {};
+}
+
+const dto = (is: IsKaydi, i: Ilerleme): EtiketIsiDTO => {
+  const d = isDTO(is, i);
+  return { ...d, ...kayipIsareti(d) };
+};
+const isDTO = (is: IsKaydi, i: Ilerleme): EtiketIsiDTO => ({
   id: is.id,
   at: is.at,
   asama: i.asama,
@@ -229,12 +257,14 @@ const dto = (is: IsKaydi, i: Ilerleme): EtiketIsiDTO => ({
   sonEtiket: sonEtiketi(is, i),
   iptalEdiliyor: kosan?.id === is.id && kosan.iptal,
   atlanan: [...is.atlanan.map((a) => ({ ...a, gonderilen: 0, belirsiz: 0 })), ...i.atlanan.map(({ productId, ad, neden, gonderilen, belirsiz = 0 }) => ({ productId, ad, neden, gonderilen, belirsiz }))],
-  satirlar: is.satirlar.map((s) => ({ productId: s.productId, kopya: s.kopya, eski: s.eski !== null })),
+  satirlar: is.satirlar.map((s) => ({ productId: s.productId, kopya: s.kopya, eski: s.eski !== null, ...stoktanEki(s) })),
   kalan: kalanlar(is, i),
   yazicida: yazicidakiler(),
+  ...(bellektekiler().some((o) => o.stoktan) ? { yazicidaStoktan: true as const } : {}),
   yinelenen: Object.entries(i.belirsiz ?? {}).reduce((n, [satir, adet]) => (i.atlanan.some((a) => a.satir === Number(satir)) ? n : n + adet), 0),
   silinen: i.silinen ?? [],
   bilinmeyen: bilinmeyenler(i),
+  ...stoktanEki(sayilariStoktan(is)),
 });
 
 /** Süren, yarıda kalan ya da son kapanan iş */
@@ -254,11 +284,8 @@ export function etiketIsiBul(id: string): EtiketIsiDTO {
 /** Daha önce kapanmış bir işin özeti (son 20) */
 function kapaliIs(id: string): EtiketIsiDTO | null {
   const k = (getSyncState<KapaliIs[]>(ETIKET_SON_ISLER_KEY) ?? []).find((x) => x.id === id);
-  return k ? { id, at: k.at, asama: k.asama, neden: null, gonderilen: k.gonderilen, toplam: k.toplam, sonEtiket: null, iptalEdiliyor: false, atlanan: [], satirlar: [], kalan: [], yazicida: 0, yinelenen: 0, silinen: [], bilinmeyen: [] } : null;
+  return k ? { id, at: k.at, asama: k.asama, neden: null, gonderilen: k.gonderilen, toplam: k.toplam, sonEtiket: null, iptalEdiliyor: false, atlanan: [], satirlar: [], kalan: [], yazicida: 0, yinelenen: 0, silinen: [], bilinmeyen: [], ...stoktanEki(k) } : null;
 }
-
-const mesgul = (is: IsKaydi, i: Ilerleme) =>
-  new HttpError(409, ileti('hata.etiket_yazici_mesgul', { n: i.gonderilen, toplam: is.toplam }), 'etiket_yazici_mesgul', { is: is.id });
 
 /** Yeni iş: denetler, kaydeder ve başlatır; baskı arkada sürer */
 export const etiketIsiBaslat = (user: AuthUser, g: IsIstegi): Promise<EtiketIsiDTO> => siraAl(() => isBaslat(user, g));
@@ -274,7 +301,7 @@ function isBaslat(user: AuthUser, g: IsIstegi): EtiketIsiDTO {
   if (k?.is.id === g.id) return dto(k.is, k.i);
   const kapali = kapaliIs(g.id);
   if (kapali) return kapali;
-  if (k && acik(k.i)) throw mesgul(k.is, k.i);
+  if (k && acik(k.i)) throw mesgulHatasi(user, dto(k.is, k.i));
   yaziciBos();
   const istenen = g.satirlar.reduce((n, s) => n + s.kopya, 0);
   if (istenen > IS_ETIKET_EN_COK) throw new HttpError(400, ileti('hata.etiket_cok', { n: IS_ETIKET_EN_COK }), 'etiket_cok');
@@ -285,6 +312,10 @@ function isBaslat(user: AuthUser, g: IsIstegi): EtiketIsiDTO {
   const raf = rafKayitlari(g.satirlar.map((s) => s.productId));
   const is: IsKaydi = { id: g.id, userId: user.id, at: Date.now(), satirlar: [], toplam: 0, atlanan: [] };
   const degisen: DegisenFiyatDTO[] = [];
+  const gorur = stokAdediGorur(user);
+  // Sürümden önce açılmış sekme sayının stoktan geldiğini söylemez: raftaki stoktan sayının aynısı öyle sayılır
+  const stoktan = stoktanlar();
+  const raftakiSayi = (id: string, kopya: number) => (['urun', 'indirim'] as const).some((tur) => raf.get(id)?.[tur]?.kopya === kopya && stoktan(id, tur));
   for (const s of g.satirlar) {
     const p = urunler.get(s.productId);
     if (!p || p.price <= 0) {
@@ -293,10 +324,14 @@ function isBaslat(user: AuthUser, g: IsIstegi): EtiketIsiDTO {
     }
     const eski = urunEskisi(p, raf.get(p.id));
     if (p.price !== s.fiyat || (s.eski && s.eski.tutar !== eski?.tutar)) degisen.push({ productId: p.id, fiyat: p.price, eski });
-    is.satirlar.push({ productId: p.id, ad: p.name, kopya: s.kopya, fiyat: p.price, eski: s.eski && eski ? eski.tutar : null, ...(s.eski && eski?.kaynak === 'son' ? { son: true as const } : {}) });
+    is.satirlar.push({ productId: p.id, ad: p.name, kopya: s.kopya, fiyat: p.price, eski: s.eski && eski ? eski.tutar : null, ...(s.eski && eski?.kaynak === 'son' ? { son: true as const } : {}), ...stoktanEki({ stoktan: gorur && (s.stoktan || raftakiSayi(p.id, s.kopya)) }) });
     is.toplam += s.kopya;
   }
   if (degisen.length) throw new HttpError(409, ileti('hata.fiyat_degisti'), 'fiyat_degisti', { satirlar: degisen });
+  if (!gorur) {
+    const gizliler = sayisiGizliler([...urunler.values()].filter((p) => p !== null), raf);
+    if (g.satirlar.some((s) => !s.sayildi && gizliler.has(s.productId))) throw conflict(ileti('hata.etiket_sayilmali'), 'etiket_sayilmali');
+  }
   if (!is.satirlar.length) throw conflict(ileti('hata.etiket_bos'), 'etiket_bos');
 
   const i: Ilerleme = { id: is.id, asama: 'suruyor', neden: null, surum: g.ruloSurumu, satir: 0, kopya: 0, gonderilen: 0, son: null, ucusta: false, atlanan: [] };
@@ -314,16 +349,22 @@ function isBaslat(user: AuthUser, g: IsIstegi): EtiketIsiDTO {
 
 /**
  * Kişi işin silinen ve çıktığı bilinmeyen etiketlerini gördü: kartta kalırlar, sonraki işe taşınmazlar. `productIds`: listeye
- * geri aldıkları (verilmezse kartı kapattı, hepsi)
+ * geri aldıkları (verilmezse kartı kapattı, hepsi). Stok yetkisi olmayan stoktan gelen sayıyı görmedi: o yanı sonraki işte de yazar
  */
-export function etiketIsiGoruldu(id: string, productIds?: readonly string[]): EtiketIsiDTO {
+export function etiketIsiGoruldu(user: AuthUser, id: string, productIds?: readonly string[]): EtiketIsiDTO {
   const k = oku();
   if (k?.is.id !== id) throw new HttpError(404, ileti('hata.etiket_is_yok'), 'not_found');
   // Süren işin ilerlemesi bellektedir, kayıttaki ezilir
   const i = kosan?.id === id ? kosan.i : k.i;
   if (i.tasinan) {
     const kalir = (x: { productId: string }) => !!productIds && !productIds.includes(x.productId);
-    const [silinen, bilinmeyen] = [i.tasinan.silinen.filter(kalir), i.tasinan.bilinmeyen.filter(kalir)];
+    const gormedi = (x: { stoktan?: true }) => !!x.stoktan && !stokAdediGorur(user);
+    const silinen = i.tasinan.silinen.flatMap((s) => {
+      if (kalir(s)) return [s];
+      const { elle = 0, ...stokYani } = s;
+      return gormedi(s) ? [{ ...stokYani, kopya: s.kopya - elle }] : [];
+    });
+    const bilinmeyen = i.tasinan.bilinmeyen.filter((o) => kalir(o) || gormedi(o));
     i.tasinan = silinen.length || bilinmeyen.length ? { silinen, bilinmeyen } : undefined;
     setSyncState(ETIKET_ILERLEME_KEY, i);
   }
@@ -420,7 +461,7 @@ function gonderildi(t: Tx, is: IsKaydi, i: Ilerleme, adet: number): void {
   const s = is.satirlar[i.satir]!;
   i.kopya += adet;
   i.gonderilen += adet;
-  rafaYaz(t, { productId: s.productId, fiyat: s.fiyat, eski: s.eski, kaynak: s.eski === null ? null : s.son ? 'son' : 'panel', kopya: i.kopya, bitti: i.kopya >= s.kopya, userId: is.userId });
+  rafaYaz(t, { productId: s.productId, fiyat: s.fiyat, eski: s.eski, kaynak: s.eski === null ? null : s.son ? 'son' : 'panel', kopya: i.kopya, bitti: i.kopya >= s.kopya, userId: is.userId, ...stoktanEki(s) });
   const neden = degisti(s, urunOku(s));
   if (neden) atla(is, i, neden);
   else if (i.kopya >= s.kopya) Object.assign(i, { satir: i.satir + 1, kopya: 0 });
@@ -491,14 +532,14 @@ function silinenleriYaz(is: IsKaydi, i: Ilerleme, obekler: readonly BellekObegi[
       const gidenden = bizim.reduce((n, o) => (o.satir === satir && !donuldu(i, o) ? n + o.adet : n), 0);
       if (neden) {
         i.atlanan = [...i.atlanan.filter((a) => a.satir !== satir), { productId: s.productId, ad: s.ad, neden, satir, gonderilen: Math.max(0, giden - gidenden), belirsiz: adet + (i.belirsiz?.[satir] ?? 0) }];
-        degisen.push({ productId: s.productId, ad: s.ad, kopya: adet, eski: s.eski !== null, degisti: true });
+        degisen.push({ productId: s.productId, ad: s.ad, kopya: adet, eski: s.eski !== null, degisti: true, ...stoktanEki(s) });
       } else for (const o of bizim) if (o.satir === satir && !donuldu(i, o)) listele.add(o);
     }
   }
   // Kapanan işin değişmeyen etiketleri yeniden gitmez: silinenlerde sayılır, yinelenende değil
   for (const o of bizim) if (acik(i) || (donuldu(i, o) && !i.atlanan.some((a) => a.satir === o.satir))) (i.belirsiz ??= {})[o.satir] = (i.belirsiz[o.satir] ?? 0) + o.adet;
   const urunler = etiketUrunleri([...listele].map((o) => o.productId));
-  const silinen = [...listele].map((o) => ({ productId: o.productId, ad: o.ad, kopya: o.adet, eski: o.eski !== null, degisti: !!degisti(o, urunler.get(o.productId)) }));
+  const silinen = [...listele].map((o) => ({ productId: o.productId, ad: o.ad, kopya: o.adet, eski: o.eski !== null, degisti: !!degisti(o, urunler.get(o.productId)), ...stoktanEki(o) }));
   if (silinen.length) i.silinen = silinenEkle(i.silinen ?? [], silinen);
   if (silinen.length || degisen.length) i.tasinan = { silinen: silinenEkle(i.tasinan?.silinen ?? [], [...silinen, ...degisen]), bilinmeyen: i.tasinan?.bilinmeyen ?? [] };
 }
@@ -696,7 +737,7 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
       i.ucusta = false;
       giden += adet;
       i.son.raf = rafAni(s.productId);
-      if (y.dil === 'zpl') bellegeEkle(y, { is: is.id, ...i.son, productId: s.productId, ad: s.ad, fiyat: s.fiyat, eski: s.eski, ...(s.son ? { son: s.son } : {}) });
+      if (y.dil === 'zpl') bellegeEkle(y, { is: is.id, ...i.son, productId: s.productId, ad: s.ad, fiyat: s.fiyat, eski: s.eski, ...(s.son ? { son: s.son } : {}), ...stoktanEki(s) });
       tx((t) => {
         gonderildi(t, is, i, adet);
         Object.assign(i, { asama: 'suruyor', neden: null });
@@ -843,7 +884,7 @@ function kapat(is: IsKaydi, i: Ilerleme, asama: 'bitti' | 'iptal'): void {
   const fx = new Effects();
   tx((t) => {
     setSyncState(ETIKET_ILERLEME_KEY, i);
-    const son: KapaliIs = { id: is.id, asama, gonderilen: i.gonderilen, toplam: is.toplam, at: is.at };
+    const son: KapaliIs = { id: is.id, asama, gonderilen: i.gonderilen, toplam: is.toplam, at: is.at, ...stoktanEki(sayilariStoktan(is)) };
     setSyncState(ETIKET_SON_ISLER_KEY, [son, ...(getSyncState<KapaliIs[]>(ETIKET_SON_ISLER_KEY) ?? []).filter((x) => x.id !== is.id)].slice(0, SON_IS_SAYISI));
     fx.audit(t, {
       userId: is.userId,
@@ -851,15 +892,15 @@ function kapat(is: IsKaydi, i: Ilerleme, asama: 'bitti' | 'iptal'): void {
       entity: 'etiket',
       entityId: is.id,
       message: `Etiket basımı ${SONUC_ADI[asama]}: yazıcıya ${i.gonderilen} / ${is.toplam} etiket gönderildi, ${giden.length} ürün${indirimli ? `, ${indirimli} indirimli` : ''}${eskiFiyatli ? `; ${eskiFiyatli} ürün baskı sırasında değişti, etiketi geçersiz` : ''}`,
-      data: { sonuc: asama, gonderilen: i.gonderilen, toplam: is.toplam, urun: giden.length, indirimli, basilmayan, eskiFiyatli },
+      data: { sonuc: asama, gonderilen: i.gonderilen, toplam: is.toplam, urun: giden.length, indirimli, basilmayan, eskiFiyatli, ...stoktanEki(sayilariStoktan(is)) },
     });
     fx.emit({ topic: 'etiket', kind: 'is' });
   });
   fx.flush();
 }
 
-/** Ekranın açılış yanıtı. Yalnız yerel veritabanı: panele ya da siteye istek atmaz */
-export function etiketEkrani(): EtiketEkraniDTO {
+/** Ekranın kişiye giden açılış yanıtı. Yalnız yerel veritabanı: panele ya da siteye istek atmaz */
+export function etiketEkrani(user: AuthUser): EtiketEkraniDTO {
   const panel = panelMenuDurumu();
   const site = getSyncState<{ lastSuccessAt?: number }>('laffogato.menu')?.lastSuccessAt ?? null;
   // Önce iş: sunucu yazım sürerken kapandıysa ilk okuma yarım etiketi yazıcıya yazar
@@ -867,8 +908,9 @@ export function etiketEkrani(): EtiketEkraniDTO {
   return {
     yazici: etiketYaziciDurumu(),
     ayar: etiketAyariDTO(),
-    is,
+    is: is && gorulenIs(user, is),
     urunlerAlindi: panel.kip === 'site' ? site : panel.lastSuccessAt,
     gunAcik: panel.gunAcik === true,
+    ...(stokAdediGorur(user) && kasadaEkAcik('magazaStok') ? { stokAdedi: true as const } : {}),
   };
 }

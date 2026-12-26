@@ -40,6 +40,11 @@ export interface EtiketUrunuDTO {
   extSource: string | null;
   extId: string | null;
   siteMenuId: string | null;
+  /**
+   * Raftaki etiketi eskimiş ya da indirim etiketi olan ürünün etiket sayısı stoktan gelmişti, kişi stoğu göremez: raftakileri sayıp
+   * sayısını kendi yazar, yazmadan basılmaz (`etiket_sayilmali`)
+   */
+  sayiGizli?: true;
 }
 
 export interface EtiketListesiDTO {
@@ -57,11 +62,31 @@ export const RAF_LISTELERI = ['degisen', 'rafta', 'biten'] as const;
 export type RafListesiAdi = (typeof RAF_LISTELERI)[number];
 export type RafSayilariDTO = Record<RafListesiAdi, number>;
 
+/** Adetten 1 etiket çıkmasının ya da sayının kısılmasının nedeni (shared/etiket-adet.ts `etiketSayisi`) */
+export type SayiNotu = 'bilinmiyor' | 'sifir' | 'eksi' | 'olculu' | 'cok';
+/** Ürünün satış alanındaki ya da belgede gelen adedi ve ondan basılacak etiket. `adet` null: stokta kaydı yok */
+export interface EtiketSayisi {
+  adet: number | null;
+  kopya: number;
+  not: SayiNotu | null;
+}
+/** Ürün kimliğiyle satış alanındaki adet (POST /etiket/sayilar; yalnız `stok.yonet`) */
+export interface EtiketSayilariDTO {
+  sayilar: Record<string, EtiketSayisi>;
+}
+/** Panelin uygulanan belgesinin mağazaya getirdiği ürünler (GET /etiket/belge/:belge; yalnız `stok.yonet`) */
+export interface EtiketBelgesiDTO {
+  belge: number;
+  satirlar: { productId: string; gelen: EtiketSayisi }[];
+}
+
 export interface RafUrunuDTO extends EtiketUrunuDTO {
   /** Raftaki etikette yazan fiyat ve (indirim etiketiyse) üstü çizili fiyat */
   raftaki: { fiyat: number; eski: number | null };
-  /** O etiketten basılan sayı, en az 1: yenisinden de bu kadar gerekir */
+  /** O etiketten basılan sayı, en az 1: yenisinden de bu kadar gerekir. Sayısı kişiye gizliyse (`sayiGizli`) 0: öneri yok */
   kopya: number;
+  /** `kopya` stoktan gelmişti */
+  stoktan?: true;
   /** İndirimi biten ürünün alttaki ürün etiketi bugünkü fiyatla: yeniden basmadan kapatılabilir */
   alttaki: boolean;
 }
@@ -110,16 +135,31 @@ export interface EtiketIsiDTO {
   kalan: IsinSatiri[];
   /** Yazıcının belleğinde en çok bu kadar çıkmamış etiket var (yazıcının son söylediği; söylemiyorsa 0). Kapanan işte de çıkmayı sürdürürler */
   yazicida: number;
+  /** Onlardan birinin sayısı stoktan geldi (önceki işin etiketi de olabilir); yalnız stoğu görene gider */
+  yazicidaStoktan?: true;
   /** Fiyat değişince yazıcının belleğinden silinip yeniden gönderilen etiketler: birkaçı iki kez çıkabilir */
   yinelenen: number;
   /** Kapanan işin, fiyat değişince yazıcının belleğinden silinen etiketleri: yeniden basılmalı (silinmeden birkaçı çıkmış olabilir) */
   silinen: SilinenEtiketDTO[];
   /** Çıktığını yazıcının bildirmediği etiketler (yazıcı kapandı, çıkarıldı ya da sayacı durdu): kişi bakar */
   bilinmeyen: AdliEtiket[];
+  /** İşin satırlarından birinin sayısı stoktan geldi (server/services/etiket-stok.ts) */
+  stoktan?: true;
+  /** Öyle iş, stok yetkisi olmayana: sayılar yalnız var (1) ya da yok (0), `satirlar` boş, `kalan`da yalnız elle yazılanlar */
+  sayiGizli?: true;
+  /** Kalan etiketlerinin sayısı kişiye gizli ürünlerin adları: onları stok yetkisi olan biri listeye ekler */
+  gizliKalan?: string[];
+  /** Kapanan işin kaybı (geçersiz kalan, silinen, çıktığı bilinmeyen) artınca değişen işaret: kapatılan kart yeniden görünür. Sayı taşımaz */
+  kayipIsareti?: string;
 }
 export interface AdliEtiket {
   ad: string;
   kopya: number;
+  /** Sayı stoktan geldi; stok yetkisi olmayana yerine `sayiGizli` gider, `kopya` yalnız var (1) ya da yok (0) */
+  stoktan?: true;
+  /** `stoktan` satırda sayının elle yazılan yanı: stok yetkisi olmayana yalnız o gider */
+  elle?: number;
+  sayiGizli?: true;
 }
 export interface SilinenEtiketDTO extends IsinSatiri {
   ad: string;
@@ -130,6 +170,13 @@ export interface IsinSatiri {
   productId: string;
   kopya: number;
   eski: boolean;
+  /** Sayı stoktan geldi; stok yetkisi olmayana yerine `sayiGizli` gider ve `kopya` 1'dir */
+  stoktan?: true;
+  /** `stoktan` satırda sayının elle yazılan yanı: stok yetkisi olmayana yalnız o gider */
+  elle?: number;
+  /** Ürünün adı, yalnız `kalan`ın `stoktan` satırında (`gizliKalan`) */
+  ad?: string;
+  sayiGizli?: true;
 }
 
 /**
@@ -206,6 +253,8 @@ export interface EtiketEkraniDTO {
   /** Ürünlerin panelden (ya da siteden) son alındığı an */
   urunlerAlindi: number | null;
   gunAcik: boolean;
+  /** Etiket sayısı satış alanındaki adetten seçilebilir: stok bu şubede açık ve kişi stoğu görür. Değilse alan yok */
+  stokAdedi?: true;
 }
 
 /**
