@@ -36,6 +36,10 @@ const kayit = (id: string, tur: EtiketTuru = 'urun') => {
   const k = vt.db.select().from(L()).where(and(eq(L().productId, id), eq(L().tur, tur))).get();
   return k && { fiyat: k.price, eski: k.oldPrice, kaynak: k.oldSource, kopya: k.copies };
 };
+const SAAT = 3_600_000;
+/** Ürünün rafındaki ürün etiketi: AsilPOS'tan basılmış, `saat` saattir orada */
+const rafta = (id: string, saat: number) => vt.db.update(L()).set({ copies: 2, at: Date.now() - saat * SAAT }).where(and(eq(L().productId, id), eq(L().tur, 'urun'))).run();
+const basildi = (id: string, tur: EtiketTuru = 'urun') => vt.db.select().from(L()).where(and(eq(L().productId, id), eq(L().tur, tur))).get()!.at;
 const no = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let sira = 0;
 const ekran = () => h.ok<EtiketEkraniDTO>('kasa', 'GET', '/etiket');
@@ -257,6 +261,19 @@ describe('mağaza', () => {
       expect(uyariCevirisi('en', denetim!.message)).toBe('The sale ended on 1 product and the old label is still underneath, nothing was printed: Urun a');
     });
 
+    it('indirim sürerken alınan temelde alttaki etiketin fiyatı bilinmez: "alttaki etiket duruyor" sunulmaz, sunucu da kapatmaz', async () => {
+      degistir('a', { price: 80_000, listPrice: 100_000 });
+      vt.db.update(L()).set({ price: 80_000 }).where(eq(L().productId, 'a')).run();
+      await bas(['a', 2, 'indirim']);
+      // İndirimli fiyat kalıcı oldu
+      degistir('a', { listPrice: null });
+      expect(await liste('biten')).toMatchObject([{ productId: 'a', alttaki: false }]);
+      expect(await kapat('a')).toMatchObject({ status: 409, json: { code: 'raf_kapanmaz' } });
+      expect(kayit('a', 'indirim')).toMatchObject({ kopya: 2 });
+      await bas(['a', 2]);
+      expect(await sayilar()).toEqual({ degisen: 0, rafta: 0, biten: 0 });
+    });
+
     it('iki etiket de basıldıysa ikisinin satırı da durur, ürün indirimdeyken hiçbir listede "bitti" görünmez', async () => {
       degistir('a', { price: 80_000, listPrice: 100_000 });
       await bas(['a', 2, 'indirim']);
@@ -270,28 +287,92 @@ describe('mağaza', () => {
       expect(await sayilar()).toEqual({ degisen: 0, rafta: 1, biten: 1 });
     });
 
-    it('panel liste fiyatı göndermiyorsa eski fiyat son etiketten: indirim etiketi basılır, ikinci kez de', async () => {
+    it('yazılırken fiyatı değişen etiketin satırında basılı fiyat durur: ürün yine listededir', async () => {
+      const yaz = sanal!.yaz.bind(sanal);
+      const yazarken = (o: Parameters<typeof degistir>[1]) => {
+        sanal!.yaz = async (yol, veri, bekliyor) => {
+          await yaz(yol, veri, bekliyor);
+          degistir('a', o);
+          sanal!.yaz = yaz;
+        };
+      };
+      degistir('a', { price: 110_000 });
+      yazarken({ price: 130_000 });
+      expect(await bas(['a', 1])).toMatchObject({ atlanan: [{ productId: 'a', neden: 'degisti', gonderilen: 1 }] });
+      expect(kayit('a')).toEqual({ fiyat: 110_000, eski: null, kaynak: null, kopya: 1 });
+      expect(await liste('degisen')).toMatchObject([{ productId: 'a', fiyat: 130_000, raftaki: { fiyat: 110_000 } }]);
+
+      // İndirimi biten ürün: çıkan ürün etiketi geçersiz, indirim etiketi hâlâ raftadır
+      degistir('a', { price: 80_000, listPrice: 130_000 });
+      await bas(['a', 2, 'indirim']);
+      degistir('a', { price: 130_000, listPrice: null });
+      yazarken({ price: 140_000 });
+      await bas(['a', 2]);
+      expect(kayit('a')).toEqual({ fiyat: 130_000, eski: null, kaynak: null, kopya: 2 });
+      expect(kayit('a', 'indirim')).toMatchObject({ fiyat: 80_000, kopya: 2 });
+      expect(await sayilar()).toEqual({ degisen: 0, rafta: 1, biten: 1 });
+      expect(await liste('biten')).toMatchObject([{ productId: 'a', fiyat: 140_000, alttaki: false }]);
+    });
+
+    it('son etiketten eski fiyat yalnız basılmış ve en az 24 saattir raftaki etiketten; aynı fiyatla yeniden basmak süreyi baştan başlatmaz', async () => {
+      const eski = async () => (await bilgi('a')).urun!.eski;
+      // Temel satırı: taslak fiyat düzeltildi, hiç etiket basılmadı
+      degistir('a', { price: 80_000 });
+      expect([await eski(), (await bilgi('a')).etiket!.eskiFiyat]).toEqual([null, null]);
+      expect(await liste('degisen')).toMatchObject([{ productId: 'a', eski: null }]);
+      // Temelin fiyatıyla ilk kez basılan etiketin süresi basıldığı anda başlar
+      const once = Date.now();
+      degistir('a', { price: 100_000 });
+      await bas(['a', 1]);
+      expect(basildi('a')).toBeGreaterThanOrEqual(once);
+      degistir('a', { price: 80_000 });
+      expect(await eski()).toBeNull();
+
+      degistir('a', { price: 100_000 });
+      rafta('a', 23);
+      const ilk = basildi('a');
+      await bas(['a', 12]);
+      expect([basildi('a'), kayit('a')!.kopya]).toEqual([ilk, 12]);
+      degistir('a', { price: 80_000 });
+      expect(await eski()).toBeNull();
+      rafta('a', 24);
+      expect(await eski()).toEqual({ kaynak: 'son', tutar: 100_000 });
+      // Başka fiyatla basılan etiketin süresi yeniden başlar
+      await bas(['a', 1]);
+      expect(basildi('a')).toBeGreaterThanOrEqual(once);
+      degistir('a', { price: 70_000 });
+      expect(await eski()).toBeNull();
+    });
+
+    it('panel liste fiyatı göndermiyorsa eski fiyat son etiketten: indirim etiketi basılır, ikinci kez de; ürün etiketi basılınca kapanır', async () => {
+      rafta('a', 48);
       degistir('a', { price: 80_000 });
       expect((await bilgi('a')).urun!.eski).toEqual({ kaynak: 'son', tutar: 100_000 });
       expect((await bilgi('a')).etiket).toMatchObject({ fiyat: 80_000, eskiFiyat: 100_000 });
       await bas(['a', 1, 'indirim']);
       expect(kayit('a', 'indirim')).toEqual({ fiyat: 80_000, eski: 100_000, kaynak: 'son', kopya: 1 });
       expect(await sayilar()).toEqual({ degisen: 0, rafta: 1, biten: 0 });
-      // Ürün etiketi de basılınca ilk kural düşer, indirim etiketininki kalır
-      await bas(['a', 1]);
-      expect((await bilgi('a')).urun!.eski).toEqual({ kaynak: 'son', tutar: 100_000 });
-      await bas(['a', 1, 'indirim']);
-      expect(kayit('a', 'indirim')).toMatchObject({ eski: 100_000, kaynak: 'son' });
+      await bas(['a', 3, 'indirim']);
+      expect(kayit('a', 'indirim')).toMatchObject({ eski: 100_000, kaynak: 'son', kopya: 3 });
       degistir('a', { price: 100_000 });
-      expect(await idler('biten')).toEqual(['a']);
+      expect(await liste('biten')).toMatchObject([{ productId: 'a', eski: null, alttaki: true }]);
+      // Yeni fiyat kalıcı: ürün etiketi basılınca indirim etiketi raftan kalkmıştır
+      degistir('a', { price: 80_000 });
+      await bas(['a', 3]);
+      expect(kayit('a')).toMatchObject({ fiyat: 80_000, kopya: 3 });
+      expect(await sayilar()).toEqual({ degisen: 0, rafta: 0, biten: 0 });
       expect((await bilgi('a')).urun!.eski).toBeNull();
     });
 
-    it('istemcinin gönderdiği eski fiyat basılmaz, yalnız karşılaştırılır', async () => {
+    it('istemcinin gönderdiği eski fiyat basılmaz, yalnız karşılaştırılır; bir ürün işte bir kez geçer', async () => {
+      rafta('a', 48);
       degistir('a', { price: 80_000 });
       const istek = async (eski: unknown) => h.call<{ code: string; satirlar: unknown }>('kasa', 'POST', '/etiket/is', { id: no(++sira), ruloSurumu: (await ekran()).ayar.surum, satirlar: [{ productId: 'a', kopya: 1, fiyat: 80_000, eski }] });
       expect(await istek({ kaynak: 'son', tutar: 150_000 })).toMatchObject({ status: 409, json: { code: 'fiyat_degisti', satirlar: [{ productId: 'a', fiyat: 80_000, eski: { kaynak: 'son', tutar: 100_000 } }] } });
       expect((await istek({ kaynak: 'uydurma', tutar: 100_000 })).status).toBe(422);
+      // İki etiketi birden aynı işte istenemez: biri öbürünün satırını o işte kapatamaz
+      const ikili = [null, { kaynak: 'son', tutar: 100_000 }].map((eski) => ({ productId: 'a', kopya: 1, fiyat: 80_000, eski }));
+      expect((await h.call('kasa', 'POST', '/etiket/is', { id: no(++sira), ruloSurumu: (await ekran()).ayar.surum, satirlar: ikili })).status).toBe(422);
       // Hiç etiketi olmayan üründe eski fiyat yoktur
       degistir('yeni', { price: 80_000 });
       expect((await bilgi('yeni')).urun!.eski).toBeNull();
@@ -302,7 +383,10 @@ describe('mağaza', () => {
       degistir('a', { price: 80_000, listPrice: 100_000 });
       await bas(['a', 1, 'indirim']);
       degistir('a', { listPrice: null });
-      expect(await idler('degisen')).toEqual(['a']);
+      expect(await idler('biten')).toEqual(['a']);
+      // Alttaki ürün etiketinin fiyatı eski fiyat olabiliyorsa indirim sürebilir: fiyatı değişenlerde
+      rafta('a', 48);
+      expect([await idler('biten'), await idler('degisen')]).toEqual([[], ['a']]);
       await bas(['a', 1]);
       expect(await sayilar()).toEqual({ degisen: 0, rafta: 0, biten: 0 });
     });

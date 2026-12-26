@@ -65,8 +65,8 @@ bus.on('event', (e: { topic: string }) => {
 
 type Satir = typeof L.$inferSelect;
 export type RafKayitlari = Pick<RafUrunu, EtiketTuru>;
-export const rafKaydi = (s: Satir | null | undefined): RafKaydi | null => (s ? { fiyat: s.price, eski: s.oldPrice, kaynak: s.oldSource, kopya: s.copies } : null);
-export const rafUrunu = (p: Pick<typeof P.$inferSelect, 'price' | 'listPrice'>, k: RafKayitlari | undefined): RafUrunu => ({ fiyat: p.price, liste: p.listPrice, urun: k?.urun ?? null, indirim: k?.indirim ?? null });
+export const rafKaydi = (s: Satir | null | undefined): RafKaydi | null => (s ? { fiyat: s.price, eski: s.oldPrice, kaynak: s.oldSource, kopya: s.copies, at: s.at } : null);
+export const rafUrunu = (p: Pick<typeof P.$inferSelect, 'price' | 'listPrice'>, k: RafKayitlari | undefined, simdi = Date.now()): RafUrunu => ({ fiyat: p.price, liste: p.listPrice, urun: k?.urun ?? null, indirim: k?.indirim ?? null, simdi });
 
 /** Ürünlerin satırları; hiç satırı olmayan ürün yok */
 export function rafKayitlari(ids: readonly string[]): Map<string, RafKayitlari> {
@@ -95,8 +95,8 @@ export interface GidenEtiket {
 
 /**
  * Etiket yazıcıya gitti: ürünün o türden satırı artık odur. Aynı etiket yeniden basıldıysa sayı azalmaz (yırtılanın yerine
- * basılan bir etiket, raftaki öbürlerini unutturmaz). İndirimi biten ürünün ürün etiketleri bütünüyle gidince indirim
- * etiketinin satırı kapanır; yarıda kaldıysa ürün "İndirimi bitenler"de durur
+ * basılan bir etiket, raftaki öbürlerini unutturmaz) ve ilk basıldığı an değişmez. İndirimi panelde sürmeyen ürünün ürün
+ * etiketleri bütünüyle gidince indirim etiketinin satırı kapanır; yarıda kaldıysa ürün "İndirimi bitenler"de durur
  */
 export function rafaYaz(t: Tx, g: GidenEtiket, now = Date.now()): void {
   const tur: EtiketTuru = g.eski === null ? 'urun' : 'indirim';
@@ -106,12 +106,13 @@ export function rafaYaz(t: Tx, g: GidenEtiket, now = Date.now()): void {
   const satirlar = t.select().from(L).where(eq(L.productId, g.productId)).all();
   const onceki = satirlar.find((s) => s.tur === tur);
   const ayni = onceki?.price === g.fiyat && onceki.oldPrice === g.eski;
-  const yeni = { price: g.fiyat, oldPrice: g.eski, oldSource: g.kaynak, copies: ayni ? Math.max(onceki.copies, g.kopya) : g.kopya, userId: g.userId, at: now };
+  // Temel satırının anı sayılmaz: etiket rafa şimdi asılıyor
+  const at = ayni && onceki.copies > 0 ? onceki.at : now;
+  const yeni = { price: g.fiyat, oldPrice: g.eski, oldSource: g.kaynak, copies: ayni ? Math.max(onceki.copies, g.kopya) : g.kopya, userId: g.userId, at };
   t.insert(L).values({ productId: g.productId, tur, ...yeni }).onConflictDoUpdate({ target: [L.productId, L.tur], set: yeni }).run();
   // Fiyatı etiket giderken değiştiyse etiket geçersizdir: indirim etiketi yerinde sayılır
   if (tur !== 'urun' || !g.bitti || p.price !== g.fiyat) return;
-  const urun = { fiyat: g.fiyat, eski: null, kaynak: null, kopya: yeni.copies };
-  if (indirimiKapatir(rafUrunu(p, { urun, indirim: rafKaydi(satirlar.find((s) => s.tur === 'indirim')) }))) t.delete(L).where(and(eq(L.productId, g.productId), eq(L.tur, 'indirim'))).run();
+  if (indirimiKapatir(rafUrunu(p, { urun: null, indirim: rafKaydi(satirlar.find((s) => s.tur === 'indirim')) }, now))) t.delete(L).where(and(eq(L.productId, g.productId), eq(L.tur, 'indirim'))).run();
 }
 
 /**

@@ -1386,7 +1386,7 @@ export const exchanges = sqliteTable(
  * Ürünün yazıcıya gönderilen son etiketi, türüyle ayrı (yalnız etiket basımı açık mağaza; server/services/etiket-raf.ts):
  * indirim etiketi rafa takılınca ürün etiketi altında kalır. `price` ve `oldPrice` etikette basılı tutarlardır (alt birim tam
  * sayı), `oldSource` üstü çizili fiyatın nereden geldiği (panelin liste fiyatı ya da ürünün son etiketi), `copies` o etiketten
- * giden sayı. `copies` 0: temel satırı, AsilPOS'tan basılmadı, rafta o günün fiyatı duruyor sayılır (`userId` boş).
+ * giden sayı, `at` bu tutarlarla ilk basıldığı an. `copies` 0: temel satırı, AsilPOS'tan basılmadı, rafta o günün fiyatı duruyor sayılır (`userId` boş).
  * "Denemeyi bitir" silmez: kâğıt etiket rafta kalır. Kafede hiç satır yok
  */
 export const labelPrints = sqliteTable(

@@ -3,13 +3,17 @@ import { alttakiDuruyor, eskiFiyatBul, indirimiKapatir, type RafKaydi, rafListes
 
 /**
  * Raftaki etiketlerin kuralları (shared/etiket-raf.ts): üstü çizilecek eski fiyat, "Fiyatı değişenler", "İndirimi bitenler",
- * alttaki etiketin durup durmadığı. Yalnız fiyatlara bakılır, tarihe değil. Tutarlar kuruş
+ * alttaki etiketin durup durmadığı. Listelerde yalnız fiyatlara bakılır; tarih yalnız son etiketten gelen eski fiyatta sayılır.
+ * Tutarlar kuruş
  */
 
-const urunEtiketi = (fiyat: number, kopya = 2): RafKaydi => ({ fiyat, eski: null, kaynak: null, kopya });
-const indirim = (fiyat: number, eski: number, kaynak: 'panel' | 'son' = 'panel', kopya = 3): RafKaydi => ({ fiyat, eski, kaynak, kopya });
+const SAAT = 3_600_000;
+const SIMDI = 100 * SAAT;
+/** `yas`: etiketin rafta olduğu süre */
+const urunEtiketi = (fiyat: number, kopya = 2, yas = 48 * SAAT): RafKaydi => ({ fiyat, eski: null, kaynak: null, kopya, at: SIMDI - yas });
+const indirim = (fiyat: number, eski: number, kaynak: 'panel' | 'son' = 'panel', kopya = 3): RafKaydi => ({ fiyat, eski, kaynak, kopya, at: SIMDI });
 /** `liste`: panelin liste fiyatı, ham (satış fiyatından büyük olmayabilir) */
-const u = (fiyat: number, liste: number | null, urun: RafKaydi | null = null, ind: RafKaydi | null = null): RafUrunu => ({ fiyat, liste, urun, indirim: ind });
+const u = (fiyat: number, liste: number | null, urun: RafKaydi | null = null, ind: RafKaydi | null = null): RafUrunu => ({ fiyat, liste, urun, indirim: ind, simdi: SIMDI });
 
 describe('üstü çizilecek eski fiyat', () => {
   it('panelin liste fiyatı ilk kaynaktır; satış fiyatından büyük değilse yoktur', () => {
@@ -20,10 +24,18 @@ describe('üstü çizilecek eski fiyat', () => {
   });
   it('panel göndermiyorsa ürün etiketinin fiyatı, bugünkünden büyükse', () => {
     expect(eskiFiyatBul(u(80, null, urunEtiketi(100)))).toEqual({ kaynak: 'son', tutar: 100 });
-    // Temel satırı da (kasanın o gün aldığı fiyat)
-    expect(eskiFiyatBul(u(80, null, urunEtiketi(100, 0)))).toEqual({ kaynak: 'son', tutar: 100 });
     expect(eskiFiyatBul(u(100, null, urunEtiketi(100)))).toBeNull();
     expect(eskiFiyatBul(u(120, null, urunEtiketi(100)))).toBeNull();
+  });
+  it('o etiket gerçekten basılmış ve en az 24 saattir rafta olmalı: yanlış yazılıp düzeltilen fiyat "eski fiyat" olmaz', () => {
+    // Temel satırı: AsilPOS basmadı, rafta ne yazdığı bilinmiyor
+    expect(eskiFiyatBul(u(80, null, urunEtiketi(100, 0)))).toBeNull();
+    expect(eskiFiyatBul(u(80, null, urunEtiketi(100, 1, 24 * SAAT)))).toEqual({ kaynak: 'son', tutar: 100 });
+    expect(eskiFiyatBul(u(80, null, urunEtiketi(100, 1, 24 * SAAT - 1)))).toBeNull();
+    // Kasanın saati geri alındı
+    expect(eskiFiyatBul(u(80, null, urunEtiketi(100, 1, -SAAT)))).toBeNull();
+    // Panelin liste fiyatı etiketin yaşına bakmaz
+    expect(eskiFiyatBul(u(80, 90, urunEtiketi(100, 1, 0)))).toEqual({ kaynak: 'panel', tutar: 90 });
   });
   it('yoksa aynı fiyatla basılmış indirim etiketininki: aynı etiket ikinci kez basılabilir', () => {
     expect(eskiFiyatBul(u(80, null, urunEtiketi(80), indirim(80, 100, 'son')))).toEqual({ kaynak: 'son', tutar: 100 });
@@ -66,6 +78,8 @@ describe('listeler', () => {
     const duran = u(80, null, urunEtiketi(80), indirim(80, 100));
     expect([rafListesi(duran), alttakiDuruyor(duran)]).toEqual(['biten', true]);
     expect(rafListesi(u(80, null, null, indirim(80, 100)))).toBe('biten');
+    // Alttaki etiketin fiyatı eski fiyat sayılmıyor (basılmadı ya da yeni): üstü çizilecek fiyat kalmadı
+    for (const e of [urunEtiketi(100, 0), urunEtiketi(100, 2, SAAT)]) expect(rafListesi(u(80, null, e, indirim(80, 100)))).toBe('biten');
   });
   it('indirim bitti: yalnız indirimi bitenlerde; alttaki etiket yalnız fiyatı bugünküyse durur', () => {
     const dondu = u(100, null, urunEtiketi(100), indirim(80, 100));
@@ -76,6 +90,12 @@ describe('listeler', () => {
     expect(rafListesi(u(100, 100, urunEtiketi(100), indirim(80, 100)))).toBe('biten');
     const etiketsiz = u(100, null, null, indirim(80, 100, 'son'));
     expect([rafListesi(etiketsiz), alttakiDuruyor(etiketsiz)]).toEqual(['biten', false]);
+  });
+  it('indirim sürerken alınan temel indirimli fiyatı taşır: altta ne olduğu bilinmez, alttaki etiket duruyor denmez', () => {
+    const kalici = u(80, null, urunEtiketi(80, 0), indirim(80, 100));
+    expect([rafListesi(kalici), alttakiDuruyor(kalici)]).toEqual(['biten', false]);
+    // Temel indirimden önceki fiyatla alındıysa alttaki etiket bilinir
+    expect(alttakiDuruyor(u(100, null, urunEtiketi(100, 0), indirim(80, 100)))).toBe(true);
   });
   it('indirim etiketi olmayan ürünün fiyatı ürün etiketindekinden başka: zam da indirim de', () => {
     expect(rafListesi(u(120, null, urunEtiketi(100, 0)))).toBe('degisen');
@@ -89,12 +109,12 @@ describe('ürün etiketi basılınca indirim etiketi', () => {
   it('indirim bittiyse kapanır, sürüyorsa kalır: ikisi de rafta', () => {
     expect(indirimiKapatir(u(100, null, urunEtiketi(100), indirim(80, 100)))).toBe(true);
     expect(indirimiKapatir(u(80, 100, urunEtiketi(80), indirim(80, 100)))).toBe(false);
-    expect(indirimiKapatir(u(80, null, urunEtiketi(80), indirim(80, 100, 'son')))).toBe(false);
     // İndirim sürüyor ama raftaki indirim etiketi eski fiyatlı: satır kalır, yenisi basılana dek listelenir
     expect(indirimiKapatir(u(70, 100, urunEtiketi(70), indirim(80, 100)))).toBe(false);
   });
-  it('panel eski fiyat göndermiyor ve indirim etiketi artık doğru değilse kapanır: yoksa ürün listeden hiç düşmezdi', () => {
+  it('panel eski fiyat göndermiyorsa kapanır, etiketin tutarları bugünküyle aynı olsa da: yoksa ürün listeden hiç düşmezdi', () => {
     expect(indirimiKapatir(u(80, null, urunEtiketi(80), indirim(80, 100)))).toBe(true);
+    expect(indirimiKapatir(u(80, null, urunEtiketi(80), indirim(80, 100, 'son')))).toBe(true);
     expect(indirimiKapatir(u(70, null, urunEtiketi(70), indirim(80, 100, 'son')))).toBe(true);
     expect(indirimiKapatir(u(100, null, urunEtiketi(100)))).toBe(false);
   });

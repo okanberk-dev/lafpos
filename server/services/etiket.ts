@@ -143,9 +143,10 @@ function rafSatirlari(): Record<RafListesiAdi, RafSatiri[]> {
     .where(and(isNull(P.extRemovedAt), eq(P.hidden, false), eq(P.isService, false), gt(P.price, 0), or(isNotNull(I.productId), ne(E.price, P.price))))
     .orderBy(asc(K.sort), asc(K.name), asc(P.sort), asc(P.name))
     .all();
+  const simdi = Date.now();
   for (const { p, urun, indirim } of hepsi) {
     const k = { urun: rafKaydi(urun), indirim: rafKaydi(indirim) };
-    const u = rafUrunu(p, k);
+    const u = rafUrunu(p, k, simdi);
     const ad = rafListesi(u);
     if (ad) out[ad].push({ p, k, u });
     if (k.indirim) out.rafta.push({ p, k, u });
