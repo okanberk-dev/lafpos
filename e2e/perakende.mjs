@@ -5390,14 +5390,15 @@ async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
 
 /**
  * Ürünün son bilinen yeri (docs/03 §4e `raf`). Yer panelden gelir, kasada girilmez: burada kasanın dosyasına yazılır ve sonunda
- * boşaltılır. Yastık kısa, uzun adlı havlu 120 harflik yer taşır, kumaşın yeri yok. Dört ekranda (320 px telefon, tablet, yatay
+ * boşaltılır. Yastık 120 harflik, uzun adlı havlu kısa yer taşır, kumaşın yeri yok. Dört ekranda (320 px telefon, tablet, yatay
  * tablet, koyu bilgisayar; ikisi İngilizce, ikisi Türkçe): yer özetin altında ve kesilmeden, fiyat yersiz satırdakiyle aynı
  * hizada ve satırın içinde, dokunma alanı en az 44 px, dokununca ürün eklenir ve odak aramada kalır; okutulan satırın
- * penceresinde de yazar. Etiket aramasında ve Yönetim › Stok'un ürün penceresinde de görünür
+ * penceresinde de yazar. Etiket aramasında ve Yönetim › Stok'un ürün penceresinde de görünür. Ortak denetim (`denetle`) yastık
+ * tek sonuçken koşar: uzun ürün adı dar ekranda yerden bağımsız olarak kısalır (AramaSonucSatiri)
  */
 async function sonYeriAkisi(browser, server, a, failures, denetle) {
-  const YASTIK = { ad: 'Cotton Pillow', kod: '6001234500012', yer: 'Shelf 3 · Back room: R1, R4' };
-  const HAVLU = { ad: 'Egyptian Cotton Bath Towel Extra Large Charcoal', kod: '6001234500036', yer: 'Shelf 12 upper row, beside the fitting rooms · Back room: R1, R4, R7, R12 · Upstairs store: A2, A3, B1, B2, B3, C1, C12…' };
+  const YASTIK = { ad: 'Cotton Pillow', kod: '6001234500012', yer: 'Shelf 12 upper row, beside the fitting rooms · Back room: R1, R4, R7, R12 · Upstairs store: A2, A3, B1, B2, B3, C1, C12…' };
+  const HAVLU = { ad: 'Egyptian Cotton Bath Towel Extra Large Charcoal', kod: '6001234500036', yer: 'Shelf 3 · Back room: R1, R4' };
   const KUMAS = { ad: 'Linen Fabric', kod: '6001234500029' };
   const yaz = (yerler) => {
     const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
@@ -5413,7 +5414,7 @@ async function sonYeriAkisi(browser, server, a, failures, denetle) {
     tr: { secenek: { dil: 'tr' }, ara: 'Ürün ara', liste: 'Arama sonuçları', yer: 'Son bilinen yeri', etiketAra: 'Ürün adı ya da barkod yazın', stokAra: 'Stokta ara', gecmis: 'Hareket geçmişi' },
   };
   try {
-    if (HAVLU.yer.length !== 120) throw new Error(`uzun yer ${HAVLU.yer.length} harf`);
+    if (YASTIK.yer.length !== 120) throw new Error(`uzun yer ${YASTIK.yer.length} harf`);
     yaz([[YASTIK.kod, YASTIK.yer], [HAVLU.kod, HAVLU.yer]]);
     for (const [viewport, dil] of [['kucuk-telefon', 'en'], ['tablet', 'tr'], ['yatay-tablet', 'en'], ['koyu', 'tr']]) {
       const d = diller[dil];
@@ -5463,16 +5464,16 @@ async function sonYeriAkisi(browser, server, a, failures, denetle) {
         if (yersiz.metinler.join(' | ') !== `${KUMAS.ad} | ${KUMAS.kod}`) failures.push(`${where}: yeri bilinmeyen ürünün satırı ${yersiz.metinler.join(' | ')}`);
 
         adim = 'arama';
-        const yastikSatiri = await ara('cotton', YASTIK.ad);
-        for (const [urun, satir] of [[YASTIK, yastikSatiri], [HAVLU, liste.getByRole('button', { name: /Egyptian Cotton/ }).first()]]) {
+        for (const [urun, satir] of [[YASTIK, await ara('cotton', YASTIK.ad)], [HAVLU, liste.getByRole('button', { name: /Egyptian Cotton/ }).first()]]) {
           const o = await olc(satir);
           if (o.metinler[2] !== `${d.yer}: ${urun.yer}` || o.metinler.length !== 3) failures.push(`${where} · ${urun.ad}: satırın metinleri ${o.metinler.join(' | ')}`);
           for (const m of o.kesik) failures.push(`${where} · ${urun.ad}: kısaltılmış (${m})`);
           for (const m of o.disari) failures.push(`${where} · ${urun.ad}: satırın dışına taşıyor (${m})`);
           if (!o.fiyatIcerde || o.pay !== yersiz.pay) failures.push(`${where} · ${urun.ad}: fiyat yerinde değil (sağdan ${o.pay} px, yersiz satırda ${yersiz.pay})`);
           if (o.boy < 44) failures.push(`${where} · ${urun.ad}: satır ${o.boy} px`);
-          if (viewport === 'kucuk-telefon' && urun === HAVLU && !(o.satirSayisi[1] > 1)) failures.push(`${where}: 120 harflik yer kırılmadı (${o.satirSayisi[1]} satır)`);
+          if (viewport === 'kucuk-telefon' && urun === YASTIK && !(o.satirSayisi[1] > 1)) failures.push(`${where}: 120 harflik yer kırılmadı (${o.satirSayisi[1]} satır)`);
         }
+        const yastikSatiri = await ara('pillow', YASTIK.ad);
         await bak('arama', 'arama');
 
         adim = 'dokununca eklenir';
@@ -5484,16 +5485,16 @@ async function sonYeriAkisi(browser, server, a, failures, denetle) {
 
         adim = 'okutulan satırın penceresi';
         await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
-        for (const urun of [HAVLU, KUMAS]) {
+        for (const [urun, adet] of [[HAVLU, 1], [KUMAS, 1], [YASTIK, 2]]) {
           await okut(page, urun.kod);
-          await until(async () => (await satir(urun.ad).count()) === 1, 8000, `okutulan ${urun.ad} satışa girmedi`);
+          await until(async () => (await satir(urun.ad).getAttribute('data-adet')) === String(adet), 8000, `okutulan ${urun.ad} ${adet} adet olmadı`);
           await satir(urun.ad).getByRole('button').first().click({ timeout: 5000 });
           const pencere = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: new RegExp(`× ${urun.ad}`) }) });
           await pencere.waitFor({ timeout: 5000 });
           await settle(page);
           const yerler = await pencere.getByText(`${d.yer}:`).allTextContents();
           if (yerler.join(' | ') !== (urun.yer ? `${d.yer}: ${urun.yer}` : '')) failures.push(`${where} · ${urun.ad}: satır penceresinde yer "${yerler.join(' | ')}"`);
-          if (urun.yer) await bak('satır penceresi', 'satir');
+          if (urun === YASTIK) await bak('satır penceresi', 'satir');
           await page.keyboard.press('Escape');
           await pencere.waitFor({ state: 'detached', timeout: 5000 });
         }
@@ -5503,7 +5504,7 @@ async function sonYeriAkisi(browser, server, a, failures, denetle) {
           await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
           await settle(page);
           await page.getByRole('searchbox', { name: d.etiketAra }).click();
-          await page.keyboard.type('cotton', { delay: 60 });
+          await page.keyboard.type('pillow', { delay: 60 });
           await page.getByText(`${d.yer}: ${YASTIK.yer}`, { exact: true }).waitFor({ timeout: 8000 });
           await bak('etiket araması', 'etiket', 'temiz');
         }
@@ -5522,7 +5523,7 @@ async function sonYeriAkisi(browser, server, a, failures, denetle) {
       try {
         await page.goto(`${server.base}/yonetim/stok`, { waitUntil: 'domcontentloaded' });
         await settle(page);
-        for (const urun of [HAVLU, KUMAS]) {
+        for (const urun of [YASTIK, KUMAS]) {
           const ara = page.getByRole('searchbox', { name: d.stokAra });
           await ara.fill(urun.kod, { timeout: 5000 });
           await ara.press('Enter');
