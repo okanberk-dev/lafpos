@@ -115,6 +115,9 @@ const DAR_PARCALAR: readonly [RegExp, string][] = [
   [/^sunucu\.fiyatSatiri\.\w+:an$/, '(\\d{1,2} \\S+(?: \\d{4})? \\d{2}:\\d{2}\\S*)'],
   [/^sunucu\.fiyatSatiri\.\w+:sabit$/, '((?: · .* bugünkü fiyatında kaldı)?)'],
   [/^sunucu\.uzaktanSonuc\.paneleYazildi\w+:site$/, '((?: \\(.*\\))?)'],
+  // Göçün adı boşluksuz ("0041_ornek"); kalan göçlerin sayısı kendi ekindedir
+  [/^uyari\.parca\.goc\.[^:]+:ad$/, '([^\\s:]+)'],
+  [/^uyari\.parca\.goc\.[^:]+:kalan$/, '((?: ve \\d+ değişiklik daha)?)'],
   [/^sunucu\.ikiz\.[^:]+:yedek$/, '((?: \\([^()]*\\))?)'],
 ];
 /**
@@ -172,6 +175,9 @@ const BIRLESIK: readonly [RegExp, string, string?][] = [
   [/^sunucu\.uzaktanSonuc\.gecildi:yeni$/, 'uyari.parca.gecildi.'],
   [/^sunucu\.uzaktanSonuc\.paneleYazildi\w+:site$/, 'uyari.parca.siteyeDe.'],
   [/^sunucu\.fiyatSatiri\.\w+:sabit$/, 'uyari.parca.fiyatSabit.'],
+  [/^sunucu\.surum\.gocGeriAlinamaz:ayrinti$/, 'uyari.parca.goc.'],
+  [/^uyari\.parca\.goc\.[^:]+:neden$/, 'uyari.parca.gocNeden.'],
+  [/^uyari\.parca\.goc\.[^:]+:kalan$/, 'uyari.parca.gocKalan.'],
   [/^sunucu\.ikiz\.\w+:ozet$/, 'uyari.parca.ikizOzeti.', ', '],
   [/^sunucu\.ikiz\.\w+:atlanan$/, 'uyari.parca.ikizAtlanan.'],
   [/^sunucu\.ikiz\.\w+:buyuk$/, 'uyari.parca.ikizBuyuk.'],
@@ -203,7 +209,7 @@ function birlesik(anahtar: string, parca: string) {
 const FARK_YONU = /^uyari\.(?:fazla|eksik)$/;
 const YOKLUK = /^uyari\.(?:yok|sayilmadi|denk)$/;
 const PROFIL_ADI = /^uyari\.profilFarkli\.(?:kafeAdi|magazaAdi)$/;
-const KISI_YERINE = /^uyari\.(?:birPersonel|bilinmeyenPersonel|uzaktanParola|uzaktanBilinmeyen)$/;
+const KISI_YERINE = /^uyari\.(?:birPersonel|bilinmeyenPersonel|uzaktanParola|uzaktanBilinmeyen|uzaktanPatron)$/;
 const BILINEN: readonly [RegExp, RegExp, string?][] = [
   [/^uyari\.[^:]+:(?:kisi|kim)$/, KISI_YERINE],
   [/^komut\.[^:]+:ad$/, /^uyari\.bilinmeyenPersonel$|^sunucu\.kayit\.(?:urun|secenek)$/],

@@ -1,9 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GECMIS_TUR_ETIKET, type GecmisTuru, KOMUT_TURLERI, KOMUT_ETIKET, type KomutTuru, type KomutVerileri, komutOzeti, type KontrolGecmisi, LIRA_OZETI, type OzetAdlari } from '@shared/kontrol';
 import { cevir, type DilAnahtari, type Degerler, tr } from '@shared/dil';
-import { komutCevirisi, magazaSozunuKur } from '@shared/sunucu-metni';
+import { kisiSozu, komutCevirisi, magazaSozunuKur } from '@shared/sunucu-metni';
+import { gocEngeli } from '@shared/surum-donusu';
 import { subeOzetParasi } from '@shared/uzaktan-sube';
 import * as y from '../src/pages/kontrol/yardimci';
 import { kaynakOku, metinler, sabitleriOku, tsDosyalari } from './ileti-metinleri';
@@ -248,6 +250,39 @@ describe('sonuç, ret ve iptal satırı (K2-05)', () => {
     expect(y.kimEtiketi('Asil yönetim paneli', null, t('en'))).toBe('Asil admin panel');
     expect(y.kimEtiketi('Asil yönetim paneli', null, t('tr'))).toBe('Asil yönetim paneli');
     expect(y.kimEtiketi('ece@ornek.test', null, t('en'))).toBe('ece@ornek.test');
+  });
+});
+
+it('Uzaktan’ın ortak kişisinin adı da çevrilir; bulutun gönderdiği ad sözlükteki gibi, kişinin adı aynı', () => {
+  const ad = /^  name: '([^']+)',$/m.exec(readFileSync('api/uzaktan.ts', 'utf8'))![1]!;
+  expect(kisiSozu('en', ad)).toBe('Owner (remote)');
+  expect(kisiSozu('tr', ad)).toBe(ad);
+  expect(kisiSozu('en', 'Amina')).toBeNull();
+});
+
+describe('sürüm kartında dönülemeyen sürümün nedeni', () => {
+  const G0 = 100;
+  const G1 = 200;
+  const G2 = 300;
+  const engel = async (gocler: string[]) => {
+    const { gocUyumu } = await import(join(process.cwd(), 'scripts/kasa/windows/kurulum/surum-gecmisi.mjs'));
+    const liste = gocler.map((sql, i) => ({ when: [G1, G2][i]!, ad: `000${i + 1}_ornek`, ...gocUyumu(sql) }));
+    return gocEngeli({ son: G0, ad: '0000_ilk' }, G0 + 100 * liste.length, liste)!;
+  };
+  it.each([
+    ['DROP TABLE `a`', 'something is deleted'],
+    ['ALTER TABLE `a` RENAME TO `b`', 'something is renamed'],
+    ["UPDATE `a` SET `b` = 1", 'data is changed'],
+    ['PRAGMA foreign_keys=OFF', 'a table is rebuilt'],
+    ['ALTER TABLE `a` ADD `b` text NOT NULL', 'a new required column (a.b)'],
+    ['ALTER TABLE `a` ADD `b` text UNIQUE', 'a new unique column (a.b)'],
+    ['CREATE UNIQUE INDEX `i` ON `a` (`b`)', 'a unique rule on an existing table (a)'],
+    ['VACUUM', 'an unexpected change (vacuum)'],
+  ])('göçün nedeni de çevrilir: %s', async (sql, en) => {
+    const tek = await engel([sql]);
+    expect(y.gecmisMetni(tek, 'tr')).toBe(tek);
+    expect(y.gecmisMetni(tek, 'en')).toBe(`The database has a change this version can’t undo (0001_ornek: ${en})`);
+    expect(y.gecmisMetni(await engel([sql, sql]), 'en')).toBe(`The database has a change this version can’t undo (0001_ornek: ${en} and 1 more change)`);
   });
 });
 
