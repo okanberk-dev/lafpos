@@ -399,6 +399,52 @@ describe('mağaza', () => {
     });
   });
 
+  describe('etiketin kendi boyu', () => {
+    const boy = (rulo: unknown, kim = 'patron') => h.call<EtiketEkraniDTO & { code?: string; error?: string }>(kim, 'PATCH', '/etiket/yazici', { rulo });
+    const sonDenetim = () => vt.db.select().from(vt.schema.auditLog).where(eq(vt.schema.auditLog.action, 'etiket.yazici')).all().at(-1)?.message;
+
+    it('70 x 50 saklanır, sürüm artar, eski önizlemeyle iş başlamaz; yazıcıya 70 x 50 gider', async () => {
+      const { surum } = (await ekran()).ayar;
+      expect(await boy('70x50')).toMatchObject({ status: 200, json: { ayar: { rulo: '70x50', surum: surum + 1 } } });
+      expect(sonDenetim()).toBe('Etiket boyu 70x50 mm');
+      expect(await h.call('kasa', 'POST', '/etiket/is', { id: no(++sira), ruloSurumu: surum, satirlar: [satir('a')] })).toMatchObject({ status: 409, json: { code: 'rulo_degisti' } });
+      expect(y.yazilan).toEqual([]);
+      expect((await basla([satir('a')])).status).toBe(200);
+      await bekle('bitti');
+      const { ayar } = await ekran();
+      const [a] = (await h.ok<EtiketOnizlemeDTO>('kasa', 'POST', '/etiket/onizleme', { productIds: ['a'] })).etiketler;
+      const olcu = baskiOlcusu(ayar);
+      const raster = etiketCiz(a!.etiket!, olcu);
+      expect([raster.width, raster.height]).toEqual([560, 400]);
+      expect(Buffer.from(y.yazilan.at(-1)!).toString('latin1')).toMatch(/^SIZE 70 mm,50 mm\r\nGAP 2 mm,0 mm\r\n/);
+      expect(Buffer.from(y.yazilan.at(-1)!).equals(Buffer.from(etiketBaytlari('tspl', raster, { rulo: olcu.rulo, nokta: olcu.nokta, kopya: 1, koyuluk: 'normal' })))).toBe(true);
+    });
+
+    it('geçersiz boy aralığı söyler, hiçbir şey yazılmaz, eski boy kalır', async () => {
+      await boy('58x40');
+      const once = (await ekran()).ayar;
+      for (const rulo of ['', 'x', '200x50', '70x101', '29x30', '50x24', '7.5x50', '70,5x50', '-70x50', '070x050', '70x', 'toString'])
+        expect(await h.call('patron', 'PATCH', '/etiket/yazici', { rulo, sag: 1 }), rulo).toMatchObject({ status: 422, json: { code: 'etiket_boyu', error: 'Genişlik 30 ile 104 mm, yükseklik 25 ile 100 mm arasında tam sayı olmalı' } });
+      for (const rulo of [70, null, {}]) expect((await boy(rulo)).status).toBe(422);
+      expect((await ekran()).ayar).toEqual(once);
+    });
+
+    it('ayar yetkisi ister', async () => {
+      expect((await boy('70x50', 'kasa')).status).toBe(403);
+      expect((await ekran()).ayar.rulo).not.toBe('70x50');
+    });
+
+    it('kayıttaki okunamayan ya da aralık dışı boy 50 x 30 sayılır', async () => {
+      const { setSyncState } = await import('../server/lib/settings');
+      for (const rulo of ['200x50', '70x', '', null, 70, 'toString', { en: 70 }]) {
+        setSyncState('etiket.yazici', { rulo, surum: 7 });
+        expect((await ekran()).ayar, JSON.stringify(rulo)).toMatchObject({ rulo: '50x30', surum: 7 });
+      }
+      setSyncState('etiket.yazici', { rulo: '104x100', surum: 7 });
+      expect((await ekran()).ayar.rulo).toBe('104x100');
+    });
+  });
+
   it('basılan bayt önizlemenin aynısı; kopyalar beşerlik; ayar baskıya geçer; tek denetim satırı', async () => {
     await h.ok('patron', 'PATCH', '/etiket/yazici', { sag: 0.5, ters: true, koyuluk: 'koyu' });
     const r = await basla([satir('b', 7, 100_000, 150_000), satir('a', 1)]);

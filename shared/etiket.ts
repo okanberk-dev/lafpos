@@ -24,15 +24,39 @@ export interface EtiketRulosu {
   bosluk: number;
 }
 
-/** Hazır rulo ölçüleri; ilk sürümde yalnız bunlar, hepsi aralıklı kâğıt */
+/** Hazır rulo ölçüleri; hepsi aralıklı kâğıt */
 export const RULO_HAZIR = {
   '40x30': { en: 40, boy: 30, bosluk: 2 },
   '50x30': { en: 50, boy: 30, bosluk: 2 },
   '58x40': { en: 58, boy: 40, bosluk: 2 },
   '60x40': { en: 60, boy: 40, bosluk: 2 },
 } as const satisfies Record<string, EtiketRulosu>;
-export type RuloBoyu = keyof typeof RULO_HAZIR;
-export const VARSAYILAN_RULO: RuloBoyu = '50x30';
+export type HazirRulo = keyof typeof RULO_HAZIR;
+/** Rulonun boyu, genişlik x yükseklik (mm): hazır boylardan biri ya da mağazanın kendi yazdığı ("70x50"); `ruloOlcusu` denetler */
+export type RuloBoyu = `${number}x${number}`;
+export const VARSAYILAN_RULO: HazirRulo = '50x30';
+/** Mağazanın kendi yazdığı boyun sınırları (mm, tam sayı); 104 mm, 4 inçlik yazıcının kafasıdır */
+export const RULO_SINIRI = { enEnAz: 30, enEnCok: 104, boyEnAz: 25, boyEnCok: 100 } as const;
+
+export const hazirMi = (boy: string): boy is HazirRulo => Object.hasOwn(RULO_HAZIR, boy);
+
+/** Boyun ölçüsü; okunamıyorsa ya da sınırların dışındaysa null. Ekran da sunucu da boyu yalnız bununla denetler ve ölçer */
+export function ruloOlcusu(boy: unknown): EtiketRulosu | null {
+  if (typeof boy !== 'string') return null;
+  if (hazirMi(boy)) return RULO_HAZIR[boy];
+  const m = /^([1-9]\d{1,2})x([1-9]\d{1,2})$/.exec(boy);
+  if (!m) return null;
+  const [en, yukseklik] = [Number(m[1]), Number(m[2])];
+  const { enEnAz, enEnCok, boyEnAz, boyEnCok } = RULO_SINIRI;
+  return en >= enEnAz && en <= enEnCok && yukseklik >= boyEnAz && yukseklik <= boyEnCok ? { en, boy: yukseklik, bosluk: 2 } : null;
+}
+
+/** Kişinin iki kutuya yazdığı boy: uygunsa saklanacak hâli, değilse hangi kutunun hatalı olduğu */
+export function boyYazimi(yazilan: { en: string; boy: string }): { rulo: RuloBoyu | null; hatali: { en: boolean; boy: boolean } } {
+  const [en, boy] = [yazilan.en.trim(), yazilan.boy.trim()];
+  const rulo = `${en}x${boy}`;
+  return { rulo: ruloOlcusu(rulo) ? (rulo as RuloBoyu) : null, hatali: { en: !ruloOlcusu(`${en}x50`), boy: !ruloOlcusu(`50x${boy}`) } };
+}
 
 /** Etiketin türü; seçilip saklanmaz, eski fiyattan çıkar: satış fiyatından büyük eski fiyat varsa indirim etiketidir */
 export type EtiketTuru = 'urun' | 'indirim';
@@ -74,7 +98,7 @@ export function farkliAlanlar(ham: unknown): EtiketAlanlari | undefined {
 
 /**
  * Çizimin tek ölçüsü: rulodaki etiket, yazıcının baskı kafası ve çözünürlüğü. `enCok`: kafanın bastığı en büyük genişlik
- * (mm; null: her hazır boydan geniş). Kafadan geniş etiket kafanın genişliğinde çizilir: yoksa yazıcı sağ kenarı hata
+ * (mm; null: basılabilen her boydan geniş ya da bilinmiyor). Kafadan geniş etiket kafanın genişliğinde çizilir: yoksa yazıcı sağ kenarı hata
  * vermeden keser. `nokta` zorunludur: unutulan bir çağrı etiketi sessizce yanlış boyda basardı
  */
 export interface BaskiOlcusu {
@@ -84,8 +108,9 @@ export interface BaskiOlcusu {
   /** Etikette nelerin yazacağı; ölçüyle birlikte gider ki önizleme ile baskı ayrılmasın. Yoksa varsayılanlar */
   alanlar?: EtiketAlanlari;
 }
+/** Okunamayan boy varsayılan boydur */
 export const baskiOlcusu = (a: { rulo: RuloBoyu; enCok: number | null; nokta: NoktaMm; alanlar?: EtiketAlanlari }): BaskiOlcusu => ({
-  rulo: RULO_HAZIR[a.rulo],
+  rulo: ruloOlcusu(a.rulo) ?? RULO_HAZIR[VARSAYILAN_RULO],
   enCok: a.enCok,
   nokta: a.nokta,
   ...(a.alanlar ? { alanlar: a.alanlar } : {}),

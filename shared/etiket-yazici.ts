@@ -166,6 +166,7 @@ export type EtiketYaziciSinifi = 'kesin' | 'iki_kipli' | 'bilinmiyor' | 'fis' | 
 const DAR_KAFALAR: readonly [RegExp, number][] = [
   [/\b(?:ZD41[01]|ZD611|T?LP ?2824)/i, 56],
   [/\b(?:QLN ?220|IMZ ?220|ZQ310|ZQ610)/i, 48],
+  [/\b(?:QLN ?320|IMZ ?320|ZQ320|ZQ51[01]|ZQ620)/i, 72],
 ];
 /** Kafanın bastığı genişlik (mm), etiketin çizildiği çözünürlükte: 56 mm'lik kafa 300 dpi modellerde 54 mm'dir */
 export const kafaEni = (enCok: number | null, nokta: NoktaMm): number | null => (enCok === 56 && nokta === NOKTA_300 ? 54 : enCok);
@@ -202,7 +203,7 @@ export interface EtiketYaziciTanimi {
   neden?: 'dil' | 'cozunurluk';
   /** Çözünürlüğü (dpi); bilinmiyorsa null. TSPL yazıcısı hep 203'tür: 300 olanları tablo ayırır */
   nokta: number | null;
-  /** Kafanın 203 dpi'da bastığı en büyük genişlik (mm; 300 dpi'da `kafaEni`); null: her hazır boydan geniş ya da bilinmiyor */
+  /** Kafanın 203 dpi'da bastığı en büyük genişlik (mm; 300 dpi'da `kafaEni`); null: basılabilen her boydan geniş ya da bilinmiyor */
   enCok: number | null;
 }
 

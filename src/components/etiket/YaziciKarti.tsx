@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Minus, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { type Etiket, RULO_HAZIR, type RuloBoyu } from '@shared/etiket';
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { baskiOlcusu, boyYazimi, type Etiket, type HazirRulo, hazirMi, RULO_HAZIR, RULO_SINIRI, type RuloBoyu, ruloOlcusu, VARSAYILAN_RULO } from '@shared/etiket';
 import { type Koyuluk, KOYULUKLAR } from '@shared/etiket-dil';
 import { type DenemeSonucuDTO, type DenemeYaniti, type EtiketAyariDTO, type EtiketCihaziDTO, type EtiketEkraniDTO, KAYDIRMA_ADIMI, KAYDIRMA_EN_COK } from '@shared/etiket-ekrani';
 import { paraAyari } from '@shared/money';
 import { Button, IconButton } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
-import { Segmented, Toggle } from '@/components/ui/Field';
+import { Field, Input, Segmented, Toggle } from '@/components/ui/Field';
 import { Badge, Card, Notice } from '@/components/ui/misc';
 import { ApiError, errorMessage, patch, post } from '@/lib/api';
 import { toast } from '@/lib/toast';
@@ -19,7 +19,7 @@ import { denemeBeklemesi, denemeSozu, hazirlikSozu, kopukSozu, useEtiketT } from
 const CARELER = ['bos', 'harfler', 'kaymis'] as const;
 type Care = (typeof CARELER)[number];
 
-const RULOLAR = Object.keys(RULO_HAZIR) as RuloBoyu[];
+const RULOLAR = Object.keys(RULO_HAZIR) as HazirRulo[];
 /** Etiket yazıcısı olarak seçilemeyen */
 const engelli = (c: EtiketCihaziDTO) => c.sinif === 'fis' || c.sinif === 'desteklenmiyor' || c.engel === 'fis_secili';
 
@@ -31,6 +31,8 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
   const t = useEtiketT();
   const qc = useQueryClient();
   const { yazici: y, ayar } = ekran;
+  const { rulo } = baskiOlcusu(ayar);
+  const tasiyor = useMemo(() => ayarlar && kaydirmaTasiyor(etiket, ayar), [ayarlar, etiket, ayar]);
   const [mesgul, setMesgul] = useState(false);
   const [deneme, setDeneme] = useState<DenemeSonucuDTO | null>(null);
   /**
@@ -152,7 +154,7 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
           </Notice>
         )}
         {y.cihazlar.some((c) => c.baskaProgram) && <Notice tone="warn">{t('hata.etiket_baska_program')}</Notice>}
-        {ayar.enCok !== null && ayar.enCok < RULO_HAZIR[ayar.rulo].en && <p className="text-sm text-muted">{t('etiket.yazici.dar', { n: ayar.enCok })}</p>}
+        {ayar.enCok !== null && ayar.enCok < rulo.en && <p className="text-sm text-muted">{t('etiket.yazici.dar', { n: ayar.enCok })}</p>}
         {y.fisPenceresi && <Notice tone="info">{t('etiket.yazici.fisPenceresi')}</Notice>}
         {y.fisYazicisiYok && !y.fisPenceresi && <p className="text-sm text-muted">{t('etiket.yazici.fisYok')}</p>}
         {bagli && care === 'sor' && !y.deneme && (
@@ -195,7 +197,7 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
           <>
             <div>
               <p className="mb-1.5 text-[13px] font-medium">{t('etiket.yazici.boy')}</p>
-              <Segmented wrap disabled={basiyor} label={t('etiket.yazici.boy')} value={ayar.rulo} onChange={(rulo) => rulo !== ayar.rulo && !kapali && void ayarla({ rulo })} options={RULOLAR.map((r) => ({ value: r, label: `${RULO_HAZIR[r].en} x ${RULO_HAZIR[r].boy}` }))} />
+              <BoySecimi rulo={ayar.rulo} basiyor={basiyor} kapali={kapali} onSec={(yeni) => void ayarla({ rulo: yeni })} />
               {basiyor && <p className="mt-1.5 text-xs text-muted">{t('etiket.yazici.isBitince')}</p>}
             </div>
             {bagli && (
@@ -233,7 +235,7 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
                       );
                     })}
                   </div>
-                  {kaydirmaTasiyor(etiket, ayar) && <Notice tone="warn" className="mt-2">{t('etiket.yazici.tasiyor')}</Notice>}
+                  {tasiyor && <Notice tone="warn" className="mt-2">{t('etiket.yazici.tasiyor')}</Notice>}
                 </fieldset>
                 <Toggle block checked={ayar.ters} disabled={kapali} onChange={(ters) => void ayarla({ ters })} label={t('etiket.yazici.ters')} />
                 {bagli && y.dil === 'zpl' && <Toggle block checked={!!ayar.ustSifir} disabled={kapali} onChange={(ustSifir) => void ayarla({ ustSifir })} label={t('etiket.yazici.ustSifir')} />}
@@ -251,11 +253,88 @@ export function YaziciKarti({ ekran, ayarlar, etiket }: { ekran: EtiketEkraniDTO
           </>
         ) : (
           <p className="text-sm text-muted">
-            {t('etiket.yazici.boy')}: {t('etiket.yazici.boyDeger', { en: RULO_HAZIR[ayar.rulo].en, boy: RULO_HAZIR[ayar.rulo].boy })}
+            {t('etiket.yazici.boy')}: {t('etiket.yazici.boyDeger', { en: rulo.en, boy: rulo.boy })}
           </p>
         )}
       </div>
     </Card>
+  );
+}
+
+/** Etiketin boyu: hazır boylar ya da kişinin yazdığı. "Başka boy" yalnız alanları açar, boy Kaydet'e basınca değişir */
+function BoySecimi({ rulo, basiyor, kapali, onSec }: { rulo: RuloBoyu; basiyor: boolean; kapali: boolean; onSec: (rulo: RuloBoyu) => void }) {
+  const t = useEtiketT();
+  const [acik, setAcik] = useState(false);
+  // Kaydedilen ya da başka ekranda değişen boy yeniden kayıttan okunur
+  useEffect(() => setAcik(false), [rulo]);
+  const kendi = acik || !hazirMi(rulo);
+  const sec = (v: HazirRulo | 'baska') => {
+    setAcik(v === 'baska');
+    if (v !== 'baska' && v !== rulo && !kapali) onSec(v);
+  };
+  return (
+    <>
+      <Segmented<HazirRulo | 'baska'>
+        wrap
+        disabled={basiyor}
+        label={t('etiket.yazici.boy')}
+        value={kendi ? 'baska' : (rulo as HazirRulo)}
+        onChange={sec}
+        options={[...RULOLAR.map((r) => ({ value: r, label: `${RULO_HAZIR[r].en} x ${RULO_HAZIR[r].boy}` })), { value: 'baska', label: t('etiket.yazici.baskaBoy') }]}
+      />
+      {kendi && <KendiBoyu key={rulo} rulo={rulo} kapali={kapali} onKaydet={(yeni) => (yeni === rulo ? setAcik(false) : onSec(yeni))} />}
+    </>
+  );
+}
+
+/** Aralığın dışındaki boy gönderilmez: aralık yazar, eski boy kalır (sunucu da aynı `ruloOlcusu` ile denetler) */
+function KendiBoyu({ rulo, kapali, onKaydet }: { rulo: RuloBoyu; kapali: boolean; onKaydet: (rulo: RuloBoyu) => void }) {
+  const t = useEtiketT();
+  const olcu = ruloOlcusu(rulo) ?? RULO_HAZIR[VARSAYILAN_RULO];
+  const kayitli = hazirMi(rulo) ? null : olcu;
+  const uyariId = useId();
+  const [yazilan, setYazilan] = useState({ en: `${kayitli?.en ?? ''}`, boy: `${kayitli?.boy ?? ''}` });
+  const [hatali, setHatali] = useState(false);
+  const yazim = boyYazimi(yazilan);
+  const kaydet = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setHatali(!yazim.rulo);
+    if (!yazim.rulo) e.currentTarget.querySelectorAll('input')[yazim.hatali.en ? 0 : 1]?.focus();
+    else if (!kapali) onKaydet(yazim.rulo);
+  };
+  const { enEnAz, enEnCok, boyEnAz, boyEnCok } = RULO_SINIRI;
+  return (
+    <form noValidate onSubmit={kaydet} className="mt-3 space-y-2" data-etiket-kendi-boyu>
+      <div className="flex flex-wrap items-end gap-2">
+        {([['en', 'genislik', enEnAz, enEnCok], ['boy', 'yukseklik', boyEnAz, boyEnCok]] as const).map(([alan, ad, enAz, enCok]) => (
+          <Field key={alan} label={t(`etiket.yazici.${ad}`)} className="min-w-0 flex-[1_1_6.5rem]">
+            <Input
+              inputMode="numeric"
+              enterKeyHint="done"
+              maxLength={6}
+              placeholder={`${enAz}-${enCok}`}
+              value={yazilan[alan]}
+              disabled={kapali}
+              aria-invalid={(hatali && yazim.hatali[alan]) || undefined}
+              aria-describedby={hatali && yazim.hatali[alan] ? uyariId : undefined}
+              onChange={(e) => {
+                setYazilan({ ...yazilan, [alan]: e.target.value });
+                setHatali(false);
+              }}
+            />
+          </Field>
+        ))}
+        <Button type="submit" disabled={kapali} className="max-sm:w-full">
+          {t('etiket.yazici.boyuKaydet')}
+        </Button>
+      </div>
+      {!hatali && yazim.rulo !== rulo && <p className="text-[13px] leading-5 text-muted">{t('etiket.yazici.boyuKaydedilmedi', { en: olcu.en, boy: olcu.boy })}</p>}
+      {hatali && (
+        <p id={uyariId} role="alert" className="text-[13px] leading-5 text-[var(--admin-danger-ink)]">
+          {t('hata.etiket_boyu', RULO_SINIRI)}
+        </p>
+      )}
+    </form>
   );
 }
 

@@ -163,7 +163,7 @@ export interface EtiketAyariDTO {
   asagi: number;
   ters: boolean;
   koyuluk: Koyuluk;
-  /** Yazıcının bastığı en büyük genişlik (mm); null: her hazır boydan geniş. Rulodan darsa etiket bu genişlikte çizilir */
+  /** Yazıcının bastığı en büyük genişlik (mm); null: basılabilen her boydan geniş ya da bilinmiyor. Rulodan darsa etiket bu genişlikte çizilir */
   enCok: number | null;
   /** Yazıcının milimetredeki noktası: önizleme yazıcının çözünürlüğünde çizilir */
   nokta: NoktaMm;

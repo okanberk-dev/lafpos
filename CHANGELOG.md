@@ -4,6 +4,11 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.127.0 (26 Aralık 2026)
+
+- Etiket yazıcısındaki rulonun boyu düğmelerde yoksa "Başka boy"a basıp genişliğini (30-104 mm) ve yüksekliğini (25-100 mm)
+  yazabilirsiniz. Önizleme ve basılan etiket o boyda çizilir; hazır boylarda etiketler eskisi gibi çıkar.
+
 ## 0.126.0 (26 Aralık 2026)
 
 - Mağaza kasasında ürün ararken ürünün son bilinen yeri de yazar ("Son bilinen yeri: Raf 3"). Yer, Asil yönetim panelinde

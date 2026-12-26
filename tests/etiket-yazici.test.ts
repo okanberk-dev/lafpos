@@ -144,7 +144,8 @@ describe('Zebra', () => {
   it('kafası dar modeller: addan ya da yazıcının yanıtından', () => {
     for (const x of ['ZDesigner ZD410-203dpi ZPL', 'ZDesigner ZD411-203dpi ZPL', 'ZTC ZD611R-203dpi ZPL', 'ZDesigner LP 2824 Plus (ZPL)']) expect(ad(x).enCok, x).toBe(56);
     for (const x of ['Zebra QLn220', 'Zebra iMZ220', 'Zebra ZQ310', 'Zebra ZQ610']) expect(ad(x).enCok, x).toBe(48);
-    for (const x of ['ZDesigner ZD421-203dpi ZPL', 'Zebra QLn320', 'ZDesigner GK420d', 'XP-420B', 'Kasa']) expect(ad(x).enCok, x).toBeNull();
+    for (const x of ['Zebra QLn320', 'Zebra iMZ320', 'Zebra ZQ320', 'Zebra ZQ510', 'Zebra ZQ511', 'Zebra ZQ620']) expect(ad(x).enCok, x).toBe(72);
+    for (const x of ['ZDesigner ZD421-203dpi ZPL', 'Zebra ZQ520', 'Zebra ZQ630', 'ZDesigner GK420d', 'XP-420B', 'Kasa']) expect(ad(x).enCok, x).toBeNull();
     expect(y({ kuyruklar: ['Zebra'], yanit: { model: 'ZD611-203dpi', dpm: 8 } }).enCok).toBe(56);
     expect(y({ kuyruklar: ['ZDesigner ZD411'], yanit: { model: 'ZD421-203dpi', dpm: 8 } }).enCok).toBeNull();
     // 56 mm'lik kafa 300 dpi'da 54 mm basar

@@ -239,11 +239,52 @@ describe('yazıcı kartı', () => {
   it('iş sürerken boy ve koyuluk düğmeleri kapalı, nedeni yazar', () => {
     const o = { bagli: { ad: 'Ornek ET-9' }, dil: 'tspl' as const, dpi: 203 as const, cihazlar: [{ ...CIHAZ, bagli: true }] };
     const boylar = (html: string) => [...html.matchAll(/<button[^>]*aria-pressed[^>]*>/g)].map((m) => / disabled=""/.test(m[0]));
-    expect(boylar(yazici(o))).toEqual(Array(7).fill(false));
+    expect(boylar(yazici(o))).toEqual(Array(8).fill(false));
     const suren = yazici(o, true, { ...IS, asama: 'bekliyor', neden: 'kagit' });
-    expect(boylar(suren)).toEqual(Array(7).fill(true));
+    expect(boylar(suren)).toEqual(Array(8).fill(true));
     expect(suren).toContain(etiketTr['etiket.yazici.isBitince']);
     expect(yazici(o)).not.toContain(etiketTr['etiket.yazici.isBitince']);
+  });
+});
+
+describe('etiketin kendi boyu', () => {
+  const secili = (html: string) => [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>([^<]*)</g)].map((m) => m[1]);
+  const alanlar = (html: string) => [...html.matchAll(/<input[^>]*inputMode="numeric"[^>]*>/gi)].map((m) => [/ value="([^"]*)"/.exec(m[0])?.[1], / disabled=""/.test(m[0])]);
+
+  it('kendi boyu seçiliyse "Başka boy" basılı görünür, alanlarda o yazar; hazır boyda alan yoktur', () => {
+    const kendi = yazici(BAGLI, true, null, { rulo: '70x50' });
+    expect(secili(kendi)).toEqual(['Başka boy', 'Normal']);
+    expect(alanlar(kendi)).toEqual([['70', false], ['50', false]]);
+    for (const soz of ['Genişlik (mm)', 'Yükseklik (mm)', 'Kaydet']) expect(kendi).toContain(soz);
+    // Kutularda yazan, yazıcının kullandığı boydur: "kaydedilmedi" satırı yok
+    expect(kendi).not.toContain('basana kadar');
+    const hazir = yazici(BAGLI, true, null, { rulo: '58x40' });
+    expect(secili(hazir)).toEqual(['58 x 40', 'Normal']);
+    expect(alanlar(hazir)).toEqual([]);
+  });
+
+  it('iş sürerken alanlar ve Kaydet kapalı; kasiyer yalnız boyu görür', () => {
+    const suren = yazici(BAGLI, true, { ...IS, asama: 'suruyor' }, { rulo: '70x50' });
+    expect(alanlar(suren)).toEqual([['70', true], ['50', true]]);
+    expect(dugmeKapali(suren, 'Kaydet')).toBe(true);
+    const kasiyer = yazici(BAGLI, false, null, { rulo: '70x50' });
+    expect(kasiyer).toContain('70 x 50 mm');
+    expect(alanlar(kasiyer)).toEqual([]);
+  });
+
+  it('yazıcının kafasından geniş kendi boyunda etiketin dar çizildiği yazar', () => {
+    expect(yazici(BAGLI, true, null, { rulo: '70x50', enCok: 56 })).toContain('en çok 56 mm genişliğe basar');
+    expect(yazici(BAGLI, true, null, { rulo: '45x30', enCok: 56 })).not.toContain('genişliğe basar');
+  });
+
+  it('önizleme o boyda çizilir; boyu eninden uzun etiket ekrana sığar', () => {
+    const e: Etiket = { ad: 'Yastık', nitelik: '', fiyat: 1000, eskiFiyat: null, birim: '', barkod: null, sku: 'K-1', para: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 } };
+    const kart = (rulo: EtiketAyariDTO['rulo']) => ciz(EtiketOnizlemesi, { etiketler: [e], ayar: { rulo, sag: 0, asagi: 0, ters: false, koyuluk: 'normal', enCok: null, nokta: NOKTA_203, surum: 1 } });
+    const tuval = (rulo: EtiketAyariDTO['rulo']) => kart(rulo).match(/<canvas[^>]*>/)![0];
+    expect(kart('70x50')).toContain('70 x 50 mm');
+    expect(tuval('70x50')).toMatch(/ width="560" height="400"/);
+    expect(tuval('70x50')).not.toContain('style=');
+    expect(tuval('30x100')).toContain('style="max-width:7.8rem"');
   });
 });
 

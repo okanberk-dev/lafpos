@@ -69,13 +69,15 @@ Son güncelleme: 26 Aralık 2026 (0.126.0'a kadar her şey ana dalda, #467).
   2. Her yazıcının USB kapısı ve Windows'taki adı doğru eşleşir.
   3. Etiketi hizala çalışır; deneme etiketi ters, kaymış ya da kesik değildir, her baskıda bir etiket ilerler. Koyuluğun üç
      basamağı da denenir (değerleri kâğıtta görülmedi).
-  4. Kasanın okuyucusu 40 mm (ince çizgi 2 nokta) ve 50 mm (3 nokta) etiketteki barkodu okur. 2 nokta okunmazsa 40 x 30
+  4. Kendi yazılan boyda ("Başka boy") deneme etiketi kesiksiz ve ortalı çıkar; 300 dpi'da büyük etiketin görüntüsü bantlarla
+     gider, kâğıtta bantların arasında çizgi ya da boşluk kalmaz.
+  5. Kasanın okuyucusu 40 mm (ince çizgi 2 nokta) ve 50 mm (3 nokta) etiketteki barkodu okur. 2 nokta okunmazsa 40 x 30
      hazır boylardan çıkar (`RULO_HAZIR`).
-  5. Etiket bitince ve kapak açıkken ekran bunu söyler, rulo takılınca baskı sürer; fişi çekip takma, başka USB kapısı,
+  6. Etiket bitince ve kapak açıkken ekran bunu söyler, rulo takılınca baskı sürer; fişi çekip takma, başka USB kapısı,
      açılışta kapalı yazıcı.
-  6. İki yazıcı takılıyken on fiş fiş yazıcısından çıkar, etiket yazıcısından hiç çıkmaz.
-  7. Gün kapalıyken panelde değişen fiyat: Ürünleri yenile, sonra indirimli etiket.
-  8. Mağazanın profilinde `etiket` özelliği var (panelden açılır).
+  7. İki yazıcı takılıyken on fiş fiş yazıcısından çıkar, etiket yazıcısından hiç çıkmaz.
+  8. Gün kapalıyken panelde değişen fiyat: Ürünleri yenile, sonra indirimli etiket.
+  9. Mağazanın profilinde `etiket` özelliği var (panelden açılır).
 - **Zebra etiket yazıcıları modelinden tanınır, yazıldı** (0.110.0, göç yok; dal `zebra-her-modeli-tani`, #451; docs/05 §3
   "Zebra"): bağlı yazıcıya modeli ve çözünürlüğü sorulur, dar kafalı modelde etiket kafanın genişliğinde çizilir, her etiket
   başka programdan kalan ayarı sıfırlar. **Gerçek Zebra'da hiç denenmedi;** yalnız

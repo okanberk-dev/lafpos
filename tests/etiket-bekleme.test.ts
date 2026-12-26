@@ -631,12 +631,18 @@ describe('fiyat değişince', () => {
 
   it('sayıları hiç değişmeyen yazıcıda bellek silindikten sonra gelen iş süresi dolunca başlar', async () => {
     const { v, gelen, sorular } = kur({ cevap: (soru, d) => (soru === '~HS' ? yanitYaz(d, SABIT) : soru === '~HQES' ? yanitYaz(d, '') : d) });
+    // Süre silme komutunun gittiği andan ölçülür: testin onu görmesi yüklü makinede gecikir
+    let silindi = 0;
+    const yaz = v.yaz.bind(v);
+    v.yaz = (yol, veri, bekliyor) => {
+      if (Buffer.from(veri).toString('latin1').startsWith('~JA')) silindi ||= Date.now();
+      return yaz(yol, veri, bekliyor);
+    };
     await hazir(sorular);
     await basla(['a', 1]);
     await olsun({ asama: 'bitti' });
     fiyat('a', 110_000);
     await vi.waitFor(() => expect(gelen).toContain('~JA'));
-    const silindi = Date.now();
     await basla(['b', 1]);
     await vi.waitFor(() => expect(gelen.at(-1)).toBe('b@100000 x1'), { timeout: 2000 });
     expect(Date.now() - silindi).toBeGreaterThanOrEqual(100);
@@ -1048,15 +1054,51 @@ describe('yazıcı kapanınca ya da çıkarılınca', () => {
       expect(cikan).toHaveLength(7);
     });
 
+    const gorunmedenTasi = async (v: InstanceType<typeof kopruModulu.SanalYazici>) => {
+      kapiDegistir(v, 'sanal-2');
+      v.emit('cihaz', v.cihazlar());
+      await bir(60);
+    };
+    /** `once`, yazıcıya giden sıradaki durum sorusundan hemen önce bir kez çalışır */
+    const siradakiSorudanOnce = (v: InstanceType<typeof kopruModulu.SanalYazici>, once: () => Promise<void> | void) => {
+      const durum = v.durum.bind(v);
+      let bekliyor = true;
+      v.durum = async (yol, soru) => {
+        if (bekliyor && Buffer.from(soru ?? []).toString('latin1').startsWith('~HS')) {
+          bekliyor = false;
+          await once();
+        }
+        return durum(yol, soru);
+      };
+    };
+
     it('iş iki soru arasındaki taşınmayı görmediyse kâğıt takılınca sürer, etiket eksilmez', async () => {
       const { v, cikan, gelen, sorular, kagitTak } = kur({ rulo: 7 });
       await hazir(sorular);
       await basla(['a', 30]);
       await olsun({ asama: 'bekliyor', neden: 'kagit' });
-      kapiDegistir(v, 'sanal-2');
-      v.emit('cihaz', v.cihazlar());
-      await bir(60);
-      kagitTak();
+      await gorunmedenTasi(v);
+      // Kâğıt soruyla aynı anda takılır: ilk yanıtta etiketler daha yazıcıdadır (yüklü makinede de)
+      siradakiSorudanOnce(v, () => kagitTak());
+      await olsun({ asama: 'bitti', gonderilen: 30, yazicida: 0, bilinmeyen: [] });
+      expect(cikan).toHaveLength(30);
+      expect(gelen).not.toContain('~JA');
+    });
+
+    it('taşınan yazıcı ilk sorudan önce boşaldıysa belleği silinmiş de olabilir: iş durup sorar, "çıktı" denince eksiksiz biter', async () => {
+      const { v, cikan, gelen, sorular, kagitTak } = kur({ rulo: 7 });
+      await hazir(sorular);
+      const { id } = await basla(['a', 30]);
+      const { gonderilen } = await olsun({ asama: 'bekliyor', neden: 'kagit' });
+      await gorunmedenTasi(v);
+      siradakiSorudanOnce(v, async () => {
+        kagitTak();
+        await vi.waitFor(() => expect(cikan).toHaveLength(gonderilen), { interval: 1 });
+        // Son etiket kâğıda çıkarken daha sayılır
+        await bir(5 * HIZ);
+      });
+      await olsun({ asama: 'yarida', gonderilen });
+      await devam(id, true);
       await olsun({ asama: 'bitti', gonderilen: 30, yazicida: 0, bilinmeyen: [] });
       expect(cikan).toHaveLength(30);
       expect(gelen).not.toContain('~JA');

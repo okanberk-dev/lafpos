@@ -3,7 +3,7 @@ import { cevir } from '@shared/dil';
 import { denemeEtiketi, rasterAyarla } from '@shared/etiket-cizim';
 import { DURUM_SORUSU, type EtiketDili, etiketBaytlari, tsplDurumu, tsplHizala, ZPL_BOSALT, ZPL_HATA_SORUSU, ZPL_KIMLIK_SORUSU, zplDurumu, zplHatalari, zplHizala, type ZplKimligi, zplKimligi, type Koyuluk } from '@shared/etiket-dil';
 import type { BeklemeNedeni, DenemeDurumuDTO, DenemeSonucuDTO, DenemeYaniti, EtiketAyariDTO, EtiketCihaziDTO, EtiketYaziciDurumuDTO, EtiketYaziciEngeli } from '@shared/etiket-ekrani';
-import { alanAcik, ETIKET_ALANLARI, type EtiketAlani, type EtiketAlanlari, type EtiketDpi, type EtiketTuru, farkliAlanlar, type RuloBoyu } from '@shared/etiket';
+import { alanAcik, ETIKET_ALANLARI, type EtiketAlani, type EtiketAlanlari, type EtiketDpi, type EtiketTuru, farkliAlanlar, RULO_SINIRI, type RuloBoyu, ruloOlcusu } from '@shared/etiket';
 import { DPI_DPM, etiketYazicisiSinifi, type EtiketYaziciSinifi, kimlikCoz, ZEBRA_VID } from '@shared/etiket-yazici';
 import { posEnv } from '@shared/pos-env';
 import { fisDili } from '@shared/profil';
@@ -874,7 +874,8 @@ export interface YaziciAyarIstegi {
   cihaz?: string | null;
   /** Fişlerin kendiliğinden gittiği yazıcı bilerek seçiliyor */
   onay?: boolean;
-  rulo?: RuloBoyu;
+  /** Hazır boy ya da mağazanın kendi yazdığı: gövdeden geldiği gibi, `ruloOlcusu` denetler */
+  rulo?: string;
   sag?: number;
   asagi?: number;
   ters?: boolean;
@@ -920,8 +921,9 @@ export function etiketYaziciAyarla(user: AuthUser, g: YaziciAyarIstegi): void {
     Object.assign(degisen, { secili: null, taninanlar: fisAdiKalir(once) });
     sozler.push('Etiket yazıcısı seçimi kaldırıldı');
   }
-  if (g.rulo && g.rulo !== once.rulo) {
-    degisen.rulo = g.rulo;
+  if (g.rulo !== undefined && !ruloOlcusu(g.rulo)) throw new HttpError(422, ileti('hata.etiket_boyu', RULO_SINIRI), 'etiket_boyu');
+  if (g.rulo !== undefined && g.rulo !== once.rulo) {
+    degisen.rulo = g.rulo as RuloBoyu;
     sozler.push(`etiket boyu ${g.rulo} mm`);
   }
   for (const [alan, soz] of [['sag', 'sağa kaydırma'], ['asagi', 'aşağı kaydırma']] as const) {
