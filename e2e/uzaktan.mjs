@@ -1512,7 +1512,7 @@ async function magazaPaneli(rol) {
           satir('urun.ekle', { ad: 'Kikoy Throw', kategori: 'k1', fiyat: 526_000, kdv: 16, gruplar: [] }, 'iptal', 'Sahip iptal etti'),
           satir('kasa.panel', 'Sabitlemeyi kaldır: 0.98.0', 'uygulandi', 'Kasa olağan güncellemeye döner', 'Asil yönetim paneli'),
           satir('fiyat.panel', 'Fiyat: Nairobi Westlands · Kikoy Throw: 7 Aralık 05:00’ten KES 5,260 → KES 5,300', 'uygulandi', 'Asil yönetim paneline yazıldı; kasa menüyü yenileyince alır, kapalıysa açılınca'),
-          satir('surum.donus', { build: 9, surum: '0.98.0', neden: '' }, 'reddedildi', 'Önceki sürüme dönüş isteği eskidi: 30 dakika içinde kasaya ulaşmadı'),
+          satir('surum.donus', { build: 9, surum: '0.98.0', neden: 'Print problem' }, 'reddedildi', 'Önceki sürüme dönüş isteği eskidi: 30 dakika içinde kasaya ulaşmadı'),
           satir('deneme.bitir', { islem: 'bitir' }, 'uygulandi', BITIRME_SONUCU),
         ],
         kasa: { ...panel.kasa, sonGorulme: simdi, gunAcik: false },
@@ -1598,7 +1598,7 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
   let urunAdlari = [];
   let gunUrunleri = [];
   page.on('response', async (r) => {
-    if (new URL(r.url()).pathname === '/api/reports/patron' && r.ok()) gunUrunleri = ((await r.json().catch(() => null))?.topProducts ?? []).map((x) => x.name);
+    if (new URL(r.url()).pathname === '/api/reports/patron' && r.ok()) gunUrunleri = ((await r.json().catch(() => null))?.top ?? []).map((x) => x.name);
   });
   await context.route('**/api/uzaktan/dukkanlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(yonetici ? mock.shops.filter((x) => x.id === SUBE_KES) : mock.shops) }));
   await context.route('**/api/uzaktan/tumu', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock.tumu) }));

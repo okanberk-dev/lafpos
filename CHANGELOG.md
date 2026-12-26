@@ -9,6 +9,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - İngilizce seçiliyken AsilPOS Uzaktan'da Türkçe söz kalmaz: gönderdiğiniz isteğin özeti, sonucu ve reddedilme nedeni,
   Geçmiş, sürüm kartı, deneme kartı, Merkez ve hata iletileri İngilizcedir. Ürün adı, kişi adı ve yazdığınız neden yazıldığı
   gibi durur.
+- İngilizce ekranda patron panelinde ve raporlarda hazır boy adları da İngilizcedir ("Büyük" yerine "Large").
 - Telefon bildirimleri her kişiye kendi hesabının dilinde gelir. Dil seçmemiş kişiye bugünkü gibi Türkçe gelir.
 - Yalnız bir mağazayı gören kişi dil seçmediyse hesap ekranlarını da mağazasının dilinde görür.
 - İngilizce mağaza ekranlarında servis modu, masa ve bar geçmez; menü yerine ürün, hesap yerine satış yazar.
