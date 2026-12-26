@@ -606,6 +606,31 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     basılır, indirim etiketi satırından seçilir. Bugünkü fiyatla ürün etiketi basılınca bu indirim etiketi raftan kalkmış sayılır.
   - "Denemeyi bitir" bu kayda dokunmaz: kâğıt etiketler rafta kalır. Önceki sürüme dönülürse tablo durur, o sürümde basılan etiket
     yazılmaz; yeniden güncellenince o ürünler bir kez daha listede görünebilir.
+- **Etiket sayısı stoktan (0.129.0; göç yok; `server/services/etiket-stok.ts`, kural `shared/etiket-adet.ts`):** yalnız `stok`
+  özelliği de açık mağazada ve `stok.yonet` yetkisi olan kişide. Stok kapalıysa ya da yetki yoksa seçim hiç çizilmez, uçlar 403
+  verir, her üründen 1 etiket basılır.
+  - **Her üründen:** 1 etiket (varsayılan, hatırlanmaz: yeni liste yine 1 ile başlar) ya da **Satış alanındaki adet kadar**. Satış
+    alanı, Yönetim › Stok'ta "Mağaza" yerinin adedidir (toplam eksi iç depolar). Sayı bir kez yazılır, arada satış olursa
+    değişmez; elle yazılan ve önceki işten gelen sayıya dokunulmaz; "1 etiket"e dönülünce satır önceki sayısına döner.
+
+    | Ürün | Basılan |
+    |---|---|
+    | satış alanında 12 adet | 12 |
+    | satış alanında 140 adet | 100 (üründen en çok) |
+    | stokta kaydı yok, adedi 0 ya da eksi | 1 |
+    | metre ya da kiloyla satılıyor | 1 |
+
+    Nedeni satırında, kaç üründe olduğu seçimin altında yazar. Toplam basma düğmesindedir; 2.000'i geçen iş ne ekranda ne
+    sunucuda başlar.
+  - **Etiketleri bas:** Yönetim › Stok › Panelden gelen belgeler'de uygulanan mal kabulün (iç depoya gelenin de) ve mağazaya
+    giren transferin satırında. Ürünler 1 etiketle listeye gelir, gelen adet bilgi olarak yazar; **Kabul edilen adet kadar**
+    seçilebilir. Hizmet ve menüden kaldırılmış ürün gelmez. Listede olan ürün sayısını korur. Yönetim › Ürünler'de ürünün penceresindeki
+    **Etiket bas** tek ürünü listeye koyar.
+  - **Kör sayım:** sayısı stoktan gelen işte ve raf satırında `stok.yonet`i olmayana hiçbir sayı gitmez (sunucu ayıklar): iş
+    kartı yalnız ürün adlarını yazar, meşgul hatası ve denetim kaydı sayısızdır, raf listesinden 1 etiket önerilir. İşi yine
+    sürdürebilir ya da durdurabilir. Elle yazılıp basılan sayılar herkese eskisi gibi yazar. Stoktan gelen sayılar oturum kapanınca
+    listeden silinir (ortak kasa). Raf satırının sayısının stoktan geldiği `sync_state` `etiket.raf.stoktan`da durur; `label_prints` aynı.
+    Bilinen sınır: basılan etiketleri rafta sayan kişi sayıyı yine bulur.
 - **Etiketin dizgisi:** uzun ad ikinci satıra iner. Satış fiyatı bunun için eşiğin altına inmez: önce adın yazısı
   küçülür (en az 2,3 mm), indirim etiketinde sonra fiyatın eşiği 7 mm'den 6,5 mm'ye iner, yine olmazsa ad ortasından
   kısalır. Sığmayan renk, ebat ya da yüzde etiketten düşer ve önizleme adıyla söyler. 30 mm yüksek ruloda indirim

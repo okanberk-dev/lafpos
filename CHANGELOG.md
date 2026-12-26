@@ -4,6 +4,18 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.129.0 (26 Aralık 2026)
+
+- Stok tutan mağazada "Etiket bas"ta bütün listeye satış alanındaki adet kadar etiket seçebilirsiniz ("Her üründen: Satış
+  alanındaki adet kadar"). Seçmezseniz eskisi gibi her üründen 1 etiket basılır; elle yazdığınız sayı değişmez.
+- Stokta kaydı olmayan, adedi sıfır ya da eksi olan ve metre ya da kiloyla satılan üründen 1 etiket basılır, nedeni satırında
+  yazar. Bir üründen en çok 100, bir işte en çok 2.000 etiket basılır.
+- Yönetim › Stok'ta uygulanan mal kabulün ve mağazaya gelen transferin yanında "Etiketleri bas" var: ürünler listeye 1 etiketle
+  gelir, gelen adet yanında yazar, isterseniz "Kabul edilen adet kadar" basarsınız. Yönetim › Ürünler'de ürünün penceresinde
+  de "Etiket bas" var.
+- Bu sayıları yalnız stok yetkisi olanlar görür. Etiket basabilen ama stoğu göremeyen kişiye seçim, işin toplamı ve raftaki etiket
+  sayısı yazılmaz.
+
 ## 0.128.0 (26 Aralık 2026)
 
 - Etiket basılan mağazada "Etiket bas" ekranı, rafındaki etiket eski fiyatı gösteren ürünleri listeler: "Fiyatı değişenler"i açın,
