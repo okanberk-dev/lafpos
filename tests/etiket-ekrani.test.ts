@@ -518,7 +518,8 @@ describe('ekranın sözlüğü', () => {
       expect(etiketTr[k]).toContain(tr['etiket.yenile']);
       expect(etiketEn[k]).toContain(en['etiket.yenile']!);
     }
-    for (const d of [etiketTr, etiketEn]) expect(d['etiket.raf.duruyorIpucu']).toContain(d['etiket.raf.duruyor']);
+    expect(etiketTr['etiket.raf.duruyorIpucu']).toContain(tr['etiket.raf.duruyor']);
+    expect(etiketEn['etiket.raf.duruyorIpucu']).toContain(en['etiket.raf.duruyor']!);
   });
 
   it('açılış betiğine girmez: yalnız ekranın parçaları içe aktarır, ekran gerekince iner', () => {

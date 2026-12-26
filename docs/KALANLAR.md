@@ -114,7 +114,12 @@ Son güncelleme: 26 Aralık 2026 (0.126.0'a kadar her şey ana dalda, #467).
   3. Kapak açıkken, şerit bitince ve etiketi ayıran modelde yazıcının sayıları ve hata listesi (`~HS`, `~HQES`) beklenen gibi.
   4. Etiketler arasında durma var mı: varsa `YAZICIDA_EN_COK` (`server/services/etiket-is.ts`) büyütülür, durdurunca çıkan artar.
   5. Hizalamadan sonra kaymış çıkan yazıcıda "Yazıcının kendi kaydırmasını yok say" düzeltiyor mu.
-- **Etiket, sonraki dilimler:** fiyatı değişenlerin ve hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
+- **Fiyatı değişen etiketler, yazıldı** (0.128.0, göç 0045 yalnız ekleme; dal `fiyati-degisen-etiketler`; docs/05 §3 "Raftaki
+  etiketler"): Etiket bas'ta Fiyatı değişenler, İndirim etiketi rafta ve İndirimi bitenler. **Kâğıtta denenmedi;** yalnız mağazada
+  görülebilecekler:
+  1. Güncellemeden sonraki ilk açılışta liste boştur; panelde fiyat değişip Ürünleri yenile'ye basınca yalnız o ürünler gelir.
+  2. Bir günün bütün değişiklikleri tek işte basılır, raftaki etiketler değiştirilince liste boşalır.
+- **Etiket, sonraki dilimler:** hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
   etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
 - **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
   yalnız `etiket` özelliği açık mağazada; kafede yok. Gerçek yazıcıyla denenecek: ikisi

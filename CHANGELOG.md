@@ -4,6 +4,15 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.128.0 (26 Aralık 2026)
+
+- Etiket basılan mağazada "Etiket bas" ekranı, rafındaki etiket eski fiyatı gösteren ürünleri listeler: "Fiyatı değişenler"i açın,
+  seçtiklerinizi listeye ekleyip hepsini bir kerede basın. Kasa bugünkü fiyatları başlangıç sayar; liste bundan sonraki
+  değişikliklerle dolar.
+- "İndirim etiketi rafta" şu an indirim etiketi asılı ürünleri, "İndirimi bitenler" indirimi bittiği halde etiketi rafta kalanları
+  gösterir. İndirimi biten ürüne tek dokunuşla ürün etiketi basılır; ürün etiketi alttaysa "Alttaki etiket duruyor" yeter.
+- Asil yönetim paneli ürünün liste fiyatını göndermiyorsa indirim etiketindeki eski fiyat, ürünün son etiketindeki fiyattan gelir.
+
 ## 0.127.0 (26 Aralık 2026)
 
 - Etiket yazıcısındaki rulonun boyu düğmelerde yoksa "Başka boy"a basıp genişliğini (30-104 mm) ve yüksekliğini (25-100 mm)
