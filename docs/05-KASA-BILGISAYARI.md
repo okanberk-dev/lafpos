@@ -549,11 +549,12 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     kadar durabildiği için ilk öbeğin kalanı, sayaç nedensiz 5 saniye durunca ya da yazıcıda beşten az etiket kalınca gider.
     Hata sorusunu yanıtlamayan yazıcı bağlanırken öğrenilir. Tek istisna, yazıcı bağlanırken (ilk saniyelerde ya da
     kâğıtsızken) başlayan iş: soru ondan sonraya kalır, o bağlantıda bir kez en çok iki saniye bekletebilir.
-  - **Dar kafalı modeller:** ZD410, ZD411, ZD611 ve LP/TLP 2824 en çok 56 mm, QLn220, iMZ220, ZQ310 ve ZQ610 en çok 48 mm
-    basar (56 mm'likler 300 dpi'da 54 mm). Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
+  - **Dar kafalı modeller:** ZD410, ZD411, ZD611 ve LP/TLP 2824 en çok 56 mm, QLn220, iMZ220, ZQ310 ve ZQ610 en çok 48 mm,
+    QLn320, iMZ320, ZQ320, ZQ510 ve ZQ620 en çok 72 mm basar (56 mm'likler 300 dpi'da 54 mm). Rulo daha genişse etiket bu genişlikte çizilir; önizleme de öyledir, kart yazar.
 
 - **İlk kullanım:** Yönetim › Etiket (ya da satışta İşlemler › Etiket bas) › Etiket yazıcısı kartı: etiketin boyunu seçin
-  (40 x 30, 50 x 30, 58 x 40, 60 x 40 mm), **Etiketi hizala**'ya basın (yazıcı iki etiketin arasını öğrenir), sonra **Deneme etiketi
+  (40 x 30, 50 x 30, 58 x 40, 60 x 40 mm; ruloda başka bir ölçü varsa **Başka boy** ile genişliği 30-104, yüksekliği 25-100 mm
+  arasında tam sayı olarak yazın), **Etiketi hizala**'ya basın (yazıcı iki etiketin arasını öğrenir), sonra **Deneme etiketi
   bas**. Yazı kayıksa **Yazıyı kaydır**, soluksa **Baskı koyuluğu**. Bu ayarlar `ayar.yonet` ister, etiket basmak
   `etiket.bas` (kasiyer ve müdürde açık gelir).
 - **Hangi yazıcı:** etiket yazıcısı olduğu kesin olan tek yazıcı kendiliğinden bağlanır. Emin olunamıyorsa ya da birden çoksa
