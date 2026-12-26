@@ -631,12 +631,18 @@ describe('fiyat değişince', () => {
 
   it('sayıları hiç değişmeyen yazıcıda bellek silindikten sonra gelen iş süresi dolunca başlar', async () => {
     const { v, gelen, sorular } = kur({ cevap: (soru, d) => (soru === '~HS' ? yanitYaz(d, SABIT) : soru === '~HQES' ? yanitYaz(d, '') : d) });
+    // Süre silme komutunun gittiği andan ölçülür: testin onu görmesi yüklü makinede gecikir
+    let silindi = 0;
+    const yaz = v.yaz.bind(v);
+    v.yaz = (yol, veri, bekliyor) => {
+      if (Buffer.from(veri).toString('latin1').startsWith('~JA')) silindi ||= Date.now();
+      return yaz(yol, veri, bekliyor);
+    };
     await hazir(sorular);
     await basla(['a', 1]);
     await olsun({ asama: 'bitti' });
     fiyat('a', 110_000);
     await vi.waitFor(() => expect(gelen).toContain('~JA'));
-    const silindi = Date.now();
     await basla(['b', 1]);
     await vi.waitFor(() => expect(gelen.at(-1)).toBe('b@100000 x1'), { timeout: 2000 });
     expect(Date.now() - silindi).toBeGreaterThanOrEqual(100);
