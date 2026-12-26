@@ -1,4 +1,5 @@
 import { eq, isNotNull, sql } from 'drizzle-orm';
+import type { Dil } from '@shared/dil';
 import { kilitliFark, profilImzasi, profilOku, type SubeProfili, VARSAYILAN_PROFIL, varsayilanProfilMi } from '@shared/profil';
 import { ekAcik } from '@shared/profil-ekranlari';
 import { profilDegisinceVergiKodu } from '@shared/vergi';
@@ -73,22 +74,24 @@ function yaz(t: Tx, kayit: ProfilKaydi) {
   queueMicrotask(profilSeviyesiDosyasi);
 }
 
-let yazilanSeviye: number | null = null;
+let yazilan: { seviye: number; dil: Dil } | null = null;
 /**
  * Kasanın gerektirdiği profil seviyesini veri klasörüne yazar (guncelleme/profil.json; profil seviyesi, shared/profil.ts):
  * bekçinin güncelleyicisi ve kurulum dosyaları seviyesi bundan düşük sürümü kurmaz. Profil varsayılansa (ya da hiç
- * gelmediyse) dosya silinir: hiçbir şey engellenmez. Değişmeyen seviye yeniden yazılmaz; açılışta bir kez
+ * gelmediyse) dosya silinir: hiçbir şey engellenmez. Uygulanan profilin dili de (Türkçe değilse) dosyada: kasa
+ * bilgisayarının betikleri ondan okur. Seviyesi ve dili değişmeyen dosya yeniden yazılmaz; açılışta bir kez
  * (server/index.ts) ve profil kaydı değişince
  */
 export function profilSeviyesiDosyasi(): void {
   const seviye = kasaProfilSeviyesi();
-  if (seviye === yazilanSeviye) return;
-  if (writeProfilSeviyesi(seviye)) yazilanSeviye = seviye;
+  const { dil } = kasaProfili();
+  if (yazilan && seviye === yazilan.seviye && dil === yazilan.dil) return;
+  if (writeProfilSeviyesi(seviye, undefined, undefined, dil)) yazilan = { seviye, dil };
 }
 
-/** Testler: bellekteki "yazılan seviye" unutulur (sonraki çağrı dosyayı yeniden yazar) */
+/** Testler: bellekteki "yazılan" kayıt unutulur (sonraki çağrı dosyayı yeniden yazar) */
 export function resetProfilSeviyesiDosyasi() {
-  yazilanSeviye = null;
+  yazilan = null;
 }
 
 const ozet = (p: SubeProfili) => `${p.ulke}, ${p.isTuru}, ${p.paraBirimi}, dil ${p.dil}`;

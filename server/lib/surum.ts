@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { type Dil, VARSAYILAN_DIL } from '@shared/dil';
 import { type Sabitleme, sabitlemeOku } from '@shared/surum-donusu';
 import type { KapanisGuncellemesi } from '@shared/kapanis-guncellemesi';
 import { resolve } from 'node:path';
@@ -171,9 +172,11 @@ export function writeMenuKipi(k: MenuKipiKaydi, dataDir = env.dataDir, now = Dat
  * Bekçinin güncelleyicisi (guncelle.mjs readProfil), kurulum dosyası (asilpos.nsi) ve siteden kurulum (web-kurucu.ps1)
  * okur; seviyesi bundan düşük sürümü kurmaz. Menü kipinin kaydından (menu-kipi.json) ayrıdır. Yalnız profil varsayılan
  * değilken yazılır; `seviye` 0 (profil varsayılan ya da hiç gelmemiş) dosyayı siler: dosya yoksa hiçbir şey engellenmez.
- * Geçici dosyadan taşınır (yarım okunmaz). Yazılamazsa (tarayıcı demosu, disk) false
+ * Geçici dosyadan taşınır (yarım okunmaz). Yazılamazsa (tarayıcı demosu, disk) false.
+ * `dil`: şubenin dili, yalnız Türkçe değilse (docs/10-DIL.md). Bekçi, kısayollar ve kurulum betikleri metinlerini ondan
+ * seçer (kurulum-yenile.mjs kasaDili); alan yoksa, bozuksa ya da eski sunucudan kalmaysa Türkçe. Seviye kuralına girmez
  */
-export function writeProfilSeviyesi(seviye: number, dataDir = env.dataDir, now = Date.now()): boolean {
+export function writeProfilSeviyesi(seviye: number, dataDir = env.dataDir, now = Date.now(), dil: Dil = VARSAYILAN_DIL): boolean {
   try {
     const file = resolve(dataDir, 'guncelleme', 'profil.json');
     if (seviye <= 0) {
@@ -181,7 +184,7 @@ export function writeProfilSeviyesi(seviye: number, dataDir = env.dataDir, now =
       return true;
     }
     mkdirSync(resolve(dataDir, 'guncelleme'), { recursive: true });
-    writeFileSync(`${file}.tmp`, `${JSON.stringify({ seviye, at: new Date(now).toISOString() })}\n`);
+    writeFileSync(`${file}.tmp`, `${JSON.stringify({ seviye, ...(dil !== VARSAYILAN_DIL ? { dil } : {}), at: new Date(now).toISOString() })}\n`);
     renameSync(`${file}.tmp`, file);
     return true;
   } catch {
