@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Minus, Plus } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { baskiOlcusu, type Etiket, type HazirRulo, hazirMi, RULO_HAZIR, RULO_SINIRI, type RuloBoyu, ruloOlcusu } from '@shared/etiket';
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { baskiOlcusu, boyYazimi, type Etiket, type HazirRulo, hazirMi, RULO_HAZIR, RULO_SINIRI, type RuloBoyu, ruloOlcusu, VARSAYILAN_RULO } from '@shared/etiket';
 import { type Koyuluk, KOYULUKLAR } from '@shared/etiket-dil';
 import { type DenemeSonucuDTO, type DenemeYaniti, type EtiketAyariDTO, type EtiketCihaziDTO, type EtiketEkraniDTO, KAYDIRMA_ADIMI, KAYDIRMA_EN_COK } from '@shared/etiket-ekrani';
 import { paraAyari } from '@shared/money';
@@ -290,15 +290,17 @@ function BoySecimi({ rulo, basiyor, kapali, onSec }: { rulo: RuloBoyu; basiyor: 
 /** Aralığın dışındaki boy gönderilmez: aralık yazar, eski boy kalır (sunucu da aynı `ruloOlcusu` ile denetler) */
 function KendiBoyu({ rulo, kapali, onKaydet }: { rulo: RuloBoyu; kapali: boolean; onKaydet: (rulo: RuloBoyu) => void }) {
   const t = useEtiketT();
-  const kayitli = hazirMi(rulo) ? null : ruloOlcusu(rulo);
+  const olcu = ruloOlcusu(rulo) ?? RULO_HAZIR[VARSAYILAN_RULO];
+  const kayitli = hazirMi(rulo) ? null : olcu;
+  const uyariId = useId();
   const [yazilan, setYazilan] = useState({ en: `${kayitli?.en ?? ''}`, boy: `${kayitli?.boy ?? ''}` });
   const [hatali, setHatali] = useState(false);
-  const kaydet = (e: FormEvent) => {
+  const yazim = boyYazimi(yazilan);
+  const kaydet = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const yeni = `${yazilan.en.trim()}x${yazilan.boy.trim()}` as RuloBoyu;
-    const uygun = ruloOlcusu(yeni) !== null;
-    setHatali(!uygun);
-    if (uygun && !kapali) onKaydet(yeni);
+    setHatali(!yazim.rulo);
+    if (!yazim.rulo) e.currentTarget.querySelectorAll('input')[yazim.hatali.en ? 0 : 1]?.focus();
+    else if (!kapali) onKaydet(yazim.rulo);
   };
   const { enEnAz, enEnCok, boyEnAz, boyEnCok } = RULO_SINIRI;
   return (
@@ -313,7 +315,8 @@ function KendiBoyu({ rulo, kapali, onKaydet }: { rulo: RuloBoyu; kapali: boolean
               placeholder={`${enAz}-${enCok}`}
               value={yazilan[alan]}
               disabled={kapali}
-              aria-invalid={hatali || undefined}
+              aria-invalid={(hatali && yazim.hatali[alan]) || undefined}
+              aria-describedby={hatali && yazim.hatali[alan] ? uyariId : undefined}
               onChange={(e) => {
                 setYazilan({ ...yazilan, [alan]: e.target.value });
                 setHatali(false);
@@ -325,8 +328,9 @@ function KendiBoyu({ rulo, kapali, onKaydet }: { rulo: RuloBoyu; kapali: boolean
           {t('etiket.yazici.boyuKaydet')}
         </Button>
       </div>
+      {!hatali && yazim.rulo !== rulo && <p className="text-[13px] leading-5 text-muted">{t('etiket.yazici.boyuKaydedilmedi', { en: olcu.en, boy: olcu.boy })}</p>}
       {hatali && (
-        <p role="alert" className="text-[13px] leading-5 text-[var(--admin-danger-ink)]">
+        <p id={uyariId} role="alert" className="text-[13px] leading-5 text-[var(--admin-danger-ink)]">
           {t('hata.etiket_boyu', RULO_SINIRI)}
         </p>
       )}

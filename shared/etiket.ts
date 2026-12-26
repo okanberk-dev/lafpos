@@ -51,6 +51,13 @@ export function ruloOlcusu(boy: unknown): EtiketRulosu | null {
   return en >= enEnAz && en <= enEnCok && yukseklik >= boyEnAz && yukseklik <= boyEnCok ? { en, boy: yukseklik, bosluk: 2 } : null;
 }
 
+/** Kişinin iki kutuya yazdığı boy: uygunsa saklanacak hâli, değilse hangi kutunun hatalı olduğu */
+export function boyYazimi(yazilan: { en: string; boy: string }): { rulo: RuloBoyu | null; hatali: { en: boolean; boy: boolean } } {
+  const [en, boy] = [yazilan.en.trim(), yazilan.boy.trim()];
+  const rulo = `${en}x${boy}`;
+  return { rulo: ruloOlcusu(rulo) ? (rulo as RuloBoyu) : null, hatali: { en: !ruloOlcusu(`${en}x50`), boy: !ruloOlcusu(`50x${boy}`) } };
+}
+
 /** Etiketin türü; seçilip saklanmaz, eski fiyattan çıkar: satış fiyatından büyük eski fiyat varsa indirim etiketidir */
 export type EtiketTuru = 'urun' | 'indirim';
 

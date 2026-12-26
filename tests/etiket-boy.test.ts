@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { type BaskiOlcusu, baskiOlcusu, type Etiket, NOKTA_203, NOKTA_300, RULO_HAZIR, type RuloBoyu, ruloOlcusu } from '@shared/etiket';
+import { type BaskiOlcusu, baskiOlcusu, boyYazimi, type Etiket, NOKTA_203, NOKTA_300, RULO_HAZIR, type RuloBoyu, ruloOlcusu } from '@shared/etiket';
 import { barkodSorunu, denemeEtiketi, etiketCiz, etiketYerlesimi } from '@shared/etiket-cizim';
 import { etiketBaytlari, tsplHizala, zplHizala } from '@shared/etiket-dil';
 import type { Raster } from '@shared/raster';
@@ -181,4 +181,12 @@ describe('büyük görüntü', () => {
     expect(b).toContain(`BITMAP 0,0,${r.width / 8},${r.height},0,`);
     expect(metin(tsplHizala(o.rulo))).toBe('SIZE 73 mm,41 mm\r\nGAP 2 mm,0 mm\r\nGAPDETECT\r\n');
   });
+});
+
+it('iki kutuya yazılan boy: uygunsa saklanacak hâli, değilse yalnız hatalı kutu işaretlenir', () => {
+  expect(boyYazimi({ en: ' 70 ', boy: '50' })).toEqual({ rulo: '70x50', hatali: { en: false, boy: false } });
+  expect(boyYazimi({ en: '200', boy: '50' })).toEqual({ rulo: null, hatali: { en: true, boy: false } });
+  expect(boyYazimi({ en: '70', boy: '5' })).toEqual({ rulo: null, hatali: { en: false, boy: true } });
+  expect(boyYazimi({ en: '', boy: '' })).toEqual({ rulo: null, hatali: { en: true, boy: true } });
+  expect(boyYazimi({ en: '70,5', boy: '50' }).hatali).toEqual({ en: true, boy: false });
 });

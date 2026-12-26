@@ -166,7 +166,7 @@ export type EtiketYaziciSinifi = 'kesin' | 'iki_kipli' | 'bilinmiyor' | 'fis' | 
 const DAR_KAFALAR: readonly [RegExp, number][] = [
   [/\b(?:ZD41[01]|ZD611|T?LP ?2824)/i, 56],
   [/\b(?:QLN ?220|IMZ ?220|ZQ310|ZQ610)/i, 48],
-  [/\b(?:QLN ?320|IMZ ?320|ZQ320|ZQ510|ZQ620)/i, 72],
+  [/\b(?:QLN ?320|IMZ ?320|ZQ320|ZQ51[01]|ZQ620)/i, 72],
 ];
 /** Kafanın bastığı genişlik (mm), etiketin çizildiği çözünürlükte: 56 mm'lik kafa 300 dpi modellerde 54 mm'dir */
 export const kafaEni = (enCok: number | null, nokta: NoktaMm): number | null => (enCok === 56 && nokta === NOKTA_300 ? 54 : enCok);

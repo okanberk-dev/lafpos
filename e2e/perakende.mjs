@@ -7334,6 +7334,7 @@ async function etiketZebra(browser, failures, denetle) {
         adim = 'kendi boyu, aralık dışı';
         await urunuOkut();
         await boylar.getByRole('button', { name: 'Another size', exact: true }).click({ timeout: 5000 });
+        await kendi.getByText('50 x 30 mm stays in use until you press Save', { exact: true }).waitFor({ timeout: 5000 });
         await boyYaz(200, 50);
         await kendi.getByRole('alert').getByText('Enter whole numbers: width from 30 to 104 mm, height from 25 to 100 mm', { exact: true }).waitFor({ timeout: 5000 });
         if ((await kayitliBoy()) !== '50x30' || !(await onizlemeBitleri(page)).equals(gorunen)) failures.push(`${where}: aralık dışındaki boy eski boyu değiştirdi`);
@@ -7345,6 +7346,7 @@ async function etiketZebra(browser, failures, denetle) {
         await boyYaz(70, 50);
         await until(async () => (await page.locator('[data-etiket-onizleme]').evaluate((el) => `${el.width}x${el.height}`)) === '560x400', 8000, 'önizleme 70 x 50 olmadı');
         if ((await kayitliBoy()) !== '70x50') failures.push(`${where}: yazılan boy saklanmadı`);
+        if (await kendi.getByText('until you press Save').count()) failures.push(`${where}: kaydedilen boy hâlâ kaydedilmemiş görünüyor`);
         await settle(page);
         await denetle(page, [...problems], { viewport, role: 'mudur', ad: '/etiket › kendi boyu', sinif: 'temiz', slug: 'etiket-kendi-boyu' });
         problems.length = 0;

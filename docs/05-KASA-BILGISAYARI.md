@@ -554,7 +554,7 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
 
 - **İlk kullanım:** Yönetim › Etiket (ya da satışta İşlemler › Etiket bas) › Etiket yazıcısı kartı: etiketin boyunu seçin
   (40 x 30, 50 x 30, 58 x 40, 60 x 40 mm; ruloda başka bir ölçü varsa **Başka boy** ile genişliği 30-104, yüksekliği 25-100 mm
-  arasında tam sayı olarak yazın), **Etiketi hizala**'ya basın (yazıcı iki etiketin arasını öğrenir), sonra **Deneme etiketi
+  arasında tam sayı olarak yazıp **Kaydet**'e basın), **Etiketi hizala**'ya basın (yazıcı iki etiketin arasını öğrenir), sonra **Deneme etiketi
   bas**. Yazı kayıksa **Yazıyı kaydır**, soluksa **Baskı koyuluğu**. Bu ayarlar `ayar.yonet` ister, etiket basmak
   `etiket.bas` (kasiyer ve müdürde açık gelir).
 - **Hangi yazıcı:** etiket yazıcısı olduğu kesin olan tek yazıcı kendiliğinden bağlanır. Emin olunamıyorsa ya da birden çoksa

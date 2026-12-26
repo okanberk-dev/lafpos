@@ -2361,6 +2361,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'etiket.tur.indirim': 'Discount label',
   'etiket.yenile': 'Refresh products',
   'etiket.yazici.baskaBoy': 'Another size',
+  'etiket.yazici.boyuKaydet': 'Save',
   'etiket.yazici.hizala': 'Line up the labels',
   'etiket.icerik.baslik': 'Label content',
   'etiket.denemeEtiketi': 'Test label',

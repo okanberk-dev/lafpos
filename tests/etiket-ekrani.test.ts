@@ -256,6 +256,8 @@ describe('etiketin kendi boyu', () => {
     expect(secili(kendi)).toEqual(['Başka boy', 'Normal']);
     expect(alanlar(kendi)).toEqual([['70', false], ['50', false]]);
     for (const soz of ['Genişlik (mm)', 'Yükseklik (mm)', 'Kaydet']) expect(kendi).toContain(soz);
+    // Kutularda yazan, yazıcının kullandığı boydur: "kaydedilmedi" satırı yok
+    expect(kendi).not.toContain('basana kadar');
     const hazir = yazici(BAGLI, true, null, { rulo: '58x40' });
     expect(secili(hazir)).toEqual(['58 x 40', 'Normal']);
     expect(alanlar(hazir)).toEqual([]);
