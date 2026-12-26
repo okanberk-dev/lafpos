@@ -179,13 +179,40 @@ describe('ekranın çizimi (CustomerDisplayView)', () => {
     expect(cizim(DURUMLAR.karsilama!, { logo: false, businessName: '' })).not.toMatch(/data-isletme-adi|affogato/i);
     const sayfa = read('src/pages/CustomerDisplayPage.tsx');
     expect(sayfa).toContain('logo={!sitesiz}');
-    expect(sayfa).toContain("...(sitesiz ? { welcomeSubtitle: '' } : {}), ...config.data");
+    expect(sayfa).toContain('{ ...ilkAyar(dil, !sitesiz), ...config.data,');
     expect(read('src/pages/admin/DisplayAdmin.tsx')).toContain('logo={!!boot.integrations.laffogatoUrl}');
+  });
+
+  it('ayar hiç gelmemişken: kafe bugünkü gibi; sitesiz kasada karşılama metni yok, yalnız işaret; İngilizcede Türkçe metin yok', async () => {
+    const { CustomerDisplayView, DISPLAY_DEFAULTS, ilkAyar } = (await load('src/components/display/CustomerDisplayView.tsx')) as {
+      CustomerDisplayView: FC<Record<string, unknown>>;
+      DISPLAY_DEFAULTS: CustomerDisplaySettings;
+      ilkAyar: (dil: 'tr' | 'en', siteBagli: boolean) => CustomerDisplaySettings;
+    };
+    expect(ilkAyar('tr', true)).toEqual(DISPLAY_DEFAULTS);
+    const cizim = (state: DisplayStateDTO, dil: 'tr' | 'en', siteBagli: boolean, bekliyor = true) =>
+      renderToStaticMarkup(createElement(CustomerDisplayView, { state, config: ilkAyar(dil, siteBagli), businessName: '', now: 0, dil, logo: siteBagli, ayarBekliyor: bekliyor }));
+    // Siteye bağlı kafe: bayt bayt eski çizim
+    expect(cizim(DURUMLAR.karsilama!, 'tr', true)).toBe(renderToStaticMarkup(createElement(CustomerDisplayView, { state: DURUMLAR.karsilama!, config: DISPLAY_DEFAULTS, businessName: '', now: 0, dil: 'tr', logo: true })));
+    for (const dil of ['tr', 'en'] as const) {
+      const bos = cizim(DURUMLAR.karsilama!, dil, false);
+      expect(bos).toContain('data-karsilama="asilpos"');
+      // Başlık boş da çizilmez (ekran okuyucu boş başlık okumasın)
+      expect(bos).not.toMatch(/<h1|<p (?!data-asilpos-imza)/);
+      for (const metin of ['Hoş geldiniz', 'Welcome', 'afiyet', 'damga', 'data-isletme-adi']) expect(bos, metin).not.toContain(metin);
+      // Ayar geldi, ad yok: karşılama bugünkü gibi
+      expect(cizim(DURUMLAR.karsilama!, dil, false, false)).toContain(dil === 'en' ? '>Welcome<' : '>Hoş geldiniz<');
+      // Ayar okunamadı (hata), satış görünüyor: teşekkür mağazaya yakışan ve şubenin dilinde
+      expect(cizim(DURUMLAR.tesekkur!, dil, false)).toContain(dil === 'en' ? '>Thank you<' : '>Bizi tercih ettiğiniz için teşekkürler<');
+    }
+    expect(cizim(DURUMLAR.karsilama!, 'en', true)).toContain('>Welcome<');
+    expect(cizim(DURUMLAR.karsilama!, 'en', true)).not.toMatch(/[çğışÇĞİŞ]/);
+    expect(read('src/pages/CustomerDisplayPage.tsx')).toContain('ayarBekliyor={!config.data}');
   });
 
   it('sayfa ayarın dilini, önizleme şubenin dilini verir; bileşende sabit Türkçe metin kalmadı', () => {
     const sayfa = read('src/pages/CustomerDisplayPage.tsx');
-    expect(sayfa).toContain('const dil = gecerliDil(config.data?.dil) ? config.data.dil : VARSAYILAN_DIL;');
+    expect(sayfa).toContain('const dil = !config.data ? varsayilanDil() : gecerliDil(config.data.dil) ? config.data.dil : VARSAYILAN_DIL;');
     expect(sayfa).toMatch(/<CustomerDisplayView [^>]*dil=\{dil\}/);
     expect(sayfa).not.toMatch(/useT\(|\bt\('/);
     const ayar = read('src/pages/admin/DisplayAdmin.tsx');

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -231,6 +231,17 @@ describe('GET /auth/users `dil` alanı', () => {
     // Ülkeye bakılmaz: Kenya şubesinin dili Türkçe seçildiyse alan gitmez
     await uygula({ ...MAGAZA_PROFILI, dil: 'tr' });
     expect(Object.keys(await giris())).toEqual(['users', 'businessName', 'demoPins', 'okuyucu']);
+  });
+
+  it('kurulum kodu panele verilmeyi beklerken `kodBekliyor`: kasanın dili o yanıtla gelir; kod kalkınca alan yok', async () => {
+    const kod = join(process.env.ASILPOS_DATA_DIR!, 'kurulum-kodu.json');
+    const once = JSON.stringify(await giris());
+    writeFileSync(kod, '{}');
+    const bekleyen = await giris();
+    expect(bekleyen.kodBekliyor).toBe(true);
+    expect(Object.keys(bekleyen).at(-1)).toBe('kodBekliyor');
+    renameSync(kod, `${kod}.kullanildi`);
+    expect(JSON.stringify(await giris())).toBe(once);
   });
 });
 

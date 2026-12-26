@@ -414,6 +414,75 @@
           true,
         );
       })();
+      // Açılış ekranının dili: uygulamanın açılıştaki diliyle aynı karar (dil.ts initDil; müşteriye dönük ekranda şubenin
+      // dili). Sayfanın metni Türkçe kalır: İngilizcede #acilis'e giren metin çizilmeden önce buradan çevrilir
+      (function acilisDili() {
+        try {
+          var INGILIZCE = {
+            'AsilPOS açılıyor': 'AsilPOS is starting',
+            'Uygulama yükleniyor': 'Loading the app',
+            'Bağlantı yavaş, bekleniyor': 'The connection is slow, waiting',
+            'Yeniden dene': 'Try again',
+            'AsilPOS açılamadı': 'AsilPOS couldn’t start',
+            'Program dosyaları yüklenemedi; bağlantıyı kontrol edip yeniden deneyin': 'The program files couldn’t be loaded; check the connection and try again',
+          };
+          var oku = function (k) {
+            try {
+              return localStorage.getItem(k);
+            } catch (e) {
+              return null;
+            }
+          };
+          var json = function (k) {
+            try {
+              return JSON.parse(oku(k));
+            } catch (e) {
+              return null;
+            }
+          };
+          var gecerli = function (v) {
+            return v === 'tr' || v === 'en' ? v : '';
+          };
+          var tercih = function (k) {
+            return gecerli(json('asilpos.pref.' + k));
+          };
+          var demo = /^\/demo(\/|$)/.test(location.pathname);
+          // Derlemede '1' ya da '0' olur (vite.config.ts uzaktanSabiti; remote.ts REMOTE ile aynı kural)
+          var uzaktan = '%VITE_ASILPOS_UZAKTAN%' === '1' && !demo;
+          var yol = location.pathname.replace(/\/+$/, '').replace(/^\/demo(?=\/|$)/, '');
+          var sube = demo ? 'demo.subeDili' : 'subeDili';
+          var oturum = oku(demo ? 'asilpos.demo.token' : 'asilpos.token') || '';
+          var dil;
+          if (uzaktan) dil = oturum.indexOf('~') < 0 ? tercih('uzaktanDil') : '';
+          else if (yol === '/musteri-ekrani' || yol === '/cagri') {
+            var ayar = yol === '/cagri' ? null : json('asilpos.musteri-ekrani');
+            dil = ayar ? gecerli(ayar.dil) : tercih(sube);
+          } else dil = (oturum ? '' : tercih('girisDili')) || tercih('dil') || tercih(sube);
+          if (dil !== 'en') return;
+          document.documentElement.lang = 'en';
+          var cevir = function (d) {
+            if (d.nodeType === 3) {
+              if (Object.prototype.hasOwnProperty.call(INGILIZCE, d.data)) d.data = INGILIZCE[d.data];
+            } else for (var i = 0; i < d.childNodes.length; i++) cevir(d.childNodes[i]);
+          };
+          var izlenen = null;
+          var gozcu;
+          var bak = function () {
+            var e = izlenen || document.getElementById('acilis');
+            if (!e) return;
+            if (!izlenen) {
+              izlenen = e;
+              gozcu.disconnect();
+              gozcu.observe(e, { childList: true, subtree: true });
+            }
+            cevir(e);
+          };
+          gozcu = new MutationObserver(bak);
+          gozcu.observe(document.documentElement, { childList: true, subtree: true });
+        } catch (e) {
+          /* karar verilemedi: açılış ekranı Türkçe */
+        }
+      })();
       // Açılış ekranının rengi: uygulamanın ilk karedeki temasıyla aynı karar (theme.ts initTheme, bootDark.ts
       // bootThemeFor; tests/acilis-ekrani.test.ts iki kararı karşılaştırır)
       (function () {

@@ -392,7 +392,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'kabuk.internetSeridi': 'No internet: online and delivery orders aren’t coming in, sales continue',
 
   'acilis.yukleniyor': 'Loading the app',
-  'acilis.yavas': 'Slow connection, waiting',
+  'acilis.yavas': 'The connection is slow, waiting',
   'acilis.yenidenDene': 'Try again',
   'acilis.aciliyor': 'AsilPOS is starting',
   'acilis.asama.demo': 'Preparing the demo till',

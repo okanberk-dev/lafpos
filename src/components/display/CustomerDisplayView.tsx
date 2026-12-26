@@ -5,7 +5,7 @@ import { tl, tlParcala } from '@shared/money';
 import { MUSTERI_GORSEL_DONME_MS } from '@shared/musteri-gorselleri';
 import { fmtTime } from '@shared/time';
 import type { CustomerDisplaySettings, CustomerDisplayTheme, DisplayStateDTO } from '@shared/types';
-import { gorunenAltYazi, KAFE_SLOGANI } from '@shared/musteri-ekrani';
+import { gorunenAltYazi, KAFE_SLOGANI, MAGAZA_TESEKKURU } from '@shared/musteri-ekrani';
 import { LafMark } from '@/components/LafMark';
 import { AsilPosKarsilama } from './AsilPosKarsilama';
 import { KoseImzasi } from './KoseImzasi';
@@ -28,6 +28,15 @@ export const DISPLAY_DEFAULTS: CustomerDisplaySettings = {
   showClock: true,
   showOptions: true,
 };
+
+/**
+ * Ayar daha hiç gelmemişken (ilk açılış, yerelde saklı ayar yok) ekranın ayarı. Siteye bağlı Türkçe kafede varsayılanın
+ * kendisi; başka dilde ya da sitesiz kasada kafenin Türkçe metinleri yok (boş bırakılan sözlükten, şubenin dilinde)
+ */
+export const ilkAyar = (dil: Dil, siteBagli: boolean): CustomerDisplaySettings =>
+  siteBagli && dil === VARSAYILAN_DIL
+    ? DISPLAY_DEFAULTS
+    : { ...DISPLAY_DEFAULTS, welcomeTitle: '', welcomeSubtitle: '', thanksTitle: dil === VARSAYILAN_DIL ? MAGAZA_TESEKKURU.tr : '', qrLabel: '' };
 
 /**
  * Ekranın kendi paleti: uygulamanın temasından bağımsız (yönetimdeki önizleme açık temada da gece çizer). Gece ve açık
@@ -149,6 +158,7 @@ export function CustomerDisplayView({
   className,
   dil = VARSAYILAN_DIL,
   logo = true,
+  ayarBekliyor = false,
 }: {
   state: DisplayStateDTO;
   config: CustomerDisplaySettings;
@@ -164,6 +174,8 @@ export function CustomerDisplayView({
    * yurt dışı, franchise): AsilPOS karşılaması, satışta ve teşekkürde logo yerine işletmenin adı (M-K3)
    */
   logo?: boolean;
+  /** Ayar daha hiç gelmedi: sitesiz kasanın karşılamasında yazı yok, yalnız işaret ve ışık (kafenin çizimi değişmez) */
+  ayarBekliyor?: boolean;
 }) {
   const metin = (anahtar: Parameters<typeof cevir>[1], degerler?: Parameters<typeof cevir>[2]) => cevir(dil, anahtar, degerler);
   const messages = config.messages.filter((x) => x.trim());
@@ -352,8 +364,8 @@ export function CustomerDisplayView({
       ) : asilpos ? (
         <AsilPosKarsilama
           tema={config.theme}
-          karsilama={welcome}
-          ad={businessName.trim()}
+          karsilama={ayarBekliyor ? '' : welcome}
+          ad={ayarBekliyor ? '' : businessName.trim()}
           altYazi={altYazi}
           saat={config.showClock ? fmtTime(now) : null}
           duyuru={messages[shown] ?? null}

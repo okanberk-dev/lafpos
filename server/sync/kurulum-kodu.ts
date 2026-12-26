@@ -58,6 +58,9 @@ export interface KurulumDurumu {
 
 export const kurulumDurumu = () => getSyncState<KurulumDurumu>(STATE);
 
+/** Veri klasöründe panele verilmeyi bekleyen kurulum kodu var mı. Kod, yanıttaki şube profili uygulandıktan sonra kalkar */
+export const kurulumKoduBekliyor = (dataDir = env.dataDir) => existsSync(resolve(dataDir, KOD_DOSYASI));
+
 /**
  * Yönetim › Bağlantı bilgileri'nin "Şube kurulumu" kartı: kasanın şubesi (yoksa null: şubeye bağlı senkron bekler),
  * veri klasöründe ladmin'e verilmeyi bekleyen kurulum kodu var mı, son denemenin sonucu ve hatası (kalıcıysa yeni bağlantı
@@ -68,7 +71,7 @@ export function kurulumGorunumu(dataDir = env.dataDir) {
   return {
     sube: kasaSubesi(),
     subeAdi: subeAdi(),
-    kodBekliyor: existsSync(resolve(dataDir, KOD_DOSYASI)),
+    kodBekliyor: kurulumKoduBekliyor(dataDir),
     durum: d ? { ok: d.ok, sube: d.sube, at: d.at, hata: d.hata, kalici: !!d.kalici, kilitli: !!d.kilitli } : null,
     merkezUyarisi: merkezKapaliUyarisi(),
   };

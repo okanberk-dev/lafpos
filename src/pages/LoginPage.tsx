@@ -11,6 +11,7 @@ import { errorMessage, get } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { type Ceviri, type Dil, subeDiliniKur, uzunTarih, useDilDegeri, useT } from '@/lib/dil';
+import { ilkKurulumSuruyor } from '@/lib/ilkKurulum';
 import { sitesizSayfa, varsayilanIsletmeAdi } from '@/lib/kimlik';
 import { PinKorumasi } from '@/lib/okuyucu/PinKorumasi';
 import { businessDate, fmtTime } from '@shared/time';
@@ -27,6 +28,8 @@ interface LoginInfo {
    * (src/lib/dil.ts `subeDiliniKur`); alan yoksa Türkçe
    */
   dil?: Dil;
+  /** Yalnız yeni kurulan kasada, kurulum kodu Asil yönetim paneline verilene dek (`ilkKurulumSuruyor`) */
+  kodBekliyor?: true;
 }
 
 /**
@@ -62,8 +65,9 @@ export function LoginPage() {
       }),
     retry: 2,
     // "Kasa sunucusuna ulaşılamıyor" kendiliğinden kalksın: kilit ekranı kasada saatlerce açık durur, odak ya da ağ
-    // olayı gelmeyebilir. Hata sürerken 5 sn'de bir yeniden sorulur, yanıt gelince sorgu durur
-    refetchInterval: (q) => (q.state.status === 'error' ? 5000 : false),
+    // olayı gelmeyebilir. Hata sürerken 5 sn'de bir yeniden sorulur, yanıt gelince sorgu durur. Yeni kurulan kasada
+    // şubenin dili kurulum kodunun yanıtıyla birkaç saniye sonra gelir: o gelene dek de sorulur (yazılan PIN'e dokunmaz)
+    refetchInterval: (q) => (q.state.status === 'error' || ilkKurulumSuruyor(q.state.data) ? 5000 : false),
   });
 
   useEffect(() => {
