@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import type { DemoUser } from '@shared/demo';
 import { profilOku, type SubeProfili } from '@shared/profil';
 import { rolAcik } from '@shared/profil-ekranlari';
@@ -33,7 +34,7 @@ const MAGAZA_ADI = 'Sample Home Store';
  * Mağaza demosunun ilk gününün sürümü (demo/runtime.ts `DEMO_DAY_VERSION`'ın mağaza karşılığı): ilk gün değişince
  * kayıtlı mağaza demosu yeni ilk günle açılır
  */
-export const MAGAZA_GUN_SURUMU = 2;
+export const MAGAZA_GUN_SURUMU = 3;
 
 function profil(): SubeProfili {
   const r = profilOku(MAGAZA_PROFILI);
@@ -89,6 +90,9 @@ const KATALOG: [string, string, number, number, string, number?][] = [
   ['Home Decor', 'Gift Wrap', 10_000, 0, '2001234500135'],
 ];
 
+/** Son bilinen yeri yazılı ürün: yer kasada girilmez, panelden gelir; demoda panel olmadığından doğrudan yazılır */
+const YERI_BILINEN = { ad: 'Bath Towel 70x140', yer: 'Shelf 3 · Back room: R1, R4' };
+
 /**
  * Mağazanın ilk günü (gerçek uçlarla, demo/scenario.ts gibi): katalog, gün açık (açılış nakdi KES 5,000), nakit, kart
  * ve M-Pesa ile kapanmış satışlar. Satış, iade ve gün sonu bu günle denenir
@@ -123,6 +127,8 @@ export async function seedMagazaGunu(fetch: Fetch): Promise<void> {
     const p = await call<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kategoriler.get(kategori), name, price, kdvRate, barcode, ...(listPrice ? { listPrice } : {}) });
     urunler.set(name, p.id);
   }
+  const { db, schema } = await import('../server/db/client');
+  db.update(schema.products).set({ shelfText: YERI_BILINEN.yer }).where(eq(schema.products.id, urunler.get(YERI_BILINEN.ad)!)).run();
 
   const boot = await call<BootstrapDTO>('kasiyer', 'GET', '/bootstrap');
   const odeme = (name: string) => {

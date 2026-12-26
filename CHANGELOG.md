@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.126.0 (26 Aralık 2026)
+
+- Mağaza kasasında ürün ararken ürünün son bilinen yeri de yazar ("Son bilinen yeri: Raf 3"). Yer, Asil yönetim panelinde
+  sayımda yazılan raf notundan gelir; stok adedini ve üründen kalıp kalmadığını göstermez.
+- Aynı satır, okutulan ürünün satırına dokununca açılan pencerede, etiket basarken ürün aramasında ve Yönetim › Stok'ta ürünün
+  penceresinde de var. Basılan etikete ve fişe yazılmaz.
+- Yeri bilinmeyen üründe ve kafelerde ekranlar değişmez.
+
 ## 0.125.0 (26 Aralık 2026)
 
 - İngilizce şubede kasa ilk saniyeden İngilizcedir: açılış ekranı, ilk giriş ve müşteri ekranı açılırken Türkçe yazı görünmez.
