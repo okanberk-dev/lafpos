@@ -63,6 +63,23 @@ describe('kasanın dili (kurulum-yenile.mjs)', () => {
     expect(kasaDili(home)).toBe('tr');
   });
 
+  it('kayıt duruyor ama o an okunamıyorsa son yazılan dil kalır: İngilizce adlar bir anlık hatayla silinmez', async () => {
+    const { kasaDili, dilDosyasiniYaz } = await load('kurulum-yenile.mjs');
+    const [home, app] = [tmp(), tmp()];
+    mkdirSync(join(home, 'guncelleme', 'profil.json'), { recursive: true }); // okunamayan dosya: yerinde dizin (EISDIR)
+    expect(kasaDili(home, app)).toBe('tr');
+    dilDosyasiniYaz(app, 'en');
+    expect(kasaDili(home, app)).toBe('en');
+    // Kaydı hiç olmayan ya da Türkçe diyen kasada eski dil dosyası sayılmaz
+    expect(kasaDili(join(home, 'yok'), app)).toBe('tr');
+    rmSync(join(home, 'guncelleme', 'profil.json'), { recursive: true });
+    for (const x of TURKCE_SAYILAN) {
+      profil(home, x);
+      expect(kasaDili(home, app), String(x)).toBe('tr');
+    }
+    expect(read(`${K}bekci.mjs`).match(/kasaDili\(HOME, APP\)/g)).toHaveLength(2);
+  });
+
   it('kısayolların varsayılan listesi eskisiyle aynı; İngilizcede adlar ve açıklamalar İngilizce, Türkçe adlar silinir', async () => {
     const { shortcutSpec, WATCHER_LINK } = await load('kurulum-yenile.mjs');
     const tr = shortcutSpec(KUR, 'C:\\Windows');
@@ -395,7 +412,7 @@ describe('siteden kurulum ve kaldırıcısı (web-kurucu.ps1, web-kaldir.ps1)', 
 
   it('kurulum kasanın dilini bilir: kurulu kasada dil.txt ya da profil.json, yoksa Türkçe; boş bilgisayarda Windows', () => {
     const f = kurucu.slice(kurucu.indexOf('function KasaDili {'), kurucu.indexOf('$Dil = KasaDili'));
-    const sira = ['  try {', '(Test-Path -LiteralPath $Kur) -or (Test-Path -LiteralPath $Veri)', "'app\\dil.txt'", "'guncelleme\\profil.json'", "      return 'tr'", 'CurrentUICulture.TwoLetterISOLanguageName', '  } catch { }', "  return 'tr'\n}"].map((x) => f.indexOf(x));
+    const sira = ['  try {', "(Test-Path -LiteralPath (Join-Path $Kur 'app')) -or (Test-Path -LiteralPath $Veri)", "'app\\dil.txt'", "'guncelleme\\profil.json'", "      return 'tr'", 'CurrentUICulture.TwoLetterISOLanguageName', '  } catch { }', "  return 'tr'\n}"].map((x) => f.indexOf(x));
     expect(sira.every((i) => i >= 0), JSON.stringify(sira)).toBe(true);
     expect(sira).toEqual([...sira].sort((a, b) => a - b));
     // Dil ilk iletiden önce, klasörler bilinince; ağ isteği ve yeni soru yok
@@ -459,7 +476,7 @@ describe('kurulum dosyası (asilpos.nsi)', () => {
     expect(arasi('Function .onInit', 'FunctionEnd')).toMatch(/^Function \.onInit\n {2}Call DilSec\n/);
     const f = arasi('Function DilSec', 'FunctionEnd');
     for (const t of ['MessageBox', 'Sleep', 'nsExec', 'Abort', 'SetErrorLevel', 'Quit']) expect(f, t).not.toContain(t);
-    const sira = ['StrCpy $DIL "tr"', 'app\\dil.txt" r', 'guncelleme\\profil.json" r', `'"dil":"en"'`, '${IfNot} ${FileExists} "$PROGRAMFILES64', '${AndIfNot} ${FileExists} "$APPDATA', 'GetUserDefaultUILanguage', 'StrCpy $LANGUAGE ${LANG_ENGLISH}', 'StrCpy $LANGUAGE ${LANG_TURKISH}'].map((x) => f.indexOf(x));
+    const sira = ['StrCpy $DIL "tr"', 'app\\dil.txt" r', 'guncelleme\\profil.json" r', `'"dil":"en"'`, '${IfNot} ${FileExists} "$PROGRAMFILES64\\LafPOS\\app\\*.*"', '${AndIfNot} ${FileExists} "$APPDATA', 'GetUserDefaultUILanguage', 'StrCpy $LANGUAGE ${LANG_ENGLISH}', 'StrCpy $LANGUAGE ${LANG_TURKISH}'].map((x) => f.indexOf(x));
     expect(sira.every((i) => i >= 0), JSON.stringify(sira)).toBe(true);
     expect(sira).toEqual([...sira].sort((a, b) => a - b));
     // Aranan metin sunucunun yazdığı biçim ve uzunluk

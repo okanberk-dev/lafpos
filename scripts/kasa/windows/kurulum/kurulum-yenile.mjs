@@ -94,13 +94,19 @@ const errText = (e) => (e instanceof Error ? e.message : String(e));
 
 /**
  * Kasanın dili: sunucunun yazdığı profil kaydından (server/lib/surum.ts `writeProfilSeviyesi`; `dil` yalnız Türkçe
- * değilken yazılır). Dosya yoksa, okunamazsa, bozuksa ya da eskiyse Türkçe
+ * değilken yazılır). Dosya yoksa, bozuksa ya da eskiyse Türkçe. Dosya duruyor ama o an okunamıyorsa (başka programda açık)
+ * son yazılan dil kalır (`appDir`\'teki dil.txt): İngilizce adlar bir anlık hatayla silinmez
  */
-export function kasaDili(home) {
+export function kasaDili(home, appDir) {
   try {
     return JSON.parse(readFileSync(join(home, 'guncelleme', 'profil.json'), 'utf8')).dil === 'en' ? 'en' : 'tr';
-  } catch {
-    return 'tr';
+  } catch (e) {
+    if (!appDir || !e?.code || e.code === 'ENOENT') return 'tr';
+    try {
+      return readFileSync(join(appDir, DIL_DOSYASI), 'latin1').trim() === 'en' ? 'en' : 'tr';
+    } catch {
+      return 'tr';
+    }
   }
 }
 
@@ -321,7 +327,7 @@ export async function refreshInstall(deps) {
       last = null;
     }
     // Kasanın dili: dil.txt oturumdaki kullanıcının betiklerine; yazılamazsa onlar Türkçe kalır, yenileme sürer
-    const dil = kasaDili(deps.home);
+    const dil = kasaDili(deps.home, deps.appDir);
     const menuDili = join(dir, MENU_DILI);
     const onceIngilizce = existsSync(menuDili);
     try {
@@ -410,7 +416,7 @@ async function cli(argv) {
     return 2;
   }
   // İki kurulum da (ve onların eski sürümü) aynı komutu çalıştırır: dil burada, kurulu kasanın kaydından okunur
-  const dil = kasaDili(veriKlasoru());
+  const dil = kasaDili(veriKlasoru(), appDir);
   const spec = shortcutSpec(installDir, process.env.SystemRoot ?? 'C:\\Windows', { dil });
   if (argv.includes('--yalniz-liste')) {
     console.log(JSON.stringify(spec.filter((k) => !k.grup || groups.includes(k.grup)), null, 2));

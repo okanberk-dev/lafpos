@@ -219,7 +219,7 @@ Function DilSec
       ${LoopUntil} $3 == ""
     ${EndIf}
   ${EndIf}
-  ${IfNot} ${FileExists} "$PROGRAMFILES64\LafPOS\*.*"
+  ${IfNot} ${FileExists} "$PROGRAMFILES64\LafPOS\app\*.*"
   ${AndIfNot} ${FileExists} "$APPDATA\LafPOS\*.*"
     System::Call 'kernel32::GetUserDefaultUILanguage() i .r1'
     IntOp $1 $1 & 0x3FF ; ana dil; 31 Türkçe, 0 okunamadı

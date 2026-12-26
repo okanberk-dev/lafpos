@@ -353,10 +353,10 @@ if (updater && process.env.ASILPOS_PAKET_DENEME !== '1') {
   // Şubenin dili kurulumdan sonra gelir (kurulum kodunun yanıtı; server/lib/surum.ts profil.json): dil değişince aynı
   // yenileme bir kez daha çalışır (kısayolların adları, dil.txt). Türkçe kafede dosya hiç yazılmaz, izleme bir şey yapmaz.
   // İki yenileme üst üste binmez
-  let dil = kasaDili(HOME);
+  let dil = kasaDili(HOME, APP);
   let yenileme = yenile();
   watchFile(join(HOME, 'guncelleme', 'profil.json'), { interval: WATCH_MS }, () => {
-    const yeni = kasaDili(HOME);
+    const yeni = kasaDili(HOME, APP);
     if (yeni === dil || stopping || paused) return;
     dil = yeni;
     log(`[kurulum] kasanın dili: ${dil}`);

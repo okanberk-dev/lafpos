@@ -61,8 +61,9 @@ Bir cihazı sırayla kullanan kişilerin dili birbirine karışmaz:
     Türkçe değilken). Bekçi dosyayı izler; dil değişince kısayolların adlarını ve açıklamalarını bir kez yeniden yazar, önceki
     dildeki adları siler (`kurulum-yenile.mjs` `kasaDili`, `shortcutSpec`). Veri klasörünü yalnız yöneticiler okuduğu için
     açılış penceresi, kasa hazırlığı ve kaldırıcı dili `app\dil.txt`'den okur; onu da bekçi yazar.
-  - İki kurulum: kurulu kasada kasanın dili, hiç kurulmamış bilgisayarda Windows'un görüntü dili (Türkçe değilse İngilizce).
-  - Dosya yoksa, boşsa, bozuksa ya da eskiyse Türkçe; hiçbir betik bunun için durmaz, beklemez, soru sormaz.
+  - İki kurulum: kurulu kasada kasanın dili, hiç kurulmamış bilgisayarda (`app\` ve veri klasörü yok; ilk
+    kurulum yarıda kaldıysa da) Windows'un görüntü dili (Türkçe değilse İngilizce).
+  - Dosya yoksa, boşsa, bozuksa ya da eskiyse Türkçe (duruyor ama o an okunamıyorsa bekçi son yazılan dili korur); hiçbir betik bunun için durmaz, beklemez, soru sormaz.
   - Kurulum dosyasının ilk denetim iletilerinde (başka kurulum sürüyor, daha yeni sürüm kurulu) pencerenin başlığı
     Windows'un dilindedir; metin kuralla seçilir.
   - Türkçe kalanlar: kısayolun ve uygulamanın adı "AsilPOS Kasa", kaldırma kısayolunun adı, görevlerin açıklaması,

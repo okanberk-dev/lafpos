@@ -57,12 +57,12 @@ $Gecici = Join-Path $Kur 'kurulum.gecici'
 $SunucuDurdu = $false
 $GorevVardi = $false
 
-# İletilerin dili (26 Aralık 2026): kurulu kasada (program ya da veri klasörü duruyor) kasanın dili. Bekçi onu app\dil.txt'ye
+# İletilerin dili (26 Aralık 2026): kurulu kasada (app\ ya da veri klasörü duruyor) kasanın dili. Bekçi onu app\dil.txt'ye
 # yazar, sunucu veri klasöründe guncelleme\profil.json'a (yalnız yöneticiler okur); ikisi de yoksa, okunamazsa ya da eskiyse
 # Türkçe, bugünkü gibi. Hiç kurulmamış bilgisayarda Windows'un görüntü dili: Türkçe değilse İngilizce. Yeni soru ve istek yok
 function KasaDili {
   try {
-    if ((Test-Path -LiteralPath $Kur) -or (Test-Path -LiteralPath $Veri)) {
+    if ((Test-Path -LiteralPath (Join-Path $Kur 'app')) -or (Test-Path -LiteralPath $Veri)) {
       $dosya = Join-Path $Kur 'app\dil.txt'
       if ([IO.File]::Exists($dosya) -and [IO.File]::ReadAllText($dosya).Trim() -eq 'en') { return 'en' }
       $dosya = Join-Path $Veri 'guncelleme\profil.json'
