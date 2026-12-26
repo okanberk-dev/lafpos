@@ -1336,6 +1336,7 @@ function Satis({ id }: { id: string }) {
         onClose={() => setSatir(null)}
         act={act}
         kimlikli={kimlikli}
+        yer={seciliUrun?.shelf}
         onGrup={
           seciliUrun?.groupCode
             ? () => {

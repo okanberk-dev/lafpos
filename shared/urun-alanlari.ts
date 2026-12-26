@@ -19,6 +19,8 @@ export const NITELIK_EN_COK = 8;
 export const NITELIK_ADI_EN_COK = 30;
 /** Nitelik değerinin en uzun hali ("Beige", "200x220") */
 export const NITELIK_DEGERI_EN_COK = 60;
+/** Ürünün son bilinen yerinin en uzun hali; panel metni bu sınıra kendisi sığdırır (docs/03-ENTEGRASYON.md §4e) */
+export const URUN_YERI_EN_COK = 120;
 
 /**
  * Satış birimi kodları. Kod KARARLIDIR (ürün kaydında saklanır; eTIMS dalgası KRA'nın miktar birimi kodlarına buradan
@@ -152,6 +154,15 @@ export function cesitliAd(ad: string, ozet: string | null | undefined, kod?: str
   return `${kes(ad, SATIR_ADI_EN_COK - kisa.length)}${kisa}`;
 }
 
+/**
+ * Menü kaleminin `raf`'ı (son bilinen yer): kırpılmış metin, 1 … URUN_YERI_EN_COK harf; başka her değer (alanın olmaması da)
+ * null. Panel metni bitmiş gönderir ("Raf 3 · Arka depo: R1"): bölünmez, çevrilmez, uzunu kesilmez
+ */
+export function urunYeriOku(v: unknown): string | null {
+  const yer = typeof v === 'string' ? v.trim() : '';
+  return yer && yer.length <= URUN_YERI_EN_COK ? yer : null;
+}
+
 /** Ürün kaydının mağaza sütunları (veritabanı satırı) */
 export interface UrunMagazaSatiri {
   sku: string | null;
@@ -159,6 +170,7 @@ export interface UrunMagazaSatiri {
   attributes: string | null;
   saleUnit: string | null;
   listPrice: number | null;
+  shelfText: string | null;
 }
 
 /** Ürün kaydına (ProductDTO) giden mağaza alanları: yalnız dolu olanlar; kafede boş nesne (yanıt aynı) */
@@ -168,6 +180,7 @@ export interface UrunMagazaAlanlari {
   attributes?: UrunNiteligi[];
   saleUnit?: string;
   listPrice?: number;
+  shelf?: string;
 }
 
 export function urunMagazaAlanlari(p: UrunMagazaSatiri): UrunMagazaAlanlari {
@@ -178,6 +191,7 @@ export function urunMagazaAlanlari(p: UrunMagazaSatiri): UrunMagazaAlanlari {
   if (n) out.attributes = n;
   if (p.saleUnit) out.saleUnit = p.saleUnit;
   if (p.listPrice != null) out.listPrice = p.listPrice;
+  if (p.shelfText) out.shelf = p.shelfText;
   return out;
 }
 

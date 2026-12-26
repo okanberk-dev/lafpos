@@ -359,12 +359,124 @@ describe('mağaza kasası (Kenya)', () => {
     });
   });
 
+  describe('son bilinen yer (raf)', () => {
+    const YER = 'Raf 3 · Arka depo: R1, R4';
+    const yer = (extId: string) => urun(extId)!.shelfText;
+    const kayitli = (extId: string) => {
+      const { updatedAt: _u, syncedAt: _s, ...p } = urun(extId)!;
+      return p;
+    };
+
+    it('panelin yazdığı gibi saklanır; okutma, arama ve ürün listesi taşır; yeri olmayan üründe alan hiç yok', async () => {
+      const uzun = `Raf ${'9'.repeat(116)}`;
+      expect(uzun).toHaveLength(120);
+      await listele([{ ...NEVRESIM, raf: YER }, sade('r1', 'Towel', 50000, { raf: `  ${uzun} ` }), sade('r2', 'Rug', 50000, { barcode: '6002' })]);
+      expect(['r184', 'r1', 'r2'].map(yer)).toEqual([YER, uzun, null]);
+      expect(sutunlar('r184')).toEqual(NEVRESIM_SUTUNLARI);
+      expect(durum().uyari).toBeNull();
+      expect((await okut('8680000000013')).json.product?.shelf).toBe(YER);
+      expect((await okut('6002')).json.product).not.toHaveProperty('shelf');
+      const ara = await h.ok<{ products: ProductDTO[] }>('kasa', 'GET', '/urunler/ara?q=duvet');
+      expect(ara.products.map((p) => [p.extId, p.shelf])).toEqual([['r184', YER], ['r2', undefined], ['r1', uzun]]);
+      const liste = await h.ok<{ products: ProductDTO[] }>('kasa', 'GET', '/urunler');
+      expect(liste.products.filter((p) => 'shelf' in p).map((p) => p.shelf).sort()).toEqual([YER, uzun].sort());
+    });
+
+    it('yalnız yer değişince (rev aynı) sessizce yazılır ve ekranlara haber gider; aynı değer hiçbir şey yazmaz; alan kalkınca boşalır', async () => {
+      const { bus } = await import('../server/lib/events');
+      const olaylar: string[] = [];
+      const dinle = (e: { topic: string }) => void olaylar.push(e.topic);
+      await listele([{ ...NEVRESIM, raf: 'Raf 3' }]);
+      const n = denetim().length;
+      const once = kayitli('r184');
+      bus.on('event', dinle);
+      try {
+        expect(await listele([{ ...NEVRESIM, raf: 'Raf 4' }])).toMatchObject({ durum: 'uygulandi', status: 200, changes: [] });
+        expect(kayitli('r184')).toEqual({ ...once, shelfText: 'Raf 4' });
+        expect(olaylar).toContain('menu');
+        olaylar.length = 0;
+        panel.n++;
+        expect(await cek()).toMatchObject({ durum: 'degismedi', status: 200 });
+        expect(olaylar).not.toContain('menu');
+      } finally {
+        bus.off('event', dinle);
+      }
+      expect(await listele([NEVRESIM])).toMatchObject({ durum: 'uygulandi', changes: [] });
+      expect(yer('r184')).toBeNull();
+      expect((await okut('8680000000013')).json.product).not.toHaveProperty('shelf');
+      expect(denetim()).toHaveLength(n);
+    });
+
+    it('metin olmayan, boş ya da 120 harften uzun değer alan yokmuş gibidir: eskisi kalkar, kalem yazılır, uyarı yok', async () => {
+      for (const v of ['x'.repeat(121), '', '   ', 5, null, true, [], ['Raf 3'], { ad: 'Raf 3' }]) {
+        const ne = JSON.stringify(v);
+        await listele([{ ...NEVRESIM, raf: 'Raf 3' }]);
+        expect(yer('r184'), ne).toBe('Raf 3');
+        expect(await listele([{ ...NEVRESIM, raf: v }, sade('r2', 'Towel', 50000, { raf: 'Raf 6' })]), ne).toMatchObject({ durum: 'uygulandi', status: 200, atlanan: [] });
+        expect([yer('r184'), yer('r2')], ne).toEqual([null, 'Raf 6']);
+        expect(durum(), ne).toMatchObject({ uyari: null, uygulanan: panel.isaret() });
+      }
+    });
+
+    it('yeri okumayan sürümden geçen kasa aynı işareti bir kez koşulsuz çeker; önceki sürüme dönüp gelince de', async () => {
+      await listele([{ ...NEVRESIM, raf: YER }]);
+      const eskiSurum = (ek: Record<string, unknown> = {}) => settings.setSyncState('panel.menu', { ...durum(), ...ek, magazaIzi: `2@${panel.isaret()}` });
+      eskiSurum();
+      client.db.update(client.schema.products).set({ shelfText: null }).where(eq(client.schema.products.extId, 'r184')).run();
+      const once = panel.menuIstekleri().length;
+      // İz tutmasa da kendiliğinden çekim başlamaz: sıradaki olağan çekim beklenir
+      expect(pm.panelMenuGerekli(saat())).toBeNull();
+      expect(await yenidenBaslat()).toMatchObject({ durum: 'uygulandi', status: 200 });
+      expect(yer('r184')).toBe(YER);
+      expect(await yenidenBaslat()).toMatchObject({ durum: 'degismedi', status: 304 });
+      expect(await yenidenBaslat()).toMatchObject({ durum: 'degismedi', status: 304 });
+      expect(panel.menuIstekleri().slice(once).map((i) => [i.ifNoneMatch, i.status])).toEqual([[null, 200], [`"${panel.isaret()}"`, 304], [`"${panel.isaret()}"`, 304]]);
+      // Panele yerden söz edilmez: istek bugünkü alanlarıyla
+      expect(Object.keys(sonIstek().sorgu).sort()).toEqual(['kip', 'sube', 'uygulanan']);
+
+      // Eski sürümdeyken yer panelde değişti: o sürüm işareti uygular, sütuna dokunmaz; yenisi listeyi bir kez daha okur
+      panel.degistir((p) => (p.items = [{ ...NEVRESIM, raf: 'Raf 9' }]));
+      eskiSurum({ uygulanan: panel.isaret(), gorulen: panel.isaret() });
+      expect(await yenidenBaslat()).toMatchObject({ durum: 'uygulandi', status: 200 });
+      expect(yer('r184')).toBe('Raf 9');
+      expect(await yenidenBaslat()).toMatchObject({ status: 304 });
+    });
+
+    it('menüsü panelden gelmeyen kasa okuma sürümü değişti diye menü ucuna gitmez', async () => {
+      await listele([{ ...NEVRESIM, raf: YER }]);
+      settings.setSyncState('panel.menu', { ...durum(), kip: 'site', magazaIzi: `2@${panel.isaret()}` });
+      pm.resetPanelMenu();
+      const once = panel.menuIstekleri().length;
+      expect(pm.panelMenuGerekli(saat())).toBeNull();
+      expect(await cek()).toEqual({ durum: 'atlandi' });
+      expect(panel.menuIstekleri()).toHaveLength(once);
+    });
+
+    it('panelin sayısal kimlikli kaleminde okunmaz', async () => {
+      await listele([{ ...NEVRESIM, id: '901', raf: YER }]);
+      expect(yer('901')).toBeNull();
+    });
+
+    it("AsilPOS Uzaktan'ın özetine girmez; yalnız yer değişince özet de değişmez", async () => {
+      const { buildSnapshot, snapshotHash } = await import('../server/sync/cloud');
+      await listele([{ ...NEVRESIM, raf: YER }]);
+      const once = buildSnapshot(1);
+      const p = once.bootstrap.products.find((x) => x.extId === 'r184')!;
+      expect(p).toMatchObject({ sku: NEVRESIM.sku, saleUnit: 'takim' });
+      expect(p).not.toHaveProperty('shelf');
+      expect(JSON.stringify(once)).not.toContain('Raf 3');
+      await listele([{ ...NEVRESIM, raf: 'Raf 8' }]);
+      expect(yer('r184')).toBe('Raf 8');
+      expect(snapshotHash(buildSnapshot(1))).toBe(snapshotHash(once));
+    });
+  });
+
   describe('koşullu istek ve sürüm geçişi', () => {
     it('alanları bilmeyen sürümden geçen kasa: işaret aynı olsa da ilk çekim koşulsuz, alanlar iner; sonra yine 304', async () => {
       await listele([NEVRESIM]);
       // Eski sürümün bıraktığı hal: aynı işaret uygulanmış, sütunlar boş, iz yok
       const { magazaIzi, ...eski } = durum();
-      expect(magazaIzi).toBe(`2@${panel.isaret()}`);
+      expect(magazaIzi).toBe(`3@${panel.isaret()}`);
       settings.setSyncState('panel.menu', eski);
       client.db.update(client.schema.products).set(BOS_SUTUNLAR).where(eq(client.schema.products.extId, 'r184')).run();
       expect((await okut('8680000000013')).status).toBe(404);
@@ -424,7 +536,7 @@ describe('mağaza kasası (Kenya)', () => {
       await h.ok('patron', 'PATCH', `/admin/products/${yerel}`, { barcode: null });
       expect(await yenidenBaslat()).toMatchObject({ durum: 'uygulandi', status: 200 });
       expect(urun('r184')!.barcode).toBe('8680000000013');
-      expect(durum()).toMatchObject({ uyari: null, magazaIzi: `2@${panel.isaret()}` });
+      expect(durum()).toMatchObject({ uyari: null, magazaIzi: `3@${panel.isaret()}` });
       expect(durum()).not.toHaveProperty('magazaCakisma');
       expect(await yenidenBaslat()).toMatchObject({ status: 304 });
     });
@@ -620,7 +732,7 @@ describe('mağaza kasası (Kenya)', () => {
     panel.degistir((p) => (p.items = [NEVRESIM]));
     await cek();
     await cek();
-    expect(durum()).toMatchObject({ kip: 'panel', uyari: null, magazaIzi: `2@${panel.isaret()}` });
+    expect(durum()).toMatchObject({ kip: 'panel', uyari: null, magazaIzi: `3@${panel.isaret()}` });
   });
 });
 

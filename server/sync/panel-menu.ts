@@ -811,9 +811,10 @@ export function applyPanelMenu(
     if (p.extRemovedAt != null && extRemovedAt == null) kayit('geri', 'Yeniden şubenin menüsünde');
     // Görsel sessiz yazılır (değişiklik listesine girmez): panel görseli duyurmadıysa (`undefined`) kasadakine dokunulmaz
     const gorselDegisti = i.image !== undefined && (p.image ?? null) !== i.image;
-    // Az kalan eşiği de sessiz; panel yalnız eşik değişince `rev`'i artırmaz, bu yüzden değer karşılaştırılır
+    // Az kalan eşiği ve son bilinen yer de sessiz; panel yalnız onlar değişince `rev`'i artırmaz, bu yüzden değer karşılaştırılır
     const esikDegisti = magaza != null && p.lowStockLimit !== magaza.lowStockLimit;
-    const sessiz = p.isService !== i.service || (p.siteMenuId ?? null) !== i.siteMenuId || p.extRev !== i.rev || gorselDegisti || kodDegisti || esikDegisti;
+    const yerDegisti = magaza != null && p.shelfText !== magaza.shelfText;
+    const sessiz = p.isService !== i.service || (p.siteMenuId ?? null) !== i.siteMenuId || p.extRev !== i.rev || gorselDegisti || kodDegisti || esikDegisti || yerDegisti;
     if (!degisen.length && !sessiz) continue;
     t.update(P)
       .set({

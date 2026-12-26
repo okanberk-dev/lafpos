@@ -126,14 +126,15 @@ describe('saf yardımcılar (shared/urun-alanlari.ts)', () => {
   });
 
   it('ürün kaydına yalnız dolu alanlar gider: kafe ürününde hiçbiri (null olarak da değil)', () => {
-    expect(urunMagazaAlanlari({ sku: null, groupCode: null, attributes: null, saleUnit: null, listPrice: null })).toEqual({});
-    expect(Object.keys(urunMagazaAlanlari({ sku: '', groupCode: '', attributes: '{bozuk', saleUnit: null, listPrice: null }))).toEqual([]);
-    expect(urunMagazaAlanlari({ sku: 'NV-01', groupCode: 'NV', attributes: '[{"name":"Colour","value":"Beige"}]', saleUnit: 'takim', listPrice: 0 })).toEqual({
+    expect(urunMagazaAlanlari({ sku: null, groupCode: null, attributes: null, saleUnit: null, listPrice: null, shelfText: null })).toEqual({});
+    expect(Object.keys(urunMagazaAlanlari({ sku: '', groupCode: '', attributes: '{bozuk', saleUnit: null, listPrice: null, shelfText: '' }))).toEqual([]);
+    expect(urunMagazaAlanlari({ sku: 'NV-01', groupCode: 'NV', attributes: '[{"name":"Colour","value":"Beige"}]', saleUnit: 'takim', listPrice: 0, shelfText: 'Raf 3' })).toEqual({
       sku: 'NV-01',
       groupCode: 'NV',
       attributes: [{ name: 'Colour', value: 'Beige' }],
       saleUnit: 'takim',
       listPrice: 0,
+      shelf: 'Raf 3',
     });
   });
 

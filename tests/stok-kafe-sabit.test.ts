@@ -135,11 +135,13 @@ describe('profili varsayılan kasada satış, iptal, iade ve gün sonunun etkile
           expect(s.dil).toBeNull();
           delete s.dil;
         }
-      // Ürünün panelden gelen az kalan eşiği (mağaza) de sonradan eklendi: kafede hep boş
+      // Ürünün panelden gelen az kalan eşiği ve son bilinen yeri (mağaza) de sonradan eklendi: kafede hep boş
       if (ad === 'products')
         for (const s of satirlar) {
           expect(s.low_stock_limit).toBeNull();
           delete s.low_stock_limit;
+          expect(s.shelf_text).toBeNull();
+          delete s.shelf_text;
         }
       veritabani[ad] = satirlar.map((s) => (ad === 'users' ? { ...s, pin_hash: 'PIN' } : s));
     }

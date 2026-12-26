@@ -2795,6 +2795,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'perakende.dahaFazla': 'More results: narrow the search',
   'perakende.tukendi': 'Sold out',
   'perakende.stokAdedi': 'On hand: {adet}',
+  'perakende.sonYeri': 'Last known location: {yer}',
   'perakende.satirlar': 'Lines',
   'perakende.bosBaslik': 'Scan a barcode',
   'perakende.bosMetin': 'Scanned items are added as lines; scanning the same item again increases its quantity. You can also search by name',

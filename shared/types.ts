@@ -154,6 +154,8 @@ export interface ProductDTO {
   saleUnit?: string;
   /** Liste fiyatı (üstü çizili eski fiyat): alt birim, KDV dahil; satış fiyatından küçük değil */
   listPrice?: number;
+  /** Son bilinen yer, panelin yazdığı gibi ("Raf 3 · Arka depo: R1"); adet taşımaz. AsilPOS Uzaktan'ın özetinde yok */
+  shelf?: string;
   /** Yalnız rapor.maliyet yetkisi olana dolu gelir */
   cost?: number | null;
   /** Bağlı seçenek grupları (sıralı) */
@@ -1370,6 +1372,8 @@ export interface StokBakiyeDTO {
   tracked: boolean;
   /** Son hareketin anı */
   updatedAt: number | null;
+  /** Son bilinen yer (`ProductDTO.shelf`): yalnız ürün penceresinin yanıtında ve biliniyorken */
+  shelf?: string;
 }
 
 export interface StokListesiDTO {

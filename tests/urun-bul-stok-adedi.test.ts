@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ProductDTO } from '@shared/types';
 import { type Harness, startApp } from './harness';
@@ -12,7 +13,8 @@ import { type Harness, startApp } from './harness';
  * (2) ayar kapalıyken yanıtta `stock` yok (alanların tamamı ve ürünler ayar açıkkenkiyle aynı); ayar yalnız `ayar.yonet`
  *     ile yazılır ve denetim kaydına girer;
  * (3) panelde açık bir sayım varken (kör sayım; kapsamı tam ya da bölüm) adet yanıtta yok, sayım kapanınca geri gelir;
- * (4) kafe kasasında arama ve ayar uçları 403 `profil_kapali`; mağazada stok özelliği kapalıyken adet ve ayar yok.
+ * (4) kafe kasasında arama ve ayar uçları 403 `profil_kapali`; mağazada stok özelliği kapalıyken adet ve ayar yok;
+ * (5) ürünün son bilinen yeri (`shelf`) adedin ayarına ve kör sayıma bakmaz: adet yokken de gelir, adetten söz etmez.
  */
 
 const PANEL = 'https://ladmin.example.test';
@@ -175,6 +177,33 @@ describe('mağaza kasası', () => {
     ]);
     await liste([]);
     expect((await ara('cotton')).stock).toEqual({ [id.yastik!]: 5, [id.kilif!]: 0 });
+  });
+
+  it('(5) son bilinen yer ayar kapalıyken ve sayım sürerken de kasiyere gelir; yanında adet yok', async () => {
+    const P = client.schema.products;
+    let an = Date.now();
+    const yaz = (shelfText: string | null) => client.db.update(P).set({ shelfText, updatedAt: ++an }).where(eq(P.id, id.yastik!)).run();
+    const acik = await ara('cotton');
+    expect(acik.products.some((p) => 'shelf' in p)).toBe(false);
+    yaz('Raf 3 · Arka depo: R1');
+    try {
+      const yerler = (r: Ara) => r.products.map((p) => p.shelf);
+      const beklenen = ['Raf 3 · Arka depo: R1', undefined, undefined];
+      const adetli = await ara('cotton');
+      expect([yerler(adetli), adetli.stock]).toEqual([beklenen, acik.stock]);
+      await h.ok('patron', 'PUT', '/urunler/stok-adedi', { goster: false });
+      const kapali = await ara('cotton');
+      expect([yerler(kapali), 'stock' in kapali]).toEqual([beklenen, false]);
+      await h.ok('patron', 'PUT', '/urunler/stok-adedi', { goster: true });
+      for (const kapsam of ['tam', 'bolum']) {
+        await liste([{ id: 9, tur: 'sayim', kapsam, acildi: new Date().toISOString() }]);
+        expect(await ara('cotton'), kapsam).toEqual(kapali);
+      }
+    } finally {
+      await liste([]);
+      yaz(null);
+    }
+    expect(await ara('cotton')).toEqual(acik);
   });
 
   it('(4) stok özelliği kapalı mağazada adet ve ayar yok', async () => {

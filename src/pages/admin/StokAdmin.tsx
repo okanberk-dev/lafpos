@@ -354,9 +354,28 @@ function StokSatiri({ s, onOpen }: { s: StokBakiyeDTO; onOpen: () => void }) {
   );
 }
 
+/** Ürün penceresinin başındaki kutu: adedin yerlere dağılımı ve son bilinen yer (adet taşımaz); ikisi de yoksa kutu da yok */
+export function YerKutusu({ dagilim, yer }: { dagilim?: StokHareketleriDTO['dagilim']; yer?: string }) {
+  const t = useT();
+  if (!dagilim && !yer) return null;
+  return (
+    <div className="mb-4 rounded-xl bg-[var(--admin-panel)] px-3 py-2.5">
+      {dagilim && (
+        <>
+          <p className="text-xs font-medium text-[var(--admin-text-mute)]">{t('stok.dagilim')}</p>
+          <p className="mt-0.5 text-sm text-[var(--admin-text)] tabular-nums [overflow-wrap:anywhere]">
+            {[`${t('stok.yer.magaza')} ${kalan(dagilim.magaza)}`, ...dagilim.depolar.map((d) => `${d.name} ${kalan(d.qty)}`)].join(' · ')}
+          </p>
+        </>
+      )}
+      {yer && <p className={cn('text-sm text-[var(--admin-text)] [overflow-wrap:anywhere]', dagilim && 'mt-1')}>{t('perakende.sonYeri', { yer })}</p>}
+    </div>
+  );
+}
+
 /**
  * Ürünün hareket geçmişi. Ürünün en az bir depo kaydı varsa başta yerlere dağılımı ("Mağaza 4 · Arka depo 12") ve her
- * hareketin yeri. `yerli`: liste bir yere süzülüydü; satırın adedi o yerin adedidir, başlığın "Kalan"ı (toplam) geçmiş
+ * hareketin yeri; biliniyorsa başta son yeri de (YerKutusu). `yerli`: liste bir yere süzülüydü; satırın adedi o yerin adedidir, başlığın "Kalan"ı (toplam) geçmiş
  * gelince yazılır
  */
 function HareketCekmecesi({ urun, yerli, onClose }: { urun: StokBakiyeDTO | null; yerli: boolean; onClose: () => void }) {
@@ -379,14 +398,7 @@ function HareketCekmecesi({ urun, yerli, onClose }: { urun: StokBakiyeDTO | null
       title={(q.data?.pages[0]?.urun ?? urun)?.name ?? ''}
       subtitle={guncel ? `${t('stok.kalan')}: ${kalan(guncel.qty)}${guncel.qty < 0 ? ` · ${t('stok.eksiNot')}` : ''}` : undefined}
     >
-      {dagilim && (
-        <div className="mb-4 rounded-xl bg-[var(--admin-panel)] px-3 py-2.5">
-          <p className="text-xs font-medium text-[var(--admin-text-mute)]">{t('stok.dagilim')}</p>
-          <p className="mt-0.5 text-sm text-[var(--admin-text)] tabular-nums [overflow-wrap:anywhere]">
-            {[`${t('stok.yer.magaza')} ${kalan(dagilim.magaza)}`, ...dagilim.depolar.map((d) => `${d.name} ${kalan(d.qty)}`)].join(' · ')}
-          </p>
-        </div>
-      )}
+      <YerKutusu dagilim={dagilim} yer={q.data?.pages[0]?.urun.shelf} />
       <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--admin-text)]">
         <History aria-hidden="true" className="size-4 text-[var(--admin-text-mute)]" />
         {t('stok.gecmis')}

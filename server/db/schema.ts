@@ -243,6 +243,11 @@ export const products = sqliteTable(
      * Yönetim › Stok'un kendi sınırı geçer (shared/stok-listesi.ts)
      */
     lowStockLimit: integer('low_stock_limit'),
+    /**
+     * Son bilinen yer ("Raf 3 · Arka depo: R1"; en çok URUN_YERI_EN_COK harf): yalnız panelin mağaza kaleminden (`raf`) yazılır,
+     * bitmiş metindir, adet taşımaz. Boşsa bilinmiyordur ve hiçbir ekranda satırı yoktur
+     */
+    shelfText: text('shelf_text'),
     /** lafmaliyet satış listesinde görünecek ad (boşsa "AD BOY") */
     posName: text('pos_name'),
     /** HİZMET (karaoke saati gibi): lafmaliyet'te ayrı eşlenir */

@@ -67,6 +67,23 @@ describe('AramaSonucSatiri', () => {
     expect(await ciz({ ...YASTIK, sku: null, barcode: null, attributes: [] } as unknown as ProductDTO)).not.toContain('text-xs text-muted');
   });
 
+  it('son bilinen yer özetin altında, kırılarak; iki dilde; yeri olmayan ürünün satırı eskisinin aynısı', async () => {
+    const yerli = { ...YASTIK, shelf: 'Raf 3 · Arka depo: R1, R4' } as ProductDTO;
+    const satir = '<span class="block text-xs text-muted [overflow-wrap:anywhere]">Son bilinen yeri: Raf 3 · Arka depo: R1, R4</span>';
+    for (const adet of [undefined, 7]) {
+      const html = await ciz(yerli, adet);
+      // Yer dışında hiçbir şey değişmez: fiyat, adet, düğme ve sınıflar aynı
+      expect(html.replace(satir, '')).toBe(await ciz(YASTIK, adet));
+      expect(html).toContain(`6001234500012</span>${satir}</span>`);
+    }
+    expect(yazi(await ciz(yerli))).toEqual(['Cotton Pillow', 'White · PIL-WHT-5070 · 6001234500012', 'Son bilinen yeri: Raf 3 · Arka depo: R1, R4', '₺1.890,00']);
+    // Özetsiz üründe adın altında; 120 harf kesilmeden yazılır
+    const uzun = `Raf ${'9'.repeat(116)}`;
+    expect(yazi(await ciz({ ...YASTIK, sku: undefined, barcode: null, attributes: undefined, shelf: uzun } as ProductDTO))).toEqual(['Cotton Pillow', `Son bilinen yeri: ${uzun}`, '₺1.890,00']);
+    dilde('en');
+    expect(yazi(await ciz({ ...YASTIK, shelf: 'Shelf 3' } as ProductDTO))).toContain('Last known location: Shelf 3');
+  });
+
   it('satış ekranı adedi yalnız sunucunun stock alanından verir', () => {
     const src = readFileSync(join(root, 'src/pages/order/perakende/PerakendeSatis.tsx'), 'utf8');
     expect(src).toContain('adet={sonuc.stock?.[p.id]}');

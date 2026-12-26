@@ -2898,6 +2898,7 @@ export const tr = {
   'perakende.dahaFazla': 'Daha fazlası var: aramayı daraltın',
   'perakende.tukendi': 'Tükendi',
   'perakende.stokAdedi': 'Stok: {adet}',
+  'perakende.sonYeri': 'Son bilinen yeri: {yer}',
   'perakende.satirlar': 'Satırlar',
   'perakende.bosBaslik': 'Barkodu okutun',
   'perakende.bosMetin': 'Okutulan ürün satıra eklenir; aynı ürün yeniden okutulunca adedi artar. Ürünü adıyla da arayabilirsiniz',

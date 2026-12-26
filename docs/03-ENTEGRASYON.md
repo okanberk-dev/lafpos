@@ -2596,6 +2596,7 @@ yazılmaz. Bilinmeyen alanlar okunmaz.
 | `image` | https adresi ya da `null`; yalnız `imageBase` doluyken okunur (0.37.0) | `image`, sessiz (değişiklik listesine girmez) |
 | `barcode`, `sku`, `grup`, `nitelikler`, `birim`, `listPriceMinor` | yalnız mağaza kasasında ve `r<numara>` kimlikli kalemde (aşağıda "Mağaza kalemi"); bozuk alan kalemi atlatmaz | `barcode`, `sku`, `group_code`, `attributes`, `sale_unit`, `list_price` |
 | `azEsigi` | yalnız mağaza kasasında ve `r<numara>` kimlikli kalemde (aşağıda "Mağaza kalemi"); 0 … 9999 tam sayı, başka değer alan yokmuş gibi | `low_stock_limit` |
+| `raf` | yalnız mağaza kasasında ve `r<numara>` kimlikli kalemde (aşağıda "Mağaza kalemi"); 1 … 120 harf metin, başka değer alan yokmuş gibi | `shelf_text` |
 
 **KDV oranları (KP-6a, 9 Aralık 2026).** Kabul edilen oranlar kasanın şube profilinden gelir (§4i; tek kaynak
 `shared/vergi.ts`). Profilde vergi bölümü yoksa (bugünkü her Türkiye kasası) liste bugünkü gibi 0, 1, 10, 20'dir.
@@ -2640,7 +2641,8 @@ uygulanan kalemin site kategorisi olmaz.
   "priceMinor": 199000, "priceMinorL": 0, "onMenu": true, "sort": 0, "image": null, "siteMenuId": null,
   "barcode": "8680000000013", "sku": "MC-DCS-BEJ-200", "grup": "MC-DCS",
   "nitelikler": [{ "name": "Colour", "value": "Beige" }, { "name": "Size", "value": "200x220" }],
-  "birim": "takim", "taxCode": "B", "listPriceMinor": 284000, "azEsigi": 10 }
+  "birim": "takim", "taxCode": "B", "listPriceMinor": 284000, "azEsigi": 10,
+  "raf": "Raf 3 · Arka depo: R1, R4" }
 ```
 
 | Alan | Kural | Sütun (§4j) |
@@ -2651,6 +2653,7 @@ uygulanan kalemin site kategorisi olmaz.
 | `birim` | `SATIS_BIRIMLERI` kodlarından biri | `sale_unit` |
 | `listPriceMinor` | tam sayı > 0, şubenin parasında tam birim, `priceMinor`'dan küçük değil (eşit olabilir) | `list_price` |
 | `azEsigi` | isteğe bağlı, 0 … 9999 tam sayı: ürünün kendi stok eşiği, yoksa mağazanın seçtiği; ikisi de yoksa alan gelmez | `low_stock_limit` |
+| `raf` | isteğe bağlı, 1 … 120 harf bitmiş metin (panel sığdırır, uzunu "…" ile biter): ürünün son bilinen yeri; bilinmiyorsa alan gelmez | `shelf_text` |
 
 - **Az kalan eşiği (`azEsigi`, 0.103.0; göç 0042 yalnız ekleme).** Kalanı sıfırdan büyük ve eşikten küçük ya da eşit olan ürün
   az kalandır; 0 ise hiç az kalan sayılmaz. Yönetim › Stok'un az kalan listesi, sayısı ve CSV'si bu eşiği kullanır; alanı
@@ -2659,6 +2662,18 @@ uygulanan kalemin site kategorisi olmaz.
   kalem yazılır, uyarı çıkmaz. Yazım sessizdir (değişiklik listesine ve denetim kaydına girmez): mağazanın eşiği değişince
   bütün ürünler listeye dökülmez. Alanı göndermeyen panelde her şey eskisi gibi; kafede okunmaz. Okuma sürümü 2 oldu:
   eşiği okumayan sürümden geçen kasa aynı işareti bir kez koşulsuz çeker.
+- **Son bilinen yer (`raf`, 0.126.0; göç 0044 yalnız ekleme).** Panelde sayımda yazılan raf notlarından gelen bitmiş metindir
+  ("Raf 3 · Arka depo: R1, R4"): yalnız raf ve yer adları, adet yok. Kasa onu bölmez, çevirmez, kısaltmaz; olduğu gibi saklar ve
+  "Son bilinen yeri: …" diye gösterir: "Ürün bul" sonucunda, etiket ekranının aramasında, satış satırının penceresinde ve Yönetim ›
+  Stok'un ürün penceresinde. Basılan etikete, fişe, stok listesine ve CSV'ye girmez. Ürünün orada kaldığını söylemez.
+  - Yazımı eşiğinki gibidir: panel yalnız yer değişince menü işaretini oynatır, `rev`'i artırmaz, kasa değeri `rev` aynıyken de
+    karşılaştırır. Alan kalkınca sütun boşalır. Metin olmayan, boş ya da 120 harften uzun değer alan yokmuş gibidir: kalem
+    yazılır, uyarı çıkmaz. Yazım sessizdir (değişiklik listesinde ve denetim kaydında yok), açık ekranlar kendiliğinden yenilenir.
+  - `ProductDTO.shelf` yalnız doluyken yazılır: yeri olmayan üründe ve kafede yanıtlar bayt bayt aynı. Adetten bağımsızdır: "Ürün
+    bul'da stok adedini göster" kapalıyken ve sayım sürerken de görünür. AsilPOS Uzaktan'a giden özete girmez.
+  - Panele yeni bir şey gitmez, yeni istek ve zamanlayıcı yoktur. Okuma sürümü 3 oldu: yeri okumayan sürümden geçen kasa,
+    sıradaki olağan menü çekiminde aynı işareti **bir kez** koşulsuz çeker (tek fazladan tam yanıt), sonra yine 304 alır. Önceki
+    sürüme dönülüp yeniden gelinirse bir kez daha. Menüsü panelden gelmeyen kasada çekim yoktur.
 - **Alan yoksa boştur.** Panel bu alanları yalnız doluyken yazar: alanın hiç gelmemesi (`null`, boş metin ve boş liste de)
   "panelde boş" demektir, kasadaki sütun boşalır. Alanları bilmeyen panel `r<numara>` kimliği de göndermez (ikisi aynı sürümde
   geldi), o yüzden "panel eski" ile "alan boş" karışmaz.
@@ -3487,6 +3502,7 @@ Adlar burada sabitlenir, ayrıntı kendi PR'ında yazılır; hiçbiri bugün gö
 | Gün yükü, satış | `kanal` | KP-15 | `magaza`, `telefon`, `site`, `pazaryeri`; yoksa `magaza` |
 | Menü kalemi (§4e "Mağaza kalemi") | `barcode`, `sku`, `grup`, `nitelikler` (`{ name, value }` listesi), `birim`, `taxCode`, `listPriceMinor` | KP-22 | Panel gönderiyor, kasa KP-22a'dan beri okuyor. Eski kasa yok sayar. Menü kipi seviyesi artmaz |
 | Menü kalemi (§4e "Mağaza kalemi") | `azEsigi` (0 … 9999 tam sayı, isteğe bağlı) | KP-22 | Ürünün az kalan eşiği. Kasa 0.103.0'dan beri okuyor, eski kasa yok sayar. Yalnız eşik değişince `rev` artmaz |
+| Menü kalemi (§4e "Mağaza kalemi") | `raf` (en çok 120 harf metin, isteğe bağlı) | raf notu | Ürünün son bilinen yeri. Kasa 0.126.0'dan beri okuyor, eski kasa yok sayar. Yalnız yer değişince `rev` artmaz |
 | Menü kalemi | KRA alanları (menşe ülke, ambalaj ve miktar birimi, sınıflandırma kodu) | eTIMS dalgası | KRA ürün kodunu kasa üretir; menü eşitlemesi ona dokunmaz |
 
 Hesap sözleşmesi (`docs/hesap-sozlesmesi.md`, iki depoda SHA ile kilitli) şu görevlerde değişir: KP-8 (§1 birim ve para
@@ -3561,6 +3577,7 @@ hiçbir şey değişmez** (`tests/urun-alanlari-sabit.test.ts`: açılış veris
 | `attributes` | `attributes` | JSON metni → `{ name, value }[]` | Yazımda en çok 8 çift; ad 1–30, değer 1–60 harf (baştaki ve sondaki boşluk atılır); ad tekil (büyük / küçük harf ayrımı yok, dilden bağımsız: `nitelikAnahtari`, 'Size' ile 'SIZE' aynı ad). Okuma hoşgörülü (aşağıda) |
 | `sale_unit` | `saleUnit` | kod | `adet`, `cift`, `takim`, `paket`, `metre`, `kg` (`shared/urun-alanlari.ts` `SATIS_BIRIMLERI`; kod kararlı, eTIMS KRA birim kodlarına buradan eşler). Kayıtlı kodun aynısı listede olmasa da geçer (aşağıda) |
 | `low_stock_limit` | yok | tam sayı, 0 … 9999 | Az kalan eşiği (göç 0042): yalnız panelin mağaza kaleminden yazılır (§4e `azEsigi`), kasada girilmez, `ProductDTO`'da yer almaz |
+| `shelf_text` | `shelf` | metin, en çok 120 | Son bilinen yer (göç 0044): yalnız panelin mağaza kaleminden yazılır (§4e `raf`), kasada girilmez; Uzaktan'ın özetinde yok |
 | `list_price` | `listPrice` | alt birim tam sayı, KDV dahil | Üstü çizili eski fiyat; satış fiyatı `price`'tır. KES'te tam şilin (`tam_birim`); girilirken satış fiyatından küçük olamaz (eşitse ya da boşsa indirim yok) |
 
 - **Göç 0032 yalnız ekleme** (kural 9): beş boş bırakılabilir, varsayılansız sütun ve üç kısmi okuma dizini
@@ -3805,7 +3822,7 @@ açma, kapanmış siparişi iptal ve gün sonunun bütün tabloları ve yanıtla
   `{ depolar: [{ id, name, code, active, urunSayisi }] }` (kasanın bildiği depolar, arşivdekiler dahil, ada göre;
   `urunSayisi` bakiyesi sıfırdan farklı ürün). Geçmişte hareketin `depo`'su (`{ id, name }`) yalnız yeri iç depo olan
   harekette, yanıtın `dagilim`'i (`{ magaza, depolar: [{ id, name, qty }] }`) yalnız ürünün en az bir depo bakiyesi kaydı
-  varken bulunur.
+  varken bulunur. Son bilinen yeri olan üründe `urun.shelf` da gelir (§4e `raf`); listede ve CSV'de yoktur.
 - **Ekran:** Yönetim › Stok (`/yonetim/stok`; Menü grubunda, `stok.yonet`), salt okunur: bakiye listesi, durum sekmeleri
   (Tümü, Biten, Eksi, Az kalan; az kalanın sınırı cihazın tercihi, varsayılan 3; panelden eşiği gelen ürün onunla süzülür
   (§4e `azEsigi`), o zaman yanıt `panelEsigi: true` taşır, sınırın altında bunu söyleyen cümle çıkar ve CSV'nin adında sayı
