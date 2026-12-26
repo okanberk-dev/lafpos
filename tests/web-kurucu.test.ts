@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { tr } from '@shared/dil';
 import { ALAN_ADI, ESKI_URUN_ADI, ESKI_WEB_KURUCU, KURULUM_KLASORU, SUNUCU_GOREVI, UYGULAMA_ZIP_ONEKI } from '@shared/eski-adlar';
+import { turkcesi } from './kurulum-metni';
 
 /**
  * Siteden kurulum (scripts/kasa/windows/kurulum/web-kurucu.mjs, web-kurucu.ps1, web-kaldir.ps1): kanal derlemesinin
@@ -267,7 +268,7 @@ describe('siteden kurulum: AsilPOS-Kur.cmd', () => {
  * Gerçek Windows'ta CI dener (ci-kurulum.mjs F4, F4b, F5); burada sıra ve yapı.
  */
 describe('siteden kurulum: çalışan kasada', () => {
-  const ps = read('scripts/kasa/windows/kurulum/web-kurucu.ps1').replace(/\r\n/g, '\n');
+  const ps = turkcesi(read('scripts/kasa/windows/kurulum/web-kurucu.ps1')).replace(/\r\n/g, '\n');
   const kur = between(ps, '# ─── Kur ', '$acildi = $false');
 
   it('görev sorgusuna dayanmaz: görevi her durumda kapatmayı dener, kurulum klasöründeki Node süreçlerini bekçiden başlayarak durdurur', () => {
@@ -483,7 +484,7 @@ describe('kurulum onarımı: elektrik kesilirse sunucu açılışta geri gelir',
   const lf = (t: string) => t.replace(/\r\n/g, '\n');
   const betik = lf(read(`${K}kurulum-onarim.ps1`));
   const nsi = lf(read(`${K}asilpos.nsi`));
-  const web = lf(read(`${K}web-kurucu.ps1`));
+  const web = turkcesi(lf(read(`${K}web-kurucu.ps1`)));
   const GOREV = 'AsilPOS Kurulum Onarimi';
 
   it('görevin adı ve kilit dört yerde aynı; betik Windows PowerShell 5.1 ile uyumlu', () => {

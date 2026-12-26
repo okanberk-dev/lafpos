@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ESKI_BEKCI_STDIN_ENV, ESKI_GUNCELLEME_DENEME_ENV, ESKI_URUN_ADI, KURULUM_KLASORU } from '@shared/eski-adlar';
+import { metinCiftleri, turkcesi } from './kurulum-metni';
 
 /**
  * Kasa bilgisayarının kendi metinleri şubenin dilinde (docs/10-DIL.md §3 "Kişiden önce çizilenler"): Başlat menüsünün adları
@@ -41,6 +42,9 @@ const profil = (home: string, icerik: string | null) => {
 const EN = JSON.stringify({ seviye: 15, dil: 'en', at: '2026-12-26T08:00:00.000Z' });
 /** Türkçe sayılan profil kayıtları: yok, boş, bozuk, eski (dil alanı yok), başka dil, beklenmeyen biçim */
 const TURKCE_SAYILAN: (string | null)[] = [null, '', '{"seviye":15,"dil":"e', '{"seviye":15,"at":"2026-12-01T08:00:00.000Z"}', '{"seviye":15,"dil":"tr"}', '{"seviye":15,"dil":"sw"}', '{"dil":["en"]}', 'null', '[]', '"en"'];
+
+/** Dil okuma satırı: dosya yoksa ya da okunamazsa Türkçe, betik sürer */
+const OKU = `$Dil = 'tr'\ntry {\n  $dilDosyasi = Join-Path $PSScriptRoot 'dil.txt'\n  if ([System.IO.File]::Exists($dilDosyasi) -and [System.IO.File]::ReadAllText($dilDosyasi).Trim() -eq 'en') { $Dil = 'en' }\n} catch { $Dil = 'tr' }`;
 
 describe('kasanın dili (kurulum-yenile.mjs)', () => {
   it('yalnız profil.json "en" derse İngilizce; dosya yoksa, boşsa, bozuksa ya da eskiyse Türkçe', async () => {
@@ -281,9 +285,6 @@ describe('güncelleme ve dil değişikliği (refreshInstall)', () => {
 });
 
 describe('oturumdaki kullanıcının betikleri dili app\\dil.txt\'den okur', () => {
-  /** Dil okuma satırı: dosya yoksa ya da okunamazsa Türkçe, betik sürer */
-  const OKU = `$Dil = 'tr'\ntry {\n  $dilDosyasi = Join-Path $PSScriptRoot 'dil.txt'\n  if ([System.IO.File]::Exists($dilDosyasi) -and [System.IO.File]::ReadAllText($dilDosyasi).Trim() -eq 'en') { $Dil = 'en' }\n} catch { $Dil = 'tr' }`;
-
   it('açılış penceresi ve tarayıcı uyarısı (kasa-yazici.ps1): Türkçe satırlar aynen, İngilizcesi yalnız dil "en" iken', () => {
     const ham = read(`${K}kasa-yazici.ps1`, 'latin1');
     expect(/^[\x00-\x7f]*$/.test(ham)).toBe(true);
@@ -356,12 +357,62 @@ describe('kurulum notlarının İngilizcesi (README-EN.txt)', () => {
     // Kısayolların İngilizce adları listedekiyle aynı
     for (const ad of ['AsilPOS settings', 'Server log']) expect(en).toContain(`Start › AsilPOS › ${ad}`);
     // Aynı adresler, yollar ve ayar satırı
-    for (const m of ['http://<', 'https://tailscale.com/download', 'C:\\ProgramData\\LafPOS', 'ASILPOS_GUNCELLEME=kapali', 'ayarlar.env']) {
+    for (const m of ['http://<', 'https://tailscale.com/download', `C:\\ProgramData\\${ESKI_URUN_ADI}`, 'ASILPOS_GUNCELLEME=kapali', 'ayarlar.env']) {
       expect(tr, m).toContain(m);
       expect(en, m).toContain(m);
     }
     expect(read(`${K}paket.mjs`)).toContain("writeFileSync(join(appDir, 'README-EN.txt')");
     const { shellFiles } = await load('web-kurucu.mjs');
     expect(Object.keys(shellFiles())).not.toContain('README-EN.txt');
+  });
+});
+
+describe('siteden kurulum ve kaldırıcısı (web-kurucu.ps1, web-kaldir.ps1)', () => {
+  const kurucu = read(`${K}web-kurucu.ps1`).replace(/\r\n/g, '\n');
+  const kaldirici = read(`${K}web-kaldir.ps1`).replace(/\r\n/g, '\n');
+  /** Türkçe kalan dizeler: Windows görevlerinin açıklaması, kaldırma kısayolunun adı */
+  const TURKCE_KALAN = /<Description>|AsilPOS''u kaldır\.lnk|\$veri = Join-Path/;
+
+  it.each([
+    ['web-kurucu.ps1', kurucu, 67],
+    ['web-kaldir.ps1', kaldirici, 4],
+  ] as const)('%s: ekrana yazılan her ileti iki dilde', (_ad, ps, enAz) => {
+    const cift = metinCiftleri(ps);
+    expect(cift.length).toBeGreaterThanOrEqual(enAz);
+    for (const [tr, en] of cift) {
+      expect(en, tr).not.toMatch(TURKCE);
+      // PowerShell kıvrık kesmeyi dizenin sonu sayar: İngilizcede düz kesme
+      expect(en, tr).not.toMatch(/[‘’“”]/);
+      expect(en, tr).not.toMatch(/\b(pavo|caf[eé]|kafe|kasada|yazarkasa)\b/i);
+      // Baştaki ve sondaki boşluk (değerle birleşen parçalar) iki dilde aynı
+      expect(/^\s*/.exec(en)![0], tr).toBe(tr.trim() && en ? /^\s*/.exec(tr)![0] : '');
+      expect(en === '' || / $/.test(en) === / $/.test(tr), tr).toBe(true);
+    }
+    // İki dilli olmayan Türkçe satır kalmadı (yorumlar ve bilerek Türkçe kalanlar dışında)
+    const kalan = ps.split('\n').filter((l) => TURKCE.test(l.replace(/^\s*#.*|\s#\s.*$/g, '')) && !l.includes('(Metin ') && !TURKCE_KALAN.test(l));
+    expect(kalan).toEqual([]);
+  });
+
+  it('kurulum kasanın dilini bilir: kurulu kasada dil.txt ya da profil.json, yoksa Türkçe; boş bilgisayarda Windows', () => {
+    const f = kurucu.slice(kurucu.indexOf('function KasaDili {'), kurucu.indexOf('$Dil = KasaDili'));
+    const sira = ['  try {', '(Test-Path -LiteralPath $Kur) -or (Test-Path -LiteralPath $Veri)', "'app\\dil.txt'", "'guncelleme\\profil.json'", "      return 'tr'", 'CurrentUICulture.TwoLetterISOLanguageName', '  } catch { }', "  return 'tr'\n}"].map((x) => f.indexOf(x));
+    expect(sira.every((i) => i >= 0), JSON.stringify(sira)).toBe(true);
+    expect(sira).toEqual([...sira].sort((a, b) => a - b));
+    // Dil ilk iletiden önce, klasörler bilinince; ağ isteği ve yeni soru yok
+    expect(kurucu.indexOf('$Dil = KasaDili')).toBeGreaterThan(kurucu.indexOf('$Veri = Join-Path'));
+    expect(kurucu.indexOf('$Dil = KasaDili')).toBeLessThan(kurucu.indexOf('(Metin '));
+    expect(kod(kurucu).match(/Read-Host/g)).toHaveLength(2);
+    expect(kod(kurucu).match(/Invoke-RestMethod|Invoke-WebRequest/g)).toHaveLength(4);
+    // İngilizcede Y/N: aynı denetim iki harfi de alır
+    expect(kurucu).toContain("(Metin 'Yine de şimdi kurulsun mu? (E/H)' 'Install now anyway? (Y/N)')");
+    expect(turkcesi(kurucu)).toContain("if ($cevap -notmatch '^\\s*[eEyY]') {");
+  });
+
+  it('kaldırıcı: dil app\\ silinmeden okunur, soru iki dilde, sessiz kip sormaz', () => {
+    expect(kaldirici).toContain(OKU.replace("'dil.txt'", "'app\\dil.txt'"));
+    expect(kaldirici.indexOf("$Dil = 'tr'")).toBeLessThan(kaldirici.indexOf("foreach ($ad in @('app'"));
+    expect(kaldirici).toContain("'Remove AsilPOS from this computer? The data isn''t deleted. (Y/N)'");
+    expect(kaldirici).toContain("if ($cevap -notmatch '^\\s*[eEyY]') { exit }");
+    expect(kod(kaldirici).match(/Read-Host/g)).toHaveLength(2);
   });
 });

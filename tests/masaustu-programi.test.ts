@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { tr } from '@shared/dil';
 import { ALAN_ADI, ESKI_URUN_ADI, KURULUM_KLASORU, SUNUCU_GOREVI } from '@shared/eski-adlar';
+import { turkcesi } from './kurulum-metni';
 
 /**
  * Masaüstü programı (sahibin isteği, 27 Kasım 2026: "exe olarak kurulu bilgisayarda ve bu tamamen bir program olacak
@@ -738,7 +739,7 @@ describe('kurulumlar aynı programı kurar: tek kısayol listesi', () => {
   });
 
   it('siteden kurulumun CI anahtarları yalnız bu bilgisayardaki kanalı kabul eder; sessizde soru sorulmaz', () => {
-    const web = read(`${K}web-kurucu.ps1`);
+    const web = turkcesi(read(`${K}web-kurucu.ps1`));
     const line = /^if \(\[string\]\$env:ASILPOS_KUR_KANAL -match '([^']+)'\)/m.exec(web)![1]!;
     const re = new RegExp(line);
     expect(re.test('http://127.0.0.1:8765/guncelleme/')).toBe(true);

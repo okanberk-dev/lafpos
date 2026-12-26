@@ -15,8 +15,20 @@ if (-not $kimlik.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator
   exit
 }
 
+# Kasanın dili (26 Aralık 2026): bekçi app\dil.txt'ye yazar (yalnız İngilizce şubede; kurulum-yenile.mjs), app\ silinmeden
+# önce okunur. Dosya yoksa ya da okunamazsa Türkçe
+$Dil = 'tr'
+try {
+  $dilDosyasi = Join-Path $PSScriptRoot 'app\dil.txt'
+  if ([System.IO.File]::Exists($dilDosyasi) -and [System.IO.File]::ReadAllText($dilDosyasi).Trim() -eq 'en') { $Dil = 'en' }
+} catch { $Dil = 'tr' }
+function Metin([string]$Tr, [string]$En) {
+  if ($Dil -eq 'en') { return $En }
+  return $Tr
+}
+
 if (-not $Sessiz) {
-  $cevap = Read-Host 'AsilPOS bu bilgisayardan kaldırılsın mı? Veriler silinmez. (E/H)'
+  $cevap = Read-Host (Metin 'AsilPOS bu bilgisayardan kaldırılsın mı? Veriler silinmez. (E/H)' 'Remove AsilPOS from this computer? The data isn''t deleted. (Y/N)')
   if ($cevap -notmatch '^\s*[eEyY]') { exit }
 }
 
@@ -41,7 +53,7 @@ Start-Sleep -Seconds 2
 # betik bir şey yapmaz
 $modBetigi = Join-Path $kur 'app\kasa-bilgisayari.ps1'
 if (Test-Path -LiteralPath $modBetigi) {
-  Write-Host 'Kasa bilgisayarı modu geri alınıyor'
+  Write-Host (Metin 'Kasa bilgisayarı modu geri alınıyor' 'Restoring the settings from before till computer mode')
   & (Join-Path $sys 'WindowsPowerShell\v1.0\powershell.exe') -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $modBetigi -GeriAl -Veri $veri 2>&1 | ForEach-Object { Write-Host ('  ' + $_) }
 }
 
@@ -65,5 +77,5 @@ foreach ($ad in @('app', 'node', 'app.eski', 'app.yeni', 'app.bozuk', 'node.eski
 if (-not (Get-ChildItem -LiteralPath $kur -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $kur -Force -ErrorAction SilentlyContinue }
 Remove-Item -LiteralPath 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\LafPOS' -Recurse -Force -ErrorAction SilentlyContinue
 
-Write-Host ('AsilPOS kaldırıldı. Veriler ve yedekler silinmedi: ' + $veri)
-if (-not $Sessiz) { [void](Read-Host 'Pencereyi kapatmak için Enter tuşuna basın') }
+Write-Host ((Metin 'AsilPOS kaldırıldı. Veriler ve yedekler silinmedi: ' 'AsilPOS was removed. Data and backups weren''t deleted: ') + $veri)
+if (-not $Sessiz) { [void](Read-Host (Metin 'Pencereyi kapatmak için Enter tuşuna basın' 'Press Enter to close this window')) }
