@@ -119,6 +119,8 @@ Son güncelleme: 26 Aralık 2026 (0.126.0'a kadar her şey ana dalda, #467).
   görülebilecekler:
   1. Güncellemeden sonraki ilk açılışta liste boştur; panelde fiyat değişip Ürünleri yenile'ye basınca yalnız o ürünler gelir.
   2. Bir günün bütün değişiklikleri tek işte basılır, raftaki etiketler değiştirilince liste boşalır.
+
+  Bilinen sınır: yarıda durdurulan iş ürünü Fiyatı değişenler'den çıkarır, eski etiketlerin bir kısmı rafta olsa da; kalanı iş kartında yazar.
 - **Etiket, sonraki dilimler:** hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
   etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
 - **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):

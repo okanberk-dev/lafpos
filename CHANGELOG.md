@@ -11,7 +11,9 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   değişikliklerle dolar.
 - "İndirim etiketi rafta" şu an indirim etiketi asılı ürünleri, "İndirimi bitenler" indirimi bittiği halde etiketi rafta kalanları
   gösterir. İndirimi biten ürüne tek dokunuşla ürün etiketi basılır; ürün etiketi alttaysa "Alttaki etiket duruyor" yeter.
-- Asil yönetim paneli ürünün liste fiyatını göndermiyorsa indirim etiketindeki eski fiyat, ürünün son etiketindeki fiyattan gelir.
+- Asil yönetim paneli ürünün liste fiyatını göndermiyorsa indirim etiketindeki eski fiyat ürünün son etiketinden gelebilir: o
+  etiket kasadan basılmış ve en az 24 saat rafta durmuş olmalıdır. Böyle ürüne ürün etiketi basılır; indirim etiketini isterseniz
+  ürünün satırından seçersiniz.
 
 ## 0.127.0 (26 Aralık 2026)
 
