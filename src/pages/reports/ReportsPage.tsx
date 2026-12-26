@@ -532,6 +532,8 @@ function KiyasTablosu({ q, bolum, ad, suz, bos }: { q: KiyasSorgusu; bolum: Kiya
       {karKiyas(r) && <span className="block text-xs text-muted">{karKiyas(r)}</span>}
     </>
   ) };
+  // Ödeme türleri kartı bilgisayarda da dar: fark, kıyas tutarının altında (ayrı sütun kartın dışına kayardı)
+  const dar = bolum === 'odeme';
   const columns: Column<KiyasSatiri>[] = [
     { key: 'ad', header: t(baslik), cell: (r) => (
       <>
@@ -540,8 +542,13 @@ function KiyasTablosu({ q, bolum, ad, suz, bos }: { q: KiyasSorgusu; bolum: Kiya
       </>
     ) },
     { key: 'donem', header: rangeLabel(k.donem, dil), align: 'right', className: 'whitespace-nowrap', cell: (r) => hucre(deger(r, r.donem), r.donemAdet, 'font-semibold') },
-    { key: 'kiyas', header: kiyasDonemi(k, dil), align: 'right', className: 'whitespace-nowrap', cell: (r) => hucre(kiyasDeger(r), r.kiyasAdet, 'text-ink-2') },
-    { key: 'fark', header: t('rapor.karsilastir.fark'), align: 'right', className: 'whitespace-nowrap', cell: (r) => farkYazisi(r.yuzde, dil) },
+    { key: 'kiyas', header: kiyasDonemi(k, dil), align: 'right', className: 'whitespace-nowrap', cell: (r) => (
+      <>
+        {hucre(kiyasDeger(r), dar ? null : r.kiyasAdet, 'text-ink-2')}
+        {dar && r.yuzde != null && <span className="block text-xs">{farkYazisi(r.yuzde, dil)}</span>}
+      </>
+    ) },
+    ...(dar ? [] : [{ key: 'fark', header: t('rapor.karsilastir.fark'), align: 'right', className: 'whitespace-nowrap', cell: (r) => farkYazisi(r.yuzde, dil) } satisfies Column<KiyasSatiri>]),
     ...(karVar ? [karCol] : []),
   ];
   const meta = (r: KiyasSatiri) => joinMeta([adetSozu(r.donemAdet), r.kiyas == null ? kiyasDeger(r) : t('rapor.karsilastir.kiyasDeger', { deger: kiyasDeger(r) }), r.yuzde != null && farkYazisi(r.yuzde, dil), r.kar && t('rapor.brutKarKisa', { tutar: kar(r) }), r.kar && karKiyas(r)]);
