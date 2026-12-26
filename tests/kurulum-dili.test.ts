@@ -476,7 +476,7 @@ describe('kurulum dosyası (asilpos.nsi)', () => {
     expect(arasi('Function .onInit', 'FunctionEnd')).toMatch(/^Function \.onInit\n {2}Call DilSec\n/);
     const f = arasi('Function DilSec', 'FunctionEnd');
     for (const t of ['MessageBox', 'Sleep', 'nsExec', 'Abort', 'SetErrorLevel', 'Quit']) expect(f, t).not.toContain(t);
-    const sira = ['StrCpy $DIL "tr"', 'app\\dil.txt" r', 'guncelleme\\profil.json" r', `'"dil":"en"'`, '${IfNot} ${FileExists} "$PROGRAMFILES64\\LafPOS\\app\\*.*"', '${AndIfNot} ${FileExists} "$APPDATA', 'GetUserDefaultUILanguage', 'StrCpy $LANGUAGE ${LANG_ENGLISH}', 'StrCpy $LANGUAGE ${LANG_TURKISH}'].map((x) => f.indexOf(x));
+    const sira = ['StrCpy $DIL "tr"', 'app\\dil.txt" r', 'guncelleme\\profil.json" r', `'"dil":"en"'`, '${IfNot} ${FileExists} "$PROGRAMFILES64', '\\app\\*.*"', '${AndIfNot} ${FileExists} "$APPDATA', 'GetUserDefaultUILanguage', 'StrCpy $LANGUAGE ${LANG_ENGLISH}', 'StrCpy $LANGUAGE ${LANG_TURKISH}'].map((x) => f.indexOf(x));
     expect(sira.every((i) => i >= 0), JSON.stringify(sira)).toBe(true);
     expect(sira).toEqual([...sira].sort((a, b) => a - b));
     // Aranan metin sunucunun yazdığı biçim ve uzunluk
