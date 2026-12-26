@@ -6738,7 +6738,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
   }
   for (const id of ekUrunler) await a.call('patron', 'PATCH', `/admin/products/${id}`, { hidden: true }).catch(() => undefined);
   await etiketRafi(browser, server, a, kat.id, failures, denetle, giden, (alan) => Buffer.from(dil.etiketBaytlari('tspl', cizim.etiketCiz({ nitelik: '', birim: '', sku: null, para, ...alan }, olcu), { ...olcu, kopya: 1, koyuluk: 'normal' })));
-  await etiketStoktan(browser, server, a, yastik, failures, denetle);
+  await etiketStoktan(browser, server, a, yastik, kat.id, failures, denetle);
   // Müdür: deneme etiketi yazıcıya gider, ölçü değişince önizlemenin ölçüsü de değişir
   const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.mudur, {});
   const where = 'perakende · bilgisayar · etiket yazıcısı';
@@ -6885,17 +6885,29 @@ async function etiketRafi(browser, server, a, categoryId, failures, denetle, gid
   }
 }
 
+/** Hata satırına: sayfanın adresi ve ekrandaki bildirimler */
+async function sayfaHali(page) {
+  if (!page) return '';
+  const bildirimler = await page.locator('[role="alert"]:visible, [role="status"]:visible').allInnerTexts().catch(() => []);
+  const metin = bildirimler.map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return ` (${new URL(page.url()).pathname}${metin.length ? `; ekranda: ${metin.join(' | ')}` : ''})`;
+}
+
 /**
  * Etiket sayısı stoktan: panelin uygulanan mal kabulünün (#1, 10 yastık) "Print labels"ı Etiket bas'ı 1 etiketle açar, gelen
  * adet satırda yazar; "As many as were received" ve "As many as on the shop floor" sayıyı doldurur (kasanın satış
  * alanındaki adediyle aynı), elle yazılan sayı seçim değişince kalır ve o kadar basılır. Stok yetkisi olmayan kasiyer seçimi de
- * işin sayısını da görmez. En dar telefonda ve bilgisayarda, İngilizce
+ * işin sayısını da görmez; raf listesinde o etiketin sayısı boş gelir, kasiyer sayıp yazmadan listeye alamaz. En dar telefonda ve
+ * bilgisayarda, İngilizce
  */
-async function etiketStoktan(browser, server, a, yastik, failures, denetle) {
-  const AD = 'Cotton Pillow 50x70';
+async function etiketStoktan(browser, server, a, yastik, kategori, failures, denetle) {
+  // Ebadı (50x70) adında değil, altındaki satırda
+  const AD = 'Cotton Pillow';
+  const SAYILAN = 'Table Runner';
   for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
     const where = `perakende · ${viewport} · etiket, stoktan`;
     let adim = 'belge';
+    let sayilan = null;
     const acilan = [];
     const ac = async (kim) => {
       const y = await openContext(browser, viewport, a.tokens[kim], {});
@@ -6956,15 +6968,43 @@ async function etiketStoktan(browser, server, a, yastik, failures, denetle) {
       await kasiyer.page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
       await kasiyer.page.getByText('Only people with the stock permission see the number of labels', { exact: true }).waitFor({ timeout: 8000 });
       await until(() => kasiyer.page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
-      await okut(kasiyer.page, yastik.barcode);
+      await okut(kasiyer.page, '6001234500012');
       await kasiyer.page.getByRole('textbox', { name: `${AD}: number of labels` }).waitFor({ timeout: 8000 });
       if (await kasiyer.page.locator('[data-etiket-sayi]').count()) failures.push(`${where}: stok yetkisi olmayan kasiyer sayı seçimini görüyor`);
+
+      adim = 'kasiyer, raftaki sayı';
+      sayilan = await a.call('patron', 'POST', '/admin/products', { categoryId: kategori, kdvRate: 16, name: SAYILAN, price: 80_000 });
+      const { ayar } = await a.call('mudur', 'GET', '/etiket');
+      const stoktan = await a.call('mudur', 'POST', '/etiket/is', { id: randomUUID(), ruloSurumu: ayar.surum, satirlar: [{ productId: sayilan.id, kopya: 3, fiyat: 80_000, eski: null, stoktan: true }] });
+      await until(async () => {
+        const son = (await a.call('mudur', 'GET', '/etiket')).is;
+        return son?.id === stoktan.id && son.asama === 'bitti';
+      }, 15000, '3 etiketlik baskı bitmedi');
+      await a.call('patron', 'PATCH', `/admin/products/${sayilan.id}`, { price: 70_000 });
+      await kasiyer.page.getByRole('button', { name: /^Prices changed \d+$/ }).click({ timeout: 8000 });
+      const pencere = kasiyer.page.getByRole('dialog', { name: 'Prices changed', exact: true });
+      const satir = pencere.locator(`[data-raf-urun="${sayilan.id}"]`);
+      const sayi = satir.getByRole('textbox', { name: `${SAYILAN}: number of labels on the shelf` });
+      await sayi.waitFor({ timeout: 8000 });
+      if ((await sayi.inputValue()) !== '' || (await satir.getByRole('checkbox').isChecked())) failures.push(`${where}: kasiyere sayılmamış ürün sayısıyla ya da işaretli geldi`);
+      await satir.getByRole('checkbox').check({ timeout: 5000 });
+      const ekle = pencere.getByRole('button', { name: /^Add .*to the list$/ });
+      if (!(await ekle.isDisabled())) failures.push(`${where}: kasiyer saymadığı ürünü listeye alabiliyor`);
+      await settle(kasiyer.page);
+      await denetle(kasiyer.page, [...kasiyer.problems], { viewport, role: 'kasa', ad: '/etiket › Prices changed, count', sinif: 'temiz', slug: 'etiket-raf-say' });
+      kasiyer.problems.length = 0;
+      await sayi.fill('2');
+      await ekle.click({ timeout: 5000 });
+      await pencere.waitFor({ state: 'hidden', timeout: 5000 });
+      const listedeki = kasiyer.page.getByRole('textbox', { name: `${SAYILAN}: number of labels on the shelf` });
+      await until(async () => (await listedeki.inputValue()) === '2', 8000, 'kasiyerin yazdığı sayı listeye gelmedi');
       for (const p of kasiyer.problems) failures.push(`${where}: ${p}`);
     } catch (e) {
-      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}${await sayfaHali(acilan.at(-1)?.page)}`);
       await acilan.at(-1)?.page.screenshot({ path: join(ROOT, `e2e/out/perakende-etiket-hata-stoktan-${viewport}.png`) }).catch(() => undefined);
     } finally {
       for (const { context } of acilan) await context.close().catch(() => undefined);
+      if (sayilan) await a.call('patron', 'PATCH', `/admin/products/${sayilan.id}`, { hidden: true }).catch(() => undefined);
     }
   }
 }
