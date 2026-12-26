@@ -59,12 +59,12 @@ async function grupCiz(yanit?: { products: ProductDTO[]; more: boolean }) {
   return ciz(createElement(GrupPenceresi, { grup: GRUP, onClose: () => undefined, onSec: () => undefined }), (qc) => yanit && qc.setQueryData(['urun-grubu', GRUP.kod], yanit));
 }
 
-async function satirCiz(onGrup?: () => void) {
+async function satirCiz(onGrup?: () => void, ek: Record<string, unknown> = {}) {
   const { SatirPenceresi } = await load('src/pages/order/perakende/SatirPenceresi.tsx');
   const item = { id: 'I1', name: GRI.name, qty: 1, paidQty: 0, unitPrice: GRI.price, discount: 0, complimentary: false, optionsText: '' } as unknown as OrderItemDTO;
   const order = { id: 'O1' } as unknown as OrderDTO;
   const kimlikli = <T,>(fn: () => Promise<T>) => fn();
-  return ciz(createElement(SatirPenceresi, { order, item, kip: 'ana', onClose: () => undefined, act: async () => null, kimlikli, ...(onGrup ? { onGrup } : {}) }));
+  return ciz(createElement(SatirPenceresi, { order, item, kip: 'ana', onClose: () => undefined, act: async () => null, kimlikli, ...(onGrup ? { onGrup } : {}), ...ek }));
 }
 
 describe('sözlük (KS16)', () => {
@@ -97,6 +97,21 @@ describe('satır penceresi', () => {
   it('İngilizce: düğme ve ipucu İngilizce', async () => {
     dilde('en');
     expect(yazi(await satirCiz(() => undefined))).toEqual(expect.arrayContaining(['Other colours and sizes', 'Shows this product’s other options with their prices']));
+  });
+});
+
+describe('satır penceresinde son bilinen yer', () => {
+  it('yer biliniyorsa düğmelerin üstünde tek satır; bilinmiyorsa pencere eskisinin aynısı; indirim ve silme adımında yok', async () => {
+    const yok = await satirCiz(() => undefined);
+    const satir = '<p class="px-1 text-sm text-muted [overflow-wrap:anywhere]">Son bilinen yeri: Raf 3 · Arka depo: R1</p>';
+    const var_ = await satirCiz(() => undefined, { yer: 'Raf 3 · Arka depo: R1' });
+    expect(var_).toContain(satir);
+    expect(var_.indexOf(satir)).toBeLessThan(var_.indexOf('Öbür renk ve ebatlar'));
+    expect(var_.replace(satir, '')).toBe(yok);
+    expect(await satirCiz(() => undefined, { yer: undefined })).toBe(yok);
+    for (const kip of ['sil', 'indirim']) expect(await satirCiz(undefined, { kip, yer: 'Raf 3' }), kip).not.toContain('Raf 3');
+    dilde('en');
+    expect(yazi(await satirCiz(undefined, { yer: 'Shelf 3' }))).toContain('Last known location: Shelf 3');
   });
 });
 

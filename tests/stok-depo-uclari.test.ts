@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
 import { createElement, type FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -258,6 +259,26 @@ describe('mağaza kasasında (Kenya, stok açık)', () => {
     expect(montaj.hareketler).toEqual([]);
   });
 
+  it('ürün penceresi: son bilinen yer yalnız biliniyorken, dağılımdan bağımsız; listede ve kalan sayılarda fark yok', async () => {
+    const P = client.schema.products;
+    const once = await uc('');
+    const yaz = (id: string, shelfText: string | null) => client.db.update(P).set({ shelfText }).where(eq(P.id, id)).run();
+    const pencere = async (id: string) => h.ok<StokHareketleriDTO>('mudur', 'GET', `/stock/${id}/moves`);
+    const [havlu, montaj] = [await pencere(ids.havlu), await pencere(ids.montaj)];
+    expect('shelf' in havlu.urun).toBe(false);
+    yaz(ids.havlu, 'Raf 3 · Arka depo: R1');
+    yaz(ids.montaj, 'Raf 9');
+    try {
+      expect(await pencere(ids.havlu)).toEqual({ ...havlu, urun: { ...havlu.urun, shelf: 'Raf 3 · Arka depo: R1' } });
+      expect(await pencere(ids.montaj)).toEqual({ ...montaj, urun: { ...montaj.urun, shelf: 'Raf 9' } });
+      expect(await uc('')).toEqual(once);
+      expect((await h.ok<StokListesiDTO>('mudur', 'GET', '/stock')).satirlar.some((s) => 'shelf' in s)).toBe(false);
+    } finally {
+      yaz(ids.havlu, null);
+      yaz(ids.montaj, null);
+    }
+  });
+
   it('yetki: kasiyer 403 forbidden, oturumsuz 401', async () => {
     for (const yol of YENI_YOLLAR) {
       expect((await h.call<{ code: string }>('kasa', 'GET', yol)).json.code, yol).toBe('forbidden');
@@ -292,6 +313,17 @@ describe('ekran (Yönetim › Stok)', () => {
     return renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(StokAdmin)));
   }
   const secenekler = (html: string) => [...(html.match(/<select[^>]*aria-label="[^"]*"[^>]*>(.*?)<\/select>/)?.[1] ?? '').matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]);
+
+  it('ürün penceresinin kutusu: dağılım, son bilinen yer ya da ikisi; ikisi de yoksa kutu yok', async () => {
+    const { YerKutusu } = (await import(/* @vite-ignore */ join(kok, 'src/pages/admin/StokAdmin.tsx'))) as unknown as { YerKutusu: FC<{ dagilim?: StokHareketleriDTO['dagilim']; yer?: string }> };
+    const kutu = (p: { dagilim?: StokHareketleriDTO['dagilim']; yer?: string }) => renderToStaticMarkup(createElement(YerKutusu, p));
+    const yazi = (html: string) => html.replaceAll('<!-- -->', '').replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean);
+    const dagilim = { magaza: 4, depolar: [{ id: 7, name: 'Arka depo', qty: 12 }] };
+    expect(kutu({})).toBe('');
+    expect(yazi(kutu({ dagilim }))).toEqual(['Yerlere göre', 'Mağaza 4 · Arka depo 12']);
+    expect(yazi(kutu({ dagilim, yer: 'Raf 3' }))).toEqual(['Yerlere göre', 'Mağaza 4 · Arka depo 12', 'Son bilinen yeri: Raf 3']);
+    expect(yazi(kutu({ yer: 'Raf 3' }))).toEqual(['Son bilinen yeri: Raf 3']);
+  });
 
   it('sorgu: yer yalnız Tümü değilken; seçenekler etkin depolar ve ürünü olan arşivdekiler', async () => {
     const { stokSorgusu, yerSecenekleri } = await ekran();

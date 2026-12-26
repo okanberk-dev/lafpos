@@ -136,11 +136,13 @@ export function buildSnapshot(now = Date.now()) {
   // Etiketlerdeki tam ad (Gel-al · Ayşe Yılmaz) yalnız ada iner
   const shorten = (label: string) => open.reduce((l, o) => (o.deliveryName && l.includes(o.deliveryName) ? l.replace(o.deliveryName, firstName(o.deliveryName) ?? '') : l), label);
   const floor = floorState(db);
+  const acilis = bootstrap(db, VIEWER, { urunlerIcinde: true });
   return {
     v: 1,
     at: now,
-    // Mağaza kasasında da ürün listesi içinde (KP-14): Uzaktan ürünleri açılış verisinden okur
-    bootstrap: bootstrap(db, VIEWER, { urunlerIcinde: true }),
+    // Mağaza kasasında da ürün listesi içinde (KP-14): Uzaktan ürünleri açılış verisinden okur. Ürünün son bilinen yeri
+    // gitmez: Uzaktan'da onu gösteren ekran yok ve yer değişince özet yeniden itilmesin
+    bootstrap: { ...acilis, products: acilis.products.map(({ shelf: _yer, ...p }) => p) },
     patron: (() => {
       const live = patronLive(false, patronSeesCash());
       return { ...live, alerts: scrubCustomerNames(live.alerts), lastClose: lastCloseCard() };

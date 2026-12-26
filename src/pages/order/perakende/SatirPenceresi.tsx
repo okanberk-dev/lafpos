@@ -25,7 +25,7 @@ export type SatirKipi = 'ana' | 'indirim' | 'sil';
  * (kalem indirimi `siparis.indirim` ve `maxDiscountPct`; silme kalemin iptali, yetkisizse yetkili PIN'i). İndirim düğmesi
  * yalnız yetkisi olana görünür; sunucu yine denetler. Silme istek kimliği taşır (KS05): yanıtı kaybolan silme aynı kimlikle
  * yinelenir, sunucu ikinci kez yazmaz. `onGrup` verilirse (ürünün grup kodu var; KS16) "Öbür renk ve ebatlar" düğmesi de
- * görünür: pencereyi kapatıp aynı grubun ürünlerini açar (GrupPenceresi). Kafe kasasının kalem penceresi (CartPanel) değişmez
+ * görünür: pencereyi kapatıp aynı grubun ürünlerini açar (GrupPenceresi). `yer`: ürünün son bilinen yeri, düğmelerin üstünde. Kafe kasasının kalem penceresi (CartPanel) değişmez
  */
 export function SatirPenceresi({
   order,
@@ -36,6 +36,7 @@ export function SatirPenceresi({
   act,
   kimlikli,
   onGrup,
+  yer,
 }: {
   order: OrderDTO;
   item: OrderItemDTO | null;
@@ -45,6 +46,7 @@ export function SatirPenceresi({
   act: Act;
   kimlikli: Kimlikli;
   onGrup?: () => void;
+  yer?: string;
 }) {
   const t = useT();
   const boot = useBoot();
@@ -122,6 +124,7 @@ export function SatirPenceresi({
     >
       {kip === 'ana' ? (
         <div className="grid gap-2 p-4">
+          {yer && <p className="px-1 text-sm text-muted [overflow-wrap:anywhere]">{t('perakende.sonYeri', { yer })}</p>}
           {indirimYetkisi && (
             <SatirDugmesi
               icon={<Percent />}

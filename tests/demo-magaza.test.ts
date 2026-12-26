@@ -42,6 +42,10 @@ describe('mağaza demosu: kurulum', () => {
     for (const p of urunler) expect(p.barcode).toMatch(/^20\d{11}$/);
   });
 
+  it('bir ürünün son bilinen yeri yazar, öbürlerinde alan yok', () => {
+    expect(boot.products.filter((p) => 'shelf' in p).map((p) => [p.name, p.shelf])).toEqual([['Bath Towel 70x140', 'Shelf 3 · Back room: R1, R4']]);
+  });
+
   it('girilebilen hesaplar açık hesaplarla aynı, İngilizce adlarıyla; garson ve bar ekranının hesabı kapalı', async () => {
     expect(kullanicilar.map((u) => `${u.role}:${u.name}`)).toEqual(['patron:Owner', 'mudur:Manager', 'kasiyer:Cashier']);
     for (const pin of ['2222', '3333']) expect((await h.call('', 'POST', '/auth/login', { pin })).status).toBe(401);

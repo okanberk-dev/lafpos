@@ -111,6 +111,11 @@
  *   sorulmaz. Vazgeçince hiçbir şey eklenmez, sıradaki öbür ürünler eklenir. Kasiyer ve müdür, iki dil, 320 px telefon,
  *   bilgisayar ve dokunmatik kasa bilgisayarı; satış ödenir, denetim kaydında fiyatı yazan ve onaylayan.
  *
+ * - Ürünün son bilinen yeri (docs/03 §4e `raf`; `sonYeriAkisi`, akış koşusunda da): telefon (320), tablet, yatay tablet ve
+ *   koyu bilgisayar, iki dilde. Aramada özetin altında, okutulan satırın penceresinde, etiket aramasında ve Yönetim ›
+ *   Stok'un ürün penceresinde; 120 harflik yer kırılır, fiyat satırda kalır, dokununca ürün eklenir, odak aramada kalır;
+ *   yeri bilinmeyen üründe satırı yok.
+ *
  * - Satışa müşteri (KS15; `musteriAkisi`, akış koşusunda da): seçimsiz (İngilizce) kasada 320 px telefonda ve bilgisayarda
  *   İşlemler › Choose customer; pencere, yeni müşteri formu, boş alanın iletisi, kayıtlı telefonun reddi ve bağlı müşterinin
  *   kartı İngilizce, Türkçe ve damga kartı yok; müşteri tek PATCH isteğiyle (`customerId`) bağlanır, adı başlıkta ve satışın
@@ -1037,6 +1042,7 @@ export async function runPerakende(browser) {
       await yarimSatisAkisi(browser, server, a, yastik, failures);
       await aramaDarEkranda(browser, server, a, failures);
       await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
+      await sonYeriAkisi(browser, server, a, failures, denetle);
       await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
       await acilisOkutmasi(browser, server, a, failures);
       await odemeIngilizce(browser, server, a, { yastik, nevresim }, failures, denetle);
@@ -1200,6 +1206,8 @@ export async function runPerakende(browser) {
     await aramaDarEkranda(browser, server, a, failures);
     // "Ürün bul"da stok adedi (KS35; S-03): İngilizce kasada, 320 px telefonda ve bilgisayarda; ayar kapalıyken yok
     await stokAdediAkisi(browser, server, a, yastik, failures, denetle);
+    // Aramada, satır penceresinde, etiket aramasında ve Yönetim › Stok'ta ürünün son bilinen yeri: dört ekran boyu, iki dil, koyu
+    await sonYeriAkisi(browser, server, a, failures, denetle);
     // Giriş ekranında ve yetkili onayında okutulan barkod PIN denemesi sayılmaz
     await kilitliOkutma(browser, server, a, { kapanan, yastik }, failures, denetle);
     // İlk haneleri ekran açılmadan basılan barkodun kalanı aranmaz
@@ -5377,6 +5385,170 @@ async function stokAdediAkisi(browser, server, a, yastik, failures, denetle) {
       await a.call('patron', 'PUT', '/urunler/stok-adedi', { goster: true }).catch(() => undefined);
       await context.close();
     }
+  }
+}
+
+/**
+ * Ürünün son bilinen yeri (docs/03 §4e `raf`). Yer panelden gelir, kasada girilmez: burada kasanın dosyasına yazılır ve sonunda
+ * boşaltılır. Yastık kısa, uzun adlı havlu 120 harflik yer taşır, kumaşın yeri yok. Dört ekranda (320 px telefon, tablet, yatay
+ * tablet, koyu bilgisayar; ikisi İngilizce, ikisi Türkçe): yer özetin altında ve kesilmeden, fiyat yersiz satırdakiyle aynı
+ * hizada ve satırın içinde, dokunma alanı en az 44 px, dokununca ürün eklenir ve odak aramada kalır; okutulan satırın
+ * penceresinde de yazar. Etiket aramasında ve Yönetim › Stok'un ürün penceresinde de görünür
+ */
+async function sonYeriAkisi(browser, server, a, failures, denetle) {
+  const YASTIK = { ad: 'Cotton Pillow', kod: '6001234500012', yer: 'Shelf 3 · Back room: R1, R4' };
+  const HAVLU = { ad: 'Egyptian Cotton Bath Towel Extra Large Charcoal', kod: '6001234500036', yer: 'Shelf 12 upper row, beside the fitting rooms · Back room: R1, R4, R7, R12 · Upstairs store: A2, A3, B1, B2, B3, C1, C12…' };
+  const KUMAS = { ad: 'Linen Fabric', kod: '6001234500029' };
+  const yaz = (yerler) => {
+    const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
+    try {
+      const st = sqlite.prepare('UPDATE products SET shelf_text = ?, updated_at = ? WHERE barcode = ?');
+      for (const [kod, yer] of yerler) if (st.run(yer, Date.now(), kod).changes !== 1) throw new Error(`${kod} barkodlu ürün yok`);
+    } finally {
+      sqlite.close();
+    }
+  };
+  const diller = {
+    en: { secenek: {}, ara: 'Search products', liste: 'Search results', yer: 'Last known location', etiketAra: 'Type a product name or barcode', stokAra: 'Search stock', gecmis: 'Movement history' },
+    tr: { secenek: { dil: 'tr' }, ara: 'Ürün ara', liste: 'Arama sonuçları', yer: 'Son bilinen yeri', etiketAra: 'Ürün adı ya da barkod yazın', stokAra: 'Stokta ara', gecmis: 'Hareket geçmişi' },
+  };
+  try {
+    if (HAVLU.yer.length !== 120) throw new Error(`uzun yer ${HAVLU.yer.length} harf`);
+    yaz([[YASTIK.kod, YASTIK.yer], [HAVLU.kod, HAVLU.yer]]);
+    for (const [viewport, dil] of [['kucuk-telefon', 'en'], ['tablet', 'tr'], ['yatay-tablet', 'en'], ['koyu', 'tr']]) {
+      const d = diller[dil];
+      const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, d.secenek);
+      const where = `perakende · ${viewport} · ${dil} · son bilinen yer`;
+      const bak = async (ad, slug, sinif = 'satis') => {
+        await settle(page);
+        await denetle(page, [...problems], { viewport, role: 'kasa', ad: `son bilinen yer › ${ad}`, sinif, slug: `son-yeri-${slug}-${dil}` });
+        problems.length = 0;
+      };
+      let adim = 'satış';
+      let satis = null;
+      try {
+        satis = await a.call('kasa', 'POST', '/orders', { type: 'tezgah' });
+        await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        const arama = page.getByRole('searchbox', { name: d.ara });
+        const liste = page.getByRole('list', { name: d.liste });
+        const ara = async (soz, ad) => {
+          await arama.fill('');
+          await arama.click();
+          await page.keyboard.type(soz, { delay: 60 });
+          const satir = liste.getByRole('button', { name: new RegExp(ad) }).first();
+          await satir.waitFor({ timeout: 8000 });
+          return satir;
+        };
+        /** Sonuç satırı: metnin satırları, düğmenin boyu, fiyatın yeri; kesilen ya da düğmeden taşan parçalar */
+        const olc = (satir) =>
+          satir.evaluate((b) => {
+            const k = b.getBoundingClientRect();
+            const [sol, ...ust] = [...b.children];
+            const fiyat = b.lastElementChild.getBoundingClientRect();
+            const parcalar = [...sol.children].slice(1);
+            return {
+              metinler: [...sol.children].map((x) => x.textContent),
+              boy: k.height,
+              pay: Math.round(k.right - fiyat.right),
+              fiyatIcerde: ust.length > 0 && fiyat.width > 0 && fiyat.left >= sol.getBoundingClientRect().right - 1 && fiyat.right <= k.right && fiyat.top >= k.top && fiyat.bottom <= k.bottom,
+              kesik: parcalar.filter((x) => x.scrollWidth > x.clientWidth + 1 || getComputedStyle(x).textOverflow === 'ellipsis').map((x) => x.textContent),
+              disari: parcalar.filter((x) => x.getBoundingClientRect().right > k.right + 1 || x.getBoundingClientRect().bottom > k.bottom + 1).map((x) => x.textContent),
+              satirSayisi: parcalar.map((x) => Math.round(x.getBoundingClientRect().height / parseFloat(getComputedStyle(x).lineHeight))),
+            };
+          });
+
+        adim = 'yeri bilinmeyen ürün';
+        const yersiz = await olc(await ara('linen', KUMAS.ad));
+        if (yersiz.metinler.join(' | ') !== `${KUMAS.ad} | ${KUMAS.kod}`) failures.push(`${where}: yeri bilinmeyen ürünün satırı ${yersiz.metinler.join(' | ')}`);
+
+        adim = 'arama';
+        const yastikSatiri = await ara('cotton', YASTIK.ad);
+        for (const [urun, satir] of [[YASTIK, yastikSatiri], [HAVLU, liste.getByRole('button', { name: /Egyptian Cotton/ }).first()]]) {
+          const o = await olc(satir);
+          if (o.metinler[2] !== `${d.yer}: ${urun.yer}` || o.metinler.length !== 3) failures.push(`${where} · ${urun.ad}: satırın metinleri ${o.metinler.join(' | ')}`);
+          for (const m of o.kesik) failures.push(`${where} · ${urun.ad}: kısaltılmış (${m})`);
+          for (const m of o.disari) failures.push(`${where} · ${urun.ad}: satırın dışına taşıyor (${m})`);
+          if (!o.fiyatIcerde || o.pay !== yersiz.pay) failures.push(`${where} · ${urun.ad}: fiyat yerinde değil (sağdan ${o.pay} px, yersiz satırda ${yersiz.pay})`);
+          if (o.boy < 44) failures.push(`${where} · ${urun.ad}: satır ${o.boy} px`);
+          if (viewport === 'kucuk-telefon' && urun === HAVLU && !(o.satirSayisi[1] > 1)) failures.push(`${where}: 120 harflik yer kırılmadı (${o.satirSayisi[1]} satır)`);
+        }
+        await bak('arama', 'arama');
+
+        adim = 'dokununca eklenir';
+        await yastikSatiri.click({ timeout: 5000 });
+        const satirlar = page.locator('li[data-satir]');
+        const satir = (ad) => satirlar.filter({ hasText: ad });
+        await until(async () => (await satir(YASTIK.ad).count()) === 1, 8000, 'dokunulan ürün satışa girmedi');
+        if (!(await arama.evaluate((x) => x === document.activeElement))) failures.push(`${where}: ürün eklenince odak aramadan çıktı`);
+
+        adim = 'okutulan satırın penceresi';
+        await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
+        for (const urun of [HAVLU, KUMAS]) {
+          await okut(page, urun.kod);
+          await until(async () => (await satir(urun.ad).count()) === 1, 8000, `okutulan ${urun.ad} satışa girmedi`);
+          await satir(urun.ad).getByRole('button').first().click({ timeout: 5000 });
+          const pencere = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: new RegExp(`× ${urun.ad}`) }) });
+          await pencere.waitFor({ timeout: 5000 });
+          await settle(page);
+          const yerler = await pencere.getByText(`${d.yer}:`).allTextContents();
+          if (yerler.join(' | ') !== (urun.yer ? `${d.yer}: ${urun.yer}` : '')) failures.push(`${where} · ${urun.ad}: satır penceresinde yer "${yerler.join(' | ')}"`);
+          if (urun.yer) await bak('satır penceresi', 'satir');
+          await page.keyboard.press('Escape');
+          await pencere.waitFor({ state: 'detached', timeout: 5000 });
+        }
+
+        if (viewport === 'kucuk-telefon' || viewport === 'koyu') {
+          adim = 'etiket araması';
+          await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
+          await settle(page);
+          await page.getByRole('searchbox', { name: d.etiketAra }).click();
+          await page.keyboard.type('cotton', { delay: 60 });
+          await page.getByText(`${d.yer}: ${YASTIK.yer}`, { exact: true }).waitFor({ timeout: 8000 });
+          await bak('etiket araması', 'etiket', 'temiz');
+        }
+      } catch (e) {
+        failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-son-yeri-hata-${viewport}.png`) }).catch(() => undefined);
+      } finally {
+        if (satis) await a.call('patron', 'POST', `/orders/${satis.id}/cancel`, { reason: 'Tarama' }).catch(() => undefined);
+        await context.close();
+      }
+    }
+    for (const [viewport, dil] of [['kucuk-telefon', 'tr'], ['koyu', 'en']]) {
+      const d = diller[dil];
+      const { context, page, problems } = await openContext(browser, viewport, a.tokens.patron, d.secenek);
+      const where = `perakende · ${viewport} · ${dil} · son bilinen yer · stok`;
+      try {
+        await page.goto(`${server.base}/yonetim/stok`, { waitUntil: 'domcontentloaded' });
+        await settle(page);
+        for (const urun of [HAVLU, KUMAS]) {
+          const ara = page.getByRole('searchbox', { name: d.stokAra });
+          await ara.fill(urun.kod, { timeout: 5000 });
+          await ara.press('Enter');
+          const pencere = page.getByRole('dialog', { name: d.gecmis });
+          await pencere.getByText(urun.ad, { exact: true }).waitFor({ timeout: 8000 });
+          await settle(page);
+          if (urun.yer) await pencere.getByText(`${d.yer}: ${urun.yer}`, { exact: true }).waitFor({ timeout: 8000 });
+          else if (await pencere.getByText(`${d.yer}:`).count()) failures.push(`${where}: yeri bilinmeyen üründe yer yazıyor`);
+          if (urun.yer) {
+            await denetle(page, [...problems], { viewport, role: 'patron', ad: 'son bilinen yer › ürün penceresi', sinif: 'temiz', slug: `son-yeri-stok-${dil}` });
+            problems.length = 0;
+          }
+          await page.keyboard.press('Escape');
+          await pencere.waitFor({ state: 'detached', timeout: 5000 });
+        }
+      } catch (e) {
+        failures.push(`${where}: ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-son-yeri-stok-hata-${viewport}.png`) }).catch(() => undefined);
+      } finally {
+        await context.close();
+      }
+    }
+  } catch (e) {
+    failures.push(`perakende · son bilinen yer: ${String(e?.message ?? e).split('\n')[0]}`);
+  } finally {
+    yaz([[YASTIK.kod, null], [HAVLU.kod, null]]);
   }
 }
 

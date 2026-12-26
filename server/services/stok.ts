@@ -679,7 +679,8 @@ export function stokDokumu(t: Tx | DB, s: StokSuzgeci, enCok: number, depo?: Sto
 /**
  * Ürünün hareket geçmişi: en yeni üstte, sayfalı (`once`: önceki sayfanın son hareketinin kimliği). Satış türlerinde
  * siparişin numarası ve kişinin adı da gelir. Yeri iç depo olan harekette `depo` (Mağaza'dakinde anahtar yok); ürünün en az
- * bir depo bakiyesi kaydı varsa yerlere dağılımı (`dagilim`; yoksa anahtar yok: deposuz mağazada yanıt bugünkü)
+ * bir depo bakiyesi kaydı varsa yerlere dağılımı (`dagilim`; yoksa anahtar yok: deposuz mağazada yanıt bugünkü). Son bilinen
+ * yeri varsa `urun.shelf`
  */
 export function stokHareketleri(
   t: Tx | DB,
@@ -688,7 +689,7 @@ export function stokHareketleri(
 ): { urun: StokBakiyeDTO | null; hareketler: StokHareketDTO[]; devami: number | null; dagilim?: StokHareketleriDTO['dagilim'] } {
   const P = schema.products;
   const p = t
-    .select({ id: P.id, name: P.name, barcode: P.barcode, sku: P.sku, active: P.active, hidden: P.hidden, qty: schema.stockBalances.qty, updatedAt: schema.stockBalances.updatedAt })
+    .select({ id: P.id, name: P.name, barcode: P.barcode, sku: P.sku, active: P.active, hidden: P.hidden, shelfText: P.shelfText, qty: schema.stockBalances.qty, updatedAt: schema.stockBalances.updatedAt })
     .from(P)
     .leftJoin(schema.stockBalances, eq(schema.stockBalances.productId, P.id))
     .where(eq(P.id, productId))
@@ -730,7 +731,7 @@ export function stokHareketleri(
     return h;
   });
   const sonuc: { urun: StokBakiyeDTO; hareketler: StokHareketDTO[]; devami: number | null; dagilim?: StokHareketleriDTO['dagilim'] } = {
-    urun: { productId: p.id, name: p.name, barcode: p.barcode, sku: p.sku, onSale: p.active && !p.hidden, qty: p.qty ?? 0, tracked: p.qty != null, updatedAt: p.updatedAt },
+    urun: { productId: p.id, name: p.name, barcode: p.barcode, sku: p.sku, onSale: p.active && !p.hidden, qty: p.qty ?? 0, tracked: p.qty != null, updatedAt: p.updatedAt, ...(p.shelfText ? { shelf: p.shelfText } : {}) },
     hareketler,
     devami,
   };

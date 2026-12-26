@@ -1,0 +1,1 @@
+ALTER TABLE `products` ADD `shelf_text` text;
