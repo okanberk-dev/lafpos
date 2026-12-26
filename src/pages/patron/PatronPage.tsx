@@ -299,7 +299,7 @@ export default function PatronPage() {
 
   const showCost = can('rapor.maliyet') && d.top.some((p) => p.margin != null);
   const staleCosts = can('rapor.maliyet') ? staleCostsText(d.costsAt, d.now, dil) : null;
-  const sizeName = (size: string) => (size === 'M' || size === 'L' ? (sizeLabels?.[size] ?? size) : null);
+  const sizeName = (size: string) => (size === 'M' || size === 'L' ? hazirAd('boy', sizeLabels?.[size] ?? size) : null);
 
   const reportsLink = REMOTE || can('rapor.gor');
   const cmpDun = kiyas.compares.find((c) => c.key === 'dun');

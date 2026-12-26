@@ -10483,7 +10483,7 @@ export const tr = {
   'uyari.parca.bildirimMetni.kasaDenemesiMetni': 'Kasadan gönderildi; bu bildirimi görüyorsanız telefon hazır',
   'uyari.parca.bildirimMetni.deneme': 'AsilPOS bildirimi',
   'uyari.parca.bildirimMetni.denemeMetni': 'Bildirimler bu telefonda açık',
-  'magaza.uyari.parca.bildirimMetni.adisyon': 'Satış {no}{ek}',
+  'magaza.uyari.parca.bildirimMetni.adisyon': 'Adisyon {no}{ek}',
   'uyari.parca.kesikNeden': 'nedenin tamamı denetim kaydında',
   'uyari.parca.profilAlani.ulke': 'ulke: {eski} → {yeni}',
   'uyari.parca.profilAlani.isTuru': 'isTuru: {eski} → {yeni}',
