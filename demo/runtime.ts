@@ -138,6 +138,8 @@ async function startServer() {
   (await import('../server/sync/option-profile')).upgradeOptionProfiles();
   // Para biçimi şube profilinden (server/index.ts gibi; kafe demosunun profili yoktur, Türk lirası; mağazanınki şilin)
   (await import('../server/lib/para')).paraProfiliniKur();
+  // Kayıtlı mağaza demosu bu sürümden önceyse raftaki etiketlerin temeli (server/index.ts gibi)
+  (await import('../server/services/etiket-raf')).etiketTemeli();
   etiketKoprusuAyarla();
   const app = createApp();
   if (fresh) {

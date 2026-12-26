@@ -93,6 +93,7 @@ const ACTION_LABEL: Record<string, string> = {
   'deneme.bitir': 'Gerçek kullanıma başlama',
   'stok.geri_getir': 'Eksik stok belgelerini geri getirme',
   'etiket.basim': 'Etiket basımı',
+  'etiket.raf': 'Alttaki etiket duruyor',
   'etiket.yazici': 'Etiket yazıcısı',
   'floor.layout': 'Masa planı',
   'item.comp': 'İkram',

@@ -19,6 +19,8 @@ import {
   etiketListesiniTemizle,
   etiketYaniti,
   indirimliKalmadiysaUnut,
+  siganlar,
+  sorulur,
   turuSecilir,
   useEtiketListesi,
   useKapatilanIs,
@@ -29,6 +31,8 @@ import {
 const al = () => useEtiketListesi.getState();
 const satirlar = () => al().satirlar.map((s) => [s.productId, s.kopya]);
 const indirimli = { eski: { tutar: 229_000 } } as unknown as Parameters<typeof eskiBasilir>[1];
+/** Eski fiyatı panelden değil son etiketinden gelen ürün */
+const sonFiyatli = { fiyat: 189_000, eski: { kaynak: 'son', tutar: 229_000 } } as EtiketUrunuDTO;
 
 describe('kapatılan iş kartı', () => {
   const is = { id: 'x', atlanan: [], silinen: [], bilinmeyen: [{ ad: 'Urun a', kopya: 2 }] };
@@ -114,6 +118,27 @@ describe('etiket listesi', () => {
     expect(eskiBasilir(satir('b'), indirimli, al().yanit)).toBe(true);
   });
 
+  it('eski fiyatı son etiketinden gelen ürün soruya girmez: ürün etiketi basılır, indirim etiketi satırından seçilir', () => {
+    const bilgi = new Map([['a', { urun: { ...sonFiyatli, eski: { kaynak: 'panel' as const, tutar: 229_000 } } }], ['s', { urun: sonFiyatli }]]);
+    etiketEkle('a');
+    etiketEkle('s');
+    const satir = (id: string) => al().satirlar.find((s) => s.productId === id)!;
+    const basilan = () => ['a', 's'].map((id) => eskiBasilir(satir(id), bilgi.get(id)!.urun, al().yanit));
+    expect(['a', 's'].map((id) => sorulur(bilgi.get(id)!.urun))).toEqual([true, false]);
+    expect([sorulur(null), sorulur({ eski: null })]).toEqual([false, false]);
+    etiketYaniti(true, bilgi);
+    expect(basilan()).toEqual([true, false]);
+    // Satırın seçimi soru yanıtlanmadan da vardır ve yanıtla değişmez
+    for (const yanit of [null, true, false]) expect(turuSecilir(satir('s'), sonFiyatli, yanit, false)).toBe(true);
+    etiketEskisi('s', true);
+    etiketYaniti(false, bilgi);
+    expect(basilan()).toEqual([false, true]);
+    // Soruyu tutmaz; soru kalkınca satırın seçimi durur
+    etiketCikar('a');
+    indirimliKalmadiysaUnut(bilgi);
+    expect(al()).toMatchObject({ yanit: null, satirlar: [{ productId: 's', eski: true }] });
+  });
+
   it('liste boşalınca yanıt unutulur', () => {
     etiketEkle('a');
     etiketYaniti(true);
@@ -179,6 +204,23 @@ describe('etiket listesi', () => {
     expect(yanitsizEtiketIstegi()).toBeNull();
     expect(etiketIstegiKabul(id)).toBe(false);
     expect(etiketIstegi('govde', giden)).not.toBe(id);
+  });
+
+  it('raf listesinden doğrudan basılan ürünler basılacaklar listesini ve yanıtını bozmaz', () => {
+    etiketEkle('a');
+    etiketYaniti(true);
+    const id = etiketIstegi('raf', []);
+    expect(etiketIstegiKabul(id)).toBe(true);
+    expect([satirlar(), al().yanit, yanitsizEtiketIstegi()]).toEqual([[['a', 1]], true, null]);
+  });
+
+  it('raf listesinde bir işe sığan ilk ürünler seçili gelir', () => {
+    const u = (kopya: number) => ({ kopya });
+    expect(siganlar([])).toEqual([]);
+    expect(siganlar([u(1), u(3)])).toEqual([u(1), u(3)]);
+    // Sığmayanda durulur: seçim listenin başından kesintisiz
+    expect(siganlar([u(IS_ETIKET_EN_COK - 1), u(2), u(1)])).toEqual([u(IS_ETIKET_EN_COK - 1)]);
+    expect(siganlar(Array.from({ length: IS_ETIKET_EN_COK + 5 }, () => u(1)))).toHaveLength(IS_ETIKET_EN_COK);
   });
 
   it('istek reddedilince, liste değişince ve temizlenince kimlik yeniden kullanılmaz', () => {

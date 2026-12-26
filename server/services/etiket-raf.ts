@@ -1,0 +1,164 @@
+import { and, eq, gt, inArray, isNull, notInArray } from 'drizzle-orm';
+import type { EtiketTuru } from '@shared/etiket';
+import { alttakiDuruyor, indirimiKapatir, type RafKaydi, type RafUrunu } from '@shared/etiket-raf';
+import { db, schema, tx, type Tx } from '../db/client';
+import { TOHUM_KEY, type TohumKaydi } from '../db/seed';
+import type { AuthUser } from '../lib/auth';
+import { Effects } from '../lib/effects';
+import { bus } from '../lib/events';
+import { conflict, ileti } from '../lib/http';
+import { kasadaEkAcik } from '../lib/profil-kapisi';
+import { hataKaydet } from '../lib/hata-kaydi';
+import { getSyncState, setSyncState } from '../lib/settings';
+
+/**
+ * Raftaki etiketlerin kaydı (`label_prints`; yalnız etiket basımı açık mağaza): ürünün yazıcıya gönderilen son ürün ve
+ * indirim etiketi. Satırı baskı işi yazar (server/services/etiket-is.ts), listeleri server/services/etiket.ts kurar, kurallar
+ * shared/etiket-raf.ts'te
+ */
+
+const L = schema.labelPrints;
+const P = schema.products;
+
+/** Temelin yazıldığı an ve satır sayısı; varsa bir daha yazılmaz */
+export const ETIKET_TEMEL_KEY = 'etiket.temel';
+
+/**
+ * Temel: satıştaki, fiyatı olan her ürünün rafındaki etiketi bugünkü fiyatıyla başlar (`copies` 0), yoksa bu sürümden önce
+ * asılmış etiketlerin fiyatı hiç değişmemiş görünürdü. Bir kez, tek işlemde; sonradan gelen ürünün satırı ilk etiketiyle açılır.
+ * Kasa açılırken eşitlemeden önce, etiket basımı sonradan açılınca o anda çağrılır. O sırada ürün yoksa (yeni kurulan mağaza;
+ * kafenin örnek menüsü sayılmaz) ilk ürünler gelene dek bekler. Hata fırlatmaz: kasa temelsiz de açılır ve satar, sonraki
+ * açılışta (ya da ürünler değişince) yeniden denenir. Yazılan satır sayısı
+ */
+export function etiketTemeli(now = Date.now()): number {
+  try {
+    return temeliYaz(now);
+  } catch (err) {
+    const e = err instanceof Error ? err : null;
+    console.error('[etiket] raf temeli yazılamadı:', e ? e.message : err);
+    hataKaydet({ kaynak: 'sunucu', ileti: e ? `${e.name}: ${e.message}` : String(err), yer: 'raftaki etiketlerin temeli', yigin: e?.stack });
+    return 0;
+  }
+}
+
+function temeliYaz(now: number): number {
+  if (!kasadaEkAcik('magazaEtiket') || getSyncState(ETIKET_TEMEL_KEY)) return 0;
+  return tx((t) => {
+    const tohum = getSyncState<TohumKaydi>(TOHUM_KEY)?.urunler ?? [];
+    const urunler = t
+      .select({ id: P.id, price: P.price })
+      .from(P)
+      .where(and(isNull(P.extRemovedAt), eq(P.hidden, false), eq(P.isService, false), gt(P.price, 0), tohum.length ? notInArray(P.id, tohum) : undefined))
+      .all();
+    if (!urunler.length) return 0;
+    let n = 0;
+    for (const p of urunler) n += t.insert(L).values({ productId: p.id, tur: 'urun', price: p.price, copies: 0, at: now }).onConflictDoNothing().run().changes;
+    setSyncState(ETIKET_TEMEL_KEY, { at: now, urun: urunler.length });
+    return n;
+  });
+}
+
+// Ürünü sonradan gelen mağaza: ilk ürünlerle birlikte. Kafede ve temeli yazılmış kasada hiçbir şey
+bus.on('event', (e: { topic: string }) => {
+  if (e.topic === 'menu') etiketTemeli();
+});
+
+type Satir = typeof L.$inferSelect;
+export type RafKayitlari = Pick<RafUrunu, EtiketTuru>;
+export const rafKaydi = (s: Satir | null | undefined): RafKaydi | null => (s ? { fiyat: s.price, eski: s.oldPrice, kaynak: s.oldSource, kopya: s.copies, at: s.at } : null);
+export const rafUrunu = (p: Pick<typeof P.$inferSelect, 'price' | 'listPrice'>, k: RafKayitlari | undefined, simdi = Date.now()): RafUrunu => ({ fiyat: p.price, liste: p.listPrice, urun: k?.urun ?? null, indirim: k?.indirim ?? null, simdi });
+
+/** Ürünlerin satırları; hiç satırı olmayan ürün yok */
+export function rafKayitlari(ids: readonly string[]): Map<string, RafKayitlari> {
+  const out = new Map<string, RafKayitlari>();
+  // SQLite'ın değişken sınırı
+  for (let i = 0; i < ids.length; i += 500)
+    for (const s of db.select().from(L).where(inArray(L.productId, ids.slice(i, i + 500))).all()) out.set(s.productId, { urun: null, indirim: null, ...out.get(s.productId), [s.tur]: rafKaydi(s) });
+  return out;
+}
+
+/** Ürünün satırlarının bir andaki hali: yazıcıdan çıkmadığı anlaşılan etiketin satırı buna döner (`rafaDondur`) */
+export type RafAni = Omit<Satir, 'productId'>[];
+export const rafAni = (productId: string): RafAni => db.select().from(L).where(eq(L.productId, productId)).all().map(({ productId: _id, ...s }) => s);
+
+export interface GidenEtiket {
+  productId: string;
+  fiyat: number;
+  eski: number | null;
+  kaynak: RafKaydi['kaynak'];
+  /** Bu işte üründen giden sayı */
+  kopya: number;
+  /** Satırın bütün etiketleri gitti */
+  bitti: boolean;
+  userId: string;
+}
+
+/**
+ * Etiket yazıcıya gitti: ürünün o türden satırı artık odur. Aynı etiket yeniden basıldıysa sayı azalmaz (yırtılanın yerine
+ * basılan bir etiket, raftaki öbürlerini unutturmaz) ve ilk basıldığı an değişmez. İndirimi panelde sürmeyen ürünün ürün
+ * etiketleri bütünüyle gidince indirim etiketinin satırı kapanır; yarıda kaldıysa ürün "İndirimi bitenler"de durur
+ */
+export function rafaYaz(t: Tx, g: GidenEtiket, now = Date.now()): void {
+  const tur: EtiketTuru = g.eski === null ? 'urun' : 'indirim';
+  const p = t.select({ price: P.price, listPrice: P.listPrice }).from(P).where(eq(P.id, g.productId)).get();
+  // Etiket yazıcıya giderken ürün silindi
+  if (!p) return;
+  const satirlar = t.select().from(L).where(eq(L.productId, g.productId)).all();
+  const onceki = satirlar.find((s) => s.tur === tur);
+  const ayni = onceki?.price === g.fiyat && onceki.oldPrice === g.eski;
+  // Temel satırının anı sayılmaz: etiket rafa şimdi asılıyor
+  const at = ayni && onceki.copies > 0 ? onceki.at : now;
+  const yeni = { price: g.fiyat, oldPrice: g.eski, oldSource: g.kaynak, copies: ayni ? Math.max(onceki.copies, g.kopya) : g.kopya, userId: g.userId, at };
+  t.insert(L).values({ productId: g.productId, tur, ...yeni }).onConflictDoUpdate({ target: [L.productId, L.tur], set: yeni }).run();
+  // Fiyatı etiket giderken değiştiyse etiket geçersizdir: indirim etiketi yerinde sayılır
+  if (tur !== 'urun' || !g.bitti || p.price !== g.fiyat) return;
+  if (indirimiKapatir(rafUrunu(p, { urun: null, indirim: rafKaydi(satirlar.find((s) => s.tur === 'indirim')) }, now))) t.delete(L).where(and(eq(L.productId, g.productId), eq(L.tur, 'indirim'))).run();
+}
+
+/**
+ * Etiketler çıkmadı (yazıcının belleğinden silindi ya da kişi "çıkmadı" dedi) ya da çıktığı bilinmiyor (yazıcı kapandı):
+ * ürünün satırları o etiketlerden önceki hallerine döner. `anlar` gönderim sırasıyla; aynı ürünün ilki geçer
+ */
+export function rafaDondur(t: Tx, anlar: readonly { productId: string; raf?: RafAni }[]): void {
+  const ilk = new Map<string, RafAni>();
+  for (const { productId, raf } of anlar) if (raf && !ilk.has(productId)) ilk.set(productId, raf);
+  for (const [productId, raf] of ilk) {
+    if (!t.select({ id: P.id }).from(P).where(eq(P.id, productId)).get()) continue;
+    t.delete(L).where(eq(L.productId, productId)).run();
+    if (raf.length) t.insert(L).values(raf.map((s) => ({ ...s, productId }))).run();
+  }
+}
+
+/** Denetim satırında adı yazan ürün */
+const ADI_YAZAN = 10;
+
+/**
+ * "Alttaki etiket duruyor": indirimi biten ürünün indirim etiketi raftan alındı, altındaki ürün etiketi bugünkü fiyatla
+ * duruyor. Yalnız satır kapanır, etiket basılmaz. Bu arada fiyatı değişen ürün kapanmaz; hiçbiri kapanmıyorsa 409
+ */
+export function rafKapat(user: AuthUser, ids: readonly string[]): { kapanan: string[] } {
+  const fx = new Effects();
+  const kapanan = tx((t) => {
+    const kayitlar = rafKayitlari(ids);
+    const biten = db
+      .select({ id: P.id, ad: P.name, price: P.price, listPrice: P.listPrice })
+      .from(P)
+      .where(inArray(P.id, [...kayitlar.keys()]))
+      .all()
+      .filter((p) => alttakiDuruyor(rafUrunu(p, kayitlar.get(p.id))));
+    if (!biten.length) throw conflict(ileti('hata.raf_kapanmaz'), 'raf_kapanmaz');
+    const kimlikler = biten.map((p) => p.id);
+    t.delete(L).where(and(inArray(L.productId, kimlikler), eq(L.tur, 'indirim'))).run();
+    fx.audit(t, {
+      userId: user.id,
+      action: 'etiket.raf',
+      entity: 'etiket',
+      message: `İndirimi biten ${biten.length} üründe alttaki etiket duruyor, yeniden basılmadı: ${biten.slice(0, ADI_YAZAN).map((p) => p.ad).join(', ')}${biten.length > ADI_YAZAN ? ' …' : ''}`,
+      data: { urunler: kimlikler },
+    });
+    fx.emit({ topic: 'etiket', kind: 'raf', byUserId: user.id });
+    return kimlikler;
+  });
+  fx.flush();
+  return { kapanan };
+}

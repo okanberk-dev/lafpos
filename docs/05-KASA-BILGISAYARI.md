@@ -577,9 +577,35 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
   basılacağı bir kez sorulur, önceden yanıtlanmaz, sorulmadan basılmaz; o sırada ürünün iki etiketi de adıyla önizlenir.
   Listede indirimli ürün kalmayınca yanıt unutulur. En az iki indirimli ürün varsa her satır ayrıca değiştirilir. Eski fiyat
   ürünün liste fiyatıdır, etikete elle yazılmaz: panelden gelen üründe panelde, kasada açılan üründe Yönetim › Ürünler'de
-  değişir. Yüzde panelin A4 etiketiyle aynı kuraldan (`etiketYuzdesi`, `shared/etiket.ts`; panelde
+  değişir; liste fiyatı yoksa ürünün son etiketinden gelebilir ("Raftaki etiketler"), o ürün soruya girmez. Yüzde panelin A4 etiketiyle aynı kuraldan (`etiketYuzdesi`, `shared/etiket.ts`; panelde
   `src/lib/perakende/etiket.ts`): biri değişirse öbürü de değişir. İndirimde olmayan ürünün önizlemesi bunu söyler, fiyat
   yetkisi olan **İndirimli fiyat ver** ile ürüne gider.
+- **Raftaki etiketler (0.128.0):** kasa her ürünün yazıcıya giden son ürün ve indirim etiketini saklar (`label_prints`, göç
+  0045 yalnız ekleme; kurallar `shared/etiket-raf.ts`, kayıt `server/services/etiket-raf.ts`). Karar fiyatlardan verilir;
+  tarih yalnız son etiketten gelen eski fiyatta sayılır. Gizli, menüden kaldırılmış ve fiyatı 0 olan ürün hiçbir listede yoktur.
+
+  | Liste | Ürün ne zaman girer | Örnek |
+  |---|---|---|
+  | Fiyatı değişenler | son etiketindeki fiyat kasanınkinden ayrı ya da üstü çizili fiyatı panelinkinden ayrı; indirim etiketi doğru olan ürün girmez | etikette 1.000, kasada 900 |
+  | İndirim etiketi rafta | indirim etiketi basıldı, daha kaldırılmadı | 1.000'den 800'e etiket asılı |
+  | İndirimi bitenler | indirim etiketi rafta, ürün artık indirimde değil | etikette 800, kasada yine 1.000 |
+
+  İlk iki liste seçilenleri basılacaklara ekler. İndirimi bitenlerde **Ürün etiketi bas** indirim etiketi kadar ürün etiketi
+  basar; **Alttaki etiket duruyor** yalnız alttaki etiket bugünkü fiyatı gösteriyorsa açıktır, bir şey basmaz, denetim kaydına
+  yazılır. İndirim sürerken alınan başlangıçta alttaki etiketin fiyatı bilinmez: indirimli fiyat kalıcı olursa sunulmaz. Pencere açılınca bir işe sığan ilk ürünler seçilidir (en çok 2.000 etiket).
+  - **Başlangıç:** kasa bu sürümle ilk açılışında, eşitleme yeni fiyat getirmeden, satıştaki ürünlerin bugünkü fiyatını rafta
+    sayar (bir kez; `sync_state` `etiket.temel`). Etiket basımı sonradan açılan mağazada o anda, ürünü daha gelmemiş yeni mağazada
+    ilk ürünlerle. Sonradan gelen ürün ilk etiketi basılınca izlenir. Yazılamazsa hata kayda düşer, kasa yine açılır; sonraki
+    açılışta ya da ürünler değişince yeniden denenir.
+  - **Satırı yazan** yazıcıya giden etikettir: yarıda kalan işte yalnız gidenler. Zebra'nın belleğinden silinen ya da "çıkmadı"
+    denen etiketin satırı öncekine döner. Çıkıp çıkmadığı bilinmeyen etiket (yazıcı iş kapandıktan sonra kapandı) çıkmamış
+    sayılır: ürün listede kalır, en kötü bir etiket iki kez basılır.
+  - **Son etiketten eski fiyat:** panel liste fiyatı göndermiyorsa ürün etiketindeki fiyat, bugünkünden büyükse ve o etiket
+    AsilPOS'tan basılıp en az 24 saat rafta durduysa. Aynı fiyatla yeniden basmak süreyi baştan başlatmaz, başka fiyatla basmak
+    başlatır; başlangıç kaydı sayılmaz. Aynı indirim etiketi yeniden basılırken onun eski fiyatı. Böyle ürüne ürün etiketi
+    basılır, indirim etiketi satırından seçilir. Bugünkü fiyatla ürün etiketi basılınca bu indirim etiketi raftan kalkmış sayılır.
+  - "Denemeyi bitir" bu kayda dokunmaz: kâğıt etiketler rafta kalır. Önceki sürüme dönülürse tablo durur, o sürümde basılan etiket
+    yazılmaz; yeniden güncellenince o ürünler bir kez daha listede görünebilir.
 - **Etiketin dizgisi:** uzun ad ikinci satıra iner. Satış fiyatı bunun için eşiğin altına inmez: önce adın yazısı
   küçülür (en az 2,3 mm), indirim etiketinde sonra fiyatın eşiği 7 mm'den 6,5 mm'ye iner, yine olmazsa ad ortasından
   kısalır. Sığmayan renk, ebat ya da yüzde etiketten düşer ve önizleme adıyla söyler. 30 mm yüksek ruloda indirim

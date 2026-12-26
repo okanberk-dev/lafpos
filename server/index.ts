@@ -18,6 +18,7 @@ import { paraProfiliniKur } from './lib/para';
 import { acilistaDonus } from './sync/surum-donusu';
 import { posEnv } from '@shared/pos-env';
 import { hataKaydet } from './lib/hata-kaydi';
+import { etiketTemeli } from './services/etiket-raf';
 import { etiketKoprusuAyarla, etiketKoprusunuDurdur } from './services/etiket-yazici';
 import { belgeGunlugunuEsitle } from './services/stok-belge-gunlugu';
 import { acilistaMagazaBarkodlari } from './services/urun-katalogu';
@@ -47,6 +48,10 @@ paraProfiliniKur();
 // hiçbir şey)
 const barkodlar = acilistaMagazaBarkodlari();
 if (barkodlar) console.log(`Mağaza barkodları okutmanın biçimine çevrildi: ${barkodlar} ürün`);
+// Etiket basımı açık mağazada raftaki etiketlerin temeli (bir kez): eşitleme yeni fiyat getirmeden önce, bugünkü fiyatlarla.
+// Yazılamazsa kayda düşer, kasa yine açılır
+const temel = etiketTemeli();
+if (temel) console.log(`Raftaki etiketlerin fiyatı bugünkü fiyatla başladı: ${temel} ürün`);
 // Bekçinin buluttan geri yükleme sonucu denetim kaydına (bir kez)
 recordRestoreResult();
 // Kasada hangi stok belgelerinin durduğu veri klasörüne: veritabanı bir yedeğe dönünce de bilinir (belge uygulanmamış kasada dosya yok)

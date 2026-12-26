@@ -56,6 +56,7 @@ describe('sayıya bakan kelime', () => {
     const metin = (k: EtiketEkraniAnahtari, d: Record<string, number>) => doldur(etiketEn[k], d);
     expect([1, 3].map((n) => metin('etiket.bas', { n }))).toEqual(['Print 1 label', 'Print 3 labels']);
     expect(metin('etiket.basIndirimli', { n: 1, m: 1 })).toBe('Print 1 label, 1 discounted');
+    expect([[1, 1], [1, 5], [0, 5]].map(([n, toplam]) => metin('etiket.raf.secili', { n: n!, toplam: toplam! }))).toEqual(['1 of 1 product selected', '1 of 5 products selected', '0 of 5 products selected']);
     expect(metin('etiket.soru', { n: 1 })).toBe('1 product is discounted. Which label should print?');
     expect([1, 2].map((n) => metin('etiket.eskisiz', { n }))).toEqual(['1 product isn’t discounted and gets a product label', '2 products aren’t discounted and get a product label']);
     expect(metin('etiket.is.gonderilen', { n: 1, toplam: 1 })).toBe('1 of 1 label sent to the printer');

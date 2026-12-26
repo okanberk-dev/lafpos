@@ -12,7 +12,7 @@ import { NumberInput, Segmented } from '@/components/ui/Field';
 import { Badge } from '@/components/ui/misc';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { basilir, etiketCikar, etiketEskisi, etiketKopyasi, type EtiketSatiri, eskiBasilir, turuSecilir } from '@/lib/etiket-listesi';
+import { basilir, etiketCikar, etiketEskisi, etiketKopyasi, type EtiketSatiri, eskiBasilir, sorulur, turuSecilir } from '@/lib/etiket-listesi';
 import { joinMeta } from '@/lib/text';
 import { onizlemeNotlari } from './EtiketResmi';
 import { type EtiketAnahtari, useEtiketT } from './metin';
@@ -24,12 +24,12 @@ const BARKOD_NOTU: Record<CizilmemeNedeni, EtiketAnahtari> = { yok: 'etiket.bark
 
 export type UrunBilgisi = EtiketOnizlemeDTO['etiketler'][number];
 
-/** Satırın önizlenen etiketi: ürün etiketi ya da indirim etiketi. İndirimdeki ürüne hangisinin basılacağı seçilmediyse ikisi */
+/** Satırın önizlenen etiketi: ürün etiketi ya da indirim etiketi. Hangisinin basılacağı sorulan ve seçilmeyen üründe ikisi */
 export function satirinEtiketleri(s: EtiketSatiri, bilgi: UrunBilgisi | undefined, yanit: boolean | null): Etiket[] {
   if (!bilgi?.etiket) return [];
   const [indirim, urun] = [bilgi.etiket, { ...bilgi.etiket, eskiFiyat: null }];
   if (!bilgi.urun?.eski) return [urun];
-  return s.eski === null && yanit === null ? [indirim, urun] : [eskiBasilir(s, bilgi.urun, yanit) ? indirim : urun];
+  return s.eski === null && yanit === null && sorulur(bilgi.urun) ? [indirim, urun] : [eskiBasilir(s, bilgi.urun, yanit) ? indirim : urun];
 }
 
 const TURLER: readonly EtiketTuru[] = ['indirim', 'urun'];
@@ -41,7 +41,7 @@ const TURLER: readonly EtiketTuru[] = ['indirim', 'urun'];
 export function EtiketSatirlari({ satirlar, bilgi, yanit, secili, olcu, onSec, onizleme }: { satirlar: EtiketSatiri[]; bilgi: Map<string, UrunBilgisi>; yanit: boolean | null; secili: string | null; olcu: BaskiOlcusu; onSec: (productId: string) => void; onizleme?: ReactNode }) {
   const t = useEtiketT();
   const [sinir, setSinir] = useState(PARCA);
-  const cok = satirlar.filter((s) => basilir(bilgi.get(s.productId)?.urun) && bilgi.get(s.productId)!.urun!.eski).length > 1;
+  const cok = satirlar.filter((s) => basilir(bilgi.get(s.productId)?.urun) && sorulur(bilgi.get(s.productId)!.urun)).length > 1;
   return (
     <>
       {/* Son satır kartın dibi: seçili satırın zemini kartın yuvarlak köşesinden taşmaz */}
@@ -88,6 +88,7 @@ const Satir = memo(function Satir({ s, bilgi, yanit, turSecilir, secik, olcu, on
                   {u.birim && ` ${u.birim}`}
                 </span>
                 {eskiyle && <s className="text-muted">{tl(u.eski!.tutar)}</s>}
+                {eskiyle && u.eski!.kaynak === 'son' && <span className="text-xs text-muted">{t('etiket.liste.eskiSon')}</span>}
                 {u.gizli && <Badge>{t('etiket.liste.gizli')}</Badge>}
               </span>
             )}

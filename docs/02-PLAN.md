@@ -54,6 +54,7 @@ asilpos/
 | `customers`, `customer_addresses`, `customer_ledger` | müşteri, adres, açık hesap | damga kartı sayacı |
 | `reservations` | rezervasyon | |
 | `audit_log` | denetim ve patron uyarıları | `severity: info | uyari | alarm` |
+| `label_prints` | mağazada ürünün yazıcıya giden son ürün ve indirim etiketi: fiyat, üstü çizili fiyat, sayı | ürün başına en çok iki satır; ürün silinince gider, "Denemeyi bitir" dokunmaz (docs/05 §3 "Raftaki etiketler") |
 | `outbox`, `sync_state` | giden kutusu, senkron durumu (ETag, son çekim) | |
 
 ## 4. Dalgalar ve görevler

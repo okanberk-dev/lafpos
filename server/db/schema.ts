@@ -2,6 +2,8 @@ import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type { DegisimFisi } from '@shared/degisim';
 import type { Dil } from '@shared/dil';
+import type { EtiketTuru } from '@shared/etiket';
+import type { EskiFiyatKaynagi } from '@shared/etiket-ekrani';
 import type { Role } from '@shared/permissions';
 import type { Permission } from '@shared/permissions';
 import type { OrderTotals } from '@shared/order-calc';
@@ -1376,4 +1378,30 @@ export const exchanges = sqliteTable(
     index('exchanges_order_idx').on(t.orderId),
     index('exchanges_day_idx').on(t.dayId),
   ],
+);
+
+// ─── Raftaki etiketler (mağaza) ─────────────────────────────────────────────
+
+/**
+ * Ürünün yazıcıya gönderilen son etiketi, türüyle ayrı (yalnız etiket basımı açık mağaza; server/services/etiket-raf.ts):
+ * indirim etiketi rafa takılınca ürün etiketi altında kalır. `price` ve `oldPrice` etikette basılı tutarlardır (alt birim tam
+ * sayı), `oldSource` üstü çizili fiyatın nereden geldiği (panelin liste fiyatı ya da ürünün son etiketi), `copies` o etiketten
+ * giden sayı, `at` bu tutarlarla ilk basıldığı an. `copies` 0: temel satırı, AsilPOS'tan basılmadı, rafta o günün fiyatı duruyor sayılır (`userId` boş).
+ * "Denemeyi bitir" silmez: kâğıt etiket rafta kalır. Kafede hiç satır yok
+ */
+export const labelPrints = sqliteTable(
+  'label_prints',
+  {
+    productId: text('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    tur: text('tur').$type<EtiketTuru>().notNull(),
+    price: integer('price').notNull(),
+    oldPrice: integer('old_price'),
+    oldSource: text('old_source').$type<EskiFiyatKaynagi>(),
+    copies: integer('copies').notNull(),
+    userId: text('user_id'),
+    at: integer('at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.productId, t.tur] })],
 );
