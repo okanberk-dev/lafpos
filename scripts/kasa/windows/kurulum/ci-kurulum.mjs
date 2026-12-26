@@ -197,6 +197,104 @@ const KOD_KURULUM_SURUYOR = 6;
 const KOD_MENU_KIPI = 7;
 /** Kurulumların ortak kilidi (asilpos.nsi KILIT, web-kurucu.ps1): aynı anda tek kurulum */
 const KURULUM_KILIDI = 'Global\\AsilPOS-Kurulum';
+/** Kurulum kilidini başka bir süreçte tutar (süren bir kurulum gibi); dönen işlev kilidi bırakır */
+async function kilitTut() {
+  const kilitSureci = spawn(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `$m = New-Object System.Threading.Mutex($false, '${KURULUM_KILIDI}'); try { $bende = $m.WaitOne(30000) } catch [System.Threading.AbandonedMutexException] { $bende = $true }; if (-not $bende) { exit 3 }; [Console]::Out.WriteLine('kilit-tutuluyor'); [Console]::Out.Flush(); Start-Sleep -Seconds 900`,
+    ],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  let kilitCikti = '';
+  kilitSureci.stdout.on('data', (d) => (kilitCikti += d));
+  await until('kurulum kilidi tutulamadı', () => (kilitCikti.includes('kilit-tutuluyor') ? true : kilitSureci.exitCode != null ? fail(`kilidi tutan süreç ${kilitSureci.exitCode} koduyla bitti`) : null), 90_000, 500);
+  return async () => {
+    kilitSureci.kill();
+    await until('kilidi tutan süreç kapanmadı', () => (kilitSureci.exitCode != null || kilitSureci.signalCode != null ? true : null), 30_000, 500);
+  };
+}
+
+/** Kasanın dili (server/lib/surum.ts writeProfilSeviyesi): bekçi, kısayollar ve iki kurulum buradan okur */
+const PROFIL = join(HOME, 'guncelleme', 'profil.json');
+const DIL_DOSYASI = join(INSTALL, 'app', 'dil.txt');
+const PROFIL_EN = `${JSON.stringify({ seviye: 1, dil: 'en', at: '2026-12-26T08:00:00.000Z' })}\n`;
+const profilYaz = (icerik) => {
+  if (icerik == null) return rmSync(PROFIL, { force: true });
+  mkdirSync(dirname(PROFIL), { recursive: true });
+  writeFileSync(PROFIL, icerik);
+};
+
+/**
+ * Bir programı penceresiyle (sessiz değil) açar, penceresindeki yazıları okur, pencereyi kapatır ve bitmesini bekler:
+ * `{ metin, kod }`. Yazılar `beklenen`i taşıyana dek en çok 60 sn
+ */
+async function pencereOku(label, exe, args, beklenen) {
+  const child = spawn(exe, args, { stdio: 'ignore', windowsVerbatimArguments: true });
+  let bitti = false;
+  child.on('exit', () => (bitti = true));
+  child.on('error', (e) => fail(`${label}: ${exe} açılamadı (${e.message})`));
+  let metin = '';
+  await until(
+    `${label}: pencerede ${beklenen} yok`,
+    () => {
+      if (bitti) fail(`${label}: pencere göstermeden ${child.exitCode} koduyla bitti (son okunan: ${metin})`);
+      metin = (ps('pencere', ['-Surec', String(child.pid)]) ?? []).join(' | ');
+      return beklenen.test(metin) ? true : null;
+    },
+    60_000,
+    500,
+  );
+  for (let i = 0; i < 20 && !bitti; i++) {
+    ps('pencere', ['-Surec', String(child.pid), '-Duzgun']);
+    await sleep(500);
+  }
+  if (!bitti) {
+    child.kill();
+    fail(`${label}: pencere kapanmadı (${metin})`);
+  }
+  return { metin, kod: child.exitCode };
+}
+
+/** Bir PowerShell ya da cmd betiğini çalıştırır, girdisine `girdi`yi yazar: `{ cikti, kod }` (ekrana da basar) */
+function ciktiOku(komut, args, { girdi = '', env = {} } = {}) {
+  return new Promise((done) => {
+    const child = spawn(komut, args, { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...env } });
+    const parca = [];
+    child.stdout.on('data', (d) => parca.push(d));
+    const timer = setTimeout(() => child.kill(), 180_000);
+    child.on('error', (e) => done({ cikti: e.message, kod: null }));
+    child.on('close', (kod) => {
+      clearTimeout(timer);
+      const cikti = Buffer.concat(parca).toString('utf8');
+      console.log(cikti.trim().replace(/^/gm, '    '));
+      done({ cikti, kod });
+    });
+    child.stdin.end(girdi);
+  });
+}
+
+/** Menüdeki adlar (kaldırma kısayolu dışında), sıralı */
+const menuAdlari = () => readdirSync(MENU).filter((f) => !f.includes('kaldır')).sort();
+const MENU_EN = ['AsilPOS (in browser).url', 'AsilPOS Kasa.lnk', 'AsilPOS settings.lnk', 'Restart server.lnk', 'Server log.lnk', 'Setup notes.lnk', 'Till preparation.lnk'];
+const MENU_TR = ['AsilPOS (tarayıcıda).url', 'AsilPOS Kasa.lnk', 'AsilPOS ayarları.lnk', 'Kasa hazırlığı.lnk', 'Kurulum notları.lnk', 'Sunucu günlüğü.lnk', 'Sunucuyu yeniden başlat.lnk'].sort();
+/** Çalışan kasada profil kaydı değişince bekçi yeniden başlamadan dili alır: dil.txt, kısayolların adları */
+async function dilDegisti(label, icerik, ingilizce) {
+  const once = marker()?.at;
+  const surecler = () => JSON.stringify(ps('sunucu', ['-Klasor', INSTALL]).map((p) => p.pid).sort());
+  const acilis = surecler();
+  profilYaz(icerik);
+  await until(`${label}: bekçi dili almadı`, () => (existsSync(DIL_DOSYASI) === ingilizce && marker()?.at !== once && marker()?.ok === true ? true : null), 90_000);
+  const adlar = menuAdlari();
+  if (JSON.stringify(adlar) !== JSON.stringify(ingilizce ? MENU_EN : MENU_TR)) fail(`${label}: Başlat menüsü beklenmedik: ${adlar.join(', ')}`);
+  checkLinks(ps('kisayollar'), label);
+  if ((await health())?.build !== BU_DERLEME || surecler() !== acilis) fail(`${label}: sunucu yeniden başladı ya da açık değil`);
+  console.log(`  ${label}: ${adlar.join(', ')}`);
+}
+
 /** Menünün kaynağı (server/lib/surum.ts writeMenuKipi): kurulum dosyası kasanın kipini buradan okur */
 const MENU_KIPI = join(HOME, 'guncelleme', 'menu-kipi.json');
 /** Kurulumun güncelleme isteği (asilpos.nsi, bekci.mjs takeRequest) */
@@ -1083,6 +1181,54 @@ ps('kapat');
 ps('bekci-kapat');
 checkUninstalled('önceki sürümün kaldırıcısı');
 
+step('F1b. Kurulumların dili: boş bilgisayarda Windows, kasanın kaydı varsa onun dili; okunamazsa Türkçe (kilit tutulurken: hiçbir şey kurulmaz)');
+// İki kurulum da kilidi görünce iletisini gösterip çıkar: dil seçimi gerçek Windows'ta, kurulum yapmadan görünür. CI
+// Windows'unun dili İngilizce. Program klasörü F1'de kalktı; veri klasörü duruyor (boş bilgisayar için kenara alınır)
+{
+  const birak = await kilitTut();
+  // Virüs taraması klasörü bir an tutabilir: taşıma yeniden denenir
+  const tasi = (a, b) =>
+    until(
+      `${a} taşınamadı`,
+      () => {
+        try {
+          renameSync(a, b);
+          return true;
+        } catch {
+          return null;
+        }
+      },
+      30_000,
+      1000,
+    );
+  const KENAR = `${HOME}-f1b`;
+  const kurucuF1b = join(KANAL, 'AsilPOS-Kur.cmd');
+  const TR_ILETI = /Bu bilgisayarda başka bir AsilPOS kurulumu sürüyor/;
+  const EN_ILETI = /Another AsilPOS setup is running on this computer/;
+  try {
+    for (const [ad, hazirla, ileti] of [
+      ['boş bilgisayar, İngilizce Windows', () => tasi(HOME, KENAR), EN_ILETI],
+      ['kasanın verisi var, dil kaydı yok', () => tasi(KENAR, HOME), TR_ILETI],
+      ['dil kaydı İngilizce', () => profilYaz(PROFIL_EN), EN_ILETI],
+      ['dil kaydı yarım', () => profilYaz(PROFIL_EN.slice(0, 20)), TR_ILETI],
+      ['dil kaydı boş', () => profilYaz(''), TR_ILETI],
+      ['dil alanı olmayan eski kayıt', () => profilYaz('{"seviye":1,"at":"2026-12-01T08:00:00.000Z"}\n'), TR_ILETI],
+    ]) {
+      await hazirla();
+      const exe = await pencereOku(`${ad}: kurulum dosyası`, BU_EXE, [], ileti);
+      if (exe.kod !== KOD_KURULUM_SURUYOR) fail(`${ad}: kurulum dosyası ${exe.kod} koduyla bitti, beklenen ${KOD_KURULUM_SURUYOR}`);
+      const web = await ciktiOku('cmd.exe', ['/d', '/c', kurucuF1b], { env: { ASILPOS_KUR_SESSIZ: '1' } });
+      if (web.kod !== 1 || !ileti.test(web.cikti)) fail(`${ad}: siteden kurulum ${web.kod} koduyla bitti, ileti: ${web.cikti}`);
+      if (existsSync(INSTALL)) fail(`${ad}: kilit tutulurken kurulum klasörü oluştu`);
+      console.log(`  ${ad}: ${exe.metin}`);
+    }
+  } finally {
+    if (existsSync(KENAR)) renameSync(KENAR, HOME);
+    profilYaz(null);
+    await birak();
+  }
+}
+
 step(`F2. Bu derlemenin kurulum dosyası (derleme ${BU_DERLEME})`);
 // Kanal ve otomatik güncelleme kapalı: karşılaştırma sürerken başka sürüm kurulmasın
 setEnv(['ASILPOS_GUNCELLEME_KANAL', 'ASILPOS_GUNCELLEME'], ['ASILPOS_GUNCELLEME=kapali']);
@@ -1147,6 +1293,31 @@ await until(
   120_000,
 );
 console.log('  üstüne kurulum işaret bırakmadı; kasa bekçisi kullanıcı bölümünü uyguladı ve bildirdi');
+step('F2d. Kasanın dili sonradan gelir (kurulum kodunun yanıtı): kısayollar, açılış penceresi ve kaldırıcı İngilizce; kayıt bozulunca Türkçe');
+await dilDegisti('İngilizce kasa', PROFIL_EN, true);
+if (!readFileSync(join(INSTALL, 'app', 'README-EN.txt'), 'utf8').includes('WHAT WAS INSTALLED')) fail('kurulum notlarının İngilizcesi okunamadı');
+// Kaldırıcının penceresi (onay sayfası) kasanın dilinde; kapatınca hiçbir şey silinmez
+const kaldirF2d = await pencereOku('İngilizce kaldırıcı', join(INSTALL, 'Kaldir.exe'), [`_?=${INSTALL}`], /Remove AsilPOS|Uninstall AsilPOS/);
+if (/Kaldır|kaldır/.test(kaldirF2d.metin)) fail(`İngilizce kaldırıcıda Türkçe söz: ${kaldirF2d.metin}`);
+console.log(`  kaldırıcı: ${kaldirF2d.metin}`);
+// Açılış penceresi: kasa penceresi ve bekçi kapalı, adres yanıtsız; pencere önce hazırlanıyor, 20 sn sonra bekliyor der
+ps('kapat', ['-Duzgun']);
+ps('bekci-kapat');
+kasaAc({ ASILPOS_URL: 'http://127.0.0.1:4999/' });
+await sleep(8000);
+ekran('acilis-penceresi-ingilizce');
+await sleep(18_000);
+ekran('acilis-penceresi-ingilizce-bekliyor');
+ps('bekci-kapat');
+if (/acilis penceresi hatasi/.test(kasaGunlugu())) fail(`açılış penceresinde hata:\n${tail(KASA_GUNLUGU, 30)}`);
+await dilDegisti('kayıt yarım yazılmış', PROFIL_EN.slice(0, 20), false);
+profilYaz(null);
+// Kaldırıcı açık kasa penceresini ve bekçiyi kapatsın diye ikisi yeniden açılır
+const tF2d = Date.now();
+kasaAc();
+await waitSayfa(tF2d, () => true, 'dil denemesinden sonra kasa penceresi açılmadı', 180_000);
+await until('dil denemesinden sonra bekçi açılmadı', () => (bekciler().length ? true : null), 60_000);
+
 // Bu sürümün kaldırıcısı kasa penceresini ve bekçiyi de kapatır; kasa bilgisayarı modunu önceki hâline döndürür
 kaldir();
 await sleep(3000);
@@ -1338,28 +1509,15 @@ step('F5d. Başka bir kurulum sürerken ve kasa bu sürümün bilmediği menü k
 // Aynı anda tek kurulum (asilpos.nsi .onInit): kilidi başka bir süreç tutarken kurulum dosyası hiçbir şeye dokunmadan
 // çıkar. Kilidi burada bir PowerShell süreci tutar (siteden kurulumun aldığı gibi); süreç kapanınca kilit bırakılır
 const onceF5d = kurulumOncesi('F5d');
-const kilitSureci = spawn(
-  'powershell.exe',
-  [
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    `$m = New-Object System.Threading.Mutex($false, '${KURULUM_KILIDI}'); try { $bende = $m.WaitOne(30000) } catch [System.Threading.AbandonedMutexException] { $bende = $true }; if (-not $bende) { exit 3 }; [Console]::Out.WriteLine('kilit-tutuluyor'); [Console]::Out.Flush(); Start-Sleep -Seconds 900`,
-  ],
-  { stdio: ['ignore', 'pipe', 'inherit'] },
-);
-let kilitCikti = '';
-kilitSureci.stdout.on('data', (d) => (kilitCikti += d));
+const birakF5d = await kilitTut();
 try {
-  await until('kurulum kilidi tutulamadı', () => (kilitCikti.includes('kilit-tutuluyor') ? true : kilitSureci.exitCode != null ? fail(`kilidi tutan süreç ${kilitSureci.exitCode} koduyla bitti`) : null), 90_000, 500);
   const kodKilit = kurKod(BU_EXE);
   if (kodKilit !== KOD_KURULUM_SURUYOR) fail(`başka kurulum sürerken sessiz kurulum dosyası ${kodKilit} koduyla bitti, beklenen ${KOD_KURULUM_SURUYOR}`);
   await kurmadi('başka kurulum sürerken kurulum dosyası', onceF5d);
   console.log(`  kilit tutulurken kurulum dosyası ${kodKilit} koduyla çıktı; sunucu ve görev yerinde`);
 } finally {
-  kilitSureci.kill();
+  await birakF5d();
 }
-await until('kilidi tutan süreç kapanmadı', () => (kilitSureci.exitCode != null || kilitSureci.signalCode != null ? true : null), 30_000, 500);
 
 // Menünün kaynağı (MO-51a, asilpos.nsi .onInit): kasa bu kurulum dosyasının bilmediği bir kipteyse, ya da bildiği kipte
 // ama kayıttaki kip seviyesi dosyanınkinden yüksekse kurulmaz (eski sürüm panelden gelen ürünleri yerel sanardı). Kip
@@ -1453,6 +1611,17 @@ if (hataF7.length) fail(`kasa bekçisinin uyarı sesleri denetimi hata verdi:\n$
 console.log(`  kartta ${kartF7.durum}${kartF7.neden ? ` (${kartF7.neden})` : ''}; bekçi dakikada bir denetliyor, hata yok`);
 const kaldirici = join(INSTALL, 'LafPOS-Kaldir.ps1'); // eski-ad: siteden kurulumun kaldırıcısı
 if (!existsSync(kaldirici)) fail(`siteden kurulumun kaldırıcısı yok: ${kaldirici}`);
+// Kaldırıcının sorusu kasanın dilinde; Hayır (H, N) yanıtında hiçbir şey silinmez
+for (const [ad, icerik, soru] of [
+  ['İngilizce kasa', PROFIL_EN, 'Remove AsilPOS from this computer? The data isn\'t deleted. (Y/N)'],
+  ['Türkçe kasa', null, 'AsilPOS bu bilgisayardan kaldırılsın mı? Veriler silinmez. (E/H)'],
+]) {
+  await dilDegisti(ad, icerik, icerik != null);
+  const komut = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '${kaldirici}'`;
+  const r = await ciktiOku('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', komut], { girdi: 'N\r\n' });
+  if (!r.cikti.includes(soru)) fail(`${ad}: kaldırıcının sorusu beklenmedik: ${r.cikti}`);
+  if (!taskExists() || !existsSync(join(INSTALL, 'app', 'bekci.mjs'))) fail(`${ad}: Hayır yanıtına rağmen kaldırıcı sildi`);
+}
 const rK = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', kaldirici, '-Sessiz'], { stdio: 'inherit', timeout: 300_000 });
 if (rK.status !== 0) fail(`siteden kurulumun kaldırıcısı ${rK.status} koduyla bitti`);
 await sleep(3000);

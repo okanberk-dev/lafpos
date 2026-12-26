@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ESKI_BEKCI_STDIN_ENV, ESKI_GUNCELLEME_DENEME_ENV, ESKI_URUN_ADI, KURULUM_KLASORU } from '@shared/eski-adlar';
-import { metinCiftleri, turkcesi } from './kurulum-metni';
+import { metinCiftleri, nsiDizeleri, nsiOnInitCiftleri, nsiTurkcesi, turkcesi } from './kurulum-metni';
 
 /**
  * Kasa bilgisayarının kendi metinleri şubenin dilinde (docs/10-DIL.md §3 "Kişiden önce çizilenler"): Başlat menüsünün adları
@@ -414,5 +414,60 @@ describe('siteden kurulum ve kaldırıcısı (web-kurucu.ps1, web-kaldir.ps1)', 
     expect(kaldirici).toContain("'Remove AsilPOS from this computer? The data isn''t deleted. (Y/N)'");
     expect(kaldirici).toContain("if ($cevap -notmatch '^\\s*[eEyY]') { exit }");
     expect(kod(kaldirici).match(/Read-Host/g)).toHaveLength(2);
+  });
+});
+
+describe('kurulum dosyası (asilpos.nsi)', () => {
+  const nsi = read(`${K}asilpos.nsi`);
+  const arasi = (a: string, b: string) => nsi.slice(nsi.indexOf(a), nsi.indexOf(b, nsi.indexOf(a)));
+
+  it('iki dil, Türkçe ilk; her ileti iki dilde, kullanılan her dize tanımlı', () => {
+    expect([...nsi.matchAll(/^!insertmacro MUI_LANGUAGE "(\w+)"$/gm)].map((m) => m[1])).toEqual(['Turkish', 'English']);
+    // Dil penceresi yok
+    expect(nsi).not.toMatch(/MUI_LANGDLL|LangDLL::/);
+    const { tr, en } = nsiDizeleri(nsi);
+    expect([...en.keys()]).toEqual([...tr.keys()]);
+    const kullanilan = new Set([...nsi.replace(/^LangString .*$/gm, '').matchAll(/\$\((\w+)\)/g)].map((m) => m[1]!));
+    expect([...kullanilan].sort()).toEqual([...tr.keys()].sort());
+    const degerler = (s: string) => (s.match(/\$\{\w+\}|\$[0-9A-Z]\w*|\$\\r\$\\n/g) ?? []).sort();
+    for (const [ad, x] of en) {
+      expect(x, ad).not.toMatch(TURKCE);
+      expect(x, ad).not.toMatch(/'|\b(pavo|caf[eé]|kafe|kasada|yazarkasa)\b/i);
+      // Aynı değerler (kod, dosya, sürüm) ve satır başları
+      expect(degerler(x), ad).toEqual(degerler(tr.get(ad)!));
+    }
+    // .onInit dil tablosu yeniden seçilmeden çalışır: beş iletisi $DIL'e bakar, aynı simge ve sessiz yanıt
+    const cift = nsiOnInitCiftleri(arasi('Function .onInit', 'FunctionEnd'));
+    expect(cift).toHaveLength(5);
+    for (const [t, e] of cift) {
+      expect(e).not.toMatch(TURKCE);
+      expect(e.replace(/"[^"]*"/, '""')).toBe(t.replace(/"[^"]*"/, '""'));
+      expect(degerler(e.replace('/SD IDOK', ''))).toEqual(degerler(t.replace('/SD IDOK', '')));
+    }
+    expect(arasi('Function .onInit', 'FunctionEnd')).not.toMatch(/\$\(\w+\)/);
+  });
+
+  it('Türkçe hâli harfi harfine: sayı ve sıra aynı; ekranda görünen Türkçe söz yalnız tabloda', () => {
+    const duz = nsiTurkcesi(nsi);
+    expect(duz.match(/MessageBox /g)).toHaveLength(11);
+    expect(duz.match(/DetailPrint "/g)).toHaveLength(13);
+    expect(duz.match(/^\s*Abort "/gm)).toHaveLength(3);
+    expect(nsi.match(/(MessageBox [A-Z_|]+|DetailPrint|^\s*Abort) "\$\(\w+\)"/gm)).toHaveLength(6 + 13 + 3);
+  });
+
+  it('dil .onInit\'in başında seçilir: önce kasanın kaydı, boş bilgisayarda Windows; yeni soru, bekleme ve çıkış kodu yok', () => {
+    expect(arasi('Function .onInit', 'FunctionEnd')).toMatch(/^Function \.onInit\n {2}Call DilSec\n/);
+    const f = arasi('Function DilSec', 'FunctionEnd');
+    for (const t of ['MessageBox', 'Sleep', 'nsExec', 'Abort', 'SetErrorLevel', 'Quit']) expect(f, t).not.toContain(t);
+    const sira = ['StrCpy $DIL "tr"', 'app\\dil.txt" r', 'guncelleme\\profil.json" r', `'"dil":"en"'`, '${IfNot} ${FileExists} "$PROGRAMFILES64', '${AndIfNot} ${FileExists} "$APPDATA', 'GetUserDefaultUILanguage', 'StrCpy $LANGUAGE ${LANG_ENGLISH}', 'StrCpy $LANGUAGE ${LANG_TURKISH}'].map((x) => f.indexOf(x));
+    expect(sira.every((i) => i >= 0), JSON.stringify(sira)).toBe(true);
+    expect(sira).toEqual([...sira].sort((a, b) => a - b));
+    // Aranan metin sunucunun yazdığı biçim ve uzunluk
+    expect(EN).toContain('"dil":"en"');
+    expect('"dil":"en"').toHaveLength(10);
+    expect(f).toContain('StrCpy $3 $1 10 $2');
+    const kaldir = arasi('Function un.onInit', 'FunctionEnd');
+    expect(kaldir.indexOf('StrCpy $LANGUAGE ${LANG_TURKISH}')).toBeLessThan(kaldir.indexOf('StrCpy $LANGUAGE ${LANG_ENGLISH}'));
+    expect(kaldir).toContain('FileOpen $9 "$INSTDIR\\app\\dil.txt" r');
   });
 });

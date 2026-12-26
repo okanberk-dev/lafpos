@@ -6,6 +6,7 @@ import { tr } from '@shared/dil';
 import { gerekenProfilSeviyesi, PROFIL_SEVIYESI, profilEngeli, profilEngeliNotu, profilOku, profilSeviyesi, type SubeProfili, VARSAYILAN_PROFIL } from '@shared/profil';
 import { type DonusKasasi, donusDenetimleri, donusEngeli, kalmaEngeli, type SurumKaydi, surumListesiOku, uzaktanSurumBilgisi } from '@shared/surum-donusu';
 import { type Harness, startApp } from './harness';
+import { nsiTurkcesi } from './kurulum-metni';
 
 /**
  * Profil seviyesi (KP-4 ikinci parça; docs/03-ENTEGRASYON.md §4f "Şube profilini bilmeyen sürüme inilmez"): profili
@@ -289,7 +290,7 @@ describe('Merkez: profili uygulayamayan son sürüm dükkâna gönderilmez', () 
 
 describe('kurulum dosyaları da sorar', () => {
   it('asilpos.nsi: derleme profil seviyesini alır, veri klasöründeki kaydı okur, düşük seviyede kurmadan çıkar (menü kipinden sonra)', () => {
-    const nsi = read('scripts/kasa/windows/kurulum/asilpos.nsi');
+    const nsi = nsiTurkcesi(read('scripts/kasa/windows/kurulum/asilpos.nsi'));
     expect(nsi).toContain('!ifndef PROFIL_SEVIYESI');
     expect(nsi).toContain('!define KOD_PROFIL 8');
     expect(nsi).toContain('${If} ${FileExists} "$DATA\\guncelleme\\profil.json"');

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { MENU_KIP_SEVIYESI, MENU_KIPLERI, UYGULANAN_KIPLER } from '@shared/panel-menu';
 import { bilinmeyenKipler, gerekenKipler, kipEngeliNotu, kipListesi, kipSeviyesi } from '@shared/menu-kipi-uyumu';
 import { type Harness, startApp } from './harness';
+import { nsiTurkcesi } from './kurulum-metni';
 import { kalem, PANEL_ADRESI, type SahteMenuPaneli, sahteMenuPaneli } from './sahte-panel-menu';
 
 /**
@@ -256,7 +257,7 @@ describe('Merkez: kipi bilmeyen son sürüm dükkâna gönderilmez', () => {
 
 describe('kurulum dosyaları da sorar', () => {
   it('asilpos.nsi: derleme kip listesini alır, veri klasöründeki kaydı okur, bilinmeyen kipte kurmadan çıkar', () => {
-    const nsi = read('scripts/kasa/windows/kurulum/asilpos.nsi');
+    const nsi = nsiTurkcesi(read('scripts/kasa/windows/kurulum/asilpos.nsi'));
     expect(nsi).toContain('!ifndef MENU_KIPLERI');
     expect(nsi).toContain('!define KOD_MENU_KIPI 7');
     expect(nsi).toContain(`$DATA\\guncelleme\\menu-kipi.json`);
