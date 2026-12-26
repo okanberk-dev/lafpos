@@ -10,6 +10,7 @@ import type { ProductDTO } from '@shared/types';
 import { menudenKaldirildi } from '@shared/urun-kaynagi';
 import { EtiketOnizlemesi, EtiketResimleri } from '@/components/etiket/EtiketResmi';
 import { EtiketSatirlari, IndirimNotu, satirinEtiketleri, type UrunBilgisi } from '@/components/etiket/EtiketSatirlari';
+import { IcerikKarti } from '@/components/etiket/IcerikKarti';
 import { ETIKET_DURUM_KEY, IsKarti, YarimUyarisi } from '@/components/etiket/IsKarti';
 import { denemeSozu, hazirlikSozu, useEtiketT } from '@/components/etiket/metin';
 import { UrunEkle } from '@/components/etiket/UrunEkle';
@@ -417,6 +418,7 @@ export default function EtiketPage() {
             <div ref={yaziciAlani} tabIndex={-1} className="scroll-mt-4 outline-none">
               <YaziciKarti ekran={ekran} ayarlar={ayarlar} etiket={etiketler[0] ?? null} />
             </div>
+            {ayarlar && <IcerikKarti ekran={ekran} secili={kayit} />}
           </div>
         </div>
         {!genis && serit}

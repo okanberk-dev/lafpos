@@ -68,7 +68,7 @@ const SKU_ARASI = 2;
 
 export type KutuTuru = 'magaza' | 'ad' | 'nitelik' | 'eski' | 'rozet' | 'tasarruf' | 'fiyat' | 'barkod' | 'kod' | 'sku';
 /** Yer kalmayınca etiketten düşen parçalar, düşme sırasıyla; stok kodu yalnız hanelerin yanına sığmazsa */
-const DUSENLER = ['sku', 'magaza', 'tasarruf', 'rozet', 'nitelik'] as const;
+export const DUSENLER = ['sku', 'magaza', 'tasarruf', 'rozet', 'nitelik'] as const;
 export type DusenParca = (typeof DUSENLER)[number];
 
 interface Yazi {
