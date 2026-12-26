@@ -265,9 +265,10 @@ async function redler(id: string) {
 }
 
 describe('Türkiye kasası (profilsiz): özette görüntü yok, kodlu komutu reddeder', () => {
-  it('yönetim özetinde `vergi` alanı yok', async () => {
+  it('yönetim özetinde `vergi` ve `para` alanları yok', async () => {
     const { kontrolDurumu } = await import('../server/sync/kontrol');
     expect('vergi' in kontrolDurumu()).toBe(false);
+    expect('para' in kontrolDurumu()).toBe(false);
   });
 
   it('imzalı kodlu komut (bulut göndermez; yine de gelirse) uygulanmaz, ileti nedenini söyler; ürün yazılmaz', async () => {
@@ -286,6 +287,8 @@ describe('Kenya kasası (B %16, C %0, A muaf): Uzaktan\'dan %16 ve muaf ürün',
   it('yönetim özeti profilin vergi bölümünü taşır (Uzaktan\'ın görüntüsü)', async () => {
     const { kontrolDurumu } = await import('../server/sync/kontrol');
     expect(kontrolDurumu().vergi).toEqual(KE_VERGI);
+    // K2-04: bulut bekleyen işlemin tutarını bu para biçimiyle yazar
+    expect(kontrolDurumu().para).toEqual({ paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 });
   });
 
   it('%16 (B), sıfır oranlı (C) ve muaf (A) ürün eklenir; kod ürüne yazılır, açılış verisinde görünür', async () => {

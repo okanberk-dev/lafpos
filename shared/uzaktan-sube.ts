@@ -12,7 +12,8 @@
  */
 import { cevir, type Degerler, type Dil, type DilAnahtari } from './dil/index.js';
 import type { SubeGunu } from './gun-durumu.js';
-import { paraBicimi, type ParaProfili, VARSAYILAN_PARA } from './money.js';
+import type { OzetParasi } from './kontrol.js';
+import { paraBicimi, type ParaProfili, tamBirimMi, VARSAYILAN_PARA } from './money.js';
 
 /** "Tümü" seçimi: dükkân başlığında (`x-laf-dukkan`) ve adreste (`?sube=tumu`). Kurulum kimliği kalıbına uymaz (24 onaltılık) */
 import type { GerideKalma } from './surum-geride.js';
@@ -70,6 +71,19 @@ export function subeParasi(profil: unknown): ParaProfili | null {
 export function subeTutari(k: number, para: ParaProfili): string {
   const b = paraBicimi(para);
   return b.paraBirimi === para.paraBirimi ? b.tl(k) : `${para.paraBirimi}\u00a0${b.tlPlain(k)}`;
+}
+
+/**
+ * Uzaktan işleminin metnindeki tutar (shared/kontrol.ts `komutOzeti`) şubenin para birimiyle: "KES 5,260 → 5,300"; tam birim
+ * olmayan tutar (kasanın reddettiği) yuvarlanmadan iki ondalıkla ("KES 52.60"). Türk lirasında ve para birimini bildirmeyen
+ * şubede yok: metin bugünkü "400 → 450 ₺" (`LIRA_OZETI`)
+ */
+export function subeOzetParasi(profil: unknown): OzetParasi | undefined {
+  const para = subeParasi(profil);
+  if (!para) return undefined;
+  const b = paraBicimi(para);
+  const on = b.paraBirimi === para.paraBirimi ? `${b.simge}${b.ara}` : `${para.paraBirimi}\u00a0`;
+  return { sayi: (k) => (tamBirimMi(k, b.kesir) ? b.tlPlain(k) : b.tlKesinPlain(k)), yaz: (m) => `${on}${m}` };
 }
 
 /** `GET /api/uzaktan/tumu` satırı: bir şube (dükkân) */
