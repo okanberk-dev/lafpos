@@ -166,6 +166,7 @@ Son güncelleme: 26 Aralık 2026 (0.123.0'a kadar her şey ana dalda, #464).
      Enter'ı pencereyi ve yetkili onayını onaylamaz.
   2. Sesin duyulduğu: kasiyer ekrana bakmadan okutmayı sürdürürken pencerenin açıldığını fark ediyor mu.
   3. Fiş yazıcısında ve hediye fişinde elle yazılan fiyatlı satır.
+- **PR'da: etikette nelerin yazacağı seçilir (dal `etiket-icerigi`, göç yok).**
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dilimi:** açılış ve kurulum (yukarıda). `docs/10-DIL.md`.
   2. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
