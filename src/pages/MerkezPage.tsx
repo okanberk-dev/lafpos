@@ -428,7 +428,7 @@ function ShopRow({ row, selected, onToggle, onOpen, readOnly }: { row: Row; sele
               Kuruldu 22:41 · sürüm … / Kurulamadı: …); yoksa güncelleme durumu: Güncel / Kasada seçim bekliyor / Sorun çıktı */}
           {row.gonderim ? (
             <Badge tone={row.gonderim.ton} title={sunucuMetni(dil, row.guncelleme?.mesaj) ?? undefined} className="max-w-full whitespace-normal">
-              {gonderimEtiketi(row.gonderim.etiket, dil)}
+              {gonderimEtiketi(row.gonderim.etiket, dil, row.guncelleme?.mesaj)}
             </Badge>
           ) : row.guncelleme && (
             <Badge tone={updateTone(row.guncelleme.durum)} title={sunucuMetni(dil, row.guncelleme.mesaj)}>
@@ -557,7 +557,8 @@ function Merkez() {
               )
             }
           >
-            {d.enYeni.not ? `${d.enYeni.not} · ` : ''}
+            {/* Sürüm notu kişilerin yazdığı Türkçe metin: İngilizcede yalnız sürüm (kasadaki Güncelleme kartı gibi) */}
+            {dil === 'tr' && d.enYeni.not ? `${d.enYeni.not} · ` : ''}
             {t('merkez.henuzGonderilmedi', { sayi: waiting.length })}
           </Notice>
         )}

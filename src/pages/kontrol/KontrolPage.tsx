@@ -11,7 +11,8 @@ import { Stage } from '@/components/ui/Stage';
 import { ApiError } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { type Dil, HesapDilinde, useDilDegeri, useHesapDili, useHesapT, useT } from '@/lib/dil';
+import { type Dil, HesapDilinde, useDilDegeri, useHesapDili, useHesapT } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { DENEME_YERI, DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, komutIptal, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
@@ -88,7 +89,7 @@ export default function KontrolPage() {
   const now = useTick(30_000);
   const p = q.data;
   const rol = p?.ben.rol;
-  const t = useT();
+  const t = useUzaktanT();
   const hesapT = useHesapT();
   const dil = useDilDegeri();
   const hesapDili = useHesapDili();
@@ -407,7 +408,7 @@ export default function KontrolPage() {
 
 /** Sayfanın başı: dükkân, kasanın son görülmesi ve sürümü, uzaktan yönetimin kasadaki anahtarı, teslim süresi */
 function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; dukkan: string; now: number; coklu: boolean; gun: TumuSube | undefined }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const kasa = panel.kasa;
   const durum = gecerliDurum(panel.durum);

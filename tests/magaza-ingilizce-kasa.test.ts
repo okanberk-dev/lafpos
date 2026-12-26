@@ -189,7 +189,7 @@ describe('sunucunun metinleri', () => {
 });
 
 /** `fmtDateTime` (Türkçe biçim) yalnız burada kullanılır: ortak biçim, Türkçe destek metni, Türkçe kasa kâğıtları; açılış ekranı Uzaktan'ın diliminde */
-const TURKCE_TARIH = ['src/lib/rapor-bicim.ts', 'src/lib/print.tsx', 'src/pages/admin/HataKaydiAdmin.tsx', 'src/pages/cash/ZView.tsx', 'src/pages/RemoteLoginPage.tsx'];
+const TURKCE_TARIH = ['src/lib/rapor-bicim.ts', 'src/lib/print.tsx', 'src/pages/admin/HataKaydiAdmin.tsx', 'src/pages/cash/ZView.tsx'];
 
 describe('tarih ve büyük harf', () => {
   it('ekranlar tarihi seçili dilin biçimiyle yazar (tarihSaat); Türkçe biçim yalnız izinli dosyalarda', () => {

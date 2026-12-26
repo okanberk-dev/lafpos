@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { fmtDateTime } from '@shared/time';
 import { AcilisBekle } from '@/components/Acilis';
 import { AsilPosKaro } from '@/components/AsilPosLogo';
 import { DilSecimi } from '@/components/DilSecimi';
@@ -12,7 +11,8 @@ import { Notice } from '@/components/ui/misc';
 import { etkinDil } from '@shared/dil';
 import { ApiError, post, setToken } from '@/lib/api';
 import { girisTeklifiniGoster, useAuth } from '@/lib/auth';
-import { parcala, useT } from '@/lib/dil';
+import { parcala, useDilDegeri, useT } from '@/lib/dil';
+import { tarihSaat } from '@/lib/rapor-bicim';
 import { type RemoteSetup, remoteAutoEnters, remoteSetupQuery, remoteSetupReady } from '@/lib/remote';
 import { uyeHatasi } from '@/lib/uyeHatasi';
 
@@ -69,6 +69,7 @@ function SetupChecklist({ s }: { s: RemoteSetup }) {
  */
 export function RemoteLoginPage() {
   const t = useT();
+  const dil = useDilDegeri();
   const init = useAuth((s) => s.init);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -203,7 +204,7 @@ export function RemoteLoginPage() {
         {setup.data && !ready && <SetupChecklist s={setup.data} />}
         {ready && setup.data && !auto && !creating && !kodAdimi && (
           <p className="mt-3 text-xs text-muted">
-            {setup.data.snapshotAt ? t('uzakGiris.sonVeri', { tarih: fmtDateTime(setup.data.snapshotAt) }) : member ? t('uzakGiris.baglanmadi') : t('uzakGiris.veriYok')}
+            {setup.data.snapshotAt ? t('uzakGiris.sonVeri', { tarih: tarihSaat(setup.data.snapshotAt, dil) }) : member ? t('uzakGiris.baglanmadi') : t('uzakGiris.veriYok')}
           </p>
         )}
         {auto ? (

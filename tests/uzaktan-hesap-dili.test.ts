@@ -164,6 +164,29 @@ describe('bulut: üyenin dili', () => {
     expect((await call('POST', 'kontrol/uye', { token, body: { eposta: 'uc@ornek.test', rol: 'yonetici', subeler: null, dil: 'de' } })).status).toBe(400);
   });
 
+  it('kapsamı tek şube olan üyede `tekSube`: girişte, auth/me’de ve dil yazınca; sahipte, sınırsız, çok şubeli ve şubesiz üyede alan yok', async () => {
+    const h = kayit(OWNER).h;
+    const KAPSAMLAR: [string, object, boolean][] = [
+      ['tek@ornek.test', { rol: 'yonetici', subeler: ['sahil'] }, true],
+      ['iki-sube@ornek.test', { rol: 'yonetici', subeler: ['sahil', 'liman'] }, false],
+      ['subesiz@ornek.test', { rol: 'izleyici', subeler: [] }, false],
+      ['hepsi@ornek.test', { rol: 'yonetici' }, false],
+      // Sahip sınırlanmaz: kaydında şube dursa da
+      [OWNER, { subeler: ['sahil'] }, false],
+    ];
+    const eskiSahip = store.get(uyeKey(OWNER))!;
+    const bos = await me();
+    for (const [eposta, alanlar, tek] of KAPSAMLAR) {
+      store.set(uyeKey(eposta), JSON.stringify({ h, at: 1, ...alanlar }));
+      const beklenen = tek ? { ...bos, tekSube: true } : bos;
+      const g = await call<{ token: string; me: Record<string, unknown> }>('POST', 'uzaktan/giris', { body: { eposta, parola: PASSWORD } });
+      expect(g.body.me, eposta).toEqual(beklenen);
+      expect((await call('GET', 'auth/me', { token: g.body.token })).body, eposta).toEqual(beklenen);
+      expect((await call('POST', 'uzaktan/dil', { token: g.body.token, body: { dil: 'en' } })).body, eposta).toEqual({ ...beklenen, dil: 'en' });
+    }
+    store.set(uyeKey(OWNER), eskiSahip);
+  });
+
   it('ortak parolalı oturumda hesap yok: yazılmaz (403); örnek görünümde yazmadan döner', async () => {
     ortam({ ASILPOS_CLOUD_SECRET: SECRET, KV_REST_API_URL: 'https://redis.test', KV_REST_API_TOKEN: 't', ASILPOS_UZAKTAN_DEMO: '0', ASILPOS_UZAKTAN_PAROLA: 'ortak-parola-2026', ASILPOS_UZAKTAN_PAROLA_GEREKLI: '1' });
     const ortak = await call<{ token: string }>('POST', 'uzaktan/giris', { body: { parola: 'ortak-parola-2026' } });
@@ -265,6 +288,26 @@ describe('ekran: hesabın dili', () => {
     dil.uzaktanDiliniKur(null);
     expect(ekran()).toEqual(hepsi('tr'));
     expect([...depo.keys()].filter((k) => k.includes('pref'))).toEqual([]);
+  });
+
+  it('tek şubeyle sınırlı üye dil seçmediyse hesap ekranları da şubenin dilinde; seçtiyse kendi dili; sonraki kişiye geçmez', async () => {
+    sunucuMe.tekSube = true;
+    await gir(UYE_JETONU);
+    expect(ekran()).toEqual(hepsi('tr'));
+    kenya();
+    expect(ekran()).toEqual(hepsi('en'));
+    // Profilsiz (Türkçe) şube: bugünkü gibi
+    dil.uzaktanDiliniKur(null);
+    expect(ekran()).toEqual(hepsi('tr'));
+    kenya();
+    await auth.useAuth.getState().dilSec('tr');
+    expect(ekran()).toEqual(hepsi('tr'));
+    // Sonraki kişi tek şubeli değil: hesap ekranı Türkçe
+    auth.useAuth.getState().clear();
+    sunucuMe = { id: 'uzaktan', name: 'Patron (uzaktan)', role: 'patron', permissions: [] };
+    await gir(UYE_JETONU);
+    kenya();
+    expect(ekran()).toEqual(hepsi('en', 'tr'));
   });
 
   it('Hesabım’daki seçim hesaba yazılır ve hemen uygulanır; kasanın ucuna gidilmez', async () => {

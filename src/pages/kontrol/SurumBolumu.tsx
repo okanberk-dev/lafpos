@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { KomutIstegi, KomutTuru, KontrolPaneli } from '@shared/kontrol';
+import { kapiAcik } from '@shared/profil-ekranlari';
 import { donusOnayi, kalmaOnayi, sabitAciklamasi, SurumSecimi, type SurumSecenegi } from '@/components/admin/SurumSecimi';
 import { Button } from '@/components/ui/Button';
 import { confirmDialog } from '@/components/ui/Confirm';
@@ -9,7 +10,8 @@ import { errorMessage, post } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { HesapDilinde, parcala, useHesapDili, useHesapT } from '@/lib/dil';
 import { useTick } from '@/lib/hooks';
-import { sunucuMetni } from '@/lib/sunucu-metni';
+import { useEkranProfiliOnbellekten } from '@/lib/profilKapisi';
+import { magazaAnahtari, sunucuMetni } from '@/lib/sunucu-metni';
 import { SurumEtiketi } from '@/components/ui/SurumEtiketi';
 import { Terim } from '@/components/ui/Terim';
 import { toast } from '@/lib/toast';
@@ -44,6 +46,7 @@ export interface SurumBolumuProps {
 export function SurumBolumu({ panel, neden: nedenTr, genel: genelTr = null, gonder, dukkan, kap }: SurumBolumuProps) {
   const t = useHesapT();
   const dil = useHesapDili();
+  const magaza = !kapiAcik('masa', useEkranProfiliOnbellekten());
   const qc = useQueryClient();
   const [bekle, setBekle] = useState(false);
   // Kasanın çevrimiçi olup olmadığı zamanla değişir: düğmeler yoklama gelmeden de kapanır
@@ -154,7 +157,7 @@ export function SurumBolumu({ panel, neden: nedenTr, genel: genelTr = null, gond
       </div>
       <p className={cn('border-t border-[var(--admin-divider)] py-3', pay, NOT)}>
         {/* Terimin balonu Türkçe sözlükten: başka dilde düz metin */}
-        {parcala(t('hesap.surum.not'), { sabitler: dil === 'tr' ? <Terim ad="sürüm sabitleme">{t('hesap.surum.sabitler')}</Terim> : t('hesap.surum.sabitler') })}
+        {parcala(t(magazaAnahtari('hesap.surum.not', magaza)), { sabitler: dil === 'tr' ? <Terim ad="sürüm sabitleme">{t('hesap.surum.sabitler')}</Terim> : t('hesap.surum.sabitler') })}
         {kalVar ? t('hesap.surum.kalNot') : ''}
         {t('hesap.surum.yalnizSahip')}
       </p>

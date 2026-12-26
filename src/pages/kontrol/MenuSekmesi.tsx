@@ -24,7 +24,8 @@ import { Card, EmptyState, Notice } from '@/components/ui/misc';
 import { errorMessage, get } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { kalemNedeni, kapaliNedeni } from '@/lib/fiyat-metni';
 import { useTick } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
@@ -701,7 +702,7 @@ function SatisSatiri({
   /** Ürün görseli penceresi (dalga 2) */
   onGorsel?: () => void;
 }) {
-  const t = useT();
+  const t = useUzaktanT();
   // Geçiş izleniyorsa panelin genel "Kasaya geçiyor" cümlesi yerine o yazılır
   const ek = fiyatSatiri ? [fiyatSatiri.paneldeSimdi, fiyatSatiri.bekleyen, gecis ? null : fiyatSatiri.durum].filter((x): x is string => !!x) : [];
   const ac = acilir && onFiyat ? onFiyat : undefined;

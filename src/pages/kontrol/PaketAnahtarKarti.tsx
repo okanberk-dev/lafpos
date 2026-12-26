@@ -10,7 +10,8 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
 import { ApiError, errorMessage, get, post } from '@/lib/api';
 import { useBootQuery } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { type Ceviri, type Dil, useDilDegeri, useT } from '@/lib/dil';
+import { type Ceviri, type Dil, useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { toast } from '@/lib/toast';
 import { paketDegerHatasi } from '@/lib/uzaktan-metni';
 import { NEDEN, NOT } from './ortak';
@@ -35,7 +36,7 @@ function kaynak(a: PaketAnahtarDurumu, t: Ceviri, dil: Dil): { metin: string; to
  * şube için değer varsa kasada o geçer; buradan gelen anahtar platformu kendiliğinden açmaz
  */
 export function PaketAnahtarKarti({ sube: kasaEtiketi }: { sube: string | null }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   // Alanın adı Bağlantı bilgileri'ndekiyle aynı: tanınan alan ekranın dilinde, tanınmayan bulutun yazdığı adla
   const alan = (a: PaketAnahtarDurumu) => {

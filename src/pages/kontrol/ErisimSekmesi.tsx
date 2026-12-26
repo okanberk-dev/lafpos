@@ -10,7 +10,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Badge, Card, EmptyState, ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { useFinePointer } from '@/lib/hooks';
 import { kontrolAnahtari, uyeDavetEt, uyeIkiAdimSifirla, uyeKaldir, uyelerSorgusu, uyeRolDegistir } from '@/lib/kontrol';
@@ -30,7 +31,7 @@ const EPOSTA_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
  * (Vercel) tanımlı sahip kilitlidir: panelden değiştirilmez, kaldırılmaz
  */
 export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const qc = useQueryClient();
   const q = useQuery(uyelerSorgusu);
@@ -173,7 +174,7 @@ function UyeSatiri({
   dukkanlar: RemoteShop[];
   onSube: () => void;
 }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   // E-posta Türkçe kurala göre küçültülmez (I → ı olurdu)
   const kendisi = !!ben && ben.toLowerCase() === u.eposta.toLowerCase();
@@ -255,7 +256,7 @@ function UyeSatiri({
  * kapanınca unutulur. İstek sürerken pencere kapanmaz: kapansaydı davet oluşur, kod kimseye görünmezdi
  */
 function DavetFormu({ ilk, onClose, onDavet }: { ilk: { eposta: string; rol: DavetRolu; kapsam: SubeKapsami; dil?: Dil }; onClose: () => void; onDavet: () => void }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const fine = useFinePointer();
   const formId = useId();

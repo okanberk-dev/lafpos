@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/Button';
 import { Card, EmptyState } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { komutIptal, kontrolAnahtari } from '@/lib/kontrol';
 import { joinMeta } from '@/lib/text';
@@ -23,7 +24,7 @@ import { bekleyenSureNotu, gecmisMetni, gecmisTuruAdi, iptalNedeni, kimEtiketi }
  * alma değil: panelin o anki fiyatı ve çakışma denetimi geçerli). İzleyici ve örnek görünümde düğme yok
  */
 export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; onOncekiFiyat?: (iz: KontrolFiyatIzi) => void }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const qc = useQueryClient();
   const [mesgul, setMesgul] = useState<string | null>(null);
@@ -97,7 +98,7 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
 }
 
 function GecmisSatiri({ k, ben, neden, children }: { k: KontrolGecmisi; ben: string | null; neden?: string | null; children?: ReactNode }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const an = tarihSaat(k.at, dil);
   const zaman = k.bitti ? `${an} → ${fmtTime(k.bitti)}` : an;

@@ -45,8 +45,12 @@ describe('Merkez satırının etiketleri', () => {
       const rakam = (s: string) => s.match(/\d+/g) ?? [];
       expect(rakam(ing), e).toEqual(rakam(e));
     }
-    // Kasanın yazdığı neden veridir, aynen kalır
+    // Kasanın tanınmayan nedeni aynen kalır; tanınanı çevrilir, etikette kısaltılmışsa bütün iletiden
     expect(gonderimEtiketi('Kurulamadı: disk dolu', 'en')).toMatch(/disk dolu$/);
+    const neden = 'Kurulum yarıda kaldı (bilgisayar kapanmış olabilir); eski sürüm çalışıyor, yeniden denenecek';
+    const kisa = `Kurulamadı: ${neden}`.slice(0, 40);
+    expect(gonderimEtiketi(kisa, 'tr', neden)).toBe(kisa);
+    expect(gonderimEtiketi(kisa, 'en', neden)).not.toMatch(TURKCE);
   });
 
   it('sürümün dükkâna gitmeme nedeni', () => {

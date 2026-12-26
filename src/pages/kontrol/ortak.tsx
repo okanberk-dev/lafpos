@@ -2,10 +2,13 @@ import { Lock, MonitorCog } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { GecmisDurumu, KomutIstegi, KomutTuru, KontrolDurumu, KontrolGecmisi, KontrolPaneli } from '@shared/kontrol';
 import type { Role } from '@shared/permissions';
+import { rolAnahtari } from '@shared/profil-ekranlari';
 import { Button } from '@/components/ui/Button';
 import { Badge, EmptyState, FLOAT_CARD, Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { type Ceviri, useDilDegeri, useHesapT, useT } from '@/lib/dil';
+import { type Ceviri, useDilDegeri, useHesapT } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
+import { useEkranProfiliOnbellekten } from '@/lib/profilKapisi';
 import { type BekleyenIs, type GecmeyenIslem, gecmisAdiyla, GECMIS_TON, gecmisMetni, type Hedef } from './yardimci';
 
 /** Sekmelerin ortak verisi (KontrolPage hazırlar) */
@@ -42,14 +45,25 @@ export const NOT = 'text-pretty text-[13px] leading-5 text-muted';
 /** Kapalı işlemin satırdaki nedeni (dokunmatikte ipucu görünmez: neden yazıyla) */
 export const NEDEN = 'text-pretty text-xs leading-4 text-muted';
 
-/** Mağaza sekmelerinin çevirisi (`useT`), içinde Geçmiş sekmesinin şeritte yazan adıyla (`{gecmis}`) */
+/** Mağaza sekmelerinin çevirisi (`useUzaktanT`), içinde Geçmiş sekmesinin şeritte yazan adıyla (`{gecmis}`) */
 export function useYonetimT(): Ceviri {
-  return gecmisAdiyla(useT(), useHesapT());
+  return gecmisAdiyla(useUzaktanT(), useHesapT());
+}
+
+/**
+ * Rolün adı şubenin sözüyle: İngilizcede mağazada "Cashier", kafede "Cashier / Barista" (kasanın ekranındaki
+ * `useRolAdi`nin adı). Türkçede bugünkü ad
+ */
+export function useKontrolRolAdi(): (rol: Role) => string {
+  const t = useUzaktanT();
+  const dil = useDilDegeri();
+  const profil = useEkranProfiliOnbellekten();
+  return (rol) => t(dil === 'tr' ? `rol.${rol}` : rolAnahtari(rol, profil));
 }
 
 /** Satırda bekleyen işlem: kasaya ulaşınca uygulanır. Geri alma ve süresi rozetin yanında yazılır (`bekleyenNotu`) */
 export function BekliyorRozeti({ isler }: { isler?: BekleyenIs[] }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const n = isler?.length ?? 1;
   return (
@@ -60,7 +74,7 @@ export function BekliyorRozeti({ isler }: { isler?: BekleyenIs[] }) {
 }
 
 export function GecmisRozeti({ durum }: { durum: GecmisDurumu }) {
-  const t = useT();
+  const t = useUzaktanT();
   return (
     <Badge tone={GECMIS_TON[durum]} dot={durum === 'bekliyor'}>
       {t(`hesap.gecmis.durum.${durum}`)}
@@ -70,11 +84,11 @@ export function GecmisRozeti({ durum }: { durum: GecmisDurumu }) {
 
 /** Rol rozeti sakin ve renksiz (rol bir durum değil); patron kilitle ayrılır (Yönetim › Personel gibi) */
 export function RolRozeti({ rol }: { rol: Role }) {
-  const t = useT();
+  const rolAdi = useKontrolRolAdi();
   return (
     <Badge>
       {rol === 'patron' && <Lock aria-hidden="true" className="size-3" />}
-      {t(`rol.${rol}`)}
+      {rolAdi(rol)}
     </Badge>
   );
 }
@@ -84,7 +98,7 @@ export function RolRozeti({ rol }: { rol: Role }) {
  * kısa açıklama. Ne yapılacağı (güncelleme ya da kurulum) ve bağlantısı sayfanın üstündeki notta, burada yinelenmez
  */
 export function KasaGuncelDegil({ bagli = true }: { bagli?: boolean }) {
-  const t = useT();
+  const t = useUzaktanT();
   return (
     <EmptyState className={FLOAT_CARD} icon={<MonitorCog />} title={bagli ? t('kontrol.guncelDegil.baslik') : t('kontrol.guncelDegil.bagliDegil')}>
       {t('kontrol.guncelDegil.metin')}
@@ -102,7 +116,7 @@ export function KartNotu({ children, className }: { children: ReactNode; classNa
  * `kilitli`: istek sürerken Vazgeç kapalı (yanıtı yalnız bu pencere gösteriyorsa: davet kodu)
  */
 export function FormAlti({ formId, bekle, etiket, onClose, kapali, kilitli }: { formId: string; bekle: boolean; etiket: string; onClose: () => void; kapali?: boolean; kilitli?: boolean }) {
-  const t = useT();
+  const t = useUzaktanT();
   return (
     <div className="flex justify-end gap-2">
       <Button onClick={onClose} disabled={kilitli}>

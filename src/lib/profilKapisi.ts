@@ -53,6 +53,12 @@ export function useEkOnbellekten(ek: ProfilEkAnahtari): boolean {
   return !REMOTE && ekAcik(ek, data?.profil ?? null);
 }
 
+/** Ekrandaki şubenin profili (`useProfil`), yalnız önbellekteki açılış verisinden: istek atmaz, yoklama kurmaz. Uzaktan yönetimin sözü için */
+export function useEkranProfiliOnbellekten(): SubeProfili | null {
+  const { data } = useQuery({ queryKey: ['bootstrap'], queryFn: fetchBoot, enabled: false });
+  return ekranProfili(data?.profil, useSelectedShop());
+}
+
 /**
  * Şubenin profili, yalnız önbellekteki açılış verisinden (`useEkOnbellekten` gibi istek atmaz): yetkili onayında işlemin
  * adı mağazada kafe sözü geçmeden (KS07). Uzaktan'da ve açılış verisi yokken null

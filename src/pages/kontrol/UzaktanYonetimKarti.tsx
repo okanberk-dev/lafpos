@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Ring } from '@/components/ui/Button';
 import { FLOAT_CARD } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { KONTROL_PATH } from '@/lib/download';
 import { useUzaktanErisim } from '@/lib/kontrol';
 
@@ -14,7 +14,7 @@ import { useUzaktanErisim } from '@/lib/kontrol';
  */
 export function UzaktanYonetimKarti({ className }: { className?: string }) {
   const erisim = useUzaktanErisim();
-  const t = useT();
+  const t = useUzaktanT();
   if (!erisim.kontrol) return null;
   return (
     <Link

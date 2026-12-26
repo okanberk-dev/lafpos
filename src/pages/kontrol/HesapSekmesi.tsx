@@ -11,7 +11,8 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Badge, Card, ErrorState, ListSkeleton, Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/lib/auth';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { useFinePointer } from '@/lib/hooks';
 import { ikiAdimBaslat, ikiAdimKapat, ikiAdimOnayla, ikiAdimSorgusu } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
@@ -29,7 +30,7 @@ const SIFIRLA_ENV = 'ASILPOS_UYE_IKI_ADIM_SIFIRLA';
  * ve güncel kod. Sır yalnız açma penceresinin belleğinde durur, pencere kapanınca unutulur
  */
 export function HesapSekmesi({ panel }: { panel: KontrolPaneli }) {
-  const t = useT();
+  const t = useUzaktanT();
   const qc = useQueryClient();
   const q = useQuery(ikiAdimSorgusu);
   const me = useAuth((s) => s.me);
@@ -88,7 +89,7 @@ export function HesapSekmesi({ panel }: { panel: KontrolPaneli }) {
       {me && (
         <Card title={t('hesap.dil.baslik')} subtitle={t('hesap.dil.alt')}>
           <div className={cn(SATIR, 'flex flex-wrap items-center gap-x-4 gap-y-3')}>
-            <p className={cn('min-w-0 flex-[1_1_14rem]', NOT)}>{me.dil ? t('dil.hesapIpucu') : t('hesap.dil.secilmedi')}</p>
+            <p className={cn('min-w-0 flex-[1_1_14rem]', NOT)}>{me.dil ? t('dil.hesapIpucu') : t(me.tekSube ? 'hesap.dil.secilmediTek' : 'hesap.dil.secilmedi')}</p>
             <DilSecimi hedef="kisi" />
           </div>
         </Card>
@@ -122,7 +123,7 @@ function KodAlani({ id, value, onChange, autoFocus }: { id: string; value: strin
  * Anahtar görünürken arka plana dokunmak pencereyi kapatmaz (persistent): kurulum yarıda kalmasın
  */
 function AcmaPenceresi({ onClose, onAcildi }: { onClose: () => void; onAcildi: () => void }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const fine = useFinePointer();
   const formId = useId();
@@ -213,7 +214,7 @@ function AcmaPenceresi({ onClose, onAcildi }: { onClose: () => void; onAcildi: (
 
 /** Kapatma: parola ve telefondaki güncel kod (telefonu elinde olmayan sahip Erişim'den sıfırlatır) */
 function KapatmaPenceresi({ onClose, onKapandi }: { onClose: () => void; onKapandi: () => void }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const fine = useFinePointer();
   const formId = useId();

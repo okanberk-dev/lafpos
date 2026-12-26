@@ -10,12 +10,13 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Avatar, Badge, Card, EmptyState } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { useFinePointer, useTick } from '@/lib/hooks';
 import { pinSifrele, sifrelemeVar } from '@/lib/kontrol';
 import { useProfil } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
-import { BekliyorRozeti, FormAlti, FormHatasi, KasaGuncelDegil, NEDEN, NOT, RolRozeti, SATIR, type SekmeProps } from './ortak';
+import { BekliyorRozeti, FormAlti, FormHatasi, KasaGuncelDegil, NEDEN, NOT, RolRozeti, SATIR, type SekmeProps, useKontrolRolAdi } from './ortak';
 import { adHatasi, type BekleyenIs, gecmisMetni, pinGirdisi, pinHatasi, sonGirisMetni, temizAd } from './yardimci';
 
 type Form = { tur: 'ekle' } | { tur: 'duzenle'; kisi: KontrolPersonel } | { tur: 'pin'; kisi: KontrolPersonel };
@@ -28,7 +29,8 @@ const sirala = (a: KontrolPersonel, b: KontrolPersonel) => Number(b.aktif) - Num
  * garson, bar) listede yok; kişinin kayıtlı rolü durur
  */
 function RolSecenekleri({ uyeRol, tur, kayitli }: { uyeRol: UyeRolu; tur: 'personel.ekle' | 'personel.duzenle'; kayitli?: Role }) {
-  const t = useT();
+  const t = useUzaktanT();
+  const rolAdi = useKontrolRolAdi();
   const profil = useProfil();
   return (
     <>
@@ -36,7 +38,7 @@ function RolSecenekleri({ uyeRol, tur, kayitli }: { uyeRol: UyeRolu; tur: 'perso
         const kapali = !uyeYapabilir(uyeRol, tur, [r]);
         return (
           <option key={r} value={r} disabled={kapali}>
-            {t(`rol.${r}`)}
+            {rolAdi(r)}
             {kapali ? t('hesap.ekip.yalnizSahip') : ''}
           </option>
         );
@@ -51,7 +53,7 @@ function RolSecenekleri({ uyeRol, tur, kayitli }: { uyeRol: UyeRolu; tur: 'perso
  * patron korunur). Henüz kasaya ulaşmamış ekleme listenin başında "Bekliyor" satırıdır
  */
 export function EkipSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: SekmeProps) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const now = useTick(60_000);
   const [form, setForm] = useState<Form | null>(null);
@@ -127,7 +129,7 @@ function KisiSatiri({
   onDuzenle: () => void;
   onPin: () => void;
 }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   // Sayfanın üstünde yazan genel neden satırda yinelenmez; yalnız bu kişiye özgü olan (patron hesabı) yazılır
   const ozel = [duzenleNeden, pinNeden].find((n) => n && n !== genel);
@@ -166,7 +168,7 @@ function KisiSatiri({
  * (`pinGirdisi`): "48-29-15" yapıştırılınca da 482915 kalır
  */
 function PinAlanlari({ pin, tekrar, setPin, setTekrar, goster, yeni }: { pin: string; tekrar: string; setPin: (v: string) => void; setTekrar: (v: string) => void; goster: boolean; yeni?: boolean }) {
-  const t = useT();
+  const t = useUzaktanT();
   const h = pinHatasi(pin, tekrar, t);
   // Şifre kutusu: gizliyken rakamlar sayfaya yazılmaz, göz düğmesiyle gösterilir; parola yöneticisi karışmaz
   const ortak = { inputMode: 'numeric', pattern: '[0-9]*', autoComplete: 'off', 'data-1p-ignore': '', 'data-lpignore': 'true', wide: true, showLabel: t('hesap.pin.goster'), hideLabel: t('hesap.pin.gizle') } as const;
@@ -183,7 +185,7 @@ function PinAlanlari({ pin, tekrar, setPin, setTekrar, goster, yeni }: { pin: st
 }
 
 export function EkleFormu({ uyeRol, durum, gonder, onClose }: { uyeRol: UyeRolu; durum: KontrolDurumu; gonder: SekmeProps['gonder']; onClose: () => void }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const fine = useFinePointer();
   const formId = useId();
@@ -243,7 +245,8 @@ export function EkleFormu({ uyeRol, durum, gonder, onClose }: { uyeRol: UyeRolu;
 }
 
 export function DuzenleFormu({ uyeRol, kisi, gonder, onClose }: { uyeRol: UyeRolu; kisi: KontrolPersonel; gonder: SekmeProps['gonder']; onClose: () => void }) {
-  const t = useT();
+  const t = useUzaktanT();
+  const rolAdi = useKontrolRolAdi();
   const dil = useDilDegeri();
   const formId = useId();
   const [ad, setAd] = useState(kisi.ad);
@@ -280,7 +283,7 @@ export function DuzenleFormu({ uyeRol, kisi, gonder, onClose }: { uyeRol: UyeRol
     }
   };
   return (
-    <Modal open onClose={onClose} title={kisi.ad} subtitle={`${t(`rol.${kisi.rol}`)} · ${kisi.aktif ? t('hesap.ekip.etkin') : t('hesap.ekip.kapali')}`} footer={<FormAlti formId={formId} bekle={bekle} etiket={t('hesap.ekip.gonder')} onClose={onClose} />}>
+    <Modal open onClose={onClose} title={kisi.ad} subtitle={`${rolAdi(kisi.rol)} · ${kisi.aktif ? t('hesap.ekip.etkin') : t('hesap.ekip.kapali')}`} footer={<FormAlti formId={formId} bekle={bekle} etiket={t('hesap.ekip.gonder')} onClose={onClose} />}>
       <form id={formId} onSubmit={(e) => void submit(e)} noValidate className="px-5 py-4 sm:px-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('personel.form.ad')} required error={denendi ? adHatasi(ad, t) : null} className="sm:col-span-2">
@@ -305,7 +308,7 @@ export function DuzenleFormu({ uyeRol, kisi, gonder, onClose }: { uyeRol: UyeRol
 }
 
 function PinFormu({ kisi, durum, gonder, onClose }: { kisi: KontrolPersonel; durum: KontrolDurumu; gonder: SekmeProps['gonder']; onClose: () => void }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const formId = useId();
   const [pin, setPin] = useState('');

@@ -88,17 +88,21 @@ function ekranaUygula(dil: Dil) {
 let hesapDili: Dil | null = null;
 let magazaDili: Dil | null = null;
 
+/** Üyenin kapsamı tek şube (sunucunun `tekSube`si): hesap ekranları da o şubenin dilinde */
+let tekSubeli = false;
+
 /** Oturum bir üyenin mi (belirtecinde e-postası var, api/uzaktan.ts `issueMemberToken`); ortak parolada kişi yok */
 const uyeOturumu = (): boolean => !!getToken()?.includes('~');
 
 /**
  * AsilPOS Uzaktan'ın dili: üyenin hesabındaki, yoksa seçili mağaza şubesininki, yoksa Türkçe. Kişisi olmayan ekranda
- * (giriş sayfası, ortak parola) hesabın yerine bu cihazın giriş dili. Hesap ekranları (`HesapDilinde`) şubeye bakmaz
+ * (giriş sayfası, ortak parola) hesabın yerine bu cihazın giriş dili. Hesap ekranları (`HesapDilinde`) şubeye bakmaz;
+ * yalnız kapsamı tek şube olan üyede onlar da şubenin dilinde (gördüğü her şey o şubenin)
  */
 function uzaktanUygula() {
   const kendi = hesapDili ?? (uyeOturumu() ? null : (akistaSecilen ?? kayitliDil(UZAKTAN_DIL_PREF)));
   const dil = kendi ?? magazaDili ?? VARSAYILAN_DIL;
-  const hesap = kendi ?? VARSAYILAN_DIL;
+  const hesap = kendi ?? (tekSubeli ? magazaDili : null) ?? VARSAYILAN_DIL;
   const simdi = useDil.getState();
   if (simdi.dil !== dil) dilUygula(dil);
   if (simdi.dil !== dil || simdi.hesap !== hesap) useDil.setState({ dil, hesap });
@@ -107,13 +111,15 @@ function uzaktanUygula() {
 /**
  * Kişi girdi (giriş, sayfa açılışındaki /auth/me ya da kişinin dili değişti): kendi dili (`me.dil`) üstündür; seçmemiş
  * kişide cihazın, yoksa şubenin dili. Giriş ekranında seçilen dil oturuma geçmez. Yerel depoya yazılmaz: ortak tablette
- * sonraki kişi kendi dilini görür. AsilPOS Uzaktan'da kişi üyenin hesabıdır; seçmemişse dili `uzaktanDiliniKur` kurar
+ * sonraki kişi kendi dilini görür. AsilPOS Uzaktan'da kişi üyenin hesabıdır; seçmemişse dili `uzaktanDiliniKur` kurar.
+ * `tekSube`: üye tek şubeyle sınırlı (yalnız Uzaktan)
  */
-export function kisiDiliniKur(dil: Dil | null | undefined): void {
+export function kisiDiliniKur(dil: Dil | null | undefined, tekSube?: boolean): void {
   oturumVar = true;
   kisiVar = gecerliDil(dil);
   if (REMOTE) {
     hesapDili = gecerliDil(dil) ? dil : null;
+    tekSubeli = tekSube === true;
     uzaktanUygula();
     return;
   }
@@ -129,6 +135,7 @@ export function kisiDiliniBirak(): void {
   if (REMOTE) {
     hesapDili = null;
     magazaDili = null;
+    tekSubeli = false;
     uzaktanUygula();
   } else ekranaUygula(oturumsuzDil());
 }
@@ -251,6 +258,7 @@ export function initDil() {
   if (REMOTE) {
     hesapDili = null;
     magazaDili = null;
+    tekSubeli = false;
     uzaktanUygula();
   } else ekranaUygula(getToken() ? dilOku() : oturumsuzDil());
 }
@@ -278,7 +286,8 @@ export function SabitDil({ dil, children }: { dil: Dil; children?: ReactNode }) 
 const anlikHesap = () => useDil.getState().hesap;
 
 /**
- * AsilPOS Uzaktan'ın hesap ekranlarının dili: hesabın dili, seçilmediyse Türkçe (seçili mağaza şubesi İngilizceyken de).
+ * AsilPOS Uzaktan'ın hesap ekranlarının dili: hesabın dili, seçilmediyse Türkçe (seçili mağaza şubesi İngilizceyken de);
+ * tek şubeyle sınırlı üyede seçilmediyse o şubenin dili.
  * Ortak parolada giriş sayfasında seçilen
  */
 export const useHesapDili = (): Dil => useSyncExternalStore(useDil.subscribe, anlikHesap, anlikHesap);

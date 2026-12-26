@@ -2570,8 +2570,12 @@ const ME = {
   permissions: ['patron.panel', 'siparis.al', 'mutfak.ekran', 'rapor.gor'],
   maxDiscountPct: 0,
 };
-/** Üyenin oturumu: ortak kişi ve (seçtiyse) hesabının ekran dili. Dil yoksa yanıt bayt bayt `ME` */
-const uyeMe = (k: Pick<Member, 'dil'> | null) => (gecerliDil(k?.dil) ? { ...ME, dil: k.dil } : ME);
+/**
+ * Üyenin oturumu: ortak kişi, (seçtiyse) hesabının ekran dili ve kapsamı tek şubeyse `tekSube` (dili seçilmemiş hesap ekranı
+ * o şubenin dilinde). Dil seçmemiş, tek şubeyle sınırlı olmayan üyede ve sahipte yanıt bayt bayt `ME`
+ */
+const uyeMe = (k: Pick<Member, 'dil'> | null, kapsam: Kapsam = null) =>
+  gecerliDil(k?.dil) || kapsam?.length === 1 ? { ...ME, ...(gecerliDil(k?.dil) ? { dil: k.dil } : {}), ...(kapsam?.length === 1 ? { tekSube: true } : {}) } : ME;
 
 /**
  * `POST uzaktan/dil` (`{ dil: 'tr' | 'en' | null }`): üye kendi hesabının ekran dilini seçer (Hesabım; rolü ne olursa olsun),
@@ -2596,7 +2600,7 @@ async function uyeDili(req: Request, demo: boolean, oturum: () => Promise<Kontro
     const yeni: Member = { ...kayit, ...(dil ? { dil: dil as Dil } : {}) };
     if (!(await kayitDegistir(redis, memberKey(ben.eposta), raw, yeni))) continue;
     memberCache.delete(ben.eposta);
-    return json(uyeMe(yeni));
+    return json(uyeMe(yeni, ben.kapsam));
   }
   return kayitCakisti();
 }
@@ -2988,7 +2992,7 @@ async function handle(req: Request): Promise<Response> {
       if (!acildi) return kayitCakisti();
       memberCache.delete(email);
       await redis('DEL', key);
-      return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(acilan) });
+      return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(acilan, sahip ? null : kapsamOku(acilan)) });
     }
     // Listede olmayan e-postada da kayıt sorulur ve her yolda tam bir parola özeti hesaplanır: yanıt süresi e-postanın
     // kayıtlı olup olmadığını söylemez
@@ -3007,14 +3011,14 @@ async function handle(req: Request): Promise<Response> {
       }
     }
     await redis('DEL', key);
-    return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(record) });
+    return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(record, members.includes(email) ? null : kapsamOku(record)) });
   }
   if (memberMode) {
     // Sahip ya da panele eklenen üye (rolü kayıtta); kaldırılanın kaydı silinir, oturumu burada düşer
     const uye = await session();
     if (!uye) return fail(401, 'Oturum kapalı. E-posta ve parolanızla yeniden girin', 'unauthorized');
     // Sayfa açılışında bir kez: kayıt yeniden okunur, başka örnekte az önce seçilen dil bir dakika beklemesin
-    if (path === 'auth/me' && req.method === 'GET' && uye.eposta) return json(uyeMe(await member(uye.eposta, true)));
+    if (path === 'auth/me' && req.method === 'GET' && uye.eposta) return json(uyeMe(await member(uye.eposta, true), uye.kapsam));
     if (req.method !== 'GET') return fail(403, 'Uzaktan görünüm salt okunur: işlemler kafedeki kasadan yapılır', 'remote_readonly');
     return viewer(req, path, url, versions, await kapsamOf());
   }

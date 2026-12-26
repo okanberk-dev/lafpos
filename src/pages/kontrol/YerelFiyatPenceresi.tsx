@@ -8,7 +8,8 @@ import { Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
 import { cn } from '@/lib/cn';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { FormAlti, FormHatasi, NOT } from './ortak';
 import { fiyatGirdisi, gecisMetni, type KasaUrunu, yerelFiyatDuzenlemesi } from './yardimci';
 
@@ -39,7 +40,7 @@ export function YerelFiyatPenceresi({
   onSave: (veri: UrunDuzenle) => void;
 }) {
   const formId = useId();
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const para = paraAyari();
   const tek = urun.fiyatL == null;

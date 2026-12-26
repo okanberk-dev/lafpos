@@ -4,6 +4,7 @@ import type { GuncellemeIstegiSonucu } from '@shared/kontrol';
 import { type Permission, PERMISSIONS } from '@shared/permissions';
 import { yetkiAdi } from '@shared/profil-ekranlari';
 import type { ServiceMode } from '@shared/service-mode';
+import { sunucuMetni } from './sunucu-metni';
 
 /**
  * AsilPOS Uzaktan'da bulutun ve kasanın Türkçe kurduğu kısa etiketler ekranın dilinde (K4). `sunucu-metni.ts`'in kuralı:
@@ -50,8 +51,17 @@ const ADIMLAR = ['merkez.adim.kurulduYalniz', 'merkez.adim.kurulduSurum', 'merke
 /** Merkez satırının güncelleme durumu (api/_merkez.ts `updateStatusLabel`) */
 export const guncellemeEtiketi = (etiket: string, dil: Dil) => etiketMetni(etiket, DURUMLAR, dil);
 
-/** Gönderilen güncellemenin adımı (api/_merkez.ts `deliveryStatus`); kurulamama nedeni kasanın iletisi, bilinen durum adı değilse aynen */
-export const gonderimEtiketi = (etiket: string, dil: Dil) => etiketMetni(etiket, ADIMLAR, dil, (v, ad) => (ad === 'durum' ? etiketMetni(v, ALDI, dil) : ad === 'neden' ? etiketMetni(v, DURUMLAR, dil) : v));
+/**
+ * Gönderilen güncellemenin adımı (api/_merkez.ts `deliveryStatus`). Kurulamama nedeni bilinen bir durumun adı ya da kasanın
+ * iletisi; ileti etikette kısaltılmış olabilir, çevirisi bütün iletiden (`mesaj`); tanınmayan neden aynen
+ */
+export const gonderimEtiketi = (etiket: string, dil: Dil, mesaj?: string | null) =>
+  etiketMetni(etiket, ADIMLAR, dil, (v, ad) => {
+    if (ad === 'durum') return etiketMetni(v, ALDI, dil);
+    if (ad !== 'neden') return v;
+    const durum = etiketMetni(v, DURUMLAR, dil);
+    return durum === v ? sunucuMetni(dil, mesaj?.startsWith(v) ? mesaj : v) : durum;
+  });
 
 /** Son sürümün bu dükkâna gönderilmeme nedeni (shared/menu-kipi-uyumu.ts `kipEngeliNotu`, shared/profil.ts `profilEngeliNotu`) */
 export const kipEngeliMetni = (metin: string, dil: Dil) => etiketMetni(metin, ['merkez.engel.panelMenu', 'merkez.engel.kip', 'merkez.engel.profil'], dil);
