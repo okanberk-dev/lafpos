@@ -844,6 +844,17 @@ const ROUTES = {
     '/rezervasyon',
     '/raporlar',
     state('/raporlar', 'urunler', (page) => page.getByRole('tab', { name: 'Ürünler', exact: true }).click({ timeout: 5000 })),
+    // Karşılaştır: Ciro'nun ve Ürünler'in tabloları kıyas sütunlarıyla (44 px, 320 px'te taşma, koyu tema taranır)
+    state('/raporlar', 'karsilastir', async (page) => {
+      const sec = page.getByRole('combobox', { name: 'Karşılaştır', exact: true });
+      await sec.selectOption('hafta', { timeout: 5000 });
+      await page.getByText(/Kıyas: .*aynı saate kadar/).first().waitFor({ timeout: 5000 });
+    }),
+    state('/raporlar', 'karsilastir-urunler', async (page) => {
+      await page.getByRole('tab', { name: 'Ürünler', exact: true }).click({ timeout: 5000 });
+      await page.getByRole('combobox', { name: 'Karşılaştır', exact: true }).selectOption('onceki', { timeout: 5000 });
+      await page.getByText(/Kıyas: /).first().waitFor({ timeout: 5000 });
+    }),
     state('/raporlar', 'platformlar', async (page) => {
       // Rapor boş görünmesin: sunucu başına bir kez deneme modunda bir Getir siparişi teslim edilir, biri reddedilir
       await page.evaluate(async () => {

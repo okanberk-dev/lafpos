@@ -4,6 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.130.0 (26 Aralık 2026)
+
+- Raporlar'ın üstünde "Karşılaştır" var: geçen haftanın aynı günü, önceki dönem ya da geçen yıl. Seçince tablolar döneminizi,
+  kıyas dönemini ve fark yüzdesini yan yana yazar. Seçmezseniz raporlar eskisi gibidir.
+- Bugün bitmediyse kıyas günü de aynı saate kadar sayılır; yarım gün bütün günle kıyaslanmaz. Kıyas döneminde kayıt yoksa
+  "Veri yok" yazar, sıfırdan gelen satışa yüzde yazılmaz.
+- Karşılaştırma açıkken Ürünler, Saatlik ve Paket platformları'nın CSV'si de kıyas sütunlarıyla iner.
+- İptal ve indirim'deki ikram, ödenmez ve zayi satırlarında kimin onayladığı yazar. Onay gerekmediyse "kendi yetkisiyle",
+  eski kayıtta yoksa "onaylayan kayıtlı değil" görürsünüz.
+
 ## 0.129.0 (26 Aralık 2026)
 
 - Stok tutan mağazada "Etiket bas"ta bütün listeye satış alanındaki adet kadar etiket seçebilirsiniz ("Her üründen: Satış

@@ -260,6 +260,11 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
     answer: () =>
       `In the ${ad('rapor.brutKar')} column of ${ad('nav.raporlar.ad', 'rapor.sekme.urunler')} and in the top sellers of the owner’s dashboard. Costs come from the recipes in the Asil admin panel; a product without a recipe shows no profit. Only people with the cost permission see these figures.`,
   },
+  karsilastir: {
+    question: 'How do I compare today with last week or last year?',
+    answer: () =>
+      `At the top of ${ad('nav.raporlar.ad')}, open the ${ad('rapor.karsilastir.yok')} list and choose ${ad('rapor.karsilastir.hafta')}, ${ad('rapor.karsilastir.onceki')} or ${ad('rapor.karsilastir.yil')}: the tables show your period, the comparison period and the change side by side. If today isn’t over, the comparison day also counts only up to the same time. If the comparison period has no records, it says “No data”.`,
+  },
   lafmaliyet: {
     question: 'What is sent to the Asil admin panel?',
     answer: (c) =>
