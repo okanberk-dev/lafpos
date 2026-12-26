@@ -232,15 +232,34 @@ describe('CSV', () => {
     expect((await al('urunler')).split('\r\n')[0]).toBe('Ürün;Boy;Kategori;Adet;Ciro;Pay %;İkram adet;İptal adet');
   });
 
-  it('kıyaslı dosya: dönem, kıyas ve fark sütunları; sıfırdan gelende fark boş, veri yoksa öyle yazar', async () => {
+  it('kıyaslı dosya: eski sütunların hepsi yerinde ve aynı, kıyas ve fark sağa eklenir', async () => {
+    for (const type of ['urunler', 'saatlik', 'platformlar']) {
+      const [eski, yeniDosya] = [await al(type), await al(type, '&kiyas=hafta')].map((x) => x.split('\r\n').filter(Boolean));
+      for (const e of eski!) expect(yeniDosya!.some((y) => y.startsWith(`${e};`)), `${type}: ${e}`).toBe(true);
+      const sutun = eski![0]!.split(';').length + 3;
+      for (const y of yeniDosya!) expect(y.split(';'), y).toHaveLength(sutun);
+    }
     const [baslik, ...satirlar] = (await al('urunler', '&kiyas=hafta')).split('\r\n');
-    expect(baslik).toBe('Ürün;Boy;Kategori;Adet (2026-11-10);Ciro (2026-11-10);Adet (2026-11-03 14:00 itibarıyla);Ciro (2026-11-03 14:00 itibarıyla);Ciro farkı %');
-    expect(satirlar.find((s) => s.startsWith('Türk Kahvesi;'))).toMatch(/;6;[\d,]+;4;[\d,]+;50$/);
-    expect(satirlar.find((s) => s.startsWith('Latte;'))).toMatch(/;1;[\d,]+;0;0,00;$/);
-    expect((await al('saatlik', '&kiyas=hafta')).split('\r\n')[1]).toMatch(/^10:00;0;0,00;2;[\d,]+;-100$/);
+    expect(baslik).toBe('Ürün;Boy;Kategori;Adet;Ciro;Pay %;İkram adet;İptal adet;Adet (2026-11-03 14:00 itibarıyla);Ciro (2026-11-03 14:00 itibarıyla);Ciro farkı %');
+    expect(satirlar.find((s) => s.startsWith('Türk Kahvesi;'))).toMatch(/;6;[\d,]+;80;0;0;4;[\d,]+;50$/);
+    // Sıfırdan gelende fark boş; kıyas dönemi yoksa sıfır değil "Veri yok"
+    expect(satirlar.find((s) => s.startsWith('Latte;'))).toMatch(/;0;0,00;$/);
     expect((await al('urunler', '&kiyas=yil')).split('\r\n')[1]).toMatch(/;Veri yok;Veri yok;$/);
-    expect((await al('urunler', '&kiyas=hafta&dil=en')).split('\r\n')[0]).toBe('Product;Size;Category;Qty (2026-11-10);Sales (2026-11-10);Qty (2026-11-03 up to 14:00);Sales (2026-11-03 up to 14:00);Sales change %');
-    // Kayıt listesinin kıyas sütunu yoktur: aynı dosya
+    const saatler = (await al('saatlik', '&kiyas=hafta')).split('\r\n');
+    expect(saatler.find((s) => s.startsWith('10:00;'))).toMatch(/^10:00;0;0,00;2;[\d,]+;-100$/);
+    expect((await al('urunler', '&kiyas=hafta&dil=en')).split('\r\n')[0]).toBe('Product;Size;Category;Qty;Sales;Share %;Free qty;Cancelled qty;Qty (2026-11-03 up to 14:00);Sales (2026-11-03 up to 14:00);Sales change %');
+  });
+
+  it('yalnız kıyas döneminde satılan ürün de yazılır: dönemin sütunları sıfır', async () => {
+    at(B, '20:00:00');
+    try {
+      expect((await al('urunler', '&kiyas=hafta')).split('\r\n').find((s) => s.startsWith('Espresso;'))).toMatch(/^Espresso;M;[^;]+;0;0,00;0;0;0;1;[\d,]+;-100$/);
+    } finally {
+      at(B, '14:00:00');
+    }
+  });
+
+  it('kayıt listesinin kıyas sütunu yoktur: aynı dosya', async () => {
     expect(await al('ikram', '&kiyas=hafta')).toBe(await al('ikram'));
   });
 });

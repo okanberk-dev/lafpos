@@ -11,7 +11,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Bugün bitmediyse kıyas günü de aynı saate kadar sayılır; yarım gün bütün günle kıyaslanmaz. Kıyas döneminde kayıt yoksa
   "Veri yok" yazar, sıfırdan gelen satışa yüzde yazılmaz. Karşılaştırma en çok 92 günlük dönemde yapılır.
 - İkram, ödenmez, zayi ve indirimin saati tutulmaz: bu listelerde kıyas gününün bütün kayıtları sayılır, ekranda yazar.
-- Karşılaştırma açıkken Ürünler, Saatlik ve Paket platformları'nın CSV'si de kıyas sütunlarıyla iner.
+- Karşılaştırma açıkken Ürünler, Saatlik ve Paket platformları'nın CSV'sine kıyas sütunları da eklenir;
+  bugünkü sütunlar yerinde kalır.
 - İptal ve indirim'deki ikram, ödenmez ve zayi satırlarında kimin onayladığı yazar. Onay gerekmediyse "kendi yetkisiyle",
   eski kayıtta yoksa "onaylayan kayıtlı değil" görürsünüz.
 

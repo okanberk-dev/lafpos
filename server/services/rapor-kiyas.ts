@@ -140,8 +140,11 @@ function esle(a: Olcu | undefined, b: Olcu | undefined, k: { var: boolean; fark:
   };
 }
 
-/** `maliyet`: kâr satırları yalnız maliyet yetkisine; Personel'i uç denetler (server/routes/reports.ts) */
-export async function kiyasRaporu(rapor: KiyasRaporu, range: Range, mod: KiyasModu, maliyet: boolean, nowMs = Date.now()): Promise<KiyasYaniti> {
+/**
+ * `maliyet`: kâr satırları yalnız maliyet yetkisine; Personel'i uç denetler (server/routes/reports.ts). `ayniOkumada`:
+ * dönemin raporunu aynı okumadan isteyen (CSV) burada üretir; dönem ikinci kez okunmaz, rakamlar kıyasla tutar
+ */
+export async function kiyasRaporu(rapor: KiyasRaporu, range: Range, mod: KiyasModu, maliyet: boolean, nowMs = Date.now(), ayniOkumada?: () => void): Promise<KiyasYaniti> {
   const today = reportToday(nowMs);
   const ayniSaat = kiyasKesimi(range, mod, today, nowMs);
   const tumGun = ayniSaat != null && KIYAS_TUM_GUN.includes(rapor);
@@ -152,7 +155,10 @@ export async function kiyasRaporu(rapor: KiyasRaporu, range: Range, mod: KiyasMo
   const ciro = rapor === 'ciro';
   // Ciro geçmiş günü toplamıyla bilir; öbür raporların ayrıntısı yalnız AsilPOS'un günlerinde
   const durum = !(og.kendi || (ciro && og.gecmis > 0)) ? 'yok' : !ciro && (og.gecmis > 0 || og.saatsizGun || g.gecmis > 0) ? 'eksik' : 'var';
-  const simdiki = tekOkumayla(() => kesit(rapor, range, maliyet, nowMs, g.skip));
+  const simdiki = tekOkumayla(() => {
+    ayniOkumada?.();
+    return kesit(rapor, range, maliyet, nowMs, g.skip);
+  });
   let eski: Kesit | null = null;
   if (durum === 'var') {
     // Tarayıcı demosunda `setImmediate` yok (server/routes/admin.ts'deki gibi)

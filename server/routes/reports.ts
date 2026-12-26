@@ -142,11 +142,8 @@ reportRoutes.get('/export.csv', async (c) => {
   // Satırlar AsilPOS Uzaktan'la ortak (shared/report-csv.ts); adisyonlarda dönemin hepsi (ekrandaki liste en yenilerle sınırlı).
   // Yerine ModPOS günü geçen deneme günü ekrandaki gibi okunmaz
   const skip = replacedDays(r);
-  // Karşılaştır açıkken dönem, kıyas ve fark sütunları; kayıt listelerinin (adisyon, iptal, ikram, indirim) kıyası yoktur
-  const kiyasli = kiyas && (KIYAS_CSV as readonly string[]).includes(type) ? await kiyasRaporu(type as KiyasCsv, kiyasSiniri(r), kiyas, false) : null;
-  const rep = kiyasli
-    ? null
-    : type === 'urunler'
+  const oku = () =>
+    type === 'urunler'
       ? productReport(r, withCost, { skip })
       : type === 'adisyonlar'
         ? checksReport(r, null, waiterFor(c), skip)
@@ -155,12 +152,16 @@ reportRoutes.get('/export.csv', async (c) => {
           : type === 'platformlar'
             ? platformReport(r, withCost, Date.now(), skip)
             : itemListReport(r, type, staffFor(c), skip);
+  // Karşılaştır açıkken sağa kıyas ve fark sütunları eklenir; kayıt listelerinin (adisyon, iptal, ikram, indirim) kıyası yoktur
+  let rep: ReturnType<typeof oku> | undefined;
+  const kiyasli = kiyas && (KIYAS_CSV as readonly string[]).includes(type) ? await kiyasRaporu(type as KiyasCsv, kiyasSiniri(r), kiyas, false, Date.now(), () => (rep = oku())) : null;
+  rep ??= oku();
   // Biçim şubenin (stok ve denetim listeleri gibi): başka para birimli şubede virgül ayraç, noktalı ondalık, şubenin kesri
   const profil = kasaProfili();
   const para = subeParasi(profil);
   const bicim = para ? csvBicimi(para.kesir) : TR_CSV;
   const dil = csvDili(c.req.query('dil'));
-  const rows = kiyasli ? kiyasCsvRows(type as KiyasCsv, kiyasli, dil) : csvRows(type, rep, withCost, bicim, dil, !kapiAcik('masa', profil));
+  const rows = kiyasli ? kiyasCsvRows(type as KiyasCsv, rep, kiyasli, withCost, bicim, dil, !kapiAcik('masa', profil)) : csvRows(type, rep, withCost, bicim, dil, !kapiAcik('masa', profil));
   c.header('content-type', 'text/csv; charset=utf-8');
   c.header('content-disposition', `attachment; filename="asilpos-${cevir(dil, `rapor.csv.dosya.${type}`)}-${r.from}_${r.to}${kiyasli ? `-${cevir(dil, 'rapor.csv.dosya.kiyas')}` : ''}.csv"`);
   return c.body(toCsv(rows, bicim));

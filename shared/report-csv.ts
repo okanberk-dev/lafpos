@@ -17,7 +17,7 @@
  * (satislar.csv) her dilde Türkçe kalır.
  */
 import { cevir, type Dil, type DilAnahtari, gecerliDil, magazaAnahtari } from './dil/index.js';
-import type { KiyasCsv, KiyasYaniti } from './rapor-kiyas.js';
+import type { KiyasCsv, KiyasSatiri, KiyasYaniti } from './rapor-kiyas.js';
 import { durumYazisi, hazirAdi, kalemYazisi, kisiYazisi, nedenYazisi, turYazisi, yerYazisi } from './rapor-dili.js';
 
 /** İstekteki `dil` (ekranın dili): geçerliyse o, yoksa ya da tanınmıyorsa ucun önceki dili (`yoksa`) */
@@ -79,16 +79,17 @@ export type CsvType = (typeof CSV_TYPES)[number];
 const COMP: Record<string, DilAnahtari> = { ikram: 'csv.deger.ikram', odenmez: 'csv.deger.odenmez', zayi: 'csv.deger.zayi' };
 
 interface ProductRep {
-  products: { name: string; size: string; category: string; qty: number; revenue: number; share: number; complimentary: number; voided: number }[];
+  products: { key?: string; name: string; size: string; category: string; qty: number; revenue: number; share: number; complimentary: number; voided: number }[];
 }
 interface ChecksRep {
   rows: { no: number; status: string; type: string; place: string | null; openedAt: number; closedAt: number | null; waiter: string | null; qty: number; total: number; methods: string[] }[];
 }
 interface HourlyRep {
-  hours: { hour: number; nextDay?: boolean; orders: number; revenue: number }[];
+  hours: { hour: number; offset?: number; nextDay?: boolean; orders: number; revenue: number }[];
 }
 interface PlatformRep {
   platforms: {
+    platform?: string;
     label: string;
     orders: number;
     revenue: number;
@@ -187,28 +188,50 @@ export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBic
 
 const SAAT = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' });
 
+/** Yalnız kıyas döneminde olan satır dönemin raporuna sıfırlarıyla eklenir: eski sütunlar onu da kendi biçimiyle yazar */
+function kiyasliRapor(type: KiyasCsv, rep: unknown, satirlar: KiyasSatiri[]): { rep: ProductRep | HourlyRep | PlatformRep; anahtarlar: string[] } {
+  if (type === 'urunler') {
+    const r = rep as ProductRep;
+    const olan = new Set(r.products.map((p) => p.key));
+    const products = [...r.products, ...satirlar.filter((s) => !olan.has(s.key)).map((s) => ({ key: s.key, name: s.ad, size: s.boy ?? '', category: s.grup ?? '', qty: 0, revenue: 0, share: 0, complimentary: 0, voided: 0 }))];
+    return { rep: { products }, anahtarlar: products.map((p) => p.key ?? '') };
+  }
+  if (type === 'saatlik') {
+    const r = rep as HourlyRep;
+    const olan = new Set(r.hours.map((h) => String(h.offset)));
+    // Kıyas günü 24 saati aştıysa fazlası sonda, saat sırasıyla (sunucu satırları sıralı gönderir)
+    const hours = [...r.hours, ...satirlar.filter((s) => !olan.has(s.key)).map((s) => ({ hour: Number(s.ad.slice(0, 2)), offset: Number(s.key), nextDay: !!s.ertesi, orders: 0, revenue: 0 }))];
+    return { rep: { hours }, anahtarlar: hours.map((h) => String(h.offset)) };
+  }
+  const r = rep as PlatformRep;
+  const olan = new Set(r.platforms.map((p) => p.platform));
+  const bos = { orders: 0, revenue: 0, avgBasket: 0, share: 0, discounts: 0, platformDiscount: 0, collectedByPlatform: 0, collectedAtCounter: 0, open: { orders: 0, amount: 0 }, missed: { rejected: 0, expired: 0, cancelled: 0, unrecorded: 0, amount: 0 } };
+  const platforms = [...r.platforms, ...satirlar.filter((s) => !olan.has(s.key)).map((s) => ({ ...bos, platform: s.key, label: s.ad }))];
+  return { rep: { platforms }, anahtarlar: platforms.map((p) => p.platform ?? '') };
+}
+
 /**
- * Karşılaştır açıkken inen CSV: dönem ve kıyas döneminin adedi ve cirosu, fark yüzdesi (sunucunun hazır satırları). Hangi
- * dönem olduğu ve "aynı saate kadar" kesimi başlıkta; kıyasta kayıt yoksa sıfır değil "Veri yok", hesaplanamayan fark boş
+ * Karşılaştır açıkken inen CSV: raporun kendi sütunları olduğu gibi (`csvRows`), sağında kıyas döneminin adedi ve cirosu ile
+ * ciro farkı (sunucunun hazır satırları). Kıyas döneminin tarihi ve "aynı saate kadar" kesimi başlıkta; kıyasta kayıt
+ * yoksa sıfır değil "Veri yok", hesaplanamayan fark boş
  */
-export function kiyasCsvRows(type: KiyasCsv, k: KiyasYaniti, dil: Dil = 'tr'): CsvValue[][] {
-  const gunler = (r: { from: string; to: string }) => (r.from === r.to ? r.from : `${r.from} – ${r.to}`);
-  const donemler = [gunler(k.donem), k.kesim == null ? gunler(k.kiyas) : cevir(dil, 'csv.kiyas.saatli', { donem: gunler(k.kiyas), saat: SAAT.format(new Date(k.kesim)) })];
-  const adet = type === 'urunler' ? 'csv.kiyas.adet' : type === 'saatlik' ? 'csv.kiyas.adisyon' : 'csv.kiyas.siparis';
-  const ilk: DilAnahtari[] = type === 'urunler' ? ['csv.urunler.urun', 'csv.urunler.boy', 'csv.urunler.kategori'] : [type === 'saatlik' ? 'csv.saatlik.saat' : 'csv.platformlar.platform'];
+export function kiyasCsvRows(type: KiyasCsv, rep: unknown, k: KiyasYaniti, withCost = false, b: CsvBicim = TR_CSV, dil: Dil = 'tr', magaza = false): CsvValue[][] {
+  const satirlar = k.bolumler[type === 'urunler' ? 'urun' : type === 'saatlik' ? 'saat' : 'platform']?.satirlar ?? [];
+  const bul = new Map(satirlar.map((s) => [s.key, s]));
+  const { rep: ekli, anahtarlar } = kiyasliRapor(type, rep, satirlar);
+  const [baslik, ...rows] = csvRows(type, ekli, withCost, b, dil, magaza);
+  const gunler = k.kiyas.from === k.kiyas.to ? k.kiyas.from : `${k.kiyas.from} – ${k.kiyas.to}`;
+  const donem = k.kesim == null ? gunler : cevir(dil, 'csv.kiyas.saatli', { donem: gunler, saat: SAAT.format(new Date(k.kesim)) });
   const yok = cevir(dil, 'csv.kiyas.veriYok');
-  const bolum = k.bolumler[type === 'urunler' ? 'urun' : type === 'saatlik' ? 'saat' : 'platform'];
+  const adet = type === 'urunler' ? 'csv.kiyas.adet' : type === 'saatlik' ? 'csv.kiyas.adisyon' : 'csv.kiyas.siparis';
   return [
-    [...ilk.map((x) => cevir(dil, x)), ...donemler.flatMap((donem) => [cevir(dil, adet, { donem }), cevir(dil, 'csv.kiyas.ciro', { donem })]), cevir(dil, 'csv.kiyas.fark')],
-    ...(bolum?.satirlar ?? []).map((s) => [
-      s.ertesi ? cevir(dil, 'csv.deger.ertesiGun', { saat: s.ad }) : s.ad,
-      ...(type === 'urunler' ? [boyYazisi(dil, s.boy ?? ''), s.grup ?? ''] : []),
-      s.donemAdet ?? 0,
-      money(s.donem ?? 0),
-      s.kiyasAdet ?? yok,
-      s.kiyas == null ? yok : money(s.kiyas),
-      s.yuzde,
-    ]),
+    [...baslik!, cevir(dil, adet, { donem }), cevir(dil, 'csv.kiyas.ciro', { donem }), cevir(dil, 'csv.kiyas.fark')],
+    ...rows.map((row, i) => {
+      const s = bul.get(anahtarlar[i]!);
+      // İki dönemde de satışı olmayan satır (yalnız ikramı olan ürün, boş saat)
+      if (!s) return [...row, ...(k.durum === 'var' ? [0, money(0)] : [yok, yok]), null];
+      return [...row, s.kiyasAdet ?? yok, s.kiyas == null ? yok : money(s.kiyas), s.yuzde];
+    }),
   ];
 }
 
