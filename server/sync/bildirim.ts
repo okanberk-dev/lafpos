@@ -3,12 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { type ClosingPhase, closingKey, closingPhase } from '@shared/closing';
 import { tl } from '@shared/money';
 import { lineGross } from '@shared/order-calc';
+import { kapiAcik } from '@shared/profil-ekranlari';
 import { fmtTime } from '@shared/time';
 import { db, schema } from '../db/client';
 import { env } from '../env';
 import { internetState, onInternetBack } from '../lib/internet';
 import { getSettings, getSyncState, setSyncState } from '../lib/settings';
 import { kafeFetch } from '../lib/kafe-anahtari';
+import { kasaProfili } from '../lib/profil';
 import { Effects } from '../lib/effects';
 import { getOpenDay } from '../services/orders';
 import { isletmeVeSube } from '@shared/sube';
@@ -133,8 +135,8 @@ async function send(n: Notice): Promise<SendResult> {
   const { id: _id, ...notice } = n;
   try {
     // `dukkan`: bildirime dokununca Uzaktan bu şubenin panelini açsın (`/patron?sube=`; iki şube, 29 Kas 2026). Eski site
-    // alanı yok sayar
-    const res = await kafeFetch(env.cloudSecret, 'POST', new URL('/api/uzaktan/bildirim', env.cloudUrl), { ...notice, shop, dukkan: remoteShop() }, 8000);
+    // alanı yok sayar. `magaza`: metin Türkçe gider, bulut İngilizce okuyana mağazanın sözüyle yazar; kafenin gövdesinde alan yok
+    const res = await kafeFetch(env.cloudSecret, 'POST', new URL('/api/uzaktan/bildirim', env.cloudUrl), { ...notice, shop, dukkan: remoteShop(), ...(kapiAcik('masa', kasaProfili()) ? {} : { magaza: true }) }, 8000);
     if (res.status === 200) return 'gitti';
     if (res.status === 400 || res.status === 413) {
       console.warn(`[bildirim] site "${n.kind}" bildirimini kabul etmedi (${res.status}); düşürüldü`);

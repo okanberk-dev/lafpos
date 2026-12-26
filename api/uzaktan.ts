@@ -229,6 +229,9 @@ const uyeCoz = (raw: unknown): Member | null => {
   }
 };
 
+/** Hesabın ekran dili; seçilmediyse ya da bu derleme tanımıyorsa null */
+const uyeninDili = (kayit: Member | null): Dil | null => (gecerliDil(kayit?.dil) ? kayit.dil : null);
+
 /**
  * Üye kaydı; sahibin oturum denetiminde bir dakika bellekte tutulur (sayfa 10 sn'de bir yenilenir, her istekte Redis'e
  * gidilmez). Panelden eklenen üyenin kaydı her istekte taze okunur (`fresh`): sahip rolünü ya da şubelerini değiştirdiği,
@@ -2721,6 +2724,12 @@ async function handle(req: Request): Promise<Response> {
     dukkanAdi: async (dukkan: string) => (await merkezBilgisi([dukkan])).get(dukkan)?.ad ?? null,
     kim: async () => (await session())?.eposta ?? null,
     sahipler: members,
+    uyeDili: { anahtar: memberKey, oku: (kayit: unknown) => uyeninDili(uyeCoz(kayit)) },
+    // Oturum kaydı az önce okudu: sahibin kaydı bellekten gelir
+    dil: async () => {
+      const eposta = (await session())?.eposta;
+      return eposta ? uyeninDili(await member(eposta)) : null;
+    },
   };
   // Patrona telefon bildirimi (Web Push): kasanın imzalı olayı ve aboneliği
   if (path.startsWith('uzaktan/bildirim')) return bildirim(req, path, bildirimDeps);

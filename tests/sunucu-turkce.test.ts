@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { bildirimMetni } from '../shared/sunucu-metni';
 import { sunucuCevirisi, uyariAnahtari, uyariCevirisi } from '../src/lib/sunucu-metni';
 import { kaynakOku, metinler, sabitleriOku, tsDosyalari } from './ileti-metinleri';
 import { KALAN } from './sunucu-turkce-kalan';
@@ -31,7 +32,9 @@ function kalanlar(): Record<string, string[]> {
         if (!TURKCE_HARF.test(n.getText())) return;
         const eksik = metinler(n, false, true).some((m) => {
           if (m == null || !TURKCE_HARF.test(m)) return false;
-          const c = sunucuCevirisi('en', m) ?? uyariCevirisi('en', m);
+          // Telefon bildirimi abonenin dilinde gider (tests/bildirim-dili.test.ts)
+          const bildirim = bildirimMetni('en', m);
+          const c = sunucuCevirisi('en', m) ?? uyariCevirisi('en', m) ?? (bildirim === m ? null : bildirim);
           return c == null ? !uyariAnahtari(m)?.birlesik : TURKCE_HARF.test(c);
         });
         if (eksik) bulunan.add(n.getText().slice(1, -1));

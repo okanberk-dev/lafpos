@@ -92,6 +92,10 @@ const DAR_PARCALAR: readonly [RegExp, string][] = [
   [/^uyari\.(?:tukendi|satisaAcildi):kisi$/, '((?:[^\\s:;(),#]+ ){0,3}[^\\s:;(),#]+|Uzaktan \\([^)]*\\))'],
   [/^uyari\.parca\.cakisma\.satir:neden$/, '((?:barkod|stok kodu) .*)'],
   [/^uyari\.parca\.okutma\.[^:]+:no$/, '(\\d+)'],
+  // "Adisyon 12 · Masa 5 · Deniz": başka bir cümlenin başı adisyonun numarası sayılmaz
+  [/^uyari\.parca\.bildirimMetni\.adisyon:no$/, '(\\d+)'],
+  [/^uyari\.parca\.bildirimMetni\.(?:kapanisa|internet|eskiSurum\w+):n$/, '(\\S+)'],
+  [/^uyari\.parca\.bildirimMetni\.adisyon:ek$/, '((?: · .*)?)'],
   // Deponun adında virgül ve sayı olabilir: satır ve adet tek sözcük, ek yalnız kendi cümlesi
   [/^uyari\.transferIslendi(?:Deneme)?:(?:n|adet)$/, '(\\S+)'],
   [/^uyari\.transferIslendi(?:Deneme)?:ek$/, '((?:, \\S+ satır uygulanmadı)?)'],
@@ -262,7 +266,7 @@ const AD_PARCASI = /^(?:sunucu|hata)\.[^:]+:(?:ad|adlar|name\d?|urun|sahip|kisi|
  * Sistemin yazdığı neden (kişinin yazdığı değil): bilinen bir metin değilse ve Türkçe harf taşıyorsa satır yarım çevrilmez,
  * yazıldığı gibi kalır. Harfsiz iletiler ("HTTP 400") olduğu gibi geçer
  */
-const SISTEM_NEDENI = /^uyari\.(?:gunGitmedi|gunKurulamadi|stokBildirimi|stokOzeti|devirGitmedi|devirSube|okutmaGitmedi|geriYuklemeYok|profilAnlasilmadi|uzaktanRed|surum\.donusYapilmadi|parca\.acikSatis\.[a-z]+|parca\.bildirimMetni\.kurulamadi):neden$/;
+const SISTEM_NEDENI = /^uyari\.(?:gunGitmedi|gunKurulamadi|stokBildirimi|stokOzeti|devirGitmedi|devirSube|okutmaGitmedi|geriYuklemeYok|profilAnlasilmadi|uzaktanRed|surum\.donusYapilmadi|parca\.acikSatis\.[a-z]+|parca\.bildirimMetni\.(?:kurulamadi|pavoNeden)):neden$/;
 /** İki cümle yan yana (kasanın reddi ve iptal edilen satışlar, yarım yazım ve nedeni): neden tanınmazsa öbürü de çevrilmez */
 const IKI_CUMLE = /^sunucu\.(?:uzaktanRed\.kapananla|uzaktanSonuc\.fiyatYarimNeden):neden$/;
 /** Sistemin nedeninde aranan denetim sözleri (`sunucu.` metinlerinin yanında) */
@@ -516,6 +520,17 @@ export const kisiSozu = (dil: Dil, ad: string): string | null => eslesen((kalipl
 
 /** Hata yanıtının iletisi ekranın dilinde (koddan önce), yalnız kendi `sunucu.` anahtarıyla; bilinmeyen iletide null */
 export const iletiCevirisi = (dil: Dil, metin: string): string | null => sunucuCevirisi(dil, metin, 0, 'ileti');
+
+/** Telefon bildirimleri: başlık ya da metnin tamamı bir anahtar, değilse cümle cümle */
+const BILDIRIM_METNI = { onek: 'uyari.parca.bildirimMetni.', ayrac: '. ' };
+/**
+ * Telefon bildiriminin başlığı ya da metni abonenin dilinde (api/_bildirim.ts; kasa ve Merkez Türkçe yazar): Türkçede ve
+ * tanınmayan metinde olduğu gibi. `magaza`: bildirimi yazan kasa mağazanın ("Sale 12", kafede "Bill 12")
+ */
+export function bildirimMetni(dil: Dil, metin: string, magaza = false): string {
+  if (dil === 'tr' || !metin) return metin;
+  return birlesikCevirisi({ onek: BILDIRIM_METNI.onek }, dil, metin, 0, 'uyari', magaza) ?? birlesikCevirisi(BILDIRIM_METNI, dil, metin, 0, 'uyari', magaza) ?? metin;
+}
 
 /** Uzaktan işlemin özeti (shared/kontrol.ts `komutOzeti`) ekranın dilinde; tanınmayan özette null. Yalnız çizerken: karşılaştırma saklanan metinle */
 export const komutCevirisi = (dil: Dil, ozet: string, magaza = etkinMagaza()): string | null =>

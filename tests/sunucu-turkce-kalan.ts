@@ -57,10 +57,9 @@ export const KALAN: Record<string, readonly string[]> = {
     'Rapor zamanında yanıt vermedi; daha dar bir dönem deneyin.',
     'Rapor şu an okunamadı; biraz sonra yeniden deneyin.',
   ],
-  // BILDIRIM
+  // Sahibi yazılı olmayan cihaza gider: kimin olduğu, dili de bilinmez
   'api/_bildirim.ts': [
     'Bu cihazda bildirimler durdu; sürmesi için AsilPOS Uzaktan’ı bir kez açın',
-    'Bildirimler bu telefonda açık',
   ],
   // Koduyla çevrilir: `hata.rate_limited`, `hata.totp_unreadable`, `hata.sifirlama_acik`
   'api/_iki-adim.ts': [
@@ -99,13 +98,6 @@ export const KALAN: Record<string, readonly string[]> = {
     'Kasa aldı · ${updateStatusLabel(g).toLocaleLowerCase(\'tr-TR\')}',
     'Gönderildi ${fmtTime(i.gonderildi)}',
     'Örnek dükkân',
-    'Gün kapalıyken kurulur; olmazsa Merkez’de “Şimdi güncelle”',
-    'Merkez’de güncelleme gönderilmedi',
-    '${gerideGun(g, now)} gündür eski sürümde (${i.surum ?? \'bilinmiyor\'}; son sürüm ${g.sonSurum}). ${ne}',
-    'Kasa eski sürümde',
-    'Yeni sürüm kurulamadı; eski sürüm çalışıyor',
-    'Güncelleme sorun çıkardı; ayrıntı Merkez’de',
-    'Güncelleme sorunu',
     'Önceki kasa programı',
   ],
   // `bad_value`: ekran nedeni alanın kendi kuralından yazar (`paketDegerHatasi`)
@@ -258,7 +250,7 @@ export const KALAN: Record<string, readonly string[]> = {
   'server/routes/stok.ts': [
     'Ürün',
   ],
-  // Denetim cümlesinin parçaları (`uyari.parca.bildirim.`); telefon bildirimi ayrı işin konusu
+  // Denetim cümlesinin parçaları (`uyari.parca.bildirim.`)
   'server/routes/sync.ts': [
     'açık',
     'kapalı',
@@ -267,7 +259,6 @@ export const KALAN: Record<string, readonly string[]> = {
     'kasa farkı eşiği ${tl(a.cashDiffMin)} → ${tl(b.cashDiffMin)}',
     'kapanış saati ${onOff(a.kapanis)} → ${onOff(b.kapanis)}',
     'değişiklik yok',
-    'Kasadan gönderildi; bu bildirimi görüyorsanız telefon hazır',
   ],
   // Ekran nedenin kodundan yazar (`acikSatis.elle.*`)
   'server/services/acik-adisyon.ts': [
@@ -425,22 +416,9 @@ export const KALAN: Record<string, readonly string[]> = {
   'server/sync/acilis-kasa.ts': [
     'Müdür',
   ],
-  // Telefon bildirimi: alanın dili ayrı işin konusu (docs/KALANLAR.md). Telefona gidemeyenin denetim satırı ise çevrilir
-  // (`uyari.parca.bildirimMetni.`; gerçek metinlerle tests/uyari-dili.test.ts)
+  // Denetim cümlesinin nedeni (`uyari.parca.bildirimNeden.`)
   'server/sync/bildirim.ts': [
     'internet uzun süre yoktu',
-    'Büyük iptal: ${tl(amount)}',
-    'Büyük ikram: ${tl(amount)}',
-    'Gün sonu${zNo ? ` (Z ${zNo})` : \'\'}: beklenen ${tl(summary.expectedCash)}, sayılan ${tl(summary.countedCash ?? 0)}',
-    'Pavo gün sonu alınamadı',
-    'Pavo gün sonu belirsiz',
-    '${rec.message ?? \'Cihaz yanıt vermedi\'}. Yönetim › Yazarkasa POS\'tan yeniden deneyin',
-    'Kapanışa ${phase.minutesLeft} dk kaldı',
-    'Kapanış ${closingTime} · gün sonu henüz alınmadı (Z ${zNo})',
-    'Kapanış saati geçti',
-    'Kapanış ${closingTime} · gün hâlâ açık (Z ${zNo})',
-    'İnternet ${minutes} dakika yoktu',
-    '${fmtTime(downSince)} ile ${fmtTime(Date.now())} arası; satış sürdü, bekleyenler gönderiliyor',
   ],
   // `{ne} bulunamadı` adı
   'server/sync/cloud-reports.ts': [
@@ -461,7 +439,8 @@ export const KALAN: Record<string, readonly string[]> = {
     '${r.json.closed.length} açık adisyon iptal edildi (${r.json.closed.map(ad).join(\', \')})',
     '${r.json.skipped.length} adisyon kapatılamadı: ${r.json.skipped.map((o) => `${ad(o)} (${tutarsiz(o.reason)})`).join(\'; \')}',
   ],
-  // Panelin sözleşmesi ve telefon bildirimi; bağlantı hatası `sunucu.panel.` ile gerçek değeriyle tanınır
+  // Panelin sözleşmesi; telefon bildiriminin tarihli cümleleri gerçek değerleriyle tests/bildirim-dili.test.ts ve
+  // tests/uyari-dili.test.ts'te; bağlantı hatası `sunucu.panel.` ile gerçek değeriyle tanınır
   'server/sync/lafmaliyet.ts': [
     'ALTERNATIF SÜT',
     'SERVİS ÜCRETİ',
@@ -470,12 +449,10 @@ export const KALAN: Record<string, readonly string[]> = {
     'Kasa › Geçmiş günler › Z › Gönder',
     'HTTP 401${detail}: imza kabul edilmedi. AsilPOS\'taki LAFMALIYET_SYNC_SECRET paneldeki ${PANEL_ANAHTAR_METNI} ile aynı mı, kasa bilgisayarının saati doğru mu (±5 dk)',
     'HTTP 503${detail}: Asil yönetim panelinde ${PANEL_ANAHTAR_METNI} tanımlı değil, bağlantı panelde kapalı',
-    'Asil yönetim paneli gün sonunu reddetti${typeof zNo === \'number\' ? ` (Z ${zNo})` : \'\'}',
     '${day}kasa "${clip(String(j.sube), 24)}" şubesinde, panel "${clip(String(j.expected), 24)}" bekliyor. Şube kimliğini ya da paneldeki anahtarı düzeltin (günde bir denenir) ya da ${RESEND} ile yeniden gönderin',
     'başka bir Z',
     '${day}Panelde bu güne ${known} kayıtlı (HTTP 409). Panelde günün kaydı silinince ${RESEND} ile yeniden gönderin',
     '${day}gövde kabul edilmedi (HTTP ${status}${code ? `, ${clip(code, 48)}` : \'\'}). AsilPOS\'u ve paneli güncelleyip ${RESEND} ile yeniden gönderin',
-    'Gün sonu Asil yönetim paneline gitmedi${day ? ` (Z ${day.zNo})` : \'\'}',
     '${day ? `${fmtDateShort(day.date)}: ` : \'\'}gün kapandı ama gövde kurulamadı (${clip(reason, 60)}). ${RESEND} ile yeniden deneyin, sürerse destekle görüşün',
     'gövde',
   ],
@@ -518,7 +495,6 @@ export const KALAN: Record<string, readonly string[]> = {
     '; işletme adı ${input.isletme}',
     'mağaza',
     '${pr} üründeki porsiyon sayacı satışta sayılmaz',
-    'Şube profili kurulumdan farklı',
   ],
   // Eşitlemenin iç durumu ve belge türünün adı (`uyari.stokBelgesi*`)
   'server/sync/stok-belgesi.ts': [
