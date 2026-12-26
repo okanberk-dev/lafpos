@@ -272,7 +272,7 @@ export const etiketEn: Record<EtiketEkraniAnahtari, string> = {
   'etiket.raf.kopya': '{n} {n?label:labels}',
   'etiket.raf.altiYok': 'No product label with the right price underneath',
   'etiket.raf.hepsi': 'Select all',
-  'etiket.raf.secili': '{n} of {toplam} products selected',
+  'etiket.raf.secili': '{n} of {toplam} {toplam?product:products} selected',
   'etiket.raf.ekle': 'Add {n} {n?product:products} to the list',
   'etiket.raf.ekleBos': 'Add to the list',
   'etiket.raf.duruyorIpucu': 'If the discount label was stuck on top of the product label, peel it off and press “The old label is still underneath”. Nothing is printed',
