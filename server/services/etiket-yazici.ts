@@ -3,7 +3,7 @@ import { cevir } from '@shared/dil';
 import { denemeEtiketi, rasterAyarla } from '@shared/etiket-cizim';
 import { DURUM_SORUSU, type EtiketDili, etiketBaytlari, tsplDurumu, tsplHizala, ZPL_BOSALT, ZPL_HATA_SORUSU, ZPL_KIMLIK_SORUSU, zplDurumu, zplHatalari, zplHizala, type ZplKimligi, zplKimligi, type Koyuluk } from '@shared/etiket-dil';
 import type { BeklemeNedeni, DenemeDurumuDTO, DenemeSonucuDTO, DenemeYaniti, EtiketAyariDTO, EtiketCihaziDTO, EtiketYaziciDurumuDTO, EtiketYaziciEngeli } from '@shared/etiket-ekrani';
-import type { EtiketDpi, RuloBoyu } from '@shared/etiket';
+import { alanAcik, ETIKET_ALANLARI, type EtiketAlani, type EtiketAlanlari, type EtiketDpi, type EtiketTuru, farkliAlanlar, type RuloBoyu } from '@shared/etiket';
 import { DPI_DPM, etiketYazicisiSinifi, type EtiketYaziciSinifi, kimlikCoz, ZEBRA_VID } from '@shared/etiket-yazici';
 import { posEnv } from '@shared/pos-env';
 import { fisDili } from '@shared/profil';
@@ -594,7 +594,7 @@ export function etiketYaziciDurumu(): EtiketYaziciDurumuDTO {
 
 export function etiketAyariDTO(k: EtiketYaziciKaydi = etiketAyari()): EtiketAyariDTO {
   const { enCok, nokta } = kayitliOlcu(k);
-  return { rulo: k.rulo, sag: k.sag, asagi: k.asagi, ters: k.ters, koyuluk: k.koyuluk, enCok, nokta, ...(k.secili?.ustSifir ? { ustSifir: true } : {}), surum: k.surum };
+  return { rulo: k.rulo, sag: k.sag, asagi: k.asagi, ters: k.ters, koyuluk: k.koyuluk, enCok, nokta, ...(k.secili?.ustSifir ? { ustSifir: true } : {}), ...(k.alanlar ? { alanlar: k.alanlar } : {}), surum: k.surum };
 }
 
 // ─── Hatalar ─────────────────────────────────────────────────────────────────
@@ -881,9 +881,13 @@ export interface YaziciAyarIstegi {
   koyuluk?: Koyuluk;
   /** Zebra'nın kendi dikey kaydırması yok sayılır */
   ustSifir?: boolean;
+  /** Etikette nelerin yazacağı: yalnız değişenler, öbürleri olduğu gibi kalır */
+  alanlar?: EtiketAlanlari;
 }
 
 const KOYULUK_ADI: Record<Koyuluk, string> = { acik: 'açık', normal: 'normal', koyu: 'koyu' };
+const ETIKET_TURU_SOZU: Record<EtiketTuru, string> = { urun: 'ürün etiketinde', indirim: 'indirim etiketinde' };
+const ETIKET_ALANI_SOZU: Record<EtiketAlani, string> = { nitelik: 'renk ve ebat', barkod: 'barkod', sku: 'stok kodu', yuzde: 'indirim yüzdesi', tasarruf: 'indirim tutarı', magaza: 'mağaza adı' };
 
 /**
  * Fişler için seçilen yazıcının etiket yazıcısı kaydındaki adı, seçim kaldırılsa ya da değişse de saklanır: genel
@@ -941,6 +945,17 @@ export function etiketYaziciAyarla(user: AuthUser, g: YaziciAyarIstegi): void {
       degisen.secili = { ...secili, ustSifir: g.ustSifir };
       sozler.push(g.ustSifir ? 'yazıcının kendi kaydırması yok sayılıyor' : 'yazıcının kendi kaydırması geçerli');
     }
+  }
+  if (g.alanlar) {
+    const { urun, indirim } = g.alanlar;
+    const yeni = farkliAlanlar({ urun: { ...once.alanlar?.urun, ...urun }, indirim: { ...once.alanlar?.indirim, ...indirim } });
+    for (const tur of Object.keys(ETIKET_ALANLARI) as EtiketTuru[])
+      for (const alan of Object.keys(ETIKET_ALANLARI[tur]) as EtiketAlani[]) {
+        const acik = alanAcik(yeni, tur, alan);
+        if (acik === alanAcik(once.alanlar, tur, alan)) continue;
+        degisen.alanlar = yeni;
+        sozler.push(`${ETIKET_TURU_SOZU[tur]} ${ETIKET_ALANI_SOZU[alan]} ${acik ? 'yazar' : 'yazmaz'}`);
+      }
   }
   if (!sozler.length) return;
   const soz = sozler.join(', ');

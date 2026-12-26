@@ -9,7 +9,7 @@ Bu dosya, işi başka bir oturumun ya da geliştiricinin kaldığı yerden sürd
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 26 Aralık 2026 (0.123.0'a kadar her şey ana dalda, #464).
+Son güncelleme: 26 Aralık 2026 (0.124.0'a kadar her şey ana dalda, #465).
 
 ## 0. Şu anki durum (26 Aralık 2026)
 
@@ -164,6 +164,20 @@ Son güncelleme: 26 Aralık 2026 (0.123.0'a kadar her şey ana dalda, #464).
      Enter'ı pencereyi ve yetkili onayını onaylamaz.
   2. Sesin duyulduğu: kasiyer ekrana bakmadan okutmayı sürdürürken pencerenin açıldığını fark ediyor mu.
   3. Fiş yazıcısında ve hediye fişinde elle yazılan fiyatlı satır.
+- **Etikette nelerin yazacağı seçilir, 26 Aralık'ta ana dalda (0.124.0, #465)** (göç yok; docs/05 §3 "Etiketin içeriği"):
+  iki etiketin ayrı anahtarları, resmi ve örneği; varsayılanla, kuruşsuz fiyatlarda etiketler aynı. Gerçek yazıcıda basılmadı. Mağazada denenecek:
+  1. Mağazanın rulosunda her anahtar açıkken bir ürün ve bir indirim etiketi: 2,3 mm yazılar (mağaza adı, 30 mm yüksek etikette
+     indirim tutarı) okunuyor mu, kenarda kesilen var mı.
+  2. Stok kodu yanındayken barkod kasanın okuyucusuyla ilk seferde okunuyor mu.
+  3. Barkodu kapalı indirim etiketi, kendi barkodu olan ürünün üstünde: kasiyer ürünün barkodunu okutur, fiyat etiketteki gibi.
+  4. Fiyat etiketinin büyüyen rakamları uzun fiyatta (altı hane) kenara dayanmadan çıkıyor mu.
+
+  İncelemeden açık kalan üç küçük nokta:
+  1. Etiket işi sürerken işletme adı değişirse işin kalan etiketleri yeni adla çıkar.
+  2. Yarıda kalan iş, etiketin içeriği değiştirildikten sonra sürdürülürse kalan etiketler yeni içerikle çıkar (rulo ölçüsünde
+     bugün de böyle). Fiyatlar doğru kalır.
+  3. Yüzde artık etikette yazan iki fiyattan hesaplanır: kuruşlu şilin fiyatında eskisinden bir puan farklı çıkabilir. Panel ve
+     ürün formu öyle fiyat kabul etmez.
 - **Açılış ekranı ve Windows kurulumu şubenin dilinde, yazıldı** (0.125.0, göç yok, profil seviyesi değişmedi; dal
   `acilis-kurulum-ingilizce`, #466; `docs/10-DIL.md` §3 "Kişiden önce çizilenler", docs/05 "Kurulumun ve kısayolların dili").
   Kafede ve Türkçe kasada adlar, iletiler ve dosyalar aynı. Mağazanın gerçek kasasında bakılacak (Windows denemesi yalnız

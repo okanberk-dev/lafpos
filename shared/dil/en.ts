@@ -2361,7 +2361,12 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'etiket.tur.indirim': 'Discount label',
   'etiket.yenile': 'Refresh products',
   'etiket.yazici.hizala': 'Line up the labels',
+  'etiket.icerik.baslik': 'Label content',
   'etiket.denemeEtiketi': 'Test label',
+  // Etiketin üstüne basılanlar: sunucu şubenin dilinde yazar, ekran çevirmez (server/services/etiket.ts)
+  'etiket.tasarruf': 'Save {tutar}',
+  'etiket.ornek.ad': 'Sample Duvet Cover Set',
+  'etiket.ornek.nitelik': 'White · 200x220',
   // Günler arası iade (KP-17a; yalnız mağaza şubesinde ve `iade` özelliği açıkken: İade ekranı, iade fişi, Z bloğu, ayar)
   'iade.baslik': 'Returns',
   'iade.altBaslik': 'Returns from earlier days\' receipts; today\'s receipts are returned from Orders › closed',
@@ -10216,6 +10221,20 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'uyari.parca.etiketAyar.koyulukKoyuBas': 'Print darkness dark',
   'uyari.parca.etiketAyar.ustSifirBas': 'The printer’s own shift is ignored',
   'uyari.parca.etiketAyar.ustSifirDegilBas': 'The printer’s own shift is used',
+  'uyari.parca.etiketAyar.urunYazar': 'the product label prints the {alan}',
+  'uyari.parca.etiketAyar.urunYazmaz': 'the product label doesn’t print the {alan}',
+  'uyari.parca.etiketAyar.indirimYazar': 'the discount label prints the {alan}',
+  'uyari.parca.etiketAyar.indirimYazmaz': 'the discount label doesn’t print the {alan}',
+  'uyari.parca.etiketAyar.urunYazarBas': 'The product label prints the {alan}',
+  'uyari.parca.etiketAyar.urunYazmazBas': 'The product label doesn’t print the {alan}',
+  'uyari.parca.etiketAyar.indirimYazarBas': 'The discount label prints the {alan}',
+  'uyari.parca.etiketAyar.indirimYazmazBas': 'The discount label doesn’t print the {alan}',
+  'uyari.parca.etiketAlan.nitelik': 'colour and size',
+  'uyari.parca.etiketAlan.barkod': 'barcode',
+  'uyari.parca.etiketAlan.sku': 'SKU',
+  'uyari.parca.etiketAlan.yuzde': 'discount percentage',
+  'uyari.parca.etiketAlan.tasarruf': 'amount saved',
+  'uyari.parca.etiketAlan.magaza': 'shop name',
   'uyari.garsonDegisti': '#{no} is now with {ad}',
 
   // Hesap paylaşımının kaldırılması (denetim kaydı)

@@ -19,7 +19,7 @@ const INVALIDATE: Record<LiveTopic, string[][]> = {
   kitchen: [['kitchen']],
   menu: [['bootstrap'], ['stok-defteri', 'liste'], ['etiket', 'liste']],
   cash: [['cash']],
-  settings: [['bootstrap'], ['cash']],
+  settings: [['bootstrap'], ['cash'], ['etiket', 'liste'], ['etiket', 'ornek']],
   sync: [['sync']],
   delivery: [['orders'], ['floor'], ['platforms']],
   reservations: [['reservations'], ['floor'], ['site-karaoke']],

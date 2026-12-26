@@ -584,6 +584,31 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
   kısalır. Sığmayan renk, ebat ya da yüzde etiketten düşer ve önizleme adıyla söyler. 30 mm yüksek ruloda indirim
   etiketinin barkodu 5 mm, ürün etiketininki 6,5 mm. Toplu eklenen ürünler kasanın kategori sırasıyla, sonra
   kategorideki ürün sırasıyla dizilir ve basılır.
+- **Etiketin içeriği (0.124.0):** Etiket bas ekranındaki kart, yalnız ayar yetkisi olana. Her etiketin kendi anahtarları
+  var; varsayılanla, kuruşsuz fiyatlarda her etiket 0.123.0'dakinin bayt bayt aynısıdır (kuruşlu şilin fiyatında yüzde bir puan
+  farklı çıkabilir; panel ve ürün formu öyle fiyat kabul etmez).
+
+  | Satır | Ürün etiketi | İndirim etiketi |
+  |---|---|---|
+  | Ad, fiyat (metreyle ya da kiloyla satılanda birimi) | hep | hep |
+  | Eski fiyat | hiç | hep |
+  | Renk ve ebat | açık | açık |
+  | Barkod ve rakamları | hep | açık |
+  | Stok kodu | kapalı | kapalı |
+  | İndirim yüzdesi | | açık |
+  | İndirim tutarı | | kapalı |
+  | Mağaza adı (Ayarlar ve yedek'teki işletme adı) | kapalı | kapalı |
+
+  Stok kodu barkodun rakamlarının yanına yazılır: rakamlar onun için küçülmez, sığmazsa düşer. Barkodu olmayan üründe
+  ayara bakılmadan tek başına yazar (kasada elle yazılabilen odur). İndirim tutarı eski fiyatın satırındadır ve iki
+  yazısından ("₺1.948 indirim", "1.948 indirim") sığanı basılır; dar etikette yüzde kapatılınca yer açılır. Mağaza adı en
+  üstte 2,3 mm'dir; satıra sığmıyorsa ya da onun için fiyat eşiğinin altına inecek, ad kısalacak ya da renk ve ebat
+  düşecekse basılmaz (fiyat eşiğine kadar küçülebilir).
+  Yüzde ve tutar etikette yazan iki fiyattan çıkar; yuvarlama yüzünden tutmayan tutar yazılmaz. Etiketin metinlerini
+  sunucu şubenin dilinde kurar (`etiketKur`), ekran çevirmez. Kartın resmi seçili üründür; indirim etiketi için ürün
+  indirimde değilse sunucunun örneğidir (`GET /api/etiket/yazici/ornek`). Yalnız varsayılandan farklı olan saklanır
+  (`sync_state` `etiket.yazici` › `alanlar`), değişiklik etiket ayarının sürümünü artırır: eski önizlemeyle hazırlanan iş
+  başlamaz, ekran yeniden baktırır. Eski sürüme dönülürse o sürüm bu alanı okumaz, etiketi varsayılan içerikle basar.
 - **Baskı işi** (`server/services/etiket-is.ts`; `sync_state` `etiket.is`): aynı anda tek iş, kopyalar en çok beşerli gider.
   Etiket biter ya da kapak açılırsa iş bekler, düzelince sürer. Sunucu kapanır ya da yazıcı çıkarılırsa iş yarıda kalır ve
   kendiliğinden sürmez: ekran yazıcıya en son giden etiketin çıkıp çıkmadığını ürünün adı ve sayısıyla sorar. Köprü yazımın
@@ -602,8 +627,8 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
   veri klasöründeki `etiket-sanal.bin`'e ekler (geliştirme, demo ve e2e). Yanına konan `etiket-sanal.bin.kagit` Zebra'nın
   rulosunda kalan etiket sayısıdır: 0'da kâğıt biter, dosya silinince rulo takılmış olur. Denetim: `tests/etiket-kasa.test.ts`,
   `tests/etiket-bekleme.test.ts`, `tests/etiket-kopru.test.ts`,
-  `tests/etiket-cizim.test.ts`, `tests/etiket-ekrani.test.ts` ve `e2e/perakende.mjs` `etiketAkisi`,
-  `etiketZebra`, `etiketBekleme`, `etiketCozunurluk`.
+  `tests/etiket-cizim.test.ts`, `tests/etiket-icerigi.test.ts`, `tests/etiket-ekrani.test.ts` ve `e2e/perakende.mjs`
+  `etiketAkisi`, `etiketIcerigi`, `etiketZebra`, `etiketBekleme`, `etiketCozunurluk`.
 
 Mağazanın fiyatsız hediye fişi (0.95.0; `print.tsx` `HediyeFisi`) aynı iki yoldan ve aynı payla basılır; KDV ayarına bakmaz,
 vergi hiç yazmaz.

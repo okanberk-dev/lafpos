@@ -56,6 +56,8 @@ export const SATIRLAR: readonly (readonly [string, string])[] = [
   // Adı okunmayan yazıcı
   ['Etiket yazıcısı: USB yazıcı, etiket boyu 40x30 mm', 'Label printer: USB printer, label size 40x30 mm'],
   ['Etiket boyu 40x30 mm, sağa kaydırma 1,5 mm, ters baskı kapalı', 'Label size 40x30 mm, shift right 1.5 mm, upside-down printing off'],
+  ['İndirim etiketinde indirim tutarı yazar, indirim etiketinde barkod yazmaz', 'The discount label prints the amount saved, the discount label doesn’t print the barcode'],
+  ['Ürün etiketinde renk ve ebat yazmaz, ürün etiketinde stok kodu yazar, indirim etiketinde mağaza adı yazar', 'The product label doesn’t print the colour and size, the product label prints the SKU, the discount label prints the shop name'],
   ['Asil yönetim panelinden ilk personel işlendi: Patron (Amina), Barista (Brian)', 'First staff from the Asil admin panel added: Owner (Amina), Cashier (Brian)'],
   ['Asil yönetim panelinden ilk personel işlendi: kimse; atlanan: Müdür (Chege)', 'First staff from the Asil admin panel added: nobody; skipped: Manager (Chege)'],
   ['Amina Kaya #12 adisyonda Cotton Pillow ödenmez kaydını geri aldı (Brian adına (personel))', 'Amina Kaya removed the no-charge mark from Cotton Pillow on #12 (for Brian, staff)'],
