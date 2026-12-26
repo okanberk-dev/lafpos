@@ -1,8 +1,9 @@
 import { useEk, useKapi } from '@/lib/profilKapisi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CircleCheck, Coffee, ExternalLink, Eye, EyeOff, Globe, Pencil, Plus, RefreshCw, Save, Star, Trash2 } from 'lucide-react';
+import { Ban, CircleCheck, Coffee, ExternalLink, Eye, EyeOff, Globe, Pencil, Plus, RefreshCw, Save, Star, Tag, Trash2 } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
+import { IS_ETIKET_EN_COK } from '@shared/etiket';
 import { netMarginPct, paraKesri, paraSimgesi, parseTL, tl, tlPlain } from '@shared/money';
 import { type Ulke, ulkeBuyukHarf } from '@shared/profil';
 import type { AvailabilityResultDTO } from '@shared/tukendi';
@@ -24,6 +25,7 @@ import { del, errorMessage, get, patch, post, put } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { etiketEkle, etiketSec, useEtiketListesi } from '@/lib/etiket-listesi';
 import { useFinePointer, useMediaQuery } from '@/lib/hooks';
 import { fold } from '@/lib/shell';
 import { REMOTE } from '@/lib/remote';
@@ -749,6 +751,14 @@ function ProductDrawer({
   // çekmece bugünkü gibi (barkod yerinde, istekte yeni alan yok)
   const magaza = useEk('magazaUrun');
   const magazaIade = useEk('magazaIade');
+  const etiketAcik = useEk('magazaEtiket') && can('etiket.bas');
+  const navigate = useNavigate();
+  /** Ürün Etiket bas'ın listesinde seçili açılır; listede olanın sayısı değişmez (okutmak gibi bir artmaz) */
+  const etiketBas = (id: string) => {
+    if (useEtiketListesi.getState().satirlar.some((s) => s.productId === id)) etiketSec(id);
+    else if (etiketEkle(id) === 'listeDolu') return void toast.warn(t('stok.belgeler.etiketCok', { n: IS_ETIKET_EN_COK }));
+    navigate('/etiket');
+  };
   // Panelin mağaza ürünü (KP-22a): altı alan panelden gelir, çekmecede salt okunur ve istekte gönderilmez (sunucu da kilitler)
   const magazaPanelden = magaza && fromPanel && !!product && panelMagazaUrunu(product);
   const t = useMagazaT();
@@ -911,6 +921,7 @@ function ProductDrawer({
             )}
             <ActionRow icon={<Star />} hue="amber" label={product.favorite ? t('urunler.siktanCikar') : t('urunler.sigaEkle')} onClick={() => onQuick(product, { favorite: !product.favorite }, product.favorite ? t('urunler.siktanCikti') : t('urunler.sigaEklendi'))} />
             <ActionRow icon={product.hidden ? <Eye /> : <EyeOff />} hue="violet" label={product.hidden ? t('urunler.posGoster') : t('urunler.posGizle')} value={product.hidden ? t('urunler.suAnGizli') : undefined} onClick={() => onQuick(product, { hidden: !product.hidden })} />
+            {etiketAcik && !removed && !product.isService && <ActionRow icon={<Tag />} hue="blue" label={t('etiket.baslik')} onClick={() => etiketBas(product.id)} />}
             {synced && <ActionRow icon={<Globe />} hue="blue" label={t('urunler.adFiyatKdv')} value={duzenlemeYeri(t, fromPanel ? 'panel' : 'laffogato', boot.integrations.menuKipi)} />}
             {panelHref && <ActionRow icon={<ExternalLink />} hue="blue" label={t('urunler.paneldeAc')} onClick={() => void window.open(panelHref, '_blank', 'noopener,noreferrer')} />}
           </ActionRows>

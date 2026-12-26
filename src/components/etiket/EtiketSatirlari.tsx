@@ -69,7 +69,7 @@ const Satir = memo(function Satir({ s, bilgi, yanit, turSecilir, secik, olcu, on
   // Barkodu ayarla kaldırılan indirim etiketinde barkodun eksiği söylenmez
   const sorun = etiketler.map((e) => barkodSorunu(e.barkod, olcu, etiketTuru(e))).find((x) => x !== null);
   const eksikler = useMemo(() => (basilir(bilgi?.urun) ? onizlemeNotlari(etiketler, olcu, t) : []), [bilgi, etiketler, olcu, t]);
-  const notlar = [bilgi && !u && t('etiket.liste.satistaDegil'), u && u.fiyat <= 0 && t('etiket.liste.fiyatSifir'), sorun && t(BARKOD_NOTU[sorun]), ...eksikler, kopya >= KOPYA_EN_COK && t('etiket.liste.enCok', { n: KOPYA_EN_COK })].filter((x): x is string => !!x);
+  const notlar = [bilgi && !u && t('etiket.liste.satistaDegil'), u && u.fiyat <= 0 && t('etiket.liste.fiyatSifir'), sorun && t(BARKOD_NOTU[sorun]), ...eksikler, s.dolu?.not ? t(`etiket.sayi.not.${s.dolu.not}`, { adet: s.dolu.adet ?? 0, n: KOPYA_EN_COK }) : kopya >= KOPYA_EN_COK && t('etiket.liste.enCok', { n: KOPYA_EN_COK })].filter((x): x is string => !!x);
   return (
     <li className={cn('px-5 py-3', secik && 'bg-hover')} data-urun={id}>
       <div data-satir-ust className="scroll-my-4">
@@ -81,6 +81,7 @@ const Satir = memo(function Satir({ s, bilgi, yanit, turSecilir, secik, olcu, on
                 {joinMeta([u.nitelik || null, u.barkod ?? u.sku])}
               </span>
             )}
+            {s.gelen && <span className="tabular block text-xs text-muted">{t('etiket.sayi.gelenBilgi', { adet: `${s.gelen.adet}${u?.birim ? ` ${u.birim.replace('/', '').trim()}` : ''}` })}</span>}
             {u && (
               <span className="tabular mt-0.5 flex flex-wrap items-center gap-x-2 text-sm">
                 <span className="font-semibold">

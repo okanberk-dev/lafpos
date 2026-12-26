@@ -21,14 +21,15 @@ export const ETIKET_DURUM_KEY = ['etiket', 'durum'];
  * "Basıldı" denmez, "yazıcıya gönderildi" denir: kâğıda çıkanı kasa görmez. Süren işten başkasında başladığı saat yazar,
  * kapanan işin kartı kapatılabilir. Kapanan işin yazıcıda kalan etiketleri de burada izlenir (sayısını söyleyen Zebra); çıkıp
  * çıkmadığı bilinmeyenler sayılmaz, adıyla söylenir. `ayarlar`: kişi yazıcıyı ayarlayabilir (hizalama). `onListeye`: ürünler listeye geri
- * geldi
+ * geldi. Sayısı stoktan gelen iş, stok yetkisi olmayana sayısız gelir (`sayiGizli`): kart yalnız ürünlerin adını yazar, iş yine
+ * sürdürülür ya da durdurulur
  */
 export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDTO; yazici: EtiketYaziciDurumuDTO; ayarlar: boolean; onListeye?: () => void }) {
   const t = useEtiketT();
   const qc = useQueryClient();
   const [mesgul, setMesgul] = useState(false);
   const [soru, setSoru] = useState(false);
-  const { gonderilen: n, toplam } = is;
+  const { gonderilen: n, toplam, sayiGizli: gizli } = is;
   const acik = is.asama === 'suruyor' || is.asama === 'bekliyor';
 
   const istek = async (yol: string, govde?: object) => {
@@ -50,7 +51,7 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
   };
   const kapali = is.asama === 'bitti' || is.asama === 'iptal';
   const listeye = (satirlar: EtiketIsiDTO['satirlar'], eklendi: (n: number) => string) => {
-    const eklenen = etiketleriTamamla(satirlar.map((s) => ({ ...s, eski: null })));
+    const eklenen = etiketleriTamamla(satirlar.map(({ productId, kopya, stoktan }) => ({ productId, kopya, eski: null, elle: true as const, stoktan })));
     if (eklenen === null) toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
     else if (eklenen) toast.ok(eklendi(eklenen));
     else toast.info(t('etiket.ekle.hepsiVar'));
@@ -67,20 +68,22 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
   const cikan = (degisti: boolean) =>
     is.atlanan
       .filter((a) => ciktiMi(a) && (a.neden === 'degisti') === degisti)
-      .map((a) => t(a.belirsiz ? (degisti ? 'etiket.is.eskiFiyatlaEnCok' : 'etiket.is.enCokAdet') : degisti ? 'etiket.is.eskiFiyatla' : 'etiket.is.eskiAdet', { ad: a.ad, n: a.gonderilen + a.belirsiz }));
-  const adet = (e: AdliEtiket) => t('etiket.is.eskiAdet', { ad: e.ad, n: e.kopya });
+      .map((a) => (gizli ? (degisti ? t('etiket.is.eskiFiyatlaSayisiz', { ad: a.ad }) : a.ad) : t(a.belirsiz ? (degisti ? 'etiket.is.eskiFiyatlaEnCok' : 'etiket.is.enCokAdet') : degisti ? 'etiket.is.eskiFiyatla' : 'etiket.is.eskiAdet', { ad: a.ad, n: a.gonderilen + a.belirsiz })));
+  const adet = (e: AdliEtiket) => (e.sayiGizli ? e.ad : t('etiket.is.eskiAdet', { ad: e.ad, n: e.kopya }));
   const sorulan = is.sonEtiket ? [...(is.sonEtiket.once ?? []), is.sonEtiket] : [];
 
-  const baslik =
-    is.asama === 'yarida' ? t('etiket.is.yarida', { n, toplam }) : is.asama === 'bitti' ? t('etiket.is.bitti', { n }) : is.asama === 'iptal' ? t('etiket.is.iptal', { n, toplam }) : t('etiket.is.gonderilen', { n, toplam });
+  const baslik = gizli
+    ? t(`etiket.is.sayisiz.${is.asama === 'bekliyor' ? 'suruyor' : is.asama}`)
+    : is.asama === 'yarida' ? t('etiket.is.yarida', { n, toplam }) : is.asama === 'bitti' ? t('etiket.is.bitti', { n }) : is.asama === 'iptal' ? t('etiket.is.iptal', { n, toplam }) : t('etiket.is.gonderilen', { n, toplam });
   return (
     <Card title={t('etiket.is.baslik')} actions={kapali ? <CloseButton onClick={() => (etiketIsiniGizle(is), goruldu())} /> : undefined}>
       <div className="space-y-3 p-5" data-etiket-is={is.asama}>
         <p role="status" className="tabular text-sm font-medium">
           {baslik}
         </p>
+        {gizli && <p className="text-[13px] text-muted">{t('etiket.is.sayiGizli')}</p>}
         {!acik && <p className="tabular text-[13px] text-muted">{fmtDateTimeYerel(is.at, paraAyari().yerel)}</p>}
-        {acik && (
+        {acik && !gizli && (
           <div role="progressbar" aria-label={t('etiket.is.baslik')} aria-valuemin={0} aria-valuemax={toplam} aria-valuenow={n} className="h-2 overflow-hidden rounded-full bg-[var(--k-well-2)]">
             <div className="h-full rounded-full bg-[var(--admin-primary)] transition-[width] duration-300" style={{ width: `${toplam ? (n * 100) / toplam : 0}%` }} />
           </div>
@@ -92,7 +95,7 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
         <Atlananlar baslik={t('etiket.is.degisen')} adlar={is.atlanan.filter((a) => !ciktiMi(a) && a.neden === 'degisti').map((a) => a.ad)} />
         <Atlananlar baslik={t('etiket.is.eskiKalan')} adlar={cikan(true)} />
         <Atlananlar baslik={t('etiket.is.kalkan')} adlar={cikan(false)} />
-        <Atlananlar baslik={t('etiket.is.silinen')} adlar={is.silinen.map((s) => (s.degisti ? t('etiket.is.silinenEski', { ad: s.ad, n: s.kopya }) : adet(s)))} not={t('etiket.is.silinenNot')} />
+        <Atlananlar baslik={t('etiket.is.silinen')} adlar={is.silinen.map((s) => (!s.degisti ? adet(s) : s.sayiGizli ? t('etiket.is.eskiFiyatlaSayisiz', { ad: s.ad }) : t('etiket.is.silinenEski', { ad: s.ad, n: s.kopya })))} not={t('etiket.is.silinenNot')} />
         {is.yinelenen > 0 && <Notice tone="info">{t('etiket.is.yinelenen', { n: is.yinelenen })}</Notice>}
         <Atlananlar baslik={t('etiket.is.bilinmeyen')} adlar={is.bilinmeyen.map(adet)} />
         {engel && <Notice tone="warn">{t(...engel)}</Notice>}
@@ -118,7 +121,7 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
               {t('etiket.is.kalanEkle', { n: kalan })}
             </Button>
           )}
-          {degisenler.size > 0 && !kalan && (
+          {degisenler.size > 0 && !kalan && !gizli && (
             <Button size="lg" icon={<ListPlus className="size-4" />} onClick={() => listeye(is.satirlar.filter((s) => degisenler.has(s.productId)), (n) => t('etiket.ekle.eklendi', { n }))}>
               {t('etiket.is.degisenEkle')}
             </Button>
@@ -146,8 +149,8 @@ export function IsKarti({ is, yazici: y, ayarlar, onListeye }: { is: EtiketIsiDT
           </div>
         }
       >
-        {sorulan.length === 1 && <p className="p-5 text-sm [overflow-wrap:anywhere]">{t('etiket.is.ciktiMetin', { ad: sorulan[0]!.ad, n: sorulan[0]!.kopya })}</p>}
-        {sorulan.length > 1 && (
+        {sorulan.length === 1 && !gizli && <p className="p-5 text-sm [overflow-wrap:anywhere]">{t('etiket.is.ciktiMetin', { ad: sorulan[0]!.ad, n: sorulan[0]!.kopya })}</p>}
+        {(sorulan.length > 1 || (gizli && sorulan.length === 1)) && (
           <div className="space-y-3 p-5 text-sm [overflow-wrap:anywhere]">
             <ul>
               {sorulan.map((e, n) => (

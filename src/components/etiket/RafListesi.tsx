@@ -57,7 +57,7 @@ export function RafListesi({ ad, onKapat, onToplu, onBas, basEngeli }: { ad: Raf
   const alttakiler = secilen.filter((s) => s.alttaki);
 
   const ekle = () => {
-    const n = etiketleriTamamla(secilen.map(({ productId, kopya }) => ({ productId, kopya, eski: null })));
+    const n = etiketleriTamamla(secilen.map(({ productId, kopya, stoktan }) => ({ productId, kopya, eski: null, stoktan })));
     if (n === null) return toast.err(t('etiket.once.cok', { n: IS_ETIKET_EN_COK }));
     if (n) toast.ok(t('etiket.ekle.eklendi', { n }));
     else toast.info(t('etiket.ekle.hepsiVar'));
@@ -163,8 +163,9 @@ export function RafIcerigi({ ad, satirlar, toplam, secili, onSecim }: { ad: RafL
                   {u.eski ? t('etiket.raf.kasadakiEski', { fiyat: tl(u.fiyat), eski: tl(u.eski.tutar) }) : t('etiket.raf.kasadaki', { fiyat: tl(u.fiyat) })}
                 </span>
                 {ad === 'biten' && !u.alttaki && <span className="mt-1 block text-xs text-warning-ink">{t('etiket.raf.altiYok')}</span>}
+                {u.sayiGizli && <span className="mt-1 block text-xs text-muted">{t('etiket.raf.sayiGizli')}</span>}
               </span>
-              <Badge className="tabular shrink-0">{t('etiket.raf.kopya', { n: u.kopya })}</Badge>
+              {!u.sayiGizli && <Badge className="tabular shrink-0">{t('etiket.raf.kopya', { n: u.kopya })}</Badge>}
             </label>
           </li>
         ))}
