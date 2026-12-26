@@ -187,6 +187,7 @@ Son güncelleme: 26 Aralık 2026 (0.124.0'a kadar her şey ana dalda, #465).
   3. "Till preparation"ın dört sorusu, yönetici izninden sonra da İngilizce.
   4. Müşteri ekranı bilgisayar açılırken Türkçe yazı göstermiyor.
   Bilerek kalan: kaldırma kısayolunun adı ("AsilPOS'u kaldır") iki dilde de Türkçe.
+- **Yapılıyor: satış aramasında ürünün son bilinen yeri** (dal `kasa-raf-yeri`; göç: yalnız boş bırakılabilir bir sütun).
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
 - **Kenya kasası (21 Aralık):** kuruldu, deneme modunda.
