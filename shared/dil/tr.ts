@@ -2449,6 +2449,10 @@ export const tr = {
   'etiket.yenile': 'Ürünleri yenile',
   'etiket.yazici.hizala': 'Etiketi hizala',
   'etiket.denemeEtiketi': 'Deneme etiketi',
+  // Etiketin üstüne basılanlar: sunucu şubenin dilinde yazar, ekran çevirmez (server/services/etiket.ts)
+  'etiket.tasarruf': '{tutar} indirim',
+  'etiket.ornek.ad': 'Örnek Nevresim Takımı',
+  'etiket.ornek.nitelik': 'Beyaz · 200x220',
   // Günler arası iade (KP-17a; yalnız mağaza şubesinde ve `iade` özelliği açıkken: İade ekranı, iade fişi, Z bloğu, ayar)
   'iade.baslik': 'İade',
   'iade.altBaslik': 'Önceki günlerin fişinden iade; bugünün fişi Siparişler › kapananlardan iade edilir',
@@ -10397,6 +10401,20 @@ export const tr = {
   'uyari.parca.etiketAyar.koyulukKoyuBas': 'Baskı koyuluğu koyu',
   'uyari.parca.etiketAyar.ustSifirBas': 'Yazıcının kendi kaydırması yok sayılıyor',
   'uyari.parca.etiketAyar.ustSifirDegilBas': 'Yazıcının kendi kaydırması geçerli',
+  'uyari.parca.etiketAyar.urunYazar': 'ürün etiketinde {alan} yazar',
+  'uyari.parca.etiketAyar.urunYazmaz': 'ürün etiketinde {alan} yazmaz',
+  'uyari.parca.etiketAyar.indirimYazar': 'indirim etiketinde {alan} yazar',
+  'uyari.parca.etiketAyar.indirimYazmaz': 'indirim etiketinde {alan} yazmaz',
+  'uyari.parca.etiketAyar.urunYazarBas': 'Ürün etiketinde {alan} yazar',
+  'uyari.parca.etiketAyar.urunYazmazBas': 'Ürün etiketinde {alan} yazmaz',
+  'uyari.parca.etiketAyar.indirimYazarBas': 'İndirim etiketinde {alan} yazar',
+  'uyari.parca.etiketAyar.indirimYazmazBas': 'İndirim etiketinde {alan} yazmaz',
+  'uyari.parca.etiketAlan.nitelik': 'renk ve ebat',
+  'uyari.parca.etiketAlan.barkod': 'barkod',
+  'uyari.parca.etiketAlan.sku': 'stok kodu',
+  'uyari.parca.etiketAlan.yuzde': 'indirim yüzdesi',
+  'uyari.parca.etiketAlan.tasarruf': 'indirim tutarı',
+  'uyari.parca.etiketAlan.magaza': 'mağaza adı',
   'uyari.garsonDegisti': '#{no} adisyonun garsonu {ad} oldu',
 
   // Hesap paylaşımının kaldırılması (denetim kaydı)

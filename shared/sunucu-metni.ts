@@ -199,6 +199,7 @@ const BIRLESIK: readonly [RegExp, string, string?][] = [
   [/^uyari\.menuEslendi(?:Fiyat)?:liste$/, 'uyari.parca.menu.', ', '],
   [/^uyari\.menuEslendiFiyat:fiyat$/, 'uyari.parca.menuFiyat.', ', '],
   [/^uyari\.subeKurulumu(?:Profil)?:liste$/, 'uyari.parca.kurulum.', '; '],
+  [/^uyari\.parca\.etiketAyar\.[^:]+:alan$/, 'uyari.parca.etiketAlan.'],
 ];
 const birlesikler = new Map<string, { onek: string; ayrac?: string } | null>();
 function birlesik(anahtar: string, parca: string) {

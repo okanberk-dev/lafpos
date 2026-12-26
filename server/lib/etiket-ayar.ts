@@ -1,12 +1,12 @@
 import { KOYULUKLAR, type EtiketDili, type Koyuluk } from '@shared/etiket-dil';
-import { type BaskiOlcusu, baskiOlcusu, type EtiketDpi, noktaMm, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
+import { type BaskiOlcusu, baskiOlcusu, type EtiketAlanlari, type EtiketDpi, farkliAlanlar, noktaMm, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
 import { dpmDpi, kafaEni } from '@shared/etiket-yazici';
 import type { UsbYazici } from './etiket-kopru';
 import { getSyncState, setSyncState } from './settings';
 
 /**
  * Bu kasanın etiket yazıcısı ayarı (`sync_state`): seçilen yazıcının kimliği, dili, etiket yazıcılarının Windows'taki
- * adları, rulo ölçüsü, kaydırma, ters baskı ve koyuluk. Ayarlara ve açılış verisine yazılmaz. Fiş yazıcısı koruması buradaki adları köprü kapalıyken de
+ * adları, rulo ölçüsü, kaydırma, ters baskı, koyuluk ve etikette nelerin yazacağı. Ayarlara ve açılış verisine yazılmaz. Fiş yazıcısı koruması buradaki adları köprü kapalıyken de
  * okur (server/services/fis-yazicisi.ts)
  */
 export const ETIKET_YAZICI_KEY = 'etiket.yazici';
@@ -59,6 +59,8 @@ export interface EtiketYaziciKaydi {
   asagi: number;
   ters: boolean;
   koyuluk: Koyuluk;
+  /** Etikette nelerin yazacağı: yalnız varsayılandan farklı olanlar; hepsi varsayılansa alan yoktur (`farkliAlanlar`) */
+  alanlar?: EtiketAlanlari;
   surum: number;
   /** Yarım etiket gönderilen yazıcılar: kapatılıp açılana dek onlara basılmaz (seçim değişse de) */
   yarimlar: YaziciKimlikKaydi[];
@@ -73,8 +75,8 @@ const VARSAYILAN: EtiketYaziciKaydi = { secili: null, rulo: VARSAYILAN_RULO, sag
 
 export function etiketAyari(): EtiketYaziciKaydi {
   const k = { ...VARSAYILAN, ...getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY) };
-  // Daha yeni bir sürümün yazdığı ölçü ya da koyuluk bu sürümde yoksa varsayılan
-  return { ...k, rulo: k.rulo in RULO_HAZIR ? k.rulo : VARSAYILAN_RULO, koyuluk: KOYULUKLAR.includes(k.koyuluk) ? k.koyuluk : 'normal' };
+  // Daha yeni bir sürümün yazdığı ölçü, koyuluk ya da etiket parçası bu sürümde yoksa varsayılan
+  return { ...k, rulo: k.rulo in RULO_HAZIR ? k.rulo : VARSAYILAN_RULO, koyuluk: KOYULUKLAR.includes(k.koyuluk) ? k.koyuluk : 'normal', alanlar: farkliAlanlar(k.alanlar) };
 }
 
 /** Yazıcının basılabilen çözünürlüğü: kendi söylediği, yoksa kişinin yanıtı, o da yoksa adları. null: bilinmiyor ya da basılamıyor */
@@ -83,19 +85,19 @@ export function kayitliDpi(secili: SeciliYazici | null): EtiketDpi | null {
   return dpi === 203 || dpi === 300 ? dpi : null;
 }
 
-/** Etiketin çizildiği ölçü: hem önizleme hem baskı bunu kullanır. Çözünürlüğü bilinmeyen yazıcıda 203 dpi (deneme etiketi) */
+/** Etiketin çizildiği ölçü ve etikette yazanlar: hem önizleme hem baskı bunu kullanır. Çözünürlüğü bilinmeyen yazıcıda 203 dpi (deneme etiketi) */
 export function kayitliOlcu(k: EtiketYaziciKaydi = etiketAyari(), dpi: EtiketDpi = kayitliDpi(k.secili) ?? 203): BaskiOlcusu {
   const nokta = noktaMm(dpi);
-  return baskiOlcusu({ rulo: k.rulo, enCok: kafaEni(k.secili?.enCok ?? null, nokta), nokta });
+  return baskiOlcusu({ rulo: k.rulo, enCok: kafaEni(k.secili?.enCok ?? null, nokta), nokta, alanlar: k.alanlar });
 }
 
-/** Kullanılan ölçü: rulonun boyu, etiketin çizildiği genişlik (kafa rulodan genişse rulonunki) ve çözünürlük (basılamayanınki de) */
+/** Kullanılan ölçü: rulonun boyu, etiketin çizildiği genişlik (kafa rulodan genişse rulonunki), çözünürlük (basılamayanınki de) ve etikette yazanlar */
 function olcuIzi(k: EtiketYaziciKaydi): string {
-  const { rulo, enCok, nokta } = kayitliOlcu(k);
-  return JSON.stringify([k.rulo, Math.min(rulo.en, enCok ?? rulo.en), nokta, kayitliDpi(k.secili) ? null : (k.secili?.dpm ?? null)]);
+  const { rulo, enCok, nokta, alanlar } = kayitliOlcu(k);
+  return JSON.stringify([k.rulo, Math.min(rulo.en, enCok ?? rulo.en), nokta, kayitliDpi(k.secili) ? null : (k.secili?.dpm ?? null), alanlar ?? null]);
 }
 
-/** Kullanılan ölçü değişince `surum` artar: eski önizlemeye bakılıp gönderilen iş başlamaz (`rulo_degisti`) */
+/** Kullanılan ölçü ya da etikette yazanlar değişince `surum` artar: eski önizlemeye bakılıp gönderilen iş başlamaz (`rulo_degisti`) */
 export function etiketAyariYaz(degisen: Partial<Omit<EtiketYaziciKaydi, 'surum'>>): EtiketYaziciKaydi {
   const once = etiketAyari();
   const yeni = { ...once, ...degisen };
