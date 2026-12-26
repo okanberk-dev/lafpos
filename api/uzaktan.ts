@@ -43,7 +43,7 @@ import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsSinama } from '../shared/yemeksepeti-mw.js';
 import { cevir, type Dil, gecerliDil } from '../shared/dil/index.js';
 import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
-import { subeParasi, subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
+import { subeDenemede, subeParasi, subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
 import type { ParaProfili } from '../shared/money.js';
 import { anahtarBasligi, anahtarliSubeler, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeAnahtariVar, subeErisimi } from './_kafe.js';
 import { MENU_ALAN_ONEKI, menuAlani, menuIsareti, menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
@@ -394,6 +394,8 @@ export interface SnapVersion {
    * kayıt (kafe, eski sürüm) Türk lirasıdır
    */
   p?: ParaProfili;
+  /** Kasa deneme modunda (`subeDenemede`): "Tümü"nün rozeti. `p` gibi itmede özetten çıkarılır; gerçek kullanımda alan yok */
+  dn?: true;
 }
 interface Versions {
   map: Record<string, SnapVersion>;
@@ -575,7 +577,7 @@ async function storeSnapshot(req: Request, shop: string, snap: Snapshot, kafe: K
   const gun = subeGunu(snap.patron);
   const ad = [boot?.branchName, boot?.branch?.name].find((x): x is string => typeof x === 'string' && !!x.trim())?.trim().slice(0, 60) ?? null;
   const para = subeParasi(boot?.profil);
-  const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w, ...(rakam ? { s: rakam } : {}), ...(gun ? { g: gun } : {}), ...(ad ? { a: ad } : {}), ...(para ? { p: para } : {}) };
+  const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w, ...(rakam ? { s: rakam } : {}), ...(gun ? { g: gun } : {}), ...(ad ? { a: ad } : {}), ...(para ? { p: para } : {}), ...(subeDenemede(boot) ? { dn: true as const } : {}) };
   await redis('HSET', VERSIONS_KEY, shop, JSON.stringify(version));
   return json({ ok: true, ...(write ? {} : { unchanged: true }), ...menu });
 }
@@ -2279,7 +2281,7 @@ async function serveTumu(req: Request, vs: Versions, origin: string): Promise<Re
     const m = merkez.get(id);
     const geride = m ? gerideKalma({ build: m.build, sabit: m.sabit }, son, liste?.surumler ?? null, now) : null;
     const para = subeParasi(v.p);
-    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, gun: gunuOku(v.g), sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null, geride, ...(para ? { para } : {}) };
+    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, gun: gunuOku(v.g), sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null, geride, ...(para ? { para } : {}), ...(v.dn === true ? { deneme: true as const } : {}) };
   });
   rows.sort((a, b) => (a.ad ?? '\uffff').localeCompare(b.ad ?? '\uffff', 'tr') || (a.id < b.id ? -1 : 1));
   const body = JSON.stringify(tumuToplami(rows));

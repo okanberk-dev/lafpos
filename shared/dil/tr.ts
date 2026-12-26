@@ -888,6 +888,7 @@ export const tr = {
   'tumu.yukleniyor': 'Şubelerin rakamları yükleniyor…',
   'tumu.alinamadi': 'Şubelerin rakamları alınamadı',
   'tumu.bag.canli': 'Canlı',
+  'tumu.bag.deneme': 'Deneme',
   'tumu.bag.eski': 'Veri eski',
   'tumu.bag.cevrimdisi': 'Çevrimdışı',
   'tumu.sepet': 'Ortalama sepet',

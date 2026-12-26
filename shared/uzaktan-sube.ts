@@ -67,6 +67,9 @@ export function subeParasi(profil: unknown): ParaProfili | null {
   return { paraBirimi: p.paraBirimi, yerel, kesir };
 }
 
+/** Kasa deneme modunda mı: açılış verisinin `integrations.deneme`si (kabuğun "Deneme modu" şeridini de o açar). Bildirmeyen eski kasa: hayır */
+export const subeDenemede = (boot: unknown): boolean => (boot as { integrations?: { deneme?: unknown } | null } | null | undefined)?.integrations?.deneme === true;
+
 /** Başka para birimli şubenin tutarı kendi simgesi ve ondalığıyla: "KES 5,260" */
 export function subeTutari(k: number, para: ParaProfili): string {
   const b = paraBicimi(para);
@@ -114,6 +117,8 @@ export interface TumuSube {
   geride?: GerideKalma | null;
   /** Şube başka para birimiyle çalışıyorsa biçimi (`subeParasi`); Türk lirasında alan yok. `rakam` o para biriminin alt birimi */
   para?: ParaProfili;
+  /** Kasa deneme modunda (`subeDenemede`): rozet "Canlı" yerine "Deneme". Gerçek kullanımdaki ve bildirmeyen (eski) kasada alan yok */
+  deneme?: true;
 }
 
 /**

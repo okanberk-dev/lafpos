@@ -843,6 +843,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'tumu.yukleniyor': 'Loading the branch figures…',
   'tumu.alinamadi': 'Couldn’t load the branch figures',
   'tumu.bag.canli': 'Live',
+  'tumu.bag.deneme': 'Trial',
   'tumu.bag.eski': 'Old data',
   'tumu.bag.cevrimdisi': 'Offline',
   'tumu.sepet': 'Average basket',

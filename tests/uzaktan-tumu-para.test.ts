@@ -232,6 +232,24 @@ describe('bulut: iki kafe ve Kenya mağazası', () => {
     expect([...store.keys()].filter((k) => k.includes(NAIROBI))).toEqual([`${REDIS_ONEKI}snapshot:${NAIROBI}`]);
   });
 
+  it('denemedeki kasa (K2-12): kasanın açılış verisindeki deneme satıra geçer; kapanınca ve bildirmeyen kasada alan yok, komut sayısı aynı', async () => {
+    const denemeli = (deneme: unknown) => {
+      const o = nairobiOzeti();
+      return { ...o, bootstrap: { ...o.bootstrap, integrations: { deneme } } };
+    };
+    await itme(NAIROBI, nairobiOzeti());
+    log.length = 0;
+    await itme(NAIROBI, denemeli(true));
+    expect(log.map((c) => c.cmd)).toEqual(['HMGET', 'SET', 'HSET']);
+    expect(satir(await tumu(), NAIROBI)).toMatchObject({ deneme: true, rakam: { n: 52_600_000 } });
+    for (const deneme of [false, undefined, null, 'true', 1]) {
+      await itme(NAIROBI, denemeli(deneme));
+      expect([deneme, Object.hasOwn(satir(await tumu(), NAIROBI), 'deneme'), Object.hasOwn(kayit(NAIROBI), 'dn')]).toEqual([deneme, false, false]);
+    }
+    // Açılış verisinde alanı olmayan (eski) kasa: satır ve kayıt bugünkü gibi
+    for (const id of [TUZLA, MARINA]) expect([Object.hasOwn(satir(await tumu(), id), 'deneme'), Object.hasOwn(kayit(id), 'dn')]).toEqual([false, false]);
+  });
+
   it('ayar farkı mağazayı kafelerle karşılaştırmaz, nedenini yazar', async () => {
     await itme(NAIROBI, nairobiOzeti());
     const durum = (kurulum: string, quickCash: string): KontrolDurumu => ({
@@ -323,6 +341,24 @@ describe('"Tümü" paneli: Kenya mağazası kendi satırında', () => {
     // Başlık toplamın kimin olduğunu söyler; "bütün şubeler" demez
     expect(e.html).toContain('aria-label="Türk lirasıyla çalışan şubelerin bugünkü cirosu"');
     expect(e.html).not.toMatch(/[Bb]ütün şube/);
+  });
+
+  it('denemedeki kasanın rozeti "Canlı" değil "Deneme" (İngilizcede "Trial"); verisi eski ya da çevrimdışıysa yine o söylenir', async () => {
+    const { useDil } = await yukle<typeof import('../src/lib/dil')>('../src/lib/dil');
+    const rozet = async (o: Partial<TumuSube>) => (await ekran([tuzla, nairobi(GUN, o)])).satir;
+    expect((await rozet({}))('Nairobi')).toContain('|Nairobi|Canlı|');
+    expect((await rozet({ deneme: true }))('Nairobi')).toContain('|Nairobi|Deneme|');
+    expect((await rozet({ deneme: true }))('Tuzla')).toContain('|Tuzla|Canlı|');
+    expect((await rozet({ deneme: true, at: AN - 11 * 60_000 }))('Nairobi')).toContain('|Nairobi|Veri eski|');
+    expect((await rozet({ deneme: true, at: AN - 31 * 60_000 }))('Nairobi')).toContain('|Nairobi|Çevrimdışı|');
+    useDil.setState({ dil: 'en', hesap: 'en' });
+    try {
+      const e = await ekran([tuzla, nairobi(GUN, { deneme: true })]);
+      expect(e.metin).toContain('|Nairobi|Trial|');
+      expect(e.metin).toContain('|Tuzla|Live|');
+    } finally {
+      useDil.setState({ dil: 'tr', hesap: 'tr' });
+    }
   });
 
   it('mağaza yeni güne önce geçtiyse tutarı tarihiyle, geride kaldıysa "Bugün veri yok"; toplam iki durumda da kafelerin', async () => {
