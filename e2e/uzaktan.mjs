@@ -1517,7 +1517,7 @@ async function magazaPaneli(rol) {
         ],
         kasa: { ...panel.kasa, sonGorulme: simdi, gunAcik: false },
         // Mağazada garson yok
-        durum: { ...durum, personel: durum.personel.filter((p) => p.rol !== 'garson'), gun: null, servisModu: 'self', vergi: KE_MAGAZA.vergi, turler: [...durum.turler, 'surum.donus', 'surum.sabit'] },
+        durum: { ...durum, personel: durum.personel.filter((p) => p.rol !== 'garson'), roller: durum.roller.map((x) => (x.rol === 'garson' ? { ...x, kisi: 0 } : x)), gun: null, servisModu: 'self', vergi: KE_MAGAZA.vergi, turler: [...durum.turler, 'surum.donus', 'surum.sabit'] },
         ...(rol() === 'sahip' ? { surum } : {}),
       },
     });
@@ -1594,8 +1594,12 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
   let dil = 'en';
   // Tek mağazanın yöneticisi (son adımlar): dil seçmemiş, listesinde yalnız kendi şubesi var
   let yonetici = false;
-  // Kasanın ürün, kategori ve seçenek adları (veri)
+  // Kasanın ürün, kategori ve seçenek adları, günün özetindeki ürünler (veri)
   let urunAdlari = [];
+  let gunUrunleri = [];
+  page.on('response', async (r) => {
+    if (new URL(r.url()).pathname === '/api/reports/patron' && r.ok()) gunUrunleri = ((await r.json().catch(() => null))?.topProducts ?? []).map((x) => x.name);
+  });
   await context.route('**/api/uzaktan/dukkanlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(yonetici ? mock.shops.filter((x) => x.id === SUBE_KES) : mock.shops) }));
   await context.route('**/api/uzaktan/tumu', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock.tumu) }));
   await context.route('**/api/auth/me', async (r) => {
@@ -1629,7 +1633,7 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
   const ac = async (yol) => {
     await page.goto(`${base}${yol}&uzaktan=1`, { waitUntil: 'domcontentloaded' });
     // Şube şeridi yalnız birden çok şubesi olan üyede
-    await (yonetici ? page.locator('main a, main [role="tab"]').first() : page.getByRole('group', { name: SUBE_GRUBU })).waitFor({ timeout: 15_000 });
+    await (yonetici ? page.locator('main').first() : page.getByRole('group', { name: SUBE_GRUBU })).waitFor({ timeout: 15_000 });
     await settle(page);
   };
   // Türkçe harfli sözcük yalnız veride (şube, kasa, kişi ve ürün adları) olur; mağazada kafe sözü ve Türk lirası da olmaz
@@ -1688,8 +1692,10 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
     yonetici = true;
     await adim('yonetici-patron', async () => {
       await ac(`/patron?sube=${SUBE_KES}`);
+      await page.getByRole('heading', { name: 'Through the day' }).waitFor({ timeout: 8000 });
       await dilDenetle(page, 'en');
-      await kalinti(page.locator('body'), ORNEK_ADLAR, true);
+      // "Table": saatlik grafiğin tablo görünümü
+      await kalinti(page.locator('body'), [...ORNEK_ADLAR, ...gunUrunleri, 'Hourly\nTable'], true);
     });
     for (const [sekme, metin, gorunmeli] of MAGAZA_SEKMELERI) await magazaSekmesi('yonetici', sekme, metin, gorunmeli);
     yonetici = false;
