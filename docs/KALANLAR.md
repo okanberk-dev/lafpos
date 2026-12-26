@@ -9,11 +9,14 @@ Bu dosya, işi başka bir oturumun ya da geliştiricinin kaldığı yerden sürd
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 26 Aralık 2026 (0.125.0'a kadar her şey ana dalda, #466).
+**İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
+geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
+
+Son güncelleme: 26 Aralık 2026 (0.126.0'a kadar her şey ana dalda, #467).
 
 ## 0. Şu anki durum (26 Aralık 2026)
 
-- **Main ve kanal:** 0.121.0 (#461, 26 Aralık 2026); güncelleme kanalı onu veriyor:
+- **Main ve kanal:** 0.126.0 (#467, 26 Aralık 2026); güncelleme kanalı onu veriyor:
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
@@ -187,7 +190,7 @@ Son güncelleme: 26 Aralık 2026 (0.125.0'a kadar her şey ana dalda, #466).
   3. "Till preparation"ın dört sorusu, yönetici izninden sonra da İngilizce.
   4. Müşteri ekranı bilgisayar açılırken Türkçe yazı göstermiyor.
   Bilerek kalan: kaldırma kısayolunun adı ("AsilPOS'u kaldır") iki dilde de Türkçe.
-- **Satışta ürünün son bilinen yeri, yazıldı** (0.126.0, göç 0044 yalnız ekleme, profil seviyesi değişmedi; dal `kasa-raf-yeri`,
+- **Satışta ürünün son bilinen yeri, birleşti** (0.126.0, göç 0044 yalnız ekleme, profil seviyesi değişmedi; dal `kasa-raf-yeri`,
   #467; docs/03 §4e `raf`): panelin raf notundan gelen yer ürün aramasında, satır penceresinde, etiket aramasında ve Yönetim ›
   Stok'un ürün penceresinde yazar. Adet göstermez; kafede ve yeri bilinmeyen üründe ekranlar aynı. Mağazada denenecek:
   1. Panelde bir sayımı raf notuyla uygula, kasada Ürünleri yenile: aranan ürünün altında o raf yazar.
