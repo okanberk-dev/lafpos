@@ -612,7 +612,9 @@ saklama süresi yok, göç yok; AsilPOS Uzaktan ve Ağ ekranının kendi sorgusu
 açılır, seçimsiz ekran ve CSV değişmez. `GET /api/reports/kiyas?rapor=&kiyas=&from=&to=` iki dönemi de raporun kendi
 fonksiyonuyla okur (`server/services/rapor-kiyas.ts`), satırları eşler, farkı yazar; ekran hesap yapmaz. Tarihler, kesim ve
 yüzde `shared/rapor-kiyas.ts`'de: bugünü içeren dönemde kıyas dönemi son gününün aynı saatine kadar (iş gününün başından
-geçen süreyle) o andaki hâliyle okunur (`Range.kesim`); 29 Şubat 28 Şubat'la; kıyas sıfırsa yüzde yok; iş günü yoksa "Veri
+geçen süreyle) o andaki hâliyle okunur (`Range.kesim`); ikram, ödenmez, zayi ve indirim
+listelerinde kaydın saati olmadığından kıyas gününün tamamı sayılır ve not bunu söyler (`KIYAS_TUM_GUN`); kesimden sonra iptal
+edilen kalem ve ödeme kıyasta ne satış ne iptaldir; 29 Şubat 28 Şubat'la; kıyas sıfırsa yüzde yok; iş günü yoksa "Veri
 yok". AsilPOS öncesi günler Ciro'da toplamıyla kıyaslanır, satış saati bilinmeyen gün yarım günle kıyaslanmaz; öbür
 raporlarda ayrıntı olmadığı söylenir. Kıyas raporun yetkisiyle görünür; Personel ve brüt kâr `rapor.maliyet` ister, komisyon
 hiç gitmez. Canlı olayla yenilenmez, en sık 5 dakikada bir. En çok 92

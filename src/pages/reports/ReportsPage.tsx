@@ -468,6 +468,7 @@ const kiyasNotu = (t: Ceviri, dil: Dil, k: KiyasYaniti) =>
   joinMeta([
     t('rapor.kiyas', { ne: k.kesim == null ? kiyasDonemi(k, dil) : t('rapor.karsilastir.saate', { donem: kiyasDonemi(k, dil), saat: fmtTime(k.kesim) }) }),
     k.durum === 'yok' ? t('rapor.karsilastir.donemYok') : k.durum === 'eksik' && t('rapor.karsilastir.eksik'),
+    k.durum === 'var' && k.tumGun && t('rapor.karsilastir.tumGun'),
     k.durum === 'var' && k.saatsizGun && t('rapor.karsilastir.saatsiz', { gun: kisaGun(k.saatsizGun, dil) }),
   ]);
 /** Fark işaretiyle: "+%12,5", "−%3"; hesaplanamıyorsa tire (sonsuz ya da uydurma yüzde yazılmaz) */

@@ -6976,6 +6976,7 @@ export const tr = {
   'rapor.karsilastir.uzun': 'Karşılaştırma en çok {gun} günlük dönemde yapılır',
   'rapor.karsilastir.baslik': 'Karşılaştırma',
   'rapor.karsilastir.saate': '{donem}, aynı saate kadar ({saat})',
+  'rapor.karsilastir.tumGun': 'bu kayıtların saati tutulmaz, günün bütün kayıtları kıyaslanır',
   'rapor.karsilastir.donemYok': 'kıyas döneminde veri yok',
   'rapor.karsilastir.eksik': 'iki dönemden birinin bazı günlerinde bu raporun ayrıntısı yok, kıyaslanmaz',
   'rapor.karsilastir.saatsiz': '{gun} gününün satış saatleri bilinmiyor; o gün kıyasa girmedi, fark yazılmaz',

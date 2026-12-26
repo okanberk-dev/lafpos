@@ -6805,6 +6805,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'rapor.karsilastir.uzun': 'Comparison covers up to {gun} days',
   'rapor.karsilastir.baslik': 'Comparison',
   'rapor.karsilastir.saate': '{donem}, up to the same time ({saat})',
+  'rapor.karsilastir.tumGun': 'these records have no time, so the whole day’s records are compared',
   'rapor.karsilastir.donemYok': 'no data in the comparison period',
   'rapor.karsilastir.eksik': 'some days in one of the periods have no detail for this report, so it is not compared',
   'rapor.karsilastir.saatsiz': 'sale times on {gun} are not known; that day is left out and no change is shown',

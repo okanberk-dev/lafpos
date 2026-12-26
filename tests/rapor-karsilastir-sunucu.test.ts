@@ -44,7 +44,8 @@ beforeAll(async () => {
   at(A, '18:00:00');
   await girisler();
   await ode(gec, 'Kredi kartı');
-  await sat([{ name: 'Espresso', size: 'M' }]);
+  const indirimli = await ekle(await yeni(), [{ name: 'Espresso', size: 'M' }]);
+  await ode(await h.ok<OrderDTO>('mudur', 'POST', `/orders/${indirimli.id}/items/${indirimli.items[0]!.id}/discount`, { type: 'amount', value: 100, reason: 'Müdavim' }));
   at(A, '22:00:00');
   await girisler();
   await h.ok('patron', 'POST', '/cash/day/close', { countedCash: 0 });
@@ -109,6 +110,21 @@ describe('yarım gün aynı saatle', () => {
     expect((await kiyasla('personel')).bolumler.kisi!.toplam).toMatchObject({ kiyas: 4 * kahve() });
     expect(satir(await kiyasla('iptal'), 'ozet', (s) => s.key === 'tutar')).toMatchObject({ donem: 0, kiyas: kahve(), yuzde: -100 });
     expect(satir(await kiyasla('iade'), 'ozet', (s) => s.key === 'tutar')).toMatchObject({ donem: 0, kiyas: 0, yuzde: null });
+  });
+});
+
+describe('saati tutulmayan kayıtlar', () => {
+  it('ikram, ödenmez, zayi ve indirim kıyas gününün tamamıyla kıyaslanır, yanıt bunu söyler; saati olan iptal kesimle', async () => {
+    for (const rapor of ['ikram', 'indirim']) expect(await kiyasla(rapor), rapor).toMatchObject({ kesim: null, tumGun: true, durum: 'var' });
+    // 18:00'deki satışla indirim yazılan kalem de kıyas gününün kaydıdır
+    expect(satir(await kiyasla('indirim'), 'ozet', (s) => s.key === 'kayit')).toMatchObject({ kiyas: 1 });
+    for (const rapor of ['iptal', 'iade', 'ciro']) {
+      const y = await kiyasla(rapor);
+      expect(y.kesim, rapor).not.toBeNull();
+      expect('tumGun' in y, rapor).toBe(false);
+    }
+    // Biten günde kesim zaten yok: söylenecek bir şey de yok
+    expect('tumGun' in (await kiyasla('ikram', 'hafta', { from: A, to: A }))).toBe(false);
   });
 });
 

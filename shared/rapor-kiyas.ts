@@ -19,6 +19,9 @@ export type KiyasRaporu = (typeof KIYAS_RAPORLARI)[number];
 export const KIYAS_CSV = ['urunler', 'saatlik', 'platformlar'] as const;
 export type KiyasCsv = (typeof KIYAS_CSV)[number];
 
+/** Yazıldığı an tutulmayan kayıtlar (ikram, ödenmez, zayi, indirim): "aynı saate kadar" ayrılamaz, kıyas gününün tamamı sayılır */
+export const KIYAS_TUM_GUN: readonly KiyasRaporu[] = ['ikram', 'indirim'];
+
 export interface KiyasAraligi {
   from: string;
   to: string;
@@ -54,6 +57,8 @@ export interface KiyasYaniti {
   saat: number;
   /** Dönem bugünü içeriyorsa kıyas dönemi bu ana kadar sayıldı; yoksa null */
   kesim: number | null;
+  /** Dönem bugünü içeriyor ama raporun kayıtlarının saati yok (KIYAS_TUM_GUN): kıyas gününün bütün kayıtları sayıldı */
+  tumGun?: true;
   /** `yok`: kıyas döneminde kayıt yok; `eksik`: iki dönemden birinin bazı günlerinde bu raporun ayrıntısı yok */
   durum: 'var' | 'yok' | 'eksik';
   /** Satış saatleri bilinmediği için kesimli kıyasa giremeyen gün (AsilPOS öncesi) */

@@ -1,5 +1,5 @@
 import { and, gte, lte, notInArray } from 'drizzle-orm';
-import { farkYuzde, type KiyasModu, type KiyasRaporu, type KiyasSatiri, type KiyasYaniti, kiyasAraligi, kiyasKesimi } from '@shared/rapor-kiyas';
+import { farkYuzde, KIYAS_TUM_GUN, type KiyasModu, type KiyasRaporu, type KiyasSatiri, type KiyasYaniti, kiyasAraligi, kiyasKesimi } from '@shared/rapor-kiyas';
 import { addDays, businessDayStartMs } from '@shared/time';
 import { db, schema } from '../db/client';
 import { historyFor } from './gecmis';
@@ -143,7 +143,9 @@ function esle(a: Olcu | undefined, b: Olcu | undefined, k: { var: boolean; fark:
 /** `maliyet`: kâr satırları yalnız maliyet yetkisine; Personel'i uç denetler (server/routes/reports.ts) */
 export async function kiyasRaporu(rapor: KiyasRaporu, range: Range, mod: KiyasModu, maliyet: boolean, nowMs = Date.now()): Promise<KiyasYaniti> {
   const today = reportToday(nowMs);
-  const kesim = kiyasKesimi(range, mod, today, nowMs);
+  const ayniSaat = kiyasKesimi(range, mod, today, nowMs);
+  const tumGun = ayniSaat != null && KIYAS_TUM_GUN.includes(rapor);
+  const kesim = tumGun ? null : ayniSaat;
   const kiyas = kiyasAraligi(range, mod, today);
   const onceki: Range = { ...kiyas, kesim };
   const [g, og] = [gunler(range, today), gunler(onceki, today)];
@@ -169,5 +171,5 @@ export async function kiyasRaporu(rapor: KiyasRaporu, range: Range, mod: KiyasMo
     if (ad === 'saat') satirlar.sort((x, y) => Number(x.key) - Number(y.key));
     bolumler[ad] = { satirlar, ...(b.toplam ? { toplam: esle(b.toplam, k.var ? o!.toplam : undefined, k) } : {}) };
   }
-  return { rapor, mod, donem: { from: range.from, to: range.to }, kiyas, saat: nowMs, kesim, durum, ...(og.saatsizGun ? { saatsizGun: og.saatsizGun } : {}), bolumler };
+  return { rapor, mod, donem: { from: range.from, to: range.to }, kiyas, saat: nowMs, kesim, ...(tumGun ? { tumGun: true as const } : {}), durum, ...(og.saatsizGun ? { saatsizGun: og.saatsizGun } : {}), bolumler };
 }
