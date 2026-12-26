@@ -119,6 +119,15 @@ const DAR_PARCALAR: readonly [RegExp, string][] = [
   [/^uyari\.parca\.goc\.[^:]+:ad$/, '([^\\s:]+)'],
   [/^uyari\.parca\.goc\.[^:]+:kalan$/, '((?: ve \\d+ değişiklik daha)?)'],
   [/^sunucu\.ikiz\.[^:]+:yedek$/, '((?: \\([^()]*\\))?)'],
+  [/^sunucu\.panelFiyat\.[^:]+:simdi$/, '((?: \\(sitede şimdi [^()]*\\))?)'],
+  [/^sunucu\.panelFiyat\.[^:]+:kod$/, '(\\d+)'],
+  [/^sunucu\.panelFiyat\.[^:]+:anahtar$/, '([A-Z][A-Z0-9_]*)'],
+  [/^sunucu\.panelFiyat\.[^:]+:site$/, '([^\\s()]+)'],
+  // Ağ hatasının nedeni ayraçla biter: panelin "Siteye ulaşılamadı (HTTP 500); …" cümlesi bu kalıba uymaz
+  [/^sunucu\.siteMenu\.ulasilamadi:why$/, '((?:(?!\\); ).)*)'],
+  // Nedenin kendisinde de ayraç olabilir ("(sitede şimdi 135 ₺)"): şubeler sondaki ayraçtadır
+  [/^sunucu\.panelFiyat\.[^:]+:adlar$/, '([^()]*)'],
+  [/^sunucu\.panelFiyat\.ustSinir:tutar$/, `(${TUTAR})`],
 ];
 /**
  * Sunucunun birleştirdiği parçalar (`anahtar:parça` → parçanın anahtarlarının öneki, liste ise ayracı): değişen alanlar, ek
@@ -175,6 +184,7 @@ const BIRLESIK: readonly [RegExp, string, string?][] = [
   [/^sunucu\.uzaktanSonuc\.gecildi:yeni$/, 'uyari.parca.gecildi.'],
   [/^sunucu\.uzaktanSonuc\.paneleYazildi\w+:site$/, 'uyari.parca.siteyeDe.'],
   [/^sunucu\.fiyatSatiri\.\w+:sabit$/, 'uyari.parca.fiyatSabit.'],
+  [/^sunucu\.panelFiyat\.\w+:simdi$/, 'uyari.parca.sitedeSimdi.'],
   [/^sunucu\.surum\.gocGeriAlinamaz:ayrinti$/, 'uyari.parca.goc.'],
   [/^uyari\.parca\.goc\.[^:]+:neden$/, 'uyari.parca.gocNeden.'],
   [/^uyari\.parca\.goc\.[^:]+:kalan$/, 'uyari.parca.gocKalan.'],
@@ -273,8 +283,8 @@ const AD_PARCASI = /^(?:sunucu|hata)\.[^:]+:(?:ad|adlar|name\d?|urun|sahip|kisi|
  * yazıldığı gibi kalır. Harfsiz iletiler ("HTTP 400") olduğu gibi geçer
  */
 const SISTEM_NEDENI = /^uyari\.(?:gunGitmedi|gunKurulamadi|stokBildirimi|stokOzeti|devirGitmedi|devirSube|okutmaGitmedi|geriYuklemeYok|profilAnlasilmadi|uzaktanRed|surum\.donusYapilmadi|parca\.acikSatis\.[a-z]+|parca\.bildirimMetni\.(?:kurulamadi|pavoNeden)):neden$/;
-/** İki cümle yan yana (kasanın reddi ve iptal edilen satışlar, yarım yazım ve nedeni): neden tanınmazsa öbürü de çevrilmez */
-const IKI_CUMLE = /^sunucu\.(?:uzaktanRed\.kapananla|uzaktanSonuc\.fiyatYarimNeden):neden$/;
+/** İki cümle yan yana (kasanın reddi ve iptal edilen satışlar, yarım yazım ve nedeni, neden ve sabitlenen şubeler): neden tanınmazsa öbürü de çevrilmez */
+const IKI_CUMLE = /^sunucu\.(?:uzaktanRed\.kapananla|uzaktanSonuc\.fiyatYarimNeden|panelFiyat\.sabitlendi(?:Kesik)?):neden$/;
 /** Sistemin nedeninde aranan denetim sözleri (`sunucu.` metinlerinin yanında) */
 const SISTEM_SOZU = /^uyari\.(?:saatIleri|kurulamadi|satisNeden\.\w+)$/;
 /** Telefon bildiriminde nedenin sonu kesilir (server/sync/lafmaliyet.ts `clip`): tanınmaz, tamamı günün kendi satırındadır */
@@ -448,7 +458,12 @@ function parcayiCevir(anahtar: string, ad: string, dil: Dil, v: string, derinlik
   }
   if (TARIH_PARCASI.test(yer)) return tarihYaz(v);
   if (KESIK_NEDEN.test(yer) && v.endsWith('…') && TURKCE_HARF.test(v)) return cevir(dil, 'uyari.parca.kesikNeden');
-  if (SISTEM_NEDENI.test(yer)) return (genel(kume) ?? sunucuCevirisi(dil, v, derinlik + 1, 'sunucu', magaza)) || (TURKCE_HARF.test(v) ? null : v);
+  if (SISTEM_NEDENI.test(yer)) {
+    const tam = (m: string) => sunucuCevirisi(dil, m, derinlik + 1, kume, magaza) ?? sunucuCevirisi(dil, m, derinlik + 1, 'sunucu', magaza);
+    const c = genel(kume) ?? sunucuCevirisi(dil, v, derinlik + 1, 'sunucu', magaza);
+    // Uzaktan işlemin reddi kayda da kesilmiş hâliyle yazılır (server/sync/kontrol.ts `redKaydi`)
+    return (yer === 'uyari.uzaktanRed:neden' ? (tam(v) ?? kesikCevirisi(v, tam) ?? c) : c) || (TURKCE_HARF.test(v) ? null : v);
+  }
   if (/^(?:sunucu|hata)\./.test(anahtar) || anahtar === 'uyari.saatIleri') return AD_PARCASI.test(yer) ? v : genel(kume) || tarihYaz(v);
   if (anahtar === 'komut.parca.urun.kdv') return v.replace(/%(\d+)(?:,(\d+))?/g, (_, tam: string, kesir?: string) => `${tam}${kesir ? `.${kesir}` : ''}%`);
   if (ad === 'ad' && /^uyari\.parca\.(?:acikSatis|satisAdi)\./.test(anahtar)) return yerYazisi(dil, v);
@@ -542,11 +557,48 @@ export function bildirimMetni(dil: Dil, metin: string, magaza = false): string {
 export const komutCevirisi = (dil: Dil, ozet: string, magaza = etkinMagaza()): string | null =>
   eslesen((kaliplar['komut.satir'] ??= kumeyiKur((k) => k.startsWith('komut.') && !k.startsWith('komut.parca.'))), dil, ozet, 1, 'uyari', magaza);
 
+/** Saklarken düz kesilen boylar: sonuç (shared/kontrol.ts `SONUC_MESAJ_EN_COK`) ve özet; sözcük sınırında kesilen sonuç "…" ile biter */
+const KESIM_BOYLARI = [300, 200];
+/** Kesiğin gerisinde aranan bölüm sonları (liste, cümle, not) */
+const BOLUM_SONU = /; |, |\. | · |: /g;
+/** Düşecek parçada biten bir bölüm var ("… #12 (…); "): yarım değildir, tanınmadığı için düşürülmez */
+const BITEN_BOLUM = /\)(?:; |, |\. )/;
+
+/**
+ * Uzun olduğu için kesilmiş metnin çevirisi: `tam` kesiğin gerisindeki en uzun bölümde tutunca o bölüme dek çevrilir (açık
+ * kalan ayraç kapatılıp bakılır), kesikte kalan yarım bölüm düşer, sonunda "…" durur. Kesik olmayan ya da başı tanınmayan
+ * metinde null
+ */
+function kesikCevirisi(metin: string, tam: (m: string) => string | null): string | null {
+  const isaretli = metin.endsWith('…');
+  if (!isaretli && !KESIM_BOYLARI.includes(metin.length)) return null;
+  const govde = isaretli ? metin.slice(0, -1) : metin;
+  const dene = (bas: string, kapanislar: readonly string[]): string | null => {
+    for (const k of kapanislar) {
+      const c = tam(bas + k);
+      if (c != null) return `${k === ')' && c.endsWith(')') ? c.slice(0, -1) : c}…`;
+    }
+    return null;
+  };
+  const butun = dene(govde, ['']);
+  if (butun != null) return butun;
+  // Ayracın hemen ardından kesilen metnin son bölümü tamdır: sondaki boşluk o ayracı da buldurur
+  for (const m of [...`${govde} `.matchAll(BOLUM_SONU)].reverse()) {
+    if (BITEN_BOLUM.test(govde.slice(m.index + m[0].length))) return null;
+    const c = m[0] === ': ' ? dene(`${govde.slice(0, m.index)}: `, ['']) : dene(govde.slice(0, m.index), ['', ')', '.']);
+    if (c != null) return c;
+  }
+  // Tek ayrıntının ortasında kesilmiş özet: ad ve kategori kişinin yazdığıdır, kesik hâliyle durur
+  return dene(govde, [')']);
+}
+
 /**
  * Uzaktan'ın bekleyen ve geçmiş satırının metni (özet, kasanın sonucu ve reddi, bulutun iletisi) ekranın dilinde: Türkçede ve
- * tanınmayan metinde olduğu gibi. Satışın ve kişinin adı denetim cümlesindeki gibi korunur ("Satış #12" → "Sale #12")
+ * tanınmayan metinde olduğu gibi. Satışın ve kişinin adı denetim cümlesindeki gibi korunur ("Satış #12" → "Sale #12").
+ * Uzun olduğu için kesilen metin de İngilizce (`kesikCevirisi`)
  */
 export function islemMetni(dil: Dil, metin: string, magaza = etkinMagaza()): string {
   if (dil === 'tr' || !metin) return metin;
-  return komutCevirisi(dil, metin, magaza) ?? sunucuCevirisi(dil, metin, 0, 'uyari', magaza) ?? sunucuMetni(dil, metin, magaza);
+  const tam = (m: string) => komutCevirisi(dil, m, magaza) ?? sunucuCevirisi(dil, m, 0, 'uyari', magaza) ?? sunucuCevirisi(dil, m, 0, 'sunucu', magaza);
+  return tam(metin) ?? kesikCevirisi(metin, tam) ?? sunucuMetni(dil, metin, magaza);
 }

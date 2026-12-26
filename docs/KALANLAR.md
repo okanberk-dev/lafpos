@@ -9,7 +9,7 @@ Bu dosya, işi başka bir oturumun ya da geliştiricinin kaldığı yerden sürd
 oku; kurallar orada. Bitirdiğin maddeyi buradan sil, yarım bıraktığını "Durum" satırıyla güncelle. Yalnız açık iş,
 geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`'de ve git geçmişinde durur.
 
-Son güncelleme: 26 Aralık 2026 (0.121.0'a kadar her şey ana dalda, #461; 0.122.0 `fiyatsiz-urun` dalında, #463).
+Son güncelleme: 26 Aralık 2026 (0.123.0'a kadar her şey ana dalda, #464).
 
 ## 0. Şu anki durum (26 Aralık 2026)
 
@@ -151,13 +151,14 @@ Son güncelleme: 26 Aralık 2026 (0.121.0'a kadar her şey ana dalda, #461; 0.12
   değişmedi. İndirilen dosyanın sabit değerleri de kişinin dilinde (kural değişikliği, `docs/10-DIL.md` §6). İngilizcesi olmayan
   yeni sunucu cümlesi testten geçmez. Gerçek mağaza kasasında bakılacak: eski kayıtlarla Denetim kaydı ve bir CSV'nin Excel'de açılışı.
   Kalan dilim: **açılış ve kurulum (`acilis-kurulum-ingilizce`):** Windows kurulumunun, güncellemenin ve ilk açılışın iletileri.
-- **AsilPOS Uzaktan ve telefon bildirimleri İngilizcede eksiksiz, yazıldı** (0.123.0, göç yok; dal `uzaktan-ingilizce`, #464;
+- **AsilPOS Uzaktan ve telefon bildirimleri İngilizcede eksiksiz, 26 Aralık'ta ana dalda** (0.123.0, göç yok; #464;
   `docs/10-DIL.md` §1 ve §6, docs/07 "Telefon bildirimleri"): isteklerin özeti, sonucu ve ret nedeni, hesap ekranları, Merkez ve
   bildirimler kişinin dilinde; tek mağazayı gören ve dil seçmemiş yöneticiye hesap ekranları da şubesinin dilinde açılır.
   Komut, imza, saklanan satır ve Türkçe ekran değişmedi. Bilerek yazıldığı gibi kalan: kişinin yazdığı lisans notu ve neden,
   asistan görüşmesinin özeti, sahibi yazılı olmayan aboneliğe giden haber. Türkçe ekranda mağaza seçiliyken gün sonu kartındaki
   "kafe" ve alt başlıktaki "servis modu" bugünkü gibi durur. Canlıda bakılacak: dili İngilizce olan üyenin
-  telefonuna gelen gerçek bir bildirim (kapanış saati ya da kasa farkı).
+  telefonuna gelen gerçek bir bildirim (kapanış saati ya da kasa farkı). Kalan iki yedek söz: adı okunmayan yazıcıya yazılan
+  "USB yazıcı" ve adı gelmeyen kaleme yazılan "adsız kalem" İngilizce cümlenin içinde Türkçe durur.
 - **Mağazada fiyatı girilmemiş ürün fiyatsız satılmaz, yazıldı** (0.122.0, göç yok, profil seviyesi 15; dal `fiyatsiz-urun`, #463;
   docs/09 "Fiyatı girilmemiş ürün"): sunucu fiyat ister, satış ekranı sorar, o sırada okutulanlar sırasını bekler. Kafede, online
   ve paket siparişinde fark yok. Mağazada denenecek:

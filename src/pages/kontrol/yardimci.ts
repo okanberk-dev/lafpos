@@ -1242,3 +1242,6 @@ export function rolYetkiGorunumu(roller: readonly KontrolRol[]) {
     gruplar: PERMISSION_GROUPS.map((g) => ({ ...g, permissions: g.permissions.filter(gorunur) })).filter((g) => g.permissions.length > 0),
   };
 }
+
+/** Rolün setinde bir yetkiyi açar ya da kapatır; ekranda satırı olmayan yetkiler sette aynen kalır (kasaya setin bütünü gider) */
+export const yetkiCevir = (izinler: readonly Permission[], p: Permission): Permission[] => (izinler.includes(p) ? izinler.filter((x) => x !== p) : [...izinler, p]);

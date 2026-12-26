@@ -149,8 +149,11 @@ Kısa kurallar:
 - **İşlemin özeti ve sonucu:** kasa ve bulut Türkçe yazar; komut, imza, saklanan satır ve bekleyen işlemin hangi satıra ait
   olduğunu bulan karşılaştırma o metinle sürer. Ekran yalnız çizerken `gecmisMetni` ile çevirir
   (`shared/sunucu-metni.ts` `islemMetni`): önce bütün cümle, sonra parçaları (`komut.*`, `sunucu.*`, `hata.*`). Bir parçası
-  tanınmayan cümle yarım çevrilmez, saklandığı gibi durur. Yeni komut türü ya da yeni özet dalı İngilizcesiz eklenirse
-  `tests/uzaktan-ingilizce.test.ts` düşer; bulutun cümleleri de `tests/sunucu-turkce.test.ts`'in denetimindedir.
+  tanınmayan cümle yarım çevrilmez, saklandığı gibi durur. Uzun olduğu için kesilen metin (sonuç 300, özet 200 karakter)
+  tam bölümlerine dek çevrilir, yarım kalan son bölüm düşer, "…" durur (`kesikCevirisi`). Asil yönetim panelinin yazdığı
+  cümle bu depoda yoktur: biçimi `tests/panel-cumleleri.ts`'e, İngilizcesi `sunucu.panelFiyat.*`'a yazılır. Yeni komut türü
+  ya da yeni özet dalı İngilizcesiz eklenirse `tests/uzaktan-ingilizce.test.ts` düşer; bulutun cümleleri de
+  `tests/sunucu-turkce.test.ts`'in denetimindedir.
 - **Telefon bildirimi:** kasa Türkçe metni gönderir (masasız mağaza `magaza: true` ekler), bulut her aboneliğe sahibinin dilinde yazar
   (`api/_bildirim.ts`, `bildirimMetni`); dil seçmemiş kişiye bugünkü metin aynen gider. Yeni bildirim cümlesinin İngilizcesi
   `uyari.parca.bildirimMetni.*`'e yazılır (`tests/bildirim-dili.test.ts`). Sahibi yazılı olmayan eski aboneliğe giden "Uzaktan'ı

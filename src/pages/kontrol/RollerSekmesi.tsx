@@ -16,7 +16,7 @@ import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
 import { BekliyorRozeti, KasaGuncelDegil, NEDEN, type SekmeProps, useKontrolRolAdi } from './ortak';
-import { rolYetkiGorunumu } from './yardimci';
+import { rolYetkiGorunumu, yetkiCevir } from './yardimci';
 
 const ayni = (a: Permission[], b: Permission[]) => a.length === b.length && a.every((p) => b.includes(p));
 /** Yetki grubunun etiketi: cümle düzeninde (Yönetim › Roller ve yetkiler gibi) */
@@ -69,10 +69,7 @@ export function RollerSekmesi({ panel, durum, genel, neden, bekleyen, gonder }: 
   const bekliyor = (x: KontrolRol) => bekleyen.has(`rol:${x.rol}`) || (!!gonderilen[x.rol] && bekleyenIdler.has(gonderilen[x.rol]!.id));
 
   const toggle = (p: Permission) =>
-    setTaslak((x) => {
-      const l = x[r.rol] ?? taban(r);
-      return { ...x, [r.rol]: l.includes(p) ? l.filter((y) => y !== p) : [...l, p] };
-    });
+    setTaslak((x) => ({ ...x, [r.rol]: yetkiCevir(x[r.rol] ?? taban(r), p) }));
   const kaydet = async () => {
     if (kaydediyor) return;
     setKaydediyor(true);

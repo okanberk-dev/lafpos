@@ -2,13 +2,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
-import { GECMIS_TUR_ETIKET, type GecmisTuru, KOMUT_TURLERI, KOMUT_ETIKET, type KomutTuru, type KomutVerileri, komutOzeti, type KontrolGecmisi, LIRA_OZETI, type OzetAdlari } from '@shared/kontrol';
+import { GECMIS_TUR_ETIKET, type GecmisTuru, KOMUT_TURLERI, KOMUT_ETIKET, type KomutTuru, type KomutVerileri, komutOzeti, type KontrolGecmisi, LIRA_OZETI, type OzetAdlari, SONUC_MESAJ_EN_COK, sonucMetniniKisalt } from '@shared/kontrol';
 import { cevir, type DilAnahtari, type Degerler, tr } from '@shared/dil';
-import { kisiSozu, komutCevirisi, magazaSozunuKur } from '@shared/sunucu-metni';
+import { ORDER_TYPE_LABEL } from '@shared/labels';
+import { temizMetin } from '@shared/panel-fiyat';
+import { ALL_PERMISSIONS, ROLE_DEFAULTS } from '@shared/permissions';
+import { kisiSozu, komutCevirisi, magazaSozunuKur, uyariCevirisi } from '@shared/sunucu-metni';
 import { gocEngeli } from '@shared/surum-donusu';
 import { subeOzetParasi } from '@shared/uzaktan-sube';
 import * as y from '../src/pages/kontrol/yardimci';
 import { kaynakOku, metinler, sabitleriOku, tsDosyalari } from './ileti-metinleri';
+import { PANELIN_CUMLELERI } from './panel-cumleleri';
 
 /**
  * AsilPOS Uzaktan İngilizce seçiliyken (K2): bekleyen ve geçmiş satırının özeti, sonucu, reddi ve duyurusu ekranın dilinde.
@@ -206,7 +210,6 @@ describe('sonuç, ret ve iptal satırı (K2-05)', () => {
     ['fiyat.panel', 'Asil yönetim panelinden silindi; kasa bugünkü fiyatla kalır', 'Deleted from the Asil admin panel; the till keeps today’s price'],
     ['fiyat.panel', 'M fiyatı yazıldı, L fiyatı yazılamadı', 'The M price was written, the L price wasn’t'],
     ['fiyat.panel', 'M fiyatı yazıldı, L fiyatı yazılamadı; güncel fiyata bakıp L’yi yeniden deneyin', 'The M price was written, the L price wasn’t; check the current price and try the L price again'],
-    ['fiyat.panel', 'M fiyatı yazıldı, L yazılamadı: Fiyat sitede bu arada değişti', 'The M price was written, the L price wasn’t: the price changed on the website in the meantime'],
     ['fiyat.panel', 'Fiyat: Kikoy: yalnız M yazıldı, L yazılamadı', 'Price: Kikoy: only the M price was written, the L price wasn’t'],
     ['fiyat.panel', 'Fiyat iptali: Bekleyen fiyat iptal edildi', 'Scheduled price cancelled'],
     ['fiyat.panel', 'Fiyat iptali: Sahil · Chai (Large): 7 Aralık 05:00’ten bekleyen 135 ₺ iptal edildi', 'Scheduled price cancelled: Sahil · Chai (Large), 135 ₺ from 7 Dec 05:00'],
@@ -372,5 +375,154 @@ describe('işlemin geçtiği uçların reddi metninden çevrilir', () => {
     }
     expect(sayi).toBeGreaterThan(150);
     expect([...new Set(eksik)].sort()).toEqual([...ISTISNA].sort());
+  });
+});
+
+describe('uzun olduğu için kesilen metin', () => {
+  const satir = (m: string) => y.gecmisMetni(m, 'en').replace(NB, ' ');
+  const KISMI = 'Ödemesinin bir kısmı alındı; kalanını tahsil edin ya da alınan ödemeyi iptal edin';
+  const KISMI_EN = 'Part of it is paid; take the rest or void the payment';
+  const T = ORDER_TYPE_LABEL.tezgah;
+  const elle = (...adlar: string[]) => sonucMetniniKisalt(`Elle kapatılacak açık adisyon var, hiçbiri iptal edilmedi: ${adlar.map((a) => `${a} (${KISMI})`).join('; ')}`);
+  const ELLE_EN = 'Some open sales have to be closed by hand, so none was cancelled: ';
+
+  it('gün sonunun reddi: tam satışlar çevrilir, kesikte kalan yarım satış düşer, "…" durur', () => {
+    magazaSozunuKur(true);
+    expect(satir(elle(`${T} #12`, `${T} #13`))).toBe(`${ELLE_EN}Counter #12 (${KISMI_EN}); Counter #13 (${KISMI_EN})`);
+    const uc = elle(`${T} #12`, `${T} #13`, `${T} #14`);
+    expect(uc.endsWith('…')).toBe(true);
+    expect(satir(uc)).toBe(`${ELLE_EN}Counter #12 (${KISMI_EN}); Counter #13 (${KISMI_EN})…`);
+    expect(y.gecmisMetni(uc, 'tr')).toBe(uc);
+    // Kesim listenin içinde nereye düşerse düşsün cümle İngilizce, tam satış kaybolmaz
+    for (let n = 0; n < 90; n++) {
+      const c = satir(elle(`${T} · ${'W'.repeat(n + 1)} #12`, `${T} #13`, `${T} #14`));
+      expect(c, String(n)).toContain(`#12 (${KISMI_EN})`);
+      expect(c, String(n)).not.toMatch(TURKCE);
+      expect(c, String(n)).not.toMatch(/Sepet|Tezg|Ödeme/);
+    }
+  });
+
+  it('ilk satış bile sığmazsa cümle yine İngilizce; yarım neden Türkçe harf taşımasa da sızmaz', () => {
+    expect(satir(sonucMetniniKisalt(`Elle kapatılacak açık adisyon var, hiçbiri iptal edilmedi: ${T} · ${'W'.repeat(200)} #12 (Sepeti yazarkasada bekliyor; cihazda ödeyin ya da sepeti iptal edin)`))).toBe(`${ELLE_EN}…`);
+  });
+
+  it('kapanmayan ve iptal edilen satışların iki listesi de kesilebilir', () => {
+    magazaSozunuKur(true);
+    const kalan = 'Gün sonu alınmadı. 1 adisyon kapatılamadı: Tezgâh #12 (kapatılamadı; adisyonu kasada açıp bakın)';
+    const satislar = Array.from({ length: 40 }, (_, i) => `${T} #${100 + i}`);
+    const en = 'The day wasn’t closed. 1 sale couldn’t be closed: Counter #12 (it couldn’t be closed; open the sale on the till and check)';
+    const uzun = sonucMetniniKisalt(`${kalan}. 40 açık adisyon iptal edildi (${satislar.join(', ')})`);
+    expect(satir(uzun)).toMatch(/^The day wasn’t closed\. 1 sale couldn’t be closed: Counter #12 \(.*\)\. 40 open sales cancelled \(Counter #100, .*Counter #\d{3}…$/);
+    expect(satir(sonucMetniniKisalt(`${kalan}; ${T} #13 (${KISMI}); ${T} · Wanjiru Kamau #14 (${KISMI})`.replace('1 adisyon', '3 adisyon')))).toBe(`${en.replace('1 sale', '3 sales')}; Counter #13 (${KISMI_EN})…`);
+    const alindi = sonucMetniniKisalt(`Gün sonu alındı; 40 açık adisyon iptal edildi (${satislar.join(', ')})`);
+    const c = satir(alindi);
+    expect(c).toMatch(/^The day is closed; 40 open sales cancelled \(Counter #100, .*Counter #\d{3}…$/);
+    // Tam yazılan her satış durur
+    expect(c.match(/#\d{3}/g)).toEqual(alindi.match(/#\d{3}(?=,|…)/g));
+  });
+
+  it('tanınmayan tam satış düşürülmez: kesilmemiş metindeki gibi yazıldığı hâliyle durur', () => {
+    magazaSozunuKur(true);
+    const bas = 'Elle kapatılacak açık adisyon var, hiçbiri iptal edilmedi: ';
+    const bilinmeyen = `${T} #12 (yeni bir ödeme nedeni)`;
+    const tamMetin = satir(`${bas}${bilinmeyen}; ${T} #13 (${KISMI})`);
+    expect(tamMetin).toContain('(yeni bir ödeme nedeni)');
+    const m = sonucMetniniKisalt(`${bas}${bilinmeyen}; ${T} #13 (${KISMI}); ${T} · Wanjiru #14 (${KISMI}); ${T} #15 (${KISMI})`);
+    expect(m.endsWith('…')).toBe(true);
+    expect(satir(m).startsWith(tamMetin)).toBe(true);
+    const yabanci = `${`Yeni bir cümle: ${'ş'.repeat(300)}`.slice(0, 299)}…`;
+    expect(satir(yabanci)).toBe(yabanci);
+    // Bilinen cümlenin ardında tanınmayan bitmiş bir not varsa o da sessizce düşmez: satır yazıldığı gibi kalır
+    const not = `M fiyatı yazıldı, L yazılamadı: Siteye ulaşılamadı; fiyat değişmedi. Tekrar dene. (yeni bir not). ${'Devamı '.repeat(4)}…`;
+    expect(satir(not)).toBe(not);
+  });
+
+  it('kasanın denetim kaydındaki red satırı da aynı kesik nedeni taşır', () => {
+    const c = uyariCevirisi('en', `Uzaktan (mudur@ornek.example) isteği reddedildi: Gün sonu (Z) al; açık adisyonlar iptal. Neden: ${elle(`${T} #12`, `${T} #13`, `${T} #14`)}`, true)!;
+    expect(c).toContain(`Counter #13 (${KISMI_EN})…`);
+    expect(c).not.toMatch(TURKCE);
+  });
+
+  it('satışın adındaki müşteri çevrilmez, önündeki satış türü çevrilir', () => {
+    magazaSozunuKur(true);
+    expect(satir(elle(`${T} · Şeker Paket #12`))).toBe(`${ELLE_EN}Counter · Şeker Paket #12 (${KISMI_EN})`);
+    expect(satir(`Gün sonu alındı; 2 açık adisyon iptal edildi (${ORDER_TYPE_LABEL.gelal} · Dr. Deniz #12, Teras · Köşe #13)`)).toBe('The day is closed; 2 open sales cancelled (Pickup · Dr. Deniz #12, Teras · Köşe #13)');
+  });
+
+  it('ikizlerin uygulanma sonucu', () => {
+    const m = sonucMetniniKisalt(
+      'Uygulandı: 120 satır; 3 seçili satır o an değiştiği için atlandı. Geri almak için “Geri al”. 100 siteli ürün görünür, 100 ürün gizlendi, 4 üründe Büyük boy bu şubede kapalı; 12 satır seçilmediği için dokunulmadı; 3 satır dışarıda kaldı (2 dikkat notlu, 1 elle eşlenen); 25 ürün fiyat farkı yüzünden bekliyor. Önce yedek alındı (ornek.db)',
+    );
+    expect(m.endsWith('…')).toBe(true);
+    const c = satir(m);
+    expect(c).toMatch(/^Applied: 120 rows; 3 selected rows were skipped .* 100 products hidden, the large size of 4 products is off at this branch; 12 rows were left alone .*…$/);
+    expect(c).not.toMatch(TURKCE);
+  });
+
+  it('200 karakterde düz kesilen özet: yarım ayrıntı düşer, sonuna "…" gelir', () => {
+    const uzun = 'Handwoven Cotton Throw With Tassels Extra Large Natural Blue';
+    const a: OzetAdlari = { ...adlar, urun: { u1: uzun }, kategori: { k1: 'Throws And Blankets For The Living Room', k2: 'Bags And Baskets For The Market Day' } };
+    const ozet = komutOzeti('urun.duzenle', { id: 'u1', kategori: 'k2', fiyat: 130_000, kdv: 0, kod: 'A', istasyon: 'i1' } as never, a, KES);
+    expect(ozet.length).toBeGreaterThan(200);
+    const c = satir(ozet.slice(0, 200));
+    expect(c).toMatch(new RegExp(`^Edit product: ${uzun} \\(category Throws And Blankets For The Living Room → Bags And Baskets For The Market Day.*…$`));
+    expect(c).not.toMatch(/kategori|fiyat|KDV|fiş/);
+    const grup = komutOzeti('secenek.grubu', { ad: 'Colour', zorunlu: false, ogeler: Array.from({ length: 30 }, (_, i) => ({ ad: `Shade ${i + 10}`, fiyat: 0, varsayilan: false })), urunler: ['u1'] } as never, a, KES);
+    expect(satir(grup.slice(0, 200))).toMatch(/^Option group: Colour \(Shade 10, Shade 11, .*Shade \d{2}…$/);
+    const fiyat = `Fiyat: Sahil · ${uzun}: hemen 50 ₺ / 75 ₺ → 75 ₺ / 100 ₺ · Liman, İskele, Çarşı Meydanı, Yukarı Mahalle, Güney Kapısı, Kuzey Kapısı bugünkü fiyatında kaldı`;
+    expect(satir(temizMetin(fiyat, 200))).toBe(`Price: Sahil · ${uzun}: 50 ₺ / 75 ₺ → 75 ₺ / 100 ₺ right away…`);
+    // Kesilmemiş tanınmayan özet olduğu gibi
+    expect(satir(`${ozet.slice(0, 150)}`)).toBe(ozet.slice(0, 150));
+  });
+});
+
+describe('panelin fiyat yanıtındaki cümleler', () => {
+  const satir = (m: string) => y.gecmisMetni(m, 'en').replace(NB, ' ');
+  it.each(Object.entries(PANELIN_CUMLELERI))('%s', (anahtar, cumle) => {
+    expect(y.gecmisMetni(cumle, 'tr')).toBe(cumle);
+    // Şube adı ("İskele") yazıldığı gibi
+    const c = satir(cumle).replace('İskele', '');
+    expect(c).not.toMatch(TURKCE);
+    expect(c).not.toMatch(/fiyat|Tekrar dene/);
+    if (anahtar.startsWith('sunucu.panelFiyat.') && !anahtar.includes('sabitlendi')) {
+      const yarim = `M fiyatı yazıldı, L yazılamadı: ${cumle}`;
+      expect(satir(yarim)).toBe(`The M price was written, the L price wasn’t: ${satir(cumle)}`);
+      const sabitli = `${yarim} (Liman, İskele bugünkü fiyatında sabitlendi; fiyatı değişmedi, Fiyatlar › Sabitleme'den geri alınabilir)`;
+      expect(satir(sabitli)).toBe(`The M price was written, the L price wasn’t: ${satir(cumle)} (Liman, İskele pinned at today’s price; it didn’t change and can be undone in Prices › Pinning)`);
+      // Bulut iletiyi 300 karakterde düz keser: not kesilse de cümle İngilizce
+      const kesik = satir(temizMetin(sabitli, SONUC_MESAJ_EN_COK));
+      expect(kesik).toContain(satir(cumle));
+      expect(kesik.replace('İskele', '')).not.toMatch(TURKCE);
+    }
+  });
+
+  it('sitenin şimdiki fiyatı ve sabitlenen şubeler', () => {
+    expect(satir('Bu ürün sitede bu arada değişti (sitede şimdi 135 ₺); fiyat değişmedi. Sitenin güncel değeri panele yüklendi: bakıp yeniden dene.')).toBe(
+      'This product changed on the website in the meantime (now 135 ₺ there); the price didn’t change. The website’s current value is in the panel now: check it and try again',
+    );
+  });
+
+  it('tanınmayan panel nedeni: cümle yarım çevrilmez', () => {
+    for (const m of ['M fiyatı yazıldı, L yazılamadı: Yeni bir panel nedeni', "M fiyatı yazıldı, L yazılamadı: Yeni bir panel nedeni (Liman bugünkü fiyatında sabitlendi; fiyatı değişmedi, Fiyatlar › Sabitleme'den geri alınabilir)"]) expect(satir(m)).toBe(m);
+  });
+});
+
+describe('Roller sekmesi: ekranda olmayan yetki gönderilen sette durur', () => {
+  // Mağazanın kasası masa, bar ve garson yetkilerini de taşır; İngilizce ekran onları çizmez
+  const kasanin = ROLE_DEFAULTS.mudur;
+  it('kasanın seti, işaretlenen yetki dışında aynen gider', () => {
+    for (const p of ALL_PERMISSIONS) {
+      const sonra = y.yetkiCevir(kasanin, p);
+      expect([...sonra].sort()).toEqual(kasanin.includes(p) ? kasanin.filter((x) => x !== p).sort() : [...kasanin, p].sort());
+      expect([...y.yetkiCevir(sonra, p)].sort()).toEqual([...kasanin].sort());
+    }
+  });
+  it('çizim için süzülen liste komuta girmez', () => {
+    const kaynak = readFileSync('src/pages/kontrol/RollerSekmesi.tsx', 'utf8');
+    expect(kaynak).toContain('const izinler = taslak[x.rol]!;');
+    expect(kaynak).toContain("gonder({ tur: 'rol.yetki', veri: { rol: x.rol, izinler } })");
+    expect(kaynak).toContain('[r.rol]: yetkiCevir(x[r.rol] ?? taban(r), p)');
+    // Taslağa yalnız işaret, "Varsayılana dön" (bütün yetkilerle) ve vazgeçme yazar
+    expect(kaynak.match(/setTaslak\(/g)).toHaveLength(4);
   });
 });
