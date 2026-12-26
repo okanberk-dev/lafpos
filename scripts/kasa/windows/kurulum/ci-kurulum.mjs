@@ -1436,23 +1436,24 @@ const durmayan = sunucuSurecleri().filter((p) => elleSurecler.some((e) => e.pid 
 if (durmayan.length) fail(`görevin dışından açılan süreçler durdurulmadı: ${JSON.stringify(durmayan)}`);
 console.log('  görevin dışındaki bekçi ve sunucu durduruldu, kurulum tamamlandı, sunucu görevle açıldı');
 
-step('F4c. İngilizce kasanın üzerine kurulum dosyası, sonra siteden kurulum: ikisi de tamamlanır, iletiler ve kısayollar İngilizce kalır');
-await dilDegisti('üstüne kurulumdan önce İngilizce kasa', PROFIL_EN, true);
-/** Üstüne kurulum app\'i değiştirir: bekçi dil.txt'yi açılışta yeniden yazar, menüde Türkçe ad kalmaz */
-async function ingilizceKaldi(label) {
-  await until(`${label}: dil.txt ve İngilizce kısayollar yerinde değil`, () => (existsSync(DIL_DOSYASI) && menuDilinde(true) ? true : null), 120_000);
+step('F4c. İngilizce kasanın üzerine kurulum dosyası, sonra siteden kurulum: ikisi de tamamlanır, iletiler İngilizce');
+// Bu kasanın profili varsayılan: elle yazılan dil kaydını sunucu açılışta siler (kaydın sahibi sunucudur) ve kasa
+// kendiliğinden Türkçeye döner. İngilizce şubede sunucu kaydı kendisi yazar (tests/profil-seviyesi.test.ts)
+async function kendiDilineDondu(label) {
+  await until(`${label}: sunucu açılınca kasa kendi diline dönmedi`, () => (!existsSync(PROFIL) && !existsSync(DIL_DOSYASI) && menuDilinde(false) && marker()?.ok === true ? true : null), 120_000);
   checkLinks(ps('kisayollar'), label);
 }
+await dilDegisti('kurulum dosyasından önce İngilizce kasa', PROFIL_EN, true);
 writeFileSync(isaret, 'F4c');
 kur(BU_EXE);
 await sitedenTamam({ status: 0 }, 'İngilizce kasanın üzerine kurulum dosyası', isaret);
-await ingilizceKaldi('İngilizce kasanın üzerine kurulum dosyası');
+await kendiDilineDondu('İngilizce kasanın üzerine kurulum dosyası');
+await dilDegisti('siteden kurulumdan önce İngilizce kasa', PROFIL_EN, true);
 writeFileSync(isaret, 'F4c');
 const f4c = await ciktiOku('cmd.exe', ['/d', '/c', kurucu], { ASILPOS_KUR_KANAL: `http://127.0.0.1:${KANAL_PORT}/guncelleme/`, ASILPOS_KUR_SESSIZ: '1' });
 await sitedenTamam({ status: f4c.kod }, 'İngilizce kasanın üzerine siteden kurulum', isaret);
 if (!f4c.cikti.includes('is installed and running.') || /[çğıöşüÇĞİÖŞÜ]/.test(f4c.cikti)) fail(`siteden kurulumun iletileri İngilizce değil: ${f4c.cikti}`);
-await ingilizceKaldi('İngilizce kasanın üzerine siteden kurulum');
-await dilDegisti('yeniden Türkçe kasa', null, false);
+await kendiDilineDondu('İngilizce kasanın üzerine siteden kurulum');
 
 step('F5. Program klasörü başka bir programda açıkken: kurulum yarıda kalır, eski sürüm çalışmayı sürdürür');
 // Kurulumun durdurmadığı bir süreç (çalışma klasörü app\) klasörü tutar: yer değiştirme 10 sn denenir, olmaz; yeni
