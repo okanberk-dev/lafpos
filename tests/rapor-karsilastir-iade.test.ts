@@ -89,3 +89,26 @@ describe('kesimden sonra iade', () => {
     }
   });
 });
+
+describe('kesimden sonra kalem iptali', () => {
+  it('14:00’te açık duran adisyonun 18:00’de iptal edilen kalemi kıyasta ne satış ne iptal', async () => {
+    const [iptal, ciro, adisyonlar] = [await kiyasla('iptal'), await kiyasla('ciro'), await kiyasla('adisyon')];
+    // İptal listesinde yalnız kesimden önceki iptal (12:00'deki iadenin kalemi)
+    expect(satir(iptal, 'ozet', 'kayit')).toMatchObject({ kiyas: 1 });
+    expect(satir(iptal, 'ozet', 'tutar')).toMatchObject({ kiyas: fiyat() });
+    expect(satir(ciro, 'dokum', 'iptal')).toMatchObject({ kiyas: fiyat() });
+    expect(satir(ciro, 'ozet', 'ciro')).toMatchObject({ kiyas: 7 * fiyat() });
+    // Adisyonlar yalnız kapananları sayar: 14:00'te açık duran ve 18:00'de tamamı iade edilen yok
+    expect(satir(adisyonlar, 'ozet', 'liste')).toMatchObject({ kiyas: 3 });
+    // İptalin olduğu saat geçilince kıyasa girer: rakam sessizce değişmez, kesimin saati ekranda yazar
+    at(B, '20:00:00');
+    try {
+      // 12:00 1 adet, 18:00 iadeleri 1 + 4 + 1 adet, açık adisyonun iptali 1 adet
+      expect(satir(await kiyasla('iptal'), 'ozet', 'tutar')).toMatchObject({ kiyas: 8 * fiyat() });
+      // Açık duran adisyon da kapandı: kalan 1 adet ciroda
+      expect(satir(await kiyasla('ciro'), 'ozet', 'ciro')).toMatchObject({ kiyas: 8 * fiyat() });
+    } finally {
+      at(B, '14:00:00');
+    }
+  });
+});
