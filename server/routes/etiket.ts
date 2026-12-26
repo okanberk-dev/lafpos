@@ -6,7 +6,7 @@ import { DENEME_YANITLARI, KAYDIRMA_ADIMI, KAYDIRMA_EN_COK } from '@shared/etike
 import { type AppEnv, requirePermission } from '../lib/auth';
 import { body, patchFields, query } from '../lib/http';
 import { profilEkKapisi } from '../lib/profil-kapisi';
-import { etiketListesi, etiketOnizleme } from '../services/etiket';
+import { etiketListesi, etiketOnizleme, etiketOrnegi } from '../services/etiket';
 import { etiketEkrani, etiketIsiBaslat, etiketIsiBul, etiketIsiGoruldu, etiketIsiniBitir, etiketIsiSurdur } from '../services/etiket-is';
 import { denemeBas, denemeSonucu, etiketYaziciAyarla, yarimiTemizle } from '../services/etiket-yazici';
 
@@ -85,6 +85,10 @@ etiketRoutes.post('/yazici/acildi', (c) => {
 });
 
 const RULOLAR = Object.keys(RULO_HAZIR) as [RuloBoyu, ...RuloBoyu[]];
+/** Etikette açılıp kapanan parçalar (shared/etiket.ts `ETIKET_ALANLARI`). Tanınmayan parça 422: ad, fiyat ve eski fiyat kapatılamaz */
+const parca = z.boolean().optional();
+const urunParcalari = { nitelik: parca, sku: parca, magaza: parca };
+const alanlar = z.strictObject({ urun: z.strictObject(urunParcalari).optional(), indirim: z.strictObject({ ...urunParcalari, barkod: parca, yuzde: parca, tasarruf: parca }).optional() });
 const kaydirma = z.number().min(-KAYDIRMA_EN_COK).max(KAYDIRMA_EN_COK).multipleOf(KAYDIRMA_ADIMI);
 
 etiketRoutes.patch('/yazici', async (c) => {
@@ -99,11 +103,15 @@ etiketRoutes.patch('/yazici', async (c) => {
       ters: z.boolean().optional(),
       koyuluk: z.enum(KOYULUKLAR).optional(),
       ustSifir: z.boolean().optional(),
+      alanlar: alanlar.optional(),
     }),
   );
   etiketYaziciAyarla(c.get('user'), patchFields(g));
   return c.json(etiketEkrani());
 });
+
+/** "Etiketin içeriği" kartının örneği (yalnız ayar yetkisiyle: kart da onlarda) */
+etiketRoutes.get('/yazici/ornek', (c) => c.json(etiketOrnegi()));
 
 etiketRoutes.post('/yazici/hizala', async (c) => c.json(await denemeBas({ hizala: true })));
 etiketRoutes.post('/yazici/deneme', async (c) => c.json(await denemeBas()));

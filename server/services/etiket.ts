@@ -1,10 +1,15 @@
 import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
-import { type Etiket, etiketBirimi } from '@shared/etiket';
-import type { EtiketListesiDTO, EtiketOnizlemeDTO, EtiketUrunuDTO } from '@shared/etiket-ekrani';
-import { paraAyari } from '@shared/money';
+import { cevir } from '@shared/dil';
+import { type Etiket, etiketBirimi, etiketTasarrufu } from '@shared/etiket';
+import { DENEME_KODU } from '@shared/etiket-cizim';
+import type { EtiketListesiDTO, EtiketOnizlemeDTO, EtiketOrnegiDTO, EtiketUrunuDTO } from '@shared/etiket-ekrani';
+import { type Kurus, paraAyari, paraBicimi } from '@shared/money';
+import { fisDili } from '@shared/profil';
 import { listeFiyatiIndirimli, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
 import { menudenKaldirildi, satistaGorunur } from '@shared/urun-kaynagi';
 import { db, schema } from '../db/client';
+import { kasaProfili } from '../lib/profil';
+import { getSettings } from '../lib/settings';
 
 /**
  * Etiket basılacak ürünler ve etiketin içeriği. Etiketteki fiyat her zaman kasanın o anda aldığı fiyattır
@@ -31,10 +36,27 @@ export const urunAdi = (id: string): string | null => db.select({ ad: schema.pro
 
 export const eskiFiyat = (p: Pick<Urun, 'price' | 'listPrice'>): number | null => (listeFiyatiIndirimli(p) ? p.listPrice : null);
 
-/** Ürünün etiketi; `eskiyle`: indirimdeyse üstü çizili eski fiyatıyla */
-export function etiketKur(p: Urun, eskiyle: boolean): Etiket {
+/**
+ * Etiketin şubenin dilinde kurulan yazıları: indirim tutarı (basılı iki fiyattan; uzundan kısaya) ve mağazanın adı. Hep
+ * gönderilir, basılıp basılmayacağını ayar söyler (`olcu.alanlar`); ekran bu yazıları çevirmez, önizleme baskının aynısıdır
+ */
+function yazilarla(e: Omit<Etiket, 'para' | 'tasarruf' | 'magaza'>): Etiket {
   const { paraBirimi, yerel, kesir } = paraAyari();
-  return {
+  const para = { paraBirimi, yerel, kesir };
+  return { ...e, para, ...(e.eskiFiyat === null ? {} : { tasarruf: tasarrufYazilari(e.eskiFiyat, e.fiyat, paraBicimi(para)) }), magaza: getSettings().businessName };
+}
+
+/** "Save KES 1,948", "Save 1,948"; Türkçe şubede "₺1.948 indirim", "1.948 indirim". Tutar yazılamıyorsa boş */
+function tasarrufYazilari(eski: Kurus, yeni: Kurus, para: ReturnType<typeof paraBicimi>): string[] {
+  const fark = etiketTasarrufu(eski, yeni, para.kesir);
+  if (fark === null) return [];
+  const uzun = para.tlShort(fark);
+  return [uzun, uzun.slice(para.simge.length + para.ara.length)].map((tutar) => cevir(fisDili(kasaProfili()), 'etiket.tasarruf', { tutar }));
+}
+
+/** Ürünün etiketi; `eskiyle`: indirimdeyse üstü çizili eski fiyatıyla */
+export const etiketKur = (p: Urun, eskiyle: boolean): Etiket =>
+  yazilarla({
     ad: p.name,
     nitelik: niteliklerOzeti(niteliklerOku(p.attributes)),
     fiyat: p.price,
@@ -42,8 +64,12 @@ export function etiketKur(p: Urun, eskiyle: boolean): Etiket {
     birim: etiketBirimi(p.saleUnit),
     barkod: p.barcode || null,
     sku: p.sku || null,
-    para: { paraBirimi, yerel, kesir },
-  };
+  });
+
+/** "Etiketin içeriği" kartının örneği; hiçbir ürünün değildir ve basılmaz (deneme etiketinin barkodu) */
+export function etiketOrnegi(): EtiketOrnegiDTO {
+  const dil = fisDili(kasaProfili());
+  return { etiket: yazilarla({ ad: cevir(dil, 'etiket.ornek.ad'), nitelik: cevir(dil, 'etiket.ornek.nitelik'), fiyat: 1_104_200, eskiFiyat: 1_299_000, birim: '', barkod: DENEME_KODU, sku: 'ORN-0123' }) };
 }
 
 function urunDTO(p: Urun): EtiketUrunuDTO {

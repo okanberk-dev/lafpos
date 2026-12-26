@@ -1,7 +1,7 @@
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { type BaskiOlcusu, type Etiket, type EtiketTuru, KOPYA_EN_COK } from '@shared/etiket';
+import { type BaskiOlcusu, type Etiket, etiketTuru, type EtiketTuru, KOPYA_EN_COK } from '@shared/etiket';
 import type { CizilmemeNedeni } from '@shared/etiket-barkod';
 import { barkodSorunu } from '@shared/etiket-cizim';
 import type { EtiketOnizlemeDTO, EtiketUrunuDTO } from '@shared/etiket-ekrani';
@@ -65,8 +65,10 @@ const Satir = memo(function Satir({ s, bilgi, yanit, turSecilir, secik, olcu, on
   const u = bilgi?.urun;
   const ad = u?.ad ?? '…';
   const eskiyle = eskiBasilir(s, u, yanit);
-  const sorun = u ? barkodSorunu(u.barkod, olcu) : null;
-  const eksikler = useMemo(() => (basilir(bilgi?.urun) ? onizlemeNotlari(satirinEtiketleri(s, bilgi, yanit), olcu, t) : []), [s, bilgi, yanit, olcu, t]);
+  const etiketler = useMemo(() => satirinEtiketleri(s, bilgi, yanit), [s, bilgi, yanit]);
+  // Barkodu ayarla kaldırılan indirim etiketinde barkodun eksiği söylenmez
+  const sorun = etiketler.map((e) => barkodSorunu(e.barkod, olcu, etiketTuru(e))).find((x) => x !== null);
+  const eksikler = useMemo(() => (basilir(bilgi?.urun) ? onizlemeNotlari(etiketler, olcu, t) : []), [bilgi, etiketler, olcu, t]);
   const notlar = [bilgi && !u && t('etiket.liste.satistaDegil'), u && u.fiyat <= 0 && t('etiket.liste.fiyatSifir'), sorun && t(BARKOD_NOTU[sorun]), ...eksikler, kopya >= KOPYA_EN_COK && t('etiket.liste.enCok', { n: KOPYA_EN_COK })].filter((x): x is string => !!x);
   return (
     <li className={cn('px-5 py-3', secik && 'bg-hover')} data-urun={id}>

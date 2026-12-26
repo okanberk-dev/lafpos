@@ -313,6 +313,10 @@ export const KALAN: Record<string, readonly string[]> = {
     'açık',
     'sağa kaydırma',
     'aşağı kaydırma',
+    'ürün etiketinde',
+    'indirim yüzdesi',
+    'indirim tutarı',
+    'mağaza adı',
   ],
   // `{ne} bulunamadı` adı
   'server/services/iade.ts': [

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { type BaskiOlcusu, baskiOlcusu, type Etiket, etiketTuru, RULO_HAZIR } from '@shared/etiket';
-import { ayarTasiyor, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
+import { ayarTasiyor, DUSENLER, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
 import type { EtiketAyariDTO } from '@shared/etiket-ekrani';
 import { Card, Notice } from '@/components/ui/misc';
 import { type EtiketAnahtari, useEtiketT } from './metin';
@@ -8,7 +8,7 @@ import { type EtiketAnahtari, useEtiketT } from './metin';
 /** Etikette kısalan ve sığmayan parçalar; listenin satırında da yazar. İki etiket önizleniyorsa ikisininki bir arada */
 export function onizlemeNotlari(etiketler: readonly Etiket[], olcu: BaskiOlcusu, t: ReturnType<typeof useEtiketT>): string[] {
   const yerler = etiketler.map((e) => etiketYerlesimi(e, olcu));
-  const dusen = (['nitelik', 'rozet'] as const).filter((p) => yerler.some((y) => y.dusen.includes(p)));
+  const dusen = DUSENLER.filter((p) => yerler.some((y) => y.dusen.includes(p)));
   return [
     yerler.some((y) => y.kisaldi) && t('etiket.onizleme.kisaldi'),
     yerler.some((y) => y.kodKisaldi) && t('etiket.onizleme.kodKisaldi'),

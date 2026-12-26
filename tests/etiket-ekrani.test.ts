@@ -18,10 +18,11 @@ const { IsKarti } = (await yukle('src/components/etiket/IsKarti.tsx')) as { IsKa
 const { YaziciKarti } = (await yukle('src/components/etiket/YaziciKarti.tsx')) as { YaziciKarti: FC<Record<string, unknown>> };
 const { EtiketSatirlari, satirinEtiketleri } = (await yukle('src/components/etiket/EtiketSatirlari.tsx')) as { EtiketSatirlari: FC<Record<string, unknown>>; satirinEtiketleri: (s: object, bilgi: object, yanit: boolean | null) => Etiket[] };
 const { EtiketOnizlemesi, EtiketResimleri } = (await yukle('src/components/etiket/EtiketResmi.tsx')) as { EtiketOnizlemesi: FC<Record<string, unknown>>; EtiketResimleri: FC<Record<string, unknown>> };
+const { IcerikKarti, EtiketIcerigi } = (await yukle('src/components/etiket/IcerikKarti.tsx')) as { IcerikKarti: FC<Record<string, unknown>>; EtiketIcerigi: FC<Record<string, unknown>> };
 const { useDil } = (await yukle('src/lib/dil.ts')) as { useDil: { setState: (s: { dil: string }) => void } };
 
-const ciz = (C: FC<Record<string, unknown>>, p: Record<string, unknown>) =>
-  renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(C, p)))
+const ciz = (C: FC<Record<string, unknown>>, p: Record<string, unknown>, client = new QueryClient()) =>
+  renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(C, p)))
     .replaceAll('&#x27;', "'")
     .replaceAll('&amp;', '&');
 afterEach(() => useDil.setState({ dil: 'tr' }));
@@ -322,6 +323,82 @@ describe('ürün etiketi ve indirim etiketi', () => {
     expect(liste([satir('a'), satir('c')], true)).toEqual([]);
     expect(liste([satir('a', false), satir('c')], true)).toHaveLength(1);
     expect(liste([satir('a', true), satir('c')], true)).toEqual([]);
+  });
+});
+
+describe('etiketin içeriği kartı', () => {
+  const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
+  const AYAR: EtiketAyariDTO = { rulo: '60x40', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', enCok: null, nokta: NOKTA_203, surum: 1 };
+  const ORNEK: Etiket = { ad: 'Örnek Nevresim', nitelik: 'Beyaz · 200x220', fiyat: 1_104_200, eskiFiyat: 1_299_000, birim: '', barkod: '2000000000008', sku: 'ORN-0123', para, tasarruf: ['Save KES 1,948', 'Save 1,948'], magaza: 'Ornek Home' };
+  const secili = (eskiFiyat: number | null, o: Partial<Etiket> = {}) => ({ productId: 'a', urun: null, etiket: { ...ORNEK, ad: 'Seçili Havlu', eskiFiyat, ...o } });
+  const kart = (p: { ilk?: string; secili?: object; alanlar?: EtiketAyariDTO['alanlar']; rulo?: EtiketAyariDTO['rulo']; is?: Partial<EtiketIsiDTO>; ornek?: boolean }) => {
+    const client = new QueryClient();
+    if (p.ornek !== false) client.setQueryData(['etiket', 'ornek'], { etiket: ORNEK });
+    const ekran = { yazici: BAGLI, ayar: { ...AYAR, rulo: p.rulo ?? '60x40', ...(p.alanlar ? { alanlar: p.alanlar } : {}) }, is: p.is ? { ...IS, ...p.is } : null };
+    return ciz(EtiketIcerigi, { ekran, secili: p.secili, ilk: p.ilk ?? 'urun' }, client);
+  };
+  /** Anahtarların adı ve hali, ekrandaki sırayla */
+  const anahtarlar = (html: string) => [...html.matchAll(/role="switch" aria-checked="(\w+)"[^>]*>.*?<span class="block">([^<]*)</g)].map((m) => `${m[2]} ${m[1] === 'true' ? 'açık' : 'kapalı'}`);
+  const resim = (html: string) => [...html.matchAll(/<canvas[^>]*aria-label="([^"]*)"/g)].map((m) => m[1]);
+
+  it('kart kapalı gelir, içi çizilmez', () => {
+    const html = ciz(IcerikKarti, { ekran: { yazici: BAGLI, ayar: AYAR, is: null }, secili: undefined });
+    expect(html).toContain('Etiketin içeriği');
+    expect(html).not.toMatch(/<details[^>]* open/);
+    expect(html).not.toContain('role="switch"');
+  });
+
+  it('her etiketin kendi anahtarları; fiyatın anahtarı yok, her zaman yazanlar söylenir', () => {
+    expect(anahtarlar(kart({}))).toEqual(['Renk ve ebat açık', 'Stok kodu kapalı', 'Mağaza adı kapalı']);
+    expect(kart({})).toContain('Ad, fiyat ve barkod her zaman yazar');
+    const indirim = kart({ ilk: 'indirim', alanlar: { indirim: { barkod: false, tasarruf: true } } });
+    expect(anahtarlar(indirim)).toEqual(['Renk ve ebat açık', 'Barkod kapalı', 'Stok kodu kapalı', 'İndirim yüzdesi açık', 'İndirim tutarı açık', 'Mağaza adı kapalı']);
+    expect(indirim).toContain('Ad, fiyat ve eski fiyat her zaman yazar');
+  });
+
+  it('resim seçili üründen; ürün yoksa ya da indirimde değilse "Örnek" yazan örnekten', () => {
+    const ornek = (html: string) => html.includes('>Örnek<');
+    const hal = (p: Parameters<typeof kart>[0]) => {
+      const html = kart(p);
+      return [...resim(html), ornek(html), html.includes('Seçili ürün indirimde değil')];
+    };
+    expect(hal({})).toEqual(['Örnek Nevresim: Ürün etiketi', true, false]);
+    expect(hal({ ilk: 'indirim' })).toEqual(['Örnek Nevresim: İndirim etiketi', true, false]);
+    expect(hal({ secili: secili(1_299_000) })).toEqual(['Seçili Havlu: Ürün etiketi', false, false]);
+    expect(hal({ secili: secili(1_299_000), ilk: 'indirim' })).toEqual(['Seçili Havlu: İndirim etiketi', false, false]);
+    expect(hal({ secili: secili(null) })).toEqual(['Seçili Havlu: Ürün etiketi', false, false]);
+    expect(hal({ secili: secili(null), ilk: 'indirim' })).toEqual(['Örnek Nevresim: İndirim etiketi', true, true]);
+    // Örnek gelmeden resim yok, yeri ayrılı
+    const bekleyen = kart({ ornek: false, rulo: '40x30' });
+    expect(resim(bekleyen)).toEqual([]);
+    expect(bekleyen).toContain('aspect-ratio:40 / 30');
+  });
+
+  it('sığmayan ve üründe olmayan parça adıyla yazar', () => {
+    const hepsi = { indirim: { sku: true, tasarruf: true, magaza: true } };
+    expect(kart({ ilk: 'indirim', alanlar: hepsi })).not.toContain('Bu boya sığmadı');
+    // Tutar eski fiyatın satırında yer arar: dar etikette genişliğe sığmaz, üstteki mağaza adı ondan bağımsızdır
+    expect(kart({ ilk: 'indirim', alanlar: hepsi, rulo: '40x30' })).toContain('<li>Bu boya sığmadı: indirim tutarı</li>');
+    expect(kart({ ilk: 'indirim', alanlar: hepsi, rulo: '40x30', secili: secili(1_299_000, { magaza: 'Ornek Home '.repeat(6).trim() }) })).toContain('<li>Bu boya sığmadı: mağaza adı, indirim tutarı</li>');
+    const eksik = kart({ secili: secili(null, { sku: null, magaza: ' ' }), alanlar: { urun: { sku: true, magaza: true } } });
+    expect(eksik).toContain('Bu ürünün stok kodu yok');
+    expect(eksik).toContain('İşletme adı boş: Yönetim › Ayarlar ve yedek’te yazın');
+    expect(kart({ secili: secili(null, { sku: null, magaza: ' ' }) })).not.toContain('stok kodu yok');
+  });
+
+  it('iş sürerken anahtarlar kapalı, nedeni yazar', () => {
+    const html = kart({ is: { asama: 'suruyor' } });
+    expect([...html.matchAll(/role="switch"[^>]*disabled=""/g)]).toHaveLength(3);
+    expect(html).toContain('Yazıcıdaki iş bitince değişir');
+    expect(kart({ is: { asama: 'bitti' } })).not.toContain('Yazıcıdaki iş bitince değişir');
+  });
+
+  it('barkodu kapatılmış indirim etiketinde barkodun eksiği satırda söylenmez, ürün etiketinde söylenir', () => {
+    const e = { ...ORNEK, barkod: null };
+    const urun = { productId: 'a', ad: e.ad, nitelik: '', barkod: null, sku: 'K-1', fiyat: e.fiyat, eski: { kaynak: 'panel', tutar: e.eskiFiyat }, birim: '', gizli: false, extSource: null, extId: null, siteMenuId: null };
+    const satir = (yanit: boolean | null, alanlar?: object) => ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya: 1, eski: null }], bilgi: new Map([['a', { productId: 'a', urun, etiket: e }]]), yanit, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null, nokta: NOKTA_203, ...(alanlar ? { alanlar } : {}) } }).includes('Barkod yok');
+    const kapali = { indirim: { barkod: false } };
+    expect([satir(true), satir(true, kapali), satir(false, kapali), satir(null, kapali)]).toEqual([true, false, true, true]);
   });
 });
 

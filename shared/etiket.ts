@@ -1,4 +1,4 @@
-import type { Kurus, ParaProfili } from './money';
+import { birimeYuvarla, type Kurus, type ParaProfili } from './money';
 
 /**
  * Rulo etiketin ortak tipleri ve sınırları: mağaza kasasının etiket yazıcısı. Etiketi sunucu ürünün o anki kaydından kurar,
@@ -34,6 +34,44 @@ export const RULO_HAZIR = {
 export type RuloBoyu = keyof typeof RULO_HAZIR;
 export const VARSAYILAN_RULO: RuloBoyu = '50x30';
 
+/** Etiketin türü; seçilip saklanmaz, eski fiyattan çıkar: satış fiyatından büyük eski fiyat varsa indirim etiketidir */
+export type EtiketTuru = 'urun' | 'indirim';
+
+/**
+ * Etiketin açılıp kapanan parçaları ve varsayılanları. Ad, satış fiyatı ve birimi ile indirim etiketinin eski fiyatı burada
+ * yoktur: hiçbir ayar onları kaldırmaz. Ürün etiketinin barkodu da hep basılır
+ */
+export const ETIKET_ALANLARI = {
+  urun: { nitelik: true, sku: false, magaza: false },
+  indirim: { nitelik: true, barkod: true, sku: false, yuzde: true, tasarruf: false, magaza: false },
+} as const satisfies Record<EtiketTuru, Partial<Record<string, boolean>>>;
+export type EtiketAlani = keyof (typeof ETIKET_ALANLARI)['indirim'];
+/** Mağazanın değiştirdiği parçalar: yalnız varsayılandan farklı olanlar */
+export type EtiketAlanlari = { [T in EtiketTuru]?: { [A in keyof (typeof ETIKET_ALANLARI)[T]]?: boolean } };
+
+/** Parça bu türün etiketinde basılıyor mu; türün parçası değilse barkod hep var, ötekiler hiç yok */
+export function alanAcik(alanlar: EtiketAlanlari | undefined, tur: EtiketTuru, alan: EtiketAlani): boolean {
+  const varsayilan = (ETIKET_ALANLARI[tur] as Partial<Record<EtiketAlani, boolean>>)[alan];
+  if (varsayilan === undefined) return alan === 'barkod';
+  return (alanlar?.[tur] as Partial<Record<EtiketAlani, boolean>> | undefined)?.[alan] ?? varsayilan;
+}
+
+/**
+ * Saklanan ve çizime giden hali: bilinen parçaların varsayılandan farklı olanları, hep aynı sırayla; hiçbiri farklı değilse
+ * undefined. Başka bir sürümün yazdığı bilinmeyen tür, parça ve değer atılır
+ */
+export function farkliAlanlar(ham: unknown): EtiketAlanlari | undefined {
+  const oku = (x: unknown, k: string): unknown => (typeof x === 'object' && x !== null ? (x as Record<string, unknown>)[k] : undefined);
+  const turler = (Object.keys(ETIKET_ALANLARI) as EtiketTuru[]).flatMap((tur) => {
+    const farkli = Object.entries(ETIKET_ALANLARI[tur]).flatMap(([alan, varsayilan]) => {
+      const v = oku(oku(ham, tur), alan);
+      return typeof v === 'boolean' && v !== varsayilan ? [[alan, v] as const] : [];
+    });
+    return farkli.length ? [[tur, Object.fromEntries(farkli)] as const] : [];
+  });
+  return turler.length ? (Object.fromEntries(turler) as EtiketAlanlari) : undefined;
+}
+
 /**
  * Çizimin tek ölçüsü: rulodaki etiket, yazıcının baskı kafası ve çözünürlüğü. `enCok`: kafanın bastığı en büyük genişlik
  * (mm; null: her hazır boydan geniş). Kafadan geniş etiket kafanın genişliğinde çizilir: yoksa yazıcı sağ kenarı hata
@@ -43,8 +81,15 @@ export interface BaskiOlcusu {
   rulo: EtiketRulosu;
   enCok: number | null;
   nokta: NoktaMm;
+  /** Etikette nelerin yazacağı; ölçüyle birlikte gider ki önizleme ile baskı ayrılmasın. Yoksa varsayılanlar */
+  alanlar?: EtiketAlanlari;
 }
-export const baskiOlcusu = (a: { rulo: RuloBoyu; enCok: number | null; nokta: NoktaMm }): BaskiOlcusu => ({ rulo: RULO_HAZIR[a.rulo], enCok: a.enCok, nokta: a.nokta });
+export const baskiOlcusu = (a: { rulo: RuloBoyu; enCok: number | null; nokta: NoktaMm; alanlar?: EtiketAlanlari }): BaskiOlcusu => ({
+  rulo: RULO_HAZIR[a.rulo],
+  enCok: a.enCok,
+  nokta: a.nokta,
+  ...(a.alanlar ? { alanlar: a.alanlar } : {}),
+});
 
 /** Bir üründen bir işte en çok kopya */
 export const KOPYA_EN_COK = 100;
@@ -63,8 +108,12 @@ export interface Etiket {
   /** Fiyatın birimi, fiyatın yanında ("/ m", "/ kg"; `etiketBirimi`); fiyat ürünün kendisininse boş */
   birim: string;
   barkod: string | null;
-  /** Barkodu olmayan ürünün kodu yazıyla basılır */
+  /** Barkodu olmayan ürünün kodu yazıyla basılır; barkodu olanınki yalnız ayarı açıksa, hanelerin yanında */
   sku: string | null;
+  /** İndirim tutarının yazısı, uzundan kısaya: "Save KES 1,948", "Save 1,948" (sığan ilki basılır); şubenin dilinde */
+  tasarruf?: readonly string[];
+  /** Mağazanın adı (ayarlardaki işletme adı) */
+  magaza?: string;
   /** Tutarların yazımı şubenindir */
   para: ParaProfili;
 }
@@ -74,8 +123,6 @@ export function etiketBirimi(satisBirimi: string | null | undefined): string {
   return satisBirimi === 'metre' ? '/ m' : satisBirimi === 'kg' ? '/ kg' : '';
 }
 
-/** Etiketin türü; seçilip saklanmaz, eski fiyattan çıkar: satış fiyatından büyük eski fiyat varsa indirim etiketidir */
-export type EtiketTuru = 'urun' | 'indirim';
 export const etiketTuru = (e: Pick<Etiket, 'fiyat' | 'eskiFiyat'>): EtiketTuru => (e.eskiFiyat !== null && e.eskiFiyat > e.fiyat ? 'indirim' : 'urun');
 
 /**
@@ -91,4 +138,13 @@ export function etiketYuzdesi(eski: Kurus, yeni: Kurus, adim = 1): number | null
   const fazla = (tam + 1) * eski - pay;
   const yuzde = yeni % adim === 0 && fazla <= 50 * adim && fazla * 4 <= eski ? tam + 1 : tam;
   return yuzde >= 1 ? yuzde : null;
+}
+
+/**
+ * Etikette yazan indirim tutarı: basılı iki fiyatın farkı. Kuruşsuz yazılan parada kuruşu olan fiyat yuvarlanıp basılır; bu fark
+ * indirimin kendisinden başka çıkıyorsa ya da sıfırsa yazılmaz (null)
+ */
+export function etiketTasarrufu(eski: Kurus, yeni: Kurus, kesir: number): Kurus | null {
+  const fark = birimeYuvarla(eski, kesir) - birimeYuvarla(yeni, kesir);
+  return fark > 0 && fark === birimeYuvarla(eski - yeni, kesir) ? fark : null;
 }

@@ -1,12 +1,13 @@
 import { EventEmitter } from 'node:events';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { baskiOlcusu, NOKTA_203, NOKTA_300, RULO_HAZIR } from '@shared/etiket';
-import { denemeEtiketi, etiketCiz, rasterAyarla } from '@shared/etiket-cizim';
+import { baskiOlcusu, ETIKET_ALANLARI, type EtiketAlani, type EtiketAlanlari, type EtiketTuru, NOKTA_203, NOKTA_300, RULO_HAZIR } from '@shared/etiket';
+import { denemeEtiketi, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
 import { etiketBaytlari, zplHizala } from '@shared/etiket-dil';
-import type { DenemeSonucuDTO, EtiketEkraniDTO, EtiketIsiDTO, EtiketListesiDTO, EtiketOnizlemeDTO } from '@shared/etiket-ekrani';
+import type { DenemeSonucuDTO, EtiketEkraniDTO, EtiketIsiDTO, EtiketListesiDTO, EtiketOnizlemeDTO, EtiketOrnegiDTO } from '@shared/etiket-ekrani';
 import { ROLE_DEFAULTS } from '@shared/permissions';
 import type { SubeProfili } from '@shared/profil';
+import { uyariCevirisi } from '@shared/sunucu-metni';
 import type { EtiketKopruError, EtiketYazicisi, KopruHali, UsbYazici, YaziciDurumu } from '../server/lib/etiket-kopru';
 import { type Harness, PINS, startApp } from './harness';
 
@@ -117,6 +118,7 @@ let y: SahteKopru;
 let yaziciModulu: typeof import('../server/services/etiket-yazici');
 let isModulu: typeof import('../server/services/etiket-is');
 let vt: typeof import('../server/db/client');
+let ayarModulu: typeof import('../server/lib/settings');
 
 async function profiliKur(p: unknown) {
   const { profilHaber } = await import('../server/sync/panel-profil');
@@ -140,12 +142,14 @@ const bekle = (asama: string) => vi.waitFor(async () => {
   return is;
 }, { timeout: 3000, interval: 10 });
 const denetim = () => vt.db.select().from(vt.schema.auditLog).where(eq(vt.schema.auditLog.action, 'etiket.basim')).all();
+const isletmeAdi = () => ayarModulu.getSettings().businessName;
 
 beforeAll(async () => {
   h = await startApp();
   vt = await import('../server/db/client');
   yaziciModulu = await import('../server/services/etiket-yazici');
   isModulu = await import('../server/services/etiket-is');
+  ayarModulu = await import('../server/lib/settings');
   Hata = (await import('../server/lib/etiket-kopru')).EtiketKopruError;
   isModulu.SURELER.bekleme = 15;
   isModulu.SURELER.yayin = 0;
@@ -161,6 +165,7 @@ describe('kafede kapalı', () => {
   const UCLAR: [string, string][] = [
     ['GET', '/etiket'], ['GET', '/etiket/urunler?kaynak=indirimli'], ['POST', '/etiket/onizleme'], ['POST', '/etiket/is'], ['GET', `/etiket/is/${no(1)}`], ['POST', `/etiket/is/${no(1)}/devam`], ['POST', `/etiket/is/${no(1)}/iptal`], ['POST', `/etiket/is/${no(1)}/goruldu`],
     ['PATCH', '/etiket/yazici'], ['POST', '/etiket/yazici/hizala'], ['POST', '/etiket/yazici/deneme'], ['POST', '/etiket/yazici/deneme-sonucu'], ['POST', '/etiket/yazici/acildi'],
+    ['GET', '/etiket/yazici/ornek'],
   ];
   it('her uç 403 profil_kapali; köprü başlamaz, yetki kimsede yok, hiçbir şey yazılmaz', async () => {
     const k = new SahteKopru();
@@ -215,8 +220,8 @@ describe('mağaza', () => {
     expect(ROLE_DEFAULTS.kasiyer).toContain('etiket.bas');
     expect((await h.ok<{ permissions: string[] }>('kasa', 'GET', '/auth/me')).permissions).toContain('etiket.bas');
     expect(await h.call('garson', 'GET', '/etiket')).toMatchObject({ status: 403, json: { code: 'forbidden', permission: 'etiket.bas' } });
-    for (const [m, yol] of [['PATCH', '/etiket/yazici'], ['POST', '/etiket/yazici/hizala'], ['POST', '/etiket/yazici/deneme'], ['POST', '/etiket/yazici/deneme-sonucu']] as const)
-      expect(await h.call('kasa', m, yol, {}), yol).toMatchObject({ status: 403, json: { permission: 'ayar.yonet' } });
+    for (const [m, yol] of [['PATCH', '/etiket/yazici'], ['POST', '/etiket/yazici/hizala'], ['POST', '/etiket/yazici/deneme'], ['POST', '/etiket/yazici/deneme-sonucu'], ['GET', '/etiket/yazici/ornek']] as const)
+      expect(await h.call('kasa', m, yol, m === 'GET' ? undefined : {}), yol).toMatchObject({ status: 403, json: { permission: 'ayar.yonet' } });
   });
 
   it('listeler: indirimdekiler yalnız liste fiyatı büyük olanlar; gizli ve kaldırılmış yok; sayfa sayfa', async () => {
@@ -250,7 +255,148 @@ describe('mağaza', () => {
   it('önizleme: etiket sunucudan, gizli ürün işaretli, kaldırılmış ürün null', async () => {
     const r = await h.ok<EtiketOnizlemeDTO>('kasa', 'POST', '/etiket/onizleme', { productIds: ['b', 'gizli', 'kalkan', 'olmayan'] });
     expect(r.etiketler.map((e) => [e.productId, e.urun?.gizli ?? null, !!e.etiket])).toEqual([['b', false, true], ['gizli', true, true], ['kalkan', null, false], ['olmayan', null, false]]);
-    expect(r.etiketler[0]!.etiket).toEqual({ ad: 'Urun b', nitelik: 'White', fiyat: 100_000, eskiFiyat: 150_000, birim: '', barkod: '4006381333931', sku: null, para: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 } });
+    expect(r.etiketler[0]!.etiket).toEqual({ ad: 'Urun b', nitelik: 'White', fiyat: 100_000, eskiFiyat: 150_000, birim: '', barkod: '4006381333931', sku: null, para: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 }, tasarruf: ['Save KES\u00a0500', 'Save 500'], magaza: isletmeAdi() });
+    // İndirimde olmayan üründe tutar hiç yoktur
+    expect(r.etiketler[1]!.etiket).not.toHaveProperty('tasarruf');
+  });
+
+  describe('etiketin içeriği', () => {
+    const icerik = (alanlar: unknown, kim = 'patron') => h.call<EtiketEkraniDTO & { code?: string; error?: string }>(kim, 'PATCH', '/etiket/yazici', { alanlar });
+    const kayit = () => vt.db.select().from(vt.schema.syncState).where(eq(vt.schema.syncState.key, 'etiket.yazici')).get()?.value as { alanlar?: unknown; surum: number } | undefined;
+    const sonDenetim = () => vt.db.select().from(vt.schema.auditLog).where(eq(vt.schema.auditLog.action, 'etiket.yazici')).all().at(-1)?.message;
+    /** Ekranın önizlemesinin çizdiği (src/components/etiket/EtiketResmi.tsx): sunucunun etiketi, ekrana gelen ayarla */
+    const onizlemeBaytlari = async (id: string, kim: string, indirimli = true) => {
+      const { ayar } = await ekran(kim);
+      const { etiket } = (await h.ok<EtiketOnizlemeDTO>(kim, 'POST', '/etiket/onizleme', { productIds: [id] })).etiketler[0]!;
+      const olcu = baskiOlcusu(ayar);
+      const raster = rasterAyarla(etiketCiz(indirimli ? etiket! : { ...etiket!, eskiFiyat: null }, olcu), ayar, ayar);
+      return Buffer.from(etiketBaytlari('tspl', raster, { rulo: olcu.rulo, nokta: olcu.nokta, kopya: 1, koyuluk: ayar.koyuluk })).toString('base64');
+    };
+    const basilan = () => Buffer.from(y.yazilan.at(-1)!).toString('base64');
+
+    it('yalnız varsayılandan farklı olan saklanır ve gelir; kaldırılınca kayıtta iz kalmaz; sürüm ve denetim satırı yalnız değişince', async () => {
+      const { ayar } = await ekran();
+      expect(ayar).not.toHaveProperty('alanlar');
+      const bir = (await icerik({ indirim: { tasarruf: true, yuzde: true }, urun: { sku: false } })).json;
+      expect(bir.ayar).toMatchObject({ alanlar: { indirim: { tasarruf: true } }, surum: ayar.surum + 1 });
+      expect(sonDenetim()).toBe('İndirim etiketinde indirim tutarı yazar');
+      // Öbür anahtarlar olduğu gibi kalır; iki değişiklik tek satırda
+      const iki = (await icerik({ indirim: { barkod: false }, urun: { magaza: true } })).json;
+      expect(iki.ayar).toMatchObject({ alanlar: { urun: { magaza: true }, indirim: { barkod: false, tasarruf: true } }, surum: ayar.surum + 2 });
+      expect(sonDenetim()).toBe('Ürün etiketinde mağaza adı yazar, indirim etiketinde barkod yazmaz');
+      expect(kayit()!.alanlar).toEqual(iki.ayar.alanlar);
+      // Aynı ayar yeniden gönderilince ne sürüm ne satır
+      const satirlar = () => vt.db.select().from(vt.schema.auditLog).where(eq(vt.schema.auditLog.action, 'etiket.yazici')).all().length;
+      const once = satirlar();
+      expect((await icerik({ indirim: { barkod: false } })).json.ayar.surum).toBe(ayar.surum + 2);
+      expect(satirlar()).toBe(once);
+      const son = (await icerik({ indirim: { barkod: true, tasarruf: false }, urun: { magaza: false } })).json;
+      expect(son.ayar).toEqual({ ...ayar, surum: ayar.surum + 3 });
+      expect(kayit()).not.toHaveProperty('alanlar');
+    });
+
+    it('her anahtar açılıp kapanır, denetim satırının İngilizcesi vardır', async () => {
+      for (const [tur, alanlar] of Object.entries(ETIKET_ALANLARI))
+        for (const [alan, varsayilan] of Object.entries(alanlar))
+          for (const v of [!varsayilan, varsayilan]) {
+            const once = sonDenetim();
+            expect((await icerik({ [tur]: { [alan]: v } })).json.ayar.alanlar?.[tur as EtiketTuru]).toEqual(v === varsayilan ? undefined : { [alan]: v });
+            const metin = sonDenetim()!;
+            expect(metin).not.toBe(once);
+            expect(uyariCevirisi('en', metin), metin).toMatch(v ? /^The (product|discount) label prints the / : /^The (product|discount) label doesn’t print the /);
+          }
+    });
+
+    it('fiyat, eski fiyat, ad ve ürün etiketinin barkodu kapatılamaz; tanınmayan parça 422', async () => {
+      for (const g of [{ indirim: { eski: false } }, { indirim: { fiyat: false } }, { urun: { ad: false } }, { urun: { barkod: false } }, { urun: { tasarruf: true } }, { baska: { sku: true } }, { urun: { sku: 'evet' } }, 5]) expect((await icerik(g)).status, JSON.stringify(g)).toBe(422);
+      expect(kayit()?.alanlar).toBeUndefined();
+    });
+
+    it('kasiyer değiştiremez ve örneği göremez; baskı ve deneme sürerken değişmez', async () => {
+      expect(await icerik({ indirim: { tasarruf: true } }, 'kasa')).toMatchObject({ status: 403, json: { permission: 'ayar.yonet' } });
+      y.tut = true;
+      await basla([satir('a')]);
+      await vi.waitFor(() => expect(y.suren).toBeTruthy());
+      expect(await icerik({ urun: { sku: true } })).toMatchObject({ status: 409, json: { code: 'etiket_yazici_mesgul' } });
+      expect(kayit()?.alanlar).toBeUndefined();
+      y.tut = false;
+      y.suren!.tamam();
+      await bekle('bitti');
+    });
+
+    it('anahtar değişmeden önce hazırlanan iş başlamaz, nedeni yazar; yeni önizlemeyle basılır', async () => {
+      const { surum } = (await ekran()).ayar;
+      await icerik({ indirim: { tasarruf: true } });
+      const r = await h.call('kasa', 'POST', '/etiket/is', { id: no(++sira), ruloSurumu: surum, satirlar: [satir('b', 1, 100_000, 150_000)] });
+      expect(r).toMatchObject({ status: 409, json: { code: 'rulo_degisti', error: 'Etiket ayarı değişti. Önizlemeye bakıp yeniden basın', anahtar: 'hata.rulo_degisti' } });
+      expect(y.yazilan).toEqual([]);
+      await basla([satir('b', 1, 100_000, 150_000)]);
+      await bekle('bitti');
+      expect(y.yazilan).toHaveLength(1);
+    });
+
+    it('basılan önizlemenin aynısı: her anahtarla, iki etikette; Türkçe hesapla da etiket şubenin dilinde', async () => {
+      degistir('b', { sku: 'ORN-42' });
+      const birlesimler: [EtiketAlanlari, boolean][] = [
+        [{ indirim: { tasarruf: true } }, true],
+        [{ indirim: { tasarruf: true, yuzde: false, sku: true, magaza: true } }, true],
+        [{ indirim: { barkod: false, nitelik: false } }, true],
+        [{ urun: { sku: true, magaza: true, nitelik: false }, indirim: { barkod: false } }, false],
+      ];
+      try {
+        const goruntuler = new Set<string>();
+        for (const dil of ['tr', 'en'] as const) {
+          await h.ok('patron', 'PATCH', '/auth/me/dil', { dil });
+          for (const [alanlar, indirimli] of birlesimler) {
+            const hepsi = Object.fromEntries(Object.entries(ETIKET_ALANLARI).map(([tur, v]) => [tur, { ...v, ...alanlar[tur as EtiketTuru] }]));
+            expect((await icerik(hepsi)).status).toBe(200);
+            const beklenen = await onizlemeBaytlari('b', 'patron', indirimli);
+            expect((await basla([satir('b', 1, 100_000, indirimli ? 150_000 : undefined)], no(++sira), 'patron')).status).toBe(200);
+            await bekle('bitti');
+            expect(basilan(), JSON.stringify(alanlar)).toBe(beklenen);
+            goruntuler.add(beklenen);
+          }
+        }
+        // Dil değişince hiçbir görüntü değişmedi: iki dilde dört birleşim, dört ayrı görüntü
+        expect(goruntuler.size).toBe(4);
+        const { etiket } = (await h.ok<EtiketOnizlemeDTO>('patron', 'POST', '/etiket/onizleme', { productIds: ['b'] })).etiketler[0]!;
+        expect(etiket!.tasarruf).toEqual(['Save KES\u00a0500', 'Save 500']);
+      } finally {
+        await h.ok('patron', 'PATCH', '/auth/me/dil', { dil: null });
+        degistir('b', { sku: null });
+      }
+    });
+
+    it('örnek: şubenin dilinde ve parasıyla, deneme etiketinin barkoduyla; her anahtar 60 x 40’ta görünür', async () => {
+      const { etiket } = await h.ok<EtiketOrnegiDTO>('patron', 'GET', '/etiket/yazici/ornek');
+      expect(etiket).toEqual({ ad: 'Sample Duvet Cover Set', nitelik: 'White · 200x220', fiyat: 1_104_200, eskiFiyat: 1_299_000, birim: '', barkod: '2000000000008', sku: 'ORN-0123', para: { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 }, tasarruf: ['Save KES\u00a01,948', 'Save 1,948'], magaza: isletmeAdi() });
+      const hepsi = Object.fromEntries((Object.keys(ETIKET_ALANLARI.indirim) as EtiketAlani[]).map((a) => [a, true]));
+      // Bu denemenin mağazası adsızdır; adı yazılmamış mağazanın satırı hiç basılmaz ve düşen sayılmaz
+      const yer = etiketYerlesimi({ ...etiket, magaza: 'Ornek Home' }, baskiOlcusu({ rulo: '60x40', enCok: null, nokta: NOKTA_203, alanlar: { indirim: hepsi } }));
+      expect([yer.dusen, yer.kutular.map((k) => k.tur).sort()]).toEqual([[], ['ad', 'barkod', 'eski', 'fiyat', 'kod', 'magaza', 'nitelik', 'rozet', 'sku', 'tasarruf']]);
+      // Örnek hiçbir ürünü açmaz
+      expect(vt.db.select().from(U()).where(eq(U().barcode, '2000000000008')).all()).toEqual([]);
+    });
+
+    it('kayıttaki bilinmeyen parça ve değer sayılmaz: başka sürümün yazdığı kayıtla etiket varsayılan hâliyle basılır', async () => {
+      const { setSyncState } = await import('../server/lib/settings');
+      setSyncState('etiket.yazici', { rulo: '50x30', surum: 7, alanlar: { indirim: { yeniParca: true, eski: false, yuzde: 'hayir' }, urun: { barkod: false }, baska: {} } });
+      expect((await ekran()).ayar).toMatchObject({ rulo: '50x30', surum: 7 });
+      expect((await ekran()).ayar).not.toHaveProperty('alanlar');
+      setSyncState('etiket.yazici', { rulo: '50x30', surum: 7, alanlar: { indirim: { yeniParca: true, sku: true } } });
+      expect((await ekran()).ayar.alanlar).toEqual({ indirim: { sku: true } });
+    });
+
+    it('mağazanın adı değişince etiketteki de değişir', async () => {
+      const { updateSettings } = await import('../server/lib/settings');
+      const once = isletmeAdi();
+      try {
+        updateSettings({ businessName: 'Ornek Home' });
+        expect((await h.ok<EtiketOnizlemeDTO>('kasa', 'POST', '/etiket/onizleme', { productIds: ['a'] })).etiketler[0]!.etiket!.magaza).toBe('Ornek Home');
+      } finally {
+        updateSettings({ businessName: once });
+      }
+    });
   });
 
   it('basılan bayt önizlemenin aynısı; kopyalar beşerlik; ayar baskıya geçer; tek denetim satırı', async () => {

@@ -1,4 +1,4 @@
-import type { Etiket, EtiketDpi, NoktaMm, RuloBoyu } from './etiket';
+import type { Etiket, EtiketAlanlari, EtiketDpi, NoktaMm, RuloBoyu } from './etiket';
 import type { EtiketDili, Koyuluk } from './etiket-dil';
 import type { EtiketYaziciSinifi } from './etiket-yazici';
 
@@ -169,7 +169,9 @@ export interface EtiketAyariDTO {
   nokta: NoktaMm;
   /** Zebra'nın kendi dikey kaydırması yok sayılır. Kapalıyken alan hiç yoktur */
   ustSifir?: boolean;
-  /** Kullanılan ölçünün sürümü: iş, kişinin gördüğü ölçüyle başlar */
+  /** Etikette nelerin yazacağı: yalnız varsayılandan farklı olanlar. Hepsi varsayılansa alan hiç yoktur */
+  alanlar?: EtiketAlanlari;
+  /** Kullanılan ölçünün ve etikette yazanların sürümü: iş, kişinin önizlemede gördüğüyle başlar */
   surum: number;
 }
 
@@ -188,6 +190,11 @@ export interface EtiketEkraniDTO {
  */
 export interface EtiketOnizlemeDTO {
   etiketler: { productId: string; urun: EtiketUrunuDTO | null; etiket: Etiket | null }[];
+}
+
+/** Uygun ürün seçili değilken "Etiketin içeriği" kartının gösterdiği örnek: indirim etiketi, şubenin dilinde ve parasıyla. Basılmaz */
+export interface EtiketOrnegiDTO {
+  etiket: Etiket;
 }
 
 /** `fiyat_degisti` yanıtının satırları: kasanın şimdiki fiyatları */

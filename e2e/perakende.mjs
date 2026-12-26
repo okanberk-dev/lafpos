@@ -139,6 +139,7 @@
  * - Etiket bas (`etiketAkisi`, akış koşusunda da): İşlemler › Print labels, okutma, ürün etiketi ya da indirim etiketi,
  *   önizleme, deneme yazıcısına giden baytlar ve baskı sürerken okutma; 320 px telefon ve bilgisayar, İngilizce. 38 indirimli
  *   ürünle uzun liste. Müdürün deneme etiketi.
+ *   Etikette nelerin yazacağı ayrı kasada (`etiketIcerigi`): örnek, anahtarlar, resimle aynı baskı; iki dilde.
  *   ZPL konuşan deneme yazıcısıyla ayrı kasada (`etiketZebra`): hizalama, okutup basma, yetkisize yazan neden.
  *   Kâğıdı biten Zebra'yla (`etiketBekleme`): neden yazar, rulo takılınca sürer, fiyatı değişen silinir.
  *   Çözünürlüğünü söylemeyen yazıcıyla (`etiketCozunurluk`): iş önce beklenir, deneme etiketi sorulur, 300 dpi basılır.
@@ -1044,6 +1045,7 @@ export async function runPerakende(browser) {
       await fiyatsizAkisi(browser, server, a, failures, denetle);
       await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
       await etiketAkisi(browser, server, a, yastik, failures, denetle);
+      await etiketIcerigi(browser, failures, denetle);
       await etiketZebra(browser, failures, denetle);
       await etiketBekleme(browser, failures, denetle);
       await etiketCozunurluk(browser, failures, denetle);
@@ -1212,6 +1214,7 @@ export async function runPerakende(browser) {
     // Müşteri ekranı (KS17): kasiyer Türkçe, ekran şubenin dilinde; "Kasa 2"; 320 px telefonda ve bilgisayarda
     await musteriEkraniAkisi(browser, server, a, yastik, failures, denetle);
     await etiketAkisi(browser, server, a, yastik, failures, denetle);
+    await etiketIcerigi(browser, failures, denetle);
     await etiketZebra(browser, failures, denetle);
     await etiketBekleme(browser, failures, denetle);
     await etiketCozunurluk(browser, failures, denetle);
@@ -6938,9 +6941,9 @@ function zplGorseli(bayt) {
 }
 
 /** Ekrandaki önizleme, yazıcıya gittiği gibi 1 bitlik */
-const onizlemeBitleri = async (page) =>
+const onizlemeBitleri = async (page, alan = '') =>
   Buffer.from(
-    await page.locator('[data-etiket-onizleme]').evaluate((el) => {
+    await page.locator(`${alan} [data-etiket-onizleme]`).evaluate((el) => {
       const { data } = el.getContext('2d').getImageData(0, 0, el.width, el.height);
       const out = new Array((el.width / 8) * el.height).fill(0);
       for (let i = 0; i < data.length / 4; i++) if (data[i * 4] < 128) out[i >> 3] |= 0x80 >> (i & 7);
@@ -6949,14 +6952,135 @@ const onizlemeBitleri = async (page) =>
   );
 
 /** Bas düğmesine basar, yeni işin bitmesini bekler (ekranda önceki görünümün biten işi de durur) */
-async function etiketBasBitsin(page, a) {
+async function etiketBasBitsin(page, a, soz = '1 label sent to the printer') {
   const oncekiIs = (await a.call('mudur', 'GET', '/etiket')).is?.id;
   await page.locator('[data-etiket-bas]').click({ timeout: 5000 });
   await until(async () => {
     const { is } = await a.call('mudur', 'GET', '/etiket');
     return is && is.id !== oncekiIs && is.asama === 'bitti';
   }, 15000, 'baskı bitmedi');
-  await page.locator('[data-etiket-is="bitti"]').getByText('1 label sent to the printer', { exact: true }).waitFor({ timeout: 15000 });
+  await page.locator('[data-etiket-is="bitti"]').getByText(soz, { exact: true }).waitFor({ timeout: 15000 });
+}
+
+/**
+ * Etiketin içeriği, kendi kasasında (deneme yazıcısı): müdür kartı açar, indirimde ürün seçili değilken kasanın örneği görünür
+ * ve "Amount saved" açılınca örnek değişir. İndirimdeki ürün okutulup basılınca yazıcıya giden baytlar karttaki resmin
+ * aynısıdır; barkod kapatılınca da öyle. Türkçe ekranda etiket yine şubenin dilinde ve aynı baytlarla çıkar. Kasiyer kartı
+ * görmez. 320 px telefonda iki dilde, bilgisayarda İngilizce
+ */
+async function etiketIcerigi(browser, failures, denetle) {
+  const [DUZ, INDIRIMLI] = ['6001234500063', '6001234500070'];
+  const SOZ = {
+    en: { kart: 'Label content', indirim: 'Discount label', ornek: 'Sample', degil: 'The selected product isn’t discounted', tutar: 'Amount saved', barkod: 'Barcode', bitti: '1 label sent to the printer', temizle: 'Clear the list' },
+    tr: { kart: 'Etiketin içeriği', indirim: 'İndirim etiketi', ornek: 'Örnek', degil: 'Seçili ürün indirimde değil', tutar: 'İndirim tutarı', barkod: 'Barkod', bitti: '1 etiket yazıcıya gönderildi', temizle: 'Listeyi temizle' },
+  };
+  const [cizim, baski, etiket] = await Promise.all(['etiket-cizim', 'etiket-dil', 'etiket'].map((x) => tsImport(join(ROOT, `shared/${x}.ts`), import.meta.url)));
+  const KART = '[data-etiket-icerik]';
+  let kasa = null;
+  let adim = 'kasa';
+  try {
+    kasa = await etiketKasasi('1', DUZ);
+    const { server, a, giden } = kasa;
+    const kat = (await a.call('patron', 'GET', '/admin/menu')).categories.find((c) => c.name === 'Bedding');
+    await a.call('patron', 'POST', '/admin/products', { categoryId: kat.id, kdvRate: 16, name: 'Hand Towel', price: 99_000, listPrice: 129_000, barcode: INDIRIMLI, sku: 'TWL-SND-40' });
+    const varsayilan = () => a.call('mudur', 'PATCH', '/etiket/yazici', { alanlar: { indirim: { tasarruf: false, barkod: true } } });
+    /** İlk turun iki baskısı: sonraki turlar ekranın dili ve genişliği ne olursa olsun aynı baytları gönderir */
+    let ilk = null;
+    for (const [viewport, dil] of [['kucuk-telefon', 'en'], ['kucuk-telefon', 'tr'], ['bilgisayar', 'en']]) {
+      const s = SOZ[dil];
+      const where = `perakende · ${viewport} · etiketin içeriği, ${dil}`;
+      await a.call('mudur', 'PATCH', '/auth/me/dil', { dil });
+      const { context, page, problems } = await openContext(browser, viewport, a.tokens.mudur, { dil });
+      try {
+        adim = 'kapalı kart';
+        await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
+        await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
+        await settle(page);
+        const kart = page.locator(KART);
+        await kart.getByRole('heading', { name: s.kart, exact: true }).waitFor({ timeout: 8000 });
+        if (await kart.getByRole('switch').count()) failures.push(`${where}: kart açık geliyor`);
+
+        adim = 'örnek';
+        await kart.locator('summary').click({ timeout: 5000 });
+        await kart.getByRole('button', { name: s.indirim, exact: true }).click({ timeout: 5000 });
+        const resim = (ad) => kart.getByRole('img', { name: `${ad}: ${s.indirim}`, exact: true }).waitFor({ timeout: 8000 });
+        await resim('Sample Duvet Cover Set');
+        await kart.getByText(s.ornek, { exact: true }).waitFor({ timeout: 5000 });
+        const { etiket: ornek } = await a.call('mudur', 'GET', '/etiket/yazici/ornek');
+        const cizilen = (e, alanlar) => Buffer.from(cizim.etiketCiz(e, etiket.baskiOlcusu({ rulo: '50x30', enCok: null, nokta: etiket.NOKTA_203, alanlar })).bits);
+        const kartta = (beklenen, ne) => until(async () => (await onizlemeBitleri(page, KART)).equals(beklenen), 5000, ne);
+        await kartta(cizilen(ornek), 'örnek varsayılan etiket gibi çizilmiyor');
+
+        adim = 'indirim tutarı';
+        await kart.getByRole('switch', { name: s.tutar }).click({ timeout: 5000 });
+        const tutarli = { indirim: { tasarruf: true } };
+        if (cizilen(ornek).equals(cizilen(ornek, tutarli))) failures.push(`${where}: indirim tutarı örneği değiştirmiyor`);
+        await kartta(cizilen(ornek, tutarli), 'indirim tutarı açılınca örnek değişmedi');
+        await kart.scrollIntoViewIfNeeded();
+        if (dil === 'en') {
+          const turkce = (await kart.innerText()).split('\n').filter((x) => TR_INGILIZCE.test(x));
+          if (turkce.length) failures.push(`${where}: İngilizce kartta Türkçe: ${turkce.join(' | ')}`);
+        }
+        await denetle(page, [...problems], { viewport, role: 'mudur', ad: `/etiket › içerik, ${dil}`, sinif: 'temiz', slug: `etiket-icerik-ornek-${dil}` });
+        problems.length = 0;
+
+        adim = 'indirimde olmayan ürün';
+        await page.getByRole('heading', { level: 1 }).click();
+        await okut(page, DUZ);
+        await kart.getByText(s.degil, { exact: true }).waitFor({ timeout: 8000 });
+        await resim('Sample Duvet Cover Set');
+        await page.getByRole('button', { name: s.temizle, exact: true }).click({ timeout: 5000 });
+
+        adim = 'baskı';
+        await page.getByRole('heading', { level: 1 }).click();
+        const baskilar = [];
+        for (const barkodsuz of [false, true]) {
+          await okut(page, INDIRIMLI);
+          await resim('Hand Towel');
+          if (await kart.getByText(s.ornek, { exact: true }).count()) failures.push(`${where}: indirimdeki ürün seçiliyken "${s.ornek}" yazıyor`);
+          await page.locator('[data-etiket-soru]').getByRole('button', { name: s.indirim, exact: true }).click({ timeout: 5000 });
+          if (barkodsuz) {
+            const onceki = await onizlemeBitleri(page, KART);
+            await kart.getByRole('switch', { name: s.barkod }).click({ timeout: 5000 });
+            await until(async () => !(await onizlemeBitleri(page, KART)).equals(onceki), 5000, 'barkod kapatılınca resim değişmedi');
+          }
+          const gorunen = await onizlemeBitleri(page, KART);
+          const once = giden().length;
+          await etiketBasBitsin(page, a, s.bitti);
+          const beklenen = Buffer.from(baski.etiketBaytlari('tspl', { width: 400, height: 240, bits: gorunen }, { rulo: etiket.RULO_HAZIR['50x30'], nokta: etiket.NOKTA_203, kopya: 1, koyuluk: 'normal' }));
+          const cikan = Buffer.from(giden().subarray(once));
+          if (!cikan.equals(beklenen)) failures.push(`${where}: yazıcıya giden baytlar karttaki resmin aynısı değil${barkodsuz ? ' (barkodsuz)' : ''}`);
+          baskilar.push(cikan);
+        }
+        await kart.scrollIntoViewIfNeeded();
+        await denetle(page, [...problems], { viewport, role: 'mudur', ad: `/etiket › içerik, barkodsuz, ${dil}`, sinif: 'temiz', slug: `etiket-icerik-barkodsuz-${dil}` });
+        problems.length = 0;
+        ilk ??= baskilar;
+        if (baskilar.some((b, n) => !b.equals(ilk[n]))) failures.push(`${where}: etiket ekranın diliyle ya da genişliğiyle değişiyor`);
+      } catch (e) {
+        failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+        await page.screenshot({ path: join(ROOT, `e2e/out/perakende-etiket-icerik-hata-${viewport}-${dil}.png`) }).catch(() => undefined);
+      } finally {
+        await context.close().catch(() => undefined);
+        await varsayilan();
+      }
+    }
+
+    adim = 'kasiyer';
+    const { context, page } = await openContext(browser, 'telefon', a.tokens.kasa, {});
+    try {
+      await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await page.getByRole('heading', { name: 'Label printer', exact: true }).waitFor({ timeout: 8000 });
+      if (await page.locator(KART).count()) failures.push('perakende · telefon · etiketin içeriği: ayar yetkisi olmayan kartı görüyor');
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+  } catch (e) {
+    failures.push(`perakende · etiketin içeriği · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+  } finally {
+    await kasa?.kapat();
+  }
 }
 
 /**
