@@ -382,6 +382,31 @@ describe('mağaza', () => {
     });
   });
 
+  it('iş kapandıktan sonra kaybolan yazıcının etiketleri çıkmamış sayılır: ürün listede kalır', async () => {
+    vt.db.delete(L()).run();
+    for (const id of ['a', 'b']) degistir(id, { price: 90_000, listPrice: null });
+    vt.db.insert(L()).values(['a', 'b'].map((productId) => ({ productId, tur: 'urun' as const, price: 100_000, copies: 2, at: 1 }))).run();
+    vt.db.insert(L()).values({ productId: 'a', tur: 'indirim', price: 80_000, oldPrice: 100_000, oldSource: 'panel', copies: 3, at: 1 }).run();
+    vt.db.delete(vt.schema.syncState).where(eq(vt.schema.syncState.key, 'etiket.yazici')).run();
+    const v = kur({ dil: 'zpl', hiz: 4 });
+    await vi.waitFor(async () => expect((await ekran()).yazici).toMatchObject({ dil: 'zpl', dpi: 203 }));
+    await new Promise((r) => setTimeout(r, 20));
+    const asil = v.yaz.bind(v);
+    v.yaz = async (yol, veri, bekliyor) => {
+      v.kagit(false);
+      return asil(yol, veri, bekliyor);
+    };
+    await basla(['a', 4]);
+    await olsun({ asama: 'bitti', gonderilen: 4 });
+    expect([kayit('a'), kayit('a', 'indirim')]).toMatchObject([{ fiyat: 90_000, kopya: 4 }, undefined]);
+    await v.kapatAc();
+    v.kagit(true);
+    await olsun({ yazicida: 0, bilinmeyen: [{ ad: 'Urun a', kopya: 4 }] });
+    expect(kayit('a')).toMatchObject({ fiyat: 100_000, kopya: 2 });
+    expect(kayit('a', 'indirim')).toMatchObject({ fiyat: 80_000, kopya: 3 });
+    expect(await liste('degisen').then((l) => l.map((s) => [s.productId, s.kopya]))).toEqual([['a', 3], ['b', 2]]);
+  });
+
   it('yazıcının belleğinden silinen etiket basılmamış sayılır: ürün listede kalır', async () => {
     vt.db.delete(L()).run();
     for (const id of ['a', 'b']) degistir(id, { price: 90_000, listPrice: null });

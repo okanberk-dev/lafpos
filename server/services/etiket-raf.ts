@@ -107,8 +107,8 @@ export function rafaYaz(t: Tx, g: GidenEtiket, now = Date.now()): void {
 }
 
 /**
- * Etiketler çıkmadı (yazıcının belleğinden silindi ya da kişi "çıkmadı" dedi): ürünün satırları o etiketlerden önceki
- * hallerine döner. `anlar` gönderim sırasıyla; aynı ürünün ilki geçer
+ * Etiketler çıkmadı (yazıcının belleğinden silindi ya da kişi "çıkmadı" dedi) ya da çıktığı bilinmiyor (yazıcı kapandı):
+ * ürünün satırları o etiketlerden önceki hallerine döner. `anlar` gönderim sırasıyla; aynı ürünün ilki geçer
  */
 export function rafaDondur(t: Tx, anlar: readonly { productId: string; raf?: RafAni }[]): void {
   const ilk = new Map<string, RafAni>();

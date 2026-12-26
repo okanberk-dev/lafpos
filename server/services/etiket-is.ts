@@ -193,9 +193,13 @@ function sonEtiketi(is: IsKaydi, i: Ilerleme): EtiketIsiDTO['sonEtiket'] {
 
 const bilinmeyenler = (i: Ilerleme) => adlariyla([...(i.bilinmeyen ?? []), ...(i.asama === 'yarida' ? [] : bellekteKopanlar())]);
 
-/** Çıktığı bilinmeyenler kartta ve kişi görene dek sonraki işlerde yazar */
+/**
+ * Çıktığı bilinmeyenler kartta ve kişi görene dek sonraki işlerde yazar. Rafta sayılmazlar: ürün listede kalır, en kötü bir
+ * etiket iki kez basılır
+ */
 function bilinmezYaz(i: Ilerleme, obekler: readonly BellekObegi[]): void {
   if (!obekler.length) return;
+  tx((t) => rafaDondur(t, obekler));
   i.bilinmeyen = [...(i.bilinmeyen ?? []), ...obekler];
   i.tasinan = { silinen: i.tasinan?.silinen ?? [], bilinmeyen: [...(i.tasinan?.bilinmeyen ?? []), ...obekler] };
 }
