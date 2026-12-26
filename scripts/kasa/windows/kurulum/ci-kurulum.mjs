@@ -265,14 +265,20 @@ function ciktiOku(komut, args, env = {}) {
     const child = spawn(komut, args, { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...env } });
     const parca = [];
     child.stdout.on('data', (d) => parca.push(d));
-    const timer = setTimeout(() => child.kill(), 180_000);
-    child.on('error', (e) => done({ cikti: e.message, kod: null }));
-    child.on('close', (kod) => {
+    const timer = setTimeout(() => child.kill(), 20 * 60_000);
+    let bitti = false;
+    const bitir = (kod) => {
+      if (bitti) return;
+      bitti = true;
       clearTimeout(timer);
       const cikti = Buffer.concat(parca).toString('utf8');
       console.log(cikti.trim().replace(/^/gm, '    '));
       done({ cikti, kod });
-    });
+    };
+    child.on('error', (e) => done({ cikti: e.message, kod: null }));
+    child.on('close', bitir);
+    // Açtığı bir süreç çıktıyı tutarsa 'close' gelmez: çıkıştan sonra kısa bir süre beklenir
+    child.on('exit', (kod) => setTimeout(() => bitir(kod), 3000));
   });
 }
 
@@ -280,18 +286,21 @@ function ciktiOku(komut, args, env = {}) {
 const menuAdlari = () => readdirSync(MENU).filter((f) => !f.includes('kaldır')).sort();
 const MENU_EN = ['AsilPOS (in browser).url', 'AsilPOS Kasa.lnk', 'AsilPOS settings.lnk', 'Restart server.lnk', 'Server log.lnk', 'Setup notes.lnk', 'Till preparation.lnk'];
 const MENU_TR = ['AsilPOS (tarayıcıda).url', 'AsilPOS Kasa.lnk', 'AsilPOS ayarları.lnk', 'Kasa hazırlığı.lnk', 'Kurulum notları.lnk', 'Sunucu günlüğü.lnk', 'Sunucuyu yeniden başlat.lnk'].sort();
+const menuDilinde = (ingilizce) => JSON.stringify(menuAdlari()) === JSON.stringify(ingilizce ? MENU_EN : MENU_TR);
 /** Çalışan kasada profil kaydı değişince bekçi yeniden başlamadan dili alır: dil.txt, kısayolların adları */
 async function dilDegisti(label, icerik, ingilizce) {
   const once = marker()?.at;
   const surecler = () => JSON.stringify(ps('sunucu', ['-Klasor', INSTALL]).map((p) => p.pid).sort());
   const acilis = surecler();
   profilYaz(icerik);
-  await until(`${label}: bekçi dili almadı`, () => (existsSync(DIL_DOSYASI) === ingilizce && marker()?.at !== once && marker()?.ok === true ? true : null), 90_000);
-  const adlar = menuAdlari();
-  if (JSON.stringify(adlar) !== JSON.stringify(ingilizce ? MENU_EN : MENU_TR)) fail(`${label}: Başlat menüsü beklenmedik: ${adlar.join(', ')}`);
+  await until(
+    `${label}: bekçi dili almadı`,
+    () => (existsSync(DIL_DOSYASI) === ingilizce && marker()?.at !== once && marker()?.ok === true && menuDilinde(ingilizce) ? true : null),
+    90_000,
+  );
   checkLinks(ps('kisayollar'), label);
   if ((await health())?.build !== BU_DERLEME || surecler() !== acilis) fail(`${label}: sunucu yeniden başladı ya da açık değil`);
-  console.log(`  ${label}: ${adlar.join(', ')}`);
+  console.log(`  ${label}: ${menuAdlari().join(', ')}`);
 }
 
 /** Menünün kaynağı (server/lib/surum.ts writeMenuKipi): kurulum dosyası kasanın kipini buradan okur */
@@ -1426,6 +1435,24 @@ await sitedenTamam(f4b, 'görevin dışında çalışan sunucuyla siteden kurulu
 const durmayan = sunucuSurecleri().filter((p) => elleSurecler.some((e) => e.pid === p.pid));
 if (durmayan.length) fail(`görevin dışından açılan süreçler durdurulmadı: ${JSON.stringify(durmayan)}`);
 console.log('  görevin dışındaki bekçi ve sunucu durduruldu, kurulum tamamlandı, sunucu görevle açıldı');
+
+step('F4c. İngilizce kasanın üzerine kurulum dosyası, sonra siteden kurulum: ikisi de tamamlanır, iletiler ve kısayollar İngilizce kalır');
+await dilDegisti('üstüne kurulumdan önce İngilizce kasa', PROFIL_EN, true);
+/** Üstüne kurulum app\'i değiştirir: bekçi dil.txt'yi açılışta yeniden yazar, menüde Türkçe ad kalmaz */
+async function ingilizceKaldi(label) {
+  await until(`${label}: dil.txt ve İngilizce kısayollar yerinde değil`, () => (existsSync(DIL_DOSYASI) && menuDilinde(true) ? true : null), 120_000);
+  checkLinks(ps('kisayollar'), label);
+}
+writeFileSync(isaret, 'F4c');
+kur(BU_EXE);
+await sitedenTamam({ status: 0 }, 'İngilizce kasanın üzerine kurulum dosyası', isaret);
+await ingilizceKaldi('İngilizce kasanın üzerine kurulum dosyası');
+writeFileSync(isaret, 'F4c');
+const f4c = await ciktiOku('cmd.exe', ['/d', '/c', kurucu], { ASILPOS_KUR_KANAL: `http://127.0.0.1:${KANAL_PORT}/guncelleme/`, ASILPOS_KUR_SESSIZ: '1' });
+await sitedenTamam({ status: f4c.kod }, 'İngilizce kasanın üzerine siteden kurulum', isaret);
+if (!f4c.cikti.includes('is installed and running.') || /[çğıöşüÇĞİÖŞÜ]/.test(f4c.cikti)) fail(`siteden kurulumun iletileri İngilizce değil: ${f4c.cikti}`);
+await ingilizceKaldi('İngilizce kasanın üzerine siteden kurulum');
+await dilDegisti('yeniden Türkçe kasa', null, false);
 
 step('F5. Program klasörü başka bir programda açıkken: kurulum yarıda kalır, eski sürüm çalışmayı sürdürür');
 // Kurulumun durdurmadığı bir süreç (çalışma klasörü app\) klasörü tutar: yer değiştirme 10 sn denenir, olmaz; yeni

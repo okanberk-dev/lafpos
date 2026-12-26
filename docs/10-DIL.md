@@ -63,6 +63,8 @@ Bir cihazı sırayla kullanan kişilerin dili birbirine karışmaz:
     açılış penceresi, kasa hazırlığı ve kaldırıcı dili `app\dil.txt`'den okur; onu da bekçi yazar.
   - İki kurulum: kurulu kasada kasanın dili, hiç kurulmamış bilgisayarda Windows'un görüntü dili (Türkçe değilse İngilizce).
   - Dosya yoksa, boşsa, bozuksa ya da eskiyse Türkçe; hiçbir betik bunun için durmaz, beklemez, soru sormaz.
+  - Kurulum dosyasının ilk denetim iletilerinde (başka kurulum sürüyor, daha yeni sürüm kurulu) pencerenin başlığı
+    Windows'un dilindedir; metin kuralla seçilir.
   - Türkçe kalanlar: kısayolun ve uygulamanın adı "AsilPOS Kasa", kaldırma kısayolunun adı, görevlerin açıklaması,
     `ayarlar.env`'in açıklama satırları, `durum.json` ve günlükler.
 - **Uzaktan'ın imzalı personel komutları:** dil taşımaz; kasadaki kişinin dili kasada ya da panelden seçilir.
@@ -229,4 +231,4 @@ reddi), `uzaktan-dil-ekranlar`, `bildirim-dili`, `fiyat-metni-dil`, `ikiz-notu-d
 `acilis-dili` (açılış yazısı ve ilk giriş), `kurulum-dili` (kısayollar, bekçi, betiklerin iki dilli iletileri; Türkçesi
 harfi harfine) ve `magaza-ingilizce-ekran` (İngilizce mağazada bütün ekranlar, gerçek bir günün kayıtlarıyla: Türkçe ve kafe sözü yok); uçtan uca `e2e/dil.mjs`
 (`npm run e2e -- --only=dil`) ve `e2e/uzaktan.mjs` `hesapDiliFlow`. Betiklerin kendisi Windows CI'da iki dilde
-çalıştırılır (`ci-kurulum.mjs` F1b, F2d, F7b).
+çalıştırılır (`ci-kurulum.mjs` F1b, F2d, F4c, F7b).
