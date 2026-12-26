@@ -21,7 +21,7 @@ import { type Ceviri, type Dil, HesapDilinde, parcala, useDilDegeri, useT } from
 import { lisansMetni } from '@/lib/lisans';
 import { tarihSaat } from '@/lib/rapor-bicim';
 import { gonderimEtiketi, guncellemeEtiketi, kipEngeliMetni } from '@/lib/uzaktan-metni';
-import { sunucuMetni } from '@/lib/sunucu-metni';
+import { kisiSozu, sunucuMetni } from '@/lib/sunucu-metni';
 import { SurumEtiketi } from '@/components/ui/SurumEtiketi';
 import { Terim } from '@/components/ui/Terim';
 import { toast } from '@/lib/toast';
@@ -106,7 +106,7 @@ export function sentText(r: SendResult, t: Ceviri): string {
 export function sabitMetni(s: NonNullable<Row['sabit']>, kuruluBuild: number | null | undefined, t: Ceviri, dil: Dil): string {
   const ileri = !s.donus && kuruluBuild != null && s.build > kuruluBuild;
   const ne = t(s.donus ? (s.donuldu ? 'merkez.sabit.donuldu' : 'merkez.sabit.donuluyor') : ileri ? 'merkez.sabit.secilen' : 'merkez.sabit.sabit', { surum: s.surum || s.build });
-  return `${ne} (${[s.kim, tarihSaat(s.at, dil)].filter(Boolean).join(', ')})${s.neden ? t('merkez.sabit.neden', { neden: s.neden }) : ''}. ${t(ileri ? 'merkez.sabit.ileri' : 'merkez.sabit.kalir')}`;
+  return `${ne} (${[kisiSozu(dil, s.kim) ?? s.kim, tarihSaat(s.at, dil)].filter(Boolean).join(', ')})${s.neden ? t('merkez.sabit.neden', { neden: s.neden }) : ''}. ${t(ileri ? 'merkez.sabit.ileri' : 'merkez.sabit.kalir')}`;
 }
 
 export const merkezQuery = { queryKey: ['merkez'], queryFn: () => get<Data>('/merkez/kurulumlar'), refetchInterval: 30_000 };

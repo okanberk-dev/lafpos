@@ -30,7 +30,7 @@ import { ALL_PERMISSIONS, type Permission, PERMISSION_GROUPS, ROLE_DEFAULTS, typ
 import type { Ulke } from '@shared/profil';
 import { PROFIL_EK_YETKILERI } from '@shared/profil-ekranlari';
 import { SERVICE_MODES, type ServiceMode } from '@shared/service-mode';
-import { cevir, type Degerler, type Dil, type DilAnahtari, magazaAnahtari, sozlukteVar } from '@shared/dil';
+import { cevir, type Degerler, type Dil, type DilAnahtari, etkinDil, magazaAnahtari, sozlukteVar } from '@shared/dil';
 import { PANEL_ADI } from '@shared/platform-panel';
 import { MENU_GECIS_ADLARI } from '@shared/terimler';
 import type { BootstrapDTO } from '@shared/types';
@@ -416,7 +416,7 @@ export function urunSatirlari(boot: Pick<BootstrapDTO, 'products' | 'categories'
   return boot.products
     .filter((p) => satistaGorunur(p) && !p.isService)
     .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
-    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL ?? null, satista: p.active, site: !p.active && p.soldOutBy === 'site', extSource: p.extSource, extId: p.extId, ...(p.siteMenuId !== undefined ? { siteMenuId: p.siteMenuId } : {}), gorsel: p.image ?? null }));
+    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? cevir(etkinDil(), 'kontrol.kategorisiz'), fiyat: p.price, fiyatL: p.priceL ?? null, satista: p.active, site: !p.active && p.soldOutBy === 'site', extSource: p.extSource, extId: p.extId, ...(p.siteMenuId !== undefined ? { siteMenuId: p.siteMenuId } : {}), gorsel: p.image ?? null }));
 }
 
 /** Yalnız kasada satılan ürün (sitede olmayan; kasada "Yerel ürün"): Uzaktan'da adı, fiyatı ve KDV'si değişir, kaldırılır */
@@ -451,7 +451,7 @@ export function kasaUrunleri(boot: Pick<BootstrapDTO, 'products' | 'categories'>
   return boot.products
     .filter((p) => !p.extSource && !p.hidden)
     .sort((a, b) => (kat.get(a.categoryId)?.sort ?? 0) - (kat.get(b.categoryId)?.sort ?? 0) || a.sort - b.sort || a.name.localeCompare(b.name, 'tr'))
-    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? 'Kategorisiz', fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, satista: p.active, hizmet: p.isService, posName: p.posName, istasyonId: p.stationId ?? null, ...(p.taxCode ? { vergiKodu: p.taxCode } : {}) }));
+    .map((p) => ({ id: p.id, ad: p.name, kategoriId: p.categoryId, kategori: kat.get(p.categoryId)?.name ?? cevir(etkinDil(), 'kontrol.kategorisiz'), fiyat: p.price, fiyatL: p.priceL, kdv: p.kdvRate, satista: p.active, hizmet: p.isService, posName: p.posName, istasyonId: p.stationId ?? null, ...(p.taxCode ? { vergiKodu: p.taxCode } : {}) }));
 }
 
 /**

@@ -26,6 +26,14 @@ describe('Merkez satırının etiketleri', () => {
     }
   });
 
+  it('sürümü sabitleyen kişinin yerine programın yazdığı söz de çevrilir; kişinin adı ve yazdığı neden aynı kalır', async () => {
+    const { sabitAciklamasi } = await import('../src/components/admin/SurumSecimi');
+    const s = { build: 20, surum: '0.9.0', at: 1_700_000_000_000, donus: false, neden: 'Deneme', kim: 'Uzaktan (parolalı giriş)' } as unknown as Parameters<typeof sabitAciklamasi>[0];
+    expect(sabitAciklamasi(s, undefined, 20, 'tr')).toContain('(Uzaktan (parolalı giriş), ');
+    expect(sabitAciklamasi(s, undefined, 20, 'en')).toContain('(Uzaktan (password sign-in), ');
+    for (const dil of ['tr', 'en'] as const) expect(sabitAciklamasi({ ...s, kim: 'Uzaktan (sahip@ornek.com)' }, undefined, 20, dil)).toContain('(Uzaktan (sahip@ornek.com), ');
+  });
+
   it('gönderilen güncellemenin her adımı çevrilir; saat ve sürüm aynı kalır', () => {
     const kurulum = { hedef: 20, gonderildi: 1_700_000_000_000, build: 10, surum: '0.9.0' };
     const yeni = { build: 20, surum: '0.9.1' };

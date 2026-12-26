@@ -8017,6 +8017,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'kontrol.neden.patronHesabi': 'Only the owner can change the owner account',
   'kontrol.neden.baskasininIptal': 'Only the owner cancels a request someone else sent',
   'kontrol.neden.kasaAldi': 'The till has taken this request: it can’t be cancelled any more; the result shows here when it arrives',
+  'kontrol.kategorisiz': 'No category',
+  'kontrol.subeAdsiz': 'Branch',
   'kontrol.paylasilanNotu': 'Another row has the same name: the pending request can’t be cancelled here (use {gecmis}); if you tap, a new request goes for this row',
   'kontrol.geriAl.tersGitti': 'The undo request was sent; the till applies both in order',
   'kontrol.geriAl.alinamaz': 'This request can’t be undone',

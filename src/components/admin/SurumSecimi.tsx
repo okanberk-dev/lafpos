@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import { cevir, type Degerler, type Dil, type DilAnahtari, etkinDil } from '@shared/dil';
 import { parcala, useDilDegeri, useT } from '@/lib/dil';
 import { tarihSaat } from '@/lib/rapor-bicim';
-import { sunucuMetni } from '@/lib/sunucu-metni';
+import { kisiSozu, sunucuMetni } from '@/lib/sunucu-metni';
 
 /**
  * Listedeki sürüm ve bu kasa için denetimleri (kasada /admin/guncelleme/surumler, Uzaktan'da KontrolPaneli.surum).
@@ -174,5 +174,5 @@ export function sabitAciklamasi(s: Sabitleme, donuldu?: boolean, kuruluBuild?: n
   const surum = s.surum || s.build;
   const ne = s.donus ? (donuldu === false ? t('surumSecimi.sabit.donuluyor', { surum }) : t('surumSecimi.sabit.donuldu', { surum })) : ileri ? t('surumSecimi.sabit.secilen', { surum }) : t('surumSecimi.sabit.sabit', { surum });
   const sonu = ileri ? t('surumSecimi.sabit.ileriSonu') : t('surumSecimi.sabit.sonu');
-  return `${ne} (${[s.kim, tarihSaat(s.at, dil)].filter(Boolean).join(', ')})${s.neden ? t('surumSecimi.sabit.neden', { neden: s.neden }) : ''}. ${sonu}`;
+  return `${ne} (${[kisiSozu(dil, s.kim) ?? s.kim, tarihSaat(s.at, dil)].filter(Boolean).join(', ')})${s.neden ? t('surumSecimi.sabit.neden', { neden: s.neden }) : ''}. ${sonu}`;
 }

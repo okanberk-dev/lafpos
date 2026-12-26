@@ -8206,6 +8206,8 @@ export const tr = {
   'kontrol.neden.patronHesabi': 'Patron hesabına yalnız sahip dokunur',
   'kontrol.neden.baskasininIptal': 'Başkasının gönderdiği işlemi yalnız sahip iptal eder',
   'kontrol.neden.kasaAldi': 'Kasa bu isteği aldı: artık iptal edilemez, sonucu gelince burada görünür',
+  'kontrol.kategorisiz': 'Kategorisiz',
+  'kontrol.subeAdsiz': 'Kafe',
   'kontrol.paylasilanNotu': 'Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez ({gecmis}’ten edilir); dokunursanız bu satır için yeni istek gider',
   'kontrol.geriAl.tersGitti': 'Geri alma isteği gönderildi; kasa ikisini sırayla uygular',
   'kontrol.geriAl.alinamaz': 'Bu istek geri alınamaz',

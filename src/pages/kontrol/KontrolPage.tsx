@@ -107,7 +107,7 @@ export default function KontrolPage() {
   // Panelin kasasının satırı: kurulum kimliği dükkân kimliğidir; kimlik gelmediyse (eski bulut) tek şubeli kurulumda tek satır
   const gunSubeleri = gunSorgusu.data?.subeler ?? [];
   const gunSubesi = gunSubeleri.find((x) => x.id === (p?.kurulum ?? storedShop())) ?? (gunSubeleri.length === 1 ? gunSubeleri[0] : undefined);
-  const dukkan = (panelSubesi && coklu ? subeEtiketiOf(panelSubesi, t) : null) || boot.branch?.name || panelSubesi?.ad || boot.settings.businessName || 'Kafe';
+  const dukkan = (panelSubesi && coklu ? subeEtiketiOf(panelSubesi, t) : null) || boot.branch?.name || panelSubesi?.ad || boot.settings.businessName || t('kontrol.subeAdsiz');
 
   // Sekme adreste (?sekme=): yenileyince ve paylaşılan bağlantıda aynı sekme açılır. Roller'de kaydedilmemiş değişiklik
   // varken sekme değişmeden önce sorulur (sekme değişince taslak gider)
