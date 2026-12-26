@@ -31,6 +31,8 @@ export interface BellekObegi {
   eski: number | null;
   /** Eski fiyat panelin değil, ürünün son etiketinin */
   son?: true;
+  /** Satırın sayısı stoktan geldi (server/services/etiket-stok.ts) */
+  stoktan?: true;
   /** Ürünün raftaki etiketleri bu öbekten önce: silinirse kaydı buna döner (server/services/etiket-raf.ts) */
   raf?: RafAni;
   /**
@@ -334,12 +336,11 @@ export const bellekKopuk = (): boolean => {
 };
 
 /** Aynı ürünün etiketleri tek satırda */
-export function adlariyla(obekler: readonly Pick<BellekObegi, 'productId' | 'ad' | 'adet'>[]): AdliEtiket[] {
+export function adlariyla(obekler: readonly Pick<BellekObegi, 'productId' | 'ad' | 'adet' | 'stoktan'>[]): AdliEtiket[] {
   const m = new Map<string, AdliEtiket>();
   for (const o of obekler) {
     const s = m.get(o.productId);
-    if (s) s.kopya += o.adet;
-    else m.set(o.productId, { ad: o.ad, kopya: o.adet });
+    m.set(o.productId, { ad: s?.ad ?? o.ad, kopya: (s?.kopya ?? 0) + o.adet, ...(s?.stoktan || o.stoktan ? { stoktan: true as const } : {}) });
   }
   return [...m.values()];
 }

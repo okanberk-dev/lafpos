@@ -32,6 +32,7 @@ import { getSyncState, setSyncState, trainingMode } from '../lib/settings';
 import { MIN_SECRET_LENGTH, signedFetch } from '../lib/signature';
 import { kasaSubesi } from '../lib/sube';
 import { installedVersion } from '../lib/surum';
+import { etiketlikBelgeler } from '../services/etiket-stok';
 import { type DepoKaydi, depolariYaz, stokAcik } from '../services/stok';
 import { belgeGunlugunuEsitle } from '../services/stok-belge-gunlugu';
 import { islemeSirasi, olaganDisiVakit, saatFarki, vaktiGeldi } from '../services/stok-belge-hesap';
@@ -821,6 +822,7 @@ export function stokBelgeDurumu(now = Date.now()): StokBelgeDurumuDTO {
         .get()?.payload as BildirimKaydi | undefined;
       return { belge: r.panelDocId, tur: r.kind, surum: r.isaret, at: r.appliedAt, egitim: r.egitim, uygulanmayan: kayit?.ozet.uygulanmayan ?? 0, bildirildi: r.reportedAt != null };
     });
+  const etiketlik = etiketlikBelgeler(uygulananlar.map((u) => u.belge));
   const sube = kasaSubesi();
   const devir = tx((t) => devirDurumu(t, sube));
   const arsiv = arsivSorunu();
@@ -832,7 +834,7 @@ export function stokBelgeDurumu(now = Date.now()): StokBelgeDurumuDTO {
     sonBasari: d.sonBasari ?? null,
     hata: d.hata ?? null,
     elleKalan: elleKalan(d, now),
-    uygulananlar,
+    uygulananlar: uygulananlar.map((u) => (etiketlik.has(u.belge) ? { ...u, etiket: true as const } : u)),
     bekleyenler: d.bekleyenler ?? [],
     gidecek: tx((t) => gidecekBildirim(t, sube)),
     acik: acikBelgeler(d),

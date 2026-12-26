@@ -20,6 +20,32 @@ import { getSyncState, setSyncState } from '../lib/settings';
 const L = schema.labelPrints;
 const P = schema.products;
 
+/**
+ * Sayısı stoktan gelen satırlar (`<ürün>:<tür>`): `copies` stok yetkisi olmayana gösterilmez (server/services/etiket.ts).
+ * Satırla aynı işlemde yazılır; önceki sürüm bu kaydı okumaz
+ */
+export const RAF_STOKTAN_KEY = 'etiket.raf.stoktan';
+const satirAnahtari = (productId: string, tur: EtiketTuru) => `${productId}:${tur}`;
+const stoktanOku = () => new Set(getSyncState<string[]>(RAF_STOKTAN_KEY) ?? []);
+/** Raf listelerinin satırlarına bakar; liste başına bir okuma */
+export const stoktanlar = () => {
+  const s = stoktanOku();
+  return (productId: string, tur: EtiketTuru): boolean => s.has(satirAnahtari(productId, tur));
+};
+export const sayisiStoktan = (productId: string, tur: EtiketTuru): boolean => stoktanlar()(productId, tur);
+function stoktanYaz(productId: string, turler: Partial<Record<EtiketTuru, boolean>>): void {
+  const s = stoktanOku();
+  let degisti = false;
+  for (const [tur, var_] of Object.entries(turler) as [EtiketTuru, boolean][]) {
+    const k = satirAnahtari(productId, tur);
+    if (s.has(k) === var_) continue;
+    degisti = true;
+    if (var_) s.add(k);
+    else s.delete(k);
+  }
+  if (degisti) setSyncState(RAF_STOKTAN_KEY, [...s]);
+}
+
 /** Temelin yazıldığı an ve satır sayısı; varsa bir daha yazılmaz */
 export const ETIKET_TEMEL_KEY = 'etiket.temel';
 
@@ -78,8 +104,9 @@ export function rafKayitlari(ids: readonly string[]): Map<string, RafKayitlari> 
 }
 
 /** Ürünün satırlarının bir andaki hali: yazıcıdan çıkmadığı anlaşılan etiketin satırı buna döner (`rafaDondur`) */
-export type RafAni = Omit<Satir, 'productId'>[];
-export const rafAni = (productId: string): RafAni => db.select().from(L).where(eq(L.productId, productId)).all().map(({ productId: _id, ...s }) => s);
+export type RafAni = (Omit<Satir, 'productId'> & { stoktan?: true })[];
+export const rafAni = (productId: string): RafAni =>
+  db.select().from(L).where(eq(L.productId, productId)).all().map(({ productId: _id, ...s }) => ({ ...s, ...(sayisiStoktan(productId, s.tur) ? { stoktan: true as const } : {}) }));
 
 export interface GidenEtiket {
   productId: string;
@@ -91,6 +118,8 @@ export interface GidenEtiket {
   /** Satırın bütün etiketleri gitti */
   bitti: boolean;
   userId: string;
+  /** Sayı stoktan geldi */
+  stoktan?: true;
 }
 
 /**
@@ -110,6 +139,8 @@ export function rafaYaz(t: Tx, g: GidenEtiket, now = Date.now()): void {
   const at = ayni && onceki.copies > 0 ? onceki.at : now;
   const yeni = { price: g.fiyat, oldPrice: g.eski, oldSource: g.kaynak, copies: ayni ? Math.max(onceki.copies, g.kopya) : g.kopya, userId: g.userId, at };
   t.insert(L).values({ productId: g.productId, tur, ...yeni }).onConflictDoUpdate({ target: [L.productId, L.tur], set: yeni }).run();
+  // Aynı etiketten elle basılan birkaçı büyük olan sayıyı bırakır: o sayı yine stoktan gelmedir
+  stoktanYaz(g.productId, { [tur]: !!g.stoktan || (ayni && sayisiStoktan(g.productId, tur)) });
   // Fiyatı etiket giderken değiştiyse etiket geçersizdir: indirim etiketi yerinde sayılır
   if (tur !== 'urun' || !g.bitti || p.price !== g.fiyat) return;
   if (indirimiKapatir(rafUrunu(p, { urun: null, indirim: rafKaydi(satirlar.find((s) => s.tur === 'indirim')) }, now))) t.delete(L).where(and(eq(L.productId, g.productId), eq(L.tur, 'indirim'))).run();
@@ -125,7 +156,8 @@ export function rafaDondur(t: Tx, anlar: readonly { productId: string; raf?: Raf
   for (const [productId, raf] of ilk) {
     if (!t.select({ id: P.id }).from(P).where(eq(P.id, productId)).get()) continue;
     t.delete(L).where(eq(L.productId, productId)).run();
-    if (raf.length) t.insert(L).values(raf.map((s) => ({ ...s, productId }))).run();
+    if (raf.length) t.insert(L).values(raf.map(({ stoktan: _stoktan, ...s }) => ({ ...s, productId }))).run();
+    stoktanYaz(productId, { urun: raf.some((s) => s.tur === 'urun' && s.stoktan), indirim: raf.some((s) => s.tur === 'indirim' && s.stoktan) });
   }
 }
 

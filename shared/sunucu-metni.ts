@@ -161,7 +161,7 @@ const BIRLESIK: readonly [RegExp, string, string?][] = [
   [/^uyari\.(?:ikram|odenmez|zayi)Geri:ek$/, 'uyari.parca.adina.'],
   [/^uyari\.bolundu:bicim$/, 'uyari.parca.bolme.'],
   [/^uyari\.bolundu:ek$/, 'uyari.parca.bolmeEk.'],
-  [/^uyari\.etiketBasimi:sonuc$/, 'uyari.parca.etiketSonuc.'],
+  [/^uyari\.etiketBasimi(?:Sayisiz)?:sonuc$/, 'uyari.parca.etiketSonuc.'],
   [/^uyari\.etiketBasimi:ek$/, 'uyari.parca.etiketEk.'],
   [/^uyari\.etiketYazici\.ogrenildi:liste$/, 'uyari.parca.etiketDil.', ', '],
   [/^uyari\.gecmisGunler:ek$/, 'uyari.parca.gecmisGun.'],

@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { IS_ETIKET_EN_COK, KOPYA_EN_COK } from '@shared/etiket';
 import { KOYULUKLAR } from '@shared/etiket-dil';
 import { DENEME_YANITLARI, ESKI_FIYAT_KAYNAKLARI, KAYDIRMA_ADIMI, KAYDIRMA_EN_COK, RAF_LISTELERI } from '@shared/etiket-ekrani';
-import { type AppEnv, requirePermission } from '../lib/auth';
-import { body, patchFields, query } from '../lib/http';
+import { type AppEnv, type AuthUser, requirePermission } from '../lib/auth';
+import { body, notFound, patchFields, query } from '../lib/http';
 import { profilEkKapisi } from '../lib/profil-kapisi';
 import { etiketListesi, etiketOnizleme, etiketOrnegi, rafListesiDTO, rafSayilari } from '../services/etiket';
 import { etiketEkrani, etiketIsiBaslat, etiketIsiBul, etiketIsiGoruldu, etiketIsiniBitir, etiketIsiSurdur } from '../services/etiket-is';
 import { rafKapat } from '../services/etiket-raf';
+import { etiketBelgesi, gorulenIs, satisAlaniSayilari, stokAdediGorur } from '../services/etiket-stok';
 import { denemeBas, denemeSonucu, etiketYaziciAyarla, yarimiTemizle } from '../services/etiket-yazici';
 
 /**
@@ -27,7 +28,7 @@ etiketRoutes.use('*', async (c, next) => {
 const kimlik = z.string().min(1).max(80);
 const tutar = z.number().int().min(0).max(1_000_000_000);
 
-etiketRoutes.get('/', (c) => c.json(etiketEkrani()));
+etiketRoutes.get('/', (c) => c.json(etiketEkrani(c.get('user'))));
 
 etiketRoutes.get('/urunler', (c) => {
   const q = query(c, z.object({ kaynak: z.enum(['kategori', 'indirimli']), kategori: kimlik.optional(), sayfa: z.coerce.number().int().min(1).max(1000).default(1) }));
@@ -39,12 +40,32 @@ etiketRoutes.get('/raf', (c) => c.json(rafSayilari()));
 
 etiketRoutes.get('/raf/urunler', (c) => {
   const q = query(c, z.object({ liste: z.enum(RAF_LISTELERI), sayfa: z.coerce.number().int().min(1).max(1000).default(1) }));
-  return c.json(rafListesiDTO(q.liste, q.sayfa));
+  return c.json(rafListesiDTO(q.liste, q.sayfa, stokAdediGorur(c.get('user'))));
 });
 
 etiketRoutes.post('/raf/kapat', async (c) => {
   const g = await body(c, z.object({ productIds: z.array(kimlik).min(1).max(IS_ETIKET_EN_COK * 5) }));
   return c.json(rafKapat(c.get('user'), g.productIds));
+});
+
+/**
+ * Etiket sayısı stoktan: satış alanındaki adet ve panelin belgesinde gelen adet. Stok ekranının kapısı ve yetkisiyle
+ * (`stok.yonet`): etiketi basabilen herkes adedi göremez
+ */
+const stokKapisi = (user: AuthUser) => {
+  profilEkKapisi('magazaStok');
+  requirePermission(user, 'stok.yonet');
+};
+etiketRoutes.post('/sayilar', async (c) => {
+  stokKapisi(c.get('user'));
+  const g = await body(c, z.object({ productIds: z.array(kimlik).min(1).max(IS_ETIKET_EN_COK) }));
+  return c.json({ sayilar: satisAlaniSayilari(g.productIds) });
+});
+etiketRoutes.get('/belge/:belge', (c) => {
+  stokKapisi(c.get('user'));
+  const n = Number(c.req.param('belge'));
+  if (!Number.isInteger(n) || n < 1 || n > 2_147_483_647) throw notFound('Belge');
+  return c.json(etiketBelgesi(n));
 });
 
 etiketRoutes.post('/onizleme', async (c) => {
@@ -65,6 +86,7 @@ etiketRoutes.post('/is', async (c) => {
             kopya: z.number().int().min(1).max(KOPYA_EN_COK),
             fiyat: tutar,
             eski: z.object({ kaynak: z.enum(ESKI_FIYAT_KAYNAKLARI), tutar }).nullish(),
+            stoktan: z.boolean().optional(),
           }),
         )
         .min(1)
@@ -73,29 +95,29 @@ etiketRoutes.post('/is', async (c) => {
         .refine((s) => new Set(s.map((x) => x.productId)).size === s.length, 'Ürün listede iki kez var'),
     }),
   );
-  return c.json(await etiketIsiBaslat(c.get('user'), g));
+  return c.json(gorulenIs(c.get('user'), await etiketIsiBaslat(c.get('user'), g)));
 });
 
 /** Yanıtı kaybolan isteğin işi: başladıysa durumu, başlamadıysa 404 */
-etiketRoutes.get('/is/:id', (c) => c.json(etiketIsiBul(c.req.param('id'))));
+etiketRoutes.get('/is/:id', (c) => c.json(gorulenIs(c.get('user'), etiketIsiBul(c.req.param('id')))));
 
 etiketRoutes.post('/is/:id/devam', async (c) => {
   const g = await body(c, z.object({ sonEtiketCikti: z.boolean() }));
-  return c.json(await etiketIsiSurdur(c.req.param('id'), g.sonEtiketCikti));
+  return c.json(gorulenIs(c.get('user'), await etiketIsiSurdur(c.req.param('id'), g.sonEtiketCikti)));
 });
 
-etiketRoutes.post('/is/:id/iptal', async (c) => c.json(await etiketIsiniBitir(c.req.param('id'))));
+etiketRoutes.post('/is/:id/iptal', async (c) => c.json(gorulenIs(c.get('user'), await etiketIsiniBitir(c.req.param('id')))));
 
 /** Kapatılan kart ya da listeye geri alınan ürünler (`productIds`): silinen ve çıktığı bilinmeyen etiketleri sonraki işe taşınmaz */
 etiketRoutes.post('/is/:id/goruldu', async (c) => {
   const g = await body(c, z.object({ productIds: z.array(kimlik).max(IS_ETIKET_EN_COK * 5).optional() }));
-  return c.json(etiketIsiGoruldu(c.req.param('id'), g.productIds));
+  return c.json(gorulenIs(c.get('user'), etiketIsiGoruldu(c.req.param('id'), g.productIds)));
 });
 
 /** Yazıcıyı kapatıp açtım: yarım etiketten sonra baskı yeniden açılır (kapanınca USB'den düşmeyen yazıcı için) */
 etiketRoutes.post('/yazici/acildi', (c) => {
   yarimiTemizle();
-  return c.json(etiketEkrani());
+  return c.json(etiketEkrani(c.get('user')));
 });
 
 /** Etikette açılıp kapanan parçalar (shared/etiket.ts `ETIKET_ALANLARI`). Tanınmayan parça 422: ad, fiyat ve eski fiyat kapatılamaz */
@@ -121,7 +143,7 @@ etiketRoutes.patch('/yazici', async (c) => {
     }),
   );
   etiketYaziciAyarla(c.get('user'), patchFields(g));
-  return c.json(etiketEkrani());
+  return c.json(etiketEkrani(c.get('user')));
 });
 
 /** "Etiketin içeriği" kartının örneği (yalnız ayar yetkisiyle: kart da onlarda) */

@@ -12,7 +12,7 @@ import { menudenKaldirildi, satistaGorunur } from '@shared/urun-kaynagi';
 import { db, schema } from '../db/client';
 import { kasaProfili } from '../lib/profil';
 import { getSettings } from '../lib/settings';
-import { rafKaydi, rafKayitlari, type RafKayitlari, rafUrunu } from './etiket-raf';
+import { rafKaydi, rafKayitlari, type RafKayitlari, rafUrunu, stoktanlar } from './etiket-raf';
 
 /**
  * Etiket basılacak ürünler ve etiketin içeriği. Etiketteki fiyat her zaman kasanın o anda aldığı fiyattır
@@ -159,15 +159,20 @@ export function rafSayilari(): RafSayilariDTO {
   return { degisen: degisen.length, rafta: rafta.length, biten: biten.length };
 }
 
-/** Satırın etiketi indirim etiketi varsa odur, yoksa ürün etiketi; yenisinden de o kadar basılması önerilir */
-function rafDTO({ p, k, u }: RafSatiri): RafUrunuDTO {
+/**
+ * Satırın etiketi indirim etiketi varsa odur, yoksa ürün etiketi; yenisinden de o kadar basılması önerilir. Sayısı stoktan
+ * gelmiş satırda (`stoktan`) stok yetkisi olmayan (`adetGorur` false) sayıyı görmez, ona 1 önerilir
+ */
+function rafDTO({ p, k, u }: RafSatiri, stoktan: ReturnType<typeof stoktanlar>, adetGorur: boolean): RafUrunuDTO {
   const { fiyat, eski, kopya } = (k.indirim ?? k.urun)!;
-  return { ...urunDTO(p, k), raftaki: { fiyat, eski }, kopya: Math.max(1, kopya), alttaki: alttakiDuruyor(u) };
+  const sayi = !stoktan(p.id, k.indirim ? 'indirim' : 'urun') ? { kopya: Math.max(1, kopya) } : adetGorur ? { kopya: Math.max(1, kopya), stoktan: true as const } : { kopya: 1, sayiGizli: true as const };
+  return { ...urunDTO(p, k), raftaki: { fiyat, eski }, ...sayi, alttaki: alttakiDuruyor(u) };
 }
 
-export function rafListesiDTO(ad: RafListesiAdi, sayfa: number): RafListesiDTO {
+export function rafListesiDTO(ad: RafListesiAdi, sayfa: number, adetGorur: boolean): RafListesiDTO {
   const hepsi = rafSatirlari()[ad];
-  return { satirlar: hepsi.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU).map(rafDTO), toplam: hepsi.length, sayfa, sayfaBoyu: SAYFA_BOYU };
+  const stoktan = stoktanlar();
+  return { satirlar: hepsi.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU).map((s) => rafDTO(s, stoktan, adetGorur)), toplam: hepsi.length, sayfa, sayfaBoyu: SAYFA_BOYU };
 }
 
 export function etiketOnizleme(ids: readonly string[]): EtiketOnizlemeDTO {

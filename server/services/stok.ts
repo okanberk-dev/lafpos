@@ -561,6 +561,16 @@ function yerSorgusu(t: Tx | DB, depo: StokYeri): YerSorgusu {
   };
 }
 
+/** Ürünlerin satış alanındaki adedi (Yönetim › Stok › Yer: Mağaza ile aynı hesap); stokta kaydı olmayan ürün yok */
+export function satisAlaniAdetleri(t: Tx | DB, ids: readonly string[]): Map<string, number> {
+  const y = yerSorgusu(t, 'magaza');
+  const out = new Map<string, number>();
+  // SQLite'ın değişken sınırı
+  for (let i = 0; i < ids.length; i += 500)
+    for (const s of y.oku(and(eq(schema.products.isService, false), inArray(schema.products.id, ids.slice(i, i + 500))), false, 500)) if (s.qty !== null) out.set(s.id, Number(s.qty));
+  return out;
+}
+
 /** Durumun koşulu gösterilen adet üzerinde (`durumKosulu`'nun yere göre eşi): biten 0, eksi 0'dan küçük, az 0 < adet ≤ eşik */
 function yerDurumKosulu(qty: SQL, durum: StokDurumu, esik = STOK_ESIK_VARSAYILAN): SQL {
   if (durum === 'biten') return sql`${qty} = 0`;
