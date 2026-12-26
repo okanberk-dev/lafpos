@@ -54,7 +54,17 @@ Bir cihazı sırayla kullanan kişilerin dili birbirine karışmaz:
 - **Para ve sayı biçimi:** şubenin profili; ekran bastığı fişle aynı yazar.
 - **Veri:** ürün, renk, kategori, müşteri ve personel adı, not, denetim kaydının iletisi girildiği gibi. Satış ekranının
   İngilizce sözcükle araması da kişiye değil şubeye bağlıdır.
-- **Kişiden önce çizilenler:** Windows kurulumu, güncelleyici, `index.html`'in açılış yazısı.
+- **Kişiden önce çizilenler** şubenin dilindedir, kişinin dili sorulmaz:
+  - `index.html`'in açılış yazısı: `initDil` ile aynı sıra (oturum varsa kişinin dili, giriş sayfasında cihazın son dili,
+    müşteri ekranı ve çağrı ekranında şubenin son dili), betik yüklenmeden önce. Dil bilinmiyorsa Türkçe.
+  - Kasa bilgisayarının kendi metinleri: sunucu şubenin dilini veri klasöründe `guncelleme/profil.json`'a yazar (`dil`, yalnız
+    Türkçe değilken). Bekçi dosyayı izler; dil değişince kısayolların adlarını ve açıklamalarını bir kez yeniden yazar, önceki
+    dildeki adları siler (`kurulum-yenile.mjs` `kasaDili`, `shortcutSpec`). Veri klasörünü yalnız yöneticiler okuduğu için
+    açılış penceresi, kasa hazırlığı ve kaldırıcı dili `app\dil.txt`'den okur; onu da bekçi yazar.
+  - İki kurulum: kurulu kasada kasanın dili, hiç kurulmamış bilgisayarda Windows'un görüntü dili (Türkçe değilse İngilizce).
+  - Dosya yoksa, boşsa, bozuksa ya da eskiyse Türkçe; hiçbir betik bunun için durmaz, beklemez, soru sormaz.
+  - Türkçe kalanlar: kısayolun ve uygulamanın adı "AsilPOS Kasa", kaldırma kısayolunun adı, görevlerin açıklaması,
+    `ayarlar.env`'in açıklama satırları, `durum.json` ve günlükler.
 - **Uzaktan'ın imzalı personel komutları:** dil taşımaz; kasadaki kişinin dili kasada ya da panelden seçilir.
 - **Şube profili ve seviyesi:** kişinin dili profile girmez, `PROFIL_SEVIYESI` artmaz; eski sürüm alanı okumaz.
 
@@ -140,7 +150,7 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
 | Kasanın Uzaktan'a yazdığı metinler (Geçmiş'teki isteğin özeti, sonucu ve ret nedeni, menü eşitleme uyarıları, ikizlerin kendiliğinden işlem sonucu) | İngilizce (0.123.0): kayıt Türkçe kalır, ekran bilinen cümleyi çizerken çevirir |
 | Telefon bildirimleri ve son bildirimlerin yanıtı | Kişinin hesap dilinde (0.123.0); saklanan kayıt Türkçe |
 | Merkez'de kişinin yazdığı lisans notu, sürümün yayın notu, asistan görüşmesinin özeti | Yazıldığı gibi; yayın notu İngilizce ekranda gösterilmez |
-| Windows kurulumu, güncelleme pencereleri ve açılış ekranı | Türkçe; sırası `docs/KALANLAR.md`'de |
+| Açılış ekranı, ilk giriş, müşteri ekranının ilk hâli; Windows'ta kısayollar, açılış penceresi, kasa hazırlığı, iki kurulum, kaldırıcılar ve kurulum notları | Şubenin dilinde (0.125.0); kurulmamış bilgisayarda Windows'un dilinde |
 
 Kısa kurallar:
 
@@ -215,6 +225,8 @@ teklif), `kisi-dili-kafe-sabit` ve `kisi-dili-kagit-sabit` (kafe ve kâğıt de�
 (yönetim ekranları, sunucunun metinleri, Kurulum kartı, dikkat isteyenler),
 `uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-kalan-dil`, `uzaktan-metni`, `uzaktan-ingilizce` (işlemin özeti, sonucu ve
 reddi), `uzaktan-dil-ekranlar`, `bildirim-dili`, `fiyat-metni-dil`, `ikiz-notu-dil`, `uzaktan-personel-imza-sabit`, `yardim-dil`,
-`asistan-dil`, `csv-dil`, `sunucu-turkce` (sunucunun İngilizcesiz sabiti), `magaza-ingilizce-kasa` (ekranın dilsiz sabiti) ve
-`magaza-ingilizce-ekran` (İngilizce mağazada bütün ekranlar, gerçek bir günün kayıtlarıyla: Türkçe ve kafe sözü yok); uçtan uca `e2e/dil.mjs`
-(`npm run e2e -- --only=dil`) ve `e2e/uzaktan.mjs` `hesapDiliFlow`.
+`asistan-dil`, `csv-dil`, `sunucu-turkce` (sunucunun İngilizcesiz sabiti), `magaza-ingilizce-kasa` (ekranın dilsiz sabiti),
+`acilis-dili` (açılış yazısı ve ilk giriş), `kurulum-dili` (kısayollar, bekçi, betiklerin iki dilli iletileri; Türkçesi
+harfi harfine) ve `magaza-ingilizce-ekran` (İngilizce mağazada bütün ekranlar, gerçek bir günün kayıtlarıyla: Türkçe ve kafe sözü yok); uçtan uca `e2e/dil.mjs`
+(`npm run e2e -- --only=dil`) ve `e2e/uzaktan.mjs` `hesapDiliFlow`. Betiklerin kendisi Windows CI'da iki dilde
+çalıştırılır (`ci-kurulum.mjs` F1b, F2d, F7b).

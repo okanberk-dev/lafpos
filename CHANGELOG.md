@@ -4,6 +4,16 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.125.0 (26 Aralık 2026)
+
+- İngilizce şubede kasa ilk saniyeden İngilizcedir: açılış ekranı, ilk giriş ve müşteri ekranı açılırken Türkçe yazı görünmez.
+- Yeni kurulan mağazada giriş ekranı, şubenin dili gelir gelmez kendiliğinden İngilizceye geçer; yazmaya başladığınız PIN silinmez.
+- İngilizce şubenin bilgisayarında Başlat menüsündeki adlar, açılış penceresi, kasa hazırlığının soruları ve kurulum notları
+  İngilizcedir. Masaüstündeki "AsilPOS Kasa"nın adı değişmez.
+- Kurulum ve kaldırma pencereleri de İngilizce konuşur: kurulu kasada şubenin dilinde, yeni bilgisayarda Windows'un dilinde.
+- İngilizce ekranda adı okunmayan yazıcı, adsız kalem ve sitenin kabul etmediği fiyatın nedeni de İngilizcedir.
+- Türkçe kasalarda değişiklik yoktur.
+
 ## 0.123.0 (26 Aralık 2026)
 
 - İngilizce seçiliyken AsilPOS Uzaktan'da Türkçe söz kalmaz: gönderdiğiniz isteğin özeti, sonucu ve reddedilme nedeni,

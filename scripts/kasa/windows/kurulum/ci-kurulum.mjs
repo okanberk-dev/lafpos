@@ -259,10 +259,10 @@ async function pencereOku(label, exe, args, beklenen) {
   return { metin, kod: child.exitCode };
 }
 
-/** Bir PowerShell ya da cmd betiğini çalıştırır, girdisine `girdi`yi yazar: `{ cikti, kod }` (ekrana da basar) */
-function ciktiOku(komut, args, { girdi = '', env = {} } = {}) {
+/** Bir PowerShell ya da cmd betiğini çalıştırıp çıktısını okur: `{ cikti, kod }` (ekrana da basar) */
+function ciktiOku(komut, args, env = {}) {
   return new Promise((done) => {
-    const child = spawn(komut, args, { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...env } });
+    const child = spawn(komut, args, { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...env } });
     const parca = [];
     child.stdout.on('data', (d) => parca.push(d));
     const timer = setTimeout(() => child.kill(), 180_000);
@@ -273,7 +273,6 @@ function ciktiOku(komut, args, { girdi = '', env = {} } = {}) {
       console.log(cikti.trim().replace(/^/gm, '    '));
       done({ cikti, kod });
     });
-    child.stdin.end(girdi);
   });
 }
 
@@ -1217,7 +1216,7 @@ step('F1b. Kurulumların dili: boş bilgisayarda Windows, kasanın kaydı varsa 
       await hazirla();
       const exe = await pencereOku(`${ad}: kurulum dosyası`, BU_EXE, [], ileti);
       if (exe.kod !== KOD_KURULUM_SURUYOR) fail(`${ad}: kurulum dosyası ${exe.kod} koduyla bitti, beklenen ${KOD_KURULUM_SURUYOR}`);
-      const web = await ciktiOku('cmd.exe', ['/d', '/c', kurucuF1b], { env: { ASILPOS_KUR_SESSIZ: '1' } });
+      const web = await ciktiOku('cmd.exe', ['/d', '/c', kurucuF1b], { ASILPOS_KUR_KANAL: `http://127.0.0.1:${KANAL_PORT}/guncelleme/`, ASILPOS_KUR_SESSIZ: '1' });
       if (web.kod !== 1 || !ileti.test(web.cikti)) fail(`${ad}: siteden kurulum ${web.kod} koduyla bitti, ileti: ${web.cikti}`);
       if (existsSync(INSTALL)) fail(`${ad}: kilit tutulurken kurulum klasörü oluştu`);
       console.log(`  ${ad}: ${exe.metin}`);
@@ -1611,14 +1610,14 @@ if (hataF7.length) fail(`kasa bekçisinin uyarı sesleri denetimi hata verdi:\n$
 console.log(`  kartta ${kartF7.durum}${kartF7.neden ? ` (${kartF7.neden})` : ''}; bekçi dakikada bir denetliyor, hata yok`);
 const kaldirici = join(INSTALL, 'LafPOS-Kaldir.ps1'); // eski-ad: siteden kurulumun kaldırıcısı
 if (!existsSync(kaldirici)) fail(`siteden kurulumun kaldırıcısı yok: ${kaldirici}`);
-// Kaldırıcının sorusu kasanın dilinde; Hayır (H, N) yanıtında hiçbir şey silinmez
+// Kaldırıcının sorusu kasanın dilinde; Hayır (H, N) yanıtında hiçbir şey silinmez. Soru çıktıya yazılır, yanıtı deneme verir
 for (const [ad, icerik, soru] of [
   ['İngilizce kasa', PROFIL_EN, 'Remove AsilPOS from this computer? The data isn\'t deleted. (Y/N)'],
   ['Türkçe kasa', null, 'AsilPOS bu bilgisayardan kaldırılsın mı? Veriler silinmez. (E/H)'],
 ]) {
   await dilDegisti(ad, icerik, icerik != null);
-  const komut = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '${kaldirici}'`;
-  const r = await ciktiOku('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', komut], { girdi: 'N\r\n' });
+  const komut = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; function Read-Host([string]$p) { [Console]::Out.WriteLine($p); 'N' }; & '${kaldirici}'`;
+  const r = await ciktiOku('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', komut]);
   if (!r.cikti.includes(soru)) fail(`${ad}: kaldırıcının sorusu beklenmedik: ${r.cikti}`);
   if (!taskExists() || !existsSync(join(INSTALL, 'app', 'bekci.mjs'))) fail(`${ad}: Hayır yanıtına rağmen kaldırıcı sildi`);
 }

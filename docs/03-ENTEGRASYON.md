@@ -3060,7 +3060,8 @@ profili bilmeyen bir derlemeye indirebilirdi: o derleme KES'i ₺ gösterir, %16
   (`kanal.mjs`); alanı olmayan eski derleme 0 sayılır.
 - **Kasanın kaydı:** uygulanan ya da gün kapanınca uygulanacak profil varsayılan değilse kasanın gerektirdiği seviye çalışan
   sürümün `PROFIL_SEVIYESI`'sidir (`gerekenProfilSeviyesi`), değilse 0. Sunucu onu veri klasörüne `guncelleme/profil.json`
-  (`{seviye, at}`; menü kipinin `menu-kipi.json`'ından ayrı) yazar: açılışta ve profil kaydı değişince
+  (`{seviye, at}`; şubenin dili Türkçe değilse `dil` de, denetim bu alana bakmaz: `docs/10-DIL.md` §3; menü kipinin
+  `menu-kipi.json`'ından ayrı) yazar: açılışta ve profil kaydı değişince
   (`server/lib/surum.ts` `writeProfilSeviyesi`, `server/sync/panel-profil.ts` `profilSeviyesiDosyasi`). Profil varsayılana
   dönünce dosya silinir. Merkez nabzında `profilSeviyesi` (0 ya da seviye).
 - **Karar** (`profilEngeli`): hedefin seviyesi (alan yoksa 0) kasanın gerektirdiğinden düşükse hedef profili uygulayamaz.
