@@ -608,6 +608,23 @@ formül koruması ikisinde de). Dönem en çok 92 gün, satır en çok 50.000: a
 saklama süresi yok, göç yok; AsilPOS Uzaktan ve Ağ ekranının kendi sorgusu değişmedi. Testler
 `tests/denetim-kaydi-tarih.test.ts` (sql.js ile de); e2e taramasında `/yonetim/denetim` ve `tarih-sec` durumu.
 
+**Raporlar: Karşılaştır** (26 Aralık 2026, 0.130.0): geçen haftanın aynı günü, önceki dönem ya da geçen yıl; sayfa kapalı
+açılır, seçimsiz ekran ve CSV değişmez. `GET /api/reports/kiyas?rapor=&kiyas=&from=&to=` iki dönemi de raporun kendi
+fonksiyonuyla okur (`server/services/rapor-kiyas.ts`), satırları eşler, farkı yazar; ekran hesap yapmaz. Tarihler, kesim ve
+yüzde `shared/rapor-kiyas.ts`'de: bugünü içeren dönemde kıyas dönemi son gününün aynı saatine kadar (iş gününün başından
+geçen süreyle) o andaki hâliyle okunur (`Range.kesim`); ikram, ödenmez, zayi ve indirim
+listelerinde kaydın saati olmadığından kıyas gününün tamamı sayılır ve not bunu söyler (`KIYAS_TUM_GUN`); kesimden sonra iptal
+edilen kalem ve ödeme kıyasta ne satış ne iptaldir; 29 Şubat 28 Şubat'la; kıyas sıfırsa yüzde yok; iş günü yoksa "Veri
+yok". AsilPOS öncesi günler Ciro'da toplamıyla kıyaslanır, satış saati bilinmeyen gün yarım günle kıyaslanmaz; öbür
+raporlarda ayrıntı olmadığı söylenir. Kıyas raporun yetkisiyle görünür; Personel ve brüt kâr `rapor.maliyet` ister, komisyon
+hiç gitmez. Canlı olayla yenilenmez, en sık 5 dakikada bir. En çok 92
+gün (`KIYAS_EN_COK_GUN`; uzunda seçim kapalı, uç 422 `compare_too_long`); iki dönem ayrı turlarda okunur, ilki satırlarına
+indirilip bırakılır, arada kasa istek yanıtlar. Uzaktan'da yoktur. CSV'de (Ürünler, Saatlik, Paket
+platformları) eski sütunlar yerinde kalır, kıyas ve fark sağa eklenir. Ciro dışı listesinin onaylayanı denetim
+kaydından okunur (`compApprovals`): kalemde sütunu yoktur, yeni kayıt satırın kimliğini taşır (`data.itemId`, `itemIds`),
+eskisi yalnız tek onaylayana çıkıyorsa, adisyon kaydında kalem sayısı da tutuyorsa yazılır. Testler `tests/rapor-karsilastir.test.ts`,
+`tests/rapor-karsilastir-sunucu.test.ts`.
+
 **Kapanan adisyonlarda günler arası ve tutarla arama** (21 Aralık 2026): Siparişler › Kapanan'da rapor yetkilisi
 (`rapor.gor`) dönemi seçer: Bugün, Son 7 gün, Son 30 gün (ikisi de bugün dahil, iş günü tarihleriyle) ya da Gün seç (tek
 gün, önceki gibi); telefonda açılır liste, daha geniş ekranda segment. Personel bugünkü gibi yalnız bugünü görür, seçim

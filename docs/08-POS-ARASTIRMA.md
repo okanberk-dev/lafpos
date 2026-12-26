@@ -257,8 +257,9 @@ yönetim panelinin görsel dili.
    Toast ve Square'deki gibi. Kart soluk kalırken üstünde "Tükendi" yazar; renk tek başına durum taşımaz.
 4. **Yapıldı (0.56.0):** arama kutusuna dokununca, kutu boşken altında bu cihazda son eklenen birkaç ürün (Toast).
    "Sık" kategorisi kalır.
-5. **Sonra, ihtiyaç görülürse:** çoklu seçimle toplu İkram, İptal, Taşı (Square'in betası, Toast'un kipi) ve kalemi
-   başka adisyona taşıma (Square Move). Bugün yalnız adisyonun tamamı taşınıyor; tek tek işlem yetiyorsa eklemeyin.
+5. **Kalem taşıma yapıldı:** kalemin menüsündeki "Taşı" ve "Ayrı hesap" seçilen kalemi başka masaya ya da adisyona
+   geçirir (Square Move). **Sonra, ihtiyaç görülürse:** çoklu seçimle toplu İkram ve İptal (Square'in betası, Toast'un
+   kipi); tek tek işlem yetiyorsa eklemeyin.
 6. **Yapmayın:** bütün seçenekleri aynı anda açan ekran (Toast Open View). Toast bunu seçeneği bol küçük menüye
    öneriyor; L'Affogato'da seçenek az ve çoğu varsayılanla geçiyor.
 
@@ -384,16 +385,15 @@ yönetim panelinin görsel dili.
 
 1. **Koruyun:** Paylaş'ın kuralı (sunucu kalanı ödenmemiş paylara böler, hesap değişince paylar kendiliğinden
    güncellenir). Bunu sınayan test kalsın; Toast'un Mart 2026 hatası tam bu noktadaydı.
-2. **Şimdi:** kişi seçiminde adisyonun kişi sayısı önseçili kalsın (Lightspeed'in "Covers"ı), yanına tek dokunuşla
-   2 · 3 · 4 çipi, fazlası ±. Çip belgelenmiş bir rakip özelliği değil; masaların çoğunun 2-4 kişi olduğu varsayımına
+2. **Yapıldı (4 Kasım 2026):** "Kaç kişiye bölünsün?" ile açılır: 2-6 çipleri tek dokunuşla böler, fazlası adet
+   seçiciyle; masadaki kişi sayısı yanında yazar (Lightspeed'in "Covers"ı), önseçili değildir. Çip belgelenmiş bir rakip özelliği değil; masaların çoğunun 2-4 kişi olduğu varsayımına
    dayanan bir kolaylık.
-3. **Şimdi (denetim listesi):** sıradaki payın tutarı ödeme düğmesinde hazır ("Pay 2/4 · ₺145"), ödenen paylar
+3. **Yapıldı (4 Kasım 2026):** sıradaki payın tutarı ödeme düğmesinde hazır ("Pay 2/4 · ₺145"), ödenen paylar
    yöntem ve saatle listede. Toast kullanıcısının yakındığı elle tutar girme olmasın.
-4. **Şimdi:** bölündükten sonra kalem eklenir ya da iptal edilirse pencerede tek satır: "Hesap değişti: kalan 3 pay
-   ₺X". Paylar zaten kendiliğinden güncelleniyor; kasiyer bunu görsün.
-5. **Sonra:** "Bu payı farklı al": sıradaki payın tutarı değiştirilebilsin, kalan, kalan kişilere yeniden bölünsün
-   (Loyverse'te parça tutarı değişiyor, Square'de tutarla bölme var). `splitState` zaten kalanı kalan paylara böldüğü için
-   hesap aynı; bugün sunucu pay açıkken pay dışı ödemeyi reddediyor, yani bu bir sunucu kuralı değişikliği.
+4. **Yapıldı (4 Kasım 2026):** elle girilen paylar varken hesap değişirse pencere "Hesap değişti; elle girilen paylar
+   silindi, kalan yeniden eşit bölündü" der. Eşit paylar kendiliğinden güncellenir.
+5. **Yapıldı (4 Kasım 2026):** Paylaş'ta "Elle": her payın tutarı değiştirilir, son pay kalanı alır (Loyverse'te parça
+   tutarı değişiyor, Square'de tutarla bölme var). Pay açıkken pay dışı ödemeyi sunucu yine reddeder.
 6. **Yapmayın:** yarım kalan bölünmüş ödemeyi zaman aşımıyla iptal etmek (Square'in anlattığı davranış) ve kalemi
    kesirlere bölmek (SpotOn'da geri alınamıyor, Square'de birleşme kuralı ve rapor bozulması var). Paylaşılan tatlı için
    "Kalem" yolu yeter.
@@ -503,13 +503,14 @@ yönetim panelinin görsel dili.
 
 1. **Koruyun:** üç tür (ikram, ödenmez, zayi), her birinde hazır gerekçe listesi, gerekçe zorunlu; serbest metin listenin
    altında.
-2. **Şimdi:** ödenmez penceresine "Kim için" alanı. Gerekçe "Personel yemeği" seçilince personel listesinden kişi seçmek
-   zorunlu (önseçili: oturumu açık kişi); "Patron / ortak"ta patron seçilir. Serbest yorum değil, kayıtlı kişi: Toast'ta
+2. **Yapıldı (4 Kasım 2026):** ödenmez "kimin adına" diye sorar: kayıtlı personel ya da müşteri, zorunlu. Serbest yorum
+   değil, kayıtlı kişi: Toast'ta
    yorumla yapılan iş raporlanamıyor ve fişe basılmıyor.
 3. **Şimdi:** ikramda adisyona bağlı müşteri varsa ikram o müşteriye yazılsın; yoksa ayrıca sorulmasın.
-4. **Şimdi:** ciro dışı raporu tek tablo: tür, gerekçe, kimin için; sütunlarda adet, tutar, yapan, onaylayan (Toast'un
-   dört görünümü ve TouchBistro'nun veren ve onaylayan sütunları tek tabloda). Kişi başı personel yemeği dökümünü yalnız
-   rapor yetkisi olan görsün.
+4. **Yapıldı (0.130.0'da onaylayanla):** ciro dışı raporu tek tablo: tür, gerekçe, kimin için; adet, tutar, yapan ve
+   onaylayan (Toast'un dört görünümü ve TouchBistro'nun veren ve onaylayan sütunları tek tabloda). Onay gerekmediyse
+   "kendi yetkisiyle", kayıtta yoksa "onaylayan kayıtlı değil" yazar, tahmin edilmez. Kişi başı dökümü yalnız rapor
+   yetkisi olan görür.
 5. **Şimdi:** patron için pencerede açık seçim: "Sonra ödenecek: açık hesaba yaz" ya da "Ücretsiz: ödenmez". Toast ve
    Square açık hesabı ödeme yöntemi olarak kuruyor; borç bakiyeye gidiyor, ciro dışına değil.
 6. **Sonra, istenirse:** kişi başına aylık personel yemeği sınırı ya da uyarısı. Belgelenmiş bir rakip özelliği değil,
@@ -586,8 +587,8 @@ yönetim panelinin görsel dili.
   seviye), çay bardağı, şurup (10), süt (3) var (`docs/01-ANALIZ.md` §1).
 - AsilPOS: zorunlu grupta önseçim yok ve Ekle kapalı; isteğe bağlı tek seçimlik grupta varsayılan önseçili; boş kalan
   isteğe bağlı gruba sunucu varsayılanı yazıyor; iki boylu üründe karta ya da M/L düğmesine dokunmak doğrudan ekliyor;
-  tek boylu seçenekli ürün ise her seferinde pencereyle ekleniyor (`src/lib/boot.ts`, `OptionsModal.tsx`,
-  `ProductPanel.tsx`).
+  yalnız isteğe bağlı seçeneği olan ürün tek boylu da olsa tek dokunuşla ekleniyor (4 Kasım 2026'dan beri; `src/lib/boot.ts`
+  `asksOptions`, `OptionsModal.tsx`).
 
 ### Kafe menüsü için kural seti
 
@@ -620,9 +621,9 @@ Ek kurallar:
 
 ### AsilPOS için öneri
 
-1. **Şimdi:** "Seçenekleri sor: zorunlu" kipinde tek boylu ve yalnız isteğe bağlı grubu olan ürün de tek dokunuşla
-   eklensin; değişiklik kartın köşesindeki seçenek düğmesinden ya da Gönderilmedi satırından. Bugün bu ürünler her
-   seferinde pencere açıyor; sunucu boş isteğe bağlı gruba varsayılanı zaten yazdığı için hesap değişmez. (Square'in
+1. **Yapıldı (4 Kasım 2026):** "Seçenekleri sor: zorunlu" kipinde tek boylu ve yalnız isteğe bağlı grubu olan ürün de tek
+   dokunuşla eklenir; değişiklik kartın köşesindeki seçenek düğmesinden ya da Gönderilmedi satırından. Sunucu boş isteğe
+   bağlı gruba varsayılanı yazar, hesap değişmez. (Square'in
    "mümkünse atla"sı, Toast'un kendiliğinden açılmayan isteğe bağlı grubu.)
 2. **Şimdi:** tek zorunlu grup tek seçimlikse (Türk kahvesi şekeri) seçeneğe dokunmak ürünü eklesin; pencerede başka bir
    şey değiştirilmediyse ikinci "Ekle" kalksın.
@@ -710,13 +711,14 @@ Aşağısı yukarıdaki belgelerden çıkarım; görsel ölçüler (köşe, göl
 
 ### AsilPOS için öneri
 
-1. **Şimdi:** her rapor sayfasında aynı üst şerit: dönem segmenti (Bugün, Dün, Bu hafta, Bu ay, Özel), "Karşılaştır"
-   (Geçen haftanın aynı günü, Önceki dönem, Geçen yıl), sağda "CSV indir". Hazır dönem hemen uygulanır, özel aralık
+1. **Yapıldı (0.130.0'da "Karşılaştır"):** her rapor sayfasında aynı üst şerit: dönem seçimi ve "Karşılaştır" (Geçen
+   haftanın aynı günü, Önceki dönem, Geçen yıl; sayfa kapalı açılır); "CSV indir" raporun kartında. Hazır dönem hemen uygulanır, özel aralık
    "Uygula" ister (Toast).
 2. **Koruyun:** KPI şeridinde her rakamın yanında fark ve referans ("geçen salıya göre, 14:20 itibarıyla"); Lightspeed'in
    aynı gün kuralı AsilPOS'un genel bakışında zaten var (`DESIGN.md` §4).
-3. **Şimdi:** "Karşılaştır" açıkken tablolarda üç sütun: dönem, kıyas, fark yüzdesi (Lightspeed); rakamlar sağa hizalı
-   ve eşit genişlikte (Gabarito tablo rakamı), en altta toplam satırı.
+3. **Yapıldı (0.130.0):** "Karşılaştır" açıkken tablolarda üç sütun: dönem, kıyas, fark yüzdesi (Lightspeed); rakamlar
+   sağa hizalı ve eşit genişlikte, en altta toplam satırı. Kıyasta kayıt yoksa "Veri yok", kıyas sıfırsa yüzde yerine
+   tire.
 4. **Koruyun:** kenar çubuğu grupları ve ⌘K; sık sayfaya en çok iki tık; gezinmeyi derinleştirmeyin (Square'in tepkisi).
 5. **Şimdi (öneri, kanıt değil):** raporlarda kart içinde kart yerine tek kart ve tablo; ayraç 1 px; renk yalnız durumda;
    boş, yükleniyor ve hata durumları aynı ölçekte (`DESIGN.md` §5'in kuralları).

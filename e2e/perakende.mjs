@@ -2085,6 +2085,11 @@ async function raporlarIngilizce(browser, server, a, failures, denetle) {
         await sekmeler.getByRole('tab', { name: 'Sales' }).click({ timeout: 5000 });
         await sekmeler.getByRole('tab', { name: 'Sales', selected: true }).waitFor({ timeout: 5000 });
       });
+      // Seçim öbür sekmelerde de kalır: hepsi kıyas tablosuyla taranır
+      await adim('karsilastir', async () => {
+        await page.getByRole('combobox', { name: 'Compare', exact: true }).selectOption('hafta', { timeout: 5000 });
+        await page.getByText(/up to the same time/).first().waitFor({ timeout: 5000 });
+      });
       for (const [k, ad] of Object.entries(RAPOR_SEKMELERI)) {
         await adim(`rapor-${k}`, async () => {
           const sekmeler = page.getByRole('tablist', { name: 'Report' });

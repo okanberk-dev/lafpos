@@ -6817,7 +6817,7 @@
     "entity_id": "#26",
     "amount": 19500,
     "message": "Müdür #2 adisyonda 1× Latte ikram etti (₺195,00, Doğum günü)",
-    "data": "{\"kind\":\"ikram\"}"
+    "data": "{\"kind\":\"ikram\",\"itemId\":\"#29\"}"
    },
    {
     "id": 14,
@@ -6859,7 +6859,7 @@
     "entity_id": null,
     "amount": 19500,
     "message": "Müdür #3 adisyonu tamamını ikram etti (₺195,00, Tadım)",
-    "data": "{\"kind\":\"ikram\",\"items\":1}"
+    "data": "{\"kind\":\"ikram\",\"items\":1,\"itemIds\":[\"#35\"]}"
    },
    {
     "id": 17,

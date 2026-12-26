@@ -915,7 +915,7 @@ export function compItem(
   if (qty > unpaid) throw conflict(kind === 'ikram' ? ileti('hata.odenmez.odenmisIkram') : ileti(kind === 'zayi' ? 'hata.odenmez.odenmisZayi' : 'hata.odenmez.odenmisOdenmez'), 'item_paid');
   const value = qty * it.unitPrice;
   const before = calcFor(o, orderItems(t, orderId));
-  splitItem(t, it, qty, { complimentary: true, compReason: reason, compBy: actor.user.id, compKind: kind, discount: 0, ...(person ?? NO_COMP_PERSON) });
+  const comped = splitItem(t, it, qty, { complimentary: true, compReason: reason, compBy: actor.user.id, compKind: kind, discount: 0, ...(person ?? NO_COMP_PERSON) });
   const updated = recalc(t, orderId);
   const did = kind === 'zayi' ? 'zayi yazdı' : kind === 'odenmez' ? 'ödenmez yazdı' : 'ikram etti';
   fx.audit(t, {
@@ -928,7 +928,8 @@ export function compItem(
     entityId: it.id,
     amount: value,
     message: `${actor.user.name} #${o.no} adisyonda ${qty}× ${it.name} ${did}${person ? `: ${personNote(person)}` : ''} (${tl(value)}, ${reason})`,
-    data: { kind, ...(person ? { person: { kind: person.compPersonKind, id: person.compPersonId, name: person.compPersonName } } : {}) },
+    // Satırın bir kısmıysa parça yeni kimliktedir: Raporlar'ın onaylayanı kaydı satıra bununla bağlar
+    data: { kind, itemId: comped.id, ...(person ? { person: { kind: person.compPersonKind, id: person.compPersonId, name: person.compPersonName } } : {}) },
   });
   approveDiscountShrink(t, actor, fx, orderId, before, `#${o.no} adisyonda ${qty}× ${it.name} ${did}`);
   releaseSettledHeld(t, fx, orderId, actor.user.id);
@@ -987,7 +988,7 @@ export function compOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, inp
     orderId,
     amount: value,
     message: `${actor.user.name} #${o.no} adisyonu ${did} (${tl(value)}, ${reason})${o.billPrintedAt ? ', hesap yazdırıldıktan sonra' : ''}`,
-    data: { kind: input.kind, items: live.length, ...(person ? { person: { kind: person.compPersonKind, id: person.compPersonId, name: person.compPersonName } } : {}) },
+    data: { kind: input.kind, items: live.length, itemIds: live.map((i) => i.id), ...(person ? { person: { kind: person.compPersonKind, id: person.compPersonId, name: person.compPersonName } } : {}) },
   });
   const closed = loadOrder(t, orderId);
   orderEvents(fx, closed, actor.user.id, 'order.closed');

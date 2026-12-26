@@ -5,6 +5,7 @@ import { type HistoryDay, historyProductsBlock, historyProductsShown, historyRep
 import { type PatronStats, statsDates } from '@shared/today-stats';
 import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { netOfKdv, percentOf, tl } from '@shared/money';
+import { farkYuzde } from '@shared/rapor-kiyas';
 import { varsayilanProfilMi } from '@shared/profil';
 import { calcOrder, offDeviceTotals, type OrderTotals } from '@shared/order-calc';
 import { vergiDokumuTopla } from '@shared/vergi';
@@ -36,6 +37,8 @@ type ItemRow = typeof schema.orderItems.$inferSelect;
 export interface Range {
   from: string;
   to: string;
+  /** Yalnız Karşılaştır'ın kıyas döneminde (./rapor-kiyas.ts): dönem bu andaki hâliyle okunur ("aynı saate kadar") */
+  kesim?: number | null;
 }
 
 interface Dataset {
@@ -68,6 +71,47 @@ const idsOf = (orders: OrderRow[]) => new Set(orders.map((o) => o.id));
  * adisyonları okur: uzun dönemde okumanın çoğu kalemlerdir ve okuma sürerken kasa bekler.
  */
 function load(range: Range, read: { items?: boolean; payments?: boolean } = {}, skip: string[] = []): Dataset {
+  const ds = readRange(range, read, skip);
+  return range.kesim == null ? ds : datasetAt(ds, range.kesim);
+}
+
+/**
+ * Okunan dönemin `kesim` anındaki hâli: o andan sonra açılan adisyon, yazılan kalem ve ödeme yok; sonradan kapanan ya da
+ * iptal edilen adisyon hâlâ açık. Sonradan iptal edilen kalem ne satıştır ne iptal (adisyonun saklanan toplamı onsuzdur);
+ * sonradan iptal edilen ödeme de ne ödemedir ne iade (`refundReport` kesimi kendisi uygular): kalem iadesi kalanı asıl
+ * ödemenin saatiyle yeniden yazar, asıl ödeme geri gelseydi para iki kez sayılırdı. Raporlar kendi kurallarıyla sayar
+ */
+function datasetAt(ds: Dataset, kesim: number): Dataset {
+  const orders = ds.orders.filter((o) => o.openedAt <= kesim).map((o) => (o.status !== 'acik' && (o.closedAt ?? o.openedAt) > kesim ? { ...o, status: 'acik' as const, closedAt: null } : o));
+  return {
+    days: ds.days,
+    orders,
+    items: ds.items
+      .filter((i) => i.createdAt <= kesim && !(i.voided && i.voidedAt != null && i.voidedAt > kesim))
+      .map((i) => ((i.readyAt ?? 0) > kesim || (i.servedAt ?? 0) > kesim ? { ...i, readyAt: i.readyAt != null && i.readyAt <= kesim ? i.readyAt : null, servedAt: null } : i)),
+    payments: ds.payments.filter((p) => p.createdAt <= kesim),
+  };
+}
+
+/**
+ * Dönemin geçmiş günleri (./gecmis.ts `historyFor`); kesimli dönemde kesimi içeren gün yalnız kapanış dakikaları
+ * biliniyorsa o ana kadar sayılır, bilinmiyorsa düşer
+ */
+function historyIn(range: Range, today: string): HistoryIn | null {
+  const hist = historyFor(range, today);
+  const kesim = range.kesim;
+  if (!hist || kesim == null) return hist;
+  const days = hist.days.flatMap((d): HistoryDay[] => {
+    const start = businessDayStartMs(d.date);
+    if (businessDayStartMs(addDays(d.date, 1)) <= kesim) return [d];
+    const closes = d.closes.filter(([m]) => start + m * 60_000 <= kesim);
+    const { netSales, receipts } = historySales(d, kesim);
+    return d.closes.length ? [{ date: d.date, ciro: netSales, adisyon: receipts, closes, pay: [] }] : [];
+  });
+  return { ...hist, days };
+}
+
+function readRange(range: Range, read: { items?: boolean; payments?: boolean }, skip: string[]): Dataset {
   const key = `${range.from}|${range.to}|${skip.join(',')}`;
   const hit = okumaOnbellegi?.get(key);
   // Önbellekteki okuma istenenin hepsini taşıyorsa (tam okuma, yalnız adisyon isteyene de yeter) ondan; istenmeyen
@@ -146,7 +190,6 @@ function groupBy<T>(list: T[], key: (x: T) => string): Map<string, T[]> {
 
 const dayOf = (ds: Dataset) => new Map(ds.days.map((d) => [d.id, d.date]));
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
-const change = (cur: number, prev: number) => (prev > 0 ? Math.round(((cur - prev) / prev) * 1000) / 10 : null);
 
 /**
  * Kıyas dönemi: aynı uzunlukta ve aynı haftanın günlerine hizalı. Ayın 1'inden başlayan dönem önceki ayın aynı
@@ -182,11 +225,12 @@ export function comparison(r: Range, nowMs = Date.now(), today = businessDate(no
 /**
  * Raporlar › Ciro. `history`: kasanın Raporlar ekranı (server/routes/reports.ts) AsilPOS öncesi geçmiş günlerini de görür
  * (ModPOS; ./gecmis.ts `historyFor`): günler kaynağın adıyla, ciro dökümüne indirimi, ciro dışı ve KDV'siyle girer. Gün
- * raporu (Uzaktan'a giden, server/sync/cloud-reports.ts) ve patron paneli geçmişsiz çağırır: AsilPOS'un kendi günü
+ * raporu (Uzaktan'a giden, server/sync/cloud-reports.ts) ve patron paneli geçmişsiz çağırır: AsilPOS'un kendi günü.
+ * `kiyassiz`: kendiliğinden kıyas (`previous`) okunmaz (./rapor-kiyas.ts iki dönemi kendisi ister)
  */
-export function summaryReport(range: Range, nowMs = Date.now(), opts: { history?: boolean } = {}) {
+export function summaryReport(range: Range, nowMs = Date.now(), opts: { history?: boolean; kiyassiz?: boolean } = {}) {
   const today = reportToday(nowMs);
-  const hist = opts.history ? historyFor(range, today) : null;
+  const hist = opts.history ? historyIn(range, today) : null;
   const ds = load(range, {}, hist?.replaced);
   const dates = dayOf(ds);
   const closed = ds.orders.filter(isSale);
@@ -222,8 +266,8 @@ export function summaryReport(range: Range, nowMs = Date.now(), opts: { history?
   // iade edildiği ya da kasada ödendiği bilinen girmez (Z'nin kuralı)
   const online = ds.orders.filter(onlineCounted);
   const cmp = comparison(range, nowMs, today);
-  const prevHist = opts.history ? historyFor(cmp.range, today) : null;
-  const prev = load(cmp.range, ORDERS_ONLY, prevHist?.replaced);
+  const prevHist = opts.history && !opts.kiyassiz ? historyFor(cmp.range, today) : null;
+  const prev = opts.kiyassiz ? { orders: [] } : load(cmp.range, ORDERS_ONLY, prevHist?.replaced);
   const prevClosed = prev.orders.filter((o) => isSale(o) && (cmp.cutoffMs == null || (o.closedAt ?? o.openedAt) <= cmp.cutoffMs));
   const prevHistSales = (prevHist?.days ?? []).map((d) => historySales(d, cmp.cutoffMs));
   const prevNet = prevClosed.reduce((a, o) => a + totalsOf(o).total, 0) + prevHistSales.reduce((a, x) => a + x.netSales, 0);
@@ -304,7 +348,7 @@ export function summaryReport(range: Range, nowMs = Date.now(), opts: { history?
     payments: [...payMap.values()].sort((a, b) => b.amount - a.amount).map((p) => ({ ...p, share: pct(p.amount, totalPaid) })),
     types: [...types.values()].sort((a, b) => b.amount - a.amount),
     online: { orders: online.length, amount: online.reduce((a, o) => a + (o.extTotal ?? 0), 0) },
-    previous: { range: cmp.range, label: cmp.label, netSales: prevNet, receipts: prevReceipts, change: change(histNet, prevNet) },
+    previous: { range: cmp.range, label: cmp.label, netSales: prevNet, receipts: prevReceipts, change: farkYuzde(histNet, prevNet) },
     // Dönemde geçmiş ciro günü varsa sayfanın notu (kaynak, gün sayısı, ilk ve son gün)
     ...(hist?.days.length ? { history: historySpan(hist.days.map((d) => ({ date: d.date, kaynak: hist.kaynak, indirimBilinmiyor: d.indirimBilinmiyor })))! } : {}),
   };
@@ -340,7 +384,7 @@ function historyBlock(range: Range, hist: HistoryIn | null) {
 // ─── Ürün ve kategori ───────────────────────────────────────────────────────
 
 export function productReport(range: Range, withCost: boolean, opts: { history?: boolean; skip?: string[] } = {}) {
-  const hist = opts.history ? historyFor(range, reportToday()) : null;
+  const hist = opts.history ? historyIn(range, reportToday()) : null;
   const ds = load(range, {}, hist?.replaced ?? opts.skip);
   const closedIds = idsOf(ds.orders.filter(isSale));
   const voided = new Set(voidedItems(ds));
@@ -464,7 +508,7 @@ function hourMemo() {
  * Adisyon sayısı Adisyon kutusuyla aynı ölçütle: tutarı olan adisyon (tamamı ikram edilen ₺0 adisyon sayılmaz).
  */
 export function hourlyReport(range: Range, opts: { rawWeek?: boolean; history?: boolean; skip?: string[] } = {}) {
-  const hist = opts.history ? historyFor(range, reportToday()) : null;
+  const hist = opts.history ? historyIn(range, reportToday()) : null;
   const ds = load(range, ORDERS_ONLY, hist?.replaced ?? opts.skip);
   // Geçmiş günleri (ModPOS) yalnız kapanış dakikası biliniyorsa saatlere girer (lafmaliyet'ten gelen gün yalnız toplamıyla)
   const histDays = (hist?.days ?? []).filter((d) => d.closes.length);
@@ -671,8 +715,62 @@ function compKindOf(ds: { items: ItemRow[] }, closedIds: Set<string>, kind: Comp
 const voidedAfterBill = (i: ItemRow, o: OrderRow) =>
   i.voidAfterBill || (!i.voidReason?.startsWith(REFUND_VOID) && o.billPrintedAt != null && i.voidedAt != null && i.voidedAt > o.billPrintedAt);
 
-/** Bütün POS adisyonlarından (açık ve kalemleri taşınmış olanlar dahil): iptal listesi X/Z'nin iptal tutarını verir */
-export function itemListReport(range: Range, kind: 'iptal' | 'ikram' | 'indirim' | 'happy', showStaff: (userId: string) => boolean = () => true, skip: string[] = []) {
+type CompOnay = { onay: 'onaylayan' | 'kendi' | 'yok'; id: string | null };
+const COMP_ACTIONS = ['item.comp', 'item.odenmez', 'item.zayi', 'item.uncomp', 'order.comp', 'order.odenmez', 'order.zayi'];
+/** Kısmen ikram edilen satırın parçası yeni kimlikli kopyadır (./orders.ts `splitItem`): asıl satırla ortak yanları */
+const splitKey = (i: ItemRow) => [i.orderId, i.productId ?? i.name, i.size, i.unitPrice, i.createdAt].join('|');
+
+/**
+ * İkram, ödenmez ve zayi satırlarını kimin onayladığı. Kalemde onaylayan sütunu yoktur (yalnız iptalde var); onay denetim
+ * kaydındadır. Kayıt satırın kimliğini taşıyorsa (`data.itemId`, `data.itemIds`) kesindir. Taşımayan eski kayıtta satıra
+ * ait olabilecek bütün kayıtlar (aynı kalem ya da ayrıldığı satır, adisyonun tamamı; aynı tür, aynı yapan) aynı
+ * onaylayanı söylüyorsa odur; adisyon kaydının kalem sayısı (`data.items`) adisyondaki o tür ve yapandaki satır sayısını
+ * tutmuyorsa (başka adisyondan ikramlı parça taşınmış olabilir), kayıt yoksa ya da çelişiyorsa `yok`: tahmin edilmez. Onaylayansız kayıt, yapanın kendi
+ * yetkisiyle yazdığıdır (../lib/auth.ts `need` onay istememiştir)
+ */
+function compApprovals(rows: ItemRow[], ds: Dataset): Map<string, CompOnay> {
+  const out = new Map<string, CompOnay>();
+  if (!rows.length) return out;
+  const orders = new Map(ds.orders.map((o) => [o.id, o]));
+  // Denetim kaydının dizini zamandadır: satırların yazıldığı andan adisyonların son işlemine (bir gün payla)
+  const from = rows.reduce((a, i) => Math.min(a, i.createdAt), Infinity);
+  const to = rows.reduce((a, i) => Math.max(a, orders.get(i.orderId)?.updatedAt ?? 0, orders.get(i.orderId)?.closedAt ?? 0), 0) + 86_400_000;
+  const log = db
+    .select({ id: schema.auditLog.id, userId: schema.auditLog.userId, approverId: schema.auditLog.approverId, action: schema.auditLog.action, orderId: schema.auditLog.orderId, entityId: schema.auditLog.entityId, data: schema.auditLog.data })
+    .from(schema.auditLog)
+    .where(and(gte(schema.auditLog.at, from), lte(schema.auditLog.at, to), inArray(schema.auditLog.action, COMP_ACTIONS)))
+    .orderBy(asc(schema.auditLog.id))
+    .all()
+    .map((a) => ({ ...a, itemIds: Array.isArray(a.data?.itemIds) ? (a.data.itemIds as string[]) : typeof a.data?.itemId === 'string' ? [a.data.itemId] : null, kind: a.action.endsWith('comp') ? 'ikram' : a.action.split('.')[1] }));
+  const byItem = groupBy(log.filter((a) => a.entityId), (a) => a.entityId!);
+  const byOrder = groupBy(log.filter((a) => a.orderId && a.action.startsWith('order.')), (a) => a.orderId!);
+  const exact = new Map<string, (typeof log)[number]>();
+  for (const a of log) for (const id of a.itemIds ?? []) exact.set(id, a);
+  const siblings = groupBy(ds.items, splitKey);
+  const groupKey = (orderId: string, kind: string | undefined, by: string | null) => [orderId, kind, by].join('|');
+  const grouped = groupBy(rows, (i) => groupKey(i.orderId, i.compKind ?? 'ikram', i.compBy));
+  for (const i of rows) {
+    const kind = i.compKind ?? 'ikram';
+    const undone = (byItem.get(i.id) ?? []).filter((a) => a.action === 'item.uncomp').at(-1)?.id ?? 0;
+    const own = exact.get(i.id);
+    const candidates =
+      own && own.id > undone
+        ? [own]
+        : [...(siblings.get(splitKey(i)) ?? [i]).flatMap((s) => byItem.get(s.id) ?? []), ...(byOrder.get(i.orderId) ?? [])].filter((a) => a.id > undone && !a.itemIds && a.action !== 'item.uncomp' && a.kind === kind && a.userId === i.compBy);
+    // Adisyonun tamamının eski kaydı hangi satırları kapattığını söylemez: sayısı tutmuyorsa satırların hiçbirine yazılmaz
+    const unsure = candidates.some((a) => !a.itemIds && a.action.startsWith('order.') && a.data?.items !== grouped.get(groupKey(i.orderId, kind, i.compBy))?.length);
+    const ids = new Set(candidates.map((a) => a.approverId));
+    const [id] = ids;
+    out.set(i.id, unsure || ids.size !== 1 ? { onay: 'yok', id: null } : id ? { onay: 'onaylayan', id } : { onay: 'kendi', id: null });
+  }
+  return out;
+}
+
+/**
+ * Bütün POS adisyonlarından (açık ve kalemleri taşınmış olanlar dahil): iptal listesi X/Z'nin iptal tutarını verir.
+ * `onaylar`: ciro dışı satırlarında onaylayan da (yalnız kasanın ekranı; CSV ve Uzaktan'a giden liste değişmez)
+ */
+export function itemListReport(range: Range, kind: 'iptal' | 'ikram' | 'indirim' | 'happy', showStaff: (userId: string) => boolean = () => true, skip: string[] = [], opts: { onaylar?: boolean } = {}) {
   const ds = load(range, {}, skip);
   const orders = new Map(ds.orders.map((o) => [o.id, o]));
   const users = new Map(db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).all().map((u) => [u.id, u.name]));
@@ -680,10 +778,12 @@ export function itemListReport(range: Range, kind: 'iptal' | 'ikram' | 'indirim'
   const satirAdi = satirAdiOf(ds.items);
   const pick = (i: ItemRow) =>
     kind === 'iptal' ? i.voided : kind === 'ikram' ? i.complimentary && !i.voided : kind === 'indirim' ? i.discount > 0 && !i.voided : i.happyHour && !i.voided;
-  const rows = ds.items
-    .filter((i) => orders.get(i.orderId)?.source === 'pos' && pick(i))
+  const picked = ds.items.filter((i) => orders.get(i.orderId)?.source === 'pos' && pick(i));
+  const approvals = kind === 'ikram' && opts.onaylar ? compApprovals(picked, ds) : null;
+  const rows = picked
     .map((i) => {
       const o = orders.get(i.orderId)!;
+      const comp = approvals?.get(i.id);
       const listUnit = i.basePrice + i.options.reduce((a, op) => a + op.price * op.qty, 0);
       const value = kind === 'indirim' ? i.discount : kind === 'happy' ? Math.max(0, listUnit - i.unitPrice) * i.qty : i.qty * i.unitPrice;
       return {
@@ -704,7 +804,8 @@ export function itemListReport(range: Range, kind: 'iptal' | 'ikram' | 'indirim'
             ? { kind: i.compPersonKind, name: i.compPersonKind === 'user' && !showStaff(i.compPersonId) ? 'Personel' : (i.compPersonName ?? 'Bilinmiyor') }
             : null,
         by: users.get((kind === 'iptal' ? i.voidBy : kind === 'ikram' ? i.compBy : i.createdBy) ?? '') ?? null,
-        approvedBy: kind === 'iptal' && i.voidApprovedBy ? (users.get(i.voidApprovedBy) ?? null) : null,
+        approvedBy: kind === 'iptal' && i.voidApprovedBy ? (users.get(i.voidApprovedBy) ?? null) : comp?.id ? (users.get(comp.id) ?? 'Bilinmiyor') : null,
+        ...(comp ? { onay: comp.onay } : {}),
         afterSend: i.voidAfterSend,
         afterBill: kind === 'iptal' && voidedAfterBill(i, o),
       };
@@ -752,7 +853,7 @@ export function refundReport(range: Range, skip: string[] = []) {
   const rewritten = new Map<string, number>();
   for (const p of ds.payments) if (p.note?.startsWith(REFUND_REWRITE)) rewritten.set(p.note.slice(REFUND_REWRITE.length), p.amount);
   const rows = ds.payments
-    .filter((p) => p.refundedAt && p.amount - (rewritten.get(p.id) ?? 0) > 0)
+    .filter((p) => p.refundedAt && (range.kesim == null || p.refundedAt <= range.kesim) && p.amount - (rewritten.get(p.id) ?? 0) > 0)
     .map((p) => ({
       id: p.id,
       at: p.refundedAt!,
@@ -844,7 +945,7 @@ export function platformReport(range: Range, withCost: boolean, nowMs = Date.now
     .from(schema.platformOrders)
     .where(and(isNull(schema.platformOrders.orderId), gte(schema.platformOrders.receivedAt, businessDayStartMs(range.from)), lt(schema.platformOrders.receivedAt, businessDayStartMs(addDays(range.to, 1)))))
     .all()
-    .filter((r) => !r.payload.test);
+    .filter((r) => !r.payload.test && (range.kesim == null || r.receivedAt <= range.kesim));
   const channelOf = new Map(db.select({ id: schema.paymentMethods.id, channel: schema.paymentMethods.channel }).from(schema.paymentMethods).all().map((m) => [m.id, m.channel]));
   const settings = platformSettings();
 
@@ -1113,8 +1214,8 @@ function patronLiveHesabi(withCost: boolean, cashNumbers: boolean) {
     avgCheck: closed.some((o) => o.total > 0) ? Math.round(netSales / closed.filter((o) => o.total > 0).length) : 0,
     open: { count: open.length, total: openTotal },
     compare: {
-      lastWeek: { ...lastWeek, change: change(netSales, lastWeek.netSales) },
-      fourWeeks: { ...fourWeeks, change: change(netSales, fourWeeks.netSales) },
+      lastWeek: { ...lastWeek, change: farkYuzde(netSales, lastWeek.netSales) },
+      fourWeeks: { ...fourWeeks, change: farkYuzde(netSales, fourWeeks.netSales) },
     },
     yesterday: { netSales: yesterday.netSales, receipts: yesterday.receipts },
     hourly: todayHours.day,

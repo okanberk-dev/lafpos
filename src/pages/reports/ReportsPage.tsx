@@ -19,6 +19,7 @@ import { paraOndalikAyraci, tl, tlKesin, tlShort } from '@shared/money';
 import type { OffDeviceTotals } from '@shared/order-calc';
 import type { PlatformId } from '@shared/platforms';
 import type { CompKind, CompPersonKind, OdenmezPersonDTO } from '@shared/types';
+import { farkYuzde, KIYAS_CSV, KIYAS_EN_COK_GUN, KIYAS_MODLARI, type KiyasModu, type KiyasRaporu, type KiyasSatiri, kiyasUzun, type KiyasYaniti } from '@shared/rapor-kiyas';
 import { BUSINESS_HOURS, businessHourIndex, currentBusinessDate, fmtTime, istanbulParts } from '@shared/time';
 import type { HistoryProductsBlock } from '@shared/gecmis';
 import { cevir, type Dil, type DilAnahtari, etkinDil, sozlukteVar, tr } from '@shared/dil';
@@ -123,6 +124,8 @@ export default function ReportsPage() {
   const today = currentBusinessDate(boot.day?.date);
   const [custom, setCustom] = useState(() => periodRange('hafta', today));
   const range = period === 'ozel' ? custom : periodRange(period, today);
+  // Karşılaştır: sayfa her açıldığında kapalı (ekran seçimsiz hâliyle). Uzaktan'ın bulutu günlük özetten çalışır, kıyası yok
+  const [karsilastir, setKarsilastir] = useState<KiyasModu | null>(null);
   // Uzaktan (AsilPOS Uzaktan): yalnız günlük özetlerden toplanan sekmeler; Personel orada maliyetsiz satış tablosu
   // (patronun görünümü), maliyet ve kâr hiçbir sekmede yok
   // Şube profilinin kapısı kapalı sekme (mağazada hazırlama süresi ve happy hour, yurt dışında paket platformları; KP-12) yok;
@@ -130,6 +133,11 @@ export default function ReportsPage() {
   const profil = useProfil();
   const visible = REMOTE ? REPORTS.filter((r) => uzaktanRaporu(r.key, profil)) : REPORTS.filter((r) => (!r.perm || can(r.perm)) && kapiAcik(PROFIL_RAPORLARI[r.key], profil));
   const current = visible.find((r) => r.key === report) ?? visible[0];
+  // Panele aktarılan dosyanın kıyası yok; "İptal ve indirim"de seçili listenin kendisi kıyaslanır
+  const kiyasRapor: KiyasRaporu | null = REMOTE || current.key === 'aktarim' ? null : current.key === 'kayip' ? loss : current.key;
+  // Uzun dönem kıyaslanmaz (sunucu da reddeder): seçim kapanır, kısa döneme dönünce geri gelir
+  const uzun = kiyasUzun(range);
+  const kiyas = kiyasRapor && !uzun ? karsilastir : null;
   // Dönem değişince açıklamada küçük gösterge (yerelde çoğu istek 50 ms; kısa yüklemede görünmez)
   const fetching = useDelayed(useIsFetching({ queryKey: ['reports'] }) > 0, 300);
   // İnen dosya: düğme istek sürerken kilitli (çift dokunuş iki dosya indirmesin, yavaş bağlantıda ölü görünmesin)
@@ -137,7 +145,7 @@ export default function ReportsPage() {
   const busyRef = useRef(false);
 
   // Başlıklar ve sabit değerler ekranın dilinde (`dil`), mağazada mağazanın sözüyle; panele giden satış listesi (Aktarım) hep Türkçe
-  const exportCsv = async (key: string, path = `/api/reports/export.csv?type=${key}&from=${range.from}&to=${range.to}&dil=${dil}${etkinMagaza() ? '&magaza=1' : ''}`) => {
+  const exportCsv = async (key: string, path = `/api/reports/export.csv?type=${key}&from=${range.from}&to=${range.to}&dil=${dil}${etkinMagaza() ? '&magaza=1' : ''}${kiyas && (KIYAS_CSV as readonly string[]).includes(key) ? `&kiyas=${kiyas}` : ''}`) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(key);
@@ -194,6 +202,21 @@ export default function ReportsPage() {
             <div className="max-md:hidden max-lg:w-full">
               <Segmented label={t('rapor.donem')} value={period} onChange={setPeriod} options={PERIOD_KEYS.map((k) => ({ value: k, label: periodLabel(k, dil) }))} className="max-lg:w-full max-lg:[&>*]:grow" />
             </div>
+            {kiyasRapor && (
+              <Select aria-label={t('rapor.karsilastir')} aria-describedby={uzun ? 'kiyas-uzun' : undefined} disabled={uzun} value={kiyas ?? ''} onChange={(e) => setKarsilastir((e.target.value || null) as KiyasModu | null)} className="w-auto min-w-0">
+                <option value="">{t('rapor.karsilastir.yok')}</option>
+                {KIYAS_MODLARI.map((k) => (
+                  <option key={k} value={k}>
+                    {t(`rapor.karsilastir.${k}`)}
+                  </option>
+                ))}
+              </Select>
+            )}
+            {kiyasRapor && uzun && (
+              <p id="kiyas-uzun" className="!basis-full text-pretty text-[13px] text-muted">
+                {t('rapor.karsilastir.uzun', { gun: KIYAS_EN_COK_GUN })}
+              </p>
+            )}
           </>
         }
       >
@@ -209,9 +232,11 @@ export default function ReportsPage() {
         )}
       </PageHeader>
       <StatusTabs label={t('rapor.rapor')} value={current.key} onChange={setReport} tabs={visible.map((r) => ({ value: r.key, label: t(`rapor.sekme.${r.key}`) }))} />
-      {current.key === 'ciro' && <SummaryReport range={range} today={today} onOpen={open} />}
+      {/* Ciro ve Ürünler'in tabloları kıyas sütunlarıyla kendi yerinde; öbür sekmelerde kıyas tablosu raporun üstünde */}
+      {kiyas && kiyasRapor && kiyasRapor !== 'ciro' && kiyasRapor !== 'urunler' && <KiyasKarti key={kiyasRapor} rapor={kiyasRapor} mod={kiyas} range={range} />}
+      {current.key === 'ciro' && <SummaryReport range={range} today={today} kiyas={kiyas} onOpen={open} />}
       {current.key === 'urunler' && (
-        <ProductsReport range={range} today={today} view={productView} onView={setProductView} onExport={() => void exportCsv('urunler')} exporting={busy === 'urunler'} />
+        <ProductsReport range={range} today={today} kiyas={kiyas} view={productView} onView={setProductView} onExport={() => void exportCsv('urunler')} exporting={busy === 'urunler'} />
       )}
       {current.key === 'saatlik' && <HourlyReport range={range} today={today} onExport={() => void exportCsv('saatlik')} exporting={busy === 'saatlik'} />}
       {current.key === 'hazirlama' && <PrepReport range={range} today={today} />}
@@ -269,8 +294,6 @@ function stamper(r: Range, dil: Dil): (ms: number) => string {
   };
 }
 
-/** Önceki döneme göre değişim (sunucunun `change` kuralı: önceki dönem sıfırsa yüzde hesaplanmaz) */
-const changeOf = (cur: number, prev: number) => (prev > 0 ? Math.round(((cur - prev) / prev) * 1000) / 10 : null);
 const deltaOf = (c: number | null, dil: Dil): KpiCell['delta'] => (c == null ? null : { text: yuzde(Math.abs(c), dil), good: c >= 0 });
 
 /**
@@ -419,6 +442,169 @@ function ReportTable<T>({
   );
 }
 
+// ─── Karşılaştır ────────────────────────────────────────────────────────────
+
+/**
+ * Kıyas iki dönemi de okur: canlı olaylarla yenilenmez (src/lib/live.ts raporları yenilemez), ekrana dönülünce en sık bu
+ * arayla. Rakamların anı kıyasın yanında yazar
+ */
+const KIYAS_TAZE_MS = 5 * 60_000;
+
+function useKiyas(rapor: KiyasRaporu, mod: KiyasModu | null, range: Range) {
+  return useQuery({
+    queryKey: ['reports', 'kiyas', rapor, mod, range],
+    queryFn: () => get<KiyasYaniti>(`/reports/kiyas?rapor=${rapor}&kiyas=${mod}&${qs(range)}`),
+    enabled: mod != null,
+    staleTime: KIYAS_TAZE_MS,
+    placeholderData: mod ? keepPreviousData : undefined,
+  });
+}
+type KiyasSorgusu = UseQueryResult<KiyasYaniti>;
+
+/** Kıyas döneminin adı tarihleriyle, bu yıldan değilse yılıyla: "19 Ara", "14 Ara – 19 Ara", "26 Ara 2025" */
+const kiyasDonemi = (k: KiyasYaniti, dil: Dil) => `${rangeLabel(k.kiyas, dil)}${k.kiyas.to.slice(0, 4) !== k.donem.to.slice(0, 4) ? ` ${k.kiyas.to.slice(0, 4)}` : ''}`;
+/** Neyle kıyaslandığı ve kıyaslanamıyorsa nedeni */
+const kiyasNotu = (t: Ceviri, dil: Dil, k: KiyasYaniti) =>
+  joinMeta([
+    t('rapor.kiyas', { ne: k.kesim == null ? kiyasDonemi(k, dil) : t('rapor.karsilastir.saate', { donem: kiyasDonemi(k, dil), saat: fmtTime(k.kesim) }) }),
+    k.durum === 'yok' ? t('rapor.karsilastir.donemYok') : k.durum === 'eksik' && t('rapor.karsilastir.eksik'),
+    k.durum === 'var' && k.tumGun && t('rapor.karsilastir.tumGun'),
+    k.durum === 'var' && k.saatsizGun && t('rapor.karsilastir.saatsiz', { gun: kisaGun(k.saatsizGun, dil) }),
+  ]);
+/** Fark işaretiyle: "+%12,5", "−%3"; hesaplanamıyorsa tire (sonsuz ya da uydurma yüzde yazılmaz) */
+const farkYazisi = (y: number | null, dil: Dil) => (y == null ? '—' : `${y > 0 ? '+' : y < 0 ? '−' : ''}${yuzde(Math.abs(y), dil)}`);
+
+/** Sabit satırların adı (sunucu yalnız anahtarı gönderir) */
+const KIYAS_ADI: Record<string, DilAnahtari> = {
+  liste: 'rapor.dokum.liste', ciroDisi: 'rapor.dokum.ciroDisi', indirim: 'rapor.dokum.indirim', servis: 'rapor.dokum.servis', ciro: 'rapor.ciroKdvDahil', kdv: 'rapor.kdv', net: 'rapor.dokum.net', iptal: 'rapor.dokum.iptal',
+  kalem: 'rapor.kalem', ortalama: 'rapor.hazir.ortalama', ortanca: 'rapor.hazir.ortanca', p90: 'rapor.hazir.p90',
+  tutar: 'rapor.tutar', kayit: 'rapor.karsilastir.kayit', iptalAdisyon: 'rapor.karsilastir.iptalAdisyon',
+  ikram: 'rapor.dokum.ikram', odenmez: 'rapor.comp.odenmez', zayi: 'rapor.comp.zayi',
+};
+type KiyasBolumu = 'dokum' | 'odeme' | 'tur' | 'urun' | 'kategori' | 'saat' | 'dilim' | 'platform' | 'kisi' | 'ozet';
+/** Dökümde düşülen satırlar: rakamın önünde eksi, kıyassız dökümdeki gibi (yalnız görünüm) */
+const DUSULEN = ['ciroDisi', 'indirim', 'kdv'];
+/** Bölümün ilk sütununun başlığı ve tutarın altındaki adedin sözü */
+const KIYAS_BOLUMU: Record<KiyasBolumu, { baslik: DilAnahtari; adet?: DilAnahtari }> = {
+  dokum: { baslik: 'rapor.kalem' }, ozet: { baslik: 'rapor.kalem', adet: 'rapor.adet' },
+  odeme: { baslik: 'rapor.odemeTuru', adet: 'patron.odeme.islem' },
+  tur: { baslik: 'rapor.tur', adet: 'rapor.adisyonSayi' },
+  urun: { baslik: 'rapor.urun', adet: 'rapor.adet' },
+  kategori: { baslik: 'rapor.kategori', adet: 'rapor.adet' },
+  saat: { baslik: 'rapor.saat', adet: 'rapor.adisyonSayi' },
+  dilim: { baslik: 'rapor.gunDilimleri', adet: 'rapor.adisyonSayi' },
+  platform: { baslik: 'rapor.sekme.platformlar', adet: 'rapor.karsilastir.siparisSayi' },
+  kisi: { baslik: 'rapor.kisi', adet: 'rapor.adisyonSayi' },
+};
+
+/**
+ * Dönem, kıyas dönemi ve fark yüzdesi: sunucunun hazır satırları, ekran hesap yapmaz. Dar kartta ve telefonda satır kartı
+ * (dönem sağda, kıyas ve fark altta); tablo kendi kartında kayar
+ */
+function KiyasTablosu({ q, bolum, ad, suz, bos }: { q: KiyasSorgusu; bolum: KiyasBolumu; ad?: (r: KiyasSatiri) => ReactNode; suz?: (r: KiyasSatiri) => boolean; bos?: ReactNode }) {
+  const { t, dil } = useDilim();
+  const sizeName = useSizeName();
+  const k = q.data;
+  if (q.isPending) return <ListSkeleton rows={4} />;
+  if (!k) return <ErrorState compact title={t('rapor.alinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
+  const b = k.bolumler[bolum] ?? (bolum === 'ozet' ? k.bolumler.tur : undefined);
+  const { baslik, adet } = KIYAS_BOLUMU[bolum];
+  // Hiçbir dönemde olmayan sabit satır düşer (servis ücreti, kullanılmayan gün dilimi); ciro her zaman yazılır
+  const satirlar = (b?.satirlar ?? []).filter((r) => (r.donem || r.kiyas || ['ciro', 'tutar', 'kayit', 'liste', 'kalem'].includes(r.key)) && (!suz || suz(r)));
+  if (!b || !satirlar.length) return <>{bos ?? <EmptyState compact icon={<ReceiptText />} title={t('rapor.karsilastir.satirYok')} />}</>;
+  const isim = (r: KiyasSatiri): ReactNode => {
+    if (ad) return ad(r);
+    if (bolum === 'kisi') return kisiAdi(r.ad);
+    if (bolum === 'odeme') return hazirAd('odeme', r.ad);
+    if (bolum === 'tur') return typeLabel(t, r.key);
+    if (bolum === 'dilim') return partLabel(t, { key: r.key, label: r.key });
+    if (k.rapor === 'adisyon' && r.key === 'liste') return t('rapor.karsilastir.adisyonlar');
+    if (r.ertesi) return `${r.ad} · ${t('rapor.ertesiGun')}`;
+    return r.ad || (KIYAS_ADI[r.key] ? t(KIYAS_ADI[r.key]!) : r.key);
+  };
+  const deger = (r: KiyasSatiri, v: number | null) => (v == null ? '—' : r.birim === 'para' ? `${v && bolum === 'dokum' && DUSULEN.includes(r.key) ? '−' : ''}${tl(v)}` : r.birim === 'sayi' ? sayi(v, dil) : dur(t, v));
+  const kiyasDeger = (r: KiyasSatiri) => (r.kiyas == null ? t('rapor.karsilastir.veriYok') : deger(r, r.kiyas));
+  const adetSozu = (n: number | null | undefined) => (adet && n != null ? t(adet, { sayi: sayi(n, dil) } as never) : null);
+  const hucre = (ana: ReactNode, n: number | null | undefined, cls?: string) => (
+    <>
+      <span className={cls}>{ana}</span>
+      {adetSozu(n) && <span className="block text-xs font-normal text-muted">{adetSozu(n)}</span>}
+    </>
+  );
+  const karVar = satirlar.some((r) => r.kar);
+  const kar = (r: KiyasSatiri) => (r.kar?.donem == null ? '—' : `${tl(r.kar.donem)}${r.kar.eksik ? '*' : ''}`);
+  const karKiyas = (r: KiyasSatiri) => (r.kar?.kiyas == null ? null : `${t('rapor.karsilastir.kiyasDeger', { deger: tl(r.kar.kiyas) })} · ${farkYazisi(r.kar.yuzde, dil)}`);
+  const karCol: Column<KiyasSatiri> = { key: 'kar', header: t('rapor.brutKar'), align: 'right', hideBelow: 'lg', className: 'whitespace-nowrap', cell: (r) => (
+    <>
+      {kar(r)}
+      {karKiyas(r) && <span className="block text-xs text-muted">{karKiyas(r)}</span>}
+    </>
+  ) };
+  // Ödeme türleri kartı bilgisayarda da dar: fark, kıyas tutarının altında (ayrı sütun kartın dışına kayardı)
+  const dar = bolum === 'odeme';
+  const columns: Column<KiyasSatiri>[] = [
+    { key: 'ad', header: t(baslik), cell: (r) => (
+      <>
+        <span className="font-medium">{isim(r)}</span>
+        {r.boy && <SizeTag>{sizeName(r.boy)}</SizeTag>}
+      </>
+    ) },
+    { key: 'donem', header: rangeLabel(k.donem, dil), align: 'right', className: 'whitespace-nowrap', cell: (r) => hucre(deger(r, r.donem), r.donemAdet, 'font-semibold') },
+    { key: 'kiyas', header: kiyasDonemi(k, dil), align: 'right', className: 'whitespace-nowrap', cell: (r) => (
+      <>
+        {hucre(kiyasDeger(r), dar ? null : r.kiyasAdet, 'text-ink-2')}
+        {dar && r.yuzde != null && <span className="block text-xs">{farkYazisi(r.yuzde, dil)}</span>}
+      </>
+    ) },
+    ...(dar ? [] : [{ key: 'fark', header: t('rapor.karsilastir.fark'), align: 'right', className: 'whitespace-nowrap', cell: (r) => farkYazisi(r.yuzde, dil) } satisfies Column<KiyasSatiri>]),
+    ...(karVar ? [karCol] : []),
+  ];
+  const meta = (r: KiyasSatiri) => joinMeta([adetSozu(r.donemAdet), r.kiyas == null ? kiyasDeger(r) : t('rapor.karsilastir.kiyasDeger', { deger: kiyasDeger(r) }), r.yuzde != null && farkYazisi(r.yuzde, dil), r.kar && t('rapor.brutKarKisa', { tutar: kar(r) }), r.kar && karKiyas(r)]);
+  const son = !suz && satirlar.length > 1 ? b.toplam : undefined;
+  return (
+    <div aria-busy={q.isPlaceholderData || undefined} className={cn(q.isPlaceholderData && 'opacity-60')}>
+      <ReportTable
+        caption={t('rapor.karsilastir.baslik')}
+        rows={satirlar}
+        rowKey={(r) => r.key}
+        stackBelow={bolum === 'dokum' || bolum === 'tur' || bolum === 'odeme' ? 'xl' : undefined}
+        columns={columns}
+        phoneTitle={(r) => (
+          <>
+            {isim(r)}
+            {r.boy && <SizeTag>{sizeName(r.boy)}</SizeTag>}
+          </>
+        )}
+        phoneMeta={meta}
+        phoneAside={(r) => deger(r, r.donem)}
+        foot={son && { cells: { donem: hucre(deger(son, son.donem), son.donemAdet), kiyas: hucre(kiyasDeger(son), son.kiyasAdet), fark: farkYazisi(son.yuzde, dil) }, phoneMeta: meta(son), phoneAside: deger(son, son.donem) }}
+      />
+    </div>
+  );
+}
+
+/** Kıyasın neyle yapıldığı, tek satır; veri yoksa ya da eksikse nedeni */
+function KiyasNotu({ q }: { q: KiyasSorgusu }) {
+  const { t, dil } = useDilim();
+  return q.data ? (
+    <p role="status" className="text-pretty text-[13px] text-muted">
+      {kiyasNotu(t, dil, q.data)}
+    </p>
+  ) : null;
+}
+
+/** Ciro ve Ürünler dışındaki sekmelerde kıyas: raporun üstünde kendi kartı */
+function KiyasKarti({ rapor, mod, range }: { rapor: KiyasRaporu; mod: KiyasModu; range: Range }) {
+  const { t, dil } = useDilim();
+  const q = useKiyas(rapor, mod, range);
+  const bolum: KiyasBolumu = rapor === 'saatlik' ? 'saat' : rapor === 'platformlar' ? 'platform' : rapor === 'personel' ? 'kisi' : 'ozet';
+  return (
+    <Card flush title={t(rapor === 'saatlik' ? 'rapor.karsilastir.saatler' : 'rapor.karsilastir.baslik')} subtitle={q.data && kiyasNotu(t, dil, q.data)} className="mb-3 overflow-hidden">
+      <KiyasTablosu q={q} bolum={bolum} />
+    </Card>
+  );
+}
+
 interface Summary {
   netSales: number;
   gross: number;
@@ -538,10 +724,11 @@ const stripSkeleton = (count: number) => (
   </div>
 );
 
-function SummaryReport({ range, today, onOpen }: { range: Range; today: string; onOpen: (key: ReportKey, sub?: { product?: ProductView; loss?: LossKind }) => void }) {
+function SummaryReport({ range, today, kiyas, onOpen }: { range: Range; today: string; kiyas: KiyasModu | null; onOpen: (key: ReportKey, sub?: { product?: ProductView; loss?: LossKind }) => void }) {
   const { t, dil } = useDilim();
   const single = range.from === range.to;
   const q = useReport<Summary>(['summary', range], `/reports/summary?${qs(range)}`);
+  const kq = useKiyas('ciro', kiyas, range);
   const hourly = useQuery({ queryKey: ['reports', 'hourly', range], queryFn: () => get<HourlyData>(`/reports/hourly?${qs(range)}`), enabled: single, placeholderData: keepPreviousData });
   const noSales = emptyTitle(t, range, today, 'rapor.ne.satis');
   // Site bağı olmayan kasada (DS-2, Ş-E9) Online karosu yok; dönemde online sipariş varsa (bağ sonradan kalktı) kalır
@@ -568,6 +755,12 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
         const discValue: number | string = unknownDisc && unknownDisc === s.days && !s.waterfall.discounts ? '—' : -s.waterfall.discounts;
         // Tek gün geçmiş ciro günüyse saat kırılımı yok: "satış yok" diyen boş saatlik grafik yerine günün toplamı
         const byHour = single && !(s.history && hourly.data?.total === 0);
+        // Karşılaştır açıkken şeridin farkı ve referansı seçilen kıyastan: aynı sayfada iki ayrı yüzde yazmaz
+        const secili = (key: string): Pick<KpiCell, 'delta' | 'reference'> => {
+          const r = kq.data?.bolumler.ozet?.satirlar.find((x) => x.key === key);
+          if (!kq.data || !r) return { delta: null, reference: kq.isError ? '—' : '…' };
+          return { delta: deltaOf(r.yuzde, dil), reference: r.kiyas == null ? t('rapor.karsilastir.donemYok') : t('rapor.oncekiDeger', { ne: kiyasDonemi(kq.data, dil), deger: r.birim === 'para' ? tlShort(r.kiyas) : sayi(r.kiyas, dil) }) };
+        };
         const cells: KpiCell[] = [
           {
             key: 'ciro',
@@ -578,12 +771,13 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
             delta: deltaOf(s.previous.change, dil),
             // Kıyas döneminde satış yoksa yüzde hesaplanamaz: "veri yok" değil, o dönem satış yoktu
             reference: <span title={compared}>{s.previous.unavailable ? t('rapor.kiyasYokUzakta') : s.previous.change == null ? t('rapor.oncekiSatisYoktu', { ne: prev }) : t('rapor.oncekiDeger', { ne: prev, deger: tlShort(s.previous.netSales ?? 0) })}</span>,
+            ...(kiyas ? secili('ciro') : {}),
           },
           {
             key: 'adisyon',
             label: t('rapor.adisyon'),
             value: <KpiCount value={s.receipts} />,
-            delta: deltaOf(s.previous.receipts == null ? null : changeOf(s.receipts, s.previous.receipts), dil),
+            delta: deltaOf(s.previous.receipts == null ? null : farkYuzde(s.receipts, s.previous.receipts), dil),
             reference: (
               <>
                 <span className="block" title={compared}>
@@ -592,6 +786,7 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
                 {s.receipts > 0 && <span className="block">{joinMeta([t('rapor.ortalama', { tutar: tlShort(s.avgCheck) }), s.perGuest != null && t('rapor.kisiBasi', { tutar: tlShort(s.perGuest) })])}</span>}
               </>
             ),
+            ...(kiyas ? secili('adisyon') : {}),
             // Uzakta adisyon listesi yok: karo dokunulmaz
             onClick: () => onOpen('adisyon'),
           },
@@ -624,6 +819,7 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
         return (
           <div className="space-y-4">
             <KpiStrip cells={cells} />
+            {kiyas && <KiyasNotu q={kq} />}
             <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
               <Card flush title={byHour ? t('rapor.saatlikCiro') : t('rapor.gunlukCiro')}>
                 <div className="p-4 sm:px-5">
@@ -638,9 +834,10 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
                   )}
                 </div>
               </Card>
-              <Card flush title={t('patron.odeme.baslik')}>
-                <div className="p-4 sm:px-5">
-                  {s.payments.length ? (
+              <Card flush title={t('patron.odeme.baslik')} className={cn(kiyas && 'overflow-hidden')}>
+                {kiyas && <KiyasTablosu q={kq} bolum="odeme" />}
+                <div className={cn('p-4 sm:px-5', kiyas && !s.tips && !s.offDevice && 'hidden')}>
+                  {kiyas ? null : s.payments.length ? (
                     <BarList items={s.payments.map((p) => ({ key: p.name, label: hazirAd('odeme', p.name), value: p.amount, sub: joinMeta([yuzde(p.share, dil), p.count > 0 && t('patron.odeme.islem', { sayi: p.count })]), color: PAY_COLOR[payKind(p)] }))} format={tl} />
                   ) : (
                     <EmptyState compact icon={<CreditCard />} title={emptyTitle(t, range, today, 'rapor.ne.odeme')}>
@@ -658,52 +855,60 @@ function SummaryReport({ range, today, onOpen }: { range: Range; today: string; 
               </Card>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
-              <Card flush title={t('rapor.dokum.baslik')} subtitle={t('rapor.dokum.alt')}>
+              <Card flush title={t('rapor.dokum.baslik')} subtitle={t('rapor.dokum.alt')} className={cn(kiyas && 'overflow-hidden')}>
                 {/* Gelir tablosu gibi: düşülen kalem (ikram, indirim, KDV) ikincil tonda, ara toplam ve sonuç açık gri
                     şeritte ve kalın; iptal yalnız bilgi, en altta soluk. Rakamlar aynı, yalnız görünüm */}
-                <dl className="divide-y divide-[var(--admin-divider)] pb-1.5 text-sm">
-                  {(
-                    [
-                      [t('rapor.dokum.liste'), s.waterfall.list, 'base'],
-                      [s.odenmez || s.zayi ? t('rapor.dokum.ciroDisi') : t('rapor.dokum.ikram'), -s.waterfall.complimentary, 'minus'],
-                      [t('rapor.dokum.indirim'), discValue, 'minus'],
-                      ...(s.waterfall.service ? [[t('rapor.dokum.servis'), s.waterfall.service, 'base'] as const] : []),
-                      [t('rapor.ciroKdvDahil'), s.waterfall.revenue, 'total'],
-                      [t('rapor.kdv'), -s.waterfall.kdv, 'minus'],
-                      [t('rapor.dokum.net'), s.waterfall.netExKdv, 'total'],
-                    ] as const
-                  ).map(([label, v, kind]) => (
-                    <div
-                      key={label}
-                      className={cn(
-                        'flex items-baseline justify-between gap-3 px-4 py-2.5 sm:px-5',
-                        kind === 'total' && 'bg-[var(--admin-surface-2)] font-semibold text-[var(--admin-text)]',
-                        kind === 'minus' && 'text-[var(--admin-text-soft)]',
-                      )}
-                    >
-                      <dt>{label}</dt>
-                      {/* Sıfır eksi işaretsiz (-0 da sıfırdır); düşülen tutar matematik eksisiyle */}
-                      <dd className={cn('tabular whitespace-nowrap', kind === 'total' && 'text-[15px]')}>{typeof v === 'string' ? v : v === 0 ? tl(0) : v < 0 ? `−${tl(-v)}` : tl(v)}</dd>
+                {kiyas ? (
+                  <KiyasTablosu q={kq} bolum="dokum" />
+                ) : (
+                  <dl className="divide-y divide-[var(--admin-divider)] pb-1.5 text-sm">
+                    {(
+                      [
+                        [t('rapor.dokum.liste'), s.waterfall.list, 'base'],
+                        [s.odenmez || s.zayi ? t('rapor.dokum.ciroDisi') : t('rapor.dokum.ikram'), -s.waterfall.complimentary, 'minus'],
+                        [t('rapor.dokum.indirim'), discValue, 'minus'],
+                        ...(s.waterfall.service ? [[t('rapor.dokum.servis'), s.waterfall.service, 'base'] as const] : []),
+                        [t('rapor.ciroKdvDahil'), s.waterfall.revenue, 'total'],
+                        [t('rapor.kdv'), -s.waterfall.kdv, 'minus'],
+                        [t('rapor.dokum.net'), s.waterfall.netExKdv, 'total'],
+                      ] as const
+                    ).map(([label, v, kind]) => (
+                      <div
+                        key={label}
+                        className={cn(
+                          'flex items-baseline justify-between gap-3 px-4 py-2.5 sm:px-5',
+                          kind === 'total' && 'bg-[var(--admin-surface-2)] font-semibold text-[var(--admin-text)]',
+                          kind === 'minus' && 'text-[var(--admin-text-soft)]',
+                        )}
+                      >
+                        <dt>{label}</dt>
+                        {/* Sıfır eksi işaretsiz (-0 da sıfırdır); düşülen tutar matematik eksisiyle */}
+                        <dd className={cn('tabular whitespace-nowrap', kind === 'total' && 'text-[15px]')}>{typeof v === 'string' ? v : v === 0 ? tl(0) : v < 0 ? `−${tl(-v)}` : tl(v)}</dd>
+                      </div>
+                    ))}
+                    <div className="flex items-baseline justify-between gap-3 px-4 py-2.5 text-muted sm:px-5">
+                      <dt>{t('rapor.dokum.iptal')}</dt>
+                      <dd className="tabular whitespace-nowrap">{tl(s.voided)}</dd>
                     </div>
-                  ))}
-                  <div className="flex items-baseline justify-between gap-3 px-4 py-2.5 text-muted sm:px-5">
-                    <dt>{t('rapor.dokum.iptal')}</dt>
-                    <dd className="tabular whitespace-nowrap">{tl(s.voided)}</dd>
-                  </div>
-                </dl>
+                  </dl>
+                )}
               </Card>
               <div className="space-y-4">
-                <Card flush title={t('rapor.satisTurleri')}>
-                  <div className="p-4 sm:px-5">
-                    {s.types.length ? (
-                      <BarList items={s.types.map((y) => ({ key: y.type, label: typeLabel(t, y.type), value: y.amount, sub: t('rapor.adisyonSayi', { sayi: y.orders }) }))} format={tl} />
-                    ) : s.history ? (
-                      // Yalnız gün toplamı olan geçmiş günlerin satış türü bilinmez: "satış yok" denmez, sessiz tire
-                      <Dash />
-                    ) : (
-                      <EmptyState compact icon={<ShoppingBag />} title={noSales} />
-                    )}
-                  </div>
+                <Card flush title={t('rapor.satisTurleri')} className={cn(kiyas && 'overflow-hidden')}>
+                  {kiyas ? (
+                    <KiyasTablosu q={kq} bolum="tur" />
+                  ) : (
+                    <div className="p-4 sm:px-5">
+                      {s.types.length ? (
+                        <BarList items={s.types.map((y) => ({ key: y.type, label: typeLabel(t, y.type), value: y.amount, sub: t('rapor.adisyonSayi', { sayi: y.orders }) }))} format={tl} />
+                      ) : s.history ? (
+                        // Yalnız gün toplamı olan geçmiş günlerin satış türü bilinmez: "satış yok" denmez, sessiz tire
+                        <Dash />
+                      ) : (
+                        <EmptyState compact icon={<ShoppingBag />} title={noSales} />
+                      )}
+                    </div>
+                  )}
                 </Card>
                 <Card flush title={t('rapor.kdvOran')} subtitle={t('rapor.kdvOranAlt')} className="overflow-hidden">
                   {s.kdv.length === 0 ? (
@@ -833,6 +1038,7 @@ function HistoryProducts({ h, alone = false }: { h: HistoryProductsBlock; alone?
 function ProductsReport({
   range,
   today,
+  kiyas,
   view,
   onView,
   onExport,
@@ -840,6 +1046,7 @@ function ProductsReport({
 }: {
   range: Range;
   today: string;
+  kiyas: KiyasModu | null;
   view: ProductView;
   onView: (v: ProductView) => void;
   /** CSV yok (uzaktan görünüm) */
@@ -852,7 +1059,8 @@ function ProductsReport({
   const sizeName = useSizeName();
   const [q, setQ] = useState('');
   const data = useReport<ProductsData>(['products', range], `/reports/products?${qs(range)}`);
-  const hasRows = !!data.data?.products.length;
+  const kq = useKiyas('urunler', kiyas, range);
+  const hasRows = !!data.data?.products.length || (!!kiyas && !!kq.data?.bolumler.urun?.satirlar.length);
   const needle = q.trim().toLocaleLowerCase('tr-TR');
   const rows = useMemo(() => (data.data?.products ?? []).filter((p) => p.name.toLocaleLowerCase('tr-TR').includes(needle)), [data.data, needle]);
   const noSales = (
@@ -878,6 +1086,22 @@ function ProductsReport({
       </div>
       <ReportBody q={data} skeleton={view === 'urun' ? <TableSkeleton /> : <CardSkeleton />}>
         {(d) => {
+          if (kiyas)
+            return (
+              <Card flush title={t(view === 'kategori' ? 'rapor.kategoriPaylari' : 'rapor.urunSatislari')} subtitle={kq.data && kiyasNotu(t, dil, kq.data)} className="overflow-hidden">
+                {view === 'kategori' ? (
+                  <KiyasTablosu q={kq} bolum="kategori" ad={(r) => kategoriAdi(d, r.ad)} />
+                ) : (
+                  <KiyasTablosu
+                    q={kq}
+                    bolum="urun"
+                    suz={needle ? (r) => r.ad.toLocaleLowerCase('tr-TR').includes(needle) : undefined}
+                    bos={needle ? <EmptyState compact icon={<SearchX />} title={t('rapor.aramaYok', { ara: q.trim() })} /> : undefined}
+                  />
+                )}
+                {withCost && view === 'urun' && hasRows && <p className="border-t border-[var(--admin-divider)] px-4 py-3 text-xs text-muted sm:px-5">{t('rapor.brutKarNot')}</p>}
+              </Card>
+            );
           if (view === 'kategori')
             return (
               <Card flush title={t('rapor.kategoriPaylari')} subtitle={d.categories.length ? t('rapor.toplamTutar', { tutar: tl(d.total) }) : undefined}>
@@ -1641,6 +1865,8 @@ interface ItemsData {
     person: { kind: CompPersonKind; name: string } | null;
     by: string | null;
     approvedBy: string | null;
+    /** Ciro dışı satırında onay: onaylayan (`approvedBy`), kendi yetkisiyle yazıldı ya da kayıtta yok (yalnız kasada gelir) */
+    onay?: 'onaylayan' | 'kendi' | 'yok';
     afterSend: boolean;
     afterBill: boolean;
   }[];
@@ -1720,6 +1946,7 @@ function ItemsReport({ range, today, kind, onExport, exporting }: { range: Range
   const at = stamper(range, dil);
   // Happy hour'da neden hep "Happy hour" (sütun düşer), kişi kalemi satan, tutar verilen indirim
   const happy = kind === 'happy';
+  const onay = (r: ItemRow) => (r.approvedBy ? t('rapor.onay', { ad: kisiAdi(r.approvedBy) }) : r.onay === 'kendi' ? t('rapor.onay.kendi') : r.onay === 'yok' ? t('rapor.onay.yok') : null);
   const reasonCol: Column<ItemRow> = { key: 'neden', header: t('rapor.neden'), cell: (r) => <span className="text-ink-2">{reasonLabel(t, r.reason) ?? '—'}</span> };
   const columns: Column<ItemRow>[] = [
     { key: 'zaman', header: range.from === range.to ? t('rapor.saat') : t('rapor.zaman'), className: 'whitespace-nowrap', cell: (r) => <span className="text-muted">{at(r.at)}</span> },
@@ -1742,7 +1969,7 @@ function ItemsReport({ range, today, kind, onExport, exporting }: { range: Range
       cell: (r) => (
         <>
           {r.by ?? '—'}
-          {r.approvedBy && <span className="block text-xs text-muted">{t('rapor.onay', { ad: r.approvedBy })}</span>}
+          {onay(r) && <span className="block text-xs text-muted">{onay(r)}</span>}
         </>
       ),
     },
@@ -1775,7 +2002,7 @@ function ItemsReport({ range, today, kind, onExport, exporting }: { range: Range
                 rowKey={(r) => r.id}
                 columns={columns}
                 phoneTitle={(r) => <ItemName r={r} kind={kind} size={sizeName(r.size)} />}
-                phoneMeta={(r) => joinMeta([at(r.at), `#${r.orderNo} ${placeLabel(t, r.place)}`, !happy && reasonLabel(t, r.reason), r.by && (r.approvedBy ? `${r.by} (${t('rapor.onay', { ad: r.approvedBy })})` : r.by)])}
+                phoneMeta={(r) => joinMeta([at(r.at), `#${r.orderNo} ${placeLabel(t, r.place)}`, !happy && reasonLabel(t, r.reason), r.by ? (onay(r) ? `${r.by} (${onay(r)})` : r.by) : onay(r)])}
                 phoneAside={(r) => tl(r.value)}
               />
             )}
