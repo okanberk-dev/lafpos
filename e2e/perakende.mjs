@@ -144,6 +144,7 @@
  * - Etiket bas (`etiketAkisi`, akış koşusunda da): İşlemler › Print labels, okutma, ürün etiketi ya da indirim etiketi,
  *   önizleme, deneme yazıcısına giden baytlar ve baskı sürerken okutma; 320 px telefon ve bilgisayar, İngilizce. 38 indirimli
  *   ürünle uzun liste. Müdürün deneme etiketi.
+ *   Raftaki etiketler (`etiketRafi`): fiyatı değişen, indirim etiketi rafta olan ve indirimi biten ürünlerin listeleri.
  *   Etikette nelerin yazacağı ayrı kasada (`etiketIcerigi`): örnek, anahtarlar, resimle aynı baskı; iki dilde.
  *   ZPL konuşan deneme yazıcısıyla ayrı kasada (`etiketZebra`): hizalama, okutup basma, etiketin kendi boyu, yetkisize yazan neden.
  *   Kâğıdı biten Zebra'yla (`etiketBekleme`): neden yazar, rulo takılınca sürer, fiyatı değişen silinir.
@@ -6734,6 +6735,7 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
     }
   }
   for (const id of ekUrunler) await a.call('patron', 'PATCH', `/admin/products/${id}`, { hidden: true }).catch(() => undefined);
+  await etiketRafi(browser, server, a, kat.id, failures, denetle, giden, (alan) => Buffer.from(dil.etiketBaytlari('tspl', cizim.etiketCiz({ nitelik: '', birim: '', sku: null, para, ...alan }, olcu), { ...olcu, kopya: 1, koyuluk: 'normal' })));
   // Müdür: deneme etiketi yazıcıya gider, ölçü değişince önizlemenin ölçüsü de değişir
   const { context, page, problems } = await openContext(browser, 'bilgisayar', a.tokens.mudur, {});
   const where = 'perakende · bilgisayar · etiket yazıcısı';
@@ -6759,6 +6761,124 @@ async function etiketAkisi(browser, server, a, yastik, failures, denetle) {
     await page.screenshot({ path: join(ROOT, 'e2e/out/perakende-etiket-yazici-hata.png') }).catch(() => undefined);
   } finally {
     await context.close().catch(() => undefined);
+  }
+}
+
+/**
+ * Raftaki etiketler: ürün etiketi basılır, ürün indirime girince "Prices changed"de görünür; indirim etiketi basılınca oradan
+ * çıkar, "Discount labels out"a girer. İndirim bitince "Sale ended"de: "Print product labels" ürünün etiketini kendi baytlarıyla
+ * basar ve ürün listeden çıkar; ikinci turda "The old label is still underneath" satırı yazıcıya bir şey göndermeden kapatır.
+ * En dar telefonda ve bilgisayarda, İngilizce. `bayt`: ürünün tek etiketinin yazıcıya giden baytları
+ */
+async function etiketRafi(browser, server, a, categoryId, failures, denetle, giden, bayt) {
+  const KOD = '6001234500995';
+  const AD = 'Face Towel';
+  for (const viewport of ['kucuk-telefon', 'bilgisayar']) {
+    const { context, page, problems } = await openContext(browser, viewport, a.tokens.kasa, {});
+    const where = `perakende · ${viewport} · etiket, raf`;
+    let adim = 'ürün';
+    let urun = null;
+    const fiyat = (price, listPrice) => a.call('patron', 'PATCH', `/admin/products/${urun.id}`, { price, listPrice });
+    /** Kasa ürünü o listede tutuyor mu; ekran değil sunucu */
+    const listede = async (liste) => (await a.call('kasa', 'GET', `/etiket/raf/urunler?liste=${liste}`)).satirlar.some((s) => s.productId === urun.id);
+    const pencere = (ad) => page.getByRole('dialog', { name: ad, exact: true });
+    const satir = (ad) => pencere(ad).locator(`[data-raf-urun="${urun.id}"]`);
+    const ac = async (ad) => {
+      await page.getByRole('button', { name: new RegExp(`^${ad}( \\d+)?$`) }).click({ timeout: 8000 });
+      await satir(ad).waitFor({ timeout: 8000 });
+    };
+    const kapat = async (ad) => {
+      await page.keyboard.press('Escape');
+      await pencere(ad).waitFor({ state: 'hidden', timeout: 5000 });
+    };
+    /** Listede başka ürün varsa seçimi kalkar: yalnız bu ürün işaretli */
+    const yalnizBu = async (ad) => {
+      await pencere(ad).getByRole('checkbox', { name: 'Select all', exact: true }).uncheck({ timeout: 5000 });
+      await satir(ad).getByRole('checkbox').check({ timeout: 5000 });
+    };
+    const bitti = async (oncekiIs) =>
+      until(async () => {
+        const { is } = await a.call('kasa', 'GET', '/etiket');
+        return is && is.id !== oncekiIs && is.asama === 'bitti';
+      }, 15000, 'baskı bitmedi');
+    const sonIs = async () => (await a.call('kasa', 'GET', '/etiket')).is?.id;
+    const okutBas = async (tur) => {
+      const once = await sonIs();
+      await okut(page, KOD);
+      await page.getByRole('textbox', { name: `${AD}: number of labels` }).waitFor({ timeout: 8000 });
+      if (tur) await page.locator('[data-etiket-soru]').getByRole('button', { name: tur, exact: true }).click({ timeout: 5000 });
+      await page.getByRole('button', { name: tur ? 'Print 1 label, 1 discounted' : 'Print 1 label', exact: true }).click({ timeout: 5000 });
+      await bitti(once);
+    };
+    const tara = async (ad) => {
+      await settle(page);
+      const turkce = (await pencere(ad).innerText()).split('\n').filter((x) => TR_INGILIZCE.test(x));
+      if (turkce.length) failures.push(`${where} · ${ad}: İngilizce ekranda Türkçe: ${turkce.slice(0, 4).join(' | ')}`);
+      await denetle(page, [...problems], { viewport, role: 'kasa', ad: `/etiket › ${ad}`, sinif: 'temiz', slug: `etiket-raf-${ad.toLowerCase().replaceAll(' ', '-')}` });
+      problems.length = 0;
+    };
+    try {
+      urun = await a.call('patron', 'POST', '/admin/products', { categoryId, kdvRate: 16, name: AD, price: 80_000, barcode: KOD });
+      await page.goto(`${server.base}/etiket`, { waitUntil: 'domcontentloaded' });
+      await until(() => page.evaluate(() => document.documentElement.dataset.okuyucu === 'acik'), 8000, 'okuyucu dinleyicisi kurulmadı');
+      await settle(page);
+
+      adim = 'ürün etiketi';
+      await okutBas(null);
+      if (await listede('degisen')) failures.push(`${where}: etiketi yeni basılan ürün fiyatı değişmiş sayılıyor`);
+
+      adim = 'indirim başlayınca';
+      await fiyat(60_000, 80_000);
+      await until(() => listede('degisen'), 8000, 'indirime giren ürün "Prices changed"de değil');
+      await ac('Prices changed');
+      await satir('Prices changed').getByText(/^On the shelf .*800/).waitFor({ timeout: 5000 });
+      await satir('Prices changed').getByText(/^On the till .*600, old price .*800/).waitFor({ timeout: 5000 });
+      await tara('Prices changed');
+      await kapat('Prices changed');
+
+      adim = 'indirim etiketi';
+      await okutBas('Discount label');
+      if (await listede('degisen')) failures.push(`${where}: indirim etiketi doğru olan ürün hâlâ "Prices changed"de`);
+      await ac('Discount labels out');
+      await tara('Discount labels out');
+      await kapat('Discount labels out');
+
+      adim = 'indirim bitince';
+      await fiyat(80_000, null);
+      await until(() => listede('biten'), 8000, 'indirimi biten ürün "Sale ended"de değil');
+      await ac('Sale ended');
+      await tara('Sale ended');
+      await yalnizBu('Sale ended');
+      const [once, is] = [giden().length, await sonIs()];
+      await pencere('Sale ended').getByRole('button', { name: 'Print product labels', exact: true }).click({ timeout: 5000 });
+      await pencere('Sale ended').waitFor({ state: 'hidden', timeout: 8000 });
+      await bitti(is);
+      await page.locator('[data-etiket-is="bitti"]').getByText('1 label sent to the printer', { exact: true }).waitFor({ timeout: 15000 });
+      if (!giden().subarray(once).equals(bayt({ ad: AD, fiyat: 80_000, eskiFiyat: null, barkod: KOD }))) failures.push(`${where}: "Print product labels" ürünün etiketini basmadı`);
+      if ((await listede('biten')) || (await listede('rafta'))) failures.push(`${where}: ürün etiketi basılınca ürün listelerden çıkmadı`);
+
+      adim = 'alttaki etiket duruyor';
+      await fiyat(60_000, 80_000);
+      await until(() => listede('degisen'), 8000, 'ikinci indirim listeye gelmedi');
+      await okutBas('Discount label');
+      await fiyat(80_000, null);
+      await until(() => listede('biten'), 8000, 'ikinci indirimin bitişi listeye gelmedi');
+      await ac('Sale ended');
+      await yalnizBu('Sale ended');
+      const [bosluk, sonuncu] = [giden().length, await sonIs()];
+      await pencere('Sale ended').getByRole('button', { name: 'The old label is still underneath', exact: true }).click({ timeout: 5000 });
+      await page.getByText('1 product left the list, nothing was printed', { exact: true }).first().waitFor({ timeout: 8000 });
+      if ((await listede('biten')) || (await listede('rafta')) || (await listede('degisen'))) failures.push(`${where}: alttaki etiketi duran ürün listelerde kaldı`);
+      if (giden().length !== bosluk || (await sonIs()) !== sonuncu) failures.push(`${where}: "The old label is still underneath" yazıcıya bir şey gönderdi`);
+      for (const p of problems) failures.push(`${where}: ${p}`);
+    } catch (e) {
+      failures.push(`${where} · ${adim}: ${String(e?.message ?? e).split('\n')[0]}`);
+      await page.screenshot({ path: join(ROOT, `e2e/out/perakende-etiket-hata-raf-${viewport}.png`) }).catch(() => undefined);
+    } finally {
+      await context.close().catch(() => undefined);
+      // Barkod sonraki genişlikte yeniden kullanılır
+      if (urun) await a.call('patron', 'PATCH', `/admin/products/${urun.id}`, { hidden: true, barcode: null }).catch(() => undefined);
+    }
   }
 }
 
