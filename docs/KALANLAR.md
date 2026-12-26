@@ -125,7 +125,8 @@ Son güncelleme: 26 Aralık 2026 (0.126.0'a kadar her şey ana dalda, #467).
   stoktan"): satış alanındaki adet kadar etiket, uygulanan mal kabul ve transferden "Etiketleri bas". **Kâğıtta denenmedi;**
   yalnız mağazada görülebilecekler:
   1. Yeni gelen malın mal kabulünden basılan etiketler ürünlerin sayısına yetiyor, sırası rafa dizmeye uygun.
-  2. Kasiyer hesabıyla: seçim, işin toplamı ve raftaki etiket sayısı görünmez, baskı yine sürdürülür.
+  2. Kasiyer hesabıyla: seçim, işin toplamı ve raftaki etiket sayısı görünmez, baskı yine sürdürülür. Etiketi stoktan sayıyla
+     basılmış ürünün fiyatı değişince kasiyer raftakileri sayıp sayısını yazar, yazmadan basılmaz.
 - **Etiket, sonraki dilimler:** hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
   etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
 - **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):

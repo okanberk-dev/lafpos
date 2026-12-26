@@ -14,7 +14,8 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   gelir, gelen adet yanında yazar, isterseniz "Kabul edilen adet kadar" basarsınız. Yönetim › Ürünler'de ürünün penceresinde
   de "Etiket bas" var.
 - Bu sayıları yalnız stok yetkisi olanlar görür. Etiket basabilen ama stoğu göremeyen kişiye seçim, işin toplamı ve raftaki etiket
-  sayısı yazılmaz.
+  sayısı yazılmaz. Etiketi böyle basılmış ürünün fiyatı değişince ya da indirimi bitince o kişi raftaki etiketleri sayar, sayısını
+  yazar, sonra basar: rafta eski etiket unutulmaz.
 
 ## 0.128.0 (26 Aralık 2026)
 

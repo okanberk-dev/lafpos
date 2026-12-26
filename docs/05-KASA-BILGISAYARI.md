@@ -627,8 +627,13 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
     seçilebilir. Hizmet ve menüden kaldırılmış ürün gelmez. Listede olan ürün sayısını korur. Yönetim › Ürünler'de ürünün penceresindeki
     **Etiket bas** tek ürünü listeye koyar.
   - **Kör sayım:** sayısı stoktan gelen işte ve raf satırında `stok.yonet`i olmayana hiçbir sayı gitmez (sunucu ayıklar): iş
-    kartı yalnız ürün adlarını yazar, meşgul hatası ve denetim kaydı sayısızdır, raf listesinden 1 etiket önerilir. İşi yine
-    sürdürebilir ya da durdurabilir. Elle yazılıp basılan sayılar herkese eskisi gibi yazar. Stoktan gelen sayılar oturum kapanınca
+    kartı yalnız ürün adlarını yazar, meşgul hatası ve denetim kaydı sayısızdır. Raf listelerindeki ("Fiyatı değişenler", "İndirim
+    etiketi rafta", "İndirimi bitenler") böyle ürün ona işaretsiz ve boş sayı alanıyla gelir: raftaki etiketleri sayıp sayısını
+    yazmadan basılmaz ve listeye girmez, okutulup listeye girende de. Sunucu da yazılmamış sayıyı reddeder (409 `etiket_sayilmali`;
+    satırda `sayildi`), yazılan sayının tutup tutmadığını söylemez. İşi yine sürdürebilir ya da durdurabilir; durdurulan işte kalan
+    ürünlerin adını görür, sayılarıyla listeye stok yetkisi olan ekler. Aynı üründe hem elle yazılan hem stoktan gelen etiket kaldıysa
+    yalnız elle yazılanı görür. Kapatılan iş kartı yeni bir kayıpta yeniden görünür: sunucu her kayıpta `kayipIsareti`'ni değiştirir
+    (`sync_state` `etiket.kayip`; sayı taşımaz). Elle yazılıp basılan sayılar herkese eskisi gibi yazar. Stoktan gelen sayılar oturum kapanınca
     listeden silinir (ortak kasa). Raf satırının sayısının stoktan geldiği `sync_state` `etiket.raf.stoktan`da durur; `label_prints` aynı.
     Bilinen sınır: basılan etiketleri rafta sayan kişi sayıyı yine bulur.
 - **Etiketin dizgisi:** uzun ad ikinci satıra iner. Satış fiyatı bunun için eşiğin altına inmez: önce adın yazısı
