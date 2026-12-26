@@ -1,5 +1,6 @@
 import type { ZplDurumu } from '@shared/etiket-dil';
 import type { AdliEtiket } from '@shared/etiket-ekrani';
+import type { RafAni } from '../services/etiket-raf';
 import type { YaziciKimlikKaydi } from './etiket-ayar';
 import { getSyncState, setSyncState } from './settings';
 
@@ -28,6 +29,10 @@ export interface BellekObegi {
   ad: string;
   fiyat: number;
   eski: number | null;
+  /** Eski fiyat panelin değil, ürünün son etiketinin */
+  son?: true;
+  /** Ürünün raftaki etiketleri bu öbekten önce: silinirse kaydı buna döner (server/services/etiket-raf.ts) */
+  raf?: RafAni;
   /**
    * Yazıcının sayılarından düştüğü an: son etiket daha kâğıtta olabilir, `cikti` kadar sonraki yanıtla çıkmış sayılır. Yazıcı
    * bir neden söylerken ya da susarken bu süre işlemez

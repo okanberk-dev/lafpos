@@ -2,12 +2,13 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { IS_ETIKET_EN_COK, KOPYA_EN_COK } from '@shared/etiket';
 import { KOYULUKLAR } from '@shared/etiket-dil';
-import { DENEME_YANITLARI, KAYDIRMA_ADIMI, KAYDIRMA_EN_COK } from '@shared/etiket-ekrani';
+import { DENEME_YANITLARI, ESKI_FIYAT_KAYNAKLARI, KAYDIRMA_ADIMI, KAYDIRMA_EN_COK, RAF_LISTELERI } from '@shared/etiket-ekrani';
 import { type AppEnv, requirePermission } from '../lib/auth';
 import { body, patchFields, query } from '../lib/http';
 import { profilEkKapisi } from '../lib/profil-kapisi';
-import { etiketListesi, etiketOnizleme, etiketOrnegi } from '../services/etiket';
+import { etiketListesi, etiketOnizleme, etiketOrnegi, rafListesiDTO, rafSayilari } from '../services/etiket';
 import { etiketEkrani, etiketIsiBaslat, etiketIsiBul, etiketIsiGoruldu, etiketIsiniBitir, etiketIsiSurdur } from '../services/etiket-is';
+import { rafKapat } from '../services/etiket-raf';
 import { denemeBas, denemeSonucu, etiketYaziciAyarla, yarimiTemizle } from '../services/etiket-yazici';
 
 /**
@@ -33,6 +34,19 @@ etiketRoutes.get('/urunler', (c) => {
   return c.json(etiketListesi(q));
 });
 
+/** Raftaki etiketler: listelerin sayıları, bir listenin ürünleri ve "Alttaki etiket duruyor" */
+etiketRoutes.get('/raf', (c) => c.json(rafSayilari()));
+
+etiketRoutes.get('/raf/urunler', (c) => {
+  const q = query(c, z.object({ liste: z.enum(RAF_LISTELERI), sayfa: z.coerce.number().int().min(1).max(1000).default(1) }));
+  return c.json(rafListesiDTO(q.liste, q.sayfa));
+});
+
+etiketRoutes.post('/raf/kapat', async (c) => {
+  const g = await body(c, z.object({ productIds: z.array(kimlik).min(1).max(IS_ETIKET_EN_COK * 5) }));
+  return c.json(rafKapat(c.get('user'), g.productIds));
+});
+
 etiketRoutes.post('/onizleme', async (c) => {
   const g = await body(c, z.object({ productIds: z.array(kimlik).max(IS_ETIKET_EN_COK) }));
   return c.json(etiketOnizleme(g.productIds));
@@ -50,7 +64,7 @@ etiketRoutes.post('/is', async (c) => {
             productId: kimlik,
             kopya: z.number().int().min(1).max(KOPYA_EN_COK),
             fiyat: tutar,
-            eski: z.object({ kaynak: z.literal('panel'), tutar }).nullish(),
+            eski: z.object({ kaynak: z.enum(ESKI_FIYAT_KAYNAKLARI), tutar }).nullish(),
           }),
         )
         .min(1)

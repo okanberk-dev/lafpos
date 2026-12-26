@@ -11,8 +11,12 @@ import type { EtiketYaziciSinifi } from './etiket-yazici';
 export const KAYDIRMA_EN_COK = 2;
 export const KAYDIRMA_ADIMI = 0.5;
 
-/** Üstü çizilecek eski fiyatın kaynağı: `panel`, panelin (ya da Yönetim › Ürünler'in) liste fiyatı */
-export type EskiFiyatKaynagi = 'panel';
+/**
+ * Üstü çizilecek eski fiyatın kaynağı: `panel`, panelin (ya da Yönetim › Ürünler'in) liste fiyatı; `son`, panel göndermiyorsa
+ * ürünün son etiketindeki fiyat (shared/etiket-raf.ts `eskiFiyatBul`)
+ */
+export const ESKI_FIYAT_KAYNAKLARI = ['panel', 'son'] as const;
+export type EskiFiyatKaynagi = (typeof ESKI_FIYAT_KAYNAKLARI)[number];
 export interface EskiFiyat {
   kaynak: EskiFiyatKaynagi;
   tutar: number;
@@ -27,7 +31,7 @@ export interface EtiketUrunuDTO {
   barkod: string | null;
   sku: string | null;
   fiyat: number;
-  /** Liste fiyatı satış fiyatından büyükse */
+  /** Liste fiyatı ya da (panel göndermiyorsa) son etiketteki fiyat, satış fiyatından büyükse */
   eski: EskiFiyat | null;
   birim: string;
   /** Kasada gizli: listede ve aramada çıkmaz, okutulunca eklenir */
@@ -43,6 +47,26 @@ export interface EtiketListesiDTO {
   toplam: number;
   sayfa: number;
   sayfaBoyu: number;
+}
+
+/**
+ * Raftaki etiketlerin listeleri (shared/etiket-raf.ts): fiyatı değişenler, rafta indirim etiketi olanlar, indirimi bitenler.
+ * `rafta` öbürlerini dışlamaz: indirimi biten ürünün etiketi kaldırılana dek raftadır
+ */
+export const RAF_LISTELERI = ['degisen', 'rafta', 'biten'] as const;
+export type RafListesiAdi = (typeof RAF_LISTELERI)[number];
+export type RafSayilariDTO = Record<RafListesiAdi, number>;
+
+export interface RafUrunuDTO extends EtiketUrunuDTO {
+  /** Raftaki etikette yazan fiyat ve (indirim etiketiyse) üstü çizili fiyat */
+  raftaki: { fiyat: number; eski: number | null };
+  /** O etiketten basılan sayı, en az 1: yenisinden de bu kadar gerekir */
+  kopya: number;
+  /** İndirimi biten ürünün alttaki ürün etiketi bugünkü fiyatla: yeniden basmadan kapatılabilir */
+  alttaki: boolean;
+}
+export interface RafListesiDTO extends Omit<EtiketListesiDTO, 'satirlar'> {
+  satirlar: RafUrunuDTO[];
 }
 
 /** Basılmayan satırın nedeni: fiyatı 0, artık satışta değil, fiyatı baskı sırasında değişti */

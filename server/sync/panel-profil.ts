@@ -9,6 +9,7 @@ import { paraProfiliniKur } from '../lib/para';
 import { kasaProfili, kasaProfilSeviyesi, PROFIL_KEY, type ProfilKaydi, profilKaydi } from '../lib/profil';
 import { ayarOnbelleginiBirak, magazaFisiniSadelestir, trainingDayNow, upgradeRoleSets } from '../lib/settings';
 import { writeProfilSeviyesi } from '../lib/surum';
+import { etiketTemeli } from '../services/etiket-raf';
 import { etiketKoprusuAyarla } from '../services/etiket-yazici';
 import { getOpenDay } from '../services/orders';
 import { stokProfilDegisti } from '../services/stok';
@@ -210,7 +211,8 @@ export function profilHaber(ham: unknown, now = Date.now()): ProfilSonucu {
   if (sonuc === 'uygulandi') ekYetkileriniEkle();
   // Dili Türkçe olmayan mağazanın sade fişi (bir kez); açık ekranlar ayarı aşağıdaki `settings` olayıyla alır
   if (sonuc === 'uygulandi') magazaFisiniSadelestir();
-  // Etiket yazıcısının köprüsü kapısıyla açılır, kapanır
+  // Etiket basımı şimdi açıldıysa raftaki etiketler bugünkü fiyatla başlar (bir kez); yazıcının köprüsü kapısıyla açılır, kapanır
+  if (sonuc === 'uygulandi') etiketTemeli();
   if (sonuc === 'uygulandi') etiketKoprusuAyarla();
   if (r.durum === 'gecerli') uyusmayanGunleriOneAl(r.profil.paraBirimi);
   fx.flush();
@@ -290,6 +292,7 @@ export function applyPendingProfil(now = Date.now()): boolean {
   if (uygulandi) paraProfiliniKur();
   if (uygulandi) ekYetkileriniEkle();
   if (uygulandi) magazaFisiniSadelestir();
+  if (uygulandi) etiketTemeli();
   if (uygulandi) etiketKoprusuAyarla();
   fx.flush();
   if (uygulandi) kurulumUyumuDene(now);

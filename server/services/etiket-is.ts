@@ -2,7 +2,7 @@ import { type BaskiOlcusu, type Etiket, IS_ETIKET_EN_COK } from '@shared/etiket'
 import { etiketCiz, rasterAyarla } from '@shared/etiket-cizim';
 import { type EtiketDili, etiketBaytlari } from '@shared/etiket-dil';
 import type { AtlamaNedeni, AtlananDTO, BeklemeNedeni, DegisenFiyatDTO, EtiketEkraniDTO, EtiketIsAsamasi, EtiketIsiDTO, EskiFiyat, SilinenEtiketDTO } from '@shared/etiket-ekrani';
-import { tx } from '../db/client';
+import { tx, type Tx } from '../db/client';
 import type { AuthUser } from '../lib/auth';
 import { Effects } from '../lib/effects';
 import { etiketAyari, kayitliOlcu, type YaziciKimlikKaydi, yarimMi } from '../lib/etiket-ayar';
@@ -11,7 +11,8 @@ import { EtiketKopruError } from '../lib/etiket-kopru';
 import { conflict, HttpError, ileti } from '../lib/http';
 import { getSyncState, setSyncState } from '../lib/settings';
 import { panelMenuDurumu } from '../sync/panel-menu';
-import { eskiFiyat, etiketKur, etiketUrunleri, urunAdi } from './etiket';
+import { eskiFiyat, etiketKur, etiketUrunleri, urunAdi, urunEskisi } from './etiket';
+import { type RafAni, rafAni, rafaDondur, rafaYaz, rafKayitlari } from './etiket-raf';
 import { ayniYazici, type BagliYazici, bagliYazici, bellegiBosalt, cozunurlukBilinmiyor, dilBilinmiyor, etiketAyariDTO, etiketDurumuSor, etiketYayinla, etiketYaz, etiketYaziciDurumu, etiketYazimiBirak, isKilidi, istekBekliyor, silinmesiGerekince, siraAl, soruSur, SURELER, yarimEtiket, yarimEtiketYaz, yaziciBos, yaziciBosalinca, yaziciDolu, yaziciYok, zebraNedeni } from './etiket-yazici';
 
 /**
@@ -55,7 +56,8 @@ interface IsKaydi {
   id: string;
   userId: string;
   at: number;
-  satirlar: { productId: string; ad: string; kopya: number; fiyat: number; eski: number | null }[];
+  /** `son`: eski fiyat panelin değil, ürünün son etiketinin */
+  satirlar: { productId: string; ad: string; kopya: number; fiyat: number; eski: number | null; son?: true }[];
   toplam: number;
   /** Baştan basılmayanlar (fiyatı 0, artık satışta değil) */
   atlanan: Omit<AtlananDTO, 'gonderilen' | 'belirsiz'>[];
@@ -67,6 +69,8 @@ interface Obek {
   adet: number;
   /** Öbekten önce gönderilen etiket */
   once: number;
+  /** Ürünün raftaki etiketleri öbekten önce: çıkmadığı anlaşılırsa kaydı buna döner */
+  raf?: RafAni;
 }
 
 interface Ilerleme {
@@ -125,6 +129,10 @@ const acik = (i: Ilerleme) => i.asama === 'suruyor' || i.asama === 'bekliyor' ||
 
 function yaz(i: Ilerleme, hemen = false): void {
   setSyncState(ETIKET_ILERLEME_KEY, i);
+  yayinla(hemen);
+}
+
+function yayinla(hemen = false): void {
   const now = Date.now();
   if (!hemen && now - sonYayin < SURELER.yayin) return;
   sonYayin = now;
@@ -143,7 +151,7 @@ function oku(): { is: IsKaydi; i: Ilerleme } | null {
 }
 
 function yaridaBirak(i: Ilerleme, yarim: boolean, kayip: readonly BellekObegi[] = []): void {
-  const bellekte = i.izli ? [...kayip, ...(isinBellegi(i.id) ?? []).filter((o) => !o.bakildi)].map(({ satir, kopya, adet, once }) => ({ satir, kopya, adet, once })) : undefined;
+  const bellekte = i.izli ? [...kayip, ...(isinBellegi(i.id) ?? []).filter((o) => !o.bakildi)].map(({ satir, kopya, adet, once, raf }) => ({ satir, kopya, adet, once, raf })) : undefined;
   Object.assign(i, { asama: 'yarida', neden: null, bellekte });
   tx(() => {
     setSyncState(ETIKET_ILERLEME_KEY, i);
@@ -270,6 +278,7 @@ function isBaslat(user: AuthUser, g: IsIstegi): EtiketIsiDTO {
   if (g.ruloSurumu !== etiketAyari().surum) throw conflict(ileti('hata.rulo_degisti'), 'rulo_degisti');
 
   const urunler = etiketUrunleri(g.satirlar.map((s) => s.productId));
+  const raf = rafKayitlari(g.satirlar.map((s) => s.productId));
   const is: IsKaydi = { id: g.id, userId: user.id, at: Date.now(), satirlar: [], toplam: 0, atlanan: [] };
   const degisen: DegisenFiyatDTO[] = [];
   for (const s of g.satirlar) {
@@ -278,9 +287,9 @@ function isBaslat(user: AuthUser, g: IsIstegi): EtiketIsiDTO {
       is.atlanan.push({ productId: s.productId, ad: p?.name ?? urunAdi(s.productId) ?? '', neden: p ? 'sifir' : 'yok' });
       continue;
     }
-    const eski = eskiFiyat(p);
-    if (p.price !== s.fiyat || (s.eski && s.eski.tutar !== eski)) degisen.push({ productId: p.id, fiyat: p.price, eski: eski === null ? null : { kaynak: 'panel', tutar: eski } });
-    is.satirlar.push({ productId: p.id, ad: p.name, kopya: s.kopya, fiyat: p.price, eski: s.eski ? eski : null });
+    const eski = urunEskisi(p, raf.get(p.id));
+    if (p.price !== s.fiyat || (s.eski && s.eski.tutar !== eski?.tutar)) degisen.push({ productId: p.id, fiyat: p.price, eski });
+    is.satirlar.push({ productId: p.id, ad: p.name, kopya: s.kopya, fiyat: p.price, eski: s.eski && eski ? eski.tutar : null, ...(s.eski && eski?.kaynak === 'son' ? { son: true as const } : {}) });
     is.toplam += s.kopya;
   }
   if (degisen.length) throw new HttpError(409, ileti('hata.fiyat_degisti'), 'fiyat_degisti', { satirlar: degisen });
@@ -328,16 +337,23 @@ function isSurdur(id: string, sonEtiketCikti: boolean): EtiketIsiDTO {
   if (i.asama !== 'yarida') return dto(is, i);
   yaziciBos();
   yaziciHazir();
-  const [ilk] = sorulacaklar(i);
-  if (ilk) {
-    // Basılırken atlanan satır son öbekten sonraysa yerinde kalır
-    if (sonEtiketCikti) {
-      if (ucusta(i)) gonderildi(is, i, i.son!.adet);
-    } else geriAl(i, ilk);
-    if (i.bellekte) bellekYanitlandi(bagliYazici()!, i.id, sonEtiketCikti);
-  }
-  Object.assign(i, { asama: 'suruyor', neden: null, surum: etiketAyari().surum, son: null, ucusta: false, bellekte: undefined, izli: undefined });
-  yaz(i, true);
+  const sorulan = sorulacaklar(i);
+  if (sorulan.length && i.bellekte) bellekYanitlandi(bagliYazici()!, i.id, sonEtiketCikti);
+  tx((t) => {
+    const [ilk] = sorulan;
+    if (ilk) {
+      // Basılırken atlanan satır son öbekten sonraysa yerinde kalır
+      if (sonEtiketCikti) {
+        if (ucusta(i)) gonderildi(t, is, i, i.son!.adet);
+      } else {
+        geriAl(i, ilk);
+        rafaDondur(t, sorulan.map((o) => ({ productId: is.satirlar[o.satir]!.productId, raf: o.raf })));
+      }
+    }
+    Object.assign(i, { asama: 'suruyor', neden: null, surum: etiketAyari().surum, son: null, ucusta: false, bellekte: undefined, izli: undefined });
+    setSyncState(ETIKET_ILERLEME_KEY, i);
+  });
+  yayinla(true);
   baslat(is, i);
   return dto(is, i);
 }
@@ -381,9 +397,9 @@ function yaziciHazir(): void {
 
 const urunOku = (s: IsKaydi['satirlar'][number]) => etiketUrunleri([s.productId]).get(s.productId);
 
-/** Ürünün kaydı işteki satırdan ayrıldıysa nedeni */
-const degisti = (s: Pick<IsKaydi['satirlar'][number], 'fiyat' | 'eski'>, p: ReturnType<typeof urunOku>): AtlamaNedeni | null =>
-  !p ? 'yok' : p.price <= 0 ? 'sifir' : p.price !== s.fiyat || (s.eski !== null && eskiFiyat(p) !== s.eski) ? 'degisti' : null;
+/** Ürünün kaydı işteki satırdan ayrıldıysa nedeni. Son etiketten gelen eski fiyat, panel başka bir tutar göndermedikçe geçerlidir */
+const degisti = (s: Pick<IsKaydi['satirlar'][number], 'fiyat' | 'eski' | 'son'>, p: ReturnType<typeof urunOku>): AtlamaNedeni | null =>
+  !p ? 'yok' : p.price <= 0 ? 'sifir' : p.price !== s.fiyat || (s.eski !== null && (eskiFiyat(p) ?? (s.son ? s.eski : null)) !== s.eski) ? 'degisti' : null;
 
 /** Sıradaki satır bu haliyle (artık) basılmaz: ondan giden kopyayla listelenir */
 function atla(is: IsKaydi, i: Ilerleme, neden: AtlamaNedeni): void {
@@ -392,11 +408,15 @@ function atla(is: IsKaydi, i: Ilerleme, neden: AtlamaNedeni): void {
   Object.assign(i, { satir: i.satir + 1, kopya: 0 });
 }
 
-/** Öbek yazıcıya geçti. Yazıcıda beklerken ürün değiştiyse etiketler eski halini taşır: satır orada biter ve listelenir */
-function gonderildi(is: IsKaydi, i: Ilerleme, adet: number): void {
+/**
+ * Öbek yazıcıya geçti: ürünün raftaki etiketi artık odur. Yazıcıda beklerken ürün değiştiyse etiketler eski halini taşır: satır
+ * orada biter ve listelenir
+ */
+function gonderildi(t: Tx, is: IsKaydi, i: Ilerleme, adet: number): void {
   const s = is.satirlar[i.satir]!;
   i.kopya += adet;
   i.gonderilen += adet;
+  rafaYaz(t, { productId: s.productId, fiyat: s.fiyat, eski: s.eski, kaynak: s.eski === null ? null : s.son ? 'son' : 'panel', kopya: i.kopya, bitti: i.kopya >= s.kopya, userId: is.userId });
   const neden = degisti(s, urunOku(s));
   if (neden) atla(is, i, neden);
   else if (i.kopya >= s.kopya) Object.assign(i, { satir: i.satir + 1, kopya: 0 });
@@ -427,10 +447,15 @@ const silinir = (y: BagliYazici): boolean => (izli(y) ? silinmeli() : y.dil === 
  */
 async function bellegiSil(y: BagliYazici, kayit: () => { is: IsKaydi; i: Ilerleme } | null): Promise<void> {
   const silinen = await bellegiBosalt(y);
-  const k = silinen.length ? kayit() : null;
-  if (!k) return;
-  silinenleriYaz(k.is, k.i, silinen);
-  yaz(k.i, true);
+  if (!silinen.length) return;
+  const k = kayit();
+  tx((t) => {
+    rafaDondur(t, silinen);
+    if (!k) return;
+    silinenleriYaz(k.is, k.i, silinen);
+    setSyncState(ETIKET_ILERLEME_KEY, k.i);
+  });
+  yayinla(true);
 }
 
 /** İşin daha gitmemiş sayılan öbeği: kişi "çıkmadı" dedi, iş ona zaten döndü */
@@ -633,7 +658,7 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
         yaz(i);
         continue;
       }
-      const etiket = etiketKur(p!, s.eski !== null);
+      const etiket = etiketKur(p!, s.eski !== null, s.eski);
       const olcu = kayitliOlcu();
       const anahtar = JSON.stringify([etiket, y.dil, olcu]);
       if (baytlar?.anahtar !== anahtar) baytlar = { anahtar, ver: hazirla(etiket, y.dil, olcu) };
@@ -666,10 +691,14 @@ async function kos(is: IsKaydi, i: Ilerleme): Promise<void> {
       bu.yazim = null;
       i.ucusta = false;
       giden += adet;
-      if (y.dil === 'zpl') bellegeEkle(y, { is: is.id, ...i.son, productId: s.productId, ad: s.ad, fiyat: s.fiyat, eski: s.eski });
-      gonderildi(is, i, adet);
-      Object.assign(i, { asama: 'suruyor', neden: null });
-      yaz(i);
+      i.son.raf = rafAni(s.productId);
+      if (y.dil === 'zpl') bellegeEkle(y, { is: is.id, ...i.son, productId: s.productId, ad: s.ad, fiyat: s.fiyat, eski: s.eski, ...(s.son ? { son: s.son } : {}) });
+      tx((t) => {
+        gonderildi(t, is, i, adet);
+        Object.assign(i, { asama: 'suruyor', neden: null });
+        setSyncState(ETIKET_ILERLEME_KEY, i);
+      });
+      yayinla();
     }
     if (bu.kayip.length) return yaridaBirak(i, false, bu.kayip);
     kapat(is, i, 'bitti');

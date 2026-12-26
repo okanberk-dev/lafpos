@@ -1,8 +1,10 @@
-import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { cevir } from '@shared/dil';
 import { type Etiket, etiketBirimi, etiketTasarrufu } from '@shared/etiket';
 import { DENEME_KODU } from '@shared/etiket-cizim';
-import type { EtiketListesiDTO, EtiketOnizlemeDTO, EtiketOrnegiDTO, EtiketUrunuDTO } from '@shared/etiket-ekrani';
+import type { EskiFiyat, EtiketListesiDTO, EtiketOnizlemeDTO, EtiketOrnegiDTO, EtiketUrunuDTO, RafListesiAdi, RafListesiDTO, RafSayilariDTO, RafUrunuDTO } from '@shared/etiket-ekrani';
+import { alttakiDuruyor, eskiFiyatBul, rafListesi, type RafUrunu } from '@shared/etiket-raf';
 import { type Kurus, paraAyari, paraBicimi } from '@shared/money';
 import { fisDili } from '@shared/profil';
 import { listeFiyatiIndirimli, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
@@ -10,11 +12,13 @@ import { menudenKaldirildi, satistaGorunur } from '@shared/urun-kaynagi';
 import { db, schema } from '../db/client';
 import { kasaProfili } from '../lib/profil';
 import { getSettings } from '../lib/settings';
+import { rafKaydi, rafKayitlari, type RafKayitlari, rafUrunu } from './etiket-raf';
 
 /**
  * Etiket basılacak ürünler ve etiketin içeriği. Etiketteki fiyat her zaman kasanın o anda aldığı fiyattır
- * (`products.price`); eski fiyat yalnız ürünün liste fiyatından ve satış fiyatından büyükse. İstemcinin gönderdiği tutar
- * hiçbir zaman basılmaz, yalnız karşılaştırılır (server/services/etiket-is.ts)
+ * (`products.price`); eski fiyat ürünün liste fiyatından, panel göndermiyorsa son etiketinden gelir (`urunEskisi`), yalnız
+ * satış fiyatından büyükse. İstemcinin gönderdiği tutar hiçbir zaman basılmaz, yalnız karşılaştırılır
+ * (server/services/etiket-is.ts)
  */
 
 type Urun = typeof schema.products.$inferSelect;
@@ -34,7 +38,10 @@ export function etiketUrunleri(ids: readonly string[]): Map<string, Urun | null>
 /** Basılmayan ürünün adı (menüden kaldırılmış olsa da); kaydı yoksa null */
 export const urunAdi = (id: string): string | null => db.select({ ad: schema.products.name }).from(schema.products).where(eq(schema.products.id, id)).get()?.ad ?? null;
 
+/** Panelin (ya da Yönetim › Ürünler'in) liste fiyatı, satış fiyatından büyükse */
 export const eskiFiyat = (p: Pick<Urun, 'price' | 'listPrice'>): number | null => (listeFiyatiIndirimli(p) ? p.listPrice : null);
+/** Üstü çizilecek eski fiyat ve kaynağı; `k` ürünün son etiketleri (`rafKayitlari`) */
+export const urunEskisi = (p: Pick<Urun, 'price' | 'listPrice'>, k: RafKayitlari | undefined): EskiFiyat | null => eskiFiyatBul(rafUrunu(p, k));
 
 /**
  * Etiketin şubenin dilinde kurulan yazıları: indirim tutarı (basılı iki fiyattan; uzundan kısaya) ve mağazanın adı. Hep
@@ -54,17 +61,19 @@ function tasarrufYazilari(eski: Kurus, yeni: Kurus, para: ReturnType<typeof para
   return [uzun, uzun.slice(para.simge.length + para.ara.length)].map((tutar) => cevir(fisDili(kasaProfili()), 'etiket.tasarruf', { tutar }));
 }
 
-/** Ürünün etiketi; `eskiyle`: indirimdeyse üstü çizili eski fiyatıyla */
-export const etiketKur = (p: Urun, eskiyle: boolean): Etiket =>
-  yazilarla({
-    ad: p.name,
-    nitelik: niteliklerOzeti(niteliklerOku(p.attributes)),
-    fiyat: p.price,
-    eskiFiyat: eskiyle ? eskiFiyat(p) : null,
-    birim: etiketBirimi(p.saleUnit),
-    barkod: p.barcode || null,
-    sku: p.sku || null,
-  });
+/** Etiketin üründen gelen parçaları; ayar okumaz (listeler binlerce ürün için kurar) */
+const urunParcalari = (p: Urun, eskiFiyat: number | null) => ({
+  ad: p.name,
+  nitelik: niteliklerOzeti(niteliklerOku(p.attributes)),
+  fiyat: p.price,
+  eskiFiyat,
+  birim: etiketBirimi(p.saleUnit),
+  barkod: p.barcode || null,
+  sku: p.sku || null,
+});
+
+/** Ürünün etiketi; `eskiyle`: indirimdeyse üstü çizili eski fiyatıyla (`eski`: panelinki değilse) */
+export const etiketKur = (p: Urun, eskiyle: boolean, eski = eskiFiyat(p)): Etiket => yazilarla(urunParcalari(p, eskiyle ? eski : null));
 
 /** "Etiketin içeriği" kartının örneği; hiçbir ürünün değildir ve basılmaz (deneme etiketinin barkodu) */
 export function etiketOrnegi(): EtiketOrnegiDTO {
@@ -72,8 +81,9 @@ export function etiketOrnegi(): EtiketOrnegiDTO {
   return { etiket: yazilarla({ ad: cevir(dil, 'etiket.ornek.ad'), nitelik: cevir(dil, 'etiket.ornek.nitelik'), fiyat: 1_104_200, eskiFiyat: 1_299_000, birim: '', barkod: DENEME_KODU, sku: 'ORN-0123' }) };
 }
 
-function urunDTO(p: Urun): EtiketUrunuDTO {
-  const e = etiketKur(p, true);
+function urunDTO(p: Urun, k: RafKayitlari | undefined): EtiketUrunuDTO {
+  const eski = urunEskisi(p, k);
+  const e = urunParcalari(p, null);
   return {
     productId: p.id,
     ad: e.ad,
@@ -81,7 +91,7 @@ function urunDTO(p: Urun): EtiketUrunuDTO {
     barkod: e.barkod,
     sku: e.sku,
     fiyat: e.fiyat,
-    eski: e.eskiFiyat === null ? null : { kaynak: 'panel', tutar: e.eskiFiyat },
+    eski,
     birim: e.birim,
     gizli: p.hidden,
     extSource: p.extSource ?? null,
@@ -105,9 +115,66 @@ export function etiketListesi(o: { kaynak: 'kategori' | 'indirimli'; kategori?: 
     .all()
     .map(({ p }) => p)
     .filter((p) => satistaGorunur(p) && !p.isService && (o.kaynak === 'kategori' || eskiFiyat(p) !== null));
-  return { satirlar: hepsi.slice((o.sayfa - 1) * SAYFA_BOYU, o.sayfa * SAYFA_BOYU).map(urunDTO), toplam: hepsi.length, sayfa: o.sayfa, sayfaBoyu: SAYFA_BOYU };
+  const sayfadaki = hepsi.slice((o.sayfa - 1) * SAYFA_BOYU, o.sayfa * SAYFA_BOYU);
+  const raf = rafKayitlari(sayfadaki.map((p) => p.id));
+  return { satirlar: sayfadaki.map((p) => urunDTO(p, raf.get(p.id))), toplam: hepsi.length, sayfa: o.sayfa, sayfaBoyu: SAYFA_BOYU };
+}
+
+interface RafSatiri {
+  p: Urun;
+  k: RafKayitlari;
+  u: RafUrunu;
+}
+
+/**
+ * Raftaki etiketi eskimiş ya da indirim etiketi olan ürünler, tek sorguyla ve kasadaki sırayla (`etiketListesi` gibi).
+ * Gizli, menüden kaldırılmış, hizmet ve fiyatı 0 olan ürün hiçbir listeye girmez; satırı durur, geri gelince yine görünür
+ */
+function rafSatirlari(): Record<RafListesiAdi, RafSatiri[]> {
+  const [P, K] = [schema.products, schema.categories];
+  const [E, I] = [alias(schema.labelPrints, 'urun_etiketi'), alias(schema.labelPrints, 'indirim_etiketi')];
+  const out: Record<RafListesiAdi, RafSatiri[]> = { degisen: [], rafta: [], biten: [] };
+  const hepsi = db
+    .select({ p: P, urun: E, indirim: I })
+    .from(P)
+    .innerJoin(K, eq(P.categoryId, K.id))
+    .leftJoin(E, and(eq(E.productId, P.id), eq(E.tur, 'urun')))
+    .leftJoin(I, and(eq(I.productId, P.id), eq(I.tur, 'indirim')))
+    .where(and(isNull(P.extRemovedAt), eq(P.hidden, false), eq(P.isService, false), gt(P.price, 0), or(isNotNull(I.productId), ne(E.price, P.price))))
+    .orderBy(asc(K.sort), asc(K.name), asc(P.sort), asc(P.name))
+    .all();
+  for (const { p, urun, indirim } of hepsi) {
+    const k = { urun: rafKaydi(urun), indirim: rafKaydi(indirim) };
+    const u = rafUrunu(p, k);
+    const ad = rafListesi(u);
+    if (ad) out[ad].push({ p, k, u });
+    if (k.indirim) out.rafta.push({ p, k, u });
+  }
+  return out;
+}
+
+export function rafSayilari(): RafSayilariDTO {
+  const { degisen, rafta, biten } = rafSatirlari();
+  return { degisen: degisen.length, rafta: rafta.length, biten: biten.length };
+}
+
+/** Satırın etiketi indirim etiketi varsa odur, yoksa ürün etiketi; yenisinden de o kadar basılması önerilir */
+function rafDTO({ p, k, u }: RafSatiri): RafUrunuDTO {
+  const { fiyat, eski, kopya } = (k.indirim ?? k.urun)!;
+  return { ...urunDTO(p, k), raftaki: { fiyat, eski }, kopya: Math.max(1, kopya), alttaki: alttakiDuruyor(u) };
+}
+
+export function rafListesiDTO(ad: RafListesiAdi, sayfa: number): RafListesiDTO {
+  const hepsi = rafSatirlari()[ad];
+  return { satirlar: hepsi.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU).map(rafDTO), toplam: hepsi.length, sayfa, sayfaBoyu: SAYFA_BOYU };
 }
 
 export function etiketOnizleme(ids: readonly string[]): EtiketOnizlemeDTO {
-  return { etiketler: [...etiketUrunleri(ids)].map(([productId, p]) => ({ productId, urun: p && urunDTO(p), etiket: p && etiketKur(p, true) })) };
+  const raf = rafKayitlari(ids);
+  return {
+    etiketler: [...etiketUrunleri(ids)].map(([productId, p]) => {
+      const urun = p && urunDTO(p, raf.get(productId));
+      return { productId, urun, etiket: p && etiketKur(p, true, urun!.eski?.tutar ?? null) };
+    }),
+  };
 }
