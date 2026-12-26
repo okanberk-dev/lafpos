@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { en, tr } from '@shared/dil';
 import { etiketEn, etiketTr } from '@shared/dil/etiket';
 import { baskiOlcusu, type Etiket, NOKTA_203, NOKTA_300, RULO_HAZIR } from '@shared/etiket';
-import type { AtlananDTO, EtiketAyariDTO, EtiketCihaziDTO, EtiketEkraniDTO, EtiketIsiDTO, EtiketUrunuDTO, EtiketYaziciDurumuDTO } from '@shared/etiket-ekrani';
+import type { AtlananDTO, EtiketAyariDTO, EtiketCihaziDTO, EtiketEkraniDTO, EtiketIsiDTO, EtiketUrunuDTO, EtiketYaziciDurumuDTO, RafUrunuDTO } from '@shared/etiket-ekrani';
 
 /** Etiket bas ekranının kartları ve metinleri: kişinin ne yapacağını söyleyen cümle o kişinin yapabildiği iştir */
 const kok = join(__dirname, '..');
@@ -19,6 +19,7 @@ const { YaziciKarti } = (await yukle('src/components/etiket/YaziciKarti.tsx')) a
 const { EtiketSatirlari, satirinEtiketleri } = (await yukle('src/components/etiket/EtiketSatirlari.tsx')) as { EtiketSatirlari: FC<Record<string, unknown>>; satirinEtiketleri: (s: object, bilgi: object, yanit: boolean | null) => Etiket[] };
 const { EtiketOnizlemesi, EtiketResimleri } = (await yukle('src/components/etiket/EtiketResmi.tsx')) as { EtiketOnizlemesi: FC<Record<string, unknown>>; EtiketResimleri: FC<Record<string, unknown>> };
 const { IcerikKarti, EtiketIcerigi } = (await yukle('src/components/etiket/IcerikKarti.tsx')) as { IcerikKarti: FC<Record<string, unknown>>; EtiketIcerigi: FC<Record<string, unknown>> };
+const { RafDugmeleri, RafIcerigi } = (await yukle('src/components/etiket/RafListesi.tsx')) as { RafDugmeleri: FC<Record<string, unknown>>; RafIcerigi: FC<Record<string, unknown>> };
 const { useDil } = (await yukle('src/lib/dil.ts')) as { useDil: { setState: (s: { dil: string }) => void } };
 
 const ciz = (C: FC<Record<string, unknown>>, p: Record<string, unknown>, client = new QueryClient()) =>
@@ -367,6 +368,62 @@ describe('ürün etiketi ve indirim etiketi', () => {
   });
 });
 
+describe('raftaki etiketler', () => {
+  const RAF: RafUrunuDTO = { productId: 'a', ad: 'Yastık', nitelik: 'Beyaz', fiyat: 90_000, eski: null, birim: '', barkod: '2000000000015', sku: null, gizli: false, extSource: null, extId: null, siteMenuId: null, raftaki: { fiyat: 80_000, eski: 100_000 }, kopya: 3, alttaki: false };
+  const duz = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const icerik = (ad: string, u: Partial<RafUrunuDTO>[] = [{}], o: Record<string, unknown> = {}) => {
+    const satirlar = u.map((x, i) => ({ ...RAF, productId: `u${i}`, ...x }));
+    return ciz(RafIcerigi, { ad, satirlar, toplam: satirlar.length, secili: new Set(satirlar.map((s) => s.productId)), onSecim: () => {}, ...o });
+  };
+
+  it('"Fiyatı değişenler" her zaman var; öbür ikisi yalnız ürünü varken, sayısıyla', () => {
+    const ad = (sayilar: object | undefined) => [...ciz(RafDugmeleri, { sayilar, onAc: () => {} }).matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => duz(m[1]!).trim());
+    expect(ad(undefined)).toEqual(['Fiyatı değişenler']);
+    expect(ad({ degisen: 0, rafta: 0, biten: 0 })).toEqual(['Fiyatı değişenler']);
+    expect(ad({ degisen: 4, rafta: 2, biten: 1 })).toEqual(['Fiyatı değişenler 4', 'İndirim etiketi rafta 2', 'İndirimi bitenler 1']);
+    useDil.setState({ dil: 'en' });
+    expect(ad({ degisen: 4, rafta: 2, biten: 1 })).toEqual(['Prices changed 4', 'Discount labels out 2', 'Sale ended 1']);
+  });
+
+  it('satırda raftaki ve kasadaki fiyat, etiket sayısı yazar; hepsi işaretli gelir', () => {
+    const html = icerik('degisen');
+    expect(duz(html)).toContain('Yastık');
+    expect(duz(html)).toMatch(/Rafta ₺800,00, eski fiyat ₺1\.000,00 Kasada ₺900,00 3 etiket/);
+    expect(html.match(/type="checkbox"[^>]*checked=""/g)).toHaveLength(2);
+    // Üstü çizili fiyatı değişen, satış fiyatı aynı kalan ürün: farkın nerede olduğu görünür
+    expect(duz(icerik('degisen', [{ fiyat: 80_000, eski: { kaynak: 'panel', tutar: 120_000 } }]))).toMatch(/eski fiyat ₺1\.000,00 Kasada ₺800,00, eski fiyat ₺1\.200,00/);
+  });
+
+  it('indirimi biten üründe altında doğru etiket olmayan ayrıca söylenir, öbür listelerde söylenmez', () => {
+    const not = 'Altında doğru fiyatlı ürün etiketi yok';
+    expect(duz(icerik('biten'))).toContain(not);
+    expect(duz(icerik('biten', [{ alttaki: true }]))).not.toContain(not);
+    expect(duz(icerik('degisen'))).not.toContain(not);
+    expect(duz(icerik('rafta'))).not.toContain(not);
+  });
+
+  it('uzun liste parça parça çizilir, sayı bütün listenindir', () => {
+    const html = icerik('degisen', Array.from({ length: 150 }, () => ({})));
+    expect(html.match(/data-raf-urun=/g)).toHaveLength(100);
+    expect(duz(html)).toContain('150 / 150 ürün seçili');
+    expect(duz(html)).toContain('Daha fazla göster');
+  });
+
+  it('boş listede ne olmadığı yazar', () => {
+    expect(duz(icerik('degisen', []))).toContain('Fiyatı değişen ürün yok');
+    expect(duz(icerik('biten', []))).toContain('İndirimi biten ürün yok');
+  });
+
+  it('eski fiyatı son etiketten gelen ürün satırında yazar', () => {
+    const satir = (kaynak: 'son' | 'panel') => {
+      const u = { ...RAF, eski: { kaynak, tutar: 100_000 } };
+      return duz(ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya: 1, eski: null }], bilgi: new Map([['a', { productId: 'a', urun: u, etiket: null }]]), yanit: true, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null, nokta: NOKTA_203 }, onSec: () => {} }));
+    };
+    expect(satir('son')).toContain('Eski fiyat son etiketten');
+    expect(satir('panel')).not.toContain('Eski fiyat son etiketten');
+  });
+});
+
 describe('etiketin içeriği kartı', () => {
   const para = { paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 };
   const AYAR: EtiketAyariDTO = { rulo: '60x40', sag: 0, asagi: 0, ters: false, koyuluk: 'normal', enCok: null, nokta: NOKTA_203, surum: 1 };
@@ -461,6 +518,7 @@ describe('ekranın sözlüğü', () => {
       expect(etiketTr[k]).toContain(tr['etiket.yenile']);
       expect(etiketEn[k]).toContain(en['etiket.yenile']!);
     }
+    for (const d of [etiketTr, etiketEn]) expect(d['etiket.raf.duruyorIpucu']).toContain(d['etiket.raf.duruyor']);
   });
 
   it('açılış betiğine girmez: yalnız ekranın parçaları içe aktarır, ekran gerekince iner', () => {

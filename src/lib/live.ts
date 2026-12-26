@@ -17,7 +17,7 @@ const INVALIDATE: Record<LiveTopic, string[][]> = {
   orders: [['orders'], ['floor']],
   tables: [['floor']],
   kitchen: [['kitchen']],
-  menu: [['bootstrap'], ['stok-defteri', 'liste'], ['etiket', 'liste']],
+  menu: [['bootstrap'], ['stok-defteri', 'liste'], ['etiket', 'liste'], ['etiket', 'raf']],
   cash: [['cash']],
   settings: [['bootstrap'], ['cash'], ['etiket', 'liste'], ['etiket', 'ornek']],
   sync: [['sync']],
@@ -123,6 +123,8 @@ function handleChunk(qc: QueryClient, chunk: string) {
   // Cihaz gün sonu sonucu (belirsiz kaldı, doğrulandı, elle alındı): "gün kapanınca Pavo alacak mı" kararı değişir
   // (açılış verisinin `autoEod`'u), kapanış ekranı bayat kararla açılmasın
   if (e.topic === 'okc' && e.kind === 'okc.eod') qc.invalidateQueries({ queryKey: ['bootstrap'] });
+  // Başka cihazda "Alttaki etiket duruyor" dendi. Baskı işi yarım saniyede bir olay yayar: raf listelerini ekran iş bitince yeniler
+  if (e.topic === 'etiket' && e.kind === 'raf') qc.invalidateQueries({ queryKey: ['etiket', 'raf'] });
   if (e.orderId) qc.invalidateQueries({ queryKey: ['order', e.orderId] });
   // Mağazada bekletilen satış herhangi bir kasada geri çağrılabilir: başka ekranda duran cihazın "Satış"ı da ona dönmez
   if (e.kind === 'order.parked' && e.orderId) ekrandakiSatisiUnut(e.orderId);

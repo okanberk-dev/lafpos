@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { baskiOlcusu, IS_ETIKET_EN_COK, KOPYA_EN_COK } from '@shared/etiket';
-import type { EtiketEkraniDTO, EtiketIsiDTO, EtiketOnizlemeDTO } from '@shared/etiket-ekrani';
+import type { EskiFiyat, EtiketEkraniDTO, EtiketIsiDTO, EtiketOnizlemeDTO, RafListesiAdi, RafSayilariDTO, RafUrunuDTO } from '@shared/etiket-ekrani';
 import { paraAyari } from '@shared/money';
 import { fmtDateTimeYerel } from '@shared/time';
 import type { ProductDTO } from '@shared/types';
@@ -13,6 +13,7 @@ import { EtiketSatirlari, IndirimNotu, satirinEtiketleri, type UrunBilgisi } fro
 import { IcerikKarti } from '@/components/etiket/IcerikKarti';
 import { ETIKET_DURUM_KEY, IsKarti, YarimUyarisi } from '@/components/etiket/IsKarti';
 import { denemeSozu, hazirlikSozu, useEtiketT } from '@/components/etiket/metin';
+import { RafDugmeleri, RafListesi } from '@/components/etiket/RafListesi';
 import { UrunEkle } from '@/components/etiket/UrunEkle';
 import { YaziciKarti } from '@/components/etiket/YaziciKarti';
 import { SatisaDon } from '@/components/SatisaDon';
@@ -25,6 +26,7 @@ import { useBoot } from '@/lib/boot';
 import {
   basilir,
   eskiBasilir,
+  type EtiketSatiri,
   etiketEkle,
   etiketIsiGizli,
   etiketIstegi,
@@ -84,7 +86,8 @@ function soruyaGit(soru: Element | null, block: ScrollLogicalPosition): void {
  * çıkar. Etiketteki fiyat her zaman kasanın o anda aldığı fiyattır: ekran gördüğü fiyatı gönderir, sunucu kendi kaydıyla
  * karşılaştırır ve kendi kaydından basar. Basımı başlayan satırlar listeden düşer, iş kendi kartında sürer; o sırada okutulan
  * ürün sonraki listeyi başlatır. İki etiket var: ürün etiketi ve (yalnız indirimdeki ürüne) indirim etiketi; listede indirimli
- * ürün varsa hangisinin basılacağı bir kez sorulur, önceden yanıtlanmaz. İki girişi var: satış ekranının İşlemler menüsü ve Yönetim › Etiket
+ * ürün varsa hangisinin basılacağı bir kez sorulur, önceden yanıtlanmaz. Raf listeleri (RafListesi) fiyatı değişen, rafta
+ * indirim etiketi olan ve indirimi biten ürünleri gösterir. İki girişi var: satış ekranının İşlemler menüsü ve Yönetim › Etiket
  */
 export default function EtiketPage() {
   const t = useEtiketT();
@@ -97,6 +100,7 @@ export default function EtiketPage() {
   const kapatilan = useKapatilanIs();
   const [gonderiliyor, setGonderiliyor] = useState(false);
   const [yenileniyor, setYenileniyor] = useState(false);
+  const [raf, setRaf] = useState<RafListesiAdi | null>(null);
 
   const durum = useQuery({ queryKey: ETIKET_DURUM_KEY, queryFn: () => get<EtiketEkraniDTO>('/etiket') });
   const ekran = durum.data;
@@ -111,6 +115,15 @@ export default function EtiketPage() {
   });
   const bilgi = useMemo(() => new Map<string, UrunBilgisi>(urunler.data?.etiketler.map((e) => [e.productId, e])), [urunler.data]);
   useEffect(() => indirimliKalmadiysaUnut(bilgi), [satirlar, bilgi, yanit]);
+  // Raftaki etiketler: fiyat değişince (canlı `menu`), baskı durunca ya da bitince ve yazıcının belleği silinince yenilenir.
+  // Listedeki ürünler de: üstü çizili eski fiyat son etiketten gelebilir
+  const raftakiler = useQuery({ queryKey: ['etiket', 'raf', 'sayi'], queryFn: () => get<RafSayilariDTO>('/etiket/raf') });
+  const isHali = ekran?.is && [ekran.is.id, ekran.is.asama, ekran.is.silinen.length].join(' ');
+  const oncekiHal = useRef(isHali);
+  useEffect(() => {
+    if (oncekiHal.current !== undefined && oncekiHal.current !== isHali) for (const k of ['raf', 'liste']) void qc.invalidateQueries({ queryKey: ['etiket', k] });
+    oncekiHal.current = isHali;
+  }, [isHali, qc]);
 
   // Okutma: pencere açıkken ürün eklenmez (kasiyer pencereye bakıyor), kısa bir sözle söylenir
   const okut = async (kod: string) => {
@@ -197,7 +210,11 @@ export default function EtiketPage() {
   const isId = ekran?.is?.id;
   const kabul = (id: string) => {
     const bizim = etiketIstegiKabul(id);
-    if (bizim) setGosterilecek(id);
+    if (bizim) {
+      setGosterilecek(id);
+      // Raf listesinden basıldıysa pencere kapanır, iş kartı görünür
+      setRaf(null);
+    }
     return bizim;
   };
   /** Araya başka cihazın işi girdiyse ekrandaki iş bizimki değildir: istek kimliğiyle sorulur */
@@ -271,28 +288,28 @@ export default function EtiketPage() {
   const ayarlar = can('ayar.yonet');
   const hazirlik = hazirlikSozu(yazici, ayarlar);
   // Neden, giderileceği yere götürür: uzun listede o yer ekranın dışındadır
-  const engeller: [boolean, string, RefObject<HTMLDivElement | null>?][] = [
+  const yaziciEngelleri: [boolean, string, RefObject<HTMLDivElement | null>?][] = [
     [isAcik, t('etiket.once.is'), isAlani],
     [yazici.yarim, t('etiket.yazici.yarim'), isAlani],
     [is?.asama === 'yarida', t('etiket.once.yarida'), isAlani],
     [!yazici.bagli, t('etiket.once.yazici'), yaziciAlani],
     [!!yazici.deneme, yazici.deneme ? t(denemeSozu(yazici.deneme, ayarlar)) : '', yaziciAlani],
     [!!hazirlik, hazirlik ? t(hazirlik) : '', yaziciAlani],
+  ];
+  const yaziciEngeli = yaziciEngelleri.find(([var_]) => var_);
+  const listeEngelleri: typeof yaziciEngelleri = [
     [soruBekliyor, t('etiket.once.soru'), soruAlani],
     [n > IS_ETIKET_EN_COK, t('etiket.once.cok', { n: IS_ETIKET_EN_COK })],
   ];
-  const engel = engeller.find(([var_]) => var_);
+  const engel = yaziciEngeli ?? listeEngelleri.find(([var_]) => var_);
   const gotur = (alan: RefObject<HTMLDivElement | null>) => {
     if (alan === soruAlani) soruyaGit(alan.current, 'start');
     else gorunureGetir(alan.current, 'start');
     alan.current?.focus({ preventScroll: true });
   };
 
-  const bas = async () => {
-    const giden = satirlar.map((s) => {
-      const u = bilgi.get(s.productId)?.urun;
-      return { productId: s.productId, kopya: s.kopya, fiyat: u?.fiyat ?? 0, eski: eskiBasilir(s, u, yanit) ? u!.eski : null };
-    });
+  /** `dusecek`: iş başlayınca basılacaklar listesinden çıkacak satırlar */
+  const gonder = async (giden: (Pick<EtiketSatiri, 'productId' | 'kopya'> & { fiyat: number; eski: EskiFiyat | null })[], dusecek: typeof giden) => {
     const govde = JSON.stringify([ayar.surum, giden]);
     setGonderiliyor(true);
     // Sonucu bilinmeyen istek (ağ, sunucu hatası) bırakılmaz: sonraki basışta sunucuya sorulur
@@ -300,7 +317,7 @@ export default function EtiketPage() {
     try {
       // Önceki isteğin yanıtı gelmediyse önce o sorulur: iş sunucuda başladıysa bu listenin ürünleri zaten basılıyor
       if (await yanitsiziSor()) return;
-      const id = etiketIstegi(govde, giden);
+      const id = etiketIstegi(govde, dusecek);
       gitti = true;
       const yeni = await post<EtiketIsiDTO>('/etiket/is', { id, ruloSurumu: ayar.surum, satirlar: giden });
       kabul(id);
@@ -309,12 +326,22 @@ export default function EtiketPage() {
       if (gitti && e instanceof ApiError && e.status >= 400 && e.status < 500) etiketIstegiBirak();
       if (e instanceof ApiError && (e.code === 'fiyat_degisti' || e.code === 'rulo_degisti')) toast.warn(errorMessage(e));
       else toast.err(`${t('etiket.basilamadi')}. ${errorMessage(e)}`);
+      void qc.invalidateQueries({ queryKey: ['etiket', 'raf'] });
       await qc.invalidateQueries({ queryKey: ['etiket', 'liste'] });
     } finally {
       setGonderiliyor(false);
       void qc.invalidateQueries({ queryKey: ETIKET_DURUM_KEY });
     }
   };
+  const bas = () => {
+    const giden = satirlar.map((s) => {
+      const u = bilgi.get(s.productId)?.urun;
+      return { productId: s.productId, kopya: s.kopya, fiyat: u?.fiyat ?? 0, eski: eskiBasilir(s, u, yanit) ? u!.eski : null };
+    });
+    return gonder(giden, giden);
+  };
+  // İndirimi bitenlerin ürün etiketi, raftaki indirim etiketi kadar: basılacaklar listesine dokunmadan
+  const bitenleriBas = (urunler: RafUrunuDTO[]) => gonder(urunler.map(({ productId, kopya, fiyat }) => ({ productId, kopya, fiyat, eski: null })), []);
 
   const gorunenUrun = kayit?.urun;
   const indirimNotu = basilir(gorunenUrun) && !gorunenUrun.eski ? <IndirimNotu u={gorunenUrun} fiyatVerir={can('menu.yonet')} /> : undefined;
@@ -364,7 +391,10 @@ export default function EtiketPage() {
               </div>
             )}
             {!ekran.gunAcik && !!boot.integrations.menuYenile && <Notice tone="warn">{t('etiket.gunKapali')}</Notice>}
-            <UrunEkle onEkle={ekle} onKod={(kod) => void okut(kod)} onToplu={() => setTopluEklendi(true)} />
+            <UrunEkle onEkle={ekle} onKod={(kod) => void okut(kod)} onToplu={() => setTopluEklendi(true)}>
+              <RafDugmeleri sayilar={raftakiler.data} onAc={setRaf} />
+            </UrunEkle>
+            {raf && <RafListesi key={raf} ad={raf} onKapat={() => setRaf(null)} onToplu={() => setTopluEklendi(true)} onBas={bitenleriBas} basEngeli={gonderiliyor ? null : (yaziciEngeli?.[1] ?? null)} />}
             {!!boot.integrations.menuYenile && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
                 <Button size="lg" icon={<RefreshCw className="size-4" />} loading={yenileniyor} onClick={() => void yenile()}>

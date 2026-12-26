@@ -88,6 +88,7 @@ const Satir = memo(function Satir({ s, bilgi, yanit, turSecilir, secik, olcu, on
                   {u.birim && ` ${u.birim}`}
                 </span>
                 {eskiyle && <s className="text-muted">{tl(u.eski!.tutar)}</s>}
+                {eskiyle && u.eski!.kaynak === 'son' && <span className="text-xs text-muted">{t('etiket.liste.eskiSon')}</span>}
                 {u.gizli && <Badge>{t('etiket.liste.gizli')}</Badge>}
               </span>
             )}

@@ -85,6 +85,13 @@ export function etiketleriTamamla(yeni: readonly EtiketSatiri[]): number | null 
   return degisen.length;
 }
 
+/** Bir işe sığan ilk ürünler, listenin başından kesintisiz: raf listesi açılınca bunlar seçili gelir */
+export function siganlar<T extends { kopya: number }>(urunler: readonly T[]): T[] {
+  let toplam = 0;
+  const tasan = urunler.findIndex((u) => (toplam += u.kopya) > IS_ETIKET_EN_COK);
+  return urunler.slice(0, tasan < 0 ? undefined : tasan);
+}
+
 export const etiketKopyasi = (productId: string, kopya: number) => koy({ satirlar: al().satirlar.map((s) => (s.productId === productId ? { ...s, kopya: kopyaSiniri(kopya) } : s)) });
 export const etiketEskisi = (productId: string, eski: boolean) => koy({ satirlar: al().satirlar.map((s) => (s.productId === productId ? { ...s, eski } : s)) });
 export const etiketCikar = (productId: string) => satirlariKoy(al().satirlar.filter((s) => s.productId !== productId));
@@ -121,7 +128,8 @@ export const yanitsizEtiketIstegi = (): string | null => bekleyen?.id ?? null;
 /** Sunucudaki iş yanıtı beklenen istekse satırları listeden düşer */
 export function etiketIstegiKabul(isId: string): boolean {
   if (bekleyen?.id !== isId) return false;
-  etiketGonderildi(bekleyen.satirlar);
+  // Raf listesinden doğrudan basılan ürünler basılacaklar listesinden gelmez: o liste olduğu gibi kalır
+  if (bekleyen.satirlar.length) etiketGonderildi(bekleyen.satirlar);
   bekleyen = null;
   return true;
 }

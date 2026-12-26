@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { EtiketListesiDTO, EtiketUrunuDTO } from '@shared/etiket-ekrani';
 import { IS_ETIKET_EN_COK } from '@shared/etiket';
 import type { ProductDTO } from '@shared/types';
@@ -17,8 +17,8 @@ import { useEtiketT } from './metin';
 
 type Sonuc = { q: string; products: ProductDTO[]; similarFrom?: number; hata?: boolean };
 
-/** Listeye ürün ekleme: arama kutusu (ad ya da barkod), indirimdekiler ve kategori (`onToplu`: toplu eklendi). Okuyucu bütün ekranda çalışır */
-export function UrunEkle({ onEkle, onKod, onToplu }: { onEkle: (productId: string) => void; onKod: (kod: string) => void; onToplu: () => void }) {
+/** Listeye ürün ekleme: arama kutusu (ad ya da barkod), indirimdekiler ve kategori (`onToplu`: toplu eklendi), raf listelerinin düğmeleri (`children`). Okuyucu bütün ekranda çalışır */
+export function UrunEkle({ onEkle, onKod, onToplu, children }: { onEkle: (productId: string) => void; onKod: (kod: string) => void; onToplu: () => void; children?: ReactNode }) {
   const t = useEtiketT();
   const [ara, setAra] = useState('');
   const [sonuc, setSonuc] = useState<Sonuc | null>(null);
@@ -129,6 +129,7 @@ export function UrunEkle({ onEkle, onKod, onToplu }: { onEkle: (productId: strin
           <Button size="lg" disabled={yukleniyor} onClick={() => setKategoriler(true)}>
             {t('etiket.ekle.kategori')}
           </Button>
+          {children}
         </div>
       </div>
       <Modal open={kategoriler} onClose={() => setKategoriler(false)} title={t('etiket.ekle.kategoriSec')}>

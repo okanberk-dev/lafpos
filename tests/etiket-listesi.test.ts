@@ -19,6 +19,7 @@ import {
   etiketListesiniTemizle,
   etiketYaniti,
   indirimliKalmadiysaUnut,
+  siganlar,
   turuSecilir,
   useEtiketListesi,
   useKapatilanIs,
@@ -179,6 +180,23 @@ describe('etiket listesi', () => {
     expect(yanitsizEtiketIstegi()).toBeNull();
     expect(etiketIstegiKabul(id)).toBe(false);
     expect(etiketIstegi('govde', giden)).not.toBe(id);
+  });
+
+  it('raf listesinden doğrudan basılan ürünler basılacaklar listesini ve yanıtını bozmaz', () => {
+    etiketEkle('a');
+    etiketYaniti(true);
+    const id = etiketIstegi('raf', []);
+    expect(etiketIstegiKabul(id)).toBe(true);
+    expect([satirlar(), al().yanit, yanitsizEtiketIstegi()]).toEqual([[['a', 1]], true, null]);
+  });
+
+  it('raf listesinde bir işe sığan ilk ürünler seçili gelir', () => {
+    const u = (kopya: number) => ({ kopya });
+    expect(siganlar([])).toEqual([]);
+    expect(siganlar([u(1), u(3)])).toEqual([u(1), u(3)]);
+    // Sığmayanda durulur: seçim listenin başından kesintisiz
+    expect(siganlar([u(IS_ETIKET_EN_COK - 1), u(2), u(1)])).toEqual([u(IS_ETIKET_EN_COK - 1)]);
+    expect(siganlar(Array.from({ length: IS_ETIKET_EN_COK + 5 }, () => u(1)))).toHaveLength(IS_ETIKET_EN_COK);
   });
 
   it('istek reddedilince, liste değişince ve temizlenince kimlik yeniden kullanılmaz', () => {
