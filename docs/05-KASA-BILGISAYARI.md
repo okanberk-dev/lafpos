@@ -601,7 +601,8 @@ değil. Zebra'nın ZPL konuşan 203 ve 300 dpi modellerinin hepsi tanınır (ZD,
   Stok kodu barkodun rakamlarının yanına yazılır: rakamlar onun için küçülmez, sığmazsa düşer. Barkodu olmayan üründe
   ayara bakılmadan tek başına yazar (kasada elle yazılabilen odur). İndirim tutarı eski fiyatın satırındadır ve iki
   yazısından ("₺1.948 indirim", "1.948 indirim") sığanı basılır; dar etikette yüzde kapatılınca yer açılır. Mağaza adı en
-  üstte 2,3 mm'dir ve yalnız artan yere yazılır: fiyatı küçültecek, adı kısaltacak ya da başka satırı düşürecekse basılmaz.
+  üstte 2,3 mm'dir; satıra sığmıyorsa ya da onun için fiyat eşiğinin altına inecek, ad kısalacak ya da renk ve ebat
+  düşecekse basılmaz (fiyat eşiğine kadar küçülebilir).
   Yüzde ve tutar etikette yazan iki fiyattan çıkar; yuvarlama yüzünden tutmayan tutar yazılmaz. Etiketin metinlerini
   sunucu şubenin dilinde kurar (`etiketKur`), ekran çevirmez. Kartın resmi seçili üründür; indirim etiketi için ürün
   indirimde değilse sunucunun örneğidir (`GET /api/etiket/yazici/ornek`). Yalnız varsayılandan farklı olan saklanır
