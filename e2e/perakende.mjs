@@ -5880,13 +5880,38 @@ async function fiyatsizAkisi(browser, server, a, failures, denetle) {
       await page.getByText(m.satir, { exact: true }).waitFor({ timeout: 5000 });
       if (await page.getByRole('dialog').count()) failures.push(`${where}: fiyatsız satır dururken ödeme penceresi açıldı`);
       await tara('eski-satir');
-      await a.call('mudur', 'POST', `/orders/${satis.id}/items/${eskiId}/void`, { reason: 'Fiyat girilecek' });
-      await until(async () => (await page.locator(`[data-satir="${eskiId}"]`).count()) === 0, 8000, 'silinen satır ekrandan gitmedi');
+      await page.getByText(m.satir, { exact: true }).waitFor({ state: 'detached', timeout: 15_000 });
+
+      adim = 'istek yoldayken Ödeme al';
+      const od = page.getByRole('dialog', { name: dil === 'en' ? /^Payment · / : /^Ödeme · / });
+      // Yastığın adedi yolda bekletilir; "Ödeme al" o sırada basılır, fiyatsız satır da o sırada silinir
+      let birak;
+      const kapi = new Promise((r) => (birak = r));
+      const adetYolu = `**/api/orders/${satis.id}/items/*/adet`;
+      let yolda = 0;
+      await page.route(adetYolu, async (route) => {
+        yolda++;
+        await kapi;
+        await route.continue();
+      });
+      try {
+        await page.getByRole('button', { name: `${dil === 'en' ? 'Increase' : 'Artır'}: Cotton Pillow`, exact: true }).click({ timeout: 5000 });
+        await until(async () => yolda === 1, 5000, 'adet isteği gitmedi');
+        await odemeAl.click({ timeout: 5000 });
+        await page.waitForTimeout(300);
+        if ((await od.count()) || (await page.getByText(m.satir, { exact: true }).count())) failures.push(`${where}: istek yoldayken basılan "Ödeme al" beklemedi`);
+        await a.call('mudur', 'POST', `/orders/${satis.id}/items/${eskiId}/void`, { reason: 'Fiyat girilecek' });
+        birak();
+        // İstek bitince pencere kendiliğinden açılır: satırların son hâline bakılır, silinen fiyatsız satır tutmaz
+        await od.waitFor({ timeout: 5000 });
+        if (await page.getByText(m.satir, { exact: true }).count()) failures.push(`${where}: silinmiş fiyatsız satır için uyarı çıktı`);
+      } finally {
+        birak();
+        await page.unroute(adetYolu);
+      }
 
       adim = 'ödeme';
-      const toplam = 7 * 189_000 + (plaka + 1) * 45_000 + 2 * 116_000;
-      await odemeAl.click({ timeout: 8000 });
-      const od = page.getByRole('dialog', { name: dil === 'en' ? /^Payment · / : /^Ödeme · / });
+      const toplam = 8 * 189_000 + (plaka + 1) * 45_000 + 2 * 116_000;
       await od.getByRole('button', { name: /M-Pesa/ }).first().click({ timeout: 5000 });
       const kod = od.getByRole('textbox', { name: /M-Pesa/ });
       await until(() => kod.evaluate((el) => el === document.activeElement), 3000, 'odak M-Pesa kodu alanına gelmedi');

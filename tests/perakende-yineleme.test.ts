@@ -298,7 +298,12 @@ describe('satış ekranı (src/pages/order/perakende)', () => {
     expect(ekran).toContain('const istekYolda = bekleyen > 0 || yolda > 0;');
     expect(ekran).toContain('<Button size="lg" variant="ink" block loading={odemeBekliyor && istekYolda} disabled={REMOTE || !odemeAlir || kalan <= 0} onClick={odemeyeGec}>');
     // Pencere yalnız istekler bitince; başka pencere açıksa ya da satış kilitlendiyse açılmaz; en çok 5 sn beklenir
-    expect(ekran).toMatch(/if \(!odemeBekliyor \|\| istekYolda\) return;\s*setOdemeBekliyor\(false\);\s*if \(odemeAcilir\) setPencere\('odeme'\);/);
+    // İstekler bitince, o anki satışın satırlarına bakılır: fiyatsız satır yoksa pencere açılır, varsa söylenir ve açılmaz (0.122.0)
+    expect(ekran).toMatch(/if \(!odemeBekliyor \|\| istekYolda\) return;\s*setOdemeBekliyor\(false\);\s*if \(!odemeAcilir\) return;\s*(?:\/\/[^\n]*\s*)?const fiyatsiz = order && fiyatsizSatir\(order\);\s*if \(fiyatsiz\) \{[^}]*\{[^}]*\}[^}]*return;\s*\}\s*setPencere\('odeme'\);/);
+    expect(ekran).toContain('}, [odemeBekliyor, istekYolda, odemeAcilir, taslak, order, t]);');
+    // Pencereyi başka yerden yalnız alınmış ödemeleri gösteren menü satırı açar
+    expect(ekran.match(/setPencere\('odeme'\)/g)).toHaveLength(2);
+    expect(ekran).toMatch(/\{ key: 'odemeler', [^\n]*run: \(\) => setPencere\('odeme'\), show: odemeGirisi \}/);
     expect(ekran).toContain('const odemeAcilir = !!order && acik && !kilitli && order.total > order.paid && !satir && pencere === null;');
     expect(ekran).toContain('const ODEME_BEKLER_MS = 5000;');
     expect(ekran).toMatch(/if \(!\(await istek\)\) odemeVazgec\(\);/);
