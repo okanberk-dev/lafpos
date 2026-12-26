@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
-import { type BaskiOlcusu, baskiOlcusu, type Etiket, etiketTuru, RULO_HAZIR } from '@shared/etiket';
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type BaskiOlcusu, baskiOlcusu, type Etiket, etiketTuru } from '@shared/etiket';
 import { ayarTasiyor, DUSENLER, etiketCiz, etiketYerlesimi, rasterAyarla } from '@shared/etiket-cizim';
 import type { EtiketAyariDTO } from '@shared/etiket-ekrani';
 import { Card, Notice } from '@/components/ui/misc';
@@ -17,6 +17,9 @@ export function onizlemeNotlari(etiketler: readonly Etiket[], olcu: BaskiOlcusu,
 }
 
 const turAdi = (e: Etiket): EtiketAnahtari => `etiket.tur.${etiketTuru(e)}`;
+
+/** Boyu eninden uzun etiket ekrana sığsın diye daralır; öbürlerinin en büyük eni (26rem) sınıftadır */
+export const resimEni = (en: number, boy: number): CSSProperties | undefined => (boy > en ? { maxWidth: `${Math.round((260 * en) / boy) / 10}rem` } : undefined);
 
 /** Etiketin resmi: yazıcıya giden görüntünün aynısı (shared/etiket-cizim.ts), kaydırma ve ters baskı da uygulanmış */
 function EtiketTuvali({ etiket, ayar }: { etiket: Etiket; ayar: EtiketAyariDTO }) {
@@ -44,7 +47,7 @@ function EtiketTuvali({ etiket, ayar }: { etiket: Etiket; ayar: EtiketAyariDTO }
   }, [raster]);
 
   // Oran baştan belli: resim çizilince altındakiler kaymaz
-  return <canvas ref={tuval} width={raster.width} height={raster.height} role="img" aria-label={t('etiket.onizleme.resim', { ad: etiket.ad, tur: t(turAdi(etiket)) })} data-etiket-onizleme={etiketTuru(etiket)} className="mx-auto block h-auto w-full max-w-[26rem] rounded-md bg-white" />;
+  return <canvas ref={tuval} width={raster.width} height={raster.height} role="img" aria-label={t('etiket.onizleme.resim', { ad: etiket.ad, tur: t(turAdi(etiket)) })} data-etiket-onizleme={etiketTuru(etiket)} style={resimEni(raster.width, raster.height)} className="mx-auto block h-auto w-full max-w-[26rem] rounded-md bg-white" />;
 }
 
 /** Basılacak etiketin resmi, adıyla; hangi etiketin basılacağı sorulurken indirimdeki ürünün iki etiketi alt alta. `adsiz`: tek etiketin adı kartın başlığında */
@@ -65,7 +68,7 @@ export function EtiketResimleri({ etiketler, ayar, adsiz = false }: { etiketler:
 /** Geniş ekranda listenin yanındaki önizleme; dar ekranda resim seçili satırın içindedir (EtiketSatirlari.tsx). `not_`: resmin altındaki satır */
 export function EtiketOnizlemesi({ etiketler, ayar, not_ }: { etiketler: readonly Etiket[]; ayar: EtiketAyariDTO; not_?: ReactNode }) {
   const t = useEtiketT();
-  const rulo = RULO_HAZIR[ayar.rulo];
+  const { rulo } = baskiOlcusu(ayar);
   const notlar = useMemo(() => onizlemeNotlari(etiketler, baskiOlcusu(ayar), t), [etiketler, ayar, t]);
   const [ilk, ikinci] = etiketler;
   return (

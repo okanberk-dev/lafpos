@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { IS_ETIKET_EN_COK, KOPYA_EN_COK, RULO_HAZIR, type RuloBoyu } from '@shared/etiket';
+import { IS_ETIKET_EN_COK, KOPYA_EN_COK } from '@shared/etiket';
 import { KOYULUKLAR } from '@shared/etiket-dil';
 import { DENEME_YANITLARI, KAYDIRMA_ADIMI, KAYDIRMA_EN_COK } from '@shared/etiket-ekrani';
 import { type AppEnv, requirePermission } from '../lib/auth';
@@ -84,7 +84,6 @@ etiketRoutes.post('/yazici/acildi', (c) => {
   return c.json(etiketEkrani());
 });
 
-const RULOLAR = Object.keys(RULO_HAZIR) as [RuloBoyu, ...RuloBoyu[]];
 /** Etikette açılıp kapanan parçalar (shared/etiket.ts `ETIKET_ALANLARI`). Tanınmayan parça 422: ad, fiyat ve eski fiyat kapatılamaz */
 const parca = z.boolean().optional();
 const urunParcalari = { nitelik: parca, sku: parca, magaza: parca };
@@ -97,7 +96,8 @@ etiketRoutes.patch('/yazici', async (c) => {
     z.object({
       cihaz: z.string().min(1).max(600).nullable().optional(),
       onay: z.boolean().optional(),
-      rulo: z.enum(RULOLAR).optional(),
+      // Hazır boy ya da mağazanın kendi yazdığı; `etiketYaziciAyarla` denetler, aralığı söyler (`etiket_boyu`)
+      rulo: z.string().max(40).optional(),
       sag: kaydirma.optional(),
       asagi: kaydirma.optional(),
       ters: z.boolean().optional(),

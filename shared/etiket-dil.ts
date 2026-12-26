@@ -74,11 +74,20 @@ const zplSifirla = ({ nokta, ustSifir }: Pick<BaskiIstegi, 'nokta' | 'ustSifir'>
 /** Ölçü görüntüden gelir: dar kafalı yazıcıda etiket rulodan dardır */
 const zplOlcu = (r: Raster) => `^PW${r.width}^LL${r.height}^MNY`;
 
-/** ZPL etiketi. ^GFA'da 1 siyahtır; görüntü onaltılık yazılır */
+/** Bir ^GFA komutunun alabildiği en çok bayt */
+const GFA_EN_COK = 99_999;
+
+/** ZPL etiketi. ^GFA'da 1 siyahtır; görüntü onaltılık yazılır. Tek komuta sığmayan görüntü aynı etikette alt alta bantlarla gider */
 export function zplEtiket(r: Raster, b: BaskiIstegi): Uint8Array {
   const satir = denetle(r, b.kopya);
-  const hex = Array.from(r.bits, (x) => x.toString(16).toUpperCase().padStart(2, '0')).join('');
-  return ascii(`^XA${zplSifirla(b)}${zplOlcu(r)}^MD${ZPL_KOYULUK[b.koyuluk]}^FO0,0,0^GFA,${r.bits.length},${r.bits.length},${satir},${hex}^FS^PQ${b.kopya}^XZ`);
+  const bantBoyu = Math.floor(GFA_EN_COK / satir);
+  let bantlar = '';
+  for (let y = 0; y < r.height; y += bantBoyu) {
+    const bant = r.bits.subarray(y * satir, (y + bantBoyu) * satir);
+    const hex = Array.from(bant, (x) => x.toString(16).toUpperCase().padStart(2, '0')).join('');
+    bantlar += `^FO0,${y},0^GFA,${bant.length},${bant.length},${satir},${hex}^FS`;
+  }
+  return ascii(`^XA${zplSifirla(b)}${zplOlcu(r)}^MD${ZPL_KOYULUK[b.koyuluk]}${bantlar}^PQ${b.kopya}^XZ`);
 }
 
 export const etiketBaytlari = (dil: EtiketDili, r: Raster, b: BaskiIstegi): Uint8Array => (dil === 'tspl' ? tsplEtiket(r, b) : zplEtiket(r, b));

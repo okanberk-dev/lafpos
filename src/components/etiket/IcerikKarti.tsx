@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { alanAcik, baskiOlcusu, type Etiket, ETIKET_ALANLARI, type EtiketAlani, etiketTuru, type EtiketTuru, RULO_HAZIR } from '@shared/etiket';
+import { alanAcik, baskiOlcusu, type Etiket, ETIKET_ALANLARI, type EtiketAlani, etiketTuru, type EtiketTuru } from '@shared/etiket';
 import type { EtiketEkraniDTO, EtiketOrnegiDTO } from '@shared/etiket-ekrani';
 import { Segmented, Toggle } from '@/components/ui/Field';
 import { Badge, Card, ErrorState, Notice } from '@/components/ui/misc';
 import { errorMessage, get, patch } from '@/lib/api';
 import { toast } from '@/lib/toast';
-import { EtiketResimleri, onizlemeNotlari } from './EtiketResmi';
+import { EtiketResimleri, onizlemeNotlari, resimEni } from './EtiketResmi';
 import type { UrunBilgisi } from './EtiketSatirlari';
 import { ETIKET_DURUM_KEY } from './IsKarti';
 import { useEtiketT } from './metin';
@@ -69,7 +69,7 @@ export function EtiketIcerigi({ ekran, secili, ilk = 'urun' }: { ekran: EtiketEk
     }
   };
 
-  const rulo = RULO_HAZIR[ayar.rulo];
+  const { rulo } = baskiOlcusu(ayar);
   return (
     <div className="space-y-4 px-5 pb-5 pt-1">
       <Segmented<EtiketTuru> label={t('etiket.icerik.hangi')} value={tur} onChange={setTur} options={TURLER.map((value) => ({ value, label: t(`etiket.tur.${value}`) }))} />
@@ -88,7 +88,7 @@ export function EtiketIcerigi({ ekran, secili, ilk = 'urun' }: { ekran: EtiketEk
           ) : (
             // Örnek gelene dek yeri ayrılır: altındaki anahtarlar kaymaz
             <div className="rounded-xl bg-[var(--k-well)] p-4">
-              <div className="mx-auto w-full max-w-[26rem]" style={{ aspectRatio: `${rulo.en} / ${rulo.boy}` }} />
+              <div className="mx-auto w-full max-w-[26rem]" style={{ aspectRatio: `${rulo.en} / ${rulo.boy}`, ...resimEni(rulo.en, rulo.boy) }} />
             </div>
           )}
         </div>

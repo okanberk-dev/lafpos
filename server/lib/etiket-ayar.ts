@@ -1,5 +1,5 @@
 import { KOYULUKLAR, type EtiketDili, type Koyuluk } from '@shared/etiket-dil';
-import { type BaskiOlcusu, baskiOlcusu, type EtiketAlanlari, type EtiketDpi, farkliAlanlar, noktaMm, RULO_HAZIR, type RuloBoyu, VARSAYILAN_RULO } from '@shared/etiket';
+import { type BaskiOlcusu, baskiOlcusu, type EtiketAlanlari, type EtiketDpi, farkliAlanlar, noktaMm, type RuloBoyu, ruloOlcusu, VARSAYILAN_RULO } from '@shared/etiket';
 import { dpmDpi, kafaEni } from '@shared/etiket-yazici';
 import type { UsbYazici } from './etiket-kopru';
 import { getSyncState, setSyncState } from './settings';
@@ -75,8 +75,8 @@ const VARSAYILAN: EtiketYaziciKaydi = { secili: null, rulo: VARSAYILAN_RULO, sag
 
 export function etiketAyari(): EtiketYaziciKaydi {
   const k = { ...VARSAYILAN, ...getSyncState<Partial<EtiketYaziciKaydi>>(ETIKET_YAZICI_KEY) };
-  // Daha yeni bir sürümün yazdığı ölçü, koyuluk ya da etiket parçası bu sürümde yoksa varsayılan
-  return { ...k, rulo: k.rulo in RULO_HAZIR ? k.rulo : VARSAYILAN_RULO, koyuluk: KOYULUKLAR.includes(k.koyuluk) ? k.koyuluk : 'normal', alanlar: farkliAlanlar(k.alanlar) };
+  // Okunamayan ya da daha yeni bir sürümün yazdığı ölçü, koyuluk ya da etiket parçası bu sürümde yoksa varsayılan
+  return { ...k, rulo: ruloOlcusu(k.rulo) ? k.rulo : VARSAYILAN_RULO, koyuluk: KOYULUKLAR.includes(k.koyuluk) ? k.koyuluk : 'normal', alanlar: farkliAlanlar(k.alanlar) };
 }
 
 /** Yazıcının basılabilen çözünürlüğü: kendi söylediği, yoksa kişinin yanıtı, o da yoksa adları. null: bilinmiyor ya da basılamıyor */
