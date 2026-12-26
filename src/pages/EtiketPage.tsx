@@ -36,6 +36,7 @@ import {
   etiketSec,
   etiketYaniti,
   indirimliKalmadiysaUnut,
+  sorulur,
   useEtiketListesi,
   useKapatilanIs,
   yanitsizEtiketIstegi,
@@ -86,7 +87,8 @@ function soruyaGit(soru: Element | null, block: ScrollLogicalPosition): void {
  * çıkar. Etiketteki fiyat her zaman kasanın o anda aldığı fiyattır: ekran gördüğü fiyatı gönderir, sunucu kendi kaydıyla
  * karşılaştırır ve kendi kaydından basar. Basımı başlayan satırlar listeden düşer, iş kendi kartında sürer; o sırada okutulan
  * ürün sonraki listeyi başlatır. İki etiket var: ürün etiketi ve (yalnız indirimdeki ürüne) indirim etiketi; listede indirimli
- * ürün varsa hangisinin basılacağı bir kez sorulur, önceden yanıtlanmaz. Raf listeleri (RafListesi) fiyatı değişen, rafta
+ * ürün varsa hangisinin basılacağı bir kez sorulur, önceden yanıtlanmaz (eski fiyatı son etiketinden gelen ürün soruya girmez,
+ * satırından seçilir). Raf listeleri (RafListesi) fiyatı değişen, rafta
  * indirim etiketi olan ve indirimi biten ürünleri gösterir. İki girişi var: satış ekranının İşlemler menüsü ve Yönetim › Etiket
  */
 export default function EtiketPage() {
@@ -115,10 +117,10 @@ export default function EtiketPage() {
   });
   const bilgi = useMemo(() => new Map<string, UrunBilgisi>(urunler.data?.etiketler.map((e) => [e.productId, e])), [urunler.data]);
   useEffect(() => indirimliKalmadiysaUnut(bilgi), [satirlar, bilgi, yanit]);
-  // Raftaki etiketler: fiyat değişince (canlı `menu`), baskı durunca ya da bitince ve yazıcının belleği silinince yenilenir.
+  // Raftaki etiketler: fiyat değişince (canlı `menu`), baskı durunca ya da bitince, yazıcının belleği silinince ve yazıcı kapanınca yenilenir.
   // Listedeki ürünler de: üstü çizili eski fiyat son etiketten gelebilir
   const raftakiler = useQuery({ queryKey: ['etiket', 'raf', 'sayi'], queryFn: () => get<RafSayilariDTO>('/etiket/raf') });
-  const isHali = ekran?.is && [ekran.is.id, ekran.is.asama, ekran.is.silinen.length].join(' ');
+  const isHali = ekran?.is && [ekran.is.id, ekran.is.asama, ekran.is.silinen.length, ekran.is.bilinmeyen.length].join(' ');
   const oncekiHal = useRef(isHali);
   useEffect(() => {
     if (oncekiHal.current !== undefined && oncekiHal.current !== isHali) for (const k of ['raf', 'liste']) void qc.invalidateQueries({ queryKey: ['etiket', k] });
@@ -280,8 +282,11 @@ export default function EtiketPage() {
   const { yazici, ayar, is } = ekran;
   const basilacak = satirlar.filter((s) => basilir(bilgi.get(s.productId)?.urun));
   const n = basilacak.reduce((x, s) => x + s.kopya, 0);
-  const indirimde = basilacak.filter((s) => bilgi.get(s.productId)!.urun!.eski);
-  const m = indirimde.filter((s) => eskiBasilir(s, bilgi.get(s.productId)!.urun, yanit)).reduce((x, s) => x + s.kopya, 0);
+  const indirimde = basilacak.filter((s) => sorulur(bilgi.get(s.productId)!.urun));
+  const eskiyle = (s: EtiketSatiri) => eskiBasilir(s, bilgi.get(s.productId)!.urun, yanit);
+  const m = basilacak.filter(eskiyle).reduce((x, s) => x + s.kopya, 0);
+  // Soruya girmeyen ve satırından indirim etiketi de seçilmemiş ürünler
+  const eskisiz = basilacak.filter((s) => !sorulur(bilgi.get(s.productId)!.urun) && !eskiyle(s)).length;
   const soruBekliyor = indirimde.length > 0 && yanit === null;
   const isAcik = is?.asama === 'suruyor' || is?.asama === 'bekliyor';
   const eksik = satirlar.some((s) => !bilgi.has(s.productId));
@@ -427,12 +432,12 @@ export default function EtiketPage() {
                       <Notice tone="info" className="mx-3 mt-4 sm:mx-5" title={t('etiket.soru', { n: indirimde.length })}>
                         <div role="group" data-etiket-soru aria-label={t('etiket.soru', { n: indirimde.length })} className="mt-2 grid grid-cols-2 gap-2 sm:flex">
                           {[true, false].map((v) => (
-                            <Button key={String(v)} size="lg" wrap className="max-sm:px-2" aria-pressed={yanit === v} variant={yanit === v ? 'ink' : 'secondary'} ring={false} onClick={() => etiketYaniti(v)}>
+                            <Button key={String(v)} size="lg" wrap className="max-sm:px-2" aria-pressed={yanit === v} variant={yanit === v ? 'ink' : 'secondary'} ring={false} onClick={() => etiketYaniti(v, bilgi)}>
                               {t(v ? 'etiket.tur.indirim' : 'etiket.tur.urun')}
                             </Button>
                           ))}
                         </div>
-                        {yanit && basilacak.length > indirimde.length && <p className="mt-2">{t('etiket.eskisiz', { n: basilacak.length - indirimde.length })}</p>}
+                        {yanit && eskisiz > 0 && <p className="mt-2">{t('etiket.eskisiz', { n: eskisiz })}</p>}
                       </Notice>
                     </div>
                   )}

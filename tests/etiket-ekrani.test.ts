@@ -320,6 +320,9 @@ describe('ürün etiketi ve indirim etiketi', () => {
     expect([turler(satir('a'), a, true), turler(satir('a'), a, false)]).toEqual([[100_000], [null]]);
     expect([turler(satir('a', false), a, true), turler(satir('a', true), a, false)]).toEqual([[null], [100_000]]);
     for (const yanit of [null, true, false]) expect(turler(satir('c'), c, yanit)).toEqual([null]);
+    // Eski fiyatı son etiketinden gelen ürün soruya girmez
+    const s = { ...a, urun: { ...a.urun, eski: { kaynak: 'son' as const, tutar: 100_000 } } };
+    for (const yanit of [null, true, false]) expect([turler(satir('s'), s, yanit), turler(satir('s', true), s, yanit)]).toEqual([[null], [100_000]]);
     expect(turler(satir('x'), { productId: 'x', urun: null, etiket: null }, null)).toEqual([]);
   });
 
@@ -414,13 +417,17 @@ describe('raftaki etiketler', () => {
     expect(duz(icerik('biten', []))).toContain('İndirimi biten ürün yok');
   });
 
-  it('eski fiyatı son etiketten gelen ürün satırında yazar', () => {
-    const satir = (kaynak: 'son' | 'panel') => {
+  it('eski fiyatı son etiketten gelen ürünün indirim etiketi satırından seçilir, seçilince nereden geldiği yazar', () => {
+    const satir = (kaynak: 'son' | 'panel', eski: boolean | null = true) => {
       const u = { ...RAF, eski: { kaynak, tutar: 100_000 } };
-      return duz(ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya: 1, eski: null }], bilgi: new Map([['a', { productId: 'a', urun: u, etiket: null }]]), yanit: true, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null, nokta: NOKTA_203 }, onSec: () => {} }));
+      return duz(ciz(EtiketSatirlari, { satirlar: [{ productId: 'a', kopya: 1, eski }], bilgi: new Map([['a', { productId: 'a', urun: u, etiket: null }]]), yanit: eski, secili: null, olcu: { rulo: RULO_HAZIR['50x30'], enCok: null, nokta: NOKTA_203 }, onSec: () => {} }));
     };
     expect(satir('son')).toContain('Eski fiyat son etiketten');
     expect(satir('panel')).not.toContain('Eski fiyat son etiketten');
+    // Dokunulmadıysa ürün etiketi; seçim satırda, soru yokken de
+    expect(satir('son', null)).not.toContain('Eski fiyat son etiketten');
+    expect(satir('son', null)).toMatch(/İndirim etiketi\s+Ürün etiketi/);
+    expect(satir('panel', null)).not.toContain('Ürün etiketi');
   });
 });
 

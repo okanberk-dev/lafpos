@@ -98,8 +98,12 @@ export const etiketCikar = (productId: string) => satirlariKoy(al().satirlar.fil
 export const etiketSec = (secili: string) => koy({ secili });
 export const etiketListesiniTemizle = bosalt;
 
-/** Yanıt bütün listeye: elle çevrilmiş anahtarlar da ona döner */
-export const etiketYaniti = (yanit: boolean) => koy({ yanit, satirlar: al().satirlar.map((s) => ({ ...s, eski: null })) });
+type Bilgi = ReadonlyMap<string, { urun: EtiketUrunuDTO | null }>;
+/** Satırların seçimi unutulur; soruya girmeyen ürününki (eski fiyatı son etiketinden) satırın kendisinindir, kalır */
+const secimiUnut = (bilgi: Bilgi | undefined) => al().satirlar.map((s) => (bilgi?.get(s.productId)?.urun?.eski?.kaynak === 'son' ? s : { ...s, eski: null }));
+
+/** Yanıt sorudaki bütün ürünlere: elle çevrilmiş anahtarlar da ona döner */
+export const etiketYaniti = (yanit: boolean, bilgi?: Bilgi) => koy({ yanit, satirlar: secimiUnut(bilgi) });
 
 /**
  * Yazıcıya giden satırlar listeden düşer. İstek sürerken okutulan ürün kalır: o sonraki listenin ilk ürünüdür ve hangi
@@ -134,28 +138,35 @@ export function etiketIstegiKabul(isId: string): boolean {
   return true;
 }
 
+/**
+ * "Hangi etiket basılsın?" bu ürünü kapsar mı: yalnız panelin (ya da Yönetim › Ürünler'in) liste fiyatı olanı. Eski fiyatı son
+ * etiketinden gelen ürün indirimde olmayabilir: ürün etiketi basılır, indirim etiketi satırından seçilir
+ */
+export const sorulur = (urun: Pick<EtiketUrunuDTO, 'eski'> | null | undefined): boolean => !!urun?.eski && urun.eski.kaynak !== 'son';
+
 /** Satırdan indirim etiketi mi çıkacak: üstü çizili eski fiyatıyla */
-export const eskiBasilir = (s: EtiketSatiri, urun: Pick<EtiketUrunuDTO, 'eski'> | null | undefined, yanit: boolean | null): boolean => !!urun?.eski && (s.eski ?? yanit === true);
+export const eskiBasilir = (s: EtiketSatiri, urun: Pick<EtiketUrunuDTO, 'eski'> | null | undefined, yanit: boolean | null): boolean => !!urun?.eski && (s.eski ?? (yanit === true && sorulur(urun)));
 
 /**
  * Listede basılacak indirimli ürün kalmadıysa yanıt ve satırların seçimi unutulur: soru da ekrandan kalkmıştır, sonra eklenen
  * indirimli ürün önceden yanıtlanmış gelmez. Bilgisi gelmemiş satır varken beklenir
  */
-export function indirimliKalmadiysaUnut(bilgi: ReadonlyMap<string, { urun: EtiketUrunuDTO | null }>): void {
+export function indirimliKalmadiysaUnut(bilgi: Bilgi): void {
   const { satirlar, yanit } = al();
   if (yanit === null) return;
   for (const { productId } of satirlar) {
     const b = bilgi.get(productId);
-    if (!b || (basilir(b.urun) && b.urun.eski)) return;
+    if (!b || (basilir(b.urun) && sorulur(b.urun))) return;
   }
-  koy({ yanit: null, satirlar: satirlar.map((s) => ({ ...s, eski: null })) });
+  koy({ yanit: null, satirlar: secimiUnut(bilgi) });
 }
 
 /**
  * Satırda etiketi ürün ürün seçme düğmesi: soru yanıtlanınca, listede birden çok indirimli ürün varken (`cok`) ya da satır
- * yanıttan ayrıldıysa. Tek indirimli üründe sorunun kendisi yeter
+ * yanıttan ayrıldıysa. Tek indirimli üründe sorunun kendisi yeter. Soruya girmeyen üründe hep
  */
-export const turuSecilir = (s: EtiketSatiri, urun: EtiketUrunuDTO | null | undefined, yanit: boolean | null, cok: boolean): boolean => yanit !== null && basilir(urun) && !!urun.eski && (cok || (s.eski !== null && s.eski !== yanit));
+export const turuSecilir = (s: EtiketSatiri, urun: EtiketUrunuDTO | null | undefined, yanit: boolean | null, cok: boolean): boolean =>
+  basilir(urun) && !!urun.eski && (!sorulur(urun) || (yanit !== null && (cok || (s.eski !== null && s.eski !== yanit))));
 
 /** Basılabilen satır: ürün satışta ve fiyatı var */
 export const basilir = (urun: EtiketUrunuDTO | null | undefined): urun is EtiketUrunuDTO => !!urun && urun.fiyat > 0;
