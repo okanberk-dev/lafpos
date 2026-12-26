@@ -45,7 +45,7 @@ let sira = 0;
 type Kim = 'patron' | 'mudur' | 'kasa';
 const ekran = (kim: Kim = 'mudur') => h.ok<EtiketEkraniDTO>(kim, 'GET', '/etiket');
 const sayilar = async (...productIds: string[]) => (await h.ok<{ sayilar: Record<string, EtiketSayisi> }>('mudur', 'POST', '/etiket/sayilar', { productIds })).sayilar;
-const istek = async (kim: Kim, satirlar: { productId: string; kopya: number; stoktan?: true; indirim?: true }[]) => {
+const istek = async (kim: Kim, satirlar: { productId: string; kopya: number; stoktan?: true; indirim?: true; sayildi?: true }[]) => {
   const { etiketler } = await h.ok<EtiketOnizlemeDTO>(kim, 'POST', '/etiket/onizleme', { productIds: satirlar.map((s) => s.productId) });
   return {
     id: no(++sira),
@@ -238,22 +238,22 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
     const kisi = (...izin: string[]) => ({ permissions: new Set(izin) }) as unknown as Parameters<typeof gorulenIs>[0];
     const satir = { productId: 'gizli', kopya: SAYI, eski: false, stoktan: true as const };
     const is: EtiketIsiDTO = {
-      id: 'x', at: 0, asama: 'yarida', neden: 'kagit', gonderilen: SAYI, toplam: SAYI, iptalEdiliyor: false, sonEtiket: { ad: 'Urun a', kopya: SAYI, once: [{ ad: 'Urun b', kopya: SAYI }] },
+      id: 'x', at: 0, asama: 'yarida', neden: 'kagit', gonderilen: SAYI, toplam: SAYI, iptalEdiliyor: false, sonEtiket: { ad: 'Urun a', kopya: SAYI, stoktan: true, once: [{ ad: 'Urun b', kopya: SAYI, stoktan: true }] },
       atlanan: [{ productId: 'c', ad: 'Urun c', neden: 'degisti', gonderilen: SAYI, belirsiz: SAYI }, { productId: 'd', ad: 'Urun d', neden: 'yok', gonderilen: 0, belirsiz: 0 }],
-      satirlar: [satir], kalan: [satir], yazicida: SAYI, yinelenen: SAYI, silinen: [{ ...satir, ad: 'Urun e', degisti: true }], bilinmeyen: [{ ad: 'Urun f', kopya: SAYI }], stoktan: true,
+      satirlar: [satir], kalan: [{ ...satir, ad: 'Urun gizli' }], yazicida: SAYI, yinelenen: SAYI, silinen: [{ ...satir, ad: 'Urun e', degisti: true }], bilinmeyen: [{ ad: 'Urun f', kopya: SAYI, stoktan: true }], stoktan: true,
     };
     const gorunen = gorulenIs(kisi('etiket.bas', 'ayar.yonet'), is);
     expect(gorunen).toEqual({
       id: 'x', at: 0, asama: 'yarida', neden: 'kagit', gonderilen: 1, toplam: 1, iptalEdiliyor: false, sonEtiket: { ad: 'Urun a', kopya: 1, sayiGizli: true, once: [{ ad: 'Urun b', kopya: 1, sayiGizli: true }] },
       atlanan: [{ productId: 'c', ad: 'Urun c', neden: 'degisti', gonderilen: 1, belirsiz: 1 }, { productId: 'd', ad: 'Urun d', neden: 'yok', gonderilen: 0, belirsiz: 0 }],
-      satirlar: [], kalan: [], yazicida: 1, yinelenen: 0, silinen: [{ productId: 'gizli', ad: 'Urun e', kopya: 1, eski: false, degisti: true, sayiGizli: true }], bilinmeyen: [{ ad: 'Urun f', kopya: 1, sayiGizli: true }], sayiGizli: true,
+      satirlar: [], kalan: [], yazicida: 1, yinelenen: 0, silinen: [{ productId: 'gizli', ad: 'Urun e', kopya: 1, eski: false, degisti: true, sayiGizli: true }], bilinmeyen: [{ ad: 'Urun f', kopya: 1, sayiGizli: true }], sayiGizli: true, gizliKalan: ['Urun gizli'],
     });
     expect(gorulenIs(kisi('etiket.bas', 'stok.yonet'), is)).toBe(is);
     // Elle girilen işin kendi sayıları yazar; önceki işten taşınan sayısı stoktan etiketinki yazmaz
-    const { stoktan: _s, ...elle } = { ...is, satirlar: [{ productId: 'a', kopya: 4, eski: false }], kalan: [{ productId: 'a', kopya: 4, eski: false }, satir], bilinmeyen: [{ ad: 'Urun f', kopya: 6 }, { ad: 'Urun g', kopya: SAYI, stoktan: true as const }] };
+    const { stoktan: _s, ...elle } = { ...is, satirlar: [{ productId: 'a', kopya: 4, eski: false }], kalan: [{ productId: 'a', kopya: 4, eski: false }, { ...satir, ad: 'Urun gizli' }], bilinmeyen: [{ ad: 'Urun f', kopya: 6 }, { ad: 'Urun g', kopya: SAYI, stoktan: true as const }] };
     expect(gorulenIs(kisi('etiket.bas'), { ...elle, yazicidaStoktan: true })).toEqual(gorulenIs(kisi('etiket.bas'), { ...elle, yazicida: 1 }));
     expect(gorulenIs(kisi('etiket.bas'), elle)).toEqual({
-      ...elle, kalan: [{ productId: 'a', kopya: 4, eski: false }, { productId: 'gizli', kopya: 1, eski: false, sayiGizli: true }],
+      ...elle, kalan: [{ productId: 'a', kopya: 4, eski: false }], gizliKalan: ['Urun gizli'],
       silinen: gorunen.silinen, bilinmeyen: [{ ad: 'Urun f', kopya: 6 }, { ad: 'Urun g', kopya: 1, sayiGizli: true }],
     });
   });
@@ -272,7 +272,7 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
     await bas('mudur', { productId: 'rafli', kopya: SAYI, stoktan: true, indirim: true }, { productId: 'elle', kopya: 3, indirim: true });
     const bul = async (kim: Kim, id: string) => (await raf(kim, 'rafta')).find((s) => s.productId === id)!;
     expect(await bul('mudur', 'rafli')).toMatchObject({ kopya: SAYI, stoktan: true });
-    expect(await bul('kasa', 'rafli')).toMatchObject({ kopya: 1, sayiGizli: true });
+    expect(await bul('kasa', 'rafli')).toMatchObject({ kopya: 0, sayiGizli: true });
     expect(JSON.stringify(await bul('kasa', 'rafli'))).not.toMatch(new RegExp(`\\b${SAYI}\\b`));
     for (const kim of ['mudur', 'kasa'] as const) {
       expect(await bul(kim, 'elle')).toMatchObject({ kopya: 3 });
@@ -281,12 +281,141 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
     // Kaydın kendisi (label_prints) eskisi gibi: giden sayı
     expect(vt.db.select().from(vt.schema.labelPrints).where(eq(vt.schema.labelPrints.productId, 'rafli')).all().find((x) => x.tur === 'indirim')).toMatchObject({ copies: SAYI, price: 100_000, oldPrice: 150_000 });
     // Aynı etiketten kasiyer bir tane daha basınca kayıtta büyük sayı kalır, hâlâ gizli; fiyat değişip kasiyer basınca kendi sayısı
-    await bas('kasa', { productId: 'rafli', kopya: 1, indirim: true });
-    expect(await bul('kasa', 'rafli')).toMatchObject({ kopya: 1, sayiGizli: true });
+    await bas('kasa', { productId: 'rafli', kopya: 1, indirim: true, sayildi: true });
+    expect(await bul('kasa', 'rafli')).toMatchObject({ kopya: 0, sayiGizli: true });
     degistir('rafli', { price: 90_000 });
-    await bas('kasa', { productId: 'rafli', kopya: 2, indirim: true });
+    await bas('kasa', { productId: 'rafli', kopya: 2, indirim: true, sayildi: true });
     expect(await bul('kasa', 'rafli')).toMatchObject({ kopya: 2 });
     expect(await bul('kasa', 'rafli')).not.toHaveProperty('sayiGizli');
+  });
+
+  it('üç raf listesinde: sayısı gizli ürün kişi sayısını yazmadan basılmaz, ret adedi söylemez; yazınca satır kapanır', async () => {
+    await kur();
+    const listeler = {
+      degisen: { urun: { price: 100_000 }, indirim: false, sonra: { price: 90_000 } },
+      rafta: { urun: { price: 100_000, listPrice: 150_000 }, indirim: true, sonra: {} },
+      biten: { urun: { price: 100_000, listPrice: 150_000 }, indirim: true, sonra: { price: 150_000, listPrice: null } },
+    } as const;
+    for (const [ad, o] of Object.entries(listeler) as ['degisen' | 'rafta' | 'biten', (typeof listeler)['rafta']][]) {
+      const id = `say-${ad}`;
+      urun(id, o.urun);
+      await bas('mudur', { productId: id, kopya: SAYI, stoktan: true, ...(o.indirim ? { indirim: true as const } : {}) });
+      if (Object.keys(o.sonra).length) degistir(id, o.sonra);
+      const bul = async (kim: Kim) => (await raf(kim, ad)).find((s) => s.productId === id);
+      expect(await bul('mudur'), ad).toMatchObject({ kopya: SAYI, stoktan: true });
+      expect(await bul('kasa'), ad).toMatchObject({ kopya: 0, sayiGizli: true });
+      // Okutulup listeye giren ürün de: basılacaklar listesi aynı işareti alır, stoğu gören almaz
+      const bilgi = async (kim: Kim) => (await h.ok<EtiketOnizlemeDTO>(kim, 'POST', '/etiket/onizleme', { productIds: [id, 'a'] })).etiketler.map((e) => e.urun!.sayiGizli);
+      expect([await bilgi('kasa'), await bilgi('mudur')], ad).toEqual([[true, undefined], [undefined, undefined]]);
+      // Eski ekran 1 önerip tek dokunuşla basardı; ürün öbürlerinin arasındayken de
+      const indirim = ad === 'rafta' ? { indirim: true as const } : {};
+      for (const satirlar of [[{ productId: id, kopya: 1, ...indirim }], [{ productId: 'a', kopya: 2 }, { productId: id, kopya: SAYI, stoktan: true as const, ...indirim }]]) {
+        const ret = await h.call<{ error: string }>('kasa', 'POST', '/etiket/is', await istek('kasa', satirlar));
+        expect(ret, ad).toMatchObject({ status: 409, json: { code: 'etiket_sayilmali' } });
+        expect(JSON.stringify(ret.json)).not.toMatch(/\d|say-/);
+      }
+      expect([!!(await bul('mudur')), !!(await bul('kasa'))], ad).toEqual([true, true]);
+      expect(await bas('kasa', { productId: id, kopya: 5, sayildi: true, ...indirim }), ad).toMatchObject({ toplam: 5 });
+      // Sayı tutsa da tutmasa da aynı yanıt; indirim etiketi doğru olan ürün rafta kalır, sayısı yine gizli
+      if (ad === 'rafta') expect([(await bul('mudur'))!.kopya, (await bul('kasa'))!.sayiGizli]).toEqual([SAYI, true]);
+      else expect([await bul('mudur'), await bul('kasa')], ad).toEqual([undefined, undefined]);
+    }
+  });
+
+  it('eski sekme: stoğu gören kişi raftaki stoktan gelen sayıyı işaretsiz gönderirse de iş stoktan sayılır, başka sayı sayılmaz', async () => {
+    await kur();
+    urun('sekme');
+    await bas('mudur', { productId: 'sekme', kopya: SAYI, stoktan: true });
+    degistir('sekme', { price: 90_000 });
+    expect(await bas('mudur', { productId: 'sekme', kopya: SAYI })).toMatchObject({ toplam: SAYI, stoktan: true });
+    expect((await ekran('kasa')).is).toMatchObject({ sayiGizli: true, toplam: 1 });
+    degistir('sekme', { price: 80_000 });
+    expect((await raf('kasa', 'degisen')).find((s) => s.productId === 'sekme')).toMatchObject({ kopya: 0, sayiGizli: true });
+    expect(await bas('mudur', { productId: 'sekme', kopya: 6 })).not.toHaveProperty('stoktan');
+    // Yetkisizin yazdığı sayı raftakiyle aynı olsa da kendi sayısıdır, tuttuğu söylenmez
+    urun('denk');
+    await bas('mudur', { productId: 'denk', kopya: 31, stoktan: true });
+    degistir('denk', { price: 90_000 });
+    expect(await bas('kasa', { productId: 'denk', kopya: 31, sayildi: true })).toMatchObject({ toplam: 31 });
+    expect((await ekran('kasa')).is).not.toHaveProperty('sayiGizli');
+  });
+
+  it('durdurulan stok işinde kasiyer kalan ürünlerin adını görür, sayısını görmez', async () => {
+    urun('kalan1');
+    urun('kalan2');
+    await yavas();
+    const g = await istek('mudur', [{ productId: 'kalan1', kopya: SAYI, stoktan: true }, { productId: 'kalan2', kopya: SAYI, stoktan: true }, { productId: 'a', kopya: 4 }]);
+    await h.ok('mudur', 'POST', '/etiket/is', g);
+    await h.ok('mudur', 'POST', `/etiket/is/${g.id}/iptal`, {});
+    await olsun({ id: g.id, asama: 'iptal' });
+    const is = (await ekran('kasa')).is!;
+    // Elle yazılan sayı yazar, kasiyer onu listeye alabilir
+    expect(is).toMatchObject({ sayiGizli: true, toplam: 1, kalan: [{ productId: 'a', kopya: 4 }] });
+    expect(is.gizliKalan).toEqual(['Urun kalan1', 'Urun kalan2']);
+    expect(is.kalan).toHaveLength(1);
+    expect((await ekran('mudur')).is).not.toHaveProperty('gizliKalan');
+    expect((await ekran('mudur')).is!.kalan.map((k) => k.productId)).toEqual(['kalan1', 'kalan2', 'a']);
+  });
+
+  describe('önceki işlerden taşınanlar', () => {
+    const ID = no(9000);
+    const satir = (productId: string, kopya: number) => ({ productId, ad: `Urun ${productId}`, kopya, fiyat: 100_000, eski: null });
+    const silinen = (productId: string, kopya: number, o: { stoktan?: true; elle?: number } = {}) => ({ productId, ad: `Urun ${productId}`, kopya, eski: false, degisti: false, ...o });
+    /** Kapanan işin kaydı: 10 etiketin 6'sı gitti, durduruldu */
+    const yaz = async (o: Record<string, unknown>) => {
+      const { setSyncState } = await import('../server/lib/settings');
+      setSyncState(isModulu.ETIKET_IS_KEY, { id: ID, userId: 'x', at: 1, satirlar: [satir('a', 10)], toplam: 10, atlanan: [] });
+      setSyncState(isModulu.ETIKET_ILERLEME_KEY, { id: ID, asama: 'iptal', neden: null, satir: 0, kopya: 6, gonderilen: 6, son: null, ucusta: false, atlanan: [], ...o });
+    };
+
+    it('aynı ürünün elle yazılan ve stoktan gelen kalanı: kasiyer yalnız elle yazılanı görür', async () => {
+      const tasinan = [silinen('a', SAYI, { stoktan: true }), silinen('gizli', SAYI + 2, { stoktan: true, elle: 2 })];
+      await yaz({ silinen: tasinan, tasinan: { silinen: tasinan, bilinmeyen: [] } });
+      const [m, k] = [(await ekran('mudur')).is!, (await ekran('kasa')).is!];
+      expect(m.kalan).toMatchObject([{ productId: 'a', kopya: SAYI + 4, stoktan: true }, { productId: 'gizli', kopya: SAYI + 2 }]);
+      expect(k.kalan).toEqual([{ productId: 'a', kopya: 4, eski: false }, { productId: 'gizli', kopya: 2, eski: false }]);
+      expect(k.gizliKalan).toEqual(['Urun a', 'Urun gizli']);
+      expect(k.silinen).toEqual([{ productId: 'a', ad: 'Urun a', kopya: 1, eski: false, degisti: false, sayiGizli: true }, { productId: 'gizli', ad: 'Urun gizli', kopya: 2, eski: false, degisti: false }, { productId: 'gizli', ad: 'Urun gizli', kopya: 1, eski: false, degisti: false, sayiGizli: true }]);
+      expect(JSON.stringify(k)).not.toMatch(new RegExp(`\\b(?:${SAYI}|${SAYI + 2}|${SAYI + 4})\\b`));
+    });
+
+    it('kasiyer listeye alınca ya da kartı kapatınca stoktan gelen yanı görüldü sayılmaz: sonraki işte stoğu görene yazar', async () => {
+      const obek = (productId: string, adet: number, stoktan?: true) => ({ is: 'eski', satir: 0, kopya: 0, once: 0, adet, productId, ad: `Urun ${productId}`, fiyat: 100_000, eski: null, ...(stoktan ? { stoktan } : {}) });
+      const { getSyncState } = await import('../server/lib/settings');
+      const tasinan = () => getSyncState<{ tasinan?: { silinen: { productId: string; kopya: number }[]; bilinmeyen: { productId: string; adet: number }[] } }>(isModulu.ETIKET_ILERLEME_KEY)!.tasinan;
+      const kur_ = () => yaz({ tasinan: { silinen: [silinen('gizli', SAYI + 2, { stoktan: true, elle: 2 }), silinen('b', 3)], bilinmeyen: [obek('gizli', 5, true), obek('gizli', 1), obek('b', 2)] } });
+      await kur_();
+      await h.ok('kasa', 'POST', `/etiket/is/${ID}/goruldu`, { productIds: ['gizli'] });
+      expect(tasinan()).toMatchObject({ silinen: [{ productId: 'gizli', kopya: SAYI, stoktan: true }, { productId: 'b', kopya: 3 }], bilinmeyen: [{ productId: 'gizli', adet: 5 }, { productId: 'b', adet: 2 }] });
+      expect(tasinan()!.silinen[0]).not.toHaveProperty('elle');
+      await h.ok('kasa', 'POST', `/etiket/is/${ID}/goruldu`, {});
+      expect(tasinan()).toMatchObject({ silinen: [{ productId: 'gizli', kopya: SAYI }], bilinmeyen: [{ productId: 'gizli', adet: 5 }] });
+      expect(tasinan()!.silinen).toHaveLength(1);
+      await h.ok('mudur', 'POST', `/etiket/is/${ID}/goruldu`, {});
+      expect(tasinan()).toBeUndefined();
+    });
+
+    it('kayıp işareti: her kayıpta değişir, iki kişide de aynı, sayı taşımaz; kayıpsız işte yok', async () => {
+      const isaret = async () => {
+        const [m, k] = [(await ekran('mudur')).is!.kayipIsareti, (await ekran('kasa')).is!.kayipIsareti];
+        expect(m).toBe(k);
+        return m;
+      };
+      await yaz({});
+      expect(await isaret()).toBeUndefined();
+      await yaz({ silinen: [silinen('gizli', 5, { stoktan: true })] });
+      const ilk = await isaret();
+      expect(ilk).toEqual(expect.any(String));
+      expect(await isaret()).toBe(ilk);
+      await yaz({ silinen: [silinen('gizli', 10, { stoktan: true })] });
+      const sonra = await isaret();
+      expect(sonra).not.toBe(ilk);
+      expect(sonra!.length).toBe(ilk!.length);
+      // Yazıcı geri takılınca azalan kayıp yeni kayıp değildir
+      await yaz({ silinen: [silinen('gizli', 5, { stoktan: true })] });
+      expect(await isaret()).toBe(sonra);
+      await yaz({});
+    });
   });
 
   it('çıkmayan etiketin kaydı önceki haline dönünce gizliliği de döner', async () => {
@@ -311,11 +440,11 @@ describe('kör sayım: sayısı stoktan gelen iş', () => {
     const [m, k] = [await satirlar('mudur'), await satirlar('kasa')];
     expect(m.some((a) => a.message.includes(`${SAYI} / ${SAYI}`))).toBe(true);
     expect(k).toHaveLength(m.length);
-    expect(JSON.stringify(k)).not.toMatch(new RegExp(`\\b${SAYI}\\b`));
+    expect(JSON.stringify(k.map(({ message, data }) => ({ message, data })))).not.toMatch(new RegExp(`\\b${SAYI}\\b`));
     // Elle girilen sayı ikisinde de yazar
     expect(k.some((a) => a.message.includes('3 / 3'))).toBe(true);
     const { uyariCevirisi } = await import('@shared/sunucu-metni');
-    const sayisiz = k.find((a) => !/\d/.test(a.message))!;
+    const sayisiz = k.find((a) => a.message.startsWith('Etiket basımı bitti') && !/\d/.test(a.message))!;
     expect(sayisiz.message).toBe('Etiket basımı bitti; etiket sayısını yalnız stok yetkisi olan görür');
     expect(uyariCevirisi('en', sayisiz.message)).toBe('Label printing finished; only people with the stock permission see how many labels');
     await h.ok('patron', 'PATCH', `/admin/users/${kasaId}`, { permGrant: [] });

@@ -335,12 +335,20 @@ export const bellekKopuk = (): boolean => {
   return !!m?.koptu && !m.yanitli;
 };
 
+type Sayi = { kopya: number; stoktan?: boolean; elle?: number };
+/** Aynı ürünün iki sayısı: biri stoktan geldiyse toplam da öyledir, elle yazılan yanı ayrı durur (`elle`) */
+export function sayiTopla(a: Sayi | undefined, b: Sayi): { kopya: number; stoktan?: true; elle?: number } {
+  const elle = (s: Sayi | undefined) => (!s ? 0 : s.stoktan ? (s.elle ?? 0) : s.kopya);
+  const [kopya, yazilan] = [(a?.kopya ?? 0) + b.kopya, elle(a) + elle(b)];
+  return { kopya, ...(a?.stoktan || b.stoktan ? { stoktan: true as const, ...(yazilan ? { elle: yazilan } : {}) } : {}) };
+}
+
 /** Aynı ürünün etiketleri tek satırda */
 export function adlariyla(obekler: readonly Pick<BellekObegi, 'productId' | 'ad' | 'adet' | 'stoktan'>[]): AdliEtiket[] {
   const m = new Map<string, AdliEtiket>();
   for (const o of obekler) {
     const s = m.get(o.productId);
-    m.set(o.productId, { ad: s?.ad ?? o.ad, kopya: (s?.kopya ?? 0) + o.adet, ...(s?.stoktan || o.stoktan ? { stoktan: true as const } : {}) });
+    m.set(o.productId, { ad: s?.ad ?? o.ad, ...sayiTopla(s, { kopya: o.adet, stoktan: o.stoktan }) });
   }
   return [...m.values()];
 }

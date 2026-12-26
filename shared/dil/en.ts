@@ -3337,6 +3337,7 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'hata.etiket_yazici_hazir_degil.alinmadi': 'Take the label from the printer and try again',
   'hata.etiket_yazilamadi': 'The printer isn’t responding. Switch it off and on',
   'hata.etiket_baska_program': 'Another program is using this printer. Remove the ZDesigner printer in Windows settings; it then connects by itself',
+  'hata.etiket_sayilmali': 'There may be more than one label on the shelf. Count them, type the number, then print',
   'hata.etiket_cok': 'At most {n} labels print at a time',
   'hata.raf_kapanmaz': 'The price changed in the meantime, so the label underneath is no longer right. Check the list again',
   'hata.etiket_bos': 'There is nothing to print: the prices are 0 or the products are no longer on sale',

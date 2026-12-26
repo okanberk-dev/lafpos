@@ -3463,6 +3463,7 @@ export const tr = {
   'hata.etiket_yazici_hazir_degil.alinmadi': 'Çıkan etiketi alıp yeniden deneyin',
   'hata.etiket_yazilamadi': 'Yazıcı yanıt vermiyor. Kapatıp açın',
   'hata.etiket_baska_program': 'Bu yazıcıyı başka bir program kullanıyor. Windows ayarlarında ZDesigner yazıcısını kaldırın, sonra kendiliğinden bağlanır',
+  'hata.etiket_sayilmali': 'Rafta birden çok etiket olabilir. Etiketleri sayın, sayısını yazın, sonra basın',
   'hata.etiket_cok': 'Bir seferde en çok {n} etiket basılır',
   'hata.raf_kapanmaz': 'Ürünün fiyatı bu arada değişti: alttaki etiket artık doğru değil. Listeye yeniden bakın',
   'hata.etiket_bos': 'Basılacak etiket yok: ürünlerin fiyatı 0 ya da artık satışta değiller',

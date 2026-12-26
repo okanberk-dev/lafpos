@@ -70,7 +70,7 @@ etiketRoutes.get('/belge/:belge', (c) => {
 
 etiketRoutes.post('/onizleme', async (c) => {
   const g = await body(c, z.object({ productIds: z.array(kimlik).max(IS_ETIKET_EN_COK) }));
-  return c.json(etiketOnizleme(g.productIds));
+  return c.json(etiketOnizleme(g.productIds, stokAdediGorur(c.get('user'))));
 });
 
 etiketRoutes.post('/is', async (c) => {
@@ -87,6 +87,7 @@ etiketRoutes.post('/is', async (c) => {
             fiyat: tutar,
             eski: z.object({ kaynak: z.enum(ESKI_FIYAT_KAYNAKLARI), tutar }).nullish(),
             stoktan: z.boolean().optional(),
+            sayildi: z.boolean().optional(),
           }),
         )
         .min(1)
@@ -111,7 +112,7 @@ etiketRoutes.post('/is/:id/iptal', async (c) => c.json(gorulenIs(c.get('user'), 
 /** Kapatılan kart ya da listeye geri alınan ürünler (`productIds`): silinen ve çıktığı bilinmeyen etiketleri sonraki işe taşınmaz */
 etiketRoutes.post('/is/:id/goruldu', async (c) => {
   const g = await body(c, z.object({ productIds: z.array(kimlik).max(IS_ETIKET_EN_COK * 5).optional() }));
-  return c.json(gorulenIs(c.get('user'), etiketIsiGoruldu(c.req.param('id'), g.productIds)));
+  return c.json(gorulenIs(c.get('user'), etiketIsiGoruldu(c.get('user'), c.req.param('id'), g.productIds)));
 });
 
 /** Yazıcıyı kapatıp açtım: yarım etiketten sonra baskı yeniden açılır (kapanınca USB'den düşmeyen yazıcı için) */

@@ -58,38 +58,40 @@ export function etiketBelgesi(belge: number): EtiketBelgesiDTO {
 }
 
 const varsa = (n: number) => Math.min(1, n);
-/** Sayısı stoktan gelen satır (`hepsi`: ne olursa olsun) sayısız; öbürü olduğu gibi */
-function sayisiz<T extends { kopya: number; stoktan?: true }>(s: T, hepsi = false): Omit<T, 'stoktan'> & { sayiGizli?: true } {
-  if (!hepsi && !s.stoktan) return s;
-  const { stoktan: _stoktan, ...d } = s;
-  return { ...d, kopya: varsa(s.kopya), sayiGizli: true };
+type Sayili = { kopya: number; stoktan?: true; elle?: number };
+/** Satırın stok yetkisi olmayana giden hali: elle yazılan yanı sayısıyla, stoktan gelen yanı ayrı ve sayısız */
+function sayisiz<T extends Sayili>(s: T): (Omit<T, 'stoktan' | 'elle'> & { sayiGizli?: true })[] {
+  if (!s.stoktan) return [s];
+  const { stoktan: _stoktan, elle = 0, ...d } = s;
+  return [...(elle ? [{ ...d, kopya: elle }] : []), ...(s.kopya > elle ? [{ ...d, kopya: 1, sayiGizli: true as const }] : [])];
 }
 
 /**
- * İşin kişiye giden hali. Sayısı stoktan gelen işte stok yetkisi olmayana hiçbir sayı gitmez: sayılar yalnız var (1) ya da
- * yok (0), listeye geri alınacak satırlar boş. Ürünlerin adı kalır: kâğıt bitince ve iş yarıda kalınca yine sürdürebilir.
- * Kendi işine önceki işten taşınan öyle etiketlerin (silinen, çıktığı bilinmeyen) yalnız kendi sayısı gizlenir
+ * İşin kişiye giden hali. Sayısı stoktan gelen işte stok yetkisi olmayana işin sayıları gitmez: yalnız var (1) ya da yok (0).
+ * Ürünlerin adı kalır: kâğıt bitince ve iş yarıda kalınca yine sürdürebilir. Kalan, silinen ve çıktığı bilinmeyen etiketlerin elle
+ * yazılan yanı her işte sayısıyla gider (listeye alabilir); stoktan gelen kalanın yalnız ürün adı (`gizliKalan`)
  */
 export function gorulenIs(user: AuthUser, is: EtiketIsiDTO): EtiketIsiDTO {
   if (stokAdediGorur(user)) return is;
-  const { stoktan, yazicidaStoktan, ...d } = is;
-  const gizli = !!stoktan;
+  const { stoktan: gizli, yazicidaStoktan, ...d } = is;
+  const gizliKalan = d.kalan.filter((k) => k.stoktan).map((k) => k.ad ?? '');
   const ortak = {
-    yazicida: gizli || yazicidaStoktan ? varsa(d.yazicida) : d.yazicida,
-    silinen: d.silinen.map((s) => sayisiz(s, gizli)),
-    bilinmeyen: d.bilinmeyen.map((e) => sayisiz(e, gizli)),
-  };
-  if (!gizli) return { ...d, ...ortak, kalan: d.kalan.map((k) => sayisiz(k)) };
-  return {
     ...d,
+    kalan: d.kalan.flatMap((k) => sayisiz(k).filter((x) => !x.sayiGizli).map(({ ad: _ad, ...x }) => x)),
+    ...(gizliKalan.length ? { gizliKalan } : {}),
+    yazicida: gizli || yazicidaStoktan ? varsa(d.yazicida) : d.yazicida,
+    silinen: d.silinen.flatMap((s) => sayisiz(s)),
+    bilinmeyen: d.bilinmeyen.flatMap((e) => sayisiz(e)),
+  };
+  if (!gizli) return ortak;
+  return {
     ...ortak,
     sayiGizli: true,
     gonderilen: varsa(d.gonderilen),
     toplam: varsa(d.toplam),
-    sonEtiket: d.sonEtiket && { ...sayisiz(d.sonEtiket, true), ...(d.sonEtiket.once ? { once: d.sonEtiket.once.map((e) => sayisiz(e, true)) } : {}) },
+    sonEtiket: d.sonEtiket && { ...sayisiz(d.sonEtiket)[0]!, ...(d.sonEtiket.once ? { once: d.sonEtiket.once.flatMap((e) => sayisiz(e)) } : {}) },
     atlanan: d.atlanan.map((a) => ({ ...a, gonderilen: varsa(a.gonderilen), belirsiz: varsa(a.belirsiz) })),
     satirlar: [],
-    kalan: [],
     yinelenen: 0,
   };
 }
