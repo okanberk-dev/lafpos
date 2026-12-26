@@ -163,6 +163,7 @@ Son güncelleme: 26 Aralık 2026 (0.121.0'a kadar her şey ana dalda, #461; 0.12
      Enter'ı pencereyi ve yetkili onayını onaylamaz.
   2. Sesin duyulduğu: kasiyer ekrana bakmadan okutmayı sürdürürken pencerenin açıldığını fark ediyor mu.
   3. Fiş yazıcısında ve hediye fişinde elle yazılan fiyatlı satır.
+- **PR'da:** AsilPOS Uzaktan'da ve bildirimlerde İngilizce seçiliyken Türkçe kalmaz (dal `uzaktan-ingilizce`, göç yok).
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dalgaları:** yukarıdaki iki dilim (AsilPOS Uzaktan; açılış ve kurulum). `docs/10-DIL.md`.
   2. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.
