@@ -55,6 +55,7 @@ import {
 } from './menu';
 import { TUKENDI_KASA } from '@shared/eski-adlar';
 import { degisimdenGecen, REFUND_REWRITE } from '@shared/degisim';
+import { fiyatsizSatir } from '@shared/fiyatsiz-satir';
 import { otherPosCode } from '@shared/odeme-fisi';
 import { cesitliAd, niteliklerOku, niteliklerOzeti } from '@shared/urun-alanlari';
 
@@ -143,12 +144,11 @@ function assertPriced(t: Tx, p: Pick<typeof schema.products.$inferSelect, 'name'
 
 /**
  * Fiyatsız satır (0 tutar; bu kuraldan önce eklenmiş ya da kafeyken açılmış satışta kalmış) dururken mağaza satışının ödemesi
- * alınmaz ve satış kapanmaz (409 `fiyatsiz_satir`): satır silinir, ürün fiyatıyla yeniden eklenir. İptal ve ikram satırı ile
- * ürünün fiyatı olup elle sıfırlanmış satır sayılmaz; platformun ve sitenin siparişi kendi fiyatıyla kapanır
+ * alınmaz ve satış kapanmaz (409 `fiyatsiz_satir`): satır silinir, ürün fiyatıyla yeniden eklenir. Hangi satırın ve satışın
+ * sayılmadığı shared/fiyatsiz-satir.ts'te (daha önce ödenmiş satış eskisi gibi sürer)
  */
 export function assertNoUnpricedLine(t: Tx | DB, o: Pick<OrderRow, 'id' | 'source' | 'platform'>) {
-  if (o.source !== 'pos' || o.platform) return;
-  const it = orderItems(t, o.id).find((i) => !i.voided && !i.complimentary && i.unitPrice <= 0 && i.basePrice <= 0);
+  const it = fiyatsizSatir({ source: o.source, platform: o.platform, items: orderItems(t, o.id), payments: orderPayments(t, o.id) });
   if (it && kasadaEkAcik('magazaSatis', t)) throw new HttpError(409, cevir('tr', 'hata.fiyatsiz_satir', { urun: it.name }), 'fiyatsiz_satir', { urun: it.name });
 }
 
@@ -1880,14 +1880,17 @@ export function addPayment(
   return { order: updated, closed, change, amount, share, payment: { id: paymentId, methodName: method.name, amount, tip, ...(kod.reference ? { reference: kod.reference } : {}) } };
 }
 
-/** Ödenecek tutarı sıfır olan (tamamı ikram/iptal) adisyonu kapatır. */
-export function closeOrder(t: Tx, actor: Actor, fx: Effects, orderId: string): OrderRow {
+/**
+ * Ödenecek tutarı sıfır olan (tamamı ikram/iptal) adisyonu kapatır. `ic` iç kullanım (uçlar vermez): kalem iadesi, kapanmış
+ * satışı geri kalan satırlarıyla yeniden kapatır; satır silinemez, fiyatı sorulmaz
+ */
+export function closeOrder(t: Tx, actor: Actor, fx: Effects, orderId: string, ic?: { iade: true }): OrderRow {
   needDirect(actor, 'siparis.al');
   const o = recalc(t, orderId);
   assertOpen(o);
   // Sitede ödenmiş siparişin aşaması sitenin, kapanışı senkronun
   assertPosOrder(o);
-  assertNoUnpricedLine(t, o);
+  if (!ic) assertNoUnpricedLine(t, o);
   assertNoActiveRoom(t, orderId);
   if (o.total - o.paid > 0) throw conflict(ileti('hata.due', { tutar: tl(o.total - o.paid) }), 'due');
   closeOrderRow(t, fx, o, actor.user.id);
@@ -2225,7 +2228,7 @@ function refundItemsIc(
   if (after.status === 'acik') {
     // Hiç kalem kalmadıysa sipariş iptal olur (bütünü iade); geriye ücretsiz kalem (ikram) kaldıysa adisyon kapanır
     const anyLeft = orderItems(t, orderId).some((i) => !i.voided);
-    after = anyLeft ? closeOrder(t, actor, fx, orderId) : cancelOrder(t, actor, fx, orderId, note);
+    after = anyLeft ? closeOrder(t, actor, fx, orderId, { iade: true }) : cancelOrder(t, actor, fx, orderId, note);
   }
   // Yeniden kapanan sipariş asıl kapanış anında ve asıl kapatanla kalır (kapananlar listesi ve günün saatleri kaymaz)
   if (after.status === 'kapali' && o.closedAt != null) {

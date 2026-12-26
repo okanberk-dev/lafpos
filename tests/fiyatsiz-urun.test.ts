@@ -214,8 +214,11 @@ describe('mağaza kasasında', () => {
       const { id, satirId } = await eskiSatis();
       const yastikSatiri = (await h.ok<OrderDTO>('kasa', 'GET', `/orders/${id}`)).items.find((i) => i.productId === yastik)!;
       await h.ok('mudur', 'POST', `/orders/${id}/items/${yastikSatiri.id}/void`, { reason: 'Vazgeçti' });
-      const r = await h.call<Hata>('kasa', 'POST', `/orders/${id}/close`);
-      expect([r.status, r.json.code]).toEqual([409, 'fiyatsiz_satir']);
+      // İadenin iç bayrağı istekten verilemez: gövdedeki alan okunmaz
+      for (const govde of [undefined, { iade: true, ic: { iade: true } }]) {
+        const r = await h.call<Hata>('kasa', 'POST', `/orders/${id}/close`, govde);
+        expect([r.status, r.json.code]).toEqual([409, 'fiyatsiz_satir']);
+      }
       const { db, schema } = await import('../server/db/client');
       const { eq } = await import('drizzle-orm');
       db.update(schema.orderItems).set({ complimentary: true, compKind: 'ikram' }).where(eq(schema.orderItems.id, satirId)).run();
@@ -232,19 +235,145 @@ describe('mağaza kasasında', () => {
       expect([r.status, r.json.code]).toEqual([409, 'fiyatsiz_satir']);
       expect(await dokum()).toBe(once);
     });
+  });
 
-    it('kapanmış satışın iadesi kalan fiyatsız satıra takılmaz', async () => {
+  /**
+   * Bu kuraldan önce fiyatsız satırla ödenip kapanmış satış (güncelleme gün içinde kurulabilir): satır artık silinemez, müşteri
+   * gitmiştir. Kapanmış satışta yapılabilen her iş eskisi gibi biter
+   */
+  describe('fiyatsız satırla kapanmış satış (bu kuraldan önce)', () => {
+    /** Yastık ödenip satış kapanır; fiyatsız vazo satırı sonradan doğrudan yazılır */
+    const kapanmis = async () => {
+      const { db, schema } = await import('../server/db/client');
+      const { eq } = await import('drizzle-orm');
+      const o = await satisAc();
+      const satir = (await ekle('kasa', o.id, { productId: yastik })).json.items[0]!;
+      expect((await ode(o.id, 189_000)).json.closed).toBe(true);
+      const ornek = db.select().from(schema.orderItems).where(eq(schema.orderItems.id, satir.id)).get()!;
+      db.insert(schema.orderItems).values({ ...ornek, id: `eski-${o.id}`.slice(0, 40), productId: vazo, name: 'Glass Vase', unitPrice: 0, basePrice: 0, paidQty: 0 }).run();
+      return { id: o.id, satirId: satir.id };
+    };
+    const oku = (id: string) => h.ok<OrderDTO>('patron', 'GET', `/orders/${id}`);
+    const kapanis = async (id: string) => {
+      const { db, schema } = await import('../server/db/client');
+      return db.select().from(schema.orders).all().find((o) => o.id === id)!;
+    };
+
+    it('fiyatlı satırın tamamı aynı gün iade edilir: satış ilk kapanış anıyla kapalı kalır', async () => {
+      const { id, satirId } = await kapanmis();
+      const once = await kapanis(id);
+      const r = await h.call<{ order: OrderDTO; refunded: number }>('mudur', 'POST', `/orders/${id}/refund-items`, { items: [{ itemId: satirId, qty: 1 }], reason: 'Kusurlu' });
+      expect([r.status, r.json.refunded, r.json.order?.status, r.json.order && satirlar(r.json.order)]).toEqual([200, 189_000, 'kapali', [['Glass Vase', 1, 0]]]);
+      const sonra = await kapanis(id);
+      expect([sonra.status, sonra.closedAt, sonra.closedBy, sonra.total, sonra.paid]).toEqual(['kapali', once.closedAt, once.closedBy, 0, 0]);
+    });
+
+    it('satırın bir bölümü iade edilir: kalan ödeme yeniden yazılır', async () => {
       const { db, schema } = await import('../server/db/client');
       const { eq } = await import('drizzle-orm');
       const o = await satisAc();
       await ekle('kasa', o.id, { productId: yastik, qty: 2 });
       const d = (await ekle('mudur', o.id, { productId: vazo, priceOverride: 25_000 })).json;
       await ode(o.id, d.total);
-      const satir = d.items.find((i) => i.productId === vazo)!;
-      db.update(schema.orderItems).set({ unitPrice: 0 }).where(eq(schema.orderItems.id, satir.id)).run();
-      const yastikSatiri = d.items.find((i) => i.productId === yastik)!;
-      const r = await h.call('mudur', 'POST', `/orders/${o.id}/refund-items`, { items: [{ itemId: yastikSatiri.id, qty: 1 }], reason: 'Kusurlu' });
+      db.update(schema.orderItems).set({ unitPrice: 0 }).where(eq(schema.orderItems.id, d.items.find((i) => i.productId === vazo)!.id)).run();
+      const r = await h.call<{ order: OrderDTO }>('mudur', 'POST', `/orders/${o.id}/refund-items`, { items: [{ itemId: d.items.find((i) => i.productId === yastik)!.id, qty: 1 }], reason: 'Kusurlu' });
+      expect([r.status, r.json.order?.status]).toEqual([200, 'kapali']);
+    });
+
+    it('ödemesi iptal edilir, yeniden alınınca satış kapanır (ödeme türünün düzeltilmesi)', async () => {
+      const { id } = await kapanmis();
+      const odeme = (await oku(id)).payments[0]!;
+      const iptal = await h.call<OrderDTO>('mudur', 'POST', `/orders/${id}/payments/${odeme.id}/refund`, { reason: 'Yanlış tür' });
+      expect([iptal.status, iptal.json.status]).toEqual([200, 'acik']);
+      const r = await ode(id, 189_000);
+      expect([r.status, r.json.closed]).toEqual([200, true]);
+    });
+
+    it('yeniden açılır ve ödemesi üstündeyken yeniden kapanır', async () => {
+      const { id } = await kapanmis();
+      expect((await h.ok<OrderDTO>('mudur', 'POST', `/orders/${id}/reopen`, { reason: 'Müşteri eklenecek' })).status).toBe('acik');
+      const r = await h.call<OrderDTO>('kasa', 'POST', `/orders/${id}/close`);
+      expect([r.status, r.json.status]).toEqual([200, 'kapali']);
+    });
+
+    it('iptal edilir', async () => {
+      const { id } = await kapanmis();
+      const r = await h.call<OrderDTO>('mudur', 'POST', `/orders/${id}/cancel-closed`, { reason: 'Müşteri vazgeçti' });
       expect(r.status).toBe(200);
+      expect((await oku(id)).status).toBe('iptal');
+    });
+
+    it('ödemesiz (0 tutarla) kapanmış satış da iptal edilir; yalnız yeniden açılırsa ödenmemiş satıştır, fiyat ister', async () => {
+      const { db, schema } = await import('../server/db/client');
+      const { eq } = await import('drizzle-orm');
+      const sifir = async () => {
+        const o = await satisAc();
+        const satir = (await ekle('mudur', o.id, { productId: vazo, priceOverride: 25_000 })).json.items[0]!;
+        db.update(schema.orderItems).set({ unitPrice: 0 }).where(eq(schema.orderItems.id, satir.id)).run();
+        db.update(schema.orders).set({ status: 'kapali', closedAt: Date.now(), total: 0 }).where(eq(schema.orders.id, o.id)).run();
+        return o.id;
+      };
+      const bir = await sifir();
+      expect((await h.call('mudur', 'POST', `/orders/${bir}/cancel-closed`, { reason: 'Yanlış satış' })).status).toBe(200);
+      const iki = await sifir();
+      expect((await h.ok<OrderDTO>('mudur', 'POST', `/orders/${iki}/reopen`, { reason: 'Fiyat yazılacak' })).status).toBe('acik');
+      expect((await h.call<Hata>('kasa', 'POST', `/orders/${iki}/close`)).json.code).toBe('fiyatsiz_satir');
+      expect((await h.call('mudur', 'POST', `/orders/${iki}/cancel`, { reason: 'Yanlış satış' })).status).toBe(200);
+    });
+
+    /** Eski fişteki yastığın tamamı yeni yastıkla değişir (fark yok) */
+    const degistir = async (eski: { id: string; satirId: string }) => {
+      const yeni = await satisAc();
+      await ekle('kasa', yeni.id, { productId: yastik });
+      const r = await h.call('mudur', 'POST', '/exchanges', { requestId: `eski-${eski.id}`, orderId: eski.id, returnLines: [{ itemId: eski.satirId, qty: 1 }], reason: 'kusurlu', saleId: yeni.id, expectReturn: 189_000, expectNew: 189_000, sureDisi: true });
+      return [r.status, (await oku(yeni.id)).status, (await oku(eski.id)).status];
+    };
+
+    it('aynı gün değişimi: fiyatlı satırın tamamı geri alınır', async () => {
+      expect(await degistir(await kapanmis())).toEqual([200, 'kapali', 'kapali']);
+    });
+
+    it('gün sonu: kapanmış satış günü tutmaz, açık kalanlar gün sonundan iptal edilir; elle ve otomatik kapanış. Sonraki gün iade ve değişim', async () => {
+      const { db, schema } = await import('../server/db/client');
+      const { eq } = await import('drizzle-orm');
+      const { autoDayEndTick } = await import('../server/jobs');
+      const { updateSettings } = await import('../server/lib/settings');
+      const { istanbulParts } = await import('../shared/time');
+      const gunu = () => db.select().from(schema.businessDays).all().find((g) => !g.closedAt);
+      const iadelik = await kapanmis();
+      const degisimlik = await kapanmis();
+      // Ödenmemiş satışta duran fiyatsız satır gün sonunun toplu iptaline takılmaz (kendi açtığı satış: başkasının işi sayılmaz)
+      const acik = await h.ok<OrderDTO>('mudur', 'POST', '/orders', { type: 'tezgah' });
+      const satir = (await ekle('mudur', acik.id, { productId: vazo, priceOverride: 25_000 })).json.items[0]!;
+      db.update(schema.orderItems).set({ unitPrice: 0 }).where(eq(schema.orderItems.id, satir.id)).run();
+      const { updatedAt } = await kapanis(acik.id);
+      const toplu = await h.ok<{ closed: { id: string; how: string }[]; skipped: unknown[] }>('mudur', 'POST', '/cash/open-orders/close', { mode: 'iptal', reason: 'Gün sonu', orders: [{ id: acik.id, updatedAt }] });
+      expect([toplu.closed.map((x) => [x.id, x.how]), toplu.skipped]).toEqual([[[acik.id, 'iptal']], []]);
+      for (const x of db.select().from(schema.orders).all().filter((x) => x.status === 'acik')) await h.ok('mudur', 'POST', `/orders/${x.id}/cancel`, { reason: 'Deneme' });
+      const ilk = gunu()!;
+      await h.ok('mudur', 'POST', '/cash/day/close', { countedCash: 0 });
+      const gunuTasi = (id: string, date: string) => db.update(schema.businessDays).set({ date }).where(eq(schema.businessDays.id, id)).run();
+      gunuTasi(ilk.id, '2026-01-06');
+
+      await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+      await kapanmis();
+      const ikinci = gunu()!;
+      const p = istanbulParts(Date.now());
+      const now = Date.now() + (5 - p.minute) * 60_000;
+      updateSettings({ autoDayEnd: true, autoDayEndHour: p.hour });
+      db.update(schema.businessDays).set({ openedAt: now - 4 * 3600_000 }).where(eq(schema.businessDays.id, ikinci.id)).run();
+      try {
+        autoDayEndTick(now);
+      } finally {
+        updateSettings({ autoDayEnd: false });
+      }
+      expect(gunu()).toBeUndefined();
+      gunuTasi(ikinci.id, '2026-01-07');
+
+      await h.ok('kasa', 'POST', '/cash/day/open', { openingCash: 0 });
+      const iade = await h.call('mudur', 'POST', '/iade', { orderId: iadelik.id, lines: [{ itemId: iadelik.satirId, qty: 1 }], reason: 'kusurlu', payments: [{ methodId: nakit, amount: 189_000 }], expectTotal: 189_000, sureDisi: true, requestId: 'eski-iade' });
+      expect([iade.status, (await oku(iadelik.id)).status]).toEqual([200, 'kapali']);
+      expect(await degistir(degisimlik)).toEqual([200, 'kapali', 'kapali']);
     });
   });
 });
