@@ -9,7 +9,7 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
 - Raporlar'ın üstünde "Karşılaştır" var: geçen haftanın aynı günü, önceki dönem ya da geçen yıl. Seçince tablolar döneminizi,
   kıyas dönemini ve fark yüzdesini yan yana yazar. Seçmezseniz raporlar eskisi gibidir.
 - Bugün bitmediyse kıyas günü de aynı saate kadar sayılır; yarım gün bütün günle kıyaslanmaz. Kıyas döneminde kayıt yoksa
-  "Veri yok" yazar, sıfırdan gelen satışa yüzde yazılmaz.
+  "Veri yok" yazar, sıfırdan gelen satışa yüzde yazılmaz. Karşılaştırma en çok 92 günlük dönemde yapılır.
 - Karşılaştırma açıkken Ürünler, Saatlik ve Paket platformları'nın CSV'si de kıyas sütunlarıyla iner.
 - İptal ve indirim'deki ikram, ödenmez ve zayi satırlarında kimin onayladığı yazar. Onay gerekmediyse "kendi yetkisiyle",
   eski kayıtta yoksa "onaylayan kayıtlı değil" görürsünüz.

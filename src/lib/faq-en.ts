@@ -263,7 +263,7 @@ export const FAQ_EN: Record<string, { question: string | ((c: FaqContext) => str
   karsilastir: {
     question: 'How do I compare today with last week or last year?',
     answer: () =>
-      `At the top of ${ad('nav.raporlar.ad')}, open the ${ad('rapor.karsilastir.yok')} list and choose ${ad('rapor.karsilastir.hafta')}, ${ad('rapor.karsilastir.onceki')} or ${ad('rapor.karsilastir.yil')}: the tables show your period, the comparison period and the change side by side. If today isn’t over, the comparison day also counts only up to the same time. If the comparison period has no records, it says “No data”.`,
+      `At the top of ${ad('nav.raporlar.ad')}, open the ${ad('rapor.karsilastir.yok')} list and choose ${ad('rapor.karsilastir.hafta')}, ${ad('rapor.karsilastir.onceki')} or ${ad('rapor.karsilastir.yil')}: the tables show your period, the comparison period and the change side by side. If today isn’t over, the comparison day also counts only up to the same time. If the comparison period has no records, it says “No data”. You can compare periods of up to 92 days.`,
   },
   lafmaliyet: {
     question: 'What is sent to the Asil admin panel?',

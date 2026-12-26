@@ -19,7 +19,7 @@ import { paraOndalikAyraci, tl, tlKesin, tlShort } from '@shared/money';
 import type { OffDeviceTotals } from '@shared/order-calc';
 import type { PlatformId } from '@shared/platforms';
 import type { CompKind, CompPersonKind, OdenmezPersonDTO } from '@shared/types';
-import { farkYuzde, KIYAS_CSV, KIYAS_MODLARI, type KiyasModu, type KiyasRaporu, type KiyasSatiri, type KiyasYaniti } from '@shared/rapor-kiyas';
+import { farkYuzde, KIYAS_CSV, KIYAS_EN_COK_GUN, KIYAS_MODLARI, type KiyasModu, type KiyasRaporu, type KiyasSatiri, kiyasUzun, type KiyasYaniti } from '@shared/rapor-kiyas';
 import { BUSINESS_HOURS, businessHourIndex, currentBusinessDate, fmtTime, istanbulParts } from '@shared/time';
 import type { HistoryProductsBlock } from '@shared/gecmis';
 import { cevir, type Dil, type DilAnahtari, etkinDil, sozlukteVar, tr } from '@shared/dil';
@@ -135,7 +135,9 @@ export default function ReportsPage() {
   const current = visible.find((r) => r.key === report) ?? visible[0];
   // Panele aktarılan dosyanın kıyası yok; "İptal ve indirim"de seçili listenin kendisi kıyaslanır
   const kiyasRapor: KiyasRaporu | null = REMOTE || current.key === 'aktarim' ? null : current.key === 'kayip' ? loss : current.key;
-  const kiyas = kiyasRapor ? karsilastir : null;
+  // Uzun dönem kıyaslanmaz (sunucu da reddeder): seçim kapanır, kısa döneme dönünce geri gelir
+  const uzun = kiyasUzun(range);
+  const kiyas = kiyasRapor && !uzun ? karsilastir : null;
   // Dönem değişince açıklamada küçük gösterge (yerelde çoğu istek 50 ms; kısa yüklemede görünmez)
   const fetching = useDelayed(useIsFetching({ queryKey: ['reports'] }) > 0, 300);
   // İnen dosya: düğme istek sürerken kilitli (çift dokunuş iki dosya indirmesin, yavaş bağlantıda ölü görünmesin)
@@ -201,7 +203,7 @@ export default function ReportsPage() {
               <Segmented label={t('rapor.donem')} value={period} onChange={setPeriod} options={PERIOD_KEYS.map((k) => ({ value: k, label: periodLabel(k, dil) }))} className="max-lg:w-full max-lg:[&>*]:grow" />
             </div>
             {kiyasRapor && (
-              <Select aria-label={t('rapor.karsilastir')} value={karsilastir ?? ''} onChange={(e) => setKarsilastir((e.target.value || null) as KiyasModu | null)} className="w-auto min-w-0">
+              <Select aria-label={t('rapor.karsilastir')} aria-describedby={uzun ? 'kiyas-uzun' : undefined} disabled={uzun} value={kiyas ?? ''} onChange={(e) => setKarsilastir((e.target.value || null) as KiyasModu | null)} className="w-auto min-w-0">
                 <option value="">{t('rapor.karsilastir.yok')}</option>
                 {KIYAS_MODLARI.map((k) => (
                   <option key={k} value={k}>
@@ -209,6 +211,11 @@ export default function ReportsPage() {
                   </option>
                 ))}
               </Select>
+            )}
+            {kiyasRapor && uzun && (
+              <p id="kiyas-uzun" className="!basis-full text-pretty text-[13px] text-muted">
+                {t('rapor.karsilastir.uzun', { gun: KIYAS_EN_COK_GUN })}
+              </p>
             )}
           </>
         }

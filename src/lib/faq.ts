@@ -391,7 +391,7 @@ const ENTRIES: Entry[] = [
     show: any('rapor.gor'),
     question: 'Bugünü geçen haftayla ya da geçen yılla nasıl karşılaştırırım?',
     answer: () =>
-      '[[Raporlar]]’ın üstündeki [[Karşılaştırma yok]] listesinden [[Geçen haftanın aynı günü]], [[Önceki dönem]] ya da [[Geçen yıl]] seçin: tablolar seçtiğiniz dönemi, kıyas dönemini ve farkı yan yana yazar. Bugün bitmediyse kıyas günü de aynı saate kadar sayılır. Kıyas döneminde kayıt yoksa “Veri yok” yazar.',
+      '[[Raporlar]]’ın üstündeki [[Karşılaştırma yok]] listesinden [[Geçen haftanın aynı günü]], [[Önceki dönem]] ya da [[Geçen yıl]] seçin: tablolar seçtiğiniz dönemi, kıyas dönemini ve farkı yan yana yazar. Bugün bitmediyse kıyas günü de aynı saate kadar sayılır. Kıyas döneminde kayıt yoksa “Veri yok” yazar. En çok 92 günlük dönem karşılaştırılır.',
   },
   {
     id: 'lafmaliyet',

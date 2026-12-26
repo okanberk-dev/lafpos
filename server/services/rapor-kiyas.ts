@@ -7,7 +7,8 @@ import { checksReport, hourlyReport, itemListReport, platformReport, prepReport,
 
 /**
  * Raporlar › Karşılaştır: iki dönem de raporun kendi fonksiyonuyla okunur (./reports.ts), satırlar anahtarıyla eşlenir,
- * fark yüzdesi burada yazılır. Kıyas dönemi bugünün saatine kadar okunur (`Range.kesim`). Ekran bunu canlı olaylarla
+ * fark yüzdesi burada yazılır. Kıyas dönemi bugünün saatine kadar okunur (`Range.kesim`). İki dönem ayrı turlarda okunur:
+ * ilki satırlarına indirilir, okunanlar bırakılır, bekleyen istekler (satış) yanıtlanır, sonra ikincisi okunur. Ekran bunu canlı olaylarla
  * değil, ayrı ve seyrek ister (src/pages/reports/ReportsPage.tsx `useKiyas`)
  */
 
@@ -140,30 +141,33 @@ function esle(a: Olcu | undefined, b: Olcu | undefined, k: { var: boolean; fark:
 }
 
 /** `maliyet`: kâr satırları yalnız maliyet yetkisine; Personel'i uç denetler (server/routes/reports.ts) */
-export function kiyasRaporu(rapor: KiyasRaporu, range: Range, mod: KiyasModu, maliyet: boolean, nowMs = Date.now()): KiyasYaniti {
-  return tekOkumayla(() => {
-    const today = reportToday(nowMs);
-    const kesim = kiyasKesimi(range, mod, today, nowMs);
-    const kiyas = kiyasAraligi(range, mod, today);
-    const onceki: Range = { ...kiyas, kesim };
-    const [g, og] = [gunler(range, today), gunler(onceki, today)];
-    const ciro = rapor === 'ciro';
-    // Ciro geçmiş günü toplamıyla bilir; öbür raporların ayrıntısı yalnız AsilPOS'un günlerinde
-    const durum = !(og.kendi || (ciro && og.gecmis > 0)) ? 'yok' : !ciro && (og.gecmis > 0 || og.saatsizGun || g.gecmis > 0) ? 'eksik' : 'var';
-    const simdiki = kesit(rapor, range, maliyet, nowMs, g.skip);
-    const eski = durum === 'var' ? kesit(rapor, onceki, maliyet, nowMs, og.skip) : null;
-    const bolumler: KiyasYaniti['bolumler'] = {};
-    for (const [ad, b] of Object.entries(simdiki)) {
-      const o = eski?.[ad];
-      const k = { var: !!o && !o.eksik, fark: !b.eksik && !og.saatsizGun };
-      const eskiler = new Map((k.var ? o!.satirlar : []).map((x) => [x.key, x]));
-      const satirlar = b.satirlar.map((x) => esle(x, eskiler.get(x.key), k));
-      const gorulen = new Set(b.satirlar.map((x) => x.key));
-      // Yalnız kıyas döneminde olan satır da yazılır: toplamlar tutsun
-      for (const x of eskiler.values()) if (!gorulen.has(x.key)) satirlar.push(esle(undefined, x, k));
-      if (ad === 'saat') satirlar.sort((x, y) => Number(x.key) - Number(y.key));
-      bolumler[ad] = { satirlar, ...(b.toplam ? { toplam: esle(b.toplam, k.var ? o!.toplam : undefined, k) } : {}) };
-    }
-    return { rapor, mod, donem: { from: range.from, to: range.to }, kiyas, saat: nowMs, kesim, durum, ...(og.saatsizGun ? { saatsizGun: og.saatsizGun } : {}), bolumler };
-  });
+export async function kiyasRaporu(rapor: KiyasRaporu, range: Range, mod: KiyasModu, maliyet: boolean, nowMs = Date.now()): Promise<KiyasYaniti> {
+  const today = reportToday(nowMs);
+  const kesim = kiyasKesimi(range, mod, today, nowMs);
+  const kiyas = kiyasAraligi(range, mod, today);
+  const onceki: Range = { ...kiyas, kesim };
+  const [g, og] = [gunler(range, today), gunler(onceki, today)];
+  const ciro = rapor === 'ciro';
+  // Ciro geçmiş günü toplamıyla bilir; öbür raporların ayrıntısı yalnız AsilPOS'un günlerinde
+  const durum = !(og.kendi || (ciro && og.gecmis > 0)) ? 'yok' : !ciro && (og.gecmis > 0 || og.saatsizGun || g.gecmis > 0) ? 'eksik' : 'var';
+  const simdiki = tekOkumayla(() => kesit(rapor, range, maliyet, nowMs, g.skip));
+  let eski: Kesit | null = null;
+  if (durum === 'var') {
+    // Tarayıcı demosunda `setImmediate` yok (server/routes/admin.ts'deki gibi)
+    await new Promise((r) => setTimeout(r, 0));
+    eski = tekOkumayla(() => kesit(rapor, onceki, maliyet, nowMs, og.skip));
+  }
+  const bolumler: KiyasYaniti['bolumler'] = {};
+  for (const [ad, b] of Object.entries(simdiki)) {
+    const o = eski?.[ad];
+    const k = { var: !!o && !o.eksik, fark: !b.eksik && !og.saatsizGun };
+    const eskiler = new Map((k.var ? o!.satirlar : []).map((x) => [x.key, x]));
+    const satirlar = b.satirlar.map((x) => esle(x, eskiler.get(x.key), k));
+    const gorulen = new Set(b.satirlar.map((x) => x.key));
+    // Yalnız kıyas döneminde olan satır da yazılır: toplamlar tutsun
+    for (const x of eskiler.values()) if (!gorulen.has(x.key)) satirlar.push(esle(undefined, x, k));
+    if (ad === 'saat') satirlar.sort((x, y) => Number(x.key) - Number(y.key));
+    bolumler[ad] = { satirlar, ...(b.toplam ? { toplam: esle(b.toplam, k.var ? o!.toplam : undefined, k) } : {}) };
+  }
+  return { rapor, mod, donem: { from: range.from, to: range.to }, kiyas, saat: nowMs, kesim, durum, ...(og.saatsizGun ? { saatsizGun: og.saatsizGun } : {}), bolumler };
 }

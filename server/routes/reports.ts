@@ -6,7 +6,7 @@ import { cevir } from '@shared/dil';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { subeParasi } from '@shared/uzaktan-sube';
 import { type AppEnv, can, requirePermission, seesCashNumbers, seesStaffOf } from '../lib/auth';
-import { KIYAS_CSV, KIYAS_MODLARI, KIYAS_RAPORLARI, type KiyasCsv } from '@shared/rapor-kiyas';
+import { KIYAS_CSV, KIYAS_EN_COK_GUN, KIYAS_MODLARI, KIYAS_RAPORLARI, type KiyasCsv, kiyasUzun } from '@shared/rapor-kiyas';
 import { CSV_TYPES, csvBicimi, csvDili, csvRows, kiyasCsvRows, TR_CSV, toCsv } from '@shared/report-csv';
 import { HttpError, ileti, query } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
@@ -118,18 +118,24 @@ reportRoutes.get('/checks', (c) => {
 /** Yazarkasadan geçmeyen tutar kasa rakamıdır: kör kasada (patron paneli verilmiş olsa da) gitmez */
 reportRoutes.get('/patron', (c) => c.json(patronLive(can(c.get('user'), 'rapor.maliyet'), seesCashNumbers(c.get('user')))));
 
+/** Kıyas en çok KIYAS_EN_COK_GUN günlük dönemde (ekran seçimi kapatır): iki dönem de okunur, okuma sürerken kasa bekler */
+function kiyasSiniri(r: { from: string; to: string }) {
+  if (kiyasUzun(r)) throw new HttpError(422, ileti('hata.rapor.kiyasEnCokGun', { gun: KIYAS_EN_COK_GUN }), 'compare_too_long');
+  return r;
+}
+
 /**
  * Karşılaştır: raporun rakamları seçilen dönem, kıyas dönemi ve fark yüzdesiyle (../services/rapor-kiyas.ts). Raporu gören
  * kıyasını da görür; Personel ve kâr maliyet yetkisi ister, raporun kendi ucu gibi
  */
-reportRoutes.get('/kiyas', (c) => {
+reportRoutes.get('/kiyas', async (c) => {
   const q = query(c, z.object({ rapor: z.enum(KIYAS_RAPORLARI), kiyas: z.enum(KIYAS_MODLARI) }));
   if (q.rapor === 'personel') requirePermission(c.get('user'), 'rapor.maliyet');
-  return c.json(kiyasRaporu(q.rapor, range(c), q.kiyas, can(c.get('user'), 'rapor.maliyet')));
+  return c.json(await kiyasRaporu(q.rapor, kiyasSiniri(range(c)), q.kiyas, can(c.get('user'), 'rapor.maliyet')));
 });
 
 /** Raporun CSV'si (server/lib/csv.ts: formül korumalı); başlıklar, sabit değerler ve dosya adı indirenin ekranının dilinde (`dil`, yoksa Türkçe) */
-reportRoutes.get('/export.csv', (c) => {
+reportRoutes.get('/export.csv', async (c) => {
   const r = range(c);
   const { type, kiyas } = query(c, z.object({ type: z.enum(CSV_TYPES), kiyas: z.enum(KIYAS_MODLARI).optional() }));
   const withCost = can(c.get('user'), 'rapor.maliyet');
@@ -137,7 +143,7 @@ reportRoutes.get('/export.csv', (c) => {
   // Yerine ModPOS günü geçen deneme günü ekrandaki gibi okunmaz
   const skip = replacedDays(r);
   // Karşılaştır açıkken dönem, kıyas ve fark sütunları; kayıt listelerinin (adisyon, iptal, ikram, indirim) kıyası yoktur
-  const kiyasli = kiyas && (KIYAS_CSV as readonly string[]).includes(type) ? kiyasRaporu(type as KiyasCsv, r, kiyas, false) : null;
+  const kiyasli = kiyas && (KIYAS_CSV as readonly string[]).includes(type) ? await kiyasRaporu(type as KiyasCsv, kiyasSiniri(r), kiyas, false) : null;
   const rep = kiyasli
     ? null
     : type === 'urunler'

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { farkYuzde, kiyasAraligi, kiyasKesimi } from '@shared/rapor-kiyas';
+import { farkYuzde, KIYAS_EN_COK_GUN, kiyasAraligi, kiyasKesimi, kiyasUzun } from '@shared/rapor-kiyas';
 
 /**
  * Raporlar › Karşılaştır: kıyas döneminin tarihleri, "aynı saate kadar" kesimi ve fark yüzdesi tek yerde
@@ -42,6 +42,15 @@ describe('kıyas dönemi', () => {
 
   it('bugünden sonrası boştur: ileriye uzanan dönem bugüne kadar sayılır', () => {
     expect(aralik({ from: '2026-12-21', to: '2026-12-31' }, 'hafta')).toBe('2026-12-14 2026-12-19');
+  });
+});
+
+describe('en uzun dönem', () => {
+  it('92 gün kıyaslanır, 93 gün kıyaslanmaz; ekran ve sunucu aynı kuraldan', () => {
+    expect(KIYAS_EN_COK_GUN).toBe(92);
+    expect(kiyasUzun({ from: '2026-08-11', to: '2026-11-10' })).toBe(false);
+    expect(kiyasUzun({ from: '2026-08-10', to: '2026-11-10' })).toBe(true);
+    for (const p of ['src/pages/reports/ReportsPage.tsx', 'server/routes/reports.ts']) expect(readFileSync(join(__dirname, '..', p), 'utf8'), p).toContain('kiyasUzun(');
   });
 });
 

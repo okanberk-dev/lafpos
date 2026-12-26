@@ -176,6 +176,33 @@ describe('yetki', () => {
   });
 });
 
+describe('kasa beklemez', () => {
+  it('en çok 92 gün: uzun dönem 422, CSV de; karşılaştırmasız rapor uzun dönemde eskisi gibi', async () => {
+    const yol = (from: string) => `from=${from}&to=${B}`;
+    // 11 Ağustos – 10 Kasım 92 gün, 10 Ağustos'tan 93
+    expect((await h.call('patron', 'GET', `/reports/kiyas?rapor=ciro&kiyas=yil&${yol('2026-08-11')}`)).status).toBe(200);
+    const uzun = await h.call<{ error: string; code: string }>('patron', 'GET', `/reports/kiyas?rapor=ciro&kiyas=yil&${yol('2026-08-10')}`);
+    expect([uzun.status, uzun.json.code]).toEqual([422, 'compare_too_long']);
+    expect(uzun.json.error).toBe('Karşılaştırma en çok 92 günlük dönemde yapılır; daha kısa bir aralık seçin');
+    expect((await h.call('patron', 'GET', `/reports/export.csv?type=urunler&kiyas=yil&${yol('2026-08-10')}`)).status).toBe(422);
+    for (const u of ['/reports/export.csv?type=urunler', '/reports/summary?', '/reports/export.csv?type=ikram&kiyas=yil']) expect((await h.call('patron', 'GET', `${u}&${yol('2026-08-10')}`)).status, u).toBe(200);
+  });
+
+  it('iki dönem ayrı turlarda okunur: arada gelen istek yanıtlanır', async () => {
+    const { raporOkumalari } = await import('../server/services/reports');
+    const { kiyasRaporu } = await import('../server/services/rapor-kiyas');
+    const donem = (d: string) => raporOkumalari.filter((k) => k.startsWith(`${d}|`)).length;
+    raporOkumalari.length = 0;
+    let arada: unknown = null;
+    // Kıyastan önce kurulan zamanlayıcı: kıyas iki dönemi tek parça okusaydı ikisi de okunmuş olurdu
+    setTimeout(() => void h.call('kasa', 'GET', '/bootstrap').then((r) => (arada = [r.status, donem(B) > 0, donem(A)])), 0);
+    const y = await kiyasRaporu('urunler', { from: B, to: B }, 'hafta', true);
+    expect(arada).toEqual([200, true, 0]);
+    expect(donem(A)).toBe(1);
+    expect(y.durum).toBe('var');
+  });
+});
+
 describe('CSV', () => {
   const al = async (type: string, ek = '') => (await h.call<string>('patron', 'GET', `/reports/export.csv?type=${type}&from=${B}&to=${B}${ek}`)).json;
   /** Yanıtın metni okunurken dosyanın başındaki BOM düşer */

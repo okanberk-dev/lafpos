@@ -615,7 +615,9 @@ yüzde `shared/rapor-kiyas.ts`'de: bugünü içeren dönemde kıyas dönemi son 
 geçen süreyle) o andaki hâliyle okunur (`Range.kesim`); 29 Şubat 28 Şubat'la; kıyas sıfırsa yüzde yok; iş günü yoksa "Veri
 yok". AsilPOS öncesi günler Ciro'da toplamıyla kıyaslanır, satış saati bilinmeyen gün yarım günle kıyaslanmaz; öbür
 raporlarda ayrıntı olmadığı söylenir. Kıyas raporun yetkisiyle görünür; Personel ve brüt kâr `rapor.maliyet` ister, komisyon
-hiç gitmez. Canlı olayla yenilenmez, en sık 5 dakikada bir. Uzaktan'da yoktur. Ciro dışı listesinin onaylayanı denetim
+hiç gitmez. Canlı olayla yenilenmez, en sık 5 dakikada bir. En çok 92
+gün (`KIYAS_EN_COK_GUN`; uzunda seçim kapalı, uç 422 `compare_too_long`); iki dönem ayrı turlarda okunur, ilki satırlarına
+indirilip bırakılır, arada kasa istek yanıtlar. Uzaktan'da yoktur. Ciro dışı listesinin onaylayanı denetim
 kaydından okunur (`compApprovals`): kalemde sütunu yoktur, yeni kayıt satırın kimliğini taşır (`data.itemId`, `itemIds`),
 eskisi yalnız tek onaylayana çıkıyorsa yazılır. Testler `tests/rapor-karsilastir.test.ts`,
 `tests/rapor-karsilastir-sunucu.test.ts`.

@@ -65,6 +65,9 @@ export interface KiyasYaniti {
 export const farkYuzde = (cur: number, prev: number): number | null => (prev > 0 ? Math.round(((cur - prev) / prev) * 1000) / 10 + 0 : null);
 
 const gunSayisi = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+/** Kıyaslanan en uzun dönem (gün): iki dönem de okunur, okuma sürerken kasa bekler. Aşanı ekran kapatır, sunucu 422 verir */
+export const KIYAS_EN_COK_GUN = 92;
+export const kiyasUzun = (r: KiyasAraligi) => gunSayisi(r.from, r.to) > KIYAS_EN_COK_GUN;
 /** Bugünden sonrası boştur: ileriye uzanan dönem bugüne kadar kıyaslanır */
 const sonGun = (r: KiyasAraligi, today: string) => (r.from <= today && r.to > today ? today : r.to);
 
