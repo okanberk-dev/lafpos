@@ -1467,12 +1467,76 @@ async function memberFlow(browser, base, viewport, failures) {
   return pages;
 }
 
+/** Örnek panelin kişileri ve ürünleri, dil düğmesindeki dilin kendi adı ve kişi menüsünün düğmesi: İngilizce ekranda da olduğu gibi durur */
+const ORNEK_ADLAR = ['Elif Yılmaz', 'Burak Demir', 'Zeynep Aksoy', 'Can Öztürk', 'Ayşe Şahin', 'Deniz Kara', 'Ev yapımı limonata', 'Çilekli Matcha', 'Türkçe', 'Owner (remote) menu'];
+
+/**
+ * Kasası bağlı Kenya mağazasının özeti: örnek panel, şilinle ve mağaza kasasının türleriyle. Bekleyen ve geçmiş satırlar
+ * bugünkü kasanın ve bulutun yazdığı Türkçe metinler; özetleri kasanın kendi fonksiyonu kurar (shared/kontrol.ts)
+ */
+async function magazaPaneli(rol) {
+  const { komutOzeti } = await tsImport(join(ROOT, 'shared/kontrol.ts'), import.meta.url);
+  const { subeOzetParasi } = await tsImport(join(ROOT, 'shared/uzaktan-sube.ts'), import.meta.url);
+  const { uzaktanSurumBilgisi } = await tsImport(join(ROOT, 'shared/surum-donusu.ts'), import.meta.url);
+  const kes = subeOzetParasi({ paraBirimi: 'KES', yerel: 'en-KE', kesir: 0 });
+  // Sürüm kartı: kurulu sürüm sabit, biri dönülebilir, biri dönülemeyecek kadar eski; notları Türkçe yazılmış
+  const derleme = (build, ad, son, ek = {}) => ({ build, surum: ad, tarih: '2026-12-01T09:00:00.000Z', not: `${ad} sürümünün Türkçe notu`, ozet: ['Örnek değişiklik'], goc: { son, ad: 'ornek' }, menuKipleri: ['site', 'karma', 'panel'], menuKipSeviyesi: 9, profilSeviyesi: 99, sabitleme: true, ...ek });
+  const surum = uzaktanSurumBilgisi(
+    { surumler: [derleme(1_796_500_000, '0.98.0', 1200), derleme(1_796_400_000, '0.97.0', 1200), derleme(1_796_300_000, '0.96.0', 1100, { profilSeviyesi: 0, menuKipSeviyesi: 0, menuKipleri: null })], gocler: [{ when: 1200, ad: '0001_ornek', ileriUyumlu: false, neden: 'silme' }] },
+    { build: 1_796_500_000, gunAcik: false, gocSon: 1200, gerekenKipler: ['panel'], menuKipSeviyesi: 3, profilSeviyesi: 5, sabit: { build: 1_796_500_000, surum: '0.98.0', at: 1_796_000_000_000, kim: 'Uzaktan (parolalı giriş)', neden: '', donus: false } },
+  );
+  const adlar = { personel: { p1: 'Zeynep Aksoy' }, urun: { u1: 'Kikoy Throw' }, kategori: { k1: 'Throws', k2: 'Bags' }, urunOnce: { u1: { fiyat: 100_000, fiyatL: null, kdv: 16, kategori: 'k1', istasyon: null, kod: 'B' } } };
+  const saat = 3_600_000;
+  return async (r) => {
+    const res = await r.fetch();
+    const panel = await res.json();
+    if (!panel.durum) return r.fulfill({ response: res, json: panel });
+    const simdi = Date.now();
+    let sira = 0;
+    const satir = (tur, veri, durum, mesaj, kim = 'mudur@ornek.example') => {
+      const at = simdi - ++sira * saat;
+      return { id: `k_magaza${String(sira).padStart(14, '0')}`, tur, ozet: typeof veri === 'string' ? veri : komutOzeti(tur, veri, adlar, kes), kim, at, durum, mesaj, bitti: durum === 'bekliyor' ? null : at + 60_000 };
+    };
+    const { gun: _g, ...durum } = panel.durum;
+    await r.fulfill({
+      response: res,
+      json: {
+        ...panel,
+        demo: false,
+        ben: { ...panel.ben, rol: rol() },
+        bekleyen: [satir('urun.duzenle', { id: 'u1', fiyat: 120_000, kategori: 'k2', kdv: 0, kod: 'A' }, 'bekliyor', null)],
+        gecmis: [
+          satir('gun.sonu', { not: '', acik: 'iptal' }, 'uygulandi', 'Gün sonu alındı; 1 açık adisyon iptal edildi (Tezgâh #13)'),
+          satir('personel.pin', { id: 'p1', pin: 'x' }, 'reddedildi', 'Bu PIN başka bir personelde kayıtlı; başka bir PIN seçin'),
+          satir('personel.duzenle', { id: 'p1', rol: 'kasiyer', aktif: true, indirim: 15 }, 'uygulandi', 'Uygulandı'),
+          satir('urun.ekle', { ad: 'Kikoy Throw', kategori: 'k1', fiyat: 526_000, kdv: 16, gruplar: [] }, 'iptal', 'Sahip iptal etti'),
+          satir('kasa.panel', 'Sabitlemeyi kaldır: 0.98.0', 'uygulandi', 'Kasa olağan güncellemeye döner', 'Asil yönetim paneli'),
+          satir('fiyat.panel', 'Fiyat: Nairobi Westlands · Kikoy Throw: 7 Aralık 05:00’ten KES 5,260 → KES 5,300', 'uygulandi', 'Asil yönetim paneline yazıldı; kasa menüyü yenileyince alır, kapalıysa açılınca'),
+          satir('surum.donus', { build: 9, surum: '0.98.0', neden: '' }, 'reddedildi', 'Önceki sürüme dönüş isteği eskidi: 30 dakika içinde kasaya ulaşmadı'),
+          satir('deneme.bitir', { islem: 'bitir' }, 'uygulandi', BITIRME_SONUCU),
+        ],
+        kasa: { ...panel.kasa, sonGorulme: simdi, gunAcik: false },
+        // Mağazada garson yok
+        durum: { ...durum, personel: durum.personel.filter((p) => p.rol !== 'garson'), gun: null, servisModu: 'self', vergi: KE_MAGAZA.vergi, turler: [...durum.turler, 'surum.donus', 'surum.sabit'] },
+        ...(rol() === 'sahip' ? { surum } : {}),
+      },
+    });
+  };
+}
+
+/** Mağazanın panel fiyatları: ikisi de şilinle, birinin yarın başlayacak fiyatı bekliyor */
+function magazaFiyatlari() {
+  const m = panelFiyatOrnegi();
+  return { ...m, sube: 'nairobi', subeAdi: 'Nairobi Westlands', kalemler: m.kalemler.map((k) => ({ ...k, fiyat: { priceMinor: 526_000, priceMinorL: 0 }, bekleyen: k.bekleyen.map((b) => ({ ...b, priceMinor: 530_000 })) })) };
+}
+
 /**
  * Hesabın dili (docs/10-DIL.md "AsilPOS Uzaktan"; tests/uzaktan-hesap-dili.test.ts). Üye giriş sayfasında EN seçip üyeliğini
  * oluşturur, teklifi kabul eder: ekran İngilizceye geçer, seçim üyenin kaydına yazılır ve başka cihazda da geçer (o cihazın
  * giriş sayfası Türkçe). Ardından örnek günde dili İngilizce olan üye: "Tümü"de ve Türkçe şubede İngilizce, hesap ekranları,
- * Merkez (listesi ve dükkân penceresi) ve İndir İngilizce ve taşmasız; Hesabım'dan TR seçince hemen Türkçe, İngilizce mağazada da. Telefonda ve bilgisayarda; sayfa sayısını
- * döner
+ * Merkez (listesi ve dükkân penceresi) ve İndir İngilizce ve taşmasız; bağlı Kenya mağazasında sahibin ve dil seçmemiş tek
+ * şubeli yöneticinin sekmelerinde Türkçe söz, kafe sözü ve Türk lirası yok; Hesabım'dan TR seçince hemen Türkçe, İngilizce
+ * mağazada da. Telefonda ve bilgisayarda; sayfa sayısını döner
  */
 async function hesapDiliFlow(browser, base, viewport, failures) {
   const where = (r) => `uzaktan · ${viewport} · hesabın dili › ${r}`;
@@ -1528,18 +1592,24 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
   const { context, page, problems } = await open(browser, viewport);
   const mock = withKenya(shopMocks(Date.now()), Date.now());
   let dil = 'en';
-  await context.route('**/api/uzaktan/dukkanlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock.shops) }));
+  // Tek mağazanın yöneticisi (son adımlar): dil seçmemiş, listesinde yalnız kendi şubesi var
+  let yonetici = false;
+  // Kasanın ürün, kategori ve seçenek adları (veri)
+  let urunAdlari = [];
+  await context.route('**/api/uzaktan/dukkanlar', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(yonetici ? mock.shops.filter((x) => x.id === SUBE_KES) : mock.shops) }));
   await context.route('**/api/uzaktan/tumu', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock.tumu) }));
   await context.route('**/api/auth/me', async (r) => {
     const res = await r.fetch();
-    return res.ok() ? r.fulfill({ response: res, json: { ...(await res.json()), dil } }) : r.fulfill({ response: res });
+    return res.ok() ? r.fulfill({ response: res, json: { ...(await res.json()), ...(yonetici ? { tekSube: true } : { dil }) } }) : r.fulfill({ response: res });
   });
   await context.route('**/api/bootstrap', async (r) => {
-    if (r.request().headers()['x-laf-dukkan'] !== SUBE_KES) return r.fallback();
+    // Tek şubeli üyenin isteği şube söylemez: bulut kendi şubesinin özetini verir
+    if (!yonetici && r.request().headers()['x-laf-dukkan'] !== SUBE_KES) return r.fallback();
     const headers = { ...r.request().headers() };
     delete headers['if-none-match'];
     const res = await r.fetch({ headers });
     const boot = await res.json();
+    urunAdlari = [...boot.products, ...boot.categories, ...boot.users, ...boot.optionGroups.flatMap((g) => [g, ...g.items])].map((x) => x.name).sort((a, b) => b.length - a.length);
     return r.fulfill({ response: res, json: { ...boot, profil: KE_MAGAZA, settings: { ...boot.settings, serviceMode: 'self', barEnabled: false } } });
   });
   const adim = async (ad, is) => {
@@ -1558,14 +1628,18 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
   };
   const ac = async (yol) => {
     await page.goto(`${base}${yol}&uzaktan=1`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('group', { name: SUBE_GRUBU }).waitFor({ timeout: 15_000 });
+    // Şube şeridi yalnız birden çok şubesi olan üyede
+    await (yonetici ? page.locator('main a, main [role="tab"]').first() : page.getByRole('group', { name: SUBE_GRUBU })).waitFor({ timeout: 15_000 });
     await settle(page);
   };
-  // Türkçe harfli sözcük yalnız veride (şube ve kasa adları) olur
-  const kalinti = async (kok) => {
+  // Türkçe harfli sözcük yalnız veride (şube, kasa, kişi ve ürün adları) olur; mağazada kafe sözü ve Türk lirası da olmaz
+  const kalinti = async (kok, veri = [], magaza = false) => {
     const metin = await kok.evaluate((e) => `${e.innerText} ${[...e.querySelectorAll('[title],[aria-label],[placeholder]')].map((x) => ['title', 'aria-label', 'placeholder'].map((a) => x.getAttribute(a) ?? '').join(' ')).join(' ')}`);
-    const kalan = [...new Set([...mock.shops.map((s) => s.ad), 'Örnek Kasa'].reduce((t, v) => t.split(v).join(' '), metin).split(/[\s.,:;()“”"’·/|→–—!?%]+/).filter((w) => TR_HARF.test(w)))];
+    const yazi = [...mock.shops.map((s) => s.ad), 'Örnek Kasa', ...veri].reduce((t, v) => t.split(v).join(' '), metin);
+    const kalan = [...new Set(yazi.split(/[\s.,:;()“”"’·/|→–—!?%]+/).filter((w) => TR_HARF.test(w)))];
     if (kalan.length) problems.push(`İngilizcede Türkçe kalan sözcük ${JSON.stringify(kalan.slice(0, 12))}`);
+    const kafe = magaza ? [...new Set(yazi.match(/\b(?:bills?|tables?|barista|waiter|menus?|meal cards?|caf[eé]s?)\b|₺/gi) ?? [])] : [];
+    if (kafe.length) problems.push(`mağazada kafe sözü ya da Türk lirası ${JSON.stringify(kafe)}`);
   };
   try {
     await signIn(page, base);
@@ -1584,7 +1658,43 @@ async function hesapDiliFlow(browser, base, viewport, failures) {
         await dilDenetle(page, 'en');
         const adlar = (await page.getByRole('tab').filter({ visible: true }).allTextContents()).filter((t) => TR_HARF.test(t));
         if (adlar.length) problems.push(`sekme adı Türkçe kaldı: ${adlar.join(', ')}`);
+        await kalinti(page.locator('main').first(), ORNEK_ADLAR);
       });
+    // Kenya mağazası, kasası bağlı: bekleyen işlem, geçmişin her satır türü ve bekleyen fiyat kasanın ve bulutun yazdığı
+    // Türkçe metinle gelir, ekranda İngilizce okunur (magazaPaneli)
+    const magazaDurumu = await magazaPaneli(() => (yonetici ? 'yonetici' : 'sahip'));
+    await context.route('**/api/kontrol/durum', magazaDurumu);
+    await context.route('**/api/kontrol/menu**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(magazaFiyatlari()) }));
+    const magazaSekmesi = (kim, sekme, metin, gorunmeli = []) =>
+      adim(`${kim}-${sekme}`, async () => {
+        await ac(`/uzaktan-yonetim?sekme=${sekme}&sube=${SUBE_KES}`);
+        await page.getByRole('tab', { name: metin, selected: true }).filter({ visible: true }).first().waitFor({ timeout: 8000 });
+        await dilDenetle(page, 'en');
+        for (const g of gorunmeli) await page.getByText(g).first().waitFor({ timeout: 5000 }).catch(() => problems.push(`görünmedi: ${g}`));
+        await kalinti(page.locator('body'), [...ORNEK_ADLAR, ...urunAdlari], true);
+      });
+    const GECMIS = ['Close the day (Z); open sales are cancelled', 'Another staff member already uses this PIN; choose another one', 'The till goes back to normal updates', /^The trial ended/];
+    const MAGAZA_SEKMELERI = [
+      ['ekip', /^Staff/],
+      ['roller', /^Roles/],
+      ['menu', /^Products/, ['On sale and sold out']],
+      ['kasa', /^Till/, ['End of day and update']],
+      ['gecmis', /^History/, GECMIS],
+      ['hesap', /^My account/],
+    ];
+    for (const [sekme, metin, gorunmeli] of MAGAZA_SEKMELERI) await magazaSekmesi('magaza', sekme, metin, gorunmeli);
+    await magazaSekmesi('magaza', 'erisim', /^Access/);
+    // Aynı mağazanın dil seçmemiş yöneticisi: hesabının ekranları da şubesinin dilinde
+    yonetici = true;
+    await adim('yonetici-patron', async () => {
+      await ac(`/patron?sube=${SUBE_KES}`);
+      await dilDenetle(page, 'en');
+      await kalinti(page.locator('body'), ORNEK_ADLAR, true);
+    });
+    for (const [sekme, metin, gorunmeli] of MAGAZA_SEKMELERI) await magazaSekmesi('yonetici', sekme, metin, gorunmeli);
+    yonetici = false;
+    await context.unroute('**/api/kontrol/menu**');
+    await context.unroute('**/api/kontrol/durum', magazaDurumu);
     // Merkez'in örnek listesi: güncel, gönderilen ve kurulamayan kasa; dükkân penceresi de açılır
     const satir = (harf, ad, ek) => ({ id: harf.repeat(24), ad, kod: null, bag: null, surum: '0.88.0', build: 1_796_500_000, createdAt: 1_790_000_000_000, lastSeen: Date.now(), online: true, gunAcik: false, guncelleme: null, gonderim: null, lisans: { durum: 'aktif', bitis: null, state: 'aktif', message: 'Lisans etkin' }, mod: 'otomatik', hedef: null, gonderildi: null, bekleyen: false, ...ek });
     const kurulumlar = [satir('a', 'Örnek Kasa', { guncelleme: { durum: 'bekliyor', mesaj: '', yeni: null, secim: 'gunsonu', etiket: 'Gün sonunda kurulacak', kurulumUyari: null } }), satir('b', 'Second Till', { online: false, gonderim: { etiket: 'Kasa aldı · gün sonunda kurulacak', ton: 'info' } })];
