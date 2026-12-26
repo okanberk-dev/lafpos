@@ -619,7 +619,7 @@ hiç gitmez. Canlı olayla yenilenmez, en sık 5 dakikada bir. En çok 92
 gün (`KIYAS_EN_COK_GUN`; uzunda seçim kapalı, uç 422 `compare_too_long`); iki dönem ayrı turlarda okunur, ilki satırlarına
 indirilip bırakılır, arada kasa istek yanıtlar. Uzaktan'da yoktur. Ciro dışı listesinin onaylayanı denetim
 kaydından okunur (`compApprovals`): kalemde sütunu yoktur, yeni kayıt satırın kimliğini taşır (`data.itemId`, `itemIds`),
-eskisi yalnız tek onaylayana çıkıyorsa yazılır. Testler `tests/rapor-karsilastir.test.ts`,
+eskisi yalnız tek onaylayana çıkıyorsa, adisyon kaydında kalem sayısı da tutuyorsa yazılır. Testler `tests/rapor-karsilastir.test.ts`,
 `tests/rapor-karsilastir-sunucu.test.ts`.
 
 **Kapanan adisyonlarda günler arası ve tutarla arama** (21 Aralık 2026): Siparişler › Kapanan'da rapor yetkilisi

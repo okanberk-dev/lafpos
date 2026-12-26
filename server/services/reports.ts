@@ -724,7 +724,8 @@ const splitKey = (i: ItemRow) => [i.orderId, i.productId ?? i.name, i.size, i.un
  * İkram, ödenmez ve zayi satırlarını kimin onayladığı. Kalemde onaylayan sütunu yoktur (yalnız iptalde var); onay denetim
  * kaydındadır. Kayıt satırın kimliğini taşıyorsa (`data.itemId`, `data.itemIds`) kesindir. Taşımayan eski kayıtta satıra
  * ait olabilecek bütün kayıtlar (aynı kalem ya da ayrıldığı satır, adisyonun tamamı; aynı tür, aynı yapan) aynı
- * onaylayanı söylüyorsa odur; kayıt yoksa ya da tutmuyorsa `yok`: tahmin edilmez. Onaylayansız kayıt, yapanın kendi
+ * onaylayanı söylüyorsa odur; adisyon kaydının kalem sayısı (`data.items`) adisyondaki o tür ve yapandaki satır sayısını
+ * tutmuyorsa (başka adisyondan ikramlı parça taşınmış olabilir), kayıt yoksa ya da çelişiyorsa `yok`: tahmin edilmez. Onaylayansız kayıt, yapanın kendi
  * yetkisiyle yazdığıdır (../lib/auth.ts `need` onay istememiştir)
  */
 function compApprovals(rows: ItemRow[], ds: Dataset): Map<string, CompOnay> {
@@ -746,6 +747,8 @@ function compApprovals(rows: ItemRow[], ds: Dataset): Map<string, CompOnay> {
   const exact = new Map<string, (typeof log)[number]>();
   for (const a of log) for (const id of a.itemIds ?? []) exact.set(id, a);
   const siblings = groupBy(ds.items, splitKey);
+  const groupKey = (orderId: string, kind: string | undefined, by: string | null) => [orderId, kind, by].join('|');
+  const grouped = groupBy(rows, (i) => groupKey(i.orderId, i.compKind ?? 'ikram', i.compBy));
   for (const i of rows) {
     const kind = i.compKind ?? 'ikram';
     const undone = (byItem.get(i.id) ?? []).filter((a) => a.action === 'item.uncomp').at(-1)?.id ?? 0;
@@ -754,9 +757,11 @@ function compApprovals(rows: ItemRow[], ds: Dataset): Map<string, CompOnay> {
       own && own.id > undone
         ? [own]
         : [...(siblings.get(splitKey(i)) ?? [i]).flatMap((s) => byItem.get(s.id) ?? []), ...(byOrder.get(i.orderId) ?? [])].filter((a) => a.id > undone && !a.itemIds && a.action !== 'item.uncomp' && a.kind === kind && a.userId === i.compBy);
+    // Adisyonun tamamının eski kaydı hangi satırları kapattığını söylemez: sayısı tutmuyorsa satırların hiçbirine yazılmaz
+    const unsure = candidates.some((a) => !a.itemIds && a.action.startsWith('order.') && a.data?.items !== grouped.get(groupKey(i.orderId, kind, i.compBy))?.length);
     const ids = new Set(candidates.map((a) => a.approverId));
     const [id] = ids;
-    out.set(i.id, ids.size !== 1 ? { onay: 'yok', id: null } : id ? { onay: 'onaylayan', id } : { onay: 'kendi', id: null });
+    out.set(i.id, unsure || ids.size !== 1 ? { onay: 'yok', id: null } : id ? { onay: 'onaylayan', id } : { onay: 'kendi', id: null });
   }
   return out;
 }

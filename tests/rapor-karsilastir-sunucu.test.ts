@@ -284,6 +284,28 @@ describe('ciro dışı listesinde onaylayan', () => {
     expect(await bul('zayi')).toMatchObject({ approvedBy: null, onay: 'yok' });
   });
 
+  it('eski adisyon kaydı yalnız kalem sayısı tutuyorsa: başka adisyona geçen ikramlı parça oradaki onaylayanı almaz', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { ulid } = await import('../server/lib/ids');
+    const tamKayit = (orderId: string) => db.select().from(schema.auditLog).all().find((a) => a.orderId === orderId && a.action === 'order.zayi')!;
+    const kapat = async (adet: number) => {
+      const o = await ekle(await yeni(), [{ name: 'Türk Kahvesi', qty: adet }, { name: 'Latte', size: 'M' }]);
+      await h.ok('garson', 'POST', `/orders/${o.id}/comp`, { kind: 'zayi', reason: 'Döküldü', approverPin: PINS.mudur });
+      const { itemIds: _a, ...eski } = tamKayit(o.id).data as Record<string, unknown>;
+      db.update(schema.auditLog).set({ data: eski }).where(eq(schema.auditLog.id, tamKayit(o.id).id)).run();
+      return o;
+    };
+    const satirlar = async (n: number) => (await liste()).filter((r) => r.orderNo === n).map((r) => [r.approvedBy, r.onay]);
+    const o = await kapat(1);
+    expect(await satirlar(o.no)).toEqual([[ad('mudur'), 'onaylayan'], [ad('mudur'), 'onaylayan']]);
+    // Aynı kişinin başka adisyonda, başka onayla zayi yazdığı satırın parçası buraya taşınmış: hangisi olduğu bilinmez
+    const asil = db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, o.id)).all()[0]!;
+    db.insert(schema.orderItems).values({ ...asil, id: ulid() }).run();
+    const sonra = await satirlar(o.no);
+    expect(sonra).toHaveLength(3);
+    expect(sonra.every(([kim, onay]) => kim === null && onay === 'yok')).toBe(true);
+  });
+
   it('CSV ve buluta giden özet değişmez: onaylayan yalnız kasanın ekranında', async () => {
     const m = await import('../server/services/reports');
     const rows = m.itemListReport({ from: B, to: B }, 'ikram').rows;
