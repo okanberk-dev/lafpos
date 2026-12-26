@@ -6,7 +6,8 @@ import { subeEtiketiOf } from '@shared/uzaktan-sube';
 import { Notice } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { kalemNedeni, kapaliNedeni } from '@/lib/fiyat-metni';
 import { dukkanAcilisSorgusu, dukkanPaneliSorgusu, kontrolMenuSorgusu } from '@/lib/kontrol';
 import { REMOTE, type RemoteShop } from '@/lib/remote';
@@ -46,7 +47,7 @@ interface Sutun {
  * şilin). Profilsiz şubelerde (hepsi Türk lirası) bugünkü gibi
  */
 export function SubelerYanYana({ subeler, ara }: { subeler: readonly RemoteShop[]; ara: string }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const boots = useQueries({ queries: subeler.map((s) => ({ ...dukkanAcilisSorgusu(s.id), enabled: REMOTE })) });
   const paneller = useQueries({ queries: subeler.map((s) => ({ ...dukkanPaneliSorgusu(s.id), enabled: REMOTE, refetchInterval: 60_000 })) });

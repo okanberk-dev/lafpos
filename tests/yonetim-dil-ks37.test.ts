@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { SUBE_YOK_ACILIS, YALNIZ_ASIL_ACAR } from '@shared/acilis';
 import { cevir, type DilAnahtari, en, tr } from '@shared/dil';
@@ -9,6 +10,8 @@ import { ANA_SUBE_TUKENDI_NOTU, type AvailabilityResultDTO, availabilityNotice }
 import { ASIL_PANELI, SITE_PANELI } from '@shared/urun-kaynagi';
 import { sunucuCevirisi, sunucuMetni } from '../src/lib/sunucu-metni';
 import { terimsiz } from './dil-terimleri';
+import { kaynakOku, metinler, sabitleriOku } from './ileti-metinleri';
+import { PANELIN_CUMLELERI } from './panel-cumleleri';
 
 /**
  * İngilizce mağazada kalan yönetim ekranları (KS37): Denetim kaydı, Ağ ve uzaktan erişim, Hata kaydı, komut paleti,
@@ -68,6 +71,22 @@ describe('sözlük', () => {
  */
 const URETILEN = /^sunucu\.(panelPlatform\.ag\.|panelMagaza\.neden\.(barkod|stokKodu|grupKodu)(Uzun)?$|yaziciAdimi\.(kendiliginden|secildi)$|kabloUygula\.baglanti\.|kurulumKodu\.neden\.|gunParasi\.)/;
 
+/** Uzaktan işlemin cümleleri koşullu parçalardan kurulur: bu kaynakların şablonlarının alabileceği bütün metinler */
+function kurulanMetinler(): string[] {
+  const kaynaklar = ['server/sync/kontrol.ts', 'server/sync/menu-ikiz.ts', 'shared/menu-ikiz.ts', 'api/_kontrol.ts', 'api/_panel-kasa.ts'].map(kaynakOku);
+  sabitleriOku(kaynaklar);
+  const out: string[] = [];
+  const gez = (n: ts.Node): void => {
+    if (ts.isTemplateExpression(n) || (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken)) out.push(...metinler(n, false, 'yedek').filter((m) => m != null));
+    // `[…].join('')`: parçalar sırayla eklenir
+    if (ts.isCallExpression(n) && /\.join\(''\)$/.test(n.getText()) && ts.isPropertyAccessExpression(n.expression) && ts.isArrayLiteralExpression(n.expression.expression))
+      out.push(...n.expression.expression.elements.reduce<string[]>((a, x) => a.flatMap((s) => metinler(x, true, 'yedek').map((m) => s + (m ?? ''))).slice(0, 512), ['']));
+    ts.forEachChild(n, gez);
+  };
+  kaynaklar.forEach(gez);
+  return out;
+}
+
 describe('sunucunun bilinen metinleri', () => {
   it("`sunucu.` anahtarlarının Türkçe parçaları sunucunun ve betiklerin kaynağında harfi harfine var", () => {
     const altindakiler = (dizin: string): string[] =>
@@ -93,11 +112,13 @@ describe('sunucunun bilinen metinleri', () => {
       SITE_PANELI,
       ASIL_PANELI,
     };
-    const kaynak = ham.replace(/\$\{(\w+)\}/g, (tam, ad: string) => SABIT[ad] ?? tam);
+    const kaynak = `${ham.replace(/\$\{(\w+)\}/g, (tam, ad: string) => SABIT[ad] ?? tam)}\n${kurulanMetinler().join('\n')}`;
     const eksik = anahtarlar
-      .filter((a) => a.startsWith('sunucu.') && !URETILEN.test(a))
+      .filter((a) => a.startsWith('sunucu.') && !URETILEN.test(a) && !(a in PANELIN_CUMLELERI))
       .flatMap((k) => tr[k].split(/\{\w+\}/).filter((p) => p.trim().length > 3 && !kaynak.includes(p.replace(/^[.;:] /, '').replace(/(: | \()$/, ''))).map((p) => `${k}: ${p}`));
     expect(eksik).toEqual([]);
+    // Kaynağı bu depoda olmayan anahtar, panelin yazdığı cümlenin kendisiyle durur
+    for (const [k, cumle] of Object.entries(PANELIN_CUMLELERI)) for (const p of tr[k as DilAnahtari].split(/\{\w+\}/)) expect(cumle, k).toContain(p);
   });
 
   it('İngilizcede çevrilir (yakalanan parça da bilinen metinse), Türkçede ve bilinmeyen metinde olduğu gibi', () => {

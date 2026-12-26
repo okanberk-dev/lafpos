@@ -10,8 +10,9 @@ fiş değişmez. Yalnız Türkçe ve İngilizce (`shared/dil`).
 | --- | --- |
 | Kasa, oturum açık | kişinin kendi seçimi › panel hesabındaki dili (kişi panele bağlıysa) › bu cihazın dili › şubenin dili › Türkçe |
 | Kasa, giriş ekranı | giriş ekranında seçilen › bu cihazın dili › şubenin dili › Türkçe |
-| Uzaktan, üye | hesabın dili › seçili mağaza şubesinin dili › Türkçe (hesap ekranları şubeye bakmaz) |
+| Uzaktan, üye | hesabın dili › seçili mağaza şubesinin dili › Türkçe (hesap ekranları şubeye bakmaz; yalnız tek şubeyi gören üyede bakar) |
 | Uzaktan, giriş sayfası ve ortak parola | bu cihazda giriş sayfasında seçilen › seçili mağaza şubesinin dili › Türkçe |
+| Telefon bildirimi | aboneliğin sahibi olan üyenin hesap dili › Türkçe |
 
 - **Kendi seçimi:** Araçlar'daki TR | EN (`PATCH /api/auth/me/dil`, `{ "dil": "tr" | "en" | null }`; oturum yeter, yetki
   istemez) ya da Yönetim › Personel'de kişinin "Ekran dili" (`personel.yonet` yetkisi, denetim kaydına yazılır). null seçimi
@@ -109,7 +110,8 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
    (`tests/ingilizce-etiketler.test.ts`). Türkçesi de değişen metnin ayrı anahtarı vardır (`ayarlar.otoGunSonu.ipucuMagaza`,
    `rol.magaza.kasiyer`); ekran şubenin kapısına bakıp seçer. Pencerenin bütünü değişiyorsa `useSatisT()` ile okunur:
    `<anahtar>Magaza` varsa onu alır (gün sonunun açık satışları). Rolün adı kasanın
-   ekranında `useRolAdi()` ile okunur; Uzaktan'ın hesap sekmeleri rolün genel adını yazar.
+   ekranında `useRolAdi()` ile okunur. Uzaktan'ın sekmeleri mağazanın sözünü `useUzaktanT()` ile okur; hesap sekmelerinde
+   rolün adı İngilizcede mağazanındır ("Cashier"), Türkçede genel adı kalır.
 7. Metni kaynakta arayan test dosyayı `tests/turkce-kaynak.ts` ile okur: sözlük çağrılarının yerine Türkçesi konur, test
    Türkçe ekranın yazdığını denetlemeye devam eder.
 8. Sayıyla değişen sözcük İngilizcede `{n?bill:bills}` yazılır: değer 1 ise soldaki, değilse sağdaki (`tests/dil-cogul.test.ts`).
@@ -135,14 +137,27 @@ metinlerinde (son hata, kurulum adımı, geçiş raporunun satırı) çeviri ist
 | Yönetim'in kalanı: Kurulum kartı, Site ve Asil paneli, bağlantı bilgileri, müşteri ekranı, yazarkasa, paket platformları, masa planı, seçenekler, mal girişi | İngilizce (0.100.0) |
 | Uzaktan'ın kalanı: "Tümü" ve ayar farkı, Merkez, İndir, yerel ikizler, servis modu, paket anahtarları, asistan; Yardım (sorular ve terimler) ve kasa asistanı | İngilizce |
 | Uzaktan › Menü'de Asil yönetim panelinin fiyat nedenleri ve hataları, yerel ikizlerin satır notları | İngilizce: bilinen cümle ekranda çevrilir |
-| Kasanın Uzaktan'a yazdığı metinler (Geçmiş'teki isteğin özeti ve ret nedeni, menü eşitleme uyarıları, ikizlerin kendiliğinden işlem sonucu, asistan görüşmesinin özeti) | Türkçe: kasanın kaydıdır, veri sayılır (kasanın denetim kaydındaki reddedilen istek satırı çevrilir) |
-| Telefon bildirimleri (Uzaktan'ın gönderdikleri) ve Uzaktan › Geçmiş'teki listesi | Türkçe; sırası `docs/KALANLAR.md`'de |
+| Kasanın Uzaktan'a yazdığı metinler (Geçmiş'teki isteğin özeti, sonucu ve ret nedeni, menü eşitleme uyarıları, ikizlerin kendiliğinden işlem sonucu) | İngilizce (0.123.0): kayıt Türkçe kalır, ekran bilinen cümleyi çizerken çevirir |
+| Telefon bildirimleri ve son bildirimlerin yanıtı | Kişinin hesap dilinde (0.123.0); saklanan kayıt Türkçe |
+| Merkez'de kişinin yazdığı lisans notu, sürümün yayın notu, asistan görüşmesinin özeti | Yazıldığı gibi; yayın notu İngilizce ekranda gösterilmez |
 | Windows kurulumu, güncelleme pencereleri ve açılış ekranı | Türkçe; sırası `docs/KALANLAR.md`'de |
 
 Kısa kurallar:
 
 - **Uzaktan'da hangi dil:** bir şubeye bağlı olmayan ekran (Merkez, İndir, asistan, hesap ekranları) hesabın dilinde
   (`HesapDilinde`), şubenin sekmeleri ekranın dilinde.
+- **İşlemin özeti ve sonucu:** kasa ve bulut Türkçe yazar; komut, imza, saklanan satır ve bekleyen işlemin hangi satıra ait
+  olduğunu bulan karşılaştırma o metinle sürer. Ekran yalnız çizerken `gecmisMetni` ile çevirir
+  (`shared/sunucu-metni.ts` `islemMetni`): önce bütün cümle, sonra parçaları (`komut.*`, `sunucu.*`, `hata.*`). Bir parçası
+  tanınmayan cümle yarım çevrilmez, saklandığı gibi durur. Uzun olduğu için kesilen metin (sonuç 300, özet 200 karakter)
+  tam bölümlerine dek çevrilir, yarım kalan son bölüm düşer, "…" durur (`kesikCevirisi`). Asil yönetim panelinin yazdığı
+  cümle bu depoda yoktur: biçimi `tests/panel-cumleleri.ts`'e, İngilizcesi `sunucu.panelFiyat.*`'a yazılır. Yeni komut türü
+  ya da yeni özet dalı İngilizcesiz eklenirse `tests/uzaktan-ingilizce.test.ts` düşer; bulutun cümleleri de
+  `tests/sunucu-turkce.test.ts`'in denetimindedir.
+- **Telefon bildirimi:** kasa Türkçe metni gönderir (masasız mağaza `magaza: true` ekler), bulut her aboneliğe sahibinin dilinde yazar
+  (`api/_bildirim.ts`, `bildirimMetni`); dil seçmemiş kişiye bugünkü metin aynen gider. Yeni bildirim cümlesinin İngilizcesi
+  `uyari.parca.bildirimMetni.*`'e yazılır (`tests/bildirim-dili.test.ts`). Sahibi yazılı olmayan eski aboneliğe giden "Uzaktan'ı
+  bir kez açın" haberi Türkçedir: kimin olduğu bilinmez.
 - **Bulutun kurduğu kısa etiketler** (güncelleme durumu, gönderim adımı, ayar farkının değerleri) yanıtta Türkçe kalır; ekran onları
   `src/lib/uzaktan-metni.ts` ile kendi diline çevirir, tanımadığını olduğu gibi yazar. Yeni etiket sözlüğe de yazılır
   (`tests/uzaktan-metni.test.ts`).
@@ -198,7 +213,8 @@ Kapalı özelliğin iletisi (403 `profil_kapali`) özelliğin adını da taşır
 teklif), `kisi-dili-kafe-sabit` ve `kisi-dili-kagit-sabit` (kafe ve kâğıt değişmez), `panel-kisi-dilleri` (panelden gelen dil),
 `ingilizce-etiketler` (adlar, sayılar, terimler), `yonetim-dil-ks37`, `yonetim-dil-kafe`, `kurulum-dil` ve `uyari-dili`
 (yönetim ekranları, sunucunun metinleri, Kurulum kartı, dikkat isteyenler),
-`uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-kalan-dil`, `uzaktan-metni`, `fiyat-metni-dil`, `ikiz-notu-dil`, `uzaktan-personel-imza-sabit`, `yardim-dil`,
+`uzaktan-hesap-dili`, `uzaktan-hesap-ekranlari-dil`, `uzaktan-kalan-dil`, `uzaktan-metni`, `uzaktan-ingilizce` (işlemin özeti, sonucu ve
+reddi), `uzaktan-dil-ekranlar`, `bildirim-dili`, `fiyat-metni-dil`, `ikiz-notu-dil`, `uzaktan-personel-imza-sabit`, `yardim-dil`,
 `asistan-dil`, `csv-dil`, `sunucu-turkce` (sunucunun İngilizcesiz sabiti), `magaza-ingilizce-kasa` (ekranın dilsiz sabiti) ve
 `magaza-ingilizce-ekran` (İngilizce mağazada bütün ekranlar, gerçek bir günün kayıtlarıyla: Türkçe ve kafe sözü yok); uçtan uca `e2e/dil.mjs`
 (`npm run e2e -- --only=dil`) ve `e2e/uzaktan.mjs` `hesapDiliFlow`.

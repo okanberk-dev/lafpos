@@ -27,8 +27,8 @@ function yerelDeger(x: ts.Identifier): ts.Expression | undefined {
   return undefined;
 }
 
-/** İletinin alabileceği metinler: koşulun iki kolu, birleştirilen parçalar; kaynaktan bilinmeyen parça örnek değerdir. `yerel`: işlevin değişkenleri ve adlı listelerin (`TUR_ADI[tur]`) değerleri de açılır */
-export function metinler(x: ts.Expression | undefined, parca = false, yerel = false): (string | null)[] {
+/** İletinin alabileceği metinler: koşulun iki kolu, birleştirilen parçalar; kaynaktan bilinmeyen parça örnek değerdir. `yerel`: işlevin değişkenleri ve adlı listelerin (`TUR_ADI[tur]`) değerleri de açılır; 'yedek': `a || 'yedek metin'` ve işlevde kurulan nesnenin alanı da */
+export function metinler(x: ts.Expression | undefined, parca = false, yerel: boolean | 'yedek' = false): (string | null)[] {
   if (!x) return [];
   if (ts.isStringLiteralLike(x)) return [x.text];
   if (ts.isParenthesizedExpression(x) || ts.isAsExpression(x) || ts.isNonNullExpression(x)) return metinler(x.expression, parca, yerel);
@@ -39,8 +39,15 @@ export function metinler(x: ts.Expression | undefined, parca = false, yerel = fa
   if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.PlusToken) return birlestir(metinler(x.left, parca, yerel), metinler(x.right, parca, yerel));
   if (yerel && ts.isIdentifier(x)) {
     const d = yerelDeger(x);
-    const m = d ? metinler(d, false, true) : [];
+    const m = d ? metinler(d, false, yerel) : [];
     if (m.length && m.every((v) => v != null)) return m;
+  }
+  if (yerel === 'yedek' && ts.isBinaryExpression(x) && (x.operatorToken.kind === ts.SyntaxKind.BarBarToken || x.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken))
+    return [...metinler(x.left, parca, yerel), ...metinler(x.right, parca, yerel)];
+  if (yerel === 'yedek' && ts.isPropertyAccessExpression(x) && ts.isIdentifier(x.expression)) {
+    const nesne = yerelDeger(x.expression);
+    const alan = nesne && ts.isObjectLiteralExpression(nesne) ? nesne.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText() === x.name.text) : undefined;
+    if (alan && ts.isPropertyAssignment(alan)) return metinler(alan.initializer, parca, yerel);
   }
   if (yerel && ts.isElementAccessExpression(x)) {
     const liste = x.expression;

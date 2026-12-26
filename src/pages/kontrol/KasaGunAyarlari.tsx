@@ -8,7 +8,8 @@ import { Field, Input, Select, Toggle } from '@/components/ui/Field';
 import { Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { type Ceviri, useT } from '@/lib/dil';
+import type { Ceviri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { toast } from '@/lib/toast';
 import { NEDEN, NOT, type SekmeProps, useYonetimT } from './ortak';
 import { fiyatGirdisi } from './yardimci';
@@ -27,7 +28,7 @@ export function KapanisKarti({ kapanis, nedenler, gonder, bekleyenVar }: { kapan
   const [otoAcik, setOtoAcik] = useState<boolean | null>(null);
   const [otoSaat, setOtoSaat] = useState<number | null>(null);
   const [bekle, setBekle] = useState(false);
-  const t = useT();
+  const t = useUzaktanT();
   const etiket = (hm: string) => saatEtiketi(hm, t);
 
   const kAcik = acik ?? kapanis.saat !== null;

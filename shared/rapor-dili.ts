@@ -90,8 +90,12 @@ export const turYazisi = (dil: Dil, tur: string): string => (dil !== 'tr' && Obj
 
 /** Satışın yeri: masa adı olduğu gibi, türün Türkçe adı ("Tezgâh") verilen dilde */
 export function yerYazisi(dil: Dil, yer: string): string {
-  const tur = dil === 'tr' ? undefined : (Object.keys(ORDER_TYPE_LABEL) as SatisTuru[]).find((k) => ORDER_TYPE_LABEL[k] === yer);
-  return tur ? cevir(dil, `acikSatis.tur.${tur}`) : yer;
+  if (dil === 'tr') return yer;
+  // "Tezgâh · Deniz": ayraçtan sonrası müşterinin adıdır (server/services/acik-adisyon.ts `labelOf`), olduğu gibi kalır
+  const i = yer.indexOf(' · ');
+  const bas = i < 0 ? yer : yer.slice(0, i);
+  const tur = (Object.keys(ORDER_TYPE_LABEL) as SatisTuru[]).find((k) => ORDER_TYPE_LABEL[k] === bas);
+  return tur ? `${cevir(dil, `acikSatis.tur.${tur}`)}${yer.slice(bas.length)}` : yer;
 }
 
 /** Satışın durumu (`kapali`, `iptal`): Türkçede kodun kendisi */

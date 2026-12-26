@@ -74,6 +74,7 @@ import { MIN_SECRET_LENGTH } from '../lib/signature';
 import { getOpenDay } from '../services/orders';
 import { ozetParasi } from '../lib/para';
 import { etkinKodsuzOranBelirsiz, etkinVergiKodlari, etkinVergiOranlari, etkinVergiYazimi, kdvOranHatasi } from '@shared/vergi';
+import { subeParasi } from '@shared/uzaktan-sube';
 import { identity } from './merkez';
 import { panelMenuUzaktanOzeti } from './panel-menu';
 import { ikizUzaktanOzeti } from './menu-ikiz';
@@ -170,6 +171,7 @@ function yonetimOzeti(now: number): KontrolDurumu {
   const pub = anahtar().pub;
   const kafe = kontrolAnahtari();
   const vergi = kasaProfili().vergi;
+  const para = subeParasi(kasaProfili());
   return {
     v: KONTROL_SURUM,
     at: now,
@@ -207,6 +209,8 @@ function yonetimOzeti(now: number): KontrolDurumu {
     // KS23 (yalnız ekleme): vergi görüntüsü, yalnız profilinde vergi bölümü olan kasada (Türkiye kasasının özeti aynı).
     // Uzaktan ürün komutunun oranları ve kodları bundan; kasa komutu yine kendi profiliyle denetler (komutIsle)
     ...(vergi ? { vergi } : {}),
+    // K2-04 (yalnız ekleme): para biçimi, yalnız Türk lirası dışında çalışan kasada: bulut bekleyen işlemin tutarını bununla yazar
+    ...(para ? { para } : {}),
   };
 }
 

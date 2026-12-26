@@ -37,7 +37,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Notice } from '@/components/ui/misc';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useDilDegeri, useT } from '@/lib/dil';
+import { useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { fiyatHatasi, kalemNedeni, yarinEtiketi, yazilmisOlabilirDedi, yazimMesaji } from '@/lib/fiyat-metni';
 import { fiyatIptal, fiyatYaz, kontrolAnahtari } from '@/lib/kontrol';
 import { toast } from '@/lib/toast';
@@ -134,7 +135,7 @@ export function FiyatPenceresi({
 }) {
   const qc = useQueryClient();
   const formId = useId();
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const sure = t('kontrol.fiyat.panelSuresi');
   const tek = tekBoyMu(urun, kalem);

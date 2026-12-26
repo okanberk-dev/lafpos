@@ -189,7 +189,8 @@ describe('Menü ve Kasa sekmelerinde Geçmiş’in adı', () => {
     expect(y.gunSonuNedeni(kuyrukta, simdi, y.gecmisAdiyla(enT, trT))).toContain('shows in Geçmiş once');
     expect(y.gunSonuNedeni(kuyrukta, simdi)).toBe('Gün sonu isteği sırada: kasa alınca sonucu Geçmiş’te görünür; vazgeçmek için Geri al');
     expect(y.paylasilanNotu()).toBe('Aynı adlı başka satır var: bekleyen istek buradan iptal edilmez (Geçmiş’ten edilir); dokunursanız bu satır için yeni istek gider');
-    expect(GECMISLI.length).toBe(16);
+    // 16 metin ve ikisinin mağaza sözü (`magaza.`)
+    expect(GECMISLI.length).toBe(18);
     for (const k of GECMISLI) {
       expect(y.gecmisAdiyla(enT, enT)(k), k).toContain('History');
       expect(y.gecmisAdiyla(enT, enT)(k), k).not.toMatch(/\{gecmis\}|Geçmiş/);

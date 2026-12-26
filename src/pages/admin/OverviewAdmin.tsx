@@ -22,6 +22,7 @@ import { errorMessage, get } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
+import { hazirAd } from '@/lib/kafe-dil';
 import { onLive } from '@/lib/live';
 import { hourBars } from '@/lib/period';
 import { REMOTE } from '@/lib/remote';
@@ -366,7 +367,7 @@ export default function OverviewAdmin() {
                               <span className={cn(kapiAcik('masa', profil) ? 'truncate' : 'min-w-0 break-words', 'font-medium text-[var(--admin-text)]')} title={p.name}>
                                 {p.name}
                               </span>
-                              {(p.size === 'M' || p.size === 'L') && <SizeTag>{sizeLabels[p.size]}</SizeTag>}
+                              {(p.size === 'M' || p.size === 'L') && <SizeTag>{hazirAd('boy', sizeLabels[p.size])}</SizeTag>}
                             </span>
                             <span className="block text-xs tabular-nums text-[var(--admin-text-mute)]">{t('genel.adet', { sayi: p.qty })}</span>
                           </span>

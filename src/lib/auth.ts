@@ -38,7 +38,7 @@ export const useAuth = create<AuthState>((set, al) => ({
       const me = await get<MeDTO>('/auth/me');
       if (gecKaldi()) return set({ ready: true });
       // Kişinin dili ekran çizilmeden önce
-      kisiDiliniKur(me.dil);
+      kisiDiliniKur(me.dil, me.tekSube);
       set({ me, ready: true });
     } catch (e) {
       if (gecKaldi()) return set({ ready: true });
@@ -53,7 +53,7 @@ export const useAuth = create<AuthState>((set, al) => ({
   login: async (pin) => {
     const res = await post<{ token: string; me: MeDTO }>('/auth/login', { pin, device: navigator.userAgent.slice(0, 120) });
     setToken(res.token);
-    kisiDiliniKur(res.me.dil);
+    kisiDiliniKur(res.me.dil, res.me.tekSube);
     const teklif = girisTeklifiniAl();
     set({ me: res.me });
     if (teklif) dilTeklifEt(teklif, () => al().dilSec(teklif));
@@ -82,15 +82,15 @@ export const useAuth = create<AuthState>((set, al) => ({
     const kisi = al().me?.id;
     // İstek sürerken ekran kilitlendiyse ya da yeni seçim yapıldıysa bu yanıt ekranı değiştirmez
     const gecerli = () => sira === dilSirasi && !!kisi && al().me?.id === kisi;
-    kisiDiliniKur(dil);
+    kisiDiliniKur(dil, al().me?.tekSube);
     try {
       const me = REMOTE ? await post<MeDTO>('/uzaktan/dil', { dil }) : await patch<MeDTO>('/auth/me/dil', { dil });
       if (gecerli()) {
-        kisiDiliniKur(me.dil);
+        kisiDiliniKur(me.dil, me.tekSube);
         set({ me });
       }
     } catch (e) {
-      if (gecerli()) kisiDiliniKur(al().me?.dil);
+      if (gecerli()) kisiDiliniKur(al().me?.dil, al().me?.tekSube);
       throw e;
     }
   },

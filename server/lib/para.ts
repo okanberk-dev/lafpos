@@ -1,5 +1,6 @@
 import type { OzetParasi } from '@shared/kontrol';
-import { paraAyari, paraAyarla, paraKesri, paraSimgeOnu, tamBirimMi, tlKesinPlain, tlPlain, VARSAYILAN_PARA } from '@shared/money';
+import { paraAyari, paraAyarla } from '@shared/money';
+import { subeOzetParasi } from '@shared/uzaktan-sube';
 import { vergiAyarla } from '@shared/vergi';
 import { type DB, db, type Tx } from '../db/client';
 import { kasaProfili } from './profil';
@@ -30,6 +31,5 @@ export function paraProfiliniKur(t: Tx | DB = db): void {
  * yuvarlanmadan iki ondalıkla ("KES 52.60")
  */
 export function ozetParasi(): OzetParasi | undefined {
-  if (paraAyari().paraBirimi === VARSAYILAN_PARA.paraBirimi) return undefined;
-  return { sayi: (k) => (tamBirimMi(k, paraKesri()) ? tlPlain(k) : tlKesinPlain(k)), yaz: (m) => `${paraSimgeOnu()}${m}` };
+  return subeOzetParasi(paraAyari());
 }

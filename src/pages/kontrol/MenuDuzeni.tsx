@@ -11,7 +11,8 @@ import { Card } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { type Ceviri, useDilDegeri, useT } from '@/lib/dil';
+import { type Ceviri, useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { fold } from '@/lib/shell';
 import { useProfil } from '@/lib/profilKapisi';
 import { joinMeta } from '@/lib/text';
@@ -415,7 +416,7 @@ export function UrunEkle({
   mesgul: boolean;
   onSave: (v: { ad: string; kategori: string; fiyat: number; kdv: number; gruplar: string[]; kod?: string }) => void;
 }) {
-  const t = useT();
+  const t = useUzaktanT();
   const [ad, setAd] = useState('');
   const [kategori, setKategori] = useState('');
   const [fiyat, setFiyat] = useState('');
@@ -522,7 +523,7 @@ export function UrunDuzenlePenceresi({
   onSave: (veri: UrunDuzenle) => void;
 }) {
   const formId = useId();
-  const t = useT();
+  const t = useUzaktanT();
   // Satış adının büyük harfi seçili kasanın ülkesiyle (boy uyarısı; "Tümü"de ve profilsiz kasada Türkiye)
   const ulke = useProfil()?.ulke;
   const [ad, setAd] = useState(urun.ad);
@@ -645,7 +646,7 @@ export function GrupPenceresi({
   onYeni: (v: { ad: string; zorunlu: boolean; ogeler: { ad: string; fiyat: number; varsayilan: boolean }[]; urunler: string[] }) => void;
   onEkle: (v: { grup: string; ogeler: { ad: string; fiyat: number }[]; urunler: string[] }, ad: string) => void;
 }) {
-  const t = useT();
+  const t = useUzaktanT();
   const [ad, setAd] = useState('');
   const [grup, setGrup] = useState('');
   const [ogeler, setOgeler] = useState<Oge[]>([{ ad: '', fiyat: '' }]);

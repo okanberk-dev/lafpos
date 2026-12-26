@@ -290,7 +290,7 @@ function KpiCount({ value }: { value: number }) {
 /** Boyun ayardaki adı (Orta, Büyük); tek boylu üründe null */
 function useSizeName() {
   const labels = useBoot().settings.sizeLabels;
-  return (size: string) => (size === 'M' || size === 'L' ? labels[size] : null);
+  return (size: string) => (size === 'M' || size === 'L' ? hazirAd('boy', labels[size]) : null);
 }
 
 const Dash = () => <span className="text-muted">—</span>;

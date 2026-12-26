@@ -7,10 +7,12 @@ import { Select, Toggle } from '@/components/ui/Field';
 import { Badge, Card, ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { type Ceviri, type Dil, trCeviri, useDilDegeri, useT } from '@/lib/dil';
+import { type Ceviri, type Dil, trCeviri, useDilDegeri } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { asistanAyarSorgusu, asistanAyarYaz, asistanGecmisSorgusu } from '@/lib/kontrol';
 import { REMOTE, remoteShopsQuery } from '@/lib/remote';
 import { toast } from '@/lib/toast';
+import { etiketMetni } from '@/lib/uzaktan-metni';
 import { KartNotu, NEDEN, NOT, SATIR } from './ortak';
 
 /**
@@ -21,7 +23,7 @@ import { KartNotu, NEDEN, NOT, SATIR } from './ortak';
  * yoklanmaz. Metinler hesabın dilinde (`HesapDilinde` içinde çizilir); görüşme özeti ve hatası veridir, çevrilmez
  */
 export function AsistanKarti() {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const qc = useQueryClient();
   const q = useQuery(asistanAyarSorgusu);
@@ -168,7 +170,7 @@ export function gorusmeKunyesi(g: AsistanGorusmesi, t: Ceviri = trCeviri, dil: D
  * kimin sorduğu bu listede gösterilmez (görüşme özeti üyeyi yazmaz; nerede durduğu `AsistanGorusmesi`'nin notunda)
  */
 function SonGorusmeler() {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const q = useQuery(asistanGecmisSorgusu);
   const liste = q.data?.gorusmeler ?? [];
@@ -202,7 +204,7 @@ function SonGorusmeler() {
                   {g.hata && <Badge tone="danger">{t('asistanKarti.yarida')}</Badge>}
                 </div>
                 <p className="mt-1 line-clamp-4 text-pretty text-sm leading-5 [overflow-wrap:anywhere]">{g.ozet ?? t('asistanKarti.ozetYok')}</p>
-                {g.hata && <p className={cn('mt-1 [overflow-wrap:anywhere]', NEDEN)}>{g.hata}</p>}
+                {g.hata && <p className={cn('mt-1 [overflow-wrap:anywhere]', NEDEN)}>{etiketMetni(g.hata, ['asistanKarti.hataAdi'], dil)}</p>}
               </li>
             ))}
           </ul>

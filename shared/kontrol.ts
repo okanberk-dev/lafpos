@@ -19,6 +19,7 @@ import { SERVICE_MODE_LABEL, SERVICE_MODES, type ServiceMode } from './service-m
 import { KONTROL_IMZA_ONEKI } from './eski-adlar.js';
 import { DONUS_NEDENI_EN_COK, type UzaktanSurumBilgisi } from './surum-donusu.js';
 import { type IkizOzeti, OTO_SATIR_EN_COK } from './menu-ikiz.js';
+import type { ParaProfili } from './money.js';
 import { type SubeProfili, vergiBolumuOku } from './profil.js';
 import { kdvOranHatasi, kodsuzOranBelirsiz, TR_KDV_ORANLARI, vergiOranlari, vergiYazimi } from './vergi.js';
 
@@ -671,6 +672,12 @@ export interface KontrolDurumu {
    * listesi ve kodsuz. Kasa komutu ayrıca kendi profiliyle denetler (görüntü eski olsa da)
    */
   vergi?: KontrolVergisi;
+  /**
+   * K2-04 (yalnız ekleme): kasanın para biçimi, yalnız Türk lirası dışında çalışan kasada (Türkiye kasasının özeti ve parmak
+   * izi bugünkü gibi); eski kasa yazmaz. Bulut bekleyen işlemin ve sınırlı üyenin fiyat satırının tutarını bununla yazar
+   * (shared/uzaktan-sube.ts `subeOzetParasi`); yoksa bugünkü lira yazımı
+   */
+  para?: ParaProfili;
 }
 
 /** Kasanın vergi görüntüsü (`KontrolDurumu.vergi`): şube profilinin vergi bölümüyle aynı biçim (shared/profil.ts) */
@@ -1328,9 +1335,9 @@ export const secenekOzetAdi = (secenek: string, grup: string) => `${secenek} (${
 const lira = (k: number) => (k / 100).toLocaleString('tr-TR');
 /**
  * Özetteki tutarın yazımı: `sayi` tek tutarı simgesiz yazar, `yaz` bir ya da iki tutarlı parçaya ("400 → 450") birimi
- * ekler. Varsayılanı bugünkü Türk lirası yazımı ("400 → 450 ₺"; AsilPOS Uzaktan ve Türkiye kasası); başka para
- * birimli kasa kendi profilinin yazımını verir (server/lib/para.ts `ozetParasi`: "KES 5,260 → 5,300"), çünkü o özet kasanın
- * kendi denetim kaydına da yazılır
+ * ekler. Varsayılanı bugünkü Türk lirası yazımı ("400 → 450 ₺"; Türkiye kasası ve para birimini bildirmeyen kasa); başka
+ * para birimli kasanın işlemi onun yazımıyla (shared/uzaktan-sube.ts `subeOzetParasi`: "KES 5,260 → 5,300"), bulutta da
+ * kasada da; kasanınki kendi denetim kaydına da yazılır
  */
 export interface OzetParasi {
   sayi: (k: number) => string;

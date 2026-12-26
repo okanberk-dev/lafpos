@@ -78,11 +78,11 @@ import {
   type UzaktanUye,
 } from '../shared/kontrol.js';
 import { ONLINE_MS } from '../shared/lisans.js';
-import { tl } from '../shared/money.js';
+import { paraBicimi, type ParaProfili } from '../shared/money.js';
 import { type Permission, ROLE_DEFAULTS, ROLES, type Role } from '../shared/permissions.js';
 import { type Dil, gecerliDil } from '../shared/dil/index.js';
 import { REDIS_ONEKI } from '../shared/eski-adlar.js';
-import { TUMU } from '../shared/uzaktan-sube.js';
+import { subeOzetParasi, subeParasi, subeTutari, TUMU } from '../shared/uzaktan-sube.js';
 import { type AyarFarki, ayarFarki, ayarOzetiTemiz } from '../shared/ayar-farki.js';
 import { IKIZ_ELLE_KASA_ESKI, ikizOnayNedeni, ikizOzetiTemiz } from '../shared/menu-ikiz.js';
 import { donusEngeli, type SurumListesi, uzaktanSurumBilgisi } from '../shared/surum-donusu.js';
@@ -349,6 +349,7 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
   const ikiz = ikizOzetiTemiz(d.ikiz);
   const deneme = d.turler.includes('deneme.bitir') ? denemeOnizlemesiTemiz(d.deneme) : undefined;
   const vergi = kontrolVergisiOku(d.vergi);
+  const para = subeParasi(d.para);
   return {
     ...alanlar<KontrolDurumu>(d as unknown as Record<string, unknown>, ['v', 'at', 'acik', 'turler', 'anahtar', 'anahtarImza', 'servisModu', 'sube']),
     // UG1 (yalnız ekleme): yalnız `true` geçer
@@ -373,6 +374,8 @@ function durumTemiz(d: KontrolDurumu): KontrolDurumu {
     // KS23 (yalnız ekleme): vergi görüntüsü; Türkiye kasası ve eski kasa göndermez, bozuksa alan düşer (Uzaktan ürün
     // komutunu Türkiye listesiyle ve kodsuz kurar)
     ...(vergi ? { vergi } : {}),
+    // K2-04 (yalnız ekleme): para biçimi; Türkiye kasası ve eski kasa göndermez, bozuksa alan düşer (tutar bugünkü gibi)
+    ...(para ? { para } : {}),
   };
 }
 
@@ -857,7 +860,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // önceki değer olabilir), özet imzasızsa şimdiki anahtarla
   const anahtarlar = await ozetAnahtarlari(deps, id, durum.sube);
   const imzaAnahtari = kasaninAnahtari(anahtarlar, id, durum) ?? anahtarlar[0]!;
-  const kayit: KomutKaydi = { ...temel, ozet: komutOzeti(d.tur, d.veri, adlar), imza: komutImzasi(imzaAnahtari, temel) };
+  const kayit: KomutKaydi = { ...temel, ozet: komutOzeti(d.tur, d.veri, adlar, subeOzetParasi(durum.para)), imza: komutImzasi(imzaAnahtari, temel) };
   await deps.redis('HSET', komutKey(id), kayit.id, JSON.stringify(kayit));
   // İşaretin değeri kuyruğa son girişin anı (K1: hızlı soru son teslimle karşılaştırır); eski okuyucu yalnız varlığına bakar
   await deps.redis('SET', varKey(id), String(now));
@@ -929,15 +932,18 @@ async function panelDurumu(raw: unknown, deps: KontrolDeps, kurulum: string): Pr
   return { ...rest, anahtar: kasaninAnahtari(await ozetAnahtarlari(deps, kurulum, d.sube), kurulum, d) ? d.anahtar : '' };
 }
 
+const LIRA = paraBicimi();
 /**
  * Sınırlı üyeye giden Geçmiş satırı: Asil yönetim panelindeki fiyat yazımının metni öteki şubeleri adıyla söyleyebilir
  * (sabitlenen ya da birlikte değişen). Satır kendi verisinden yeniden kurulur; iptalin ve yarım yazımın özeti yalnız bu
- * şubeyi ve ürünü anar, olduğu gibi kalır. Ne olduğu bilinmeyen satır "yazıldı" demez
+ * şubeyi ve ürünü anar, olduğu gibi kalır. Ne olduğu bilinmeyen satır "yazıldı" demez. Tutar şubenin para birimiyle
+ * (kasanın özetindeki `para`; yoksa Türk lirası)
  */
-function kapsamliSatir(g: KontrolGecmisi): KontrolGecmisi {
+function kapsamliSatir(g: KontrolGecmisi, para: ParaProfili | null): KontrolGecmisi {
   if (g.tur !== 'fiyat.panel') return g;
   const f = g.fiyat;
-  if (f) return { ...g, ozet: `Fiyat: ${f.ad}: ${tl(f.onceki.priceMinor)} → ${tl(f.sonraki.priceMinor)}`, mesaj: g.durum === 'uygulandi' ? 'Asil yönetim paneline yazıldı' : null };
+  const tutar = (k: number) => (para ? subeTutari(k, para) : LIRA.tl(k));
+  if (f) return { ...g, ozet: `Fiyat: ${f.ad}: ${tutar(f.onceki.priceMinor)} → ${tutar(f.sonraki.priceMinor)}`, mesaj: g.durum === 'uygulandi' ? 'Asil yönetim paneline yazıldı' : null };
   if (g.ozet.startsWith(IPTAL_OZETI)) return { ...g, mesaj: IPTAL_MESAJI };
   if (g.ozet.endsWith(KISMI_OZETI)) return { ...g, mesaj: KISMI_MESAJI };
   return { ...g, ozet: 'Asil yönetim panelinde fiyat', mesaj: null };
@@ -959,7 +965,7 @@ async function panelVerisi(deps: KontrolDeps, oturum: KontrolOturumu): Promise<K
   // (açık ekranda 10 dakikada bir SET)
   if (rawIzleniyor == null) await deps.redis('SET', izleniyorKey(id), '1', 'EX', SINYAL_IZLEME_S);
   const satirlar = gecmisOku(await deps.redis('LRANGE', gecmisKey(id), 0, GECMIS_EN_COK - 1));
-  const gecmis = oturum.kapsam ? satirlar.map(kapsamliSatir) : satirlar;
+  const gecmis = oturum.kapsam ? satirlar.map((g) => kapsamliSatir(g, subeParasi(parse<{ para?: unknown }>(rawDurum)?.para))) : satirlar;
   // Denemeyi bitirme isteğini kasa aldıysa (komutIptal'in kuralı) ekran "geri alın" ve "hiçbir şey silinmez" demez
   const alindi = (k: KomutKaydi) => k.tur === 'deneme.bitir' && teslimEdildi(k, rawTeslim);
   const bekleyen = rawVar != null ? (await kuyruk(deps.redis, id)).map((k) => ({ ...satir(k), ...(alindi(k) ? { teslim: true as const } : {}) })) : [];
@@ -1479,7 +1485,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
 const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay', 'etiket.bas'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.122.0';
+export const DEMO_SURUM = '0.123.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;

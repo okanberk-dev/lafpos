@@ -289,6 +289,8 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
     listesi, "Tümü"nün toplamı, para birimi, ayar farkı ve asistanın araçları yalnız kapsamdan kurulur. Hiç şubesi olmayan
     üyeye 404 `uye_subesiz` ve ekranda ne yapılacağı. **Yeni uç tabloya sınıfıyla yazılır:** yazılmazsa sınırlı üyeye
     kapalıdır ve kaynak taraması düşer.
+  - **Tek şubeli üyenin dili (0.123.0):** kapsamı tek şube olan üyenin `auth/me` yanıtında `tekSube: true` vardır; dil
+    seçmediyse hesap ekranları da o şubenin dilindedir (`docs/10-DIL.md` §1). Alan yoksa bugünkü kural.
   - **Anında:** kapsam her istekte üye kaydından okunur; daraltma sonraki istekte geçerlidir, oturum düşmez. Kayıt
     okunamazsa istek 503 alır, geniş görünüm verilmez. Açık ekran kapanan şubeyi bırakır ve baştan açılır; birden çok
     şubede şube listesi açık ekranda 5 dakikada bir yenilenir (bir HGETALL ve adlar için bir MGET), seçicide kapanan şube
@@ -604,6 +606,9 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       sorgusunu yalnız açılışta, odağa dönünce ve işlem bitince okur (düzenli yoklama yok). Eski kasa alanları göndermez:
       yalnız bildiği parça (`lastClose`'tan gün sonu) görünür, hiç yoksa satır yok; eski Uzaktan alanı atar, kayıtta `g`
       olmayan şube "gun: null". Yeni alan yalnız ekleme: iki yönde uyumlu.
+    - **Denemedeki kasa (0.123.0):** "Tümü" satırının rozeti "Canlı" yerine "Deneme" yazar. Kasa zaten açılış verisinde
+      söyler (`integrations.deneme`); bulut itmede sürüm kaydına `dn: true` yazar, "Tümü" yanıtında `deneme: true`. Ek
+      komut yok; alanı olmayan eski kayıtta rozet bugünkü gibi.
     - **Seçici listesi** son yazımı yedi günden eski dükkânı göstermez (özeti zaten düşmüştür: Merkez'e bağlanmadan
       önceki `default` ya da kaldırılmış kasa).
 
@@ -627,6 +632,10 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   (şube ve olay yazmaz). Sahip o cihazda Uzaktan'ı açınca ekran aboneliği kendiliğinden yeniden bildirir ve bildirimler
   sürer; yenilenmeyen abonelik haberden 14 gün sonra silinir. Sahip olmayan üyenin cihazında abonelik açılışta bırakılır
   (`uzaktan/bildirim/birak` kendi cihazı için her üyeye açık). Bildirimde neden, müşteri adı ve maliyet yok.
+  **Dili (0.123.0):** başlık ve metin aboneliğin sahibinin hesap dilinde gider, dil seçmemiş kişiye kasanın yazdığı Türkçe
+  aynen. Sahiplerin dili son bildirimlerle aynı okumada gelir (GET yerine tek MGET; komut sayısı aynı). Masasız mağazanın
+  kasası gövdeye `magaza: true` ekler ("bill" yerine "sale"); eski bulut alanı atar, eski kasa göndermez. Saklanan kayıt
+  (`bildirim:son`) Türkçe kalır, `uzaktan/bildirim/son` okuyanın diline çevirir (`docs/10-DIL.md` §6).
   Anahtarlar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (Vercel); servis çalışanı `public/sw.js` (sayfa ve veri saklamaz).
 - **Derleme dosyalarının önbelleği (13 Aralık 2026):** Vercel `/assets/` dosyalarını `max-age=0, must-revalidate` ile
   verir; telefon her açılışta her dosyayı siteye soruyordu (dosya başına bir 304). Siteye `immutable` başlığı yazılmaz:

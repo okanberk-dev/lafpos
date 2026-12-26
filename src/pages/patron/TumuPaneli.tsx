@@ -148,8 +148,9 @@ export default function TumuPaneli() {
                         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                           {/* Para birimi harfle yazılan tutar ("KES 526,000") geniş: dar telefonda o satırın adı kesilmez, alt satıra iner */}
                           <span className={cn(s.para ? 'min-w-0 break-words' : 'truncate', 'text-[15px] font-semibold leading-5 text-ink')}>{label(s)}</span>
-                          <Badge tone={s.bag === 'canli' ? 'success' : s.bag === 'eski' ? 'warning' : 'neutral'} dot>
-                            {tt(`tumu.bag.${s.bag}`)}
+                          {/* Denemedeki kasanın satışları gerçek değil: "Canlı" yerine "Deneme" */}
+                          <Badge tone={s.bag === 'canli' ? (s.deneme ? 'neutral' : 'success') : s.bag === 'eski' ? 'warning' : 'neutral'} dot>
+                            {tt(s.bag === 'canli' && s.deneme ? 'tumu.bag.deneme' : `tumu.bag.${s.bag}`)}
                           </Badge>
                           {/* Kasa iki gündür yeni sürümü kurmadı (TUT-1): şubeler aynı sürümde kalsın */}
                           {s.geride?.uyari && (

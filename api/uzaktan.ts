@@ -43,7 +43,7 @@ import { REDIS_ONEKI } from '../shared/eski-adlar.js';
 import { trustedCallback, YS_DURUMLARI, YS_REMOTE_ID, YS_RESTORAN_KODU, type YsSinama } from '../shared/yemeksepeti-mw.js';
 import { cevir, type Dil, gecerliDil } from '../shared/dil/index.js';
 import { gunuOku, type SubeGunu, subeGunu } from '../shared/gun-durumu.js';
-import { subeParasi, subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
+import { subeDenemede, subeParasi, subeRakamlari, type SubeRakamlari, TUMU, type TumuSube, type TumuYaniti, tumuToplami } from '../shared/uzaktan-sube.js';
 import type { ParaProfili } from '../shared/money.js';
 import { anahtarBasligi, anahtarliSubeler, dukkanKanitiTutar, type Kafe, kafeAnahtarDegerleri, kafeAnahtari, kafeKimligi, kafeOncekiAnahtarlari, oncekiDurumu, ortakOncekiler, subeAnahtariVar, subeErisimi } from './_kafe.js';
 import { MENU_ALAN_ONEKI, menuAlani, menuIsareti, menuIsaretiOku, menuSubesi } from './_menu-isareti.js';
@@ -229,6 +229,9 @@ const uyeCoz = (raw: unknown): Member | null => {
   }
 };
 
+/** Hesabın ekran dili; seçilmediyse ya da bu derleme tanımıyorsa null */
+const uyeninDili = (kayit: Member | null): Dil | null => (gecerliDil(kayit?.dil) ? kayit.dil : null);
+
 /**
  * Üye kaydı; sahibin oturum denetiminde bir dakika bellekte tutulur (sayfa 10 sn'de bir yenilenir, her istekte Redis'e
  * gidilmez). Panelden eklenen üyenin kaydı her istekte taze okunur (`fresh`): sahip rolünü ya da şubelerini değiştirdiği,
@@ -394,6 +397,8 @@ export interface SnapVersion {
    * kayıt (kafe, eski sürüm) Türk lirasıdır
    */
   p?: ParaProfili;
+  /** Kasa deneme modunda (`subeDenemede`): "Tümü"nün rozeti. `p` gibi itmede özetten çıkarılır; gerçek kullanımda alan yok */
+  dn?: true;
 }
 interface Versions {
   map: Record<string, SnapVersion>;
@@ -575,7 +580,7 @@ async function storeSnapshot(req: Request, shop: string, snap: Snapshot, kafe: K
   const gun = subeGunu(snap.patron);
   const ad = [boot?.branchName, boot?.branch?.name].find((x): x is string => typeof x === 'string' && !!x.trim())?.trim().slice(0, 60) ?? null;
   const para = subeParasi(boot?.profil);
-  const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w, ...(rakam ? { s: rakam } : {}), ...(gun ? { g: gun } : {}), ...(ad ? { a: ad } : {}), ...(para ? { p: para } : {}) };
+  const version: SnapVersion = { at: typeof snap.at === 'number' ? snap.at : now, ...sums, d: typeof day === 'string' ? day : null, w, ...(rakam ? { s: rakam } : {}), ...(gun ? { g: gun } : {}), ...(ad ? { a: ad } : {}), ...(para ? { p: para } : {}), ...(subeDenemede(boot) ? { dn: true as const } : {}) };
   await redis('HSET', VERSIONS_KEY, shop, JSON.stringify(version));
   return json({ ok: true, ...(write ? {} : { unchanged: true }), ...menu });
 }
@@ -2279,7 +2284,7 @@ async function serveTumu(req: Request, vs: Versions, origin: string): Promise<Re
     const m = merkez.get(id);
     const geride = m ? gerideKalma({ build: m.build, sabit: m.sabit }, son, liste?.surumler ?? null, now) : null;
     const para = subeParasi(v.p);
-    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, gun: gunuOku(v.g), sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null, geride, ...(para ? { para } : {}) };
+    return { id, ad: m?.ad || v.a || null, at: v.at, gunAcik: !!v.o, rakam: v.s ?? null, gun: gunuOku(v.g), sonGorulme: m?.sonGorulme ?? null, surum: m?.surum ?? null, build: m?.build ?? null, geride, ...(para ? { para } : {}), ...(v.dn === true ? { deneme: true as const } : {}) };
   });
   rows.sort((a, b) => (a.ad ?? '\uffff').localeCompare(b.ad ?? '\uffff', 'tr') || (a.id < b.id ? -1 : 1));
   const body = JSON.stringify(tumuToplami(rows));
@@ -2570,8 +2575,12 @@ const ME = {
   permissions: ['patron.panel', 'siparis.al', 'mutfak.ekran', 'rapor.gor'],
   maxDiscountPct: 0,
 };
-/** Üyenin oturumu: ortak kişi ve (seçtiyse) hesabının ekran dili. Dil yoksa yanıt bayt bayt `ME` */
-const uyeMe = (k: Pick<Member, 'dil'> | null) => (gecerliDil(k?.dil) ? { ...ME, dil: k.dil } : ME);
+/**
+ * Üyenin oturumu: ortak kişi, (seçtiyse) hesabının ekran dili ve kapsamı tek şubeyse `tekSube` (dili seçilmemiş hesap ekranı
+ * o şubenin dilinde). Dil seçmemiş, tek şubeyle sınırlı olmayan üyede ve sahipte yanıt bayt bayt `ME`
+ */
+const uyeMe = (k: Pick<Member, 'dil'> | null, kapsam: Kapsam = null) =>
+  gecerliDil(k?.dil) || kapsam?.length === 1 ? { ...ME, ...(gecerliDil(k?.dil) ? { dil: k.dil } : {}), ...(kapsam?.length === 1 ? { tekSube: true } : {}) } : ME;
 
 /**
  * `POST uzaktan/dil` (`{ dil: 'tr' | 'en' | null }`): üye kendi hesabının ekran dilini seçer (Hesabım; rolü ne olursa olsun),
@@ -2596,7 +2605,7 @@ async function uyeDili(req: Request, demo: boolean, oturum: () => Promise<Kontro
     const yeni: Member = { ...kayit, ...(dil ? { dil: dil as Dil } : {}) };
     if (!(await kayitDegistir(redis, memberKey(ben.eposta), raw, yeni))) continue;
     memberCache.delete(ben.eposta);
-    return json(uyeMe(yeni));
+    return json(uyeMe(yeni, ben.kapsam));
   }
   return kayitCakisti();
 }
@@ -2715,6 +2724,12 @@ async function handle(req: Request): Promise<Response> {
     dukkanAdi: async (dukkan: string) => (await merkezBilgisi([dukkan])).get(dukkan)?.ad ?? null,
     kim: async () => (await session())?.eposta ?? null,
     sahipler: members,
+    uyeDili: { anahtar: memberKey, oku: (kayit: unknown) => uyeninDili(uyeCoz(kayit)) },
+    // Oturum kaydı az önce okudu: sahibin kaydı bellekten gelir
+    dil: async () => {
+      const eposta = (await session())?.eposta;
+      return eposta ? uyeninDili(await member(eposta)) : null;
+    },
   };
   // Patrona telefon bildirimi (Web Push): kasanın imzalı olayı ve aboneliği
   if (path.startsWith('uzaktan/bildirim')) return bildirim(req, path, bildirimDeps);
@@ -2988,7 +3003,7 @@ async function handle(req: Request): Promise<Response> {
       if (!acildi) return kayitCakisti();
       memberCache.delete(email);
       await redis('DEL', key);
-      return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(acilan) });
+      return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(acilan, sahip ? null : kapsamOku(acilan)) });
     }
     // Listede olmayan e-postada da kayıt sorulur ve her yolda tam bir parola özeti hesaplanır: yanıt süresi e-postanın
     // kayıtlı olup olmadığını söylemez
@@ -3007,14 +3022,14 @@ async function handle(req: Request): Promise<Response> {
       }
     }
     await redis('DEL', key);
-    return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(record) });
+    return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(record, members.includes(email) ? null : kapsamOku(record)) });
   }
   if (memberMode) {
     // Sahip ya da panele eklenen üye (rolü kayıtta); kaldırılanın kaydı silinir, oturumu burada düşer
     const uye = await session();
     if (!uye) return fail(401, 'Oturum kapalı. E-posta ve parolanızla yeniden girin', 'unauthorized');
     // Sayfa açılışında bir kez: kayıt yeniden okunur, başka örnekte az önce seçilen dil bir dakika beklemesin
-    if (path === 'auth/me' && req.method === 'GET' && uye.eposta) return json(uyeMe(await member(uye.eposta, true)));
+    if (path === 'auth/me' && req.method === 'GET' && uye.eposta) return json(uyeMe(await member(uye.eposta, true), uye.kapsam));
     if (req.method !== 'GET') return fail(403, 'Uzaktan görünüm salt okunur: işlemler kafedeki kasadan yapılır', 'remote_readonly');
     return viewer(req, path, url, versions, await kapsamOf());
   }

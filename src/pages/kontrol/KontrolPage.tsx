@@ -11,7 +11,8 @@ import { Stage } from '@/components/ui/Stage';
 import { ApiError } from '@/lib/api';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
-import { type Dil, HesapDilinde, useDilDegeri, useHesapDili, useHesapT, useT } from '@/lib/dil';
+import { type Dil, HesapDilinde, useDilDegeri, useHesapDili, useHesapT } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { DENEME_YERI, DOWNLOAD_PATH, MERKEZ_PATH } from '@/lib/download';
 import { useTick } from '@/lib/hooks';
 import { komutGonder, komutIptal, kontrolAnahtari, kontrolDurumSorgusu } from '@/lib/kontrol';
@@ -88,11 +89,11 @@ export default function KontrolPage() {
   const now = useTick(30_000);
   const p = q.data;
   const rol = p?.ben.rol;
-  const t = useT();
+  const t = useUzaktanT();
   const hesapT = useHesapT();
   const dil = useDilDegeri();
   const hesapDili = useHesapDili();
-  const { duyuruCevirisi, sonucDuyurusu } = useMemo(() => hesapDuyurulari(hesapT, dil), [hesapT, dil]);
+  const { duyuruCevirisi, sonucDuyurusu } = useMemo(() => hesapDuyurulari(hesapT, dil, hesapDili), [hesapT, dil, hesapDili]);
   // Hesabım (iki adımlı giriş) yalnız üye girişinde: parolalı girişin hesabı yok. Panel gelmeden açık sayılır (adresteki
   // ?sekme=hesap yüklenirken Ekip'e düşmesin)
   const uye = !p || p.demo || p.ben.eposta != null;
@@ -106,7 +107,7 @@ export default function KontrolPage() {
   // Panelin kasasının satırı: kurulum kimliği dükkân kimliğidir; kimlik gelmediyse (eski bulut) tek şubeli kurulumda tek satır
   const gunSubeleri = gunSorgusu.data?.subeler ?? [];
   const gunSubesi = gunSubeleri.find((x) => x.id === (p?.kurulum ?? storedShop())) ?? (gunSubeleri.length === 1 ? gunSubeleri[0] : undefined);
-  const dukkan = (panelSubesi && coklu ? subeEtiketiOf(panelSubesi, t) : null) || boot.branch?.name || panelSubesi?.ad || boot.settings.businessName || 'Kafe';
+  const dukkan = (panelSubesi && coklu ? subeEtiketiOf(panelSubesi, t) : null) || boot.branch?.name || panelSubesi?.ad || boot.settings.businessName || t('kontrol.subeAdsiz');
 
   // Sekme adreste (?sekme=): yenileyince ve paylaşılan bağlantıda aynı sekme açılır. Roller'de kaydedilmemiş değişiklik
   // varken sekme değişmeden önce sorulur (sekme değişince taslak gider)
@@ -407,7 +408,7 @@ export default function KontrolPage() {
 
 /** Sayfanın başı: dükkân, kasanın son görülmesi ve sürümü, uzaktan yönetimin kasadaki anahtarı, teslim süresi */
 function KasaKarti({ panel, dukkan, now, coklu, gun }: { panel: KontrolPaneli; dukkan: string; now: number; coklu: boolean; gun: TumuSube | undefined }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const kasa = panel.kasa;
   const durum = gecerliDurum(panel.durum);

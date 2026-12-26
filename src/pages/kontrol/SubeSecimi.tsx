@@ -8,6 +8,7 @@ import { ErrorState } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDilDegeri, useT } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { uyeSubeleriniYaz } from '@/lib/kontrol';
 import { type RemoteShop, remoteShopsQuery } from '@/lib/remote';
 import { toast } from '@/lib/toast';
@@ -34,7 +35,7 @@ const KUTU = 'mt-0.5 size-5 shrink-0 accent-[var(--admin-primary)] pointer-fine:
  * duran şube de listede kalır (kaydedince kendiliğinden düşmesin)
  */
 export function SubeSecimi({ deger, onDegis, hata, kilitli }: { deger: SubeKapsami; onDegis: (k: SubeKapsami) => void; hata: string | null; kilitli?: boolean }) {
-  const t = useT();
+  const t = useUzaktanT();
   const ad = useId();
   const q = useQuery(remoteShopsQuery);
   const dukkanlar = q.data ?? [];
@@ -96,7 +97,7 @@ export const secimHatasi = (k: SubeKapsami, t: Ceviri): string | null => (istekK
  * sorar: sahipken etkisizdir, kişi ortamdaki listeden çıkarılınca işler; seçim kaldırılabilir (kişi giremez)
  */
 export function SubeFormu({ uye: u, onClose, onKayit }: { uye: UzaktanUye; onClose: () => void; onKayit: () => void }) {
-  const t = useT();
+  const t = useUzaktanT();
   const dil = useDilDegeri();
   const formId = useId();
   const [rol, setRol] = useState<DavetRolu>(u.sabit ? (u.cikinca?.rol ?? 'izleyici') : u.rol === 'yonetici' ? 'yonetici' : 'izleyici');

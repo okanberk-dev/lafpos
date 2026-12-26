@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { profilOku } from '@shared/profil';
 import { CLOSING_REMINDER_MS, closingAtMs } from '@shared/time';
 import type { OrderDTO } from '@shared/types';
 import { type Harness, PINS, startApp } from './harness';
@@ -15,6 +17,8 @@ const SECRET = 'b'.repeat(40);
 const PASSWORD = 'bildirim-parola-1';
 const store = new Map<string, string>();
 const pushed: { endpoint: string; payload: { title: string; body: string; tag: string; url: string }; ttl: number }[] = [];
+/** Kasanın siteye yolladığı bildirim gövdeleri */
+const kasaGovdeleri: string[] = [];
 let offline = false;
 /** Eski siteyi taklit eder: bu türü bilmez (400) */
 let rejectKind: string | null = null;
@@ -48,6 +52,7 @@ beforeAll(async () => {
     }
     if (url.startsWith(CLOUD)) {
       if (offline) throw new TypeError('fetch failed');
+      if (url.endsWith('/uzaktan/bildirim')) kasaGovdeleri.push(String(init!.body));
       if (rejectKind && (JSON.parse(String(init!.body)) as { kind?: string }).kind === rejectKind) return new Response(JSON.stringify({ code: 'bad_body' }), { status: 400 });
       const { POST } = await import('../api/uzaktan');
       const path = new URL(url).pathname.replace(/^\/api\//, '');
@@ -104,6 +109,34 @@ describe('telefon bildirimi', () => {
     // Neden bildirime girmez
     expect(JSON.stringify(pushed[0])).not.toContain('Yanlış masa');
     expect(Object.keys(JSON.parse(store.get(`${REDIS_ONEKI}bildirim:aboneler`)!))).toEqual(['https://push.test/1']);
+  });
+
+  it('mağazanın kasası gövdeye `magaza` yazar; kafenin gövdesinde alan yok (metin iki kasada da Türkçe)', async () => {
+    const { db, schema } = await import('../server/db/client');
+    const { PROFIL_KEY } = await import('../server/lib/profil');
+    const { notify } = await import('../server/sync/bildirim');
+    const n = { kind: 'iptal', title: 'Büyük iptal: KES 5,260', body: 'Adisyon 12', at: Date.now() } as const;
+    const alanlar = ['kind', 'title', 'body', 'at', 'shop', 'dukkan'];
+    const govde = async () => {
+      kasaGovdeleri.length = 0;
+      await notify(n);
+      return JSON.parse(kasaGovdeleri[0]!) as Record<string, unknown>;
+    };
+    const kafe = await govde();
+    expect(Object.keys(kafe)).toEqual(alanlar);
+    expect(kafe).toMatchObject(n);
+    const profil = profilOku({ v: 1, ulke: 'KE', isTuru: 'perakende', paraBirimi: 'KES', dil: 'en' });
+    if (profil.durum !== 'gecerli') throw new Error('profil');
+    const deger = { uygulanan: profil.profil, bekleyen: null, at: 1 };
+    db.insert(schema.syncState).values({ key: PROFIL_KEY, value: deger, updatedAt: Date.now() }).onConflictDoUpdate({ target: schema.syncState.key, set: { value: deger } }).run();
+    try {
+      const magaza = await govde();
+      expect(Object.keys(magaza)).toEqual([...alanlar, 'magaza']);
+      expect(magaza).toMatchObject({ ...n, magaza: true });
+    } finally {
+      db.delete(schema.syncState).where(eq(schema.syncState.key, PROFIL_KEY)).run();
+      pushed.length = 0;
+    }
   });
 
   it('kapalıyken gitmez; internet yokken kuyrukta bekler, dönünce gider', async () => {

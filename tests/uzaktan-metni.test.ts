@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AYAR_FARKI_ALANLARI, ayarDegeriMetni, ayarFarki } from '@shared/ayar-farki';
 import { kipEngeliNotu } from '@shared/menu-kipi-uyumu';
 import { ROLES } from '@shared/permissions';
 import { profilEngeliNotu } from '@shared/profil';
+import { hazirAdi } from '@shared/rapor-dili';
 import { SERVICE_MODES } from '@shared/service-mode';
+import type { Sabitleme } from '@shared/surum-donusu';
 import { deliveryStatus, requestUpdateNowFor, updateStatusLabel } from '../api/_merkez';
 import { ayarEksikNedeni, ayarFarkiDegeri, ayarFarkiEtiketi, ayarKasitliNedeni, gonderimEtiketi, guncellemeEtiketi, guncellemeNotu, kipEngeliMetni } from '../src/lib/uzaktan-metni';
 
@@ -26,6 +30,16 @@ describe('Merkez satırının etiketleri', () => {
     }
   });
 
+  it('sürümü sabitleyen kişinin yerine programın yazdığı söz de çevrilir; kişinin adı ve yazdığı neden aynı kalır', async () => {
+    const { sabitAciklamasi } = (await import(/* @vite-ignore */ join(__dirname, '..', 'src/components/admin/SurumSecimi.tsx'))) as {
+      sabitAciklamasi: (s: Sabitleme, donuldu: boolean | undefined, kuruluBuild: number, dil: 'tr' | 'en') => string;
+    };
+    const s: Sabitleme = { build: 20, surum: '0.9.0', at: 1_700_000_000_000, donus: false, neden: 'Deneme', kim: 'Uzaktan (parolalı giriş)' };
+    expect(sabitAciklamasi(s, undefined, 20, 'tr')).toContain('(Uzaktan (parolalı giriş), ');
+    expect(sabitAciklamasi(s, undefined, 20, 'en')).toContain('(Uzaktan (password sign-in), ');
+    for (const dil of ['tr', 'en'] as const) expect(sabitAciklamasi({ ...s, kim: 'Uzaktan (sahip@ornek.com)' }, undefined, 20, dil)).toContain('(Uzaktan (sahip@ornek.com), ');
+  });
+
   it('gönderilen güncellemenin her adımı çevrilir; saat ve sürüm aynı kalır', () => {
     const kurulum = { hedef: 20, gonderildi: 1_700_000_000_000, build: 10, surum: '0.9.0' };
     const yeni = { build: 20, surum: '0.9.1' };
@@ -45,8 +59,12 @@ describe('Merkez satırının etiketleri', () => {
       const rakam = (s: string) => s.match(/\d+/g) ?? [];
       expect(rakam(ing), e).toEqual(rakam(e));
     }
-    // Kasanın yazdığı neden veridir, aynen kalır
+    // Kasanın tanınmayan nedeni aynen kalır; tanınanı çevrilir, etikette kısaltılmışsa bütün iletiden
     expect(gonderimEtiketi('Kurulamadı: disk dolu', 'en')).toMatch(/disk dolu$/);
+    const neden = 'Kurulum yarıda kaldı (bilgisayar kapanmış olabilir); eski sürüm çalışıyor, yeniden denenecek';
+    const kisa = `Kurulamadı: ${neden}`.slice(0, 40);
+    expect(gonderimEtiketi(kisa, 'tr', neden)).toBe(kisa);
+    expect(gonderimEtiketi(kisa, 'en', neden)).not.toMatch(TURKCE);
   });
 
   it('sürümün dükkâna gitmeme nedeni', () => {
@@ -135,4 +153,16 @@ describe('"Tümü"nün ayar farkı', () => {
     expect(ayarFarkiDegeri('bilinmiyor', 'en', 'serviceMode')).toBe(ayarFarkiDegeri('bilinmiyor', 'en'));
     expect(ayarFarkiDegeri('yeni_mod', 'en', 'serviceMode')).toBe('yeni_mod');
   });
+});
+
+/** Kurulumun yazdığı boy adı ("Büyük") İngilizce ekranda çevrilir; işletmenin yazdığı ad ve fiş olduğu gibi (hazirAd) */
+it('ekrandaki boy etiketi hazır adıyla çevrilir: patron paneli, genel bakış ve raporlar', () => {
+  for (const dosya of ['src/pages/patron/PatronPage.tsx', 'src/pages/admin/OverviewAdmin.tsx', 'src/pages/reports/ReportsPage.tsx']) {
+    const satirlar = readFileSync(dosya, 'utf8').split('\n').filter((l) => /(?:sizeLabels|\blabels)(?:\?\.)?\[/.test(l));
+    expect(satirlar.length, dosya).toBeGreaterThan(0);
+    for (const l of satirlar) expect(l, dosya).toContain("hazirAd('boy', ");
+  }
+  expect(hazirAdi('en', 'boy', 'Büyük')).toBe('Large');
+  expect(hazirAdi('tr', 'boy', 'Büyük')).toBe('Büyük');
+  expect(hazirAdi('en', 'boy', 'Kova')).toBe('Kova');
 });

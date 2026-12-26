@@ -12,13 +12,17 @@
  * - Kime gider: üyelik açıkken yalnız ortamdaki sahiplerin aboneliğine. Sahibi yazılı olmayan (0.93.0 öncesi) aboneliğe
  *   şubelerin bildirimi gitmez; cihaz bir kez, şube adı taşımayan bir haber alır. Sahip Uzaktan'ı açınca ekran cihazın
  *   aboneliğini kendiliğinden yeniden bildirir (src/lib/push.ts `pushEsitle`) ve bildirimler sürer.
+ * - Dil: kasa ve Merkez Türkçe yazar, saklanan satır da Türkçedir. Gönderirken başlık ve metin her aboneye kendi hesabının
+ *   dilinde (`uyeDili`; shared/sunucu-metni.ts `bildirimMetni`); dili seçili olmayana ve sahibi yazılı olmayan cihaza yazıldığı gibi.
  * - Anahtarlar: VAPID_PUBLIC_KEY ve VAPID_PRIVATE_KEY (Vercel). Yoksa bildirim kapalıdır, hiçbir şey kırılmaz.
  * - Redis: `${REDIS_ONEKI}bildirim:aboneler` (JSON, uç → abonelik), `${REDIS_ONEKI}bildirim:son` (son 30 bildirim)
  */
 import webpush from 'web-push';
 import { eskiEnvAdi } from '../shared/pos-env.js';
 import { BAGSIZ_KODU } from '../shared/baglanti.js';
+import type { Dil } from '../shared/dil/index.js';
 import { ALAN_ADI, REDIS_ONEKI } from '../shared/eski-adlar.js';
+import { bildirimMetni } from '../shared/sunucu-metni.js';
 import type { Kafe } from './_kafe.js';
 
 export interface Notice {
@@ -33,6 +37,8 @@ export interface Notice {
    * (`/patron?sube=`). Eski kasa göndermez: bağlantı `/patron`
    */
   dukkan?: string | null;
+  /** Bildirimi yazan kasa mağazanın (masasız): İngilizcede "Bill" yerine "Sale". Kafenin kasası ve eski kasa göndermez */
+  magaza?: true;
 }
 
 /** Bildirimin açacağı adres: şube biliniyorsa o şubenin paneli ("Tümü" bir dükkân değildir) */
@@ -65,6 +71,13 @@ export interface BildirimDeps {
   /** Oturumdaki üyenin e-postası (parolalı girişte null) ve ortamdaki sahipler: abonelik sahibiyle saklanır */
   kim?: () => Promise<string | null>;
   sahipler?: readonly string[];
+  /**
+   * Hesabın ekran dili: üye kaydının anahtarı (gönderimde son bildirimlerle aynı MGET'te okunur, ek komut yok) ve kayıttan
+   * dil; seçilmediyse ya da kayıt okunamıyorsa null
+   */
+  uyeDili?: { anahtar: (eposta: string) => string; oku: (kayit: unknown) => Dil | null };
+  /** Oturumdaki üyenin dili (son bildirimlerin listesi) */
+  dil?: () => Promise<Dil | null>;
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -114,12 +127,17 @@ const validSub = (v: unknown): v is Sub => {
   return !!s && typeof s.endpoint === 'string' && /^https:\/\//.test(s.endpoint) && s.endpoint.length < 1000 && typeof s.keys?.p256dh === 'string' && typeof s.keys?.auth === 'string';
 };
 
+/** Bildirim okuyanın dilinde; dili yoksa ve Türkçede aynen */
+const okunan = (n: Notice, dil: Dil | null | undefined): Notice => (!dil || dil === 'tr' ? n : { ...n, title: bildirimMetni(dil, n.title, n.magaza === true), body: bildirimMetni(dil, n.body, n.magaza === true) });
+
 /**
  * Sahiplerin abonelerine gönderir; geçersizleşen abonelik (404, 410) ve sahiplikten çıkanınki silinir. Değişiklik
  * gönderimden sonra listenin o anki hâline işlenir: arada açılan abonelik düşmez. Gönderilen sayısı
  */
 export async function broadcast(deps: BildirimDeps, n: Notice): Promise<number> {
-  const last = (await deps.redis('GET', LAST_KEY)) as string | null;
+  const kimler = pushConfigured() && deps.uyeDili ? (deps.sahipler ?? []) : [];
+  const [last, ...kayitlar] = (kimler.length ? (((await deps.redis('MGET', LAST_KEY, ...kimler.map(deps.uyeDili!.anahtar))) as unknown[] | null) ?? []) : [await deps.redis('GET', LAST_KEY)]) as (string | null | undefined)[];
+  const diller = new Map(kimler.map((kim, i) => [kim, deps.uyeDili!.oku(kayitlar[i])]));
   let list: Notice[] = [];
   try {
     list = last ? (JSON.parse(last) as Notice[]) : [];
@@ -129,7 +147,10 @@ export async function broadcast(deps: BildirimDeps, n: Notice): Promise<number> 
   await deps.redis('SET', LAST_KEY, JSON.stringify([n, ...list].slice(0, 30)), 'EX', 30 * 86400);
   if (!pushConfigured()) return 0;
   const all = await subs(deps);
-  const payload = JSON.stringify({ title: n.shop ? `${n.title} · ${n.shop}` : n.title, body: n.body, tag: n.kind, url: bildirimAdresi(n.dukkan) });
+  const payload = (dil: Dil | null | undefined) => {
+    const m = okunan(n, dil);
+    return JSON.stringify({ title: n.shop ? `${m.title} · ${n.shop}` : m.title, body: m.body, tag: n.kind, url: bildirimAdresi(n.dukkan) });
+  };
   const now = Date.now();
   let sent = 0;
   /** Silinecek (null) ya da haber verildiği yazılacak (an) abonelikler */
@@ -154,7 +175,7 @@ export async function broadcast(deps: BildirimDeps, n: Notice): Promise<number> 
       }
       continue;
     }
-    if (await gonder(sub, payload, KIND_TTL_S[n.kind] ?? PUSH_TTL_S)) sent++;
+    if (await gonder(sub, payload(sub.kim ? diller.get(sub.kim) : null), KIND_TTL_S[n.kind] ?? PUSH_TTL_S)) sent++;
   }
   if (degisen.size) {
     const guncel = await subs(deps);
@@ -198,7 +219,7 @@ export async function bildirim(req: Request, path: string, deps: BildirimDeps): 
       if (!dukkan || (await deps.bag?.(dukkan)) !== imza.sube) return fail(403, 'Şube anahtarı yalnız kendi şubesine bağlı kasa adına bildirir', BAGSIZ_KODU);
       shop = ((await deps.dukkanAdi?.(dukkan)) || imza.sube || '').slice(0, 60) || null;
     }
-    const notice: Notice = { kind: String(n.kind), title: n.title.slice(0, 80), body: n.body.slice(0, 240), at: typeof n.at === 'number' ? n.at : Date.now(), shop, ...(dukkan ? { dukkan } : {}) };
+    const notice: Notice = { kind: String(n.kind), title: n.title.slice(0, 80), body: n.body.slice(0, 240), at: typeof n.at === 'number' ? n.at : Date.now(), shop, ...(dukkan ? { dukkan } : {}), ...(n.magaza === true ? { magaza: true as const } : {}) };
     return json({ ok: true, sent: await broadcast(deps, notice) });
   }
 
@@ -238,7 +259,8 @@ export async function bildirim(req: Request, path: string, deps: BildirimDeps): 
   }
   if (path === 'uzaktan/bildirim/son' && req.method === 'GET') {
     const raw = (await deps.redis('GET', LAST_KEY)) as string | null;
-    return json(raw ? JSON.parse(raw) : []);
+    const dil = await deps.dil?.();
+    return json(raw ? (JSON.parse(raw) as Notice[]).map((n) => okunan(n, dil)) : []);
   }
   if (path === 'uzaktan/bildirim/dene' && req.method === 'POST') {
     const sent = await broadcast(deps, { kind: 'deneme', title: 'AsilPOS bildirimi', body: 'Bildirimler bu telefonda açık', at: Date.now() });

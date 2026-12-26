@@ -41,6 +41,8 @@ export interface MeDTO {
   maxDiscountPct: number;
   /** Kişinin ekran dili, yalnız seçilmişse (src/lib/dil.ts `kisiDiliniKur`); yoksa ekran cihazın ya da şubenin dilinde */
   dil?: Dil;
+  /** AsilPOS Uzaktan: üyenin gördüğü tek şube var (kaydındaki kapsam; api/_kapsam.ts). Dil seçmediyse hesap ekranları da şubenin dilinde. Öteki üyelerde, sahipte ve kasada alan yok */
+  tekSube?: true;
 }
 
 export interface UserLite {

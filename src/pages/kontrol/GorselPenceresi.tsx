@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/dil';
+import { useUzaktanT } from '@/lib/magaza-dili';
 import { FormAlti, FormHatasi, NOT } from './ortak';
 import { gorselGecerli } from './yardimci';
 
@@ -54,7 +54,7 @@ export function GorselPenceresi({
   onSave: (veri: UrunGorsel) => void;
 }) {
   const formId = useId();
-  const t = useT();
+  const t = useUzaktanT();
   const yerel = duzenleyici === 'kasa';
   const simdiki = urun.gorsel ?? null;
   const [secilen, setSecilen] = useState<string | null>(gorselGecerli(simdiki) ? simdiki : null);

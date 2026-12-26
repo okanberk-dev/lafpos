@@ -1,4 +1,5 @@
-import { createElement, type FC } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createElement, type FC, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cevir, type Dil, etkinDiliKur } from '@shared/dil';
@@ -39,11 +40,14 @@ const SAYILAR: DenemeSayilari = {
 };
 const ENGEL = { kod: 'patron_ornek_pin', metin: cevir('tr', 'hata.patron_ornek_pin'), anahtar: 'hata.patron_ornek_pin' };
 
+/** Kart şubenin sözünü önbellekteki açılış verisinden okur (`useUzaktanT`); burada profil yok */
+const ciz = (x: ReactElement) => renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, x));
+
 function kart(dil: Dil, deneme: Omit<DenemeOnizlemesi, 'sube'>, gecmis: Partial<KontrolGecmisi>[] = [], ek: { bekleyen?: KontrolGecmisi[]; sonGorulme?: number } = {}) {
   useDil.setState({ dil });
   etkinDiliKur(dil);
   const panel = { bekleyen: ek.bekleyen, kasa: { sonGorulme: ek.sonGorulme ?? SIMDI }, gecmis: gecmis.map((x, i) => ({ id: `k${i}`, tur: 'deneme.bitir', ozet: '', kim: '', at: SIMDI, durum: 'reddedildi', mesaj: null, bitti: null, ...x })) } as unknown as KontrolPaneli;
-  const html = renderToStaticMarkup(createElement(DenemeKarti, { panel, deneme: { sube: 'Örnek Mağaza', ...deneme }, nedenler: { getir: null, bitir: null }, genel: null, simdi: SIMDI, gonder: async () => {}, geriAl: async () => [] }));
+  const html = ciz(createElement(DenemeKarti, { panel, deneme: { sube: 'Örnek Mağaza', ...deneme }, nedenler: { getir: null, bitir: null }, genel: null, simdi: SIMDI, gonder: async () => {}, geriAl: async () => [] }));
   return html.replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&');
 }
 afterEach(() => {
@@ -160,7 +164,7 @@ describe.each(['tr', 'en'] as const)('%s', (dil) => {
     etkinDiliKur(dil);
     const deger = { satis: 1, gun: 1, sayim: 2 };
     const mesaj = cevir('tr', 'sunucu.deneme.bitti', { ...deger, yedek: cevir('tr', 'sunucu.deneme.yedekBulutta') });
-    const html = renderToStaticMarkup(createElement(DenemeBitti, { sonuc: { id: 'k1', tur: 'deneme.bitir', ozet: DENEME_OZETI.bitir, kim: '', at: SIMDI, durum: 'uygulandi', mesaj, bitti: SIMDI } }));
+    const html = ciz(createElement(DenemeBitti, { sonuc: { id: 'k1', tur: 'deneme.bitir', ozet: DENEME_OZETI.bitir, kim: '', at: SIMDI, durum: 'uygulandi', mesaj, bitti: SIMDI } }));
     expect(html).toContain(y('denemeUzak.bitti'));
     expect(html).toContain(y('sunucu.deneme.bitti', { ...deger, yedek: y('sunucu.deneme.yedekBulutta') }));
   });
@@ -196,14 +200,14 @@ describe('komutun bütün cümleleri okuyanın dilinde', () => {
 
   it('Geçmiş ve bildirim İngilizcede Türkçe söz taşımaz, Türkçede metin olduğu gibi', () => {
     for (const m of CUMLELER) {
-      expect(gecmisMetni('deneme.bitir', m, 'tr')).toBe(m);
-      const en = gecmisMetni('deneme.bitir', m, 'en');
+      expect(gecmisMetni(m, 'tr')).toBe(m);
+      const en = gecmisMetni(m, 'en');
       expect(en, m).not.toBe(m);
       expect(en.replace('AsilPOS Uzaktan', ''), m).not.toMatch(/[çğıöşüÇĞİÖŞÜ]|Yedek|Rafta|Hesap/);
       for (const durum of ['reddedildi', 'uygulandi']) expect(sonucDuyurusu(g(durum, m), enT, undefined, 'en')!.bildirim.replace('AsilPOS Uzaktan', ''), m).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
     }
-    // Öteki işlemlerin metni sunucunun yazdığı gibi kalır
-    expect(gecmisMetni('urun.satis', 'Kasada uzaktan yönetim kapalı', 'en')).toBe('Kasada uzaktan yönetim kapalı');
+    // Öteki işlemlerin metni de (K2-01)
+    expect(gecmisMetni('Kasada uzaktan yönetim kapalı', 'en')).toBe('Remote management is off on the till');
   });
 
   it('uygulanan bitirmenin bildirimi isteğin adını değil sonucu söyler ve daha uzun kalır', () => {

@@ -17,6 +17,7 @@ import { useLive } from '@/lib/live';
 import { ekBaslikAnahtari, EXTRA_TITLES, isAdminArea, navAlias, navAriaLabel, type NavItem, navMetni, phoneTabs, useNavOrigin, visibleNav } from '@/lib/nav';
 import { useDilDegeri, useHesapDili, useT } from '@/lib/dil';
 import { cevir, cevirisiVar } from '@shared/dil';
+import { kisiSozu } from '@shared/sunucu-metni';
 import { usePushEsitle } from '@/lib/pushEsitle';
 import { useBarEnabled, useServiceMode, useTablesInUse } from '@/lib/serviceMode';
 import { useShell } from '@/lib/shell';
@@ -116,6 +117,8 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   // henüz Türkçe
   const t = useT();
   const dil = useDilDegeri();
+  // Uzaktan'ın ortak kişisi ("Patron (uzaktan)") ekranın dilinde; kişinin kendi adı olduğu gibi
+  const kisiAdi = kisiSozu(dil, me.name) ?? me.name;
   const hesapDili = useHesapDili();
   const barDark = useTheme((s) => s.force === 'dark');
   const navigate = useNavigate();
@@ -297,7 +300,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
     );
   // Kitin avatarı (personel ve giriş ekranıyla tek): ince iç halka, açık kişi renginde koyu harf. Ad düğmenin etiketinde
   // Üst çubukta ve rayda köşeli (sahibin örneğindeki kişi karosu); çekmecenin başlığında yuvarlak
-  const avatar = (size: keyof typeof AVATAR, square?: boolean) => <Avatar name={me.name} color={me.color} className={cn(AVATAR[size], square && (size === 'lg' ? 'rounded-[var(--r-segment)]' : 'rounded-[9px]'))} />;
+  const avatar = (size: keyof typeof AVATAR, square?: boolean) => <Avatar name={kisiAdi} color={me.color} className={cn(AVATAR[size], square && (size === 'lg' ? 'rounded-[var(--r-segment)]' : 'rounded-[9px]'))} />;
   // Alt sekme: ikon hapın içinde; etkin sekme yan menüyle aynı mürekkep hapta beyaz ikonla ve kalın yazıyla
   // Telefonun alt menüsü (yüzen dok): her sekme 56 px yüksek, yuvarlak karo; etkin sekmenin bütün karosu mürekkep dolgu, ikonu
   // ve adı beyaz (yan menünün seçimi; gecede açık dolgu). Dokununca hafifçe içe basar (hareket azaltmada yok)
@@ -310,7 +313,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   // Menünün başlığı kişi: adı ve rolü (tek şubeli kasada işletmenin adı bilgi taşımaz)
   const rolKey = rolAnahtari(me.role, profil);
   const roleLabel = cevirisiVar(dil, rolKey) ? cevir(dil, rolKey) : ROLE_LABELS[me.role];
-  const menuSubtitle = REMOTE ? t('cekmece.yalnizGoruntuleme') : (roleLabel !== me.name ? roleLabel : undefined);
+  const menuSubtitle = REMOTE ? t('cekmece.yalnizGoruntuleme') : (roleLabel !== kisiAdi ? roleLabel : undefined);
   // Uzaktan giriş ekranı parola sormadan giriyorsa (demo ya da parolasız görünüm) çıkış aynı oturumu yeniden açar: satır yok
   const remoteSignOut = useRemoteSignOut();
 
@@ -433,7 +436,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
           <IconButton label={t('kabuk.ara')} size="lg" onClick={() => setPalette(true)} className={cn(TOP_BTN, 'lp-top-pill size-11 rounded-full pointer-coarse:size-11')}>
             <Search className="size-5" />
           </IconButton>
-          <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('cekmece.menusu', { ad: me.name })} className="grid size-11 shrink-0 place-items-center rounded-full">
+          <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('cekmece.menusu', { ad: kisiAdi })} className="grid size-11 shrink-0 place-items-center rounded-full">
             {avatar('lg')}
           </button>
         </header>
@@ -517,10 +520,10 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
                 <span className="lp-rail-label">{t('ray.araclar')}</span>
               </button>
             ) : (
-              <button type="button" onClick={() => setMenuOpen(true)} aria-expanded={toolsOpen} aria-label={`${t('cekmece.menusu', { ad: me.name })} · ${t('ray.araclar')}`} title={`${me.name} · ${roleLabel} · ${t('ray.araclar')}`} className="lp-rail-item">
+              <button type="button" onClick={() => setMenuOpen(true)} aria-expanded={toolsOpen} aria-label={`${t('cekmece.menusu', { ad: kisiAdi })} · ${t('ray.araclar')}`} title={`${kisiAdi} · ${roleLabel} · ${t('ray.araclar')}`} className="lp-rail-item">
                 <span className="lp-rail-icon lp-rail-avatar">{avatar('xs', true)}</span>
                 <span aria-hidden="true" className="lp-rail-label max-w-full truncate">
-                  {me.name.split(' ')[0]}
+                  {kisiAdi.split(' ')[0]}
                 </span>
               </button>
             )}
@@ -592,14 +595,14 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
                 type="button"
                 onClick={() => setMenuOpen(true)}
                 aria-expanded={toolsOpen}
-                aria-label={`${t('cekmece.menusu', { ad: me.name })} · ${t('ray.araclar')}`}
-                title={`${me.name} · ${roleLabel}`}
+                aria-label={`${t('cekmece.menusu', { ad: kisiAdi })} · ${t('ray.araclar')}`}
+                title={`${kisiAdi} · ${roleLabel}`}
                 className={cn(TOP_BTN, 'lp-top-pill inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2.5 rounded-full p-1 transition-colors duration-150 xl:justify-start xl:rounded-[var(--r-segment)] xl:pr-2.5')}
               >
                 {avatar('md')}
                 <span aria-hidden="true" className="hidden min-w-0 text-left leading-tight xl:block">
-                  <span className="block max-w-32 truncate text-[13px] font-semibold text-ink">{me.name}</span>
-                  {roleLabel !== me.name && <span className="block text-[11px] text-muted">{roleLabel}</span>}
+                  <span className="block max-w-32 truncate text-[13px] font-semibold text-ink">{kisiAdi}</span>
+                  {roleLabel !== kisiAdi && <span className="block text-[11px] text-muted">{roleLabel}</span>}
                 </span>
                 <ChevronDown aria-hidden="true" className="hidden size-4 text-muted xl:block" />
               </button>
@@ -734,9 +737,9 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
             </button>
           )}
           {meTab && (
-            <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('cekmece.menusu', { ad: me.name })} className={tab(false)}>
+            <button type="button" onClick={() => setMenuOpen(true)} aria-label={t('cekmece.menusu', { ad: kisiAdi })} className={tab(false)}>
               <span className={tabPill(false)}>{avatar('xs')}</span>
-              <span className="max-w-full truncate px-1">{me.name}</span>
+              <span className="max-w-full truncate px-1">{kisiAdi}</span>
             </button>
           )}
         </nav>
@@ -751,7 +754,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
           <span className="flex items-center gap-2.5">
             {avatar('sm')}
             <span className="truncate">
-              {me.name}
+              {kisiAdi}
               {menuSubtitle && <span className="text-[var(--band-muted)]"> · {menuSubtitle}</span>}
             </span>
           </span>
