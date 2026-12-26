@@ -1,15 +1,18 @@
-import { type BaskiOlcusu, type Etiket, etiketTuru, etiketYuzdesi, NOKTA_203, NOKTA_300, type NoktaMm } from './etiket';
+import { alanAcik, type BaskiOlcusu, type Etiket, type EtiketAlani, type EtiketTuru, etiketTuru, etiketYuzdesi, NOKTA_203, NOKTA_300, type NoktaMm } from './etiket';
 import { type BarkodCizimi, type CizilmemeNedeni, etiketBarkodu, etiketMetni, nitelikKisalt, ortadanKisalt, satirlaraBol } from './etiket-barkod';
 import { metinCiz, noktaYaz, yaziBoyu, yaziEni } from './etiket-harf';
-import { type Kurus, paraBicimi, type ParaBicimi } from './money';
+import { birimeYuvarla, type Kurus, paraBicimi, type ParaBicimi } from './money';
 import type { Raster } from './raster';
 
 /**
  * Rulo etiketin yerleşimi ve 1 bitlik çizimi. Tek yerleşim, ölçüden hesaplanır; yazıcıya giden görüntü ekrandaki önizlemenin
- * aynısıdır; bütün uzunluklar mm'dir, noktaya yazıcının çözünürlüğüyle çevrilir (`CIZIM`). Yukarıdan aşağıya: ad, renk ve
- * ebat, üstü çizili eski fiyat ile indirim rozeti, satış fiyatı ve birimi, barkod, haneleri. Bütün ölçüler tam nokta. İndirim etiketinde alçak ruloda çizgiler kısalır, yer satış fiyatına kalır.
+ * aynısıdır; bütün uzunluklar mm'dir, noktaya yazıcının çözünürlüğüyle çevrilir (`CIZIM`). Yukarıdan aşağıya: mağazanın adı, ad,
+ * renk ve ebat, üstü çizili eski fiyat ile yanında indirim rozeti ve indirim tutarı, satış fiyatı ve birimi, barkod, haneleri ve
+ * yanında stok kodu. Hangilerinin yazacağını mağaza seçer (`olcu.alanlar`, `ETIKET_ALANLARI`); ad ve fiyatlar hep yazar. Bütün
+ * ölçüler tam nokta. İndirim etiketinde alçak ruloda çizgiler kısalır, yer satış fiyatına kalır.
  * Tek satıra sığmayan ad ikinci satıra iner; fiyat eşiğin altına inecekse önce adın yazısı küçülür, indirim etiketinde
- * ona da sığmayan ad için fiyat 6,5 mm (300 dpi'da en çok 6,35 mm) yazıya dek iner. Yer daralırsa önce rozet, sonra renk ve ebat düşer; fiyat ve barkod
+ * ona da sığmayan ad için fiyat 6,5 mm (300 dpi'da en çok 6,35 mm) yazıya dek iner. Yer daralırsa sırayla mağazanın adı, indirim
+ * tutarı, rozet, renk ve ebat düşer; hanelerin yanına sığmayan stok kodu da düşer, haneler onun için küçülmez. Fiyat ve barkod
  * sessizce düşmez: barkod çizilemezse nedeni `barkodNedeni`'ndedir ve kod yazıyla basılır; o da sığmazsa `kodKisaldi`. Saf:
  * DOM'a ve Node'a bağlı değil
  */
@@ -59,8 +62,14 @@ const VIRGUL_KUYRUGU = 0.21;
 /** Para birimi ve satış birimi fiyat yazısının bu kadarı */
 const KUCUK_ORANI = 0.45;
 const ROZET_ORANI = 0.85;
+/** Mağaza adının yazısı ve stok kodunun hanelerden uzaklığı (mm) */
+const MAGAZA_YAZISI = 2.3;
+const SKU_ARASI = 2;
 
-export type KutuTuru = 'ad' | 'nitelik' | 'eski' | 'rozet' | 'fiyat' | 'barkod' | 'kod';
+export type KutuTuru = 'magaza' | 'ad' | 'nitelik' | 'eski' | 'rozet' | 'tasarruf' | 'fiyat' | 'barkod' | 'kod' | 'sku';
+/** Yer kalmayınca etiketten düşen parçalar, düşme sırasıyla; stok kodu yalnız hanelerin yanına sığmazsa */
+const DUSENLER = ['sku', 'magaza', 'tasarruf', 'rozet', 'nitelik'] as const;
+export type DusenParca = (typeof DUSENLER)[number];
 
 interface Yazi {
   metin: string;
@@ -87,14 +96,14 @@ export interface EtiketYerlesimi {
   kutular: EtiketKutusu[];
   /** Çizilen barkod: ilk çizginin solu ve modülün nokta genişliği (kutusu sessiz alanı da kapsar) */
   barkod: { cizim: BarkodCizimi; x: number; modul: number } | null;
-  /** Barkodun çizilmeme nedeni; çiziliyorsa null */
+  /** Barkodun çizilmeme nedeni; çiziliyorsa ya da ayarı kapalıysa null */
   barkodNedeni: CizilmemeNedeni | null;
   /** Ad ya da renk ve ebat "…" ile kısaldı: benzer adlı iki ürünün etiketi karışabilir */
   kisaldi: boolean;
   /** Barkodun ya da ürün kodunun yazısı "…" ile kısaldı: etiketteki kod kasada elle yazılamaz */
   kodKisaldi: boolean;
-  /** Yer kalmadığı için basılmayanlar */
-  dusen: ('rozet' | 'nitelik')[];
+  /** Yer kalmadığı için basılmayanlar (ayarı kapalı olanlar değil) */
+  dusen: DusenParca[];
 }
 
 /** Boşlukları tek boşluğa iner, yazı tipinde olmayan karakter değişir */
@@ -189,8 +198,9 @@ function barkodModulu(s: CizimOlculeri, c: BarkodCizimi, en: number): number | n
   return s.moduller.find((m) => n * m <= en) ?? null;
 }
 
-/** Kodun bu ruloda çizilememe nedeni (`etiketYerlesimi`nin `barkodNedeni`si, yerleşim kurmadan); çiziliyorsa null */
-export function barkodSorunu(kod: string | null, olcu: BaskiOlcusu): CizilmemeNedeni | null {
+/** Kodun bu ruloda çizilememe nedeni (`etiketYerlesimi`nin `barkodNedeni`si, yerleşim kurmadan); çiziliyorsa ya da bu etikette barkod istenmiyorsa null */
+export function barkodSorunu(kod: string | null, olcu: BaskiOlcusu, tur: EtiketTuru = 'urun'): CizilmemeNedeni | null {
+  if (!alanAcik(olcu.alanlar, tur, 'barkod')) return null;
   const c = etiketBarkodu(kod);
   return c.simge === null ? c.neden : barkodModulu(CIZIM[olcu.nokta], c, etiketOlcusu(olcu).en) === null ? 'uzun' : null;
 }
@@ -209,31 +219,46 @@ export function etiketYerlesimi(e: Etiket, o: BaskiOlcusu): EtiketYerlesimi {
   const ic = W - 2 * c.yanKenar;
   const alcak = o.rulo.boy <= 30;
   const tur = etiketTuru(e);
+  const acik = (alan: EtiketAlani) => alanAcik(o.alanlar, tur, alan);
   const olcu = {
     ad: nokta(cizilenEn(o) <= 40 ? 2.8 : 3.3),
     nitelik: nokta(alcak ? 2.3 : 2.8),
     eski: nokta(alcak ? 3 : 3.6),
     kod: nokta(alcak ? 2.5 : 2.8),
+    magaza: nokta(MAGAZA_YAZISI),
     cubuk: tur === 'indirim' && o.rulo.boy <= KISA_CIZGI_BOYU ? nokta(5) : alcak ? nokta(6.5) : Math.round(H * 0.27),
   };
   const para = paraBicimi(e.para);
   const kutular: EtiketKutusu[] = [];
-  const dusen: EtiketYerlesimi['dusen'] = [];
+  const dustu = new Set<DusenParca>();
 
-  // Alttan yukarı: haneler, üstünde çizgiler
-  const b = etiketBarkodu(e.barkod);
+  // Alttan yukarı: haneler (yanında stok kodu), üstünde çizgiler. Ayarı kapalı barkodun haneleri de yoktur; barkodu olmayan
+  // ürünün kodu ayara bakmadan yazar: kasada elle yazılabilen tek şey odur
+  const barkodVar = acik('barkod');
+  const b = barkodVar ? etiketBarkodu(e.barkod) : ({ simge: null, neden: null } as const);
   const modul = b.simge === null ? null : barkodModulu(c, b, W);
   let barkod: EtiketYerlesimi['barkod'] = null;
   let alt = H - c.altKenar;
-  const kodMetni = duz(b.simge !== null && modul !== null ? haneler(b) : (e.barkod ?? e.sku ?? ''));
+  const sku = acik('sku') ? duz(e.sku ?? '') : '';
+  const barkodsuz = (e.barkod ?? null) === null;
+  const kodMetni = barkodsuz ? duz(e.sku ?? '') : barkodVar ? duz(b.simge !== null && modul !== null ? haneler(b) : (e.barkod ?? '')) : sku;
   let kodKisaldi = false;
   if (kodMetni) {
     const { kutu: k, kisaldi } = kodKutusu(c, kodMetni, ic, olcu.kod);
     kodKisaldi = kisaldi;
-    k.y = alt - k.boy;
-    k.x = Math.floor((W - k.en) / 2);
-    kutular.push(k);
-    alt = k.y;
+    // Yanına sığmayan stok kodu düşer: haneler onun için küçülmez ve kısalmaz. Barkodla aynıysa ikinci kez yazılmaz
+    const { y: taban, boy: hane } = k.yazilar[0]!;
+    const yan = !barkodsuz && barkodVar && sku && sku !== duz(e.barkod ?? '') ? yaziKutusu(c, 'sku', sku, hane, false) : null;
+    const sigar = yan !== null && k.en + nokta(SKU_ARASI) + yan.en <= ic;
+    if (yan && !sigar) dustu.add('sku');
+    const satir = yan && sigar ? [k, yan] : [k];
+    // İkisi aynı tabanda; kuyruklu harf yalnız kendi yazısının altına iner
+    const tabanY = alt - Math.max(...satir.map((x) => x.boy - x.yazilar[0]!.y));
+    k.y = tabanY - taban;
+    k.x = Math.floor((W - (yan && sigar ? k.en + nokta(SKU_ARASI) + yan.en : k.en)) / 2);
+    if (yan && sigar) [yan.x, yan.y] = [k.x + k.en + nokta(SKU_ARASI), tabanY - yan.yazilar[0]!.y];
+    kutular.push(...satir);
+    alt = Math.min(...satir.map((x) => x.y));
   }
   if (b.simge !== null && modul !== null) {
     const en = (b.moduller.length + b.sessiz[0] + b.sessiz[1]) * modul;
@@ -245,36 +270,41 @@ export function etiketYerlesimi(e: Etiket, o: BaskiOlcusu): EtiketYerlesimi {
   }
   const fiyatAlti = kodMetni ? alt - c.satirArasi : alt;
 
-  // Eski fiyat ve rozet: rozet yanına sığmazsa düşer
+  // Eski fiyat, yanında rozet ve indirim tutarı: sığmazsa önce tutar, sonra rozet düşer. Yüzde basılı iki fiyattan çıkar
   const eskiFiyat = tur === 'indirim' ? e.eskiFiyat : null;
   const eski = eskiFiyat === null ? null : eskiKutusu(c, duz(para.tl(eskiFiyat)), ic, olcu.eski);
-  const yuzde = eskiFiyat === null ? null : etiketYuzdesi(eskiFiyat, e.fiyat, 100 / 10 ** e.para.kesir);
+  const basili = (k: Kurus) => birimeYuvarla(k, e.para.kesir);
+  const yuzde = eskiFiyat === null || !acik('yuzde') ? null : etiketYuzdesi(basili(eskiFiyat), basili(e.fiyat), 100 / 10 ** e.para.kesir);
   let rozet = eski && yuzde !== null ? rozetKutusu(c, yuzde, eski) : null;
   if (eski && rozet && eski.en + c.satirArasi + rozet.en > ic) {
     rozet = null;
-    dusen.push('rozet');
+    dustu.add('rozet');
   }
-  const eskiBoyu = Math.max(eski?.boy ?? 0, rozet?.boy ?? 0);
+  const tutarlar = eski && acik('tasarruf') ? (e.tasarruf ?? []) : [];
+  const tutarX = eski ? c.yanKenar + eski.en + (rozet ? c.satirArasi + rozet.en : 0) + c.satirArasi : 0;
+  const tasarruf = eski && !dustu.has('rozet') ? (tutarlar.map((m) => yaziKutusu(c, 'tasarruf', duz(m), Math.min(olcu.nitelik, eski.yazilar[0]!.boy), false)).find((k) => tutarX + k.en <= W - c.yanKenar) ?? null) : null;
+  if (tutarlar.length && !tasarruf) dustu.add('tasarruf');
+  const eskiBoyu = Math.max(eski?.boy ?? 0, rozet?.boy ?? 0, tasarruf?.boy ?? 0);
 
   // Üst satırlar ve kalan yere sığan en büyük fiyat; fiyat yükseklikten fazla küçülecekse önce adın ikinci satırı,
   // sonra renk ve ebat düşer
-  const nitelik = duz(e.nitelik);
+  const nitelik = acik('nitelik') ? duz(e.nitelik) : '';
   let fiyatEnle = c.fiyatEnCok;
   while (fiyatEnle > 1 && fiyatKutusu(c, e.fiyat, e.birim, para, fiyatEnle).en > ic) fiyatEnle--;
-  const dene = (nitelikVar: boolean, satir: number) => {
+  const dene = (nitelikVar: boolean, satir: number, magaza: EtiketKutusu | null = null) => {
     const kisa = nitelikVar ? nitelikKisalt(nitelik, ic, (m) => yaziEni(m, false, olcu.nitelik)) : '';
     const nit = kisa ? yaziKutusu(c, 'nitelik', kisa, olcu.nitelik, false) : null;
     /** Ad bu kutularla basılınca fiyatın üstü ve sığan en büyük yazısı */
     const fiyatYeri = (ad: EtiketKutusu[], ikiSatirda: number) => {
       const adBoyu = ad.length ? yuksek(ad, c.ince) - c.ince + c.satirArasi : 0;
-      const fiyatUstu = c.ustKenar + adBoyu + (nit ? nit.boy + c.satirArasi : 0) + (eskiBoyu ? eskiBoyu + c.satirArasi : 0);
+      const fiyatUstu = c.ustKenar + (magaza ? magaza.boy + c.satirArasi : 0) + adBoyu + (nit ? nit.boy + c.satirArasi : 0) + (eskiBoyu ? eskiBoyu + c.satirArasi : 0);
       let boy = fiyatEnle;
       while (boy > 1 && fiyatKutusu(c, e.fiyat, e.birim, para, boy).boy > fiyatAlti - fiyatUstu) boy--;
       return { fiyatUstu, boy, yeter: boy >= Math.min(ad.length > 1 ? ikiSatirda : c.fiyatEnAz, fiyatEnle) };
     };
     const adDene = (ikiSatirda: number) => {
       const ad = adKutulari(c, duz(e.ad), ic, olcu.ad, satir, (k) => fiyatYeri(k, ikiSatirda).yeter);
-      return { ad, nit, ...fiyatYeri(ad.kutular, ikiSatirda), kisaldi: ad.kisaldi || kisa !== (nitelikVar ? nitelik : '') };
+      return { magaza, ad, nit, esik: ikiSatirda, ...fiyatYeri(ad.kutular, ikiSatirda), kisaldi: ad.kisaldi || kisa !== (nitelikVar ? nitelik : '') };
     };
     const [ilk, ...sonraki] = c.fiyatIkiSatirda[tur];
     const s = adDene(ilk!);
@@ -288,13 +318,22 @@ export function etiketYerlesimi(e: Etiket, o: BaskiOlcusu): EtiketYerlesimi {
   const denemeler: [boolean, number][] = [...(nitelik ? ([[true, 2], [true, 1]] as [boolean, number][]) : []), [false, 2], [false, 1]];
   let s = dene(...denemeler[0]!);
   for (const d of denemeler.slice(1)) if (!s.yeter) s = dene(...d);
-  if (nitelik && !s.nit) dusen.push('nitelik');
+  if (nitelik && !s.nit) dustu.add('nitelik');
+  // Mağazanın adı artan yere yazılır: satıra sığmıyorsa ya da onun için fiyat eşiğin altına inecek, ad kısalacak ya da başka bir
+  // satır düşecekse ilk o düşer
+  const magazaMetni = acik('magaza') ? duz(e.magaza ?? '') : '';
+  if (magazaMetni) {
+    const m = dene(...denemeler[0]!, yaziKutusu(c, 'magaza', magazaMetni, olcu.magaza, false));
+    if (m.magaza!.en <= ic && s.yeter && m.yeter && !dustu.has('nitelik') && m.ad.kisaldi === s.ad.kisaldi && m.esik === s.esik) s = m;
+    else dustu.add('magaza');
+  }
 
   let y = c.ustKenar;
   const koy = (k: EtiketKutusu, ara: number) => {
     kutular.push({ ...k, y });
     y += k.boy + ara;
   };
+  if (s.magaza) koy(s.magaza, c.satirArasi);
   s.ad.kutular.forEach((k, i) => koy(k, i === s.ad.kutular.length - 1 ? c.satirArasi : c.ince));
   if (s.nit) koy(s.nit, c.satirArasi);
   // Artan boşluk fiyatın üstüne ve altına eşit dağılır; eski fiyat satış fiyatının hemen üstündedir
@@ -303,10 +342,12 @@ export function etiketYerlesimi(e: Etiket, o: BaskiOlcusu): EtiketYerlesimi {
   if (eski) {
     kutular.push({ ...eski, y: y + Math.floor((eskiBoyu - eski.boy) / 2) });
     if (rozet) kutular.push({ ...rozet, x: c.yanKenar + eski.en + c.satirArasi, y: y + Math.floor((eskiBoyu - rozet.boy) / 2) });
+    // Tutar eski fiyatla aynı tabanda
+    if (tasarruf) kutular.push({ ...tasarruf, x: tutarX, y: y + Math.floor((eskiBoyu - eski.boy) / 2) + eski.yazilar[0]!.y - tasarruf.yazilar[0]!.y });
     y += eskiBoyu + c.satirArasi;
   }
   koy(fiyat, 0);
-  return { en: W, boy: H, kutular, barkod, barkodNedeni: b.simge === null ? b.neden : modul === null ? 'uzun' : null, kisaldi: s.kisaldi, kodKisaldi, dusen };
+  return { en: W, boy: H, kutular, barkod, barkodNedeni: b.simge === null ? b.neden : modul === null ? 'uzun' : null, kisaldi: s.kisaldi, kodKisaldi, dusen: DUSENLER.filter((x) => dustu.has(x)) };
 }
 
 function doldur(r: Raster, x: number, y: number, en: number, boy: number): void {
@@ -332,8 +373,8 @@ export function etiketCiz(e: Etiket, o: BaskiOlcusu): Raster {
   return r;
 }
 
-/** Deneme etiketindeki örnek barkod: mağaza içi kodların aralığında, hiçbir ürüne verilmez */
-const DENEME_KODU = '2000000000008';
+/** Deneme etiketindeki ve örnek etiketteki barkod: mağaza içi kodların aralığında, hiçbir ürüne verilmez */
+export const DENEME_KODU = '2000000000008';
 
 /**
  * Deneme etiketi: kenardan 1 mm içeride çerçeve (hizalama ve kaydırma ondan görülür), başlık, rulonun ölçüsü ve okutulabilen
