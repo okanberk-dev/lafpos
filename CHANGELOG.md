@@ -4,6 +4,18 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.124.0 (26 Aralık 2026)
+
+- Etikette nelerin yazacağını seçersiniz: Etiket bas ekranına "Etiketin içeriği" geldi. Ürün etiketi ve indirim etiketi ayrı
+  ayarlanır; her değişikliği basmadan resminde görürsünüz.
+- Yeni satırlar: stok kodu, mağaza adı ve indirim etiketinde indirim tutarı ("₺1.948 indirim"). Hepsi kapalı gelir. Renk ve
+  ebat, indirim etiketinde barkod ve indirim yüzdesi kapatılabilir; barkodsuz indirim etiketinde fiyat daha büyük yazar.
+- Ad, fiyat ve indirim etiketinde eski fiyat her zaman yazar. İndirim tutarı ve yüzde, etiketin üstündeki iki fiyattan
+  hesaplanır.
+- Etiketin boyuna sığmayan satır basılmaz, hangisi olduğu ekranda yazar. Stok kodu için barkodun rakamları küçülmez.
+- Seçimi ayar yetkisi olan yapar. Hiçbir şeyi değiştirmezseniz etiketleriniz bugünkü gibi çıkar.
+- Kafelerde değişiklik yoktur.
+
 ## 0.123.0 (26 Aralık 2026)
 
 - İngilizce seçiliyken AsilPOS Uzaktan'da Türkçe söz kalmaz: gönderdiğiniz isteğin özeti, sonucu ve reddedilme nedeni,

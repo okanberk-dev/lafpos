@@ -166,7 +166,13 @@ Son güncelleme: 26 Aralık 2026 (0.123.0'a kadar her şey ana dalda, #464).
      Enter'ı pencereyi ve yetkili onayını onaylamaz.
   2. Sesin duyulduğu: kasiyer ekrana bakmadan okutmayı sürdürürken pencerenin açıldığını fark ediyor mu.
   3. Fiş yazıcısında ve hediye fişinde elle yazılan fiyatlı satır.
-- **PR'da: etikette nelerin yazacağı seçilir (dal `etiket-icerigi`, göç yok).**
+- **Etikette nelerin yazacağı seçilir, yazıldı** (0.124.0, göç yok; dal `etiket-icerigi`, #465; docs/05 §3 "Etiketin içeriği"):
+  iki etiketin ayrı anahtarları, resmi ve örneği; varsayılanla etiketler aynı. Gerçek yazıcıda basılmadı. Mağazada denenecek:
+  1. Mağazanın rulosunda her anahtar açıkken bir ürün ve bir indirim etiketi: 2,3 mm yazılar (mağaza adı, 30 mm yüksek etikette
+     indirim tutarı) okunuyor mu, kenarda kesilen var mı.
+  2. Stok kodu yanındayken barkod kasanın okuyucusuyla ilk seferde okunuyor mu.
+  3. Barkodu kapalı indirim etiketi, kendi barkodu olan ürünün üstünde: kasiyer ürünün barkodunu okutur, fiyat etiketteki gibi.
+  4. Fiyat etiketinin büyüyen rakamları uzun fiyatta (altı hane) kenara dayanmadan çıkıyor mu.
 - **Sıradaki (başlanmadı, öneri sırasıyla):**
   1. **Dilin kalan dilimi:** açılış ve kurulum (yukarıda). `docs/10-DIL.md`.
   2. **Mağaza kredisi:** istenirse; başlamadan sahibe sorulur.

@@ -2448,6 +2448,7 @@ export const tr = {
   'etiket.tur.indirim': 'İndirim etiketi',
   'etiket.yenile': 'Ürünleri yenile',
   'etiket.yazici.hizala': 'Etiketi hizala',
+  'etiket.icerik.baslik': 'Etiketin içeriği',
   'etiket.denemeEtiketi': 'Deneme etiketi',
   // Etiketin üstüne basılanlar: sunucu şubenin dilinde yazar, ekran çevirmez (server/services/etiket.ts)
   'etiket.tasarruf': '{tutar} indirim',
