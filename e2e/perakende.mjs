@@ -5683,8 +5683,8 @@ async function tahsilatIptaliAkisi(browser, server, a, yastik, failures, denetle
 
 /** Fiyat penceresinin iki dildeki metinleri (shared/dil `perakende.*`, `onay.*`) */
 const FIYAT_METNI = {
-  tr: { baslik: 'Fiyatını yazın', birim: 'Birim fiyat, vergi dahil', ekle: 'Satışa ekle', vazgec: 'Vazgeç', yok: 'Fiyat girilmemiş', pin: 'yetkili PIN’i istenir', sirada: (n) => `${n} okutma sırada`, eklenmedi: 'Fiyatı yazılmadı, eklenmedi: ', onay: 'Yetkili onayı' },
-  en: { baslik: 'Enter the price', birim: 'Unit price, tax included', ekle: 'Add to sale', vazgec: 'Cancel', yok: 'No price yet', pin: 'manager’s PIN comes next', sirada: (n) => (n === 1 ? '1 scan waiting' : `${n} scans waiting`), eklenmedi: 'Not added, no price entered: ', onay: 'Manager approval' },
+  tr: { baslik: 'Fiyatını yazın', birim: 'Birim fiyat, vergi dahil', ekle: 'Satışa ekle', vazgec: 'Vazgeç', yok: 'Fiyat girilmemiş', pin: 'yetkili PIN’i istenir', sirada: (n) => `${n} okutma sırada`, eklenmedi: 'Fiyatı yazılmadı, eklenmedi: ', onay: 'Yetkili onayı', eksik: 'Barkod tam okunmadı. Yeniden okutun', satir: 'Glass Vase satırının fiyatı yok: satırı silin, ürünü yeniden okutup fiyatını yazın' },
+  en: { baslik: 'Enter the price', birim: 'Unit price, tax included', ekle: 'Add to sale', vazgec: 'Cancel', yok: 'No price yet', pin: 'manager’s PIN comes next', sirada: (n) => (n === 1 ? '1 scan waiting' : `${n} scans waiting`), eklenmedi: 'Not added, no price entered: ', onay: 'Manager approval', eksik: 'The barcode was not read in full. Scan it again', satir: 'The Glass Vase line has no price. Remove the line, scan the item again and enter its price' },
 };
 
 /**
@@ -5736,6 +5736,17 @@ async function fiyatsizAkisi(browser, server, a, failures, denetle) {
       if (!son) throw new Error(`${label}: ${JSON.stringify(await kalemler())} (beklenen ${JSON.stringify(beklenenler)})`);
     };
     const ELLE_MS = 90;
+    /** Bütün tuşlar kaydırmadan görünür ve en az 44 px: fiyatların çoğu son sıradaki 0'ı ister */
+    const tuslarGorunur = async (ne) => {
+      const kesik = await pencere.evaluate((d) => {
+        const alan = d.querySelector('.scroll-thin').getBoundingClientRect();
+        return [...d.querySelectorAll('[data-numpad-enter] button')].flatMap((b) => {
+          const r = b.getBoundingClientRect();
+          return r.top < alan.top - 0.5 || r.bottom > Math.min(alan.bottom, innerHeight) + 0.5 || r.height < 44 || r.width < 44 ? [`${b.textContent || '⌫'} (${Math.round(r.bottom - alan.bottom)} px taşıyor, ${Math.round(r.width)}×${Math.round(r.height)})`] : [];
+        });
+      });
+      if (kesik.length) failures.push(`${where} · ${ne}: tuşlar kaydırmadan görünmüyor: ${kesik.join(', ')}`);
+    };
     try {
       satis = await a.call(kim, 'POST', '/orders', { type: 'tezgah' });
       await page.goto(`${server.base}/adisyon/${satis.id}`, { waitUntil: 'domcontentloaded' });
@@ -5778,8 +5789,24 @@ async function fiyatsizAkisi(browser, server, a, failures, denetle) {
         await page.waitForTimeout(400);
         if (!(await onay.isVisible()) || (await hane.getAttribute('aria-label')) !== once) failures.push(`${where}: onay açıkken okutulan ürün PIN'e düştü (${await hane.getAttribute('aria-label')})`);
         await tara('onay');
+        adim = 'onay açıkken tam okunmayan barkod';
+        await page.keyboard.type(PINS.mudur.slice(0, 2), { delay: ELLE_MS });
+        await page.waitForTimeout(200);
+        const ikiHane = await hane.getAttribute('aria-label');
+        // Okutmanın başı bu dinleyiciye gelmemiş gibi: sayfanın tuş sayacı (index.html `tusKosusu`) ilk tuştan öncesini bildirir
+        await page.evaluate(() => {
+          const an = performance.now();
+          Object.defineProperty(window.__tusKosusu, 'once', { configurable: true, get: () => ({ sayi: 5, bas: an - 25, son: an }), set: () => undefined });
+        });
+        await okut(page, TABAK);
+        await page.getByText(m.eksik).waitFor({ timeout: 5000 });
+        await page.evaluate(() => {
+          delete window.__tusKosusu.once;
+          window.__tusKosusu.once = null;
+        });
+        if ((await hane.getAttribute('aria-label')) !== ikiHane || ikiHane === once) failures.push(`${where}: tam okunmayan barkod yazılan PIN'i değiştirdi (${ikiHane} → ${await hane.getAttribute('aria-label')})`);
         adim = 'müdürün PIN’i';
-        await page.keyboard.type(PINS.mudur, { delay: ELLE_MS });
+        await page.keyboard.type(PINS.mudur.slice(2), { delay: ELLE_MS });
         await page.keyboard.press('Enter');
         await onay.waitFor({ state: 'detached', timeout: 8000 });
       }
@@ -5805,6 +5832,7 @@ async function fiyatsizAkisi(browser, server, a, failures, denetle) {
       await okut(page, KASE);
       await pencere.waitFor({ timeout: 8000 });
       await page.getByText(m.eklenmedi).waitFor({ state: 'detached', timeout: 3000 });
+      await tuslarGorunur('uzun ad');
       await tara('uzun-ad');
       await page.keyboard.press('Escape');
       await pencere.waitFor({ state: 'detached', timeout: 5000 });
@@ -5834,9 +5862,30 @@ async function fiyatsizAkisi(browser, server, a, failures, denetle) {
       const kalan = ['7× Cotton Pillow 189000', `${plaka + 1}× Dinner Plate 45000`, '2× Glass Vase 116000'];
       await bekle(kalan, 'fiyatı yazılmayan ürün eklenmedi, sıradaki eklendi');
 
+      adim = 'eski fiyatsız satır';
+      const odemeAl = page.getByRole('button', { name: dil === 'en' ? 'Take payment' : 'Ödeme al', exact: true }).first();
+      const eskiId = `eski-${viewport}`;
+      const sqlite = new Database(join(server.dataDir, 'lafpos.db'));
+      try {
+        const ornek = sqlite.prepare("SELECT * FROM order_items WHERE order_id = ? AND name = 'Glass Vase'").get(satis.id);
+        const eski = { ...ornek, id: eskiId, qty: 1, unit_price: 0, base_price: 0 };
+        sqlite.prepare(`INSERT INTO order_items (${Object.keys(eski).join(', ')}) VALUES (${Object.keys(eski).map((k) => `@${k}`).join(', ')})`).run(eski);
+      } finally {
+        sqlite.close();
+      }
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await settle(page);
+      await odemeAl.click({ timeout: 8000 });
+      // Para istenmeden söylenir: ödeme penceresi açılmaz
+      await page.getByText(m.satir, { exact: true }).waitFor({ timeout: 5000 });
+      if (await page.getByRole('dialog').count()) failures.push(`${where}: fiyatsız satır dururken ödeme penceresi açıldı`);
+      await tara('eski-satir');
+      await a.call('mudur', 'POST', `/orders/${satis.id}/items/${eskiId}/void`, { reason: 'Fiyat girilecek' });
+      await until(async () => (await page.locator(`[data-satir="${eskiId}"]`).count()) === 0, 8000, 'silinen satır ekrandan gitmedi');
+
       adim = 'ödeme';
       const toplam = 7 * 189_000 + (plaka + 1) * 45_000 + 2 * 116_000;
-      await page.getByRole('button', { name: dil === 'en' ? 'Take payment' : 'Ödeme al', exact: true }).first().click({ timeout: 8000 });
+      await odemeAl.click({ timeout: 8000 });
       const od = page.getByRole('dialog', { name: dil === 'en' ? /^Payment · / : /^Ödeme · / });
       await od.getByRole('button', { name: /M-Pesa/ }).first().click({ timeout: 5000 });
       const kod = od.getByRole('textbox', { name: /M-Pesa/ });

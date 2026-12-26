@@ -9,6 +9,7 @@ import { lineGross } from '@shared/order-calc';
 import { fisKoduCoz } from '@shared/fis-kodu';
 import { hediyeFisiOlur } from '@shared/hediye-fisi';
 import type { ClosedOrderDetailDTO } from '@shared/history';
+import { fiyatsizSatir } from '@shared/fiyatsiz-satir';
 import { fisDili } from '@shared/profil';
 import { fmtTime } from '@shared/time';
 import type { BekleyenSatisDTO, GeriCagirmaDTO, OrderDTO, OrderItemDTO, ProductDTO } from '@shared/types';
@@ -273,10 +274,18 @@ function Satis({ id }: { id: string }) {
   useEffect(() => {
     if (!odemeBekliyor || istekYolda) return;
     setOdemeBekliyor(false);
-    if (odemeAcilir) setPencere('odeme');
+    if (!odemeAcilir) return;
+    // Bu kuraldan önce eklenmiş fiyatsız satır: sunucu ödemeyi reddeder, para istenmeden söylenir
+    const fiyatsiz = order && fiyatsizSatir(order);
+    if (fiyatsiz) {
+      uyar();
+      toast.err(t('hata.fiyatsiz_satir', { urun: fiyatsiz.name }));
+      return;
+    }
+    setPencere('odeme');
     // Yarım değişimi olan satışta ödeme penceresinin yerine "Değişimi bitir"
-    if (odemeAcilir) setBitirilen(taslak);
-  }, [odemeBekliyor, istekYolda, odemeAcilir, taslak]);
+    setBitirilen(taslak);
+  }, [odemeBekliyor, istekYolda, odemeAcilir, taslak, order, t]);
   useEffect(() => {
     if (!odemeBekliyor) return;
     const zaman = setTimeout(() => setOdemeBekliyor(false), ODEME_BEKLER_MS);
@@ -448,7 +457,7 @@ function Satis({ id }: { id: string }) {
     fiyatSuruyor.current = true;
     try {
       const fiyat = await fiyatSor(soru, no);
-      return fiyat == null ? null : await yaz(fiyat, { ayrinti: joinMeta([soru.ad, tl(fiyat)]), okutma: (okutma) => onOkutma(okutma) });
+      return fiyat == null ? null : await yaz(fiyat, { ayrinti: joinMeta([soru.ad, tl(fiyat)]), okutma: (okutma) => fiyatOkutmasi(okutma) });
     } finally {
       fiyatSuruyor.current = false;
     }
@@ -607,6 +616,12 @@ function Satis({ id }: { id: string }) {
     sira({ kod });
   };
   useOkuyucu(okuyucuAcik, onOkutma);
+  /** Fiyat penceresi ve yetkili onayı açıkken okutulan: sıraya girer; tam okunmayan kodda pencere kalır, ürün yeniden okutulur */
+  const fiyatOkutmasi = (okutma: Okutma) => {
+    if (!okutma.eksik) return onOkutma(okutma);
+    uyar();
+    toast.warn(t('okuyucu.eksik'));
+  };
 
   // Yeni satış açılınca: geçişte okutulanlar bir kez ve sırayla eklenir (devir boşaltılır); odak satırlarda (okuyucu belge
   // düzeyinde dinler)
@@ -1345,11 +1360,7 @@ function Satis({ id }: { id: string }) {
           soru={fiyatSorusu}
           sirada={bekleyen - 1}
           onay={!can('siparis.fiyat')}
-          onOkutma={(okutma) => {
-            if (!okutma.eksik) return onOkutma(okutma);
-            uyar();
-            toast.warn(t('okuyucu.eksik'));
-          }}
+          onOkutma={fiyatOkutmasi}
           onKapat={() => fiyatSorusu.coz(null)}
           onYaz={fiyatSorusu.coz}
         />

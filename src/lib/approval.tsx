@@ -70,8 +70,8 @@ export function ApprovalHost() {
             <PinKorumasi
               etkin={okuyucu}
               onOkutma={(o) => {
-                // Fiyatı girilmemiş ürünün onayında okutulan sıradaki ürün satışın sırasına girer: yazılan PIN kalır
-                if (pending.okutma && !o.eksik) return pending.okutma(o);
+                // Fiyatı girilmemiş ürünün onayında okutmayı satış ekranı alır (sıraya koyar, tam okunmayanı yeniden okutur): yazılan PIN kalır
+                if (pending.okutma) return pending.okutma(o);
                 setPin('');
                 toast.warn(t('perakende.pencereAcik'));
               }}

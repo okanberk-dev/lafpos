@@ -3726,7 +3726,7 @@ okuyucularla eşik denemesi yapılmadı (§7).
 **Fiyat sorulurken okutulan barkod** (0.122.0; yalnız mağazanın satış ekranı) kaybolmaz ve kutuya düşmez: fiyat penceresinin
 öncelikli dinleyicisi (`FIYAT_AYARI`: en az 4 karakter, tuşlar arası ortalama en çok 50 ms, sonunda Enter) onu ayırır, kod satışın
 sırasına girer ve pencere kapanınca işlenir. Bu fiyat için açılan yetkili onayında da öyle: PIN boşaltılmaz, "önce açık pencereyi
-kapatın" denmez. Öbür onaylar yukarıdaki gibidir.
+kapatın" denmez. Tam okunmayan kod ikisinde de sıraya girmez, sesle "Yeniden okutun" denir. Öbür onaylar yukarıdaki gibidir.
 
 Vardiya devrinde devralanın PIN'i ve yönetimdeki PIN alanları yazı kutusudur, Enter'la gönderilmez: okutma kutuda görünür,
 istek gitmez.

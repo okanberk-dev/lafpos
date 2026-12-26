@@ -26,7 +26,7 @@ export interface ApprovalPending {
   attempt: number;
   /** Neyin onaylandığı (ör. ürün ve yazılan fiyat); çağıran verirse uyarının altında yazar */
   ayrinti?: string;
-  /** Pencere açıkken okutulan ürünü çağıran alır (satışın sırasına girer); verilmezse okutma uyarıyla düşer */
+  /** Pencere açıkken okutulanı çağıran alır (satışın sırasına koyar; tam okunmayan `eksik` de gelir); verilmezse okutma uyarıyla düşer */
   okutma?: (o: Okutma) => void;
 }
 

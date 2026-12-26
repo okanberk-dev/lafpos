@@ -2956,8 +2956,8 @@ export const tr = {
   // Fiyatı girilmemiş ürün: fiyat sorusu ve sırada bekleyen okutmalar (src/pages/order/perakende/FiyatPenceresi.tsx)
   'perakende.fiyatYok': 'Fiyat girilmemiş',
   'perakende.fiyatBaslik': 'Fiyatını yazın',
-  'perakende.fiyatMetin': 'Bu ürünün fiyatı girilmemiş. Yazdığınız fiyat yalnız bu satışta geçerli.',
-  'perakende.fiyatOnay': 'Ardından yetkili PIN’i istenir; yetkili yoksa Vazgeç’e basıp öbür ürünlerle sürdürün.',
+  'perakende.fiyatMetin': 'Fiyatı girilmemiş. Yazdığınız fiyat yalnız bu satışta geçerli.',
+  'perakende.fiyatOnay': 'Sonra yetkili PIN’i istenir; yetkili yoksa Vazgeç’e basın.',
   'perakende.fiyatBirim': 'Birim fiyat, vergi dahil',
   'perakende.fiyatBirimli': 'Birim fiyat ({birim}), vergi dahil',
   'perakende.fiyatEkle': 'Satışa ekle',

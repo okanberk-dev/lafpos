@@ -24,7 +24,9 @@ export interface FiyatSorusu {
  *
  * Yazı kutusu yok, tuş takımı var (dokunmatik kasada ekran klavyesi açılmaz; klavyeden de yazılır, Enter ekler). Pencere
  * açıkken okutulan kod fiyata düşmez ve Enter'ı pencereyi onaylamaz: öncelikli dinleyici (`FIYAT_AYARI`) onu ayırır,
- * `onOkutma` satışın sırasına koyar; `sirada` kaç okutmanın beklediğidir. Her soruda yeniden kurulur (`key`)
+ * `onOkutma` satışın sırasına koyar; `sirada` kaç okutmanın beklediğidir. Her soruda yeniden kurulur (`key`).
+ *
+ * 320 × 568'de iki satırlık ürün adıyla da bütün tuşlar kaydırmadan görünür (fiyatların çoğu 0 ister): metin kısa, tuşlar 44 px
  */
 export function FiyatPenceresi({ soru, sirada, onay, onOkutma, onKapat, onYaz }: { soru: FiyatSorusu; sirada: number; onay: boolean; onOkutma: (o: Okutma) => void; onKapat: () => void; onYaz: (fiyat: number) => void }) {
   const t = useT();
@@ -72,11 +74,11 @@ export function FiyatPenceresi({ soru, sirada, onay, onOkutma, onKapat, onYaz }:
               {sirada > 0 && t(sirada === 1 ? 'perakende.siradaTek' : 'perakende.sirada', { sayi: sirada })}
             </p>
           </div>
-          <output aria-label={birim ? t('perakende.fiyatBirimli', { birim }) : t('perakende.fiyatBirim')} aria-live="polite" className="tabular font-headline block rounded-2xl border border-line-strong bg-surface-2 px-4 py-2.5 text-right text-3xl font-semibold">
+          <output aria-label={birim ? t('perakende.fiyatBirimli', { birim }) : t('perakende.fiyatBirim')} aria-live="polite" className="tabular font-headline block rounded-2xl border border-line-strong bg-surface-2 px-4 py-1.5 text-right text-3xl font-semibold">
             <TypedAmount text={metin} />
           </output>
         </div>
-        <Numpad size="md" decimal keyboard onEnter={ekle} onKey={(k) => setMetin((m) => fiyatTusu(m, k))} />
+        <Numpad size="sm" decimal keyboard onEnter={ekle} onKey={(k) => setMetin((m) => fiyatTusu(m, k))} />
       </div>
     </Modal>
   );

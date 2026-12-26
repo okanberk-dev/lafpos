@@ -4,6 +4,7 @@ import { createElement, type FC, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { etkinDiliKur } from '@shared/dil';
+import { fiyatsizSatir } from '@shared/fiyatsiz-satir';
 import { paraAyarla } from '@shared/money';
 import type { ProductDTO } from '@shared/types';
 import { ApiError } from '../src/lib/api';
@@ -158,7 +159,7 @@ describe('fiyat penceresi', () => {
   it('ürünü, ne yapılacağını ve onayı söyler; fiyat yazılmadan eklenmez; yazı kutusu yok', async () => {
     const tr = await ciz('tr');
     expect(yazi(tr)).toContain('Fiyatını yazın Glass Vase Clear · VAS-01');
-    expect(yazi(tr)).toContain('Bu ürünün fiyatı girilmemiş. Yazdığınız fiyat yalnız bu satışta geçerli. Ardından yetkili PIN’i istenir; yetkili yoksa Vazgeç’e basıp öbür ürünlerle sürdürün.');
+    expect(yazi(tr)).toContain('Fiyatı girilmemiş. Yazdığınız fiyat yalnız bu satışta geçerli. Sonra yetkili PIN’i istenir; yetkili yoksa Vazgeç’e basın.');
     expect(tr).toMatch(/<button[^>]*disabled=""[^>]*>(?:<[^>]+>)*Satışa ekle/);
     expect(tr).not.toContain('<input');
     // Yetkisi olana PIN'den söz edilmez
@@ -191,5 +192,35 @@ describe('fiyat penceresi', () => {
   it('satış ekranı: fiyat sorusu ve onayı sürerken okutma pencere uyarısına düşmez, sıraya girer', () => {
     const src = readFileSync(join(root, 'src/pages/order/perakende/PerakendeSatis.tsx'), 'utf8');
     expect(src).toMatch(/if \(fiyatSuruyor\.current\) return sira\(\{ kod \}\);\n\s+if \(document\.querySelector\('\[role="dialog"\]'\)\)/);
+  });
+
+  it('satış ekranı: "Ödeme al" fiyatsız satırda pencereyi açmaz, sunucunun cümlesini söyler (ödeme alındıktan sonra ret olmaz)', () => {
+    const src = readFileSync(join(root, 'src/pages/order/perakende/PerakendeSatis.tsx'), 'utf8');
+    const acilis = /if \(!odemeBekliyor \|\| istekYolda\) return;[\s\S]*?\n {2}\}, \[/.exec(src)![0];
+    expect(acilis).toMatch(/const fiyatsiz = order && fiyatsizSatir\(order\);\n\s+if \(fiyatsiz\) \{\n\s+uyar\(\);\n\s+toast\.err\(t\('hata\.fiyatsiz_satir', \{ urun: fiyatsiz\.name \}\)\);\n\s+return;/);
+    expect(acilis.indexOf('fiyatsizSatir(order)')).toBeLessThan(acilis.indexOf("setPencere('odeme')"));
+  });
+
+  it('onay penceresi: tam okunmayan barkodda PIN kalır ve "yeniden okutun" denir (fiyat penceresindeki gibi); başka onayda uyarı bugünkü', () => {
+    const onay = readFileSync(join(root, 'src/lib/approval.tsx'), 'utf8');
+    // Okutmayı isteyen çağıran varsa tam okunmayanı da o alır: PIN boşalmaz, "önce pencereyi kapatın" denmez
+    expect(onay).toMatch(/if \(pending\.okutma\) return pending\.okutma\(o\);\n\s+setPin\(''\);\n\s+toast\.warn\(t\('perakende\.pencereAcik'\)\);/);
+    const src = readFileSync(join(root, 'src/pages/order/perakende/PerakendeSatis.tsx'), 'utf8');
+    expect(src).toMatch(/const fiyatOkutmasi = \(okutma: Okutma\) => \{\n\s+if \(!okutma\.eksik\) return onOkutma\(okutma\);\n\s+uyar\(\);\n\s+toast\.warn\(t\('okuyucu\.eksik'\)\);/);
+    expect(src).toMatch(/okutma: \(okutma\) => fiyatOkutmasi\(okutma\)/);
+    expect(src).toMatch(/onOkutma=\{fiyatOkutmasi\}/);
+  });
+});
+
+describe('ödemeyi tutan fiyatsız satır (shared/fiyatsiz-satir.ts)', () => {
+  type Satir = { id: string; voided: boolean; complimentary: boolean; unitPrice: number; basePrice: number };
+  const satir = (over: Partial<Satir> = {}): Satir => ({ id: 'a', voided: false, complimentary: false, unitPrice: 0, basePrice: 0, ...over });
+  const satis = (items: Satir[], over: { source?: string; platform?: string; payments?: unknown[] } = {}) => ({ source: 'pos', items, payments: [], ...over });
+  it('0 tutarlı ve ürününün fiyatı olmayan ilk canlı satır; iptal, ikram ve elle sıfırlanmış satır değil', () => {
+    expect(fiyatsizSatir(satis([satir({ id: 'dolu', unitPrice: 100, basePrice: 100 }), satir({ id: 'bos' })]))?.id).toBe('bos');
+    for (const over of [{ voided: true }, { complimentary: true }, { basePrice: 100 }, { unitPrice: 100 }]) expect(fiyatsizSatir(satis([satir(over)])), JSON.stringify(over)).toBeUndefined();
+  });
+  it('platformun ve sitenin siparişinde, ödeme kaydı olan (iptal edilmiş ödeme dahil) satışta sorulmaz', () => {
+    for (const over of [{ platform: 'yemeksepeti' }, { source: 'laffogato' }, { payments: [{ refundedAt: null }] }, { payments: [{ refundedAt: 1 }] }]) expect(fiyatsizSatir(satis([satir()], over)), JSON.stringify(over)).toBeUndefined();
   });
 });
