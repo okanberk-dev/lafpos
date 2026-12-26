@@ -386,14 +386,6 @@ const ENTRIES: Entry[] = [
       '[[Raporlar › Ürünler]]’deki [[Brüt kâr]] sütununda ve patron panelinin en çok satanlarında. Maliyetler Asil yönetim panelindeki reçetelerden gelir; reçetesi girilmemiş üründe kâr yazmaz. Bu rakamları yalnız maliyet yetkisi olanlar görür.',
   },
   {
-    id: 'karsilastir',
-    group: 'ekip',
-    show: any('rapor.gor'),
-    question: 'Bugünü geçen haftayla ya da geçen yılla nasıl karşılaştırırım?',
-    answer: () =>
-      '[[Raporlar]]’ın üstündeki [[Karşılaştırma yok]] listesinden [[Geçen haftanın aynı günü]], [[Önceki dönem]] ya da [[Geçen yıl]] seçin: tablolar seçtiğiniz dönemi, kıyas dönemini ve farkı yan yana yazar. Bugün bitmediyse kıyas günü de aynı saate kadar sayılır; yalnız ikram, ödenmez, zayi ve indirim listelerinde günün tamamı sayılır. Kıyas döneminde kayıt yoksa “Veri yok” yazar. En çok 92 günlük dönem karşılaştırılır.',
-  },
-  {
     id: 'lafmaliyet',
     group: 'ekip',
     show: any('rapor.gor', 'senkron.yonet'),
