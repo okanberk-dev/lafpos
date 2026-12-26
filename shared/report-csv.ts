@@ -17,6 +17,7 @@
  * (satislar.csv) her dilde Türkçe kalır.
  */
 import { cevir, type Dil, type DilAnahtari, gecerliDil, magazaAnahtari } from './dil/index.js';
+import type { KiyasCsv, KiyasYaniti } from './rapor-kiyas.js';
 import { durumYazisi, hazirAdi, kalemYazisi, kisiYazisi, nedenYazisi, turYazisi, yerYazisi } from './rapor-dili.js';
 
 /** İstekteki `dil` (ekranın dili): geçerliyse o, yoksa ya da tanınmıyorsa ucun önceki dili (`yoksa`) */
@@ -180,6 +181,33 @@ export function csvRows(type: CsvType, rep: unknown, withCost = false, b: CsvBic
       x.reason ? nedenYazisi(dil, x.reason, magaza) : '',
       x.by ?? '',
       x.approvedBy ?? '',
+    ]),
+  ];
+}
+
+const SAAT = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Karşılaştır açıkken inen CSV: dönem ve kıyas döneminin adedi ve cirosu, fark yüzdesi (sunucunun hazır satırları). Hangi
+ * dönem olduğu ve "aynı saate kadar" kesimi başlıkta; kıyasta kayıt yoksa sıfır değil "Veri yok", hesaplanamayan fark boş
+ */
+export function kiyasCsvRows(type: KiyasCsv, k: KiyasYaniti, dil: Dil = 'tr'): CsvValue[][] {
+  const gunler = (r: { from: string; to: string }) => (r.from === r.to ? r.from : `${r.from} – ${r.to}`);
+  const donemler = [gunler(k.donem), k.kesim == null ? gunler(k.kiyas) : cevir(dil, 'csv.kiyas.saatli', { donem: gunler(k.kiyas), saat: SAAT.format(new Date(k.kesim)) })];
+  const adet = type === 'urunler' ? 'csv.kiyas.adet' : type === 'saatlik' ? 'csv.kiyas.adisyon' : 'csv.kiyas.siparis';
+  const ilk: DilAnahtari[] = type === 'urunler' ? ['csv.urunler.urun', 'csv.urunler.boy', 'csv.urunler.kategori'] : [type === 'saatlik' ? 'csv.saatlik.saat' : 'csv.platformlar.platform'];
+  const yok = cevir(dil, 'csv.kiyas.veriYok');
+  const bolum = k.bolumler[type === 'urunler' ? 'urun' : type === 'saatlik' ? 'saat' : 'platform'];
+  return [
+    [...ilk.map((x) => cevir(dil, x)), ...donemler.flatMap((donem) => [cevir(dil, adet, { donem }), cevir(dil, 'csv.kiyas.ciro', { donem })]), cevir(dil, 'csv.kiyas.fark')],
+    ...(bolum?.satirlar ?? []).map((s) => [
+      s.ertesi ? cevir(dil, 'csv.deger.ertesiGun', { saat: s.ad }) : s.ad,
+      ...(type === 'urunler' ? [boyYazisi(dil, s.boy ?? ''), s.grup ?? ''] : []),
+      s.donemAdet ?? 0,
+      money(s.donem ?? 0),
+      s.kiyasAdet ?? yok,
+      s.kiyas == null ? yok : money(s.kiyas),
+      s.yuzde,
     ]),
   ];
 }

@@ -6,7 +6,8 @@ import { cevir } from '@shared/dil';
 import { kapiAcik } from '@shared/profil-ekranlari';
 import { subeParasi } from '@shared/uzaktan-sube';
 import { type AppEnv, can, requirePermission, seesCashNumbers, seesStaffOf } from '../lib/auth';
-import { CSV_TYPES, csvBicimi, csvDili, csvRows, TR_CSV, toCsv } from '@shared/report-csv';
+import { KIYAS_CSV, KIYAS_MODLARI, KIYAS_RAPORLARI, type KiyasCsv } from '@shared/rapor-kiyas';
+import { CSV_TYPES, csvBicimi, csvDili, csvRows, kiyasCsvRows, TR_CSV, toCsv } from '@shared/report-csv';
 import { HttpError, ileti, query } from '../lib/http';
 import { kasaProfili } from '../lib/profil';
 import {
@@ -25,6 +26,7 @@ import {
   summaryReport,
 } from '../services/reports';
 import { historyFor } from '../services/gecmis';
+import { kiyasRaporu } from '../services/rapor-kiyas';
 
 export const reportRoutes = new Hono<AppEnv>();
 
@@ -75,7 +77,7 @@ const staffFor = (c: Context<AppEnv>) => (userId: string) => seesStaffOf(c.get('
 reportRoutes.get('/items', (c) => {
   const kind = query(c, z.object({ kind: z.enum(['iptal', 'ikram', 'indirim', 'happy']) })).kind;
   const r = range(c);
-  return c.json({ ...itemListReport(r, kind, staffFor(c), replacedDays(r)), ...historyItems(r, kind) });
+  return c.json({ ...itemListReport(r, kind, staffFor(c), replacedDays(r), { onaylar: true }), ...historyItems(r, kind) });
 });
 
 /**
@@ -116,16 +118,29 @@ reportRoutes.get('/checks', (c) => {
 /** Yazarkasadan geçmeyen tutar kasa rakamıdır: kör kasada (patron paneli verilmiş olsa da) gitmez */
 reportRoutes.get('/patron', (c) => c.json(patronLive(can(c.get('user'), 'rapor.maliyet'), seesCashNumbers(c.get('user')))));
 
+/**
+ * Karşılaştır: raporun rakamları seçilen dönem, kıyas dönemi ve fark yüzdesiyle (../services/rapor-kiyas.ts). Raporu gören
+ * kıyasını da görür; Personel ve kâr maliyet yetkisi ister, raporun kendi ucu gibi
+ */
+reportRoutes.get('/kiyas', (c) => {
+  const q = query(c, z.object({ rapor: z.enum(KIYAS_RAPORLARI), kiyas: z.enum(KIYAS_MODLARI) }));
+  if (q.rapor === 'personel') requirePermission(c.get('user'), 'rapor.maliyet');
+  return c.json(kiyasRaporu(q.rapor, range(c), q.kiyas, can(c.get('user'), 'rapor.maliyet')));
+});
+
 /** Raporun CSV'si (server/lib/csv.ts: formül korumalı); başlıklar, sabit değerler ve dosya adı indirenin ekranının dilinde (`dil`, yoksa Türkçe) */
 reportRoutes.get('/export.csv', (c) => {
   const r = range(c);
-  const type = query(c, z.object({ type: z.enum(CSV_TYPES) })).type;
+  const { type, kiyas } = query(c, z.object({ type: z.enum(CSV_TYPES), kiyas: z.enum(KIYAS_MODLARI).optional() }));
   const withCost = can(c.get('user'), 'rapor.maliyet');
   // Satırlar AsilPOS Uzaktan'la ortak (shared/report-csv.ts); adisyonlarda dönemin hepsi (ekrandaki liste en yenilerle sınırlı).
   // Yerine ModPOS günü geçen deneme günü ekrandaki gibi okunmaz
   const skip = replacedDays(r);
-  const rep =
-    type === 'urunler'
+  // Karşılaştır açıkken dönem, kıyas ve fark sütunları; kayıt listelerinin (adisyon, iptal, ikram, indirim) kıyası yoktur
+  const kiyasli = kiyas && (KIYAS_CSV as readonly string[]).includes(type) ? kiyasRaporu(type as KiyasCsv, r, kiyas, false) : null;
+  const rep = kiyasli
+    ? null
+    : type === 'urunler'
       ? productReport(r, withCost, { skip })
       : type === 'adisyonlar'
         ? checksReport(r, null, waiterFor(c), skip)
@@ -139,8 +154,8 @@ reportRoutes.get('/export.csv', (c) => {
   const para = subeParasi(profil);
   const bicim = para ? csvBicimi(para.kesir) : TR_CSV;
   const dil = csvDili(c.req.query('dil'));
-  const rows = csvRows(type, rep, withCost, bicim, dil, !kapiAcik('masa', profil));
+  const rows = kiyasli ? kiyasCsvRows(type as KiyasCsv, kiyasli, dil) : csvRows(type, rep, withCost, bicim, dil, !kapiAcik('masa', profil));
   c.header('content-type', 'text/csv; charset=utf-8');
-  c.header('content-disposition', `attachment; filename="asilpos-${cevir(dil, `rapor.csv.dosya.${type}`)}-${r.from}_${r.to}.csv"`);
+  c.header('content-disposition', `attachment; filename="asilpos-${cevir(dil, `rapor.csv.dosya.${type}`)}-${r.from}_${r.to}${kiyasli ? `-${cevir(dil, 'rapor.csv.dosya.kiyas')}` : ''}.csv"`);
   return c.body(toCsv(rows, bicim));
 });
