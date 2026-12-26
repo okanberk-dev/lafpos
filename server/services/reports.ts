@@ -77,8 +77,9 @@ function load(range: Range, read: { items?: boolean; payments?: boolean } = {}, 
 
 /**
  * Okunan dönemin `kesim` anındaki hâli: o andan sonra açılan adisyon, yazılan kalem ve ödeme yok; sonradan kapanan ya da
- * iptal edilen adisyon hâlâ açık; sonraki ödeme iptali yapılmamış. Sonradan iptal edilen kalem ne satıştır ne iptal
- * (adisyonun saklanan toplamı onsuzdur). Raporlar kendi kurallarıyla sayar
+ * iptal edilen adisyon hâlâ açık. Sonradan iptal edilen kalem ne satıştır ne iptal (adisyonun saklanan toplamı onsuzdur);
+ * sonradan iptal edilen ödeme de ne ödemedir ne iade (`refundReport` kesimi kendisi uygular): kalem iadesi kalanı asıl
+ * ödemenin saatiyle yeniden yazar, asıl ödeme geri gelseydi para iki kez sayılırdı. Raporlar kendi kurallarıyla sayar
  */
 function datasetAt(ds: Dataset, kesim: number): Dataset {
   const orders = ds.orders.filter((o) => o.openedAt <= kesim).map((o) => (o.status !== 'acik' && (o.closedAt ?? o.openedAt) > kesim ? { ...o, status: 'acik' as const, closedAt: null } : o));
@@ -88,7 +89,7 @@ function datasetAt(ds: Dataset, kesim: number): Dataset {
     items: ds.items
       .filter((i) => i.createdAt <= kesim && !(i.voided && i.voidedAt != null && i.voidedAt > kesim))
       .map((i) => ((i.readyAt ?? 0) > kesim || (i.servedAt ?? 0) > kesim ? { ...i, readyAt: i.readyAt != null && i.readyAt <= kesim ? i.readyAt : null, servedAt: null } : i)),
-    payments: ds.payments.filter((p) => p.createdAt <= kesim).map((p) => (p.refundedAt != null && p.refundedAt > kesim ? { ...p, refundedAt: null } : p)),
+    payments: ds.payments.filter((p) => p.createdAt <= kesim),
   };
 }
 
@@ -847,7 +848,7 @@ export function refundReport(range: Range, skip: string[] = []) {
   const rewritten = new Map<string, number>();
   for (const p of ds.payments) if (p.note?.startsWith(REFUND_REWRITE)) rewritten.set(p.note.slice(REFUND_REWRITE.length), p.amount);
   const rows = ds.payments
-    .filter((p) => p.refundedAt && p.amount - (rewritten.get(p.id) ?? 0) > 0)
+    .filter((p) => p.refundedAt && (range.kesim == null || p.refundedAt <= range.kesim) && p.amount - (rewritten.get(p.id) ?? 0) > 0)
     .map((p) => ({
       id: p.id,
       at: p.refundedAt!,
