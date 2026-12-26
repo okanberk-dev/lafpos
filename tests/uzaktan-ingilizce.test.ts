@@ -481,7 +481,7 @@ describe('panelin fiyat yanıtındaki cümleler', () => {
   it.each(Object.entries(PANELIN_CUMLELERI))('%s', (anahtar, cumle) => {
     expect(y.gecmisMetni(cumle, 'tr')).toBe(cumle);
     // Şube adı ("İskele") yazıldığı gibi
-    const c = satir(cumle).replace('İskele', '');
+    const c = satir(cumle).replace('İskele', '').replace('Bu kategoriye yazılamaz', '');
     expect(c).not.toMatch(TURKCE);
     expect(c).not.toMatch(/fiyat|Tekrar dene/);
     if (anahtar.startsWith('sunucu.panelFiyat.') && !anahtar.includes('sabitlendi')) {
@@ -492,7 +492,7 @@ describe('panelin fiyat yanıtındaki cümleler', () => {
       // Bulut iletiyi 300 karakterde düz keser: not kesilse de cümle İngilizce
       const kesik = satir(temizMetin(sabitli, SONUC_MESAJ_EN_COK));
       expect(kesik).toContain(satir(cumle));
-      expect(kesik.replace('İskele', '')).not.toMatch(TURKCE);
+      expect(kesik.replace('İskele', '').replace('Bu kategoriye yazılamaz', '')).not.toMatch(TURKCE);
     }
   });
 
@@ -500,6 +500,16 @@ describe('panelin fiyat yanıtındaki cümleler', () => {
     expect(satir('Bu ürün sitede bu arada değişti (sitede şimdi 135 ₺); fiyat değişmedi. Sitenin güncel değeri panele yüklendi: bakıp yeniden dene.')).toBe(
       'This product changed on the website in the meantime (now 135 ₺ there); the price didn’t change. The website’s current value is in the panel now: check it and try again',
     );
+  });
+
+  it('sitenin reddi: kendi iletisi yazıldığı gibi, alanın adı İngilizce, tanınmayan alan kodu olduğu gibi', () => {
+    expect(satir('Site kabul etmedi: Bu kategoriye yazılamaz; fiyat değişmedi.')).toBe('The website didn’t accept it: Bu kategoriye yazılamaz; the price didn’t change');
+    const alan = (a: string) => satir(`Site değeri kabul etmedi (${a}); fiyat değişmedi.`);
+    expect(alan("M fiyatı 0'dan büyük, kuruşu tam ve sitenin üst sınırının altında olmalı")).toBe('The website didn’t accept the value (the M price must be above 0, in whole cents and below the website’s limit); the price didn’t change');
+    for (const [a, e] of [['L fiyatı kuruşu tam ve sitenin üst sınırının altında olmalı', 'the L price must be in whole cents and below the website’s limit'], ['menü durumu', 'menu status'], ['kullanıcı adı', 'user name'], ['kalem kimliği', 'item ID'], ['gönderilecek değişiklik yok', 'no change to send'], ['istek gövdesi', 'request body'], ['beklenen değer', 'expected value'], ['geçersiz alan', 'invalid field'], ['priceMinorXl', 'priceMinorXl']] as const)
+      expect(alan(a)).toBe(`The website didn’t accept the value (${e}); the price didn’t change`);
+    // Panelin yeni bir alan sözü: cümle yarım çevrilmez
+    expect(alan('yeni bir söz')).toBe('Site değeri kabul etmedi (yeni bir söz); fiyat değişmedi.');
   });
 
   it('tanınmayan panel nedeni: cümle yarım çevrilmez', () => {

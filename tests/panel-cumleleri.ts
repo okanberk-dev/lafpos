@@ -6,8 +6,7 @@ import type { DilAnahtari } from '@shared/dil';
  * src/lib/prices/branch.ts, src/lib/asilpos/uzaktan-fiyat.ts ve src/server/asilpos/uzaktan-fiyat.ts, 26 Aralık 2026; ad,
  * tutar, adres ve anahtar adı örnektir). tests/yonetim-dil-ks37.test.ts kaynak denetiminden yalnız bu anahtarları ayırır,
  * tests/uzaktan-ingilizce.test.ts her cümleyi İngilizcede dener. Panel cümlesini değiştirirse eski kayıt için eskisi de kalır.
- * Bilerek dışarıda: sitenin kendi iletisini ve alan adını taşıyan "Site kabul etmedi: …" ve "Site değeri kabul etmedi (…)";
- * satır yazıldığı gibi görünür
+ * Sitenin kendi iletisi ("Site kabul etmedi: …") cümlenin içinde yazıldığı gibi kalır
  */
 export const PANELIN_CUMLELERI = {
   'sunucu.uzaktanSonuc.fiyatYarimNeden': 'M fiyatı yazıldı, L yazılamadı: Siteye ulaşılamadı; fiyat değişmedi. Tekrar dene.',
@@ -28,6 +27,9 @@ export const PANELIN_CUMLELERI = {
   'sunucu.panelFiyat.imza': 'Site isteği reddetti (imza: iki projedeki ORNEK_ANAHTAR aynı mı, sunucu saatleri doğru mu?); fiyat değişmedi.',
   'sunucu.panelFiyat.cokBuyuk': 'Site isteği çok büyük buldu; fiyat değişmedi.',
   'sunucu.panelFiyat.tamamlanamadi': 'İşlem tamamlanamadı',
+  'sunucu.panelFiyat.siteRed': 'Site kabul etmedi: Bu kategoriye yazılamaz; fiyat değişmedi.',
+  'sunucu.panelFiyat.siteDeger': "Site değeri kabul etmedi (M fiyatı 0'dan büyük, kuruşu tam ve sitenin üst sınırının altında olmalı); fiyat değişmedi.",
+  'sunucu.panelFiyat.siteDegerKod': 'Site değeri kabul etmedi (priceMinorXl); fiyat değişmedi.',
   'sunucu.panelFiyat.sabitlendi': "Siteye ulaşılamadı; fiyat değişmedi. Tekrar dene. (Liman, İskele bugünkü fiyatında sabitlendi; fiyatı değişmedi, Fiyatlar › Sabitleme'den geri alınabilir)",
   'sunucu.panelFiyat.sabitlendiKesik': 'Siteye ulaşılamadı; fiyat değişmedi. Tekrar dene. (Liman, İskele bugünkü fiyatında sabitlendi',
 } satisfies Partial<Record<DilAnahtari, string>>;

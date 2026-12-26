@@ -126,6 +126,11 @@ describe('sunucunun bilinen metinleri', () => {
     expect(sunucuMetni('en', 'Yeni sürüm indirilemedi: ECONNRESET')).toBe(cevir('en', 'sunucu.guncelleme.indirilemedi', { hata: 'ECONNRESET' }));
     expect(sunucuMetni('en', `Önceki sürüme dönülmedi: ${tr['sunucu.guncelleme.mesgul']}`)).toBe(cevir('en', 'sunucu.guncelleme.donulmedi', { neden: en['sunucu.guncelleme.mesgul']! }));
     expect(sunucuMetni('en', 'Sistemin kendi iletisi')).toBe('Sistemin kendi iletisi');
+    // Adı gelmeyen kalem: adın yerine yazılan söz de İngilizce, gerçek ad aynen
+    expect(sunucuMetni('en', '3 kalem eksik ya da bozuk geldi, atlandı (adsız kalem: fiyatı geçersiz (0); kalem 42: fiyatı geçersiz (0); kalem kutusu: fiyatı geçersiz (0)). Öteki ürünler eşitlendi; Asil yönetim panelinde ürünü denetleyin')).toBe(
+      cevir('en', 'sunucu.panelMenu.atlandi', { atlanan: 3, join: ['unnamed item', 'item 42', 'kalem kutusu'].map((ad) => `${ad}: ${sunucuMetni('en', 'fiyatı geçersiz (0)')}`).join('; '), ek: '' }),
+    );
+    expect(sunucuMetni('en', 'adsız kalem')).toBe('unnamed item');
     expect(sunucuCevirisi('en', 'Sistemin kendi iletisi')).toBeNull();
     expect(sunucuMetni('tr', 'Bu sürüm zaten kurulu')).toBe('Bu sürüm zaten kurulu');
     expect(sunucuMetni('en', null)).toBeNull();
