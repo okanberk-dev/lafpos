@@ -52,7 +52,7 @@ import { runKenya } from './kenya.mjs';
 import { runPerakende } from './perakende.mjs';
 import { runDil } from './dil.mjs';
 import { runDenemeStoklu } from './deneme-stoklu.mjs';
-import { a11yIssues, apiClient, focusIssues, launchBrowser, oldNameTexts, openContext, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
+import { a11yIssues, apiClient, focusIssues, launchBrowser, oldNameTexts, openContext, ornekLogo, overflowReport, ROOT, seedFloor, settle, smallTargets, startServer, SWEEP_VIEWPORTS, VIEWPORT_ROLES } from './lib.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -97,6 +97,25 @@ const musteriEkraniAdi = state('@s2', 'musteri-ekrani-adi', async (page) => {
   await dialog.getByRole('group', { name: 'Hangi müşteri ekranı' }).getByRole('button', { name: 'Kasa 2', exact: true }).click({ timeout: 5000 });
   await dialog.getByText('?ekran=kasa-2').waitFor({ timeout: 5000 });
 });
+
+/**
+ * İşletmenin yüklediği logo (0.133.0; yüklemesi ve ölçüleri e2e/sitesiz.mjs'te). Taramanın kasasına yazılmaz: kasanın
+ * yanıtına logo eklenir, sonraki ekrana geçince bırakılır
+ */
+const logolu = (path) =>
+  state(path, 'logo', async (page) => {
+    const kimlik = 'a1'.repeat(8);
+    const gorsel = await ornekLogo(page, 'koyu');
+    await page.route(/\/api\/public\/(display-config|board)$/, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), isletmeLogosu: kimlik } });
+    });
+    await page.route(`**/api/public/display-image/${kimlik}`, (route) => route.fulfill({ contentType: 'image/png', body: gorsel }));
+    await page.goto(new URL(path, page.url()).href, { waitUntil: 'domcontentloaded' });
+    // En dar telefonda çağrı ekranının başlığında logo gizlidir (yerini ada bırakır)
+    await page.locator('[data-isletme-logosu] img').first().waitFor({ state: 'attached', timeout: 8000 });
+    page.once('framenavigated', () => void page.unrouteAll({ behavior: 'ignoreErrors' }));
+  });
 
 /**
  * Gün sonu penceresi (üç adım, 30 Kasım 2026): kapanış bildiriminin "Gün sonu al"ı gibi adresle açılır (/kasa?gunsonu=1);
@@ -839,6 +858,7 @@ const ROUTES = {
     state('/mutfak', 'gecmis', (page) => page.getByRole('tab', { name: /^Geçmiş/ }).click({ timeout: 5000 })),
     barLight,
     '/cagri',
+    logolu('/cagri'),
     '/musteri-ekrani',
     state('/musteri-ekrani', 'uzun-masa', async (page) => {
       // Teşekkür ekranı uzun masa no ile (yarı self, harfli masa no): çağrı kutusu telefonda taşmasın
@@ -879,6 +899,7 @@ const ROUTES = {
       await page.goto(new URL('/musteri-ekrani?ekran=e2e-odeme', page.url()).href, { waitUntil: 'domcontentloaded' });
       await page.getByText('Ödeme alınıyor', { exact: true }).waitFor({ timeout: 5000 });
     }),
+    logolu('/musteri-ekrani'),
     '/kasa',
     dayCloseDialog,
     dayCloseExpense,
@@ -952,6 +973,7 @@ const ROUTES = {
     '/yonetim/masa-plani',
     '/yonetim/musteri-ekrani',
     state('/yonetim/musteri-ekrani', 'siparis', (page) => page.getByRole('radio', { name: 'Sipariş', exact: true }).click({ timeout: 5000 })),
+    logolu('/yonetim/musteri-ekrani'),
     state('/yonetim/masa-plani', 'secili-masa', (page) => page.locator('[data-table-id]').first().click({ timeout: 5000 })),
     '/yonetim/personel',
     // Kişi çekmecesi: lafmaliyet personeli bölümü (taramada bağlantı yok: sakin not; seçici e2e/personel.mjs'te)

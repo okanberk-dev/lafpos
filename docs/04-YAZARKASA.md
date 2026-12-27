@@ -882,8 +882,10 @@ değiştirilmişse satır gizlenir (eskimiş olurdu). Telefondan alınan kartın
 kartı araç no'ları cihaza özgü ve belgesiz; AsilPOS tahmin etmez). Token bulutta ödeme türünü önceden seçmek (bulutun sepet
 belgesinde ödeme alanı yok). Pavo'da telefondan alınan yemek kartının bilgi fişi (işlem başlatmayan yemek kartı kaydı Pavo
 belgesinde yok; §8.4 listesine ek istek). Eksik eşleme ödeme penceresinde Pavo'da gönderimden önce söylenir; Token
-kablolu'da bilinmeyen şirket de gönderimden önce pencerede söylenir; uygulama eksikliği açılış verisinde yok
-(`server/services/bootstrap.ts` bu işte değişmedi), gönderimde 400 ile söylenir.
+kablolu'da bilinmeyen şirket de gönderimden önce pencerede söylenir. POS'tan alınan kartın uygulaması cihazda yoksa pencere
+bunu önceden bilmez: açılış verisinin `mealMethods` alanı (`server/services/bootstrap.ts` › `mealOnDevice`) Token'da POS'tan
+alınan bütün yemek kartlarını taşır, cihazın uygulama listesine yalnız telefondan alınan kartta bakar. Eksik uygulama
+Ödeme türleri satırında uyarı olarak görünür, gönderimde 400 ile söylenir.
 
 **Gün sonu ve mali kurallar:** iki yolda da ödeme yemek kartı türüne ve Z'nin `meal_card` alanına yazılır; gün sonu yemek
 kartı satırları (cihaz "Slip", telefon "Telefondaki uygulamanın toplamı") ve KDV kısım koruması (`server/okc/kisim.ts`)

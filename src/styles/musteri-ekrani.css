@@ -126,6 +126,125 @@
   }
 }
 
+/* ---------- İşletmenin yüklediği logo ---------- */
+/* YuklenenLogo.tsx. Kutu (`--kutu-boy`, `--kutu-en`) yere göre; logo oranı bozulmadan sığar, tabanın payı da kutunun içindedir.
+   `--logo-oran` (en / boy) ve `--logo-dogal` (kendi boyunun iki katı: küçük logo bundan çok büyütülmez) satır içi gelir */
+.logo-yeri {
+  --logo-pay: 0px;
+  --logo-ic: min(var(--kutu-boy) - 2 * var(--logo-pay), (var(--kutu-en) - 2 * var(--logo-pay)) / var(--logo-oran), var(--logo-dogal));
+  display: block;
+  box-sizing: border-box;
+  width: calc(var(--logo-ic) * var(--logo-oran) + 2 * var(--logo-pay));
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  padding: var(--logo-pay);
+}
+/* Boy enden gelir: dar satırda kısalan logonun oranı ve tabanı bozulmaz */
+.logo-yeri img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--logo-oran);
+}
+/* Zeminde okunmayan logonun tabanı (shared/isletme-logosu.ts `logoTabani`; renkler `LOGO_TABANLARI`) */
+.logo-yeri[data-taban] {
+  --logo-pay: calc(var(--kutu-boy) * 0.12);
+  border-radius: calc(var(--kutu-boy) * 0.14);
+  background: #fff;
+}
+.logo-yeri[data-taban='koyu'] {
+  background: #0d1012;
+}
+/* Karşılamanın ortası: AsilPOS karşılamasında A'nın, kafede L'Af'ın yerinde */
+.logo-yeri[data-yer='orta'] {
+  --kutu-boy: min(17cqh, var(--d-adim) * 14);
+  --kutu-en: min(70cqi, var(--d-adim) * 84);
+}
+.logo-yeri[data-yer='kafe'] {
+  --kutu-boy: 80px;
+  --kutu-en: min(76cqi, 640px);
+  margin-inline: auto;
+}
+/* Teşekkürün (kafede karşılamanın da) sol üstü ve siparişin başlık satırı: L'Af'ın boyunda; satırın boyunu büyütmez */
+.logo-yeri[data-yer='ust'] {
+  --kutu-boy: 32px;
+  --kutu-en: min(44cqi, 320px);
+}
+.logo-yeri[data-yer='satir'] {
+  --kutu-boy: 32px;
+  --kutu-en: min(20cqi, 240px);
+  margin-block: -4px;
+}
+/* Yanında işletmenin adı yazan logo (kareye yakın) kısalmaz: uzun ad kısalır */
+.logo-yeri:has(+ [data-isletme-adi]) {
+  flex-shrink: 0;
+}
+/* Satırda işletmenin adındaki gibi ince çizgiyle ayrılır: yazılı logo başlıkla tek cümle gibi okunmaz */
+.logo-yeri[data-yer='satir'] + h1 {
+  border-left: 1px solid var(--d-line);
+  padding-left: 12px;
+}
+.logo-yeri[data-yer='cagri'] {
+  --kutu-boy: 48px;
+  --kutu-en: min(24vw, 240px);
+}
+/* Telefonda çağrı ekranının başlığında da siparişteki kural: uzun logo (en dar telefonda hepsi) yerini işletmenin adına bırakır */
+@media (width < 480px) {
+  .logo-yeri[data-yer='cagri'][data-uzun] {
+    display: none;
+  }
+}
+@media (width < 360px) {
+  .logo-yeri[data-yer='cagri'] {
+    display: none;
+  }
+}
+@container (width >= 768px) {
+  .logo-yeri[data-yer='kafe'] {
+    --kutu-boy: 112px;
+  }
+  .logo-yeri[data-yer='ust'] {
+    --kutu-boy: 40px;
+  }
+  .logo-yeri[data-yer='satir'] {
+    --kutu-boy: 36px;
+  }
+}
+@container (width >= 1600px) {
+  .logo-yeri[data-yer='satir'] {
+    --kutu-boy: 44px;
+  }
+}
+@container (height < 576px) {
+  .logo-yeri[data-yer='kafe'] {
+    --kutu-boy: 56px;
+  }
+}
+/* Telefonda siparişin başlığına uzun logo (en dar telefonda hiçbiri) okunur boyda sığmaz: başlık ve sipariş numarası kalır.
+   Yanında adı yazan logo da yerini ada bırakır: ikisi birden sığmaz, ad logosuz kasadaki gibi okunur */
+@container (width < 480px) {
+  .logo-yeri[data-yer='satir']:has(+ [data-isletme-adi]) {
+    display: none;
+  }
+  .logo-yeri[data-yer='satir'][data-uzun] {
+    display: none;
+  }
+  .logo-yeri[data-yer='satir'][data-uzun] + h1 {
+    border: 0;
+    padding: 0;
+  }
+}
+@container (width < 360px) {
+  .logo-yeri[data-yer='satir'] {
+    display: none;
+  }
+  .logo-yeri[data-yer='satir'] + h1 {
+    border: 0;
+    padding: 0;
+  }
+}
+
 /* ---------- AsilPOS karşılaması ---------- */
 .d-karsilama {
   --admin-primary: var(--d-accent);
@@ -232,6 +351,29 @@
   -webkit-mask-image: radial-gradient(50% 60% at 50% 74%, #000 0, rgb(0 0 0 / 0.55) 38%, transparent 100%);
   mask-image: radial-gradient(50% 60% at 50% 74%, #000 0, rgb(0 0 0 / 0.55) 38%, transparent 100%);
 }
+/* Mağazanın yüklediği logo A'nın yerinde: zemin noktaları logonun arkasında silinir, hizaları altta kalır */
+.d-isaret[data-logo] {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+}
+.d-isaret[data-logo] .logo-yeri {
+  position: relative;
+  z-index: 2;
+}
+.d-isaret[data-logo]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: calc(var(--d-adim) * 2);
+  background: var(--d-bg);
+  box-shadow: 0 0 calc(var(--d-adim) * 2.5) calc(var(--d-adim) * 1.5) var(--d-bg);
+}
+.d-isaret[data-logo] .d-izgara {
+  top: auto;
+  bottom: calc(var(--d-adim) * -7);
+}
 /* Işık: ekranın tepesinden iner, ilk nokta sırasında biter; çevresindeki hale üç adımda söner. `--alt`: ışının bittiği yer */
 .d-isik {
   --alt: calc(var(--d-adim) * 9.25);
@@ -245,6 +387,11 @@
 }
 .d-karsilama[data-isaret='yok'] .d-isik {
   --alt: calc(var(--d-adim) * -0.75);
+}
+/* Logonun üstünde biter: ince ışın logonun içinden geçmez */
+.d-isaret[data-logo] .d-isik {
+  --alt: calc(var(--d-adim) * 1.75);
+  bottom: 100%;
 }
 .d-isik::before {
   content: '';
@@ -461,6 +608,12 @@
   }
   .d-karsilama[data-kart] .d-alt {
     margin-top: 0.35em;
+  }
+}
+/* Aynı yerde yüklenen logo da küçülür: en uzun metinler karta inmez */
+@container (576px <= height < 700px) and (orientation: landscape) {
+  .d-karsilama[data-kart] .logo-yeri {
+    --kutu-boy: calc(var(--d-adim) * 11);
   }
 }
 @container (width < 600px) {

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cevir, type Dil, type DilAnahtari, dilEtiketi, gecerliDil, VARSAYILAN_DIL } from '@shared/dil';
+import { LOGO_ZEMINLERI } from '@shared/isletme-logosu';
 import { PLATFORM_LABEL } from '@shared/platforms';
 import { fmtTime } from '@shared/time';
 import type { PickupBoardDTO, PickupEntryDTO } from '@shared/types';
@@ -11,10 +12,12 @@ import { IconButton } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/misc';
 import { AsilPosImza } from '@/components/AsilPosImza';
 import { AsilPosKaro } from '@/components/AsilPosLogo';
+import { YuklenenLogo } from '@/components/display/YuklenenLogo';
 import { ApiError, get, hataCevirisi } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { sayfaDiliniGeriVer } from '@/lib/dil';
 import { useTick } from '@/lib/hooks';
+import { useIsletmeLogosu } from '@/lib/isletmeLogosu';
 import { sitesizSayfa } from '@/lib/kimlik';
 import { useBusinessName } from '@/lib/publicInfo';
 import { beep, unlockAudio } from '@/lib/sound';
@@ -43,6 +46,9 @@ export default function PickupBoardPage() {
   }, [setForce]);
   // Oturumsuz ekran: canlı bağlantı yok, birkaç saniyede bir yoklanır
   const board = useQuery({ queryKey: ['pickup-board'], queryFn: () => get<PickupBoardDTO>('/public/board'), refetchInterval: (q) => (kapali(q.state.error) ? false : 3_000) });
+
+  const yuklenenLogo = useIsletmeLogosu(board.data?.isletmeLogosu);
+  const logo = yuklenenLogo === 'bekliyor' ? null : yuklenenLogo;
 
   // Yeni hazır olan için ses (ilk yüklemede çalmaz)
   const known = useRef<Set<string> | null>(null);
@@ -85,8 +91,9 @@ export default function PickupBoardPage() {
   return (
     <div className="flex h-full flex-col gap-3 bg-bg p-3 md:p-5" onPointerDown={unlockAudio}>
       <header className="flex items-center gap-4 px-1">
-        {/* Siteye bağlı olmayan kasada kafenin karosu yerine AsilPOS'unki */}
-        {sitesizSayfa() ? <AsilPosKaro size="lg" /> : <LafTile size="lg" />}
+        {/* İşletmenin yüklediği logo; yoksa (ya da inene dek) karo: siteye bağlı olmayan kasada kafeninki yerine AsilPOS'unki.
+            Adı yanında yazar */}
+        {logo ? <YuklenenLogo logo={logo} yer="cagri" zeminler={LOGO_ZEMINLERI.gece} /> : sitesizSayfa() ? <AsilPosKaro size="lg" /> : <LafTile size="lg" />}
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-semibold md:text-2xl">{businessName}</h1>
           {/* Telefonda sütunlar alt alta: yön tarifi yalnız geniş ekranda */}

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ExternalLink, ImagePlus, MonitorPlay, Plus, QrCode as QrCodeIcon, RotateCcw, Save, X } from 'lucide-react';
+import { Check, ExternalLink, ImagePlus, ImageUp, MonitorPlay, Plus, QrCode as QrCodeIcon, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cevir, type Dil, type DilAnahtari } from '@shared/dil';
 import { bosTesekkur, gorunenAltYazi, ilkKarsilama } from '@shared/musteri-ekrani';
@@ -21,6 +21,7 @@ import { useMagazaT } from '@/lib/magaza-dili';
 import { sunucuMetni } from '@/lib/sunucu-metni';
 import { musteriEkraniYolu } from '@/lib/display';
 import { useTick } from '@/lib/hooks';
+import { type LogoDurumu, logoyuHazirla, useIsletmeLogosu } from '@/lib/isletmeLogosu';
 import { GorselHatasi, musteriGorseliHazirla, useMusteriGorselListesi } from '@/lib/musteriGorselleri';
 import { toast } from '@/lib/toast';
 import { useUnsavedGuard } from '@/lib/unsavedGuard';
@@ -32,6 +33,7 @@ const THEMES: Record<CustomerDisplayTheme, { label: string; hint: string; swatch
 };
 
 type Preview = 'karsilama' | 'siparis' | 'tesekkur';
+const BOS_EKRAN: DisplayStateDTO = { kind: 'idle', at: 0 };
 /**
  * Önizlemenin örnekleri (`dil`: şubenin dili; müşterinin göreceği ekranın birebir küçüğü): karşılama, sipariş, teşekkür.
  * Mağaza şubesinde (KP-12) masa ve kahve yerine tezgâh satışı; siteye bağlı olmayan kafede L'Affogato'nun ürünü yerine
@@ -40,7 +42,7 @@ type Preview = 'karsilama' | 'siparis' | 'tesekkur';
 function ornekler(dil: Dil, magaza: boolean, siteBagli: boolean): Record<Preview, DisplayStateDTO> {
   const m = (k: DilAnahtari) => cevir(dil, k);
   return {
-    karsilama: { kind: 'idle', at: 0 },
+    karsilama: BOS_EKRAN,
     siparis: {
       kind: 'order',
       at: 0,
@@ -199,6 +201,87 @@ function ImagesCard({ ids, thumbs, onChange }: { ids: string[] | undefined; thum
   );
 }
 
+/** Logo iki temanın da zemininde görülür (yeşil tema seçiliyse sayfanın büyük önizlemesi onu gösterir) */
+const LOGO_ONIZLEME: readonly [CustomerDisplayTheme, DilAnahtari][] = [
+  ['porselen', 'musteriEkraniAyar.logo.acikta'],
+  ['gece', 'musteriEkraniAyar.logo.gecede'],
+];
+
+/**
+ * İşletme logosu (sahibin isteği, 29 Kas 2026; shared/isletme-logosu.ts): yükleme, değiştirme ve kaldırma görseller gibi
+ * hemen kaydedilir (Kaydet'i beklemez). Logo varken müşterinin göreceği karşılama açık ve gece temasında küçük önizlenir;
+ * logo açılamıyorsa bunu söyler (ekranda bugünkü çizim kalır)
+ */
+function LogoCard({ id, loading, logo, siteBagli, gorselVar, onizle, onChange }: { id: string | undefined; loading: boolean; logo: LogoDurumu; siteBagli: boolean; gorselVar: boolean; onizle: (tema: CustomerDisplayTheme) => ReactNode; onChange: () => Promise<unknown> }) {
+  const t = useT();
+  const dil = useDilDegeri();
+  // Çağrı ekranı olmayan şubede (mağaza) metin onu anmaz
+  const cagri = useKapi('cagri');
+  const [busy, setBusy] = useState<'yukle' | 'kaldir' | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const write = async (file: File | null) => {
+    setBusy(file ? 'yukle' : 'kaldir');
+    try {
+      const gorsel = file && (await logoyuHazirla(file));
+      await put<{ isletmeLogosu: string | null }>('/admin/business-logo', { gorsel });
+      await onChange();
+      toast.ok(t(file ? 'musteriEkraniAyar.logo.yuklendi' : 'musteriEkraniAyar.logo.kaldirildi'));
+    } catch (e) {
+      toast.err(e instanceof GorselHatasi ? sunucuMetni(dil, e.message) : errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Card title={t('musteriEkraniAyar.logo.baslik')} subtitle={t(cagri ? 'musteriEkraniAyar.logo.aciklama' : 'musteriEkraniAyar.logo.aciklamaMagaza')}>
+      {id && logo && (
+        <div className="mb-3 grid gap-3 sm:grid-cols-2">
+          {LOGO_ONIZLEME.map(([tema, ad]) => (
+            <figure key={tema} data-logo-onizleme={tema} className="min-w-0">
+              <ScaledScreen>{onizle(tema)}</ScaledScreen>
+              <figcaption className="mt-1.5 text-xs text-[var(--admin-text-soft)]">{t(ad)}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+      {id && !logo && (
+        <p role="status" className="mb-3 text-sm text-[var(--admin-danger-ink)]">
+          {t('musteriEkraniAyar.logo.acilamadi')}
+        </p>
+      )}
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        data-logo-dosyasi=""
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          if (file) void write(file);
+          e.currentTarget.value = '';
+        }}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button icon={<ImageUp className="size-4" />} loading={busy === 'yukle'} disabled={loading || busy === 'kaldir'} onClick={() => input.current?.click()}>
+          {t(id ? 'musteriEkraniAyar.logo.degistir' : 'musteriEkraniAyar.logo.yukle')}
+        </Button>
+        {id && (
+          <Button variant="dangerGhost" icon={<Trash2 className="size-4" />} loading={busy === 'kaldir'} disabled={busy === 'yukle'} onClick={() => void write(null)}>
+            {t('musteriEkraniAyar.logo.kaldir')}
+          </Button>
+        )}
+      </div>
+      <div className="mt-2 space-y-1 text-xs text-[var(--admin-text-mute)]">
+        <p>{t(siteBagli ? 'musteriEkraniAyar.logo.yerSite' : 'musteriEkraniAyar.logo.yer')}.</p>
+        <p>{t('musteriEkraniAyar.logo.not')}.</p>
+        {gorselVar && <p>{t('musteriEkraniAyar.logo.gorselNotu')}.</p>}
+      </div>
+    </Card>
+  );
+}
+
 /**
  * Yönetim › Müşteri ekranı: iki ekranlı kasanın müşteriye dönük ekranı. Tema, karşılama ve teşekkür metni, dönen
  * duyurular, karekod ve saat; sağda gerçek ekranın canlı önizlemesi (karşılama, sipariş, teşekkür). Kayıt bütün
@@ -232,6 +315,8 @@ export default function DisplayAdmin() {
   // Ekran görselleri ekranın okuduğu ayardan (kimlikler); görsel bir kez iner
   const displayConfig = useQuery({ queryKey: ['display-config'], queryFn: () => get<DisplayConfigDTO>('/public/display-config') });
   const images = useMusteriGorselListesi(displayConfig.data?.images);
+  const logoKimligi = displayConfig.data?.isletmeLogosu;
+  const yuklenenLogo = useIsletmeLogosu(logoKimligi);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useUnsavedGuard(dirty);
   // Başka bir cihaz kaydederse (canlı ayar olayı) ve burada değişiklik yoksa taslak yenilenir
@@ -348,7 +433,7 @@ export default function DisplayAdmin() {
               ]}
             />
             <ScaledScreen>
-              <CustomerDisplayView state={ornekler(ornekDili, !kafe, siteBagli)[preview]} config={shown} businessName={boot.settings.businessName} now={now} logo={!!boot.integrations.laffogatoUrl} images={images.map((g) => g.url)} dil={subeDili} />
+              <CustomerDisplayView state={ornekler(ornekDili, !kafe, siteBagli)[preview]} config={shown} businessName={boot.settings.businessName} now={now} yuklenenLogo={yuklenenLogo} logo={!!boot.integrations.laffogatoUrl} images={images.map((g) => g.url)} dil={subeDili} />
             </ScaledScreen>
             <p className="mt-2 text-xs text-[var(--admin-text-mute)]">{t('musteriEkrani.asilpos.kalici')}</p>
           </Card>
@@ -408,9 +493,22 @@ export default function DisplayAdmin() {
             <div className="mt-4 space-y-3 border-t border-[var(--admin-divider)] pt-4">
               <Toggle block checked={draft.showClock} onChange={(v) => set('showClock', v)} label={t('musteriEkraniAyar.saat')} hint={t('musteriEkraniAyar.saatIpucu')} />
               {secenekAcik && <Toggle block checked={draft.showOptions} onChange={(v) => set('showOptions', v)} label={t('musteriEkraniAyar.secenekler')} hint={t('musteriEkraniAyar.secenekIpucu')} />}
-              {!siteBagli && <Toggle block checked={draft.welcomeMark !== false} onChange={(v) => setDraft((d) => isaretiYaz(d, v))} label={t('musteriEkrani.asilpos.isaret')} hint={t('musteriEkrani.asilpos.isaretIpucu')} />}
+              {/* Yüklenen logo A'nın yerindeyken anahtarın etkisi yok: kapalı durur ve nedenini söyler */}
+              {!siteBagli && <Toggle block disabled={!!logoKimligi} checked={draft.welcomeMark !== false} onChange={(v) => setDraft((d) => isaretiYaz(d, v))} label={t('musteriEkrani.asilpos.isaret')} hint={t(logoKimligi ? 'musteriEkraniAyar.logo.isaretIpucu' : 'musteriEkrani.asilpos.isaretIpucu')} />}
             </div>
           </Card>
+
+          <LogoCard
+            id={logoKimligi}
+            loading={!displayConfig.data}
+            logo={yuklenenLogo}
+            siteBagli={siteBagli}
+            gorselVar={!!displayConfig.data?.images?.length}
+            onizle={(tema) => (
+              <CustomerDisplayView state={BOS_EKRAN} config={{ ...shown, theme: tema, messages: [], qrUrl: '' }} businessName={boot.settings.businessName} now={now} yuklenenLogo={yuklenenLogo} logo={siteBagli} dil={subeDili} />
+            )}
+            onChange={() => qc.invalidateQueries({ queryKey: ['display-config'] })}
+          />
 
           <ImagesCard ids={displayConfig.data?.images} thumbs={images} onChange={() => qc.invalidateQueries({ queryKey: ['display-config'] })} />
 
@@ -433,6 +531,7 @@ export default function DisplayAdmin() {
                   <p className="mt-2 text-xs text-[var(--admin-text-mute)]">
                     {t('musteriEkrani.asilpos.donNotu')}
                     {!!displayConfig.data?.images?.length && ` ${t('musteriEkrani.asilpos.donGorsel')}`}
+                    {logoKimligi && ` ${t('musteriEkraniAyar.logo.donNotu')}`}
                   </p>
                 </div>
               )}

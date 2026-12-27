@@ -140,8 +140,10 @@ saat satırları), bütün okunur tutarlar o birimle. Türk lirası şubede alan
 
 Dönem: `bugun`, `dun`, `bu_hafta`, `gecen_hafta`, `bu_ay`, `gecen_ay`, `son_7_gun`, `son_30_gun` ya da açık
 `baslangic`/`bitis` (en çok 400 gün; Raporlar'ın kuralı). Birden çok şubede şube verilmezse araç "adaylar"la sorar.
-Sonraya kalan (bugünkü rapor uçları beslemiyor): "dikkat isteyenler", "kasa farkı" (sayım farkı uzağa gitmiyor),
-"neden düştü", yazarkasa dışı satışın ayrı aracı.
+Sonraya kalan (araçların okuduğu uçlar beslemiyor): "dikkat isteyenler" ve "kasa farkı" (ikisi de Uzaktan'a yalnız kasanın
+canlı özetinde gider: günün uyarıları ve son kapanan günün beklenen, sayılan ve fark tutarı, `server/sync/cloud.ts`
+`lastCloseCard`; araçların okuduğu rapor uçları ve `uzaktan/tumu` bunları taşımaz) ve "neden düştü". Yazarkasadan geçmeyen
+satışın ayrı aracı da yok (tutar `reports/summary` › `offDevice`'ta var).
 
 ## Redis
 

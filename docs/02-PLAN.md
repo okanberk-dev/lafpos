@@ -305,7 +305,7 @@ Kasa'da **Vardiya devri** penceresi (banknotla sayım, devralanın PIN'i, not) v
 ayarlanır: `settings.customerDisplay` (tema gece, porselen ya da ev yeşili; saat; karşılama, alt satır ve teşekkür
 metni; 6 saniyede bir dönen en çok 6 duyuru; karekod adresi ve etiketi), Yönetim › Müşteri ekranı
 (`/yonetim/musteri-ekrani`, `ayar.yonet`) birebir önizlemeyle. Ekran ayarı oturumsuz `GET /api/public/display-config`'ten
-alır (yalnız bu alanlar ve işletme adı), son görünümü cihazda saklar: sonraki açılışta ilk kare ayar gelmeden doğru temada, ayar ucu yanıt vermezse bu görünümle
+alır (yalnız bu alanlar, işletme adı ve ekran görselleriyle işletme logosunun kimlikleri), son görünümü cihazda saklar: sonraki açılışta ilk kare ayar gelmeden doğru temada, ayar ucu yanıt vermezse bu görünümle
 çizilir (çevrimdışı açılış yok: sayfanın kendisi sunucudan gelir). Görünüm laffogato.net
 kimliğindedir (`DESIGN.md`). Test `tests/musteri-ekrani-ayar.test.ts`; e2e taramasında yeni ekranlar ve durumları,
 akışlarda mesai ve vardiya devri.

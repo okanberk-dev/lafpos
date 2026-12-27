@@ -136,7 +136,8 @@ export function buildSnapshot(now = Date.now()) {
   // Etiketlerdeki tam ad (Gel-al · Ayşe Yılmaz) yalnız ada iner
   const shorten = (label: string) => open.reduce((l, o) => (o.deliveryName && l.includes(o.deliveryName) ? l.replace(o.deliveryName, firstName(o.deliveryName) ?? '') : l), label);
   const floor = floorState(db);
-  const acilis = bootstrap(db, VIEWER, { urunlerIcinde: true });
+  // İşletmenin yüklediği logo gitmez: Uzaktan'da onu gösteren ekran yok ve baytları yalnız kasa sunar
+  const { isletmeLogosu: _logo, ...acilis } = bootstrap(db, VIEWER, { urunlerIcinde: true });
   return {
     v: 1,
     at: now,

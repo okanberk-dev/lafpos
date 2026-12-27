@@ -9,6 +9,7 @@ import { DISPLAY_CONFIG_KEY } from '@/lib/bootDark';
 import { varsayilanDil } from '@/lib/dil';
 import { sitesizSayfa } from '@/lib/kimlik';
 import { useTick } from '@/lib/hooks';
+import { useIsletmeLogosu } from '@/lib/isletmeLogosu';
 import { useMusteriGorselleri } from '@/lib/musteriGorselleri';
 import { paraEkranProfiliniKur } from '@/lib/para';
 import { useBusinessName } from '@/lib/publicInfo';
@@ -129,5 +130,8 @@ export default function CustomerDisplayPage() {
 
   // Boştaki görseller (Yönetim › Müşteri ekranı › Ekran görselleri): kimlikler ayarla gelir, görsel bir kez iner
   const images = useMusteriGorselleri(config.data?.images);
-  return <CustomerDisplayView className="h-full" state={state} config={settings} businessName={config.data?.businessName || businessName} now={now} images={images} dil={dil} logo={!sitesiz} ayarBekliyor={!config.data} />;
+  // İşletmenin yüklediği logo da öyle; kimliği yerelde saklanan ayarla gelir: kasaya ulaşılamayan açılışta tarayıcının
+  // önbelleğinden çizilir, orada da yoksa bugünkü çizim
+  const yuklenenLogo = useIsletmeLogosu(config.data?.isletmeLogosu);
+  return <CustomerDisplayView className="h-full" state={state} config={settings} businessName={config.data?.businessName || businessName} now={now} images={images} dil={dil} logo={!sitesiz} yuklenenLogo={yuklenenLogo} ayarBekliyor={!config.data} />;
 }

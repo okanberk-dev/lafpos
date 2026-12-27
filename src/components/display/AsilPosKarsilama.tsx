@@ -1,14 +1,18 @@
 import { type CSSProperties, type RefObject, useEffect, useRef } from 'react';
+import { LOGO_ZEMINLERI } from '@shared/isletme-logosu';
 import type { CustomerDisplayTheme } from '@shared/types';
 import { AsilPosIsaret } from '@/components/AsilPosLogo';
 import { QrCode } from '@/components/QrCode';
+import type { LogoDurumu } from '@/lib/isletmeLogosu';
 import { ISIK_GECIS_MS, isikZamanlayicisi } from './isik-zamani';
+import { YuklenenLogo } from './YuklenenLogo';
 
 /**
  * AsilPOS karşılaması (0.97.0): siteye bağlı olmayan kasanın boştaki müşteri ekranı. Yukarıdan inen ince ışık noktalı A'ya
  * düşer, altında nokta nokta yayılır; altında karşılama ve en büyük yazı olarak mağazanın adı. Mağaza ev sahibidir: A ile
  * ad arasında karşılama yazısı ve boşluk durur, A mağazanın logosu sanılmaz. Ölçüler kabın kendisinden (kap sorguları,
- * `cqi`/`cqh`), yazı boyları harf sayısından gelir; ölçüm kodu yoktur (src/styles/musteri-ekrani.css). Köşe imzası burada
+ * `cqi`/`cqh`), yazı boyları harf sayısından gelir; ölçüm kodu yoktur (src/styles/musteri-ekrani.css). Mağaza logosunu
+ * yüklediyse A'nın yerinde o durur, ışık logonun üstünde biter (`.d-isaret[data-logo]`). Köşe imzası burada
  * değil, müşteri ekranının kendisindedir: altındaki şerit ve sağ alt hücre ona ayrılır
  */
 
@@ -64,6 +68,7 @@ export function AsilPosKarsilama({
   duyuruSirasi,
   qr,
   isaret = true,
+  logo = null,
 }: {
   tema: CustomerDisplayTheme;
   karsilama: string;
@@ -78,21 +83,26 @@ export function AsilPosKarsilama({
   qr: { adres: string; yazi: string; etiket: string } | null;
   /** Ortadaki noktalı A (Yönetim › Müşteri ekranı › "Karşılamada Asil Pos işareti"); kapalıyken ışık ve noktalar kalır */
   isaret?: boolean;
+  /** Mağazanın yüklediği logo: A'nın yerine geçer, `isaret` kapalıyken de görünür. Daha inmediyse orası boş kalır */
+  logo?: LogoDurumu;
 }) {
   const isikRef = useRef<HTMLElement>(null);
   useIsikGecisi(isikRef);
+  const yuklu = logo === 'bekliyor' ? null : logo;
+  const aGorunur = isaret && !logo;
   return (
-    <div className="d-olcu d-karsilama" data-karsilama="asilpos" data-tema={tema} data-isaret={isaret ? undefined : 'yok'} data-kart={qr ? '' : undefined}>
+    <div className="d-olcu d-karsilama" data-karsilama="asilpos" data-tema={tema} data-isaret={aGorunur || yuklu ? undefined : 'yok'} data-kart={qr ? '' : undefined}>
       <div className="d-ust">{saat && <span className="d-saat tabular font-headline">{saat}</span>}</div>
       <div className="d-sahne">
         <div className="d-obek" style={olcu(ad || karsilama)}>
           <div aria-hidden="true" className="d-resim">
-            <div className="d-isaret">
+            <div className="d-isaret" data-logo={yuklu ? '' : undefined}>
               <div className="d-izgara" />
               <div className="d-isik">
                 <i ref={isikRef} />
               </div>
-              {isaret && <AsilPosIsaret className="d-a" />}
+              {aGorunur && <AsilPosIsaret className="d-a" />}
+              {yuklu && <YuklenenLogo logo={yuklu} yer="orta" zeminler={LOGO_ZEMINLERI[tema]} />}
             </div>
             <div className="d-havuz">
               <svg viewBox="0 0 244 24">
