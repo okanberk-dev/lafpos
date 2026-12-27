@@ -12,11 +12,11 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 27 Aralık 2026 (0.130.0'a kadar her şey ana dalda, #471).
+Son güncelleme: 27 Aralık 2026 (0.133.0'a kadar her şey ana dalda, #474; 0.134.0 bu dalda).
 
 ## 0. Şu anki durum (27 Aralık 2026)
 
-- **Main ve kanal:** main 0.130.0 (#471, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
+- **Main ve kanal:** main 0.133.0 (#474, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
@@ -558,11 +558,11 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
   %20'li satışta cihaz fişinde KDV %20 yazmalı. Listede %20 varken eşlenmiyorsa ("oran okunamadı: …") o değeri bildirin.
 - **Pavo:** Yönetim › Yazarkasa POS › Pavo › "Cihazı ağda ara" (ya da IP), seri no, Kaydet, Eşleştir; küçük bir
   deneme satışı ve "Cihazın son yanıtları". Ağda aramanın gerçek N86'yı bulduğu ilk kurulumda görülür.
-- **Pavo'nun adresi değişince (0.132.0):** gün açık ve cihaz boştayken modemden cihaza başka bir IP verin (ya da rezervasyonu
+- **Pavo'nun adresi değişince (0.134.0):** gün açık ve cihaz boştayken modemden cihaza başka bir IP verin (ya da rezervasyonu
   değiştirip cihazın Wi-Fi'ını kapatıp açın), sonra küçük bir hesap gönderin: kasiyer "kasa buldu, yeniden gönderin"
   görmeli, ikinci dokunuşta hesap cihaza gitmeli; Yönetim › Yazarkasa POS'ta yeni adres ve "Eşleştirildi" yazmalı. Aramanın
   kaç saniye sürdüğüne bakın (hesaplanan 10-20 sn). Sonra cihazın IP adresini modemden sabitleyin. Aynı gün kart reddi
-  ve bağlantı kesintisi denemelerini de yapın (docs/04-YAZARKASA.md §8.3): 0.132.0'dan beri sepet ancak cihaz boşta olduğunu
+  ve bağlantı kesintisi denemelerini de yapın (docs/04-YAZARKASA.md §8.3): 0.134.0'dan beri sepet ancak cihaz boşta olduğunu
   söyleyince iptal sayılır.
 - **Fiş yazıcısı:** yazıcı USB ile takılı ve sürücüsü kurulu; kasa ekranını kapatıp açınca Ayarlar ve yedek › Fiş
   yazıcısı'nda listelenmeli ve "Fiş buradan" yazmalı; "Deneme fişi yazdır" kâğıt çıkarmalı. Yazarkasa POS › "Kurulumu

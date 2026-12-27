@@ -5379,6 +5379,8 @@ export const tr = {
   'malGirisi.birim': 'Birim',
   'malGirisi.birimAdi': '{name} birimi',
   'malGirisi.kaldir': '{name} satırını kaldır',
+  'malGirisi.faturaKalemi': 'Bu gün bu malzemenin fatura kalemi deftere girdi',
+  'malGirisi.faturaKalemiNot': 'Giriş {gun} gününe yazılır. Faturalı malı yeniden girmeyin, iki kez sayılır',
   'malGirisi.bos': 'Teslim aldığınız malzemeyi arayıp seçin; miktarını ve birimini yazın',
   'malGirisi.tedarikci': 'Tedarikçi',
   'malGirisi.istegeBagli': 'isteğe bağlı',

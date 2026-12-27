@@ -4,7 +4,7 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
-## 0.132.0 (27 Aralık 2026)
+## 0.134.0 (27 Aralık 2026)
 
 - Modem Pavo cihazına yeni bir adres verirse kasa cihazı ağda kendisi bulur; yeniden eşleştirmeniz gerekmez, cihazda ödenmiş
   hesabın sonucu da kendiliğinden gelir. O sırada gönderilemeyen hesap için kasiyer "kasa buldu, yeniden gönderin" yazısını
@@ -12,6 +12,16 @@ güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), As
   bulduklarını Yönetim › Yazarkasa POS'ta gösterir.
 - Yönetim › Yazarkasa POS'ta "Cihazda sonucu beklenen hesaplar" var: cihazı bekleten hesabı numarasıyla görür, adisyonunu
   açar ya da sepetini iptal edersiniz. Bekleyen hesap varken de cihazın yalnız adresini değiştirebilirsiniz.
+- Kart reddedildiğinde ya da bağlantı koptuğunda sepet, cihaz boşta olduğunu söyleyince kendiliğinden kapanır. Cihaz
+  söylemezse kasa satışı kendisi iptal saymaz; sepeti iptal etmek yetkili onayı ister. Kart böylece iki kez çekilmez.
+
+## 0.132.0 (27 Aralık 2026)
+
+- Mal girişinde seçtiğiniz malzemenin aynı gün faturası da gelmişse satırının altında uyarı çıkar: aynı mal hem faturayla hem elle
+  girilip iki kez sayılmasın. Uyarı girişi engellemez, karar sizindir.
+- Siteye bağlı olmayan ürünlerin maliyeti de Asil yönetim panelinden gelir: raporlarda ve ürün listesinde "maliyet yok" yerine maliyet
+  ve kâr görünür. İlk çekimden sonra geçmiş dönemlerin raporunda da görünür; satışlar ve gün sonları değişmez.
+- İkisi de Asil yönetim panelinin yeni sürümüyle birlikte çalışır; panel yenilenene kadar her şey bugünkü gibidir.
 
 ## 0.131.0 (27 Aralık 2026)
 

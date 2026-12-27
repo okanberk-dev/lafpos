@@ -348,7 +348,7 @@ sağlayıcı `server/okc/providers/pavo.ts`, testler `tests/pavo.test.ts`.
    Pavo kartında salt okunur görünür. Cihaz başka programla eşleşmişse (73/74) "Son hata" kutusunda doğrudan **Yeniden
    eşleştir** düğmesi çıkar. Testler: `tests/pavo-kimlik.test.ts`, `tests/pavo-panel.test.ts`.
 
-   **Adres değişince** (0.132.0; mağazada modem cihaza yeni IP verdi, kasa eski adrese sormayı sürdürdü): cihazı tanıtan
+   **Adres değişince** (0.134.0; mağazada modem cihaza yeni IP verdi, kasa eski adrese sormayı sürdürdü): cihazı tanıtan
    adresi değil, eşleştirmede saklanan seri no'su ve sertifika izidir (`server/okc/pavo-takip.ts`).
    - *Ne zaman arar:* bir istek cihaza hiç ulaşamayınca (bağlantı reddedildi, adres yanıtsız, TLS 10 sn'de kurulamadı ya da o
      adreste başka sertifikalı bir makine var): satış, sonuç sorgusu, Bağlantıyı dene, banka gün sonu. Ayrıca gün açılınca ve

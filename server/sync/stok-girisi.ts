@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNotNull, isNull, lt, lte } from 'drizzle-orm';
 import { z } from 'zod';
-import { STOK_ANAHTAR, STOK_METIN, STOK_SINIR, type StokGirisKalemi, type StokGirisSatiri, type StokMalzeme, type StokMalzemeListesi } from '@shared/stok-girisi';
-import { addDays, businessDate } from '@shared/time';
+import { type FaturaKalemiGunu, STOK_ANAHTAR, STOK_METIN, STOK_SINIR, type StokGirisKalemi, type StokGirisSatiri, type StokMalzeme, type StokMalzemeListesi } from '@shared/stok-girisi';
+import { addDays, businessDate, isCalendarDate } from '@shared/time';
 import { db, schema, tx } from '../db/client';
 import { env } from '../env';
 import { Effects } from '../lib/effects';
@@ -30,6 +30,10 @@ import { httpErrorText, lafmaliyetConfigured, lazyErrorText, networkErrorText, T
  * - **Malzeme listesi** (`GET /api/panel/pos/stok/malzemeler`) yalnız ekran isteyince çekilir, en sık 5 dakikada bir
  *   (Yenile en sık 15 sn); fiyat taşımaz, kasada saklanır (`sync_state`): internet yokken de ekran açılır, giriş kuyruğa
  *   girer.
+ * - **Fatura kalemi uyarısı** (`v=2`): panel aynı yanıtta, kabul ettiği iki gün için hangi malzemenin fatura kaleminin
+ *   deftere girdiğini de söyler (`faturaKalemleri`: gün ve kimlikler, başka hiçbir şey). Ekran girişin yazılacağı günü alır
+ *   (`faturaUyarisi`), o malzeme seçilince uyarır. Giriş kapanmaz, uyarı girişle gönderilmez ve saklanmaz; alan bozuksa ya
+ *   da yoksa liste bugünkü gibidir.
  * - Günlüğe ad ve kalem yazılmaz; denetim kaydına kişi ve kalem sayısı.
  */
 
@@ -39,6 +43,10 @@ export const STOK_GIRIS_YOLU = '/api/panel/pos/stok/giris';
 export const STOK_HEDEF = 'lafmaliyet-stok' as const;
 export const STOK_TUR = 'stok.giris';
 const LISTE_ANAHTARI = 'stok.malzemeler';
+/** Liste isteğinde söylenen seviye (`v`): 2 = `faturaKalemleri`'ni okur. Yanıtın `version`'ı 1 kalır; eski panel `v`'yi okumaz */
+const LISTE_SEVIYESI = 2;
+/** `faturaKalemleri`'nden okunan en çok gün ve gün başına kimlik (panel iki gün gönderir) */
+const FATURA_SINIR = { gun: 7, malzeme: 5000, kimlik: 2_147_483_647 } as const;
 /** Liste bundan eskiyse ekran açılınca yeniden çekilir */
 export const LISTE_TAZE_MS = 5 * 60_000;
 /** "Yenile" en sık bu arayla panele gider */
@@ -73,24 +81,55 @@ const listeGovdesi = z.object({
       }),
     )
     .max(5000),
+  // Şemada denetlenmez: bu alanın hiçbir değeri listeyi düşürmez (`faturaKalemleriOku`)
+  faturaKalemleri: z.unknown().optional(),
 });
 
-const saklananListe = (sube: string): StokMalzemeListesi | null => {
-  const l = getSyncState<StokMalzemeListesi>(LISTE_ANAHTARI);
-  return l && l.sube === sube && Array.isArray(l.items) ? { at: l.at, sube: l.sube, faturali: !!l.faturali, items: l.items } : null;
+/** Kasada saklanan liste: panelin iki günü olduğu gibi. Ekrana yalnız girişin günü gider (`ekranListesi`) */
+interface SaklananListe extends Omit<StokMalzemeListesi, 'faturaUyarisi'> {
+  faturaKalemleri?: FaturaKalemiGunu[];
+}
+
+/** Panelin `faturaKalemleri` alanı, hoşgörülü: dizi değilse yok; bozuk gün ve bozuk kimlik düşer, tanınmayan alan okunmaz */
+function faturaKalemleriOku(raw: unknown): { faturaKalemleri?: FaturaKalemiGunu[] } {
+  if (!Array.isArray(raw)) return {};
+  const gunler = raw.slice(0, FATURA_SINIR.gun).flatMap((g: { gun?: unknown; malzemeler?: unknown } | null) => {
+    if (typeof g?.gun !== 'string' || !isCalendarDate(g.gun) || !Array.isArray(g.malzemeler)) return [];
+    const kimlikler = g.malzemeler.filter((id): id is number => Number.isInteger(id) && id >= 1 && id <= FATURA_SINIR.kimlik);
+    return [{ gun: g.gun, malzemeler: [...new Set(kimlikler)].slice(0, FATURA_SINIR.malzeme) }];
+  });
+  return { faturaKalemleri: gunler };
+}
+
+const saklananListe = (sube: string): SaklananListe | null => {
+  const l = getSyncState<SaklananListe>(LISTE_ANAHTARI);
+  return l && l.sube === sube && Array.isArray(l.items) ? { at: l.at, sube: l.sube, faturali: !!l.faturali, items: l.items, ...faturaKalemleriOku(l.faturaKalemleri) } : null;
 };
+
+type FaturaUyarisi = Pick<StokMalzemeListesi, 'faturaUyarisi'>;
+
+/** Panelin günlerinden yalnız girişin şimdi yazılacağı gün; o gün yoksa alan yok (bilinmiyor) */
+function girisGunununUyarisi(gunler: FaturaKalemiGunu[] | undefined): FaturaUyarisi {
+  const gun = girisGunu();
+  const o = gunler?.find((g) => g.gun === gun);
+  return o ? { faturaUyarisi: o } : {};
+}
+
+/** Ekranın listesi: panelin günleri değil, girişin günü gider (saklanan listede de her yanıtta yeniden bulunur) */
+const ekranListesi = ({ faturaKalemleri, ...liste }: SaklananListe): StokMalzemeListesi => ({ ...liste, ...girisGunununUyarisi(faturaKalemleri) });
 
 function yanlisSube(json: unknown, sube: string): HttpError {
   const expected = String((json as { expected?: unknown } | null)?.expected ?? '?');
   return new HttpError(409, `Asil yönetim paneli bu kasanın şubesini ("${sube}") değil "${expected}" şubesini bekliyor: Yönetim › Ayarlar ve yedek › Şube kimliği doğru mu`, 'wrong_branch');
 }
 
-let listeYolda: Promise<StokMalzemeListesi> | null = null;
+let listeYolda: Promise<SaklananListe> | null = null;
 let sonCekim = 0;
 
-async function listeCek(sube: string): Promise<StokMalzemeListesi> {
+async function listeCek(sube: string): Promise<SaklananListe> {
   const url = new URL(STOK_MALZEME_YOLU, env.lafmaliyetUrl);
   url.searchParams.set('sube', sube);
+  url.searchParams.set('v', String(LISTE_SEVIYESI));
   sonCekim = Date.now();
   const saklanan = saklananListe(sube);
   let res: { status: number; json: unknown };
@@ -108,16 +147,28 @@ async function listeCek(sube: string): Promise<StokMalzemeListesi> {
     if (saklanan) return { ...saklanan, hata: neden };
     throw new HttpError(503, `Malzeme listesi alınamadı: ${neden}`, 'ladmin_unavailable');
   }
-  const liste: StokMalzemeListesi = { at: Date.now(), sube, faturali: p.data.faturali, items: p.data.items };
+  const liste: SaklananListe = { at: Date.now(), sube, faturali: p.data.faturali, items: p.data.items, ...faturaKalemleriOku(p.data.faturaKalemleri) };
   setSyncState(LISTE_ANAHTARI, liste);
   return liste;
+}
+
+/** Ekranın malzeme listesi (`listeAl`) ve girişin gününde fatura kalemi olan malzemeler */
+export const malzemeListesi = async (opts: { yenile?: boolean } = {}): Promise<StokMalzemeListesi> => ekranListesi(await listeAl(opts));
+
+/**
+ * Girişin şimdi yazılacağı günün uyarısı, yalnız saklanan listeden: panele istek gitmez. Açık duran ekran gün açılıp kapanınca,
+ * 05:00'te ve ekrana dönünce sorar; liste ne kadar eski olursa olsun gün doğru kalır
+ */
+export function saklananUyari(): FaturaUyarisi {
+  baglantiGerekli();
+  return girisGunununUyarisi(saklananListe(subeGerekli())?.faturaKalemleri);
 }
 
 /**
  * Panelin bu şubedeki malzeme listesi: saklanan liste 5 dakikadan yeniyse ondan (Yenile'de 15 sn), değilse panelden.
  * Panele ulaşılamazsa saklanan liste nedeniyle döner (giriş kuyruğa girer); hiç liste yoksa 503
  */
-export async function malzemeListesi(opts: { yenile?: boolean } = {}): Promise<StokMalzemeListesi> {
+async function listeAl(opts: { yenile?: boolean }): Promise<SaklananListe> {
   baglantiGerekli();
   const sube = subeGerekli();
   const saklanan = saklananListe(sube);
@@ -418,6 +469,6 @@ async function gonder(): Promise<{ sent: number; failed: number }> {
 }
 
 function stokListesiniEskit() {
-  const l = getSyncState<StokMalzemeListesi>(LISTE_ANAHTARI);
+  const l = getSyncState<SaklananListe>(LISTE_ANAHTARI);
   if (l) setSyncState(LISTE_ANAHTARI, { ...l, at: 0 });
 }

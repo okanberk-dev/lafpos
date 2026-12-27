@@ -69,6 +69,12 @@ export function urunDuzenlemeYeri(extSource: string | null | undefined, kip: Men
   return kip === 'karma' || kip === 'panel' ? `${SITE_PANELI} ya da ${ASIL_PANELI}` : SITE_PANELI;
 }
 
+/** Postgres `integer`'ın üst sınırı: panel bundan büyük kimliği okumaz (lafmaliyet src/lib/asilpos/day.ts) */
+const SATIS_KALEMI_EN_COK = 2_147_483_647;
+
+/** Asil yönetim panelinin satış kalemi kimliği mi (`sale_items.id`, metin): sıfırla başlamayan tam sayı */
+export const satisKalemiKimligiMi = (extId: string | null | undefined): extId is string => !!extId && /^[1-9]\d{0,9}$/.test(extId) && Number(extId) <= SATIS_KALEMI_EN_COK;
+
 /**
  * Asil yönetim panelinin perakende (mağaza) kaleminin kimliği: `r<ürün numarası>` (panel src/lib/perakende/kasa-menu.ts;
  * satış kaleminin kimliği yalnız rakamdır). Mağaza alanları (barkod, stok kodu, grup kodu, nitelikler, satış birimi, liste

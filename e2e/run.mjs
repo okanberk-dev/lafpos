@@ -390,6 +390,52 @@ const baglantiPanelden = state('/yonetim/baglanti-bilgileri', 'panelden', async 
   await button.scrollIntoViewIfNeeded();
 });
 
+/**
+ * Yönetim › Mal girişi panele bağlı kasada, fatura kalemi uyarısıyla (docs/03-ENTEGRASYON.md §4.14): taramanın sunucusunda
+ * panel yok, açılış verisi ve malzeme listesi sayfada taklit edilir. İki malzeme seçilir: ilkinin fatura kalemi o gün deftere
+ * girdi (satırın altında uyarı), ikincisininki girmedi. Uyarı varken "Panele yaz" açık. Gerçek zincir (sahte panel, iki dil,
+ * giriş) e2e/dil.mjs'te
+ */
+const MALZEME_ORNEK = {
+  at: Date.now(),
+  sube: 'marina',
+  faturali: true,
+  items: [
+    { id: 57, name: 'Örnek Çekirdek (uzun adlı, 1 kg paket)', category: 'Kahve', units: [{ unit: 'KG', factor: 1000 }, { unit: 'gr', factor: 1 }] },
+    { id: 12, name: 'Örnek Süt', category: 'Süt ürünleri', units: [{ unit: 'LT', factor: 1000 }, { unit: 'ml', factor: 1 }] },
+  ],
+  faturaUyarisi: { gun: '2026-12-27', malzemeler: [57] },
+};
+const malGirisiFaturaUyarisi = state('/yonetim/mal-girisi', 'fatura-uyarisi', async (page) => {
+  const acilis = async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.integrations = { ...json.integrations, lafmaliyetPush: true, deneme: false };
+    await route.fulfill({ response: res, json });
+  };
+  await page.route('**/api/bootstrap', acilis);
+  await page.route('**/api/sync/lafmaliyet/stok/malzemeler', (route) => route.fulfill({ json: MALZEME_ORNEK }));
+  await page.route('**/api/sync/lafmaliyet/stok/girisler', (route) => route.fulfill({ json: { girisler: [] } }));
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await settle(page);
+    for (const m of MALZEME_ORNEK.items) {
+      await page.getByRole('searchbox', { name: 'Malzeme ara' }).fill(m.name.slice(0, 9), { timeout: 8000 });
+      await page.getByRole('button', { name: new RegExp(`^${m.name.slice(0, 9)}`) }).click({ timeout: 5000 });
+      await page.getByRole('spinbutton', { name: `${m.name} miktarı` }).or(page.getByRole('textbox', { name: `${m.name} miktarı` })).fill('2', { timeout: 5000 });
+    }
+    const uyari = page.getByText('Bu gün bu malzemenin fatura kalemi deftere girdi', { exact: true });
+    await uyari.first().waitFor({ timeout: 5000 });
+    if ((await uyari.count()) !== 1) throw new Error('uyarı yalnız fatura kalemi olan satırda olmalı');
+    if (await page.getByRole('button', { name: 'Panele yaz', exact: true }).isDisabled()) throw new Error('uyarı "Panele yaz"ı kapattı');
+    await uyari.scrollIntoViewIfNeeded();
+  } finally {
+    await page.unroute('**/api/bootstrap');
+    await page.unroute('**/api/sync/lafmaliyet/stok/malzemeler');
+    await page.unroute('**/api/sync/lafmaliyet/stok/girisler');
+  }
+});
+
 const kasaBilgisayari = state('/yonetim/ayarlar', 'kasa-bilgisayari', async (page) => {
   await page.route('**/api/admin/kasa-bilgisayari', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: KASA_BILGISAYARI_ORNEK }) : route.abort()));
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -1009,6 +1055,7 @@ const ROUTES = {
     '/yonetim/hata-kaydi',
     // Mal girişi menülerde yalnız Asil yönetim paneline bağlı kasada; taramanın sunucusunda bağlantı yok: "bağlı değil" notu
     '/yonetim/mal-girisi',
+    malGirisiFaturaUyarisi,
     // Stok (KP-16a) yalnız mağaza kasasında: kafe kasasında menüde yok, adresle açılmaz, ana ekrana döner (LANDS). Mağazada
     // liste, okuyucuyla arama ve hareket geçmişi e2e/perakende.mjs'te gezilir
     '/yonetim/stok',
