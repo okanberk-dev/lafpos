@@ -18,7 +18,8 @@ import { auditForViewer } from '../delivery/commission';
 import { PRE_ACCEPTED_TTL_MS, platformSettings } from '../delivery/service';
 import { kasaProfili } from '../lib/profil';
 import { trainingMode } from '../lib/settings';
-import { addonCostOf, addonSiteIds, costMap, costsAt } from '../sync/lafmaliyet';
+import { addonCostOf, addonSiteIds, costsAt } from '../sync/lafmaliyet';
+import { birimMaliyet, maliyetler } from '../sync/maliyetler';
 import { satirAdlari } from './cesit-adi';
 import { deviceReceipts, onlineCounted } from './days';
 import { historyFor, type HistoryIn } from './gecmis';
@@ -393,7 +394,7 @@ export function productReport(range: Range, withCost: boolean, opts: { history?:
   const totals = new Map(ds.orders.map((o) => [o.id, totalsOf(o)]));
   const products = new Map(db.select().from(schema.products).all().map((p) => [p.id, p]));
   const categories = new Map(db.select().from(schema.categories).all().map((c) => [c.id, c]));
-  const costs = withCost ? costMap() : {};
+  const costs = withCost ? maliyetler() : null;
   // Eklerin (şurup, ekstra shot, alternatif süt) kimlikleri gün sonunun kuralıyla: ciroları ana ürünün satırında, reçete
   // maliyetleri de oraya eklenir (lafmaliyet ekleri ayrı ürün sayar, kendi maliyetiyle)
   const addonIds = withCost ? addonSiteIds() : null;
@@ -430,12 +431,12 @@ export function productReport(range: Range, withCost: boolean, opts: { history?:
       const net = totals.get(i.orderId)?.lineNet[i.id] ?? 0;
       row.revenue += net;
       row.revenueNet += netOfKdv(net, i.kdvRate);
-      if (withCost && row.cost != null) {
-        const unit = p?.siteMenuId ? costs[`${p.siteMenuId}:${i.size === 'L' ? 'L' : 'M'}`] : undefined;
+      if (costs && row.cost != null) {
+        const unit = birimMaliyet(p, i.size, costs);
         if (unit == null) row.cost = null;
         else {
           // Eklerin maliyeti: bilinmeyen ek 0 sayılır, satır "maliyet eksik" işaretlenir (ana ürünün maliyeti bilinir)
-          const addons = addonCostOf(i, costs, addonIds!);
+          const addons = addonCostOf(i, costs.site, addonIds!);
           row.cost += unit * i.qty + addons.cost;
           if (addons.partial) row.costPartial = true;
         }

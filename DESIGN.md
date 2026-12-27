@@ -689,7 +689,8 @@ görünüm"de 32). Kurumsal 6 px yüzey (4 Kasım 2026) kalktı: yönetim ve rap
   ve Asil paneli, Ağ ve uzaktan erişim (yerel adres ve Tailscale karekodu), Ayarlar, Denetim kaydı (zaman çizelgesi),
   Raporlar (dönem segmenti, Karşılaştır seçimi, rapor sekmeleri, önceki dönemle KPI şeridi; kıyas açıkken tablolar dönem,
   kıyas dönemi ve fark sütunlarıyla), Mal girişi (yalnız Asil yönetim paneline bağlı
-  kasada: malzeme arama, satır başına miktar ve birim, ana eylem "Panele yaz"; altta Son girişler durum rozetiyle).
+  kasada: malzeme arama, satır başına miktar ve birim, o gün fatura kalemi girmiş malzemenin satırı altında uyarı kutusu, ana
+  eylem "Panele yaz"; altta Son girişler durum rozetiyle).
 
 ### AsilPOS'un eklemeleri (Innex ve Area Board kitine göre)
 

@@ -1221,11 +1221,27 @@ reddetmez.
 ### 4.1 Ürün maliyetleri (lafmaliyet → AsilPOS)
 
 ```
-GET {LAFMALIYET_URL}/api/panel/pos/urunler[?sube=<şube>]     (imzalı, aynı anahtar; şube belliyse sorguda, §4c)
+GET {LAFMALIYET_URL}/api/panel/pos/urunler?[sube=<şube>&]v=2     (imzalı, aynı anahtar; şube belliyse sorguda, §4c)
 { "version": 1, "now": "…", "items": [
-  { "siteMenuId": "mnu-0003", "slot": "M", "name": "Latte", "size": "M", "costMinor": 4210, "active": true }
+  { "siteMenuId": "mnu-0003", "slot": "M", "name": "Latte", "size": "M", "costMinor": 4210, "active": true, "id": "12" },
+  { "id": "184", "slot": "M", "name": "Vişneli Soda", "size": "Tek", "costMinor": 1840, "active": true },
+  { "id": "201", "slot": "L", "name": "Buzlu Ihlamur", "size": "L", "costMinor": 2650, "active": true }
 ] }
 ```
+
+**Konuşulan seviye (`v`, 27 Aralık 2026).** Kasa sorguda `v=2` der: "`siteMenuId`'siz satırı `id` ile okurum". Kurulu eski kasa
+böyle tek bir satırda listenin tamamını reddeder; bu yüzden panel yeni satırları **yalnız `v` 2 ve üstüyse** gönderir. `v`
+yoksa ya da okunamıyorsa seviye 1'dir ve gövde bayt bayt eskisidir; bilinmeyen seviye 400 değildir. Yanıtın `version`'ı
+iki seviyede de 1 kalır. Sorgu imzaya girer (vektör `tests/signature.test.ts`'te, panelin testinde aynısı). Eski panel
+yalnız `sube`'yi okur, `v` sorgusu onu etkilemez.
+
+- **Siteye bağlı satır** (`siteMenuId` dolu): bugünkü satır, listenin başında; `id`'si okunmaz.
+- **Siteye bağlı olmayan satır** (`siteMenuId` alanı yok): `id` panelin satış kalemi kimliğidir (menü ucunun `items[].id`'si,
+  kasada `products.ext_id`), `slot` satırın **kendi boyu**: `L` → `L`, `M` ve tek boy → `M`. Panelde yalnız L boyu olan ürün
+  `L` gelir (gün sonunun kuralı; menü ucu onu tek fiyat olarak M'ye taşır). `costMinor` ötekiyle aynı.
+- Panel yeni satırları yalnız para birimi ana birim olan kafe şubesine gönderir: reçete maliyeti Türk lirasıdır, yurt dışı
+  şubesinde aynı kimlik numarası kendi parası gibi görünürdü. Kapı paneldedir, kasa profiline bakmaz (`PROFIL_SEVIYESI`
+  değişmedi).
 
 `costMinor`: reçeteden birim maliyet, kuruş, KDV hariç. AsilPOS bunu yalnız `rapor.maliyet` yetkisi olanlara
 gösterir (patron panelinde ve Raporlar › Ürünler'de brüt kâr, Yönetim › Ürünler'de marj). Başka alan gitmez.
@@ -1238,12 +1254,31 @@ Maliyetin son çekim tarihi ve çekim hatası da yalnız bu yetkiye gider: `GET 
 bakış, menü sayacı; giriş yapan herkes okur) `costsAt` ve `costsError`'u başkasına göndermez, Site ve lafmaliyet'teki
 maliyet bölümü ve "Maliyetleri çek" (`senkron.yonet` **ve** `rapor.maliyet`) yalnız ona görünür.
 
-- **Doğrulama:** gövde Zod ile okunur (`version: 1`, `items[]`: `siteMenuId`, `slot` `M`/`L`, `costMinor` ≥ 0).
-  Bozuk gövdede ya da HTTP hatasında önceki maliyetler olduğu gibi kalır, istek 502 `lafmaliyet_costs` döner ve
-  hata Yönetim › Site ve lafmaliyet'te görünür.
-- **0 = bilinmiyor:** reçetesi olmayan ürün 0 gelir; saklanmaz, kâr "maliyet yok" görünür.
-- **`products.cost` önbellektir:** tek boy ve M maliyeti ürünün alanına gösterim için yazılır; haritada olmayan site
-  ürünününki boşalır (eski rakam kalmasın). Hesabın sahibi lafmaliyet'tir.
+- **Doğrulama:** gövdenin dışı katıdır (200, `version: 1`, `items` en çok 10.000 satırlık dizi), satırlar **tek tek** okunur
+  (`server/sync/maliyetler.ts` `maliyetSatiri`): `slot` `M`/`L`, `costMinor` ≥ 0 ve `siteMenuId` (1-64 harf) ya da, o yoksa,
+  geçerli `id`. Bozuk satır yalnız kendi maliyetini kaybeder; günlüğe yalnız sayısı yazılır, "Maliyetleri çek"in yanıtında
+  `atlanan` olur (`{ "count": 5, "known": 4, "atlanan": 1 }`; atlanan yoksa alan yok). Dolu listede **hiç** geçerli satır
+  yoksa biçim değişmiş demektir: bozuk gövde sayılır. Bozuk gövdede ya da HTTP hatasında önceki maliyetler (iki türü de)
+  olduğu gibi kalır, istek 502 `lafmaliyet_costs` döner ve hata Yönetim › Site ve lafmaliyet'te görünür.
+- **0 = bilinmiyor:** reçetesi olmayan ürün 0 gelir; saklanmaz, kâr "maliyet yok" görünür. Tek istisna: Orta'sı 0, Büyük'ünün
+  maliyeti belli panel ürününün Orta'sı `panel`'de 0 durur; boysuz satışı Büyük'ün maliyetini almaz, "maliyet yok" kalır.
+- **Saklama ve eşleme:** `sync_state` › `lafmaliyet.costs`: `map` (`<siteMenuId>:<M|L>`, eskisi gibi) ve yanında `panel`
+  (`<id>:<M|L>`; başarılı her çekim yazar, boşsa `{}`). Satılan kalemin maliyetini tek işlev bulur (`birimMaliyet`): siteye
+  bağlı ürün yalnız `map`'ten (panel kimliğine düşmez); siteye bağlı olmayan panel ürünü `panel`'den satılan boyuyla, tek
+  boyda (`TEK`) M, listede M satırı hiç yoksa L; kasada açılmış ürün ve mağaza ürünü (`r<numara>`) bilinmez. Ekler yalnız `map`'ten.
+- **`products.cost` önbellektir:** tek boy ve M maliyeti siteye bağlı ürünün alanına gösterim için yazılır; haritada olmayan site
+  ürünününki boşalır (eski rakam kalmasın). Siteye bağlı olmayan panel ürününe **yazılmaz**, ürün listesi kurulurken
+  `panel`'den bulunur: önceki sürüm bu sütunu yalnız siteye bağlı üründe tazeler, dönüşte eski rakam kalırdı. Hesabın
+  sahibi lafmaliyet'tir.
+- **Geçmiş satışlar:** kasada dondurulmuş maliyet yoktur, Raporlar her dönemi son çekilen maliyetle hesaplar (siteye bağlı
+  üründe de böyle). İlk çekimden sonra bu ürünlerin geçmiş satırları da "maliyet yok"tan rakama döner; satış, fiş ve gün
+  sonu değişmez. Bilinen iki sınır: panelde yalnız Büyük'ü olan ürüne sonradan Orta eklenirse eski boysuz satışları Orta'nın
+  maliyetiyle görünür (kasa satışta boyu yazmamıştır); panel ürünü sonradan, kasada zaten satılan bir site ürününe bağlanırsa
+  menüden kalkan panel ürününün eski satışları yeniden "maliyet yok" olur.
+- **Sürüm uyumu:** önceki sürüm (GERİ1 dönüşü) yalnız `map`'i okur, `v` göndermez ve eski listeyi alır; ilk çekimi `panel`'i
+  düşürür. Yeniden yükselince ilk çekime dek bu ürünler "maliyet yok". Göç yok.
+- **Şube değişince** (§4c) `panel` boşalır, sonraki çekime dek bilinmez: satış kalemi kimlikleri şubelerde ortaktır, para
+  birimi olmayabilir.
 - **Sıklık:** her gün sonunda (kasadan ya da otomatik gün sonu) maliyetler o iş gününde (05:00 kuralı) çekilmediyse
   bir kez çekilir; kapanış saati bir öncekinden erken olsa da her gün yenilenir. Ayrıca Yönetim › Site ve lafmaliyet ›
   "Maliyetleri çek". Hata gün sonunu bozmaz, sonraki gün sonu yeniden dener. Son çekim 7 günden eskiyse Raporlar ›
@@ -2013,6 +2048,28 @@ panelin stok defterine yazar. Sözleşme panelin `docs/ASILPOS.md` › "Kasadan 
   ("Listeyi yenile" en sık 15 sn). Fiyat ve tutar taşımaz; kasada `sync_state` › `stok.malzemeler`'de saklanır: internet
   yokken ekran saklanan listeyle açılır. `faturali: true` ise "Bu şubede mal girişi faturayla yapılır" uyarısı (giriş
   kapanmaz). Panel ucu yoksa (404) ekran notu gösterir.
+- **Fatura kalemi uyarısı (`v=2`):** liste isteği sorguda `v=2` der; panel aynı yanıtın sonuna, kasadan kabul ettiği iki gün
+  (bugün ve dün) için hangi malzemenin fatura kaleminin stok defterine girdiğini ekler:
+  `"faturaKalemleri": [{ "gun": "2026-12-27", "malzemeler": [57] }, { "gun": "2026-12-26", "malzemeler": [] }]`. Kural ve
+  veri panelin kendi mal girişi formununkidir. Yalnız gün ve listede zaten olan malzeme kimlikleri: miktar, tutar, tedarikçi,
+  fatura numarası, kalem sayısı ya da stok rakamı **yok**. Boş liste "o gün yok", alanın olmaması "bilinmiyor" (eski
+  panel, panel o an okuyamadı) demektir. Yeni istek yoktur; yanıtın `version`'ı 1 kalır.
+  - *Kasada okunuşu hoşgörülüdür:* dizi olmayan alan yok sayılır, bozuk gün ve bozuk kimlik düşer (en çok 7 gün, günde 5.000
+    kimlik); alanın hiçbir değeri listeyi düşürmez. `stok.malzemeler`'de öteki alanların yanında saklanır, alansız yanıt siler.
+  - *Ekrana giden:* `GET /api/sync/lafmaliyet/stok/malzemeler` (yalnız `stok.yonet`) `faturaKalemleri`'ni değil, girişin o an
+    yazılacağı günü verir: `"faturaUyarisi": { "gun": "2026-12-27", "malzemeler": [57] }`. Gün girişinkiyle aynı işlevden
+    (`girisGunu`: açık gün dünse dün) ve her yanıtta, saklanan listeden de yeniden bulunur; o gün listede yoksa alan yoktur.
+  - *Ekran:* malzeme seçilince, miktar yazılmadan, satırın altında "Bu gün bu malzemenin fatura kalemi deftere girdi / Giriş 27
+    Aralık gününe yazılır. Faturalı malı yeniden girmeyin, iki kez sayılır". Hiçbir düğmeyi kapatmaz, soru sormaz; girişle
+    gönderilmez, saklanmaz, denetim kaydına yazılmaz: giriş uyarısız girişle bayt bayt aynıdır (panel bilinmeyen alana 400
+    der). `faturali` uyarısından bağımsızdır.
+  - *Gün değişince:* ekran açıkken gün kapanır ya da açılırsa, 05:00 geçerse ve ekrana dönülünce uyarı yeni güne geçer:
+    `GET /api/sync/lafmaliyet/stok/fatura-uyarisi` (yalnız `stok.yonet`; `{ "faturaUyarisi": … }` ya da `{}`) yalnız kasada saklanan
+    listeden okur, panele istek gitmez.
+  - *Sınırı:* ekran açılınca liste en çok 5 dakikalıktır (her açılış kasanın sunucusuna sorar, o da eskiyse panele). Açık bırakılan
+    ekran listeyi kendiliğinden yenilemez: saatler sonra da açılıştaki listeyledir, o arada gelen fatura ekran yeniden açılınca ya da
+    "Listeyi yenile" ile görünür. Listenin yaşı kartın başlığının altında yazar. Kuyrukta bekleyen girişten sonra gelen fatura
+    için uyarı yok (panelde de).
 - **Giriş:** imzalı `POST /api/panel/pos/stok/giris?sube=`; gövde `sube`, `gun`, `anahtar`, `kisi` (girenin görünen adı,
   en çok 60), `kalemler` (malzeme, miktar, panelin verdiği birim ve çarpan çifti), isteğe bağlı `tedarikci` ve `not`.
   **Tutar yok.** Kalemler kasada saklanan listeyle denetlenir (422). `gun`: açık gün bugünün ya da dünün iş günüyse onun
@@ -2029,10 +2086,17 @@ panelin stok defterine yazar. Sözleşme panelin `docs/ASILPOS.md` › "Kasadan 
   basışı kasada da yeni kayıt açmaz. "Şimdi dene" bekleyenleri hemen gönderir.
 - **Eski sürüm uyumu:** gün sonu ve site gönderenleri kayıtları hedefe göre seçer; eski sürüm (GERİ1 dönüşü) bu hedefi
   okumaz, kayıt dokunulmadan bekler. Göç yok. Eski panel bu uçları bilmez: liste 404, giriş saatte bir yeniden denenir.
+  `v`'yi bilmeyen panel onu okumaz: liste bugünkü gibi, uyarı yok. Eski kasa saklanan `faturaKalemleri`'ni okumaz, ilk
+  çekiminde düşürür.
+- **Mağaza kasası:** bu ekran ve uçları mağazada kapalıdır (`malGirisi` kapısı) ve panel perakende şubesine 409
+  `perakende_sube` der. Mağazanın mal kabulü panelin stok belgesidir (§4l), kasadan okutulan da; faturalar mağaza stoğuna
+  girmez, orada çift sayım yoktur.
 - **Kişisel veri ve günlük:** panele kişi olarak yalnız girenin görünen adı gider. Sunucu günlüğüne yalnız gün, kalem
   sayısı ve sonuç; denetim kaydına kişi, gün ve kalem sayısı (`stok.giris`). Gönderilmiş girişler 60 gün listede kalır.
 - **Testler:** `tests/stok-girisi.test.ts` (sahte panel: imza, gövdenin alanları ve tutarsızlığı, aynı anahtar, ağ
-  kesikken kuyruk ve tekrar, kalıcı ret, yetki, gün sonu kutusundan ayrılık, kurulum modu).
+  kesikken kuyruk ve tekrar, kalıcı ret, yetki, gün sonu kutusundan ayrılık, kurulum modu); `tests/stok-girisi-fatura-uyarisi.test.ts`
+  (seviye ve imza, girişin günü, bozuk alan, panel kapalıyken, yetki, girişin değişmediği, önceki sürüm); tarayıcıda `e2e/run.mjs`
+  taraması ve `e2e/dil.mjs` (sahte kafe paneli: iki dil, günün değişmesi, ekranın yeniden açılması).
 
 ## 4b. Şube kurulumu: lafmaliyet (ladmin) → AsilPOS (26 Kasım 2026)
 
@@ -4501,7 +4565,8 @@ biçimindedir (seviye 3 alanları dahil); farkları:
 | ladmin bağlantı sorusu (§4b; Uzaktan ve site anahtarları, paket servis anahtarları, kasanın raporu, mağaza kasasında stok işareti §4l) | 10 dk (açılıştan 45 sn sonra ilki); Yönetim › Bağlantı bilgileri › "Panelden şimdi al" ile elle, en sık 30 sn; şube seçilmemiş ya da lafmaliyet bağlantısı olmayan kasada hiç. Paket servis bağlantı sınaması yeni düzenli istek değildir: platforma tek istek, yalnız değer değişince, "Panelden şimdi al"da ve sonuç `ag` iken bu turla birlikte | yok (panelin kendi veritabanı) |
 | Asil yönetim panelinin menü ucu (§4e, §4f) | şubenin kipi `site` iken ve panel bağlantısı yokken **hiç**; "Menüyü panelden almayı dene" ve "Menüyü tamamen panelden al" elle, basış başına bir koşulsuz çekim (geçiş raporunun özeti rapor ucuna bir POST); `karma` ve `panel` kipinde kendi zamanlayıcısı yok: bağlantı sorusunun yanıtındaki menü işareti kasanın uyguladığından farklıysa, sitenin sürüm sinyalindeki `panel` işareti değişince ya da Uzaktan itmesinin yanıtındaki `menu` işareti yeni olunca (işaret başına bir kez, koşullu `If-None-Match`; aynı değişikliği getiren iki tetik tek çekim), gün açılınca, kasa yeniden başlayınca ve şubenin fiyat anında birer kez; istekler arası en az 60 sn; gün kapalıyken hiç; 429'da `Retry-After` kadar, 404'te bir saat beklenir | yok (panelin kendi veritabanı) |
 | lafmaliyet günlük itme | gün sonunda bir kez (+ düzeltme, + elle "Geçmiş günleri gönder"); eğitim günü hiç; şube seçilmemiş kasada hiç (gün bekler, §4c); `wrong_branch` ve `currency_mismatch` alan gün günde bir (şube ya da anahtar değişince hemen; `currency_mismatch` ayrıca var olan bağlantı sorusunun profili şubenin birimini gövdeninkine çevirince bir kez hemen); `currency_not_ready` alan gün öteki geçici hatalar gibi üstel beklemeyle (`Retry-After` taban, en çok 6 saatte bir). KP-8 yeni istek eklemedi | yok (lafmaliyet'in kendi veritabanı) |
-| lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle | yok |
+| lafmaliyet maliyet okuma | her gün sonunda bir kez (o iş gününde çekilmediyse); + elle. Siteye bağlı olmayan ürünler aynı istekte (`v=2`, §4.1) | yok |
+| lafmaliyet malzeme listesi (§4.14) | yalnız Yönetim › Mal girişi açılınca (tembel), en sık 5 dakikada bir; "Listeyi yenile" en sık 15 saniyede bir; fatura kalemi uyarısı aynı istekte (`v=2`); kendiliğinden hiç; bağlantı yoksa hiç | yok |
 | lafmaliyet ModPOS dönemi okuma (§4.5) | iş günü başına bir kez (05:00'ten ya da açılıştan sonraki ilk tur); + elle; ikisi de en sık 5 dk; bağlantı yoksa hiç | yok |
 | lafmaliyet devir okuma (§4.6) | yalnız Kasa ekranı gün kapalıyken sorunca (tembel), en sık 5 dakikada bir; gün açıkken, bugünün günü kapandıktan sonra (gece), devrin günü yokken ya da günün gönderilmemiş kaydı varken hiç; bağlantı yoksa hiç | yok |
 | lafmaliyet gider kategorileri (§4.7) | yalnız harcama penceresi açılınca (tembel), gün açıkken, en sık 5 dakikada bir; bağlantı yoksa hiç | yok |
