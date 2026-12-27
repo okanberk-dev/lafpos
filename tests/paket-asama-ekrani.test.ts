@@ -128,7 +128,9 @@ const ciz = (qc: QueryClient, el: ReactNode, path = '/siparisler') =>
   renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(MemoryRouter, { initialEntries: [path] }, el)))
     .replaceAll('&quot;', '"')
     .replaceAll('&#x27;', "'");
-const dugmeler = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim());
+/** Çizilen parçanın yazısı: etiketler boşluk olur */
+const yazisi = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const dugmeler = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map((m) => yazisi(m[1]!));
 /** Görünen metin ve erişilebilir adlar; verideki adlar çıkarılır */
 const turkceKalan = (html: string) =>
   [...html.matchAll(/(?:aria-label|title|placeholder)="([^"]*)"/g)]
@@ -183,7 +185,7 @@ describe('Siparişler: paketin kartında', () => {
     for (const s of ['Trendyol Go', 'K7PM', 'Mert Kaya', 'Adisyon kapandı', RET]) expect(html, s).toContain(s);
     expect(dugmeler(html)).toContain('Yeniden dene');
     expect(html).not.toContain('Açık paket ya da gel-al siparişi yok');
-    expect(html.match(/<button[^>]*role="tab"[^>]*aria-selected="true".*?<\/button>/s)![0].replace(/<[^>]+>/g, '')).toBe('Paket ve gel-al1');
+    expect(yazisi(html.match(/<button[^>]*role="tab"[^>]*aria-selected="true".*?<\/button>/s)![0])).toBe('Paket ve gel-al 1');
     // Adisyonu açık olan kendi kartında: bir kez
     expect((await siparisler(['paket.yonet'], [acikSiparis()], [kayit()])).split(RET)).toHaveLength(2);
     const eski = await siparisler(['paket.yonet'], [], [kayit({ receivedAt: Date.now() - 13 * 3600_000 })]);
