@@ -205,10 +205,13 @@ function KafeAdisyon() {
   // Yansıtılan ekran bu sayfanın tercihi: İşlemler › Müşteri ekranı'ndan açılan ekran bu adisyonda başlar
   useCustomerDisplay(boot, order, pending, displayLabel, displayCode);
   // Gün sonu penceresinin açık adisyon listesinden açıldı (Kasa › Gün sonu (Z)): dönüş oraya, pencere kaldığı yerden
-  const fromDayClose = (useLocation().state as { from?: unknown } | null)?.from === 'gunsonu';
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  const fromDayClose = from === 'gunsonu';
+  // Yönetim › Yazarkasa POS'un "cihazda sonucu beklenen hesaplar"ından açıldı: dönüş oraya
+  const fromOkc = from === 'yazarkasa';
   // Menüde geldiği ekran etkin görünür (rayda ve alt sekmede): masa adisyonu Masalar, self modda tezgâh satışı Tezgâh
   // satışı, gerisi Siparişler; gün sonundan gelende Kasa
-  useSetNavOrigin(order ? (fromDayClose ? '/kasa' : order.tableId ? '/masalar' : order.type === 'tezgah' && isCounterFirst(mode) ? '/satis' : '/siparisler') : null);
+  useSetNavOrigin(order ? (fromDayClose ? '/kasa' : fromOkc ? '/yonetim' : order.tableId ? '/masalar' : order.type === 'tezgah' && isCounterFirst(mode) ? '/satis' : '/siparisler') : null);
   const me = useAuth((s) => s.me);
   const hasItems = !!order?.items.some((i) => !i.voided);
   // Kalemsiz, ödemesiz açık adisyon (masa açıldı, sipariş yok; boş tezgâh satışı): eylem şeridi aşağıda. Çalışan oda
@@ -246,7 +249,7 @@ function KafeAdisyon() {
   const isOnline = order.source === 'laffogato';
   const editable = !REMOTE && isOpen && !isOnline && can('siparis.al');
   const due = order.total - order.paid;
-  const backPath = fromDayClose ? '/kasa?gunsonu=1' : order.tableId ? '/masalar' : '/siparisler';
+  const backPath = fromDayClose ? '/kasa?gunsonu=1' : fromOkc ? '/yonetim/yazarkasa' : order.tableId ? '/masalar' : '/siparisler';
   // Başlıkta en önemli bilgi: masa, yoksa numaratör (siparişin gideceği masa), yoksa tip ve ad; tip künye satırına iner
   const title =
     order.tableName ??
@@ -331,8 +334,8 @@ function KafeAdisyon() {
   // Tezgâhta tek ekran: "Öde" kalemleri ödeme bekleyen olarak yazar ve ödemeyi açar; ödeme alınınca kalemler kendiliğinden
   // bara gider, satış kapanınca ekran yeni satışa hazırdır ("Bara gönder" hemen gönderir)
   const counter = order.type === 'tezgah' && !isOnline;
-  // Kapanınca tezgâhta yeni satış açılır; gün sonu listesinden açılan adisyon gün sonuna döner
-  const saleAfterClose = counter && !fromDayClose;
+  // Kapanınca tezgâhta yeni satış açılır; gün sonu ve yazarkasa listesinden açılan adisyon geldiği yere döner
+  const saleAfterClose = counter && !fromDayClose && !fromOkc;
   const holdOnPay = holdsUntilPaid(order);
   // Yarı self servis: tezgâh satışında gönderimden önce masa no / numaratör (bar fişine numara yerine o yazılır)
   const numaratorOn = asksNumarator(mode) && counter;
@@ -578,7 +581,7 @@ function KafeAdisyon() {
   };
   const backButton = (
     <Button size="lg" block icon={<ArrowLeft className="size-4" />} onClick={() => navigate(backPath)}>
-      {fromDayClose ? t('siparis.gunSonunaDon') : order.tableId ? t('siparis.masalaraDon') : t('siparis.sipariseDon')}
+      {fromDayClose ? t('siparis.gunSonunaDon') : fromOkc ? t('siparis.yazarkasayaDon') : order.tableId ? t('siparis.masalaraDon') : t('siparis.sipariseDon')}
     </Button>
   );
   // Gönderilmemişleri silmek: kare çöp kutusu (geri alınabilir); birincil düğme satırın kalanını alır
@@ -942,7 +945,7 @@ function KafeAdisyon() {
         open={dialog === 'odeme'}
         onClose={() => setDialog(null)}
         act={act}
-        doneLabel={fromDayClose ? t('siparis.gunSonunaDon') : undefined}
+        doneLabel={fromDayClose ? t('siparis.gunSonunaDon') : fromOkc ? t('siparis.yazarkasayaDon') : undefined}
         onDone={(closed, opts) => {
           setDialog(null);
           if (closed) {

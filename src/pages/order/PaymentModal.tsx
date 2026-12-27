@@ -696,7 +696,7 @@ export function PaymentModal({
 
   const footer = devicePending ? (
     <p role="status" className="py-2 text-center text-sm font-medium text-ink-2">
-      {tt('odeme.cihazBekliyor')}
+      {tt(okc.pending?.gonderim ? 'odeme.cihazaGitmedi' : 'odeme.cihazBekliyor')}
     </p>
   ) : (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">

@@ -9,6 +9,7 @@ import { useAuth, useCan } from '@/lib/auth';
 import { useBankEodSlip, useDeviceCopies } from '@/lib/after-payment';
 import { useBoot } from '@/lib/boot';
 import { useBuildWatch, useRemoteBuildWatch } from '@/lib/buildWatch';
+import { usePavoAdresBildirimi } from '@/lib/okc-adres';
 import { useOutbox } from '@/lib/outbox';
 import { cn } from '@/lib/cn';
 import { DEMO } from '@/lib/demo';
@@ -102,6 +103,7 @@ export function AppShell({ children, notice }: { children: ReactNode; notice?: R
   // bağlantı yeniden kurulunca sunucuda bekleyenler basılır
   useDeviceCopies(boot);
   useBankEodSlip(boot);
+  usePavoAdresBildirimi();
   const can = useCan();
   const me = useAuth((s) => s.me)!;
   const [finishing, setFinishing] = useState(false);

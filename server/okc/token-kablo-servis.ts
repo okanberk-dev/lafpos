@@ -7,7 +7,7 @@ import { type AllSettings, getSettings, getSyncState, setSyncState, updateSettin
 import { fisYazicisi } from '../services/fis-yazicisi';
 import { getOpenDay } from '../services/orders';
 import { fromTokenxSale } from './providers/tokenx';
-import { pavoProvider } from './providers/pavo';
+import { pavoEslesmeli, pavoProvider } from './providers/pavo';
 import { applyResult, findPavoDevices, pairDevice, rememberPavoMediators, setPavoDevice } from './service';
 import { join } from 'node:path';
 import { env } from '../env';
@@ -407,7 +407,7 @@ async function pavoDevice(actor: Actor, st: Steps, s: AllSettings, input: { seri
     }))
   )
     return false;
-  if (!(await st.step('eslestir', async () => ((pavoProvider.status() as { paired?: boolean }).paired ? false : (await pairDevice(actor), 'Eşleştirildi')))))
+  if (!(await st.step('eslestir', async () => ((await pavoEslesmeli()) ? (await pairDevice(actor), 'Eşleştirildi') : false))))
     return false;
   return st.step('dene', async () => {
     const out = (await pavoProvider.test!()) as { ping: { ok: boolean; message: string | null }; paired: boolean; pairingHint: string | null; mediators: { id: number | null; name: string | null }[] };

@@ -1,5 +1,6 @@
 import { PAVO_KDV_ORANLARI } from '@shared/okc-kisim';
 import { parseTL } from '@shared/money';
+import type { PavoCihazAramasi } from '@shared/types';
 import type { MethodKind } from '../basket';
 import { describe, PAIRING_LOST_MESSAGE, pairingLost, PAVO_EOD, PavoClient, PavoError, type PavoResponse, type PavoSale, type PavoSaleItem, type PavoStore } from '../pavo';
 import type { DocKind, FiscalBasket, FiscalPayment, FiscalProvider, FiscalResult, PendingReceipt, PollOutcome } from './types';
@@ -94,6 +95,22 @@ function ensureFingerprint(): string {
   return fp;
 }
 
+/**
+ * Cihazı ağda arayan bölüm (`pavo-takip.ts`, `service.ts` yükler): istemci cihaza ulaşamadığını ve yanıt aldığını ona
+ * söyler, gönderim süren aramayı bekler. Bağlanmadıysa (sağlayıcı testlerde tek başına yüklenir) arama yok
+ */
+export interface PavoTakip {
+  ulasamadi(): void;
+  yanitladi(): void;
+  suruyor(): boolean;
+  /** Süren aramanın sonucu; `ms` içinde bitmezse `suruyor`, arama yoksa null */
+  bekle(ms: number): Promise<PavoCihazAramasi['sonuc'] | 'suruyor'>;
+}
+let takip: PavoTakip | null = null;
+export function usePavoTakip(t: PavoTakip) {
+  takip = t;
+}
+
 let client: PavoClient | null | undefined;
 let clientSource: PavoSource | null = null;
 export function pavo(): PavoClient | null {
@@ -103,6 +120,12 @@ export function pavo(): PavoClient | null {
     const fromFile = panel ? null : PavoClient.configFromEnv(process.env);
     const cfg = panel ? { url: panel.url, serial: panel.serial, fingerprint } : fromFile ? { ...fromFile, fingerprint } : null;
     client = cfg ? new PavoClient(cfg, store) : null;
+    if (client) {
+      // Yalnız geçerli istemci: adres değiştikten sonra eski adresten düşen istek cihazı yeniden aratmaz
+      const c = client;
+      c.ulasamadi = () => void (client === c && takip?.ulasamadi());
+      c.yanitladi = () => void (client === c && takip?.yanitladi());
+    }
     clientSource = cfg ? (panel ? 'panel' : 'dosya') : null;
   }
   return client;
@@ -460,11 +483,13 @@ export function eodAfter(device: Pick<PavoEodSummary, 'batchNo' | 'deviceDateTim
  * Bekleme süreleri (testler kısaltır). `sendWaitMs`: gönderimin ilk saniyeleri beklenir, cihaz satışı hemen
  * reddederse (KDV grubu, eşleştirme) kasiyer görür · `askEveryMs`: cihaz tek istek işler, sonuç sorgusu bekleyen
  * sepet başına en sık bu aralıkla · `failConfirmMs`: sonuç sorgusu "başarısız" derse satış ancak bu kadar sonraki bir
- * sorguda da aynı kod gelince cihazdan düşmüş sayılır (tek okuma isteğin reddi olabilir, satış hakkında bir şey
- * söylemez; ask) · `eodMs`: banka gün sonunun yanıtı en çok bu kadar beklenir (bankalara bağlanır, dakikalar
- * sürebilir) · `eodCopyMs`: son gün sonunun bilgisi (doğrulama ve gün sonundan hemen önceki taban)
+ * sorguda da aynı kod gelince ve cihazın boşta olduğu görülünce (`cihazBosta`) cihazdan düşmüş sayılır (okuma isteğin
+ * reddi olabilir, satış hakkında bir şey söylemez; ask) · `eodMs`: banka gün sonunun yanıtı en çok bu kadar beklenir
+ * (bankalara bağlanır, dakikalar sürebilir) · `eodCopyMs`: son gün sonunun bilgisi (doğrulama ve gün sonundan hemen önceki taban) · `gonderEnCokMs`:
+ * kasiyer gönderimin yanıtını en çok bu kadar bekler (bağlantı 10 sn + cihazı ağda arama 10-15 sn); `sendWaitMs` satışın
+ * gövdesi gidince başlar, gitmeden kasiyere "cihazda bekliyor" denmez
  */
-export const pavoTiming = { sendWaitMs: 6_000, askEveryMs: 5_000, failConfirmMs: 15_000, eodMs: 180_000, eodCopyMs: 30_000 };
+export const pavoTiming = { sendWaitMs: 6_000, gonderEnCokMs: 24_000, askEveryMs: 5_000, failConfirmMs: 15_000, eodMs: 180_000, eodCopyMs: 30_000 };
 
 /**
  * Testler için: açıkken kasanın sorgu döngüsü (`ensurePolling`, service.ts) bekleyen sepeti yoklamaz. Sırası elle
@@ -472,6 +497,38 @@ export const pavoTiming = { sendWaitMs: 6_000, askEveryMs: 5_000, failConfirmMs:
  * yanlış sonuç veriyordu (CI, 14 Aralık 2026). Sahada hep kapalı
  */
 export const sorguDongusu = { duraklat: false };
+
+/** Kasa cihazı ağda ararken gönderim: satış gitmedi, kasiyer yeniden gönderir */
+const ARANIYOR_ILETISI = 'Kasa cihazı ağda arıyor; birkaç saniye sonra yeniden gönderin';
+
+/**
+ * Satış cihaza hiç ulaşmadı ve kasa cihazı aradı: kasiyerin göreceği ileti ne yapacağını söyler. `asil`: "Son hata"ya
+ * yazılacak neden (cihaz bulunduysa null: hata geçti). Kesin hatadır; satış kendiliğinden yeniden gitmez
+ */
+export class PavoAdresHatasi extends PavoError {
+  constructor(
+    message: string,
+    public asil: string | null,
+  ) {
+    super(message, 'ADRES', false, null, true);
+  }
+}
+
+/** Ulaşılamayan gönderimin kasiyere söyleneni: kasa cihazı arıyorsa sonucu en çok `ms` beklenir */
+async function ulasilamadi(e: PavoError, ms: number): Promise<PavoError> {
+  switch (await (takip?.bekle(ms) ?? null)) {
+    case 'bulundu':
+      return new PavoAdresHatasi('Cihazın adresi değişmiş; kasa buldu, yeniden gönderin', null);
+    case 'ayni':
+      return new PavoAdresHatasi('Cihaz yeniden yanıt veriyor; hesabı yeniden gönderin', null);
+    case 'suruyor':
+      return new PavoAdresHatasi(ARANIYOR_ILETISI, e.message);
+    case 'secim':
+      return new PavoAdresHatasi('Cihazın adresi değişmiş olabilir; yönetici Yönetim › Yazarkasa POS’ta bulunan adresi seçsin', e.message);
+    default:
+      return e;
+  }
+}
 
 /** Cihaz meşgulken verilecek ret: süren gün sonu ya da cihazın ekranındaki satış */
 export function busyMessage(c: PavoClient, then: string): string | null {
@@ -481,11 +538,22 @@ export function busyMessage(c: PavoClient, then: string): string | null {
 
 /** Satış isteğinin yanıtı (sepet kimliğiyle); sorgu döngüsü alıp işler */
 const outcomes = new Map<string, PavoResponse | PavoError>();
+/** Gönderimi süren sepetler: kasiyer yanıtı bekliyor (kasa cihazı arıyor olabilir), sonucu gönderimin kendisi söyler */
+const gonderilen = new Map<string, { gitti: boolean }>();
+/**
+ * Gönderimi süren ama satışı cihaza henüz gitmemiş sepet: ekran "ödemeyi cihazdan alın" demesin (cihazda bir şey yok).
+ * `araniyor`: bağlantı kurulamadı, kasa cihazı ağda arıyor. Satış yola çıktıysa ya da gönderim bittiyse null
+ */
+export function pavoGonderimi(receiptId: string): 'baglaniyor' | 'araniyor' | null {
+  const g = gonderilen.get(receiptId);
+  return !g || g.gitti ? null : takip?.suruyor() ? 'araniyor' : 'baglaniyor';
+}
 const lastAsked = new Map<string, number>();
 /**
  * Sonuç sorgusunun "başarısız" okumasının art arda ilk görüldüğü an ve kodu (sepet başına). Satış ancak aynı kodlu
- * okuma en az `failConfirmMs` sonraki bir sorguda da gelirse cihazdan düşmüş sayılır; arada gelen başka her okuma
- * (başka kodlu başarısız okuma da: geçici ret ardından "satış yok" iki ayrı tek okumadır) sayacı baştan başlatır
+ * okuma en az `failConfirmMs` sonraki bir sorguda da gelirse (ve cihaz boştaysa) cihazdan düşmüş sayılır; arada gelen
+ * başka her okuma (başka kodlu başarısız okuma da: geçici ret ardından "satış yok" iki ayrı tek okumadır) sayacı baştan
+ * başlatır
  */
 const failedSince = new Map<string, { since: number; code: string | null }>();
 
@@ -493,43 +561,65 @@ function cancelledResult(res: PavoResponse | null): FiscalResult {
   return { status: 'cancelled', docKind: null, zNo: null, receiptNo: null, docId: null, payments: [], raw: res };
 }
 
+/**
+ * Karşıdaki, eşleştirdiğimiz cihaz ve boşta: eşleştirme isteyen, para etkisi olmayan bir isteği (`/PaymentMediators`) hatasız
+ * yanıtlıyor. "Başarısız" okuma tek başına satışın düştüğünü söylemez: yanıtı kaybolan satış cihazın ekranında sürerken
+ * cihaz sorguyu "meşgul" diye reddedebilir, aynı sertifikalı başka bir Pavo'nun adresi yazılmışsa o "seri no tutmuyor" der.
+ * İkisinde de sepet iptal sayılsa hesap yeniden gider, kart ikinci kez çekilirdi (inceleme, 27 Aralık 2026). Reddederse
+ * cihazın sözüyle hata: sepet bekler, elle iptal yetkili onayı ister
+ */
+async function cihazBosta(c: PavoClient): Promise<void> {
+  const res = await c.paymentMediators();
+  if (!res.HasError) return;
+  const kod = res.ErrorCode == null ? null : String(res.ErrorCode);
+  throw new PavoError(pairingLost(kod) ? describe(res) : `Cihaz satışın sonucunu vermiyor; satış cihazın ekranında açık olabilir. Cihazın yanıtı: ${describe(res)}`, kod, false, res);
+}
+
 /** Sonucu sipariş no ile sorar */
-async function ask(c: PavoClient, receiptId: string, orderNo: string): Promise<PollOutcome> {
+async function ask(c: PavoClient, receiptId: string, orderNo: string, satisBitti = false): Promise<PollOutcome> {
   lastAsked.set(receiptId, Date.now());
-  const res = await c.saleResult(orderNo);
-  const reading = readSale(res);
-  if (reading.kind === 'paid' || reading.kind === 'cancelled') return { kind: 'result', result: reading.result };
-  if (reading.kind === 'failed' && pairingLost(reading.code)) {
-    // Eşleştirme bozuk (73, 74): cihaz isteği reddetti, satış hakkında bir şey söylemedi. Sepet bekler: müşteri cihazda
-    // ödemiş olabilir, iptal sayılsa yeniden gönderim kartı ikinci kez çekerdi (inceleme, 23 Kas 2026). Kasiyer
-    // eşleştirme mesajını görür ("Son hata"da "Yeniden eşleştir"); eşleşince sorgu sonucu getirir
-    failedSince.delete(receiptId);
-    throw new PavoError(reading.message, reading.code, false, res);
-  }
-  // Cihaz bu satışla meşgul değilken "satış yok / başarısız" diyorsa (kart reddedildi, satış cihazdan düştü) satış
-  // bitmiştir: sepet vazgeçildi sayılır, ödeme penceresi yeniden göndermeye hazır olur. Sahada (22 Kas 2026) kart reddinden
-  // sonra sepet "Cihazda ödeme bekleniyor"da kalıyor, kasiyer elle iptal edip yeniden gönderiyordu. Belge kesilmişse yanıt
-  // "ödendi" okunur (yukarıda); ağ hatası buraya gelmez (istek fırlatır, sepet bekler). Cihazın "satış yok" kodu
-  // bilinmiyor: tek "başarısız" okuma isteğin geçici reddi de olabilir (cihaz meşgul), satış ancak aynı kodlu okuma
-  // `failConfirmMs` sonra da gelirse düşmüş sayılır (inceleme, 23 Kas 2026). Sonuçta cihazın ham yanıtı saklanır: kod
-  // sahada öğrenilir
-  if (reading.kind === 'failed' && c.busyWith !== orderNo) {
+  for (let bosta = false; ; bosta = true) {
+    const res = await c.saleResult(orderNo);
+    const reading = readSale(res);
+    if (reading.kind === 'paid' || reading.kind === 'cancelled') return { kind: 'result', result: reading.result };
+    if (reading.kind === 'failed' && pairingLost(reading.code)) {
+      // Eşleştirme bozuk (73, 74): cihaz isteği reddetti, satış hakkında bir şey söylemedi. Sepet bekler: müşteri cihazda
+      // ödemiş olabilir, iptal sayılsa yeniden gönderim kartı ikinci kez çekerdi (inceleme, 23 Kas 2026). Kasiyer
+      // eşleştirme mesajını görür ("Son hata"da "Yeniden eşleştir"); eşleşince sorgu sonucu getirir
+      failedSince.delete(receiptId);
+      throw new PavoError(reading.message, reading.code, false, res);
+    }
+    if (reading.kind !== 'failed' || satisBitti || c.busyWith === orderNo) {
+      failedSince.delete(receiptId);
+      return { kind: 'pending', locked: false, lockedBy: null };
+    }
+    // Cihaz bu satışla meşgul değilken "satış yok / başarısız" diyorsa (kart reddedildi, satış cihazdan düştü) satış
+    // bitmiştir: sepet vazgeçildi sayılır, ödeme penceresi yeniden göndermeye hazır olur. Sahada (22 Kas 2026) kart
+    // reddinden sonra sepet "Cihazda ödeme bekleniyor"da kalıyor, kasiyer elle iptal edip yeniden gönderiyordu. Belge
+    // kesilmişse yanıt "ödendi" okunur (yukarıda); ağ hatası buraya gelmez (istek fırlatır, sepet bekler). Cihazın "satış
+    // yok" kodu bilinmiyor: tek "başarısız" okuma isteğin geçici reddi de olabilir (cihaz meşgul), satış ancak aynı kodlu
+    // okuma `failConfirmMs` sonra da gelirse, cihazın boşta olduğu görülürse ve ondan sonraki okuma da aynıysa (müşteri o
+    // arada ödemiş olabilir) düşmüş sayılır. Sonuçta cihazın ham yanıtı saklanır: kod sahada öğrenilir
     const now = Date.now();
     const prev = failedSince.get(receiptId);
     // Kod değiştiyse (ör. önce cihaz meşgul, sonra "satış yok") okumalar aynı değil: sayaç yeni koddan başlar
     const since = prev && prev.code === reading.code ? prev.since : now;
     failedSince.set(receiptId, { since, code: reading.code });
-    if (now - since >= pavoTiming.failConfirmMs) return { kind: 'result', result: cancelledResult(res) };
-    return { kind: 'pending', locked: false, lockedBy: null };
+    if (now - since < pavoTiming.failConfirmMs) return { kind: 'pending', locked: false, lockedBy: null };
+    if (bosta) return { kind: 'result', result: cancelledResult(res) };
+    // Bu arada başka satış gönderildiyse soru onun arkasında beklerdi: cihaz boşalınca sorulur
+    if (c.busyWith) return { kind: 'pending', locked: false, lockedBy: null };
+    await cihazBosta(c).catch((e: unknown) => {
+      failedSince.delete(receiptId);
+      throw e;
+    });
   }
-  failedSince.delete(receiptId);
-  return { kind: 'pending', locked: false, lockedBy: null };
 }
 
 /** Bekleyen sepetin bir sorgusu: önce gelen yanıt, yoksa (en sık `askEveryMs`'de bir) sipariş no ile sorgu */
 async function pollOnce(r: PendingReceipt): Promise<PollOutcome> {
   const c = pavo();
-  if (!c) return { kind: 'pending', locked: r.status === 'kilitli', lockedBy: null };
+  if (!c || gonderilen.has(r.id)) return { kind: 'pending', locked: r.status === 'kilitli', lockedBy: null };
   const orderNo = pavoOrderNo(r.id);
   const out = outcomes.get(r.id);
   if (out) {
@@ -549,20 +639,59 @@ async function pollOnce(r: PendingReceipt): Promise<PollOutcome> {
         // sayılmaz, sorgu eşleştirme mesajıyla hata verir ("Son hata"). Eşleşince sonuç sorgusu (ask) karar verir: kart
         // çekilmişse ödendi, değilse "satış yok" kesinleşince vazgeçildi; iptal sayılsaydı yeniden gönderim kartı
         // ikinci kez çekerdi (inceleme, 23 Kas 2026)
-        const again = await ask(c, r.id, orderNo).catch((e: unknown) => {
+        const again = await ask(c, r.id, orderNo, true).catch((e: unknown) => {
           if (e instanceof PavoError && pairingLost(e.code)) throw e;
           return null;
         });
         return again?.kind === 'result' ? again : { kind: 'result', result: cancelledResult(out) };
       }
       // Hatasız ama satış kaydı yok: sonuç sorulur
+    } else if (!out.uncertain) {
+      // Satışın gövdesi hiç gitmedi (bağlantı kurulamadı): sonuç kesin, cihaza sorulacak bir şey yok. Gönderim beklemesi
+      // dolduktan sonra gelen bu hata yutuluyor, sepet yanıtsız adreste sonsuza dek bekliyordu
+      return { kind: 'missing' };
     }
   }
   if (c.busyWith === orderNo) return { kind: 'pending', locked: true, lockedBy: 'Pavo' };
   // Gün sonu sürerken cihaz sorgu da almaz (yanıtı gün sonunu bekler): sepet bekler, gün sonu bitince sorulur
   if (c.busyWith === PAVO_EOD) return { kind: 'pending', locked: r.status === 'kilitli', lockedBy: null };
+  // Kasa cihazı ağda arıyor: eski adrese boşuna sorulmaz (cihazı 10 sn meşgul gösterir, yeni adrese geçişi bekletirdi)
+  if (takip?.suruyor()) return { kind: 'pending', locked: r.status === 'kilitli', lockedBy: null };
   if (Date.now() - (lastAsked.get(r.id) ?? 0) < pavoTiming.askEveryMs) return { kind: 'pending', locked: false, lockedBy: null };
   return ask(c, r.id, orderNo);
+}
+
+/** Satışı yollar ve ilk yanıtı bekler: gelmezse satış cihazın ekranındadır, sonucunu sorgu döngüsü işler */
+async function gonder(c: PavoClient, r: PendingReceipt): Promise<void> {
+  const son = Date.now() + pavoTiming.gonderEnCokMs;
+  let yolaCikti = () => {};
+  const gitti = new Promise<void>((res) => {
+    yolaCikti = () => {
+      const g = gonderilen.get(r.id);
+      if (g) g.gitti = true;
+      res();
+    };
+  });
+  const run = c.completeSale(pavoSale(r.basket, pavoOrderNo(r.id), process.env.npm_package_version ?? '1'), yolaCikti);
+  // Yanıt ne zaman gelirse sorgu döngüsü işler; ilk saniyelerde gelen ret kasiyere hemen hata olarak döner
+  const settled = run.then(
+    (res) => res,
+    (e: unknown) => (e instanceof PavoError ? e : new PavoError(e instanceof Error ? e.message : String(e), null, true)),
+  );
+  void settled.then((out) => outcomes.set(r.id, out));
+  const sure = (ms: number) => new Promise<null>((res) => setTimeout(() => res(null), ms).unref?.());
+  const early = await Promise.race([settled, gitti.then(() => sure(pavoTiming.sendWaitMs)), sure(pavoTiming.gonderEnCokMs)]);
+  if (early === null) return;
+  if (early instanceof PavoError) {
+    outcomes.delete(r.id);
+    // İstemci ulaşamayınca aramayı başlattı (`ulasamadi`); kasiyer sonucunu bu istekte görür, süre yetmezse olayla
+    throw early.ulasmadi ? await ulasilamadi(early, son - Date.now()) : early;
+  }
+  const reading = readSale(early);
+  if (reading.kind === 'failed') {
+    outcomes.delete(r.id);
+    throw new PavoError(reading.message, reading.code, false, early);
+  }
 }
 
 export const pavoProvider: FiscalProvider = {
@@ -595,24 +724,12 @@ export const pavoProvider: FiscalProvider = {
     const c = pavo()!;
     const busy = busyMessage(c, 'önce onu tamamlayın');
     if (busy) throw new PavoError(busy);
-    const orderNo = pavoOrderNo(r.id);
-    const run = c.completeSale(pavoSale(r.basket, orderNo, process.env.npm_package_version ?? '1'));
-    // Yanıt ne zaman gelirse sorgu döngüsü işler; ilk saniyelerde gelen ret kasiyere hemen hata olarak döner
-    const settled = run.then(
-      (res) => res,
-      (e: unknown) => (e instanceof PavoError ? e : new PavoError(e instanceof Error ? e.message : String(e), null, true)),
-    );
-    void settled.then((out) => outcomes.set(r.id, out));
-    const early = await Promise.race([settled, new Promise<null>((res) => setTimeout(() => res(null), pavoTiming.sendWaitMs).unref?.())]);
-    if (early === null) return;
-    if (early instanceof PavoError) {
-      outcomes.delete(r.id);
-      throw early;
-    }
-    const reading = readSale(early);
-    if (reading.kind === 'failed') {
-      outcomes.delete(r.id);
-      throw new PavoError(reading.message, reading.code, false, early);
+    if (takip?.suruyor()) throw new PavoAdresHatasi(ARANIYOR_ILETISI, null);
+    gonderilen.set(r.id, { gitti: false });
+    try {
+      await gonder(c, r);
+    } finally {
+      gonderilen.delete(r.id);
     }
   },
   async cancel(r: PendingReceipt) {
@@ -625,12 +742,26 @@ export const pavoProvider: FiscalProvider = {
     if (c.busyWith === PAVO_EOD) throw new PavoError('Cihazda gün sonu sürüyor; bitince yeniden deneyin', 'EOD_BUSY');
     if (outcomes.has(r.id)) throw new PavoError('Cihazın yanıtı geldi, işleniyor; birkaç saniye sonra yeniden deneyin');
     // Cihazda ödenmiş satış silinmez (sonucu işlenir); ödenmemiş satış cihazda kalmaz, silinecek bir şey yok
-    const res = await c.saleResult(orderNo);
-    const reading = readSale(res);
-    if (reading.kind === 'paid') throw new PavoError('Bu satış cihazda ödenmiş; sonuç adisyona işleniyor');
-    // Eşleştirme bozuksa (73, 74) yanıt satış hakkında değil: ödenip ödenmediği bilinmez, sepet "cihaza ulaşılamadı"
-    // gibi yalnız yetkili onayıyla iptal sayılır (inceleme, 23 Kas 2026)
-    if (reading.kind === 'failed' && pairingLost(reading.code)) throw new PavoError(reading.message, reading.code, false, res);
+    let cihaz = c;
+    let res = await c.saleResult(orderNo).catch(async (e: unknown) => {
+      // Cihazın adresi değişmişse kasa onu arıyordur: bulursa iptal yeni adreste sorulur, yetkili onayına gerek kalmaz
+      const sonuc = e instanceof PavoError && e.ulasmadi ? await takip?.bekle(15_000) : null;
+      if (sonuc !== 'bulundu' && sonuc !== 'ayni') throw e;
+      cihaz = pavo()!;
+      return cihaz.saleResult(orderNo);
+    });
+    for (let bosta = false; ; bosta = true) {
+      const reading = readSale(res);
+      if (reading.kind === 'paid') throw new PavoError('Bu satış cihazda ödenmiş; sonuç adisyona işleniyor');
+      // Eşleştirme bozuksa (73, 74) yanıt satış hakkında değil: ödenip ödenmediği bilinmez, sepet "cihaza ulaşılamadı"
+      // gibi yalnız yetkili onayıyla iptal sayılır (inceleme, 23 Kas 2026)
+      if (reading.kind === 'failed' && pairingLost(reading.code)) throw new PavoError(reading.message, reading.code, false, res);
+      if (bosta || reading.kind === 'cancelled') break;
+      // Satış ekranda sürüyor olabilir (kasa yanıtını kaybetti) ya da karşıdaki bizim cihaz değildir: boşta olduğu
+      // görülmeden iptal sayılmaz. Sonra bir kez daha sorulur: müşteri o arada ödemiş olabilir
+      await cihazBosta(cihaz);
+      res = await cihaz.saleResult(orderNo);
+    }
     lastAsked.delete(r.id);
     failedSince.delete(r.id);
   },
@@ -662,6 +793,20 @@ export const pavoProvider: FiscalProvider = {
     };
   },
 };
+
+/**
+ * "Pavo'yu kur" yeniden eşleştirmeli mi: hiç eşleşmemiş, cihazın sertifikası eşleştirmedekinden farklı ya da cihaz
+ * eşleştirme isteyen isteği reddediyor (cihaz sıfırlandı, uygulaması güncellendi). Cihaza ulaşılamıyorsa eşleştirme de
+ * olmaz: sıradaki adım (bağlantı denemesi) nedeni söyler
+ */
+export async function pavoEslesmeli(): Promise<boolean> {
+  const c = pavo();
+  if (!c || store.getSequence() <= 0) return true;
+  return c.paymentMediators().then(
+    (res) => !!res.HasError,
+    (e: unknown) => e instanceof PavoError && e.code === 'CERT_CHANGED',
+  );
+}
 
 /** Yönetim › Yazarkasa POS › Eşleştir */
 export async function pairPavo() {

@@ -3,7 +3,6 @@ import { Ban, Check, ChevronRight, HandCoins, Receipt, Trash2 } from 'lucide-rea
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { cevir, cevirisiVar, type Dil, type DilAnahtari, VARSAYILAN_DIL } from '@shared/dil';
-import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { tl } from '@shared/money';
 import { fmtAgo } from '@shared/time';
 import type { BulkCloseMode, BulkCloseResultDTO, OpenCheckDTO, OpenChecksDTO } from '@shared/types';
@@ -15,7 +14,7 @@ import { Notice, Skeleton } from '@/components/ui/misc';
 import { errorMessage, get, hataCevirisi, post } from '@/lib/api';
 import { withApproval } from '@/lib/approval';
 import { useCart } from '@/lib/cart';
-import { gunSonunuTutan } from '@/lib/acik-satis';
+import { acikSatisEtiketi, gunSonunuTutan } from '@/lib/acik-satis';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { cn } from '@/lib/cn';
@@ -36,21 +35,6 @@ export const OPEN_CHECKS_ID = 'gun-sonu-acik-adisyonlar';
 // Toplu kapatmanın iki yolunun adı ve açıklaması sözlükte: `acikSatis.mod.<biçim>`, `acikSatis.ipucu.<biçim>`
 const MODE_ICON: Record<BulkCloseMode, typeof Ban> = { iptal: Ban, odenmez: HandCoins };
 const MODE_PERMISSION = { iptal: 'siparis.iptal', odenmez: 'siparis.odenmez' } as const;
-
-/**
- * Listede adisyonun adı. Türkçede sunucunun yazdığı ad olduğu gibi ("Masa 3", "Tezgâh", "Paket · Ayşe"). Öbür dillerde
- * sunucunun Türkçe tür adı (server/services/acik-adisyon.ts `labelOf`: ORDER_TYPE_LABEL, numaratörde "Masa 12") dilin
- * karşılığına döner; mağazanın tezgâh satışı "Satış" (KP-15a'nın adı). Masa adı, platform ve müşteri adı veridir
- */
-export function acikSatisEtiketi(o: Pick<OpenCheckDTO, 'label' | 'type'>, dil: Dil, magaza: boolean): string {
-  if (dil === VARSAYILAN_DIL) return o.label;
-  const tur = ORDER_TYPE_LABEL[o.type];
-  const ad = magaza && o.type === 'tezgah' ? cevir(dil, 'acikSatis.satis') : cevir(dil, `acikSatis.tur.${o.type}`);
-  if (o.label === tur) return ad;
-  if (o.label.startsWith(`${tur} · `)) return `${ad} · ${o.label.slice(tur.length + 3)}`;
-  const masa = /^Masa (.+)$/.exec(o.label);
-  return masa ? cevir(dil, 'acikSatis.masaNo', { no: masa[1] }) : o.label;
-}
 
 /**
  * Toplu kapatmaya girmeyenin nedeni: Türkçede sunucunun metni (adıyla, platformuyla); öbür dillerde nedenin kodundan
