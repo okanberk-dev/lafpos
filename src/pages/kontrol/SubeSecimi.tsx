@@ -22,7 +22,7 @@ export const subeAdi = (id: string, dukkanlar: RemoteShop[], t: Ceviri): string 
   return d ? subeEtiketiOf(d, t) : t('erisim.sube.bilinmeyen', { kod: id.slice(0, 6) });
 };
 /** Satırda kapsam: "Bütün şubeler", "Şubeler: Bahçe, İskele" ya da "Göreceği şube yok" */
-export function kapsamMetni(subeler: string[] | undefined, dukkanlar: RemoteShop[], t: Ceviri): string {
+export function kapsamMetni(subeler: readonly string[] | undefined, dukkanlar: RemoteShop[], t: Ceviri): string {
   if (!subeler) return t('erisim.sube.hepsi');
   if (!subeler.length) return t('erisim.sube.satirYok');
   return t('erisim.sube.satir', { adlar: subeler.map((id) => subeAdi(id, dukkanlar, t)).join(', ') });

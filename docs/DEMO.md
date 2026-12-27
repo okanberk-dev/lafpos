@@ -25,7 +25,8 @@ yoktur; ayrı adres, ayrı veri.
 - Şeritte **servis modu** (masaya servis, yarı self, self) ve **Platform siparişi** (Yemeksepeti, Getir, Trendyol Go
   deneme siparişi; üstteki onay şeridinden kabul edilir, platformun otomatik kabulü Yönetim › Paket platformları'nda
   açılırsa koşulları tutan sipariş kendiliğinden kabul edilir). İkisi de patron adına kısa bir oturumla yapılır.
-- Kafe bağlanana dek `lafpos.vercel.app` doğrudan demoyu açar; uzaktan görünüm (örnek özet) `?uzaktan=1` ile.
+- Kafe bağlanmamışken ve üyelik kapalıyken `lafpos.laffogato.net` doğrudan demoyu açar; uzaktan görünüm (örnek özet)
+  `?uzaktan=1` ile. Üyelik açıksa (`ASILPOS_UYE_EPOSTA`) giriş ekranı görünür, demo orada "Demoyu dene" bağlantısıdır.
 - **İki çeşit** (KP-25a): şeritteki "Demo çeşidi" kafe (profilsiz Türkiye kafesi, yukarıdaki ilk gün) ile mağaza
   arasında geçer. Seçim bu tarayıcıda (`asilpos.demo.cesit`), her çeşidin veritabanı IndexedDB'de ayrı anahtarda
   (`demo/store.ts`; kafeninki eski anahtarında): geçiş veriyi silmez, bütün sekmeler yeni çeşitle yeniden açılır.

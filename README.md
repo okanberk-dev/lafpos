@@ -13,10 +13,10 @@ sonu, müşteri/cari, paket, rezervasyon, karaoke odası, raporlar ve patron pan
 - Entegrasyon sözleşmesi: [docs/03-ENTEGRASYON.md](docs/03-ENTEGRASYON.md)
 - Yazarkasa POS (TokenX Connect): [docs/04-YAZARKASA.md](docs/04-YAZARKASA.md)
 - Kasa bilgisayarı (Windows kurulum dosyası, Chrome kiosk, sessiz fiş yazdırma, otomatik başlatma): [docs/05-KASA-BILGISAYARI.md](docs/05-KASA-BILGISAYARI.md)
-- Uzaktan canlı erişim (Tailscale; Vercel'de salt okunur AsilPOS Uzaktan): [docs/07-UZAKTAN-ERISIM.md](docs/07-UZAKTAN-ERISIM.md)
+- Uzaktan canlı erişim (Tailscale; Vercel'de AsilPOS Uzaktan): [docs/07-UZAKTAN-ERISIM.md](docs/07-UZAKTAN-ERISIM.md); kasayı oradan yönetmek: [docs/UZAKTAN-YONETIM.md](docs/UZAKTAN-YONETIM.md)
 - Karar: tek sistem, iki yüz (ürünler laffogato panelinde): [docs/06-TEK-SISTEM.md](docs/06-TEK-SISTEM.md)
 - Ekranın dili (kişiye bağlı Türkçe ve İngilizce; fiş şubenin dilinde): [docs/10-DIL.md](docs/10-DIL.md)
-- Tasarım sistemi (kasa ekranları, Innex yönetim paneli, telefon ve tablet): [DESIGN.md](DESIGN.md), ürün bağlamı [PRODUCT.md](PRODUCT.md), Innex tarifi [docs/ADMIN-INNEX.md](docs/ADMIN-INNEX.md)
+- Tasarım sistemi (AsilPOS Pano: kasa ekranları, yönetim paneli, telefon ve tablet): [DESIGN.md](DESIGN.md), ürün bağlamı [PRODUCT.md](PRODUCT.md), tablo ve çekmece ölçülerinin eski tarifi [docs/ADMIN-INNEX.md](docs/ADMIN-INNEX.md)
 - Claude Code skill'leri: [docs/SKILLS.md](docs/SKILLS.md)
 
 ## Çalıştırma
@@ -70,7 +70,8 @@ derse **Sakla**'ya basın.
 çalıştır**'a basın. "Değişiklik yapmasına izin verilsin mi?" sorusuna **Evet** deyin.
 
 **4. Bekleyin.** Siyah bir pencere açılır; program internetten indirilir, doğrulanır ve kurulur (birkaç dakika).
-Bitince kasa ekranı açılır; pencereyi Enter'la kapatın. Sonra aşağıdaki **4. Ayarlar** adımı.
+Bitince kasa ekranı açılır, pencere birkaç saniye sonra kendiliğinden kapanır; hata ya da uyarı varsa okumanız için
+Enter'a basana dek açık kalır. Sonra aşağıdaki **4. Bilgileri girin** adımı.
 
 Dosyayı yeniden çalıştırmak AsilPOS'u onarır ya da son sürüme günceller; verileriniz ve ayarlarınız kalır. Gün
 açıkken çalıştırırsanız önce sorar.
@@ -161,7 +162,7 @@ panelinki `LAFMALIYET_SYNC_SECRET`'a yazılır; ikisi de sitenin `KARAOKE_SYNC_S
 | `LAFFOGATO_URL` | Site adresi (`https://laffogato.net`). Varsayılanı yok: boşken AsilPOS siteye hiç bağlanmaz (menü, görsel, online sipariş, Tükendi) |
 | `LAFFOGATO_SYNC_SECRET` | Sitenin imzalı uçları (Tükendi yazma, online siparişler); sitedeki `LAFPOS_SYNC_SECRET` |
 | `LAFMALIYET_URL`, `LAFMALIYET_SYNC_SECRET` | lafmaliyet'e günlük satış/Z itme, maliyet çekme (`https://ladmin.laffogato.net`); paneldeki `ASILPOS_SYNC_SECRET` (eski adıyla `LAFPOS_SYNC_SECRET`). Boşken gün sonu gitmez (elle aktarım); kurulum modunda kapanan gün (eğitim günü) hiç gitmez |
-| `ASILPOS_CLOUD_URL`, `ASILPOS_CLOUD_SECRET` | AsilPOS Uzaktan (Vercel, salt okunur canlı özet; `docs/07-UZAKTAN-ERISIM.md` §4); Vercel'deki `ASILPOS_CLOUD_SECRET` |
+| `ASILPOS_CLOUD_URL`, `ASILPOS_CLOUD_SECRET` | AsilPOS Uzaktan (Vercel: canlı özet ve kasaya gönderilen işlemler; `docs/07-UZAKTAN-ERISIM.md` §4); Vercel'deki `ASILPOS_CLOUD_SECRET` |
 | Platform anahtarları (Vercel'de) | Kasada değil, Vercel'deki `lafpos` projesinde şube adıyla: `<PLATFORM>_<ŞUBE>_<ALAN>`. ŞUBE kasanın Şube kimliğinden gelir (Yönetim › Ayarlar ve yedek; büyük harf, Türkçe harfsiz, harf ve rakam dışı atılır: `tuzla-2` → `TUZLA2`), Merkez'deki şube kodundan (`TZL`) değil. Tuzla'da önce kasada Şube kimliği = `tuzla` (yalnız patron), sonra Vercel'e `TRENDYOL_TUZLA_SUPPLIER_ID` (satıcı no), `TRENDYOL_TUZLA_API_KEY`, `TRENDYOL_TUZLA_API_SECRET`, `TRENDYOL_TUZLA_EXECUTOR_EMAIL`; kendiliğinden gelir. Marina'da Trendyol yok. Öneksiz eski adlar (`TRENDYOL_API_KEY` gibi) hiçbir kasaya gitmez: şube adıyla yeniden girin, eskileri silin (`docs/PAKET-PLATFORMLARI.md` › Anahtarlar buluttan) |
 | `TOKENX_*` | Yazarkasa POS (Token ÖKC) bağlantısı, bkz. `docs/04-YAZARKASA.md` |
 | `PAVO_URL`, `PAVO_SERIAL`, `PAVO_FINGERPRINT` | Yazarkasa POS (Pavo N86, kafenin ağında); adres ve seri no artık Yönetim › Yazarkasa POS'tan girilir, bu satırlar eski kurulumlar için. Bkz. `docs/04-YAZARKASA.md` §8 |

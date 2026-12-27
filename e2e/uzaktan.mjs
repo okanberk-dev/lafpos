@@ -21,7 +21,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 
 /**
  * Uzaktan taranan ekranlar (tests/web-kurucu.test.ts İndir'in, tests/kontrol-arayuz.test.ts Uzaktan yönetim'in ve
- * sekmelerinin burada olduğunu denetler). Uzaktan yönetim'in verisi bulutun örnek yanıtı (GET kontrol/durum, kontrol/uyeler)
+ * sekmelerinin burada olduğunu denetler). Uzaktan yönetim'in verisi bulutun örnek yanıtı (GET kontrol/durum, kontrol/uyeler,
+ * kontrol/uye-gecmis)
  */
 export const REMOTE_ROUTES = [
   '/patron',

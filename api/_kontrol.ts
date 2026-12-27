@@ -14,7 +14,8 @@
  * `…:teslim:<id>` (kasaya giden son komutun anı: kasaya ulaşan komut iptal edilmez), `…:durum:<id>` (kasanın son özeti),
  * `…:ozet:<id>` (onun parmak izi), `…:gecmis:<id>` (LIST, bitmiş işlemler), `…:sayac:<id>:<saat>:<üye>`. Panel üyeleri:
  * `${REDIS_ONEKI}uye:<e-posta>` (kayıt; rol yalnız davetle gelende), `${REDIS_ONEKI}uye-davet:<e-posta>` (davet: kodun özeti, 7 gün),
- * `${REDIS_ONEKI}uyeler` (davet edilenlerin kümesi).
+ * `${REDIS_ONEKI}uyeler` (davet edilenlerin kümesi), `${REDIS_ONEKI}kontrol:uye-gecmis` (LIST, panel erişiminin geçmişi; kasaların
+ * geçmişinden ayrı, yalnız sahip okur).
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
@@ -73,6 +74,8 @@ import {
   type SonucDurumu,
   SONUC_MESAJ_EN_COK,
   subeAdiTutar,
+  UYE_ROL_ETIKET,
+  type UyeGecmisiYaniti,
   type UyeRolu,
   uyeYapabilir,
   type UzaktanUye,
@@ -196,6 +199,8 @@ const durumKey = (id: string) => `${REDIS_ONEKI}kontrol:durum:${id}`;
 const izleniyorKey = (id: string) => `${REDIS_ONEKI}kontrol:izleniyor:${id}`;
 const ozetKey = (id: string) => `${REDIS_ONEKI}kontrol:ozet:${id}`;
 const gecmisKey = (id: string) => `${REDIS_ONEKI}kontrol:gecmis:${id}`;
+/** Panel erişiminin geçmişi (davet, rol, şube …): kasaya bağlı değil, işletmenin tek listesi; e-posta taşır, yalnız sahip okur */
+const UYE_GECMIS_KEY = `${REDIS_ONEKI}kontrol:uye-gecmis`;
 /** Saatlik sayaç üye başına: bir üye (ya da ele geçirilmiş hesabı) sınırı doldurup başkasını bekletemez */
 const sayacKey = (id: string, saat: number, kim: string) => `${REDIS_ONEKI}kontrol:sayac:${id}:${saat}:${kim}`;
 /**
@@ -317,10 +322,67 @@ export async function panelGecmisi(redis: Redis, id: string, satir: { ozet: stri
   await gecmiseYaz(redis, id, [{ id: `k_${randomBytes(18).toString('base64url')}`, tur: 'kasa.panel', ozet: satir.ozet, kim: satir.kim, at: satir.at, durum: satir.durum, mesaj: satir.mesaj, bitti: satir.at }]);
 }
 
-async function gecmiseYaz(redis: Redis, id: string, satirlar: KontrolGecmisi[]) {
+const gecmiseYaz = (redis: Redis, id: string, satirlar: KontrolGecmisi[]) => listeyeYaz(redis, gecmisKey(id), satirlar);
+async function listeyeYaz(redis: Redis, anahtar: string, satirlar: KontrolGecmisi[]) {
   // LPUSH sondakini başa koyar: işlenme sırasıyla verilen satırlar yeniden eskiye durur
-  await redis('LPUSH', gecmisKey(id), ...satirlar.map((s) => JSON.stringify(s)));
-  await redis('LTRIM', gecmisKey(id), 0, GECMIS_EN_COK - 1);
+  await redis('LPUSH', anahtar, ...satirlar.map((s) => JSON.stringify(s)));
+  await redis('LTRIM', anahtar, 0, GECMIS_EN_COK - 1);
+}
+
+/** Panel erişimindeki işlem (satırın cümlesi `uyeCumlesi`) */
+export interface UyeIzi {
+  ne: 'davet' | 'yeniKod' | 'rol' | 'subeler' | 'kalacak' | 'kalacakYok' | 'ikiAdim' | 'kaldirildi' | 'acildi';
+  rol?: UyeRolu;
+  /** Yalnız rol değişiminde: önceki rol */
+  eski?: UyeRolu;
+  /** İşlemden sonra göreceği şubeler (null hepsi); işlem şubeye dokunmadıysa yok */
+  subeler?: Kapsam;
+}
+const uyeRolAdi = (rol: UyeRolu | undefined) => (rol ? UYE_ROL_ETIKET[rol] : '');
+/** Satırın saklanan Türkçe cümlesi; İngilizce ekran onu sözlükteki `sunucu.uyeGecmis.<ne>` ile çevirir */
+function uyeCumlesi(kisi: string, { ne, rol, eski }: UyeIzi): string {
+  switch (ne) {
+    case 'davet':
+      return `Panele davet: ${kisi} (${uyeRolAdi(rol)})`;
+    case 'yeniKod':
+      return `Yeni davet kodu: ${kisi} (${uyeRolAdi(rol)})`;
+    case 'rol':
+      return `Rol değişti: ${kisi} (${uyeRolAdi(eski)} → ${uyeRolAdi(rol)})`;
+    case 'subeler':
+      return `Göreceği şubeler değişti: ${kisi}`;
+    case 'kalacak':
+      return `Sahiplikten çıkınca rolü ve şubeleri: ${kisi} (${uyeRolAdi(rol)})`;
+    case 'kalacakYok':
+      return `Sahiplikten çıkınca kalacağı rol kaldırıldı: ${kisi}`;
+    case 'ikiAdim':
+      return `İki adımlı giriş sıfırlandı: ${kisi}`;
+    case 'kaldirildi':
+      return `Panelden kaldırıldı: ${kisi}`;
+    case 'acildi':
+      return `Üyelik açıldı: ${kisi} (${uyeRolAdi(rol)})`;
+  }
+}
+
+/**
+ * Panel erişimindeki işlemin geçmiş satırı: ne yapıldı, kime (`kisi`), kim yaptı, ne zaman. Değişikliği yapan yazımın hemen
+ * ardından, temizlik komutlarından (küme, yarım kurulum, deneme sayacı) önce yazılır: olmayan değişikliğin satırı olmaz,
+ * temizlik düşerse yapılan değişiklik satırsız kalmaz. Satır yazılamazsa değişiklik yine olmuştur, yanıt başarılı kalır. Davet kodu, parola
+ * ve iki adımın sırrı buraya verilmez; günlüğe de e-posta düşmez
+ */
+export async function uyeGecmisi(redis: Redis, now: number, kim: string, kisi: string, iz: UyeIzi): Promise<void> {
+  try {
+    const { subeler } = iz;
+    await listeyeYaz(redis, UYE_GECMIS_KEY, [{ id: `k_${randomBytes(18).toString('base64url')}`, tur: 'uye.islem', ozet: uyeCumlesi(kisi, iz), kim, at: now, durum: 'uygulandi', mesaj: null, bitti: null, ...(subeler === undefined ? {} : { subeler }) }]);
+  } catch {
+    console.warn('[uzaktan erişim] geçmiş satırı yazılamadı; işlem yapıldı');
+  }
+}
+
+/** Sahibin gördüğü satırlar, yeniden eskiye; bozuk satır atlanır, anlaşılmayan şube alanı düşer (ekran listeye güvenir) */
+async function uyeGecmisListesi(redis: Redis): Promise<KontrolGecmisi[]> {
+  return gecmisOku(await redis('LRANGE', UYE_GECMIS_KEY, 0, GECMIS_EN_COK - 1))
+    .filter((g) => g.tur === 'uye.islem' && typeof g.kim === 'string' && num(g.at) != null)
+    .map(({ subeler, ...g }) => (subeler === null || subeListesi(subeler) ? { ...g, subeler } : g));
 }
 
 /**
@@ -437,6 +499,8 @@ export interface DavetKaydi {
 
 export const EPOSTA_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export const normalizeEposta = (v: unknown) => String(v ?? '').trim().toLowerCase();
+/** Kayıtlardaki "kim": üyenin e-postası, ortak parolayla giren sahipte `parola` */
+const kimOf = (ben: Pick<KontrolOturumu, 'eposta'>) => ben.eposta ?? 'parola';
 export const davetRolu = (v: unknown): DavetRolu | null => (typeof v === 'string' && (DAVET_ROLLERI as readonly string[]).includes(v) ? (v as DavetRolu) : null);
 
 /** Davet kodu büyük-küçük harf, boşluk ve tireye bakmadan karşılaştırılır (telefonda elle yazılır) */
@@ -466,6 +530,15 @@ if redis.call('EXISTS', KEYS[2]) == 1 then return -1 end
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
 redis.call('SET', KEYS[2], ARGV[2])
 redis.call('DEL', KEYS[1])
+return 1`;
+/**
+ * Davet ya da yeni kod: yalnız davet ve üye kaydı okunduğu gibi duruyorsa yazılır (1), değilse dokunulmaz (0). Kayıt yoksa boş
+ * metin verilir. Rolsüz eski üye kaydı (ortamdan çıkarılmış sahip) aynı adımda silinir: parolası kodla yeniden belirlenir
+ */
+export const DAVET_YAZ_BETIGI = `-- asilpos:davet-yaz
+if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] or (redis.call('GET', KEYS[2]) or '') ~= ARGV[2] then return 0 end
+redis.call('SET', KEYS[1], ARGV[3], 'EX', tonumber(ARGV[4]))
+redis.call('DEL', KEYS[2])
 return 1`;
 /** Araya giren yazımda kayıt yeniden okunup denenir; bu kadar denemede olmazsa istek "yeniden deneyin" alır */
 export const KAYIT_DENEME = 5;
@@ -538,8 +611,8 @@ function uyeEpostasi(body: Record<string, unknown>, deps: KontrolDeps): string |
 /**
  * Erişim › iki adımı sıfırla (yalnız sahip): telefonunu kaybeden üyenin sırrı silinir, üye yalnız parolasıyla girer ve
  * isterse Hesabım'dan yeniden açar. Ortamdaki başka sahip için de geçer; sahip kendi iki adımını buradan sıfırlamaz (409
- * `kendisi`: Hesabım'dan kapatır ya da ortamdaki tek seferlik değerle, docs/07-UZAKTAN-ERISIM.md). Bulutta ayrı denetim
- * kaydı olmadığından iz üye kaydında durur (`ts`: an ve sahibin e-postası), Erişim satırında görünür. Oturum düşmez
+ * `kendisi`: Hesabım'dan kapatır ya da ortamdaki tek seferlik değerle, docs/07-UZAKTAN-ERISIM.md). İz üye kaydında durur
+ * (`ts`: an ve sahibin e-postası), Erişim satırında görünür; panel erişiminin geçmişine de yazılır. Oturum düşmez
  */
 async function ikiAdimSifirla(req: Request, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
   const body = await govde(req);
@@ -553,9 +626,10 @@ async function ikiAdimSifirla(req: Request, deps: KontrolDeps, ben: KontrolOturu
     if (!kayit || (!deps.sahipler.includes(eposta) && !davetRolu(kayit.rol))) return fail(404, 'Bu e-posta panelde yok', 'not_found', 'uye');
     if (!ikiAdimAcik(kayit)) return fail(409, 'Bu kişinin iki adımlı girişi zaten kapalı', 'iki_adim_kapali');
     // Bu arada kaldırıldıysa yeniden açılmaz; yarım kalmış kurulum da düşer
-    if (!(await kayitDegistir(deps.redis, uyeKey(eposta), raw, sirsiz(kayit, { at: now, kim: ben.eposta ?? 'parola' })))) continue;
-    await deps.redis('DEL', bekleyenKey(eposta));
+    if (!(await kayitDegistir(deps.redis, uyeKey(eposta), raw, sirsiz(kayit, { at: now, kim: kimOf(ben) })))) continue;
     deps.uyeDegisti?.(eposta);
+    await uyeGecmisi(deps.redis, now, kimOf(ben), eposta, { ne: 'ikiAdim' });
+    await deps.redis('DEL', bekleyenKey(eposta));
     return json({ ok: true });
   }
   return kayitCakisti();
@@ -570,22 +644,38 @@ function subeSecimi(v: unknown): { subeler?: string[] } | null {
   return liste ? { subeler: liste } : null;
 }
 
+/** Aynı şubeler mi: sıra önemsiz, null bütün şubeler */
+const ayniKapsam = (a: Kapsam, b: Kapsam) => (a && b ? a.length === b.length && a.every((id) => b.includes(id)) : a === b);
+
 /**
  * Panele eklenmiş kişinin kaydını (üye ya da bekleyen davet) değiştirir. Davetin süresi uzamaz: kalan süreyle yazılır.
- * Kişi tam o sırada daveti kabul ederse değişiklik yeni üyeliğe işlenir; bu arada kaldırıldıysa 404
+ * Kişi tam o sırada daveti kabul ederse değişiklik yeni üyeliğe işlenir; bu arada kaldırıldıysa 404. `iz`: değişen kaydın
+ * geçmiş satırı; istek kayıttakini yeniden seçtiyse null (yanıt başarılı, satır yok)
  */
-async function kisiyiDegistir(deps: KontrolDeps, eposta: string, now: number, degistir: <K extends UyeKaydi | DavetKaydi>(k: K) => object): Promise<Response> {
+async function kisiyiDegistir(
+  deps: KontrolDeps,
+  ben: KontrolOturumu,
+  eposta: string,
+  now: number,
+  degistir: <K extends UyeKaydi | DavetKaydi>(k: K) => object,
+  iz: (eski: UyeKaydi | DavetKaydi) => UyeIzi | null,
+): Promise<Response> {
+  const bitti = async (eski: UyeKaydi | DavetKaydi) => {
+    const satiri = iz(eski);
+    if (satiri) await uyeGecmisi(deps.redis, now, kimOf(ben), eposta, satiri);
+    return json({ ok: true });
+  };
   for (let i = 0; i < KAYIT_DENEME; i++) {
     const [rawUye, rawDavet] = ((await deps.redis('MGET', uyeKey(eposta), davetKey(eposta))) as unknown[] | null) ?? [];
     const kayit = parse<UyeKaydi>(rawUye);
     if (kayit && davetRolu(kayit.rol)) {
       if (!(await kayitDegistir(deps.redis, uyeKey(eposta), rawUye, degistir(kayit)))) continue;
       deps.uyeDegisti?.(eposta);
-      return json({ ok: true });
+      return bitti(kayit);
     }
     const davet = davetGecerli(rawDavet, now);
     if (!davet) return fail(404, 'Bu e-posta panelde yok', 'not_found', 'uye');
-    if (await kayitDegistir(deps.redis, davetKey(eposta), rawDavet, degistir(davet), Math.max(1, Math.ceil((davet.at + DAVET_OMRU_MS - now) / 1000)))) return json({ ok: true });
+    if (await kayitDegistir(deps.redis, davetKey(eposta), rawDavet, degistir(davet), Math.max(1, Math.ceil((davet.at + DAVET_OMRU_MS - now) / 1000)))) return bitti(davet);
   }
   return kayitCakisti();
 }
@@ -596,14 +686,16 @@ async function kisiyiDegistir(deps: KontrolDeps, eposta: string, now: number, de
  * sahipken etkisizdir: kişi ortamdan çıkarıldığı an yazılan rol ve şubelerle üye olur (davet edilenlerin kümesine de
  * şimdiden girer, Erişim'de görünsün); yazılmadıysa rolsüz kalır ve giremez
  */
-async function uyeSubeleri(req: Request, deps: KontrolDeps, now: number): Promise<Response> {
+async function uyeSubeleri(req: Request, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
   const body = await govde(req);
   if (body instanceof Response) return body;
   const eposta = normalizeEposta(body.eposta);
   if (!EPOSTA_RE.test(eposta) || eposta.length > 254) return fail(400, 'E-posta anlaşılamadı', 'bad_body', 'eposta');
   const secim = subeSecimi(body.subeler);
   if (!secim) return fail(400, SUBE_SORULUR, 'sube_sorulur');
-  if (!deps.sahipler.includes(eposta)) return kisiyiDegistir(deps, eposta, now, ({ subeler: _subeler, ...kalan }) => ({ ...kalan, ...secim }));
+  const yeni = kapsamOku(secim);
+  if (!deps.sahipler.includes(eposta))
+    return kisiyiDegistir(deps, ben, eposta, now, ({ subeler: _subeler, ...kalan }) => ({ ...kalan, ...secim }), (eski) => (ayniKapsam(kapsamOku(eski), yeni) ? null : { ne: 'subeler', subeler: yeni }));
 
   const rol = davetRolu(body.rol);
   if (!rol && body.rol !== null) return fail(400, 'Sahiplikten çıkınca kalacağı rolü seçin', 'bad_body', 'kalacakRol');
@@ -613,8 +705,10 @@ async function uyeSubeleri(req: Request, deps: KontrolDeps, now: number): Promis
     if (!kayit) return fail(409, 'Bu kişi henüz giriş yapmamış; şubeleri üyeliğini açınca seçilir', 'uye_yok');
     const { rol: _rol, subeler: _subeler, ...kalan } = kayit;
     if (!(await kayitDegistir(deps.redis, uyeKey(eposta), raw, rol ? { ...kalan, rol, ...secim } : kalan))) continue;
-    await deps.redis(rol ? 'SADD' : 'SREM', UYELER_KEY, eposta);
     deps.uyeDegisti?.(eposta);
+    const eskiRol = davetRolu(kayit.rol);
+    if (rol !== eskiRol || (rol && !ayniKapsam(kapsamOku(kayit), yeni))) await uyeGecmisi(deps.redis, now, kimOf(ben), eposta, rol ? { ne: 'kalacak', rol, subeler: yeni } : { ne: 'kalacakYok' });
+    await deps.redis(rol ? 'SADD' : 'SREM', UYELER_KEY, eposta);
     return json({ ok: true });
   }
   return kayitCakisti();
@@ -622,7 +716,7 @@ async function uyeSubeleri(req: Request, deps: KontrolDeps, now: number): Promis
 
 async function uyeIslemi(yol: string, req: Request, deps: KontrolDeps, ben: KontrolOturumu, now: number): Promise<Response> {
   if (yol === 'uye-iki-adim') return ikiAdimSifirla(req, deps, ben, now);
-  if (yol === 'uye-sube') return uyeSubeleri(req, deps, now);
+  if (yol === 'uye-sube') return uyeSubeleri(req, deps, ben, now);
   const body = await govde(req);
   if (body instanceof Response) return body;
   const eposta = uyeEpostasi(body, deps);
@@ -630,16 +724,18 @@ async function uyeIslemi(yol: string, req: Request, deps: KontrolDeps, ben: Kont
 
   if (yol === 'uye-sil') {
     // Kayıt silinir: oturum en geç önbellek süresinde (bir dakika) düşer; yeniden davette parolasını baştan belirler
-    await deps.redis('DEL', uyeKey(eposta), davetKey(eposta));
-    await deps.redis('SREM', UYELER_KEY, eposta);
+    const silinen = Number(await deps.redis('DEL', uyeKey(eposta), davetKey(eposta)));
     deps.uyeDegisti?.(eposta);
+    // Satırı kaydı silen istek yazar: panelde olmayanı (ya da başka sahibin o anda kaldırdığını) kaldırmak başarılı ama satırsız
+    if (silinen > 0) await uyeGecmisi(deps.redis, now, kimOf(ben), eposta, { ne: 'kaldirildi' });
+    await deps.redis('SREM', UYELER_KEY, eposta);
     return json({ ok: true });
   }
 
   const rol = davetRolu(body.rol);
   if (!rol) return fail(400, 'Rol anlaşılamadı', 'bad_body');
   // Rol kayıttan okunur: oturum düşmez, yeni rol sonraki istekte geçer
-  if (yol === 'uye-rol') return kisiyiDegistir(deps, eposta, now, (k) => ({ ...k, rol }));
+  if (yol === 'uye-rol') return kisiyiDegistir(deps, ben, eposta, now, (k) => ({ ...k, rol }), ({ rol: eski }) => (eski === rol ? null : { ne: 'rol', rol, eski }));
   // Ekran dili yalnız davette ve isteğe bağlı: seçilmezse kayıtta alan yok; açıkça null önceki davetin dilini kaldırır
   const dil = yol === 'uye' ? body.dil : undefined;
   if (dil != null && !gecerliDil(dil)) return fail(400, 'Dil anlaşılamadı', 'bad_body');
@@ -648,23 +744,26 @@ async function uyeIslemi(yol: string, req: Request, deps: KontrolDeps, ben: Kont
   // Davette şubeler açıkça seçilir: söylenmeyen seçim "hepsi" sayılmaz
   const secim = subeSecimi(body.subeler);
   if (!secim) return fail(400, SUBE_SORULUR, 'sube_sorulur');
-  const [rawUye, rawDavet] = ((await deps.redis('MGET', uyeKey(eposta), davetKey(eposta))) as unknown[] | null) ?? [];
-  const kayit = parse<UyeKaydi>(rawUye);
-  const davet = davetGecerli(rawDavet, now);
+  for (let i = 0; i < KAYIT_DENEME; i++) {
+    const [rawUye, rawDavet] = ((await deps.redis('MGET', uyeKey(eposta), davetKey(eposta))) as unknown[] | null) ?? [];
+    const kayit = parse<UyeKaydi>(rawUye);
+    const davet = davetGecerli(rawDavet, now);
 
-  if (kayit && davetRolu(kayit.rol)) return fail(409, 'Bu e-posta zaten panelde; rolünü değiştirebilir ya da kaldırabilirsiniz', 'member_exists', 'panel');
-  if (!davet && Number(await deps.redis('SCARD', UYELER_KEY)) >= UYE_EN_COK) return fail(409, `Panele en çok ${UYE_EN_COK} kişi eklenebilir; önce kullanılmayanları kaldırın`, 'too_many');
-  // Rolsüz eski kayıt (ortamdan çıkarılmış sahip): davetle gelen kişi parolasını kodla yeniden belirler
-  if (kayit) await deps.redis('DEL', uyeKey(eposta));
-  const kod = davetKoduUret();
-  // Yeni kod dilden söz etmeden istendiyse önceki davetin dili kalır
-  const davetDili = dil === undefined ? (gecerliDil(davet?.dil) ? davet.dil : undefined) : dil;
-  const yeni: DavetKaydi = { kod: davetOzeti(kod), rol, at: now, kim: ben.eposta ?? 'parola', ...secim, ...(davetDili ? { dil: davetDili } : {}) };
-  // Yeniden davet eskisinin yerine geçer: önceki kod geçersiz olur
-  await deps.redis('SET', davetKey(eposta), JSON.stringify(yeni), 'EX', Math.ceil(DAVET_OMRU_MS / 1000));
-  await deps.redis('SADD', UYELER_KEY, eposta);
-  deps.uyeDegisti?.(eposta);
-  return json({ ok: true, kod, bitis: now + DAVET_OMRU_MS } satisfies DavetYaniti);
+    if (kayit && davetRolu(kayit.rol)) return fail(409, 'Bu e-posta zaten panelde; rolünü değiştirebilir ya da kaldırabilirsiniz', 'member_exists', 'panel');
+    if (!davet && Number(await deps.redis('SCARD', UYELER_KEY)) >= UYE_EN_COK) return fail(409, `Panele en çok ${UYE_EN_COK} kişi eklenebilir; önce kullanılmayanları kaldırın`, 'too_many');
+    const kod = davetKoduUret();
+    // Yeni kod dilden söz etmeden istendiyse önceki davetin dili kalır
+    const davetDili = dil === undefined ? (gecerliDil(davet?.dil) ? davet.dil : undefined) : dil;
+    const yeni: DavetKaydi = { kod: davetOzeti(kod), rol, at: now, kim: kimOf(ben), ...secim, ...(davetDili ? { dil: davetDili } : {}) };
+    // Yeniden davet eskisinin yerine geçer: önceki kod geçersiz olur. Kişi o arada üyeliğini açtıysa ya da başka sahip davet
+    // ettiyse yeniden okunur: kullanılamayacak kod verilmez, satır da olanı söyler
+    if (Number(await deps.redis('EVAL', DAVET_YAZ_BETIGI, 2, davetKey(eposta), uyeKey(eposta), String(rawDavet ?? ''), String(rawUye ?? ''), JSON.stringify(yeni), Math.ceil(DAVET_OMRU_MS / 1000))) !== 1) continue;
+    deps.uyeDegisti?.(eposta);
+    await uyeGecmisi(deps.redis, now, kimOf(ben), eposta, { ne: davet ? 'yeniKod' : 'davet', rol, subeler: kapsamOku(secim) });
+    await deps.redis('SADD', UYELER_KEY, eposta);
+    return json({ ok: true, kod, bitis: now + DAVET_OMRU_MS } satisfies DavetYaniti);
+  }
+  return kayitCakisti();
 }
 
 // ─── Hedef kasa ──────────────────────────────────────────────────────────────
@@ -842,7 +941,7 @@ async function komutEkle(req: Request, deps: KontrolDeps, ben: KontrolOturumu, n
   // Kuyruğun son payı sahibin: yönetici kuyruğu doldurup sahibin acil işlemini bekletemez
   const kuyrukSiniri = ben.rol === 'sahip' ? KUYRUK_EN_COK : KUYRUK_EN_COK - SAHIP_PAYI;
   if (Number(await deps.redis('HLEN', komutKey(id))) >= kuyrukSiniri) return fail(429, 'Kasaya giden kuyrukta çok işlem bekliyor; kasa bağlanınca yeniden deneyin', 'queue_full');
-  const kim = ben.eposta ?? 'parola';
+  const kim = kimOf(ben);
   const saat = Math.floor(now / 3600_000);
   const sayac = Number(await deps.redis('INCR', sayacKey(id, saat, kim)));
   if (sayac === 1) await deps.redis('EXPIRE', sayacKey(id, saat, kim), 7200);
@@ -1319,7 +1418,7 @@ async function bekleyenIptal(
 
 // ─── Uçlar ───────────────────────────────────────────────────────────────────
 
-const GET_UCLARI = ['durum', 'uyeler', 'ayar-farki', 'menu'];
+const GET_UCLARI = ['durum', 'uyeler', 'uye-gecmis', 'ayar-farki', 'menu'];
 const POST_UCLARI = ['komut', 'iptal', 'uye', 'uye-rol', 'uye-sube', 'uye-sil', 'uye-iki-adim', 'menu'];
 
 export async function kontrol(req: Request, url: URL, path: string, deps: KontrolDeps): Promise<Response> {
@@ -1334,6 +1433,7 @@ export async function kontrol(req: Request, url: URL, path: string, deps: Kontro
     if (post) return fail(403, 'Örnek görünümde değişiklik yapılmaz', 'remote_readonly');
     if (yol === 'ayar-farki') return json(ayarFarki([]));
     if (yol === 'menu') return json({ ok: false, neden: 'Örnek görünüm: fiyat Asil yönetim paneline yazılmaz', kod: 'demo', kural: 'fiyat' } satisfies KontrolMenuYaniti);
+    if (yol === 'uye-gecmis') return json({ gecmis: demoUyeGecmisi(now) } satisfies UyeGecmisiYaniti);
     return json(yol === 'durum' ? demoPanel(now, await deps.demoSurum?.().catch(() => null) ?? null) : { uyeler: demoUyeler(now) });
   }
   if (!(deps.secret.length >= 32)) return fail(503, 'AsilPOS Uzaktan kurulmamış (ASILPOS_CLOUD_SECRET)', 'not_configured', 'kurulum');
@@ -1356,6 +1456,7 @@ export async function kontrol(req: Request, url: URL, path: string, deps: Kontro
   // Panele kimin gireceğini yalnız sahip belirler
   if (ben.rol !== 'sahip') return fail(403, 'Panel erişimini yalnız sahip yönetir', 'not_allowed', 'erisim');
   if (yol === 'uyeler') return json({ uyeler: await uyeListesi(deps, now) });
+  if (yol === 'uye-gecmis') return json({ gecmis: await uyeGecmisListesi(deps.redis) } satisfies UyeGecmisiYaniti);
   return uyeIslemi(yol, req, deps, ben, now);
 }
 
@@ -1485,7 +1586,7 @@ const DEMO_MUDUR = 'mudur@ornek.example';
 const DEMO_KAFEDE_YOK: readonly Permission[] = ['iade.yap', 'iade.onay', 'etiket.bas'];
 
 /** Örnek görünümün kasa sürümü, kanal okunamazsa kullanılan sabit (gerçek sürüm kanaldan gelir) */
-export const DEMO_SURUM = '0.130.0';
+export const DEMO_SURUM = '0.131.0';
 
 export function demoPanel(now: number, surum: string | null = null): KontrolPaneli {
   const dk = 60_000;
@@ -1542,5 +1643,17 @@ function demoUyeler(now: number): UzaktanUye[] {
     { eposta: DEMO_SAHIP, rol: 'sahip', durum: 'aktif', sabit: true, at: now - 40 * gun, davetBitis: null },
     { eposta: DEMO_MUDUR, rol: 'yonetici', durum: 'aktif', sabit: false, at: now - 12 * gun, davetBitis: null, ikiAdim: true },
     { eposta: 'muhasebe@ornek.example', rol: 'izleyici', durum: 'davet', sabit: false, at: now - 2 * gun, davetBitis: now - 2 * gun + DAVET_OMRU_MS },
+  ];
+}
+
+/** Örnek panel erişimi satırları: `demoUyeler`deki kişiler ve anlarıyla */
+function demoUyeGecmisi(now: number): KontrolGecmisi[] {
+  const gun = 86_400_000;
+  const satiri = (sira: number, ozet: string, kim: string, at: number, subeler?: null): KontrolGecmisi => ({ id: `k_ornekuye${String(sira).padStart(12, '0')}`, tur: 'uye.islem', ozet, kim, at, durum: 'uygulandi', mesaj: null, bitti: null, ...(subeler === undefined ? {} : { subeler }) });
+  return [
+    satiri(4, 'Panele davet: muhasebe@ornek.example (Yalnız görür)', DEMO_SAHIP, now - 2 * gun, null),
+    satiri(3, `Rol değişti: ${DEMO_MUDUR} (Yalnız görür → Yönetici)`, DEMO_SAHIP, now - 11 * gun),
+    satiri(2, `Üyelik açıldı: ${DEMO_MUDUR} (Yalnız görür)`, DEMO_MUDUR, now - 12 * gun, null),
+    satiri(1, `Panele davet: ${DEMO_MUDUR} (Yalnız görür)`, DEMO_SAHIP, now - 13 * gun, null),
   ];
 }

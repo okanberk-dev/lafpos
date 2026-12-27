@@ -506,9 +506,13 @@ export type GecmisDurumu = 'bekliyor' | SonucDurumu | 'iptal';
  * Geçmiş satırının türü: kasaya giden komutlar ve bulutun kendi yaptığı işlem. `fiyat.panel` (K5-a): Uzaktan › Menü'den
  * Asil yönetim paneline yazılan fiyat; kasaya komut değildir, kuyruğa girmez (eski arayüz türü tanımasa da özeti yazar)
  */
-export type GecmisTuru = KomutTuru | 'fiyat.panel' | 'kasa.panel';
-/** `kasa.panel` (O1): Asil yönetim panelinin Yönetim konsolundan "Şimdi güncelle" ve "Sabitlemeyi kaldır" (bulutta yapılır) */
-export const GECMIS_TUR_ETIKET: Record<GecmisTuru, string> = { ...KOMUT_ETIKET, 'fiyat.panel': 'Fiyat (Asil yönetim panelinde)', 'kasa.panel': 'Kasa güncellemesi (Asil yönetim panelinden)' };
+export type GecmisTuru = KomutTuru | 'fiyat.panel' | 'kasa.panel' | 'uye.islem';
+/**
+ * `kasa.panel` (O1): Asil yönetim panelinin Yönetim konsolundan "Şimdi güncelle" ve "Sabitlemeyi kaldır" (bulutta yapılır).
+ * `uye.islem`: sahibin panel erişimindeki işlemi (davet, rol, şube, iki adım, kaldırma). Kasaların geçmişine hiç girmez:
+ * kendi listesindedir, yalnız sahip okur (GET kontrol/uye-gecmis)
+ */
+export const GECMIS_TUR_ETIKET: Record<GecmisTuru, string> = { ...KOMUT_ETIKET, 'fiyat.panel': 'Fiyat (Asil yönetim panelinde)', 'kasa.panel': 'Kasa güncellemesi (Asil yönetim panelinden)', 'uye.islem': 'Panel erişimi' };
 
 export interface KontrolGecmisi {
   id: string;
@@ -529,6 +533,13 @@ export interface KontrolGecmisi {
    * ürünü, önceki ve sonraki fiyat (kuruş; tek boyda L 0), Hemen mi. Geçmiş'in "Önceki fiyata dön"ü bununla
    */
   fiyat?: KontrolFiyatIzi;
+  /** Yalnız `uye.islem` satırında: kişinin göreceği şubelerin kimlikleri; null bütün şubeler. İşlem şubeye dokunmadıysa yok */
+  subeler?: readonly string[] | null;
+}
+
+/** GET kontrol/uye-gecmis (yalnız sahip): panel erişimindeki işlemler, yeniden eskiye */
+export interface UyeGecmisiYaniti {
+  gecmis: KontrolGecmisi[];
 }
 
 /** Geçmiş satırındaki fiyat yazımı (K1): Geçmiş'te "Önceki fiyata dön" ve denetim için */

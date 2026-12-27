@@ -47,12 +47,13 @@ AsilPOS'un Windows kurulumu güvenlik duvarında 4000 numaralı portu yalnız ka
   yalnız patron ve yönetici cihazlarını ekleyin.
 - **Bağlantı kopunca** ekranın üstündeki durum noktası kırmızıya döner, AsilPOS kendini yeniden bağlar.
 
-## 4. AsilPOS Uzaktan (Vercel): kurulumsuz, salt okunur
+## 4. AsilPOS Uzaktan (Vercel): kurulumsuz
 
 Telefona uygulama kurmadan, herhangi bir tarayıcıdan: `https://lafpos.laffogato.net` (eski `lafpos.vercel.app` adresi
-aynı yere gider), patron parolasıyla. Patron
-paneli, masalar, açık adisyonların kalemleri, bar kuyruğu ve Raporlar (aşağıda); işlem yapılmaz (iptal, ödeme, Tükendi kafedeki kasadan
-ya da Tailscale ile). Kafedeki sunucu canlı özeti (`server/sync/cloud.ts`) şu ritimle iter:
+aynı yere gider), e-posta ve parolayla ("Üyelik" aşağıda). Patron
+paneli, masalar, açık adisyonların kalemleri, bar kuyruğu ve Raporlar (aşağıda) salt okunurdur: sipariş, ödeme ve adisyon iptali
+kafedeki kasadan ya da Tailscale ile yapılır. Personel, rol, Tükendi, kasa ürünü ve gün sonu işlemleri **Uzaktan yönetim**'den
+kasaya, siteden ve panelden gelen ürünün fiyatı Asil yönetim paneline gider (`docs/UZAKTAN-YONETIM.md`). Kafedeki sunucu canlı özeti (`server/sync/cloud.ts`) şu ritimle iter:
 
 - **Değişiklikte** (sipariş, ödeme, masa, bar): en sık 15 sn'de bir; aradaki değişiklikler bir sonrakine girer.
 - **Değişmeyen özet gitmez:** içerik aynıysa istek atılmaz (özetin, açılış verisinin ve panelin saati değişiklik
@@ -138,7 +139,9 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
     (bekleyen varken + HVALS); bir komut GET + HLEN + INCR + HSET + SET. Panel üyeleri: `lafpos:uye:<e-posta>` (rol
     ve isteğe bağlı şubeleri yalnız davetle eklenende), `lafpos:uye-davet:<e-posta>` (kodun özeti, 7 gün), `lafpos:uyeler`
     (küme); rol ve şubeler oturumun okuduğu üye kaydından gelir. Sahibin kaydı bir dakika bellekte tutulur; panelden
-    eklenen üyeninki istek başına bir GET ile taze okunur (daraltma hemen geçerli olsun).
+    eklenen üyeninki istek başına bir GET ile taze okunur (daraltma hemen geçerli olsun). Panel erişiminin geçmişi
+    (LIST `lafpos:kontrol:uye-gecmis`, en çok 100 satır): sahibin değişikliği ve üyeliğin açılması başına LPUSH + LTRIM; yoklamaya
+    girmez, yalnız sahip Geçmiş'i açınca bir LRANGE.
   - **Platform gelen kutusu** (Yemeksepeti, Getir; `docs/PAKET-PLATFORMLARI.md`): kasanın 20 saniyelik çekimi iki
     liste (iptaller, siparişler) için LRANGE + LLEN, silmesi liste başına LRANGE ve silinen kayıt başına LREM. Kutu
     restorana ayrılınca da (`?restoran=`, kimlik Vercel'de tanımlıysa) kasa yalnız kendi iki listesini okur: komut
@@ -278,6 +281,18 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   panelden başkasını da ekler (Uzaktan yönetim › Panel erişimi: yönetici ya da yalnız görür): kişiye bir kez görünen
   kişisel davet kodu verilir (7 gün), ilk girişte o kodla parolasını belirler. Kaldırılanın kaydı silinir, sonraki
   isteği oturumu kapatır; ortamdaki e-posta panelden değişmez (`tests/kontrol-bulut.test.ts`).
+- **Panel erişiminin geçmişi (0.131.0; `tests/uzaktan-uye-gecmisi.test.ts`):** sahibin davet, yeni kod, rol, şube, sahiplikten
+  çıkınca kalacağı rol, iki adım sıfırlama ve kaldırma işlemlerinin her biri ile davetlinin üyeliğini açması tek satır yazar: ne
+  yapıldı, kime, kim yaptı (e-posta; ortak parolayla giren sahipte `parola`), ne zaman, şube seçildiyse hangi şubeler. Davet
+  kodu, parola, özetleri ve iki adımın sırrı yazılmaz.
+  - **Yeri:** kasaların geçmişinden ayrı, işletmenin tek listesi (`lafpos:kontrol:uye-gecmis`, son 100 satır). Okuyan uç
+    `GET /api/kontrol/uye-gecmis` yalnız sahibe açıktır (başkasına 403; şubesi sınırlı üyeye de kapalı), çünkü satırda e-posta var.
+    Ekranda Uzaktan yönetim › Geçmiş'te "Panel erişimi" kartı: hangi şube seçiliyse seçilsin aynı liste.
+  - **Ne zaman yazılır:** değişikliği yapan yazımın hemen ardından, temizlik komutlarından önce: temizlik düşerse (503) satır
+    durur, yeniden denemek onu ikinci kez yazmaz. Kaldırmada satırı kaydı silen istek yazar. Reddedilen ya da çakışan istek ve
+    kayıttakini yeniden seçen istek satır yazmaz; yeniden davet ("Yeni kod") her seferinde yazar, çünkü önceki kod geçersiz
+    olur. Satır yazılamazsa işlem yine yapılmıştır: yanıt başarılı kalır, sunucu günlüğüne e-postasız bir uyarı düşer.
+  - Üyenin kendi hesabındaki işlemler (parolası, iki adımı, dili) ve ortam değişkeniyle iki adım sıfırlama listede yoktur.
 - **Üye başına şube (M-K7; 0.93.0; `api/_kapsam.ts`):** sahip, panelden eklediği kişinin göreceği şubeleri seçer: davette
   sorulur ("Bütün şubeler" ya da "Seçili şubeler"; varsayılan yok), sonra kişinin Erişim satırındaki "Şubeler"den değişir.
   - **Kayıt:** üye ve davet kaydının isteğe bağlı `subeler` alanı, dükkân kimlikleri (en çok 20). Alan yoksa bütün şubeler
@@ -294,8 +309,8 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   - **Anında:** kapsam her istekte üye kaydından okunur; daraltma sonraki istekte geçerlidir, oturum düşmez. Kayıt
     okunamazsa istek 503 alır, geniş görünüm verilmez. Açık ekran kapanan şubeyi bırakır ve baştan açılır; birden çok
     şubede şube listesi açık ekranda 5 dakikada bir yenilenir (bir HGETALL ve adlar için bir MGET), seçicide kapanan şube
-    kalmaz. Üye ve davet kaydının her değişikliği yalnız okunan kayıt duruyorsa yazılır (`KAYIT_BETIGI`, `DAVET_BETIGI`):
-    daraltma, davetin kabulü ve üyenin kendi yazımı aynı anda gelse de son seçim kalır.
+    kalmaz. Üye ve davet kaydının her değişikliği yalnız okunan kayıt duruyorsa yazılır (`KAYIT_BETIGI`, `DAVET_BETIGI`,
+    `DAVET_YAZ_BETIGI`): daraltma, davet, davetin kabulü ve üyenin kendi yazımı aynı anda gelse de son seçim kalır.
   - **Fiyat:** panelin kendi yetki denetimi aynen kalır; Uzaktan'ın kapısı ondan önce çalışır. Sınırlı üyede şube yalnız
     kasanın imzalı özetinden alınır; yanıtta ve Geçmiş'te öteki şubelerin adı yazılmaz.
   - **Uçlar:** `POST /api/kontrol/uye` `subeler` ister (null: bütün şubeler; yoksa 400 `sube_sorulur`);
@@ -340,8 +355,8 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
   görünür; günlüğe yazılmaz.
   - **Telefon kaybolursa:** sahip Uzaktan yönetim › Erişim'de kişinin satırındaki "İki adımı sıfırla" ile sırrı siler
     (ortamdaki başka sahip için de; kendisininkini buradan değil Hesabım'dan kapatır). Kişi yalnız parolasıyla girer,
-    isterse yeniden açar. Bulutta Erişim için ayrı denetim kaydı yok: iz üye kaydında durur (`ts`: an ve sahibin
-    e-postası) ve satırda "İki adım … sıfırlandı" diye görünür.
+    isterse yeniden açar. İz üye kaydında durur (`ts`: an ve sahibin e-postası), satırda "İki adım … sıfırlandı" diye
+    görünür ve panel erişiminin geçmişine yazılır (yukarıda).
   - **Sahibin kendisi:** Vercel'de tek seferlik `ASILPOS_UYE_IKI_ADIM_SIFIRLA=<e-posta>` (virgülle birden çok) girilir,
     yeniden dağıtılır; o e-postayla doğru parolayla yapılan ilk girişte sır silinir, kod sorulmaz (iz `ortam`). **Girişten
     sonra değeri silin ve yeniden dağıtın:** değer tanımlıyken o üye iki adımı açamaz (açsaydı bir sonraki girişte
@@ -497,8 +512,8 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       yeni kasanın açılış verisiyle yeniden kurulur; hızlı geçişte geç dönen önceki kasanın yanıtı yeni kasanın biçimini
       ezmez (istek anındaki kasa tutulur). "Tümü"de profil yok sayılır: Türk lirası ve kapısız (yukarıdaki toplam aynı).
       Şubeler yan yana her sütunu kendi şubesinin parasıyla yazar. Profilsiz kasada (Tuzla, Marina) çizim bugünkü gibi.
-      Henüz değil: Uzaktan'ın ürün komutunda kasanın vergi listesi (5. dilim). Raporun vergi kodları, CSV'nin biçimi ve
-      asistanın tek şube araçları 3. dilimde (yukarıdaki Raporlar maddesi, docs/ASISTAN-SES.md).
+      Raporun vergi kodları, CSV'nin biçimi ve asistanın tek şube araçları 3. dilimde (yukarıdaki Raporlar maddesi,
+      docs/ASISTAN-SES.md), Uzaktan'ın ürün komutunda kasanın vergi listesi 5. dilimde (`tests/uzaktan-vergi-kodu.test.ts`).
     - **Ekran dili (S-08, 1. dilim: altyapı; `tests/uzaktan-dil.test.ts`):** tek mağaza şubesi seçiliyken (tek şubeli
       hesapta kasanın kendisi) ekran o şubenin profil dilindedir (`bootstrap.profil.dil`; src/lib/dil.ts
       `uzaktanDiliniKur`). Dil para biçimiyle aynı noktada, açılış verisi her gelişinde kurulur (src/lib/boot.ts
@@ -511,15 +526,9 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       taşınmaz). Üyenin dili hesabındadır; giriş sayfasında seçilen dil (`asilpos.pref.uzaktanDil`) üyenin oturumunda
       okunmaz (aşağıdaki "Hesabın dili"). Kasada zaten çevrilmiş ortak ekranlar (patron paneli, raporlar, ürün
       listesi, Genel bakış; KS25-KS28, KS36) Kenya mağazası seçiliyken kendiliğinden İngilizcedir. Yönetim kartının
-      dibindeki "Patron paneline dön" bağlantısının İngilizcesi 240 px kartta kırpılıyordu, "Back to dashboard" oldu. Henüz Türkçe:
-      Uzaktan'a özgü ekranlar (Uzaktan yönetim sekmeleri, şube şeridi, açılış aşamaları, sayfa başlığı, "Çıkış"; 2. dilim)
-      ve CSV başlıkları (3. dilim). Bu dilimde karışık kalan: Uzaktan yönetim sayfasında zaten sözlükte olan parçalar
-      seçili şubenin dilini izler, kalanı Türkçe: "Hesabım" sekmesinin adı, Hesabım'daki iki adımlı giriş kartı ve
-      penceresi, Erişim'deki iki adımlı giriş rozeti ve sıfırlama düğmesi, ortak bileşenlerin metinleri (onay penceresinin
-      "Vazgeç"i, "Zorunlu", "Yeniden dene") ve sunucu hatalarının çevirisi. Kenya mağazası seçiliyken bunlar İngilizce,
-      "Tümü"de ya da Türkiye şubesinde Türkçedir. Hesap ekranları (Ekip, Roller, Erişim, Geçmiş, Hesabım, Asistan) şubeye
-      ait olmadığından Türkçe kalacak: bunları seçili şubeden bağımsız Türkçeye sabitlemek (ortak bileşenler, onay
-      penceresi ve hata çevirisi dahil) 2. dilimin işidir. Bulut ucu, göç ve profil seviyesi değişmedi; kasa güncellemesi
+      dibindeki "Patron paneline dön" bağlantısının İngilizcesi 240 px kartta kırpılıyordu, "Back to dashboard" oldu. Bu
+      dilimde Türkçe kalanlar (Uzaktan'a özgü ekranlar, hesap ekranları, CSV başlıkları) sonraki dilimlerde çevrildi: aşağıdaki
+      iki madde ve bugünkü tam liste `docs/10-DIL.md`. Bulut ucu, göç ve profil seviyesi değişmedi; kasa güncellemesi
       gerekmez.
     - **Ekran dili (S-08, 2. dilim: Uzaktan'a özgü ekranlar; `tests/uzaktan-dil-ekranlar.test.ts`):** mağaza şubesi
       seçiliyken Uzaktan yönetimin mağaza sekmeleri şubenin dilindedir: sekme şeridinin Menü ve Kasa adları, sayfanın
@@ -539,11 +548,10 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       seçiliyken sekmelerde ve pencerelerde Türkçe kalan sözcük yok (birim testi ve `e2e/uzaktan.mjs` `kenyaFlow`'un
       Türkçe kalıntı taraması; Tuzla'ya dönünce Uzaktan yönetim yine Türkçe). Şubenin diline bakmayan: hesap ekranları
       (Ekip, Roller, Erişim, Geçmiş, Hesabım sekmeleri, adları, nedenleri, onayları ve ortak bileşenleri `HesapDilinde` ile
-      hesabın dilinde, seçilmediyse Türkçe: aşağıdaki "Hesabın dili"), asistan paneli (Türkçe), Kasa sekmesindeki ve Merkez'deki Sürüm kartı (sürüm seçme listesi ve
-      onayları, KS34), sunucunun yazdığı metinler (menünün nedeni, komut özetleri, kasanın ret iletisi, "yarın 05:00"
-      etiketi), "Tümü" ve Tümü ekranları, yalnız Türkiye kafesinde açılan kartlar (yerel ikizler, paket servis anahtarları,
-      servis modu, toplu fiyatta Tuzla'nın siteli ürün seçimi) ve dışa aktarılan listenin sütun adları (CSV, 3. dilim). Bulut ucu, göç
-      ve profil seviyesi değişmedi; kasa güncellemesi gerekmez.
+      hesabın dilinde, seçilmediyse Türkçe: aşağıdaki "Hesabın dili"), Kasa sekmesindeki ve Merkez'deki Sürüm kartı, Merkez ve İndir
+      (onlar da hesabın dilinde). Bu dilimde Türkçe kalanlar (asistan paneli, "Tümü", yalnız Türkiye kafesinde açılan kartlar,
+      CSV'nin sütun adları, sunucunun yazdığı metinler) sonra çevrildi: `docs/10-DIL.md`. Bulut ucu, göç ve profil
+      seviyesi değişmedi; kasa güncellemesi gerekmez.
     - **Hesabın dili (`tests/uzaktan-hesap-dili.test.ts`, `tests/uzaktan-hesap-ekranlari-dil.test.ts`):** her üye ekran
       dilini Uzaktan yönetim › Hesabım › "Ekran dili"nden (TR | EN) seçer; seçim üyenin bulut kaydında durur (`dil`, isteğe
       bağlı) ve bütün cihazlarında geçer. Seçen üye bütün ekranları kendi dilinde görür: "Tümü" ve Türkçe şubede İngilizce,
@@ -563,8 +571,9 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
       - Uzaktan'ın imzalı personel komutları (`personel.ekle`, `personel.duzenle`, `personel.pin`) ve kasanın personel özeti dil
         taşımaz (`tests/uzaktan-personel-imza-sabit.test.ts`): kasadaki kişinin dili kasada ya da panelden seçilir.
       - Aynı hata kodunun birden çok anlamı olan yanıtlarda (`not_allowed`, `not_found`, `not_configured`, `member_exists`, `rate_limited`, `bad_password`, `remote_admin`) `kural`
-        alanı anlamı söyler; ekran İngilizce iletiyi ondan kurar. Hesap ekranlarının ve girişin kodlarının İngilizcesi var;
-        kalanların listesi `tests/hata-kodlari-dil.test.ts`'te. Henüz Türkçe: asistan, Merkez, İndir, "Tümü", komut özetleri.
+        alanı anlamı söyler; ekran İngilizce iletiyi ondan kurar. Uzaktan ekranlarının çağırdığı uçların kodlarının İngilizcesi
+        var; Türkçe kalanlar (uygulamalar arası uçlar) `tests/hata-kodlari-dil.test.ts`'te. Komut özetleri ve sonuçları Türkçe
+        saklanır, İngilizce ekranda çevrilir (`docs/10-DIL.md`).
     - **Uzaktan yönetimde mağaza (KP-11, 4. dilim; `tests/uzaktan-yonetim-magaza.test.ts`):** menünün fiyat penceresi
       (panel kalemi) şubenin para biçimiyle yazar ve okur: etiket "Fiyat (KES)", kutunun ilk değeri o biçimin ondalık
       ayracıyla, "5,000" beş bin şilin, alt sınır metni şilinle. Şubeler yan yana'da pencere sütunun şubesinin parasını alır:
@@ -662,12 +671,13 @@ ciroya katmadan gösterir (`tests/iade.test.ts`).
 | Vercel › `lafpos` projesi › Environment Variables (Uzaktan'dan fiyat, K5) | Aynı `ASILPOS_UZAKTAN_PANEL_SECRET` ters yönde de kullanılır: Uzaktan › Menü'deki fiyat panelin `/api/asilpos/uzaktan/menu` ucuna bu anahtarla imzalı yazılır. İsteğe bağlı `ASILPOS_PANEL_URL` (panelin adresi, yalnız https; sır değil; tanımsızsa panelin canlı adresi). Anahtar yoksa Menü'de siteden ve panelden gelen ürünün Düzenle'si kapalıdır, nedeni yazar; kasada açılmış ürün bugünkü gibi düzenlenir |
 | Vercel › `lafpos` projesi › Environment Variables (Getir) | `GETIR_WEBHOOK_SECRET` (bizim ürettiğimiz, en az 16 karakter, `ASILPOS_CLOUD_SECRET`'ten ve Yemeksepeti anahtarından ayrı, ör. `openssl rand -hex 24`; Getir'e `x-api-key` olarak sipariş ve iptal adresleriyle birlikte verilir), isteğe bağlı `GETIR_<ŞUBE>_RESTAURANT_ID` (eski öneksiz `GETIR_RESTAURANT_ID` de sayılır; tanımlı her restoranın kendi gelen kutusu olur); aktarıcı `docs/PAKET-PLATFORMLARI.md` |
 
-**İlk etapta parolasız** (27 Ekim 2026 kararı): `ASILPOS_UZAKTAN_PAROLA_GEREKLI=1` yokken kafe bağlıyken de giriş parola
-sormaz; bağlantıyı bilen herkes gerçek ciroyu ve personel adlarını salt okunur görür. Gerçek kullanıma geçmeden
-parolayı açın.
+**Üyelik kapalıyken parolasız** (27 Ekim 2026 kararı): `ASILPOS_UYE_EPOSTA` ve `ASILPOS_UZAKTAN_PAROLA_GEREKLI=1` ikisi de
+yokken kafe bağlıyken de giriş parola sormaz; bağlantıyı bilen herkes gerçek ciroyu ve personel adlarını salt okunur
+görür. `ASILPOS_UYE_EPOSTA` tanımlıysa (yukarıda "Üyelik") `ASILPOS_UZAKTAN_PAROLA_GEREKLI` ve `ASILPOS_UZAKTAN_PAROLA`'ya
+bakılmaz: gerçek veri yalnız üyeye açılır.
 
-Vercel yalnız `main`'i dağıtır: `vercel.json` `git.deploymentEnabled` `claude/**` dallarına önizleme açmaz (26 Ekim
-2026: ekip Hobby planın 24 saatte 100 dağıtım sınırına takıldı ve canlı dağıtımlar da reddedildi). Dalda değişiklik
+Vercel `claude/**` adlı dallara önizleme açmaz (`vercel.json` `git.deploymentEnabled`; 26 Ekim 2026: ekip Hobby planın 24
+saatte 100 dağıtım sınırına takıldı ve canlı dağıtımlar da reddedildi). Başka adlı dalı bu ayar durdurmaz. Dalda değişiklik
 yerelde `npm run build` ile denenir.
 
 Neden kasa Neon'a taşınmadı: kasa internet kesilince de çalışmalı; Neon'un ücretsiz planındaki aylık işlem süresi
@@ -683,6 +693,8 @@ parolayı sorar (tanımlıysa dokunmaz), Upstash Redis'i ekler (koşulları oper
 son üretim dağıtımını yeniden derler ve kafe bilgisayarına girecek satırları `~/Downloads/asilpos-kasa-ayarlari.env`
 dosyasına yazar (izin 600; lafmaliyet ve Uzaktan satırları 1. adım, site satırları kurulum modu kapandıktan sonra 2.
 adım başlığıyla, `docs/03-ENTEGRASYON.md` §8). Anahtarlar ekrana basılmaz; tanımlı bir değişkene `--yenile` olmadan dokunmaz.
+`--yenile` hiçbir şeye dokunmadan ne olacağını yazar ve terminalde onay sözcüğü ister (`yenile`); terminal yoksa ya da başka bir
+şey yazılırsa hiçbir şeyi değiştirmeden durur (`tests/baglanti-kur-onay.test.ts`).
 
 ## 5. Sorun giderme
 
@@ -952,7 +964,8 @@ geçer geçmez `_ONCEKI`'yi silin. Önceki değer tanımlı oldukça onu bilen h
   en az bir yedek açılır (`docs/05-KASA-BILGISAYARI.md` › Bulut yedeği). Eski değeri yine saklayın: disk bozulursa
   kasadaki satır da gider, değişimden önceki bir yedeği açmak için lazım olur.
 - `scripts/vercel/baglanti-kur.sh --yenile` bu sırayı izlemez: değerleri Vercel'de hemen değiştirir, kasalar elle
-  güncellenene dek koparılır. Çalışan kafede kullanmayın; yukarıdaki sırayla elle değiştirin.
+  güncellenene dek koparılır. Betik bunu başta yazar ve onay sözcüğü ister. Çalışan kafede kullanmayın; yukarıdaki sırayla
+  elle değiştirin.
 
 Testler: `tests/anahtar-degisimi.test.ts` (olayın kendisi: önceki değer yokken eski anahtarlı kasa 401; varken değişimin
 her anında itme, komut ve oturum çalışır; iki ad birden; `x-laf-anahtar` ve `/api/health`), `tests/anahtar-yedek.test.ts`

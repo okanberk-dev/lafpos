@@ -12,12 +12,12 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 26 Aralık 2026 (0.126.0'a kadar her şey ana dalda, #467).
+Son güncelleme: 27 Aralık 2026 (0.130.0'a kadar her şey ana dalda, #471).
 
-## 0. Şu anki durum (26 Aralık 2026)
+## 0. Şu anki durum (27 Aralık 2026)
 
-- **Main ve kanal:** 0.126.0 (#467, 26 Aralık 2026); güncelleme kanalı onu veriyor:
-  `curl -s https://<ALAN_ADI>/guncelleme/surum.json`. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
+- **Main ve kanal:** main 0.130.0 (#471, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
+  `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
 - **Sahibin işi (0.93.0 canlıda):** bildirimleri açık olan telefonda Uzaktan'ı bir kez açmak (bildirimler ondan
@@ -127,6 +127,16 @@ Son güncelleme: 26 Aralık 2026 (0.126.0'a kadar her şey ana dalda, #467).
   1. Yeni gelen malın mal kabulünden basılan etiketler ürünlerin sayısına yetiyor, sırası rafa dizmeye uygun.
   2. Kasiyer hesabıyla: seçim, işin toplamı ve raftaki etiket sayısı görünmez, baskı yine sürdürülür. Etiketi stoktan sayıyla
      basılmış ürünün fiyatı değişince kasiyer raftakileri sayıp sayısını yazar, yazmadan basılmaz.
+- **Panel erişiminin geçmişi, yazıldı** (0.131.0, göç yok, kasada değişiklik yok; dal `uzaktan-kucukler`; docs/07 §4 "Panel
+  erişiminin geçmişi"): Uzaktan yönetim › Geçmiş'te yalnız sahibin gördüğü "Panel erişimi" kartı. Aynı dalda
+  `scripts/vercel/baglanti-kur.sh --yenile` başta uyarır ve onay sözcüğü ister. Canlıda bakılacak:
+  1. Sahip birini davet edince ya da rolünü değiştirince satır Geçmiş'te hemen görünür; önceki işlemler listede olmaz.
+  2. Yönetici hesabıyla girilince kart hiç yok.
+
+  Bilinen sınır: üyenin kendi hesabındaki işlemler (iki adımını açması ve kapatması, dili) listede yoktur.
+  Bilinen sınır: Redis değişikliği yapar da yanıtı yolda kaybolursa satır yazılmaz (değişiklik geçerlidir; sahip "yeniden
+  deneyin" görür). Eskiden beri olan ikinci sınır: bir sahip kişiyi kaldırırken öbür sahip aynı anda yeniden davet eder ve kişi
+  o anda üyeliğini açarsa Erişim listesinde görünmeyebilir (600 denemede çıkmadı); kaldırma tek betikte yapılınca kapanır.
 - **Etiket, sonraki dilimler:** hiç etiketi basılmamışların listesi, toplu işler. Bilinen sınır: rulo
   etiketi kasada başlar, panelden ya da Uzaktan'dan kasanın yazıcısına iş gönderilmez.
 - **Etiket yazıcısı fiş yazıcısı seçilmez, yazıldı** (0.104.1, göç yok; dal `etiket-yazici-koruma`, #444; docs/05 §3):
@@ -220,7 +230,7 @@ Son güncelleme: 26 Aralık 2026 (0.126.0'a kadar her şey ana dalda, #467).
   tarafı alınır ve ağacın incelenmiş başla aynı kaldığı `git diff --stat <eski baş> HEAD` ile doğrulanır. Squash başlığı
   içerdiği bütün işleri söylemeli; zincirin ara PR'ları notla kapatılır. Yalnız belge değişikliği ana dala tek başına
   itilmez: her canlı derleme yeni bir derleme numarası yayımlar, kasalar onu yeniden kurar; belge bir sonraki dilimle
-  girer. Ortam PR açıklamasının sonuna kendi imza satırını ekler ve "iz denetimi" onu yakalar: birleştirmeden önce silinir.
+  girer. Ortamın PR açıklamasının sonuna eklediği imza satırı serbesttir (sahibin kararı, 27 Aralık 2026): "iz denetimi" commit'lere ve başlığa bakar.
 - **CI yeniden çalışıyor (22 Aralık 2026):** birleştirmeden önce "denetim" (tip, birim, derleme), beş "e2e" parçası, "windows",
   CodeQL ve "iz denetimi" yeşil olmalı. Yerelde yalnız dokunulan testler koşulur. "windows" işi, GitHub'ın makinesine koşu
   sırasında ikinci bir ağ kartı gelirse "Windows değerleri baştakiyle aynı değil: ağ kartları" diye düşer: kod değil, yeniden koşturulur.
@@ -595,7 +605,7 @@ PAVO_SERIAL=<cihazın seri numarası>
 ```
 
 - Anahtarlar 21 Kasım 2026'da yenilendi ve sahibe dosya olarak verildi; Mac'te bundan önce inmiş kasa ayarları dosyası
-  **geçersiz**. Dosya kaybolursa anahtarlar yeniden üretilir (`scripts/vercel/baglanti-kur.sh --yenile` ya da Vercel'de
+  **geçersiz**. Dosya kaybolursa anahtarlar yeniden üretilir (`scripts/vercel/baglanti-kur.sh --yenile`, onay sözcüğü ister, ya da Vercel'de
   elle) ve kasaya yeniden yapıştırılır; Vercel'deki değerler "sensitive", geri okunamaz. Kasa bağlanınca doğrulama: Yönetim
   › Genel bakış › Sistem sağlığı ve Site ve Asil paneli sayfasındaki durum satırları.
 - Çalışan kafede anahtar `--yenile` ile değil, iki değerli sırayla değiştirilir (27 Kasım 2026 olayı;

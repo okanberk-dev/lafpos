@@ -29,7 +29,7 @@ import { kipListesi, kipSeviyesi } from '../shared/menu-kipi-uyumu.js';
 import { profilSeviyesi } from '../shared/profil.js';
 import { sabitlemeOku, type SurumListesi, surumListesiOku } from '../shared/surum-donusu.js';
 import { gerideKalma } from '../shared/surum-geride.js';
-import { DAVET_BETIGI, davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, KAYIT_DENEME, kayitCakisti, kayitDegistir, kontrol, type KontrolDeps, type KontrolOturumu, normalizeDavet, normalizeEposta, type UyeKaydi, uyeKey } from './_kontrol.js';
+import { DAVET_BETIGI, davetGecerli, davetKey, davetOzeti, davetRolu, EPOSTA_RE, KAYIT_DENEME, kayitCakisti, kayitDegistir, kontrol, type KontrolDeps, type KontrolOturumu, normalizeDavet, normalizeEposta, uyeGecmisi, type UyeKaydi, uyeKey } from './_kontrol.js';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { RemoteDayExtra, RemoteDayReport, RemoteReportPush } from '../shared/remote-reports';
 import { fillHistory, type HistoryDay, historyFlag, historyKey, type HistoryMonthProducts, type HistoryProducts, historyProductsBlock, type HistoryProductsBlock, historyProductsShown, historyReport, historySpan, historyStatsDay, mergeHistoryStats, readHistory, readHistoryStore, validPushedMonth, validPushedProducts } from '../shared/gecmis.js';
@@ -3002,6 +3002,9 @@ async function handle(req: Request): Promise<Response> {
       }
       if (!acildi) return kayitCakisti();
       memberCache.delete(email);
+      // Panel erişiminin geçmişi (yalnız sahip görür): davet edilen kişi üyeliğini açtı
+      const rol = sahip ? 'sahip' : davetRolu(acilan.rol);
+      if (rol) await uyeGecmisi(redis, record.at, email, email, { ne: 'acildi', rol, ...(sahip ? {} : { subeler: kapsamOku(acilan) }) });
       await redis('DEL', key);
       return json({ token: issueMemberToken(secret(), email, record.h), me: uyeMe(acilan, sahip ? null : kapsamOku(acilan)) });
     }

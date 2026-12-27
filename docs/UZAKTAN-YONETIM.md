@@ -43,8 +43,9 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
   yazıp düzeltir (yalnız kasa bağlıyken, gün sonu gibi 30 dakikalık ömür). Kasa günü ve eski tutarı yeniden denetler: bu
   arada açılış değiştiyse ya da gün kapandıysa düzeltmez, nedeni Geçmiş'te yazar. Kasa bu sürümde değilse iki kart da
   görünmez.
-- Değişiklik kasaya en geç **5 dakika** içinde ulaşır (kasa zaten 5 dakikada bir Merkez'e uğruyor; yeni yoklama yok).
-  Kasa bir işlem aldıktan sonraki 10 dakika boyunca her dakika yeniden bakar: art arda değişiklikler beklemez. Ekranda
+- Değişiklik bağlı kasaya **genelde 1 dakika** içinde ulaşır: kasa bekleyen işlem var mı diye küçük bir soru sorar (Uzaktan
+  yönetim açıkken 20 saniyede, değilse dakikada bir; aşağıda "Hızlı komut sorusu"). Soruyu bilmeyen eski kasa Merkez'e uğradıkça
+  alır: 5 dakikada bir, bir işlem aldıktan sonraki 10 dakika boyunca her dakika. Ekranda
   her işlem "Bekliyor → Uygulandı" ya da "Reddedildi (neden)" olarak görünür.
 - **Bekleyen işlem aynı düğmeyle geri alınır** (sahibin bildirdiği hata, 1 Aralık 2026: Matcha Latte'yi Tükendi yaptı,
   kasa kapalıydı, Satışta düğmesi "Bekliyor"da gri kaldı; geri almanın tek yolu Geçmiş'teki İptal'di). Kural "son niyet
@@ -91,10 +92,15 @@ Sözleşme (türler, doğrulama, imza metni): `shared/kontrol.ts`. Bulut: `api/_
   Uzaktan yönetim kapalıdır; menüde görünmez.
 - **Hangi şubeleri görür:** sahip davette ve kişinin Erişim satırında seçer (bütün şubeler ya da seçili şubeler; 0.93.0).
   Kural, uçlar ve sahiplikten çıkarma sırası `docs/07-UZAKTAN-ERISIM.md` §4 "Üye başına şube".
+- **Panel erişiminde kim ne yaptı** (0.131.0): Uzaktan yönetim › Geçmiş'te sahibin gördüğü "Panel erişimi" kartı. Davet, yeni kod,
+  rol, şubeler, iki adım sıfırlama ve kaldırma birer satırdır (ne, kime, kim, ne zaman; şube seçildiyse şubeler); davetli
+  üyeliğini açınca o da yazılır. Üç satır açık durur, düğme hepsini gösterir. Liste bütün şubelerin ortağıdır: hangi şube seçili
+  olursa olsun aynıdır, kasanın kendi işlemleri ("Bitenler") ayrı kalır. Yönetici ve yalnız görür rolündeki üye kartı görmez,
+  sunucu da vermez. Kural `docs/07-UZAKTAN-ERISIM.md` §4 "Panel erişiminin geçmişi".
 - Kasada Yönetim › Ağ ve uzaktan erişim › **Uzaktan yönetim** anahtarı: kapatılırsa kasa uzaktan gelen her işlemi
   reddeder (varsayılan açık). Uzaktan yapılan her işlem kasanın denetim kaydına "Uzaktan (e-posta)" adıyla yazılır.
-- Marina kasası bu özelliği içeren sürümü kurana dek ekran "Kasa güncel değil: önce güncelleme gönderin" der (yönetici
-  ve izleyiciye "panelin sahibine haber verin"). Kasa hiç bağlanmadıysa "Kasa henüz bağlanmadı" ve İndir.
+- Uzaktan yönetimi bilmeyen eski sürümdeki kasada ekran "Kasa güncel değil" der: sahibe "Merkez'den güncelleme gönderin",
+  yönetici ve izleyiciye "panelin sahibine haber verin". Kasa hiç bağlanmadıysa "Kasa henüz bağlanmadı" ve İndir.
 - Kasa çevrimdışıyken ekran bunu söyler; gönderilen işlem kasa açılınca (24 saat içinde) uygulanır.
 
 ## Akış
@@ -354,7 +360,7 @@ Tasarım: panelin deposunda `docs/planlar/uzaktan-fiyat-tasarim.md` §3 ve §5 A
   ürün, önceki ve yeni fiyat, Hemen mi; yalnız ekleme, eski satırda yok). Düğme Menü sekmesine geçer, pencereyi önceki
   fiyatla açar; gönderim her zamanki yeni bir yazımdır (çakışma denetimi, onaylar aynı). Başka şubenin satırıysa açılmaz.
   Düğme yalnız Hemen yazılan fiyatta: zamanlı yazımda (ör. "Yarın 05:00") o an fiyat zaten öncekidir ve yeni yazım
-  bekleyen fiyatı iptal etmez (bekleyeni iptal etmek dalga 2'de: penceredeki "İptal et").
+  bekleyen fiyatı iptal etmez (bekleyen fiyat penceresindeki "İptal et" ile iptal edilir, aşağıda dalga 2).
 - **Süre metinleri:** kasa hızlı komut sorusunu biliyorsa (özetinde `hizliKomut: true`) "genelde 1 dk içinde", bilmiyorsa
   "en geç 5 dakikada" / "1–5 dk içinde". Eski bulut alanı düşürür, ekran eski metni yazar.
 
@@ -513,14 +519,15 @@ kapalıysa 409 `iki_adim_kapali`; oturum düşmez).
 | `lafpos:kontrol:durum:<kurulum>` | Kasanın son `KontrolDurumu` |
 | `lafpos:kontrol:ozet:<kurulum>` | O özetin parmak izi (nabzın tek MGET'ine girer) |
 | `lafpos:kontrol:gecmis:<kurulum>` | LIST: bitmiş işlemler (`KontrolGecmisi`, en çok `GECMIS_EN_COK`) |
+| `lafpos:kontrol:uye-gecmis` | LIST: panel erişiminin geçmişi (`KontrolGecmisi`, `tur: "uye.islem"`, isteğe bağlı `subeler`; en çok `GECMIS_EN_COK`); kasaya bağlı değil, e-posta taşır, yalnız sahip okur (`GET kontrol/uye-gecmis`) |
 | `lafpos:kontrol:sayac:<kurulum>:<saat>:<üye>` | Üye başına saatlik sınır sayacı (EX 2 saat) |
 | `lafpos:kontrol:fiyat-sayac:<saat>:<e-posta>` | Panele fiyat yazımının saatlik sayacı (K5; EX 2 saat) |
 | `lafpos:kontrol:fiyat-gecmis:<requestId>` | Fiyat isteğinin Geçmiş satırı yazıldı işareti (K5; NX, EX 2 gün) |
-| `lafpos:uye:<e-posta>` | Üye kaydı `{ h, at, rol?, t?, ts? }` (rol yalnız panelden davet edilende; `t` iki adımlı girişin sırrı, şifreli; `ts` son sıfırlama: an ve kim) |
+| `lafpos:uye:<e-posta>` | Üye kaydı `{ h, at, rol?, t?, ts?, dil?, subeler? }` (rol yalnız panelden davet edilende ya da sahiplikten çıkınca kalacağı yazılanda; `t` iki adımlı girişin sırrı, şifreli; `ts` son sıfırlama: an ve kim; `dil` hesabın ekran dili; `subeler` göreceği şubeler, yoksa hepsi) |
 | `lafpos:totp:<e-posta>` | İki adımlı girişte son kullanılan adım (EX 90 sn): aynı kod ikinci kez geçmez |
 | `lafpos:totp-bekleyen:<e-posta>` | Hesabım'da açılmakta olan sır, şifreli (EX 10 dakika) |
 | `lafpos:totp-deneme:<e-posta>` | İki adımlı girişte üyenin yanlış kod sayacı (15 dakikada 5; EX 15 dakika, yalnız kendi doğru koduyla silinir) |
-| `lafpos:uye-davet:<e-posta>` | Davet `{ kod (özet), rol, at, kim }`, EX 7 gün |
+| `lafpos:uye-davet:<e-posta>` | Davet `{ kod (özet), rol, at, kim, dil?, subeler? }`, EX 7 gün |
 | `lafpos:uyeler` | SET: panelden davet edilen e-postalar |
 
 Hızlı komut sorusu (K1) soru başına tek MGET; Uzaktan yönetimin açılışı işaret yoksa bir SET ekler (10 dakikada en çok bir).
@@ -528,7 +535,7 @@ Nabız Redis komut sayısını artırmaz: kurulum, durum, `var`, `ozet` ve `tesl
 yalnız `var` işaretliyse okunur (teslim anı yazılır, HVALS). Sonuç ve özet yazımı yalnız değişince. Hızlı nabız
 (10 dakika boyunca her dakika) yalnız komut gelince; kasanın saati geri alınırsa nabız durmaz. Panel bekleyen işlem varken ve
 kasa çevrimiçiyken 15 sn'de bir, yoksa 60 sn'de bir sorar. Üye rolü oturum denetiminin zaten okuduğu üye kaydından gelir
-(ek okuma yok).
+(ek okuma yok). Panel erişiminin geçmişi yoklanmaz: sahibin işlemi başına LPUSH + LTRIM, sahip Geçmiş'i açınca bir LRANGE.
 
 ## Testler
 

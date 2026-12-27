@@ -168,7 +168,7 @@ squash'ta girdiğini söyler.
 Birleştirme ana oturumun işidir (ajan birleştirmez). Sahibin 20 Aralık sözüyle ana dala parça parça alınmaz: dallar
 zincirde bekler, haftalık sınır biterken kasada zincirin ucu tek squash'la girer; GitHub Actions kilitliyken CI'ın
 adımları zincirin ucunda yerelde koşulur (kurallar `docs/KALANLAR.md` §0). Ortamın PR açıklamasının sonuna eklediği araç
-satırını "iz denetimi" yakalar; birleştirmeden önce silinir. Kasa ve panel PR'ları birbirini beklemez: eski kasa profil
+satırı serbesttir ("iz denetimi" yalnız commit'lere ve başlığa bakar). Kasa ve panel PR'ları birbirini beklemez: eski kasa profil
 alanını yok sayar, eski panel göndermez.
 
 10 Aralık'ta burada yazan iki açık kapandı ya da sahibin kararına bağlandı: panelde perakende şubenin ekranları iş

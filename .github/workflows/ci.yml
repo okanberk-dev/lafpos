@@ -66,11 +66,11 @@ jobs:
           path: e2e/out/
           retention-days: 7
 
-  # Sahibin kuralı: commit iletisinde ve PR açıklamasında yapay zekâ izi olmaz (AGENTS.md › Git). Yalnız PR'da koşar,
-  # depoyu indirmez: PR'ın commit'lerini (ileti, yazar, committer) ve güncel başlığıyla açıklamasını GitHub API'den
-  # okur, imza kalıplarını arar (büyük/küçük harf duyarsız). Düz "Claude" sözcüğü serbesttir ("Claude ile PR
-  # incelemesi", ANTHROPIC_API_KEY); yalnız imza satırları ve "Claude" adlı ya da Anthropic noreply adresli yazar
-  # düşer. Başlık ve açıklama API'den okunduğu için açıklama düzeltilince işi yeniden koşturmak yeter; commit izi
+  # Sahibin kuralı: commit iletisinde ve PR başlığında yapay zekâ izi olmaz (AGENTS.md › Git). PR açıklamasına bakılmaz:
+  # çalışma ortamı oraya kendi imza satırını ekler, silinince geri koyar (sahibin kararı, 27 Aralık 2026). Yalnız PR'da
+  # koşar, depoyu indirmez: PR'ın commit'lerini (ileti, yazar, committer) ve güncel başlığını GitHub API'den okur, imza
+  # kalıplarını arar (büyük/küçük harf duyarsız). Düz "Claude" sözcüğü serbesttir ("Claude ile PR incelemesi",
+  # ANTHROPIC_API_KEY); yalnız imza satırları ve "Claude" adlı ya da Anthropic noreply adresli yazar düşer. Commit izi
   # için commit RiosenBeq kimliğiyle yeniden yazılıp itilir. Metinler kabuğa gömülmez, jq'ya veri olarak gider.
   iz-denetimi:
     name: iz denetimi
@@ -81,7 +81,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - name: Commit'lerde ve PR metninde yapay zekâ izi
+      - name: Commit'lerde ve PR başlığında yapay zekâ izi
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -91,21 +91,20 @@ jobs:
           kalip='co-authored-by:.*(claude|anthropic)|noreply@anthropic\.com|generated (with|by) \[?claude|claude\.(ai|com)/code|🤖 generated'
           gh api "repos/$REPO/pulls/$PR_NO" > pr.json
           gh api --paginate "repos/$REPO/pulls/$PR_NO/commits?per_page=100" | jq -s 'add // []' > commits.json
-          echo "$(jq length commits.json) commit, PR başlığı ve açıklaması taranıyor"
+          echo "$(jq length commits.json) commit ve PR başlığı taranıyor"
           bulgu=$(jq -rn --arg k "$kalip" --slurpfile pr pr.json --slurpfile c commits.json '
             def satirlar($m): $m | split("\n") | map(select(test($k; "i")) | "    " + .) | join("\n");
             def izli($m): ($m // "") | test($k; "i");
             def kisi($p): (($p.name // "") | test("^\\s*claude\\s*$"; "i"))
               or (($p.email // "") | test("noreply@anthropic\\.com"; "i"));
-            ($pr[0] | (if izli(.title) then "PR başlığı:\n" + satirlar(.title) else empty end),
-                      (if izli(.body) then "PR açıklaması:\n" + satirlar(.body) else empty end)),
+            ($pr[0] | if izli(.title) then "PR başlığı:\n" + satirlar(.title) else empty end),
             ($c[0][] | ("commit " + .sha[0:12] + " (" + (.commit.message | split("\n")[0]) + ")") as $ad
               | (if izli(.commit.message) then $ad + " iletisi:\n" + satirlar(.commit.message) else empty end),
                 (if kisi(.commit.author) then $ad + " yazarı: " + .commit.author.name + " <" + .commit.author.email + ">" else empty end),
                 (if kisi(.commit.committer) then $ad + " committer: " + .commit.committer.name + " <" + .commit.committer.email + ">" else empty end))')
           if [ -n "$bulgu" ]; then
             printf '%s\n' "$bulgu"
-            echo "::error title=iz denetimi::Yapay zekâ izi bulundu. Commit'i RiosenBeq kimliğiyle yeniden yazın, PR açıklamasından satırı silin, işi yeniden koşturun."
+            echo "::error title=iz denetimi::Yapay zekâ izi bulundu. Commit'i RiosenBeq kimliğiyle yeniden yazın ya da PR başlığını düzeltin, sonra işi yeniden koşturun."
             exit 1
           fi
           echo "İz yok."

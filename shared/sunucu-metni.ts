@@ -131,6 +131,9 @@ const DAR_PARCALAR: readonly [RegExp, string][] = [
   // Nedenin kendisinde de ayraç olabilir ("(sitede şimdi 135 ₺)"): şubeler sondaki ayraçtadır
   [/^sunucu\.panelFiyat\.[^:]+:adlar$/, '([^()]*)'],
   [/^sunucu\.panelFiyat\.ustSinir:tutar$/, `(${TUTAR})`],
+  // Panel erişimi satırı: e-posta tek sözcük, rolün adında ayraç yok
+  [/^sunucu\.uyeGecmis\.\w+:kisi$/, '(\\S+)'],
+  [/^sunucu\.uyeGecmis\.\w+:(?:rol|eski)$/, '([^()]*)'],
 ];
 /**
  * Sunucunun birleştirdiği parçalar (`anahtar:parça` → parçanın anahtarlarının öneki, liste ise ayracı): değişen alanlar, ek
@@ -178,6 +181,7 @@ const BIRLESIK: readonly [RegExp, string, string?][] = [
   [/^komut\.urunDuzenle:liste$/, 'komut.parca.urun.', ', '],
   [/^komut\.gunSonuAyari:liste$/, 'komut.parca.gunSonu.', ', '],
   [/^komut\.[^:]+:rol$|^komut\.parca\.[^:]+:rol$/, 'rol.'],
+  [/^sunucu\.uyeGecmis\.\w+:(?:rol|eski)$/, 'hesap.uyeRol.'],
   [/^sunucu\.kayitBulunamadi:kayit$/, 'bulunamayan.'],
   [/^hata\.tam_birim(?:\.ondalik)?:alan$/, 'hata.tutarAlani.'],
   [/^hata\.tam_birim:birim$/, 'birimAdi.'],
