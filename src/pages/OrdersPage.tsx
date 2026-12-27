@@ -372,15 +372,19 @@ function KapanmisRet({ order: o, opens }: { order: PlatformOrderDTO; opens: bool
   const t = useT();
   const navigate = useNavigate();
   const Icon = o.payload.courier === 'gelal' ? ShoppingBag : Bike;
+  const ad = o.payload.customer.name ?? PLATFORM_LABEL[o.platform];
   const yuz = (
     <>
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-3 text-ink-2 [&>svg]:size-[18px]">
         <Icon />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-semibold">
-          {o.payload.customer.name ?? PLATFORM_LABEL[o.platform]}
-          {o.orderNo != null && <span className="tabular font-normal text-muted"> #{o.orderNo}</span>}
+        {/* Uzun ad kısalır, adisyon numarası hep görünür */}
+        <span className="flex font-semibold">
+          <span className="truncate" title={ad}>
+            {ad}
+          </span>
+          {o.orderNo != null && <span className="tabular shrink-0 whitespace-pre font-normal text-muted"> #{o.orderNo}</span>}
         </span>
         <span className="block text-[13px] text-muted">{joinMeta([t('platformAsama.kapandi'), t('platformSerit.gelis', { saat: fmtTime(o.receivedAt) })])}</span>
       </span>
