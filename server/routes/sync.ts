@@ -18,7 +18,7 @@ import { okcStatus } from '../okc/service';
 import { answerFor, backfillDays, buildDayPayload, lafmaliyetStatus, pullCosts, pushDayNow, salesCsv } from '../sync/lafmaliyet';
 import { modposStatus, pullModposNow } from '../sync/modpos';
 import { FOTO_GOVDE_MAX, fotoDurumu, fotoGonder } from '../sync/gun-fotografi';
-import { bekleyenleriSimdiDene, malzemeListesi, sonGirisler, stokGirisiYap, stokGirisSemasi } from '../sync/stok-girisi';
+import { bekleyenleriSimdiDene, malzemeListesi, saklananUyari, sonGirisler, stokGirisiYap, stokGirisSemasi } from '../sync/stok-girisi';
 import { FOTO_METIN } from '@shared/gun-fotografi';
 import { OTO_SATIR_EN_COK } from '@shared/menu-ikiz';
 import { IKIZ_OTO_YALNIZ_SAHIP } from '@shared/kontrol';
@@ -475,6 +475,12 @@ syncRoutes.get('/lafmaliyet/stok/malzemeler', async (c) => {
   requirePermission(c.get('user'), 'stok.yonet');
   const q = query(c, z.object({ yenile: z.enum(['1']).optional() }));
   return c.json(await malzemeListesi({ yenile: q.yenile === '1' }));
+});
+
+/** Açık duran ekranın fatura kalemi uyarısını girişin yeni gününe geçirir: yalnız kasada saklanan listeden, panele istek yok */
+syncRoutes.get('/lafmaliyet/stok/fatura-uyarisi', (c) => {
+  requirePermission(c.get('user'), 'stok.yonet');
+  return c.json(saklananUyari());
 });
 
 syncRoutes.get('/lafmaliyet/stok/girisler', (c) => {

@@ -4,6 +4,14 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.132.0 (27 Aralık 2026)
+
+- Mal girişinde seçtiğiniz malzemenin aynı gün faturası da gelmişse satırının altında uyarı çıkar: aynı mal hem faturayla hem elle
+  girilip iki kez sayılmasın. Uyarı girişi engellemez, karar sizindir.
+- Siteye bağlı olmayan ürünlerin maliyeti de Asil yönetim panelinden gelir: raporlarda ve ürün listesinde "maliyet yok" yerine maliyet
+  ve kâr görünür. İlk çekimden sonra geçmiş dönemlerin raporunda da görünür; satışlar ve gün sonları değişmez.
+- İkisi de Asil yönetim panelinin yeni sürümüyle birlikte çalışır; panel yenilenene kadar her şey bugünkü gibidir.
+
 ## 0.131.0 (27 Aralık 2026)
 
 - AsilPOS Uzaktan'da panelin sahibi, Geçmiş'te "Panel erişimi" kartını görür: kimi davet ettiğiniz, kime yeni kod verdiğiniz,

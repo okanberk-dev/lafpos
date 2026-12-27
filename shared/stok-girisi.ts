@@ -15,13 +15,27 @@ export interface StokMalzeme {
   units: { unit: string; factor: number }[];
 }
 
+/** Bir günde fatura kalemi deftere girmiş malzemeler: yalnız kimlikler; miktar, tutar, tedarikçi ve fatura numarası yok */
+export interface FaturaKalemiGunu {
+  gun: string;
+  malzemeler: number[];
+}
+
 export interface StokMalzemeListesi {
   /** Listenin panelden alındığı an */
   at: number;
   sube: string;
-  /** Şubeye son 62 günde fatura geldi: faturayla gelen mal burada yeniden girilmez */
+  /**
+   * Şubenin malı stoğa faturayla giriyor (şubenin stok kipi; kip seçilmemişse son 62 günde fatura geldiyse): faturayla
+   * gelen mal burada yeniden girilmez
+   */
   faturali: boolean;
   items: StokMalzeme[];
+  /**
+   * Girişin yazılacağı gün (`gun`) deftere fatura kalemi girmiş malzemeler: satırın altında uyarı, giriş kapanmaz. Alan
+   * yoksa bilinmiyor (eski panel, panel o an okuyamadı ya da saklanan liste o günü taşımıyor): uyarı yok
+   */
+  faturaUyarisi?: FaturaKalemiGunu;
   /** Panele şimdi ulaşılamadı, liste kasanın saklı kopyası; neden */
   hata?: string | null;
   /** Panel bu ucu henüz sunmuyor (404): ekran yalnız notu gösterir */

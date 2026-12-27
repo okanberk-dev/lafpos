@@ -5206,6 +5206,8 @@ export const en: Partial<Record<DilAnahtari, string>> = {
   'malGirisi.birim': 'Unit',
   'malGirisi.birimAdi': '{name} unit',
   'malGirisi.kaldir': 'Remove the {name} line',
+  'malGirisi.faturaKalemi': 'An invoice line for this ingredient went into the ledger on this day',
+  'malGirisi.faturaKalemiNot': 'The entry is dated {gun}. Don’t enter invoiced goods again, they’d be counted twice',
   'malGirisi.bos': 'Search and pick the ingredient you received; enter its quantity and unit',
   'malGirisi.tedarikci': 'Supplier',
   'malGirisi.istegeBagli': 'optional',

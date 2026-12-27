@@ -31,12 +31,13 @@ import { dropPending, land, takeOff } from './outbox-flight';
 import { GUN_GOVDE_BAYT, yerelUrunAlani } from './yerel-urunler';
 import { TEL_KART_ALANI, TEL_KAYNAK } from '@shared/eski-adlar';
 import { cesitliAd } from '@shared/urun-alanlari';
-import { urunPerakendeKimligi } from '@shared/urun-kaynagi';
+import { satisKalemiKimligiMi, urunPerakendeKimligi } from '@shared/urun-kaynagi';
 import { iadeNo } from '@shared/iade';
 import { PANEL_ANAHTAR_METNI } from '@shared/pos-env';
 import { kasaSubesi, subeGerekli } from '../lib/sube';
 import { kasaProfili } from '../lib/profil';
 import { type GunParasi, GunParaHatasi, gunParasi } from './gun-parasi';
+import { MALIYET_SEVIYESI, maliyetDurumu, maliyetDurumunuYaz, maliyetSatiri } from './maliyetler';
 
 /**
  * AsilPOS → lafmaliyet. Gün sonu giden kutusundan imzalı `POST /api/pos/gun` ile gider (lafmaliyet'te canlı); maliyet
@@ -134,11 +135,6 @@ export function addonSiteIds(): Record<AddonKey, string | null> {
   return { extraShot: find('extraShot', /shot/), syrup: find('syrup', /şurup|syrup/), milk: find('milk', /süt/) };
 }
 
-/** Postgres `integer`'ın üst sınırı: panel bundan büyük kimliği okumaz (lafmaliyet src/lib/asilpos/day.ts) */
-const SALE_ITEM_ID_MAX = 2_147_483_647;
-/** Panelin satış kalemi kimliği metni: sıfırla başlamayan tam sayı */
-const SALE_ITEM_ID = /^[1-9]\d{0,9}$/;
-
 /**
  * POS-KİMLİK: ürün kimliği → Asil yönetim panelinin satış kalemi kimliği (`sale_items.id`, metin). Yalnız panelden
  * gelen ürün (`extSource = 'panel'`) bilir: `extId` panelin kalemidir. Siteden gelen ve kasada açılan ürünün kalemi
@@ -156,7 +152,7 @@ export function panelSaleItemIds(): Map<string, string> {
   const out = new Map<string, string>();
   for (const r of rows) {
     const ext = r.extId?.trim() ?? '';
-    if (SALE_ITEM_ID.test(ext) && Number(ext) <= SALE_ITEM_ID_MAX) out.set(r.id, ext);
+    if (satisKalemiKimligiMi(ext)) out.set(r.id, ext);
   }
   return out;
 }
@@ -2017,55 +2013,55 @@ function wrongBranchText(json: unknown, sube: string): string {
   return `Asil yönetim paneli bu kasayı "${expected}" şubesinin sayıyor, kasa "${sube}" şubesine ayarlı: Yönetim › Ayarlar ve yedek › Şube kimliği ya da Asil yönetim panelindeki şube anahtarı düzeltilmeli`;
 }
 
-/** `GET /api/panel/pos/urunler` gövdesi (docs/03-ENTEGRASYON.md §4.1); bozuksa önceki maliyetler kalır */
-const costsBody = z.object({
-  version: z.literal(1),
-  items: z
-    .array(z.object({ siteMenuId: z.string().min(1).max(64), slot: z.enum(['M', 'L']), costMinor: z.number().finite().min(0) }))
-    .max(10_000),
-});
-
-interface CostsState {
-  /** Son başarılı çekim */
-  at: number;
-  /** `<siteMenuId>:<M|L>` → birim maliyet (kuruş, KDV hariç); 0 gelen (reçetesiz) yazılmaz: bilinmiyor */
-  map: Record<string, number>;
-  lastError?: string | null;
-  lastErrorAt?: number | null;
-}
-
-const costsState = () => getSyncState<CostsState>('lafmaliyet.costs');
+/**
+ * `GET /api/panel/pos/urunler` gövdesinin dışı (docs/03-ENTEGRASYON.md §4.1); bozuksa önceki maliyetler kalır. Satırlar
+ * tek tek okunur (`maliyetSatiri`): bozuk satır yalnız kendi maliyetini kaybeder
+ */
+const costsBody = z.object({ version: z.literal(1), items: z.array(z.unknown()).max(10_000) });
 
 function costsFailed(message: string): never {
-  const prev = costsState();
-  setSyncState('lafmaliyet.costs', { at: prev?.at ?? 0, map: prev?.map ?? {}, lastError: message, lastErrorAt: Date.now() } satisfies CostsState);
+  const prev = maliyetDurumu();
+  maliyetDurumunuYaz({ at: prev?.at ?? 0, map: prev?.map ?? {}, ...(prev?.panel ? { panel: prev.panel } : {}), lastError: message, lastErrorAt: Date.now() });
   throw new HttpError(502, message, 'lafmaliyet_costs');
 }
 
 /**
  * lafmaliyet'ten boy bazında birim maliyet (kuruş, KDV hariç). Yalnız maliyet yetkisi olanlara gösterilir. 0 =
  * bilinmiyor (reçetesiz ürün): saklanmaz, kâr "maliyet yok" görünür. Haritada olmayan site ürününün maliyeti
- * boşalır (eski rakam kalmasın). Gövde okunamazsa önceki maliyetler olduğu gibi kalır, hata Entegrasyon'da görünür.
+ * boşalır (eski rakam kalmasın). Gövde okunamazsa (dışı bozuk ya da satırların hiçbiri okunmuyor: biçim değişmiş) önceki
+ * maliyetler olduğu gibi kalır, hata Entegrasyon'da görünür. `v=2`: panel siteye bağlı olmayan ürünlerini de satış kalemi
+ * kimliğiyle gönderir (./maliyetler.ts); eski panel `v`'yi okumaz
  */
 export async function pullCosts() {
   if (!configured()) throw conflict('Asil yönetim paneli bağlantısı tanımlı değil', 'not_configured');
+  const url = subeli('/api/panel/pos/urunler');
+  url.searchParams.set('v', String(MALIYET_SEVIYESI));
   let res: { status: number; json: unknown };
   try {
-    res = await signedFetch(env.lafmaliyetToken, 'GET', subeli('/api/panel/pos/urunler'));
+    res = await signedFetch(env.lafmaliyetToken, 'GET', url);
   } catch (e) {
     costsFailed(`Maliyetler alınamadı: ${networkErrorText(e)}`);
   }
   if (res.status !== 200) costsFailed(`Maliyetler alınamadı (${httpErrorText(res.status, res.json)})`);
   const parsed = costsBody.safeParse(res.json);
-  if (!parsed.success) {
-    const where = parsed.error.issues[0]?.path.join('.') || 'gövde';
+  const satirlar = parsed.success ? parsed.data.items.map(maliyetSatiri).filter((s) => s !== null) : [];
+  if (!parsed.success || (parsed.data.items.length && !satirlar.length)) {
+    const where = parsed.error?.issues[0]?.path.join('.') || (parsed.success ? 'items' : 'gövde');
     costsFailed(`Maliyetler okunamadı: Asil yönetim panelinin yanıtı beklenen biçimde değil (${where}); önceki maliyetler kaldı`);
   }
+  const atlanan = parsed.data.items.length - satirlar.length;
+  // Yalnız sayı: ürün adı, kimlik ve tutar günlüğe girmez
+  if (atlanan) console.warn(`[lafmaliyet] maliyet listesinde okunamayan ${atlanan} satır atlandı`);
   const map: Record<string, number> = {};
-  for (const i of parsed.data.items) if (i.costMinor > 0) map[`${i.siteMenuId}:${i.slot}`] = Math.round(i.costMinor);
+  const panel: Record<string, number> = {};
+  for (const s of satirlar) if (s.kurus > 0) (s.harita === 'map' ? map : panel)[s.anahtar] = s.kurus;
+  // Tek istisna: Büyük'ünün maliyeti belli panel ürününün maliyetsiz Orta'sı 0 olarak durur ("satırı var, bilinmiyor");
+  // yoksa boysuz satışı yalnız Büyük'ü olan ürün sanılıp Büyük'ün maliyetini alırdı (maliyetler.ts `birimMaliyet`)
+  for (const s of satirlar) if (s.harita === 'panel' && !s.kurus && panel[s.anahtar.replace(/M$/, 'L')]) panel[s.anahtar] ??= 0;
   tx((t) => {
-    setSyncState('lafmaliyet.costs', { at: Date.now(), map, lastError: null, lastErrorAt: null } satisfies CostsState);
-    // Tek boy ve M maliyeti ürünün kendi alanına da yazılır (menü ekranında gösterim için); `products.cost` önbellektir
+    maliyetDurumunuYaz({ at: Date.now(), map, panel, lastError: null, lastErrorAt: null });
+    // Tek boy ve M maliyeti ürünün kendi alanına da yazılır (menü ekranında gösterim için); `products.cost` önbellektir.
+    // Siteye bağlı olmayan panel ürününe yazılmaz, listede bulunur (maliyetler.ts `urunMaliyetiOkuyucu`)
     const products = t.select({ id: schema.products.id, siteMenuId: schema.products.siteMenuId, cost: schema.products.cost }).from(schema.products).where(isNotNull(schema.products.siteMenuId)).all();
     for (const p of products) {
       const cost = map[`${p.siteMenuId}:M`] ?? null;
@@ -2073,7 +2069,7 @@ export async function pullCosts() {
     }
   });
   bus.publish({ topic: 'menu', kind: 'costs.pulled' });
-  return { count: parsed.data.items.length, known: Object.keys(map).length };
+  return { count: satirlar.length, known: Object.keys(map).length + Object.values(panel).filter((k) => k > 0).length, ...(atlanan ? { atlanan } : {}) };
 }
 
 /**
@@ -2082,7 +2078,7 @@ export async function pullCosts() {
  */
 export async function pullCostsIfStale(now = Date.now()): Promise<boolean> {
   if (!configured()) return false;
-  const at = costsState()?.at;
+  const at = maliyetDurumu()?.at;
   if (at && businessDate(at) >= businessDate(now)) return false;
   try {
     await pullCosts();
@@ -2113,13 +2109,14 @@ export function afterDayClosed(dayId: string, opts: { eodExpected?: boolean } = 
   void pullCostsIfStale();
 }
 
+/** Siteye bağlı ürünlerin maliyetleri (`<siteMenuId>:<M|L>`); panel ürünleriyle birlikte: maliyetler.ts `maliyetler` */
 export function costMap(): Record<string, number> {
-  return costsState()?.map ?? {};
+  return maliyetDurumu()?.map ?? {};
 }
 
 /** Maliyetlerin son başarılı çekimi (yoksa null); yalnız maliyet yetkisi olanlara gider */
 export function costsAt(): number | null {
-  return costsState()?.at || null;
+  return maliyetDurumu()?.at || null;
 }
 
 // ─── Kasa zinciri: devir ve gider kategorileri (lafmaliyet → AsilPOS) ────────
@@ -2293,7 +2290,7 @@ export function lafmaliyetStatus(withCost = false, withCash = false, withStaff =
   const waiting = pending.filter((p) => currencyWaiting(p.response));
   const others = pending.filter((p) => !currencyWaiting(p.response));
   const push = getSyncState<PushState>('lafmaliyet.push');
-  const costs = costsState();
+  const costs = maliyetDurumu();
   const range = backfillDefaults();
   return {
     configured: configured(),

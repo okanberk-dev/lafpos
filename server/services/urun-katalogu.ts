@@ -11,6 +11,7 @@ import { type DB, schema, tx, type Tx } from '../db/client';
 import { bus } from '../lib/events';
 import { kasaProfili } from '../lib/profil';
 import { kasadaEkAcik } from '../lib/profil-kapisi';
+import { urunMaliyetiOkuyucu } from '../sync/maliyetler';
 import { Effects } from '../lib/effects';
 
 /**
@@ -31,6 +32,7 @@ export function menuProducts(t: Tx | DB, withCost: boolean, ids?: readonly strin
   const q = urunSorgulari(t, ids);
   const byProduct = new Map<string, string[]>();
   for (const l of q.baglar.all()) (byProduct.get(l.productId) ?? byProduct.set(l.productId, []).get(l.productId)!).push(l.groupId);
+  const maliyeti = withCost ? urunMaliyetiOkuyucu() : null;
   return q.urunler
     .all()
     .map((p) => ({
@@ -65,7 +67,7 @@ export function menuProducts(t: Tx | DB, withCost: boolean, ids?: readonly strin
       posName: p.posName,
       // Mağaza ürün alanları (KP-13): yalnız dolu olanlar; kafede hiçbiri yazılmaz (yanıt aynı)
       ...urunMagazaAlanlari(p),
-      ...(withCost ? { cost: p.cost } : {}),
+      ...(maliyeti ? { cost: maliyeti(p) } : {}),
       optionGroupIds: byProduct.get(p.id) ?? [],
     }));
 }
