@@ -12,11 +12,11 @@ geçerli kural ve sahibin bekleyen kararı yazılır; bitmiş iş `CHANGELOG.md`
 **İki deponun ortak, sıralı kalan iş listesi Asil yönetim panelinin deposundadır:** `KALANLAR.md` › "BURADAN DEVAM" (son durum, sahibin
 geçerli sözleri, sıradaki işler, mağazada denenecekler). Yeni oturum oradan başlar; bu dosya kasanın ayrıntısıdır.
 
-Son güncelleme: 27 Aralık 2026 (0.130.0'a kadar her şey ana dalda, #471).
+Son güncelleme: 27 Aralık 2026 (0.131.0'a kadar her şey ana dalda, #472; 0.132.0 bu dalda).
 
 ## 0. Şu anki durum (27 Aralık 2026)
 
-- **Main ve kanal:** main 0.130.0 (#471, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
+- **Main ve kanal:** main 0.131.0 (#472, 27 Aralık 2026); güncelleme kanalının verdiği sürüm
   `curl -s https://<ALAN_ADI>/guncelleme/surum.json` ile okunur. Hangi sürümün ne getirdiği `CHANGELOG.md`'de. Ara PR'lar (#418 … #421)
   notla kapandı, dalları uzakta duruyor. Kafeler yeni sürümü gün kapalıyken kendiliğinden kurar; iki şubenin kasası Merkez'de
   "Otomatik", Tuzla ve Marina ayrı denetlenir (Uzaktan › Merkez'de her kasanın sürümü).
