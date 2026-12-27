@@ -81,7 +81,7 @@ export const EYLEMLER: readonly Eylem[] = [
   ...sinifla('sube', 'POST', 'kontrol/komut', 'kontrol/iptal', 'kontrol/menu'),
   ...sinifla('kume', 'GET', 'uzaktan/dukkanlar', 'uzaktan/tumu', 'kontrol/ayar-farki'),
   ...sinifla('kume', 'POST', 'asistan-ses/oturum'),
-  ...sinifla('isletme', 'GET', 'kontrol/uyeler', 'kontrol/paket-anahtarlari', 'merkez/kurulumlar', 'asistan-ses/ayar', 'asistan-ses/gecmis', 'uzaktan/bildirim/son'),
+  ...sinifla('isletme', 'GET', 'kontrol/uyeler', 'kontrol/uye-gecmis', 'kontrol/paket-anahtarlari', 'merkez/kurulumlar', 'asistan-ses/ayar', 'asistan-ses/gecmis', 'uzaktan/bildirim/son'),
   ...sinifla('isletme', 'POST', 'kontrol/uye', 'kontrol/uye-rol', 'kontrol/uye-sube', 'kontrol/uye-sil', 'kontrol/uye-iki-adim', 'kontrol/paket-anahtarlari', 'asistan-ses/ayar'),
   ...sinifla('isletme', 'POST', 'merkez/kurulum', 'merkez/gonder', 'merkez/simdi-guncelle', 'merkez/sil', 'merkez/gecmis', 'merkez/sabit-kaldir', 'merkez/bag'),
   ...sinifla('isletme', 'POST', 'uzaktan/bildirim/abone', 'uzaktan/bildirim/dene'),

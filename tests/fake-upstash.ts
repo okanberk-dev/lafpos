@@ -128,6 +128,10 @@ export function upstashCommand(store: Map<string, string>, [cmd, key = '', ...re
       if (store.has(keys[1]!)) result = -1;
       else if (store.get(keys[0]!) !== args[0]) result = 0;
       else (store.set(keys[1]!, args[1]!), store.delete(keys[0]!), (result = 1));
+    } else if (key.startsWith('-- asilpos:davet-yaz')) {
+      // api/_kontrol.ts DAVET_YAZ_BETIGI: davet ve üye kaydı okunduğu gibi duruyorsa davet yazılır, rolsüz eski üye kaydı silinir (1)
+      if ((store.get(keys[0]!) ?? '') !== args[0] || (store.get(keys[1]!) ?? '') !== args[1]) result = 0;
+      else (store.set(keys[0]!, args[2]!), store.delete(keys[1]!), (result = 1));
     } else throw new Error('sahte Upstash: tanınmayan EVAL betiği');
   } else if (name === 'SMEMBERS') result = listOf(store, key);
   else if (name === 'SCARD') result = listOf(store, key).length;

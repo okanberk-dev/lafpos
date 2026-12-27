@@ -45,7 +45,11 @@ export function ErisimSekmesi({ panel }: { panel: KontrolPaneli }) {
   const kapali = panel.demo ? t('kontrol.neden.ornek') : uyelikKapali ? t('hesap.erisim.uyelikKapali') : null;
   const uyeler = [...(q.data?.uyeler ?? [])].sort((a, b) => Number(b.sabit) - Number(a.sabit) || a.eposta.localeCompare(b.eposta, 'tr'));
 
-  const yenile = () => void qc.invalidateQueries({ queryKey: kontrolAnahtari.uyeler });
+  const yenile = () => {
+    void qc.invalidateQueries({ queryKey: kontrolAnahtari.uyeler });
+    // Geçmiş'teki panel erişimi listesi: sekme açılınca yeniden okunsun
+    void qc.invalidateQueries({ queryKey: kontrolAnahtari.uyeGecmis });
+  };
   const rolDegistir = async (u: UzaktanUye, rol: DavetRolu) => {
     if (rol === u.rol) return;
     setMesgul(u.eposta);

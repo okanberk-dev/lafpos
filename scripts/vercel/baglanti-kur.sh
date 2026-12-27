@@ -11,7 +11,8 @@
 #
 # Anahtarlar ekrana basılmaz, depoya yazılmaz. Önceden tanımlı bir değişkene dokunmaz; değiştirmek için --yenile.
 # --yenile değerleri hemen değiştirir: çalışan kasalar elle güncellenene dek reddedilir. Çalışan kafede anahtar
-# değişimi docs/07-UZAKTAN-ERISIM.md §7 sırasıyla yapılır (önceki değer _ONCEKI adıyla, kasalar gece geçer).
+# değişimi docs/07-UZAKTAN-ERISIM.md §7 sırasıyla yapılır (önceki değer _ONCEKI adıyla, kasalar gece geçer). Bu yüzden
+# --yenile hiçbir komut çalıştırmadan ne olacağını yazar ve terminalden onay sözcüğü ister; başka yanıtta durur.
 # Gerekenler: Vercel CLI girişi (npx vercel login), openssl. Belge: docs/07-UZAKTAN-ERISIM.md §5.
 set -euo pipefail
 
@@ -22,11 +23,33 @@ VC=(npx -y vercel@50)
 RENEW=0
 [[ "${1:-}" == "--yenile" ]] && RENEW=1
 
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-
 say() { printf '\n▸ %s\n' "$*"; }
 die() { printf '\n✗ %s\n' "$*" >&2; exit 1; }
+
+# --yenile onayı: her şeyden önce (geçici klasör, openssl ve Vercel dahil); hayırda hiçbir şey değişmemiş olur
+ONAY_SOZU="yenile"
+if [[ $RENEW -eq 1 ]]; then
+  say "Bağlantı anahtarları ve uzaktan giriş parolası YENİLENECEK"
+  cat <<'METIN'
+  Onaylarsanız:
+  - Site, Asil yönetim paneli ve AsilPOS Uzaktan'ın ortak anahtarları hemen yeni değerlere geçer; eski değerler silinir.
+  - Üç proje yeniden derlenir. O andan sonra çalışan kasalar reddedilir: özet, rapor, online sipariş ve gün sonu
+    gönderimi durur. Her kasanın bağlantı bilgileri yeni değerlerle elle güncellenene dek böyle kalır.
+  - AsilPOS Uzaktan'daki oturumlar kapanır, herkes yeniden girer. İki adımlı girişi açık üyeler, iki adımları
+    sıfırlanana dek giremez. Telefondan girilmiş paket servis anahtarları yeniden girilir.
+  - Değişimden önceki bulut yedekleri eski anahtarla şifreli kalır: eski değeri ayrıca saklayın.
+
+  Çalışan kafede bunu kullanmayın. Güvenli sıra (önceki değer bir süre geçerli kalır, kasalar gece kendileri geçer):
+  docs/07-UZAKTAN-ERISIM.md §7
+METIN
+  [[ -t 0 ]] || die "Onay yalnız terminalden yazılır; durduruldu, hiçbir şey değiştirilmedi"
+  ONAY=""
+  read -r -p "  Yine de yenilemek için $ONAY_SOZU yazıp Enter'a basın: " ONAY || true
+  [[ "$ONAY" == "$ONAY_SOZU" ]] || die "Onaylanmadı; durduruldu, hiçbir şey değiştirilmedi"
+fi
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
 
 command -v openssl >/dev/null || die "openssl bulunamadı"
 "${VC[@]}" whoami --scope "$SCOPE" >/dev/null 2>&1 || die "Vercel'e giriş yapılmamış: önce 'npx vercel login'"

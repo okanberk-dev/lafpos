@@ -4,6 +4,13 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.131.0 (27 Aralık 2026)
+
+- AsilPOS Uzaktan'da panelin sahibi, Geçmiş'te "Panel erişimi" kartını görür: kimi davet ettiğiniz, kime yeni kod verdiğiniz,
+  kimin rolünü ya da göreceği şubeleri değiştirdiğiniz, kimin iki adımlı girişini sıfırladığınız ve kimi kaldırdığınız; kimin
+  yaptığı ve saatiyle. Davet edilen kişi üyeliğini açınca o da yazılır. Kayıt bu sürümle başlar, önceki işlemler listede yoktur.
+- Bu kartı yalnız sahip görür; yöneticiye ve yalnız görene hiç gösterilmez. Davet kodu ve parola hiçbir satırda yazmaz.
+
 ## 0.130.0 (26 Aralık 2026)
 
 - Raporlar'ın üstünde "Karşılaştır" var: geçen haftanın aynı günü, önceki dönem ya da geçen yıl. Seçince tablolar döneminizi,

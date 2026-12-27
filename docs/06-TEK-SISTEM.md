@@ -22,15 +22,19 @@ Verisi ayrı iki sistem (ürünü bir yerde yükleyip kasaya elle aktarmak) hiç
 1. **AsilPOS tek sistemdir, iki yüzü vardır.** Aynı sunucu ve veritabanı:
    - **Kasa:** kasa bilgisayarında Chrome kiosk (`docs/05-KASA-BILGISAYARI.md`), tezgâh tableti, garson
      telefonu, bar ekranı. Masalar, adisyon, ödeme, yazarkasa, kasa ve gün sonu.
-   - **Yönetim:** Innex paneli (`DESIGN.md`), herhangi bir tarayıcıdan: ürünler, roller ve personel, masa
+   - **Yönetim:** AsilPOS Pano görünümünde (`DESIGN.md`), herhangi bir tarayıcıdan: ürünler, roller ve personel, masa
      planı, ödeme türleri, yazarkasa, bağlantılar, raporlar, denetim kaydı.
    Hangi yüzü kimin gördüğünü **rol ve yetki** belirler (Yönetim › Roller ve yetkiler); kasiyer yönetimi
    görmez, adresle girse de sunucu reddeder.
-2. **Ürünün tek ana kaydı laffogato'nun yönetim panelidir.** Site, uygulama ve kasa aynı menüyü okur; ad,
-   fiyat, boy, KDV, fotoğraf orada değişir. AsilPOS menüyü kendisi çeker (gün açıkken 15 dakikada bir, ETag ile;
+2. **Ürünün ana kaydı kasada değil, yönetim panelindedir.** 26 Ekim'in kararında bu, laffogato'nun yönetim paneliydi: site,
+   uygulama ve kasa aynı menüyü okur; ad, fiyat, boy, KDV, fotoğraf orada değişir. 29 Kasım 2026 kararıyla şubenin
+   **menü kipi** vardır (0.4.0, 1 Aralık 2026; `shared/panel-menu.ts`; `docs/03-ENTEGRASYON.md` §4e, §4f): `site` bu
+   maddedeki gibi, `karma` siteye bağlı olmayan ürünleri Asil yönetim panelinden de alır, `panel` ürünü, adı, fiyatı ve
+   KDV'yi yalnız Asil yönetim panelinden alır.
+   AsilPOS site menüsünü kendisi çeker (gün açıkken 15 dakikada bir, ETag ile; arada sitenin değişiklik işaretiyle;
    `.env`'de `LAFFOGATO_URL` yoksa hiç). Otomatik senkron değişikliği doğrudan uygular ve denetim kaydına yazar;
    yalnız elle "Siteyle eşitle" uygulamadan önce önizler. Kasaya özgü alanları (istasyon, kısa ad, porsiyon, seçenek grubu,
-   sık kullanılan) AsilPOS tutar. Yönetim › Ürünler'deki **"Sitede ürün ekle"** laffogato panelinin yeni
+   sık kullanılan) AsilPOS tutar. Siteye bağlı kasada Yönetim › Ürünler'deki **"Sitede ürün ekle"** laffogato panelinin yeni
    ürün sayfasını açar.
 3. **Karaoke odasını site satar:** rezervasyon sitede (`/karaoke` ve uygulama) alınır ve çoğunlukla orada ödenir.
    AsilPOS bugünün rezervasyonlarını okur, oda sayacını rezervasyona bağlar, sitede ödenen saati yeniden almaz; kasada
@@ -42,8 +46,9 @@ Verisi ayrı iki sistem (ürünü bir yerde yükleyip kasaya elle aktarmak) hiç
    yalnız gösterim için önbellektir (lafmaliyet'te olmayan ürününki boşalır); hangi günün hesaplara girdiğine de
    lafmaliyet'in "AsilPOS'a geçiş günü" karar verir, AsilPOS kendi tarihini tutmaz.
 5. **Neden bulut değil kafedeki bilgisayar:** internet giderken de satış sürmeli (ModPOS ve Lightspeed'in
-   çevrimdışı çalışma gereği). Patronun dışarıdan erişimi Tailscale ve salt okunur AsilPOS Uzaktan ile
-   (`docs/07-UZAKTAN-ERISIM.md`).
+   çevrimdışı çalışma gereği). Patronun dışarıdan erişimi Tailscale ve AsilPOS Uzaktan ile: Uzaktan'da rakamlar ve
+   adisyonlar salt okunur (`docs/07-UZAKTAN-ERISIM.md`); personel, Tükendi, kasa ürünü ve gün sonu gibi işlemler kasaya
+   gönderilir ve kasada uygulanır (`docs/UZAKTAN-YONETIM.md`).
 
 ## Sonuçları
 

@@ -635,6 +635,11 @@ export const tr = {
   'hesap.gecmis.durum.uygulandi': 'Uygulandı',
   'hesap.gecmis.durum.reddedildi': 'Reddedildi',
   'hesap.gecmis.durum.iptal': 'İptal',
+  'hesap.gecmis.erisim': 'Panel erişimi',
+  'hesap.gecmis.erisimAlt': 'Bütün şubelerin ortak listesi; yalnız sahip görür',
+  'hesap.gecmis.erisimYok': 'Henüz kayıt yok',
+  'hesap.gecmis.erisimYokMetin': 'Davet, rol, şube, iki adım sıfırlama ve kaldırma işlemleri burada görünür',
+  'hesap.gecmis.erisimAlinamadi': 'Panel erişiminin geçmişi alınamadı',
   'hesap.gecmis.siz': 'Siz',
   'hesap.gecmis.parolali': 'Parolalı giriş',
   'hesap.surum.baslik': 'Sürüm',
@@ -10291,6 +10296,7 @@ export const tr = {
   'komutTuru.deneme.bitir': 'Denemeyi bitirme',
   'komutTuru.fiyat.panel': 'Fiyat (Asil yönetim panelinde)',
   'komutTuru.kasa.panel': 'Kasa güncellemesi (Asil yönetim panelinden)',
+  'komutTuru.uye.islem': 'Panel erişimi',
 
   // Uzaktan işlemin kasadaki sonucu ve reddi, buluttan yapılan işin Geçmiş satırı (docs/10-DIL.md §6)
   'sunucu.uzaktanSonuc.uygulandi': 'Uygulandı',
@@ -10391,6 +10397,15 @@ export const tr = {
   'sunucu.kasaGuncelle.istendiSurum': 'Güncelleme istendi ({surum}); kasa gün kapalıyken kurar',
   'sunucu.kasaGuncelle.guncel': 'Kasa zaten en güncel sürümde',
   'sunucu.kasaGuncelle.gonderilmedi': 'Gönderilmedi',
+  'sunucu.uyeGecmis.davet': 'Panele davet: {kisi} ({rol})',
+  'sunucu.uyeGecmis.yeniKod': 'Yeni davet kodu: {kisi} ({rol})',
+  'sunucu.uyeGecmis.rol': 'Rol değişti: {kisi} ({eski} → {rol})',
+  'sunucu.uyeGecmis.subeler': 'Göreceği şubeler değişti: {kisi}',
+  'sunucu.uyeGecmis.kalacak': 'Sahiplikten çıkınca rolü ve şubeleri: {kisi} ({rol})',
+  'sunucu.uyeGecmis.kalacakYok': 'Sahiplikten çıkınca kalacağı rol kaldırıldı: {kisi}',
+  'sunucu.uyeGecmis.ikiAdim': 'İki adımlı giriş sıfırlandı: {kisi}',
+  'sunucu.uyeGecmis.kaldirildi': 'Panelden kaldırıldı: {kisi}',
+  'sunucu.uyeGecmis.acildi': 'Üyelik açıldı: {kisi} ({rol})',
   'sunucu.kasaGuncelle.sabit': 'Kasanın sürümü sabit ({surum}); güncellemek için önce sabitlemeyi kaldırın',
 
   // Yerel ikizlerin ve paket eşlemesinin sonucu, reddi (server/sync/menu-ikiz.ts, server/routes/platforms.ts)

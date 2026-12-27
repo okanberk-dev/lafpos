@@ -8,7 +8,8 @@
 L'Affogato'nun kendi kasa ve adisyon sistemi: masa, tezgâh, gel-al, paket ve sitedeki online siparişler;
 bar ekranı, kasa ve gün sonu (Z), yazarkasa (TokenX Connect), raporlar, patron paneli ve yönetim.
 Kafedeki bir bilgisayarda yerel çalışır (internet giderse satış sürer), siteyle (laffogato) menü ve online
-sipariş, lafmaliyet'le gün sonu ve maliyet alışverişi yapar.
+sipariş, lafmaliyet'le gün sonu ve maliyet alışverişi yapar. Aynı program şube profiliyle perakende mağazada da çalışır
+(barkodla satış, iade, stok, etiket; masa ve bar ekranı kapalı; `docs/09-KENYA-PERAKENDE.md`).
 
 ## Kim, nerede, ne yapıyor
 
@@ -18,7 +19,7 @@ sipariş, lafmaliyet'le gün sonu ve maliyet alışverişi yapar.
 | Kasiyer ve barista | Tezgâhta tablet (dikey ya da yatay) ya da dokunmatik ekran | Tezgâh satışı, ödeme, yazarkasaya gönderme, gün sonu | Tablette ürünler ve adisyon yan yana; büyük ödeme düğmeleri |
 | Bar ekranı | Barın üstünde tablet, uzaktan okunur | Fişleri hazırla, bitti işaretle | Koyu zemin, büyük yazı, renkli durum |
 | Müdür | Bilgisayar ya da tablet, vardiya arasında | İndirim/iptal onayı, kasa, rapor | Yetkili PIN onayı, net tutarlar |
-| Patron | Telefon (dışarıdayken) ve bilgisayar (yönetimde) | Canlı ciro, dikkat isteyenler; menü, personel, ayar | Patron paneli telefonda tek sütun; yönetim AsilPOS Sahne düzeninde (sade yan menü, beyaz yaprak) |
+| Patron | Telefon (dışarıdayken) ve bilgisayar (yönetimde) | Canlı ciro, dikkat isteyenler; menü, personel, ayar | Patron paneli telefonda tek sütun; yönetim AsilPOS Pano düzeninde (`DESIGN.md`: sade ray, beyaz kartlar) |
 | Herkes | Kasadaki giriş ekranı ya da kendi telefonu | PIN'le oturum açma; kasiyer çıkarken vardiya devri sayımı (mesai takibi yok, 4 Kasım 2026'da kaldırıldı) | Kilit ekranında yalnız "Oturum aç"; vardiya devri Kasa ekranında |
 
 ## Servis modu
@@ -36,5 +37,6 @@ Patron Yönetim › Ayarlar ve yedek › Servis modu'ndan seçer; seçince hemen
 ## Kısıtlar
 
 - Para kuruş tam sayı; fiyatlar KDV dahil; personel maliyet ve kâr görmez (KVKK, `rapor.maliyet`).
-- Arayüz Türkçe ve doğal; başlıklarda sonda nokta yok; büyük harf dönüşümü Türkçe kurala göre (`lang="tr"`).
+- Arayüz metni doğal Türkçe, İngilizcesi sözlükten; ekran giriş yapan kişinin dilinde, fiş şubenin dilinde
+  (`docs/10-DIL.md`). Başlıklarda sonda nokta yok; büyük harf dönüşümü ekranın diline göre (`<html lang>`).
 - Çevrimdışı çalışır: yazı pakette (`@fontsource-variable/inter`: Inter, değişken ağırlık ve optik boy), dış kaynaktan yazı ya da betik yüklenmez.

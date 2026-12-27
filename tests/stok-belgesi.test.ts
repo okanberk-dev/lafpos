@@ -910,6 +910,63 @@ describe('mağaza kasası', () => {
     expect(listeIstekleri().at(-1)!.q.get('v')).toBe('1');
   });
 
+  it('kapsam listesi boş bölüm sayımı (panelde ürünün stoğunu düzeltme): sıfır ve hedef adet uygulanır, başka ürüne dokunulmaz; tek satırı yanlış belge hiçbir şey yazmaz', async () => {
+    const { trainingMode } = await import('../server/lib/settings');
+    const { belgeOku } = await import('../server/services/stok-belgesi');
+    const kat = client.db.select().from(client.schema.categories).all().find((c) => !c.extSource)!.id;
+    const yeni = async (name: string, barcode: string) => (await h.ok<{ id: string }>('patron', 'POST', '/admin/products', { categoryId: kat, kdvRate: 16, price: 100000, name, barcode })).id;
+    const KOD = { sepet: '6001234567937', mum: '6001234567944' };
+    const sepet = await yeni('Hasır sepet', KOD.sepet);
+    const mum = await yeni('Kokulu mum', KOD.mum);
+    const T = Date.now();
+    gecmis(sepet, 7, T - 60 * DK);
+    gecmis(mum, 2, T - 60 * DK);
+    const tY = T - 10 * DK;
+    const sayim = (id: number, satirlar: unknown[][], ek: Record<string, unknown> = {}) => ({ id, surum: 1, tur: 'sayim', durum: 'kasada', kapsam: 'bolum', kapsamUrunler: [], acilis: false, bitti: iso(T - 5 * DK), satirlar, ...ek });
+    const onayli = (id: number, satirlar: unknown[][]) => sayim(id, satirlar, { surum: 2, durum: 'onaylandi', onaylandi: iso(Date.now()), egitim: trainingMode(), sayilmayanlar: 'degistirme' });
+    const bakiyeler = () => Object.fromEntries(client.db.select().from(client.schema.stockBalances).all().map((b) => [b.productId, b.qty]));
+
+    // Boş kapsam geçerlidir (alan hiç yoksa değil)
+    expect(belgeOku(sayim(1401, []))).toMatchObject({ ok: true, belge: { kapsam: 'bolum', kapsamUrunler: [] } });
+    expect(belgeOku({ ...sayim(1401, []), kapsamUrunler: undefined })).toMatchObject({ ok: false, neden: 'bicim' });
+
+    // Kasanın sonucu: yalnız belgedeki satırlar, sayılmayan ürün yok
+    panel.istekler = [];
+    await liste(sayim(1401, [[7801, KOD.sepet, null, 0, tY, tY], [7802, KOD.mum, null, 12, tY, tY]]));
+    const s = bildirimler('sonuc').at(-1)!.body!;
+    expect(PANEL_SEMASI.sonuc.safeParse(s).success).toBe(true);
+    expect(s).toMatchObject({ belge: 1401, satirlar: [[7801, 7, -7, 0], [7802, 2, 10, 0]], sayilmayanlar: [], kasadaYok: [] });
+
+    // Onay: sıfır da hedef adet de uygulanır, öteki ürünlerin bakiyesi aynı
+    const once = bakiyeler();
+    await liste(onayli(1401, [[7801, KOD.sepet, null, 0, tY, -7], [7802, KOD.mum, null, 12, tY, 10]]));
+    expect(bakiyeler()).toEqual({ ...once, [sepet]: 0, [mum]: 12 });
+    expect([sepet, mum].map((u) => hareketler(u).filter((m) => m.ref === '1401').map((m) => [m.type, m.qty]))).toEqual([[['sayim', -7]], [['sayim', 10]]]);
+    expect(bildirimler('uygulandi').at(-1)!.body).toMatchObject({ belge: 1401, uygulanan: [[7801, -7], [7802, 10]], uygulanmayan: [], bakiyeler: [[7801, 0], [7802, 12]] });
+
+    // Tek satırı yanlış belge: doğru satır (sepet 0 → 5) da yazılmaz
+    const tZ = T - 7 * DK;
+    const dogru = [7801, KOD.sepet, null, 5, tZ, 5];
+    const son = bakiyeler();
+    const hareketSayisi = () => client.db.select().from(client.schema.stockMoves).all().length;
+    const n = hareketSayisi();
+    const yanlislar: [number, unknown[], string][] = [
+      [1402, [7802, KOD.mum, null, 1.5, tZ, -10], 'bicim'],
+      [1403, [7802, KOD.mum, null, -1, tZ, -13], 'bicim'],
+      [1404, [7802, KOD.mum, null, 20, tZ, 3], 'yeniden_hesap'],
+    ];
+    for (const [id, yanlis, neden] of yanlislar) {
+      await liste(onayli(id, [dogru, yanlis]));
+      expect(bildirimler('durum').at(-1)!.body, String(id)).toMatchObject({ belge: id, surum: 2, durum: 'bekliyor', neden });
+      expect(hareketSayisi(), String(id)).toBe(n);
+      expect(bakiyeler(), String(id)).toEqual(son);
+      expect(uygulananlar().some((u) => u.panelDocId === id), String(id)).toBe(false);
+    }
+    // İki satırı da doğru olunca ikisi birden yazılır
+    await liste(onayli(1405, [dogru, [7802, KOD.mum, null, 20, tZ, 8]]));
+    expect(bakiyeler()).toEqual({ ...son, [sepet]: 5, [mum]: 20 });
+  });
+
   it('denemenin stok silmesi stok tablolarını boşaltır, kasa kimliğini silmez; bildirimi gitmemiş deneme belgesi gerçek deftere yeniden uygulanmaz', async () => {
     const kasaOnce = client.db.select().from(client.schema.syncState).all().find((x) => x.key === 'stok.kasa')!.value;
     panel.bildirim = () => new Response('x', { status: 500 });

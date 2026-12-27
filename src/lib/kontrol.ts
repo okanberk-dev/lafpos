@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { type DavetRolu, type DavetYaniti, type IkiAdimBaslatYaniti, type IkiAdimDurumu, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type KontrolVergisi, type UyeSubeIstegi, type UzaktanUye } from '@shared/kontrol';
+import { type DavetRolu, type DavetYaniti, type IkiAdimBaslatYaniti, type IkiAdimDurumu, komutDogrula, type KomutIstegi, type KomutYaniti, type KontrolPaneli, type KontrolVergisi, type UyeGecmisiYaniti, type UyeSubeIstegi, type UzaktanUye } from '@shared/kontrol';
 import { type FiyatIstegi, type FiyatYaniti, type IptalIstegi, type IptalYaniti, KONTROL_MENU_YOLU, type KontrolMenuYaniti } from '@shared/panel-fiyat';
 import { ASISTAN_AYAR_YOLU, ASISTAN_GECMIS_YOLU, type AsistanAyarIstegi, type AsistanAyarYaniti, type AsistanGecmisYaniti } from '@shared/asistan';
 import type { Dil } from '@shared/dil';
@@ -22,6 +22,7 @@ export const KONTROL_UCLARI = {
   komut: '/kontrol/komut',
   iptal: '/kontrol/iptal',
   uyeler: '/kontrol/uyeler',
+  uyeGecmis: '/kontrol/uye-gecmis',
   uye: '/kontrol/uye',
   uyeRol: '/kontrol/uye-rol',
   uyeSil: '/kontrol/uye-sil',
@@ -41,6 +42,7 @@ export const kontrolAnahtari = {
   hepsi: ['kontrol'] as const,
   durum: ['kontrol', 'durum'] as const,
   uyeler: ['kontrol', 'uyeler'] as const,
+  uyeGecmis: ['kontrol', 'uye-gecmis'] as const,
   ikiAdim: ['kontrol', 'iki-adim'] as const,
 };
 
@@ -136,6 +138,13 @@ export const dukkanAcilisSorgusu = (dukkan: string) =>
 export const uyelerSorgusu = queryOptions({
   queryKey: kontrolAnahtari.uyeler,
   queryFn: () => get<{ uyeler: UzaktanUye[] }>(KONTROL_UCLARI.uyeler),
+});
+
+/** Panel erişiminin geçmişi (yalnız sahip): Geçmiş açılınca ve Erişim'deki işlemden sonra okunur, panelin yoklamasına binmez */
+export const uyeGecmisiSorgusu = queryOptions({
+  queryKey: kontrolAnahtari.uyeGecmis,
+  queryFn: () => get<UyeGecmisiYaniti>(KONTROL_UCLARI.uyeGecmis),
+  refetchOnWindowFocus: false,
 });
 
 /**

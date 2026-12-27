@@ -1,27 +1,30 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { fiyatIziOku, type KontrolFiyatIzi, type KontrolGecmisi, type KontrolPaneli } from '@shared/kontrol';
 import { paraAyari } from '@shared/money';
 import { fiyatMetni } from '@shared/panel-fiyat';
 import { fmtTime } from '@shared/time';
 import { Button } from '@/components/ui/Button';
-import { Card, EmptyState } from '@/components/ui/misc';
+import { Card, EmptyState, ErrorState, ListSkeleton } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDilDegeri } from '@/lib/dil';
 import { useUzaktanT } from '@/lib/magaza-dili';
 import { tarihSaat } from '@/lib/rapor-bicim';
-import { komutIptal, kontrolAnahtari } from '@/lib/kontrol';
+import { komutIptal, kontrolAnahtari, uyeGecmisiSorgusu } from '@/lib/kontrol';
+import { remoteShopsQuery } from '@/lib/remote';
 import { joinMeta } from '@/lib/text';
 import { toast } from '@/lib/toast';
 import { GecmisRozeti, NEDEN, NOT, SATIR } from './ortak';
+import { kapsamMetni } from './SubeSecimi';
 import { bekleyenSureNotu, gecmisMetni, gecmisTuruAdi, iptalNedeni, kimEtiketi } from './yardimci';
 
 /**
  * Geçmiş: kuyrukta bekleyenler (eskiden yeniye, iptal edilebilir) ve bitenler (yeniden eskiye). Reddedilen işlemde
  * kasanın nedeni yazılır. Özet gizli değer taşımaz (bulut `komutOzeti` ile kurar). Fiyat satırında (K1; ayrıntısı olan
  * yeni satır) "Önceki fiyata dön" fiyat penceresini önceki fiyatla doldurur; yazım her zamanki yeni bir yazımdır (geri
- * alma değil: panelin o anki fiyatı ve çakışma denetimi geçerli). İzleyici ve örnek görünümde düğme yok
+ * alma değil: panelin o anki fiyatı ve çakışma denetimi geçerli). İzleyici ve örnek görünümde düğme yok. Sahipte ayrıca
+ * panel erişiminin geçmişi (davet, rol, şube …): kasaya bağlı değil, hangi şube seçiliyse seçili olsun aynı liste
  */
 export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; onOncekiFiyat?: (iz: KontrolFiyatIzi) => void }) {
   const t = useUzaktanT();
@@ -69,6 +72,7 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
           </>
         )}
       </Card>
+      {panel.ben.rol === 'sahip' && <ErisimGecmisi ben={panel.ben.eposta} />}
       <Card title={t('hesap.gecmis.bitenler')} subtitle={panel.gecmis.length ? t('hesap.gecmis.bitenSayi', { n: panel.gecmis.length }) : undefined}>
         {panel.gecmis.length === 0 ? (
           <EmptyState compact title={t('hesap.gecmis.bitenYok')}>
@@ -97,7 +101,47 @@ export function GecmisSekmesi({ panel, onOncekiFiyat }: { panel: KontrolPaneli; 
   );
 }
 
-function GecmisSatiri({ k, ben, neden, children }: { k: KontrolGecmisi; ben: string | null; neden?: string | null; children?: ReactNode }) {
+/** Kart kapalıyken görünen satır: Bitenler aşağı itilmesin */
+const ERISIM_ILK = 3;
+
+/** Panel erişimindeki işlemler (yalnız sahip; uç da yalnız sahibe yanıt verir): e-postalar kasanın geçmişine karışmaz */
+function ErisimGecmisi({ ben }: { ben: string | null }) {
+  const t = useUzaktanT();
+  const q = useQuery(uyeGecmisiSorgusu);
+  const dukkanlar = useQuery(remoteShopsQuery).data ?? [];
+  const [hepsi, setHepsi] = useState(false);
+  const satirlar = q.data?.gecmis ?? [];
+  return (
+    <Card title={t('hesap.gecmis.erisim')} subtitle={t('hesap.gecmis.erisimAlt')}>
+      {q.isPending ? (
+        <ListSkeleton rows={ERISIM_ILK} />
+      ) : q.isError && !q.data ? (
+        <ErrorState compact title={t('hesap.gecmis.erisimAlinamadi')} error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+      ) : satirlar.length === 0 ? (
+        <EmptyState compact title={t('hesap.gecmis.erisimYok')}>
+          {t('hesap.gecmis.erisimYokMetin')}
+        </EmptyState>
+      ) : (
+        <>
+          <ul>
+            {(hepsi ? satirlar : satirlar.slice(0, ERISIM_ILK)).map((k) => (
+              <GecmisSatiri key={k.id} k={k} ben={ben} alt={k.subeler === undefined ? null : kapsamMetni(k.subeler ?? undefined, dukkanlar, t)} />
+            ))}
+          </ul>
+          {satirlar.length > ERISIM_ILK && (
+            <div className="border-t border-[var(--admin-divider)] px-3 py-2">
+              <Button size="sm" variant="ghost" aria-expanded={hepsi} onClick={() => setHepsi((v) => !v)}>
+                {hepsi ? t('rapor.dahaAz') : t('rapor.tumunu', { sayi: satirlar.length })}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function GecmisSatiri({ k, ben, neden, alt, children }: { k: KontrolGecmisi; ben: string | null; neden?: string | null; alt?: string | null; children?: ReactNode }) {
   const t = useUzaktanT();
   const dil = useDilDegeri();
   const an = tarihSaat(k.at, dil);
@@ -107,15 +151,19 @@ function GecmisSatiri({ k, ben, neden, children }: { k: KontrolGecmisi; ben: str
       <div className="min-w-0 flex-[1_1_14rem]">
         <p className="text-pretty text-sm font-medium text-ink [overflow-wrap:anywhere]">{gecmisMetni(k.ozet, dil) || gecmisTuruAdi(k.tur, t)}</p>
         <p className="mt-0.5 text-[13px] text-muted [overflow-wrap:anywhere]">{joinMeta([kimEtiketi(k.kim, ben, t), zaman])}</p>
+        {alt && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted [overflow-wrap:anywhere]">{alt}</p>}
         {k.durum === 'reddedildi' && k.mesaj && <p className="mt-1 text-pretty text-[13px] leading-5 text-[var(--admin-danger-ink)]">{gecmisMetni(k.mesaj, dil)}</p>}
         {k.tur === 'deneme.bitir' && k.durum === 'uygulandi' && k.mesaj && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted">{gecmisMetni(k.mesaj, dil)}</p>}
         {(k.durum === 'iptal' || k.tur === 'fiyat.panel' || k.tur === 'kasa.panel') && k.mesaj && <p className="mt-0.5 text-pretty text-[13px] leading-5 text-muted">{gecmisMetni(k.mesaj, dil)}</p>}
         {neden && <p className={cn('mt-0.5', NEDEN)}>{neden}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <GecmisRozeti durum={k.durum} />
-        {children}
-      </div>
+      {/* Panel erişiminde sonuç hep "oldu": rozet yok */}
+      {k.tur !== 'uye.islem' && (
+        <div className="flex shrink-0 items-center gap-2">
+          <GecmisRozeti durum={k.durum} />
+          {children}
+        </div>
+      )}
     </li>
   );
 }

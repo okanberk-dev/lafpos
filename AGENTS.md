@@ -106,7 +106,7 @@ Bu repoda çalışan her ajan ve geliştirici için.
 - PR squash ile birleşir; başlığı Türkçe ve kullanıcıya dönük tek cümledir, çünkü kasada güncelleme notu olarak görünür.
   Yalnız "denetim" (ve Windows yollarına dokunulduysa "windows") yeşilken birleşir. Main'e giren her commit canlı kasaya
   güncelleme olarak gider.
-- Commit ve PR metninde yapay zekâ izi olmaz: `Co-Authored-By`, "Generated with" satırı ya da model adı yazılmaz.
-  "iz denetimi" işi bu kuralı CI'da denetler; kırmızıysa commit'i RiosenBeq kimliğiyle yeniden yazın ve PR açıklamasından
-  satırı silin.
+- Commit iletisinde ve PR başlığında yapay zekâ izi olmaz: `Co-Authored-By`, "Generated with" satırı ya da model adı yazılmaz.
+  "iz denetimi" işi bu kuralı CI'da denetler; kırmızıysa commit'i RiosenBeq kimliğiyle yeniden yazın. PR açıklamasının
+  sonundaki araç imzası serbesttir.
 - `data/` ve `.env` asla commit'lenmez.

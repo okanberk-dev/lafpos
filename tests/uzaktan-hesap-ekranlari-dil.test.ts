@@ -59,6 +59,15 @@ const UYELER = {
     { eposta: 'ortak@ornek.example', rol: 'sahip', durum: 'aktif', sabit: true, at: AN, davetBitis: null, cikinca: { rol: 'yonetici', subeler: ['kasa-tuzla'] } },
   ],
 };
+/** Panel erişiminin geçmişi (yalnız sahip görür), yeniden eskiye */
+const erisimSatiri = (n: number, ozet: string, subeler?: string[] | null) => ({ id: `k_erisim${n}`, tur: 'uye.islem', ozet, kim: n % 2 ? 'sahip@ornek.example' : 'ortak@ornek.example', at: AN - n * 3_600_000, durum: 'uygulandi', mesaj: null, bitti: null, ...(subeler === undefined ? {} : { subeler }) });
+const UYE_GECMISI = [
+  erisimSatiri(1, 'Göreceği şubeler değişti: mudur@ornek.example', ['kasa-tuzla']),
+  erisimSatiri(2, 'Rol değişti: izler@ornek.example (Yönetici → Yalnız görür)'),
+  erisimSatiri(3, 'Panele davet: izler@ornek.example (Yönetici)', null),
+  erisimSatiri(4, 'İki adımlı giriş sıfırlandı: mudur@ornek.example'),
+  erisimSatiri(5, 'Panelden kaldırıldı: eski@ornek.example'),
+];
 const veri = JSON.stringify([panel.durum?.personel, panel.bekleyen, panel.gecmis, ornek.durum?.personel, ornek.bekleyen, ornek.gecmis, ozet.bootstrap.settings, 'Uzaktan']);
 
 let KontrolPage: Bilesen;
@@ -76,11 +85,13 @@ const ciz = (qc: QueryClient, yol: string, b: Bilesen, props: Record<string, unk
   return html;
 };
 const istemci = () => new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, enabled: false } } });
-function sayfa(sekme: string, p: KontrolPaneli = panel) {
+function sayfa(sekme: string, p: KontrolPaneli = panel, uyeGecmisi: object[] | null = UYE_GECMISI) {
   const qc = istemci();
   qc.setQueryData(['bootstrap'], { ...ozet.bootstrap, products: ozet.bootstrap.products.slice(0, 4), serverTime: AN });
   qc.setQueryData(['kontrol', 'durum'], p);
   qc.setQueryData(['kontrol', 'uyeler'], UYELER);
+  if (uyeGecmisi) qc.setQueryData(['kontrol', 'uye-gecmis'], { gecmis: uyeGecmisi });
+  qc.setQueryData(['uzaktan', 'dukkanlar'], [{ id: 'kasa-tuzla', ad: 'Tuzla', at: AN }]);
   qc.setQueryData(['kontrol', 'iki-adim'], { acik: true, sifirlama: true });
   return ciz(qc, `/uzaktan-yonetim?sekme=${sekme}`, KontrolPage);
 }
@@ -394,5 +405,60 @@ describe('sözlük', () => {
   });
   it('panelin İngilizce adı tek: “Asil admin panel”', () => {
     for (const [k, v] of Object.entries(en)) expect(v, k).not.toMatch(/Asil management panel/);
+  });
+});
+
+describe('Geçmiş: panel erişimi kartı', () => {
+  /** Kartın içi: başlığından sonraki kapanışa kadar */
+  const kart = (html: string, baslik: string) => (html.match(/<section[\s\S]*?<\/section>/g) ?? []).find((s) => s.includes(`>${baslik}<`)) ?? '';
+
+  it('yalnız sahipte; satırın kimi, zamanı ve şubeleri yazar, sonuç rozeti yok', () => {
+    oturum('tr');
+    const html = kart(sayfa('gecmis'), 'Panel erişimi');
+    const metin = metinler(html);
+    expect(metin).toContain('Bütün şubelerin ortak listesi; yalnız sahip görür');
+    expect(metin).toMatch(/Göreceği şubeler değişti: mudur@ornek\.example\s+Siz · [^<]*\s+Şubeler: Tuzla/);
+    expect(metin).toMatch(/Rol değişti: izler@ornek\.example \(Yönetici → Yalnız görür\)\s+ortak@ornek\.example · /);
+    expect(metin).toMatch(/Panele davet: izler@ornek\.example \(Yönetici\)[\s\S]*Bütün şubeler/);
+    expect(metin).not.toMatch(/Uygulandı|→ \d\d:\d\d/);
+    for (const rol of ['yonetici', 'izleyici'] as const) {
+      const baska = metinler(sayfa('gecmis', { ...panel, ben: { eposta: 'izler@ornek.example', rol } } as KontrolPaneli));
+      expect(baska).toContain('Bitenler');
+      expect(baska).not.toMatch(/Panel erişimi|Göreceği şubeler değişti|eski@ornek/);
+    }
+  });
+
+  it('son üç satır, ötekiler düğmeyle; boş, yükleniyor ve hata durumları', () => {
+    oturum('tr');
+    const html = kart(sayfa('gecmis'), 'Panel erişimi');
+    expect(html.match(/<li/g)).toHaveLength(3);
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>[\s\S]*Tümünü göster \(5\)/);
+    const uc = kart(sayfa('gecmis', panel, UYE_GECMISI.slice(0, 3)), 'Panel erişimi');
+    expect(uc.match(/<li/g)).toHaveLength(3);
+    expect(uc).not.toContain('Tümünü göster');
+    expect(metinler(kart(sayfa('gecmis', panel, []), 'Panel erişimi'))).toMatch(/Henüz kayıt yok\s+Davet, rol, şube, iki adım sıfırlama ve kaldırma işlemleri burada görünür/);
+    const bekle = kart(sayfa('gecmis', panel, null), 'Panel erişimi');
+    expect(bekle).not.toContain('Henüz kayıt yok');
+    expect(bekle).not.toContain('<li');
+  });
+
+  it('İngilizcede satır ve kart çevrilir', () => {
+    oturum('en');
+    const metin = metinler(kart(sayfa('gecmis'), 'Panel access'));
+    expect(metin).toMatch(/Branches they can see changed: mudur@ornek\.example\s+You · [\s\S]*Branches: Tuzla/);
+    expect(metin).toContain('Role changed: izler@ornek.example (Admin → View only)');
+    expect(metin).toContain('Show all (5)');
+  });
+
+  it('liste yoklanmaz: ekran açılınca okunur, Erişim’deki işlem tazeler', async () => {
+    const k = await yukle<typeof import('../src/lib/kontrol')>('../src/lib/kontrol');
+    expect(k.KONTROL_UCLARI.uyeGecmis).toBe('/kontrol/uye-gecmis');
+    const s = k.uyeGecmisiSorgusu as unknown as Record<string, unknown>;
+    expect(s.queryKey).toEqual(['kontrol', 'uye-gecmis']);
+    expect(s.refetchInterval).toBeUndefined();
+    expect(s.refetchOnWindowFocus).toBe(false);
+    expect(k.kontrolDurumSorgusu.queryKey).toEqual(['kontrol', 'durum']);
+    const erisim = readFileSync(new URL('../src/pages/kontrol/ErisimSekmesi.tsx', import.meta.url), 'utf8');
+    expect(erisim).toMatch(/const yenile = \(\) => \{[^}]*kontrolAnahtari\.uyeler[^}]*\}\);[^}]*kontrolAnahtari\.uyeGecmis/);
   });
 });
