@@ -1291,6 +1291,39 @@ export interface ShiftCountDTO {
 }
 
 /**
+ * Kasanın ulaşamadığı Pavo cihazını kendi ağında araması (server/okc/pavo-takip.ts; Yönetim › Yazarkasa POS). `bulundu`:
+ * cihaz yeni adresindeydi, kasa ona geçti · `ayni`: bilinen adresinde yeniden yanıt veriyor · `secim`: bulunan adresler
+ * kendiliğinden kullanılamaz (eşleştirmede sertifika yok, HTTP, birden çok adres, başka sertifika), yönetici seçer ·
+ * `sertifika`: bilinen adreste başka sertifikalı bir cihaz var, başka adres bulunmadı (yeniden eşleştirilir) · `yok`
+ */
+export interface PavoCihazAramasi {
+  suruyor: boolean;
+  /** Aramanın başladığı, bittiyse bittiği an */
+  at: number | null;
+  /** Sonuçsuz aramadan sonra kendiliğinden yenisi en erken bu an (yoksa null) */
+  sonrakiAt: number | null;
+  sonuc: 'bulundu' | 'ayni' | 'secim' | 'sertifika' | 'yok' | null;
+  /** Aramadan önceki adres */
+  eski: string | null;
+  yeni: string | null;
+  adaylar: { url: string; ok: boolean; message: string | null; sertifika?: 'ayni' | 'baska' }[];
+}
+
+/** Cihazda sonucu beklenen hesap (Yönetim › Yazarkasa POS): adisyonu kapanmış olsa da cihazı ve güncellemeyi bekletir */
+export interface OkcBekleyenDTO {
+  id: string;
+  orderId: string;
+  no: number;
+  type: OpenCheckDTO['type'];
+  label: string;
+  /** Kör kasada null */
+  amount: number | null;
+  createdAt: number;
+  /** Adisyon hâlâ açık mı */
+  acik: boolean;
+}
+
+/**
  * Gün sonunda açık adisyonlar (Kasa › Gün sonu (Z) penceresi; sahibin isteği, 29 Kasım 2026). Liste gün sonunu tutan
  * adisyonlardır: açık günün kasa adisyonları (`source = pos`). Kör kasada (`kasa.rakam` yok) tutar alanları hiç gelmez.
  */

@@ -58,6 +58,11 @@ export class PavoError extends Error {
     /** Yanıt alınamadı (zaman aşımı, bağlantı koptu): istek cihaza ulaşmış olabilir */
     public uncertain = false,
     public response: PavoResponse | null = null,
+    /**
+     * İstek eşleştirdiğimiz cihaza hiç ulaşmadı: bağlantı reddedildi, adres yanıtsız, TLS süresinde kurulamadı ya da orada
+     * başka sertifikalı bir makine var. Gövde gitmedi, sonuç kesindir; cihazın adresi değişmiş olabilir (pavo-takip.ts arar)
+     */
+    public ulasmadi = false,
   ) {
     super(message);
     this.name = 'PavoError';
@@ -125,6 +130,12 @@ export function pavoSerial(input: string): string | null {
   return /^[A-Z0-9][A-Z0-9._-]{2,39}$/.test(s) ? s : null;
 }
 
+/**
+ * Cihaza bağlantının kurulma süresi (testler kısaltır): TCP ve TLS bu sürede bitmezse istek hiç gitmemiştir, kesin hatadır.
+ * Yanıt süresi (satışta 5 dk) bağlantı kurulduktan sonra başlar. Bağlantı denemesinin süresi kadar
+ */
+export const pavoBaglanti = { sureMs: 10_000 };
+
 /** Gün sonu sürerken `busyWith` bu değeri taşır (sipariş no'ları `LP` ile başlar, karışmaz) */
 export const PAVO_EOD = 'GUNSONU';
 
@@ -134,6 +145,10 @@ export class PavoClient {
   /** Süren satış isteğinin sipariş no'su (cihazın ekranında açık satış) ya da süren gün sonu (`PAVO_EOD`) */
   busyWith: string | null = null;
   readonly exchanges: PavoExchange[] = [];
+  /** Eşleştirme dışındaki bir istek cihaza hiç ulaşamadı (`PavoError.ulasmadi`): cihaz ağda aranabilir (pavo-takip.ts) */
+  ulasamadi?: () => void;
+  /** Cihaz bir isteği yanıtladı (hata yanıtı da): adres doğru */
+  yanitladi?: () => void;
 
   constructor(
     public cfg: PavoConfig,
@@ -169,13 +184,13 @@ export class PavoClient {
 
   /**
    * Satışı cihaza yollar. Yanıt kasiyer cihazda ödemeyi alıp belgeyi kesince (ya da vazgeçince) gelir; o süre
-   * boyunca cihaz başka istek almaz.
+   * boyunca cihaz başka istek almaz. `gitti`: satışın gövdesi cihaza yazılmaya başladı (bundan önceki hata kesindir).
    */
-  async completeSale(sale: PavoSale): Promise<PavoResponse> {
+  async completeSale(sale: PavoSale, gitti?: () => void): Promise<PavoResponse> {
     if (this.busyWith === PAVO_EOD) throw new PavoError('Cihazda gün sonu sürüyor');
     this.busyWith = sale.OrderNo;
     try {
-      return await this.call('/CompleteSale', { Sale: sale }, { timeoutMs: 5 * 60_000 });
+      return await this.call('/CompleteSale', { Sale: sale }, { timeoutMs: 5 * 60_000, gitti });
     } finally {
       if (this.busyWith === sale.OrderNo) this.busyWith = null;
     }
@@ -216,8 +231,24 @@ export class PavoClient {
     return this.call('/PrintEODCopy', { EODCopy: { ...(batchNo != null ? { batchNo } : {}), useSummary: true, print: false, receiptImage: false } }, { timeoutMs });
   }
 
-  private call(path: string, body: Record<string, unknown>, opts: { timeoutMs: number; sequence?: 'next' | 'pair' | 'none'; trustNewCert?: boolean }): Promise<PavoResponse> {
+  private call(path: string, body: Record<string, unknown>, opts: { timeoutMs: number; sequence?: 'next' | 'pair' | 'none'; trustNewCert?: boolean; gitti?: () => void }): Promise<PavoResponse> {
     const run = async () => {
+      const once = { sira: this.store.getSequence(), sertifika: this.store.getCert() };
+      let gorulen: string | null = null;
+      const guven = opts.trustNewCert ? (iz: string) => this.store.setCert((gorulen = iz)) : undefined;
+      /**
+       * Olmayan eşleştirme eskisini bozmaz: sıra no 1'de kalırsa cihaz sonraki her isteği "sıra no hatası" ile reddederdi,
+       * o adresteki başka makinenin sertifikası saklanırsa kasa kendi cihazını bir daha tanımazdı. Yanıtı kaybolan
+       * eşleştirme cihazda olmuş olabilir: büyük sıra no iki durumda da geçer. Onay beklenirken başka cihaz kaydedilip
+       * eşleştirildiyse saklanan sertifika artık onundur, dokunulmaz
+       */
+      const geriAl = (kesin: boolean) => {
+        const iz = this.store.getCert();
+        if (opts.sequence !== 'pair' || (iz !== once.sertifika && iz !== gorulen)) return;
+        const sira = this.store.getSequence();
+        this.store.setSequence(sira > 1 ? Math.max(sira, once.sira) : kesin ? once.sira : Math.max(once.sira, 1));
+        if (kesin || once.sertifika) this.store.setCert(once.sertifika);
+      };
       const seq = opts.sequence === 'pair' ? 1 : opts.sequence === 'none' ? Math.max(1, this.store.getSequence()) : this.store.getSequence() + 1;
       // Sıra no gönderimden önce yazılır: yanıt gelmese de aynı numara ikinci kez gitmez (cihaz tekrarı reddeder)
       if (opts.sequence !== 'none') this.store.setSequence(seq);
@@ -227,12 +258,17 @@ export class PavoClient {
       };
       let res: PavoResponse;
       try {
-        res = await this.post(path, payload, opts.timeoutMs, !!opts.trustNewCert);
+        res = await this.post(path, payload, opts.timeoutMs, guven, opts.gitti);
       } catch (e) {
         this.note(path, null, e instanceof Error ? e.message : String(e));
+        geriAl(e instanceof PavoError && !e.uncertain);
+        if (e instanceof PavoError && e.ulasmadi && opts.sequence !== 'pair') this.ulasamadi?.();
         throw e;
       }
       this.note(path, res);
+      if (res.HasError) geriAl(true);
+      // Reddedilen eşleştirme adresin doğru olduğunu göstermez: orada başka sertifikalı bir cihaz olabilir
+      if (!res.HasError || opts.sequence !== 'pair') this.yanitladi?.();
       return res;
     };
     const next = this.queue.then(run, run);
@@ -252,13 +288,22 @@ export class PavoClient {
     this.exchanges.length = Math.min(this.exchanges.length, 10);
   }
 
-  private post(path: string, payload: unknown, timeoutMs: number, trustNewCert: boolean): Promise<PavoResponse> {
+  private post(path: string, payload: unknown, timeoutMs: number, guven?: (iz: string) => void, gitti?: () => void): Promise<PavoResponse> {
     const url = new URL(path, this.cfg.url);
     const body = Buffer.from(JSON.stringify(payload), 'utf8');
     const secure = url.protocol === 'https:';
     return new Promise<PavoResponse>((resolve, reject) => {
       let sent = false;
-      const fail = (e: PavoError) => reject(e);
+      const fail = (e: PavoError) => {
+        clearTimeout(baglanti);
+        reject(e);
+      };
+      /** Bundan sonra istek cihaza ulaşmış olabilir: bağlantı süresi biter, yanıt süresi başlar */
+      const yolda = () => {
+        sent = true;
+        clearTimeout(baglanti);
+        gitti?.();
+      };
       const headers = { 'content-type': 'application/json; charset=utf-8', accept: 'application/json', 'content-length': String(body.length) };
       const common = { method: 'POST', hostname: url.hostname, port: url.port || (secure ? 443 : 80), path: url.pathname, headers, agent: false as const, timeout: timeoutMs };
       const req = secure
@@ -266,8 +311,14 @@ export class PavoClient {
           httpsRequest({ ...common, rejectUnauthorized: false })
         : httpRequest(common);
       // Bağlantı kurulduktan sonraki hata belirsizdir (istek cihaza ulaşmış olabilir); kurulamayan bağlantı kesin hatadır
-      if (!secure) req.on('socket', (socket) => socket.once('connect', () => (sent = true)));
-      req.on('timeout', () => req.destroy(new PavoError(`Cihaz ${Math.round(timeoutMs / 1000)} sn içinde yanıt vermedi`, null, sent)));
+      if (!secure) req.on('socket', (socket) => socket.once('connect', yolda));
+      // Bağlantının kendi süresi: yanıtsız adreste işletim sistemi 21 sn (Windows) ile 2 dk (Linux) bekler, TLS'i hiç
+      // başlatmayan makinede satışın 5 dk'sı dolardı; o süre boyunca cihaz "meşgul" görünür, adres değiştirilemezdi
+      const sureMs = Math.min(timeoutMs, pavoBaglanti.sureMs);
+      const kurulamadi = () =>
+        new PavoError(`Cihaza ulaşılamadı: ${Math.max(1, Math.round(sureMs / 1000))} sn içinde bağlantı kurulamadı (cihaz açık ve aynı ağda mı, IP adresi değişmiş olabilir)`, 'CONNECT_TIMEOUT', false, null, true);
+      const baglanti = setTimeout(() => void (sent || req.destroy(kurulamadi())), sureMs);
+      req.on('timeout', () => req.destroy(sent ? new PavoError(`Cihaz ${Math.round(timeoutMs / 1000)} sn içinde yanıt vermedi`, null, true) : kurulamadi()));
       req.on('error', (e) => {
         if (e instanceof PavoError) return fail(e);
         const errno = (e as NodeJS.ErrnoException).code;
@@ -278,7 +329,7 @@ export class PavoClient {
             : errno === 'EHOSTUNREACH' || errno === 'ENETUNREACH'
               ? 'Cihaza ulaşılamadı (aynı ağda mı, IP adresi değişmiş olabilir)'
               : `Cihaza bağlanılamadı: ${e.message}`;
-        fail(new PavoError(msg, errno ?? null, sent));
+        fail(new PavoError(msg, errno ?? null, sent, null, !sent));
       });
       req.on('response', (res) => {
         const chunks: Buffer[] = [];
@@ -299,7 +350,7 @@ export class PavoClient {
         });
       });
       const send = () => {
-        if (secure) sent = true;
+        if (secure) yolda();
         req.end(body);
       };
       if (!secure) return send();
@@ -308,10 +359,11 @@ export class PavoClient {
           const raw = (socket as TLSSocket).getPeerCertificate()?.raw;
           const seen = raw ? certFingerprint(raw) : '';
           const known = this.store.getCert();
-          if (trustNewCert) {
-            if (seen) this.store.setCert(seen);
+          if (guven) {
+            // Eşleştirme: görülen sertifika bundan sonra tek geçerli sertifikadır
+            if (seen) guven(seen);
           } else if (known && seen !== known) {
-            req.destroy(new PavoError('Cihazın sertifikası eşleştirmedekinden farklı. Cihaz değiştiyse ya da uygulaması güncellendiyse Yönetim › Yazarkasa POS › Eşleştir', 'CERT_CHANGED'));
+            req.destroy(new PavoError('Cihazın sertifikası eşleştirmedekinden farklı. Cihaz değiştiyse ya da uygulaması güncellendiyse Yönetim › Yazarkasa POS › Eşleştir', 'CERT_CHANGED', false, null, true));
             return;
           }
           send();

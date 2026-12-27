@@ -5,16 +5,15 @@ import { Link } from 'react-router';
 import { tl, tlShort } from '@shared/money';
 import type { OrderDTO } from '@shared/types';
 import { Button, IconButton } from '@/components/ui/Button';
-import { confirmDialog } from '@/components/ui/Confirm';
 import { Badge } from '@/components/ui/misc';
 import { deviceCopyHere } from '@/lib/after-payment';
-import { ApiError, errorMessage, get, post } from '@/lib/api';
-import { withApproval } from '@/lib/approval';
+import { errorMessage, get, post } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { useBoot } from '@/lib/boot';
 import { type Ceviri, useT } from '@/lib/dil';
 import { canliMetin } from '@/lib/kafe-dil';
 import { onLive } from '@/lib/live';
+import { useSepetIptal } from '@/lib/okc-sepet';
 import { toast } from '@/lib/toast';
 
 export interface ReceiptDTO {
@@ -23,6 +22,8 @@ export interface ReceiptDTO {
   provider: 'tokenx' | 'simulator';
   mode: 'anlik' | 'liste';
   status: 'gonderildi' | 'kilitli' | 'tamamlandi' | 'iptal' | 'hata' | 'silindi' | 'fis_iptal';
+  /** Bekleyen sepetin satışı cihaza henüz gitmedi: cihazda ödeme yok, saniyeler içinde sonuçlanır (eski sunucu göndermez) */
+  gonderim?: 'baglaniyor' | 'araniyor' | null;
   amount: number;
   zNo: number | null;
   receiptNo: number | null;
@@ -89,8 +90,7 @@ export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderD
   const qc = useQueryClient();
   const provider = boot.integrations.okc.provider;
   const [busy, setBusy] = useState(false);
-  /** Sepet iptali sürüyor (cihaza sorulur, gerekirse yetkili onayı): ikinci dokunuş gitmez */
-  const [cancelling, setCancelling] = useState(false);
+  const { iptal, iptalEdilen } = useSepetIptal();
   const receipts = useOkcReceipts(order);
   const pending = receipts.pending;
 
@@ -118,43 +118,6 @@ export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderD
       toast.err(errorMessage(e));
     } finally {
       setBusy(false);
-    }
-  };
-  const cancel = async (id: string) => {
-    if (cancelling) return;
-    setCancelling(true);
-    try {
-      await post(`/okc/receipts/${id}/cancel`);
-      await qc.invalidateQueries({ queryKey: ['okc', order.id] });
-    } catch (e) {
-      // İnternet ya da Token kesintisi: sepet cihazdan silinemiyor. Yetkili onayıyla AsilPOS'ta iptal sayılır ki adisyon
-      // nakit alınabilsin ve gün kapanabilsin; cihazda yine de ödeme alınırsa yönetici alarm görür
-      if (e instanceof ApiError && e.code === 'okc_delete') {
-        const ok = await confirmDialog({
-          title: t('yazarkasa.iptalSaySoru'),
-          body: (
-            <>
-              <p>{errorMessage(e)}</p>
-              <p className="mt-2">{t('yazarkasa.iptalSayMetin')}</p>
-            </>
-          ),
-          confirmLabel: t('yazarkasa.iptalSay'),
-        });
-        if (!ok) return;
-        try {
-          const done = await withApproval((pin) => post(`/okc/receipts/${id}/cancel`, { force: true, approverPin: pin }));
-          if (done === null) return;
-          toast.warn(t('yazarkasa.iptalSayildi'));
-          await qc.invalidateQueries({ queryKey: ['okc', order.id] });
-          await qc.invalidateQueries({ queryKey: ['order', order.id] });
-        } catch (err) {
-          toast.err(errorMessage(err));
-        }
-        return;
-      }
-      toast.err(errorMessage(e));
-    } finally {
-      setCancelling(false);
     }
   };
   const refresh = async (id: string) => {
@@ -195,7 +158,9 @@ export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderD
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin text-muted" />
           <div role="status" className="min-w-0 flex-1 basis-44 text-sm">
-            <div className="font-medium">{pending.status === 'kilitli' ? t('yazarkasa.kilitli') : t('yazarkasa.bekleniyor')}</div>
+            <div className="font-medium">
+              {pending.gonderim ? t(pending.gonderim === 'araniyor' ? 'yazarkasa.araniyor' : 'yazarkasa.baglaniyor') : pending.status === 'kilitli' ? t('yazarkasa.kilitli') : t('yazarkasa.bekleniyor')}
+            </div>
             <div className="text-xs text-muted">
               {tl(pending.amount)}
               {provider === 'simulator' && (
@@ -214,9 +179,12 @@ export function OkcPanel({ order, items, onSend, auto = false }: { order: OrderD
                 <RefreshCw className="size-4" />
               </IconButton>
             )}
-            <Button size="sm" variant="dangerGhost" loading={cancelling} onClick={() => void cancel(pending.id)}>
-              {t('yazarkasa.sepetiIptal')}
-            </Button>
+            {/* Satış cihaza gitmediyse iptal edilecek bir şey yok: gönderim kendisi sonuçlanır */}
+            {!pending.gonderim && (
+              <Button size="sm" variant="dangerGhost" loading={!!iptalEdilen} onClick={() => void iptal(pending.id, order.id)}>
+                {t('yazarkasa.sepetiIptal')}
+              </Button>
+            )}
           </div>
         </div>
       ) : auto ? (

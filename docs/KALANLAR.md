@@ -558,6 +558,12 @@ Kod hazır ve denendi; aşağıdakiler yalnız gerçek cihaz, gerçek internet y
   %20'li satışta cihaz fişinde KDV %20 yazmalı. Listede %20 varken eşlenmiyorsa ("oran okunamadı: …") o değeri bildirin.
 - **Pavo:** Yönetim › Yazarkasa POS › Pavo › "Cihazı ağda ara" (ya da IP), seri no, Kaydet, Eşleştir; küçük bir
   deneme satışı ve "Cihazın son yanıtları". Ağda aramanın gerçek N86'yı bulduğu ilk kurulumda görülür.
+- **Pavo'nun adresi değişince (0.132.0):** gün açık ve cihaz boştayken modemden cihaza başka bir IP verin (ya da rezervasyonu
+  değiştirip cihazın Wi-Fi'ını kapatıp açın), sonra küçük bir hesap gönderin: kasiyer "kasa buldu, yeniden gönderin"
+  görmeli, ikinci dokunuşta hesap cihaza gitmeli; Yönetim › Yazarkasa POS'ta yeni adres ve "Eşleştirildi" yazmalı. Aramanın
+  kaç saniye sürdüğüne bakın (hesaplanan 10-20 sn). Sonra cihazın IP adresini modemden sabitleyin. Aynı gün kart reddi
+  ve bağlantı kesintisi denemelerini de yapın (docs/04-YAZARKASA.md §8.3): 0.132.0'dan beri sepet ancak cihaz boşta olduğunu
+  söyleyince iptal sayılır.
 - **Fiş yazıcısı:** yazıcı USB ile takılı ve sürücüsü kurulu; kasa ekranını kapatıp açınca Ayarlar ve yedek › Fiş
   yazıcısı'nda listelenmeli ve "Fiş buradan" yazmalı; "Deneme fişi yazdır" kâğıt çıkarmalı. Yazarkasa POS › "Kurulumu
   yap"ın son adımı "Fiş yazıcısı" yazıcıyı adıyla göstermeli. Kasa açıkken kurulan yeni yazıcı yarım dakika içinde

@@ -4,6 +4,15 @@ AsilPOS'un kullanıcıya görünen değişiklikleri, en yenisi üstte. Sürümü
 güncelleme'de ("AsilPOS 0.4.0 (2ae0a9e)": sürüm ve derlemenin kısa kodu), AsilPOS Uzaktan'da şubenin satırında
 ("sürüm 0.4.0") görürsünüz. Kasa yeni sürümü kendiliğinden indirir ve gün kapalıyken kurar; hemen kurmak için "Şimdi güncelle".
 
+## 0.132.0 (27 Aralık 2026)
+
+- Modem Pavo cihazına yeni bir adres verirse kasa cihazı ağda kendisi bulur; yeniden eşleştirmeniz gerekmez, cihazda ödenmiş
+  hesabın sonucu da kendiliğinden gelir. O sırada gönderilemeyen hesap için kasiyer "kasa buldu, yeniden gönderin" yazısını
+  görür; satış kendiliğinden ikinci kez gitmez. Kasa hangisinin sizin cihazınız olduğundan emin olamazsa adresi değiştirmez,
+  bulduklarını Yönetim › Yazarkasa POS'ta gösterir.
+- Yönetim › Yazarkasa POS'ta "Cihazda sonucu beklenen hesaplar" var: cihazı bekleten hesabı numarasıyla görür, adisyonunu
+  açar ya da sepetini iptal edersiniz. Bekleyen hesap varken de cihazın yalnız adresini değiştirebilirsiniz.
+
 ## 0.131.0 (27 Aralık 2026)
 
 - AsilPOS Uzaktan'da panelin sahibi, Geçmiş'te "Panel erişimi" kartını görür: kimi davet ettiğiniz, kime yeni kod verdiğiniz,

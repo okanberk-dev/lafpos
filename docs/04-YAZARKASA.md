@@ -316,7 +316,8 @@ sağlayıcı `server/okc/providers/pavo.ts`, testler `tests/pavo.test.ts`.
 ### 8.1 Kurulum
 
 1. Cihazda Ayarlar › Çevresel Donanımlar › Network Ayarları: REST açık, REST ağı Wi-Fi ya da Ethernet (mobil veri
-   REST'te çalışmaz). Cihazın IP adresini modemden sabitleyin.
+   REST'te çalışmaz). Cihazın IP adresini modemden sabitleyin (modemin DHCP rezervasyonu: cihazın MAC adresine hep aynı
+   IP). Sabitlenmemiş adres değişirse kasa eşleştirilmiş cihazı kendisi bulur ("Adres değişince", aşağıda).
 2. Yönetim › Yazarkasa POS: bağlantı **Pavo** (ödeme yeri kendiliğinden kasada ödeme). Pavo kartında cihazın **IP
    adresi** ve **seri numarası** yazılır (21 Kasım 2026'dan beri ayar dosyası gerekmez). Seri no cihazda Terminal
    Ayarları › Terminal Bilgileri › Seri Numarası'dır (N86'da `PAV86…`, 12 karakter); aynı ekrandaki Terminal ID
@@ -325,9 +326,12 @@ sağlayıcı `server/okc/providers/pavo.ts`, testler `tests/pavo.test.ts`.
    **Cihazı ağda ara** kasanın yerel ağında (yalnız özel adresler, `/24`, en çok üç ağ) 4567 ve 4568 portlarını
    yoklar, açık bulduğuna `/Ping` gönderir (`server/okc/pavo-bul.ts`); yanıt veren adresler listelenir, tek cihaz
    bulunursa adres kendiliğinden yazılır. Seri no yazılıysa `/Ping` onunla gider ve "Seri no tutuyor" görünür. Kaydet
-   (`PUT /api/okc/pavo`, `ayar.yonet`) yeniden başlatma istemez; adres ya da seri no değiştiyse eşleştirme sıfırlanır
-   (sıra no ve sertifika izi silinir), denetim kaydına `okc.pavo_device` düşer. Cihazda süren satış ya da gün sonu
-   varken (409 `okc_busy`) ve cihaz sonucunu bekleyen sepet varken (409 `okc_pending`) cihaz değişmez.
+   (`PUT /api/okc/pavo`, `ayar.yonet`) yeniden başlatma istemez; denetim kaydına `okc.pavo_device` düşer. **Aynı cihazın
+   yalnız adresi** değiştiyse (seri no aynı, iki adres de HTTPS, eşleştirmede sertifika saklanmış) eşleştirme kalır, sonucu
+   beklenen sepet varken de değişir ve sepetler yeni adreste kendiliğinden sorulur (8 saati geçmiş olanlar da). Başka seri
+   no'da, HTTP'de ve sertifikasız eşleşmede eşleştirme sıfırlanır (sıra no ve sertifika izi silinir) ve sonucu beklenen sepet
+   varken cihaz değişmez (409 `okc_pending`; ileti hesabın no'sunu ve adını söyler). Cihazda süren satış ya da gün sonu
+   varken hiç değişmez (409 `okc_busy`).
 
    | Ayar | Ne |
    |---|---|
@@ -340,9 +344,42 @@ sağlayıcı `server/okc/providers/pavo.ts`, testler `tests/pavo.test.ts`.
    değişikliğinden önceki adı (`shared/eski-adlar.ts` `PAVO_KIMLIGI`; cihazlar eşleştirmeyi onunla sakladığı için
    değişmedi), tire ve 6 harf-rakam (biçim en çok 32 karakter, harf, rakam ve tire). Geriye uyum: kimlik saklanmadan
    eşleştirilmiş eski kurulum yalnız o eski adla devam eder (ilk okunuşta saklanır; yeniden eşleştirme gerekmez).
-   Cihaz değişince (adres ya da seri no) eşleştirme sıfırlanır ama kimlik aynı kalır. Kimlik Yönetim › Yazarkasa POS ›
+   Cihaz değişince (başka seri no) eşleştirme sıfırlanır ama kimlik aynı kalır. Kimlik Yönetim › Yazarkasa POS ›
    Pavo kartında salt okunur görünür. Cihaz başka programla eşleşmişse (73/74) "Son hata" kutusunda doğrudan **Yeniden
    eşleştir** düğmesi çıkar. Testler: `tests/pavo-kimlik.test.ts`, `tests/pavo-panel.test.ts`.
+
+   **Adres değişince** (0.132.0; mağazada modem cihaza yeni IP verdi, kasa eski adrese sormayı sürdürdü): cihazı tanıtan
+   adresi değil, eşleştirmede saklanan seri no'su ve sertifika izidir (`server/okc/pavo-takip.ts`).
+   - *Ne zaman arar:* bir istek cihaza hiç ulaşamayınca (bağlantı reddedildi, adres yanıtsız, TLS 10 sn'de kurulamadı ya da o
+     adreste başka sertifikalı bir makine var): satış, sonuç sorgusu, Bağlantıyı dene, banka gün sonu. Ayrıca gün açılınca ve
+     gün açıkken sunucu başlayınca cihaza tek `/Ping` gider; yanıtsızsa aranır. Kendi zamanlayıcısı yoktur, eğitim cihazında
+     ve tarayıcı demosunda hiç aranmaz.
+   - *Nasıl:* önce bilinen adres bir kez daha yoklanır (cihaz uyanmış olabilir), sonra "Cihazı ağda ara"nın taraması bilinen
+     adresin ağından başlar. Aynı anda tek arama; sonuçsuz aramadan sonra kendiliğinden yenisi 2, 10, sonra 30 dk bekler
+     (cihaz yanıt verince, ayar değişince ve gün açılınca sıfırlanır; Bağlantıyı dene her zaman arar).
+   - *Kendiliğinden geçer* yalnız sertifika saklıysa ve bilinen adres HTTPS ise; oradaki sertifika birebir aynıysa, cihaz
+     `/Ping`'i bu seri no ile hatasız yanıtladıysa ve buna uyan tek adres varsa. Eşleştirme, sıra no ve bekleyen sepetler
+     kalır, denetim kaydına kişisiz satır düşer, ekranlara "Pavo cihazının adresi değişmişti; kasa cihazı yeni adresinde
+     buldu" bildirimi gider, "Son hata" silinir. Modem eski adresi geri verirse aynı yolla geri döner.
+   - *Emin olamazsa* (sertifika yok, HTTP, birden çok adres, başka sertifika) hiçbir şey değişmez; Pavo kartı bulunan
+     adresleri **Bu adresi kullan** ile gösterir. Yanlış cihaz seçilse de bekleyen sepet orada iptal sayılmaz (§8.2 Sonuç).
+   - *Sertifikası değişmiş cihaz* (sıfırlandı, uygulaması güncellendi) yeniden eşleştirilir: kart "Yeniden eşleştirin" der ve
+     düğmesini gösterir, denetim kaydı "eşleştirme korundu" demez, "Pavo'yu kur" da eşleştirmenin geçtiğini cihaza sorar
+     (`/PaymentMediators`), geçmiyorsa yeniden eşleştirir. Olmayan eşleştirme, o arada kaydedilen başka cihazınkini ezmez.
+   - *Eski adresi başka bir Pavo aldıysa* (iki cihazın sertifikası aynı olabilir; `/Ping`'i "seri no" diye reddeder)
+     Bağlantıyı dene ağda kendi cihazımızı arar; bulamazsa o adresin yanıtını gösterir.
+   - *Satış kendiliğinden yeniden gitmez:* kasiyer "Cihazın adresi değişmiş; kasa buldu, yeniden gönderin" görür. Gönderim en
+     çok 24 sn bekler; arama o sürede bitmezse "Kasa cihazı ağda arıyor" der, sonucu bildirim söyler. Arama sürerken gelen
+     satış sepet yazılmadan geri döner (409 `okc_searching`). Banka gün sonu da kendiliğinden yinelenmez. Satış cihaza
+     gitmeden (`gonderim`: `baglaniyor`, `araniyor`) ödeme penceresi "Hesap henüz cihaza gitmedi: cihazdan ödeme almayın" der,
+     sepet "cihazda sonucu beklenen hesaplar"a girmez.
+   - *Sınırı:* satış cihazın ekranındayken adres değişirse istek cihaza ulaşmıştır; kasa yanıtı en çok 5 dk bekler, sonra
+     sonucu sorar, ulaşamayınca cihazı arar ve gerçek sonucu yeni adresten alır.
+   Testler: `tests/pavo-adres.test.ts`, `tests/pavo-takip.test.ts`, `tests/pavo-ekran.test.ts`.
+
+   **Cihazda sonucu beklenen hesaplar** (Yönetim › Yazarkasa POS; yalnız varsa): eğitim cihazı dışındaki sağlayıcıların
+   bekleyen sepetleri, adisyonu kapanmış olanlar da (`GET /api/okc/bekleyenler`, `ayar.yonet`; kör kasada tutar yok). Satırdan
+   adisyon açılır ve sepet, ödeme penceresindeki yolla iptal edilir (`odeme.al`; cihaza sorulur, ulaşılamazsa yetkili onayı).
 
    Pavo'nun belgesi 4568 HTTPS, 4567 HTTP der; entegratörlerin kodu N86'da `https://…:4567` kullanır. "Cihazı ağda
    ara" ve "Bağlantıyı dene" hangisinin açık olduğunu söyler.
@@ -366,7 +403,8 @@ kimliği eşleştirme ve sertifika izi); veritabanındaki ayarlarda durur, depoy
 - **Eşleştirme** (`/Pairing`): sıra no 1'e döner; AsilPOS cihazın sertifikasının parmak izini saklar. Sonraki her
   istekte gövde gönderilmeden sertifika karşılaştırılır; farklıysa istek gitmez ("Cihazın sertifikası
   eşleştirmedekinden farklı"): aynı ağdaki başka bir makine kendini cihaz gibi gösteremez. Cihaz değiştiyse ya da
-  uygulaması güncellendiyse yeniden eşleştirilir. Pavo günde bir eşleştirmeyi önerir.
+  uygulaması güncellendiyse yeniden eşleştirilir. Reddedilen ya da cihaza ulaşmayan eşleştirme öncekini bozmaz (sıra no ve
+  sertifika izi geri gelir). Pavo günde bir eşleştirmeyi önerir.
 - **Her istek**: `TransactionHandle` (seri no, parmak izi, sıra no, yerel saat `yyyy-MM-ddTHH:mm:ss.fff`). Sıra no
   kalıcıdır (`sync_state` `pavo.sequence`) ve istek gitmeden artırılır; yanıtı alınamayan istekten sonra da aynı
   numara tekrar gitmez (cihaz tekrarı reddeder). Kasa bilgisayarının saati cihazınkinden 5 dakikadan fazla sapmamalı.
@@ -386,7 +424,8 @@ kimliği eşleştirme ve sertifika izi); veritabanındaki ayarlarda durur, depoy
   `PAVO_KDV_ORANLARI`'na eklenir.
 - **Bekleme**: cihaz aynı anda tek istek işler; satış ekranı açıkken (yanıt gelene dek) sepet AsilPOS'ta "kilitli"
   görünür ve AsilPOS cihaza başka istek göndermez. Cihaz ilk 6 sn içinde reddederse (KDV grubu, eşleştirme) kasiyer
-  hatayı hemen görür, sepet hataya düşer, adisyon kilitli kalmaz.
+  hatayı hemen görür, sepet hataya düşer, adisyon kilitli kalmaz. 6 sn satışın gövdesi gidince başlar; bağlantı 10 sn'de
+  kurulamazsa satış hiç gitmemiştir, sepet hataya düşer ve cihaz ağda aranır (§8.1 "Adres değişince").
 - **Sonuç**: cihazın yanıtındaki satış kaydı (`Data` ya da `Data.Sale`): `AddedPayments` (`StatusId` 2 etkin;
   `PaymentTypeId` 1 nakit, 2 kart; `PaymentAmount` TL) ve `FinancialDocuments` (`InvoiceNo` belge no, `Type.Name`
   belge türü). Kasiyer vazgeçerse (`HasAbondon`) sepet kapanır, adisyon açık kalır. Hata dönen satışta belge kesilip
@@ -399,21 +438,27 @@ kimliği eşleştirme ve sertifika izi); veritabanındaki ayarlarda durur, depoy
   "Cihazda ödeme bekleniyor"da kalıyordu). Cihazın "satış yok" kodu belgesiz ve tek okuma isteğin geçici reddi de
   olabilir (cihaz meşgul): sepet ancak aynı kodlu okuma en az 15 sn sonraki bir sorguda da gelirse kapanır
   (`pavoTiming.failConfirmMs`); arada gelen başka her okuma (başka kodlu "başarısız" da) sayacı baştan başlatır.
+  Süre dolunca önce **cihazın boşta olduğu görülür**: eşleştirme isteyen, para etkisi olmayan `/PaymentMediators` hatasız
+  yanıtlanmalı, sonra sonuç bir kez daha sorulup yine aynı kod gelmeli (27 Aralık 2026). Kasa yanıtı kaybettiyse satış cihazın
+  ekranında sürüyor olabilir ("Cihaz meşgul"), adres değişince aynı sertifikalı başka bir Pavo seçilmiş olabilir ("seri no
+  tutmuyor"): ikisi de her isteği reddeder, sepet bekler ve "Cihaz satışın sonucunu vermiyor" yazar. Yoksa iptal sayılan
+  hesap yeniden gider, kart ikinci kez çekilirdi.
   Eşleştirme bozuk derse (73, 74) sepet hiç kapanmaz: yanıt satış hakkında değil, müşteri cihazda ödemiş olabilir
   (yeniden gönderim kartı ikinci kez çekerdi). Sorgu eşleştirme mesajıyla hata verir ("Son hata"da "Yeniden
   eşleştir"), eşleşince sonuç gelir (hata dönen satışın belge sorgusunda da: eşleşince sonuç sorgusu belgeyi ya da
   kesinleşen "satış yok"u okur). Kapanan sepetin sonucunda cihazın ham yanıtı saklanır: gerçek cihazın "satış yok"
   kodu oradan öğrenilir.
 - **İptal**: satış cihazın ekranındayken AsilPOS'tan silinmez, cihazda vazgeçilir. Ekranda değilse AsilPOS cihaza
-  sorar: ödenmişse sonuç işlenir, ödenmemişse cihazda silinecek bir şey yoktur. Cihaza ulaşılamazsa yetkili onayıyla
+  sorar: ödenmişse sonuç işlenir; ödenmemişse cihazın boşta olduğu aynı yolla görülür, bir kez daha sorulur ve cihazda
+  silinecek bir şey yoktur. Cihaza ulaşılamazsa ya da boşta olduğu görülemezse yetkili onayıyla
   AsilPOS'ta iptal sayılır (§7, `okc.force_cancel`). AsilPOS cihaza iptal (`/CancelSale`) göndermez: belgenin
   anlamı belgesiz.
 
 ### 8.3 Temkin kuralları (para yolu tahminle kurulmaz)
 
 - Satış kaydı tanınmayan **hatasız** yanıt ödendi sayılmaz; sonuç sorulur. Hatasız ama satış kaydı yoksa sepet
-  bekler. Hata dönen ama satış kaydı olmayan sorgu sepeti ancak aynı kodla en az 15 sn arayla iki kez gelirse kapatır
-  (vazgeçildi; §8.2 Sonuç); eşleştirme reddi (73, 74) hiç kapatmaz, hata dönen satışın belge sorgusunda da.
+  bekler. Hata dönen ama satış kaydı olmayan sorgu sepeti ancak aynı kodla en az 15 sn arayla iki kez gelirse ve cihazın
+  boşta olduğu görülürse kapatır (vazgeçildi; §8.2 Sonuç); eşleştirme reddi (73, 74) hiç kapatmaz, hata dönen satışın belge sorgusunda da.
   Eşleştirme bozukken elle iptal de cihaza ulaşılamamış gibi yalnız yetkili onayıyla yapılır (`okc.force_cancel`):
   sepetin cihazda ödenip ödenmediği bilinmez.
 - Anlamı belgelenmemiş ödeme tipi (1 ve 2 dışı: yemek kartı, havale...) tahminle bir türe yazılmaz: ödemesi
@@ -430,6 +475,8 @@ Güncellemeden sonra Marina'da bir kez, gün açıkken ve tezgâhta müşteri yo
 1. **Kart reddi:** küçük tutarlı bir adisyonu Pavo'ya gönderin, cihazda kartı reddettirin (bakiyesiz ya da yanlış PIN).
    Adisyonda "Cihazda ödeme bekleniyor" en çok ~20 sn kalmalı, sonra açılmalı ve yeniden gönderilebilmeli. Açılmazsa
    Yönetim › Yazarkasa POS › Son hata'daki kodu not edin (cihazın "satış yok" kodu belgesiz; `failConfirmMs` 15 sn).
+   "Cihaz satışın sonucunu vermiyor" yazıyorsa Bağlantıyı dene'nin ödeme araçlarını listeleyip listelemediğini de not edin:
+   sepet ancak cihaz o soruyu yanıtlayınca kendiliğinden kapanır.
 2. **Vazgeçme:** gönderip cihazda iptal edin: adisyon hemen açılmalı.
 3. **Bağlantı kesintisi:** gönderip cihazın ağ kablosunu ya da Wi-Fi'sını 30 sn kesin, kartla ödeyin, bağlantıyı geri
    verin: ödeme AsilPOS'a bir kez düşmeli (ikinci tahsilat yok), adisyon kapanmalı.

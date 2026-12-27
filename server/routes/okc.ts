@@ -6,6 +6,7 @@ import { Effects } from '../lib/effects';
 import { body, conflict, HttpError, ileti } from '../lib/http';
 import { getSettings, updateSettings } from '../lib/settings';
 import {
+  bekleyenHesaplar,
   cancelDeviceBasket,
   findPavoDevices,
   handleTokenxWebhook,
@@ -193,8 +194,17 @@ okcRoutes.post('/pair', async (c) => {
 });
 
 /**
- * Pavo cihazının adresi ve seri numarası: yönetimden girilir (ayarlar dosyasına gerek yok). Değişince eşleştirme
- * sıfırlanır; cihaz meşgulken ya da sonucu beklenen sepet varken 409
+ * Cihazda sonucu beklenen hesaplar (Yönetim › Yazarkasa POS): adisyonu kapanmış olanlar da. Kör kasada tutar yok; sepetin
+ * iptali ödeme penceresiyle aynı uçtan (`/receipts/:id/cancel`, `odeme.al`)
+ */
+okcRoutes.get('/bekleyenler', (c) => {
+  requirePermission(c.get('user'), 'ayar.yonet');
+  return c.json(bekleyenHesaplar(c.get('user')));
+});
+
+/**
+ * Pavo cihazının adresi ve seri numarası: yönetimden girilir (ayarlar dosyasına gerek yok). Aynı seri no'lu cihazın yalnız
+ * adresi değişirse eşleştirme kalır; başka cihazda sıfırlanır ve sonucu beklenen sepet varken 409. Cihaz meşgulken hep 409
  */
 okcRoutes.put('/pavo', async (c) => {
   requirePermission(c.get('user'), 'ayar.yonet');

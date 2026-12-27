@@ -1,13 +1,12 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
-import { ORDER_TYPE_LABEL } from '@shared/labels';
 import { PLATFORM_LABEL } from '@shared/platforms';
-import { numaratorLabel } from '@shared/service-mode';
 import type { BulkCloseMode, OpenCheckDTO, OpenCheckManualCode, OpenChecksDTO } from '@shared/types';
 import { type DB, schema, type Tx } from '../db/client';
 import { type Actor, type AuthUser, seesCashNumbers } from '../lib/auth';
 import type { Effects } from '../lib/effects';
 import { conflict, ileti } from '../lib/http';
 import { kasadaEkAcik } from '../lib/profil-kapisi';
+import { labelOf } from './adisyon-adi';
 import { orderItems, orderPayments } from './dto';
 import { cancelOrder, compOrder, type CompPersonInput, getOpenDay, isEmptyOrder } from './orders';
 
@@ -42,19 +41,6 @@ function fiscalCut(f: { status: string; result: unknown; receiptNo: number | nul
 }
 
 const userNames = (t: Tx | DB) => new Map(t.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).all().map((u) => [u.id, u.name]));
-
-/** Listede adisyonun adı: masa, yoksa masa no / numaratör, yoksa tür (platformda platform) ve ad */
-function labelOf(t: Tx | DB, o: OrderRow): string {
-  if (o.tableId) {
-    const table = t.select({ name: schema.tables.name }).from(schema.tables).where(eq(schema.tables.id, o.tableId)).get();
-    if (table) return table.name;
-  }
-  if (o.numarator) return numaratorLabel(o.numarator);
-  const base = o.platform ? PLATFORM_LABEL[o.platform] : ORDER_TYPE_LABEL[o.type];
-  const customer = o.customerId ? t.select({ name: schema.customers.name }).from(schema.customers).where(eq(schema.customers.id, o.customerId)).get() : null;
-  const who = o.deliveryName?.trim() || customer?.name;
-  return who ? `${base} · ${who}` : base;
-}
 
 /**
  * Adisyonun toplu kapatmaya girip girmediği. Sıra önemlidir: önce paranın başka yerde olduğu durumlar (online,

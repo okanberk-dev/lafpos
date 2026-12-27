@@ -23,10 +23,18 @@ export interface PavoCandidate {
   message: string | null;
   /** Adres HTTP yanıtı verdi ama gövde Pavo'nun JSON'u değil: Pavo olduğu doğrulanamadı */
   unrecognized?: boolean;
+  /**
+   * Yalnız eşleştirmenin sertifikası verilmiş aramada (`sertifika`): orada görülen sertifika eşleştirmedekiyle aynı mı.
+   * `baska`: o makineye istek gövdesi gitmedi (seri no'sunu söylemedik, yanıtı yok). HTTP yanıtında alan yok
+   */
+  sertifika?: 'ayni' | 'baska';
 }
 
-/** Yoklama hiçbir şey yazmaz: sıra no ve sertifika izi kalıcı depoya gitmez */
-const noStore: PavoStore = { getSequence: () => 0, setSequence: () => {}, getCert: () => null, setCert: () => {} };
+/**
+ * Yoklama hiçbir şey yazmaz: sıra no ve sertifika izi kalıcı depoya gitmez. `sertifika` verilirse istemci onu olağan
+ * isteklerdeki gibi gövdeyi göndermeden önce denetler (pavo.ts `post`): cihazı ağda aramak daha gevşek bir yol açmaz
+ */
+const yoklamaDeposu = (sertifika: string | null): PavoStore => ({ getSequence: () => 0, setSequence: () => {}, getCert: () => sertifika, setCert: () => {} });
 
 /** Özel ağ adresi mi (10/8, 172.16/12, 192.168/16); Tailscale (100.64/10), bağlantı yerel ve genel ağ taranmaz */
 export function privateIpv4(ip: string): boolean {
@@ -47,9 +55,15 @@ export function localAddresses(): string[] {
   return [...new Set(out)];
 }
 
-/** Taranacak adresler: her yerel adresin /24'ü (kendisi hariç), en çok üç ağ */
-export function scanHosts(own: string[]): { subnets: string[]; hosts: string[] } {
-  const subnets = [...new Set(own.map((ip) => ip.split('.').slice(0, 3).join('.')))].slice(0, 3);
+/**
+ * Taranacak adresler: her yerel adresin /24'ü (kendisi hariç), en çok üç ağ. `once`: cihazın bilinen adresi; onun ağı başa
+ * alınır (üçten çok ağ kartı olan kasada, ör. sanal ağlar, cihazın ağı listenin dışında kalmasın)
+ */
+export function scanHosts(own: string[], once?: string | null): { subnets: string[]; hosts: string[] } {
+  const ag = (ip: string) => ip.split('.').slice(0, 3).join('.');
+  const hepsi = [...new Set(own.map(ag))];
+  const ilk = once ? ag(once) : null;
+  const subnets = (ilk && hepsi.includes(ilk) ? [ilk, ...hepsi.filter((n) => n !== ilk)] : hepsi).slice(0, 3);
   const mine = new Set(own);
   const hosts = subnets.flatMap((net) => Array.from({ length: 254 }, (_, i) => `${net}.${i + 1}`)).filter((h) => !mine.has(h));
   return { subnets: subnets.map((n) => `${n}.0/24`), hosts };
@@ -102,18 +116,22 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  * olur, tanınmadığı işaretlenir: kasiyer adresi görür, "Bağlantıyı dene" kesin söyler. Hiç yanıt yoksa bir kez daha
  * denenir: cihaz aynı anda tek istek işler, az önceki port yoklamasının bağlantısını kapatıyor olabilir
  */
-async function pingPavo(host: string, port: number, serial: string, timeoutMs: number): Promise<PavoCandidate | null> {
+async function pingPavo(host: string, port: number, serial: string, timeoutMs: number, sertifika: string | null): Promise<PavoCandidate | null> {
   let answered: PavoCandidate | null = null;
+  const izi = (scheme: string) => (sertifika && scheme === 'https' ? { sertifika: 'ayni' as const } : {});
   for (let attempt = 0; attempt < 2 && !answered; attempt++) {
     if (attempt) await wait(400);
     for (const scheme of ['https', 'http']) {
       const url = `${scheme}://${host}:${port}`;
       try {
-        const res = await new PavoClient({ url, serial, fingerprint: PAVO_KIMLIGI }, noStore).ping(timeoutMs);
-        return { url, ok: !res.HasError, message: typeof res.Message === 'string' ? res.Message.slice(0, 120) : null };
+        const res = await new PavoClient({ url, serial, fingerprint: PAVO_KIMLIGI }, yoklamaDeposu(sertifika)).ping(timeoutMs);
+        return { url, ok: !res.HasError, message: typeof res.Message === 'string' ? res.Message.slice(0, 120) : null, ...izi(scheme) };
       } catch (e) {
         const code = e instanceof PavoError ? e.code : null;
-        if (code && /^HTTP_\d+$/.test(code)) answered ??= { url, ok: false, message: `Yanıt verdi ama Pavo olduğu doğrulanamadı (${code.replace('_', ' ')})`, unrecognized: true };
+        // Başka sertifika: gövde gitmedi; aynı porta HTTP ile de gönderilmez (o makine bizim cihazımız değil ya da
+        // sertifikası yenilenmiş; ikisinde de karar kasiyerindir)
+        if (code === 'CERT_CHANGED') return { url, ok: false, message: null, sertifika: 'baska' };
+        if (code && /^HTTP_\d+$/.test(code)) answered ??= { url, ok: false, message: `Yanıt verdi ama Pavo olduğu doğrulanamadı (${code.replace('_', ' ')})`, unrecognized: true, ...izi(scheme) };
         /* bu şemayla yanıt yok */
       }
     }
@@ -134,11 +152,14 @@ async function pingPavo(host: string, port: number, serial: string, timeoutMs: n
  * 3. Port yoklaması adres başına 0,7 sn bekliyordu. Wi-Fi'daki cihaz güç tasarrufundayken ya da 254 adres aynı anda
  *    aranırken ağdaki ilk soru (ARP) ya da ilk bağlantı paketi kaybolursa Windows yaklaşık 1 sn sonra yineler: yanıt
  *    0,7 sn'ye sığmaz. İlk turda yanıtsız kalan (reddetmeyen) adresler 2,5 sn'yle bir kez daha yoklanır.
- * İki ağda toplam 15-20 sn sürer
+ * İki ağda toplam 15-20 sn sürer.
+ *
+ * `sertifika`: eşleştirmede saklanan iz (adresi değişen cihazı kasanın kendisi ararken, pavo-takip.ts): her aday olağan
+ * isteklerdeki denetimden geçer, sonucu adayda yazar. `once`: cihazın bilinen adresi, ağı ilk taranır (`scanHosts`)
  */
-export async function findPavo(opts: { serial?: string; hosts?: string[]; ports?: number[]; connectMs?: number; retryMs?: number; pingMs?: number } = {}) {
+export async function findPavo(opts: { serial?: string; hosts?: string[]; ports?: number[]; connectMs?: number; retryMs?: number; pingMs?: number; sertifika?: string | null; once?: string | null } = {}) {
   const started = Date.now();
-  const scan = opts.hosts ? { subnets: [], hosts: opts.hosts } : scanHosts(localAddresses());
+  const scan = opts.hosts ? { subnets: [], hosts: opts.hosts } : scanHosts(localAddresses(), opts.once);
   const ports = opts.ports ?? PAVO_PORTS;
   type Target = { host: string; port: number };
   const targets: Target[] = scan.hosts.flatMap((host) => ports.map((port) => ({ host, port })));
@@ -151,6 +172,6 @@ export async function findPavo(opts: { serial?: string; hosts?: string[]; ports?
     const second = await pool(silent, 256, async (t) => ((await probePort(t.host, t.port, retryMs)) === 'open' ? t : null));
     open.push(...second.filter((t): t is Target => !!t));
   }
-  const found = (await pool(open, 8, (t) => pingPavo(t.host, t.port, opts.serial ?? '', opts.pingMs ?? 8000))).filter((c): c is PavoCandidate => !!c);
+  const found = (await pool(open, 8, (t) => pingPavo(t.host, t.port, opts.serial ?? '', opts.pingMs ?? 8000, opts.sertifika ?? null))).filter((c): c is PavoCandidate => !!c);
   return { subnets: scan.subnets, scanned: scan.hosts.length, retried: silent.length, candidates: found, ms: Date.now() - started };
 }
